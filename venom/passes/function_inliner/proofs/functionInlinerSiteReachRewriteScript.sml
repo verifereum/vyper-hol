@@ -328,7 +328,7 @@ Proof
      s'.rc_fn s'.rc_inst s'.rc_state` by
     (fs[inliner_checked_reachable_def] >>
      simp[Abbr `s'`, inl_reach_clone_entry_def] >>
-     irule frame_reachable_while_call >>
+     irule (SRULE [callee_entry_taint_false] (Q.SPEC `F` frame_reachable_while_call)) >>
      qpat_assum `s.rc_fn = site.site_caller`
        (PURE_ONCE_REWRITE_TAC o single o SYM) >> simp[] >> metis_tac[]) >>
   `inl_at_activation vs C' w'.rw_activation` by
@@ -573,16 +573,18 @@ Proof
    inl_reach_frame_ghost w.rw_sites w.rw_dyn g t.rc_prov t.rc_taint.t_var` by
     (fs[inl_reach_aligned_def, inl_site_boundary_def, inl_site_frame_position_def,
         inl_saved_frame_def, inl_R_def, LET_THM, inl_reach_active_def] >> gvs[]) >>
+  qabbrev_tac `k = LENGTH (FILTER (\x. is_param_opcode x.inst_opcode)
+    (TAKE s.rc_state.vs_inst_idx (fn_entry_insts site.site_callee)))` >>
   `?ops0 v. cf.cf_inst.inst_opcode = INVOKE /\
      cf.cf_inst.inst_operands = Label site.site_callee.fn_name::ops0 /\
      s.rc_state.vs_inst_idx < dimword (:256) /\
-     s.rc_inst.inst_operands = [Lit (n2w s.rc_state.vs_inst_idx)] /\ s.rc_inst.inst_outputs = [v] /\
-     (s.rc_inst.inst_opcode = PARAM ==> s.rc_state.vs_inst_idx < LENGTH ops0) /\
-     (s.rc_inst.inst_opcode = RETPC_PARAM ==> s.rc_state.vs_inst_idx = LENGTH ops0 /\ retpc_var site.site_callee v) /\
+     s.rc_inst.inst_operands = [Lit (n2w k)] /\ s.rc_inst.inst_outputs = [v] /\
+     (s.rc_inst.inst_opcode = PARAM ==> k < LENGTH ops0) /\
+     (s.rc_inst.inst_opcode = RETPC_PARAM ==> k = LENGTH ops0 /\ retpc_var site.site_callee v) /\
      t.rc_inst.inst_opcode = ASSIGN /\
-     t.rc_inst.inst_operands = [EL s.rc_state.vs_inst_idx (ops0 ++ [Lit 0w])] /\
+     t.rc_inst.inst_operands = [EL k (ops0 ++ [Lit 0w])] /\
      t.rc_inst.inst_outputs = [STRCAT site.site_prefix v]` by
-    (irule inl_reach_param_layout_fetch >> simp[] >>
+    (irule inl_reach_param_layout_fetch >> simp[Abbr`k`] >>
      rpt conj_tac >> FIRST [qexists_tac `cf.cf_state` >> fs[] >> NO_TAC,
                             qexists_tac `t.rc_state` >> fs[] >> NO_TAC,
                             qexistsl_tac [`C`,`C'`,`D`,`id`,`ist`,`ist'`,`vs`] >> simp[] >> NO_TAC,
@@ -593,7 +595,11 @@ Proof
   conj_tac >- simp[] >>
   conj_tac >- simp[] >>
   conj_tac >- simp[] >>
-  qabbrev_tac `k = s.rc_state.vs_inst_idx` >>
+  `k <= s.rc_state.vs_inst_idx` by
+    (simp[Abbr`k`] >> irule LESS_EQ_TRANS >>
+     qexists_tac `LENGTH (TAKE s.rc_state.vs_inst_idx (fn_entry_insts site.site_callee))` >>
+     simp[LENGTH_FILTER_LEQ, LENGTH_TAKE_EQ]) >>
+  `k < dimword (:256)` by decide_tac >>
   `w2n (n2w k : 256 word) = k` by simp[LESS_MOD] >>
   qpat_x_assum `MEM s.rc_inst.inst_opcode _`
     (strip_assume_tac o SIMP_RULE bool_ss [MEM])

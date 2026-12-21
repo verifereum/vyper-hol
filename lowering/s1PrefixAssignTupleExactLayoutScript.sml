@@ -10,6 +10,8 @@ Ancestors
   tupleTargetStoreProps stmtSimForRounds vyperStatePreservation
   vyperStorageTrace vyperStorageFootprint vyperState vyperInterpreter
   bodyTupleExactStoreCursor list bodySim supportedStmtTraverse
+  bodyGhostSiteFragment fragGasOriginPtr fragExec stateRelProj compileEnv
+  externalEntryShape[qualified] loweringShapeDefs
 
 Theorem tuple_assign_exact_owned_rhs_prefix:
   !cx gs e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
@@ -77,7 +79,7 @@ Proof
      conj_tac >- (qexists_tac `gs` >> first_assum ACCEPT_TAC) >>
      qexistsl_tac [`ctx`,`tops`] >> simp[]) >>
   drule_then assume_tac expr_body_pre_gas_admissible >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (TupleT tys) e es` by metis_tac[body_expr_full_ok_simulations] >>
   `lowered_value_type cenv e = TupleT tys` by simp[] >>
   drule_all_then strip_assume_tac tuple_exact_rhs_unwrap_ready >>
@@ -97,14 +99,14 @@ Proof
     (mp_tac o REWRITE_RULE[expr_sim_prefix_def,expr_sim_full_pre_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`su`,`shadow_sa`,`shadow_su`,`op`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  drule_at (Pat `expr_vv_sim_full _ _ _ _ _ _`)
+  drule_at (Pat `expr_vv_sim_full _ _ _ _ _ _ _`)
     bodyFullOfVVTheory.expr_sim_full_of_vv_with_unwrap_owner >>
   disch_then (qspec_then `rty`
     (qspecl_then [`st0`,`sa`,`su`,`shadow_sa`,`shadow_su`,`op`,`s0`,`G0`,`tn0`] mp_tac)) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> strip_tac >>
   rewrite_tac[eval_assign_tuple_action] >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ _`
     (mp_then Any irule gas_prefix_full_bind_replay) >>
   simp[storage_trace_frame_bind_all,evaluate_storage_trace_frame,
        storage_trace_frame_read_result,requests_outcomes_frame_bind_all,
@@ -123,7 +125,7 @@ Resume tuple_assign_exact_owned_rhs_prefix[stores]:
      tuple_exact_prefix_inv (cenv,cx,env,tops,bindings)
        (DF,lo,d,ctx,func,shadow_func,st0) (sa,sb,shadow_sb) (es,s0,G0,tn0)
        (gs,tys,tvs,vs) gs vs (mid with gas_obs := []) u Gu tu /\
-     (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (t,G1,tn1) [] (OK u,Gu,tu))` by
     (irule tuple_exact_prefix_cursor_init >>
      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
@@ -132,7 +134,7 @@ Resume tuple_assign_exact_owned_rhs_prefix[stores]:
      simp[] >> rpt (conj_tac >- first_assum ACCEPT_TAC) >>
      simp[extract32_expr_post_end_gas_obs] >>
      qx_gen_tac `H` >> disch_tac >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (drule_then strip_assume_tac) >>
      `ghost_inv_at (DF H) lo d cenv cx (mid with gas_obs := []) G1 tn1 t` by
        (qpat_assum `ghost_inv_at (DF H) lo d cenv cx mid G1 tn1 t` mp_tac >>
@@ -173,11 +175,59 @@ Resume tuple_assign_exact_owned_rhs_prefix[stores]:
        (assume_tac o REWRITE_RULE[eval_assign_tuple_action]) >>
      drule_all gas_admissible_bind_tail >> simp[]) >>
   qhdtm_x_assum `tuple_exact_prefix_inv`
-    (strip_assume_tac o PURE_REWRITE_RULE[tuple_exact_prefix_inv_def]) >>
-  `~u.vs_halted` by
-    (qhdtm_assum `tuple_exact_store_cursor`
-       (mp_tac o PURE_REWRITE_RULE[tuple_exact_store_cursor_def,tuple_exact_cursor_common_def]) >>
-     strip_tac >> first_assum ACCEPT_TAC) >>
+    (CONJUNCTS_THEN2 assume_tac
+       (qx_choosel_then [`tys1`,`tvs1`,`ops1`,`k`,`p`,`cur`,`shadow_cur`] strip_assume_tac) o
+     PURE_REWRITE_RULE[tuple_exact_prefix_inv_def]) >>
+  suspend "store_placement"
+QED
+
+Resume tuple_assign_exact_owned_rhs_prefix[store_placement]:
+  qhdtm_assum `tuple_exact_store_cursor`
+    (map_every assume_tac o CONJUNCTS o
+     PURE_REWRITE_RULE[tuple_exact_store_cursor_def,tuple_exact_cursor_common_def]) >>
+  drule_all_then assume_tac tuple_assignment_no_param >>
+  `cs_extends cur sb` by
+    (mp_tac (Q.SPECL [`cenv`,`tys1`,`gs`,`ops1`,`cur`]
+       (cj 5 externalEntryShapeTheory.stmt_list_helpers_labels)) >> simp[]) >>
+  `EVERY (\i. i.inst_opcode <> PARAM) (added_insts sa cur) /\
+   EVERY (\i. i.inst_opcode <> PARAM) (added_insts cur sb)` by
+    (conj_tac
+     >- (mp_tac (Q.INST [`a` |-> `sa`, `b` |-> `sa`, `c` |-> `cur`, `d` |-> `sb`]
+           tuple_code_interval_no_param) >> simp[cs_extends_refl]) >>
+     mp_tac (Q.INST [`a` |-> `sa`, `b` |-> `cur`, `c` |-> `sb`, `d` |-> `sb`]
+       tuple_code_interval_no_param) >> simp[cs_extends_refl]) >>
+  `fn_has_code sa cur func` by metis_tac[fn_has_code_split] >>
+  `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
+    fs[storage_trace_domain_def] >>
+  `storage_trace_domain cx st0 es.storage_trace` by
+    (`storage_trace_frame (bind (eval_expr cx e) (read_result cx))` by
+       simp[storage_trace_frame_bind_all,evaluate_storage_trace_frame,
+            storage_trace_frame_read_result] >>
+     qpat_assum `!tail. bind (eval_expr cx e) (read_result cx) _ = _`
+       (qspec_then `[]` assume_tac) >>
+     drule_all storage_trace_frame_prefix >> simp[] >> strip_tac >>
+     metis_tac[storage_trace_domain_prefix]) >>
+  `alloca_inv s0` by
+    (qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==> stmt_state_rel _ _ _ _ _ _ _ /\ _`
+       (qspec_then `storage_trace_horizon es.storage_trace` mp_tac) >>
+     impl_tac >- simp[GSYM storage_trace_domain_def] >>
+     disch_then (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stmt_state_rel_local_ptrs_alloca o CONJUNCT1)) >>
+  `gas_origin_ptr_path F (DF (storage_trace_horizon mid.storage_trace),lo,
+       gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (s0,G0,tn0) marks (OK u,Gu,tu)` by
+    (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
+       gas_origin_ptr_path _ _ (s0,G0,tn0) marks (OK t,G1,tn1) /\ _`
+       (drule_then (fn rhs => qspecl_then [`t`,`G1`,`tn1`,`[]`,`OK u`,`Gu`,`tu`] mp_tac
+          (MATCH_MP gas_origin_ptr_path_append (CONJUNCT1 rhs)))) >>
+     simp[]) >>
+  `ghost_sites_placed ctx Gu u` by
+    (drule_then assume_tac bodySimTheory.body_inv_contract >>
+     qpat_assum `gas_origin_ptr_path _ _ (s0,G0,tn0) marks (OK u,Gu,tu)` (fn path =>
+       qpat_assum `contract_inv _ _ ctx cenv cx` (fn inv =>
+         qpat_assum `cs_extends sa cur`
+           (mp_then (Pat `cs_extends _ _`) mp_tac (MATCH_MP (MATCH_MP
+             (REWRITE_RULE[GSYM AND_IMP_INTRO] ghost_sites_placed_compiled_fragment)
+             path) inv)))) >>
+     asm_rewrite_tac[]) >>
   `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cx st0
       (assign_tuple_target_list cx gs vs) (mid with gas_obs := [],u,Gu,tu)` by
     (qhdtm_assum `tuple_exact_store_cursor`

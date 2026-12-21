@@ -12,6 +12,7 @@ Ancestors exprSimDefs[qualified,ignore_grammar]
   unitTransformDefs[qualified,ignore_grammar]
   bodyFullPredsMods[qualified] bodyFullShadowBodyInv[qualified] bodyInvSplit[qualified]
   gasOutcomeFullMods[qualified] gasOutcomeFullBindMods gasOutcomeFullMapMods[qualified] bodyFullPostsMods[qualified] bodyLiteralWordOperandPre[qualified] exprBodyPreProps[qualified] bodyFullBopOperandEntry[qualified] gasExemptCertMods bodyFullWordNotSource[qualified] forArrayIteratorSource[qualified]
+  bodyGhostSiteFragment loweringShapeDefs ctorCallFreeRules ctorCallFreeMemory stateRelProj fragExec ptrSafeRun
 Libs pairLib
 
 Theorem method_id_runtime_joint_outcome_from_suffix:
@@ -52,7 +53,7 @@ Theorem method_id_runtime_joint_outcome_from_suffix:
       alloca_history func z /\ s.vs_alloca_next <= z.vs_alloca_next /\
       local_ptrs_reserved cenv sb /\ return_buf_frame d cenv sb z /\
       (!H. valid_horizon cx st0 H mid.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+        gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
           (s,G,tn) [] (OK z,G',tn') /\
         expr_post H ctx func cenv cx (Builtin ann MethodId [e]) es sa sb s0 mid r op z /\
         expr_store_bound cx (expr_type (Builtin ann MethodId [e])) r op z /\
@@ -75,7 +76,7 @@ Theorem method_id_runtime_joint_outcome_from_suffix:
     expr_body_pre_mods mods cenv cx env (Builtin ann MethodId [e]) es /\
     method_id_literal e = NONE /\
     ann = BaseT (BytesT (if fixed then Fixed 4 else Dynamic 4)) /\
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e) e es /\
     lower_value compile_expr cenv (expr_type e) e sa = (x,sm) /\
     lower_value compile_expr (gas_shadow_env T cenv) (expr_type e) (gas_shadow_expr e) shadow_sa = (x,ss) /\
@@ -88,7 +89,7 @@ Theorem method_id_runtime_joint_outcome_from_suffix:
     fn_has_code sa sb func /\ fn_has_code shadow_sa shadow_sb shadow_func /\
     fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sa /\
     (!fn inst z. frag_reachable ctx func s0 fn inst z ==> dalloca_fmp_headroom inst z) /\
-    (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
+    (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\ ghost_sites_placed ctx G0 s0 /\
     (!H. dead_lo_ok H (DF H) lo cenv cx) /\
     (!p sz. cenv.ce_return_buf = SOME (PtrVar (Var p) sz) ==> not_fresh_at sa p) /\
     (!p sz. cenv.ce_return_pc = SOME (PtrVar (Var p) sz) ==> not_fresh_at sa p) /\
@@ -100,13 +101,14 @@ Theorem method_id_runtime_joint_outcome_from_suffix:
       ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
     ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
     s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (bind (eval_expr cx (Builtin ann MethodId [e])) (read_result cx)) (es,s0,G0,tn0)
       (\H res ee G tn t. ?v. res = INL v /\
         expr_post H ctx func cenv cx (Builtin ann MethodId [e]) es sa sb s0 ee v op t /\
         expr_store_bound cx (expr_type (Builtin ann MethodId [e])) v op t /\
         t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
         alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
+        ghost_sites_placed ctx G t /\
         ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
         ptr_val_ok cx (post_value_type cenv (Builtin ann MethodId [e])) v op G tn t /\
         (~is_word_type (post_value_type cenv (Builtin ann MethodId [e])) ==> ptr_buf_ok cenv (Builtin ann MethodId [e]) op G t) /\
@@ -163,7 +165,7 @@ Proof
           (qspecl_then [`ss`, `op`, `shadow_sb`] mp_tac o
            REWRITE_RULE [fragExecTheory.cs_appends_def]) >> simp[]) >>
      drule_all fragExecTheory.fn_has_code_split >> simp[]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e es`
+  qpat_x_assum `expr_sim_full F _ _ _ _ e es`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `ss`, `x`,
     `s0`, `G0`, `tn0`] mp_tac) >>
@@ -181,7 +183,7 @@ Resume method_id_runtime_joint_outcome_from_suffix[bind_composition]:
           exprSimUnopPropsTheory.unop_result_def,
           vyperInterpreterTheory.precompile_builtin_def]) >>
   pop_assum SUBST1_TAC >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   irule gas_outcome_full_mods_bind_all >> BETA_TAC >> rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
   >- (rpt strip_tac >> irule gas_exempt_cert_mods_bind_value >>
@@ -196,7 +198,7 @@ Resume method_id_runtime_joint_outcome_from_suffix[bind_composition]:
   reverse conj_tac
   >- (qunabbrev_tac `childR` >>
       irule gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ childQ _` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ childQ _` (irule_at Any) >>
       simp[exprSimDefsTheory.expr_exit_def] >>
       rpt strip_tac >> Cases_on `res` >> gvs[exprSimDefsTheory.expr_exit_def]) >>
   qx_genl_tac [`marks`,`res`,`mid`,`G1`,`tn1`,`t`] >> BETA_TAC >> strip_tac >>
@@ -235,8 +237,30 @@ Resume method_id_runtime_joint_outcome_from_suffix[successful_suffix]:
     (qpat_assum `mid.gas_obs = []` (SUBST1_TAC o SYM) >> simp[]) >>
   conj_tac >- (gen_tac >> gvs[]) >>
   qx_gen_tac `H` >> strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `H` mp_tac) >> simp[] >> strip_tac >>
+  `gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (t,G1,tn1) [] (OK z,G',tn')` by
+    (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
+       (qspec_then `H` (drule_then (ACCEPT_TAC o CONJUNCT1)))) >>
+  `ghost_sites_placed ctx G' z` by
+    (`alloca_inv t` by
+       (qpat_assum `expr_post _ ctx func cenv cx e es sa sm s0 mid v x t`
+          (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stmt_state_rel_local_ptrs_alloca o
+           MATCH_MP (SPEC_ALL expr_post_state))) >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (added_insts sm sb)` by
+       (rewrite_tac[added_insts_def, GSYM state_inst_suffix_def] >>
+        mp_tac (Q.INST [`allow_params` |-> `F`, `P` |-> `\opc. opc <> PARAM`,
+          `prefix_len` |-> `LENGTH (state_insts sm)`, `st` |-> `sm`,
+          `ty` |-> `expr_type e`, `v` |-> `x`, `bytes4` |-> `fixed`]
+          opcode_every_method_id_runtime) >>
+        simp[state_inst_suffix_def, DROP_LENGTH_NIL]) >>
+     qpat_assum `gas_origin_ptr_path F _ (t,G1,tn1) [] (OK z,G',tn')`
+       (fn path => qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
+          mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+            (Q.INST [`sa` |-> `sm`,`sb` |-> `sb`] ghost_sites_placed_compiled_fragment))
+            path) inv))) >>
+     asm_rewrite_tac []) >>
   `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (Builtin ann MethodId [e]))
       cenv cx s0 tn0 z tn'` by
     (qpat_assum `ctor_immutable_kept _ _ _ _ s0 tn0 t tn1` (fn before_suffix =>
@@ -284,7 +308,7 @@ Theorem method_id_runtime_sim_full_from_suffix:
       s.vs_alloca_next <= z.vs_alloca_next /\ local_ptrs_reserved cenv sb /\
       return_buf_frame d cenv sb z /\
       (!H. valid_horizon cx st0 H mid.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,G',tn') /\
+        gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,G',tn') /\
         expr_post H ctx func cenv cx (Builtin ann MethodId [e]) es sa sb s0 mid r op z /\
         expr_store_bound cx (expr_type (Builtin ann MethodId [e])) r op z /\
         vv_post H ctx func cenv cx (Builtin ann MethodId [e]) es sa sb s0 mid (Value r) (if fixed then StackValue ann op else LocatedValue ann (mk_ptr op LocMemory)) z /\
@@ -302,9 +326,9 @@ Theorem method_id_runtime_sim_full_from_suffix:
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Builtin ann MethodId [e]) es /\
     body_expr_full_ok_mods mods exps cx e /\ method_id_literal e = NONE ==>
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Builtin ann MethodId [e]) es /\
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Builtin ann MethodId [e]) es
 Proof
   disch_tac >> rpt gen_tac >> strip_tac >>
@@ -320,7 +344,7 @@ Proof
        (mp_tac o MATCH_MP exprBodyPrePropsTheory.expr_body_pre_mods_well_typed) >>
      simp[cj 9 well_typed_expr_def] >>
      metis_tac[hash_builtin_types]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e es` by
     (qpat_x_assum `body_expr_full_ok_mods _ _ _ _` mp_tac >>
      simp[Once bodyFullPredsModsTheory.body_expr_full_ok_mods_def,
@@ -375,7 +399,7 @@ Resume method_id_runtime_sim_full_from_suffix[value_run]:
   drule_all method_id_runtime_joint_outcome_from_suffix >>
   disch_then assume_tac >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   simp[] >> qx_genl_tac [`H`,`res`,`ee`,`G'`,`tn'`,`t`] >>
   disch_then (qx_choose_then `v` strip_assume_tac) >>
   qexists_tac `v` >> simp[] >>

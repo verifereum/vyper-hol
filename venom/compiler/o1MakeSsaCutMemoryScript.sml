@@ -1,13 +1,15 @@
 (* MakeSSA transports memory obligations at the same filling and gas cut. *)
 Theory o1MakeSsaCutMemory
 Ancestors
+  makeSsaCurrentPlacementDefs
+  o1ContractMakeSsaObs
   o1SafeUpto o1ContractMakeSsa o1ContractMakeSsaSrc o1PassLift
   o1PassContract unitMemInv unitTransformDefs lowerDloadDefs
   venomWf venomInst venomState stateFrame list
 
 Theorem make_ssa_stage_raw_memory_upto:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
   vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
      raw_mem_ok C fn inst s) ==>
@@ -42,7 +44,7 @@ QED
 
 Theorem make_ssa_stage_dload_offset_upto:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
   vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
      dload_offset_ok C fn inst s) ==>
@@ -54,8 +56,10 @@ Proof
   reverse (Cases_on
     `inst'.inst_opcode = DLOAD \/ inst'.inst_opcode = DLOADBYTES`)
   >- fs[dload_offset_ok_def] >>
-  `inst'.inst_opcode <> ASSIGN /\ inst'.inst_opcode <> NOP` by
-    (qpat_x_assum `_ \/ _` strip_assume_tac >> simp[]) >>
+  `inst'.inst_opcode <> ASSIGN /\ inst'.inst_opcode <> NOP /\
+   ~is_pseudo inst'.inst_opcode` by
+    (qpat_x_assum `inst'.inst_opcode = DLOAD \/ _` strip_assume_tac >>
+     simp[is_pseudo_def]) >>
   drule_all make_ssa_src_stage_observation >> strip_tac >>
   `gas_cut n vs s` by
     (irule gas_cut_execution_frame >> metis_tac[]) >>

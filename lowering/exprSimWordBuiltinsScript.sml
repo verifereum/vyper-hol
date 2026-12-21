@@ -42,7 +42,7 @@ Ancestors
   vyperEvalExprPreservesScopesDom
    exprSimHyps exprSimOperators exprSimWordArgs exprLowering
   vyperTypeSystem vyperTyping vyperInterpreter vyperState vyperContext
-  exprBopLowering builtinMath builtinMisc builtinSimple arithmeticProps
+  exprBopLowering builtinMath builtinMisc builtinSimple arithmeticProps intWordArith
   compileEnv loweringStateRelDefs exprSimOps freshWrites fragExec varsExt exprLoweringProps
   venomExecSemantics venomState emitHelper emitHelperProps venomInst
   builtinProps

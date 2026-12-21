@@ -44,9 +44,9 @@ Theorem concretize_function_opcode_property:
   EVERY (\inst. P inst.inst_opcode)
     (fn_insts (concretize_function_with_positions positions fn))
 Proof
-  strip_tac >> simp[EVERY_MEM, concretize_function_with_positions_def] >>
-  rpt strip_tac >> drule clear_nops_fn_insts_subset >>
-  simp[fn_insts_map_instructions, MEM_MAP] >> strip_tac >> gvs[] >>
+  simp[EVERY_MEM, concretize_function_with_positions_def,
+       fn_insts_map_instructions, MEM_MAP, PULL_EXISTS] >>
+  rpt strip_tac >>
   irule concretize_inst_opcode_property >> simp[] >>
   metis_tac[static_alloca_items_single_output]
 QED
@@ -142,7 +142,7 @@ QED
 
 Theorem concretize_stage_allocation_free:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
-  ptr_discipline lo C vs /\ ~ctx_has_dalloca C ==>
+  ptr_discipline F lo C vs /\ ~ctx_has_dalloca C ==>
   EVERY (\fn. EVERY (\inst. allocation_free_opcode inst.inst_opcode)
                       (fn_insts fn)) C'.ctx_functions
 Proof
@@ -154,8 +154,8 @@ QED
 
 Theorem concretize_stage_output_taint:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
-  ptr_discipline lo C vs /\ ~ctx_has_dalloca C /\ o1_run_state_ok vs ==>
-  taint_within D C' vs
+  ptr_discipline F lo C vs /\ ~ctx_has_dalloca C /\ o1_run_state_ok vs ==>
+  taint_within F D C' vs
 Proof
   strip_tac >> irule allocation_free_taint_within >> conj_tac
   >- gvs[o1_run_state_ok_def, unitTransformDefsTheory.o1_initial_state_ok_def] >>

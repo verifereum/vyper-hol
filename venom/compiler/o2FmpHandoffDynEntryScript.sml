@@ -65,96 +65,20 @@ Proof
   simp[]
 QED
 
-Theorem fmp_dyn_initial_block_entry[local]:
-  fmp_dyn_entry rpolicy observed sp out fr D gs0 G tn p fl ei s t ==>
-  ?fl0. fmp_dyn_block_entry (fr with hfr_entry_floor := fl0) D t
-Proof
-  disch_tac >> drule fmp_dyn_entry_point >>
-  disch_then (qx_choosel_then [`b`, `b'`, `t0`, `lo0`, `fl0`]
-    (map_every assume_tac o CONJUNCTS)) >>
-  qexists_tac `fl0` >> simp[fmp_dyn_block_entry_def] >>
-  qx_gen_tac `tphi` >> disch_tac >>
-  `tphi = t` by
-    (qpat_x_assum `enters_block _ _ _` mp_tac >>
-     simp[enters_block_def] >> strip_tac >> gvs[venom_state_component_equality]) >>
-  simp[] >>
-  qexists_tac `<| fdp_prefix := p; fdp_sites := fr.hfr_entry_sites;
-    fdp_lo := lo0; fdp_floor := fl0; fdp_prov := G; fdp_taint := tn;
-    fdp_inst := ei; fdp_source := s; fdp_target := t0; fdp_restored := F |>` >>
-  simp[fmp_dyn_block_point_def] >> fs[] >> metis_tac[]
-QED
-
-Theorem fmp_handoff_dyn_trace:
-  !rpolicy observed sp out fr D gs0 G tn p fl ei s t gs fuel vs.
-    fmp_dyn_entry rpolicy observed sp out fr D gs0 G tn p fl ei s t /\
-    vs = o2FmpLoweringHandoffDefs$frame_visits [] (trace_function fuel fr.hfr_target
-      fr.hfr_fn' (t with vs_gas_readings := gs)) ==>
-    !k. k < LENGTH vs ==> ?pt. fmp_dyn_visit fr D pt (EL k vs)
-Proof
-  rpt gen_tac >> DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
-  drule fmp_dyn_entry_gas >> disch_then (qspec_then `gs` assume_tac) >>
-  qabbrev_tac `w = t with vs_gas_readings := gs` >>
-  qpat_assum `fmp_dyn_entry rpolicy observed sp out fr D gs0 G tn p fl ei s w`
-    (qx_choose_then `fl0` assume_tac o MATCH_MP fmp_dyn_initial_block_entry) >>
-  qabbrev_tac `fr0 = fr with hfr_entry_floor := fl0` >>
-  qpat_assum `fmp_dyn_entry rpolicy observed sp out fr D gs0 G tn p fl ei s w`
-    (map_every assume_tac o CONJUNCTS o SRULE
-      [fmp_dyn_entry_def]) >>
-  `wf_function fr.hfr_fn /\ first_block_no_phi fr.hfr_fn` by
-    (`MEM fr.hfr_fn fr.hfr_source.ctx_functions` by metis_tac[lookup_function_MEM] >>
-     fs[fmp_stretch_root_def, o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM]) >>
-  `wf_function fr.hfr_fn'` by metis_tac[fmp_stage_lowered_wf] >>
-  `lookup_function fr.hfr_fn'.fn_name fr.hfr_target.ctx_functions = SOME fr.hfr_fn'` by
-    metis_tac[lookup_function_selected_name] >>
-  `fr.hfr_context.ctx_entry = fr.hfr_source.ctx_entry` by
-    fs[fmp_stretch_root_def, fmp_lowering_view_def] >>
-  `fn_is_context_entry fr.hfr_source fr.hfr_fn ==>
-    fr.hfr_entry_lo = w2n fr.hfr_root.vs_initial_fmp` by fs[fmp_stretch_entry_def] >>
-  Q.SUBGOAL_THEN `fn_is_context_entry fr.hfr_source fr.hfr_fn \/
-    LENGTH (fn_user_param_insts fr.hfr_fn) <= LENGTH fr.hfr_params` assume_tac
-  >- (drule_all fmp_handoff_entry_param_bound >> simp[]) >>
-  `trace_function fuel fr.hfr_target fr.hfr_fn' w =
-    trace_blocks [] 0 fuel fr.hfr_target fr.hfr_fn' w` by
-    (`fn_entry_state fr.hfr_fn' w` by fs[fmp_stretch_entry_def] >>
-     gvs[fn_entry_state_def, trace_function_def] >>
-     AP_TERM_TAC >> simp[venom_state_component_equality]) >>
-  `!n d x bb u.
-     fmp_dyn_block_entry fr0 D x /\
-     lookup_block x.vs_current_bb fr.hfr_fn'.fn_blocks = SOME bb /\
-     eval_phis x bb.bb_instructions = OK u ==>
-     fmp_dyn_block_covered fr0 D bb d n (u with vs_inst_idx := phi_prefix_length bb.bb_instructions)` by
-    (rpt gen_tac >> DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
-     mp_tac (Q.INST [`fr` |-> `fr0`, `D` |-> `D`, `s` |-> `x`, `bb` |-> `bb`,
-       `u` |-> `u`, `d` |-> `d`, `fuel` |-> `n`] fmp_dyn_block_entered_covered) >>
-     fs[Abbr `fr0`] >> disch_then irule >>
-     rpt strip_tac >>
-     mp_tac (Q.INST [`fr` |-> `fr with hfr_entry_floor := fl0`, `D` |-> `D`,
-       `rpolicy` |-> `rpolicy`, `observed` |-> `observed`, `sp` |-> `sp`, `out` |-> `out`,
-       `pt` |-> `pt`, `b'` |-> `bb`, `d` |-> `d`, `fuel` |-> `n`]
-       fmp_dyn_block_point_covered) >> simp[] >> metis_tac[]) >>
-  mp_tac (Q.INST [`p` |-> `[]`, `ctx` |-> `fr.hfr_target`, `fn` |-> `fr.hfr_fn'`,
-    `P` |-> `fmp_dyn_block_entry fr0 D`, `Q` |-> `\visit. ?pt. fmp_dyn_visit fr0 D pt visit`]
-    fmp_dyn_trace_blocks_ind) >>
-  BETA_TAC >> impl_tac
-  >- (conj_tac >> rpt gen_tac >> DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
-      first_x_assum drule_all >> simp[fmp_dyn_block_covered_def, Abbr `fr0`] >> metis_tac[]) >>
-  disch_then (qspecl_then [`fuel`, `0`, `w`] mp_tac) >>
-  simp[Abbr `fr0`, EVERY_EL]
-QED
-
 Theorem fmp_dyn_entry_intro:
   lookup_function g.fn_name X.ctx_functions = SOME g /\
   lookup_function g.fn_name X'.ctx_functions = SOME g' /\
   fn_pass_step rpolicy (CFP_Simple VP_FmpLowering) observed sp g out /\
   out.fpo_function = g' /\
   fmp_lowering_view X' g observed /\
-  fmp_stretch_callees X X' vs' fmp eom g /\
-  fmp_stretch_root D X X' vs' fmp eom /\
+  fmp_stretch_callees Del X X' vs' fmp eom g /\
+  fmp_stretch_root D X X' vs' fmp eom gs0 /\
   fmp_stretch_entry D X
     (fmp_src_root vs' fmp gs0) vs' fmp eom
     sm lo stk PG G tn p fl g g' ei s t ==>
   ?fr. fmp_dyn_entry rpolicy observed sp out fr D gs0 G tn p fl ei s t /\
-       fr.hfr_fn' = g' /\ fr.hfr_target = X'
+       fr.hfr_fn' = g' /\ fr.hfr_target = X' /\
+       fr.hfr_source = X /\ fr.hfr_fn = g /\ fr.hfr_del = Del
 Proof
   simp[] >>
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
@@ -165,6 +89,6 @@ Proof
     hfr_root := vs'; hfr_raw_fmp := fmp; hfr_eom := eom; hfr_stack := stk;
     hfr_params := PG; hfr_infos := infos; hfr_context := observed.cu_context;
     hfr_runner := FST (fresh_ir_var sp); hfr_entry_lo := lo; hfr_entry_sites := sm;
-    hfr_entry_floor := fl |>` >>
+    hfr_entry_floor := fl; hfr_filling := gs0; hfr_del := Del |>` >>
   gvs[fmp_dyn_entry_def]
 QED

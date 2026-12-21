@@ -208,6 +208,7 @@ Theorem ctor_bytes_fresh_mem_ok:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `abi_decode_source_opcode DLOAD` by simp[abi_decode_source_opcode_def] >>
+  `DLOAD <> MLOAD` by simp[] >>
   qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _` mp_tac >>
   asm_simp_tac bool_ss [abi_decode_bytes_phases, comp_bind_def,
     comp_ignore_bind_def, LET_THM] >>

@@ -47,7 +47,7 @@ Theorem signed_loader_compiled_uniform_frame[local]:
     (!p. word = Var p ==> not_fresh_at sm p) /\
     (!p. bits = Var p ==> not_fresh_at sm p) /\
     (!p. not_fresh_at sa p ==> not_fresh_at sm p) /\
-    (!D q. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sm)
+    (!D q. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sm)
       (s with vs_inst_idx := q) HG th) /\
     op_prov HG word = NONE /\ op_taint th word = {} /\
     op_prov HG bits = NONE /\ op_taint th bits = {} /\
@@ -103,7 +103,7 @@ Theorem signed_optional_clamp_uniform[local]:
   (run_inst_seq (emitted_insts sm sb) s = OK t \/
    run_inst_seq (emitted_insts sm sb) s = Abort err t) ==>
   ?H th.
-    (!D q. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sm sb)
+    (!D q. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sm sb)
       (s with vs_inst_idx := q) H th) /\
     (!p. not_fresh_at sm p ==> FLOOKUP H p = FLOOKUP G p /\
       op_taint th (Var p) = op_taint tn (Var p)) /\
@@ -158,7 +158,7 @@ Theorem signed_convert_origin_path:
     ?dtv t Gf tnf.
       evaluate_type (get_tenv cx) dst = SOME dtv /\ value_has_type dtv vout /\
       eval_operand out t = SOME (typed_val_to_w256 dtv vout) /\
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK t,Gf,tnf)) /\
       state_frame t = state_frame (s with vs_inst_idx := t.vs_inst_idx) /\
       t.vs_current_bb = sb.cs_current_bb /\
@@ -170,7 +170,7 @@ Theorem signed_convert_origin_path:
       op_prov Gf out = NONE /\ op_taint tnf out = {}) /\
    (!exc. convert_result cx src dst v = INR exc ==>
     (?msg. exc = Error (RuntimeError msg)) /\
-    ?t Gf tnf. !D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    ?t Gf tnf. !D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (Abort Revert_abort t,Gf,tnf)))
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
@@ -254,7 +254,7 @@ Proof
   `EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa sm)` by
     (drule dynamic_writes_fresh_path_opcodes >>
      simp[EVERY_APPEND, EVERY_MEM] >> metis_tac[]) >>
-  `!D q. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sm)
+  `!D q. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sm)
     (s with vs_inst_idx := q) HG th` by
     (rpt gen_tac >> irule inst_seq_ptr_zero_to_lo >>
      simp[allocas_from_def] >>
@@ -280,7 +280,7 @@ Resume signed_convert_origin_path[success]:
   disch_then (qspec_then `fn` mp_tac) >>
   disch_then (qspecl_then [`ARB`,`ctx`,`PG`] mp_tac) >>
   simp[Excl "state_frame_def"] >> strip_tac >>
-  `!D q. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb)
+  `!D q. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb)
     (s with vs_inst_idx := q) H th'` by
     (gen_tac >> qpat_assum `emitted_insts sa sb = _ ++ _`
        (fn eq => once_rewrite_tac[eq]) >>
@@ -291,11 +291,11 @@ Resume signed_convert_origin_path[success]:
     (emitted_insts sa sb)` by (fs[EVERY_MEM] >> metis_tac[]) >>
   `FILTER (\i. i.inst_opcode = GAS) (emitted_insts sa sb) = []` by
     (simp[FILTER_EQ_NIL, EVERY_MEM] >> fs[EVERY_MEM]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (sf with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)),H,th')` by
     (gen_tac >>
-     `inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s H th'` by
-       (qpat_x_assum `!D q. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) _ H th'`
+     `inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s H th'` by
+       (qpat_x_assum `!D q. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) _ H th'`
          (qspecl_then [`D`,`s.vs_inst_idx`] mp_tac) >> simp[]) >>
      drule_all run_inst_seq_gas_origin_ptr_path >> simp[]) >>
   `src <> BaseT AddressT` by
@@ -331,7 +331,7 @@ Resume signed_convert_origin_path[abort]:
   disch_then (qspec_then `fn` mp_tac) >>
   disch_then (qspecl_then [`Revert_abort`,`ctx`,`PG`] mp_tac) >>
   simp[Excl "state_frame_def"] >> strip_tac >>
-  `!D q. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb)
+  `!D q. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb)
     (s with vs_inst_idx := q) H th'` by
     (gen_tac >> qpat_assum `emitted_insts sa sb = _ ++ _`
        (fn eq => once_rewrite_tac[eq]) >>
@@ -340,11 +340,11 @@ Resume signed_convert_origin_path[abort]:
   drule dynamic_writes_fresh_path_opcodes >> strip_tac >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\ i.inst_opcode <> GAS)
     (emitted_insts sa sb)` by (fs[EVERY_MEM] >> metis_tac[]) >>
-  drule_all fragGasCopyLoopTheory.run_inst_seq_abort_origin_ptr_uniform >>
+  drule_all (Q.INST [`retaint` |-> `F`] fragGasCopyLoopTheory.run_inst_seq_abort_origin_ptr_uniform) >>
   strip_tac >>
   qexistsl_tac [`sf with vs_inst_idx := j`,`H`,`th'`] >>
   gen_tac >> first_x_assum irule >>
-  qpat_x_assum `!D q. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) _ H th'`
+  qpat_x_assum `!D q. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) _ H th'`
     (qspecl_then [`D`,`s.vs_inst_idx`] mp_tac) >> simp[]
 QED
 

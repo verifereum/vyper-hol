@@ -24,14 +24,31 @@ Proof
                 (LENGTH bb.bb_instructions) = SOME exit_rs` by
     (irule (SIMP_RULE std_ss [LET_THM] range_widen_at_some) >>
      simp[] >> Cases_on `bb.bb_instructions` >> gvs[]) >>
-  drule_all (cj 2 (SIMP_RULE std_ss [LET_THM] range_fixpoint_absorbs)) >> simp[] >> strip_tac >>
-  Cases_on `df_widen_boundary NONE (range_analyze fn) bb.bb_label`
-  >- gvs[range_join_opt_def] >>
-  rename1 `df_widen_boundary NONE (range_analyze fn) bb.bb_label = SOME rs` >>
-  qexists_tac `rs` >> simp[] >>
-  gvs[] >> drule range_join_opt_some_sound_right >>
-  disch_then (qspec_then `SOME rs` mp_tac) >>
-  gvs[range_sound_def]
+  drule_all range_boundary_eq >>
+  simp[] >> fs[range_sound_def]
+QED
+
+Theorem range_refined_boundary_entry_sound:
+  !fn pred succ rs s.
+    wf_function fn /\
+    MEM succ (cfg_analyze fn).cfg_dfs_pre /\
+    MEM pred (cfg_preds_of (cfg_analyze fn) succ) /\
+    df_widen_boundary NONE (range_analyze fn) pred = SOME rs /\
+    in_range_state
+      (range_branch_refine (dfg_build_function fn) fn.fn_blocks pred succ rs)
+      s.vs_vars ==>
+    range_sound (df_widen_entry NONE (range_analyze fn) succ) s
+Proof
+  rpt strip_tac >>
+  `MEM succ (fn_labels fn)` by
+    metis_tac[dfAnalyzeProofsTheory.cfg_dfs_pre_subset_fn_labels] >>
+  `∃bb. lookup_block succ fn.fn_blocks = SOME bb ∧ bb.bb_label = succ` by
+    (fs[fn_labels_def] >> metis_tac[dfAnalyzeProofsTheory.lookup_block_exists]) >>
+  `df_widen_at NONE (range_analyze fn) succ 0 =
+     df_widen_entry NONE (range_analyze fn) succ` by metis_tac[range_entry_eq] >>
+  `in_range_state (range_edge_state (dfg_build_function fn) fn.fn_blocks
+     (range_analyze fn) pred succ) s.vs_vars` by simp[range_edge_state_def] >>
+  metis_tac[range_edge_entry_sound]
 QED
 
 Theorem ao_source_prefix_index_bound:
@@ -130,64 +147,30 @@ Proof
   metis_tac[ao_source_prefix_block]
 QED
 
-Theorem range_refined_boundary_entry_sound:
-  !fn pred succ rs s.
-    wf_function fn /\
-    MEM succ (cfg_analyze fn).cfg_dfs_pre /\
-    MEM pred (cfg_preds_of (cfg_analyze fn) succ) /\
-    df_widen_boundary NONE (range_analyze fn) pred = SOME rs /\
-    in_range_state
-      (range_branch_refine (dfg_build_function fn) fn.fn_blocks pred succ rs)
-      s.vs_vars ==>
-    range_sound (df_widen_entry NONE (range_analyze fn) succ) s
-Proof
-  rpt strip_tac >>
-  qmatch_goalsub_abbrev_tac `range_sound entry s` >>
-  qabbrev_tac `edges = MAP (\nbr. range_edge_transfer_opt
-    (dfg_build_function fn, fn.fn_blocks) nbr succ
-    (df_widen_boundary NONE (range_analyze fn) nbr))
-    (cfg_preds_of (cfg_analyze fn) succ)` >>
-  `MEM (SOME (range_branch_refine (dfg_build_function fn)
-    fn.fn_blocks pred succ rs)) edges` by
-    (simp[Abbr `edges`, MEM_MAP] >> qexists `pred` >>
-     simp[range_edge_transfer_opt_some]) >>
-  `edges <> []` by (strip_tac >> gvs[]) >>
-  drule_all range_fixpoint_absorbs >>
-  simp_tac std_ss [LET_THM] >>
-  qpat_assum `Abbrev (edges = _)`
-    (fn th => rewrite_tac[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
-  qpat_assum `Abbrev (entry = _)`
-    (fn th => rewrite_tac[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
-  Cases_on `edges` >- fs[] >> simp[] >> strip_tac >>
-  Cases_on `entry = NONE` >- simp[range_sound_def] >>
-  Cases_on `entry = SOME FEMPTY` >- simp[range_sound_def, rangeEvalDefsTheory.in_range_state_def] >>
-  `entry = FOLDL range_join_opt NONE (h::t)` by
-    (Cases_on `df_widen_visits (range_analyze fn) succ >= WIDEN_THRESHOLD` >>
-     gvs[] >> metis_tac[range_widen_opt_fixpoint_cases]) >>
-  qpat_x_assum `entry = FOLDL _ _ _` SUBST1_TAC >>
-  irule foldl_range_join_opt_sound >> metis_tac[]
-QED
-
-Theorem ao_source_prefix_range_sound:
+Theorem ao_source_prefix_range_edge_sound[local]:
   !ctx fn s0 n k phase s.
     ao_source_prefix ctx fn s0 n k phase s ==>
     wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\
-    EVERY label_positions_ok (fn_insts fn) /\
+    EVERY o2_label_positions_ok (fn_insts fn) /\
     s0.vs_inst_idx = 0 /\ s0.vs_prev_bb = NONE /\
     fn_entry_label fn = SOME s0.vs_current_bb /\
     (!inst x. MEM inst (fn_insts fn) /\ MEM x inst.inst_outputs ==>
        lookup_var x s0 = NONE) ==>
     in_range_state (range_at_inst (range_analyze fn) s.vs_current_bb
-                      (if phase then 0 else s.vs_inst_idx)) s.vs_vars
+                      (if phase then 0 else s.vs_inst_idx)) s.vs_vars /\
+    (phase ⇒ ∀pred. s.vs_prev_bb = SOME pred ⇒
+       MEM pred (cfg_preds_of (cfg_analyze fn) s.vs_current_bb) ∧
+       in_range_state (range_edge_state (dfg_build_function fn) fn.fn_blocks
+         (range_analyze fn) pred s.vs_current_bb) s.vs_vars)
 Proof
   ho_match_mp_tac ao_source_prefix_strongind >>
-  rpt conj_tac >> rpt gen_tac >> rpt strip_tac
+  rpt conj_tac >> rpt (gen_tac ORELSE disch_then strip_assume_tac)
   >- (simp[] >> irule ao_range_at_inst_initial_sound >> metis_tac[])
   >- suspend "phis"
   >- suspend "ordinary"
   >> suspend "edge"
 QED
-Resume ao_source_prefix_range_sound[phis]:
+Resume ao_source_prefix_range_edge_sound[phis]:
   `bb.bb_label = s.vs_current_bb` by
     metis_tac[venomExecPropsTheory.lookup_block_label] >>
   `MEM s.vs_current_bb (cfg_analyze fn).cfg_dfs_pre` by
@@ -195,9 +178,9 @@ Resume ao_source_prefix_range_sound[phis]:
   drule venomExecProofsTheory.eval_phis_preserves_current_bb >> strip_tac >>
   `in_range_state (range_at_inst (range_analyze fn) s.vs_current_bb 0)
      s.vs_vars` by (fs[] >> metis_tac[]) >>
-  drule_at (Pat `eval_phis _ _ = _`) ao_range_phis_sound >> simp[]
+  mp_tac (Q.SPECL [`fn`, `bb`, `s`, `p`] ao_range_phis_sound) >> simp[] >> metis_tac[]
 QED
-Resume ao_source_prefix_range_sound[ordinary]:
+Resume ao_source_prefix_range_edge_sound[ordinary]:
   `MEM s.vs_current_bb (cfg_analyze fn).cfg_dfs_pre` by
     metis_tac[ao_source_prefix_dfs] >>
   `in_range_state (range_at_inst (range_analyze fn) s.vs_current_bb
@@ -209,7 +192,7 @@ Resume ao_source_prefix_range_sound[ordinary]:
   simp[] >> irule ao_range_step_sound >>
   goal_assum (drule_at Any) >> simp[] >> metis_tac[]
 QED
-Resume ao_source_prefix_range_sound[edge]:
+Resume ao_source_prefix_range_edge_sound[edge]:
   rename1 `step_inst k ctx inst s = OK t` >>
   `MEM s.vs_current_bb (cfg_analyze fn).cfg_dfs_pre` by
     metis_tac[ao_source_prefix_dfs] >>
@@ -251,19 +234,43 @@ Resume ao_source_prefix_range_sound[edge]:
      qexistsl_tac [`ctx`, `k`, `trace`] >> simp[] >> metis_tac[]) >>
   `df_widen_boundary NONE (range_analyze fn) s.vs_current_bb = SOME rs`
     by metis_tac[] >>
-  drule_all range_refined_boundary_entry_sound >> strip_tac >>
-  drule_all range_entry_eq >> strip_tac >>
-  Cases_on `df_widen_entry NONE (range_analyze fn) t.vs_current_bb` >>
-  gvs[range_at_inst_def, range_sound_def, range_unwrap_def,
-      rangeEvalDefsTheory.in_range_state_def] >> metis_tac[]
+  `in_range_state (range_edge_state (dfg_build_function fn) fn.fn_blocks
+      (range_analyze fn) s.vs_current_bb t.vs_current_bb) t.vs_vars` by
+    (simp[range_edge_state_def] >> metis_tac[]) >>
+  `t.vs_prev_bb = SOME s.vs_current_bb` by metis_tac[ao_source_step_exit] >>
+  conj_tac
+  >- (`bb'.bb_label = t.vs_current_bb` by
+        metis_tac[venomExecPropsTheory.lookup_block_label] >>
+      `range_sound (df_widen_at NONE (range_analyze fn) t.vs_current_bb 0) t` by
+        (mp_tac (Q.SPECL [`fn`, `bb'`, `s.vs_current_bb`, `t`] range_edge_entry_sound) >>
+         simp[] >> metis_tac[]) >>
+      Cases_on `df_widen_at NONE (range_analyze fn) t.vs_current_bb 0` >>
+      gvs[range_at_inst_def, range_unwrap_def, range_sound_def,
+          rangeEvalDefsTheory.in_range_state_def] >> first_assum ACCEPT_TAC) >>
+  simp[] >> metis_tac[]
 QED
-Finalise ao_source_prefix_range_sound
+Finalise ao_source_prefix_range_edge_sound[local]
+
+Theorem ao_source_prefix_range_sound:
+  !ctx fn s0 n k phase s.
+    ao_source_prefix ctx fn s0 n k phase s ==>
+    wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\
+    EVERY o2_label_positions_ok (fn_insts fn) /\
+    s0.vs_inst_idx = 0 /\ s0.vs_prev_bb = NONE /\
+    fn_entry_label fn = SOME s0.vs_current_bb /\
+    (!inst x. MEM inst (fn_insts fn) /\ MEM x inst.inst_outputs ==>
+       lookup_var x s0 = NONE) ==>
+    in_range_state (range_at_inst (range_analyze fn) s.vs_current_bb
+                      (if phase then 0 else s.vs_inst_idx)) s.vs_vars
+Proof
+  rpt strip_tac >> drule ao_source_prefix_range_edge_sound >> simp[] >> metis_tac[]
+QED
 
 Theorem ao_source_prefix_operand_range_sound:
   !ctx fn s0 n k phase s op w.
     ao_source_prefix ctx fn s0 n k phase s /\
     wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\
-    EVERY label_positions_ok (fn_insts fn) /\
+    EVERY o2_label_positions_ok (fn_insts fn) /\
     s0.vs_inst_idx = 0 /\ s0.vs_prev_bb = NONE /\
     fn_entry_label fn = SOME s0.vs_current_bb /\
     (!inst x. MEM inst (fn_insts fn) /\ MEM x inst.inst_outputs ==>

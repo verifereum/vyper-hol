@@ -31,7 +31,7 @@ Theorem window_word_joint_path_strong:
     (!x. not_fresh_at st x ==> FLOOKUP G' x = FLOOKUP G x /\
        op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK ((mstore d (mload sb s)
         (update_var (STRING #"%" (toString st.cs_next_var)) (mload sb s) s))
         with vs_inst_idx := LENGTH en.cs_current_insts),G',tn')
@@ -126,7 +126,7 @@ Proof
        codegenRelTheory.fixed_source_write_range_def, eval_operand_def, Abbr `s1`, update_var_def] >>
      gvs[eval_operand_def, lookup_var_def]) >>
   gen_tac >>
-  `inst_seq_ptr D lo ctx func PG G tn [ld;wr] s G2 tn2` by
+  `inst_seq_ptr F D lo ctx func PG G tn [ld;wr] s G2 tn2` by
     (simp[inst_seq_ptr_def] >> conj_tac >-
       (irule ptr_inst_ok_lower_bound_transport >>
        conj_tac >- simp[] >> qexists_tac `0` >>
@@ -181,7 +181,7 @@ Theorem window_word_joint_path:
     (!x. not_fresh_at st x ==> FLOOKUP G' x = FLOOKUP G x /\
        op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK ((mstore d (mload sb s)
         (update_var (STRING #"%" (toString st.cs_next_var)) (mload sb s) s))
         with vs_inst_idx := LENGTH en.cs_current_insts),G',tn')
@@ -234,7 +234,7 @@ Theorem compile_abi_encode_to_buf_word_window_joint:
         FLOOKUP t.vs_allocas id = SOME (b,sz) ==> i < b \/ b + sz <= i) ==>
       (i IN tn'.t_mem <=> i IN tn.t_mem)) /\
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')
 Proof
   strip_tac >>
@@ -345,7 +345,7 @@ Theorem compile_abi_encode_to_buf_copy_window_joint:
         FLOOKUP t.vs_allocas id = SOME (b,sz) ==> i < b \/ b + sz <= i) ==>
       (i IN tn'.t_mem <=> i IN tn.t_mem)) /\
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')
 Proof
   strip_tac >>
@@ -494,7 +494,7 @@ Resume compile_abi_encode_to_buf_copy_window_joint[copy_path]:
      qpat_x_assum `run_inst_seq [copy_inst] s = _` mp_tac >>
      pure_rewrite_tac[run_inst_seq_def] >>
      Cases_on `step_inst_base copy_inst s` >> simp[]) >>
-  `inst_seq_ptr D lo ctx func PG G tn [copy_inst] s G tn2` by
+  `inst_seq_ptr F D lo ctx func PG G tn [copy_inst] s G tn2` by
     simp[inst_seq_ptr_def, Abbr `tn2`] >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) [copy_inst] /\
    FILTER (\i. i.inst_opcode = GAS) [copy_inst] = []` by

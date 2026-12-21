@@ -193,7 +193,7 @@ Resume origin_incoming_invariant[next]:
   rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
   first_x_assum (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
   irule origin_incoming_step >> simp[] >>
-  `frame_reachable vs0 ctx stk PG G tn fn inst s` by metis_tac[origin_frame_erasure] >>
+  `frame_reachable F vs0 ctx stk PG G tn fn inst s` by metis_tac[origin_frame_erasure] >>
   `MEM fn ctx.ctx_functions /\ ptr_params_ok P fn PG` by
     metis_tac[ptr_frame_current_static] >>
   `MEM inst (fn_insts fn)` by
@@ -245,7 +245,7 @@ Resume origin_parameter_invariant[next]:
   rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
   first_x_assum (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
   gen_tac >> irule origin_parameter_step >> simp[] >>
-  `frame_reachable vs0 ctx stk PG G tn fn inst s` by metis_tac[origin_frame_erasure] >>
+  `frame_reachable F vs0 ctx stk PG G tn fn inst s` by metis_tac[origin_frame_erasure] >>
   `MEM fn ctx.ctx_functions /\ ptr_params_ok P fn PG` by
     metis_tac[ptr_frame_current_static] >>
   `MEM inst (fn_insts fn)` by

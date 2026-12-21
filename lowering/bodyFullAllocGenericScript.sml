@@ -13,6 +13,7 @@ Ancestors
   loweringPosts compileEnv loweringHalt exprLoweringProps stmtFragPtr
   contextCodegenRel codegenRel
   venomInst venomState venomExecSemantics venomInstProofs finite_map
+  gasOriginGhostSitePlacement
 
 Theorem ifexp_alloca_origin_ptr_edge:
   !s ctx lo fn bb id n p u D explicit PG G tn.
@@ -21,7 +22,7 @@ Theorem ifexp_alloca_origin_ptr_edge:
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     get_instruction bb s.vs_inst_idx = SOME (mk_inst id ALLOCA [Lit n] [p]) /\
     step_inst_base (mk_inst id ALLOCA [Lit n] [p]) s = OK u ==>
-    gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
        step_prov PG G (mk_inst id ALLOCA [Lit n] [p]) u,
        step_taint (mk_inst id ALLOCA [Lit n] [p]) s u tn)
@@ -183,10 +184,10 @@ QED
 
 Theorem inst_seq_ptr_lower_bound_from_alloca_next:
   !code s G tn Gf tnf.
-    inst_seq_ptr D lo0 ctx fn PG G tn code s Gf tnf /\
+    inst_seq_ptr F D lo0 ctx fn PG G tn code s Gf tnf /\
     lo0 <= lo /\ allocas_from lo s /\ lo <= s.vs_alloca_next /\
     EVERY (\i. i.inst_opcode <> INVOKE) code ==>
-    inst_seq_ptr D lo ctx fn PG G tn code s Gf tnf
+    inst_seq_ptr F D lo ctx fn PG G tn code s Gf tnf
 Proof
   Induct >> simp[inst_seq_ptr_def] >> rpt gen_tac >> strip_tac >>
   conj_tac
@@ -218,7 +219,7 @@ Theorem compile_store_bytestring_origin_ptr_path:
       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
       isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) ==>
       ?Gf tnf sf.
-        (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+        (!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
           (OK (sf with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)),Gf,tnf)) /\
         run_inst_seq (emitted_insts sa sb) s = OK sf /\
         tnf.t_imm = tn.t_imm /\ sf.vs_call_ctx = s.vs_call_ctx /\
@@ -229,7 +230,8 @@ Theorem compile_store_bytestring_origin_ptr_path:
           {w2n b+i | i < n /\ w2n a+i IN tn.t_mem} /\
         (!p. not_fresh_at sa p ==>
           lookup_var p sf = lookup_var p s /\ FLOOKUP Gf p = FLOOKUP G p /\
-          op_taint tnf (Var p) = op_taint tn (Var p))
+          op_taint tnf (Var p) = op_taint tn (Var p)) /\
+        (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf sf)
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `~ctx_has_dalloca (ctx with ctx_functions := [])` by
@@ -242,8 +244,14 @@ Proof
   drule_all (Q.SPECL [`ARB`, `ctx with ctx_functions := []`, `fn`, `PG`]
     compile_store_bytestring_seq_ptr) >>
   disch_then (qspecl_then [`fn`, `PG`] strip_assume_tac) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf sf` by
+    (strip_tac >> irule inst_seq_ptr_ghost_sites_placed >>
+     `inst_seq_ptr F ARB 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf` by
+       (irule inst_seq_ptr_restore_ctx >> simp[]) >>
+     qexistsl_tac [`ARB:dead`,`G`,`PG`,`emitted_insts sa sb`,`fn`,`0`,`F`,`s`,`tn`,`tnf`] >>
+     simp[bytes_copy_insts_def, mk_inst_def, is_terminator_def]) >>
   qexistsl_tac [`Gf`, `tnf`, `sf`] >> simp[] >> gen_tac >>
-  `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf` by
+  `inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf` by
     (irule inst_seq_ptr_restore_ctx >> simp[] >>
      drule_all (Q.SPECL [`D`, `ctx with ctx_functions := []`, `fn`, `PG`]
        compile_store_bytestring_seq_ptr) >>
@@ -251,7 +259,7 @@ Proof
      metis_tac[inst_seq_ptr_ghost_unique]) >>
   `EVERY (\i. i.inst_opcode <> INVOKE) (emitted_insts sa sb)` by
     gvs[listTheory.EVERY_MEM] >>
-  `inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tnf` by
+  `inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tnf` by
     (irule inst_seq_ptr_lower_bound_from_alloca_next >>
      simp[] >> qexists_tac `0` >>
      gvs[bytes_copy_insts_def, mk_inst_def]) >>
@@ -267,5 +275,11 @@ Proof
      irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
      qpat_x_assum `EVERY (\i. _ /\ _ /\ _ /\ _ /\ _) _` mp_tac >>
      simp[listTheory.EVERY_MEM] >> metis_tac[]) >>
-  drule_all run_inst_seq_gas_origin_ptr_path >> simp[]
+  `EVERY (\i. i.inst_opcode <> ALLOCA) (emitted_insts sa sb)` by
+    simp[bytes_copy_insts_def, mk_inst_def] >>
+  `inst_seq_ptr retaint D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tnf` by
+    (qspecl_then [`emitted_insts sa sb`, `s`, `G`, `tn`, `Gf`, `tnf`]
+       mp_tac inst_seq_ptr_non_alloca >> simp[]) >>
+  drule_all (Q.INST [`retaint` |-> `retaint`] run_inst_seq_gas_origin_ptr_path)
+  >> simp[]
 QED

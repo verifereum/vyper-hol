@@ -144,7 +144,7 @@ Theorem member_navigation_emit_origin[local]:
   fn_has_code sa sb func /\ allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),
      step_prov PG G (mk_inst sa.cs_next_id opc ops [x]) t,
      step_taint (mk_inst sa.cs_next_id opc ops [x]) s t tn)
@@ -170,7 +170,7 @@ Proof
      gvs[MEM, mk_inst_def, fresh_write_op_def, abiDecoderContractTheory.abi_decode_source_opcode_def]) >>
   `t.vs_requests = s.vs_requests` by
     (qpat_assum `t = s with vs_vars := _` (fn th => simp[Once th])) >>
-  `ptr_safe_step D lo 0 ctx func PG G tn (mk_inst sa.cs_next_id opc ops [x]) s` by
+  `ptr_safe_step F D lo 0 ctx func PG G tn (mk_inst sa.cs_next_id opc ops [x]) s` by
     (fs[MEM] >>
      gvs[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
        mk_inst_def, source_memory_write_ranges_def, source_memory_read_ranges_def,
@@ -180,10 +180,10 @@ Proof
     (fs[MEM] >> gvs[unitTransformDefsTheory.inst_mem_below_frontier_def,
       memSafeRunTheory.inst_dload_in_section_def,
       source_memory_read_ranges_def, source_memory_write_ranges_def, mk_inst_def]) >>
-  `ghost_step 0 ctx PG G tn (mk_inst sa.cs_next_id opc ops [x]) s =
+  `ghost_step F 0 ctx PG G tn (mk_inst sa.cs_next_id opc ops [x]) s =
    (step_prov PG G (mk_inst sa.cs_next_id opc ops [x]) t,
     step_taint (mk_inst sa.cs_next_id opc ops [x]) s t tn)` by
-    (irule ghost_step_non_invoke >> simp[mk_inst_def]) >>
+    (irule (SIMP_RULE (srw_ss()) [] (Q.INST [`retaint` |-> `F`] ghost_step_non_invoke)) >> simp[mk_inst_def]) >>
   `LENGTH sb.cs_current_insts = SUC s.vs_inst_idx` by simp[] >>
   qpat_x_assum `LENGTH sb.cs_current_insts = SUC s.vs_inst_idx`
     (fn th => pure_once_rewrite_tac [th]) >>
@@ -207,12 +207,12 @@ Theorem member_navigation_emit_joint_pc[local]:
     (!q. not_fresh_at sa q ==> lookup_var q t = lookup_var q s /\
       FLOOKUP H q = FLOOKUP G q /\ op_taint u (Var q) = op_taint tn (Var q) /\
       FLOOKUP u.t_var q = FLOOKUP tn.t_var q) /\
-    (!D. (!fuel. ptr_safe_run D lower fuel ctx func PG H u
+    (!D. (!fuel. ptr_safe_run F D lower fuel ctx func PG H u
       (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-     !fuel. ptr_safe_run D lower fuel ctx func PG G tn
+     !fuel. ptr_safe_run F D lower fuel ctx func PG G tn
       (s with vs_inst_idx := LENGTH sa.cs_current_insts)) /\
     (~s.vs_halted ==> !D explicit.
-      gas_origin_ptr_path (D,lower,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG)
         (s with vs_inst_idx := LENGTH sa.cs_current_insts,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u))
 Proof
@@ -260,10 +260,10 @@ Theorem member_navigation_source_joint[local]:
   (!q. not_fresh_at sa q ==> lookup_var q t = lookup_var q s /\
     FLOOKUP H q = FLOOKUP G q /\ op_taint u (Var q) = op_taint tn (Var q) /\
     FLOOKUP u.t_var q = FLOOKUP tn.t_var q) /\
-  (!D. (!fuel. ptr_safe_run D lower fuel ctx func PG H u (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-   !fuel. ptr_safe_run D lower fuel ctx func PG G tn (s with vs_inst_idx := LENGTH sa.cs_current_insts)) /\
+  (!D. (!fuel. ptr_safe_run F D lower fuel ctx func PG H u (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
+   !fuel. ptr_safe_run F D lower fuel ctx func PG G tn (s with vs_inst_idx := LENGTH sa.cs_current_insts)) /\
   (~s.vs_halted ==> !D explicit.
-    gas_origin_ptr_path (D,lower,explicit,ctx,func,PG)
+    gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG)
       (s with vs_inst_idx := LENGTH sa.cs_current_insts,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u))
 Proof
@@ -387,12 +387,12 @@ Theorem member_navigation_emit_pointer_joint_pc[local]:
     (!q. not_fresh_at sa q ==> lookup_var q t = lookup_var q s /\
       FLOOKUP H q = FLOOKUP G q /\ op_taint u (Var q) = op_taint tn (Var q) /\
       FLOOKUP u.t_var q = FLOOKUP tn.t_var q) /\
-    (!D. (!fuel. ptr_safe_run D lower fuel ctx func PG H u
+    (!D. (!fuel. ptr_safe_run F D lower fuel ctx func PG H u
       (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-     !fuel. ptr_safe_run D lower fuel ctx func PG G tn
+     !fuel. ptr_safe_run F D lower fuel ctx func PG G tn
       (s with vs_inst_idx := LENGTH sa.cs_current_insts)) /\
     (~s.vs_halted ==> !D explicit.
-      gas_origin_ptr_path (D,lower,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG)
         (s with vs_inst_idx := LENGTH sa.cs_current_insts,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u))
 Proof
@@ -445,11 +445,11 @@ Theorem calldata_member_setup_joint[local]:
   u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
   (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
     FLOOKUP H x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
-  (!D. (!fuel. ptr_safe_run D lower fuel ctx func PG H u (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-   !fuel. ptr_safe_run D lower fuel ctx func PG G tn (s with vs_inst_idx := LENGTH sa.cs_current_insts)) /\
+  (!D. (!fuel. ptr_safe_run F D lower fuel ctx func PG H u (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
+   !fuel. ptr_safe_run F D lower fuel ctx func PG G tn (s with vs_inst_idx := LENGTH sa.cs_current_insts)) /\
   (!x. not_fresh_at sa x ==> FLOOKUP u.t_var x = FLOOKUP tn.t_var x) /\
   (~s.vs_halted ==> !D explicit.
-    gas_origin_ptr_path (D,lower,explicit,ctx,func,PG)
+    gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG)
       (s with vs_inst_idx := LENGTH sa.cs_current_insts,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u))
 Proof
@@ -544,7 +544,7 @@ Theorem calldata_member_setup_joint_modular:
   ?r H u q.
     r = s with <| vs_vars := r.vs_vars; vs_inst_idx := r.vs_inst_idx |> /\
     abi_decode_sim ctx fn s r /\ gas_path_mem ctx fn s 0 (OK r) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK r,H,u)) /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK r,H,u)) /\
     r.vs_current_bb = mid.cs_current_bb /\ r.vs_inst_idx = LENGTH mid.cs_current_insts /\
     abi_decoder_address_frame sa.cs_next_var s r /\ fresh_vars_wrt limit r /\
     (!op. abi_decoder_operand_live sa.cs_next_var op ==> eval_operand op r = eval_operand op s) /\
@@ -557,8 +557,8 @@ Theorem calldata_member_setup_joint_modular:
     (!x. not_fresh_at sa x ==> lookup_var x r = lookup_var x s /\
       FLOOKUP H x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
     u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u r) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u r) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     r.vs_labels = s.vs_labels /\
     (!x. not_fresh_at sa x ==> FLOOKUP u.t_var x = FLOOKUP tn.t_var x)
 Proof
@@ -583,7 +583,7 @@ Proof
   `LENGTH sa.cs_current_insts + SUC (LENGTH rest) =
    LENGTH rest + (LENGTH sa.cs_current_insts + 1)` by decide_tac >>
   gvs[] >>
-  qpat_x_assum `!D explicit. gas_origin_ptr_path _ _ _ _`
+  qpat_x_assum `!D explicit. gas_origin_ptr_path F _ _ _ _`
     (qspecl_then [`ARB`,`{}`] mp_tac) >>
   disch_then (mp_tac o MATCH_MP fragGasOriginPtrTheory.gas_origin_ptr_path_projections) >>
   strip_tac >> drule fragGasOriginTheory.gas_origin_path_erase >>

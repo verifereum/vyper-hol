@@ -1,7 +1,7 @@
 Theory fnPlanPlaceRevertPostamble
 Ancestors
   codegen asmSem symbolResolve planExec stackPlanGen list
-  asmToBytecodeProofs codegenEncodingWf finite_map words stackOpSim
+  codeJumpMap asmToBytecodeProofs finite_map words stackOpSim
 
 (* Code labels retain their offsets; data-header offsets may relocate. *)
 Definition code_labels_agree_def:
@@ -16,55 +16,40 @@ Proof
   simp[code_labels_agree_def]
 QED
 
-Theorem distinct_symbols_no_later_write:
-  !prog i lbl.
-    ALL_DISTINCT (FLAT (MAP asm_defined_symbols prog)) /\
-    i < LENGTH prog /\ EL i prog = AsmLabel lbl ==>
-    !j. i < j /\ j < LENGTH prog ==>
-      EL j prog <> AsmLabel lbl /\
-      (!l. EL j prog = AsmDataHeader l ==> l <> lbl)
+Theorem code_labels_agree_jump_map_ok[simp]:
+  asm_symbols_ok prog ==>
+  (code_jump_map_ok prog lo (build_offset_to_pc prog) <=> code_labels_agree prog lo)
 Proof
-  Induct_on `prog` >- simp[] >>
-  rpt gen_tac >> Cases_on `i`
-  >- (simp[] >> strip_tac >> gvs[asm_defined_symbols_def] >>
-      Cases_on `j` >- simp[] >>
-      simp[] >> strip_tac >>
-      `MEM (EL n prog) prog` by (simp[MEM_EL] >> metis_tac[]) >>
-      gvs[MEM_FLAT, MEM_MAP] >>
-      metis_tac[asm_defined_symbols_def, MEM]) >>
-  simp[] >> strip_tac >> Cases_on `j` >- simp[] >>
-  simp[] >> strip_tac >> gvs[ALL_DISTINCT_APPEND] >>
-  metis_tac[arithmeticTheory.LESS_TRANS]
+  strip_tac >> eq_tac
+  >- (strip_tac >> rw[code_labels_agree_def] >>
+      `?k. k < LENGTH prog /\ EL k prog = AsmLabel l` by metis_tac[MEM_EL] >>
+      `code_jump_map_ok prog (SND (compute_label_offsets prog)) (build_offset_to_pc prog)`
+        by (irule code_jump_map_ok_at_assembly_offsets >> simp[]) >>
+      qpat_assum `code_jump_map_ok prog lo _`
+        (mp_tac o REWRITE_RULE [code_jump_map_ok_def]) >>
+      disch_then drule_all >> strip_tac >>
+      qpat_assum `code_jump_map_ok prog (SND _) _`
+        (mp_tac o REWRITE_RULE [code_jump_map_ok_def]) >>
+      disch_then drule_all >> strip_tac >>
+      metis_tac[offset_to_pc_reverse]) >>
+  simp[code_labels_agree_def] >> metis_tac[code_jump_map_ok_at_assembly_offsets]
 QED
 
 Theorem labelled_asm_slice_placed_reloc:
-  !prog lo pre body post lbl.
-    prog = pre ++ (AsmLabel lbl :: body) ++ post /\ asm_symbols_ok prog /\
-    code_labels_agree prog lo ==>
-    ?off. FLOOKUP lo lbl = SOME off /\
-      off < dimword (:256) /\
-      FLOOKUP (build_offset_to_pc prog) off = SOME (LENGTH pre) /\
+  !prog lo o2pc pre body post lbl.
+    prog = pre ++ (AsmLabel lbl :: body) ++ post /\
+    code_jump_map_ok prog lo o2pc ==>
+    ?off. FLOOKUP lo lbl = SOME off /\ off < dimword (:256) /\
+      FLOOKUP o2pc off = SOME (LENGTH pre) /\
       asm_block_at prog (LENGTH pre) (AsmLabel lbl :: body)
 Proof
-  rpt gen_tac >> strip_tac >>
-  `FLOOKUP lo lbl = FLOOKUP (SND (compute_label_offsets prog)) lbl`
-    by (gvs[code_labels_agree_def] >> metis_tac[MEM_APPEND, MEM]) >>
+  rpt strip_tac >>
   `LENGTH pre < LENGTH prog /\ EL (LENGTH pre) prog = AsmLabel lbl`
     by simp[EL_APPEND_EQN] >>
-  drule asm_symbols_ok_distinct >> strip_tac >>
-  `FLOOKUP (SND (compute_label_offsets prog)) lbl =
-     SOME (asm_pc_to_offset prog (LENGTH pre))`
-    by (irule label_offset_consistent_proof >>
-        metis_tac[distinct_symbols_no_later_write]) >>
-  qexists `asm_pc_to_offset prog (LENGTH pre)` >>
-  conj_tac >- metis_tac[] >> conj_tac
-  >- (drule (cj 2 compute_label_offsets_bound) >> strip_tac >>
-      qpat_x_assum `prog = _` kall_tac >>
-      gvs[asm_symbols_ok_def, dimword_def, fcpLib.INDEX_CONV ``dimindex (:256)``]) >>
-  conj_tac
-  >- (irule offset_to_pc_inverse_proof >>
-      simp[symbolResolveTheory.asm_inst_size_def]) >>
-  simp[asm_block_at_def, EL_APPEND_EQN]
+  fs[code_jump_map_ok_def] >>
+  first_x_assum (qspecl_then [`LENGTH pre`, `lbl`] mp_tac) >>
+  simp[asm_block_at_def, EL_APPEND_EQN] >>
+  strip_tac >> qexists_tac `off` >> simp[] >> Cases >> simp[]
 QED
 
 Theorem labelled_asm_slice_placed:
@@ -75,7 +60,8 @@ Theorem labelled_asm_slice_placed:
       FLOOKUP (build_offset_to_pc prog) off = SOME (LENGTH pre) /\
       asm_block_at prog (LENGTH pre) (AsmLabel lbl :: body)
 Proof
-  metis_tac[labelled_asm_slice_placed_reloc, code_labels_agree_refl]
+  metis_tac[labelled_asm_slice_placed_reloc,
+            code_labels_agree_jump_map_ok, code_labels_agree_refl]
 QED
 
 Theorem codegen_revert_slice:
@@ -120,4 +106,25 @@ Proof
   rw[fmap_eq_flookup, lo_reloc_def, FLOOKUP_FUNION, FLOOKUP_DRESTRICT] >>
   Cases_on `MEM (AsmLabel x) prog` >> simp[] >>
   Cases_on `FLOOKUP (SND (compute_label_offsets prog)) x` >> simp[]
+QED
+
+Theorem distinct_symbols_no_later_write:
+  !prog i lbl.
+    ALL_DISTINCT (FLAT (MAP asm_defined_symbols prog)) /\
+    i < LENGTH prog /\ EL i prog = AsmLabel lbl ==>
+    !j. i < j /\ j < LENGTH prog ==>
+      EL j prog <> AsmLabel lbl /\
+      (!l. EL j prog = AsmDataHeader l ==> l <> lbl)
+Proof
+  Induct_on `prog` >- simp[] >>
+  rpt gen_tac >> Cases_on `i`
+  >- (simp[] >> strip_tac >> gvs[asm_defined_symbols_def] >>
+      Cases_on `j` >- simp[] >>
+      simp[] >> strip_tac >>
+      `MEM (EL n prog) prog` by (simp[MEM_EL] >> metis_tac[]) >>
+      gvs[MEM_FLAT, MEM_MAP] >>
+      metis_tac[asm_defined_symbols_def, MEM]) >>
+  simp[] >> strip_tac >> Cases_on `j` >- simp[] >>
+  simp[] >> strip_tac >> gvs[ALL_DISTINCT_APPEND] >>
+  metis_tac[arithmeticTheory.LESS_TRANS]
 QED

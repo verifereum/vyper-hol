@@ -204,10 +204,10 @@ QED
 
 val later_safety_header = ``
   o1_ctx_shape C /\ o1_run_state_ok vs /\ o1_src_inv D C vs /\
-  callee_first names C.ctx_functions /\ ptr_discipline lo C vs /\
+  callee_first names C.ctx_functions /\ ptr_discipline F lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
-  frame_reachable vs C cs PG G tn f i s /\
-  frame_reachable vs C' ds PH H un g j t /\
+  frame_reachable F vs C cs PG G tn f i s /\
+  frame_reachable F vs C' ds PH H un g j t /\
   dload_boundary_core fl lo fs
     (set (fn_ir_vars f) DIFF {v | retpc_var f v})
     (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
@@ -243,7 +243,7 @@ Proof
      simp[dload_control_match_def, active_inst_def, fn_insts_def,
        fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
   `MEM f C.ctx_functions` by
-    (qpat_assum `frame_reachable vs C cs PG G tn f i s`
+    (qpat_assum `frame_reachable F vs C cs PG G tn f i s`
        (mp_then Any mp_tac frame_reachable_raw_certificate) >>
      simp[] >> strip_tac >> simp[]) >>
   `o1_fn_shape C f /\ fn_ptr_ok P f` by
@@ -320,10 +320,10 @@ Resume dload_normal_later_dload_safety_static[reserve]:
     (t0::MAP (\d. d.cf_state) ds)` by
     (drule dload_boundary_tables >> simp[]) >>
   irule (cj 1 dload_positive_prefix_fresh_reserve) >>
-  qpat_assum `frame_reachable vs C cs PG G tn f i s`
-    (irule_at (Pat `frame_reachable`)) >>
-  qpat_assum `frame_reachable vs C' ds PH H un g j t`
-    (irule_at (Pat `frame_reachable`)) >>
+  qpat_assum `frame_reachable F vs C cs PG G tn f i s`
+    (irule_at (Pat `frame_reachable F`)) >>
+  qpat_assum `frame_reachable F vs C' ds PH H un g j t`
+    (irule_at (Pat `frame_reachable F`)) >>
   qpat_assum `dload_prefix_match pfuel C' PH emitted n t0 H0 un0 t H un`
     (irule_at (Pat `dload_prefix_match`)) >>
   qpat_assum `lower_dload_inst_supply supply i = (emitted,after)`
@@ -341,7 +341,7 @@ QED
 
 Resume dload_normal_later_dload_safety_static[headroom]:
   rpt strip_tac >>
-  qpat_assum `frame_reachable vs C cs PG G tn f i s`
+  qpat_assum `frame_reachable F vs C cs PG G tn f i s`
     (mp_then Any mp_tac o1_src_frame_dload_headroom_ok) >>
   disch_then (qspec_then `D` mp_tac) >> simp[]
 QED
@@ -369,9 +369,9 @@ Proof
 QED
 
 Theorem dload_normal_dloadbytes_safety:
-  o1_ctx_shape C /\ ptr_discipline lo C vs /\
+  o1_ctx_shape C /\ ptr_discipline F lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
-  frame_reachable vs C cs PG G tn f i s /\
+  frame_reachable F vs C cs PG G tn f i s /\
   dload_boundary_core fl lo fs
     (set (fn_ir_vars f) DIFF {v | retpc_var f v})
     (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
@@ -388,7 +388,7 @@ Proof
      simp[dload_control_match_def, active_inst_def, fn_insts_def,
           fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
   `MEM f C.ctx_functions` by
-    (qpat_assum `frame_reachable vs C cs PG G tn f i s`
+    (qpat_assum `frame_reachable F vs C cs PG G tn f i s`
       (mp_then Any mp_tac frame_reachable_raw_certificate) >>
      simp[] >> strip_tac >> simp[]) >>
   `o1_fn_shape C f /\ fn_ptr_ok P f` by fs[o1_ctx_shape_def, EVERY_MEM] >>
@@ -525,7 +525,8 @@ Resume dload_normal_dloadbytes_safety[temporary_clean]:
   simp[Abbr `un1`, Abbr `a`, op_taint_def, step_taint_def,
        out_taint_def, mem_taint_def, imm_taint_def, adopt_reset_def,
        set_var_taint_def, FLOOKUP_UPDATE] >>
-  Cases_on `eval_operand off t0` >> simp[]
+  Cases_on `eval_operand off t0` >>
+  Cases_on `eval_operand (Label "code_end") t0` >> simp[]
 QED
 
 Resume dload_normal_dloadbytes_safety[offset_defined]:
@@ -544,7 +545,7 @@ Finalise dload_normal_dloadbytes_safety
 (* The unchanged normal replay witness exported by JointReachable. *)
 val normal = ``\ds PH H un g j t.
   ?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
-    frame_reachable vs C cs PG G tn f i s /\
+    frame_reachable F vs C cs PG G tn f i s /\
     dload_boundary_core (dyn_floor C vs) lo fs
       (set (fn_ir_vars f) DIFF {v | retpc_var f v})
       (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
@@ -584,7 +585,7 @@ val normal = ``\ds PH H un g j t.
 (* The normal replay witness with pointer safety for copied instructions. *)
 val normal_with_copied_safety = ``\ds PH H un g j t.
   ?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
-    frame_reachable vs C cs PG G tn f i s /\
+    frame_reachable F vs C cs PG G tn f i s /\
     (pure_decode_opcode i.inst_opcode \/
      MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT] ==>
       ptr_state_ok lo G tn f i s) /\
@@ -628,8 +629,8 @@ val normal_safety_header_with_copied_safety = ``
   ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
   o1_ctx_shape C /\ EVERY fn_shape_ok C'.ctx_functions /\ o1_run_state_ok vs /\
   o1_src_inv D C vs /\ callee_first names C.ctx_functions /\
-  ptr_discipline lo C vs /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
-  frame_reachable vs C' ds PH H un g j t /\
+  ptr_discipline F lo C vs /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  frame_reachable F vs C' ds PH H un g j t /\
   (^normal) ds PH H un g j t ==>
   ((^normal_with_copied_safety) ds PH H un g j t ==>
      access_ok lo H g j t /\ taint_ok g un j t) /\
@@ -733,7 +734,7 @@ Resume dload_normal_safety_static[scratch_reserve]:
      simp[dload_control_match_def, active_inst_def, fn_insts_def,
        fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
   `MEM f C.ctx_functions` by
-    (qpat_assum `frame_reachable vs C cs PG G tn f i s`
+    (qpat_assum `frame_reachable F vs C cs PG G tn f i s`
        (mp_then Any mp_tac frame_reachable_raw_certificate) >>
      simp[] >> strip_tac >> simp[]) >>
   `o1_fn_shape C f` by fs[o1_ctx_shape_def, EVERY_MEM] >>
@@ -748,7 +749,7 @@ Resume dload_normal_safety_static[scratch_reserve]:
   `vs.vs_allocas = FEMPTY` by
     fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
   `dload_headroom_ok C f i s` by
-    (qpat_assum `frame_reachable vs C cs PG G tn f i s`
+    (qpat_assum `frame_reachable F vs C cs PG G tn f i s`
        (mp_then Any mp_tac o1_src_frame_dload_headroom_ok) >>
      disch_then (qspec_then `D` mp_tac) >> simp[]) >>
   `dload_table_stack (r::rs) (s::MAP (\c. c.cf_state) cs)
@@ -763,10 +764,10 @@ Resume dload_normal_safety_static[scratch_reserve]:
      disch_then (qx_choosel_then [`sp`,`af`,`av`,`cv`] strip_assume_tac) >>
      first_assum ACCEPT_TAC) >>
   irule (cj 2 dload_positive_prefix_fresh_reserve) >>
-  qpat_assum `frame_reachable vs C cs PG G tn f i s`
-    (irule_at (Pat `frame_reachable`)) >>
-  qpat_assum `frame_reachable vs C' ds PH H un g j t`
-    (irule_at (Pat `frame_reachable`)) >>
+  qpat_assum `frame_reachable F vs C cs PG G tn f i s`
+    (irule_at (Pat `frame_reachable F`)) >>
+  qpat_assum `frame_reachable F vs C' ds PH H un g j t`
+    (irule_at (Pat `frame_reachable F`)) >>
   qpat_assum `dload_prefix_match pfuel C' PH emitted n t0 H0 un0 t H un`
     (irule_at (Pat `dload_prefix_match`)) >>
   qpat_assum `lower_dload_inst_supply _ i = (emitted,_)`
@@ -829,7 +830,7 @@ Resume dload_normal_safety_static[dload]:
      simp[dload_control_match_def, active_inst_def, fn_insts_def,
        fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
   `MEM f C.ctx_functions` by
-    (qpat_assum `frame_reachable vs C cs PG G tn f i s`
+    (qpat_assum `frame_reachable F vs C cs PG G tn f i s`
        (mp_then Any mp_tac frame_reachable_raw_certificate) >>
      simp[] >> strip_tac >> simp[]) >>
   `o1_fn_shape C f` by fs[o1_ctx_shape_def, EVERY_MEM] >>
@@ -904,10 +905,10 @@ val dynamic_safety_header = ``
   ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
   dead_wf D /\ o1_ctx_shape C /\ o1_run_state_ok vs /\
   o1_src_inv D C vs /\ callee_first names C.ctx_functions /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
-  frame_reachable vs C' ds PH H un g j t ==>
-  (frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable F vs C' ds PH H un g j t ==>
+  (frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C' ds PH H un g j t ==>
     (access_ok lo H g j t /\ taint_ok g un j t) \/ decode_stop H un g t) /\
   allocas_from lo t /\
@@ -917,9 +918,9 @@ Triviality dload_stopped_dynamic_safety:
   ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
   dead_wf D /\ o1_ctx_shape C /\ ^static_run vs /\
   o1_src_inv D C vs /\ callee_first names C.ctx_functions /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
-  frame_reachable_while (\H un g j t. ~decode_stop H un g t)
+  frame_reachable_while F (\H un g j t. ~decode_stop H un g t)
     vs C' ds PH H un g j t ==>
   ((access_ok lo H g j t /\ taint_ok g un j t) \/ decode_stop H un g t) /\
   allocas_from lo t /\ (ctx_has_dalloca C' ==> allocas_below_fmp t)

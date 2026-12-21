@@ -154,7 +154,7 @@ End
 Definition ircf_R_ret_reachable_def:
   ircf_R_ret_reachable vs D fn_meta rma C stk PG G tn fn v s t <=>
     ircf_R_ret D fn_meta rma C stk PG G tn fn v s t /\
-    ?ri sr j. frame_reachable vs C stk PG G tn fn ri sr /\
+    ?ri sr j. frame_reachable F vs C stk PG G tn fn ri sr /\
               active_inst fn ri sr /\ step_inst j C ri sr = IntRet v s
 End
 
@@ -172,7 +172,7 @@ Theorem ircf_R_ret_reachable_resume:
   active_inst f.cf_fn inst'
     (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx) ==>
   ircf_R_ret D fn_meta rma C (f::stk) PG G tn fn ret se te /\
-  frame_reachable vs C stk f.cf_params
+  frame_reachable F vs C stk f.cf_params
     (DRESTRICT f.cf_prov (COMPL (set f.cf_inst.inst_outputs)))
     (tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs)))
     f.cf_fn inst' (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx)
@@ -721,7 +721,7 @@ Theorem ircf_redirect_read_observation:
   lookup_var v s = SOME w /\ access_ok lo G fn inst s /\ ~in_revert_forward fn s /\
   MEM (w2n w,len) (source_memory_read_ranges inst s) /\ len <> 0 /\
   ircf_cross tn (ircf_gam_cur fn_meta rma C fn s) s t /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   EVERY ssa_form C.ctx_functions /\ taint_agree (ctx_has_dalloca C) D X tn s t ==>
   ?sr sb sz.
     ircf_redirect fn bb (ircf_tbb fn_meta rma C fn bb) v = sr /\
@@ -802,10 +802,10 @@ Theorem ircf_redirect_read_effective_observation:
   lookup_var v s = SOME w /\ access_ok lo G fn inst s /\ ~in_revert_forward fn s /\
   MEM (w2n w,len) (source_memory_read_ranges inst s) /\ len <> 0 /\
   ircf_cross tn (ircf_gam_cur fn_meta rma C fn s) s t /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
-  ptr_discipline lo C vs /\ taint_agree (ctx_has_dalloca C) D X tn s t ==>
+  ptr_discipline F lo C vs /\ taint_agree (ctx_has_dalloca C) D X tn s t ==>
   ?sr r sz.
     ircf_redirect fn bb (ircf_tbb fn_meta rma C fn bb) v = sr /\
     eval_operand (Var sr) t = SOME r /\ len <= sz /\
@@ -836,7 +836,7 @@ Theorem ircf_redirect_read_address_defined:
   s.vs_inst_idx NOTIN ircf_fwds bb (ircf_tbb fn_meta rma C fn bb) /\
   inst.inst_opcode <> ASSIGN /\ MEM (Var v) inst.inst_operands /\
   ircf_redirect fn bb (ircf_tbb fn_meta rma C fn bb) v <> v /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   EVERY ssa_form C.ctx_functions /\ taint_agree (ctx_has_dalloca C) D X tn s t ==>
   ?r. eval_operand (Var (ircf_redirect fn bb (ircf_tbb fn_meta rma C fn bb) v)) t = SOME r
 Proof
@@ -864,7 +864,7 @@ Theorem ircf_redirect_operand_defined_forward:
   inst = EL s.vs_inst_idx bb.bb_instructions /\
   s.vs_inst_idx NOTIN ircf_fwds bb (ircf_tbb fn_meta rma C fn bb) /\
   inst.inst_opcode <> ASSIGN /\ MEM op inst.inst_operands /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   EVERY ssa_form C.ctx_functions /\ taint_agree (ctx_has_dalloca C) D X tn s t /\
   IS_SOME (eval_operand op s) ==>
   IS_SOME (eval_operand (ircf_redirect_op fn bb (ircf_tbb fn_meta rma C fn bb) op) t)
@@ -886,7 +886,7 @@ Theorem ircf_redirect_operands_defined_forward:
   inst = EL s.vs_inst_idx bb.bb_instructions /\
   s.vs_inst_idx NOTIN ircf_fwds bb (ircf_tbb fn_meta rma C fn bb) /\
   inst.inst_opcode <> ASSIGN /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   EVERY ssa_form C.ctx_functions /\ taint_agree (ctx_has_dalloca C) D X tn s t /\
   IS_SOME (eval_operands inst.inst_operands s) ==>
   IS_SOME (eval_operands
@@ -907,7 +907,7 @@ Theorem ircf_redirect_observation_abort:
   s.vs_inst_idx < LENGTH bb.bb_instructions /\
   inst = EL s.vs_inst_idx bb.bb_instructions /\
   s.vs_inst_idx NOTIN ircf_fwds bb (ircf_tbb fn_meta rma C fn bb) /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   EVERY ssa_form C.ctx_functions /\ taint_agree (ctx_has_dalloca C) D X tn s t /\
   MEM inst.inst_opcode [MLOAD; SHA3; LOG] /\
   step_inst_base inst s = Abort a s' ==>
@@ -932,7 +932,7 @@ Theorem ircf_redirect_create_abort:
   s.vs_inst_idx < LENGTH bb.bb_instructions /\
   inst = EL s.vs_inst_idx bb.bb_instructions /\
   s.vs_inst_idx NOTIN ircf_fwds bb (ircf_tbb fn_meta rma C fn bb) /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   EVERY ssa_form C.ctx_functions /\ taint_agree (ctx_has_dalloca C) D X tn s t /\
   taint_ok fn tn inst s /\ MEM inst.inst_opcode [CREATE; CREATE2] /\
   step_inst_base inst s = Abort a s' ==>
@@ -987,10 +987,10 @@ Theorem ircf_redirect_clean_read_slice:
   MEM (w2n w,len) (source_memory_read_ranges inst s) /\
   (!q. q < len ==> w2n w+q NOTIN tn.t_mem) /\
   ircf_cross tn (ircf_gam_cur fn_meta rma C fn s) s t /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
-  ptr_discipline lo C vs /\ taint_agree (ctx_has_dalloca C) D X tn s t ==>
+  ptr_discipline F lo C vs /\ taint_agree (ctx_has_dalloca C) D X tn s t ==>
   ?r. eval_operand (Var (ircf_redirect fn bb (ircf_tbb fn_meta rma C fn bb) v)) t = SOME r /\
     read_memory (w2n w) len s = read_memory (w2n r) len t
 Proof
@@ -1204,7 +1204,7 @@ Theorem ircf_cross_disciplined_base:
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ lo <= vs.vs_alloca_next /\
   EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions /\
   EVERY wf_ssa C.ctx_functions /\ EVERY fn_inst_ids_distinct C.ctx_functions /\
-  EVERY ircf_no_dst_write_alias C.ctx_functions /\ ptr_discipline lo C vs /\
+  EVERY ircf_no_dst_write_alias C.ctx_functions /\ ptr_discipline F lo C vs /\
   access_ok lo G fn inst s /\ ~in_revert_forward fn s /\
   gam = ircf_gam_cur fn_meta rma C fn s UNION ircf_gam_stk fn_meta rma C stk /\
   ircf_cross tn gam s t /\
@@ -1266,7 +1266,7 @@ Theorem ircf_cross_block_plan_base:
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ lo <= vs.vs_alloca_next /\
   EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions /\
   EVERY wf_ssa C.ctx_functions /\ EVERY fn_inst_ids_distinct C.ctx_functions /\
-  EVERY ircf_no_dst_write_alias C.ctx_functions /\ ptr_discipline lo C vs /\
+  EVERY ircf_no_dst_write_alias C.ctx_functions /\ ptr_discipline F lo C vs /\
   access_ok lo G fn inst s /\ ~in_revert_forward fn s /\
   gam = ircf_gam_cur fn_meta rma C fn s UNION ircf_gam_stk fn_meta rma C stk /\
   ircf_cross tn gam s t /\ taint_agree (ctx_has_dalloca C) D X tn s t /\
@@ -1277,7 +1277,7 @@ Theorem ircf_cross_block_plan_base:
   ircf_cross (step_taint inst s s' tn) gam s' t'
 Proof
   strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     metis_tac[occ_frame_reachable_projection] >>
   `MEM fn C.ctx_functions` by
     (drule occ_frame_reachable_annotation_static >> simp[]) >>
@@ -1299,7 +1299,8 @@ Proof
      `ti.inst_opcode = inst.inst_opcode` by
        (fs[ircf_block_plan_def] >> IF_CASES_TAC >> simp[]) >>
      `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+      inst.inst_opcode <> NOP` by
        (drule contextCodegenRelPropsTheory.source_memory_write_ranges_opcode_coverage >>
         strip_tac >> fs[MEM, pure_decode_opcode_def, operand_only_opcode_def]) >>
      drule_all frame_reachable_while_not_decode_stop >> simp[] >> strip_tac >>
@@ -1509,7 +1510,7 @@ Proof
 QED
 
 Theorem ircf_unchanged_nonassign_step:
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H /\
   active_inst fn inst s /\ o1_ctx_shape C /\
@@ -1523,7 +1524,7 @@ Theorem ircf_unchanged_nonassign_step:
   s.vs_inst_idx NOTIN ircf_fwds bb (ircf_tbb fn_meta rma C fn bb) /\
   inst.inst_opcode <> ASSIGN /\ inst.inst_opcode <> INVOKE /\
   EL s.vs_inst_idx (ircf_tbb fn_meta rma C fn bb).bb_instructions = inst /\
-  ptr_discipline lo C vs /\ taint_within D C vs /\ dead_wf D /\
+  ptr_discipline F lo C vs /\ taint_within F D C vs /\ dead_wf D /\
   (pure_decode_opcode inst.inst_opcode \/
    MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT] ==>
     access_ok lo G fn inst s /\ taint_ok fn tn inst s) /\
@@ -1545,7 +1546,7 @@ Proof
       off <= p /\ p < off+len ==>
       p NOTIN ircf_dead (ircf_dst_ids fn_meta rma C) s stk` by
     (rpt strip_tac >> drule_all ircf_unchanged_dead_read_disjoint >> simp[]) >>
-  `ptr_discipline_of fn_ptr_ok lo C vs` by simp[ptr_discipline_of_fn_ptr_ok] >>
+  `ptr_discipline_of F fn_ptr_ok lo C vs` by simp[ptr_discipline_of_fn_ptr_ok] >>
   `taint_agree_ptr_policy fn_ptr_ok` by simp[taint_agree_ptr_policy_fn_ptr_ok] >>
   `wf_function fn /\ fn_inst_wf fn` by fs[EVERY_MEM] >>
   drule_all taint_agree_step_base >> strip_tac >>
@@ -1569,10 +1570,10 @@ Theorem ircf_redirect_mload_ok:
   inst.inst_opcode = MLOAD /\ inst.inst_operands = [Var v] /\ inst.inst_outputs = [out] /\
   ircf_redirect fn bb (ircf_tbb fn_meta rma C fn bb) v <> v /\
   lookup_var v s = SOME w /\ access_ok lo G fn inst s /\ ~in_revert_forward fn s /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
-  ptr_discipline lo C vs /\
+  ptr_discipline F lo C vs /\
   ircf_cross tn (ircf_gam_cur fn_meta rma C fn s) s t /\
   taint_agree (ctx_has_dalloca C) D (ircf_dead (ircf_dst_ids fn_meta rma C) s stk) tn s t /\
   step_inst_base inst s = OK s' ==>
@@ -1614,10 +1615,10 @@ Theorem ircf_redirect_hash_ok:
   ircf_redirect fn bb (ircf_tbb fn_meta rma C fn bb) v <> v /\
   lookup_var v s = SOME w /\ eval_operand len s = SOME nw /\
   access_ok lo G fn inst s /\ taint_ok fn tn inst s /\ ~in_revert_forward fn s /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
-  ptr_discipline lo C vs /\
+  ptr_discipline F lo C vs /\
   ircf_cross tn (ircf_gam_cur fn_meta rma C fn s) s t /\
   taint_agree (ctx_has_dalloca C) D (ircf_dead (ircf_dst_ids fn_meta rma C) s stk) tn s t /\
   step_inst_base inst s = OK s' ==>
@@ -1672,10 +1673,10 @@ Theorem ircf_redirect_create_ok:
   lookup_var v s = SOME w /\ eval_operand len s = SOME nw /\
   eval_operand value s = SOME vw /\
   access_ok lo G fn inst s /\ ~in_revert_forward fn s /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
-  ptr_discipline lo C vs /\ taint_within D C vs /\
+  ptr_discipline F lo C vs /\ taint_within F D C vs /\
   ircf_cross tn (ircf_gam_cur fn_meta rma C fn s) s t /\
   taint_agree (ctx_has_dalloca C) D (ircf_dead (ircf_dst_ids fn_meta rma C) s stk) tn s t /\
   step_inst_base inst s = OK s' ==>
@@ -1686,7 +1687,8 @@ Proof
   strip_tac >>
   `taint_ok fn tn inst s` by
     (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+      inst.inst_opcode <> NOP` by
        fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >>
      drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
@@ -1744,10 +1746,10 @@ Theorem ircf_redirect_create2_ok:
   lookup_var v s = SOME w /\ eval_operand len s = SOME nw /\
   eval_operand value s = SOME vw /\ eval_operand salt s = SOME sw /\
   access_ok lo G fn inst s /\ ~in_revert_forward fn s /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
-  ptr_discipline lo C vs /\ taint_within D C vs /\
+  ptr_discipline F lo C vs /\ taint_within F D C vs /\
   ircf_cross tn (ircf_gam_cur fn_meta rma C fn s) s t /\
   taint_agree (ctx_has_dalloca C) D (ircf_dead (ircf_dst_ids fn_meta rma C) s stk) tn s t /\
   step_inst_base inst s = OK s' ==>
@@ -1758,7 +1760,8 @@ Proof
   strip_tac >>
   `taint_ok fn tn inst s` by
     (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+      inst.inst_opcode <> NOP` by
        fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >>
      drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
@@ -1827,10 +1830,10 @@ Theorem ircf_redirect_log_ok:
   ircf_redirect fn bb (ircf_tbb fn_meta rma C fn bb) v <> v /\
   lookup_var v s = SOME w /\ eval_operand len s = SOME nw /\
   access_ok lo G fn inst s /\ ~in_revert_forward fn s /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
-  ptr_discipline lo C vs /\
+  ptr_discipline F lo C vs /\
   ircf_cross tn (ircf_gam_cur fn_meta rma C fn s) s t /\
   taint_agree (ctx_has_dalloca C) D (ircf_dead (ircf_dst_ids fn_meta rma C) s stk) tn s t /\
   step_inst_base inst s = OK s' ==>
@@ -1840,7 +1843,8 @@ Theorem ircf_redirect_log_ok:
 Proof
   strip_tac >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+    inst.inst_opcode <> NOP` by
     fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
        decodeAbortDefsTheory.operand_only_opcode_def] >>
   drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
@@ -1927,7 +1931,7 @@ Proof
 QED
 
 Triviality saved_frontier_bounds:
-  frame_reachable vs C (f::stk) PG G tn fn inst s /\ vs.vs_allocas = FEMPTY ==>
+  frame_reachable F vs C (f::stk) PG G tn fn inst s /\ vs.vs_allocas = FEMPTY ==>
   f.cf_state.vs_alloca_next <= s.vs_alloca_next /\
   (!aid b z. FLOOKUP s.vs_allocas aid = SOME (b,z) ==>
              f.cf_state.vs_alloca_next <= b)
@@ -1942,7 +1946,7 @@ QED
 
 Theorem ircf_R_ret_reachable_restore:
   ircf_R_ret_reachable vs D fn_meta rma C (f::stk) PG G tn fn ret se te /\
-  vs.vs_allocas = FEMPTY /\ ptr_discipline lo C vs /\
+  vs.vs_allocas = FEMPTY /\ ptr_discipline F lo C vs /\
   taint_agree (ctx_has_dalloca C) D X0 saved f.cf_state t /\ saved.t_var = f.cf_tvar /\
   f.cf_state.vs_call_ctx.cc_address = se.vs_call_ctx.cc_address /\
   bind_outputs f.cf_inst.inst_outputs ret.iret_values
@@ -1954,7 +1958,7 @@ Theorem ircf_R_ret_reachable_restore:
     ircf_gam_cur fn_meta rma C f.cf_fn f.cf_state ==>
   ?t'. bind_outputs f.cf_inst.inst_outputs ret.iret_values
          (adopt_return_fmp ret (merge_callee_state t te)) = SOME t' /\
-    frame_reachable vs C stk f.cf_params
+    frame_reachable F vs C stk f.cf_params
       (DRESTRICT f.cf_prov (COMPL (set f.cf_inst.inst_outputs)))
       (tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs)))
       f.cf_fn inst' (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx) /\
@@ -2088,7 +2092,7 @@ Theorem ircf_runner_entry:
       t1 = tp with vs_inst_idx := phi_prefix_length
         (ircf_tbb fn_meta rma C fn bb).bb_instructions) /\
     (!inst. active_inst fn inst s1 ==>
-      frame_reachable vs C stk PG G tn fn inst s1) /\
+      frame_reachable F vs C stk PG G tn fn inst s1) /\
     s1.vs_current_bb = t1.vs_current_bb /\ s1.vs_inst_idx = t1.vs_inst_idx /\
     taint_agree (ctx_has_dalloca C) D (ircf_dead (ircf_dst_ids fn_meta rma C) s1 stk) tn s1 t1 /\
     ircf_cross tn (ircf_gam_cur fn_meta rma C fn s1 UNION
@@ -2128,10 +2132,10 @@ Theorem ircf_redirect_ordinary_ok:
   ti <> inst /\ ~is_terminator inst.inst_opcode /\
   access_ok lo G fn inst s /\ ~in_revert_forward fn s /\
   (inst.inst_opcode = SHA3 ==> taint_ok fn tn inst s) /\
-  frame_reachable vs C stk PG G tn fn inst s /\ MEM fn C.ctx_functions /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ MEM fn C.ctx_functions /\
   EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
-  ptr_discipline lo C vs /\ taint_within D C vs /\
+  ptr_discipline F lo C vs /\ taint_within F D C vs /\
   ircf_cross tn (ircf_gam_cur fn_meta rma C fn s) s t /\
   taint_agree (ctx_has_dalloca C) D (ircf_dead (ircf_dst_ids fn_meta rma C) s stk) tn s t /\
   step_inst_base inst s = OK s' ==>
@@ -2233,7 +2237,7 @@ QED
 Finalise ircf_redirect_ordinary_ok
 
 Theorem ircf_ordinary_nonassign_abort:
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H /\
   active_inst fn inst s /\ o1_ctx_shape C /\
@@ -2250,7 +2254,7 @@ Theorem ircf_ordinary_nonassign_abort:
   s.vs_inst_idx NOTIN ircf_fwds bb (ircf_tbb fn_meta rma C fn bb) /\
   inst.inst_opcode <> ASSIGN /\ inst.inst_opcode <> INVOKE /\
   ~is_terminator inst.inst_opcode /\
-  ptr_discipline lo C vs /\ taint_within D C vs /\ dead_wf D /\
+  ptr_discipline F lo C vs /\ taint_within F D C vs /\ dead_wf D /\
   (pure_decode_opcode inst.inst_opcode \/
    MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT] ==>
     access_ok lo G fn inst s /\ taint_ok fn tn inst s) /\
@@ -2260,7 +2264,7 @@ Theorem ircf_ordinary_nonassign_abort:
   ?t'. step_inst_base ti t = Abort reason t'
 Proof
   strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     metis_tac[occ_frame_reachable_projection] >>
   Cases_on `ti = inst`
   >- (qpat_x_assum `ti = inst` SUBST_ALL_TAC >>
@@ -2291,7 +2295,7 @@ Proof
 QED
 
 Theorem ircf_ordinary_nonassign_step:
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H /\
   active_inst fn inst s /\ o1_ctx_shape C /\
@@ -2308,7 +2312,7 @@ Theorem ircf_ordinary_nonassign_step:
   s.vs_inst_idx NOTIN ircf_fwds bb (ircf_tbb fn_meta rma C fn bb) /\
   inst.inst_opcode <> ASSIGN /\ inst.inst_opcode <> INVOKE /\
   ~is_terminator inst.inst_opcode /\
-  ptr_discipline lo C vs /\ taint_within D C vs /\ dead_wf D /\
+  ptr_discipline F lo C vs /\ taint_within F D C vs /\ dead_wf D /\
   (pure_decode_opcode inst.inst_opcode \/
    MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT] ==>
     access_ok lo G fn inst s /\ taint_ok fn tn inst s) /\
@@ -2330,7 +2334,7 @@ Proof
   >- (qpat_x_assum `ti = inst` SUBST_ALL_TAC >>
       `EL s.vs_inst_idx (ircf_tbb fn_meta rma C fn bb).bb_instructions = inst` by metis_tac[] >>
       drule_all ircf_unchanged_nonassign_step >> simp[]) >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     metis_tac[occ_frame_reachable_projection] >>
   `wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\
    fn_inst_ids_distinct fn /\ ircf_no_dst_write_alias fn` by
@@ -2362,7 +2366,7 @@ Proof
 QED
 
 Theorem ircf_ordinary_nonassign_next:
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H /\
   active_inst fn inst s /\ o1_ctx_shape C /\
@@ -2379,7 +2383,7 @@ Theorem ircf_ordinary_nonassign_next:
   s.vs_inst_idx NOTIN ircf_fwds bb (ircf_tbb fn_meta rma C fn bb) /\
   inst.inst_opcode <> ASSIGN /\ inst.inst_opcode <> INVOKE /\
   ~is_terminator inst.inst_opcode /\
-  ptr_discipline lo C vs /\ taint_within D C vs /\ dead_wf D /\
+  ptr_discipline F lo C vs /\ taint_within F D C vs /\ dead_wf D /\
   (pure_decode_opcode inst.inst_opcode \/
    MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT] ==>
     access_ok lo G fn inst s /\ taint_ok fn tn inst s) /\ ~in_revert_forward fn s /\
@@ -2438,7 +2442,7 @@ Theorem ircf_assign_next:
   inst = EL s.vs_inst_idx bb.bb_instructions /\
   ti = EL s.vs_inst_idx (ircf_tbb fn_meta rma C fn bb).bb_instructions /\
   s.vs_inst_idx NOTIN ircf_fwds bb (ircf_tbb fn_meta rma C fn bb) /\
-  inst.inst_opcode = ASSIGN /\ ptr_discipline lo C vs /\
+  inst.inst_opcode = ASSIGN /\ ptr_discipline F lo C vs /\
   access_ok lo G fn inst s /\ ~in_revert_forward fn s /\
   ircf_cross tn (ircf_gam_cur fn_meta rma C fn s UNION
     ircf_gam_stk fn_meta rma C stk) s t /\
@@ -2485,7 +2489,7 @@ Theorem ircf_forward_copy_next:
   ti = EL s.vs_inst_idx (ircf_tbb fn_meta rma C fn bb).bb_instructions /\
   s.vs_inst_idx IN ircf_fwds bb (ircf_tbb fn_meta rma C fn bb) /\
   ircf_copy_roots fn inst = SOME (d,sr,sz) /\
-  ptr_discipline lo C vs /\ access_ok lo G fn inst s /\ ~in_revert_forward fn s /\
+  ptr_discipline F lo C vs /\ access_ok lo G fn inst s /\ ~in_revert_forward fn s /\
   ircf_cross tn (ircf_gam_cur fn_meta rma C fn s UNION
     ircf_gam_stk fn_meta rma C stk) s t /\
   taint_agree (ctx_has_dalloca C) D (ircf_dead (ircf_dst_ids fn_meta rma C) s stk) tn s t /\
@@ -2538,13 +2542,13 @@ Proof
 QED
 
 Theorem ircf_noninvoke_next:
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
-  EVERY ircf_no_dst_write_alias C.ctx_functions /\ ptr_discipline lo C vs /\
+  EVERY ircf_no_dst_write_alias C.ctx_functions /\ ptr_discipline F lo C vs /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  taint_within D C vs /\ dead_wf D /\
+  taint_within F D C vs /\ dead_wf D /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   s.vs_inst_idx < LENGTH bb.bb_instructions /\
   inst = EL s.vs_inst_idx bb.bb_instructions /\
@@ -2589,10 +2593,10 @@ Proof
 QED
 
 Theorem ircf_jump_boundary:
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\
   fn_inst_ids_distinct fn /\ ircf_no_dst_write_alias fn /\
-  ptr_discipline lo C vs /\
+  ptr_discipline F lo C vs /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   s.vs_inst_idx < LENGTH bb.bb_instructions /\
   inst = EL s.vs_inst_idx bb.bb_instructions /\
@@ -2627,7 +2631,8 @@ Proof
      gvs[MEM] >> simp[inst_wf_def] >> metis_tac[]) >>
   `taint_ok fn tn inst s` by
     (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+      inst.inst_opcode <> NOP` by
        fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >>
      drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
@@ -2677,8 +2682,8 @@ Proof
 QED
 
 Theorem ircf_intret_result:
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  ptr_discipline lo C vs /\ MEM fn C.ctx_functions /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  ptr_discipline F lo C vs /\ MEM fn C.ctx_functions /\
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
   fn_inst_ids_distinct fn /\ ircf_no_dst_write_alias fn /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -2733,10 +2738,10 @@ Theorem ircf_redirect_return_halt:
   ircf_redirect fn bb (ircf_tbb fn_meta rma C fn bb) v <> v /\
   lookup_var v s = SOME w /\ eval_operand len s = SOME nw /\
   access_ok lo G fn inst s /\ ~in_revert_forward fn s /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
-  ptr_discipline lo C vs /\ taint_within D C vs /\
+  ptr_discipline F lo C vs /\ taint_within F D C vs /\
   ircf_cross tn (ircf_gam_cur fn_meta rma C fn s) s t /\
   taint_agree (ctx_has_dalloca C) D (ircf_dead (ircf_dst_ids fn_meta rma C) s stk) tn s t /\
   step_inst_base inst s = Halt sh ==>
@@ -2745,7 +2750,8 @@ Proof
   strip_tac >>
   `taint_ok fn tn inst s` by
     (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+      inst.inst_opcode <> NOP` by
        fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >>
      drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
@@ -2780,7 +2786,7 @@ Proof
      simp[taint_ok_def] >> metis_tac[]) >>
   `eval_operand len t = SOME nw` by metis_tac[taint_agree_operand_clean] >>
   irule taint_agree_translated_return_halt >>
-  qpat_assum `frame_reachable _ _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `frame_reachable F _ _ _ _ _ _ _ _ _` (irule_at Any) >>
   qpat_assum `taint_agree _ _ _ _ _ _` (irule_at Any) >>
   simp[eval_operand_def] >> metis_tac[arithmeticTheory.ADD_COMM]
 QED
@@ -2799,7 +2805,7 @@ Theorem ircf_halt_result:
   inst = EL s.vs_inst_idx bb.bb_instructions /\
   ti = EL s.vs_inst_idx (ircf_tbb fn_meta rma C fn bb).bb_instructions /\
   s.vs_inst_idx NOTIN ircf_fwds bb (ircf_tbb fn_meta rma C fn bb) /\
-  ptr_discipline lo C vs /\ taint_within D C vs /\ dead_wf D /\
+  ptr_discipline F lo C vs /\ taint_within F D C vs /\ dead_wf D /\
   access_ok lo G fn inst s /\ ~in_revert_forward fn s /\
   ircf_cross tn (ircf_gam_cur fn_meta rma C fn s) s t /\
   taint_agree (ctx_has_dalloca C) D (ircf_dead (ircf_dst_ids fn_meta rma C) s stk) tn s t /\
@@ -2816,10 +2822,11 @@ Proof
     (qpat_assum `MEM inst.inst_opcode [STOP; RETURN; SINK; SELFDESTRUCT]`
        (strip_assume_tac o REWRITE_RULE [MEM]) >>
      gvs[MEM, pure_decode_opcode_def, operand_only_opcode_def]) >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     metis_tac[occ_frame_reachable_projection] >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+    inst.inst_opcode <> NOP` by
     fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
        decodeAbortDefsTheory.operand_only_opcode_def] >>
   drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
@@ -2863,7 +2870,7 @@ Theorem ircf_terminal_abort:
   ti = EL s.vs_inst_idx (ircf_tbb fn_meta rma C fn bb).bb_instructions /\
   s.vs_inst_idx NOTIN ircf_fwds bb (ircf_tbb fn_meta rma C fn bb) /\
   is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
-  ptr_discipline lo C vs /\ taint_within D C vs /\ dead_wf D /\
+  ptr_discipline F lo C vs /\ taint_within F D C vs /\ dead_wf D /\
   access_ok lo G fn inst s /\ ~in_revert_forward fn s /\
   taint_agree (ctx_has_dalloca C) D (ircf_dead (ircf_dst_ids fn_meta rma C) s stk) tn s t /\
   step_inst_base inst s = Abort reason se ==>
@@ -2876,10 +2883,11 @@ Proof
     access_ok lo G fn inst s /\ taint_ok fn tn inst s)` by
     (Cases_on `inst.inst_opcode` >>
      gvs[is_terminator_def, MEM, pure_decode_opcode_def, operand_only_opcode_def]) >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     metis_tac[occ_frame_reachable_projection] >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+    inst.inst_opcode <> NOP` by
     (Cases_on `inst.inst_opcode` >>
      gvs[is_terminator_def, MEM, pure_decode_opcode_def, operand_only_opcode_def]) >>
   drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
@@ -2913,9 +2921,9 @@ Proof
 QED
 
 Theorem ircf_revert_forward_suffix:
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
-  EVERY ircf_no_dst_write_alias C.ctx_functions /\ ptr_discipline lo C vs /\
+  EVERY ircf_no_dst_write_alias C.ctx_functions /\ ptr_discipline F lo C vs /\
   vs.vs_allocas = FEMPTY /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\ in_revert_forward fn s /\
@@ -2939,7 +2947,8 @@ Proof
   `inst.inst_opcode = RETURNDATACOPY \/ inst.inst_opcode = REVERT` by
     metis_tac[memSafeRunTheory.revert_forward_at_opcode] >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+    inst.inst_opcode <> NOP` by
     fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
        decodeAbortDefsTheory.operand_only_opcode_def] >>
   drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
@@ -2971,7 +2980,7 @@ Proof
 QED
 
 Theorem ircf_setup_entry:
-  frame_reachable vs C stk PG G tn caller inst s /\ active_inst caller inst s /\
+  frame_reachable F vs C stk PG G tn caller inst s /\ active_inst caller inst s /\
   inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (nm,ops) /\ lookup_function nm
   C.ctx_functions = SOME callee /\ eval_operands ops s = SOME args /\ setup_callee callee args s
   = SOME cs /\ taint_ok caller tn inst s /\ taint_agree (ctx_has_dalloca C) D (ircf_dead (ircf_dst_ids fn_meta rma
@@ -3047,7 +3056,7 @@ Theorem ircf_invoke_return_restore:
   f = <| cf_fn := caller; cf_inst := inst; cf_state := s;
          cf_params := params; cf_prov := prov; cf_tvar := saved.t_var |> /\
   ircf_R_ret_reachable vs D fn_meta rma C (f::stk) PG G tn fn ret se te /\
-  vs.vs_allocas = FEMPTY /\ ptr_discipline lo C vs /\
+  vs.vs_allocas = FEMPTY /\ ptr_discipline F lo C vs /\
   taint_agree (ctx_has_dalloca C) D X0 saved s t /\
   setup_callee fn args s = SOME cs /\ run_blocks k C fn cs = IntRet ret se /\
   lookup_block s.vs_current_bb caller.fn_blocks = SOME bb /\
@@ -3057,7 +3066,7 @@ Theorem ircf_invoke_return_restore:
   active_inst caller inst' (s' with vs_inst_idx := SUC s.vs_inst_idx) ==>
   ?t'. bind_outputs inst.inst_outputs ret.iret_values
          (adopt_return_fmp ret (merge_callee_state t te)) = SOME t' /\
-    frame_reachable vs C stk params
+    frame_reachable F vs C stk params
       (DRESTRICT prov (COMPL (set inst.inst_outputs)))
       (tn with t_var := DRESTRICT saved.t_var (COMPL (set inst.inst_outputs)))
       caller inst' (s' with vs_inst_idx := SUC s.vs_inst_idx) /\
@@ -3087,7 +3096,7 @@ QED
 
 Theorem ircf_invoke_recursive_result:
   ctx_wf C /\ fn_sim_below D vs C (ircf_transform_ctx fn_meta rma C) (ircf_R D fn_meta rma C)
-  (ircf_R_ret_reachable vs D fn_meta rma C) (SUC k) /\ frame_reachable vs C stk PG G tn caller
+  (ircf_R_ret_reachable vs D fn_meta rma C) (SUC k) /\ frame_reachable F vs C stk PG G tn caller
   inst s /\ active_inst caller inst s /\ inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME
   (nm,ops) /\ lookup_function nm C.ctx_functions = SOME callee /\ eval_operands ops s = SOME
   args /\ setup_callee callee args s = SOME cs /\ taint_ok caller tn inst s /\ taint_agree (ctx_has_dalloca C) D
@@ -3116,10 +3125,10 @@ Proof
 QED
 
 Theorem ircf_invoke_step_transport:
-  ctx_wf C /\ vs.vs_allocas = FEMPTY /\ ptr_discipline lo C vs /\
+  ctx_wf C /\ vs.vs_allocas = FEMPTY /\ ptr_discipline F lo C vs /\
   fn_sim_below D vs C (ircf_transform_ctx fn_meta rma C)
     (ircf_R D fn_meta rma C) (ircf_R_ret_reachable vs D fn_meta rma C) (SUC k) /\
-  frame_reachable vs C stk PG G tn caller inst s /\
+  frame_reachable F vs C stk PG G tn caller inst s /\
   active_inst caller inst s /\ inst.inst_opcode = INVOKE /\
   lookup_block s.vs_current_bb caller.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
@@ -3131,7 +3140,7 @@ Theorem ircf_invoke_step_transport:
   ?m. case step_inst k C inst s of
     OK s' => ?t'. step_inst m (ircf_transform_ctx fn_meta rma C) inst t = OK t' /\
       !inst'. active_inst caller inst' (s' with vs_inst_idx := SUC s.vs_inst_idx) ==>
-        ?tn'. frame_reachable vs C stk PG
+        ?tn'. frame_reachable F vs C stk PG
           (DRESTRICT G (COMPL (set inst.inst_outputs))) tn'
           caller inst' (s' with vs_inst_idx := SUC s.vs_inst_idx) /\
         taint_agree (ctx_has_dalloca C) D (ircf_dead (ircf_dst_ids fn_meta rma C)
@@ -3220,7 +3229,9 @@ Triviality ircf_pure_decode_plan_inst:
   MEM bb fn.fn_blocks /\ ircf_block_plan fn bb tb /\
   i < LENGTH bb.bb_instructions /\
   (pure_decode_opcode (EL i bb.bb_instructions).inst_opcode \/
-   (EL i bb.bb_instructions).inst_opcode = ASSERT) ==>
+   (EL i bb.bb_instructions).inst_opcode = ASSERT \/
+   ((EL i bb.bb_instructions).inst_opcode = NOP /\
+    (EL i bb.bb_instructions).inst_operands = [] /\ (EL i bb.bb_instructions).inst_outputs = [])) ==>
   EL i tb.bb_instructions = EL i bb.bb_instructions
 Proof
   strip_tac >>
@@ -3263,13 +3274,17 @@ Triviality ircf_decode_read_exec_block:
   pure_decode_run instrs (u with vs_inst_idx := SUC s.vs_inst_idx) /\
   SUC s.vs_inst_idx + LENGTH instrs <= LENGTH bb.bb_instructions /\
   (!j. j < LENGTH instrs /\
-       (pure_decode_opcode (EL j instrs).inst_opcode \/ (EL j instrs).inst_opcode = ASSERT) ==>
+       (pure_decode_opcode (EL j instrs).inst_opcode \/ (EL j instrs).inst_opcode = ASSERT \/
+        ((EL j instrs).inst_opcode = NOP /\
+         (EL j instrs).inst_operands = [] /\ (EL j instrs).inst_outputs = [])) ==>
        EL (SUC s.vs_inst_idx + j) bb.bb_instructions = EL j instrs) ==>
   ?post. exec_block k C bb s = Abort Revert_abort post
 Proof
   strip_tac >>
   `!i. i < LENGTH instrs /\
-       (pure_decode_opcode (EL i instrs).inst_opcode \/ (EL i instrs).inst_opcode = ASSERT) ==>
+       (pure_decode_opcode (EL i instrs).inst_opcode \/ (EL i instrs).inst_opcode = ASSERT \/
+        ((EL i instrs).inst_opcode = NOP /\
+         (EL i instrs).inst_operands = [] /\ (EL i instrs).inst_outputs = [])) ==>
        get_instruction bb (SUC s.vs_inst_idx + i) = SOME (EL i instrs)` by
     (gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
      `SUC s.vs_inst_idx + i < LENGTH bb.bb_instructions` by decide_tac >>
@@ -3292,7 +3307,9 @@ Triviality ircf_decode_read_window_exec_block:
   LENGTH tb.bb_instructions = LENGTH bb.bb_instructions /\
   (!i. SUC s.vs_inst_idx <= i /\ i <= m /\
        (pure_decode_opcode (EL i bb.bb_instructions).inst_opcode \/
-        (EL i bb.bb_instructions).inst_opcode = ASSERT) ==>
+        (EL i bb.bb_instructions).inst_opcode = ASSERT \/
+        ((EL i bb.bb_instructions).inst_opcode = NOP /\
+         (EL i bb.bb_instructions).inst_operands = [] /\ (EL i bb.bb_instructions).inst_outputs = [])) ==>
        EL i tb.bb_instructions = EL i bb.bb_instructions) ==>
   ?post. exec_block k C tb s = Abort Revert_abort post
 Proof
@@ -3326,13 +3343,13 @@ Theorem ircf_exec_block_sim_from_terminal:
   ((!D lo vs C fn_meta rma k stk PG G tn fn s t bb inst.
     o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
     EVERY ircf_no_dst_write_alias C.ctx_functions /\
-    ptr_discipline lo C vs /\ vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\
-    ~ctx_has_dalloca C /\ taint_within D C vs /\ dead_wf D /\
+    ptr_discipline F lo C vs /\ vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\
+    ~ctx_has_dalloca C /\ taint_within F D C vs /\ dead_wf D /\
     fn_sim_below D vs C (ircf_transform_ctx fn_meta rma C)
       (ircf_R D fn_meta rma C) (ircf_R_ret_reachable vs D fn_meta rma C) (SUC k) /\
     MEM fn C.ctx_functions /\
-    frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     get_instruction bb s.vs_inst_idx = SOME inst /\
@@ -3354,12 +3371,12 @@ Theorem ircf_exec_block_sim_from_terminal:
    (!D lo vs C fn_meta rma k stk PG G tn fn s t bb inst.
     o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
     EVERY ircf_no_dst_write_alias C.ctx_functions /\
-    ptr_discipline lo C vs /\ vs.vs_allocas = FEMPTY /\
-    ~ctx_has_dalloca C /\ taint_within D C vs /\ dead_wf D /\
+    ptr_discipline F lo C vs /\ vs.vs_allocas = FEMPTY /\
+    ~ctx_has_dalloca C /\ taint_within F D C vs /\ dead_wf D /\
     fn_sim_below D vs C (ircf_transform_ctx fn_meta rma C)
       (ircf_R D fn_meta rma C) (ircf_R_ret_reachable vs D fn_meta rma C) (SUC k) /\
     MEM fn C.ctx_functions /\
-    frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+    frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     get_instruction bb s.vs_inst_idx = SOME inst /\
     s.vs_current_bb = t.vs_current_bb /\ s.vs_inst_idx = t.vs_inst_idx /\
@@ -3376,12 +3393,12 @@ Theorem ircf_exec_block_sim_from_terminal:
   !D lo vs C fn_meta rma k stk PG G tn fn s t bb inst.
     o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
     EVERY ircf_no_dst_write_alias C.ctx_functions /\
-    ptr_discipline lo C vs /\ vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\
-    ~ctx_has_dalloca C /\ taint_within D C vs /\ dead_wf D /\
+    ptr_discipline F lo C vs /\ vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\
+    ~ctx_has_dalloca C /\ taint_within F D C vs /\ dead_wf D /\
     fn_sim_below D vs C (ircf_transform_ctx fn_meta rma C)
       (ircf_R D fn_meta rma C) (ircf_R_ret_reachable vs D fn_meta rma C) (SUC k) /\
     MEM fn C.ctx_functions /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     get_instruction bb s.vs_inst_idx = SOME inst /\
@@ -3401,13 +3418,13 @@ Proof
   map_every qid_spec_tac [`inst`, `t`, `tn`, `G`] >>
   measureInduct_on `LENGTH bb.bb_instructions - s.vs_inst_idx` >>
   rpt strip_tac >> gvs[] >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     metis_tac[frame_reachable_while_unrestricted] >>
   Cases_on `decode_stop G tn fn s` >- suspend "decode_stop" >>
   `ptr_state_ok lo G tn fn inst s` by
-    (qpat_assum `ptr_discipline lo C vs`
+    (qpat_assum `ptr_discipline F lo C vs`
        (strip_assume_tac o REWRITE_RULE [ptr_discipline_def]) >>
-     qpat_x_assum `!stk PG G tn fn inst s. frame_reachable_while _ _ _ _ _ _ _ _ _ _ ==> _`
+     qpat_x_assum `!stk PG G tn fn inst s. frame_reachable_while F _ _ _ _ _ _ _ _ _ _ ==> _`
        (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`inst`,`s`] mp_tac) >>
      simp[]) >>
   `access_ok lo G fn inst s /\ taint_ok fn tn inst s` by fs[ptr_state_ok_def] >>
@@ -3465,7 +3482,7 @@ Resume ircf_exec_block_sim_from_terminal[continue]:
      rw[] >> simp[mk_nop_inst_def, is_terminator_def]) >>
   `?h t1 G1 tn1.
      step_inst h (ircf_transform_ctx fn_meta rma C) ti t = OK t1 /\
-     frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+     frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
        vs C stk PG G1 tn1 fn
        (EL (SUC s.vs_inst_idx) bb.bb_instructions)
        (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
@@ -3500,7 +3517,7 @@ Resume ircf_exec_block_sim_from_terminal[base_packet]:
      rw[] >> gvs[mk_nop_inst_def]) >>
   qexistsl_tac [`k`, `t'`, `step_prov PG G inst s1`, `step_taint inst s s1 tn`] >>
   conj_tac >- simp[Once step_inst_def] >>
-  conj_tac >- (irule frame_reachable_while_next >> goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
+  conj_tac >- (irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_while_next)) >> goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
   conj_tac >- (
     `ircf_dead (ircf_dst_ids fn_meta rma C)
        (s1 with vs_inst_idx := SUC s.vs_inst_idx) stk =
@@ -3688,7 +3705,10 @@ Resume ircf_exec_block_sim_from_terminal[decode_stop]:
          first_assum ACCEPT_TAC) >>
       `!i. SUC t.vs_inst_idx <= i /\ i <= target_end /\
            (pure_decode_opcode (EL i bb.bb_instructions).inst_opcode \/
-            (EL i bb.bb_instructions).inst_opcode = ASSERT) ==>
+            (EL i bb.bb_instructions).inst_opcode = ASSERT \/
+            ((EL i bb.bb_instructions).inst_opcode = NOP /\
+             (EL i bb.bb_instructions).inst_operands = [] /\
+             (EL i bb.bb_instructions).inst_outputs = [])) ==>
            EL i tb.bb_instructions = EL i bb.bb_instructions` by
         (gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
          mp_tac (Q.INST [`fn` |-> `fn`,`bb` |-> `bb`,`tb` |-> `tb`,
@@ -3740,14 +3760,14 @@ Theorem ircf_runner_noninvoke_nonok:
   !D lo vs C fn_meta rma k stk PG G tn fn s t bb inst.
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
   EVERY ircf_no_dst_write_alias C.ctx_functions /\
-  ptr_discipline lo C vs /\ vs.vs_allocas = FEMPTY /\
-  ~ctx_has_dalloca C /\ taint_within D C vs /\ dead_wf D /\
+  ptr_discipline F lo C vs /\ vs.vs_allocas = FEMPTY /\
+  ~ctx_has_dalloca C /\ taint_within F D C vs /\ dead_wf D /\
   fn_sim_below D vs C (ircf_transform_ctx fn_meta rma C)
     (ircf_R D fn_meta rma C)
     (ircf_R_ret_reachable vs D fn_meta rma C) (SUC k) /\
   MEM fn C.ctx_functions /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
@@ -3869,7 +3889,7 @@ Resume ircf_runner_noninvoke_nonok[intret]:
        taint_agree (ctx_has_dalloca C) D (ircf_dead (ircf_dst_ids fn_meta rma C) v stk) tn v te /\
        ircf_cross tn (ircf_gam_stk fn_meta rma C stk) v te` by
     (irule ircf_intret_result >>
-     qpat_assum `frame_reachable _ _ _ _ _ _ _ _ _` (irule_at Any) >>
+     qpat_assum `frame_reachable F _ _ _ _ _ _ _ _ _` (irule_at Any) >>
      simp[] >> fs[EVERY_MEM] >> metis_tac[]) >>
   qexists_tac `0` >> pure_once_rewrite_tac[exec_block_def] >>
   simp[step_inst_non_invoke] >> pure_once_rewrite_tac[exec_block_def] >>
@@ -3890,13 +3910,13 @@ Theorem ircf_runner_forward:
   !D lo vs C fn_meta rma k stk PG G tn fn s t bb inst.
     o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
     EVERY ircf_no_dst_write_alias C.ctx_functions /\
-    ptr_discipline lo C vs /\ vs.vs_allocas = FEMPTY /\
-    ~ctx_has_dalloca C /\ taint_within D C vs /\ dead_wf D /\
+    ptr_discipline F lo C vs /\ vs.vs_allocas = FEMPTY /\
+    ~ctx_has_dalloca C /\ taint_within F D C vs /\ dead_wf D /\
     fn_sim_below D vs C (ircf_transform_ctx fn_meta rma C)
       (ircf_R D fn_meta rma C)
       (ircf_R_ret_reachable vs D fn_meta rma C) (SUC k) /\
     MEM fn C.ctx_functions /\
-    frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+    frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     get_instruction bb s.vs_inst_idx = SOME inst /\
     s.vs_current_bb = t.vs_current_bb /\ s.vs_inst_idx = t.vs_inst_idx /\
@@ -3922,7 +3942,8 @@ Proof
   `EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions` by
     (gvs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >> metis_tac[]) >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+    inst.inst_opcode <> NOP` by
     fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
        decodeAbortDefsTheory.operand_only_opcode_def] >>
   drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
@@ -3941,13 +3962,13 @@ Theorem ircf_runner_invoke_nonok:
   !D lo vs C fn_meta rma k stk PG G tn fn s t bb inst.
     o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
     EVERY ircf_no_dst_write_alias C.ctx_functions /\
-    ptr_discipline lo C vs /\ vs.vs_allocas = FEMPTY /\
-    ~ctx_has_dalloca C /\ taint_within D C vs /\ dead_wf D /\
+    ptr_discipline F lo C vs /\ vs.vs_allocas = FEMPTY /\
+    ~ctx_has_dalloca C /\ taint_within F D C vs /\ dead_wf D /\
     fn_sim_below D vs C (ircf_transform_ctx fn_meta rma C)
       (ircf_R D fn_meta rma C)
       (ircf_R_ret_reachable vs D fn_meta rma C) (SUC k) /\
     MEM fn C.ctx_functions /\
-    frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+    frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     get_instruction bb s.vs_inst_idx = SOME inst /\
     s.vs_current_bb = t.vs_current_bb /\ s.vs_inst_idx = t.vs_inst_idx /\
@@ -3967,7 +3988,8 @@ Proof
    EVERY fn_inst_wf C.ctx_functions` by
     (gvs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >> metis_tac[]) >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+    inst.inst_opcode <> NOP` by
     fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
        decodeAbortDefsTheory.operand_only_opcode_def] >>
   drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
@@ -3998,13 +4020,13 @@ Theorem ircf_runner_halted_ok:
   !D lo vs C fn_meta rma k stk PG G tn fn s t bb inst u.
     o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
     EVERY ircf_no_dst_write_alias C.ctx_functions /\
-    ptr_discipline lo C vs /\ vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\
-    ~ctx_has_dalloca C /\ taint_within D C vs /\ dead_wf D /\
+    ptr_discipline F lo C vs /\ vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\
+    ~ctx_has_dalloca C /\ taint_within F D C vs /\ dead_wf D /\
     fn_sim_below D vs C (ircf_transform_ctx fn_meta rma C)
       (ircf_R D fn_meta rma C)
       (ircf_R_ret_reachable vs D fn_meta rma C) (SUC k) /\
     MEM fn C.ctx_functions /\
-    frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+    frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     get_instruction bb s.vs_inst_idx = SOME inst /\
     s.vs_current_bb = t.vs_current_bb /\ s.vs_inst_idx = t.vs_inst_idx /\
@@ -4029,14 +4051,14 @@ Theorem ircf_runner_terminal:
   !D lo vs C fn_meta rma k stk PG G tn fn s t bb inst.
     o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
     EVERY ircf_no_dst_write_alias C.ctx_functions /\
-    ptr_discipline lo C vs /\ vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\
-    ~ctx_has_dalloca C /\ taint_within D C vs /\ dead_wf D /\
+    ptr_discipline F lo C vs /\ vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\
+    ~ctx_has_dalloca C /\ taint_within F D C vs /\ dead_wf D /\
     fn_sim_below D vs C (ircf_transform_ctx fn_meta rma C)
       (ircf_R D fn_meta rma C)
       (ircf_R_ret_reachable vs D fn_meta rma C) (SUC k) /\
     MEM fn C.ctx_functions /\
-    frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     get_instruction bb s.vs_inst_idx = SOME inst /\
@@ -4222,8 +4244,8 @@ Theorem ircf_block_sim_from_internal:
   (!D lo vs C fm rma k stk PG G tn fn s t bb.
     o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
     EVERY ircf_no_dst_write_alias C.ctx_functions /\
-    ptr_discipline lo C vs /\ vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\
-    ~ctx_has_dalloca C /\ taint_within D C vs /\ dead_wf D /\
+    ptr_discipline F lo C vs /\ vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\
+    ~ctx_has_dalloca C /\ taint_within F D C vs /\ dead_wf D /\
     fn_sim_below D vs C (ircf_transform_ctx fm rma C)
       (ircf_R D fm rma C) (ircf_R_ret_reachable vs D fm rma C) (SUC k) /\
     MEM fn C.ctx_functions /\ ircf_R D fm rma C stk PG G tn fn s t /\
@@ -4237,8 +4259,8 @@ Theorem ircf_block_sim_from_internal:
   !D lo vs C fm rma k stk PG G tn fn fn' s t bb.
     o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
     EVERY ircf_no_dst_write_alias C.ctx_functions /\
-    ptr_discipline lo C vs /\ vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\
-    ~ctx_has_dalloca C /\ taint_within D C vs /\ dead_wf D /\
+    ptr_discipline F lo C vs /\ vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\
+    ~ctx_has_dalloca C /\ taint_within F D C vs /\ dead_wf D /\
     fn_sim_below D vs C (ircf_transform_ctx fm rma C)
       (ircf_R D fm rma C) (ircf_R_ret D fm rma C) (SUC k) /\
     MEM fn C.ctx_functions /\
@@ -4279,8 +4301,8 @@ Theorem ircf_run_block_sim_reachable:
   !D lo vs C fn_meta rma k stk PG G tn fn s t bb.
     o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
     EVERY ircf_no_dst_write_alias C.ctx_functions /\
-    ptr_discipline lo C vs /\ vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\
-    ~ctx_has_dalloca C /\ taint_within D C vs /\ dead_wf D /\
+    ptr_discipline F lo C vs /\ vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\
+    ~ctx_has_dalloca C /\ taint_within F D C vs /\ dead_wf D /\
     fn_sim_below D vs C (ircf_transform_ctx fn_meta rma C)
       (ircf_R D fn_meta rma C) (ircf_R_ret_reachable vs D fn_meta rma C) (SUC k) /\
     MEM fn C.ctx_functions /\
@@ -4317,7 +4339,7 @@ Proof
      metis_tac[venomExecPropsTheory.lookup_block_MEM,
        venomExecPropsTheory.lookup_block_label]) >>
   drule_all ircf_runner_entry >> strip_tac >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn (EL (phi_prefix_length bb.bb_instructions) bb.bb_instructions) s1` by
     (irule frame_reachable_after_nonwindow_while_not_decode_stop >>
      reverse conj_tac >- (first_x_assum irule >> fs[]) >>
@@ -4339,8 +4361,8 @@ Theorem ircf_block_sim:
   !D lo vs C fn_meta rma k stk PG G tn fn fn' s t bb.
     o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
     EVERY ircf_no_dst_write_alias C.ctx_functions /\
-    ptr_discipline lo C vs /\ vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\
-    ~ctx_has_dalloca C /\ taint_within D C vs /\ dead_wf D /\
+    ptr_discipline F lo C vs /\ vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\
+    ~ctx_has_dalloca C /\ taint_within F D C vs /\ dead_wf D /\
     fn_sim_below D vs C (ircf_transform_ctx fn_meta rma C)
       (ircf_R D fn_meta rma C) (ircf_R_ret D fn_meta rma C) (SUC k) /\
     MEM fn C.ctx_functions /\
@@ -4366,8 +4388,8 @@ Theorem ircf_pass_correct:
   !D lo vs C fn_meta rma.
     o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
     EVERY ircf_no_dst_write_alias C.ctx_functions /\
-    ptr_discipline lo C vs /\ vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\
-    ~ctx_has_dalloca C /\ taint_within D C vs /\ dead_wf D ==>
+    ptr_discipline F lo C vs /\ vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\
+    ~ctx_has_dalloca C /\ taint_within F D C vs /\ dead_wf D ==>
     ctx_sim D C (ircf_transform_ctx fn_meta rma C) vs vs
 Proof
   rpt strip_tac >>

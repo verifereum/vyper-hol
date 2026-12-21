@@ -43,7 +43,7 @@ Theorem calldata_word_rejected_joint:
   ?z H u. z.vs_returndata = [] /\
     (?fuel. run_from fuel ctx fn initial = Abort Revert_abort z /\
       mem_safe_run fuel ctx fn initial) /\
-    (!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG)
       (initial,G,tn) [] (Abort Revert_abort z,H,u))
 Proof
   rpt gen_tac >>
@@ -116,7 +116,7 @@ Proof
      POP_ASSUM_LIST (K ALL_TAC) >>
      simp[allocas_below_fmp_def] >> metis_tac[]) >>
   `?j HG th.
-    (!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG)
       (loaded,H,u) [] (Abort Revert_abort (stopped with vs_inst_idx := j),HG,th)) /\
     th.t_mem = u.t_mem /\ th.t_stor = u.t_stor /\
     th.t_trans = u.t_trans /\ th.t_imm = u.t_imm /\
@@ -129,14 +129,14 @@ Proof
      qpat_assum `loaded.vs_inst_idx = _` (fn idx =>
        qpat_assum `isPREFIX (emitted_insts c1 c2) (DROP loaded.vs_inst_idx _)`
          (ACCEPT_TAC o REWRITE_RULE[idx]))) >>
-  `!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG)
     (initial,G,tn) [] (Abort Revert_abort (stopped with vs_inst_idx := j),HG,th)` by
     (rpt gen_tac >>
      metis_tac[fragGasOriginPtrTheory.gas_origin_ptr_path_append, APPEND]) >>
   `?fuel. run_from fuel ctx fn initial =
       Abort Revert_abort (stopped with vs_inst_idx := j) /\
       mem_safe_run fuel ctx fn initial` by
-    (qpat_x_assum `!D explicit. gas_origin_ptr_path _ (initial,_,_) _ _`
+    (qpat_x_assum `!D explicit. gas_origin_ptr_path F _ (initial,_,_) _ _`
       (qspecl_then [`ARB`, `ARB`] mp_tac) >>
      disch_then (mp_tac o MATCH_MP gas_origin_ptr_path_exec) >>
      simp_tac (srw_ss()) [] >> metis_tac[]) >>

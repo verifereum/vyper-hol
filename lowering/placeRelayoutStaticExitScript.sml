@@ -64,7 +64,8 @@ Proof
   `w2n sw + type_memory_size stv < dimword (:256)` by
     (`alloca_inv s` by fs[stmt_state_rel_def] >>
      `s.vs_alloca_next < dimword (:256)` by
-       (fs[stmt_state_rel_def, alloca_room_def] >> decide_tac) >>
+       (fs[stmt_state_rel_def, alloca_room_def,
+            wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
      drule_all alloca_site_registered_below >> decide_tac) >>
   suspend "normalize"
 QED

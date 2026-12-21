@@ -14,7 +14,7 @@ Ancestors
   concretizePtrPairedPrefix concretizePtrStructuralTranscript concretizePtrStructuralTrace
   concretizePtrChronologicalHistory concretizeLayoutCutSafe
   concretizePtrHistoricalWriteExclusion concretizePtrOperationalOpcodes
-  concretizePtrRestoreProducer concretizePtrRestoreOwnership
+  concretizePtrRestoreProducer concretizePtrRestoreOwnership concretizePtrOrdinaryNext
   gasFocusConcretizeHistoricalCut concretizePtrParamSupport concretizePtrPrefixLedger
   gasFocusConcretizeWriterSeed gasFocusConcretizeOwnedSeed concretizePtrOwnedActualInitializer
   rich_list
@@ -196,7 +196,7 @@ Theorem ptr_paired_fixed_read_recovery_upto:
   o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   alloca_frontier_upto n C vs /\ fixed_region_reserved lo C /\
-  ptr_discipline_upto lo n C vs /\ gas_cut n vs at.po_state /\
+  ptr_discipline_upto F lo n C vs /\ gas_cut n vs at.po_state /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   max_live_eom C' = SOME eom /\ (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
   (x < lo \/ dyn_floor C vs <= x) /\ x NOTIN endpoint.po_taint.t_mem /\
@@ -320,7 +320,7 @@ Theorem ptr_paired_owned_read_recovery_upto:
   o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   alloca_frontier_upto n C vs /\ fixed_region_reserved lo C /\
-  ptr_discipline_upto lo n C vs /\ gas_cut n vs at.po_state /\
+  ptr_discipline_upto F lo n C vs /\ gas_cut n vs at.po_state /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
   max_live_eom C' = SOME eom /\ (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
@@ -448,7 +448,7 @@ Theorem focus_cut_paired_read_bytes_ptr_safe:
   max_live_eom C' = SOME eom /\ ptr_stage_placements C' positions /\
   (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
   gas_cut n vs at.po_state /\ ~in_revert_forward a.po_fn a.po_state /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
   ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   mem_read_ops a.po_inst = SOME ops /\
@@ -462,7 +462,7 @@ Theorem focus_cut_paired_read_bytes_ptr_safe:
     read_byte (w2n y+j) at.po_state.vs_memory
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >> rpt gen_tac >> strip_tac >>
-  `ptr_discipline_upto lo n C vs /\ fixed_region_reserved lo C /\
+  `ptr_discipline_upto F lo n C vs /\ fixed_region_reserved lo C /\
     EVERY (\f. f.fn_eom = NONE) C.ctx_functions` by fs[o1_ptr_safe_upto_def] >>
   `EVERY pre_fmp_syntax_ok C.ctx_functions` by
     (fs[o1_ptr_safe_upto_def, fmp_free_ctx_def, EVERY_MEM] >> metis_tac[]) >>
@@ -470,7 +470,7 @@ Proof
   strip_tac >>
   `access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
    taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
-    (qpat_assum `frame_reachable_while _ _ _ _ _ _ _ _ _ _ /\ _ ==> _`
+    (qpat_assum `frame_reachable_while F _ _ _ _ _ _ _ _ _ _ /\ _ ==> _`
        (drule_all_then strip_assume_tac) >> simp[]) >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
@@ -550,11 +550,11 @@ Theorem focus_cut_paired_access_ranges:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_initial_state_ok vs /\
   vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
-  ptr_discipline_upto lo n C vs /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
+  ptr_discipline_upto F lo n C vs /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   max_live_eom C' = SOME eom /\ ptr_stage_placements C' positions /\
   gas_cut n vs at.po_state /\ ~in_revert_forward a.po_fn a.po_state /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
   ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   at.po_inst = a.po_inst /\
@@ -595,7 +595,7 @@ Proof
   drule_all ptr_paired_endpoint_cut_safety >> strip_tac >>
   `access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
    taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
-    (qpat_assum `frame_reachable_while _ _ _ _ _ _ _ _ _ _ /\ _ ==> _`
+    (qpat_assum `frame_reachable_while F _ _ _ _ _ _ _ _ _ _ /\ _ ==> _`
        (drule_all_then strip_assume_tac) >> simp[]) >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
   `ptr_mixed_vars births positions TG a.po_taint a.po_fn at.po_fn
@@ -696,6 +696,20 @@ Finalise focus_cut_paired_access_ranges
 
 (* A paired layout belongs to a fixed root and target context. Keep those
    parameters fixed when instantiating the general chronology induction. *)
+Triviality cut_paired_revert_forward_non_nop:
+  ptr_paired_prefix R lp positions lo vs C Ct
+    h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  in_revert_forward a.po_fn a.po_state ==>
+  a.po_inst.inst_opcode <> NOP
+Proof
+  strip_tac >>
+  drule ptr_paired_prefix_endpoint >> strip_tac >>
+  fs[ptr_paired_cursor_def, in_revert_forward_def] >>
+  `get_instruction bb a.po_state.vs_inst_idx = SOME a.po_inst` by
+    gvs[get_instruction_def, ptr_ledger_block_alignment_def, LENGTH_COUNT_LIST] >>
+  drule_all memSafeRunTheory.revert_forward_at_opcode >> strip_tac >> gvs[]
+QED
+
 Theorem concretize_cut_history_ind:
   (!name fn lbl inst s1.
       Ct.ctx_entry = SOME name /\ lookup_function name Ct.ctx_functions = SOME fn /\
@@ -736,7 +750,7 @@ Theorem focus_concretize_cut_coverage_ptr_safe:
         EVERY (\i. ~in_revert_forward (EL i h).po_fn (EL i h).po_state) done /\
         EVERY (\i. ~decode_stop (EL i h).po_prov (EL i h).po_taint
                                  (EL i h).po_fn (EL i h).po_state) done /\
-        a.po_inst.inst_opcode <> NOP /\
+        a.po_state.vs_inst_idx = at.po_state.vs_inst_idx /\
         at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst) \/
       (?bb i j. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
         revert_forward_pair bb i j /\
@@ -746,7 +760,7 @@ Theorem focus_concretize_cut_coverage_ptr_safe:
         EXISTS (\x. decode_stop x.po_prov x.po_taint x.po_fn x.po_state) (FRONT ht))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `ptr_discipline_upto lo n C vs` by fs[o1_ptr_safe_upto_def] >>
+  `ptr_discipline_upto F lo n C vs` by fs[o1_ptr_safe_upto_def] >>
   drule_all concretize_cut_stage_pairing >> strip_tac >>
   `C.ctx_entry = C'.ctx_entry /\ vs.vs_vars = FEMPTY` by
     fs[ctx_pass_stage_def, o1_initial_state_ok_def] >>
@@ -800,7 +814,8 @@ Resume focus_concretize_cut_coverage_ptr_safe[successor]:
     irule MEM_FRONT_NOT_NIL >> simp[] >>
     drule ptr_chrono_history_end >> simp[]] >>
   Cases_on `in_revert_forward a.po_fn a.po_state`
-  >- (disj2_tac >> disj1_tac >> irule ptr_focus_forward_window_successor >>
+  >- (drule_all cut_paired_revert_forward_non_nop >> strip_tac >>
+      disj2_tac >> disj1_tac >> irule ptr_focus_forward_window_successor >>
       rpt (goal_assum (drule_at Any)) >> simp[] >> metis_tac[]) >>
   Cases_on `decode_stop a.po_prov a.po_taint a.po_fn a.po_state`
   >- (disj2_tac >> disj2_tac >>
@@ -823,7 +838,7 @@ Resume focus_concretize_cut_coverage_ptr_safe[successor]:
       drule_all ptr_paired_endpoint_cut_safety >> strip_tac >>
       `access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
        taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
-        (qpat_assum `frame_reachable_while _ _ _ _ _ _ _ _ _ _ /\ _ ==> _`
+        (qpat_assum `frame_reachable_while F _ _ _ _ _ _ _ _ _ _ /\ _ ==> _`
            (drule_all_then strip_assume_tac) >> simp[]) >>
       `?delta z tokens' registry' births' PT' TG' saved' entries' snapshots calls' ws'.
         delta <> [] /\ LENGTH snapshots = LENGTH delta /\
@@ -831,7 +846,7 @@ Resume focus_concretize_cut_coverage_ptr_safe[successor]:
           (h ++ delta) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
           tokens' registry' births' PT' TG' saved' entries'
           (H ++ snapshots) calls' ws' /\
-        z.po_inst.inst_opcode <> NOP /\
+        z.po_state.vs_inst_idx = zt.po_state.vs_inst_idx /\
         zt.po_inst = concretize_inst_with_positions (lp z.po_fn) z.po_inst`
         suffices_by
         (strip_tac >>
@@ -900,6 +915,15 @@ Resume focus_concretize_cut_coverage_ptr_safe[successor]:
     (drule concretizePtrChronologicalDemandTheory.ptr_frame_operand_instructions >> simp[]) >>
   `fn_ptr_ok P a.po_fn` by fs[EVERY_MEM] >>
   `EVERY (\f. f.fn_eom = NONE) C.ctx_functions` by fs[o1_ptr_safe_upto_def] >>
+  Cases_on `a.po_inst.inst_opcode = NOP`
+  >- (`fn_inst_wf a.po_fn /\ EVERY bb_well_formed a.po_fn.fn_blocks /\
+       ALL_DISTINCT (fn_labels a.po_fn) /\
+       (!i. MEM i (fn_insts a.po_fn) /\ i.inst_opcode = ALLOCA ==>
+         IS_SOME (FLOOKUP (lp a.po_fn) (Allocation i.inst_id)))` by
+        (fs[EVERY_MEM] >> metis_tac[]) >>
+      drule_all ptr_paired_prefix_nop >> strip_tac >>
+      qexistsl_tac [`z`, `tokens`, `registry`, `births`, `PT`, `TG`, `saved`, `entries`,
+        `(tokens,registry,births,PT,TG,saved,entries)`, `calls`, `ws`] >> simp[]) >>
   Cases_on `a.po_inst.inst_opcode = SETFMP`
   >- (`pre_fmp_syntax_ok a.po_fn` by (drule_all concretize_restore_syntax >> simp[]) >>
       drule_all ptr_paired_prefix_restore >> strip_tac >>
@@ -1201,16 +1225,16 @@ Theorem ptr_cut_paired_static_mem_cut_headroom[local]:
   max_live_eom C' = SOME eom /\ ptr_stage_placements C' positions /\
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  a.po_inst.inst_opcode <> NOP /\
+  a.po_state.vs_inst_idx = at.po_state.vs_inst_idx /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
   ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   gas_cut n vs at.po_state ==>
   static_mem_ok eom C' at.po_fn at.po_inst at.po_state
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `ptr_discipline_upto lo n C vs /\ fixed_region_reserved lo C /\
+  `ptr_discipline_upto F lo n C vs /\ fixed_region_reserved lo C /\
    EVERY (\f. f.fn_eom = NONE) C.ctx_functions` by fs[o1_ptr_safe_upto_def] >>
   drule_all ptr_paired_endpoint_cut_safety >> strip_tac >>
   `raw_reachable vs C a.po_fn a.po_inst a.po_state` by
@@ -1218,13 +1242,14 @@ Proof
   `raw_mem_ok C a.po_fn a.po_inst a.po_state` by metis_tac[] >>
   Q.SUBGOAL_THEN `?Q. EVERY (fn_ptr_ok Q) C.ctx_functions` assume_tac
   >- (qexists `P` >> simp[]) >>
-  qpat_assum `frame_reachable_while _ _ _ _ _ _ _ _ _ _ /\ _ ==> _`
+  qpat_assum `frame_reachable_while F _ _ _ _ _ _ _ _ _ _ /\ _ ==> _`
     (drule_all_then strip_assume_tac) >>
   `a.po_inst.inst_opcode = DALLOCA ==> taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by simp[] >>
   drule_all ptr_focus_paired_static_fields >> strip_tac >>
   simp[static_mem_ok_def] >>
   Cases_on `in_revert_forward a.po_fn a.po_state`
-  >- (drule_all ptr_paired_prefix_forwarding_static >> simp[]) >>
+  >- (drule_all cut_paired_revert_forward_non_nop >> strip_tac >>
+      drule_all ptr_paired_prefix_forwarding_static >> simp[]) >>
   disj2_tac >>
   Cases_on `a.po_inst.inst_opcode = ALLOCA`
   >- (gvs[concretize_inst_with_positions_def, AllCaseEqs()] >>
@@ -1346,9 +1371,9 @@ Theorem focus_concretize_cut_fields_cut_headroom:
         EVERY (\i. ~in_revert_forward (EL i h).po_fn (EL i h).po_state) done /\
         EVERY (\i. ~decode_stop (EL i h).po_prov (EL i h).po_taint
                                  (EL i h).po_fn (EL i h).po_state) done /\
-        a.po_inst.inst_opcode <> NOP /\
+        a.po_state.vs_inst_idx = at.po_state.vs_inst_idx /\
         at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
-        frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+        frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
           vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
         gas_cut n vs a.po_state /\
         (~decode_stop a.po_prov a.po_taint a.po_fn a.po_state ==>
@@ -1365,7 +1390,7 @@ Theorem focus_concretize_cut_fields_cut_headroom:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all focus_concretize_cut_coverage_ptr_safe >> strip_tac >>
-  `ptr_discipline_upto lo n C vs` by fs[o1_ptr_safe_upto_def] >>
+  `ptr_discipline_upto F lo n C vs` by fs[o1_ptr_safe_upto_def] >>
   drule ptr_discipline_upto_fn_ptr_ok >> strip_tac >>
   drule_all concretize_cut_stage_pairing >> strip_tac >>
   suspend "historical"
@@ -1448,7 +1473,8 @@ Resume focus_concretize_cut_fields_cut_headroom[decode_mem]:
         asm_simp_tac bool_ss [optionTheory.SOME_11] >>
       drule ptr_paired_prefix_memory >> strip_tac >>
       drule_all concretizePtrDecodeCutTheory.ptr_paired_decode_cursor_read_upto >> simp[]) >>
-  `pure_decode_opcode a.po_inst.inst_opcode \/ a.po_inst.inst_opcode = ASSERT` by fs[] >>
+  `pure_decode_opcode a.po_inst.inst_opcode \/ a.po_inst.inst_opcode = ASSERT \/
+    a.po_inst.inst_opcode = NOP` by fs[] >>
   pop_assum mp_tac >>
   POP_ASSUM_LIST (K ALL_TAC) >>
   Cases_on `a.po_inst.inst_opcode` >>
@@ -1514,9 +1540,9 @@ Theorem focus_concretize_cut_fields:
         EVERY (\i. ~in_revert_forward (EL i h).po_fn (EL i h).po_state) done /\
         EVERY (\i. ~decode_stop (EL i h).po_prov (EL i h).po_taint
                                  (EL i h).po_fn (EL i h).po_state) done /\
-        a.po_inst.inst_opcode <> NOP /\
+        a.po_state.vs_inst_idx = at.po_state.vs_inst_idx /\
         at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
-        frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+        frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
           vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
         gas_cut n vs a.po_state /\
         (~decode_stop a.po_prov a.po_taint a.po_fn a.po_state ==>

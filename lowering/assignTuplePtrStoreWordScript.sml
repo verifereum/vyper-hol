@@ -62,7 +62,7 @@ Theorem emit_mstore_zero_path_ptr:
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\ ~s.vs_halted /\
   ptr_covers G tn dst s 32 /\ lookup_var dst s = SOME a /\
   eval_operand value s = SOME w /\ op_taint tn value = {} ==>
-  gas_path_ptr D 0 ctx func PG G tn s 0
+  gas_path_ptr F D 0 ctx func PG G tn s 0
     (step_prov PG G (mk_inst sa.cs_next_id MSTORE [Var dst; value] [])
       (mstore (w2n a) w s))
     (step_taint (mk_inst sa.cs_next_id MSTORE [Var dst; value] []) s

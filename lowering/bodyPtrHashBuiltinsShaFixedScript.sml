@@ -63,9 +63,9 @@ Theorem hash_alloc_store_counted:
     mk_inst sid MSTORE [Var p;value] []] (DROP s.vs_inst_idx bb.bb_instructions) ==>
   run_inst_seq [mk_inst aid ALLOCA [Lit 32w] [p];
     mk_inst sid MSTORE [Var p;value] []] s = OK (mstore (w2n a) w t) /\
-  inst_seq_ptr D 0 ctx fn PG G tn
+  inst_seq_ptr F D 0 ctx fn PG G tn
     [mk_inst aid ALLOCA [Lit 32w] [p]; mk_inst sid MSTORE [Var p;value] []] s G2 tn2 /\
-  gas_path_ptr D 0 ctx fn PG G tn s 0 G2 tn2
+  gas_path_ptr F D 0 ctx fn PG G tn s 0 G2 tn2
     (OK ((mstore (w2n a) w t) with vs_inst_idx := s.vs_inst_idx+2))
 Proof
   strip_tac >>
@@ -83,7 +83,7 @@ Proof
   `ptr_inst_ok D 0 0 ctx fn G1 tn1 (mk_inst sid MSTORE [Var p;value] [])
       (t with vs_inst_idx := SUC s.vs_inst_idx)` by
     (irule ptr_inst_ok_mstore >> simp[ptr_covers_inst_idx]) >>
-  `inst_seq_ptr D 0 ctx fn PG G tn
+  `inst_seq_ptr F D 0 ctx fn PG G tn
     [mk_inst aid ALLOCA [Lit 32w] [p]; mk_inst sid MSTORE [Var p;value] []] s G2 tn2` by
     (gvs[inst_seq_ptr_def] >>
      simp[step_inst_inst_idx_indep, mk_inst_def, is_terminator_def,
@@ -127,8 +127,8 @@ Theorem hash_fixed_prepare_endpoint:
   ?t a p w G2 tn2.
   a = t with vs_inst_idx := s.vs_inst_idx+2 /\
   run_inst_seq (emitted_insts sa sm) s = OK t /\
-  inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sm) s G2 tn2 /\
-  gas_path_ptr D 0 ctx fn PG G tn s 0 G2 tn2 (OK a) /\
+  inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sm) s G2 tn2 /\
+  gas_path_ptr F D 0 ctx fn PG G tn s 0 G2 tn2 (OK a) /\
   stmt_state_rel H ctx fn cenv cx es a /\ ghost_inv H d cenv cx es G2 tn2 a /\
   ghost_kept cenv es sa G tn s G2 tn2 /\ ib.buf_operand = Var p /\
   eval_operand (Var p) a = SOME w /\ ptr_covers G2 tn2 p a m /\

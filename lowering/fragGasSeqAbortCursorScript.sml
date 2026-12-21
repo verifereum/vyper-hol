@@ -23,8 +23,8 @@ Theorem run_inst_seq_abort_origin_ptr_cursor:
                get_instruction bb u.vs_inst_idx = SOME i /\
                step_inst_base i u = Abort a (t with vs_inst_idx := j)) /\
         (!D lo explicit PG G tn HG th.
-          inst_seq_ptr D lo ctx func PG G tn code s HG th ==>
-          gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+          inst_seq_ptr retaint D lo ctx func PG G tn code s HG th ==>
+          gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
             (Abort a (t with vs_inst_idx := j),HG,th))
 Proof
   Induct_on `code` >- simp[run_inst_seq_def] >>
@@ -64,10 +64,11 @@ Resume run_inst_seq_abort_origin_ptr_cursor[continue]:
   >- (rename1 `get_instruction bb u.vs_inst_idx = SOME i` >>
       qexistsl_tac [`i`,`u`] >> simp[]) >>
   rpt strip_tac >> gvs[inst_seq_ptr_def] >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `mem_safe_step 0 ctx h s` by simp[mem_safe_step_non_invoke] >>
+  `gas_origin_ptr_edge retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (mid with vs_inst_idx := SUC s.vs_inst_idx),
-     step_prov PG G h mid, step_taint h s mid tn)` by
-    (drule_all straight_line_origin_ptr_edge >> simp[]) >>
+     step_prov PG G h mid, mode_step_taint retaint h s mid tn)` by
+    (drule_all straight_line_origin_ptr_edge_mem_safe >> simp[]) >>
   drule (cj 2 gas_origin_ptr_path_rules) >> simp[] >>
   disch_then irule >> first_x_assum irule >> simp[]
 QED

@@ -58,7 +58,7 @@ Theorem abi_decode_owned_mcopy_joint_exact:
   EVERY (\(base,bytes). base+LENGTH bytes <= b \/ b+n <= base) protected ==>
   ?t Gf tnf.
     t = (mcopy b a n s) with vs_inst_idx := SUC s.vs_inst_idx /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\

@@ -37,9 +37,6 @@ removed when a new pin includes them. The pin already contains
 vyperlang/vyper#5127 (external calls send `4 + encoded length` bytes). The
 current series contains:
 
-- `5345-create-memory-effects.patch`, vyperlang/vyper#5345 (closed): temporary
-  CREATE/CREATE2 memory-write effects matching the HOL effects table, retained
-  until the compiler proof admits reads scheduled above a faulting creation.
 - `5350-pop-subscript-overlap.patch`, vyperlang/vyper#5350 (open): an array
   subscript whose base is a `pop()` result is rejected
   (`CompilerPanic("risky overlap")`) when the index can write a variable the
@@ -51,6 +48,8 @@ current series contains:
 - `5493-allocation-ties.patch`, vyperlang/vyper#5493 (open): Venom
   breaks memory allocation ties by liveness discovery order at every
   optimization level.
+- `5515-dse-dalloca-rerun.patch`, vyperlang/vyper#5515 (open): dead store
+  elimination keeps a store live across a rerun of its base allocation.
 
 The pin's overlap helpers (`_subscript_read_write_overlap` and the risky-call
 walk in `codegen_venom/expr.py`) serve both rejections. The same check also
@@ -58,6 +57,11 @@ makes the pin copy an rvalue subscript's base to memory before evaluating an
 index that can make that base stale, and read the copy.
 
 The provenance's `vyper_commit` names the unpatched base revision.
+`compiler_patches` lists each patch's repository-relative path and SHA-256
+digest in application order. The installer stamps the copies it applies.
+The generator verifies that stamp against the current checkout before recording
+the series. If you have an older oracle environment, use
+`python-o1-bytecode-fixtures --install` to create a fresh one.
 
 Name a new patch `<upstream-pr>-<slug>.patch`, and start it with the upstream
 PR URL and its merge status (including the merge commit when merged). Keep

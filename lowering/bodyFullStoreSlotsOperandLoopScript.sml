@@ -22,7 +22,7 @@ Theorem copy_scalar_eq_origin_ptr[local]:
   op_taint tn (Var cv) = {} /\ op_taint tn count = {} /\
   FLOOKUP G cv = NONE /\ op_prov G count = NONE /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\ ~s.vs_halted ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (update_var tv (bool_to_word (a = b)) s with
            vs_inst_idx := s.vs_inst_idx + 1),
      step_prov PG G (mk_inst id EQ [Var cv;count] [tv])
@@ -45,7 +45,7 @@ Proof
   `run_inst_seq_mem_ok [mk_inst id EQ [Var cv;count] [tv]] s` by
     (simp[run_inst_seq_mem_ok_last, inst_dload_in_section_def, mk_inst_def] >>
      irule below_frontier_no_ranges >> simp[]) >>
-  `inst_seq_ptr D 0 ctx func PG G tn
+  `inst_seq_ptr F D 0 ctx func PG G tn
     [mk_inst id EQ [Var cv;count] [tv]] s
     (step_prov PG G (mk_inst id EQ [Var cv;count] [tv])
       (update_var tv (bool_to_word (a = b)) s))
@@ -78,7 +78,7 @@ Theorem copy_operand_header_origin_ptr[local]:
   op_taint tn (Var cv) = {} /\ op_taint tn count = {} /\
   FLOOKUP G cv = NONE /\ op_prov G count = NONE /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\ ~s.vs_halted ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (jump_to (if a = b then exit else body_lbl)
           (update_var tv (bool_to_word (a = b)) s with
              vs_inst_idx := s.vs_inst_idx + 1)),
@@ -94,7 +94,7 @@ Proof
      Cases_on `DROP s.vs_inst_idx bb.bb_instructions` >> simp[]) >>
   drule_all copy_scalar_eq_origin_ptr >>
   disch_then (qspecl_then [`explicit`,`PG`,`D`] assume_tac) >>
-  qmatch_asmsub_abbrev_tac `gas_origin_ptr_path _ _ [] (OK t,G1,tn1)` >>
+  qmatch_asmsub_abbrev_tac `gas_origin_ptr_path F _ _ [] (OK t,G1,tn1)` >>
   `~t.vs_halted /\ allocas_from lo t /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
     t.vs_current_bb = s.vs_current_bb /\
@@ -123,7 +123,7 @@ Proof
           mk_inst_def, source_memory_write_ranges_def, source_memory_read_ranges_def] >>
      simp[GSYM mk_inst_def, step_inst_non_invoke, jump_to_def] >>
      rpt strip_tac >> Cases_on `op` >> gvs[op_taint_def]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t,G1,tn1) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (t,G1,tn1) []
      (OK (jump_to (if a = b then exit else body_lbl) t),G1,tn1)` by
     (irule copy_jump_origin_ptr >> simp[] >>
      qexists_tac `mk_inst (id+1) JNZ [Var tv;Label exit;Label body_lbl] []` >>
@@ -133,7 +133,7 @@ QED
 
 Theorem copy_body_scalar_counter[local]:
   ALL_DISTINCT [cv;mv;sv;vv;dv;nv] /\ FLOOKUP G cv = NONE /\
-  inst_seq_ptr D lo ctx fn PG G tn
+  inst_seq_ptr F D lo ctx fn PG G tn
     [mk_inst id MUL [Var cv;Lit 32w] [mv];
      mk_inst (id+1) ADD [Var x;Var mv] [sv];
      mk_inst (id+2) MLOAD [Var sv] [vv];
@@ -146,7 +146,7 @@ Theorem copy_body_scalar_counter[local]:
 Proof
   strip_tac >>
   ntac 7
-    (qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once inst_seq_ptr_def] >>
      qmatch_goalsub_abbrev_tac `step_inst_base inst state` >>
      Cases_on `step_inst_base inst state` >> simp[] >> strip_tac >>
@@ -183,7 +183,7 @@ Theorem memory_copy_loop_zero_origin_ptr_uniform:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path bool$F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     store_copy_normalize s t = s /\ ~t.vs_halted /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -207,7 +207,7 @@ Proof
   `(ctx_has_dalloca ctx ==> allocas_below_fmp s)` by simp[] >>
   drule_all copy_init_origin_ptr >>
   disch_then (qspecl_then [`<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>`,`explicit`,`PG`,`G`,`tn`] assume_tac) >>
-  qmatch_asmsub_abbrev_tac `gas_origin_ptr_path _ _ [] (OK q,Gq,tq)` >>
+  qmatch_asmsub_abbrev_tac `gas_origin_ptr_path bool$F _ _ [] (OK q,Gq,tq)` >>
   `eval_operand (Var cv) q = SOME 0w /\ op_taint tq (Var cv) = {} /\
    FLOOKUP Gq cv = NONE /\ eval_operand count q = SOME 0w /\
    op_taint tq count = {} /\ op_prov Gq count = NONE /\
@@ -227,7 +227,7 @@ Proof
     (gvs[Abbr `q`, jump_to_def, update_var_def, allocas_below_fmp_def] >> metis_tac[]) >>
   drule_all copy_operand_header_origin_ptr >>
   disch_then (qspecl_then [`explicit`,`PG`,`<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>`] assume_tac) >>
-  qmatch_asmsub_abbrev_tac `gas_origin_ptr_path _ (q,Gq,tq) [] (OK t,Gf,tnf)` >>
+  qmatch_asmsub_abbrev_tac `gas_origin_ptr_path bool$F _ (q,Gq,tq) [] (OK t,Gf,tnf)` >>
   qexistsl_tac [`t`,`Gf`,`tnf`] >>
   conj_tac >- (gen_tac >> irule gas_origin_ptr_path_from_no_dead >>
     metis_tac[gas_origin_ptr_path_trans]) >>
@@ -256,7 +256,7 @@ Theorem copy_operand_header_frame[local]:
   FLOOKUP G cv = NONE /\ op_prov G count = NONE /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\ ~s.vs_halted ==>
   ?t Gf tnf.
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf) /\
     t = jump_to (if a = b then exit else body_lbl)
       (update_var tv (bool_to_word (a = b)) s with vs_inst_idx := s.vs_inst_idx + 1) /\
     (!y. y <> tv ==> FLOOKUP Gf y = FLOOKUP G y /\
@@ -266,7 +266,7 @@ Theorem copy_operand_header_frame[local]:
 Proof
   strip_tac >> drule_all copy_operand_header_origin_ptr >>
   disch_then (qspecl_then [`explicit`,`PG`,`D`] assume_tac) >>
-  qmatch_asmsub_abbrev_tac `gas_origin_ptr_path _ _ [] (OK t,Gf,tnf)` >>
+  qmatch_asmsub_abbrev_tac `gas_origin_ptr_path F _ _ [] (OK t,Gf,tnf)` >>
   qexistsl_tac [`t`,`Gf`,`tnf`] >> simp[] >>
   conj_tac >- (rpt strip_tac >> simp[Abbr `Gf`, Abbr `tnf`,
     decoderGhostFramePtrTheory.step_prov_other_output,
@@ -294,8 +294,8 @@ Theorem copy_operand_body_runtime[local]:
   lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   isPREFIX (code ++ [mk_inst (id+7) JMP [Label hdr] []])
     (DROP s.vs_inst_idx bb.bb_instructions) /\
-  inst_seq_ptr D 0 ctx func PG G tn code s Gf tnf ==>
-  ?t. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf) /\
+  inst_seq_ptr F D 0 ctx func PG G tn code s Gf tnf ==>
+  ?t. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf) /\
     store_copy_frame sa loc b k sbase (i+1) t /\
     eval_operand (Var cv) t = SOME (n2w (i+1)) /\ allocas_from lo t /\
     ~t.vs_halted /\ t.vs_current_bb = hdr /\ t.vs_inst_idx = 0
@@ -327,12 +327,12 @@ Proof
      qpat_x_assum `EVERY (\j. _ /\ _ /\ _ /\ _ /\ j.inst_opcode <> DALLOCA) code` mp_tac >>
      simp[EVERY_MEM] >> metis_tac[]) >>
   drule_all_then (qspec_then `explicit` strip_assume_tac) run_inst_seq_origin_ptr_lift >>
-  qmatch_asmsub_abbrev_tac `gas_origin_ptr_path _ _ [] (OK t1,Gf,tnf)` >>
+  qmatch_asmsub_abbrev_tac `gas_origin_ptr_path F _ _ [] (OK t1,Gf,tnf)` >>
   `get_instruction bb t1.vs_inst_idx = SOME (mk_inst (id+7) JMP [Label hdr] [])` by
     (qpat_x_assum `isPREFIX (_ ++ [_]) _` mp_tac >> simp[Excl "isPREFIX"] >>
      strip_tac >> ntac 7 (dxrule instruction_prefix_cursor >> strip_tac) >>
      drule instruction_prefix_cursor >> simp[Abbr `t1`, ADD1]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t1,Gf,tnf) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (t1,Gf,tnf) []
      (OK (jump_to hdr t1),Gf,tnf)` by
     (irule jmp_origin_ptr_path >>
      gvs[Abbr `t1`, allocas_from_def, allocas_below_fmp_def, Excl "isPREFIX"] >>
@@ -368,7 +368,7 @@ Theorem copy_operand_body_step[local]:
   isPREFIX (code ++ [mk_inst (id+7) JMP [Label hdr] []])
     (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?t Gf tnf.
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf) /\
     store_copy_frame sa loc b k sbase (i+1) t /\
     eval_operand (Var cv) t = SOME (n2w (i+1)) /\ allocas_from lo t /\
     ~t.vs_halted /\ t.vs_current_bb = hdr /\ t.vs_inst_idx = 0 /\
@@ -385,7 +385,7 @@ Proof
   drule_all memory_copy_body_ptr >>
   disch_then (qspecl_then [`id`,`D`,`func`,`PG`] strip_assume_tac) >>
   `FLOOKUP Gf cv = NONE` by (drule_all copy_body_scalar_counter >> simp[]) >>
-  `inst_seq_ptr D 0 ctx func PG G tn code s Gf tnf` by simp[] >>
+  `inst_seq_ptr F D 0 ctx func PG G tn code s Gf tnf` by simp[] >>
   `eval_operand (Var x) s = SOME b` by simp[eval_operand_def] >>
   drule_all copy_operand_body_runtime >>
   disch_then (qspec_then `explicit` strip_assume_tac) >>
@@ -425,7 +425,7 @@ Theorem memory_copy_loop_operand_origin_ptr_uniform:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
+    (!D. gas_origin_ptr_path bool$F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
     store_copy_frame sa loc b k s n t /\ ~t.vs_halted /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     (!y. not_fresh_at sa y ==> FLOOKUP Gf y = FLOOKUP G y /\
@@ -456,15 +456,15 @@ Proof
       {(k + n2w i,jj) | (i,jj) | i < j /\ jj < 32 /\ w2n b + 32*i + jj IN tn.t_mem}` >>
   `!j Gj tj q. j <= n /\ Inv j Gj tj q /\ ~q.vs_halted /\
       q.vs_current_bb = hdr /\ q.vs_inst_idx = 0 ==>
-    ?r Gr tr. gas_origin_ptr_path (D0,lo,explicit,ctx,func,PG) (q,Gj,tj) [] (OK r,Gr,tr) /\
+    ?r Gr tr. gas_origin_ptr_path bool$F (D0,lo,explicit,ctx,func,PG) (q,Gj,tj) [] (OK r,Gr,tr) /\
       Inv j Gr tr r /\ ~r.vs_halted /\ r.vs_inst_idx = 0 /\
       r.vs_current_bb = (if j = n then exit else body_lbl)` by suspend "header" >>
   `!j Gj tj q. j < n /\ Inv j Gj tj q /\ ~q.vs_halted /\
       q.vs_current_bb = body_lbl /\ q.vs_inst_idx = 0 ==>
-    ?r Gr tr. gas_origin_ptr_path (D0,lo,explicit,ctx,func,PG) (q,Gj,tj) [] (OK r,Gr,tr) /\
+    ?r Gr tr. gas_origin_ptr_path bool$F (D0,lo,explicit,ctx,func,PG) (q,Gj,tj) [] (OK r,Gr,tr) /\
       Inv (j+1) Gr tr r /\ ~r.vs_halted /\ r.vs_current_bb = hdr /\ r.vs_inst_idx = 0`
     by suspend "body" >>
-  `?q Gq tq. gas_origin_ptr_path (D0,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK q,Gq,tq) /\
+  `?q Gq tq. gas_origin_ptr_path bool$F (D0,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK q,Gq,tq) /\
      Inv 0 Gq tq q /\ ~q.vs_halted /\ q.vs_current_bb = hdr /\ q.vs_inst_idx = 0`
     by suspend "init" >>
   suspend "finish"
@@ -536,8 +536,20 @@ Resume memory_copy_loop_operand_origin_ptr_uniform[body]:
   `eval_operand count t = SOME (n2w n)` by
     (irule topcopy_frame_operand >> metis_tac[]) >>
   `op_taint tnf count = {} /\ op_prov Gf count = NONE` by
-    (Cases_on `count` >> simp[op_taint_def, op_prov_def] >>
-     fs[op_taint_def, op_prov_def, Excl "isPREFIX"] >> metis_tac[]) >>
+    (Cases_on `count` >> simp_tac (srw_ss()) [op_taint_def, op_prov_def] >>
+     rename1 `eval_operand (Var count_var) t = SOME (n2w n)` >>
+     `not_fresh_at sa count_var` by
+       (qpat_assum `!y. Var count_var = Var y ==> not_fresh_at sa y`
+          (qspec_then `count_var` MATCH_MP_TAC) >> REFL_TAC) >>
+     `~MEM count_var [cv;mv;sv;vv;dv;nv]` by
+       (qpat_assum `!y. not_fresh_at sa y ==> ~MEM y [cv;mv;sv;vv;dv;nv]`
+          (qspec_then `count_var` MATCH_MP_TAC) >> first_assum ACCEPT_TAC) >>
+     qpat_assum `!y. ~MEM y [cv;mv;sv;vv;dv;nv] ==> FLOOKUP Gf y = _ /\ _`
+       (qspec_then `count_var` mp_tac) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     qpat_assum `op_taint tj (Var count_var) = {}` mp_tac >>
+     qpat_assum `op_prov Gj (Var count_var) = NONE` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> simp[op_taint_def, op_prov_def]) >>
   qexistsl_tac [`t`,`Gf`,`tnf`] >> simp[] >>
   reverse conj_tac
   >- (drule copy_store_taint_bound_step >> simp[]) >>
@@ -560,7 +572,7 @@ Resume memory_copy_loop_operand_origin_ptr_uniform[init]:
   `(ctx_has_dalloca ctx ==> allocas_below_fmp s)` by simp[] >>
   drule_all copy_init_origin_ptr >>
   disch_then (qspecl_then [`D0`,`explicit`,`PG`,`G`,`tn`] assume_tac) >>
-  qmatch_asmsub_abbrev_tac `gas_origin_ptr_path _ _ [] (OK q,Gq,tq)` >>
+  qmatch_asmsub_abbrev_tac `gas_origin_ptr_path bool$F _ _ [] (OK q,Gq,tq)` >>
   `eval_operand (Var cv) q = SOME 0w /\ op_taint tq (Var cv) = {} /\
    FLOOKUP Gq cv = NONE /\ eval_operand count q = SOME (n2w n) /\
    op_taint tq count = {} /\ op_prov Gq count = NONE /\
@@ -591,7 +603,7 @@ QED
 
 Resume memory_copy_loop_operand_origin_ptr_uniform[finish]:
   `?t Gf tnf.
-    gas_origin_ptr_path (D0,lo,explicit,ctx,func,PG) (q,Gq,tq) [] (OK t,Gf,tnf) /\
+    gas_origin_ptr_path bool$F (D0,lo,explicit,ctx,func,PG) (q,Gq,tq) [] (OK t,Gf,tnf) /\
     Inv n Gf tnf t /\ ~t.vs_halted /\ t.vs_current_bb = exit /\ t.vs_inst_idx = 0` by
     (irule copy_loop_iterate_origin_ptr >>
      simp[] >> conj_tac >-

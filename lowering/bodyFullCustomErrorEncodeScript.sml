@@ -104,7 +104,7 @@ Theorem custom_error_encode_payload:
     allocas_from lo q /\ (ctx_has_dalloca ctx ==> allocas_below_fmp q) /\
     ~q.vs_halted /\ q.vs_current_bb = enc_end.cs_current_bb /\
     q.vs_inst_idx = LENGTH enc_end.cs_current_insts /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK q,Gq,tq)
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>

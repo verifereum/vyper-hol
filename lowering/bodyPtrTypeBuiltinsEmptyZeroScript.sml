@@ -12,7 +12,7 @@ Theorem empty_zero_store_certificate:
   !D ctx func PG G tn s id p w sz.
     lookup_var p s = SOME w /\ ptr_covers G tn p s sz /\
     32 <= sz /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-    ?tn'. inst_seq_ptr D 0 ctx func PG G tn
+    ?tn'. inst_seq_ptr F D 0 ctx func PG G tn
       [mk_inst id MSTORE [Var p; Lit 0w] []] s G tn' /\
       ptr_covers G tn' p (mstore (w2n w) 0w s) sz /\
       (!q k. ptr_covers G tn q s k ==>
@@ -46,7 +46,7 @@ Theorem empty_zero_pair_certificate:
   !D ctx func PG G tn s id p out w off sz.
     lookup_var p s = SOME w /\ ptr_covers G tn p s sz /\ p <> out /\
     off+32 <= sz /\ w2n w+sz < dimword (:256) /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-    ?G' tn'. inst_seq_ptr D 0 ctx func PG G tn
+    ?G' tn'. inst_seq_ptr F D 0 ctx func PG G tn
       [mk_inst id ADD [Var p; Lit (n2w off)] [out];
        mk_inst (id+1) MSTORE [Var out; Lit 0w] []] s G' tn' /\
       ptr_covers G' tn' p
@@ -124,7 +124,7 @@ Resume empty_zero_pair_certificate[sequence]:
   `step_inst_base (mk_inst (id+1) MSTORE [Var out; Lit 0w] []) u =
       OK (mstore (w2n (w+n2w off)) 0w u)` by
     (irule step_MSTORE >> simp[eval_operand_def]) >>
-  qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ _ u _ _` mp_tac >>
+  qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ _ u _ _` mp_tac >>
   simp[inst_seq_ptr_def]
 QED
 

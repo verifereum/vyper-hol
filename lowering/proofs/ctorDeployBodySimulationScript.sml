@@ -48,7 +48,7 @@ Theorem deploy_ctor_body_frag_full_base[local]:
        st_epilogue, st_final, func) /\
     shadow_body_inv tops dunit.cu_context shadow_ctx /\
     deploy_ctor_start tops am tx (mut, nr, source_body, am_c, es0) ==>
-    stmt_frag_full
+    stmt_frag_full F
       ((\H. deploy_dead H tops runtime_bc am tx), imm_len tops, NONE,
        dunit.cu_context, shadow_ctx, [], func, shadow_func)
       (deploy_evaluation_context tops am tx) NoLoop
@@ -158,7 +158,7 @@ Theorem deploy_ctor_body_internal_constant_defaults:
        st_epilogue, st_final, func) /\
     shadow_body_inv tops dunit.cu_context shadow_ctx /\
     deploy_ctor_start tops am tx (mut, nr, source_body, am_c, es0) ==>
-    stmt_frag_full
+    stmt_frag_full F
       ((\H. deploy_dead H tops runtime_bc am tx), imm_len tops, NONE,
        dunit.cu_context, shadow_ctx, [], func, shadow_func)
       (deploy_evaluation_context tops am tx) NoLoop
@@ -188,7 +188,7 @@ Theorem deploy_ctor_body_frag_full:
        st_epilogue, st_final, func) /\
     shadow_body_inv tops dunit.cu_context shadow_ctx /\
     deploy_ctor_start tops am tx (mut, nr, source_body, am_c, es0) ==>
-    stmt_frag_full
+    stmt_frag_full F
       ((\H. deploy_dead H tops runtime_bc am tx), imm_len tops, NONE,
        dunit.cu_context, shadow_ctx, [], func, shadow_func)
       (deploy_evaluation_context tops am tx) NoLoop

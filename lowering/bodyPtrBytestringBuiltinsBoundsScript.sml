@@ -33,7 +33,7 @@ Theorem slice_scalar_counted_edge:
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id opc ops outs) /\
   step_inst_base (mk_inst id opc ops outs) s = OK t /\
   t.vs_requests = s.vs_requests ==>
-  gas_path_ptr_edge D 0 ctx fn PG G tn s 0
+  gas_path_ptr_edge F D 0 ctx fn PG G tn s 0
     (step_prov PG G (mk_inst id opc ops outs) t)
     (step_taint (mk_inst id opc ops outs) s t tn)
     (OK (t with vs_inst_idx := SUC s.vs_inst_idx))
@@ -44,7 +44,7 @@ Proof
   `opc <> INVOKE /\ ~is_terminator opc /\ opc <> GAS` by
     gvs[is_terminator_def] >>
   mp_tac (Q.INST [`i` |-> `mk_inst id opc ops outs`, `lo` |-> `0`,
-    `u` |-> `t`] straight_line_ptr_edge) >>
+    `u` |-> `t`] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >>
   simp[mk_inst_def]
 QED
 
@@ -53,7 +53,7 @@ Theorem slice_assert_abort_counted:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id ASSERT [op] []) /\
   step_inst_base (mk_inst id ASSERT [op] []) s = Abort a t ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0 G tn (Abort a t)
+  gas_path_ptr F D 0 ctx fn PG G tn s 0 G tn (Abort a t)
 Proof
   strip_tac >>
   `ptr_inst_ok D 0 0 ctx fn G tn (mk_inst id ASSERT [op] []) s` by
@@ -154,10 +154,10 @@ Theorem slice_scalar_seq_cons:
   (!op. MEM op ops ==> op_prov G op = NONE /\ op_taint tn op = {}) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   step_inst_base (mk_inst id opc ops [out]) s = OK (update_var out w s) /\
-  inst_seq_ptr D 0 ctx fn PG (DRESTRICT G (COMPL {out}))
+  inst_seq_ptr F D 0 ctx fn PG (DRESTRICT G (COMPL {out}))
     (tn with t_var := tn.t_var |+ (out,{})) code
     ((update_var out w s) with vs_inst_idx := SUC s.vs_inst_idx) G' tn' ==>
-  inst_seq_ptr D 0 ctx fn PG G tn ((mk_inst id opc ops [out])::code) s G' tn'
+  inst_seq_ptr F D 0 ctx fn PG G tn ((mk_inst id opc ops [out])::code) s G' tn'
 Proof
   strip_tac >>
   `!op. MEM op ops ==> op_prov G op = NONE` by metis_tac[] >>
@@ -229,7 +229,7 @@ QED
 
 Theorem slice_assert_seq:
   op_taint tn op = {} /\ eval_operand op s = SOME w /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  inst_seq_ptr D 0 ctx fn PG G tn [mk_inst id ASSERT [op] []] s G tn
+  inst_seq_ptr F D 0 ctx fn PG G tn [mk_inst id ASSERT [op] []] s G tn
 Proof
   strip_tac >> Cases_on `w = 0w`
   >- (`step_inst_base (mk_inst id ASSERT [op] []) s =
@@ -265,7 +265,7 @@ Theorem compile_assert_slice_bounds_ghost_sequence:
     (!z. op = Var z ==> not_fresh_at sa z)) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   names = GENLIST (\j. STRING #"%" (toString (sa.cs_next_var + j))) 5 ==>
-  inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s
+  inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s
     (FOLDL (\g x. DRESTRICT g (COMPL {x})) G names)
     (tn with t_var := tn.t_var |++ MAP (\x. (x,{})) names)
 Proof
@@ -450,7 +450,7 @@ Theorem compile_assert_slice_bounds_reserved_counted_abort:
     run_inst_seq (TAKE 5 (emitted_insts sa sb)) s = OK p /\
     p = s with vs_vars := p.vs_vars /\
     u = revert_state (set_returndata [] p) /\
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
       (Abort Revert_abort (u with vs_inst_idx := j)) /\
     (!op. (!z. op = Var z ==> not_fresh_at sa z) ==>
       eval_operand op p = eval_operand op s) /\
@@ -480,7 +480,7 @@ Proof
     op_prov G op = NONE /\ op_taint tn op = {} /\
     (!z. op = Var z ==> not_fresh_at sa z)` by metis_tac[] >>
   qabbrev_tac `names = GENLIST (\j. STRING #"%" (toString (sa.cs_next_var + j))) 5` >>
-  `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s
+  `inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s
     (FOLDL (\g x. DRESTRICT g (COMPL {x})) G names)
     (tn with t_var := tn.t_var |++ MAP (\x. (x,{})) names)` by
     (irule compile_assert_slice_bounds_ghost_sequence >> simp[Abbr `names`] >>
@@ -577,7 +577,7 @@ Theorem compile_assert_slice_bounds_reserved_counted_ok:
   (!op. MEM op [a;n;limit] ==> op_prov G op = NONE /\ op_taint tn op = {}) /\
   run_inst_seq (emitted_insts sa sb) s = OK u ==>
   ?G' tn'.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
       (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts)) /\
     u.vs_current_bb = sb.cs_current_bb /\
     w2n wa + w2n wn <= w2n wl /\
@@ -595,7 +595,7 @@ Proof
     op_prov G op = NONE /\ op_taint tn op = {} /\
     (!z. op = Var z ==> not_fresh_at sa z)` by metis_tac[] >>
   qabbrev_tac `names = GENLIST (\j. STRING #"%" (toString (sa.cs_next_var + j))) 5` >>
-  `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s
+  `inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s
     (FOLDL (\g x. DRESTRICT g (COMPL {x})) G names)
     (tn with t_var := tn.t_var |++ MAP (\x. (x,{})) names)` by
     (irule compile_assert_slice_bounds_ghost_sequence >> metis_tac[]) >>
@@ -629,7 +629,7 @@ Theorem compile_assert_slice_bounds_counted_ok:
   (!op. MEM op [a;n;limit] ==> op_prov G op = NONE /\ op_taint tn op = {}) /\
   run_inst_seq (emitted_insts sa sb) s = OK u ==>
   ?G' tn'.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
       (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts)) /\
     u.vs_current_bb = sb.cs_current_bb /\
     w2n wa + w2n wn <= w2n wl /\
@@ -664,7 +664,7 @@ Theorem compile_assert_slice_bounds_counted_abort:
     run_inst_seq (TAKE 5 (emitted_insts sa sb)) s = OK p /\
     p = s with vs_vars := p.vs_vars /\
     u = revert_state (set_returndata [] p) /\
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
       (Abort Revert_abort (u with vs_inst_idx := j)) /\
     (!op w. eval_operand op s = SOME w ==> eval_operand op p = SOME w) /\
     (!x. not_fresh_at sa x ==>

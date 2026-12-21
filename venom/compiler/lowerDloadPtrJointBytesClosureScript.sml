@@ -46,11 +46,11 @@ val dload_joint_tracked_dloadbytes_complete_next_header = ``
   ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
   dead_wf D /\ o1_ctx_shape C /\ o1_run_state_ok vs /\
   o1_src_inv D C vs /\ callee_first names C.ctx_functions /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   (?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
-    frame_reachable vs C cs PG G tn f i s /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
+    frame_reachable F vs C cs PG G tn f i s /\
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
     ~decode_stop G tn f s /\
     dload_boundary_core fl lo fs
       (set (fn_ir_vars f) DIFF {v | retpc_var f v})
@@ -88,13 +88,13 @@ val dload_joint_tracked_dloadbytes_complete_next_header = ``
         (?qc'. lower_dload_function_supply qc c.cf_fn = (d.cf_fn,qc')) /\
         dload_control_match qc c.cf_fn d.cf_fn c.cf_state d.cf_state
           c.cf_inst [c.cf_inst] 0))) /\
-  frame_reachable vs C' ds PH H un g j t /\
+  frame_reachable F vs C' ds PH H un g j t /\
   active_inst g j t /\ ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
   step_inst fuel C' j t = OK t1 /\
   active_inst g next (t1 with vs_inst_idx := SUC t.vs_inst_idx) ==>
   ?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
-    frame_reachable vs C cs PG G tn f i s /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
+    frame_reachable F vs C cs PG G tn f i s /\
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
     dload_boundary_core fl lo fs
       (set (fn_ir_vars f) DIFF {v | retpc_var f v})
       (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
@@ -148,7 +148,7 @@ Proof
      simp[dload_control_match_def, active_inst_def, fn_insts_def,
        fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
   `MEM f C.ctx_functions` by
-    (qpat_assum `frame_reachable vs C cs PG G tn f i s`
+    (qpat_assum `frame_reachable F vs C cs PG G tn f i s`
       (mp_then Any mp_tac frame_reachable_raw_certificate) >>
      simp[] >> strip_tac >> simp[]) >>
   `o1_fn_shape C f` by
@@ -174,13 +174,13 @@ Proof
     suspend "supply" >>
   `fn_ptr_ok P f` by fs[EVERY_MEM] >>
   `access_ok lo G f i s /\ taint_ok f tn i s` by
-    (qpat_assum `frame_reachable vs C cs PG G tn f i s`
+    (qpat_assum `frame_reachable F vs C cs PG G tn f i s`
        (mp_then Any mp_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop) >>
      impl_tac
      >- (simp[decodeAbortDefsTheory.pure_decode_opcode_def,
               decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
      strip_tac >>
-     qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
+     qpat_x_assum `ptr_discipline F _ _ _` mp_tac >>
      simp[ptr_discipline_def] >> strip_tac >>
      first_x_assum drule >> simp[ptr_state_ok_def]) >>
   `!v. MEM (Var v) i.inst_operands ==>
@@ -191,7 +191,7 @@ Proof
   `~in_revert_forward f s` by suspend "forward" >>
   `code_layout_valid s` by suspend "layout" >>
   `dload_offset_ok C f i s` by
-    (qpat_assum `frame_reachable vs C cs PG G tn f i s`
+    (qpat_assum `frame_reachable F vs C cs PG G tn f i s`
        (mp_then Any mp_tac o1_src_frame_dload_offset_ok) >>
      disch_then (qspec_then `D` mp_tac) >> simp[]) >>
   qpat_assum `dload_prefix_match _ _ _ _ 2 _ _ _ _ _ _`
@@ -215,24 +215,25 @@ Proof
     (mp_then Any mp_tac dload_control_emission_next_fields) >>
   disch_then (drule_at (Pat `active_inst`)) >>
   disch_then (qspec_then `s1` mp_tac) >> simp[] >> strip_tac >>
-  `frame_reachable vs C cs PG (step_prov PG G i s1) (step_taint i s s1 tn)
+  `frame_reachable F vs C cs PG (step_prov PG G i s1) (step_taint i s s1 tn)
     f i' (s1 with vs_inst_idx := SUC s.vs_inst_idx)` by suspend "reachable" >>
   `s1.vs_call_ctx = s.vs_call_ctx` by (drule_all dloadbytes_step_fields >> simp[]) >>
   `(t1 with vs_inst_idx := SUC t.vs_inst_idx).vs_allocas = t0.vs_allocas` by
     (qpat_assum `dload_prefix_match _ _ _ _ 2 _ _ _ _ _ _`
        (mp_then Any mp_tac dloadbytes_supply_allocas) >>
      disch_then (drule_at (Pat `lower_dload_inst_supply`)) >> simp[]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C cs PG (step_prov PG G i s1) (step_taint i s s1 tn)
     f i' (s1 with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (irule frame_reachable_while_next >> simp[is_terminator_def] >>
+    (irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_next)) >>
+     simp[is_terminator_def] >>
      conj_tac >- metis_tac[] >>
      metis_tac[dload_control_match_boundary]) >>
   qpat_x_assum `dload_boundary_core _ _ _ _ _ _ _ G _ _ _ _ _ _ _` kall_tac >>
   gnvs[] >>
   drule_at (Pat `dload_boundary_core`) dload_normal_unchanged_successor >>
-  disch_then (drule_at (Pat `frame_reachable`)) >>
-  disch_then (drule_at (Pat `frame_reachable_while`)) >>
+  disch_then (drule_at (Pat `frame_reachable F`)) >>
+  disch_then (drule_at (Pat `frame_reachable_while F`)) >>
   disch_then (drule_at (Pat `dload_control_match`)) >>
   disch_then (qspecl_then [`t0`,`s`,`HD emitted'`,`P`,`C'`] mp_tac) >>
   simp[EVERY_MEM] >> disch_then irule >> fs[EVERY_MEM]
@@ -274,7 +275,8 @@ Resume dload_joint_tracked_dloadbytes_complete_next_static[forward]:
 QED
 
 Resume dload_joint_tracked_dloadbytes_complete_next_static[reachable]:
-  rpt strip_tac >> irule frame_reachable_next >>
+  rpt strip_tac >>
+  irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >>
   fs[dload_control_match_def, is_terminator_def] >> metis_tac[]
 QED
 
@@ -298,9 +300,9 @@ QED
 Finalise dload_joint_tracked_dloadbytes_complete_next_static
 
 Theorem dload_joint_tracked_dloadbytes_complete_next:
-  ^dload_joint_tracked_dloadbytes_complete_next_header
+  ^(rhs (concl (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)
+    dload_joint_tracked_dloadbytes_complete_next_header)))
 Proof
-  CONV_TAC (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)) >>
   disch_tac >> match_mp_tac dload_joint_tracked_dloadbytes_complete_next_static >>
   rule_assum_tac (REWRITE_RULE [o1_run_state_ok_def]) >>
   asm_simp_tac bool_ss []

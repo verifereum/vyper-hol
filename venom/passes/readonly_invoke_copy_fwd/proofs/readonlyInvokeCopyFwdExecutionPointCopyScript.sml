@@ -168,7 +168,7 @@ Theorem ricf_execution_point_retained_copy[local]:
   EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\ ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  ptr_discipline F lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
   inst.inst_opcode = MCOPY /\ step_inst fuel C inst s = OK u /\
   active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) /\
   ricf_logged_function_trace
@@ -207,7 +207,7 @@ Theorem ricf_execution_point_positive_copy[local]:
   EVERY fn_inst_wf C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
+  ptr_discipline F lo C vs /\ ~in_revert_forward fn s /\
   ricf_located_event
     (icf_build_ctx (icf_fn_meta_of C) C.ctx_functions (readonly_mem_analyze C) fn)
     fn (log_of fn) round b es prefix e current /\
@@ -234,7 +234,7 @@ Proof
       fn_insts_blocks_flat, MAP_FLAT, MAP_MAP_o, combinTheory.o_DEF] >>
   `occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H` by
     fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     metis_tac[occ_frame_reachable_projection] >>
   `lo <= vs.vs_alloca_next` by fs[ptr_discipline_def] >>
   `occurrence_natural_geometry lo a U B stk s` by
@@ -344,7 +344,7 @@ Theorem ricf_execution_point_copy:
   EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\ ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  ptr_discipline F lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
   inst.inst_opcode = MCOPY /\ step_inst fuel C inst s = OK u /\
   active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) /\
   ricf_logged_function_trace

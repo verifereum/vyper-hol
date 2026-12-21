@@ -1,6 +1,7 @@
 Theory codegenO2Layout
 Ancestors
-  codegenSymO2Mode asmTableOffsets asmTableLayout asmSymTable asmWf symbolResolve
+  codegenSymO2Mode codegenSymRel asmTableOffsets asmTableLayout asmSymTable
+  asmWf symbolResolve asmTableJump fnPlanPlaceDfsBlock
   asmRelocDataEnv asmSymBridge o2UnitShapeDefs finite_map list words
   asmOptO2Output asmOptimizer asmIR codegen codegenAsmProgOk venomCompilerWf
 
@@ -45,7 +46,7 @@ Proof
   simp[lo_reloc_o2_def, FLOOKUP_FUNION, FLOOKUP_o_f, FLOOKUP_DRESTRICT]
 QED
 
-Triviality relocated_code_label_cases:
+Theorem relocated_code_label_cases:
   asm_static_wf_tbl prog /\ asm_static_wf_tbl prog' /\
   FILTER is_data_inst prog' = FILTER is_data_inst prog /\ MEM (AsmLabel l) prog ==>
   ?off pc. off < 65536 /\
@@ -106,6 +107,38 @@ Proof
   fs[asm_data_env_lo_ok_def] >>
   first_x_assum drule >> rw[lo_reloc_o2_def, FLOOKUP_FUNION] >>
   fs[rich_listTheory.DROP_DROP_T, arithmeticTheory.ADD_COMM]
+QED
+
+Triviality codegen_assembly_data_headers_distinct:
+  codegen_assembly rpolicy unit = SOME prog ==> data_headers_distinct prog
+Proof
+  `!p. ALL_DISTINCT (FLAT (MAP asm_defined_symbols p)) ==>
+      data_headers_distinct p` suffices_by
+    (metis_tac[asm_symbols_ok_distinct, codegen_assembly_symbols_ok]) >>
+  Induct >> simp[data_headers_distinct_def] >>
+  qx_gen_tac `ai` >> Cases_on `ai` >> simp[asm_defined_symbols_def, ALL_DISTINCT_APPEND] >>
+  strip_tac >> MAP_EVERY qx_gen_tac [`i`, `j`, `name`] >>
+  Cases_on `i` >> Cases_on `j` >> simp[] >> rpt strip_tac >> gvs[] >>
+  TRY (`MEM (EL n p) p` by simp[EL_MEM] >>
+    qpat_x_assum `~MEM name (FLAT (MAP asm_defined_symbols p))` mp_tac >>
+    simp[MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+    qexists_tac `EL n p` >> simp[asm_defined_symbols_def] >> NO_TAC) >>
+  qpat_x_assum `data_headers_distinct p` (mp_tac o REWRITE_RULE [data_headers_distinct_def]) >>
+  metis_tac[]
+QED
+
+Theorem djmp_listed_slot_in_env:
+  codegen_assembly rpolicy unit = SOME prog /\ asm_static_wf_tbl prog /\
+  MEM l (unit_data_label_refs unit) /\
+  (!h. MEM (AsmDataHeader h) prog ==> h IN FDOM env) ==>
+  ?h k. MEM (h,k,l) (data_label_slots "" 0 (FILTER is_data_inst prog)) /\
+        h IN FDOM env
+Proof
+  strip_tac >> drule_all_then strip_assume_tac djmp_listed_slot >>
+  drule_then assume_tac codegen_assembly_data_headers_distinct >>
+  `isPREFIX (assemble prog) (assemble prog)` by simp[rich_listTheory.IS_PREFIX_REFL] >>
+  drule_all_then strip_assume_tac (Q.INST [`own` |-> `assemble prog`] asm_table_slot_bytes) >>
+  qexistsl_tac [`h`, `k`] >> simp[]
 QED
 
 Definition data_refs_emitted_def:

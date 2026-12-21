@@ -673,7 +673,7 @@ QED
    the dynamic-memory pointer at the run's initial free-memory pointer,
    as the entry state has it (FmpLowering seeds its pointer variable from
    vs_initial_fmp), and "code_end" bound to the code/data boundary
-   (code_layout_valid), which LowerDload's ADD [_; Label "code_end"]
+   (code_layout_valid), which LowerDload's ADD [Label "code_end"; _]
    reads.  The call is not static, as the entry state's call is
    (call_state_rel): under a static call SSTORE and the other state
    writes abort, and DFT, which does not order them against the reads
@@ -817,8 +817,8 @@ Definition o1_src_inv_def:
   o1_src_inv D C vs <=>
     reserved_intervals_wf C.ctx_global_reserved /\ mem_inv raw_mem_ok C vs /\
     EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-    (?lo. fixed_region_reserved lo C /\ ptr_discipline lo C vs) /\
-    taint_within D C vs /\ fmp_free_ctx C /\
+    (?lo. fixed_region_reserved lo C /\ ptr_discipline F lo C vs) /\
+    taint_within F D C vs /\ fmp_free_ctx C /\
     mem_inv dload_offset_ok C vs /\ mem_inv dload_headroom_ok C vs
 End
 
@@ -846,6 +846,18 @@ Definition o1_walk_src_inv_def:
     EVERY make_ssa_input_ok C.ctx_functions
 End
 
+Definition ctx_invoke_param_arity_ok_def:
+  ctx_invoke_param_arity_ok C <=>
+    !caller inv name args callee param idx.
+      MEM caller C.ctx_functions /\ MEM inv (fn_insts caller) /\
+      inv.inst_opcode = INVOKE /\ decode_invoke inv = SOME (name,args) /\
+      lookup_function name C.ctx_functions = SOME callee /\
+      MEM param (fn_insts callee) /\
+      (param.inst_opcode = PARAM \/ param.inst_opcode = FMP_PARAM) /\
+      param.inst_operands = [Lit idx] ==>
+      w2n idx < LENGTH args
+End
+
 (* After ConcretizeMemLoc: every access below the context's layout end,
    max_live_eom (the largest function layout end and global reserved end),
    where codegen's spill regions start, or in the dynamic region.  The
@@ -863,7 +875,7 @@ Definition o1_static_inv_def:
               C.ctx_entry = SOME entry /\ lookup_function entry C.ctx_functions = SOME out ==>
               (!lbl bound. FLOOKUP out.fn_bb_eom lbl = SOME bound ==> bound <= eom) /\
               (!stk PG G tn fn inst s bound.
-                 frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+                 frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
                    vs C stk PG G tn fn inst s /\
                  FLOOKUP out.fn_bb_eom
                    (if stk = [] then s.vs_current_bb else (LAST stk).cf_state.vs_current_bb) =
@@ -871,10 +883,10 @@ Definition o1_static_inv_def:
                  decode_stop G tn fn s \/ access_ok bound G fn inst s)) /\
            ?P. EVERY (fn_static_ptr_ok P) C.ctx_functions /\
                !stk PG G tn fn inst s.
-                 frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+                 frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
                    vs C stk PG G tn fn inst s ==>
                  ptr_state_ok eom G tn fn inst s \/ decode_stop G tn fn s) /\
-    taint_within D C vs /\ fmp_free_ctx C
+    taint_within F D C vs /\ fmp_free_ctx C
 End
 
 (* After FmpLowering: static, or dynamic at or above the initial fmp. *)
@@ -904,7 +916,8 @@ End
 Definition o1_inv_def:
   o1_inv (D : dead) (k : num) =
     if k = 0 then
-      (\C vs. o1_walk_src_inv D C vs /\ ?names. callee_first names C.ctx_functions)
+      (\C vs. o1_walk_src_inv D C vs /\ ctx_invoke_param_arity_ok C /\
+               ?names. callee_first names C.ctx_functions)
     else if k <= 2 then
       (\C vs. o1_src_inv D C vs /\ EVERY make_ssa_input_ok C.ctx_functions /\
                EVERY ssa_form C.ctx_functions /\

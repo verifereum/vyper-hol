@@ -82,14 +82,12 @@
  * (D) call_guard_gas_link takes the new s1_request_prefix and
  *     vyper_call_staging.  One marking, Skolemized from the S1 certificate
  *     (s1_request_prefix's ?marks), serves the certificate and the prefix
- *     arm, as before.  The prefix arm is s1_request_prefix's new arm at txp
- *     plus ctx_rq_upto: the optimized run's requests up to index k are the
- *     raw run's, up to the dead bytes.  ctx_rq_upto is the cut version of
- *     ctx_abort_rq; it is what the consumer composes with the source/raw
- *     alignment, and is the new S4 obligation of the route through
- *     focus_producer_finalizer.  The codegen request prefix (EVM call trace
- *     against the optimized Venom run up to the cut) belongs to the
- *     consumer, not this header.  Scope: GATED, as (A).
+ *     arm.  The prefix arm uses s1_request_prefix at txp.  For each
+ *     recorded observation, the request clause aligns the source and raw
+ *     requests, then aligns the raw request with the paired optimized
+ *     step or directly with the recorded EVM request at that index.
+ *     With a paired step the consumer obtains the EVM request from that
+ *     step.  Scope: GATED, as (A).
  *     The header is the Definition call_guard_gas_link_stmt, the statement
  *     as a predicate, so this file type-checks it with no cheat.
  *
@@ -119,7 +117,7 @@ Ancestors
   venomExecSemantics passSimulationDefs ptrDiscipline unitMemInv
   unitTransformDefs lowerDloadDefs contextRawReachable o1PassContract
   o1RequestContract o1PipelineCorrect codegen stackPlanGen symbolResolve
-  asmOptimizer staticAbortDefs codegenSymRel memSafeRun
+  asmOptimizer staticAbortDefs createHaltDefs codegenSymRel memSafeRun frameJointTrace
   loweringStateRelDefs loweringCalldataCorrect
   gasSummary e2eEntry e2eProducers fragGasOrigin fragExec ptrSafeRun
   gasShadowUnit gasExplicitSites fragGasOriginPtr venomCompilerTypes
@@ -150,7 +148,7 @@ Definition ptr_discipline_rq_upto_def:
     (?P. EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
            ctx.ctx_functions) /\
     !stk PG G tn fn inst s.
-      frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
         vs ctx stk PG G tn fn inst s /\ request_cut k s ==>
       (ptr_state_ok lo G tn fn inst s \/ decode_stop G tn fn s) /\
       allocas_from lo s /\
@@ -163,7 +161,7 @@ End
 Definition taint_within_rq_upto_def:
   taint_within_rq_upto D k ctx vs <=>
     (!stk PG G tn fn inst s fuel s'.
-       frame_reachable vs ctx stk PG G tn fn inst s /\ request_cut k s /\
+       frame_reachable F vs ctx stk PG G tn fn inst s /\ request_cut k s /\
        active_inst fn inst s /\ inst.inst_opcode <> INVOKE /\
        step_inst fuel ctx inst s = OK s' /\
        LENGTH s.vs_requests < LENGTH s'.vs_requests ==>
@@ -174,7 +172,7 @@ Definition taint_within_rq_upto_def:
          D.d_trans s.vs_call_ctx.cc_address
            (s.vs_transient s.vs_call_ctx.cc_address)) /\
     (!stk PG G tn fn inst s fuel s_h.
-       frame_reachable vs ctx stk PG G tn fn inst s /\ request_cut k s /\
+       frame_reachable F vs ctx stk PG G tn fn inst s /\ request_cut k s /\
        active_inst fn inst s /\ inst.inst_opcode <> INVOKE /\
        step_inst fuel ctx inst s = Halt s_h ==>
        (step_taint inst s s_h tn).t_stor SUBSET
@@ -385,8 +383,8 @@ Definition call_guard_gas_link_stmt_def:
            (!H':(bool # bytes32 # type_value) list # num list.
               (?fr. terminates (run_context fr unit.cu_context vs)) /\
               raw_unit_memory_ok unit.cu_context vs /\
-              ptr_discipline 0 unit.cu_context vs /\
-              taint_within
+              ptr_discipline F 0 unit.cu_context vs /\
+              taint_within F
                 (cx_dead H' (initial_evaluation_context am.sources am.layouts (tx with code := (opt_entry_state_own prog prog' cp es).vs_code) NONE))
                 unit.cu_context vs /\
               mem_inv dload_offset_ok unit.cu_context vs /\
@@ -396,7 +394,7 @@ Definition call_guard_gas_link_stmt_def:
                   s.vs_code = vs.vs_code /\
                   s.vs_data_section = vs.vs_data_section)
                 unit.cu_context vs ==>
-              ctx_sim
+              (ctx_sim
                 (cx_dead H' (initial_evaluation_context am.sources am.layouts (tx with code := (opt_entry_state_own prog prog' cp es).vs_code) NONE))
                 unit.cu_context out.po_unit.cu_context vs
                 (opt_entry_state_own prog prog' cp es) /\
@@ -424,7 +422,10 @@ Definition call_guard_gas_link_stmt_def:
                             lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s)
                     out.po_unit.cu_context (opt_entry_state_own prog prog' cp es)) /\
                 !fuel. terminates (run_context fuel unit.cu_context vs) ==>
-                       ?u. run_context fuel unit.cu_context vs = Abort ExHalt_abort u))) /\
+                       ?u. run_context fuel unit.cu_context vs = Abort ExHalt_abort u))) \/
+              ((!fuel. terminates (run_context fuel unit.cu_context vs) ==>
+                        ?u. run_context fuel unit.cu_context vs = Abort ExHalt_abort u) /\
+               ?exc rdata lgs. frame_outcome es r es' (SOME exc) rdata lgs)) /\
            source_unit_execution_correct_at marks tops ret am (tx with code := (opt_entry_state_own prog prog' cp es).vs_code) unit vs /\
            !tail' res am' rqs obs obs_pre rq outcome sfx H.
              call_external_trace (SOME vs.vs_outcomes)
@@ -444,7 +445,7 @@ Definition call_guard_gas_link_stmt_def:
                 raw_safe_rq_upto
                   (cx_dead H (initial_evaluation_context am.sources am.layouts (tx with code := (opt_entry_state_own prog prog' cp es).vs_code) NONE))
                   0 (recorded_outcomes_count obs_pre) unit.cu_context vs /\
-                (?fn inst s fuel s' fn' inst' t fuel' t'.
+                (?fn inst s fuel s'.
                    raw_reachable vs unit.cu_context fn inst s /\
                    inst.inst_opcode <> INVOKE /\
                    LENGTH s.vs_requests = recorded_outcomes_count obs_pre /\
@@ -455,26 +456,46 @@ Definition call_guard_gas_link_stmt_def:
                    outcome =
                      (if s.vs_outcomes = [] then failed_outcome rq
                       else HD s.vs_outcomes) /\
-                   raw_reachable (opt_entry_state_own prog prog' cp es)
-                     out.po_unit.cu_context fn' inst' t /\
-                   inst'.inst_opcode <> INVOKE /\
-                   LENGTH t.vs_requests = recorded_outcomes_count obs_pre /\
-                   step_inst fuel' out.po_unit.cu_context inst' t = OK t' /\
-                   recorded_outcomes_count obs_pre < LENGTH t'.vs_requests /\
-                   request_agree_except
-                     (cx_dead H (initial_evaluation_context am.sources am.layouts (tx with code := (opt_entry_state_own prog prog' cp es).vs_code) NONE))
-                     (EL (recorded_outcomes_count obs_pre) s'.vs_requests)
-                     (EL (recorded_outcomes_count obs_pre) t'.vs_requests) /\
-                   t.vs_outcomes = s.vs_outcomes) /\
-                ctx_rq_upto
-                  (cx_dead H (initial_evaluation_context am.sources am.layouts (tx with code := (opt_entry_state_own prog prog' cp es).vs_code) NONE))
-                  (recorded_outcomes_count obs_pre)
-                  unit.cu_context out.po_unit.cu_context
-                  vs (opt_entry_state_own prog prog' cp es) /\
+                   ((?fn' inst' t fuel' t'.
+                      raw_reachable (opt_entry_state_own prog prog' cp es)
+                        out.po_unit.cu_context fn' inst' t /\
+                      inst'.inst_opcode <> INVOKE /\
+                      LENGTH t.vs_requests = recorded_outcomes_count obs_pre /\
+                      step_inst fuel' out.po_unit.cu_context inst' t = OK t' /\
+                      recorded_outcomes_count obs_pre < LENGTH t'.vs_requests /\
+                      request_agree_except
+                        (cx_dead H (initial_evaluation_context am.sources am.layouts (tx with code := (opt_entry_state_own prog prog' cp es).vs_code) NONE))
+                        (EL (recorded_outcomes_count obs_pre) s'.vs_requests)
+                        (EL (recorded_outcomes_count obs_pre) t'.vs_requests) /\
+                      t.vs_outcomes = s.vs_outcomes) \/
+                    recorded_outcomes_count obs_pre < LENGTH (call_requests es) /\
+                    request_agree_except
+                      (cx_dead H (initial_evaluation_context am.sources am.layouts (tx with code := (opt_entry_state_own prog prog' cp es).vs_code) NONE))
+                      (EL (recorded_outcomes_count obs_pre) s'.vs_requests)
+                      (EL (recorded_outcomes_count obs_pre) (call_requests es)) /\
+                    s.vs_outcomes <> [] /\
+                    MEM (EL (recorded_outcomes_count obs_pre) (call_requests es), HD s.vs_outcomes)
+                      (call_trace es))) /\
                 (?eom. max_live_eom out.po_unit.cu_context = SOME eom /\
-                  mem_inv (\ctx fn inst s. (request_cut (recorded_outcomes_count obs_pre) s /\ ~in_static_abort_prefix fn s) ==>
-                    lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s) out.po_unit.cu_context (opt_entry_state_own prog prog' cp es)) /\
-                (fin = asm_opt_finalizer ==>
-                  code_end_offset_ok (\ctx fn inst s. raw_reachable (opt_entry_state_own prog prog' cp es) ctx fn inst s /\
-                    request_cut (recorded_outcomes_count obs_pre) s /\ ~in_static_abort_prefix fn s) out.po_unit.cu_context)))
+                  (!q0 evs qs qlast j stk PG G tn fn inst s oms om hs h.
+                     joint_trace (opt_entry_state_own prog prog' cp es) out.po_unit.cu_context q0 evs qs qlast /\
+                     j <= LENGTH evs /\
+                     EL j (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+                     request_cut (recorded_outcomes_count obs_pre) s /\ ~in_static_abort_prefix fn s /\
+                     (!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
+                        i < j /\ EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
+                        lowered_mem_ok eom (w2n s1.vs_initial_fmp) out.po_unit.cu_context fn1 inst1 s1) ==>
+                     lowered_mem_ok eom (w2n s.vs_initial_fmp) out.po_unit.cu_context fn inst s \/
+                     ?pad. create_halt_exempt (lowered_mem_fact eom out.po_unit.cu_context) fn
+                       (s with <|vs_gas_readings := s.vs_gas_readings ++ pad;
+                                 vs_outcomes := TAKE ((recorded_outcomes_count obs_pre) - LENGTH s.vs_requests) s.vs_outcomes|>)) /\
+                  (!q0 evs qs qlast j stk PG G tn fn inst s oms om hs h.
+                     joint_trace (opt_entry_state_own prog prog' cp es) out.po_unit.cu_context q0 evs qs qlast /\
+                     j <= LENGTH evs /\
+                     EL j (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+                     request_cut (recorded_outcomes_count obs_pre) s /\ ~in_static_abort_prefix fn s /\
+                     (!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
+                        i < j /\ EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
+                        lowered_mem_ok eom (w2n s1.vs_initial_fmp) out.po_unit.cu_context fn1 inst1 s1) ==>
+                     code_end_offset_ok (\c fn' inst' u. fn' = fn /\ inst' = inst /\ u = s) out.po_unit.cu_context))))
 End

@@ -21,18 +21,18 @@ Ancestors
   venomState vyperState arithmetic list
 
 Definition gas_path_ptr_edge_def:
-  gas_path_ptr_edge D lo ctx fn PG G tn s n G' tn' r <=>
+  gas_path_ptr_edge retaint D lo ctx fn PG G tn s n G' tn' r <=>
     ~s.vs_halted /\
     ?fuel bb inst middle.
       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
       get_instruction bb s.vs_inst_idx = SOME inst /\
       step_inst fuel ctx inst s = middle /\
       n = gas_count_step fuel ctx inst s /\
-      ptr_safe_step D lo fuel ctx fn PG G tn inst s /\
+      ptr_safe_step retaint D lo fuel ctx fn PG G tn inst s /\
       ((?t. middle = OK t /\ ~is_terminator inst.inst_opcode /\
             ~t.vs_halted /\
             r = OK (t with vs_inst_idx := SUC s.vs_inst_idx) /\
-            (G', tn') = ghost_step fuel ctx PG G tn inst s) \/
+            (G', tn') = ghost_step retaint fuel ctx PG G tn inst s) \/
        (?t. middle = OK t /\ is_terminator inst.inst_opcode /\
             t.vs_halted /\ r = Halt t /\ G' = G /\ tn' = tn) \/
        (?t target entered.
@@ -52,15 +52,44 @@ End
 
 Inductive gas_path_ptr:
   (!D lo ctx fn PG G tn s.
-     ~s.vs_halted ==> gas_path_ptr D lo ctx fn PG G tn s 0 G tn (OK s)) /\
+     ~s.vs_halted ==> gas_path_ptr retaint D lo ctx fn PG G tn s 0 G tn (OK s)) /\
   (!D lo ctx fn PG G tn s n G1 tn1 t m G' tn' r.
-     gas_path_ptr_edge D lo ctx fn PG G tn s n G1 tn1 (OK t) /\
-     gas_path_ptr D lo ctx fn PG G1 tn1 t m G' tn' r ==>
-     gas_path_ptr D lo ctx fn PG G tn s (n + m) G' tn' r) /\
+     gas_path_ptr_edge retaint D lo ctx fn PG G tn s n G1 tn1 (OK t) /\
+     gas_path_ptr retaint D lo ctx fn PG G1 tn1 t m G' tn' r ==>
+     gas_path_ptr retaint D lo ctx fn PG G tn s (n + m) G' tn' r) /\
   (!D lo ctx fn PG G tn s n G' tn' r.
-     gas_path_ptr_edge D lo ctx fn PG G tn s n G' tn' r /\ exit_result r ==>
-     gas_path_ptr D lo ctx fn PG G tn s n G' tn' r)
+     gas_path_ptr_edge retaint D lo ctx fn PG G tn s n G' tn' r /\ exit_result r ==>
+     gas_path_ptr retaint D lo ctx fn PG G tn s n G' tn' r) /\
+  (!D lo ctx fn PG G tn s bb n post G' tn'.
+     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+     decode_stop G tn fn s /\ allocas_from lo s /\
+     (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+     gas_path ctx fn s n (Abort Revert_abort post) /\
+     (?fuel. run_from fuel ctx fn s = Abort Revert_abort post /\
+             ghost_run retaint fuel ctx fn PG G tn s = (G', tn')) ==>
+     gas_path_ptr retaint D lo ctx fn PG G tn s n G' tn' (Abort Revert_abort post))
 End
+
+Theorem gas_path_ptr_false_cases:
+  gas_path_ptr F D lo ctx fn PG G tn s n G' tn' r <=>
+    (n = 0 /\ G' = G /\ tn' = tn /\ r = OK s /\ ~s.vs_halted) \/
+    (?left right mid G1 tn1.
+       n = left + right /\
+       gas_path_ptr_edge F D lo ctx fn PG G tn s left G1 tn1 (OK mid) /\
+       gas_path_ptr F D lo ctx fn PG G1 tn1 mid right G' tn' r) \/
+    (gas_path_ptr_edge F D lo ctx fn PG G tn s n G' tn' r /\ exit_result r) \/
+    (?bb post.
+       r = Abort Revert_abort post /\
+       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+       decode_stop G tn fn s /\ allocas_from lo s /\
+       (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+       gas_path ctx fn s n (Abort Revert_abort post) /\
+       ?fuel. run_from fuel ctx fn s = Abort Revert_abort post /\
+              ghost_run F fuel ctx fn PG G tn s = (G', tn'))
+Proof
+  CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [gas_path_ptr_cases])) >>
+  simp[] >> metis_tac[ADD_COMM]
+QED
 
 (* The endpoint is shared by all valid horizons; each horizon selects its
    dead mask while lo fixes the frame's immutable region. *)
@@ -73,7 +102,7 @@ Definition gas_summary_ptr_lo_def:
                    gas_explicit marks s0.vs_gas_readings ++ tail) =
            (res,es_end with gas_obs := tail)) ∧
       !H. valid_horizon cx st0 H es_end.storage_trace ==>
-        gas_path_ptr (D H) lo ctx func PG G0 tn0 s0
+        gas_path_ptr F (D H) lo ctx func PG G0 tn0 s0
           (LENGTH marks) G tn r ∧
         ((?t. r = OK t /\ Q H res (es_end with gas_obs := []) G tn t) \/
          (exit_result r /\ R H res (es_end with gas_obs := []) (G,tn) r))
@@ -108,7 +137,7 @@ Theorem gas_summary_ptr_at_def:
                    gas_explicit marks s0.vs_gas_readings ++ tail) =
            (res,es_end with gas_obs := tail)) ∧
       !H. valid_horizon cx st0 H es_end.storage_trace ==>
-        gas_path_ptr (D H) 0 ctx func PG G0 tn0 s0
+        gas_path_ptr F (D H) 0 ctx func PG G0 tn0 s0
           (LENGTH marks) G tn r ∧
         ((?t. r = OK t /\ Q H res (es_end with gas_obs := []) G tn t) \/
          (exit_result r /\ R H res (es_end with gas_obs := []) (G,tn) r))
@@ -129,7 +158,7 @@ Proof
 QED
 
 Theorem gas_path_ptr_edge_erase:
-  gas_path_ptr_edge D lo ctx fn PG G tn s n G' tn' r ==>
+  gas_path_ptr_edge retaint D lo ctx fn PG G tn s n G' tn' r ==>
   gas_path_edge ctx fn s n r
 Proof
   rw[gas_path_ptr_edge_def, gas_path_edge_def] >>
@@ -138,7 +167,7 @@ QED
 
 Theorem gas_path_ptr_erase:
   !D lo ctx fn PG G tn s n G' tn' r.
-    gas_path_ptr D lo ctx fn PG G tn s n G' tn' r ==>
+    gas_path_ptr retaint D lo ctx fn PG G tn s n G' tn' r ==>
     gas_path ctx fn s n r
 Proof
   ho_match_mp_tac gas_path_ptr_ind >>
@@ -146,15 +175,15 @@ Proof
 QED
 
 Theorem gas_path_ptr_then:
-  gas_path_ptr D lo ctx fn PG G tn s n G1 tn1 (OK t) /\
-  gas_path_ptr D lo ctx fn PG G1 tn1 t m G' tn' r ==>
-  gas_path_ptr D lo ctx fn PG G tn s (n + m) G' tn' r
+  gas_path_ptr retaint D lo ctx fn PG G tn s n G1 tn1 (OK t) /\
+  gas_path_ptr retaint D lo ctx fn PG G1 tn1 t m G' tn' r ==>
+  gas_path_ptr retaint D lo ctx fn PG G tn s (n + m) G' tn' r
 Proof
   `!D lo ctx fn PG G tn s n G1 tn1 res.
-     gas_path_ptr D lo ctx fn PG G tn s n G1 tn1 res ==>
+     gas_path_ptr retaint D lo ctx fn PG G tn s n G1 tn1 res ==>
      !t m G' tn' r.
-       res = OK t /\ gas_path_ptr D lo ctx fn PG G1 tn1 t m G' tn' r ==>
-       gas_path_ptr D lo ctx fn PG G tn s (n + m) G' tn' r`
+       res = OK t /\ gas_path_ptr retaint D lo ctx fn PG G1 tn1 t m G' tn' r ==>
+       gas_path_ptr retaint D lo ctx fn PG G tn s (n + m) G' tn' r`
     suffices_by metis_tac[] >>
   ho_match_mp_tac gas_path_ptr_ind >> rpt conj_tac
   >- simp[]

@@ -174,7 +174,7 @@ Proof
   gvs[APPEND_ASSOC]
 QED
 
-Theorem peak_emit_slice_subsets[local]:
+Theorem peak_emit_slice_subsets:
   lo <= mid /\ mid <= hi ==>
   (allowed UNION (compiler_labels_future lo DIFF compiler_labels_future mid))
     SUBSET (allowed UNION (compiler_labels_future lo DIFF compiler_labels_future hi)) /\
@@ -186,7 +186,7 @@ Proof
   fs[SUBSET_DEF] >> metis_tac[]
 QED
 
-Theorem peak_emit_step_compose[local]:
+Theorem peak_emit_step_compose:
   peak_emit_step allowed a b /\ peak_emit_step allowed b c ==> peak_emit_step allowed a c
 Proof
   simp[peak_emit_step_def] >> strip_tac >>
@@ -1233,7 +1233,7 @@ Proof
        simp[] >> rpt gen_tac)
 QED
 
-Theorem peak_bound_labels_append[local]:
+Theorem peak_bound_labels_append:
   cs_extends a b ==>
   bound_labels b = bound_labels a UNION set (added_labels a b)
 Proof
@@ -1612,6 +1612,19 @@ QED
 
 Finalise peak_typed_copy_family[local]
 
+Theorem peak_typed_copy_helper_steps:
+  (!cenv dst src dtys stys doff soff st. compile_state_ok st ==>
+    peak_copy_step st (SND (compile_typed_copy_fields cenv dst src dtys stys doff soff st))) /\
+  (!cenv dst dty src sty n st. compile_state_ok st ==>
+    peak_copy_step st (SND (compile_copy_sarray_typed cenv dst dty src sty n st))) /\
+  (!cenv dst dty cap src sty st. compile_state_ok st ==>
+    peak_copy_step st (SND (compile_copy_dynarray_typed cenv dst dty cap src sty st))) /\
+  (!cenv dst src dfs sfs doff soff st. compile_state_ok st ==>
+    peak_copy_step st (SND (compile_struct_typed_copy cenv dst src dfs sfs doff soff st)))
+Proof
+  mp_tac peak_typed_copy_family >> simp[peak_copy_action_def]
+QED
+
 Theorem peak_typed_copy_step:
   compile_state_ok st /\
   compile_store_memory_typed cenv dst dty src sty st = (x,st') ==>
@@ -1930,6 +1943,16 @@ Proof
   >> rpt gen_tac >> strip_tac >> rewrite_tac[peak_copy_elements_expand] >>
   irule peak_slot_loop_copy_action >> gen_tac >> simp[peak_slot_element_body_def] >>
   rpt (irule peak_copy_action_bind >> simp[] >> rpt gen_tac)
+QED
+
+Theorem peak_store_slots_helper_steps:
+  (!cenv src slot members mem_off slot_off transient st. compile_state_ok st ==>
+    peak_copy_step st (SND (compile_store_slots_members cenv src slot members
+      mem_off slot_off transient st))) /\
+  (!cenv src slot elem nwords transient st. compile_state_ok st ==>
+    peak_copy_step st (SND (compile_copy_elements_to_slots cenv src slot elem nwords transient st)))
+Proof
+  mp_tac peak_store_slots_copy_family >> simp[peak_copy_action_def]
 QED
 
 Theorem peak_store_slots_copy_step:
@@ -2760,9 +2783,21 @@ Theorem create_blueprint_dalloca_chunk_to_window:
   i = EL s.vs_inst_idx bb.bb_instructions ==>
   create_blueprint_dalloca_window fn i s
 Proof
-  strip_tac >> drule create_blueprint_dalloca_chunk_parts >> strip_tac >>
+  strip_tac >> fs[create_blueprint_dalloca_chunk_def] >>
   simp[create_blueprint_dalloca_window_def] >>
-  qexistsl_tac [`prefix`, `chunk`, `suffix`] >> gvs[EL_APPEND_EQN]
+  qexistsl_tac [`prefix`, `chunk`,
+      `suffix`, `target`,
+      `value`, `salt`,
+      `offset`, `code`,
+      `args_ptr`, `args_len`,
+      `STRING #"%" (toString sa.cs_next_var)`, `STRING #"%" (toString (sa.cs_next_var + 1))`,
+      `STRING #"%" (toString (sa.cs_next_var + 2))`, `if args_len = Lit 0w then STRING #"%" (toString (sa.cs_next_var + 2)) else STRING #"%" (toString (sa.cs_next_var + 3))`] >>
+  Cases_on `salt` >> Cases_on `args_len = Lit 0w` >>
+  gvs[compile_alloc_dynamic_def, compile_copy_memory_dynamic_def, emit_op_def, emit_void_def,
+      comp_bind_def, comp_ignore_bind_def, comp_return_def,
+      fresh_id_def, fresh_var_def, emit_def] >>
+  PURE_REWRITE_TAC [emitted_insts_def, GSYM APPEND_ASSOC, DROP_LENGTH_APPEND] >>
+  simp[mk_inst_def, EL_APPEND_EQN, fresh_var_distinct, DROP_LENGTH_APPEND]
 QED
 
 Theorem create_copy_dalloca_chunk_opcodes:
@@ -2803,12 +2838,29 @@ QED
 
 Definition create_copy_dalloca_window_def:
   create_copy_dalloca_window fn i s <=>
-    ?bb prefix chunk suffix.
+    ?bb prefix chunk suffix target value salt
+       code shifted preamble size alloc_ptr code_dst buf len result.
       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
       bb.bb_instructions = prefix ++ chunk ++ suffix /\
       s.vs_inst_idx = LENGTH prefix + 5 /\
       i = EL 5 chunk /\
-      create_copy_dalloca_chunk chunk 5
+      ALL_DISTINCT [code; shifted; preamble; size; alloc_ptr;
+                    code_dst; buf; len; result] /\
+      MAP (\j. (j.inst_opcode,j.inst_operands,j.inst_outputs)) chunk =
+        [(EXTCODESIZE,[target],[code]);
+         (ASSERT,[Var code],[]);
+         (SHL,[Lit 56w;Var code],[shifted]);
+         (OR,[Lit 0x620000003d81600b3d39f3w;Var shifted],[preamble]);
+         (ADD,[Var code;Lit 32w],[size]);
+         (DALLOCA,[Var size],[alloc_ptr]);
+         (MSTORE,[Var alloc_ptr;Var preamble],[]);
+         (ADD,[Var alloc_ptr;Lit 32w],[code_dst]);
+         (EXTCODECOPY,[target;Var code_dst;Lit 0w;Var code],[]);
+         (ADD,[Var alloc_ptr;Lit 21w],[buf]);
+         (ADD,[Var code;Lit 11w],[len]);
+         case salt of
+           NONE => (CREATE,[value;Var buf;Var len],[result])
+         | SOME salt_op => (CREATE2,[value;Var buf;Var len;salt_op],[result])]
 End
 
 Theorem create_copy_dalloca_chunk_to_window:
@@ -2819,107 +2871,133 @@ Theorem create_copy_dalloca_chunk_to_window:
   i = EL s.vs_inst_idx bb.bb_instructions ==>
   create_copy_dalloca_window fn i s
 Proof
-  strip_tac >> drule create_copy_dalloca_chunk_opcodes >> strip_tac >>
-  `LENGTH chunk = 12` by
-    (qpat_assum `MAP _ chunk = _`
-       (mp_tac o AP_TERM ``LENGTH: opcode list -> num``) >> simp[]) >>
+  strip_tac >> fs[create_copy_dalloca_chunk_def] >>
   simp[create_copy_dalloca_window_def] >>
-  qexistsl_tac [`prefix`, `chunk`, `suffix`] >>
-  gvs[EL_APPEND_EQN]
-QED
-
-Theorem create_copy_dalloca_chunk_parts:
-  create_copy_dalloca_chunk chunk 5 ==>
-  ?prologue alloc middle effect.
-    chunk = prologue ++ alloc :: middle ++ [effect] /\
-    LENGTH prologue = 5 /\ LENGTH middle = 5 /\
-    alloc.inst_opcode = DALLOCA /\
-    MEM effect.inst_opcode [CREATE; CREATE2] /\
-    EVERY (\i. ~is_terminator i.inst_opcode /\ i.inst_opcode <> PHI /\
-               i.inst_opcode <> INVOKE) prologue /\
-    EVERY (\i. ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
-               ~MEM i.inst_opcode [DALLOCA; CALL; STATICCALL; DELEGATECALL;
-                                   CREATE; CREATE2]) middle
-Proof
-  strip_tac >>
-  qexistsl_tac [`TAKE 5 chunk`, `EL 5 chunk`, `TAKE 5 (DROP 6 chunk)`,
-                `EL 11 chunk`] >>
-  gvs[create_copy_dalloca_chunk_def] >> Cases_on `salt` >>
+  qexistsl_tac [`prefix`, `chunk`,
+      `suffix`, `target`,
+      `value`, `salt`,
+      `STRING #"%" (toString sa.cs_next_var)`, `STRING #"%" (toString (sa.cs_next_var + 1))`,
+      `STRING #"%" (toString (sa.cs_next_var + 2))`, `STRING #"%" (toString (sa.cs_next_var + 3))`,
+      `STRING #"%" (toString (sa.cs_next_var + 4))`, `STRING #"%" (toString (sa.cs_next_var + 5))`,
+      `STRING #"%" (toString (sa.cs_next_var + 6))`, `STRING #"%" (toString (sa.cs_next_var + 7))`,
+      `STRING #"%" (toString (sa.cs_next_var + 8))`] >>
+  Cases_on `salt` >>
   gvs[compile_alloc_dynamic_def, emit_op_def, emit_void_def,
       comp_bind_def, comp_ignore_bind_def, comp_return_def,
       fresh_id_def, fresh_var_def, emit_def] >>
-  SIMP_TAC pure_ss [emitted_insts_def, GSYM APPEND_ASSOC, APPEND, DROP_LENGTH_APPEND] >>
-  simp[DROP_LENGTH_APPEND, mk_inst_def, is_terminator_def]
+  PURE_REWRITE_TAC [emitted_insts_def, GSYM APPEND_ASSOC, DROP_LENGTH_APPEND] >>
+  simp[mk_inst_def, EL_APPEND_EQN, fresh_var_distinct, DROP_LENGTH_APPEND]
 QED
 
-Theorem create_copy_dalloca_chunk_size:
-  create_copy_dalloca_chunk chunk 5 /\
-  account_code_lengths_ok s.vs_accounts /\
-  run_inst_seq (TAKE 5 chunk) s = OK t ==>
-  ?op sz. (EL 5 chunk).inst_operands = [op] /\
-           eval_operand op t = SOME sz /\ w2n sz < 2 ** 64
+Theorem create_copy_dalloca_window_parts:
+  create_copy_dalloca_window fn i s ==>
+  ?bb prefix prologue middle effect suffix chunk.
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    bb.bb_instructions = prefix ++ chunk ++ suffix /\
+    chunk = prologue ++ i :: middle ++ [effect] /\
+    s.vs_inst_idx = LENGTH prefix + 5 /\
+    LENGTH prologue = 5 /\ LENGTH middle = 5 /\
+    EVERY (\j. ~is_terminator j.inst_opcode /\ j.inst_opcode <> PHI /\
+               j.inst_opcode <> INVOKE) prologue /\
+    i.inst_opcode = DALLOCA /\
+    MEM effect.inst_opcode [CREATE; CREATE2] /\
+    DROP s.vs_inst_idx bb.bb_instructions = i :: middle ++ effect :: suffix /\
+    EL (LENGTH prefix + 4) bb.bb_instructions = EL 4 chunk /\
+    (EL 4 chunk).inst_opcode <> PHI /\ (EL 4 chunk).inst_opcode <> INVOKE /\
+    ~is_terminator (EL 4 chunk).inst_opcode /\
+    EVERY (\j. ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
+               j.inst_opcode <> ASSERT /\
+               ~MEM j.inst_opcode [DALLOCA;CALL;STATICCALL;DELEGATECALL;
+                                   CREATE;CREATE2]) middle
 Proof
-  strip_tac >> fs[create_copy_dalloca_chunk_def] >>
-  `TAKE 5 chunk = emitted_insts sa a5 /\
-   (EL 5 chunk).inst_operands = [size'] /\
-   ?hd tl. TAKE 5 chunk = hd :: tl /\
-          hd.inst_opcode = EXTCODESIZE /\ hd.inst_operands = [target]` by
-    (Cases_on `salt` >>
-     gvs[compile_alloc_dynamic_def, emit_op_def, emit_void_def,
-         comp_bind_def, comp_ignore_bind_def, comp_return_def,
-         fresh_id_def, fresh_var_def, emit_def] >>
-     SIMP_TAC pure_ss [emitted_insts_def, GSYM APPEND_ASSOC, APPEND, DROP_LENGTH_APPEND] >>
-     simp[mk_inst_def, DROP_LENGTH_APPEND]) >>
-  `?addr. eval_operand target s = SOME addr` by
-    (qpat_x_assum `run_inst_seq _ _ = _` mp_tac >>
-     simp[run_inst_seq_def, step_inst_base_opcode_eqs, exec_read1_def,
-          AllCaseEqs()] >> metis_tac[]) >>
-  qexists_tac `size'` >> simp[] >>
-  `LENGTH (lookup_account (w2w addr) s.vs_accounts).code <= 24576` by
-    fs[account_code_lengths_ok_def] >>
-  `run_inst_seq (emitted_insts sa a5) s = OK t` by metis_tac[] >>
-  mp_tac (Q.SPECL [`target`, `sa`, `code`, `a1`, `a2`, `shifted`,
-    `a3`, `preamble`, `a4`, `size'`, `a5`, `s`, `addr`, `t`] create_copy_prefix) >>
-  simp[] >> metis_tac[]
+  disch_then (strip_assume_tac o PURE_REWRITE_RULE [create_copy_dalloca_window_def]) >>
+  qexistsl_tac [`bb`, `prefix`, `TAKE 5 chunk`, `TAKE 5 (DROP 6 chunk)`,
+               `EL 11 chunk`, `suffix`, `chunk`] >>
+  Cases_on `salt` >> fs[MAP_EQ_CONS, MAP_EQ_NIL] >>
+  rpt BasicProvers.VAR_EQ_TAC >>
+  simp[EL_APPEND_EQN, is_terminator_def] >>
+  PURE_REWRITE_TAC [GSYM APPEND_ASSOC, APPEND] >>
+  PURE_ONCE_REWRITE_TAC [DROP_APPEND] >>
+  simp[DROP_LENGTH_TOO_LONG]
 QED
 
-Theorem create_copy_dalloca_chunk_geometry:
-  create_copy_dalloca_chunk chunk 5 /\
-  run_inst_seq [EL 4 chunk] seed = OK pre /\
-  run_inst_seq (TAKE 6 (DROP 5 chunk)) pre = OK ready /\
-  eval_operands (EL 11 chunk).inst_operands ready = SOME ws /\
-  (EL 5 chunk).inst_operands = [op] /\ eval_operand op pre = SOME sz ==>
+Theorem create_copy_dalloca_window_size:
+  create_copy_dalloca_window fn i point /\
+  lookup_block point.vs_current_bb fn.fn_blocks = SOME bb /\
+  account_code_lengths_ok s.vs_accounts /\
+  run_inst_seq (TAKE 5 (DROP (point.vs_inst_idx - 5) bb.bb_instructions)) s = OK t ==>
+  ?op sz. i.inst_operands = [op] /\ eval_operand op t = SOME sz /\ w2n sz < 2 ** 64
+Proof
+  strip_tac >> fs[create_copy_dalloca_window_def] >>
+  Cases_on `salt` >> fs[MAP_EQ_CONS, MAP_EQ_NIL] >>
+  rpt BasicProvers.VAR_EQ_TAC >>
+  rpt (qpat_x_assum `_ = (j:instruction).inst_operands` (assume_tac o SYM)) >>
+  rpt (qpat_x_assum `_ = (j:instruction).inst_outputs` (assume_tac o SYM)) >>
+  qpat_x_assum `run_inst_seq _ _ = _` mp_tac >>
+  PURE_ASM_REWRITE_TAC [ADD_SUB] >>
+  PURE_REWRITE_TAC [GSYM APPEND_ASSOC, APPEND] >>
+  PURE_ONCE_REWRITE_TAC [DROP_APPEND] >>
+  simp[DROP_LENGTH_TOO_LONG] >>
+  simp[run_inst_seq_def, step_inst_base_opcode_eqs, exec_read1_def,
+       exec_pure2_def, bind_outputs_def, lookup_var_update_var] >>
+  simp[AllCaseEqs()] >> strip_tac >>
+  gvs[eval_operand_def, lookup_var_update_var] >>
+  fs[account_code_lengths_ok_def] >>
+  rename1 `eval_operand _ s = SOME addr` >>
+  qpat_assum `!a. LENGTH (lookup_account a s.vs_accounts).code <= _`
+    (qspec_then `w2w addr` assume_tac) >>
+  `LENGTH (lookup_account (w2w addr) s.vs_accounts).code + 32 < dimword (:256)` by
+    (simp[dimword_def, fcpLib.INDEX_CONV ``dimindex(:256)``] >> decide_tac) >>
+  rename1 `[Var alloc_size] = (alloc:instruction).inst_operands` >>
+  qexistsl_tac [`Var alloc_size`,
+    `n2w (LENGTH (lookup_account (w2w addr) s.vs_accounts).code + 32)`] >>
+  simp[eval_operand_def, lookup_var_update_var, word_add_n2w, w2n_n2w,
+       arithmeticTheory.LESS_MOD] >>
+  decide_tac
+QED
+
+Theorem create_copy_dalloca_window_geometry:
+  create_copy_dalloca_window fn i pre /\
+  lookup_block pre.vs_current_bb fn.fn_blocks = SOME bb /\
+  run_inst_seq [EL (pre.vs_inst_idx - 1) bb.bb_instructions] seed = OK pre /\
+  run_inst_seq (TAKE 6 (DROP pre.vs_inst_idx bb.bb_instructions)) pre = OK ready /\
+  effect = EL (pre.vs_inst_idx + 6) bb.bb_instructions /\
+  eval_operands effect.inst_operands ready = SOME ws /\
+  i.inst_operands = [op] /\ eval_operand op pre = SOME sz ==>
   ?value len salt.
-    (((EL 11 chunk).inst_opcode = CREATE /\
-       ws = [value; pre.vs_fmp + 21w; len]) \/
-     ((EL 11 chunk).inst_opcode = CREATE2 /\
-       ws = [value; pre.vs_fmp + 21w; len; salt])) /\
+    ((effect.inst_opcode = CREATE /\ ws = [value; pre.vs_fmp + 21w; len]) \/
+      (effect.inst_opcode = CREATE2 /\ ws = [value; pre.vs_fmp + 21w; len; salt])) /\
     sz = len + 21w
 Proof
-  strip_tac >> fs[create_copy_dalloca_chunk_def] >>
-  `[EL 4 chunk] = emitted_insts a4 a5 /\
-   TAKE 6 (DROP 5 chunk) = emitted_insts a5 sc /\
-   (EL 5 chunk).inst_operands = [size'] /\
-   ((EL 11 chunk).inst_opcode = CREATE /\
-     (EL 11 chunk).inst_operands = [value;buf;len]) \/
-   ([EL 4 chunk] = emitted_insts a4 a5 /\
-    TAKE 6 (DROP 5 chunk) = emitted_insts a5 sc /\
-    (EL 5 chunk).inst_operands = [size'] /\
-    (EL 11 chunk).inst_opcode = CREATE2 /\
-    ?salt_op. (EL 11 chunk).inst_operands = [value;buf;len;salt_op])` by
-    (Cases_on `salt` >>
-     gvs[compile_alloc_dynamic_def, emit_op_def, emit_void_def,
-         comp_bind_def, comp_ignore_bind_def, comp_return_def,
-         fresh_id_def, fresh_var_def, emit_def] >>
-     full_simp_tac pure_ss [emitted_insts_def, GSYM APPEND_ASSOC, APPEND, DROP_LENGTH_APPEND] >>
-     gvs[mk_inst_def, DROP_APPEND, DROP_LENGTH_TOO_LONG]) >>
-  `run_inst_seq (emitted_insts a4 a5) seed = OK pre /\
-   run_inst_seq (emitted_insts a5 sc) pre = OK ready` by metis_tac[] >>
-  mp_tac (Q.SPECL [`target`, `sa`, `code`, `a1`, `a2`, `shifted`,
-    `a3`, `preamble`, `a4`, `size'`, `a5`, `alloc_ptr`, `a6`, `a7`,
-    `code_dst`, `a8`, `a9`, `buf`, `a10`, `len`, `sc`, `seed`,
-    `pre`, `ready`] create_copy_allocation_geometry) >>
-  gvs[eval_operands_def, AllCaseEqs()] >> metis_tac[]
+  strip_tac >> fs[create_copy_dalloca_window_def] >>
+  Cases_on `salt` >> fs[MAP_EQ_CONS, MAP_EQ_NIL] >>
+  rpt BasicProvers.VAR_EQ_TAC >>
+  rpt (qpat_x_assum `_ = (j:instruction).inst_operands` (assume_tac o SYM)) >>
+  rpt (qpat_x_assum `_ = (j:instruction).inst_outputs` (assume_tac o SYM)) >>
+  qpat_x_assum `run_inst_seq [_] seed = OK pre` mp_tac >>
+  simp[EL_APPEND_EQN, run_inst_seq_def, step_inst_base_opcode_eqs,
+       exec_pure2_def, bind_outputs_def, eval_operand_def, lookup_var_update_var] >>
+  simp[AllCaseEqs()] >> strip_tac >>
+  qpat_x_assum `run_inst_seq _ pre = OK ready` mp_tac >>
+  simp[] >>
+  PURE_REWRITE_TAC [GSYM APPEND_ASSOC, APPEND] >>
+  PURE_ONCE_REWRITE_TAC [DROP_APPEND] >> simp[DROP_LENGTH_TOO_LONG] >>
+  simp[run_inst_seq_def, step_inst_base_opcode_eqs, exec_pure2_def,
+       exec_write2_def, bind_outputs_def, eval_operand_def, lookup_var_update_var] >>
+  simp[AllCaseEqs()] >> strip_tac >>
+  rpt BasicProvers.VAR_EQ_TAC >>
+  rpt (qpat_x_assum `_ = (_:instruction).inst_operands` (assume_tac o SYM)) >>
+  let
+    val memory_fields = map
+      (SIMP_CONV (srw_ss()) [mstore_def, write_memory_with_expansion_def])
+      [``(mstore off value st).vs_vars``,
+       ``(write_memory_with_expansion off data st).vs_vars``]
+  in
+    gvs (memory_fields @ [EL_APPEND_EQN, eval_operands_def, eval_operand_def,
+      update_var_def, lookup_var_def, finite_mapTheory.FLOOKUP_UPDATE,
+      AllCaseEqs()])
+  end >>
+  simp[GSYM WORD_ADD_ASSOC, word_add_n2w]
 QED
 
 Theorem compile_create_copy_dalloca_chunk:

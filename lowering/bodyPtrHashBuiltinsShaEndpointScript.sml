@@ -7,8 +7,8 @@ Ancestors bodyPtrHashBuiltinsShaPrefix bodyPtrHashBuiltinsGhostFrame
 
 Theorem hash_bytes_prepare_endpoint:
   !D ctx fn PG G tn s bb x sa len_op sl data_op sm b base cap n d cenv cx es.
-  emit_op MLOAD [Var x] sa = (len_op,sl) /\
-  emit_op ADD [Var x;Lit 32w] sl = (data_op,sm) /\ not_fresh_at sa x /\
+  emit_op ADD [Var x;Lit 32w] sa = (data_op,sl) /\
+  emit_op MLOAD [Var x] sl = (len_op,sm) /\ not_fresh_at sa x /\
   eval_operand (Var x) s = SOME (n2w b) /\
   FLOOKUP G x = SOME (base,cap) /\ base <= b /\ b+32+n <= base+cap /\
   b+32 < dimword (:256) /\ n < dimword (:256) /\ op_taint tn (Var x) = {} /\
@@ -28,8 +28,8 @@ Theorem hash_bytes_prepare_endpoint:
   ?t a G1 tn1 p.
   a = t with vs_inst_idx := s.vs_inst_idx+2 /\
   run_inst_seq (emitted_insts sa sm) s = OK t /\
-  inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sm) s G1 tn1 /\
-  gas_path_ptr D 0 ctx fn PG G tn s 0 G1 tn1 (OK a) /\
+  inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sm) s G1 tn1 /\
+  gas_path_ptr F D 0 ctx fn PG G tn s 0 G1 tn1 (OK a) /\
   stmt_state_rel H ctx fn cenv cx es a /\ ghost_inv H d cenv cx es G1 tn1 a /\
   ghost_kept cenv es sa G tn s G1 tn1 /\ data_op = Var p /\
   eval_operand data_op a = SOME (n2w (b+32)) /\ eval_operand len_op a = SOME (n2w n) /\

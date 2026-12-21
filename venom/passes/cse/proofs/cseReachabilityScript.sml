@@ -1,7 +1,7 @@
 Theory cseReachability
 Ancestors
   cfgReachability cseDefs cseSsaProps cseTransformProps
-  passSharedDefs passSharedProps o1MakeSsaCfg
+  passSharedDefs passSharedProps passSharedCleanupCfg
   cfgWf venomWf venomInst list pred_set While
 
 Triviality single_pass_reachable:
@@ -25,14 +25,9 @@ Triviality cleanup_reachable:
   wf_function fn /\ all_reachable fn ==>
   all_reachable (clear_nops_function fn)
 Proof
-  strip_tac >> irule cfg_preserves_all_reachable >> qexists_tac `fn` >>
+  strip_tac >> drule clear_nops_cfg >> strip_tac >>
+  irule cfg_preserves_all_reachable >> qexists_tac `fn` >>
   simp[clear_nops_preserves_entry_label] >>
-  conj_tac
-  >- (irule cfg_blocks_edges >>
-      simp[clear_nops_function_def, MAP_MAP_o, combinTheory.o_DEF] >>
-      irule MAP_CONG >> simp[] >> rpt strip_tac >>
-      `bb_well_formed x` by metis_tac[wf_function_def] >>
-      simp[clear_nops_succs, clear_nops_block_def]) >>
   simp[fn_labels_def, clear_nops_function_def, MAP_MAP_o, combinTheory.o_DEF,
        clear_nops_block_def]
 QED

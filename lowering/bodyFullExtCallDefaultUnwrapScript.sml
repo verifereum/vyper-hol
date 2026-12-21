@@ -150,12 +150,13 @@ Theorem extcall_default_unwrap_store_entry:
     (!i. i < lo /\ i IN tn'.t_mem ==> i IN ta.t_mem) /\
     read_result cx tv ee = (INL v,ee) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (u,Ga,ta) [] (OK z,G',tn') /\
+       gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (u,Ga,ta) [] (OK z,G',tn') /\
        expr_post H ctx func cenv cx e es sa sc s0 ee v op z /\
        ghost_inv_at (DF H) lo d cenv cx ee G' tn' z) /\
     ghost_kept_at lo cenv es sa Gi ti s0 G' tn' /\
     ghost_kept_at lo cenv ee sn Ga ta u G' tn' /\
     wb_frame cenv ee ee sn u z /\
+    (ghost_sites_placed ctx Ga u ==> ghost_sites_placed ctx G' z) /\
     (!x. not_fresh_at sn x ==> lookup_var x z = lookup_var x u /\
          FLOOKUP G' x = FLOOKUP Ga x /\ op_taint tn' (Var x) = op_taint ta (Var x)) /\
     alloca_history func z /\ allocas_from lo z /\ lo <= z.vs_alloca_next /\
@@ -249,7 +250,7 @@ QED
 Resume extcall_default_unwrap_store_entry[store_entry]:
   `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace` by
     fs[storage_trace_domain_def] >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `storage_trace_horizon ee.storage_trace` (strip_assume_tac o UNDISCH)) >>
   drule fragGasOriginPtrTheory.gas_origin_ptr_path_projections >> strip_tac >>
   drule fragGasPathPtrTheory.gas_path_ptr_erase >> strip_tac >>

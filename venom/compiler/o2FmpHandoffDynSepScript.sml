@@ -51,6 +51,9 @@ Definition fmp_dyn_visit_def:
     fmp_handoff_frame_pre fr pt.fdp_restored D pt.fdp_prefix pt.fdp_sites
       pt.fdp_lo pt.fdp_floor pt.fdp_prov pt.fdp_taint pt.fdp_inst
       (fmp_handoff_align pt.fdp_source pt.fdp_target) pt.fdp_target /\
+    (fr.hfr_filling = pt.fdp_prefix ++ pt.fdp_source.vs_gas_readings \/
+     pt.fdp_source.vs_gas_readings = [] /\ isPREFIX fr.hfr_filling pt.fdp_prefix /\
+     EVERY ($= 0w) (DROP (LENGTH fr.hfr_filling) pt.fdp_prefix)) /\
     t.vs_current_bb = pt.fdp_target.vs_current_bb /\
     ?bb. lookup_block t.vs_current_bb g'.fn_blocks = SOME bb /\
       get_instruction bb t.vs_inst_idx = SOME i /\
@@ -77,11 +80,12 @@ Definition fmp_dyn_entry_def:
     fn_pass_step rpolicy (CFP_Simple VP_FmpLowering) observed sp fr.hfr_fn out /\
     out.fpo_function = fr.hfr_fn' /\
     fmp_lowering_view fr.hfr_target fr.hfr_fn observed /\
-    fmp_stretch_callees fr.hfr_source fr.hfr_target fr.hfr_root fr.hfr_raw_fmp
+    fmp_stretch_callees fr.hfr_del fr.hfr_source fr.hfr_target fr.hfr_root fr.hfr_raw_fmp
       fr.hfr_eom fr.hfr_fn /\
     fr.hfr_context = observed.cu_context /\ fr.hfr_runner = FST (fresh_ir_var sp) /\
     fmp_stage_lowered fr.hfr_infos fr.hfr_context fr.hfr_runner fr.hfr_fn fr.hfr_fn' /\
-    fmp_stretch_root D fr.hfr_source fr.hfr_target fr.hfr_root fr.hfr_raw_fmp fr.hfr_eom /\
+    fmp_stretch_root D fr.hfr_source fr.hfr_target fr.hfr_root fr.hfr_raw_fmp fr.hfr_eom gs0 /\
+    fr.hfr_filling = gs0 /\
     fmp_stretch_entry D fr.hfr_source (fmp_src_root fr.hfr_root fr.hfr_raw_fmp gs0)
       fr.hfr_root fr.hfr_raw_fmp fr.hfr_eom fr.hfr_entry_sites fr.hfr_entry_lo
       fr.hfr_stack fr.hfr_params G tn p fl fr.hfr_fn fr.hfr_fn' ei s t
@@ -109,65 +113,9 @@ End
 Definition fmp_dyn_visit_map_def:
   fmp_dyn_visit_map fr pt vs k a rmap <=>
     a < LENGTH vs /\ SND (SND (SND (EL a vs))) = pt.fdp_target /\
-    (o2FmpLoweringHandoffDefs$roots_at vs k).re_sites = (o2FmpLoweringHandoffDefs$roots_at vs a).re_sites /\
-    fmp_dyn_generation_map fr pt (o2FmpLoweringHandoffDefs$roots_at vs a) rmap /\
+    (o2DynRootsDefs$roots_at vs k).re_sites = (o2DynRootsDefs$roots_at vs a).re_sites /\
+    fmp_dyn_generation_map fr pt (o2DynRootsDefs$roots_at vs a) rmap /\
     (!gen c z. o2FmpLoweringHandoffDefs$gen_demanded vs k gen /\
-       FLOOKUP (o2FmpLoweringHandoffDefs$roots_at vs k).re_sites gen = SOME (c,z) ==>
-       fmp_dyn_live_generation fr pt (o2FmpLoweringHandoffDefs$roots_at vs a) gen)
+       FLOOKUP (o2DynRootsDefs$roots_at vs k).re_sites gen = SOME (c,z) ==>
+       fmp_dyn_live_generation fr pt (o2DynRootsDefs$roots_at vs a) gen)
 End
-
-val fmp_handoff_dyn_entry_readings_statement =
-  ``!D X vs vs' fmp eom sm lo stk PG G tn p fl g g' ei s t gs.
-      fmp_stretch_entry D X vs vs' fmp eom sm lo stk PG G tn p fl g g' ei s t ==>
-      fmp_stretch_entry D X vs vs' fmp eom sm lo stk PG G tn p fl g g' ei s
-        (t with vs_gas_readings := gs)``
-
-val fmp_handoff_dyn_trace_statement =
-  ``!rpolicy observed sp out fr D gs0 G tn p fl ei s t gs fuel vs.
-      fmp_dyn_entry rpolicy observed sp out fr D gs0 G tn p fl ei s t /\
-      vs = o2FmpLoweringHandoffDefs$frame_visits [] (trace_function fuel fr.hfr_target
-        fr.hfr_fn' (t with vs_gas_readings := gs)) ==>
-      !k. k < LENGTH vs ==> ?pt. fmp_dyn_visit fr D pt (EL k vs)``
-
-val fmp_handoff_dyn_map_statement =
-  ``!rpolicy observed sp out fr D gs0 G tn p fl ei s t gs fuel vs.
-      fmp_dyn_entry rpolicy observed sp out fr D gs0 G tn p fl ei s t /\
-      vs = o2FmpLoweringHandoffDefs$frame_visits [] (trace_function fuel fr.hfr_target
-        fr.hfr_fn' (t with vs_gas_readings := gs)) ==>
-      ?rmap. !k. k < LENGTH vs ==> ?pt a.
-        fmp_dyn_visit fr D pt (EL k vs) /\ fmp_dyn_visit_map fr pt vs k a rmap /\
-        (pt.fdp_target = SND (SND (SND (EL k vs))) ==> a = k) /\
-        !event i t' c z.
-          EL k vs = (event,fr.hfr_fn',i,t') /\ i.inst_opcode = BUMP /\
-          o2FmpLoweringHandoffDefs$dyn_alloc_site i t' = SOME (c,z) ==>
-          pt.fdp_inst.inst_opcode = DALLOCA /\
-          FLOOKUP rmap
-            (i.inst_id, SUC (option_CASE
-               (FLOOKUP (o2FmpLoweringHandoffDefs$roots_at vs k).re_counts i.inst_id) 0 I)) =
-            SOME (w2n pt.fdp_source.vs_fmp,z)``
-
-val fmp_handoff_dyn_bounds_statement =
-  ``!fr D pt vs k a rmap gen off len.
-      k < LENGTH vs /\ fmp_dyn_visit fr D pt (EL k vs) /\
-      fmp_dyn_visit_map fr pt vs k a rmap /\
-      (pt.fdp_target = SND (SND (SND (EL k vs))) ==> a = k) /\
-      o2FmpLoweringHandoffDefs$gen_access (o2FmpLoweringHandoffDefs$roots_at vs k) (EL k vs) gen (off,len) /\
-      ~o2FmpLoweringHandoffDefs$visit_exempt (EL k vs) ==>
-      ?b z. FLOOKUP (o2FmpLoweringHandoffDefs$roots_at vs k).re_sites gen = SOME (b,z) /\
-            b <= off /\ off + len <= b + z /\ b + z <= dimword (:256)``
-
-val fmp_handoff_dyn_disjoint_statement =
-  ``!fr D pt vs k a rmap g1 g2 b1 z1 b2 z2.
-      k < LENGTH vs /\ fmp_dyn_visit fr D pt (EL k vs) /\
-      fmp_dyn_visit_map fr pt vs k a rmap /\
-      g1 <> g2 /\ o2FmpLoweringHandoffDefs$gen_demanded vs k g1 /\
-      o2FmpLoweringHandoffDefs$gen_demanded vs k g2 /\
-      FLOOKUP (o2FmpLoweringHandoffDefs$roots_at vs k).re_sites g1 = SOME (b1,z1) /\
-      FLOOKUP (o2FmpLoweringHandoffDefs$roots_at vs k).re_sites g2 = SOME (b2,z2) /\
-      0 < z1 /\ 0 < z2 ==> b1 + z1 <= b2 \/ b2 + z2 <= b1``
-
-val _ = if List.all (List.null o free_vars)
-  [fmp_handoff_dyn_entry_readings_statement, fmp_handoff_dyn_trace_statement,
-   fmp_handoff_dyn_map_statement, fmp_handoff_dyn_bounds_statement,
-   fmp_handoff_dyn_disjoint_statement]
-  then () else raise Fail "Free variables in the FmpLowering proof statements"

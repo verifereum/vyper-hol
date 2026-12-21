@@ -116,10 +116,10 @@ Theorem grouped_default_call_route:
     (marks = [] \/ ?f (H : (bool # bytes32 # type_value) list # num list).
       venomInst$lookup_function "__entry" (^ctx).ctx_functions = SOME f /\
       ((?r J tz.
-        gas_origin_ptr_path (cx_dead H ^cx,0,^explicit,^ctx,f,[])
+        gas_origin_ptr_path F (cx_dead H ^cx,0,^explicit,^ctx,f,[])
           (^start,FEMPTY,entry_taint) marks (r,J,tz)) \/
        (?leaf leaf_pg leaf_g leaf_tn finish.
-        gas_origin_ptr_focus (cx_dead H ^cx,0,^explicit,^ctx,f,[])
+        gas_origin_ptr_focus F (cx_dead H ^cx,0,^explicit,^ctx,f,[])
           (^start,FEMPTY,entry_taint) marks (leaf,leaf_pg,leaf_g,leaf_tn,finish)))))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -362,7 +362,7 @@ Resume grouped_default_call_route[alloca]:
   `abi_alloca_history (fn_insts fn) s` by (irule abi_alloca_history_empty >> first_assum ACCEPT_TAC) >>
   qpat_assum `selected_registration_resources _ fn _ 0 sf s`
     (assume_tac o cj 3 o REWRITE_RULE [selected_registration_resources_def]) >>
-  qpat_assum `!D e. gas_origin_ptr_path _ (s,FEMPTY,entry_taint) [] (OK v,Gv,tnv)`
+  qpat_assum `!D e. gas_origin_ptr_path F _ (s,FEMPTY,entry_taint) [] (OK v,Gv,tnv)`
     (qspecl_then [`cx_dead ([],[]) ^cx`,`{}`] assume_tac) >>
   drule_all body_full_path_alloca_history >> disch_then assume_tac >>
   drule_all grouped_entry_path_abi_history >> disch_then assume_tac >>
@@ -379,6 +379,9 @@ Resume grouped_default_call_route[alloca]:
      qpat_assum `s.vs_initial_fmp = _` SUBST1_TAC >>
      qpat_assum `ctx_has_dalloca _ ==> unit_alloca_budget _ <= w2n vs.vs_initial_fmp /\ _`
        mp_tac >> simp_tac (srw_ss()) []) >>
+  `unit_alloca_budget ^ctx < 2 ** 254` by
+    metis_tac[registration_runtime_acceptance,
+              allocaFrontierRoomTheory.lowering_context_ok_alloca_headroom] >>
   `default_registration_resources ^ctx fn ARB 0 si v (tnv with t_mem := {})` by
     (irule grouped_default_registration_resources >> asm_simp_tac (srw_ss()) []) >>
   suspend "guarded_state"
@@ -429,8 +432,9 @@ Resume grouped_default_call_route[run_init]:
   `MEM (prefix,k) (abi_entries args ^ds)` by
     (qpat_assum `MEM (prefix,k) (abi_entries args dflts)` mp_tac >>
      pure_rewrite_tac[abi_entries_member] >> asm_rewrite_tac[]) >>
-  `!D e. gas_origin_ptr_path (D,0,e,^ctx,fn,[]) (^start,FEMPTY,entry_taint) [] (OK v,Gv,tnv)` by
+  `!D e. gas_origin_ptr_path F (D,0,e,^ctx,fn,[]) (^start,FEMPTY,entry_taint) [] (OK v,Gv,tnv)` by
     (qpat_assum `s = _` (fn eq => simp_tac bool_ss [GSYM eq]) >> first_assum ACCEPT_TAC) >>
+  `alloca_inv ^start` by (irule venomMemPropsTheory.alloca_inv_empty >> simp[]) >>
   mp_tac (Q.INST [`rp` |-> `rpolicy`, `raw` |-> `dflts`, `ds` |-> `^ds`, `ss` |-> `^ss`,
     `rr` |-> `^rr`, `s` |-> `v`, `es` |-> `ev`, `G` |-> `Gv`, `tn` |-> `tnv`,
     `a` |-> `astart`, `b` |-> `aend`, `sha` |-> `shsi`, `shb` |-> `shsb`, `site` |-> `ARB:instruction`]
@@ -551,38 +555,38 @@ Resume grouped_default_call_route[cut_path]:
   `valid_horizon ^cx (initial_state am []) ^empty_h ee.storage_trace` by
     (qpat_assum `ee.storage_trace = []` (fn th =>
        simp_tac (srw_ss()) [th,grouped_default_empty_regions_horizon,storage_trace_regions_def,storage_trace_locks_def])) >>
-  `!D e. gas_origin_ptr_path (D,0,e,^ctx,fn,[]) (hit,Gh,thit) [] (OK t,J,tz)` by
+  `!D e. gas_origin_ptr_path F (D,0,e,^ctx,fn,[]) (hit,Gh,thit) [] (OK t,J,tz)` by
     (rpt gen_tac >> irule gas_origin_ptr_path_trans >> simp_tac bool_ss [APPEND] >>
      qexistsl_tac [`Gv`,`v`,`tnv`] >> conj_tac >>
      first_assum (fn th => ACCEPT_TAC (Q.SPECL [`D`,`e`] th))) >>
   `!H. valid_horizon ^cx (initial_state am []) H ee.storage_trace ==>
-       gas_origin_ptr_path (cx_dead H ^cx,0,^explicit,^ctx,fn,[])
+       gas_origin_ptr_path F (cx_dead H ^cx,0,^explicit,^ctx,fn,[])
          (hit,Gh,thit) marks (OK u,Gu,tu)` by
     (rpt gen_tac >> strip_tac >>
      irule (SIMP_RULE bool_ss [APPEND] (Q.INST [`left` |-> `[]`] (SPEC_ALL gas_origin_ptr_path_append))) >>
      qexistsl_tac [`J`,`t`,`(OK t,J,tz)`,`tz`] >> simp_tac bool_ss [] >> conj_tac
      >- simp[] >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (t,J,tz) marks _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ (t,J,tz) marks _ /\ _`
        (qspec_then `H` (drule_then (ACCEPT_TAC o CONJUNCT1)))) >>
   `!H. valid_horizon ^cx (initial_state am []) H ee.storage_trace ==>
-       gas_origin_ptr_path (cx_dead H ^cx,0,^explicit,^ctx,fn,[])
+       gas_origin_ptr_path F (cx_dead H ^cx,0,^explicit,^ctx,fn,[])
          (s,FEMPTY,entry_taint) marks (OK u,Gu,tu)` by
     (rpt gen_tac >> strip_tac >>
      irule (SIMP_RULE bool_ss [APPEND] (Q.INST [`left` |-> `[]`] (SPEC_ALL gas_origin_ptr_path_append))) >>
      qexistsl_tac [`Gh`,`hit`,`(OK hit,Gh,thit)`,`thit`] >> simp_tac bool_ss [] >>
      conj_tac >- simp[] >>
      first_assum (fn th => mp_tac (Q.SPEC `H` th) >> disch_then drule >> disch_then ACCEPT_TAC)) >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (hit,Gh,thit) marks _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ (hit,Gh,thit) marks _`
     (qspec_then `^empty_h` (drule_then assume_tac)) >>
-  qpat_assum `gas_origin_ptr_path _ (hit,Gh,thit) marks _`
+  qpat_assum `gas_origin_ptr_path F _ (hit,Gh,thit) marks _`
     (map_every assume_tac o CONJUNCTS o MATCH_MP gas_origin_ptr_path_projections) >>
   drule_then (strip_assume_tac o SIMP_RULE bool_ss []) gas_path_ptr_erase >>
   `u.vs_call_ctx = vs.vs_call_ctx` by
-    (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (s,FEMPTY,entry_taint) marks _`
+    (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ (s,FEMPTY,entry_taint) marks _`
        (qspec_then `^empty_h` (drule_then assume_tac)) >>
-     qpat_assum `gas_origin_ptr_path _ (s,FEMPTY,entry_taint) marks _`
+     qpat_assum `gas_origin_ptr_path F _ (s,FEMPTY,entry_taint) marks _`
        (assume_tac o CONJUNCT2 o MATCH_MP gas_origin_ptr_path_projections) >>
-     qpat_assum `gas_path_ptr _ _ _ _ _ _ _ s _ _ _ (OK u)`
+     qpat_assum `gas_path_ptr F _ _ _ _ _ _ _ s _ _ _ (OK u)`
        (strip_assume_tac o SIMP_RULE bool_ss [] o MATCH_MP (SPEC_ALL gas_path_ptr_erase)) >>
      qpat_assum `gas_path _ _ s _ (OK u)`
        (mp_tac o MATCH_MP (SPEC_ALL fragGasCallContextTheory.grouped_cut_call_ctx)) >>
@@ -659,7 +663,7 @@ Resume grouped_default_call_route[cut_bounds]:
 QED
 
 Resume grouped_default_call_route[bounds_finish]:
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (t,J,tz) marks _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ (t,J,tz) marks _ /\ _`
     (qspec_then `^empty_h` (drule_then (map_every assume_tac o CONJUNCTS))) >>
   `at_point sb u` by
     (simp_tac bool_ss [at_point_def] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
@@ -784,13 +788,13 @@ QED
 
 Resume grouped_default_call_route[enter]:
   `!H. valid_horizon ^cx (initial_state am []) H ee.storage_trace ==>
-    gas_origin_ptr_path (cx_dead H ^cx,0,^explicit,^ctx,fn,[]) (s,FEMPTY,entry_taint) marks (OK u,Gu,tu) /\
+    gas_origin_ptr_path F (cx_dead H ^cx,0,^explicit,^ctx,fn,[]) (s,FEMPTY,entry_taint) marks (OK u,Gu,tu) /\
     stmt_state_rel H ^ctx fn ^c0 ^cx (ee with gas_obs := []) u /\
     ghost_inv_at (cx_dead H ^cx) 0 NONE ^c0 ^cx (ee with gas_obs := []) Gu tu u` by
     (gen_tac >> disch_tac >> conj_tac
-     >- (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (s,FEMPTY,entry_taint) marks _`
+     >- (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ (s,FEMPTY,entry_taint) marks _`
            (drule_then ACCEPT_TAC)) >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (t,J,tz) marks _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ (t,J,tz) marks _ /\ _`
        (drule_then (map_every assume_tac o CONJUNCTS)) >> conj_tac >> first_assum ACCEPT_TAC) >>
   `DROP ^pos tvs = MAP (\(_,_,_,tv). tv) slots` by
     (sym_tac >> first_assum ACCEPT_TAC) >>

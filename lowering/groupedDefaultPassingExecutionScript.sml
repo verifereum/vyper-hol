@@ -4,7 +4,7 @@ Ancestors
   groupedDefaultSuppliedCut groupedDefaultOmittedCut groupedSelectedOmittedReadiness
   groupedDefaultSuffixReadings groupedDefaultExitResult deployBodyReachability staticWriteExit
   externalBodyFrame exprSimHypsDefs
-  bodyFullIfExpReach bodyFullPathHistory vyperTypeABI venomExecProofs venomState
+  gasOriginGhostSitePlacement bodyFullIfExpReach bodyFullPathHistory vyperTypeABI venomExecProofs venomState
   contextCodegenRel contextRawReachable fragExec ptrDiscipline unitTransformDefs
   list rich_list vyperContext constSubstCorrect vyperABIEntries vyperStorageFootprint
   gasContext e2eDefs fragGasOriginPtr selectedAcceptedFold vyperState vyperInterpreter
@@ -35,7 +35,7 @@ Theorem grouped_passing_frag_headroom[local]:
   fn_entry_label fn = SOME "__entry" /\
   lookup_block "__entry" fn.fn_blocks = SOME bb /\ phi_prefix_length bb.bb_instructions = 0 /\
   (!b label. lookup_block label fn.fn_blocks = SOME b ==> phi_prefix_length b.bb_instructions = 0) /\
-  gas_origin_ptr_path (D,0,exp,ctx,fn,[]) (^pentry,FEMPTY,entry_taint) marks (OK t,J,tz) /\
+  gas_origin_ptr_path F (D,0,exp,ctx,fn,[]) (^pentry,FEMPTY,entry_taint) marks (OK t,J,tz) /\
   (ctx_has_dalloca ctx ==> !f inst s. raw_reachable vs ctx f inst s ==> dalloca_fmp_headroom inst s) ==>
   !f inst s. frag_reachable ctx fn t f inst s ==> dalloca_fmp_headroom inst s
 Proof
@@ -128,7 +128,8 @@ val passing_input = ``
     storage_well_formed_on ^pcx es (FST H) /\
     ghost_inv_at (cx_dead H ^pcx) 0 NONE ^pce0 ^pcx es G tn s) /\
   expr_sim_inv ^pce0 ^pcx ^penv es /\ alloca_history fn s /\
-  (!D e. gas_origin_ptr_path (D,0,e,^pctx,fn,[]) (^pentry,FEMPTY,entry_taint) [] (OK s,G,tn)) /\
+  alloca_inv ^pentry /\
+  (!D e. gas_origin_ptr_path F (D,0,e,^pctx,fn,[]) (^pentry,FEMPTY,entry_taint) [] (OK s,G,tn)) /\
   s.vs_gas_readings = vs.vs_gas_readings /\ s.vs_call_ctx.cc_calldata = vs.vs_call_ctx.cc_calldata /\
   (ctx_has_dalloca ^pctx ==>
     !f inst u. raw_reachable vs ^pctx f inst u ==> dalloca_fmp_headroom inst u)``;
@@ -151,13 +152,13 @@ val passing_normal = ``
     (ctx_has_dalloca ^pctx ==> allocas_below_fmp t /\
       t.vs_alloca_next + pending_alloca_size fn t <= w2n t.vs_initial_fmp) /\
     selected_registration_frame s tn t tz /\ tz.t_mem SUBSET tn.t_mem /\
-    (!D e. gas_origin_ptr_path (D,0,e,^pctx,fn,[]) (s,G,tn) [] (OK t,J,tz)) /\
+    (!D e. gas_origin_ptr_path F (D,0,e,^pctx,fn,[]) (s,G,tn) [] (OK t,J,tz)) /\
     (!tail. eval_exprs ^pcx (DROP (LENGTH raw - (LENGTH args - LENGTH tx.args)) raw)
       (es with gas_obs := gas_explicit marks vs.vs_gas_readings ++ tail) =
       (INL values,ee with gas_obs := tail)) /\
     ((ee with gas_obs := []) = (es with gas_obs := [])) /\
     (!H. valid_horizon ^pcx ^pst H ee.storage_trace ==>
-      gas_origin_ptr_path (cx_dead H ^pcx,0,^pexp,^pctx,fn,[]) (t,J,tz) marks (OK u,Gu,tu) /\
+      gas_origin_ptr_path F (cx_dead H ^pcx,0,^pexp,^pctx,fn,[]) (t,J,tz) marks (OK u,Gu,tu) /\
       LIST_REL (\(aid,q,base,tv) v.
         aid < sb.cs_next_id /\ not_fresh_at sb q /\ base < dimword (:256) /\
         FLOOKUP u.vs_allocas aid = SOME (base,type_memory_size tv) /\
@@ -189,10 +190,10 @@ Theorem grouped_default_passing_execution_trace:
     (marks = [] \/ ?f (H : (bool # bytes32 # type_value) list # num list).
       venomInst$lookup_function "__entry" (^pctx).ctx_functions = SOME f /\
       ((?r J tz.
-        gas_origin_ptr_path (cx_dead H ^pcx,0,^pexp,^pctx,f,[])
+        gas_origin_ptr_path F (cx_dead H ^pcx,0,^pexp,^pctx,f,[])
           (^pentry,FEMPTY,entry_taint) marks (r,J,tz)) \/
        (?leaf leaf_pg leaf_g leaf_tn finish.
-        gas_origin_ptr_focus (cx_dead H ^pcx,0,^pexp,^pctx,f,[])
+        gas_origin_ptr_focus F (cx_dead H ^pcx,0,^pexp,^pctx,f,[])
           (^pentry,FEMPTY,entry_taint) marks (leaf,leaf_pg,leaf_g,leaf_tn,finish))))) \/
   ^passing_normal
 Proof
@@ -225,24 +226,24 @@ Proof
      ntac 3 (qpat_x_assum `!j. j < LENGTH (DROP k vars) ==> _` (qspec_then `i` mp_tac)) >>
      `i < LENGTH vars - k` by fs[LENGTH_DROP] >>
      simp[pairTheory.UNCURRY, LENGTH_DROP] >> metis_tac[]) >>
-  `!D e. gas_origin_ptr_path (D,0,e,^pctx,fn,[]) (^pentry,FEMPTY,entry_taint) [] (OK t,J,tz)` by
+  `!D e. gas_origin_ptr_path F (D,0,e,^pctx,fn,[]) (^pentry,FEMPTY,entry_taint) [] (OK t,J,tz)` by
     (rpt gen_tac >> irule (SIMP_RULE bool_ss [APPEND_NIL]
        (Q.INST [`left` |-> `[]`] (SPEC_ALL gas_origin_ptr_path_append))) >>
-     qpat_assum `!D e. gas_origin_ptr_path _ (_,FEMPTY,entry_taint) [] (OK s,G,tn)`
+     qpat_assum `!D e. gas_origin_ptr_path F _ (_,FEMPTY,entry_taint) [] (OK s,G,tn)`
        (qspecl_then [`D`,`e`] (irule_at Any)) >>
      simp[]) >>
   `alloca_history fn t` by
-    (qpat_assum `!D e. gas_origin_ptr_path _ (s,G,tn) [] _`
+    (qpat_assum `!D e. gas_origin_ptr_path F _ (s,G,tn) [] _`
        (qspecl_then [`cx_dead (storage_trace_horizon es.storage_trace) ^pcx`,`^pexp`] assume_tac) >>
      `alloca_inv s` by fs[selected_registration_resources_def] >>
      drule_all body_full_path_alloca_history >> simp[]) >>
   `!f inst u. frag_reachable ^pctx fn t f inst u ==> dalloca_fmp_headroom inst u` by
-    (qpat_assum `!D e. gas_origin_ptr_path _ (_,FEMPTY,entry_taint) [] (OK t,J,tz)`
+    (qpat_assum `!D e. gas_origin_ptr_path F _ (_,FEMPTY,entry_taint) [] (OK t,J,tz)`
        (qspecl_then [`cx_dead (storage_trace_horizon es.storage_trace) ^pcx`,`^pexp`] assume_tac) >>
      `!bb lbl. lookup_block lbl fn.fn_blocks = SOME bb ==> phi_prefix_length bb.bb_instructions = 0`
        by metis_tac[] >>
      rpt strip_tac >> irule grouped_passing_frag_headroom >>
-     qpat_assum `gas_origin_ptr_path _ _ [] (OK t,J,tz)` (irule_at Any) >>
+     qpat_assum `gas_origin_ptr_path F _ _ [] (OK t,J,tz)` (irule_at Any) >>
      qexistsl_tac [`f`,`bb`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `cx_tops ^pcx = tops` by
     fs[cx_tops_def, get_module_code_def, initial_evaluation_context_def, source_deployment_rel_def] >>
@@ -254,6 +255,10 @@ Proof
 QED
 
 Resume grouped_default_passing_execution_trace[omitted_suffix]:
+  `ghost_sites_placed ^pctx J t` by
+    (qpat_assum `!D e. gas_origin_ptr_path _ _ (^pentry,FEMPTY,entry_taint) [] (OK t,J,tz)`
+       (qspecl_then [`ARB`,`ARB`] assume_tac) >>
+     drule_all_then ACCEPT_TAC gas_origin_ptr_path_empty_ghost_sites_placed) >>
   `body_const_cells_agree [(NONE,tops)] ^pcx ^penv es` by
     (`env_context_consistent ^penv ^pcx` by
        fs[expr_sim_inv_def, vyperTypeInvariantsTheory.env_consistent_def] >>
@@ -261,12 +266,13 @@ Resume grouped_default_passing_execution_trace[omitted_suffix]:
                     (^penv).event_fields = checked_art.cta_event_fields` by
        simp[vyperTypeContractTheory.artifact_env_def] >>
      drule_all_then ACCEPT_TAC external_source_body_const_cells_checked) >>
-  `gas_outcome_full ((\H. cx_dead H ^pcx),0,^pexp,^pctx,fn,[])
+  `gas_outcome_full F ((\H. cx_dead H ^pcx),0,^pexp,^pctx,fn,[])
     (cx_tops ^pcx) ^pcx ^pst (eval_exprs ^pcx (DROP k ds)) (es,t,J,tz)
     (\H res ee J' tz' u. ?values. res = INL values /\
       LIST_REL (^pinitialized sb u J' tz') slots (DROP ^ppos tx.args ++ values) /\
       stmt_state_rel H ^pctx fn ^pce0 ^pcx ee u /\ storage_well_formed_on ^pcx ee (FST H) /\
       ghost_inv_at (cx_dead H ^pcx) 0 NONE ^pce0 ^pcx ee J' tz' u /\
+      ghost_sites_placed ^pctx J' u /\
       ee.scopes = [FEMPTY] /\ alloca_history fn u /\
       (ctx_has_dalloca ^pctx ==> allocas_below_fmp u) /\
       ~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\ u.vs_inst_idx = LENGTH sb.cs_current_insts)
@@ -309,7 +315,7 @@ Resume grouped_default_passing_execution_trace[normal]:
   qmatch_asmsub_rename_tac `INL values : value list + exception` >>
   qpat_x_assum `?r U V. !H. _`
     (qx_choosel_then [`r`,`Gu`,`tu`] assume_tac) >>
-  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ _ /\ _`
     (qspec_then `storage_trace_horizon es.storage_trace` (drule_then strip_assume_tac))
   >- (rename1 `r = OK u` >> disj2_tac >>
       qexistsl_tac [`slots`,`last`,`t`,`J`,`tz`,`marks`,`values`,`ee`,`u`,`Gu`,`tu`] >>
@@ -317,7 +323,7 @@ Resume grouped_default_passing_execution_trace[normal]:
          SOME (TAKE ^ppos tx.args)` by metis_tac[] >>
       rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
       qx_gen_tac `h` >> disch_tac >>
-      qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+      qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
         (qspec_then `h` (drule_then mp_tac)) >>
       gvs[exit_result_def, sumTheory.INL_11, pairTheory.UNCURRY_DEF, CONJ_ASSOC]) >>
   gvs[sumTheory.sum_distinct]
@@ -327,13 +333,13 @@ Resume grouped_default_passing_execution_trace[exception]:
   qmatch_asmsub_rename_tac `INR ex : value list + exception` >>
   disj1_tac >> qexists_tac `marks` >>
   `!H. valid_horizon ^pcx ^pst H es.storage_trace ==>
-       gas_origin_ptr_path (cx_dead H ^pcx,0,^pexp,^pctx,fn,[])
+       gas_origin_ptr_path F (cx_dead H ^pcx,0,^pexp,^pctx,fn,[])
          (^pentry,FEMPTY,entry_taint) [] (OK t,J,tz)` by simp[] >>
   `?r Gu tu. exit_result r /\
        create_size_exit_ok ^pctx (INR ex : value list + exception) r /\
        static_write_result_ok ^pctx (INR ex : value list + exception) r /\
        !H. valid_horizon ^pcx ^pst H ee.storage_trace ==>
-         gas_origin_ptr_path (cx_dead H ^pcx,0,^pexp,^pctx,fn,[])
+         gas_origin_ptr_path F (cx_dead H ^pcx,0,^pexp,^pctx,fn,[])
            (t,J,tz) marks (r,Gu,tu) /\
          static_write_request_agreement H tx.target ^pctx ee.requests r /\
          expr_exit (INR ex : value list + exception) r /\
@@ -344,9 +350,9 @@ Resume grouped_default_passing_execution_trace[exception]:
            (gas_explicit marks vs.vs_gas_readings ++ tail) am tx = (res,am',rqs,obs) ==>
          obs = es.storage_trace) /\
        (?(H : (bool # bytes32 # type_value) list # num list).
-         (?r J tz. gas_origin_ptr_path (cx_dead H ^pcx,0,^pexp,^pctx,fn,[])
+         (?r J tz. gas_origin_ptr_path F (cx_dead H ^pcx,0,^pexp,^pctx,fn,[])
            (^pentry,FEMPTY,entry_taint) marks (r,J,tz)) \/
-         (?leaf pg lg ltn finish. gas_origin_ptr_focus
+         (?leaf pg lg ltn finish. gas_origin_ptr_focus F
            (cx_dead H ^pcx,0,^pexp,^pctx,fn,[])
            (^pentry,FEMPTY,entry_taint) marks (leaf,pg,lg,ltn,finish))) /\
        source_unit_execution_correct_with ^psh marks tops ret am tx unit vs /\
@@ -372,14 +378,14 @@ Resume grouped_default_passing_execution_trace[exception]:
     (qx_choosel_then [`r`,`Gu`,`tu`] assume_tac) >>
   qexistsl_tac [`r`,`Gu`,`tu`] >>
   `MEM fn (^pctx).ctx_functions` by metis_tac[venomInstTheory.lookup_function_MEM] >>
-  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ _ /\ _`
     (qspec_then `storage_trace_horizon es.storage_trace` (drule_then strip_assume_tac o
        SIMP_RULE bool_ss [sumTheory.sum_distinct1, sumTheory.INR_11])) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- metis_tac[] >>
   qx_gen_tac `h` >> disch_tac >>
-  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ _ /\ _`
     (qspec_then `h` (drule_then strip_assume_tac o
         SIMP_RULE bool_ss [sumTheory.sum_distinct1, sumTheory.INR_11])) >>
   fs[initial_evaluation_context_def] >>

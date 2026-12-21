@@ -285,7 +285,7 @@ Definition ao_opt_signextend_def:
                let n = w2n w in
                if n < 31 then
                  let x_range = range_get_range ra lbl idx x in
-                 if ~vr_is_top x_range then
+                 if ~vr_is_top x_range /\ ~vr_is_bottom x_range then
                    let bits = 8 * (n + 1) in
                    let signed_min = ~(&(2 ** (bits - 1))) in
                    let signed_max = &(2 ** (bits - 1)) - 1 in

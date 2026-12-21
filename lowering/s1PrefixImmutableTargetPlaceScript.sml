@@ -122,6 +122,7 @@ Theorem immutable_target_place_prefix_ind[local]:
       gas_admissible (eval_target_place cx bt) target_place_res_ok es /\
       return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
+      ghost_sites_placed ctx G0 s0 /\
       (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
       (!H. valid_horizon cx st0 H es.storage_trace ==>
         stmt_state_rel H ctx func cenv cx es s0 /\
@@ -303,8 +304,8 @@ Resume immutable_target_place_prefix_ind[subscript]:
            (mp_then Any drule_all target_subscript_interval_code) >> simp[]) >>
       suspend "index_handoff") >>
   qmatch_asmsub_abbrev_tac
-    `gas_outcome_full _ _ _ _ (eval_target_place cx bt) _ baseQ baseR` >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _`
+    `gas_outcome_full F _ _ _ _ (eval_target_place cx bt) _ baseQ baseR` >>
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ _`
     (mp_then Any irule gas_prefix_full_bind) >>
   simp[evaluate_storage_trace_frame, evaluate_requests_outcomes_frame,
        storage_trace_frame_bind_all, storage_trace_frame_extend_place,
@@ -342,8 +343,8 @@ QED
 
 Resume immutable_target_place_prefix_ind[index_handoff]:
   qmatch_asmsub_abbrev_tac
-    `gas_outcome_full _ _ _ _ (eval_target_place cx bt) _ baseQ baseR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    `gas_outcome_full F _ _ _ _ (eval_target_place cx bt) _ baseQ baseR` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       tops cx st0 (eval_target_place cx bt) (es,s0,G0,tn0)
       (\H res ee G tn t. baseQ H res ee G tn t /\ ~t.vs_halted /\
         (!fn inst u. frag_reachable ctx func t fn inst u ==>
@@ -358,8 +359,8 @@ Resume immutable_target_place_prefix_ind[index_handoff]:
          disch_then (qspecl_then [`fn`,`inst`,`u`] mp_tac) >> simp[] >>
          disch_then irule >> first_assum ACCEPT_TAC) >>
      drule gas_origin_ptr_path_exec >> simp[exit_result_def]) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ baseQ baseR` kall_tac >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ baseQ baseR` kall_tac >>
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ _`
     (mp_then Any irule gas_prefix_full_bind) >>
   simp[evaluate_storage_trace_frame, evaluate_requests_outcomes_frame,
        storage_trace_frame_bind_all, storage_trace_frame_extend_place,
@@ -446,6 +447,7 @@ Theorem immutable_target_place_prefix:
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   return_buf_frame d cenv sa s /\ alloca_history func s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  ghost_sites_placed ctx G s /\
   (!fn inst u. frag_reachable ctx func s fn inst u ==> dalloca_fmp_headroom inst u) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s /\

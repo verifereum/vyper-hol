@@ -24,11 +24,11 @@ QED
 
 Theorem toplevel_immutable_copy_one_counted:
   compile_imm_copy_to_memory F imm src dst (SUC 0) 0 sa = ((),sb) /\
-  inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
+  inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) /\
   run_inst_seq (emitted_insts sa sb) s = OK r ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0 Gf tnf
+  gas_path_ptr F D 0 ctx fn PG G tn s 0 Gf tnf
     (OK (r with vs_inst_idx := s.vs_inst_idx + 2))
 Proof
   strip_tac >> drule toplevel_immutable_copy_one_layout >> strip_tac >>
@@ -70,7 +70,7 @@ Theorem toplevel_immutable_byte_offset_ptr:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?t Gf tnf.
     run_inst_seq (emitted_insts sa sb) s = OK t /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
     ptr_covers Gf tnf dst t len
 Proof
   Cases_on `off = 0`
@@ -208,7 +208,7 @@ Theorem toplevel_immutable_offset_frame:
   copy_old_operand sa op /\ eval_operand op s = SOME a /\
   op_taint tn op = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?t H tm.
-    (!pc. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+    (!pc. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
        (s with vs_inst_idx := pc) H tm) /\
     immutable_copy_ghost_frame sa s G tn sb t H tm 0 0 0w /\
     eval_operand r t = SOME (a+n2w off) /\ op_taint tm r = {} /\
@@ -262,7 +262,7 @@ Theorem toplevel_immutable_load_frame:
   copy_old_operand sa op /\ eval_operand op s = SOME a /\
   op_taint tn op = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?t H tm.
-    (!pc. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+    (!pc. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
        (s with vs_inst_idx := pc) H tm) /\
     immutable_copy_ghost_frame sa s G tn sb t H tm 0 0 0w /\
     eval_operand r t = SOME (immutable_copy_read F a s) /\
@@ -304,7 +304,7 @@ Theorem toplevel_immutable_store_frame:
   lookup_var dst s = SOME a /\ eval_operand value s = SOME w /\
   op_taint tn value = {} /\ ptr_covers G tn dst s 32 /\
   w2n a = w2n b+off /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  (!pc. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+  (!pc. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
     (s with vs_inst_idx := pc) G
     (tn with t_mem := tn.t_mem DIFF {q | w2n a <= q /\ q < w2n a+32})) /\
   immutable_copy_ghost_frame sa s G tn sb (mstore (w2n a) w s) G
@@ -378,7 +378,7 @@ Theorem toplevel_immutable_destination_frame:
   w2n b+capacity < dimword (:256) /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?dst t H tm.
     r = Var dst /\
-    (!pc. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+    (!pc. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := pc) H tm) /\
     immutable_copy_ghost_frame sa s G tn sb t H tm 0 0 0w /\
     lookup_var dst t = SOME (b+n2w off) /\
@@ -403,7 +403,7 @@ Proof
   rename1 `eval_operand (Var dst) t = SOME _` >>
   qexistsl_tac [`t`,`H`,`tm`] >> simp[] >>
   conj_tac >- gvs[eval_operand_def] >>
-  qpat_x_assum `!pc. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _` (qspec_then `s.vs_inst_idx` mp_tac) >>
+  qpat_x_assum `!pc. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _` (qspec_then `s.vs_inst_idx` mp_tac) >>
   gvs[emitted_insts_def, DROP_APPEND, inst_seq_ptr_def] >>
   `step_inst_base (mk_inst sa.cs_next_id ADD [Var root;Lit (n2w off)] [dst]) s =
    OK (update_var dst (b+n2w off) s)` by
@@ -420,12 +420,12 @@ Theorem toplevel_immutable_frame_append:
   immutable_copy_ghost_frame sa s G tn sm t H tm 0 0 0w /\
   immutable_copy_ghost_frame sm t H tm sb u J tu off nb b /\
   EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa sm) /\
-  (!pc. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sm)
+  (!pc. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sm)
      (s with vs_inst_idx := pc) H tm) /\
-  (!pc. inst_seq_ptr D 0 ctx fn PG H tm (emitted_insts sm sb)
+  (!pc. inst_seq_ptr F D 0 ctx fn PG H tm (emitted_insts sm sb)
      (t with vs_inst_idx := pc) J tu) ==>
   immutable_copy_ghost_frame sa s G tn sb u J tu off nb b /\
-  (!pc. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+  (!pc. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
      (s with vs_inst_idx := pc) J tu)
 Proof
   strip_tac >> conj_tac
@@ -479,7 +479,7 @@ Theorem toplevel_immutable_one_frame:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?t H tm.
     run_inst_seq (emitted_insts sa sb) s = OK t /\
-    (!pc. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+    (!pc. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := pc) H tm) /\
     ptr_covers H tm root t capacity /\
     immutable_copy_ghost_frame sa s G tn sb t H tm off 32 b
@@ -546,21 +546,21 @@ Resume toplevel_immutable_one_frame[store_and_compose]:
   `EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts s2 s3)` by
     metis_tac[toplevel_immutable_load_nonterminators] >>
   `immutable_copy_ghost_frame s2 t2 G2 tn2 sb t4 G3 tn4 off 32 b /\
-   (!pc. inst_seq_ptr D 0 ctx fn PG G2 tn2 (emitted_insts s2 sb)
+   (!pc. inst_seq_ptr F D 0 ctx fn PG G2 tn2 (emitted_insts s2 sb)
      (t2 with vs_inst_idx := pc) G3 tn4)` by
     (irule toplevel_immutable_frame_append >>
      qexistsl_tac [`G3`,`s3`,`t3`,`tn3`] >> simp[]) >>
   `EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts s1 s2)` by
     metis_tac[toplevel_immutable_offset_nonterminators] >>
   `immutable_copy_ghost_frame s1 t1 G1 tn1 sb t4 G3 tn4 off 32 b /\
-   (!pc. inst_seq_ptr D 0 ctx fn PG G1 tn1 (emitted_insts s1 sb)
+   (!pc. inst_seq_ptr F D 0 ctx fn PG G1 tn1 (emitted_insts s1 sb)
      (t1 with vs_inst_idx := pc) G3 tn4)` by
     (irule toplevel_immutable_frame_append >>
      qexistsl_tac [`G2`,`s2`,`t2`,`tn2`] >> simp[]) >>
   `EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa s1)` by
     metis_tac[toplevel_immutable_offset_nonterminators] >>
   `immutable_copy_ghost_frame sa s G tn sb t4 G3 tn4 off 32 b /\
-   (!pc. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+   (!pc. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
      (s with vs_inst_idx := pc) G3 tn4)` by
     (irule toplevel_immutable_frame_append >>
      qexistsl_tac [`G1`,`s1`,`t1`,`tn1`] >> simp[]) >>

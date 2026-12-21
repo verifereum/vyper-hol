@@ -14,7 +14,7 @@ Theorem concretize_block_access:
                      code_layout_valid vs) /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
-  ptr_discipline lo C vs /\ fixed_region_reserved lo C /\
+  ptr_discipline F lo C vs /\ fixed_region_reserved lo C /\
   global_reserved_end C.ctx_global_reserved 0 = SOME global_end /\
   ptr_observation_reachable vs C a /\
   ptr_source_ownership vs C h a tokens registry births PT TG saved /\

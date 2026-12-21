@@ -30,13 +30,13 @@ Theorem unwrap_ensure_slot_loop:
     tn0 = step_taint (mk_inst sa.cs_next_id ALLOCA [Lit (n2w nb)] [root]) s u tn /\
     op = Var root /\ (d:bytes32) = n2w (buffer_allocation_base s sa.cs_next_id) /\
     compile_alloc_buffer nb sa = (buf,sm) /\ buf.buf_operand = Var root /\
-    gas_path_ptr D 0 ctx func PG G tn s 0 G0 tn0 (OK a) /\
-    gas_path_ptr D 0 ctx func PG G0 tn0 a 0 Gf tnf (OK t) /\
+    gas_path_ptr F D 0 ctx func PG G tn s 0 G0 tn0 (OK a) /\
+    gas_path_ptr F D 0 ctx func PG G0 tn0 a 0 Gf tnf (OK t) /\
     lookup_var root a = SOME d /\
     tnf.t_imm = tn.t_imm /\
     (!x k. slot_copy_external sm (Var x) ==>
       (ptr_covers Gf tnf x t k <=> ptr_covers G0 tn0 x a k)) /\
-    gas_path_ptr D 0 ctx func PG G tn s 0 Gf tnf (OK t) /\
+    gas_path_ptr F D 0 ctx func PG G tn s 0 Gf tnf (OK t) /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     ptr_covers Gf tnf root t nb /\
     slot_copy_inv sm (if loc=LocStorage then SLOAD else TLOAD) a p d n regions n t /\
@@ -76,7 +76,7 @@ Proof
     simp[allocas_from_def] >>
   drule_all unwrap_compiled_slot_loop >>
   disch_then (qspecl_then [`PG`, `D`] strip_assume_tac) >>
-  `gas_path_ptr D 0 ctx func PG G tn s 0 Gf tnf (OK t)` by
+  `gas_path_ptr F D 0 ctx func PG G tn s 0 Gf tnf (OK t)` by
     metis_tac[gas_path_ptr_then, ADD_0] >>
   qexistsl [`root`, `d`, `a`, `G0`, `tn0`, `Gf`, `tnf`, `t`, `sm`, `buf`, `u`] >>
   `!key. slot_copy_word (if loc=LocStorage then SLOAD else TLOAD) a key =

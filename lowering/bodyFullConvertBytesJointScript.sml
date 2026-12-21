@@ -1,5 +1,6 @@
 Theory bodyFullConvertBytesJoint
 Ancestors
+  bodyGhostSiteFragment[qualified] compilerInstructionSuffix[qualified]
   bodyFullShadowBodyInv
   haltExitProj stateRelProj bodyFullHashKeccakFixed
   bodyFullPreds bodyFullSimProjection bodySimFull bodyFullConvertChildRead bodyFullPathHistory
@@ -320,7 +321,7 @@ Theorem convert_bytes_vv_sim_full:
   body_const_cells_agree mods cx env es /\
   expr_body_pre_mods mods cenv cx env (TypeBuiltin ann Convert dst [e]) es /\
   body_expr_full_ok_mods mods exps cx e /\ is_bytestring_type dst ==>
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (TypeBuiltin ann Convert dst [e]) es
 Proof
   strip_tac >>
@@ -393,7 +394,7 @@ Proof
   `fn_has_code sa sm func /\ fn_has_code shadow_sa shadow_sm shadow_func` by
     metis_tac[fragExecTheory.fn_has_code_split] >>
   `post_value_type cenv e = expr_type e` by simp[] >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e es` by
     (drule_all_then (fn th => rewrite_tac [GSYM th])
        bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
@@ -421,7 +422,7 @@ Proof
     [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`x`,`s0`,`G0`,`tn0`,`src_vv`,`raw_sm`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >>
   strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   `eval_expr cx (TypeBuiltin ann Convert ann [e]) =
     bind (bind (eval_expr cx e) (read_result cx))
       (\v ee. (sum_CASE (convert_result cx (expr_type e) ann v)
@@ -560,7 +561,7 @@ Resume convert_bytes_vv_sim_full[cast]:
   `i < dimword(:256) /\ n < dimword(:256)` by
     metis_tac[bytestring_alloc_capacity_bound] >>
   `allocas_from lo t /\ lo <= t.vs_alloca_next` by
-    (qpat_assum `!H. valid_horizon _ _ _ _ ==> _ /\ ghost_inv_at _ _ _ _ _ _ _ _ _`
+    (qpat_assum `!H. valid_horizon _ _ _ _ ==> expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
       (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
      simp[bodyPtrDefsTheory.ghost_inv_at_def, NoAsms] >>
      (impl_tac >- simp[]) >> rpt strip_tac >> simp[]) >>
@@ -593,6 +594,23 @@ QED
 Resume convert_bytes_vv_sim_full[cast_success]:
   markerLib.RESUME_TAC >> (
   qpat_x_assum `L <= n ==> _` drule >> strip_tac >>
+  `alloca_inv t` by
+    (qpat_assum `stmt_state_rel (storage_trace_horizon _) ctx func cenv cx mid t`
+       (ACCEPT_TAC o cj 2 o MATCH_MP stmt_state_rel_local_ptrs_alloca)) >>
+  `ghost_sites_placed ctx H t'` by
+    (qpat_assum `compile_type_convert (Var src) (ConvBytestringCast n i) sm = (out,sb)`
+       (assume_tac o MATCH_MP type_convert_no_param) >>
+     qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] (OK t',H,th)`
+       (qspec_then `DF (storage_trace_horizon mid.storage_trace)` (fn path =>
+          let
+            val rule = REWRITE_RULE [GSYM AND_IMP_INTRO]
+              bodyGhostSiteFragmentTheory.ghost_sites_placed_compiled_fragment
+            val tail = PART_MATCH (fst o dest_imp) rule (concl path)
+          in
+            mp_tac (MP (Q.INST [`sa` |-> `sm`, `sb` |-> `sb`,
+              `mods` |-> `mods`, `exps` |-> `exps`, `ce` |-> `cenv`, `cx` |-> `cx`] tail) path)
+          end)) >>
+     asm_rewrite_tac[]) >>
   `EVERY (\r. IS_SOME (eval_operand r t')) (memory_refs src_vv)` by
     (qpat_assum `compile_expr cenv _ e sa = _` (mp_then Any mp_tac cast_preserves_memory_refs) >>
      disch_then (qspecl_then [`t'`,`t`,`sm`,`Var src`] mp_tac) >>
@@ -617,8 +635,6 @@ Resume convert_bytes_vv_sim_full[cast_success]:
     `mid with gas_obs := [] = mid` by
       (qpat_assum `mid.gas_obs = []` (SUBST1_TAC o SYM) >> simp[]) >>
     pop_assum SUBST1_TAC >>
-    `alloca_inv t` by
-      fs[loweringPostsTheory.expr_post_def, stmt_state_rel_def] >>
     `alloca_history func t'` by
       (irule body_full_path_alloca_history >> metis_tac[]) >>
     `sa.cs_next_var <= sm.cs_next_var /\ sm.cs_next_id <= sb.cs_next_id` by
@@ -694,7 +710,7 @@ Resume convert_bytes_vv_sim_full[widen]:
   `fn_has_code sm sb func` by metis_tac[fragExecTheory.fn_has_code_split] >>
   `local_ptrs_reserved cenv sm` by metis_tac[local_ptrs_reserved_next_var, compile_expr_grows] >>
   `allocas_from lo t /\ lo <= t.vs_alloca_next` by
-    (qpat_assum `!H. valid_horizon _ _ _ _ ==> _ /\ ghost_inv_at _ _ _ _ _ _ _ _ _`
+    (qpat_assum `!H. valid_horizon _ _ _ _ ==> expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
       (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
      simp[bodyPtrDefsTheory.ghost_inv_at_def, NoAsms] >>
      (impl_tac >- simp[]) >> rpt strip_tac >> simp[]) >>
@@ -711,6 +727,29 @@ Resume convert_bytes_vv_sim_full[widen]:
       (type_vars_in_term (concl convert_widen_copy_origin_ptr_path)))
     convert_widen_copy_origin_ptr_path) >>
   disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`PG`] strip_assume_tac) >>
+  `ghost_sites_placed ctx Gf q` by
+    (`alloca_inv t` by
+       (qpat_assum `stmt_state_rel (storage_trace_horizon _) ctx func cenv cx mid t`
+          (ACCEPT_TAC o cj 2 o MATCH_MP stmt_state_rel_local_ptrs_alloca)) >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (added_insts sm sb)` by
+       (qpat_assum `compile_alloc_buffer (type_memory_size tout) sm = (buf,sc)`
+          (strip_assume_tac o MATCH_MP compilerInstructionSuffixTheory.added_insts_allocate) >>
+        qpat_assum `emit_void MCOPY _ sc = ((),sb)`
+          (strip_assume_tac o MATCH_MP compilerInstructionSuffixTheory.added_insts_emit_void) >>
+        `cs_extends sm sc /\ cs_extends sc sb` by fs[ci_mono_def] >>
+        drule_all compilerInstructionSuffixTheory.added_insts_append >>
+        disch_then SUBST1_TAC >> simp[venomInstTheory.mk_inst_def]) >>
+     qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] (OK q,Gf,tnf)`
+       (qspec_then `DF (storage_trace_horizon mid.storage_trace)` (fn path =>
+          let
+            val rule = REWRITE_RULE [GSYM AND_IMP_INTRO]
+              bodyGhostSiteFragmentTheory.ghost_sites_placed_compiled_fragment
+            val tail = PART_MATCH (fst o dest_imp) rule (concl path)
+          in
+            mp_tac (MP (Q.INST [`sa` |-> `sm`, `sb` |-> `sb`,
+              `mods` |-> `mods`, `exps` |-> `exps`, `ce` |-> `cenv`, `cx` |-> `cx`] tail) path)
+          end)) >>
+     asm_rewrite_tac[]) >>
   `val_footprint rty v <= type_memory_size tv` by
     metis_tac[valueCopyBytesTheory.bytestring_val_footprint_le] >>
   `?vout. convert_result cx (expr_type e) ann v = INL vout` by

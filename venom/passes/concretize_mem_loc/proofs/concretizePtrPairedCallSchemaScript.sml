@@ -15,7 +15,7 @@ Ancestors
 Theorem ptr_paired_invoke_prefix_normalize:
   ptr_paired_prefix R lp positions lo vs0 C Ct
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  ptr_discipline lo C vs0 /\ opaque_use_ok a.po_fn /\
+  ptr_discipline F lo C vs0 /\ opaque_use_ok a.po_fn /\
   a.po_inst.inst_opcode = INVOKE /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
   decode_invoke at.po_inst = SOME (nm,ops) /\
@@ -73,7 +73,7 @@ Theorem ptr_paired_invoke_prefix_normalize:
         MAP (op_prov TG) ops,FEMPTY,((PT,TG)::saved),
         entries |+ (LENGTH h,LENGTH ht))]) ++ snapshots)
       ((LENGTH h - 1,LENGTH ht - 1)::calls) ws /\
-    (ptr_gap_scan bb n b).po_inst.inst_opcode <> NOP /\
+    (ptr_gap_scan bb n b).po_state.vs_inst_idx = bt.po_state.vs_inst_idx /\
     bt.po_inst = concretize_inst_with_positions (lp f)
       (ptr_gap_scan bb n b).po_inst
 Proof

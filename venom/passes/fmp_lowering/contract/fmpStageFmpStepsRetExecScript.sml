@@ -39,7 +39,7 @@ QED
 
 Theorem fmp_stage_ret_source:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   step_inst k C inst s = IntRet ret s_end ==>
   inst.inst_opcode = RET /\ s_end = s /\ ret.iret_adopt_fmp = NONE /\
   ?vals. eval_operands inst.inst_operands s = SOME vals /\ vals <> [] /\
@@ -108,7 +108,7 @@ QED
 
 Theorem fmp_stage_ret_exec:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\
   fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\

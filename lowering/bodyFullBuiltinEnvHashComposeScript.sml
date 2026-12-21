@@ -13,6 +13,22 @@ Ancestors bodyFullPostsMods[qualified,ignore_grammar]
   bodyFullWordNotSource exprBodyPreProps exprSimBuiltins
   gasOutcomeFullBindMods gasExemptCertMods staticWriteExit
   bodyFullBuiltinEnvHashPost bodyFullUnwrapRun[qualified,ignore_grammar]
+  bodyGhostSiteFragment compilerInstructionSuffix ctorCallFreeOps ctorCallFreeRules
+
+val hash_suffix_placement_tac =
+  qpat_assum `gas_origin_ptr_path F _ (t,G1,tn1) [] (OK t',G',tn')`
+    (fn path =>
+       let val rule = REWRITE_RULE [GSYM AND_IMP_INTRO] ghost_sites_placed_compiled_fragment
+           val tail = PART_MATCH (fst o dest_imp) rule (concl path)
+       in
+         mp_tac (MP (Q.INST [`sa` |-> `sm`, `sb` |-> `sb`, `mods` |-> `mods`,
+           `exps` |-> `exps`, `ce` |-> `cenv`, `cx` |-> `cx`] tail) path)
+       end) >>
+  `alloca_inv t` by
+    (qpat_assum `expr_post H ctx func cenv cx e es sa sm s0 mid _ _ t`
+       (ACCEPT_TAC o cj 2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca o
+        cj 1 o REWRITE_RULE [expr_post_def])) >>
+  simp[]
 
 Theorem hash_builtin_value_from_suffixes:
  (!arg sa op sb func st0 cenv cx mid s ctx DF lo d G tn explicit PG i.
@@ -33,7 +49,7 @@ Theorem hash_builtin_value_from_suffixes:
    ghost_inv_at (DF H) lo d cenv cx mid G tn s) ==>
  ?r G' tn'.
  (!H. valid_horizon cx st0 H mid.storage_trace ==>
-   gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (r,G',tn') /\
+   gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (r,G',tn') /\
    case unop_result cx (BaseT (BytesT (Fixed 32))) BlockHash
           [BaseT (UintT 256)] (IntV i) mid of
    | INL v => ?t. r = OK t /\
@@ -85,7 +101,7 @@ Theorem hash_builtin_value_from_suffixes:
  expr_val_rel cx (BaseT (BytesT (Fixed 32))) (evaluate_blob_hash cx.txn (Num i)) op t /\
  op_taint tn' op = {} /\ op_prov G' op = NONE /\
  (!H. valid_horizon cx st0 H mid.storage_trace ==>
- gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn') /\
+ gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn') /\
  stmt_state_rel H ctx func cenv cx mid t /\ storage_well_formed_on cx mid (FST H) /\
  ghost_inv_at (DF H) lo d cenv cx mid G' tn' t)) ==>
  !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty a bt args es.
@@ -96,7 +112,7 @@ Theorem hash_builtin_value_from_suffixes:
  shadow_body_inv_mods mods exps ctx shadow_ctx /\
  body_const_cells_agree mods cx env es /\
  expr_body_pre_mods mods cenv cx env (Builtin a bt args) es ==>
- expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+ expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
    cenv cx ty (Builtin a bt args) es
 Proof
   strip_tac >> rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
@@ -114,7 +130,7 @@ Proof
      conj_tac >- metis_tac[expr_body_pre_mods_inv] >>
      qexistsl [`BaseT (BytesT (Fixed 32))`,`[e]`,`bt`,`es`] >>
      Cases_on `bt = BlockHash` >> gvs[]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es` by
     (qpat_x_assum `body_expr_full_ok_mods _ _ _ _` mp_tac >>
      simp[Once bodyFullPredsModsTheory.body_expr_full_ok_mods_def,
           bodyFullPostsModsTheory.expr_sim_full_mods_widened] >> strip_tac >>
@@ -158,14 +174,14 @@ Proof
      qexistsl [`BaseT (BytesT (Fixed 32))`,`bt`] >>
      Cases_on `bt = BlockHash` >>
      gvs[precompile_builtin_def, vyperContextTheory.is_self_codesize_def]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e es` (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ e es` (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`x`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
   suspend "bind"
 QED
 
 Resume hash_builtin_value_from_suffixes[bind]:
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   `bind (eval_expr cx (Builtin (BaseT (BytesT (Fixed 32))) bt [e])) (read_result cx) =
    bind (bind (eval_expr cx e) (read_result cx))
      (\v es. (unop_result cx (BaseT (BytesT (Fixed 32))) bt [expr_type e] v es, es))` by
@@ -247,7 +263,7 @@ Resume hash_builtin_value_from_suffixes[block]:
   qexistsl_tac [`unop_result cx (BaseT (BytesT (Fixed 32))) BlockHash [BaseT (UintT 256)] (IntV i) mid`, `mid`, `r`, `G'`, `tn'`] >>
   simp[unop_result_gas_obs] >>
   gen_tac >> disch_tac >>
-  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `H` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >>
   Cases_on `unop_result cx (BaseT (BytesT (Fixed 32))) BlockHash [BaseT (UintT 256)] (IntV i) mid`
@@ -280,7 +296,7 @@ Resume hash_builtin_value_from_suffixes[blob]:
   qexistsl_tac [`INL (evaluate_blob_hash cx.txn (Num i))`, `mid`, `OK t'`, `G'`, `tn'`] >>
   simp[unop_result_gas_obs] >>
   gen_tac >> disch_tac >>
-  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `H` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >>
   disch_then strip_assume_tac >>
@@ -292,6 +308,11 @@ Resume hash_builtin_value_from_suffixes[blob_post]:
     (qspec_then `H` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >>
   disch_tac >>
+  `EVERY (\i. i.inst_opcode <> PARAM) (added_insts sm sb)` by
+    (qpat_assum `emit_op BLOBHASH _ sm = (op,sb)`
+       (strip_assume_tac o MATCH_MP added_insts_emit_op) >>
+     simp[venomInstTheory.mk_inst_def]) >>
+  `ghost_sites_placed ctx G' t'` by hash_suffix_placement_tac >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp t'` by
     (qpat_assum `stmt_state_rel _ ctx _ _ _ _ t'`
       (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
@@ -314,10 +335,19 @@ Resume hash_builtin_value_from_suffixes[blob_post]:
 QED
 
 Resume hash_builtin_value_from_suffixes[block_post]:
+  qpat_x_assum `r = OK t'` SUBST_ALL_TAC >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (qspec_then `H` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >>
   disch_tac >>
+  `EVERY (\i. i.inst_opcode <> PARAM) (added_insts sm sb)` by
+    (qpat_assum `compile_blockhash x sm = (op,sb)` mp_tac >>
+     mp_tac (Q.INST [`P` |-> `\opc. opc <> PARAM`, `allow_params` |-> `F`,
+       `prefix_len` |-> `LENGTH (state_insts sm)`, `st` |-> `sm`, `v` |-> `x`]
+       opcode_every_blockhash) >>
+     simp[loweringShapeDefsTheory.added_insts_def, state_inst_suffix_def,
+          rich_listTheory.DROP_LENGTH_NIL]) >>
+  `ghost_sites_placed ctx G' t'` by hash_suffix_placement_tac >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp t'` by
     (qpat_assum `stmt_state_rel _ ctx _ _ _ _ t'`
       (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>

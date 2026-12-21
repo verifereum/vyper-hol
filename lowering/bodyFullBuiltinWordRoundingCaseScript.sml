@@ -58,6 +58,7 @@ Theorem rounding_continuation_full:
      (es with gas_obs := gas_explicit marks s0.vs_gas_readings ++ tail) =
      (res,mid with gas_obs := tail)) /\
   storage_trace_domain cx st0 mid.storage_trace /\
+  ghost_sites_placed ctx G1 t /\
   (!H. valid_horizon cx st0 H mid.storage_trace ==>
     ?v. res = INL v /\ expr_post H ctx func cenv cx e es sa s1 s0 mid v x t /\
       expr_store_bound cx (expr_type e) v x t /\
@@ -71,7 +72,7 @@ Theorem rounding_continuation_full:
       ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn1 /\
       ~t.vs_halted) ==>
   ?v. res = INL v /\
-    gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+    gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
       (\es. (unop_result cx (BaseT (IntT 256)) bt [expr_type e] v es,es))
       (mid,t,G1,tn1)
       (\H res ee G tn t.
@@ -80,6 +81,7 @@ Theorem rounding_continuation_full:
             es sa sb s0 ee v op t /\
           expr_store_bound cx (BaseT (IntT 256)) v op t /\
           t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+          ghost_sites_placed ctx G t /\
           alloca_history func t /\
           (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
           s0.vs_alloca_next <= t.vs_alloca_next /\
@@ -172,7 +174,7 @@ Proof
     (qspec_then `H` mp_tac) >>
   (impl_tac >- asm_rewrite_tac[]) >> strip_tac >>
   qpat_x_assum `INL v = INL _` (SUBST_ALL_TAC o SYM o SRULE [sumTheory.INL_11]) >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `H` mp_tac) >>
   (impl_tac >- asm_rewrite_tac[]) >> strip_tac >> simp[] >>
   suspend "rounding_post"
@@ -273,11 +275,11 @@ Theorem word_rounding_sim_full:
        (~is_word_type (expr_type e) ==>
         !tvt. evaluate_type (get_tenv cx) (lowered_value_type cenv e) =
                 SOME tvt ==> type_memory_size tvt = 0) /\
-       expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+       expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
          cenv cx ty e es /\
        (!sa. ?t op sb. compile_expr cenv ty e sa = (StackValue t op,sb)) /\
        (!s tv s'. eval_expr cx e s = (INL tv,s') ==> ?v. tv = Value v) ==>
-       expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+       expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
          cenv cx ty e es) /\
     (bt = Ceil \/ bt = Floor) /\
     (builtin_args_length_ok bt (LENGTH args) ==> body_exprs_full_ok_mods mods exps cx args) /\
@@ -286,9 +288,9 @@ Theorem word_rounding_sim_full:
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Builtin a bt args) es ==>
-    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin a bt args) es /\
-    expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin a bt args) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -316,7 +318,7 @@ Proof
          vyperContextTheory.is_self_codesize_def]) >>
   `body_expr_full_ok_mods mods exps cx e` by
     fs[bodyFullPredsModsTheory.body_exprs_full_ok_mods_def] >>
-  `expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  `expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty e es` by
     (qpat_x_assum `body_expr_full_ok_mods _ _ _ _` mp_tac >>
      simp[Once bodyFullPredsModsTheory.body_expr_full_ok_mods_def,
@@ -369,7 +371,7 @@ Resume word_rounding_sim_full[child]:
      metis_tac[fragExecTheory.fn_has_code_split]) >>
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
     (irule unop_operand_admissible >> qexistsl [`BaseT (IntT 256)`, `bt`] >> simp[]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ e _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sa`, `s1`, `shadow_sa`, `shadow_s1`,
                            `x`, `s0`, `G0`, `tn0`] mp_tac) >>
@@ -378,7 +380,7 @@ Resume word_rounding_sim_full[child]:
 QED
 
 Resume word_rounding_sim_full[bind]:
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ ChildPost ChildExit` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ ChildPost ChildExit` >>
   simp[eval_expr_unop_action_general] >>
   irule gas_outcome_full_mods_bind_all >> BETA_TAC >> rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
@@ -399,7 +401,8 @@ Resume word_rounding_sim_full[bind]:
       rpt strip_tac >> Cases_on `res` >> gvs[expr_exit_def]) >>
   rpt gen_tac >> strip_tac >> disj1_tac >> BETA_TAC >>
   simp[vyperASTTheory.expr_type_def, is_word_type_def] >>
-  `(ctx_has_dalloca ctx ==> allocas_below_fmp t)` by
+  `(ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+  ghost_sites_placed ctx G1 t` by
     (`valid_horizon cx st0 (storage_trace_horizon mid.storage_trace)
         mid.storage_trace` by
        gvs[vyperStorageFootprintTheory.storage_trace_domain_def] >>

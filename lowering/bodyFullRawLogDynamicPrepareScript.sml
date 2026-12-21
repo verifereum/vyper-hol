@@ -32,7 +32,7 @@ Theorem raw_log_dynamic_prepare_joint:
   ?t G1 tn1.
     run_inst_seq (emitted_insts sm s2) s = OK t /\
     run_inst_seq_mem_ok (emitted_insts sm s2) s /\
-    inst_seq_ptr D lo ctx func PG G tn (emitted_insts sm s2) s G1 tn1 /\
+    inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sm s2) s G1 tn1 /\
     eval_operand len_op t = SOME (n2w (LENGTH bs)) /\
     eval_operand ptr_op t = SOME (n2w (b+32)) /\
     eval_operands ops t = SOME topics /\
@@ -48,7 +48,7 @@ Proof
   strip_tac >>
   `b < dimword (:256)` by decide_tac >>
   `!x. data_op = Var x ==> not_fresh_at sm x` by fs[] >>
-  drule_all hash_data_prefix_run >> strip_tac >>
+  drule_all (SIMP_RULE bool_ss [] (Q.SPEC `F` hash_data_prefix_run)) >> strip_tac >>
   gvs[emit_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
       fresh_var_def, fresh_id_def, emit_def] >>
   rename1 `ptr_covers G tn src s _` >>
@@ -84,7 +84,7 @@ Proof
   `run_inst_seq_mem_ok
      [mk_inst sm.cs_next_id MLOAD [Var src] [l];
       mk_inst (sm.cs_next_id+1) ADD [Var src;Lit 32w] [p]] s /\
-   inst_seq_ptr D lo ctx func PG G tn
+   inst_seq_ptr F D lo ctx func PG G tn
      [mk_inst sm.cs_next_id MLOAD [Var src] [l];
       mk_inst (sm.cs_next_id+1) ADD [Var src;Lit 32w] [p]] s
      (DRESTRICT G (COMPL {l}) |+ (p,(site,cap)))

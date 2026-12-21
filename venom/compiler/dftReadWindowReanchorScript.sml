@@ -136,9 +136,14 @@ Proof
          Cases_on `d = k` >> simp[] >>
          `k < d /\ d <= m /\ d < LENGTH src` by decide_tac >>
          simp[] >>
-         `pure_decode_opcode (EL d src).inst_opcode \/ (EL d src).inst_opcode = ASSERT` by
-           (fs[read_window_anchored_def] >> metis_tac[]) >>
-         metis_tac[MEM]) >>
+         `pure_decode_opcode (EL d src).inst_opcode` by
+           (qpat_assum `read_window_anchored src k m`
+              (qspec_then `d` mp_tac o last o CONJUNCTS o REWRITE_RULE [read_window_anchored_def]) >>
+            asm_rewrite_tac[] >> strip_tac >> fs[] >>
+            `(EL d src).inst_outputs = []` by
+              (qpat_assum `!i. i < LENGTH src /\ (EL i src).inst_opcode = ASSERT ==> _`
+                 (irule o Q.SPEC `d`) >> asm_rewrite_tac[]) >> fs[]) >>
+         simp[]) >>
      qpat_x_assum `anchored_before src k p v`
        (strip_assume_tac o ONCE_REWRITE_RULE [anchored_before_cases])
      >- (disj1_tac >> mp_tac (Q.INST [`src` |-> `src:instruction list`, `j` |-> `j:num`, `u` |-> `u:num`]

@@ -328,9 +328,9 @@ Definition body_expr_full_ok_def:
       shadow_body_inv tops ctx shadow_ctx /\
       body_const_cells_agree [(NONE,tops)] cx env es /\
       expr_body_pre cenv cx env e es ==>
-      expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
         cenv cx ty e es /\
-      expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
         cenv cx ty e es) /\
     ((!a t n elems.
        e = Builtin a (MakeArray t n) elems /\
@@ -395,7 +395,7 @@ Definition body_stmt_full_ok_def:
       call_evaluation_safe cx (int_calls_stmt s) /\
       frame_ret_ok_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
         cx RetQ cenv ret_ty ==>
-      stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
         cx lctx RetQ cenv (stmts_accesses [(NONE,tops)] [s])
         (stmt_env cenv lctx ret_ty s)
         (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt s))
@@ -420,7 +420,7 @@ Definition body_stmts_full_ok_def:
       call_evaluation_safe cx (int_calls_stmts ss) /\
       frame_ret_ok_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
         cx RetQ cenv ret_ty ==>
-      stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
         cx lctx RetQ cenv (stmts_accesses [(NONE,tops)] ss)
         (stmts_env cenv lctx ret_ty ss)
         (stmts_env (gas_shadow_env T cenv) lctx ret_ty (MAP gas_shadow_stmt ss))

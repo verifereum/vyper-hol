@@ -2,9 +2,17 @@
 Theory bodyFullAbiDecodeCallerEntry
 Ancestors
   bodyFullAbiDecodeInterface abiBuiltinDecodeSetup
+  bodyFullHashKeccakFixed[qualified,ignore_grammar]
   exprSimAbiDecodeResources exprSimAbiDecodeInputBound
   exprSimAbiDecodeChildBounds exprSimAbiDecodeMinimumLayout abiDecoderLayoutBounds
   representationCleanPtr exprLoweringProps abiArgsLabelBoundary
+  compileAllocaProvenance abiBuiltinDecodeHeader abiDecoderIndexInit
+  abiBuiltinLengthGuard emitHelperProps compileEnv
+  unitShapeDefs venomExecProps venomInst rich_list list
+  bodyInvSplit linkedRawUnitShape runtimeUnitShapeMods ctorDeployShapeMods
+  compileUnit vyperCompiler bodyFullAbiDecodeBuiltinAnchor
+Libs
+  bodyFullAbiDecodeRuntimeLoopSyntaxLib
 
 val owned_decoder_state = ``\st s G tn.
   alloca_history fn s /\ lo <= s.vs_alloca_next /\
@@ -37,48 +45,6 @@ val owned_decoder_state = ``\st s G tn.
   output_id < st.cs_next_id /\ not_fresh_at st output /\
   origin.cs_next_var <= st.cs_next_var /\
   EVERY (\(aid:num,p:string,b:num,k:num,bytes:word8 list). not_fresh_at st p) live``;
-
-val guarded_decoder_pre = ``\start finish dst src opc base_op hi d write_start size s G tn.
-  opc = MLOAD /\ fn_has_code start finish fn /\ fn_inst_ids_distinct fn /\
-  local_ptrs_reserved ce start /\ (?H. V H) /\
-  w2n input_word+LENGTH input_bytes < dimword (:256) /\
-  (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at origin x) /\
-  (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at origin x) /\
-  ~s.vs_halted /\ s.vs_current_bb = start.cs_current_bb /\
-  s.vs_inst_idx = LENGTH start.cs_current_insts /\
-  eval_operand dst s = SOME (n2w d) /\
-  (?p. dst = Var p /\ ptr_covers G tn p s (write_start-d+size) /\
-       FLOOKUP G p = SOME (output_base,output_cap)) /\
-  base_op = Var input /\
-  (?off h. eval_operand src s = SOME (n2w off) /\
-     eval_operand hi s = SOME (n2w h) /\ off < dimword (:256) /\
-     h <= LENGTH input_bytes) /\ hi <> Lit 0w /\
-  op_prov G src = NONE /\ op_prov G hi = NONE /\
-  op_taint tn dst = {} /\ op_taint tn src = {} /\
-  op_taint tn base_op = {} /\ op_taint tn hi = {} /\
-  abi_decoder_operand_live start.cs_next_var dst /\
-  abi_decoder_operand_live start.cs_next_var src /\
-  abi_decoder_operand_live start.cs_next_var base_op /\
-  abi_decoder_operand_live start.cs_next_var hi /\
-  output_base <= d /\ d <= write_start /\ write_start+size <= output_base+output_cap /\
-  (w2n input_word+LENGTH input_bytes <= write_start \/
-    write_start+size <= w2n input_word) /\
-  EVERY (\(aid,p,b,k,bytes). aid < start.cs_next_id /\
-    (b+k <= write_start \/ write_start+size <= b)) live /\
-  EVERY (\(a,bytes). a+LENGTH bytes <= write_start \/ write_start+size <= a) protected /\
-  (^owned_decoder_state) start s G tn``;
-
-val guarded_to_buf_entry = ``\dst src opc base_op hi info env sf ty tv live protected start finish s G tn d.
-    abi_decoder_coherent ce env sf ty tv /\
-    info = type_to_abi_dec_info sf ce ty /\
-    (?off h. eval_operand src s = SOME (n2w off) /\
-       eval_operand hi s = SOME (n2w h) /\ off < dimword (:256) /\
-       h <= LENGTH input_bytes /\
-       ((?clamp. info = DecPrimWord clamp) ==>
-         off + abi_member_head_size (vyper_to_abi_type env ty) <= h)) /\
-    compile_abi_decode_to_buf dst src opc base_op hi info start = ((),finish) /\
-    (^guarded_decoder_pre) start finish dst src opc base_op hi d d
-      (type_memory_size tv) s G tn``;
 
 val caller_setup_pre = ``\data min_size max_size outsz st ready ops s G tn b data_var d.
   abi_builtin_decode_setup data min_size max_size outsz st = (ops,ready) /\
@@ -117,7 +83,7 @@ val caller_setup_success = ``\st ready ops s G tn b min_size max_size outsz t G'
     ~t.vs_halted /\ t.vs_current_bb = ready.cs_current_bb /\
     t.vs_inst_idx = LENGTH ready.cs_current_insts /\
     FST ops = Var output /\ FST (SND ops) = Var input /\
-    eval_operand (SND (SND ops)) t = SOME (n2w (LENGTH input_bytes)) /\
+    eval_operand (SND (SND ops)) t = SOME (n2w (b+32+LENGTH input_bytes)) /\
     min_size <= LENGTH input_bytes /\ LENGTH input_bytes <= max_size /\
     (\live protected input_word output_base output_cap output_id.
        (^owned_decoder_state) ready t G' tn')
@@ -129,9 +95,9 @@ val caller_setup_success = ``\st ready ops s G tn b min_size max_size outsz t G'
         d = s.vs_alloca_next) \/
      FLOOKUP s.vs_allocas (abi_builtin_decode_output_site st min_size max_size) =
        SOME (d,outsz)) /\
-    op_prov G' (SND (SND ops)) = NONE /\
+    abi_decode_end_operand G' tn' (FST (SND ops)) (SND (SND ops)) /\
+    (?ib isz. FLOOKUP G' input = SOME (ib,isz) /\ 0 < isz /\ ib + isz < 2 ** 254) /\
     op_taint tn' (FST ops) = {} /\ op_taint tn' (FST (SND ops)) = {} /\
-    op_taint tn' (SND (SND ops)) = {} /\
     abi_decoder_operand_live ready.cs_next_var (FST ops) /\
     abi_decoder_operand_live ready.cs_next_var (FST (SND ops)) /\
     abi_decoder_operand_live ready.cs_next_var (SND (SND ops)) /\
@@ -139,9 +105,67 @@ val caller_setup_success = ``\st ready ops s G tn b min_size max_size outsz t G'
       lookup_var x t = lookup_var x s /\ FLOOKUP G' x = FLOOKUP G x /\
       op_taint tn' (Var x) = op_taint tn (Var x))``;
 
-val caller_guarded_root_entry = ``\ready finish ops t G' tn' env sf ty tv outsz b st min_size max_size (s:venom_state) d.
+Theorem setup_addresses_not_retpc[local]:
+  abi_builtin_decode_setup data min_size max_size outsz st = (ops,ready) /\
+  fn_has_code st ready fn /\ retpc_shape_ok fn ==>
+  !x. FST (SND ops) = Var x \/ SND (SND ops) = Var x ==> ~retpc_var fn x
+Proof
+  strip_tac >> drule abi_builtin_decode_setup_trace >> strip_tac >>
+  `isPREFIX header_st.cs_current_insts ready.cs_current_insts` by
+    (drule abi_decode_alloc_buffer_inst_extends >> simp[inst_extends_def]) >>
+  qpat_x_assum `abi_builtin_decode_header _ _ _ _ = _` mp_tac >>
+  simp_tac bool_ss [abi_builtin_decode_header_def, comp_bind_def,
+    comp_ignore_bind_def, comp_return_def, LET_THM] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
+  rpt (pairarg_tac >> gvs[]) >>
+  imp_res_tac emitted_insts_emit_op >>
+  rename1 `abi_builtin_length_guard len min_size max_size end_st = ((),header_st)` >>
+  drule abi_builtin_length_guard_shape >> strip_tac >>
+  `!i. MEM i header_st.cs_current_insts ==> MEM i (fn_insts fn)` by
+    (rpt strip_tac >> irule fn_has_code_current_member >>
+     qexistsl_tac [`st`, `ready`] >> simp[] >>
+     metis_tac[IS_PREFIX_MEM]) >>
+  `!i x. MEM i header_st.cs_current_insts /\ MEM x i.inst_outputs /\
+    i.inst_opcode = ADD ==> ~retpc_var fn x` by
+    (
+rpt strip_tac >>
+     qpat_assum `retpc_shape_ok fn` (fn shape =>
+       mp_tac (Q.SPECL [`i`, `x`] (cj 3 (REWRITE_RULE [retpc_shape_ok_def] shape)))) >>
+qpat_assum `!i. MEM i header_st.cs_current_insts ==> MEM i (fn_insts fn)`
+       (drule_then mp_tac) >>
+     qpat_assum `MEM x i.inst_outputs` mp_tac >>
+     qpat_assum `retpc_var fn x` mp_tac >>
+     qpat_assum `i.inst_opcode = ADD` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> simp[]) >>
+  gvs[IS_PREFIX_APPEND] >>
+  rpt strip_tac >> gvs[] >>
+  first_x_assum irule >> simp[mk_inst_def, MEM_APPEND]
+QED
+
+Theorem abi_decode_caller_function_shape:
+  contract_inv mods exps ctx ce cx /\ MEM fn ctx.ctx_functions ==>
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) fn.fn_blocks) /\ retpc_shape_ok fn /\ opaque_use_ok fn
+Proof
+  strip_tac >>
+  qpat_x_assum `contract_inv _ _ _ _ _`
+    (mp_tac o REWRITE_RULE [contract_inv_def]) >>
+  strip_tac >> rename1 `ctx = u.cu_context` >>
+  `lowering_context_ok u.cu_context /\ o1_source_unit_ok u` by
+    (Cases_on `cx.in_deploy` >> gvs[] >-
+       metis_tac[lower_vyper_deploy_unit_raw_shape_mods,
+         lowered_deploy_unit_source_shape_mods] >>
+     metis_tac[lower_vyper_runtime_unit_raw_shape_mods,
+       lowered_runtime_unit_source_shape_mods]) >>
+  fs[lowering_context_ok_def, fn_labels_def, o1_source_unit_ok_def,
+     unit_shape_ok_def, fn_shape_ok_def, EVERY_MEM]
+QED
+
+val shared_guarded_to_buf_entry =
+  bodyFullAbiDecodeRuntimeLoopSyntaxLib.guarded_to_buf_entry;
+
+val caller_shared_root_entry = ``\ready finish ops t G' tn' env sf ty tv outsz b st min_size max_size d.
   (\live protected input output input_word output_base output_cap output_id.
-    (^guarded_to_buf_entry) (FST ops) (Lit 0w) MLOAD (FST (SND ops))
+    (^shared_guarded_to_buf_entry) (FST ops) (FST (SND ops)) MLOAD (Lit 0w)
       (SND (SND ops)) (type_to_abi_dec_info sf ce ty) env sf ty tv
       live protected ready finish t G' tn' output_base)
     [] [] (THE (case FST (SND ops) of Var x => SOME x | _ => NONE))
@@ -149,7 +173,7 @@ val caller_guarded_root_entry = ``\ready finish ops t G' tn' env sf ty tv outsz 
     (n2w (b+32)) d outsz
     (abi_builtin_decode_output_site st min_size max_size)``;
 
-Theorem abi_decode_caller_guarded_entry:
+Theorem abi_decode_caller_shared_entry:
   !finish.
   (^caller_setup_pre) data min_size max_size outsz st ready ops s G tn b data_var d /\
   (^caller_setup_success) st ready ops s G tn b min_size max_size outsz t G' tn' d /\
@@ -157,10 +181,11 @@ Theorem abi_decode_caller_guarded_entry:
   min_size = abi_static_size ce.ce_struct_fields ty /\
   outsz = type_memory_size tv /\
   fn_has_code ready finish fn /\
-  compile_abi_decode_to_buf (FST ops) (Lit 0w) MLOAD (FST (SND ops))
-    (SND (SND ops)) (type_to_abi_dec_info ce.ce_struct_fields ce ty) ready = ((),finish) ==>
-  (^caller_guarded_root_entry) ready finish ops t G' tn' env ce.ce_struct_fields ty tv
-    outsz b st min_size max_size s d
+  compile_abi_decode_to_buf (FST ops) (FST (SND ops)) MLOAD (Lit 0w)
+    (SND (SND ops)) (type_to_abi_dec_info ce.ce_struct_fields ce ty) ready = ((),finish) /\
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) fn.fn_blocks) /\ retpc_shape_ok fn ==>
+  (^caller_shared_root_entry) ready finish ops t G' tn' env ce.ce_struct_fields ty tv
+    outsz b st min_size max_size d
 Proof
   BETA_TAC >> rpt gen_tac >>
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
@@ -170,27 +195,66 @@ Proof
   drule abi_builtin_decode_setup_shape >> strip_tac >>
   `local_ptrs_reserved ce ready` by
     (irule local_ptrs_reserved_next_var >> qexists_tac `st` >> simp[]) >>
-  drule abi_builtin_decode_setup_bounded_operands >> strip_tac >>
-  asm_rewrite_tac [] >>
-  simp[NoAsms, venomStateTheory.eval_operand_def, ptrDisciplineTheory.op_prov_def,
-       ptrDisciplineTheory.op_taint_def,
-       abiDecoderReentryTheory.abi_decoder_operand_live_def] >>
-  asm_rewrite_tac [] >>
-  qpat_assum `outsz = type_memory_size tv` (fn th => rewrite_tac [GSYM th]) >>
-  `b+32 < dimword (:256)` by simp[] >>
-  `(b+32) MOD dimword (:256) = b+32` by simp[] >>
-  asm_rewrite_tac [] >>
-  conj_tac >- (qexistsl_tac [`0`, `LENGTH input_bytes`] >>
-    asm_rewrite_tac [] >> simp[NoAsms] >> strip_tac >>
-    drule_all abi_decode_scalar_member_head >> strip_tac >>
-    drule abi_decode_coherent_shape >>
-    simp[abiCallerAbiShapeTheory.abi_caller_abi_shape_def] >>
-    strip_tac >>
-    simp[abiDecodeRangesTheory.abi_member_head_size_def] >>
-    metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
-  conj_tac >- simp[] >>
-  conj_tac >- (qexistsl_tac [`0`, `LENGTH input_bytes`] >> simp[]) >>
-  conj_tac >- (qpat_assum `outsz = type_memory_size tv`
-    (fn th => rewrite_tac [GSYM th]) >> simp[arithmeticTheory.ADD_COMM]) >>
-  metis_tac[]
+  `b+32 < dimword (:256) /\
+    w2n (n2w (b+32):256 word) = b+32` by simp[] >>
+  qpat_assum `abi_decode_ptr_window G' tn' t input _ _`
+    (map_every assume_tac o CONJUNCTS o
+     REWRITE_RULE [abiDecodePtrMemberFrameTheory.abi_decode_ptr_window_def]) >>
+  qpat_x_assum `?ib isz. FLOOKUP G' input = SOME (ib,isz) /\ _`
+    (qx_choosel_then [`ib`, `isz`] (map_every assume_tac o CONJUNCTS)) >>
+  `ib <= b+32 /\ b+32+LENGTH input_bytes <= ib+isz` by
+    (qpat_x_assum `ptr_covers G' tn' input t (LENGTH input_bytes)` mp_tac >>
+     simp[bodyPtrDefsTheory.ptr_covers_def]) >>
+  `?hi. SND (SND ops) = Var hi` by
+    (qpat_assum `abi_decode_end_operand G' tn' (FST (SND ops)) (SND (SND ops))` mp_tac >>
+     qpat_assum `FST (SND ops) = Var input` (once_rewrite_tac o single) >>
+     qpat_assum `FLOOKUP G' input = SOME (ib,isz)` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     Cases_on `SND (SND ops)` >>
+     simp[abiDecodePtrMemberFrameTheory.abi_decode_end_operand_def,
+          ptrDisciplineTheory.op_prov_def]) >>
+  rename1 `SND (SND ops) = Var hi` >>
+  `~retpc_var fn input /\ ~retpc_var fn hi` by
+    (drule setup_addresses_not_retpc >>
+     disch_then (qspecl_then [`fn`] mp_tac) >> simp[] >>
+     metis_tac[]) >>
+  `!bb. MEM bb fn.fn_blocks /\ bb.bb_label = t.vs_current_bb ==>
+    lookup_block t.vs_current_bb fn.fn_blocks = SOME bb` by
+    (rpt strip_tac >> irule venomExecPropsTheory.MEM_lookup_block >> simp[]) >>
+  `!clamp. type_to_abi_dec_info ce.ce_struct_fields ce ty = DecPrimWord clamp ==>
+    abi_member_head_size (vyper_to_abi_type env ty) <= LENGTH input_bytes` by
+    (rpt strip_tac >>
+     drule_all abi_decode_scalar_member_head >> strip_tac >>
+     drule abi_decode_coherent_shape >>
+     simp[abiCallerAbiShapeTheory.abi_caller_abi_shape_def] >>
+     strip_tac >> simp[abiDecodeRangesTheory.abi_member_head_size_def] >>
+     metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
+  `ALL_DISTINCT (fn_labels fn)` by simp[fn_labels_def] >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp t` by
+    (qpat_assum `?H. V H`
+       (qx_choose_then `H0`
+         (fn th => qpat_assum `!H. V H ==> stmt_state_rel H ctx fn ce cx es t /\ _`
+           (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp o
+             CONJUNCT1 o C MATCH_MP th)))) >>
+  qpat_x_assum `outsz = type_memory_size tv` SUBST_ALL_TAC >>
+  qpat_x_assum `min_size = abi_static_size ce.ce_struct_fields ty` SUBST_ALL_TAC >>
+  drule_all abi_builtin_decode_ready_anchors_end >> strip_tac >>
+  `abi_decoder_operand_live ready.cs_next_var (Var input)` by
+    (qpat_assum `FST (SND ops) = Var input` (fn src =>
+       qpat_assum `abi_decoder_operand_live ready.cs_next_var (FST (SND ops))`
+         (ACCEPT_TAC o REWRITE_RULE [src]))) >>
+  asm_simp_tac (srw_ss()) [venomStateTheory.eval_operand_def] >>
+  conj_tac >-
+    (qexistsl_tac [`0`, `LENGTH input_bytes`] >>
+     asm_simp_tac (srw_ss()) [] >>
+     rpt conj_tac >> rpt strip_tac >> gvs[] >>
+     first_assum (drule_then ACCEPT_TAC)) >>
+  conj_tac >-
+    (qexistsl_tac [`b+32`, `b+32+LENGTH input_bytes`] >> fs[]) >>
+  rpt conj_tac
+  >~ [`abi_decoder_operand_live _ (Var input)`]
+  >- (qpat_assum `ready.cs_next_var = _` (fn counter =>
+       qpat_assum `abi_decoder_operand_live ready.cs_next_var (Var input)`
+         (ACCEPT_TAC o REWRITE_RULE [counter]))) >>
+  first_assum ACCEPT_TAC
 QED

@@ -24,7 +24,7 @@ Theorem bool_chain_default_msggas_step_concrete:
       (es with gas_obs := gas_explicit [T] s.vs_gas_readings ++ tail) =
       (INL (IntV (&w2n w)), es with gas_obs := tail)) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+       gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (s,G,tn) [T] (OK t,G1,tn1)) /\
     ~t.vs_halted /\ t.vs_current_bb = s.vs_current_bb /\
     t.vs_inst_idx = SUC s.vs_inst_idx /\ t.vs_gas_readings = readings /\
@@ -55,10 +55,10 @@ Proof
   reverse conj_tac
   >- simp[Abbr `u`, update_var_def, eval_operand_def, lookup_var_def, FLOOKUP_UPDATE] >>
   rpt strip_tac >>
-  `gas_origin_ptr_edge (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_origin_ptr_edge F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (s,G,tn) [T] (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
                    step_prov PG G i u, step_taint i s u tn)` by
-    (`gas_origin_ptr_edge (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (`gas_origin_ptr_edge F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (s,G,tn) (if i.inst_opcode = GAS then
                     [(func.fn_name,i.inst_id) IN gas_explicit_sites ctx shadow_ctx]
                   else [])

@@ -53,7 +53,7 @@ Theorem ricf_execution_write_address_same:
   o1_ctx_shape C /\ ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
   EVERY wf_ssa C.ctx_functions /\ EVERY ricf_param_order_ok C.ctx_functions /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
+  ptr_discipline F lo C vs /\ ~in_revert_forward fn s /\
   mem_write_ops inst = SOME ops /\ ops.iao_ofst = addr /\
   (!name. addr = Var name ==> ~retpc_var fn name) /\
   op_taint tn addr = {} /\ eval_operand addr s = SOME x /\
@@ -61,12 +61,13 @@ Theorem ricf_execution_write_address_same:
   eval_operand addr t = SOME x
 Proof
   strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `source_memory_write_ranges inst s <> []` by (strip_tac >> fs[]) >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+    inst.inst_opcode <> NOP` by
     (drule contextCodegenRelPropsTheory.source_memory_write_ranges_opcode_coverage >>
      strip_tac >> simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def]) >>
@@ -98,7 +99,7 @@ Theorem ricf_execution_write_address:
   o1_ctx_shape C /\ ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
   EVERY wf_ssa C.ctx_functions /\ EVERY ricf_param_order_ok C.ctx_functions /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
+  ptr_discipline F lo C vs /\ ~in_revert_forward fn s /\
   mem_write_ops inst = SOME ops /\ ops.iao_ofst = addr /\
   (!name. addr = Var name ==> ~retpc_var fn name) /\
   op_taint tn addr = {} /\ eval_operand addr s = SOME x /\
@@ -151,7 +152,7 @@ Theorem ricf_execution_map_write_ranges:
   o1_ctx_shape C /\ ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
   EVERY wf_ssa C.ctx_functions /\ EVERY ricf_param_order_ok C.ctx_functions /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
+  ptr_discipline F lo C vs /\ ~in_revert_forward fn s /\
   MEM (off,len) (source_memory_write_ranges inst s) /\
   (gam = ricf_site_triples sites \/
     ?j. j < LENGTH stk /\ gam = ricf_site_triples (EL j maps)) /\
@@ -162,11 +163,12 @@ Proof
   strip_tac >>
   `occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H` by
     fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     metis_tac[occ_frame_reachable_projection] >>
   `source_memory_write_ranges inst s <> []` by (strip_tac >> fs[]) >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+    inst.inst_opcode <> NOP` by
     (drule contextCodegenRelPropsTheory.source_memory_write_ranges_opcode_coverage >>
      strip_tac >> simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def]) >>
@@ -195,7 +197,7 @@ Theorem ricf_execution_current_phase_write_ranges:
   EVERY wf_function C.ctx_functions /\ EVERY wf_ssa C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  ptr_discipline F lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
   MEM (off,len) (source_memory_write_ranges inst s) /\
   (db,sb,sz) IN ricf_phase_ranges 0 ledger /\ k < sz ==>
   ~(off <= db+k /\ db+k < off+len) /\
@@ -226,11 +228,12 @@ Proof
     (fs[EVERY_MEM, wf_ssa_def, wf_function_def, fn_inst_ids_distinct_def,
        fn_insts_def, fn_insts_blocks_flat, MAP_FLAT, MAP_MAP_o,
        combinTheory.o_DEF] >> metis_tac[]) >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     metis_tac[occ_frame_reachable_projection] >>
   `source_memory_write_ranges inst s <> []` by (strip_tac >> fs[]) >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+    inst.inst_opcode <> NOP` by
     (drule contextCodegenRelPropsTheory.source_memory_write_ranges_opcode_coverage >>
      strip_tac >> simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def]) >>

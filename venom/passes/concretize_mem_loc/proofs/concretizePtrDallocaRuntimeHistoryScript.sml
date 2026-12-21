@@ -24,7 +24,7 @@ Theorem ptr_dalloca_historical_output_mask_static:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
   callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
@@ -210,6 +210,30 @@ Proof
 QED
 
 (* Assemble every local runtime premise at the actual matched departure. *)
+Theorem ptr_paired_stage_alloca_position:
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
+  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
+  ptr_stage_placements C' positions /\ MEM a.po_fn C.ctx_functions /\
+  MEM a.po_inst (fn_insts a.po_fn) /\ a.po_inst.inst_opcode = ALLOCA /\
+  ptr_paired_code R lp positions a.po_fn at.po_fn /\ ptr_paired_cursor lp a at ==>
+  ?p. FLOOKUP (lp a.po_fn) (Allocation a.po_inst.inst_id) = SOME p
+Proof
+  strip_tac >>
+  drule_all concretizePtrExecutedCoverageTheory.ptr_stage_alloca_mems >> strip_tac >>
+  `FLOOKUP positions (Allocation a.po_inst.inst_id) =
+    SOME (p,get_alloca_size a.po_fn (Allocation a.po_inst.inst_id))` by
+    (fs[concretizePtrStagePlacementsTheory.ptr_stage_placements_def] >>
+     qexists_tac `g` >> simp[] >>
+     drule lookup_function_MEM >> simp[]) >>
+  qexists_tac `p` >>
+  fs[ptr_paired_code_def, ptr_paired_cursor_def] >>
+  `MEM a.po_inst bb.bb_instructions` by
+    (gvs[concretizePtrPrefixLedgerTheory.ptr_ledger_block_alignment_def,
+         rich_listTheory.LENGTH_COUNT_LIST] >> irule EL_MEM >> simp[]) >>
+  qpat_assum `!bb inst. _ ==> FLOOKUP _ _ = OPTION_MAP _ _`
+    (drule_all_then mp_tac) >> gvs[]
+QED
+
 Theorem ptr_dalloca_historical_runtime_next_static:
   ptr_paired_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
@@ -217,7 +241,7 @@ Theorem ptr_dalloca_historical_runtime_next_static:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
   callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
@@ -309,13 +333,17 @@ Proof
   `~decode_stop a.po_prov a.po_taint a.po_fn a.po_state` by
     (qpat_assum `EVERY _ done` (mp_tac o REWRITE_RULE [EVERY_EL]) >>
      disch_then (qspec_then `q` mp_tac) >> gvs[]) >>
-  `frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+  `frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
      vs C a.po_stack a.po_params a.po_prov a.po_taint
      a.po_fn a.po_inst a.po_state` by
     (drule ptr_paired_prefix_transcript >> strip_tac >>
      drule ptr_structural_transcript_erasure >> strip_tac >>
      drule ptr_structural_trace_embedding >> strip_tac >>
      `EL q done < LENGTH h` by fs[concretizePtrEventEmbeddingTheory.ptr_event_embedding_def, EVERY_EL, EL_APPEND_EQN] >>
+     `EVERY (\obs. ~decode_stop obs.po_prov obs.po_taint obs.po_fn obs.po_state) (FRONT h)` by
+       (drule ptr_paired_prefix_memory >> strip_tac >>
+        drule ptr_paired_memory_departures >> strip_tac >>
+        qpat_assum `MAP _ done = FRONT h` (SUBST1_TAC o SYM) >> simp[EVERY_MAP]) >>
      drule_all ptr_structural_trace_source_while >> gvs[]) >>
   `taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
     (qpat_assum `(_ /\ ~decode_stop _ _ _ _) ==> _` (drule_all_then strip_assume_tac) >>
@@ -323,7 +351,7 @@ Proof
   `?P0. EVERY (fn_ptr_ok P0) C.ctx_functions` by
     (fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
   drule o1_ctx_shape_instructions_wf >> strip_tac >>
-  `frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
+  `frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
      a.po_fn a.po_inst a.po_state` by fs[ptr_observation_reachable_def] >>
   mp_tac (Q.INST [`P` |-> `P0`, `fn` |-> `a.po_fn`,
     `G` |-> `a.po_prov`, `PG` |-> `a.po_params`, `tn` |-> `a.po_taint`,
@@ -385,17 +413,11 @@ Proof
      simp[eval_operands_def]) >>
   drule ptr_paired_prefix_samples >> strip_tac >>
   `SUC q < LENGTH ht` by fs[ptr_paired_samples_def, ptr_sample_list_def] >>
-  `ptr_paired_cursor lp a t` by
+  `ptr_paired_code R lp positions a.po_fn t.po_fn /\ ptr_paired_cursor lp a t` by
     (mp_tac (Q.SPEC `ws` (Q.INST [`j` |-> `q`, `a` |-> `endpoint`,
        `local_positions` |-> `lp`, `vs0` |-> `vs`, `Ct` |-> `C'`]
        ptr_paired_prefix_alignment)) >>
      (impl_tac >- gvs[]) >> simp[EL_APPEND_EQN]) >>
-  `t.po_inst.inst_opcode <> NOP` by
-    (qpat_x_assum `ptr_paired_cursor lp a t` mp_tac >>
-     simp[ptr_paired_cursor_def] >> strip_tac >>
-     drule ptr_ledger_alignment_cursor >> strip_tac >>
-     first_x_assum (qspec_then `t.po_state.vs_inst_idx` mp_tac) >>
-     simp[] >> strip_tac >> gvs[]) >>
   `((a.po_inst.inst_opcode = ALLOCA /\ t.po_inst.inst_opcode = ASSIGN /\
       (?pos. t.po_inst.inst_operands = [Lit pos]) /\
       t.po_inst.inst_outputs = a.po_inst.inst_outputs) \/
@@ -403,10 +425,9 @@ Proof
     (Cases_on `a.po_inst.inst_opcode = ALLOCA`
      >- (`?out. a.po_inst.inst_outputs = [out]` by
            fs[inst_wf_def, LENGTH_EQ_NUM_compute] >>
-         qpat_x_assum `t.po_inst = concretize_inst_with_positions _ _` mp_tac >>
-         simp[concretize_inst_with_positions_def] >>
-         CASE_TAC >> strip_tac >>
-         gvs[mk_assign_inst_def, mk_nop_inst_def]) >>
+         drule ptr_paired_prefix_placements >> strip_tac >>
+         drule_all ptr_paired_stage_alloca_position >> strip_tac >>
+         gvs[concretize_inst_with_positions_def, mk_assign_inst_def]) >>
      gvs[concretize_positions_unchanged]) >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
@@ -432,7 +453,7 @@ Theorem ptr_dalloca_historical_runtime_next:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_run_state_ok vs /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
   callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\

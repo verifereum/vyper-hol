@@ -38,8 +38,8 @@ End
 Definition fmp_cov_def:
   fmp_cov D C C' vs vs' fmp eom stk' fn' t <=>
     (?stk PG G tn fn inst s sm lo t1 ts restored bb'.
-       frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-       frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+       frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+       frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
        ~s.vs_halted /\ inst.inst_opcode <> SETFMP /\
        (restored ==>
           MEM inst.inst_opcode [DALLOCA; INVOKE] \/
@@ -144,7 +144,7 @@ QED
 
 Theorem fmp_cov_target_labels:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' ==>
   ALL_DISTINCT (fn_labels fn')
@@ -171,8 +171,8 @@ QED
 
 Theorem fmp_cov_point_mem[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
   ~s.vs_halted /\ inst.inst_opcode <> SETFMP /\
   fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
     stk PG G tn fn s lo t ts /\
@@ -237,6 +237,9 @@ Proof
       Cases_on `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]`
       >- (PURE_REWRITE_TAC [lowered_mem_ok_def] >> disj2_tac >> disj1_tac >>
           simp[decodeAbortDefsTheory.decode_read_at_def] >> metis_tac[MEM]) >>
+      Cases_on `inst.inst_opcode = NOP`
+      >- simp[lowered_mem_ok_def, inst_mem_ranges_def, source_memory_read_ranges_def,
+              source_memory_write_ranges_def] >>
       irule fmp_cov_decode_quiet >>
       drule_all decodeStopReachTheory.decode_abort_window >> metis_tac[]) >>
   qpat_x_assum `!bb. lookup_block _ _ = _ ==> _` (drule_then assume_tac) >>
@@ -391,6 +394,9 @@ Proof
     metis_tac[active_inst_block_lookup] >>
   gvs[] >> irule fmp_cov_tail_mem >> metis_tac[]) >>
   `get_instruction bb' t.vs_inst_idx = SOME ti` by metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>
+  Cases_on `ti.inst_opcode = NOP`
+  >- simp[lowered_mem_ok_def, inst_mem_ranges_def, source_memory_read_ranges_def,
+          source_memory_write_ranges_def] >>
   mp_tac (Q.INST [`n` |-> `LENGTH (DROP t.vs_inst_idx bb'.bb_instructions)`, `s` |-> `t`,
       `bb` |-> `bb'`, `inst` |-> `ti`] decodeStopReachTheory.decode_pure_window) >>
   simp[] >> disch_then (mp_tac o CONJUNCT1) >> metis_tac[fmp_cov_decode_quiet]

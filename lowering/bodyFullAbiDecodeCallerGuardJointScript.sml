@@ -64,7 +64,7 @@ QED
 
 Theorem abi_decode_caller_guard_joint:
   abi_builtin_decode_setup data min_size max_size outsz st = (ops,ready) /\
-  fn_has_code st ready fn /\ fn_inst_ids_distinct fn /\
+  fn_has_code st ready fn /\ fn_has_code sb header_st fn /\ fn_inst_ids_distinct fn /\
   local_ptrs_reserved ce st /\ origin.cs_next_var <= st.cs_next_var /\
   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at origin x) /\
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at origin x) /\
@@ -94,7 +94,8 @@ Theorem abi_decode_caller_guard_joint:
    FLOOKUP s.vs_allocas (abi_builtin_decode_output_site st min_size max_size) =
      SOME (d,outsz)) /\
   emit_op MLOAD [data] st = (len,sa) /\
-  emit_op ADD [data;Lit 32w] sa = (src,sb) /\
+  st.cs_next_var <= sb.cs_next_var /\
+  abi_decoder_operand_live sb.cs_next_var hi /\
   abi_builtin_length_guard len min_size max_size sb = ((),header_st) /\
   ~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\
   u.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -114,7 +115,7 @@ Theorem abi_decode_caller_guard_joint:
     ghost_inv_at (DF H) lo delta ce cx es Gp tnp u /\
     ghost_kept_at lo ce es0 origin G0 tn0 s0 Gp tnp) ==>
   ?r Gh tnh.
-    (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    (!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (u,Gp,tnp) [] (r,Gh,tnh)) /\
     (!obs. fn_has_code sb header_st obs ==> gas_path ctx obs u 0 r) /\
     ((?v. r = Abort Revert_abort v) \/
@@ -127,6 +128,10 @@ Theorem abi_decode_caller_guard_joint:
        op_prov Gh len = NONE /\ op_taint tnh len = {} /\ op_taint tnh src = {} /\
        abi_decoder_operand_live header_st.cs_next_var len /\
        abi_decoder_operand_live header_st.cs_next_var src /\
+       abi_decoder_operand_live header_st.cs_next_var hi /\
+       eval_operand hi v = eval_operand hi u /\
+       op_prov Gh hi = op_prov Gp hi /\ op_taint tnh hi = op_taint tnp hi /\
+       op_prov Gh src = op_prov Gp src /\
        v.vs_memory = s.vs_memory /\ v.vs_allocas = s.vs_allocas /\
        v.vs_alloca_next = s.vs_alloca_next /\
        state_frame v = state_frame (s with vs_inst_idx := v.vs_inst_idx) /\
@@ -143,23 +148,7 @@ Proof
   `LENGTH input_bytes < dimword (:256)` by decide_tac >>
   drule_all abi_decode_caller_guard_runtime >>
   disch_then (fn th => map_every assume_tac (CONJUNCTS th)) >>
-  drule abi_builtin_decode_setup_trace >> strip_tac >>
-  `?buf. compile_alloc_buffer outsz header_st = (buf,ready)` by
-    (qpat_x_assum `abi_builtin_decode_header _ _ _ _ = _` mp_tac >>
-     simp[abi_builtin_decode_header_def, comp_bind_def, comp_ignore_bind_def,
-          comp_return_def] >> strip_tac >> gvs[]) >>
-  `cs_extends st sa /\ cs_extends sa sb /\ cs_extends header_st ready` by
-    (drule abi_builtin_alloc_buffer_shape >> strip_tac >>
-     rpt conj_tac >> irule cs_extends_same_block >>
-     metis_tac[emit_op_extends, same_blocks_def, IS_PREFIX_APPEND]) >>
   drule abi_builtin_length_guard_shape >> strip_tac >>
-  `cs_extends st sb` by metis_tac[cs_extends_trans] >>
-  `cs_extends sb header_st` by metis_tac[cs_extends_same_block] >>
-  `fn_has_code sb header_st fn` by metis_tac[fn_has_code_mid] >>
-  `st.cs_next_var <= sb.cs_next_var` by
-    (`sa.cs_next_var = st.cs_next_var + 1` by metis_tac[emitted_insts_emit_op] >>
-     `sb.cs_next_var = sa.cs_next_var + 1` by metis_tac[emitted_insts_emit_op] >>
-     decide_tac) >>
   `sb.cs_next_var <= header_st.cs_next_var` by
     (Cases_on `min_size = max_size` >> simp[]) >>
   `allocas_from lo u /\ lo <= u.vs_alloca_next` by
@@ -292,13 +281,24 @@ Resume abi_decode_caller_guard_joint[success]:
   `abi_decoder_operand_live header_st.cs_next_var len /\
    abi_decoder_operand_live header_st.cs_next_var src` by
     metis_tac[abi_decoder_operand_live_mono] >>
+  `abi_decoder_operand_live header_st.cs_next_var hi` by
+    metis_tac[abi_decoder_operand_live_mono] >>
+  `eval_operand hi v = eval_operand hi u /\
+   op_prov G' hi = op_prov Gp hi /\ op_taint tn' hi = op_taint tnp hi` by
+    (Cases_on `hi` >>
+     fs[abi_decoder_operand_live_def, abi_decoder_older_vars_def,
+        eval_operand_def, op_prov_def, op_taint_def, GSYM loweringStateRelDefsTheory.not_fresh_at_def]) >>
+  `op_prov G' src = op_prov Gp src` by
+    (qpat_assum `src = Var input` SUBST1_TAC >>
+     fs[abi_decoder_operand_live_def, abi_decoder_older_vars_def, op_prov_def,
+        GSYM loweringStateRelDefsTheory.not_fresh_at_def]) >>
   Q_TAC (C SUBGOAL_THEN ASSUME_TAC) `?p. src = Var p /\
     abi_decode_ptr_window G' tn' v p (n2w (b+32)) (LENGTH input_bytes)`
   >- (qexists_tac `input` >> asm_rewrite_tac[]) >>
   qpat_assum `min_size <= LENGTH input_bytes /\ _`
     (fn th => map_every assume_tac (CONJUNCTS th)) >>
   qexistsl [`OK v`,`G'`,`tn'`] >>
-  conj_tac >- (rpt strip_tac >> qpat_assum `!D. gas_origin_ptr_path _ _ _ _`
+  conj_tac >- (rpt strip_tac >> qpat_assum `!D. gas_origin_ptr_path F _ _ _ _`
     (qspec_then `DF H` mp_tac) >> qpat_assum `v = _` SUBST1_TAC >> simp[]) >>
   conj_tac >- first_assum ACCEPT_TAC >> disj2_tac >> qexists_tac `v` >>
   conj_tac >- REFL_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC
@@ -365,12 +365,12 @@ Resume abi_decode_caller_guard_joint[reject]:
      disch_then (assume_tac o CONJUNCT1) >> strip_tac >>
      qpat_x_assum `MEM i.inst_opcode _` mp_tac >>
      qpat_assum `i.inst_opcode = DALLOCA` (fn th => simp[NoAsms, th])) >>
-  drule_all run_inst_seq_origin_ptr_abort_lift >>
+  drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_origin_ptr_abort_lift) >>
   disch_then (qspecl_then [`explicit`, `PG`] strip_assume_tac) >>
   qabbrev_tac `rj = Abort Revert_abort (t with vs_inst_idx := j)` >>
   qabbrev_tac `rp = Abort Revert_abort
     (t with vs_inst_idx := LENGTH sb.cs_current_insts + LENGTH prefix)` >>
-  `!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+  `!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (u,Gp,tnp) [] (rj,G',tn')` by
     (rpt strip_tac >> irule gas_origin_ptr_path_from_no_dead >>
      qunabbrev_tac `rj` >> first_x_assum irule >> first_assum ACCEPT_TAC) >>
@@ -391,7 +391,7 @@ Resume abi_decode_caller_guard_joint[reject]:
      disch_then (qspec_then `ctx` mp_tac) >> simp[Abbr `rp`]) >>
   `gas_path ctx fn u 0 rj` by
     (qpat_assum `?H. V H` (qx_choose_then `h` assume_tac) >>
-     qpat_assum `!H. V H ==> gas_origin_ptr_path _ _ _ _`
+     qpat_assum `!H. V H ==> gas_origin_ptr_path F _ _ _ _`
        (qspec_then `h` mp_tac) >>
      impl_tac >- first_assum ACCEPT_TAC >>
      disch_then (mp_tac o cj 1 o MATCH_MP gas_origin_ptr_path_projections) >>

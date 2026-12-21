@@ -133,9 +133,9 @@ Theorem prefix_scalar_complete_shift_code:
     (?B. FINITE B /\ B SUBSET range_bytes [(d,32)] /\ DISJOINT B qt.t_mem /\
       (!mem. (!a. a IN B ==> mem_bytes_at a 1 mem = mem_bytes_at a 1 (actual with vs_inst_idx := LENGTH st'.cs_current_insts).vs_memory) ==>
         val_in_memory tv v d mem)) /\
-    ((!fuel. ptr_safe_run D lo fuel ctx func PG H qt (actual with vs_inst_idx := LENGTH st'.cs_current_insts)) ==>
-     !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial) /\
-    (!D'. inst_seq_ptr D' lo ctx func PG G tn (emitted_insts st st') initial H qt)
+    ((!fuel. ptr_safe_run F D lo fuel ctx func PG H qt (actual with vs_inst_idx := LENGTH st'.cs_current_insts)) ==>
+     !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial) /\
+    (!D'. inst_seq_ptr F D' lo ctx func PG G tn (emitted_insts st st') initial H qt)
 Proof
   strip_tac >>
   drule_all prefix_scalar_complete_shift >>
@@ -194,15 +194,15 @@ Theorem prefix_canonical_member_setup_complete_shift_code:
     qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
     (!x. not_fresh_at st x ==>
        FLOOKUP H x = FLOOKUP G x /\ op_taint qt (Var x) = op_taint tn (Var x)) /\
-    ((!fuel. ptr_safe_run D lo fuel ctx fn PG H qt (t with vs_inst_idx := LENGTH middle.cs_current_insts)) ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    ((!fuel. ptr_safe_run F D lo fuel ctx fn PG H qt (t with vs_inst_idx := LENGTH middle.cs_current_insts)) ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     alloca_inv (t with vs_inst_idx := LENGTH middle.cs_current_insts) /\ alloca_frontier_inv_from k ctx fn site (t with vs_inst_idx := LENGTH middle.cs_current_insts) /\
     ctor_actual_scratch fn ids scratch_base N (t with vs_inst_idx := LENGTH middle.cs_current_insts) /\
     scratch_base+N <= (t with vs_inst_idx := LENGTH middle.cs_current_insts).vs_alloca_next /\
     (t with vs_inst_idx := LENGTH middle.cs_current_insts).vs_outcomes = s.vs_outcomes /\ (t with vs_inst_idx := LENGTH middle.cs_current_insts).vs_tx_ctx = s.vs_tx_ctx /\
     (t with vs_inst_idx := LENGTH middle.cs_current_insts).vs_block_ctx = s.vs_block_ctx /\ (t with vs_inst_idx := LENGTH middle.cs_current_insts).vs_gas_readings = s.vs_gas_readings /\
     (t with vs_inst_idx := LENGTH middle.cs_current_insts).vs_code = s.vs_code /\
-    (!D'. inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts st middle) s H qt)
+    (!D'. inst_seq_ptr F D' lo ctx fn PG G tn (emitted_insts st middle) s H qt)
 Proof
   strip_tac >> drule_all prefix_canonical_member_setup_complete_shift >>
   disch_then (qspecl_then [`PG`,`D`] mp_tac) >> simp[LET_THM] >> strip_tac >>
@@ -268,9 +268,9 @@ val MshiftModeWithFmp = ``\frame_fmp checked tys tvs.
  qt.t_stor = tn.t_stor /\ qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
  (!x. not_fresh_at st x ==> FLOOKUP H x = FLOOKUP G x /\
                            op_taint qt (Var x) = op_taint tn (Var x)) /\
- ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt actual) ==>
-   !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn initial) /\
- (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK actual, H, qt)) /\
+ ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt actual) ==>
+   !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn initial) /\
+ (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK actual, H, qt)) /\
  (checked ==> gas_path_mem ctx func initial 0 (OK actual) /\ alloca_history func actual)``;
 val MshiftMode = rhs (concl ((BETA_CONV THENC PURE_REWRITE_CONV [tautLib.TAUT `((F ==> p) /\ q) <=> q`])
   ``(^MshiftModeWithFmp) F``));
@@ -382,9 +382,9 @@ val CshiftModeWithFmp = ``\frame_fmp checked ty tv.
  qt.t_stor = tn.t_stor /\ qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
  (!x. not_fresh_at st x ==> FLOOKUP H x = FLOOKUP G x /\
                            op_taint qt (Var x) = op_taint tn (Var x)) /\
- ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt actual) ==>
-   !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn initial) /\
- (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK actual, H, qt)) /\
+ ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt actual) ==>
+   !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn initial) /\
+ (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK actual, H, qt)) /\
  (checked ==> gas_path_mem ctx func initial 0 (OK actual) /\ alloca_history func actual)``;
 val CshiftMode = rhs (concl ((BETA_CONV THENC PURE_REWRITE_CONV [tautLib.TAUT `((F ==> p) /\ q) <=> q`])
   ``(^CshiftModeWithFmp) F``));
@@ -441,7 +441,7 @@ Proof
        metis_tac[] >>
      drule_all ctor_checked_word_sequence >>
      disch_then (qspec_then `ctx` strip_assume_tac) >> gvs[]) >>
-  `checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
+  `checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG)
       (initial, G, tn) []
       (OK (actual with vs_inst_idx := LENGTH st'.cs_current_insts), H, qt)` by
     (strip_tac >> rpt gen_tac >>
@@ -528,9 +528,9 @@ val HshiftModeWithFmp = ``\frame_fmp checked ctx func site ids D N limit_st tv v
  qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
  (!x. not_fresh_at st x ==> FLOOKUP H x = FLOOKUP G x /\
    op_taint qt (Var x) = op_taint tn (Var x)) /\
- ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt actual) ==>
-   !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn initial) /\
- (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK actual, H, qt)) /\
+ ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt actual) ==>
+   !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn initial) /\
+ (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK actual, H, qt)) /\
  (checked ==> gas_path_mem ctx func initial 0 (OK actual) /\ alloca_history func actual)``;
 
 Theorem prefix_members_complete_mode_cons_fmp:
@@ -581,7 +581,7 @@ Proof
      drule_all prefix_member_setup_shift_execution_frame >> simp[]) >>
   `checked ==> gas_path_mem ctx func initial 0 (OK prepared) /\
       alloca_history func prepared /\
-      !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
+      !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG)
         (initial, G, tn) [] (OK prepared, H, qt)` by
     (asm_x "child" kall_tac >> asm_x "tail" kall_tac >> strip_tac >>
      `sb + LENGTH (enc (Tuple (MAP (vyper_to_abi_type env) (pretys ++ ty::tys)))
@@ -608,7 +608,7 @@ Proof
           (qspec_then `i` mp_tac o REWRITE_RULE [EVERY_MEM]) >>
         Cases_on `i.inst_opcode = DALLOCA` >>
         simp[MEM_APPEND, abiDecoderVarSequenceTheory.abi_decoder_reentry_opcode_def]) >>
-     `!D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) []
+     `!D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (initial, G, tn) []
         (OK (t with vs_inst_idx := LENGTH middle.cs_current_insts), H, qt)` by
        (`EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
             i.inst_opcode <> GAS) (emitted_insts st middle)` by
@@ -842,9 +842,9 @@ Resume prefix_members_complete_mode_cons_fmp[support_and_ghost]:
     (strip_tac >> rpt gen_tac >>
      qpat_assum `checked ==> gas_path_mem ctx func initial 0 (OK prepared) /\ _` mp_tac >>
      qpat_assum `checked ==> !D explicit.
-       gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (prepared,_,_) _ _` mp_tac >>
+       gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (prepared,_,_) _ _` mp_tac >>
      qpat_assum `checked ==> !D explicit.
-       gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (after_head,_,_) _ _` mp_tac >>
+       gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (after_head,_,_) _ _` mp_tac >>
      qpat_assum `checked` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >>
      simp[] >> metis_tac[fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans]) >>

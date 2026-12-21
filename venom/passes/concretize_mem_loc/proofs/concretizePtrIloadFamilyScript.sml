@@ -15,7 +15,7 @@ Theorem ptr_paired_iload_prefix_normalize_static:
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
@@ -34,7 +34,7 @@ Theorem ptr_paired_iload_prefix_normalize_static:
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
                          (EL n h).po_fn (EL n h).po_state) done /\
-  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+  frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
   ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   a.po_inst.inst_opcode <> NOP /\
@@ -46,7 +46,7 @@ Theorem ptr_paired_iload_prefix_normalize_static:
       (h ++ delta) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
       tokens' registry' births' PT' TG' saved' entries'
       (H ++ snapshots) calls' ws' /\
-    z.po_inst.inst_opcode <> NOP /\
+    z.po_state.vs_inst_idx = zt.po_state.vs_inst_idx /\
     zt.po_inst = concretize_inst_with_positions (lp z.po_fn) z.po_inst
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>

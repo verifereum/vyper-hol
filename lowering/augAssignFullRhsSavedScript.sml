@@ -56,6 +56,7 @@ Theorem augassign_rhs_saved_outcome:
   gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es /\
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
+  ghost_sites_placed ctx G0 s0 /\
   (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s0 /\
@@ -69,7 +70,7 @@ Theorem augassign_rhs_saved_outcome:
   eval_operand old s0 = SOME word /\
   target_ptr_ok cenv (PlaceR p) place G0 tn0 s0 /\
   op_taint tn0 old = {} /\ op_prov G0 old = NONE ==>
-  gas_outcome_full_mods
+  gas_outcome_full_mods F
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx))
     (es,s0,G0,tn0)
@@ -80,6 +81,7 @@ Theorem augassign_rhs_saved_outcome:
       t.vs_inst_idx = LENGTH sb.cs_current_insts /\
       alloca_history func t /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+      ghost_sites_placed ctx G t /\
       s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       ptr_val_ok cx (post_value_type cenv e) v op G tn t /\
@@ -102,10 +104,10 @@ Theorem augassign_rhs_saved_outcome:
 Proof
   strip_tac >>
   `body_expr_full_ok_mods mods exps cx e` by metis_tac[] >>
-  `expr_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ty e es` by
     (drule_all body_expr_full_ok_mods_simulations >> simp[]) >>
-  qpat_x_assum `expr_sim_full_mods _ _ _ _ _ _`
+  qpat_x_assum `expr_sim_full_mods F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE
        [bodyFullPostsModsTheory.expr_sim_full_mods_widened,expr_sim_full_def]) >>
   disch_then drule_all >>

@@ -8,7 +8,7 @@ Ancestors
 
 Theorem source_saved_continuation[local]:
   o1_ctx_shape C /\
-  frame_reachable root C (f::stk) PG G tn fn ri s /\
+  frame_reachable F root C (f::stk) PG G tn fn ri s /\
   bind_outputs f.cf_inst.inst_outputs r.iret_values
     (adopt_return_fmp r (merge_callee_state f.cf_state se)) = SOME sb ==>
   ?i. active_inst f.cf_fn i (sb with vs_inst_idx := SUC f.cf_state.vs_inst_idx)
@@ -28,7 +28,7 @@ QED
 
 Theorem focus_fmp_cut_source_return:
   o1_ctx_shape C /\
-  frame_reachable root C (f::stk) PG G tn fn ri s /\
+  frame_reachable F root C (f::stk) PG G tn fn ri s /\
   active_inst fn ri s /\ ~s.vs_halted /\ ri.inst_opcode = RET /\
   s.vs_labels = t.vs_labels /\
   (!v. MEM (Var v) ri.inst_operands ==> IS_SOME (lookup_var v s)) /\

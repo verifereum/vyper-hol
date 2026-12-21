@@ -37,7 +37,7 @@ Theorem u2s_setup_exit_joint:
     SOME <|bb_label := u2s_label a 4; bb_instructions := u2s_final a (Var p) n|> ==>
   ?t G' tn'.
     (!H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G',tn')) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G',tn')) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       u2s_safe H ctx fn cenv cx es a (Var p) b sz inst sr t /\
       ghost_inv_at (DF H) lo d cenv cx es G' tn' t) /\
@@ -80,7 +80,7 @@ Resume u2s_setup_exit_joint[zero]:
       (qx_choose_then `tnf` strip_assume_tac)))) >>
   `num_to_dec_string 0 = "0"` by EVAL_TAC >>
   `!H. valid_horizon cx st0 H es.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK sf,Gf,tnf)` by
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK sf,Gf,tnf)` by
     (rpt strip_tac >>
      irule gas_origin_ptr_path_trans >>
      qexistsl_tac [`Gc`, `sc`, `tnc`] >> simp[] >>

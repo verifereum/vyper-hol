@@ -311,7 +311,7 @@ Proof
   `mem_word_at b s.vs_memory = n2w (LENGTH bs)` by
     gvs[venomStateTheory.mload_def, valueEncodingDefsTheory.mem_word_at_def] >>
   `b < dimword (:256)` by decide_tac >>
-  drule_all hash_data_prefix_run >> metis_tac[]
+  drule_all (SIMP_RULE bool_ss [] (Q.SPEC `F` hash_data_prefix_run)) >> metis_tac[]
 QED
 
 Theorem raw_log_mstore_frame:

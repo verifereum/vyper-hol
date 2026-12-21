@@ -89,7 +89,7 @@ Theorem word_scale_sequence_checked:
   local_ptrs_reserved cenv sc /\ sc.cs_next_var <= sa.cs_next_var /\
   (!p sz. cenv.ce_return_buf = SOME (PtrVar (Var p) sz) ==> not_fresh_at sc p) /\
   (!p sz. cenv.ce_return_pc = SOME (PtrVar (Var p) sz) ==> not_fresh_at sc p) ==>
-  ?HG th. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s HG th /\
+  ?HG th. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s HG th /\
     (!t. run_inst_seq (emitted_insts sa sb) s = OK t ==>
       (!x. x IN {z | v = Var z} UNION
         set (FLAT (MAP (\i. i.inst_outputs) (emitted_insts sa sb))) ==>
@@ -155,7 +155,7 @@ Theorem word_scale_emitted_checked:
   local_ptrs_reserved cenv sc /\ sc.cs_next_var <= sa.cs_next_var /\
   (!p sz. cenv.ce_return_buf = SOME (PtrVar (Var p) sz) ==> not_fresh_at sc p) /\
   (!p sz. cenv.ce_return_pc = SOME (PtrVar (Var p) sz) ==> not_fresh_at sc p) ==>
-  ?HG th. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s HG th /\
+  ?HG th. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s HG th /\
     (!t. run_inst_seq (emitted_insts sa sb) s = OK t ==>
       allocas_from lo t /\ ghost_inv H d cenv cx es HG th t /\
       ghost_kept cenv e0 sc G0 tn0 s0 HG th /\
@@ -209,7 +209,7 @@ Theorem word_scale_counted_normal_post:
   local_ptrs_reserved cenv sc /\ sc.cs_next_var <= sa.cs_next_var /\
   (!p sz. cenv.ce_return_buf = SOME (PtrVar (Var p) sz) ==> not_fresh_at sc p) /\
   (!p sz. cenv.ce_return_pc = SOME (PtrVar (Var p) sz) ==> not_fresh_at sc p) ==>
-  ?HG th. gas_path_ptr D lo ctx fn PG G tn s 0 HG th
+  ?HG th. gas_path_ptr F D lo ctx fn PG G tn s 0 HG th
       (OK (t with vs_inst_idx := s.vs_inst_idx + (if m = 1 then 0 else 6))) /\
     allocas_from lo t /\ ghost_inv H d cenv cx es HG th t /\
     ghost_kept cenv e0 sc G0 tn0 s0 HG th /\
@@ -239,7 +239,7 @@ Theorem word_scale_counted_abort:
   local_ptrs_reserved cenv sc /\ sc.cs_next_var <= sa.cs_next_var /\
   (!p sz. cenv.ce_return_buf = SOME (PtrVar (Var p) sz) ==> not_fresh_at sc p) /\
   (!p sz. cenv.ce_return_pc = SOME (PtrVar (Var p) sz) ==> not_fresh_at sc p) ==>
-  ?n j HG th. gas_path_ptr D lo ctx fn PG G tn s n HG th
+  ?n j HG th. gas_path_ptr F D lo ctx fn PG G tn s n HG th
     (Abort a (t with vs_inst_idx := j))
 Proof
   strip_tac >> Cases_on `m = 1`

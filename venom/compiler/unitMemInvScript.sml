@@ -243,6 +243,42 @@ Proof
   metis_tac[bounded_inst_mem_reads_disjoint]
 QED
 
+Theorem disjoint_ranges_lowered_mem_ok:
+  source_memory_reads_disjoint cp inst s /\
+  context_source_memory_writes_disjoint cp inst s /\
+  (!i. eom <= i /\ i < fmp ==>
+       ?r. MEM r cp.cp_regions /\ r.sr_spill_base <= i /\ i < r.sr_spill_end) /\
+  (fmp = 0 \/ eom < fmp) ==>
+  lowered_mem_ok eom fmp ctx fn inst s
+Proof
+  strip_tac >>
+  `EVERY (\(off,len). len = 0 \/
+      !r. MEM r cp.cp_regions ==>
+          off + len <= r.sr_spill_base \/ r.sr_spill_end <= off \/
+          r.sr_spill_end <= r.sr_spill_base) (inst_mem_ranges inst s)` by
+    fs[inst_mem_ranges_def, source_memory_reads_disjoint_def,
+       context_source_memory_writes_disjoint_def] >>
+  PURE_REWRITE_TAC[lowered_mem_ok_def] >>
+  disj2_tac >> disj2_tac >>
+  simp[EVERY_MEM, FORALL_PROD] >> rpt strip_tac >>
+  rename1 `MEM (off,len) (inst_mem_ranges inst s)` >>
+  CCONTR_TAC >>
+  `eom <= MAX off eom /\ MAX off eom < fmp /\
+   off <= MAX off eom /\ MAX off eom < off + len` by
+    (Cases_on `off < eom` >> fs[MAX_DEF] >> decide_tac) >>
+  `?r. MEM r cp.cp_regions /\ r.sr_spill_base <= MAX off eom /\
+       MAX off eom < r.sr_spill_end` by
+    (qpat_x_assum `!i. _ ==> ?r. _` irule >> simp[]) >>
+  qpat_x_assum `EVERY _ (inst_mem_ranges inst s)`
+    (mp_tac o SIMP_RULE (srw_ss()) [EVERY_MEM, FORALL_PROD]) >>
+  disch_then (qspecl_then [`off`, `len`] mp_tac) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  strip_tac >- decide_tac >>
+  qpat_x_assum `!reg. MEM reg cp.cp_regions ==> _` (qspec_then `r` mp_tac) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  decide_tac
+QED
+
 Triviality decode_read_at_no_writes:
   decode_read_at fn inst s ==> source_memory_write_ranges inst s = []
 Proof

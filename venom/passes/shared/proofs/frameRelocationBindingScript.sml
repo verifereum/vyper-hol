@@ -178,7 +178,8 @@ Triviality joint_decode_suffix_step:
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   Q.SUBGOAL_THEN `(MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] \/
-       pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
+       pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
+       inst.inst_opcode = NOP) /\
       (!t. step_inst_base inst s = OK t ==>
         ?n. pure_decode_run (TAKE n (DROP (SUC s.vs_inst_idx) bb.bb_instructions))
             (t with vs_inst_idx := SUC s.vs_inst_idx))` assume_tac
@@ -320,7 +321,7 @@ QED
 (* Observed bytes below the dynamic region lie in a live cache. *)
 Theorem joint_observed_read_cached_upto:
   joint_trace vs0 C q0 es qs q /\ vs0.vs_allocas = FEMPTY /\
-  ptr_discipline_upto lo ncut C vs0 /\ gas_cut ncut vs0 (joint_state q) /\ (ctx_has_dalloca C ==> a < w2n vs0.vs_initial_fmp) /\ j <= LENGTH es /\
+  ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 (joint_state q) /\ (ctx_has_dalloca C ==> a < w2n vs0.vs_initial_fmp) /\ j <= LENGTH es /\
   joint_observed_read (EL j (q0::qs)) a /\ lo <= a ==>
   ?d owner aid b sz. activation_cache (EL j (q0::qs)) d owner aid (b,sz) /\
     b <= a /\ a < b + sz
@@ -339,7 +340,7 @@ QED
 
 Theorem joint_observed_read_cached:
   joint_trace vs0 C q0 es qs q /\ vs0.vs_allocas = FEMPTY /\
-  ptr_discipline lo C vs0 /\ (ctx_has_dalloca C ==> a < w2n vs0.vs_initial_fmp) /\ j <= LENGTH es /\
+  ptr_discipline F lo C vs0 /\ (ctx_has_dalloca C ==> a < w2n vs0.vs_initial_fmp) /\ j <= LENGTH es /\
   joint_observed_read (EL j (q0::qs)) a /\ lo <= a ==>
   ?d owner aid b sz. activation_cache (EL j (q0::qs)) d owner aid (b,sz) /\
     b <= a /\ a < b + sz
@@ -367,7 +368,7 @@ QED
    initial free memory pointer. *)
 Theorem joint_cache_below_initial_fmp_upto:
   joint_trace vs0 C q0 es qs q /\ EVERY wf_function C.ctx_functions /\
-  ptr_discipline_upto lo ncut C vs0 /\ gas_cut ncut vs0 (joint_state q) /\ ctx_has_dalloca C /\ k <= LENGTH es /\
+  ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 (joint_state q) /\ ctx_has_dalloca C /\ k <= LENGTH es /\
   activation_cache (EL k (q0::qs)) d owner aid (b,sz) ==>
   b + sz <= w2n vs0.vs_initial_fmp
 Proof
@@ -379,7 +380,7 @@ QED
 
 Theorem joint_cache_below_initial_fmp:
   joint_trace vs0 C q0 es qs q /\ EVERY wf_function C.ctx_functions /\
-  ptr_discipline lo C vs0 /\ ctx_has_dalloca C /\ k <= LENGTH es /\
+  ptr_discipline F lo C vs0 /\ ctx_has_dalloca C /\ k <= LENGTH es /\
   activation_cache (EL k (q0::qs)) d owner aid (b,sz) ==>
   b + sz <= w2n vs0.vs_initial_fmp
 Proof

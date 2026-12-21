@@ -98,7 +98,7 @@ Resume raw_log_expr_sim_prefix[topics]:
       irule storage_trace_frame_ignore_bind >>
       simp[storage_trace_frame_state_updates, storage_trace_frame_return]) >>
   reverse conj_tac
-  >- (goal_assum (drule_at (Pat `gas_outcome_full _ _ _ _ _ _ _ _`)) >>
+  >- (goal_assum (drule_at (Pat `gas_outcome_full F _ _ _ _ _ _ _ _`)) >>
       BETA_TAC >> simp[] >> conj_tac
       >- suspend "data" >>
       rpt gen_tac >> Cases_on `res` >> simp[expr_exit_def]) >>
@@ -114,7 +114,7 @@ Resume raw_log_expr_sim_prefix[data]:
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace)
      mid.storage_trace` by fs[storage_trace_domain_def] >>
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
-    gas_origin_ptr_path _ _ _ _ /\ _`
+    gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then strip_assume_tac)) >>
   `expr_body_pre cenv cx env data mid` by
     (irule bodyRawLogArgPreTheory.expr_body_pre_raw_log_arg >>
@@ -139,7 +139,7 @@ Resume raw_log_expr_sim_prefix[data]:
      irule body_const_cells_agree_exprs >>
      qpat_assum `!tail. eval_exprs _ _ _ = _` (qspec_then `[]` (irule_at Any)) >>
      simp[body_const_cells_agree_state_updates]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type data) data mid /\
    expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type data) data mid` by

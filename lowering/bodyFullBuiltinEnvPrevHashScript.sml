@@ -7,7 +7,7 @@ Ancestors
   exprSimWordArgs loweringPosts finite_map exprSimMemDefs bodyPtrDefs vyperStorageBackend
   bodyFullExprGeneric bodyFullGhostFrame bodyFullPreds bodySimFull
   gasOutcomeFullCompose gasOutcomeInitialDomainMods
-  fragGasSeqPtr builtinProps exprSimProps exprSimSource
+  fragGasSeqPtr gasOriginGhostSitePlacement builtinProps exprSimProps exprSimSource
   exprSimHypsDefs exprLowering exprLoweringProps emitHelperProps emitHelper
   vyperTypeBuiltins vyperTypeSystem vyperAST vyperInterpreter vyperContext
   venomExecSemantics venomInst venomState compileEnv list rich_list
@@ -17,7 +17,7 @@ Ancestors
 val _ = Parse.hide "body";
 
 Theorem env_prevhash_value_full[local]:
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (Builtin (env_item_type PrevHash) (Env PrevHash) []) es
 Proof
   rw[expr_sim_full_def] >>
@@ -57,7 +57,7 @@ Proof
   gen_tac >> strip_tac >>
   `stmt_state_rel H ctx func cenv cx es s0 /\
    ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0` by metis_tac[] >>
-  `inst_seq_ptr (DF H) lo ctx func PG G0 tn0 (emitted_insts sa sb) s0 G' tn' /\
+  `inst_seq_ptr F (DF H) lo ctx func PG G0 tn0 (emitted_insts sa sb) s0 G' tn' /\
    ghost_inv_at (DF H) lo d cenv cx es G' tn'
      (t with vs_inst_idx := LENGTH sb.cs_current_insts)` by metis_tac[] >>
   conj_tac
@@ -86,6 +86,12 @@ Proof
   drule_all compile_prevhash_frame >> strip_tac >>
   `alloca_inv s0` by metis_tac[stmt_state_rel_local_ptrs_alloca] >>
   `EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa sb)` by fs[EVERY_MEM] >>
+  `ghost_sites_placed ctx G' t` by
+    (irule inst_seq_ptr_ghost_sites_placed >>
+     qpat_assum `inst_seq_ptr F (DF H) lo ctx func PG G0 tn0 (emitted_insts sa sb) s0 G' tn'`
+       (irule_at Any) >>
+     simp[] >> fs[EVERY_MEM] >>
+     rpt strip_tac >> res_tac >> gvs[]) >>
   drule_all alloca_history_run_inst_seq >> strip_tac >>
   `stmt_state_rel H ctx func cenv cx es t` by
     (qpat_assum `t = s0 with vs_vars := _` (fn th => once_rewrite_tac[th]) >>
@@ -125,9 +131,9 @@ Theorem env_prevhash_sim_full:
      module_body_inv mods cenv.ce_module tops cenv cx) /\
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Builtin a bt args) es ==>
-    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin a bt args) es /\
-    expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin a bt args) es
 Proof
   rpt gen_tac >> strip_tac >> gvs[] >>

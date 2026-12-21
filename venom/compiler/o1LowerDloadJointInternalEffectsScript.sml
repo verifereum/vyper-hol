@@ -85,7 +85,7 @@ QED
 
 Theorem ld_joint_istore_operands[local]:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
   inst.inst_opcode = ISTORE /\ inst.inst_operands = [p;vop] /\
   eval_operand p s = SOME x /\ eval_operand vop s = SOME v ==>
@@ -93,11 +93,12 @@ Theorem ld_joint_istore_operands[local]:
     word_agree_except (op_taint tn vop) v w /\ op_prov G p = NONE
 Proof
   strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
   `taint_ok fn tn inst s` by (
     `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-     ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+     ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+     inst.inst_opcode <> NOP` by
       gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >>
     metis_tac[ptr_discipline_upto_nonwindow]) >>
@@ -139,7 +140,7 @@ QED
 
 Theorem ld_joint_istore_step[local]:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
   inst.inst_opcode = ISTORE /\ step_inst fuel C inst s = OK s1 ==>
   ?t1. step_inst fuel C' inst t = OK t1 /\
@@ -163,11 +164,12 @@ Proof
    ld_memory_agree sites lo tn.t_mem s.vs_memory t.vs_memory /\
    ld_joint_geometry sites X lo (a::MAP (\u. u.of_owner) U)` by
     fs[ld_joint_boundary_def] >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
   `access_ok lo G fn inst s` by
     (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+      inst.inst_opcode <> NOP` by
        fs[decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >>
      drule_all_then strip_assume_tac o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
@@ -205,14 +207,14 @@ QED
 
 Theorem ld_joint_log_scalar[local]:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
   inst.inst_opcode = LOG /\ inst.inst_operands = Lit tc :: REVERSE (p::sz::tops) /\
   MEM op (sz::tops) ==>
   eval_operand op s = eval_operand op t
 Proof
   rpt gen_tac >> disch_tac >> gns[] >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by metis_tac[ptr_discipline_upto_fn_ptr_ok] >>
   `MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn` by
@@ -242,7 +244,8 @@ Proof
      Cases_on `op_prov H op` >> simp[occurrence_param_ok_def]) >>
   `taint_ok fn tn inst s` by (
     `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-     ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+     ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+     inst.inst_opcode <> NOP` by
       gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >>
     metis_tac[ptr_discipline_upto_nonwindow]) >>
@@ -257,7 +260,7 @@ QED
 
 Theorem ld_joint_log_read[local]:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
   inst.inst_opcode = LOG /\ inst.inst_operands = Lit tc :: REVERSE (p::sz::tops) /\
   LENGTH tops = w2n tc /\ eval_operand p s = SOME x /\
@@ -273,18 +276,20 @@ Proof
   `eval_operands tops s = eval_operands tops t` by
     (irule eval_operands_agree >> metis_tac[MEM]) >>
   `eval_operands tops t = SOME topics` by metis_tac[] >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
   `~decode_stop G tn fn s` by
     (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+      inst.inst_opcode <> NOP` by
        fs[decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >>
      drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
      simp[]) >>
   `taint_ok fn tn inst s` by
     (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+      inst.inst_opcode <> NOP` by
        fs[decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >>
      drule_all_then strip_assume_tac o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
@@ -330,7 +335,7 @@ QED
 
 Theorem ld_joint_log_step[local]:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
   inst.inst_opcode = LOG /\ step_inst fuel C inst s = OK s1 ==>
   ?t1. step_inst fuel C' inst t = OK t1 /\
@@ -387,7 +392,7 @@ QED
 
 Theorem ld_joint_internal_effect_next:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ o1_ctx_shape C /\
   active_inst fn inst s /\ ~in_revert_forward fn s /\
   MEM inst.inst_opcode [ISTORE; LOG] /\ step_inst fuel C inst s = OK s1 /\

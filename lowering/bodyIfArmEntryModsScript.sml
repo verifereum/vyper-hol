@@ -5,7 +5,8 @@ Ancestors
   bodyInvSplit bodyMemoryDefs bodyPtrDefs compileEnv contextRawReachable
   exprLoweringProps freshWrites loweringPosts loweringStateRelDefs
   stmtSimDefs stmtSimIfProps stmtSimProps fragGasEmitCtrl gasExplicitSites
-  allocaHistory fragExec gasShadow list ptrDiscipline vyperStorageFootprint vyperStorageTrace
+  allocaHistory fragExec gasShadow list ptrDiscipline ghostSitePlacement
+  vyperStorageFootprint vyperStorageTrace
   vyperInterpreter vyperState venomExecSemantics venomInst venomState finite_map
 
 Theorem if_arm_entry_run_mods:
@@ -14,7 +15,7 @@ Theorem if_arm_entry_run_mods:
   mid.gas_obs = [] /\
   (!tail. bind (eval_expr cx e) (read_result cx) (es with gas_obs := gs ++ tail) =
        (INL (BoolV b), mid with gas_obs := tail)) /\
-  stmt_frag_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ cenv
+  stmt_frag_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ cenv
     (bodyPtrDefs$stmts_accesses cenv.ce_modules (if b then yes else no)) (stmts_env cenv lctx ty (if b then yes else no))
     (stmts_env (gas_shadow_env T cenv) lctx ty
        (if b then MAP gas_shadow_stmt yes else MAP gas_shadow_stmt no))
@@ -45,14 +46,15 @@ Theorem if_arm_entry_run_mods:
   (!H. valid_horizon cx st0 H mid.storage_trace ==>
     expr_post_mods H ctx func cenv cx e es sa cond s0 mid (BoolV b) op t /\
     t.vs_current_bb = cond.cs_current_bb /\ t.vs_inst_idx = LENGTH cond.cs_current_insts /\
+    ghost_sites_placed ctx G1 t /\
     alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
     s0.vs_alloca_next <= t.vs_alloca_next /\
     ghost_inv_at_mods (DF H) lo d cenv cx mid G1 tn1 t /\
     ptr_val_ok cx (post_value_type cenv e) (BoolV b) op G1 tn1 t) ==>
   (
-    (!H. gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (!H. gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (t,G1,tn1) [] (OK (jump_to (if b then tl else el) t),G1,tn1)) /\
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (eval_stmts cx (if b then yes else no)) ((mid with scopes := FEMPTY :: mid.scopes),(jump_to (if b then tl else el) t),G1,tn1)
       (\H res ee G tn v. ?cb.
         stmt_lands lctx last res v /\ ~v.vs_halted /\
@@ -60,6 +62,7 @@ Theorem if_arm_entry_run_mods:
         cenv_top_ext cenv cb ee.scopes /\ stmt_state_rel H ctx func cb cx ee v /\
         immutable_frame_mods func cb cx ee v /\ storage_well_formed_on cx ee (FST H) /\
         return_buf_frame d cb last v /\ alloca_history func v /\ return_buf_sep d cb ee v /\
+        ghost_sites_placed ctx G v /\
         (ctx_has_dalloca ctx ==> allocas_below_fmp v) /\
           (jump_to (if b then tl else el) t).vs_alloca_next <= v.vs_alloca_next /\
         ghost_inv_at_mods (DF H) lo d cb cx ee G tn v /\
@@ -96,12 +99,12 @@ Proof
      simp[valueEncodingTheory.val_to_w256_def]) >>
   `op_taint tn1 op = {} /\ allocas_from lo t` by
     fs[ptr_val_ok_def, ghost_inv_at_mods_def] >>
-  `!H. gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `!H. gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (t,G1,tn1) [] (OK (jump_to (if b then tl else el) t),G1,tn1)` by
     (gen_tac >> irule emit_jnz_origin_ptr >> simp[] >>
      qexistsl_tac [`op`, `pre`, `post`] >> simp[]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  qpat_x_assum `stmt_frag_full_mods _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `stmt_frag_full_mods F _ _ _ _ _ _ _ _ _ _` mp_tac >>
   rewrite_tac[stmt_frag_full_mods_def] >>
   disch_then (qspecl_then [`st0`, `entry`, `last`, `sentry`, `slast`,
     `jump_to (if b then tl else el) t`, `G1`, `tn1`, `cenvb`] mp_tac) >>
@@ -114,7 +117,7 @@ Theorem if_entry_headroom:
   (ctx_has_dalloca ctx ==> !bb. MEM bb func.fn_blocks ==>
       phi_prefix_length bb.bb_instructions = 0) /\
   (!fn inst s. frag_reachable ctx func t fn inst s ==> dalloca_fmp_headroom inst s) /\
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t,G,tn) marks (OK u,G',tn') ==>
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (t,G,tn) marks (OK u,G',tn') ==>
   !fn inst s. frag_reachable ctx func u fn inst s ==> dalloca_fmp_headroom inst s
 Proof
   strip_tac >> Cases_on `ctx_has_dalloca ctx`
@@ -182,7 +185,7 @@ Resume if_arm_entry_run_mods[inputs]:
   `!fn inst s. frag_reachable ctx func (jump_to (if b then tl else el) t) fn inst s ==>
                  dalloca_fmp_headroom inst s` by
     (rpt gen_tac >> disch_tac >> irule if_entry_headroom >>
-     qpat_assum `!H. gas_origin_ptr_path _ _ _ _` (qspec_then `H0` assume_tac) >>
+     qpat_assum `!H. gas_origin_ptr_path F _ _ _ _` (qspec_then `H0` assume_tac) >>
      goal_assum (drule_at Any) >> simp[] >> qexists_tac `fn` >> simp[] >>
      first_assum ACCEPT_TAC) >>
   `alloca_history func (jump_to (if b then tl else el) t)` by
@@ -197,6 +200,8 @@ Resume if_arm_entry_run_mods[inputs]:
     (drule_all if_branch_admissible >> simp[]) >>
   `(allocas_below_fmp (jump_to (if b then tl else el) t) <=> allocas_below_fmp t)` by
     simp[allocas_below_fmp_def, jump_to_def] >>
+  `ghost_sites_placed ctx G1 (jump_to (if b then tl else el) t)` by
+    (irule ghost_sites_placed_mono >> qexists_tac `t` >> simp[jump_to_def]) >>
   simp[return_buf_sep_push, return_buf_sep_jump, ret_pc_ok_jump_to,
        return_buf_frame_jump_to, block_is_terminated_def] >>
   conj_tac

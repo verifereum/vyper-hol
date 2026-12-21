@@ -265,7 +265,7 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qhdtm_x_assum `inl_site_boundary_projected`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
-  `frame_reachable vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
+  `frame_reachable F vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
   `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
   Cases_on `fs` >- fs[inl_site_frame_position_def, INJ_I] >>
   fs[inl_site_frame_position_def, INJ_DEF, stringTheory.STRCAT_11] >>
@@ -302,7 +302,7 @@ Proof
   qhdtm_assum `inl_site_boundary_projected`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
   `f.if_state = s` by fs[inl_frame_projection_def] >>
-  `frame_reachable vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
+  `frame_reachable F vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
   `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
   `wf_function f.if_fn /\ active_inst f.if_fn i f.if_state` by
     (drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
@@ -528,7 +528,7 @@ Triviality inl_boundary_close_restore:
   EVERY (\g. inl_available g.if_var g.if_state a.ia_state) (f::fs) /\
   inl_available f.if_var s a.ia_state /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
-  inliner_site_fresh C ist /\ wf_function fn /\ canonical_param_prefix fn /\
+  inliner_site_fresh C ist /\ wf_function fn /\ param_layout_ok fn /\
   extend_restore_ok fn.fn_blocks ob k mids cb r /\
   (EL k ob.bb_instructions).inst_outputs = [v] /\
   removed = pointer_derived_vars fn {v} /\
@@ -587,13 +587,13 @@ QED
 Theorem inl_boundary_stopped_segment:
   !pre q qe. joint_segment C q pre qe /\
     (case q of JointConfig stk PG G tn fn i s oms om hs h =>
-      frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
+      frame_reachable_while F (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
         vs C stk PG G tn fn i s) /\
     (!k. k < LENGTH pre ==>
       case EL k (q::MAP SND pre) of JointConfig stk PG G tn fn i s oms om hs h =>
         ~cut_safe_decode_stop G tn fn s) ==>
     case qe of JointConfig stk PG G tn fn i s oms om hs h =>
-      frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
+      frame_reachable_while F (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
         vs C stk PG G tn fn i s
 Proof
   Induct >- simp[joint_segment_def] >>
@@ -614,7 +614,7 @@ QED
 Theorem inl_boundary_stopped_initial:
   joint_initial vs C start ==>
   case start of JointConfig stk PG G tn fn i s oms om hs h =>
-    frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
       vs C stk PG G tn fn i s
 Proof
   PURE_ONCE_REWRITE_TAC [joint_initial_cases] >> rpt strip_tac >>
@@ -628,7 +628,7 @@ Theorem inl_first_cut_source_access:
     case EL k (start::MAP SND pre) of JointConfig ks KP K kt kfn ki st kos ko khs kh =>
       ~cut_safe_decode_stop K kt kfn st) /\
   (!ks KP K kt kfn ki st.
-    frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
+    frame_reachable_while F (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
       vs C ks KP K kt kfn ki st ==>
     ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
   inliner_uncut_rfp_checked lo C vs /\ ~cut_safe_decode_stop G tn fn s ==>
@@ -692,7 +692,7 @@ Theorem inl_first_cut_ordinary_access:
     case EL k (start::MAP SND pre) of JointConfig ks KP K kt kfn ki st kos ko khs kh =>
       ~cut_safe_decode_stop K kt kfn st) /\
   (!ks KP K kt kfn ki st.
-    frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
+    frame_reachable_while F (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
       vs C ks KP K kt kfn ki st ==>
     ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
   inliner_uncut_rfp_checked lo C vs /\
@@ -738,7 +738,7 @@ Triviality inl_first_cut_memory_effect:
   (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
   (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
   occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-  taint_within D C vs /\ active_inst fn i s /\ opaque_use_ok fn /\
+  taint_within F D C vs /\ active_inst fn i s /\ opaque_use_ok fn /\
   inst_wf i /\ step_inst_base i s = OK post /\
   access_ok lo f.if_prov (fn with fn_blocks := []) i f.if_state /\
   taint_ok fn (tn with t_var := f.if_tvar) i f.if_state /\
@@ -804,9 +804,9 @@ Proof
   `MEM i.inst_opcode [SHA3;LOG;CREATE;CREATE2;CALL;STATICCALL;DELEGATECALL]` by
     fs[MEM] >>
   `inl_effect_request_scope D (tn with t_var := f.if_tvar) s (OK post)` by
-    (`frame_reachable vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
+    (`frame_reachable F vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
      `i.inst_opcode <> INVOKE` by fs[MEM] >>
-     qpat_x_assum `taint_within D C vs` (mp_tac o CONJUNCT1 o REWRITE_RULE [taint_within_def]) >>
+     qpat_x_assum `taint_within F D C vs` (mp_tac o CONJUNCT1 o REWRITE_RULE [taint_within_def]) >>
      disch_then (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,`0`,`post`] mp_tac) >>
      simp[inl_effect_request_scope_def, step_inst_non_invoke]) >>
   irule inl_fit_observed_request_effect_operands >> simp[] >>
@@ -867,7 +867,7 @@ Proof
   `occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G` by
     fs[occurrence_annotation_ok_def] >>
   drule_all inl_boundary_occurrence_env >> strip_tac >>
-  `frame_reachable vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
+  `frame_reachable F vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
   Cases_on `MEM i.inst_opcode [ADD;SUB]`
   >- (`!a b. i.inst_operands = [a;b] ==>
         op_prov f.if_prov b = NONE \/ i.inst_opcode = ADD /\ op_prov f.if_prov a = NONE` by
@@ -927,7 +927,7 @@ Theorem inl_first_cut_replay_mapped_value:
   inliner_site_fresh C ist /\ fmp_free_ctx C /\ vs.vs_vars = FEMPTY /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-  taint_within D C vs /\
+  taint_within F D C vs /\
   (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
   access_ok lo G fn i s /\ taint_ok fn tn i s /\
   access_ok lo f.if_prov (fn with fn_blocks := []) i f.if_state /\
@@ -948,7 +948,7 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H` by
     fs[inl_site_boundary_projected_def] >>
-  `frame_reachable vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
+  `frame_reachable F vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
   `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
   drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
   `i.inst_opcode <> SETFMP` by fs[MEM] >>
@@ -976,10 +976,10 @@ Proof
 QED
 
 Triviality inl_first_cut_saved_call_taint:
-  frame_reachable_while (\K tt fn i s. ~cut_safe_decode_stop K tt fn s)
+  frame_reachable_while F (\K tt fn i s. ~cut_safe_decode_stop K tt fn s)
      vs C (cf::stk) PG G tn fn i s /\
   (!ks KP K kt kfn ki st.
-    frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
+    frame_reachable_while F (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
       vs C ks KP K kt kfn ki st ==>
     ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) ==>
   ?ta. taint_ok cf.cf_fn ta cf.cf_inst cf.cf_state /\ ta.t_var = cf.cf_tvar
@@ -997,10 +997,10 @@ Triviality inl_first_cut_cloned_param_effect:
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\
   LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
-  frame_reachable_while (\K tt fn i s. ~cut_safe_decode_stop K tt fn s)
+  frame_reachable_while F (\K tt fn i s. ~cut_safe_decode_stop K tt fn s)
      vs C stk PG G tn fn i s /\
   (!ks KP K kt kfn ki st.
-    frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
+    frame_reachable_while F (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
       vs C ks KP K kt kfn ki st ==>
     ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
   (!cf stk' ofr U' v.
@@ -1039,15 +1039,27 @@ Proof
     metis_tac[inl_at_activation_def, execution_prefix_active] >>
   `active_inst site.site_caller caller.cf_inst caller.cf_state /\
     active_inst site.site_callee i s` by metis_tac[] >>
+  qabbrev_tac `ordinal = LENGTH (FILTER (\x. is_param_opcode x.inst_opcode)
+    (TAKE s.vs_inst_idx (fn_entry_insts site.site_callee)))` >>
+  `ordinal = LENGTH (FILTER (\x. is_param_opcode x.inst_opcode)
+    (TAKE s.vs_inst_idx (fn_entry_insts site.site_callee)))` by simp[Abbr`ordinal`] >>
   `?xs v. caller.cf_inst.inst_operands = Label site.site_callee.fn_name::xs /\
-    s.vs_inst_idx < dimword (:256) /\ i.inst_operands = [Lit (n2w s.vs_inst_idx)] /\
-    i.inst_outputs = [v] /\ (i.inst_opcode = PARAM ==> s.vs_inst_idx < LENGTH xs) /\
-    (i.inst_opcode = RETPC_PARAM ==> s.vs_inst_idx = LENGTH xs /\ retpc_var site.site_callee v) /\
-    a.ia_inst.inst_opcode = ASSIGN /\ a.ia_inst.inst_operands = [EL s.vs_inst_idx (xs ++ [Lit 0w])] /\
+    s.vs_inst_idx < dimword (:256) /\ i.inst_operands = [Lit (n2w ordinal)] /\
+    i.inst_outputs = [v] /\ (i.inst_opcode = PARAM ==> ordinal < LENGTH xs) /\
+    (i.inst_opcode = RETPC_PARAM ==> ordinal = LENGTH xs /\ retpc_var site.site_callee v) /\
+    a.ia_inst.inst_opcode = ASSIGN /\ a.ia_inst.inst_operands = [EL ordinal (xs ++ [Lit 0w])] /\
     a.ia_inst.inst_outputs = [STRCAT site.site_prefix v]` by
     (mp_tac (Q.INST [`saved` |-> `caller.cf_state`, `call` |-> `caller.cf_inst`,
-                      `j` |-> `a.ia_inst`, `t` |-> `a.ia_state`]
-               (SPEC_ALL inl_reach_param_layout_fetch_shape)) >> simp[]) >>
+                      `j` |-> `a.ia_inst`, `t` |-> `a.ia_state`, `n` |-> `ordinal`]
+               (SPEC_ALL inl_reach_param_layout_fetch_shape)) >> simp[Abbr`ordinal`]) >>
+  `ordinal <= s.vs_inst_idx` by
+    (simp_tac bool_ss [Abbr`ordinal`] >> irule arithmeticTheory.LESS_EQ_TRANS >>
+     qexists_tac `LENGTH (TAKE s.vs_inst_idx (fn_entry_insts site.site_callee))` >>
+     conj_tac >- MATCH_ACCEPT_TAC LENGTH_FILTER_LEQ >>
+     simp[LENGTH_TAKE_EQ]) >>
+  `ordinal < dimword (:256)` by decide_tac >>
+  qpat_x_assum `Abbrev (ordinal = _)` (K ALL_TAC) >>
+  qpat_x_assum `ordinal = LENGTH _` (K ALL_TAC) >>
   `xs = ops` by fs[decode_invoke_def, AllCaseEqs()] >>
   qpat_x_assum `xs = ops` SUBST_ALL_TAC >>
   `a.ia_inst.inst_outputs = MAP f.if_var i.inst_outputs` by simp[] >>
@@ -1060,17 +1072,17 @@ Proof
 QED
 
 Resume inl_first_cut_cloned_param_effect[parameter]:
-  `s.vs_inst_idx < LENGTH ops` by fs[] >>
-  qabbrev_tac `op = EL s.vs_inst_idx ops` >>
+  `ordinal < LENGTH ops` by fs[] >>
+  qabbrev_tac `op = EL ordinal ops` >>
   `a.ia_inst.inst_operands = [op]` by simp[Abbr`op`, EL_APPEND1] >>
   `MEM op ops` by simp[Abbr`op`, EL_MEM] >>
   `MEM op caller.cf_inst.inst_operands` by simp[] >>
   `!v. v IN discarded saved_occ.of_owner ==> ~MEM (Var v) caller.cf_inst.inst_operands` by
     (qpat_assum `!caller stk' saved_occ U' v. _` mp_tac >> simp[] >> metis_tac[]) >>
-  `eval_operand op g.if_state = SOME (EL s.vs_inst_idx s.vs_params)` by
+  `eval_operand op g.if_state = SOME (EL ordinal s.vs_params)` by
     (drule (iffLR inl_eval_operands_list_rel) >>
      simp[LIST_REL_EL_EQN] >> strip_tac >>
-     qpat_x_assum `!k. k < LENGTH ops ==> _` (qspec_then `s.vs_inst_idx` mp_tac) >>
+     qpat_x_assum `!k. k < LENGTH ops ==> _` (qspec_then `ordinal` mp_tac) >>
      simp[Abbr`op`]) >>
   `MEM caller.cf_fn (reachable_ctx C).ctx_functions` by fs[inl_site_layout_def, LET_THM] >>
   `?ta. taint_ok caller.cf_fn ta caller.cf_inst caller.cf_state /\ ta.t_var = caller.cf_tvar` by
@@ -1091,7 +1103,7 @@ Resume inl_first_cut_cloned_param_effect[parameter]:
     (qpat_assum `g.if_fn = caller.cf_fn` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
   `inl_vars_agree sites dyn g a.ia_state` by fs[inl_R_def, LET_THM] >>
   drule_all inl_fit_cloned_param_operand >> strip_tac >>
-  `s.vs_inst_idx < LENGTH s.vs_params` by
+  `ordinal < LENGTH s.vs_params` by
     (drule (iffLR inl_eval_operands_list_rel) >> simp[LIST_REL_EL_EQN]) >>
   irule inl_fit_cloned_param_write >> simp[inl_R_var_taint, EL_MAP, Abbr`op`] >>
   qhdtm_x_assum `inl_value_agree_bounded` mp_tac >>
@@ -1114,10 +1126,10 @@ Theorem inl_first_cut_replay_param:
   inliner_site_fresh C ist /\ fmp_free_ctx C /\ vs.vs_vars = FEMPTY /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
-  frame_reachable_while (\K tt fn i s. ~cut_safe_decode_stop K tt fn s)
+  frame_reachable_while F (\K tt fn i s. ~cut_safe_decode_stop K tt fn s)
      vs C stk PG G tn fn i s /\
   (!ks KP K kt kfn ki st.
-    frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
+    frame_reachable_while F (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
       vs C ks KP K kt kfn ki st ==>
     ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
   (!cf stk' ofr U' v.
@@ -1140,7 +1152,7 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qhdtm_assum `inl_site_boundary_projected`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
-  `frame_reachable vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
+  `frame_reachable F vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
   `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
   drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
   `i.inst_opcode <> SETFMP` by fs[is_param_opcode_iff, MEM] >>
@@ -1231,7 +1243,7 @@ Proof
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
   `f.if_state = s` by fs[inl_frame_projection_def] >>
   `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
-  `frame_reachable vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
+  `frame_reachable F vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
   drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
   `i.inst_opcode <> SETFMP` by simp[] >>
   drule_all inl_fit_ordinary_source_syntax >> strip_tac >>
@@ -1381,7 +1393,7 @@ Proof
   qhdtm_assum `inl_site_boundary_projected`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
   `f.if_state = s` by fs[inl_frame_projection_def] >>
-  `frame_reachable vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
+  `frame_reachable F vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
   `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
   drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
   drule_all inliner_raw_prefix_shape >> strip_tac >>
@@ -1844,7 +1856,7 @@ Proof
      `cf.cf_inst.inst_opcode = INVOKE` by
        (qpat_assum `occ_frame_reachable _ _ (cf::stk) _ _ _ _ _ _ _ _ _ _ _ _`
           (assume_tac o MATCH_MP occ_frame_reachable_projection) >>
-        qpat_assum `frame_reachable _ _ (cf::stk) _ _ _ _ _ _`
+        qpat_assum `frame_reachable F _ _ (cf::stk) _ _ _ _ _ _`
           (mp_then Any (drule_all_then mp_tac) frame_reachable_prefix_stack) >>
         simp[matched_prefix_stack_def] >> rpt strip_tac >> first_assum ACCEPT_TAC) >>
      `ALL_DISTINCT cf.cf_inst.inst_outputs` by
@@ -2146,7 +2158,7 @@ Triviality inl_first_cut_close_projected_frame:
   inl_R lo D tn sites dyn (inl_site_clone_ids site) (f::fs) a.ia_state /\
   EVERY (\g. inl_available g.if_var g.if_state a.ia_state) (f::fs) /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
-  inliner_site_fresh C ist /\ wf_function fn /\ canonical_param_prefix fn /\
+  inliner_site_fresh C ist /\ wf_function fn /\ param_layout_ok fn /\
   extend_restore_ok fn.fn_blocks ob k mids cb r /\
   (EL k ob.bb_instructions).inst_outputs = [v] /\
   removed = pointer_derived_vars fn {v} /\
@@ -2206,7 +2218,7 @@ Theorem inl_first_cut_replay_restore:
     (JointConfig stk PG G0 tn0 fn i0 s0 oms0 om0 hs0 h0)
     n owner U B0 HP H0 f0 fs opn suspended sites0 saved /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\ inliner_site_fresh C ist /\
-  vs.vs_vars = FEMPTY /\ wf_function fn /\ canonical_param_prefix fn /\
+  vs.vs_vars = FEMPTY /\ wf_function fn /\ param_layout_ok fn /\
   inst_wf i /\ extend_restore_ok fn.fn_blocks ob k mids cb r /\
   (EL k ob.bb_instructions).inst_outputs = [v] /\
   removed = pointer_derived_vars fn {v} /\

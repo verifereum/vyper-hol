@@ -13,7 +13,7 @@ Theorem create_operand_body_judgments[local]:
   body_inv tops ctx cenv cx /\ shadow_body_inv tops ctx shadow_ctx /\
   body_const_cells_agree [(NONE,tops)] cx env es /\
   expr_body_pre cenv cx env e es ==>
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es /\
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es /\
   expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es
 Proof
   strip_tac >> conj_tac
@@ -28,16 +28,16 @@ QED
 
 (* Attach the replay and path of the outcome's own marks to its normal post. *)
 Theorem create_operand_outcome_replay[local]:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 source
     (es,s,G,tn) Q R ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 source
     (es,s,G,tn)
     (\H res ee G1 tn1 t. Q H res ee G1 tn1 t /\
       (?marks.
         (!tail. source (es with gas_obs := gas_explicit marks s.vs_gas_readings ++ tail) =
           (res,ee with gas_obs := tail)) /\
         (!H'. valid_horizon cx st0 H' ee.storage_trace ==>
-          gas_origin_ptr_path (DF H',lo,explicit,ctx,func,PG)
+          gas_origin_ptr_path F (DF H',lo,explicit,ctx,func,PG)
             (s,G,tn) marks (OK t,G1,tn1)))) R
 Proof
   rw[gas_outcome_full_def] >> qexists_tac `marks`
@@ -67,6 +67,7 @@ Theorem create_body_operand_cut_prefix_replay:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   return_buf_frame d cenv sa s /\ alloca_history func s /\
+  ghost_sites_placed ctx G s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   (!fn i z. frag_reachable ctx func s fn i z ==> dalloca_fmp_headroom i z) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
@@ -83,6 +84,7 @@ Theorem create_body_operand_cut_prefix_replay:
       ghost_inv_at (DF H) lo d cenv cx ee G1 tn1 t) /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     ~t.vs_halted /\ alloca_history func t /\
+    ghost_sites_placed ctx G1 t /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
     s.vs_alloca_next <= t.vs_alloca_next /\
     ptr_val_ok cx (post_value_type cenv e) v op G1 tn1 t /\
@@ -100,7 +102,7 @@ Theorem create_body_operand_cut_prefix_replay:
         (es with gas_obs := gas_explicit marks s.vs_gas_readings ++ tail) =
         (INL v,ee with gas_obs := tail)) /\
       (!H. valid_horizon cx st0 H ee.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (s,G,tn) marks (OK t,G1,tn1))) ==>
     gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cx st0 (next v) (ee,t,G1,tn1)) ==>
@@ -118,7 +120,7 @@ Proof
   disch_then (qspecl_then [`expr_type e`,`shadow_func`,`lo`,`func`,`d`,`PG`,`DF`]
     strip_assume_tac) >>
   drule_then assume_tac expr_body_pre_gas_admissible >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [bodySimFullTheory.expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sb`,`sh`,`shb`,`op`,`s`,`G`,`tn`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >>

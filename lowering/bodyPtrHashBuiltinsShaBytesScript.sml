@@ -10,8 +10,8 @@ Ancestors bodyPtrHashBuiltinsShaPrefix bodyPtrHashBuiltinsShaAlloc
 Theorem hash_sha256_bytes_parts:
   compile_sha256_bytes ptr_op sa = (op,sb) ==>
   ?len_op sl data_op sm buf sn gas_op sg success_op sc sh.
-    emit_op MLOAD [ptr_op] sa = (len_op,sl) /\
-    emit_op ADD [ptr_op;Lit 32w] sl = (data_op,sm) /\
+    emit_op ADD [ptr_op;Lit 32w] sa = (data_op,sl) /\
+    emit_op MLOAD [ptr_op] sl = (len_op,sm) /\
     compile_alloc_buffer 32 sm = (buf,sn) /\
     emit_op GAS [] sn = (gas_op,sg) /\
     emit_op STATICCALL [gas_op;Lit 2w;data_op;len_op;buf.buf_operand;Lit 32w] sg = (success_op,sc) /\
@@ -86,8 +86,8 @@ Theorem hash_sha256_bytes_abort_path:
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) /\
   ~(?outcome rest. s.vs_outcomes = outcome::rest /\ outcome.co_success) ==>
   ?t j Gf tf. run_inst_seq (emitted_insts sa sb) s = Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort) t /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tf /\
-    gas_path_ptr D 0 ctx fn PG G tn s 1 Gf tf
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tf /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 1 Gf tf
       (Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort) (t with vs_inst_idx := j))
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -96,8 +96,8 @@ Proof
   drule_all hash_sha256_alloc_tail_layout >> strip_tac >>
   `sm.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sm /\
    LENGTH (emitted_insts sa sm) = 2` by
-    (qpat_x_assum `emit_op MLOAD [Var x] sa = _` mp_tac >>
-     qpat_x_assum `emit_op ADD [Var x;Lit 32w] _ = _` mp_tac >>
+    (qpat_x_assum `emit_op ADD [Var x;Lit 32w] sa = _` mp_tac >>
+     qpat_x_assum `emit_op MLOAD [Var x] _ = _` mp_tac >>
      rpt (pop_assum kall_tac) >>
      simp[emit_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
        fresh_id_def, fresh_var_def, emit_def] >> rpt strip_tac >>
@@ -160,12 +160,12 @@ Resume hash_sha256_bytes_abort_path[compose]:
   `EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa sm)` by
     (drule_all hash_bytes_prepare_emission >>
      simp[mk_inst_def, is_terminator_def] >> metis_tac[]) >>
-  `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tf` by
+  `inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tf` by
     (qpat_assum `emitted_insts sa sb = _` SUBST1_TAC >>
      irule inst_seq_ptr_append_ok >> simp[] >>
      qexistsl_tac [`G1`, `tn1`] >>
-     qpat_assum `inst_seq_ptr _ _ _ _ _ _ _ (emitted_insts sa sm) _ _ _` mp_tac >>
-     qpat_assum `inst_seq_ptr _ _ _ _ _ _ _ (emitted_insts sm sb) _ _ _` mp_tac >>
+     qpat_assum `inst_seq_ptr F _ _ _ _ _ _ _ (emitted_insts sa sm) _ _ _` mp_tac >>
+     qpat_assum `inst_seq_ptr F _ _ _ _ _ _ _ (emitted_insts sm sb) _ _ _` mp_tac >>
      qpat_assum `a = _` mp_tac >>
      qpat_assum `emitted_insts sa sm = _` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >> gvs[]) >>
@@ -216,8 +216,8 @@ Theorem hash_sha256_bytes_success_path:
   s.vs_outcomes = outcome::rest /\ outcome.co_success /\
   mem_bytes_at (b+32) n s.vs_memory = bs ==>
   ?t Gf tf. run_inst_seq (emitted_insts sa sb) s = OK t /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tf /\
-    gas_path_ptr D 0 ctx fn PG G tn s 1 Gf tf
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tf /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 1 Gf tf
       (OK (t with vs_inst_idx := s.vs_inst_idx+7)) /\
     eval_operand op t = SOME (SHA_256_bytes bs) /\
     ghost_inv H d cenv cx (es with outcomes := SOME rest) Gf tf
@@ -231,8 +231,8 @@ Proof
   drule_all hash_sha256_alloc_tail_layout >> strip_tac >>
   `sm.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sm /\
    LENGTH (emitted_insts sa sm) = 2` by
-    (qpat_x_assum `emit_op MLOAD [Var x] sa = _` mp_tac >>
-     qpat_x_assum `emit_op ADD [Var x;Lit 32w] _ = _` mp_tac >>
+    (qpat_x_assum `emit_op ADD [Var x;Lit 32w] sa = _` mp_tac >>
+     qpat_x_assum `emit_op MLOAD [Var x] _ = _` mp_tac >>
      rpt (pop_assum kall_tac) >>
      simp[emit_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
        fresh_id_def, fresh_var_def, emit_def] >> rpt strip_tac >>
@@ -286,12 +286,12 @@ Resume hash_sha256_bytes_success_path[compose]:
   `EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa sm)` by
     (drule_all hash_bytes_prepare_emission >>
      simp[mk_inst_def, is_terminator_def] >> metis_tac[]) >>
-  `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tf` by
+  `inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tf` by
     (qpat_assum `emitted_insts sa sb = _` SUBST1_TAC >>
      irule inst_seq_ptr_append_ok >> simp[] >>
      qexistsl_tac [`G1`, `tn1`] >>
-     qpat_assum `inst_seq_ptr _ _ _ _ _ _ _ (emitted_insts sa sm) _ _ _` mp_tac >>
-     qpat_assum `inst_seq_ptr _ _ _ _ _ _ _ (emitted_insts sm sb) _ _ _` mp_tac >>
+     qpat_assum `inst_seq_ptr F _ _ _ _ _ _ _ (emitted_insts sa sm) _ _ _` mp_tac >>
+     qpat_assum `inst_seq_ptr F _ _ _ _ _ _ _ (emitted_insts sm sb) _ _ _` mp_tac >>
      qpat_assum `a = _` mp_tac >>
      qpat_assum `emitted_insts sa sm = _` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >> gvs[]) >>

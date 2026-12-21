@@ -36,7 +36,7 @@ Theorem body_full_memory_store_path:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     val_in_memory dtv v (w2n dw) t.vs_memory /\
     (!mem. mem_agree_outside tf.t_mem t.vs_memory mem ==>
@@ -63,7 +63,7 @@ Proof
      gvs[compile_store_memory_def]) >>
   `(ctx_has_dalloca ctx ==> allocas_below_fmp s)` by simp[] >>
   drule_all compile_store_memory_typed_origin_ptr_path >>
-  disch_then (qspecl_then [`explicit`,`PG`] strip_assume_tac) >>
+  disch_then (strip_assume_tac o SPEC_ALL) >>
   qexistsl_tac [`t`,`Gf`,`tnf`] >> simp[] >>
   fs[typed_copy_state_frame_def] >> metis_tac[]
 QED
@@ -84,8 +84,11 @@ Resume body_full_memory_store_path[flat]:
     (rpt strip_tac >> irule memory_value_rel_val_in_memory >> simp[] >>
      irule memory_layout_rel_value >> qexists_tac `stv` >> simp[] >>
      irule val_in_memory_memory_value_rel >> simp[]) >>
-  irule body_full_memory_copy_path >> simp[] >>
-  qexistsl_tac [`sw`,`xd`,`xs`] >> fs[]
+  mp_tac (Q.INST [`tv` |-> `dtv`, `n` |-> `type_memory_size dtv`]
+    (SPEC_ALL body_full_memory_copy_path)) >>
+  impl_tac >- gvs[arithmeticTheory.ADD_COMM] >>
+  disch_then (qx_choosel_then [`t`,`Gf`,`tf`] strip_assume_tac) >>
+  qexistsl_tac [`t`,`Gf`,`tf`] >> asm_rewrite_tac[] >> gvs[]
 QED
 
 Finalise body_full_memory_store_path

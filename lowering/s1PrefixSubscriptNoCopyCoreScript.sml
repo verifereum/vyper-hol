@@ -37,7 +37,7 @@ Proof
   drule_all_then strip_assume_tac expr_body_pre_array_subscript_base_admissible >>
   `~array_slot_base cenv e1 ==> expr_body_pre cenv cx env e1 es` by
     metis_tac[expr_body_pre_array_subscript_base] >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ty e1 es` by
     (Cases_on `array_slot_base cenv e1`
      >- (`~const_name_root cx e1` by
@@ -96,7 +96,7 @@ Proof
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
                           `bvv`, `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ e1 _`
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ e1 _`
     (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
                           `bvv`, `s0`, `G0`, `tn0`] mp_tac) >>
@@ -123,16 +123,16 @@ Resume subscript_nocopy_sim_prefix[shadow_extends]:
 QED
 
 Resume subscript_nocopy_sim_prefix[bind_base]:
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ baseQ _` >>
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ baseQ baseR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_assum_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ baseQ _` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ baseQ baseR` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      tops cx st0 (eval_expr cx e1) (es,s0,G0,tn0)
      (\H res ee G tn t. baseQ H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = [] /\
          (!fn inst u. frag_reachable ctx func t fn inst u ==> dalloca_fmp_headroom inst u))
      baseR` by suspend "base_post" >>
   qpat_assum `~subscript_reads_base _ _ _` (fn th =>
     pure_once_rewrite_tac[MATCH_MP eval_expr_subscript_bind th]) >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ (\H res ee G tn t. _ /\ _) baseR`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ (\H res ee G tn t. _ /\ _) baseR`
     (mp_then Any irule gas_prefix_full_bind) >>
   simp[storage_trace_frame_bind_all, evaluate_storage_trace_frame,
        storage_trace_frame_read_result, storage_trace_frame_select,
@@ -150,11 +150,11 @@ Resume subscript_nocopy_sim_prefix[base_post]:
   qexists_tac `baseR` >> simp[] >>
   conj_tac >- metis_tac[] >>
   irule gas_outcome_full_post_path >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ baseQ baseR` (irule_at Any) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ baseQ baseR` (irule_at Any) >>
   simp[] >> rpt gen_tac >> strip_tac >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     metis_tac[body_inv_no_phi] >>
-  qpat_assum `gas_origin_ptr_path _ _ _ _`
+  qpat_assum `gas_origin_ptr_path F _ _ _ _`
     (mp_then Any mp_tac gas_origin_ptr_path_dalloca_fmp_headroom) >>
   simp[] >> metis_tac[]
 QED
@@ -181,7 +181,7 @@ Resume subscript_nocopy_sim_prefix[after_base]:
      qexists_tac `ann` >> simp[expr_body_pre_gas_obs]) >>
   `body_expr_full_ok cx e2 /\ body_expr_prefix_ok cx e2` by
     (conj_tac >> first_x_assum irule >> metis_tac[]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e2 mid` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e2 mid` by
     (irule (cj 1 body_expr_full_ok_simulations) >>
      simp[] >> qexistsl [`env`,`tops`] >> simp[]) >>
   `expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e2 mid` by
@@ -214,7 +214,7 @@ Resume subscript_nocopy_sim_prefix[index_start]:
   disch_then (qspecl_then [`st0`, `sm`, `st2`, `shadow_sm`, `shadow_st2`,
                           `iop`, `s`, `G1`, `tn1`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e2 _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ e2 _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sm`, `st2`, `shadow_sm`, `shadow_st2`,
                           `iop`, `s`, `G1`, `tn1`] mp_tac) >>
@@ -224,14 +224,14 @@ Resume subscript_nocopy_sim_prefix[index_start]:
 QED
 
 Resume subscript_nocopy_sim_prefix[bind_index]:
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ (bind (eval_expr cx e2) _) _ indexQ _` >>
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ indexQ indexR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_assum_abbrev_tac `gas_outcome_full F _ _ _ _ (bind (eval_expr cx e2) _) _ indexQ _` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ indexQ indexR` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      tops cx st0 (bind (eval_expr cx e2) (read_result cx)) (mid,s,G1,tn1)
      (\H res ee G tn t. indexQ H res ee G tn t /\ ~t.vs_halted) indexR` by
     (irule gas_outcome_full_post_source >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ indexQ indexR` (irule_at Any) >> simp[]) >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ (\H res ee G tn t. _ /\ _) indexR`
+     qpat_assum `gas_outcome_full F _ _ _ _ _ _ indexQ indexR` (irule_at Any) >> simp[]) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ (\H res ee G tn t. _ /\ _) indexR`
     (mp_then Any irule gas_prefix_full_bind_no_outcome) >>
   simp[storage_trace_frame_bind_all, evaluate_storage_trace_frame,
        storage_trace_frame_read_result, storage_trace_frame_select,

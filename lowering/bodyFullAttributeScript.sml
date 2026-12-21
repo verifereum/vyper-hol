@@ -24,15 +24,16 @@ Ancestors
   bodyPtrAttributeSource bodyPtrAttributeFields bodyPtrAttributeCase
   exprSimAttributeProps allocaHistory stateRelProj exprSimAbiDecodeCompose
   exprSimPopNestedLocalMemory exprSimVVFrame vyperPlaceWriteSoundness
+  bodyFullSubscriptArrayCodeOps
 
 val _ = Parse.hide "body";
 
 Theorem attribute_vv_sim_full:
   !DF lo d ctx shadow_ctx PG func shadow_func cenv cx env ty ann obj fld es.
     expr_body_pre_mods mods cenv cx env (Attribute ann obj fld) es /\
-    expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty obj es ==>
-    expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Attribute ann obj fld) es
 Proof
   rpt gen_tac >> strip_tac >> drule_then assume_tac attribute_pre_child_mods >>
@@ -62,12 +63,12 @@ Proof
     (drule_all fn_has_code_split >> simp[]) >>
   `gas_admissible (eval_expr cx obj) expr_vv_res_ok es` by
     (irule assign_attr_rhs_admissible_mods >> goal_assum (drule_at Any)) >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ obj _`
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ obj _`
     (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
                           `bvv`, `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ baseQ baseR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ baseQ baseR` >>
   `eval_expr cx (Attribute ann obj fld) =
    bind (eval_expr cx obj) (\r. select_result cx (expr_type obj) r (AttrSubscript fld))` by
     simp[FUN_EQ_THM, eval_expr_attribute] >>
@@ -92,7 +93,7 @@ Proof
   >~ [`storage_trace_domain _ _ _`]
   >- suspend "selected" >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   simp[Abbr `baseR`] >>
   rpt gen_tac >> Cases_on `res` >> simp[exprSimDefsTheory.expr_exit_def]
 QED
@@ -189,6 +190,12 @@ Resume attribute_vv_sim_full[endpoint_posts]:
                fs[ptrDisciplineTheory.allocas_below_fmp_def,
                   venomStateTheory.update_var_def] >>
                first_assum ACCEPT_TAC) >>
+  conj_tac >-
+    (qpat_assum `G2 = step_prov _ _ _ _` (fn eq => rewrite_tac[eq]) >>
+     qpat_assum `i = mk_inst _ _ _ _` (fn eq => rewrite_tac[eq]) >>
+     qpat_assum `u = update_var _ _ _` (fn eq => rewrite_tac[eq]) >>
+     qpat_assum `out = STRING _ _` (fn eq => rewrite_tac[eq]) >>
+     asm_rewrite_tac[] >> irule ghost_sites_placed_scalar_binop >> simp[]) >>
   conj_tac >- simp[venomStateTheory.update_var_def] >>
   conj_tac >- suspend "ghost_inv" >>
   conj_tac >- suspend "selected_ptr" >>
@@ -291,8 +298,10 @@ Resume attribute_vv_sim_full[owned_value]:
   (impl_tac >- simp[compileEnvTheory.is_word_type_def, compileEnvTheory.is_bytestring_type_def]) >>
   disch_then (CONJUNCTS_THEN assume_tac) >>
   `vv_loc bvv <> LocMemory ==> cenv.ce_is_ctor /\ vv_loc bvv = LocCode` by
-    (Cases_on `bvv` >>
-     gvs[exprSimAttributePropsTheory.vv_loc_def, contextTheory.vv_location_def]) >>
+    (qpat_assum `!ty ptr. bvv = LocatedValue ty ptr ==> _` mp_tac >>
+     Cases_on `bvv` >>
+     simp[NoAsms, exprSimAttributePropsTheory.vv_loc_def, contextTheory.vv_location_def] >>
+     rpt strip_tac >> asm_rewrite_tac []) >>
   reverse (Cases_on `vv_loc bvv = LocMemory`)
   >- (qpat_assum `vv_loc bvv <> LocMemory ==> _` (drule_then strip_assume_tac) >>
       simp[vv_own_def, contextTheory.mk_ptr_def]) >>
@@ -604,14 +613,14 @@ Proof
   simp[Once bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
   rpt gen_tac >> strip_tac >>
   drule_then assume_tac attribute_pre_child_mods >>
-  `expr_vv_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ty e es` by
     (qpat_assum `body_expr_full_ok_mods _ _ _ e`
        (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
      metis_tac[]) >>
   `cenv_module_pins_mods mods cenv` by fs[contract_inv_def] >>
   drule_all expr_vv_sim_full_mods_wide >> strip_tac >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ty (Attribute v9 e id) es` by
     (irule attribute_vv_sim_full >> metis_tac[]) >>
   reverse conj_tac >- simp[] >>

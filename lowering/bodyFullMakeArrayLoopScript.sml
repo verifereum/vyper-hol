@@ -44,6 +44,7 @@ Theorem make_array_loop_full:
     off + type_memory_size_list dtvs <= cap /\
     ((\cs ee s G tn.
     (?events. ee.storage_trace = ebase.storage_trace ++ events) /\
+    ghost_sites_placed ctx G s /\
     FLOOKUP s.vs_allocas aid = SOME (base,cap) /\
     lookup_var q s = SOME (n2w base) /\
     ptr_covers G tn q s cap /\ not_fresh_at cs q /\
@@ -74,7 +75,7 @@ Theorem make_array_loop_full:
       (Var q) off shadow_sa = (Var q,shadow_sb) /\
     gas_shadow_state sa shadow_sa /\ gas_shadow_state sb shadow_sb /\
     fn_has_code sa sb func /\ fn_has_code shadow_sa shadow_sb shadow_func ==>
-    gas_outcome_full_mods
+    gas_outcome_full_mods F
       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (eval_exprs cx args) (es,s,G,tn)
       (\H res ee Gf tnf t.
@@ -82,6 +83,7 @@ Theorem make_array_loop_full:
           LIST_REL val_wf dtvs vs /\ expr_sim_inv_mods mods cenv cx env ee /\
           ((\cs ee s G tn.
     (?events. ee.storage_trace = ebase.storage_trace ++ events) /\
+    ghost_sites_placed ctx G s /\
     FLOOKUP s.vs_allocas aid = SOME (base,cap) /\
     lookup_var q s = SOME (n2w base) /\
     ptr_covers G tn q s cap /\ not_fresh_at cs q /\
@@ -127,6 +129,7 @@ Theorem make_array_loop_full:
 Proof
   qabbrev_tac `packet = (\cs ee s G tn.
     (?events. ee.storage_trace = ebase.storage_trace ++ events) /\
+    ghost_sites_placed ctx G s /\
     FLOOKUP s.vs_allocas aid = SOME (base,cap) /\
     lookup_var q s = SOME (n2w base) /\
     ptr_covers G tn q s cap /\ not_fresh_at cs q /\
@@ -254,7 +257,7 @@ Resume make_array_loop_full[slot]:
      simp[comp_bind_def, arithmeticTheory.ADD_COMM] >>
      gvs[typeLayoutPropsTheory.type_memory_size_list_sum] >> first_assum ACCEPT_TAC)) >>
   disch_then assume_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ Qslot _` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ Qslot _` >>
   rewrite_tac[eval_exprs_cons_action] >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all_path >>
   conj_tac >-
@@ -294,7 +297,7 @@ Resume make_array_loop_full[continuation]:
   qpat_x_assum `!H. valid_horizon _ _ H _ ==> Qslot _ _ _ _ _ _`
     (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
   simp[Abbr `Qslot`] >> strip_tac >>
-  qpat_x_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _`
+  qpat_x_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _`
     (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >> simp[] >> strip_tac >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     (rpt strip_tac >> irule bodyFullIfExpReachTheory.body_inv_no_phi_mods >>
@@ -353,15 +356,15 @@ Resume make_array_loop_full[tail_induct]:
     `mid`,`u1`,`G1`,`tn1`] mp_tac) >>
   (impl_tac >- suspend "tail_entry") >>
   disch_then assume_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ (eval_exprs cx args) _ Qtail0 _` >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ (eval_exprs cx args) _ Qtail0 _` >>
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (eval_exprs cx args) (mid,u1,G1,tn1)
     (\hh rr fin Gf tf out. Qtail0 hh rr fin Gf tf out /\
       !id entry. FLOOKUP u1.vs_allocas id = SOME entry ==>
         FLOOKUP out.vs_allocas id = SOME entry)
     (\hh rr fin gt r. expr_exit rr r /\ halt_exit hh cx fin rr r /\
       (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))` by
-    (qpat_assum `gas_outcome_full_mods _ _ _ _ (eval_exprs cx args) _ Qtail0 _` mp_tac >>
+    (qpat_assum `gas_outcome_full_mods F _ _ _ _ (eval_exprs cx args) _ Qtail0 _` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >>
      simp_tac bool_ss [gasOutcomeFullModsTheory.gas_outcome_full_mods_def] >>
      rpt strip_tac >> qexists_tac `marks`
@@ -372,8 +375,8 @@ Resume make_array_loop_full[tail_induct]:
          metis_tac[fragGasOriginPtrTheory.gas_origin_ptr_path_projections,
            forPtrAllocationFrameTheory.gas_path_ptr_old_allocations]) >>
      disj2_tac >> disj2_tac >> metis_tac[]) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ (eval_exprs cx args) _ Qtail0 _` kall_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ (eval_exprs cx args) _ Qtail _` >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ (eval_exprs cx args) _ Qtail0 _` kall_tac >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ (eval_exprs cx args) _ Qtail _` >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all >>
   conj_tac >- simp[vyperStorageTraceTheory.storage_trace_frame_return] >>
   conj_tac >-

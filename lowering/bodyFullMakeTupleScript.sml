@@ -29,7 +29,7 @@ Theorem make_tuple_vv_sim_full_conditional:
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Builtin ann (MakeArray NONE n) args) es ==>
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Builtin ann (MakeArray NONE n) args) es
 Proof
   pure_once_rewrite_tac [GSYM (PURE_REWRITE_RULE [make_array_completed_def]
@@ -77,6 +77,8 @@ Proof
     make_array_init_full) >>
   (impl_tac >- simp[]) >>
   disch_then (qx_choosel_then [`q`,`w`,`si`,`Gi`,`tni`] strip_assume_tac) >>
+  `ghost_sites_placed ctx Gi si` by
+    (qpat_assum `ghost_sites_placed ctx G0 s0 ==> _` (drule_then ACCEPT_TAC)) >>
   `u = Var q /\ su = Var q` by metis_tac[compiler_make_tuple_result] >> gvs[] >>
   suspend "loop"
 QED
@@ -97,10 +99,10 @@ Resume make_tuple_vv_sim_full_conditional[loop]:
      qpat_assum `contract_inv mods exps ctx cenv cx` (irule_at Any) >>
      qexists_tac `func` >> simp[]) >>
   `!fn i z. frag_reachable ctx func si fn i z ==> dalloca_fmp_headroom i z` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK si,Gi,tni)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (s0,G0,tn0) [] (OK si,Gi,tni)`
        (qspec_then `DF (storage_trace_horizon es.storage_trace)` assume_tac) >>
      rpt strip_tac >> irule gas_origin_ptr_path_dalloca_fmp_headroom >>
-     qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) [] (OK si,Gi,tni)` (irule_at Any) >>
+     qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) [] (OK si,Gi,tni)` (irule_at Any) >>
      qexists_tac `fn` >> simp[] >> first_assum ACCEPT_TAC) >>
   mp_tac (Q.INST [`csbase` |-> `sa`, `ebase` |-> `es`, `sbase` |-> `s0`,
     `Gbase` |-> `G0`, `tnbase` |-> `tn0`, `aid` |-> `sa.cs_next_id`,
@@ -139,7 +141,7 @@ QED
 
 Resume make_tuple_vv_sim_full_conditional[package]:
   BETA_TAC >> rpt strip_tac >> gvs[] >>
-  rpt (qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac) >>
+  rpt (qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` kall_tac) >>
   `eval_expr cx (Builtin (TupleT tys) (MakeArray NONE n) args)
      (es with gas_obs := xs) = (INL (Value (ArrayV (TupleV vs))),ee)` by
     (qpat_x_assum `!tail. _ = _` (qspec_then `[]` mp_tac) >>

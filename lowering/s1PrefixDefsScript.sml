@@ -19,7 +19,7 @@ Ancestors
 Definition request_site_def:
   request_site (D, lo, explicit, ctx, func, PG) cx H (s, G, tn) k rq outcome <=>
     ?left leaf leaf_pg G' tn' t inst fuel t'.
-      gas_origin_ptr_focus (D, lo, explicit, ctx, func, PG)
+      gas_origin_ptr_focus F (D, lo, explicit, ctx, func, PG)
         (s, G, tn) left (leaf, leaf_pg, G', tn', t) /\
       active_inst leaf inst t /\ inst.inst_opcode <> INVOKE /\
       ptr_inst_ok D lo 0 ctx leaf G' tn' inst t /\
@@ -44,7 +44,7 @@ Definition gas_prefix_full_def:
       (?H leaf leaf_pg leaf_g leaf_tn finish.
          (storage_trace_domain cx st0 es.storage_trace ==>
           valid_horizon cx st0 H es.storage_trace) /\
-         gas_origin_ptr_focus (DF H, lo, explicit, ctx, func, PG)
+         gas_origin_ptr_focus F (DF H, lo, explicit, ctx, func, PG)
            (s, G, tn) marks (leaf, leaf_pg, leaf_g, leaf_tn, finish)) /\
       !tail res ee obs_pre rq outcome sfx H.
         LENGTH es.requests = recorded_outcomes_count es.storage_trace /\
@@ -81,6 +81,7 @@ Definition expr_map_sim_full_pre_def:
       return_buf_frame d cenv sa s0 /\
       alloca_history func s0 /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
+      ghost_sites_placed ctx G0 s0 /\
       (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
       (!H. valid_horizon cx st0 H es.storage_trace ==>
         stmt_state_rel H ctx func cenv cx es s0 /\
@@ -125,6 +126,7 @@ Definition expr_sim_full_pre_def:
       return_buf_frame d cenv sa s0 /\
       alloca_history func s0 /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
+      ghost_sites_placed ctx G0 s0 /\
       (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
       (!H. valid_horizon cx st0 H es.storage_trace ==>
         stmt_state_rel H ctx func cenv cx es s0 /\
@@ -168,6 +170,7 @@ Definition expr_vv_sim_full_pre_def:
       return_buf_frame d cenv sa s0 /\
       alloca_history func s0 /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
+      ghost_sites_placed ctx G0 s0 /\
       (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
       (!H. valid_horizon cx st0 H es.storage_trace ==>
         stmt_state_rel H ctx func cenv cx es s0 /\
@@ -214,6 +217,7 @@ Definition stmt_frag_full_pre_def:
       return_buf_sep d cenv es s0 /\
       alloca_history func s0 /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
+      ghost_sites_placed ctx G0 s0 /\
       (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
       (!H. valid_horizon cx st0 H es.storage_trace ==>
         stmt_state_rel H ctx func cenv cx es s0 /\
@@ -247,9 +251,9 @@ Definition frame_ret_ok_full_pre_def:
       IS_SOME (type_stmt env ret_ty (Return eo)) /\
       call_evaluation_safe cx (int_calls_stmt (Return eo)) /\
       (!e ty. eo = SOME e ==>
-              expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+              expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
                 cenv' cx ty e es /\
-              expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+              expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
                 cenv' cx ty e es)
 End
 
@@ -275,7 +279,7 @@ Definition unit_prefix_cert_def:
       lookup_function "__entry" unit.cu_context.ctx_functions = SOME func /\
       (?(H : (bool # bytes32 # type_value) list # num list)
          leaf leaf_pg leaf_g leaf_tn finish.
-         gas_origin_ptr_focus
+         gas_origin_ptr_focus F
            (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE),
             0, gas_explicit_sites unit.cu_context shadow_ctx, unit.cu_context, func, [])
            (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
@@ -304,7 +308,7 @@ Theorem expr_map_sim_full_eq:
       expr_map_sim_full_pre (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
         cenv cx ty e es
         (st0, sa, sb, shadow_sa, shadow_sb, vv, s0, G0, tn0) ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 (eval_expr cx e) (es, s0, G0, tn0)
         (\H res ee G tn t. ?tr slot kt vt tp p.
@@ -332,6 +336,7 @@ Theorem expr_map_sim_full_eq:
           t.vs_inst_idx = LENGTH sb.cs_current_insts /\
           alloca_history func t /\
           (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+          ghost_sites_placed ctx G t /\
           s0.vs_alloca_next <= t.vs_alloca_next /\
           ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
           op_taint tn p.ptr_operand = {} /\
@@ -347,13 +352,13 @@ Proof
 QED
 
 Theorem expr_sim_full_eq:
-  expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cenv cx ty e es <=>
     !st0 sa sb shadow_sa shadow_sb op s0 G0 tn0.
       expr_sim_full_pre (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
         cenv cx ty e es
         (st0, sa, sb, shadow_sa, shadow_sb, op, s0, G0, tn0) ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx))
         (es, s0, G0, tn0)
@@ -364,6 +369,7 @@ Theorem expr_sim_full_eq:
           t.vs_inst_idx = LENGTH sb.cs_current_insts /\
           alloca_history func t /\
           (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+          ghost_sites_placed ctx G t /\
           s0.vs_alloca_next <= t.vs_alloca_next /\
           ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
           ptr_val_ok cx (post_value_type cenv e) v op G tn t /\
@@ -380,13 +386,13 @@ Proof
 QED
 
 Theorem expr_vv_sim_full_eq:
-  expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cenv cx ty e es <=>
     !st0 sa sb shadow_sa shadow_sb vv s0 G0 tn0.
       expr_vv_sim_full_pre (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
         cenv cx ty e es
         (st0, sa, sb, shadow_sa, shadow_sb, vv, s0, G0, tn0) ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 (eval_expr cx e) (es, s0, G0, tn0)
         (\H res ee G tn t. ?tv. res = INL tv /\
@@ -397,6 +403,7 @@ Theorem expr_vv_sim_full_eq:
           t.vs_inst_idx = LENGTH sb.cs_current_insts /\
           alloca_history func t /\
           (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+          ghost_sites_placed ctx G t /\
           s0.vs_alloca_next <= t.vs_alloca_next /\
           ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
           ptr_vv_ok cx (post_value_type cenv e) tv vv ee G tn t /\
@@ -448,7 +455,7 @@ Proof
 QED
 
 Theorem stmt_frag_full_eq:
-  stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cx lctx RetQ cenv (accs : var_access list)
     m shadow_m
     source es <=>
@@ -458,7 +465,7 @@ Theorem stmt_frag_full_eq:
         m shadow_m
         source es
         (st0, sa, sb, shadow_sa, shadow_sb, s0, G0, tn0, cenv') ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 source (es, s0, G0, tn0)
         (\H res ee G tn t. ?cenv''.
@@ -470,6 +477,7 @@ Theorem stmt_frag_full_eq:
           return_buf_frame d cenv'' sb t /\ alloca_history func t /\
           return_buf_sep d cenv'' ee t /\
           (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+          ghost_sites_placed ctx G t /\
           s0.vs_alloca_next <= t.vs_alloca_next /\
           ghost_inv_at (DF H) lo d cenv'' cx ee G tn t /\
           (!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==>
@@ -505,7 +513,7 @@ Theorem frame_ret_ok_full_eq:
       frame_ret_ok_full_pre (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
         cx RetQ cenv ret_ty
         (cenv', env, lctx, eo, es) ==>
-      stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
         cx lctx RetQ cenv' (stmts_accesses cenv'.ce_modules [Return eo])
         (stmt_env cenv' lctx ret_ty (Return eo))
         (stmt_env (gas_shadow_env T cenv') lctx ret_ty

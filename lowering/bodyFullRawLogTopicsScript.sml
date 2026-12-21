@@ -52,6 +52,7 @@ Theorem raw_log_topics_full_kept:
   fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sa /\
   (!fn inst st. frag_reachable ctx func s fn inst st ==> dalloca_fmp_headroom inst st) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  ghost_sites_placed ctx G0 s /\
   (!H. dead_lo_ok H (DF H) lo cenv cx) /\
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
@@ -62,7 +63,7 @@ Theorem raw_log_topics_full_kept:
     ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s) /\
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  gas_outcome_full_mods
+  gas_outcome_full_mods F
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (eval_exprs cx topics) (es,s,G0,tn0)
     (\H res ee G tn t. ?vs. res = INL vs /\
@@ -74,6 +75,7 @@ Theorem raw_log_topics_full_kept:
       storage_well_formed_on cx ee (FST H) /\
       t.vs_current_bb = sb.cs_current_bb /\
       t.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~t.vs_halted /\
+      ghost_sites_placed ctx G t /\
       alloca_history func t /\ s.vs_alloca_next <= t.vs_alloca_next /\
       wb_frame cenv es ee sa s t /\
       (~EXISTS expr_has_effect topics ==> pure_frame cenv func es sa s t) /\
@@ -102,10 +104,10 @@ Proof
   (impl_tac >- MATCH_ACCEPT_TAC raw_log_topics_post_cons) >>
   disch_then (qspecl_then [`topics`, `[]`, `topics`] mp_tac) >>
   simp[] >> disch_then drule_all >> strip_tac >>
-  qpat_x_assum `!PG. gas_outcome_full_mods _ _ _ _ _ _ _ _`
+  qpat_x_assum `!PG. gas_outcome_full_mods F _ _ _ _ _ _ _ _`
     (qspec_then `PG` assume_tac) >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >> simp[] >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >> simp[] >>
   rpt strip_tac >> gvs[] >>
   qpat_x_assum `!tail. eval_exprs _ _ _ = _`
     (qspec_then `[]` mp_tac) >> simp[] >> strip_tac >>
@@ -160,6 +162,7 @@ Theorem raw_log_topics_full:
   fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sa /\
   (!fn inst st. frag_reachable ctx func s fn inst st ==> dalloca_fmp_headroom inst st) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  ghost_sites_placed ctx G0 s /\
   (!H. dead_lo_ok H (DF H) lo cenv cx) /\
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
@@ -170,7 +173,7 @@ Theorem raw_log_topics_full:
     ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s) /\
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  gas_outcome_full_mods
+  gas_outcome_full_mods F
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (eval_exprs cx topics) (es,s,G0,tn0)
     (\H res ee G tn t. ?vs. res = INL vs /\
@@ -182,6 +185,7 @@ Theorem raw_log_topics_full:
       storage_well_formed_on cx ee (FST H) /\
       t.vs_current_bb = sb.cs_current_bb /\
       t.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~t.vs_halted /\
+      ghost_sites_placed ctx G t /\
       alloca_history func t /\ s.vs_alloca_next <= t.vs_alloca_next /\
       wb_frame cenv es ee sa s t /\
       (~EXISTS expr_has_effect topics ==> pure_frame cenv func es sa s t) /\
@@ -195,6 +199,6 @@ Proof
   (impl_tac >- first_assum ACCEPT_TAC) >>
   disch_then drule_all >> disch_then (qspec_then `PG` assume_tac) >>
   irule gas_outcome_full_mods_post_mono >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   simp[] >> metis_tac[]
 QED

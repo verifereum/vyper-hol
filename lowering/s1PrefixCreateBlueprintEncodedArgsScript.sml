@@ -34,6 +34,7 @@ Theorem blueprint_encoded_args_cut_prefix:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   return_buf_frame d cenv sa s /\ alloca_history func s /\
+  ghost_sites_placed ctx G s /\
   (!fn i z. frag_reachable ctx func s fn i z ==> dalloca_fmp_headroom i z) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s /\ storage_well_formed_on cx es (FST H) /\
@@ -56,6 +57,7 @@ Theorem blueprint_encoded_args_cut_prefix:
     wb_frame cenv es ee sa s z /\ ghost_kept_at lo cenv es sa G tn s Gz tz /\
     MAP FDOM es.scopes = MAP FDOM ee.scopes /\ s.vs_alloca_next <= z.vs_alloca_next /\
     alloca_history func z /\ return_buf_frame d cenv sb z /\
+    ghost_sites_placed ctx Gz z /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp z) /\
     (!fn i u. frag_reachable ctx func z fn i u ==> dalloca_fmp_headroom i u) /\
     ~z.vs_halted /\ z.vs_current_bb = sb.cs_current_bb /\ z.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -64,7 +66,7 @@ Theorem blueprint_encoded_args_cut_prefix:
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
       valid_horizon cx st0 H es.storage_trace /\ stmt_state_rel H ctx func cenv cx ee z /\
       storage_well_formed_on cx ee (FST H) /\ ghost_inv_at (DF H) lo d cenv cx ee Gz tz z /\
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (s,G,tn) marks (OK z,Gz,tz)) /\
     (!vs' ef Gf tf f gs.
       (!tail. eval_exprs cx later (ee with gas_obs := gs ++ tail) = (INL vs',ef with gas_obs := tail)) /\
@@ -147,9 +149,8 @@ Proof
   `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace` by
     (qpat_assum `storage_trace_domain cx st0 ee.storage_trace`
        (mp_tac o REWRITE_RULE [storage_trace_domain_def]) >> simp[]) >>
-  `expr_sim_inv cenv cx env ee` by
-    (qpat_assum `!H. _ ==> LENGTH rows = LENGTH ctor /\ _`
-       (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >> simp[]) >>
+  qpat_assum `!H. _ ==> LENGTH rows = LENGTH ctor /\ _`
+    (qspec_then `storage_trace_horizon ee.storage_trace` (drule_then strip_assume_tac)) >>
   mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`]
     blueprint_encoded_args_pack_from_rows) >>
   impl_tac
@@ -160,8 +161,15 @@ Proof
       first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`bytes`,`z`,`Gz`,`tz`] (map_every assume_tac o CONJUNCTS)) >>
   irule gas_prefix_full_zero_prefix_guarded >>
-  simp[] >> qexistsl [`Gz`,`z`,`tz`] >> simp[] >>
+  conj_tac >- (qpat_assum `!vs. storage_trace_frame (next vs)`
+    (qspec_then `vs` ACCEPT_TAC)) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl [`Gz`,`z`,`tz`] >>
+  conj_tac >-
+    (qx_gen_tac `H` >> disch_tac >>
+     qpat_assum `!D. gas_origin_ptr_path _ _ (rs,Gr,tr) [] (OK z,Gz,tz)`
+       (qspec_then `DF H` ACCEPT_TAC)) >>
   qpat_assum `!vs bytes ee Gz tz z marks. _ ==> gas_prefix_full _ _ _ (next vs) _`
     (qspecl_then [`vs`,`bytes`,`ee`,`Gz`,`tz`,`z`,`marks`] mp_tac) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> simp[]
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> disch_then ACCEPT_TAC
 QED

@@ -33,6 +33,7 @@ Theorem extcall_kwarg_scalar_full:
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
+  ghost_sites_placed ctx G0 s0 /\
   (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s0 /\
@@ -40,7 +41,7 @@ Theorem extcall_kwarg_scalar_full:
     ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
   ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
   s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  gas_outcome_full_mods
+  gas_outcome_full_mods F
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
     (\H res ee G tn t. ?v. res = INL v /\
@@ -49,6 +50,7 @@ Theorem extcall_kwarg_scalar_full:
       t.vs_current_bb = sb.cs_current_bb /\
       t.vs_inst_idx = LENGTH sb.cs_current_insts /\
       alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+      ghost_sites_placed ctx G t /\
       s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       ptr_val_ok cx (post_value_type cenv e) v op G tn t /\
@@ -71,11 +73,11 @@ Proof
      simp[compile_ext_call_kwarg_def, Abbr `ty`, comp_bind_def,
           comp_return_def, pairTheory.pair_case_thm] >>
      pairarg_tac >> simp[] >> pairarg_tac >> simp[]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es` by
     (irule bodyFullBopOperandEntryTheory.bop_operand_sim_full_mods >>
      goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
   drule bodyFullBopOperandEntryTheory.expr_body_pre_mods_value_admissible >> strip_tac >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >> disch_then drule_all >> strip_tac >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
   goal_assum (drule_at Any) >>

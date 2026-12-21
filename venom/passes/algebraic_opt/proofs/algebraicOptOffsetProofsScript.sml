@@ -248,13 +248,13 @@ QED
 
 Theorem ao_offset_function_coverage:
   !fn fn0 supply.
-  ir_supply_covers_fn supply fn /\ EVERY label_positions_ok (fn_insts fn) /\
+  ir_supply_covers_fn supply fn /\
   fn0 = fn with fn_blocks := MAP (\bb. bb with bb_instructions :=
     MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks ==>
   ir_supply_covers_fn supply fn0
 Proof
   rpt gen_tac >> strip_tac >>
-  drule_all ao_offset_function_label_contract >> strip_tac >>
+  drule ao_offset_function_label_list >> strip_tac >>
   drule_all ao_offset_function_vars >> strip_tac >>
   drule ao_offset_function_ids_outputs >> strip_tac >>
   gvs[venomFnScheduleRunnerTheory.ir_supply_covers_fn_def,

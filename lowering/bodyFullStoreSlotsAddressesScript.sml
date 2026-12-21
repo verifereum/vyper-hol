@@ -21,7 +21,7 @@ Theorem store_address_binop_uniform:
       (update_var out w s) /\
     tf = step_taint (mk_inst a.cs_next_id opc [left;right] [out]) s
       (update_var out w s) tn /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     eval_operand op t = SOME w /\ t.vs_memory = s.vs_memory /\
     t.vs_alloca_next = s.vs_alloca_next /\
@@ -38,11 +38,11 @@ Theorem store_address_binop_uniform:
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `(ctx_has_dalloca ctx ==> allocas_below_fmp s)` by simp[] >>
-  drule_all typed_copy_origin_ptr_binop_path >>
+  drule_all (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_binop_path) >>
   disch_then (qspecl_then [`0`,`0`,`explicit`,`PG`,`G`,`ARB`] strip_assume_tac) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK t,G',tn')` by
-    (gen_tac >> drule_all typed_copy_origin_ptr_binop_path >>
+    (gen_tac >> drule_all (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_binop_path) >>
      disch_then (qspecl_then [`0`,`0`,`explicit`,`PG`,`G`,`D`] strip_assume_tac) >>
      gvs[]) >>
   `!p. not_fresh_at a p ==> p <> out` by
@@ -68,7 +68,7 @@ Theorem store_scaled_address_uniform:
   ?out t Gf tf.
     addr = Var out /\ not_fresh_at c out /\ cs_extends a c /\
     eval_operand addr t = SOME (w+n2w(i*stride)) /\ op_taint tf addr = {} /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     store_copy_normalize s t = s /\
     allocas_from lo t /\ t.vs_current_bb = c.cs_current_bb /\
@@ -95,7 +95,7 @@ Proof
   drule_all (SRULE [] (Q.INST [`opc` |-> `MUL`, `w` |-> `x*y`]
     store_address_binop_uniform)) >>
   disch_then (qspecl_then [`explicit`,`PG`,`G`] strip_assume_tac) >>
-  qmatch_asmsub_abbrev_tac `gas_origin_ptr_path _ _ [] (OK q1,G1,tn1)` >>
+  qmatch_asmsub_abbrev_tac `gas_origin_ptr_path F _ _ [] (OK q1,G1,tn1)` >>
   `q1.vs_labels = s.vs_labels` by simp[Abbr `q1`,update_var_def] >>
   `eval_operand bop q1 = SOME w /\ op_taint tn1 bop = {}` by
     (Cases_on `bop` >> fs[eval_operand_def,op_taint_def] >> metis_tac[]) >>
@@ -113,8 +113,8 @@ Proof
   drule_all (SRULE [] (Q.INST [`opc` |-> `ADD`, `w` |-> `x+y`]
     store_address_binop_uniform)) >>
   disch_then (qspecl_then [`explicit`,`PG`,`G1`] strip_assume_tac) >>
-  qmatch_asmsub_abbrev_tac `gas_origin_ptr_path _ (q1,_,_) [] (OK q2,G2,tn2)` >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  qmatch_asmsub_abbrev_tac `gas_origin_ptr_path F _ (q1,_,_) [] (OK q2,G2,tn2)` >>
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK q2,G2,tn2)` by
     (gen_tac >> irule gas_origin_ptr_path_trans >> metis_tac[]) >>
   `!p. not_fresh_at a p ==> not_fresh_at b p` by
@@ -173,7 +173,7 @@ Theorem store_slots_addresses_origin_ptr_path:
     eval_operand dp t = SOME (dw+n2w (i*ds)) /\
     op_taint tf sp = {} /\ op_taint tf dp = {} /\
     (ss <> 0 ==> ptr_covers Gf tf vsp t ss) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     store_copy_normalize s t = s /\
     tf.t_mem = tn.t_mem /\ tf.t_stor = tn.t_stor /\
@@ -223,7 +223,7 @@ Proof
       freshWritesTheory.not_fresh_at_mono,arithmeticTheory.LESS_EQ_TRANS] >>
   `eval_operand sp t' = SOME (sw+n2w(i*ss)) /\ op_taint tf' sp = {}` by
     gvs[eval_operand_def] >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK t',Gf',tf')` by
     (gen_tac >> irule gas_origin_ptr_path_trans >> metis_tac[]) >>
   `store_copy_normalize s t' = s` by

@@ -171,7 +171,7 @@ Theorem bool_chain_defaults_to_invoke_projected_prefix:
   (result_count = 0 /\ rbs = 0 ==> ?ignored. st2 = sa /\
      emit_void INVOKE (Label ilabel::(sup_ops ++ def_ops)) st3 = (ignored,sm) /\
      vv = StackValue (cenv.ce_func_return_type (nsid_to_string (NONE,name))) (Lit 0w)) /\
-  (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (s0,G0,tn0) [] (OK entry,Ga,tna)) /\
   (0 < result_count \/ 0 < rbs ==> ?rb q (w:bytes32).
      compile_alloc_buffer (if 0 < result_count then 32 * result_count else rbs) sa = (rb,st2) /\
@@ -201,6 +201,7 @@ Theorem bool_chain_defaults_to_invoke_projected_prefix:
   pflags = TAKE (LENGTH es) pvs ++ DROP (LENGTH es) pvs /\
   storage_trace_domain cxd st0 ed.storage_trace /\
   gas_admissible (next vals) P ed /\
+  ghost_sites_placed ctx Gd u /\
   (!H. valid_horizon cxd st0 H ed.storage_trace ==>
     intcall_args_stage_post
       (DF,lo,d,ctx,func,dc,cxd,tenv with current_src := NONE,
@@ -613,7 +614,7 @@ Theorem bool_chain_defaults_to_invoke_prefix:
   (result_count = 0 /\ rbs = 0 ==> ?ignored. st2 = sa /\
      emit_void INVOKE (Label ilabel::(sup_ops ++ def_ops)) st3 = (ignored,sm) /\
      vv = StackValue (cenv.ce_func_return_type (nsid_to_string (NONE,name))) (Lit 0w)) /\
-  (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (s0,G0,tn0) [] (OK entry,Ga,tna)) /\
   (0 < result_count \/ 0 < rbs ==> ?rb q (w:bytes32).
      compile_alloc_buffer (if 0 < result_count then 32 * result_count else rbs) sa = (rb,st2) /\

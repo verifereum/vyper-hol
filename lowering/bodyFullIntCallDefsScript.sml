@@ -14,7 +14,8 @@ Ancestors
   bodyFullPostsMods bodyIntCallSeams bodyPtrDefs ptrDiscipline intCallCallee compileVyper compileUnit
   exprLowering immSectionDead vyperStorageFootprint vyperInterpreter
   vyperState vyperAST venomState venomExecSemantics list
-  contextCodegenRel contextRawReachable
+  contextCodegenRel contextRawReachable callLayoutDefs
+  robustCopyTransportPtr memoryValueFrame loweringStateRelDefs pred_set
 
 val _ = Parse.hide "body";
 
@@ -185,6 +186,7 @@ Definition intcall_entry_full_mods_def:
     ghost_inv_at (DF H) lo d cenv cx (es1 with scopes := prev) G tn t /\
     alloca_history func t /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+    ghost_sites_placed ctx G t /\
     (!inst. active_inst func inst t ==>
        frag_reachable ctx func s0 func inst t) /\
     s0.vs_alloca_next <= t.vs_alloca_next /\
@@ -238,8 +240,8 @@ Definition intcall_entry_full_mods_def:
            FLOOKUP t.vs_allocas aid = SOME (b,bsz) /\
            aid = sa.cs_next_id /\ aid < sb.cs_next_id /\
            lo <= b /\ b + bsz <= t.vs_alloca_next /\
-           b <= w2n (HD argv) /\
-           w2n (HD argv) + type_memory_size rtv <= b + bsz)
+           w2n (HD argv) = b /\
+           type_memory_size rtv = bsz)
 End
 
 Definition intcall_entry_full_def:
@@ -390,6 +392,7 @@ Definition intcall_entry_full_def:
     ghost_inv_at (DF H) lo d cenv cx (es1 with scopes := prev) G tn t /\
     alloca_history func t /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+    ghost_sites_placed ctx G t /\
     (!inst. active_inst func inst t ==>
        frag_reachable ctx func s0 func inst t) /\
     s0.vs_alloca_next <= t.vs_alloca_next /\
@@ -443,8 +446,8 @@ Definition intcall_entry_full_def:
            FLOOKUP t.vs_allocas aid = SOME (b,bsz) /\
            aid = sa.cs_next_id /\ aid < sb.cs_next_id /\
            lo <= b /\ b + bsz <= t.vs_alloca_next /\
-           b <= w2n (HD argv) /\
-           w2n (HD argv) + type_memory_size rtv <= b + bsz)
+           w2n (HD argv) = b /\
+           type_memory_size rtv = bsz)
 End
 
 Theorem intcall_entry_full_mods_singleton:
@@ -459,6 +462,73 @@ Proof
   asm_simp_tac bool_ss
     [intcall_entry_full_mods_def, intcall_entry_full_def, package_internal_fn_unit_singleton,
      GSYM intcall_rest_singleton_def, expr_sim_inv_mods_singleton]
+QED
+
+(* Recover each memory argument from its own window. The newly tainted
+   site is disjoint from those windows. *)
+Theorem internal_args_rel_taint_disjoint:
+  (!m. mem_agree_outside dirty mem m ==>
+       internal_args_rel ce params penv arg_base argv frontier m) /\
+  (!i off sz. i < LENGTH params /\ ~SND (EL i params) /\
+     FLOOKUP ce.ce_vars (FST (EL i params)) = SOME (MemLoc off sz) ==>
+     loweringStateRelDefs$regions_disjoint b cap (w2n (EL (arg_base + i) argv)) sz) /\
+  mem_agree_outside (dirty UNION range_bytes [(b,cap)]) mem m ==>
+  internal_args_rel ce params penv arg_base argv frontier m
+Proof
+  strip_tac >>
+  `internal_args_rel ce params penv arg_base argv frontier mem` by
+    (first_x_assum irule >> simp[mem_agree_outside_def]) >>
+  qpat_x_assum `internal_args_rel _ _ _ _ _ _ mem`
+    (strip_assume_tac o REWRITE_RULE [internal_args_rel_def]) >>
+  simp[internal_args_rel_def] >> rpt gen_tac >> strip_tac >>
+  qpat_assum `!i. i < LENGTH params ==> ?off sz entry. _`
+    (drule_then strip_assume_tac) >>
+  qexistsl [`off`, `sz`, `entry`] >>
+  Cases_on `SND (EL i params)` >> fs[] >>
+  qabbrev_tac `p = w2n (EL (arg_base + i) argv)` >>
+  `loweringStateRelDefs$regions_disjoint b cap p sz` by metis_tac[] >>
+  `?mix. mem_agree_outside dirty mem mix /\
+         mem_bytes_at p sz mix = mem_bytes_at p sz m` by
+    (qspecl_then [`dirty`, `dirty UNION range_bytes [(b,cap)]`,
+                  `mem`, `mem`, `p`, `p`, `sz`, `m`] match_mp_tac
+       copied_window_decreasing_taint_witness >>
+     simp[range_bytes_def] >>
+     fs[loweringStateRelDefsTheory.regions_disjoint_def] >> rpt strip_tac >> decide_tac) >>
+  `internal_args_rel ce params penv arg_base argv frontier mix` by metis_tac[] >>
+  qpat_x_assum `internal_args_rel _ _ _ _ _ _ mix`
+    (strip_assume_tac o REWRITE_RULE [internal_args_rel_def]) >>
+  qpat_x_assum `!i. i < LENGTH params ==> ?off sz entry. _`
+    (qspec_then `i` mp_tac) >> simp[] >>
+  strip_tac >> irule memory_value_rel_mem_agree_region >> simp[] >>
+  qexistsl [`sz`, `mix`] >> simp[]
+QED
+
+Theorem intcall_args_rel_entry_taint:
+  decode_invoke inst = SOME (lbl,ops) /\
+  callee.fn_call_abi.ica_has_memory_return_buffer = SOME has_rb /\
+  (has_rb ==> op_prov G (HD ops) = SOME (b,cap)) /\
+  (!m. mem_agree_outside tn.t_mem mem m ==>
+       internal_args_rel ce params penv (if has_rb then 1 else 0) argv frontier m) /\
+  (has_rb ==> !i off sz. i < LENGTH params /\ ~SND (EL i params) /\
+     FLOOKUP ce.ce_vars (FST (EL i params)) = SOME (MemLoc off sz) ==>
+     loweringStateRelDefs$regions_disjoint b cap (w2n (EL (1 + i) argv)) sz) /\
+  mem_agree_outside (callee_entry_taint retaint G tn callee inst).t_mem mem m ==>
+  internal_args_rel ce params penv (if has_rb then 1 else 0) argv frontier m
+Proof
+  Cases_on `retaint` >>
+  simp[callee_entry_taint_false] >>
+  Cases_on `inst.inst_operands` >>
+  simp[decode_invoke_def, callee_entry_taint_def] >>
+  Cases_on `h` >> simp[] >>
+  Cases_on `t` >> Cases_on `has_rb` >>
+  simp[callee_entry_taint_def, invoke_memory_return_buffer_operand_def] >>
+  rpt strip_tac >> gvs[] >>
+  Cases_on `inst.inst_opcode = INVOKE` >> gvs[] >>
+  rename1 `inst.inst_operands = Label lbl::buf::args` >>
+  Cases_on `SUC (LENGTH args) = LENGTH (fn_user_param_insts callee)` >>
+  gvs[] >>
+  irule internal_args_rel_taint_disjoint >>
+  qexistsl [`b`, `cap`, `tn.t_mem`, `mem`] >> simp[]
 QED
 
 (* intcall_callee_exit, and at an IntRet, with the ghost gt the callee

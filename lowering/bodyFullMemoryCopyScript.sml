@@ -7,6 +7,7 @@ Ancestors
   memSafeRun fragExec emitHelper emitHelperProps compileEnv
   venomExecSemantics venomInst venomState valueEncoding valueEncodingDefs
   valueEncodingProps exprSimProps finite_map pred_set list rich_list words
+  gasOriginGhostSitePlacement
 
 Theorem body_full_memory_copy_frame_path:
   compile_copy_memory (Var xd) (Var xs) n sa = ((),sb) /\
@@ -24,7 +25,7 @@ Theorem body_full_memory_copy_frame_path:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     val_in_memory tv v (w2n dw) t.vs_memory /\
     (!mem. mem_agree_outside tf.t_mem t.vs_memory mem ==>
@@ -38,7 +39,8 @@ Theorem body_full_memory_copy_frame_path:
       (i IN tf.t_mem <=> i IN tn.t_mem)) /\
     (!x. not_fresh_at sa x ==>
       lookup_var x t = lookup_var x s /\ FLOOKUP Gf x = FLOOKUP G x /\
-      op_taint tf (Var x) = op_taint tn (Var x))
+      op_taint tf (Var x) = op_taint tn (Var x)) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `val_footprint tv v <= n` by metis_tac[val_footprint_le] >>
@@ -82,7 +84,8 @@ Proof
   qexistsl_tac [`sc with vs_inst_idx := LENGTH sb.cs_current_insts`,`G`,`tf`] >>
   conj_tac >- suspend "path" >>
   simp[op_taint_def] >>
-  simp[Abbr `sc`,mcopy_def,write_memory_with_expansion_def,lookup_var_def]
+  simp[Abbr `sc`,mcopy_def,write_memory_with_expansion_def,lookup_var_def,
+       ghost_sites_placed_def]
 QED
 
 Resume body_full_memory_copy_frame_path[exterior]:
@@ -120,14 +123,16 @@ Resume body_full_memory_copy_frame_path[path]:
          sized_source_write_range_def,eval_operand_def] >>
   `(ctx_has_dalloca ctx ==> dalloca_no_wrap inst s)` by
     simp[Abbr `inst`,mk_inst_def,dalloca_no_wrap_def] >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_edge retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (sc with vs_inst_idx := SUC s.vs_inst_idx),G,tf)` by
     (`inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode /\
       inst.inst_opcode <> GAS` by
        simp[Abbr `inst`,mk_inst_def,is_terminator_def] >>
-     drule_all straight_line_origin_ptr_edge >>
-     disch_then (qspecl_then [`explicit`,`PG`] mp_tac) >>
-     simp[Abbr `inst`,Abbr `tf`,mk_inst_def,is_terminator_def]) >>
+     `mem_safe_step 0 ctx inst s` by simp[mem_safe_step_non_invoke] >>
+     drule_all straight_line_origin_ptr_edge_mem_safe >>
+     disch_then (qspecl_then [`retaint`, `explicit`, `PG`] mp_tac) >>
+     simp[Abbr `inst`,Abbr `tf`,mk_inst_def,is_terminator_def,
+          mode_step_taint_non_alloca]) >>
   `~sc.vs_halted` by simp[Abbr `sc`,mcopy_def,write_memory_with_expansion_def] >>
   `LENGTH sb.cs_current_insts = SUC s.vs_inst_idx` by simp[] >>
   drule (cj 2 gas_origin_ptr_path_rules) >> simp[] >> disch_then irule >>
@@ -165,7 +170,7 @@ Theorem body_full_memory_copy_path:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     val_in_memory tv v (w2n dw) t.vs_memory /\
     (!mem. mem_agree_outside tf.t_mem t.vs_memory mem ==>
@@ -178,7 +183,8 @@ Theorem body_full_memory_copy_path:
       (i IN tf.t_mem <=> i IN tn.t_mem)) /\
     (!x. not_fresh_at sa x ==>
       lookup_var x t = lookup_var x s /\ FLOOKUP Gf x = FLOOKUP G x /\
-      op_taint tf (Var x) = op_taint tn (Var x))
+      op_taint tf (Var x) = op_taint tn (Var x)) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   mp_tac (SPEC_ALL body_full_memory_copy_frame_path) >>

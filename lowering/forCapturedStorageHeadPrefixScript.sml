@@ -41,7 +41,7 @@ Theorem for_captured_storage_checked_condition:
   ALL_DISTINCT [idx;name 0;name 1;name 2;name 3;name 4] /\
   (!x. lvo = Var x \/ bop = Var x ==> ~MEM x (MAP name [0;1;2;3;4])) ==>
   ?r Gr tnr.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
        (OK r,Gr,tnr)) /\
     (r with vs_vars := s.vs_vars) =
       jump_to (if rs = [] \/
@@ -108,7 +108,7 @@ Theorem for_captured_storage_checked_address:
   ALL_DISTINCT [ov;tot;ep] /\ ~MEM idx [ov;tot;ep] /\
   (!x. bop = Var x ==> ~MEM x [ov;tot;ep]) ==>
   ?u Gu tnu.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gu,tnu)) /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gu,tnu)) /\
     u = jump_to bod s with <|vs_vars := u.vs_vars; vs_inst_idx := LENGTH sa.cs_current_insts|> /\
     eval_operand (Var ep) u = SOME (slot + 1w + n2w (k * type_slot_size tyv)) /\
     op_taint tnu (Var ep) = {} /\
@@ -154,7 +154,7 @@ Proof
          fs[eval_operand_def]) >>
      qpat_assum `!lbl. Label _ <> Label lbl` mp_tac >> simp[NoAsms]) >>
   `?u Gu tnu.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (r,Gr,tnr) [] (OK u,Gu,tnu)) /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (r,Gr,tnr) [] (OK u,Gu,tnu)) /\
     u = update_var ep (slot + 1w + n2w (k * type_slot_size tyv))
           (update_var tot (1w + n2w (k * type_slot_size tyv))
             (update_var ov (n2w (k * type_slot_size tyv)) r)) with
@@ -231,7 +231,7 @@ Theorem for_captured_storage_head_prefix:
     a = PlaceR (StoragePlace tr
       ((if (case bd of Fixed _ => F | Dynamic _ => T) then slot + 1w else slot) +
        n2w (k * type_slot_size tyv)) tyv) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
          (OK u,Gu,tnu)) /\
     u.vs_current_bb = saCopy.cs_current_bb /\
     u.vs_inst_idx = LENGTH saCopy.cs_current_insts /\ ~u.vs_halted /\
@@ -307,7 +307,7 @@ Proof
   `len < 2 ** 256` by
     (qpat_assum `len < dimword (:256)` mp_tac >> simp[NoAsms, wordsTheory.dimword_def]) >>
   `?u Gu tnu.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gu,tnu)) /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gu,tnu)) /\
     u = jump_to bod s with <|vs_vars := u.vs_vars; vs_inst_idx := LENGTH saCopy.cs_current_insts|> /\
     u.vs_current_bb = saCopy.cs_current_bb /\
     u.vs_inst_idx = LENGTH saCopy.cs_current_insts /\ ~u.vs_halted /\

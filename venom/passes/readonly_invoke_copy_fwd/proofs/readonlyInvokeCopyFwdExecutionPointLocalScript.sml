@@ -24,7 +24,7 @@ Ancestors
 Theorem ricf_execution_point_ret:
   ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets
     stk PG G tn fn inst s t /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\
+  ptr_discipline F lo C vs /\ opaque_use_ok fn /\
   active_inst fn inst s /\ active_inst (mid_of fn) inst t /\
   inst.inst_opcode = RET /\ step_inst fuel C inst s = IntRet ret se ==>
   step_inst fuel Ct inst t = IntRet ret t /\
@@ -87,9 +87,9 @@ Theorem ricf_execution_point_scalar:
   ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets
     stk PG G tn fn inst s t /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ wf_function fn /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
   ~decode_stop G tn fn s /\
-  ssa_form fn /\ opaque_use_ok fn /\ ptr_discipline lo C vs /\
+  ssa_form fn /\ opaque_use_ok fn /\ ptr_discipline F lo C vs /\
   active_inst fn inst s /\
   MEM inst.inst_opcode [ISZERO;NOT;MUL;Div;Mod;SDIV;SMOD;Exp;
     SLT;SGT;AND;OR;XOR;ADDMOD;MULMOD] /\
@@ -235,7 +235,7 @@ Proof
      disch_then (mp_tac o Q.AP_TERM `\st. st.vs_halted`) >>
      simp[ricf_opaque_view_def]) >>
   `~(jump_to lbl t).vs_halted` by fs[jump_to_def] >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `is_terminator inst.inst_opcode` by fs[is_terminator_def] >>
@@ -301,7 +301,7 @@ QED
 Theorem ricf_execution_point_jnz:
   ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets
     stk PG G tn fn inst s t /\
-  ptr_discipline lo C vs /\ o1_fn_shape C fn /\
+  ptr_discipline F lo C vs /\ o1_fn_shape C fn /\
   ricf_function_edit fn (mid_of fn) /\
   inst.inst_opcode = JNZ /\
   inst.inst_operands = [cond; Label if_nonzero; Label if_zero] /\
@@ -325,7 +325,7 @@ QED
 Theorem ricf_execution_point_ret_step:
   ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets
     stk PG G tn fn inst s t /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\
+  ptr_discipline F lo C vs /\ opaque_use_ok fn /\
   active_inst fn inst s /\ active_inst (mid_of fn) inst t /\
   inst.inst_opcode = RET /\ step_inst fuel C inst s = IntRet ret se ==>
   block_step_rel D vs C
@@ -341,7 +341,7 @@ QED
 Theorem ricf_execution_point_stop_sink:
   ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets
     stk PG G tn fn inst s t /\
-  taint_within D C vs /\ active_inst fn inst s /\
+  taint_within F D C vs /\ active_inst fn inst s /\
   MEM inst.inst_opcode [STOP; SINK] /\ step_inst fuel C inst s = Halt se ==>
   block_step_rel D vs C R Rret stk PG fn
     (step_inst fuel C inst s) (step_inst fuel Ct inst t)

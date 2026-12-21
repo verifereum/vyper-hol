@@ -193,9 +193,9 @@ Theorem ghost_defs_fmp_update_under_execution:
       OPTION_MAP
         (\cs. cs with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := p|>)
         (setup_callee callee args s))) /\ raw_opcode_ok inst.inst_opcode /\ inst.inst_opcode <> DALLOCA ==>
-    !p i e. ghost_step fuel ctx PG G tn inst
+    !p i e. ghost_step F fuel ctx PG G tn inst
       (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) =
-      ghost_step fuel ctx PG G tn inst s) /\
+      ghost_step F fuel ctx PG G tn inst s) /\
   (!fuel ctx fn PG G tn bb s.
     (EVERY (\fn. EVERY (\inst. raw_opcode_ok inst.inst_opcode /\
       inst.inst_opcode <> DALLOCA) (fn_insts fn)) ctx.ctx_functions /\
@@ -228,9 +228,9 @@ Theorem ghost_defs_fmp_update_under_execution:
       (fn_insts fn) /\
     EVERY (\inst. raw_opcode_ok inst.inst_opcode /\ inst.inst_opcode <> DALLOCA)
       bb.bb_instructions ==>
-    !p i e. ghost_block fuel ctx fn PG G tn bb
+    !p i e. ghost_block F fuel ctx fn PG G tn bb
       (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) =
-      ghost_block fuel ctx fn PG G tn bb s) /\
+      ghost_block F fuel ctx fn PG G tn bb s) /\
   (!fuel ctx fn PG G tn s.
     (EVERY (\fn. EVERY (\inst. raw_opcode_ok inst.inst_opcode /\
       inst.inst_opcode <> DALLOCA) (fn_insts fn)) ctx.ctx_functions /\
@@ -261,11 +261,14 @@ Theorem ghost_defs_fmp_update_under_execution:
         (setup_callee callee args s))) /\
     EVERY (\inst. raw_opcode_ok inst.inst_opcode /\ inst.inst_opcode <> DALLOCA)
       (fn_insts fn) ==>
-    !p i e. ghost_blocks fuel ctx fn PG G tn
+    !p i e. ghost_blocks F fuel ctx fn PG G tn
       (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) =
-      ghost_blocks fuel ctx fn PG G tn s)
+      ghost_blocks F fuel ctx fn PG G tn s)
 Proof
-  pure_rewrite_tac [LET_THM] >> BETA_TAC >> ho_match_mp_tac ghost_defs_ind >> rpt conj_tac
+  qabbrev_tac `retaint = F` >> pop_assum kall_tac >> qid_spec_tac `retaint` >>
+  Ho_Rewrite.PURE_REWRITE_TAC [FORALL_AND_THM] >>
+  pure_rewrite_tac [LET_THM] >> BETA_TAC >>
+  ho_match_mp_tac ghost_defs_ind >> rpt conj_tac
   >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >> rpt gen_tac >>
       fs[] >>
       `inst.inst_opcode <> DRET` by gvs[raw_opcode_ok_def] >>
@@ -290,7 +293,8 @@ Proof
          qexists_tac `step_inst fuel ctx inst` >> simp[]) >>
       once_rewrite_tac[ghost_step_def] >> simp[] >>
       Cases_on `step_inst fuel ctx inst s` >>
-      gvs[exec_result_map_def, SRULE [] step_taint_fmp_fields,
+      gvs[exec_result_map_def, mode_step_taint_def, alloca_retaint_def,
+          SRULE [] step_taint_fmp_fields,
           PURE_REWRITE_RULE [venom_state_fupdcanon] step_prov_fmp_fields])
   >- (rpt gen_tac >> strip_tac >> strip_tac >> rpt gen_tac >> fs[] >>
       once_rewrite_tac[ghost_block_def] >> simp[] >>
@@ -363,7 +367,7 @@ Proof
   simp[decode_abort_prefix_overwrite_fmp_fields]
 QED
 
-Triviality decode_stop_fmp_fields:
+Theorem decode_stop_fmp_fields:
   decode_stop G tn fn
     (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) <=>
   decode_stop G tn fn s
@@ -554,9 +558,9 @@ Theorem ptr_safe_blocks_fmp_update_under_execution:
       OPTION_MAP
         (\cs. cs with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := p|>)
         (setup_callee callee args s))) /\ raw_opcode_ok inst.inst_opcode /\ inst.inst_opcode <> DALLOCA ==>
-    !p i e. ptr_safe_step D lo fuel ctx fn PG G tn inst
+    !p i e. ptr_safe_step F D lo fuel ctx fn PG G tn inst
       (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) =
-      ptr_safe_step D lo fuel ctx fn PG G tn inst s) /\
+      ptr_safe_step F D lo fuel ctx fn PG G tn inst s) /\
   (!D lo fuel ctx fn PG G tn bb s.
     (EVERY (\fn. EVERY (\inst. raw_opcode_ok inst.inst_opcode /\
       inst.inst_opcode <> DALLOCA) (fn_insts fn)) ctx.ctx_functions /\
@@ -589,9 +593,9 @@ Theorem ptr_safe_blocks_fmp_update_under_execution:
       (fn_insts fn) /\
     EVERY (\inst. raw_opcode_ok inst.inst_opcode /\ inst.inst_opcode <> DALLOCA)
       bb.bb_instructions ==>
-    !p i e. ptr_safe_block D lo fuel ctx fn PG G tn bb
+    !p i e. ptr_safe_block F D lo fuel ctx fn PG G tn bb
       (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) =
-      ptr_safe_block D lo fuel ctx fn PG G tn bb s) /\
+      ptr_safe_block F D lo fuel ctx fn PG G tn bb s) /\
   (!D lo fuel ctx fn PG G tn s.
     (EVERY (\fn. EVERY (\inst. raw_opcode_ok inst.inst_opcode /\
       inst.inst_opcode <> DALLOCA) (fn_insts fn)) ctx.ctx_functions /\
@@ -622,14 +626,19 @@ Theorem ptr_safe_blocks_fmp_update_under_execution:
         (setup_callee callee args s))) /\
     EVERY (\inst. raw_opcode_ok inst.inst_opcode /\ inst.inst_opcode <> DALLOCA)
       (fn_insts fn) ==>
-    !p i e. ptr_safe_blocks D lo fuel ctx fn PG G tn
+    !p i e. ptr_safe_blocks F D lo fuel ctx fn PG G tn
       (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) =
-      ptr_safe_blocks D lo fuel ctx fn PG G tn s)
+      ptr_safe_blocks F D lo fuel ctx fn PG G tn s)
 Proof
+  qabbrev_tac `retaint = F` >>
+  qpat_x_assum `Abbrev (retaint = F)` mp_tac >>
+  qid_spec_tac `retaint` >>
+  Ho_Rewrite.PURE_REWRITE_TAC
+    [markerTheory.Abbrev_def, IMP_CONJ_THM, GSYM RIGHT_FORALL_IMP_THM, FORALL_AND_THM] >>
   pure_rewrite_tac [LET_THM] >> BETA_TAC >>
   ho_match_mp_tac ptr_safe_defs_ind >> rpt conj_tac
-  >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >> rpt gen_tac >>
-      fs[] >> `inst.inst_opcode <> DRET` by gvs[raw_opcode_ok_def] >>
+  >- (rpt strip_tac >> fs[] >>
+      `inst.inst_opcode <> DRET` by gvs[raw_opcode_ok_def] >>
       `~ctx_has_dalloca ctx` by
         (simp[ctx_has_dalloca_def, EXISTS_MEM] >> rpt strip_tac >>
          qpat_x_assum `EVERY _ ctx.ctx_functions` mp_tac >>
@@ -656,7 +665,7 @@ Proof
       once_rewrite_tac[ptr_safe_step_def] >> simp[] >>
       irule (PURE_REWRITE_RULE [venom_state_fupdcanon]
         ptr_inst_ok_fmp_fields_under_execution) >> simp[])
-  >- (rpt gen_tac >> strip_tac >> strip_tac >> rpt gen_tac >> fs[] >>
+  >- (rpt strip_tac >> fs[] >>
       once_rewrite_tac[ptr_safe_block_def] >>
       simp[SRULE [venom_state_fupdcanon] decode_stop_fmp_fields] >>
       Cases_on `get_instruction bb s.vs_inst_idx` >> simp[] >>
@@ -667,9 +676,9 @@ Proof
         (fs[ctx_has_dalloca_def, EVERY_MEM, EXISTS_MEM] >> metis_tac[]) >>
       Cases_on `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
                 decode_stop G tn fn s` >> fs[allocas_from_def] >>
-      `ghost_step fuel ctx PG G tn inst
+      `ghost_step F fuel ctx PG G tn inst
         (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) =
-        ghost_step fuel ctx PG G tn inst s` by
+        ghost_step F fuel ctx PG G tn inst s` by
         (pure_rewrite_tac[venom_state_fupdcanon] >>
          irule (cj 1 (SRULE [LET_THM] ghost_defs_fmp_update_under_execution)) >> simp[]) >>
       `raw_fmp_result_rel p i e (step_inst fuel ctx inst s)
@@ -679,7 +688,7 @@ Proof
       Cases_on `is_terminator inst.inst_opcode` >> gvs[] >>
       simp[PURE_REWRITE_RULE [venom_state_fupdcanon] entry_prov_fmp_fields,
            PURE_REWRITE_RULE [venom_state_fupdcanon] entry_taint_vars_fmp_fields])
-  >> rpt gen_tac >> strip_tac >> strip_tac >> rpt gen_tac >> fs[] >>
+  >> rpt strip_tac >> fs[] >>
   Cases_on `fuel` >> once_rewrite_tac[ptr_safe_blocks_def] >> simp[] >>
   Cases_on `lookup_block s.vs_current_bb fn.fn_blocks` >> simp[] >>
   rename1 `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` >>

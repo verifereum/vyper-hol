@@ -31,7 +31,7 @@ Theorem none_entry_reject_from_selected:
         entry_taint_vars func
           (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry";
                      vs_inst_idx := 0|>) entry_taint = entry_taint /\
-        (!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,func,[])
+        (!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,func,[])
           (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry";
                      vs_inst_idx := 0|>,FEMPTY,entry_taint) [] (OK p,G,tn)) /\
         p.vs_call_ctx = vs.vs_call_ctx /\
@@ -42,7 +42,7 @@ Theorem none_entry_reject_from_selected:
         allocas_from 0 p /\ (ctx_has_dalloca unit.cu_context ==> allocas_below_fmp p) /\
         m < dimword (:256) /\ LENGTH p.vs_call_ctx.cc_calldata < dimword (:256) /\
         (!t H u.
-          (!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,func,[])
+          (!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,func,[])
             (p,G,tn) [] (OK t,H,u)) /\
           m <= LENGTH p.vs_call_ctx.cc_calldata /\
           vars_pc_only p t /\ fresh_vars_wrt checked t /\ ~t.vs_halted /\
@@ -54,7 +54,7 @@ Theorem none_entry_reject_from_selected:
           u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
           calldata_decode_args vs.vs_call_ctx.cc_calldata tvs 0 = NONE ==>
           ?z H' u'. z.vs_returndata = [] /\
-            !D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,func,[])
+            !D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,func,[])
               (t,H,u) [] (Abort Revert_abort z,H',u'))) ==>
     fn_entry_label func = SOME "__entry" /\
     ?s G' tn'. s.vs_returndata = [] /\
@@ -62,10 +62,10 @@ Theorem none_entry_reject_from_selected:
       gas_path_mem unit.cu_context func
         (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry";
                    vs_inst_idx := 0|>) 0 (Abort Revert_abort s) /\
-      (!D. gas_path_ptr D 0 unit.cu_context func [] FEMPTY entry_taint
+      (!D. gas_path_ptr F D 0 unit.cu_context func [] FEMPTY entry_taint
         (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry";
                    vs_inst_idx := 0|>) 0 G' tn' (Abort Revert_abort s)) /\
-      (!D fuel. ptr_safe_blocks D 0 fuel unit.cu_context func [] FEMPTY entry_taint
+      (!D fuel. ptr_safe_blocks F D 0 fuel unit.cu_context func [] FEMPTY entry_taint
         (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry";
                    vs_inst_idx := 0|>))
 Proof
@@ -76,7 +76,7 @@ Proof
     entry_prov func e FEMPTY = FEMPTY /\
     entry_taint_vars func e entry_taint = entry_taint /\
     s.vs_returndata = [] /\
-    !D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,func,[])
+    !D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,func,[])
       (e,FEMPTY,entry_taint) [] (Abort Revert_abort s,G',tn')` by
     (drule calldata_dispatch_none_cases >>
      disch_then (DISJ_CASES_THEN2 (CONJUNCTS_THEN ASSUME_TAC)

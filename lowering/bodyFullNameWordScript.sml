@@ -9,7 +9,7 @@ Ancestors
   representationCleanPtr valueEncodingProps vyperStorageTrace
   venomExecSemantics venomInst venomState vyperInterpreter vyperState
   vyperAST vyperTyping finite_map list words emitHelper compileEnv fragExec
-  instMemFrontier fragExecMem bodyMemoryDefs memSafeRun
+  instMemFrontier fragExecMem bodyMemoryDefs memSafeRun ghostSitePlacement
   bodyNameLinkedLookup gasOutcomeInitialDomainMods emitHelperProps
   bodyNameWordReplay allocaHistory stateRelProj allocasBelowFmpUpdatesProps
 
@@ -42,7 +42,7 @@ QED
 
 Theorem name_word_full:
   expr_body_pre_mods mods cenv cx env (Name ann id) es /\ is_word_type ann ==>
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (Name ann id) es
 Proof
   rw[expr_sim_full_def] >>
@@ -94,6 +94,12 @@ Proof
   drule_all name_word_full_ghost_frame >>
   disch_then (qspecl_then [`typed_val_to_w256 entry.type entry.value`,
                           `LENGTH sb.cs_current_insts`, `PG`] assume_tac) >>
+  `ghost_sites_placed ctx (step_prov PG G0 inst u) t` by
+    (simp[Abbr `t`, Abbr `u`, Abbr `inst`, ptrDisciplineTheory.step_prov_def,
+          ptrDisciplineTheory.out_prov_def, mk_inst_def] >>
+     irule ghost_sites_placed_set_prov >>
+     simp[] >> irule ghost_sites_placed_mono >>
+     qexists_tac `s0` >> simp[update_var_def]) >>
   fs[Abbr `t`, Abbr `u`, Abbr `inst`, update_var_def,
      vyperASTTheory.expr_type_def, exprSimMemDefsTheory.expr_store_bound_def,
      allocas_below_fmp_updates, ctor_immutable_kept_def, mload_ghost_frame] >>

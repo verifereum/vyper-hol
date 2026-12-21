@@ -26,7 +26,7 @@ Theorem bool_word_forced_select_prefix[local]:
   expr_body_pre cenv cx env (IfExp (BaseT BoolT) c a f) es /\
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0
     (bind (eval_expr cx c) (read_result cx)) (es,s,G,tn) /\
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
     (bind (eval_expr cx c) (read_result cx)) (es,s,G,tn) P
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u)) /\
@@ -35,6 +35,7 @@ Theorem bool_word_forced_select_prefix[local]:
      expr_post H ctx func cenv cx c es sa sc s mid (BoolV b) op u /\
      eval_operand op u = SOME (if b then 1w else 0w) /\ op_taint tn1 op = {} /\
      u.vs_current_bb = sc.cs_current_bb /\ u.vs_inst_idx = LENGTH sc.cs_current_insts /\
+     ghost_sites_placed ctx G1 u /\
      ~u.vs_halted /\ alloca_history func u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
      s.vs_alloca_next <= u.vs_alloca_next /\ ghost_inv_at (DF H) lo d cenv cx mid G1 tn1 u) /\
   emit_inst JNZ [op; Label lt; Label lf] [] sc = ((),sn) /\ fn_has_code sc sn func /\
@@ -48,12 +49,13 @@ Theorem bool_word_forced_select_prefix[local]:
        (es with gas_obs := gas_explicit marks s.vs_gas_readings) = (INL (BoolV b),mid) /\
      storage_trace_domain cx st0 mid.storage_trace /\
      (!H. valid_horizon cx st0 H mid.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK u,G1,tn1) /\
+        gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK u,G1,tn1) /\
         P H (INL (BoolV b)) mid G1 tn1 u) /\
      z = jump_to (if b then lt else lf) u /\
      return_buf_frame d cenv (entry b) z /\ alloca_history func z /\
      s.vs_alloca_next <= z.vs_alloca_next /\ (ctx_has_dalloca ctx ==> allocas_below_fmp z) /\
      (!fn inst w. frag_reachable ctx func z fn inst w ==> dalloca_fmp_headroom inst w) /\
+     ghost_sites_placed ctx G1 z /\
      ~z.vs_halted /\ z.vs_current_bb = (entry b).cs_current_bb /\
      z.vs_inst_idx = LENGTH (entry b).cs_current_insts /\
      (!H. valid_horizon cx st0 H mid.storage_trace ==>
@@ -93,7 +95,7 @@ Resume bool_word_forced_select_prefix[select]:
   qx_genl_tac [`marks`,`v`,`mid`,`G1`,`tn1`,`u`] >> strip_tac >>
   qabbrev_tac `h = storage_trace_horizon mid.storage_trace` >>
   `valid_horizon cx st0 h mid.storage_trace` by fs[Abbr `h`, storage_trace_domain_def] >>
-  qpat_assum `!H. _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `h` (drule_then strip_assume_tac)) >>
   qpat_assum `!H res mid G1 tn1 u. P H res mid G1 tn1 u ==> _`
     (drule_then strip_assume_tac) >>
@@ -106,15 +108,17 @@ Resume bool_word_forced_select_prefix[select]:
        qpat_assum `!tail. _ (es with gas_obs := _ ++ tail) = _`
          (qspec_then `[]` (ACCEPT_TAC o PURE_REWRITE_RULE [APPEND_NIL,upd])))) >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
-     gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK u,G1,tn1) /\
+     gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK u,G1,tn1) /\
      expr_post H ctx func cenv cx c es sa sc s mid (BoolV b) op u /\
      ghost_inv_at (DF H) lo d cenv cx mid G1 tn1 u` by
     (gen_tac >> strip_tac >>
-     qpat_assum `!H. _ ==> gas_origin_ptr_path _ _ _ _ /\ _` (drule_then strip_assume_tac) >>
+     qpat_assum `!H. _ ==> gas_origin_ptr_path F _ _ _ _ /\ _` (drule_then strip_assume_tac) >>
      qpat_assum `!H res mid G1 tn1 u. P H res mid G1 tn1 u ==> _`
        (drule_then strip_assume_tac) >> fs[]) >>
   qpat_assum `!b. (entry b).cs_current_bb = _ /\ _` (qspec_then `b` strip_assume_tac) >>
   drule_all bool_word_selected_entry_full >> strip_tac >>
+  `ghost_sites_placed ctx G1 z` by
+    simp[gasOriginGhostSitePlacementTheory.ghost_sites_placed_jump_to] >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==> P H (INL (BoolV b)) mid G1 tn1 u` by simp[] >>
   `gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0
      (bind (eval_expr cx (if b then a else f)) (read_result cx)) (mid,u,G1,tn1)` by
@@ -122,12 +126,12 @@ Resume bool_word_forced_select_prefix[select]:
      simp[storage_trace_frame_bind_all, evaluate_storage_trace_frame, storage_trace_frame_read_result] >>
      qexistsl_tac [`G1`,`z`,`tn1`] >> conj_tac
      >- (gen_tac >> strip_tac >>
-         qpat_assum `!H. _ ==> gas_origin_ptr_path _ (u,G1,tn1) [] _ /\ _`
+         qpat_assum `!H. _ ==> gas_origin_ptr_path F _ (u,G1,tn1) [] _ /\ _`
            (drule_then strip_assume_tac) >> simp[]) >>
      qpat_assum `!marks b mid G1 tn1 u z. _ ==> gas_prefix_full _ _ _ _ _` irule >>
      rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
      >- (gen_tac >> strip_tac >>
-         qpat_assum `!H. _ ==> gas_origin_ptr_path _ (u,G1,tn1) [] _ /\ _`
+         qpat_assum `!H. _ ==> gas_origin_ptr_path F _ (u,G1,tn1) [] _ /\ _`
            (drule_then strip_assume_tac) >> simp[]) >>
      qexistsl_tac [`marks`,`u`] >> simp[]) >>
   Cases_on `b` >> fs[]
@@ -184,12 +188,13 @@ Theorem bool_chain_ops_prefix_from_observations:
      gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn) /\
      (rest <> [] ==>
-      gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
         (\H res ee G' tn' u. ?b.
           res = INL (BoolV b) /\ expr_post H ctx func cenv cx e es sa sc s ee (BoolV b) op u /\
           eval_operand op u = SOME (if b then 1w else 0w) /\
           u.vs_current_bb = sc.cs_current_bb /\ u.vs_inst_idx = LENGTH sc.cs_current_insts /\
+          ghost_sites_placed ctx G' u /\
           ~u.vs_halted /\ alloca_history func u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
           s.vs_alloca_next <= u.vs_alloca_next /\ ghost_inv_at (DF H) lo d cenv cx ee G' tn' u /\
           ptr_val_ok cx (BaseT BoolT) (BoolV b) op G' tn' u /\
@@ -213,7 +218,7 @@ Theorem bool_chain_ops_prefix_from_observations:
        (es with gas_obs := gas_explicit marks s.vs_gas_readings) = (INL (BoolV p),mid) /\
      storage_trace_domain cx st0 mid.storage_trace /\
      (!H. valid_horizon cx st0 H mid.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+       gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (s,G,tn) marks (OK u,G1,tn1)) ==>
      reached rest st shadow_st mid (jump_to st.cs_current_bb u) G1 tn1) ==>
   !k x sa shadow_sa es s G tn.
@@ -229,6 +234,7 @@ Theorem bool_chain_ops_prefix_from_observations:
   (!v n. cenv.ce_return_buf = SOME (PtrVar (Var v) n) ==> not_fresh_at sa v) /\
   (!v n. cenv.ce_return_pc = SOME (PtrVar (Var v) n) ==> not_fresh_at sa v) /\
   return_buf_frame d cenv sa s /\ alloca_history func s /\
+  ghost_sites_placed ctx G s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   (!fn inst u. frag_reachable ctx func s fn inst u ==> dalloca_fmp_headroom inst u) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
@@ -312,7 +318,7 @@ Resume bool_chain_ops_prefix_from_observations[test]:
      pure_rewrite_tac[expr_sim_full_pre_def] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   asm "operand" (drule_all_then (strip_assume_tac o REWRITE_RULE [NOT_CONS_NIL])) >>
   irule bool_word_forced_select_prefix >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ _` (irule_at Any) >>
   qpat_assum `emit_inst JNZ _ _ _ = _` (irule_at Any) >>
   qexistsl_tac [`sa`,`env`,`\b. if b = p then st else ss`,`d`,`cenv`] >>
   BETA_TAC >> simp[] >>
@@ -345,6 +351,8 @@ Resume bool_chain_ops_prefix_from_observations[continue]:
   qpat_x_assum `b = p` SUBST_ALL_TAC >>
   RULE_ASSUM_TAC (PURE_REWRITE_RULE [REFL_CLAUSE, COND_CLAUSES]) >>
   `z = jump_to st.cs_current_bb u` by (Cases_on `p` >> simp[Abbr `z`]) >>
+  `ghost_sites_placed ctx G1 z` by
+    simp[gasOriginGhostSitePlacementTheory.ghost_sites_placed_jump_to] >>
   `body_const_cells_agree [(NONE,tops)] cx env mid /\ expr_sim_inv cenv cx env mid` by
     (`expr_body_pre cenv cx env c (es with gas_obs := gas_explicit marks s.vs_gas_readings)` by simp[] >>
      drule_all (CONV_RULE (DEPTH_CONV ETA_CONV) exprSimSourceTheory.expr_body_pre_eval) >>
@@ -376,10 +384,10 @@ Resume bool_chain_ops_prefix_from_observations[continue]:
    (!v n. cenv.ce_return_pc = SOME (PtrVar (Var v) n) ==> not_fresh_at st v)` by
     metis_tac[not_fresh_at_mono] >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (s,G,tn) marks (OK u,G1,tn1)` by
     (gen_tac >> strip_tac >>
-     qpat_assum `!H. _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+     qpat_assum `!H. _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
   `reached (hd::hs) st shadow_st mid z G1 tn1` by
     (qpat_assum `z = jump_to _ _` (PURE_ONCE_REWRITE_TAC o single) >>
@@ -451,7 +459,7 @@ Theorem bool_chain_ops_prefix_from_reached:
        (es with gas_obs := gas_explicit marks s.vs_gas_readings) = (INL (BoolV p),mid) /\
      storage_trace_domain cx st0 mid.storage_trace /\
      (!H. valid_horizon cx st0 H mid.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+       gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (s,G,tn) marks (OK u,G1,tn1)) ==>
      reached rest st shadow_st mid (jump_to st.cs_current_bb u) G1 tn1) ==>
   !k x sa shadow_sa es s G tn.
@@ -467,6 +475,7 @@ Theorem bool_chain_ops_prefix_from_reached:
   (!v n. cenv.ce_return_buf = SOME (PtrVar (Var v) n) ==> not_fresh_at sa v) /\
   (!v n. cenv.ce_return_pc = SOME (PtrVar (Var v) n) ==> not_fresh_at sa v) /\
   return_buf_frame d cenv sa s /\ alloca_history func s /\
+  ghost_sites_placed ctx G s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   (!fn inst u. frag_reachable ctx func s fn inst u ==> dalloca_fmp_headroom inst u) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>

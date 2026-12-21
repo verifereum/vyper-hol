@@ -14,7 +14,7 @@ Ancestors
 (* Augment the ordinary child post with the restart conditions, using the
    path of the very same outcome to transport the headroom. *)
 Theorem forced_prefix_bind[local]:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 source
     (ei,si,Gi,tni) Q R /\
   (!H res ee gt r. R H res ee gt r ==> ISR res) /\
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0 source (ei,si,Gi,tni) /\
@@ -33,20 +33,20 @@ Theorem forced_prefix_bind[local]:
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0 (bind source next) (ei,si,Gi,tni)
 Proof
   strip_tac >>
-  `gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source (ei,si,Gi,tni)
+  `gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 source (ei,si,Gi,tni)
     (\H res ee G tn t. Q H res ee G tn t /\
        (!fn inst z. frag_reachable ctx func t fn inst z ==> dalloca_fmp_headroom inst z))
     R` by
       (irule gas_outcome_full_post_path >>
-       qpat_assum `gas_outcome_full _ _ _ _ source _ Q R` (irule_at Any) >>
+       qpat_assum `gas_outcome_full F _ _ _ _ source _ Q R` (irule_at Any) >>
        simp[] >> rpt strip_tac >> irule gas_origin_ptr_path_dalloca_fmp_headroom >>
-       goal_assum (drule_at (Pat `gas_origin_ptr_path _ _ _ _`)) >> metis_tac[]) >>
-  `gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source (ei,si,Gi,tni)
+       goal_assum (drule_at (Pat `gas_origin_ptr_path _ _ _ _ _`)) >> metis_tac[]) >>
+  `gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 source (ei,si,Gi,tni)
     (\H res ee G tn t. Q H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = [] /\
        (!fn inst z. frag_reachable ctx func t fn inst z ==> dalloca_fmp_headroom inst z))
     R` by
       (irule gas_outcome_full_post_source >>
-       qpat_assum `gas_outcome_full _ _ _ _ source _ (\H res ee G tn t. _ /\ _) R`
+       qpat_assum `gas_outcome_full F _ _ _ _ source _ (\H res ee G tn t. _ /\ _) R`
          (irule_at Any) >> simp[] >> metis_tac[]) >>
   pop_assum (mp_then Any irule gas_prefix_full_bind) >> simp[] >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
@@ -82,6 +82,7 @@ Theorem raw_call_forced_args_prefix:
   (!z sz. cenv.ce_return_buf = SOME (PtrVar (Var z) sz) ==> not_fresh_at sa z) /\
   (!z sz. cenv.ce_return_pc = SOME (PtrVar (Var z) sz) ==> not_fresh_at sa z) /\
   return_buf_frame dframe cenv sa s0 /\ alloca_history func s0 /\
+  ghost_sites_placed ctx G0 s0 /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
   (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
@@ -117,11 +118,12 @@ Theorem raw_call_forced_args_prefix:
       tD.vs_inst_idx = LENGTH s2.cs_current_insts /\ alloca_history func tD /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp tD) /\
       tA.vs_alloca_next <= tD.vs_alloca_next /\
+      ghost_sites_placed ctx GD tD /\
       ghost_inv_at (DF H) lo dframe cenv cx esD GD tnD tD /\
       ptr_val_ok cx (post_value_type cenv d) (BytesV bs) data GD tnD tD /\
       (~is_word_type (post_value_type cenv d) ==> ptr_buf_ok cenv d data GD tD) /\
       ghost_kept_at lo cenv esA s1 GA tnA tA GD tnD /\ ~tD.vs_halted) ==>
-    gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (cx_tops cx) cx st0 (k av (BytesV bs)) (esD,tD,GD,tnD) Q R /\
     gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cx st0 (k av (BytesV bs)) (esD,tD,GD,tnD)) ==>
@@ -144,7 +146,7 @@ Proof
     (strip_assume_tac o ONCE_REWRITE_RULE [body_exprs_full_ok_cons]) >>
   qpat_assum `body_exprs_prefix_ok cx (a::d::kws)`
     (strip_assume_tac o ONCE_REWRITE_RULE [body_exprs_prefix_ok_def]) >>
-  `expr_sim_full (DF,lo,dframe,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,dframe,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (BaseT AddressT) a es` by
     (drule (cj 1 body_expr_full_ok_simulations) >> metis_tac[]) >>
   `expr_sim_prefix (DF,lo,dframe,ctx,shadow_ctx,PG,func,shadow_func)
@@ -157,12 +159,12 @@ Proof
   disch_then (qspecl_then [`st0`,`sa`,`s1`,`shadow_sa`,`shadow_s1`,
                            `addr`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
-  qpat_x_assum `expr_sim_full _ _ _ _ a _` (mp_tac o REWRITE_RULE[expr_sim_full_def]) >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ a _` (mp_tac o REWRITE_RULE[expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`s1`,`shadow_sa`,`shadow_s1`,
                            `addr`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> metis_tac[])) >>
   asm_rewrite_tac[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> strip_tac >>
-  qpat_assum `gas_outcome_full _ _ _ _ (bind (eval_expr cx a) _) _ _ _`
+  qpat_assum `gas_outcome_full F _ _ _ _ (bind (eval_expr cx a) _) _ _ _`
     (mp_then Any irule forced_prefix_bind) >>
   simp[evaluate_storage_trace_frame, storage_trace_frame_read_result,
        storage_trace_frame_bind_all, requests_outcomes_frame_bind_all,
@@ -198,7 +200,7 @@ Resume raw_call_forced_args_prefix[address]:
     (strip_assume_tac o ONCE_REWRITE_RULE [body_exprs_full_ok_cons]) >>
   qpat_assum `body_exprs_prefix_ok cx (d::kws)`
     (strip_assume_tac o ONCE_REWRITE_RULE [body_exprs_prefix_ok_def]) >>
-  `expr_sim_full (DF,lo,dframe,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,dframe,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type d) d esA` by
     (irule (cj 1 body_expr_full_ok_simulations) >> metis_tac[]) >>
   `expr_sim_prefix (DF,lo,dframe,ctx,shadow_ctx,PG,func,shadow_func)
@@ -232,12 +234,12 @@ Resume raw_call_forced_args_prefix[address]:
   disch_then (qspecl_then [`st0`,`s1`,`s2`,`shadow_s1`,`shadow_s2`,
                            `data`,`tA`,`GA`,`tnA`] mp_tac) >>
   (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
-  qpat_x_assum `expr_sim_full _ _ _ _ d _` (mp_tac o REWRITE_RULE[expr_sim_full_def]) >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ d _` (mp_tac o REWRITE_RULE[expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`s1`,`s2`,`shadow_s1`,`shadow_s2`,
                            `data`,`tA`,`GA`,`tnA`] mp_tac) >>
   (impl_tac >- (simp[] >> metis_tac[])) >>
   asm_rewrite_tac[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> strip_tac >>
-  qpat_assum `gas_outcome_full _ _ _ _ (bind (eval_expr cx d) _) _ _ _`
+  qpat_assum `gas_outcome_full F _ _ _ _ (bind (eval_expr cx d) _) _ _ _`
     (mp_then Any irule forced_prefix_bind) >>
   simp[evaluate_storage_trace_frame, storage_trace_frame_read_result,
        storage_trace_frame_bind_all, requests_outcomes_frame_bind_all,

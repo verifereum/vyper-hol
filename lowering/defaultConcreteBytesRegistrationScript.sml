@@ -95,10 +95,10 @@ Theorem default_registration_bytes_head:
         args all_tvs specs cef sa ce1 st1 (off+sz) rest tvs
         t H1 u1 (owners++[owner]) /\
       gas_path_mem ctx fn s 0 (OK t) /\
-      (!D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,PG)
+      (!D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK t,H1,u1)) /\
-      (!D. (!fuel. ptr_safe_run D 0 fuel ctx fn PG H1 u1 t) ==>
-        !fuel. ptr_safe_run D 0 fuel ctx fn PG G tn s)
+      (!D. (!fuel. ptr_safe_run F D 0 fuel ctx fn PG H1 u1 t) ==>
+        !fuel. ptr_safe_run F D 0 fuel ctx fn PG G tn s)
 Proof
   strip_tac >> rpt gen_tac >> strip_tac >>
   `?ty tail. DROP (LENGTH owners) args = (name,ty)::tail` by
@@ -210,13 +210,13 @@ Resume default_registration_bytes_head[finish]:
     ins.inst_operands = [Lit (n2w (type_memory_size tv))] /\ ins.inst_outputs = [p] /\
     ins.inst_id = before_alloc.cs_next_id /\ before_alloc.cs_next_id < st1.cs_next_id` by
     suspend "allocation" >>
+  `gas_origin_ptr_path F (ARB,0,K F,ctx,fn,PG) (s,G,tn) [] (OK out,H,u)` by
+    (first_x_assum (qspecl_then [`ARB`,`K F`] ACCEPT_TAC)) >>
+  drule_all decoderOriginAllocationFrameTheory.decoder_origin_path_allocation_frame >>
+  strip_tac >>
   `fmp_room ctx fn out` by
     (`fmp_room ctx fn s` by
        fs[default_registration_invariant_def, default_registration_resources_def] >>
-     `gas_origin_ptr_path (ARB,0,K F,ctx,fn,PG) (s,G,tn) [] (OK out,H,u)` by
-       (first_x_assum (qspecl_then [`ARB`,`K F`] ACCEPT_TAC)) >>
-     drule_all decoderOriginAllocationFrameTheory.decoder_origin_path_allocation_frame >>
-     strip_tac >>
      `out.vs_fmp = s.vs_fmp` by
        (qpat_assum `out = _` (fn eq => once_rewrite_tac[eq]) >> simp[]) >>
      `LENGTH s.vs_memory <= LENGTH out.vs_memory` by

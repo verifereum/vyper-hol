@@ -161,8 +161,8 @@ Theorem typed_copy_loop_test_ghost_run:
     lookup_var ctr s = SOME (n2w i) /\
     i <= n /\ n < dimword(:256) /\ ctr <> lt /\ ctr <> done ==>
     !fuel.
-      ghost_run (SUC fuel) ctx fn PG G tn s =
-      ghost_run fuel ctx fn PG
+      ghost_run F (SUC fuel) ctx fn PG G tn s =
+      ghost_run F fuel ctx fn PG
         (DRESTRICT (DRESTRICT G (COMPL {lt})) (COMPL {done}))
         (tn with t_var := (tn.t_var |+ (lt,{})) |+ (done,{}))
         (jump_to (if i < n then body_lbl else exit_lbl)

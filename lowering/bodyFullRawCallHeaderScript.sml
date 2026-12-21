@@ -40,7 +40,7 @@ Theorem raw_call_header_joint:
       FLOOKUP G x = SOME (base,cap) /\
       base <= b /\ b+32+LENGTH bs <= base+cap /\
       run_inst_seq_mem_ok (emitted_insts s2 s4) s /\
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK t4,G4,tn4)) /\
       eval_operand len t4 = SOME (n2w (LENGTH bs)) /\
       eval_operand ptr t4 = SOME (n2w (b+32)) /\
@@ -89,7 +89,7 @@ Proof
   rename1 `FLOOKUP G x = SOME (rootbase,cap)` >>
   `b < dimword (:256)` by decide_tac >>
   `!z. Var x = Var z ==> not_fresh_at s2 z` by simp[] >>
-  drule_all hash_data_prefix_run >> strip_tac >> gvs[] >>
+  drule_all (SIMP_RULE bool_ss [] (Q.SPEC `F` hash_data_prefix_run)) >> strip_tac >> gvs[] >>
   `?l p. len = Var l /\ data_op = Var p /\ ALL_DISTINCT [x;l;p] /\
     emitted_insts s2 s4 =
       [mk_inst s2.cs_next_id MLOAD [Var x] [l];
@@ -126,7 +126,7 @@ Resume raw_call_header_joint[assemble]:
           FLOOKUP_UPDATE, FLOOKUP_DRESTRICT, op_taint_def] >>
      metis_tac[lookup_var_def]) >>
   `run_inst_seq_mem_ok (emitted_insts s2 s4) s` by suspend "memory" >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
      (s,G,tn) [] (OK t4,G4,tn4)` by suspend "path" >>
   qexistsl_tac [`l`, `p`] >>
   simp[Abbr `G4`, Abbr `tn4`, Abbr `t4`, op_taint_def, op_prov_def,
@@ -155,13 +155,14 @@ Resume raw_call_header_joint[path]:
     (gen_tac >> strip_tac >>
      qpat_x_assum `!i. _ ==> i NOTIN tn.t_mem` irule >> decide_tac) >>
   gen_tac >>
-  `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts s2 s4) s G4 tn4` by
+  `inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts s2 s4) s G4 tn4` by
     (simp[Abbr `G4`, Abbr `tn4`] >>
-     irule bodyPtrHashBuiltinsShaPrefixTheory.hash_bytes_prepare_inst_seq >>
+     irule (SIMP_RULE bool_ss [] (Q.SPEC `F`
+       bodyPtrHashBuiltinsShaPrefixTheory.hash_bytes_prepare_inst_seq)) >>
      simp[] >> qexistsl_tac [`b`, `LENGTH bs`] >> simp[] >> decide_tac) >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> ALLOCA)
       (emitted_insts s2 s4)` by simp[mk_inst_def] >>
-  `inst_seq_ptr D lo ctx fn PG G tn (emitted_insts s2 s4) s G4 tn4` by
+  `inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts s2 s4) s G4 tn4` by
     (irule fragGasCopySeqLiftPropsTheory.inst_seq_ptr_lower_bound_transport >>
      conj_tac >- first_assum ACCEPT_TAC >>
      conj_tac >- first_assum ACCEPT_TAC >>

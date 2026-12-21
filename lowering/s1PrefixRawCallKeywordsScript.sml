@@ -41,6 +41,7 @@ Theorem raw_call_keywords_prefix_from_entry:
   (!z sz. cenv.ce_return_pc = SOME (PtrVar (Var z) sz) ==> not_fresh_at s2 z) /\
   ~tD.vs_halted /\ tD.vs_current_bb = s2.cs_current_bb /\
   tD.vs_inst_idx = LENGTH s2.cs_current_insts /\ alloca_history func tD /\
+  ghost_sites_placed ctx GD tD /\
   return_buf_frame dframe cenv s2 tD /\
   (!fn inst u. frag_reachable ctx func tD fn inst u ==> dalloca_fmp_headroom inst u) /\
   storage_trace_domain cx st0 esD.storage_trace /\
@@ -56,7 +57,7 @@ Theorem raw_call_keywords_prefix_from_entry:
     b+32+LENGTH bs < dimword (:256) /\ local_ptrs_reserved cenv s4 /\
     (!z sz. cenv.ce_return_buf = SOME (PtrVar (Var z) sz) ==> not_fresh_at s4 z) /\
     (!z sz. cenv.ce_return_pc = SOME (PtrVar (Var z) sz) ==> not_fresh_at s4 z) /\
-    (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (tD,GD,tnD) [] (OK t4,G4,tn4)) /\
     eval_operand len t4 = SOME (n2w (LENGTH bs)) /\ eval_operand dp t4 = SOME (n2w (b+32)) /\
     op_taint tn4 len = {} /\ op_taint tn4 dp = {} /\ op_prov G4 len = NONE /\
@@ -82,9 +83,10 @@ Theorem raw_call_keywords_prefix_from_entry:
       ghost_inv_at (DF H) lo dframe cenv cx esK GK tnK tk) /\
     ~tk.vs_halted /\ tk.vs_current_bb = s5.cs_current_bb /\
     tk.vs_inst_idx = LENGTH s5.cs_current_insts /\ alloca_history func tk /\
+    ghost_sites_placed ctx GK tk /\
     t4.vs_alloca_next <= tk.vs_alloca_next /\ ghost_kept_at lo cenv esD s4 G4 tn4 t4 GK tnK /\
     EVERY (\x. op_taint tnK x = {}) xs ==>
-    gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (cx_tops cx) cx st0
+    gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (cx_tops cx) cx st0
       (k av (BytesV bs) kvs) (esK,tk,GK,tnK) Q R /\
     gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cx st0
       (k av (BytesV bs) kvs) (esK,tk,GK,tnK)) ==>
@@ -104,13 +106,14 @@ Proof
      qpat_assum `evaluate_type _ _ = SOME (BaseTV (BytesT (Dynamic cap)))` mp_tac >>
      qpat_assum `~is_word_type (post_value_type cenv d)` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >>
-     simp[expr_val_rel_def,exprSimMemDefsTheory.expr_store_bound_def,alloca_room_def] >>
+     simp[expr_val_rel_def, exprSimMemDefsTheory.expr_store_bound_def, alloca_room_def,
+          wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
      rpt strip_tac >> qexists_tac `w2n w` >>
      gvs[exprSimPropsTheory.val_store_size_def,valueEncodingDefsTheory.val_in_memory_def] >>
      qspec_then `LENGTH bs` assume_tac exprSimPropsTheory.le_word_size_mul >> decide_tac) >>
   drule_all raw_call_header_bytes_view >> strip_tac >>
   `b < dimword (:256)` by decide_tac >>
-  drule_all hash_data_prefix_run >> strip_tac >>
+  drule_all (SIMP_RULE bool_ss [] (Q.SPEC `F` hash_data_prefix_run)) >> strip_tac >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp tD` by
     metis_tac[stmt_state_rel_allocas_below_fmp] >>
   `allocas_from lo tD /\ lo <= tD.vs_alloca_next` by
@@ -124,6 +127,17 @@ Proof
 QED
 
 Resume raw_call_keywords_prefix_from_entry[header_end]:
+  `t4.vs_initial_fmp = tD.vs_initial_fmp` by
+    (qpat_assum `(t4 with <|vs_vars := tD.vs_vars; vs_inst_idx := tD.vs_inst_idx|>) = tD`
+       mp_tac >> simp[venomStateTheory.venom_state_component_equality]) >>
+  `ghost_sites_placed ctx G4 t4` by
+    (qpat_assum `G4 = DRESTRICT GD (COMPL {len_var}) |+ (dp_var,(root_base,root_extent))`
+       (fn eq => simp[eq,ptrDisciplineTheory.ghost_sites_placed_def,
+         finite_mapTheory.FLOOKUP_UPDATE,finite_mapTheory.FLOOKUP_DRESTRICT]) >>
+     rpt gen_tac >> IF_CASES_TAC >> simp[] >> strip_tac >>
+     qpat_assum `ghost_sites_placed ctx GD tD`
+       (mp_tac o REWRITE_RULE [ptrDisciplineTheory.ghost_sites_placed_def]) >>
+     metis_tac[]) >>
   `s2.cs_next_var <= s4.cs_next_var` by decide_tac >>
   `(!z sz. cenv.ce_return_buf = SOME (PtrVar (Var z) sz) ==> not_fresh_at s4 z) /\
    (!z sz. cenv.ce_return_pc = SOME (PtrVar (Var z) sz) ==> not_fresh_at s4 z)` by
@@ -141,7 +155,7 @@ Resume raw_call_keywords_prefix_from_entry[header_end]:
     metis_tac[body_inv_no_phi] >>
   `!fn inst u. frag_reachable ctx func t4 fn inst u ==> dalloca_fmp_headroom inst u` by
     (mp_tac (GEN_ALL gas_origin_ptr_path_dalloca_fmp_headroom) >>
-     qpat_assum `!D. gas_origin_ptr_path (D,lo,_,ctx,func,PG) (tD,GD,tnD) [] (OK t4,G4,tn4)`
+     qpat_assum `!D. gas_origin_ptr_path F (D,lo,_,ctx,func,PG) (tD,GD,tnD) [] (OK t4,G4,tn4)`
        (qspec_then `DF (storage_trace_horizon esD.storage_trace)` mp_tac) >>
      qpat_assum `!fn inst u. frag_reachable ctx func tD fn inst u ==> _` mp_tac >>
      qpat_assum `!bb. MEM bb func.fn_blocks ==> _` mp_tac >>
@@ -199,27 +213,26 @@ Resume raw_call_keywords_prefix_from_entry[keywords]:
   qpat_assum `lower_word_args _ (K _) (MAP gas_shadow_expr kws) h4 = _`
     (assume_tac o SIMP_RULE std_ss [K_DEF]) >>
   qspecl_then [`kws`,`DF`,`lo`,`dframe`,`ctx`,`shadow_ctx`,`PG`,`tops`,
-    `func`,`shadow_func`,`cenv`,`env`,`cx`,`BaseT (UintT 256)`,
+    `func`,`shadow_func`,`cenv`,`env`,`cx`,`\e. BaseT (UintT 256)`,
     `esD`,`st0`,`s4`,`s5`,`h4`,`h5`,`xs`,`t4`,`G4`,`tn4`] mp_tac
-    (Q.INST [`mods` |-> `[(NONE,tops)]`,`exps` |-> `[]`] lower_word_args_sim_full) >>
-  (impl_tac >-
-    (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+    (Q.INST [`mods` |-> `[(NONE,tops)]`,`exps` |-> `[]`] lower_word_args_by_type_sim_full_kept) >>
+  (impl_tac >- (BETA_TAC >> asm_rewrite_tac [])) >>
   disch_then assume_tac >>
   suspend "keyword_bind"
 QED
 
 Resume raw_call_keywords_prefix_from_entry[keyword_bind]:
   qpat_assum `cenv.ce_modules = [(NONE,tops)]` (fn pin =>
-    qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _`
+    qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _`
       (assume_tac o REWRITE_RULE [pin, GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def])) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ kwQ kwR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ kwQ kwR` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     tops cx st0 (eval_exprs cx kws) (esD,t4,G4,tn4)
     (\H rr ee G tn t. kwQ H rr ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []) kwR` by
     (irule gas_outcome_full_post_source >>
-     qpat_x_assum `gas_outcome_full _ _ _ _ _ _ kwQ kwR` (irule_at Any) >> simp[]) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ kwQ kwR` kall_tac >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ kwR` (mp_then Any irule gas_prefix_full_bind) >>
+     qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ kwQ kwR` (irule_at Any) >> simp[]) >>
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ kwQ kwR` kall_tac >>
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ kwR` (mp_then Any irule gas_prefix_full_bind) >>
   simp[cj 6 evaluate_storage_trace_frame, cj 6 evaluate_requests_outcomes_frame] >>
   reverse conj_tac >- (simp[Abbr `kwR`] >> Cases_on `res` >> simp[wb_args_exit_def, sumTheory.ISR]) >>
   suspend "callback"
@@ -244,7 +257,7 @@ Resume raw_call_keywords_prefix_from_entry[callback]:
      (impl_tac >- first_assum ACCEPT_TAC) >>
      simp[exprSimPrecompilesTheory.typed_args_post_def,NoAsms]) >>
   qpat_assum `!b x l p base extent t4 G4 tn4 marks kvs esK tk GK tnK.
-       _ ==> gas_outcome_full _ _ _ _ _ _ _ _ /\ gas_prefix_full _ _ _ _ _`
+       _ ==> gas_outcome_full F _ _ _ _ _ _ _ _ /\ gas_prefix_full _ _ _ _ _`
     (qspecl_then [`b`,`data_var`,`len_var`,`dp_var`,`root_base`,`root_extent`,`t4`,`G4`,`tn4`,
                    `marks`,`kvs`,`esK`,`tk`,`GK`,`tnK`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]])) >> simp[]

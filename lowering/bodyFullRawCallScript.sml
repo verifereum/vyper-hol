@@ -12,7 +12,8 @@ Ancestors
   bodyFullHashKeccakFixed bodyFullWordArgs
   bodyFullPredsMods[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
   gasOutcomeFullMods[qualified] bodyRawRequestInputsMods bodyFullBopInLiteralExit gasOutcomeFullBindMods
-  gasOutcomeFullIntroMods staticWriteExit
+  gasOutcomeFullIntroMods staticWriteExit bodyGhostSiteFragment compilerInstructionSuffix
+  ctorCallFreeRules loweringCallOpcodes loweringShapeDefs list
 Libs
   monadsyntax horizonTypeLib
 
@@ -55,7 +56,7 @@ Theorem raw_call_fetched_early_exit[local]:
   allocas_from lo t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\ ~t.vs_halted /\
   lookup_block t.vs_current_bb func.fn_blocks = SOME bb /\
   get_instruction bb t.vs_inst_idx = SOME inst ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (t,G,tn) []
     (Abort ExHalt_abort (halt_state (set_returndata [] t)),G,tn)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -219,6 +220,8 @@ Theorem raw_call_continuation_full_kept:
   amount < dimword (:256) /\ flags.rcf_max_outsize < dimword (:256) /\
   expr_sim_inv_mods mods cenv cx env esK /\ esK.gas_obs = [] /\
   storage_trace_domain cx st0 esK.storage_trace /\
+  contract_inv mods exps ctx cenv cx /\ MEM func ctx.ctx_functions /\
+  ghost_sites_placed ctx G7 t7 /\
   fn_has_code sa sb func /\ fn_has_code s6 sout func /\ fn_inst_ids_distinct func /\
   ci_mono sa s6 /\ ci_mono s6 s7 /\ ci_mono sout s7 /\ ci_mono sa s7 /\
   compile_raw_call_outbuf flags.rcf_max_outsize s6 = ((ov,op),sout) /\
@@ -291,7 +294,7 @@ Theorem raw_call_continuation_full_kept:
     [addr;len;dp;gas;(case ext_call_kwarg EKValue flags.rcf_kws xs of
       NONE => Lit 0w | SOME p => p);ov;op] ==> not_fresh_at s7 x)
   ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0
     (eval_raw_call cx flags target bs amount (ext_call_kwarg EKGas flags.rcf_kws kvs))
     (esK,t7,G7,tn7)
@@ -304,6 +307,7 @@ Theorem raw_call_continuation_full_kept:
           alloca_history func t /\
           (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
           s0.vs_alloca_next <= t.vs_alloca_next /\
+          ghost_sites_placed ctx G t /\
           ghost_inv_at (DF H) lo dframe cenv cx ee G tn t /\
           ptr_vv_ok cx (post_value_type cenv e) tv vv ee G tn t /\
           (!v. tv = Value v /\ ~is_word_type (post_value_type cenv e) /\
@@ -387,7 +391,7 @@ Proof
      Cases_on `call_ty` >>
      simp[NoAsms, Abbr `inst`,Abbr `ops`,Abbr `opc`,mk_inst_def] >>
      tautLib.TAUT_TAC) >>
-  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ QS RS` >>
+  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ QS RS` >>
   qabbrev_tac `round = 32 * ((cap + 31) DIV 32)` >>
   qabbrev_tac `ro = if cap = 0 then ob else ob + 32` >>
   `cap <= round` by simp[Abbr `round`,spillSimTheory.n_le_round_up_32] >>
@@ -527,7 +531,7 @@ Proof
           else [gas;addr;dp;len;op;Lit (n2w cap)])
          [STRING #"%" (toString s7.cs_next_var)]` by
         simp[Abbr `inst`,Abbr `opc`,Abbr `ops`] >>
-      qmatch_goalsub_abbrev_tac `gas_origin_ptr_path (deadH,_,_,_,_,_) _ _ _` >>
+      qmatch_goalsub_abbrev_tac `gas_origin_ptr_path F (deadH,_,_,_,_,_) _ _ _` >>
       mp_tac (Q.INST [`t` |-> `t7`, `G` |-> `G7`, `tn` |-> `tn7`,
           `D` |-> `deadH`, `explicit` |-> `gas_explicit_sites ctx shadow_ctx`,
           `value` |-> `vop`, `dl` |-> `len`, `id` |-> `s7.cs_next_id`,
@@ -636,7 +640,7 @@ Proof
       let Gq = step_prov PG G7 inst u;
           tnq = step_taint inst t7 u tn7;
           q = u with vs_inst_idx := LENGTH sc.cs_current_insts
-      in gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      in gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
            (t7,G7,tn7) [] (OK q,Gq,tnq) /\
          ghost_inv_at (DF H) lo dframe cenv cx es2 Gq tnq q /\
          ghost_kept_at lo cenv esK s7 G7 tn7 t7 Gq tnq /\
@@ -1042,7 +1046,7 @@ Proof
      qexistsl_tac [`x`,`n2w ob`,`alloc`,`var`,`t7`,`n2w ro:bytes32`,`tn7`] >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `!H. valid_horizon cx st0 H es2.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (t7,G7,tn7) [] (OK q,Gq,tnq) /\
     stmt_state_rel H ctx func cenv cx es2 q /\
     storage_well_formed_on cx es2 (FST H) /\
@@ -1134,17 +1138,17 @@ Proof
   reverse conj_tac >- first_assum ACCEPT_TAC >>
   qx_gen_tac `H` >> disch_tac >>
   qpat_assum `!H. valid_horizon cx st0 H es2.storage_trace ==>
-                    gas_origin_ptr_path (DF H,lo,_,ctx,func,PG) (t7,G7,tn7) [] _ /\ _`
+                    gas_origin_ptr_path F (DF H,lo,_,ctx,func,PG) (t7,G7,tn7) [] _ /\ _`
     (drule_then (map_every assume_tac o CONJUNCTS)) >>
-  `gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (t7,G7,tn7) [] (r,Gf,tnf)` by
-    (qpat_assum `gas_origin_ptr_path (DF H,lo,_,ctx,func,PG)
+    (qpat_assum `gas_origin_ptr_path F (DF H,lo,_,ctx,func,PG)
                   (t7,G7,tn7) [] (OK q,Gq,tnq)`
        (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
      disch_then (qspecl_then [`q`,`Gq`,`tnq`,`[]`,`r`,`Gf`,`tnf`] mp_tac) >>
      simp[NoAsms] >>
      disch_then irule >>
-     qpat_assum `!D. gas_origin_ptr_path (D,lo,_,ctx,func,PG) (q,Gq,tnq) [] _`
+     qpat_assum `!D. gas_origin_ptr_path F (D,lo,_,ctx,func,PG) (q,Gq,tnq) [] _`
        (qspec_then `DF H` ACCEPT_TAC)) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qpat_assum `es2 with gas_obs := [] = es2` (fn th => rewrite_tac[th]) >>
@@ -1195,12 +1199,37 @@ Proof
     (qspec_then `H` mp_tac) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  `ghost_sites_placed ctx Gf z` by
+    (`cs_extends s7 sb` by
+      (qpat_assum `compile_raw_call_finish addr dp len gas vop call_ty cap rev ov op s7 = _`
+         (fn th => POP_ASSUM_LIST (K all_tac) >> mp_tac th) >>
+       metis_tac[ci_mono_compile_raw_call_finish,ci_mono_def,pairTheory.SND]) >>
+     `fn_has_code s7 sb func` by
+       (qpat_assum `ci_mono sa s7` (assume_tac o CONJUNCT1 o REWRITE_RULE [ci_mono_def]) >>
+        drule_all_then (ACCEPT_TAC o CONJUNCT2) fn_has_code_split) >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (added_insts s7 sb)` by
+       (rewrite_tac[added_insts_def, GSYM state_inst_suffix_def] >>
+        mp_tac (Q.INST [`allow_params` |-> `F`, `P` |-> `\opc. opc <> PARAM`,
+          `prefix_len` |-> `LENGTH (state_insts s7)`, `to` |-> `addr`,
+          `data` |-> `dp`, `len` |-> `len`, `gas` |-> `gas`,
+          `value` |-> `vop`, `ct` |-> `call_ty`, `n` |-> `cap`,
+          `rof` |-> `rev`, `out` |-> `ov`, `out_ptr` |-> `op`]
+          opcode_every_raw_call_finish) >>
+        simp[] >> disch_then (qspec_then `s7` mp_tac) >>
+        simp[state_inst_suffix_def, DROP_LENGTH_NIL]) >>
+     qpat_assum `r = OK z` (fn run =>
+       qpat_assum `gas_origin_ptr_path F _ (t7,G7,tn7) [] (r,Gf,tnf)` (fn path =>
+         qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
+           mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+             (Q.INST [`sa` |-> `s7`,`sb` |-> `sb`] ghost_sites_placed_compiled_fragment))
+             (REWRITE_RULE [run] path)) inv)))) >>
+     asm_rewrite_tac[]) >>
   `ghost_inv_at (DF H) lo dframe cenv cx es2 Gf tnf z` by
     (qpat_assum `!D. ghost_inv_at D lo dframe cenv cx es2 Gq tnq q ==> _`
        (qspec_then `DF H` mp_tac) >> disch_then irule >>
      first_assum ACCEPT_TAC) >>
   `s0.vs_alloca_next <= z.vs_alloca_next` by
-    (qpat_assum `!D. gas_origin_ptr_path (D,lo,_,ctx,func,PG) (q,Gq,tnq) [] _`
+    (qpat_assum `!D. gas_origin_ptr_path F (D,lo,_,ctx,func,PG) (q,Gq,tnq) [] _`
        (qspec_then `DF H` mp_tac) >>
      qpat_assum `r = OK z` (fn th => rewrite_tac[th]) >>
      disch_then (mp_tac o MATCH_MP (SPEC_ALL gas_origin_ptr_path_projections)) >>
@@ -1256,7 +1285,7 @@ Proof
   qpat_assum `expr_type e = raw_call_return_type flags`
     (fn th => PURE_REWRITE_TAC[GSYM th]) >>
   conj_tac >- REFL_TAC >>
-  ntac 9 (conj_tac >- first_assum ACCEPT_TAC) >>
+  ntac 10 (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac
   >- (gen_tac >> strip_tac >>
       conj_tac >-
@@ -1296,6 +1325,8 @@ Theorem raw_call_continuation_full:
   amount < dimword (:256) /\ flags.rcf_max_outsize < dimword (:256) /\
   expr_sim_inv_mods mods cenv cx env esK /\ esK.gas_obs = [] /\
   storage_trace_domain cx st0 esK.storage_trace /\
+  contract_inv mods exps ctx cenv cx /\ MEM func ctx.ctx_functions /\
+  ghost_sites_placed ctx G7 t7 /\
   fn_has_code sa sb func /\ fn_has_code s6 sout func /\ fn_inst_ids_distinct func /\
   ci_mono sa s6 /\ ci_mono s6 s7 /\ ci_mono sout s7 /\ ci_mono sa s7 /\
   compile_raw_call_outbuf flags.rcf_max_outsize s6 = ((ov,op),sout) /\
@@ -1368,7 +1399,7 @@ Theorem raw_call_continuation_full:
     [addr;len;dp;gas;(case ext_call_kwarg EKValue flags.rcf_kws xs of
       NONE => Lit 0w | SOME p => p);ov;op] ==> not_fresh_at s7 x)
   ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0
     (eval_raw_call cx flags target bs amount (ext_call_kwarg EKGas flags.rcf_kws kvs))
     (esK,t7,G7,tn7)
@@ -1381,6 +1412,7 @@ Theorem raw_call_continuation_full:
           alloca_history func t /\
           (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
           s0.vs_alloca_next <= t.vs_alloca_next /\
+          ghost_sites_placed ctx G t /\
           ghost_inv_at (DF H) lo dframe cenv cx ee G tn t /\
           ptr_vv_ok cx (post_value_type cenv e) tv vv ee G tn t /\
           (!v. tv = Value v /\ ~is_word_type (post_value_type cenv e) /\
@@ -1431,6 +1463,7 @@ Theorem raw_call_prepared_action_full_kept:
   vv = (if flags.rcf_max_outsize = 0 then StackValue (raw_call_return_type flags) result
         else LocatedValue (raw_call_return_type flags) (mk_ptr result LocMemory)) /\
   flags.rcf_max_outsize < dimword (:256) /\ raw_call_kws_ok flags kws /\
+  contract_inv mods exps ctx cenv cx /\ MEM func ctx.ctx_functions /\
   fn_has_code sa sb func /\ fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sa /\
   (!H. dead_lo_ok H (DF H) lo cenv cx) /\
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
@@ -1482,13 +1515,14 @@ Theorem raw_call_prepared_action_full_kept:
     wb_frame cenv es esK sa s0 t7 /\ return_buf_frame dframe cenv sa t7 /\
     ~t7.vs_halted /\ t7.vs_current_bb = s7.cs_current_bb /\
     t7.vs_inst_idx = LENGTH s7.cs_current_insts /\ alloca_history func t7 /\
+    ghost_sites_placed ctx G7 t7 /\
     s0.vs_alloca_next <= t7.vs_alloca_next /\ lo <= t7.vs_alloca_next /\ allocas_from lo t7 /\
     ghost_inv_at (DF H) lo dframe cenv cx esK G7 tn7 t7 /\
     ghost_kept_at lo cenv es sa G0 tn0 s0 G7 tn7 /\
     EVERY (safe_operand s7) [addr;len;dp;gas;(case vo of NONE=>Lit 0w | SOME v=>v);ov;op] /\
     (!x. MEM (Var x) [addr;len;dp;gas;(case vo of NONE=>Lit 0w | SOME v=>v);ov;op] ==>
        not_fresh_at s7 x)) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0
     (do
       type_check (LENGTH (av::BytesV bs::kvs) = 2 + LENGTH flags.rcf_kws) "raw_call args";
@@ -1505,6 +1539,7 @@ Theorem raw_call_prepared_action_full_kept:
       t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
       alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
       s0.vs_alloca_next <= t.vs_alloca_next /\
+      ghost_sites_placed ctx G t /\
       ghost_inv_at (DF H) lo dframe cenv cx ee G tn t /\
       ptr_vv_ok cx (raw_call_return_type flags) tv vv ee G tn t /\
       (!v. tv = Value v /\ ~is_word_type (raw_call_return_type flags) /\
@@ -1659,6 +1694,7 @@ Theorem raw_call_prepared_action_full:
   vv = (if flags.rcf_max_outsize = 0 then StackValue (raw_call_return_type flags) result
         else LocatedValue (raw_call_return_type flags) (mk_ptr result LocMemory)) /\
   flags.rcf_max_outsize < dimword (:256) /\ raw_call_kws_ok flags kws /\
+  contract_inv mods exps ctx cenv cx /\ MEM func ctx.ctx_functions /\
   fn_has_code sa sb func /\ fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sa /\
   (!H. dead_lo_ok H (DF H) lo cenv cx) /\
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
@@ -1710,13 +1746,14 @@ Theorem raw_call_prepared_action_full:
     wb_frame cenv es esK sa s0 t7 /\ return_buf_frame dframe cenv sa t7 /\
     ~t7.vs_halted /\ t7.vs_current_bb = s7.cs_current_bb /\
     t7.vs_inst_idx = LENGTH s7.cs_current_insts /\ alloca_history func t7 /\
+    ghost_sites_placed ctx G7 t7 /\
     s0.vs_alloca_next <= t7.vs_alloca_next /\ lo <= t7.vs_alloca_next /\ allocas_from lo t7 /\
     ghost_inv_at (DF H) lo dframe cenv cx esK G7 tn7 t7 /\
     ghost_kept_at lo cenv es sa G0 tn0 s0 G7 tn7 /\
     EVERY (safe_operand s7) [addr;len;dp;gas;(case vo of NONE=>Lit 0w | SOME v=>v);ov;op] /\
     (!x. MEM (Var x) [addr;len;dp;gas;(case vo of NONE=>Lit 0w | SOME v=>v);ov;op] ==>
        not_fresh_at s7 x)) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0
     (do
       type_check (LENGTH (av::BytesV bs::kvs) = 2 + LENGTH flags.rcf_kws) "raw_call args";
@@ -1733,6 +1770,7 @@ Theorem raw_call_prepared_action_full:
       t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
       alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
       s0.vs_alloca_next <= t.vs_alloca_next /\
+      ghost_sites_placed ctx G t /\
       ghost_inv_at (DF H) lo dframe cenv cx ee G tn t /\
       ptr_vv_ok cx (raw_call_return_type flags) tv vv ee G tn t /\
       (!v. tv = Value v /\ ~is_word_type (raw_call_return_type flags) /\
@@ -1768,7 +1806,7 @@ Theorem raw_call_expr_vv_full:
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
   body_const_cells_agree mods cx env es /\
   expr_body_pre_mods mods cenv cx env (Call ann (RawCallTarget flags) args dflt) es ==>
-  expr_vv_sim_full (DF,lo,dframe,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_vv_sim_full F (DF,lo,dframe,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (Call ann (RawCallTarget flags) args dflt) es
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -1830,7 +1868,8 @@ Proof
      impl_tac >- (qpat_assum `storage_trace_domain cx st0 esK.storage_trace`
         (ACCEPT_TAC o REWRITE_RULE [vyperStorageFootprintTheory.storage_trace_domain_def])) >>
      disch_then (map_every assume_tac o CONJUNCTS) >> first_assum ACCEPT_TAC) >>
-  mp_tac (SIMP_RULE (srw_ss()) [] raw_call_prepared_action_full_kept) >>
+  mp_tac (SIMP_RULE (srw_ss()) []
+    (Q.INST [`exps` |-> `exps`] raw_call_prepared_action_full_kept)) >>
   (impl_tac >- (asm_rewrite_tac[] >> gen_tac >> disch_tac >>
     qpat_assum `!H. valid_horizon _ _ H esK.storage_trace ==> expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
       (drule_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>

@@ -4,6 +4,12 @@ Ancestors
   simplifyCfgSimTools o1PassLift contextCodegenRel venomExecProps venomInstProps venomExecProofs
   venomExecSemantics venomInst venomWf list
 
+Definition le_occ_nonexempt_def:
+  (le_occ_nonexempt fn (StepOcc bb n k s t) <=>
+    ~mem_check_exempt fn (EL n bb.bb_instructions) s) /\
+  (le_occ_nonexempt fn (PhiOcc bb s t) <=> T)
+End
+
 Definition le_occ_route_def:
   le_occ_route [] = [] /\
   le_occ_route (StepOcc bb n k s t :: es) = le_occ_route es /\
@@ -221,4 +227,20 @@ Proof
     (drule le_occ_prefix_current_coverage >>
      disch_then (qspecl_then [`bb`, `i'`, `v`] mp_tac) >> gvs[]) >>
   gvs[le_occ_wrote_def] >> metis_tac[]
+QED
+
+Theorem le_valid_route_blocks:
+  !es. EVERY (le_occ_valid C fn) es ==>
+  EVERY (\l. ?bb. MEM bb fn.fn_blocks /\ bb.bb_label = l) (le_occ_route es)
+Proof
+  Induct >> simp[le_occ_route_def] >> Cases_on `h` >>
+  simp[le_occ_route_def, le_occ_valid_def] >>
+  metis_tac[livenessTransferProofsTheory.lookup_block_mem]
+QED
+
+Theorem le_occ_prefix_route_blocks:
+  le_occ_prefix C fn s0 es i s ==>
+  EVERY (\l. ?bb. MEM bb fn.fn_blocks /\ bb.bb_label = l) (le_occ_route es)
+Proof
+  metis_tac[le_occ_prefix_valid, le_valid_route_blocks]
 QED

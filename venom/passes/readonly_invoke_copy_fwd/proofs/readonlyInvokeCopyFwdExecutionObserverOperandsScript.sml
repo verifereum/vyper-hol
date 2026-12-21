@@ -21,10 +21,10 @@ Theorem ricf_execution_sha3_operands_next:
   EVERY wf_function C.ctx_functions /\ EVERY wf_ssa C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\
   ~decode_stop G tn fn s /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\
+  ptr_discipline F lo C vs /\ opaque_use_ok fn /\
   active_inst fn inst s /\ ~in_revert_forward fn s /\
   inst.inst_opcode = SHA3 /\ step_inst fuel C inst s = OK u /\
   active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) ==>
@@ -46,7 +46,7 @@ Proof
     (qpat_x_assum `step_inst fuel C inst s = OK u` mp_tac >>
      simp[step_inst_non_invoke, step_inst_base_opcode_eqs, GSYM read_memory_def] >>
      gvs[AllCaseEqs()] >> metis_tac[]) >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def, ptr_state_ok_def] >>
@@ -83,14 +83,14 @@ QED
 Theorem ricf_execution_log_scalar[local]:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  ptr_discipline F lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
   inst.inst_opcode = LOG /\
   inst.inst_operands = Lit tc :: REVERSE (addr::sizeop::tops) /\
   MEM op (sizeop::tops) /\ eval_operand op s = SOME x ==>
   eval_operand op t = SOME x
 Proof
   strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
@@ -134,7 +134,7 @@ Theorem ricf_execution_log_operands_next:
   EVERY wf_function C.ctx_functions /\ EVERY wf_ssa C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\
+  ptr_discipline F lo C vs /\ opaque_use_ok fn /\
   active_inst fn inst s /\ ~in_revert_forward fn s /\
   inst.inst_opcode = LOG /\
   inst.inst_operands = Lit tc :: REVERSE (addr::sizeop::tops) /\
@@ -166,13 +166,14 @@ Proof
     (qpat_x_assum `step_inst fuel C inst s = OK u` mp_tac >>
      simp[step_inst_non_invoke, step_inst_base_opcode_eqs] >>
      Cases_on `s.vs_call_ctx.cc_static` >> simp[]) >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
     metis_tac[ptr_discipline_fn_ptr_ok] >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+    inst.inst_opcode <> NOP` by
     fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
        decodeAbortDefsTheory.operand_only_opcode_def] >>
   drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>

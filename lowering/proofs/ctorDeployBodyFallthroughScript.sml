@@ -34,7 +34,7 @@ Theorem deploy_ctor_fallthrough_joint:
     t.vs_inst_idx = LENGTH sb.cs_current_insts ==>
     ?final G' tn'.
       (!H. P H ==>
-        gas_origin_ptr_path
+        gas_origin_ptr_path F
           (deploy_dead H tops runtime_bc am tx, imm_len tops, explicit,
            ctx, func, []) (t, G, tn) [] (Halt final, G', tn')) /\
       !H. P H ==>
@@ -78,7 +78,7 @@ Proof
     (qpat_assum `!H. P H ==> stmt_state_rel H ctx func cenv' cx ee t /\ _`
        (qspec_then `H0` mp_tac) >> simp[] >> strip_tac >>
      metis_tac[bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp]) >>
-  `gas_origin_ptr_path (deploy_dead H tops runtime_bc am tx,
+  `gas_origin_ptr_path F (deploy_dead H tops runtime_bc am tx,
      imm_len tops, explicit, ctx, func, [])
      (t, G, tn) [] (OK sx, G, tn)` by
     (simp[Abbr `sx`] >> irule emit_jmp_origin_ptr >>

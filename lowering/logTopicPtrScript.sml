@@ -59,7 +59,7 @@ Theorem emit_sha3_clean_seq_ptr:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf sf.
     run_inst_seq (emitted_insts sa sb) s = OK sf /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
     lookup_var out sf = SOME
       (word_of_bytes T (0w:bytes32) (Keccak_256_w64 bs)) /\
     op_taint tnf (Var out) = {} /\
@@ -109,7 +109,7 @@ Theorem compile_encode_log_topic_bytes_seq_ptr:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf sf.
     run_inst_seq (emitted_insts sa sb) s = OK sf /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
     eval_operand out sf = SOME
       (word_of_bytes T (0w:bytes32) (Keccak_256_w64 bs)) /\
     op_taint tnf out = {} /\ sf.vs_memory = s.vs_memory /\
@@ -203,14 +203,14 @@ Resume compile_encode_log_topic_bytes_seq_ptr[compose]:
    EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sn sb)` by
     (imp_res_tac emitted_insts_emit_op >> simp[mk_inst_def, is_terminator_def]) >>
   `run_inst_seq (emitted_insts sm sb) u = OK (z with vs_inst_idx := v.vs_inst_idx) /\
-   inst_seq_ptr D 0 ctx fn PG G1 tn1 (emitted_insts sm sb) u Gf tnf` by
+   inst_seq_ptr F D 0 ctx fn PG G1 tn1 (emitted_insts sm sb) u Gf tnf` by
     (once_asm_rewrite_tac[] >> irule successful_seq_ptr_append >>
      gvs[Abbr `w`] >> qexistsl_tac [`G2`, `tn2`] >> simp[]) >>
   `EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sm sb)` by
     (simp[EVERY_APPEND] >> fs[EVERY_MEM]) >>
   `run_inst_seq (emitted_insts sa sb) s =
       OK (z with vs_inst_idx := t.vs_inst_idx) /\
-   inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf` by
+   inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf` by
     (once_asm_rewrite_tac[] >> qunabbrev_tac `u` >>
      drule_all successful_seq_ptr_append >> simp[]) >>
   qexistsl_tac [`Gf`, `tnf`, `z with vs_inst_idx := t.vs_inst_idx`] >>
@@ -232,7 +232,7 @@ Theorem compile_encode_log_topic_bytes_path_ptr:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?Gf tnf sf.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 Gf tnf (OK sf) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 Gf tnf (OK sf) /\
     eval_operand out sf = SOME
       (word_of_bytes T (0w:bytes32) (Keccak_256_w64 bs)) /\
     op_taint tnf out = {} /\ sf.vs_memory = s.vs_memory /\
@@ -263,7 +263,7 @@ QED
 Theorem compile_encode_log_topic_word_path_ptr:
   compile_encode_log_topic x F sa = (out,sb) /\ ~s.vs_halted /\
   eval_operand x s = SOME w /\ op_taint tn x = {} ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0 G tn (OK s) /\
+  gas_path_ptr F D 0 ctx fn PG G tn s 0 G tn (OK s) /\
   eval_operand out s = SOME w /\ op_taint tn out = {} /\ sb = sa
 Proof
   simp[compile_encode_log_topic_def, comp_return_def] >> strip_tac >>

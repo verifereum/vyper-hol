@@ -108,7 +108,7 @@ Resume precompile_builtin_expr_prefix_ok[recovery_tail]:
     fs[bodyFullShadowBodyInvTheory.shadow_body_inv_split_def] >>
   `body_exprs_full_ok_mods [(NONE,tops)] [] cx es` by
     simp[bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton] >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (eval_exprs cx es) (es',s0,G0,tn0)
      (\H res ee G tn t. ~t.vs_halted)
      (\H res ee gt r. wb_args_exit res r /\ halt_exit H cx ee res r /\
@@ -127,7 +127,7 @@ Resume precompile_builtin_expr_prefix_ok[recovery_tail]:
      simp[fragExecTheory.exit_result_def]) >>
   qpat_assum `LENGTH es = 4`
     (mp_then Any (rewrite_tac o single) exprSimPrecompilesTheory.eval_expr_ecrecover_read_action) >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ (\H res ee G tn t. ~t.vs_halted) _`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ (\H res ee G tn t. ~t.vs_halted) _`
     (mp_then Any irule s1PrefixComposeTheory.gas_prefix_full_bind_no_outcome) >>
   simp[cj 6 evaluate_storage_trace_frame,
        cj 6 s1PrefixPropsTheory.evaluate_requests_outcomes_frame] >>

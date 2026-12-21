@@ -1,6 +1,6 @@
 (* Joint literal-32 ADD link for the Concat prefix. *)
 Theory bodyFullBuiltinConcatAdd
-Ancestors
+Ancestors ptrDiscipline
   bodyFullBuiltinBytestringBuffer
   bodyFullAllocaFresh bodyFullGhostFrame bodyFullUnwrapRun
   concatArmSeqPtr bodyPtrBytestringBuiltinsWindowGhost ptrSafetyTransport
@@ -22,7 +22,7 @@ Theorem concat_data_add_fresh_full:
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sc x) ==>
   ?dp t G' tn'.
     data_operand = Var dp /\ not_fresh_at sc' dp /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn')) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn')) /\
     t.vs_current_bb = sc'.cs_current_bb /\
     t.vs_inst_idx = LENGTH sc'.cs_current_insts /\ ~t.vs_halted /\
     lookup_var dp t = SOME (n2w (w2n bw+32)) /\
@@ -35,7 +35,8 @@ Theorem concat_data_add_fresh_full:
       FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
     (!(H:(bool # bytes32 # type_value) list # num list).
       stmt_state_rel H ctx func cenv cx es s ==> stmt_state_rel H ctx func cenv cx es t) /\
-    (!D. ghost_inv_at D lo d cenv cx es G tn s ==> ghost_inv_at D lo d cenv cx es G' tn' t)
+    (!D. ghost_inv_at D lo d cenv cx es G tn s ==> ghost_inv_at D lo d cenv cx es G' tn' t) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' t)
 Proof
   strip_tac >>
   `data_operand = Var (STRING #"%" (toString sc.cs_next_var))` by

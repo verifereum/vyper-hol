@@ -73,10 +73,10 @@ Theorem default_bytes_registration_step_footprint:
       vs_allocas := out.vs_allocas; vs_alloca_next := out.vs_alloca_next;
       vs_inst_idx := LENGTH decoded.cs_current_insts|>) /\
     gas_path_mem ctx fn s 0 (OK out) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (OK out,H,u)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u out) ==>
-       !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u out) ==>
+       !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (!v. v IN FDOM out.vs_vars ==>
       v IN FDOM s.vs_vars \/ not_fresh_at decoded v)
 Proof
@@ -187,7 +187,7 @@ Resume default_bytes_registration_step_footprint[execution_frame]:
   conj_tac >- suspend "record_frame" >>
   conj_tac >- (metis_tac[fragGasPathMemTheory.gas_path_mem_then, arithmeticTheory.ADD]) >>
   rpt gen_tac >>
-  qpat_x_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) _ _`
+  qpat_x_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) _ _`
     (qspecl_then [`D`,`explicit`] mp_tac) >>
   disch_then (mp_then Any mp_tac fragGasOriginPtrTheory.gas_origin_ptr_path_append) >>
   simp[NoAsms] >> metis_tac[]
@@ -256,10 +256,10 @@ Theorem default_bytes_registration_step:
       vs_allocas := out.vs_allocas; vs_alloca_next := out.vs_alloca_next;
       vs_inst_idx := LENGTH decoded.cs_current_insts|>) /\
     gas_path_mem ctx fn s 0 (OK out) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (OK out,H,u)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u out) ==>
-       !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u out) ==>
+       !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s /\

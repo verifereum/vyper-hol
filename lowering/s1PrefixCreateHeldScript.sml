@@ -154,16 +154,16 @@ Resume create_copy_expr_prefix_ok[scalar_frames]:
 QED
 
 Resume create_copy_expr_prefix_ok[scalar_paths]:
-  qpat_x_assum `?marks. _ /\ !H. _ ==> gas_origin_ptr_path _ _ marks (OK st,_,_)`
+  qpat_x_assum `?marks. _ /\ !H. _ ==> gas_origin_ptr_path F _ _ marks (OK st,_,_)`
     (qx_choose_then `mt` strip_assume_tac) >>
-  qpat_x_assum `?marks. _ /\ !H. _ ==> gas_origin_ptr_path _ _ marks (OK samt,_,_)`
+  qpat_x_assum `?marks. _ /\ !H. _ ==> gas_origin_ptr_path F _ _ marks (OK samt,_,_)`
     (qx_choose_then `ma` strip_assume_tac) >>
   `!H. valid_horizon cx st0 H ea.storage_trace ==>
-     gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (s0,G0,tn0) (mt ++ ma) (OK samt,Gamt,tna)` by
     (gen_tac >> strip_tac >>
      `valid_horizon cx st0 H et.storage_trace` by first_assum (drule_then ACCEPT_TAC) >>
-     qpat_assum `!H. _ ==> gas_origin_ptr_path _ _ mt _`
+     qpat_assum `!H. _ ==> gas_origin_ptr_path F _ _ mt _`
        (drule_then (mp_then Any irule gas_origin_ptr_path_append)) >> simp[]) >>
   Cases_on `s` >> gvs[compile_create_salt_def,comp_return_def]
   >- suspend "salt_cut" >>
@@ -227,12 +227,12 @@ Resume create_copy_expr_prefix_ok[salt_frames]:
    (!z n. cenv.ce_return_pc = SOME (PtrVar (Var z) n) ==> not_fresh_at c z) /\
    (!z. x = Var z \/ y = Var z ==> not_fresh_at c z)` by
     (rpt strip_tac >> irule not_fresh_at_mono >> qexists `b` >> simp[]) >>
-  qpat_x_assum `?marks. _ /\ !H. _ ==> gas_origin_ptr_path _ _ marks (OK ssalt,_,_)`
+  qpat_x_assum `?marks. _ /\ !H. _ ==> gas_origin_ptr_path F _ _ marks (OK ssalt,_,_)`
     (qx_choose_then `ms` strip_assume_tac) >>
-  `gas_origin_ptr_path (DF (storage_trace_horizon ew.storage_trace),lo,
+  `gas_origin_ptr_path F (DF (storage_trace_horizon ew.storage_trace),lo,
       gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (s0,G0,tn0)
       ((mt ++ ma) ++ ms) (OK ssalt,Gsalt,tns)` by
-    (qpat_assum `!H. _ ==> gas_origin_ptr_path _ _ (mt ++ ma) _`
+    (qpat_assum `!H. _ ==> gas_origin_ptr_path F _ _ (mt ++ ma) _`
       (drule_then (mp_then Any irule gas_origin_ptr_path_append)) >> simp[]) >>
   qabbrev_tac `salt_word = typed_val_to_w256 (BaseTV (BytesT (Fixed 32))) sv` >>
   `dest_create_salt sv = SOME salt_word` by simp[Abbr `salt_word`,create_salt_word] >>
@@ -244,7 +244,7 @@ Resume create_copy_expr_prefix_ok[salt_finish]:
     by (asm "oracle_fields" irule >> goal_assum (drule_at Any)) >>
   irule (Q.INST [`sw` |-> `SOME salt_word`] create_copy_finish_prefix_from_dispatch) >>
   qpat_assum `compile_create_copy x y (SOME salt_op) _ c = _` (irule_at Any) >>
-  qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) _ (OK ssalt,Gsalt,tns)` (irule_at Any) >>
+  qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) _ (OK ssalt,Gsalt,tns)` (irule_at Any) >>
   qpat_assum `eval_operand x ssalt = SOME _` (irule_at Any) >>
   qpat_assum `eval_operand y ssalt = SOME _` (irule_at Any) >>
   simp[storage_trace_frame_bind_all,storage_trace_frame_read_result,
@@ -281,7 +281,7 @@ Resume create_copy_expr_prefix_ok[no_salt]:
   irule (SIMP_RULE (srw_ss()) [create_dispatch_prefix]
       (Q.INST [`sw` |-> `NONE`] create_copy_finish_prefix_from_dispatch)) >>
   qpat_assum `compile_create_copy x y NONE _ b = _` (irule_at Any) >>
-  qpat_assum `!H. _ ==> gas_origin_ptr_path _ (s0,G0,tn0) _ (OK samt,Gamt,tna)`
+  qpat_assum `!H. _ ==> gas_origin_ptr_path F _ (s0,G0,tn0) _ (OK samt,Gamt,tna)`
     (drule_then (irule_at Any)) >>
   qpat_assum `eval_operand x samt = SOME _` (irule_at Any) >>
   qpat_assum `eval_operand y samt = SOME _` (irule_at Any) >>
@@ -402,7 +402,7 @@ Resume create_blueprint_expr_prefix_ok[ctor]:
     expr_sim_inv cenv cx env eu /\
     wb_frame cenv et eu a st u /\ ghost_kept_at lo cenv et a Gtar tnt st Gu tu /\
     st.vs_alloca_next <= u.vs_alloca_next /\ alloca_history func u /\ return_buf_frame d' cenv ca u /\
-    (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
+    (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\ ghost_sites_placed ctx Gu u /\
     (!fn i z. frag_reachable ctx func u fn i z ==> dalloca_fmp_headroom i z) /\
     ~u.vs_halted /\ u.vs_current_bb = ca.cs_current_bb /\ u.vs_inst_idx = LENGTH ca.cs_current_insts /\
     (!v. p = Var v \/ n = Var v ==> not_fresh_at ca v) /\

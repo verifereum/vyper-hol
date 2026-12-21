@@ -34,7 +34,7 @@ Theorem straight_line_step_origin:
   (ctx_has_dalloca ctx ==> dalloca_no_wrap i s) /\
   ptr_inst_ok D lo 0 ctx fn G tn i s /\
   step_inst_base i s = OK t ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (t with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G i t, step_taint i s t tn)
 Proof
@@ -55,7 +55,7 @@ Theorem navigation_instruction_origin:
   (ctx_has_dalloca ctx ==> dalloca_no_wrap i s) /\
   ptr_inst_ok D lower 0 ctx func G tn i s /\
   step_inst_base i s = OK t ==>
-  gas_origin_ptr_path (D,lower,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG) (s,G,tn) []
     (OK (t with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G i t, step_taint i s t tn)
 Proof
@@ -97,14 +97,14 @@ Theorem emitted_ptr_scalar_offset_frag_ptr_origin_core[local]:
         fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
         s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-        (!fuel. ptr_safe_run D lower fuel ctx' func PG Gf tnf
+        (!fuel. ptr_safe_run F D lower fuel ctx' func PG Gf tnf
           (sf with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-        !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s) /\
+        !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s) /\
       (!D lower explicit ctx' func.
         fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
         ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-        gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+        gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
           (OK (sf with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tnf)) /\
       (!q. q <> out ==> FLOOKUP tnf.t_var q = FLOOKUP tn.t_var q)
 Proof
@@ -121,9 +121,9 @@ Proof
     fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
     s.vs_current_bb = sa.cs_current_bb /\
     s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-    (!fuel. ptr_safe_run D lower fuel ctx' func PG gf tf
+    (!fuel. ptr_safe_run F D lower fuel ctx' func PG gf tf
       (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-    !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s` by
+    !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s` by
    (rpt strip_tac >> irule setup_instruction_continuation >>
     qexistsl_tac [`gf`, `mk_inst id ADD [Var root;offset] [out]`, `sa`, `sb`, `t`, `tf`] >>
     simp[Abbr `gf`, Abbr `tf`] >> conj_tac >-
@@ -139,7 +139,7 @@ Proof
     fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
     ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
     s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-    gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),gf,tf)` by
    (rpt strip_tac >>
     `step_inst_base (mk_inst id ADD [Var root;offset] [out]) s = OK t` by
@@ -210,9 +210,9 @@ Theorem emitted_ptr_scalar_offset_frag_ptr_core[local]:
         fn_has_code sa sb func /\ allocas_from lower s /\ ~ctx_has_dalloca ctx' /\
         s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-        (!fuel. ptr_safe_run D lower fuel ctx' func PG Gf tnf
+        (!fuel. ptr_safe_run F D lower fuel ctx' func PG Gf tnf
           (sf with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-        !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s)
+        !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s)
 Proof
   rpt strip_tac >> drule_all emitted_ptr_scalar_offset_frag_ptr_origin_core >>
   disch_then (qspecl_then [`H`,`cx`,`ctx`,`PG`,`R`] strip_assume_tac) >>
@@ -278,7 +278,7 @@ Proof
   simp[eval_operand_def, op_taint_def, op_prov_def] >> decide_tac
 QED
 
-Theorem scalar_binop_frag_ptr_origin_core[local]:
+Theorem binop_frag_ptr_origin_core[local]:
   !cx ctx PG sa sb id opc f left right out s a b G tn R.
     (opc = ADD /\ f = word_add \/ opc = MUL /\ f = word_mul) /\
     sb.cs_current_bb = sa.cs_current_bb /\
@@ -286,13 +286,13 @@ Theorem scalar_binop_frag_ptr_origin_core[local]:
       [mk_inst id opc [left;right] [out]] /\
     eval_operand left s = SOME a /\ eval_operand right s = SOME b /\
     op_taint tn left = {} /\ op_taint tn right = {} /\
-    op_prov G left = NONE /\ op_prov G right = NONE ==>
+    (opc = MUL ==> op_prov G left = NONE) /\ op_prov G right = NONE ==>
     ?HG u.
       frag_exec_ptr H cx ctx PG sa sb
         (\g z v. g = G /\ z = tn /\ v = s)
         (\g z v. g = HG /\ z = u /\
           v = (update_var out (f a b) s with vs_inst_idx := SUC s.vs_inst_idx)) R /\
-      op_taint u (Var out) = {} /\ op_prov HG (Var out) = NONE /\
+      op_taint u (Var out) = {} /\ op_prov HG (Var out) = (if opc = ADD then op_prov G left else NONE) /\
       u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\
       (!q. q <> out ==> FLOOKUP HG q = FLOOKUP G q /\
         op_taint u (Var q) = op_taint tn (Var q)) /\
@@ -301,14 +301,14 @@ Theorem scalar_binop_frag_ptr_origin_core[local]:
         fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
         s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-        (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+        (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
           (update_var out (f a b) s with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-        !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s) /\
+        !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s) /\
       (!D lower explicit ctx' func.
         fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
         ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-        gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+        gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
           (OK (update_var out (f a b) s with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)) /\
       (!q. q <> out ==> FLOOKUP u.t_var q = FLOOKUP tn.t_var q)
 Proof
@@ -320,9 +320,9 @@ Proof
     fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
     s.vs_current_bb = sa.cs_current_bb /\
     s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-    (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+    (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
       (update_var out (f a b) s with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-    !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s` by
+    !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s` by
     (rpt gen_tac >> strip_tac >>
      `step_inst_base (mk_inst id opc [left;right] [out]) s = OK t` by
        gvs[Abbr `t`, step_inst_base_opcode_eqs, mk_inst_def, exec_pure2_def] >>
@@ -337,7 +337,7 @@ Proof
     fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
     ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
     s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-    gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)` by
    (rpt strip_tac >>
     `step_inst_base (mk_inst id opc [left;right] [out]) s = OK t` by
@@ -366,10 +366,56 @@ Proof
      rpt strip_tac >> gvs[] >>
      irule exprPtrUnwrapScalarEdgesTheory.ptr_inst_ok_copy_arith >> simp[allocas_from_def]) >>
   RULE_ASSUM_TAC (PURE_REWRITE_RULE [markerTheory.Abbrev_def]) >>
-  `opc = ADD \/ opc = MUL` by metis_tac[] >>
+  Cases_on `opc = ADD`
+  >- (gvs[] >>
+      simp[copy_len_binop_ghost_frame, op_prov_def, step_prov_def,
+           out_prov_def, mk_inst_def, set_prov_def, FLOOKUP_DRESTRICT,
+           first_prov_def, imm_taint_def, step_taint_def, update_var_def] >>
+      Cases_on `op_prov G left` >> gvs[op_prov_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT]) >>
+  `opc = MUL` by metis_tac[] >>
   drule_at (Pat `HG = step_prov _ _ _ _`) setup_scalar_binop_ghost >>
   disch_then (qspecl_then [`f a b`, `u`, `tn`, `s`] mp_tac) >>
   asm_rewrite_tac [] >> strip_tac >> metis_tac[])
+QED
+
+Theorem scalar_binop_frag_ptr_origin_core[local]:
+  !cx ctx PG sa sb id opc f left right out s a b G tn R.
+    (opc = ADD /\ f = word_add \/ opc = MUL /\ f = word_mul) /\
+    sb.cs_current_bb = sa.cs_current_bb /\
+    sb.cs_current_insts = sa.cs_current_insts ++
+      [mk_inst id opc [left;right] [out]] /\
+    eval_operand left s = SOME a /\ eval_operand right s = SOME b /\
+    op_taint tn left = {} /\ op_taint tn right = {} /\
+    op_prov G left = NONE /\ op_prov G right = NONE ==>
+    ?HG u.
+      frag_exec_ptr H cx ctx PG sa sb
+        (\g z v. g = G /\ z = tn /\ v = s)
+        (\g z v. g = HG /\ z = u /\
+          v = (update_var out (f a b) s with vs_inst_idx := SUC s.vs_inst_idx)) R /\
+      op_taint u (Var out) = {} /\ op_prov HG (Var out) = NONE /\
+      u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\
+      (!q. q <> out ==> FLOOKUP HG q = FLOOKUP G q /\
+        op_taint u (Var q) = op_taint tn (Var q)) /\
+      u.t_imm = tn.t_imm /\
+      (!D lower ctx' func.
+        fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
+        s.vs_current_bb = sa.cs_current_bb /\
+        s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+        (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
+          (update_var out (f a b) s with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
+        !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s) /\
+      (!D lower explicit ctx' func.
+        fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
+        ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+        s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
+        gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+          (OK (update_var out (f a b) s with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)) /\
+      (!q. q <> out ==> FLOOKUP u.t_var q = FLOOKUP tn.t_var q)
+Proof
+  rpt gen_tac >> strip_tac >>
+  mp_tac (Q.SPECL [`cx`,`ctx`,`PG`,`sa`,`sb`,`id`,`opc`,`f`,
+    `left`,`right`,`out`,`s`,`a`,`b`,`G`,`tn`,`R`] binop_frag_ptr_origin_core) >>
+  simp[]
 QED
 
 Theorem scalar_binop_frag_ptr_core[local]:
@@ -395,9 +441,9 @@ Theorem scalar_binop_frag_ptr_core[local]:
         fn_has_code sa sb func /\ allocas_from lower s /\ ~ctx_has_dalloca ctx' /\
         s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-        (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+        (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
           (update_var out (f a b) s with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-        !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s)
+        !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s)
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all scalar_binop_frag_ptr_origin_core >>
@@ -411,8 +457,8 @@ Theorem straight_line_checked_step_origin:
   i.inst_opcode <> INVOKE /\ i.inst_opcode <> GAS /\ ~is_terminator i.inst_opcode /\
   inst_mem_below_frontier i s /\ inst_dload_in_section i s /\
   (ctx_has_dalloca ctx ==> dalloca_no_wrap i s) /\
-  ptr_safe_step D lo 0 ctx fn PG G tn i s /\ step_inst_base i s = OK u ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  ptr_safe_step F D lo 0 ctx fn PG G tn i s /\ step_inst_base i s = OK u ==>
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G i u, step_taint i s u tn)
 Proof
@@ -425,11 +471,11 @@ Theorem jump_origin_ptr_path:
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id JMP [Label lbl] []) /\
   ~s.vs_halted /\ allocas_from lo s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  gas_origin_ptr_path retaint (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (jump_to lbl s),G,tn)
 Proof
   strip_tac >>
-  `ptr_safe_step D lo 0 ctx fn PG G tn
+  `ptr_safe_step retaint D lo 0 ctx fn PG G tn
      (mk_inst id JMP [Label lbl] []) s` by
     simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
       mk_inst_def, step_inst_non_invoke, step_inst_base_def, jump_to_def,
@@ -447,7 +493,7 @@ Theorem jnz_origin_ptr_path:
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id JNZ [op;Label yes;Label no] []) /\
   ~s.vs_halted /\ eval_operand op s = SOME v /\ op_taint tn op = {} /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  gas_origin_ptr_path retaint (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (jump_to (if v <> 0w then yes else no) s),G,tn)
 Proof
   strip_tac >>
@@ -455,7 +501,7 @@ Proof
   qabbrev_tac `t = jump_to (if v <> 0w then yes else no) s` >>
   `step_inst_base i s = OK t` by
     (Cases_on `v = 0w` >> simp[Abbr `i`, Abbr `t`, step_inst_base_opcode_eqs, mk_inst_def]) >>
-  `ptr_safe_step D lo 0 ctx fn PG G tn i s` by
+  `ptr_safe_step retaint D lo 0 ctx fn PG G tn i s` by
     (simp[Abbr `i`, ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
        source_memory_write_ranges_def, source_memory_read_ranges_def,
        step_inst_non_invoke, step_inst_base_opcode_eqs, mk_inst_def,
@@ -529,7 +575,7 @@ Theorem calldata_load_frag_ptr_origin_core_joint_exact:
     eval_operand src s = SOME a /\ op_taint tn src = {} ==>
     ?HG u.
       (!D lower ctx' func. allocas_from lower s /\ ~ctx_has_dalloca ctx' ==>
-        !k. inst_seq_ptr D lower ctx' func PG G tn [mk_inst id CALLDATALOAD [src] [out]]
+        !k. inst_seq_ptr F D lower ctx' func PG G tn [mk_inst id CALLDATALOAD [src] [out]]
           (s with vs_inst_idx := k) HG u) /\
       frag_exec_ptr H cx ctx PG sa sb
         (\g z v. g = G /\ z = tn /\ v = s)
@@ -545,15 +591,15 @@ Theorem calldata_load_frag_ptr_origin_core_joint_exact:
         fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
         s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-        (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+        (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
           (update_var out (abi_decode_load CALLDATALOAD a s) s with
              vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-        !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s) /\
+        !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s) /\
       (!D lower explicit ctx' func.
         fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
         ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-        gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+        gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
           (OK (update_var out (abi_decode_load CALLDATALOAD a s) s with
              vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)) /\
       (!q. q <> out ==> FLOOKUP u.t_var q = FLOOKUP tn.t_var q)
@@ -567,7 +613,7 @@ Proof
     fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
     ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
     s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-    gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)` by
    (rpt strip_tac >>
     drule_all fn_has_code_same_block >> strip_tac >>
@@ -657,7 +703,7 @@ Theorem calldata_load_frag_ptr_origin_core_joint:
     eval_operand src s = SOME a /\ op_taint tn src = {} ==>
     ?HG u.
       (!D lower ctx' func. allocas_from lower s /\ ~ctx_has_dalloca ctx' ==>
-        !k. inst_seq_ptr D lower ctx' func PG G tn [mk_inst id CALLDATALOAD [src] [out]]
+        !k. inst_seq_ptr F D lower ctx' func PG G tn [mk_inst id CALLDATALOAD [src] [out]]
           (s with vs_inst_idx := k) HG u) /\
       frag_exec_ptr H cx ctx PG sa sb
         (\g z v. g = G /\ z = tn /\ v = s)
@@ -673,15 +719,15 @@ Theorem calldata_load_frag_ptr_origin_core_joint:
         fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
         s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-        (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+        (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
           (update_var out (abi_decode_load CALLDATALOAD a s) s with
              vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-        !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s) /\
+        !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s) /\
       (!D lower explicit ctx' func.
         fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
         ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-        gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+        gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
           (OK (update_var out (abi_decode_load CALLDATALOAD a s) s with
              vs_inst_idx := LENGTH sb.cs_current_insts),HG,u))
 Proof
@@ -711,15 +757,15 @@ Theorem calldata_load_frag_ptr_origin_core:
         fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
         s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-        (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+        (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
           (update_var out (abi_decode_load CALLDATALOAD a s) s with
              vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-        !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s) /\
+        !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s) /\
       (!D lower explicit ctx' func.
         fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
         ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-        gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+        gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
           (OK (update_var out (abi_decode_load CALLDATALOAD a s) s with
              vs_inst_idx := LENGTH sb.cs_current_insts),HG,u))
 Proof
@@ -749,10 +795,10 @@ Theorem calldata_load_frag_ptr_core:
         fn_has_code sa sb func /\ allocas_from lower s /\ ~ctx_has_dalloca ctx' /\
         s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-        (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+        (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
           (update_var out (abi_decode_load CALLDATALOAD a s) s with
              vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-        !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s)
+        !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s)
 Proof
   rpt strip_tac >> drule_all calldata_load_frag_ptr_origin_core >>
   disch_then (qspecl_then [`H`,`cx`,`ctx`,`PG`,`G`,`R`] strip_assume_tac) >>
@@ -782,6 +828,58 @@ Proof
 QED
 
 
+Theorem emit_binop_endpoint_ptr_origin_core_exact_frame:
+  !opc left right sa out sb s t a b G tn cx ctx PG R.
+    (opc = ADD \/ opc = MUL) /\
+    emit_op opc [left;right] sa = (out,sb) /\
+    eval_operand left s = SOME a /\ eval_operand right s = SOME b /\
+    op_taint tn left = {} /\ op_taint tn right = {} /\
+    (opc = MUL ==> op_prov G left = NONE) /\ op_prov G right = NONE /\
+    run_inst_seq (emitted_insts sa sb) s = OK t ==>
+    ?HG u. op_taint u out = {} /\ op_prov HG out = (if opc = ADD then op_prov G left else NONE) /\
+      frag_exec_ptr H cx ctx PG sa sb
+        (\g z v. g = G /\ z = tn /\ v = s)
+        (\g z v. g = HG /\ z = u /\ v = (t with vs_inst_idx := SUC s.vs_inst_idx)) R /\
+      t.vs_memory = s.vs_memory /\ t.vs_call_ctx = s.vs_call_ctx /\
+      u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\
+      (!q. not_fresh_at sa q ==> lookup_var q t = lookup_var q s /\
+        FLOOKUP HG q = FLOOKUP G q /\ op_taint u (Var q) = op_taint tn (Var q)) /\
+      t.vs_allocas = s.vs_allocas /\ u.t_imm = tn.t_imm /\
+      (!D lower ctx' func.
+        fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
+        s.vs_current_bb = sa.cs_current_bb /\
+        s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+        (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
+          (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
+        !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s) /\
+      (!D lower explicit ctx' func.
+        fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
+        ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+        s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
+        gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+          (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)) /\
+      (!q. not_fresh_at sa q ==> FLOOKUP u.t_var q = FLOOKUP tn.t_var q)
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule emitted_insts_emit_op >> strip_tac >>
+  qabbrev_tac `x = "%" ++ toString sa.cs_next_var` >>
+  qabbrev_tac `f : 256 word -> 256 word -> 256 word = if opc = ADD then word_add else word_mul` >>
+  SUBGOAL_THEN ``opc = ADD /\ (f : 256 word -> 256 word -> 256 word) = word_add \/ opc = MUL /\ f = word_mul`` ASSUME_TAC
+  >- fs[Abbr `f`] >>
+  `sb.cs_current_bb = sa.cs_current_bb` by
+    (drule emit_op_same_blocks >> simp[same_blocks_def]) >>
+  `t = update_var x (f a b) s` by
+    gvs[run_inst_seq_def, step_inst_base_opcode_eqs, mk_inst_def, exec_pure2_def] >>
+  `!q. not_fresh_at sa q ==> q <> x` by
+    (simp[not_fresh_at_def, Abbr `x`] >> metis_tac[LESS_EQ_REFL]) >>
+  mp_tac (Q.SPECL [`cx`,`ctx`,`PG`,`sa`,`sb`,`sa.cs_next_id`,`opc`,`f`,
+    `left`,`right`,`x`,`s`,`a`,`b`,`G`,`tn`,`R`] binop_frag_ptr_origin_core) >>
+  impl_tac >- simp[Abbr `x`] >>
+  disch_then (qx_choosel_then [`HG`,`u`] strip_assume_tac) >>
+  qexistsl_tac [`HG`,`u`] >>
+  gvs[Abbr `x`, update_var_def, lookup_var_def, FLOOKUP_UPDATE] >> metis_tac[]
+QED
+
 Theorem emit_scalar_binop_endpoint_ptr_origin_core_exact_frame:
   !opc left right sa out sb s t a b G tn cx ctx PG R.
     (opc = ADD \/ opc = MUL) /\
@@ -803,35 +901,21 @@ Theorem emit_scalar_binop_endpoint_ptr_origin_core_exact_frame:
         fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
         s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-        (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+        (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
           (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-        !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s) /\
+        !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s) /\
       (!D lower explicit ctx' func.
         fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
         ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-        gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+        gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)) /\
       (!q. not_fresh_at sa q ==> FLOOKUP u.t_var q = FLOOKUP tn.t_var q)
 Proof
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule emitted_insts_emit_op >> strip_tac >>
-  qabbrev_tac `x = "%" ++ toString sa.cs_next_var` >>
-  qabbrev_tac `f : 256 word -> 256 word -> 256 word = if opc = ADD then word_add else word_mul` >>
-  `opc = ADD /\ f = word_add \/ opc = MUL /\ f = word_mul` by
-    (gvs[Abbr `f`]) >>
-  `sb.cs_current_bb = sa.cs_current_bb` by
-    (drule emit_op_same_blocks >> simp[same_blocks_def]) >>
-  `t = update_var x (f a b) s` by
-    gvs[run_inst_seq_def, step_inst_base_opcode_eqs, mk_inst_def, exec_pure2_def] >>
-  `!q. not_fresh_at sa q ==> q <> x` by
-    (simp[not_fresh_at_def, Abbr `x`] >> metis_tac[LESS_EQ_REFL]) >>
-  drule_at (Pat `sb.cs_current_insts = _`) scalar_binop_frag_ptr_origin_core >>
-  disch_then (qspecl_then [`H`,`cx`, `ctx`, `PG`, `f`] mp_tac) >>
-  simp[] >> disch_then drule_all >>
-  disch_then (qspec_then `R` strip_assume_tac) >>
-  qexistsl_tac [`HG`, `u`] >>
-  gvs[update_var_def, lookup_var_def, FLOOKUP_UPDATE] >> metis_tac[]
+  rpt gen_tac >> strip_tac >>
+  mp_tac (Q.SPECL [`opc`,`left`,`right`,`sa`,`out`,`sb`,`s`,`t`,`a`,`b`,
+    `G`,`tn`,`cx`,`ctx`,`PG`,`R`] emit_binop_endpoint_ptr_origin_core_exact_frame) >>
+  simp[]
 QED
 
 Theorem emit_scalar_binop_endpoint_ptr_origin_core:
@@ -855,14 +939,14 @@ Theorem emit_scalar_binop_endpoint_ptr_origin_core:
         fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
         s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-        (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+        (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
           (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-        !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s) /\
+        !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s) /\
       (!D lower explicit ctx' func.
         fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
         ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-        gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+        gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u))
 Proof
   rpt gen_tac >> disch_tac >>
@@ -892,9 +976,9 @@ Theorem emit_scalar_binop_endpoint_ptr_core:
         fn_has_code sa sb func /\ allocas_from lower s /\ ~ctx_has_dalloca ctx' /\
         s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-        (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+        (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
           (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-        !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s)
+        !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s)
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all emit_scalar_binop_endpoint_ptr_origin_core >>
@@ -951,7 +1035,7 @@ Theorem emit_calldata_load_endpoint_ptr_origin_core_joint_frame:
     run_inst_seq (emitted_insts sa sb) s = OK t ==>
     ?HG u.
       (!D lower ctx' func. allocas_from lower s /\ ~ctx_has_dalloca ctx' ==>
-        !k. inst_seq_ptr D lower ctx' func PG G tn (emitted_insts sa sb)
+        !k. inst_seq_ptr F D lower ctx' func PG G tn (emitted_insts sa sb)
           (s with vs_inst_idx := k) HG u) /\
       (?vars. t = s with vs_vars := vars) /\
       op_taint u out = {} /\ op_prov HG out = NONE /\
@@ -967,14 +1051,14 @@ Theorem emit_calldata_load_endpoint_ptr_origin_core_joint_frame:
         fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
         s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-        (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+        (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
           (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-        !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s) /\
+        !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s) /\
       (!D lower explicit ctx' func.
         fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
         ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-        gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+        gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)) /\
       (!q. not_fresh_at sa q ==> FLOOKUP u.t_var q = FLOOKUP tn.t_var q)
 Proof
@@ -1000,7 +1084,7 @@ Theorem emit_calldata_load_endpoint_ptr_origin_core_joint:
     run_inst_seq (emitted_insts sa sb) s = OK t ==>
     ?HG u.
       (!D lower ctx' func. allocas_from lower s /\ ~ctx_has_dalloca ctx' ==>
-        !k. inst_seq_ptr D lower ctx' func PG G tn (emitted_insts sa sb)
+        !k. inst_seq_ptr F D lower ctx' func PG G tn (emitted_insts sa sb)
           (s with vs_inst_idx := k) HG u) /\
       (?vars. t = s with vs_vars := vars) /\
       op_taint u out = {} /\ op_prov HG out = NONE /\
@@ -1016,14 +1100,14 @@ Theorem emit_calldata_load_endpoint_ptr_origin_core_joint:
         fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
         s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-        (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+        (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
           (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-        !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s) /\
+        !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s) /\
       (!D lower explicit ctx' func.
         fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
         ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-        gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+        gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u))
 Proof
   rpt gen_tac >> disch_tac >>
@@ -1050,14 +1134,14 @@ Theorem emit_calldata_load_endpoint_ptr_origin_frame:
         fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
         s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-        (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+        (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
           (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-        !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s) /\
+        !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s) /\
       (!D lower explicit ctx' func.
         fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
         ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-        gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+        gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)) /\
       (!q. not_fresh_at sa q ==> FLOOKUP u.t_var q = FLOOKUP tn.t_var q)
 Proof
@@ -1085,14 +1169,14 @@ Theorem emit_calldata_load_endpoint_ptr_origin_core:
         fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
         s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-        (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+        (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
           (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-        !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s) /\
+        !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s) /\
       (!D lower explicit ctx' func.
         fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
         ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-        gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+        gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u))
 Proof
   rpt gen_tac >> strip_tac >> drule_all emit_calldata_load_endpoint_ptr_origin_core_joint >>
@@ -1118,9 +1202,9 @@ Theorem emit_calldata_load_endpoint_ptr_core:
         fn_has_code sa sb func /\ allocas_from lower s /\ ~ctx_has_dalloca ctx' /\
         s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-        (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+        (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
           (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-        !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s)
+        !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s)
 Proof
   rpt strip_tac >> drule_all emit_calldata_load_endpoint_ptr_origin_core >>
   disch_then (qspecl_then [`H`,`G`,`cx`,`ctx`,`PG`,`R`] strip_assume_tac) >>
@@ -1193,7 +1277,7 @@ Theorem calldata_ep_source_frag_ptr_origin_core:
         fn_has_code sa sb func /\ allocas_from lower s /\ ~ctx_has_dalloca ctx' /\
         s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-        gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+        gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u))
 Proof
   rpt gen_tac >> Cases_on `dyn`
@@ -1342,9 +1426,9 @@ Resume calldata_ep_source_frag_ptr_origin_core[origin]:
     (gvs[allocas_from_def] >> metis_tac[]) >>
   map_every (fn pat => qpat_x_assum pat
     (qspecl_then [`D`,`lower`,`explicit`,`ctx'`,`func`] mp_tac))
-    [`!D lower explicit ctx' func. _ ==> gas_origin_ptr_path _ (s,G,tn) _ _`,
-     `!D lower explicit ctx' func. _ ==> gas_origin_ptr_path _ (_,H1,u1) _ _`,
-     `!D lower explicit ctx' func. _ ==> gas_origin_ptr_path _ (_,H2,u2) _ _`] >>
+    [`!D lower explicit ctx' func. _ ==> gas_origin_ptr_path F _ (s,G,tn) _ _`,
+     `!D lower explicit ctx' func. _ ==> gas_origin_ptr_path F _ (_,H1,u1) _ _`,
+     `!D lower explicit ctx' func. _ ==> gas_origin_ptr_path F _ (_,H2,u2) _ _`] >>
   simp[] >> rpt strip_tac >>
   metis_tac[gas_origin_ptr_path_append, APPEND]
 QED
@@ -1396,14 +1480,14 @@ Theorem emit_ptr_offset_endpoint_ptr_origin_core_exact_frame:
         fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
         s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-        (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+        (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
           (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-        !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s) /\
+        !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s) /\
       (!D lower explicit ctx' func.
         fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
         ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-        gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+        gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)) /\
       (!x. not_fresh_at sa x ==> FLOOKUP u.t_var x = FLOOKUP tn.t_var x)
 Proof
@@ -1447,14 +1531,14 @@ Theorem emit_ptr_offset_endpoint_ptr_origin_core:
         fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
         s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-        (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+        (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
           (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-        !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s) /\
+        !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s) /\
       (!D lower explicit ctx' func.
         fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
         ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-        gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+        gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u))
 Proof
   rpt gen_tac >> disch_tac >>
@@ -1488,9 +1572,9 @@ Theorem emit_ptr_offset_endpoint_ptr_core:
         fn_has_code sa sb func /\ allocas_from lower s /\ ~ctx_has_dalloca ctx' /\
         s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-        (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+        (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
           (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-        !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s)
+        !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s)
 Proof
   rpt strip_tac >> drule_all emit_ptr_offset_endpoint_ptr_origin_core >>
   disch_then (qspecl_then [`H`,`cx`,`ctx`,`PG`,`R`] strip_assume_tac) >>
@@ -1663,15 +1747,15 @@ Theorem emit_mload_clean_endpoint_ptr_origin_core_exact_frame:
         fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
         s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-        (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+        (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
           (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-        !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s) /\
+        !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s) /\
       (!D lower explicit ctx' func.
         fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
         ~s.vs_halted /\ w2n a + 32 <= s.vs_alloca_next /\
         s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-        gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+        gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)) /\
       (!x. not_fresh_at sa x ==> FLOOKUP u.t_var x = FLOOKUP tn.t_var x)
 Proof
@@ -1704,9 +1788,9 @@ Proof
     fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
     s.vs_current_bb = sa.cs_current_bb /\
     s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-    (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+    (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
       (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-    !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s` by
+    !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s` by
     (rpt gen_tac >> strip_tac >>
      irule setup_mload_continuation >> simp[] >>
      goal_assum (drule_at Any) >> simp[Abbr `HG`, Abbr `u`, Abbr `ins`] >>
@@ -1716,7 +1800,7 @@ Proof
     ~s.vs_halted /\ w2n a + 32 <= s.vs_alloca_next /\
     s.vs_current_bb = sa.cs_current_bb /\
     s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-    gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)` by
    (rpt strip_tac >>
     drule_all fn_has_code_same_block >> strip_tac >>
@@ -1772,15 +1856,15 @@ Theorem emit_mload_clean_endpoint_ptr_origin_core:
         fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
         s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-        (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+        (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
           (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-        !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s) /\
+        !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s) /\
       (!D lower explicit ctx' func.
         fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
         ~s.vs_halted /\ w2n a + 32 <= s.vs_alloca_next /\
         s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-        gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+        gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u))
 Proof
   rpt gen_tac >> disch_tac >>
@@ -1808,9 +1892,9 @@ Theorem emit_mload_clean_endpoint_ptr_core:
         fn_has_code sa sb func /\ allocas_from lower s /\ ~ctx_has_dalloca ctx' /\
         s.vs_current_bb = sa.cs_current_bb /\
         s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-        (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+        (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
           (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-        !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s)
+        !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s)
 Proof
   rpt strip_tac >> drule_all emit_mload_clean_endpoint_ptr_origin_core >>
   disch_then (qspecl_then [`H`,`cx`,`ctx`,`PG`,`R`] strip_assume_tac) >>

@@ -1,6 +1,7 @@
 (* Constructor copy execution: raw endpoints and counted path endpoints. *)
 Theory bodyFullUnwrapCodeCtorRun
 Ancestors
+  gasOriginGhostSitePlacement
   bodyFullUnwrapCodeRuntimeRun exprPtrCtorCodeLoad bodyImmutableUnwrapMemory exprSimMemUnwrap
   bodyFullUnwrapRun exprSimCopy exprLoweringProps fragGasSeqPtr fragGasOriginPtr
   compileEnv context venomState venomInst entrySinkExtraction list ptrDiscipline
@@ -31,7 +32,7 @@ Theorem code_copy_ctor_range_origin_ptr:
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?Gf tnf t.
     copy_runtime_frame sa s sb t /\
-    gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+    gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts), Gf, tnf) /\
     t.vs_current_bb = sb.cs_current_bb /\ ~t.vs_halted /\
     (!x. x IN tnf.t_mem <=>
@@ -43,7 +44,8 @@ Theorem code_copy_ctor_range_origin_ptr:
       op_taint tnf (Var p) = op_taint tn (Var p)) /\
     allocas_from lo t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
     (!p sz. not_fresh_at sa p /\ ptr_covers G tn p s sz ==>
-      ptr_covers Gf tnf p t sz)
+      ptr_covers Gf tnf p t sz) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t)
 Proof
   strip_tac >>
   drule_all code_copy_ctor_range_ptr >>
@@ -75,13 +77,24 @@ Proof
   `t.vs_current_bb = sb.cs_current_bb /\ ~t.vs_halted` by
     (drule run_inst_seq_preserves_entry_control >>
      impl_tac >- fs[EVERY_MEM] >> simp[]) >>
-  `inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf` by
-    (qpat_x_assum `!k. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+  `inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf` by
+    (qpat_x_assum `!k. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
        (qspec_then `s.vs_inst_idx` mp_tac) >> simp[]) >>
-  `gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+  `gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) []
      (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts), Gf, tnf)` by
     (irule emitted_origin_ptr_path >> metis_tac[]) >>
-  qexistsl [`Gf`, `tnf`, `t`] >> simp[]
+  `EVERY (\i. ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
+     i.inst_opcode <> PARAM /\ (i.inst_opcode = DALLOCA ==> ctx_has_dalloca ctx))
+       (emitted_insts sa sb) /\
+   EVERY (\i. i.inst_opcode <> ALLOCA /\ i.inst_opcode <> DALLOCA)
+       (emitted_insts sa sb)` by
+    (fs[emitted_insts_def, DROP_LENGTH_APPEND, EVERY_MEM] >> rpt strip_tac >>
+     first_x_assum drule >> strip_tac >> gvs[is_terminator_def]) >>
+  qexistsl [`Gf`, `tnf`, `t`] >> simp[] >>
+  strip_tac >>
+  qpat_assum `inst_seq_ptr F _ lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf`
+    (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+      inst_seq_ptr_ghost_sites_placed)) >> simp[]
 QED
 
 Theorem ctor_code_copy_origin_execution:
@@ -110,7 +123,7 @@ Theorem ctor_code_copy_origin_execution:
     (d:bytes32) = n2w (buffer_allocation_base s sb.cs_next_id) /\
     w2n d + nb < dimword(:256) /\ lookup_var root a = SOME d /\
     copy_runtime_frame mid a sc z /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (z with vs_inst_idx := LENGTH sc.cs_current_insts),HG,tf) /\
     z.vs_current_bb = sc.cs_current_bb /\ ~z.vs_halted /\
     ptr_covers HG tf root z nb /\
@@ -126,7 +139,8 @@ Theorem ctor_code_copy_origin_execution:
     s.vs_alloca_next <= z.vs_alloca_next /\ allocas_from lo z /\
     w2n d + nb <= z.vs_alloca_next /\
     (!x. not_fresh_at sb x ==> lookup_var x z = lookup_var x s /\
-       FLOOKUP HG x = FLOOKUP G x /\ op_taint tf (Var x) = op_taint tn (Var x))
+       FLOOKUP HG x = FLOOKUP G x /\ op_taint tf (Var x) = op_taint tn (Var x)) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx HG z)
 Proof
   strip_tac >> Cases_on `n = 0`
   >- (gvs[] >>
@@ -189,7 +203,7 @@ Proof
   `u.vs_requests = s.vs_requests` by
     (simp[buffer_allocation_fields_def, update_var_def] >>
      Cases_on `FLOOKUP s.vs_allocas sb.cs_next_id` >> simp[]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK a,Gf,tnf)` by
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK a,Gf,tnf)` by
     (drule_all runtime_code_alloc_origin >> simp[] >> metis_tac[]) >>
   `!region. imm = SOME region ==> eval_operand region a = SOME 0w /\
      copy_old_operand mid region /\ op_taint tnf region = {} /\ op_prov Gf region = NONE` by
@@ -210,6 +224,12 @@ Proof
     (simp[Abbr `d`] >> Cases_on `FLOOKUP s.vs_allocas sb.cs_next_id` >>
      fs[buffer_allocation_base_def, allocas_from_def] >>
      PairCases_on `x` >> fs[] >> metis_tac[]) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf a` by
+    (strip_tac >>
+     `alloca_inv s` by fs[stmt_state_rel_def] >>
+     drule_then (qspecl_then [`ctx`, `G`, `PG`, `SUC s.vs_inst_idx`] mp_tac)
+       (Q.GENL [`ctx`, `G`, `PG`, `j`] ghost_sites_placed_alloca) >>
+     simp[]) >>
   qpat_assum `buf.buf_operand = Var root` (fn th =>
     qpat_x_assum `compile_imm_copy_to_memory _ _ _ _ _ _ _ = _`
       (assume_tac o REWRITE_RULE [th])) >>
@@ -218,9 +238,9 @@ Proof
    (ctx_has_dalloca ctx ==> allocas_below_fmp a)` by gvs[update_var_def] >>
   drule_all code_copy_ctor_range_origin_ptr >>
   disch_then (qspecl_then [`explicit`, `PG`, `D`] strip_assume_tac) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (t with vs_inst_idx := LENGTH sc.cs_current_insts),Gf',tnf')` by
-    (qpat_assum `gas_origin_ptr_path _ (s,G,tn) [] _`
+    (qpat_assum `gas_origin_ptr_path F _ (s,G,tn) [] _`
        (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
      disch_then (qspecl_then [`a`, `Gf`, `tnf`, `[]`] mp_tac) >>
      simp[] >> metis_tac[]) >>

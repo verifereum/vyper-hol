@@ -73,8 +73,8 @@ val canonical_pair_floor = ``\ty tv.
  qt.t_stor = tn.t_stor /\ qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
  (!x. not_fresh_at st x ==> FLOOKUP H x = FLOOKUP G x /\
                            op_taint qt (Var x) = op_taint tn (Var x)) /\
- ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt actual) ==>
-   !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn initial)``;
+ ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt actual) ==>
+   !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn initial)``;
 
 val paired_members_floor = ``\tys tvs.
  !dst src st final ctx func site initial limit_st sb d D N ids
@@ -123,8 +123,8 @@ val paired_members_floor = ``\tys tvs.
  qt.t_stor = tn.t_stor /\ qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
  (!x. not_fresh_at st x ==> FLOOKUP H x = FLOOKUP G x /\
                           op_taint qt (Var x) = op_taint tn (Var x)) /\
- ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt actual) ==>
-   !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn initial)``;
+ ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt actual) ==>
+   !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn initial)``;
 
 Theorem prefix_paired_members_cons_floor:
   (^canonical_pair_floor) ty tv /\ (^paired_members_floor) tys tvs ==>
@@ -151,7 +151,8 @@ Proof
   mp_tac (Q.INST [`avs` |-> `avs':abi_value list`, `vs` |-> `vs':value list`]
     prefix_member_canonical_inputs) >>
   (impl_tac >- asm_rewrite_tac[]) >> disch_tac >>
-  drule_all prefix_member_setup_zero_base_reentry >> strip_tac >>
+  drule_all (SIMP_RULE bool_ss [] (Q.INST [`hi` |-> `Lit 0w`]
+    prefix_member_setup_zero_base_reentry)) >> strip_tac >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp initial` by simp[] >>
   drule_all prefix_member_setup_pair_floor >>
   disch_then (qspecl_then [`PG`,`Ddead`] strip_assume_tac) >>
@@ -188,8 +189,8 @@ Proof
     qh.t_trans = qt.t_trans /\ qh.t_imm = qt.t_imm /\
     (!x. not_fresh_at middle x ==> FLOOKUP Hh x = FLOOKUP H x /\
       op_taint qh (Var x) = op_taint qt (Var x)) /\
-    ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG Hh qh after_head) ==>
-      !fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt prepared)` by
+    ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG Hh qh after_head) ==>
+      !fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt prepared)` by
   (Cases_on `type_to_abi_dec_info sf ce ty = DecComplex T []`
   >- (qpat_assum `abi_decoder_members ce env sf pretys pretvs preavs prevs`
         (mp_then Any mp_tac abi_decoder_members_child_facts) >>
@@ -499,9 +500,9 @@ Proof
     (assume_tac o PURE_REWRITE_RULE [abi_decoder_tuple_infos]) >>
   `vyper_to_abi_type env (TupleT tys) = Tuple (MAP (vyper_to_abi_type env) tys)` by
     simp[Once vyper_to_abi_type_def, vyper_to_abi_types_MAP] >>
-  drule abi_decoder_complex_trace >> strip_tac >>
-  qpat_x_assum `abi_decode_complex_head_guard _ _ _ _ = _`
-    (SUBST_ALL_TAC o SYM o SIMP_RULE (srw_ss()) [abi_decode_complex_head_guard_def, comp_return_def]) >>
+  drule (SIMP_RULE (srw_ss()) [abi_decode_complex_head_guard_def, comp_return_def]
+    (Q.INST [`opc` |-> `DLOAD`, `hi` |-> `Lit 0w`] abi_decoder_complex_trace)) >>
+  strip_tac >>
   asm_x "members" (mp_tac o SIMP_RULE bool_ss [MAP, SUM, APPEND, ADD_CLAUSES] o
     Q.INST [`final` |-> `st'`, `pretys` |-> `[]`, `pretvs` |-> `[]`,
       `preavs` |-> `[]`, `prevs` |-> `[]`] o SPEC_ALL o BETA_RULE) >>
@@ -545,9 +546,9 @@ Proof
     simp[Once vyper_to_abi_type_def, vyper_to_abi_types_MAP] >>
   qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _` mp_tac >>
   asm_simp_tac bool_ss [] >> disch_then assume_tac >>
-  drule abi_decoder_complex_trace >> strip_tac >>
-  qpat_x_assum `abi_decode_complex_head_guard _ _ _ _ = _`
-    (SUBST_ALL_TAC o SYM o SIMP_RULE (srw_ss()) [abi_decode_complex_head_guard_def, comp_return_def]) >>
+  drule (SIMP_RULE (srw_ss()) [abi_decode_complex_head_guard_def, comp_return_def]
+    (Q.INST [`opc` |-> `DLOAD`, `hi` |-> `Lit 0w`] abi_decoder_complex_trace)) >>
+  strip_tac >>
   asm_x "members" (mp_tac o SIMP_RULE bool_ss [MAP, SUM, APPEND, ADD_CLAUSES] o
     Q.INST [`final` |-> `st'`, `pretys` |-> `[]`, `pretvs` |-> `[]`,
       `preavs` |-> `[]`, `prevs` |-> `[]`,

@@ -38,10 +38,11 @@ Theorem extcall_request_buffer_layout:
          compile_default_return_path ce rt dt ba.buf_operand r.buf_operand
            def addr skip minsz cap adec)
      else comp_bind (compile_alloc_buffer retbytes) (\r.
-       comp_bind (compile_return_value_decode minsz cap) (\hi.
-       comp_ignore_bind (compile_abi_decode_to_buf r.buf_operand (Lit 0w)
-                          MLOAD ba.buf_operand hi adec)
-                        (comp_return r.buf_operand)))) sr = (ro,sb)
+       comp_bind (compile_return_value_decode minsz cap) (\bound.
+       comp_bind (emit_op ADD [ba.buf_operand; bound]) (\hi.
+       comp_ignore_bind (compile_abi_decode_to_buf r.buf_operand ba.buf_operand
+                          MLOAD (Lit 0w) hi adec)
+                        (comp_return r.buf_operand))))) sr = (ro,sb)
 Proof
   simp[compile_external_call_kwargs_def, comp_bind_def,
        comp_ignore_bind_def, comp_return_def] >>
@@ -122,7 +123,7 @@ Theorem extcall_selector_only_tail:
     off = Var p /\ not_fresh_at sb p /\ ptr_covers Gf tf p t 4 /\
     lookup_var p t = SOME (n2w (w2n w + 28)) /\
     ptr_covers Gf tf root t capacity /\ lookup_var root t = SOME w /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     venomState$read_memory (w2n w + 28) 4 t = bs /\
     (!i. w2n w + 28 <= i /\ i < w2n w + 32 ==> i NOTIN tf.t_mem) /\
@@ -152,15 +153,15 @@ Proof
   `ctx_has_dalloca ctx ==> allocas_below_fmp smach` by simp[] >>
   `emit_op ADD [Var root;Lit (n2w 28)] sm = (off,sb)` by simp[] >>
   drule_all (Q.SPECL [`root`, `28`, `4`, `capacity`]
-      typed_copy_origin_ptr_add_path) >>
+      (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_add_path)) >>
   disch_then (qspecl_then [`explicit`, `PG`, `0`, `0`] strip_assume_tac) >>
   `w2n w + 32 <= s.vs_alloca_next` by decide_tac >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK t,Gf,tnf)` by
     (gen_tac >>
-     `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+     `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
         (OK smach,Gm,tm)` by metis_tac[] >>
-     `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (smach,Gm,tm) []
+     `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (smach,Gm,tm) []
         (OK t,Gf,tnf)` by (irule gas_origin_ptr_path_from_no_dead >> simp[]) >>
      metis_tac[SRULE [] (Q.SPECL [`(D,lo,explicit,ctx,fn,PG)`, `(s,G,tn)`, `[]`]
        fragGasOriginPtrTheory.gas_origin_ptr_path_append)]) >>

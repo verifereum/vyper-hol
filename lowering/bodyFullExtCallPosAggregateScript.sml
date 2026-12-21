@@ -235,6 +235,7 @@ Theorem extcall_pos_aggregate_outcome:
   (!H. dead_lo_ok H (DF H) lo cenv cx) /\
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  ghost_sites_placed ctx G0 s0 /\
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s0 /\
@@ -242,7 +243,7 @@ Theorem extcall_pos_aggregate_outcome:
     ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
   ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
   s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  gas_outcome_full_mods
+  gas_outcome_full_mods F
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
     (\H res ee G tn t. ?v. res = INL v /\
@@ -274,6 +275,7 @@ Theorem extcall_pos_aggregate_outcome:
       return_buf_frame d cenv sb t /\ ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
       ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn /\
+      ghost_sites_placed ctx G t /\
       alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
       ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
       t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -300,7 +302,7 @@ Proof
        (drule_then strip_assume_tac) >>
      drule_then ACCEPT_TAC stmt_state_rel_allocas_below_fmp) >>
   gvs[compile_snapshot_vv_def, comp_return_def] >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e es` by
     (`cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
      drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
@@ -310,12 +312,12 @@ Proof
      metis_tac[]) >>
   `gas_admissible (eval_expr cx e) expr_vv_res_ok es` by
     metis_tac[expr_body_pre_mods_value_admissible, forced_expr_admissible_raw] >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_vv_sim_full_def] >>
   disch_then (qspecl_then [`st0`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,`vv`,
     `s0`,`G0`,`tn0`] mp_tac) >> simp[] >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   irule gas_outcome_full_mods_bind_all >> rpt conj_tac
   >~ [`storage_trace_frame (eval_expr _ _)`]
   >- simp[cj 5 evaluate_storage_trace_frame]
@@ -403,7 +405,7 @@ Resume extcall_pos_aggregate_outcome[package]:
   `return_buf_frame d cenv sb t` by
     (irule return_buf_frame_frame >> qexistsl [`cenv`,`s0`,`sa`] >> simp[]) >>
   gvs[] >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` kall_tac >>
   qpat_x_assum `!H. _ ==> vv_post H _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _` kall_tac >>
   `arg_type_fits (lowered_value_type cenv e) (expr_type e)` by
     metis_tac[copy_lowered_fits_mods, exprBodyPrePropsTheory.expr_body_pre_mods_inv,

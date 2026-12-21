@@ -210,7 +210,7 @@ val SourceEntryMode = ``\checked.
   ?actual H qt scope fargs ce0.
     (checked ==> fmp_room unit.cu_context func actual) /\
     (ctx_has_dalloca unit.cu_context ==> allocas_below_fmp actual) /\
-    (checked ==> !D explicit. gas_origin_ptr_path (D, (imm_len tops), explicit, unit.cu_context, func, []) ((vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>), FEMPTY, entry_taint) [] (OK actual, H, qt)) /\
+    (checked ==> !D explicit. gas_origin_ptr_path F (D, (imm_len tops), explicit, unit.cu_context, func, []) ((vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>), FEMPTY, entry_taint) [] (OK actual, H, qt)) /\
     (checked ==>
       gas_path_mem unit.cu_context func
         (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) 0 (OK actual) /\
@@ -387,7 +387,7 @@ Proof
   `checked ==> fmp_room unit.cu_context fn end_state` by
     (strip_tac >>
      `fn_inst_ids_distinct fn` by fs[deploy_ctor_code_def] >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (t,H,qt) _ _`
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (t,H,qt) _ _`
        (qspecl_then [`deploy_dead HS0 tops runtime_bc am tx`, `{}`] assume_tac) >>
      drule_all decoder_origin_path_allocation_frame >> strip_tac >>
      mp_tac (Q.INST [`k` |-> `imm_len tops`, `ctx` |-> `unit.cu_context`,
@@ -478,7 +478,7 @@ Theorem deploy_ptr_entry_prefix_related_raw_checked:
   lookup_function "__deploy" unit.cu_context.ctx_functions = SOME fn /\
   fn_entry_label fn = SOME lbl ==>
   ?actual H qt.
-    (!D explicit. gas_origin_ptr_path (D, (imm_len tops), explicit, unit.cu_context, func, []) ((vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>), FEMPTY, entry_taint) [] (OK actual, H, qt)) /\
+    (!D explicit. gas_origin_ptr_path F (D, (imm_len tops), explicit, unit.cu_context, func, []) ((vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>), FEMPTY, entry_taint) [] (OK actual, H, qt)) /\
     gas_path_mem unit.cu_context func
       (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) 0 (OK actual) /\
     alloca_history func actual /\
@@ -495,9 +495,9 @@ Theorem deploy_ptr_entry_prefix_related_raw_checked:
       stmt_state_rel HS unit.cu_context func ce (deploy_evaluation_context tops am tx)
         (es0 with outcomes := SOME vs.vs_outcomes) actual /\
       deploy_ptr_inv HS tops runtime_bc am tx imm H qt actual /\
-      ((!fuel. ptr_safe_run (deploy_dead HS tops runtime_bc am tx) (imm_len tops)
+      ((!fuel. ptr_safe_run F (deploy_dead HS tops runtime_bc am tx) (imm_len tops)
           fuel unit.cu_context func [] H qt actual) ==>
-        !fuel. ptr_safe_run (deploy_dead HS tops runtime_bc am tx) (imm_len tops)
+        !fuel. ptr_safe_run F (deploy_dead HS tops runtime_bc am tx) (imm_len tops)
           fuel unit.cu_context func [] FEMPTY entry_taint
           (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>))
 Proof
@@ -518,19 +518,20 @@ Proof
      strip_tac >> first_assum ACCEPT_TAC) >>
   drule_all (SIMP_RULE bool_ss [] (Q.SPEC `T` deploy_ptr_entry_prefix_source_mode)) >> strip_tac >>
   (* The prefix is pointer-safe at every horizon: its path is. *)
-  `!HS. (!fuel. ptr_safe_run (deploy_dead HS tops runtime_bc am tx) (imm_len tops)
+  `!HS. (!fuel. ptr_safe_run F (deploy_dead HS tops runtime_bc am tx) (imm_len tops)
            fuel unit.cu_context func [] H qt actual) ==>
-        !fuel. ptr_safe_run (deploy_dead HS tops runtime_bc am tx) (imm_len tops)
+        !fuel. ptr_safe_run F (deploy_dead HS tops runtime_bc am tx) (imm_len tops)
           fuel unit.cu_context func [] FEMPTY entry_taint
           (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)` by
     (qx_gen_tac `HS` >> strip_tac >>
      qspecl_then [`deploy_dead HS tops runtime_bc am tx`, `imm_len tops`,
        `unit.cu_context`, `func`, `[]`, `FEMPTY`, `entry_taint`,
        `vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>`,
-       `0`, `H`, `qt`, `actual`] mp_tac gas_path_ptr_safe_run >>
+       `0`, `H`, `qt`, `actual`] mp_tac
+       (Q.INST [`retaint` |-> `F`] gas_path_ptr_safe_run) >>
      impl_tac
      >- (conj_tac
-         >- (qpat_x_assum `!D explicit. gas_origin_ptr_path _ _ _ _`
+         >- (qpat_x_assum `!D explicit. gas_origin_ptr_path F _ _ _ _`
                (qspecl_then [`deploy_dead HS tops runtime_bc am tx`, `{}`] mp_tac) >>
              disch_then (mp_tac o MATCH_MP gas_origin_ptr_path_projections) >>
              simp[]) >>
@@ -572,7 +573,7 @@ Proof
   `alloca_room unit.cu_context func actual` by
     (irule deploy_ctor_frontier_alloca_room >>
      qexistsl [`imm_len tops`,`mk_inst 0 STOP [] []`] >> simp[] >>
-     drule deploy_imm_budget_ok >> simp[]) >>
+     drule deploy_imm_alloca_budget_ok >> simp[] >> decide_tac) >>
   `!HS. ghost_inv_at (deploy_dead HS tops runtime_bc am tx) (imm_len tops) NONE ce
       (deploy_evaluation_context tops am tx)
       (es0 with outcomes := SOME vs.vs_outcomes) H qt actual` by

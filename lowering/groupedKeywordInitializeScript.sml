@@ -93,11 +93,12 @@ Theorem grouped_omitted_initializers:
       storage_well_formed_on cx es (FST H) /\
       ghost_inv_at (DF H) 0 NONE (ce with ce_vars := FEMPTY) cx es G tn s) /\
     expr_sim_inv (ce with ce_vars := FEMPTY) cx env es /\
+    ghost_sites_placed ctx G s /\
     alloca_history fn s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
     (!f inst u. frag_reachable ctx fn s f inst u ==> dalloca_fmp_headroom inst u) /\
     ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
     s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-    gas_outcome_full (DF,0,gas_explicit_sites ctx shadow_ctx,ctx,fn,PG)
+    gas_outcome_full F (DF,0,gas_explicit_sites ctx shadow_ctx,ctx,fn,PG)
       (cx_tops cx) cx st0 (eval_exprs cx (MAP (\(_,_,_,e). e) vars)) (es,s,G,tn)
       (\H res ee J tz u. ?values.
         res = INL values /\
@@ -108,6 +109,7 @@ Theorem grouped_omitted_initializers:
         storage_well_formed_on cx ee (FST H) /\
         ghost_inv_at (DF H) 0 NONE (ce with ce_vars := FEMPTY) cx ee J tz u /\
         ee.scopes = es.scopes /\ alloca_history fn u /\
+        ghost_sites_placed ctx J u /\
         (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
         ~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\
         u.vs_inst_idx = LENGTH sb.cs_current_insts)
@@ -159,15 +161,14 @@ Resume grouped_omitted_initializers[cons]:
     `oid` |-> `aid`, `tv` |-> `kw_tv`, `shadow_fn` |-> `shfn`, `src` |-> `op`]
     (SPEC_ALL grouped_keyword_omitted_expression)) >>
   impl_tac >- fs[] >> strip_tac >>
-  qpat_assum `gas_outcome_full _ _ _ _ (bind (eval_expr _ _) _) _ _ _`
+  qpat_assum `gas_outcome_full F _ _ _ _ (bind (eval_expr _ _) _) _ _ _`
     (fn result =>
        let
          val head = REWRITE_RULE [grouped_initializer_head_exit] result
-         val args = snd (strip_comb (concl head))
-         val (binders,body) = strip_abs (List.nth (args,6))
+         val (binders,body) = strip_abs (rand (rator (concl head)))
          val (v,post) = dest_exists body
          val P = list_mk_abs (hd binders :: v :: List.drop (binders,2),snd (dest_conj post))
-         val (exit_binders,exit_body) = strip_abs (List.nth (args,7))
+         val (exit_binders,exit_body) = strip_abs (rand (concl head))
          val (ex,exit_post) = dest_exists exit_body
          val R = list_mk_abs (hd exit_binders :: ex :: List.drop (exit_binders,2),
            snd (dest_conj exit_post))
@@ -189,7 +190,7 @@ Resume grouped_omitted_initializers[cons]:
   qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> _`
     (drule_then strip_assume_tac) >>
   `!f inst u. frag_reachable ctx fn tail_state f inst u ==> dalloca_fmp_headroom inst u` by
-    (qpat_assum `gas_origin_ptr_path _ _ marks (OK tail_state,_,_)` (fn path =>
+    (qpat_assum `gas_origin_ptr_path F _ _ marks (OK tail_state,_,_)` (fn path =>
        qpat_assum `!bb. MEM bb fn.fn_blocks ==> _` (fn no_phi =>
        qpat_assum `!f inst u. frag_reachable ctx fn s f inst u ==> _` (fn bounds =>
          ACCEPT_TAC (MATCH_MP gas_origin_ptr_path_dalloca_fmp_headroom
@@ -296,7 +297,7 @@ Theorem grouped_supplied_initializers:
         (TAKE (LENGTH tvs) slots) vals /\
       EVERY (^initialized_slot last t J tz) kept /\
       selected_registration_frame s tn t tz /\ tz.t_mem SUBSET tn.t_mem /\
-      (!D exp. gas_origin_ptr_path (D,lo,exp,ctx,fn,PG) (s,G,tn) [] (OK t,J,tz))
+      (!D exp. gas_origin_ptr_path F (D,lo,exp,ctx,fn,PG) (s,G,tn) [] (OK t,J,tz))
 Proof
   Induct
   >- suspend "nil" >>

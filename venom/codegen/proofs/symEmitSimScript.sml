@@ -1,11 +1,11 @@
 (* Symbolic emitted-opcode boundaries. *)
 Theory symEmitSim
 Ancestors asmSymOwnCode[qualified,ignore_grammar]
-  symInstKinds symPostfixSim codegenSymRel asmSymSem asmSem
+  symInstKinds symPostfixSim symShuffleSim codegenSymRel asmSymSem asmSem
   strongPrefixSim asmSplice contextCodegenRel codegenRel finite_map list
   fnBlockBodyHelpers asmSymOwnCode asmSpliceOwn
   symEmitNamedDispatch symEmitCodesizeOwn symEmitDataReplay symEmitFixedBlockSuffix
-  symEmitCodecopyDecode
+  symEmitCodecopyDecode o2UnitShapeDefs djmpStepFacts codegenSymO2Rel codegenSymO2Mode asmSymTableProps
 
 (* Reuse the bridge's closed structural relation as syntax, not a new definition. *)
 val emit_bridge_core_tm = let
@@ -524,7 +524,8 @@ Proof
     (Cases_on `allow_own` >> gvs[] >>
      metis_tac[codegenSymOwnRelTheory.label_flow_ok_imp_label_flow_own_ok]) >>
   metis_tac[frameViewFactsTheory.ordinary_operand_not_retpc,
-            ordinary_input_not_code_end_own]
+            SIMP_RULE (srw_ss()) []
+              (Q.INST [`sh` |-> `ShapeO1`] ordinary_input_not_code_end_own)]
 QED
 
 Theorem ordinary_source_input_numeric_kind:
@@ -538,6 +539,32 @@ Proof
   simp[]
 QED
 
+Triviality ordinary_source_input_numeric_kind_mode_at:
+  opaque_use_ok fn /\
+  (if allow_own then label_flow_own_ok_at sh ctx else label_flow_ok ctx) /\
+  (allow_own \/ sh = ShapeO1) /\
+  MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
+  (inst.inst_opcode = ADD ==>
+    LENGTH inst.inst_operands = 2 /\ ~ptr_output_inst_at sh fn inst) /\
+  MEM op inst.inst_operands /\ ~is_label_operand op /\
+  ~MEM inst.inst_opcode [ASSIGN; PHI; RET; RETFMP; DRET; CODECOPY] ==>
+  (op_kind_ok_at sh fn ret op sv <=> ?w. sv = Val w)
+Proof
+  Cases_on `sh`
+  >- (simp[] >> strip_tac >>
+      mp_tac (Q.INST [`allow_own` |-> `allow_own`, `ctx` |-> `ctx`,
+        `fn` |-> `fn`, `inst` |-> `inst`, `op` |-> `op`,
+        `ret` |-> `ret`, `sv` |-> `sv`] ordinary_source_input_numeric_kind_mode) >>
+      simp[]) >>
+  simp[MEM] >> strip_tac >> gvs[] >> irule op_kind_ok_numeric_at >> simp[] >>
+  gen_tac >> strip_tac >> gvs[] >> conj_tac
+  >- metis_tac[frameViewFactsTheory.ordinary_operand_not_retpc] >>
+  mp_tac (Q.INST [`sh` |-> `ShapeO2`, `ctx` |-> `ctx`, `fn` |-> `fn`,
+    `inst` |-> `inst`, `x` |-> `x`] ordinary_input_not_code_end_own) >>
+  simp[] >> strip_tac >> gvs[] >>
+  metis_tac[ptr_output_inst_at_add_base]
+QED
+
 Theorem sval_conc_numeric_list:
   !svs ws. LIST_REL (\sv w. sval_conc lo sv = SOME w) svs ws /\
     EVERY (\sv. ?w. sv = Val w) svs ==> svs = MAP Val ws
@@ -547,8 +574,8 @@ Proof
 QED
 
 Theorem numeric_operand_kinds_list:
-  !ops svs. LIST_REL (op_kind_ok fn ret) ops svs /\
-    EVERY (\op. !sv. op_kind_ok fn ret op sv ==> ?w. sv = Val w) ops ==>
+  !ops svs. LIST_REL (kind : operand -> sval -> bool) ops svs /\
+    EVERY (\op. !sv. kind op sv ==> ?w. sv = Val w) ops ==>
     EVERY (\sv. ?w. sv = Val w) svs
 Proof
   Induct >> Cases_on `svs` >> simp[] >> metis_tac[]
@@ -1012,17 +1039,19 @@ Proof
   metis_tac[source_read_byte_no_labels, source_write_byte_no_labels]
 QED
 
-Theorem sym_numeric_emit_replay_core:
+Triviality sym_numeric_emit_replay_core_at:
   (!cs ss. R cs ss ==>
     ss.sym_base.as_pc = cs.as_pc /\
     LIST_REL (\sv w. sval_conc slo sv = SOME w) ss.sym_stack cs.as_stack) /\
   (!cs ss inst cs'. R cs ss /\ asm_block_at p cs.as_pc [inst] /\
-    asm_step slo (build_offset_to_pc p) inst cs = AsmOK cs' /\
-    (!msg. (if allow_own then sym_step_own p env own inst ss
+    asm_step slo o2pc inst cs = AsmOK cs' /\
+    (!msg. (if sh = ShapeO2 /\ allow_own then sym_step_own_tbl p env own inst ss
+            else if allow_own then sym_step_own p env own inst ss
             else sym_step p env inst ss) <> SymBad msg) ==>
-    ?ss'. sym_steps_mode allow_own p env own 1 ss = SymOK ss' /\ R cs' ss') /\
+    ?ss'. sym_steps_mode_at sh allow_own p env own 1 ss = SymOK ss' /\ R cs' ss') /\
   R cs ss /\ asm_block_at p cs.as_pc [AsmOp name] /\
-  asm_step slo (build_offset_to_pc p) (AsmOp name) cs = AsmOK cs' /\
+  asm_step slo o2pc (AsmOp name) cs = AsmOK cs' /\
+  (sh = ShapeO2 /\ allow_own ==> name <> "JUMP") /\
   asm_op_arity name <= LENGTH ss.sym_stack /\
   EVERY (\sv. ?w. sv = Val w) (TAKE (asm_op_arity name) ss.sym_stack) /\
   (!b. b IN FDOM ss.sym_mem_labels ==>
@@ -1030,7 +1059,7 @@ Theorem sym_numeric_emit_replay_core:
     ~asm_op_mem_writes name (TAKE (asm_op_arity name) cs.as_stack) b) /\
   (if allow_own then sym_step_op_own p env own name ss
    else sym_step_op p env name ss) = sym_step_concrete name ss ==>
-  ?ss'. sym_steps_mode allow_own p env own 1 ss = SymOK ss' /\
+  ?ss'. sym_steps_mode_at sh allow_own p env own 1 ss = SymOK ss' /\
     R cs' ss' /\ ss'.sym_mem_labels = ss.sym_mem_labels /\
     ?ws. ss'.sym_stack = MAP Val ws ++ DROP (asm_op_arity name) ss.sym_stack
 Proof
@@ -1040,18 +1069,20 @@ Proof
   `!msg. sym_step_concrete name ss <> SymBad msg` by
     (irule sym_step_concrete_numeric_safe_core >>
      simp[mem_labels_hit_def] >> metis_tac[]) >>
-  `?ss'. sym_steps_mode allow_own p env own 1 ss = SymOK ss' /\ R cs' ss'` by
+  `?ss'. sym_steps_mode_at sh allow_own p env own 1 ss = SymOK ss' /\ R cs' ss'` by
     (first_x_assum irule >> qexistsl [`cs`, `AsmOp name`] >>
      simp[] >> Cases_on `allow_own` >>
-     gvs[asmSymOwnCodeTheory.sym_step_own_def, sym_step_def]) >>
+     gvs[asmSymTableTheory.sym_step_own_tbl_def, asmSymOwnCodeTheory.sym_step_own_def,
+         sym_step_def]) >>
   `asm_block_at p ss.sym_base.as_pc [AsmOp name]` by metis_tac[] >>
   `sym_step_concrete name ss = SymOK ss'` by
-    (drule (Q.INST [`allow_own` |-> `allow_own`, `env` |-> `env`,
-       `own` |-> `own`] sym_steps_mode_single) >>
-     disch_then (fn th => qpat_x_assum `sym_steps_mode _ _ _ _ _ _ = SymOK _` mp_tac >>
+    (drule (Q.INST [`sh` |-> `sh`, `allow_own` |-> `allow_own`, `env` |-> `env`,
+       `own` |-> `own`] sym_steps_mode_at_single) >>
+     disch_then (fn th => qpat_x_assum `sym_steps_mode_at _ _ _ _ _ _ _ = SymOK _` mp_tac >>
        rewrite_tac[th]) >>
-     Cases_on `allow_own` >> fs[] >>
-     simp[asmSymOwnCodeTheory.sym_step_own_def, sym_step_def]) >>
+     Cases_on `allow_own` >>
+     gvs[asmSymTableTheory.sym_step_own_tbl_def, asmSymOwnCodeTheory.sym_step_own_def,
+         sym_step_def]) >>
   qexists `ss'` >> simp[] >>
   metis_tac[sym_step_concrete_numeric_shape_core]
 QED
@@ -1073,25 +1104,26 @@ Theorem sym_numeric_emit_replay:
     ?ws. ss'.sym_stack = MAP Val ws ++ DROP (asm_op_arity name) ss.sym_stack
 Proof
   strip_tac >>
-  irule (Q.INST [`allow_own` |-> `F`] sym_numeric_emit_replay_core |>
-    SIMP_RULE std_ss [sym_steps_mode_def]) >>
+  irule (Q.INST [`sh` |-> `ShapeO1`, `o2pc` |-> `build_offset_to_pc p`,
+    `allow_own` |-> `F`] sym_numeric_emit_replay_core_at |>
+    SIMP_RULE std_ss [sym_steps_mode_at_o1, sym_steps_mode_def, GSYM CONJ_ASSOC]) >>
   simp[] >> qexistsl [`cs`, `SND (compute_label_offsets p)`] >> simp[] >>
   conj_tac
   >- (rpt strip_tac >> irule sym_single_step_replay_safe >> metis_tac[]) >>
   rpt strip_tac >> fs[asmSymBridgeTheory.asm_sym_rel_def]
 QED
 
-Theorem sym_emit_kinds_numeric_result:
-  sym_kinds_ok cplan fn ret srest ps ss /\
+Theorem sym_emit_kinds_numeric_result_at:
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   k <= LENGTH ps.ps_stack /\
   ss'.sym_mem_labels = ss.sym_mem_labels /\
   ss'.sym_stack = MAP Val ws ++ DROP k ss.sym_stack /\
   qs.ps_spilled = ps.ps_spilled /\
   REVERSE qs.ps_stack = outputs ++ DROP k (REVERSE ps.ps_stack) /\
-  LIST_REL (op_kind_ok fn ret) outputs (MAP Val ws) ==>
-  sym_kinds_ok cplan fn ret srest qs ss'
+  LIST_REL (op_kind_ok_at sh fn ret) outputs (MAP Val ws) ==>
+  sym_kinds_ok_at sh cplan fn ret srest qs ss'
 Proof
-  simp[sym_kinds_ok_def] >> rpt strip_tac
+  simp[sym_kinds_ok_at_def] >> rpt strip_tac
   >- (qexists `MAP Val ws ++ DROP k top` >>
       `LENGTH top = LENGTH ps.ps_stack` by
         metis_tac[LIST_REL_LENGTH, LENGTH_REVERSE] >>
@@ -1199,18 +1231,19 @@ Proof
   fs[asmSymBridgeTheory.asm_sym_rel_def]
 QED
 
-Theorem sym_prepared_numeric_emit_core:
+Triviality sym_prepared_numeric_emit_core_at:
   (!cs ss. R cs ss ==>
     ss.sym_base.as_pc = cs.as_pc /\
     LIST_REL (\sv w. sval_conc slo sv = SOME w) ss.sym_stack cs.as_stack) /\
   (!cs ss inst cs'. R cs ss /\ asm_block_at p cs.as_pc [inst] /\
-    asm_step slo (build_offset_to_pc p) inst cs = AsmOK cs' /\
-    (!msg. (if allow_own then sym_step_own p env own inst ss
+    asm_step slo o2pc inst cs = AsmOK cs' /\
+    (!msg. (if sh = ShapeO2 /\ allow_own then sym_step_own_tbl p env own inst ss
+            else if allow_own then sym_step_own p env own inst ss
             else sym_step p env inst ss) <> SymBad msg) ==>
-    ?ss'. sym_steps_mode allow_own p env own 1 ss = SymOK ss' /\ R cs' ss') /\
-  R cs ss /\ sym_kinds_ok cplan fn ret srest ps ss /\
+    ?ss'. sym_steps_mode_at sh allow_own p env own 1 ss = SymOK ss' /\ R cs' ss') /\
+  R cs ss /\ sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p cs.as_pc [AsmOp name] /\
-  asm_step slo (build_offset_to_pc p) (AsmOp name) cs = AsmOK cs' /\
+  asm_step slo o2pc (AsmOp name) cs = AsmOK cs' /\
   ~MEM name ["POP"; "JUMP"; "JUMPI"; "CODECOPY"; "CODESIZE"] /\
   ALOOKUP dup_table name = NONE /\ ALOOKUP swap_table name = NONE /\
   asm_op_arity name <= LENGTH ps.ps_stack /\
@@ -1221,31 +1254,38 @@ Theorem sym_prepared_numeric_emit_core:
     ~asm_op_mem_writes name (TAKE (asm_op_arity name) cs.as_stack) b) /\
   qs.ps_spilled = ps.ps_spilled /\
   REVERSE qs.ps_stack = outputs ++ DROP (asm_op_arity name) (REVERSE ps.ps_stack) /\
-  (!op w. MEM op outputs ==> op_kind_ok fn ret op (Val w)) /\
+  (!op w. MEM op outputs ==> op_kind_ok_at sh fn ret op (Val w)) /\
   LENGTH cs'.as_stack + asm_op_arity name = LENGTH cs.as_stack + LENGTH outputs ==>
-  ?ss'. sym_steps_mode allow_own p env own 1 ss = SymOK ss' /\ R cs' ss' /\
+  ?ss'. sym_steps_mode_at sh allow_own p env own 1 ss = SymOK ss' /\ R cs' ss' /\
     ss'.sym_mem_labels = ss.sym_mem_labels /\
-    sym_kinds_ok cplan fn ret srest qs ss'
+    sym_kinds_ok_at sh cplan fn ret srest qs ss'
 Proof
-  strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   `LIST_REL (\sv w. sval_conc slo sv = SOME w) ss.sym_stack cs.as_stack` by
     metis_tac[] >>
   `(if allow_own then sym_step_op_own p env own name ss
     else sym_step_op p env name ss) = sym_step_concrete name ss` by
     (irule sym_step_numeric_dispatch_core >> metis_tac[]) >>
-  drule_all sym_numeric_emit_replay_core >> strip_tac >>
+  `sh = ShapeO2 /\ allow_own ==> name <> "JUMP"` by fs[MEM] >>
+  drule_all sym_numeric_emit_replay_core_at >> strip_tac >>
   `LENGTH ss.sym_stack = LENGTH cs.as_stack /\
    LENGTH ss'.sym_stack = LENGTH cs'.as_stack` by
     metis_tac[LIST_REL_LENGTH] >>
   `LENGTH ws = LENGTH outputs` by
     (qpat_x_assum `ss'.sym_stack = _` (mp_tac o AP_TERM ``LENGTH:sval list -> num``) >>
      simp[] >> decide_tac) >>
-  `LIST_REL (op_kind_ok fn ret) outputs (MAP Val ws)` by
+  `LIST_REL (op_kind_ok_at sh fn ret) outputs (MAP Val ws)` by
     (rw[LIST_REL_EL_EQN] >> simp[EL_MAP] >>
      first_x_assum irule >> metis_tac[MEM_EL]) >>
   qexists `ss'` >> simp[] >>
-  drule_all sym_emit_kinds_numeric_result >> simp[]
+  drule_all sym_emit_kinds_numeric_result_at >> simp[]
 QED
+
+Theorem sym_prepared_numeric_emit_core =
+  PURE_REWRITE_RULE [sym_steps_mode_at_o1, sym_kinds_ok_at_o1, op_kind_ok_at_o1,
+    TypeBase.distinct_of ``:shape_level``, AND_CLAUSES, COND_CLAUSES]
+    (Q.INST [`sh` |-> `ShapeO1`, `o2pc` |-> `build_offset_to_pc p`]
+      sym_prepared_numeric_emit_core_at)
 
 Theorem sym_prepared_numeric_emit:
   asm_static_wf p /\ asm_sym_rel p env cs ss /\
@@ -1278,24 +1318,24 @@ Proof
   rpt strip_tac >> fs[asmSymBridgeTheory.asm_sym_rel_def]
 QED
 
-Theorem sym_prepared_selected_numeric:
-  sym_kinds_ok cplan fn ret srest ps ss /\
+Triviality sym_prepared_selected_numeric_at:
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   ps.ps_stack = residual ++ selected /\
-  EVERY (\op. !sv. op_kind_ok fn ret op sv ==> ?w. sv = Val w) selected ==>
+  EVERY (\op. !sv. op_kind_ok_at sh fn ret op sv ==> ?w. sv = Val w) selected ==>
   LENGTH selected <= LENGTH ss.sym_stack /\
   EVERY (\sv. ?w. sv = Val w) (TAKE (LENGTH selected) ss.sym_stack)
 Proof
-  simp[sym_kinds_ok_def] >> rpt strip_tac >>
+  simp[sym_kinds_ok_at_def] >> rpt strip_tac >>
   `LENGTH top = LENGTH residual + LENGTH selected` by
     metis_tac[LIST_REL_LENGTH, LENGTH_REVERSE, LENGTH_APPEND]
   >- simp[] >>
-  `LIST_REL (op_kind_ok fn ret) (REVERSE selected)
+  `LIST_REL (op_kind_ok_at sh fn ret) (REVERSE selected)
     (TAKE (LENGTH selected) top)` by
     (drule rich_listTheory.EVERY2_TAKE >>
      disch_then (qspec_then `LENGTH selected` mp_tac) >>
      simp[REVERSE_APPEND, TAKE_APPEND1, TAKE_LENGTH_TOO_LONG]) >>
   simp[TAKE_APPEND1] >> irule numeric_operand_kinds_list >>
-  qexistsl [`fn`, `REVERSE selected`, `ret`] >> simp[]
+  qexistsl [`op_kind_ok_at sh fn ret`, `REVERSE selected`] >> simp[]
 QED
 
 Theorem ordinary_prepared_selected_numeric_mode:
@@ -1309,9 +1349,37 @@ Theorem ordinary_prepared_selected_numeric_mode:
   LENGTH selected <= LENGTH ss.sym_stack /\
   EVERY (\sv. ?w. sv = Val w) (TAKE (LENGTH selected) ss.sym_stack)
 Proof
-  strip_tac >> irule sym_prepared_selected_numeric >>
+  strip_tac >>
+  irule (SIMP_RULE (srw_ss()) [] (Q.INST [`sh` |-> `ShapeO1`]
+    sym_prepared_selected_numeric_at)) >>
   qexistsl [`cplan`, `fn`, `ps`, `residual`, `ret`, `srest`] >> simp[] >>
   rw[EVERY_MEM] >> metis_tac[ordinary_source_input_numeric_kind_mode]
+QED
+
+Theorem ordinary_prepared_selected_numeric_mode_at:
+  opaque_use_ok fn /\
+  (if allow_own then label_flow_own_ok_at sh ctx else label_flow_ok ctx) /\
+  (allow_own \/ sh = ShapeO1) /\
+  MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
+  (inst.inst_opcode = ADD ==>
+    LENGTH inst.inst_operands = 2 /\ ~ptr_output_inst_at sh fn inst) /\
+  (!op. MEM op selected ==> MEM op inst.inst_operands /\ ~is_label_operand op) /\
+  ~MEM inst.inst_opcode [ASSIGN; PHI; RET; RETFMP; DRET; CODECOPY] /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
+  ps.ps_stack = residual ++ selected ==>
+  LENGTH selected <= LENGTH ss.sym_stack /\
+  EVERY (\sv. ?w. sv = Val w) (TAKE (LENGTH selected) ss.sym_stack)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  irule sym_prepared_selected_numeric_at >>
+  qexistsl [`cplan`, `fn`, `ps`, `residual`, `ret`, `sh`, `srest`] >> simp[] >>
+  simp[EVERY_MEM] >> rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
+  qpat_x_assum `!op. MEM op selected ==> _` (qspec_then `op` mp_tac) >>
+  simp[] >> strip_tac >>
+  mp_tac (Q.INST [`sh` |-> `sh`, `allow_own` |-> `allow_own`, `ctx` |-> `ctx`,
+    `fn` |-> `fn`, `inst` |-> `inst`, `op` |-> `op`,
+    `ret` |-> `ret`, `sv` |-> `sv`] ordinary_source_input_numeric_kind_mode_at) >>
+  simp[]
 QED
 
 Theorem ordinary_prepared_selected_numeric:
@@ -1427,16 +1495,6 @@ Proof
   metis_tac[sortingTheory.PERM_LENGTH, sortingTheory.PERM_MEM_EQ]
 QED
 
-Theorem numeric_add_label_free:
-  label_positions_ok inst /\ inst.inst_opcode = ADD /\
-  ~(?op. inst.inst_operands = [op; Label "code_end"]) ==>
-  EVERY (\op. ~is_label_operand op) inst.inst_operands
-Proof
-  strip_tac >> gvs[unitShapeDefsTheory.label_positions_ok_def] >>
-  last_x_assum mp_tac >>
-  rpt BasicProvers.TOP_CASE_TAC >> gvs[stackPlanTypesTheory.is_label_operand_def]
-QED
-
 Theorem named_opcode_operand_cases:
   venom_to_evm_name opc = SOME name ==>
   ~MEM opc [JMP; DJMP; JNZ; PHI; INVOKE; LOG]
@@ -1445,20 +1503,28 @@ Proof
 QED
 
 Theorem named_numeric_source_no_labels:
-  fn_shape_ok fn /\ MEM inst (fn_insts fn) /\
+  fn_shape_ok_at sh fn /\ MEM inst (fn_insts fn) /\
   venom_to_evm_name inst.inst_opcode = SOME name /\
   inst.inst_opcode <> CODECOPY /\
-  ~(?op. inst.inst_opcode = ADD /\ inst.inst_operands = [op; Label "code_end"]) ==>
+  ~ptr_output_inst_at sh fn inst ==>
   EVERY (\op. ~is_label_operand op) inst.inst_operands
 Proof
   strip_tac >>
-  `label_positions_ok inst` by
-    metis_tac[unitShapeDefsTheory.fn_shape_ok_def, EVERY_MEM,
-              unitShapeDefsTheory.inst_shape_ok_def] >>
   Cases_on `inst.inst_opcode = ADD`
-  >- (irule numeric_add_label_free >> gvs[]) >>
-  irule fnBlockBodyHelpersTheory.label_positions_ok_other >>
-  drule named_opcode_operand_cases >> simp[]
+  >- (drule_all djmpStepFactsTheory.fn_shape_ok_at_add_label_positions >>
+      strip_tac
+      >- (irule numeric_add_label_free >> simp[] >>
+          gen_tac >> strip_tac >>
+          `~is_label_operand op` by metis_tac[code_end_add_nonlabel_operand] >>
+          Cases_on `sh` >> gvs[ptr_output_inst_at_def] >> metis_tac[]) >>
+      gvs[ptr_output_inst_at_def] >> metis_tac[]) >>
+  drule named_opcode_operand_cases >> strip_tac >>
+  `inst.inst_opcode <> OFFSET` by
+    (strip_tac >> fs[asmIRTheory.venom_to_evm_name_def]) >>
+  `label_positions_ok inst` by
+    (irule djmpStepFactsTheory.fn_shape_ok_at_label_positions >>
+     conj_tac >- fs[] >> qexistsl [`fn`, `sh`] >> simp[]) >>
+  irule fnBlockBodyHelpersTheory.label_positions_ok_other >> fs[]
 QED
 
 Theorem named_compute_operands_membership:
@@ -1474,11 +1540,11 @@ Proof
   rw[]
 QED
 
-Theorem named_numeric_selected_operands:
-  fn_shape_ok fn /\ MEM inst (fn_insts fn) /\
+Theorem named_numeric_selected_operands_at:
+  fn_shape_ok_at sh fn /\ MEM inst (fn_insts fn) /\
   venom_to_evm_name inst.inst_opcode = SOME name /\
   inst.inst_opcode <> CODECOPY /\
-  ~(?op. inst.inst_opcode = ADD /\ inst.inst_operands = [op; Label "code_end"]) /\
+  ~ptr_output_inst_at sh fn inst /\
   (selected = compute_operands inst \/
    (is_commutative inst.inst_opcode /\ 2 <= LENGTH (compute_operands inst) /\
     selected = TAKE (LENGTH (compute_operands inst) - 2) (compute_operands inst) ++
@@ -1669,28 +1735,30 @@ Proof
   metis_tac[nonmemory_emission_writes_empty]
 QED
 
-Theorem sym_named_numeric_source_emit_core:
+Theorem sym_named_numeric_source_emit_core_at:
   (!cs ss. R cs ss ==>
     ss.sym_base.as_pc = cs.as_pc /\
     LIST_REL (\sv w. sval_conc slo sv = SOME w) ss.sym_stack cs.as_stack) /\
   (!cs ss inst cs'. R cs ss /\ asm_block_at p cs.as_pc [inst] /\
-    asm_step slo (build_offset_to_pc p) inst cs = AsmOK cs' /\
-    (!msg. (if allow_own then sym_step_own p env own inst ss
+    asm_step slo o2pc inst cs = AsmOK cs' /\
+    (!msg. (if sh = ShapeO2 /\ allow_own then sym_step_own_tbl p env own inst ss
+            else if allow_own then sym_step_own p env own inst ss
             else sym_step p env inst ss) <> SymBad msg) ==>
-    ?ss'. sym_steps_mode allow_own p env own 1 ss = SymOK ss' /\ R cs' ss') /\
-  R cs ss /\ sym_kinds_ok cplan fn ret srest ps ss /\
+    ?ss'. sym_steps_mode_at sh allow_own p env own 1 ss = SymOK ss' /\ R cs' ss') /\
+  R cs ss /\ sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p cs.as_pc [AsmOp name] /\
-  asm_step slo (build_offset_to_pc p) (AsmOp name) cs = AsmOK cs' /\
+  asm_step slo o2pc (AsmOp name) cs = AsmOK cs' /\
   venom_to_evm_name inst.inst_opcode = SOME name /\ inst_wf inst /\
   step_inst fuel ctx inst vs = OK vs' /\
   ~is_pre_codegen_opcode inst.inst_opcode /\ inst.inst_opcode <> GAS /\
   inst.inst_opcode <> CODECOPY /\ inst.inst_opcode <> CODESIZE /\
   (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
-  ~(?op. inst.inst_opcode = ADD /\ inst.inst_operands = [op; Label "code_end"]) /\
+  ~ptr_output_inst_at sh fn inst /\
   opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then label_flow_own_ok_at sh ctx else label_flow_ok ctx) /\
+  (allow_own \/ sh = ShapeO1) /\
   MEM fn ctx.ctx_functions /\
-  fn_shape_ok fn /\ ssa_form fn /\ MEM inst (fn_insts fn) /\
+  fn_shape_ok_at sh fn /\ ssa_form fn /\ MEM inst (fn_insts fn) /\
   (selected = compute_operands inst \/
    (is_commutative inst.inst_opcode /\ 2 <= LENGTH (compute_operands inst) /\
     selected = TAKE (LENGTH (compute_operands inst) - 2) (compute_operands inst) ++
@@ -1707,16 +1775,16 @@ Theorem sym_named_numeric_source_emit_core:
     (stack_pop (LENGTH selected) ps.ps_stack) inst.inst_outputs /\
   source_memory_reads_disjoint cplan inst vs /\
   context_source_memory_writes_disjoint cplan inst vs ==>
-  ?ss'. sym_steps_mode allow_own p env own 1 ss = SymOK ss' /\ R cs' ss' /\
+  ?ss'. sym_steps_mode_at sh allow_own p env own 1 ss = SymOK ss' /\ R cs' ss' /\
     ss'.sym_mem_labels = ss.sym_mem_labels /\
-    sym_kinds_ok cplan fn ret srest qs ss'
+    sym_kinds_ok_at sh cplan fn ret srest qs ss'
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `~MEM inst.inst_opcode [ASSIGN; PHI; RET; RETFMP; DRET; CODECOPY; RETPC_PARAM]` by
     (qpat_x_assum `venom_to_evm_name _ = _` mp_tac >>
      Cases_on `inst.inst_opcode` >>
      simp[asmIRTheory.venom_to_evm_name_def] >> fs[]) >>
-  drule_all named_numeric_selected_operands >> strip_tac >>
+  drule_all named_numeric_selected_operands_at >> strip_tac >>
   drule_all named_numeric_emission_arity >> strip_tac >>
   `eval_operands (REVERSE selected) vs =
      SOME (TAKE (LENGTH selected) cs.as_stack)` by
@@ -1724,14 +1792,14 @@ Proof
      qexistsl [`fn`, `inst`, `vlo`, `m`, `ps`, `ra`, `residual`] >> fs[MEM]) >>
   `LENGTH selected <= LENGTH ss.sym_stack /\
    EVERY (\sv. ?w. sv = Val w) (TAKE (LENGTH selected) ss.sym_stack)` by
-    (irule ordinary_prepared_selected_numeric_mode >>
-     qexistsl [`allow_own`, `cplan`, `ctx`, `fn`, `inst`, `ps`, `residual`, `ret`, `srest`] >>
-     fs[MEM]) >>
+    (irule ordinary_prepared_selected_numeric_mode_at >>
+     qexistsl [`allow_own`, `cplan`, `ctx`, `fn`, `inst`, `ps`, `residual`, `ret`, `sh`, `srest`] >>
+     fs[MEM] >> strip_tac >> fs[venomWfTheory.inst_wf_def]) >>
   `!b. b IN FDOM ss.sym_mem_labels ==>
     ~asm_op_mem_reads name (TAKE (LENGTH selected) cs.as_stack) b /\
     ~asm_op_mem_writes name (TAKE (LENGTH selected) cs.as_stack) b` by
     (ho_match_mp_tac source_footprint_symbolic_memory_safe >> simp[] >>
-     conj_tac >- fs[sym_kinds_ok_def] >>
+     conj_tac >- fs[sym_kinds_ok_at_def] >>
      conj_tac >- (gen_tac >> strip_tac >> irule named_selected_read_coverage >>
        metis_tac[]) >>
      gen_tac >> strip_tac >> irule named_selected_write_coverage >> metis_tac[]) >>
@@ -1744,13 +1812,23 @@ Proof
    LENGTH cs.as_stack + LENGTH (REVERSE (MAP Var inst.inst_outputs))` by
     (irule sym_emit_concrete_output_count >> simp[] >> metis_tac[]) >>
   drule_all named_numeric_dispatch_names >> strip_tac >>
-  irule sym_prepared_numeric_emit_core >> simp[] >>
-  qexistsl [`cs`, `name`, `REVERSE (MAP Var inst.inst_outputs)`, `ps`, `slo`] >>
+  irule sym_prepared_numeric_emit_core_at >> simp[] >>
+  qexistsl [`cs`, `name`, `o2pc`, `REVERSE (MAP Var inst.inst_outputs)`, `ps`, `slo`] >>
   simp[] >> conj_tac
-  >- (simp[MEM_MAP] >> rpt strip_tac >> gvs[] >>
-      irule ordinary_output_kind >> fs[MEM] >> metis_tac[]) >>
-  metis_tac[MEM]
+  >- (simp[MEM_MAP, PULL_EXISTS] >> rpt strip_tac >>
+      rename1 `MEM out inst.inst_outputs` >>
+      mp_tac (Q.INST [`sh` |-> `sh`, `fn` |-> `fn`, `inst` |-> `inst`,
+        `x` |-> `out`, `ret` |-> `ret`, `w` |-> `w`] symInstKindsTheory.ordinary_output_kind_at) >>
+      fs[MEM]) >>
+  gvs[MEM] >> first_assum ACCEPT_TAC
 QED
+
+Theorem sym_named_numeric_source_emit_core =
+  PURE_REWRITE_RULE [sym_steps_mode_at_o1, sym_kinds_ok_at_o1, ptr_output_inst_at_o1,
+    fn_shape_ok_at_o1, label_flow_own_ok_at_o1, TypeBase.distinct_of ``:shape_level``,
+    AND_CLAUSES, OR_CLAUSES, COND_CLAUSES, REFL_CLAUSE]
+    (Q.INST [`sh` |-> `ShapeO1`, `o2pc` |-> `build_offset_to_pc p`]
+      sym_named_numeric_source_emit_core_at)
 
 Theorem sym_named_numeric_source_emit:
   asm_static_wf p /\ asm_sym_rel p env cs ss /\
@@ -1763,7 +1841,7 @@ Theorem sym_named_numeric_source_emit:
   ~is_pre_codegen_opcode inst.inst_opcode /\ inst.inst_opcode <> GAS /\
   inst.inst_opcode <> CODECOPY /\
   (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
-  ~(?op. inst.inst_opcode = ADD /\ inst.inst_operands = [op; Label "code_end"]) /\
+  ~(?op. inst.inst_opcode = ADD /\ inst.inst_operands = [Label "code_end"; op]) /\
   opaque_use_ok fn /\ label_flow_ok ctx /\ MEM fn ctx.ctx_functions /\
   fn_shape_ok fn /\ ssa_form fn /\ MEM inst (fn_insts fn) /\
   (selected = compute_operands inst \/
@@ -1876,14 +1954,14 @@ Proof
   simp[] >> metis_tac[sym_emit_run_endpoint]
 QED
 
-Theorem sym_assert_prepared_nonzero_core:
+Theorem sym_assert_prepared_nonzero_core_at:
   (inst.inst_opcode = ASSERT \/ inst.inst_opcode = ASSERT_UNREACHABLE) /\
   step_inst fuel ctx inst vs = OK vs' /\
   opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
+  (if allow_own then label_flow_own_ok_at sh ctx else sh = ShapeO1 /\ label_flow_ok ctx) /\ fn_shape_ok_at sh fn /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   LIST_REL (\sv w. sval_conc slo sv = SOME w) ss.sym_stack cs.as_stack /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   venom_asm_rel vlo ps (frame_view fn ra vs with vs_memory := m) cs /\
   ps.ps_stack = residual ++ inst.inst_operands /\
   EVERY (\op. op <> dead_stack_marker) inst.inst_operands /\
@@ -1900,19 +1978,26 @@ Proof
      qexistsl [`fn`, `inst`, `vlo`, `m`, `ps`, `ra`, `residual`] >> fs[]) >>
   `EVERY (\op. ~is_label_operand op) inst.inst_operands` by
     (`label_positions_ok inst` by
-       metis_tac[unitShapeDefsTheory.fn_shape_ok_def, EVERY_MEM,
-                 unitShapeDefsTheory.inst_shape_ok_def] >>
+       (irule djmpStepFactsTheory.fn_shape_ok_at_label_positions >> simp[] >>
+        conj_tac >- (qpat_x_assum `inst.inst_opcode = ASSERT \/ _` strip_assume_tac >> simp[]) >>
+        qexistsl [`fn`, `sh`] >> simp[]) >>
      irule label_positions_ok_other >> fs[]) >>
   `LENGTH inst.inst_operands <= LENGTH ss.sym_stack /\
    EVERY (\sv. ?w. sv = Val w) (TAKE (LENGTH inst.inst_operands) ss.sym_stack)` by
-    (irule ordinary_prepared_selected_numeric_mode >>
-     qexistsl [`allow_own`, `cplan`, `ctx`, `fn`, `inst`, `ps`, `residual`, `ret`, `srest`] >>
-     fs[EVERY_MEM]) >>
+    (irule ordinary_prepared_selected_numeric_mode_at >>
+     qexistsl [`allow_own`, `cplan`, `ctx`, `fn`, `inst`, `ps`, `residual`, `ret`, `sh`, `srest`] >>
+     qpat_x_assum `inst.inst_opcode = ASSERT \/ _` strip_assume_tac >>
+     Cases_on `allow_own` >> fs[EVERY_MEM]) >>
   drule_all asm_sym_numeric_take_core >>
   fs[venomStateTheory.eval_operands_def] >>
   Cases_on `ss.sym_stack` >> gvs[venomStateTheory.eval_operands_def] >>
   strip_tac >> gvs[]
 QED
+
+Theorem sym_assert_prepared_nonzero_core =
+  PURE_REWRITE_RULE [sym_kinds_ok_at_o1, fn_shape_ok_at_o1,
+    label_flow_own_ok_at_o1, REFL_CLAUSE, AND_CLAUSES]
+    (Q.INST [`sh` |-> `ShapeO1`] sym_assert_prepared_nonzero_core_at)
 
 Theorem sym_assert_prepared_nonzero:
   (inst.inst_opcode = ASSERT \/ inst.inst_opcode = ASSERT_UNREACHABLE) /\
@@ -1935,6 +2020,19 @@ Proof
     SIMP_RULE std_ss []])
 QED
 
+Theorem sym_emit_kinds_pop_at:
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
+  ss'.sym_mem_labels = ss.sym_mem_labels /\
+  ss'.sym_stack = DROP k ss.sym_stack /\ k <= LENGTH ps.ps_stack /\
+  qs = ps with ps_stack := stack_pop k ps.ps_stack ==>
+  sym_kinds_ok_at sh cplan fn ret srest qs ss'
+Proof
+  strip_tac >> irule sym_emit_kinds_numeric_result_at >>
+  qexistsl [`k`, `[]`, `ps`, `ss`, `[]`] >>
+  simp[rich_listTheory.BUTLASTN_TAKE_UNCOND, rich_listTheory.DROP_REVERSE,
+       stackModelTheory.stack_pop_def]
+QED
+
 Theorem sym_emit_kinds_pop:
   sym_kinds_ok cplan fn ret srest ps ss /\
   ss'.sym_mem_labels = ss.sym_mem_labels /\
@@ -1942,10 +2040,7 @@ Theorem sym_emit_kinds_pop:
   qs = ps with ps_stack := stack_pop k ps.ps_stack ==>
   sym_kinds_ok cplan fn ret srest qs ss'
 Proof
-  strip_tac >> irule sym_emit_kinds_numeric_result >>
-  qexistsl [`k`, `[]`, `ps`, `ss`, `[]`] >>
-  simp[rich_listTheory.BUTLASTN_TAKE_UNCOND, rich_listTheory.DROP_REVERSE,
-       stackModelTheory.stack_pop_def]
+  mp_tac (Q.INST [`sh` |-> `ShapeO1`] sym_emit_kinds_pop_at) >> simp[]
 QED
 
 Theorem sym_assert_source_emit_endpoint_core:
@@ -2071,82 +2166,107 @@ Proof
   metis_tac[sym_emit_run_endpoint]
 QED
 
-Theorem sym_bump_source_emit_core:
-  (!n cs ss cs' ss'. R cs ss /\
-    sym_steps_mode allow_own p env own n ss = SymOK ss' /\
-    asm_steps slo (build_offset_to_pc p) p n cs = AsmOK cs' ==> R cs' ss') /\
+Theorem sym_bump_prepared_numeric_at:
   inst.inst_opcode = BUMP /\ inst.inst_operands = [base_op; size_op] /\
-  inst.inst_outputs = [ptr; next] /\ ssa_form fn /\
-  opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
-  MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  R cs ss /\ sym_kinds_ok cplan fn ret srest ps ss /\
-  ps.ps_stack = residual ++ inst.inst_operands /\
-  qs = ps with ps_stack := stack_push (Var next)
-    (stack_push (Var ptr) (stack_pop 2 ps.ps_stack)) /\
-  asm_block_at p ss.sym_base.as_pc [AsmOp "DUP2"; AsmOp "ADD"] /\
-  asm_steps slo (build_offset_to_pc p) p 2 cs = AsmOK cs' ==>
-  ?ss'. sym_steps_mode allow_own p env own 2 ss = SymOK ss' /\ R cs' ss' /\
-    ss'.sym_mem_labels = ss.sym_mem_labels /\
-    sym_kinds_ok cplan fn ret srest qs ss'
+  ssa_form fn /\ opaque_use_ok fn /\
+  (if allow_own then label_flow_own_ok_at sh ctx else sh = ShapeO1 /\ label_flow_ok ctx) /\
+  fn_shape_ok_at sh fn /\ MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
+  ps.ps_stack = residual ++ inst.inst_operands ==>
+  ?delta fmp tail. ss.sym_stack = Val delta :: Val fmp :: tail
 Proof
   strip_tac >>
   `EVERY (\op. ~is_label_operand op) inst.inst_operands` by
     (`label_positions_ok inst` by
-       metis_tac[unitShapeDefsTheory.fn_shape_ok_def, EVERY_MEM,
-                 unitShapeDefsTheory.inst_shape_ok_def] >>
+       (irule djmpStepFactsTheory.fn_shape_ok_at_label_positions >> simp[] >>
+        qexistsl [`fn`, `sh`] >> simp[]) >>
      irule label_positions_ok_other >> simp[]) >>
   `2 <= LENGTH ss.sym_stack /\
    EVERY (\sv. ?w. sv = Val w) (TAKE 2 ss.sym_stack)` by
     (`LENGTH inst.inst_operands <= LENGTH ss.sym_stack /\
       EVERY (\sv. ?w. sv = Val w)
         (TAKE (LENGTH inst.inst_operands) ss.sym_stack)` by
-       (irule ordinary_prepared_selected_numeric_mode >>
-        qexistsl [`allow_own`, `cplan`, `ctx`, `fn`, `inst`, `ps`, `residual`, `ret`, `srest`] >>
-        fs[EVERY_MEM]) >> gvs[]) >>
-  drule_all numeric_prefix_two >> strip_tac >>
+       (irule ordinary_prepared_selected_numeric_mode_at >>
+        qexistsl [`allow_own`, `cplan`, `ctx`, `fn`, `inst`, `ps`, `residual`, `ret`, `sh`, `srest`] >>
+        Cases_on `allow_own` >> fs[EVERY_MEM]) >> gvs[]) >>
+  drule_all numeric_prefix_two >> simp[]
+QED
+
+Theorem sym_bump_source_emit_core_at:
+  (!n cs ss cs' ss'. R cs ss /\
+    sym_steps_mode_at sh allow_own p env own n ss = SymOK ss' /\
+    asm_steps slo o2pc p n cs = AsmOK cs' ==> R cs' ss') /\
+  inst.inst_opcode = BUMP /\ inst.inst_operands = [base_op; size_op] /\
+  inst.inst_outputs = [ptr; next] /\ ssa_form fn /\
+  opaque_use_ok fn /\
+  (if allow_own then label_flow_own_ok_at sh ctx else sh = ShapeO1 /\ label_flow_ok ctx) /\ fn_shape_ok_at sh fn /\
+  MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
+  R cs ss /\ sym_kinds_ok_at sh cplan fn ret srest ps ss /\
+  ps.ps_stack = residual ++ inst.inst_operands /\
+  qs = ps with ps_stack := stack_push (Var next)
+    (stack_push (Var ptr) (stack_pop 2 ps.ps_stack)) /\
+  asm_block_at p ss.sym_base.as_pc [AsmOp "DUP2"; AsmOp "ADD"] /\
+  asm_steps slo o2pc p 2 cs = AsmOK cs' ==>
+  ?ss'. sym_steps_mode_at sh allow_own p env own 2 ss = SymOK ss' /\ R cs' ss' /\
+    ss'.sym_mem_labels = ss.sym_mem_labels /\
+    sym_kinds_ok_at sh cplan fn ret srest qs ss'
+Proof
+  strip_tac >>
+  drule_all sym_bump_prepared_numeric_at >> strip_tac >>
   rename1 `ss.sym_stack = Val delta :: Val fmp :: tail` >>
-  drule_all (Q.SPECL [`allow_own`, `own`] sym_bump_success_run_mode) >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `sym_steps_mode allow_own p env own 2 ss = SymOK final` >>
+  drule_all sym_bump_success_run >> disch_then (qspec_then `env` assume_tac) >>
+  drule_then (qspecl_then [`sh`, `own`, `allow_own`] assume_tac)
+    sym_steps_at_from_canonical >>
+  qmatch_asmsub_abbrev_tac `sym_steps_mode_at sh allow_own p env own 2 ss = SymOK final` >>
   qexists `final` >> simp[] >> conj_tac
   >- metis_tac[] >>
   conj_tac >- simp[Abbr `final`] >>
-  irule sym_emit_kinds_numeric_result >>
+  irule sym_emit_kinds_numeric_result_at >>
   qexistsl [`2`, `[Var next; Var ptr]`, `ps`, `ss`, `[fmp + delta; fmp]`] >>
   simp[Abbr `final`] >> conj_tac
   >- (simp[stackModelTheory.stack_push_def, SNOC_APPEND, REVERSE_APPEND,
            stackModelTheory.stack_pop_def, rich_listTheory.DROP_REVERSE,
            rich_listTheory.BUTLASTN_TAKE_UNCOND, TAKE_APPEND1]) >>
-  conj_tac >> irule ordinary_output_kind >> simp[] >>
-  qexists `inst` >> simp[]
+  conj_tac >> irule symInstKindsTheory.ordinary_output_kind_at >> simp[] >>
+  qexists `inst` >> Cases_on `sh` >> simp[ptr_output_inst_at_def]
 QED
 
-Theorem sym_bump_source_emit_mode_conditional:
-  (!n cs ss ss'. R cs ss /\ sym_steps_mode allow_own p env own n ss = SymOK ss' ==>
-    ?cs'. asm_steps slo (build_offset_to_pc p) p n cs = AsmOK cs' /\ R cs' ss') /\
+Theorem sym_bump_source_emit_core =
+  PURE_REWRITE_RULE [sym_steps_mode_at_o1, sym_kinds_ok_at_o1,
+    fn_shape_ok_at_o1, label_flow_own_ok_at_o1, REFL_CLAUSE, AND_CLAUSES]
+    (Q.INST [`sh` |-> `ShapeO1`, `o2pc` |-> `build_offset_to_pc p`] sym_bump_source_emit_core_at)
+
+Theorem sym_bump_source_emit_mode_conditional_at:
+  (!n cs ss ss'. R cs ss /\ sym_steps_mode_at sh allow_own p env own n ss = SymOK ss' ==>
+    ?cs'. asm_steps slo o2pc p n cs = AsmOK cs' /\ R cs' ss') /\
   inst.inst_opcode = BUMP /\ inst.inst_operands = [base_op; size_op] /\
   inst.inst_outputs = [ptr; next] /\ ssa_form fn /\
   opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
+  (if allow_own then label_flow_own_ok_at sh ctx else sh = ShapeO1 /\ label_flow_ok ctx) /\ fn_shape_ok_at sh fn /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  R cs ss /\ sym_kinds_ok cplan fn ret srest ps ss /\
+  R cs ss /\ sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   ps.ps_stack = residual ++ inst.inst_operands /\
   qs = ps with ps_stack := stack_push (Var next)
     (stack_push (Var ptr) (stack_pop 2 ps.ps_stack)) /\
   asm_block_at p ss.sym_base.as_pc [AsmOp "DUP2"; AsmOp "ADD"] /\
-  asm_steps slo (build_offset_to_pc p) p 2 cs = AsmOK cs' ==>
-  ?ss'. sym_steps_mode allow_own p env own 2 ss = SymOK ss' /\ R cs' ss' /\
+  asm_steps slo o2pc p 2 cs = AsmOK cs' ==>
+  ?ss'. sym_steps_mode_at sh allow_own p env own 2 ss = SymOK ss' /\ R cs' ss' /\
     ss'.sym_mem_labels = ss.sym_mem_labels /\
-    sym_kinds_ok cplan fn ret srest qs ss'
+    sym_kinds_ok_at sh cplan fn ret srest qs ss'
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `!n cs ss cs' ss'. R cs ss /\
-    sym_steps_mode allow_own p env own n ss = SymOK ss' /\
-    asm_steps slo (build_offset_to_pc p) p n cs = AsmOK cs' ==> R cs' ss'` by
+    sym_steps_mode_at sh allow_own p env own n ss = SymOK ss' /\
+    asm_steps slo o2pc p n cs = AsmOK cs' ==> R cs' ss'` by
     (rpt strip_tac >> first_x_assum drule >>
      disch_then drule >> strip_tac >> gvs[]) >>
-  drule_all sym_bump_source_emit_core >> simp[]
+  drule_all sym_bump_source_emit_core_at >> simp[]
 QED
+
+Theorem sym_bump_source_emit_mode_conditional =
+  PURE_REWRITE_RULE [sym_steps_mode_at_o1, sym_kinds_ok_at_o1,
+    fn_shape_ok_at_o1, label_flow_own_ok_at_o1, REFL_CLAUSE, AND_CLAUSES]
+    (Q.INST [`sh` |-> `ShapeO1`, `o2pc` |-> `build_offset_to_pc p`] sym_bump_source_emit_mode_conditional_at)
 
 Theorem sym_bump_source_emit:
   inst.inst_opcode = BUMP /\ inst.inst_operands = [base_op; size_op] /\
@@ -2182,13 +2302,13 @@ Proof
   simp[source_memory_write_ranges_def, fixed_source_write_range_def]
 QED
 
-Theorem sym_istore_prepared_safe_core:
+Theorem sym_istore_prepared_safe_core_at:
   inst.inst_opcode = ISTORE /\ inst.inst_operands = [dst; value] /\
   opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
+  (if allow_own then label_flow_own_ok_at sh ctx else sh = ShapeO1 /\ label_flow_ok ctx) /\ fn_shape_ok_at sh fn /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   LIST_REL (\sv w. sval_conc slo sv = SOME w) ss.sym_stack cs.as_stack /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   venom_asm_rel vlo ps (frame_view fn ra vs with vs_memory := m) cs /\
   ps.ps_stack = residual ++ inst.inst_operands /\
   EVERY (\op. op <> dead_stack_marker) inst.inst_operands /\
@@ -2206,14 +2326,14 @@ Proof
      qexistsl [`fn`, `inst`, `vlo`, `m`, `ps`, `ra`, `residual`] >> simp[]) >>
   `EVERY (\op. ~is_label_operand op) inst.inst_operands` by
     (`label_positions_ok inst` by
-       metis_tac[unitShapeDefsTheory.fn_shape_ok_def, EVERY_MEM,
-                 unitShapeDefsTheory.inst_shape_ok_def] >>
+       (irule djmpStepFactsTheory.fn_shape_ok_at_label_positions >> simp[] >>
+        qexistsl [`fn`, `sh`] >> simp[]) >>
      irule label_positions_ok_other >> simp[]) >>
   `LENGTH inst.inst_operands <= LENGTH ss.sym_stack /\
    EVERY (\sv. ?w. sv = Val w) (TAKE (LENGTH inst.inst_operands) ss.sym_stack)` by
-    (irule ordinary_prepared_selected_numeric_mode >>
-     qexistsl [`allow_own`, `cplan`, `ctx`, `fn`, `inst`, `ps`, `residual`, `ret`, `srest`] >>
-     fs[EVERY_MEM]) >>
+    (irule ordinary_prepared_selected_numeric_mode_at >>
+     qexistsl [`allow_own`, `cplan`, `ctx`, `fn`, `inst`, `ps`, `residual`, `ret`, `sh`, `srest`] >>
+     Cases_on `allow_own` >> fs[EVERY_MEM]) >>
   `TAKE 2 ss.sym_stack = MAP Val (TAKE 2 cs.as_stack)` by
     (irule asm_sym_numeric_take_core >> gvs[] >> metis_tac[]) >>
   `2 <= LENGTH ss.sym_stack /\
@@ -2229,10 +2349,15 @@ Proof
     (irule source_write_byte_no_labels >>
      qexistsl [`cplan`, `inst`, `(w2n off,32)`, `vs`] >>
      simp[byte_in_memory_range_def, in_mem_range_def] >>
-     conj_tac >- fs[sym_kinds_ok_def] >>
+     conj_tac >- fs[sym_kinds_ok_at_def] >>
      conj_tac >- (irule istore_source_range >> metis_tac[]) >>
      fs[in_mem_range_def]) >> fs[]
 QED
+
+Theorem sym_istore_prepared_safe_core =
+  PURE_REWRITE_RULE [sym_steps_mode_at_o1, sym_kinds_ok_at_o1,
+    fn_shape_ok_at_o1, label_flow_own_ok_at_o1, REFL_CLAUSE, AND_CLAUSES]
+    (Q.INST [`sh` |-> `ShapeO1`] sym_istore_prepared_safe_core_at)
 
 Theorem sym_istore_prepared_safe:
   inst.inst_opcode = ISTORE /\ inst.inst_operands = [dst; value] /\
@@ -2388,22 +2513,24 @@ Proof
   metis_tac[sym_emit_run_endpoint]
 QED
 
-Theorem sym_log_source_emit_core:
+Theorem sym_log_source_emit_core_at:
   (!cs ss. R cs ss ==>
     ss.sym_base.as_pc = cs.as_pc /\
     LIST_REL (\sv w. sval_conc slo sv = SOME w) ss.sym_stack cs.as_stack) /\
   (!cs ss inst cs'. R cs ss /\ asm_block_at p cs.as_pc [inst] /\
-    asm_step slo (build_offset_to_pc p) inst cs = AsmOK cs' /\
-    (!msg. (if allow_own then sym_step_own p env own inst ss
+    asm_step slo o2pc inst cs = AsmOK cs' /\
+    (!msg. (if sh = ShapeO2 /\ allow_own then sym_step_own_tbl p env own inst ss
+            else if allow_own then sym_step_own p env own inst ss
             else sym_step p env inst ss) <> SymBad msg) ==>
-    ?ss'. sym_steps_mode allow_own p env own 1 ss = SymOK ss' /\ R cs' ss') /\
+    ?ss'. sym_steps_mode_at sh allow_own p env own 1 ss = SymOK ss' /\ R cs' ss') /\
   inst.inst_opcode = LOG /\ inst.inst_operands = Lit tc :: selected /\
   LENGTH selected = w2n tc + 2 /\ REVERSE selected = off :: len :: topics /\
   ALOOKUP log_table name = SOME (w2n tc) /\
   opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
+  (if allow_own then label_flow_own_ok_at sh ctx else sh = ShapeO1 /\ label_flow_ok ctx) /\
+  fn_shape_ok_at sh fn /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  R cs ss /\ sym_kinds_ok cplan fn ret srest ps ss /\
+  R cs ss /\ sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   venom_asm_rel vlo ps (frame_view fn ra vs with vs_memory := m) cs /\
   venom_asm_rel vlo qs vsout cs' /\
   ps.ps_stack = residual ++ selected /\
@@ -2415,10 +2542,10 @@ Theorem sym_log_source_emit_core:
   context_source_memory_writes_disjoint cplan inst vs /\
   qs = ps with ps_stack := stack_pop (LENGTH selected) ps.ps_stack /\
   asm_block_at p cs.as_pc [AsmOp name] /\
-  asm_step slo (build_offset_to_pc p) (AsmOp name) cs = AsmOK cs' ==>
-  ?ss'. sym_steps_mode allow_own p env own 1 ss = SymOK ss' /\ R cs' ss' /\
+  asm_step slo o2pc (AsmOp name) cs = AsmOK cs' ==>
+  ?ss'. sym_steps_mode_at sh allow_own p env own 1 ss = SymOK ss' /\ R cs' ss' /\
     ss'.sym_mem_labels = ss.sym_mem_labels /\
-    sym_kinds_ok cplan fn ret srest qs ss'
+    sym_kinds_ok_at sh cplan fn ret srest qs ss'
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `MEM name ["LOG0"; "LOG1"; "LOG2"; "LOG3"; "LOG4"] /\
@@ -2431,8 +2558,8 @@ Proof
      simp[dup_table_def] >> simp[swap_table_def] >> gvs[]) >>
   `EVERY (\op. ~is_label_operand op) inst.inst_operands` by
     (`label_positions_ok inst` by
-       metis_tac[unitShapeDefsTheory.fn_shape_ok_def, EVERY_MEM,
-                 unitShapeDefsTheory.inst_shape_ok_def] >>
+       (irule djmpStepFactsTheory.fn_shape_ok_at_label_positions >> simp[] >>
+        qexistsl [`fn`, `sh`] >> simp[]) >>
      irule label_positions_ok_other >> simp[]) >>
   `eval_operands (REVERSE selected) vs =
      SOME (TAKE (LENGTH selected) cs.as_stack)` by
@@ -2440,14 +2567,14 @@ Proof
      qexistsl [`fn`, `inst`, `vlo`, `m`, `ps`, `ra`, `residual`] >> fs[MEM]) >>
   `LENGTH selected <= LENGTH ss.sym_stack /\
    EVERY (\sv. ?w. sv = Val w) (TAKE (LENGTH selected) ss.sym_stack)` by
-    (irule ordinary_prepared_selected_numeric_mode >>
-     qexistsl [`allow_own`, `cplan`, `ctx`, `fn`, `inst`, `ps`, `residual`, `ret`, `srest`] >>
-     fs[EVERY_MEM, MEM]) >>
+    (irule ordinary_prepared_selected_numeric_mode_at >>
+     qexistsl [`allow_own`, `cplan`, `ctx`, `fn`, `inst`, `ps`, `residual`, `ret`, `sh`, `srest`] >>
+     Cases_on `allow_own` >> fs[EVERY_MEM, MEM]) >>
   `!b. b IN FDOM ss.sym_mem_labels ==>
     ~asm_op_mem_reads name (TAKE (LENGTH selected) cs.as_stack) b /\
     ~asm_op_mem_writes name (TAKE (LENGTH selected) cs.as_stack) b` by
     (ho_match_mp_tac source_footprint_symbolic_memory_safe >> simp[] >>
-     conj_tac >- fs[sym_kinds_ok_def] >>
+     conj_tac >- fs[sym_kinds_ok_at_def] >>
      conj_tac >- (rpt strip_tac >> disj1_tac >>
        irule log_source_read_coverage >> metis_tac[]) >>
      fs[MEM] >> simp[asm_op_mem_writes_def]) >>
@@ -2460,9 +2587,17 @@ Proof
     (irule sym_emit_concrete_output_count >>
      qexistsl [`vlo`, `ps`, `qs`, `frame_view fn ra vs with vs_memory := m`, `vsout`] >>
      gvs[]) >>
-  irule sym_prepared_numeric_emit_core >> simp[] >>
-  qexistsl [`cs`, `name`, `[]`, `ps`, `slo`] >> simp[] >> gvs[MEM] >> metis_tac[]
+  irule sym_prepared_numeric_emit_core_at >> simp[] >>
+  qexistsl [`cs`, `name`, `o2pc`, `[]`, `ps`, `slo`] >> simp[] >> gvs[MEM] >> metis_tac[]
 QED
+
+Theorem sym_log_source_emit_core =
+  PURE_REWRITE_RULE [sym_steps_mode_at_o1, sym_kinds_ok_at_o1,
+    fn_shape_ok_at_o1, label_flow_own_ok_at_o1, TypeBase.distinct_of ``:shape_level``,
+    AND_CLAUSES, COND_CLAUSES, REFL_CLAUSE]
+    (Q.INST [`sh` |-> `ShapeO1`, `o2pc` |-> `build_offset_to_pc p`]
+      sym_log_source_emit_core_at)
+
 
 Theorem sym_log_source_emit:
   inst.inst_opcode = LOG /\ inst.inst_operands = Lit tc :: selected /\
@@ -2549,17 +2684,29 @@ Proof
 QED
 
 Theorem codecopy_source_flow_mode:
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then label_flow_own_ok_at sh ctx
+   else sh = ShapeO1 /\ label_flow_ok ctx) /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = CODECOPY /\ inst.inst_operands = [dst; src; sz] ==>
-  (src = Label "runtime_begin" \/ (?x. src = Var x /\ code_end_var fn x) \/
-   (allow_own /\ ~is_label_operand src /\
-    !x. src = Var x ==> ~code_end_var fn x /\ ~retpc_var fn x)) /\
-  (!x. dst = Var x \/ sz = Var x ==> ~code_end_var fn x)
+  (case sh of
+     ShapeO1 => src = Label "runtime_begin" \/ (?x. src = Var x /\ code_end_var fn x) \/
+       (allow_own /\ ~is_label_operand src /\
+        !x. src = Var x ==> ~code_end_var fn x /\ ~retpc_var fn x)
+   | ShapeO2 => (?l. src = Label l) \/ (?x l z. src = Var x /\ data_ptr_var fn l z x) \/
+       (allow_own /\ ~is_label_operand src /\
+        !x. src = Var x ==> ~data_ptr_at sh fn x /\ ~retpc_var fn x)) /\
+  (!x. dst = Var x \/ sz = Var x ==> ~data_ptr_at sh fn x)
 Proof
-  Cases_on `allow_own` >>
-  simp[label_flow_ok_def, codegenSymOwnRelTheory.label_flow_own_ok_def] >>
-  rpt strip_tac >> first_x_assum drule_all >> simp[MEM] >> metis_tac[]
+  Cases_on `sh` >> Cases_on `allow_own`
+  >- (simp[codegenSymOwnRelTheory.label_flow_own_ok_def] >>
+      rpt strip_tac >> first_x_assum drule_all >> simp[MEM] >> metis_tac[])
+  >- (simp[label_flow_ok_def] >>
+      rpt strip_tac >> first_x_assum drule_all >> simp[MEM] >> metis_tac[])
+  >- (simp[label_flow_own_ok_at_def, data_ptr_at_def] >>
+      rpt strip_tac >>
+      qpat_x_assum `!fn inst. _ ==> _` (qspecl_then [`fn`, `inst`] mp_tac) >>
+      simp[MEM] >> metis_tac[])
+  >> simp[]
 QED
 
 Theorem codecopy_source_flow:
@@ -2569,27 +2716,40 @@ Theorem codecopy_source_flow:
   (src = Label "runtime_begin" \/ ?x. src = Var x /\ code_end_var fn x) /\
   (!x. dst = Var x \/ sz = Var x ==> ~code_end_var fn x)
 Proof
-  mp_tac (Q.INST [`allow_own` |-> `F`] codecopy_source_flow_mode) >> simp[] >> metis_tac[]
+  mp_tac (Q.INST [`sh` |-> `ShapeO1`, `allow_own` |-> `F`] codecopy_source_flow_mode) >>
+  simp[] >> metis_tac[]
 QED
 
 Theorem codecopy_source_numeric_kind_mode:
   opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then label_flow_own_ok_at sh ctx
+   else sh = ShapeO1 /\ label_flow_ok ctx) /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = CODECOPY /\ inst.inst_operands = [dst; src; sz] /\
-  label_positions_ok inst /\ (op = dst \/ op = sz) ==>
-  (op_kind_ok fn ret op sv <=> ?w. sv = Val w)
+  (case sh of ShapeO1 => label_positions_ok inst | ShapeO2 => o2_label_positions_ok inst) /\
+  (op = dst \/ op = sz) ==>
+  (op_kind_ok_at sh fn ret op sv <=> ?w. sv = Val w)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all codecopy_source_flow_mode >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  match_mp_tac op_kind_ok_numeric >> conj_tac
-  >- (Cases_on `src` >>
-      gvs[unitShapeDefsTheory.label_positions_ok_def, MEM,
-          stackPlanTypesTheory.is_label_operand_def] >> metis_tac[]) >>
-  gen_tac >> disch_tac >> conj_tac
-  >- (irule frameViewFactsTheory.ordinary_operand_not_retpc >> simp[] >>
-      qexists `inst` >> fs[MEM] >> metis_tac[]) >> metis_tac[]
+  `~is_label_operand op` by
+    (qpat_x_assum `case sh of ShapeO1 => label_positions_ok inst | ShapeO2 => o2_label_positions_ok inst` mp_tac >>
+     qpat_assum `inst.inst_opcode = CODECOPY` (fn opcode_th =>
+       qpat_assum `inst.inst_operands = _` (fn ops_th =>
+         qpat_assum `op = dst \/ op = sz` mp_tac >>
+         Cases_on `sh` >> Cases_on `src` >>
+         simp[opcode_th, ops_th, Once o2_label_positions_ok_def] >>
+         simp[opcode_th, ops_th, Once unitShapeDefsTheory.label_positions_ok_def,
+              stackPlanTypesTheory.is_label_operand_def])) >>
+     metis_tac[]) >>
+  drule_all codecopy_source_flow_mode >> strip_tac >>
+  `!x. op = Var x ==> ~retpc_var fn x /\ ~data_ptr_at sh fn x` by
+    (gen_tac >> disch_tac >> conj_tac
+     >- (irule frameViewFactsTheory.ordinary_operand_not_retpc >> simp[] >>
+         qexists `inst` >> fs[MEM] >> metis_tac[]) >>
+     metis_tac[]) >>
+  Cases_on `sh` >> Cases_on `op` >>
+  gvs[op_kind_ok_at_def, op_kind_ok_def, stackPlanGenTheory.dead_stack_marker_def,
+      stackPlanTypesTheory.is_label_operand_def]
 QED
 
 Theorem codecopy_source_numeric_kind:
@@ -2599,21 +2759,32 @@ Theorem codecopy_source_numeric_kind:
   (op = dst \/ op = sz) ==>
   (op_kind_ok fn ret op sv <=> ?w. sv = Val w)
 Proof
-  mp_tac (Q.INST [`allow_own` |-> `F`] codecopy_source_numeric_kind_mode) >> simp[]
+  mp_tac (Q.INST [`sh` |-> `ShapeO1`, `allow_own` |-> `F`] codecopy_source_numeric_kind_mode) >>
+  simp[]
 QED
 
 Theorem codecopy_source_kind_mode:
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then label_flow_own_ok_at sh ctx
+   else sh = ShapeO1 /\ label_flow_ok ctx) /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = CODECOPY /\ inst.inst_operands = [dst; src; sz] /\
-  retpc_shape_ok fn /\ op_kind_ok fn ret src sv ==>
-  (?d. sv = Lab "code_end" d) \/ sv = Lab "runtime_begin" 0 \/
-  (allow_own /\ ?w. sv = Val w)
+  retpc_shape_ok fn /\ (sh = ShapeO2 ==> src <> dead_stack_marker) /\
+  op_kind_ok_at sh fn ret src sv ==>
+  case sh of
+    ShapeO1 => (?d. sv = Lab "code_end" d) \/ sv = Lab "runtime_begin" 0 \/
+      (allow_own /\ ?w. sv = Val w)
+  | ShapeO2 => (?l d. sv = Lab l d) \/ (allow_own /\ ?w. sv = Val w)
 Proof
   strip_tac >> drule_all codecopy_source_flow_mode >> strip_tac >>
-  gvs[op_kind_ok_def, stackPlanGenTheory.dead_stack_marker_def,
-      code_end_var_not_retpc_var, stackPlanTypesTheory.is_label_operand_def] >>
-  Cases_on `src` >> gvs[stackPlanTypesTheory.is_label_operand_def] >> metis_tac[]
+  Cases_on `sh`
+  >- (gvs[op_kind_ok_def, stackPlanGenTheory.dead_stack_marker_def,
+          code_end_var_not_retpc_var, stackPlanTypesTheory.is_label_operand_def] >>
+      Cases_on `src` >> gvs[stackPlanTypesTheory.is_label_operand_def] >>
+      metis_tac[]) >>
+  Cases_on `src` >>
+  gvs[op_kind_ok_at_def, stackPlanTypesTheory.is_label_operand_def,
+      stackPlanGenTheory.dead_stack_marker_def, data_ptr_at_def] >>
+  metis_tac[data_ptr_var_not_retpc_var]
 QED
 
 Theorem codecopy_source_label_kind:
@@ -2623,27 +2794,27 @@ Theorem codecopy_source_label_kind:
   op_kind_ok fn ret src sv ==>
   (?d. sv = Lab "code_end" d) \/ sv = Lab "runtime_begin" 0
 Proof
-  mp_tac (Q.INST [`allow_own` |-> `F`] codecopy_source_kind_mode) >> simp[]
+  mp_tac (Q.INST [`sh` |-> `ShapeO1`, `allow_own` |-> `F`] codecopy_source_kind_mode) >>
+  simp[]
 QED
 
 Theorem sym_codecopy_prepared_layout_mode:
   opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then label_flow_own_ok_at sh ctx
+   else sh = ShapeO1 /\ label_flow_ok ctx) /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = CODECOPY /\ inst.inst_operands = [dst; src; sz] /\
-  label_positions_ok inst /\ retpc_shape_ok fn /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  (case sh of ShapeO1 => label_positions_ok inst | ShapeO2 => o2_label_positions_ok inst) /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   ps.ps_stack = residual ++ [sz; src; dst] ==>
   ?dw sw nw tail. ss.sym_stack = Val dw :: sw :: Val nw :: tail /\
-    ((?d. sw = Lab "code_end" d) \/ sw = Lab "runtime_begin" 0 \/
-     (allow_own /\ ?w. sw = Val w))
+    op_kind_ok_at sh fn ret src sw
 Proof
   strip_tac >>
-  `!sv. (op_kind_ok fn ret dst sv <=> ?w. sv = Val w) /\
-        (op_kind_ok fn ret sz sv <=> ?w. sv = Val w)` by
+  `!sv. (op_kind_ok_at sh fn ret dst sv <=> ?w. sv = Val w) /\
+        (op_kind_ok_at sh fn ret sz sv <=> ?w. sv = Val w)` by
     (gen_tac >> conj_tac >> irule codecopy_source_numeric_kind_mode >> metis_tac[]) >>
-  gvs[sym_kinds_ok_def, REVERSE_APPEND, LIST_REL_SPLIT1, LIST_REL_CONS1] >>
-  drule_all codecopy_source_kind_mode >> metis_tac[]
+  gvs[sym_kinds_ok_at_def, REVERSE_APPEND, LIST_REL_SPLIT1, LIST_REL_CONS1]
 QED
 
 Theorem sym_codecopy_prepared_layout:
@@ -2655,8 +2826,10 @@ Theorem sym_codecopy_prepared_layout:
   ?dw sw nw tail. ss.sym_stack = Val dw :: sw :: Val nw :: tail /\
     ((?d. sw = Lab "code_end" d) \/ sw = Lab "runtime_begin" 0)
 Proof
-  mp_tac (Q.INST [`allow_own` |-> `F`] sym_codecopy_prepared_layout_mode) >>
-  simp[] >> metis_tac[]
+  strip_tac >>
+  drule_all (SIMP_RULE (srw_ss()) []
+    (Q.INST [`sh` |-> `ShapeO1`, `allow_own` |-> `F`] sym_codecopy_prepared_layout_mode)) >>
+  strip_tac >> drule_all codecopy_source_label_kind >> metis_tac[]
 QED
 
 Theorem asm_sym_codecopy_values:
@@ -2682,13 +2855,27 @@ Proof
   simp[source_memory_write_ranges_def, sized_source_write_range_def]
 QED
 
+Triviality sym_codecopy_label_delta:
+  sval_conc slo (Lab l d) = SOME w /\ d < dimword (:256) /\
+  (!off. FLOOKUP slo l = SOME off ==>
+     w2n (w - n2w off) < dimword (:256) DIV 2) ==>
+  sym_delta_ok d
+Proof
+  strip_tac >>
+  Cases_on `FLOOKUP slo l` >> gvs[asmSymBridgeTheory.sval_conc_def] >>
+  qpat_x_assum `w2n _ < _` mp_tac >>
+  simp[sym_delta_ok_def, GSYM wordsTheory.word_add_n2w,
+       wordsTheory.WORD_ADD_SUB, arithmeticTheory.LESS_MOD, wordsTheory.dimword_def]
+QED
+
 Theorem sym_codecopy_prepared_safe_core:
   inst.inst_opcode = CODECOPY /\ inst.inst_operands = [dst; src; sz] /\
   opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-  fn_shape_ok fn /\ MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
+  (if allow_own then label_flow_own_ok_at sh ctx
+   else sh = ShapeO1 /\ label_flow_ok ctx) /\
+  fn_shape_ok_at sh fn /\ MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   LIST_REL (\sv w. sval_conc slo sv = SOME w) ss.sym_stack cs.as_stack /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   venom_asm_rel vlo ps (frame_view fn ra vs with vs_memory := m) cs /\
   ps.ps_stack = residual ++ [sz; src; dst] /\
   EVERY (\op. op <> dead_stack_marker) inst.inst_operands /\
@@ -2696,12 +2883,21 @@ Theorem sym_codecopy_prepared_safe_core:
     eval_operand op (frame_view fn ra vs with vs_memory := m) =
     operand_val (frame_view fn ra vs with vs_memory := m) vlo op) /\
   context_source_memory_writes_disjoint cplan inst vs /\
-  sym_data_label p env "code_end" /\
-  (MEM (Label "runtime_begin") inst.inst_operands ==>
-    sym_data_label p env "runtime_begin") /\
-  (!x w off. src = Var x /\ code_end_var fn x /\
-    eval_operand src vs = SOME w /\ FLOOKUP slo "code_end" = SOME off ==>
-    w2n (w - n2w off) < dimword (:256) DIV 2) ==>
+  (case sh of
+     ShapeO1 => sym_data_label p env "code_end" /\
+       (MEM (Label "runtime_begin") inst.inst_operands ==>
+        sym_data_label p env "runtime_begin")
+   | ShapeO2 => !l.
+       MEM (Label l) inst.inst_operands \/
+       (?x z. MEM (Var x) inst.inst_operands /\ data_ptr_var fn l z x) ==>
+       sym_data_label p env l) /\
+  (case sh of
+     ShapeO1 => !x w off. src = Var x /\ code_end_var fn x /\
+       eval_operand src vs = SOME w /\ FLOOKUP slo "code_end" = SOME off ==>
+       w2n (w - n2w off) < dimword (:256) DIV 2
+   | ShapeO2 => !x l z w off. src = Var x /\ data_ptr_var fn l z x /\
+       eval_operand src vs = SOME w /\ FLOOKUP slo l = SOME off ==>
+       w2n (w - n2w off) < dimword (:256) DIV 2) ==>
   ?dw sw nw tail. ss.sym_stack = Val dw :: sw :: Val nw :: tail /\
     ((?l d. sw = Lab l d /\ sym_data_label p env l /\ sym_delta_ok d) \/
      (allow_own /\ ?w. sw = Val w)) /\
@@ -2709,9 +2905,10 @@ Theorem sym_codecopy_prepared_safe_core:
       ~in_mem_range (w2n dw) (w2n nw) b)
 Proof
   strip_tac >>
-  `label_positions_ok inst /\ retpc_shape_ok fn` by
-    metis_tac[unitShapeDefsTheory.fn_shape_ok_def, EVERY_MEM,
-              unitShapeDefsTheory.inst_shape_ok_def] >>
+  `retpc_shape_ok fn /\ inst_shape_ok_at sh inst` by
+    fs[o2UnitShapePropsTheory.fn_shape_ok_at_components, EVERY_MEM] >>
+  `case sh of ShapeO1 => label_positions_ok inst | ShapeO2 => o2_label_positions_ok inst` by
+    (Cases_on `sh` >> fs[inst_shape_ok_at_def, unitShapeDefsTheory.inst_shape_ok_def]) >>
   drule_all sym_codecopy_prepared_layout_mode >> strip_tac >>
   rename1 `ss.sym_stack = Val dw :: sw :: Val nw :: tail` >>
   `eval_operands [dst; src; sz] vs = SOME (TAKE 3 cs.as_stack)` by
@@ -2726,23 +2923,24 @@ Proof
     (rpt strip_tac >>
      `MEM (w2n dw,w2n nw) (source_memory_write_ranges inst vs)` by
        (irule codecopy_source_range >> metis_tac[]) >>
-     metis_tac[source_write_ranges_no_labels]) >>
-  gvs[] >> drule_all codecopy_source_flow_mode >> strip_tac >>
-  Cases_on `src` >>
-  gvs[sym_kinds_ok_def, REVERSE_APPEND, LIST_REL_SPLIT1, LIST_REL_CONS1,
-      op_kind_ok_def, stackPlanGenTheory.dead_stack_marker_def,
-      stackPlanTypesTheory.is_label_operand_def] >>
-  gvs[code_end_var_not_retpc_var] >>
-  simp[sym_delta_ok_def, wordsTheory.dimword_def] >>
-  fs[asmSymBridgeTheory.sval_conc_def, AllCaseEqs()] >>
-  Cases_on `FLOOKUP slo "code_end"` >> gvs[] >>
-  rename1 `FLOOKUP slo "code_end" = SOME off` >>
-  qpat_x_assum `!w. eval_operand (Var x) vs = SOME w ==> _`
-    (qspec_then `n2w (d + off)` mp_tac) >>
-  impl_tac >- metis_tac[] >>
-  simp[GSYM wordsTheory.word_add_n2w, wordsTheory.WORD_ADD_COMM,
-       wordsTheory.WORD_ADD_SUB, arithmeticTheory.LESS_MOD,
-       wordsTheory.dimword_def]
+     metis_tac[source_write_ranges_no_labels_at]) >>
+  qexistsl [`dw`, `sw`, `nw`, `tail`] >> simp[] >>
+  `src <> dead_stack_marker` by
+    (qpat_assum `EVERY (\op. op <> dead_stack_marker) inst.inst_operands` mp_tac >>
+     qpat_assum `inst.inst_operands = [dst; src; sz]` SUBST1_TAC >>
+     REWRITE_TAC[EVERY_DEF] >> simp[]) >>
+  `sh = ShapeO2 ==> src <> dead_stack_marker` by simp[] >>
+  drule_all codecopy_source_kind_mode >> strip_tac >>
+  Cases_on `sw`
+  >- (Cases_on `sh` >> gvs[]) >>
+  `sym_delta_ok 0` by simp[sym_delta_ok_def, wordsTheory.dimword_def] >>
+  drule_all codecopy_source_flow_mode >> strip_tac >>
+  Cases_on `sh` >> Cases_on `src` >>
+  gvs[op_kind_ok_at_def, op_kind_ok_def, stackPlanTypesTheory.is_label_operand_def] >>
+  gvs[data_ptr_at_def, code_end_var_not_retpc_var, data_ptr_var_not_retpc_var]
+  >- metis_tac[sym_codecopy_label_delta] >>
+  qpat_x_assum `if retpc_var _ _ then _ else _` mp_tac >>
+  IF_CASES_TAC >> gvs[] >> metis_tac[sym_codecopy_label_delta, data_ptr_var_not_retpc_var]
 QED
 
 Theorem sym_codecopy_prepared_safe:
@@ -2772,7 +2970,7 @@ Proof
   strip_tac >>
   mp_tac (Q.INST [`allow_own` |-> `F`,
                   `slo` |-> `SND (compute_label_offsets p)`,
-                  `vlo` |-> `lo`] sym_codecopy_prepared_safe_core) >>
+                  `vlo` |-> `lo`, `sh` |-> `ShapeO1`] sym_codecopy_prepared_safe_core) >>
   simp[] >> impl_tac
   >- (gvs[asmSymBridgeTheory.asm_sym_rel_def] >> metis_tac[]) >>
   metis_tac[]
@@ -2794,8 +2992,9 @@ Proof
   `ss.sym_base.as_pc = cs.as_pc` by
     (drule asmSymBridgeTheory.asm_sym_rel_pc >> simp[]) >>
   mp_tac (Q.SPECL [`F`, `[]`] sym_codecopy_data_replay_selected |>
-    Q.INST [`lo` |-> `SND (compute_label_offsets p)`, `R` |-> `asm_sym_rel p env`] |>
-    PURE_REWRITE_RULE [sym_steps_mode_def, COND_CLAUSES]) >>
+    Q.INST [`lo` |-> `SND (compute_label_offsets p)`, `R` |-> `asm_sym_rel p env`,
+            `sh` |-> `ShapeO1`, `o2pc` |-> `build_offset_to_pc p`] |>
+    PURE_REWRITE_RULE [sym_steps_mode_at_o1, sym_steps_mode_def, COND_CLAUSES]) >>
   simp[sym_step_codecopy_data] >>
   impl_tac >- (rpt strip_tac >> drule_all sym_emit_run_endpoint >> simp[]) >>
   simp[]
@@ -2806,24 +3005,25 @@ Theorem sym_codecopy_source_emit_core:
     LIST_REL (\sv w. sval_conc slo sv = SOME w) ss.sym_stack cs.as_stack) /\
   (!cs ss cs' dw l d nw tail. R cs ss /\
     asm_block_at p cs.as_pc [AsmOp "CODECOPY"] /\
-    asm_step slo (build_offset_to_pc p) (AsmOp "CODECOPY") cs = AsmOK cs' /\
+    asm_step slo o2pc (AsmOp "CODECOPY") cs = AsmOK cs' /\
     ss.sym_stack = Val dw :: Lab l d :: Val nw :: tail /\
     sym_data_label p env l /\ sym_delta_ok d /\
     (!b. b IN FDOM ss.sym_mem_labels ==> ~in_mem_range (w2n dw) (w2n nw) b) ==>
-    ?ss'. sym_steps_mode allow_own p env own 1 ss = SymOK ss' /\ R cs' ss' /\
+    ?ss'. sym_steps_mode_at sh allow_own p env own 1 ss = SymOK ss' /\ R cs' ss' /\
       ss'.sym_mem_labels = ss.sym_mem_labels /\ ss'.sym_stack = tail) /\
   (!cs ss cs' dw sw nw tail. allow_own /\ R cs ss /\
     asm_block_at p cs.as_pc [AsmOp "CODECOPY"] /\
-    asm_step slo (build_offset_to_pc p) (AsmOp "CODECOPY") cs = AsmOK cs' /\
+    asm_step slo o2pc (AsmOp "CODECOPY") cs = AsmOK cs' /\
     ss.sym_stack = Val dw :: Val sw :: Val nw :: tail /\
     (!b. b IN FDOM ss.sym_mem_labels ==> ~in_mem_range (w2n dw) (w2n nw) b) ==>
-    ?ss'. sym_steps_mode allow_own p env own 1 ss = SymOK ss' /\ R cs' ss' /\
+    ?ss'. sym_steps_mode_at sh allow_own p env own 1 ss = SymOK ss' /\ R cs' ss' /\
       ss'.sym_mem_labels = ss.sym_mem_labels /\ ss'.sym_stack = tail) /\
   inst.inst_opcode = CODECOPY /\ inst.inst_operands = [dst; src; sz] /\
   opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
+  (if allow_own then label_flow_own_ok_at sh ctx
+   else sh = ShapeO1 /\ label_flow_ok ctx) /\ fn_shape_ok_at sh fn /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  R cs ss /\ sym_kinds_ok cplan fn ret srest ps ss /\
+  R cs ss /\ sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   venom_asm_rel vlo ps (frame_view fn ra vs with vs_memory := m) cs /\
   ps.ps_stack = residual ++ [sz; src; dst] /\
   EVERY (\op. op <> dead_stack_marker) inst.inst_operands /\
@@ -2831,18 +3031,27 @@ Theorem sym_codecopy_source_emit_core:
     eval_operand op (frame_view fn ra vs with vs_memory := m) =
     operand_val (frame_view fn ra vs with vs_memory := m) vlo op) /\
   context_source_memory_writes_disjoint cplan inst vs /\
-  sym_data_label p env "code_end" /\
-  (MEM (Label "runtime_begin") inst.inst_operands ==>
-    sym_data_label p env "runtime_begin") /\
-  (!x w off. src = Var x /\ code_end_var fn x /\
-    eval_operand src vs = SOME w /\ FLOOKUP slo "code_end" = SOME off ==>
-    w2n (w - n2w off) < dimword (:256) DIV 2) /\
+  (case sh of
+     ShapeO1 => sym_data_label p env "code_end" /\
+       (MEM (Label "runtime_begin") inst.inst_operands ==>
+        sym_data_label p env "runtime_begin")
+   | ShapeO2 => !l.
+       MEM (Label l) inst.inst_operands \/
+       (?x z. MEM (Var x) inst.inst_operands /\ data_ptr_var fn l z x) ==>
+       sym_data_label p env l) /\
+  (case sh of
+     ShapeO1 => !x w off. src = Var x /\ code_end_var fn x /\
+       eval_operand src vs = SOME w /\ FLOOKUP slo "code_end" = SOME off ==>
+       w2n (w - n2w off) < dimword (:256) DIV 2
+   | ShapeO2 => !x l z w off. src = Var x /\ data_ptr_var fn l z x /\
+       eval_operand src vs = SOME w /\ FLOOKUP slo l = SOME off ==>
+       w2n (w - n2w off) < dimword (:256) DIV 2) /\
   qs = ps with ps_stack := stack_pop 3 ps.ps_stack /\
   asm_block_at p cs.as_pc [AsmOp "CODECOPY"] /\
-  asm_step slo (build_offset_to_pc p) (AsmOp "CODECOPY") cs = AsmOK cs' ==>
-  ?ss'. sym_steps_mode allow_own p env own 1 ss = SymOK ss' /\ R cs' ss' /\
+  asm_step slo o2pc (AsmOp "CODECOPY") cs = AsmOK cs' ==>
+  ?ss'. sym_steps_mode_at sh allow_own p env own 1 ss = SymOK ss' /\ R cs' ss' /\
     ss'.sym_mem_labels = ss.sym_mem_labels /\
-    sym_kinds_ok cplan fn ret srest qs ss'
+    sym_kinds_ok_at sh cplan fn ret srest qs ss'
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `LIST_REL (\sv w. sval_conc slo sv = SOME w) ss.sym_stack cs.as_stack` by
@@ -2850,10 +3059,10 @@ Proof
   drule_all sym_codecopy_prepared_safe_core >>
   disch_then (qx_choose_then `dw` (qx_choose_then `sw`
     (qx_choose_then `nw` (qx_choose_then `tail` strip_assume_tac)))) >>
-  `?ss'. sym_steps_mode allow_own p env own 1 ss = SymOK ss' /\ R cs' ss' /\
+  `?ss'. sym_steps_mode_at sh allow_own p env own 1 ss = SymOK ss' /\ R cs' ss' /\
     ss'.sym_mem_labels = ss.sym_mem_labels /\ ss'.sym_stack = tail` by
     metis_tac[] >>
-  qexists `ss'` >> simp[] >> irule sym_emit_kinds_pop >>
+  qexists `ss'` >> simp[] >> irule sym_emit_kinds_pop_at >>
   qexistsl [`3`, `ps`, `ss`] >> simp[]
 QED
 
@@ -2886,7 +3095,8 @@ Theorem sym_codecopy_source_emit:
     sym_kinds_ok cplan fn ret srest qs ss'
 Proof
   strip_tac >>
-  mp_tac (Q.INST [`allow_own` |-> `F`, `own` |-> `[]`,
+  mp_tac (Q.INST [`allow_own` |-> `F`, `own` |-> `[]`, `sh` |-> `ShapeO1`,
+                  `o2pc` |-> `build_offset_to_pc p`,
                   `R` |-> `asm_sym_rel p env`,
                   `slo` |-> `SND (compute_label_offsets p)`, `vlo` |-> `lo`]
     sym_codecopy_source_emit_core) >>
@@ -2897,10 +3107,13 @@ QED
 
 Theorem sym_code_end_add_prepared_layout_mode:
   opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ MEM fn ctx.ctx_functions /\
-  MEM inst (fn_insts fn) /\ inst.inst_opcode = ADD /\
-  inst.inst_operands = [op; Label "code_end"] /\ label_positions_ok inst /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  (if allow_own then label_flow_own_ok_at sh ctx
+   else sh = ShapeO1 /\ label_flow_ok ctx) /\
+  MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
+  inst.inst_opcode = ADD /\ fn_shape_ok_at sh fn /\
+  (inst.inst_operands = [Label "code_end"; op] \/
+   (sh = ShapeO2 /\ inst.inst_operands = [op; Label "code_end"])) /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   ps.ps_stack = residual ++ selected /\
   (selected = [op; Label "code_end"] \/ selected = [Label "code_end"; op]) ==>
   ?w tail.
@@ -2910,29 +3123,25 @@ Theorem sym_code_end_add_prepared_layout_mode:
      ss.sym_stack = Val w :: Lab "code_end" 0 :: tail)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `~is_label_operand op` by gvs[unitShapeDefsTheory.label_positions_ok_def] >>
-  `!sv. op_kind_ok fn ret op sv <=> ?w. sv = Val w` by
-    (gen_tac >> irule ordinary_source_input_numeric_kind_mode >> simp[] >>
-     reverse conj_tac >- metis_tac[] >> qexists `inst` >> gvs[MEM]) >>
-  gvs[sym_kinds_ok_def, REVERSE_APPEND, LIST_REL_SPLIT1, LIST_REL_CONS1,
-      op_kind_ok_def, stackPlanGenTheory.dead_stack_marker_def] >> metis_tac[]
-QED
-
-Theorem sym_code_end_add_prepared_layout:
-  opaque_use_ok fn /\ label_flow_ok ctx /\ MEM fn ctx.ctx_functions /\
-  MEM inst (fn_insts fn) /\ inst.inst_opcode = ADD /\
-  inst.inst_operands = [op; Label "code_end"] /\ label_positions_ok inst /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
-  ps.ps_stack = residual ++ selected /\
-  (selected = [op; Label "code_end"] \/ selected = [Label "code_end"; op]) ==>
-  ?w tail.
-    (selected = [op; Label "code_end"] /\
-     ss.sym_stack = Lab "code_end" 0 :: Val w :: tail) \/
-    (selected = [Label "code_end"; op] /\
-     ss.sym_stack = Val w :: Lab "code_end" 0 :: tail)
-Proof
-  metis_tac[Q.INST [`allow_own` |-> `F`] sym_code_end_add_prepared_layout_mode |>
-    SIMP_RULE std_ss []]
+  `~is_label_operand op` by metis_tac[code_end_add_nonlabel_operand] >>
+  `MEM op inst.inst_operands` by (fs[MEM] >> metis_tac[]) >>
+  `!sv. op_kind_ok_at sh fn ret op sv <=> ?w. sv = Val w` by
+    (gen_tac >> Cases_on `sh`
+     >- (fs[] >> irule ordinary_source_input_numeric_kind_mode >> simp[] >>
+          (reverse conj_tac >- metis_tac[] >> qexists `inst` >> gvs[MEM])) >>
+     fs[] >>
+       (irule op_kind_ok_numeric_at >> simp[] >> gen_tac >> disch_tac >> conj_tac
+        >- (irule frameViewFactsTheory.ordinary_operand_not_retpc >> simp[] >>
+            qexists `inst` >> simp[] >> metis_tac[]) >>
+        gvs[data_ptr_at_def] >> rpt strip_tac >>
+        `MEM (Var x) inst.inst_operands` by simp[MEM] >>
+        drule_all data_ptr_add_input_shape >>
+        simp[stackPlanTypesTheory.is_label_operand_def] >>
+        metis_tac[])) >>
+  Cases_on `sh` >>
+  gvs[sym_kinds_ok_at_def, sym_kinds_ok_def, REVERSE_APPEND, LIST_REL_SPLIT1,
+      LIST_REL_CONS1, op_kind_ok_at_def, op_kind_ok_def, stackPlanGenTheory.dead_stack_marker_def] >>
+  metis_tac[]
 QED
 
 Theorem asm_sym_code_end_add_value_core:
@@ -2963,11 +3172,13 @@ Proof
 QED
 
 Theorem sym_code_end_add_prepared_safe_mode:
-  inst.inst_opcode = ADD /\ inst.inst_operands = [op; Label "code_end"] /\
+  inst.inst_opcode = ADD /\ (inst.inst_operands = [Label "code_end"; op] \/
+   (sh = ShapeO2 /\ inst.inst_operands = [op; Label "code_end"])) /\
   opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
+  (if allow_own then label_flow_own_ok_at sh ctx
+   else sh = ShapeO1 /\ label_flow_ok ctx) /\ fn_shape_ok_at sh fn /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   ps.ps_stack = residual ++ selected /\
   (selected = [op; Label "code_end"] \/ selected = [Label "code_end"; op]) ==>
   ?w tail.
@@ -2975,14 +3186,42 @@ Theorem sym_code_end_add_prepared_safe_mode:
      ss.sym_stack = Val w :: Lab "code_end" 0 :: tail)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `label_positions_ok inst` by
-    metis_tac[unitShapeDefsTheory.fn_shape_ok_def, EVERY_MEM,
-              unitShapeDefsTheory.inst_shape_ok_def] >>
   drule_all sym_code_end_add_prepared_layout_mode >> metis_tac[]
 QED
 
+Triviality sym_ptr_add_prepared_layout:
+  opaque_use_ok fn /\ retpc_shape_ok fn /\ label_flow_own_ok_at ShapeO2 ctx /\
+  MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\ inst.inst_opcode = ADD /\
+  (inst.inst_operands = [Var y; op] \/ inst.inst_operands = [op; Var y]) /\
+  (?l. data_ptr_var fn l T y) /\ sym_kinds_ok_at ShapeO2 cplan fn ret srest ps ss /\
+  ps.ps_stack = residual ++ selected /\
+  (selected = [op; Var y] \/ selected = [Var y; op]) ==>
+  ?l w tail. data_ptr_var fn l T y /\
+    (ss.sym_stack = Lab l 0 :: Val w :: tail \/ ss.sym_stack = Val w :: Lab l 0 :: tail)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `MEM op inst.inst_operands /\ MEM (Var y) inst.inst_operands` by
+    (fs[MEM] >> metis_tac[]) >>
+  `~is_label_operand op /\ !x. op = Var x ==> ~data_ptr_at ShapeO2 fn x` by
+    (qpat_assum `?l. data_ptr_var fn l T y` strip_assume_tac >>
+     drule_all data_ptr_add_input_shape >>
+     gvs[data_ptr_at_def] >> metis_tac[]) >>
+  `!sv. op_kind_ok_at ShapeO2 fn ret op sv <=> ?w. sv = Val w` by
+    (gen_tac >> irule op_kind_ok_numeric_at >> simp[] >>
+     gen_tac >> disch_tac >>
+     irule frameViewFactsTheory.ordinary_operand_not_retpc >> simp[] >>
+     qexists `inst` >> simp[] >> metis_tac[]) >>
+  `~retpc_var fn y` by metis_tac[data_ptr_var_not_retpc_var] >>
+  `data_ptr_at ShapeO2 fn y` by (simp[data_ptr_at_def] >> metis_tac[]) >>
+  `!sv. op_kind_ok_at ShapeO2 fn ret (Var y) sv ==>
+        ?l. sv = Lab l 0 /\ data_ptr_var fn l T y` by
+    (gen_tac >> disch_tac >> drule_all data_ptr_add_input_kind >> simp[]) >>
+  gvs[sym_kinds_ok_at_def, REVERSE_APPEND, LIST_REL_SPLIT1, LIST_REL_CONS1] >>
+  metis_tac[]
+QED
+
 Theorem sym_code_end_add_prepared_safe:
-  inst.inst_opcode = ADD /\ inst.inst_operands = [op; Label "code_end"] /\
+  inst.inst_opcode = ADD /\ inst.inst_operands = [Label "code_end"; op] /\
   opaque_use_ok fn /\ label_flow_ok ctx /\ fn_shape_ok fn /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   asm_sym_rel p env cs ss /\ sym_kinds_ok cplan fn ret srest ps ss /\
@@ -2997,24 +3236,26 @@ Theorem sym_code_end_add_prepared_safe:
     (ss.sym_stack = Lab "code_end" 0 :: Val w :: tail \/
      ss.sym_stack = Val w :: Lab "code_end" 0 :: tail)
 Proof
-  metis_tac[Q.INST [`allow_own` |-> `F`] sym_code_end_add_prepared_safe_mode |>
-    SIMP_RULE std_ss []]
+  mp_tac (Q.INST [`sh` |-> `ShapeO1`, `allow_own` |-> `F`]
+    sym_code_end_add_prepared_safe_mode) >> simp[] >> metis_tac[]
 QED
 
-Theorem sym_code_end_add_run_mode:
+Triviality sym_data_add_run_mode:
   !allow_own own.
-  (ss.sym_stack = Lab "code_end" 0 :: Val w :: tail \/
-   ss.sym_stack = Val w :: Lab "code_end" 0 :: tail) /\
-  sym_data_label p env "code_end" /\
+  (ss.sym_stack = Lab l 0 :: Val w :: tail \/
+   ss.sym_stack = Val w :: Lab l 0 :: tail) /\
+  sym_data_label p env l /\
   asm_block_at p ss.sym_base.as_pc [AsmOp "ADD"] ==>
-  sym_steps_mode allow_own p env own 1 ss = SymOK
+  sym_steps_mode_at sh allow_own p env own 1 ss = SymOK
     (ss with <|sym_base := asm_next ss.sym_base;
-               sym_stack := Lab "code_end" (w2n w) :: tail|>)
+               sym_stack := Lab l (w2n w) :: tail|>)
 Proof
-  rpt gen_tac >> strip_tac >> irule sym_steps_mode_ok >>
-  irule sym_steps_single_emit >> qexists `AsmOp "ADD"` >>
-  simp[] >> metis_tac[sym_step_add_data_left, sym_step_add_data_right,
-                     arithmeticTheory.ADD]
+  rpt gen_tac >> strip_tac >>
+  qpat_assum `asm_block_at p ss.sym_base.as_pc [AsmOp "ADD"]`
+    (SUBST1_TAC o MATCH_MP sym_steps_mode_at_single) >>
+  Cases_on `allow_own` >> simp[asmSymTableTheory.sym_step_own_tbl_def] >>
+  metis_tac[sym_step_add_data_left_mode, sym_step_add_data_right_mode,
+            arithmeticTheory.ADD]
 QED
 
 Theorem sym_code_end_add_run:
@@ -3026,26 +3267,21 @@ Theorem sym_code_end_add_run:
     (ss with <|sym_base := asm_next ss.sym_base;
                sym_stack := Lab "code_end" (w2n w) :: tail|>)
 Proof
-  mp_tac (Q.SPECL [`F`, `[]`] sym_code_end_add_run_mode) >>
+  mp_tac (Q.SPECL [`F`, `[]`] (Q.INST [`sh` |-> `ShapeO1`, `l` |-> `"code_end"`] sym_data_add_run_mode)) >>
   simp[sym_steps_mode_def]
 QED
 
-Theorem sym_code_end_add_result_kinds:
-  d < dimword (:256) /\ retpc_shape_ok fn /\ MEM inst (fn_insts fn) /\
-  inst.inst_opcode = ADD /\ inst.inst_operands = [op; Label "code_end"] /\
-  inst.inst_outputs = [x] /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+Triviality sym_data_add_result_kinds:
+  op_kind_ok_at sh fn ret (Var x) (Lab l d) /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   ps.ps_stack = residual ++ selected /\ LENGTH selected = 2 /\
   ss'.sym_mem_labels = ss.sym_mem_labels /\
-  ss'.sym_stack = Lab "code_end" d :: DROP 2 ss.sym_stack /\
+  ss'.sym_stack = Lab l d :: DROP 2 ss.sym_stack /\
   qs = ps with ps_stack := stack_push (Var x) (stack_pop 2 ps.ps_stack) ==>
-  sym_kinds_ok cplan fn ret srest qs ss'
+  sym_kinds_ok_at sh cplan fn ret srest qs ss'
 Proof
   strip_tac >>
-  `op_kind_ok fn ret (Var x) (Lab "code_end" d)` by
-    (`MEM x inst.inst_outputs` by simp[] >>
-     drule_all code_end_add_output_kind >> simp[]) >>
-  gvs[sym_kinds_ok_def] >> qexists `Lab "code_end" d :: DROP 2 top` >>
+  gvs[sym_kinds_ok_at_def] >> qexists `Lab l d :: DROP 2 top` >>
   `LENGTH top = LENGTH ps.ps_stack` by metis_tac[LIST_REL_LENGTH, LENGTH_REVERSE] >>
   simp[stackModelTheory.stack_push_def, stackModelTheory.stack_pop_def,
        SNOC_APPEND, REVERSE_APPEND, rich_listTheory.DROP_REVERSE,
@@ -3056,16 +3292,40 @@ Proof
   simp[REVERSE_APPEND, DROP_APPEND, TAKE_APPEND1]
 QED
 
+Theorem sym_code_end_add_result_kinds:
+  d < dimword (:256) /\ retpc_shape_ok fn /\ fn_shape_ok_at sh fn /\ MEM inst (fn_insts fn) /\
+  inst.inst_opcode = ADD /\
+  (inst.inst_operands = [Label "code_end"; op] \/
+   (sh = ShapeO2 /\ inst.inst_operands = [op; Label "code_end"])) /\
+  inst.inst_outputs = [x] /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
+  ps.ps_stack = residual ++ selected /\ LENGTH selected = 2 /\
+  ss'.sym_mem_labels = ss.sym_mem_labels /\
+  ss'.sym_stack = Lab "code_end" d :: DROP 2 ss.sym_stack /\
+  qs = ps with ps_stack := stack_push (Var x) (stack_pop 2 ps.ps_stack) ==>
+  sym_kinds_ok_at sh cplan fn ret srest qs ss'
+Proof
+  strip_tac >>
+  `op_kind_ok_at sh fn ret (Var x) (Lab "code_end" d)` by
+    (`MEM x inst.inst_outputs` by simp[] >>
+     irule code_end_add_output_kind >> simp[] >> qexistsl [`inst`, `op`] >> simp[]) >>
+  irule sym_data_add_result_kinds >>
+  qexistsl [`d`, `"code_end"`, `ps`, `residual`, `selected`, `ss`, `x`] >> simp[]
+QED
+
 Theorem sym_code_end_add_source_emit_core:
   (!n cs ss cs' ss'. R cs ss /\
-    sym_steps_mode allow_own p env own n ss = SymOK ss' /\
-    asm_steps slo (build_offset_to_pc p) p n cs = AsmOK cs' ==>
+    sym_steps_mode_at sh allow_own p env own n ss = SymOK ss' /\
+    asm_steps slo o2pc p n cs = AsmOK cs' ==>
     R cs' ss') /\
-  inst.inst_opcode = ADD /\ inst.inst_operands = [op; Label "code_end"] /\
+  inst.inst_opcode = ADD /\
+  (inst.inst_operands = [Label "code_end"; op] \/
+   (sh = ShapeO2 /\ inst.inst_operands = [op; Label "code_end"])) /\
   inst.inst_outputs = [x] /\ opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
+  (if allow_own then label_flow_own_ok_at sh ctx
+   else sh = ShapeO1 /\ label_flow_ok ctx) /\ fn_shape_ok_at sh fn /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  R cs ss /\ sym_kinds_ok cplan fn ret srest ps ss /\
+  R cs ss /\ sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   venom_asm_rel vlo ps (frame_view fn ra vs with vs_memory := m) cs /\
   ps.ps_stack = residual ++ selected /\
   (selected = [op; Label "code_end"] \/ selected = [Label "code_end"; op]) /\
@@ -3076,30 +3336,74 @@ Theorem sym_code_end_add_source_emit_core:
   sym_data_label p env "code_end" /\
   qs = ps with ps_stack := stack_push (Var x) (stack_pop 2 ps.ps_stack) /\
   asm_block_at p ss.sym_base.as_pc [AsmOp "ADD"] /\
-  asm_steps slo (build_offset_to_pc p) p 1 cs = AsmOK cs' ==>
-  ?ss'. sym_steps_mode allow_own p env own 1 ss = SymOK ss' /\ R cs' ss' /\
+  asm_steps slo o2pc p 1 cs = AsmOK cs' ==>
+  ?ss'. sym_steps_mode_at sh allow_own p env own 1 ss = SymOK ss' /\ R cs' ss' /\
     ss'.sym_mem_labels = ss.sym_mem_labels /\
-    sym_kinds_ok cplan fn ret srest qs ss'
+    sym_kinds_ok_at sh cplan fn ret srest qs ss'
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all sym_code_end_add_prepared_safe_mode >>
   disch_then (qx_choose_then `w` (qx_choose_then `tail`
     (map_every assume_tac o CONJUNCTS))) >>
-  drule_all (Q.SPECL [`allow_own`, `own`] sym_code_end_add_run_mode) >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `sym_steps_mode allow_own p env own 1 ss = SymOK final` >>
+  drule_all (Q.SPECL [`allow_own`, `own`]
+    (Q.INST [`l` |-> `"code_end"`] sym_data_add_run_mode)) >> strip_tac >>
+  qmatch_asmsub_abbrev_tac `sym_steps_mode_at sh allow_own p env own 1 ss = SymOK final` >>
   qexists `final` >> simp[] >> conj_tac >- metis_tac[] >>
   conj_tac >- simp[Abbr `final`] >>
   irule sym_code_end_add_result_kinds >>
-  conj_tac >- gvs[unitShapeDefsTheory.fn_shape_ok_def] >>
+  conj_tac >- fs[o2UnitShapePropsTheory.fn_shape_ok_at_components] >>
+  conj_tac >- simp[] >>
   qexistsl [`w2n w`, `inst`, `op`, `ps`, `residual`, `selected`, `ss`, `x`] >>
   simp[Abbr `final`, wordsTheory.w2n_lt] >>
-  gvs[unitShapeDefsTheory.fn_shape_ok_def, LENGTH]
+  gvs[LENGTH]
+QED
+
+Theorem sym_ptr_add_source_emit_core_o2:
+  (!n cs ss cs' ss'. R cs ss /\
+    sym_steps_mode_at ShapeO2 T p env own n ss = SymOK ss' /\
+    asm_steps slo o2pc p n cs = AsmOK cs' ==> R cs' ss') /\
+  inst.inst_opcode = ADD /\
+  (inst.inst_operands = [Var y; op] \/ inst.inst_operands = [op; Var y]) /\
+  inst.inst_outputs = [x] /\ fn_shape_ok_at ShapeO2 fn /\
+  label_flow_own_ok_at ShapeO2 ctx /\ MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
+  (?l. data_ptr_var fn l T y) /\
+  R cs ss /\ sym_kinds_ok_at ShapeO2 cplan fn ret srest ps ss /\
+  ps.ps_stack = residual ++ selected /\
+  (selected = [op; Var y] \/ selected = [Var y; op]) /\
+  (!l. data_ptr_var fn l T y ==> sym_data_label p env l) /\
+  qs = ps with ps_stack := stack_push (Var x) (stack_pop 2 ps.ps_stack) /\
+  asm_block_at p ss.sym_base.as_pc [AsmOp "ADD"] /\
+  asm_steps slo o2pc p 1 cs = AsmOK cs' ==>
+  ?ss'. sym_steps_mode_at ShapeO2 T p env own 1 ss = SymOK ss' /\ R cs' ss' /\
+    ss'.sym_mem_labels = ss.sym_mem_labels /\
+    sym_kinds_ok_at ShapeO2 cplan fn ret srest qs ss'
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `opaque_use_ok fn /\ retpc_shape_ok fn` by fs[o2UnitShapePropsTheory.fn_shape_ok_at_components] >>
+  drule_all sym_ptr_add_prepared_layout >>
+  disch_then (qx_choose_then `l` (qx_choose_then `w` (qx_choose_then `tail`
+    (map_every assume_tac o CONJUNCTS)))) >>
+  `sym_data_label p env l` by simp[] >>
+  drule_all (Q.SPECL [`T`, `own`] (Q.INST [`sh` |-> `ShapeO2`] sym_data_add_run_mode)) >>
+  strip_tac >>
+  qmatch_asmsub_abbrev_tac `sym_steps_mode_at ShapeO2 T p env own 1 ss = SymOK final` >>
+  qexists `final` >> simp[] >> conj_tac >- metis_tac[] >>
+  conj_tac >- simp[Abbr `final`] >>
+  `data_ptr_var fn l F x` by
+    (irule (cj 3 codegenO2VarsTheory.data_ptr_var_rules) >>
+     qexistsl [`inst`, `op`, `y`] >> simp[] >> metis_tac[]) >>
+  `op_kind_ok_at ShapeO2 fn ret (Var x) (Lab l (w2n w))` by
+    (irule data_ptr_var_output_kind >> simp[wordsTheory.w2n_lt] >>
+     qexists `F` >> simp[]) >>
+  irule sym_data_add_result_kinds >>
+  qexistsl [`w2n w`, `l`, `ps`, `residual`, `selected`, `ss`, `x`] >>
+  simp[Abbr `final`] >> gvs[LENGTH]
 QED
 
 Theorem sym_code_end_add_source_emit_mode_conditional:
   (!n cs ss ss'. R cs ss /\ sym_steps_mode allow_own p env own n ss = SymOK ss' ==>
     ?cs'. asm_steps slo (build_offset_to_pc p) p n cs = AsmOK cs' /\ R cs' ss') /\
-  inst.inst_opcode = ADD /\ inst.inst_operands = [op; Label "code_end"] /\
+  inst.inst_opcode = ADD /\ inst.inst_operands = [Label "code_end"; op] /\
   inst.inst_outputs = [x] /\
   opaque_use_ok fn /\
   (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
@@ -3127,11 +3431,15 @@ Proof
     R cs' ss'` by
     (rpt strip_tac >> irule sym_emit_run_endpoint_mode_conditional >>
      simp[] >> metis_tac[]) >>
-  drule_all sym_code_end_add_source_emit_core >> simp[]
+  drule_all (PURE_REWRITE_RULE
+    [sym_steps_mode_at_o1, sym_kinds_ok_at_o1, fn_shape_ok_at_o1, label_flow_own_ok_at_o1,
+     TypeBase.distinct_of ``:shape_level``, AND_CLAUSES, OR_CLAUSES, REFL_CLAUSE]
+    (Q.INST [`sh` |-> `ShapeO1`, `o2pc` |-> `build_offset_to_pc p`]
+      sym_code_end_add_source_emit_core)) >> simp[]
 QED
 
 Theorem sym_code_end_add_source_emit:
-  inst.inst_opcode = ADD /\ inst.inst_operands = [op; Label "code_end"] /\
+  inst.inst_opcode = ADD /\ inst.inst_operands = [Label "code_end"; op] /\
   inst.inst_outputs = [x] /\
   opaque_use_ok fn /\ label_flow_ok ctx /\ fn_shape_ok fn /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
@@ -3154,7 +3462,8 @@ Theorem sym_code_end_add_source_emit:
     sym_kinds_ok cplan fn ret srest qs ss'
 Proof
   strip_tac >>
-  mp_tac (Q.INST [`allow_own` |-> `F`, `own` |-> `[]`,
+  mp_tac (Q.INST [`allow_own` |-> `F`, `own` |-> `[]`, `sh` |-> `ShapeO1`,
+                  `o2pc` |-> `build_offset_to_pc p`,
                   `R` |-> `asm_sym_rel p env`, `vlo` |-> `lo`,
                   `slo` |-> `SND (compute_label_offsets p)`]
     sym_code_end_add_source_emit_core) >>
@@ -3187,16 +3496,20 @@ Theorem sym_shaped_prepared_emission_families:
   ~is_pre_codegen_opcode inst.inst_opcode /\
   ~is_terminator inst.inst_opcode /\
   ~is_param_opcode inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
-  fn_shape_ok fn /\ MEM inst (fn_insts fn) /\
+  fn_shape_ok_at sh fn /\ MEM inst (fn_insts fn) /\
   step_inst fuel ctx inst vs = OK vs' ==>
   IS_SOME (venom_to_evm_name inst.inst_opcode) \/
   MEM inst.inst_opcode
     [ASSIGN; PHI; NOP; INITIAL_FMP; BUMP; ISTORE;
-     ASSERT; ASSERT_UNREACHABLE; LOG]
+     ASSERT; ASSERT_UNREACHABLE; LOG] \/
+  (sh = ShapeO2 /\ inst.inst_opcode = OFFSET)
 Proof
-  strip_tac >> drule_all sym_prepared_emission_families >>
-  gvs[unitShapeDefsTheory.fn_shape_ok_def, EVERY_MEM, MEM] >>
-  metis_tac[unitShapeDefsTheory.inst_shape_ok_def, MEM]
+  strip_tac >>
+  `inst.inst_opcode = OFFSET ==> sh = ShapeO2` by
+    (Cases_on `sh` >> simp[] >>
+     fs[unitShapeDefsTheory.fn_shape_ok_def, EVERY_MEM,
+        unitShapeDefsTheory.inst_shape_ok_def] >> metis_tac[]) >>
+  drule_all sym_prepared_emission_families >> simp[MEM] >> metis_tac[]
 QED
 
 Theorem sym_named_source_emit:
@@ -3301,21 +3614,25 @@ Proof
   MATCH_ACCEPT_TAC asm_sym_rel_restore_stack_core
 QED
 
-Theorem sym_kinds_ok_localize_stack:
-  sym_kinds_ok cplan fn ret srest ps ss /\
+Theorem sym_kinds_ok_localize_stack_at:
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   ss.sym_stack = top ++ srest ==>
-  sym_kinds_ok cplan fn ret [] ps (ss with sym_stack := top)
+  sym_kinds_ok_at sh cplan fn ret [] ps (ss with sym_stack := top)
 Proof
-  simp[sym_kinds_ok_def] >> metis_tac[APPEND_11]
+  simp[sym_kinds_ok_at_def] >> metis_tac[APPEND_11]
 QED
 
-Theorem sym_kinds_ok_restore_stack:
-  sym_kinds_ok cplan fn ret [] ps ss ==>
-  sym_kinds_ok cplan fn ret srest ps
+Theorem sym_kinds_ok_restore_stack_at:
+  sym_kinds_ok_at sh cplan fn ret [] ps ss ==>
+  sym_kinds_ok_at sh cplan fn ret srest ps
     (ss with sym_stack := ss.sym_stack ++ srest)
 Proof
-  simp[sym_kinds_ok_def]
+  simp[sym_kinds_ok_at_def]
 QED
+
+Theorem sym_kinds_ok_restore_stack =
+  PURE_REWRITE_RULE [sym_kinds_ok_at_o1]
+    (Q.INST [`sh` |-> `ShapeO1`] sym_kinds_ok_restore_stack_at)
 
 Theorem sym_lift_ok_stack_suffix:
   sym_lift k labs ss r = SymOK ss' /\ k <= LENGTH ss.sym_stack ==>
@@ -3464,6 +3781,35 @@ Proof
                   sym_named_op_ok_stack_suffix_mode),
        SRULE [] (Q.INST [`allow_own` |-> `T`]
                   sym_named_op_ok_stack_suffix_mode)]
+QED
+
+Theorem sym_steps_mode_at_single_non_jump:
+  asm_block_at p ss.sym_base.as_pc [AsmOp name] /\ name <> "JUMP" ==>
+  sym_steps_mode_at sh allow_own p env own 1 ss =
+    sym_steps_mode allow_own p env own 1 ss
+Proof
+  strip_tac >> drule sym_steps_mode_at_single >> drule sym_steps_mode_single >>
+  Cases_on `sh` >> simp[asmSymTableTheory.sym_step_own_tbl_def]
+QED
+
+Theorem sym_named_steps_ok_stack_suffix_mode_at:
+  asm_block_at p ss.sym_base.as_pc [AsmOp name] /\
+  ~MEM name ["POP"; "JUMP"; "JUMPI"; "CODESIZE"] /\
+  ALOOKUP dup_table name = NONE /\ ALOOKUP swap_table name = NONE /\
+  asm_op_arity name <= LENGTH ss.sym_stack /\
+  sym_steps_mode_at sh allow_own p env own 1 ss = SymOK ss' ==>
+  sym_steps_mode_at sh allow_own p env own 1 (ss with sym_stack := ss.sym_stack ++ tail) =
+    SymOK (ss' with sym_stack := ss'.sym_stack ++ tail)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `!s. asm_block_at p s.sym_base.as_pc [AsmOp name] ==>
+    sym_steps_mode_at sh allow_own p env own 1 s =
+      sym_steps_mode allow_own p env own 1 s` by
+    (rpt strip_tac >> irule sym_steps_mode_at_single_non_jump >> qexists_tac `name` >> fs[MEM]) >>
+  `sym_steps_mode allow_own p env own 1 ss = SymOK ss'` by metis_tac[] >>
+  first_x_assum (qspec_then `ss with sym_stack := ss.sym_stack ++ tail` mp_tac) >>
+  simp[] >> disch_then kall_tac >>
+  drule_all sym_named_steps_ok_stack_suffix_mode >> simp[]
 QED
 
 Theorem sym_named_steps_ok_stack_suffix:

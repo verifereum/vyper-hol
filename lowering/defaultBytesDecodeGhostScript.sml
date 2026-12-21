@@ -23,8 +23,8 @@ Theorem default_bytes_decode_origin:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?H u.
-    (!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s H u) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s H u) /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) []
       (OK (actual with vs_inst_idx := LENGTH sb.cs_current_insts),H,u)) /\
     ptr_covers H u p (actual with vs_inst_idx := LENGTH sb.cs_current_insts)
@@ -34,9 +34,9 @@ Theorem default_bytes_decode_origin:
     u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
     (!x. not_fresh_at sa x ==> FLOOKUP H x = FLOOKUP G x /\
       op_taint u (Var x) = op_taint tn (Var x)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u
        (actual with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   `w2n (abi_decode_load CALLDATALOAD sw s) <= maxn` by

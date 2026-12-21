@@ -286,7 +286,7 @@ Theorem row22_omitted_model_inputs:
   selected_registration_resources ctx fn site 0 sa u /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp u /\
     unit_alloca_budget ctx <= w2n vs.vs_initial_fmp /\ w2n vs.vs_initial_fmp < 2 ** 254) /\
-  gas_origin_ptr_path (D,0,explicit,ctx,fn,[])
+  gas_origin_ptr_path F (D,0,explicit,ctx,fn,[])
     (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>,
      FEMPTY,entry_taint) [] (OK u,G,tn) ==> 
   ?art es cx env s.
@@ -449,7 +449,8 @@ Proof
      >- qpat_assum `selected_registration_resources unit.cu_context fn site 0 sa u`
           ACCEPT_TAC
      >- qpat_assum `fn_inst_ids_distinct fn` ACCEPT_TAC
-     >- qpat_assum `unit_alloca_budget unit.cu_context < dimword (:256)` ACCEPT_TAC
+     >- metis_tac[vyperLoweringCorrectTheory.lower_vyper_runtime_unit_context_entry,
+                  allocaFrontierRoomTheory.lowering_context_ok_alloca_headroom]
      >- qpat_assum `ctx_has_dalloca unit.cu_context ==> unit_alloca_budget unit.cu_context <= w2n vs.vs_initial_fmp /\
            w2n vs.vs_initial_fmp < 2 ** 254` ACCEPT_TAC
      >- simp[venom_state_accfupds]
@@ -532,6 +533,7 @@ Theorem row22_omitted_seed_path_if_no_exempt:
     ghost_inv_at (DF H) 0 NONE (ce with ce_vars := FEMPTY) cx es G tn s) /\
   expr_sim_inv (ce with ce_vars := FEMPTY) cx env es /\
   body_const_cells_agree [(NONE,tops)] cx env es /\
+  ghost_sites_placed ctx G s /\
   alloca_history fn s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   (!f inst u. frag_reachable ctx fn s f inst u ==> dalloca_fmp_headroom inst u) /\
   ~s.vs_halted /\ at_point sa s /\
@@ -542,7 +544,7 @@ Theorem row22_omitted_seed_path_if_no_exempt:
   (!st ee err. eval_exprs cx (MAP (\(_,_,_,e). e) vars) st = (INR (Error err),ee) ==>
     ~unspecified_behaviour_exempt (cx_tops cx) err) ==>
   ?D explicit marks r J tz.
-    gas_origin_ptr_path (D,0,explicit,ctx,fn,[]) (s,G,tn) marks (r,J,tz) /\
+    gas_origin_ptr_path F (D,0,explicit,ctx,fn,[]) (s,G,tn) marks (r,J,tz) /\
     (!w. r = OK w ==> at_point sb w)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>

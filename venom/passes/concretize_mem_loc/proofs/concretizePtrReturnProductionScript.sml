@@ -16,7 +16,7 @@ Theorem ptr_paired_ret_scalar_operands_static:
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\
@@ -42,7 +42,7 @@ Proof
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
   drule ptr_structural_trace_ownership >> strip_tac >>
-  `frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
+  `frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
     a.po_fn a.po_inst a.po_state` by
     (drule ptr_gap_ownership_history >> strip_tac >>
      drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def]) >>
@@ -53,7 +53,7 @@ Proof
   `!v tag. FLOOKUP TG v = SOME tag ==> v IN fn_pv P a.po_fn` by
     (rpt strip_tac >> irule ptr_source_tagged_var_support >>
      rpt (goal_assum (drule_at Any))) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
     ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state` by
     (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >> simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
@@ -64,7 +64,7 @@ Proof
   `fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn` by
     (fs[EVERY_MEM] >> metis_tac[]) >>
   `!vs0 ctx stk PG G tn fn inst s.
-    frame_reachable vs0 ctx stk PG G tn fn inst s ==> active_inst fn inst s` by
+    frame_reachable F vs0 ctx stk PG G tn fn inst s ==> active_inst fn inst s` by
     (ho_match_mp_tac frame_reachable_ind >> simp[]) >>
   `active_inst a.po_fn a.po_inst a.po_state` by metis_tac[] >>
   `MEM a.po_inst (fn_insts a.po_fn)` by
@@ -105,7 +105,7 @@ Theorem ptr_paired_ret_scalar_operands:
   o1_ctx_shape C /\ o1_run_state_ok vs /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\
@@ -138,7 +138,7 @@ Theorem ptr_paired_ret_execution_back_static:
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\
@@ -213,17 +213,8 @@ Proof
      `r < LENGTH ht` by
        (drule ptr_paired_prefix_samples >> simp[ptr_paired_samples_def, ptr_sample_list_def] >> decide_tac) >>
      simp[EL_APPEND_EQN] >> strip_tac >>
-     qpat_x_assum `ptr_paired_cursor lp (EL _ h) _` mp_tac >>
-     simp[concretizePtrPairedFieldsTheory.ptr_paired_cursor_def] >> strip_tac >>
-     drule concretizePtrLedgerAlignmentTheory.ptr_ledger_alignment_cursor >> strip_tac >>
-     `((EL (EL r done) h).po_state.vs_inst_idx) =
-       EL (EL r ht).po_state.vs_inst_idx indices` by
-       (qpat_x_assum `!k. _ <= k /\ _ ==> _`
-          (qspec_then `(EL (EL r done) h).po_state.vs_inst_idx` mp_tac) >>
-        gvs[] >> decide_tac) >>
-     qpat_x_assum `!j. j < LENGTH bbt.bb_instructions ==> _`
-       (qspec_then `(EL r ht).po_state.vs_inst_idx` mp_tac) >>
-     simp[] >> strip_tac >>
+     qpat_assum `ptr_paired_cursor lp (EL _ h) _`
+       (mp_then Any strip_assume_tac concretizePtrPairedFieldsTheory.ptr_paired_cursor_image) >>
      gvs[concretize_positions_unchanged,
        concretizePtrPairedFieldsTheory.ptr_paired_frame_def]) >>
   qexists_tac `ret` >> simp[] >>
@@ -237,7 +228,7 @@ Theorem ptr_paired_ret_execution_back:
   o1_ctx_shape C /\ o1_run_state_ok vs /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\
@@ -277,7 +268,7 @@ Theorem ptr_paired_ret_restored_vars_static:
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\
@@ -348,7 +339,7 @@ Proof
   drule ptr_structural_transcript_erasure >> strip_tac >>
   drule ptr_structural_trace_source >> strip_tac >>
   drule ptr_chrono_history_reachable >> strip_tac >>
-  `frame_reachable vs C (EL q h).po_stack (EL q h).po_params
+  `frame_reachable F vs C (EL q h).po_stack (EL q h).po_params
     (EL q h).po_prov (EL q h).po_taint (EL q h).po_fn
     (EL q h).po_inst (EL q h).po_state` by
     (fs[EVERY_MEM, ptr_observation_reachable_def] >> metis_tac[EL_MEM]) >>
@@ -360,7 +351,7 @@ Proof
   `retpc_shape_ok (EL q h).po_fn` by (fs[EVERY_MEM] >> metis_tac[]) >>
   `MEM (EL q h).po_inst (fn_insts (EL q h).po_fn)` by
     (`!vs0 ctx stk PG G tn fn inst s.
-        frame_reachable vs0 ctx stk PG G tn fn inst s ==> active_inst fn inst s` by
+        frame_reachable F vs0 ctx stk PG G tn fn inst s ==> active_inst fn inst s` by
        (ho_match_mp_tac frame_reachable_ind >> simp[]) >>
      `active_inst (EL q h).po_fn (EL q h).po_inst (EL q h).po_state` by metis_tac[] >>
      fs[active_inst_def, fn_insts_MEM] >> metis_tac[EL_MEM]) >>
@@ -377,7 +368,7 @@ Theorem ptr_paired_ret_restored_vars:
   o1_ctx_shape C /\ o1_run_state_ok vs /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\
@@ -420,12 +411,11 @@ QED
 Theorem ptr_ret_cursor_active:
   ptr_paired_cursor lp a at ==> active_inst a.po_fn a.po_inst a.po_state
 Proof
-  simp[concretizePtrPairedFieldsTheory.ptr_paired_cursor_def] >> strip_tac >>
-  drule concretizePtrLedgerAlignmentTheory.ptr_ledger_alignment_cursor >> strip_tac >>
-  `EL at.po_state.vs_inst_idx indices < LENGTH bb.bb_instructions` by
-    (first_x_assum (qspec_then `at.po_state.vs_inst_idx` mp_tac) >> simp[]) >>
-  `bb.bb_label = a.po_state.vs_current_bb` by metis_tac[lookup_block_label] >>
-  simp[active_inst_def] >> qexists_tac `bb` >> simp[] >> decide_tac
+  simp[concretizePtrPairedFieldsTheory.ptr_paired_cursor_def,
+       concretizePtrPrefixLedgerTheory.ptr_ledger_block_alignment_def,
+       rich_listTheory.LENGTH_COUNT_LIST, active_inst_def] >>
+  rpt strip_tac >> qexists_tac `bb` >> simp[] >>
+  metis_tac[lookup_block_label]
 QED
 
 Theorem ptr_ret_bind_control[local]:
@@ -458,9 +448,6 @@ Theorem ptr_ret_caller_cursor:
       ptr_paired_cursor lp (b with po_inst := i) bt
 Proof
   simp[concretizePtrPairedFieldsTheory.ptr_paired_cursor_def] >> strip_tac >>
-  `u.po_state.vs_inst_idx = EL ut.po_state.vs_inst_idx indices` by
-    (first_x_assum (qspec_then `u.po_state.vs_inst_idx` mp_tac) >>
-     gvs[] >> decide_tac) >>
   `SUC ut.po_state.vs_inst_idx < LENGTH indices /\
    bt.po_inst = EL (SUC ut.po_state.vs_inst_idx) bbt.bb_instructions` by
     (qpat_x_assum `active_inst _ _ _` mp_tac >>
@@ -468,24 +455,14 @@ Proof
      `lookup_block ut.po_state.vs_current_bb ut.po_fn.fn_blocks = SOME bb'` by
        (irule MEM_lookup_block >> gvs[fn_labels_def]) >>
      gvs[] >> drule concretizePtrLedgerAlignmentTheory.ptr_ledger_alignment_cursor >> simp[]) >>
-  `SUC u.po_state.vs_inst_idx <= EL (SUC ut.po_state.vs_inst_idx) indices /\
-   EL (SUC ut.po_state.vs_inst_idx) indices < LENGTH bb.bb_instructions` by
-    (drule concretizePtrLedgerAlignmentTheory.ptr_ledger_alignment_cursor >> strip_tac >>
-     `EL ut.po_state.vs_inst_idx indices < EL (SUC ut.po_state.vs_inst_idx) indices` by
-       (irule concretizePtrLedgerAlignmentTheory.ptr_ledger_alignment_order >>
-        simp[] >> rpt (goal_assum (drule_at Any))) >>
-     first_x_assum (qspec_then `SUC ut.po_state.vs_inst_idx` mp_tac) >>
-     simp[] >> decide_tac) >>
+  `SUC u.po_state.vs_inst_idx < LENGTH bb.bb_instructions` by
+    gvs[concretizePtrPrefixLedgerTheory.ptr_ledger_block_alignment_def,
+        rich_listTheory.LENGTH_COUNT_LIST] >>
   qexists_tac `EL (SUC u.po_state.vs_inst_idx) bb.bb_instructions` >>
   conj_tac
   >- (simp[active_inst_def] >> qexists_tac `bb` >> simp[] >>
-      `bb.bb_label = u.po_state.vs_current_bb` by metis_tac[lookup_block_label] >>
-      simp[] >> decide_tac) >>
-  simp[] >> qexistsl_tac [`bb`, `indices`] >>
-  `lookup_block ut.po_state.vs_current_bb u.po_fn.fn_blocks = SOME bb` by metis_tac[] >>
-  simp[] >>
-  rpt strip_tac >> irule concretizePtrDeletedGapsTheory.ptr_ledger_source_gap >>
-  rpt (goal_assum (drule_at Any)) >> simp[] >> decide_tac
+      metis_tac[lookup_block_label]) >>
+  simp[] >> qexistsl_tac [`bb`, `indices`] >> simp[] >> metis_tac[]
 QED
 
 Theorem ptr_ret_reachable_caller_address[local]:
@@ -505,7 +482,7 @@ Theorem ptr_paired_ret_successor_static:
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\
@@ -698,7 +675,7 @@ Resume ptr_paired_ret_successor_static[transcript]:
       (H ++ [(TL tokens,registry,ptr_birth_overlay (HD (TL tokens)) b.po_state.vs_allocas births,
         PTc,DRESTRICT TGc (COMPL (set outs)),TL saved,entries)])` by
     (drule ptr_paired_prefix_transcript >> strip_tac >>
-     drule (cj 3 ptr_structural_transcript_rules) >>
+     drule (cj 2 ptr_structural_transcript_rules) >>
      disch_then drule >> disch_then drule >>
      qpat_assum `LENGTH a.po_stack = SUC (LENGTH b.po_stack)` (fn th =>
        simp[NoAsms, th, concretizePtrActivationChronologyTheory.ptr_activation_tokens_def,
@@ -723,7 +700,7 @@ Theorem ptr_paired_ret_successor:
   o1_ctx_shape C /\ o1_run_state_ok vs /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\
@@ -776,7 +753,7 @@ Theorem ptr_paired_ret_successor_births_static:
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\
@@ -844,7 +821,7 @@ Theorem ptr_paired_ret_successor_births:
   o1_ctx_shape C /\ o1_run_state_ok vs /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\

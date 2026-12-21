@@ -5,24 +5,7 @@ Ancestors
   simplifyCfgPhiRepair simplifyCfgStruct simplifyCfgWfssa list rich_list finite_map
   dfAnalyzeDefs cfgDefs simplifyCfgDataflow
   loadElimReachableSSA loadElimReachableNormalize
-
-Theorem le_first_arrival_no_earlier_dominance:
-  is_fn_path fn (pre ++ [db.bb_label]) /\
-  fn_entry_label fn = SOME (HD (pre ++ [db.bb_label])) /\
-  ~MEM db.bb_label pre /\ MEM gb.bb_label pre ==>
-  ~fn_dominates fn db.bb_label gb.bb_label
-Proof
-  strip_tac >> strip_tac >>
-  `is_fn_path fn pre` by
-    (irule le_path_append_prefix >> qexists `[db.bb_label]` >> simp[]) >>
-  drule_all le_path_member_prefix >> strip_tac >>
-  `HD (pre' ++ [gb.bb_label]) = HD (pre ++ [db.bb_label])` by
-    (gvs[] >> Cases_on `pre'` >> simp[]) >>
-  `MEM db.bb_label (pre' ++ [gb.bb_label])` by
-    (qpat_x_assum `fn_dominates _ _ _` mp_tac >>
-     simp[fn_dominates_def] >> strip_tac >> first_x_assum irule >> simp[]) >>
-  gvs[MEM_APPEND]
-QED
+  o2RootOccurrence
 
 Theorem le_first_arrival_no_earlier_available:
   wf_function fn /\ ssa_form fn /\ MEM db fn.fn_blocks /\

@@ -3,7 +3,7 @@ Theory s1PrefixIntCallArgs
 Ancestors
   s1PrefixPreds bodyFullIntCallArgs s1PrefixDefs s1PrefixCompose
   s1PrefixInvalidTraceDomain s1PrefixIntCallStageList
-  s1PrefixIntCallArgsSource bodyFullIntCallArgsTrace vyperStorageTrace
+  s1PrefixIntCallArgsSource bodyFullIntCallArgsTrace vyperStorageTrace stateRelProj[qualified]
   exprSimSliceCompose stmtSimForRounds exprBodyPreProps s1PrefixFrame s1PrefixProps
   vyperState vyperStorageFootprint vyperInterpreter vyperTypeSystem vyperContext
   vyperTypeEvalProofs bodyFullIntCallDefs compileEnv loweringPosts
@@ -68,6 +68,7 @@ Theorem intcall_args_prefix:
     (!e. P (INR e) ==> expr_vv_res_ok (INR e)) /\
     return_buf_frame d cenv sa s0 /\
     alloca_history func s0 /\
+    ghost_sites_placed ctx G0 s0 /\
     (!H. valid_horizon cx st0 H es0.storage_trace ==>
       stmt_state_rel H ctx func cenv cx es0 s0 /\
       storage_well_formed_on cx es0 (FST H) /\
@@ -92,7 +93,7 @@ Theorem intcall_args_prefix:
        (?H. valid_horizon cx st0 H es1.storage_trace) /\
        gas_admissible (bind (intcall_rest cx name mut nr ss prev rtv) f)
          P es1 ==>
-       gas_outcome_full
+       gas_outcome_full F
          (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
          (cx_tops cx) cx st0
          (bind (intcall_rest cx name mut nr ss prev rtv) f) (es1, t, G, tn)
@@ -137,6 +138,26 @@ Proof
     `shadow_vv`,`shadow_sm`,`rc'`,`rbs`,`pvs`,`buf_n`,`st2`,`st2a`,`st3`,
     `sh_st2`,`sh_st2a`,`sh_st3`,`sup_ops`,`def_ops`,`sh_def_ops`,`entry`,`Ga`,`tna`,`pin`]
     (map_every assume_tac o CONJUNCTS)) >>
+  `valid_horizon cx st0 (storage_trace_horizon es0.storage_trace) es0.storage_trace` by
+    fs[storage_trace_domain_def] >>
+  `alloca_inv s0` by
+    (qpat_assum `valid_horizon cx st0 (storage_trace_horizon es0.storage_trace) es0.storage_trace`
+       (fn horizon => first_assum
+          (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca o
+           CONJUNCT1 o C MATCH_MP horizon o SPEC_ALL))) >>
+  `ghost_sites_placed ctx Ga entry` by
+    (irule intcall_args_preallocation_placement >>
+     qpat_assum `!D. gas_origin_ptr_path _ _ (s0,G0,tn0) [] (OK entry,Ga,tna)`
+       (qspec_then `DF (storage_trace_horizon es0.storage_trace)` (irule_at Any)) >>
+     qpat_assum `contract_inv [(NONE,tops)] [] ctx cenv cx` (irule_at Any) >>
+     qpat_assum `fn_has_code sa st2 func` (irule_at Any) >>
+     asm_rewrite_tac[] >>
+     Cases_on `0 < rc' \/ 0 < rbs`
+     >- (qpat_assum `0 < rc' \/ 0 < rbs ==> ?rb q w. compile_alloc_buffer _ _ = _ /\ _`
+           (drule_then strip_assume_tac) >> metis_tac[]) >>
+     `rc' = 0 /\ rbs = 0` by decide_tac >>
+     qpat_assum `rc' = 0 /\ rbs = 0 ==> ?u. st2 = sa /\ _`
+       (drule_all_then strip_assume_tac) >> simp[]) >>
   irule gas_prefix_full_zero_prefix_guarded >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
@@ -209,12 +230,14 @@ Resume intcall_args_prefix[supplied_arguments]:
 QED
 
 Resume intcall_args_prefix[run_supplied]:
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (cx_tops cx) cx st0 (eval_exprs cx es) (es0,entry,Ga,tna)
-      (intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv,[])
-        (es,sa,s0,es0,G0,tn0,st2a)
-        (TAKE (LENGTH es) pvs,TAKE (LENGTH es) (MAP SND args),sup_ops,
-         [],[],[],[],pin,T,T))
+      (\H res ee G1 tn1 t.
+        intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv,[])
+          (es,sa,s0,es0,G0,tn0,st2a)
+          (TAKE (LENGTH es) pvs,TAKE (LENGTH es) (MAP SND args),sup_ops,
+           [],[],[],[],pin,T,T)
+        H res ee G1 tn1 t /\ ghost_sites_placed ctx G1 t)
       (\H res ee gt r. (?err. res = INR err) /\
         expr_exit res r /\ halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s)) /\
@@ -249,7 +272,7 @@ Resume intcall_args_prefix[run_supplied]:
             (SIMP_RULE bool_ss [inv] intcall_args_aggregate_physical_type))) >> NO_TAC) >>
      simp[NoAsms,venomStateTheory.eval_operands_def]) >>
   irule gas_prefix_full_bind_path >>
-  qpat_assum `gas_outcome_full _ _ _ _ (eval_exprs cx es) _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ (eval_exprs cx es) _ _ _` (irule_at Any) >>
   rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE ALL_TAC) >>
   simp[NoAsms,evaluate_storage_trace_frame,evaluate_requests_outcomes_frame,
        GSYM quantHeuristicsTheory.ISR_exists] >>
@@ -273,7 +296,7 @@ QED
 Resume intcall_args_prefix[prepare_defaults]:
   `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace` by
     fs[storage_trace_domain_def] >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> intcall_args_stage_post _ _ _ H _ _ _ _ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> intcall_args_stage_post _ _ _ H _ _ _ _ _ /\ _`
     (drule_then (strip_assume_tac o SIMP_RULE bool_ss
        [intcall_args_stage_post_def, listTheory.APPEND, sumTheory.INL_11, UNWIND_THM2])) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
@@ -281,7 +304,7 @@ Resume intcall_args_prefix[prepare_defaults]:
     storage_well_formed_on cx ee (FST H) /\
     ghost_inv_at (DF H) lo d cenv cx ee G1 tn1 t` by
     (gen_tac >> disch_tac >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> intcall_args_stage_post _ _ _ H _ _ _ _ _`
+     qpat_assum `!H. valid_horizon _ _ H _ ==> intcall_args_stage_post _ _ _ H _ _ _ _ _ /\ _`
        (drule_then (strip_assume_tac o SIMP_RULE bool_ss
          [intcall_args_stage_post_def, listTheory.APPEND, sumTheory.INL_11, UNWIND_THM2])) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
@@ -482,13 +505,15 @@ Resume intcall_args_prefix[defaults_stage_invariants]:
 QED
 
 Resume intcall_args_prefix[run_defaults]:
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cxd) cxd st0 (eval_exprs cxd ds) (ee,t,G1,tn1)
-     (intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cxd,envd,
-        FLAT (MAP (expr_accesses cenv.ce_modules) es))
-        (ds,sa,s0,es0,G0,tn0,st3)
-        (DROP (LENGTH es) pvs,DROP (LENGTH es) (MAP SND args),def_ops,
-         sup_ops,xs,TAKE (LENGTH es) (MAP SND args),TAKE (LENGTH es) pvs,pin,T,T))
+     (\H res ee G1 tn1 t.
+       intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cxd,envd,
+          FLAT (MAP (expr_accesses cenv.ce_modules) es))
+          (ds,sa,s0,es0,G0,tn0,st3)
+          (DROP (LENGTH es) pvs,DROP (LENGTH es) (MAP SND args),def_ops,
+           sup_ops,xs,TAKE (LENGTH es) (MAP SND args),TAKE (LENGTH es) pvs,pin,T,T)
+       H res ee G1 tn1 t /\ ghost_sites_placed ctx G1 t)
       (\H res ee gt r. (?err. res = INR err) /\
         expr_exit res r /\ halt_exit H cxd ee res r /\
         (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s)) /\
@@ -530,7 +555,7 @@ Resume intcall_args_prefix[run_defaults]:
      qpat_assum `get_tenv cxd = get_tenv cx` (fn th => pure_rewrite_tac[th]) >>
      first_assum ACCEPT_TAC) >>
   irule gas_prefix_full_bind_path >>
-  qpat_assum `gas_outcome_full _ _ _ _ (eval_exprs cxd ds) _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ (eval_exprs cxd ds) _ _ _` (irule_at Any) >>
   rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE ALL_TAC) >>
   simp[NoAsms,evaluate_storage_trace_frame,evaluate_requests_outcomes_frame,
        GSYM quantHeuristicsTheory.ISR_exists] >>
@@ -538,7 +563,7 @@ Resume intcall_args_prefix[run_defaults]:
   `valid_horizon cxd st0 (storage_trace_horizon ed.storage_trace) ed.storage_trace` by
     (qpat_assum `storage_trace_domain cxd st0 ed.storage_trace`
        (ACCEPT_TAC o REWRITE_RULE [storage_trace_domain_def])) >>
-  qpat_assum `!H. valid_horizon cxd _ H _ ==> intcall_args_stage_post _ _ _ H _ _ _ _ _`
+  qpat_assum `!H. valid_horizon cxd _ H _ ==> intcall_args_stage_post _ _ _ H _ _ _ _ _ /\ _`
     (drule_then (strip_assume_tac o SIMP_RULE bool_ss
        [intcall_args_stage_post_def, listTheory.APPEND, sumTheory.INL_11, UNWIND_THM2])) >>
   rename1 `eval_operands (sup_ops ++ def_ops) u = SOME wd` >>
@@ -547,7 +572,7 @@ Resume intcall_args_prefix[run_defaults]:
     storage_well_formed_on cxd ed (FST H) /\
     ghost_inv_at (DF H) lo d cenv cxd ed Gd tnd u` by
     (gen_tac >> disch_tac >>
-     qpat_assum `!H. valid_horizon cxd _ H _ ==> intcall_args_stage_post _ _ _ H _ _ _ _ _`
+     qpat_assum `!H. valid_horizon cxd _ H _ ==> intcall_args_stage_post _ _ _ H _ _ _ _ _ /\ _`
        (drule_then (strip_assume_tac o SIMP_RULE bool_ss
          [intcall_args_stage_post_def,listTheory.APPEND,sumTheory.INL_11,UNWIND_THM2])) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>

@@ -4,6 +4,7 @@ Ancestors
   bodySubscriptValueBaseMods bodySubscriptTupleSourceMods bodySubscriptTupleAddMods
   bodySubscriptTuplePostMods bodyAttributeReadOperandMods createSizeRawGasAdmissibleMods
   vyperTypeSystem[qualified]
+  bodyFullSubscriptArrayCodeOps
   gasOutcomeFullCompose bodySimStmtFacts bodyFullPostsMods exprBodyPreProps exprSimTuple exprSimDefs exprSimAccounts exprSimAttributeProps exprSimUnwrap exprLowering exprLoweringProps bodyPtrDefs fragExec gasShadowCompilePure bodyFullShadowBodyInv gasOutcomeFullBindMods gasOutcomeFullPostMods gasExemptCertMods gasShadowCompileStmtHelpers gasShadowCompile gasShadowState gasShadow vyperStorageTrace vyperStorageFootprint vyperInterpreter vyperState vyperAST vyperTyping context compileEnv list integer
 Libs
   monadsyntax
@@ -88,9 +89,9 @@ Theorem subscript_tuple_vv_sim_full_mods:
     expr_body_pre_mods mods cenv cx env (Subscript ann obj idx) es /\
     expr_type obj = TupleT tys /\ place_type cenv obj = ValPT (TupleT tys) /\
     post_value_type cenv obj = expr_type obj /\
-    expr_vv_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_vv_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty obj es ==>
-    expr_vv_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_vv_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Subscript ann obj idx) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -121,7 +122,7 @@ Proof
 QED
 
 Resume subscript_tuple_vv_sim_full_mods[bind]:
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ (eval_expr cx obj) _ baseQ baseR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ (eval_expr cx obj) _ baseQ baseR` >>
   simp[tuple_source] >> irule gas_outcome_full_mods_bind_all >> BETA_TAC >>
   rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
@@ -136,7 +137,7 @@ Resume subscript_tuple_vv_sim_full_mods[bind]:
   qexists_tac `\H res ee G tn t. baseQ H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []` >>
   reverse conj_tac
   >- (irule gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ (eval_expr _ _) _ baseQ baseR` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ (eval_expr _ _) _ baseQ baseR` (irule_at Any) >>
       conj_tac >- simp[] >> simp[Abbr `baseR`] >> gen_tac >> Cases >> simp[expr_exit_def]) >>
   suspend "selected"
 QED
@@ -205,7 +206,7 @@ Resume subscript_tuple_vv_sim_full_mods[endpoint]:
     (fn th => rewrite_tac[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
   disch_tac >>
   qpat_assum `Abbrev (off = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ (eval_expr cx obj) _ _ _` kall_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ (eval_expr cx obj) _ _ _` kall_tac >>
   qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> (?tv. _) /\ _`
     (assume_tac o SIMP_RULE (srw_ss()) []) >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
@@ -230,6 +231,11 @@ Resume subscript_tuple_vv_sim_full_mods[endpoint]:
 QED
 
 Resume subscript_tuple_vv_sim_full_mods[post]:
+  `ghost_sites_placed ctx G2 t` by
+    (map_every (fn pat => qpat_assum pat (fn eq => rewrite_tac[eq]))
+       [`G2 = step_prov _ _ _ _`, `t = u with vs_inst_idx := _`,
+        `i = mk_inst _ _ _ _`, `u = update_var _ _ _`] >>
+     irule ghost_sites_placed_scalar_binop >> simp[]) >>
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> vv_post_mods _ _ _ _ _ _ _ _ sb _ _ _ _ t /\ _`
     (qspec_then `H` (drule_then strip_assume_tac)) >>
   qpat_assum `off = tuple_offset _ _ _ _` (fn eq =>
@@ -279,7 +285,9 @@ Resume subscript_tuple_vv_sim_full_mods[post]:
      qpat_assum `ctor_immutable_kept _ _ _ _ s0 tn0 s tn1`
        (ACCEPT_TAC o REWRITE_RULE [ctor_immutable_kept_def])) >>
   qexists_tac `raw'` >>
-  pop_assum (fn kept => simp_tac (srw_ss()) [kept,expr_type_def,mk_ptr_def,arithmeticTheory.ADD_COMM]) >>
+  pop_assum (fn kept =>
+    qpat_assum `ghost_sites_placed ctx G2 t` (fn placed =>
+      simp_tac (srw_ss()) [kept,placed,expr_type_def,mk_ptr_def,arithmeticTheory.ADD_COMM])) >>
   irule (CONV_RULE (RAND_CONV (SIMP_CONV (srw_ss())
       [LET_THM,expr_type_def,mk_ptr_def,arithmeticTheory.ADD_COMM]))
     (INST_TYPE [alpha |-> ``:256``] tuple_subscript_selected_post_mods)) >>

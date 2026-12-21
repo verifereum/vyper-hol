@@ -73,7 +73,7 @@ Theorem body_exprs_full_ok_cons_value[local]:
   shadow_body_inv tops ctx shadow_ctx /\
   body_const_cells_agree [(NONE,tops)] cx env es /\
   expr_body_pre cenv cx env e es ==>
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es
 Proof
   simp[Once body_exprs_full_ok_cons] >>
   metis_tac[body_expr_full_ok_simulations]
@@ -112,7 +112,7 @@ Proof
        (map_every assume_tac o CONJUNCTS)
      >- simp[] >>
      drule_all bop_bytestring_selected_code_intervals >> simp[] >> strip_tac >> simp[]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e1) e1 es` by
     (irule body_exprs_full_ok_cons_value >>
      qpat_assum `body_exprs_full_ok cx [e1;e2]` (irule_at Any) >> metis_tac[]) >>
@@ -142,18 +142,19 @@ Resume bop_bytestring_eqne_value_prefix[left_outcome]:
     (drule bodySimTheory.body_inv_module >> simp[bodyInvSplitTheory.module_body_inv_def]) >>
   `expr_body_pre_mods [(NONE,tops)] cenv cx env e1 es` by
     metis_tac[body_inv_expr_body_pre_mods] >>
-  `gas_outcome_full_mods params cenv.ce_modules cx st0
+  `gas_outcome_full_mods F params cenv.ce_modules cx st0
      (bind (eval_expr cx e1) (read_result cx)) (es,s0,G0,tn0)
      (\H res mid G1 tn1 t.
        stmt_state_rel H ctx func cenv cx mid t /\
        ghost_inv_at (DF H) lo d cenv cx mid G1 tn1 t /\ ~t.vs_halted /\
        t.vs_current_bb = sh1.cs_current_bb /\ t.vs_inst_idx = LENGTH sh1.cs_current_insts /\
+       ghost_sites_placed ctx G1 t /\
        alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
        wb_frame cenv es mid sa s0 t /\
        (!fn inst u. frag_reachable ctx func t fn inst u ==> dalloca_fmp_headroom inst u))
      (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r)` by
     (simp[Abbr `params`] >> irule gasOutcomeFullPostPathModsTheory.gas_outcome_full_mods_post_path >>
-     irule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`)
+     irule_at (Pat `gas_outcome_full_mods F _ _ _ _ _ _ _ _`)
        bop_bytestring_selected_child_full_halt >>
      simp[] >> qexistsl_tac [`expr_type e1`, `tops`, `sh1`, `shadow_func`, `shadow_ctx`, `sa`,
        `[(NONE,tops)]`, `h1`, `[]`, `env`, `d`] >>
@@ -167,11 +168,11 @@ Resume bop_bytestring_eqne_value_prefix[left_outcome]:
      drule gas_origin_ptr_path_dalloca_fmp_headroom >> simp[] >> metis_tac[body_inv_no_phi]) >>
   `cenv.ce_modules = [(NONE,tops)]` by metis_tac[bodyInvCodePropsTheory.contract_inv_cenv_modules] >>
   `cx_tops cx = tops` by metis_tac[bodyInvCodePropsTheory.body_inv_main_code] >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` mp_tac >>
   simp[GSYM gas_outcome_full_singleton_def] >> strip_tac >>
   qunabbrev_tac `params` >>
   pure_once_rewrite_tac[REWRITE_RULE [ETA_AX] eval_expr_bop_bind] >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (mp_then Any irule gas_prefix_full_bind) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ _` (mp_then Any irule gas_prefix_full_bind) >>
   simp[storage_trace_frame_bind_all, evaluate_storage_trace_frame,
        storage_trace_frame_read_result, requests_outcomes_frame_bind_all,
        evaluate_requests_outcomes_frame, requests_outcomes_frame_read_result] >>

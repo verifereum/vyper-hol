@@ -234,7 +234,11 @@ Proof
                    match_own_certificate optimize_inefficient_jumps_abort_certificate_mode) >>
        conj_tac >- accept_own_certificate prune_unused_jumpdests_abort_certificate_mode >>
        normalize_own_certificate_goal >>
-       match_own_certificate stack_peephole_abort_certificate_mode) >>
+       qpat_assum `s.as_code = assemble installed ++ vs.vs_data_section` (fn code =>
+         qspecl_then [`installed`, `s`, `vs.vs_data_section`, `vs'.vs_requests`]
+           (ACCEPT_TAC o CONV_RULE (HO_REWR_CONV UNWIND_FORALL_THM2 THENC
+             own_certificate_nf THENC PURE_REWRITE_CONV [code, GSYM CONJ_ASSOC]))
+           (Q.INST [`allow_own` |-> `T`] stack_peephole_abort_certificate_mode))) >>
     drule asm_opt_finalizer_preserves_predicate >>
     disch_then (qspecl_then [`rpolicy`, `prog`, `prog'`] mp_tac) >>
     (impl_tac >- (

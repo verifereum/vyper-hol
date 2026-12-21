@@ -224,7 +224,8 @@ Proof
      strip_tac >> gvs[]) >>
   drule lower_budget_step_fmp_interval >>
   disch_then (qspecl_then [`p.bp_state.vs_initial_fmp`, `c`, `U`, `0`] mp_tac) >>
-  gvs[lower_event_sets_fmp_def, lower_event_allocates_def]
+  gvs[lower_event_sets_fmp_def, lower_event_allocates_def,
+      contractABITheory.ceil32_def, fmpAlignmentTheory.ceil32_div_mul, MULT_COMM]
 QED
 
 Theorem completed_peak_return[local]:
@@ -389,7 +390,8 @@ Proof
      qpat_x_assum `!a. _ ==> ?fn ai pre op sz post. _`
        (qspec_then `a` mp_tac) >> simp[] >> strip_tac >>
      `pair a < LENGTH h /\ lower_event_consumes (EL (pair a) h)` by gvs[] >>
-     drule_all lower_budget_completed_allocation_charge_bound >> simp[]) >>
+     drule_all lower_budget_completed_allocation_charge_bound >>
+     simp[contractABITheory.ceil32_def, fmpAlignmentTheory.ceil32_div_mul, MULT_COMM]) >>
   qabbrev_tac `allocs = FILTER charged (GENLIST I (LENGTH h))` >>
   `LENGTH allocs <= lower_history_count h` by
     (gvs[Abbr `allocs`] >> irule lower_budget_paired_alloc_count >> simp[]) >>
@@ -549,6 +551,11 @@ Proof
     n < LENGTH h /\ EL n h = BudgetStep n p i fuel (OK t) r ==>
     i.inst_opcode <> SETFMP` by
     (fs[EVERY_EL] >> metis_tac[lower_event_sets_fmp_def]) >>
+  `!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
+    ?fn ai pre op sz post.
+      lower_alloc_record h a fn ai pre op sz post /\
+      charge a = contractABI$ceil32 (w2n sz)` by
+    fs[contractABITheory.ceil32_def, fmpAlignmentTheory.ceil32_div_mul, MULT_COMM] >>
   drule_all lower_budget_history_allocation_charge_bound >> strip_tac >>
   `w2n root.bp_state.vs_initial_fmp +
      SUM (MAP charge (FILTER (\a. lower_event_allocates (EL a h))

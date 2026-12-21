@@ -1,6 +1,7 @@
 (* Request-prefix companion to bodyFullExtCallRequestStage. *)
 Theory s1PrefixExtCallRequestStage
 Ancestors
+  ptrDiscipline
   s1PrefixPreds bodyFullExtCallRequestStage s1PrefixDefs
   s1PrefixExtCallGuardedOperands s1PrefixExtCallTargetOutcome s1PrefixExtCallPosList
   s1PrefixExtCallKeywordHead s1PrefixExtCallKeywordList s1PrefixExtCallKeywordBind
@@ -48,6 +49,7 @@ Theorem extcall_request_prefix:
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   return_buf_frame d cenv sa s0 /\
   alloca_history func s0 /\
+  ghost_sites_placed ctx G0 s0 /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s0 /\
     storage_well_formed_on cx es (FST H) /\ ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
@@ -90,12 +92,13 @@ Theorem extcall_request_prefix:
            (abi_static_size cenv.ce_struct_fields
              (if needs_external_call_wrap rt then TupleT [rt] else rt))
            (abi_size_bound cenv.ce_struct_fields
-             (if needs_external_call_wrap rt then TupleT [rt] else rt))) (\hi.
-       comp_ignore_bind
-         (compile_abi_decode_to_buf r.buf_operand (Lit 0w) MLOAD buf hi
-            (type_to_abi_dec_info cenv.ce_struct_fields cenv
-              (if needs_external_call_wrap rt then TupleT [rt] else rt)))
-         (comp_return r.buf_operand)))) sr = (result,sb) /\
+             (if needs_external_call_wrap rt then TupleT [rt] else rt))) (\bound.
+       comp_bind (emit_op ADD [buf;bound]) (\hi.
+         comp_ignore_bind
+           (compile_abi_decode_to_buf r.buf_operand buf MLOAD (Lit 0w) hi
+              (type_to_abi_dec_info cenv.ce_struct_fields cenv
+                (if needs_external_call_wrap rt then TupleT [rt] else rt)))
+           (comp_return r.buf_operand))))) sr = (result,sb) /\
     vv = (if rt = NoneT then StackValue ann result
           else LocatedValue ann (mk_ptr result LocMemory)) /\
     fn_has_code sp sr func /\ fn_has_code sr sb func /\
@@ -115,6 +118,7 @@ Theorem extcall_request_prefix:
         aid < sp.cs_next_id) /\
     alloca_history func t /\ allocas_from lo t /\ lo <= t.vs_alloca_next /\
     s0.vs_alloca_next <= t.vs_alloca_next /\ ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+    ghost_sites_placed ctx G t /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==> ghost_inv_at (DF H) lo d cenv cx ee G tn t) /\
     (!gw g. eval_operand gas t = SOME gw /\
       OPTION_BIND (ext_call_kwarg EKGas opts kws) dest_NumV = SOME g ==> g = w2n gw) /\
@@ -133,7 +137,7 @@ Theorem extcall_request_prefix:
         (?p. def = Var p /\ ptr_covers G tn p t (type_memory_bytes cenv dt)) /\
         (!w. eval_operand def t = SOME w ==>
           w2n w + type_memory_bytes cenv dt <= t.vs_alloca_next))) ==>
-    gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (cx_tops cx) cx st0 (eval_ext_call cx stat skip (fname,ats,rt) opts (v::(vs ++ kws)))
       (ee,t,G,tn) Q (\H res ee gt r. expr_exit res r)) /\
   (!sp sr u result addr value gas buf off len hasdef def dt v vs kws target value_opt
@@ -172,12 +176,13 @@ Theorem extcall_request_prefix:
            (abi_static_size cenv.ce_struct_fields
              (if needs_external_call_wrap rt then TupleT [rt] else rt))
            (abi_size_bound cenv.ce_struct_fields
-             (if needs_external_call_wrap rt then TupleT [rt] else rt))) (\hi.
-       comp_ignore_bind
-         (compile_abi_decode_to_buf r.buf_operand (Lit 0w) MLOAD buf hi
-            (type_to_abi_dec_info cenv.ce_struct_fields cenv
-              (if needs_external_call_wrap rt then TupleT [rt] else rt)))
-         (comp_return r.buf_operand)))) sr = (result,sb) /\
+             (if needs_external_call_wrap rt then TupleT [rt] else rt))) (\bound.
+       comp_bind (emit_op ADD [buf;bound]) (\hi.
+         comp_ignore_bind
+           (compile_abi_decode_to_buf r.buf_operand buf MLOAD (Lit 0w) hi
+              (type_to_abi_dec_info cenv.ce_struct_fields cenv
+                (if needs_external_call_wrap rt then TupleT [rt] else rt)))
+           (comp_return r.buf_operand))))) sr = (result,sb) /\
     vv = (if rt = NoneT then StackValue ann result
           else LocatedValue ann (mk_ptr result LocMemory)) /\
     fn_has_code sp sr func /\ fn_has_code sr sb func /\
@@ -197,6 +202,7 @@ Theorem extcall_request_prefix:
         aid < sp.cs_next_id) /\
     alloca_history func t /\ allocas_from lo t /\ lo <= t.vs_alloca_next /\
     s0.vs_alloca_next <= t.vs_alloca_next /\ ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+    ghost_sites_placed ctx G t /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==> ghost_inv_at (DF H) lo d cenv cx ee G tn t) /\
     (!gw g. eval_operand gas t = SOME gw /\
       OPTION_BIND (ext_call_kwarg EKGas opts kws) dest_NumV = SOME g ==> g = w2n gw) /\
@@ -248,7 +254,10 @@ Proof
      simp[supportedExprTraverseTheory.supported_expr_exists_def,
           supportedExprTraverseTheory.supported_exprs_exists_every, EXISTS_MEM] >>
      disj2_tac >> qexists `e` >> simp[]) >>
-  Cases_on `args` >- gvs[] >> rename1 `addr::tail` >>
+  Cases_on `args`
+  >- (qpat_x_assum `LENGTH [] = 1 + LENGTH ats + LENGTH opts` mp_tac >>
+      simp[NoAsms]) >>
+  rename1 `addr::tail` >>
   drule_all_then
     (qx_choosel_then [`ao`,`av`,`vo`,`go`,`def`,`gas`,`s1`,`s2`,`s3`,`s5`,`result`,
        `shadow_s1`,`shadow_s2`,`shadow_s3`,`s5'`,`shadow_go`,`gas'`,`result'`]
@@ -397,7 +406,7 @@ Resume extcall_request_prefix[keywords]:
        (irule_at Any) >>
      qexistsl [`tops`,`shadow_func`,`env`,`d`] >> asm_rewrite_tac[]) >>
   qsuff_tac `?Qkw.
-    gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (cx_tops cx) cx st0 (eval_exprs cx kw_es) (ee,u,G2,tn2) Qkw
       (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==> !t. r = Halt t ==> allocas_below_fmp t)) /\
@@ -408,13 +417,13 @@ Resume extcall_request_prefix[keywords]:
         (INL kws,ke with gas_obs := tail)) /\
       storage_trace_domain cx st0 ke.storage_trace /\ ke.gas_obs = [] /\
       (!H. valid_horizon cx st0 H ke.storage_trace ==> Qkw H (INL kws) ke G3 tn3 z) ==>
-      gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (cx_tops cx) cx st0 (eval_ext_call cx stat skip (fname,ats,rt) opts (v::(vs ++ kws)))
         (ke,z,G3,tn3) Q (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==> !t. r = Halt t ==> allocas_below_fmp t)) /\
       ?n zg Gg tng.
         (!H. valid_horizon cx st0 H ke.storage_trace ==>
-          gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+          gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
             (z,G3,tn3) (REPLICATE n F) (OK zg,Gg,tng)) /\
         gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           cx st0 (eval_ext_call cx stat skip (fname,ats,rt) opts (v::(vs ++ kws)))
@@ -458,7 +467,10 @@ Resume extcall_request_prefix[keywords]:
            extcall_positional_post F DF lo d ctx func cenv cx env kw_es _ av s1 s2 mid t G1 tn1 H
              (INL vs) ee G2 tn2 u`
            (drule_then (strip_assume_tac o SRULE [bodyFullExtCallPosListTheory.extcall_positional_post_def])) >>
-         gvs[]) >>
+         conj_tac >- first_assum ACCEPT_TAC >>
+         conj_tac >- first_assum ACCEPT_TAC >>
+         qpat_assum `LIST_REL _ (ZIP (TAKE (LENGTH ats) tail,av)) vs`
+           (ACCEPT_TAC o ONCE_REWRITE_RULE [arithmeticTheory.ADD_COMM])) >>
      gen_tac >> disch_tac >>
      qpat_assum `!H. valid_horizon _ _ H ke.storage_trace ==> _`
        (drule_then strip_assume_tac) >> asm_rewrite_tac[])) >>
@@ -531,7 +543,7 @@ Resume extcall_request_prefix[join]:
   irule_at Any (Q.INST [`Q'` |-> `\H res ee G tn t. ee.gas_obs = [] /\ Qkw H res ee G tn t`]
     gas_outcome_full_post_source) >>
   qpat_assum `cx_tops cx = tops` (fn th =>
-    qpat_assum `gas_outcome_full _ _ _ _ _ _ Qkw _`
+    qpat_assum `gas_outcome_full F _ _ _ _ _ _ Qkw _`
       (irule_at Any o REWRITE_RULE [th])) >>
   qexists_tac `Qkw` >> BETA_TAC >>
   conj_tac >- simp[NoAsms] >>
@@ -542,7 +554,8 @@ Resume extcall_request_prefix[join]:
   qx_genl_tac [`kw_marks`,`kw_res`,`ke`,`G3`,`tn3`,`z`] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `valid_horizon cx st0 (storage_trace_horizon ke.storage_trace) ke.storage_trace` by
-    fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
+    (qpat_assum `storage_trace_domain cx st0 ke.storage_trace`
+      (ACCEPT_TAC o REWRITE_RULE [vyperStorageFootprintTheory.storage_trace_domain_def])) >>
   qpat_assum `!H. valid_horizon _ _ H ke.storage_trace ==> _`
     (drule_then strip_assume_tac) >>
   qpat_assum `!H res ke G tn z. Qkw H res ke G tn z ==> ?kws. res = INL kws`

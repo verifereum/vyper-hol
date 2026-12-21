@@ -36,7 +36,7 @@ Ancestors
   staticAbortDefs codegenStaticAbort o1PipelineMemoryLoweredAbort runtimeLabelEntry
   staticAbortAsmOptCorrect codegenStaticAbortAsmOpt
   runtimeSymSrcPackageTransport[qualified] codegenAsmOpt codegenAsmOptRevert codegenEntryRel asmFrameRel
-  o1CodeEndOffset o1PipelineCompose o1StaticPipelineCorrect
+  o1PipelineCompose o1StaticPipelineCorrect
   staticShadowDefs staticShadowRun staticShadowO1State runtimeLabelReadiness
   codegenSymRel codegenRel frameRel asmOptNonemptyFinalizer
   stepWriteFootprint contextRawReachable contextPlanLayoutProps
@@ -51,6 +51,7 @@ Ancestors
   ownSymSrcUnit codegenLabelDisciplined fnPlanPlaceRevertPostamble
   codegenSymOwnRel callDynamicMemory[qualified,ignore_grammar]
   stackPlanGen[qualified,ignore_grammar]
+  createExcuseOutcome requestCutGasCount[qualified,ignore_grammar]
 
 
 (* =====================================================================
@@ -783,40 +784,25 @@ Proof
   metis_tac[external_call_result_rel_frame]
 QED
 
-(* An ExHalt source run needs only the coarse exceptional S7 observation:
-   simulation preserves the abort shape, not necessarily the abort tag. *)
+(* Compose a source ExHalt run with an exceptional EVM frame outcome. *)
 Theorem call_at_horizon_static_abort_composition:
+  !vs ctx fuel gs am ret tx tops es' r es.
   run_call es = SOME (r,es') /\ ~frame_resource_starved es r es' /\
   external_return_type tops tx.function_name = ret /\
   external_call_result_rel
     (storage_trace_horizon
-      (source_storage_trace am tx (MAP SND (call_trace es)) gs))
-    tops ret tx (call_external (SOME (MAP SND (call_trace es))) gs am tx)
+       (source_storage_trace am tx (MAP SND (call_trace es)) gs)) tops ret tx
+    (call_external (SOME (MAP SND (call_trace es))) gs am tx)
     (run_context fuel ctx vs) /\
-  ctx_sim
-    (external_call_dead
-      (storage_trace_horizon
-        (source_storage_trace am tx (MAP SND (call_trace es)) gs))
-      tx (call_external (SOME (MAP SND (call_trace es))) gs am tx))
-    ctx ctx' vs vs' /\
+  (?exc out lgs. frame_outcome es r es' (SOME exc) out lgs) /\
   (!n. terminates (run_context n ctx vs) ==>
-    ?u. run_context n ctx vs = Abort ExHalt_abort u) /\
-  (!n a u. run_context n ctx' vs' = Abort a u ==>
-    ?r' es''. run_call es = SOME (r',es'') /\
-      (frame_resource_starved es r' es'' \/
-       ?exc out lgs. frame_outcome es r' es'' (SOME exc) out lgs)) ==>
+       ?u. run_context n ctx vs = Abort ExHalt_abort u) ==>
   call_result_rel_at gs tops am tx es r es'
 Proof
   rpt strip_tac >>
   drule external_call_result_rel_terminates >> strip_tac >>
   qpat_x_assum `!n. terminates _ ==> _` (qspec_then `fuel` mp_tac) >>
   simp[] >> strip_tac >>
-  qpat_x_assum `ctx_sim _ _ _ _ _` mp_tac >>
-  simp[ctx_sim_def] >> disch_then drule >> strip_tac >>
-  `?a u'. run_context fuel' ctx' vs' = Abort a u'` by
-    (Cases_on `run_context fuel' ctx' vs'` >> gvs[dead_result_rel_def]) >>
-  qpat_x_assum `!n a u. _` (qspecl_then [`fuel'`, `a`, `u'`] mp_tac) >>
-  simp[] >> strip_tac >> gvs[] >>
   qmatch_asmsub_abbrev_tac `external_call_result_rel _ _ _ _ src _` >>
   PairCases_on `src` >> gvs[call_result_rel_at_def] >>
   Cases_on `src0` >> gvs[external_call_result_rel_def] >>
@@ -840,10 +826,10 @@ Theorem selected_raw_memory:
   fn_entry_label fn = SOME "__entry" /\
   (!n. mem_safe_blocks n unit.cu_context fn
     (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>)) /\
-  (!n. ptr_safe_blocks D 0 n unit.cu_context fn [] FEMPTY entry_taint
+  (!n. ptr_safe_blocks F D 0 n unit.cu_context fn [] FEMPTY entry_taint
     (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>)) ==>
   raw_unit_memory_ok unit.cu_context vs /\
-  ptr_discipline 0 unit.cu_context vs /\ taint_within D unit.cu_context vs /\
+  ptr_discipline F 0 unit.cu_context vs /\ taint_within F D unit.cu_context vs /\
   mem_inv dload_offset_ok unit.cu_context vs /\
   mem_inv dload_headroom_ok unit.cu_context vs /\
   mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
@@ -852,7 +838,7 @@ Theorem selected_raw_memory:
 Proof
   strip_tac >>
   `raw_unit_memory_ok unit.cu_context vs /\
-    ptr_discipline 0 unit.cu_context vs /\ taint_within D unit.cu_context vs` by
+    ptr_discipline F 0 unit.cu_context vs /\ taint_within F D unit.cu_context vs` by
     (Cases_on `ctx_has_dalloca unit.cu_context` >> gvs[]
      >- (drule lower_vyper_runtime_unit_context_entry >> strip_tac >>
          `fn' = fn` by
@@ -861,7 +847,7 @@ Proof
                 `lookup_function "__entry" unit.cu_context.ctx_functions = SOME fn'`
                 (mp_tac o REWRITE_RULE [entry])) >> simp[]) >>
          qpat_x_assum `fn' = fn` SUBST_ALL_TAC >>
-         `ptr_discipline 0 unit.cu_context vs /\ taint_within D unit.cu_context vs` by
+         `ptr_discipline F 0 unit.cu_context vs /\ taint_within F D unit.cu_context vs` by
            (match_mp_tac (Q.SPECL [`tops`, `rp`, `unit`, `vs`, `fn`, `"__entry"`, `D`]
               lower_vyper_runtime_unit_ptr_taint) >> simp[]) >>
          `!f inst s. raw_reachable vs unit.cu_context f inst s ==>
@@ -1067,8 +1053,8 @@ Theorem vyper_call_correct_at_marks_own:
     (!H:(bool # bytes32 # type_value) list # num list.
        (?fr. terminates (run_context fr unit.cu_context vs)) /\
        raw_unit_memory_ok unit.cu_context vs /\
-       ptr_discipline 0 unit.cu_context vs /\
-       taint_within
+       ptr_discipline F 0 unit.cu_context vs /\
+       taint_within F
          (cx_dead H (initial_evaluation_context am.sources am.layouts txp NONE))
          unit.cu_context vs /\
        mem_inv dload_offset_ok unit.cu_context vs /\
@@ -1076,7 +1062,7 @@ Theorem vyper_call_correct_at_marks_own:
        mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
          s.vs_code = vs.vs_code /\ s.vs_data_section = vs.vs_data_section)
          unit.cu_context vs ==>
-       ctx_sim
+       (ctx_sim
          (cx_dead H (initial_evaluation_context am.sources am.layouts txp NONE))
          unit.cu_context out.po_unit.cu_context vs
          vs0 /\
@@ -1095,7 +1081,10 @@ Theorem vyper_call_correct_at_marks_own:
                      lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s)
              out.po_unit.cu_context vs0) /\
          !fuel. terminates (run_context fuel unit.cu_context vs) ==>
-                ?u. run_context fuel unit.cu_context vs = Abort ExHalt_abort u))) /\
+                ?u. run_context fuel unit.cu_context vs = Abort ExHalt_abort u))) \/
+      ((!fuel. terminates (run_context fuel unit.cu_context vs) ==>
+          ?u. run_context fuel unit.cu_context vs = Abort ExHalt_abort u) /\
+        ?r' es''. run_call es = SOME (r',es'') /\ ?exc rdata lgs. frame_outcome es r' es'' (SOME exc) rdata lgs)) /\
     source_unit_execution_correct_at marks tops ret am txp unit vs
     ==>
     ?r es'.
@@ -1175,10 +1164,10 @@ Proof
   qpat_x_assum `!H. valid_horizon _ _ H _ ==> _`
     (qspec_then `storage_trace_horizon obs` mp_tac) >>
   impl_tac >- gvs[] >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `ptr_safe_blocks D` >>
+  qmatch_asmsub_abbrev_tac `ptr_safe_blocks F D` >>
   `w2n vs.vs_initial_fmp <= w2n vs.vs_fmp` by simp[] >>
   `raw_unit_memory_ok unit.cu_context vs /\
-   ptr_discipline 0 unit.cu_context vs /\ taint_within D unit.cu_context vs /\
+   ptr_discipline F 0 unit.cu_context vs /\ taint_within F D unit.cu_context vs /\
    mem_inv dload_offset_ok unit.cu_context vs /\
    mem_inv dload_headroom_ok unit.cu_context vs /\
    mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
@@ -1190,7 +1179,11 @@ Proof
        (disch_tac >> first_assum ACCEPT_TAC >> NO_TAC),
        (qexistsl_tac [`am`, `rpolicy`, `tops`, `txp`] >> simp[] >> NO_TAC)]) >>
   Q.SUBGOAL_THEN
-  `ctx_sim D unit.cu_context out.po_unit.cu_context vs vs0 /\
+  `(ctx_sim D unit.cu_context out.po_unit.cu_context vs vs0 /\
+   (!fuel fuel' post tpost.
+      run_context fuel unit.cu_context vs = Abort Revert_abort post /\
+      run_context fuel' out.po_unit.cu_context vs0 = Abort Revert_abort tpost ==>
+      tpost.vs_returndata = post.vs_returndata) /\
    (fin = asm_opt_finalizer ==>
       code_end_offset_ok (\ctx fn inst s. raw_reachable vs0 ctx fn inst s /\
                           ~in_static_abort_prefix fn s) out.po_unit.cu_context) /\
@@ -1202,13 +1195,29 @@ Proof
                  lowered_mem_fact eom ctx fn inst s)
          out.po_unit.cu_context vs0) /\
      !n. terminates (run_context n unit.cu_context vs) ==>
-       ?u. run_context n unit.cu_context vs = Abort ExHalt_abort u))`
-    (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac assume_tac))
+       ?u. run_context n unit.cu_context vs = Abort ExHalt_abort u))) \/
+   ((!n. terminates (run_context n unit.cu_context vs) ==>
+      ?u. run_context n unit.cu_context vs = Abort ExHalt_abort u) /\
+    ?r' es''. run_call es = SOME (r',es'') /\
+             ?exc rdata lgs. frame_outcome es r' es'' (SOME exc) rdata lgs)`
+    (DISJ_CASES_THEN (map_every assume_tac o CONJUNCTS) o
+      ONCE_REWRITE_RULE [DISJ_COMM])
   >-
     (fs[Abbr `D`] >>
      qpat_x_assum `!H. _ ==> _` (qspec_then `storage_trace_horizon obs` mp_tac) >>
      impl_tac >- (gvs[] >> metis_tac[]) >>
-     simp[lowered_mem_fact_def]) >>
+     disch_then (DISJ_CASES_THEN2
+       (fn th =>
+          disj1_tac >> assume_tac th >> gvs[lowered_mem_fact_def] >>
+          first_assum ACCEPT_TAC)
+       (fn th => disj2_tac >> ACCEPT_TAC th)))
+  >- (qpat_x_assum `?r' es''. run_call es = SOME (r',es'') /\ _`
+        strip_assume_tac >>
+      mp_tac (Q.INST
+        [`ctx` |-> `unit.cu_context`, `tx` |-> `txp`,
+         `gs` |-> `gas_explicit marks vs.vs_gas_readings ++ tail`]
+        (SPEC_ALL call_at_horizon_static_abort_composition)) >>
+      impl_tac >- (gvs[] >> metis_tac[]) >> gvs[]) >>
   `vs0.vs_initial_fmp = n2w cplan.cp_initial_fmp` by
     fs[opt_entry_state_own_def, entry_venom_state_def] >>
   qspec_then `tops` mp_tac
@@ -1278,11 +1287,25 @@ Proof
                   (strip_assume_tac o UNDISCH) >>
                 simp[] >> first_assum ACCEPT_TAC]) >>
      disch_then ACCEPT_TAC) >>
+  `?exc out lgs. frame_outcome es r es' (SOME exc) out lgs` by
+    (qpat_assum `!n. terminates (run_context n unit.cu_context vs) ==> _`
+       (qspec_then `fuel` mp_tac) >>
+     impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
+     qpat_assum `ctx_sim D unit.cu_context out.po_unit.cu_context vs vs0`
+       (mp_tac o Q.SPEC `fuel` o PURE_REWRITE_RULE [ctx_sim_def]) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     disch_then (qx_choose_then `frame_fuel` assume_tac) >>
+     Q.SUBGOAL_THEN `?a u. run_context frame_fuel out.po_unit.cu_context vs0 = Abort a u`
+       (qx_choosel_then [`abort_tag`, `abort_state`] assume_tac)
+     >- (Cases_on `run_context frame_fuel out.po_unit.cu_context vs0` >>
+         gvs[dead_result_rel_def]) >>
+     qpat_assum `!n a u. run_context n out.po_unit.cu_context vs0 = Abort a u ==> _`
+       (qspecl_then [`frame_fuel`, `abort_tag`, `abort_state`] mp_tac) >>
+     simp[] >> strip_tac >> gvs[]) >>
   mp_tac (Q.INST
-    [`ctx` |-> `unit.cu_context`, `ctx'` |-> `out.po_unit.cu_context`,
-     `vs'` |-> `vs0`, `tx` |-> `txp`,
+    [`ctx` |-> `unit.cu_context`, `tx` |-> `txp`,
      `gs` |-> `gas_explicit marks vs.vs_gas_readings ++ tail`]
-    call_at_horizon_static_abort_composition) >>
+    (SPEC_ALL call_at_horizon_static_abort_composition)) >>
   impl_tac
   >- (gvs[Abbr `D`, cx_dead_def, external_call_dead_def,
           initial_evaluation_context_def] >> metis_tac[]) >> gvs[]
@@ -1346,9 +1369,9 @@ Proof
   `phi_prefix_length bb.bb_instructions = 0` by
     (irule lower_vyper_runtime_unit_block_phi >> metis_tac[]) >>
   all_tac
-  >~ [`gas_origin_ptr_focus _ _ _ _`]
+  >~ [`gas_origin_ptr_focus F _ _ _ _`]
   >- suspend "focus"
-  >~ [`gas_origin_ptr_focus _ _ _ _`]
+  >~ [`gas_origin_ptr_focus F _ _ _ _`]
   >- suspend "focus"
   >> suspend "exit"
 QED
@@ -1382,9 +1405,9 @@ Resume call_certificate_raw_entry_boundary[exit]:
   qpat_x_assum `!H. valid_horizon _ _ H _ ==> _`
     (qspec_then `storage_trace_horizon obs` mp_tac) >>
   simp[] >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `ptr_safe_blocks D` >>
+  qmatch_asmsub_abbrev_tac `ptr_safe_blocks F D` >>
   `raw_unit_memory_ok unit.cu_context vs /\
-   ptr_discipline 0 unit.cu_context vs /\ taint_within D unit.cu_context vs /\
+   ptr_discipline F 0 unit.cu_context vs /\ taint_within F D unit.cu_context vs /\
    mem_inv dload_offset_ok unit.cu_context vs /\
    mem_inv dload_headroom_ok unit.cu_context vs /\
    mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
@@ -1415,8 +1438,8 @@ Finalise call_certificate_raw_entry_boundary
 
 Theorem call_focus_callback_inputs:
   lower_vyper_runtime_unit tops rpolicy = SOME unit /\ o1_source_unit_ok unit /\
-  raw_unit_memory_ok unit.cu_context vs /\ ptr_discipline 0 unit.cu_context vs /\
-  taint_within (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE))
+  raw_unit_memory_ok unit.cu_context vs /\ ptr_discipline F 0 unit.cu_context vs /\
+  taint_within F (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE))
     unit.cu_context vs /\
   mem_inv dload_offset_ok unit.cu_context vs /\
   mem_inv dload_headroom_ok unit.cu_context vs ==>
@@ -1579,8 +1602,8 @@ Theorem call_pipeline_gas_link:
            (!H:(bool # bytes32 # type_value) list # num list.
               (?fr. terminates (run_context fr unit.cu_context vs)) /\
               raw_unit_memory_ok unit.cu_context vs /\
-              ptr_discipline 0 unit.cu_context vs /\
-              taint_within
+              ptr_discipline F 0 unit.cu_context vs /\
+              taint_within F
                 (cx_dead H (initial_evaluation_context am.sources am.layouts txp NONE))
                 unit.cu_context vs /\
               mem_inv dload_offset_ok unit.cu_context vs /\
@@ -1588,7 +1611,7 @@ Theorem call_pipeline_gas_link:
               mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
                 s.vs_code = vs.vs_code /\ s.vs_data_section = vs.vs_data_section)
                 unit.cu_context vs ==>
-              ctx_sim
+              (ctx_sim
                 (cx_dead H (initial_evaluation_context am.sources am.layouts txp NONE))
                 unit.cu_context out.po_unit.cu_context vs
                 vs0 /\
@@ -1607,7 +1630,10 @@ Theorem call_pipeline_gas_link:
                             lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s)
                     out.po_unit.cu_context vs0) /\
                 !fuel. terminates (run_context fuel unit.cu_context vs) ==>
-                       ?u. run_context fuel unit.cu_context vs = Abort ExHalt_abort u))) /\
+                       ?u. run_context fuel unit.cu_context vs = Abort ExHalt_abort u))) \/
+             ((!fuel. terminates (run_context fuel unit.cu_context vs) ==>
+                 ?u. run_context fuel unit.cu_context vs = Abort ExHalt_abort u) /\
+               ?exc rdata lgs. frame_outcome es r es' (SOME exc) rdata lgs)) /\
            source_unit_execution_correct_at marks tops ret am txp unit vs)
 Proof
   rpt gen_tac >> strip_tac >>
@@ -1636,8 +1662,7 @@ Proof
         CONJUNCT1 o Q.SPEC `[]`) >>
      disch_then (qx_choosel_then [ `cf`, `shadow_cf` ] strip_assume_tac) >>
      `cf = func` by fs[] >> fs[]) >>
-  `fin = asm_opt_finalizer ==>
-    label_flow_own_ok unit.cu_context /\
+  `label_flow_own_ok unit.cu_context /\
     (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
                ~MEM (Label "code_end") inst.inst_operands) /\
     EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
@@ -1647,8 +1672,7 @@ Proof
                 MEM (Label "runtime_begin") inst.inst_operands) ==>
      EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment) /\
     LENGTH vs0.vs_data_section < dimword (:256) DIV 2` by
-    (disch_tac >>
-     mp_tac (Q.SPECL [`tops`, `rpolicy`, `unit`] lower_vyper_runtime_unit_sym_src_ok_own) >>
+    (mp_tac (Q.SPECL [`tops`, `rpolicy`, `unit`] lower_vyper_runtime_unit_sym_src_ok_own) >>
      impl_tac >- fs[] >> strip_tac >>
      asm_rewrite_tac[] >>
      metis_tac[data_section_length_bound]) >>
@@ -1716,17 +1740,36 @@ Proof
           qexists_tac `fuel` >> first_assum ACCEPT_TAC) >>
       conj_tac >- first_assum ACCEPT_TAC >>
       conj_tac >- first_assum ACCEPT_TAC >>
-      disch_tac >>
       `vs.vs_code = vs0.vs_code /\ vs.vs_data_section = vs0.vs_data_section` by
         simp[Abbr `vs`] >>
       qpat_assum `vs.vs_code = _` (fn code =>
         qpat_assum `vs.vs_data_section = _` (fn data =>
           qpat_assum `mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\ _) _ vs`
             (ACCEPT_TAC o REWRITE_RULE [code, data])))) >>
-  disch_then (CONJUNCTS_THEN2 assume_tac
-    (CONJUNCTS_THEN2 assume_tac
-      (CONJUNCTS_THEN2 (K ALL_TAC) (CONJUNCTS_THEN2 assume_tac assume_tac)))) >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
+  disch_then (DISJ_CASES_THEN2 ASSUME_TAC
+    (CONJUNCTS_THEN2
+      (qx_choosel_then [`eom`, `q0`, `evs`, `qs`, `qlast`, `j0`, `stk0`,
+        `PG0`, `G0`, `tn0`, `fn0`, `inst0`, `s0`, `oms0`, `om0`, `hs0`, `h0`]
+        (map_every assume_tac o CONJUNCTS)) ASSUME_TAC))
+  >- (disj1_tac >>
+      qpat_x_assum `ctx_sim _ _ _ _ _ /\ _`
+        (CONJUNCTS_THEN2 assume_tac
+          (CONJUNCTS_THEN2 assume_tac
+            (CONJUNCTS_THEN2 (K ALL_TAC) (CONJUNCTS_THEN2 assume_tac assume_tac)))) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disj2_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_assum `?pad. create_halt_exempt _ _ _` (fn window =>
+    qspecl_then [`es'`, `r`, `fin`, `es`, `rpolicy`,
+      `h0`, `hs0`, `om0`, `oms0`, `inst0`, `fn0`, `tn0`, `G0`, `PG0`, `stk0`,
+      `qlast`, `evs`, `eom`, `s0`, `qs`, `q0`, `j0`, `prog'`, `prog`, `vs0`,
+      `cplan`, `unit`, `out`]
+      (match_mp_tac o BETA_RULE o C HO_MATCH_MP window)
+      call_create_window_frame_outcome) >>
+  rpt conj_tac >> asm_rewrite_tac[] >>
+  rpt gen_tac >> strip_tac >>
+  qpat_assum `!i stk PG G tn fn inst s oms om hs h. _ ==>
+      lowered_mem_fact _ _ fn inst s /\ _`
+    (drule_all_then (ACCEPT_TAC o CONJUNCT1))
 QED
 
 (* Where the frame is not starved and the gas link holds, the call result
@@ -1763,8 +1806,8 @@ Theorem vyper_call_correct_from_gas_link:
             (!H:(bool # bytes32 # type_value) list # num list.
                (?fr. terminates (run_context fr unit.cu_context vs)) /\
                raw_unit_memory_ok unit.cu_context vs /\
-               ptr_discipline 0 unit.cu_context vs /\
-               taint_within
+               ptr_discipline F 0 unit.cu_context vs /\
+               taint_within F
                  (cx_dead H (initial_evaluation_context am.sources am.layouts txp NONE))
                  unit.cu_context vs /\
                mem_inv dload_offset_ok unit.cu_context vs /\
@@ -1772,7 +1815,7 @@ Theorem vyper_call_correct_from_gas_link:
                mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
                  s.vs_code = vs.vs_code /\ s.vs_data_section = vs.vs_data_section)
                  unit.cu_context vs ==>
-               ctx_sim
+               (ctx_sim
                  (cx_dead H (initial_evaluation_context am.sources am.layouts txp NONE))
                  unit.cu_context out.po_unit.cu_context vs
                  vs0 /\
@@ -1791,7 +1834,10 @@ Theorem vyper_call_correct_from_gas_link:
                              lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s)
                      out.po_unit.cu_context vs0) /\
                  !fuel. terminates (run_context fuel unit.cu_context vs) ==>
-                        ?u. run_context fuel unit.cu_context vs = Abort ExHalt_abort u))) /\
+                        ?u. run_context fuel unit.cu_context vs = Abort ExHalt_abort u))) \/
+              ((!fuel. terminates (run_context fuel unit.cu_context vs) ==>
+                  ?u. run_context fuel unit.cu_context vs = Abort ExHalt_abort u) /\
+                ?exc rdata lgs. frame_outcome es r es' (SOME exc) rdata lgs)) /\
             source_unit_execution_correct_at marks tops ret am txp unit vs))
     ==>
     frame_resource_starved es r es' \/
@@ -2073,7 +2119,7 @@ Theorem raw_variant_revert_facts_fmp:
         32 * ctx_dload_count unit.cu_context <= w2n fmp) /\
     code_layout_valid vs /\ raw_variant fmp vi vs ==>
     raw_unit_memory_ok unit.cu_context vi /\
-    ptr_discipline 0 unit.cu_context vi /\
+    ptr_discipline F 0 unit.cu_context vi /\
     mem_inv dload_offset_ok unit.cu_context vi /\
     mem_inv dload_headroom_ok unit.cu_context vi /\
     mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
@@ -2102,8 +2148,8 @@ Proof
      simp[] >> metis_tac[fragExecTheory.exit_result_def]) >>
   qabbrev_tac `D0 = <| d_stor := K (K UNIV); d_trans := K (K UNIV);
                        d_imm := K UNIV; d_ret := K UNIV |>` >>
-  `raw_unit_memory_ok unit.cu_context vi /\ ptr_discipline 0 unit.cu_context vi /\
-   taint_within D0 unit.cu_context vi /\
+  `raw_unit_memory_ok unit.cu_context vi /\ ptr_discipline F 0 unit.cu_context vi /\
+   taint_within F D0 unit.cu_context vi /\
    mem_inv dload_offset_ok unit.cu_context vi /\
    mem_inv dload_headroom_ok unit.cu_context vi /\
    mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
@@ -2127,7 +2173,7 @@ Theorem o1_pipeline_reverts_empty_from_raw:
     fmp_variant_room (SOME fmp) out.po_unit.cu_context vs /\
     (!vi. raw_variant fmp vi vs ==>
       raw_unit_memory_ok unit.cu_context vi /\
-      ptr_discipline 0 unit.cu_context vi /\
+      ptr_discipline F 0 unit.cu_context vi /\
       mem_inv dload_offset_ok unit.cu_context vi /\
       mem_inv dload_headroom_ok unit.cu_context vi /\
       ?n s. run_context n unit.cu_context vi = Abort Revert_abort s /\
@@ -2136,32 +2182,21 @@ Theorem o1_pipeline_reverts_empty_from_raw:
     post.vs_returndata = []
 Proof
   rpt gen_tac >> strip_tac >>
-  `run_venom_pipeline (K T) (K T) (K T) rpolicy o1_pipeline_spec unit =
-      SOME out` by fs[o1PipelineCorrectTheory.o1_pipeline_def] >>
-  drule_all o1_pipeline_sim_revert_empty >> strip_tac >>
   qabbrev_tac `D = <|d_stor := K (K UNIV); d_trans := K (K UNIV);
                     d_imm := K UNIV; d_ret := K UNIV|>` >>
   `dead_wf D` by simp[Abbr `D`, dead_wf_def] >>
-  qpat_x_assum `!D fmp vs_out. _` (qspecl_then [`D`, `fmp`, `vs`] mp_tac) >>
-  impl_tac >- asm_rewrite_tac[] >>
+  qspecl_then [`0`, `rpolicy`, `unit`, `out`, `vs`, `fmp`]
+    mp_tac run_venom_pipeline_fuel >>
+  impl_tac >- fs[o1_run_state_ok_def] >>
   disch_then (qx_choose_then `vi` strip_assume_tac) >>
   qpat_assum `!vi. raw_variant fmp vi vs ==> _` (drule_then strip_assume_tac) >>
   rename1 `run_context raw_fuel unit.cu_context vi = Abort Revert_abort raw_post` >>
-  `mem_inv raw_mem_ok unit.cu_context vi` by
-    (PURE_REWRITE_TAC [mem_inv_def, raw_mem_ok_def] >>
-     qpat_assum `raw_unit_memory_ok _ vi`
-       (ACCEPT_TAC o PURE_REWRITE_RULE [raw_unit_memory_ok_def])) >>
-  `fmp_free_ctx unit.cu_context` by (irule source_fmp_free >> asm_rewrite_tac[]) >>
-  `o1_src_inv D unit.cu_context vi` by
-    (simp[o1_src_inv_def, Abbr `D`, taint_within_def] >>
-     qexists_tac `0` >> asm_rewrite_tac[]) >>
-  `o1_pre_walk_inv D unit.cu_context vi` by
-    (irule o1_source_pre_walk_inv >> asm_rewrite_tac[]) >>
-  qpat_x_assum `_ ==> ctx_sim_fuel _ D _ _ vi vs /\ _` mp_tac >>
-  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
-  qpat_x_assum `!raw_fuel raw_post. _ ==> ?tpost. _`
-    (qspecl_then [`raw_fuel`, `raw_post`] mp_tac) >>
-  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  `taint_within F D unit.cu_context vi` by simp[Abbr `D`, taint_within_def] >>
+  qpat_x_assum `!D. dead_wf D ==> _` (qspec_then `D` mp_tac) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then (qspecl_then [`raw_fuel`, `raw_post`] mp_tac o CONJUNCT1 o CONJUNCT2) >>
+  asm_rewrite_tac[] >> strip_tac >>
   metis_tac[o1PassLiftTheory.run_context_revert_unique]
 QED
 
@@ -2392,7 +2427,7 @@ Proof
     metis_tac[lower_vyper_runtime_unit_no_runtime_begin] >>
   `!vi. raw_variant fmp vi vs ==>
      raw_unit_memory_ok unit.cu_context vi /\
-     ptr_discipline 0 unit.cu_context vi /\
+     ptr_discipline F 0 unit.cu_context vi /\
      mem_inv dload_offset_ok unit.cu_context vi /\
      mem_inv dload_headroom_ok unit.cu_context vi /\
      mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
@@ -2409,7 +2444,7 @@ Proof
        mp_tac o1_pipeline_code_end_offset_ok_static_abort >>
      impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
      disch_then (qx_choose_then `vcode` strip_assume_tac) >>
-     `taint_within D0 unit.cu_context vcode` by
+     `taint_within F D0 unit.cu_context vcode` by
        simp[Abbr `D0`, taint_within_def] >>
      qpat_assum `!vi. raw_variant _ vi vs ==> _`
        (qspec_then `vcode` (drule_then strip_assume_tac)) >>
@@ -2420,22 +2455,22 @@ Proof
      qpat_x_assum `!fuel. terminates (run_context fuel unit.cu_context vcode) ==> _`
        (qspec_then `fuel` mp_tac) >> simp[terminates_def]) >>
   qspecl_then [`D0`, `0`, `rpolicy`, `unit`, `out`, `vs`, `fmp`]
-    mp_tac run_venom_pipeline_correct_static_abort >>
-  impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+    mp_tac run_venom_pipeline_correct >>
+  impl_tac >- asm_rewrite_tac[] >>
   disch_then (qx_choose_then `vs_in` strip_assume_tac) >>
   qpat_assum `!vi. raw_variant _ vi vs ==> _`
     (qspec_then `vs_in` (drule_then strip_assume_tac)) >>
   rename1 `run_context fuel unit.cu_context vs_in = Abort Revert_abort s` >>
-  `taint_within D0 unit.cu_context vs_in` by
+  `taint_within F D0 unit.cu_context vs_in` by
     simp[Abbr `D0`, taint_within_def] >>
   qpat_x_assum `raw_unit_memory_ok _ vs_in /\ _ ==> _` mp_tac >>
   impl_tac >- metis_tac[] >>
-  disch_then (CONJUNCTS_THEN2 assume_tac
-    (CONJUNCTS_THEN2 assume_tac assume_tac)) >>
+  disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
   `terminates (run_context fuel unit.cu_context vs_in)` by
     simp[terminates_def] >>
   `o1_lowered_inv out.po_unit.cu_context vs` by
-    (qpat_x_assum `o1_lowered_inv _ _ \/ _` strip_assume_tac >> simp[] >>
+    (qpat_x_assum `o1_lowered_inv _ _ \/ _`
+       (DISJ_CASES_THEN2 ACCEPT_TAC (DISJ_CASES_THEN (assume_tac o CONJUNCT2))) >>
      first_x_assum (qspec_then `fuel` mp_tac) >> simp[]) >>
   qpat_x_assum `ctx_sim _ _ _ _ _` mp_tac >>
   simp[ctx_sim_def] >> disch_then drule >> strip_tac >>

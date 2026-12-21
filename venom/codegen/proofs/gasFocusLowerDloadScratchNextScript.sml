@@ -49,7 +49,8 @@ Proof
   simp[o1_safe_upto_def, o1_ptr_safe_upto_def] >> strip_tac >>
   `taint_ok fn tn inst s` by
     (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+      inst.inst_opcode <> NOP` by
        fs[decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >>
      drule_all_then strip_assume_tac o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
@@ -215,9 +216,9 @@ Resume ld_focus_dload_scratch_next[successor]:
   `?Y. ld_envelope f.lf_supply fn g.lf_src g.lf_src.vs_inst_idx Y
          g.lf_tgt.vs_inst_idx` by
     (drule_all ld_envelope_source_next >> asm_rewrite_tac[]) >>
-  `frame_reachable vs C stk PG (step_prov PG G inst ss)
+  `frame_reachable F vs C stk PG (step_prov PG G inst ss)
       (step_taint inst s ss tn) fn next g.lf_src` by
-    (asm_rewrite_tac[] >> irule frame_reachable_next >> metis_tac[]) >>
+    (asm_rewrite_tac[] >> irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_next)) >> metis_tac[]) >>
   `g.lf_src.vs_current_bb = g.lf_tgt.vs_current_bb /\
    g.lf_src.vs_prev_bb = g.lf_tgt.vs_prev_bb` by
     (drule ld_sync_control >> simp[] >> metis_tac[]) >>

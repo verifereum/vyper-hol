@@ -76,7 +76,7 @@ Proof
     metis_tac[occ_frame_reachable_projection, frameRawProjectionTheory.frame_reachable_raw] >>
   `opaque_use_ok s.rc_fn` by metis_tac[inl_fit_reachable_fn_shape] >>
   `taint_ok s.rc_fn s.rc_taint s.rc_inst s.rc_state` by
-    (`frame_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint
+    (`frame_reachable F vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint
          s.rc_fn s.rc_inst s.rc_state` by
        metis_tac[inl_reach_guarded_def, guarded_frame_reachable_plain] >>
      drule inliner_nonwindow_checked_reach >>

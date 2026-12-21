@@ -39,6 +39,7 @@ Theorem raw_call_forced_args_full:
   (!z sz. cenv.ce_return_buf = SOME (PtrVar (Var z) sz) ==> not_fresh_at sa z) /\
   (!z sz. cenv.ce_return_pc = SOME (PtrVar (Var z) sz) ==> not_fresh_at sa z) /\
   return_buf_frame dframe cenv sa s0 /\ alloca_history func s0 /\
+  ghost_sites_placed ctx G0 s0 /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
   (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
@@ -64,6 +65,7 @@ Theorem raw_call_forced_args_full:
       expr_store_bound cx (post_value_type cenv a) av addr tA /\
       tA.vs_current_bb = s1.cs_current_bb /\
       tA.vs_inst_idx = LENGTH s1.cs_current_insts /\ alloca_history func tA /\
+      ghost_sites_placed ctx GA tA /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp tA) /\
       s0.vs_alloca_next <= tA.vs_alloca_next /\
       ghost_inv_at (DF H) lo dframe cenv cx esA GA tnA tA /\
@@ -75,6 +77,7 @@ Theorem raw_call_forced_args_full:
       expr_store_bound cx (post_value_type cenv d) (BytesV bs) data tD /\
       tD.vs_current_bb = s2.cs_current_bb /\
       tD.vs_inst_idx = LENGTH s2.cs_current_insts /\ alloca_history func tD /\
+      ghost_sites_placed ctx GD tD /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp tD) /\
       tA.vs_alloca_next <= tD.vs_alloca_next /\
       ghost_inv_at (DF H) lo dframe cenv cx esD GD tnD tD /\
@@ -82,9 +85,9 @@ Theorem raw_call_forced_args_full:
       (~is_word_type (post_value_type cenv d) ==> ptr_buf_ok cenv d data GD tD) /\
       ghost_kept_at lo cenv esA s1 GA tnA tA GD tnD /\
       ctor_immutable_kept lo (expr_accesses cenv.ce_modules d) cenv cx tA tnA tD tnD /\ ~tD.vs_halted) ==>
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (k av (BytesV bs)) (esD,tD,GD,tnD) Q R) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0
     (bind (bind (eval_expr cx a) (read_result cx))
       (\av. bind (bind (eval_expr cx d) (read_result cx)) (k av)))
@@ -97,15 +100,15 @@ Proof
      simp[] >> metis_tac[exprBodyPrePropsTheory.expr_body_pre_mods_inv]) >>
   qpat_assum `body_exprs_full_ok_mods _ _ _ (a::d::kws)`
     (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_exprs_full_ok_mods_def]) >>
-  `expr_sim_full (DF,lo,dframe,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,dframe,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (BaseT AddressT) a es` by
     (irule bop_operand_sim_full_mods >> rpt (goal_assum (drule_at Any)) >> simp[]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ a _` mp_tac >> rewrite_tac[expr_sim_full_def] >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ a _` mp_tac >> rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`,`sa`,`s1`,`shadow_sa`,`shadow_s1`,
     `addr`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> metis_tac[expr_body_pre_mods_value_admissible])) >>
   strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ headP _` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ headP _` >>
   irule gas_outcome_full_mods_bind_value_poly_path >> rpt conj_tac
   >~ [`!H exc ee gt r. expr_exit (INR exc) r /\ halt_exit H cx ee (INR exc) r ==> R H (INR exc) ee gt r`]
   >- (rpt strip_tac >>
@@ -131,7 +134,7 @@ Resume raw_call_forced_args_full[data_entry]:
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0`
     by metis_tac[body_inv_no_phi_mods] >>
   `!fn inst s. frag_reachable ctx func tA fn inst s ==> dalloca_fmp_headroom inst s` by
-    (qpat_assum `!H. _ ==> gas_origin_ptr_path _ (s0,G0,tn0) _ _`
+    (qpat_assum `!H. _ ==> gas_origin_ptr_path F _ (s0,G0,tn0) _ _`
        (drule_then assume_tac) >>
      drule gas_origin_ptr_path_dalloca_fmp_headroom >> metis_tac[]) >>
   qpat_assum `!H. _ ==> headP _ _ _ _ _ _` mp_tac >>
@@ -156,7 +159,7 @@ Resume raw_call_forced_args_full[data_entry]:
      qpat_assum `expr_body_pre_mods _ _ _ _ (Call _ _ _ _) _` (irule_at Any) >> simp[]) >>
   qpat_assum `body_exprs_full_ok_mods _ _ _ (d::kws)`
     (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_exprs_full_ok_mods_def]) >>
-  `expr_sim_full (DF,lo,dframe,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,dframe,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type d) d esA` by
     (irule bop_operand_sim_full_mods >> rpt (goal_assum (drule_at Any)) >> simp[]) >>
   `sa.cs_next_var <= s1.cs_next_var` by
@@ -171,7 +174,7 @@ Resume raw_call_forced_args_full[data_entry]:
      qpat_assum `return_buf_frame _ _ sa _` (irule_at Any) >>
      drule exprSimWordArgsTheory.expr_post_frame >>
      simp[wb_frame_def]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ d _` mp_tac >> rewrite_tac[expr_sim_full_def] >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ d _` mp_tac >> rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`,`s1`,`s2`,`shadow_s1`,`shadow_s2`,
     `data`,`tA`,`GA`,`tnA`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt strip_tac >>
@@ -181,7 +184,7 @@ QED
 
 Resume raw_call_forced_args_full[data_exit]:
   qmatch_asmsub_abbrev_tac
-    `gas_outcome_full_mods _ _ _ _ (bind (eval_expr cx d) _) _ dataP _` >>
+    `gas_outcome_full_mods F _ _ _ _ (bind (eval_expr cx d) _) _ dataP _` >>
   irule gas_outcome_full_mods_bind_value_poly_path >> rpt conj_tac
   >~ [`!H exc ee gt r. expr_exit (INR exc) r /\ halt_exit H cx ee (INR exc) r ==> R H (INR exc) ee gt r`]
   >- (rpt strip_tac >>
@@ -224,7 +227,7 @@ Resume raw_call_forced_args_full[data_exit]:
   `valid_horizon cx st0 (storage_trace_horizon esD.storage_trace) esD.storage_trace`
     by fs[storage_trace_domain_def] >>
   `!fn inst s. frag_reachable ctx func tD fn inst s ==> dalloca_fmp_headroom inst s` by
-    (qpat_assum `!H. _ ==> gas_origin_ptr_path _ (tA,GA,tnA) _ _`
+    (qpat_assum `!H. _ ==> gas_origin_ptr_path F _ (tA,GA,tnA) _ _`
        (drule_then assume_tac) >>
      drule gas_origin_ptr_path_dalloca_fmp_headroom >> metis_tac[]) >>
   `!H. valid_horizon cx st0 H esD.storage_trace ==> valid_horizon cx st0 H esA.storage_trace` by

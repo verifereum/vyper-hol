@@ -23,7 +23,7 @@ Theorem ricf_execution_call_family_operands:
   EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ mem_inv raw_mem_ok C vs /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\
+  ptr_discipline F lo C vs /\ opaque_use_ok fn /\
   active_inst fn inst s /\ ~in_revert_forward fn s /\
   ((inst.inst_opcode = CALL /\ prefix = [gop;adop;vop]) \/
    (MEM inst.inst_opcode [STATICCALL;DELEGATECALL] /\ prefix = [gop;adop])) /\
@@ -40,11 +40,12 @@ Proof
   strip_tac >> fs[MEM] >>
   `?prefix_values. eval_operands prefix s = SOME prefix_values` by
     metis_tac[optionTheory.IS_SOME_EXISTS] >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+    inst.inst_opcode <> NOP` by
     fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
        decodeAbortDefsTheory.operand_only_opcode_def] >>
   drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
@@ -94,7 +95,7 @@ Theorem ricf_execution_call_operands:
   EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ mem_inv raw_mem_ok C vs /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\
+  ptr_discipline F lo C vs /\ opaque_use_ok fn /\
   active_inst fn inst s /\ ~in_revert_forward fn s /\
   ((inst.inst_opcode = CALL /\ prefix = [gop;adop;vop]) \/
    (inst.inst_opcode = STATICCALL /\ prefix = [gop;adop])) /\
@@ -115,7 +116,7 @@ QED
 Theorem ricf_execution_call_request_compatible:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
-  taint_within D C vs /\ active_inst fn inst s /\
+  taint_within F D C vs /\ active_inst fn inst s /\
   inst.inst_opcode <> INVOKE /\ step_inst fuel C inst s = OK u /\
   LENGTH s.vs_requests < LENGTH u.vs_requests /\
   read_memory (w2n ao) (w2n az) s = read_memory (w2n ao') (w2n az) t ==>
@@ -123,7 +124,7 @@ Theorem ricf_execution_call_request_compatible:
     (venom_call_request t addr value ao' az static)
 Proof
   strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `tn.t_stor SUBSET D.d_stor s.vs_call_ctx.cc_address

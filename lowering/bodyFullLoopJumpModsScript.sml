@@ -12,7 +12,7 @@ Ancestors
 Theorem compile_loop_jump_frag_full_action_mods:
   !DF lo d ctx shadow_ctx PG func shadow_func cx lctx RetQ cenv ty st es shadow_action.
     (st = Break \/ st = Continue) ==>
-    stmt_frag_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full_mods F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [st]) (stmt_env cenv lctx ty st) shadow_action
       (eval_stmt cx st) es
@@ -57,7 +57,8 @@ Proof
      metis_tac[storage_well_formed_on_backends]) >>
   qexists_tac `cenv` >>
   simp[cenv_top_ext_refl, return_buf_sep_jump, return_buf_sep_gas_obs,
-       return_buf_frame_jump_to, allocas_below_fmp_def, jump_to_def, lookup_var_def] >>
+       return_buf_frame_jump_to, allocas_below_fmp_def, stmt_state_rel_jump_to] >>
+  simp[jump_to_def, lookup_var_def] >>
   rpt conj_tac
   >- (irule immutable_frame_mods_exterior_frame >>
       qexistsl_tac [`es`, `s0`, `sa`] >> simp[lookup_var_def])
@@ -65,6 +66,7 @@ Proof
       drule emit_inst_extends >> simp[])
   >- (irule alloca_history_jump >> simp[] >> qexists_tac `s0` >> simp[])
   >- fs[allocas_below_fmp_def]
+  >- (fs[ghost_sites_placed_def] >> first_assum ACCEPT_TAC)
   >- (irule ghost_inv_at_mods_exterior_frame >>
       qexistsl_tac [`G0`, `es`, `s0`, `sa`, `tn0`] >>
       fs[ret_pc_ok_def, lookup_var_def])

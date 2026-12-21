@@ -11,7 +11,7 @@
 
 Theory fnSimSpec
 Ancestors
-  fnPlanPlaceRevertPostamble
+  fnPlanPlaceRevertPostamble fnPlanPlaceDfsBlock o2UnitShapeDefs codeJumpMap
   frameRel codegenRel contextCodegenRelProps blockSimHelpers
   cleanOpsSim genBlockSim codegen symbolResolve venomExecSemantics venomState
   venomInst fcgDefs livenessDefs dfgDefs cfgDefs fnPlanLineage
@@ -140,14 +140,13 @@ End
 
 (* Label-map parameterization; the canonical definition above is retained. *)
 Definition gen_fn_sim_at_reloc_def:
-  gen_fn_sim_at_reloc safe q fuel <=>
+  gen_fn_sim_at_reloc sh safe q fuel <=>
     !rpolicy unit cp prog ctx lo o2pc i r fn vs as Inv ra pc_ret rest.
       ctx = unit.cu_context /\
-      code_labels_agree prog lo /\
-      o2pc = build_offset_to_pc prog /\
+      code_jump_map_ok prog lo o2pc /\
       generate_context_plan ctx = SOME cp /\
       codegen_assembly rpolicy unit = SOME prog /\
-      unit_shape_ok unit /\
+      unit_shape_ok_at sh unit /\
       i < LENGTH ctx.ctx_functions /\
       EL i ctx.ctx_functions = fn /\ EL i cp.cp_regions = r /\
       MEM fn.fn_name (fcg_analyze ctx).fcg_reachable /\
@@ -266,16 +265,15 @@ End
 
 (* Label-map parameterization; the canonical definition above is retained. *)
 Definition gen_fn_frame_sim_at_reloc_def:
-  gen_fn_frame_sim_at_reloc safe q fuel <=>
+  gen_fn_frame_sim_at_reloc sh safe q fuel <=>
     !rpolicy unit cp prog ctx lo o2pc i fn r liveness dfg cfg ch growth
      spill_base lbl_ctr fn_ops ps_end bb pred ps ps_dfs block_ops ps_dfs_after
      vs as Inv ra pc_ret rest mem0.
       ctx = unit.cu_context /\
-      code_labels_agree prog lo /\
-      o2pc = build_offset_to_pc prog /\
+      code_jump_map_ok prog lo o2pc /\
       generate_context_plan ctx = SOME cp /\
       codegen_assembly rpolicy unit = SOME prog /\
-      unit_shape_ok unit /\
+      unit_shape_ok_at sh unit /\
       i < LENGTH ctx.ctx_functions /\
       EL i ctx.ctx_functions = fn /\ EL i cp.cp_regions = r /\
       MEM fn.fn_name (fcg_analyze ctx).fcg_reachable /\
@@ -350,7 +348,7 @@ End
 
 (* Label-map parameterization; the canonical definition above is retained. *)
 Definition gen_fn_sim_at_simple_reloc_def:
-  gen_fn_sim_at_simple_reloc fuel <=> gen_fn_sim_at_reloc F NONE fuel
+  gen_fn_sim_at_simple_reloc sh fuel <=> gen_fn_sim_at_reloc sh F NONE fuel
 End
 
 Definition gen_fn_frame_sim_at_simple_def:
@@ -359,28 +357,30 @@ End
 
 (* Label-map parameterization; the canonical definition above is retained. *)
 Definition gen_fn_frame_sim_at_simple_reloc_def:
-  gen_fn_frame_sim_at_simple_reloc fuel <=> gen_fn_frame_sim_at_reloc F NONE fuel
+  gen_fn_frame_sim_at_simple_reloc sh fuel <=> gen_fn_frame_sim_at_reloc sh F NONE fuel
 End
 
 Theorem gen_fn_sim_at_reloc_specialize:
-  !safe q fuel. gen_fn_sim_at_reloc safe q fuel ==> gen_fn_sim_at safe q fuel
+  !safe q fuel. gen_fn_sim_at_reloc ShapeO1 safe q fuel ==> gen_fn_sim_at safe q fuel
 Proof
   simp[gen_fn_sim_at_reloc_def, gen_fn_sim_at_def] >>
   rpt gen_tac >> disch_tac >> rpt gen_tac >> strip_tac >>
-  first_x_assum irule >> simp[] >> metis_tac[]
+  `asm_symbols_ok prog` by metis_tac[codegen_assembly_symbols_ok] >>
+  first_x_assum irule >> simp[] >> metis_tac[code_labels_agree_refl, code_labels_agree_jump_map_ok]
 QED
 
 Theorem gen_fn_frame_sim_at_reloc_specialize:
   !safe q fuel.
-    gen_fn_frame_sim_at_reloc safe q fuel ==> gen_fn_frame_sim_at safe q fuel
+    gen_fn_frame_sim_at_reloc ShapeO1 safe q fuel ==> gen_fn_frame_sim_at safe q fuel
 Proof
   simp[gen_fn_frame_sim_at_reloc_def, gen_fn_frame_sim_at_def] >>
   rpt gen_tac >> disch_tac >> rpt gen_tac >> strip_tac >>
-  first_x_assum irule >> simp[] >> metis_tac[]
+  `asm_symbols_ok prog` by metis_tac[codegen_assembly_symbols_ok] >>
+  first_x_assum irule >> simp[] >> metis_tac[code_labels_agree_refl, code_labels_agree_jump_map_ok]
 QED
 
 Theorem gen_fn_sim_at_simple_reloc_specialize:
-  !fuel. gen_fn_sim_at_simple_reloc fuel ==> gen_fn_sim_at_simple fuel
+  !fuel. gen_fn_sim_at_simple_reloc ShapeO1 fuel ==> gen_fn_sim_at_simple fuel
 Proof
   simp[gen_fn_sim_at_simple_reloc_def, gen_fn_sim_at_simple_def,
        gen_fn_sim_at_reloc_specialize]
@@ -388,7 +388,7 @@ QED
 
 Theorem gen_fn_frame_sim_at_simple_reloc_specialize:
   !fuel.
-    gen_fn_frame_sim_at_simple_reloc fuel ==> gen_fn_frame_sim_at_simple fuel
+    gen_fn_frame_sim_at_simple_reloc ShapeO1 fuel ==> gen_fn_frame_sim_at_simple fuel
 Proof
   simp[gen_fn_frame_sim_at_simple_reloc_def, gen_fn_frame_sim_at_simple_def,
        gen_fn_frame_sim_at_reloc_specialize]

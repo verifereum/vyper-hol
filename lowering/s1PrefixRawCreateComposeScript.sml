@@ -219,6 +219,7 @@ Resume raw_create_expr_prefix_from_dispatch[bytecode]:
     body_const_cells_agree [(NONE,tops)] cx env eu /\ expr_sim_inv cenv cx env eu /\
     body_exprs_full_ok cx (amount::salts) /\ body_exprs_prefix_ok cx (amount::salts) /\
     ci_mono sa se /\ return_buf_frame d cenv se u /\ alloca_history func u /\
+    ghost_sites_placed ctx Gu u /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
     (!fn i z. frag_reachable ctx func u fn i z ==> dalloca_fmp_headroom i z) /\
     ~u.vs_halted /\ u.vs_current_bb = se.cs_current_bb /\ u.vs_inst_idx = LENGTH se.cs_current_insts /\
@@ -286,7 +287,10 @@ Resume raw_create_expr_prefix_from_dispatch[scalar]:
                                                    NONE => [] | SOME salt_v => [salt_v])))))` by
     (irule vyperInterpreterTheory.bind_cong_implicit >> simp[] >>
      rpt strip_tac >> drule vyperInterpreterTheory.eval_exprs_length >>
-     Cases_on `salted` >> fs[LENGTH_EQ_NUM_compute] >> rpt strip_tac >> gvs[]) >>
+     Cases_on `salted` >>
+     qpat_assum `LENGTH salts = _` (fn len => simp[NoAsms, len]) >>
+     POP_ASSUM_LIST kall_tac >>
+     simp[LENGTH_EQ_NUM_compute] >> rpt strip_tac >> gvs[]) >>
   pop_assum SUBST1_TAC >>
   rewrite_tac[gas_outcome_full_singleton_def] >>
   qpat_assum `cenv.ce_modules = _` (fn th => once_rewrite_tac[GSYM th]) >>

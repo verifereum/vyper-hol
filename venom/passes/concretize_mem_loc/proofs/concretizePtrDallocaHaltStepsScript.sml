@@ -76,7 +76,7 @@ QED
    SELFDESTRUCT staticness and evaluated operands; SINK incoming returndata.
    This deliberately leaves persistent-state comparisons to the history join. *)
 Theorem ptr_dalloca_halt_step:
-  frame_reachable vs CS stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs CS stk PG G tn fn inst s /\ active_inst fn inst s /\
   inst.inst_opcode = it.inst_opcode /\ it.inst_opcode <> INVOKE /\
   step_inst fuelt CT it t = Halt th /\
   (it.inst_opcode = RETURN ==>
@@ -94,7 +94,7 @@ Theorem ptr_dalloca_halt_step:
     eval_operands inst.inst_operands s = eval_operands it.inst_operands t) /\
   (it.inst_opcode = SINK ==> s.vs_returndata = t.vs_returndata) ==>
   ?sh. step_inst fuel CS inst s = Halt sh /\
-       final_taint vs CS sh (step_taint inst s sh tn) (ret_taint tn inst s) /\
+       final_taint F vs CS sh (step_taint inst s sh tn) (ret_taint tn inst s) /\
        ret_taint un it t SUBSET ret_taint tn inst s /\
        LENGTH sh.vs_returndata = LENGTH th.vs_returndata /\
        (!i. i < LENGTH sh.vs_returndata /\ i NOTIN ret_taint tn inst s ==>

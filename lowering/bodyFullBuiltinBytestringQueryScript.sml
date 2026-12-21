@@ -21,7 +21,7 @@ Theorem bytestring_source_size_full_run:
   ?out t G' tn'.
     limit = Var out /\ not_fresh_at sb out /\
     t = update_var out wl s with vs_inst_idx := LENGTH sb.cs_current_insts /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
        (OK t,G',tn')) /\
     t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~t.vs_halted /\
@@ -54,7 +54,7 @@ Proof
    step_taint i s u tn = tn with t_var := tn.t_var |+ (out,{})` by
     (simp[Abbr `i`] >> irule external_size_ghost >>
      simp[Abbr `u`, update_var_def]) >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn [i] s
+  `!D. inst_seq_ptr F D lo ctx func PG G tn [i] s
      (DRESTRICT G (COMPL {out})) (tn with t_var := tn.t_var |+ (out,{}))` by
     (gen_tac >> simp[inst_seq_ptr_def] >>
      irule ptr_inst_ok_lower_bound_transport >> simp[] >>

@@ -107,7 +107,7 @@ Theorem ptr_cut_owner_interval_no_kill[local]:
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\
-  ptr_discipline_upto lo n C vs /\ gas_cut n vs endpoint.po_state /\
+  ptr_discipline_upto F lo n C vs /\ gas_cut n vs endpoint.po_state /\
   ptr_chrono_history vs C h endpoint /\ i <= j /\ j < LENGTH h /\
   (ptr_owner_view d (EL i h)).cf_fn = fn /\
   o1_walk_view rpolicy 2 C' fn observed /\ b <= x /\ x < b + sz /\
@@ -155,7 +155,7 @@ Proof
        (strip_assume_tac o REWRITE_RULE [ptr_observation_reachable_def]) >>
      `~MEM (EL k h).po_inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
       ~decodeAbortDefs$pure_decode_opcode (EL k h).po_inst.inst_opcode /\
-      (EL k h).po_inst.inst_opcode <> ASSERT` by
+      (EL k h).po_inst.inst_opcode <> ASSERT /\ (EL k h).po_inst.inst_opcode <> NOP` by
        (qpat_assum `mem_write_ops _ = SOME _` mp_tac >>
         POP_ASSUM_LIST (K all_tac) >>
         Cases_on `(EL k h).po_inst.inst_opcode` >>
@@ -182,7 +182,7 @@ Theorem focus_cut_owned_writer_path:
   o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   alloca_frontier_upto n C vs /\ fixed_region_reserved lo C /\
-  ptr_discipline_upto lo n C vs /\ gas_cut n vs at.po_state /\
+  ptr_discipline_upto F lo n C vs /\ gas_cut n vs at.po_state /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
   max_live_eom C' = SOME eom /\ (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
@@ -299,7 +299,7 @@ Resume focus_cut_owned_writer_path[interval]:
      (impl_tac >- simp[]) >>
      pure_rewrite_tac[ptr_observation_reachable_def] >>
      disch_then (map_every assume_tac o CONJUNCTS) >>
-     qpat_assum `frame_reachable vs C (EL w h).po_stack _ _ _ _ _ _`
+     qpat_assum `frame_reachable F vs C (EL w h).po_stack _ _ _ _ _ _`
        (fn th => map_every (assume_tac o cj 1 o (fn lem => MATCH_MP lem th))
          [ptr_frame_operand_instructions, ptr_frame_context_membership,
           frame_reachable_initial_fmp]) >>

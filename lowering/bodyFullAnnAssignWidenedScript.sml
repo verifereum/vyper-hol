@@ -18,7 +18,7 @@ Ancestors
   exprSimIfExpCompat logArgumentTypeEval vyperTypeEvalCaseProofs
   vyperTypeArgFits valueTypingMemoryProps
   bodyFullReturnBufAllocas gasOutcomeInitialDomainMods gasOutcomeFullZeroPrefixMods
-  gasOutcomeFullBindMods gasExemptCertMods
+  gasOutcomeFullBindMods gasExemptCertMods stateRelProj[qualified]
 
 (* Classify the physical type with the linked expression invariant, then
    use the same type to describe each successful read. *)
@@ -160,13 +160,13 @@ Theorem annassign_widened_full_execution:
   (!sa ce r. declare_local old id typ sa = (ce,r) ==>
     (contract_inv mods exps ctx ce cx /\
      module_body_inv mods ce.ce_module tops ce cx) /\ expr_body_pre_mods mods ce cx env e es /\
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       ce cx (expr_type e) e es /\
     ~(lowered_value_type ce e = expr_type e \/
       is_bytestring_type (expr_type e) /\
       is_bytestring_type (lowered_value_type ce e) /\
       arg_type_fits (lowered_value_type ce e) (expr_type e))) ==>
-  stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cx lctx RetQ old
     (bodyPtrDefs$stmts_accesses old.ce_modules [AnnAssign id typ e]) (stmt_env old lctx ret_ty (AnnAssign id typ e))
     (stmt_env (gas_shadow_env T old) lctx ret_ty (gas_shadow_stmt (AnnAssign id typ e)))
@@ -237,7 +237,7 @@ Resume annassign_widened_full_execution[source]:
   conj_tac >- simp[] >>
   qpat_assum `evaluate_type (get_tenv cx) typ = SOME tyv`
     (mp_then Any (qspecl_then [`id`,`e`] SUBST1_TAC) eval_annassign_action) >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   irule gas_outcome_full_mods_bind_all >> BETA_TAC >> rpt conj_tac
   >~ [`!v. storage_trace_frame (new_variable _ _ v)`]
   >- simp[storage_trace_frame_new_variable]
@@ -422,6 +422,21 @@ Resume annassign_widened_full_execution[pure]:
        `<|assignable := T; type := tyv; value := x|>`,`cx`,`ctx`] >>
      simp[Abbr `out`]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac
+  >- (`alloca_inv t` by
+        (qpat_assum `stmt_state_rel (storage_trace_horizon mid.storage_trace)
+            ctx func ce cx mid t`
+           (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca)) >>
+      qpat_assum `compile_assign_value ce _ _ _ _ _ _ _ _ b = ((),sf)`
+        (mp_then Any mp_tac ghost_sites_placed_compile_assign_value) >>
+      disch_then (fn th =>
+        qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] (OK u,Gu,tu)`
+          (qspec_then `DF H` (mp_then Any mp_tac th))) >>
+      disch_then (fn th => qpat_assum `contract_inv mods exps ctx old cx`
+        (mp_then Any mp_tac th)) >>
+      disch_then (fn th => qpat_assum `stmt_lands lctx sf (INL ()) u`
+        (mp_then Any mp_tac th)) >>
+      asm_rewrite_tac[]) >>
   conj_tac
   >- (qpat_assum `!aid off len i. FLOOKUP s0.vs_allocas _ = _ /\ _ /\ _ /\ _ /\ _ /\
          i IN tu.t_mem ==> i IN tn0.t_mem` mp_tac >>

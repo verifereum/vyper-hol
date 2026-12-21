@@ -7,6 +7,7 @@ Ancestors
   exprSimArrayIndex emitHelper freshWrites compileEnv loweringStateRelDefs
   ptrDiscipline venomState venomInst venomExecSemantics finite_map pred_set list rich_list
   exprLoweringProps unitTransformDefs contextCodegenRel codegenRel
+  gasOriginGhostSitePlacement
 
 Theorem bounds_suffix_layout[local]:
   array_bounds_check idx len sgn sa = ((),sb) /\
@@ -17,6 +18,7 @@ Theorem bounds_suffix_layout[local]:
               ~is_terminator i.inst_opcode /\ i.inst_opcode <> GAS /\
               i.inst_opcode <> DALLOCA)
     (emitted_insts sa sb) /\
+  EVERY (\i. i.inst_opcode <> PARAM) (emitted_insts sa sb) /\
   scalar_code {v | idx = Var v \/ len = Var v} (emitted_insts sa sb) /\
   writes_fresh sa (emitted_insts sa sb) /\
   run_inst_seq_mem_ok (emitted_insts sa sb) s
@@ -51,11 +53,12 @@ Theorem bounds_suffix_uniform[local]:
   (!l. idx <> Label l /\ len <> Label l) ==>
   ?Gf tnf sf.
     (!D lo explicit. allocas_from lo s ==>
-      gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
         ((if idx_in_range sgn a b then OK sf else Abort Revert_abort sf),Gf,tnf)) /\
     (idx_in_range sgn a b ==>
       sf.vs_inst_idx = LENGTH sb.cs_current_insts /\
-      (sf with vs_vars := s.vs_vars) = s with vs_inst_idx := sf.vs_inst_idx) /\
+      (sf with vs_vars := s.vs_vars) = s with vs_inst_idx := sf.vs_inst_idx /\
+      (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf sf)) /\
     (~idx_in_range sgn a b ==>
       (sf with <|vs_vars := s.vs_vars; vs_inst_idx := s.vs_inst_idx|>) =
       revert_state (set_returndata [] s)) /\
@@ -75,14 +78,14 @@ Proof
   drule_all (array_bounds_check_nonalias_uniform |> Q.INST [`lo` |-> `0`]) >>
   disch_then (qspecl_then [`{}`, `PG`]
     (qx_choosel_then [`t`, `j0`, `unused_G`, `unused_tn`] strip_assume_tac)) >>
-  qpat_x_assum `!D. gas_origin_ptr_path _ _ _ _` kall_tac >>
+  qpat_x_assum `!D. gas_origin_ptr_path F _ _ _ _` kall_tac >>
   qabbrev_tac `code = emitted_insts sa sb` >>
   qabbrev_tac `A = {v | idx = Var v \/ len = Var v}` >>
   `!v. v IN A ==> op_prov G (Var v) = NONE /\ op_taint tn (Var v) = {}` by
     (simp[Abbr `A`] >> metis_tac[]) >>
   qabbrev_tac `D0 = <|d_stor := K (K {}); d_trans := K (K {});
                       d_imm := K {}; d_ret := K {}|>` >>
-  `?Gf tnf. inst_seq_ptr D0 0 ctx func PG G tn code s Gf tnf` by
+  `?Gf tnf. inst_seq_ptr F D0 0 ctx func PG G tn code s Gf tnf` by
     (irule scalar_code_inst_seq_ptr >> metis_tac[]) >>
   drule_all scalar_seq_metadata_frame >> strip_tac >>
   `!q. not_fresh_at sa q ==> ~MEM q (FLAT (MAP (\i. i.inst_outputs) code))` by
@@ -109,12 +112,16 @@ Proof
             fs[EVERY_MEM] >>
           irule (cj 1 run_inst_seq_origin_ptr_lift) >>
           gvs[Abbr `D0`] >> metis_tac[]) >>
+      `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t` by
+        (strip_tac >> irule inst_seq_ptr_ghost_sites_placed >>
+         qexistsl [`D0`,`G`,`PG`,`code`,`func`,`0`,`F`,`s`,`tn`,`tnf`] >>
+         fs[EVERY_MEM]) >>
       fs[venom_state_component_equality, lookup_var_def] >> metis_tac[]) >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> ALLOCA) code /\
    EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
                i.inst_opcode <> GAS) code` by fs[EVERY_CONJ] >>
   qspecl_then [`code`,`s`,`Revert_abort`,`t`,`ctx`,`func`,`bb`] mp_tac
-    run_inst_seq_abort_origin_ptr_uniform >>
+    (Q.INST [`retaint` |-> `F`] run_inst_seq_abort_origin_ptr_uniform) >>
   impl_tac >- (simp[] >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choose_then `j` assume_tac) >>
   qexistsl [`Gf`,`tnf`,`t with vs_inst_idx := j`] >>
@@ -139,7 +146,7 @@ Theorem array_bounds_check_read_only_joint_ok_frame:
   (!l. idx <> Label l /\ len <> Label l) ==>
   ?Gf tnf sf.
     (!D lo explicit. allocas_from lo s ==>
-      gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK sf,Gf,tnf)) /\
+      gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK sf,Gf,tnf)) /\
     sf.vs_current_bb = sb.cs_current_bb /\
     sf.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~sf.vs_halted /\
     sf.vs_immutables = s.vs_immutables /\
@@ -154,7 +161,8 @@ Theorem array_bounds_check_read_only_joint_ok_frame:
       lookup_var q sf = lookup_var q s /\ FLOOKUP Gf q = FLOOKUP G q /\
       op_taint tnf (Var q) = op_taint tn (Var q)) /\
     (!H cenv cx es. stmt_state_rel H ctx func cenv cx es s /\
-      local_ptrs_reserved cenv sa ==> stmt_state_rel H ctx func cenv cx es sf)
+      local_ptrs_reserved cenv sa ==> stmt_state_rel H ctx func cenv cx es sf) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf sf)
 Proof
   strip_tac >> drule_all bounds_suffix_uniform >>
   disch_then (qspec_then `PG` mp_tac) >> simp[] >>
@@ -182,7 +190,7 @@ Theorem array_bounds_check_joint_oob_frame:
   (!l. idx <> Label l /\ len <> Label l) ==>
   ?Gf tnf sf.
     (!D lo explicit. allocas_from lo s ==>
-      gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
         (Abort Revert_abort sf,Gf,tnf)) /\
     sf.vs_immutables = s.vs_immutables /\
     sf.vs_memory = s.vs_memory /\ sf.vs_allocas = s.vs_allocas /\

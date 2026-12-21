@@ -6,7 +6,7 @@ Ancestors
   bodyFullGhostFrame instSeqPtrLo fragGasSeqPtr ptrSafetyTransport ghostPcTransportPtr
   exprSimHash exprLoweringProps allocaHistoryFragment bodyPtrDefs
   loweringStateRelDefs venomState venomInst
-  ptrDiscipline words list finite_map
+  ptrDiscipline gasOriginGhostSitePlacement words list finite_map
   exprPtrCtorImmStore exprPtrUnwrapScalarEdges
   venomExecSemantics
   bodyPtrHashBuiltinsKeccak bodyPtrHashBuiltinsBoundary ptrSafeRun valueEncodingProps
@@ -28,7 +28,8 @@ Theorem bytes_origin_frame[local]:
   run_inst_seq_mem_ok (emitted_insts sa sb) s /\
   run_inst_seq (emitted_insts sa sb) s = OK t ==>
   ?Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)),Gf,tnf)) /\
     op_taint tnf op = {} /\ op_prov Gf op = NONE /\
     tnf.t_mem = tn.t_mem /\ tnf.t_stor = tn.t_stor /\
@@ -38,14 +39,18 @@ Theorem bytes_origin_frame[local]:
 Proof
   rpt gen_tac >> strip_tac >> drule_all hash_keccak_bytes_inst_seq >>
   disch_then (qspecl_then [`ARB`, `fn`, `PG`] strip_assume_tac) >>
-  qexistsl_tac [`G'`, `tn'`] >> simp[] >> gen_tac >>
-  `inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn'` by
+  qexistsl_tac [`G'`, `tn'`] >> simp[] >>
+  drule hash_keccak_bytes_shape >> strip_tac >> conj_tac
+  >- (disch_tac >> irule inst_seq_ptr_ghost_sites_placed >>
+      qpat_assum `inst_seq_ptr F _ _ ctx fn PG G tn _ s G' tn'` (irule_at Any) >>
+      simp[mk_inst_def, is_terminator_def]) >>
+  gen_tac >>
+  `inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn'` by
     (drule_all hash_keccak_bytes_inst_seq >>
      disch_then (qspecl_then [`D`, `fn`, `PG`] strip_assume_tac) >>
      `G' = G'' /\ tn' = tn''` by metis_tac[inst_seq_ptr_ghost_unique] >>
      gvs[] >> irule inst_seq_ptr_zero_to_lo >> simp[] >>
      qexists_tac `D` >> simp[]) >>
-  drule hash_keccak_bytes_shape >> strip_tac >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
      (emitted_insts sa sb) /\
    FILTER (\i. i.inst_opcode = GAS) (emitted_insts sa sb) = []` by
@@ -85,10 +90,11 @@ Theorem hash_bytes_keccak_joint_run:
       t.vs_current_bb = s.vs_current_bb /\
       eval_operand op t = SOME (word_of_bytes T (0w:bytes32) (Keccak_256_w64 bs)) /\
       op_taint tnf op = {} /\ op_prov Gf op = NONE /\
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)),Gf,tnf)) /\
       (!z. not_fresh_at sa z ==> lookup_var z t = lookup_var z s) /\
       t.vs_alloca_next = s.vs_alloca_next /\
+      (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t) /\
       ctor_immutable_kept lo [] cenv cx s tn t tnf /\
       (!H D. stmt_state_rel (H:(bool # 256 word # type_value) list # num list) ctx fn cenv cx es s /\
         ghost_inv_at D lo d cenv cx es G tn s ==>

@@ -1,5 +1,6 @@
 Theory o2CfgNormShape
 Ancestors
+  o2DataLabelRefs
   o2DataLayout o2DataLayoutProofs o1ContractCfgNorm cfgNormSupplySim cfgNormDefs
   cfgNormSupplyProofs cfgNormSupplyCritical cfgNormSupplyScan cfgNormDjump cfgTransform irSupply
   venomCompilerTypes venomCompilerWf venomInst venomWf venomExecProofs

@@ -35,11 +35,11 @@ Theorem extcall_saved_slot_copy_replay_pure_lo_frame:
       mem_bytes_at off len z.vs_memory = mem_bytes_at off len t.vs_memory) /\
      (!j. j < lo /\ j IN tn'.t_mem ==> j IN tn.t_mem)) /\
     pure_frame ce fn ee su t z /\
-    gas_origin_ptr_path
+    gas_origin_ptr_path F
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,
        lo,explicit,ctx,fn,PG) (t,G,tn) [] (OK z,G',tn') /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (t,G,tn) [] (OK z,G',tn') /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (t,G,tn) [] (OK z,G',tn') /\
       stmt_state_rel H ctx fn ce cx ee z /\ storage_well_formed_on cx ee (FST H) /\
       ghost_inv_at (DF H) lo d ce cx ee G' tn' z) /\
     expr_val_rel cx (expr_type e) v src z /\ ptr_val_ok cx (expr_type e) v src G' tn' z /\
@@ -81,7 +81,7 @@ Proof
   disch_then (qx_choose_then `z` (qx_choose_then `G'`
     (qx_choose_then `tn'` (REPEAT_TCL CONJUNCTS_THEN assume_tac)))) >>
   qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) _ _ _ /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) _ _ _ /\
       expr_post H ctx fn ce cx e ee si sb t ee v src z /\
       ghost_inv_at (DF H) lo d ce cx ee G' tn' z`
     (qspec_then `storage_trace_horizon ee.storage_trace` (drule_then strip_assume_tac)) >>
@@ -96,7 +96,7 @@ Proof
   qexistsl [`z`,`G'`,`tn'`] >> simp[] >>
   qx_gen_tac `H` >> disch_tac >>
   qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) _ _ _ /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) _ _ _ /\
       expr_post H ctx fn ce cx e ee si sb t ee v src z /\
       ghost_inv_at (DF H) lo d ce cx ee G' tn' z`
     (qspec_then `H` (drule_then strip_assume_tac)) >> fs[expr_post_def]

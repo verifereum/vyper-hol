@@ -16,7 +16,7 @@ Theorem fmp_runner_jump:
   terminates (run_blocks k C fn se) ==>
   ?ns1 ninst nG ntn nsm nlo tp n nt1 nbb.
     enters_block fn se ns1 /\ active_inst fn ninst ns1 /\
-    frame_reachable vs C stk PG nG ntn fn ninst ns1 /\
+    frame_reachable F vs C stk PG nG ntn fn ninst ns1 /\
     fmp_stage_rel D C' nsm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
       stk PG nG ntn fn ns1 nlo nt1 ts /\
     enters_block fn' te tp /\ n <= 1 /\
@@ -44,7 +44,7 @@ Proof
   drule_all_then
     (qx_choosel_then [`u`,`n`,`t1`,`next_lo`,`bt`] (MAP_EVERY assume_tac o CONJUNCTS))
     (unw fmp_stage_block_entry_prefix) >>
-  `frame_reachable vs C stk PG (entry_prov fn (jump_to lbl sb) G)
+  `frame_reachable F vs C stk PG (entry_prov fn (jump_to lbl sb) G)
      (entry_taint_vars fn (jump_to lbl sb) tn) fn i s1` by
     (irule frame_reachable_block >> simp[] >>
      qexistsl_tac [`kb`,`bi`,`sb`] >> simp[is_terminator_def]) >>

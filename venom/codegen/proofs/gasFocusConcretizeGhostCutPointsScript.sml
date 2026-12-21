@@ -20,7 +20,7 @@ Theorem focus_concretize_ghost_cut_points_ptr_safe:
     EVERY (\f. gas_cut n vs f.cf_state) (EL i h).po_stack /\
     ptr_observation_reachable vs C (EL i h) /\
     raw_reachable vs C (EL i h).po_fn (EL i h).po_inst (EL i h).po_state /\
-    ((frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    ((frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
        vs C (EL i h).po_stack (EL i h).po_params (EL i h).po_prov (EL i h).po_taint
        (EL i h).po_fn (EL i h).po_inst (EL i h).po_state /\
       ~decode_stop (EL i h).po_prov (EL i h).po_taint (EL i h).po_fn (EL i h).po_state) ==>
@@ -37,7 +37,7 @@ Theorem focus_concretize_ghost_cut_points_ptr_safe:
     EVERY (\f. gas_cut n vs f.cf_state) (EL q ht).po_stack)
 Proof
   strip_tac >>
-  `ptr_discipline_upto lo n C vs` by fs[o1_ptr_safe_upto_def] >>
+  `ptr_discipline_upto F lo n C vs` by fs[o1_ptr_safe_upto_def] >>
   `gas_cut n vs a.po_state` by (drule_all ptr_paired_endpoint_cut_safety >> simp[]) >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
@@ -59,7 +59,7 @@ Proof
     (drule_all ptr_chrono_saved_callers_cut >> simp[]) >>
   `ptr_observation_reachable vs C (EL i h)` by
     (irule (cj 1 ptr_chrono_history_reachable) >> metis_tac[]) >>
-  `frame_reachable vs C (EL i h).po_stack (EL i h).po_params (EL i h).po_prov
+  `frame_reachable F vs C (EL i h).po_stack (EL i h).po_params (EL i h).po_prov
      (EL i h).po_taint (EL i h).po_fn (EL i h).po_inst (EL i h).po_state` by
     fs[ptr_observation_reachable_def] >>
   `raw_reachable vs C (EL i h).po_fn (EL i h).po_inst (EL i h).po_state` by

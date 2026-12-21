@@ -1,7 +1,7 @@
 Theory lowerDloadMaskedStorage
 Ancestors
   lowerDloadSharedState lowerDloadOwnership venomExecSemantics
-  ptrDiscipline venomState finite_map pred_set combin
+  ptrDiscipline ptrDisciplineTaintProps venomState finite_map pred_set combin
 
 (* One key-update interface for both persistent and transient storage. *)
 Theorem ld_key_taint_update:
@@ -88,13 +88,6 @@ Proof
   simp[merge_callee_state_def]
 QED
 
-Theorem ld_key_update_mono:
-  Y SUBSET X /\ n SUBSET m ==>
-  key_update Y key n SUBSET key_update X key m
-Proof
-  rw[key_update_def, SUBSET_DEF] >> metis_tac[]
-QED
-
 Theorem ld_shared_sload:
   ld_shared_state tn un s t ==>
   word_agree_except (key_taint tn.t_stor key) (sload key s) (sload key t)
@@ -153,7 +146,7 @@ Theorem ld_shared_sstore:
 Proof
   strip_tac >>
   `key_update un.t_stor key n SUBSET key_update tn.t_stor key m` by
-    (irule ld_key_update_mono >> gvs[ld_shared_state_def]) >>
+    (irule key_update_mono >> gvs[ld_shared_state_def]) >>
   gvs[ld_shared_state_def, sstore_def, vfmStateTheory.lookup_account_def,
       vfmStateTheory.update_storage_def] >>
   conj_tac
@@ -180,7 +173,7 @@ Theorem ld_shared_tstore:
 Proof
   strip_tac >>
   `key_update un.t_trans key n SUBSET key_update tn.t_trans key m` by
-    (irule ld_key_update_mono >> gvs[ld_shared_state_def]) >>
+    (irule key_update_mono >> gvs[ld_shared_state_def]) >>
   gvs[ld_shared_state_def, tstore_def, vfmStateTheory.update_storage_def] >>
   gen_tac >> Cases_on `a = t.vs_call_ctx.cc_address`
   >- (simp[combinTheory.APPLY_UPDATE_THM] >>

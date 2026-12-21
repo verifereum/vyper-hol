@@ -132,9 +132,9 @@ Theorem annassign_other_typed_full_execution:
   (!sa ce r ty. declare_local cenv id typ sa = (ce,r) ==>
     (contract_inv mods exps ctx ce cx /\
      module_body_inv mods ce.ce_module tops ce cx) /\ expr_body_pre_mods mods ce cx env e es /\
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es /\
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es) ==>
-  stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es /\
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es) ==>
+  stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cx lctx RetQ cenv (bodyPtrDefs$stmts_accesses cenv.ce_modules [AnnAssign id typ e]) (stmt_env cenv lctx ret_ty (AnnAssign id typ e))
     (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (AnnAssign id typ e)))
     (eval_stmt cx (AnnAssign id typ e)) es
@@ -195,7 +195,7 @@ QED
 
 Resume annassign_other_typed_full_execution[compose]:
   markerLib.RESUME_TAC >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   irule gas_outcome_full_mods_zero_prefix >>
   qexistsl_tac [`Ga`,`entry`,`tna`] >> conj_tac >- simp[] >>
   qpat_assum `evaluate_type (get_tenv cx) typ = SOME dtv`
@@ -272,7 +272,7 @@ Resume annassign_other_typed_full_execution[suffix_inputs]:
      qpat_assum `emit_inst ALLOCA _ _ _ = _` (irule_at Any) >>
      simp[venomInstTheory.is_terminator_def]) >>
   `gas_path ctx func entry (LENGTH marks) (OK t)` by
-    (qpat_assum `!H. valid_horizon _ _ _ mid.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+    (qpat_assum `!H. valid_horizon _ _ _ mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
        (drule_then (irule_at Any o MATCH_MP bodyFullIfExpReachTheory.gas_origin_ptr_path_erase))) >>
   `~block_is_terminated b` by
     (irule gas_path_open_landing >> qexistsl_tac [`ctx`,`func`,`LENGTH marks`,`entry`,`a`] >>
@@ -390,6 +390,21 @@ Resume annassign_other_typed_full_execution[pure]:
        `<|assignable := T; type := dtv; value := v|>`,`cx`,`ctx`] >>
      simp[Abbr `out`]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac
+  >- (`alloca_inv t` by
+        (qpat_assum `stmt_state_rel (storage_trace_horizon mid.storage_trace)
+            ctx func cenv' cx mid t`
+           (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca)) >>
+      qpat_assum `compile_assign_value cenv' _ _ _ _ _ _ _ _ b = ((),sb)`
+        (mp_then Any mp_tac ghost_sites_placed_compile_assign_value) >>
+      disch_then (fn th =>
+        qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] (OK u,Gu,tu)`
+          (qspec_then `DF H` (mp_then Any mp_tac th))) >>
+      disch_then (fn th => qpat_assum `contract_inv mods exps ctx cenv cx`
+        (mp_then Any mp_tac th)) >>
+      disch_then (fn th => qpat_assum `stmt_lands lctx sb (INL ()) u`
+        (mp_then Any mp_tac th)) >>
+      asm_rewrite_tac[]) >>
   conj_tac
   >- (qpat_assum `!aid off len i. FLOOKUP s0.vs_allocas _ = _ /\ _ /\ _ /\ _ /\ _ /\
          i IN tu.t_mem ==> i IN tn0.t_mem` mp_tac >>

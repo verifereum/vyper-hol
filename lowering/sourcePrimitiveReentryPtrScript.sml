@@ -43,10 +43,10 @@ Theorem source_primitive_decoder_reentry_ptr_origin:
       op_taint u (Var x) = op_taint tn (Var x)) /\
     u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (d + C <= s.vs_alloca_next /\ d + C < dimword (:256) ==>
-      !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+      !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
         (OK t,H,u))
 Proof
   strip_tac >- suspend "word" >> suspend "bytes"
@@ -106,7 +106,8 @@ Resume source_primitive_decoder_reentry_ptr_origin[bytes]:
     abi_decoder_operand_live sa.cs_next_var (Var p)` by
     (Cases_on `src` >> gvs[calldata_operand_live_not_fresh, abi_decoder_operand_live_def]) >>
   `abi_decode_source_opcode CALLDATALOAD` by simp[abi_decode_source_opcode_def] >>
-  drule_all bytestring_sentinel_reentry_sequence >> strip_tac >>
+  drule_all (SIMP_RULE (srw_ss()) []
+    (Q.INST [`opc` |-> `CALLDATALOAD`] bytestring_sentinel_reentry_sequence)) >> strip_tac >>
   drule_all (SRULE [GSYM abi_decode_bytes_copy_size_def]
     (Q.INST [`C` |-> `abi_decode_bytes_copy_size m`]
       calldata_bytestring_overwrite_endpoint_core_uniform_origin)) >>
@@ -169,8 +170,8 @@ Theorem source_primitive_decoder_reentry_ptr:
       op_taint u (Var x) = op_taint tn (Var x)) /\
     u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by simp[] >>

@@ -2,7 +2,8 @@
 Theory bodyFullBuiltinEnvMethodIdCompose
 Ancestors
   bodyFullLiteralBuffer bodyFullExprGeneric bodyFullPreds bodyFullGhostFrame
-  bodyFullUnwrapRun bodyFullHashKeccakFixed
+  bodyFullUnwrapRun bodyFullHashKeccakFixed gasOriginGhostSitePlacement
+  ghostSitePlacement ctorCallFreeValues ctorCallFreeRules loweringShapeDefs
   bodySimFull exprSimMemDefs fragGasOriginPtr fragGasSeqPtr ptrDiscipline venomState vyperStorageFootprint
   exprSimPrecompiles exprSimVVFrame loweringStateRelDefs exprSimWordArgs
   gasOutcomeFullCompose gasOutcomeInitialDomainMods exprSimHash exprSimSource exprSimProps exprLoweringProps
@@ -52,7 +53,7 @@ Theorem method_id_literal_dynamic_sim_full_from_endpoint:
     (!x. not_fresh_at sa x ==> FLOOKUP G' x = FLOOKUP G0 x /\
        FLOOKUP tn'.t_var x = FLOOKUP tn0.t_var x) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
-       inst_seq_ptr (DF H) lo ctx func PG G0 tn0 (emitted_insts sa sb) s0 G' tn' /\
+       inst_seq_ptr F (DF H) lo ctx func PG G0 tn0 (emitted_insts sa sb) s0 G' tn' /\
        stmt_state_rel H ctx func cenv cx es u) ==>
     !H. valid_horizon cx st0 H es.storage_trace ==>
       vv_post H ctx func cenv cx
@@ -71,9 +72,9 @@ Theorem method_id_literal_dynamic_sim_full_from_endpoint:
       ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn') ==>
   !DF lo d ctx shadow_ctx PG func shadow_func cenv cx ty la l bs es.
     method_id_literal (Literal la l) = SOME bs ==>
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
       (Builtin (BaseT (BytesT (Dynamic 4))) MethodId [Literal la l]) es /\
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
       (Builtin (BaseT (BytesT (Dynamic 4))) MethodId [Literal la l]) es
 Proof
   disch_then (mk_asm "endpoint" o SIMP_RULE (srw_ss())
@@ -127,14 +128,15 @@ Proof
     `t with vs_inst_idx := LENGTH cs'.cs_current_insts`, `tn'`] >>
   simp[bind_def, read_result_def, return_def] >>
   qx_gen_tac `H` >> strip_tac >>
-  `(ctx_has_dalloca ctx ==>
-    !pre i post u. emitted_insts sa cs' = pre ++ i::post /\
-      run_inst_seq pre s0 = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
+  `EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts sa cs')` by
     (`compile_bytelike_literal (TAKE 4 (Keccak_256_w64 bs))
         (LENGTH (TAKE 4 (Keccak_256_w64 bs))) sa = (buf,cs')` by
        simp[LENGTH_TAKE, LENGTH_Keccak_256_w64] >>
-     drule literalBufferOpcodeShapeTheory.literal_bytelike_emitted_non_dalloca >>
-     rpt strip_tac >> gvs[EVERY_APPEND, memSafeRunTheory.dalloca_no_wrap_non_dalloca]) >>
+     drule_then ACCEPT_TAC literalBufferOpcodeShapeTheory.literal_bytelike_emitted_non_dalloca) >>
+  `(ctx_has_dalloca ctx ==>
+    !pre i post u. emitted_insts sa cs' = pre ++ i::post /\
+      run_inst_seq pre s0 = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
+    (rpt strip_tac >> gvs[EVERY_APPEND, memSafeRunTheory.dalloca_no_wrap_non_dalloca]) >>
   drule_all literal_bytelike_counted_shape >> strip_tac >>
   drule_all bytelike_literal_shape >> strip_tac >>
   `emitted_insts sa cs' = mk_inst sa.cs_next_id ALLOCA [Lit 64w]
@@ -157,15 +159,35 @@ Proof
           vfmConstantsTheory.word_size_def, dimword_def] >>
      disch_then drule_all >> simp[]) >>
   (conj_tac
-   >- (`inst_seq_ptr (DF H) lo ctx func PG G0 tn0
+   >- (`inst_seq_ptr F (DF H) lo ctx func PG G0 tn0
          (emitted_insts sa cs') s0 G' tn'` by
-        (qpat_assum `!H. valid_horizon _ _ H _ ==> inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ /\ _`
+        (qpat_assum `!H. valid_horizon _ _ H _ ==> inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _ /\ _`
            (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
-      drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
-        run_inst_seq_gas_origin_ptr_path >>
+      drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)
+        (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
       disch_then (qspec_then `gas_explicit_sites ctx shadow_ctx` mp_tac) >>
       simp[] >> disch_then irule >> simp[] >>
       qpat_assum `ctx_has_dalloca ctx ==> !pre i post u. _` mp_tac >> simp[])) >>
+  `ghost_sites_placed ctx G' t` by
+    (`inst_seq_ptr F (DF H) lo ctx func PG G0 tn0 (emitted_insts sa cs') s0 G' tn'` by
+       (qpat_assum `!H. valid_horizon _ _ H _ ==> inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _ /\ _`
+          (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
+     `alloca_inv s0` by metis_tac[stateRelProjTheory.stmt_state_rel_local_ptrs_alloca] >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (emitted_insts sa cs')` by
+       (`emitted_insts sa cs' = state_inst_suffix (LENGTH (state_insts sa)) cs'` by
+          (fs[same_blocks_def, state_insts_def, all_blocks_def, emitted_insts_def,
+              state_inst_suffix_def, FLAT_APPEND, rich_listTheory.DROP_APPEND, rich_listTheory.DROP_APPEND1]) >>
+        pop_assum SUBST1_TAC >>
+        mp_tac (Q.INST [`allow_params` |-> `F`, `P` |-> `\opc. opc <> PARAM`,
+          `prefix_len` |-> `LENGTH (state_insts sa)`, `st` |-> `sa`,
+          `bs` |-> `TAKE 4 (Keccak_256_w64 bs)`, `max_len` |-> `4`]
+          ctorCallFreeValuesTheory.opcode_every_bytelike_literal) >>
+        simp[state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL]) >>
+     irule inst_seq_ptr_ghost_sites_placed >>
+     qpat_assum `inst_seq_ptr F (DF H) lo ctx func PG G0 tn0 (emitted_insts sa cs') s0 G' tn'`
+       (irule_at Any) >>
+     simp[] >> fs[EVERY_MEM] >> rpt strip_tac >>
+     first_x_assum drule >> simp[]) >>
   qpat_x_assum `!H. valid_horizon _ _ H _ ==> vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (drule_then strip_assume_tac) >>
   `t.vs_current_bb = cs'.cs_current_bb` by

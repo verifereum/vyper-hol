@@ -1,7 +1,7 @@
 Theory dftDecodePairedRead
 Ancestors
   dftReadWindowFault decodeAbortDefs
-  dftGasInvExtraction dftGasInvReachSlice dftGasInvTerminalReach
+  dftGasInvExtraction dftGasInvTraceOrder dftGasInvReachSlice dftGasInvTerminalReach
   dftGasInvCrossingProbe dftGasInvFlexibleTrace dftGasInvPrefixRun dftRunRel
   dftGasInvFuel dftGasInvResidualTrace dftGasPrefixProvider dftGasOracleDefs dftGasInvInversion
   dftGasInvSSAProbe dftLifting dftShape decodeStopReach[qualified]
@@ -149,19 +149,22 @@ Proof
 QED
 
 Triviality decode_opcode_ftrace_step:
-  (pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) /\
+  (pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
+    i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = []) /\
   step_inst_base i s = OK u ==>
   ~is_terminator i.inst_opcode /\ ev_step orc p d fuel C i s = OK u
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule decodeStopReachTheory.decode_opcode_silent >>
+  mp_tac (Q.INST [`op` |-> `i.inst_opcode`] decodeStopReachTheory.decode_opcode_silent) >>
+  impl_tac >- metis_tac[] >>
   simp[ev_step_def]
 QED
 
 Triviality decode_successful_steps_ftrace:
   !xs n states. n <= LENGTH xs /\
     (!j. j < n ==>
-      (pure_decode_opcode (EL j xs).inst_opcode \/ (EL j xs).inst_opcode = ASSERT) /\
+      (pure_decode_opcode (EL j xs).inst_opcode \/ (EL j xs).inst_opcode = ASSERT \/
+    (EL j xs).inst_opcode = NOP /\ (EL j xs).inst_operands = [] /\ (EL j xs).inst_outputs = []) /\
       ?u. step_inst_base (EL j xs) (states j) = OK u /\
           states (SUC j) = (u with vs_inst_idx := SUC (states j).vs_inst_idx)) ==>
     inv_ev_ftrace orc p d C (TAKE n xs) (states 0) (states n)
@@ -261,7 +264,8 @@ QED
 
 Triviality decode_available_step:
   inst_wf i /\
-  (pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) /\
+  (pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
+    i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = []) /\
   (!op. MEM op i.inst_operands ==> IS_SOME (eval_operand op s)) ==>
   decode_fault_at i s \/ ?u. step_inst_base i s = OK u
 Proof
@@ -271,6 +275,8 @@ Proof
       fs[decode_fault_at_def, step_inst_base_opcode_eqs, AllCaseEqs()] >>
       qpat_x_assum `!op. _` (qspec_then `h` mp_tac) >>
       Cases_on `eval_operand h s` >> simp[]) >>
+  Cases_on `i.inst_opcode = NOP`
+  >- simp[step_inst_base_opcode_eqs] >>
   disj2_tac >>
   `~is_pseudo i.inst_opcode /\ ~is_terminator i.inst_opcode /\ i.inst_opcode <> ALLOCA /\
     i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE /\
@@ -284,7 +290,8 @@ QED
 Triviality decode_window_remaining_fault_or_trace:
   !xs rest s. wf_function fn /\ wf_ssa fn /\ MEM bb fn.fn_blocks /\
     EVERY inst_wf bb.bb_instructions /\ dft_remaining_inv fn bb (xs ++ rest) s /\
-    EVERY (\i. pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) xs ==>
+    EVERY (\i. pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
+    i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = []) xs ==>
     pure_decode_run xs s \/ ?t. inv_ev_ftrace orc p d C xs s t
 Proof
   Induct >> simp[inv_ev_ftrace_def, pure_decode_run_def] >>
@@ -413,7 +420,8 @@ QED
 
 Theorem anchored_window_opcodes:
   read_window_anchored bi k j ==>
-  EVERY (\i. pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT)
+  EVERY (\i. pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
+    i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = [])
     (TAKE (j - k) (DROP (SUC k) bi))
 Proof
   simp[read_window_anchored_def, EVERY_EL, LENGTH_TAKE_EQ, LENGTH_DROP] >>
@@ -671,7 +679,8 @@ Proof
      PURE_ASM_REWRITE_TAC [] >> simp[DROP_APPEND2]) >>
   qabbrev_tac `len = j - sT.vs_inst_idx` >>
   qabbrev_tac `startT = update_var out v uT with vs_inst_idx := SUC sT.vs_inst_idx` >>
-  `EVERY (\i. pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT)
+  `EVERY (\i. pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
+    i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = [])
            (TAKE len targetpost)` by
     (qpat_assum `read_window_anchored bt.bb_instructions sT.vs_inst_idx j`
        (mp_tac o MATCH_MP anchored_window_opcodes) >>
@@ -776,4 +785,88 @@ Proof
      disch_then ACCEPT_TAC) >>
   qpat_x_assum `ev_step orc p d _ C assertion (states n) = OK _` mp_tac >>
   simp[ev_step_def]
+QED
+
+Triviality inv_ftrace_scheduled_representatives:
+  !originals scheduled s t.
+    ALL_DISTINCT (MAP (\i. i.inst_id) bi) /\
+    EVERY (\i. MEM i bi) originals /\ EVERY (dftStructural$from_block bi) scheduled /\
+    MAP (\i. i.inst_id) scheduled = MAP (\i. i.inst_id) originals /\
+    inv_ev_ftrace orc p d ctx originals s t ==>
+    inv_ev_ftrace orc p d ctx scheduled s t
+Proof
+  Induct >> Cases_on `scheduled` >> simp[] >>
+  rpt gen_tac >> strip_tac >>
+  rename1 `from_block bi target` >> rename1 `MEM original bi` >>
+  `target = original \/ (target = flip_operands original /\ is_flippable original.inst_opcode)` by
+    (qpat_x_assum `from_block bi target` mp_tac >>
+     simp[dftStructuralTheory.from_block_def] >> strip_tac >>
+     gvs[dftStructuralTheory.flip_operands_inst_id] >>
+     metis_tac[dftCorrectnessTheory.all_distinct_map_mem_inj]) >>
+  gvs[inv_ev_ftrace_def] >> metis_tac[inv_ev_flip_step, inv_ev_flip_nonterminator]
+QED
+
+Theorem inv_static_observation_decode_read:
+  o1_ctx_shape C /\ MEM fn C.ctx_functions /\ dft_fn_rel fn (dft_fn fn) /\
+  lookup_block s0.vs_current_bb fn.fn_blocks = SOME bb /\
+  lookup_block s0.vs_current_bb (dft_fn fn).fn_blocks = SOME bb' /\
+  s0.vs_current_bb = t.vs_current_bb /\ s0.vs_inst_idx = LENGTH pseudos /\
+  MEM bb fn.fn_blocks /\ bb.bb_instructions = pseudos ++ (srcpre ++ inst::srcpost) /\
+  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
+  EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ inst::srcpost) /\
+  MAP (\i. i.inst_id) bb'.bb_instructions =
+    MAP (\i. i.inst_id) pseudos ++ MAP (\i. i.inst_id) (consumed ++ inst::later) /\
+  sorting$PERM (consumed ++ inst::later) (srcpre ++ inst::srcpost) /\
+  dft_remaining_inv fn bb (srcpre ++ inst::srcpost) s0 /\
+  inv_ev_ftrace orc p d C consumed s0 t /\ t.vs_inst_idx = LENGTH pseudos + LENGTH consumed /\
+  inv_ev_prefix orc p d C bb (LENGTH srcpre) s0 sS /\
+  decode_read_at fn inst sS ==>
+  decode_read_at (dft_fn fn) inst t
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions)` by
+    metis_tac[dft_fn_rel_def, dftWfTheory.wf_fn_block_inst_ids_distinct] >>
+  `FILTER (\i. is_pseudo i.inst_opcode) pseudos = pseudos /\
+   FILTER (\i. is_pseudo i.inst_opcode) (srcpre ++ inst::srcpost) = []` by
+    (simp[FILTER_EQ_ID, FILTER_EQ_NIL] >> fs[EVERY_MEM]) >>
+  `FILTER (\i. is_pseudo i.inst_opcode) bb.bb_instructions = pseudos` by
+    (qpat_assum `bb.bb_instructions = _` (fn th => PURE_REWRITE_TAC [th]) >>
+     PURE_ASM_REWRITE_TAC [FILTER_APPEND_DISTRIB, APPEND_NIL] >> REFL_TAC) >>
+  drule_all dft_fn_rel_lookup_order >>
+  disch_then (strip_assume_tac o REWRITE_RULE [dftScheduleOrderTheory.dft_block_rel_def]) >>
+  rename1 `EVERY (from_block bb.bb_instructions) targetbody` >>
+  `MAP (\i. i.inst_id) targetbody = MAP (\i. i.inst_id) (consumed ++ inst::later)` by fs[] >>
+  `?scheduled targetobs targetpost. targetbody = scheduled ++ targetobs::targetpost /\
+     MAP (\i. i.inst_id) scheduled = MAP (\i. i.inst_id) consumed /\
+     targetobs.inst_id = inst.inst_id` by
+    (qpat_x_assum `MAP _ targetbody = _` mp_tac >>
+     PURE_REWRITE_TAC [MAP_APPEND, MAP] >> simp[MAP_EQ_APPEND] >>
+     strip_tac >>
+     qpat_x_assum `_::_ = MAP _ _` (mp_tac o SYM) >>
+     simp[MAP_EQ_CONS] >> strip_tac >>
+     rename1 `targetbody = cutpre ++ cutrest` >>
+     rename1 `cutrest = cutinst::cutpost` >>
+     qexistsl_tac [`cutpre`, `cutinst`, `cutpost`] >> fs[]) >>
+  `LENGTH scheduled = LENGTH consumed` by
+    (qpat_assum `MAP _ scheduled = MAP _ consumed` (mp_tac o AP_TERM ``LENGTH:num list -> num``) >>
+     simp[]) >>
+  `targetobs = inst` by
+    (irule dftScheduleOrderTheory.from_block_nonflippable_identity >>
+     conj_tac
+     >- fs[decodeAbortDefsTheory.decode_read_at_def, dftDefsTheory.is_flippable_def,
+           venomEffectsTheory.is_commutative_def, passSharedDefsTheory.is_comparator_def] >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qexists_tac `bb.bb_instructions` >> fs[EVERY_APPEND, MEM_APPEND]) >>
+  `EVERY (\i. MEM i bb.bb_instructions) consumed` by
+    (simp[EVERY_MEM] >> gen_tac >> strip_tac >>
+     qpat_assum `sorting$PERM (consumed ++ _) _` (mp_tac o MATCH_MP sortingTheory.PERM_MEM_EQ) >>
+     disch_then (qspec_then `i` mp_tac) >>
+     simp[MEM_APPEND] >> metis_tac[]) >>
+  `inv_ev_ftrace orc p d C scheduled s0 t` by
+    (irule inv_ftrace_scheduled_representatives >>
+     qexistsl_tac [`bb.bb_instructions`, `consumed`] >> fs[EVERY_APPEND]) >>
+  irule dft_paired_cut_decode_read_transfer >>
+  qexistsl_tac [`C`, `bb`, `bb'`, `d`, `t.vs_current_bb`, `orc`, `p`, `pseudos`,
+    `s0`, `sS`, `scheduled`, `fn`, `srcpost`, `srcpre`, `inst`, `targetpost`] >> fs[]
 QED

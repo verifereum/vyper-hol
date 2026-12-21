@@ -1,5 +1,6 @@
 Theory bodyFullExtCallRequestStage
 Ancestors
+  ptrDiscipline
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
   bodyFullIntCallReturnHalt[qualified,ignore_grammar]
   bodyFullShadowBodyInv
@@ -252,10 +253,10 @@ QED
 (* The packed source action no longer evaluates the operands. Its recorded
    replay suffices to exclude Halt, without changing the endpoint or path. *)
 Theorem extcall_packed_exit_replay:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
     (eval_ext_call cx stat skip sig opts vs) (ke,zg,Gg,tng) Q
     (\H res ee gt r. expr_exit res r) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
     (eval_ext_call cx stat skip sig opts vs) (ke,zg,Gg,tng) Q
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r)
 Proof
@@ -302,6 +303,7 @@ Theorem extcall_request_full_kept:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+  ghost_sites_placed ctx G0 s0 /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s0 /\
     storage_well_formed_on cx es (FST H) /\ ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
@@ -343,12 +345,13 @@ Theorem extcall_request_full_kept:
            (abi_static_size cenv.ce_struct_fields
              (if needs_external_call_wrap rt then TupleT [rt] else rt))
            (abi_size_bound cenv.ce_struct_fields
-             (if needs_external_call_wrap rt then TupleT [rt] else rt))) (\hi.
-       comp_ignore_bind
-         (compile_abi_decode_to_buf r.buf_operand (Lit 0w) MLOAD buf hi
-            (type_to_abi_dec_info cenv.ce_struct_fields cenv
-              (if needs_external_call_wrap rt then TupleT [rt] else rt)))
-         (comp_return r.buf_operand)))) sr = (result,sb) /\
+             (if needs_external_call_wrap rt then TupleT [rt] else rt))) (\bound.
+       comp_bind (emit_op ADD [buf;bound]) (\hi.
+         comp_ignore_bind
+           (compile_abi_decode_to_buf r.buf_operand buf MLOAD (Lit 0w) hi
+              (type_to_abi_dec_info cenv.ce_struct_fields cenv
+                (if needs_external_call_wrap rt then TupleT [rt] else rt)))
+           (comp_return r.buf_operand))))) sr = (result,sb) /\
     vv = (if rt = NoneT then StackValue ann result
           else LocatedValue ann (mk_ptr result LocMemory)) /\
     fn_has_code sp sr func /\ fn_has_code sr sb func /\
@@ -368,6 +371,7 @@ Theorem extcall_request_full_kept:
         aid < sp.cs_next_id) /\
     alloca_history func t /\ allocas_from lo t /\ lo <= t.vs_alloca_next /\
     s0.vs_alloca_next <= t.vs_alloca_next /\ ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+    ghost_sites_placed ctx G t /\
     ctor_immutable_kept lo (FLAT (MAP (expr_accesses cenv.ce_modules) args))
       cenv cx s0 tn0 t tn /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==> ghost_inv_at (DF H) lo d cenv cx ee G tn t) /\
@@ -388,10 +392,10 @@ Theorem extcall_request_full_kept:
         (?p. def = Var p /\ ptr_covers G tn p t (type_memory_bytes cenv dt)) /\
         (!w. eval_operand def t = SOME w ==>
           w2n w + type_memory_bytes cenv dt <= t.vs_alloca_next))) ==>
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (eval_ext_call cx stat skip (fname,ats,rt) opts (v::(vs ++ kws)))
       (ee,t,G,tn) Q (\H res ee gt r. expr_exit res r)) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (eval_expr cx (Call ann (ExtCall stat skip (fname,ats,rt) opts) args dr))
     (es,s0,G0,tn0) Q (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r)
 Proof
@@ -604,7 +608,7 @@ Resume extcall_request_full_kept[dispatch]:
   conj_tac >- (gen_tac >> first_assum MATCH_ACCEPT_TAC) >>
   simp[NoAsms, SF boolSimps.ETA_ss] >>
   qpat_assum `!sp sr u result. _` irule >>
-  ntac 8 (conj_tac >- first_assum ACCEPT_TAC) >>
+  ntac 9 (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac
   >- (qpat_assum `ctor_immutable_kept lo (FLAT (MAP _ (addr::tail))) cenv cx s0 tn0 _ _`
         (ACCEPT_TAC o REWRITE_RULE [listTheory.MAP, listTheory.FLAT])) >>
@@ -655,6 +659,7 @@ Theorem extcall_request_full:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+  ghost_sites_placed ctx G0 s0 /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s0 /\
     storage_well_formed_on cx es (FST H) /\ ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
@@ -696,12 +701,13 @@ Theorem extcall_request_full:
            (abi_static_size cenv.ce_struct_fields
              (if needs_external_call_wrap rt then TupleT [rt] else rt))
            (abi_size_bound cenv.ce_struct_fields
-             (if needs_external_call_wrap rt then TupleT [rt] else rt))) (\hi.
-       comp_ignore_bind
-         (compile_abi_decode_to_buf r.buf_operand (Lit 0w) MLOAD buf hi
-            (type_to_abi_dec_info cenv.ce_struct_fields cenv
-              (if needs_external_call_wrap rt then TupleT [rt] else rt)))
-         (comp_return r.buf_operand)))) sr = (result,sb) /\
+             (if needs_external_call_wrap rt then TupleT [rt] else rt))) (\bound.
+       comp_bind (emit_op ADD [buf;bound]) (\hi.
+         comp_ignore_bind
+           (compile_abi_decode_to_buf r.buf_operand buf MLOAD (Lit 0w) hi
+              (type_to_abi_dec_info cenv.ce_struct_fields cenv
+                (if needs_external_call_wrap rt then TupleT [rt] else rt)))
+           (comp_return r.buf_operand))))) sr = (result,sb) /\
     vv = (if rt = NoneT then StackValue ann result
           else LocatedValue ann (mk_ptr result LocMemory)) /\
     fn_has_code sp sr func /\ fn_has_code sr sb func /\
@@ -721,6 +727,7 @@ Theorem extcall_request_full:
         aid < sp.cs_next_id) /\
     alloca_history func t /\ allocas_from lo t /\ lo <= t.vs_alloca_next /\
     s0.vs_alloca_next <= t.vs_alloca_next /\ ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+    ghost_sites_placed ctx G t /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==> ghost_inv_at (DF H) lo d cenv cx ee G tn t) /\
     (!gw g. eval_operand gas t = SOME gw /\
       OPTION_BIND (ext_call_kwarg EKGas opts kws) dest_NumV = SOME g ==> g = w2n gw) /\
@@ -739,10 +746,10 @@ Theorem extcall_request_full:
         (?p. def = Var p /\ ptr_covers G tn p t (type_memory_bytes cenv dt)) /\
         (!w. eval_operand def t = SOME w ==>
           w2n w + type_memory_bytes cenv dt <= t.vs_alloca_next))) ==>
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (eval_ext_call cx stat skip (fname,ats,rt) opts (v::(vs ++ kws)))
       (ee,t,G,tn) Q (\H res ee gt r. expr_exit res r)) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (eval_expr cx (Call ann (ExtCall stat skip (fname,ats,rt) opts) args dr))
     (es,s0,G0,tn0) Q (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r)
 Proof

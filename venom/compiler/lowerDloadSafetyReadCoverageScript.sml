@@ -10,7 +10,7 @@ Ancestors
 
 Theorem ld_sync_observational_read_effect:
   ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
-  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline lo C vs0 /\
+  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline F lo C vs0 /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   MEM inst.inst_opcode
     [CALLER;ADDRESS;CALLVALUE;GAS;ORIGIN;GASPRICE;CHAINID;COINBASE;
@@ -81,7 +81,7 @@ QED
 
 Theorem ld_sync_observational_read_coverage:
   ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
-  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline lo C vs0 /\
+  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline F lo C vs0 /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   MEM inst.inst_opcode
     [CALLER;ADDRESS;CALLVALUE;GAS;ORIGIN;GASPRICE;CHAINID;COINBASE;

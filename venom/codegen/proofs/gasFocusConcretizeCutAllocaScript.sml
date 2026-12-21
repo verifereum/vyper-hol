@@ -22,7 +22,7 @@ Theorem ptr_focus_alloca_inputs[local]:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
+  frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
     a.po_fn a.po_inst a.po_state /\
   active_inst a.po_fn a.po_inst a.po_state /\
   a.po_inst.inst_opcode = ALLOCA /\
@@ -137,7 +137,7 @@ Proof
   `ptr_structural_transcript R vs C C' (h ++ [b]) b (ht ++ [zt]) zt
     (done ++ [LENGTH h - 1]) tokens registry B PT TG' saved entries
     (H ++ [(tokens,registry,B,PT,TG',saved,entries)])` by
-    (drule (cj 3 ptr_structural_transcript_rules) >> disch_then drule >>
+    (drule (cj 2 ptr_structural_transcript_rules) >> disch_then drule >>
      disch_then drule >> simp[ptr_activation_tokens_def, ptr_activation_registry_def]) >>
   `LAST h = a /\ EVERY (\n. SUC n < LENGTH h) done` by
     (conj_tac
@@ -183,12 +183,12 @@ Proof
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
   drule ptr_structural_trace_ownership >> strip_tac >>
-  `frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
+  `frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
     a.po_fn a.po_inst a.po_state` by
     (drule ptr_gap_ownership_history >> strip_tac >>
      drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def]) >>
   `active_inst a.po_fn a.po_inst a.po_state` by
-    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
   `MEM a.po_fn C.ctx_functions` by (drule_all ptr_frame_sizes_static >> simp[]) >>
   `fn_inst_wf a.po_fn /\ retpc_shape_ok a.po_fn /\

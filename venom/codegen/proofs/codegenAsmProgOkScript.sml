@@ -8,7 +8,7 @@
 
 Theory codegenAsmProgOk
 Ancestors
-  asmFrameRel codegenEncodingWf codegenNoReturndatacopy codegen unitShapeDefs asmWf asmSem
+  asmFrameRel codegenEncodingWf codegenNoReturndatacopy codegen unitShapeDefs o2UnitShapeDefs asmWf asmSem
   symbolResolve stackPlanGen stackPlanOps stackPlanTypes asmIR list rich_list
   arithmetic finite_map planExec venomInst pair
 
@@ -79,13 +79,13 @@ Proof
   gvs[EL_APPEND, EVERY_EL]
 QED
 
-Theorem codegen_assembly_frame_prog_ok:
-  codegen_assembly rpolicy unit = SOME prog /\ unit_shape_ok unit ==>
+Theorem codegen_assembly_frame_prog_ok_at:
+  codegen_assembly rpolicy unit = SOME prog /\ unit_shape_ok_at sh unit ==>
   asm_frame_prog_ok prog
 Proof
   strip_tac >>
   `asm_encoding_wf prog` by
-    metis_tac[codegen_assembly_asm_encoding_wf] >>
+    metis_tac[codegen_assembly_asm_encoding_wf_at] >>
   simp[asm_frame_prog_ok_def] >>
   (qpat_x_assum `codegen_assembly _ _ = _` mp_tac >>
       simp[codegen_assembly_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
@@ -93,6 +93,13 @@ Proof
         `data_segment_asm unit.cu_data_segment ++ [AsmDataHeader "code_end"]`]
         mp_tac (Q.GENL [`xs`, `ys`] data_suffix_prefix_indices) >>
       simp[execute_plan_no_data, data_suffix_all_data])
+QED
+
+Theorem codegen_assembly_frame_prog_ok:
+  codegen_assembly rpolicy unit = SOME prog /\ unit_shape_ok unit ==>
+  asm_frame_prog_ok prog
+Proof
+  ACCEPT_TAC (REWRITE_RULE [unit_shape_ok_at_o1] (Q.INST [`sh` |-> `ShapeO1`] codegen_assembly_frame_prog_ok_at))
 QED
 
 (* Every generated context includes the executable revert postamble. *)

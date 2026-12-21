@@ -61,7 +61,7 @@ Proof
   first_x_assum (qspec_then `j` mp_tac) >> simp[]
 QED
 
-Triviality table_header_offset:
+Theorem table_header_offset:
   asm_static_wf_tbl p /\ data_headers_distinct p /\
   p = pre ++ AsmDataHeader h :: rest ==>
   FLOOKUP (SND (compute_label_offsets p)) h = SOME (SUM (MAP asm_inst_size pre))
@@ -110,6 +110,40 @@ Proof
   qexistsl_tac [`pre`, `middle`, `post`] >> fs[]
 QED
 
+Theorem asm_section_slice:
+  asm_encoding_wf prog /\ prog = pre ++ section ++ post /\
+  isPREFIX (assemble prog) own /\ off = SUM (MAP asm_inst_size pre) /\
+  bytes = FLAT (MAP (encode_inst (SND (compute_label_offsets prog))) section) ==>
+  off + LENGTH bytes <= LENGTH own /\
+  TAKE (LENGTH bytes) (DROP off own) = bytes
+Proof
+  strip_tac >>
+  qabbrev_tac `offsets = SND (compute_label_offsets prog)` >>
+  qabbrev_tac `prefix = FLAT (MAP (encode_inst offsets) pre)` >>
+  `!i. i < LENGTH pre ==>
+       LENGTH (encode_inst offsets (EL i pre)) = asm_inst_size (EL i pre)` by
+    (rpt strip_tac >> irule ewi_length >>
+     `i < LENGTH prog /\ EL i prog = EL i pre` by
+       (qpat_assum `prog = _` (fn th => REWRITE_TAC [th]) >> simp[EL_APPEND1]) >>
+     drule_all asm_encoding_wf_el >> simp[Abbr `offsets`]) >>
+  `LENGTH prefix = off` by
+    (simp[Abbr `prefix`, LENGTH_FLAT, MAP_MAP_o] >>
+     AP_TERM_TAC >> irule MAP_CONG >> simp[MEM_EL, PULL_EXISTS]) >>
+  `assemble prog = FLAT (MAP (encode_inst offsets) prog)` by
+    (Cases_on `compute_label_offsets prog` >> simp[assemble_def, Abbr `offsets`]) >>
+  `assemble prog = prefix ++ bytes ++ FLAT (MAP (encode_inst offsets) post)` by
+    (qpat_x_assum `assemble prog = FLAT _` SUBST1_TAC >>
+     qpat_assum `prog = _` (fn th => ONCE_REWRITE_TAC [th]) >>
+     simp[Abbr `prefix`, MAP_APPEND, FLAT_APPEND]) >>
+  qpat_x_assum `isPREFIX _ _` (mp_tac o REWRITE_RULE [IS_PREFIX_APPEND]) >>
+  disch_then (qx_choose_then `suffix` (fn th => PURE_REWRITE_TAC [th])) >>
+  qpat_x_assum `assemble prog = FLAT _` kall_tac >>
+  qpat_assum `assemble prog = _` (fn th => PURE_REWRITE_TAC [th]) >>
+  qpat_assum `LENGTH prefix = off` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+  PURE_REWRITE_TAC [GSYM APPEND_ASSOC, DROP_LENGTH_APPEND, TAKE_LENGTH_APPEND] >>
+  simp[]
+QED
+
 Theorem asm_table_slot_bytes:
   asm_static_wf_tbl p /\ data_headers_distinct p /\ isPREFIX (assemble p) own /\
   MEM (h,k,l) (data_label_slots "" 0 (FILTER is_data_inst p)) ==>
@@ -124,9 +158,16 @@ Proof
   drule_all_then strip_assume_tac table_slot_index >>
   drule_all_then assume_tac table_header_offset >>
   `MEM (AsmDataLabel l) p` by simp[MEM_APPEND] >>
-  `MEM (AsmLabel l) p` by metis_tac[asm_static_wf_tbl_def] >>
-  Cases_on `INDEX_OF (AsmLabel l) p` >- fs[INDEX_OF_eq_NONE] >>
-  drule_all_then strip_assume_tac asm_table_code_label >>
+  `MEM l (asmOptimizer$asm_label_refs p)` by
+    metis_tac[asmOwnSpliceStepO2Theory.asm_data_label_refs] >>
+  `l IN FDOM (SND (compute_label_offsets p))` by
+    (simp_tac bool_ss [asmRelocDataEnvTheory.compute_label_offsets_domain,
+                       GSPECIFICATION, pairTheory.PAIR_EQ] >>
+     metis_tac[asm_static_wf_tbl_def]) >>
+  `?off. FLOOKUP (SND (compute_label_offsets p)) l = SOME off` by
+    simp[FLOOKUP_DEF] >>
+  `asm_encoding_wf p` by fs[asm_static_wf_tbl_def] >>
+  `off < 65536` by metis_tac[asmSymBridgeTheory.asm_encoding_wf_offset_bound] >>
   qexistsl_tac [`SUM (MAP asm_inst_size pre)`, `off`] >>
   simp[MEM_APPEND, symbol_size_def] >>
   `p = (pre ++ AsmDataHeader h :: middle) ++ AsmDataLabel l :: post` by
@@ -138,7 +179,6 @@ Proof
        (fn th => pure_rewrite_tac [th]) >>
      simp[Abbr `i`, EL_APPEND2, asm_pc_to_offset_def,
           TAKE_LENGTH_APPEND, MAP_APPEND, SUM_APPEND, asm_inst_size_def]) >>
-  `asm_encoding_wf p` by fs[asm_static_wf_tbl_def] >>
   drule_all_then assume_tac ewi_encode_at >>
   `LENGTH (pad_bytes symbol_size (encode_num_bytes off)) = symbol_size` by
     (irule asmParseProofsTheory.pad_bytes_length >>
@@ -158,7 +198,7 @@ Proof
   gvs[DROP_APPEND, TAKE_APPEND1, symbol_size_def]
 QED
 
-Theorem data_headers_distinct_cons[local]:
+Theorem data_headers_distinct_cons:
   data_headers_distinct (i::p) <=>
     data_headers_distinct p /\ (!h. i = AsmDataHeader h ==> ~MEM i p)
 Proof

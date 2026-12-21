@@ -25,11 +25,11 @@ Ancestors
   passSharedProps passTransform venomInst list pred_set
 
 Theorem concretize_stage_taint_source_not_stop[local]:
-  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+  frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
   inst = concretize_inst_with_positions p a.po_inst /\
   ~(pure_decode_opcode inst.inst_opcode \/
-    MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+    MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) ==>
   ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state
 Proof
   strip_tac >> strip_tac >>
@@ -54,15 +54,15 @@ Theorem concretize_stage_taint_within_static:
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  dead_wf D /\ taint_within D C vs /\ EVERY pre_fmp_syntax_ok C.ctx_functions /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
+  dead_wf D /\ taint_within F D C vs /\ EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
   EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
   (ctx_has_dalloca C ==> !eom. max_live_eom C' = SOME eom ==> eom <= w2n vs.vs_initial_fmp) /\
   (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) ==>
-  taint_within D C' vs
+  taint_within F D C' vs
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_assum `?names. callee_first names C.ctx_functions`
@@ -83,9 +83,9 @@ Proof
       EVERY (\n. ~in_revert_forward (EL n h).po_fn (EL n h).po_state) done /\
       EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
                              (EL n h).po_fn (EL n h).po_state) done /\
-      frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+      frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
         vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
-      a.po_inst.inst_opcode <> NOP /\
+      a.po_state.vs_inst_idx = at.po_state.vs_inst_idx /\
       at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst) \/
     (?bb i j. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
       revert_forward_pair bb i j /\ i < at.po_state.vs_inst_idx /\
@@ -123,6 +123,9 @@ Proof
              impl_tac >- gvs[ptr_observe_def, decodeAbortDefsTheory.pure_decode_opcode_def,
                              decodeAbortDefsTheory.operand_only_opcode_def] >>
              simp[]) >>
+          `a.po_inst.inst_opcode <> NOP` by
+            (strip_tac >>
+             fs[ptr_observe_def, concretizeStepStructureTheory.concretize_positions_unchanged]) >>
           mp_tac (Q.INST [`at` |-> `ptr_observe stk PG G tn fn inst s`]
             ptr_dalloca_paired_observation_taint_static) >>
           (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
@@ -153,7 +156,7 @@ Proof
     (qpat_assum `EVERY (\g. ALL_DISTINCT (fn_labels g)) C'.ctx_functions`
        (mp_tac o REWRITE_RULE [EVERY_MEM]) >> simp[]) >>
   `~(pure_decode_opcode inst.inst_opcode \/
-      MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+      MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP])` by
     (drule opcodeClassTheory.step_inst_halt_opcodes >>
      strip_tac >>
      gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
@@ -168,6 +171,9 @@ Proof
            (SPEC_ALL concretize_stage_taint_source_not_stop)) >>
          impl_tac >- fs[ptr_observe_def] >>
          simp[]) >>
+      `a.po_inst.inst_opcode <> NOP` by
+        (strip_tac >>
+         fs[ptr_observe_def, concretizeStepStructureTheory.concretize_positions_unchanged]) >>
       mp_tac (Q.INST [`at` |-> `ptr_observe stk PG G tn fn inst s`]
         ptr_dalloca_paired_observation_taint_static) >>
       (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
@@ -192,15 +198,15 @@ Theorem concretize_stage_taint_within:
   o1_ctx_shape C /\ o1_run_state_ok vs /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  dead_wf D /\ taint_within D C vs /\ EVERY pre_fmp_syntax_ok C.ctx_functions /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
+  dead_wf D /\ taint_within F D C vs /\ EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
   EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
   (ctx_has_dalloca C ==> !eom. max_live_eom C' = SOME eom ==> eom <= w2n vs.vs_initial_fmp) /\
   (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) ==>
-  taint_within D C' vs
+  taint_within F D C' vs
 Proof
   rpt gen_tac >> mp_tac (SPEC_ALL concretize_stage_taint_within_static) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>

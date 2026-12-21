@@ -6,13 +6,14 @@ Ancestors
   venomWf unitShapeDefs list rich_list words finite_map
   passSimulationDefs stackPlanTypes fmpAnalysisProps simplifyCfgMergeRuns
   fnFrameBoundaryInvoke fmpRestoreEraseShape fmpRestoreEraseProps
+  fmpCanonicalUserParam
 
 Theorem frame_param_bounds[local]:
   !vs C stk PG G tn fn inst s.
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   o1_ctx_shape C /\
   (!stk0 PG0 G0 tn0 caller inv st name ops callee.
-    frame_reachable vs C stk0 PG0 G0 tn0 caller inv st /\
+    frame_reachable F vs C stk0 PG0 G0 tn0 caller inv st /\
     active_inst caller inv st /\ inv.inst_opcode = INVOKE /\
     inv.inst_operands = Label name::ops /\
     lookup_function name C.ctx_functions = SOME callee ==>
@@ -75,29 +76,6 @@ Proof
       fmpWfDefsTheory.fmp_signature_syntax_wf_def, AllCaseEqs()]
 QED
 
-Theorem canonical_user_param_index[local]:
-  canonical_param_prefix fn /\ MEM inst (fn_insts fn) /\
-  inst.inst_opcode = PARAM ==>
-  ?j. inst.inst_operands = [Lit (n2w j)] /\
-      j < LENGTH (fn_user_param_insts fn) /\ LENGTH inst.inst_outputs = 1
-Proof
-  strip_tac >>
-  drule (iffLR canonical_param_prefix_iff) >> strip_tac >>
-  `fn_user_param_insts fn = users` by
-    metis_tac[canonical_param_prefix_queries] >>
-  `MEM inst users` by
-    (gvs[venomInstTheory.fn_insts_def, fn_insts_blocks_MEM,
-         no_param_insts_def, EVERY_MEM, MEM_APPEND,
-         venomInstTheory.is_param_opcode_def] >>
-     metis_tac[venomInstTheory.is_param_opcode_def]) >>
-  fs[param_insts_from_append] >>
-  qpat_x_assum `MEM inst users` mp_tac >>
-  rewrite_tac[MEM_EL] >> strip_tac >>
-  drule_all fnFrameBoundaryEntryParamsTheory.param_insts_from_el >>
-  simp[param_inst_at_def] >> strip_tac >>
-  qexists_tac `n` >> simp[]
-QED
-
 Theorem fmp_frame_back_param:
   MEM inst (fn_insts fn) /\ inst.inst_opcode = PARAM /\
   fmp_stage_lowered infos ctx runner fn fn' /\
@@ -121,11 +99,11 @@ QED
 
 (* PARAM progress uses the source arity bound, independent of target execution. *)
 Theorem fmp_stage_back_param_point:
-  frame_reachable vs C stk PG G tn fn inst s /\ o1_ctx_shape C /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ o1_ctx_shape C /\
   MEM inst (fn_insts fn) /\ inst.inst_opcode = PARAM /\
   fmp_stage_lowered infos ctx runner fn fn' /\
   (!stk0 PG0 G0 tn0 caller inv st name args callee.
-    frame_reachable vs C stk0 PG0 G0 tn0 caller inv st /\
+    frame_reachable F vs C stk0 PG0 G0 tn0 caller inv st /\
     active_inst caller inv st /\ inv.inst_opcode = INVOKE /\
     inv.inst_operands = Label name::args /\
     lookup_function name C.ctx_functions = SOME callee ==>
@@ -141,12 +119,12 @@ QED
 Theorem fmp_stage_back_param_conditional:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\ ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI] /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   terminates (step_inst k' C' inst t) /\ inst.inst_opcode = PARAM /\
   (!stk0 PG0 G0 tn0 caller inv st name args callee.
-    frame_reachable vs C stk0 PG0 G0 tn0 caller inv st /\
+    frame_reachable F vs C stk0 PG0 G0 tn0 caller inv st /\
     active_inst caller inv st /\ inv.inst_opcode = INVOKE /\
     inv.inst_operands = Label name::args /\
     lookup_function name C.ctx_functions = SOME callee ==>

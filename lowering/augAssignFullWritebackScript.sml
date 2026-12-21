@@ -123,7 +123,7 @@ Theorem augassign_memory_writeback_full:
       (!n b sz'. local_region c0 es0.scopes s0 n b sz' ==>
         off + sz <= b \/ b + sz' <= off) /\
       off <= i /\ i < off + sz /\ i IN tn.t_mem ==> i IN tn0.t_mem)) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
     (write_place cx (MemoryPlace id path) v) (es,s,G,tn)
     (\H r ee G' tn' t.
       stmt_lands lctx sb r t /\ ~t.vs_halted /\
@@ -323,7 +323,7 @@ Theorem augassign_immutable_writeback_full:
       (!n b sz'. local_region c0 es0.scopes s0 n b sz' ==>
         off + sz <= b \/ b + sz' <= off) /\
       off <= i /\ i < off + sz /\ i IN tn.t_mem ==> i IN tn0.t_mem)) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
     (write_place cx (ImmutablePlace cenv.ce_module id []) v) (es,s,G,tn)
     (\H r ee G' tn' t.
       stmt_lands lctx sb r t /\ ~t.vs_halted /\
@@ -526,7 +526,7 @@ Theorem augassign_storage_writeback_full_kept:
       (!n b sz'. local_region c0 es0.scopes s0 n b sz' ==>
         off + sz <= b \/ b + sz' <= off) /\
       off <= i /\ i < off + sz /\ i IN tn.t_mem ==> i IN tn0.t_mem)) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
     (write_place cx (StoragePlace tr slot tv) v) (es,s,G,tn)
     (\H r ee G' tn' t.
       stmt_lands lctx sb r t /\ ~t.vs_halted /\
@@ -537,6 +537,7 @@ Theorem augassign_storage_writeback_full_kept:
       return_buf_frame d cenv sb t /\ alloca_history func t /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
       s0.vs_alloca_next <= t.vs_alloca_next /\
+      (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' t) /\
       ghost_inv_at (DF H) lo d cenv cx ee G' tn' t /\
       (!x w. not_fresh_at sa0 x /\ lookup_var x s0 = SOME w ==>
         lookup_var x t = SOME w) /\
@@ -676,7 +677,7 @@ Resume augassign_storage_writeback_full_kept[storage_allocation]:
      simp[alloca_frame_def, local_region_def, lookup_var_def,
           sstore_def, tstore_def]) >>
   Cases_on `tr` >>
-  fs[stmt_lands_def, stmtSimPropsTheory.cenv_top_ext_refl,
+  fs[stmt_lands_def, stmtSimPropsTheory.cenv_top_ext_refl, ghost_sites_placed_def,
      lookup_var_def, sstore_def, tstore_def, op_taint_def,
      allocas_below_fmp_def, ctor_immutable_kept_def] >> metis_tac[]
 QED
@@ -721,7 +722,7 @@ Theorem augassign_storage_writeback_full:
       (!n b sz'. local_region c0 es0.scopes s0 n b sz' ==>
         off + sz <= b \/ b + sz' <= off) /\
       off <= i /\ i < off + sz /\ i IN tn.t_mem ==> i IN tn0.t_mem)) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
     (write_place cx (StoragePlace tr slot tv) v) (es,s,G,tn)
     (\H r ee G' tn' t.
       stmt_lands lctx sb r t /\ ~t.vs_halted /\

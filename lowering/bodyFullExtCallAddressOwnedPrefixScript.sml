@@ -63,6 +63,7 @@ Theorem extcall_request_guarded_operand_prefix_address_owned_bundled:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+  ghost_sites_placed ctx G0 s0 /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s0 /\
     storage_well_formed_on cx es (FST H) /\
@@ -82,7 +83,7 @@ Theorem extcall_request_guarded_operand_prefix_address_owned_bundled:
     storage_trace_domain cx st0 ee.storage_trace /\
     LENGTH svs = LENGTH xs /\
     EVERY (\sv. !x. vv_operand sv = Var x ==> not_fresh_at sb x) svs /\
-    return_buf_frame d cenv sb u /\ ~u.vs_halted /\
+    ghost_sites_placed ctx G2 u /\ return_buf_frame d cenv sb u /\ ~u.vs_halted /\
     expr_sim_full_endpoint func sb s0 u /\
     (!fn inst z. frag_reachable ctx func u fn inst z ==> dalloca_fmp_headroom inst z) /\
     wb_frame cenv mid ee sm t u /\
@@ -144,10 +145,10 @@ Theorem extcall_request_guarded_operand_prefix_address_owned_bundled:
             w2n w + type_memory_size rt <= lo /\
             (!mem. mem_agree_outside tn2.t_mem u.vs_memory mem ==>
               val_in_memory rt v (w2n w) mem))) (ZIP (xs,svs)) vs) ==>
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (k [v] vs) (ee,u,G2,tn2) Q (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
        (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0
     (bind (eval_exprs cx [addr]) (\target. bind (eval_exprs cx xs) (k target)))
     (es,s0,G0,tn0) Q (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
@@ -179,7 +180,7 @@ Resume extcall_request_guarded_operand_prefix_address_owned_bundled[address_cut]
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
     fs[storage_trace_domain_def] >>
   qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
-      gas_origin_ptr_path _ (s0,G0,tn0) marks1 (OK t,G1,tn1)`
+      gas_origin_ptr_path F _ (s0,G0,tn0) marks1 (OK t,G1,tn1)`
     (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then assume_tac)) >>
   `!fn inst z. frag_reachable ctx func t fn inst z ==> dalloca_fmp_headroom inst z` by
     (drule (REWRITE_RULE [GSYM AND_IMP_INTRO] gas_origin_ptr_path_dalloca_fmp_headroom) >>
@@ -230,10 +231,10 @@ Resume extcall_request_guarded_operand_prefix_address_owned_bundled[positional_c
   `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace` by
     fs[storage_trace_domain_def] >>
   qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path _ (t,G1,tn1) marks2 (OK u,G2,tn2)`
+      gas_origin_ptr_path F _ (t,G1,tn1) marks2 (OK u,G2,tn2)`
     (qspec_then `storage_trace_horizon ee.storage_trace` (drule_then assume_tac)) >>
   `!fn inst z. frag_reachable ctx func u fn inst z ==> dalloca_fmp_headroom inst z` by
-    (qpat_assum `gas_origin_ptr_path _ (t,G1,tn1) marks2 (OK u,G2,tn2)`
+    (qpat_assum `gas_origin_ptr_path F _ (t,G1,tn1) marks2 (OK u,G2,tn2)`
        (fn path => mp_tac (MATCH_MP
          (REWRITE_RULE [GSYM AND_IMP_INTRO] gas_origin_ptr_path_dalloca_fmp_headroom) path)) >>
      asm_rewrite_tac[]) >>
@@ -316,6 +317,7 @@ Theorem extcall_request_guarded_operand_prefix_address_owned:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+  ghost_sites_placed ctx G0 s0 /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s0 /\
     storage_well_formed_on cx es (FST H) /\
@@ -335,7 +337,7 @@ Theorem extcall_request_guarded_operand_prefix_address_owned:
     storage_trace_domain cx st0 ee.storage_trace /\
     LENGTH svs = LENGTH xs /\
     EVERY (\sv. !x. vv_operand sv = Var x ==> not_fresh_at sb x) svs /\
-    return_buf_frame d cenv sb u /\ alloca_history func u /\
+    ghost_sites_placed ctx G2 u /\ return_buf_frame d cenv sb u /\ alloca_history func u /\
     s0.vs_alloca_next <= u.vs_alloca_next /\
     ~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\
     u.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -399,10 +401,10 @@ Theorem extcall_request_guarded_operand_prefix_address_owned:
             w2n w + type_memory_size rt <= lo /\
             (!mem. mem_agree_outside tn2.t_mem u.vs_memory mem ==>
               val_in_memory rt v (w2n w) mem))) (ZIP (xs,svs)) vs) ==>
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (k [v] vs) (ee,u,G2,tn2) Q (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
        (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0
     (bind (eval_exprs cx [addr]) (\target. bind (eval_exprs cx xs) (k target)))
     (es,s0,G0,tn0) Q (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\

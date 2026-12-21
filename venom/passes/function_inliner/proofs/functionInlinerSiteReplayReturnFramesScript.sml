@@ -54,7 +54,7 @@ Proof
 QED
 
 Theorem inl_replay_reachable_env:
-  !vs C stk PG G tn fn i s. frame_reachable vs C stk PG G tn fn i s ==>
+  !vs C stk PG G tn fn i s. frame_reachable F vs C stk PG G tn fn i s ==>
   inl_replay_env s = inl_replay_env vs /\
   EVERY (\cf. inl_replay_env cf.cf_state = inl_replay_env vs) stk
 Proof

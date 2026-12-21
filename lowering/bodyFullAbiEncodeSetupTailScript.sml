@@ -19,7 +19,7 @@ Theorem abi_encode_payload_word_origin:
   ptr_covers G tn dst s 32 /\ allocas_from lo s /\
   p+32 <= s.vs_alloca_next ==>
   ?t tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G,tf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G,tf)) /\
     t = (mstore p w s with vs_inst_idx := SUC s.vs_inst_idx) /\
     tf = (tn with t_mem := tn.t_mem DIFF {i | p <= i /\ i < p+32}) /\
     ~t.vs_halted /\ t.vs_current_bb = b.cs_current_bb /\
@@ -103,7 +103,7 @@ Theorem abi_encode_setup_tail_origin:
   p+N <= s.vs_alloca_next /\ p+N < dimword(:256) ==>
   ?dp t G' tn'.
     data = Var dp /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
     ~t.vs_halted /\ t.vs_current_bb = ready.cs_current_bb /\
     t.vs_inst_idx = LENGTH ready.cs_current_insts /\
@@ -252,7 +252,7 @@ Resume abi_encode_setup_tail_origin[some]:
       simp[Abbr `s1`, update_var_def] >> decide_tac) >>
   strip_tac >>
   rename1 `s2 = (mstore (p+32) _ s1 with vs_inst_idx := SUC s1.vs_inst_idx)` >>
-  rename1 `gas_origin_ptr_path _ (s1,G1,tn1) [] (OK s2,G1,tn2)` >>
+  rename1 `gas_origin_ptr_path F _ (s1,G1,tn1) [] (OK s2,G1,tn2)` >>
   `!v. not_fresh_at a v ==> v <> mp` by
     (drule_all emit_op_fetch_boundary >> strip_tac >> gvs[]) >>
   `lookup_var root s2 = SOME (n2w p)` by
@@ -285,7 +285,7 @@ Resume abi_encode_setup_tail_origin[some]:
      mp_tac (Q.INST [`opc` |-> `ADD`, `args` |-> `[Var root; Lit 36w]`,
        `sm` |-> `method_st`, `sb` |-> `ready`, `sa` |-> `a`, `tmp` |-> `dp`,
        `x` |-> `v`] emit_op_old_var_separate) >> simp[]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn')` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn')` by
     metis_tac[gas_origin_ptr_path_append, listTheory.APPEND] >>
   `root <> dp` by metis_tac[] >>
   `root <> mp` by metis_tac[] >>
@@ -313,7 +313,7 @@ Resume abi_encode_setup_tail_origin[some]:
      qpat_assum `tn'.t_mem = tn2.t_mem` SUBST1_TAC >>
      first_assum ACCEPT_TAC) >>
   `fn_inst_ids_distinct func /\ alloca_history func s ==> alloca_history func t` by
-    (strip_tac >> qpat_assum `!D. gas_origin_ptr_path _ (s,_,_) [] (OK t,_,_)`
+    (strip_tac >> qpat_assum `!D. gas_origin_ptr_path F _ (s,_,_) [] (OK t,_,_)`
        (qspec_then `ARB` assume_tac) >>
      drule_all body_full_path_alloca_history >> simp[]) >>
   `32*word_size (maxlen+4)+32-36 = 32*word_size (maxlen+4)-4` by decide_tac >>

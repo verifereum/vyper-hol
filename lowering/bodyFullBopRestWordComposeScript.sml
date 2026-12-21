@@ -11,7 +11,8 @@ Ancestors
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
   bodyFullBopRestWordSource bodyFullAssignAttrStorageSource
   bodyFullPostsMods bodySimFullMainWidenedFacts gasOutcomeFullBindMods
-  gasExemptCertMods gasOutcomeFullMods
+  gasExemptCertMods gasOutcomeFullMods bodyGhostSiteFragment
+  ctorCallFreeRules[qualified] ctorCallFreeMembership[qualified] stateRelProj
 
 Theorem compile_rest_word_membership_full:
   !DF lo d PG tops ctx shadow_ctx func shadow_func cenv cx env ty ann bop e1 e2 bd es.
@@ -23,14 +24,14 @@ Theorem compile_rest_word_membership_full:
   shadow_body_inv_mods mods exps ctx shadow_ctx /\
   body_const_cells_agree mods cx env es /\
   expr_body_pre_mods mods cenv cx env (Builtin ann (Bop bop) [e1;e2]) es ==>
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (Builtin ann (Bop bop) [e1;e2]) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule rest_word_first_pre_mods >> strip_tac >>
   `body_expr_full_ok_mods mods exps cx e1` by
     fs[Once bodyFullPredsModsTheory.body_exprs_full_ok_mods_def] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e1) e1 es` by
     (qpat_assum `body_expr_full_ok_mods _ _ _ _`
        (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
@@ -41,9 +42,9 @@ Proof
   drule_all rest_word_full_compile_layout >> strip_tac >>
   `gas_admissible (bind (eval_expr cx e1) (read_result cx)) expr_res_ok es` by
     metis_tac[bop_first_admissible] >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e1 _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ e1 _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >> disch_then drule_all >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ needleQ needleR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ needleQ needleR` >>
   pure_once_rewrite_tac[REWRITE_RULE [ETA_AX] eval_expr_bop_bind] >>
   irule gas_outcome_full_mods_bind_all_path >> rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _`]
@@ -64,7 +65,7 @@ Proof
   >~ [`storage_trace_domain _ _ _`]
   >- suspend "after_needle" >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac >- simp[] >> simp[Abbr `needleR`] >>
   rpt strip_tac >> Cases_on `res` >- fs[exprSimDefsTheory.expr_exit_def] >>
   metis_tac[]
@@ -79,7 +80,7 @@ Resume compile_rest_word_membership_full[after_needle]:
         fs[storage_trace_domain_def] >>
       `needleQ (storage_trace_horizon mid.storage_trace) (INL x) mid G1 tn1 t /\
        ~t.vs_halted /\ mid.gas_obs = []` by metis_tac[] >>
-      `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+      `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
         cenv cx (expr_type e2) e2 mid` by
         (`mid with gas_obs := [] = mid` by
            simp[evaluation_state_component_equality] >>
@@ -87,18 +88,18 @@ Resume compile_rest_word_membership_full[after_needle]:
          `expr_body_pre_mods mods cenv cx env e2 mid` by fs[] >>
          qpat_assum `body_expr_full_ok_mods _ _ _ e2`
            (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
-         qmatch_goalsub_abbrev_tac `expr_vv_sim_full cfg cenv cx ety e2 mid` >>
-         `expr_vv_sim_full_mods cfg cenv cx ety e2 mid <=>
-          expr_vv_sim_full cfg cenv cx ety e2 mid` by
+         qmatch_goalsub_abbrev_tac `expr_vv_sim_full F cfg cenv cx ety e2 mid` >>
+         `expr_vv_sim_full_mods F cfg cenv cx ety e2 mid <=>
+          expr_vv_sim_full F cfg cenv cx ety e2 mid` by
            (irule expr_vv_sim_full_mods_wide >> metis_tac[]) >>
          pop_assum (rewrite_tac o single o SYM) >>
          simp[Abbr `cfg`, Abbr `ety`] >>
          qpat_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
-           _ ==> expr_sim_full_mods _ _ _ _ _ _ /\ expr_vv_sim_full_mods _ _ _ _ _ _`
+           _ ==> expr_sim_full_mods F _ _ _ _ _ _ /\ expr_vv_sim_full_mods F _ _ _ _ _ _`
            (mp_tac o SIMP_RULE bool_ss [FORALL_AND_THM, IMP_CONJ_THM]) >>
          disch_then strip_assume_tac >>
          qpat_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
-           _ ==> expr_vv_sim_full_mods _ _ _ _ _ _` irule >>
+           _ ==> expr_vv_sim_full_mods F _ _ _ _ _ _` irule >>
          simp[] >> metis_tac[]) >>
       `gas_admissible (eval_expr cx e2) expr_vv_res_ok mid` by
         (qpat_assum `expr_body_pre_mods _ _ _ _ e2 _`
@@ -120,10 +121,10 @@ Resume compile_rest_word_membership_full[after_needle]:
          simp_tac bool_ss [Abbr `needleQ`] >>
          strip_tac >> first_assum ACCEPT_TAC) >>
       `!fn inst u. frag_reachable ctx func t fn inst u ==> dalloca_fmp_headroom inst u` by
-        (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _`
+        (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _`
            (qspec_then `storage_trace_horizon mid.storage_trace`
              (drule_then assume_tac)) >>
-         qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) marks (OK t,G1,tn1)`
+         qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) marks (OK t,G1,tn1)`
            (fn path => ASSUME_TAC (MATCH_MP (REWRITE_RULE[GSYM AND_IMP_INTRO]
               bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) path)) >>
          qpat_x_assum `(!bb. MEM bb func.fn_blocks ==> _) ==> _`
@@ -131,11 +132,11 @@ Resume compile_rest_word_membership_full[after_needle]:
          impl_tac >- first_assum ACCEPT_TAC >>
          impl_tac >- first_assum ACCEPT_TAC >>
          disch_then ACCEPT_TAC) >>
-      qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _` mp_tac >>
+      qpat_x_assum `expr_vv_sim_full F _ _ _ _ _ _` mp_tac >>
       rewrite_tac[expr_vv_sim_full_def] >>
       disch_then (qspecl_then [`st0`, `s1`, `sm`, `sh1`, `shm`, `vv`, `t`, `G1`, `tn1`] mp_tac) >>
       (impl_tac >- (fs[Abbr `needleQ`] >> metis_tac[])) >> strip_tac >>
-      qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ (eval_expr cx e2) _ arrayQ arrayR` >>
+      qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ (eval_expr cx e2) _ arrayQ arrayR` >>
       pure_rewrite_tac[bind_assoc] >>
       irule gas_outcome_full_mods_bind_all >> rpt conj_tac
       >~ [`gas_marked_exec _ _ _ _ _ _ _`]
@@ -154,7 +155,7 @@ Resume compile_rest_word_membership_full[after_needle]:
       >~ [`storage_trace_domain _ _ _`]
       >- suspend "after_array" >>
       irule gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ (eval_expr cx e2) _ _ _` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ (eval_expr cx e2) _ _ _` (irule_at Any) >>
       conj_tac >- simp[] >> simp[Abbr `arrayR`, Abbr `needleR`] >>
       rpt strip_tac >> Cases_on `res` >- fs[exprSimDefsTheory.expr_exit_def] >>
       qexists `y` >> simp[] >>
@@ -230,7 +231,7 @@ Resume compile_rest_word_membership_full[after_array]:
         (drule_all exprOperandRefsTheory.compiler_compile_refs_not_fresh >>
          simp[listTheory.EVERY_MEM]) >>
       `?q Gt Tt. !H. valid_horizon cx st0 H mid'.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (t',G1',tn1') [] (OK q,Gt,Tt) /\
         membership_loop_frame sm G1' tn1' t' (Gt) (Tt) q /\
         ~q.vs_halted /\ q.vs_current_bb = sb.cs_current_bb /\
@@ -299,9 +300,32 @@ Resume compile_rest_word_membership_full[after_array]:
           qpat_assum `!ee. bop_result _ _ _ _ _ _ _ = _`
             (qspec_then `mid' with gas_obs := tail` (fn th => rewrite_tac [th])) >> simp[]) >>
       simp[] >> gen_tac >> disch_tac >> disj1_tac >>
-      qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+      qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
         (qspec_then `H` mp_tac) >>
       (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+      `ghost_sites_placed ctx Gt' q` by
+        (`ghost_sites_placed ctx G1' t' /\ alloca_inv t' /\
+          t'.vs_current_bb = sm.cs_current_bb /\ t'.vs_inst_idx = LENGTH sm.cs_current_insts` by
+           (qpat_assum `arrayQ (storage_trace_horizon _) (INL x') mid' G1' tn1' t'` mp_tac >>
+            simp_tac bool_ss [Abbr `arrayQ`, vv_post_def] >> strip_tac >>
+            asm_rewrite_tac[] >>
+            qpat_assum `stmt_state_rel _ ctx func cenv cx mid' t'`
+              (ACCEPT_TAC o cj 2 o MATCH_MP stmt_state_rel_local_ptrs_alloca)) >>
+         `EVERY (\i. i.inst_opcode <> PARAM) (added_insts sm sb)` by
+           (rewrite_tac[loweringShapeDefsTheory.added_insts_def,
+                        GSYM ctorCallFreeRulesTheory.state_inst_suffix_def] >>
+            mp_tac (Q.INST [`allow_params` |-> `F`, `P` |-> `\opc. opc <> PARAM`,
+              `prefix_len` |-> `LENGTH (state_insts sm)`, `st` |-> `sm`,
+              `ce` |-> `cenv`, `v` |-> `needle`, `vv` |-> `vv`,
+              `t` |-> `ArrayT (expr_type e1) bd`, `isin` |-> `bop = In`]
+              ctorCallFreeMembershipTheory.opcode_every_var_array_membership) >>
+            simp[ctorCallFreeRulesTheory.state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL]) >>
+         qpat_assum `gas_origin_ptr_path F _ (t',G1',tn1') [] (OK q,Gt',Tt)` (fn path =>
+           qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
+             mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+               (Q.INST [`sa` |-> `sm`, `sb` |-> `sb`]
+                 ghost_sites_placed_compiled_fragment)) path) inv))) >>
+         asm_rewrite_tac[]) >>
       `needleQ H (INL x) mid G1 tn1 t` by metis_tac[] >>
       qpat_x_assum `needleQ H _ _ _ _ _` mp_tac >>
       simp_tac bool_ss [Abbr `needleQ`] >> strip_tac >>

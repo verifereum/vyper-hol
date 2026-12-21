@@ -35,7 +35,7 @@ Theorem body_assign_empty_scalar_suffix:
      (!region. imm = SOME region ==> eval_operand region s = SOME 0w /\
        op_taint tn region = {} /\ op_prov G region = NONE)) ==>
   ?t Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK t,Gf,tf)) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -74,7 +74,7 @@ Proof
                        d_imm := K {}; d_ret := K {}|>` >>
   `?q Gf tf.
      run_inst_seq (emitted_insts sa sb) s = OK q /\
-     gas_origin_ptr_path (D0,lo,explicit,ctx,func,PG) (s,G,tn) []
+     gas_origin_ptr_path F (D0,lo,explicit,ctx,func,PG) (s,G,tn) []
        (OK (q with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tf) /\
      same_blocks sa sb /\
      sb.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sb /\
@@ -281,13 +281,13 @@ Theorem body_assign_local_memory_empty_full:
     type_stmt env ret_ty (Assign (BaseTarget (NameTarget id)) e) = SOME env' /\
     stmt_exprs_ok cenv (Assign (BaseTarget (NameTarget id)) e) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget (NameTarget id)) e)) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
     FLOOKUP env.var_types id = SOME ty /\
     ~is_word_type ty /\
     0 < type_memory_bytes cenv ty /\
     has_length_word (expr_type e) /\ is_empty_value_expr e ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (BaseTarget (NameTarget id)) e]) (stmt_env cenv lctx ret_ty (Assign (BaseTarget (NameTarget id)) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty
@@ -422,7 +422,8 @@ Proof
      irule mstore_mem_bytes_at_disjoint >> simp[]) >>
   simp[stmt_lands_def, stmtSimPropsTheory.cenv_top_ext_refl,
        stmt_state_rel_start_gas_obs, alloca_frame_gas_obs] >>
-  gvs[pred_setTheory.SUBSET_DEF]
+  gvs[pred_setTheory.SUBSET_DEF, ghost_sites_placed_def, mstore_def] >>
+  first_assum ACCEPT_TAC
 QED
 
 Resume body_assign_local_memory_empty_full[separation]:

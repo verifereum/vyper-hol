@@ -1,6 +1,6 @@
 (* Continue a normal grouped initializer at the common positional registration. *)
 Theory groupedDefaultBoundEntry
-Ancestors
+Ancestors entryRegistrationParameters
   groupedRuntimeEndpoint groupedRegisteredBody groupedEntryCommon groupedDefaultBinding
   groupedDefaultArguments groupedDefaultHorizon groupedEntryPackage fragGasOriginPtrDead
   entryPtrSeamRegister entryLocals argumentRegistrationOpen defaultEntrySourcePreparation
@@ -17,9 +17,9 @@ Ancestors
   finite_map list rich_list alist pair words
 
 Theorem grouped_normal_prefix_dead[local]:
-  gas_origin_ptr_path (cx_dead ([],[]) cx,0,explicit,ctx,fn,PG)
+  gas_origin_ptr_path F (cx_dead ([],[]) cx,0,explicit,ctx,fn,PG)
     (s,G,tn) marks (OK u,J,tz) ==>
-  !D. gas_origin_ptr_path (D,0,explicit,ctx,fn,PG) (s,G,tn) marks (OK u,J,tz)
+  !D. gas_origin_ptr_path F (D,0,explicit,ctx,fn,PG) (s,G,tn) marks (OK u,J,tz)
 Proof
   strip_tac >> gen_tac >> irule gas_origin_ptr_path_dead_mono >>
   goal_assum (drule_at Any) >> simp[cx_dead_def, storage_dead_def]
@@ -117,7 +117,7 @@ Theorem grouped_default_normal_bound_entry:
   (!aid pair. FLOOKUP u.vs_allocas aid = SOME pair ==> aid < entry.cs_next_id) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
   (!H. valid_horizon cx (initial_state am []) H ee.storage_trace ==>
-    gas_origin_ptr_path (cx_dead H cx,0,explicit,ctx,fn,[]) (s,FEMPTY,entry_taint) marks (OK u,J,tz) /\
+    gas_origin_ptr_path F (cx_dead H cx,0,explicit,ctx,fn,[]) (s,FEMPTY,entry_taint) marks (OK u,J,tz) /\
     stmt_state_rel H ctx fn (common.ec_env with ce_vars := FEMPTY) cx (ee with gas_obs := []) u /\
     ghost_inv_at (cx_dead H cx) 0 NONE (common.ec_env with ce_vars := FEMPTY)
       cx (ee with gas_obs := []) J tz u) ==>
@@ -153,7 +153,7 @@ Proof
   `valid_horizon cx (initial_state am []) ([],[]) ee.storage_trace` by
     simp[grouped_default_empty_regions_horizon, storage_trace_regions_def, storage_trace_locks_def] >>
   first_x_assum (qspec_then `([],[])` (drule_then strip_assume_tac)) >>
-  `!D. gas_origin_ptr_path (D,0,explicit,ctx,fn,[]) (s,FEMPTY,entry_taint) marks (OK u,J,tz)` by
+  `!D. gas_origin_ptr_path F (D,0,explicit,ctx,fn,[]) (s,FEMPTY,entry_taint) marks (OK u,J,tz)` by
     (drule grouped_normal_prefix_dead >> simp[]) >>
   `tz.t_stor = {} /\ tz.t_trans = {} /\ tz.t_imm = {}` by
     fs[ghost_inv_at_def, stor_taint_ok_at_def, cx_dead_def, storage_dead_def] >>
@@ -161,7 +161,7 @@ Proof
   `selected_registration_resources ctx fn site 0 entry landed /\
    stmt_state_rel (([],[]):(bool # bytes32 # type_value) list # num list)
      ctx fn (ce with ce_vars := FEMPTY) cx (ee with gas_obs := []) landed /\
-   (!D exp. gas_origin_ptr_path (D,0,exp,ctx,fn,[]) (u,J,tz) [] (OK landed,J,tz))` by suspend "jump" >>
+   (!D exp. gas_origin_ptr_path F (D,0,exp,ctx,fn,[]) (u,J,tz) [] (OK landed,J,tz))` by suspend "jump" >>
   `selected_registration_owners fn (MAP FST kw) kwtvs kwvals
       (LENGTH kw) cekw entry landed J tz` by suspend "owners" >>
   `(LIST_REL (\(name,ty) tv. ?loc. FLOOKUP cekw.ce_vars name = SOME loc /\
@@ -496,12 +496,12 @@ Resume grouped_default_normal_bound_entry[register_invoke]:
 QED
 
 Resume grouped_default_normal_bound_entry[endpoint]:
-  `!D. gas_origin_ptr_path (D,0,explicit,ctx,fn,[]) (s,FEMPTY,entry_taint) marks (OK t,G,tn)` by
+  `!D. gas_origin_ptr_path F (D,0,explicit,ctx,fn,[]) (s,FEMPTY,entry_taint) marks (OK t,G,tn)` by
     (gen_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ _ marks (OK u,J,tz)` (qspec_then `D` assume_tac) >>
-     qpat_assum `!D exp. gas_origin_ptr_path _ (u,J,tz) [] _`
+     qpat_assum `!D. gas_origin_ptr_path F _ _ marks (OK u,J,tz)` (qspec_then `D` assume_tac) >>
+     qpat_assum `!D exp. gas_origin_ptr_path F _ (u,J,tz) [] _`
        (qspecl_then [`D`,`explicit`] assume_tac) >>
-     qpat_assum `!D exp. gas_origin_ptr_path _ (landed,J,tz) [] _`
+     qpat_assum `!D exp. gas_origin_ptr_path F _ (landed,J,tz) [] _`
        (qspecl_then [`D`,`explicit`] assume_tac) >>
      ntac 3 (pop_assum mp_tac) >> rpt (pop_assum kall_tac) >>
      metis_tac[gas_origin_ptr_path_append,APPEND_NIL]) >>

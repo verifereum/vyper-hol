@@ -551,6 +551,18 @@ Proof
   strip_tac >> drule_all inl_site_clone_fields >> metis_tac[]
 QED
 
+Theorem rewrite_inline_param_count[local]:
+  !xs k. k + LENGTH (FILTER (\j. is_param_opcode j.inst_opcode) xs) <= LENGTH args ==>
+    SND (rewrite_inline_insts args outs ret xs k) =
+      k + LENGTH (FILTER (\j. is_param_opcode j.inst_opcode) xs)
+Proof
+  Induct_on `xs` >> simp[rewrite_inline_insts_def, pairTheory.UNCURRY] >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `is_param_opcode h.inst_opcode` >> fs[] >>
+  fs[rewrite_inline_inst_def] >> rw[] >> fs[] >>
+  first_x_assum (qspec_then `k` mp_tac) >> simp[]
+QED
+
 Theorem inl_site_clone_param:
   inline_one_site caller callee site_id ist = SOME (fn',ist') /\
   find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
@@ -561,25 +573,24 @@ Theorem inl_site_clone_param:
   lookup_block lbl callee.fn_blocks = SOME cb /\ bb_well_formed cb /\
   ~MEM (STRCAT p lbl) (fn_labels caller) /\ STRCAT p lbl <> r /\
   get_instruction cb k = SOME inst /\ is_param_opcode inst.inst_opcode /\
-  EVERY (\j. is_param_opcode j.inst_opcode) (TAKE k cb.bb_instructions) /\
-  args = rotate_invoke_ops (EL i source.bb_instructions).inst_operands /\ k < LENGTH args ==>
+  n = LENGTH (FILTER (\j. is_param_opcode j.inst_opcode) (TAKE k cb.bb_instructions)) /\
+  args = rotate_invoke_ops (EL i source.bb_instructions).inst_operands /\ n < LENGTH args ==>
   ?tb j. lookup_block (STRCAT p lbl) fn'.fn_blocks = SOME tb /\
          get_instruction tb k = SOME j /\ j.inst_opcode = ASSIGN /\
-         j.inst_operands = [EL k args] /\
+         j.inst_operands = [EL n args] /\
          j.inst_outputs = MAP (STRCAT p) inst.inst_outputs
 Proof
   strip_tac >>
   `k < LENGTH cb.bb_instructions` by fs[get_instruction_def, AllCaseEqs()] >>
+  `LENGTH (FILTER (\j. is_param_opcode j.inst_opcode)
+     (MAP (clone_instruction p (fn_labels callee)) (TAKE k cb.bb_instructions))) = n` by
+    simp[FILTER_MAP, combinTheory.o_DEF, clone_instruction_def] >>
   `SND (rewrite_inline_insts args (EL i source.bb_instructions).inst_outputs r
-      (MAP (clone_instruction p (fn_labels callee)) (TAKE k cb.bb_instructions)) 0) = k` by
-    (mp_tac (Q.SPECL [`MAP (clone_instruction p (fn_labels callee))
-                          (TAKE k cb.bb_instructions)`, `0`]
-       (Q.INST [`outs` |-> `(EL i source.bb_instructions).inst_outputs`,
-                `ret` |-> `r`] rewrite_inline_param_prefix)) >>
-     impl_tac
-     >- (simp[EVERY_MAP, clone_instruction_def, LENGTH_TAKE_EQ] >>
-         metis_tac[LESS_IMP_LESS_OR_EQ]) >>
-     simp[LENGTH_TAKE_EQ]) >>
+      (MAP (clone_instruction p (fn_labels callee)) (TAKE k cb.bb_instructions)) 0) = n` by
+    (mp_tac (Q.SPECL [`MAP (clone_instruction p (fn_labels callee)) (TAKE k cb.bb_instructions)`, `0`]
+       (Q.INST [`outs` |-> `(EL i source.bb_instructions).inst_outputs`, `ret` |-> `r`]
+          rewrite_inline_param_count)) >>
+     impl_tac >- (simp_tac bool_ss [ADD_CLAUSES] >> metis_tac[LESS_IMP_LESS_OR_EQ]) >> simp[]) >>
   `is_param_opcode (clone_instruction p (fn_labels callee) inst).inst_opcode` by
     simp[clone_instruction_def] >>
   mp_tac (SPEC_ALL inl_site_clone_rewrite) >>
@@ -587,9 +598,9 @@ Proof
   simp_tac (srw_ss()) [LET_THM, rewrite_inline_inst_def,
     GSYM (ASSUME ``args = rotate_invoke_ops (EL i source.bb_instructions).inst_operands``),
     ASSUME ``is_param_opcode (clone_instruction p (fn_labels callee) inst).inst_opcode``,
-    ASSUME ``k < LENGTH (args:operand list)``,
+    ASSUME ``n < LENGTH (args:operand list)``,
     ASSUME ``SND (rewrite_inline_insts args (EL i source.bb_instructions).inst_outputs r
-      (MAP (clone_instruction p (fn_labels callee)) (TAKE k cb.bb_instructions)) 0) = k``] >>
+      (MAP (clone_instruction p (fn_labels callee)) (TAKE k cb.bb_instructions)) 0) = n``] >>
   clone_rewrite_drop_tac >>
   drule get_instruction_drop >> strip_tac >>
   qexistsl_tac [`tb`, `h`] >>
@@ -1200,7 +1211,7 @@ Proof
 QED
 
 Theorem inl_fit_immutable_operand_prov:
-  frame_reachable vs C stk PG G tn fn i s /\
+  frame_reachable F vs C stk PG G tn fn i s /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\ active_inst fn i s /\
   MEM i.inst_opcode [ILOAD;ISTORE] ==>
   !op. MEM op i.inst_operands ==> op_prov G op = NONE
@@ -1838,12 +1849,12 @@ Definition inl_halt_taint_at_def:
 End
 
 Theorem inl_halt_taint:
-  taint_within D C vs /\ frame_reachable vs C stk PG G tn fn i s /\
+  taint_within F D C vs /\ frame_reachable F vs C stk PG G tn fn i s /\
   active_inst fn i s /\ i.inst_opcode <> INVOKE ==>
   inl_halt_taint_at D tn i s
 Proof
   simp[inl_halt_taint_at_def] >> rpt strip_tac >>
-  `final_taint vs C post (step_taint i s post tn) (ret_taint tn i s)` by
+  `final_taint F vs C post (step_taint i s post tn) (ret_taint tn i s)` by
     (simp[final_taint_def] >>
      qexistsl_tac [`stk`, `PG`, `G`, `tn`, `fn`, `i`, `s`, `0`] >>
      simp[step_inst_non_invoke]) >>
@@ -3289,7 +3300,7 @@ QED
 
 Theorem inl_occurrence_env_of_reachable:
   occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
-  vs.vs_allocas = FEMPTY /\ ptr_discipline lo C vs ==>
+  vs.vs_allocas = FEMPTY /\ ptr_discipline F lo C vs ==>
   occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G
 Proof
   strip_tac >> drule occ_frame_reachable_annotation >>
@@ -3528,8 +3539,9 @@ Overload decode_window_opcode[local] =
   ``\op. pure_decode_opcode op \/ MEM op [MLOAD; ILOAD; SHA3; ASSERT]``
 
 Triviality inl_decode_window_regular:
-  decode_window_opcode op ==>
-  ~MEM op [JMP; JNZ; PHI; INVOKE; RET; RETFMP] /\ ~is_param_opcode op
+  (decode_window_opcode i.inst_opcode \/
+   (i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = [])) ==>
+  ~MEM i.inst_opcode [JMP; JNZ; PHI; INVOKE; RET; RETFMP] /\ ~is_param_opcode i.inst_opcode
 Proof
   simp[pure_decode_opcode_def, operand_only_opcode_def, is_param_opcode_def] >>
   rpt strip_tac >> gvs[is_param_opcode_def]
@@ -3541,7 +3553,10 @@ Theorem inl_site_decode_window_layout:
   lookup_block f.if_state.vs_current_bb f.if_fn.fn_blocks = SOME bb /\
   f.if_state.vs_inst_idx <= m /\ m < LENGTH bb.bb_instructions /\
   (!k. f.if_state.vs_inst_idx <= k /\ k <= m ==>
-      decode_window_opcode (EL k bb.bb_instructions).inst_opcode) ==>
+      (decode_window_opcode (EL k bb.bb_instructions).inst_opcode \/
+       ((EL k bb.bb_instructions).inst_opcode = NOP /\
+        (EL k bb.bb_instructions).inst_operands = [] /\
+        (EL k bb.bb_instructions).inst_outputs = []))) ==>
   ?tb cut. lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb /\
     INJ f.if_var UNIV UNIV /\
     cut <= f.if_state.vs_inst_idx /\ a.ia_state.vs_inst_idx = f.if_state.vs_inst_idx - cut /\
@@ -3551,7 +3566,10 @@ Theorem inl_site_decode_window_layout:
       (EL (k - cut) tb.bb_instructions).inst_outputs = MAP f.if_var (EL k bb.bb_instructions).inst_outputs /\
       ((EL (k - cut) tb.bb_instructions).inst_opcode = INVOKE <=>
        (EL k bb.bb_instructions).inst_opcode = INVOKE) /\
-      (decode_window_opcode (EL k bb.bb_instructions).inst_opcode ==>
+      ((decode_window_opcode (EL k bb.bb_instructions).inst_opcode \/
+       ((EL k bb.bb_instructions).inst_opcode = NOP /\
+        (EL k bb.bb_instructions).inst_operands = [] /\
+        (EL k bb.bb_instructions).inst_outputs = [])) ==>
         (EL (k - cut) tb.bb_instructions).inst_opcode = (EL k bb.bb_instructions).inst_opcode /\
         inl_operands_mapped f.if_var (EL k bb.bb_instructions) (EL (k - cut) tb.bb_instructions))
 Proof
@@ -3622,7 +3640,10 @@ Proof
     get_instruction tb k = SOME j /\
     j.inst_outputs = MAP (STRCAT site.site_prefix) (EL k bb.bb_instructions).inst_outputs /\
     (j.inst_opcode = INVOKE <=> (EL k bb.bb_instructions).inst_opcode = INVOKE) /\
-    (decode_window_opcode (EL k bb.bb_instructions).inst_opcode ==>
+    ((decode_window_opcode (EL k bb.bb_instructions).inst_opcode \/
+       ((EL k bb.bb_instructions).inst_opcode = NOP /\
+        (EL k bb.bb_instructions).inst_operands = [] /\
+        (EL k bb.bb_instructions).inst_outputs = [])) ==>
      j.inst_opcode = (EL k bb.bb_instructions).inst_opcode /\
      inl_operands_mapped (STRCAT site.site_prefix) (EL k bb.bb_instructions) j)` by
     (rpt strip_tac >>
@@ -3630,7 +3651,8 @@ Proof
        (simp[get_instruction_def] >> metis_tac[LESS_LESS_EQ_TRANS]) >>
      `~MEM (EL m bb.bb_instructions).inst_opcode [RET; RETFMP]` by
        (qpat_assum `!k. f.if_state.vs_inst_idx <= k /\ k <= m ==> _` (qspec_then `m` mp_tac) >>
-        impl_tac >- simp[] >> disch_then (mp_tac o MATCH_MP (SIMP_RULE (srw_ss()) [] inl_decode_window_regular)) >> simp[]) >>
+        impl_tac >- simp[] >> strip_tac >>
+        gvs[pure_decode_opcode_def, operand_only_opcode_def]) >>
      `(EL k bb.bb_instructions).inst_opcode <> RET /\
       (EL k bb.bb_instructions).inst_opcode <> RETFMP` by
        (Cases_on `k = m` >- fs[] >>

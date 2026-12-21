@@ -59,9 +59,10 @@ Theorem extcall_default_prefix_store_entry:
     buf.buf_operand = Var q /\
     read_result cx tv ee = (INL v,ee) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,G',tn') /\
+       gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,G',tn') /\
        expr_post H ctx func cenv cx e es sa sc s0 ee v op z /\
        ghost_inv_at (DF H) lo d cenv cx ee G' tn' z) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' z) /\
     ghost_kept_at lo cenv es sa Gi ti s0 G' tn' /\
     ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 ti z tn' /\
     (!x. not_fresh_at sm x ==> lookup_var x z = lookup_var x s /\
@@ -148,13 +149,13 @@ Proof
           (mp_tac o MATCH_MP (cj 1 (iffLR vv_post_def))) >> simp[]) >>
      drule_all compile_alloc_buffer_raw_step >> simp[] >> strip_tac >> simp[]) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,G',tn') /\
+       gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,G',tn') /\
        expr_post H ctx func cenv cx e es sa sc s0 ee v op z /\
        ghost_inv_at (DF H) lo d cenv cx ee G' tn' z` by
     (qx_gen_tac `H` >> strip_tac >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (u,Ga,ta) _ _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ (u,Ga,ta) _ _ /\ _`
        (qspec_then `H` (strip_assume_tac o UNDISCH)) >> simp[] >>
-     qpat_assum `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Ga,ta)`
+     qpat_assum `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Ga,ta)`
        (qspec_then `DF H` (mp_tac o MATCH_MP gas_origin_ptr_path_append)) >>
      disch_then (qspecl_then [`u`,`Ga`,`ta`,`[]`,`OK z`,`G'`,`tn'`] mp_tac) >> simp[]) >>
   `u.vs_memory = s.vs_memory` by
@@ -176,6 +177,7 @@ Proof
   drule_all_then assume_tac
     (SIMP_RULE (srw_ss()) [listTheory.APPEND_NIL]
       (Q.INST [`as2` |-> `[]`] bodyPtrDefsTheory.ctor_immutable_kept_append)) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' z` by metis_tac[] >>
   qexistsl [`q`, `dw`, `v`, `z`, `G'`, `tn'`, `sw`] >>
   simp[] >> first_assum ACCEPT_TAC
 QED

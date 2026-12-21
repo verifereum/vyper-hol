@@ -11,7 +11,7 @@ Theorem ptr_paired_prefix_decode_stop_relocated:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ ptr_discipline lo C vs /\
+  mem_inv raw_mem_ok C vs /\ ptr_discipline F lo C vs /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   max_live_eom C' = SOME eom /\
   (!n. max_live_eom C' = SOME n ==> n < 2 ** 254) /\

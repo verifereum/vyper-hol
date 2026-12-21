@@ -26,7 +26,7 @@ Theorem bytestring_store_extent_joint:
   fn_has_code sa sb func /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?u Gf tm.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK u,Gf,tm)) /\
     (!mem. mem_agree_outside tm.t_mem u.vs_memory mem ==>
        val_in_memory tv v (w2n dw) mem) /\
@@ -43,7 +43,8 @@ Theorem bytestring_store_extent_joint:
               vs_inst_idx := s.vs_inst_idx|>) = s /\
     tm.t_stor = tn.t_stor /\ tm.t_trans = tn.t_trans /\ tm.t_imm = tn.t_imm /\
     u.vs_current_bb = sb.cs_current_bb /\
-    u.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~u.vs_halted
+    u.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~u.vs_halted /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf u)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `compile_store_bytestring (Var src) (Var dst) sa = ((),sb)` by
@@ -95,7 +96,7 @@ Proof
          rich_listTheory.IS_PREFIX_APPEND] >> simp[listTheory.DROP_APPEND]) >>
   pop_assum strip_assume_tac >>
   `n = 32 + 32 * ((len+31) DIV 32)` by simp[Abbr `n`, vfmConstantsTheory.word_size_def] >>
-  drule_all compile_store_bytestring_origin_ptr_path >>
+  drule_all (Q.INST [`retaint` |-> `F`] compile_store_bytestring_origin_ptr_path) >>
   disch_then (qspecl_then [`explicit`,`PG`] strip_assume_tac) >>
   `sf = t` by fs[] >> qpat_x_assum `sf = t` SUBST_ALL_TAC >>
   `(!i. i < n ==> (w2n dw+i IN tnf.t_mem <=> w2n sw+i IN tn.t_mem)) /\
@@ -145,6 +146,8 @@ Resume bytestring_store_extent_joint[exit]:
          decide_tac) >>
      conj_tac
      >- asm_rewrite_tac[placeMemoryTypedPrimitiveTheory.mcopy_memory_length] >>
+     qpat_assum `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t`
+       (fn placed => simp[placed,ghostSitePlacementTheory.ghost_sites_placed_inst_idx]) >>
      qpat_x_assum `t with <|vs_vars := _; vs_memory := _|> = s` mp_tac >>
      fs[venomStateTheory.venom_state_component_equality,
         exprLoweringPropsTheory.same_blocks_def]) >>
@@ -174,7 +177,7 @@ Theorem extcall_default_bytes_store_capacity_joint:
   fn_has_code sa sb func /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?u Gf tm.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK u,Gf,tm)) /\
     (!mem. mem_agree_outside tm.t_mem u.vs_memory mem ==>
        val_in_memory tv v (w2n dw) mem) /\
@@ -191,7 +194,8 @@ Theorem extcall_default_bytes_store_capacity_joint:
               vs_inst_idx := s.vs_inst_idx|>) = s /\
     tm.t_stor = tn.t_stor /\ tm.t_trans = tn.t_trans /\ tm.t_imm = tn.t_imm /\
     u.vs_current_bb = sb.cs_current_bb /\
-    u.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~u.vs_halted
+    u.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~u.vs_halted /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf u)
 Proof
   strip_tac >>
   `val_store_size stv v <= type_memory_size stv` by simp[exprSimPropsTheory.val_store_size_le] >>

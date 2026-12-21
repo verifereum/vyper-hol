@@ -16,7 +16,7 @@ Theorem alloca_store_offset_alloca_checks:
   32 <= n /\ n < dimword(:256) /\
   step_inst_base (mk_inst id ALLOCA [Lit (n2w n)] [out]) s = OK s1 ==>
   ?Gf tnf.
-    inst_seq_ptr D 0 ctx func PG G tn
+    inst_seq_ptr F D 0 ctx func PG G tn
       [mk_inst id ALLOCA [Lit (n2w n)] [out];
        mk_inst (id+1) MSTORE [Var out; Lit value] [];
        mk_inst (id+2) ADD [Var out; Lit off] [p];
@@ -48,7 +48,7 @@ Proof
        [venomMemDefsTheory.alloca_inv_def, venomMemDefsTheory.alloca_next_valid_def]) >>
      qpat_x_assum `fmp_room ctx func s1` (mp_tac o REWRITE_RULE [fmp_room_def]) >>
      simp[allocas_below_fmp_def] >> rpt strip_tac >> res_tac >> decide_tac) >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ _ _ [i;j;k;l] _ _ _` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F _ _ _ _ _ _ _ [i;j;k;l] _ _ _` >>
   `ptr_covers (step_prov PG G i s1)
       (step_taint i s s1 tn) out s1 n` by
     (unabbrev_all_tac >> irule alloca_step_ptr_covers >> metis_tac[]) >>
@@ -69,7 +69,7 @@ Proof
      OK ((mstore (w2n a) value s1) with vs_inst_idx := SUC s.vs_inst_idx)` by
     (simp[Abbr `j`] >> simp[step_inst_base_opcode_eqs, mk_inst_def, exec_write2_def, eval_operand_def, mstore_def]) >>
   simp[] >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ g2 t2 _ s2 _ _` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F _ _ _ _ _ g2 t2 _ s2 _ _` >>
   `op_taint t2 (Var out) = {}` by
     (simp[Abbr `t2`, Abbr `j`, op_taint_def, mstore_ghost_frame,
           eval_operand_def] >> gvs[op_taint_def]) >>
@@ -104,7 +104,7 @@ Theorem revert_reason_prefix_path_ptr:
   isPREFIX (revert_reason_prefix id v ms)
     (DROP s.vs_inst_idx bb.bb_instructions) /\
   run_inst_seq (revert_reason_prefix id v ms) s = OK t ==>
-  ?Gf tnf. gas_path_ptr D 0 ctx func PG G tn s 0 Gf tnf
+  ?Gf tnf. gas_path_ptr F D 0 ctx func PG G tn s 0 Gf tnf
     (OK (t with vs_inst_idx := s.vs_inst_idx + 4))
 Proof
   strip_tac >>
@@ -113,7 +113,7 @@ Proof
     (qpat_x_assum `run_inst_seq _ _ = _` mp_tac >>
      simp[revert_reason_prefix_def, Once run_inst_seq_def, AllCaseEqs()] >>
      metis_tac[]) >>
-  `?Gf tnf. inst_seq_ptr D 0 ctx func PG G tn
+  `?Gf tnf. inst_seq_ptr F D 0 ctx func PG G tn
       (revert_reason_prefix id v ms) s Gf tnf` by
     (simp[revert_reason_prefix_def] >>
      irule alloca_store_offset_alloca_checks >>
@@ -267,7 +267,7 @@ Theorem inst_seq_ptr_four_endpoint:
   G2 = step_prov PG G1 j s2 /\ tn2 = step_taint j s1 s2 tn1 /\
   G3 = step_prov PG G2 k s3 /\ tn3 = step_taint k s2 s3 tn2 /\
   G4 = step_prov PG G3 l t /\ tn4 = step_taint l s3 t tn3 /\
-  inst_seq_ptr D lo ctx func PG G tn [i;j;k;l] s Gf tnf ==>
+  inst_seq_ptr F D lo ctx func PG G tn [i;j;k;l] s Gf tnf ==>
   Gf = G4 /\ tnf = tn4
 Proof
   strip_tac >>
@@ -382,7 +382,7 @@ Theorem alloca_store_offset_alloca_run_covers:
      mk_inst (id+1) MSTORE [Var out; Lit value] [];
      mk_inst (id+2) ADD [Var out; Lit (n2w off)] [p];
      mk_inst (id+3) ALLOCA [Lit (n2w sz)] [q]] s = OK t /\
-  inst_seq_ptr D lo ctx func PG G tn
+  inst_seq_ptr F D lo ctx func PG G tn
     [mk_inst id ALLOCA [Lit (n2w n)] [out];
      mk_inst (id+1) MSTORE [Var out; Lit value] [];
      mk_inst (id+2) ADD [Var out; Lit (n2w off)] [p];
@@ -430,7 +430,7 @@ Theorem revert_reason_prefix_covers:
   (!k. k < 2 ==> not_local_ptr cenv es.scopes (STRING #"%" (toString (v+k)))) /\
   64+ms < dimword(:256) /\
   run_inst_seq (revert_reason_prefix id v ms) s = OK t /\
-  inst_seq_ptr D lo ctx func PG G tn (revert_reason_prefix id v ms) s Gf tnf ==>
+  inst_seq_ptr F D lo ctx func PG G tn (revert_reason_prefix id v ms) s Gf tnf ==>
   ptr_covers Gf tnf (STRING #"%" (toString v)) t (64+ms) /\
   ptr_covers Gf tnf (STRING #"%" (toString (v+1))) t (32+ms) /\
   ptr_covers Gf tnf (STRING #"%" (toString (v+2))) t ms
@@ -897,7 +897,7 @@ Theorem alloca_store_offset_alloca_run_ptr_val_ok:
      mk_inst (id+1) MSTORE [Var out; Lit value] [];
      mk_inst (id+2) ADD [Var out; Lit off] [p];
      mk_inst (id+3) ALLOCA [Lit (n2w sz)] [q]] s = OK t /\
-  inst_seq_ptr D lo ctx func PG G tn
+  inst_seq_ptr F D lo ctx func PG G tn
     [mk_inst id ALLOCA [Lit (n2w n)] [out];
      mk_inst (id+1) MSTORE [Var out; Lit value] [];
      mk_inst (id+2) ADD [Var out; Lit off] [p];
@@ -951,7 +951,7 @@ Theorem revert_reason_prefix_ptr_val_ok:
   64+ms < dimword(:256) /\
   (!x k. op = Var x /\ k < 3 ==> x <> STRING #"%" (toString (vn+k))) /\
   run_inst_seq (revert_reason_prefix id vn ms) s = OK t /\
-  inst_seq_ptr D lo ctx func PG G tn (revert_reason_prefix id vn ms) s Gf tnf ==>
+  inst_seq_ptr F D lo ctx func PG G tn (revert_reason_prefix id vn ms) s Gf tnf ==>
   ptr_val_ok cx ty v op Gf tnf t
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>

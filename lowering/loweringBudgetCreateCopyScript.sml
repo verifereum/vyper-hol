@@ -9,39 +9,6 @@ Ancestors
   instIdxIndep fragExec venomExecSemantics
   venomInst venomState list rich_list arithmetic words
 
-Theorem create_copy_dalloca_window_parts[local]:
-  create_copy_dalloca_window fn i s ==>
-  ?bb prefix prologue middle effect suffix chunk.
-    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-    bb.bb_instructions = prefix ++ chunk ++ suffix /\
-    chunk = prologue ++ i :: middle ++ [effect] /\
-    create_copy_dalloca_chunk chunk 5 /\
-    s.vs_inst_idx = LENGTH prefix + 5 /\
-    LENGTH prologue = 5 /\ LENGTH middle = 5 /\
-    i.inst_opcode = DALLOCA /\
-    MEM effect.inst_opcode [CREATE; CREATE2] /\
-    DROP s.vs_inst_idx bb.bb_instructions = i :: middle ++ effect :: suffix /\
-    EL (LENGTH prefix + 4) bb.bb_instructions = EL 4 chunk /\
-    (EL 4 chunk).inst_opcode <> PHI /\ (EL 4 chunk).inst_opcode <> INVOKE /\
-    ~is_terminator (EL 4 chunk).inst_opcode /\
-    EVERY (\j. ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
-               ~MEM j.inst_opcode [DALLOCA;CALL;STATICCALL;DELEGATECALL;
-                                   CREATE;CREATE2]) middle
-Proof
-  pure_rewrite_tac[create_copy_dalloca_window_def] >> strip_tac >>
-  drule create_copy_dalloca_chunk_parts >> strip_tac >>
-  `i = alloc` by gvs[EL_APPEND_EQN] >>
-  `DROP (LENGTH prefix + 5) bb.bb_instructions = i :: middle ++ effect :: suffix` by
-    (`bb.bb_instructions = (prefix ++ prologue) ++ (i :: middle ++ effect :: suffix)` by
-       fs[APPEND_ASSOC] >>
-     `LENGTH prefix + 5 = LENGTH (prefix ++ prologue)` by simp[] >>
-     pop_assum SUBST1_TAC >>
-     asm_rewrite_tac[DROP_LENGTH_APPEND]) >>
-  qexistsl_tac [`bb`, `prefix`, `prologue`, `middle`, `effect`, `suffix`, `chunk`] >>
-  simp[EL_APPEND_EQN] >>
-  fs[EVERY_EL] >> metis_tac[DECIDE ``4 < 5``]
-QED
-
 Theorem lower_budget_raw_call_current_size[local]:
   root.bp_stack = [] /\ enters_block root.bp_fn start root.bp_state /\
   lower_budget_path F (D,lo,explicit,ctx) root h marks q /\
@@ -70,8 +37,7 @@ Theorem lower_budget_create_copy_size:
   ?op sz. i.inst_operands = [op] /\
           eval_operand op q.bp_state = SOME sz /\ w2n sz < 2 ** 64
 Proof
-  pure_rewrite_tac[create_copy_dalloca_window_def] >> strip_tac >>
-  drule create_copy_dalloca_chunk_parts >> strip_tac >>
+  strip_tac >> drule create_copy_dalloca_window_parts >> strip_tac >>
   `LENGTH prefix + 5 < LENGTH bb.bb_instructions` by simp[] >>
   `!j. LENGTH prefix <= j /\ j < LENGTH prefix + 5 ==>
        (EL j bb.bb_instructions).inst_opcode <> PHI /\
@@ -99,10 +65,12 @@ Proof
   `q' = q` by metis_tac[lower_budget_path_history_unique] >>
   `account_code_lengths_ok p.bp_state.vs_accounts` by
     metis_tac[lower_budget_path_account_code_lengths] >>
-  `TAKE 5 chunk = prologue` by simp[TAKE_APPEND1] >>
-  mp_tac (Q.INST [`s` |-> `p.bp_state`, `t` |-> `t`]
-    create_copy_dalloca_chunk_size) >>
-  impl_tac >- metis_tac[] >>
+  `TAKE 5 (DROP (q.bp_state.vs_inst_idx - 5) bb.bb_instructions) = prologue` by
+    (qpat_assum `isPREFIX prologue _` (mp_tac o MATCH_MP IS_PREFIX_IMP_TAKE) >> simp[]) >>
+  mp_tac (Q.INST [`fn` |-> `q.bp_fn`, `s` |-> `p.bp_state`,
+                 `t` |-> `t`, `point` |-> `q.bp_state`]
+    create_copy_dalloca_window_size) >>
+  (impl_tac >- asm_rewrite_tac[]) >>
   qpat_x_assum `q' = q` SUBST_ALL_TAC >>
   asm_rewrite_tac[] >> simp[eval_op_inst_idx]
 QED
@@ -131,7 +99,7 @@ Theorem lower_budget_create_copy_effect_record[local]:
   lookup_block p.bp_state.vs_current_bb p.bp_fn.fn_blocks = SOME bb /\
   bb.bb_instructions = prefix ++ chunk ++ suffix /\
   chunk = prologue ++ i :: middle ++ [effect] /\
-  create_copy_dalloca_chunk chunk 5 /\
+  create_copy_dalloca_window p.bp_fn i p.bp_state /\
   p.bp_state.vs_inst_idx = LENGTH prefix + 5 /\
   LENGTH prologue = 5 /\ LENGTH middle = 5 /\
   i.inst_opcode = DALLOCA /\ MEM effect.inst_opcode [CREATE; CREATE2] /\
@@ -206,15 +174,24 @@ Proof
      asm_simp_tac bool_ss [run_inst_seq_def, step_inst_inst_idx_indep,
        exec_result_map_def, exec_result_case_def, combinTheory.K_THM,
        venomStateTheory.venom_state_accfupds]) >>
-  `TAKE 6 (DROP 5 chunk) = i :: middle /\
-   EL 5 chunk = i /\ EL 11 chunk = effect` by
-    simp[EL_APPEND_EQN, TAKE_APPEND1, DROP_APPEND, DROP_LENGTH_TOO_LONG] >>
+  `TAKE 6 (DROP p.bp_state.vs_inst_idx bb.bb_instructions) = i :: middle /\
+   EL (p.bp_state.vs_inst_idx + 6) bb.bb_instructions = effect /\
+   EL (p.bp_state.vs_inst_idx - 1) bb.bb_instructions = EL 4 chunk` by
+    (conj_tac >-
+       (qpat_assum `isPREFIX (i :: middle) _` (mp_tac o MATCH_MP IS_PREFIX_IMP_TAKE) >>
+        simp[]) >>
+     conj_tac >-
+       (qpat_assum `DROP q.bp_state.vs_inst_idx bb.bb_instructions = effect :: suffix`
+          (mp_tac o MATCH_MP DROP_EQ_CONS) >> simp[]) >>
+     qpat_assum `p.bp_state.vs_inst_idx = SUC (LENGTH prefix + 4)`
+       (fn th => PURE_REWRITE_TAC [th, SUC_SUB1]) >>
+     first_assum ACCEPT_TAC) >>
   `eval_operands effect.inst_operands t = SOME ws` by
     (qpat_assum `q.bp_state = _` (fn eq =>
        qpat_assum `eval_operands _ q.bp_state = SOME ws`
          (ACCEPT_TAC o PURE_REWRITE_RULE [eq, eval_ops_inst_idx]))) >>
-  mp_tac (Q.INST [`pre` |-> `p.bp_state`, `ready` |-> `t`]
-    create_copy_dalloca_chunk_geometry) >>
+  mp_tac (Q.INST [`fn` |-> `p.bp_fn`, `pre` |-> `p.bp_state`, `ready` |-> `t`]
+    create_copy_dalloca_window_geometry) >>
   (impl_tac >- metis_tac[]) >>
   strip_tac >>
   qexistsl_tac [`q`, `fuel`, `t'`, `q'`, `ws`] >>
@@ -241,6 +218,9 @@ Proof
   BETA_TAC >> strip_tac >>
   drule_all lower_budget_create_copy_alloc_record >> strip_tac >>
   drule create_copy_dalloca_window_parts >> strip_tac >>
+  `EVERY (\j. ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
+             ~MEM j.inst_opcode [DALLOCA;CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2])
+    middle` by fs[EVERY_MEM] >>
   drule_all lower_budget_path_at_base_step >> strip_tac >>
   `i.inst_operands = [op] /\ eval_operand op p.bp_state = SOME sz` by
     fs[lower_alloc_record_def] >>
@@ -375,7 +355,9 @@ Proof
     (qpat_x_assum `step_inst_base effect ep.bp_state = OK et` mp_tac >>
      simp[step_inst_inst_idx_indep] >>
      Cases_on `step_inst_base effect ready` >> simp[exec_result_map_def]) >>
-  drule_all create_blueprint_dalloca_chunk_geometry >> strip_tac >>
+  qpat_x_assum `!ready after. run_inst_seq _ _ = OK ready /\ _ ==> _`
+    (qspecl_then [`ready`, `after`] mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
   `eval_operands effect.inst_operands ep.bp_state = SOME ws` by
     fs[eval_ops_inst_idx] >>
   `lower_alloc_record h n p.bp_fn i p.bp_state op sz t` by

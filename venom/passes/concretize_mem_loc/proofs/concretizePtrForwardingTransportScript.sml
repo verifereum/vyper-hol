@@ -5,7 +5,7 @@ Ancestors
   concretizePtrPairedPrefix concretizePtrStructuralTranscript concretizePtrStructuralTrace
   concretizePtrDeletedGapHistory concretizePtrChronologicalHistory
   concretizePtrAllocationSize unitShapeDefs venomWf o1PassContract unitLabelMapIdentity
-  list rich_list arithmetic
+  passTransform list rich_list arithmetic
 
 Theorem ptr_paired_cursor_forwarding:
   ptr_paired_cursor lp a at /\ a.po_inst.inst_opcode <> NOP /\
@@ -15,20 +15,12 @@ Theorem ptr_paired_cursor_forwarding:
   in_revert_forward at.po_fn at.po_state
 Proof
   rw[ptr_paired_cursor_def, in_revert_forward_def] >>
-  `a.po_state.vs_inst_idx = EL at.po_state.vs_inst_idx indices` by
-    (spose_not_then assume_tac >>
-     `a.po_state.vs_inst_idx < EL at.po_state.vs_inst_idx indices` by decide_tac >>
-     qpat_x_assum `!k. _` (qspec_then `a.po_state.vs_inst_idx` mp_tac) >>
-     simp[] >> metis_tac[]) >>
   `bb' = bb` by metis_tac[optionTheory.SOME_11] >> gvs[] >>
-  `EVERY (\inst. inst.inst_opcode = NOP ==> inst.inst_outputs = [])
-     bb.bb_instructions` by (fs[EVERY_MEM] >> metis_tac[]) >>
-  drule_all ptr_ledger_alignment_prefix_count >> strip_tac >>
   drule ptr_ledger_alignment_image >> strip_tac >>
-  drule_all ptr_forwarding_at_rewrite >>
+  drule ptr_forwarding_at_rewrite >>
   disch_then (qspec_then `lp a.po_fn` mp_tac) >>
-  simp[] >>
-  simp[revert_forward_at_def, revert_forward_pair_def, get_instruction_def]
+  simp[revert_forward_at_def, revert_forward_pair_def, get_instruction_def,
+       block_map_transform_def]
 QED
 
 Theorem ptr_paired_prefix_forwarding_static:
@@ -43,7 +35,7 @@ Proof
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
   drule ptr_structural_trace_ownership >> strip_tac >>
-  `frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
+  `frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
      a.po_fn a.po_inst a.po_state` by
     (drule ptr_gap_ownership_history >> strip_tac >>
      drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def]) >>

@@ -84,7 +84,6 @@ Theorem gen_jmp_frame_sim_deep_exact_reloc:
   !fuel ctx cp lo o2pc prog liveness dfg cfg fn inst next_liveness
    is_halting next_is_term bb_label base ps vs as ops ps' r ra rest mem0
    target target_bb target_stack off pc_t.
-    o2pc = build_offset_to_pc prog /\
     inst.inst_opcode = JMP /\
     inst.inst_operands = [Label target] /\
     inst.inst_outputs = [] /\
@@ -130,7 +129,6 @@ Proof
   rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
   rename1 `MEM r cplan.cp_regions` >>
   rename1 `generated_plan_state_wf_marked b0 ps` >>
-  qpat_x_assum `o2pc = _` kall_tac >>
   (* Venom: JMP is jump_to. *)
   `vs' = jump_to target vs` by (
     qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>

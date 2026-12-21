@@ -12,7 +12,7 @@ Ancestors
   vyperInterpreter vyperState vyperValue vyperAST list finite_map
   gasOutcomeFullMods[qualified] gasOutcomeInitialDomainMods
   gasOutcomeFullZeroPrefixMods gasOutcomeFullBindMods gasExemptCertMods
-  augAssignFullRhsSaved[qualified]
+  augAssignFullRhsSaved[qualified] ghostSitePlacement
 
 Theorem annassign_word_full_final_post[local]:
   ghost_inv_at D lo d ce cx mid G1 tn1 u ==>
@@ -65,6 +65,7 @@ Theorem annassign_word_full_final_post[local]:
      stmt_state_rel J ctx func old cx es s0) /\
   ctor_immutable_kept lo (bodyPtrDefs$stmts_accesses old.ce_modules [AnnAssign id typ e])
     old cx s0 tn0 t tnf /\
+  ghost_sites_placed ctx Gf t /\
   (!ce'. stmt_lands lctx sf (INL ()) t /\ ~t.vs_halted /\
     (~block_is_terminated sf /\ ce' = ce) /\
     cenv_top_ext old ce' out.scopes /\
@@ -76,6 +77,7 @@ Theorem annassign_word_full_final_post[local]:
          allocas_from (w2n bw + cap) t) ==>
        return_buf_sep d ce' out t) /\
     s0.vs_alloca_next <= t.vs_alloca_next /\
+    ghost_sites_placed ctx Gf t /\
     ghost_inv_at D lo d ce' cx out Gf tnf t /\
     (!x z. not_fresh_at sa x /\ lookup_var x s0 = SOME z ==> lookup_var x t = SOME z) /\
     (!aid z. FLOOKUP s0.vs_allocas aid = SOME z ==> FLOOKUP t.vs_allocas aid = SOME z) /\
@@ -285,7 +287,8 @@ Theorem annassign_word_full_store_ready[local]:
     (?v. res = INL v /\ expr_post H ctx func ce cx e es a b entry mid v op u /\
       expr_store_bound cx (expr_type e) v op u /\
       u.vs_current_bb = b.cs_current_bb /\ u.vs_inst_idx = LENGTH b.cs_current_insts /\
-      alloca_history func u /\ entry.vs_alloca_next <= u.vs_alloca_next /\
+      alloca_history func u /\ ghost_sites_placed ctx G1 u /\
+      entry.vs_alloca_next <= u.vs_alloca_next /\
       ghost_inv_at (DF H) lo d ce cx mid G1 tn1 u /\
       ptr_val_ok cx (post_value_type ce e) v op G1 tn1 u /\
       (~is_word_type (post_value_type ce e) ==> ptr_buf_ok ce e op G1 u) /\
@@ -316,7 +319,8 @@ Theorem annassign_word_full_store_ready[local]:
     compile_store_memory ce op (Var p) (expr_type e) (expr_type e) b = ((),sf) /\
     cs_extends sa b /\ fn_has_code b sf func /\
     u.vs_current_bb = b.cs_current_bb /\ u.vs_inst_idx = LENGTH b.cs_current_insts /\
-    alloca_history func u /\ entry.vs_alloca_next <= u.vs_alloca_next /\
+    alloca_history func u /\ ghost_sites_placed ctx G1 u /\
+    entry.vs_alloca_next <= u.vs_alloca_next /\
     ghost_kept_at lo ce es a Ga tna entry G1 tn1 /\
     ctor_immutable_kept lo (vyperSubscriptOverlap$expr_accesses ce.ce_modules e)
       ce cx entry tna u tn1 /\ ~u.vs_halted /\ mid.gas_obs = []
@@ -348,7 +352,7 @@ Theorem annassign_word_full_runtime_preparation[local]:
   evaluate_type (get_tenv cx) (expr_type e) = SOME tyv /\
   cenv.ce_alloca_locals /\ FLOOKUP cenv.ce_vars id = NONE /\
   lookup_scopes id es.scopes = NONE /\ expr_body_pre_mods mods cenv' cx env e es /\
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv' cx (expr_type e) e es /\
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv' cx (expr_type e) e es /\
   gas_shadow_state sa shadow_sa /\ gas_shadow_context ctx shadow_ctx /\
   ctx_inst_ids_distinct ctx /\ gas_shadow_function func shadow_func /\
   MEM func ctx.ctx_functions /\ MEM shadow_func shadow_ctx.ctx_functions /\
@@ -361,6 +365,7 @@ Theorem annassign_word_full_runtime_preparation[local]:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   gas_admissible (eval_stmt cx (AnnAssign id (expr_type e) e)) (stmt_res_ok lctx) es /\
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+  ghost_sites_placed ctx G0 s0 /\
   storage_trace_domain cx st0 es.storage_trace /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s0 /\ storage_well_formed_on cx es (FST H) /\
@@ -384,8 +389,9 @@ Theorem annassign_word_full_runtime_preparation[local]:
     cs_extends sa a /\ cs_extends a b /\ cs_extends b sf /\
     MEM (mk_inst sa.cs_next_id ALLOCA [Lit 32w] [p]) (fn_insts func) /\
     local_ptrs_reserved cenv' a /\ not_fresh_at a p /\
-    (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (s0,G0,tn0) [] (OK t,Ga,tna)) /\
+    ghost_sites_placed ctx Ga t /\
     s0.vs_alloca_next <= t.vs_alloca_next /\ lookup_var p t = SOME w /\
     ptr_covers Ga tna p t 32 /\
     FLOOKUP t.vs_allocas sa.cs_next_id = SOME (w2n w,32) /\
@@ -400,13 +406,14 @@ Theorem annassign_word_full_runtime_preparation[local]:
     ctor_immutable_kept lo [] cenv cx s0 tn0 t tna /\
     cenv'.ce_return_buf = cenv.ce_return_buf /\ cenv'.ce_return_pc = cenv.ce_return_pc /\
     sa.cs_next_var <= a.cs_next_var /\
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv'.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx)) (es,t,Ga,tna)
       (\H res ee Gf tnf u. ?v. res = INL v /\
         expr_post H ctx func cenv' cx e es a b t ee v op u /\
         expr_store_bound cx (expr_type e) v op u /\
         u.vs_current_bb = b.cs_current_bb /\ u.vs_inst_idx = LENGTH b.cs_current_insts /\
-        alloca_history func u /\ t.vs_alloca_next <= u.vs_alloca_next /\
+        alloca_history func u /\ ghost_sites_placed ctx Gf u /\
+        t.vs_alloca_next <= u.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv' cx ee Gf tnf u /\
         ptr_val_ok cx (post_value_type cenv' e) v op Gf tnf u /\
         (~is_word_type (post_value_type cenv' e) ==> ptr_buf_ok cenv' e op Gf u) /\
@@ -490,7 +497,7 @@ Resume annassign_word_full_runtime_preparation[linked_rhs]:
     (Cases_on `ctx_has_dalloca ctx`
      >- (qpat_assum `ctx_has_dalloca ctx ==> (!bb. _) /\ (!fn inst s. _)`
            (drule_then strip_assume_tac) >>
-         qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK t,Ga,tna)`
+         qpat_assum `!D. gas_origin_ptr_path F _ (s0,G0,tn0) [] (OK t,Ga,tna)`
            (qspec_then `ARB` (fn path =>
            qpat_assum `!bb. MEM bb func.fn_blocks ==> _` (fn phi =>
            qpat_assum `!fn inst s. frag_reachable ctx func s0 fn inst s ==> _` (fn safe =>
@@ -513,13 +520,13 @@ Resume annassign_word_full_runtime_preparation[linked_rhs]:
     (drule annassign_admissible_rhs >> simp[]) >>
   qexistsl_tac [`w`, `t`, `Ga`, `tna`] >> simp[] >>
   conj_tac >- (qexists_tac `storage_trace_horizon es.storage_trace` >> simp[]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`,`a`,`b`,`shadow_a`,`shadow_b`,`op`,`t`,`Ga`,`tna`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   simp[post_value_type_word] >> disch_tac >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
-  goal_assum (drule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`)) >> simp[] >>
+  goal_assum (drule_at (Pat `gas_outcome_full_mods F _ _ _ _ _ _ _ _`)) >> simp[] >>
   rpt strip_tac >> qexists_tac `v` >> simp[]
 QED
 
@@ -535,7 +542,8 @@ Theorem annassign_word_full_source_action[local]:
     (?v. res = INL v /\ expr_post H ctx func cenv' cx e es sa' sb t mid v vop u /\
       expr_store_bound cx (expr_type e) v vop u /\
       u.vs_current_bb = sb.cs_current_bb /\ u.vs_inst_idx = LENGTH sb.cs_current_insts /\
-      alloca_history func u /\ t.vs_alloca_next <= u.vs_alloca_next /\
+      alloca_history func u /\ ghost_sites_placed ctx G1 u /\
+      t.vs_alloca_next <= u.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv' cx mid G1 tn1 u /\
       ptr_val_ok cx (post_value_type cenv' e) v vop G1 tn1 u /\
       (~is_word_type (post_value_type cenv' e) ==> ptr_buf_ok cenv' e vop G1 u) /\
@@ -577,7 +585,7 @@ Theorem annassign_word_full_source_action[local]:
   cenv'.ce_return_buf = cenv.ce_return_buf /\ cenv'.ce_return_pc = cenv.ce_return_pc /\
   sa.cs_next_var <= sa'.cs_next_var ==>
   (?v. res = INL v /\
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
       (new_variable id tyv v) (mid,u,G1,tn1)
       (\H res ee G tn t'. ?ce.
         stmt_lands lctx sf res t' /\ ~t'.vs_halted /\
@@ -585,6 +593,7 @@ Theorem annassign_word_full_source_action[local]:
         cenv_top_ext cenv ce ee.scopes /\ stmt_state_rel H ctx func ce cx ee t' /\
         storage_well_formed_on cx ee (FST H) /\ return_buf_frame d ce sf t' /\
         alloca_history func t' /\ s0.vs_alloca_next <= t'.vs_alloca_next /\
+        ghost_sites_placed ctx G t' /\
         (return_buf_sep d cenv es s0 /\
        (!bw cap. d = SOME (bw,cap) ==>
          allocas_from (w2n bw + cap) t') ==>
@@ -689,6 +698,13 @@ Proof
         `ctor_immutable_kept lo (vyperSubscriptOverlap$expr_accesses cenv'.ce_modules e)
           cenv' cx t tna u tn1`,
         `ctor_immutable_kept lo [] cenv' cx u tn1 t' tnf`] >> simp[]) >>
+  `ghost_sites_placed ctx Gf t'` by
+    (`Gf = G1` by simp[finite_mapTheory.fmap_eq_flookup] >>
+     `t'.vs_alloca_next = u.vs_alloca_next /\ t'.vs_initial_fmp = u.vs_initial_fmp` by
+       (qpat_assum `typed_copy_state_frame _ _ _ u t'`
+          (mp_tac o CONJUNCT1 o REWRITE_RULE [typedMemoryCopyTheory.typed_copy_state_frame_def]) >>
+        simp[venomStateTheory.venom_state_component_equality]) >>
+     irule ghost_sites_placed_mono >> qexists_tac `u` >> simp[]) >>
   drule annassign_word_full_final_post >> disch_then drule >>
   disch_then (fn th => qpat_assum `expr_post Hf _ _ _ _ _ _ _ _ _ _ _ _ _`
     (mp_then Any mp_tac th)) >>
@@ -709,7 +725,7 @@ Theorem annassign_word_full_execution_sep_kept:
   cenv.ce_alloca_locals /\ FLOOKUP cenv.ce_vars id = NONE /\
   lookup_scopes id es.scopes = NONE /\
   expr_sim_inv_mods mods cenv cx env es /\ expr_body_pre_mods mods cenv' cx env e es /\
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv' cx (expr_type e) e es /\
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv' cx (expr_type e) e es /\
   gas_shadow_state sa shadow_sa /\ gas_shadow_state sf shadow_sf /\
   gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
   gas_shadow_function func shadow_func /\ MEM func ctx.ctx_functions /\
@@ -724,6 +740,7 @@ Theorem annassign_word_full_execution_sep_kept:
   ~block_is_terminated sa /\
   gas_admissible (eval_stmt cx (AnnAssign id (expr_type e) e)) (stmt_res_ok lctx) es /\
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+  ghost_sites_placed ctx G0 s0 /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s0 /\ storage_well_formed_on cx es (FST H) /\
     ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
@@ -735,7 +752,7 @@ Theorem annassign_word_full_execution_sep_kept:
   compile_stmt cenv' lctx ret_ty (AnnAssign id (expr_type e) e) r = ((),sf) /\
   compile_stmt (gas_shadow_env T cenv') lctx ret_ty
     (AnnAssign id (expr_type e) (gas_shadow_expr e)) r' = ((),shadow_sf) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
     (eval_stmt cx (AnnAssign id (expr_type e) e)) (es,s0,G0,tn0)
     (\H res ee G tn t. ?ce.
       stmt_lands lctx sf res t /\ ~t.vs_halted /\
@@ -743,6 +760,7 @@ Theorem annassign_word_full_execution_sep_kept:
       cenv_top_ext cenv ce ee.scopes /\ stmt_state_rel H ctx func ce cx ee t /\
       storage_well_formed_on cx ee (FST H) /\ return_buf_frame d ce sf t /\
       alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
+      ghost_sites_placed ctx G t /\
       (return_buf_sep d cenv es s0 /\
        (!bw cap. d = SOME (bw,cap) ==>
          allocas_from (w2n bw + cap) t) ==>
@@ -786,7 +804,7 @@ Proof
   qexistsl_tac [`Ga`, `t`, `tna`] >> conj_tac >- simp[] >>
   drule eval_annassign_action >>
   disch_then (qspecl_then [`id`, `e`] SUBST1_TAC) >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   irule gas_outcome_full_mods_bind_all >> BETA_TAC >> rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
   >- (rpt strip_tac >> irule gas_exempt_cert_mods_bind_value >>
@@ -840,7 +858,7 @@ Theorem annassign_word_full_execution_sep:
   cenv.ce_alloca_locals /\ FLOOKUP cenv.ce_vars id = NONE /\
   lookup_scopes id es.scopes = NONE /\
   expr_sim_inv_mods mods cenv cx env es /\ expr_body_pre_mods mods cenv' cx env e es /\
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv' cx (expr_type e) e es /\
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv' cx (expr_type e) e es /\
   gas_shadow_state sa shadow_sa /\ gas_shadow_state sf shadow_sf /\
   gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
   gas_shadow_function func shadow_func /\ MEM func ctx.ctx_functions /\
@@ -855,6 +873,7 @@ Theorem annassign_word_full_execution_sep:
   ~block_is_terminated sa /\
   gas_admissible (eval_stmt cx (AnnAssign id (expr_type e) e)) (stmt_res_ok lctx) es /\
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+  ghost_sites_placed ctx G0 s0 /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s0 /\ storage_well_formed_on cx es (FST H) /\
     ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
@@ -866,7 +885,7 @@ Theorem annassign_word_full_execution_sep:
   compile_stmt cenv' lctx ret_ty (AnnAssign id (expr_type e) e) r = ((),sf) /\
   compile_stmt (gas_shadow_env T cenv') lctx ret_ty
     (AnnAssign id (expr_type e) (gas_shadow_expr e)) r' = ((),shadow_sf) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
     (eval_stmt cx (AnnAssign id (expr_type e) e)) (es,s0,G0,tn0)
     (\H res ee G tn t. ?ce.
       stmt_lands lctx sf res t /\ ~t.vs_halted /\
@@ -874,6 +893,7 @@ Theorem annassign_word_full_execution_sep:
       cenv_top_ext cenv ce ee.scopes /\ stmt_state_rel H ctx func ce cx ee t /\
       storage_well_formed_on cx ee (FST H) /\ return_buf_frame d ce sf t /\
       alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
+      ghost_sites_placed ctx G t /\
       (return_buf_sep d cenv es s0 /\
        (!bw cap. d = SOME (bw,cap) ==>
          allocas_from (w2n bw + cap) t) ==>
@@ -897,6 +917,6 @@ Theorem annassign_word_full_execution_sep:
 Proof
   strip_tac >> mp_tac annassign_word_full_execution_sep_kept >> asm_rewrite_tac[] >>
   strip_tac >> irule gas_outcome_full_mods_post_mono >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   simp[] >> rpt strip_tac >> qexists_tac `ce` >> asm_rewrite_tac[]
 QED

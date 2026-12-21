@@ -401,7 +401,7 @@ QED
 
 Theorem ld_frame_reachable_certificate:
   !vs0 C stk PG G tn fn inst s.
-    frame_reachable vs0 C stk PG G tn fn inst s ==>
+    frame_reachable F vs0 C stk PG G tn fn inst s ==>
     o1_ctx_shape C ==>
     MEM fn C.ctx_functions /\ raw_reachable vs0 C fn inst s /\
     ?cs. ld_return_cont C fn cs s /\ ld_saved_calls vs0 C stk fn cs
@@ -448,7 +448,7 @@ Proof
 QED
 
 Theorem ld_frame_raw_reachable:
-  o1_ctx_shape C /\ frame_reachable vs0 C stk PG G tn fn inst s ==>
+  o1_ctx_shape C /\ frame_reachable F vs0 C stk PG G tn fn inst s ==>
   raw_reachable vs0 C fn inst s
 Proof
   metis_tac[ld_frame_reachable_certificate]
@@ -475,7 +475,7 @@ Proof
 QED
 
 Theorem ld_sync_frontier_lower_bound:
-  o1_ctx_shape C /\ ptr_discipline lo C vs0 /\
+  o1_ctx_shape C /\ ptr_discipline F lo C vs0 /\
   ld_sync lo P C vs0 stk PG G tn fn inst s t A frames N ==>
   lo <= t.vs_alloca_next
 Proof
@@ -489,7 +489,7 @@ QED
    floor: the DLOAD headroom ends at the initial free memory pointer when
    the context has DALLOCA, and below 2^256 otherwise. *)
 Theorem ld_sync_dyn_floor:
-  o1_ctx_shape C /\ ptr_discipline lo C vs0 /\
+  o1_ctx_shape C /\ ptr_discipline F lo C vs0 /\
   mem_inv dload_headroom_ok C vs0 /\
   ld_sync lo P C vs0 stk PG G tn fn inst s t A frames N /\
   ld_global lo A frames /\ FDOM A = ld_slots A frames /\

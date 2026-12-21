@@ -56,6 +56,7 @@ Theorem augassign_ordinary_load_rhs_prefix:
           evaluate_subscripts entry.type entry.value path = INL vl) /\
     v.vs_current_bb = ca.cs_current_bb /\ v.vs_inst_idx = LENGTH ca.cs_current_insts /\
     alloca_history func v /\ (ctx_has_dalloca ctx ==> allocas_below_fmp v) /\
+    ghost_sites_placed ctx Gtarget v /\
     s0.vs_alloca_next <= v.vs_alloca_next /\
     ghost_inv_at (DF H) lo d cenv cx st Gtarget tnt v /\
     target_ptr_ok cenv (PlaceR p) r Gtarget tnt v /\
@@ -144,7 +145,7 @@ Resume augassign_ordinary_load_rhs_prefix[load_and_rhs]:
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     metis_tac[body_inv_no_phi] >>
   `!fn inst q. frag_reachable ctx func u fn inst q ==> dalloca_fmp_headroom inst q` by
-    (qpat_assum `gas_origin_ptr_path _ (v,Gtarget,tnt) [] (OK u,Gload,tnload)` (fn path =>
+    (qpat_assum `gas_origin_ptr_path F _ (v,Gtarget,tnt) [] (OK u,Gload,tnload)` (fn path =>
        qpat_assum `!bb. MEM bb func.fn_blocks ==> phi_prefix_length _ = _` (fn no_phi =>
          qpat_assum `!fn i z. frag_reachable ctx func v fn i z ==> _`
            (ACCEPT_TAC o MATCH_MP gas_origin_ptr_path_dalloca_fmp_headroom o
@@ -159,6 +160,29 @@ Resume augassign_ordinary_load_rhs_prefix[load_and_rhs]:
        (drule_then (ACCEPT_TAC o cj 2 o REWRITE_RULE [target_post_def] o CONJUNCT1))) >>
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok st` by
     (irule expr_body_pre_gas_admissible >> qexistsl_tac [`cenv`,`env`] >> simp[]) >>
+  `ghost_sites_placed ctx Gload u` by
+    (`contract_inv [(NONE,tops)] [] ctx cenv cx` by
+       (drule_then ACCEPT_TAC bodySimTheory.body_inv_contract) >>
+     qpat_assum `gas_origin_ptr_path _ _ (v,Gtarget,tnt) [] (OK u,Gload,tnload)`
+       (fn path =>
+          let val rule = REWRITE_RULE [GSYM AND_IMP_INTRO]
+                bodyGhostSiteFragmentTheory.ghost_sites_placed_compiled_fragment
+              val tail = PART_MATCH (fst o dest_imp) rule (concl path)
+          in
+            mp_tac (MP (Q.INST [`sa` |-> `ca`, `sb` |-> `cb`,
+              `mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`, `ce` |-> `cenv`,
+              `cx` |-> `cx`] tail) path)
+          end) >>
+     `alloca_inv v` by
+       (qpat_assum `target_post _ ctx func cenv cx _ sa ca s0 st _ _ _ v`
+          (mp_tac o cj 1 o REWRITE_RULE [target_post_def]) >>
+        metis_tac[stateRelProjTheory.stmt_state_rel_local_ptrs_alloca]) >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (added_insts ca cb)` by
+       (qpat_assum `emit_op _ _ ca = (old,cb)` (mp_tac o MATCH_MP compilerInstructionSuffixTheory.added_insts_emit_op) >>
+        Cases_on `loc` >> strip_tac >> gvs[venomInstTheory.mk_inst_def]) >>
+     `cs_extends ca cb` by metis_tac[exprLoweringPropsTheory.ci_mono_emit_op,
+       exprLoweringPropsTheory.ci_mono_def, pairTheory.SND] >>
+     simp[]) >>
   `expr_sim_full_pre (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx aty e st
     (st0,cb,cc,shadow_cb,shadow_cc,rhsop,u,Gload,tnload)` by
     (simp[expr_sim_full_pre_def] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
@@ -168,7 +192,7 @@ QED
 Resume augassign_ordinary_load_rhs_prefix[finish_rhs]:
   `body_expr_full_ok cx e /\ body_expr_prefix_ok cx e` by
     (conj_tac >> first_assum irule >> rpt (first_assum (irule_at Any))) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx aty e st` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx aty e st` by
     metis_tac[body_expr_full_ok_simulations] >>
   `expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx aty e st` by
     (qpat_x_assum `body_expr_prefix_ok _ _`
@@ -177,7 +201,7 @@ Resume augassign_ordinary_load_rhs_prefix[finish_rhs]:
   `cenv.ce_modules = [(NONE,tops)]` by
     (drule bodySimTheory.body_inv_contract >>
      disch_then (ACCEPT_TAC o MATCH_MP bodyInvCodePropsTheory.contract_inv_cenv_modules)) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then drule_all >>
   qpat_assum `cenv.ce_modules = [(NONE,tops)]` (fn pin =>
@@ -201,7 +225,7 @@ Resume augassign_ordinary_load_rhs_prefix[finish_rhs]:
      (conj_tac >- first_assum ACCEPT_TAC) >>
      qexistsl_tac [`\H v ee G tn t. ~t.vs_halted`, `\H res ee gt r. T`,`tops`] >>
      simp[] >> irule gas_outcome_full_post_source >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (irule_at Any) >>
+     qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ _` (irule_at Any) >>
      simp[] >> rpt gen_tac >> Cases_on `res` >> simp[]) >>
   `!gs. read_place cx p (st with gas_obs := gs) = (INL cur,st with gas_obs := gs)` by
     (`read_result cx (PlaceR p) st = (INL cur,st)` by simp[read_result_def] >>

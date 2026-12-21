@@ -1,6 +1,6 @@
 Theory bodyFullBuiltinEnvMethodIdHashDynamic
 Ancestors
-  stateRelProj
+  stateRelProj instSeqPtrLo bodyPtrHashBuiltinsKeccakShape
   exprSimMemDefs abiBuiltinAllocation bodyFullUnwrapRun exprSimHash bodyFullGhostFrame fragGasSeqPtr gasOutcomeFullCompose exprPtrCtorImmStore
   bodyMemBiMethodIdSuffix bodyPtrSignedConvertSourceFrame bodyMemoryDefs
   allocaHistoryFragment exprSimHashBoundary exprOperandVar bodyPtrHashBuiltinsCases bodyPtrHashBuiltinsKeccakBytesRun
@@ -52,7 +52,7 @@ Theorem method_id_hash_dynamic_full_run:
      EL i u.vs_memory = EL i s.vs_memory)) /\
  locals_kept cenv mid mid s u /\ pure_frame cenv func mid sm s u /\
  (!H. valid_horizon cx st0 H mid.storage_trace ==>
-   gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+   gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
      (s,G,tn) [] (OK u,Gh,tnh) /\
    stmt_state_rel H ctx func cenv cx mid u /\
    storage_well_formed_on cx mid (FST H) /\
@@ -70,22 +70,16 @@ Proof
    metis_tac[method_id_hash_as_keccak] >>
  `?len dst out. hash = Var out /\
     emitted_insts sm sh =
-      [mk_inst sm.cs_next_id MLOAD [x] [len];
-       mk_inst (sm.cs_next_id+1) ADD [x; Lit 32w] [dst];
+      [mk_inst sm.cs_next_id ADD [x; Lit 32w] [dst];
+       mk_inst (sm.cs_next_id+1) MLOAD [x] [len];
        mk_inst (sm.cs_next_id+2) SHA3 [Var dst; Var len] [out]] /\
     ~not_fresh_at sm len /\ ~not_fresh_at sm dst /\ ~not_fresh_at sm out /\
     ALL_DISTINCT [len;dst;out]` by
-   (qpat_x_assum `compile_keccak256_bytes _ _ = _` mp_tac >>
-    simp[compile_keccak256_bytes_def, emitHelperTheory.emit_op_def,
-      comp_bind_def, comp_ignore_bind_def, comp_return_def,
-      fresh_id_def, fresh_var_def, emit_def] >>
-    strip_tac >>
-    pop_assum (SUBST1_TAC o SYM) >>
-    pop_assum (SUBST1_TAC o SYM) >>
-    simp[NoAsms, emitted_insts_def, GSYM APPEND_ASSOC, DROP_LENGTH_APPEND] >>
-    qexistsl [`STRING #"%" (toString sm.cs_next_var)`,
-      `STRING #"%" (toString (sm.cs_next_var+1))`] >>
-    simp[NoAsms, not_fresh_at_def]) >>
+   (drule hash_keccak_bytes_emission >> strip_tac >>
+    qexistsl [`STRING #"%" (toString (sm.cs_next_var+1))`,
+      `STRING #"%" (toString sm.cs_next_var)`,
+      `STRING #"%" (toString (sm.cs_next_var+2))`] >>
+    simp[ASCIInumbersTheory.toString_inj, not_fresh_at_def]) >>
  `ptr_val_ok cx (expr_type e) v x G tn s` by
    metis_tac[loweringPostsTheory.post_value_type_bytestring] >>
  `?p b payload base cap. x = Var p /\ eval_operand x s = SOME (n2w b) /\
@@ -98,15 +92,15 @@ Proof
     b+32+LENGTH payload <= s.vs_alloca_next` by suspend "payload" >>
  `not_fresh_at sm p` by
    (drule_at (Pos hd) compile_lower_value_var >> simp[] >> metis_tac[]) >>
- `ALL_DISTINCT [p;len;dst;out]` by
+ `ALL_DISTINCT [p;dst;len;out]` by
    (fs[ALL_DISTINCT] >> metis_tac[]) >>
- `allocas_from lo s` by
+ `allocas_from lo s /\ lo <= s.vs_alloca_next` by
    (qpat_assum `!H. valid_horizon _ _ H _ ==> _`
       (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
     (impl_tac >- simp[]) >> strip_tac >> fs[ghost_inv_at_def]) >>
- `!D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sm sh) s
-    (DRESTRICT (DRESTRICT G (COMPL {len}) |+ (dst,(base',cap))) (COMPL {out}))
-    (tn with t_var := tn.t_var |+ (len,{}) |+ (dst,{}) |+ (out,{}))` by suspend "pointer" >>
+ `!D. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sm sh) s
+    (DRESTRICT (DRESTRICT (G |+ (dst,(base',cap))) (COMPL {len})) (COMPL {out}))
+    (tn with t_var := tn.t_var |+ (dst,{}) |+ (len,{}) |+ (out,{}))` by suspend "pointer" >>
  suspend "endpoint"
 QED
 
@@ -115,8 +109,8 @@ Resume method_id_hash_dynamic_full_run[endpoint]:
  drule_all compile_keccak256_bytes_run >> strip_tac >>
  `t' = t` by metis_tac[exec_result_11] >>
  qpat_x_assum `t' = t` SUBST_ALL_TAC >>
- qabbrev_tac `Gh = DRESTRICT (DRESTRICT G (COMPL {len}) |+ (dst,(base',cap))) (COMPL {out})` >>
- qabbrev_tac `tnh = tn with t_var := tn.t_var |+ (len,{}) |+ (dst,{}) |+ (out,{})` >>
+ qabbrev_tac `Gh = DRESTRICT (DRESTRICT (G |+ (dst,(base',cap))) (COMPL {len})) (COMPL {out})` >>
+ qabbrev_tac `tnh = tn with t_var := tn.t_var |+ (dst,{}) |+ (len,{}) |+ (out,{})` >>
  `!q. not_fresh_at sm q ==> lookup_var q t = lookup_var q s /\
       FLOOKUP Gh q = FLOOKUP G q /\ op_taint tnh (Var q) = op_taint tn (Var q)` by
    (rpt strip_tac >>
@@ -177,7 +171,7 @@ Resume method_id_hash_dynamic_full_run[endpoint]:
     irule emitted_alloca_history >> simp[] >>
     qexistsl [`emitted_insts sm sh`, `s`, `sm`] >>
     fs[same_blocks_def, mk_inst_def, is_terminator_def]) >>
- `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+ `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK u,Gh,tnh)` by
    (gen_tac >> simp[NoAsms, Abbr `u`] >>
     irule bodyFullUnwrapRunTheory.emitted_origin_ptr_path >> simp[] >>
@@ -248,84 +242,13 @@ QED
 
 Resume method_id_hash_dynamic_full_run[pointer]:
  gen_tac >>
+ irule (Q.SPECL [`emitted_insts sm sh`, `D`, `D`, `lo`, `ctx`, `func`, `PG`, `G`,
+   `tn`, `s`] inst_seq_ptr_zero_to_lo) >>
+ asm_simp_tac bool_ss [pred_setTheory.SUBSET_REFL] >>
  qpat_x_assum `x = Var p` SUBST_ALL_TAC >>
- qpat_x_assum `s.vs_inst_idx = _` kall_tac >>
- `b < dimword (:256)` by decide_tac >>
- `w2n (n2w b:bytes32) = b` by simp[] >>
- `ptr_covers G tn p s 32` by
-   (simp[ptr_covers_def] >> qexists `n2w b` >>
-    gvs[eval_operand_def] >> decide_tac) >>
- `!i. b <= i /\ i < b+32 ==> i NOTIN tn.t_mem` by
-   (rpt gen_tac >> disch_tac >>
-    qpat_x_assum `!i. _ ==> i NOTIN tn.t_mem` irule >> decide_tac) >>
- `mload b s = n2w (LENGTH payload)` by fs[valueEncodingPropsTheory.mem_word_at_eq_mload] >>
- `step_inst_base (mk_inst sm.cs_next_id MLOAD [Var p] [len]) s =
-    OK (update_var len (n2w (LENGTH payload)) s)` by
-   (pure_once_rewrite_tac[step_inst_base_def] >>
-    gvs[mk_inst_def, exec_read1_def]) >>
- simp[Once inst_seq_ptr_def] >>
- conj_tac >- (irule ptr_inst_ok_mload_lo >> simp[]) >>
- `!i. w2n (n2w b:bytes32) <= i /\ i < w2n (n2w b:bytes32)+32 ==> i NOTIN tn.t_mem` by simp[] >>
- `step_prov PG G (mk_inst sm.cs_next_id MLOAD [Var p] [len])
-    (update_var len (n2w (LENGTH payload)) s) = DRESTRICT G (COMPL {len}) /\
-  step_taint (mk_inst sm.cs_next_id MLOAD [Var p] [len]) s
-    (update_var len (n2w (LENGTH payload)) s) tn = tn with t_var := tn.t_var |+ (len,{})` by
-   (irule hash_mload_ghost >> qexists `n2w b` >> simp[]) >>
- simp[] >>
- qabbrev_tac `s1 = update_var len (n2w (LENGTH payload)) s with vs_inst_idx := SUC s.vs_inst_idx` >>
- qabbrev_tac `G1 = DRESTRICT G (COMPL {len})` >>
- qabbrev_tac `tn1 = tn with t_var := tn.t_var |+ (len,{})` >>
- `eval_operand (Var p) s1 = SOME (n2w b) /\
-  eval_operand (Var len) s1 = SOME (n2w (LENGTH payload)) /\
-  FLOOKUP G1 p = SOME (base',cap) /\ op_taint tn1 (Var p) = {}` by
-   gvs[Abbr `s1`, Abbr `G1`, Abbr `tn1`, ALL_DISTINCT,
-     eval_operand_def, lookup_var_def, update_var_def, op_taint_def,
-     FLOOKUP_UPDATE, FLOOKUP_DRESTRICT] >>
- `step_inst_base (mk_inst (sm.cs_next_id+1) ADD [Var p;Lit 32w] [dst]) s1 =
-    OK (update_var dst (n2w b+32w) s1)` by
-   (pure_once_rewrite_tac[step_inst_base_def] >>
-    simp[mk_inst_def, exec_pure2_def, eval_operand_def]) >>
- simp[Once inst_seq_ptr_def] >>
- conj_tac >-
-   (irule ptr_inst_ok_copy_arith >>
-    simp[op_taint_def, Abbr `s1`, allocas_from_def, update_var_def]) >>
- simp[hash_add_ghost] >>
- qabbrev_tac `s2 = update_var dst (n2w b+32w) s1 with vs_inst_idx := SUC s1.vs_inst_idx` >>
- qabbrev_tac `G2 = G1 |+ (dst,(base',cap))` >>
- `step_prov PG G1 (mk_inst (sm.cs_next_id+1) ADD [Var p;Lit 32w] [dst])
-    (update_var dst (n2w b+32w) s1) = G2` by
-   simp[Abbr `G2`, step_prov_def, set_prov_def, out_prov_def,
-     first_prov_def, op_prov_def, mk_inst_def] >>
- simp[] >>
- qabbrev_tac `tn2 = tn1 with t_var := tn1.t_var |+ (dst,{})` >>
- `eval_operand (Var dst) s2 = SOME (n2w (b+32)) /\
-  eval_operand (Var len) s2 = SOME (n2w (LENGTH payload)) /\
-  FLOOKUP G2 dst = SOME (base',cap) /\
-  op_taint tn2 (Var dst) = {} /\ op_taint tn2 (Var len) = {}` by
-   gvs[Abbr `s2`, Abbr `G2`, Abbr `tn2`, Abbr `tn1`, ALL_DISTINCT,
-     eval_operand_def, lookup_var_def, update_var_def, op_taint_def,
-     FLOOKUP_UPDATE, word_add_n2w] >>
- `!i. b+32 <= i /\ i < b+32+LENGTH payload ==> i NOTIN tn2.t_mem` by
-   (simp[Abbr `tn2`, Abbr `tn1`] >> rpt gen_tac >> disch_tac >>
-    qpat_x_assum `!i. b <= i /\ i < b+32+LENGTH payload ==> _` irule >> decide_tac) >>
- `step_inst_base (mk_inst (sm.cs_next_id+2) SHA3 [Var dst;Var len] [out]) s2 =
-    OK (update_var out (word_of_bytes T (0w:bytes32)
-      (Keccak_256_w64 (mem_bytes_at (b+32) (LENGTH payload) s2.vs_memory))) s2)` by
-   (irule step_SHA3_bytes >> simp[]) >>
- simp[Once inst_seq_ptr_def] >>
- conj_tac >-
-   (`access_ok lo G2 func (mk_inst (sm.cs_next_id+2) SHA3 [Var dst;Var len] [out]) s2` by
-      (simp[access_ok_def, source_memory_read_ranges_def,
-         source_memory_write_ranges_def, memory_range_of_operands_def,
-         mem_read_ops_def, mk_inst_def] >>
-       rpt strip_tac >> qexistsl [`dst`, `base'`, `cap`] >> simp[] >> decide_tac) >>
-    `taint_ok func tn2 (mk_inst (sm.cs_next_id+2) SHA3 [Var dst;Var len] [out]) s2` by
-      (irule hash_sha3_taint >> simp[]) >>
-    qpat_x_assum `!H. valid_horizon _ _ H _ ==> _` kall_tac >>
-    simp[ptr_inst_ok_def, step_inst_non_invoke] >>
-    simp[Abbr `s2`, Abbr `s1`, update_var_def, allocas_from_def]) >>
- simp[bodyPtrHashBuiltinsKeccakTheory.hash_sha3_ghost, inst_seq_ptr_def, Abbr `G2`, Abbr `G1`,
-   Abbr `tn2`, Abbr `tn1`]
+ qpat_x_assum `emitted_insts sm sh = _` SUBST1_TAC >>
+ irule hash_keccak_bytes_triple >> simp[] >>
+ qexistsl [`b`, `LENGTH (payload:word8 list)`] >> simp[] >> decide_tac
 QED
 
 Finalise method_id_hash_dynamic_full_run

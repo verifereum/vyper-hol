@@ -46,15 +46,15 @@ Proof
   conj_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
   qpat_x_assum `r = OK t` SUBST_ALL_TAC >>
   qpat_assum `?H. V H` (qx_choose_then `h` assume_tac) >>
-  `gas_origin_ptr_path (DF h,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,Gf,tnf)` by
-    (qpat_assum `!H. V H ==> gas_origin_ptr_path _ _ _ _`
+  `gas_origin_ptr_path F (DF h,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,Gf,tnf)` by
+    (qpat_assum `!H. V H ==> gas_origin_ptr_path F _ _ _ _`
        (qspec_then `h` mp_tac) >> simp[]) >>
   drule (cj 2 gas_origin_ptr_path_projections) >> strip_tac >>
   `!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
      FLOOKUP t.vs_allocas aid = SOME entry` by
     (rpt strip_tac >> drule gas_path_ptr_old_allocations >>
      disch_then (qspecl_then [`t`, `aid`, `entry`] mp_tac) >> simp[]) >>
-  qpat_x_assum `?output input. ~t.vs_halted /\ _`
+  qpat_x_assum `?output input. op_prov _ (Var input) = _ /\ _`
     (qx_choose_then `output` (qx_choose_then `input` (assume_tac o List.last o CONJUNCTS))) >>
   irule abi_decode_input_origin_transport >>
   qexistsl_tac [`s`, `st`] >>

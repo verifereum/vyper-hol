@@ -35,7 +35,7 @@ Theorem ptr_focus_invoke_extension:
       (h ++ delta) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
       tokens' registry' births' PT' TG' saved' entries'
       (H ++ snapshots) calls' ws' /\
-    z.po_inst.inst_opcode <> NOP /\
+    z.po_state.vs_inst_idx = zt.po_state.vs_inst_idx /\
     zt.po_inst = concretize_inst_with_positions (lp z.po_fn) z.po_inst
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -73,7 +73,7 @@ Theorem ptr_focus_jump_extension:
       (h ++ delta) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
       tokens' registry' births' PT' TG' saved' entries'
       (H ++ snapshots) calls' ws' /\
-    z.po_inst.inst_opcode <> NOP /\
+    z.po_state.vs_inst_idx = zt.po_state.vs_inst_idx /\
     zt.po_inst = concretize_inst_with_positions (lp z.po_fn) z.po_inst
 Proof
   strip_tac >>
@@ -85,7 +85,7 @@ Proof
      drule ptr_chrono_history_reachable >>
      simp[ptr_observation_reachable_def] >> strip_tac >>
      conj_tac >- (drule ptr_frame_context_membership >> simp[]) >>
-     qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+     qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> rpt strip_tac >> gvs[]) >>
   `MEM at.po_fn C'.ctx_functions` by
     (drule ptr_structural_trace_target >> strip_tac >>

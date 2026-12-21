@@ -17,7 +17,7 @@ Theorem store_slots_dyn_header_read_uniform[local]:
   s.vs_current_bb = a.cs_current_bb /\
   s.vs_inst_idx = LENGTH a.cs_current_insts ==>
   ?t Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     eval_operand (Var lv) t = SOME (n2w N) /\ FLOOKUP Gf lv = NONE /\
     op_taint tf (Var lv) = {} /\ store_copy_normalize s t = s /\
@@ -35,7 +35,7 @@ Theorem store_slots_dyn_header_read_uniform[local]:
        ptr_covers Gf tf p t n)
 Proof
   strip_tac >> `(ctx_has_dalloca ctx ==> allocas_below_fmp s)` by simp[] >>
-  drule_all typed_copy_origin_ptr_dyn_read_path >>
+  drule_all (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_dyn_read_path) >>
   disch_then (qspecl_then [`0`,`0`,`explicit`,`PG`] strip_assume_tac) >>
   qexistsl [`t`,`Gf`,`tnf`] >> simp[] >>
   conj_tac >- (gen_tac >> irule gas_origin_ptr_path_from_no_dead >>
@@ -56,7 +56,7 @@ Theorem store_slots_dyn_taint_header_bound[local]:
 Proof
   rpt gen_tac >> strip_tac >>
   simp[rich_listTheory.FOLDL_APPEND, wordsTheory.WORD_ADD_0] >>
-  irule lowerDloadMaskedStorageTheory.ld_key_update_mono >> simp[] >>
+  irule ptrDisciplineTaintPropsTheory.key_update_mono >> simp[] >>
   qpat_x_assum `Y SUBSET _` mp_tac >>
   pure_rewrite_tac[rich_listTheory.FOLDL_MAP] >>
   BETA_TAC >>
@@ -116,7 +116,7 @@ Theorem store_slots_dyn_data_uniform[local]:
   s.vs_inst_idx = LENGTH a.cs_current_insts ==>
   ?d q H u.
     data = Var d /\ not_fresh_at b d /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK q,H,u)) /\
     eval_operand data q = SOME (sw+32w) /\ op_taint u data = {} /\
     ptr_covers H u d q B /\ store_copy_normalize s q = s /\
@@ -137,7 +137,7 @@ Proof
   drule_all (SRULE [] (Q.INST [`opc` |-> `ADD`, `w` |-> `x+y`]
     store_address_binop_uniform)) >>
   disch_then (qspecl_then [`explicit`,`PG`,`G`] strip_assume_tac) >>
-  qmatch_asmsub_abbrev_tac `gas_origin_ptr_path _ _ [] (OK q,H,u)` >>
+  qmatch_asmsub_abbrev_tac `gas_origin_ptr_path F _ _ [] (OK q,H,u)` >>
   `ptr_covers H u out q B` by
     (simp[Abbr `H`,Abbr `u`,Abbr `q`] >>
      irule (Q.INST [`off` |-> `32`, `total` |-> `32+B`]
@@ -165,7 +165,7 @@ Theorem store_slots_dyn_addresses_uniform[local]:
   ?d q H u.
     data = Var d /\ not_fresh_at c d /\
     (!p. slot = Var p ==> not_fresh_at c p) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK q,H,u)) /\
     eval_operand data q = SOME (sw+32w) /\ op_taint u data = {} /\
     ptr_covers H u d q B /\
@@ -199,14 +199,14 @@ Proof
   drule_all (SRULE [] (Q.INST [`opc` |-> `ADD`, `w` |-> `x+y`]
     store_address_binop_uniform)) >>
   disch_then (qspecl_then [`explicit`,`PG`,`H`] strip_assume_tac) >>
-  qmatch_asmsub_abbrev_tac `gas_origin_ptr_path _ (q,_,_) [] (OK r,J,v)` >>
+  qmatch_asmsub_abbrev_tac `gas_origin_ptr_path F _ (q,_,_) [] (OK r,J,v)` >>
   `ptr_covers J v d r B` by
     (irule assignTuplePtrCopyLenTheory.ptr_covers_lookup_frame >> metis_tac[]) >>
   `not_fresh_at c d` by
     (irule freshWritesTheory.not_fresh_at_mono >> qexists `b` >>
      metis_tac[typedMemoryCopyTheory.typed_copy_emit_op_mono,
        exprLoweringPropsTheory.ci_mono_def]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK r,J,v)` by
     (gen_tac >> irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
      qexistsl [`H`,`q`,`u`] >> simp[]) >>
@@ -245,7 +245,7 @@ Theorem store_slots_dyn_prefix_uniform[local]:
   ?d q H u.
     data = Var d /\ not_fresh_at e d /\ not_fresh_at e lv /\
     (!p. slot = Var p ==> not_fresh_at e p) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK q,H,u)) /\
     eval_operand (Var lv) q = SOME (n2w N) /\ FLOOKUP H lv = NONE /\
     op_taint u (Var lv) = {} /\
@@ -294,7 +294,7 @@ Proof
   `not_fresh_at e lv` by
     metis_tac[typedMemoryCopyTheory.typed_copy_emit_op_mono,
       exprLoweringPropsTheory.ci_mono_def, freshWritesTheory.not_fresh_at_mono] >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK q,H,u)` by
     (gen_tac >> irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
      qexistsl [`Gf`,`t`,`tf`] >> simp[]) >>
@@ -337,7 +337,7 @@ val dyn_child = ``
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t ks Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK t,Gf,tnf)) /\
     store_copy_normalize s t =
       FOLDL (\q j. (if tr then tstore else sstore) (dw+n2w j)
@@ -387,7 +387,7 @@ Theorem compile_store_slots_dynarray_origin_ptr_path:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t ks Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK t,Gf,tnf)) /\
     store_copy_normalize s t =
       FOLDL (\q j. (if tr then tstore else sstore) (dw+n2w j)

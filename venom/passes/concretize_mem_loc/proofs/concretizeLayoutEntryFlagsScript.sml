@@ -6,7 +6,7 @@ Ancestors concretizeLayoutPhaseOrigin frameJointTrace frameJointTransition
 (* Saved callers retain their own flag; callee return restores that flag. *)
 Theorem layout_reachable_frame_flags:
   !vs0 C stk PG G tn fn inst s.
-    frame_reachable vs0 C stk PG G tn fn inst s ==>
+    frame_reachable F vs0 C stk PG G tn fn inst s ==>
     ~vs0.vs_halted ==>
     ~s.vs_halted /\ EVERY (\f. ~f.cf_state.vs_halted) stk
 Proof

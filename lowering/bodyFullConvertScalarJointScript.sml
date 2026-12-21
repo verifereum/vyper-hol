@@ -13,6 +13,7 @@ Ancestors
   bodyFullExprModsProjection bodyFullPostsMods[qualified] bodyFullWordNotSource
   gasOutcomeFullBindMods[qualified] gasExemptCertMods[qualified] stateRelProj
   exprSimAbiDecodeCompose[qualified] staticWriteExit
+  bodyGhostSiteFragment compilerInstructionSuffix ctorCallFreeRules ctorCallFreeOps loweringShapeDefs
 
 Theorem convert_scalar_vv_sim_full:
   (contract_inv mods exps ctx cenv cx /\
@@ -22,7 +23,7 @@ Theorem convert_scalar_vv_sim_full:
   expr_body_pre_mods mods cenv cx env (TypeBuiltin ann Convert dst [e]) es /\
   body_expr_full_ok_mods mods exps cx e /\ ~is_bytestring_type (expr_type e) /\
   ~is_bytestring_type dst ==>
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (TypeBuiltin ann Convert dst [e]) es
 Proof
   strip_tac >>
@@ -85,14 +86,14 @@ Resume convert_scalar_vv_sim_full[child]:
      metis_tac[cj 1 externalEntryShapeTheory.compile_type_convert_labels, pairTheory.SND]) >>
   `fn_has_code sa sm func /\ fn_has_code shadow_sa shadow_sm shadow_func` by
     metis_tac[fragExecTheory.fn_has_code_split] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e) e es` by
     (simp[GSYM bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
      drule_all body_expr_full_ok_mods_simulations >> simp[]) >>
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
     metis_tac[convert_operand_admissible,
       exprSimStackTheory.eval_expr_force_admissible, eval_expr_type_builtin_value] >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ e _` mp_tac >>
   simp[expr_sim_full_def] >>
   disch_then (qspecl_then
     [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`x`,`s0`,`G0`,`tn0`] mp_tac) >>
@@ -101,7 +102,7 @@ Resume convert_scalar_vv_sim_full[child]:
 QED
 
 Resume convert_scalar_vv_sim_full[bind]:
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   `eval_expr cx (TypeBuiltin ann Convert ann [e]) =
     bind (bind (eval_expr cx e) (read_result cx))
       (\v ee. (sum_CASE (convert_result cx (expr_type e) ann v)
@@ -227,8 +228,26 @@ Resume convert_scalar_vv_sim_full[success]:
     metis_tac[loweringShapeDefsTheory.not_fresh_at_mono] >>
   `alloca_inv t` by
     metis_tac[stmt_state_rel_local_ptrs_alloca] >>
+  `ghost_sites_placed ctx Gf t'` by
+    (`EVERY (\i. i.inst_opcode <> PARAM) (added_insts sm sb)` by
+       (rewrite_tac[added_insts_def, GSYM state_inst_suffix_def] >>
+        mp_tac (Q.INST [`allow_params` |-> `F`, `P` |-> `\opc. opc <> PARAM`,
+          `prefix_len` |-> `LENGTH (state_insts sm)`, `st` |-> `sm`, `v` |-> `x`,
+          `cop` |-> `case ann of FlagT name => ConvToFlag (cenv.ce_flag_n_members (nsid_to_string name))
+                              | _ => mk_convert_op (expr_type e) ann`] opcode_every_type_convert) >>
+        simp[state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL]) >>
+     qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] (OK t',Gf,tnf)`
+       (qspec_then `DF H` (fn path =>
+         let
+           val rule = REWRITE_RULE [GSYM AND_IMP_INTRO] ghost_sites_placed_compiled_fragment
+           val tail = PART_MATCH (fst o dest_imp) rule (concl path)
+         in
+           mp_tac (MP (Q.INST [`sa` |-> `sm`, `sb` |-> `sb`,
+             `mods` |-> `mods`, `exps` |-> `exps`, `ce` |-> `cenv`, `cx` |-> `cx`] tail) path)
+         end)) >>
+     asm_rewrite_tac[]) >>
   `alloca_history func t'` by
-    (irule body_full_path_alloca_history >> conj_tac >- simp[] >>
+    (irule (Q.INST [`retaint` |-> `F`] body_full_path_alloca_history) >> conj_tac >- simp[] >>
      qexistsl_tac [`DF H`,`G1`,`Gf`,`PG`,`ctx`,
        `gas_explicit_sites ctx shadow_ctx`,`lo`,`[]`,`t`,`tn1`,`tnf`] >> simp[]) >>
   `expr_post H ctx func cenv cx e es sa sm s0 mid v x t /\

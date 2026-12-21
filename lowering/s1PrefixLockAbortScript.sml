@@ -11,7 +11,7 @@ Theorem selected_lock_abort_prefix_cert:
   entry = vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|> /\
   unit.cu_context.ctx_entry = SOME "__entry" /\
   venomInst$lookup_function "__entry" unit.cu_context.ctx_functions = SOME func /\
-  gas_origin_ptr_focus
+  gas_origin_ptr_focus F
     (cx_dead (H0 : (bool # bytes32 # type_value) list # num list) cx,0,
      gas_explicit_sites unit.cu_context shadow_ctx,unit.cu_context,func,[])
     (entry,FEMPTY,entry_taint) marks (func,[],G0,tn0,s0) /\

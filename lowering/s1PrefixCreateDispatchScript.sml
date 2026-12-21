@@ -23,7 +23,7 @@ Proof
 QED
 
 Theorem create_edge_checks[local]:
-  gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) marks (r,G',tn') /\
+  gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) marks (r,G',tn') /\
   lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
   (inst.inst_opcode = CREATE \/ inst.inst_opcode = CREATE2) ==>
@@ -147,7 +147,7 @@ Resume create_dispatch_prefix[site]:
     (Cases_on `sop` >> gvs[Abbr `inst`,mk_inst_def]) >>
   qabbrev_tac `raw = update_var out (w2w a) adopted` >>
   `step_inst_base inst s = OK raw` by simp[Abbr `raw`] >>
-  `gas_origin_ptr_edge (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_edge F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (raw with vs_inst_idx := SUC s.vs_inst_idx),
        step_prov PG G inst raw, step_taint inst s raw tn)` by
     (irule create_origin_edge >> simp[] >>
@@ -157,7 +157,7 @@ Resume create_dispatch_prefix[site]:
     (Cases_on `sop` >> simp[Abbr `inst`,mk_inst_def]) >>
   `ptr_inst_ok (DF H) lo 0 ctx func G tn inst s /\ mem_safe_step 0 ctx inst s` by
     (irule create_edge_checks >>
-     qpat_assum `gas_origin_ptr_edge _ _ _ _` (irule_at Any) >>
+     qpat_assum `gas_origin_ptr_edge F _ _ _ _` (irule_at Any) >>
      qexists_tac `bb` >> simp[]) >>
   `inst.inst_opcode <> INVOKE` by
     (Cases_on `sop` >> simp[Abbr `inst`,mk_inst_def]) >>

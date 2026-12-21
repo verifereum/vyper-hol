@@ -66,7 +66,7 @@ Proof
        (qspecl_then [`s2`,`sh2`] mp_tac o REWRITE_RULE [gasShadowStateTheory.gas_shadow_compiles_def]) >>
      simp[]) >>
   `expr_body_pre cenv cx env src es'` by metis_tac[expr_body_pre_type_builtin_head] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (expr_type src) src es'` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (expr_type src) src es'` by
     (`body_expr_full_ok cx src` by fs[body_exprs_full_ok_cons] >>
      drule_all body_expr_full_ok_simulations >> simp[]) >>
   `expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (expr_type src) src es'` by
@@ -77,7 +77,7 @@ Proof
     (mp_tac o REWRITE_RULE [expr_sim_prefix_def,expr_sim_full_pre_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`s1`,`shadow_sa`,`sh1`,`src_op`,`s0`,`G0`,`tn0`] mp_tac) >>
   impl_tac >- (simp[] >> metis_tac[]) >> strip_tac >>
-  qpat_x_assum `expr_sim_full _ _ _ _ src _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ src _`
     (mp_tac o REWRITE_RULE [bodySimFullTheory.expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`s1`,`shadow_sa`,`sh1`,`src_op`,`s0`,`G0`,`tn0`] mp_tac) >>
   impl_tac >- (simp[] >> metis_tac[]) >>
@@ -86,23 +86,23 @@ Proof
 QED
 
 Resume extract32_expr_prefix_ok[source_bind]:
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ srcQ srcR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ srcQ srcR` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      tops cx st0 (bind (eval_expr cx src) (read_result cx)) (es',s0,G0,tn0)
      (\H res ee G tn z. srcQ H res ee G tn z /\
-       ?ms. gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+       ?ms. gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (s0,G0,tn0) ms (OK z,G,tn)) srcR` by
     (irule bodyFullIfExpReachTheory.gas_outcome_full_post_path >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ srcQ srcR` (irule_at Any) >>
+     qpat_assum `gas_outcome_full F _ _ _ _ _ _ srcQ srcR` (irule_at Any) >>
      simp[] >> metis_tac[]) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ srcQ srcR` kall_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ pathQ srcR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ srcQ srcR` kall_tac >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ pathQ srcR` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      tops cx st0 (bind (eval_expr cx src) (read_result cx)) (es',s0,G0,tn0)
      (\H res ee G tn z. pathQ H res ee G tn z /\ ~z.vs_halted /\ ee.gas_obs = []) srcR` by
     (irule gas_outcome_full_post_source >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ pathQ srcR` (irule_at Any) >> simp[]) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ pathQ srcR` kall_tac >>
+     qpat_assum `gas_outcome_full F _ _ _ _ _ _ pathQ srcR` (irule_at Any) >> simp[]) >>
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ pathQ srcR` kall_tac >>
   `!st. SND (eval_expr cx (TypeBuiltin (BaseT bt) Extract32 (BaseT bt) [src;off]) st) =
     SND (bind (bind (eval_expr cx src) (read_result cx))
               (\v. bind (eval_expr cx off) (read_result cx)) st)` by
@@ -116,7 +116,7 @@ Resume extract32_expr_prefix_ok[source_bind]:
      CASE_TAC >> simp[lift_sum_def,return_def,raise_def]) >>
   drule gas_prefix_full_state_cong >> disch_then (fn th => rewrite_tac[th]) >>
   irule gas_prefix_full_bind >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ srcR` (irule_at Any) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ srcR` (irule_at Any) >>
   simp[evaluate_storage_trace_frame, storage_trace_frame_bind_all,
        storage_trace_frame_read_result, requests_outcomes_frame_bind_all,
        evaluate_requests_outcomes_frame, requests_outcomes_frame_read_result] >>
@@ -230,20 +230,40 @@ Resume extract32_expr_prefix_ok[offset_inputs]:
      storage_well_formed_on cx mid (FST H) /\
      ghost_inv_at (DF H) lo d cenv cx mid G2 tn2 u` by
     (gen_tac >> disch_tac >>
-     qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (qspec_then `H` mp_tac) >>
      (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
      fs[expr_post_def]) >>
   `return_buf_frame d cenv s2 u` by
     (irule bodyMemoryDefsTheory.return_buf_frame_frame >>
      qexistsl_tac [`cenv`,`s0`,`sa`] >> simp[] >>
-     qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
      (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >> fs[expr_post_def]) >>
   simp[] >>
-  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+  `ghost_sites_placed ctx G2 u` by
+    (`contract_inv [(NONE,tops)] [] ctx cenv cx` by
+       (drule_then ACCEPT_TAC bodySimTheory.body_inv_contract) >>
+     `cs_extends s1 s2` by fs[exprLoweringPropsTheory.ci_mono_def] >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (added_insts s1 s2)` by
+       (rewrite_tac[loweringShapeDefsTheory.added_insts_def, GSYM ctorCallFreeRulesTheory.state_inst_suffix_def] >>
+        mp_tac (Q.INST [`allow_params` |-> `F`, `P` |-> `\opc. opc <> PARAM`,
+          `prefix_len` |-> `LENGTH (state_insts s1)`, `st` |-> `s1`, `src` |-> `Var sv`]
+          ctorCallFreeMemoryTheory.opcode_every_bytestring_src) >>
+        simp[ctorCallFreeRulesTheory.state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL]) >>
+     qpat_assum `gas_origin_ptr_path _ _ (t,G1,tn1) [] (OK u,G2,tn2)` (fn path =>
+       let
+         val rule = REWRITE_RULE [GSYM AND_IMP_INTRO]
+           bodyGhostSiteFragmentTheory.ghost_sites_placed_compiled_fragment
+         val tail = PART_MATCH (fst o dest_imp) rule (concl path)
+       in
+         mp_tac (MP (Q.INST [`sa` |-> `s1`, `sb` |-> `s2`,
+           `mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`, `ce` |-> `cenv`, `cx` |-> `cx`] tail) path)
+       end) >>
+     asm_rewrite_tac[]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp u` by
     (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> stmt_state_rel _ _ _ _ _ _ _ /\ _`
        (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
@@ -252,17 +272,17 @@ Resume extract32_expr_prefix_ok[offset_inputs]:
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi] >>
   `!fn inst z. frag_reachable ctx func t fn inst z ==> dalloca_fmp_headroom inst z` by
-    (qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) _ (OK t,G1,tn1)`
-       (mp_then (Pat `gas_origin_ptr_path _ _ _ _`) mp_tac
+    (qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) _ (OK t,G1,tn1)`
+       (mp_then (Pat `gas_origin_ptr_path _ _ _ _ _`) mp_tac
           bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) >>
      simp[] >> metis_tac[]) >>
   `!fn inst z. frag_reachable ctx func u fn inst z ==> dalloca_fmp_headroom inst z` by
-    (qpat_assum `gas_origin_ptr_path _ (t,G1,tn1) [] (OK u,G2,tn2)`
-       (mp_then (Pat `gas_origin_ptr_path _ _ _ _`) mp_tac
+    (qpat_assum `gas_origin_ptr_path F _ (t,G1,tn1) [] (OK u,G2,tn2)`
+       (mp_then (Pat `gas_origin_ptr_path _ _ _ _ _`) mp_tac
           bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) >>
      simp[] >> metis_tac[]) >>
   simp[] >>
-  qpat_assum `gas_origin_ptr_path _ (t,G1,tn1) [] (OK u,G2,tn2)`
+  qpat_assum `gas_origin_ptr_path F _ (t,G1,tn1) [] (OK u,G2,tn2)`
     (mp_then Any strip_assume_tac fragGasOriginPtrTheory.gas_origin_ptr_path_projections) >>
   metis_tac[fragGasSeqPtrTheory.gas_path_ptr_ok_not_halted]
 QED

@@ -13,7 +13,7 @@ Theorem empty_buffer_tail_certificate:
     ptr_covers G tn p s sz /\ w2n w+sz < dimword (:256) /\
     (if header then 32 <= sz else sz MOD 32 = 0) /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
     ?t H th. run_inst_seq (emitted_insts sa sb) s = OK t /\
-      inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s H th /\
+      inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s H th /\
       lookup_var p t = SOME w /\ ptr_covers H th p t sz /\
       th.t_mem = tn.t_mem DIFF
         {i | w2n w <= i /\ i < w2n w+(if header then 32 else sz)} /\

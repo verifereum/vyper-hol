@@ -12,8 +12,8 @@ Theorem abi_decode_ptr_sequence_reentry_result:
     ~is_terminator i.inst_opcode) insts /\
   abi_decoder_vars_extend extras s t /\
   (run_inst_seq insts s = OK u \/ run_inst_seq insts s = Abort Revert_abort u) /\
-  inst_seq_ptr D lo ctx fn PG G tn insts s G' tn' ==>
-  inst_seq_ptr D lo ctx fn PG G tn insts t G' tn'
+  inst_seq_ptr F D lo ctx fn PG G tn insts s G' tn' ==>
+  inst_seq_ptr F D lo ctx fn PG G tn insts t G' tn'
 Proof
   Induct >- simp[inst_seq_ptr_def] >>
   qx_gen_tac `inst` >> rpt gen_tac >>

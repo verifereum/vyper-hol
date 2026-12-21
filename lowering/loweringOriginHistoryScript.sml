@@ -9,13 +9,13 @@ Ancestors
 
 Theorem gas_origin_ptr_path_start:
   !D lo explicit ctx func PG s G tn marks finish G' tn' inst.
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) marks (OK finish,G',tn') /\
     active_inst func inst finish ==>
     ~s.vs_halted /\ ?first_inst. active_inst func first_inst s
 Proof
   rpt gen_tac >> strip_tac >>
-  qpat_x_assum `gas_origin_ptr_path _ _ _ _` mp_tac >>
+  qpat_x_assum `gas_origin_ptr_path F _ _ _ _` mp_tac >>
   simp[Once gas_origin_ptr_path_cases] >> rw[] >>
   gvs[exit_result_def]
   >- metis_tac[] >>
@@ -28,7 +28,7 @@ Theorem lower_budget_checked_edge:
     ALL_DISTINCT (fn_labels p.bp_fn) /\
     (!bb. MEM bb p.bp_fn.fn_blocks ==>
       phi_prefix_length bb.bb_instructions = 0) /\
-    gas_origin_ptr_edge (D,lo,explicit,ctx,p.bp_fn,p.bp_params)
+    gas_origin_ptr_edge F (D,lo,explicit,ctx,p.bp_fn,p.bp_params)
       (p.bp_state,p.bp_prov,p.bp_taint) marks (OK t,G',tn') /\
     active_inst p.bp_fn following t /\
     lower_budget_path T (D,lo,explicit,ctx) root h prefix p ==>
@@ -54,8 +54,8 @@ QED
 
 Resume lower_budget_checked_edge[next]:
   rename1 `step_inst fuel ctx current p.bp_state = OK mid` >>
-  `FST (ghost_step fuel ctx p.bp_params p.bp_prov p.bp_taint current p.bp_state) = G' /\
-   SND (ghost_step fuel ctx p.bp_params p.bp_prov p.bp_taint current p.bp_state) = tn'` by
+  `FST (ghost_step F fuel ctx p.bp_params p.bp_prov p.bp_taint current p.bp_state) = G' /\
+   SND (ghost_step F fuel ctx p.bp_params p.bp_prov p.bp_taint current p.bp_state) = tn'` by
     metis_tac[pairTheory.FST, pairTheory.SND] >>
   Cases_on `current.inst_opcode = INVOKE`
   >- (`mem_safe_step fuel ctx current p.bp_state` by
@@ -65,7 +65,8 @@ Resume lower_budget_checked_edge[next]:
         `p.bp_fn`, `bb`, `p.bp_state`, `fuel`, `current`, `mid`, `following`]
         mp_tac lower_budget_checked_invoke >> simp[]) >>
   qspecl_then [`fuel`, `ctx`, `p.bp_params`, `p.bp_prov`, `p.bp_taint`,
-    `current`, `p.bp_state`, `mid`] assume_tac ghost_step_non_invoke >>
+    `current`, `p.bp_state`, `mid`] assume_tac
+    (Q.INST [`retaint` |-> `F`] ghost_step_non_invoke) >>
   gvs[] >>
   qmatch_goalsub_abbrev_tac `lower_budget_path _ _ _ _ _ endpoint` >>
   qexists_tac `h ++ [BudgetStep (LENGTH h) p current fuel (OK mid) endpoint]` >>
@@ -133,7 +134,7 @@ Finalise lower_budget_checked_edge
 
 Theorem gas_origin_ptr_path_history:
   !D lo explicit ctx func PG s G tn marks finish G' tn'.
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) marks (OK finish,G',tn') ==>
     !root h prefix p following.
       ALL_DISTINCT (fn_labels func) /\
@@ -148,7 +149,7 @@ Theorem gas_origin_ptr_path_history:
 Proof
   qsuff_tac
     `!cx st marks out.
-      gas_origin_ptr_path cx st marks out ==>
+      gas_origin_ptr_path F cx st marks out ==>
       !D lo explicit ctx func PG s G tn finish G' tn' root h prefix p following.
         cx = (D,lo,explicit,ctx,func,PG) /\ st = (s,G,tn) /\
         out = (OK finish,G',tn') /\ ALL_DISTINCT (fn_labels func) /\
@@ -168,7 +169,7 @@ Proof
 QED
 
 Resume gas_origin_ptr_path_history[next]:
-  rename1 `gas_origin_ptr_edge (D,lo,explicit,ctx,p.bp_fn,p.bp_params)
+  rename1 `gas_origin_ptr_edge F (D,lo,explicit,ctx,p.bp_fn,p.bp_params)
     (p.bp_state,p.bp_prov,p.bp_taint) left (OK mid,G1,tn1)` >>
   drule_all gas_origin_ptr_path_start >> strip_tac >>
   rename1 `active_inst p.bp_fn middle_inst mid` >>
@@ -188,14 +189,14 @@ Finalise gas_origin_ptr_path_history
 
 Theorem gas_origin_ptr_focus_start:
   !D lo explicit ctx func PG s G tn marks leaf leaf_pg leaf_g leaf_tn finish inst.
-    gas_origin_ptr_focus (D,lo,explicit,ctx,func,PG)
+    gas_origin_ptr_focus F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) marks (leaf,leaf_pg,leaf_g,leaf_tn,finish) /\
     active_inst leaf inst finish ==>
     ~s.vs_halted /\ ?first_inst. active_inst func first_inst s
 Proof
   qsuff_tac
     `!cx st marks out.
-      gas_origin_ptr_focus cx st marks out ==>
+      gas_origin_ptr_focus F cx st marks out ==>
       !D lo explicit ctx func PG s G tn leaf leaf_pg leaf_g leaf_tn finish inst.
         cx = (D,lo,explicit,ctx,func,PG) /\ st = (s,G,tn) /\
         out = (leaf,leaf_pg,leaf_g,leaf_tn,finish) /\
@@ -211,7 +212,7 @@ QED
 
 Theorem gas_origin_ptr_focus_history:
   !D lo explicit ctx func PG s G tn marks leaf leaf_pg leaf_g leaf_tn finish.
-    gas_origin_ptr_focus (D,lo,explicit,ctx,func,PG)
+    gas_origin_ptr_focus F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) marks (leaf,leaf_pg,leaf_g,leaf_tn,finish) ==>
     !root h prefix p following.
       MEM func ctx.ctx_functions /\
@@ -228,7 +229,7 @@ Theorem gas_origin_ptr_focus_history:
 Proof
   qsuff_tac
     `!cx st marks out.
-      gas_origin_ptr_focus cx st marks out ==>
+      gas_origin_ptr_focus F cx st marks out ==>
       !D lo explicit ctx func PG s G tn leaf leaf_pg leaf_g leaf_tn finish
         root h prefix p following.
         cx = (D,lo,explicit,ctx,func,PG) /\ st = (s,G,tn) /\
@@ -258,7 +259,7 @@ Resume gas_origin_ptr_focus_history[path]:
 QED
 
 Resume gas_origin_ptr_focus_history[prefix]:
-  rename1 `gas_origin_ptr_path (D,lo,explicit,ctx,p.bp_fn,p.bp_params)
+  rename1 `gas_origin_ptr_path F (D,lo,explicit,ctx,p.bp_fn,p.bp_params)
     (p.bp_state,p.bp_prov,p.bp_taint) left (OK mid,G1,tn1)` >>
   drule_all gas_origin_ptr_focus_start >> strip_tac >>
   rename1 `active_inst p.bp_fn middle_inst mid` >>

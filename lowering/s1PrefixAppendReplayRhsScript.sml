@@ -60,12 +60,13 @@ Theorem append_replay_rhs_prefix_entry:
     target_post H ctx func cenv cx es sa sp s0 mid (PlaceR p)
       (Type (ArrayT elem (Dynamic cap))) r u /\
     u.vs_current_bb = sp.cs_current_bb /\ u.vs_inst_idx = LENGTH sp.cs_current_insts /\
+    ghost_sites_placed ctx Gm u /\
     alloca_history func u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
     s0.vs_alloca_next <= u.vs_alloca_next /\
     ghost_inv_at (DF H) lo d cenv cx mid Gm tm u /\
     ~u.vs_halted /\ mid.gas_obs = [] /\
     (!fn i z. frag_reachable ctx func u fn i z ==> dalloca_fmp_headroom i z)) ==>
-  gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx)) (mid,u,Gm,tm)
     (\H res ee G tn v. ~v.vs_halted) (\H res ee gt er. ISR res) /\
   gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
@@ -123,7 +124,7 @@ Resume append_replay_rhs_prefix_entry[rhs_pre]:
 QED
 
 Resume append_replay_rhs_prefix_entry[rhs_full]:
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx elem e mid` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx elem e mid` by
     (irule (cj 1 body_expr_full_ok_simulations) >>
      simp[] >> qexistsl_tac [`env`,`tops`] >> simp[]) >>
   `cx_tops cx = tops` by metis_tac[bodyInvCodePropsTheory.body_inv_main_code] >>
@@ -131,7 +132,7 @@ Resume append_replay_rhs_prefix_entry[rhs_full]:
     metis_tac[bodySimTheory.body_inv_contract,bodyInvCodePropsTheory.contract_inv_cenv_modules] >>
   qpat_assum `cx_tops cx = tops` (fn th => rewrite_tac[th]) >>
   qpat_assum `cenv.ce_modules = [(NONE,tops)]` (fn pin =>
-    qpat_x_assum `expr_sim_full _ _ _ _ _ _`
+    qpat_x_assum `expr_sim_full F _ _ _ _ _ _`
       (drule_then (mp_then Any irule gas_outcome_full_post_source) o
        REWRITE_RULE [expr_sim_full_eq, pin,
          GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def])) >>

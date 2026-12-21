@@ -45,18 +45,18 @@ Theorem concat_sim_full:
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Builtin a (Concat n) args) es ==>
-    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin a (Concat n) args) es /\
-    expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin a (Concat n) args) es
 Proof
   rpt gen_tac >> strip_tac >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ty (Builtin a (Concat n) args) es` by suspend "vv" >>
   reverse conj_tac >- first_assum ACCEPT_TAC >>
   drule bodyFullBopRestWordSourceTheory.expr_body_pre_mods_type_evaluates >>
   simp[optionTheory.IS_SOME_EXISTS] >> disch_then (qx_choose_then `rty` assume_tac) >>
-  drule_at (Pat `expr_vv_sim_full _ _ _ _ _ _`)
+  drule_at (Pat `expr_vv_sim_full _ _ _ _ _ _ _`)
     (Q.INST [`rty` |-> `rty`] bodyFullOfVVTheory.expr_sim_full_of_vv_with_unwrap_owner) >>
   simp[] >> suspend "lower_value"
 QED
@@ -116,9 +116,9 @@ Resume concat_sim_full[vv]:
            (MATCH_MP (REWRITE_RULE [GSYM CONJ_ASSOC] concat_args_sim_full) ready') >>
          map_every assume_tac (CONJUNCTS ready')
        end) >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ loopQ loopR` >>
-  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ finalQ finalR` >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ loopQ loopR` >>
+  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ finalQ finalR` >>
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (eval_expr cx (Builtin a (Concat n) args))
     (es,t4,G4,tn4) finalQ finalR` by suspend "finish" >>
   irule gas_outcome_full_mods_zero_prefix >>
@@ -143,7 +143,7 @@ Resume concat_sim_full[finish]:
   >~ [`storage_trace_domain _ _ _`]
   >- suspend "continuation" >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ loopQ loopR` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ loopQ loopR` (irule_at Any) >>
   conj_tac >- simp[] >> simp[Abbr `loopR`,Abbr `finalR`] >>
   rpt strip_tac >> Cases_on `res`
   >- (qpat_assum `expr_exit (INL _) _` mp_tac >>
@@ -356,12 +356,14 @@ Resume concat_sim_full[representation]:
 QED
 
 Resume concat_sim_full[frames]:
+  `ghost_sites_placed ctx G6 t6` by res_tac >>
   qpat_assum `stmt_state_rel H ctx func cenv cx ee t6`
     (fn th => simp[NoAsms, MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp th]) >>
   map_every (fn q => qpat_assum q (fn th => simp[NoAsms,th]))
     [`t6.vs_current_bb = sb.cs_current_bb`,
      `t6.vs_inst_idx = LENGTH sb.cs_current_insts`,
      `alloca_history func t6`,
+     `ghost_sites_placed ctx G6 t6`,
      `s0.vs_alloca_next <= t6.vs_alloca_next`,
      `ghost_inv_at (DF H) lo d cenv cx ee G6 tn6 t6`,
      `ptr_buf_ok cenv (Builtin a (Concat n) args) (Var bv) G6 t6`] >>

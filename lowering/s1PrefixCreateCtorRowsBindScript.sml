@@ -30,6 +30,7 @@ Theorem create_ctor_rows_bind_prefix_from_traversal:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+  ghost_sites_placed ctx G0 s0 /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s0 /\
     storage_well_formed_on cx es (FST H) /\
@@ -44,7 +45,7 @@ Theorem create_ctor_rows_bind_prefix_from_traversal:
             (INL vs,ee with gas_obs := tail)) /\
     storage_trace_domain cx st0 ee.storage_trace /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (s0,G0,tn0) marks (OK t,G,tn)) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
       LENGTH svs = LENGTH xs /\
@@ -95,6 +96,7 @@ Theorem create_ctor_rows_bind_prefix_from_traversal:
       storage_well_formed_on cx ee (FST H) /\
       return_buf_frame d cenv sb t /\ ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+      ghost_sites_placed ctx G t /\
       alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
       ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
       t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -134,7 +136,7 @@ Proof
             bodyFullCreateHeldTheory.create_ctor_rows_outcome) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   simp[GSYM gas_outcome_full_singleton_def] >> disch_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ rowQ rowR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ rowQ rowR` >>
   irule gas_prefix_full_bind_replay >>
   simp[evaluate_requests_outcomes_frame, evaluate_storage_trace_frame] >>
   qexistsl [`rowQ`, `rowR`, `tops`] >>
@@ -145,10 +147,10 @@ Proof
       reverse conj_tac
       >- (simp[] >> qexists `marks` >> simp[] >>
           rpt strip_tac >>
-          qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+          qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
             (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
       qx_gen_tac `H` >> strip_tac >>
-      qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+      qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
         (drule_then strip_assume_tac) >>
       fs[Abbr `rowQ`]) >>
   rpt gen_tac >> Cases_on `res` >> simp[exprSimDefsTheory.halt_exit_def]

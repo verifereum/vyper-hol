@@ -10,7 +10,7 @@ Ancestors
   exprLowering vyperAST vyperTypeSystem vyperContext vyperInterpreter vyperState
   compileEnv loweringStateRelDefs unitTransformDefs contextCodegenRel codegenRel
   memSafeRun decoderGhostFramePtr bodyPtrDefs venomExecSemantics
-  context venomState venomInst finite_map pred_set list
+  context venomState venomInst finite_map pred_set list ghostSitePlacement
 
 Theorem msg_gas_fresh[local]:
   compile_env_var MsgGas sa = (Var out,sb) ==> ~not_fresh_at sa out
@@ -27,7 +27,7 @@ Theorem msg_gas_single_step[local]:
   allocas_from lo s /\ lo <= s.vs_alloca_next /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   step_inst_base (mk_inst id GAS [] [out]) s = OK u /\ ~u.vs_halted ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [T]
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [T]
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G (mk_inst id GAS [] [out]) u,
      step_taint (mk_inst id GAS [] [out]) s u tn)
@@ -35,7 +35,7 @@ Proof
   strip_tac >>
   `ptr_inst_ok D lo 0 ctx func G tn (mk_inst id GAS [] [out]) s` by
     (irule ptr_inst_ok_scalar_builtin_at >> simp[]) >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn)
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn)
      (if (mk_inst id GAS [] [out]).inst_opcode = GAS then
         [(func.fn_name,(mk_inst id GAS [] [out]).inst_id) IN explicit] else [])
      (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
@@ -120,7 +120,8 @@ Theorem msg_gas_landing[local]:
   local_ptrs_reserved ce sa /\
   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
-  alloca_history func s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  alloca_history func s /\ ghost_sites_placed ctx G s /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func ce cx es s /\ immutable_frame_mods func ce cx es s /\
     storage_well_formed_on cx es (FST H) /\ ghost_inv_at_mods (DF H) lo d ce cx es G tn s) /\
@@ -131,8 +132,9 @@ Theorem msg_gas_landing[local]:
     alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
     s.vs_alloca_next <= t.vs_alloca_next /\
     t.vs_memory = s.vs_memory /\ tn'.t_mem = tn.t_mem /\
+    ghost_sites_placed ctx G' t /\
     !H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shctx,ctx,func,PG)
         (s,G,tn) [T] (OK t,G',tn') /\
       expr_post H ctx func ce cx (Builtin (env_item_type MsgGas) (Env MsgGas) [])
         es sa sb s (es with gas_obs := []) (IntV (&w2n w)) (Var out) t /\
@@ -161,6 +163,11 @@ Proof
      simp[Abbr `u`, update_var_def, source_memory_write_ranges_def, written_taint_def,
           mk_inst_def]) >>
   `t.vs_memory = s.vs_memory` by simp[Abbr `t`, Abbr `u`, update_var_def] >>
+  `ghost_sites_placed ctx (step_prov PG G (mk_inst id GAS [] [out]) u) t` by
+    (simp[Abbr `t`, step_prov_def, out_prov_def, mk_inst_def] >>
+     irule ghost_sites_placed_set_prov >>
+     simp[] >> irule ghost_sites_placed_mono >>
+     qexists_tac `s` >> simp[Abbr `u`, update_var_def]) >>
   simp[] >> gen_tac >> strip_tac >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> _` (drule_then strip_assume_tac) >>
   `allocas_from lo s /\ lo <= s.vs_alloca_next` by fs[ghost_inv_at_mods_def] >>
@@ -182,9 +189,9 @@ Theorem msg_gas_outcome[local]:
   (!tail. source (es with gas_obs := gas_explicit [T] s.vs_gas_readings ++ tail) =
             (res, es with gas_obs := tail)) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
-     gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [T] (OK t,G',tn') /\
+     gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [T] (OK t,G',tn') /\
      Q H res (es with gas_obs := []) G' tn' t) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0 source (es,s,G,tn) Q R
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0 source (es,s,G,tn) Q R
 Proof
   strip_tac >> Cases_on `storage_trace_domain cx st0 es.storage_trace`
   >- (rewrite_tac[gas_outcome_full_mods_def] >> qexists_tac `[T]` >>
@@ -215,7 +222,7 @@ Proof
 QED
 
 Theorem msg_gas_value_sim_mods:
-  expr_sim_full_mods (DF,lo,d,ctx,shctx,PG,func,shfunc)
+  expr_sim_full_mods F (DF,lo,d,ctx,shctx,PG,func,shfunc)
     ce cx ty (Builtin (env_item_type MsgGas) (Env MsgGas) []) es
 Proof
   rw[expr_sim_full_mods_def] >>
@@ -228,7 +235,7 @@ Proof
   qexistsl_tac [`G'`,`INL (IntV (&w2n w))`,`t`,`tn'`] >>
   simp[msg_gas_trace,msg_gas_source] >>
   gen_tac >> strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (drule_then strip_assume_tac) >>
   fs[expr_post_mods_def, expr_store_bound_word, post_value_type_def,
      expr_type_def, env_item_type_def, is_word_type_def, ctor_immutable_kept_def]
@@ -244,7 +251,7 @@ Proof
 QED
 
 Theorem msg_gas_vv_sim_mods:
-  expr_vv_sim_full_mods (DF,lo,d,ctx,shctx,PG,func,shfunc)
+  expr_vv_sim_full_mods F (DF,lo,d,ctx,shctx,PG,func,shfunc)
     ce cx ty (Builtin (env_item_type MsgGas) (Env MsgGas) []) es
 Proof
   rw[expr_vv_sim_full_mods_def] >>
@@ -257,7 +264,7 @@ Proof
   qexistsl_tac [`G'`,`INL (Value (IntV (&w2n w)))`,`t`,`tn'`] >>
   simp[msg_gas_trace,msg_gas_vv_source] >>
   gen_tac >> strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (drule_then strip_assume_tac) >>
   drule_at (Pos last) vv_post_of_expr_post >>
   simp[post_value_type_def, expr_type_def] >> strip_tac >>

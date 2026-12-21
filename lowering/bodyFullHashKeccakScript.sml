@@ -3,7 +3,7 @@ Theory bodyFullHashKeccak
 Ancestors
   bodyFullHashKeccakFixed bodyFullHashKeccakBytes bodyFullHashCleanFrame
   bodyPtrHashBuiltinsCases bodyMemBiKeccakSuffix bodyMemBiKeccakOpenFree exprOperandVar
-  bodyPtrDefs ptrDiscipline venomState ghostPcTransportPtr
+  bodyPtrDefs ptrDiscipline venomState ghostPcTransportPtr ghostSitePlacement
   bodySimFull bodyFullPreds gasOutcomeFullCompose fragExec
   exprSimHash exprSimHashBoundary exprSimHyps exprSimHypsDefs exprSimSource
   gasShadowCompile gasShadowCompileStmtHelpers gasShadowState gasShadow
@@ -30,9 +30,9 @@ QED
 Theorem keccak_vv_sim_full:
   !DF lo d ctx shadow_ctx PG func shadow_func cenv cx env ty ann e es.
     expr_body_pre_mods mods cenv cx env (Builtin ann Keccak256 [e]) es /\
-    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx (expr_type e) e es ==>
-    expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin ann Keccak256 [e]) es
 Proof
   rpt gen_tac >> strip_tac >>
@@ -88,12 +88,12 @@ Proof
      rpt strip_tac >> metis_tac[hash_suffix_appends, cs_appends_def]) >>
   `fn_has_code sa sm func /\ fn_has_code shadow_sa shadow_sm shadow_func` by
     metis_tac[fn_has_code_split] >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
     `v`, `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ baseQ baseR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ baseQ baseR` >>
   `eval_expr cx (Builtin (BaseT (BytesT (Fixed 32))) Keccak256 [e]) =
    bind (bind (eval_expr cx e) (read_result cx))
      (\v es. ((case builtin_result cx es.accounts (BaseT (BytesT (Fixed 32)))
@@ -118,7 +118,7 @@ Proof
   conj_tac
   >- suspend "hashed" >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac >- (simp[Abbr `baseR`] >> rpt strip_tac >> Cases_on `res` >>
     gvs[exprSimDefsTheory.expr_exit_def, exprSimDefsTheory.halt_exit_def] >>
     metis_tac[expr_exit_INR_type]) >>
@@ -281,6 +281,7 @@ Resume keccak_vv_sim_full[string]:
   gvs[] >>
   `stmt_state_rel H ctx func cenv cx mid t` by metis_tac[] >>
   drule stmt_state_rel_allocas_below_fmp >> simp[] >> strip_tac >>
+  `ghost_sites_placed ctx Gf t` by metis_tac[] >> simp[] >>
   irule keccak_immutable_kept >> qexistsl_tac [`s`,`tn1`] >> simp[]
 QED
 
@@ -380,6 +381,7 @@ Resume keccak_vv_sim_full[fixed]:
     ghost_inv_at_inst_idx] >>
   `stmt_state_rel H ctx func cenv cx mid u` by metis_tac[] >>
   drule stmt_state_rel_allocas_below_fmp >> simp[] >> strip_tac >>
+  `ghost_sites_placed ctx Gf u` by metis_tac[] >> simp[] >>
   irule keccak_immutable_kept >> qexistsl_tac [`s`,`tn1`] >> simp[] >>
   simp[NoAsms, ctor_immutable_kept_def] >> rpt gen_tac >> strip_tac >>
   conj_tac >- (first_assum irule >> decide_tac) >>
@@ -493,6 +495,7 @@ Resume keccak_vv_sim_full[dynamic]:
   gvs[] >>
   `stmt_state_rel H ctx func cenv cx mid t` by metis_tac[] >>
   drule stmt_state_rel_allocas_below_fmp >> simp[] >> strip_tac >>
+  `ghost_sites_placed ctx Gf t` by metis_tac[] >> simp[] >>
   irule keccak_immutable_kept >> qexistsl_tac [`s`,`tn1`] >> simp[]
 QED
 

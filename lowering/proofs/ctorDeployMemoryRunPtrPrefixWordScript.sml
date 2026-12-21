@@ -40,11 +40,11 @@ Theorem prefix_noclamp_steps:
     in
       step_inst_base i s = OK l /\
       step_inst_base j l = OK t /\
-      ghost_step fuel ctx PG G tn i s = (G1,tn1) /\
-      ghost_step fuel ctx PG G1 tn1 j l =
+      ghost_step F fuel ctx PG G tn i s = (G1,tn1) /\
+      ghost_step F fuel ctx PG G1 tn1 j l =
         (G1,step_taint j l t tn1) /\
-      ptr_safe_step D lo fuel ctx fn PG G tn i s /\
-      ptr_safe_step D lo fuel ctx fn PG G1 tn1 j l /\
+      ptr_safe_step F D lo fuel ctx fn PG G tn i s /\
+      ptr_safe_step F D lo fuel ctx fn PG G1 tn1 j l /\
       eval_operand (Var dst) l = SOME a /\ eval_operand (Var x) l = SOME
         (word_of_bytes T (0w:bytes32)
           (TAKE 32 (DROP (w2n w) s.vs_data_section ++ REPLICATE 32 0w))) /\
@@ -66,7 +66,7 @@ Proof
     (gvs[allocas_from_def, update_var_def] >> metis_tac[]) >>
   `step_inst_base (mk_inst iid DLOAD [src] [x]) s =
      OK (update_var x v s)` by simp[exprSimUnwrapTheory.step_DLOAD, Abbr `v`] >>
-  `ghost_step fuel ctx PG G tn (mk_inst iid DLOAD [src] [x]) s =
+  `ghost_step F fuel ctx PG G tn (mk_inst iid DLOAD [src] [x]) s =
      (DRESTRICT G (COMPL {x}),
       step_taint (mk_inst iid DLOAD [src] [x]) s (update_var x v s) tn)` by
     (qpat_assum `eval_operand src s = SOME w`
@@ -98,13 +98,13 @@ Theorem prefix_decoder_noclamp_ptr:
           t1 = t with vs_inst_idx := s.vs_inst_idx+1
       in
       step_inst_base i s = OK l /\ step_inst_base j l = OK t /\
-      ghost_step fuel ctx PG G tn i s = (G1,tn1) /\
-      ghost_step fuel ctx PG G1 tn1 j l1 = (G1,tn2) /\
+      ghost_step F fuel ctx PG G tn i s = (G1,tn1) /\
+      ghost_step F fuel ctx PG G1 tn1 j l1 = (G1,tn2) /\
       tn2 = step_taint j l1 t1 tn1 /\
       run_inst_seq (emitted_insts st st') s = OK t /\
-      (ptr_safe_block D lo fuel ctx fn PG G1 tn2 bb
+      (ptr_safe_block F D lo fuel ctx fn PG G1 tn2 bb
          (t with vs_inst_idx := s.vs_inst_idx+2) ==>
-       ptr_safe_block D lo fuel ctx fn PG G tn bb s)
+       ptr_safe_block F D lo fuel ctx fn PG G tn bb s)
 Proof
   rpt gen_tac >> strip_tac >>
   drule prefix_decoder_noclamp_code >> strip_tac >>
@@ -116,7 +116,7 @@ Proof
   qmatch_asmsub_abbrev_tac `update_var x v s` >>
   qmatch_asmsub_abbrev_tac `step_inst_base i s = OK l` >>
   qmatch_asmsub_abbrev_tac `step_inst_base j l = OK t` >>
-  qmatch_asmsub_abbrev_tac `ghost_step fuel ctx PG G tn i s = (G1,tn1)` >>
+  qmatch_asmsub_abbrev_tac `ghost_step F fuel ctx PG G tn i s = (G1,tn1)` >>
   qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _` kall_tac >>
   `emitted_insts st st' = [i;j]` by
     gvs[Abbr `i`, Abbr `j`] >>
@@ -136,11 +136,11 @@ Proof
     (qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s` mp_tac >>
      simp[NoAsms,Abbr `l1`,Abbr `l`,allocas_below_fmp_def,update_var_def] >>
      POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
-  `ptr_safe_step D lo fuel ctx fn PG G1 tn1 j l1` by
+  `ptr_safe_step F D lo fuel ctx fn PG G1 tn1 j l1` by
     (simp[Abbr `j`] >> irule prefix_mstore_ptr_step >>
      simp[Abbr `l1`, eval_op_inst_idx] >> metis_tac[]) >>
   qabbrev_tac `tn2 = step_taint j l1 t1 tn1` >>
-  `ghost_step fuel ctx PG G1 tn1 j l1 = (G1,tn2)` by
+  `ghost_step F fuel ctx PG G1 tn1 j l1 = (G1,tn2)` by
     (simp[Abbr `tn2`, Abbr `j`] >> irule prefix_mstore_ghost_step >>
      simp[]) >>
   qexistsl [`l`,`t`,`G1`,`tn1`,`tn2`] >>

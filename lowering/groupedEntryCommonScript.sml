@@ -13,7 +13,7 @@ Theorem grouped_entry_jump_to_common:
   ~s.vs_halted /\ allocas_from lo s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   at_point st (jump_to st.cs_current_bb s) /\
-  !D exp. gas_origin_ptr_path (D,lo,exp,ctx,fn,PG)
+  !D exp. gas_origin_ptr_path F (D,lo,exp,ctx,fn,PG)
     (s,G,tn) [] (OK (jump_to st.cs_current_bb s),G,tn)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -100,7 +100,7 @@ QED
 
 Theorem grouped_initializer_registration_start:
   selected_registration_resources ctx fn site 0 sa s /\
-  gas_origin_ptr_path (D,0,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,J,tz) /\
+  gas_origin_ptr_path F (D,0,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,J,tz) /\
   stmt_state_rel source_horizon ctx fn ce cx es t /\
   fn_inst_ids_distinct fn /\
   at_point cut t /\ fresh_vars_wrt entry t /\
@@ -111,7 +111,7 @@ Theorem grouped_initializer_registration_start:
   selected_registration_resources ctx fn site 0 entry (jump_to entry.cs_current_bb t) /\
   stmt_state_rel source_horizon ctx fn ce cx es (jump_to entry.cs_current_bb t) /\
   selected_registration_frame t tz (jump_to entry.cs_current_bb t) tz /\
-  !D exp. gas_origin_ptr_path (D,0,exp,ctx,fn,PG)
+  !D exp. gas_origin_ptr_path F (D,0,exp,ctx,fn,PG)
     (t,J,tz) [] (OK (jump_to entry.cs_current_bb t),J,tz)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -125,9 +125,9 @@ Proof
   impl_tac >- asm_rewrite_tac[] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qabbrev_tac `landed = jump_to entry.cs_current_bb t` >>
-  `!D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,fn,PG)
      (t,J,tz) [] (OK landed,J,tz)` by fs[Abbr `landed`] >>
-  `gas_origin_ptr_path (D,0,explicit,ctx,fn,PG) (s,G,tn) marks (OK landed,J,tz)` by
+  `gas_origin_ptr_path F (D,0,explicit,ctx,fn,PG) (s,G,tn) marks (OK landed,J,tz)` by
     metis_tac[gas_origin_ptr_path_append, APPEND_NIL] >>
   `at_point entry landed /\ fresh_vars_wrt entry landed /\
     (!id pair. FLOOKUP landed.vs_allocas id = SOME pair ==> id < entry.cs_next_id)` by

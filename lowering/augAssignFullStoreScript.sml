@@ -18,7 +18,7 @@ Theorem storage_word_store_origin_ptr:
   eval_operand addr s = SOME slot /\ eval_operand op s = SOME w /\
   op_taint tn addr = {} /\ op_taint tn op = {} ==>
   !D lo. allocas_from lo s /\ lo <= s.vs_alloca_next ==>
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK ((if tr then tstore slot w s else sstore slot w s)
              with vs_inst_idx := LENGTH sb.cs_current_insts), G,
        if tr then tn with t_trans := key_update tn.t_trans slot {}
@@ -48,7 +48,7 @@ Proof
   drule_all emit_storage_store_ptr >>
   disch_then (qspecl_then [`func`, `PG`, `G`, `D`] assume_tac) >>
   qpat_x_assum `emitted_insts sa sb = _` SUBST_ALL_TAC >>
-  `inst_seq_ptr D lo ctx func PG G tn [inst] s G un` by
+  `inst_seq_ptr F D lo ctx func PG G tn [inst] s G un` by
     (irule inst_seq_ptr_zero_to_lo >> simp[Abbr `un`] >>
      qexists_tac `D` >> fs[]) >>
   `ptr_inst_ok D lo 0 ctx func G tn inst s /\
@@ -63,7 +63,7 @@ Proof
           source_memory_write_ranges_def, is_terminator_def]) >>
   `ctx_has_dalloca ctx ==> dalloca_no_wrap inst s` by
     (Cases_on `tr` >> simp[Abbr `inst`, mk_inst_def, dalloca_no_wrap_non_dalloca]) >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK (u with vs_inst_idx := SUC s.vs_inst_idx),G,un)` by
     (mp_tac (Q.INST [`i` |-> `inst`, `u` |-> `u`, `D` |-> `D`, `lo` |-> `lo`,
        `PG` |-> `PG`, `explicit` |-> `explicit`] straight_line_origin_ptr_edge) >>
@@ -71,7 +71,7 @@ Proof
   `~(u with vs_inst_idx := SUC s.vs_inst_idx).vs_halted` by
     (Cases_on `tr` >> simp[Abbr `u`, sstore_def, tstore_def]) >>
   `LENGTH sb.cs_current_insts = SUC s.vs_inst_idx` by simp[] >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),G,un)` by
     metis_tac[gas_origin_ptr_path_rules, APPEND] >>
   gvs[Abbr `u`, Abbr `un`]
@@ -86,7 +86,7 @@ Theorem storage_emit_static_origin_ptr:
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   eval_operand dst s = SOME addr /\ eval_operand value s = SOME w /\
   op_taint tn dst = {} /\ op_taint tn value = {} ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (Abort ExHalt_abort (halt_state (set_returndata [] s)),G,tn)
 Proof
   strip_tac >>

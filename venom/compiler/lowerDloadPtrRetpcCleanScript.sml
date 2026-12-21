@@ -90,7 +90,7 @@ QED
 
 Theorem dload_frame_retpc_clean:
   !vs0 C stk PG G tn fn inst s.
-  frame_reachable vs0 C stk PG G tn fn inst s ==>
+  frame_reachable F vs0 C stk PG G tn fn inst s ==>
   EVERY fn_shape_ok C.ctx_functions ==>
   MEM fn C.ctx_functions /\
   (!v. retpc_var fn v ==> op_taint tn (Var v) = {}) /\

@@ -1,6 +1,7 @@
 Theory requestCutWalkRecording
 Ancestors
-  requestCutReplayLockstep requestCutSimplifyCfg requestCutReplayProofs
+  makeSsaCurrentPlacementDefs makeSsaCurrentInputOk
+  requestCutMakeSsa requestCutSimplifyCfg requestCutReplayProofs
   requestCutFmpPaired requestCutConcretizePaired requestCutLowerDloadPaired
   o1StaticPipelineCompose o1PipelineCompose o1ContractSimplifyCfg
   o1PassContract o1PassLift e2eRequestCutDefs unitTransformDefs unitShapeDefs
@@ -81,10 +82,11 @@ Proof
     (fs[o1_inv_def, o1_ssa_inv_def, o1_walk_src_inv_def] >>
      fs[o1_ctx_shape_def, EVERY_MEM] >>
      metis_tac[simplify_cfg_fn_ok_ssa, o1_fn_shape_def]) >>
+  `EVERY make_ssa_precondition (stage 0).ctx_functions /\
+   EVERY make_ssa_precondition (stage 4).ctx_functions` by
+    fs[EVERY_MEM, make_ssa_input_ok_iff_precondition] >>
   `taint_within_rq_upto D k (stage 1) vi` by
-    (drule_all (Q.INST [`C` |-> `stage 0`, `C'` |-> `stage 1`,
-       `L` |-> `vi.vs_labels`] make_ssa_stage_lockstep) >> strip_tac >>
-     metis_tac[lockstep_taint_within_rq_upto]) >>
+    (irule make_ssa_stage_taint_rq_upto >> metis_tac[]) >>
   `LENGTH t.vs_requests < LENGTH t'.vs_requests` by simp[] >>
   drule_all (Q.INST [`C` |-> `stage 6`, `C'` |-> `stage 7`]
     sue_stage_recording_step) >>
@@ -94,13 +96,10 @@ Proof
     simplify_cfg_stage_recording_step) >>
   disch_then (qx_choosel_then [`f5`,`s5`,`u5`] strip_assume_tac) >>
   `LENGTH s5.vs_requests < LENGTH u5.vs_requests` by simp[] >>
-  drule_all (Q.INST [`C` |-> `stage 4`, `C'` |-> `stage 5`,
-    `L` |-> `v7.vs_labels`] make_ssa_stage_lockstep) >>
-  disch_then (qspec_then `v7` assume_tac) >>
   qpat_assum `raw_reachable v7 (stage 5) f5 i6 s5`
     (strip_assume_tac o MATCH_MP (SPEC_ALL ptr_raw_reachable_frame)) >>
   drule_all (Q.INST [`C` |-> `stage 4`, `C'` |-> `stage 5`,
-    `vs` |-> `v7`, `fuel` |-> `n6`] lockstep_recording_pair) >>
+    `vs` |-> `v7`, `fuel` |-> `n6`] make_ssa_stage_recording_pair) >>
   disch_then (qx_choosel_then [`stk4`,`G4`,`tn4`,`f4`,`i4`,`s4`,`u4`]
     strip_assume_tac) >>
   `?eom. max_live_eom (stage 3) = SOME eom` by
@@ -153,12 +152,9 @@ Proof
     strip_assume_tac) >>
   `request_agree_except D (EL k u1.vs_requests) (EL k u4.vs_requests)` by
     metis_tac[request_agree_except_trans] >>
-  drule_all (Q.INST [`C` |-> `stage 0`, `C'` |-> `stage 1`,
-    `L` |-> `vi.vs_labels`] make_ssa_stage_lockstep) >>
-  disch_then (qspec_then `vi` assume_tac) >>
   `LENGTH s1.vs_requests < LENGTH u1.vs_requests` by simp[] >>
   drule_all (Q.INST [`C` |-> `stage 0`, `C'` |-> `stage 1`,
-    `vs` |-> `vi`, `fuel` |-> `n6`] lockstep_recording_pair) >>
+    `vs` |-> `vi`, `fuel` |-> `n6`] make_ssa_stage_recording_pair) >>
   disch_then (qx_choosel_then [`stk0`,`G0`,`tn0`,`f0`,`i0`,`s0`,`u0`]
     strip_assume_tac) >>
   qexistsl_tac [`f0`,`i0`,`s0`,`n6`,`u0`] >>

@@ -12,7 +12,7 @@ Ancestors
   loweringStateRelDefs ptrSafeRun ptrDiscipline instMemFrontier
   contextCodegenRel codegenRel unitTransformDefs memSafeRun
   vyperTypeSystem vyperTypeBuiltins list finite_map emitHelper compileEnv
-  fragExec venomInst venomState
+  fragExec venomInst venomState ghostSitePlacement
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
 
@@ -33,7 +33,7 @@ Theorem calldatalen_full_path:
     tn' = step_taint (mk_inst sa.cs_next_id CALLDATASIZE []
       [STRING #"%" (toString sa.cs_next_var)]) s
       (update_var (STRING #"%" (toString sa.cs_next_var)) w s) tn /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')
 Proof
   strip_tac >> gvs[lower_value_calldata_len] >>
@@ -44,7 +44,7 @@ Proof
                   `D` |-> `D`, `lo` |-> `lo`, `ctx` |-> `ctx`,
                   `func` |-> `func`, `PG` |-> `PG`, `G` |-> `G`,
                   `tn` |-> `tn`, `s` |-> `s`, `explicit` |-> `explicit`]
-    typedCopyOriginPtrBaseTheory.typed_copy_origin_ptr_emit_op_path) >>
+    (Q.INST [`retaint` |-> `F`] typedCopyOriginPtrBaseTheory.typed_copy_origin_ptr_emit_op_path)) >>
   simp[is_terminator_def, inst_mem_below_frontier_def, inst_dload_in_section_def,
        ptr_inst_ok_def, access_ok_def, taint_ok_def, mk_inst_def,
        source_memory_read_ranges_def, source_memory_write_ranges_def] >>
@@ -64,9 +64,9 @@ Theorem calldatalen_builtin_sim_full:
      module_body_inv mods cenv.ce_module tops cenv cx) /\
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Builtin a bt args) es ==>
-    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin a bt args) es /\
-    expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin a bt args) es
 Proof
   rpt gen_tac >> strip_tac >> gvs[] >>
@@ -160,6 +160,10 @@ Resume calldatalen_builtin_sim_full[history]:
 QED
 
 Resume calldatalen_builtin_sim_full[ghosts]:
+  conj_tac
+  >- (simp[step_prov_def, out_prov_def, mk_inst_def] >>
+      irule ghost_sites_placed_set_prov >> simp[] >>
+      irule ghost_sites_placed_mono >> qexists_tac `s0` >> simp[]) >>
   reverse conj_tac
   >- (simp[ptr_val_ok_def, is_word_type_def, ghost_kept_at_def,
           ctor_immutable_kept_def,
@@ -198,9 +202,9 @@ Theorem length_builtin_sim_full:
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Builtin a bt args) es ==>
-    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin a bt args) es /\
-    expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin a bt args) es
 Proof
   rpt gen_tac >> strip_tac >> gvs[]

@@ -10,7 +10,7 @@ Theorem decode_framed_lower:
   decode_framed ex (lower_abi_decode data di mn mx msz) (\v. v <> Label ex)
 Proof
   strip_tac >> rewrite_tac[lower_abi_decode_def] >>
-  ntac 2 (match_mp_tac (GEN_ALL decode_framed_bind) >> qexists_tac `\v. v <> Label ex` >>
+  ntac 3 (match_mp_tac (GEN_ALL decode_framed_bind) >> qexists_tac `\v. v <> Label ex` >>
     conj_tac >- (irule decode_straight_framed >> simp[decode_straight_emit_op]) >>
     rpt strip_tac >> gvs[]) >>
   match_mp_tac (GEN_ALL decode_framed_ignore_bind) >> qexists_tac `\u. T` >>

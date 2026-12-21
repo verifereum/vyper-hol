@@ -63,11 +63,12 @@ Theorem for_array_prepared_expr_cut_frag_prefix:
           (es with gas_obs := gas_explicit marks s0.vs_gas_readings ++ tail) =
           (INL rv,em with gas_obs := tail)) /\
      storage_trace_domain cx st0 em.storage_trace /\
+     ghost_sites_placed ctx G u /\
      (!H. valid_horizon cx st0 H em.storage_trace ==>
         for_array_expr_endpoint (DF,lo,d,ctx,func) cenv cx e
           (es,sa,s0,G0,tn0) (vv,se) H rv em G tn u) /\
      (!H. valid_horizon cx st0 H em.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (s0,G0,tn0) marks (OK u,G,tn)) /\
      (!H. valid_horizon cx st0 H es.storage_trace ==>
        stmt_state_rel H ctx func cenv cx es s0 /\
@@ -192,14 +193,15 @@ Resume for_array_prepared_expr_cut_frag_prefix[compose]:
        for_array_expr_prefix_full_root))) >>
   disch_then (qspec_then `PG` mp_tac) >>
   simp[GSYM gas_outcome_full_singleton_def] >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ Q1 R1` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ Q1 R1` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      tops cx st0 (eval_expr cx e) (es,s0,G0,tn0)
      (\H res ee G tn u. ?rv. res = INL rv /\
         for_array_expr_endpoint (DF,lo,d,ctx,func) cenv cx e
-          (es,sa,s0,G0,tn0) (vv,se) H rv ee G tn u) R1` by
+          (es,sa,s0,G0,tn0) (vv,se) H rv ee G tn u /\
+        ghost_sites_placed ctx G u) R1` by
     (irule gas_outcome_full_post_source >>
-     goal_assum (drule_at (Pat `gas_outcome_full _ _ _ _ _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `gas_outcome_full F _ _ _ _ _ _ _ _`)) >>
      simp[Abbr `Q1`,for_array_expr_endpoint_def] >>
      rpt gen_tac >> strip_tac >> qexists_tac `tv` >> simp[]) >>
   pop_assum (mp_then Any irule gas_prefix_full_bind_replay) >>
@@ -214,7 +216,7 @@ Resume for_array_prepared_expr_cut_frag_prefix[compose]:
        for_array_expr_endpoint (DF,lo,d,ctx,func) cenv cx e
          (es,sa,s0,G0,tn0) (vv,se) H rv em G tn u` by simp[] >>
   `!H. valid_horizon cx st0 H em.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+       gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (s0,G0,tn0) marks (OK u,G,tn)` by simp[] >>
   suspend "normal"
 QED
@@ -222,6 +224,9 @@ QED
 Resume for_array_prepared_expr_cut_frag_prefix[normal]:
   qabbrev_tac `H0 = storage_trace_horizon em.storage_trace` >>
   `valid_horizon cx st0 H0 em.storage_trace` by fs[Abbr `H0`,storage_trace_domain_def] >>
+  `ghost_sites_placed ctx G u` by
+    (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ _ /\ _ /\ ghost_sites_placed ctx G u`
+       (qspec_then `H0` (drule_then (ACCEPT_TAC o cj 3)))) >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> for_array_expr_endpoint _ _ _ _ _ _ H _ _ _ _ _`
     (qspec_then `H0` (drule_then (strip_assume_tac o REWRITE_RULE [for_array_expr_endpoint_def]))) >>
   `em with gas_obs := [] = em` by simp[evaluation_state_component_equality] >>
@@ -235,17 +240,17 @@ Resume for_array_prepared_expr_cut_frag_prefix[normal]:
      qexists_tac `observations` >> fs[]) >>
   qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> _`
     (qspec_then `H0` (drule_then strip_assume_tac)) >>
-  qpat_assum `!H. valid_horizon _ _ H em.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+  qpat_assum `!H. valid_horizon _ _ H em.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
     (qspec_then `H0` (drule_then assume_tac)) >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     (drule body_inv_no_phi >> disch_then (qspec_then `func` mp_tac) >> simp[]) >>
   `!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t` by
     (rpt gen_tac >> strip_tac >> irule gas_origin_ptr_path_dalloca_fmp_headroom >>
-     goal_assum (drule_at (Pat `gas_origin_ptr_path _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `gas_origin_ptr_path _ _ _ _ _`)) >>
      qexists_tac `fn` >> simp[] >> first_assum ACCEPT_TAC) >>
   `!bw cap. d = SOME (bw,cap) ==> allocas_from (w2n bw + cap) u` by
     (rpt gen_tac >> strip_tac >> irule return_buf_allocas_path >>
-     goal_assum (drule_at (Pat `gas_origin_ptr_path _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `gas_origin_ptr_path _ _ _ _ _`)) >>
      qexistsl [`cenv`,`d`,`es`,`sa`] >> simp[]) >>
   `alloca_frame cenv es sa s0 cenv em u` by
     (drule_all vv_post_alloca_frame >> simp[EQ_SYM_EQ]) >>

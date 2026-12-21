@@ -36,7 +36,7 @@ Theorem grouped_register_positional_suffix:
     selected_registration_resources ctx fn site lo last t /\
     local_ptrs_rel fn cf [envb] t /\
     fresh_vars_wrt last t /\ selected_registration_frame s tn t tz /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,J,tz)
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,J,tz)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `LENGTH (kw ++ pos) = LENGTH (kwtvs ++ ptvs) /\

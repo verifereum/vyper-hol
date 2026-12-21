@@ -12,6 +12,7 @@ Ancestors
   externalEntryChecks[qualified] externalEntryShape[qualified]
   groupedEntryCounters[qualified] entryCompileIntervals[qualified]
   fragExec exprLoweringProps loweringPackageInsts sorting alist
+  intCallPrologueShape[qualified]
 
 Theorem runtime_packaged_stmt_target_step:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
@@ -613,7 +614,7 @@ Proof
   Cases_on `clamp` >> disch_then strip_assume_tac >> gvs[] >>
   simp[compile_abi_clamp_basetype_def, compile_abi_int_clamp_def,
        compile_abi_bytes_clamp_def, compile_abi_arg_ptr_guard_def,
-       compile_getelemptr_abi_def, compile_abi_decode_dyn_elem_ptr_def] >>
+       compile_getelemptr_abi_def, compile_abi_decode_dyn_elem_ptr_def, compile_abi_decode_ptr_bound_def] >>
   runtime_region_tac [runtime_region_abi_addr_range]
 QED
 
@@ -695,25 +696,13 @@ Proof
   runtime_region_tac []
 QED
 
-Theorem runtime_region_internal_decls[local]:
-  !params idx s. compile_state_ok s ==>
-    peak_target_region_step w {} {} s (SND (compile_internal_param_decls params idx s))
+Triviality runtime_region_internal_prologue_args:
+  !params ce idx s. compile_state_ok s ==>
+    peak_target_region_step w {} {} s (SND (compile_internal_prologue_args ce params idx s))
 Proof
-  Induct >> simp[compile_internal_param_decls_def, runtime_step_return] >>
-  Cases >> simp[compile_internal_param_decls_def] >> runtime_region_tac []
-QED
-
-Theorem runtime_materialize_exit[local]:
-  !params ce st.
-    (FST (materialize_internal_params ce params st)).ce_ctor_exit_label =
-    ce.ce_ctor_exit_label
-Proof
-  Induct >> simp[materialize_internal_params_def, comp_return_def] >>
-  gen_tac >> PairCases_on `h` >> rpt gen_tac >>
-  simp[materialize_internal_params_def] >>
-  rpt (CASE_TAC >> gvs[]) >>
-  simp[comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
-  rpt (pairarg_tac >> gvs[]) >> simp[]
+  Induct >> simp[compile_internal_prologue_args_def, runtime_step_return] >>
+  Cases >> simp[compile_internal_prologue_args_def] >>
+  runtime_region_tac [runtime_region_materialize_params]
 QED
 
 Theorem runtime_region_locking:
@@ -806,21 +795,19 @@ Theorem packaged_region_internal_body:
       (SND (compile_internal_function ce params buf nr key tr view ctor_mode ilen fbody ret st))
 Proof
   rpt strip_tac >> simp[compile_internal_function_def, fragFuelTheory.comp_bind_return] >>
-  (irule runtime_bind >> simp[] >> reverse conj_tac >- runtime_region_tac []) >>
+  irule runtime_bind >> simp[runtime_region_internal_immutable_base] >>
   rpt strip_tac >>
-  (irule runtime_bind >> simp[runtime_region_internal_decls]) >>
+  irule runtime_bind >> simp[] >>
+  reverse conj_tac >- runtime_region_tac [] >>
   rpt strip_tac >>
-  (irule runtime_bind >> simp[runtime_step_emit, peak_extend_window_targets_mk_inst]) >>
-  rpt strip_tac >>
-  (irule runtime_bind >> simp[runtime_region_internal_immutable_base]) >>
-  rpt strip_tac >>
-  irule runtime_step_bind_result >> simp[runtime_region_materialize_params] >>
+  irule runtime_step_bind_result >> simp[runtime_region_internal_prologue_args] >>
   strip_tac >>
-  runtime_region_tac [runtime_region_locking, runtime_region_alloc_buffer,
-    loweringRuntimeOpcodesTheory.materialize_internal_params_defaults, runtime_materialize_exit] >>
+  qmatch_goalsub_abbrev_tac `compile_internal_prologue_args ce params idx start` >>
+  Cases_on `compile_internal_prologue_args ce params idx start` >> gvs[] >>
+  drule intCallPrologueShapeTheory.compile_internal_prologue_args_shape >> strip_tac >>
+  runtime_region_tac [runtime_region_locking, runtime_region_alloc_buffer] >>
   fs[runtime_step_return, runtime_region_alloc_buffer, runtime_step_emit,
-     runtime_step_get, peak_extend_window_targets_mk_inst,
-     loweringRuntimeOpcodesTheory.materialize_internal_params_defaults, runtime_materialize_exit]
+     runtime_step_get, peak_extend_window_targets_mk_inst]
 QED
 
 Theorem runtime_region_internal_body[local]:
@@ -1254,7 +1241,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem runtime_region_group_jobs_result[local]:
+Theorem runtime_region_group_jobs_result:
   !groups rows method s.
     LIST_REL (\g row. case g of
       ExternalSingle sel pkg => SND row = []
@@ -1272,7 +1259,7 @@ Proof
        comp_return_def, pairTheory.UNCURRY]
 QED
 
-Theorem runtime_region_dispatch_jobs_result[local]:
+Theorem runtime_region_dispatch_jobs_result:
   LIST_REL (\g row. case g of
     ExternalSingle sel pkg => SND row = []
   | ExternalDefaults common entries specs off =>
@@ -1675,7 +1662,7 @@ Proof
   Cases_on `k` >> simp[] >> Cases_on `t` >> simp[]
 QED
 
-Theorem runtime_initial_external[local]:
+Theorem runtime_initial_external:
   (isPREFIX "fn_" k \/ isPREFIX "internal " k) ==>
   label_external (initial_compile_state "__entry") k
 Proof
@@ -1910,7 +1897,7 @@ QED
 (* These occurrences are counted in compiler order, even when two source
    names would collide with a generated adapter name. Success rules out such
    collisions by checking the actual entry function's block labels. *)
-Theorem runtime_label_occurrences_compose[local]:
+Theorem runtime_label_occurrences_compose:
   cs_extends a b /\ cs_extends b c /\
   rich_list$sublist x (added_labels a b) /\ rich_list$sublist y (added_labels b c) ==>
   rich_list$sublist (x ++ y) (added_labels a c)
@@ -1919,7 +1906,7 @@ Proof
   disch_then SUBST1_TAC >> simp[rich_listTheory.sublist_append_pair]
 QED
 
-Theorem runtime_label_occurrence_open[local]:
+Theorem runtime_label_occurrence_open:
   cs_extends a b /\ new_block lbl b = (r,c) /\ cs_extends c d ==>
   rich_list$sublist [lbl] (added_labels a d)
 Proof
@@ -1934,7 +1921,7 @@ Proof
   simp[rich_listTheory.sublist_append_include]
 QED
 
-Theorem runtime_external_body_occurrences[local]:
+Theorem runtime_external_body_occurrences:
   !pkgs a b. compile_external_fn_bodies pkgs a = ((),b) ==>
     cs_extends a b /\ rich_list$sublist (MAP FST pkgs) (added_labels a b)
 Proof
@@ -1957,7 +1944,7 @@ Proof
   drule_all runtime_label_occurrences_compose >> simp[]
 QED
 
-Theorem runtime_selector_case_occurrence[local]:
+Theorem runtime_selector_case_occurrence:
   compile_selector_case method sel lbl action a = ((),b) /\
   (!t. cs_extends t (SND (action t))) ==>
   cs_extends a b /\ sublist [lbl] (added_labels a b)
@@ -1977,7 +1964,7 @@ Proof
   metis_tac[runtime_label_occurrence_open, cs_extends_new_block, cs_extends_trans]
 QED
 
-Theorem runtime_group_entry_occurrences[local]:
+Theorem runtime_group_entry_occurrences:
   !entries a b.
     compile_group_entries mid entries common vars off a = ((),b) ==>
     sublist (MAP (\(_,lbl,_,_). lbl) entries) (added_labels a b)
@@ -2001,7 +1988,7 @@ Proof
   drule_all runtime_label_occurrences_compose >> simp[]
 QED
 
-Theorem runtime_external_group_occurrences[local]:
+Theorem runtime_external_group_occurrences:
   !groups rows a jobs b.
     LIST_REL (\g row. case g of
       ExternalSingle (_,k,_) pkg => FST row = [k]
@@ -2040,7 +2027,7 @@ Proof
   simp[rich_listTheory.sublist_append_include]
 QED
 
-Theorem runtime_group_job_occurrences[local]:
+Theorem runtime_group_job_occurrences:
   !jobs labels a b.
     LIST_REL (\j k. case j of ExternalLegacyJob pkg => k = FST pkg
                   | ExternalCommonJob common vars => k = common.ec_common_label) jobs labels /\
@@ -2074,7 +2061,7 @@ Proof
   drule_all runtime_label_occurrences_compose >> simp[]
 QED
 
-Theorem runtime_group_dispatch_occurrences[local]:
+Theorem runtime_group_dispatch_occurrences:
   LIST_REL (\g row. case g of
       ExternalSingle (_,k,_) pkg => FST row = [k]
     | ExternalDefaults common entries specs off => FST row = MAP (\(_,k,_,_). k) entries)
@@ -2143,7 +2130,7 @@ Proof
   gvs[]
 QED
 
-Theorem runtime_grouped_run_result[local]:
+Theorem runtime_grouped_run_result:
   run_grouped_lowering groups ints fb policy "__entry" = SOME unit ==>
   ?fin data.
     compile_generate_grouped_runtime groups ints fb (initial_compile_state "__entry") = ((),fin) /\
@@ -2154,7 +2141,7 @@ Proof
   rpt strip_tac >> gvs[]
 QED
 
-Theorem runtime_group_phase_rows[local]:
+Theorem runtime_group_phase_rows:
   !groups rows.
     LIST_REL (\g row. case g of
       ExternalSingle (_,k,_) pkg => row = (FST pkg,[]) /\ k = FST pkg
@@ -2180,7 +2167,7 @@ Proof
   simp[EVERY_APPEND]
 QED
 
-Theorem runtime_group_rows_distinct[local]:
+Theorem runtime_group_rows_distinct:
   run_grouped_lowering groups ints fb policy "__entry" = SOME unit /\
   EVERY group_entry_labels_ok groups /\
   EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors ints) /\

@@ -226,7 +226,7 @@ Theorem ptr_byte_store_transcript_successor_static:
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\
@@ -243,7 +243,7 @@ Proof
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
   drule ptr_structural_trace_ownership >> strip_tac >>
-  `frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
+  `frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
     a.po_fn a.po_inst a.po_state` by
     (drule ptr_gap_ownership_history >> strip_tac >>
      drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def]) >>
@@ -264,7 +264,7 @@ QED
 Resume ptr_byte_store_transcript_successor_static[shape]:
   gvs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM, wf_function_def] >>
   `MEM a.po_inst (fn_insts a.po_fn)` by
-    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> rpt strip_tac >>
      gvs[active_inst_def, fn_insts_MEM] >> metis_tac[lookup_block_MEM, MEM_EL]) >>
   fs[fn_inst_wf_def, EVERY_MEM, fn_insts_MEM] >> metis_tac[]
@@ -274,11 +274,7 @@ Resume ptr_byte_store_transcript_successor_static[aligned]:
   qpat_x_assum `ptr_paired_cursor lp a at` mp_tac >>
   simp[ptr_paired_cursor_def] >> strip_tac >>
   `a.po_state.vs_inst_idx = EL at.po_state.vs_inst_idx indices` by
-    (spose_not_then assume_tac >>
-     `a.po_state.vs_inst_idx < EL at.po_state.vs_inst_idx indices` by decide_tac >>
-     qpat_x_assum `!k. _ ==> _.inst_opcode = NOP`
-       (qspec_then `a.po_state.vs_inst_idx` mp_tac) >> simp[] >>
-     qpat_x_assum `a.po_inst = _` SUBST_ALL_TAC >> fs[listTheory.MEM]) >>
+    (drule_all ptr_ledger_alignment_prefix_count >> simp[]) >>
   drule ptr_ledger_alignment_cursor >> strip_tac >>
   first_x_assum (qspec_then `at.po_state.vs_inst_idx` mp_tac) >> simp[] >>
   strip_tac >> gvs[concretize_inst_with_positions_def, listTheory.MEM]
@@ -312,7 +308,7 @@ Resume ptr_byte_store_transcript_successor_static[operands]:
     suspend "tagged_step" >>
   qexists_tac `z` >> simp[] >>
   drule ptr_ownership_overlay_fixed >> strip_tac >>
-  drule (cj 3 ptr_structural_transcript_rules) >>
+  drule (cj 2 ptr_structural_transcript_rules) >>
   disch_then drule >> disch_then drule >>
   simp[ptr_activation_tokens_def, ptr_activation_registry_def]
 QED
@@ -320,7 +316,7 @@ QED
 Resume ptr_byte_store_transcript_successor_static[source_cursor]:
   markerLib.RESUME_TAC >>
   `active_inst a.po_fn a.po_inst a.po_state` by
-    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
   qpat_x_assum `active_inst a.po_fn a.po_inst a.po_state` mp_tac >>
   simp[active_inst_def] >> strip_tac >>
@@ -341,7 +337,7 @@ Resume ptr_byte_store_transcript_successor_static[tagged_step]:
   `ptr_tagged_step (HD tokens) PT TG a.po_inst post = TG` by
     simp[ptr_tagged_step_def, step_prov_def, set_prov_def, DRESTRICT_UNIV] >>
   `active_inst a.po_fn a.po_inst a.po_state` by
-    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
   `~is_terminator a.po_inst.inst_opcode /\ a.po_inst.inst_opcode <> INVOKE` by
     simp[is_terminator_def] >>
@@ -362,7 +358,7 @@ Theorem ptr_byte_store_transcript_successor:
   o1_ctx_shape C /\ o1_run_state_ok vs /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\
@@ -387,7 +383,7 @@ Theorem ptr_byte_store_write_producer_static:
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\
@@ -410,13 +406,13 @@ Proof
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
   drule ptr_structural_trace_ownership >> strip_tac >>
-  `frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
+  `frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
     a.po_fn a.po_inst a.po_state` by
     (drule ptr_gap_ownership_history >> strip_tac >>
      drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def]) >>
   `MEM a.po_fn C.ctx_functions` by (drule_all ptr_frame_sizes_static >> simp[]) >>
   `active_inst a.po_fn a.po_inst a.po_state` by
-    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
   `MEM a.po_inst (fn_insts a.po_fn)` by
     (gvs[active_inst_def, fn_insts_MEM] >> metis_tac[lookup_block_MEM, MEM_EL]) >>
@@ -472,11 +468,7 @@ Resume ptr_byte_store_write_producer_static[aligned]:
   qpat_x_assum `ptr_paired_cursor lp a at` mp_tac >>
   simp[ptr_paired_cursor_def] >> strip_tac >>
   `a.po_state.vs_inst_idx = EL at.po_state.vs_inst_idx indices` by
-    (spose_not_then assume_tac >>
-     `a.po_state.vs_inst_idx < EL at.po_state.vs_inst_idx indices` by decide_tac >>
-     qpat_x_assum `!k. _ ==> _.inst_opcode = NOP`
-       (qspec_then `a.po_state.vs_inst_idx` mp_tac) >> simp[] >>
-     qpat_x_assum `a.po_inst = _` SUBST_ALL_TAC >> fs[listTheory.MEM]) >>
+    (drule_all ptr_ledger_alignment_prefix_count >> simp[]) >>
   drule ptr_ledger_alignment_cursor >> strip_tac >>
   first_x_assum (qspec_then `at.po_state.vs_inst_idx` mp_tac) >> simp[] >>
   strip_tac >> gvs[concretize_inst_with_positions_def, listTheory.MEM]
@@ -719,7 +711,7 @@ Theorem ptr_byte_store_write_producer:
   o1_ctx_shape C /\ o1_run_state_ok vs /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\
@@ -748,7 +740,7 @@ Theorem ptr_paired_prefix_byte_store_static:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\
@@ -781,13 +773,13 @@ Proof
     (qpat_assum `ptr_paired_write _ _ _ _ _ _ _ _ _`
        (strip_assume_tac o REWRITE_RULE [ptr_paired_write_def]) >>
      gvs[EL_APPEND_EQN]) >>
-  `frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
+  `frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
       a.po_fn a.po_inst a.po_state` by
     (qpat_x_assum `ptr_chrono_history vs C' ht at` kall_tac >>
      drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def]) >>
   `MEM a.po_fn C.ctx_functions` by (drule_all ptr_frame_sizes_static >> simp[]) >>
   `MEM a.po_inst (fn_insts a.po_fn)` by
-    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> rpt strip_tac >>
      gvs[active_inst_def, fn_insts_MEM] >> metis_tac[lookup_block_MEM, MEM_EL]) >>
   `at.po_inst = a.po_inst` by suspend "aligned" >>
@@ -816,11 +808,7 @@ Resume ptr_paired_prefix_byte_store_static[aligned]:
   qpat_x_assum `ptr_paired_cursor lp a at` mp_tac >>
   simp[ptr_paired_cursor_def] >> strip_tac >>
   `a.po_state.vs_inst_idx = EL at.po_state.vs_inst_idx indices` by
-    (spose_not_then assume_tac >>
-     `a.po_state.vs_inst_idx < EL at.po_state.vs_inst_idx indices` by decide_tac >>
-     qpat_x_assum `!k. _ ==> _.inst_opcode = NOP`
-       (qspec_then `a.po_state.vs_inst_idx` mp_tac) >> simp[] >>
-     qpat_x_assum `a.po_inst = _` SUBST_ALL_TAC >> fs[listTheory.MEM]) >>
+    (drule_all ptr_ledger_alignment_prefix_count >> simp[]) >>
   drule ptr_ledger_alignment_cursor >> strip_tac >>
   first_x_assum (qspec_then `at.po_state.vs_inst_idx` mp_tac) >> simp[] >>
   strip_tac >> gvs[concretize_inst_with_positions_def, listTheory.MEM]
@@ -839,7 +827,7 @@ Resume ptr_paired_prefix_byte_store_static[sample]:
      drule ptr_structural_trace_ownership >> strip_tac >>
      drule_all ptr_source_tagged_var_support >> simp[]) >>
   `active_inst a.po_fn a.po_inst a.po_state` by
-    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> rpt strip_tac >> gvs[]) >>
   `~(decodeAbortDefs$pure_decode_opcode a.po_inst.inst_opcode \/
      MEM a.po_inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
@@ -967,7 +955,7 @@ Theorem ptr_paired_prefix_byte_store:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_run_state_ok vs /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\
@@ -990,7 +978,7 @@ Theorem ptr_paired_byte_store_prefix_normalize_static:
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\
@@ -1014,7 +1002,7 @@ Theorem ptr_paired_byte_store_prefix_normalize_static:
       (h ++ delta) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
       tokens' registry' births' PT' TG' saved' entries'
       (H ++ snapshots) calls' ws' /\
-    z.po_inst.inst_opcode <> NOP /\
+    z.po_state.vs_inst_idx = zt.po_state.vs_inst_idx /\
     zt.po_inst = concretize_inst_with_positions (lp z.po_fn) z.po_inst
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -1044,7 +1032,7 @@ Theorem ptr_paired_byte_store_prefix_normalize:
   o1_ctx_shape C /\ o1_run_state_ok vs /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\
@@ -1068,7 +1056,7 @@ Theorem ptr_paired_byte_store_prefix_normalize:
       (h ++ delta) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
       tokens' registry' births' PT' TG' saved' entries'
       (H ++ snapshots) calls' ws' /\
-    z.po_inst.inst_opcode <> NOP /\
+    z.po_state.vs_inst_idx = zt.po_state.vs_inst_idx /\
     zt.po_inst = concretize_inst_with_positions (lp z.po_fn) z.po_inst
 Proof
   rpt gen_tac >> mp_tac (SPEC_ALL ptr_paired_byte_store_prefix_normalize_static) >>

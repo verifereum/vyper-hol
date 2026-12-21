@@ -63,6 +63,7 @@ Theorem lower_word_args_by_type_sim_full_kept:
     (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+    ghost_sites_placed ctx G0 s0 /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       stmt_state_rel H ctx func cenv cx es s0 /\
@@ -70,13 +71,14 @@ Theorem lower_word_args_by_type_sim_full_kept:
       ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
     ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
     s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-    gas_outcome_full_mods
+    gas_outcome_full_mods F
       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (eval_exprs cx todo) (es,s0,G0,tn0)
       (\H rr mid G tn t. ?vs. rr = INL vs /\
         typed_args_post H ctx func cenv cx es sa s0 mid todo xs vs t /\
         t.vs_current_bb = sm.cs_current_bb /\
         t.vs_inst_idx = LENGTH sm.cs_current_insts /\
+        ghost_sites_placed ctx G t /\
         alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx mid G tn t /\
         ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
@@ -137,7 +139,7 @@ Proof
   `fn_has_code shadow_sa s1' shadow_func /\
    fn_has_code s1' shadow_sm shadow_func` by
     metis_tac[fn_has_code_mid, compileEnvTheory.cs_extends_refl] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (tyf e) e es` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (tyf e) e es` by
     (rewrite_tac[GSYM expr_sim_full_mods_widened] >>
      qpat_assum `body_exprs_full_ok_mods _ _ _ _`
        (strip_assume_tac o REWRITE_RULE [bodyFullPredsModsTheory.body_exprs_full_ok_mods_def]) >>
@@ -148,13 +150,13 @@ Proof
          `func`,`shadow_func`,`cenv`,`env`,`tyf e`,`es`] mp_tac) >> simp[]) >>
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
     (irule expr_body_pre_mods_gas_admissible >> goal_assum (drule_at Any)) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`, `sa`, `s1`, `shadow_sa`, `s1'`, `x`,
     `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (asm_rewrite_tac[] >> simp[])) >>
   strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ Qhead Rhead` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ Qhead Rhead` >>
   rewrite_tac[eval_exprs_cons_action] >>
   irule gas_outcome_full_mods_bind_all_path >> rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
@@ -173,7 +175,7 @@ Proof
       Cases_on `res` >> fs[wb_args_exit_def, exprSimDefsTheory.expr_exit_def,
                            exprSimDefsTheory.halt_exit_def]) >>
   rpt gen_tac >> BETA_TAC >> strip_tac >> RULE_ASSUM_TAC BETA_RULE >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` kall_tac >>
   qpat_x_assum `Abbrev (Rhead = _)` kall_tac >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
     fs[storage_trace_domain_def] >>
@@ -211,7 +213,7 @@ Proof
      drule_all storage_trace_frame_prefix >> simp[] >> metis_tac[gasOutcomeFullTheory.valid_horizon_append]) >>
   `~t.vs_halted /\
    (!fn i z. frag_reachable ctx func t fn i z ==> dalloca_fmp_headroom i z)` by
-    (qpat_assum `!H. _ ==> gas_origin_ptr_path _ _ _ _` (drule_then assume_tac) >>
+    (qpat_assum `!H. _ ==> gas_origin_ptr_path F _ _ _ _` (drule_then assume_tac) >>
      conj_tac >- (drule gas_origin_ptr_path_exec >> simp[exit_result_def]) >>
      `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
        (qpat_assum `contract_inv _ _ _ _ _` mp_tac >>
@@ -245,13 +247,14 @@ Proof
     (qx_gen_tac `arg` >> qx_gen_tac `entry` >> strip_tac >>
      qpat_assum `!a ee. _ ==> expr_body_pre_mods _ _ _ _ _ _ /\ _`
        (qspecl_then [`arg`,`entry`] mp_tac) >> simp[]) >>
-  `gas_outcome_full_mods
+  `gas_outcome_full_mods F
       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (eval_exprs cx rest) (mid,t,G1,tn1)
       (\H rr fin G tn u. ?vs. rr = INL vs /\
         typed_args_post H ctx func cenv cx mid s1 t fin rest ys vs u /\
         u.vs_current_bb = sm.cs_current_bb /\
         u.vs_inst_idx = LENGTH sm.cs_current_insts /\
+        ghost_sites_placed ctx G u /\
         alloca_history func u /\ t.vs_alloca_next <= u.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx fin G tn u /\
         ghost_kept_at lo cenv mid s1 G1 tn1 t G tn /\
@@ -264,8 +267,8 @@ Proof
      >- (qexistsl [`shadow_func`, `s1'`, `shadow_sm`, `tyf`] >> asm_rewrite_tac[])
      >- (qexists `env` >> asm_rewrite_tac[])
      >> qexists `tops` >> asm_rewrite_tac[]) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ (eval_exprs cx rest) _ Qtail Rtail` >>
-  `gas_outcome_full_mods
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ (eval_exprs cx rest) _ Qtail Rtail` >>
+  `gas_outcome_full_mods F
      (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
      (bind (eval_exprs cx rest) (\vs. return (v::vs))) (mid,t,G1,tn1)
      (\H raw ee G tn u. ?res.
@@ -276,7 +279,7 @@ Proof
      qexists `eval_exprs cx rest` >> simp[] >> gen_tac >>
      Cases_on `eval_exprs cx rest es'` >> Cases_on `q` >> simp[bind_def, return_def]) >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ (bind (eval_exprs cx rest) _) _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ (bind (eval_exprs cx rest) _) _ _ _` (irule_at Any) >>
   reverse conj_tac
   >- (simp[Abbr `Rtail`] >> rpt gen_tac >>
       disch_then (qx_choose_then `rr` strip_assume_tac) >>
@@ -352,6 +355,7 @@ Theorem lower_word_args_by_type_sim_full:
     (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+    ghost_sites_placed ctx G0 s0 /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       stmt_state_rel H ctx func cenv cx es s0 /\
@@ -359,7 +363,7 @@ Theorem lower_word_args_by_type_sim_full:
       ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
     ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
     s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-    gas_outcome_full_mods
+    gas_outcome_full_mods F
       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (eval_exprs cx todo) (es,s0,G0,tn0)
       (\H rr mid G tn t. ?vs. rr = INL vs /\
@@ -408,6 +412,7 @@ Theorem lower_word_args_sim_full:
     (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+    ghost_sites_placed ctx G0 s0 /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       stmt_state_rel H ctx func cenv cx es s0 /\
@@ -415,7 +420,7 @@ Theorem lower_word_args_sim_full:
       ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
     ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
     s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-    gas_outcome_full_mods
+    gas_outcome_full_mods F
       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (eval_exprs cx todo) (es,s0,G0,tn0)
       (\H rr mid G tn t. ?vs. rr = INL vs /\

@@ -1,6 +1,9 @@
 Theory gasFocusOptLabelFlow
-Ancestors o1LabelFlowCompose[qualified]
+Ancestors
+  fmpCodeEndOriginProps[qualified,ignore_grammar]
+  o1LabelFlowCompose[qualified]
   o1LabelFlowMiddle o1LabelFlowLateContracts
+  o2UnitShapeProps[qualified,ignore_grammar]
   fmpLowerDefs fmpStepBridge fmpStepLayout fmpStepOpaque fmpStepRewriteOrigin
   fmpStepRewriteSupply fmpLowerIndexedProps fmpStepRetpcShape
   o1ContractMakeSsaReplay o1LabelFlowMiddleSsaAssembly
@@ -26,17 +29,6 @@ Theorem fmp_label_flow_inst_keep[local]:
   ys = [i]
 Proof
   rpt strip_tac >> gvs[fmp_lower_inst_def, is_raw_fmp_opcode_def, AllCaseEqs()]
-QED
-
-Theorem fmp_label_flow_inst_origin[local]:
-  fmp_lower_inst infos ctx runner s i = SOME (ys,t) /\ MEM j ys /\
-  (MEM j.inst_opcode [CODECOPY; CODESIZE] \/
-   (j.inst_opcode = ADD /\ ?op. j.inst_operands = [op; Label "code_end"])) ==>
-  j = i
-Proof
-  Cases_on `i.inst_opcode = DALLOCA` >>
-  simp[fmp_lower_inst_def, AllCaseEqs(), mk_inst_def] >>
-  rpt strip_tac >> gvs[]
 QED
 
 Theorem fmp_label_flow_inst_writer[local]:
@@ -262,13 +254,15 @@ QED
 Theorem fmp_label_flow_indexed_opcode_origin[local]:
   fmp_lower_indexed infos ctx runner label k s restores insts =
     SOME (out,leftover,t) /\ ir_supply_inst_ok s /\ MEM j out /\
+  (!i l. MEM i insts /\ i.inst_opcode = DALLOCA ==>
+    ~MEM (Label l) i.inst_operands) /\
   (MEM j.inst_opcode [CODESIZE; CODECOPY] \/
-   (j.inst_opcode = ADD /\ ?op. j.inst_operands = [op; Label "code_end"])) ==>
+   (j.inst_opcode = ADD /\ ?op. j.inst_operands = [Label "code_end"; op])) ==>
   MEM j insts
 Proof
   strip_tac >>
   (drule_all fmp_label_flow_indexed_origin >> strip_tac
-   >- (drule fmp_label_flow_inst_origin >> fs[] >> metis_tac[]) >>
+   >- (drule (CONJUNCT1 fmpCodeEndOriginPropsTheory.fmp_code_end_origin) >> fs[] >> metis_tac[]) >>
    fs[mk_inst_def])
 QED
 
@@ -331,11 +325,13 @@ Theorem fmp_label_flow_rewrite_blocks[local]:
   fmp_lower_blocks infos ctx runner s1 (fmp_plan_to_alist fn plan) fn.fn_blocks =
     SOME (FmpBlocksResult blocks leftover s2) /\
   fmp_install_root ctx fn (FmpRootLayout n root pc s2) blocks = SOME (out,s3) /\
-  wf_function fn /\ ir_supply_inst_ok s1 ==>
+  wf_function fn /\ ir_supply_inst_ok s1 /\
+  (!i l. MEM i (fn_insts fn) /\ i.inst_opcode = DALLOCA ==>
+    ~MEM (Label l) i.inst_operands) ==>
   LIST_REL (\bb bb'.
     (!j. MEM j bb'.bb_instructions /\
       (MEM j.inst_opcode [CODESIZE; CODECOPY] \/
-       (j.inst_opcode = ADD /\ ?op. j.inst_operands = [op; Label "code_end"])) ==>
+       (j.inst_opcode = ADD /\ ?op. j.inst_operands = [Label "code_end"; op])) ==>
       MEM j bb.bb_instructions) /\
     (!d. MEM d bb.bb_instructions /\ d.inst_opcode = ADD ==> MEM d bb'.bb_instructions) /\
     (!x d. MEM x s1.irs_used_vars /\ x <> runner /\ d.inst_opcode = ADD /\
@@ -363,7 +359,8 @@ Proof
         (res_tac >> fs[] >>
          `MEM j (OPTION_TO_LIST root ++ OPTION_TO_LIST pc)` by simp[MEM_APPEND] >>
          drule_all fmp_label_flow_layout_protected >> simp[]) >>
-      drule fmp_label_flow_indexed_opcode_origin >> simp[]) >>
+      drule fmp_label_flow_indexed_opcode_origin >> simp[] >>
+      fs[fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
   conj_tac
   >- (rpt strip_tac >>
       `MEM d (EL idx blocks).bb_instructions` by
@@ -392,7 +389,7 @@ QED
 Theorem fmp_label_flow_reflect[local]:
   !g x. code_end_var g x ==> !f.
     (!j. MEM j (fn_insts g) /\ j.inst_opcode = ADD /\
-         (?op. j.inst_operands = [op; Label "code_end"]) ==> MEM j (fn_insts f)) /\
+         (?op. j.inst_operands = [Label "code_end"; op]) ==> MEM j (fn_insts f)) /\
     (!j y. MEM j (fn_insts g) /\ MEM (Var y) j.inst_operands /\ code_end_var f y ==>
            j.inst_opcode = CODECOPY) ==>
     code_end_var f x
@@ -413,6 +410,8 @@ Theorem fmp_label_flow_rewrite_track_strict[local]:
     SOME (FmpBlocksResult blocks leftover s2) /\
   fmp_install_root ctx f (FmpRootLayout n root pc s2) blocks = SOME (out,s3) /\
   g.fn_blocks = out /\ wf_function f /\ ir_supply_inst_ok s1 /\
+  (!i l. MEM i (fn_insts f) /\ i.inst_opcode = DALLOCA ==>
+    ~MEM (Label l) i.inst_operands) /\
   (!x. code_end_var f x ==> MEM x s1.irs_used_vars /\ x <> runner) /\
   middle_code_end_lifetime f /\ (check_plain_flow ==> label_flow_ok (C with ctx_functions := [f])) ==>
   middle_code_end_lifetime g /\ (check_plain_flow ==> label_flow_ok (C with ctx_functions := [g]))
@@ -420,7 +419,7 @@ Proof
   strip_tac >> drule_all fmp_label_flow_rewrite_blocks >> strip_tac >>
   `!j. MEM j (fn_insts g) /\
        (MEM j.inst_opcode [CODESIZE; CODECOPY] \/
-        (j.inst_opcode = ADD /\ ?op. j.inst_operands = [op; Label "code_end"])) ==>
+        (j.inst_opcode = ADD /\ ?op. j.inst_operands = [Label "code_end"; op])) ==>
        MEM j (fn_insts f)` by
     (simp[fn_insts_def, fn_insts_blocks_MEM] >> rpt strip_tac >>
      drule_all LIST_REL_MEM_IMP_R >> disch_then (strip_assume_tac o BETA_RULE) >>
@@ -431,7 +430,7 @@ Proof
      metis_tac[]) >>
   `!x. code_end_var f x ==>
       ?d op. MEM d (fn_insts g) /\ d.inst_opcode = ADD /\
-        d.inst_operands = [op; Label "code_end"] /\ d.inst_outputs = [x] /\
+        d.inst_operands = [Label "code_end"; op] /\ d.inst_outputs = [x] /\
         (!k. MEM k (fn_insts g) /\ MEM x k.inst_outputs ==> k = d) /\
         (!bb j. MEM bb g.fn_blocks /\ MEM j bb.bb_instructions /\ MEM (Var x) j.inst_operands ==>
           j.inst_opcode = CODECOPY /\
@@ -490,6 +489,8 @@ QED
 Theorem fmp_label_flow_function_track_strict[local]:
   fmp_lower_function ctx s f = SOME (g,t) /\
   wf_function f /\ ir_supply_covers_fn s f /\ ir_supply_inst_ok s /\
+  (!i l. MEM i (fn_insts f) /\ i.inst_opcode = DALLOCA ==>
+    ~MEM (Label l) i.inst_operands) /\
   middle_code_end_lifetime f /\ (check_plain_flow ==> label_flow_ok (C with ctx_functions := [f])) ==>
   middle_code_end_lifetime g /\ (check_plain_flow ==> label_flow_ok (C with ctx_functions := [g]))
 Proof
@@ -589,7 +590,7 @@ Proof
      goal_assum $ drule_at (Pat `fmp_install_root _ _ _ _ = _`) >>
      simp[Abbr `mid`] >> metis_tac[]) >>
   `!j. MEM j (fn_insts mid) /\ j.inst_opcode = ADD /\
-       (?op. j.inst_operands = [op; Label "code_end"]) ==> MEM j (fn_insts f)` by
+       (?op. j.inst_operands = [Label "code_end"; op]) ==> MEM j (fn_insts f)` by
     (drule_all fmp_label_flow_rewrite_blocks >> strip_tac >>
      simp[Abbr `mid`, fn_insts_def, fn_insts_blocks_MEM] >> rpt strip_tac >>
      drule_all LIST_REL_MEM_IMP_R >> disch_then (strip_assume_tac o BETA_RULE) >>
@@ -721,7 +722,7 @@ Proof
      drule_all LIST_REL_MEM_IMP_R >> disch_then (strip_assume_tac o BETA_RULE) >> metis_tac[]) >>
   `!x. code_end_var mid x ==>
     ?d op. MEM d (fn_insts g) /\ d.inst_opcode = ADD /\
-      d.inst_operands = [op; Label "code_end"] /\ d.inst_outputs = [x] /\
+      d.inst_operands = [Label "code_end"; op] /\ d.inst_outputs = [x] /\
       (!k. MEM k (fn_insts g) /\ MEM x k.inst_outputs ==> k = d) /\
       (!bb j. MEM bb g.fn_blocks /\ MEM j bb.bb_instructions /\ MEM (Var x) j.inst_operands ==>
         j.inst_opcode = CODECOPY /\
@@ -769,6 +770,8 @@ QED
 Theorem fmp_label_flow_function[local]:
   fmp_lower_function ctx s f = SOME (g,t) /\
   wf_function f /\ ir_supply_covers_fn s f /\ ir_supply_inst_ok s /\
+  (!i l. MEM i (fn_insts f) /\ i.inst_opcode = DALLOCA ==>
+    ~MEM (Label l) i.inst_operands) /\
   middle_code_end_lifetime f /\ label_flow_ok (C with ctx_functions := [f]) ==>
   middle_code_end_lifetime g /\ label_flow_ok (C with ctx_functions := [g])
 Proof
@@ -827,8 +830,10 @@ Theorem focus_label_flow_fmp_step[local]:
 Proof
   strip_tac >> drule_all focus_label_flow_step_shape >> strip_tac >>
   drule fmp_fn_pass_step_result >> strip_tac >>
-  `wf_function (strip_dalloca_restores f)` by
-    metis_tac[o1_fn_shape_def, fmpRestoreEraseShapeTheory.fmp_strip_wf_function] >>
+  drule fmpRestoreEraseShapeTheory.fmp_strip_o1_fn_shape >> strip_tac >>
+  `wf_function (strip_dalloca_restores f) /\
+   fn_shape_ok_at ShapeO1 (strip_dalloca_restores f)` by fs[o1_fn_shape_def] >>
+  drule o2UnitShapePropsTheory.fn_shape_ok_at_dalloca_label_free >> strip_tac >>
   drule fmpRestoreEraseShapeTheory.fmp_strip_supply_covers >> strip_tac >>
   drule fmp_label_flow_strip_lifetime >> strip_tac >>
   `label_flow_ok (C with ctx_functions := [strip_dalloca_restores f])` by
@@ -981,8 +986,10 @@ Proof
   rpt gen_tac >> strip_tac >>
   drule_all focus_label_flow_step_shape >> strip_tac >>
   drule fmp_fn_pass_step_result >> strip_tac >>
-  `wf_function (strip_dalloca_restores f)` by
-    metis_tac[o1_fn_shape_def, fmpRestoreEraseShapeTheory.fmp_strip_wf_function] >>
+  drule fmpRestoreEraseShapeTheory.fmp_strip_o1_fn_shape >> strip_tac >>
+  `wf_function (strip_dalloca_restores f) /\
+   fn_shape_ok_at ShapeO1 (strip_dalloca_restores f)` by fs[o1_fn_shape_def] >>
+  drule o2UnitShapePropsTheory.fn_shape_ok_at_dalloca_label_free >> strip_tac >>
   drule fmpRestoreEraseShapeTheory.fmp_strip_supply_covers >> strip_tac >>
   drule fmp_label_flow_strip_lifetime >> strip_tac >>
   drule_all (SIMP_RULE bool_ss []

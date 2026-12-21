@@ -9,12 +9,15 @@
  *)
 Theory o1ContractMakeSsaSrc
 Ancestors
+  makeSsaCurrentPlacementDefs
+  o1MakeSsaStageFrame
   o1PassContract ptrDiscipline unitMemInv lowerDloadDefs venomPassSchedule
   list o1PassLift contextRawReachable venomInst venomWf venomFnScheduleRunner
   makeSsaDefs makeSsaCurrentProps makeSsaCurrentSim
   o1ContractMakeSsaReplay o1ContractMakeSsaSrcOpcodes makeSsaCurrentLockstep
   o1FrameLockstep stateFrame venomState option o1ContractMakeSsaPtrOk
   lowerDloadPtrClosure o1LowerDloadClosure pointerConfinedDefs pred_set
+  o1ContractMakeSsaObs o1ContractMakeSsaPresort o1CtxShapeProps
 
 
 (* ===== The stage's functions ===== *)
@@ -57,7 +60,7 @@ QED
 
 Theorem make_ssa_src_stage_fmp_free:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
   EVERY (\fn. affine_pointer_ops fn (ptr_roots (K {}) fn)) C.ctx_functions /\
   fmp_free_ctx C ==> fmp_free_ctx C'
 Proof
@@ -104,53 +107,55 @@ QED
 
 (* ===== Frame facts ===== *)
 
-Theorem make_ssa_src_stage_frame[local]:
+Theorem make_ssa_src_stage_named_runs[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions ==>
-  ctx_bisim C C' /\
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions ==>
   LIST_REL (\fn fn'. fn'.fn_name = fn.fn_name /\
                      fn_entry_label fn' = fn_entry_label fn /\
                      ?t t'. make_ssa_current_fn t fn = (fn',t') /\
                        ir_supply_covers_fn t fn /\ ir_supply_inst_ok t /\
-                       make_ssa_input_ok fn /\ o1_fn_shape C fn)
+                       make_ssa_precondition fn /\ o1_fn_shape C fn)
     C.ctx_functions C'.ctx_functions
 Proof
   strip_tac >> drule make_ssa_stage_functions >> strip_tac >>
-  `LENGTH C'.ctx_functions = LENGTH C.ctx_functions` by
-    metis_tac[LIST_REL_LENGTH] >>
-  `!n. n < LENGTH C.ctx_functions ==>
-       fn_bisim (EL n C.ctx_functions) (EL n C'.ctx_functions) /\
-       make_ssa_input_ok (EL n C.ctx_functions) /\
-       o1_fn_shape C (EL n C.ctx_functions) /\
-       ?t t'. make_ssa_current_fn t (EL n C.ctx_functions) =
-                (EL n C'.ctx_functions,t') /\
-              ir_supply_covers_fn t (EL n C.ctx_functions) /\
-              ir_supply_inst_ok t` by
-    (rpt gen_tac >> strip_tac >> drule_all make_ssa_src_stage_el >>
-     strip_tac >>
-     `make_ssa_input_ok (EL n C.ctx_functions)` by fs[EVERY_MEM] >>
-     `fn_bisim (EL n C.ctx_functions) (EL n C'.ctx_functions)` by
-       (irule make_ssa_current_fn_fn_bisim >>
-        gvs[make_ssa_input_ok_def, o1_fn_shape_def] >> metis_tac[]) >>
-     metis_tac[]) >>
-  conj_tac
-  >- (irule fn_bisim_ctx_bisim >> simp[LIST_REL_EL_EQN]) >>
-  simp[LIST_REL_EL_EQN] >> rpt strip_tac >>
-  first_x_assum drule >> strip_tac >> gvs[fn_bisim_def] >> metis_tac[]
+  `LENGTH C.ctx_functions = LENGTH C'.ctx_functions` by metis_tac[LIST_REL_LENGTH] >>
+  simp[LIST_REL_EL_EQN] >> gen_tac >> strip_tac >>
+  rename1 `n < LENGTH C'.ctx_functions` >>
+  `n < LENGTH C.ctx_functions` by simp[] >>
+  drule_all make_ssa_src_stage_el >> strip_tac >>
+  drule mssa_fields >> strip_tac >>
+  drule make_ssa_current_fn_labels >> strip_tac >>
+  `make_ssa_precondition (EL n C.ctx_functions)` by fs[EVERY_MEM] >>
+  simp[] >> conj_tac >- (
+    Cases_on `(EL n C.ctx_functions).fn_blocks` >>
+    Cases_on `(EL n C'.ctx_functions).fn_blocks` >>
+    gvs[fn_entry_label_def, entry_block_def]) >>
+  metis_tac[]
 QED
 
 Theorem make_ssa_src_stage_frame_sim:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions ==>
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions ==>
   LIST_REL (\fn fn'. fn'.fn_name = fn.fn_name /\
                      fn_entry_label fn' = fn_entry_label fn /\
                      frame_sim L C C' fn fn')
     C.ctx_functions C'.ctx_functions
 Proof
-  strip_tac >> drule_all make_ssa_src_stage_frame >> strip_tac >>
-  irule LIST_REL_mono >> goal_assum (drule_at Any) >> rpt strip_tac >>
-  gvs[] >> irule make_ssa_current_fn_frame_sim >>
-  gvs[make_ssa_input_ok_def, o1_fn_shape_def] >> metis_tac[]
+  strip_tac >> drule_all make_ssa_stage_named_frame >> disch_then (qspec_then `L` assume_tac) >>
+  irule LIST_REL_mono >> goal_assum (drule_at Any) >> simp[]
+QED
+
+Theorem make_ssa_src_stage_lookup_labels[local]:
+  ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions ==>
+  !name. OPTREL (\f g. fn_entry_label g = fn_entry_label f)
+    (lookup_function name C.ctx_functions) (lookup_function name C'.ctx_functions)
+Proof
+  strip_tac >> drule_all make_ssa_src_stage_named_runs >> strip_tac >>
+  drule list_rel_lookup_function >> simp[] >>
+  disch_then (fn th => gen_tac >> qspec_then `name` mp_tac th) >>
+  Cases_on `lookup_function name C.ctx_functions` >>
+  Cases_on `lookup_function name C'.ctx_functions` >> simp[OPTREL_def]
 QED
 
 (* The headroom bound reads only the frontier, the initial free-memory
@@ -158,7 +163,7 @@ QED
    no DALLOCA. *)
 Theorem make_ssa_src_stage_headroom:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
   vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   mem_inv dload_headroom_ok C vs ==>
   mem_inv dload_headroom_ok C' vs
@@ -177,89 +182,41 @@ Proof
           (fn_insts (EL n C'.ctx_functions))` by simp[EL_MEM] >>
      drule_all make_ssa_current_fn_no_dalloca >>
      metis_tac[MEM_EL]) >>
-  qabbrev_tac `Q = \ctx:venom_context fn:ir_function inst:instruction s.
-     s.vs_alloca_next + 32 * k < 2 ** 254 /\
-     (d ==> s.vs_alloca_next + 32 * k <= w2n s.vs_initial_fmp)` >>
-  `mem_inv Q C vs` by
-    (irule mem_inv_mono >> qexists_tac `dload_headroom_ok` >>
-     simp[dload_headroom_ok_def, Abbr `Q`, Abbr `k`, Abbr `d`,
-          ctx_has_dalloca_def]) >>
-  `mem_inv Q C' vs` by
-    (irule frame_sim_mem_inv >>
-     simp[mem_corr_closed_def, mem_corr_def, Abbr `Q`] >>
-     qexists_tac `C` >> simp[] >>
-     drule make_ssa_stage_functions >> strip_tac >> simp[] >>
-     conj_tac >- (irule make_ssa_src_stage_frame_sim >> metis_tac[]) >>
-     fs[]) >>
-  irule mem_inv_mono >> goal_assum (drule_at Any) >>
-  simp[dload_headroom_ok_def, Abbr `Q`] >>
-  fs[ctx_has_dalloca_def]
+  fs[mem_inv_raw_reachable] >> conj_tac
+  >- (drule_all make_ssa_src_stage_lookup_labels >>
+      disch_then (qspec_then `name` mp_tac) >>
+      Cases_on `lookup_function name C'.ctx_functions` >>
+      fs[OPTREL_def] >> metis_tac[make_ssa_stage_functions]) >>
+  rpt gen_tac >> strip_tac >>
+  drule_all make_ssa_stage_raw_frame >> strip_tac >>
+  fs[dload_headroom_ok_def, ctx_has_dalloca_def, Abbr `k`, Abbr `d`,
+     execution_frame_def] >>
+  metis_tac[]
 QED
 
 (* Each function of the output is MakeSSA's run on the input function of
    its name. *)
 Theorem make_ssa_src_stage_lookup:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
   lookup_function nm C.ctx_functions = SOME fn ==>
   ?fn' t t'. lookup_function nm C'.ctx_functions = SOME fn' /\
     fn_entry_label fn' = fn_entry_label fn /\
     make_ssa_current_fn t fn = (fn',t') /\
     ir_supply_covers_fn t fn /\ ir_supply_inst_ok t /\
-    make_ssa_input_ok fn /\ o1_fn_shape C fn
+    make_ssa_precondition fn /\ o1_fn_shape C fn
 Proof
-  strip_tac >> drule_all make_ssa_src_stage_frame >> strip_tac >>
+  strip_tac >> drule_all make_ssa_src_stage_named_runs >> strip_tac >>
   drule list_rel_lookup_function >> impl_tac >- simp[] >>
   disch_then (qspec_then `nm` mp_tac) >> simp[] >>
   Cases_on `lookup_function nm C'.ctx_functions` >>
   simp[optionTheory.OPTREL_def] >> metis_tac[]
 QED
 
-Theorem make_ssa_src_stage_observation:
-  ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
-  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  raw_reachable vs C' fn' inst' s' /\
-  inst'.inst_opcode <> ASSIGN /\ inst'.inst_opcode <> NOP ==>
-  ?fn inst s. raw_reachable vs C fn inst s /\
-    inst.inst_opcode = inst'.inst_opcode /\
-    execution_frame s' = execution_frame s /\
-    LIST_REL (\op op'. eval_operand op' s' = eval_operand op s)
-      inst.inst_operands inst'.inst_operands
-Proof
-  strip_tac >>
-  `LIST_REL (\fn fn'. fn'.fn_name = fn.fn_name /\
-                      fn_entry_label fn' = fn_entry_label fn /\
-                      frame_sim vs.vs_labels C C' fn fn')
-     C.ctx_functions C'.ctx_functions` by
-    metis_tac[make_ssa_src_stage_frame_sim] >>
-  `ctx_bisim C C'` by metis_tac[make_ssa_src_stage_frame] >>
-  `C'.ctx_entry = C.ctx_entry` by metis_tac[make_ssa_stage_functions] >>
-  `frame_origin vs C C' fn' inst' s'` by
-    (irule frame_sim_raw_origins >> fs[]) >>
-  fs[frame_origin_def] >>
-  drule_all make_ssa_src_stage_lookup >> strip_tac >> gvs[] >>
-  rename1 `make_ssa_current_fn _ g = (fn',_)` >>
-  `frame_lockstep vs.vs_labels C C' g fn' (make_ssa_pos g fn')` by
-    (irule make_ssa_current_fn_frame_lockstep >> fs[o1_fn_shape_def] >>
-     metis_tac[]) >>
-  fs[frame_lockstep_def] >>
-  `?inst s. frame_reach C g s0 inst s /\
-            inst.inst_opcode = inst'.inst_opcode /\
-            execution_frame s' = execution_frame s /\
-            LIST_REL (\op op'. eval_operand op' s' = eval_operand op s)
-              inst.inst_operands inst'.inst_operands` by
-    (irule frame_reach_lockstep >> fs[] >> metis_tac[]) >>
-  `raw_reachable vs C g inst s` by
-    (irule frame_reach_raw_reachable >> metis_tac[]) >>
-  qexistsl_tac [`g`, `inst`, `s`] >>
-  fs[execution_frame_def, venom_state_component_equality]
-QED
-
 (* A reachable DLOAD reads the offset of the input instruction it renames. *)
 Theorem make_ssa_src_stage_dload_ok[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
   vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   mem_inv dload_offset_ok C vs ==>
   mem_inv dload_offset_ok C' vs
@@ -272,8 +229,9 @@ Proof
   reverse (Cases_on
     `inst'.inst_opcode = DLOAD \/ inst'.inst_opcode = DLOADBYTES`)
   >- fs[dload_offset_ok_def] >>
-  `inst'.inst_opcode <> ASSIGN /\ inst'.inst_opcode <> NOP` by
-    (qpat_x_assum `_ \/ _` strip_assume_tac >> simp[]) >>
+  `inst'.inst_opcode <> ASSIGN /\ inst'.inst_opcode <> NOP /\
+   ~is_pseudo inst'.inst_opcode` by
+    (qpat_x_assum `_ \/ _` strip_assume_tac >> simp[is_pseudo_def]) >>
   drule_all make_ssa_src_stage_observation >> strip_tac >>
   `s'.vs_code = s.vs_code /\ s'.vs_data_section = s.vs_data_section` by
     (qpat_x_assum `execution_frame s' = execution_frame s` mp_tac >>
@@ -288,7 +246,7 @@ Theorem make_ssa_stage_src_rows_initial:
     ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
     dead_wf D /\ o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
     code_layout_valid vs /\
-    o1_src_inv D C vs /\ EVERY make_ssa_input_ok C.ctx_functions /\
+    o1_src_inv D C vs /\ EVERY make_ssa_precondition C.ctx_functions /\
     callee_first names C.ctx_functions ==>
     EVERY (\fn. fn.fn_eom = NONE) C'.ctx_functions /\
     fmp_free_ctx C' /\ mem_inv dload_offset_ok C' vs /\
@@ -316,7 +274,7 @@ Theorem make_ssa_stage_src_rows:
   !rpolicy D view C C' vs names.
     ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
     dead_wf D /\ o1_ctx_shape C /\ o1_run_state_ok vs /\
-    o1_src_inv D C vs /\ EVERY make_ssa_input_ok C.ctx_functions /\
+    o1_src_inv D C vs /\ EVERY make_ssa_precondition C.ctx_functions /\
     callee_first names C.ctx_functions ==>
     EVERY (\fn. fn.fn_eom = NONE) C'.ctx_functions /\
     fmp_free_ctx C' /\ mem_inv dload_offset_ok C' vs /\

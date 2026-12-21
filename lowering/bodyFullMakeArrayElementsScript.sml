@@ -41,6 +41,7 @@ Theorem make_array_elements_full:
     ((\cs ee s G tn.
       (?events. ee.storage_trace = ebase.storage_trace ++ events) /\
       FLOOKUP s.vs_allocas aid = SOME (base,cap) /\
+      ghost_sites_placed ctx G s /\
       lookup_var q s = SOME (n2w base) /\
       ptr_covers G tn q s cap /\ not_fresh_at cs q /\
       aid < cs.cs_next_id /\ base+cap < dimword (:256) /\
@@ -71,7 +72,7 @@ Theorem make_array_elements_full:
       (type_memory_bytes cenv et) header (Var q) 0 shadow_sa = (Var q,shadow_sb) /\
     gas_shadow_state sa shadow_sa /\ gas_shadow_state sb shadow_sb /\
     fn_has_code sa sb func /\ fn_has_code shadow_sa shadow_sb shadow_func ==>
-    gas_outcome_full_mods
+    gas_outcome_full_mods F
       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (eval_exprs cx args) (es,s,G,tn)
       (\H res ee Gf tnf t.
@@ -82,6 +83,7 @@ Theorem make_array_elements_full:
           ((\cs ee s G tn.
             (?events. ee.storage_trace = ebase.storage_trace ++ events) /\
             FLOOKUP s.vs_allocas aid = SOME (base,cap) /\
+            ghost_sites_placed ctx G s /\
             lookup_var q s = SOME (n2w base) /\
             ptr_covers G tn q s cap /\ not_fresh_at cs q /\
             aid < cs.cs_next_id /\ base+cap < dimword (:256) /\

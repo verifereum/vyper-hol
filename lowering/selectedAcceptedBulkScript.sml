@@ -59,7 +59,7 @@ QED
 (* The successor of a successful ordinary instruction is independent of
    the surrounding function. Keep the ghost update on that same edge. *)
 Theorem bulk_origin_edge_step[local]:
-  gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (s,G,tn) ms (OK t,H,u) /\
+  gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG) (s,G,tn) ms (OK t,H,u) /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME i /\
   i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode ==>
@@ -69,10 +69,10 @@ Theorem bulk_origin_edge_step[local]:
     (revert_forward_at bb s.vs_inst_idx \/
      MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\ decode_abort_prefix_at bb s \/
      mem_safe_step fuel ctx i s) /\
-    ptr_safe_step D lo fuel ctx fn PG G tn i s /\
+    ptr_safe_step F D lo fuel ctx fn PG G tn i s /\
     t = z with vs_inst_idx := SUC s.vs_inst_idx /\
     t.vs_current_bb = s.vs_current_bb /\
-    (H,u) = ghost_step fuel ctx PG G tn i s /\
+    (H,u) = ghost_step F fuel ctx PG G tn i s /\
     H = step_prov PG G i z /\ u = step_taint i s z tn
 Proof
   strip_tac >> drule fragGasOriginPtrTheory.gas_origin_ptr_edge_common_fuel >>
@@ -85,16 +85,16 @@ Proof
     metis_tac[venomInstPropsTheory.step_preserves_control_flow] >>
   qexistsl_tac [`fuel`,`t'`] >> simp[] >>
   qspecl_then [`fuel`,`ctx`,`PG`,`G`,`tn`,`i`,`s`,`t'`]
-    mp_tac ptrSafeRunTheory.ghost_step_non_invoke >>
+    mp_tac (Q.INST [`retaint` |-> `F`] ptrSafeRunTheory.ghost_step_non_invoke) >>
   simp[] >> strip_tac >> gvs[]
 QED
 
 Theorem bulk_origin_path_ok_cases[local]:
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,H,u) ==>
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,H,u) ==>
   ((s,G,tn) = (t,H,u) /\ ~s.vs_halted) \/
   ?s1 G1 tn1.
-    gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK s1,G1,tn1) /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s1,G1,tn1) [] (OK t,H,u)
+    gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK s1,G1,tn1) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s1,G1,tn1) [] (OK t,H,u)
 Proof
   simp[Once fragGasOriginPtrTheory.gas_origin_ptr_path_cases, fragExecTheory.exit_result_def] >> metis_tac[]
 QED
@@ -137,7 +137,7 @@ Proof
 QED
 
 Theorem bulk_origin_edge_install[local]:
-  gas_origin_ptr_edge (D,lo,explicit,ctx,clip,PG) (s,G,tn) ms (OK t,H,u) /\
+  gas_origin_ptr_edge F (D,lo,explicit,ctx,clip,PG) (s,G,tn) ms (OK t,H,u) /\
   clip.fn_name = fn.fn_name /\
   lookup_block s.vs_current_bb clip.fn_blocks = SOME bc /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -146,7 +146,7 @@ Theorem bulk_origin_edge_install[local]:
   bb.bb_instructions = bc.bb_instructions ++ post /\
   i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
   i.inst_opcode <> RETURNDATACOPY /\ i.inst_opcode <> REVERT ==>
-  gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (s,G,tn) ms (OK t,H,u)
+  gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG) (s,G,tn) ms (OK t,H,u)
 Proof
   strip_tac >> drule_all bulk_origin_edge_step >>
   disch_then (qx_choosel_then [`fuel`, `z`] (map_every assume_tac o CONJUNCTS)) >>
@@ -154,13 +154,13 @@ Proof
     (irule (cj 2 bulk_not_revert_forward) >> metis_tac[]) >>
   `~revert_forward_at bc s.vs_inst_idx /\ ~in_revert_forward clip s` by
     (irule bulk_not_revert_forward >> metis_tac[]) >>
-  `ptr_safe_step D lo fuel ctx fn PG G tn i s =
-   ptr_safe_step D lo fuel ctx clip PG G tn i s` by
-    (qpat_x_assum `ptr_safe_step _ _ _ _ clip _ _ _ _ _` kall_tac >>
+  `ptr_safe_step F D lo fuel ctx fn PG G tn i s =
+   ptr_safe_step F D lo fuel ctx clip PG G tn i s` by
+    (qpat_x_assum `ptr_safe_step F _ _ _ _ clip _ _ _ _ _` kall_tac >>
      asm_rewrite_tac[ptrSafeRunTheory.ptr_safe_step_def,
        ptrSafeRunTheory.ptr_inst_ok_def, ptrDisciplineTheory.access_ok_def,
        ptrDisciplineTheory.taint_ok_def]) >>
-  `ptr_safe_step D lo fuel ctx fn PG G tn i s` by metis_tac[] >>
+  `ptr_safe_step F D lo fuel ctx fn PG G tn i s` by metis_tac[] >>
   (SUBGOAL_THEN
     ``MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\ decode_abort_prefix_at bb s \/
        mem_safe_step fuel ctx i s`` assume_tac
@@ -179,7 +179,7 @@ QED
    return to the continuation after visiting another block. *)
 Theorem bulk_clipped_suffix[local]:
   !code pre post s G tn.
-    gas_origin_ptr_path (D,lo,explicit,ctx,clip,PG) (s,G,tn) [] (OK t,H,u) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,clip,PG) (s,G,tn) [] (OK t,H,u) /\
     clip.fn_name = fn.fn_name /\
     lookup_block s.vs_current_bb clip.fn_blocks = SOME bc /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -188,7 +188,7 @@ Theorem bulk_clipped_suffix[local]:
     s.vs_inst_idx = LENGTH pre /\ t.vs_inst_idx = LENGTH (pre ++ code) /\
     EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
       i.inst_opcode <> RETURNDATACOPY /\ i.inst_opcode <> REVERT) code ==>
-    gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,H,u) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,H,u) /\
     (!x. EVERY (\i. ~MEM x i.inst_outputs) code ==>
       FLOOKUP H x = FLOOKUP G x /\ FLOOKUP u.t_var x = FLOOKUP tn.t_var x)
 Proof
@@ -205,13 +205,13 @@ Proof
       rich_listTheory.EL_APPEND2] >>
   drule bulk_origin_path_ok_cases >> strip_tac
   >- (gvs[] >> decide_tac) >>
-  rename1 `gas_origin_ptr_edge _ (s,G,tn) [] (OK s1,G1,tn1)` >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK s1,G1,tn1)` by
+  rename1 `gas_origin_ptr_edge F _ (s,G,tn) [] (OK s1,G1,tn1)` >>
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK s1,G1,tn1)` by
     (irule bulk_origin_edge_install >> gvs[APPEND_ASSOC] >> metis_tac[]) >>
   `s1.vs_current_bb = s.vs_current_bb /\ s1.vs_inst_idx = SUC s.vs_inst_idx /\
    (!x. ~MEM x i.inst_outputs ==>
       FLOOKUP G1 x = FLOOKUP G x /\ FLOOKUP tn1.t_var x = FLOOKUP tn.t_var x)` by
-    (qpat_x_assum `gas_origin_ptr_edge (_,_,_,_,fn,_) _ _ _` kall_tac >>
+    (qpat_x_assum `gas_origin_ptr_edge F (_,_,_,_,fn,_) _ _ _` kall_tac >>
      drule_all bulk_origin_edge_step >>
      strip_tac >> gvs[decoderGhostFramePtrTheory.step_prov_other_output,
        ptrDisciplineTheory.step_taint_def,ptrTaintCleanTheory.set_var_taint_lookup]) >>
@@ -257,7 +257,7 @@ Theorem bulk_origin_exact_frame[local]:
     u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
     (!x. not_fresh_at st x ==> FLOOKUP H x = FLOOKUP G x /\
       FLOOKUP u.t_var x = FLOOKUP tn.t_var x) /\
-    (!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH last.cs_current_insts),H,u))
 Proof
   strip_tac >>
@@ -281,7 +281,7 @@ Proof
   drule_all (Q.INST [`func` |-> `clip`] calldata_bulk_decoder_endpoint_ptr_uniform_origin) >>
   disch_then (qspec_then `PG` strip_assume_tac) >>
   qexistsl [`H`,`u`] >> simp[] >>
-  `!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG) (s,G,tn) []
+  `!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH last.cs_current_insts),H,u) /\
     !x. not_fresh_at st x ==> FLOOKUP H x = FLOOKUP G x /\
              FLOOKUP u.t_var x = FLOOKUP tn.t_var x` by
@@ -291,7 +291,7 @@ Proof
         (emitted_insts st last)` by
        (gvs[EVERY_MEM, abiDecoderVarSequenceTheory.abi_decoder_reentry_opcode_def] >>
         rpt strip_tac >> res_tac >> gvs[]) >>
-     `gas_origin_ptr_path (D,lower,explicit,ctx,clip,PG) (s,G,tn) []
+     `gas_origin_ptr_path F (D,lower,explicit,ctx,clip,PG) (s,G,tn) []
        (OK (t with vs_inst_idx := LENGTH last.cs_current_insts),H,u)` by simp[] >>
      mp_tac (Q.INST [`lo` |-> `lower`,
        `t` |-> `t with vs_inst_idx := LENGTH last.cs_current_insts`]
@@ -300,7 +300,7 @@ Proof
      (impl_tac >- asm_simp_tac bool_ss [venomStateTheory.venom_state_accfupds, combinTheory.K_THM]) >>
      strip_tac >> simp[] >> rpt strip_tac >>
      drule_all bulk_old_outputs >> metis_tac[]) >>
-  qpat_x_assum `!D explicit. gas_origin_ptr_path (_,_,_,_,fn,_) _ [] _ /\ _` mp_tac >>
+  qpat_x_assum `!D explicit. gas_origin_ptr_path F (_,_,_,_,fn,_) _ [] _ /\ _` mp_tac >>
   simp[] >> metis_tac[]
 QED
 
@@ -364,7 +364,7 @@ Proof
   `t.vs_initial_fmp = initial.vs_initial_fmp /\
    t.vs_alloca_next + pending_alloca_size fn t <=
      initial.vs_alloca_next + pending_alloca_size fn initial` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (initial,G,tn) [] (OK _,H,u)`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (initial,G,tn) [] (OK _,H,u)`
        (qspecl_then [`ARB`,`{}`] assume_tac) >>
      drule_all decoder_origin_path_allocation_frame >>
      simp[NoAsms, exprLoweringPropsTheory.pending_alloca_size_def]) >>

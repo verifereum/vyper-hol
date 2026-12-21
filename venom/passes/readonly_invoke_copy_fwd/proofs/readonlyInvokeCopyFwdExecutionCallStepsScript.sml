@@ -18,7 +18,7 @@ Theorem ricf_execution_invoke_next:
     stk PG G tn fn inst s t /\
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
   EVERY ricf_full_alloca_copies C.ctx_functions /\ EVERY ricf_src_alloca C.ctx_functions /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline lo C vs /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline F lo C vs /\
   mem_inv (\ctx fn inst s. s.vs_alloca_next < 2 ** 254) C vs /\
   ricf_zero_site_frame_ok PG G s t /\
   (!f. MEM f C.ctx_functions ==>
@@ -53,7 +53,7 @@ Proof
   `active_inst fn inst s` by
     (simp[active_inst_def] >> qexists_tac `bb` >>
      fs[get_instruction_def] >> metis_tac[lookup_block_MEM, lookup_block_label]) >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_point_def, ricf_execution_invariant_def,
        ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
@@ -98,7 +98,7 @@ Theorem ricf_execution_invoke_terminal_result:
     stk PG G tn fn inst s t /\
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
   EVERY ricf_full_alloca_copies C.ctx_functions /\ EVERY ricf_src_alloca C.ctx_functions /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline lo C vs /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline F lo C vs /\
   mem_inv (\ctx fn inst s. s.vs_alloca_next < 2 ** 254) C vs /\
   ricf_zero_site_frame_ok PG G s t /\
   (!f. MEM f C.ctx_functions ==>
@@ -130,7 +130,7 @@ Proof
   `active_inst fn inst s` by
     (simp[active_inst_def] >> qexists_tac `bb` >>
      fs[get_instruction_def] >> metis_tac[lookup_block_MEM, lookup_block_label]) >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_point_def, ricf_execution_invariant_def,
        ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>

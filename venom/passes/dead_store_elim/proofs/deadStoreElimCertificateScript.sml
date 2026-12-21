@@ -155,9 +155,7 @@ Proof
   `!vs d e i. d.dfg_defs = e.dfg_defs ==>
      (dfg_add_defs d vs i).dfg_defs =
      (dfg_add_defs e vs i).dfg_defs` by
-    (Induct >> simp[dfgDefsTheory.dfg_add_defs_def] >> rpt strip_tac >>
-     Cases_on `h IN FDOM d.dfg_defs` >> gvs[] >>
-     first_x_assum irule >> simp[]) >>
+    (Induct >> simp[dfgDefsTheory.dfg_add_defs_def]) >>
   `!is d e.
      d.dfg_defs = e.dfg_defs /\
      (!i. MEM i is /\ i.inst_id IN ids ==> i.inst_outputs = []) ==>
@@ -166,7 +164,7 @@ Proof
     (Induct >> simp[dfgDefsTheory.dfg_build_insts_rev_def] >> rpt strip_tac >>
      first_x_assum irule >> conj_tac
      >- metis_tac[] >>
-     simp[dfgDefsTheory.dfg_add_inst_def, dse_inst_def] >> IF_CASES_TAC
+     simp[dfgDefsTheory.dfg_set_inst_by_id_def, dse_inst_def] >> IF_CASES_TAC
      >- (`h.inst_outputs = []` by metis_tac[] >>
          simp[mk_nop_inst_def, dfgDefsTheory.dfg_add_defs_def]) >>
      metis_tac[]) >>
@@ -302,6 +300,11 @@ Resume dse_decorated_block[continue]:
   `alloca_inv s /\ bp_ptr_sound (bp_analyze (cfg_analyze fn) fn) s /\
    bp_accesses_in_own_alloca (bp_analyze (cfg_analyze fn) fn) inst s` by
     fs[dse_occ_safe_def] >>
+  Q.SUBGOAL_THEN `(bp_ptr_sound (bp_analyze (cfg_analyze fn) fn) s /\ bp_accesses_in_own_alloca (bp_analyze (cfg_analyze fn) fn) inst s) \/
+   (sp <> AddrSp_Memory /\
+    (!v rest. inst.inst_opcode IN {SLOAD; TLOAD; SSTORE; TSTORE} /\
+       inst.inst_operands = Var v::rest ==> bp_get_ptrs (bp_analyze (cfg_analyze fn) fn) v = []))` assume_tac
+  >- metis_tac[] >>
   drule_all dse_nonterminator_step >> strip_tac >>
   `s1.vs_current_bb = s.vs_current_bb` by
     metis_tac[step_preserves_control_flow] >>

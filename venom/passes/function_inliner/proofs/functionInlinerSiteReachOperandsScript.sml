@@ -20,7 +20,7 @@ Theorem inl_reach_aligned_source:
   inliner_guarded_site_inv D C vs ist /\
   inl_reach_aligned vs C C' lo D site s t w ==>
   inliner_shape_ok C /\ (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
-  frame_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint
+  frame_reachable F vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint
     s.rc_fn s.rc_inst s.rc_state
 Proof
   strip_tac >>
@@ -31,7 +31,7 @@ QED
 
 Theorem aligned_source_cursor[local]:
   inliner_shape_ok C /\ o1_run_state_ok vs /\
-  frame_reachable vs C stk PG G tn fn i s ==>
+  frame_reachable F vs C stk PG G tn fn i s ==>
   MEM fn (reachable_ctx C).ctx_functions /\ wf_function fn /\ i.inst_opcode <> PHI /\
   (!v. MEM (Var v) i.inst_operands ==> v IN FDOM s.vs_vars)
 Proof
@@ -128,7 +128,7 @@ Proof
   simp[clone_instruction_def] >> strip_tac >>
   `label_positions_ok i` by
     (fs[inliner_shape_ok_def, LET_THM, EVERY_MEM] >>
-     qpat_assum `!fn. MEM fn (reachable_ctx C).ctx_functions ==> canonical_param_prefix fn /\ _`
+     qpat_assum `!fn. MEM fn (reachable_ctx C).ctx_functions ==> param_layout_ok fn /\ _`
        (qspec_then `fn` mp_tac) >> simp[] >> metis_tac[]) >>
   qpat_x_assum `label_positions_ok i` mp_tac >>
   simp[label_positions_ok_def, inl_map_operand_def] >>
@@ -315,7 +315,7 @@ Proof
   simp[LET_THM] >> strip_tac >>
   gvs[inl_reach_aligned_def, inl_reach_guarded_def, inl_reach_active_def,
       inl_site_boundary_def, inl_reach_shared_taint_def] >>
-  `frame_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint s.rc_fn s.rc_inst s.rc_state` by
+  `frame_reachable F vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint s.rc_fn s.rc_inst s.rc_state` by
     metis_tac[occ_frame_reachable_projection] >>
   drule_all aligned_source_cursor >> strip_tac >>
   `aligned_inst_fields w.rw_frame.if_var s.rc_inst t.rc_inst` by

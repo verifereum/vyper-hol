@@ -52,6 +52,7 @@ Theorem for_array_snapshot_loop_prefix:
   eval_operand len_op tL = SOME (n2w (LENGTH vs)) /\ op_taint tnL len_op = {} /\
   op_prov GL len_op = NONE /\ ~tL.vs_halted /\ tL.vs_current_bb = saL.cs_current_bb /\
   tL.vs_inst_idx = LENGTH saL.cs_current_insts /\
+  ghost_sites_placed ctx GL tL /\
   alloca_history func tL /\ (ctx_has_dalloca ctx ==> allocas_below_fmp tL) /\ allocas_from lo tL /\
   s0.vs_alloca_next <= tL.vs_alloca_next /\ alloca_frame c es0 sa0 s0 c em tL /\
   (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP tL.vs_allocas aid = SOME b) /\
@@ -97,7 +98,7 @@ Proof
   conj_tac >-
     (gen_tac >> strip_tac >>
      qpat_assum `!H. valid_horizon cx st0 H em.storage_trace ==>
-        gas_origin_ptr_path _ (tL,GL,tnL) [] (OK s,G,tn) /\ _`
+        gas_origin_ptr_path F _ (tL,GL,tnL) [] (OK s,G,tn) /\ _`
        (qspec_then `H` (drule_then (ACCEPT_TAC o CONJUNCT1)))) >>
   irule eval_for_rounds_prefix >>
   conj_tac >-
@@ -119,7 +120,7 @@ Proof
   conj_tac >-
     (gen_tac >> strip_tac >>
      qpat_assum `!H. valid_horizon cx st0 H em.storage_trace ==>
-        gas_origin_ptr_path _ (tL,GL,tnL) [] (OK s,G,tn) /\ _`
+        gas_origin_ptr_path F _ (tL,GL,tnL) [] (OK s,G,tn) /\ _`
        (qspec_then `H` (drule_then (ACCEPT_TAC o CONJUNCT2)))) >>
   first_assum ACCEPT_TAC
 QED

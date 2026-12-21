@@ -22,11 +22,11 @@ val dload_joint_tracked_scalar_next_header = ``
   ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
   dead_wf D /\ o1_ctx_shape C /\ o1_run_state_ok vs /\
   o1_src_inv D C vs /\ callee_first names C.ctx_functions /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   (?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
-    frame_reachable vs C cs PG G tn f i s /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
+    frame_reachable F vs C cs PG G tn f i s /\
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
     ~decode_stop G tn f s /\
     dload_boundary_core fl lo fs
       (set (fn_ir_vars f) DIFF {v | retpc_var f v})
@@ -69,8 +69,8 @@ val dload_joint_tracked_scalar_next_header = ``
   step_inst fuel C' j t = OK t1 /\
   active_inst g next (t1 with vs_inst_idx := SUC t.vs_inst_idx) ==>
   ?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
-    frame_reachable vs C cs PG G tn f i s /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
+    frame_reachable F vs C cs PG G tn f i s /\
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
     dload_boundary_core fl lo fs
       (set (fn_ir_vars f) DIFF {v | retpc_var f v})
       (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
@@ -155,12 +155,12 @@ Proof
     s1 = s with vs_vars := s1.vs_vars /\
     t1 = t0 with vs_vars := t1.vs_vars` by suspend "semantic" >>
   drule_all dload_singleton_reachable_next >> strip_tac >>
-  qpat_x_assum `_ /\ _ ==> frame_reachable_while _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `_ /\ _ ==> frame_reachable_while F _ _ _ _ _ _ _ _ _ _` mp_tac >>
   impl_tac >- asm_rewrite_tac[] >> strip_tac >>
   qpat_x_assum `dload_boundary_core _ _ _ _ _ _ _ G _ _ _ _ _ _ _` kall_tac >>
   drule_at (Pat `dload_boundary_core`) dload_normal_unchanged_successor >>
-  disch_then (drule_at (Pat `frame_reachable`)) >>
-  disch_then (drule_at (Pat `frame_reachable_while`)) >>
+  disch_then (drule_at (Pat `frame_reachable F`)) >>
+  disch_then (drule_at (Pat `frame_reachable_while F`)) >>
   disch_then (drule_at (Pat `dload_control_match`)) >>
   disch_then (qspecl_then [`t0`,`s`,`next`,`P`,`C'`] mp_tac) >>
   simp[EVERY_MEM, EL] >>
@@ -212,9 +212,9 @@ QED
 Finalise dload_joint_tracked_scalar_next_static
 
 Theorem dload_joint_tracked_scalar_next:
-  ^dload_joint_tracked_scalar_next_header
+  ^(rhs (concl (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)
+    dload_joint_tracked_scalar_next_header)))
 Proof
-  CONV_TAC (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)) >>
   disch_tac >> match_mp_tac dload_joint_tracked_scalar_next_static >>
   rule_assum_tac (REWRITE_RULE [o1_run_state_ok_def]) >>
   asm_simp_tac bool_ss []

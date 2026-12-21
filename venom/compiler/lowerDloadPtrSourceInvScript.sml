@@ -5,7 +5,7 @@ Ancestors
 
 Theorem mem_inv_frame_reachable:
   o1_ctx_shape ctx /\ mem_inv M ctx vs /\
-  frame_reachable vs ctx stk PG G tn fn inst s ==> M ctx fn inst s
+  frame_reachable F vs ctx stk PG G tn fn inst s ==> M ctx fn inst s
 Proof
   strip_tac >> drule_all frame_reachable_raw >>
   fs[mem_inv_raw_reachable]
@@ -13,7 +13,7 @@ QED
 
 Theorem o1_src_frame_raw_mem_ok:
   o1_ctx_shape C /\ o1_src_inv D C vs /\
-  frame_reachable vs C stk PG G tn fn inst s ==> raw_mem_ok C fn inst s
+  frame_reachable F vs C stk PG G tn fn inst s ==> raw_mem_ok C fn inst s
 Proof
   strip_tac >> irule mem_inv_frame_reachable >>
   fs[o1_src_inv_def] >> metis_tac[]
@@ -21,7 +21,7 @@ QED
 
 Theorem o1_src_frame_dload_offset_ok:
   o1_ctx_shape C /\ o1_src_inv D C vs /\
-  frame_reachable vs C stk PG G tn fn inst s ==> dload_offset_ok C fn inst s
+  frame_reachable F vs C stk PG G tn fn inst s ==> dload_offset_ok C fn inst s
 Proof
   strip_tac >> irule mem_inv_frame_reachable >>
   fs[o1_src_inv_def] >> metis_tac[]
@@ -29,7 +29,7 @@ QED
 
 Theorem o1_src_frame_dload_headroom_ok:
   o1_ctx_shape C /\ o1_src_inv D C vs /\
-  frame_reachable vs C stk PG G tn fn inst s ==> dload_headroom_ok C fn inst s
+  frame_reachable F vs C stk PG G tn fn inst s ==> dload_headroom_ok C fn inst s
 Proof
   strip_tac >> irule mem_inv_frame_reachable >>
   fs[o1_src_inv_def] >> metis_tac[]
@@ -37,7 +37,7 @@ QED
 
 Theorem o1_src_frame_code_layout_valid_static:
   o1_ctx_shape C /\ o1_src_inv D C vs /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
-  frame_reachable vs C cs PG G tn f i s ==> code_layout_valid s
+  frame_reachable F vs C cs PG G tn f i s ==> code_layout_valid s
 Proof
   strip_tac >>
   `raw_reachable vs C f i s` by metis_tac[frame_reachable_raw] >>
@@ -54,7 +54,7 @@ QED
 
 Theorem o1_src_frame_code_layout_valid:
   o1_ctx_shape C /\ o1_src_inv D C vs /\ o1_run_state_ok vs /\
-  frame_reachable vs C cs PG G tn f i s ==> code_layout_valid s
+  frame_reachable F vs C cs PG G tn f i s ==> code_layout_valid s
 Proof
   simp[o1_run_state_ok_def] >> metis_tac[o1_src_frame_code_layout_valid_static]
 QED

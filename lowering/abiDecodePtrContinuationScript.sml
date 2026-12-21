@@ -30,12 +30,12 @@ Theorem abi_decode_compile_continue_abort_ptr:
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   t.vs_inst_idx = LENGTH sb.cs_current_insts /\
   run_inst_seq (emitted_insts sa sb) s = OK (t with vs_inst_idx := s.vs_inst_idx) /\
-  inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G1 tn1 /\
+  inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G1 tn1 /\
   run_inst_seq (emitted_insts sb sc) t = Abort a u /\
-  inst_seq_ptr D 0 ctx fn PG G1 tn1 (emitted_insts sb sc) t G2 tn2 ==>
+  inst_seq_ptr F D 0 ctx fn PG G1 tn1 (emitted_insts sb sc) t G2 tn2 ==>
   run_inst_seq (emitted_insts sa sc) s =
     Abort a (u with vs_inst_idx := s.vs_inst_idx) /\
-  inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sc) s G2 tn2
+  inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sc) s G2 tn2
 Proof
   strip_tac >>
   `emitted_insts sa sc = emitted_insts sa sb ++ emitted_insts sb sc` by
@@ -57,9 +57,9 @@ Theorem abi_decode_compile_abort_suffix_ptr:
   sc.cs_current_insts = sb.cs_current_insts ++ emitted_insts sb sc /\
   EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa sb) /\
   run_inst_seq (emitted_insts sa sb) s = Abort a t /\
-  inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G1 tn1 ==>
+  inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G1 tn1 ==>
   run_inst_seq (emitted_insts sa sc) s = Abort a t /\
-  inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sc) s G1 tn1
+  inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sc) s G1 tn1
 Proof
   strip_tac >>
   `emitted_insts sa sc = emitted_insts sa sb ++ emitted_insts sb sc` by

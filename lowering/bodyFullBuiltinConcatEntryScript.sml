@@ -34,6 +34,7 @@ Theorem concat_loop_initial_entry:
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
+  ghost_sites_placed ctx G0 s0 /\
   (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s0 /\
@@ -45,7 +46,7 @@ Theorem concat_loop_initial_entry:
   ?s4 s5 shadow_s4 shadow_s5 t4 G4 tn4 dp ov ow binst B bsz oinst buf bv fo s6 u' tvr.
     concat_loop_ready args 0 0 DF lo d ctx shadow_ctx PG mods exps tops func shadow_func cenv cx env
       st0 es s4 s5 shadow_s4 shadow_s5 t4 G4 tn4 dp ov ow binst B bsz oinst /\
-    (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (s0,G0,tn0) [] (OK t4,G4,tn4)) /\
     2 <= LENGTH args /\
     SUM (MAP bytelike_type_bound (MAP expr_type args)) <= n /\
@@ -343,7 +344,7 @@ Resume concat_loop_initial_entry[ready]:
        qpat_assum `MEM func ctx.ctx_functions`
          (ACCEPT_TAC o MATCH_MP bodyFullIfExpReachTheory.body_inv_no_phi_mods o CONJ inv))) >>
   `!fn inst z. frag_reachable ctx func t4 fn inst z ==> dalloca_fmp_headroom inst z` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK t4,G4,tn4)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (s0,G0,tn0) [] (OK t4,G4,tn4)`
        (qspec_then `DF (storage_trace_horizon es.storage_trace)` (fn path =>
        qpat_assum `!bb. MEM bb func.fn_blocks ==> _` (fn no_phi =>
        qpat_assum `!fn inst z. frag_reachable ctx func s0 fn inst z ==> _` (fn safe =>
@@ -360,6 +361,7 @@ Resume concat_loop_initial_entry[ready]:
   `emit_void MSTORE [Var bv;fo] s6 = (u',sb)` by
     (qpat_assum `emit_void MSTORE [buf.buf_operand;fo] s6 = (u',sb)` mp_tac >>
      qpat_assum `buf.buf_operand = Var bv` (fn th => simp[NoAsms,th])) >>
+  `ghost_sites_placed ctx G4 t4` by res_tac >>
   qexistsl [`s4`,`s5`,`shadow_s4`,`shadow_s5`,`t4`,`G4`,`tn4`,`dp`,`ov`,`ow`,
     `binst`,`B`,`bsz`,`oinst`,`buf`,`bv`,`fo`,`s6`,`u'`,`tvr`] >>
   conj_tac

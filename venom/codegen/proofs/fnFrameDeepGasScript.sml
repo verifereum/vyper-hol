@@ -147,10 +147,9 @@ Finalise gas_plan_local_sim_numeric[local]
 
 (* gas_inst_frame_sim_owned with any-depth ownership, generated_plan_state_wf_marked and an
    address bound on spill and restore offsets. *)
-Theorem gas_inst_frame_sim_owned_deep_exact_reloc:
+Theorem gas_inst_frame_sim_owned_deep_exact_at:
   !fuel ctx cp lo o2pc prog liveness dfg cfg fn inst next_liveness
    is_halting next_is_term bb_label base ps vs as ops ps' r ra rest mem0.
-    o2pc = build_offset_to_pc prog /\
     inst.inst_opcode <> INVOKE /\ inst.inst_opcode = GAS /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     source_memory_reads_disjoint cp inst vs /\
@@ -257,79 +256,47 @@ Proof
   metis_tac[]
 QED
 
-Theorem gas_inst_frame_sim_owned_deep_exact:
+Theorem gas_inst_frame_sim_owned_deep_exact_reloc:
   !fuel ctx cp lo o2pc prog liveness dfg cfg fn inst next_liveness
    is_halting next_is_term bb_label base ps vs as ops ps' r ra rest mem0.
-    lo = SND (compute_label_offsets prog) /\
     o2pc = build_offset_to_pc prog /\
-    inst.inst_opcode <> INVOKE /\
-    inst.inst_opcode = GAS /\
-    (* inst_wf doesn't fix the operand count of the read-only opcodes. *)
+    inst.inst_opcode <> INVOKE /\ inst.inst_opcode = GAS /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
-    (* The context-level memory obligations (codegen_memory_obligations). *)
     source_memory_reads_disjoint cp inst vs /\
     context_source_memory_writes_disjoint cp inst vs /\
-    (* Return-PC variables are only copied (unit_shape_ok's fn_shape_ok). *)
     opaque_use_ok fn /\ retpc_shape_ok fn /\
     ~is_param_opcode inst.inst_opcode /\
-    (* The invariant's region clause for the output planner state. *)
     MEM r cp.cp_regions /\ r.sr_fn_name = fn.fn_name /\
     r.sr_spill_base <= ps'.ps_alloc.sa_spill_base /\
     ps'.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-    generated_plan_state_wf_marked base ps /\
-    codegen_ready_fn fn /\
-    MEM inst (fn_insts fn) /\
-    ~is_terminator inst.inst_opcode /\
-    (* Dischargeable at block level from codegen_ready_fn + MEM bb/inst *)
-    inst_wf inst /\
-    (* The EVM has LOG0 to LOG4 only; inst_wf allows larger topic counts. *)
+    generated_plan_state_wf_marked base ps /\ codegen_ready_fn fn /\
+    MEM inst (fn_insts fn) /\ ~is_terminator inst.inst_opcode /\ inst_wf inst /\
     (inst.inst_opcode = LOG ==>
      ?tc rest. inst.inst_operands = Lit tc :: rest /\ w2n tc <= 4) /\
-    (* ASSERT's failure branch pushes the shared revert label. *)
     (inst.inst_opcode = ASSERT ==> IS_SOME (FLOOKUP lo "revert")) /\
-    (* EVM compatibility: DUP depth limit. Dischargeable from evm_compatible
-       (LOG tc <= 4, INVOKE args bounded by fn arity). Pipeline obligation. *)
     LENGTH (compute_operands inst) <= 16 /\
-    (* Stack depth after input emission >= operand count.
-       Dischargeable from plan_state invariant (stack tracks emitted inputs). *)
     LENGTH (compute_operands inst) <=
       LENGTH (SND (emit_input_plan inst.inst_opcode
         (compute_operands inst) next_liveness ps)).ps_stack /\
-    (* Every variable input must be owned by the planner: each is either
-       on the stack at any depth or available from the spill map.
-       generated_plan_state_wf_marked is structural and does not imply ownership. *)
     (!op. MEM op (compute_operands inst) /\ is_var_operand op ==>
       IS_SOME (stack_get_depth op ps.ps_stack) \/
       IS_SOME (FLOOKUP ps.ps_spilled op)) /\
-    (* Label resolution: all label operands in label_offsets.
-       Pipeline obligation from compute_label_offsets over full program. *)
-    (!l. MEM (Label l) (compute_operands inst) ==>
-         IS_SOME (FLOOKUP lo l)) /\
-    (* Labels defined in the instruction's own code resolve to their own
-       positions (labels are unique in prog). *)
+    (!l. MEM (Label l) (compute_operands inst) ==> IS_SOME (FLOOKUP lo l)) /\
     (!lbl i. i < LENGTH (execute_plan cp.cp_initial_fmp ops) /\
              EL i (execute_plan cp.cp_initial_fmp ops) = AsmLabel lbl ==>
              ?off. FLOOKUP lo lbl = SOME off /\ off < dimword (:256) /\
                    FLOOKUP o2pc off = SOME (as.as_pc + i)) /\
-    (* Cross-layer operand evaluation agreement.  In particular, Label
-       operands must agree between vs_labels and generated label offsets. *)
     (!op. MEM op (compute_operands inst) ==>
           eval_operand op (frame_view fn ra vs) =
           operand_val (frame_view fn ra vs) lo op) /\
     EVERY (\op. op <> dead_stack_marker /\
       !at. operand_equiv dfg op at ==> at <> dead_stack_marker)
       (compute_operands inst) /\
-    (* SSA freshness: output variables not yet in plan state.
-       Dischargeable from ssa_form + plan_state invariant
-       (plan tracks defined vars, SSA ensures no redefinition). *)
     EVERY (\op. EVERY (\out. case op of Var x => x <> out | _ => T)
                       inst.inst_outputs) ps.ps_stack /\
     (!op. op IN FDOM ps.ps_spilled ==>
           EVERY (\out. case op of Var x => x <> out | _ => T)
                 inst.inst_outputs) /\
-    (* PHI soundness: stack-found phi var evaluates to resolved phi value.
-       Dischargeable from block entry invariant: predecessor placed the
-       resolved PHI value at the expected stack position. *)
     (!dist prev val_op.
        inst.inst_opcode = PHI /\
        stack_get_phi_depth (FILTER is_var_operand inst.inst_operands)
@@ -338,15 +305,11 @@ Theorem gas_inst_frame_sim_owned_deep_exact:
        resolve_phi prev inst.inst_operands = SOME val_op ==>
        operand_val (frame_view fn ra vs) lo (stack_peek dist ps.ps_stack) =
          eval_operand val_op (frame_view fn ra vs)) /\
-    (* Spill well-formedness for prefix ops.
-       Dischargeable: provable from generate_inst_plan output
-       (plan generator produces spill-well-formed prefixes). *)
     EVERY (\s. case s of SOSpill off => off < dimword(:256)
       | SORestore off => off < dimword(:256) | _ => T) ops /\
     fn_frame_inv ctx cp lo fn ra rest mem0 ps vs as /\
     generate_inst_plan liveness dfg cfg fn inst
-      next_liveness is_halting next_is_term bb_label ps =
-      SOME (ops, ps') /\
+      next_liveness is_halting next_is_term bb_label ps = SOME (ops, ps') /\
     asm_block_at prog as.as_pc (execute_plan cp.cp_initial_fmp ops) ==>
     !vs'. step_inst fuel ctx inst vs = OK vs' /\
           context_spill_step_safe cp vs vs' ==>
@@ -357,15 +320,19 @@ Theorem gas_inst_frame_sim_owned_deep_exact:
         create_safe_prefix lo o2pc prog (LENGTH (execute_plan cp.cp_initial_fmp ops)) as
 Proof
   rpt gen_tac >> strip_tac >>
-  match_mp_tac gas_inst_frame_sim_owned_deep_exact_reloc >>
-  rpt (goal_assum (drule_at Any)) >> simp[]
+  rename1 `MEM r cplan.cp_regions` >>
+  rename1 `generated_plan_state_wf_marked base_off _` >>
+  qspecl_then [`fuel`, `ctx`, `cplan`, `lo`, `o2pc`, `prog`,
+    `liveness`, `dfg`, `cfg`, `fn`, `inst`, `next_liveness`, `is_halting`,
+    `next_is_term`, `bb_label`, `base_off`, `ps`, `vs`, `as`, `ops`, `ps'`,
+    `r`, `ra`, `rest`, `mem0`] mp_tac gas_inst_frame_sim_owned_deep_exact_at >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]
 QED
 
 (* Arbitrary-map existential-count interface. *)
 Theorem gas_inst_frame_sim_owned_deep_reloc:
   !fuel ctx cp lo o2pc prog liveness dfg cfg fn inst next_liveness
    is_halting next_is_term bb_label base ps vs as ops ps' r ra rest mem0.
-    o2pc = build_offset_to_pc prog /\
     inst.inst_opcode <> INVOKE /\ inst.inst_opcode = GAS /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     source_memory_reads_disjoint cp inst vs /\
@@ -426,7 +393,7 @@ Theorem gas_inst_frame_sim_owned_deep_reloc:
         create_safe_prefix lo o2pc prog n as
 Proof
   rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
-  drule_all gas_inst_frame_sim_owned_deep_exact_reloc >> strip_tac >> metis_tac[]
+  drule_all gas_inst_frame_sim_owned_deep_exact_at >> strip_tac >> metis_tac[]
 QED
 
 (* Existential-count interface retained for existing clients. *)

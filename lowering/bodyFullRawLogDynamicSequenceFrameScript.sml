@@ -33,7 +33,7 @@ QED
 Theorem raw_log_dynamic_prepare_memory_taint:
   emit_op MLOAD [data_op] sm = (len_op,s1) /\
   emit_op ADD [data_op;Lit 32w] s1 = (ptr_op,s2) /\
-  inst_seq_ptr D lo ctx func PG G tn (emitted_insts sm s2) s G1 tn1 ==>
+  inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sm s2) s G1 tn1 ==>
   tn1.t_mem = tn.t_mem
 Proof
   strip_tac >>

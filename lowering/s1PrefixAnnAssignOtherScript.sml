@@ -25,8 +25,8 @@ Theorem annassign_other_typed_prefix_execution:
   ~(has_length_word typ /\ is_empty_value_expr e) /\
   (!sa ce r ty. declare_local cenv id typ sa = (ce,r) ==>
     body_inv tops ctx ce cx /\ expr_body_pre ce cx env e es /\
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es /\
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es) /\
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es /\
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es) /\
   (!sa ce r ty. declare_local cenv id typ sa = (ce,r) ==>
     body_inv tops ctx ce cx /\ expr_body_pre ce cx env e es /\
     expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es /\
@@ -67,6 +67,8 @@ Resume annassign_other_typed_prefix_execution[allocation]:
     drule_all annassign_full_alloc_entry >>
     disch_then (qspecl_then [`PG`,`gas_explicit_sites ctx shadow_ctx`]
       (qx_choosel_then [`w`,`entry`,`Ga`,`tna`] strip_assume_tac)) >>
+    qpat_assum `ghost_sites_placed ctx G0 s0 ==> ghost_sites_placed ctx Ga entry`
+      (drule_then assume_tac) >>
     qpat_x_assum `if _ then _ else _` mp_tac >> asm_rewrite_tac[] >>
     disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
     qpat_x_assum `!sa ce r ty. declare_local cenv id typ sa = (ce,r) ==> _`
@@ -75,7 +77,7 @@ Resume annassign_other_typed_prefix_execution[allocation]:
       (drule_at (Pat `body_inv tops ctx cenv cx`) body_inv_no_phi >>
        disch_then (qspec_then `func` mp_tac) >> simp[]) >>
     `!fn inst z. frag_reachable ctx func entry fn inst z ==> dalloca_fmp_headroom inst z` by
-      (qpat_assum `!D. gas_origin_ptr_path _ _ [] (OK entry,Ga,tna)`
+      (qpat_assum `!D. gas_origin_ptr_path F _ _ [] (OK entry,Ga,tna)`
          (qspec_then `ARB` (mp_tac o MATCH_MP
            (REWRITE_RULE [GSYM AND_IMP_INTRO] gas_origin_ptr_path_dalloca_fmp_headroom))) >>
        asm_rewrite_tac[]) >>

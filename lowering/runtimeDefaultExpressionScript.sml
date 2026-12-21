@@ -52,7 +52,7 @@ Theorem runtime_default_expr_full:
   expr_body_pre ce cx env e es /\
   expr_sim_full_hypotheses (DF,lo,d,ctx,shadow_ctx,PG,fn,shadow_fn)
     ce cx ty e es (st0,sa,sb,shadow_sa,shadow_sb,op,s0,G0,tn0) ==>
-  gas_outcome_full
+  gas_outcome_full F
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,fn,PG)
     (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
     (\H res ee G tn t.
@@ -65,13 +65,13 @@ Theorem runtime_default_expr_full:
 Proof
   strip_tac >>
   `body_expr_full_ok cx e` by metis_tac[runtime_constant_expr_body_full_ok] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,fn,shadow_fn) ce cx ty e es` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,fn,shadow_fn) ce cx ty e es` by
     (drule_all body_expr_full_ok_simulations >> simp[]) >>
   `ce.ce_modules = [(NONE,cx_tops cx)]` by
     metis_tac[bodySimTheory.body_inv_contract,
               bodyInvCodePropsTheory.contract_inv_cenv_modules,
               bodyInvCodePropsTheory.body_inv_main_code] >>
-  qpat_assum `expr_sim_full _ _ _ _ _ _`
+  qpat_assum `expr_sim_full F _ _ _ _ _ _`
     (mp_tac o ONCE_REWRITE_RULE[expr_sim_full_via_bundle]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,
     `op`,`s0`,`G0`,`tn0`] mp_tac) >>

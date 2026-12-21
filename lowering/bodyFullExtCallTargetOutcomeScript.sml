@@ -56,6 +56,7 @@ Theorem extcall_request_head_halt_outcome_kept:
   (!H. dead_lo_ok H (DF H) lo cenv cx) /\
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  ghost_sites_placed ctx G0 s0 /\
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s0 /\
@@ -63,7 +64,7 @@ Theorem extcall_request_head_halt_outcome_kept:
     ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
   ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
   s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  gas_outcome_full_mods
+  gas_outcome_full_mods F
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (eval_exprs cx [addr]) (es,s0,G0,tn0)
     (\H res ee G tn t. ?v target aw.
@@ -76,6 +77,7 @@ Theorem extcall_request_head_halt_outcome_kept:
       return_buf_frame d cenv sb t /\
       t.vs_current_bb = sb.cs_current_bb /\
       t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+      ghost_sites_placed ctx G t /\
       alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
@@ -93,7 +95,7 @@ Proof
     (qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel H _ _ _ _ _ _ /\ _`
        (qspec_then `storage_trace_horizon es.storage_trace` (drule_then strip_assume_tac)) >>
      drule_then ACCEPT_TAC stmt_state_rel_allocas_below_fmp) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx (BaseT AddressT) addr es` by
     (irule bop_operand_sim_full_mods >>
      qpat_assum `contract_inv _ _ _ _ _` (irule_at Any) >>
@@ -101,14 +103,14 @@ Proof
      simp[GSYM CONJ_ASSOC, SimpLHS, bodyFullPredsModsTheory.body_exprs_full_ok_mods_def] >>
      metis_tac[bodyFullPredsModsTheory.body_exprs_full_ok_mods_def]) >>
   drule_then assume_tac expr_body_pre_mods_value_admissible >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,`ao`,
     `s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (assume_tac o MATCH_MP gas_outcome_full_mods_eval_exprs_singleton) >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   reverse conj_tac
   >- (simp[] >> rpt gen_tac >> disch_then (qx_choose_then `raw` strip_assume_tac) >>
       Cases_on `raw` >> gvs[expr_exit_def] >>
@@ -154,6 +156,7 @@ Theorem extcall_request_head_halt_outcome:
   (!H. dead_lo_ok H (DF H) lo cenv cx) /\
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  ghost_sites_placed ctx G0 s0 /\
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s0 /\
@@ -161,7 +164,7 @@ Theorem extcall_request_head_halt_outcome:
     ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
   ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
   s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  gas_outcome_full_mods
+  gas_outcome_full_mods F
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (eval_exprs cx [addr]) (es,s0,G0,tn0)
     (\H res ee G tn t. ?v target aw.
@@ -174,6 +177,7 @@ Theorem extcall_request_head_halt_outcome:
       return_buf_frame d cenv sb t /\
       t.vs_current_bb = sb.cs_current_bb /\
       t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+      ghost_sites_placed ctx G t /\
       alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\

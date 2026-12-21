@@ -30,10 +30,10 @@ Theorem compile_assign_attr_storage_full:
     cenv.ce_module_var_type (src,id) = SOME (StructT sid) /\
     ALOOKUP (get_struct_fields cenv.ce_struct_fields (nsid_to_string sid)) fld =
       SOME (fty,fsz) /\ is_word_type fty /\ expr_type e = fty /\
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e) e es /\
     expr_body_pre_mods mods cenv cx env e es ==>
-    stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (BaseTarget (AttributeTarget (TopLevelNameTarget (src,id)) fld)) e]) (stmt_env cenv lctx ty
         (Assign (BaseTarget (AttributeTarget (TopLevelNameTarget (src,id)) fld)) e))
@@ -96,7 +96,7 @@ Proof
           not_fresh_at sa x` by fs[ret_pc_ok_def] >>
   `gas_admissible (eval_expr cx e) expr_vv_res_ok es` by
     (drule assign_attr_rhs_admissible_mods >> simp[]) >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`, `vv`,
                            `s0`, `G0`, `tn0`] mp_tac) >>
@@ -106,7 +106,7 @@ Proof
       qpat_assum `return_buf_sep d cenv es s0` (fn sep =>
         assume_tac (MATCH_MP gas_outcome_full_mods_return_buf_allocas
           (LIST_CONJ [outcome,frame,sep]))))) >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   rewrite_tac[eval_assign_attr_toplevel_action] >>
   irule gas_outcome_full_mods_bind_all >> rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
@@ -125,7 +125,7 @@ Proof
                     ~t.vs_halted /\ ee.gas_obs = []` >>
   conj_tac >- suspend "continue" >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac >- simp[] >>
   simp[Abbr `childR`] >> rpt gen_tac >> Cases_on `res` >- simp[expr_exit_def] >>
   strip_tac >> rename1 `expr_exit (INR exc) r` >>
@@ -145,7 +145,7 @@ QED
 Resume compile_assign_attr_storage_full[continue]:
   qx_genl_tac [`marks`, `res`, `mid`, `G1`, `tn1`, `t`] >>
   BETA_TAC >> strip_tac >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` kall_tac >>
   qunabbrev_tac `childQ` >> RULE_ASSUM_TAC BETA_RULE >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace)
      mid.storage_trace` by fs[storage_trace_domain_def] >>
@@ -185,6 +185,7 @@ Resume compile_assign_attr_storage_full[continue]:
        (get_struct_fields cenv.ce_struct_fields (nsid_to_string sid)) fld`]
     storage_field_address_full_kept) >>
   (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
+  `ghost_sites_placed ctx HG q` by (first_x_assum irule >> first_assum ACCEPT_TAC) >>
   `!x. vv_operand vv = Var x ==> not_fresh_at sm x` by
     metis_tac[cj 1 compiler_compile_var] >>
   `!t' p. vv = LocatedValue t' p /\ p.ptr_location = LocMemory ==>
@@ -210,8 +211,10 @@ Resume compile_assign_attr_storage_full[continue]:
   (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
   rename1 `read_result cx tv mid = (INL v,mid)` >>
   rename1 `ptr_val_ok cx _ v op Gu tu z` >>
+  `ghost_sites_placed ctx Gu z` by
+    (qpat_assum `ghost_sites_placed ctx HG q ==> _` irule >> first_assum ACCEPT_TAC) >>
   qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
-       gas_origin_ptr_path _ _ _ _ /\ _`
+       gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
   (impl_tac >- simp[]) >> strip_tac >>
   mp_tac (Q.INST [`fty` |-> `expr_type e`, `raw` |-> `tv`, `ee` |-> `mid`,
@@ -265,7 +268,7 @@ Resume compile_assign_attr_storage_full[static]:
   `ghost_inv_at (DF H) lo d cenv cx mid Gu tu z` by metis_tac[] >>
   `allocas_from lo z /\ op_taint tu op = {}` by
     fs[ghost_inv_at_def, ptr_val_ok_def] >>
-  `gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (z,Gu,tu) []
      (Abort ExHalt_abort (halt_state (set_returndata [] z)),Gu,tu)` by
     (irule storage_emit_static_origin_ptr >> simp[] >>
@@ -284,18 +287,18 @@ Resume compile_assign_attr_storage_full[static]:
           simp_tac bool_ss [th, write_storage_slot_eq, pairTheory.PAIR_EQ]) >>
         disch_then (SUBST1_TAC o SYM) >> simp[]) >>
      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
-       gas_origin_ptr_path _ _ _ (OK z,Gu,tu) /\ _`
+       gas_origin_ptr_path F _ _ _ (OK z,Gu,tu) /\ _`
        (drule_then strip_assume_tac) >>
      fs[halt_state_def, set_returndata_def, expr_post_def, stmt_state_rel_def, state_rel_def]) >>
   conj_tac
-  >- (qpat_assum `!D. gas_origin_ptr_path _ _ _ _`
+  >- (qpat_assum `!D. gas_origin_ptr_path F _ _ _ _`
         (qspec_then `DF H` assume_tac) >>
       qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _ /\ _`
         (qspec_then `H` mp_tac) >>
       (impl_tac >- simp[]) >> strip_tac >>
-      qpat_assum `gas_origin_ptr_path _ (t,G1,tn1) [] (OK q,HG,tf)` mp_tac >>
-      qpat_assum `gas_origin_ptr_path _ (q,HG,tf) [] (OK z,Gu,tu)` mp_tac >>
-      qpat_assum `gas_origin_ptr_path _ (z,Gu,tu) [] _` mp_tac >>
+      qpat_assum `gas_origin_ptr_path F _ (t,G1,tn1) [] (OK q,HG,tf)` mp_tac >>
+      qpat_assum `gas_origin_ptr_path F _ (q,HG,tf) [] (OK z,Gu,tu)` mp_tac >>
+      qpat_assum `gas_origin_ptr_path F _ (z,Gu,tu) [] _` mp_tac >>
       rpt (pop_assum kall_tac) >> rpt strip_tac >>
       metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
   gs[halt_state_def, set_returndata_def, stmt_exit_ptr_def, expr_exit_def,
@@ -390,18 +393,18 @@ Resume compile_assign_attr_storage_full[store]:
      qexistsl_tac [`s0`, `sa`] >>
      simp[Abbr `stored_state`, Abbr `u`] >> Cases_on `tr` >>
      fs[expr_post_def, tstore_def, sstore_def, lookup_var_def]) >>
-  `gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (t,G1,tn1) [] (OK z,Gu,tu)` by
-    (qpat_assum `!D. gas_origin_ptr_path _ _ _ _`
+    (qpat_assum `!D. gas_origin_ptr_path F _ _ _ _`
        (qspec_then `DF H` assume_tac) >>
      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _ /\ _`
        (qspec_then `H` assume_tac) >>
      metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
-  `gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (t,G1,tn1) [] (OK stored_state,Gu,tnf)` by
     (qunabbrev_tac `stored_state` >> qunabbrev_tac `tnf` >> qunabbrev_tac `u` >>
-     qpat_assum `gas_origin_ptr_path _ (t,G1,tn1) [] (OK z,Gu,tu)` mp_tac >>
-     qpat_assum `gas_origin_ptr_path _ (z,Gu,tu) [] _` mp_tac >>
+     qpat_assum `gas_origin_ptr_path F _ (t,G1,tn1) [] (OK z,Gu,tu)` mp_tac >>
+     qpat_assum `gas_origin_ptr_path F _ (z,Gu,tu) [] _` mp_tac >>
      rpt (pop_assum kall_tac) >> rpt strip_tac >>
      metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
@@ -425,7 +428,7 @@ Resume compile_assign_attr_storage_full[store]:
      allocas_from (w2n bw + capacity) t` by fs[] >>
   `!bw capacity. d = SOME (bw, capacity) ==>
      allocas_from (w2n bw + capacity) stored_state` by
-    (qpat_assum `gas_origin_ptr_path _ (t,G1,tn1) [] (OK stored_state,Gu,tnf)` (fn path =>
+    (qpat_assum `gas_origin_ptr_path F _ (t,G1,tn1) [] (OK stored_state,Gu,tnf)` (fn path =>
        qpat_assum `return_buf_frame d cenv sm t` (fn frame =>
          qpat_assum `!bw cap. d = SOME (bw,cap) ==> allocas_from (w2n bw + cap) t` (fn floor =>
            mp_tac (MATCH_MP return_buf_allocas_suffix (LIST_CONJ [path,frame,floor]))))) >>
@@ -496,11 +499,11 @@ Resume compile_assign_attr_storage_full[store]:
      tstore_def, sstore_def, lookup_var_def] >>
   map_every (fn pat => qpat_assum pat mp_tac)
     [`!x. not_fresh_at sa x ==> FLOOKUP Gu x = FLOOKUP G0 x /\ _`,
-     `ctx_has_dalloca ctx ==> allocas_below_fmp z`,
+     `ctx_has_dalloca ctx ==> allocas_below_fmp z`, `ghost_sites_placed ctx Gu z`,
      `(step_taint _ _ _ _).t_var = tu.t_var`, `dst = Var out`,
      `ftv = rty`, `off = struct_field_offset_slots _ fld`] >>
-  rpt (pop_assum kall_tac) >> rpt strip_tac >> gvs[allocas_below_fmp_def] >>
-  first_assum ACCEPT_TAC
+  rpt (pop_assum kall_tac) >> rpt strip_tac >> gvs[allocas_below_fmp_def, ghost_sites_placed_def] >>
+  metis_tac[]
 QED
 
 Finalise compile_assign_attr_storage_full

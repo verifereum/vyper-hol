@@ -48,6 +48,32 @@ Proof
   rewrite_tac[GSYM fcg_callee_edge_def, ETA_AX] >> simp[]
 QED
 
+Triviality function_inliner_loop_changes_only_functions:
+  !fuel ctx walk threshold ist.
+    ?fns. function_inliner_loop fuel ctx walk threshold ist =
+      ctx with ctx_functions := fns
+Proof
+  Induct >- (simp[function_inliner_loop_def] >>
+             gen_tac >> qexists_tac `ctx.ctx_functions` >> simp[]) >>
+  simp[function_inliner_loop_def] >> rpt gen_tac >>
+  Cases_on `function_inliner_round ctx walk threshold ist`
+  >- (simp[] >> qexists_tac `ctx.ctx_functions` >> simp[]) >>
+  PairCases_on `x` >> simp[] >>
+  gvs[function_inliner_round_def, AllCaseEqs()] >>
+  gvs[inline_candidate_def, remove_function_def, AllCaseEqs()] >>
+  rpt (pairarg_tac >> gvs[]) >>
+  first_x_assum (qspecl_then [
+    `ctx with ctx_functions := FILTER (\f. f.fn_name <> candidate_name) fns'`,
+    `FILTER (\name. name <> candidate_name) walk`, `threshold`, `ist'`] mp_tac) >>
+  simp[]
+QED
+
+Theorem function_inliner_ctx_changes_only_functions:
+  ?fns. function_inliner_ctx threshold ctx = ctx with ctx_functions := fns
+Proof
+  simp[function_inliner_ctx_def, function_inliner_loop_changes_only_functions]
+QED
+
 Theorem function_inliner_ctx_loop_entry:
   inliner_stage_inv D C vs /\ inliner_input_guard C /\ inliner_input_memory_ok C vs ==>
   ?walk ist.

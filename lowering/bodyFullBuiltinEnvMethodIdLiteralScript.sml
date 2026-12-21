@@ -12,9 +12,9 @@ Ancestors
 
 Theorem method_id_literal_fixed_sim_full:
   method_id_literal (Literal la l) = SOME bs ==>
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
     (Builtin (BaseT (BytesT (Fixed 4))) MethodId [Literal la l]) es /\
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
+  expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
     (Builtin (BaseT (BytesT (Fixed 4))) MethodId [Literal la l]) es
 Proof
   strip_tac >>

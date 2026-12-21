@@ -30,7 +30,7 @@ Theorem make_array_vv_sim_full_conditional:
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Builtin ann (MakeArray (SOME et) n) args) es ==>
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Builtin ann (MakeArray (SOME et) n) args) es
 Proof
   pure_once_rewrite_tac [GSYM (PURE_REWRITE_RULE [make_array_completed_def]
@@ -84,6 +84,8 @@ Proof
     make_array_init_full) >>
   (impl_tac >- simp[]) >>
   disch_then (qx_choosel_then [`q`,`w`,`si`,`Gi`,`tni`] strip_assume_tac) >>
+  `ghost_sites_placed ctx Gi si` by
+    (qpat_assum `ghost_sites_placed ctx G0 s0 ==> _` (drule_then ACCEPT_TAC)) >>
   `u = Var q /\ su = Var q` by metis_tac[compiler_make_array_result] >> gvs[] >>
   suspend "split_header"
 QED
@@ -155,6 +157,8 @@ Resume make_array_vv_sim_full_conditional[header]:
     make_array_header_full) >>
   (impl_tac >- suspend "header_pre") >>
   disch_then (qx_choosel_then [`sj`,`Gj`,`tnj`,`ps`] strip_assume_tac) >>
+  `ghost_sites_placed ctx Gj sj` by
+    (qpat_assum `ghost_sites_placed ctx Gi si ==> _` (drule_then ACCEPT_TAC)) >>
   suspend "elements"
 QED
 
@@ -194,16 +198,16 @@ Resume make_array_vv_sim_full_conditional[elements]:
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi_mods] >>
   `!fn i z. frag_reachable ctx func si fn i z ==> dalloca_fmp_headroom i z` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK si,Gi,tni)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (s0,G0,tn0) [] (OK si,Gi,tni)`
        (qspec_then `DF (storage_trace_horizon es.storage_trace)` assume_tac) >>
-     qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) [] (OK si,Gi,tni)`
+     qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) [] (OK si,Gi,tni)`
        (mp_then Any mp_tac bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) >>
      simp[] >> rpt strip_tac >> first_x_assum drule_all >> simp[]) >>
   `!fn i z. frag_reachable ctx func sj fn i z ==> dalloca_fmp_headroom i z` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (si,Gi,tni) [] (OK sj,Gj,tnj)`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (si,Gi,tni) [] (OK sj,Gj,tnj)`
        (qspecl_then [`DF (storage_trace_horizon es.storage_trace)`,
                      `gas_explicit_sites ctx shadow_ctx`] assume_tac) >>
-     qpat_assum `gas_origin_ptr_path _ (si,Gi,tni) [] (OK sj,Gj,tnj)`
+     qpat_assum `gas_origin_ptr_path F _ (si,Gi,tni) [] (OK sj,Gj,tnj)`
        (mp_then Any mp_tac bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) >>
      simp[] >> rpt strip_tac >> first_x_assum drule_all >> simp[]) >>
   mp_tac (Q.INST [`csbase` |-> `sa`, `ebase` |-> `es`, `sbase` |-> `s0`,
@@ -251,7 +255,7 @@ QED
 
 Resume make_array_vv_sim_full_conditional[package]:
   BETA_TAC >> rpt strip_tac >> gvs[] >>
-  rpt (qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac) >>
+  rpt (qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` kall_tac) >>
   `eval_expr cx (Builtin (ArrayT et n) (MakeArray (SOME et) n) args)
      (es with gas_obs := xs) =
      (INL (Value (ArrayV (make_array_value tv n vs))),ee)` by

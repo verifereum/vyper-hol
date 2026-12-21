@@ -11,13 +11,13 @@ Theorem ld_configured_load_next_backward:
   ld_normal_data CS fn V U lo E L H AP BP AG BH tn u0 s t0
     astk live keys d0 A suspended gstk f /\
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  ptr_discipline lo CS vs0 /\
+  ptr_discipline F lo CS vs0 /\
   (!fn. MEM fn CS.ctx_functions ==> fn_ptr_ok P fn) /\
   i.inst_opcode = DLOAD /\ i.inst_operands = [off] /\ i.inst_outputs = [out] /\
   ~in_revert_forward fn s /\ dload_offset_ok CS fn i s /\
   (!v. off = Var v ==> v IN U) /\
   a.inst_opcode = ALLOCA /\ a.inst_operands = [Lit 32w] /\ a.inst_outputs = [av] /\
-  b.inst_opcode = ADD /\ b.inst_operands = [off;Label "code_end"] /\ b.inst_outputs = [bv] /\
+  b.inst_opcode = ADD /\ b.inst_operands = [Label "code_end";off] /\ b.inst_outputs = [bv] /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [Var av;Var bv;Lit 32w] /\ c.inst_outputs = [] /\
   d.inst_opcode = MLOAD /\ d.inst_operands = [Var av] /\ d.inst_outputs = [out] /\
   av <> bv /\ av NOTIN U /\ bv NOTIN U /\ av NOTIN V /\ bv NOTIN V /\

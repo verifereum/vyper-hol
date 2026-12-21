@@ -76,7 +76,7 @@ QED
 
 Theorem ld_public_add_prefix_state:
   X = [<|inst_id := ai; inst_opcode := ADD;
-         inst_operands := [off;Label "code_end"]; inst_outputs := [z]|>; ci] /\
+         inst_operands := [Label "code_end";off]; inst_outputs := [z]|>; ci] /\
   ld_prefix C fn X p 1 t0 t1 ==>
   ?w. t1 = (update_var z w t0) with vs_inst_idx := p+1
 Proof
@@ -108,7 +108,7 @@ val drop_dyn_facts_tac =
 Theorem ld_sync_dloadbytes_effect_static:
   ld_sync lo P C vs0 stk PG G tn fn inst s t0 A (f::fs) N /\
   ld_global lo A (f::fs) /\ o1_ctx_shape C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
-  ptr_discipline lo C vs0 /\ mem_inv dload_offset_ok C vs0 /\
+  ptr_discipline F lo C vs0 /\ mem_inv dload_offset_ok C vs0 /\
   mem_inv dload_headroom_ok C vs0 /\ ~in_revert_forward fn s /\
   ir_supply_covers_fn f.lf_supply fn /\
   ld_envelope f.lf_supply fn s s.vs_inst_idx X p /\
@@ -231,7 +231,7 @@ Finalise ld_sync_dloadbytes_effect_static
 Theorem ld_sync_dloadbytes_effect:
   ld_sync lo P C vs0 stk PG G tn fn inst s t0 A (f::fs) N /\
   ld_global lo A (f::fs) /\ o1_ctx_shape C /\ o1_run_state_ok vs0 /\
-  ptr_discipline lo C vs0 /\ mem_inv dload_offset_ok C vs0 /\
+  ptr_discipline F lo C vs0 /\ mem_inv dload_offset_ok C vs0 /\
   mem_inv dload_headroom_ok C vs0 /\ ~in_revert_forward fn s /\
   ir_supply_covers_fn f.lf_supply fn /\
   ld_envelope f.lf_supply fn s s.vs_inst_idx X p /\

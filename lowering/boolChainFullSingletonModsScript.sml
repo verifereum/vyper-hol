@@ -22,7 +22,7 @@ Theorem bool_chain_full_singleton_mods_kept:
   fn_has_code sa sb func /\ fn_has_code shadow_sa shadow_sb shadow_func /\
   fn_inst_ids_distinct func /\ (!H. dead_lo_ok H (DF H) lo cenv cx) /\
   return_buf_frame d cenv sa s /\ alloca_history func s /\
-  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ghost_sites_placed ctx G s /\
   (!fn inst u. frag_reachable ctx func s fn inst u ==> dalloca_fmp_headroom inst u) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s /\ storage_well_formed_on cx es (FST H) /\
@@ -39,12 +39,13 @@ Theorem bool_chain_full_singleton_mods_kept:
   (~expr_has_effect root ==> pure_frame cenv func es0 sa0 s0 s) /\
   ghost_kept_at lo cenv es0 sa0 G0 tn0 s0 G tn /\ s0.vs_alloca_next <= s.vs_alloca_next /\
   exit.cs_current_bb = xl /\ exit.cs_current_insts = [] ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (bind (eval_expr cx x) (read_result cx)) (es,s,G,tn)
     (\H res ee Gz tf z. ?b. res = INL (BoolV b) /\
       expr_post H ctx func cenv cx root es0 sa0 exit s0 ee (BoolV b) (Var rv) z /\
       z.vs_current_bb = exit.cs_current_bb /\ z.vs_inst_idx = LENGTH exit.cs_current_insts /\
       alloca_history func z /\ (ctx_has_dalloca ctx ==> allocas_below_fmp z) /\
+      ghost_sites_placed ctx Gz z /\
       s0.vs_alloca_next <= z.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee Gz tf z /\
       ptr_val_ok cx (BaseT BoolT) (BoolV b) (Var rv) Gz tf z /\
@@ -74,13 +75,14 @@ Proof
   qpat_assum `!fn. fn_has_code shadow_sa shadow_sb fn ==> _` (qspec_then `shadow_func` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   drule_all_then (qspec_then `PG` assume_tac) bool_chain_full_head_kept >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ headQ headR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ headQ headR` >>
   irule gas_outcome_full_mods_zero_suffix_mono >>
   qexistsl_tac [`\H res ee G1 tn1 u. ?b. res = INL (BoolV b) /\
     expr_post H ctx func cenv cx root es0 sa0 sc s0 ee (BoolV b) op u /\
     eval_operand op u = SOME (if b then 1w else 0w) /\
     u.vs_current_bb = sc.cs_current_bb /\ u.vs_inst_idx = LENGTH sc.cs_current_insts /\
     ~u.vs_halted /\ alloca_history func u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
+    ghost_sites_placed ctx G1 u /\
     s0.vs_alloca_next <= u.vs_alloca_next /\ ghost_inv_at (DF H) lo d cenv cx ee G1 tn1 u /\
     ptr_val_ok cx (BaseT BoolT) (BoolV b) op G1 tn1 u /\
     ghost_kept_at lo cenv es0 sa0 G0 tn0 s0 G1 tn1 /\
@@ -118,7 +120,7 @@ Resume bool_chain_full_singleton_mods_kept[finish]:
   drule_all bool_chain_full_finish_kept >>
   disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`, `PG`] strip_assume_tac) >>
   qexistsl_tac [`z`,`Gz`,`tf`] >> gen_tac >> disch_tac >>
-  qpat_assum `!H. _ ==> gas_origin_ptr_path _ _ [] _ /\ _`
+  qpat_assum `!H. _ ==> gas_origin_ptr_path F _ _ [] _ /\ _`
     (drule_then strip_assume_tac) >>
   `ctor_immutable_kept lo (expr_accesses cenv.ce_modules x) cenv cx s tn t tn1` by
     (asm "midpost" (qspec_then `H` (drule_then strip_assume_tac)) >> simp[]) >>
@@ -147,7 +149,7 @@ Theorem bool_chain_full_singleton_mods:
   fn_has_code sa sb func /\ fn_has_code shadow_sa shadow_sb shadow_func /\
   fn_inst_ids_distinct func /\ (!H. dead_lo_ok H (DF H) lo cenv cx) /\
   return_buf_frame d cenv sa s /\ alloca_history func s /\
-  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ghost_sites_placed ctx G s /\
   (!fn inst u. frag_reachable ctx func s fn inst u ==> dalloca_fmp_headroom inst u) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s /\ storage_well_formed_on cx es (FST H) /\
@@ -164,12 +166,13 @@ Theorem bool_chain_full_singleton_mods:
   (~expr_has_effect root ==> pure_frame cenv func es0 sa0 s0 s) /\
   ghost_kept_at lo cenv es0 sa0 G0 tn0 s0 G tn /\ s0.vs_alloca_next <= s.vs_alloca_next /\
   exit.cs_current_bb = xl /\ exit.cs_current_insts = [] ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (bind (eval_expr cx x) (read_result cx)) (es,s,G,tn)
     (\H res ee Gz tf z. ?b. res = INL (BoolV b) /\
       expr_post H ctx func cenv cx root es0 sa0 exit s0 ee (BoolV b) (Var rv) z /\
       z.vs_current_bb = exit.cs_current_bb /\ z.vs_inst_idx = LENGTH exit.cs_current_insts /\
       alloca_history func z /\ (ctx_has_dalloca ctx ==> allocas_below_fmp z) /\
+      ghost_sites_placed ctx Gz z /\
       s0.vs_alloca_next <= z.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee Gz tf z /\
       ptr_val_ok cx (BaseT BoolT) (BoolV b) (Var rv) Gz tf z /\

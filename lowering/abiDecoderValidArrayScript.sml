@@ -5,7 +5,7 @@ Ancestors
   abiValidAggregateHeads abiValidMember abiCanonicalHeadSize abiDecodeRanges compileEnv
   valueEncoding vyperABI vyperValue contractABI venomState words list arithmetic
   abiDecoderValidLoopContext abiDecoderRecursiveArrayIteration abiDecoderValidArrayMemory
-  abiDecoderArrayInitReentry abiDecoderArrayInit abiDecoderArrayInitExec
+  abiDecoderArrayInitReentry abiDecoderArrayInit abiDecoderArrayInitExec abiDecoderPrimitiveArrayMemoryInit
   abiDecoderArrayInvariant abiDecoderArrayLoopInit abiDecoderEffect abiDecoderReservation
   abiDecoderAllocation abiDecoderLoop fragExec exprLoweringProps emitHelperProps
   abiDecoderValidLoopEntry abiDecoderValidPrefix abiDecoderValidFixed
@@ -132,8 +132,11 @@ Proof
 QED
 
 Theorem abi_decoder_valid_array_initialize:
-  abi_decode_array_loop_init dst src opc base_op hi maxn (abi_embedded_static_size ce.ce_struct_fields ty)
-    st = (setup,loop_st) /\
+  (if opc = MLOAD then
+    abi_decode_memory_array_loop_init dst src base_op hi maxn
+      (abi_embedded_static_size ce.ce_struct_fields ty) st
+   else abi_decode_array_loop_init dst src opc base_op hi maxn
+      (abi_embedded_static_size ce.ce_struct_fields ty) st) = (setup,loop_st) /\
   abi_decoder_valid_pre ce env sf (ArrayT ty (Dynamic maxn)) (ArrayTV tv (Dynamic maxn))
     bs (ArrayV (DynArrayV vs)) st src dst opc base_op hi B sb d b cap initial /\
   (base_op = Lit 0w \/ opc = MLOAD) /\
@@ -158,14 +161,18 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule abi_decoder_valid_array_pre_observations >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule_all abi_decoder_valid_array_init_inputs >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule_all abi_decode_array_loop_init_shape >> strip_tac >>
-  drule_all abi_decode_array_loop_init_site_bounds >> strip_tac >>
-  `loop_st.cs_next_id <= last` by decide_tac >>
-  drule_all abi_decode_array_loop_init_allocation_floor >> strip_tac >>
-  `first <= loop_st.cs_next_id - 2` by decide_tac >>
+  drule_all abi_decode_array_loop_selected_counters >> strip_tac >>
+  `loop_st.cs_next_id <= last /\ first <= loop_st.cs_next_id - 2` by decide_tac >>
   `eval_operand base_op initial = SOME (n2w B)` by fs[abi_decoder_ranges_def] >>
-  drule_all abi_decode_array_loop_init_reentry_from_state >>
-  disch_then (qspec_then `ctx` assume_tac) >>
+  `frag_exec ctx st loop_st (\s. s = initial)
+    (abi_decoder_array_init_post setup st.cs_next_var limit_st (loop_st.cs_next_id - 2)
+      first last b cap d (LENGTH vs) initial) (K F)` by
+    (Cases_on `opc = MLOAD` >> FULL_SIMP_TAC bool_ss [] >>
+     FIRST
+       [qpat_assum `abi_decode_memory_array_loop_init _ _ _ _ _ _ _ = _` (K ALL_TAC) >>
+        irule abi_decode_memory_array_loop_init_reentry_from_state,
+        irule abi_decode_array_loop_init_reentry_from_state] >>
+     goal_assum (drule_at Any) >> asm_simp_tac bool_ss [] >> metis_tac[]) >>
   drule abi_decode_sim_from_fragment >> disch_then drule >> simp[] >> strip_tac >>
   rename1 `abi_decode_sim ctx func initial prepared` >>
   qpat_assum `abi_decoder_array_init_post _ _ _ _ _ _ _ _ _ _ _ _`
@@ -188,7 +195,6 @@ Proof
   `slot < dimword (:256)` by
     (qpat_assum `abi_decoder_budget _ _ _ _ prepared` mp_tac >>
      simp_tac bool_ss [abi_decoder_budget_def] >> strip_tac >> decide_tac) >>
-  drule abi_decode_array_loop_index_live >> strip_tac >>
   drule_all abi_decoder_valid_init_data >> strip_tac >>
   qexistsl_tac [`prepared`, `slot`] >> asm_simp_tac bool_ss []
 QED
@@ -227,7 +233,7 @@ Proof
   disch_then (qspec_then `ctx` strip_assume_tac) >>
   `fresh_vars_wrt limit_st prepared /\ abi_decoder_budget first last b cap prepared`
     by fs[abi_decoder_effect_def, Excl "enc_def"] >>
-  drule_all abi_decode_array_loop_init_allocation_floor >> strip_tac >>
+  drule_all abi_decode_array_loop_selected_counters >> strip_tac >>
   `first <= loop_st.cs_next_id-2` by decide_tac >>
   mp_tac (Q.INST [`lo` |-> `loop_st.cs_next_id-2`, `hi` |-> `final.cs_next_id`,
     `ip` |-> `FST (setup:operand # operand)`,

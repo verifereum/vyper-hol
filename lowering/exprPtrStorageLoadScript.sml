@@ -26,7 +26,7 @@ Theorem storage_load_step_ptr:
   get_instruction bb s.vs_inst_idx =
     SOME (mk_inst id (if tr then TLOAD else SLOAD) [arg] [out]) ==>
   ?G' tn'.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
       (OK (update_var out (if tr then tload a s else sload a s) s
              with vs_inst_idx := SUC s.vs_inst_idx)) /\
     op_taint tn' (Var out) = {} /\ op_prov G' (Var out) = NONE /\
@@ -44,7 +44,7 @@ Proof
   `ptr_inst_ok D 0 0 ctx fn G tn i s` by
     (simp[Abbr `i`] >> irule append_scalar_inst_check >>
      simp[Abbr `u`, update_var_def] >> Cases_on `tr` >> simp[]) >>
-  `gas_path_ptr D 0 ctx fn PG G tn s 0 (step_prov PG G i u)
+  `gas_path_ptr F D 0 ctx fn PG G tn s 0 (step_prov PG G i u)
       (step_taint i s u tn) (OK (u with vs_inst_idx := SUC s.vs_inst_idx))` by
     (irule gas_path_ptr_one_step >>
      simp[Abbr `i`, Abbr `u`, mk_inst_def, update_var_def] >>
@@ -71,7 +71,7 @@ Theorem emit_storage_load_ptr_path:
     op = Var out /\ out = STRING #"%" (toString sa.cs_next_var) /\
     u = (update_var out (if tr then tload a s else sload a s) s
            with vs_inst_idx := SUC s.vs_inst_idx) /\
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK u) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK u) /\
     u.vs_current_bb = sb.cs_current_bb /\
     u.vs_inst_idx = LENGTH sb.cs_current_insts /\
     op_taint tn' (Var out) = {} /\ op_prov G' (Var out) = NONE /\

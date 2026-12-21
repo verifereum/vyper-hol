@@ -6,7 +6,7 @@ Ancestors
   gasOutcomeFullMods gasExplicitSites gasShadowUnit
   vyperInterpreter vyperState vyperAST vyperStorageFootprint vyperTypeValues
   vyperTypeContract[qualified,ignore_grammar] vyperSubscriptOverlap[qualified]
-  supportedStmts compileEnv stmtLowering context alist finite_map
+  supportedStmts compileEnv stmtLowering context ptrDiscipline alist finite_map
 Libs monadsyntax
 
 (* A held storage subplace either produced a copied value or can run the
@@ -34,9 +34,10 @@ Theorem for_held_storage_turn_kept:
          IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
          IS_SOME (FLOOKUP c.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (For id typ (Array e) n loop_body)) /\
-  frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
+  frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   c.ce_alloca_locals /\ local_ptrs_reserved c sa /\
   ret_pc_ok c sa s0 /\ return_buf_frame d c sa s0 /\ return_buf_sep d c em u /\
+  ghost_sites_placed ctx Gu u /\
   (!H. dead_lo_ok H (DF H) lo c cx) /\
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
   ce_locals_declared c env /\ locals_alloc_ok c env /\ expr_body_pre_mods mods c cx env e es /\
@@ -62,13 +63,13 @@ Theorem for_held_storage_turn_kept:
     (!tail. array_iterator_results cx (expr_type e) rv (em with gas_obs := tail) =
                   (INL vs,em with gas_obs := tail)) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
-    body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
+    body_for_full_ok_mods F mods exps cx tyv id loop_body vs /\
     gas_admissible (eval_for cx tyv id loop_body cur vs) (stmt_res_ok lctx) em) /\
   expr_body_pre_mods mods c cx env e (es with gas_obs := obs) /\
   eval_expr cx e (es with gas_obs := obs) = (INL rv,em) ==>
   (?av. rv = Value (ArrayV av)) \/
   (?tr slot. rv = PlaceR (StoragePlace tr slot (ArrayTV stv bd)) /\
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       c.ce_modules cx st0
       (bind (array_iterator_results cx (expr_type e) rv)
         (λitems. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH items)) "For too long")
@@ -78,6 +79,7 @@ Theorem for_held_storage_turn_kept:
       (em,u,Gu,tu)
       (\H res ee GG tt t. for_array_loop_post (DF,lo,d,ctx,func) c cx lctx
         (es,sa,s0,G0,tn0) sb H res ee GG tt t /\
+        ghost_sites_placed ctx GG t /\
         ctor_immutable_kept lo (stmts_accesses c.ce_modules [For id typ (Array e) n loop_body])
           c cx s0 tn0 t tt)
       (\H res ee gt r. for_array_loop_exit ctx cx RetQ H res ee gt r /\
@@ -99,7 +101,7 @@ Proof
       (PlaceR (StoragePlace tr loc (ArrayTV stv bd))) (em with gas_obs := tail) =
         (INL vs,em with gas_obs := tail)) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
-    body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
+    body_for_full_ok_mods F mods exps cx tyv id loop_body vs /\
     gas_admissible (eval_for cx tyv id loop_body cur vs) (stmt_res_ok lctx) em` by
     (rpt gen_tac >> DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
      qpat_assum `!tr slot vs cur. _ ==> _` (qspecl_then [`tr`,`loc`,`vs`,`cur`] mp_tac) >>
@@ -145,9 +147,10 @@ Theorem for_held_storage_turn:
          IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
          IS_SOME (FLOOKUP c.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (For id typ (Array e) n loop_body)) /\
-  frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
+  frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   c.ce_alloca_locals /\ local_ptrs_reserved c sa /\
   ret_pc_ok c sa s0 /\ return_buf_frame d c sa s0 /\ return_buf_sep d c em u /\
+  ghost_sites_placed ctx Gu u /\
   (!H. dead_lo_ok H (DF H) lo c cx) /\
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
   ce_locals_declared c env /\ locals_alloc_ok c env /\ expr_body_pre_mods mods c cx env e es /\
@@ -173,13 +176,13 @@ Theorem for_held_storage_turn:
     (!tail. array_iterator_results cx (expr_type e) rv (em with gas_obs := tail) =
                   (INL vs,em with gas_obs := tail)) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
-    body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
+    body_for_full_ok_mods F mods exps cx tyv id loop_body vs /\
     gas_admissible (eval_for cx tyv id loop_body cur vs) (stmt_res_ok lctx) em) /\
   expr_body_pre_mods mods c cx env e (es with gas_obs := obs) /\
   eval_expr cx e (es with gas_obs := obs) = (INL rv,em) ==>
   (?av. rv = Value (ArrayV av)) \/
   (?tr slot. rv = PlaceR (StoragePlace tr slot (ArrayTV stv bd)) /\
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       c.ce_modules cx st0
       (bind (array_iterator_results cx (expr_type e) rv)
         (λitems. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH items)) "For too long")
@@ -195,6 +198,6 @@ Proof
   >- (disj1_tac >> qexists `av` >> first_assum ACCEPT_TAC)
   >- (disj2_tac >> qexistsl [`tr`,`slot`] >> conj_tac >- first_assum ACCEPT_TAC >>
       irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
       simp[])
 QED

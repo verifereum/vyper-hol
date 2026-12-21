@@ -59,22 +59,18 @@ Theorem concretize_adjacent:
   bb.bb_instructions = pre ++ d::j::post /\
   d.inst_opcode = ADD /\ j.inst_opcode = CODECOPY ==>
   ?pre' post'.
-    (clear_nops_block (block_map_transform
-       (concretize_inst_with_positions p) bb)).bb_instructions =
+    (block_map_transform (concretize_inst_with_positions p) bb).bb_instructions =
     pre' ++ d::j::post'
 Proof
   strip_tac >>
-  qexistsl [`FILTER (\i. i.inst_opcode <> NOP)
-                (MAP (concretize_inst_with_positions p) pre)`,
-             `FILTER (\i. i.inst_opcode <> NOP)
-                (MAP (concretize_inst_with_positions p) post)`] >>
-  simp[clear_nops_block_def, block_map_transform_def, MAP_APPEND,
-       FILTER_APPEND, concretize_positions_unchanged]
+  qexistsl [`MAP (concretize_inst_with_positions p) pre`,
+             `MAP (concretize_inst_with_positions p) post`] >>
+  simp[block_map_transform_def, MAP_APPEND, concretize_positions_unchanged]
 QED
 
 Theorem concretize_code_end_lifetime:
   MEM d (fn_insts f) /\ d.inst_opcode = ADD /\
-  d.inst_operands = [op; Label "code_end"] /\ d.inst_outputs = [x] /\
+  d.inst_operands = [Label "code_end"; op] /\ d.inst_outputs = [x] /\
   (!k. MEM k (fn_insts f) /\ MEM x k.inst_outputs ==> k = d) /\
   (!bb j. MEM bb f.fn_blocks /\ MEM j bb.bb_instructions /\
      MEM (Var x) j.inst_operands ==>
@@ -84,7 +80,7 @@ Theorem concretize_code_end_lifetime:
      ?pre post. bb.bb_instructions = pre ++ d::j::post) ==>
   MEM d (fn_insts (concretize_function_with_positions p f)) /\
   d.inst_opcode = ADD /\
-  d.inst_operands = [op; Label "code_end"] /\ d.inst_outputs = [x] /\
+  d.inst_operands = [Label "code_end"; op] /\ d.inst_outputs = [x] /\
   (!k. MEM k (fn_insts (concretize_function_with_positions p f)) /\
        MEM x k.inst_outputs ==> k = d) /\
   (!bb j. MEM bb (concretize_function_with_positions p f).fn_blocks /\
@@ -118,7 +114,7 @@ QED
 Theorem concretize_function_code_end_lifetime:
   (!x. code_end_var f x ==>
     ?d op. MEM d (fn_insts f) /\ d.inst_opcode = ADD /\
-      d.inst_operands = [op; Label "code_end"] /\ d.inst_outputs = [x] /\
+      d.inst_operands = [Label "code_end"; op] /\ d.inst_outputs = [x] /\
       (!k. MEM k (fn_insts f) /\ MEM x k.inst_outputs ==> k = d) /\
       (!bb j. MEM bb f.fn_blocks /\ MEM j bb.bb_instructions /\
          MEM (Var x) j.inst_operands ==>
@@ -129,7 +125,7 @@ Theorem concretize_function_code_end_lifetime:
   !x. code_end_var (concretize_function_with_positions p f) x ==>
     ?d op. MEM d (fn_insts (concretize_function_with_positions p f)) /\
       d.inst_opcode = ADD /\
-      d.inst_operands = [op; Label "code_end"] /\ d.inst_outputs = [x] /\
+      d.inst_operands = [Label "code_end"; op] /\ d.inst_outputs = [x] /\
       (!k. MEM k (fn_insts (concretize_function_with_positions p f)) /\
            MEM x k.inst_outputs ==> k = d) /\
       (!bb j. MEM bb (concretize_function_with_positions p f).fn_blocks /\

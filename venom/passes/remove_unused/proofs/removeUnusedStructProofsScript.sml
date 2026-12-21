@@ -442,7 +442,7 @@ Proof
   simp[] >> irule sublist_cons_include >> simp[]
 QED
 
-Theorem rusp_block_insts_sublist[local]:
+Theorem rusp_block_insts_sublist:
   !lr bb.
     sublist
       (clear_nops_block (remove_unused_block_with preserve lr bb)).bb_instructions

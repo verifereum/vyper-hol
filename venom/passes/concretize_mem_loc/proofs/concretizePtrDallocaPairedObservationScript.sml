@@ -246,8 +246,8 @@ Theorem ptr_dalloca_paired_observation_taint_static:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  dead_wf D /\ taint_within D C vs /\ EVERY pre_fmp_syntax_ok C.ctx_functions /\
+  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
+  dead_wf D /\ taint_within F D C vs /\ EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\
@@ -266,7 +266,7 @@ Theorem ptr_dalloca_paired_observation_taint_static:
   EVERY (\n. ~in_revert_forward (EL n h).po_fn (EL n h).po_state) done /\
   EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
                          (EL n h).po_fn (EL n h).po_state) done /\
-  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+  frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
   ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   a.po_inst.inst_opcode <> NOP /\
@@ -299,7 +299,7 @@ Proof
   drule ptr_structural_trace_target >> strip_tac >>
   drule ptr_structural_trace_embedding >> strip_tac >>
   drule ptr_structural_trace_ownership >> strip_tac >>
-  `frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
+  `frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
      a.po_fn a.po_inst a.po_state` by
     (qpat_assum `ptr_chrono_history vs C h a`
        (mp_tac o MATCH_MP ptr_chrono_history_reachable) >>
@@ -310,7 +310,7 @@ Proof
     (qpat_assum `ptr_chrono_history vs C' ht at`
        (mp_tac o MATCH_MP ptr_chrono_history_reachable) >>
      simp[ptr_observation_reachable_def] >> strip_tac >>
-     qpat_x_assum `frame_reachable vs C' _ _ _ _ _ _ _` mp_tac >>
+     qpat_x_assum `frame_reachable F vs C' _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
   `MEM a.po_fn C.ctx_functions` by
     (drule_all ptr_frame_sizes_static >> simp[]) >>
@@ -325,7 +325,7 @@ Proof
         fn_insts_MEM] >> metis_tac[]) >>
   `taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
     (fs[ptr_discipline_def, ptr_state_ok_def] >> metis_tac[]) >>
-  qpat_assum `ptr_discipline lo C vs` mp_tac >>
+  qpat_assum `ptr_discipline F lo C vs` mp_tac >>
   pure_rewrite_tac[ptr_discipline_def] >> strip_tac >>
   `EVERY (fn_ptr_ok P) C.ctx_functions` by fs[EVERY_MEM] >>
   drule_all ptr_frame_current_static >> strip_tac >>
@@ -430,7 +430,7 @@ Resume ptr_dalloca_paired_observation_taint_static[observations]:
          (a.po_state.vs_accounts a.po_state.vs_call_ctx.cc_address).storage /\
        a.po_taint.t_trans SUBSET D.d_trans a.po_state.vs_call_ctx.cc_address
          (a.po_state.vs_transient a.po_state.vs_call_ctx.cc_address)` by
-        (qpat_assum `taint_within D C vs`
+        (qpat_assum `taint_within F D C vs`
            (mp_tac o CONJUNCT1 o REWRITE_RULE [taint_within_def]) >>
          disch_then (qspecl_then [`a.po_stack`,`a.po_params`,`a.po_prov`,
            `a.po_taint`,`a.po_fn`,`a.po_inst`,`a.po_state`,`0`,`srcpost`]

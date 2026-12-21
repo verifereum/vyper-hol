@@ -35,8 +35,8 @@ Theorem calldata_source_word_ptr_endpoint_uniform:
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_mem SUBSET tn.t_mem /\
     mem_word_at (w2n dw) s'.vs_memory = abi_decode_load CALLDATALOAD sw s /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' s') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     val_in_memory tv v (w2n dw) s'.vs_memory /\
     (!mem. mem_agree_outside tn'.t_mem s'.vs_memory mem ==>
       val_in_memory tv v (w2n dw) mem)
@@ -95,8 +95,8 @@ Theorem calldata_source_word_ptr_endpoint:
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_mem SUBSET tn.t_mem /\
     mem_word_at (w2n dw) s'.vs_memory = abi_decode_load CALLDATALOAD sw s /\
-    ((!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' s') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    ((!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     val_in_memory tv v (w2n dw) s'.vs_memory /\
     (!mem. mem_agree_outside tn'.t_mem s'.vs_memory mem ==>
       val_in_memory tv v (w2n dw) mem)

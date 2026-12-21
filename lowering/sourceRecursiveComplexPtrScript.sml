@@ -89,8 +89,8 @@ Theorem canonical_recursive_complex_suffix_ptr:
         op_taint v (Var x) = op_taint u (Var x)) /\
       v.t_mem SUBSET u.t_mem /\ v.t_stor = u.t_stor /\
       v.t_trans = u.t_trans /\ v.t_imm = u.t_imm /\
-      (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG J v t) ==>
-        !fuel. ptr_safe_run D lo fuel ctx fn PG H u r)) ==>
+      (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG J v t) ==>
+        !fuel. ptr_safe_run F D lo fuel ctx fn PG H u r)) ==>
   !n k sa s G tn.
     LENGTH tys - k = n /\ k <= LENGTH tys /\
     LIST_REL (abi_decoder_coherent ce env sf) tys tvs /\
@@ -136,8 +136,8 @@ Theorem canonical_recursive_complex_suffix_ptr:
         op_taint u (Var x) = op_taint tn (Var x)) /\
       u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\
       u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-      (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-        !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+      (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+        !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   disch_then (mk_asm "child") >> Induct
   >- (rpt gen_tac >> strip_tac >>

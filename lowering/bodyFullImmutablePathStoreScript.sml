@@ -23,7 +23,7 @@ Ancestors
 Definition immutable_path_store_post_def:
   immutable_path_store_post
     (lo,explicit,ctx,func,PG) off tv v sa sb (s,G,tn) (q,Gf,tf) <=>
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK q,Gf,tf)) /\
     (!m. mem_agree_outside tf.t_mem q.vs_memory m ==> val_in_memory tv v off m) /\
     (q with <|vs_vars := s.vs_vars; vs_memory := s.vs_memory;
@@ -193,7 +193,7 @@ Theorem immutable_path_write_outcome_kept:
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
     stmt_state_rel H ctx func ce cx ee s /\ storage_well_formed_on cx ee (FST H) /\
     ghost_inv_at (DF H) lo d ce cx ee G tn s /\ dead_lo_ok H (DF H) lo ce cx /\
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK q,Gf,tf)) /\
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK q,Gf,tf)) /\
   ee.gas_obs = [] /\ storage_trace_domain cx st0 ee.storage_trace /\
   allocas_from lo s0 /\ s0.vs_alloca_next <= s.vs_alloca_next /\
   (!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==> lookup_var x s = SOME w) /\
@@ -204,7 +204,7 @@ Theorem immutable_path_write_outcome_kept:
   (!aid a n i. FLOOKUP s0.vs_allocas aid = SOME (a,n) /\ aid < sa.cs_next_id /\
     (!name b cap. local_region ce es.scopes s0 name b cap ==> a+n <= b \/ b+cap <= a) /\
     a <= i /\ i < a+n /\ i IN tn.t_mem ==> i IN tn0.t_mem) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) ce.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) ce.ce_modules cx st0
     (write_place cx (ImmutablePlace owner id path) v) (ee,s,G,tn)
     (\H res ef G' tn' t. ?ce'.
       stmt_lands lctx sb res t /\ ~t.vs_halted /\
@@ -222,6 +222,7 @@ Theorem immutable_path_write_outcome_kept:
       (!aid a n i. FLOOKUP s0.vs_allocas aid = SOME (a,n) /\ aid < sa.cs_next_id /\
         (!name b cap. local_region ce es.scopes s0 name b cap ==> a+n <= b \/ b+cap <= a) /\
         a <= i /\ i < a+n /\ i IN tn'.t_mem ==> i IN tn0.t_mem) /\
+      (ghost_sites_placed ctx Gf q ==> ghost_sites_placed ctx G' t) /\
       ctor_immutable_kept lo [WriteAcc (StateRef (owner,id))] ce cx s tn t tn') R
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -352,7 +353,7 @@ Theorem immutable_path_write_outcome:
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
     stmt_state_rel H ctx func ce cx ee s /\ storage_well_formed_on cx ee (FST H) /\
     ghost_inv_at (DF H) lo d ce cx ee G tn s /\ dead_lo_ok H (DF H) lo ce cx /\
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK q,Gf,tf)) /\
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK q,Gf,tf)) /\
   ee.gas_obs = [] /\ storage_trace_domain cx st0 ee.storage_trace /\
   allocas_from lo s0 /\ s0.vs_alloca_next <= s.vs_alloca_next /\
   (!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==> lookup_var x s = SOME w) /\
@@ -363,7 +364,7 @@ Theorem immutable_path_write_outcome:
   (!aid a n i. FLOOKUP s0.vs_allocas aid = SOME (a,n) /\ aid < sa.cs_next_id /\
     (!name b cap. local_region ce es.scopes s0 name b cap ==> a+n <= b \/ b+cap <= a) /\
     a <= i /\ i < a+n /\ i IN tn.t_mem ==> i IN tn0.t_mem) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) ce.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) ce.ce_modules cx st0
     (write_place cx (ImmutablePlace owner id path) v) (ee,s,G,tn)
     (\H res ef G' tn' t. ?ce'.
       stmt_lands lctx sb res t /\ ~t.vs_halted /\

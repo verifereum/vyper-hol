@@ -45,7 +45,7 @@ Theorem ld_point_alignment_static:
   ^ld_stopped_probe_point lo P C C' vs0 stk fn fn' cs fs f0 A0 Sigma names bb t ==>
   ?PG G tn inst s t0 A frames N X p h.
     ld_sync lo P C vs0 stk PG G tn fn inst s t0 A frames N /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 C stk PG G tn fn inst s /\
     ^ld_probe_stable lo P Sigma names fs f0 A0 A frames /\
     fn' = ld_image (HD frames) /\

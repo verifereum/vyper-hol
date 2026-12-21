@@ -104,9 +104,9 @@ Proof
   qexistsl [`G7`,`n`,`t7`,`tn7`] >>
   conj_tac
   >- (gen_tac >> disch_tac >>
-      qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (tg,GG,tnG) _ _`
+      qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ (tg,GG,tnG) _ _`
         (drule_then assume_tac) >>
-      qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (tk,GK,tnK) _ _`
+      qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ (tk,GK,tnK) _ _`
         (drule_then (qspecl_then [`tg`,`GG`,`tnG`,`[]`,`OK t7`,`G7`,`tn7`] mp_tac o
                      MATCH_MP gas_origin_ptr_path_append)) >>
       simp[]) >>

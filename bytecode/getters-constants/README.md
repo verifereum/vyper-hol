@@ -132,15 +132,16 @@ seed 0. The generator verifies the imported commit, Python version, installation
 root, Prague support, and agreement of the NONE/O1 Venom pipelines. NONE disables
 the final assembly optimizer and matches the HOL identity finalizer.
 
-Use an isolated installation of the pinned Vyper and its actual environment
-versions. From the repository root:
+Use the patched Vyper environment from
+[`python-o1-bytecode-fixtures --install`](../README.md). Run this from the
+repository root.
 
 ```sh
 CORPUS=bytecode/getters-constants
 export PINNED_PYTHON=/path/to/pinned/environment/bin/python
 export PINNED_INSTALL_ROOT=/path/to/pinned/installation
 export EXPECTED_PYTHON=3.11.11
-export GENERATOR_UV=your.actual.uv.version
+export GENERATOR_UV=0.10.11
 PYTHONHASHSEED=0 "$PINNED_PYTHON" bytecode/python_o1_bytecode_oracle.py \
   --expected-commit "$(cat VYPER_PIN)" \
   --expected-python "$EXPECTED_PYTHON" --generator-uv "$GENERATOR_UV" \

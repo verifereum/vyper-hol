@@ -56,8 +56,8 @@ val canonical_pair_floor = ``\ty tv.
  qt.t_stor = tn.t_stor /\ qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
  (!x. not_fresh_at st x ==> FLOOKUP H x = FLOOKUP G x /\
    op_taint qt (Var x) = op_taint tn (Var x)) /\
- ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt actual) ==>
-   !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn initial)``;
+ ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt actual) ==>
+   !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn initial)``;
 
 Theorem prefix_paired_fixed_array_floor:
   (^canonical_pair_floor) ty tv ==>
@@ -85,7 +85,7 @@ Proof
   drule prefix_paired_members_floor >> disch_then (mk_asm "members") >>
   qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _`
     (assume_tac o PURE_REWRITE_RULE [abi_decoder_fixed_array_infos]) >>
-  drule abi_decoder_complex_trace >> strip_tac >>
+  drule abi_decoder_complex_trace >> simp[] >> strip_tac >>
   qpat_x_assum `abi_decode_complex_head_guard _ _ _ _ = _`
     (SUBST_ALL_TAC o SYM o SIMP_RULE (srw_ss())
       [abi_decode_complex_head_guard_def, comp_return_def]) >>

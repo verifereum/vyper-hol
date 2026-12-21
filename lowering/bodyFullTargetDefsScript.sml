@@ -54,8 +54,8 @@ Proof
 QED
 
 Theorem gas_outcome_full_mods_change_modules:
-  gas_outcome_full_mods cfg mods cx st0 source start Q R ==>
-  !mods'. gas_outcome_full_mods cfg mods' cx st0 source start Q R
+  gas_outcome_full_mods F cfg mods cx st0 source start Q R ==>
+  !mods'. gas_outcome_full_mods F cfg mods' cx st0 source start Q R
 Proof
   PairCases_on `cfg` >> PairCases_on `start` >>
   rewrite_tac[gasOutcomeFullModsTheory.gas_outcome_full_mods_def] >>
@@ -137,6 +137,7 @@ Definition imm_target_place_sim_full_def:
       gas_admissible (eval_target_place cx bt) target_place_res_ok es /\
       return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
+      ghost_sites_placed ctx G0 s0 /\
       (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
       (!H. valid_horizon cx st0 H es.storage_trace ==>
         stmt_state_rel H ctx func cenv cx es s0 /\
@@ -144,7 +145,7 @@ Definition imm_target_place_sim_full_def:
         ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\ ~s0.vs_halted /\
       s0.vs_current_bb = sa.cs_current_bb /\
       s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 (eval_target_place cx bt) (es,s0,G0,tn0)
         (\H res ee G tn t. ?src id path. res = INL (ImmutablePlace src id path) /\
@@ -154,6 +155,7 @@ Definition imm_target_place_sim_full_def:
           t.vs_inst_idx = LENGTH sb.cs_current_insts /\
           alloca_history func t /\
           (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+          ghost_sites_placed ctx G t /\
           s0.vs_alloca_next <= t.vs_alloca_next /\
           ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
           target_ptr_ok cenv (PlaceR (ImmutablePlace src id path)) r G tn t /\
@@ -197,6 +199,7 @@ Definition target_sim_full_def:
       return_buf_frame d cenv sa s0 /\
       alloca_history func s0 /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
+      ghost_sites_placed ctx G0 s0 /\
       (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
       (!H. valid_horizon cx st0 H es.storage_trace ==>
         stmt_state_rel H ctx func cenv cx es s0 /\
@@ -204,7 +207,7 @@ Definition target_sim_full_def:
         ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\ ~s0.vs_halted /\
       s0.vs_current_bb = sa.cs_current_bb /\
       s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 (eval_base_place cx bt) (es, s0, G0, tn0)
         (\H res ee G tn t. ?pv. res = INL pv /\
@@ -213,6 +216,7 @@ Definition target_sim_full_def:
           t.vs_inst_idx = LENGTH sb.cs_current_insts /\
           alloca_history func t /\
           (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+          ghost_sites_placed ctx G t /\
           s0.vs_alloca_next <= t.vs_alloca_next /\
           ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
           target_ptr_ok cenv pv r G tn t /\
@@ -252,6 +256,7 @@ Definition target_place_sim_full_def:
       return_buf_frame d cenv sa s0 /\
       alloca_history func s0 /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
+      ghost_sites_placed ctx G0 s0 /\
       (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
       (!H. valid_horizon cx st0 H es.storage_trace ==>
         stmt_state_rel H ctx func cenv cx es s0 /\
@@ -259,7 +264,7 @@ Definition target_place_sim_full_def:
         ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\ ~s0.vs_halted /\
       s0.vs_current_bb = sa.cs_current_bb /\
       s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 (eval_target_place cx bt) (es, s0, G0, tn0)
         (\H res ee G tn t. ?p. res = INL p /\
@@ -273,6 +278,7 @@ Definition target_place_sim_full_def:
           t.vs_inst_idx = LENGTH sb.cs_current_insts /\
           alloca_history func t /\
           (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+          ghost_sites_placed ctx G t /\
           s0.vs_alloca_next <= t.vs_alloca_next /\
           ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
           target_ptr_ok cenv (PlaceR p) r G tn t /\
@@ -319,6 +325,7 @@ Definition assign_target_place_sim_full_def:
       return_buf_frame d cenv sa s0 /\
       alloca_history func s0 /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
+      ghost_sites_placed ctx G0 s0 /\
       (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
       (!H. valid_horizon cx st0 H es.storage_trace ==>
         stmt_state_rel H ctx func cenv cx es s0 /\
@@ -326,7 +333,7 @@ Definition assign_target_place_sim_full_def:
         ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\ ~s0.vs_halted /\
       s0.vs_current_bb = sa.cs_current_bb /\
       s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 (eval_target_place cx bt) (es, s0, G0, tn0)
         (\H res ee G tn t. ?p. res = INL p /\
@@ -340,6 +347,7 @@ Definition assign_target_place_sim_full_def:
           t.vs_inst_idx = LENGTH sb.cs_current_insts /\
           alloca_history func t /\
           (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+          ghost_sites_placed ctx G t /\
           s0.vs_alloca_next <= t.vs_alloca_next /\
           ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
           target_ptr_ok cenv (PlaceR p) r G tn t /\

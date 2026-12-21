@@ -645,7 +645,7 @@ QED
 
 Theorem fmp_call_match:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn ivk s /\ active_inst fn ivk s /\
+  frame_reachable F vs C stk PG G tn fn ivk s /\ active_inst fn ivk s /\
   ivk.inst_opcode = INVOKE /\ decode_invoke ivk = SOME (nm,ops) /\
   C.ctx_entry <> SOME nm /\
   lookup_function nm C.ctx_functions = SOME callee /\

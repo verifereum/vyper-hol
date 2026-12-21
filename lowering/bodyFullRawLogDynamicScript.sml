@@ -13,7 +13,7 @@ Ancestors
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
 
 Theorem raw_log_dynamic_data_full:
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_sim_full bool$F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx (expr_type data) data es /\
   lower_value compile_expr cenv (expr_type data) data sa = (data_op,sm) /\
   lower_value compile_expr (gas_shadow_env T cenv) (expr_type data)
@@ -24,6 +24,7 @@ Theorem raw_log_dynamic_data_full:
   MEM func ctx.ctx_functions /\ MEM shadow_func shadow_ctx.ctx_functions /\
   fn_has_code sa sm func /\ fn_has_code shadow_sa shadow_sm shadow_func /\
   fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sa /\
+  ghost_sites_placed ctx G0 s0 /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
   (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
   (!H. dead_lo_ok H (DF H) lo cenv cx) /\
@@ -61,7 +62,7 @@ Theorem raw_log_dynamic_data_full:
   emit_op ADD [data_op;Lit 32w] s1 = (ptr_op,s2) /\
   emit_inst LOG (Lit (n2w (LENGTH ops)) :: REVERSE ops ++ [len_op;ptr_op]) [] s2 = ((),sb) /\
   fn_has_code sm sb func ==>
-  gas_outcome_full_mods
+  gas_outcome_full_mods F
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0
     (bind (bind (eval_expr cx data) (read_result cx))
@@ -76,6 +77,7 @@ Theorem raw_log_dynamic_data_full:
       expr_store_bound cx (expr_type (Call ann RawLog es_call dflt)) v (Lit 0w) t /\
       t.vs_current_bb = sb.cs_current_bb /\
       t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+      ghost_sites_placed ctx G t /\
       alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       ptr_val_ok cx (post_value_type cenv (Call ann RawLog es_call dflt)) v (Lit 0w) G tn t /\
@@ -86,12 +88,12 @@ Theorem raw_log_dynamic_data_full:
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r)
 Proof
   strip_tac >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_sim_full bool$F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
     `data_op`, `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ dataQ dataR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ dataQ dataR` >>
   irule gas_outcome_full_mods_bind_all >> rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
   >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_bind_value >>
@@ -115,7 +117,7 @@ Proof
   qexists_tac `\H res ee G tn t. dataQ H res ee G tn t /\ ee.gas_obs = [] /\ ~t.vs_halted` >>
   reverse conj_tac
   >- (irule gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
       simp[Abbr `dataR`] >> rpt gen_tac >> Cases_on `res` >>
       simp[expr_exit_def, halt_exit_def]) >>
   suspend "selected"
@@ -129,7 +131,7 @@ Resume raw_log_dynamic_data_full[selected]:
   qpat_assum `!H. valid_horizon _ _ _ mid.storage_trace ==> _`
     (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >> gvs[] >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` kall_tac >>
   qpat_x_assum `Abbrev (dataR = _)` kall_tac >>
   `?bs. v = BytesV bs` by
     (Cases_on `dest_BytesV v`
@@ -222,7 +224,7 @@ Resume raw_log_dynamic_data_full[static]:
           (Abort ExHalt_abort u) /\
         static_write_request_agreement H cx.txn.target ctx mid.requests
           (Abort ExHalt_abort u)) /\
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (t,G1,tn1) [] (Abort ExHalt_abort u,G2,tn2)` by
     (irule raw_log_dynamic_static_tail_path >> conj_tac >- simp[] >>
      qexistsl_tac [`G0`,`ann`,`bs`,`cap`,`cenv`,`d`,`data`,`data_op`,`dflt`,
@@ -241,8 +243,9 @@ QED
 
 Resume raw_log_dynamic_data_full[normal]:
   `?u G2 tn2. !H. valid_horizon cx st0 H mid.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (t,G1,tn1) [] (OK u,G2,tn2) /\
+    (ghost_sites_placed ctx G1 t ==> ghost_sites_placed ctx G2 u) /\
     expr_post H ctx func cenv cx (Call ann RawLog es_call dflt) es sa sb s0
       (mid with logs := mid.logs ++ [encode_raw_event_values cx.txn.target vals bs])
       NoneV (Lit 0w) u /\
@@ -274,7 +277,7 @@ Resume raw_log_dynamic_data_full[normal]:
   qpat_assum `logged with gas_obs := [] = logged` (fn th => pure_rewrite_tac[th]) >>
   qx_gen_tac `H` >> strip_tac >>
   `valid_horizon cx st0 H mid.storage_trace` by fs[Abbr `logged`] >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `H` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   fs[Abbr `logged`, post_value_type_def, vyperASTTheory.expr_type_def] >>

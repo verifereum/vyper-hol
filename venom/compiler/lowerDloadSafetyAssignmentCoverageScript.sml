@@ -8,7 +8,7 @@ Ancestors lowerDloadArithmeticPointEffect[qualified] contextActiveInstProps
 
 Theorem ld_sync_assignment_effect:
   ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
-  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline lo C vs0 /\
+  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline F lo C vs0 /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   MEM inst.inst_opcode [ASSIGN;RETPC_PARAM] /\
   step_inst fuel C' inst t = OK ts ==>
@@ -52,7 +52,7 @@ QED
 
 Theorem ld_sync_assignment_coverage:
   ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
-  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline lo C vs0 /\
+  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline F lo C vs0 /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   MEM inst.inst_opcode [ASSIGN;RETPC_PARAM] /\
   inst.inst_opcode <> DLOAD /\ inst.inst_opcode <> DLOADBYTES /\

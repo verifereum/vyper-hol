@@ -192,9 +192,9 @@ Proof
   simp[sue_join_project_fn_insts, MEM_FLAT, MEM_MAP] >> metis_tac[]
 QED
 
-Theorem sue_positive_segment_label_tail[local]:
-  sue_positive_ordinary_segment i seg /\ i.inst_operands = [op;Label l] ==>
-  ?nop. (LAST seg).inst_operands = [nop;Label l]
+Theorem sue_positive_segment_label_head[local]:
+  sue_positive_ordinary_segment i seg /\ i.inst_operands = [Label l;op] ==>
+  ?nop. (LAST seg).inst_operands = [Label l;nop]
 Proof
   simp[sue_positive_ordinary_segment_def, LIST_REL_CONS1] >>
   rpt strip_tac >> gvs[sue_positive_operand_copy_def]
@@ -208,7 +208,7 @@ Proof
   Induct_on `code_end_var` >> rpt strip_tac
   >- (`inst.inst_opcode <> PHI` by simp[] >>
       drule_all sue_positive_function_segment >> strip_tac >>
-      drule_all sue_positive_segment_label_tail >> strip_tac >>
+      drule_all sue_positive_segment_label_head >> strip_tac >>
       fs[sue_positive_ordinary_segment_def] >>
       irule code_end_var_seed >> qexistsl_tac [`LAST seg`,`nop`] >> simp[] >>
       first_x_assum irule >> simp[MEM_LAST_NOT_NIL]) >>

@@ -66,14 +66,15 @@ Theorem dse_sha3_step:
   sp IN {AddrSp_Memory; AddrSp_Storage; AddrSp_Transient} /\
   dse_local_agrees sp P s t /\ dse_pending_at cfg bp sp fn bb idx P s /\
   idx < LENGTH bb.bb_instructions /\ EL idx bb.bb_instructions = inst /\
-  bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
+  ((bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s) \/
+   sp <> AddrSp_Memory) /\
   allocas_non_overlapping s /\ step_inst fuel ctx inst s = OK s1 ==>
   ?t1. step_inst fuel ctx inst t = OK t1 /\
     dse_local_agrees sp P s1 t1 /\
     dse_pending_at cfg bp sp fn bb (SUC idx) P s1 /\
     s1.vs_allocas = s.vs_allocas
 Proof
-  strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   `!op. eval_operand op s = eval_operand op t` by
     (fs[dse_local_agrees_def] >> metis_tac[dse_safety_agrees_eval_operand]) >>
   qpat_x_assum `sp IN _` kall_tac >>
@@ -99,14 +100,15 @@ Theorem dse_log_step:
   sp IN {AddrSp_Memory; AddrSp_Storage; AddrSp_Transient} /\
   dse_local_agrees sp P s t /\ dse_pending_at cfg bp sp fn bb idx P s /\
   idx < LENGTH bb.bb_instructions /\ EL idx bb.bb_instructions = inst /\
-  bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
+  ((bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s) \/
+   sp <> AddrSp_Memory) /\
   allocas_non_overlapping s /\ step_inst fuel ctx inst s = OK s1 ==>
   ?t1. step_inst fuel ctx inst t = OK t1 /\
     dse_local_agrees sp P s1 t1 /\
     dse_pending_at cfg bp sp fn bb (SUC idx) P s1 /\
     s1.vs_allocas = s.vs_allocas
 Proof
-  strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   `!op. eval_operand op s = eval_operand op t` by
     (fs[dse_local_agrees_def] >> metis_tac[dse_safety_agrees_eval_operand]) >>
   `!ops. eval_operands ops s = eval_operands ops t` by
@@ -137,14 +139,15 @@ Theorem dse_observer_step:
   sp IN {AddrSp_Memory; AddrSp_Storage; AddrSp_Transient} /\
   dse_local_agrees sp P s t /\ dse_pending_at cfg bp sp fn bb idx P s /\
   idx < LENGTH bb.bb_instructions /\ EL idx bb.bb_instructions = inst /\
-  bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
+  ((bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s) \/
+   sp <> AddrSp_Memory) /\
   allocas_non_overlapping s /\ step_inst fuel ctx inst s = OK s1 ==>
   ?t1. step_inst fuel ctx inst t = OK t1 /\
     dse_local_agrees sp P s1 t1 /\
     dse_pending_at cfg bp sp fn bb (SUC idx) P s1 /\
     s1.vs_allocas = s.vs_allocas
 Proof
-  strip_tac >> Cases_on `inst.inst_opcode = SHA3`
+  disch_then (map_every assume_tac o CONJUNCTS) >> Cases_on `inst.inst_opcode = SHA3`
   >- (irule dse_sha3_step >> rpt (goal_assum (drule_at Any)) >> simp[]) >>
   irule dse_log_step >> rpt (goal_assum (drule_at Any)) >> fs[]
 QED

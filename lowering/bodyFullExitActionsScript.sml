@@ -19,7 +19,7 @@ Libs
 Theorem compile_loop_jump_frag_full_action:
   !DF lo d ctx shadow_ctx PG func shadow_func cx lctx RetQ cenv ty st es shadow_action.
     (st = Break \/ st = Continue) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [st]) (stmt_env cenv lctx ty st) shadow_action
       (eval_stmt cx st) es
@@ -74,7 +74,8 @@ Proof
   simp[stmt_lands_def, cenv_top_ext_refl, ghost_inv_at_jump_to,
        return_buf_frame_jump_to, return_buf_sep_jump, return_buf_sep_gas_obs] >>
   gvs[Abbr `lbl`, Abbr `exc`, Abbr `st`, jump_to_def, lookup_var_def,
-      ctor_immutable_kept_def])
+      ctor_immutable_kept_def] >>
+  fs[ghost_sites_placed_def] >> first_assum ACCEPT_TAC)
 QED
 
 Theorem compile_empty_revert_origin_ptr:
@@ -84,7 +85,7 @@ Theorem compile_empty_revert_origin_ptr:
     ctx func cenv cx es s /\ alloca_history func s /\
   allocas_from lo s /\ lo <= s.vs_alloca_next /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  ?u G' tn'. !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  ?u G' tn'. !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (Abort Revert_abort u,G',tn')
 Proof
   simp[compile_empty_revert_def, comp_bind_def] >>
@@ -96,7 +97,8 @@ Proof
   `0 < dimword (:256)` by simp[wordsTheory.dimword_def] >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by
     metis_tac[stmt_state_rel_allocas_below_fmp] >>
-  drule_all (horizonTypeLib.at_horizon alloc_buffer_origin_ptr_path_exact) >>
+  drule_all (horizonTypeLib.at_horizon (REWRITE_RULE []
+      (Q.INST [`retaint` |-> `F`] alloc_buffer_origin_ptr_path_exact))) >>
   disch_then (qspecl_then [`tn`,`explicit`,`PG`,`G`] strip_assume_tac) >>
   rename1 `buf.buf_operand = Var p` >>
   rename1 `lookup_var p t = SOME w` >>
@@ -130,7 +132,7 @@ QED
 Theorem compile_raise_frag_full_action:
   !DF lo d ctx shadow_ctx PG func shadow_func cx lctx RetQ cenv ty rk es shadow_action.
     (rk = RaiseBare \/ rk = RaiseUnreachable) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Raise rk]) (stmt_env cenv lctx ty (Raise rk)) shadow_action
       (eval_stmt cx (Raise rk)) es

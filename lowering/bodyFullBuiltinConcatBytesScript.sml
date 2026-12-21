@@ -1,6 +1,6 @@
 (* Dynamic Concat append on one joint execution endpoint. *)
 Theory bodyFullBuiltinConcatBytes
-Ancestors
+Ancestors ptrDiscipline gasOriginGhostSitePlacement
   bodyFullUnwrapRun concatArmSeqPtr
   bodyPtrBytestringBuiltinsWindowGhost
   bodyPtrBytestringBuiltinsConcatArmSemantics instSeqPtrLo
@@ -83,7 +83,8 @@ Theorem concat_bytes_arm_full_run:
       (mcopy (B+32+k) (srcbase+32) (LENGTH bs) s) with
       <|vs_vars := V; vs_inst_idx := LENGTH sb.cs_current_insts|>) /\
     (!z. not_fresh_at sa z ==> FLOOKUP V z = FLOOKUP s.vs_vars z) /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G',tn') /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G',tn') /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' u) /\
     alloca_history func u /\ u.vs_current_bb = sb.cs_current_bb /\
     ~u.vs_halted /\ u.vs_allocas = s.vs_allocas /\
     u.vs_alloca_next = s.vs_alloca_next /\ u.vs_call_ctx = s.vs_call_ctx /\
@@ -100,7 +101,7 @@ Proof
    srcbase < dimword (:256) /\ srcbase+32 < dimword (:256) /\
    LENGTH bs < dimword (:256) /\ B+32+k < dimword (:256)` by decide_tac >>
   `?Gf tnf.
-    inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s Gf tnf /\
+    inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s Gf tnf /\
     tnf.t_mem SUBSET tn.t_mem /\ tnf.t_stor = tn.t_stor /\
     tnf.t_trans = tn.t_trans /\ tnf.t_imm = tn.t_imm /\
     (!z. not_fresh_at sa z ==>
@@ -110,7 +111,7 @@ Proof
       i NOTIN tnf.t_mem)` by
     (irule concat_bytes_seq_ptr >> simp[] >>
      qexistsl_tac [`bsz`,`dp`,`oq`,`sp`,`n2w srcbase`] >> gvs[arithmeticTheory.ADD_COMM]) >>
-  `inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf` by
+  `inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf` by
     (irule inst_seq_ptr_zero_to_lo >> simp[] >> qexists_tac `D` >> simp[]) >>
   drule concat_bytes_step_run >> disch_then (qspec_then `s` mp_tac) >>
   simp[eval_operand_def] >> strip_tac >>
@@ -136,7 +137,22 @@ Proof
   qexistsl_tac [`V`,`Gf`,`tnf`] >>
   conj_tac >- simp[] >>
   conj_tac
-  >- (drule_all bodyFullUnwrapRunTheory.emitted_origin_ptr_path >> simp[]) >>
+  >- (drule_all (Q.INST [`retaint` |-> `F`]
+        bodyFullUnwrapRunTheory.emitted_origin_ptr_path) >> simp[]) >>
+  conj_tac
+  >- (strip_tac >>
+      `ghost_sites_placed ctx Gf
+        ((mstore ob (n2w (k+LENGTH bs))
+         (mcopy (B+32+k) (srcbase+32) (LENGTH bs) s)) with vs_vars := V)` by
+        (irule inst_seq_ptr_ghost_sites_placed >>
+         goal_assum (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)) >>
+         drule concat_bytes_shape >> strip_tac >>
+         gvs[mk_inst_def,is_terminator_def]) >>
+      qpat_assum `ghost_sites_placed ctx Gf (_ with vs_vars := V)`
+        (mp_tac o REWRITE_RULE [ghost_sites_placed_def]) >>
+      simp_tac pure_ss [ghost_sites_placed_def,venom_state_accfupds,
+        AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM] >>
+      disch_then ACCEPT_TAC) >>
   conj_tac
   >- (`EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa sb)` by fs[EVERY_MEM] >>
       drule_all bodyFullUnwrapRunTheory.emitted_alloca_history >> simp[]) >>

@@ -17,6 +17,7 @@ Ancestors
   bodyPtrDefs stateRelProj bodyFullBopOperandEntry bodyFullWordNotSource
   exprBodyPreProps bodyFullLinkedUnaryValue exprSimAbiDecodeCompose bodySimStmtFacts
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
+  bodyGhostSiteFragment compilerInstructionSuffix ctorCallFreeRules loweringShapeDefs
 Libs
   pairLib
 
@@ -38,7 +39,7 @@ Theorem self_codesize_full_path[local]:
     tn' = step_taint (mk_inst sa.cs_next_id CODESIZE []
       [STRING #"%" (toString sa.cs_next_var)]) s
       (update_var (STRING #"%" (toString sa.cs_next_var)) w s) tn /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')
 Proof
   strip_tac >> fs[exprSimAccountsTheory.lower_value_self_codesize] >>
@@ -49,7 +50,7 @@ Proof
                   `D` |-> `D`, `lo` |-> `lo`, `ctx` |-> `ctx`,
                   `func` |-> `func`, `PG` |-> `PG`, `G` |-> `G`,
                   `tn` |-> `tn`, `s` |-> `s`, `explicit` |-> `explicit`]
-    typedCopyOriginPtrBaseTheory.typed_copy_origin_ptr_emit_op_path) >>
+    (Q.INST [`retaint` |-> `F`] typedCopyOriginPtrBaseTheory.typed_copy_origin_ptr_emit_op_path)) >>
   simp[is_terminator_def, inst_mem_below_frontier_def, inst_dload_in_section_def,
        ptr_inst_ok_def, access_ok_def, taint_ok_def, mk_inst_def,
        source_memory_read_ranges_def, source_memory_write_ranges_def] >>
@@ -65,7 +66,7 @@ Theorem self_codesize_sim_full[local]:
     expr_body_pre_mods mods cenv cx env
       (Builtin (BaseT (UintT 256)) (Acc Codesize)
         [Builtin (BaseT AddressT) (Env SelfAddr) []]) es ==>
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
       (Builtin (BaseT (UintT 256)) (Acc Codesize)
         [Builtin (BaseT AddressT) (Env SelfAddr) []]) es
 Proof
@@ -163,6 +164,10 @@ QED
 
 Resume self_codesize_sim_full[self_ghosts]:
   conj_tac
+  >- (fs[ghost_sites_placed_def, step_prov_def, out_prov_def,
+         set_prov_def, mk_inst_def, finite_mapTheory.FLOOKUP_DRESTRICT] >>
+      rpt strip_tac >> first_x_assum drule >> simp[]) >>
+  conj_tac
   >- (match_mp_tac ghost_inv_at_exterior_frame >>
       qexistsl_tac [`es`, `G0`, `tn0`, `s0`, `sa`] >>
       simp[lookup_var_def, finite_mapTheory.FLOOKUP_UPDATE,
@@ -239,7 +244,7 @@ Theorem account_full_from_suffix:
       (!tv. evaluate_type (get_tenv cx) (account_item_type item) = SOME tv ==>
         eval_operand op t = SOME (typed_val_to_w256 tv v)) /\
       (!H. valid_horizon cx st0 H ee.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+        gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
           (s,G,tn) [] (OK t,G',tn') /\
         stmt_state_rel H ctx func cenv cx ee t /\
         storage_well_formed_on cx ee (FST H) /\
@@ -252,7 +257,7 @@ Theorem account_full_from_suffix:
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env
       (Builtin (account_item_type item) (Acc item) [e]) es ==>
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
       (Builtin (account_item_type item) (Acc item) [e]) es
 Proof
   disch_tac >> rpt gen_tac >> strip_tac >>
@@ -270,7 +275,7 @@ Proof
   `expr_body_pre_mods mods cenv cx env e es` by
     (drule expr_body_pre_mods_builtin_arg >> simp[] >>
      metis_tac[expr_body_pre_mods_inv]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (BaseT AddressT) e es` by
     (irule bop_operand_sim_full_mods >>
      qpat_assum `body_exprs_full_ok_mods _ _ _ _`
@@ -324,7 +329,7 @@ Proof
      imp_res_tac emit_op_extends >>
      gvs[fn_has_code_def, emitted_blocks_def, same_blocks_def] >>
      metis_tac[rich_listTheory.IS_PREFIX_APPEND, rich_listTheory.IS_PREFIX_TRANS]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e es`
+  qpat_x_assum `expr_sim_full F _ _ _ _ e es`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   simp[] >> disch_then (drule_all_then assume_tac) >>
   `bind (eval_expr cx (Builtin (account_item_type item) (Acc item) [e]))
@@ -334,9 +339,9 @@ Proof
                    [expr_type e] v ee,ee))` by
     (irule eval_expr_unop_action_general >> simp[builtin_args_length_ok_def]) >>
   pop_assum SUBST1_TAC >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   irule gas_outcome_full_mods_unary_value >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   reverse (rpt conj_tac)
   >~ [`storage_trace_frame _`] >- simp[storage_trace_frame_def, exprSimUnopPropsTheory.unop_result_def]
   >~ [`!H res ee HG tm t. childQ H res ee HG tm t ==> ?v. res = INL v`]
@@ -409,8 +414,33 @@ Resume account_full_from_suffix[account_suffix]:
   `ptr_val_ok cx (account_item_type item)
       (evaluate_account_op item l (lookup_account (word_of_bytes_be l) mid.accounts))
       op G' tn' t'` by (irule ptr_val_ok_word >> simp[]) >>
-  qpat_x_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_x_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `H` mp_tac) >> simp[] >> strip_tac >>
+  `ghost_sites_placed ctx G' t'` by
+    (`alloca_inv t` by
+       (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> stmt_state_rel _ _ _ _ _ _ t /\ _`
+          (drule_then (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stmt_state_rel_local_ptrs_alloca o CONJUNCT1))) >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (added_insts s1 sb)` by
+       (rewrite_tac[added_insts_def, GSYM state_inst_suffix_def] >>
+        qpat_assum `_ s1 = (op,sb)` mp_tac >>
+        POP_ASSUM_LIST (K all_tac) >>
+        Cases_on `item` >> simp[comp_return_def, comp_bind_def] >>
+        rpt (pairarg_tac >> fs[]) >> strip_tac >> gvs[DROP_LENGTH_NIL] >>
+        rewrite_tac[GSYM state_inst_suffix_def] >>
+        rpt (qpat_x_assum `emit_op _ _ _ = (_,_)`
+          (fn th => SUBST1_TAC (SYM (REWRITE_RULE [pairTheory.SND] (AP_TERM ``SND : operand # compile_state -> compile_state`` th))))) >>
+        rpt (irule (BETA_RULE (Q.INST [`P` |-> `\opc. opc <> PARAM`]
+          opcode_every_emit_op_suffix)) >> simp[]) >>
+        simp[state_inst_suffix_def, DROP_LENGTH_NIL]) >>
+     qpat_assum `gas_origin_ptr_path F _ (t,G1,tn1) [] (OK t',G',tn')` (fn path =>
+       let
+         val rule = REWRITE_RULE [GSYM AND_IMP_INTRO] ghost_sites_placed_compiled_fragment
+         val tail = PART_MATCH (fst o dest_imp) rule (concl path)
+       in
+         mp_tac (MP (Q.INST [`sa` |-> `s1`, `sb` |-> `sb`,
+           `mods` |-> `mods`, `exps` |-> `exps`, `ce` |-> `cenv`, `cx` |-> `cx`] tail) path)
+       end) >>
+     asm_rewrite_tac[]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp t'` by
     (drule bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp >> simp[]) >>
   `ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn'` by

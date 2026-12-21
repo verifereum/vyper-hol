@@ -1,7 +1,7 @@
 (* Horizon-uniform concrete dynamic RawLog tail. *)
 Theory bodyFullRawLogDynamicTailPath
 Ancestors
-  logEmitStep staticWriteExit stateRelProj
+  logEmitStep gasOriginGhostSitePlacement[qualified] venomInst staticWriteExit stateRelProj
   bodyFullRawLogDynamicPrepare bodyFullRawLogDynamicLog bodyFullRawLogDynamicData
   exprSimHashBoundary fragGasSeqPtr bodyFullGhostFrame
   exprLoweringProps loweringPosts bodyPtrDefs
@@ -12,8 +12,8 @@ Ancestors
 Theorem raw_log_dynamic_prepare_endpoints:
   emit_op MLOAD [data_op] sm = (len_op,s1) /\
   emit_op ADD [data_op;Lit 32w] s1 = (ptr_op,s2) /\
-  inst_seq_ptr D lo ctx func PG G tn (emitted_insts sm s2) s G1 tn1 /\
-  inst_seq_ptr D' lo ctx func PG G tn (emitted_insts sm s2) s G2 tn2 ==>
+  inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sm s2) s G1 tn1 /\
+  inst_seq_ptr F D' lo ctx func PG G tn (emitted_insts sm s2) s G2 tn2 ==>
   G1 = G2 /\ tn1 = tn2
 Proof
   strip_tac >>
@@ -61,7 +61,8 @@ Theorem raw_log_dynamic_tail_path:
     ~s.vs_halted /\ s.vs_current_bb = sm.cs_current_bb /\
     s.vs_inst_idx = LENGTH sm.cs_current_insts) ==>
   ?t u G1 tn1. !H. valid_horizon cx st0 H ee.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G1,tn1) /\
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G1,tn1) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G1 u) /\
     u.vs_current_bb = sb.cs_current_bb /\
     u.vs_inst_idx = LENGTH sb.cs_current_insts /\
     alloca_history func u /\ tn1.t_mem = tn.t_mem /\
@@ -115,6 +116,31 @@ Proof
       `t' = t` by gvs[] >>
       `G1' = G1 /\ tn1' = tn1` by metis_tac[raw_log_dynamic_prepare_endpoints] >>
       gvs[] >>
+      `EVERY (\i. i.inst_opcode <> ALLOCA /\ i.inst_opcode <> DALLOCA /\
+                  ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
+                  i.inst_opcode <> PARAM) (emitted_insts sm s2)` by
+        (`emitted_insts sm s2 = emitted_insts sm s1 ++ emitted_insts s1 s2` by
+           (irule emitted_insts_append >> metis_tac[emit_op_extends]) >>
+         qpat_assum `emit_op MLOAD _ sm = (len_op,s1)`
+           (assume_tac o CONJUNCT1 o MATCH_MP emitted_insts_emit_op_local) >>
+         qpat_assum `emit_op ADD _ s1 = (ptr_op,s2)`
+           (assume_tac o CONJUNCT1 o MATCH_MP emitted_insts_emit_op_local) >>
+         asm_rewrite_tac[] >>
+         simp[venomInstTheory.mk_inst_def, venomInstTheory.is_terminator_def]) >>
+      `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G1 t` by
+        (disch_tac >>
+         qpat_assum `inst_seq_ptr F (DF H) _ _ _ _ G tn _ s G1 tn1`
+           (fn seq => mp_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+             gasOriginGhostSitePlacementTheory.inst_seq_ptr_ghost_sites_placed) seq)) >>
+         disch_then (qspec_then `t` mp_tac) >>
+         qpat_assum `EVERY _ (emitted_insts sm s2)`
+           (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+         simp[EVERY_MEM] >> metis_tac[]) >>
+      `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G1
+        (t with <|vs_logs := t.vs_logs ++ [encode_raw_event_values cx.txn.target vals bs];
+                  vs_inst_idx := LENGTH sb.cs_current_insts|>)` by
+        (qpat_assum `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G1 t` mp_tac >>
+         simp[NoAsms, ptrDisciplineTheory.ghost_sites_placed_def]) >>
       `expr_post H ctx func cenv cx data es sa sm s0 ee (BytesV bs) (Var x) s` by metis_tac[] >>
       `stmt_state_rel H ctx func cenv cx ee s /\ storage_well_formed_on cx ee (FST H)` by fs[expr_post_def] >>
       `t = s with vs_vars := t.vs_vars` by
@@ -205,7 +231,7 @@ Theorem raw_log_dynamic_static_tail_path:
         (Abort ExHalt_abort u) /\
       static_write_request_agreement H cx.txn.target ctx ee.requests
         (Abort ExHalt_abort u)) /\
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
       (Abort ExHalt_abort u,G1,tn1)
 Proof
   strip_tac >>
@@ -319,7 +345,7 @@ Proof
         (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
          qpat_x_assum `EVERY (\j. j.inst_opcode <> DALLOCA) _` mp_tac >>
          simp[EVERY_APPEND]) >>
-      `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK q,G1,tn1)` by
+      `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK q,G1,tn1)` by
         (drule_all run_inst_seq_gas_origin_ptr_path >> simp[Abbr `q`]) >>
       `~q.vs_halted /\ q.vs_current_bb = sm.cs_current_bb` by
         (simp[Abbr `q`] >> qpat_assum `t = s with vs_vars := _` SUBST1_TAC >> simp[]) >>
@@ -337,7 +363,7 @@ Proof
           qpat_assum `stmt_state_rel H ctx func cenv cx ee s`
             (mp_tac o MATCH_MP stmt_state_rel_state_rel) >>
           simp[NoAsms, loweringStateRelDefsTheory.state_rel_def]) >>
-      `gas_origin_ptr_edge (DF H,lo,explicit,ctx,func,PG) (q,G1,tn1) []
+      `gas_origin_ptr_edge F (DF H,lo,explicit,ctx,func,PG) (q,G1,tn1) []
          (Abort ExHalt_abort (halt_state (set_returndata [] q)),G1,tn1)` by
         (rewrite_tac[fragGasOriginPtrTheory.gas_origin_ptr_edge_def] >> conj_tac
          >- (rewrite_tac[fragGasOriginTheory.gas_origin_edge_def] >> simp[] >>
@@ -348,11 +374,11 @@ Proof
          qexists `0` >>
          simp[step_inst_non_invoke, gasCountTheory.gas_count_step_def,
               ptrSafeRunTheory.ptr_safe_step_def, fragExecTheory.exit_result_def]) >>
-      `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (q,G1,tn1) []
+      `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (q,G1,tn1) []
          (Abort ExHalt_abort (halt_state (set_returndata [] q)),G1,tn1)` by
         (irule (cj 3 fragGasOriginPtrTheory.gas_origin_ptr_path_rules) >>
          simp[fragExecTheory.exit_result_def]) >>
-      qpat_x_assum `gas_origin_ptr_path _ (s,G,tn) [] (OK q,G1,tn1)`
+      qpat_x_assum `gas_origin_ptr_path F _ (s,G,tn) [] (OK q,G1,tn1)`
         (mp_tac o MATCH_MP fragGasOriginPtrTheory.gas_origin_ptr_path_append) >>
       disch_then (qspecl_then [`q`,`G1`,`tn1`,`[]`] mp_tac) >>
       simp[]) >>

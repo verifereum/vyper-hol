@@ -64,6 +64,7 @@ Theorem extcall_request_snapshot_word_owned_full:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es /\
+  ghost_sites_placed ctx G0 s0 /\
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s0 /\
@@ -73,7 +74,7 @@ Theorem extcall_request_snapshot_word_owned_full:
   s0.vs_inst_idx = LENGTH sa.cs_current_insts /\
   (!vv sm. compile_expr cenv (expr_type e) e sa = (vv,sm) ==>
     is_word_type (vv_type (ext_call_arg_value (lowered_value_type cenv e) vv))) ==>
-  gas_outcome_full_mods
+  gas_outcome_full_mods F
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
     (\H res ee G tn t. ?v tag op raw. res = INL v /\ sv = StackValue tag op /\
@@ -89,6 +90,7 @@ Theorem extcall_request_snapshot_word_owned_full:
       return_buf_frame d cenv sb t /\ ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
       ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn /\
+      ghost_sites_placed ctx G t /\
       alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
       ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
       t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -138,7 +140,7 @@ Proof
      metis_tac[exprSimUnwrapTheory.unwrap_value_extends]) >>
   `fn_has_code sa sm func /\ fn_has_code sm sb func /\
    fn_has_code shadow_sa shadow_sm shadow_func` by metis_tac[fragExecTheory.fn_has_code_split] >>
-  `expr_vv_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e es` by
     (qpat_assum `body_expr_full_ok_mods mods exps cx e`
        (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
@@ -147,7 +149,7 @@ Proof
   drule forced_expr_admissible_raw >> strip_tac >>
   `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
   drule_all_then (fn post =>
-    qpat_x_assum `expr_vv_sim_full_mods _ _ _ _ _ _`
+    qpat_x_assum `expr_vv_sim_full_mods F _ _ _ _ _ _`
       (drule_all o REWRITE_RULE [bodyFullPostsModsTheory.expr_vv_sim_full_mods_def,
         bodyFullPostsModsTheory.linked_immutable_frame_conj, post,
         REWRITE_RULE [GSYM dead_lo_ok_def] bodyFullShadowBodyInvTheory.dead_lo_ok_mods_def,
@@ -157,7 +159,7 @@ Proof
 QED
 
 Resume extcall_request_snapshot_word_owned_full[compose]:
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   irule gas_outcome_full_mods_bind_all >>
   rpt conj_tac
   >~ [`storage_trace_frame (eval_expr _ _)`]
@@ -288,7 +290,7 @@ Resume extcall_request_snapshot_word_owned_full[unwrap]:
   qexistsl [`G'`,`ee`,`INL v`,`z`,`tn'`] >>
   simp[] >> conj_tac >- metis_tac[read_result_gas_obs] >>
   rpt gen_tac >> disch_tac >>
-  qpat_assum `!H. _ ==> gas_origin_ptr_path _ _ _ _ /\ _` drule >>
+  qpat_assum `!H. _ ==> gas_origin_ptr_path F _ _ _ _ /\ _` drule >>
   strip_tac >> simp[] >>
   suspend "post"
 QED

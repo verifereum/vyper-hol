@@ -1,6 +1,6 @@
 Theory bodyFullConvertDynamicJoint
 Ancestors
-  bodyFullShadowBodyInv bodyFullConvertDynamicSource bodyFullExprModsProjection
+  bodyGhostSiteFragment[qualified] bodyFullShadowBodyInv bodyFullConvertDynamicSource bodyFullExprModsProjection
   bodySimFullMainWidenedFacts[qualified] bodyFullBopRestWordSource[qualified]
   bodyInvCodeProps[qualified] bodyCreateOperandReplay[qualified]
   gasOutcomeFullBindMods[qualified] gasExemptCertMods[qualified]
@@ -86,7 +86,7 @@ Theorem convert_dynamic_vv_sim_full:
   expr_body_pre_mods mods cenv cx env (TypeBuiltin ann Convert dst [e]) es /\
   body_expr_full_ok_mods mods exps cx e /\ is_bytestring_type (expr_type e) /\
   ~is_bytestring_type dst ==>
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (TypeBuiltin ann Convert dst [e]) es
 Proof
   strip_tac >>
@@ -128,9 +128,9 @@ Proof
   `fn_has_code sa sm func /\ fn_has_code shadow_sa shadow_sm shadow_func` by
     metis_tac[fragExecTheory.fn_has_code_split] >>
   `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e es` by
-    (`expr_vv_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    (`expr_vv_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
        cenv cx (expr_type e) e es` by
        (irule (cj 2 body_expr_full_ok_mods_simulations) >>
         qexistsl_tac [`env`,`exps`,`mods`,`cenv.ce_module`,`tops`] >> simp[]) >>
@@ -163,7 +163,7 @@ Proof
      qpat_assum `!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s`
        ACCEPT_TAC)) >>
   strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   `eval_expr cx (TypeBuiltin (BaseT bt) Convert (BaseT bt) [e]) =
     bind (bind (eval_expr cx e) (read_result cx))
       (\v ee. (sum_CASE (convert_result cx (expr_type e) (BaseT bt) v)
@@ -356,6 +356,20 @@ Resume convert_dynamic_vv_sim_full[unsigned]:
       qpat_x_assum `!vout'. INL vout = INL vout' ==> _`
         (qspec_then `vout` mp_tac) >>
       rewrite_tac[] >> strip_tac >>
+      `ghost_sites_placed ctx Gf t'` by
+        (qpat_assum `compile_type_convert (Var z) (mk_convert_op (expr_type e) (BaseT bt)) sm = (out,sb)`
+           (assume_tac o MATCH_MP type_convert_no_param) >>
+         qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] (OK t',Gf,tnf)`
+           (qspec_then `DF (storage_trace_horizon mid.storage_trace)` (fn path =>
+              let
+                val rule = REWRITE_RULE [GSYM AND_IMP_INTRO]
+                  bodyGhostSiteFragmentTheory.ghost_sites_placed_compiled_fragment
+                val tail = PART_MATCH (fst o dest_imp) rule (concl path)
+              in
+                mp_tac (MP (Q.INST [`sa` |-> `sm`, `sb` |-> `sb`,
+                  `mods` |-> `mods`, `exps` |-> `exps`, `ce` |-> `cenv`, `cx` |-> `cx`] tail) path)
+              end)) >>
+         asm_rewrite_tac[]) >>
       irule gasOutcomeFullComposeTheory.gas_outcome_full_mods_pure >>
       conj_tac >- (qexistsl_tac [`Gf`,`mid`,`INL (Value vout)`,`t'`,`tnf`] >>
         simp[] >> gen_tac >> disch_tac >>

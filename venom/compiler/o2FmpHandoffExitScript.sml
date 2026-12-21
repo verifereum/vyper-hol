@@ -10,7 +10,36 @@ Ancestors
   fmpStageFmpStepsLedgerRestrict fmpRestoreCheck fmpWfDefs contextActiveInstProps opcodeClass ptrSafeRun
   dftGasToListReachBoundary ctxLookupAgreeHelpers o2PassContract o1PassContract
   passSimulationDefs venomExecSemantics venomInst venomState venomWf
-  finite_map list
+  finite_map list rich_list o2FmpSplice
+
+Theorem fmp_handoff_exit_fixed:
+  fmp_handoff_frame_pre fr restored D p sm lo fl G tn i a t /\
+  stack_gas_variant fr.hfr_stack stk /\
+  (fr.hfr_filling = p ++ zs0 \/
+   zs0 = [] /\ isPREFIX fr.hfr_filling p /\
+   EVERY ($= 0w) (DROP (LENGTH fr.hfr_filling) p)) ==>
+  (?ss. stack_gas_variant stk ss /\
+     frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+       (fmp_src_root fr.hfr_root fr.hfr_raw_fmp fr.hfr_filling)
+       fr.hfr_source ss fr.hfr_params G tn fr.hfr_fn i
+       (a with vs_gas_readings := zs0)) /\
+  (?ss. stack_gas_variant stk ss /\
+     frame_reachable F (fmp_src_root fr.hfr_root fr.hfr_raw_fmp fr.hfr_filling)
+       fr.hfr_source ss fr.hfr_params G tn fr.hfr_fn i
+       (a with vs_gas_readings := zs0)) /\
+  (!zs. ?ss. stack_gas_variant stk ss /\
+     frame_reachable F (fmp_src_root fr.hfr_root fr.hfr_raw_fmp (p ++ zs))
+       fr.hfr_source ss fr.hfr_params G tn fr.hfr_fn i (a with vs_gas_readings := zs))
+Proof
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+  `fmp_handoff_reach fr p i G tn a` by fs[fmp_handoff_frame_pre_def] >>
+  drule_all fmp_handoff_reach_fixed >> strip_tac >>
+  simp[] >> rpt conj_tac
+  >- metis_tac[]
+  >- metis_tac[frame_reachable_while_unrestricted] >>
+  fs[fmp_handoff_reach_def] >>
+  metis_tac[frame_reachable_while_unrestricted,fmp_stack_gas_variant_equiv]
+QED
 
 Theorem fmp_handoff_terminal_prefix[local]:
   wf_function fr.hfr_fn' /\
@@ -33,7 +62,7 @@ Proof
 QED
 
 Theorem fmp_handoff_source_ret[local]:
-  fmp_stretch_root D X X' vs' fmp eom /\ MEM fn X.ctx_functions /\
+  fmp_stretch_root D X X' vs' fmp eom gr /\ MEM fn X.ctx_functions /\
   active_inst fn i a /\ step_inst 0 X i a = IntRet ir u ==>
   i.inst_opcode = RET /\ ~fn_is_context_entry X fn
 Proof
@@ -60,13 +89,17 @@ Theorem fmp_handoff_return_proved:
   fr.hfr_context.ctx_entry = fr.hfr_source.ctx_entry ==>
   fmp_handoff_return fr
 Proof
-  strip_tac >> rw[fmp_handoff_return_def] >>
+  strip_tac >> simp[fmp_handoff_return_def] >> rpt gen_tac >>
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   qpat_assum `fmp_handoff_point _ _ _ _ _ _ _ _ _ _ _ _ _`
     (map_every assume_tac o CONJUNCTS o REWRITE_RULE [fmp_handoff_point_def]) >>
   qabbrev_tac `a = fmp_handoff_align s t` >>
   drule_all fmp_handoff_restore_prefix >>
   disch_then (qx_choosel_then [`n`, `tb`, `sm0`, `cut`] strip_assume_tac) >>
-  drule fmp_handoff_pre_reachable >> strip_tac >>
+  qpat_assum `fmp_handoff_frame_pre fr T _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o MATCH_MP fmp_handoff_pre_reachable) >>
+  drule_all fmp_handoff_exit_fixed >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all fmp_handoff_source_ret >> strip_tac >>
   `terminates (step_inst 0 fr.hfr_source i a)` by simp[terminates_def] >>
   drule_all fmp_stretch_ret >> strip_tac >>
@@ -84,6 +117,9 @@ QED
 Theorem fmp_handoff_corridor_abort[local]:
   fr.hfr_context.ctx_entry = fr.hfr_source.ctx_entry /\
   fmp_handoff_point fr D p sm lo fl G tn i b b' s t /\
+  (fr.hfr_filling = p ++ s.vs_gas_readings \/
+   s.vs_gas_readings = [] /\ isPREFIX fr.hfr_filling p /\
+   EVERY ($= 0w) (DROP (LENGTH fr.hfr_filling) p)) /\
   (decode_stop G tn fr.hfr_fn s \/ in_revert_forward fr.hfr_fn s) ==>
   ?reason u v.
     (!k. exec_block k fr.hfr_source b (fmp_handoff_align s t) = Abort reason u) /\
@@ -96,6 +132,8 @@ Proof
     (map_every assume_tac o CONJUNCTS o REWRITE_RULE [fmp_handoff_point_def]) >>
   qabbrev_tac `a = fmp_handoff_align s t` >>
   drule fmp_handoff_pre_reachable >> strip_tac >>
+  drule_all fmp_handoff_exit_fixed >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   `a.vs_current_bb = s.vs_current_bb /\ a.vs_inst_idx = s.vs_inst_idx` by
     simp[Abbr `a`, fmp_handoff_align_def] >>
   `lookup_block a.vs_current_bb fr.hfr_fn.fn_blocks = SOME b` by simp[] >>
@@ -147,6 +185,9 @@ Theorem fmp_handoff_restored_stop[local]:
     fr.hfr_entry_lo = w2n fr.hfr_root.vs_initial_fmp) /\
   lookup_block t.vs_current_bb fr.hfr_fn'.fn_blocks = SOME b' /\
   fmp_handoff_frame_pre fr F D p sm lo fl G tn i a t /\
+  (fr.hfr_filling = p ++ zs0 \/
+   zs0 = [] /\ isPREFIX fr.hfr_filling p /\
+   EVERY ($= 0w) (DROP (LENGTH fr.hfr_filling) p)) /\
   ~in_revert_forward fr.hfr_fn a /\
   MEM i.inst_opcode [STOP; SINK; INVALID; SELFDESTRUCT; RETURN; REVERT] /\
   step_inst 0 fr.hfr_source i a = r /\
@@ -156,7 +197,10 @@ Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   drule_all fmp_handoff_restore_prefix >>
   disch_then (qx_choosel_then [`n`, `tb`, `sm0`, `cut`] strip_assume_tac) >>
-  drule fmp_handoff_pre_reachable >> strip_tac >>
+  qpat_assum `fmp_handoff_frame_pre fr T _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o MATCH_MP fmp_handoff_pre_reachable) >>
+  drule_all fmp_handoff_exit_fixed >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   `terminates r` by fs[terminates_def] >>
   drule_all fmp_stretch_running_floor >> strip_tac >>
   `stk = [] ==> !z. fl = SOME z ==>
@@ -200,6 +244,9 @@ Theorem fmp_handoff_kept_abort_layout:
     fr.hfr_entry_lo = w2n fr.hfr_root.vs_initial_fmp) /\
   lookup_block t.vs_current_bb fr.hfr_fn'.fn_blocks = SOME b' /\
   fmp_handoff_frame_pre fr F D p sm lo fl G tn i a t /\
+  (fr.hfr_filling = p ++ zs0 \/
+   zs0 = [] /\ isPREFIX fr.hfr_filling p /\
+   EVERY ($= 0w) (DROP (LENGTH fr.hfr_filling) p)) /\
   ~decode_stop G tn fr.hfr_fn a /\ ~in_revert_forward fr.hfr_fn a /\
   (MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE] \/
    i.inst_opcode = RETURNDATACOPY \/
@@ -214,8 +261,10 @@ Proof
   `?reason u. r = Abort reason u` by
     (qpat_x_assum `(?u. r = Halt u) \/ _` strip_assume_tac >> gvs[] >>
      drule step_inst_halt_opcodes >> fs[MEM] >> metis_tac[]) >>
-  gvs[] >>
   drule fmp_handoff_pre_reachable >> strip_tac >>
+  drule_all fmp_handoff_exit_fixed >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `r = Abort reason u` SUBST_ALL_TAC >>
   drule_all fmp_stretch_running_floor >> strip_tac >>
   `terminates (Abort reason u)` by simp[terminates_def] >>
   `?v. active_inst fr.hfr_fn' i t /\ step_inst 0 fr.hfr_target i t = Abort reason v /\
@@ -249,6 +298,9 @@ Theorem fmp_handoff_kept_abort[local]:
     fr.hfr_entry_lo = w2n fr.hfr_root.vs_initial_fmp) /\
   lookup_block t.vs_current_bb fr.hfr_fn'.fn_blocks = SOME b' /\
   fmp_handoff_frame_pre fr F D p sm lo fl G tn i a t /\
+  (fr.hfr_filling = p ++ zs0 \/
+   zs0 = [] /\ isPREFIX fr.hfr_filling p /\
+   EVERY ($= 0w) (DROP (LENGTH fr.hfr_filling) p)) /\
   ~decode_stop G tn fr.hfr_fn a /\ ~in_revert_forward fr.hfr_fn a /\
   (MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE] \/
    i.inst_opcode = RETURNDATACOPY \/
@@ -296,7 +348,7 @@ QED
 
 Theorem fmp_handoff_reach_param_lengths[local]:
   !root X stk PG G tn g i s.
-    frame_reachable root X stk PG G tn g i s ==>
+    frame_reachable F root X stk PG G tn g i s ==>
     LENGTH PG <= LENGTH s.vs_params /\
     EVERY (\f. LENGTH f.cf_params <= LENGTH f.cf_state.vs_params) stk
 Proof
@@ -317,7 +369,7 @@ Proof
 QED
 
 Theorem fmp_handoff_entry_param_bound:
-  fmp_stretch_root D X X' vs' fmp eom /\
+  fmp_stretch_root D X X' vs' fmp eom gs /\
   fmp_stretch_entry D X (fmp_src_root vs' fmp gs) vs' fmp eom
     sm lo stk PG G tn p fl g g' ei s t ==>
   fn_is_context_entry X g \/ LENGTH (fn_user_param_insts g) <= LENGTH PG
@@ -328,11 +380,11 @@ Proof
     (map_every assume_tac o CONJUNCTS o SRULE [fmp_stretch_entry_def, LET_THM]) >>
   qpat_x_assum `!gs. ?stk_gs. stack_gas_variant _ _ /\ _`
     (qspec_then `s.vs_gas_readings` strip_assume_tac) >>
-  `frame_reachable (fmp_src_root vs' fmp (p ++ s.vs_gas_readings)) X stk_gs PG G tn g ei s` by
+  `frame_reachable F (fmp_src_root vs' fmp (p ++ s.vs_gas_readings)) X stk_gs PG G tn g ei s` by
     (`(fmp_src_root vs' fmp gs with vs_gas_readings := p ++ s.vs_gas_readings) =
        fmp_src_root vs' fmp (p ++ s.vs_gas_readings)` by
         simp[fmp_src_root_def, venom_state_component_equality] >>
-     pop_assum (fn th => qpat_assum `frame_reachable _ X stk_gs PG G tn g ei _`
+     pop_assum (fn th => qpat_assum `frame_reachable F _ X stk_gs PG G tn g ei _`
        (ACCEPT_TAC o SRULE [th]))) >>
   drule_all fmp_stretch_reachable_entry_stack >> strip_tac >>
   Cases_on `stk_gs` >> fs[] >>
@@ -340,8 +392,8 @@ Proof
 QED
 
 Theorem fmp_handoff_source_param:
-  fmp_stretch_root D X X' vs' fmp eom /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn g i a /\
+  fmp_stretch_root D X X' vs' fmp eom gr /\
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn g i a /\
   MEM g X.ctx_functions /\ active_inst g i a /\ i.inst_opcode = PARAM /\
   (fn_is_context_entry X g \/ LENGTH (fn_user_param_insts g) <= LENGTH PG) /\
   fmp_stage_lowered infos ctx runner g g' ==>
@@ -350,7 +402,7 @@ Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   `MEM i (fn_insts g)` by metis_tac[active_inst_mem_fn_insts] >>
   `~fn_is_context_entry X g` by
-    (qpat_assum `fmp_stretch_root _ _ _ _ _ _`
+    (qpat_assum `fmp_stretch_root _ _ _ _ _ _ _`
        (strip_assume_tac o REWRITE_RULE [fmp_stretch_root_def, o1_ctx_shape_at_def]) >>
      `o1_fn_shape_at ShapeO2 X g` by fs[EVERY_MEM] >>
      fs[o1_fn_shape_at_def, fn_is_context_entry_def, entry_fn_no_params_def, EVERY_MEM] >>
@@ -370,7 +422,8 @@ Theorem fmp_handoff_backward_proved:
   fmp_handoff_backward fr
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
-  simp[fmp_handoff_backward_def] >> rpt gen_tac >> strip_tac >>
+  simp[fmp_handoff_backward_def] >> rpt gen_tac >>
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   Cases_on `decode_stop G tn fr.hfr_fn s \/ in_revert_forward fr.hfr_fn s` >> simp[]
   >- (drule_all fmp_handoff_corridor_abort >> metis_tac[]) >>
   qpat_assum `fmp_handoff_point _ _ _ _ _ _ _ _ _ _ _ _ _`
@@ -413,5 +466,8 @@ Proof
     (qpat_x_assum `terminates (exec_block k fr.hfr_target b' t)` mp_tac >>
      simp[] >> simp[Once exec_block_def] >>
      Cases_on `step_inst k fr.hfr_target i tb` >> simp[terminates_def]) >>
+  mp_tac (Q.INST [`restored` |-> `T`, `sm` |-> `sm0`, `lo` |-> `cut`,
+    `t` |-> `tb`, `stk` |-> `stk1`, `zs0` |-> `s.vs_gas_readings`] fmp_handoff_exit_fixed) >>
+  simp[] >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all fmp_stretch_back_kept_nonparam >> simp[]
 QED

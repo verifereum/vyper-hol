@@ -27,7 +27,8 @@ Definition make_tuple_buffer_def:
     base+cap <= s.vs_alloca_next /\
     (!name b n. local_region cenv ee.scopes s name b n ==>
          loweringStateRelDefs$regions_disjoint base cap b n) /\
-    alloca_history func s /\ sbase.vs_alloca_next <= s.vs_alloca_next /\
+    alloca_history func s /\ ghost_sites_placed ctx G s /\
+    sbase.vs_alloca_next <= s.vs_alloca_next /\
     (!a b. FLOOKUP sbase.vs_allocas a = SOME b ==> FLOOKUP s.vs_allocas a = SOME b) /\
     MAP FDOM ebase.scopes = MAP FDOM ee.scopes /\
     wb_frame cenv ebase ee csbase sbase s /\
@@ -256,11 +257,11 @@ Resume make_tuple_slot_cons_prefix[compose]:
      gvs[make_tuple_buffer_def,make_tuple_saved_slots_def,typeLayoutPropsTheory.type_memory_size_list_sum] >>
      conj_tac >> first_assum ACCEPT_TAC)) >>
   simp[GSYM gas_outcome_full_singleton_def] >> disch_then assume_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ Qslot Rslot` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ Qslot Rslot` >>
   qabbrev_tac `Ready = \H res mid G1 tn1 t.
     Qslot H res mid G1 tn1 t /\
     (!fn inst z. frag_reachable ctx func t fn inst z ==> dalloca_fmp_headroom inst z)` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
     Ready Rslot` by suspend "slot_headroom" >>
   rewrite_tac[eval_exprs_cons_action] >> irule gas_prefix_full_bind >>

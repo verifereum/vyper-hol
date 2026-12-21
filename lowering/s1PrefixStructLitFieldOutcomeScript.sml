@@ -50,6 +50,7 @@ Theorem structlit_single_field_store_outcome:
   (!H. dead_lo_ok H (DF H) lo ce cx) /\
   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
+  ghost_sites_placed ctx G0 s0 /\
   return_buf_frame d ce si s0 /\
   (!st. expr_sim_inv ce cx env st ==> expr_body_pre ce cx env e st) /\
   (pure ==> ~expr_has_effect e) /\ expr_sim_inv ce cx env es /\
@@ -59,10 +60,10 @@ Theorem structlit_single_field_store_outcome:
     (\rr. case rr of INL vs => T | INR exc => expr_res_ok (INR exc)) es /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     inv' H es si G0 tn0 s0 cells off) ==>
-  gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     (cx_tops cx) cx st0 (eval_exprs cx [e]) (es,s0,G0,tn0)
     (\H res ee G tn z. ?v added. res = INL [v] /\ expr_sim_inv ce cx env ee /\
-      value_has_type ftv v /\
+      value_has_type ftv v /\ ghost_sites_placed ctx G z /\
       inv' H ee sb G tn z (cells++added) (off+type_memory_size ftv) /\
       (!m. mem_agree_outside tn.t_mem z.vs_memory m ==>
         fields_in_memory [(fname,v)] [(fname,ftv)] (addr+off) m))

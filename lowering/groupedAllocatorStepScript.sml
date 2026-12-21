@@ -32,10 +32,10 @@ Theorem grouped_dispatch_alloca_step:
       FLOOKUP G' v = FLOOKUP G v /\ op_taint tn' (Var v) = op_taint tn (Var v)) /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp t /\
       t.vs_alloca_next + pending_alloca_size fn t <= w2n t.vs_initial_fmp) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   qpat_assum `selected_registration_resources _ _ _ _ _ _`
@@ -75,7 +75,7 @@ Proof
      qexists_tac `bb` >> simp[] >>
      first_x_assum (qspec_then `0` mp_tac) >> simp[Abbr `ins`]) >>
   `step_inst_base ins s = OK raw` by gvs[run_inst_seq_def, AllCaseEqs()] >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s,G,tn) [] (OK t,G',tn')` by
     (rpt gen_tac >>
      `ptr_inst_ok D lo 0 ctx fn G tn ins s` by
@@ -150,7 +150,7 @@ Proof
     simp[Abbr `t`] >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp t /\
     t.vs_alloca_next + pending_alloca_size fn t <= w2n t.vs_initial_fmp` by
-    (`gas_origin_ptr_path ((ARB:dead),lo,{},ctx,fn,PG) (s,G,tn) [] (OK t,G',tn')` by
+    (`gas_origin_ptr_path F ((ARB:dead),lo,{},ctx,fn,PG) (s,G,tn) [] (OK t,G',tn')` by
        metis_tac[] >>
      `t.vs_fmp = s.vs_fmp` by simp[Abbr `t`] >>
      mp_tac (Q.INST [`D` |-> `ARB:dead`,`explicit` |-> `{}`,`marks` |-> `[]`,
@@ -168,8 +168,8 @@ Proof
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by
     (strip_tac >> qpat_assum `ctx_has_dalloca ctx ==> _ /\ _`
        (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
-  `!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s` by
+  `!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s` by
     (gen_tac >> strip_tac >>
      qpat_assum `!D lower ctx' func. _`
        (qspecl_then [`D`,`lo`,`ctx`,`fn`] MATCH_MP_TAC) >>
@@ -205,10 +205,10 @@ Theorem grouped_dispatch_allocas:
           FLOOKUP t.vs_allocas id = SOME (base,type_memory_bytes ce ty) /\
           base + type_memory_bytes ce ty < dimword (:256) /\
           ptr_covers G' tn' q t (type_memory_bytes ce ty)) /\
-      (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+      (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK t,G',tn')) /\
-      (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' t) ==>
-        !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+      (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' t) ==>
+        !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   Induct
   >- (simp[compile_create_kwarg_allocas_def, comp_return_def] >>
@@ -260,14 +260,14 @@ Proof
       qpat_assum `!name op ty e. MEM (name,op,ty,e) rest ==> _`
         (qspecl_then [`name`,`op`,`ty`,`e`] (drule_then ACCEPT_TAC)))
   >- (rpt gen_tac >>
-      qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] _`
+      qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] _`
         (qspecl_then [`D`,`explicit`] mp_tac) >>
-      qpat_assum `!D explicit. gas_origin_ptr_path _ (u,G1,tn1) [] _`
+      qpat_assum `!D explicit. gas_origin_ptr_path F _ (u,G1,tn1) [] _`
         (qspecl_then [`D`,`explicit`] mp_tac) >>
       metis_tac[gas_origin_ptr_path_trans, APPEND_NIL])
   >> gen_tac >> disch_tac >>
-  qpat_assum `!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G1 tn1 u) ==> _`
+  qpat_assum `!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G1 tn1 u) ==> _`
     (qspec_then `D` MATCH_MP_TAC) >>
-  qpat_assum `!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' t) ==> _`
+  qpat_assum `!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' t) ==> _`
     (qspec_then `D` (drule_then ACCEPT_TAC))
 QED

@@ -26,10 +26,10 @@ Theorem default_registration_word_head:
         args all_tvs specs cef sa ce1 st1 (off+sz) rest tvs
         t H1 u1 (owners++[owner]) /\
       gas_path_mem ctx fn s 0 (OK t) /\
-      (!D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,PG)
+      (!D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK t,H1,u1)) /\
-      (!D. (!fuel. ptr_safe_run D 0 fuel ctx fn PG H1 u1 t) ==>
-        !fuel. ptr_safe_run D 0 fuel ctx fn PG G tn s)
+      (!D. (!fuel. ptr_safe_run F D 0 fuel ctx fn PG H1 u1 t) ==>
+        !fuel. ptr_safe_run F D 0 fuel ctx fn PG G tn s)
 Proof
   strip_tac >> rpt gen_tac >> strip_tac >>
   `?ty tail. DROP (LENGTH owners) args = (name,ty)::tail` by
@@ -174,11 +174,9 @@ QED
 
 Resume default_registration_word_head[resources]:
   markerLib.RESUME_TAC >>
-  `fmp_room ctx fn out` by
-    (irule fmp_room_static_charge >> qexists_tac `s` >>
-     `fmp_room ctx fn s` by
-       fs[default_registration_invariant_def, default_registration_resources_def] >>
-     `out.vs_allocas = s.vs_allocas |+ (after_head.cs_next_id,(s.vs_alloca_next,32))` by
+  `out.vs_alloca_next + pending_alloca_size fn out <=
+    s.vs_alloca_next + pending_alloca_size fn s` by
+    (`out.vs_allocas = s.vs_allocas |+ (after_head.cs_next_id,(s.vs_alloca_next,32))` by
        (simp_tac bool_ss [fmap_eq_flookup] >> qx_gen_tac `key` >>
         PURE_REWRITE_TAC [FLOOKUP_UPDATE] >> Cases_on `after_head.cs_next_id = key`
         >- (qpat_x_assum `after_head.cs_next_id = key` (SUBST1_TAC o SYM) >>
@@ -198,14 +196,19 @@ Resume default_registration_word_head[resources]:
        (irule exec_alloca_static_charge >>
         qexistsl_tac [`mk_inst after_head.cs_next_id ALLOCA [Lit 32w] [p]`,`32w:bytes32`] >>
         simp[venomInstTheory.mk_inst_def]) >>
-     `out.vs_fmp = s.vs_fmp /\ out.vs_initial_fmp = s.vs_initial_fmp` by
-       (qpat_assum `out = _` (fn eq => once_rewrite_tac[eq]) >> simp[]) >>
-     `LENGTH s.vs_memory <= LENGTH out.vs_memory` by
-       metis_tac[fragGasPathFrameMemTheory.gas_path_mem_memory_length] >>
      `fresh.vs_alloca_next = out.vs_alloca_next /\
        pending_alloca_size fn fresh = pending_alloca_size fn out` by
        simp[NoAsms, Abbr `fresh`, venomStateTheory.update_var_def, pending_alloca_size_def] >>
      qpat_assum `fresh.vs_alloca_next + pending_alloca_size fn fresh <= _` mp_tac >>
+     simp[]) >>
+  `fmp_room ctx fn out` by
+    (irule fmp_room_static_charge >> qexists_tac `s` >>
+     `fmp_room ctx fn s` by
+       fs[default_registration_invariant_def, default_registration_resources_def] >>
+     `out.vs_fmp = s.vs_fmp /\ out.vs_initial_fmp = s.vs_initial_fmp` by
+       (qpat_assum `out = _` (fn eq => once_rewrite_tac[eq]) >> simp[]) >>
+     `LENGTH s.vs_memory <= LENGTH out.vs_memory` by
+       metis_tac[fragGasPathFrameMemTheory.gas_path_mem_memory_length] >>
      simp[]) >>
   (irule default_registration_resources_transport >>
    simp[] >> qexistsl [`s`,`st`,`tn`] >> simp[] >>

@@ -183,7 +183,7 @@ Definition membership_element_load_contract_def:
       membership_loop_registers sa i 0w G tn s /\
       s.vs_current_bb = fresh_label_output "in_body" (sa.cs_next_label+2) /\
       s.vs_inst_idx = 0 /\ ~s.vs_halted ==>
-      ?G' tn' t. gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+      ?G' tn' t. gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
         membership_loop_frame sa G0 tn0 s0 G' tn' t /\
         membership_loop_registers sa i 0w G' tn' t /\
         t.vs_current_bb = fresh_label_output "in_body" (sa.cs_next_label+2) /\

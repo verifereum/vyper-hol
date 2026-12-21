@@ -56,7 +56,7 @@ QED
 
 Theorem ld_sync_dalloca_no_wrap[local]:
   ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
-  o1_ctx_shape C /\ ptr_discipline lo C vs0 /\ mem_inv raw_mem_ok C vs0 ==>
+  o1_ctx_shape C /\ ptr_discipline F lo C vs0 /\ mem_inv raw_mem_ok C vs0 ==>
   dalloca_no_wrap inst t
 Proof
   strip_tac >>
@@ -166,7 +166,8 @@ Finalise ld_sync_ordinary_raw_pointwise
 
 
 Theorem ld_decode_pure_memory:
-  pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT ==>
+  pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
+  (inst.inst_opcode = NOP /\ inst.inst_operands = [] /\ inst.inst_outputs = []) ==>
   inst_mem_below_frontiers inst s /\ dalloca_no_wrap inst s
 Proof
   Cases_on `inst.inst_opcode` >>
@@ -178,7 +179,7 @@ QED
 
 Theorem ld_sync_ordinary_raw:
   ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
-  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline lo C vs0 /\
+  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline F lo C vs0 /\
   mem_inv dload_headroom_ok C vs0 /\ mem_inv raw_mem_ok C vs0 /\
   ~in_revert_forward fn s /\ ~decode_stop G tn fn s ==>
   raw_mem_ok C fn inst t /\ inst_mem_below_frontiers inst t
@@ -195,7 +196,10 @@ Proof
     (fs[active_inst_def, get_instruction_def] >> metis_tac[optionTheory.SOME_11]) >>
   drule_all decodeStopReachTheory.decode_pure_window >> strip_tac >>
   `inst_mem_below_frontiers inst t /\ dalloca_no_wrap inst t` by
-    metis_tac[ld_decode_pure_memory] >>
+    (Cases_on `inst.inst_opcode = NOP`
+     >- simp[inst_mem_below_frontiers_def, dalloca_no_wrap_def,
+             source_memory_read_ranges_def, source_memory_write_ranges_def] >>
+     metis_tac[ld_decode_pure_memory]) >>
   `t.vs_alloca_next < dimword (:256) /\
    w2n t.vs_initial_fmp <= w2n t.vs_fmp` by
     metis_tac[ld_sync_ambient_headroom, ld_sync_target_fmp] >>
@@ -204,7 +208,7 @@ QED
 
 Theorem ld_dloadbytes_prefix_fmp[local]:
   X = [<|inst_id := ai; inst_opcode := ADD;
-         inst_operands := [off; Label "code_end"]; inst_outputs := [z]|>;
+         inst_operands := [Label "code_end"; off]; inst_outputs := [z]|>;
        <|inst_id := ci; inst_opcode := CODECOPY;
          inst_operands := [dest; Var z; len]; inst_outputs := []|>] /\
   ld_prefix C' fn' X p 1 t0 t1 ==>
@@ -221,7 +225,7 @@ QED
 
 Theorem ld_sync_dloadbytes_prefix_raw:
   ld_sync lo P C vs0 stk PG G tn fn inst s t0 A (f::fs) N /\
-  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline lo C vs0 /\
+  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline F lo C vs0 /\
   mem_inv dload_headroom_ok C vs0 /\ mem_inv raw_mem_ok C vs0 /\
   ~in_revert_forward fn s /\
   ir_supply_covers_fn f.lf_supply fn /\
@@ -413,7 +417,7 @@ QED
 Theorem ld_sync_prefix_raw_static:
   ld_sync lo P C vs0 stk PG G tn fn inst s t0 A (f::fs) N /\
   ld_global lo A (f::fs) /\ o1_ctx_shape C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
-  ptr_discipline lo C vs0 /\ mem_inv dload_headroom_ok C vs0 /\
+  ptr_discipline F lo C vs0 /\ mem_inv dload_headroom_ok C vs0 /\
   mem_inv raw_mem_ok C vs0 /\ ALL_DISTINCT (MAP (\g. g.lf_fn) (f::fs)) /\
   ir_supply_covers_fn f.lf_supply fn /\ fn' = ld_image f /\
   ld_envelope f.lf_supply fn s s.vs_inst_idx X p /\
@@ -460,7 +464,10 @@ Resume ld_sync_prefix_raw_static[decode_cut]:
       simp[raw_mem_ok_def, inst_mem_ok_in_fn_def]) >>
   drule_all decodeStopReachTheory.decode_abort_window >> strip_tac >>
   `inst_mem_below_frontiers inst t /\ dalloca_no_wrap inst t` by
-    metis_tac[ld_decode_pure_memory] >>
+    (Cases_on `inst.inst_opcode = NOP`
+     >- simp[inst_mem_below_frontiers_def, dalloca_no_wrap_def,
+             source_memory_read_ranges_def, source_memory_write_ranges_def] >>
+     metis_tac[ld_decode_pure_memory]) >>
   simp[raw_mem_ok_def, inst_mem_ok_in_fn_def]
 QED
 
@@ -487,7 +494,7 @@ Finalise ld_sync_prefix_raw_static
 
 Theorem ld_owned_current_raw_static:
   ^ld_owned lo P C C' vs0 Sigma names fn' ti t /\
-  o1_ctx_shape C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\ ptr_discipline lo C vs0 /\
+  o1_ctx_shape C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\ ptr_discipline F lo C vs0 /\
   mem_inv dload_headroom_ok C vs0 /\ mem_inv raw_mem_ok C vs0 /\
   (!fn. MEM fn C.ctx_functions ==> ir_supply_covers_fn (Sigma fn.fn_name) fn) ==>
   raw_mem_ok C' fn' ti t
@@ -505,7 +512,7 @@ QED
 
 Theorem ld_owned_or_forward_current_raw_static:
   (^ld_owned lo P C C' vs0 Sigma names fn' ti t \/ ^ld_forward C' fn' ti t) /\
-  o1_ctx_shape C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\ ptr_discipline lo C vs0 /\
+  o1_ctx_shape C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\ ptr_discipline F lo C vs0 /\
   mem_inv dload_headroom_ok C vs0 /\ mem_inv raw_mem_ok C vs0 /\
   (!fn. MEM fn C.ctx_functions ==> ir_supply_covers_fn (Sigma fn.fn_name) fn) ==>
   raw_mem_ok C' fn' ti t
@@ -534,7 +541,7 @@ QED
 Theorem ld_sync_prefix_raw:
   ld_sync lo P C vs0 stk PG G tn fn inst s t0 A (f::fs) N /\
   ld_global lo A (f::fs) /\ o1_ctx_shape C /\ o1_run_state_ok vs0 /\
-  ptr_discipline lo C vs0 /\ mem_inv dload_headroom_ok C vs0 /\
+  ptr_discipline F lo C vs0 /\ mem_inv dload_headroom_ok C vs0 /\
   mem_inv raw_mem_ok C vs0 /\ ALL_DISTINCT (MAP (\g. g.lf_fn) (f::fs)) /\
   ir_supply_covers_fn f.lf_supply fn /\ fn' = ld_image f /\
   ld_envelope f.lf_supply fn s s.vs_inst_idx X p /\
@@ -549,14 +556,14 @@ QED
 
 Theorem ld_owned_current_raw:
   ^ld_owned lo P C C' vs0 Sigma names fn' ti t /\
-  o1_ctx_shape C /\ o1_run_state_ok vs0 /\ ptr_discipline lo C vs0 /\
+  o1_ctx_shape C /\ o1_run_state_ok vs0 /\ ptr_discipline F lo C vs0 /\
   mem_inv dload_headroom_ok C vs0 /\ mem_inv raw_mem_ok C vs0 /\
   (!fn. MEM fn C.ctx_functions ==> ir_supply_covers_fn (Sigma fn.fn_name) fn) ==>
   raw_mem_ok C' fn' ti t
 Proof
   strip_tac >> fs[o1PassContractTheory.o1_run_state_ok_def] >>
   irule (BETA_RULE ld_owned_current_raw_static) >>
-  goal_assum (drule_at (Pat `ptr_discipline _ _ _`)) >>
+  goal_assum (drule_at (Pat `ptr_discipline F _ _ _`)) >>
   simp[] >> qexistsl_tac [`P`,`Sigma`,`names`] >> simp[] >>
   goal_assum (drule_at (Pat `ld_sync _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
   gvs[] >> metis_tac[]
@@ -564,7 +571,7 @@ QED
 
 Theorem ld_owned_or_forward_current_raw:
   (^ld_owned lo P C C' vs0 Sigma names fn' ti t \/ ^ld_forward C' fn' ti t) /\
-  o1_ctx_shape C /\ o1_run_state_ok vs0 /\ ptr_discipline lo C vs0 /\
+  o1_ctx_shape C /\ o1_run_state_ok vs0 /\ ptr_discipline F lo C vs0 /\
   mem_inv dload_headroom_ok C vs0 /\ mem_inv raw_mem_ok C vs0 /\
   (!fn. MEM fn C.ctx_functions ==> ir_supply_covers_fn (Sigma fn.fn_name) fn) ==>
   raw_mem_ok C' fn' ti t

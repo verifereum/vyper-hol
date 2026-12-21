@@ -42,7 +42,7 @@ Theorem le_occ_prefix_phi_selected:
   wf_function fn /\ fn_inst_wf fn /\
   le_occ_prefix C fn s0 (pre ++ PhiOcc bb u p :: suffix) i s /\
   pre <> [] /\
-  compute_phi_action m (cfg_analyze fn) result key lbl inst = SOME pa /\
+  compute_phi_action su m (cfg_analyze fn) result key lbl inst = SOME (pa,su') /\
   bb.bb_label = pa.pa_join_lbl ==>
   ?front prev j t k pairs v.
     pre = front ++ [StepOcc prev t.vs_inst_idx k t u] /\

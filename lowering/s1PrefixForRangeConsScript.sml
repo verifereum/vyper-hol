@@ -32,9 +32,9 @@ local
       val (static, result) = dest_imp rule
       val (layout_vars, pkg) = strip_exists result
     in (static_vars, static, layout_vars, pkg) end
-  val entry_statement = concl range_full_body_entry
+  val entry_statement = concl (Q.INST [`retaint` |-> `F`] range_full_body_entry)
   val (entry_static_vars, _, entry_layout_vars, entry) = boundary entry_statement
-  val (full_helpers, full_result) = dest_imp (concl (PURE_REWRITE_RULE [boolTheory.IMP_CLAUSES, boolTheory.AND_CLAUSES] (Q.INST [`keep_ctor` |-> `F`] range_full_round)))
+  val (full_helpers, full_result) = dest_imp (concl (PURE_REWRITE_RULE [boolTheory.IMP_CLAUSES, boolTheory.AND_CLAUSES] (Q.INST [`keep_ctor` |-> `F`, `retaint` |-> `F`] range_full_round)))
   val _ = require (List.exists (aconv entry_statement)
                     (strip_conj full_helpers)) "wrong full entry assumption"
   val (static_vars, static, layout_vars, full_pkg) = boundary full_result
@@ -58,7 +58,7 @@ local
   val inv_eq = select (fn p => is_eq p andalso aconv (lhs p) inv) (strip_conj invariants)
   val (cons_vars, cons_imp) = strip_forall cons_rule
   val (cons_pre, outcome) = dest_imp cons_imp
-  val (outcome_head, [params, _, cx, st0, source, states, _, _]) = strip_comb outcome
+  val (outcome_head, [_, params, _, cx, st0, source, states, _, _]) = strip_comb outcome
   val _ = require (same_const outcome_head ``gas_outcome_full_mods``) "wrong full conclusion"
   val lookup = fn n => named n (static_vars @ range_vars @ cons_vars)
   val a = lookup "a"
@@ -79,7 +79,7 @@ local
   val _ = require (List.exists (aconv
     ``gas_admissible (eval_for ^cx ^tyv ^id ^body NONE (^a :: ^rs))
          (stmt_res_ok ^lctx) ^es``) (strip_conj cons_pre)) "wrong round guard"
-  val (_, [_,_,_,_,_,_,vs]) =
+  val (_, [_,_,_,_,_,_,_,vs]) =
     strip_comb (select (headed ``body_for_full_ok_mods``) (strip_conj geometry))
   (* The prefix tree is single-module: fix the module list to [(NONE,tops)]. *)
   val [mods, exps] = map (fn name => named name (free_vars entry_statement)) ["mods", "exps"]
@@ -199,7 +199,18 @@ Resume range_cons_prefix[scoped_entry]:
 QED
 
 Resume range_cons_prefix[body_contracts]:
-  `stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `ghost_sites_placed ctx Gentry t` by
+    (qpat_assum `ghost_sites_placed ctx G s`
+       (mp_tac o REWRITE_RULE [ptrDisciplineTheory.ghost_sites_placed_def]) >>
+     simp[NoAsms, ptrDisciplineTheory.ghost_sites_placed_def,
+          Abbr `Gentry`, Abbr `t`, Abbr `s_store`, Abbr `s_jnz`, Abbr `s_eq`,
+          ptrDisciplineTheory.step_prov_def, ptrDisciplineTheory.set_prov_def,
+          ptrDisciplineTheory.out_prov_def, venomInstTheory.mk_inst_def,
+          venomStateTheory.jump_to_def, venomStateTheory.update_var_def,
+          venomStateTheory.mstore_def, finite_mapTheory.FLOOKUP_DRESTRICT,
+          AllCaseEqs()] >>
+     metis_tac[]) >>
+  `stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
        cx (InLoop exit_lbl incr_lbl) RetQ bc
        (bodyPtrDefs$stmts_accesses [(NONE,tops)] body)
        (stmts_env bc (InLoop exit_lbl incr_lbl) ret_ty body)
@@ -227,7 +238,7 @@ Resume range_cons_prefix[body_contracts]:
      >- (simp[NoAsms, body_const_cells_agree_extend_local] >>
          rpt conj_tac >> first_assum ACCEPT_TAC) >>
      disch_then ACCEPT_TAC) >>
-  qpat_x_assum `stmt_frag_full _ _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `stmt_frag_full F _ _ _ _ _ _ _ _ _ _`
     (qspecl_then [`st0`,`sb0`,`sb1`,`shadow_sb0`,`shadow_sb1`,`t`,`Gentry`,`tt`,`body_cenv`]
        mp_tac o PURE_ONCE_REWRITE_RULE [bodySimFullTheory.stmt_frag_full_def]) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
@@ -246,7 +257,7 @@ Resume range_cons_prefix[attach]:
   `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cx st0 clean (ep,t,Gentry,tt)` by
     (qunabbrev_tac `clean` >> irule for_body_cleanup_prefix >>
-     qpat_assum `gas_outcome_full _ _ _ _ (eval_stmts cx body) (ep,t,Gentry,tt) _ _`
+     qpat_assum `gas_outcome_full F _ _ _ _ (eval_stmts cx body) (ep,t,Gentry,tt) _ _`
        (irule_at Any) >>
      conj_tac >- simp[NoAsms, Abbr `ep`] >> first_assum ACCEPT_TAC) >>
   `ep.storage_trace = es.storage_trace` by simp[NoAsms, Abbr `ep`] >>
@@ -259,7 +270,7 @@ Resume range_cons_prefix[attach]:
      conj_tac >- first_assum ACCEPT_TAC >>
      rpt strip_tac >>
      qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==>
-                      gas_origin_ptr_path _ (s,G,tn) [] (OK t,Gentry,tt) /\ _`
+                      gas_origin_ptr_path F _ (s,G,tn) [] (OK t,Gentry,tt) /\ _`
        (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
   `!obs. (do v <- read_result cx a; push_scope_with_var id tyv v; clean od)
            (es with gas_obs := obs) = clean (ep with gas_obs := obs)` by

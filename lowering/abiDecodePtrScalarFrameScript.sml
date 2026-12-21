@@ -22,7 +22,7 @@ Theorem abi_decode_scalar_success_frame:
   (!op. op IN A ==> op_prov G op = NONE /\ op_taint tn op = {}) /\
   ~ctx_has_dalloca ctx /\ run_inst_seq code s = OK u ==>
   ?H tm.
-    inst_seq_ptr D 0 ctx fn PG G tn code s H tm /\
+    inst_seq_ptr F D 0 ctx fn PG G tn code s H tm /\
     (!op. op IN B ==> op_prov H op = NONE /\ op_taint tm op = {}) /\
     tm.t_mem = tn.t_mem /\ tm.t_stor = tn.t_stor /\
     tm.t_trans = tn.t_trans /\ tm.t_imm = tn.t_imm /\

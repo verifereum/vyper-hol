@@ -25,12 +25,12 @@ Theorem emitted_insts_join_normalized_ptr:
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   run_inst_seq (emitted_insts sa sb) s = OK (t with vs_inst_idx := s.vs_inst_idx) /\
   t.vs_inst_idx = LENGTH sb.cs_current_insts /\
-  inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G1 tn1 /\
+  inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G1 tn1 /\
   run_inst_seq (emitted_insts sb sc) t = OK (u with vs_inst_idx := t.vs_inst_idx) /\
   u.vs_inst_idx = LENGTH sc.cs_current_insts /\
-  inst_seq_ptr D 0 ctx fn PG G1 tn1 (emitted_insts sb sc) t G2 tn2 ==>
+  inst_seq_ptr F D 0 ctx fn PG G1 tn1 (emitted_insts sb sc) t G2 tn2 ==>
   run_inst_seq (emitted_insts sa sc) s = OK (u with vs_inst_idx := s.vs_inst_idx) /\
-  inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sc) s G2 tn2 /\
+  inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sc) s G2 tn2 /\
   sc.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sc /\
   EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa sc)
 Proof
@@ -50,7 +50,7 @@ Theorem copy_len_not_seq_ptr:
     (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ eval_operand x s = SOME a /\ op_taint tn x = {} ==>
     ?G' tn' t.
       run_inst_seq [mk_inst id NOT [x] [out]] s = OK t /\
-      inst_seq_ptr D 0 ctx fn PG G tn [mk_inst id NOT [x] [out]] s G' tn' /\
+      inst_seq_ptr F D 0 ctx fn PG G tn [mk_inst id NOT [x] [out]] s G' tn' /\
       t = update_var out (~a) s /\
       op_taint tn' (Var out) = {} /\
       tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
@@ -82,7 +82,7 @@ Theorem emit_copy_len_not_normalized_ptr:
       OK (t with vs_inst_idx := s.vs_inst_idx) /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     t.vs_current_bb = s.vs_current_bb /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
     lookup_var out t = SOME (~a) /\ op_taint tn' (Var out) = {} /\
     t.vs_memory = s.vs_memory /\ tn'.t_mem = tn.t_mem /\
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\
@@ -116,7 +116,7 @@ Theorem copy_len_round_tail_ptr:
       OK (t with vs_inst_idx := s.vs_inst_idx) /\
     t.vs_inst_idx = LENGTH sc.cs_current_insts /\
     t.vs_current_bb = s.vs_current_bb /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sc) s Gf tnf /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sc) s Gf tnf /\
     lookup_var out t = SOME ((a && m) + 32w) /\
     op_taint tnf (Var out) = {} /\
     t.vs_memory = s.vs_memory /\ tnf.t_mem = tn.t_mem /\
@@ -133,7 +133,7 @@ Proof
     (mp_then Any mp_tac emit_copy_len_binop_normalized_ptr) >>
   simp[eval_operand_def] >> disch_then drule_all >>
   disch_then (qspecl_then [`fn`, `PG`, `G`, `D`] strip_assume_tac) >>
-  rename1 `inst_seq_ptr D 0 ctx fn PG G tn _ s G1 tn1` >>
+  rename1 `inst_seq_ptr F D 0 ctx fn PG G tn _ s G1 tn1` >>
   rename1 `lookup_var middle t1 = SOME _` >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp t1` by
     (strip_tac >>
@@ -149,7 +149,7 @@ Proof
   `!tn. op_taint tn (Lit 32w) = {}` by simp[op_taint_def] >>
   simp[eval_operand_def] >> disch_then drule_all >>
   disch_then (qspecl_then [`fn`, `PG`, `G1`, `D`] strip_assume_tac) >>
-  rename1 `inst_seq_ptr D 0 ctx fn PG G1 tn1 _ t1 G2 tn2` >>
+  rename1 `inst_seq_ptr F D 0 ctx fn PG G1 tn1 _ t1 G2 tn2` >>
   rename1 `lookup_var out t2 = SOME _` >>
   imp_res_tac emitted_insts_emit_op >>
   `EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa sb) /\
@@ -185,7 +185,7 @@ Theorem copy_len_arith_ptr:
       OK (t with vs_inst_idx := s.vs_inst_idx) /\
     t.vs_inst_idx = LENGTH sd.cs_current_insts /\
     t.vs_current_bb = s.vs_current_bb /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sd) s Gf tnf /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sd) s Gf tnf /\
     lookup_var out t = SOME (((a + 31w) && m) + 32w) /\
     op_taint tnf (Var out) = {} /\
     t.vs_memory = s.vs_memory /\ tnf.t_mem = tn.t_mem /\
@@ -203,7 +203,7 @@ Proof
   `!tn. op_taint tn (Lit 31w) = {}` by simp[op_taint_def] >>
   simp[eval_operand_def] >> disch_then drule_all >>
   disch_then (qspecl_then [`fn`, `PG`, `G`, `D`] strip_assume_tac) >>
-  rename1 `inst_seq_ptr D 0 ctx fn PG G tn _ s G1 tn1` >>
+  rename1 `inst_seq_ptr F D 0 ctx fn PG G tn _ s G1 tn1` >>
   rename1 `lookup_var first t1 = SOME _` >>
   `eval_operand (Var first) t1 = SOME (a + 31w)` by simp[eval_operand_def] >>
   `eval_operand (Var vm) t1 = SOME m /\ op_taint tn1 (Var vm) = {}` by
@@ -219,7 +219,7 @@ Proof
      simp[mk_inst_def, is_terminator_def, is_alloca_op_def]) >>
   drule_all copy_len_round_tail_ptr >>
   disch_then (qspecl_then [`fn`, `PG`, `G1`, `D`] strip_assume_tac) >>
-  rename1 `inst_seq_ptr D 0 ctx fn PG G1 tn1 _ t1 G2 tn2` >>
+  rename1 `inst_seq_ptr F D 0 ctx fn PG G1 tn1 _ t1 G2 tn2` >>
   rename1 `lookup_var out t2 = SOME _` >>
   qpat_assum `emit_op ADD _ sa = _`
     (mp_then Any strip_assume_tac emitted_insts_emit_op) >>
@@ -253,7 +253,7 @@ Theorem copy_len_not_arith_ptr:
       OK (t with vs_inst_idx := s.vs_inst_idx) /\
     t.vs_inst_idx = LENGTH se.cs_current_insts /\
     t.vs_current_bb = s.vs_current_bb /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa se) s Gf tnf /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa se) s Gf tnf /\
     lookup_var out t = SOME (((a + 31w) && ~31w) + 32w) /\
     op_taint tnf (Var out) = {} /\
     t.vs_memory = s.vs_memory /\ tnf.t_mem = tn.t_mem /\
@@ -270,7 +270,7 @@ Proof
     simp[eval_operand_def, op_taint_def] >>
   drule_all emit_copy_len_not_normalized_ptr >>
   disch_then (qspecl_then [`fn`, `PG`, `G`, `D`] strip_assume_tac) >>
-  rename1 `inst_seq_ptr D 0 ctx fn PG G tn _ s G1 tn1` >>
+  rename1 `inst_seq_ptr F D 0 ctx fn PG G tn _ s G1 tn1` >>
   rename1 `lookup_var vm t1 = SOME _` >>
   `not_fresh_at sb vm` by
     (qpat_assum `emit_op NOT _ sa = _`
@@ -288,7 +288,7 @@ Proof
      simp[mk_inst_def, is_terminator_def, is_alloca_op_def]) >>
   drule_all copy_len_arith_ptr >>
   disch_then (qspecl_then [`fn`, `PG`, `G1`, `D`] strip_assume_tac) >>
-  rename1 `inst_seq_ptr D 0 ctx fn PG G1 tn1 _ t1 G2 tn2` >>
+  rename1 `inst_seq_ptr F D 0 ctx fn PG G1 tn1 _ t1 G2 tn2` >>
   rename1 `lookup_var out t2 = SOME _` >>
   qpat_assum `emit_op NOT _ sa = _`
     (mp_then Any strip_assume_tac emitted_insts_emit_op) >>
@@ -323,7 +323,7 @@ Theorem copy_len_load_arith_ptr:
       OK (t with vs_inst_idx := s.vs_inst_idx) /\
     t.vs_inst_idx = LENGTH sf.cs_current_insts /\
     t.vs_current_bb = s.vs_current_bb /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sf) s Gf tnf /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sf) s Gf tnf /\
     lookup_var out t = SOME (((mload (w2n a) s + 31w) && ~31w) + 32w) /\
     op_taint tnf (Var out) = {} /\
     t.vs_memory = s.vs_memory /\ tnf.t_mem = tn.t_mem /\
@@ -338,7 +338,7 @@ Proof
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by simp[] >>
   drule_all emit_mload_clean_normalized_ptr >>
   disch_then (qspecl_then [`fn`, `PG`, `D`] strip_assume_tac) >>
-  rename1 `inst_seq_ptr D 0 ctx fn PG G tn _ s G1 tn1` >>
+  rename1 `inst_seq_ptr F D 0 ctx fn PG G tn _ s G1 tn1` >>
   rename1 `lookup_var first t1 = SOME _` >>
   `not_fresh_at sb first` by
     (qpat_assum `emit_op MLOAD _ sa = _`
@@ -353,7 +353,7 @@ Proof
      simp[mk_inst_def, is_terminator_def, is_alloca_op_def]) >>
   drule_all copy_len_not_arith_ptr >>
   disch_then (qspecl_then [`fn`, `PG`, `G1`, `D`] strip_assume_tac) >>
-  rename1 `inst_seq_ptr D 0 ctx fn PG G1 tn1 _ t1 G2 tn2` >>
+  rename1 `inst_seq_ptr F D 0 ctx fn PG G1 tn1 _ t1 G2 tn2` >>
   rename1 `lookup_var out t2 = SOME _` >>
   qpat_assum `emit_op MLOAD _ sa = _`
     (mp_then Any strip_assume_tac emitted_insts_emit_op) >>
@@ -384,7 +384,7 @@ Theorem compile_bytestring_copy_len_normalized_ptr:
       OK (t with vs_inst_idx := s.vs_inst_idx) /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     t.vs_current_bb = s.vs_current_bb /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
     eval_operand count_op t =
       SOME (((mload (w2n a) s + 31w) && ~31w) + 32w) /\
     op_taint tnf count_op = {} /\

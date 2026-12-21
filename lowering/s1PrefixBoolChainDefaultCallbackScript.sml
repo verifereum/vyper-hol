@@ -30,6 +30,7 @@ Definition bool_chain_default_ready_def:
     (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
     (!fn inst u. frag_reachable ctx func s fn inst u ==> dalloca_fmp_headroom inst u) /\
     gas_admissible (bind (eval_exprs cx ds) (\vs. next (vals ++ vs))) P es /\
+    ghost_sites_placed ctx G s /\
     storage_trace_domain cx st0 es.storage_trace /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       intcall_args_stage_post (DF,lo,d,ctx,func,ce,cx,env,accs0)
@@ -82,7 +83,7 @@ Theorem bool_chain_default_singleton_callback:
       [gas_shadow_expr a] [flag] [dt] shi = ([opnd],shm) /\
     gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cx st0 (eval_exprs cx [a]) (es,s,G,tn) /\
-    gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (cx_tops cx) cx st0 (eval_exprs cx [a]) (es,s,G,tn) Q R /\
     (!H res ee gt r. R H res ee gt r ==> ISR res) /\
     (!marks hs mid G1 tn1 t.
@@ -146,11 +147,13 @@ Proof
 QED
 
 Resume bool_chain_default_singleton_callback[outcome]:
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (cx_tops cx) cx st0 (eval_exprs cx [a]) (es,s,G,tn)
-      (intcall_args_stage_post (DF,lo,d,ctx,func,ce,cx,env,accs0)
-        ([a],sa,s0,es0,G0,tn0,sm)
-        ([flag],[dt],[opnd],ops,vals,ptys,pflags,pin,clean_words,keep_sites))
+      (\H res ee G1 tn1 t.
+        intcall_args_stage_post (DF,lo,d,ctx,func,ce,cx,env,accs0)
+          ([a],sa,s0,es0,G0,tn0,sm)
+          ([flag],[dt],[opnd],ops,vals,ptys,pflags,pin,clean_words,keep_sites)
+          H res ee G1 tn1 t /\ ghost_sites_placed ctx G1 t)
       (\H res ee gt r. (?err. res = INR err) /\
         expr_exit res r /\ halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))` by
@@ -210,8 +213,12 @@ Resume bool_chain_default_singleton_callback[advance]:
   drule_all intcall_stage_replay_head_read >> strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
     fs[storage_trace_domain_def] >>
+  `ghost_sites_placed ctx G1 t` by
+    (qpat_assum `!H. valid_horizon _ _ H _ ==>
+       intcall_args_stage_post _ _ _ H (INL hs) _ _ _ _ /\ _`
+       (drule_then (ACCEPT_TAC o CONJUNCT2))) >>
   `expr_sim_inv_mods ce.ce_modules ce cx env mid` by
-    (qpat_assum `!H. valid_horizon _ _ H _ ==> intcall_args_stage_post _ _ _ H (INL hs) _ _ _ _`
+    (qpat_assum `!H. valid_horizon _ _ H _ ==> intcall_args_stage_post _ _ _ H (INL hs) _ _ _ _ /\ _`
        (drule_then (strip_assume_tac o REWRITE_RULE [intcall_args_stage_post_def])) >>
      first_assum ACCEPT_TAC) >>
   `expr_sim_inv_mods [(NONE,cx_tops cx)] ce cx env mid` by
@@ -254,7 +261,7 @@ Resume bool_chain_default_singleton_callback[advance]:
         (mp_then Any mp_tac gas_admissible_bind_tail) >>
       disch_then (qspecl_then [`gas_explicit marks s.vs_gas_readings`,`hs`,`mid`] mp_tac) >> simp[])
   >> gen_tac >> strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> intcall_args_stage_post _ _ _ H (INL hs) _ _ _ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> intcall_args_stage_post _ _ _ H (INL hs) _ _ _ _ /\ _`
     (qspec_then `H` (drule_then mp_tac)) >>
   simp[NoAsms,intcall_args_stage_post_def] >> strip_tac >>
   qpat_assum `eval_operands (ops ++ [opnd]) t = SOME _` (irule_at Any) >>

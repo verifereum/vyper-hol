@@ -3,7 +3,8 @@ Theory bodyFullSubscriptCopySnapshot
 Ancestors
   bodyFullExtCallDefaultPrefix bodyFullExtCallDefaultCopy
   bodyFullStructLitFrames bodyFullPathHistory placeStoreDynPrepare
-  bodyFullSubscriptCopySnapshotTyping
+  bodyFullSubscriptCopySnapshotTyping bodyGhostSiteFragment
+  ctorCallFreeValues[qualified]
   exprSimSubscriptArray exprSimSubscriptArraySource bodySimExprCases
   abiEncodeArgsCase abiEncodeMaterialize aggregateEvaluatedLayout
   gasShadowCompileConvert stateRelProj exprOperandVar exprSimProps
@@ -63,9 +64,12 @@ Theorem subscript_array_copy_snapshot_caller_frame:
          val_in_memory atv saved (w2n w) m) /\
     vv_own ce cx (ArrayT et bd) sm sc mid (Value saved) cvv u /\
     (!H. valid_horizon cx st0 H mid.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G1,tn1) [] (OK u,Gc,tnc) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G1,tn1) [] (OK u,Gc,tnc) /\
       stmt_state_rel H ctx func ce cx mid u /\ storage_well_formed_on cx mid (FST H) /\
       ghost_inv_at (DF H) lo d ce cx mid Gc tnc u) /\
+    (contract_inv mods exps ctx ce cx /\ MEM func ctx.ctx_functions /\
+      ghost_sites_placed ctx G1 s ==>
+      ghost_sites_placed ctx Gc u) /\
     ghost_kept_at lo ce es sa G0 tn0 s0 Gc tnc /\
     ctor_immutable_kept lo (vyperSubscriptOverlap$expr_accesses ce.ce_modules obj)
       ce cx s0 tn0 u tnc /\
@@ -209,7 +213,7 @@ Resume subscript_array_copy_snapshot_caller_frame[frames]:
     (mp_tac o REWRITE_RULE [typed_copy_state_frame_def]) >>
   simp[venom_state_component_equality,typed_copy_frame_def] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  qpat_assum `!H. _ ==> gas_origin_ptr_path _ (s,G1,tn1) [] (OK z,Gz,tz) /\ _`
+  qpat_assum `!H. _ ==> gas_origin_ptr_path F _ (s,G1,tn1) [] (OK z,Gz,tz) /\ _`
     (qspec_then `storage_trace_horizon mid.storage_trace`
       (drule_then (map_every assume_tac o CONJUNCTS))) >>
   qpat_assum `expr_post _ ctx func ce cx obj es sa sl s0 mid saved src z`
@@ -234,7 +238,7 @@ Resume subscript_array_copy_snapshot_caller_frame[frames]:
        (mp_then Any mp_tac stmt_state_rel_local_ptrs_alloca) >> simp[]) >>
   `alloca_history func u` by
     (irule body_full_path_alloca_history >>
-     qpat_assum `!D. gas_origin_ptr_path _ (z,Gz,tz) [] (OK u,Gu,tu)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (z,Gz,tz) [] (OK u,Gu,tu)`
        (qspec_then `DF (storage_trace_horizon mid.storage_trace)` (irule_at Any)) >> simp[]) >>
   `allocas_from lo u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u)` by
     (conj_tac
@@ -396,19 +400,19 @@ Resume subscript_array_copy_snapshot_caller_frame[ghost]:
     (qpat_assum `local_ptrs_reserved ce sl` (mp_tac o REWRITE_RULE
        [loweringStateRelDefsTheory.local_ptrs_reserved_def]) >> metis_tac[]) >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G1,tn1) [] (OK u,Gu,tu) /\
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G1,tn1) [] (OK u,Gu,tu) /\
     stmt_state_rel H ctx func ce cx mid u /\ storage_well_formed_on cx mid (FST H) /\
     ghost_inv_at (DF H) lo d ce cx mid Gu tu u /\
     ghost_kept_at lo ce es sa G0 tn0 s0 Gu tu` by
     (qx_gen_tac `H` >> strip_tac >>
-     qpat_assum `!H. _ ==> gas_origin_ptr_path _ (s,G1,tn1) [] (OK z,Gz,tz) /\ _`
+     qpat_assum `!H. _ ==> gas_origin_ptr_path F _ (s,G1,tn1) [] (OK z,Gz,tz) /\ _`
        (qspec_then `H` (drule_then (map_every assume_tac o CONJUNCTS))) >>
      qpat_assum `expr_post H ctx func ce cx obj es sa sl s0 mid saved src z`
        (map_every assume_tac o CONJUNCTS o REWRITE_RULE [expr_post_def]) >>
      conj_tac
-     >- (qpat_assum `!D. gas_origin_ptr_path _ (z,Gz,tz) [] _`
+     >- (qpat_assum `!D. gas_origin_ptr_path F _ (z,Gz,tz) [] _`
            (qspec_then `DF H` assume_tac) >>
-         qpat_assum `gas_origin_ptr_path (DF H,_,_,_,_,_) (s,G1,tn1) [] _`
+         qpat_assum `gas_origin_ptr_path F (DF H,_,_,_,_,_) (s,G1,tn1) [] _`
            (mp_then Any mp_tac fragGasOriginPtrTheory.gas_origin_ptr_path_append) >> simp[]) >>
      conj_tac
      >- (irule place_typed_copy_alloca_state_frame >>
@@ -420,8 +424,8 @@ Resume subscript_array_copy_snapshot_caller_frame[ghost]:
      irule structlit_store_ghost_frame >>
      qpat_assum `typed_copy_state_frame sl _ _ z u` (irule_at Any) >>
      qpat_assum `ghost_inv_at (DF H) lo d ce cx mid Gz tz z` (irule_at Any) >>
-     rpt conj_tac >> simp[] >> gvs[]) >>
-  qpat_assum `!H. _ ==> gas_origin_ptr_path _ (s,G1,tn1) [] (OK u,Gu,tu) /\ _`
+     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[]) >>
+  qpat_assum `!H. _ ==> gas_origin_ptr_path F _ (s,G1,tn1) [] (OK u,Gu,tu) /\ _`
     (qspec_then `storage_trace_horizon mid.storage_trace`
       (drule_then (map_every assume_tac o CONJUNCTS))) >>
   `sl.cs_current_bb = sc.cs_current_bb` by
@@ -441,6 +445,27 @@ Resume subscript_array_copy_snapshot_caller_frame[ghost]:
        (qpat_assum `!i. ~(_ <= i /\ _) ==> (i IN tu.t_mem <=> _)` (qspec_then `i` mp_tac) >>
         (impl_tac >- decide_tac) >> simp[]) >>
      qpat_assum `!i. _ ==> i IN tn0.t_mem` (drule_all_then ACCEPT_TAC)) >>
+  `contract_inv mods exps ctx ce cx /\ MEM func ctx.ctx_functions /\
+    ghost_sites_placed ctx G1 s ==>
+      ghost_sites_placed ctx Gu u` by
+    (strip_tac >>
+     `alloca_inv s` by
+       (qpat_assum `vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ s`
+          (ACCEPT_TAC o cj 2 o MATCH_MP stmt_state_rel_local_ptrs_alloca o
+           cj 1 o REWRITE_RULE [vv_post_def])) >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (added_insts sm sc)` by
+       (rewrite_tac[loweringShapeDefsTheory.added_insts_def,
+                    GSYM ctorCallFreeRulesTheory.state_inst_suffix_def] >>
+        mp_tac (Q.INST [`P` |-> `\opc. opc <> PARAM`, `allow_params` |-> `F`,
+          `prefix_len` |-> `LENGTH (state_insts sm)`, `ce` |-> `ce`,
+          `copy` |-> `T`, `vv` |-> `bvv`, `st` |-> `sm`]
+          ctorCallFreeValuesTheory.opcode_every_snapshot_vv) >>
+        simp[ctorCallFreeRulesTheory.state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL]) >>
+     irule ghost_sites_placed_compiled_fragment >>
+     qpat_assum `gas_origin_ptr_path F _ (s,G1,tn1) [] (OK u,Gu,tu)` (irule_at Any) >>
+     qpat_assum `contract_inv mods exps ctx ce cx` (irule_at Any) >>
+     qpat_assum `fn_has_code sm sc func` (irule_at Any) >>
+     fs[ci_mono_def]) >>
   qexistsl [`u`,`Gu`,`tu`,`dst`,`dw`] >> simp[]
 QED
 
@@ -497,7 +522,7 @@ Theorem subscript_array_copy_snapshot_joint:
          val_in_memory atv saved (w2n w) m) /\
     vv_own ce cx (ArrayT et bd) sm sc mid (Value saved) cvv u /\
     (!H. valid_horizon cx st0 H mid.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G1,tn1) [] (OK u,Gc,tnc) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G1,tn1) [] (OK u,Gc,tnc) /\
       stmt_state_rel H ctx func ce cx mid u /\ storage_well_formed_on cx mid (FST H) /\
       ghost_inv_at (DF H) lo d ce cx mid Gc tnc u) /\
     ghost_kept_at lo ce es sa G0 tn0 s0 Gc tnc /\

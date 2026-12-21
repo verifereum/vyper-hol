@@ -87,14 +87,14 @@ Theorem fmp_focus_return_halt:
   fmp_focus_rel_at infos ctx runner seed D sm fmp0 raw0 eom eb elo lo T
     fn fn' PG G tn s t floor /\
   lo < dimword (:256) /\ access_ok (fmp_memory_ceiling eom floor) G fn inst s /\
-  frame_reachable vs C stk PG G tn fn inst s /\ taint_within D C vs /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ taint_within F D C vs /\
   inst.inst_opcode = RETURN /\ step_inst fuel C inst s = Halt s1 ==>
   ?t1. step_inst fuel C' inst t = Halt t1 /\
        dead_result_rel D (Halt s1) (Halt t1)
 Proof
   strip_tac >>
   `inst.inst_opcode <> INVOKE` by simp[] >>
-  `final_taint vs C s1 (step_taint inst s s1 tn) (ret_taint tn inst s)` by
+  `final_taint F vs C s1 (step_taint inst s s1 tn) (ret_taint tn inst s)` by
     (simp[final_taint_def] >> metis_tac[]) >>
   qpat_assum `fmp_focus_rel_at _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [fmp_focus_rel_at_def]) >>
@@ -126,7 +126,7 @@ QED
 Theorem fmp_stage_return_result:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\ inst.inst_opcode = RETURN /\
   fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
   step_inst k C inst s = r /\ terminates r ==>
@@ -140,7 +140,7 @@ Theorem fmp_stage_return_result:
     | _ => F
 Proof
   strip_tac >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
      gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
@@ -149,7 +149,7 @@ Proof
   `wf_function fn /\ all_reachable fn /\ opaque_use_ok fn` by
     fs[o1_fn_shape_def, make_ssa_input_ok_def, fn_shape_ok_def] >>
   `taint_ok fn tn inst s` by metis_tac[] >>
-  `taint_within D C vs` by fs[fmp_stage_ctx_def, o1_inv_def, o1_static_inv_def] >>
+  `taint_within F D C vs` by fs[fmp_stage_ctx_def, o1_inv_def, o1_static_inv_def] >>
   `FDOM G SUBSET fn_pv P fn` by metis_tac[fmp_stage_prov_support] >>
   `ptr_use_static_ok P (fn_pv P fn) inst` by
     (irule fmp_static_use_retained >> fs[EVERY_MEM]) >>

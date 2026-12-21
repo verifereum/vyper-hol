@@ -45,7 +45,7 @@ Theorem unwrap_alloc_loop_entry:
     tn0 = step_taint (mk_inst sa.cs_next_id ALLOCA [Lit (n2w nb)] [root]) s u tn /\
     buf.buf_operand = Var root /\
     d = n2w (buffer_allocation_base s sa.cs_next_id) /\
-    gas_path_ptr D 0 ctx func PG G tn s 0 G0 tn0 (OK a) /\
+    gas_path_ptr F D 0 ctx func PG G tn s 0 G0 tn0 (OK a) /\
     a.vs_current_bb = sm.cs_current_bb /\
     a.vs_inst_idx = LENGTH sm.cs_current_insts /\ ~a.vs_halted /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp a) /\

@@ -31,6 +31,7 @@ Theorem extcall_request_positional_packing_prefix:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+  ghost_sites_placed ctx G0 s0 /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s0 /\
     storage_well_formed_on cx es (FST H) /\
@@ -171,10 +172,12 @@ Resume extcall_request_positional_packing_prefix[compose]:
        (qspecl_then [`e`,`st`] mp_tac) >> simp[]) >>
   `body_exprs_full_ok_mods [(NONE,tops)] [] cx [e]` by
     simp[body_expr_full_ok_mods_singleton, body_exprs_full_ok_nil, body_exprs_full_ok_cons] >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (eval_exprs cx [e]) (es,s0,G0,tn0)
-     (extcall_positional_post F DF lo d ctx func cenv cx env
-       (xs ++ kw_es) [e] [sv] sa sm es s0 G0 tn0)
+     (\H res ee G tn t.
+       extcall_positional_post F DF lo d ctx func cenv cx env
+         (xs ++ kw_es) [e] [sv] sa sm es s0 G0 tn0 H res ee G tn t /\
+       ghost_sites_placed ctx G t)
      (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
        (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))` by
     (irule gasOutcomeFullTheory.gas_outcome_full_post_mono >>
@@ -182,6 +185,7 @@ Resume extcall_request_positional_packing_prefix[compose]:
        `\H res ee G tn t.
          extcall_positional_post F DF lo d ctx func cenv cx env
            (xs ++ kw_es) [e] [sv] sa sm es s0 G0 tn0 H res ee G tn t /\
+         ghost_sites_placed ctx G t /\
          bodyPtrDefs$ctor_immutable_kept lo
            (FLAT (MAP (vyperSubscriptOverlap$expr_accesses cenv.ce_modules) [e]))
            cenv cx s0 tn0 t tn /\
@@ -260,15 +264,16 @@ Resume extcall_request_positional_packing_prefix[packing_bind]:
      storage_well_formed_on cx ee (FST H) /\
      return_buf_frame d cenv sm t /\ ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
      alloca_history func t /\ ~t.vs_halted /\ t.vs_current_bb = sm.cs_current_bb /\
+     ghost_sites_placed ctx G t /\
      t.vs_inst_idx = LENGTH sm.cs_current_insts /\ expr_sim_inv cenv cx env ee /\
      (!fn inst z. frag_reachable ctx func t fn inst z ==> dalloca_fmp_headroom inst z))` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (eval_exprs cx [e]) (es,s0,G0,tn0) Q
      (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
        (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))` by
     (irule bodyFullIfExpReachTheory.gas_outcome_full_post_path >>
-     qpat_assum `gas_outcome_full _ _ _ _ (eval_exprs cx [e]) _ _ _` (irule_at Any) >>
-     rpt gen_tac >> strip_tac >>
+     qpat_assum `gas_outcome_full F _ _ _ _ (eval_exprs cx [e]) _ _ _` (irule_at Any) >>
+     BETA_TAC >> rpt gen_tac >> strip_tac >>
      qpat_x_assum `extcall_positional_post F DF lo d ctx func cenv cx env _ _ _ sa sm es s0 G0 tn0 _ _ _ _ _ _`
        (strip_assume_tac o BETA_RULE o REWRITE_RULE[extcall_positional_post_def]) >>
      `expr_sim_inv cenv cx env ee` by
@@ -280,12 +285,12 @@ Resume extcall_request_positional_packing_prefix[packing_bind]:
      simp[Abbr `Q`] >>
      `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
        (rpt strip_tac >> metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi]) >>
-     qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) _ (OK t,_,_)`
-       (mp_then (Pat `gas_origin_ptr_path _ _ _ _`) mp_tac
+     qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) _ (OK t,_,_)`
+       (mp_then (Pat `gas_origin_ptr_path _ _ _ _ _`) mp_tac
           bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) >>
      metis_tac[]) >>
   irule gas_prefix_full_bind >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ Q _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ Q _` (irule_at Any) >>
   simp[evaluate_storage_trace_frame, evaluate_requests_outcomes_frame,
        storage_trace_frame_bind_all, storage_trace_frame_return] >>
   reverse conj_tac

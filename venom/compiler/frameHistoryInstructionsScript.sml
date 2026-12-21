@@ -130,7 +130,7 @@ QED
 
 Theorem frame_reachable_instruction_histories:
   EVERY wf_function ctx.ctx_functions /\
-  frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+  frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
   ?hs h. frame_history vs0 ctx stk PG G tn fn inst s hs h /\
     history_instruction_prefix fn h /\
     LIST_REL (\f h0. history_instruction_prefix f.cf_fn h0) stk hs

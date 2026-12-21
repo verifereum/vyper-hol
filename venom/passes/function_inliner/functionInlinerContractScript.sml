@@ -2,7 +2,7 @@ Theory functionInlinerContract
 Ancestors
   functionInlinerDefs functionInlinerPtrCheck o1PassContract ptrDiscipline
   contextRawReachable unitTransformDefs lowerDloadDefs vyperCompiler
-  decodeAbortDefs unitMemInv callLayoutDefs stackPlanGen unitShapeDefs fcgDefs contextCodegenRel
+  decodeAbortDefs unitMemInv callLayoutDefs paramLayout stackPlanGen unitShapeDefs fcgDefs contextCodegenRel
   venomExecSemantics venomWf venomInst venomState list string words
 
 Definition reachable_ctx_def:
@@ -24,7 +24,7 @@ Definition inliner_shape_ok_def:
     EVERY fn_defs_reach_uses R.ctx_functions /\
     EVERY fn_phis_cover_preds R.ctx_functions /\
     EVERY (\fn.
-      canonical_param_prefix fn /\ opaque_use_ok fn /\ retpc_shape_ok fn /\
+      param_layout_ok fn /\ opaque_use_ok fn /\ retpc_shape_ok fn /\
       EVERY (\x. LENGTH (FILTER (\i. MEM x i.inst_outputs) (fn_insts fn)) = 1)
         (FLAT (MAP (\i. i.inst_outputs)
            (FILTER (\i. i.inst_opcode = PARAM) (fn_insts fn)))) /\
@@ -45,7 +45,7 @@ Definition inliner_shape_ok_def:
        inst.inst_operands = Label callee.fn_name :: args ==>
        IS_SOME (fn_retpc_param callee) /\
        LENGTH (rotate_invoke_ops inst.inst_operands) =
-         LENGTH (get_params (fn_entry_insts callee)) /\
+         LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee)) /\
        EVERY (\r. raw_return_user_arity r = SOME (LENGTH inst.inst_outputs))
          (fn_return_insts callee)) /\
     (!fn other. MEM fn R.ctx_functions /\ MEM other R.ctx_functions /\
@@ -108,9 +108,9 @@ End
 
 Definition inliner_input_memory_ok_def:
   inliner_input_memory_ok C vs <=>
-    (?lo. fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+    (?lo. fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
       !stk PG G tn fn inst s.
-        frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+        frame_reachable_while F (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
           vs C stk PG G tn fn inst s ==>
         (ptr_state_ok lo G tn fn inst s \/ cut_safe_decode_stop G tn fn s) /\
         allocas_from lo s /\ (ctx_has_dalloca C ==> allocas_below_fmp s)) /\

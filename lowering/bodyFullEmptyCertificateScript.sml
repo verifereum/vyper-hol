@@ -9,7 +9,8 @@ Ancestors
   rich_list fragGasSeqPtr instIdxIndep fragExec
   exprSimBufferEmptyExec exprSimAlloc loweringHalt list loweringStateRelDefs
   bodyFullUnwrapRun instSeqPtrLo entrySinkExtraction fragExecPtr
-  venomInst allocationPtr venomExecSemantics
+  venomInst allocationPtr venomExecSemantics gasOriginGhostSitePlacement
+  ctorCallFreeMemory ctorCallFreeRules loweringShapeDefs
 
 Theorem empty_alloc_ghost_kept_at[local]:
   !ctx func cenv cx es s sa n out t PG G tn lo.
@@ -46,7 +47,7 @@ Theorem empty_buffer_indexed_frames:
     (!x k. cenv.ce_return_buf = SOME (PtrVar (Var x) k) ==> not_fresh_at sa x) /\
     (!x k. cenv.ce_return_pc = SOME (PtrVar (Var x) k) ==> not_fresh_at sa x) /\
     run_inst_seq (emitted_insts sa sb) s = OK t /\
-    inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf ==>
+    inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf ==>
     ghost_inv_at D lo d cenv cx es Gf tnf t /\
     ghost_kept_at lo cenv es sa G tn s Gf tnf
 Proof
@@ -107,7 +108,7 @@ Resume empty_buffer_indexed_frames[finish]:
     metis_tac[ghost_inv_at_def] >>
   qpat_x_assum `!D lo. _` (qspecl_then [`D`, `lo`] mp_tac) >>
   simp[] >> strip_tac >>
-  qpat_x_assum `inst_seq_ptr D lo ctx func PG G tn _ s Gf tnf` mp_tac >>
+  qpat_x_assum `inst_seq_ptr F D lo ctx func PG G tn _ s Gf tnf` mp_tac >>
   asm_rewrite_tac[inst_seq_ptr_def] >>
   simp[GSYM markerTheory.Abbrev_def] >> strip_tac >>
   `Gf = Gf' /\ tnf = tnf'` by metis_tac[inst_seq_ptr_ghost_unique] >>
@@ -200,10 +201,10 @@ Theorem empty_buffer_uniform_run_kept:
       ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
       s.vs_alloca_next <= t.vs_alloca_next /\
       (!D lo explicit. allocas_from lo s /\ lo <= s.vs_alloca_next ==>
-        gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+        gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tnf)) /\
       (!D lo. allocas_from lo s /\ lo <= s.vs_alloca_next ==>
-        inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf)
+        inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf)
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all empty_buffer_compile_prefix >> strip_tac >>
@@ -218,7 +219,7 @@ Proof
     gvs[run_inst_seq_def, AllCaseEqs()] >>
   `!i. i < s.vs_alloca_next /\ i IN tn'.t_mem ==> i IN tn.t_mem` by
     (`tn' = step_taint (mk_inst sa.cs_next_id ALLOCA [Lit (n2w sz)] [p]) s u tn` by
-       (qpat_assum `inst_seq_ptr ARB 0 _ _ _ _ _ _ _ _ tn'` mp_tac >>
+       (qpat_assum `inst_seq_ptr F ARB 0 _ _ _ _ _ _ _ _ tn'` mp_tac >>
         qpat_assum `emitted_insts sa sm = [_]` (fn code =>
           qpat_assum `step_inst_base (mk_inst _ ALLOCA _ _) s = OK u`
             (fn run => simp[NoAsms, code, inst_seq_ptr_def, run]))) >>
@@ -268,7 +269,7 @@ Proof
      gvs[run_inst_seq_def, exec_result_map_def]) >>
   rename1 `ptr_covers finalG tk p v sz` >>
   `!D lo. allocas_from lo s /\ lo <= s.vs_alloca_next ==>
-    inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s finalG tk` by
+    inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s finalG tk` by
     suspend "sequence" >>
   `EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts sm sb)` by
     (Cases_on `header` >> fs[]
@@ -308,8 +309,8 @@ Resume empty_buffer_uniform_run_kept[sequence]:
     (qpat_assum `stmt_state_rel _ ctx func cenv cx es s`
        (mp_tac o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp) >>
      simp[]) >>
-  `inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s finalG tk` by
-    (qpat_x_assum `inst_seq_ptr ARB 0 _ _ _ _ _ _ _ _ _` mp_tac >>
+  `inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s finalG tk` by
+    (qpat_x_assum `inst_seq_ptr F ARB 0 _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[inst_seq_ptr_def, ptr_inst_ok_alloca] >> strip_tac >> gvs[] >>
      first_x_assum irule >> simp[allocas_from_def]) >>
   irule inst_seq_ptr_zero_to_lo >> simp[] >> qexists_tac `D` >> gvs[]
@@ -352,15 +353,38 @@ Theorem empty_buffer_uniform_run:
       ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
       s.vs_alloca_next <= t.vs_alloca_next /\
       (!D lo explicit. allocas_from lo s /\ lo <= s.vs_alloca_next ==>
-        gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+        gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tnf)) /\
       (!D lo. allocas_from lo s /\ lo <= s.vs_alloca_next ==>
-        inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf)
+        inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf)
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all empty_buffer_uniform_run_kept >>
   disch_then (qspecl_then [`PG`, `G`, `tn`] strip_assume_tac) >>
   qexistsl_tac [`p`, `w`, `Gf`, `tnf`] >> simp[]
+QED
+
+Theorem empty_buffer_placement_opcodes[local]:
+  compile_builtin_empty_complex sz header sa = (buf,sb) ==>
+  EVERY (\i. ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
+    i.inst_opcode <> PARAM /\ i.inst_opcode <> DALLOCA) (emitted_insts sa sb)
+Proof
+  strip_tac >>
+  drule_then strip_assume_tac compile_builtin_empty_complex_shape >>
+  qpat_assum `isPREFIX sa.cs_current_insts sb.cs_current_insts`
+    (strip_assume_tac o REWRITE_RULE [IS_PREFIX_APPEND]) >>
+  `state_inst_suffix (LENGTH (state_insts sa)) sb = emitted_insts sa sb` by
+    (simp[state_inst_suffix_def, state_insts_def, all_blocks_def, emitted_insts_def,
+          FLAT_APPEND, DROP_LENGTH_APPEND, APPEND_ASSOC] >>
+     PURE_REWRITE_TAC [GSYM APPEND_ASSOC, GSYM LENGTH_APPEND] >> simp[DROP_LENGTH_APPEND]) >>
+  `state_inst_suffix (LENGTH (state_insts sa)) sa = []` by
+    simp[state_inst_suffix_def, DROP_LENGTH_NIL] >>
+  qpat_assum `state_inst_suffix _ sb = _` (rewrite_tac o single o GSYM) >>
+  mp_tac (Q.INST [`P` |-> `\opc. ~is_terminator opc /\ opc <> INVOKE /\
+      opc <> PARAM /\ opc <> DALLOCA`, `prefix_len` |-> `LENGTH (state_insts sa)`,
+      `s` |-> `sa`, `sz` |-> `sz`, `bs` |-> `header`]
+    (SPEC_ALL outcomes_free_builtin_empty_complex_suffix)) >>
+  simp[mk_inst_def, is_terminator_def]
 QED
 
 Theorem empty_buffer_origin_full_kept:
@@ -387,6 +411,7 @@ Theorem empty_buffer_origin_full_kept:
       (!a. w2n w <= a /\ a < w2n w+(if header then 32 else sz) ==>
         a NOTIN tnf.t_mem) /\
       (!i. i < s.vs_alloca_next /\ i IN tnf.t_mem ==> i IN tn.t_mem) /\
+      (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t) /\
       ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
       s.vs_alloca_next <= t.vs_alloca_next /\
       alloca_history func (t with vs_inst_idx := LENGTH sb.cs_current_insts) /\
@@ -395,18 +420,28 @@ Theorem empty_buffer_origin_full_kept:
           (t with vs_inst_idx := LENGTH sb.cs_current_insts) /\
         ghost_kept_at lo cenv es sa G tn s Gf tnf) /\
       (!D base explicit. allocas_from base s /\ base <= s.vs_alloca_next ==>
-        gas_origin_ptr_path (D,base,explicit,ctx,func,PG) (s,G,tn) []
+        gas_origin_ptr_path F (D,base,explicit,ctx,func,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tnf))
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all empty_buffer_uniform_run_kept >>
   disch_then (qspecl_then [`PG`, `G`, `tn`] strip_assume_tac) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t` by
+    (strip_tac >>
+     `alloca_inv s` by (drule_then strip_assume_tac stmt_state_rel_local_ptrs_alloca >> simp[]) >>
+     drule_then assume_tac empty_buffer_placement_opcodes >>
+     qpat_assum `!D lo. _ ==> inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
+       (qspecl_then [`ARB`,`0`] mp_tac) >>
+     (impl_tac >- simp[allocas_from_def]) >>
+     disch_then (fn path => irule (MATCH_MP
+       (REWRITE_RULE [GSYM AND_IMP_INTRO] (SPEC_ALL inst_seq_ptr_ghost_sites_placed)) path)) >>
+     fs[EVERY_MEM]) >>
   qexistsl_tac [`p`, `w`, `Gf`, `tnf`] >> simp[] >>
   conj_tac >- suspend "history" >>
   rpt strip_tac >>
   `stmt_state_rel H ctx func cenv cx es s /\
    ghost_inv_at (DF H) lo d cenv cx es G tn s` by metis_tac[] >>
-  `inst_seq_ptr (DF H) lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf` by
+  `inst_seq_ptr F (DF H) lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf` by
     (first_x_assum irule >> metis_tac[ghost_inv_at_def]) >>
   `ghost_inv_at (DF H) lo d cenv cx es Gf tnf t /\
    ghost_kept_at lo cenv es sa G tn s Gf tnf` by
@@ -467,7 +502,7 @@ Theorem empty_buffer_origin_full:
           (t with vs_inst_idx := LENGTH sb.cs_current_insts) /\
         ghost_kept_at lo cenv es sa G tn s Gf tnf) /\
       (!D base explicit. allocas_from base s /\ base <= s.vs_alloca_next ==>
-        gas_origin_ptr_path (D,base,explicit,ctx,func,PG) (s,G,tn) []
+        gas_origin_ptr_path F (D,base,explicit,ctx,func,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tnf))
 Proof
   rpt gen_tac >> strip_tac >>

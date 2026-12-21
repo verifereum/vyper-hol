@@ -17,7 +17,7 @@ Proof
 QED
 
 Theorem structlit_fields_cons_prefix_from_singleton:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
     (eval_exprs cx [e]) (es,s,G,tn) Q1 R1 /\
   (!H res ee gt r. R1 H res ee gt r ==> ISR res) /\
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0
@@ -47,7 +47,7 @@ Proof
     (drule_then (fn th => rewrite_tac[th]) gas_prefix_full_state_cong >>
      first_assum ACCEPT_TAC) >>
   once_rewrite_tac[linkedExprListReplayTheory.eval_exprs_cons_singleton] >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ Q1 R1`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ Q1 R1`
     (mp_then Any irule gas_prefix_full_bind) >>
   simp[evaluate_storage_trace_frame, evaluate_requests_outcomes_frame,
        storage_trace_frame_bind_all, storage_trace_frame_return] >>

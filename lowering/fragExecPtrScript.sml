@@ -240,9 +240,9 @@ QED
 
 Theorem ptr_safe_run_all_fuel:
   !D lo fuel ctx fn PG G tn s.
-    ptr_safe_run D lo fuel ctx fn PG G tn s /\
+    ptr_safe_run retaint D lo fuel ctx fn PG G tn s /\
     (!e. run_from fuel ctx fn s <> Error e) ==>
-    !m. ptr_safe_run D lo m ctx fn PG G tn s
+    !m. ptr_safe_run retaint D lo m ctx fn PG G tn s
 Proof
   rpt strip_tac >> Cases_on `m <= fuel`
   >- metis_tac[ptr_safe_run_fuel_mono_down] >>
@@ -264,8 +264,8 @@ Theorem frag_exec_ptr_complete:
          s.vs_current_bb = sb.cs_current_bb /\
          s.vs_inst_idx = LENGTH sb.cs_current_insts ==>
          ?fuel r. run_from fuel ctx fn s = r /\ (!e. r <> Error e) /\
-                  ptr_safe_run (cx_dead H cx) 0 fuel ctx fn PG G tn s) ==>
-    !fuel. ptr_safe_run (cx_dead H cx) 0 fuel ctx fn PG G0 tn0 s0
+                  ptr_safe_run F (cx_dead H cx) 0 fuel ctx fn PG G tn s) ==>
+    !fuel. ptr_safe_run F (cx_dead H cx) 0 fuel ctx fn PG G0 tn0 s0
 Proof
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `frag_exec_ptr _ _ _ _ _ _ _ _ _`

@@ -76,7 +76,7 @@ Theorem target_add_suffix_full:
   place_readable cx ee pv' ==>
   ?u G' tn'.
     !H. valid_horizon cx st0 H trace ==>
-      gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+      gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
         (t, G, tn) [] (OK u, G', tn') /\
       target_post H ctx func cenv cx es sa sb s0 ee pv' vt'
         (dst, FST (SND rb), SOME (value_type_place vt')) u /\
@@ -87,7 +87,8 @@ Theorem target_add_suffix_full:
       target_ptr_ok cenv pv' (dst, FST (SND rb), SOME (value_type_place vt'))
         G' tn' u /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn' /\
-      u.vs_memory = t.vs_memory /\ tn'.t_mem = tn.t_mem
+      u.vs_memory = t.vs_memory /\ tn'.t_mem = tn.t_mem /\
+      (ghost_sites_placed ctx G t ==> ghost_sites_placed ctx G' u)
 Proof
   rpt gen_tac >> strip_tac >>
   drule emitted_insts_emit_op >> strip_tac >>
@@ -149,7 +150,7 @@ Proof
 QED
 
 Resume target_add_suffix_full[parts]:
-  `inst_seq_ptr (DF H) lo ctx func PG G tn [inst] t
+  `inst_seq_ptr F (DF H) lo ctx func PG G tn [inst] t
      (step_prov PG G inst u0) (step_taint inst t u0 tn)` by
     (simp[inst_seq_ptr_def] >> simp[Abbr `inst`] >>
      irule ptr_inst_ok_copy_arith >> simp[op_taint_def]) >>
@@ -163,7 +164,7 @@ Resume target_add_suffix_full[parts]:
     simp[Abbr `inst`, mk_inst_def, is_terminator_def] >>
   qspecl_then [`DF H`, `[inst]`, `sm`, `sb`, `t`, `u0`, `G`, `tn`,
                `step_prov PG G inst u0`, `step_taint inst t u0 tn`]
-    mp_tac (Q.GEN `D` emitted_origin_ptr_path) >>
+    mp_tac (Q.GEN `D` (Q.INST [`retaint` |-> `F`] emitted_origin_ptr_path)) >>
   impl_tac
   >- (simp[] >> rpt strip_tac >>
       `MEM i [inst]` by metis_tac[MEM_APPEND, MEM] >>
@@ -199,7 +200,14 @@ Resume target_add_suffix_full[parts]:
     simp[Abbr `u0`, update_var_def] >>
   `LENGTH sb.cs_current_insts = LENGTH sm.cs_current_insts + 1` by simp[] >>
   pop_assum (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th])) >>
-  simp[Abbr `u0`, Abbr `tm`, update_var_def]
+  `ghost_sites_placed ctx G t ==> ghost_sites_placed ctx HG u0` by
+    (strip_tac >>
+     mp_tac (Q.INST [`opc` |-> `ADD`, `s` |-> `t`,
+       `id` |-> `sm.cs_next_id`, `left` |-> `FST (rb : operand # data_location option # place_ty option)`,
+       `right` |-> `Lit (n2w off)`, `w` |-> `w0 + n2w off`]
+       ghost_sites_placed_scalar_binop) >>
+     simp[Abbr `HG`, Abbr `inst`, Abbr `u0`]) >>
+  simp[Abbr `u0`, update_var_def]
 QED
 
 Finalise target_add_suffix_full
@@ -271,7 +279,7 @@ Proof
                            `shadow_sm`, `rb`, `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
   qmatch_asmsub_abbrev_tac
-    `gas_outcome_full_mods _ _ _ _ (eval_base_place cx bt) _ childQ childR` >>
+    `gas_outcome_full_mods F _ _ _ _ (eval_base_place cx bt) _ childQ childR` >>
   irule gas_outcome_full_mods_bind_all >>
   rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
@@ -289,7 +297,7 @@ Proof
   >~ [`storage_trace_domain _ _ _`]
   >- suspend "selected" >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac >- simp[] >>
   simp[Abbr `childR`] >> rpt strip_tac >>
   Cases_on `res` >> fs[exprSimDefsTheory.expr_exit_def]
@@ -372,7 +380,7 @@ Resume target_attribute_sim_full[tail]:
   conj_tac >- simp[] >>
   rpt strip_tac >>
   qpat_x_assum `!H. valid_horizon _ _ H es2.storage_trace ==>
-                    gas_origin_ptr_path _ _ _ _ /\ _` drule >>
+                    gas_origin_ptr_path F _ _ _ _ /\ _` drule >>
   simp[] >> strip_tac >> conj_tac
   >- (fs[target_post_def, stmt_state_rel_def, fmp_room_def,
          allocas_below_fmp_def, venomMemDefsTheory.alloca_inv_def,
@@ -479,7 +487,7 @@ Theorem immutable_target_field_add_frame:
     (!x. not_fresh_at sm x ==> lookup_var x u = lookup_var x t /\
          FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
     !H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK u,G',tn') /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK u,G',tn') /\
       imm_target_post H ctx func cenv cx es sa sb s0 ee src id path' fty
         (dst,SOME LocCode,SOME (ValPT fty)) u /\
       u.vs_current_bb = sb.cs_current_bb /\ u.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -489,7 +497,8 @@ Theorem immutable_target_field_add_frame:
       target_ptr_ok cenv (PlaceR (ImmutablePlace src id path'))
         (dst,SOME LocCode,SOME (ValPT fty)) G' tn' u /\
       op_prov G' dst = NONE /\
-      ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn'
+      ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn' /\
+      (ghost_sites_placed ctx G t ==> ghost_sites_placed ctx G' u)
 Proof
   strip_tac >> drule_then strip_assume_tac emitted_insts_emit_op >>
   qpat_x_assum `dst = Var _` SUBST_ALL_TAC >>
@@ -506,7 +515,7 @@ Proof
   qexistsl [`u`,`G'`,`tn'`] >> simp[] >> gen_tac >> strip_tac >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> _` (drule_then strip_assume_tac) >>
   `allocas_from lo t` by fs[ghost_inv_at_def] >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK u,G',tn')` by simp[] >>
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK u,G',tn')` by simp[] >>
   `local_ptrs_reserved cenv sm` by metis_tac[local_ptrs_reserved_next_var] >>
   `!x. not_fresh_at sa x ==> not_fresh_at sm x` by metis_tac[not_fresh_at_mono] >>
   `ghost_inv_at (DF H) lo d cenv cx ee G' tn' u` by
@@ -559,7 +568,7 @@ Theorem immutable_target_field_add[local]:
   ?u G' tn'.
     u.vs_memory = t.vs_memory /\ tn'.t_mem = tn.t_mem /\
     !H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK u,G',tn') /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK u,G',tn') /\
       imm_target_post H ctx func cenv cx es sa sb s0 ee src id path' fty
         (dst,SOME LocCode,SOME (ValPT fty)) u /\
       u.vs_current_bb = sb.cs_current_bb /\ u.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -569,7 +578,8 @@ Theorem immutable_target_field_add[local]:
       target_ptr_ok cenv (PlaceR (ImmutablePlace src id path'))
         (dst,SOME LocCode,SOME (ValPT fty)) G' tn' u /\
       op_prov G' dst = NONE /\
-      ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn'
+      ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn' /\
+      (ghost_sites_placed ctx G t ==> ghost_sites_placed ctx G' u)
 Proof
   strip_tac >> mp_tac immutable_target_field_add_frame >>
   asm_rewrite_tac [] >> strip_tac >>
@@ -624,7 +634,7 @@ Proof
     `shadow_sm`,`rb`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
   qmatch_asmsub_abbrev_tac
-    `gas_outcome_full_mods _ _ _ _ (eval_target_place cx bt) _ childQ childR` >>
+    `gas_outcome_full_mods F _ _ _ _ (eval_target_place cx bt) _ childQ childR` >>
   irule gas_outcome_full_mods_bind_all >> rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
   >- (rpt strip_tac >> irule gas_exempt_cert_mods_bind_place >>
@@ -642,7 +652,7 @@ Proof
   >~ [`storage_trace_domain _ _ _`]
   >- suspend "selected" >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac >- simp[] >>
   simp[Abbr `childR`] >> rpt strip_tac >> Cases_on `res` >> fs[expr_exit_def]
 QED
@@ -688,7 +698,7 @@ Resume immutable_target_attribute_sim_full[selected]:
   qexistsl_tac [`G'`,`mid`,`INL (ImmutablePlace src id (path ++ [AttrSubscript fld]))`,
     `u`,`tn'`] >> simp[target_root_def] >> rpt strip_tac >>
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
-      gas_origin_ptr_path _ _ _ _ /\ _` (drule_then strip_assume_tac) >>
+      gas_origin_ptr_path F _ _ _ _ /\ _` (drule_then strip_assume_tac) >>
   simp[target_through_dynarray_def] >> rpt strip_tac >> gvs[] >>
   all_tac >~ [`ctor_immutable_kept _ _ _ _ _ _ _ _ (* g *)`]
   >- (irule ctor_immutable_kept_attribute_frame >>

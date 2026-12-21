@@ -14,7 +14,7 @@ Proof
 QED
 
 Theorem slice_length_terminal_prefix[local]:
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty len mid /\
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty len mid /\
   expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty len mid /\
   expr_sim_full_pre (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty len mid
     (st0,sd,se,shadow_sd,shadow_se,lop,t,G,tn) ==>
@@ -62,11 +62,12 @@ Theorem slice_ordinary_bounds_prefix:
   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sc x) /\
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sc x) /\
   return_buf_frame d ce sc u /\
-  gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     (cx_tops cx) cx st0 (bind (eval_expr cx start) (read_result cx)) (mid,u,Gu,tu)
     (\H res ee G tn t. ?v. res = INL v /\
       expr_post H ctx func ce cx start mid sc sd u ee v sop t /\
       t.vs_current_bb = sd.cs_current_bb /\ t.vs_inst_idx = LENGTH sd.cs_current_insts /\
+      ghost_sites_placed ctx G t /\
       alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
       u.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d ce cx ee G tn t /\ ~t.vs_halted /\
@@ -83,7 +84,7 @@ Theorem slice_ordinary_bounds_prefix:
         return (Value v) od) (mid,u,Gu,tu)
 Proof
   strip_tac >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ _`
     (mp_then Any irule gas_prefix_full_bind) >>
   simp[slice_read_frame, slice_read_requests_frame, slice_terminal_source_frame,
        vyperStorageTraceTheory.storage_trace_frame_bind_all] >>

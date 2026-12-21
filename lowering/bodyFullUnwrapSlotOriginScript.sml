@@ -1,7 +1,7 @@
 (* Joint execution boundaries for the allocating slot-copy suffix. *)
 Theory bodyFullUnwrapSlotOrigin
 Ancestors
-  exprPtrUnwrapAllocEntry exprPtrUnwrapLoopEntry exprPtrUnwrapEnsureShape
+  gasOriginGhostSitePlacement exprPtrUnwrapAllocEntry exprPtrUnwrapLoopEntry exprPtrUnwrapEnsureShape
   bodyFullUnwrapRun fragGasCopyLoop fragGasOriginPtr fragGasSeqPtr
   exprPtrUnwrapAllocation exprPtrUnwrapAllocationFrame
   compileEnv context venomState venomInst words finite_map
@@ -32,11 +32,12 @@ Theorem unwrap_ensure_slot_origin_loop:
     tn0 = step_taint (mk_inst sa.cs_next_id ALLOCA [Lit (n2w nb)] [root]) s u tn /\
     op = Var root /\ d = n2w (buffer_allocation_base s sa.cs_next_id) /\
     compile_alloc_buffer nb sa = (buf,sm) /\ buf.buf_operand = Var root /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK a,G0,tn0) /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (a,G0,tn0) [] (OK t,Gf,tnf) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK a,G0,tn0) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (a,G0,tn0) [] (OK t,Gf,tnf) /\
     toplevel_copy_inv cv ds root src loc p (w2n d) n a G0 tn0 n Gf tnf t /\
     (!x. not_fresh_at sm x ==> ~MEM x ds) /\ ~t.vs_halted /\
-    t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts
+    t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t)
 Proof
   disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
   drule_all ensure_slot_memory_loop_code >> strip_tac >>
@@ -92,9 +93,16 @@ Proof
   `lookup_var root a = SOME (n2w (w2n d))` by simp[] >>
   drule_all storage_copy_loop_origin_ptr >>
   disch_then (qspecl_then [`explicit`, `PG`, `D`] strip_assume_tac) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G0 a` by
+    (strip_tac >>
+     `alloca_inv s` by fs[stmt_state_rel_def] >>
+     drule_then (qspecl_then [`ctx`, `G`, `PG`, `SUC s.vs_inst_idx`] mp_tac)
+       (Q.GENL [`ctx`, `G`, `PG`, `j`] ghost_sites_placed_alloca) >>
+     simp[]) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t` by metis_tac[] >>
   qexistsl [`root`, `d`, `a`, `G0`, `tn0`, `Gf`, `tnf`, `t`, `sm`, `buf`, `u`, `cv`, `ds`] >>
   asm_rewrite_tac[] >>
-  qpat_x_assum `gas_origin_ptr_path _ (s,G,tn) _ _` mp_tac >> simp[]
+  qpat_x_assum `gas_origin_ptr_path F _ (s,G,tn) _ _` mp_tac >> simp[]
 QED
 
 Theorem unwrap_single_slot_origin_execution:
@@ -109,7 +117,7 @@ Theorem unwrap_single_slot_origin_execution:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?Gf tnf t.
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf) /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     t = (mstore (w2n addr) (slot_copy_word load s key)
       (update_var out (slot_copy_word load s key) s)
@@ -120,7 +128,8 @@ Theorem unwrap_single_slot_origin_execution:
           (if load=SLOAD then tn.t_stor else tn.t_trans) key} /\
     tnf.t_stor = tn.t_stor /\ tnf.t_trans = tn.t_trans /\ tnf.t_imm = tn.t_imm /\
     (!x. x <> out ==> FLOOKUP Gf x = FLOOKUP G x /\
-       op_taint tnf (Var x) = op_taint tn (Var x))
+       op_taint tnf (Var x) = op_taint tn (Var x)) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t)
 Proof
   disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by simp[] >>
@@ -158,10 +167,14 @@ Proof
      qpat_x_assum `MEM i _` mp_tac >> simp[] >> strip_tac >>
      qpat_x_assum `load = SLOAD \/ load = TLOAD` strip_assume_tac >>
      gvs[mk_inst_def]) >>
-  drule_all emitted_origin_ptr_path >>
+  drule_all (Q.INST [`retaint` |-> `F`] emitted_origin_ptr_path) >>
   disch_then (qspec_then `explicit` assume_tac) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t` by
+    (strip_tac >>
+     drule (REWRITE_RULE [GSYM AND_IMP_INTRO] inst_seq_ptr_ghost_sites_placed) >>
+     simp[] >> Cases_on `load = SLOAD` >> gvs[mk_inst_def, is_terminator_def]) >>
   qexistsl [`Gf`, `tnf`, `t with vs_inst_idx := LENGTH sb.cs_current_insts`] >>
-  asm_rewrite_tac[] >> simp[mstore_def, write_memory_with_expansion_def, update_var_def]
+  asm_rewrite_tac[] >> gvs[mstore_def, write_memory_with_expansion_def, update_var_def]
 QED
 
 Theorem unwrap_ensure_slot_origin_single:
@@ -183,8 +196,8 @@ Theorem unwrap_ensure_slot_origin_single:
     tn0 = step_taint (mk_inst sa.cs_next_id ALLOCA [Lit (n2w nb)] [root]) s u tn /\
     op = Var root /\ d = n2w (buffer_allocation_base s sa.cs_next_id) /\
     compile_alloc_buffer nb sa = (buf,sm) /\ buf.buf_operand = Var root /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK a,G0,tn0) /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (a,G0,tn0) [] (OK t,Gf,tnf) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK a,G0,tn0) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (a,G0,tn0) [] (OK t,Gf,tnf) /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     t = (mstore (w2n d) (slot_copy_word (if loc=LocStorage then SLOAD else TLOAD) a p)
       (update_var (STRING #"%" (toString sm.cs_next_var))
@@ -194,7 +207,8 @@ Theorem unwrap_ensure_slot_origin_single:
       {w2n d+k | k IN key_taint (if loc=LocStorage then tn0.t_stor else tn0.t_trans) p} /\
     tnf.t_stor = tn0.t_stor /\ tnf.t_trans = tn0.t_trans /\ tnf.t_imm = tn0.t_imm /\
     (!x. x <> STRING #"%" (toString sm.cs_next_var) ==>
-       FLOOKUP Gf x = FLOOKUP G0 x /\ op_taint tnf (Var x) = op_taint tn0 (Var x))
+       FLOOKUP Gf x = FLOOKUP G0 x /\ op_taint tnf (Var x) = op_taint tn0 (Var x)) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t)
 Proof
   disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
   drule_all ensure_slot_memory_single_code >> strip_tac >>
@@ -248,6 +262,13 @@ Proof
        [Var root; Var (STRING #"%" (toString sm.cs_next_var))] []]` by fs[] >>
   drule_all unwrap_single_slot_origin_execution >>
   disch_then (qspecl_then [`explicit`, `PG`, `D`] strip_assume_tac) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G0 a` by
+    (strip_tac >>
+     `alloca_inv s` by fs[stmt_state_rel_def] >>
+     drule_then (qspecl_then [`ctx`, `G`, `PG`, `SUC s.vs_inst_idx`] mp_tac)
+       (Q.GENL [`ctx`, `G`, `PG`, `j`] ghost_sites_placed_alloca) >>
+     simp[]) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t` by metis_tac[] >>
   qexistsl [`root`, `d`, `a`, `G0`, `tn0`, `Gf`, `tnf`, `t`, `sm`, `buf`, `u`] >>
   Cases_on `loc=LocStorage` >> gvs[]
 QED
@@ -273,9 +294,9 @@ Theorem unwrap_ensure_slot_origin_execution:
     tn0 = step_taint (mk_inst sa.cs_next_id ALLOCA [Lit (n2w nb)] [root]) s u tn /\
     op = Var root /\ d = n2w (buffer_allocation_base s sa.cs_next_id) /\
     compile_alloc_buffer nb sa = (buf,sm) /\ buf.buf_operand = Var root /\
-    gas_origin_ptr_path (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK a,G0,tn0) /\
-    gas_origin_ptr_path (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,lo,explicit,ctx,func,PG) (a,G0,tn0) [] (OK t,Gf,tnf) /\
-    gas_origin_ptr_path (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf) /\
+    gas_origin_ptr_path F (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK a,G0,tn0) /\
+    gas_origin_ptr_path F (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,lo,explicit,ctx,func,PG) (a,G0,tn0) [] (OK t,Gf,tnf) /\
+    gas_origin_ptr_path F (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf) /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     alloca_history func t /\ s.vs_alloca_next <= t.vs_alloca_next /\
     (n <> 1 ==> ?cv ds.
@@ -290,7 +311,8 @@ Theorem unwrap_ensure_slot_origin_execution:
         {w2n d+k | k IN key_taint (if loc=LocStorage then tn0.t_stor else tn0.t_trans) p} /\
       tnf.t_stor = tn0.t_stor /\ tnf.t_trans = tn0.t_trans /\ tnf.t_imm = tn0.t_imm /\
       (!x. x <> STRING #"%" (toString sm.cs_next_var) ==>
-         FLOOKUP Gf x = FLOOKUP G0 x /\ op_taint tnf (Var x) = op_taint tn0 (Var x)))
+         FLOOKUP Gf x = FLOOKUP G0 x /\ op_taint tnf (Var x) = op_taint tn0 (Var x))) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t)
 Proof
   disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
   Cases_on `n=1`
@@ -298,8 +320,8 @@ Proof
       `32 <= nb` by fs[] >> drule_all unwrap_ensure_slot_origin_single >>
       disch_then (qspecl_then [`explicit`, `PG`, `G`, `<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>`] strip_assume_tac) >>
       `alloca_history func a` by (drule_all unwrap_alloc_origin_history >> simp[]) >>
-      `gas_origin_ptr_path (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)` by
-        (qpat_assum `gas_origin_ptr_path _ (s,G,tn) _ _`
+      `gas_origin_ptr_path F (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)` by
+        (qpat_assum `gas_origin_ptr_path F _ (s,G,tn) _ _`
           (mp_then Any mp_tac gas_origin_ptr_path_append) >>
          gvs[]) >>
       `alloca_history func t` by suspend "single_history" >>
@@ -309,14 +331,14 @@ Proof
   drule_all unwrap_ensure_slot_origin_loop >>
   disch_then (qspecl_then [`explicit`, `PG`, `G`, `<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>`] strip_assume_tac) >>
   `alloca_history func a` by (drule_all unwrap_alloc_origin_history >> simp[]) >>
-  `gas_origin_ptr_path (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)` by
-    (qpat_assum `gas_origin_ptr_path _ (s,G,tn) _ _`
+  `gas_origin_ptr_path F (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)` by
+    (qpat_assum `gas_origin_ptr_path F _ (s,G,tn) _ _`
           (mp_then Any mp_tac gas_origin_ptr_path_append) >>
          gvs[]) >>
   `alloca_history func t` by suspend "loop_history" >>
   `s.vs_alloca_next <= t.vs_alloca_next` by suspend "loop_frontier" >>
   qexistsl [`root`, `d`, `a`, `G0`, `tn0`, `Gf`, `tnf`, `t`, `sm`, `buf`, `u`] >>
-  asm_rewrite_tac[] >> qexistsl [`cv`, `ds`] >> gvs[]
+  asm_rewrite_tac[] >> simp[] >> qexistsl [`cv`, `ds`] >> gvs[]
 QED
 
 Resume unwrap_ensure_slot_origin_execution[single_history]:

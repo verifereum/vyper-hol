@@ -27,7 +27,7 @@ Proof
   drule_all lower_dload_stage_covered_supplies >> strip_tac >>
   fs[o1_src_inv_def] >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    (qpat_x_assum `ptr_discipline lo C vs` mp_tac >>
+    (qpat_x_assum `ptr_discipline F lo C vs` mp_tac >>
      simp[ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
   qexistsl [`lo`,`P`,`Sigma`] >>
   conj_tac >- first_assum ACCEPT_TAC >>

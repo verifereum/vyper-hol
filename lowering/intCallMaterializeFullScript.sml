@@ -9,6 +9,7 @@ Ancestors
   bodyFullUnwrapRun fragExecMem exprLoweringProps
   bodyPtrMakeArrayCopyStep bodyPtrMakeArrayWordStore bodyFullAllocaFresh localPtrsProps
   intCallCallee instSeqComposePtr robustCopyTransportPtr memoryValueEncoding
+  frameAllocationEffects pred_set
   fragExec[qualified,ignore_grammar]
 
 Theorem materialize_param_ghost_bind:
@@ -48,7 +49,7 @@ Theorem materialize_stack_seq_ptr:
     lo <= s.vs_alloca_next /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s /\
       s.vs_alloca_next + pending_alloca_size func s <= w2n s.vs_initial_fmp) ==>
-    !D. inst_seq_ptr D lo ctx func PG G tn
+    !D. inst_seq_ptr retaint D lo ctx func PG G tn
       [mk_inst id ALLOCA [Lit (n2w region_size)] [dst];
        mk_inst (id+1) MSTORE [Var dst; Var src] []] s
       (step_prov PG
@@ -113,6 +114,33 @@ Proof
        `u`, `SUC s.vs_inst_idx`] step_inst_inst_idx_indep) >>
      impl_tac >- simp[mk_inst_def, is_terminator_def] >>
      simp[exec_result_map_def]) >>
+  qabbrev_tac `alloc_inst = mk_inst id ALLOCA [Lit (n2w region_size)] [dst]` >>
+  `mode_step_taint retaint alloc_inst s u tn = step_taint alloc_inst s u tn` by
+    (qpat_x_assum `step_taint alloc_inst s u tn = _` kall_tac >>
+     `alloc_inst.inst_opcode = ALLOCA /\ alloc_inst.inst_id = id` by
+       simp[Abbr `alloc_inst`, mk_inst_def] >>
+     `id NOTIN FDOM s.vs_allocas` by simp[TO_FLOOKUP] >>
+     Cases_on `retaint` >>
+     simp[mode_step_taint_def, alloca_retaint_def] >>
+     Cases_on `FLOOKUP u.vs_allocas id` >> simp[] >>
+     rename1 `FLOOKUP u.vs_allocas id = SOME site` >>
+     PairCases_on `site` >>
+     `range_bytes [(site0,site1)] SUBSET (step_taint alloc_inst s u tn).t_mem` by
+       (simp[SUBSET_DEF, range_bytes_def] >> rpt strip_tac >>
+        mp_tac (Q.INST [`inst` |-> `alloc_inst`, `s` |-> `s`,
+          `post` |-> `u`, `tn` |-> `tn`, `aid` |-> `id`,
+          `b` |-> `site0`, `sz` |-> `site1`, `byte` |-> `x`]
+          alloca_fresh_site_tainted) >>
+        simp[]) >>
+     simp[taint_component_equality] >>
+     CONV_TAC (LAND_CONV (REWR_CONV UNION_COMM)) >>
+     PURE_REWRITE_TAC [GSYM SUBSET_UNION_ABSORPTION] >>
+     first_assum ACCEPT_TAC) >>
+  qunabbrev_tac `alloc_inst` >>
+  `!p r tn0. mode_step_taint retaint (mk_inst (id+1) MSTORE [Var dst; Var src] [])
+              p r tn0 = step_taint (mk_inst (id+1) MSTORE [Var dst; Var src] []) p r tn0` by
+    simp[mode_step_taint_non_alloca, mk_inst_def] >>
+  qpat_x_assum `ptr_inst_ok _ _ _ _ _ _ _ (mk_inst _ MSTORE _ _) _` mp_tac >>
   simp[inst_seq_ptr_def]
 QED
 
@@ -127,7 +155,7 @@ Theorem materialize_stack_seq_ptr_cursors:
     lo <= s.vs_alloca_next /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s /\
       s.vs_alloca_next + pending_alloca_size func s <= w2n s.vs_initial_fmp) ==>
-    !D k. inst_seq_ptr D lo ctx func PG G tn
+    !D k. inst_seq_ptr retaint D lo ctx func PG G tn
       [mk_inst id ALLOCA [Lit (n2w region_size)] [dst];
        mk_inst (id+1) MSTORE [Var dst; Var src] []]
       (s with vs_inst_idx := k)
@@ -196,7 +224,7 @@ Theorem materialize_stack_origin_ptr:
     lo <= s.vs_alloca_next /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s /\
       s.vs_alloca_next + pending_alloca_size func s <= w2n s.vs_initial_fmp) ==>
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),
        step_prov PG
          (step_prov PG G (mk_inst id ALLOCA [Lit (n2w region_size)] [dst]) u)
@@ -211,7 +239,7 @@ Proof
                                         rich_listTheory.IS_PREFIX_APPEND]) >>
      irule fragExecTheory.lookup_block_fn_insts >> goal_assum (drule_at Any) >>
      simp[]) >>
-  drule_all materialize_stack_seq_ptr >>
+  drule_all (Q.INST [`retaint` |-> `F`] materialize_stack_seq_ptr) >>
   disch_then (qspecl_then [`PG`, `G`, `D`] assume_tac) >>
   `run_inst_seq
       [mk_inst id ALLOCA [Lit (n2w region_size)] [dst];
@@ -490,7 +518,7 @@ Theorem materialize_params_full:
         internal_stack_size cenv (MAP (\c. (FST c,FST (SND c))) caps) /\
       (!D. D IN Ds ==> ghost_inv_at D lo d cenv' cx es G' tn' t) /\
       (!i. i < lo ==> (i IN tn'.t_mem <=> i IN tn.t_mem)) /\
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      (!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH st'.cs_current_insts),G',tn'))
 
 Proof
@@ -502,7 +530,7 @@ Proof
       run_inst_seq code s = OK us /\ run_inst_seq_mem_ok code s /\
       EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> GAS /\
                  ~is_terminator i.inst_opcode /\ i.inst_opcode <> DALLOCA) code /\
-      (!D k. inst_seq_ptr D lo ctx func PG G tn code
+      (!D k. inst_seq_ptr retaint D lo ctx func PG G tn code
         (s with vs_inst_idx := k) J qt) /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp us /\
         us.vs_alloca_next + pending_alloca_size func us <= w2n us.vs_initial_fmp) /\
@@ -542,8 +570,8 @@ Proof
   qexistsl_tac [`J`, `qt`] >> conj_tac
   >- (first_assum ACCEPT_TAC) >> conj_tac
   >- (first_assum ACCEPT_TAC) >> gen_tac >>
-  `inst_seq_ptr D lo ctx func PG G tn code s J qt` by
-    (qpat_x_assum `!D k. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+  `inst_seq_ptr retaint D lo ctx func PG G tn code s J qt` by
+    (qpat_x_assum `!D k. inst_seq_ptr retaint _ _ _ _ _ _ _ _ _ _ _`
        (qspecl_then [`D`, `s.vs_inst_idx`] mp_tac) >> simp[]) >>
   mp_tac (Q.SPECL [`code`, `st`, `st'`, `s`, `t`, `G`, `tn`, `J`, `qt`]
     bodyFullUnwrapRunTheory.emitted_origin_ptr_path) >> simp[] >>
@@ -707,7 +735,7 @@ Resume materialize_params_full[stack_finish]:
 QED
 
 Resume materialize_params_full[stack_pointer]:
-  `!D k. inst_seq_ptr D lo ctx func PG J qt
+  `!D k. inst_seq_ptr retaint D lo ctx func PG J qt
     [mk_inst cs.cs_next_id ALLOCA [Lit (n2w sz)] [dst];
      mk_inst (cs.cs_next_id+1) MSTORE [Var dst;Var p] []]
     (us with vs_inst_idx := k) J2 qt2` by

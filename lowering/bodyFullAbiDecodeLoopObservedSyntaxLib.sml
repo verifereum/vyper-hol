@@ -47,7 +47,7 @@ val completed_robust_typed = mk_completed_robust robust_at_typed;
    outcome and normal-return facts at that outcome's state and taint. *)
 val observed_decoder_post = ``\robust live protected start finish s G tn.
   ?r G' tn'.
-    (!H. V H ==> gas_origin_ptr_path
+    (!H. V H ==> gas_origin_ptr_path F
       (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (r,G',tn')) /\
     (!obs. fn_has_code start finish obs ==> gas_path ctx obs s 0 r) /\
     ((?t. r = OK t /\ ~t.vs_halted /\
@@ -148,8 +148,8 @@ fun mk_body_observed_statement guarded_plus completed_robust =
   abi_decoder_operand_live anchor.cs_next_var (Var input) /\
   anchor.cs_next_var <= loop_body.cs_next_var /\ anchor.cs_next_id <= loop_body.cs_next_id /\
   abi_decode_array_element_setup (Var counter) src (Var dst) MLOAD
-    (Var input) hi ei asz msz loop_body = ((idx,child_src,child_dst),child) /\
-  compile_abi_decode_to_buf child_dst child_src MLOAD (Var input) hi ei child =
+    (Lit 0w) hi ei asz msz loop_body = ((idx,child_src,child_dst),child) /\
+  compile_abi_decode_to_buf child_dst child_src MLOAD (Lit 0w) hi ei child =
     ((),returned) /\
   fn_has_code loop_body child fn /\ fn_has_code child returned fn /\
   idx = Var iv /\ loop_body.cs_next_var <= child.cs_next_var /\
@@ -160,7 +160,7 @@ fun mk_body_observed_statement guarded_plus completed_robust =
         abi_decode_backedge_insts returned.cs_next_id iv nv (Var counter) hdr|> /\
   lookup_block hdr fn.fn_blocks = SOME hdr_bb /\
   phi_prefix_length hdr_bb.bb_instructions = 0 /\
-  (^guarded_plus) child_dst child_src MLOAD (Var input) hi ei /\
+  (^guarded_plus) child_dst child_src MLOAD (Lit 0w) hi ei /\
   (^loop_resource) anchor k s G tn /\ k<n /\ ~s.vs_halted /\
   s.vs_current_bb = loop_body.cs_current_bb /\
   s.vs_inst_idx = LENGTH loop_body.cs_current_insts /\
@@ -173,11 +173,11 @@ fun mk_body_observed_statement guarded_plus completed_robust =
         returned.cs_current_insts ++
           abi_decode_backedge_insts returned.cs_next_id iv nv (Var counter) hdr|>) ==>
   (?t Gf tnf.
-    (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    (!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (Abort Revert_abort t,Gf,tnf)) /\
     (!obs. fn_has_code anchor finish obs ==> gas_path ctx obs s 0 (Abort Revert_abort t))) \/
   (?t Gf tnf.
-    (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    (!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     (!obs. fn_has_code anchor finish obs ==> gas_path ctx obs s 0 (OK t)) /\
     ~t.vs_halted /\ t.vs_current_bb = hdr /\ t.vs_inst_idx = 0 /\

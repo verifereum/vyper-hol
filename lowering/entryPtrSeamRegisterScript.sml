@@ -14,7 +14,8 @@
  * entryPtrSeamPrefix's external_entry_reaches_registration_ptr_nr provides.
  *)
 Theory entryPtrSeamRegister
-Ancestors allocaFrontierRoom allocaSiteResource compileAllocaProvenance
+Ancestors dispatchEntryResources dispatchEntryRelations
+  dispatchEntryCheckResources dispatchFrameDefs entryRegistrationParameters allocaFrontierRoom allocaSiteResource compileAllocaProvenance
   decoderOriginAllocationFrame fragGasPathFrameMem
   memSafeRun unitTransformDefs codegenRel venomInstProofs
   fragGasOriginPtr fragGasOrigin fragGasSeqPtr fragGasSeqMem instMemFrontier ptrSafetyTransport decoderNavigationPtr decoderMemberPrefixPtr
@@ -65,7 +66,7 @@ QED
 Theorem registration_absent_cursor_safe:
   ~(?bb inst. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
               get_instruction bb s.vs_inst_idx = SOME inst) ==>
-  !D lo fuel ctx PG G tn. ptr_safe_run D lo fuel ctx fn PG G tn s
+  !D lo fuel ctx PG G tn. ptr_safe_run F D lo fuel ctx fn PG G tn s
 Proof
   strip_tac >> rpt gen_tac >>
   Cases_on `lookup_block s.vs_current_bb fn.fn_blocks` >>
@@ -84,7 +85,7 @@ Theorem registration_cursor_active_or_safe_if_terminal:
     is_terminator (LAST bb.bb_instructions).inst_opcode) ==>
   (?bb inst. lookup_block sa.cs_current_bb fn.fn_blocks = SOME bb /\
     get_instruction bb (LENGTH sa.cs_current_insts) = SOME inst) \/
-  (!D lo fuel ctx PG G tn. ptr_safe_run D lo fuel ctx fn PG G tn s)
+  (!D lo fuel ctx PG G tn. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule registration_noop_or_open >> strip_tac
   >- (gvs[] >>
@@ -125,12 +126,10 @@ Theorem registration_start_resources:
   s.vs_memory = [] /\ alloca_inv s /\ allocas_from lower s /\
   s.vs_call_ctx = vs.vs_call_ctx
 Proof
-  simp[initial_venom_state_rel_def, vars_pc_only_def,
-       venom_state_component_equality] >>
-  rpt strip_tac >>
-  simp[venomMemDefsTheory.alloca_inv_def,
-       venomMemDefsTheory.allocas_non_overlapping_def,
-       venomMemDefsTheory.alloca_next_valid_def, allocas_from_def]
+  strip_tac >>
+  `dispatch_entry_frame 0 vs s` by fs[dispatch_entry_frame_zero, initial_venom_state_rel_def] >>
+  drule registration_start_resources_at >>
+  fs[vars_pc_only_def, venom_state_component_equality, initial_venom_state_rel_def, allocas_from_def]
 QED
 
 (* Without dynamic allocation, the logical entry relation does not constrain
@@ -169,7 +168,7 @@ Theorem registration_active_dalloca_obstruction:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
   ctx_has_dalloca ctx /\ ~allocas_below_fmp s ==>
-  ~ptr_safe_run D lo fuel ctx fn PG G tn s
+  ~ptr_safe_run F D lo fuel ctx fn PG G tn s
 Proof
   strip_tac >>
   simp[ptr_safe_run_def, Once ptr_safe_block_def, ptr_safe_step_def,
@@ -181,7 +180,7 @@ Theorem registration_dalloca_vacuous_continuation:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
   w2n s.vs_fmp + 1 < dimword (:256) ==>
-  !D. ~(!fuel. ptr_safe_run D lo fuel ctx fn PG G tn
+  !D. ~(!fuel. ptr_safe_run F D lo fuel ctx fn PG G tn
     (s with vs_initial_fmp := n2w (w2n s.vs_fmp + 1)))
 Proof
   strip_tac >> gen_tac >> strip_tac >>
@@ -199,30 +198,13 @@ Theorem registration_empty_frontier:
   alloca_frontier_inv ctx fn site s /\ unit_alloca_budget ctx < dimword (:256)
 Proof
   strip_tac >> drule_all ctorDeployMemoryFrontierTheory.lowered_unit_entry_facts >> strip_tac >>
-  `fn.fn_name = name /\ MEM fn ctx.ctx_functions` by
-    metis_tac[lookup_function_result_name, lookup_function_MEM] >>
-  `fcg_is_reachable (fcg_analyze ctx) name` by
-    (irule fcgCorrectnessProofTheory.fcg_analyze_reachable_complete_proof >>
-     simp[fcgDefsTheory.fcg_path_def, venomInstTheory.ctx_fn_names_def] >>
-     metis_tac[lookup_function_mem]) >>
   reverse conj_tac
   >- metis_tac[lowering_context_ok_alloca_budget] >>
-  simp[allocaFrontierBoundTheory.alloca_frontier_inv_def] >> conj_tac
-  >- (rpt strip_tac >>
-      `reachable_fcg_acyclic ctx (fcg_analyze ctx)` by
-        fs[lowering_context_ok_def] >>
-      `fcg_is_reachable (fcg_analyze ctx) g` by
-        metis_tac[fcgPostorderTheory.reachable_fcg_acyclic_tc_rank] >>
-      metis_tac[fcgPostorderTheory.reachable_fcg_acyclic_no_reachable_cycle]) >>
-  simp_tac bool_ss [unit_alloca_budget_def, LET_THM] >>
-  qmatch_goalsub_abbrev_tac `CARD below * frame + r <= (1+n)*frame` >>
-  `r <= frame` by
-    simp[Abbr `r`, Abbr `frame`, allocaFrontierBoundTheory.remaining_alloca_budget_frame] >>
-  `CARD below <= n` by
-    simp[Abbr `below`, Abbr `n`, allocaFrontierBoundTheory.call_targets_card] >>
-  `CARD below * frame <= n * frame` by (irule arithmeticTheory.LESS_MONO_MULT >> simp[]) >>
-  full_simp_tac bool_ss [arithmeticTheory.RIGHT_ADD_DISTRIB,
-    arithmeticTheory.MULT_LEFT_1] >> decide_tac
+  `MEM fn ctx.ctx_functions` by metis_tac[lookup_function_MEM] >>
+  mp_tac (Q.INST [`inst` |-> `site`] (SPEC_ALL entry_root_frontier_at)) >>
+  fs[allocaFrontierBoundTheory.remaining_alloca_budget_frame,
+     exprLoweringPropsTheory.unit_alloca_frame_def,
+     allocaFrontierRoomTheory.deploy_ctor_alloca_size_eq]
 QED
 
 Theorem registration_runtime_acceptance:
@@ -246,72 +228,12 @@ Theorem registration_initial_ptr_resources:
     phi_prefix_length bb.bb_instructions = 0)
 Proof
   strip_tac >>
-  `vars_pc_only vs s` by
-    gvs[vars_pc_only_def, venom_state_component_equality] >>
-  drule_all registration_start_resources >>
-  disch_then (qspec_then `0` strip_assume_tac) >>
   drule registration_runtime_acceptance >> strip_tac >>
-  drule_all registration_empty_frontier >>
+  drule_all registration_initial_ptr_resources_zero >> strip_tac >>
+  drule_all (SIMP_RULE (srw_ss()) []
+    (Q.INST [`lo` |-> `0`] (SPEC_ALL registration_initial_ptr_resources_at))) >>
   disch_then (qspec_then `site` strip_assume_tac) >>
-  asm_rewrite_tac [] >> rpt strip_tac >>
-  irule acceptedContextPhiTheory.lowering_context_ok_block_phi >>
-  goal_assum (drule_at Any) >> goal_assum (drule_at Any) >>
-  asm_rewrite_tac [] >> qexists_tac `"__entry"` >> asm_rewrite_tac []
-QED
-
-Theorem registration_package_inputs:
-  ALL_DISTINCT (FLAT (MAP (type_def_keys_toplevel (NONE:num option)) tops)) /\
-  ALL_DISTINCT (MAP FST args) /\
-  set_external_package_target target
-    (package_external_fn tops ut nk (mut,nr,rr,name,args,dflts,ret,fbody)) =
-    (lbl,ce,pos,mincd,pay,nr',key,ut',iv,fbody',rt) ==>
-  pos = build_positional_args ce args /\ dec_cenv_agrees ce (type_env tops) /\
-  EVERY (\a. ?off. FLOOKUP ce.ce_vars (FST a) =
-    SOME (MemLoc off (type_memory_bytes ce (SND a)))) args /\
-  (!k. ~MEM k (MAP FST args) ==> FLOOKUP ce.ce_vars k = NONE)
-Proof
-  strip_tac >>
-  Cases_on `package_external_fn tops ut nk (mut,nr,rr,name,args,dflts,ret,fbody)` >>
-  PairCases_on `r` >> gvs[set_external_package_target_def] >>
-  drule_all package_external_fn_dec_cenv_agrees >> strip_tac >>
-  drule_all package_external_fn_vars >> strip_tac >>
-  `!ty. type_memory_bytes (r0 with ce_target := target) ty = type_memory_bytes r0 ty` by
-    (gen_tac >> irule type_memory_bytes_struct_fields >> simp[]) >>
-  `build_positional_args (r0 with ce_target := target) args = build_positional_args r0 args` by
-    (irule build_positional_args_layout_cong >> simp[]) >>
-  gvs[dec_cenv_agrees_def]
-QED
-
-Theorem registration_package_decoder_layout:
-  set_external_package_target target
-    (package_external_fn tops ut nk
-      (mut,nr,rr,name,args,dflts,ret,fbody)) =
-    (lbl,ce,pos,mincd,pay,nr',key,ut',iv,fbody',rt) ==>
-  ce.ce_struct_fields =
-    (build_compile_env tops External mut name args ret fbody ut).ce_struct_fields /\
-  ce.ce_flag_n_members =
-    (build_compile_env tops External mut name args ret fbody ut).ce_flag_n_members
-Proof
-  simp[package_external_fn_def, set_external_package_target_def,
-       update_cenv_nonreentrant_def] >>
-  Cases_on `ret = NoneT` >>
-  simp[update_cenv_ret_abi_def] >> strip_tac >> gvs[]
-QED
-
-Theorem registration_package_coherent:
-  contract_namespaces_ok dep [((NONE:num option),tops)] /\
-  assignable_type (type_env tops) ty /\
-  evaluate_type (type_env tops) ty = SOME tv /\
-  set_external_package_target target
-    (package_external_fn tops ut nk
-      (mut,nr,rr,name,args,dflts,ret,fbody)) =
-    (lbl,ce,pos,mincd,pay,nr',key,ut',iv,fbody',rt) ==>
-  abi_decoder_coherent ce (type_env tops) ce.ce_struct_fields ty tv
-Proof
-  strip_tac >> drule registration_package_decoder_layout >> strip_tac >>
-  irule abiDecoderCoherenceTheory.abi_decoder_coherent_layout_transport >>
-  qexists_tac `build_compile_env tops External mut name args ret fbody ut` >>
-  simp[] >> irule abi_caller_coherent >> metis_tac[]
+  asm_rewrite_tac[]
 QED
 
 Theorem registration_bound_parameters:
@@ -331,72 +253,6 @@ Proof
   drule abi_caller_coherent_from_metadata >> strip_tac >>
   first_x_assum irule >> simp[]
 QED
-
-Theorem registration_source_parameter_inputs_nr:
-  supported_program tops /\ source_typing_ok tops am tx /\
-  lookup_function NONE tx.function_name External tops =
-    SOME (mut,nr,args,[],ret,fbody) /\
-  bind_arguments (type_env tops) args tx.args = SOME scope /\
-  set_external_package_target target
-    (package_external_fn tops ut nk (mut,nr,rr,tx.function_name,args,[],ret,fbody)) =
-    (lbl,ce,pos,mincd,pay,nr',key,ut',iv,fbody',rt) ==>
-  ALL_DISTINCT (MAP FST args) /\ pos = build_positional_args ce args /\
-  dec_cenv_agrees ce (type_env tops) /\
-  (!k. ~MEM k (MAP FST args) ==> FLOOKUP ce.ce_vars k = NONE) /\
-  ?tvs.
-    LIST_REL (\ty tv. evaluate_type (type_env tops) ty = SOME tv)
-      (MAP SND args) tvs /\
-    LIST_REL (abi_decoder_coherent ce (type_env tops) ce.ce_struct_fields)
-      (MAP SND args) tvs /\
-    LIST_REL value_has_type tvs tx.args /\
-    (!i. i < LENGTH args ==> ?off.
-      FLOOKUP ce.ce_vars (FST (EL i args)) =
-        SOME (MemLoc off (type_memory_size (EL i tvs))))
-Proof
-  strip_tac >>
-  `params_ok (type_env tops) args` by suspend "params" >>
-  `contract_namespaces_ok F [((NONE:num option),tops)]` by
-    (fs[e2eDefsTheory.source_typing_ok_def] >>
-     drule vyperTypeContractContextTheory.check_contract_namespaces_ok >> simp[]) >>
-  `ALL_DISTINCT (FLAT (MAP (type_def_keys_toplevel (NONE:num option)) tops))` by
-    metis_tac[source_typing_ok_type_def_keys_distinct] >>
-  `ALL_DISTINCT (MAP FST args)` by fs[vyperTypeContractTheory.params_ok_def] >>
-  drule_all registration_package_inputs >> strip_tac >>
-  asm_rewrite_tac [] >>
-  drule bind_arguments_values_typed >> strip_tac >>
-  qexists_tac `tvs` >> asm_rewrite_tac [] >>
-  conj_tac >- suspend "coherent" >>
-  conj_tac >- gvs[vyperTypeDefaultsTheory.values_have_types_LIST_REL] >>
-  rpt strip_tac >>
-  `MEM (EL i args) args` by simp[EL_MEM] >>
-  `?off. FLOOKUP ce.ce_vars (FST (EL i args)) =
-    SOME (MemLoc off (type_memory_bytes ce (SND (EL i args))))` by
-    fs[EVERY_MEM] >>
-  qexists_tac `off` >> asm_rewrite_tac [] >> AP_TERM_TAC >> AP_TERM_TAC >>
-  fs[dec_cenv_agrees_def, LIST_REL_EL_EQN] >>
-  first_x_assum irule >> simp[EL_MAP] >>
-  qpat_x_assum `!n. n < LENGTH args ==> _`
-    (qspec_then `i` mp_tac) >> simp[EL_MAP]
-QED
-
-Resume registration_source_parameter_inputs_nr[params]:
-  `supported_declaration_headers tops` by fs[supported_program_def] >>
-  drule_all source_typing_ok_params_ok >> simp[]
-QED
-
-Resume registration_source_parameter_inputs_nr[coherent]:
-  fs[LIST_REL_EL_EQN] >> rpt strip_tac >>
-  `evaluate_type (type_env tops) (EL n (MAP SND args)) = SOME (EL n tvs)` by
-    (first_x_assum irule >> simp[]) >>
-  `assignable_type (type_env tops) (EL n (MAP SND args))` by
-    (fs[vyperTypeContractTheory.params_ok_def, EVERY_MEM] >>
-     qpat_x_assum `!e. MEM e args ==> (\(nm,ty). assignable_type (type_env tops) ty) e`
-       (qspec_then `EL n args` mp_tac) >>
-     simp[EL_MEM, EL_MAP] >> Cases_on `EL n args` >> simp[]) >>
-  drule_all registration_package_coherent >> simp[]
-QED
-
-Finalise registration_source_parameter_inputs_nr
 
 Theorem registration_source_parameter_inputs:
   supported_program tops /\ source_typing_ok tops am tx /\
@@ -464,76 +320,14 @@ Theorem registration_owned_entry_inputs_nr:
       type_memory_size (EL i tvs) < dimword (:256))
 Proof
   strip_tac >>
-  drule_all registration_source_parameter_inputs_nr >> strip_tac >>
-  drule_all registration_initial_ptr_resources >>
-  disch_then (qspec_then `site` strip_assume_tac) >>
-  `LENGTH vs.vs_call_ctx.cc_calldata < dimword (:256)` by
-    (fs[initial_venom_state_rel_def, venom_env_rel_def, call_ctx_rel_def,
-        e2eDefsTheory.source_typing_ok_def,
-        vyperTypeContractSoundnessTheory.call_tx_well_typed_def] >>
-     gvs[wordsTheory.dimword_def]) >>
-  asm_rewrite_tac [] >> qexists_tac `tvs` >> asm_rewrite_tac [] >>
+  drule registration_runtime_acceptance >> strip_tac >>
   drule_all registration_external_allocs_ok >>
-  simp[constSubstTheory.subst_consts_fn_def] >> strip_tac >>
-  `ALL_DISTINCT (FLAT (MAP (type_def_keys_toplevel (NONE:num option)) tops))` by
-    metis_tac[source_typing_ok_type_def_keys_distinct] >>
-  rpt strip_tac >>
-  `evaluate_type (type_env tops) (SND (EL i args)) = SOME (EL i tvs)` by
-    (fs[LIST_REL_EL_EQN, EL_MAP] >> metis_tac[]) >>
-  `type_memory_size (EL i tvs) < 2 ** 64` by
-    (irule registration_parameter_memory_limit >>
-     goal_assum (drule_at Any) >> simp[] >>
-     goal_assum (drule_at Any) >> simp[] >>
-     qexists_tac `FST (EL i args)` >> simp[EL_MEM]) >>
-  `2 ** 64 < dimword (:256)` by
-    (rewrite_tac[wordsTheory.dimword_def, fcpTheory.index_bit0,
-       fcpTheory.finite_bit0, fcpTheory.index_one, fcpTheory.finite_one] >>
-     EVAL_TAC) >> decide_tac
-QED
-
-Theorem registration_owned_entry_inputs:
-  lower_vyper_runtime_unit tops rpolicy = SOME unit /\
-  supported_program tops /\ source_typing_ok tops am tx /\
-  valid_vyper_call tops tx vs.vs_call_ctx.cc_calldata ret /\
-  initial_venom_state_rel tops am tx vs /\
-  lookup_function NONE tx.function_name External tops =
-    SOME (mut,F,args,[],ret,fbody) /\
-  bind_arguments (type_env tops) args tx.args = SOME scope /\
-  set_external_package_target target
-    (package_external_fn tops ut nk (mut,F,rr,tx.function_name,args,[],ret,fbody)) =
-    (lbl,ce,pos,mincd,pay,nr',key,ut',iv,fbody',rt) /\
-  vars_pc_only (vs with <| vs_prev_bb := NONE; vs_current_bb := elbl;
-    vs_inst_idx := 0 |>) s /\
-  lookup_function "__entry" unit.cu_context.ctx_functions = SOME fn /\
-  ~ctx_has_dalloca unit.cu_context ==>
-  ALL_DISTINCT (MAP FST args) /\ pos = build_positional_args ce args /\
-  dec_cenv_agrees ce (type_env tops) /\
-  (!k. ~MEM k (MAP FST args) ==> FLOOKUP ce.ce_vars k = NONE) /\
-  s.vs_allocas = FEMPTY /\ s.vs_alloca_next = 0 /\ s.vs_memory = [] /\
-  alloca_inv s /\ allocas_from 0 s /\ s.vs_call_ctx = vs.vs_call_ctx /\
-  alloca_frontier_inv unit.cu_context fn site s /\
-  unit_alloca_budget unit.cu_context < dimword (:256) /\
-  (!label bb. lookup_block label fn.fn_blocks = SOME bb ==>
-    phi_prefix_length bb.bb_instructions = 0) /\
-  calldata_encodes (type_env tops) tx.function_name (MAP SND args)
-    tx.args vs.vs_call_ctx.cc_calldata /\
-  LENGTH vs.vs_call_ctx.cc_calldata < dimword (:256) /\
-  ?tvs.
-    LIST_REL (\ty tv. evaluate_type (type_env tops) ty = SOME tv)
-      (MAP SND args) tvs /\
-    LIST_REL (abi_decoder_coherent ce (type_env tops) ce.ce_struct_fields)
-      (MAP SND args) tvs /\
-    LIST_REL value_has_type tvs tx.args /\
-    (!i. i < LENGTH args ==> ?off.
-      FLOOKUP ce.ce_vars (FST (EL i args)) =
-        SOME (MemLoc off (type_memory_size (EL i tvs)))) /\
-    (!i. i < LENGTH args ==>
-      type_memory_size (EL i tvs) < dimword (:256))
-Proof
-  strip_tac >>
-  drule_all valid_vyper_call_selected_calldata >> strip_tac >>
-  drule_all (Q.INST [`nr` |-> `F`] registration_owned_entry_inputs_nr) >>
-  disch_then (qspec_then `site` ACCEPT_TAC)
+  disch_then (qx_choose_then `raw_return` assume_tac) >>
+  drule_all registration_initial_ptr_resources_zero >> strip_tac >>
+  (mp_tac (Q.INST [`lo` |-> `0`] (SPEC_ALL registration_owned_entry_inputs_nr_at)) >>
+   impl_tac >- (asm_simp_tac (srw_ss()) [] >> qexists_tac `raw_return` >> first_assum ACCEPT_TAC)) >>
+  strip_tac >> asm_rewrite_tac[] >>
+  qexists_tac `tvs` >> asm_rewrite_tac[]
 QED
 
 (* A selected argument occupies its canonical tuple window, including dynamic
@@ -730,9 +524,9 @@ Theorem registration_owner_alloca_ptr:
       fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
       s.vs_current_bb = sa.cs_current_bb /\
       s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-      (!fuel. ptr_safe_run D lower fuel ctx func PG H u
+      (!fuel. ptr_safe_run F D lower fuel ctx func PG H u
         (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-      !fuel. ptr_safe_run D lower fuel ctx func PG G tn s)
+      !fuel. ptr_safe_run F D lower fuel ctx func PG G tn s)
 Proof
   disch_then (CONJUNCTS_THEN2 assume_tac
     (CONJUNCTS_THEN2 assume_tac
@@ -809,9 +603,9 @@ Theorem registration_alloc_buffer_ptr:
       fn_has_code st last func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
       s.vs_current_bb = st.cs_current_bb /\
       s.vs_inst_idx = LENGTH st.cs_current_insts /\
-      (!fuel. ptr_safe_run D lower fuel ctx' func PG H u
+      (!fuel. ptr_safe_run F D lower fuel ctx' func PG H u
         (t with vs_inst_idx := LENGTH last.cs_current_insts)) ==>
-      !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s)
+      !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s)
 Proof
   strip_tac >>
   drule_all actualAllocExecTheory.actual_alloc_buffer_site >> strip_tac >>
@@ -884,8 +678,8 @@ Theorem registration_source_add_ptr:
     t.vs_pending_deletions = s.vs_pending_deletions /\ t.vs_tx_ctx = s.vs_tx_ctx /\
     t.vs_block_ctx = s.vs_block_ctx /\ t.vs_fmp = s.vs_fmp /\
     t.vs_gas_readings = s.vs_gas_readings /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   drule_all abiDecoderBytesBoundTheory.abi_decode_add_sequence >> strip_tac >>
@@ -941,8 +735,8 @@ Theorem registration_dynamic_source_ptr:
     t.vs_pending_deletions = s.vs_pending_deletions /\ t.vs_tx_ctx = s.vs_tx_ctx /\
     t.vs_block_ctx = s.vs_block_ctx /\ t.vs_fmp = s.vs_fmp /\
     t.vs_gas_readings = s.vs_gas_readings /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   `eval_operand (Lit 4w) s = SOME 4w /\
@@ -1029,7 +823,7 @@ Theorem registration_alloc_buffer_origin[local]:
   fn_has_code sa sb fn /\ allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),
      step_prov PG G (mk_inst sa.cs_next_id ALLOCA [Lit (n2w n)] [q]) t,
      step_taint (mk_inst sa.cs_next_id ALLOCA [Lit (n2w n)] [q]) s t tn)
@@ -1078,7 +872,7 @@ Theorem registration_argument_prepare_joint[local]:
   ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
   s.vs_inst_idx = LENGTH st.cs_current_insts ==>
   ?t H u q p.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,H,u)) /\
     buf.buf_operand = Var q /\ lookup_var q t = SOME (n2w p) /\
     ptr_covers H u q t n /\
@@ -1114,8 +908,8 @@ Theorem registration_argument_prepare_joint[local]:
         val_in_memory tv0 v0 p0 mem) ==>
       !mem. mem_agree_outside u.t_mem t.vs_memory mem ==>
         val_in_memory tv0 v0 p0 mem) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all registration_alloc_buffer_ptr >>
   disch_then (qspecl_then [`tn`, `PG`, `G`] strip_assume_tac) >>
@@ -1144,12 +938,14 @@ Proof
   `abi_decode_source_opcode CALLDATALOAD /\
    eval_operand (Lit 4w) allocated = SOME (n2w 4) /\
    (dyn ==> eval_operand (Lit 0w) allocated = SOME (n2w 0) /\
-     abi_decode_load CALLDATALOAD (n2w (0+(4+off)) : bytes32) allocated = n2w delta /\
+     abi_decode_load CALLDATALOAD (n2w (4+off) : bytes32) allocated = n2w delta /\
      4+delta < dimword (:256))` by
     gvs[abiDecoderContractTheory.abi_decode_source_opcode_def, eval_operand_def,
         abiDecoderContractTheory.abi_decode_load_def,
         abiDecoderContractTheory.abi_decode_source_def] >>
-  drule_all abiDecoderReentryPointerTheory.abi_decoder_member_pointer_sequence >>
+  drule_all (SIMP_RULE bool_ss [arithmeticTheory.ADD_CLAUSES]
+    (Q.INST [`src_base` |-> `0`, `hi` |-> `Lit 0w`]
+      abiDecoderReentryPointerTheory.abi_decoder_member_pointer_sequence)) >>
   strip_tac >> rename1 `run_inst_seq (emitted_insts a first) allocated = OK ready` >>
   `(!q. Lit 4w = Var q ==> not_fresh_at a q) /\
    op_taint u (Lit 4w) = {} /\ op_prov H (Lit 4w) = NONE` by
@@ -1198,10 +994,10 @@ Proof
      drule_all alloca_site_below_fmp >> simp[]) >>
   drule_all decoderMemberPrefixPtrTheory.member_navigation_source_origin >>
   disch_then (qspec_then `PG` strip_assume_tac) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (allocated with vs_inst_idx := LENGTH a.cs_current_insts,H,u) []
     (OK (ready with vs_inst_idx := LENGTH first.cs_current_insts),H',u')` by
-    (qpat_x_assum `~allocated.vs_halted ==> !D explicit. gas_origin_ptr_path _ _ _ _`
+    (qpat_x_assum `~allocated.vs_halted ==> !D explicit. gas_origin_ptr_path F _ _ _ _`
        mp_tac >> simp[]) >>
   `dyn ==> abi_decode_source_opcode CALLDATALOAD` by simp[] >>
   drule_all abiDecoderReservationTheory.abi_decode_member_pointer_allocation_shape >>
@@ -1219,6 +1015,7 @@ Proof
     (qpat_x_assum `compile_getelemptr_abi _ _ _ _ _ _ _ = _` mp_tac >>
      Cases_on `dyn` >>
      simp[abiEncoderTheory.compile_getelemptr_abi_def,
+          abiEncoderTheory.compile_abi_decode_ptr_bound_def,
           abiEncoderTheory.compile_abi_dec_addr_def, comp_bind_def,
           comp_ignore_bind_def, comp_return_def] >>
      rpt (pairarg_tac >> fs[]) >> strip_tac >> gvs[] >>
@@ -1257,17 +1054,17 @@ Proof
     (rpt strip_tac >>
      qpat_x_assum `!v k. ptr_covers H u v allocated k ==> _` irule >>
      qpat_x_assum `!v k. ptr_covers G tn v s k ==> _` irule >> simp[]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s,G,tn) [] (OK (allocated with vs_inst_idx := LENGTH a.cs_current_insts),H,u)` by
     (rpt gen_tac >>
      qpat_assum `H = step_prov _ _ _ _` (fn th => pure_rewrite_tac[th]) >>
      qpat_assum `u = step_taint _ _ _ _` (fn th => pure_rewrite_tac[th]) >>
      irule registration_alloc_buffer_origin >>
      goal_assum $ drule_at Any >> simp[]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s,G,tn) [] (OK (ready with vs_inst_idx := LENGTH first.cs_current_insts),H',u')` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) _ _` mp_tac >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (_,H,u) _ _` mp_tac >>
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) _ _` mp_tac >>
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (_,H,u) _ _` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
      metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
   qexistsl_tac [`ready with vs_inst_idx := LENGTH first.cs_current_insts`,
@@ -1337,8 +1134,8 @@ Theorem registration_argument_prepare_forward_robust_resources:
         val_in_memory tv0 v0 p0 mem) ==>
       !mem. mem_agree_outside u.t_mem t.vs_memory mem ==>
         val_in_memory tv0 v0 p0 mem) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   rpt strip_tac >>
   `(ctx_has_dalloca ctx ==> allocas_below_fmp s /\
@@ -1370,7 +1167,7 @@ Theorem registration_argument_prepare_guarded_joint:
   ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
   s.vs_inst_idx = LENGTH st.cs_current_insts ==>
   ?t H u q p.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,H,u)) /\
     buf.buf_operand = Var q /\ lookup_var q t = SOME (n2w p) /\
     ptr_covers H u q t n /\
@@ -1406,8 +1203,8 @@ Theorem registration_argument_prepare_guarded_joint:
         val_in_memory tv0 v0 p0 mem) ==>
       !mem. mem_agree_outside u.t_mem t.vs_memory mem ==>
         val_in_memory tv0 v0 p0 mem) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   `cs_extends a mid` by
@@ -1446,7 +1243,7 @@ Resume registration_argument_prepare_guarded_joint[guard]:
     (rpt strip_tac >> gvs[calldataDynOwnedTheory.calldata_operand_live_not_fresh]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp t` by
     (strip_tac >>
-     qpat_assum `!D explicit. gas_origin_ptr_path (D,_,explicit,_,_,_) (s,G,tn) [] (OK t,H,u)`
+     qpat_assum `!D explicit. gas_origin_ptr_path F (D,_,explicit,_,_,_) (s,G,tn) [] (OK t,H,u)`
        (qspecl_then [`ARB`,`{}`] assume_tac) >>
      qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s /\ _`
        (drule_then strip_assume_tac) >>
@@ -1530,12 +1327,12 @@ Resume registration_argument_prepare_guarded_joint[guard]:
      qpat_assum `!v k. ptr_covers H u v t k ==> _` irule >>
      qpat_assum `!p k. ptr_covers G tn p s k ==> _` irule >>
      first_assum ACCEPT_TAC) >>
-  `!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' t') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s` by
+  `!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' t') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s` by
     (gen_tac >>
-     qpat_x_assum `!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==> _`
+     qpat_x_assum `!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==> _`
        (qspec_then `D` (fn i2 =>
-     qpat_x_assum `!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' _) ==> _`
+     qpat_x_assum `!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' _) ==> _`
        (qspec_then `D` (fn i1 =>
      disch_then (fn a => ACCEPT_TAC (MP i2 (MP i1 a)))))))) >>
   `alloca_inv t' /\ alloca_frontier_inv ctx fn site t'` by
@@ -1547,11 +1344,11 @@ Resume registration_argument_prepare_guarded_joint[guard]:
   `fresh_vars_wrt first t'` by
     (qpat_x_assum `fresh_vars_wrt first (t with vs_vars := vars)` mp_tac >>
      simp[Abbr `t'`, fresh_vars_wrt_def]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s,G,tn) [] (OK t',G',tn')` by
     (simp[Abbr `t'`] >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) _ _` mp_tac >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (t,H,u) _ _` mp_tac >>
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) _ _` mp_tac >>
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (t,H,u) _ _` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
      metis_tac[gas_origin_ptr_path_append,APPEND_NIL]) >>
   qexistsl_tac [`t'`, `G'`, `tn'`, `p`] >>
@@ -1616,8 +1413,8 @@ Theorem registration_argument_prepare_guarded_robust_resources:
         val_in_memory tv0 v0 p0 mem) ==>
       !mem. mem_agree_outside u.t_mem t.vs_memory mem ==>
         val_in_memory tv0 v0 p0 mem) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   rpt strip_tac >>
   `(ctx_has_dalloca ctx ==> allocas_below_fmp s /\
@@ -1678,8 +1475,8 @@ Theorem registration_argument_prepare_forward_robust_ptr:
         val_in_memory tv0 v0 p0 mem) ==>
       !mem. mem_agree_outside u.t_mem t.vs_memory mem ==>
         val_in_memory tv0 v0 p0 mem) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all registration_argument_prepare_forward_robust_resources >>
   disch_then (qspecl_then [`tn`, `PG`, `G`] strip_assume_tac) >>
@@ -1730,8 +1527,8 @@ Theorem registration_argument_prepare_forward_ptr:
     t.vs_pending_deletions = s.vs_pending_deletions /\ t.vs_tx_ctx = s.vs_tx_ctx /\
     t.vs_block_ctx = s.vs_block_ctx /\ t.vs_fmp = s.vs_fmp /\
     t.vs_gas_readings = s.vs_gas_readings /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all registration_argument_prepare_forward_robust_ptr >>
   disch_then (qspecl_then [`tn`, `PG`, `G`] strip_assume_tac) >>
@@ -1780,8 +1577,8 @@ Theorem registration_argument_prepare_ptr:
     t.vs_pending_deletions = s.vs_pending_deletions /\ t.vs_tx_ctx = s.vs_tx_ctx /\
     t.vs_block_ctx = s.vs_block_ctx /\ t.vs_fmp = s.vs_fmp /\
     t.vs_gas_readings = s.vs_gas_readings /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all registration_argument_prepare_forward_ptr >>
   disch_then (qspecl_then [`tn`, `PG`, `G`] strip_assume_tac) >>
@@ -1888,7 +1685,7 @@ Theorem registration_member_address_joint[local]:
   ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
   s.vs_inst_idx = LENGTH st.cs_current_insts ==>
   ?t H u.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,H,u)) /\
     ~t.vs_halted /\ t.vs_current_bb = mid.cs_current_bb /\
     t.vs_inst_idx = LENGTH mid.cs_current_insts /\ fresh_vars_wrt mid t /\
@@ -1908,8 +1705,8 @@ Theorem registration_member_address_joint[local]:
     t.vs_fmp = s.vs_fmp /\ t.vs_initial_fmp = s.vs_initial_fmp /\
     t.vs_gas_readings = s.vs_gas_readings /\
     u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   disch_then (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
   `abi_decode_source_opcode CALLDATALOAD /\ eval_operand (Lit 4w) s = SOME (n2w 4) /\
@@ -1918,7 +1715,11 @@ Proof
      4+delta < dimword (:256))` by
     (simp[eval_operand_def, abiDecoderContractTheory.abi_decode_source_opcode_def] >>
      strip_tac >> fs[]) >>
-  drule_all abiDecoderReentryPointerTheory.abi_decoder_member_pointer_sequence >>
+  mp_tac (Q.INST [`src` |-> `Lit 4w`, `base_op` |-> `Lit 0w`,
+    `hi` |-> `Lit 0w`, `opc` |-> `CALLDATALOAD`, `sb` |-> `4`,
+    `src_base` |-> `0`, `payload_off` |-> `delta`, `member_op` |-> `src`,
+    `st'` |-> `mid`] abiDecoderReentryPointerTheory.abi_decoder_member_pointer_sequence) >>
+  impl_tac >- simp[] >>
   disch_then (qx_choose_then `raw` strip_assume_tac) >>
   `(!q. Lit 4w = Var q ==> not_fresh_at st q) /\
    op_taint tn (Lit 4w) = {} /\ op_prov G (Lit 4w) = NONE` by
@@ -1946,9 +1747,9 @@ Proof
      metis_tac[emit_op_same_blocks, same_blocks_def]) >>
   `s with vs_inst_idx := LENGTH st.cs_current_insts = s` by
     simp[venom_state_component_equality] >>
-  qpat_x_assum `~s.vs_halted ==> !D explicit. gas_origin_ptr_path _ _ _ _`
+  qpat_x_assum `~s.vs_halted ==> !D explicit. gas_origin_ptr_path F _ _ _ _`
     (mp_tac o REWRITE_RULE [ASSUME ``s with vs_inst_idx := LENGTH st.cs_current_insts = s``]) >>
-  qpat_x_assum `!D. _ ==> !fuel. ptr_safe_run D lo fuel ctx fn PG G tn _`
+  qpat_x_assum `!D. _ ==> !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn _`
     (mp_tac o REWRITE_RULE [ASSUME ``s with vs_inst_idx := LENGTH st.cs_current_insts = s``]) >>
   qpat_x_assum `!q. not_fresh_at st q ==> lookup_var q raw = _ /\ _`
     (mp_tac o REWRITE_RULE [lookup_var_def]) >>
@@ -1972,7 +1773,7 @@ Theorem registration_guarded_member_address_joint[local]:
   ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
   s.vs_inst_idx = LENGTH st.cs_current_insts ==>
   ?t H u.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,H,u)) /\
     ~t.vs_halted /\ t.vs_current_bb = prepared.cs_current_bb /\
     t.vs_inst_idx = LENGTH prepared.cs_current_insts /\ fresh_vars_wrt prepared t /\
@@ -1992,8 +1793,8 @@ Theorem registration_guarded_member_address_joint[local]:
     t.vs_fmp = s.vs_fmp /\ t.vs_initial_fmp = s.vs_initial_fmp /\
     t.vs_gas_readings = s.vs_gas_readings /\
     u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   disch_then (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
   drule_all registration_member_address_joint >>
@@ -2023,10 +1824,10 @@ Proof
   drule calldataRegistrationExecTheory.registration_ptr_guard_code >> strip_tac >>
   qabbrev_tac `ready = t with <|vs_vars := vars;
     vs_inst_idx := LENGTH prepared.cs_current_insts|>` >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s,G,tn) [] (OK ready,H',u')` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) _ _` mp_tac >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (t,H,u) _ _` mp_tac >>
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) _ _` mp_tac >>
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (t,H,u) _ _` mp_tac >>
      qpat_assum `Abbrev (ready = _)` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> simp[markerTheory.Abbrev_def] >>
      rpt strip_tac >> metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
@@ -2054,12 +1855,12 @@ Proof
     (rpt strip_tac >>
      `not_fresh_at mid q` by metis_tac[freshWritesTheory.not_fresh_at_mono] >>
      res_tac >> simp[]) >>
-  `!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H' u' ready) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s` by
+  `!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H' u' ready) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s` by
     (rpt strip_tac >>
-     qpat_assum `!D. _ ==> !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s`
+     qpat_assum `!D. _ ==> !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s`
        (qspec_then `D` irule) >>
-     qpat_assum `!D. _ ==> !fuel. ptr_safe_run D lo fuel ctx fn PG H u t`
+     qpat_assum `!D. _ ==> !fuel. ptr_safe_run F D lo fuel ctx fn PG H u t`
        (qspec_then `D` irule) >>
      fs[Abbr `ready`]) >>
   `fresh_vars_wrt prepared ready` by fs[Abbr `ready`, fresh_vars_wrt_def] >>
@@ -2132,7 +1933,7 @@ Theorem registration_actual_argument_prepare_joint:
   s.vs_inst_idx = LENGTH st.cs_current_insts ==>
   ?ready H u q p.
     buf.buf_operand = Var q /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK ready,H,u)) /\
     lookup_var q ready = SOME (n2w p) /\
     eval_operand src ready = SOME (n2w srcpos) /\
@@ -2170,8 +1971,8 @@ Theorem registration_actual_argument_prepare_joint:
         val_in_memory tv0 v0 p0 mem) ==>
       !mem. mem_agree_outside u.t_mem ready.vs_memory mem ==>
         val_in_memory tv0 v0 p0 mem) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u ready) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u ready) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   disch_then (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by
@@ -2213,17 +2014,17 @@ Proof
      qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s`
        (ACCEPT_TAC o REWRITE_RULE [allocas_below_fmp_def])) >>
   qabbrev_tac `ready = raw with vs_inst_idx := LENGTH first.cs_current_insts` >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (prepared,H0,u0) [] (OK ready,H,u)` by
     (drule_at (Pat `emit_op`) registration_alloc_buffer_origin >>
      disch_then (drule_at (Pat `run_inst_seq`)) >>
      disch_then (drule_at (Pat `fn_has_code`)) >>
      disch_then (drule_at (Pat `allocas_from`)) >>
      simp[Abbr `ready`]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s,G,tn) [] (OK ready,H,u)` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) _ _` mp_tac >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (prepared,H0,u0) _ _` mp_tac >>
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) _ _` mp_tac >>
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (prepared,H0,u0) _ _` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
      metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
   `step_inst_base (mk_inst before_alloc.cs_next_id ALLOCA
@@ -2360,12 +2161,12 @@ Proof
      disch_then (qspecl_then [`u0`,`tv0`,`v0`,`p0`] mp_tac) >>
      simp[Abbr `ready`]) >>
   `lo <= ready.vs_alloca_next` by decide_tac >>
-  `!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u ready) ==>
-    !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s` by
+  `!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u ready) ==>
+    !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s` by
     (gen_tac >> strip_tac >>
-     qpat_assum `!D. _ ==> !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s`
+     qpat_assum `!D. _ ==> !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s`
        (qspec_then `D` irule) >>
-     qpat_assum `!D lower cx f. _ ==> !fuel. ptr_safe_run D lower fuel cx f PG H0 u0 prepared`
+     qpat_assum `!D lower cx f. _ ==> !fuel. ptr_safe_run F D lower fuel cx f PG H0 u0 prepared`
        (qspecl_then [`D`,`lo`,`ctx`,`fn`] irule) >>
      fs[Abbr `ready`]) >>
   `ready.vs_accounts = s.vs_accounts /\ ready.vs_transient = s.vs_transient /\
@@ -2381,15 +2182,15 @@ Proof
        (qspec_then `before_alloc.cs_next_id` (fn th => pure_rewrite_tac [th])) >> simp[]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp ready /\
     ready.vs_alloca_next + pending_alloca_size fn ready <= w2n ready.vs_initial_fmp` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path (D,_,explicit,_,_,_) (s,G,tn) [] (OK ready,H,u)`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F (D,_,explicit,_,_,_) (s,G,tn) [] (OK ready,H,u)`
        (qspecl_then [`ARB`,`{}`] assume_tac) >>
      map_every (fn pat => qpat_assum pat mp_tac)
-       [`gas_origin_ptr_path (ARB,_,{},ctx,fn,PG) (s,G,tn) [] (OK ready,H,u)`,
+       [`gas_origin_ptr_path F (ARB,_,{},ctx,fn,PG) (s,G,tn) [] (OK ready,H,u)`,
         `fn_inst_ids_distinct fn`, `ready.vs_fmp = s.vs_fmp`, `alloca_inv ready`,
         `ctx_has_dalloca ctx ==> allocas_below_fmp s /\ _`] >>
      POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[decoder_origin_path_room]) >>
   `ready.vs_code = s.vs_code` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] (OK ready,H,u)`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] (OK ready,H,u)`
        (qspecl_then [`ARB`,`{}`] assume_tac) >>
      drule fragGasOriginPtrTheory.gas_origin_ptr_path_projections >> strip_tac >>
      drule fragGasOriginTheory.gas_origin_path_erase >>
@@ -2430,7 +2231,7 @@ Theorem registration_aggregate_singleton_joint:
   s.vs_current_bb = st.cs_current_bb /\
   s.vs_inst_idx = LENGTH st.cs_current_insts ==>
   ?t H u q p.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,H,u)) /\
     t.vs_data_section = s.vs_data_section /\
     ((!inst w b n. MEM inst (fn_insts fn) /\ inst.inst_opcode = ALLOCA /\
@@ -2478,8 +2279,8 @@ Theorem registration_aggregate_singleton_joint:
     t.vs_initial_fmp = s.vs_initial_fmp /\
     t.vs_alloca_next + pending_alloca_size fn t <=
       s.vs_alloca_next + pending_alloca_size fn s /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   disch_then (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
   drule_all registration_aggregate_phases >>
@@ -2538,16 +2339,16 @@ Proof
              (ACCEPT_TAC o REWRITE_RULE [eq]))) >>
      decide_tac)) >>
   strip_tac >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s,G,tn) [] (OK t,H',u')` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) _ _` mp_tac >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (ready,H,u) _ _` mp_tac >>
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) _ _` mp_tac >>
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (ready,H,u) _ _` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
      metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
   `t.vs_initial_fmp = s.vs_initial_fmp /\
     t.vs_alloca_next + pending_alloca_size fn t <=
       s.vs_alloca_next + pending_alloca_size fn s` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path (D,_,explicit,_,_,_) (s,G,tn) [] (OK t,H',u')`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F (D,_,explicit,_,_,_) (s,G,tn) [] (OK t,H',u')`
        (qspecl_then [`ARB`,`{}`] assume_tac) >>
      drule_all decoder_origin_path_allocation_frame >>
      simp_tac (srw_ss()) []) >>
@@ -2605,9 +2406,9 @@ Proof
   (conj_tac >-
     (rpt strip_tac >> PairCases_on `entry` >> metis_tac[])) >>
   gen_tac >> strip_tac >>
-  qpat_x_assum `!D. _ ==> !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s`
+  qpat_x_assum `!D. _ ==> !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s`
     (qspec_then `D` irule) >>
-  qpat_x_assum `!D. _ ==> !fuel. ptr_safe_run D lo fuel ctx fn PG H u ready`
+  qpat_x_assum `!D. _ ==> !fuel. ptr_safe_run F D lo fuel ctx fn PG H u ready`
     (qspec_then `D` irule) >> first_assum ACCEPT_TAC
 QED
 
@@ -2780,8 +2581,8 @@ Theorem registration_aggregate_singleton_ptr_resources:
     t.vs_pending_deletions = s.vs_pending_deletions /\ t.vs_tx_ctx = s.vs_tx_ctx /\
     t.vs_block_ctx = s.vs_block_ctx /\ t.vs_fmp = s.vs_fmp /\
     t.vs_gas_readings = s.vs_gas_readings /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   rpt strip_tac >>
   `(ctx_has_dalloca ctx ==> allocas_below_fmp s /\
@@ -2853,8 +2654,8 @@ Theorem registration_aggregate_singleton_ptr_framed:
     t.vs_pending_deletions = s.vs_pending_deletions /\ t.vs_tx_ctx = s.vs_tx_ctx /\
     t.vs_block_ctx = s.vs_block_ctx /\ t.vs_fmp = s.vs_fmp /\
     t.vs_gas_readings = s.vs_gas_readings /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all registration_aggregate_singleton_ptr_resources >>
   disch_then (qspecl_then [`tn`, `PG`, `G`] strip_assume_tac) >>
@@ -2888,7 +2689,7 @@ Theorem registration_singleton_joint[local]:
   s.vs_current_bb = st.cs_current_bb /\
   s.vs_inst_idx = LENGTH st.cs_current_insts ==>
   ?t H u q p.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,H,u)) /\
     t.vs_data_section = s.vs_data_section /\
     ((!inst w b n. MEM inst (fn_insts fn) /\ inst.inst_opcode = ALLOCA /\
@@ -2933,8 +2734,8 @@ Theorem registration_singleton_joint[local]:
     t.vs_pending_deletions = s.vs_pending_deletions /\ t.vs_tx_ctx = s.vs_tx_ctx /\
     t.vs_block_ctx = s.vs_block_ctx /\ t.vs_fmp = s.vs_fmp /\
     t.vs_gas_readings = s.vs_gas_readings /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   `compile_register_positional_args ce
@@ -3015,8 +2816,8 @@ Theorem registration_singleton_ptr_resources:
     t.vs_pending_deletions = s.vs_pending_deletions /\ t.vs_tx_ctx = s.vs_tx_ctx /\
     t.vs_block_ctx = s.vs_block_ctx /\ t.vs_fmp = s.vs_fmp /\
     t.vs_gas_readings = s.vs_gas_readings /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   rpt strip_tac >>
   `(ctx_has_dalloca ctx ==> allocas_below_fmp s /\
@@ -3089,8 +2890,8 @@ Theorem registration_singleton_ptr_framed:
     t.vs_pending_deletions = s.vs_pending_deletions /\ t.vs_tx_ctx = s.vs_tx_ctx /\
     t.vs_block_ctx = s.vs_block_ctx /\ t.vs_fmp = s.vs_fmp /\
     t.vs_gas_readings = s.vs_gas_readings /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all registration_singleton_ptr_resources >>
   disch_then (qspecl_then [`tn`, `PG`, `G`] strip_assume_tac) >>
@@ -3295,7 +3096,7 @@ Theorem registration_owned_suffix_joint:
   s.vs_current_bb = st.cs_current_bb /\
   s.vs_inst_idx = LENGTH st.cs_current_insts ==>
   ?t H u.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,H,u)) /\
     t.vs_data_section = s.vs_data_section /\
     ((!inst w b n. MEM inst (fn_insts fn) /\ inst.inst_opcode = ALLOCA /\
@@ -3326,8 +3127,8 @@ Theorem registration_owned_suffix_joint:
     t.vs_pending_deletions = s.vs_pending_deletions /\ t.vs_tx_ctx = s.vs_tx_ctx /\
     t.vs_block_ctx = s.vs_block_ctx /\ t.vs_fmp = s.vs_fmp /\
     t.vs_gas_readings = s.vs_gas_readings /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   ntac 13 gen_tac >> disch_tac >> gen_tac >> measureInduct_on `LENGTH args - i` >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -3433,10 +3234,10 @@ Proof
      pure_rewrite_tac[arithmeticTheory.ADD_ASSOC] >> first_assum ACCEPT_TAC) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp a /\
     a.vs_alloca_next + pending_alloca_size fn a <= w2n a.vs_initial_fmp` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] (OK a,H1,u1)`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] (OK a,H1,u1)`
        (qspecl_then [`ARB`,`ARB`] assume_tac) >>
      strip_tac >>
-     drule_at (Pat `gas_origin_ptr_path _ _ _ _`) decoder_origin_path_room >>
+     drule_at (Pat `gas_origin_ptr_path F _ _ _ _`) decoder_origin_path_room >>
      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
      disch_then ACCEPT_TAC) >>
   qpat_x_assum `!y. LENGTH args - y < _ ==> _` (qspec_then `SUC i` mp_tac) >>
@@ -3463,10 +3264,10 @@ Proof
      `lo <= a.vs_alloca_next` by decide_tac >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   strip_tac >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s,G,tn) [] (OK t,H,u)` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) _ _` mp_tac >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (a,H1,u1) _ _` mp_tac >>
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) _ _` mp_tac >>
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (a,H1,u1) _ _` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
      metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
   qexistsl_tac [`t`, `H`, `u`] >>
@@ -3485,8 +3286,8 @@ Proof
   qpat_x_assum `ce1 = ce0 with ce_vars := ce1.ce_vars` kall_tac >>
   qpat_x_assum `cf = ce0 with ce_vars := cf.ce_vars` kall_tac >>
   simp[] >>
-  qpat_x_assum `!D. (!fuel. ptr_safe_run D _ _ _ _ _ _ _ t) ==> _` mp_tac >>
-  qpat_x_assum `!D. (!fuel. ptr_safe_run D _ _ _ _ _ _ _ a) ==> _` mp_tac >>
+  qpat_x_assum `!D. (!fuel. ptr_safe_run F D _ _ _ _ _ _ _ t) ==> _` mp_tac >>
+  qpat_x_assum `!D. (!fuel. ptr_safe_run F D _ _ _ _ _ _ _ a) ==> _` mp_tac >>
   POP_ASSUM_LIST (K all_tac) >> metis_tac[]
 QED
 
@@ -3581,8 +3382,8 @@ Theorem registration_owned_suffix_invariant_resources:
     t.vs_pending_deletions = s.vs_pending_deletions /\ t.vs_tx_ctx = s.vs_tx_ctx /\
     t.vs_block_ctx = s.vs_block_ctx /\ t.vs_fmp = s.vs_fmp /\
     t.vs_gas_readings = s.vs_gas_readings /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   rpt strip_tac >>
   `(ctx_has_dalloca ctx ==> allocas_below_fmp s /\
@@ -3677,8 +3478,8 @@ Theorem registration_owned_suffix_invariant_ptr:
     t.vs_pending_deletions = s.vs_pending_deletions /\ t.vs_tx_ctx = s.vs_tx_ctx /\
     t.vs_block_ctx = s.vs_block_ctx /\ t.vs_fmp = s.vs_fmp /\
     t.vs_gas_readings = s.vs_gas_readings /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   ntac 13 gen_tac >> disch_tac >> rpt gen_tac >> strip_tac >>
   drule_all registration_owned_suffix_invariant_resources >>
@@ -3763,8 +3564,8 @@ Theorem registration_owned_suffix_ptr:
     t.vs_pending_deletions = s.vs_pending_deletions /\ t.vs_tx_ctx = s.vs_tx_ctx /\
     t.vs_block_ctx = s.vs_block_ctx /\ t.vs_fmp = s.vs_fmp /\
     t.vs_gas_readings = s.vs_gas_readings /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   rpt gen_tac >> strip_tac >> simp_tac (srw_ss()) [] >>
   match_mp_tac (registration_owned_suffix_invariant_ptr
@@ -3877,7 +3678,7 @@ Theorem registration_owned_locals_joint_nr:
     unit_alloca_budget unit.cu_context <= w2n vs.vs_initial_fmp /\
     w2n vs.vs_initial_fmp < 2 ** 254) ==>
   ?tvs s0 G0 tn0.
-    (!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,efn,[])
+    (!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,efn,[])
       (s1,G1,tn1) [] (OK s0,G0,tn0)) /\
     LIST_REL (\ty tv. evaluate_type (type_env tops) ty = SOME tv) (MAP SND args) tvs /\
     local_ptrs_rel efn cenv [env] s0 /\
@@ -3907,8 +3708,8 @@ Theorem registration_owned_locals_joint_nr:
     (!inst w b n. MEM inst (fn_insts efn) /\ inst.inst_opcode = ALLOCA /\
       inst.inst_operands = [Lit w] /\
       FLOOKUP s0.vs_allocas inst.inst_id = SOME (b,n) ==> n = w2n w) /\
-    (!D. (!fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
-      !fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G1 tn1 s1)
+    (!D. (!fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
+      !fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G1 tn1 s1)
 Proof
   strip_tac >> drule_all registration_owned_entry_inputs_nr >>
   disch_then (qspec_then `site` strip_assume_tac) >>
@@ -4081,7 +3882,7 @@ Theorem registration_owned_locals_joint[local]:
   s1.vs_current_bb = st.cs_current_bb /\ s1.vs_inst_idx = LENGTH st.cs_current_insts /\
   ~ctx_has_dalloca unit.cu_context ==>
   ?tvs s0 G0 tn0.
-    (!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,efn,[])
+    (!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,efn,[])
       (s1,G1,tn1) [] (OK s0,G0,tn0)) /\
     LIST_REL (\ty tv. evaluate_type (type_env tops) ty = SOME tv) (MAP SND args) tvs /\
     local_ptrs_rel efn cenv [env] s0 /\
@@ -4111,8 +3912,8 @@ Theorem registration_owned_locals_joint[local]:
     (!inst w b n. MEM inst (fn_insts efn) /\ inst.inst_opcode = ALLOCA /\
       inst.inst_operands = [Lit w] /\
       FLOOKUP s0.vs_allocas inst.inst_id = SOME (b,n) ==> n = w2n w) /\
-    (!D. (!fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
-      !fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G1 tn1 s1)
+    (!D. (!fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
+      !fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G1 tn1 s1)
 Proof
   strip_tac >>
   drule_all valid_vyper_call_selected_calldata >> strip_tac >>
@@ -4168,8 +3969,8 @@ Theorem registration_owned_locals_endpoint_resources:
     (!inst w b n. MEM inst (fn_insts efn) /\ inst.inst_opcode = ALLOCA /\
       inst.inst_operands = [Lit w] /\
       FLOOKUP s0.vs_allocas inst.inst_id = SOME (b,n) ==> n = w2n w) /\
-    (!D. (!fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
-      !fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G1 tn1 s1)
+    (!D. (!fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
+      !fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G1 tn1 s1)
 Proof
   rpt strip_tac >> drule_all registration_owned_locals_joint >>
   disch_then (qspecl_then [`tn1`,`site`,`G1`] strip_assume_tac) >>
@@ -4219,8 +4020,8 @@ Theorem registration_owned_locals_endpoint:
     s0.vs_pending_deletions = s1.vs_pending_deletions /\ s0.vs_tx_ctx = s1.vs_tx_ctx /\
     s0.vs_block_ctx = s1.vs_block_ctx /\ s0.vs_fmp = s1.vs_fmp /\
     s0.vs_gas_readings = s1.vs_gas_readings /\
-    (!D. (!fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
-      !fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G1 tn1 s1)
+    (!D. (!fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
+      !fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G1 tn1 s1)
 Proof
   strip_tac >> drule_all registration_owned_locals_endpoint_resources >>
   disch_then (qspecl_then [`tn1`, `site`, `G1`] strip_assume_tac) >>
@@ -4236,40 +4037,6 @@ Proof
   rpt strip_tac >> decide_tac
 QED
 
-Theorem registration_indexed_locals_ghost:
-  bind_arguments tenv args vals = SOME env /\
-  ALL_DISTINCT (MAP FST args) /\
-  LIST_REL (\ty tv. evaluate_type tenv ty = SOME tv) (MAP SND args) tvs /\
-  es.scopes = [env] /\
-  (!j. j < LENGTH args ==> ?q p n.
-    FLOOKUP cenv.ce_vars (FST (EL j args)) = SOME (PtrVar (Var q) n) /\
-    lookup_var q s = SOME (n2w p) /\ p < dimword (:256) /\
-    ptr_covers G tn q s n /\
-    (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
-      val_in_memory (EL j tvs) (EL j vals) p mem)) /\
-  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==>
-    op_taint tn (Var x) = {}) /\
-  tn.t_stor = {} /\ tn.t_trans = {} /\ tn.t_imm = {} ==>
-  ghost_inv H NONE cenv cx es G tn s
-Proof
-  strip_tac >>
-  simp[bodyPtrDefsTheory.ghost_inv_def, bodyPtrDefsTheory.return_buf_ptr_def,
-       bodyPtrDefsTheory.stor_taint_ok_def] >>
-  rpt gen_tac >> strip_tac >>
-  `FLOOKUP env name = SOME entry` by
-    gvs[vyperStateTheory.lookup_scopes_def, AllCaseEqs()] >>
-  drule_all vyperTypeBindArgumentsTheory.bind_arguments_scope_lookup >> strip_tac >>
-  `?j. j < LENGTH args /\ EL j args = (name,typ)` by metis_tac[MEM_EL] >>
-  drule_all bind_arguments_lookup_index >> strip_tac >>
-  qpat_assum `LIST_REL (\ty tv. evaluate_type _ ty = SOME tv) _ _`
-    (mp_tac o SRULE [LIST_REL_EL_EQN]) >> strip_tac >>
-  `evaluate_type tenv (SND (EL j args)) = SOME (EL j tvs)` by
-    metis_tac[EL_MAP] >>
-  qpat_x_assum `!j. j < LENGTH args ==> ?q p n. _`
-    (qspec_then `j` mp_tac) >> simp[] >> strip_tac >>
-  gvs[]
-QED
-
 (* Storage and transient metadata observe only their own location classes. *)
 Theorem module_location_relations_cong:
   !c1 c2 cx.
@@ -4282,27 +4049,6 @@ Theorem module_location_relations_cong:
     (transient_vars_rel c1 cx <=> transient_vars_rel c2 cx)
 Proof
   rpt strip_tac >> simp[storage_vars_rel_def, transient_vars_rel_def]
-QED
-
-Theorem registration_external_return_pc:
-  set_external_package_target target
-    (package_external_fn tops ut nk (mut,nr,rr,name,args,dflts,ret,fbody)) =
-    (lbl,cenv0,pos,mincd,pay,nr',key,ut',iv,fbody',rt) /\
-  cenv = cenv0 with ce_vars := cenv.ce_vars ==>
-  cenv.ce_return_pc = NONE
-Proof
-  strip_tac >>
-  `cenv.ce_return_pc = cenv0.ce_return_pc` by
-    (qpat_assum `cenv = cenv0 with ce_vars := cenv.ce_vars`
-      (fn th => pure_once_rewrite_tac[th]) >> simp[]) >>
-  `cenv0.ce_return_pc = NONE` by
-    (qpat_x_assum `set_external_package_target _ _ = _` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >>
-     simp[package_external_fn_def, set_external_package_target_def] >> strip_tac >>
-     gvs[update_cenv_nonreentrant_def] >>
-     rw[update_cenv_ret_abi_def, build_compile_env_def] >>
-     rpt (pairarg_tac >> gvs[])) >>
-  simp[]
 QED
 
 Theorem registration_actual_endpoint_relations_from_prefix:
@@ -4350,90 +4096,9 @@ Theorem registration_actual_endpoint_relations_from_prefix:
     es0 G0 tn0 s0
 Proof
   strip_tac >>
-  conj_tac >- suspend "actual_stmt" >>
-  `ALL_DISTINCT (MAP FST args)` by
-    (drule_all registration_source_parameter_inputs_nr >> simp[]) >>
-  `es0.scopes = [env]` by
-    (drule send_call_value_accounts >> simp[initial_state_def]) >>
-  irule registration_indexed_locals_ghost >>
-  conj_tac >- (drule_all_then assume_tac registration_external_return_pc >> simp[]) >>
-  simp[] >>
-  qexistsl_tac [`args`, `type_env tops`, `tvs`, `tx.args`] >> simp[] >>
-  rpt strip_tac >>
-  qpat_x_assum `!j. j < LENGTH args ==> ?aid q p n. _`
-    (qspec_then `j` mp_tac) >> simp[] >> strip_tac >>
-  qexistsl_tac [`q`, `p`, `n`] >> simp[] >>
-  `p + n <= s0.vs_alloca_next` by
-    metis_tac[venomMemDefsTheory.alloca_inv_def,
-      venomMemDefsTheory.alloca_next_valid_def] >>
-  `unit_alloca_budget unit.cu_context < dimword (:256)` by
-    (drule_all registration_initial_ptr_resources >>
-     disch_then (qspec_then `site` strip_assume_tac) >> simp[]) >>
-  qpat_x_assum `alloca_frontier_inv _ _ _ s0` mp_tac >>
-  simp[allocaFrontierBoundTheory.alloca_frontier_inv_def] >> decide_tac
+  drule_all_then assume_tac registration_dispatch_frame_zero >>
+  drule_all_then MATCH_ACCEPT_TAC registration_actual_endpoint_relations_from_prefix_at
 QED
-
-Resume registration_actual_endpoint_relations_from_prefix[actual_stmt]:
-  `cenv0.ce_modules = [(NONE,tops)] /\ cenv0.ce_module = NONE /\
-   ~cenv0.ce_is_ctor /\ cenv0.ce_imm_alloca = NONE /\
-   cenv0.ce_module_vars = add_immutable_locations
-     (get_struct_fields (make_struct_fields_map tops)) tops 0
-     (add_module_var_locations tops FEMPTY)` by
-    (qpat_x_assum `set_external_package_target _ _ = _` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >>
-     simp[package_external_fn_def, set_external_package_target_def] >> strip_tac >>
-     gvs[update_cenv_nonreentrant_def] >>
-     rw[update_cenv_ret_abi_def, build_compile_env_def] >>
-     rpt (pairarg_tac >> gvs[])) >>
-  `cenv.ce_modules = [(NONE,tops)] /\ cenv.ce_module = NONE /\
-   ~cenv.ce_is_ctor /\ cenv.ce_imm_alloca = NONE /\
-   cenv.ce_module_vars = cenv0.ce_module_vars` by
-    (qpat_assum `cenv = cenv0 with ce_vars := cenv.ce_vars`
-      (fn th => pure_once_rewrite_tac[th]) >> simp[]) >>
-  `unit_alloca_budget unit.cu_context < dimword (:256)` by
-    (drule_all registration_initial_ptr_resources >>
-     disch_then (qspec_then `site` strip_assume_tac) >> simp[]) >>
-  `alloca_room unit.cu_context efn s0` by
-    (drule_all registration_frontier_alloca_room >> simp[]) >>
-  irule stateRelProjTheory.stmt_state_rel_intro >>
-  simp[immutable_alloca_sep_def, immutable_decl_sep_def, immutable_base_zero_def] >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  suspend "actual_state"
-QED
-
-Resume registration_actual_endpoint_relations_from_prefix[actual_state]:
-  `supported_declaration_headers tops` by fs[supported_program_def] >>
-  drule source_typing_ok_vtype_keys_distinct >> strip_tac >>
-  `storage_vars_rel cenv (initial_evaluation_context am.sources am.layouts tx NONE) /\
-   transient_vars_rel cenv (initial_evaluation_context am.sources am.layouts tx NONE)` by
-    (irule entry_storage_vars_rel_immutable >> simp[initial_evaluation_context_def] >>
-     qexistsl_tac [`am`, `tops`, `tx`] >> simp[]) >>
-  `immutable_section_layout cenv tops` by
-    (qspecl_then [`tops`, `External`, `mut`, `tx.function_name`, `args`, `ret`,
-       `fbody`, `F`] mp_tac
-       immutableLocationPropsTheory.immutable_build_compile_env_layout >>
-     qpat_x_assum `cenv.ce_module_vars = cenv0.ce_module_vars` mp_tac >>
-     qpat_x_assum `cenv0.ce_module_vars = _` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >>
-     simp[immutableRelationTheory.immutable_section_layout_def,
-       build_compile_env_def] >> rpt (pairarg_tac >> gvs[])) >>
-  qpat_x_assum `vars_pc_only _ s1` mp_tac >>
-  simp[vars_pc_only_def, venom_state_component_equality] >> strip_tac >>
-  drule send_call_value_accounts >> strip_tac >>
-  `immutables_rel cenv tx.target NONE F es0 s0` by
-    (irule immutableSectionRelTheory.immutables_section_rel_runtime_fallback >>
-     qexistsl_tac [`vs.vs_data_section`, `tops`] >>
-     gvs[initial_venom_state_rel_def, initial_state_def,
-         e2eDefsTheory.account_immutables_def, initial_evaluation_context_def]) >>
-  gvs[initial_venom_state_rel_def, venom_env_rel_def, state_rel_def,
-      initial_state_def, initial_evaluation_context_def] >>
-  `s0.vs_call_ctx.cc_address = tx.target` by fs[call_ctx_rel_def] >>
-  simp[storage_rel_def, transient_rel_def, contract_storage_def,
-       contract_transient_def, logs_rel_def, accounts_rel_def,
-       accounts_agree_def, transient_agree_def]
-QED
-
-Finalise registration_actual_endpoint_relations_from_prefix
 
 Theorem registration_actual_endpoint_relations_nr:
   lower_vyper_runtime_unit tops rpolicy = SOME unit /\
@@ -4575,7 +4240,7 @@ Theorem registration_positional_args_joint_nr:
       unit_alloca_budget unit.cu_context <= w2n vs.vs_initial_fmp /\
       w2n vs.vs_initial_fmp < 2 ** 254) ==>
     ?s0 G0 tn0.
-    (!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,efn,[])
+    (!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,efn,[])
       (s1,G1,tn1) [] (OK s0,G0,tn0)) /\
       (!H. stmt_state_rel H unit.cu_context efn cenv
              (initial_evaluation_context am.sources am.layouts tx NONE) es0 s0 /\
@@ -4586,8 +4251,8 @@ Theorem registration_positional_args_joint_nr:
       ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
       s0.vs_inst_idx = LENGTH sa.cs_current_insts /\
       s0.vs_gas_readings = s1.vs_gas_readings /\
-      !D. (!fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
-          !fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G1 tn1 s1
+      !D. (!fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
+          !fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G1 tn1 s1
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all registration_owned_locals_joint_nr >>
@@ -4607,7 +4272,7 @@ Proof
         qexistsl_tac [`inst.inst_id`, `q`, `p`, `type_memory_size (EL j tvs)`] >> simp[]) >>
      `tn0.t_stor = {} /\ tn0.t_trans = {} /\ tn0.t_imm = {}` by simp[] >>
      `s0.vs_code = s1.vs_code` by
-       (qpat_assum `!D explicit. gas_origin_ptr_path _ _ _ _`
+       (qpat_assum `!D explicit. gas_origin_ptr_path F _ _ _ _`
           (qspecl_then [`ARB`,`ARB`] mp_tac) >> strip_tac >>
         drule gas_origin_ptr_path_projections >> strip_tac >>
         drule gas_origin_path_erase >>
@@ -4616,7 +4281,7 @@ Proof
         metis_tac[gas_path_code_labels]) >>
      gen_tac >>
      `s0.vs_initial_fmp = s1.vs_initial_fmp` by
-       (qpat_assum `!D explicit. gas_origin_ptr_path _ (s1,G1,tn1) [] (OK s0,G0,tn0)`
+       (qpat_assum `!D explicit. gas_origin_ptr_path F _ (s1,G1,tn1) [] (OK s0,G0,tn0)`
           (qspecl_then [`ARB`,`ARB`] assume_tac) >>
         drule_all decoder_origin_path_allocation_frame >> simp[]) >>
      `s1.vs_fmp = vs.vs_initial_fmp /\ s1.vs_initial_fmp = vs.vs_initial_fmp` by
@@ -4662,7 +4327,7 @@ Theorem registration_positional_args_joint[local]:
     tn1.t_mem = {} /\ tn1.t_stor = {} /\ tn1.t_trans = {} /\ tn1.t_imm = {} /\
     ~ctx_has_dalloca unit.cu_context ==>
     ?s0 G0 tn0.
-    (!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,efn,[])
+    (!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,efn,[])
       (s1,G1,tn1) [] (OK s0,G0,tn0)) /\
       (!H. stmt_state_rel H unit.cu_context efn cenv
              (initial_evaluation_context am.sources am.layouts tx NONE) es0 s0 /\
@@ -4672,8 +4337,8 @@ Theorem registration_positional_args_joint[local]:
       ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
       s0.vs_inst_idx = LENGTH sa.cs_current_insts /\
       s0.vs_gas_readings = s1.vs_gas_readings /\
-      !D. (!fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
-          !fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G1 tn1 s1
+      !D. (!fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
+          !fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G1 tn1 s1
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all valid_vyper_call_selected_calldata >> strip_tac >>
@@ -4748,8 +4413,8 @@ Theorem registration_positional_args_ptr_no_dalloca:
       ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
       s0.vs_inst_idx = LENGTH sa.cs_current_insts /\
       s0.vs_gas_readings = s1.vs_gas_readings /\
-      !D. (!fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
-          !fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G1 tn1 s1
+      !D. (!fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
+          !fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G1 tn1 s1
 Proof
   rpt strip_tac >> drule_all registration_positional_args_joint >>
   disch_then (qspec_then `G1` strip_assume_tac) >>
@@ -4807,21 +4472,21 @@ Theorem register_positional_args_ptr_nr:
              G0 tn0 s0) /\
       gas_path_mem unit.cu_context efn s1 0 (OK s0) /\
       (!D explicit.
-         gas_origin_ptr_path (D, 0, explicit, unit.cu_context, efn, [])
+         gas_origin_ptr_path F (D, 0, explicit, unit.cu_context, efn, [])
            (s1, G1, tn1) [] (OK s0, G0, tn0)) /\
       fresh_vars_wrt sa s0 /\
       cenv.ce_return_pc = NONE /\
       ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
       s0.vs_inst_idx = LENGTH sa.cs_current_insts /\
       s0.vs_gas_readings = s1.vs_gas_readings /\
-      !D. (!fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
-          !fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G1 tn1 s1
+      !D. (!fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
+          !fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G1 tn1 s1
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all registration_positional_args_joint_nr >>
   disch_then (qspec_then `G1` strip_assume_tac) >>
   `gas_path_mem unit.cu_context efn s1 0 (OK s0)` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ _ _ _`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ _ _ _`
       (qspecl_then [`ARB`, `ARB`] mp_tac) >>
      strip_tac >> drule gas_origin_ptr_path_projections >> strip_tac >>
      drule gas_origin_path_erase >> simp[fragGasModeTheory.gas_marked_path_def]) >>
@@ -4878,13 +4543,13 @@ Theorem register_positional_args_ptr:
              G0 tn0 s0) /\
       gas_path_mem unit.cu_context efn s1 0 (OK s0) /\
       (!D explicit.
-         gas_origin_ptr_path (D, 0, explicit, unit.cu_context, efn, [])
+         gas_origin_ptr_path F (D, 0, explicit, unit.cu_context, efn, [])
            (s1, G1, tn1) [] (OK s0, G0, tn0)) /\
       ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
       s0.vs_inst_idx = LENGTH sa.cs_current_insts /\
       s0.vs_gas_readings = s1.vs_gas_readings /\
-      !D. (!fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
-          !fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G1 tn1 s1
+      !D. (!fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
+          !fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G1 tn1 s1
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all valid_vyper_call_selected_calldata >> strip_tac >>

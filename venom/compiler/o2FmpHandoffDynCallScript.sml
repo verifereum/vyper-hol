@@ -1,6 +1,7 @@
 Theory o2FmpHandoffDynCall
 Ancestors
   o2FmpHandoffDynWalk o2FmpHandoffDynTransfer o2FmpHandoffDynMap
+  o2FmpHandoffProof o2FrameRunner frameContinuationReplay
   o2FmpHandoffDynBlock o2FmpHandoffDynRoots o2FmpHandoffDynSep
   o2FmpHandoffDynTrace o2FmpHandoffFrame o2FmpHandoffOrdinary
   o2FmpBackward o2FmpHandoffInvoke o2FmpHandoffControl
@@ -14,11 +15,11 @@ Ancestors
 Triviality fmp_dyn_call_access_free:
   MEM inst.inst_opcode [ASSIGN; INVOKE; RETPC_PARAM; FMP_PARAM] ==>
   inst.inst_opcode <> BUMP /\
-  o2FmpLoweringHandoffDefs$dyn_alloc_site inst s = NONE /\
+  o2DynRootsDefs$dyn_alloc_site inst s = NONE /\
   ~o2FmpLoweringHandoffDefs$gen_access R (ev,fn,inst,s) g r
 Proof
   Cases_on `r` >> simp[MEM] >>
-  strip_tac >> simp[o2FmpLoweringHandoffDefsTheory.dyn_alloc_site_def,
+  strip_tac >> simp[o2DynRootsDefsTheory.dyn_alloc_site_def,
     o2FmpLoweringHandoffDefsTheory.gen_access_def, mem_read_ops_def, mem_write_ops_def]
 QED
 
@@ -63,33 +64,33 @@ QED
 Triviality fmp_dyn_call_certify_prefix:
   k <= j /\ rmap SUBMAP rmap1 /\
   fmp_dyn_mapped_suffix fr D vs j next rmap1 /\
-  fmp_dyn_generation_map fr pt (o2FmpLoweringHandoffDefs$roots_at vs k) rmap /\
+  fmp_dyn_generation_map fr pt (o2DynRootsDefs$roots_at vs k) rmap /\
   k < LENGTH vs /\ SND (SND (SND (EL k vs))) = pt.fdp_target /\
   (!m. k <= m /\ m < j /\ m < LENGTH vs ==>
     fmp_dyn_visit fr D pt (EL m vs) /\
     (SND (SND (SND (EL m vs))) = pt.fdp_target ==> m = k) /\
-    (o2FmpLoweringHandoffDefs$roots_at vs m).re_sites = (o2FmpLoweringHandoffDefs$roots_at vs k).re_sites /\
+    (o2DynRootsDefs$roots_at vs m).re_sites = (o2DynRootsDefs$roots_at vs k).re_sites /\
     !ev fn inst s. EL m vs = (ev,fn,inst,s) ==>
       MEM inst.inst_opcode [ASSIGN; INVOKE; RETPC_PARAM; FMP_PARAM]) /\
   (!gen c z. o2FmpLoweringHandoffDefs$gen_demanded vs j gen /\
-    FLOOKUP (o2FmpLoweringHandoffDefs$roots_at vs j).re_sites gen = SOME (c,z) ==>
-    fmp_dyn_live_generation fr next (o2FmpLoweringHandoffDefs$roots_at vs j) gen) /\
+    FLOOKUP (o2DynRootsDefs$roots_at vs j).re_sites gen = SOME (c,z) ==>
+    fmp_dyn_live_generation fr next (o2DynRootsDefs$roots_at vs j) gen) /\
   (j < LENGTH vs ==>
-    (o2FmpLoweringHandoffDefs$roots_at vs j).re_sites = (o2FmpLoweringHandoffDefs$roots_at vs k).re_sites /\
-    !g. fmp_dyn_live_generation fr next (o2FmpLoweringHandoffDefs$roots_at vs j) g ==>
-      fmp_dyn_live_generation fr pt (o2FmpLoweringHandoffDefs$roots_at vs k) g) ==>
+    (o2DynRootsDefs$roots_at vs j).re_sites = (o2DynRootsDefs$roots_at vs k).re_sites /\
+    !g. fmp_dyn_live_generation fr next (o2DynRootsDefs$roots_at vs j) g ==>
+      fmp_dyn_live_generation fr pt (o2DynRootsDefs$roots_at vs k) g) ==>
   fmp_dyn_mapped_suffix fr D vs k pt rmap
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   `!m g r. k <= m /\ m < j /\ m < LENGTH vs ==>
-      ~o2FmpLoweringHandoffDefs$gen_access (o2FmpLoweringHandoffDefs$roots_at vs m) (EL m vs) g r` by
+      ~o2FmpLoweringHandoffDefs$gen_access (o2DynRootsDefs$roots_at vs m) (EL m vs) g r` by
     (rpt strip_tac >> qpat_assum `!m. _ ==> fmp_dyn_visit _ _ _ _ /\ _`
        (qspec_then `m` mp_tac) >> simp[] >>
      qabbrev_tac `visit = EL m vs` >> PairCases_on `visit` >>
      metis_tac[fmp_dyn_call_access_free]) >>
   `!gen c z. o2FmpLoweringHandoffDefs$gen_demanded vs k gen /\
-     FLOOKUP (o2FmpLoweringHandoffDefs$roots_at vs k).re_sites gen = SOME (c,z) ==>
-     fmp_dyn_live_generation fr pt (o2FmpLoweringHandoffDefs$roots_at vs k) gen` by
+     FLOOKUP (o2DynRootsDefs$roots_at vs k).re_sites gen = SOME (c,z) ==>
+     fmp_dyn_live_generation fr pt (o2DynRootsDefs$roots_at vs k) gen` by
     (rpt strip_tac >> drule (Q.INST [`j` |-> `j`] fmp_dyn_demanded_split) >>
      strip_tac >> metis_tac[o2FmpLoweringHandoffDefsTheory.gen_demanded_def, LESS_EQ_LESS_TRANS]) >>
   mp_tac (Q.INST [`fr` |-> `fr`, `D` |-> `D`, `vs` |-> `vs`, `pt` |-> `pt`,
@@ -126,15 +127,15 @@ Triviality fmp_dyn_param_roots:
   get_instruction bb s.vs_inst_idx = SOME i /\
   s.vs_current_bb = t.vs_current_bb /\ s.vs_inst_idx < t.vs_inst_idx /\
   MEM i.inst_opcode [INVOKE; RETPC_PARAM; FMP_PARAM] ==>
-  (o2FmpLoweringHandoffDefs$roots_at vs (SUC k)).re_sites = (o2FmpLoweringHandoffDefs$roots_at vs k).re_sites /\
-  (o2FmpLoweringHandoffDefs$roots_at vs (SUC k)).re_vars =
-    DRESTRICT (o2FmpLoweringHandoffDefs$roots_at vs k).re_vars (COMPL (set i.inst_outputs))
+  (o2DynRootsDefs$roots_at vs (SUC k)).re_sites = (o2DynRootsDefs$roots_at vs k).re_sites /\
+  (o2DynRootsDefs$roots_at vs (SUC k)).re_vars =
+    DRESTRICT (o2DynRootsDefs$roots_at vs k).re_vars (COMPL (set i.inst_outputs))
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   `i.inst_opcode <> PHI` by fs[MEM] >>
   drule_all fmp_dyn_roots_at_in_block >> strip_tac >>
-  Cases_on `i.inst_outputs` >> fs[MEM, o2FmpLoweringHandoffDefsTheory.gen_step_def, o2FmpLoweringHandoffDefsTheory.gen_derived_root_def,
-     o2FmpLoweringHandoffDefsTheory.dyn_alloc_site_def, set_prov_def]
+  Cases_on `i.inst_outputs` >> fs[MEM, o2DynRootsDefsTheory.gen_step_def, o2DynRootsDefsTheory.gen_derived_root_def,
+     o2DynRootsDefsTheory.dyn_alloc_site_def, set_prov_def]
 QED
 
 Triviality fmp_dyn_retpc_roots:
@@ -151,10 +152,10 @@ Triviality fmp_dyn_retpc_roots:
     s1.vs_current_bb = pt.fdp_target.vs_current_bb /\ s1.vs_inst_idx = SUC pt.fdp_target.vs_inst_idx) ==>
   k + LENGTH pre < LENGTH vs /\
   (!m. k <= m /\ m < k + LENGTH pre ==>
-     (o2FmpLoweringHandoffDefs$roots_at vs m).re_sites = (o2FmpLoweringHandoffDefs$roots_at vs k).re_sites) /\
-  (o2FmpLoweringHandoffDefs$roots_at vs (k + LENGTH pre)).re_sites = (o2FmpLoweringHandoffDefs$roots_at vs k).re_sites /\
-  ?more. (o2FmpLoweringHandoffDefs$roots_at vs (k + LENGTH pre)).re_vars =
-    DRESTRICT (o2FmpLoweringHandoffDefs$roots_at vs k).re_vars
+     (o2DynRootsDefs$roots_at vs m).re_sites = (o2DynRootsDefs$roots_at vs k).re_sites) /\
+  (o2DynRootsDefs$roots_at vs (k + LENGTH pre)).re_sites = (o2DynRootsDefs$roots_at vs k).re_sites /\
+  ?more. (o2DynRootsDefs$roots_at vs (k + LENGTH pre)).re_vars =
+    DRESTRICT (o2DynRootsDefs$roots_at vs k).re_vars
       (COMPL (set pt.fdp_inst.inst_outputs UNION more))
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
@@ -225,6 +226,8 @@ Proof
   `terminates (step_inst 0 fr.hfr_source pt.fdp_inst
     (fmp_handoff_align pt.fdp_source pt.fdp_target))` by
     (drule_all fmp_dyn_fmp_op_source_ok >> strip_tac >> simp[terminates_def]) >>
+  qpat_assum `frame_gas_link _ _ _ _ _ _ _`
+    (assume_tac o CONJUNCT1 o REWRITE_RULE [o2FrameRunnerStatementTheory.frame_gas_link_def]) >>
   drule_all fmp_dyn_block_retpc_layout >>
   disch_then (qspecl_then [`fuel`, `d`]
     (qx_choosel_then [`pre`, `v`, `u`, `i1`, `n`] (map_every assume_tac o CONJUNCTS))) >>
@@ -242,19 +245,46 @@ Proof
   pop_assum (fn th =>
     qpat_x_assum `fmp_handoff_point fr D _ _ _ _ (step_prov _ _ _ _) _ i1 _ _ _ v`
       (assume_tac o REWRITE_RULE [th])) >>
+  `lookup_function fr.hfr_fn'.fn_name fr.hfr_target.ctx_functions = SOME fr.hfr_fn'` by
+    metis_tac[lookup_function_selected_name] >>
+  `step_inst 0 fr.hfr_source pt.fdp_inst pt.fdp_source =
+      OK (u with vs_gas_readings := pt.fdp_source.vs_gas_readings)` by
+    (mp_tac (Q.INST [`del` |-> `\e. FST e <> fr.hfr_fn.fn_name /\ fr.hfr_del e`,
+       `C` |-> `fr.hfr_source`, `fn` |-> `fr.hfr_fn`, `gs` |-> `fr.hfr_filling`,
+       `p` |-> `pt.fdp_prefix`, `s` |-> `pt.fdp_source`, `t` |-> `pt.fdp_target`,
+       `b` |-> `b`, `i` |-> `pt.fdp_inst`] frame_local_replay) >>
+     simp[GSYM fmp_handoff_align_def] >>
+     Cases_on `step_inst 0 fr.hfr_source pt.fdp_inst pt.fdp_source` >>
+     fs[stateEquivTheory.lift_result_def,fmp_handoff_align_def]) >>
+  `v.vs_gas_readings = pt.fdp_target.vs_gas_readings` by
+    (qpat_assum `fmp_handoff_prefix _ _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [fmp_handoff_prefix_def]) >>
+     mp_tac (Q.INST [`k` |-> `0`, `C` |-> `fr.hfr_target`, `fn` |-> `fr.hfr_fn'`,
+       `b` |-> `bb`, `s` |-> `pt.fdp_target`, `t` |-> `v`] frame_prefix_readings) >>
+     impl_tac >- fs[EVERY_MEM] >> simp[]) >>
+  `frame_gas_link (\e. FST e <> fr.hfr_fn.fn_name /\ fr.hfr_del e)
+      fr.hfr_source fr.hfr_fn fr.hfr_filling pt.fdp_prefix
+      (u with <|vs_inst_idx := SUC pt.fdp_source.vs_inst_idx;
+                vs_gas_readings := pt.fdp_source.vs_gas_readings|>) v` by
+    (mp_tac (Q.SPECL [`\e. FST e <> fr.hfr_fn.fn_name /\ fr.hfr_del e`,
+       `fr.hfr_source`, `fr.hfr_fn`, `fr.hfr_filling`, `pt.fdp_prefix`,
+       `pt.fdp_source`, `pt.fdp_target`, `b`, `pt.fdp_inst`,
+       `u with vs_gas_readings := pt.fdp_source.vs_gas_readings`, `v`]
+       (cj 1 frame_gas_link_step)) >> simp[is_terminator_def]) >>
   qabbrev_tac `next = pt with <|
-    fdp_source := u with vs_inst_idx := SUC pt.fdp_source.vs_inst_idx;
+    fdp_source := u with <|vs_inst_idx := SUC pt.fdp_source.vs_inst_idx;
+      vs_gas_readings := pt.fdp_source.vs_gas_readings|>;
     fdp_target := v; fdp_inst := i1;
     fdp_taint := step_taint pt.fdp_inst (fmp_handoff_align pt.fdp_source pt.fdp_target) u pt.fdp_taint;
     fdp_prov := DRESTRICT pt.fdp_prov (COMPL (set pt.fdp_inst.inst_outputs)) |>` >>
   `fmp_dyn_block_point fr D bb next` by
-    (simp[fmp_dyn_block_point_def, Abbr `next`] >> qexists_tac `b` >> simp[]) >>
+    (simp[fmp_dyn_block_point_def, Abbr `next`] >> qexists_tac `b` >>
+     qpat_assum `fmp_handoff_point fr D _ _ _ _ _ _ i1 b bb _ v`
+       (mp_tac o MATCH_MP fmp_handoff_point_readings) >> simp[]) >>
   `~is_terminator pt.fdp_inst.inst_opcode` by simp[is_terminator_def] >>
   `next.fdp_source.vs_current_bb = pt.fdp_source.vs_current_bb /\
     next.fdp_source.vs_inst_idx = SUC pt.fdp_source.vs_inst_idx` by
     (drule_all step_preserves_control_flow >> simp[Abbr `next`, fmp_handoff_align_def]) >>
-  `lookup_function fr.hfr_fn'.fn_name fr.hfr_target.ctx_functions = SOME fr.hfr_fn'` by
-    metis_tac[lookup_function_selected_name] >>
   `n <> 0` by (qpat_assum `pre = [_] \/ _` strip_assume_tac >> fs[]) >>
   drule_all fmp_dyn_exec_prefix_next >>
   disch_then (qspec_then `fuel` (strip_assume_tac o SIMP_RULE (srw_ss()) [])) >>
@@ -266,7 +296,7 @@ Proof
        (assume_tac o CONJUNCT1 o MATCH_MP fmp_handoff_frame_sync o CONJUNCT1 o CONJUNCT2 o
          REWRITE_RULE [fmp_handoff_frame_pre_def]) >>
      fs[fmp_handoff_align_def, Abbr `next`]) >>
-  `?j tail. o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' bb v) =
+  `?j tail. o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' bb v) =
        (([],d,j.inst_id),fr.hfr_fn',j,v)::tail` by
     (`?i. get_instruction bb v.vs_inst_idx = SOME i` by fs[] >>
      qpat_assum `get_instruction bb v.vs_inst_idx = SOME _`
@@ -279,15 +309,18 @@ Proof
      `d` |-> `d`, `ev'` |-> `([],d,j.inst_id)`, `tail` |-> `tail ++ rest`]
      fmp_dyn_retpc_roots) >>
   impl_tac >- (simp[] >> decide_tac) >> simp[] >> strip_tac >>
-  `fmp_dyn_generation_map fr next (o2FmpLoweringHandoffDefs$roots_at vs (k + n)) rmap /\
-    !g. fmp_dyn_live_generation fr next (o2FmpLoweringHandoffDefs$roots_at vs (k + n)) g ==>
-      fmp_dyn_live_generation fr pt (o2FmpLoweringHandoffDefs$roots_at vs k) g` by
-    (qpat_assum `fmp_handoff_point fr D _ _ _ _ _ _ i1 _ _ _ v`
+  `fmp_dyn_generation_map fr next (o2DynRootsDefs$roots_at vs (k + n)) rmap /\
+    !g. fmp_dyn_live_generation fr next (o2DynRootsDefs$roots_at vs (k + n)) g ==>
+      fmp_dyn_live_generation fr pt (o2DynRootsDefs$roots_at vs k) g` by
+    (qpat_assum `fmp_dyn_block_point fr D bb next`
+       (strip_assume_tac o REWRITE_RULE [fmp_dyn_block_point_def]) >>
+     qpat_assum `fmp_handoff_point fr D _ _ _ _ _ _ _ _ _ next.fdp_source next.fdp_target`
        (assume_tac o CONJUNCT1 o REWRITE_RULE [fmp_handoff_point_def]) >>
+     `~next.fdp_restored` by simp[Abbr `next`] >>
      mp_tac (Q.INST [`fr` |-> `fr`, `D` |-> `D`, `pt` |-> `pt`, `next` |-> `next`,
-       `R` |-> `o2FmpLoweringHandoffDefs$roots_at vs k`, `R'` |-> `o2FmpLoweringHandoffDefs$roots_at vs (k+n)`,
+       `R` |-> `o2DynRootsDefs$roots_at vs k`, `R'` |-> `o2DynRootsDefs$roots_at vs (k+n)`,
        `rmap` |-> `rmap`, `more` |-> `more`] fmp_dyn_call_restrict) >>
-     impl_tac >- simp[Abbr `next`] >> simp[]) >>
+     impl_tac >- (simp[] >> simp[Abbr `next`]) >> simp[]) >>
   `fmp_dyn_block_map_input fr D bb d fuel vs rest (k+n) next rmap` by
     (drule_all fmp_dyn_trace_prefix_indices >>
      simp[fmp_dyn_block_map_input_def, Abbr `next`] >> metis_tac[]) >>
@@ -317,12 +350,12 @@ Triviality fmp_dyn_single_call_prefix:
   k < LENGTH vs /\ EL k vs = (ev,fr.hfr_fn',i,pt.fdp_target) /\
   MEM i.inst_opcode [ASSIGN; INVOKE; RETPC_PARAM; FMP_PARAM] /\
   fmp_dyn_visit fr D pt (EL k vs) /\
-  fmp_dyn_generation_map fr pt (o2FmpLoweringHandoffDefs$roots_at vs k) rmap /\
+  fmp_dyn_generation_map fr pt (o2DynRootsDefs$roots_at vs k) rmap /\
   fmp_dyn_mapped_suffix fr D vs (SUC k) next rmap /\
   (SUC k < LENGTH vs ==>
-    (o2FmpLoweringHandoffDefs$roots_at vs (SUC k)).re_sites = (o2FmpLoweringHandoffDefs$roots_at vs k).re_sites /\
-    !g. fmp_dyn_live_generation fr next (o2FmpLoweringHandoffDefs$roots_at vs (SUC k)) g ==>
-      fmp_dyn_live_generation fr pt (o2FmpLoweringHandoffDefs$roots_at vs k) g) ==>
+    (o2DynRootsDefs$roots_at vs (SUC k)).re_sites = (o2DynRootsDefs$roots_at vs k).re_sites /\
+    !g. fmp_dyn_live_generation fr next (o2DynRootsDefs$roots_at vs (SUC k)) g ==>
+      fmp_dyn_live_generation fr pt (o2DynRootsDefs$roots_at vs k) g) ==>
   fmp_dyn_mapped_suffix fr D vs k pt rmap
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
@@ -339,18 +372,21 @@ Triviality fmp_dyn_invoke_continue:
   fmp_handoff_frame_pre fr pt.fdp_restored D pt.fdp_prefix pt.fdp_sites
     pt.fdp_lo pt.fdp_floor pt.fdp_prov pt.fdp_taint pt.fdp_inst
     (fmp_handoff_align pt.fdp_source pt.fdp_target) pt.fdp_target /\
+  (fr.hfr_filling = pt.fdp_prefix ++ pt.fdp_source.vs_gas_readings \/
+   pt.fdp_source.vs_gas_readings = [] /\ isPREFIX fr.hfr_filling pt.fdp_prefix /\
+   EVERY ($= 0w) (DROP (LENGTH fr.hfr_filling) pt.fdp_prefix)) /\
   pt.fdp_inst.inst_opcode = INVOKE /\ i'.inst_opcode = INVOKE /\
   lookup_block pt.fdp_target.vs_current_bb fr.hfr_fn'.fn_blocks = SOME bb /\
   get_instruction bb pt.fdp_target.vs_inst_idx = SOME i' /\
   (i'.inst_outputs = pt.fdp_inst.inst_outputs \/
    i'.inst_outputs = pt.fdp_inst.inst_outputs ++ [fr.hfr_runner]) /\
   k <= LENGTH vs /\
-  fmp_dyn_generation_map fr pt (o2FmpLoweringHandoffDefs$roots_at vs k) rmap /\
-  FDOM rmap = FDOM (o2FmpLoweringHandoffDefs$roots_at vs k).re_sites /\
+  fmp_dyn_generation_map fr pt (o2DynRootsDefs$roots_at vs k) rmap /\
+  FDOM rmap = FDOM (o2DynRootsDefs$roots_at vs k).re_sites /\
   ((DROP k vs = [(([],d,i'.inst_id),fr.hfr_fn',i',pt.fdp_target)]) \/
    ?next.
      DROP k vs = (([],d,i'.inst_id),fr.hfr_fn',i',pt.fdp_target) ::
-       (o2FmpLoweringHandoffDefs$frame_visits []
+       (o2DynRootsDefs$frame_visits []
          (trace_block [] d fuel fr.hfr_target fr.hfr_fn' bb next.fdp_target) ++ rest) /\
      (rest <> [] ==> ?w. exec_block fuel fr.hfr_target bb next.fdp_target = OK w /\ ~w.vs_halted) /\
      exec_block fuel fr.hfr_target bb pt.fdp_target = exec_block fuel fr.hfr_target bb next.fdp_target /\
@@ -394,22 +430,22 @@ Proof
     `bb` |-> `bb`, `vs` |-> `vs`, `fn` |-> `fr.hfr_fn'`,
     `ev` |-> `([],d,i'.inst_id)`, `ev'` |-> `([],d,i1.inst_id)`, `i'` |-> `i1`]
     fmp_dyn_param_roots) >> simp[] >> strip_tac >>
-  `?more. (o2FmpLoweringHandoffDefs$roots_at vs (SUC k)).re_vars =
-     DRESTRICT (o2FmpLoweringHandoffDefs$roots_at vs k).re_vars
+  `?more. (o2DynRootsDefs$roots_at vs (SUC k)).re_vars =
+     DRESTRICT (o2DynRootsDefs$roots_at vs k).re_vars
        (COMPL (set pt.fdp_inst.inst_outputs UNION more))` by
     (qpat_x_assum `i'.inst_outputs = _ \/ _` strip_assume_tac
      >- (qexists_tac `{} : string set` >> fs[]) >>
      qexists_tac `{fr.hfr_runner}` >> fs[]) >>
-  `fmp_dyn_generation_map fr next (o2FmpLoweringHandoffDefs$roots_at vs (SUC k)) rmap /\
-    !g. fmp_dyn_live_generation fr next (o2FmpLoweringHandoffDefs$roots_at vs (SUC k)) g ==>
-      fmp_dyn_live_generation fr pt (o2FmpLoweringHandoffDefs$roots_at vs k) g` by
+  `fmp_dyn_generation_map fr next (o2DynRootsDefs$roots_at vs (SUC k)) rmap /\
+    !g. fmp_dyn_live_generation fr next (o2DynRootsDefs$roots_at vs (SUC k)) g ==>
+      fmp_dyn_live_generation fr pt (o2DynRootsDefs$roots_at vs k) g` by
     (qpat_assum `fmp_dyn_block_point fr D bb next`
        (strip_assume_tac o REWRITE_RULE [fmp_dyn_block_point_def, fmp_handoff_point_def]) >>
      qpat_assum `next.fdp_prov = _` (fn th =>
        qpat_assum `fmp_handoff_frame_pre fr F D _ _ _ _ next.fdp_prov _ _ _ _`
          (assume_tac o REWRITE_RULE [th])) >>
      mp_tac (Q.INST [`fr` |-> `fr`, `D` |-> `D`, `pt` |-> `pt`, `next` |-> `next`,
-       `R` |-> `o2FmpLoweringHandoffDefs$roots_at vs k`, `R'` |-> `o2FmpLoweringHandoffDefs$roots_at vs (SUC k)`,
+       `R` |-> `o2DynRootsDefs$roots_at vs k`, `R'` |-> `o2DynRootsDefs$roots_at vs (SUC k)`,
        `rmap` |-> `rmap`, `more` |-> `more`] fmp_dyn_call_restrict) >>
      impl_tac >- simp[] >> simp[]) >>
   `fmp_dyn_block_map_input fr D bb d fuel vs rest (SUC k) next rmap` by
@@ -429,17 +465,17 @@ Triviality fmp_dyn_call_restore_roots:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id ASSIGN [Var r] [runner]) /\
   s.vs_current_bb = t.vs_current_bb /\ s.vs_inst_idx < t.vs_inst_idx ==>
-  (o2FmpLoweringHandoffDefs$roots_at vs (SUC k)).re_sites = (o2FmpLoweringHandoffDefs$roots_at vs k).re_sites /\
+  (o2DynRootsDefs$roots_at vs (SUC k)).re_sites = (o2DynRootsDefs$roots_at vs k).re_sites /\
   !v. v <> runner ==>
-    FLOOKUP (o2FmpLoweringHandoffDefs$roots_at vs (SUC k)).re_vars v =
-    FLOOKUP (o2FmpLoweringHandoffDefs$roots_at vs k).re_vars v
+    FLOOKUP (o2DynRootsDefs$roots_at vs (SUC k)).re_vars v =
+    FLOOKUP (o2DynRootsDefs$roots_at vs k).re_vars v
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   `(mk_inst id ASSIGN [Var r] [runner]).inst_opcode <> PHI` by simp[mk_inst_def] >>
   drule_all fmp_dyn_roots_at_in_block >> strip_tac >>
-  simp[o2FmpLoweringHandoffDefsTheory.gen_step_def, o2FmpLoweringHandoffDefsTheory.dyn_alloc_site_def,
-       o2FmpLoweringHandoffDefsTheory.gen_derived_root_def, mk_inst_def, set_prov_def] >>
-  Cases_on `o2FmpLoweringHandoffDefs$op_root (o2FmpLoweringHandoffDefs$roots_at vs k).re_vars (Var r)` >>
+  simp[o2DynRootsDefsTheory.gen_step_def, o2DynRootsDefsTheory.dyn_alloc_site_def,
+       o2DynRootsDefsTheory.gen_derived_root_def, mk_inst_def, set_prov_def] >>
+  Cases_on `o2DynRootsDefs$op_root (o2DynRootsDefs$roots_at vs k).re_vars (Var r)` >>
   simp[FLOOKUP_DRESTRICT, FLOOKUP_UPDATE]
 QED
 
@@ -452,7 +488,7 @@ Theorem fmp_dyn_block_map_invoke:
   fn_pass_step rpolicy (CFP_Simple VP_FmpLowering) observed sp fr.hfr_fn out /\
   out.fpo_function = fr.hfr_fn' /\
   o2FmpLoweringHandoffDefs$fmp_lowering_view fr.hfr_target fr.hfr_fn observed /\
-  o2FmpLoweringHandoffDefs$fmp_stretch_callees fr.hfr_source fr.hfr_target fr.hfr_root fr.hfr_raw_fmp fr.hfr_eom fr.hfr_fn /\
+  o2FmpLoweringHandoffDefs$fmp_stretch_callees fr.hfr_del fr.hfr_source fr.hfr_target fr.hfr_root fr.hfr_raw_fmp fr.hfr_eom fr.hfr_fn /\
   fmp_dyn_block_map_input fr D bb d fuel vs rest k pt rmap /\
   pt.fdp_inst.inst_opcode = INVOKE /\
   (!m next mapp.
@@ -494,12 +530,12 @@ Proof
     (qpat_assum `(_ /\ (!w. exec_block _ _ _ _ <> OK w)) \/ _` strip_assume_tac
      >- (qexists_tac `(([],d,i'.inst_id),fr.hfr_fn',i',tb)::rest` >> simp[APPEND_ASSOC]) >>
      qexists_tac `(([],d,i'.inst_id),fr.hfr_fn',i',tb)::
-       (o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' bb v) ++ rest)` >>
+       (o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' bb v) ++ rest)` >>
      simp[APPEND_ASSOC]) >>
   drule_all fmp_dyn_trace_prefix_indices >> strip_tac >>
   `((DROP j vs = [(([],d,i'.inst_id),fr.hfr_fn',i',tb)] /\ rest = []) \/
    ?next. DROP j vs = (([],d,i'.inst_id),fr.hfr_fn',i',tb) ::
-       (o2FmpLoweringHandoffDefs$frame_visits []
+       (o2DynRootsDefs$frame_visits []
          (trace_block [] d fuel fr.hfr_target fr.hfr_fn' bb next.fdp_target) ++ rest) /\
      (rest <> [] ==> ?w. exec_block fuel fr.hfr_target bb next.fdp_target = OK w /\ ~w.vs_halted) /\
      exec_block fuel fr.hfr_target bb tb = exec_block fuel fr.hfr_target bb next.fdp_target /\
@@ -522,7 +558,7 @@ Proof
        fdp_taint := tn1; fdp_inst := inst; fdp_source := u with vs_inst_idx := SUC pt.fdp_source.vs_inst_idx;
        fdp_target := v |>` >>
      `suffix = (([],d,i'.inst_id),fr.hfr_fn',i',tb) ::
-       (o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' bb v) ++ rest)` by
+       (o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' bb v) ++ rest)` by
        fs[APPEND_ASSOC] >>
      simp[Abbr `j`, fmp_dyn_block_point_def] >> metis_tac[]) >>
   qpat_x_assum `(_ \/ _) = T` (assume_tac o EQT_ELIM) >>
@@ -530,11 +566,11 @@ Proof
     (qpat_assum `(DROP j vs = [_] /\ _) \/ _` strip_assume_tac >>
      qpat_assum `DROP j vs = _` (mp_tac o MATCH_MP fmp_dyn_drop_cons) >> simp[]) >>
   `fmp_dyn_live fr call = fmp_dyn_live fr pt` by simp[fmp_dyn_live_def, Abbr `call`] >>
-  `(o2FmpLoweringHandoffDefs$roots_at vs j).re_sites = (o2FmpLoweringHandoffDefs$roots_at vs k).re_sites /\
+  `(o2DynRootsDefs$roots_at vs j).re_sites = (o2DynRootsDefs$roots_at vs k).re_sites /\
     !v. MEM v (fmp_dyn_live fr call) ==>
         MEM v (fmp_dyn_live fr pt) /\
-        FLOOKUP (o2FmpLoweringHandoffDefs$roots_at vs j).re_vars v =
-        FLOOKUP (o2FmpLoweringHandoffDefs$roots_at vs k).re_vars v` by
+        FLOOKUP (o2DynRootsDefs$roots_at vs j).re_vars v =
+        FLOOKUP (o2DynRootsDefs$roots_at vs k).re_vars v` by
     (qpat_x_assum `restores = [] /\ _ \/ _` strip_assume_tac >- simp[Abbr `j`] >>
      `EL k vs = (([],d,id),fr.hfr_fn',mk_inst id ASSIGN [Var v] [fr.hfr_runner],pt.fdp_target)` by
        (qpat_x_assum `!a. a < LENGTH restores ==> _` (qspec_then `0` mp_tac) >> simp[]) >>
@@ -552,15 +588,17 @@ Proof
        `id` |-> `id`, `r` |-> `v`, `runner` |-> `fr.hfr_runner`,
        `s` |-> `pt.fdp_target`, `t` |-> `tb`] fmp_dyn_call_restore_roots) >>
      impl_tac >- fs[] >> strip_tac >> fs[] >> metis_tac[fmp_dyn_live_ir_vars]) >>
-  `fmp_dyn_generation_map fr call (o2FmpLoweringHandoffDefs$roots_at vs j) rmap /\
-    !g. fmp_dyn_live_generation fr call (o2FmpLoweringHandoffDefs$roots_at vs j) g ==>
-      fmp_dyn_live_generation fr pt (o2FmpLoweringHandoffDefs$roots_at vs k) g` by
+  `fmp_dyn_generation_map fr call (o2DynRootsDefs$roots_at vs j) rmap /\
+    !g. fmp_dyn_live_generation fr call (o2DynRootsDefs$roots_at vs j) g ==>
+      fmp_dyn_live_generation fr pt (o2DynRootsDefs$roots_at vs k) g` by
     (mp_tac (Q.INST [`fr` |-> `fr`, `D` |-> `D`, `pt` |-> `pt`, `next` |-> `call`,
-       `R` |-> `o2FmpLoweringHandoffDefs$roots_at vs k`, `R'` |-> `o2FmpLoweringHandoffDefs$roots_at vs j`,
+       `R` |-> `o2DynRootsDefs$roots_at vs k`, `R'` |-> `o2DynRootsDefs$roots_at vs j`,
        `rmap` |-> `rmap`] fmp_dyn_same_provenance_restrict) >>
      impl_tac >- simp[Abbr `call`] >> simp[]) >>
   qpat_x_assum `tb.vs_inst_idx = _` (K ALL_TAC) >>
   `j <= LENGTH vs` by decide_tac >>
+  qpat_assum `frame_gas_link _ _ _ _ _ pt.fdp_source pt.fdp_target`
+    (assume_tac o CONJUNCT1 o REWRITE_RULE [o2FrameRunnerStatementTheory.frame_gas_link_def]) >>
   `fmp_dyn_mapped_suffix fr D vs j call rmap` by
     (mp_tac (Q.INST [`fr` |-> `fr`, `D` |-> `D`, `pt` |-> `call`, `k` |-> `j`,
        `vs` |-> `vs`, `i'` |-> `i'`, `bb` |-> `bb`, `rest` |-> `rest`, `d` |-> `d`,

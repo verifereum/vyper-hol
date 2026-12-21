@@ -5,6 +5,7 @@ Ancestors
   fragGasSeqPtr fragGasOriginPtr fragGasEmitCtrl exprSimWordBuiltins exprSimWordArgs exprSimDefs exprLoweringProps
   emitHelperProps emitHelper builtinMath fragExec allocaHistory
   ptrDisciplineEmptyTaint lowerDloadPtrScalar decoderGhostFramePtr ptrDiscipline ptrSafeRun
+  ghostSitePlacement
   venomExecSemantics venomState venomInst venomMemDefs venomMemProofs memSafeRun compileEnv
   unitTransformDefs contextCodegenRel codegenRel
   vyperInterpreter vyperContext vyperStorageFootprint loweringStateRelDefs
@@ -58,9 +59,10 @@ Theorem modular_suffix_full:
           lookup_var q t' = lookup_var q t /\
           FLOOKUP G2 q = FLOOKUP G1 q /\
           op_taint tn2 (Var q) = op_taint tn1 (Var q)) /\
+        (ghost_sites_placed ctx G1 t ==> ghost_sites_placed ctx G2 t') /\
         ghost_kept_at lo cenv ee sm G1 tn1 t G2 tn2) /\
       (!H. valid_horizon cx st0 H ee.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+        gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
           (t,G1,tn1) [] (r,G2,tn2) /\
         (vc <> 0w ==>
           stmt_state_rel H ctx func cenv cx ee t' /\
@@ -206,10 +208,10 @@ Proof
     (step_prov PG G1 j u) (step_taint j t1 u tn1)` by
     (simp[ghost_kept_at_def] >> metis_tac[]) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (t,G1,tn1) []
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (t,G1,tn1) []
       (OK t2,step_prov PG G1 j u,step_taint j t1 u tn1)` by
     (rpt strip_tac >>
-     `gas_origin_ptr_edge (DF H,lo,explicit,ctx,func,PG) (t,G1,tn1) []
+     `gas_origin_ptr_edge F (DF H,lo,explicit,ctx,func,PG) (t,G1,tn1) []
         (OK t1,G1,tn1)` by
        (mp_tac (straight_line_origin_ptr_edge |> Q.INST
          [`i` |-> `i`, `u` |-> `t`, `s` |-> `t`,
@@ -218,7 +220,7 @@ Proof
         simp[Abbr `i`, mk_inst_def, Abbr `t1`, is_terminator_def,
           inst_mem_below_frontier_def, inst_dload_in_section_def,
           source_memory_read_ranges_def, source_memory_write_ranges_def]) >>
-      `gas_origin_ptr_edge (DF H,lo,explicit,ctx,func,PG) (t1,G1,tn1) []
+      `gas_origin_ptr_edge F (DF H,lo,explicit,ctx,func,PG) (t1,G1,tn1) []
         (OK t2,step_prov PG G1 j u,step_taint j t1 u tn1)` by
        (mp_tac (straight_line_origin_ptr_edge |> Q.INST
          [`i` |-> `j`, `u` |-> `u`, `s` |-> `t1`,
@@ -243,6 +245,11 @@ Proof
     simp[Abbr `w`,
       SIMP_RULE std_ss [] (Q.INST [`is_mul` |-> `F`] word_modular_source_words),
       SIMP_RULE std_ss [] (Q.INST [`is_mul` |-> `T`] word_modular_source_words)] >>
+  `ghost_sites_placed ctx G1 t ==> ghost_sites_placed ctx (step_prov PG G1 j u) t2` by
+    (simp[Abbr `t2`, Abbr `j`, Abbr `opc`, step_prov_def, out_prov_def, mk_inst_def] >>
+     strip_tac >> irule ghost_sites_placed_set_prov >>
+     simp[] >> irule ghost_sites_placed_mono >>
+     qexists_tac `t` >> simp[Abbr `u`, Abbr `t1`, update_var_def]) >>
   qexistsl_tac [`OK t2`, `t2`, `step_prov PG G1 j u`, `step_taint j t1 u tn1`] >>
   simp[Abbr `t2`, Abbr `u`, Abbr `t1`, eval_operand_def, lookup_var_def,
        update_var_def, FLOOKUP_UPDATE, op_taint_def])

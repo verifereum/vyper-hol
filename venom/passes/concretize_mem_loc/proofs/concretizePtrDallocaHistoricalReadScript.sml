@@ -46,7 +46,7 @@ Theorem ptr_dalloca_historical_demanded_reflection_static:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
   callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
@@ -126,7 +126,7 @@ Theorem ptr_dalloca_frontier_demanded_reflection_static:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
   callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
@@ -251,11 +251,7 @@ Proof
      Cases_on `r = q` >- gvs[] >>
      `q < r` by decide_tac >>
      `EL q done < EL r done` by metis_tac[] >> decide_tac) >>
-  `(EL i h).po_inst.inst_opcode = NOP` by
-    (drule ptr_structural_trace_unmatched_nop >>
-     disch_then (qspec_then `i` mp_tac) >> simp[]) >>
-  gvs[concretizeMemLocDefsTheory.inst_read_op_def,
-      memLocDefsTheory.mem_read_ops_def]
+  drule ptr_structural_trace_departures >> strip_tac >> fs[rich_listTheory.MEM_COUNT_LIST]
 QED
 
 Theorem ptr_dalloca_historical_scalar_read_masks:
@@ -265,7 +261,7 @@ Theorem ptr_dalloca_historical_scalar_read_masks:
   EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
                          (EL n h).po_fn (EL n h).po_state) done /\
   EL n0 H = (ts0,rw0,bw0,PT0,TG0,sv0,en0) /\
-  o1_ctx_shape C /\ ptr_discipline lo C vs /\
+  o1_ctx_shape C /\ ptr_discipline F lo C vs /\
   ~in_revert_forward (EL n0 h).po_fn (EL n0 h).po_state /\
   (!i. i < lo ==> i IN (EL q ht).po_taint.t_mem ==> i IN (EL n0 h).po_taint.t_mem) /\
   (EL q ht).po_taint.t_stor SUBSET (EL n0 h).po_taint.t_stor /\
@@ -275,6 +271,9 @@ Theorem ptr_dalloca_historical_scalar_read_masks:
     out_taint (EL n0 h).po_taint (EL n0 h).po_inst (EL n0 h).po_state
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  `EVERY (\obs. ~decode_stop obs.po_prov obs.po_taint obs.po_fn obs.po_state) (FRONT h)` by
+    (drule ptr_paired_memory_departures >> strip_tac >>
+     qpat_assum `MAP _ done = FRONT h` (SUBST1_TAC o SYM) >> simp[EVERY_MAP]) >>
   `EL (EL q done) H = (ts0,rw0,bw0,PT0,TG0,sv0,en0)` by metis_tac[] >>
   drule_all ptr_dalloca_departure_cut_guard >> strip_tac >>
   drule_all ptr_dalloca_memory_departure_cut >> strip_tac >>
@@ -304,7 +303,7 @@ Theorem ptr_dalloca_historical_mload_read_mask_static:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
   callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
@@ -380,7 +379,7 @@ Theorem ptr_dalloca_historical_mcopy_read_mask_static:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
   callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\

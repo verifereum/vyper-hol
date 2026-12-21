@@ -44,6 +44,7 @@ Theorem raw_log_topics_suffix_acc_prefix[local]:
   (!H. dead_lo_ok H (DF H) lo cenv cx) /\
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  ghost_sites_placed ctx G0 s /\
   return_buf_frame d cenv sa s /\ alloca_history func s /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s /\
@@ -115,7 +116,7 @@ Resume raw_log_topics_suffix_acc_prefix[head]:
     (fs[ci_mono_def] >> metis_tac[fragExecTheory.fn_has_code_split]) >>
   `body_expr_full_ok cx e /\ body_expr_prefix_ok cx e` by
     fs[body_exprs_full_ok_cons, body_exprs_prefix_ok_def] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e es` by
     (irule (cj 1 body_expr_full_ok_simulations) >>
      conj_tac >- first_assum ACCEPT_TAC >>
@@ -133,7 +134,7 @@ Resume raw_log_topics_suffix_acc_prefix[head]:
        (mp_tac o REWRITE_RULE [expr_sim_prefix_def,expr_sim_full_pre_def]) >>
      disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`op`,`s`,`G0`,`tn0`] mp_tac) >>
      simp[] >> disch_then irule >> first_assum ACCEPT_TAC) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`op`,`s`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >>
@@ -146,17 +147,17 @@ Resume raw_log_topics_suffix_acc_prefix[head]:
 QED
 
 Resume raw_log_topics_suffix_acc_prefix[compose]:
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ headQ headR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_assum_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ headQ headR` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s,G0,tn0)
      (\H rr ee G tn t. headQ H rr ee G tn t /\
-        ?ms. gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        ?ms. gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (s,G0,tn0) ms (OK t,G,tn)) headR` by
     (irule gas_outcome_full_post_path >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ headQ headR` (irule_at Any) >>
+     qpat_assum `gas_outcome_full F _ _ _ _ _ _ headQ headR` (irule_at Any) >>
      simp[] >> metis_tac[]) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ headQ headR` kall_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ pathQ headR` >>
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ headQ headR` kall_tac >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ pathQ headR` >>
   `bind (eval_exprs cx (e::rest)) (\vs. return (acc ++ vs)) =
    bind (bind (eval_expr cx e) (read_result cx))
      (\v. bind (eval_exprs cx rest) (\vs. return ((acc ++ [v]) ++ vs)))` by
@@ -164,7 +165,7 @@ Resume raw_log_topics_suffix_acc_prefix[compose]:
      simp[NoAsms, bind_assoc, bind_return]) >>
   pop_assum (pure_rewrite_tac o single) >>
   irule gas_prefix_full_bind >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ pathQ headR` (irule_at Any) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ pathQ headR` (irule_at Any) >>
   simp[Abbr `headR`, evaluate_storage_trace_frame, storage_trace_frame_read_result,
     storage_trace_frame_return, storage_trace_frame_bind_all,
     evaluate_requests_outcomes_frame, requests_outcomes_frame_bind_all,
@@ -187,7 +188,7 @@ Resume raw_log_topics_suffix_acc_prefix[restart]:
      qpat_assum `MEM func ctx.ctx_functions` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> metis_tac[body_inv_no_phi]) >>
   `!fn inst z. frag_reachable ctx func u fn inst z ==> dalloca_fmp_headroom inst z` by
-    (qpat_assum `gas_origin_ptr_path _ (s,G0,tn0) _ (OK u,G1,tn1)` mp_tac >>
+    (qpat_assum `gas_origin_ptr_path F _ (s,G0,tn0) _ (OK u,G1,tn1)` mp_tac >>
      qpat_assum `!bb. MEM bb func.fn_blocks ==> _` mp_tac >>
      qpat_assum `!fn inst st. frag_reachable ctx func s fn inst st ==> _` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> metis_tac[gas_origin_ptr_path_dalloca_fmp_headroom]) >>
@@ -288,6 +289,7 @@ Theorem raw_log_topics_suffix_prefix:
   (!H. dead_lo_ok H (DF H) lo cenv cx) /\
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  ghost_sites_placed ctx G0 s /\
   return_buf_frame d cenv sa s /\ alloca_history func s /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s /\

@@ -13,7 +13,7 @@ Ancestors
 Theorem ld_load_macro_provenance:
   inst.inst_opcode = DLOAD /\ inst.inst_outputs = [out] /\
   a.inst_opcode = ALLOCA /\ a.inst_outputs = [av] /\
-  b.inst_opcode = ADD /\ b.inst_operands = [off;Label "code_end"] /\
+  b.inst_opcode = ADD /\ b.inst_operands = [Label "code_end";off] /\
   b.inst_outputs = [bv] /\ c.inst_outputs = [] /\
   d.inst_opcode = MLOAD /\ d.inst_outputs = [out] /\
   FLOOKUP H a.inst_id = NONE /\ av NOTIN FDOM BH /\
@@ -38,7 +38,7 @@ QED
 
 Theorem ld_load_completed_restoration:
   a.inst_opcode = ALLOCA /\ a.inst_operands = [Lit 32w] /\ a.inst_outputs = [av] /\
-  b.inst_opcode = ADD /\ b.inst_operands = [off;Label "code_end"] /\
+  b.inst_opcode = ADD /\ b.inst_operands = [Label "code_end";off] /\
   b.inst_outputs = [bv] /\ av <> bv /\
   (!v. off = Var v ==> v <> av) /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [Var av;Var bv;Lit 32w] /\
@@ -64,7 +64,7 @@ QED
 
 Theorem ld_load_completed_taint_effects:
   a.inst_opcode = ALLOCA /\ a.inst_operands = [Lit 32w] /\ a.inst_outputs = [av] /\
-  b.inst_opcode = ADD /\ b.inst_operands = [off;Label "code_end"] /\
+  b.inst_opcode = ADD /\ b.inst_operands = [Label "code_end";off] /\
   b.inst_outputs = [bv] /\ av <> bv /\
   (!v. off = Var v ==> v <> av) /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [Var av;Var bv;Lit 32w] /\
@@ -95,7 +95,8 @@ Proof
     simp[out_taint_def, eval_operand_def] >>
   `!tx sx. out_taint tx b sx = {}` by
     (rpt gen_tac >> simp[out_taint_def] >>
-     Cases_on `eval_operand off sx` >> simp[]) >>
+     Cases_on `eval_operand off sx` >>
+     Cases_on `eval_operand (Label "code_end") sx` >> simp[]) >>
   rpt conj_tac >>
   simp[Once step_taint_def, set_var_taint_def, store_taint_def,
        imm_taint_def, adopt_reset_def] >>
@@ -205,14 +206,14 @@ QED
 
 Theorem ld_load_certificate_backward:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn inst s /\
-  ptr_discipline lo CS vs0 /\
+  ptr_discipline F lo CS vs0 /\
   (!fn. MEM fn CS.ctx_functions ==> fn_ptr_ok P fn) /\
   inst.inst_opcode = DLOAD /\ inst.inst_operands = [off] /\ inst.inst_outputs = [out] /\
   ~in_revert_forward fn s /\ dload_offset_ok CS fn inst s /\
   ld_owned_vars U E AG BH tn u0 s t0 /\
   (!v. off = Var v ==> v IN U) /\
   a.inst_opcode = ALLOCA /\ a.inst_operands = [Lit 32w] /\ a.inst_outputs = [av] /\
-  b.inst_opcode = ADD /\ b.inst_operands = [off;Label "code_end"] /\ b.inst_outputs = [bv] /\
+  b.inst_opcode = ADD /\ b.inst_operands = [Label "code_end";off] /\ b.inst_outputs = [bv] /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [Var av;Var bv;Lit 32w] /\ c.inst_outputs = [] /\
   d.inst_opcode = MLOAD /\ d.inst_operands = [Var av] /\ d.inst_outputs = [out] /\
   av <> bv /\ av NOTIN U /\ bv NOTIN U /\ av NOTIN V /\ bv NOTIN V /\

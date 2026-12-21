@@ -1,6 +1,8 @@
 (* Cut-local read-site transport.  Whole-run code/data facts stay unguarded. *)
 Theory o1CodeEndSourceCutTransport
 Ancestors
+  makeSsaCurrentPlacementDefs makeSsaCurrentInputOk
+  o1ContractMakeSsaObs
   o1ContractMakeSsaReplay
   o1CodeEndSourceTransport[qualified,ignore_grammar]
   o1CodeEndCfgBoundary
@@ -47,14 +49,18 @@ Theorem code_end_make_ssa_section_upto[local]:
   mem_inv (\ctx fn inst s. gas_cut n vs s ==> inst_dload_in_section inst s) C' vs
 Proof
   strip_tac >>
+  `EVERY make_ssa_precondition C.ctx_functions` by
+    fs[EVERY_MEM, make_ssa_input_ok_iff_precondition] >>
   `C'.ctx_entry = C.ctx_entry` by metis_tac[make_ssa_stage_functions] >>
   fs[mem_inv_raw_reachable] >> conj_tac
   >- (drule_all make_ssa_src_stage_lookup >> strip_tac >> metis_tac[]) >>
   rpt strip_tac >> rename1 `raw_reachable vs C' fn' inst' s'` >>
   reverse (Cases_on `inst'.inst_opcode = DLOAD \/ inst'.inst_opcode = DLOADBYTES`)
   >- fs[inst_dload_in_section_def] >>
-  `inst'.inst_opcode <> ASSIGN /\ inst'.inst_opcode <> NOP` by
-    (qpat_x_assum `_ \/ _` strip_assume_tac >> simp[]) >>
+  `inst'.inst_opcode <> ASSIGN /\ inst'.inst_opcode <> NOP /\
+   ~is_pseudo inst'.inst_opcode` by
+    (qpat_x_assum `inst'.inst_opcode = DLOAD \/ _` strip_assume_tac >>
+     simp[is_pseudo_def]) >>
   drule_all make_ssa_src_stage_observation >> strip_tac >>
   `gas_cut n vs s` by
     (irule gas_cut_execution_frame >> metis_tac[]) >>

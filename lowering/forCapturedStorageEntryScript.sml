@@ -1,6 +1,7 @@
 Theory forCapturedStorageEntry
 Ancestors
   forCapturedStorageLive forIterCondition bodyFullForStorageCapture bodyFullForArrayRound bodyFullAllocaFresh
+  bodyGhostSiteFragment[qualified,ignore_grammar]
   bodyFullGhostFrame bodyFullShared bodyMemoryDefs stmtSimProps
   bodyFullHashKeccakFixed exprSimCopy bodyPtrSignedConvertSourceFrame
   augAssignFullLoadFrame exprLoweringProps exprSimOperands loweringPosts loweringStateRelDefs
@@ -26,7 +27,8 @@ Theorem captured_storage_length_run[local]:
     key_taint (if tr then tn.t_trans else tn.t_stor) slot = {} /\
     (if tr then tload slot s else sload slot s) = n2w len) ==>
   ?t G1 tn1.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1)) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G1 t) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     eval_operand lvo t = SOME (n2w len) /\ op_taint tn1 lvo = {} /\ op_prov G1 lvo = NONE /\
@@ -49,7 +51,7 @@ Proof
   drule_then strip_assume_tac emitHelperPropsTheory.emitted_insts_emit_op >>
   `?out t G1 tn1. lvo = Var out /\
       t = (update_var out (n2w len) s with vs_inst_idx := SUC s.vs_inst_idx) /\
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1)) /\
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1)) /\
       t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
       ~t.vs_halted /\ eval_operand lvo t = SOME (n2w len) /\
       op_taint tn1 lvo = {} /\ op_prov G1 lvo = NONE /\
@@ -60,6 +62,21 @@ Proof
         FLOOKUP G1 x = FLOOKUP G x /\ op_taint tn1 (Var x) = op_taint tn (Var x))` by
     (drule_all for_storage_iterator_dynamic_length_run_uniform >>
      disch_then (qspecl_then [`explicit`,`PG`,`G`] ACCEPT_TAC)) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G1 t` by
+    (rewrite_tac[ghost_sites_placed_def] >> strip_tac >> rpt gen_tac >> disch_tac >>
+     Cases_on `x = out`
+     >- (qpat_assum `op_prov G1 lvo = NONE` mp_tac >>
+         qpat_assum `lvo = Var out` (fn th => simp[NoAsms,th,op_prov_def]) >>
+         qpat_assum `FLOOKUP G1 x = SOME (b,sz)` (fn th =>
+           qpat_assum `x = out` (fn eq => simp[NoAsms,REWRITE_RULE[eq] th]))) >>
+     qpat_assum `!y. y <> out ==> lookup_var y t = _ /\ _`
+       (drule_then strip_assume_tac) >>
+     qpat_assum `t = update_var _ _ _ with vs_inst_idx := _`
+       (fn th => simp[NoAsms,th,update_var_def]) >>
+     qpat_assum `!y b sz. FLOOKUP G y = SOME (b,sz) ==> _` irule >>
+     qexists `x` >>
+     qpat_assum `FLOOKUP G1 x = FLOOKUP G x` (pure_rewrite_tac o single o SYM) >>
+     first_assum ACCEPT_TAC) >>
   qexistsl [`t`,`G1`,`tn1`] >>
   simp[update_var_def, venom_state_component_equality, same_blocks_def, mk_inst_def] >>
   Cases_on `tr` >> fs[same_blocks_def]
@@ -106,7 +123,7 @@ Theorem captured_entry_control[local]:
   (case bd of Fixed _ => T | Dynamic _ =>
     ~not_fresh_at sd bad /\ ~not_fresh_at sd good /\ ALL_DISTINCT [idx;bad;good]) ==>
   ?t G tn.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (a,Ga,ta) [] (OK t,G,tn)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (a,Ga,ta) [] (OK t,G,tn)) /\
     t = jump_to cond (if (?k. bd = Dynamic k) then
       update_var good 1w (update_var bad 0w (update_var idx 0w (jump_to entry a)))
       else update_var idx 0w (jump_to entry a)) /\
@@ -167,8 +184,10 @@ Theorem for_captured_storage_initial_full_kept:
     eval_iterator cx (Array e) e0 =
       (INL (storage_dynarray_source (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))),vs),em) /\
     len = LENGTH vs /\ len <= bound_length bd /\
+    (contract_inv c.ce_modules exps ctx c cx /\ MEM func ctx.ctx_functions /\
+     ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G1 t) /\
     (!H. valid_horizon cx st0 H em.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
       ctor_immutable_kept lo [] c cx s tn t tn1 /\
       for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c,id,env,sty,loop_body)
         (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
@@ -250,7 +269,8 @@ Resume for_captured_storage_initial_full_kept[alloca]:
   `(ctx_has_dalloca ctx ==> allocas_below_fmp sl)` by
     (qpat_assum `stmt_state_rel H0 _ _ _ _ _ sl`
       (ACCEPT_TAC o MATCH_MP stmt_state_rel_allocas_below_fmp)) >>
-  drule_all (INST_TYPE [beta |-> alpha] alloc_buffer_origin_ptr_path_exact) >>
+  drule_all (INST_TYPE [beta |-> alpha] (REWRITE_RULE []
+      (Q.INST [`retaint` |-> `F`] alloc_buffer_origin_ptr_path_exact))) >>
   disch_then (qspecl_then [`tnL`,`explicit`,`PG`,`GL`]
     (qx_choosel_then [`q`,`dst`,`a`,`Ga`,`ta`] strip_assume_tac)) >>
   suspend "stage"
@@ -383,7 +403,7 @@ QED
 
 Resume for_captured_storage_initial_full_kept[run_control]:
   `?t G1 tn1.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (b,Gb,tb) [] (OK t,G1,tn1)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (b,Gb,tb) [] (OK t,G1,tn1)) /\
     t = jump_to cond (if (?k. bd = Dynamic k) then
       update_var good 1w (update_var bad 0w (update_var idx 0w (jump_to entry b)))
       else update_var idx 0w (jump_to entry b)) /\
@@ -414,6 +434,28 @@ Resume for_captured_storage_initial_full_kept[run_control]:
 QED
 
 Resume for_captured_storage_initial_full_kept[packet]:
+  `contract_inv c.ce_modules exps ctx c cx /\ MEM func ctx.ctx_functions /\
+   ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G1 t` by
+    (strip_tac >>
+     `ghost_sites_placed ctx GL sl` by
+       (qpat_assum `ghost_sites_placed ctx G s ==> _` (drule_then ACCEPT_TAC)) >>
+     `ghost_sites_placed ctx Ga a` by
+       (qpat_assum `ghost_sites_placed ctx GL sl ==> _` (drule_then ACCEPT_TAC)) >>
+     `ghost_sites_placed ctx Gb b` by
+       (qpat_assum `ghost_sites_placed ctx Ga a ==> _` (drule_then ACCEPT_TAC)) >>
+     `alloca_inv b` by
+       (qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel H _ _ _ _ _ b`
+         (qspec_then `H0` (drule_then
+           (ACCEPT_TAC o cj 2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca)))) >>
+     qpat_assum `!D. gas_origin_ptr_path _ _ (b,Gb,tb) [] (OK t,G1,tn1)`
+       (qspec_then `DF H0` (fn path =>
+         irule (REWRITE_RULE [AND_IMP_INTRO]
+           (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+             bodyGhostSiteFragmentTheory.ghost_sites_placed_path_at_body_opcode) path)))) >>
+     qpat_assum `contract_inv c.ce_modules exps ctx c cx` (irule_at Any) >>
+     qpat_assum `lookup_block b.vs_current_bb func.fn_blocks = SOME bb` (irule_at Any) >>
+     qpat_assum `get_instruction bb b.vs_inst_idx = SOME _` (irule_at Any) >>
+     simp[NoAsms,mk_inst_def] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qabbrev_tac `dyn = ?k. bd = Dynamic k` >>
   qabbrev_tac `writes = if dyn then {idx;bad;good} else {idx}` >>
   `!x. not_fresh_at sp x ==> x NOTIN writes` by
@@ -479,7 +521,7 @@ QED
 
 Resume for_captured_storage_initial_full_kept[assemble]:
   `!H. valid_horizon cx st0 H em.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1)` by
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1)` by
     (rpt strip_tac >> irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
      qexistsl [`Gb`,`b`,`tb`] >> reverse conj_tac >- simp[] >>
      irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
@@ -566,7 +608,7 @@ Resume for_captured_storage_initial_full_kept[entry_exterior]:
        (qexistsl [`c`,`em`,`s`] >>
         qpat_assum `!n b sz. local_region c em.scopes t n b sz <=> local_region c em.scopes s n b sz`
           (fn th => rewrite_tac[th]) >> first_assum ACCEPT_TAC) >>
-     qpat_assum `!H. valid_horizon cx st0 H em.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+     qpat_assum `!H. valid_horizon cx st0 H em.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
        (drule_then (mp_then Any mp_tac return_buf_allocas_path)) >>
      qpat_assum `return_buf_frame d c sa0 s` mp_tac >>
      qpat_assum `return_buf_sep d c em s` mp_tac >>
@@ -643,7 +685,7 @@ Resume for_captured_storage_initial_full_kept[initial_live]:
      qpat_assum `!name off sz. local_region c em.scopes b name off sz ==> _`
        (ACCEPT_TAC o REWRITE_RULE[loweringStateRelDefsTheory.regions_disjoint_def])) >>
   qexistsl [`vs`,`len`,`dst`,`t`,`G1`,`tn1`] >>
-  ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
+  ntac 4 (conj_tac >- first_assum ACCEPT_TAC) >>
   rpt gen_tac >> disch_tac >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (drule_then strip_assume_tac) >>
@@ -652,7 +694,7 @@ Resume for_captured_storage_initial_full_kept[initial_live]:
   qpat_assum `!H. valid_horizon _ _ H _ ==> ghost_inv_at _ _ _ _ _ _ _ _ t`
     (drule_then assume_tac) >>
   conj_tac >-
-    qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ (OK t,G1,tn1)`
+    qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ (OK t,G1,tn1)`
       (drule_then ACCEPT_TAC) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp t` by
@@ -734,7 +776,7 @@ Theorem for_captured_storage_initial_full:
       (INL (storage_dynarray_source (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))),vs),em) /\
     len = LENGTH vs /\ len <= bound_length bd /\
     (!H. valid_horizon cx st0 H em.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
       for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c,id,env,sty,loop_body)
         (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
         (lvo,idx,cond) (p,dst,nb,sd,

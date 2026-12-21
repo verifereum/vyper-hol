@@ -25,9 +25,9 @@ Theorem emit_scalar_binop_raw_endpoint_ptr:
     (!D lower ctx func.
       fn_has_code sa sb func /\ allocas_from lower s /\ ~ctx_has_dalloca ctx /\
       s.vs_current_bb = sa.cs_current_bb /\
-      (!fuel. ptr_safe_run D lower fuel ctx func PG H u
+      (!fuel. ptr_safe_run F D lower fuel ctx func PG H u
         (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-      !fuel. ptr_safe_run D lower fuel ctx func PG G tn
+      !fuel. ptr_safe_run F D lower fuel ctx func PG G tn
         (s with vs_inst_idx := LENGTH sa.cs_current_insts))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -73,9 +73,9 @@ Theorem emit_ptr_offset_raw_endpoint_ptr:
     (!D lower ctx func.
       fn_has_code sa sb func /\ allocas_from lower s /\ ~ctx_has_dalloca ctx /\
       s.vs_current_bb = sa.cs_current_bb /\
-      (!fuel. ptr_safe_run D lower fuel ctx func PG H u
+      (!fuel. ptr_safe_run F D lower fuel ctx func PG H u
         (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-      !fuel. ptr_safe_run D lower fuel ctx func PG G tn
+      !fuel. ptr_safe_run F D lower fuel ctx func PG G tn
         (s with vs_inst_idx := LENGTH sa.cs_current_insts))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>

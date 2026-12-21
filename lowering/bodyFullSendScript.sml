@@ -58,7 +58,8 @@ Theorem send_full_buffer_prefix[local]:
   sa.cs_next_id <= a.cs_next_id /\ wb_frame cenv es ee sa s0 s /\
   ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\ s0.vs_alloca_next <= s.vs_alloca_next ==>
   ?u G' tn' w.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G',tn')) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G',tn')) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' u) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
       stmt_state_rel H ctx func cenv cx ee u /\ storage_well_formed_on cx ee (FST H) /\
       ghost_inv_at (DF H) lo d cenv cx ee G' tn' u /\ stmt_state_rel H ctx func cenv cx es s0) /\
@@ -101,7 +102,7 @@ Theorem send_expr_sim_full:
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Call ann (Send has_gas) args dflt) es /\
     body_exprs_full_ok_mods mods exps cx args ==>
-    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Call ann (Send has_gas) args dflt) es
 Proof
   rpt gen_tac >> strip_tac >>
@@ -173,7 +174,7 @@ Resume send_expr_sim_full[word_args]:
      drule_all (CONV_RULE (DEPTH_CONV ETA_CONV) eval_expr_send_cases) >>
      strip_tac >> gvs[vyperStateTheory.bind_def]) >>
   qpat_x_assum `bind (eval_expr _ _) _ = _` (pure_rewrite_tac o single) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ (eval_exprs cx args) _ argsQ argsR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ (eval_exprs cx args) _ argsQ argsR` >>
   irule gas_outcome_full_mods_bind_all >> BETA_TAC >> rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
   >- (rpt strip_tac >> irule gas_exempt_cert_mods_bind_values >>
@@ -187,7 +188,7 @@ Resume send_expr_sim_full[word_args]:
   qexists `\H res ee G tn t. argsQ H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []` >>
   conj_tac >~ [`storage_trace_domain _ _ _`] >- suspend "tail_entry" >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ argsQ argsR` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ argsQ argsR` (irule_at Any) >>
   conj_tac >- simp[] >>
   rpt gen_tac >> Cases_on `res` >>
   simp[Abbr `argsR`,wb_args_exit_def,exprSimDefsTheory.halt_exit_def] >> metis_tac[]
@@ -195,7 +196,7 @@ QED
 
 Resume send_expr_sim_full[tail_entry]:
   qx_genl_tac [`marks`,`rr`,`mid`,`G1`,`tn1`,`t`] >> BETA_TAC >> strip_tac >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` kall_tac >>
   qpat_x_assum `Abbrev (argsR = _)` kall_tac >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
     fs[storage_trace_domain_def] >>
@@ -314,7 +315,7 @@ Theorem send_expr_vv_sim_full:
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Call ann (Send has_gas) args dflt) es /\
     body_exprs_full_ok_mods mods exps cx args ==>
-    expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Call ann (Send has_gas) args dflt) es
 Proof
   rpt gen_tac >> strip_tac >>
@@ -327,7 +328,7 @@ Proof
   >- (gen_tac >>
       Cases_on `compile_expr cenv ty (Call NoneT (Send has_gas) args dflt) sa` >>
       drule compile_expr_send_stack >> simp[])
-  >~ [`expr_sim_full _ _ _ _ _ _`]
+  >~ [`expr_sim_full F _ _ _ _ _ _`]
   >- (irule send_expr_sim_full >> metis_tac[])
   >~ [`eval_expr _ _ _ = (INL _,_)`]
   >- metis_tac[eval_expr_send_value] >>

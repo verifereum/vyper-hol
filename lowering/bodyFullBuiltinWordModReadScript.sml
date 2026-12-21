@@ -10,7 +10,7 @@ Ancestors
   bodyPtrDefs
 
 Theorem modular_bind_read:
-  expr_sim_full (DF,lo,d,ctx,shctx,PG,func,shfunc) cenv cx ty e es /\
+  expr_sim_full F (DF,lo,d,ctx,shctx,PG,func,shfunc) cenv cx ty e es /\
   expr_sim_full_hypotheses (DF,lo,d,ctx,shctx,PG,func,shfunc)
     cenv cx ty e es (st0,sa,sb,sha,shb,x,s,G0,tn0) /\
   (!v. storage_trace_frame (next v : evaluation_state -> (value + exception) # evaluation_state)) /\
@@ -23,14 +23,14 @@ Theorem modular_bind_read:
       expr_sim_full_post (DF,lo,d,ctx,func) cenv cx e (es,sa,sb,s,x,G0,tn0)
         H (INL v) ee G1 tn1 t) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shctx,ctx,func,PG)
         (s,G0,tn0) marks (OK t,G1,tn1)) /\
     ~t.vs_halted /\ ee.gas_obs = [] ==>
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shctx,ctx,func,PG)
       cenv.ce_modules cx st0 (next v) (ee,t,G1,tn1) Q
       (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shctx,ctx,func,PG)
     cenv.ce_modules cx st0 (bind (bind (eval_expr cx e) (read_result cx)) next)
     (es,s,G0,tn0) Q
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
@@ -50,7 +50,7 @@ Proof
         (qspec_then `H` mp_tac) >> simp[])
   >- (simp[expr_sim_full_post_def] >> rpt gen_tac >> strip_tac >> simp[])
   >- (rpt gen_tac >> Cases_on `res` >> simp[expr_exit_def]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _` mp_tac >>
   simp[expr_sim_full_def, expr_sim_full_hypotheses_def, expr_sim_full_code_def,
        expr_sim_full_post_def, expr_sim_full_endpoint_def, FUN_EQ_THM,
        AC CONJ_ASSOC CONJ_COMM] >>
@@ -101,7 +101,7 @@ Theorem modular_read_next_entry:
   (!K. valid_horizon cx st0 K ee.storage_trace ==>
     expr_sim_full_post (DF,lo,d,ctx,func) cenv cx e (es,sa,sm,s,x,G0,tn0)
       K (INL v) ee G1 tn1 t) /\
-  gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shctx,ctx,func,PG)
+  gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shctx,ctx,func,PG)
     (s,G0,tn0) marks (OK t,G1,tn1) /\
   (!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
   ~t.vs_halted /\ gas_admissible (bind (eval_expr cx next) (read_result cx)) expr_res_ok ee ==>
@@ -185,7 +185,8 @@ Theorem modular_post_suffix_fields:
     H (INL v) ee G1 tn1 t ==>
   (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
   t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
-  alloca_history func t /\ stmt_state_rel H ctx func cenv cx ee t /\
+  alloca_history func t /\ ghost_sites_placed ctx G1 t /\
+  stmt_state_rel H ctx func cenv cx ee t /\
   ghost_inv_at (DF H) lo d cenv cx ee G1 tn1 t
 Proof
   simp[expr_sim_full_post_def, expr_sim_full_endpoint_def, expr_post_def]

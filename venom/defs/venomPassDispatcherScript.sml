@@ -19,13 +19,18 @@ Ancestors
   assignElimDefs[qualified,ignore_grammar]
   branchOptDefs[qualified,ignore_grammar]
   cseDefs[qualified,ignore_grammar]
+  deadStoreElimRefDefs[qualified,ignore_grammar]
   fmpPruneDefs[qualified,ignore_grammar]
+  internalReturnCopyFwdDefs[qualified,ignore_grammar]
   livenessDefs[qualified,ignore_grammar]
   literalsCodesizeDefs[qualified,ignore_grammar]
+  loadElimDefs[qualified,ignore_grammar]
   mem2varDefs[qualified,ignore_grammar]
   mmTransformSupply[qualified,ignore_grammar]
   overflowElimDefs[qualified,ignore_grammar]
   phiTransform[qualified,ignore_grammar]
+  readonlyInvokeCopyFwdDefs[qualified,ignore_grammar]
+  readonlyMemoryArgsDefs[qualified,ignore_grammar]
   removeUnusedDefs[qualified,ignore_grammar]
   rtaDefs[qualified,ignore_grammar]
   sccpDefs[qualified,ignore_grammar]
@@ -406,6 +411,15 @@ Definition execute_configured_fn_pass_def:
         | VP_FmpPrune =>
             OPTION_MAP (\fn'. fn_pass_output fn' s)
               (fmpPruneDefs$fmp_prune_function fn)
+        | VP_InternalReturnCopyForwarding =>
+            SOME (fn_pass_output
+              (internalReturnCopyFwdDefs$ircf_transform_function
+                 (readonlyMemoryArgsDefs$icf_fn_meta_of unit.cu_context)
+                 unit.cu_context.ctx_functions
+                 (readonlyMemoryArgsDefs$readonly_mem_analyze unit.cu_context) fn) s)
+        | VP_LoadElimination =>
+            (case loadElimDefs$load_elim_function_supplied s fn of
+               (fn',s') => SOME (fn_pass_output fn' s'))
         | VP_Mem2Var =>
             OPTION_MAP (\(fn',s'). fn_pass_output fn' s')
               (mem2varDefs$m2v_transform_function_supply s fn)
@@ -413,6 +427,12 @@ Definition execute_configured_fn_pass_def:
             SOME (fn_pass_output (overflowElimDefs$overflow_elim_function fn) s)
         | VP_PhiElimination =>
             SOME (fn_pass_output (phiTransform$transform_function fn) s)
+        | VP_ReadonlyInvokeArgCopyForwarding =>
+            SOME (fn_pass_output
+              (readonlyInvokeCopyFwdDefs$ricf_transform_function
+                 (readonlyMemoryArgsDefs$icf_fn_meta_of unit.cu_context)
+                 unit.cu_context.ctx_functions
+                 (readonlyMemoryArgsDefs$readonly_mem_analyze unit.cu_context) fn) s)
         | VP_ReduceLiteralsCodesize =>
             SOME (fn_pass_output (literalsCodesizeDefs$lit_codesize_function fn) s)
         | VP_RemoveUnusedVariables =>
@@ -430,8 +450,41 @@ Definition execute_configured_fn_pass_def:
         else
           (case mmTransformSupply$transform_function_supply s fn of
              (fn',s') => SOME (fn_pass_output fn' s'))
-    | _ => NONE
+    | CFP_DeadStoreElimination space =>
+        if configured_fn_pass_wf pass then
+          SOME (fn_pass_output
+            (deadStoreElimRefDefs$dse_ref_function_space space fn) s)
+        else NONE
 End
+
+Theorem execute_configured_fn_pass_dead_store[simp]:
+  execute_configured_fn_pass rpolicy (CFP_DeadStoreElimination space) unit s fn =
+    if configured_fn_pass_wf (CFP_DeadStoreElimination space) then
+      SOME (fn_pass_output
+        (deadStoreElimRefDefs$dse_ref_function_space space fn) s)
+    else NONE
+Proof
+  simp[execute_configured_fn_pass_def]
+QED
+
+Theorem o2_fn_pass_dispatch_none:
+  EVERY (\pass.
+    execute_configured_fn_pass rpolicy pass unit s fn = NONE <=>
+      (pass = CFP_Simple VP_SCCP /\ sccpDefs$sccp_function fn = NONE) \/
+      (pass = CFP_Simple VP_Mem2Var /\
+        mem2varDefs$m2v_transform_function_supply s fn = NONE) \/
+      (pass = CFP_Simple VP_ConcretizeMemLoc /\
+        concretize_function_fuel_in_context (concretize_memloc_fuel fn)
+          unit.cu_context unit.cu_context.ctx_global_reserved fn = NONE) \/
+      (pass = CFP_Simple VP_FmpLowering /\
+        fmp_lower_function_with_restores unit.cu_context s fn = NONE) \/
+      (pass = CFP_Simple VP_FmpPrune /\ fmpPruneDefs$fmp_prune_function fn = NONE) \/
+      (pass = CFP_Simple VP_CFGNormalization /\ cfg_norm_function_supply s fn = NONE))
+    o2_fn_passes
+Proof
+  simp[o2_fn_passes_def, execute_configured_fn_pass_def, configured_fn_pass_wf_def,
+       AllCaseEqs(), pairTheory.FORALL_PROD]
+QED
 
 Theorem execute_configured_fn_pass_concretize[simp]:
   execute_configured_fn_pass rpolicy

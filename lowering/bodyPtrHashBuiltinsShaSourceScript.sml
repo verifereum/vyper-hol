@@ -7,7 +7,7 @@ Theorem hash_counted_exit_summary:
   (!tail. source (ee with gas_obs := tail) =
     (res,ef with gas_obs := tail)) /\ ef.gas_obs = [] /\
   (!H. valid_horizon cx st0 H ef.storage_trace ==>
-    gas_path_ptr (D H) 0 ctx fn PG G tn s n Gf tf rr /\
+    gas_path_ptr F (D H) 0 ctx fn PG G tn s n Gf tf rr /\
     exit_result rr /\ R H res ef (Gf,tf) rr) ==>
   gas_summary_ptr_at D (ctx,fn) PG cx st0 (REPLICATE n F) source (ee,s,G,tn) Q R
 Proof
@@ -66,7 +66,7 @@ Theorem hash_sha256_abort_summary:
   builtin_result cx ee.accounts ann Sha256 tys [v] = INL r /\
   ~(?outcome rest. s.vs_outcomes = outcome::rest /\ outcome.co_success) /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
-    gas_path_ptr (D H) 0 ctx fn PG G tn s 1 Gf tf (Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort) t)) ==>
+    gas_path_ptr F (D H) 0 ctx fn PG G tn s 1 Gf tf (Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort) t)) ==>
   gas_summary_ptr_at D (ctx,fn) PG cx st0 [F]
     (\es'. case builtin_result cx es'.accounts ann Sha256 tys [v] of
        INR exc => (INR exc,es')

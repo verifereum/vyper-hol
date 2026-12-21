@@ -11,8 +11,8 @@ Ancestors
 
 Theorem sha_bytes_prepare_frame_at:
   !D lo H ctx fn PG G tn s bb x sa len_op sl data_op sm b base cap n d cenv cx es.
-  emit_op MLOAD [Var x] sa = (len_op,sl) /\
-  emit_op ADD [Var x;Lit 32w] sl = (data_op,sm) /\ not_fresh_at sa x /\
+  emit_op ADD [Var x;Lit 32w] sa = (data_op,sl) /\
+  emit_op MLOAD [Var x] sl = (len_op,sm) /\ not_fresh_at sa x /\
   eval_operand (Var x) s = SOME (n2w b) /\
   FLOOKUP G x = SOME (base,cap) /\ base <= b /\ b+32+n <= base+cap /\
   b+32 < dimword (:256) /\ n < dimword (:256) /\ op_taint tn (Var x) = {} /\
@@ -27,8 +27,8 @@ Theorem sha_bytes_prepare_frame_at:
   (!p k. cenv.ce_return_pc = SOME (PtrVar (Var p) k) ==> not_fresh_at sa p) ==>
   ?t G1 tn1 p.
   run_inst_seq (emitted_insts sa sm) s = OK t /\
-  inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sm) s G1 tn1 /\
-  (!D'. gas_origin_ptr_path (D',lo,explicit,ctx,fn,PG) (s,G,tn) []
+  inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sm) s G1 tn1 /\
+  (!D'. gas_origin_ptr_path F (D',lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (t with vs_inst_idx := s.vs_inst_idx+2),G1,tn1)) /\
   (t with vs_vars := s.vs_vars) = s /\
   stmt_state_rel H ctx fn cenv cx es t /\
@@ -46,7 +46,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   `b < dimword (:256)` by decide_tac >>
   `!z. Var x = Var z ==> not_fresh_at sa z` by simp[] >>
-  drule_all hash_data_prefix_run >> strip_tac >>
+  drule_all (SIMP_RULE bool_ss [] (Q.SPEC `T` hash_data_prefix_run)) >> strip_tac >>
   `!i. b <= i /\ i < b+32 ==> i NOTIN tn.t_mem` by
     (rpt gen_tac >> strip_tac >>
      qpat_x_assum `!i. _ ==> i NOTIN tn.t_mem` irule >> decide_tac) >>
@@ -74,20 +74,24 @@ Proof
     (simp[ghost_kept_at_def] >> metis_tac[]) >>
   `stmt_state_rel H ctx fn cenv cx es t` by
     (irule hash_readonly_state_rel >> goal_assum drule >> simp[]) >>
-  `!D'. inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts sa sm) s G1 tn1` by
+  `!D'. inst_seq_ptr F D' lo ctx fn PG G tn (emitted_insts sa sm) s G1 tn1` by
     (gen_tac >>
-     `inst_seq_ptr D' 0 (ctx with ctx_functions := []) fn PG G tn
+     `inst_seq_ptr F D' 0 (ctx with ctx_functions := []) fn PG G tn
        (emitted_insts sa sm) s G1 tn1` by
-       (gvs[] >> irule hash_bytes_prepare_inst_seq >>
-        simp[ALL_DISTINCT, toString_inj] >>
-        qexistsl_tac [`b`, `n`] >> simp[] >> decide_tac) >>
-     `inst_seq_ptr D' 0 ctx fn PG G tn (emitted_insts sa sm) s G1 tn1` by
+       (rename1 `FLOOKUP G x = SOME (rootbase,cap)` >>
+        mp_tac (Q.SPECL [`D'`, `ctx with ctx_functions := []`, `fn`, `PG`,
+          `G`, `tn`, `s`, `sa.cs_next_id+1`, `sa.cs_next_id`, `x`,
+          `STRING #"%" (toString (sa.cs_next_var+1))`,
+          `STRING #"%" (toString sa.cs_next_var)`, `b`, `rootbase`, `cap`, `n`]
+          (SIMP_RULE bool_ss [] (Q.SPEC `T` hash_bytes_prepare_inst_seq))) >>
+        gvs[ALL_DISTINCT, toString_inj] >> decide_tac) >>
+     `inst_seq_ptr F D' 0 ctx fn PG G tn (emitted_insts sa sm) s G1 tn1` by
        (irule inst_seq_ptr_restore_ctx >>
         simp[mk_inst_def, is_terminator_def, is_alloca_op_def]) >>
      irule (Q.SPECL [`emitted_insts sa sm`, `D'`, `D'`, `lo`,
        `ctx`, `fn`, `PG`, `G`, `tn`, `s`, `G1`, `tn1`] inst_seq_ptr_zero_to_lo) >>
      fs[ghost_inv_at_def]) >>
-  `!D'. gas_origin_ptr_path (D',lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `!D'. gas_origin_ptr_path F (D',lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (t with vs_inst_idx := s.vs_inst_idx+2),G1,tn1)` by
     (gen_tac >>
      `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
@@ -101,15 +105,15 @@ Proof
          run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
        (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
         fs[EVERY_MEM] >> metis_tac[MEM_APPEND, MEM]) >>
-     `inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts sa sm) s G1 tn1` by simp[] >>
-     drule_all (Q.INST [`D` |-> `D'`, `lo` |-> `lo`]
+     `inst_seq_ptr F D' lo ctx fn PG G tn (emitted_insts sa sm) s G1 tn1` by simp[] >>
+     drule_all (Q.INST [`D` |-> `D'`, `lo` |-> `lo`, `retaint` |-> `F`]
        run_inst_seq_gas_origin_ptr_path) >>
      disch_then (qspec_then `explicit` mp_tac) >> simp[]) >>
   `not_fresh_at sm (STRING #"%" (toString sa.cs_next_var)) /\
    not_fresh_at sm (STRING #"%" (toString (sa.cs_next_var+1)))` by
     (qpat_x_assum `!z. len_op = Var z \/ data_op = Var z ==> _` mp_tac >>
      simp[] >> metis_tac[]) >>
-  qexistsl_tac [`t`, `G1`, `tn1`, `STRING #"%" (toString (sa.cs_next_var+1))`] >>
+  qexistsl_tac [`t`, `G1`, `tn1`, `STRING #"%" (toString sa.cs_next_var)`] >>
   simp[] >> conj_tac >-
     (simp[ptr_covers_def, op_taint_def, FLOOKUP_UPDATE, toString_inj] >>
      qexists_tac `n2w (b+32)` >> gvs[eval_operand_def] >> decide_tac) >>

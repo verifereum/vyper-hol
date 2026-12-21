@@ -10,7 +10,7 @@ Theorem if_selected_outcome_mods:
   mid.gas_obs = [] /\
   (!tail. bind (eval_expr cx e) (read_result cx) (es with gas_obs := gs ++ tail) =
        (INL (BoolV b), mid with gas_obs := tail)) /\
-  stmt_frag_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ cenv
+  stmt_frag_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ cenv
     (bodyPtrDefs$stmts_accesses cenv.ce_modules (if b then yes else no)) (stmts_env cenv lctx ty (if b then yes else no))
     (stmts_env (gas_shadow_env T cenv) lctx ty
        (if b then MAP gas_shadow_stmt yes else MAP gas_shadow_stmt no))
@@ -41,6 +41,7 @@ Theorem if_selected_outcome_mods:
   (!H. valid_horizon cx st0 H mid.storage_trace ==>
     expr_post_mods H ctx func cenv cx e es sa cond s0 mid (BoolV b) op t /\
     t.vs_current_bb = cond.cs_current_bb /\ t.vs_inst_idx = LENGTH cond.cs_current_insts /\
+    ghost_sites_placed ctx G1 t /\
     alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
     s0.vs_alloca_next <= t.vs_alloca_next /\
     ghost_inv_at_mods (DF H) lo d cenv cx mid G1 tn1 t /\
@@ -50,7 +51,7 @@ Theorem if_selected_outcome_mods:
   (~block_is_terminated last ==>
    emit_inst JMP [Label xl] [] last = ((),after) /\ fn_has_code last after func /\
    sb.cs_current_bb = xl /\ sb.cs_current_insts = []) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0
     (ignore_bind push_scope (finally (eval_stmts cx (if b then yes else no)) pop_scope))
     (mid,t,G1,tn1)
@@ -60,6 +61,7 @@ Theorem if_selected_outcome_mods:
        cenv_top_ext cenv cf ee.scopes /\ stmt_state_rel H ctx func cf cx ee v /\
        immutable_frame_mods func cf cx ee v /\ storage_well_formed_on cx ee (FST H) /\
        return_buf_frame d cf sb v /\ alloca_history func v /\ return_buf_sep d cf ee v /\
+       ghost_sites_placed ctx G v /\
        (ctx_has_dalloca ctx ==> allocas_below_fmp v) /\ s0.vs_alloca_next <= v.vs_alloca_next /\
        ghost_inv_at_mods (DF H) lo d cf cx ee G tn v /\
        (!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==> lookup_var x v = SOME w) /\
@@ -88,6 +90,7 @@ Proof
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
     expr_post_mods H ctx func cenv cx e es sa cond s0 mid (BoolV b) op t /\
     t.vs_current_bb = cond.cs_current_bb /\ t.vs_inst_idx = LENGTH cond.cs_current_insts /\
+    ghost_sites_placed ctx G1 t /\
     alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
     s0.vs_alloca_next <= t.vs_alloca_next /\
     ghost_inv_at_mods (DF H) lo d cenv cx mid G1 tn1 t /\
@@ -99,7 +102,7 @@ Proof
   irule gas_outcome_full_mods_zero_prefix >>
   qexistsl_tac [`G1`, `jump_to (if b then tl else el) t`, `tn1`] >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ (ignore_bind _ _) _ _ _`
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ (ignore_bind _ _) _ _ _`
     (mp_then Any irule gas_outcome_full_mods_zero_suffix_mono) >>
   conj_tac >-
     (rpt gen_tac >> BETA_TAC >> strip_tac >> conj_tac

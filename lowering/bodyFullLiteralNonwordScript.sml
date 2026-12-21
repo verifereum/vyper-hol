@@ -12,6 +12,8 @@ Ancestors
   exprSimPtrLiteralPayload venomInst venomExecSemantics exprSimMemDefs ptrDiscipline
   gasOutcomeInitialDomainMods[qualified] exprBodyPreProps
   gasOutcomeFullBindMods gasOutcomeFullMapMods
+  gasOriginGhostSitePlacement ghostSitePlacement literalBufferOpcodeShape
+  ctorCallFreeRules ctorCallFreeValues loweringShapeDefs
 
 Theorem literal_bytelike_full_static_frame:
   compile_bytelike_literal bs (LENGTH bs) sa = (buf,sb) /\
@@ -42,7 +44,7 @@ Theorem literal_buffer_full_vv:
   (!a mem. mem_word_at a mem = n2w (LENGTH bs) /\
     mem_bytes_at (a+32) (LENGTH bs) mem = bs ==> val_in_memory tv v a mem) /\
   32+32*word_size (LENGTH bs) < dimword (:256) ==>
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (Literal ann l) es
 Proof
   strip_tac >> rw[expr_vv_sim_full_def] >>
@@ -62,12 +64,12 @@ QED
 Resume literal_buffer_full_vv[posts]:
   qpat_assum `!H. valid_horizon _ _ H _ ==> _ /\ _ /\ _`
     (qspec_then `H` (fn th => mp_tac th >> impl_tac >- simp[] >> strip_tac)) >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (qspec_then `H` (fn th => mp_tac th >> impl_tac >- simp[] >> strip_tac)) >>
   `!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s0 /\
     storage_well_formed_on cx es (FST H) /\
-    inst_seq_ptr (DF H) lo ctx func PG G0 tn0 (emitted_insts sa sb) s0 G' tn'`
+    inst_seq_ptr F (DF H) lo ctx func PG G0 tn0 (emitted_insts sa sb) s0 G' tn'`
     by metis_tac[] >>
   drule_all (SPEC_ALL (SIMP_RULE (srw_ss() ++ ARITH_ss) []
     literal_bytelike_full_endpoint)) >>
@@ -83,6 +85,27 @@ Resume literal_buffer_full_vv[posts]:
   drule_all (SIMP_RULE (srw_ss() ++ ARITH_ss) []
     literal_bytelike_full_static_frame) >> strip_tac >>
   drule_all literal_bytelike_full_ghost_post >> strip_tac >>
+  `ghost_sites_placed ctx G' t` by
+    (drule_then strip_assume_tac literal_bytelike_counted_shape >>
+     drule_then assume_tac literal_bytelike_emitted_non_dalloca >>
+     `alloca_inv s0` by
+       (qpat_assum `stmt_state_rel H ctx func cenv cx es s0`
+          (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca)) >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (emitted_insts sa sb)` by
+       (`emitted_insts sa sb = state_inst_suffix (LENGTH (state_insts sa)) sb` by
+          fs[same_blocks_def, state_insts_def, all_blocks_def, emitted_insts_def,
+             state_inst_suffix_def, FLAT_APPEND, rich_listTheory.DROP_APPEND,
+             rich_listTheory.DROP_APPEND1] >>
+        pop_assum SUBST1_TAC >>
+        mp_tac (Q.INST [`allow_params` |-> `F`, `P` |-> `\opc. opc <> PARAM`,
+          `prefix_len` |-> `LENGTH (state_insts sa)`, `st` |-> `sa`,
+          `bs` |-> `bs`, `max_len` |-> `LENGTH bs`] opcode_every_bytelike_literal) >>
+        simp[state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL]) >>
+     irule inst_seq_ptr_ghost_sites_placed >>
+     qpat_assum `inst_seq_ptr F (DF H) lo ctx func PG G0 tn0 (emitted_insts sa sb) s0 G' tn'`
+       (irule_at Any) >>
+     asm_rewrite_tac[listTheory.EVERY_MEM] >>
+     fs[listTheory.EVERY_MEM] >> rpt strip_tac >> res_tac) >>
   `storage_well_formed_on cx (es with gas_obs := []) (FST H)` by
     (qpat_assum `storage_well_formed_on cx es (FST H)` mp_tac >>
      simp_tac (srw_ss()) [vyperStorageFootprintTheory.storage_well_formed_on_def] >>
@@ -144,7 +167,7 @@ Finalise literal_buffer_full_vv
 
 Theorem literal_nonword_vv_full:
   expr_body_pre_mods mods cenv cx env (Literal ann l) es /\ ~is_word_type ann ==>
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (Literal ann l) es
 Proof
   strip_tac >>
@@ -247,7 +270,7 @@ QED
 
 Theorem literal_nonword_value_full:
   expr_body_pre_mods mods cenv cx env (Literal ann l) es /\ ~is_word_type ann ==>
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (Literal ann l) es
 Proof
   strip_tac >>
@@ -280,13 +303,13 @@ Proof
 QED
 
 Resume literal_nonword_value_full[value]:
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ Q R` >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ Q R` >>
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cenv.ce_modules cx st0 (eval_expr cx (Literal ann l)) (es,s0,G0,tn0)
      (\H res ee G tn t. Q H res ee G tn t /\ res = INL (Value (evaluate_literal l))) R` by
     (irule gas_outcome_full_mods_post_source >> goal_assum (drule_at Any) >> simp[] >>
      rpt strip_tac >> first_x_assum (qspec_then `[]` mp_tac) >> simp[]) >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cenv.ce_modules cx st0 (bind (eval_expr cx (Literal ann l)) (read_result cx))
      (es,s0,G0,tn0)
      (\H raw ee G tn t. ?res.

@@ -243,18 +243,13 @@ caller's own code runs in between (below).
   the EVM's current accounts, transient storage and deletion queue, with
   empty frame-local logs. A successful root frame gives the next
   transaction's world. A failed root frame gives the starting world.
-- The nested case needs the caller's saved snapshot (the state the EVM
-  restores if the frame fails) to hold the accounts and transient storage
-  of the world the call started from, before any value transfer on entry.
-  Every real call satisfies this; at a root frame the condition is vacuous.
-- A nested frame that fails restores that snapshot, so the contract is
-  back in its starting world, still deployed. The frame's result does not
-  say whether a nested frame succeeded, and the definition does not need
-  to know.
-- Not covered: between two calls in one transaction the caller's own code
-  runs. That code cannot change this contract's code or storage except by
-  calling it (verifereum proves this in rely form), but composing that
-  with this theorem is not stated here.
+- The snapshot condition: for a call made by a contract (a nested frame),
+  the state the EVM saved to restore on failure holds the accounts and
+  transient storage of the world the call started in. The theorem needs it
+  because a failed call restores that saved state. For a call that starts
+  a transaction there is nothing to check.
+- Not covered: what the caller's own code does between two calls in one
+  transaction.
 
 <!-- dossier: thm-e2eModsDeployed-vyper_call_correct_deployed_mods -->
 

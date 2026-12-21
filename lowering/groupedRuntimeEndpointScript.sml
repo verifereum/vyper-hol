@@ -55,7 +55,7 @@ Theorem grouped_registered_body_endpoint:
   (!H:(bool # bytes32 # type_value) list # num list.
     stmt_state_rel H unit.cu_context fn ce cx es t /\
     ghost_inv_at (cx_dead H cx) 0 NONE ce cx es G tn t) /\
-  (!D. gas_origin_ptr_path
+  (!D. gas_origin_ptr_path F
     (D,0,gas_explicit_sites unit.cu_context shadow_unit.cu_context,unit.cu_context,fn,[])
     (s,FEMPTY,entry_taint) marks (OK t,G,tn)) ==>
   runtime_body_endpoint tops rpolicy unit am tx vs es mut nr args dflts body_ret body
@@ -72,12 +72,12 @@ Proof
   qpat_assum `set_external_package_target _ _ = _`
     (assume_tac o REWRITE_RULE [grouped_package_external_defaults]) >>
   qpat_assum `at_point _ _` (strip_assume_tac o REWRITE_RULE [at_point_def]) >>
-  `!D. ((!fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] G tn t) ==>
-    !fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn [] FEMPTY entry_taint s)` by
-    (gen_tac >> qpat_assum `!D. gas_origin_ptr_path (D,0,_,_,fn,[]) _ marks _`
+  `!D. ((!fuel. ptr_safe_run F D 0 fuel unit.cu_context fn [] G tn t) ==>
+    !fuel. ptr_safe_blocks F D 0 fuel unit.cu_context fn [] FEMPTY entry_taint s)` by
+    (gen_tac >> qpat_assum `!D. gas_origin_ptr_path F (D,0,_,_,fn,[]) _ marks _`
        (qspec_then `D` assume_tac) >>
      drule_all grouped_entry_origin_continuation >> simp[]) >>
-  qpat_assum `!D. gas_origin_ptr_path (D,0,_,_,fn,[]) _ marks _`
+  qpat_assum `!D. gas_origin_ptr_path F (D,0,_,_,fn,[]) _ marks _`
     (qspec_then `cx_dead ([],[]) (initial_evaluation_context am.sources am.layouts tx NONE)`
       assume_tac) >>
   drule_all grouped_entry_origin_continuation >> strip_tac >>
@@ -109,13 +109,13 @@ Proof
       first_assum ACCEPT_TAC) >>
   rpt gen_tac >> strip_tac >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >~ [`ptr_safe_blocks`]
-  >- (qpat_assum `!D. (!fuel. ptr_safe_run D 0 fuel _ _ [] _ _ _) ==>
-         !fuel. ptr_safe_blocks D 0 fuel _ _ [] _ _ _`
+  >~ [`ptr_safe_blocks F`]
+  >- (qpat_assum `!D. (!fuel. ptr_safe_run F D 0 fuel _ _ [] _ _ _) ==>
+         !fuel. ptr_safe_blocks F D 0 fuel _ _ [] _ _ _`
         (qspec_then `cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE)` ACCEPT_TAC)) >>
   qpat_assum `!H. stmt_state_rel H _ _ _ _ _ _ /\
     ghost_inv_at (cx_dead H _) 0 NONE _ _ _ _ _ _`
     (qspec_then `H` strip_assume_tac) >>
-  qpat_assum `!D. gas_origin_ptr_path (D,0,_,_,fn,[]) _ marks _`
+  qpat_assum `!D. gas_origin_ptr_path F (D,0,_,_,fn,[]) _ marks _`
     (qspec_then `cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE)` ACCEPT_TAC)
 QED

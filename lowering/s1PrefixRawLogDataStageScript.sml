@@ -38,7 +38,7 @@ Proof
 QED
 
 Theorem raw_log_data_at_entry_prefix[local]:
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx (expr_type data) data mid /\
   expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx (expr_type data) data mid /\
@@ -61,7 +61,7 @@ QED
 
 Theorem raw_log_data_stage_prefix:
   expr_body_pre cenv cx env data mid /\
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx (expr_type data) data mid /\
   expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx (expr_type data) data mid /\
@@ -78,6 +78,7 @@ Theorem raw_log_data_stage_prefix:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x) /\
   gas_admissible (bind (eval_expr cx data) (read_result cx)) expr_res_ok mid /\
+  ghost_sites_placed ctx G1 t /\
   return_buf_frame d cenv sm t /\ alloca_history func t /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp t /\
     !bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
@@ -127,7 +128,7 @@ Resume raw_log_data_stage_prefix[fixed]:
     (qx_choose_then `u` (qx_choose_then `Gu` (qx_choose_then `tnu` strip_assume_tac)))) >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
     fs[storage_trace_domain_def] >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ [] _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ [] _ /\ _`
     (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then strip_assume_tac)) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp u` by
     metis_tac[stmt_state_rel_allocas_below_fmp] >>

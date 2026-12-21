@@ -85,7 +85,7 @@ Theorem intcall_return_full_owned_kept:
        get_instruction bb t.vs_inst_idx = SOME inst /\
        decode_invoke inst = SOME (lbl,arg_ops) /\
        eval_operands arg_ops t = SOME argv ==>
-       gas_outcome_full_mods
+       gas_outcome_full_mods F
          (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, callee,
           MAP (op_prov G) arg_ops)
          mods cx st0 (intcall_callee_src_at cx src name mut nr ss)
@@ -97,7 +97,7 @@ Theorem intcall_return_full_owned_kept:
               sa.cs_next_id sm.cs_next_id t tn res ee gt r)) ==>
     (fn_has_code sa sm func /\
      fn_has_code shadow_sa shadow_sm shadow_func ==>
-     gas_outcome_full_mods
+     gas_outcome_full_mods F
        (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
        cenv.ce_modules cx st0 (intcall_rest_at cx src name mut nr ss prev rtv)
        (es1, t, G, tn)
@@ -112,6 +112,7 @@ Theorem intcall_return_full_owned_kept:
            ee tv vv t' /\
          t'.vs_current_bb = sm.cs_current_bb /\
          t'.vs_inst_idx = LENGTH sm.cs_current_insts /\
+         ghost_sites_placed ctx G t' /\
          alloca_history func t' /\
          (ctx_has_dalloca ctx ==> allocas_below_fmp t') /\
          s0.vs_alloca_next <= t'.vs_alloca_next /\
@@ -159,7 +160,7 @@ Theorem intcall_return_full_owned_kept:
        gas_admissible
          (bind (intcall_rest_at cx src name mut nr ss prev rtv) (read_result cx))
          expr_res_ok es1 ==>
-       gas_outcome_full_mods
+       gas_outcome_full_mods F
          (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
          cenv.ce_modules cx st0
          (bind (intcall_rest_at cx src name mut nr ss prev rtv) (read_result cx))
@@ -174,6 +175,7 @@ Theorem intcall_return_full_owned_kept:
              (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt)) v op t' /\
            t'.vs_current_bb = sb.cs_current_bb /\
            t'.vs_inst_idx = LENGTH sb.cs_current_insts /\
+           ghost_sites_placed ctx G t' /\
            alloca_history func t' /\
            (ctx_has_dalloca ctx ==> allocas_below_fmp t') /\
            s0.vs_alloca_next <= t'.vs_alloca_next /\
@@ -258,10 +260,10 @@ Proof
         (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] bodyPtrDefsTheory.ctor_immutable_kept_extend_frame)) >>
       simp[]) >>
   strip_tac >>
-  qpat_assum `fn_has_code sa sm func /\ _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _`
+  qpat_assum `fn_has_code sa sm func /\ _ ==> gas_outcome_full_mods F _ _ _ _ _ _ _ _`
     (drule_all_then assume_tac) >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ (intcall_rest_at _ _ _ _ _ _ _ _) _ _ _`
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ (intcall_rest_at _ _ _ _ _ _ _ _) _ _ _`
     (irule_at Any) >>
   simp[] >> rpt strip_tac >> asm_rewrite_tac [] >>
   qexists_tac `tv` >> simp[]
@@ -316,7 +318,7 @@ Theorem intcall_return_full_owned:
        get_instruction bb t.vs_inst_idx = SOME inst /\
        decode_invoke inst = SOME (lbl,arg_ops) /\
        eval_operands arg_ops t = SOME argv ==>
-       gas_outcome_full_mods
+       gas_outcome_full_mods F
          (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, callee,
           MAP (op_prov G) arg_ops)
          mods cx st0 (intcall_callee_src_at cx src name mut nr ss)
@@ -328,7 +330,7 @@ Theorem intcall_return_full_owned:
               sa.cs_next_id sm.cs_next_id t tn res ee gt r)) ==>
     (fn_has_code sa sm func /\
      fn_has_code shadow_sa shadow_sm shadow_func ==>
-     gas_outcome_full_mods
+     gas_outcome_full_mods F
        (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
        cenv.ce_modules cx st0 (intcall_rest_at cx src name mut nr ss prev rtv)
        (es1, t, G, tn)
@@ -340,6 +342,7 @@ Theorem intcall_return_full_owned:
            ee tv vv t' /\
          t'.vs_current_bb = sm.cs_current_bb /\
          t'.vs_inst_idx = LENGTH sm.cs_current_insts /\
+         ghost_sites_placed ctx G t' /\
          alloca_history func t' /\
          (ctx_has_dalloca ctx ==> allocas_below_fmp t') /\
          s0.vs_alloca_next <= t'.vs_alloca_next /\
@@ -387,7 +390,7 @@ Theorem intcall_return_full_owned:
        gas_admissible
          (bind (intcall_rest_at cx src name mut nr ss prev rtv) (read_result cx))
          expr_res_ok es1 ==>
-       gas_outcome_full_mods
+       gas_outcome_full_mods F
          (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
          cenv.ce_modules cx st0
          (bind (intcall_rest_at cx src name mut nr ss prev rtv) (read_result cx))
@@ -399,6 +402,7 @@ Theorem intcall_return_full_owned:
              (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt)) v op t' /\
            t'.vs_current_bb = sb.cs_current_bb /\
            t'.vs_inst_idx = LENGTH sb.cs_current_insts /\
+           ghost_sites_placed ctx G t' /\
            alloca_history func t' /\
            (ctx_has_dalloca ctx ==> allocas_below_fmp t') /\
            s0.vs_alloca_next <= t'.vs_alloca_next /\
@@ -419,7 +423,7 @@ Proof
   conj_tac
   >- (strip_tac >>
       irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
-      qpat_assum `_ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _`
+      qpat_assum `_ ==> gas_outcome_full_mods F _ _ _ _ _ _ _ _`
         (drule_all_then (irule_at Any)) >>
       simp[]) >>
   rpt gen_tac >> strip_tac >>
@@ -477,7 +481,7 @@ Theorem intcall_return_full:
        get_instruction bb t.vs_inst_idx = SOME inst /\
        decode_invoke inst = SOME (lbl,arg_ops) /\
        eval_operands arg_ops t = SOME argv ==>
-       gas_outcome_full_mods
+       gas_outcome_full_mods F
          (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, callee,
           MAP (op_prov G) arg_ops)
          mods cx st0 (intcall_callee_src_at cx src name mut nr ss)
@@ -489,7 +493,7 @@ Theorem intcall_return_full:
               sa.cs_next_id sm.cs_next_id t tn res ee gt r)) ==>
     (fn_has_code sa sm func /\
      fn_has_code shadow_sa shadow_sm shadow_func ==>
-     gas_outcome_full_mods
+     gas_outcome_full_mods F
        (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
        cenv.ce_modules cx st0 (intcall_rest_at cx src name mut nr ss prev rtv)
        (es1, t, G, tn)
@@ -501,6 +505,7 @@ Theorem intcall_return_full:
            ee tv vv t' /\
          t'.vs_current_bb = sm.cs_current_bb /\
          t'.vs_inst_idx = LENGTH sm.cs_current_insts /\
+         ghost_sites_placed ctx G t' /\
          alloca_history func t' /\
          (ctx_has_dalloca ctx ==> allocas_below_fmp t') /\
          s0.vs_alloca_next <= t'.vs_alloca_next /\
@@ -539,7 +544,7 @@ Theorem intcall_return_full:
        gas_admissible
          (bind (intcall_rest_at cx src name mut nr ss prev rtv) (read_result cx))
          expr_res_ok es1 ==>
-       gas_outcome_full_mods
+       gas_outcome_full_mods F
          (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
          cenv.ce_modules cx st0
          (bind (intcall_rest_at cx src name mut nr ss prev rtv) (read_result cx))
@@ -551,6 +556,7 @@ Theorem intcall_return_full:
              (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt)) v op t' /\
            t'.vs_current_bb = sb.cs_current_bb /\
            t'.vs_inst_idx = LENGTH sb.cs_current_insts /\
+           ghost_sites_placed ctx G t' /\
            alloca_history func t' /\
            (ctx_has_dalloca ctx ==> allocas_below_fmp t') /\
            s0.vs_alloca_next <= t'.vs_alloca_next /\
@@ -569,7 +575,7 @@ Proof
   disch_then (strip_assume_tac o Q.SPEC `PG` o MATCH_MP intcall_return_full_owned) >>
   conj_tac >-
     (strip_tac >>
-     qpat_assum `_ ==> gasOutcomeFullMods$gas_outcome_full_mods _ _ _ _ _ _ _ _`
+     qpat_assum `_ ==> gasOutcomeFullMods$gas_outcome_full_mods F _ _ _ _ _ _ _ _`
        drule_all >>
      disch_then (fn outcome =>
        irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>

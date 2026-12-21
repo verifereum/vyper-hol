@@ -5,11 +5,13 @@ Ancestors
   vyperStorageFootprint bodyFullHashKeccakFixed vyperState venomState
   bodyPtrDefs exprSimProps fragExec compileEnv vyperAST list
   exprLoweringProps loweringStateRelDefs loweringPosts
+  gasOriginGhostSitePlacement[qualified] bodyPtrBopInLiteralRun[qualified]
+  ghostSitePlacement[qualified]
 
 Theorem gas_outcome_full_mods_halt_room:
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0 source
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0 source
     (es,s,G,tn) Q R ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0 source
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0 source
     (es,s,G,tn) Q
     (\H res ee gt r. R H res ee gt r /\
       (ctx_has_dalloca ctx ==> !h. r = Halt h ==> allocas_below_fmp h))
@@ -43,7 +45,7 @@ Theorem bop_in_literal_continuation_full_exit_mods:
   sa.cs_next_var <= sm.cs_next_var /\ local_ptrs_reserved cenv sa /\
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
-  alloca_history func s /\ s0.vs_alloca_next <= s.vs_alloca_next /\
+  alloca_history func s /\ ghost_sites_placed ctx G s /\ s0.vs_alloca_next <= s.vs_alloca_next /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
     stmt_state_rel H ctx func cenv cx (ee with gas_obs := []) s /\
     storage_well_formed_on cx (ee with gas_obs := []) (FST H) /\
@@ -56,7 +58,7 @@ Theorem bop_in_literal_continuation_full_exit_mods:
       (expr_accesses cenv.ce_modules
         (Builtin (BaseT BoolT) (Bop bop) [e1; Builtin a (MakeArray t n) elems]))
       cenv cx s0 tn0 s tn) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (return (BoolV (if bop = In then MEM v vs else ~MEM v vs))) (ee,s,G,tn)
     (\H res ee G tn z. ?v. res = INL v /\
       expr_post H ctx func cenv cx
@@ -65,7 +67,7 @@ Theorem bop_in_literal_continuation_full_exit_mods:
       expr_store_bound cx (BaseT BoolT) v op z /\
       z.vs_current_bb = sb.cs_current_bb /\ z.vs_inst_idx = LENGTH sb.cs_current_insts /\
       alloca_history func z /\ (ctx_has_dalloca ctx ==> allocas_below_fmp z) /\
-      s0.vs_alloca_next <= z.vs_alloca_next /\
+      ghost_sites_placed ctx G z /\ s0.vs_alloca_next <= z.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn z /\
       ptr_val_ok cx (BaseT BoolT) v op G tn z /\
       (~is_word_type (BaseT BoolT) ==>
@@ -93,6 +95,31 @@ Proof
      simp[Abbr `z`, lookup_var_def]) >>
   `eval_operand op z = SOME (bool_to_word (if bop = In then MEM v vs else ~MEM v vs))` by
     simp[Abbr `z`, eval_operand_def, lookup_var_def] >>
+  `ghost_sites_placed ctx G' z` by
+    (`EVERY (\i. MEM i.inst_opcode [EQ; OR; AND; ISZERO]) (emitted_insts sm sb)` by
+       (Cases_on `bop = In` >> gvs[] >>
+        (drule bodyPtrBopInLiteralRunTheory.literal_in_code_shape ORELSE
+         drule bodyPtrBopInLiteralRunTheory.literal_notin_code_shape) >>
+        simp[listTheory.EVERY_MEM]) >>
+     simp[Abbr `z`, ghostSitePlacementTheory.ghost_sites_placed_inst_idx] >>
+     irule gasOriginGhostSitePlacementTheory.inst_seq_ptr_ghost_sites_placed >>
+     qpat_assum `run_inst_seq _ s = OK u` (irule_at Any) >>
+     qpat_assum `!D. inst_seq_ptr F D 0 ctx func PG G tn _ s G' tn'`
+       (qspec_then `ARB` (irule_at Any)) >>
+     simp[] >>
+     simp[NoAsms, listTheory.EVERY_MEM] >>
+     conj_tac >-
+       (qx_gen_tac `i` >> disch_tac >>
+        qpat_assum `EVERY _ (emitted_insts sm sb)`
+          (drule_then (strip_assume_tac o SIMP_RULE (srw_ss()) []) o
+           REWRITE_RULE [listTheory.EVERY_MEM]) >>
+        qpat_assum `i.inst_opcode = _`
+          (fn eq => simp[NoAsms, eq, venomInstTheory.is_terminator_def])) >>
+     disj2_tac >> qx_gen_tac `i` >> disch_tac >>
+     qpat_assum `EVERY _ (emitted_insts sm sb)`
+       (drule_then (strip_assume_tac o SIMP_RULE (srw_ss()) []) o
+           REWRITE_RULE [listTheory.EVERY_MEM]) >>
+     qpat_assum `i.inst_opcode = _` (fn eq => simp[NoAsms, eq])) >>
   irule gas_outcome_full_mods_pure >> reverse conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`G'`,`ee`,`INL (BoolV (if bop = In then MEM v vs else ~MEM v vs))`,
     `z`,`tn'`] >>
@@ -115,7 +142,7 @@ Proof
    z.vs_current_bb = sb.cs_current_bb /\ z.vs_inst_idx = LENGTH sb.cs_current_insts /\
    alloca_history func z /\ s0.vs_alloca_next <= z.vs_alloca_next` by
     (irule bop_in_literal_suffix_post >> metis_tac[]) >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,G',tn')` by
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,G',tn')` by
     (qpat_assum `z = u with vs_inst_idx := s.vs_inst_idx + _`
        (fn th => once_rewrite_tac[th]) >>
      irule bop_in_literal_origin_uniform >>

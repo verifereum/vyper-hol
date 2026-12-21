@@ -17,7 +17,7 @@ End
 
 Theorem ptr_frame_stack_edges:
   !vs ctx stk PG G tn fn inst s.
-  frame_reachable vs ctx stk PG G tn fn inst s ==>
+  frame_reachable F vs ctx stk PG G tn fn inst s ==>
   ptr_stack_edges fn stk
 Proof
   ho_match_mp_tac frame_reachable_ind >>
@@ -171,7 +171,7 @@ Theorem ptr_frame_descendant_mems_static:
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   n < LENGTH stk /\ k <= n /\
   EL k ((fn,s) :: MAP (\f. (f.cf_fn,f.cf_state)) stk) = (owner,os) /\
   FLOOKUP os.vs_allocas aid = SOME (b,sz) ==>
@@ -208,7 +208,7 @@ Theorem ptr_frame_descendant_mems:
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   o1_ctx_shape C /\ o1_run_state_ok vs /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   n < LENGTH stk /\ k <= n /\
   EL k ((fn,s) :: MAP (\f. (f.cf_fn,f.cf_state)) stk) = (owner,os) /\
   FLOOKUP os.vs_allocas aid = SOME (b,sz) ==>
@@ -239,7 +239,7 @@ Theorem ptr_frame_descendant_demand_static:
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   n < LENGTH stk /\ k <= n /\
   EL k ((fn,s) :: MAP (\f. (f.cf_fn,f.cf_state)) stk) = (owner,os) /\
   FLOOKUP os.vs_allocas aid = SOME (b,sz) /\
@@ -260,7 +260,7 @@ Theorem ptr_frame_descendant_demand:
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   o1_ctx_shape C /\ o1_run_state_ok vs /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   n < LENGTH stk /\ k <= n /\
   EL k ((fn,s) :: MAP (\f. (f.cf_fn,f.cf_state)) stk) = (owner,os) /\
   FLOOKUP os.vs_allocas aid = SOME (b,sz) /\
@@ -280,7 +280,7 @@ Theorem ptr_frame_descendant_import_static:
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   n < LENGTH stk /\ k <= n /\
   EL k ((fn,s) :: MAP (\f. (f.cf_fn,f.cf_state)) stk) = (owner,os) /\
   FLOOKUP os.vs_allocas aid = SOME (b,sz) /\
@@ -301,7 +301,7 @@ Theorem ptr_frame_descendant_import:
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   o1_ctx_shape C /\ o1_run_state_ok vs /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   n < LENGTH stk /\ k <= n /\
   EL k ((fn,s) :: MAP (\f. (f.cf_fn,f.cf_state)) stk) = (owner,os) /\
   FLOOKUP os.vs_allocas aid = SOME (b,sz) /\

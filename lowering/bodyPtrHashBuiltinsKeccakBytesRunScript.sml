@@ -4,6 +4,7 @@ Ancestors wordLoadStorePtr bodyPtrHashBuiltinsKeccakShape bodyPtrHashBuiltinsKec
   typedCopyPtr typedCopyLoopHeaderPtr bodyPtrDefs fragGasSeqPtr
   ghostPcTransportPtr instIdxIndep ptrDiscipline venomState venomInst
   venomExecSemantics words finite_map pred_set contextCodegenRel codegenRel valueEncodingProps exprSimHash
+  exprPtrUnwrapFrames[qualified,ignore_grammar]
 
 Theorem hash_mload_ghost:
   !PG G tn s id src out a v.
@@ -47,79 +48,82 @@ Proof
 QED
 
 Theorem hash_keccak_bytes_triple:
-  !D ctx fn PG G tn s il ia ih x l p h b base cap n.
-    ALL_DISTINCT [x;l;p;h] /\
+  !D ctx fn PG G tn s ia il ih x p l h b base cap n.
+    ALL_DISTINCT [x;p;l;h] /\
     eval_operand (Var x) s = SOME (n2w b) /\
     FLOOKUP G x = SOME (base,cap) /\ base <= b /\ b+32+n <= base+cap /\
     b+32 < dimword (:256) /\ n < dimword (:256) /\
     op_taint tn (Var x) = {} /\
     (!i. b <= i /\ i < b+32+n ==> i NOTIN tn.t_mem) /\
     mem_word_at b s.vs_memory = n2w n /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-    inst_seq_ptr D 0 ctx fn PG G tn
-      [mk_inst il MLOAD [Var x] [l];
-       mk_inst ia ADD [Var x;Lit 32w] [p];
+    inst_seq_ptr F D 0 ctx fn PG G tn
+      [mk_inst ia ADD [Var x;Lit 32w] [p];
+       mk_inst il MLOAD [Var x] [l];
        mk_inst ih SHA3 [Var p;Var l] [h]] s
-      (DRESTRICT (DRESTRICT G (COMPL {l}) |+ (p,(base,cap))) (COMPL {h}))
-      (tn with t_var := tn.t_var |+ (l,{}) |+ (p,{}) |+ (h,{}))
+      (DRESTRICT (DRESTRICT (G |+ (p,(base,cap))) (COMPL {l})) (COMPL {h}))
+      (tn with t_var := tn.t_var |+ (p,{}) |+ (l,{}) |+ (h,{}))
 Proof
   rpt gen_tac >> strip_tac >>
   `b < dimword (:256)` by decide_tac >>
-  `w2n (n2w b:bytes32) = b` by simp[] >>
-  `ptr_covers G tn x s 32` by
-    (simp[ptr_covers_def] >> qexists_tac `n2w b` >>
-     fs[eval_operand_def] >> decide_tac) >>
-  `!i. b <= i /\ i < b+32 ==> i NOTIN tn.t_mem` by
-    (rpt gen_tac >> strip_tac >>
-     qpat_x_assum `!i. _ ==> i NOTIN tn.t_mem` irule >> decide_tac) >>
-  `mload b s = n2w n` by fs[mem_word_at_eq_mload] >>
-  `step_inst_base (mk_inst il MLOAD [Var x] [l]) s = OK (update_var l (n2w n) s)` by
-    (pure_once_rewrite_tac[step_inst_base_def] >>
-     simp[mk_inst_def, exec_read1_def]) >>
-  simp[Once inst_seq_ptr_def] >>
-  conj_tac >- (irule ptr_inst_ok_mload >> simp[]) >>
-  simp[hash_mload_ghost] >>
-  qabbrev_tac `s1 = update_var l (n2w n) s with vs_inst_idx := SUC s.vs_inst_idx` >>
-  qabbrev_tac `G1 = DRESTRICT G (COMPL {l})` >>
-  qabbrev_tac `tn1 = tn with t_var := tn.t_var |+ (l,{})` >>
-  suspend "add"
-QED
-
-Resume hash_keccak_bytes_triple[add]:
-  `ctx_has_dalloca ctx ==> allocas_below_fmp s1` by
-    (qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s` mp_tac >>
-     simp[NoAsms, Abbr `s1`, allocas_below_fmp_def, update_var_def] >> metis_tac[]) >>
-  `step_prov PG G (mk_inst il MLOAD [Var x] [l]) (update_var l (n2w n) s) = G1` by
-    simp[Abbr `G1`, step_prov_def, set_prov_def, out_prov_def, mk_inst_def] >>
-  rename1 `FLOOKUP G x = SOME (rootbase,cap)` >>
-  `eval_operand (Var x) s1 = SOME (n2w b) /\
-   eval_operand (Var l) s1 = SOME (n2w n) /\
-   FLOOKUP G1 x = SOME (rootbase,cap) /\ op_taint tn1 (Var x) = {}` by
-    gvs[Abbr `s1`, Abbr `G1`, Abbr `tn1`, listTheory.ALL_DISTINCT,
-      eval_operand_def, lookup_var_def, update_var_def, op_taint_def,
-      FLOOKUP_UPDATE, FLOOKUP_DRESTRICT] >>
-  `step_inst_base (mk_inst ia ADD [Var x;Lit 32w] [p]) s1 =
-    OK (update_var p (n2w b + 32w) s1)` by
-    (pure_once_rewrite_tac[step_inst_base_def] >> simp[mk_inst_def, exec_pure2_def, eval_operand_def]) >>
+  `step_inst_base (mk_inst ia ADD [Var x;Lit 32w] [p]) s =
+    OK (update_var p (n2w b+32w) s)` by
+    simp[step_inst_base_opcode_eqs, mk_inst_def, exec_pure2_def, eval_operand_def] >>
   simp[Once inst_seq_ptr_def] >>
   conj_tac >- (irule ptr_inst_ok_copy_len_binop >> simp[op_taint_def]) >>
+  rename1 `FLOOKUP G x = SOME (rootbase,cap)` >>
+  `step_prov PG G (mk_inst ia ADD [Var x;Lit 32w] [p])
+     (update_var p (n2w b+32w) s) = G |+ (p,(rootbase,cap))` by
+    (irule (cj 1 hash_add_ghost) >> simp[]) >>
+  simp[hash_add_ghost] >>
+  qabbrev_tac `s1 = update_var p (n2w b+32w) s with vs_inst_idx := SUC s.vs_inst_idx` >>
+  qabbrev_tac `G1 = G |+ (p,(rootbase,cap))` >>
+  qabbrev_tac `tn1 = tn with t_var := tn.t_var |+ (p,{})` >>
+  suspend "load"
+QED
+
+Resume hash_keccak_bytes_triple[load]:
+  `ctx_has_dalloca ctx ==> allocas_below_fmp s1` by
+    simp[Abbr `s1`, exprPtrUnwrapFramesTheory.copy_allocas_inst_idx,
+         exprPtrUnwrapFramesTheory.copy_allocas_update] >>
+  rename1 `FLOOKUP G x = SOME (rootbase,cap)` >>
+  `eval_operand (Var x) s1 = SOME (n2w b) /\
+   FLOOKUP G1 x = SOME (rootbase,cap) /\ op_taint tn1 (Var x) = {} /\
+   mem_word_at b s1.vs_memory = n2w n` by
+    gvs[Abbr `s1`, Abbr `G1`, Abbr `tn1`, listTheory.ALL_DISTINCT,
+      eval_operand_def, lookup_var_def, update_var_def, op_taint_def, FLOOKUP_UPDATE] >>
+  `ptr_covers G1 tn1 x s1 32` by
+    (simp[ptr_covers_def] >> qexists_tac `n2w b` >>
+     fs[eval_operand_def] >> decide_tac) >>
+  `!i. b <= i /\ i < b+32 ==> i NOTIN tn1.t_mem` by
+    (simp[Abbr `tn1`] >> rpt gen_tac >> strip_tac >>
+     qpat_x_assum `!i. _ ==> i NOTIN tn.t_mem` irule >> decide_tac) >>
+  `mload b s1 = n2w n` by fs[mem_word_at_eq_mload] >>
+  `step_inst_base (mk_inst il MLOAD [Var x] [l]) s1 =
+    OK (update_var l (n2w n) s1)` by
+    simp[step_inst_base_opcode_eqs, mk_inst_def, exec_read1_def] >>
+  simp[Once inst_seq_ptr_def] >>
+  conj_tac >- (irule ptr_inst_ok_mload >> simp[]) >>
+  `step_prov PG G1 (mk_inst il MLOAD [Var x] [l])
+    (update_var l (n2w n) s1) = DRESTRICT G1 (COMPL {l})` by
+    simp[step_prov_def, set_prov_def, out_prov_def, mk_inst_def] >>
+  simp[hash_mload_ghost] >>
+  qabbrev_tac `s2 = update_var l (n2w n) s1 with vs_inst_idx := SUC s1.vs_inst_idx` >>
+  qabbrev_tac `G2 = DRESTRICT G1 (COMPL {l})` >>
+  qabbrev_tac `tn2 = tn1 with t_var := tn1.t_var |+ (l,{})` >>
   suspend "sha"
 QED
 
 Resume hash_keccak_bytes_triple[sha]:
-  simp[hash_add_ghost] >>
-  qabbrev_tac `s2 = update_var p (n2w b+32w) s1 with vs_inst_idx := SUC s1.vs_inst_idx` >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s2` by
-    (qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s1` mp_tac >>
-     simp[NoAsms, Abbr `s2`, allocas_below_fmp_def, update_var_def] >> metis_tac[]) >>
-  qabbrev_tac `G2 = G1 |+ (p,(rootbase,cap))` >>
-  qabbrev_tac `tn2 = tn1 with t_var := tn1.t_var |+ (p,{})` >>
+    simp[Abbr `s2`, exprPtrUnwrapFramesTheory.copy_allocas_inst_idx,
+         exprPtrUnwrapFramesTheory.copy_allocas_update] >>
   `eval_operand (Var p) s2 = SOME (n2w (b+32)) /\
    eval_operand (Var l) s2 = SOME (n2w n) /\
    FLOOKUP G2 p = SOME (rootbase,cap) /\
    op_taint tn2 (Var p) = {} /\ op_taint tn2 (Var l) = {}` by
-    gvs[Abbr `s2`, Abbr `G2`, Abbr `tn2`, Abbr `tn1`,
+    gvs[Abbr `s2`, Abbr `s1`, Abbr `G2`, Abbr `G1`, Abbr `tn2`, Abbr `tn1`,
       listTheory.ALL_DISTINCT, eval_operand_def, lookup_var_def,
-      update_var_def, op_taint_def, FLOOKUP_UPDATE, word_add_n2w] >>
+      update_var_def, op_taint_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT, word_add_n2w] >>
   `!i. b+32 <= i /\ i < b+32+n ==> i NOTIN tn2.t_mem` by
     (simp[Abbr `tn2`, Abbr `tn1`] >> rpt gen_tac >> strip_tac >>
      qpat_x_assum `!i. b <= i /\ i < b+32+n ==> _` irule >> decide_tac) >>
@@ -128,20 +132,10 @@ Resume hash_keccak_bytes_triple[sha]:
       (Keccak_256_w64 (mem_bytes_at (b+32) n s2.vs_memory))) s2)` by
     (irule step_SHA3_bytes >> simp[]) >>
   simp[Once inst_seq_ptr_def] >>
-  conj_tac >- suspend "check" >>
+  conj_tac >- (irule hash_sha3_inst_ok >> simp[] >>
+    qexistsl_tac [`rootbase`, `cap`] >> simp[] >> decide_tac) >>
   simp[inst_seq_ptr_def, hash_sha3_ghost,
-    Abbr `G2`, Abbr `G1`, Abbr `tn2`, Abbr `tn1`, listTheory.ALL_DISTINCT] >>
-  simp[hash_add_ghost, FLOOKUP_DRESTRICT] >>
-  gvs[listTheory.ALL_DISTINCT] >>
-  simp[step_prov_def, set_prov_def, out_prov_def, first_prov_def,
-    op_prov_def, mk_inst_def, FLOOKUP_DRESTRICT]
-QED
-
-Resume hash_keccak_bytes_triple[check]:
-  irule hash_sha3_inst_ok >> simp[] >>
-  qexistsl_tac [`rootbase`, `cap`] >>
-  simp[step_prov_def, set_prov_def, out_prov_def, first_prov_def,
-    op_prov_def, mk_inst_def] >> decide_tac
+    Abbr `G2`, Abbr `G1`, Abbr `tn2`, Abbr `tn1`]
 QED
 
 Finalise hash_keccak_bytes_triple
@@ -155,7 +149,7 @@ Theorem hash_keccak_bytes_inst_seq:
     op_taint tn (Var x) = {} /\
     (!i. b <= i /\ i < b+32+n ==> i NOTIN tn.t_mem) /\
     mem_word_at b s.vs_memory = n2w n /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-    ?G' tn'. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
+    ?G' tn'. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
       op_taint tn' op = {} /\ op_prov G' op = NONE /\
       tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
       tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
@@ -164,11 +158,11 @@ Theorem hash_keccak_bytes_inst_seq:
         op_taint tn' (Var z) = op_taint tn (Var z))
 Proof
   rpt gen_tac >> strip_tac >> drule hash_keccak_bytes_shape >> strip_tac >>
-  `ALL_DISTINCT [x;l;p;h]` by
+  `ALL_DISTINCT [x;p;l;h]` by
     (fs[listTheory.ALL_DISTINCT] >> metis_tac[]) >>
   rename1 `FLOOKUP G x = SOME (rootbase,cap)` >>
-  qexistsl_tac [`DRESTRICT (DRESTRICT G (COMPL {l}) |+ (p,(rootbase,cap))) (COMPL {h})`,
-    `tn with t_var := tn.t_var |+ (l,{}) |+ (p,{}) |+ (h,{})`] >>
+  qexistsl_tac [`DRESTRICT (DRESTRICT (G |+ (p,(rootbase,cap))) (COMPL {l})) (COMPL {h})`,
+    `tn with t_var := tn.t_var |+ (p,{}) |+ (l,{}) |+ (h,{})`] >>
   conj_tac >-
     (qpat_x_assum `emitted_insts sa sb = _` (fn th => rewrite_tac[th]) >>
      irule hash_keccak_bytes_triple >> simp[] >>
@@ -189,7 +183,7 @@ Theorem hash_keccak_bytes_counted:
     ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) /\
     run_inst_seq (emitted_insts sa sb) s = OK t ==>
-    ?G' tn'. gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+    ?G' tn'. gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
         (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb))) /\
       op_taint tn' op = {} /\ op_prov G' op = NONE /\
       tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\

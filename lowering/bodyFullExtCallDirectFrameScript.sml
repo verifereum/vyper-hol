@@ -17,7 +17,7 @@ Theorem extcall_direct_encode_phase_frame:
   abi_encode_exec_frame func s t /\
   stmt_state_rel (H:(bool # bytes32 # type_value) list # num list) ctx func ce cx ee s /\
   ghost_inv_at D lo d ce cx ee G tn s /\
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn') /\
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn') /\
   fn_inst_ids_distinct func /\ alloca_history func s /\ local_ptrs_reserved ce cut /\
   cut.cs_next_var <= st.cs_next_var /\
   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at cut x) /\
@@ -67,7 +67,7 @@ Proof
        (strip_assume_tac o REWRITE_RULE [abi_encoder_registered_effect_def]) >>
      simp[stor_taint_ok_at_def]) >>
   `gas_path_mem ctx func s 0 (OK t)` by
-    (qpat_assum `gas_origin_ptr_path _ (s,G,tn) [] (OK t,G',tn')`
+    (qpat_assum `gas_origin_ptr_path F _ (s,G,tn) [] (OK t,G',tn')`
        (mp_tac o MATCH_MP gas_origin_ptr_path_projections) >>
      disch_then (mp_tac o MATCH_MP gas_origin_path_erase o cj 1) >>
      simp[gas_marked_path_def]) >>

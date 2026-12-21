@@ -5,7 +5,7 @@ Ancestors
   bodyMemoryDefs bodyPtrDefs bodySimFull fragGasEmitCtrl fragGasOriginPtr
   stmtSimProps stmtSimDefs stmtFragPtr exprSimDefs exprLoweringProps
   loweringPosts loweringStateRelDefs compileEnv freshWrites allocaHistory
-  ptrDiscipline emitHelperProps fragExec gasShadow
+  ptrDiscipline emitHelperProps fragExec gasShadow gasOriginGhostSitePlacement[qualified]
   vyperStorageTrace vyperStorageFootprint vyperInterpreter vyperState
   venomExecSemantics venomInst venomState finite_map list pair
 
@@ -163,6 +163,7 @@ Theorem if_arm_finish_mods:
           storage_well_formed_on cx es' (FST H) /\
           return_buf_frame d cb last u /\ alloca_history func u /\
           return_buf_sep d cb es' u /\
+          ghost_sites_placed ctx G u /\
           (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
           (jump_to lbl t).vs_alloca_next <= u.vs_alloca_next /\
           ghost_inv_at_mods (DF H) lo d cb cx es' G tn u /\
@@ -182,7 +183,7 @@ Theorem if_arm_finish_mods:
        !n. n IN FDOM sc ==> lookup_scopes n ee.scopes = NONE) ==>
     ?v G' tn'. v = (if res = INL () then jump_to xl u else u) /\ tn' = tn /\
       !H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
+      gas_origin_ptr_path F (DF H, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         (u,G,tn) [] (OK v,G',tn') /\
       ?cf. stmt_lands lctx sb res v /\ ~v.vs_halted /\
           (res = INL () ==> ~block_is_terminated sb /\ cf = cenv) /\
@@ -192,6 +193,7 @@ Theorem if_arm_finish_mods:
           storage_well_formed_on cx ee (FST H) /\
           return_buf_frame d cf sb v /\ alloca_history func v /\
           return_buf_sep d cf ee v /\
+          ghost_sites_placed ctx G' v /\
           (ctx_has_dalloca ctx ==> allocas_below_fmp v) /\
           s0.vs_alloca_next <= v.vs_alloca_next /\
           ghost_inv_at_mods (DF H) lo d cf cx ee G' tn' v /\
@@ -272,7 +274,8 @@ Proof
       `(allocas_below_fmp (jump_to sb.cs_current_bb u) <=> allocas_below_fmp u)` by
         simp[allocas_below_fmp_def, jump_to_def] >>
       simp[stmt_lands_def, stmt_state_rel_jump_to, if_jump_immutable_frame, if_jump_ghost,
-           block_is_terminated_def, return_buf_frame_jump_to, return_buf_sep_jump, cenv_top_ext_refl] >>
+           block_is_terminated_def, return_buf_frame_jump_to, return_buf_sep_jump, cenv_top_ext_refl,
+           gasOriginGhostSitePlacementTheory.ghost_sites_placed_jump_to] >>
       fs[jump_to_def, lookup_var_def] >>
       rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `stmt_lands lctx sb res u` by

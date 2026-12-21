@@ -94,7 +94,7 @@ Resume binary_word_builtin_sim_prefix[value]:
      qexistsl_tac [`a`, `[left;right]`, `bt`, `es`] >> simp[]) >>
   `body_exprs_full_ok cx [left;right] /\ body_exprs_prefix_ok cx [left;right]` by
     fs[vyperContextTheory.builtin_args_length_ok_def] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (if bt = Shift then expr_type left else ty) left es /\
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (if bt = Shift then expr_type left else ty) left es /\
    expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (if bt = Shift then expr_type left else ty) left es` by
     (qpat_assum `body_exprs_full_ok cx [left;right]`
        (strip_assume_tac o ONCE_REWRITE_RULE [body_exprs_full_ok_cons]) >>
@@ -109,7 +109,7 @@ Resume binary_word_builtin_sim_prefix[value]:
      simp[]) >>
   `gas_admissible (bind (eval_expr cx left) (read_result cx)) expr_res_ok es` by
     metis_tac[expr_body_pre_gas_admissible] >>
-  qpat_x_assum `expr_sim_full _ _ _ _ left es`
+  qpat_x_assum `expr_sim_full F _ _ _ _ left es`
     (drule_all o REWRITE_RULE[expr_sim_full_def]) >> strip_tac >>
   qpat_x_assum `expr_sim_prefix _ _ _ _ left es`
     (drule_all o REWRITE_RULE[expr_sim_prefix_def, expr_sim_full_pre_def]) >> strip_tac >>
@@ -145,10 +145,10 @@ Resume binary_word_builtin_sim_prefix[bind]:
          (simp[Abbr `pow_source`, vyperStateTheory.bind_def] >> rpt gen_tac >>
           BasicProvers.EVERY_CASE_TAC >> simp[]) >>
        drule gas_prefix_full_state_cong >> disch_then (fn th => simp[th])) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` mp_tac >>
   simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full cfg tops0 cx st0 src start leftQ leftR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F cfg tops0 cx st0 src start leftQ leftR` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      tops0 cx st0 src (es,s0,G0,tn0)
      (\H res ee G tn t. leftQ H res ee G tn t /\ ~t.vs_halted /\
          (!fn i u. frag_reachable ctx func t fn i u ==> dalloca_fmp_headroom i u)) leftR` by
@@ -158,14 +158,14 @@ Resume binary_word_builtin_sim_prefix[bind]:
      simp[Abbr `cfg`, Abbr `start`] >> rpt gen_tac >> strip_tac >> conj_tac
      >- (drule fragGasOriginPtrExecTheory.gas_origin_ptr_path_exec >>
          simp[fragExecTheory.exit_result_def]) >>
-     qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) _ (OK t,_,_)` (fn path =>
+     qpat_assum `gas_origin_ptr_path _ _ (s0,G0,tn0) _ (OK t,_,_)` (fn path =>
        qpat_assum `!bb. MEM bb func.fn_blocks ==> _` (fn no_phi =>
          qpat_assum `!fn i u. frag_reachable ctx func s0 fn i u ==> _` (fn headroom =>
            ACCEPT_TAC (MATCH_MP gas_origin_ptr_path_dalloca_fmp_headroom
              (LIST_CONJ [path,no_phi,headroom])))))) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ leftQ leftR` kall_tac >>
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ leftQ leftR` kall_tac >>
   unabbrev_all_tac >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ _ _`
     (mp_then Any irule gas_prefix_full_bind) >>
   simp[storage_trace_frame_bind_all, evaluate_storage_trace_frame,
        storage_trace_frame_read_result, requests_outcomes_frame_bind_all,
@@ -278,7 +278,7 @@ Theorem pow_mod256_sim_prefix_from_suffix:
            op_taint tn2 (Var z) = op_taint tn1 (Var z)) /\
         ghost_kept_at lo cenv ee sm G1 tn1 t G2 tn2 /\
         (!H. valid_horizon cx st0 H ee.storage_trace ==>
-           gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+           gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
              (t,G1,tn1) [] (OK t',G2,tn2) /\
            stmt_state_rel H ctx func cenv cx ee t' /\
            ghost_inv_at (DF H) lo d cenv cx ee G2 tn2 t')) ==>
@@ -287,11 +287,11 @@ Theorem pow_mod256_sim_prefix_from_suffix:
          (~is_word_type (expr_type e) ==>
           !tvt. evaluate_type (get_tenv cx) (lowered_value_type cenv e) =
                   SOME tvt ==> type_memory_size tvt = 0) /\
-         expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+         expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
            cenv cx ty e es /\
          (!sa. ?t op sb. compile_expr cenv ty e sa = (StackValue t op,sb)) /\
          (!s tv s'. eval_expr cx e s = (INL tv,s') ==> ?v. tv = Value v) ==>
-         expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+         expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
            cenv cx ty e es) /\
   (builtin_args_length_ok PowMod256 (LENGTH args) ==> body_exprs_full_ok cx args) /\
   (builtin_args_length_ok PowMod256 (LENGTH args) ==> body_exprs_prefix_ok cx args) /\

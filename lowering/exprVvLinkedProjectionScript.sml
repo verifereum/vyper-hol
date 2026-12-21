@@ -38,7 +38,7 @@ Proof
 QED
 
 Theorem expr_vv_sim_full_mods_imp:
-  expr_vv_sim_full_mods cfg cenv cx ty e es ==> expr_vv_sim_full cfg cenv cx ty e es
+  expr_vv_sim_full_mods F cfg cenv cx ty e es ==> expr_vv_sim_full F cfg cenv cx ty e es
 Proof
   PairCases_on `cfg` >>
   simp[expr_vv_sim_full_mods_def, expr_vv_sim_full_def,

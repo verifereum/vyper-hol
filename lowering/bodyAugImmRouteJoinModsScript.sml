@@ -2,7 +2,7 @@
 Theory bodyAugImmRouteJoinMods
 Ancestors
   bodyWriteImmWordMods gasOutcomeFullBindMods bodyFullPostsMods
-  vyperStorageFootprint bodyPtrDefs
+  vyperStorageFootprint bodyPtrDefs ptrDiscipline
 
 Theorem augassign_immutable_route_join_mods:
   contract_inv mods exps ctx cenv cx /\
@@ -16,7 +16,7 @@ Theorem augassign_immutable_route_join_mods:
   (!x cap. cenv.ce_return_pc = SOME (PtrVar (Var x) cap) ==> not_fresh_at s3 x) /\
   ~w.vs_halted /\ w.vs_current_bb = s3.cs_current_bb /\ w.vs_inst_idx = LENGTH s3.cs_current_insts /\
   fn_has_code s3 sf func /\ evaluate_type (get_tenv cx) ty = SOME ptv /\
-  is_word_type ty /\ value_has_type ptv value /\
+  is_word_type ty /\ value_has_type ptv value /\ ghost_sites_placed ctx Gw w /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
     stmt_state_rel H ctx func cenv cx ee w /\
     immutable_frame_mods func cenv cx ee w /\
@@ -38,7 +38,7 @@ Theorem augassign_immutable_route_join_mods:
   compile_imm_store_word cenv.ce_imm_alloca (FST r) result s3 = ((),sf) /\
   eval_operand (FST r) w = SOME (n2w (off+k)) /\ op_taint tnw (FST r) = {} /\
   op_prov Gw (FST r) = NONE ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
     (write_place cx (ImmutablePlace owner id path) value) (ee,w,Gw,tnw)
     (\H res fin G tn t. ?ce.
       stmt_lands lctx sf res t /\ ~t.vs_halted /\
@@ -46,7 +46,8 @@ Theorem augassign_immutable_route_join_mods:
       cenv_top_ext cenv ce fin.scopes /\ stmt_state_rel H ctx func ce cx fin t /\
       immutable_frame_mods func ce cx fin t /\ storage_well_formed_on cx fin (FST H) /\
       return_buf_frame d ce sf t /\ alloca_history func t /\ return_buf_sep d ce fin t /\
-      (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\ s0.vs_alloca_next <= t.vs_alloca_next /\
+      (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\ ghost_sites_placed ctx G t /\
+      s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at_mods (DF H) lo d ce cx fin G tn t /\
       (!x z. not_fresh_at sa x /\ lookup_var x s0 = SOME z ==> lookup_var x t = SOME z) /\
       (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP t.vs_allocas aid = SOME b) /\
@@ -66,7 +67,7 @@ Proof
   qpat_x_assum `ghost_kept_at _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [ghost_kept_at_def]) >>
   irule gas_outcome_full_mods_post_source >>
-  irule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`) immutable_word_writeback_mods >>
+  irule_at (Pat `gas_outcome_full_mods F _ _ _ _ _ _ _ _`) immutable_word_writeback_mods >>
   qpat_assum `contract_inv _ _ _ _ _` (irule_at Any) >>
   qpat_assum `expr_sim_inv_mods _ _ _ _ _` (irule_at Any) >>
   qpat_assum `write_place _ _ _ _ = _` (irule_at Any) >>

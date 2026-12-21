@@ -79,11 +79,12 @@ Theorem grouped_omitted_initializers_mods:
       storage_well_formed_on cx es (FST H) /\
       ghost_inv_at (DF H) 0 NONE (ce with ce_vars := FEMPTY) cx es G tn s) /\
     expr_sim_inv_mods mods (ce with ce_vars := FEMPTY) cx env es /\
+    ghost_sites_placed ctx G s /\
     alloca_history fn s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
     (!f inst u. frag_reachable ctx fn s f inst u ==> dalloca_fmp_headroom inst u) /\
     ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
     s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-    gas_outcome_full_mods (DF,0,gas_explicit_sites ctx shadow_ctx,ctx,fn,PG)
+    gas_outcome_full_mods F (DF,0,gas_explicit_sites ctx shadow_ctx,ctx,fn,PG)
       mods cx st0 (eval_exprs cx (MAP (\(_,_,_,e). e) vars)) (es,s,G,tn)
       (\H res ee J tz u. ?values.
         res = INL values /\
@@ -95,6 +96,7 @@ Theorem grouped_omitted_initializers_mods:
         storage_well_formed_on cx ee (FST H) /\
         ghost_inv_at (DF H) 0 NONE (ce with ce_vars := FEMPTY) cx ee J tz u /\
         ee.scopes = es.scopes /\ alloca_history fn u /\
+        ghost_sites_placed ctx J u /\
         (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
         ~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\
         u.vs_inst_idx = LENGTH sb.cs_current_insts)
@@ -165,7 +167,7 @@ Resume grouped_omitted_initializers_mods[expression]:
   qpat_assum `body_expr_full_ok_mods mods exps cx e`
     (strip_assume_tac o ONCE_REWRITE_RULE [body_expr_full_ok_mods_def]) >>
   qpat_assum `!DF lo d PG src tops ctx shadow_ctx fn shfn ce env ty es.
-      _ ==> expr_sim_full_mods _ _ _ _ _ _ /\ _`
+      _ ==> expr_sim_full_mods F _ _ _ _ _ _ /\ _`
     (qspecl_then [`DF`,`0`,`NONE`,`PG`,`src`,`tops`,`ctx`,`shadow_ctx`,`fn`,`shfn`,
                   `ce with ce_vars := FEMPTY`,`env`,`ty`,`es`] mp_tac) >>
   impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
@@ -184,7 +186,7 @@ Resume grouped_omitted_initializers_mods[expression]:
     drule_then ACCEPT_TAC contract_inv_cenv_modules >>
   qpat_assum `(ce with ce_vars := FEMPTY).ce_modules = mods`
     (fn modules => disch_then (assume_tac o PURE_REWRITE_RULE [modules])) >>
-  `gas_outcome_full_mods (DF,0,gas_explicit_sites ctx shadow_ctx,ctx,fn,PG)
+  `gas_outcome_full_mods F (DF,0,gas_explicit_sites ctx shadow_ctx,ctx,fn,PG)
       mods cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
       (\H res ee J tz u.
         expr_sim_full_post (DF,0,NONE,ctx,fn) (ce with ce_vars := FEMPTY)
@@ -193,7 +195,7 @@ Resume grouped_omitted_initializers_mods[expression]:
       (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))` by
     (irule gas_outcome_full_mods_post_source >>
-     qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+     qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
      simp[expr_sim_full_post_def, expr_sim_full_endpoint_def, expr_post_mods_def,
           ghost_inv_at_mods_def, ghost_inv_at_def] >>
      rpt gen_tac >> disch_then (strip_assume_tac o CONJUNCT2) >>
@@ -212,16 +214,15 @@ Resume grouped_omitted_initializers_mods[store]:
     `explicit` |-> `gas_explicit_sites ctx shadow_ctx`]
     (SPEC_ALL grouped_keyword_omitted_expression_mods)) >>
   impl_tac >- (asm_rewrite_tac[] >> fs[]) >> strip_tac >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ (bind (eval_expr cx e) _) _
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ (bind (eval_expr cx e) _) _
     (\H res ee J tz u. ?v. res = INL v /\ value_has_type kw_tv v /\ _) _`
     (fn result =>
        let
          val head = REWRITE_RULE [grouped_initializer_head_exit] result
-         val args = snd (strip_comb (concl head))
-         val (binders,body) = strip_abs (List.nth (args,6))
+         val (binders,body) = strip_abs (rand (rator (concl head)))
          val (v,post) = dest_exists body
          val P = list_mk_abs (hd binders :: v :: List.drop (binders,2),snd (dest_conj post))
-         val (exit_binders,exit_body) = strip_abs (List.nth (args,7))
+         val (exit_binders,exit_body) = strip_abs (rand (concl head))
          val (ex,exit_post) = dest_exists exit_body
          val R = list_mk_abs (hd exit_binders :: ex :: List.drop (exit_binders,2),
            snd (dest_conj exit_post))
@@ -258,7 +259,7 @@ Resume grouped_omitted_initializers_mods[store]:
   qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> _`
     (drule_then strip_assume_tac) >>
   `!f inst u. frag_reachable ctx fn tail_state f inst u ==> dalloca_fmp_headroom inst u` by
-    (qpat_assum `gas_origin_ptr_path _ _ marks (OK tail_state,_,_)` (fn path =>
+    (qpat_assum `gas_origin_ptr_path F _ _ marks (OK tail_state,_,_)` (fn path =>
        qpat_assum `!bb. MEM bb fn.fn_blocks ==> _` (fn no_phi =>
        qpat_assum `!f inst u. frag_reachable ctx fn s f inst u ==> _` (fn bounds =>
          ACCEPT_TAC (MATCH_MP gas_origin_ptr_path_dalloca_fmp_headroom

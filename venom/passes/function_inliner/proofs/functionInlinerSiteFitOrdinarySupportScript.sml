@@ -25,7 +25,7 @@ val _ = Parse.hide "target_post";
 (* The affine test depends only on syntactic pointer support, not on the
    global (unguarded) access invariant. *)
 Theorem inl_fit_affine_prov:
-  frame_reachable vs C stk PG G tn fn i s /\
+  frame_reachable F vs C stk PG G tn fn i s /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\ active_inst fn i s /\
   MEM i.inst_opcode [ADD; SUB] /\ i.inst_operands = [a; b] ==>
   op_prov G b = NONE \/ i.inst_opcode = ADD /\ op_prov G a = NONE
@@ -304,7 +304,7 @@ Theorem inl_fit_ordinary_source_syntax:
   joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
     (SOME (OriginOrdinary fuel post)) q' ==>
   raw_reachable vs C fn i s /\ MEM i (fn_insts fn) /\ wf_function fn /\ inst_wf i /\
-  inst_shape_ok i /\ opaque_use_ok fn /\ canonical_param_prefix fn /\ retpc_shape_ok fn /\
+  inst_shape_ok i /\ opaque_use_ok fn /\ param_layout_ok fn /\ retpc_shape_ok fn /\
   ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
   pre_fmp_opcode i.inst_opcode /\ i.inst_opcode <> MEMTOP /\ i.inst_opcode <> PHI /\
   i.inst_opcode <> OFFSET /\ step_inst_base i s = OK post
@@ -365,7 +365,7 @@ Proof
 QED
 
 Theorem inl_fit_comparison_provenance:
-  frame_reachable vs C stk PG G tn fn i s /\
+  frame_reachable F vs C stk PG G tn fn i s /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\ MEM i (fn_insts fn) /\
   MEM i.inst_opcode [EQ;LT;GT] /\ i.inst_operands = [a;b] /\
   access_ok lo G f0 i s ==>
@@ -503,7 +503,7 @@ Theorem inl_fit_compare_effect:
   inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
   inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
   inl_operands_mapped f.if_var i j /\ inst_wf i /\ MEM i.inst_opcode [EQ;LT;GT] /\
-  frame_reachable vs C stk PG f.if_prov tn f.if_fn i f.if_state /\
+  frame_reachable F vs C stk PG f.if_prov tn f.if_fn i f.if_state /\
   active_inst f.if_fn i f.if_state /\ opaque_use_ok f.if_fn /\
   MEM i (fn_insts f.if_fn) /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   access_ok lo f.if_prov empty_fn i f.if_state /\ taint_ok f.if_fn tn i f.if_state /\
@@ -610,7 +610,7 @@ Theorem inl_fit_affine_effect:
   inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
   inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
   inl_operands_mapped f.if_var i j /\ inst_wf i /\ MEM i.inst_opcode [ADD;SUB] /\
-  frame_reachable vs C stk PG f.if_prov tn f.if_fn i f.if_state /\
+  frame_reachable F vs C stk PG f.if_prov tn f.if_fn i f.if_state /\
   active_inst f.if_fn i f.if_state /\ opaque_use_ok f.if_fn /\
   MEM i (fn_insts f.if_fn) /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   taint_ok f.if_fn tn i f.if_state /\

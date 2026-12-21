@@ -24,7 +24,7 @@ Theorem dft_fn_seed_retained:
   wf_ssa f /\ wf_function f /\ fn_pseudos_prefix f /\
   EVERY label_positions_ok (fn_insts (dft_fn f)) /\
   MEM i (fn_insts f) /\ i.inst_opcode = ADD /\
-  i.inst_operands = [op; Label "code_end"] ==>
+  i.inst_operands = [Label "code_end"; op] ==>
   MEM i (fn_insts (dft_fn f))
 Proof
   strip_tac >> drule_all dft_fn_instruction_retained_or_flipped >>

@@ -6,10 +6,10 @@ Theorem inst_seq_ptr_append:
   !xs s t ys G tn G2 tn2.
     EVERY (\i. ~is_terminator i.inst_opcode) xs /\
     run_inst_seq xs s = OK t ==>
-    (inst_seq_ptr D lo ctx fn PG G tn (xs ++ ys) s G2 tn2 <=>
+    (inst_seq_ptr F D lo ctx fn PG G tn (xs ++ ys) s G2 tn2 <=>
      ?G1 tn1.
-       inst_seq_ptr D lo ctx fn PG G tn xs s G1 tn1 /\
-       inst_seq_ptr D lo ctx fn PG G1 tn1 ys
+       inst_seq_ptr F D lo ctx fn PG G tn xs s G1 tn1 /\
+       inst_seq_ptr F D lo ctx fn PG G1 tn1 ys
          (t with vs_inst_idx := s.vs_inst_idx + LENGTH xs) G2 tn2)
 Proof
   Induct
@@ -29,11 +29,11 @@ QED
 Theorem inst_seq_ptr_append_cursors:
   EVERY (\i. ~is_terminator i.inst_opcode) xs /\
   run_inst_seq xs s = OK t /\
-  (!k. inst_seq_ptr D lo ctx fn PG G tn xs
+  (!k. inst_seq_ptr F D lo ctx fn PG G tn xs
     (s with vs_inst_idx := k) G1 tn1) /\
-  (!k. inst_seq_ptr D lo ctx fn PG G1 tn1 ys
+  (!k. inst_seq_ptr F D lo ctx fn PG G1 tn1 ys
     (t with vs_inst_idx := k) G2 tn2) ==>
-  !k. inst_seq_ptr D lo ctx fn PG G tn (xs ++ ys)
+  !k. inst_seq_ptr F D lo ctx fn PG G tn (xs ++ ys)
     (s with vs_inst_idx := k) G2 tn2
 Proof
   strip_tac >> gen_tac >>

@@ -86,7 +86,7 @@ Proof
   Induct_on `fns` >> simp[]
 QED
 
-Theorem packaged_ordered_internal_lookup[local]:
+Theorem packaged_ordered_internal_lookup:
   extract_context_with_internals entry_label internal_fns st = SOME (ctx,data) /\
   ALL_DISTINCT (ctx_fn_names ctx) /\
   MEM (name, has_ret_buf, ret_count) (internal_fn_descriptors internal_fns) ==>

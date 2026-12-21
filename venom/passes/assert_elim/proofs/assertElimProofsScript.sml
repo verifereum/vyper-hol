@@ -30,7 +30,7 @@ Ancestors
   rangePassProofs
   stateEquiv
   stateEquivProps
-  valueRangeDefs
+  valueRangeDefs valueRangeProofs
   venomExecProofs
   venomExecProps
   venomExecSemantics
@@ -38,7 +38,7 @@ Ancestors
   venomInstProps
   venomState
   venomWf
-  worklistDefs cfgCorrectnessProof dfAnalyzeWidenProofs
+  worklistDefs cfgCorrectnessProof
   passTransform
 Libs
   pairLib
@@ -49,10 +49,10 @@ Libs
 Theorem in_range_excludes_zero_nonzero[local]:
   !r w. in_range r w /\ range_excludes_zero r ==> w <> 0w
 Proof
-  Cases_on `r` >> simp[in_range_def, range_excludes_zero_def] >>
-  rpt strip_tac >> gvs[] >>
-  CCONTR_TAC >> gvs[integer_wordTheory.word_0_w2i] >>
-  Omega.OMEGA_TAC
+  rpt strip_tac >> CCONTR_TAC >> gvs[] >>
+  Cases_on `r` >> fs[range_excludes_zero_def] >>
+  drule in_range_elim >> simp[integer_wordTheory.word_0_w2i] >>
+  intLib.ARITH_TAC
 QED
 
 (* ===== Per-instruction simulation ===== *)
@@ -160,6 +160,7 @@ Theorem assert_elim_function_correct_proof:
         [cond; Label true_lbl; Label false_lbl] ==>
       true_lbl <> false_lbl) /\
     s.vs_inst_idx = 0 /\
+    s.vs_prev_bb = NONE /\
     fn_entry_label fn = SOME s.vs_current_bb /\
     dfg_sound (dfg_build_function fn) s.vs_vars /\
     (!vv dinst u. dfg_get_def (dfg_build_function fn) vv = SOME dinst /\
