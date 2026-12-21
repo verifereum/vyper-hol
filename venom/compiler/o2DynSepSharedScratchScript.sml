@@ -1098,7 +1098,27 @@ Theorem dyn_visit_run_fold_V:
     ?St m. dyn_visit_map_V V R0' R0 (frame_visits p (trace_blocks p d k C f s))
       (frame_visits p (trace_blocks p d' n C g t)) St m
 Proof
-  cheat
+  strip_tac >> Induct
+  >- (rpt strip_tac >> qexistsl_tac [`K F`,`I`] >>
+      simp[dftGasFromListTraceDefsTheory.trace_blocks_zero,frame_visits_def,dyn_visit_sim_roots_def]) >>
+  rpt strip_tac >>
+  qpat_assum `!n k d d' s t R0' R0. _ ==> _`
+    (qspecl_then [`n`,`k`,`d`,`d'`,`s`,`t`,`R0'`,`R0`] mp_tac) >>
+  impl_tac >- simp[] >> strip_tac >>
+  qpat_assum `frame_visits p (trace_blocks p d k C f s) = _` SUBST1_TAC
+  >- (qexistsl_tac [`St`,`m`] >> asm_rewrite_tac[] >>
+      irule dyn_visit_map_V_source_append >> BETA_TAC >> rpt conj_tac >>
+      first_assum ACCEPT_TAC) >>
+  qpat_x_assum `!k d d' s t R0' R0. _ ==> _`
+    (qspecl_then [`k'`,`ds`,`SUC d'`,`u`,`v`,
+      `FOLDL visit_step R0' xs`,`FOLDL visit_step R0 us`] mp_tac) >>
+  impl_tac >- simp[] >> strip_tac >>
+  qpat_assum `vs = _` (fn th => RULE_ASSUM_TAC (REWRITE_RULE [GSYM th])) >>
+  qpat_assum `frame_visits p (trace_blocks p d' (SUC n) C g t) = _` SUBST1_TAC >>
+  rename1 `dyn_visit_sim_roots V _ _ St2 m2 vs _` >>
+  qexistsl_tac [`\j. if j < LENGTH xs then St j else St2 (j - LENGTH xs)`,
+    `\j. if j < LENGTH xs then m j else LENGTH us + m2 (j - LENGTH xs)`] >>
+  irule dyn_visit_map_V_append >> BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 (* ===== S4: decode windows under an instruction-wise relation ===== *)
