@@ -6,12 +6,12 @@ Ancestors
   localPtrsProps venomInstProofs1 venomInst finite_map words pred_set list
 
 Definition ptr_discipline_of_def:
-  ptr_discipline_of P (lo:num) ctx vs <=>
+  ptr_discipline_of retaint P (lo:num) ctx vs <=>
     lo <= vs.vs_alloca_next /\
     ?pmap. EVERY (\fn. P pmap fn /\ P pmap (reachable_fn fn))
           ctx.ctx_functions /\
         !stk PG G tn fn inst s.
-          frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+          frame_reachable_while retaint (\G tn fn inst s. ~decode_stop G tn fn s)
             vs ctx stk PG G tn fn inst s ==>
           (ptr_state_ok lo G tn fn inst s \/ decode_stop G tn fn s) /\
           allocas_from lo s /\
@@ -19,7 +19,7 @@ Definition ptr_discipline_of_def:
 End
 
 Theorem ptr_discipline_of_fn_ptr_ok:
-  ptr_discipline_of fn_ptr_ok lo C vs <=> ptr_discipline lo C vs
+  ptr_discipline_of retaint fn_ptr_ok lo C vs <=> ptr_discipline retaint lo C vs
 Proof
   simp[ptr_discipline_of_def, ptr_discipline_def]
 QED
@@ -43,9 +43,9 @@ QED
    track the current FMP after a restore. *)
 Triviality ld_guarded_frame_sites:
   !Guard vs C stk PG G tn fn inst s.
-  frame_reachable_while Guard vs C stk PG G tn fn inst s ==>
+  frame_reachable_while F Guard vs C stk PG G tn fn inst s ==>
   Guard = (\G tn fn inst s. ~decode_stop G tn fn s) /\
-  ptr_discipline_of P lo C vs ==>
+  ptr_discipline_of F P lo C vs ==>
   frame_sites (dyn_site C vs) stk PG G s /\ saved_sites (dyn_site C vs) stk
 Proof
   ho_match_mp_tac frame_reachable_while_strongind >> rpt conj_tac
@@ -54,7 +54,7 @@ Proof
       `inst.inst_opcode = DALLOCA ==>
        !site. out_prov PG G inst s' = SOME site ==> dyn_site C vs site` by
         (rpt strip_tac >>
-         `frame_reachable vs C stk PG G tn fn inst s` by
+         `frame_reachable F vs C stk PG G tn fn inst s` by
            metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
          `ctx_has_dalloca C` by metis_tac[frame_reachable_dalloca] >>
          `allocas_below_fmp s` by (fs[ptr_discipline_of_def] >> metis_tac[]) >>
@@ -75,7 +75,7 @@ Proof
 QED
 
 Triviality ld_cache_or_saved_site_bound:
-  frame_reachable vs C stk PG G tn fn inst s /\ vs.vs_allocas = FEMPTY /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ vs.vs_allocas = FEMPTY /\
   (cache_has_site s (b,sz) \/ saved_has_site stk (b,sz)) ==>
   b + sz <= s.vs_alloca_next
 Proof
@@ -97,9 +97,9 @@ Proof
 QED
 
 Theorem ld_frame_reachable_access_read_byte_window:
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\
-  vs.vs_allocas = FEMPTY /\ ptr_discipline_of P lo C vs /\
+  vs.vs_allocas = FEMPTY /\ ptr_discipline_of F P lo C vs /\
   ~in_revert_forward fn s /\ access_ok lo G fn inst s /\
   MEM (off,len) (source_memory_read_ranges inst s) /\
   off <= i /\ i < off + len ==>
@@ -124,15 +124,15 @@ Proof
       fs[dyn_site_def] >> decide_tac) >>
   `b + sz <= s.vs_alloca_next` by
     (irule ld_cache_or_saved_site_bound >>
-     qpat_assum `frame_reachable _ _ _ _ _ _ _ _ _` (irule_at Any) >>
+     qpat_assum `frame_reachable F _ _ _ _ _ _ _ _ _` (irule_at Any) >>
      fs[frame_sites_def, prov_sites_def] >> metis_tac[]) >>
   decide_tac
 QED
 
 Theorem ld_frame_reachable_read_byte_window:
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
-  vs.vs_allocas = FEMPTY /\ ptr_discipline_of P lo C vs /\
+  vs.vs_allocas = FEMPTY /\ ptr_discipline_of F P lo C vs /\
   ~in_revert_forward fn s /\
   MEM (off,len) (source_memory_read_ranges inst s) /\
   off <= i /\ i < off + len ==>
@@ -142,4 +142,37 @@ Proof
   `access_ok lo G fn inst s` by
     (fs[ptr_discipline_of_def, ptr_state_ok_def] >> metis_tac[]) >>
   irule ld_frame_reachable_access_read_byte_window >> metis_tac[]
+QED
+
+Theorem ld_frame_reachable_access_read_range:
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+  vs.vs_allocas = FEMPTY /\ ptr_discipline_of F P lo C vs /\
+  ~in_revert_forward fn s /\ access_ok lo G fn inst s /\
+  MEM (off,len) (source_memory_read_ranges inst s) ==>
+  len = 0 \/ off + len <= s.vs_alloca_next \/
+  (ctx_has_dalloca C /\ w2n s.vs_initial_fmp <= off)
+Proof
+  strip_tac >> Cases_on `len = 0` >> simp[] >>
+  drule_then assume_tac decodeStopReachTheory.frame_reachable_while_unrestricted >>
+  `lo <= vs.vs_alloca_next` by fs[ptr_discipline_of_def] >>
+  `vs.vs_alloca_next <= s.vs_alloca_next` by
+    metis_tac[ld_frame_reachable_current_initial_frontier] >>
+  Cases_on `off + len <= lo` >- decide_tac >>
+  `len <> 0 /\ lo < off + len` by decide_tac >>
+  `frame_sites (dyn_site C vs) stk PG G s` by
+    (drule ld_guarded_frame_sites >> simp[] >> metis_tac[]) >>
+  gvs[access_ok_def] >>
+  qpat_x_assum `!off len. MEM (off,len) (source_memory_read_ranges inst s) /\ _ ==> _`
+    (qspecl_then [`off`, `len`] mp_tac) >>
+  simp[] >> strip_tac >>
+  Cases_on `dyn_site C vs (b,sz)`
+  >- (`s.vs_initial_fmp = vs.vs_initial_fmp` by
+        metis_tac[ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp] >>
+      fs[dyn_site_def] >> decide_tac) >>
+  `b + sz <= s.vs_alloca_next` by
+    (irule ld_cache_or_saved_site_bound >>
+     qpat_assum `frame_reachable F _ _ _ _ _ _ _ _ _` (irule_at Any) >>
+     fs[frame_sites_def, prov_sites_def] >> metis_tac[]) >>
+  decide_tac
 QED

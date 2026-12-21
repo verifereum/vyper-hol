@@ -162,7 +162,7 @@ Theorem extcall_dispatch_status_path:
   emit_inst JNZ [Var out; Label cont_lbl; Label fail_lbl] [] sj = ((),se) /\
   fn_has_code sj se func ==>
   !D. stor_taint_ok_at D tn s ==>
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (jump_to (if success then cont_lbl else fail_lbl) (next_inst u)),
        step_prov PG G inst u, step_taint inst s u tn)
 Proof
@@ -174,7 +174,7 @@ Proof
   `op_taint (step_taint inst s u tn) (Var out) = {}` by
     (Cases_on `stat` >> simp[step_taint_def, out_taint_def,
        set_var_taint_def, op_taint_def, FLOOKUP_UPDATE]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (next_inst u),step_prov PG G inst u,step_taint inst s u tn)` by
     (simp[next_inst_def, GSYM arithmeticTheory.ADD1] >>
      irule raw_call_step_origin_full >>
@@ -206,7 +206,7 @@ Theorem extcall_dispatch_failure_path:
   allocas_from lo u /\ lo <= u.vs_alloca_next /\
   LENGTH u.vs_returndata < dimword (:256) ==>
   ?t Gf tnf. t.vs_returndata = u.vs_returndata /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (jump_to fail_lbl (next_inst u),G,tn) [] (Abort Revert_abort t,Gf,tnf)
 Proof
   strip_tac >>
@@ -525,11 +525,11 @@ Theorem extcall_dispatch_abort:
   allocas_from lo u /\ lo <= u.vs_alloca_next /\
   u.vs_returndata = oc.co_returnData /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (jump_to fail_lbl (next_inst u)),Gu,tu)) ==>
   ?f Gf tf. f.vs_returndata = oc.co_returnData /\
     (!H. valid_horizon cx st0 H consumed.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
         (Abort Revert_abort f,Gf,tf)) /\
     (!tail. eval_ext_call_effects cx target calldata value_opt gas ee.accounts
       (ee with gas_obs := tail) =
@@ -691,7 +691,7 @@ Theorem extcall_dispatch_counted_status:
   u.vs_initial_fmp = s.vs_initial_fmp ==>
   alloca_history func u /\
   !H. valid_horizon cx st0 H ee.storage_trace /\ stor_taint_ok_at (DF H) tn s ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (jump_to (if success then cont_lbl else fail_lbl) (next_inst u)),
        step_prov PG G inst u, step_taint inst s u tn)
 Proof
@@ -882,7 +882,7 @@ Theorem extcall_dispatch_selected:
           aid < sr.cs_next_id) /\
       (!H. valid_horizon cx st0 H ee'.storage_trace ==>
         valid_horizon cx st0 H ee.storage_trace /\
-        gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,Gu,tu) /\
+        gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,Gu,tu) /\
         ghost_inv_at (DF H) lo d cenv cx ee' Gu tu z) /\
       (!tail. eval_ext_call_effects cx target calldata framed_value source_gas ee.accounts
         (ee with gas_obs := tail) = (INL oc.co_returnData,ee' with gas_obs := tail)) /\
@@ -909,7 +909,7 @@ Theorem extcall_dispatch_selected:
     ?f Gf tf. f.vs_returndata = oc.co_returnData /\
       (!H. valid_horizon cx st0 H consumed.storage_trace ==>
         valid_horizon cx st0 H ee.storage_trace /\
-        gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+        gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
           (Abort Revert_abort f,Gf,tf)) /\
       (!tail. eval_ext_call_effects cx target calldata framed_value source_gas ee.accounts
         (ee with gas_obs := tail) =
@@ -928,7 +928,7 @@ Proof
   reverse (Cases_on `oc.co_success`) >> simp[]
   >- (`outcomes_accounts_typed ee.outcomes` by fs[extcall_request_ready_def] >>
       `!H. valid_horizon cx st0 H ee.storage_trace ==>
-          gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+          gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
             (OK (jump_to fail_lbl (next_inst u)),step_prov PG G inst u,step_taint inst s u tn)` by fs[] >>
       `?H:(bool # bytes32 # type_value) list # num list.
         stmt_state_rel H ctx func cenv cx ee s` by
@@ -1087,7 +1087,7 @@ Proof
          first_assum ACCEPT_TAC) >>
       conj_tac >- first_assum ACCEPT_TAC >>
       conj_tac
-      >- (qpat_assum `!H. _ /\ stor_taint_ok_at _ _ _ ==> gas_origin_ptr_path _ _ _ _`
+      >- (qpat_assum `!H. _ /\ stor_taint_ok_at _ _ _ ==> gas_origin_ptr_path F _ _ _ _`
             drule_all >>
           qpat_assum `Abbrev (z = _)` (fn th =>
             qpat_assum `oc.co_success` (fn hs =>

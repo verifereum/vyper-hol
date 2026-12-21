@@ -112,7 +112,7 @@ QED
 
 Theorem ld_external_memory_preserved:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  ptr_discipline lo CS vs0 /\ ~in_revert_forward fn s /\
+  ptr_discipline F lo CS vs0 /\ ~in_revert_forward fn s /\
   MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL] /\
   ld_normal_data CS fn V U lo E L H AP BP AG BH tn un s t
     astk live keys d A suspended gstk f /\

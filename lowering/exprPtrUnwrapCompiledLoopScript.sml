@@ -22,7 +22,7 @@ Theorem unwrap_compiled_slot_loop:
   s.vs_inst_idx = LENGTH cs.cs_current_insts /\ ~s.vs_halted /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf t.
-    gas_path_ptr D lo ctx fn PG G0 tn0 s 0 Gf tnf (OK t) /\
+    gas_path_ptr F D lo ctx fn PG G0 tn0 s 0 Gf tnf (OK t) /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     ptr_covers Gf tnf root t nb /\
     slot_copy_inv cs (if loc=LocStorage then SLOAD else TLOAD) s p d n regions n t /\

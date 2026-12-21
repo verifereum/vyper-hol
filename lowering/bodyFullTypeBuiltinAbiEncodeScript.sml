@@ -25,7 +25,7 @@ Proof
   `src = cenv.ce_module` by fs[bodyInvSplitTheory.module_body_inv_def] >>
   qpat_x_assum `src = _` SUBST_ALL_TAC >>
   rename1 `expr_body_pre_mods mods cenv cx env _ st` >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (TypeBuiltin v11 (AbiEncode b m) typ es) st` by suspend "packaging" >>
   reverse conj_tac >- (
     `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
@@ -67,7 +67,7 @@ Resume abi_encode_expr_full_ok[word]:
     (irule bodyTypeBuiltinAbiModsTheory.type_builtin_body_arg_pre_mods >>
      conj_tac >- metis_tac[exprBodyPrePropsTheory.expr_body_pre_mods_inv] >>
      qexistsl_tac [`v11`, `[e]`, `st`, `AbiEncode F m`, `typ`] >> simp[]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e st` by
     (rewrite_tac[GSYM bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
      irule (cj 1 bodyFullExprModsProjectionTheory.body_expr_full_ok_mods_simulations) >>

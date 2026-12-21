@@ -74,7 +74,7 @@ QED
 
 Theorem expr_vv_sim_full_linked_layout:
   expr_sim_inv_mods mods cenv cx env es ==>
-  (expr_vv_sim_full_mods cfg cenv cx ty e es <=> expr_vv_sim_full cfg cenv cx ty e es)
+  (expr_vv_sim_full_mods F cfg cenv cx ty e es <=> expr_vv_sim_full F cfg cenv cx ty e es)
 Proof
   strip_tac >>
   `!src id off. FLOOKUP cenv.ce_module_vars (src,id) = SOME (ImmutableLoc off) ==>

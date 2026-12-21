@@ -45,7 +45,7 @@ QED
 Theorem ld_sync_restore_effect_at:
   ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
   ld_global lo A (f::fs) /\ o1_ctx_shape C /\ mem_inv dload_headroom_ok C vs0 /\
-  gas_cut n vs0 s /\ ptr_discipline_upto lo n C vs0 /\
+  gas_cut n vs0 s /\ ptr_discipline_upto F lo n C vs0 /\
   inst.inst_opcode = SETFMP /\ step_inst fuel C' inst t = OK ts ==>
   ?ss H'. step_inst fuel C inst s = OK ss /\
     ld_vars P A (f with <|lf_src := ss; lf_tgt := ts; lf_H := H';
@@ -87,7 +87,7 @@ Proof
     (rpt strip_tac >- metis_tac[ld_alloc_base_order] >>
      drule_all ld_alloc_frontiers >> simp[]) >>
   `!stk PG G tn fn inst s.
-      frame_reachable vs0 C stk PG G tn fn inst s /\
+      frame_reachable F vs0 C stk PG G tn fn inst s /\
       gas_cut n vs0 s /\ inst.inst_opcode = DALLOCA ==>
       w2n vs0.vs_initial_fmp <= w2n s.vs_fmp` by
     (rpt strip_tac >>

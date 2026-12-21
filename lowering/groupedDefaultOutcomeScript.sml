@@ -9,7 +9,7 @@ Theorem grouped_default_initializer_outcome:
   storage_trace_domain cx st0 es.storage_trace /\
   (!gs. (SND (eval_exprs cx ds (es with gas_obs := gs))).storage_trace =
       es.storage_trace) /\
-  gas_outcome_full (DF,lo,explicit,ctx,fn,PG) tops cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,fn,PG) tops cx st0
     (eval_exprs cx ds) (es,s,G,tn) Q R ==>
   ?marks res ee.
     (!tail. eval_exprs cx ds
@@ -18,7 +18,7 @@ Theorem grouped_default_initializer_outcome:
     ee.storage_trace = es.storage_trace /\
     ((?r J u.
       !H. valid_horizon cx st0 H ee.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) marks (r,J,u) /\
+        gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) marks (r,J,u) /\
         ((?t. r = OK t /\ Q H res (ee with gas_obs := []) J u t) \/
          (exit_result r /\ create_size_exit_ok ctx res r /\
           (MEM fn ctx.ctx_functions ==>
@@ -28,11 +28,11 @@ Theorem grouped_default_initializer_outcome:
      (?err H leaf leaf_pg leaf_g leaf_tn finish.
        res = INR (Error err) /\ unspecified_behaviour_exempt tops err /\
        valid_horizon cx st0 H es.storage_trace /\
-       gas_origin_ptr_focus (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) marks
+       gas_origin_ptr_focus F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) marks
          (leaf,leaf_pg,leaf_g,leaf_tn,finish)))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ _ _`
     (qx_choose_then `marks` strip_assume_tac o REWRITE_RULE [gas_outcome_full_def])
   >- (qpat_x_assum `gas_bad_storage_at _ _ _ _ _ _`
         (qspec_then `[]:bytes32 list` mp_tac o REWRITE_RULE [gas_bad_storage_at_def]) >>
@@ -48,7 +48,7 @@ Proof
       asm_rewrite_tac[] >> disj1_tac >> qexistsl_tac [`r`,`G'`,`tn'`] >>
       qpat_assum `ee.storage_trace = es.storage_trace` (fn th => pure_rewrite_tac [SYM th]) >>
       first_assum ACCEPT_TAC) >>
-  qmatch_asmsub_rename_tac `gas_origin_ptr_focus _ _ _ (leaf,leaf_pg,leaf_g,leaf_tn,target)` >>
+  qmatch_asmsub_rename_tac `gas_origin_ptr_focus F _ _ _ (leaf,leaf_pg,leaf_g,leaf_tn,target)` >>
   drule gas_exempt_cert_execution >> strip_tac >>
   `!tail. eval_exprs cx ds
     (es with gas_obs := gas_explicit marks s.vs_gas_readings ++ tail) =

@@ -51,6 +51,9 @@ Definition fmp_dyn_visit_def:
     fmp_handoff_frame_pre fr pt.fdp_restored D pt.fdp_prefix pt.fdp_sites
       pt.fdp_lo pt.fdp_floor pt.fdp_prov pt.fdp_taint pt.fdp_inst
       (fmp_handoff_align pt.fdp_source pt.fdp_target) pt.fdp_target /\
+    (fr.hfr_filling = pt.fdp_prefix ++ pt.fdp_source.vs_gas_readings \/
+     pt.fdp_source.vs_gas_readings = [] /\ isPREFIX fr.hfr_filling pt.fdp_prefix /\
+     EVERY ($= 0w) (DROP (LENGTH fr.hfr_filling) pt.fdp_prefix)) /\
     t.vs_current_bb = pt.fdp_target.vs_current_bb /\
     ?bb. lookup_block t.vs_current_bb g'.fn_blocks = SOME bb /\
       get_instruction bb t.vs_inst_idx = SOME i /\
@@ -77,11 +80,12 @@ Definition fmp_dyn_entry_def:
     fn_pass_step rpolicy (CFP_Simple VP_FmpLowering) observed sp fr.hfr_fn out /\
     out.fpo_function = fr.hfr_fn' /\
     fmp_lowering_view fr.hfr_target fr.hfr_fn observed /\
-    fmp_stretch_callees fr.hfr_source fr.hfr_target fr.hfr_root fr.hfr_raw_fmp
+    fmp_stretch_callees fr.hfr_del fr.hfr_source fr.hfr_target fr.hfr_root fr.hfr_raw_fmp
       fr.hfr_eom fr.hfr_fn /\
     fr.hfr_context = observed.cu_context /\ fr.hfr_runner = FST (fresh_ir_var sp) /\
     fmp_stage_lowered fr.hfr_infos fr.hfr_context fr.hfr_runner fr.hfr_fn fr.hfr_fn' /\
-    fmp_stretch_root D fr.hfr_source fr.hfr_target fr.hfr_root fr.hfr_raw_fmp fr.hfr_eom /\
+    fmp_stretch_root D fr.hfr_source fr.hfr_target fr.hfr_root fr.hfr_raw_fmp fr.hfr_eom gs0 /\
+    fr.hfr_filling = gs0 /\
     fmp_stretch_entry D fr.hfr_source (fmp_src_root fr.hfr_root fr.hfr_raw_fmp gs0)
       fr.hfr_root fr.hfr_raw_fmp fr.hfr_eom fr.hfr_entry_sites fr.hfr_entry_lo
       fr.hfr_stack fr.hfr_params G tn p fl fr.hfr_fn fr.hfr_fn' ei s t

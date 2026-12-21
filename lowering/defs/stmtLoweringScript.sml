@@ -1228,7 +1228,8 @@ Definition compile_stmt_def:
                         SOME (ValPT (ArrayT _ (Dynamic n))) => n | _ => 0) in
      let ws = word_scale loc in
      let elem_size = elem_size_in_location cenv loc elem_ty in
-     do val_op_raw <- lower_value compile_expr cenv elem_ty val_e;
+     do arg_vv <- compile_expr cenv elem_ty val_e;
+        val_op_raw <- unwrap_value cenv arg_vv;
         (if target_argument_overlap cenv.ce_modules target val_e then
            compile_recheck_target cenv ancestors else return ());
         (* Stage complex elements through temp buffer to guard against aliasing
@@ -1239,7 +1240,8 @@ Definition compile_stmt_def:
            else
              let mem_sz = type_memory_bytes cenv elem_ty in
              do tmp_alloc <- compile_alloc_buffer mem_sz;
-                compile_store_memory cenv val_op_raw tmp_alloc.buf_operand
+                arg_op <- unwrap_value cenv arg_vv;
+                compile_store_memory cenv arg_op tmp_alloc.buf_operand
                                      elem_ty (lowered_value_type cenv val_e);
                 return tmp_alloc.buf_operand
              od);

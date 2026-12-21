@@ -300,6 +300,11 @@ Resume dse_decorated_block[continue]:
   `alloca_inv s /\ bp_ptr_sound (bp_analyze (cfg_analyze fn) fn) s /\
    bp_accesses_in_own_alloca (bp_analyze (cfg_analyze fn) fn) inst s` by
     fs[dse_occ_safe_def] >>
+  Q.SUBGOAL_THEN `(bp_ptr_sound (bp_analyze (cfg_analyze fn) fn) s /\ bp_accesses_in_own_alloca (bp_analyze (cfg_analyze fn) fn) inst s) \/
+   (sp <> AddrSp_Memory /\
+    (!v rest. inst.inst_opcode IN {SLOAD; TLOAD; SSTORE; TSTORE} /\
+       inst.inst_operands = Var v::rest ==> bp_get_ptrs (bp_analyze (cfg_analyze fn) fn) v = []))` assume_tac
+  >- metis_tac[] >>
   drule_all dse_nonterminator_step >> strip_tac >>
   `s1.vs_current_bb = s.vs_current_bb` by
     metis_tac[step_preserves_control_flow] >>

@@ -26,7 +26,7 @@ Theorem unwrap_runtime_code_execution:
     (d:bytes32) = n2w (buffer_allocation_base s sm.cs_next_id) /\
     w2n d+nb < dimword (:256) /\
     copy_runtime_frame mid a sb z /\
-    gas_path_ptr D 0 ctx func PG G tn s 0 HG tf
+    gas_path_ptr F D 0 ctx func PG G tn s 0 HG tf
       (OK (z with vs_inst_idx := LENGTH sb.cs_current_insts)) /\
     z.vs_current_bb = sb.cs_current_bb /\ ~z.vs_halted /\
     ptr_covers HG tf root z nb /\ lookup_var root a = SOME d /\
@@ -79,7 +79,7 @@ Proof
      goal_assum (drule_at (Pat `compile_imm_copy_to_memory _ _ _ _ _ _ _ = _`)) >>
      qexistsl [`p`, `d`] >> asm_rewrite_tac[]) >>
   `ptr_covers Gf' tnf' root t nb` by metis_tac[] >>
-  `gas_path_ptr D 0 ctx func PG G tn s 0 Gf' tnf'
+  `gas_path_ptr F D 0 ctx func PG G tn s 0 Gf' tnf'
     (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts))` by
     metis_tac[gas_path_ptr_then, ADD_0] >>
   qexistsl [`u`, `Gf'`, `tnf'`, `t`] >>

@@ -594,7 +594,7 @@ Proof
 QED
 
 Theorem ricf_witness_ptr_safe_three[local]:
-  ptr_safe_blocks
+  ptr_safe_blocks F
     (<| d_stor := K (K UNIV); d_trans := K (K UNIV);
         d_imm := K UNIV; d_ret := K UNIV |>)
     0 3 ricf_witness_ctx ricf_witness_main [] FEMPTY entry_taint
@@ -795,11 +795,11 @@ Theorem ricf_pass_correct_nonvacuity:
     EVERY ricf_no_derived_mutable_sibling ricf_witness_ctx.ctx_functions /\
     EVERY ricf_src_alloca ricf_witness_ctx.ctx_functions /\
     EVERY ricf_param_order_ok ricf_witness_ctx.ctx_functions /\
-    ptr_discipline lo ricf_witness_ctx vs /\ mem_inv raw_mem_ok ricf_witness_ctx vs /\
+    ptr_discipline F lo ricf_witness_ctx vs /\ mem_inv raw_mem_ok ricf_witness_ctx vs /\
     mem_inv (\ctx fn inst s. s.vs_alloca_next < 2 ** 254) ricf_witness_ctx vs /\
     vs.vs_allocas = FEMPTY /\
     ~vs.vs_halted /\ ~ctx_has_dalloca ricf_witness_ctx /\
-    taint_within D ricf_witness_ctx vs /\ dead_wf D /\
+    taint_within F D ricf_witness_ctx vs /\ dead_wf D /\
     ricf_transform_ctx (icf_pin_block ricf_witness_ctx.ctx_functions)
       (icf_fn_meta_of ricf_witness_ctx)
       (readonly_mem_analyze ricf_witness_ctx) ricf_witness_ctx <>
@@ -812,7 +812,7 @@ Proof
    (init_venom_state "main").vs_allocas = FEMPTY /\
    ~(init_venom_state "main").vs_halted` by
     simp[init_venom_state_def] >>
-  `!fuel. ptr_safe_blocks
+  `!fuel. ptr_safe_blocks F
      (<| d_stor := K (K UNIV); d_trans := K (K UNIV);
          d_imm := K UNIV; d_ret := K UNIV |>)
      0 fuel ricf_witness_ctx ricf_witness_main [] FEMPTY entry_taint
@@ -827,8 +827,8 @@ Proof
    lookup_function "main" ricf_witness_ctx.ctx_functions =
      SOME ricf_witness_main /\
    fn_entry_label ricf_witness_main = SOME "main"` by EVAL_TAC >>
-  `ptr_discipline 0 ricf_witness_ctx (init_venom_state "main") /\
-   taint_within
+  `ptr_discipline F 0 ricf_witness_ctx (init_venom_state "main") /\
+   taint_within F
      (<| d_stor := K (K UNIV); d_trans := K (K UNIV);
          d_imm := K UNIV; d_ret := K UNIV |>)
      ricf_witness_ctx (init_venom_state "main")` by

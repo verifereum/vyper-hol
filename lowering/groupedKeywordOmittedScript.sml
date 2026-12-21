@@ -110,7 +110,7 @@ Theorem grouped_keyword_omitted_store:
     (es,sa,mid,s,src,G,tn) H (INL v) ee G1 tn1 t /\
   expr_result_typed env e (Value v) /\ ~t.vs_halted ==>
   ?u G2 tn2.
-    (!D. gas_origin_ptr_path (D,0,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,0,explicit,ctx,fn,PG)
       (t,G1,tn1) [] (OK u,G2,tn2)) /\
     ghost_sites_placed ctx G2 u /\
     (!mem. mem_agree_outside tn2.t_mem u.vs_memory mem ==>
@@ -188,7 +188,7 @@ Proof
   drule expr_sim_full_endpoint_fields >> strip_tac >>
   `allocas_from 0 t` by simp[allocas_from_def] >>
   `?u G2 tn2.
-    (!D. gas_origin_ptr_path (D,0,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,0,explicit,ctx,fn,PG)
       (t,G1,tn1) [] (OK u,G2,tn2)) /\
     (!mem. mem_agree_outside tn2.t_mem u.vs_memory mem ==>
       val_in_memory tv v (w2n b) mem) /\
@@ -263,7 +263,7 @@ Proof
        `xd` |-> `dst`, `xs` |-> `x`, `sw` |-> `a`, `dw` |-> `b`,
        `sa` |-> `mid`, `sb` |-> `last`, `s` |-> `t`, `G` |-> `G1`,
        `tn` |-> `tn1`, `lo` |-> `0`, `func` |-> `fn`]
-       compile_store_memory_typed_origin_ptr_path) >>
+       (Q.INST [`retaint` |-> `F`] compile_store_memory_typed_origin_ptr_path)) >>
      (impl_tac >- (simp[] >> metis_tac[])) >>
      disch_then (qx_choosel_then [`copy`,`Gf`,`tnf`] strip_assume_tac) >>
      qexistsl_tac [`copy`,`Gf`,`tnf`] >> simp[] >> metis_tac[]) >>
@@ -303,7 +303,7 @@ Proof
            cj 1 ctorCallFreeValuesTheory.outcomes_free_typed_copy]) >>
           simp[ctorCallFreeRulesTheory.state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL])) >>
      pop_assum strip_assume_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK u,G2,tn2)`
+     qpat_assum `!D. gas_origin_ptr_path _ _ (t,G1,tn1) [] (OK u,G2,tn2)`
        (qspec_then `DF H`
           (mp_then Any (drule_all_then ACCEPT_TAC)
              bodyGhostSiteFragmentTheory.ghost_sites_placed_compiled_fragment))) >>
@@ -397,7 +397,7 @@ Theorem grouped_keyword_omitted_expression:
   not_fresh_at sa dst /\ lookup_var dst s = SOME b /\
   oid < sa.cs_next_id /\ FLOOKUP s.vs_allocas oid = SOME (w2n b,type_memory_size tv) /\
   ptr_covers G tn dst s (type_memory_size tv) ==>
-  gas_outcome_full (DF,0,gas_explicit_sites ctx shadow_ctx,ctx,fn,PG)
+  gas_outcome_full F (DF,0,gas_explicit_sites ctx shadow_ctx,ctx,fn,PG)
     (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
     (\H res ee J tz u.
       ?v. res = INL v /\ value_has_type tv v /\ val_wf tv v /\
@@ -468,7 +468,7 @@ Proof
   disch_then (qx_choosel_then [`u`,`J`,`tz`] strip_assume_tac) >>
   qexistsl_tac [`u`,`J`,`tz`] >> gen_tac >> strip_tac >>
   conj_tac
-  >- (qpat_assum `!D. gas_origin_ptr_path _ _ [] _`
+  >- (qpat_assum `!D. gas_origin_ptr_path F _ _ [] _`
         (qspec_then `DF H` ACCEPT_TAC)) >>
   qexists_tac `v` >>
   qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> _`

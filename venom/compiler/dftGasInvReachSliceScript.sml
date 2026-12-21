@@ -103,6 +103,30 @@ Proof
   first_x_assum drule >> simp[]
 QED
 
+Theorem inv_ev_ftrace_reaches_next:
+  inv_ev_ftrace orc p d C a s0 s /\
+  ev_reachable orc initial C p d fn first s0 /\ wf_function fn /\
+  lookup_block s0.vs_current_bb fn.fn_blocks = SOME bb /\
+  bb.bb_instructions = ps ++ (a ++ x::rest) /\ s0.vs_inst_idx = LENGTH ps ==>
+  ev_reachable orc initial C p d fn x s
+Proof
+  strip_tac >>
+  `inv_ev_prefix orc p d C bb (LENGTH a) s0 s` by
+    (irule (iffLR inv_ev_ftrace_slice) >>
+     conj_tac >- (qexistsl_tac [`ps`, `x::rest`] >> simp[APPEND_ASSOC]) >>
+     first_assum ACCEPT_TAC) >>
+  `s.vs_inst_idx = LENGTH ps + LENGTH a` by metis_tac[inv_ev_ftrace_idx] >>
+  `get_instruction bb s.vs_inst_idx = SOME x` by simp[get_instruction_def, EL_APPEND_EQN] >>
+  `active_inst fn first s0` by
+    (qpat_assum `ev_reachable orc initial C p d fn first s0` mp_tac >>
+     rewrite_tac[Once ev_reachable_cases] >> metis_tac[]) >>
+  drule_all inv_active_lookup >> strip_tac >>
+  `get_instruction bb s0.vs_inst_idx = SOME first /\
+   MEM bb fn.fn_blocks /\ bb.bb_label = s0.vs_current_bb` by metis_tac[optionTheory.SOME_11] >>
+  irule inv_ev_prefix_reachable >>
+  qexistsl_tac [`bb`, `first`, `LENGTH a`, `s0`] >> simp[]
+QED
+
 Theorem inv_ev_reachable_context_slice:
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
   ev_reachable orc initial C' p d fn inst t /\ wf_function fn ==>

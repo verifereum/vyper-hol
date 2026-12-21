@@ -29,7 +29,7 @@ Theorem concat_fixed_seq_ptr:
   mload (w2n ow) t = n2w k /\
   B+bsz < dimword (:256) /\ 32+k+32 <= bsz ==>
   ?Gf tnf.
-    inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sx sb) t Gf tnf /\
+    inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sx sb) t Gf tnf /\
     tnf.t_mem SUBSET tn.t_mem /\ tnf.t_stor = tn.t_stor /\
     tnf.t_trans = tn.t_trans /\ tnf.t_imm = tn.t_imm /\
     (!z. not_fresh_at sx z ==>
@@ -60,7 +60,7 @@ Theorem concat_offset_seq_ptr:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf t.
     run_inst_seq [mk_inst id ADD [Var root;delta] [out]] s = OK t /\
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst id ADD [Var root;delta] [out]] s Gf tnf /\
     t = update_var out (a+n2w off) s /\ ptr_covers Gf tnf out t n /\
     tnf.t_mem = tn.t_mem /\ tnf.t_stor = tn.t_stor /\
@@ -78,7 +78,7 @@ Proof
   `step_inst_base (mk_inst id ADD [Var root;delta] [out]) s =
     OK (update_var out (a+n2w off) s)` by
     simp[step_inst_base_opcode_eqs, mk_inst_def, exec_pure2_def, eval_operand_def] >>
-  qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
   simp[inst_seq_ptr_def] >> strip_tac >>
   irule (SRULE [] bodyPtrBytestringBuiltinsAllocationTheory.pointer_offset_covers) >>
   metis_tac[]
@@ -155,7 +155,7 @@ Resume concat_fixed_seq_ptr[increment]:
 QED
 
 Resume concat_fixed_seq_ptr[last_store]:
-  rename1 `inst_seq_ptr D 0 ctx func PG Gf tn''
+  rename1 `inst_seq_ptr F D 0 ctx func PG Gf tn''
     [mk_inst (sx.cs_next_id+3) ADD [Var r0;Lit (n2w m)] [r2]] s2 H th` >>
   qabbrev_tac `s3 = update_var r2 (n2w k+n2w m) s2 with vs_inst_idx := SUC s2.vs_inst_idx` >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s3` by
@@ -178,7 +178,7 @@ Resume concat_fixed_seq_ptr[last_store]:
 QED
 
 Resume concat_fixed_seq_ptr[assemble]:
-  rename1 `inst_seq_ptr D 0 ctx func PG H th
+  rename1 `inst_seq_ptr F D 0 ctx func PG H th
     [mk_inst (sx.cs_next_id+4) MSTORE [Var oq;Var r2] []] s3 H tf` >>
   qexistsl_tac [`H`,`tf`] >> conj_tac
   >- (irule (SRULE [APPEND] (Q.ISPEC `[mk_inst sx.cs_next_id MLOAD [Var oq] [r0]]`
@@ -243,7 +243,7 @@ Theorem concat_bytes_seq_ptr:
   mload (w2n ow) t = n2w k /\
   B+bsz < dimword (:256) /\ 32+k+N <= bsz /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) ==>
   ?Gf tnf.
-    inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sx sb) t Gf tnf /\
+    inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sx sb) t Gf tnf /\
     tnf.t_mem SUBSET tn.t_mem /\ tnf.t_stor = tn.t_stor /\
     tnf.t_trans = tn.t_trans /\ tnf.t_imm = tn.t_imm /\
     (!z. not_fresh_at sx z ==>
@@ -370,7 +370,7 @@ Resume concat_bytes_seq_ptr[copy]:
 QED
 
 Resume concat_bytes_seq_ptr[copy_certificate]:
-  subgoal `inst_seq_ptr D 0 ctx func PG Gf' tnf'
+  subgoal `inst_seq_ptr F D 0 ctx func PG Gf' tnf'
     [mk_inst (sx.cs_next_id+4) MCOPY [Var r3;Var r1;Var r0] []] s3 Gf'
     (step_taint (mk_inst (sx.cs_next_id+4) MCOPY [Var r3;Var r1;Var r0] []) s3
       (mcopy (w2n (n2w (B+32)+n2w k:256 word)) (w2n (sw+32w:256 word))
@@ -464,7 +464,7 @@ Resume concat_bytes_seq_ptr[increment]:
 QED
 
 Resume concat_bytes_seq_ptr[last_store]:
-  rename1 `inst_seq_ptr D 0 ctx func PG Gf' tc
+  rename1 `inst_seq_ptr F D 0 ctx func PG Gf' tc
     [mk_inst (sx.cs_next_id+5) ADD [Var r2;Var r0] [r4]] s4 H th` >>
   qabbrev_tac `s5 = update_var r4 (n2w k+n2w N) s4 with vs_inst_idx := SUC s4.vs_inst_idx` >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s5` by
@@ -487,7 +487,7 @@ Resume concat_bytes_seq_ptr[last_store]:
 QED
 
 Resume concat_bytes_seq_ptr[assemble]:
-  rename1 `inst_seq_ptr D 0 ctx func PG H th
+  rename1 `inst_seq_ptr F D 0 ctx func PG H th
     [mk_inst (sx.cs_next_id+6) MSTORE [Var oq;Var r4] []] s5 H tf` >>
   qexistsl_tac [`H`,`tf`] >> conj_tac
   >- (irule (SRULE [APPEND] (Q.ISPEC `[mk_inst sx.cs_next_id MLOAD [Var src] [r0]]`

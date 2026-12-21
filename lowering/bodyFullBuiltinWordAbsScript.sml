@@ -138,7 +138,7 @@ Theorem abs_suffix_success_full:
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' z) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK z,G',tn') /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK z,G',tn') /\
       ghost_inv_at (DF H) lo d cenv cx es' G' tn' z)
 Proof
   strip_tac >>
@@ -154,11 +154,11 @@ Proof
     t.vs_immutables = s.vs_immutables /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
-    (!D. inst_seq_ptr D lo ctx fn PG G tn
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn
       (emitted_insts sa sb) s G' tn')` by suspend "ghosts" >>
   `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' t` by
     (disch_tac >>
-     qpat_assum `!D. inst_seq_ptr D _ _ _ _ _ _ _ _ _ _`
+     qpat_assum `!D. inst_seq_ptr F D _ _ _ _ _ _ _ _ _ _`
        (qspec_then `DF (storage_trace_horizon es.storage_trace)`
          (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
            gasOriginGhostSitePlacementTheory.inst_seq_ptr_ghost_sites_placed))) >>
@@ -192,7 +192,7 @@ Proof
          fs[EVERY_MEM] >> metis_tac[MEM_APPEND, MEM]) >>
       `run_inst_seq_mem_ok (emitted_insts sa sb) s` by
         metis_tac[abs_suffix_mem_ok] >>
-      `inst_seq_ptr (DF H) lo ctx fn PG G tn (emitted_insts sa sb) s G' tn'` by simp[] >>
+      `inst_seq_ptr F (DF H) lo ctx fn PG G tn (emitted_insts sa sb) s G' tn'` by simp[] >>
       drule_all run_inst_seq_gas_origin_ptr_path >> simp[]) >>
   irule ghost_inv_at_exterior_frame >>
   qexistsl_tac [`G`, `es`, `s`, `sa`, `tn`] >>
@@ -478,7 +478,7 @@ Theorem abs_suffix_abort_nonfresh_full:
   ==>
   ?t G' tn'.
     run_inst_seq (emitted_insts sa sb) s = Abort Revert_abort t /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) []
       (Abort Revert_abort (t with vs_inst_idx := s.vs_inst_idx + 5),G',tn')
 Proof
@@ -714,7 +714,7 @@ Proof
   `i0.inst_opcode = SUB /\ i1.inst_opcode = SLT /\
    i2.inst_opcode = EQ /\ i3.inst_opcode = AND /\ i4.inst_opcode = ISZERO` by
     simp[Abbr `i0`, Abbr `i1`, Abbr `i2`, Abbr `i3`, Abbr `i4`] >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn [i0;i1;i2;i3;i4] s G5 tn5` by
+  `!D. inst_seq_ptr F D lo ctx func PG G tn [i0;i1;i2;i3;i4] s G5 tn5` by
     (gen_tac >> gvs[Abbr `G1`, Abbr `G2`, Abbr `G3`,
         Abbr `G4`, Abbr `G5`, Abbr `tn1`, Abbr `tn2`, Abbr `tn3`,
         Abbr `tn4`, Abbr `tn5`] >>
@@ -727,7 +727,7 @@ Proof
     (irule run_inst_seq_mem_ok_every >>
      simp[Abbr `i0`, Abbr `i1`, Abbr `i2`, Abbr `i3`, Abbr `i4`,
           below_frontier_no_ranges, inst_dload_in_section_other]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (s5 with vs_inst_idx := s.vs_inst_idx + 5),G5,tn5)` by
     (gen_tac >>
      drule_at (Pat `run_inst_seq _ _ = _`) run_inst_seq_gas_origin_ptr_path >>
@@ -741,7 +741,7 @@ Proof
         LENGTH (i0::i1::i2::i3::i4::i5::i6::i7::i8::l)` by asm_rewrite_tac[] >>
      `EL 5 (DROP s.vs_inst_idx bb.bb_instructions) = i5` by (asm_rewrite_tac[] >> simp[]) >>
      gvs[LENGTH_DROP, EL_DROP, get_instruction_def, arithmeticTheory.ADD_COMM]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s5 with vs_inst_idx := s.vs_inst_idx + 5,G5,tn5) []
       (Abort Revert_abort (t with vs_inst_idx := s.vs_inst_idx + 5),G5,tn5)` by
     (gen_tac >> irule fragGasEmitCtrlTheory.exit_inst_origin_ptr >>
@@ -762,7 +762,7 @@ Proof
      simp[below_frontier_no_ranges]) >>
   qexistsl_tac [`G5`, `tn5`] >>
   gen_tac >>
-  qpat_x_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _`
+  qpat_x_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _`
     (qspec_then `D` mp_tac) >>
   disch_then (mp_then Any mp_tac fragGasOriginPtrTheory.gas_origin_ptr_path_append) >>
   simp[] >> metis_tac[]
@@ -780,7 +780,7 @@ Theorem abs_suffix_abort_full:
   ==>
   ?t G' tn'.
     run_inst_seq (emitted_insts sa sb) s = Abort Revert_abort t /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) []
       (Abort Revert_abort (t with vs_inst_idx := s.vs_inst_idx + 5),G',tn')
 Proof

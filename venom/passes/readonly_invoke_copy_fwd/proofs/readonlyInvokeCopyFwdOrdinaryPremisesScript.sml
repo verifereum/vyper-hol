@@ -17,7 +17,7 @@ Proof
 QED
 
 Theorem ricf_reachable_no_dalloca:
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   active_inst fn inst s /\ ~ctx_has_dalloca C ==>
   inst.inst_opcode <> DALLOCA
 Proof

@@ -276,7 +276,7 @@ QED
 Theorem ld_joint_forward_abort:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ o1_ctx_shape C /\
-  ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\ opaque_use_ok fn /\ active_inst fn inst s /\
   inst.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   exec_block fuel C bb s = Abort reason s1 ==>
@@ -470,7 +470,7 @@ QED
 
 Theorem ld_forward_operand_alias[local]:
   occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H /\
-  EVERY wf_function C.ctx_functions /\ ptr_discipline lo C vs /\
+  EVERY wf_function C.ctx_functions /\ ptr_discipline F lo C vs /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   ld_env_agree sites fn H tn s t /\ s.vs_labels = t.vs_labels /\
   inst.inst_opcode = RETURNDATACOPY /\ MEM p inst.inst_operands /\
@@ -644,7 +644,7 @@ QED
 Theorem ld_joint_forward_revert_payload:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ o1_ctx_shape C /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  ptr_discipline F lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
   inst.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   exec_block fuel C bb s = Abort Revert_abort s1 ==>
@@ -657,7 +657,7 @@ Proof
     (drule occ_frame_reachable_annotation >> simp[]) >>
   `EVERY wf_function C.ctx_functions /\ fn_inst_wf fn` by
     fs[o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def] >>
-  `ptr_discipline_upto lo (SUC (LENGTH vs.vs_gas_readings)) C vs` by
+  `ptr_discipline_upto F lo (SUC (LENGTH vs.vs_gas_readings)) C vs` by
     metis_tac[ptr_discipline_upto_whole] >>
   `gas_cut (SUC (LENGTH vs.vs_gas_readings)) vs s` by simp[gas_cut_whole] >>
   qhdtm_assum `ld_joint_boundary`
@@ -712,7 +712,7 @@ Proof
        (mp_then Any mp_tac ld_forward_operand_alias) >>
      disch_then (drule_at (Pat `ld_env_agree sites fn H tn s t`)) >>
      disch_then (drule_at (Pat `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb`)) >>
-     disch_then (drule_at (Pat `ptr_discipline _ _ _`)) >>
+     disch_then (drule_at (Pat `ptr_discipline F _ _ _`)) >>
      disch_then (qspecl_then [`x`,`q`,`p`] mp_tac) >> simp[] >>
      qpat_assum `!op. MEM op inst.inst_operands ==> _` (qspec_then `p` mp_tac) >> simp[]) >>
   `eval_operand (resolve_block_assigns (REVERSE mid) off) s = eval_operand dst s /\

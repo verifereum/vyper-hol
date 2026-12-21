@@ -13,7 +13,7 @@ Theorem point_word_read_trace:
   ?t G' tn'.
     run_inst_seq [mk_inst id ADD [Var root; Lit (n2w off)] [src];
       mk_inst (id+1) MLOAD [Var src] [tmp]] s = OK t /\
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst id ADD [Var root; Lit (n2w off)] [src];
        mk_inst (id+1) MLOAD [Var src] [tmp]]
       (s with vs_inst_idx := k) G' tn') /\
@@ -53,7 +53,7 @@ Proof
       >- simp[] >>
       rev_drule run_inst_seq_append >> simp[]) >>
   conj_tac
-  >- (qsuff_tac `!k. inst_seq_ptr D 0 ctx fn PG G tn
+  >- (qsuff_tac `!k. inst_seq_ptr F D 0 ctx fn PG G tn
         ([mk_inst id ADD [Var root; Lit (n2w off)] [src]] ++
          [mk_inst (id+1) MLOAD [Var src] [tmp]])
         (s with vs_inst_idx := k) G2 tn2`
@@ -73,7 +73,7 @@ Theorem offset_word_store_trace:
   ?t G' tn'.
     run_inst_seq [mk_inst id ADD [Var bufroot; Lit (n2w off)] [dst];
       mk_inst (id+1) MSTORE [Var dst; v] []] s = OK t /\
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst id ADD [Var bufroot; Lit (n2w off)] [dst];
        mk_inst (id+1) MSTORE [Var dst; v] []]
       (s with vs_inst_idx := k) G' tn') /\
@@ -115,7 +115,7 @@ Proof
          [mk_inst (id+1) MSTORE [Var dst; v] []]) s = OK s2`
       >- simp[] >> rev_drule run_inst_seq_append >> simp[]) >>
   conj_tac
-  >- (qsuff_tac `!k. inst_seq_ptr D 0 ctx fn PG G tn
+  >- (qsuff_tac `!k. inst_seq_ptr F D 0 ctx fn PG G tn
         ([mk_inst id ADD [Var bufroot; Lit (n2w off)] [dst]] ++
          [mk_inst (id+1) MSTORE [Var dst; v] []])
         (s with vs_inst_idx := k) G1 tn2`
@@ -145,7 +145,7 @@ Theorem point_word_transfer_trace:
       mk_inst (id+1) MLOAD [Var src] [tmp];
       mk_inst (id+2) ADD [Var bufroot; Lit (n2w dstoff)] [dst];
       mk_inst (id+3) MSTORE [Var dst; Var tmp] []] s = OK t /\
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst id ADD [Var root; Lit (n2w off)] [src];
        mk_inst (id+1) MLOAD [Var src] [tmp];
        mk_inst (id+2) ADD [Var bufroot; Lit (n2w dstoff)] [dst];
@@ -192,7 +192,7 @@ Resume point_word_transfer_trace[compose]:
     simp[Abbr `xs`, mk_inst_def, is_terminator_def] >>
   `run_inst_seq (xs ++ ys) s = OK s2` by
     (rev_drule run_inst_seq_append >> simp[]) >>
-  `!k. inst_seq_ptr D 0 ctx fn PG G tn (xs ++ ys)
+  `!k. inst_seq_ptr F D 0 ctx fn PG G tn (xs ++ ys)
       (s with vs_inst_idx := k) G2 tn2` by
     (irule inst_seq_ptr_append_cursors >> reverse conj_tac >- simp[] >>
      qexistsl [`G1`, `s1`, `tn1`] >> simp[]) >>
@@ -241,7 +241,7 @@ Theorem emitted_point_word_transfer_checked:
   not_fresh_at sa root /\ not_fresh_at sa bufroot /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?t G' tn'.
     run_inst_seq (emitted_insts sa sb) s = OK t /\
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) G' tn') /\
     t.vs_memory = (mstore (w2n (b + n2w dstoff))
       (mload (w2n (a + n2w off)) s) s).vs_memory /\
@@ -278,7 +278,7 @@ Theorem emitted_point_word_transfer_keeps_covers:
   not_fresh_at sa root /\ not_fresh_at sa bufroot /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?t G' tn'.
     run_inst_seq (emitted_insts sa sb) s = OK t /\
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) G' tn') /\
     ptr_covers G' tn' root t capacity /\ ptr_covers G' tn' bufroot t bufsize
 Proof

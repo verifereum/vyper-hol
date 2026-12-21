@@ -16,9 +16,9 @@ Theorem ricf_execution_byte_offset_next:
     n a U B HP H ledger E sites maps targets tn /\
   ssa_form fn /\ opaque_use_ok fn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
   ~decode_stop G tn fn s /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\
+  ptr_discipline F lo C vs /\ active_inst fn inst s /\
   MEM inst.inst_opcode [SIGNEXTEND;BYTE;OFFSET] /\
   step_inst fuel C inst s = OK u /\
   active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) ==>

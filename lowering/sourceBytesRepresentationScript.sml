@@ -59,8 +59,8 @@ Theorem calldata_source_bytes_ptr_endpoint_uniform:
       FLOOKUP G' x = FLOOKUP G x /\
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_mem SUBSET tn.t_mem /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' s') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (!mem. mem_agree_outside tn'.t_mem s'.vs_memory mem ==>
       val_in_memory tv v (w2n dw) mem)
 Proof

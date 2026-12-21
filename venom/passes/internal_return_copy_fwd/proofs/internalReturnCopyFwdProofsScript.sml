@@ -495,7 +495,7 @@ QED
 
 Theorem ircf_witness_safe_entry:
   ?vs. vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\
-    (!fuel. ptr_safe_blocks
+    (!fuel. ptr_safe_blocks F
       (<| d_stor := K (K UNIV); d_trans := K (K UNIV);
           d_imm := K UNIV; d_ret := K UNIV |>)
       0 fuel ircf_witness_ctx ircf_witness_main [] FEMPTY entry_taint
@@ -855,9 +855,9 @@ Theorem ircf_pass_correct_nonvacuity:
     o1_ctx_shape ircf_witness_ctx /\
     EVERY wf_ssa ircf_witness_ctx.ctx_functions /\
     EVERY ircf_no_dst_write_alias ircf_witness_ctx.ctx_functions /\
-    ptr_discipline lo ircf_witness_ctx vs /\ vs.vs_allocas = FEMPTY /\
+    ptr_discipline F lo ircf_witness_ctx vs /\ vs.vs_allocas = FEMPTY /\
     ~vs.vs_halted /\ ~ctx_has_dalloca ircf_witness_ctx /\
-    taint_within D ircf_witness_ctx vs /\ dead_wf D /\
+    taint_within F D ircf_witness_ctx vs /\ dead_wf D /\
     ircf_transform_ctx (icf_fn_meta_of ircf_witness_ctx)
       (readonly_mem_analyze ircf_witness_ctx) ircf_witness_ctx <>
     ircf_witness_ctx
@@ -867,8 +867,8 @@ Proof
     [`<| d_stor := K (K UNIV); d_trans := K (K UNIV);
          d_imm := K UNIV; d_ret := K UNIV |>`, `0`, `vs`] >>
   simp[ircf_witness_wf, ircf_witness_no_dalloca, dead_wf_def] >>
-  `ptr_discipline 0 ircf_witness_ctx vs /\
-   taint_within
+  `ptr_discipline F 0 ircf_witness_ctx vs /\
+   taint_within F
      (<| d_stor := K (K UNIV); d_trans := K (K UNIV);
          d_imm := K UNIV; d_ret := K UNIV |>) ircf_witness_ctx vs` by
     (irule ptr_safe_ptr_discipline >>

@@ -77,7 +77,7 @@ val owned_decoder_pre = ``\start finish dst src opc base_op hi d write_start siz
 
 val owned_decoder_post = ``\start finish s G tn.
   ?r G' tn'.
-    (!H. V H ==> gas_origin_ptr_path
+    (!H. V H ==> gas_origin_ptr_path F
       (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (r,G',tn')) /\
     ((?t. r = OK t /\ ~t.vs_halted /\
        t.vs_current_bb = finish.cs_current_bb /\
@@ -111,7 +111,7 @@ val clamp_boundary = ``!value clamp sa sb fn ctx s w G tn lo explicit PG.
   op_taint tn value = {} /\ abi_decoder_operand_live sa.cs_next_var value /\
   allocas_from lo s /\ lo <= s.vs_alloca_next ==>
   ?r Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (r,Gf,tnf)) /\
     ((?t. r = Abort Revert_abort t) \/
      (?t. r = OK t /\ ~t.vs_halted /\
@@ -143,7 +143,7 @@ Theorem abi_decode_owned_relative_load:
   allocas_from lo s ==>
   ?out t Gf tnf.
     v = Var out /\ not_fresh_at sc out /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (OK t,Gf,tnf)) /\
     eval_operand v t = SOME (mload (w2n input_word+p) s) /\
     op_prov Gf v = NONE /\ op_taint tnf v = {} /\
@@ -178,7 +178,7 @@ Theorem abi_decode_owned_clamp_conditional[local]:
   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) ==>
   ?r Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (r,Gf,tnf)) /\
     ((?t. r = Abort Revert_abort t) \/
      (?t. r = OK t /\ ~t.vs_halted /\
@@ -240,7 +240,7 @@ Theorem abi_decode_owned_store_joint:
   EVERY (\(aid,p,b,k,bytes). b+k <= a \/ a+32 <= b) live /\
   EVERY (\(b,bytes). b+LENGTH bytes <= a \/ a+32 <= b) protected ==>
   ?t Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -305,11 +305,11 @@ Proof
           contextCodegenRelTheory.source_memory_read_ranges_def] >>
          rpt strip_tac >> gvs[op_taint_def])) >>
   qabbrev_tac `t = u with vs_inst_idx := SUC s.vs_inst_idx` >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
      (s,G,tn) [] (OK t,Gf,tnf)` by
     (gen_tac >>
      mp_tac (Q.INST [`opc` |-> `MSTORE`, `args` |-> `[Var dst;value]`,
-       `outs` |-> `[]`, `func` |-> `fn`] typed_copy_emit_inst_origin_ptr_path) >>
+       `outs` |-> `[]`, `func` |-> `fn`] (Q.INST [`retaint` |-> `F`] typed_copy_emit_inst_origin_ptr_path)) >>
      simp[Abbr `t`, Abbr `Gf`, Abbr `tnf`, Abbr `store_inst`, is_terminator_def]) >>
   drule emit_inst_extends >> strip_tac >>
   drule emitted_insts_emit_inst >> strip_tac >>

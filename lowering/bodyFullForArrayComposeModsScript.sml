@@ -17,7 +17,7 @@ Theorem eval_for_rounds_full_mods_guarded:
     (!H. valid_horizon cx st0 H es.storage_trace ==>
          Inv H (a::rs) es G tn s) /\
     gas_admissible (eval_for cx tyv nm body cur (a::rs)) ok es ==>
-    gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+    gas_outcome_full_mods retaint (DF,lo,explicit,ctx,func,PG) mods cx st0
       (step_round a rs) (es,s,G,tn)
       (\H res ee G1 tn1 t.
         ee.gas_obs = [] /\ ~t.vs_halted /\
@@ -31,7 +31,7 @@ Theorem eval_for_rounds_full_mods_guarded:
          Inv H [] es G tn s) /\
     gas_admissible (eval_for cx tyv nm body cur []) ok es ==>
     ?t G1 tn1. !H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path retaint (DF H,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,G1,tn1) /\
       Done H (es with gas_obs := []) G1 tn1 t) ==>
   !rs es s G tn.
@@ -39,7 +39,7 @@ Theorem eval_for_rounds_full_mods_guarded:
     (!H. valid_horizon cx st0 H es.storage_trace ==>
          Inv H rs es G tn s) /\
     gas_admissible (eval_for cx tyv nm body cur rs) ok es ==>
-    gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+    gas_outcome_full_mods retaint (DF,lo,explicit,ctx,func,PG) mods cx st0
       (eval_for cx tyv nm body cur rs) (es,s,G,tn)
       (\H res ee G1 tn1 t. res = INL () /\ Done H ee G1 tn1 t)
       (\H res ee gt r. ?ex. res = INR ex /\ R H ex ee gt r)
@@ -96,7 +96,7 @@ Proof
       `mid with gas_obs := [] = mid` by simp[evaluation_state_component_equality] >>
       simp[NoAsms] >> metis_tac[]) >>
   fs[Abbr `next`] >>
-  qpat_assum `!es s G tn. _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _` irule >>
+  qpat_assum `!es s G tn. _ ==> gas_outcome_full_mods retaint _ _ _ _ _ _ _ _` irule >>
   simp[]
 QED
 
@@ -111,7 +111,7 @@ Theorem eval_for_rounds_full_mods:
     (!H. valid_horizon cx st0 H es.storage_trace ==>
          Inv H (a::rs) es G tn s) /\
     gas_admissible (eval_for cx tyv nm body NONE (a::rs)) ok es ==>
-    gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+    gas_outcome_full_mods retaint (DF,lo,explicit,ctx,func,PG) mods cx st0
       (round a) (es,s,G,tn)
       (\H res ee G1 tn1 t.
         ee.gas_obs = [] /\ ~t.vs_halted /\
@@ -125,7 +125,7 @@ Theorem eval_for_rounds_full_mods:
          Inv H [] es G tn s) /\
     gas_admissible (eval_for cx tyv nm body NONE []) ok es ==>
     ?t G1 tn1. !H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path retaint (DF H,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,G1,tn1) /\
       Done H (es with gas_obs := []) G1 tn1 t) ==>
   !rs es s G tn.
@@ -133,7 +133,7 @@ Theorem eval_for_rounds_full_mods:
     (!H. valid_horizon cx st0 H es.storage_trace ==>
          Inv H rs es G tn s) /\
     gas_admissible (eval_for cx tyv nm body NONE rs) ok es ==>
-    gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+    gas_outcome_full_mods retaint (DF,lo,explicit,ctx,func,PG) mods cx st0
       (eval_for cx tyv nm body NONE rs) (es,s,G,tn)
       (\H res ee G1 tn1 t. res = INL () /\ Done H ee G1 tn1 t)
       (\H res ee gt r. ?ex. res = INR ex /\ R H ex ee gt r)

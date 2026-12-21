@@ -159,10 +159,10 @@ Finalise occ_frame_unique_dalloca_unselected
 Theorem occ_frame_reachable_projection:
   !vs C stk PG G tn fn inst s n a U B HP H.
     occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H ==>
-    frame_reachable vs C stk PG G tn fn inst s
+    frame_reachable F vs C stk PG G tn fn inst s
 Proof
   ho_match_mp_tac occ_frame_reachable_ind >> rpt strip_tac >>
-  metis_tac[frame_reachable_rules]
+  metis_tac[SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_rules)]
 QED
 
 (* Erasure: a tracked identity names G's site, and a dangling identity is
@@ -300,11 +300,13 @@ QED
    whether its erasure satisfies the well-formedness interface. *)
 Theorem frame_reachable_occurrence_lift:
   !vs C stk PG G tn fn inst s.
-    frame_reachable vs C stk PG G tn fn inst s ==>
+    frame_reachable F vs C stk PG G tn fn inst s ==>
     ?n a U B HP H.
       occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H
 Proof
-  ho_match_mp_tac frame_reachable_ind >> rpt strip_tac
+  ho_match_mp_tac
+    (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_ind)) >>
+  rpt strip_tac
   >- (irule_at Any occ_frame_reachable_entry >> metis_tac[])
   >- (irule_at Any occ_frame_reachable_next >> metis_tac[])
   >- (irule_at Any occ_frame_reachable_block >> metis_tac[])
@@ -694,7 +696,7 @@ Theorem occ_frame_reachable_annotation:
   !vs C stk PG G tn fn inst s n a U B HP H.
     occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H ==>
     MEM fn C.ctx_functions /\ EVERY (\f. MEM f.cf_fn C.ctx_functions) stk /\
-    (vs.vs_allocas = FEMPTY /\ ptr_discipline lo C vs ==>
+    (vs.vs_allocas = FEMPTY /\ ptr_discipline F lo C vs ==>
      occurrence_annotation_ok (dyn_floor C vs) n a U B HP H stk PG G s)
 Proof
   ho_match_mp_tac occ_frame_reachable_strongind >> rpt conj_tac
@@ -716,7 +718,7 @@ QED
 
 Resume occ_frame_reachable_annotation[next]:
   rpt gen_tac >> strip_tac >> gvs[] >> strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     metis_tac[occ_frame_reachable_projection] >>
   `MEM inst (fn_insts fn)` by
     (qpat_x_assum `active_inst fn inst s` mp_tac >>
@@ -774,8 +776,8 @@ QED
 Finalise occ_frame_reachable_annotation
 
 Theorem frame_reachable_occurrence_annotation:
-  vs.vs_allocas = FEMPTY /\ ptr_discipline lo C vs /\
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  vs.vs_allocas = FEMPTY /\ ptr_discipline F lo C vs /\
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   ?n a U B HP H.
     occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H /\
     occurrence_annotation_ok (dyn_floor C vs) n a U B HP H stk PG G s
@@ -981,7 +983,7 @@ Finalise occ_frame_reachable_annotation_static
 
 Theorem frame_reachable_occurrence_annotation_static:
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   ?n a U B HP H.
     occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H /\
     occurrence_annotation_ok (dimword (:256)) n a U B HP H stk PG G s

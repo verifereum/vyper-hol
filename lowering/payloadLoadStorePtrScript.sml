@@ -102,7 +102,7 @@ QED
 
 Theorem payload_step_safe:
   MEM opc [SLOAD; TLOAD; DLOAD; ILOAD; MSTORE] ==>
-  (ptr_safe_step D lo fuel ctx fn PG G tn (mk_inst id opc ops outs) s <=>
+  (ptr_safe_step F D lo fuel ctx fn PG G tn (mk_inst id opc ops outs) s <=>
    ptr_inst_ok D lo fuel ctx fn G tn (mk_inst id opc ops outs) s)
 Proof
   strip_tac >> gvs[ptr_safe_step_def, mk_inst_def]

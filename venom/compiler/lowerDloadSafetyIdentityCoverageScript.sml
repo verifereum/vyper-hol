@@ -43,9 +43,9 @@ QED
 
 Theorem ld_sync_identity_effect:
   ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
-  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline lo C vs0 /\
+  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline F lo C vs0 /\
   MEM inst.inst_opcode [NOP;ASSERT;ASSERT_UNREACHABLE] /\
   step_inst fuel C' inst t = OK ts ==>
   ?ss H'. step_inst fuel C inst s = OK ss /\

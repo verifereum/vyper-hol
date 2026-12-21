@@ -49,7 +49,7 @@ Proof
 QED
 
 Theorem ld_annotated_ret_operands_equal:
-  ptr_discipline lo ctx vs0 /\
+  ptr_discipline F lo ctx vs0 /\
   ld_annotated_reachable vs0 ctx astk k L AP AG tn fn i s /\
   i.inst_opcode = RET /\ ld_owned_vars V E AG BH tn un s t /\
   (!v. MEM (Var v) i.inst_operands ==> v IN V) ==>
@@ -61,7 +61,7 @@ Proof
     gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
         decodeAbortDefsTheory.operand_only_opcode_def] >>
   `taint_ok fn tn i s` by metis_tac[ld_annotated_taint_ok_nonwindow] >>
-  qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
+  qpat_x_assum `ptr_discipline F _ _ _` mp_tac >>
   simp[ptr_discipline_def, EVERY_MEM] >> strip_tac >>
   `FDOM AG SUBSET fn_pv P fn` by metis_tac[ld_annotated_prov_support] >>
   `MEM fn ctx.ctx_functions` by metis_tac[ld_annotated_fn_member] >>

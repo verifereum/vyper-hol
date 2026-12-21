@@ -114,7 +114,7 @@ Theorem captured_dynamic_load[local]:
   allocas_from lo u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\ ~u.vs_halted /\
   u.vs_current_bb = sn.cs_current_bb /\ u.vs_inst_idx = LENGTH sn.cs_current_insts ==>
   ?ul Gl tl.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (u,G,tn) [] (OK ul,Gl,tl)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (u,G,tn) [] (OK ul,Gl,tl)) /\
     eval_operand len ul = SOME (mload (w2n a) u) /\
     op_prov Gl len = NONE /\ op_taint tl len = {} /\
     (!x. len = Var x ==> not_fresh_at sl x) /\
@@ -173,7 +173,7 @@ Theorem captured_dynamic_scalar_run[local]:
   allocas_from lo u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\ ~u.vs_halted /\
   u.vs_current_bb = sn.cs_current_bb /\ u.vs_inst_idx = LENGTH sn.cs_current_insts ==>
   ?q H tm.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (u,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (u,G,tn) []
       (if idx_in_range sgn iw nw then OK q else Abort Revert_abort q,H,tm)) /\
     EVERY (\ins. ins.inst_opcode <> ALLOCA) (emitted_insts sn sb) /\
     same_blocks sn sb /\
@@ -314,7 +314,7 @@ Theorem subscript_captured_dynamic_execution:
   allocas_from lo u /\ alloca_history fn u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\ ~u.vs_halted /\
   u.vs_current_bb = sn.cs_current_bb /\ u.vs_inst_idx = LENGTH sn.cs_current_insts ==>
   ?q H tm.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (u,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (u,G,tn) []
       (if idx_in_range sgn iw (n2w (LENGTH vs)) then OK q else Abort Revert_abort q,H,tm)) /\
     (if idx_in_range sgn iw (n2w (LENGTH vs)) then
        0 <= i /\ Num i < LENGTH vs /\

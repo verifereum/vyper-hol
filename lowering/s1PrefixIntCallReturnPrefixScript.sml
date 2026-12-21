@@ -68,14 +68,15 @@ Theorem intcall_invoke_focus:
   get_instruction bb t.vs_inst_idx = SOME inst /\
   decode_invoke inst = SOME (lbl,arg_ops) /\
   ptr_inst_ok D lo 0 ctx func G tn inst t /\
-  gas_origin_ptr_focus (D,lo,explicit,ctx,callee,MAP (op_prov G) arg_ops)
+  gas_origin_ptr_focus F (D,lo,explicit,ctx,callee,MAP (op_prov G) arg_ops)
     (entered,FEMPTY,tn with t_var := FEMPTY) marks stop ==>
-  gas_origin_ptr_focus (D,lo,explicit,ctx,func,PG) (t,G,tn) marks stop
+  gas_origin_ptr_focus F (D,lo,explicit,ctx,func,PG) (t,G,tn) marks stop
 Proof
   PairCases_on `stop` >> strip_tac >>
   `inst.inst_opcode = INVOKE` by gvs[gas_invoke_entry_def] >>
   irule (cj 3 gas_origin_ptr_focus_rules) >>
-  first_assum (irule_at Any) >> metis_tac[]
+  qexistsl_tac [`bb`,`callee`,`entered`,`inst`,`lbl`,`arg_ops`] >>
+  simp[ptrDisciplineTheory.callee_entry_taint_false]
 QED
 
 Theorem intcall_return_request_prefix:
@@ -92,7 +93,7 @@ Theorem intcall_return_request_prefix:
 Proof
   simp[gas_prefix_full_def] >> strip_tac >>
   `entered.vs_gas_readings = t.vs_gas_readings` by metis_tac[gas_invoke_entry_readings] >>
-  rename1 `gas_origin_ptr_focus _ _ marks (leaf,leaf_pg,leaf_g,leaf_tn,stop_state)` >>
+  rename1 `gas_origin_ptr_focus F _ _ marks (leaf,leaf_pg,leaf_g,leaf_tn,stop_state)` >>
   qexists_tac `marks` >> conj_tac
   >- (qexistsl_tac [`H`,`leaf`,`leaf_pg`,`leaf_g`,`leaf_tn`,`stop_state`] >>
       simp[] >> irule intcall_invoke_focus >>
@@ -110,5 +111,5 @@ Proof
   rewrite_tac[request_site_def] >>
   qexistsl_tac [`left`,`leaf'`,`leaf_pg'`,`G'`,`tn'`,`t'`,`inst'`,`fuel`,`t''`] >>
   simp[] >> irule intcall_invoke_focus >>
-  qpat_assum `gas_origin_ptr_focus _ _ left _` (irule_at Any) >> simp[]
+  qpat_assum `gas_origin_ptr_focus F _ _ left _` (irule_at Any) >> simp[]
 QED

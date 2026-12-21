@@ -44,7 +44,7 @@ val decode_child_run = ``\ty tv.
    d (type_memory_bytes ce ty) s u /\
  u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
  u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
- (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+ (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
    (s,G,tn) [] (OK u,G',tn')) /\
  ptr_covers G' tn' output u (type_memory_bytes ce ty) /\
  abi_decode_ptr_window G' tn' u source (n2w (B+p)) (L-p) /\
@@ -74,7 +74,7 @@ val decode_members_run = ``\tys tvs.
    (d+vo) (type_memory_size_list tvs) s u /\
  u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
  u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
- (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+ (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
    (s,G,tn) [] (OK u,G',tn')) /\
  ptr_covers G' tn' output u outsz /\
  abi_decode_ptr_window G' tn' u source (n2w (B+p)) (L-p) /\
@@ -137,7 +137,7 @@ Theorem allocated_member_add_origin[local]:
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\ allocas_from lo s ==>
   ?x H u. out = Var x /\ FLOOKUP H x = FLOOKUP G source /\ op_taint u out = {} /\
     sa.cs_next_var <= sb.cs_next_var /\ abi_decoder_operand_live sb.cs_next_var out /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u)) /\
     t = s with vs_vars := t.vs_vars /\ allocas_from lo t /\
     u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
@@ -170,7 +170,7 @@ Proof
   `run_inst_seq_mem_ok (emitted_insts sa sb) s` by
     (irule run_inst_seq_mem_ok_every >>
      simp[mk_inst_def, below_frontier_no_ranges, inst_dload_in_section_other]) >>
-  `!D. inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s H u` by
+  `!D. inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s H u` by
     (gen_tac >>
      drule_all (SRULE [] (Q.INST [`opc` |-> `ADD`, `f` |-> `word_add`]
        emit_copy_len_binop_normalized_ptr)) >>
@@ -197,7 +197,7 @@ Proof
   rpt gen_tac >>
   `s.vs_inst_idx + LENGTH (emitted_insts sa sb) = LENGTH sb.cs_current_insts` by simp[] >>
   mp_tac (Q.INST [`code` |-> `emitted_insts sa sb`, `bb` |-> `bb`,
-     `G'` |-> `H`, `tn'` |-> `u`] run_inst_seq_origin_ptr_lift) >>
+     `G'` |-> `H`, `tn'` |-> `u`] (Q.INST [`retaint` |-> `F`] run_inst_seq_origin_ptr_lift)) >>
   impl_tac
   >- (simp[mk_inst_def, is_terminator_def, IS_PREFIX_APPEND] >> rpt strip_tac >>
       irule dalloca_no_wrap_non_dalloca >> Cases_on `pre` >> gvs[]) >>
@@ -215,7 +215,7 @@ Theorem allocated_dynamic_source_origin[local]:
   p+ao+32 <= L /\ B+L < dimword (:256) /\ B+p+ao+32 <= s.vs_alloca_next ==>
   ?x H u. out = Var x /\ FLOOKUP H x = FLOOKUP G source /\ op_taint u out = {} /\
     sa.cs_next_var <= sb.cs_next_var /\ abi_decoder_operand_live sb.cs_next_var out /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u)) /\
     t = s with vs_vars := t.vs_vars /\ allocas_from lo t /\
     u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
@@ -255,7 +255,7 @@ Theorem allocated_member_source_origin:
   (dyn ==> p+ao+32 <= L /\ B+p+ao+32 <= s.vs_alloca_next) ==>
   ?x H u. out = Var x /\ FLOOKUP H x = FLOOKUP G source /\ op_taint u out = {} /\
     sa.cs_next_var <= sb.cs_next_var /\ abi_decoder_operand_live sb.cs_next_var out /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u)) /\
     t = s with vs_vars := t.vs_vars /\ allocas_from lo t /\
     u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
@@ -286,7 +286,7 @@ Theorem allocated_member_setup_origin[local]:
   vo + n <= capacity /\ d + vo < dimword (:256) ==>
   ?y x H u. FST ops = Var y /\ SND ops = Var x /\ ptr_covers H u x t n /\
     op_taint u (Var y) = {} /\ FLOOKUP H y = FLOOKUP G source /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH en.cs_current_insts),H,u)) /\
     t = s with vs_vars := t.vs_vars /\ allocas_from lo t /\
     u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
@@ -336,9 +336,9 @@ Proof
     (qpat_assum `!q. not_fresh_at mid q ==> _` (qspec_then `y` mp_tac) >> simp[]) >>
   qexistsl_tac [`y`,`x`,`H`,`u`] >> simp[] >>
   rpt gen_tac >>
-  qpat_assum `!D explicit. gas_origin_ptr_path _ (_,G,tn) _ _`
+  qpat_assum `!D explicit. gas_origin_ptr_path F _ (_,G,tn) _ _`
     (qspecl_then [`D`,`explicit`] mp_tac) >>
-  qpat_assum `~r.vs_halted ==> !D explicit. gas_origin_ptr_path _ _ _ _`
+  qpat_assum `~r.vs_halted ==> !D explicit. gas_origin_ptr_path F _ _ _ _`
     (fn th => qpat_assum `~r.vs_halted` (qspecl_then [`D`,`explicit`] mp_tac o MATCH_MP th)) >>
   POP_ASSUM_LIST (K all_tac) >> metis_tac[gas_origin_ptr_path_append, APPEND_NIL]
 QED
@@ -363,7 +363,7 @@ Theorem decoder_member_setup_reentry_ghosts[local]:
     op_taint tn' (Var y) = {} /\ FLOOKUP G' y = FLOOKUP G source /\
     FLOOKUP G' source = FLOOKUP G source /\
     abi_decode_end_operand G' tn' (Var y) hi /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH middle.cs_current_insts),G',tn')) /\
     (t with vs_inst_idx := LENGTH middle.cs_current_insts).vs_memory = s.vs_memory /\
     (t with vs_inst_idx := LENGTH middle.cs_current_insts).vs_allocas = s.vs_allocas /\
@@ -463,7 +463,7 @@ Theorem decoder_joint_members_head_entry[local]:
        abi_decode_ptr_window G' tn' r y (n2w (B+q)) (L-q)) /\
     FLOOKUP G' y = FLOOKUP G source /\ FLOOKUP G' source = FLOOKUP G source /\
     abi_decode_end_operand G' tn' (Var y) hi /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK r,G',tn')) /\
     r.vs_memory = s.vs_memory /\ r.vs_allocas = s.vs_allocas /\
     r.vs_alloca_next = s.vs_alloca_next /\ r.vs_accounts = s.vs_accounts /\
@@ -645,7 +645,13 @@ Proof
        abi_malformed_destination func cenv es.scopes dstid (d+vo) (type_memory_bytes ce ty) r` by
        (qhdtm_assum `abi_valid_allocated_entry`
           (strip_assume_tac o PURE_REWRITE_RULE [abi_valid_allocated_entry_def]) >>
-        fs[abi_malformed_entry_def] >> metis_tac[stmt_state_rel_local_ptrs_alloca]) >>
+        qpat_assum `abi_malformed_entry _ _ _ _ _ _ middle
+          (abi_malformed_scratch_sites middle end_st func) dstid live
+          _ _ _ _ B L xs _ (d+vo) (type_memory_bytes ce ty) r`
+          (strip_assume_tac o PURE_REWRITE_RULE [abi_malformed_entry_def]) >>
+        qpat_assum `stmt_state_rel _ ctx func cenv cx es r`
+          (assume_tac o CONJUNCT2 o MATCH_MP stmt_state_rel_local_ptrs_alloca) >>
+        rpt conj_tac >> first_assum ACCEPT_TAC) >>
      fs[abi_malformed_allocated_window_def] >>
      `w2n (n2w (B+p):bytes32) = B+p` by
        (simp[w2n_n2w, LESS_MOD] >>
@@ -674,11 +680,11 @@ Proof
   conj_tac >- (drule_all abi_valid_allocated_members_cons_post >> simp[]) >>
   simp[] >> conj_tac
   >- (rpt gen_tac >>
-      qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) _ _`
+      qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) _ _`
         (qspecl_then [`D`,`explicit`] mp_tac) >>
-      qpat_assum `!D explicit. gas_origin_ptr_path _ (r,G1,tn1) _ _`
+      qpat_assum `!D explicit. gas_origin_ptr_path F _ (r,G1,tn1) _ _`
         (qspecl_then [`D`,`explicit`] mp_tac) >>
-      qpat_assum `!D explicit. gas_origin_ptr_path _ (t,G2,tn2) _ _`
+      qpat_assum `!D explicit. gas_origin_ptr_path F _ (t,G2,tn2) _ _`
         (qspecl_then [`D`,`explicit`] mp_tac) >>
       POP_ASSUM_LIST (K all_tac) >> metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
   `type_memory_size tv = type_memory_bytes ce ty /\ val_wf tv v` by
@@ -780,7 +786,7 @@ Theorem member_end_check_origin[local]:
   fn_has_code sa sb func /\ ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\ allocas_from lo s ==>
   ?t H u. run_inst_seq (emitted_insts sa sb) s = OK t /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u)) /\
     t = s with vs_vars := t.vs_vars /\
     (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
@@ -806,7 +812,7 @@ Proof
     (irule run_inst_seq_mem_ok_every >> fs[EVERY_MEM] >> rpt strip_tac >>
      first_x_assum drule >> strip_tac >> gvs[below_frontier_no_ranges, inst_dload_in_section_other]) >>
   qexistsl_tac [`t`,`H`,`u`] >> simp[] >> rpt gen_tac >>
-  `inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s H u` by
+  `inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s H u` by
     (qpat_assum `!fn PG D. _` (qspecl_then [`func`,`PG`,`D`] strip_assume_tac) >>
      metis_tac[inst_seq_ptr_ghost_unique]) >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
@@ -822,7 +828,7 @@ Proof
   `s.vs_inst_idx + LENGTH (emitted_insts sa sb) = LENGTH sb.cs_current_insts` by
     (fs[IS_PREFIX_APPEND] >> simp[emitted_insts_def, DROP_LENGTH_APPEND]) >>
   mp_tac (Q.INST [`code` |-> `emitted_insts sa sb`, `bb` |-> `bb`,
-    `G'` |-> `H`, `tn'` |-> `u`] run_inst_seq_origin_ptr_lift) >>
+    `G'` |-> `H`, `tn'` |-> `u`] (Q.INST [`retaint` |-> `F`] run_inst_seq_origin_ptr_lift)) >>
   impl_tac >- (simp[IS_PREFIX_APPEND] >> metis_tac[APPEND_ASSOC, APPEND]) >>
   simp[]
 QED
@@ -838,7 +844,7 @@ Theorem allocated_complex_end_guard_origin:
   not_fresh_at sa source /\ not_fresh_at sa hi /\
   allocas_from lo s /\ run_inst_seq (emitted_insts sa sb) s = OK u ==>
   ?G' tn'.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')) /\
     u = s with vs_vars := u.vs_vars /\
     (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s /\
@@ -934,9 +940,9 @@ Proof
       `u with vs_inst_idx := LENGTH sb.cs_current_insts =
        t with vs_inst_idx := LENGTH sb.cs_current_insts` by simp[] >>
       pop_assum (fn th => once_rewrite_tac [th]) >>
-      qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) _ _`
+      qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) _ _`
         (qspecl_then [`D`,`explicit`] mp_tac) >>
-      qpat_assum `!D explicit. gas_origin_ptr_path _ (r',G1,tn1) _ _`
+      qpat_assum `!D explicit. gas_origin_ptr_path F _ (r',G1,tn1) _ _`
         (qspecl_then [`D`,`explicit`] mp_tac) >>
       simp[Abbr `r'`] >>
       metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
@@ -970,7 +976,7 @@ Theorem decoder_joint_complex_guard:
     r.vs_alloca_next = s.vs_alloca_next /\ r.vs_accounts = s.vs_accounts /\
     r.vs_transient = s.vs_transient /\ r.vs_call_ctx = s.vs_call_ctx /\
     r.vs_immutables = s.vs_immutables /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK r,G',tn')) /\
     abi_decode_ptr_window G' tn' r source (n2w (B+p)) (L-p) /\ ptr_covers G' tn' output r n /\
     abi_decode_end_operand G' tn' (Var source) hi /\
@@ -1065,7 +1071,7 @@ Theorem decoder_joint_complex_members[local]:
     d (type_memory_size_list tvs) s u /\
   u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
   u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-  (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK u,G',tn')) /\
   ptr_covers G' tn' output u (type_memory_size_list tvs) /\
   abi_decode_ptr_window G' tn' u source (n2w (B+p)) (L-p) /\

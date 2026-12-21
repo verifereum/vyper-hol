@@ -13,7 +13,7 @@ Theorem ricf_execution_bump_next:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  ptr_discipline F lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
   inst.inst_opcode = BUMP /\ step_inst fuel C inst s = OK u /\
   active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) ==>
   ?v. step_inst fuel Ct inst t = OK v /\
@@ -33,7 +33,7 @@ Proof
     (qpat_x_assum `step_inst fuel C inst s = OK u` mp_tac >>
      simp[step_inst_non_invoke, step_inst_base_opcode_eqs] >>
      gvs[AllCaseEqs()] >> metis_tac[]) >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `~(pure_decode_opcode inst.inst_opcode \/

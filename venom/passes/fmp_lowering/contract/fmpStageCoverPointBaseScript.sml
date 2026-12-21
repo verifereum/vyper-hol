@@ -9,11 +9,11 @@ Ancestors
 
 Theorem fmp_cov_source_next:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\ ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
   step_inst fuel C inst s = OK s1 ==>
   ?inst2.
-    frame_reachable vs C stk PG (step_prov PG G inst s1)
+    frame_reachable F vs C stk PG (step_prov PG G inst s1)
       (step_taint inst s s1 tn) fn inst2
       (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
     active_inst fn inst2 (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
@@ -26,7 +26,7 @@ Proof
     metis_tac[step_preserves_control_flow] >>
   drule_all ld_nonterminator_successor >> strip_tac >>
   qexists_tac `inst2` >> simp[] >>
-  conj_tac >- metis_tac[frame_reachable_next] >>
+  conj_tac >- metis_tac[(SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next))] >>
   metis_tac[step_inst_ok_halted]
 QED
 
@@ -51,8 +51,8 @@ Theorem fmp_cov_endpoint_next:
   (!k. fmp_target_run k C' fn.fn_name t n u) /\
   t.vs_current_bb = u.vs_current_bb /\ u.vs_inst_idx = t.vs_inst_idx + n /\
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
   ~s.vs_halted /\
   (restored ==> MEM inst.inst_opcode [DALLOCA; INVOKE] \/
                is_terminator inst.inst_opcode) /\
@@ -93,8 +93,8 @@ QED
 (* Coverage at an already related, active target endpoint. *)
 Theorem fmp_cov_endpoint_zero:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
   active_inst fn inst s /\ ~s.vs_halted /\
   (restored ==> MEM inst.inst_opcode [DALLOCA; INVOKE] \/
                is_terminator inst.inst_opcode) /\

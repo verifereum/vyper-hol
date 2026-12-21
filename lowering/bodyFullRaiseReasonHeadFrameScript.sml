@@ -86,7 +86,7 @@ Triviality reason_head_unwrap_vv_post:
   (!rt val. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
     read_result cx tv ee = (INL val,ee) ==> value_has_type rt val) /\
   run_inst_seq (reason_head id vn M) s = OK t /\ alloca_inv t /\
-  inst_seq_ptr D lo ctx func PG G tn (reason_head id vn M) s Gf tnf ==>
+  inst_seq_ptr F D lo ctx func PG G tn (reason_head id vn M) s Gf tnf ==>
   vv_post H ctx func cenv cx e es sa sm s0 ee tv vv t
 Proof
   strip_tac >> Cases_on `vv`
@@ -149,9 +149,9 @@ Theorem reason_head_unwrap_inputs:
   fn_has_code sm sb func /\ 64+M < dimword (:256) /\
   z = t with vs_inst_idx := s.vs_inst_idx + 4 /\
   run_inst_seq (reason_head sm.cs_next_id sm.cs_next_var M) s = OK t /\
-  (!D. inst_seq_ptr D lo ctx func PG G tn
+  (!D. inst_seq_ptr F D lo ctx func PG G tn
       (reason_head sm.cs_next_id sm.cs_next_var M) s Gf tnf /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,Gf,tnf)) ==>
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,Gf,tnf)) ==>
   compile_expr cenv ty e sa = (vv,sm) /\
   (is_word_type (post_value_type cenv e) ==> is_word_type (expr_type e)) /\
   sm.cs_next_var <= sb.cs_next_var /\ sm.cs_next_id <= sb.cs_next_id /\
@@ -199,7 +199,7 @@ Proof
   `alloca_inv s` by fs[vv_post_def, stmt_state_rel_def] >>
   drule_all reason_head_compiler_frame >> strip_tac >>
   `alloca_inv t` by metis_tac[run_inst_seq_alloca_inv] >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn
+  `!D. inst_seq_ptr F D lo ctx func PG G tn
     (reason_head sm.cs_next_id sm.cs_next_var M) s Gf tnf` by metis_tac[] >>
   `!k. k < 3 ==> not_local_ptr cenv ee.scopes
     (STRING #"%" (toString (sm.cs_next_var+k)))` by

@@ -131,7 +131,7 @@ Resume augassign_toplevel_immutable_prefix[load]:
   drule_all augassign_ctor_word_load >>
   disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`PG`]
     (strip_assume_tac)) >>
-  rename1 `!D. gas_origin_ptr_path (D,lo,_,ctx,func,PG) (s0,G0,tn0) [] (OK u,Gload,tnload)` >>
+  rename1 `!D. gas_origin_ptr_path F (D,lo,_,ctx,func,PG) (s0,G0,tn0) [] (OK u,Gload,tnload)` >>
   `(!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x)` by
     fs[ret_pc_ok_def] >>
   `!H. valid_horizon cx st0 H es.storage_trace ==>
@@ -172,7 +172,7 @@ Resume augassign_toplevel_immutable_prefix[rhs]:
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     metis_tac[body_inv_no_phi] >>
   `!fn inst q. frag_reachable ctx func u fn inst q ==> dalloca_fmp_headroom inst q` by
-    (qpat_assum `!D. gas_origin_ptr_path _ _ _ (OK u,Gload,tnload)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ _ _ (OK u,Gload,tnload)`
        (qspec_then `DF H0` (fn path =>
         qpat_assum `!bb. MEM bb func.fn_blocks ==> phi_prefix_length _ = _` (fn no_phi =>
           qpat_assum `!fn i z. frag_reachable ctx func s0 fn i z ==> _`
@@ -189,17 +189,17 @@ Resume augassign_toplevel_immutable_prefix[rhs]:
      rpt strip_tac >> asm "loadPost" (drule_then strip_assume_tac) >> simp[]) >>
   `body_expr_full_ok cx e /\ body_expr_prefix_ok cx e` by
     (conj_tac >> first_assum irule >> rpt (first_assum (irule_at Any))) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx aty e es` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx aty e es` by
     (irule (cj 1 (REWRITE_RULE [AND_IMP_INTRO] body_expr_full_ok_simulations)) >>
      rpt (first_assum (irule_at Any))) >>
   `expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx aty e es` by
     (qpat_x_assum `body_expr_prefix_ok _ _`
        (mp_tac o CONJUNCT1 o ONCE_REWRITE_RULE [body_expr_prefix_ok_def]) >>
      metis_tac[]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_full_eq]) >>
   disch_then (drule_then assume_tac) >>
-  qpat_x_assum `gas_outcome_full_mods _ cenv.ce_modules _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ cenv.ce_modules _ _ _ _ _ _` mp_tac >>
   simp[GSYM gas_outcome_full_singleton_def] >> disch_tac >>
   qpat_x_assum `expr_sim_prefix _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_prefix_def]) >>
@@ -221,7 +221,7 @@ Resume augassign_toplevel_immutable_prefix[join]:
      (conj_tac >- first_assum ACCEPT_TAC) >>
      qexistsl_tac [`\H v ee G tn t. ~t.vs_halted`, `\H res ee gt r. T`,`tops`] >>
      simp[] >> irule gas_outcome_full_post_source >>
-     qpat_assum `gas_outcome_full _ _ _ _ (bind (eval_expr cx e) _) _ _ _` (irule_at Any) >>
+     qpat_assum `gas_outcome_full F _ _ _ _ (bind (eval_expr cx e) _) _ _ _` (irule_at Any) >>
      simp[] >> rpt gen_tac >> Cases_on `res` >> simp[]) >>
   suspend "source"
 QED

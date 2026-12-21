@@ -3,22 +3,23 @@ Theory symBodyOwnPrepare
 Ancestors
   decodeReadProtected decodeAbortDefs
   symBlockBodyOwnCore symBodyAdvanceOwn symBodyJumpContinueOwn
-  symBodyResultBranchesOwn symBodyStaticFacts symBodyAlgebra
-  symFnSimSpec fnBlockBody fnBlockBodySteps
+  symBodyResultBranchesOwn symBodyStaticFacts
+  stackOpSim asmSymTable asmSymTableProps codegenSymStaticAt o2DataLabelRefs o2UnitShapeDefs
+  codegenSymO2Mode codegenSymO2Rel symFnSimSpec fnBlockBody fnBlockBodySteps
 
 (* Parse-time abbreviations only; no new logical constants. *)
 val _ = Parse.temp_overload_on ("own_body_result",
-  ``\allow_own lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0 as ss res.
+  ``\sh allow_own lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0 as ss res.
     (!vs'. res = Halt vs' ==>
        ?n as'. asm_steps lo o2pc prog n as = AsmHalt as' /\
                venom_asm_terminal_rel vs' as' /\
-               sym_terminal (sym_steps_mode allow_own prog env own n ss)) /\
+               sym_terminal (sym_steps_mode_at sh allow_own prog env own n ss)) /\
     (!a vs'. res = Abort a vs' ==>
        ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as') \/
                 (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as')) /\
                venom_asm_terminal_rel vs' as' /\
-               (sym_terminal (sym_steps_mode allow_own prog env own n ss) \/
-                sym_decode_abort allow_own lo o2pc prog env own ctx as ss a vs')) /\
+               (sym_terminal (sym_steps_mode_at sh allow_own prog env own n ss) \/
+                sym_decode_abort_at sh allow_own lo o2pc prog env own ctx as ss a vs')) /\
     (!rv vs'. res = IntRet rv vs' ==>
        ?n as' ss'. asm_steps lo o2pc prog n as = AsmOK as' /\
                as'.as_pc = pc_ret /\
@@ -28,8 +29,8 @@ val _ = Parse.temp_overload_on ("own_body_result",
                     ~closure_spill_byte ctx cpl fn.fn_name b ==>
                     read_byte b as'.as_memory = read_byte b mem0) /\
                shared_state_rel vs' as' /\
-               sym_steps_mode allow_own prog env own n ss = SymOK ss' /\
-               asm_sym_rel_own lo prog env own as' ss' /\
+               sym_steps_mode_at sh allow_own prog env own n ss = SymOK ss' /\
+               asm_sym_rel_own_at sh lo prog env own as' ss' /\
                ss'.sym_stack = MAP Val (REVERSE rv.iret_values) ++ srest /\
                (!b. context_spill_byte cpl b /\
                     ~closure_spill_byte ctx cpl fn.fn_name b ==>
@@ -37,30 +38,30 @@ val _ = Parse.temp_overload_on ("own_body_result",
                (!b. b IN FDOM ss'.sym_mem_labels ==> context_spill_byte cpl b))``);
 
 val _ = Parse.temp_overload_on ("own_result",
-  ``\allow_own fuel lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0 bb
+  ``\sh allow_own fuel lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0 bb
        (k:num,prefix_ops:stack_op list,rest_ops:stack_op list,ps:plan_state,vs,as,ss).
-    own_body_result allow_own lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0
+    own_body_result sh allow_own lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0
       as ss (block_rest fuel ctx fn bb vs)``);
 
 val _ = Parse.temp_overload_on ("own_admissible",
-  ``\allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+  ``\sh allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
       growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
       ps_dfs_after ps_after pc0 Inv ra pc_ret rest mem0 env own ret srest labs0
       (k,prefix_ops,rest_ops,ps,vs,as,ss).
-    gen_fn_sim_at_simple_reloc fuel /\ gen_fn_frame_sim_at_simple_reloc fuel /\
-    sym_fn_sim_at_own allow_own fuel /\ sym_fn_frame_sim_at_own allow_own fuel /\
-    body_inv_reloc rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+    gen_fn_sim_at_simple_reloc sh fuel /\ gen_fn_frame_sim_at_simple_reloc sh fuel /\
+    sym_fn_sim_at_own sh allow_own fuel /\ sym_fn_frame_sim_at_own sh allow_own fuel /\
+    body_inv_reloc_at sh rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
       growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
       block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs as Inv
       ra pc_ret rest mem0 /\
-    (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-    code_end_offset_ok Inv ctx /\ sym_unit_static_ok unit /\ asm_static_wf prog /\
+    focus_s7_symbolic_context_own_at sh allow_own unit prog /\
+    code_end_offset_ok_at sh Inv ctx /\
     (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
     asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
-    sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps as ss``);
+    sym_frame_inv_own_at sh lo prog env own ctx cpl fn ret srest labs0 ps as ss``);
 
 val _ = Parse.temp_overload_on ("own_invoke_outcomes",
-  ``\allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+  ``\sh allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
       growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
       ps_dfs_after ps_after pc0 Inv ra pc_ret rest mem0 env own ret srest labs0
       prefix_ops rest_ops k ps vs as ss inst.
@@ -82,57 +83,57 @@ val _ = Parse.temp_overload_on ("own_invoke_outcomes",
         asm_steps lo o2pc prog n as = AsmOK as1 /\
         fn_frame_inv ctx cpl lo fn ra rest mem0 ps' vs1 as1 /\
         as1.as_pc = as.as_pc + LENGTH (execute_plan cpl.cp_initial_fmp ops) /\
-        sym_steps_mode allow_own prog env own n ss = SymOK ss1 /\
-        sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps' as1 ss1) /\
+        sym_steps_mode_at sh allow_own prog env own n ss = SymOK ss1 /\
+        sym_frame_inv_own_at sh lo prog env own ctx cpl fn ret srest labs0 ps' as1 ss1) /\
     (!vs1. step_inst fuel ctx inst vs = Halt vs1 ==>
       ?n as1. asm_steps lo o2pc prog n as = AsmHalt as1 /\
         venom_asm_terminal_rel vs1 as1 /\
-        sym_terminal (sym_steps_mode allow_own prog env own n ss)) /\
+        sym_terminal (sym_steps_mode_at sh allow_own prog env own n ss)) /\
     (!a vs1. step_inst fuel ctx inst vs = Abort a vs1 ==>
       ?n as1. ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as1) \/
                (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as1)) /\
         venom_asm_terminal_rel vs1 as1 /\
-        (sym_terminal (sym_steps_mode allow_own prog env own n ss) \/
-         sym_decode_abort allow_own lo o2pc prog env own ctx as ss a vs1))``);
+        (sym_terminal (sym_steps_mode_at sh allow_own prog env own n ss) \/
+         sym_decode_abort_at sh allow_own lo o2pc prog env own ctx as ss a vs1))``);
 val _ = Parse.temp_overload_on ("own_invoke_cut",
-  ``\allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+  ``\sh allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
       growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
       ps_dfs_after ps_after pc0 Inv ra pc_ret rest mem0 env own ret srest labs0.
     !k prefix_ops rest_ops ps vs as ss inst.
-    own_admissible allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+    own_admissible sh allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
       growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
       ps_dfs_after ps_after pc0 Inv ra pc_ret rest mem0 env own ret srest labs0 (k,prefix_ops,rest_ops,ps,vs,as,ss) /\
     k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
     inst.inst_opcode = INVOKE /\ LENGTH (compute_operands inst) <= 16 /\
     (?nm arg_ops. inst.inst_operands = Label nm :: arg_ops) ==>
-    own_invoke_outcomes allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+    own_invoke_outcomes sh allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
       growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
       ps_dfs_after ps_after pc0 Inv ra pc_ret rest mem0 env own ret srest labs0 prefix_ops rest_ops k ps vs as ss inst``);
 
 Theorem own_invoke_selected[local]:
-  own_invoke_cut allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+  own_invoke_cut sh allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
       growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
-      ps_dfs_after ps_after pc0 Inv ra pc_ret rest mem0 env own ret srest labs0 /\ own_admissible allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+      ps_dfs_after ps_after pc0 Inv ra pc_ret rest mem0 env own ret srest labs0 /\ own_admissible sh allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
       growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
       ps_dfs_after ps_after pc0 Inv ra pc_ret rest mem0 env own ret srest labs0 (k,prefix_ops,rest_ops,ps,vs,as,ss) /\
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
   inst.inst_opcode = INVOKE /\ LENGTH (compute_operands inst) <= 16 ==>
-  own_invoke_outcomes allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+  own_invoke_outcomes sh allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
       growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
       ps_dfs_after ps_after pc0 Inv ra pc_ret rest mem0 env own ret srest labs0 prefix_ops rest_ops k ps vs as ss inst
 Proof
   simp_tac (srw_ss()) [] >> strip_tac >>
   `?nm arg_ops. inst.inst_operands = Label nm :: arg_ops` by
-    (drule_all body_inv_inst_reloc >> strip_tac >>
+    (drule_all body_inv_inst_at >> strip_tac >>
      irule symBodyStaticFactsTheory.invoke_operands_wf_shape >>
      gvs[stackPlanGenTheory.codegen_ready_inst_def]) >>
   gvs[] >> first_x_assum irule >> simp[] >> metis_tac[]
 QED
 
 Theorem own_nonterm_advance:
-  own_invoke_cut allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+  own_invoke_cut sh allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
       growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
-      ps_dfs_after ps_after pc0 Inv ra pc_ret rest mem0 env own ret srest labs0 /\ own_admissible allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+      ps_dfs_after ps_after pc0 Inv ra pc_ret rest mem0 env own ret srest labs0 /\ own_admissible sh allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
       growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
       ps_dfs_after ps_after pc0 Inv ra pc_ret rest mem0 env own ret srest labs0 (k,prefix_ops,rest_ops,ps,vs,as,ss) /\
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
@@ -146,44 +147,44 @@ Theorem own_nonterm_advance:
     ?tc args. inst.inst_operands = Lit tc :: args /\ w2n tc <= 4) /\
   step_inst fuel ctx inst vs = OK vs1 ==>
   ?prefix' rest' ps' vs' as1 ss1 n.
-    own_admissible allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+    own_admissible sh allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
       growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
       ps_dfs_after ps_after pc0 Inv ra pc_ret rest mem0 env own ret srest labs0 (SUC k,prefix',rest',ps',vs',as1,ss1) /\
     asm_steps lo o2pc prog n as = AsmOK as1 /\
-    sym_steps_mode allow_own prog env own n ss = SymOK ss1 /\
+    sym_steps_mode_at sh allow_own prog env own n ss = SymOK ss1 /\
     block_rest fuel ctx fn bb vs = block_rest fuel ctx fn bb vs'
 Proof
   simp_tac (srw_ss()) [] >> strip_tac >>
   `inst.inst_opcode = INVOKE ==>
-    own_invoke_outcomes allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+    own_invoke_outcomes sh allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
       growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
       ps_dfs_after ps_after pc0 Inv ra pc_ret rest mem0 env own ret srest labs0
       prefix_ops rest_ops k ps vs as ss inst` by
     (BETA_TAC >> strip_tac >> drule_all (SRULE [] own_invoke_selected) >> simp[]) >>
-  drule_all sym_body_nonterm_prefix_selected_own >> strip_tac >>
+  drule_all sym_body_nonterm_prefix_selected_own_at >> strip_tac >>
   qexistsl [`prefix'`, `rest'`, `ps'`, `vs'`, `as1`, `ss1`, `n`] >> simp[]
 QED
 
 Theorem own_result_prefix[local]:
   asm_steps lo o2pc prog n as = AsmOK as1 /\
-  sym_steps_mode allow_own prog env own n ss = SymOK ss1 /\
-  own_body_result allow_own lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0
+  sym_steps_mode_at sh allow_own prog env own n ss = SymOK ss1 /\
+  own_body_result sh allow_own lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0
     as1 ss1 res ==>
-  own_body_result allow_own lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0
+  own_body_result sh allow_own lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0
     as ss res
 Proof
   simp_tac (srw_ss()) [] >> strip_tac >>
-  drule_all sym_body_runs_prefix_mode >> disch_then assume_tac >>
   rpt conj_tac >> rpt strip_tac >> first_x_assum drule >> strip_tac >>
-  qexistsl [`n + n'`, `as'`] >> simp[] >>
-  metis_tac[sym_decode_abort_prepend]
+  qexistsl [`n + n'`, `as'`] >>
+  simp[asm_steps_add, sym_steps_mode_at_add] >>
+  drule_all sym_decode_abort_prepend_at >> simp[]
 QED
 
 Theorem own_nonterm_successor[local]:
-  own_invoke_cut allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+  own_invoke_cut sh allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
     growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
     ps_dfs_after ps_after pc0 Inv ra pc_ret rest mem0 env own ret srest labs0 /\
-  own_admissible allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+  own_admissible sh allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
     growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
     ps_dfs_after ps_after pc0 Inv ra pc_ret rest mem0 env own ret srest labs0 (k,prefix_ops,rest_ops,ps,vs,as,ss) /\
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
@@ -196,11 +197,11 @@ Theorem own_nonterm_successor[local]:
   (inst.inst_opcode = LOG ==> ?tc args. inst.inst_operands = Lit tc::args /\ w2n tc <= 4) /\
   step_inst fuel ctx inst vs = OK vs1 ==>
   ?y. FST y = SUC k /\
-    own_admissible allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+    own_admissible sh allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
       growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
       ps_dfs_after ps_after pc0 Inv ra pc_ret rest mem0 env own ret srest labs0 y /\
-    (own_result allow_own fuel lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0 bb y ==>
-     own_result allow_own fuel lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0 bb
+    (own_result sh allow_own fuel lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0 bb y ==>
+     own_result sh allow_own fuel lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0 bb
        (k,prefix_ops,rest_ops,ps,vs,as,ss))
 Proof
   simp_tac (srw_ss()) [] >> strip_tac >>
@@ -210,106 +211,97 @@ Proof
   goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> simp[] >> metis_tac[]
 QED
 
-Theorem own_jump_continue:
-  own_admissible allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
-    growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
-    ps_dfs_after ps_after pc0 Inv ra pc_ret rest mem0 env own ret srest labs0 (k,prefix_ops,rest_ops,ps,vs,as,ss) /\
-  k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
-  is_terminator inst.inst_opcode /\ step_inst fuel ctx inst vs = OK vs1 /\
-  vs1 = jump_to t vs /\ MEM t (get_successors inst) /\
-  asm_steps lo o2pc prog n as = AsmOK as1 /\
-  fn_frame_inv ctx cpl lo fn ra rest mem0 ps_after vs1 as1 /\
-  (!at. MEM at ps_after.ps_stack \/ at IN FDOM ps_after.ps_spilled ==>
-    operand_val (frame_view fn ra vs1) lo at =
-    operand_val (frame_view fn ra vs1) lo (normalize_operand dfg [] at)) /\
-  FLOOKUP lo t = SOME off /\ FLOOKUP o2pc off = SOME as1.as_pc /\
-  sym_steps_mode allow_own prog env own n ss = SymOK ss1 /\
-  sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps_after as1 ss1 ==>
-  ~vs1.vs_halted /\
-  own_body_result allow_own lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0
-    as ss (run_blocks fuel ctx fn vs1)
-Proof
-  simp_tac (srw_ss()) [] >> strip_tac >>
-  drule_all (BETA_RULE sym_body_jump_continue_minimal_own) >> simp[]
-QED
-
 Theorem own_terminator_result:
-  own_admissible allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+  own_admissible sh allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
     growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
     ps_dfs_after ps_after pc0 Inv ra pc_ret rest mem0 env own ret srest labs0 (k,prefix_ops,rest_ops,ps,vs,as,ss) /\
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
   is_terminator inst.inst_opcode /\ step_inst fuel ctx inst vs = OK vs1 ==>
-  own_result allow_own fuel lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0 bb
+  own_result sh allow_own fuel lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0 bb
     (k,prefix_ops,rest_ops,ps,vs,as,ss)
 Proof
   simp_tac (srw_ss()) [] >> strip_tac >>
-  drule_all (BETA_RULE sym_body_terminator_minimal_own) >> simp[]
+  drule_all (BETA_RULE sym_body_terminator_minimal_own_at) >> simp[]
+QED
+
+Triviality own_body_static_facts:
+  ctx = unit.cu_context /\ focus_s7_symbolic_context_own_at sh allow_own unit prog ==>
+  (if allow_own then label_flow_own_ok_at sh ctx else sh = ShapeO1 /\ label_flow_ok ctx) /\
+  sym_unit_static_ok_at sh unit /\ asm_static_wf_tbl prog /\
+  (sh = ShapeO2 ==> unit_data_refs_ok unit)
+Proof
+  Cases_on `sh` >> simp[focus_s7_symbolic_context_own_at_def] >>
+  metis_tac[asm_static_wf_tbl_of_wf]
 QED
 
 Theorem own_revert_result:
-  own_admissible allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+  own_admissible sh allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
     growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
     ps_dfs_after ps_after pc0 Inv ra pc_ret rest mem0 env own ret srest labs0 (k,prefix_ops,rest_ops,ps,vs,as,ss) /\
   revert_forward_pair bb k j ==>
-  own_result allow_own fuel lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0 bb
+  own_result sh allow_own fuel lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0 bb
     (k,prefix_ops,rest_ops,ps,vs,as,ss)
 Proof
   simp_tac (srw_ss()) [] >> strip_tac >>
-  drule_all (BETA_RULE sym_body_revert_result_minimal_own) >>
+  `ctx = unit.cu_context` by fs[body_inv_reloc_at_def, body_plan_inv_reloc_at_def] >>
+  drule_all_then strip_assume_tac own_body_static_facts >>
+  drule_all (BETA_RULE sym_body_revert_result_minimal_own_at) >>
   disch_then (qspec_then `fuel` mp_tac) >> simp[]
 QED
 
 Theorem own_nonok_result:
-  own_invoke_cut allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+  own_invoke_cut sh allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
     growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
     ps_dfs_after ps_after pc0 Inv ra pc_ret rest mem0 env own ret srest labs0 /\
-  own_admissible allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+  own_admissible sh allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
     growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
     ps_dfs_after ps_after pc0 Inv ra pc_ret rest mem0 env own ret srest labs0 (k,prefix_ops,rest_ops,ps,vs,as,ss) /\
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
   (!j. ~revert_forward_pair bb k j) /\ LENGTH (compute_operands inst) <= 16 /\
   step_inst fuel ctx inst vs = res /\ (!s. res <> OK s) ==>
-  own_result allow_own fuel lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0 bb
+  own_result sh allow_own fuel lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0 bb
     (k,prefix_ops,rest_ops,ps,vs,as,ss)
 Proof
   simp_tac (srw_ss()) [] >> strip_tac >>
   `inst.inst_opcode = INVOKE ==>
-    own_invoke_outcomes allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+    own_invoke_outcomes sh allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
       growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
       ps_dfs_after ps_after pc0 Inv ra pc_ret rest mem0 env own ret srest labs0
       prefix_ops rest_ops k ps vs as ss inst` by
     (BETA_TAC >> strip_tac >> drule_all (SRULE [] own_invoke_selected) >> simp[]) >>
-  drule_all (BETA_RULE sym_body_nonok_selected_own) >> simp[]
+  `ctx = unit.cu_context` by fs[body_inv_reloc_at_def, body_plan_inv_reloc_at_def] >>
+  drule_all_then strip_assume_tac own_body_static_facts >>
+  drule_all (BETA_RULE sym_body_nonok_selected_own_at) >> simp[]
 QED
 
 Theorem sym_body_own_branches_given_invoke:
-  own_invoke_cut allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+  own_invoke_cut sh allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
     growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
     ps_dfs_after ps_after pc0 Inv ra pc_ret rest mem0 env own ret srest labs0 /\
-  own_admissible allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+  own_admissible sh allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
     growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
     ps_dfs_after ps_after pc0 Inv ra pc_ret rest mem0 env own ret srest labs0
       (k,prefix_ops,rest_ops,ps,vs,as,ss) ==>
-  own_result allow_own fuel lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0 bb
+  own_result sh allow_own fuel lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0 bb
     (k,prefix_ops,rest_ops,ps,vs,as,ss) \/
   (k < LENGTH bb.bb_instructions /\
    ?y. FST y = SUC k /\
-    own_admissible allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+    own_admissible sh allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
       growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
       ps_dfs_after ps_after pc0 Inv ra pc_ret rest mem0 env own ret srest labs0 y /\
-    (own_result allow_own fuel lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0 bb y ==>
-     own_result allow_own fuel lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0 bb
+    (own_result sh allow_own fuel lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0 bb y ==>
+     own_result sh allow_own fuel lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0 bb
        (k,prefix_ops,rest_ops,ps,vs,as,ss)))
 Proof
   simp_tac (srw_ss()) [] >> strip_tac >>
   reverse (Cases_on `k < LENGTH bb.bb_instructions`)
   >- (disj1_tac >>
-      `vs.vs_inst_idx = k` by gvs[body_inv_reloc_def] >>
+      `vs.vs_inst_idx = k` by gvs[body_inv_reloc_at_def, body_plan_inv_reloc_at_def] >>
       `?e. exec_block fuel ctx bb vs = Error e` by
         metis_tac[fnBlockBodyHelpersTheory.exec_block_out_of_range, arithmeticTheory.NOT_LESS] >>
       drule block_rest_error >> simp_tac (srw_ss()) []) >>
   `EL k bb.bb_instructions = EL k bb.bb_instructions` by simp[] >>
-  drule_all sym_body_inst_bounds_reloc_kernel >> strip_tac >>
+  drule_all sym_body_inst_bounds_reloc_kernel_at >> strip_tac >>
   Cases_on `?j. revert_forward_pair bb k j`
   >- (disj1_tac >> pop_assum strip_assume_tac >>
       drule_all (SRULE [] own_revert_result) >> simp[]) >>
@@ -333,12 +325,11 @@ QED
 
 Resume sym_body_own_branches_given_invoke[decode]:
   `decode_read_at fn (EL k bb.bb_instructions) vs` by fs[] >>
-  drule body_inv_plan_reloc >> strip_tac >>
-  `ctx = unit.cu_context /\ o2pc = build_offset_to_pc prog /\ code_labels_agree prog lo` by
-    fs[body_plan_inv_reloc_def] >>
+  drule body_inv_plan_at >> strip_tac >>
+  `ctx = unit.cu_context` by fs[body_plan_inv_reloc_at_def] >>
+  drule_all_then strip_assume_tac own_body_static_facts >>
   qpat_x_assum `ctx = _` SUBST_ALL_TAC >>
-  qpat_x_assum `o2pc = _` SUBST_ALL_TAC >>
-  drule_all decode_body_read_cut >>
+  drule_all decode_body_read_cut_at >>
   disch_then (qspec_then `fuel` (qx_choosel_then [`post`,`n`,`out`] strip_assume_tac)) >>
   simp[] >> qexistsl_tac [`n`,`out`] >> simp[]
 QED
@@ -346,30 +337,30 @@ QED
 Finalise sym_body_own_branches_given_invoke
 
 Theorem sym_body_own_nonterm_application_given_invoke:
-  own_invoke_cut allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+  own_invoke_cut sh allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
     growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
     ps_dfs_after ps_after pc0 Inv ra pc_ret rest mem0 env own ret srest labs0 /\
   (!m. m < d ==>
     !y. m = LENGTH bb.bb_instructions - FST y /\
-      own_admissible allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+      own_admissible sh allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
         growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
         ps_dfs_after ps_after pc0 Inv ra pc_ret rest mem0 env own ret srest labs0 y ==>
-      own_result allow_own fuel lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0 bb y) /\
+      own_result sh allow_own fuel lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0 bb y) /\
   d = LENGTH bb.bb_instructions - k /\
-  own_admissible allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+  own_admissible sh allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
     growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
     ps_dfs_after ps_after pc0 Inv ra pc_ret rest mem0 env own ret srest labs0
       (k,prefix_ops,rest_ops,ps,vs,as,ss) ==>
-  own_result allow_own fuel lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0 bb
+  own_result sh allow_own fuel lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0 bb
     (k,prefix_ops,rest_ops,ps,vs,as,ss)
 Proof
   strip_tac >>
   drule_all sym_body_own_branches_given_invoke >> strip_tac >- simp[] >>
   qspecl_then [`LENGTH bb.bb_instructions`,
-    `own_admissible allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+    `own_admissible sh allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
       growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
       ps_dfs_after ps_after pc0 Inv ra pc_ret rest mem0 env own ret srest labs0`,
-    `own_result allow_own fuel lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0 bb`]
+    `own_result sh allow_own fuel lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0 bb`]
     mp_tac sym_body_nonterm_result_client >>
   disch_then (qspec_then `d` mp_tac) >>
   disch_then (qspec_then `(k,prefix_ops,rest_ops,ps,vs,as,ss)` mp_tac) >>

@@ -17,7 +17,7 @@ Theorem unwrap_alloc_origin_path:
   ?out u.
     buf.buf_operand = Var out /\
     step_inst_base (mk_inst sm.cs_next_id ALLOCA [Lit (n2w nb)] [out]) s = OK u /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
        step_prov PG G (mk_inst sm.cs_next_id ALLOCA [Lit (n2w nb)] [out]) u,
        step_taint (mk_inst sm.cs_next_id ALLOCA [Lit (n2w nb)] [out]) s u tn)
@@ -39,7 +39,7 @@ Proof
   qmatch_asmsub_abbrev_tac `step_inst_base inst s = OK u` >>
   drule_all unwrap_alloc_code_prefix >> strip_tac >>
   qpat_x_assum `s.vs_inst_idx = _` (fn th => rewrite_tac[GSYM th]) >>
-  qspec_then `[inst]` mp_tac run_inst_seq_gas_origin_ptr_path >>
+  qspec_then `[inst]` mp_tac (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
   simp[Abbr `inst`, mk_inst_def, is_terminator_def, arithmeticTheory.ADD1] >>
   disch_then irule >>
   simp[run_inst_seq_def, GSYM mk_inst_def] >>
@@ -132,7 +132,7 @@ Theorem unwrap_alloc_entry:
     Gf = step_prov PG G (mk_inst sm.cs_next_id ALLOCA [Lit (n2w nb)] [out]) u /\
     tnf = step_taint (mk_inst sm.cs_next_id ALLOCA [Lit (n2w nb)] [out]) s u tn /\
     a = u with vs_inst_idx := SUC s.vs_inst_idx /\
-    gas_path_ptr D 0 ctx func PG G tn s 0 Gf tnf (OK a) /\
+    gas_path_ptr F D 0 ctx func PG G tn s 0 Gf tnf (OK a) /\
     a.vs_current_bb = mid.cs_current_bb /\
     a.vs_inst_idx = LENGTH mid.cs_current_insts /\
     ptr_covers Gf tnf out a nb /\

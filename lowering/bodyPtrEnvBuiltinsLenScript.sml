@@ -172,7 +172,7 @@ Theorem emit_checked_load_suffix:
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   step_inst_base (mk_inst sa.cs_next_id opc [src]
     [STRING #"%" (toString sa.cs_next_var)]) s = OK u ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0
+  gas_path_ptr F D 0 ctx fn PG G tn s 0
     (step_prov PG G (mk_inst sa.cs_next_id opc [src]
       [STRING #"%" (toString sa.cs_next_var)]) u)
     (step_taint (mk_inst sa.cs_next_id opc [src]
@@ -197,10 +197,10 @@ Proof
   `~u.vs_halted` by
     (drule_at (Pat `step_inst _ _ _ _ = _`) step_preserves_halted >>
      simp[mk_inst_def]) >>
-  qmatch_goalsub_abbrev_tac `gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t)` >>
-  `gas_path_ptr_edge D 0 ctx fn PG G tn s 0 G' tn' (OK t)` by
+  qmatch_goalsub_abbrev_tac `gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t)` >>
+  `gas_path_ptr_edge F D 0 ctx fn PG G tn s 0 G' tn' (OK t)` by
     (unabbrev_all_tac >>
-     drule_at (Pat `step_inst_base _ _ = _`) straight_line_ptr_edge >>
+     drule_at (Pat `step_inst_base _ _ = _`) (SIMP_RULE (srw_ss()) [] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >>
      simp[mk_inst_def] >> disch_then irule >> gvs[mk_inst_def]) >>
   drule (cj 2 gas_path_ptr_rules) >>
   disch_then (qspec_then `0` mp_tac) >>
@@ -232,7 +232,7 @@ Theorem emit_load_builtin_run:
     [STRING #"%" (toString sa.cs_next_var)]) s =
     OK (update_var (STRING #"%" (toString sa.cs_next_var)) w s) ==>
   ?G' tn' t.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     ghost_inv H d cenv cx es G' tn' t /\
     ghost_kept cenv es0 ss G0 tn0 s0 G' tn' /\
     op_taint tn' op = {} /\ op_prov G' op = NONE /\
@@ -266,7 +266,7 @@ Proof
       (Var (STRING #"%" (toString sa.cs_next_var))) = NONE` by
     (irule step_prov_out_none >> simp[mk_inst_def] >>
      irule out_prov_other_none >> gvs[MEM, mk_inst_def]) >>
-  qpat_assum `gas_path_ptr _ _ _ _ _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_path_ptr F _ _ _ _ _ _ _ _ _ _ _ _` (irule_at Any) >>
   gvs[stmt_state_rel_inst_idx, update_var_def, eval_operand_def,
       lookup_var_def, finite_mapTheory.FLOOKUP_UPDATE] >>
   rpt strip_tac >> IF_CASES_TAC >> gvs[]

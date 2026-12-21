@@ -8,7 +8,7 @@ Ancestors
   stackPlanTypes planExec asmSem venomExecSemantics venomState venomInst
   dfgDefs symPlannerSim symShuffleSim asmSymPc codegenEncodingWf
   spillPlanSim reorderStages reorderPreparationProps inputMaterialised reduceDepthSim mixedPrefixSim
-  symFrameControlFacts
+  symFrameControlFacts o2UnitShapeDefs codegenSymO2Mode asmSymTableProps asmSymTable[qualified,ignore_grammar]
 
 val control_bridge_core_tm = let
   val (params, body) = strip_forall (concl asmSymBridgeTheory.asm_sym_rel_core_pc)
@@ -37,6 +37,10 @@ val _ = Parse.temp_overload_on ("rf_T", ``!xs vals ys fn ret.
   LIST_REL (op_kind_ok fn ret) xs vals /\
   LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv) xs ys ==>
   LIST_REL (op_kind_ok fn ret) ys vals``);
+val _ = Parse.temp_overload_on ("rf_T_at", ``\sh. !xs vals ys fn ret.
+  LIST_REL (op_kind_ok_at sh fn ret) xs vals /\
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv) xs ys ==>
+  LIST_REL (op_kind_ok_at sh fn ret) ys vals``);
 val _ = Parse.temp_overload_on ("rf_D", ``!dfg pending idx op ps ops ps'.
   reorder_one dfg pending idx op ps = (ops,ps') ==>
   ?restore_ops ps1.
@@ -63,6 +67,13 @@ val _ = Parse.temp_overload_on ("rf_P", ``!dfg (pending : operand list) op f ps 
     qs.ps_stack ps.ps_stack /\ (!off. ~MEM (SORestore off) ops) ==>
   LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
     (apply_prefix_ops fmp lo ops qs).ps_stack ps'.ps_stack``);
+val _ = Parse.temp_overload_on ("rf_P_at", ``\sh. !dfg (pending : operand list) op f ps ops ps' fn ret qs fmp lo.
+  rf_place dfg pending op f ps = (ops,ps') /\
+  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok_at sh fn /\
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
+    qs.ps_stack ps.ps_stack /\ (!off. ~MEM (SORestore off) ops) ==>
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
+    (apply_prefix_ops fmp lo ops qs).ps_stack ps'.ps_stack``);
 val _ = Parse.temp_overload_on ("rf_Irestore", ``!op f n ps ops ps1.
   (case stack_get_unfixed_depth op f n ps.ps_stack of
      NONE => (case FLOOKUP ps.ps_spilled op of NONE => ([],ps)
@@ -82,25 +93,27 @@ val _ = Parse.temp_overload_on ("rf_W", ``!d ps ops ps' initial_fmp lo.
   EVERY (\op. !l n. op <> SOPushOfst l n) ops /\ (!off. ~MEM (SOSpill off) ops)``);
 val _ = Parse.temp_overload_on ("rf_B", ``rf_E /\ rf_T /\ rf_D /\ rf_P /\
   rf_Irestore /\ rf_Ireduce /\ rf_S /\ rf_W``);
+val _ = Parse.temp_overload_on ("rf_B_at", ``\sh. rf_E /\ rf_T_at sh /\ rf_D /\ rf_P_at sh /\
+  rf_Irestore /\ rf_Ireduce /\ rf_S /\ rf_W``);
 
-Theorem reorder_one_spill_free_placement_conditional:
-  rf_B ==>
+Theorem reorder_one_spill_free_placement_conditional_at:
+  rf_B_at sh ==>
   reorder_one dfg pending idx op ps = (ops,ps') /\
   (!off. ~MEM (SOSpill off) ops /\ ~MEM (SORestore off) ops) ==>
   rf_place dfg pending op (LENGTH pending - (idx + 1)) ps = (ops,ps')
 Proof
   disch_tac >> strip_tac >>
-  qpat_assum `rf_B` (drule_then strip_assume_tac o cj 3)
+  qpat_assum `rf_B_at sh` (drule_then strip_assume_tac o cj 3)
   >- (`restore_ops = [] /\ ps1 = ps` by
-        (qpat_assum `rf_B` (drule_then irule o cj 5) >> metis_tac[]) >>
-      qpat_x_assum `rf_B` kall_tac >> gvs[]) >>
+        (qpat_assum `rf_B_at sh` (drule_then irule o cj 5) >> metis_tac[]) >>
+      qpat_x_assum `rf_B_at sh` kall_tac >> gvs[]) >>
   `restore_ops = [] /\ ps1 = ps` by
-    (qpat_assum `rf_B` (drule_then irule o cj 5) >>
-     fs[IgnAsm `rf_B`, listTheory.MEM_APPEND] >> metis_tac[]) >>
-  qpat_x_assum `rf_B` (fn th => gvs[] >> assume_tac th) >>
+    (qpat_assum `rf_B_at sh` (drule_then irule o cj 5) >>
+     fs[IgnAsm `rf_B_at sh`, listTheory.MEM_APPEND] >> metis_tac[]) >>
+  qpat_x_assum `rf_B_at sh` (fn th => gvs[] >> assume_tac th) >>
   `reduce_ops = [] /\ ps2 = ps` by
-    (qpat_assum `rf_B` (drule_then irule o cj 6) >>
-     fs[IgnAsm `rf_B`, listTheory.MEM_APPEND] >> metis_tac[]) >>
+    (qpat_assum `rf_B_at sh` (drule_then irule o cj 6) >>
+     fs[IgnAsm `rf_B_at sh`, listTheory.MEM_APPEND] >> metis_tac[]) >>
   qpat_x_assum `reduce_ops = []` SUBST_ALL_TAC >>
   qpat_x_assum `ps2 = ps` SUBST_ALL_TAC >>
   qpat_assum `option_CASE _ _ _ = (suffix,ps')` mp_tac >>
@@ -108,18 +121,18 @@ Proof
     (LENGTH pending) ps.ps_stack = SOME dist` (fn th => simp[NoAsms, th])
 QED
 
-Theorem reorder_one_spill_free_kind_replay_conditional:
-  rf_B ==>
+Theorem reorder_one_spill_free_kind_replay_conditional_at:
+  rf_B_at sh ==>
   reorder_one dfg pending idx op ps = (ops,ps') /\
-  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok fn /\
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok_at sh fn /\
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     qs.ps_stack ps.ps_stack /\
   (!off. ~MEM (SOSpill off) ops /\ ~MEM (SORestore off) ops) ==>
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     (apply_prefix_ops fmp lo ops qs).ps_stack ps'.ps_stack
 Proof
   disch_then (fn bundle => let
-    val placement = MP (SPEC_ALL reorder_one_spill_free_placement_conditional) bundle
+    val placement = MP (SPEC_ALL reorder_one_spill_free_placement_conditional_at) bundle
     val kind_replay = BETA_RULE (cj 4 bundle)
   in
     strip_tac >> drule placement >>
@@ -129,19 +142,23 @@ Proof
   end)
 QED
 
-Theorem reorder_steps_spill_free_kind_replay_conditional:
-  rf_B ==>
+Theorem reorder_one_spill_free_kind_replay_conditional =
+  PURE_REWRITE_RULE [fn_shape_ok_at_o1, sym_kinds_ok_at_o1, op_kind_ok_at_o1]
+    (Q.INST [`sh` |-> `ShapeO1`] reorder_one_spill_free_kind_replay_conditional_at)
+
+Theorem reorder_steps_spill_free_kind_replay_conditional_at:
+  rf_B_at sh ==>
   !items ps qs ops ps' dfg pending fn ret fmp lo.
   plan_steps (\(idx,op) ps. reorder_one dfg pending idx op ps) items ps = (ops,ps') /\
-  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok fn /\
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok_at sh fn /\
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     qs.ps_stack ps.ps_stack /\
   (!off. ~MEM (SOSpill off) ops /\ ~MEM (SORestore off) ops) ==>
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     (apply_prefix_ops fmp lo ops qs).ps_stack ps'.ps_stack
 Proof
   disch_then (fn bundle => let
-    val step_rule = MP (SPEC_ALL reorder_one_spill_free_kind_replay_conditional) bundle
+    val step_rule = MP (SPEC_ALL reorder_one_spill_free_kind_replay_conditional_at) bundle
   in
     Induct
     >- simp[foldlSimTheory.plan_steps_def, mixedPrefixSimTheory.apply_prefix_ops_def] >>
@@ -156,18 +173,18 @@ Proof
   end)
 QED
 
-Theorem reorder_plan_spill_free_kind_replay_conditional:
-  rf_B ==>
+Theorem reorder_plan_spill_free_kind_replay_conditional_at:
+  rf_B_at sh ==>
   reorder_plan dfg pending ps = (ops,ps') /\
-  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok fn /\
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok_at sh fn /\
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     qs.ps_stack ps.ps_stack /\
   (!off. ~MEM (SOSpill off) ops /\ ~MEM (SORestore off) ops) ==>
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     (apply_prefix_ops fmp lo ops qs).ps_stack ps'.ps_stack
 Proof
   disch_then (fn bundle =>
-    assume_tac (MP (SPEC_ALL reorder_steps_spill_free_kind_replay_conditional) bundle)) >>
+    assume_tac (MP (SPEC_ALL reorder_steps_spill_free_kind_replay_conditional_at) bundle)) >>
   strip_tac >> drule reorder_plan_split >> strip_tac >>
   `prep = [] /\ mid = ps` by
     (qspecl_then [`pending`, `ps`, `prep`, `mid`] mp_tac reorder_prepare_trace_empty >>
@@ -182,22 +199,22 @@ Proof
   simp[]
 QED
 
-Theorem sym_spill_free_stack_only_prefix_sim:
+Theorem sym_spill_free_stack_only_prefix_sim_at:
   !ops lo ps ss top srest fn ret cp p fmp env.
   EVERY is_simple_stack_op ops /\
   prefix_wf lo (LENGTH ps.ps_stack) ops /\
   ss.sym_stack = top ++ srest /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE ps.ps_stack) top /\
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE ps.ps_stack) top /\
   (!b. b IN FDOM ss.sym_mem_labels ==> context_spill_byte cp b) /\
   asm_block_at p ss.sym_base.as_pc (execute_plan fmp ops) ==>
   ?ss'. sym_steps p env (LENGTH (execute_plan fmp ops)) ss = SymOK ss' /\
-    sym_kinds_ok cp fn ret srest
+    sym_kinds_ok_at sh cp fn ret srest
       (apply_prefix_ops fmp lo ops (ps with ps_spilled := FEMPTY)) ss' /\
     (!b. FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
   rpt gen_tac >> strip_tac >> rename1 `!b. b IN FDOM ss.sym_mem_labels ==> context_spill_byte cplan b` >>
-  `sym_kinds_ok cplan fn ret srest (ps with ps_spilled := FEMPTY) ss` by
-    (simp[sym_kinds_ok_def] >> metis_tac[]) >>
+  `sym_kinds_ok_at sh cplan fn ret srest (ps with ps_spilled := FEMPTY) ss` by
+    (simp[sym_kinds_ok_at_def] >> metis_tac[]) >>
   `prefix_spill_wf fmp lo ops (ps with ps_spilled := FEMPTY)` by
     metis_tac[singleInputSimTheory.simple_prefix_spill_wf] >>
   `!op. is_simple_stack_op op ==> is_prefix_op op /\
@@ -211,31 +228,31 @@ Proof
   `prefix_wf lo (LENGTH (ps with ps_spilled := FEMPTY).ps_stack) ops` by simp[] >>
   `!off b. MEM (SOSpill off) ops /\ in_mem_range off 32 b ==>
      (\b:num. F) b /\ context_spill_byte cplan b` by simp[] >>
-  drule_all (Q.INST [`R` |-> `\b:num. F`] (SPEC_ALL sym_prefix_ops_sim)) >>
+  drule_all (Q.INST [`R` |-> `\b:num. F`] (SPEC_ALL sym_prefix_ops_sim_at)) >>
   simp[] >> metis_tac[]
 QED
 
-Theorem sym_rf_preparation_stack_sim_conditional:
-  rf_B ==>
+Theorem sym_rf_preparation_stack_sim_conditional_at:
+  rf_B_at sh ==>
   !opc inputs nl ps ins ps1 fn ros ps2 (lo:string |-> num) ss top srest ret cp p fmp env.
   emit_input_plan opc inputs nl ps = (ins,ps1) /\
   reorder_plan (dfg_build_function fn) inputs ps1 = (ros,ps2) /\
-  opc <> INVOKE /\ ssa_form fn /\ fn_shape_ok fn /\
+  opc <> INVOKE /\ ssa_form fn /\ fn_shape_ok_at sh fn /\
   EVERY is_simple_stack_op (ins ++ ros) /\
   prefix_wf lo (LENGTH ps.ps_stack) (ins ++ ros) /\
   ss.sym_stack = top ++ srest /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE ps.ps_stack) top /\
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE ps.ps_stack) top /\
   (!b. b IN FDOM ss.sym_mem_labels ==> context_spill_byte cp b) /\
   asm_block_at p ss.sym_base.as_pc (execute_plan fmp (ins ++ ros)) ==>
   ?ss' top'.
     sym_steps p env (LENGTH (execute_plan fmp (ins ++ ros))) ss = SymOK ss' /\
     ss'.sym_stack = top' ++ srest /\
-    LIST_REL (op_kind_ok fn ret) (REVERSE ps2.ps_stack) top' /\
+    LIST_REL (op_kind_ok_at sh fn ret) (REVERSE ps2.ps_stack) top' /\
     (!b. FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
   disch_then (fn bundle => let
     val emit_rule = cj 1 bundle
-    val reorder_rule = MP (SPEC_ALL reorder_plan_spill_free_kind_replay_conditional) bundle
+    val reorder_rule = MP (SPEC_ALL reorder_plan_spill_free_kind_replay_conditional_at) bundle
   in
   rpt gen_tac >> strip_tac >>
   `!off. ~MEM (SOSpill off) (ins ++ ros) /\ ~MEM (SORestore off) (ins ++ ros)` by
@@ -244,7 +261,7 @@ Proof
   `(apply_prefix_ops fmp lo ins (ps with ps_spilled := FEMPTY)).ps_stack = ps1.ps_stack` by
     (drule emit_rule >> disch_then irule >>
      simp[] >> fs[listTheory.MEM_APPEND] >> metis_tac[]) >>
-  `LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  `LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
      (apply_prefix_ops fmp lo (ins ++ ros) (ps with ps_spilled := FEMPTY)).ps_stack
      ps2.ps_stack` by
     (rewrite_tac[planAlignTheory.apply_prefix_ops_append] >>
@@ -252,10 +269,10 @@ Proof
      simp[] >> fs[listTheory.MEM_APPEND] >>
      qexistsl [`inputs`, `ps1`] >> simp[] >>
      irule listTheory.EVERY2_refl >> simp[]) >>
-  drule_all sym_spill_free_stack_only_prefix_sim >>
+  drule_all sym_spill_free_stack_only_prefix_sim_at >>
   disch_then (qspec_then `env` strip_assume_tac) >>
-  fs[sym_kinds_ok_def] >>
-  irule list_rel_op_kind_transport >> metis_tac[listTheory.LIST_REL_REVERSE]
+  fs[sym_kinds_ok_at_def] >>
+  irule list_rel_op_kind_transport_at >> metis_tac[listTheory.LIST_REL_REVERSE]
   end)
 QED
 
@@ -263,11 +280,11 @@ val rf_bundle_tm = fst (dest_imp (snd (strip_forall
   (concl reorder_one_spill_free_kind_replay_conditional))));
 val _ = Parse.temp_overload_on ("rf_B", rf_bundle_tm);
 
-Theorem assign_output_op_kind:
-  codegen_ready_fn fn /\ fn_shape_ok fn /\ MEM inst (fn_insts fn) /\
+Theorem assign_output_op_kind_at:
+  codegen_ready_fn fn /\ fn_shape_ok_at sh fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = ASSIGN /\ inst.inst_operands = [rhs] /\
   inst.inst_outputs = [out] /\ ~is_label_operand rhs ==>
-  (op_kind_ok fn ret rhs sv <=> op_kind_ok fn ret (Var out) sv)
+  (op_kind_ok_at sh fn ret rhs sv <=> op_kind_ok_at sh fn ret (Var out) sv)
 Proof
   strip_tac >>
   `ssa_form fn` by fs[codegen_ready_fn_def] >>
@@ -275,22 +292,22 @@ Proof
     metis_tac[fnFrameStepsRevertForwardTheory.dfg_build_function_ssa_def,
               listTheory.MEM] >>
   drule_all fnFrameStepsRevertForwardTheory.normalize_operand_codegen_assign >>
-  metis_tac[op_kind_ok_normalize_operand]
+  metis_tac[op_kind_ok_at_normalize_operand]
 QED
 
-Theorem assign_prepared_stack_op_kind:
-  codegen_ready_fn fn /\ fn_shape_ok fn /\ MEM inst (fn_insts fn) /\
+Theorem assign_prepared_stack_op_kind_at:
+  codegen_ready_fn fn /\ fn_shape_ok_at sh fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = ASSIGN /\ inst.inst_operands = [rhs] /\
   inst.inst_outputs = [out] /\ ~is_label_operand rhs /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE (tail ++ [rhs])) top ==>
-  LIST_REL (op_kind_ok fn ret) (REVERSE (stack_push (Var out) tail)) top
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE (tail ++ [rhs])) top ==>
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE (stack_push (Var out) tail)) top
 Proof
   Cases_on `top` >> simp[stackModelTheory.stack_push_def] >>
-  metis_tac[assign_output_op_kind]
+  metis_tac[assign_output_op_kind_at]
 QED
 
-Theorem simple_do_swap_replay_wf_conditional:
-  rf_B ==>
+Theorem simple_do_swap_replay_wf_conditional_at:
+  rf_B_at sh ==>
   do_swap d ps = (ops,ps') /\ d < LENGTH ps.ps_stack /\
   EVERY is_simple_stack_op ops ==>
   prefix_wf lo (LENGTH ps.ps_stack) ops /\
@@ -309,15 +326,15 @@ Proof
   end)
 QED
 
-Theorem optimistic_simple_replay_wf_conditional:
-  rf_B ==>
+Theorem optimistic_simple_replay_wf_conditional_at:
+  rf_B_at sh ==>
   optimistic_swap_plan dfg inst nl term ps = (ops,ps') /\
   EVERY is_simple_stack_op ops ==>
   prefix_wf lo (LENGTH ps.ps_stack) ops /\
   apply_prefix_ops fmp lo ops ps = ps'
 Proof
   disch_then (fn bundle => let
-    val swap_rule = MP (SPEC_ALL simple_do_swap_replay_wf_conditional) bundle
+    val swap_rule = MP (SPEC_ALL simple_do_swap_replay_wf_conditional_at) bundle
   in
     simp[optimistic_swap_plan_def] >>
     rpt (IF_CASES_TAC >> simp[]) >>
@@ -346,31 +363,31 @@ Proof
       strongPrefixSimTheory.apply_simple_op_def]
 QED
 
-Theorem sym_simple_prefix_stack_sim:
+Theorem sym_simple_prefix_stack_sim_at:
   !ops lo ps ps' ss top srest fn ret cp p fmp env.
   EVERY is_simple_stack_op ops /\
   prefix_wf lo (LENGTH ps.ps_stack) ops /\
   (apply_prefix_ops fmp lo ops ps).ps_stack = ps'.ps_stack /\
   ss.sym_stack = top ++ srest /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE ps.ps_stack) top /\
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE ps.ps_stack) top /\
   (!b. b IN FDOM ss.sym_mem_labels ==> context_spill_byte cp b) /\
   asm_block_at p ss.sym_base.as_pc (execute_plan fmp ops) ==>
   ?ss' top'.
     sym_steps p env (LENGTH (execute_plan fmp ops)) ss = SymOK ss' /\
     ss'.sym_stack = top' ++ srest /\
-    LIST_REL (op_kind_ok fn ret) (REVERSE ps'.ps_stack) top' /\
+    LIST_REL (op_kind_ok_at sh fn ret) (REVERSE ps'.ps_stack) top' /\
     (!b. FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
   rpt gen_tac >> strip_tac >>
   `(apply_prefix_ops fmp lo ops (ps with ps_spilled := FEMPTY)).ps_stack = ps'.ps_stack` by
     metis_tac[simple_prefix_equal_stack_replay, plan_state_accfupds] >>
-  drule_all sym_spill_free_stack_only_prefix_sim >>
+  drule_all sym_spill_free_stack_only_prefix_sim_at >>
   disch_then (qspec_then `env` strip_assume_tac) >>
-  fs[sym_kinds_ok_def] >> metis_tac[]
+  fs[sym_kinds_ok_at_def] >> metis_tac[]
 QED
 
-Theorem assign_postfix_simple_replay_wf_conditional:
-  rf_B ==>
+Theorem assign_postfix_simple_replay_wf_conditional_at:
+  rf_B_at sh ==>
   ps.ps_stack = stack_push (Var out) tail /\
   (if halting then ([],ps)
    else popmany_plan (if MEM out nl then [] else [Var out]) ps) = (pops,ps8) /\
@@ -382,7 +399,7 @@ Theorem assign_postfix_simple_replay_wf_conditional:
     (release_dead_spills nl ps9).ps_stack
 Proof
   disch_then (fn bundle => let
-    val optimistic_rule = MP (SPEC_ALL optimistic_simple_replay_wf_conditional) bundle
+    val optimistic_rule = MP (SPEC_ALL optimistic_simple_replay_wf_conditional_at) bundle
   in
     strip_tac >> Cases_on `MEM out nl`
     >- (`pops = [] /\ ps8 = ps` by
@@ -406,8 +423,8 @@ Proof
   end)
 QED
 
-Theorem sym_assign_postfix_stack_sim_conditional:
-  rf_B ==>
+Theorem sym_assign_postfix_stack_sim_conditional_at:
+  rf_B_at sh ==>
   !ps out tail halting nl pops ps8 dfg inst term opts ps9 (lo:string |-> num) ss top srest fn ret cp p fmp env.
   ps.ps_stack = stack_push (Var out) tail /\
   (if halting then ([],ps)
@@ -416,23 +433,23 @@ Theorem sym_assign_postfix_stack_sim_conditional:
    else ([],ps8)) = (opts,ps9) /\
   EVERY is_simple_stack_op (pops ++ opts) /\
   ss.sym_stack = top ++ srest /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE ps.ps_stack) top /\
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE ps.ps_stack) top /\
   (!b. b IN FDOM ss.sym_mem_labels ==> context_spill_byte cp b) /\
   asm_block_at p ss.sym_base.as_pc (execute_plan fmp (pops ++ opts)) ==>
   ?ss' top'.
     sym_steps p env (LENGTH (execute_plan fmp (pops ++ opts))) ss = SymOK ss' /\
     ss'.sym_stack = top' ++ srest /\
-    LIST_REL (op_kind_ok fn ret)
+    LIST_REL (op_kind_ok_at sh fn ret)
       (REVERSE (release_dead_spills nl ps9).ps_stack) top' /\
     (!b. FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
   disch_then (fn bundle => let
-    val postfix_rule = MP (SPEC_ALL assign_postfix_simple_replay_wf_conditional) bundle
+    val postfix_rule = MP (SPEC_ALL assign_postfix_simple_replay_wf_conditional_at) bundle
   in
     rpt gen_tac >> strip_tac >> rename1 `context_spill_byte cp0` >>
     drule_all postfix_rule >>
     disch_then (qspecl_then [`lo`, `fmp`] strip_assume_tac) >>
-    irule sym_simple_prefix_stack_sim >> simp[] >>
+    irule sym_simple_prefix_stack_sim_at >> simp[] >>
     conj_tac >- (qexists_tac `cp0` >> simp[]) >>
     qexistsl_tac [`lo`, `ps`] >> simp[]
   end)
@@ -460,19 +477,19 @@ Proof
   drule_all fnFrameStepsRevertForwardTheory.rf_preparation_arranged >> simp[]
 QED
 
-Theorem sym_assign_prepared_stack_sim:
+Theorem sym_assign_prepared_stack_sim_at:
   !ps2 tail rhs fn inst out ret ss top srest.
-  codegen_ready_fn fn /\ fn_shape_ok fn /\ MEM inst (fn_insts fn) /\
+  codegen_ready_fn fn /\ fn_shape_ok_at sh fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = ASSIGN /\ inst.inst_operands = [rhs] /\
   inst.inst_outputs = [out] /\ ~is_label_operand rhs /\
   ps2.ps_stack = tail ++ [rhs] /\
   ss.sym_stack = top ++ srest /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE ps2.ps_stack) top ==>
-  LIST_REL (op_kind_ok fn ret)
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE ps2.ps_stack) top ==>
+  LIST_REL (op_kind_ok_at sh fn ret)
     (REVERSE (ps2 with ps_stack := stack_push (Var out) tail).ps_stack) top
 Proof
   rpt gen_tac >> strip_tac >> simp[] >>
-  irule assign_prepared_stack_op_kind >> metis_tac[]
+  irule assign_prepared_stack_op_kind_at >> metis_tac[]
 QED
 
 Theorem rf_assign_postfix_simple:
@@ -512,15 +529,40 @@ val control_bridge_core_tm = let
 in list_mk_abs (params @ [named "cs", named "ss"], core) end;
 val _ = Parse.temp_overload_on ("bridge_core", control_bridge_core_tm);
 
-Theorem sym_rf_suffix_preparation_execution_mode_conditional:
-  rf_B ==>
+local
+  val o1_rewrites = [fn_shape_ok_at_o1, sym_kinds_ok_at_o1, op_kind_ok_at_o1, sym_steps_mode_at_o1];
+in
+fun forward_prepare_o1 indexed =
+  let
+    val instance = UNDISCH (Q.INST [`sh` |-> `ShapeO1`] indexed)
+    val (params, result) = strip_forall (concl instance)
+    fun named name = List.find (fn v => fst (dest_var v) = name) (params @ free_vars result) |> valOf
+    val pc_var = named "o2pc"
+    val pc_term = mk_comb (``build_offset_to_pc``, named "prog")
+    val body = INST [pc_var |-> pc_term] (SPECL params instance)
+    val wf = mk_comb (``asm_static_wf``, named "prog")
+    val wf_tbl = mk_comb (``asmSymTable$asm_static_wf_tbl``, named "prog")
+    val premise = subst [wf_tbl |-> wf] (fst (dest_imp (concl body)))
+    fun lift_wf th =
+      if aconv (concl th) wf then MATCH_MP asm_static_wf_tbl_of_wf th
+      else if is_conj (concl th) then CONJ (lift_wf (CONJUNCT1 th)) (lift_wf (CONJUNCT2 th))
+      else th
+    val legacy_body = DISCH premise (MP body (lift_wf (ASSUME premise)))
+  in
+    PURE_REWRITE_RULE o1_rewrites
+      (DISCH_ALL (GENL (List.filter (fn v => not (aconv v pc_var)) params) legacy_body))
+  end;
+end;
+
+Theorem sym_rf_suffix_preparation_execution_mode_conditional_at:
+  rf_B_at sh ==>
   !allow_own code_ok own fn ps opc inputs nl ins ps1 ros ps2 ra lo entry s stk st rest prog fmp
-   env ss top srest ret cp.
+   env ss top srest ret cp o2pc.
   (!n cs ss ss'. bridge_core lo code_ok cs ss /\
-    sym_steps_mode allow_own prog env own n ss = SymOK ss' ==>
-    ?cs'. asm_steps lo (build_offset_to_pc prog) prog n cs = AsmOK cs' /\
+    sym_steps_mode_at sh allow_own prog env own n ss = SymOK ss' ==>
+    ?cs'. asm_steps lo o2pc prog n cs = AsmOK cs' /\
       bridge_core lo code_ok cs' ss') /\
-  codegen_ready_fn fn /\ fn_shape_ok fn /\ rf_spills_separated ps /\
+  codegen_ready_fn fn /\ fn_shape_ok_at sh fn /\ rf_spills_separated ps /\
   emit_input_plan opc inputs nl ps = (ins,ps1) /\
   reorder_plan (dfg_build_function fn) inputs ps1 = (ros,ps2) /\
   opc <> INVOKE /\ LENGTH inputs <= 16 /\
@@ -537,54 +579,54 @@ Theorem sym_rf_suffix_preparation_execution_mode_conditional:
   plan_stack_rel lo (frame_view fn ra s) ps.ps_stack stk /\
   st.as_stack = stk ++ rest /\
   asm_block_at prog st.as_pc (execute_plan fmp (ins ++ ros)) /\
-  asm_static_wf prog /\ bridge_core lo code_ok st ss /\
+  asmSymTable$asm_static_wf_tbl prog /\ bridge_core lo code_ok st ss /\
   ss.sym_stack = top ++ srest /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE ps.ps_stack) top /\
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE ps.ps_stack) top /\
   (!b. b IN FDOM ss.sym_mem_labels ==> context_spill_byte cp b) ==>
   ?mid ss' stk' top'.
-    asm_steps lo (build_offset_to_pc prog) prog
+    asm_steps lo o2pc prog
       (LENGTH (execute_plan fmp (ins ++ ros))) st = AsmOK mid /\
     mid.as_pc = st.as_pc + LENGTH (execute_plan fmp (ins ++ ros)) /\
     mid.as_stack = stk' ++ rest /\
     plan_stack_rel lo (frame_view fn ra s) ps2.ps_stack stk' /\
     rf_inventory_inv fn ra lo entry ps2 s /\
     ps2.ps_stack = stack_pop (LENGTH inputs) ps2.ps_stack ++ inputs /\
-    sym_steps_mode allow_own prog env own (LENGTH (execute_plan fmp (ins ++ ros))) ss = SymOK ss' /\
+    sym_steps_mode_at sh allow_own prog env own (LENGTH (execute_plan fmp (ins ++ ros))) ss = SymOK ss' /\
     bridge_core lo code_ok mid ss' /\
     ss'.sym_stack = top' ++ srest /\
-    LIST_REL (op_kind_ok fn ret) (REVERSE ps2.ps_stack) top' /\
+    LIST_REL (op_kind_ok_at sh fn ret) (REVERSE ps2.ps_stack) top' /\
     (!b. FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
   disch_then (fn bundle => assume_tac
-    (MP (SPEC_ALL sym_rf_preparation_stack_sim_conditional) bundle)) >>
+    (MP (SPEC_ALL sym_rf_preparation_stack_sim_conditional_at) bundle)) >>
   rpt gen_tac >> disch_then assume_tac >>
   rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
   rename1 `context_spill_byte cplan` >>
   pop_last_assum (mk_asm "preparation") >>
-  qpat_x_assum `!n cs ss ss'. bridge_core _ _ cs ss /\ sym_steps_mode _ _ _ _ n ss = SymOK ss' ==> _`
+  qpat_x_assum `!n cs ss ss'. bridge_core _ _ cs ss /\ sym_steps_mode_at _ _ _ _ _ n ss = SymOK ss' ==> _`
     (mk_asm "correspondence") >>
   `ssa_form fn` by fs[codegen_ready_fn_def] >>
   `ss.sym_base.as_pc = st.as_pc` by
     (qpat_assum `?m. _` strip_assume_tac >> simp[]) >>
   `asm_block_at prog ss.sym_base.as_pc (execute_plan fmp (ins ++ ros))` by simp[] >>
   drule_all fnFrameStepsRevertForwardTheory.rf_suffix_preparation_execution >>
-  disch_then (qspec_then `build_offset_to_pc prog` strip_assume_tac) >>
+  disch_then (qspec_then `o2pc` strip_assume_tac) >>
   asm_x "preparation" drule_all >>
   disch_then (qspec_then `env` strip_assume_tac) >>
-  drule sym_steps_mode_ok >>
-  disch_then (qspecl_then [`own`, `allow_own`] assume_tac) >>
+  drule sym_steps_at_from_canonical >>
+  disch_then (qspecl_then [`sh`, `own`, `allow_own`] assume_tac) >>
   asm_x "correspondence" drule_all >> strip_tac >>
   gvs[] >> metis_tac[]
 QED
 
-Theorem sym_rf_copy_preparation_execution_mode_conditional:
-  rf_B ==>
+Theorem sym_rf_copy_preparation_execution_mode_conditional_at:
+  rf_B_at sh ==>
   !allow_own code_ok own cp.
   (!n cs ss ss'. bridge_core lo code_ok cs ss /\
-    sym_steps_mode allow_own prog env own n ss = SymOK ss' ==>
-    ?cs'. asm_steps lo (build_offset_to_pc prog) prog n cs = AsmOK cs' /\
+    sym_steps_mode_at sh allow_own prog env own n ss = SymOK ss' ==>
+    ?cs'. asm_steps lo o2pc prog n cs = AsmOK cs' /\
       bridge_core lo code_ok cs' ss') /\
-  codegen_ready_fn fn /\ fn_shape_ok fn /\ rf_spills_separated ps /\
+  codegen_ready_fn fn /\ fn_shape_ok_at sh fn /\ rf_spills_separated ps /\
   inst.inst_opcode = RETURNDATACOPY /\ inst.inst_outputs = [] /\
   inst.inst_operands = [dop;sop;zop] /\
   emit_input_plan RETURNDATACOPY (compute_operands inst) nl ps = (ins,ps1) /\
@@ -602,31 +644,31 @@ Theorem sym_rf_copy_preparation_execution_mode_conditional:
   plan_stack_rel lo (frame_view fn ra vs) ps.ps_stack stk /\
   st.as_stack = stk ++ rest /\
   asm_block_at prog st.as_pc (execute_plan fmp ops) /\
-  asm_static_wf prog /\ bridge_core lo code_ok st ss /\
+  asmSymTable$asm_static_wf_tbl prog /\ bridge_core lo code_ok st ss /\
   ss.sym_stack = top ++ srest /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE ps.ps_stack) top /\
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE ps.ps_stack) top /\
   (!b. b IN FDOM ss.sym_mem_labels ==> context_spill_byte cp b) ==>
   ?mid ss' stk' top'.
-    asm_steps lo (build_offset_to_pc prog) prog
+    asm_steps lo o2pc prog
       (LENGTH (execute_plan fmp (ins ++ ros))) st = AsmOK mid /\
     mid.as_pc = st.as_pc + LENGTH (execute_plan fmp (ins ++ ros)) /\
     mid.as_stack = stk' ++ rest /\
     plan_stack_rel lo (frame_view fn ra vs) ps2.ps_stack stk' /\
     ps2.ps_stack = stack_pop 3 ps2.ps_stack ++ [zop;sop;dop] /\
-    sym_steps_mode allow_own prog env own (LENGTH (execute_plan fmp (ins ++ ros))) ss = SymOK ss' /\
+    sym_steps_mode_at sh allow_own prog env own (LENGTH (execute_plan fmp (ins ++ ros))) ss = SymOK ss' /\
     bridge_core lo code_ok mid ss' /\ ss'.sym_stack = top' ++ srest /\
-    LIST_REL (op_kind_ok fn ret) (REVERSE ps2.ps_stack) top' /\
+    LIST_REL (op_kind_ok_at sh fn ret) (REVERSE ps2.ps_stack) top' /\
     (!b. FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b) /\
     asm_block_at prog mid.as_pc [AsmOp "RETURNDATACOPY"] /\
     ops = ins ++ ros ++ [SOEmit "RETURNDATACOPY"] /\
     ps' = release_dead_spills nl (ps2 with ps_stack := stack_pop 3 ps2.ps_stack)
 Proof
   disch_then (fn bundle => assume_tac
-    (MP (SPEC_ALL sym_rf_suffix_preparation_execution_mode_conditional) bundle)) >>
+    (MP (SPEC_ALL sym_rf_suffix_preparation_execution_mode_conditional_at) bundle)) >>
   rpt gen_tac >> disch_then assume_tac >>
   rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
   pop_last_assum (mk_asm "suffix") >>
-  qpat_x_assum `!n cs ss ss'. bridge_core _ _ cs ss /\ sym_steps_mode _ _ _ _ n ss = SymOK ss' ==> _`
+  qpat_x_assum `!n cs ss ss'. bridge_core _ _ cs ss /\ sym_steps_mode_at _ _ _ _ _ n ss = SymOK ss' ==> _`
     (mk_asm "correspondence") >>
   `compute_operands inst = [zop;sop;dop]` by
     simp[compute_operands_def, python_stack_operands_def, ir_specific_operand_order_def] >>
@@ -652,20 +694,20 @@ Proof
      simp[] >> gvs[] >> rpt strip_tac >> gvs[is_label_operand_def]) >>
   asm_x "correspondence" assume_tac >>
   asm_x "suffix" drule_all >> strip_tac >>
-  qpat_x_assum `!n cs ss ss'. bridge_core _ _ cs ss /\ sym_steps_mode _ _ _ _ n ss = SymOK ss' ==> _`
+  qpat_x_assum `!n cs ss ss'. bridge_core _ _ cs ss /\ sym_steps_mode_at _ _ _ _ _ n ss = SymOK ss' ==> _`
     kall_tac >>
   qexistsl [`mid`, `ss'`, `stk'`, `top'`] >> gvs[] >> metis_tac[]
 QED
 
-Theorem sym_rf_assign_plan_execution_mode_conditional:
-  rf_B ==>
+Theorem sym_rf_assign_plan_execution_mode_conditional_at:
+  rf_B_at sh ==>
   !allow_own code_ok own fn inst ps rhs out ra lo entry s fuel ctx s' lv cfg nl halting term lbl ops ps'
-   stk st rest prog fmp env ss top srest ret cp.
+   stk st rest prog fmp env ss top srest ret cp o2pc.
   (!n cs ss ss'. bridge_core lo code_ok cs ss /\
-    sym_steps_mode allow_own prog env own n ss = SymOK ss' ==>
-    ?cs'. asm_steps lo (build_offset_to_pc prog) prog n cs = AsmOK cs' /\
+    sym_steps_mode_at sh allow_own prog env own n ss = SymOK ss' ==>
+    ?cs'. asm_steps lo o2pc prog n cs = AsmOK cs' /\
       bridge_core lo code_ok cs' ss') /\
-  codegen_ready_fn fn /\ fn_shape_ok fn /\ MEM inst (fn_insts fn) /\
+  codegen_ready_fn fn /\ fn_shape_ok_at sh fn /\ MEM inst (fn_insts fn) /\
   rf_spills_separated ps /\
   inst.inst_opcode = ASSIGN /\ inst.inst_operands = [rhs] /\
   inst.inst_outputs = [out] /\ ~is_label_operand rhs /\
@@ -680,30 +722,30 @@ Theorem sym_rf_assign_plan_execution_mode_conditional:
   plan_stack_rel lo (frame_view fn ra s) ps.ps_stack stk /\
   st.as_stack = stk ++ rest /\
   asm_block_at prog st.as_pc (execute_plan fmp ops) /\
-  asm_static_wf prog /\ bridge_core lo code_ok st ss /\
+  asmSymTable$asm_static_wf_tbl prog /\ bridge_core lo code_ok st ss /\
   ss.sym_stack = top ++ srest /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE ps.ps_stack) top /\
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE ps.ps_stack) top /\
   (!b. b IN FDOM ss.sym_mem_labels ==> context_spill_byte cp b) ==>
   ?st' ss' stk' top'.
-    asm_steps lo (build_offset_to_pc prog) prog
+    asm_steps lo o2pc prog
       (LENGTH (execute_plan fmp ops)) st = AsmOK st' /\
     st'.as_pc = st.as_pc + LENGTH (execute_plan fmp ops) /\
     st'.as_stack = stk' ++ rest /\
     plan_stack_rel lo (frame_view fn ra s') ps'.ps_stack stk' /\
-    sym_steps_mode allow_own prog env own (LENGTH (execute_plan fmp ops)) ss = SymOK ss' /\
+    sym_steps_mode_at sh allow_own prog env own (LENGTH (execute_plan fmp ops)) ss = SymOK ss' /\
     bridge_core lo code_ok st' ss' /\
     ss'.sym_stack = top' ++ srest /\
-    LIST_REL (op_kind_ok fn ret) (REVERSE ps'.ps_stack) top' /\
+    LIST_REL (op_kind_ok_at sh fn ret) (REVERSE ps'.ps_stack) top' /\
     (!b. FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b) /\
     (!b. b IN FDOM ss'.sym_mem_labels ==> context_spill_byte cp b)
 Proof
   disch_then (fn bundle =>
-    mk_asm "suffix" (MP (SPEC_ALL sym_rf_suffix_preparation_execution_mode_conditional) bundle) >>
-    mk_asm "postfix" (MP (SPEC_ALL sym_assign_postfix_stack_sim_conditional) bundle)) >>
+    mk_asm "suffix" (MP (SPEC_ALL sym_rf_suffix_preparation_execution_mode_conditional_at) bundle) >>
+    mk_asm "postfix" (MP (SPEC_ALL sym_assign_postfix_stack_sim_conditional_at) bundle)) >>
   rpt gen_tac >> disch_then assume_tac >>
   rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
   rename1 `context_spill_byte cplan` >>
-  qpat_x_assum `!n cs ss ss'. bridge_core _ _ cs ss /\ sym_steps_mode _ _ _ _ n ss = SymOK ss' ==> _`
+  qpat_x_assum `!n cs ss ss'. bridge_core _ _ cs ss /\ sym_steps_mode_at _ _ _ _ _ n ss = SymOK ss' ==> _`
     (mk_asm "correspondence") >>
   Cases_on `emit_input_plan ASSIGN [rhs] nl ps` >> rename1 `_ = (ins,ps1)` >>
   Cases_on `reorder_plan (dfg_build_function fn) [rhs] ps1` >>
@@ -728,15 +770,15 @@ Proof
      operand_val entry lo (normalize_operand (dfg_build_function fn) [] op))` by gvs[] >>
   asm_x "correspondence" assume_tac >>
   asm_x "suffix" drule_all >> strip_tac >>
-  qpat_x_assum `!n cs ss ss'. bridge_core _ _ cs ss /\ sym_steps_mode _ _ _ _ n ss = SymOK ss' ==> _`
+  qpat_x_assum `!n cs ss ss'. bridge_core _ _ cs ss /\ sym_steps_mode_at _ _ _ _ _ n ss = SymOK ss' ==> _`
     (mk_asm "correspondence") >>
-  rename1 `sym_steps_mode allow_own prog env own _ ss = SymOK ss1` >>
+  rename1 `sym_steps_mode_at sh allow_own prog env own _ ss = SymOK ss1` >>
   rename1 `ss1.sym_stack = prepared_top ++ srest` >>
   qabbrev_tac `pushed = ps2 with ps_stack :=
     stack_push (Var out) (stack_pop 1 ps2.ps_stack)` >>
-  `LIST_REL (op_kind_ok fn ret) (REVERSE pushed.ps_stack) prepared_top` by
+  `LIST_REL (op_kind_ok_at sh fn ret) (REVERSE pushed.ps_stack) prepared_top` by
     (asm_x "postfix" kall_tac >> asm_x "correspondence" kall_tac >>
-     simp[Abbr `pushed`] >> irule assign_prepared_stack_op_kind >> metis_tac[]) >>
+     simp[Abbr `pushed`] >> irule assign_prepared_stack_op_kind_at >> metis_tac[]) >>
   `EVERY is_simple_stack_op (pops ++ opts)` by
     (asm_x "postfix" kall_tac >> asm_x "correspondence" kall_tac >>
      metis_tac[rf_assign_postfix_simple]) >>
@@ -749,16 +791,16 @@ Proof
   `pushed.ps_stack = stack_push (Var out) (stack_pop 1 ps2.ps_stack)` by simp[Abbr `pushed`] >>
   asm_x "postfix" drule_all >>
   disch_then (qspecl_then [`lo`, `env`] strip_assume_tac) >>
-  drule sym_steps_mode_ok >>
-  disch_then (qspecl_then [`own`, `allow_own`] assume_tac) >>
-  `sym_steps_mode allow_own prog env own (LENGTH (execute_plan fmp ops)) ss = SymOK ss'` by
+  drule sym_steps_at_from_canonical >>
+  disch_then (qspecl_then [`sh`, `own`, `allow_own`] assume_tac) >>
+  `sym_steps_mode_at sh allow_own prog env own (LENGTH (execute_plan fmp ops)) ss = SymOK ss'` by
     (`LENGTH (execute_plan fmp ops) =
         LENGTH (execute_plan fmp (ins ++ ros)) + LENGTH (execute_plan fmp (pops ++ opts))` by
        simp[stackOpSimTheory.execute_plan_append, listTheory.LENGTH_APPEND] >>
      pop_assum (fn th => pure_once_rewrite_tac[th]) >>
-     pure_once_rewrite_tac[sym_steps_mode_add] >> simp[]) >>
+     pure_once_rewrite_tac[sym_steps_mode_at_add] >> simp[]) >>
   drule_all fnFrameStepsRevertForwardTheory.rf_assign_plan_execution >>
-  disch_then (qspec_then `build_offset_to_pc prog` strip_assume_tac) >>
+  disch_then (qspec_then `o2pc` strip_assume_tac) >>
   asm_x "correspondence" drule_all >> strip_tac >>
   gvs[] >> metis_tac[finite_mapTheory.FLOOKUP_DEF, optionTheory.NOT_SOME_NONE]
 QED

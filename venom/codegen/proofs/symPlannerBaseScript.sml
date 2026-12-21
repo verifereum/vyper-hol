@@ -5,19 +5,19 @@ Ancestors
   codegenSymRel asmSymBridge asmSymSem planExec stackModel dfgDefs
   finite_map list rich_list arithmetic planWf reorderSim
 
-Theorem op_kind_ok_operand_equiv:
-  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok fn /\
+Theorem op_kind_ok_operand_equiv_at:
+  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok_at sh fn /\
   operand_equiv dfg op at ==>
-  (op_kind_ok fn ret op sv <=> op_kind_ok fn ret at sv)
+  (op_kind_ok_at sh fn ret op sv <=> op_kind_ok_at sh fn ret at sv)
 Proof
   simp[operand_equiv_def] >>
-  metis_tac[op_kind_ok_normalize_operand]
+  metis_tac[op_kind_ok_at_normalize_operand]
 QED
 
 Theorem op_kind_ok_val_payload:
-  op_kind_ok fn ret op (Val w) <=> op_kind_ok fn ret op (Val v)
+  op_kind_ok_at sh fn ret op (Val w) <=> op_kind_ok_at sh fn ret op (Val v)
 Proof
-  Cases_on `op` >> simp[op_kind_ok_def] >>
+  Cases_on `sh` >> Cases_on `op` >> simp[op_kind_ok_at_def, op_kind_ok_def] >>
   rpt IF_CASES_TAC >> simp[]
 QED
 
@@ -127,9 +127,9 @@ QED
 
 Theorem sym_mload_kind:
   ss.sym_stack = Val (n2w off) :: stk /\ off < dimword(:256) /\
-  mem_sval_at ss.sym_mem_labels off sv /\ op_kind_ok fn ret op sv ==>
+  mem_sval_at ss.sym_mem_labels off sv /\ op_kind_ok_at sh fn ret op sv ==>
   ?last v. sym_mload ss = SymOK last /\
-    last.sym_stack = v :: stk /\ op_kind_ok fn ret op v /\
+    last.sym_stack = v :: stk /\ op_kind_ok_at sh fn ret op v /\
     last.sym_mem_labels = ss.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc + 1
 Proof
@@ -184,21 +184,21 @@ Proof
 QED
 
 Theorem sym_kinds_ok_stack_change:
-  sym_kinds_ok cplan fn ret srest ps ss /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE stk) top /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE stk) top /\
   last.sym_stack = top ++ srest /\ last.sym_mem_labels = ss.sym_mem_labels ==>
-  sym_kinds_ok cplan fn ret srest (ps with ps_stack := stk) last
+  sym_kinds_ok_at sh cplan fn ret srest (ps with ps_stack := stk) last
 Proof
-  simp[sym_kinds_ok_def] >> metis_tac[]
+  simp[sym_kinds_ok_at_def] >> metis_tac[]
 QED
 
-Theorem sym_kinds_ok_push:
-  sym_kinds_ok cplan fn ret srest ps ss /\ op_kind_ok fn ret op sv ==>
-  sym_kinds_ok cplan fn ret srest
+Theorem sym_kinds_ok_push_at:
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\ op_kind_ok_at sh fn ret op sv ==>
+  sym_kinds_ok_at sh cplan fn ret srest
     (ps with ps_stack := stack_push op ps.ps_stack)
     (ss with sym_stack := sv :: ss.sym_stack)
 Proof
-  rw[sym_kinds_ok_def, stack_push_def] >>
+  rw[sym_kinds_ok_at_def, stack_push_def] >>
   qexists `sv :: top` >> simp[]
 QED
 
@@ -221,12 +221,12 @@ Proof
 QED
 
 Theorem sym_kinds_ok_dup:
-  sym_kinds_ok cplan fn ret srest ps ss /\ d < LENGTH ps.ps_stack ==>
-  sym_kinds_ok cplan fn ret srest
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\ d < LENGTH ps.ps_stack ==>
+  sym_kinds_ok_at sh cplan fn ret srest
     (ps with ps_stack := stack_dup d ps.ps_stack)
     (ss with sym_stack := EL d ss.sym_stack :: ss.sym_stack)
 Proof
-  rw[sym_kinds_ok_def] >> qexists `EL d top :: top` >>
+  rw[sym_kinds_ok_at_def] >> qexists `EL d top :: top` >>
   metis_tac[LIST_REL_stack_dup, LIST_REL_dup_suffix]
 QED
 
@@ -251,14 +251,14 @@ Proof
 QED
 
 Theorem sym_kinds_ok_poke_equiv:
-  sym_kinds_ok cplan fn ret srest ps ss /\ d < LENGTH ps.ps_stack /\
-  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok fn /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\ d < LENGTH ps.ps_stack /\
+  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok_at sh fn /\
   operand_equiv dfg op (stack_peek d ps.ps_stack) ==>
-  sym_kinds_ok cplan fn ret srest
+  sym_kinds_ok_at sh cplan fn ret srest
     (ps with ps_stack := stack_poke d op ps.ps_stack) ss
 Proof
-  rw[sym_kinds_ok_def] >> qexists `top` >>
-  simp[LIST_REL_stack_poke_equiv, op_kind_ok_operand_equiv]
+  rw[sym_kinds_ok_at_def] >> qexists `top` >>
+  simp[LIST_REL_stack_poke_equiv, op_kind_ok_operand_equiv_at]
 QED
 
 Theorem LIST_REL_stack_swap:
@@ -298,15 +298,15 @@ Proof
        rich_listTheory.HD_APPEND_NOT_NIL]
 QED
 
-Theorem sym_kinds_ok_swap:
-  sym_kinds_ok cplan fn ret srest ps ss /\
+Theorem sym_kinds_ok_swap_at:
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   d < LENGTH ps.ps_stack /\ 0 < d ==>
-  sym_kinds_ok cplan fn ret srest
+  sym_kinds_ok_at sh cplan fn ret srest
     (ps with ps_stack := stack_swap d ps.ps_stack)
     (ss with sym_stack :=
       LUPDATE (HD ss.sym_stack) d (LUPDATE (EL d ss.sym_stack) 0 ss.sym_stack))
 Proof
-  rw[sym_kinds_ok_def] >>
+  rw[sym_kinds_ok_at_def] >>
   qexists `LUPDATE (HD top) d (LUPDATE (EL d top) 0 top)` >>
   metis_tac[LIST_REL_stack_swap, LIST_REL_swap_suffix]
 QED
@@ -314,13 +314,13 @@ QED
 Theorem sym_steps_frame_compose:
   sym_steps p env m ss = SymOK mid /\
   sym_steps p env n mid = SymOK last /\
-  sym_kinds_ok cplan fn ret srest out last /\
+  sym_kinds_ok_at sh cplan fn ret srest out last /\
   mid.sym_base.as_pc = ss.sym_base.as_pc + m /\
   last.sym_base.as_pc = mid.sym_base.as_pc + n /\
   (!b. ~P b ==> FLOOKUP mid.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b) /\
   (!b. ~P b ==> FLOOKUP last.sym_mem_labels b = FLOOKUP mid.sym_mem_labels b) ==>
   sym_steps p env (m+n) ss = SymOK last /\
-  sym_kinds_ok cplan fn ret srest out last /\
+  sym_kinds_ok_at sh cplan fn ret srest out last /\
   last.sym_base.as_pc = ss.sym_base.as_pc + (m+n) /\
   (!b. ~P b ==> FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
@@ -328,9 +328,9 @@ Proof
 QED
 
 Theorem sym_steps_frame_empty:
-  sym_kinds_ok cplan fn ret srest ps ss ==>
+  sym_kinds_ok_at sh cplan fn ret srest ps ss ==>
   sym_steps p env 0 ss = SymOK ss /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   ss.sym_base.as_pc = ss.sym_base.as_pc + 0 /\
   (!b. ~P b ==> FLOOKUP ss.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof

@@ -29,7 +29,7 @@ Theorem make_array_init_full:
     ba.buf_operand = Var q /\ ci_mono sa sm /\
     sa.cs_next_id < sm.cs_next_id /\ local_ptrs_reserved cenv sm /\
     not_fresh_at sm q /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s0,G0,tn0) [] (OK s1,G1,tn1)) /\
     (ghost_sites_placed ctx G0 s0 ==> ghost_sites_placed ctx G1 s1) /\
     s1 with <|vs_vars := s0.vs_vars; vs_allocas := s0.vs_allocas;
@@ -79,7 +79,7 @@ Proof
        (ACCEPT_TAC o MATCH_MP stmt_state_rel_allocas_below_fmp)) >>
   drule_all (INST_TYPE [alpha |-> ``:256``, beta |-> ``:256``]
     alloc_buffer_origin_ptr_path_exact) >>
-  disch_then (qspecl_then [`tn0`, `explicit`, `PG`, `G0`]
+  disch_then (qspecl_then [`tn0`, `F`, `explicit`, `PG`, `G0`]
     (qx_choosel_then [`q`,`w`,`s1`,`G1`,`tn1`] strip_assume_tac)) >>
   `s1.vs_memory = s0.vs_memory /\ ~s1.vs_halted` by
     (qpat_assum `s1 with <|vs_vars := _; vs_allocas := _;

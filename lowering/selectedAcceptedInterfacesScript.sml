@@ -87,7 +87,7 @@ Definition selected_decoder_accepts_def:
         FLOOKUP u.t_var name = FLOOKUP tn.t_var name) /\
       u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\
       u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-      (!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG)
+      (!D explicit. gas_origin_ptr_path bool$F (D,lower,explicit,ctx,fn,PG)
         (initial,G,tn) [] (OK v,H,u))
 End
 
@@ -170,7 +170,7 @@ Definition selected_slot_accepts_def:
       t.vs_pending_deletions = s.vs_pending_deletions /\
       t.vs_tx_ctx = s.vs_tx_ctx /\ t.vs_block_ctx = s.vs_block_ctx /\
       t.vs_fmp = s.vs_fmp /\ t.vs_gas_readings = s.vs_gas_readings /\
-      (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+      (!D explicit. gas_origin_ptr_path bool$F (D,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK t,H,u))
 End
 
@@ -202,7 +202,7 @@ QED
 
 (* Both projections retain the concrete endpoint of the registration path. *)
 Theorem selected_zero_path_mem:
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,H,u) ==>
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,H,u) ==>
   gas_path_mem ctx fn s 0 (OK t)
 Proof
   strip_tac >> drule gas_origin_ptr_path_projections >> strip_tac >>
@@ -211,11 +211,11 @@ Proof
 QED
 
 Theorem selected_zero_path_ptr_pullback:
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,H,u) /\
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,H,u) /\
   (!bb lbl. lookup_block lbl fn.fn_blocks = SOME bb ==>
     phi_prefix_length bb.bb_instructions = 0) /\
-  (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-  !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s
+  (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+  !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s
 Proof
   strip_tac >> drule gas_origin_ptr_path_projections >> simp[] >>
   strip_tac >> metis_tac[gas_path_ptr_safe_run]

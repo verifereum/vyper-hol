@@ -49,7 +49,7 @@ Theorem clamp_scalar_step_safe:
   step_inst fuel ctx (mk_inst id opc ops outs) s = OK t /\
   t.vs_requests = s.vs_requests /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  ptr_safe_step D lo fuel ctx fn PG G tn (mk_inst id opc ops outs) s
+  ptr_safe_step F D lo fuel ctx fn PG G tn (mk_inst id opc ops outs) s
 Proof
   strip_tac >>
   `!op. MEM op ops ==> op_taint tn op = {}` by gvs[EVERY_MEM] >>
@@ -135,11 +135,11 @@ Theorem clamp_scalar_continuation:
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id opc ops outs) /\
   step_inst_base (mk_inst id opc ops outs) s = OK t /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-  (!fuel. ptr_safe_run D lo fuel ctx fn PG
+  (!fuel. ptr_safe_run F D lo fuel ctx fn PG
     (step_prov PG G (mk_inst id opc ops outs) t)
     (step_taint (mk_inst id opc ops outs) s t tn)
     (t with vs_inst_idx := SUC s.vs_inst_idx)) ==>
-  !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s
+  !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s
 Proof
   strip_tac >>
   `?vars. t = s with vs_vars := vars` by metis_tac[clamp_scalar_state_frame] >>
@@ -160,11 +160,11 @@ Theorem clamp_scalar_indexed_continuation:
   get_instruction bb n = SOME (mk_inst id opc ops outs) /\
   step_inst_base (mk_inst id opc ops outs) s = OK t /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-  (!fuel. ptr_safe_run D lo fuel ctx fn PG
+  (!fuel. ptr_safe_run F D lo fuel ctx fn PG
     (step_prov PG G (mk_inst id opc ops outs) t)
     (step_taint (mk_inst id opc ops outs) s t tn)
     (t with vs_inst_idx := SUC n)) ==>
-  !fuel. ptr_safe_run D lo fuel ctx fn PG G tn (s with vs_inst_idx := n)
+  !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn (s with vs_inst_idx := n)
 Proof
   strip_tac >>
   `opc <> INVOKE /\ ~is_terminator opc` by fs[MEM, is_terminator_def] >>
@@ -210,7 +210,7 @@ Proof
     OK (t with vs_inst_idx := k)` by
     simp[step_inst_non_invoke, mk_inst_def, step_inst_inst_idx_indep,
       exec_result_map_def] >>
-  `ptr_safe_step D lo 0 ctx fn PG G tn (mk_inst id opc ops outs)
+  `ptr_safe_step F D lo 0 ctx fn PG G tn (mk_inst id opc ops outs)
     (s with vs_inst_idx := k)` by
     (irule clamp_scalar_step_safe >> simp[] >>
      fs[allocas_from_def, allocas_below_fmp_def] >> metis_tac[]) >>
@@ -224,7 +224,7 @@ Theorem clamp_scalar_indexed_origin[local]:
   get_instruction bb n = SOME (mk_inst id opc ops outs) /\
   step_inst_base (mk_inst id opc ops outs) s = OK t /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s with vs_inst_idx := n,G,tn) []
     (OK (t with vs_inst_idx := SUC n),
      step_prov PG G (mk_inst id opc ops outs) t,
@@ -238,7 +238,7 @@ Proof
     (fs[MEM] >> simp[mk_inst_def, is_terminator_def]) >>
   `step_inst 0 ctx (mk_inst id opc ops outs) s = OK t` by
     simp[step_inst_non_invoke, mk_inst_def] >>
-  `ptr_safe_step D lo 0 ctx fn PG G tn (mk_inst id opc ops outs)
+  `ptr_safe_step F D lo 0 ctx fn PG G tn (mk_inst id opc ops outs)
       (s with vs_inst_idx := n)` by
     (`allocas_from lo (s with vs_inst_idx := n)` by
        (simp_tac (srw_ss()) [allocas_from_def] >>
@@ -274,7 +274,7 @@ Theorem calldata_clamp_overwrite_prefix_uniform_origin_joint:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?s' G' tn'.
-    (!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn') /\
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn') /\
     run_inst_seq (emitted_insts sa sb) s =
       OK (s' with vs_inst_idx := s.vs_inst_idx) /\
     ~s'.vs_halted /\ s'.vs_current_bb = sb.cs_current_bb /\
@@ -288,9 +288,9 @@ Theorem calldata_clamp_overwrite_prefix_uniform_origin_joint:
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!x. not_fresh_at sa x ==>
       FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' s') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK s',G',tn'))
 Proof
   strip_tac >>
@@ -376,7 +376,7 @@ Resume calldata_clamp_overwrite_prefix_uniform_origin_joint[ghost_frames]:
     (rpt strip_tac >> simp[Abbr `G3`, Abbr `G2`, Abbr `G1`,
        Abbr `tn3`, Abbr `tn2`, Abbr `tn1`, Abbr `i0`, Abbr `i1`, Abbr `i2`,
        mk_inst_def, step_prov_other_output, step_taint_other_output]) >>
-  `!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G3 tn3` by
+  `!D. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s G3 tn3` by
     suspend "sequence" >>
   suspend "endpoint"
 QED
@@ -390,11 +390,11 @@ Resume calldata_clamp_overwrite_prefix_uniform_origin_joint[endpoint]:
      qexists_tac `bb` >> simp[] >>
      first_x_assum (fn th => map_every (fn n => mp_tac (Q.SPEC n th))
        [`0`, `1`, `2`]) >> simp[]) >>
-  `(!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G3 tn3
+  `(!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G3 tn3
       (t with vs_inst_idx := LENGTH sa.cs_current_insts + 3)) ==>
-    !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)` by
+    !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)` by
     suspend "continuation" >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),G3,tn3)` by
     suspend "path" >>
   qexistsl_tac [`t with vs_inst_idx := LENGTH sb.cs_current_insts`, `G3`, `tn3`] >>
@@ -430,7 +430,7 @@ QED
 
 Resume calldata_clamp_overwrite_prefix_uniform_origin_joint[continuation]:
   gen_tac >> strip_tac >>
-  `!fuel. ptr_safe_run D lo fuel ctx fn PG G2 tn2
+  `!fuel. ptr_safe_run F D lo fuel ctx fn PG G2 tn2
      (s2 with vs_inst_idx := LENGTH sa.cs_current_insts + 2)` by
     (qunabbrev_tac `i2` >>
      irule clamp_scalar_indexed_continuation >>
@@ -440,9 +440,9 @@ Resume calldata_clamp_overwrite_prefix_uniform_origin_joint[continuation]:
      goal_assum $ drule_at (Pat `get_instruction`) >>
      qexists_tac `t` >>
      simp[Abbr `G3`, Abbr `tn3`, allocas_from_def] >>
-     qpat_x_assum `!fuel. ptr_safe_run _ _ _ _ _ _ _ _ _` mp_tac >>
+     qpat_x_assum `!fuel. ptr_safe_run F _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[arithmeticTheory.ADD1]) >>
-  `!fuel. ptr_safe_run D lo fuel ctx fn PG G1 tn1
+  `!fuel. ptr_safe_run F D lo fuel ctx fn PG G1 tn1
      (s1 with vs_inst_idx := LENGTH sa.cs_current_insts + 1)` by
     (qunabbrev_tac `i1` >>
      irule clamp_scalar_indexed_continuation >>
@@ -453,10 +453,10 @@ Resume calldata_clamp_overwrite_prefix_uniform_origin_joint[continuation]:
      qexists_tac `s2` >>
      simp[Abbr `G2`, Abbr `tn2`] >>
      conj_tac
-     >- (qpat_x_assum `!fuel. ptr_safe_run _ _ _ _ _ _ G2 tn2 _` mp_tac >>
+     >- (qpat_x_assum `!fuel. ptr_safe_run F _ _ _ _ _ _ G2 tn2 _` mp_tac >>
          simp[arithmeticTheory.ADD1]) >>
      Cases_on `signed` >> simp[]) >>
-  `!fuel. ptr_safe_run D lo fuel ctx fn PG G tn
+  `!fuel. ptr_safe_run F D lo fuel ctx fn PG G tn
      (s with vs_inst_idx := LENGTH sa.cs_current_insts)` by
     (qunabbrev_tac `i0` >>
      irule clamp_scalar_indexed_continuation >>
@@ -466,23 +466,23 @@ Resume calldata_clamp_overwrite_prefix_uniform_origin_joint[continuation]:
      qexists_tac `s1` >>
      simp[Abbr `G1`, Abbr `tn1`, op_taint_def, op_prov_def] >>
      conj_tac
-     >- (qpat_x_assum `!fuel. ptr_safe_run _ _ _ _ _ _ G1 tn1 _` mp_tac >>
+     >- (qpat_x_assum `!fuel. ptr_safe_run F _ _ _ _ _ _ G1 tn1 _` mp_tac >>
          simp[arithmeticTheory.ADD1]) >>
      fs[MEM]) >>
-  qpat_x_assum `!fuel. ptr_safe_run _ _ _ _ _ _ G tn (s with vs_inst_idx := _)` mp_tac >>
+  qpat_x_assum `!fuel. ptr_safe_run F _ _ _ _ _ _ G tn (s with vs_inst_idx := _)` mp_tac >>
   qpat_x_assum `s.vs_inst_idx = _` (fn th => rewrite_tac[GSYM th]) >>
   simp[]
 QED
 
 Resume calldata_clamp_overwrite_prefix_uniform_origin_joint[path]:
   rpt gen_tac >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s with vs_inst_idx := LENGTH sa.cs_current_insts,G,tn) []
     (OK (s1 with vs_inst_idx := SUC (LENGTH sa.cs_current_insts)),G1,tn1)` by
     (simp_tac (srw_ss()) [Abbr `G1`, Abbr `tn1`, Abbr `i0`] >>
      irule clamp_scalar_indexed_origin >>
      simp[op_taint_def, op_prov_def] >> fs[MEM] >> metis_tac[]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s1 with vs_inst_idx := LENGTH sa.cs_current_insts + 1,G1,tn1) []
     (OK (s2 with vs_inst_idx := SUC (LENGTH sa.cs_current_insts + 1)),G2,tn2)` by
     (simp_tac (srw_ss()) [Abbr `G2`, Abbr `tn2`, Abbr `i1`] >>
@@ -490,7 +490,7 @@ Resume calldata_clamp_overwrite_prefix_uniform_origin_joint[path]:
      simp[] >> conj_tac >- (Cases_on `signed` >> simp[]) >>
      conj_tac >- (Cases_on `signed` >> simp[]) >>
      simp[allocas_from_def] >> metis_tac[allocas_from_def]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s2 with vs_inst_idx := LENGTH sa.cs_current_insts + 2,G2,tn2) []
     (OK (t with vs_inst_idx := SUC (LENGTH sa.cs_current_insts + 2)),G3,tn3)` by
     (simp_tac (srw_ss()) [Abbr `G3`, Abbr `tn3`, Abbr `i2`] >>
@@ -499,7 +499,7 @@ Resume calldata_clamp_overwrite_prefix_uniform_origin_joint[path]:
   qpat_x_assum `s.vs_inst_idx = _` (fn th => assume_tac th) >>
   `s with vs_inst_idx := LENGTH sa.cs_current_insts = s` by
     simp[venom_state_component_equality] >>
-  ntac 3 (qpat_x_assum `gas_origin_ptr_path _ _ _ _` mp_tac) >>
+  ntac 3 (qpat_x_assum `gas_origin_ptr_path F _ _ _ _` mp_tac) >>
   asm_rewrite_tac[arithmeticTheory.ADD1] >>
   POP_ASSUM_LIST (K all_tac) >>
   simp[venom_state_accfupds, arithmeticTheory.ADD_ASSOC] >>
@@ -566,9 +566,9 @@ Theorem calldata_clamp_overwrite_prefix_uniform_origin:
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!x. not_fresh_at sa x ==>
       FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' s') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK s',G',tn'))
 Proof
   strip_tac >>
@@ -602,10 +602,10 @@ Theorem calldata_clamp_overwrite_prefix_uniform_joint:
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!x. not_fresh_at sa x ==>
       FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' s') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
-    (!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn') /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn') /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK s',G',tn'))
 Proof
   strip_tac >>
@@ -639,9 +639,9 @@ Theorem calldata_clamp_overwrite_prefix_uniform_seq:
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!x. not_fresh_at sa x ==>
       FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' s') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
-    (!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn')
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn')
 Proof
   strip_tac >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by simp[] >>
@@ -674,10 +674,10 @@ Theorem calldata_clamp_overwrite_trace_uniform:
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!x. not_fresh_at sa x ==>
       FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK s',G',tn')) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' s') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by simp[] >>
@@ -711,8 +711,8 @@ Theorem calldata_clamp_overwrite_prefix_uniform:
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!x. not_fresh_at sa x ==>
       FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' s') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all calldata_clamp_overwrite_prefix_uniform_origin >>
   disch_then (qspec_then `PG` strip_assume_tac) >>
@@ -749,8 +749,8 @@ Theorem calldata_clamp_prefix_framed_uniform:
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!x. not_fresh_at sa x ==>
       FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' s') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   `!x. op = Var x ==> not_fresh_at sa x` by
@@ -787,8 +787,8 @@ Theorem calldata_clamp_overwrite_prefix:
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!x. not_fresh_at sa x ==>
       FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
-    ((!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' s') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    ((!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all calldata_clamp_overwrite_prefix_uniform >>
   disch_then (qspec_then `PG` strip_assume_tac) >>
@@ -816,8 +816,8 @@ Theorem calldata_clamp_prefix_framed:
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!x. not_fresh_at sa x ==>
       FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
-    ((!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' s') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    ((!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all calldata_clamp_prefix_framed_uniform >>
   disch_then (qspec_then `PG` strip_assume_tac) >>
@@ -853,7 +853,7 @@ Theorem scalar_seq_abort_replay_ptr:
   bop_scalar_seq R A code B /\
   (!op. op IN A ==> op_prov G op = NONE /\ op_taint tn op = {}) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ run_inst_seq code s = Abort a t ==>
-  ?G' tn'. inst_seq_ptr D 0 ctx fn PG G tn code s G' tn' /\
+  ?G' tn'. inst_seq_ptr F D 0 ctx fn PG G tn code s G' tn' /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!x. x IN R ==> FLOOKUP G' x = FLOOKUP G x /\
@@ -882,7 +882,7 @@ Theorem abi_decode_clamp_abort_ptr:
   op_prov G value = NONE /\ op_taint tn value = {} /\
   (!x. x IN R ==> not_fresh_at sa x) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ run_inst_seq (emitted_insts sa sb) s = Abort a t ==>
-  ?G' tn'. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
+  ?G' tn'. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!x. x IN R ==> FLOOKUP G' x = FLOOKUP G x /\

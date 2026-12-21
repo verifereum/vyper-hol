@@ -20,6 +20,7 @@ Ancestors
   branchOptDefs[qualified,ignore_grammar]
   copyForwardingBlockDefs[qualified,ignore_grammar]
   cseDefs[qualified,ignore_grammar]
+  deadStoreElimRefDefs[qualified,ignore_grammar]
   fmpPruneDefs[qualified,ignore_grammar]
   internalReturnCopyFwdDefs[qualified,ignore_grammar]
   livenessDefs[qualified,ignore_grammar]
@@ -451,8 +452,41 @@ Definition execute_configured_fn_pass_def:
         else
           (case mmTransformSupply$transform_function_supply s fn of
              (fn',s') => SOME (fn_pass_output fn' s'))
-    | _ => NONE
+    | CFP_DeadStoreElimination space =>
+        if configured_fn_pass_wf pass then
+          SOME (fn_pass_output
+            (deadStoreElimRefDefs$dse_ref_function_space space fn) s)
+        else NONE
 End
+
+Theorem execute_configured_fn_pass_dead_store[simp]:
+  execute_configured_fn_pass rpolicy (CFP_DeadStoreElimination space) unit s fn =
+    if configured_fn_pass_wf (CFP_DeadStoreElimination space) then
+      SOME (fn_pass_output
+        (deadStoreElimRefDefs$dse_ref_function_space space fn) s)
+    else NONE
+Proof
+  simp[execute_configured_fn_pass_def]
+QED
+
+Theorem o2_fn_pass_dispatch_none:
+  EVERY (\pass.
+    execute_configured_fn_pass rpolicy pass unit s fn = NONE <=>
+      (pass = CFP_Simple VP_SCCP /\ sccpDefs$sccp_function fn = NONE) \/
+      (pass = CFP_Simple VP_Mem2Var /\
+        mem2varDefs$m2v_transform_function_supply s fn = NONE) \/
+      (pass = CFP_Simple VP_ConcretizeMemLoc /\
+        concretize_function_fuel_in_context (concretize_memloc_fuel fn)
+          unit.cu_context unit.cu_context.ctx_global_reserved fn = NONE) \/
+      (pass = CFP_Simple VP_FmpLowering /\
+        fmp_lower_function_with_restores unit.cu_context s fn = NONE) \/
+      (pass = CFP_Simple VP_FmpPrune /\ fmpPruneDefs$fmp_prune_function fn = NONE) \/
+      (pass = CFP_Simple VP_CFGNormalization /\ cfg_norm_function_supply s fn = NONE))
+    o2_fn_passes
+Proof
+  simp[o2_fn_passes_def, execute_configured_fn_pass_def, configured_fn_pass_wf_def,
+       AllCaseEqs(), pairTheory.FORALL_PROD]
+QED
 
 Theorem execute_configured_fn_pass_concretize[simp]:
   execute_configured_fn_pass rpolicy

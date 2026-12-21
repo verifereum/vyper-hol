@@ -119,7 +119,7 @@ Theorem malformed_complex_end_guard_abort:
   ?post H z.
     post.vs_accounts = s.vs_accounts /\ post.vs_transient = s.vs_transient /\
     post.vs_call_ctx = s.vs_call_ctx /\ post.vs_immutables = s.vs_immutables /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (Abort Revert_abort post,H,z))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -148,8 +148,8 @@ Proof
     decode_abort_prefix_block_replay) >> simp[] >>
   disch_then (qx_choose_then `post` strip_assume_tac) >>
   drule_all decode_abort_prefix_gas_path >> strip_tac >>
-  Cases_on `ghost_run 0 ctx func PG G tn s` >>
-  rename1 `ghost_run 0 ctx func PG G tn s = (H,z)` >>
+  Cases_on `ghost_run F 0 ctx func PG G tn s` >>
+  rename1 `ghost_run F 0 ctx func PG G tn s = (H,z)` >>
   `post.vs_accounts = s.vs_accounts /\ post.vs_transient = s.vs_transient /\
    post.vs_call_ctx = s.vs_call_ctx /\ post.vs_immutables = s.vs_immutables` by
     (qpat_assum `post = revert_state _` (once_rewrite_tac o single) >>
@@ -177,7 +177,7 @@ Theorem malformed_complex_end_guard_pass:
     (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s /\
       FLOOKUP H x = FLOOKUP G x /\ op_taint z (Var x) = op_taint tn (Var x)) /\
     z.t_mem = tn.t_mem /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK u,H,z))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>

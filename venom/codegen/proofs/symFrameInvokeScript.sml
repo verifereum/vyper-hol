@@ -397,6 +397,12 @@ Proof
     asm_sym_rel_own_canonical] >> metis_tac[]
 QED
 
+Theorem sym_invoke_halt_pointwise_compose[local] =
+  PURE_REWRITE_RULE [codegenSymO2ModeTheory.sym_steps_mode_at_o1,
+    symFnSimSpecTheory.sym_decode_abort_at_o1]
+    (Q.INST [`sh` |-> `ShapeO1`]
+      symFrameInvokeCalleePointwiseTheory.sym_invoke_halt_pointwise_compose_at)
+
 (* Source-level halting outcome: select one paired call, then compose. *)
 Theorem sym_invoke_source_halt:
   !fuel Inv unit cp prog ctx lo o2pc liveness dfg cfg fn inst nl halting term label
@@ -466,11 +472,17 @@ Proof
   disch_then (drule_at (Pat `generated_plan_state_wf_marked _ _`)) >>
   disch_then (drule_at (Pat `sym_fn_sim_at _`)) >>
   disch_then drule_all >> strip_tac >>
-  drule_all (symFrameInvokeCalleePointwiseTheory.sym_invoke_halt_pointwise_compose
+  drule_all (sym_invoke_halt_pointwise_compose
     |> SPEC_ALL |> Q.INST [`allow_own` |-> `F`]
     |> PURE_REWRITE_RULE [sym_steps_mode_def, COND_CLAUSES]) >>
   simp[]
 QED
+
+Theorem sym_invoke_abort_pointwise_compose[local] =
+  PURE_REWRITE_RULE [codegenSymO2ModeTheory.sym_steps_mode_at_o1,
+    symFnSimSpecTheory.sym_decode_abort_at_o1]
+    (Q.INST [`sh` |-> `ShapeO1`]
+      symFrameInvokeCalleePointwiseTheory.sym_invoke_abort_pointwise_compose_at)
 
 Theorem sym_invoke_source_abort:
   !fuel Inv unit cp prog ctx lo o2pc liveness dfg cfg fn inst nl halting term label
@@ -542,7 +554,7 @@ Proof
   disch_then (drule_at (Pat `generated_plan_state_wf_marked _ _`)) >>
   disch_then (drule_at (Pat `sym_fn_sim_at _`)) >>
   disch_then drule_all >> strip_tac >>
-  drule_all (symFrameInvokeCalleePointwiseTheory.sym_invoke_abort_pointwise_compose
+  drule_all (sym_invoke_abort_pointwise_compose
     |> SPEC_ALL |> Q.INST [`allow_own` |-> `F`]
     |> PURE_REWRITE_RULE [sym_steps_mode_def, COND_CLAUSES]) >>
   simp[]

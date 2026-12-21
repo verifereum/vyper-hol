@@ -15,7 +15,7 @@ Theorem reason_buffer_alloca_path:
     MEM (mk_inst id ALLOCA [Lit (n2w n)] [out]) (fn_insts func) /\
     n < dimword (:256) /\
     step_inst_base (mk_inst id ALLOCA [Lit (n2w n)] [out]) s = OK s1 ==>
-    gas_path_ptr D 0 ctx func PG G tn s 0
+    gas_path_ptr F D 0 ctx func PG G tn s 0
       (step_prov PG G (mk_inst id ALLOCA [Lit (n2w n)] [out]) s1)
       (step_taint (mk_inst id ALLOCA [Lit (n2w n)] [out]) s s1 tn)
       (OK (s1 with vs_inst_idx := SUC s.vs_inst_idx)) /\
@@ -32,12 +32,12 @@ Proof
         venomMemDefsTheory.alloca_next_valid_def] >>
      rpt strip_tac >> res_tac >> decide_tac) >>
   conj_tac
-  >- (`gas_path_ptr_edge D 0 ctx func PG G tn s
+  >- (`gas_path_ptr_edge F D 0 ctx func PG G tn s
          (if (mk_inst id ALLOCA [Lit (n2w n)] [out]).inst_opcode = GAS then 1 else 0)
          (step_prov PG G (mk_inst id ALLOCA [Lit (n2w n)] [out]) s1)
          (step_taint (mk_inst id ALLOCA [Lit (n2w n)] [out]) s s1 tn)
          (OK (s1 with vs_inst_idx := SUC s.vs_inst_idx))` by
-        (irule straight_line_ptr_edge >>
+        (irule (SRULE [] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >>
          simp[ptr_inst_ok_alloca, mk_inst_def, is_terminator_def] >> metis_tac[]) >>
       `step_inst 0 ctx (mk_inst id ALLOCA [Lit (n2w n)] [out]) s = OK s1` by
         simp[step_inst_non_invoke, mk_inst_def] >>
@@ -58,18 +58,18 @@ Theorem reason_buffer_mstore_path:
       SOME (mk_inst id MSTORE [Var dst; value] []) /\
     ptr_covers G tn dst s 32 /\ op_taint tn value = {} /\
     step_inst_base (mk_inst id MSTORE [Var dst; value] []) s = OK s1 ==>
-    gas_path_ptr D 0 ctx func PG G tn s 0
+    gas_path_ptr F D 0 ctx func PG G tn s 0
       (step_prov PG G (mk_inst id MSTORE [Var dst; value] []) s1)
       (step_taint (mk_inst id MSTORE [Var dst; value] []) s s1 tn)
       (OK (s1 with vs_inst_idx := SUC s.vs_inst_idx))
 Proof
   rpt gen_tac >> strip_tac >>
-  `gas_path_ptr_edge D 0 ctx func PG G tn s
+  `gas_path_ptr_edge F D 0 ctx func PG G tn s
      (if (mk_inst id MSTORE [Var dst; value] []).inst_opcode = GAS then 1 else 0)
      (step_prov PG G (mk_inst id MSTORE [Var dst; value] []) s1)
      (step_taint (mk_inst id MSTORE [Var dst; value] []) s s1 tn)
      (OK (s1 with vs_inst_idx := SUC s.vs_inst_idx))` by
-    (irule straight_line_ptr_edge >>
+    (irule (SRULE [] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >>
      simp[mk_inst_def, is_terminator_def] >>
      metis_tac[SRULE [mk_inst_def] ptr_inst_ok_mstore]) >>
   `step_inst 0 ctx (mk_inst id MSTORE [Var dst; value] []) s = OK s1` by

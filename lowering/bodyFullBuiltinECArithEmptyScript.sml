@@ -28,7 +28,7 @@ Theorem ec_arith_empty_tail_full:
   isPREFIX (gi::ci::rest) (DROP u.vs_inst_idx bb.bb_instructions) /\
   (func.fn_name,id) NOTIN explicit /\
   (!H. valid_horizon cx st0 H es2.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
       (t2,G2,tn2) [] (OK u,Gu,tnu) /\
     ptr_covers Gu tnu src u (w2n an) /\ ptr_covers Gu tnu dst u 64 /\
     allocas_from lo u /\
@@ -37,7 +37,7 @@ Theorem ec_arith_empty_tail_full:
       (u.vs_accounts u.vs_call_ctx.cc_address).storage /\
     tnu.t_trans SUBSET (DF H).d_trans u.vs_call_ctx.cc_address
       (u.vs_transient u.vs_call_ctx.cc_address)) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
     (ec_source_tail cx a bt tys [v1;v2]) (es2,t2,G2,tn2) Q
     (\H rr ee gt r. expr_exit rr r /\ halt_exit H cx ee rr r /\
       (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
@@ -72,7 +72,7 @@ Proof
   qabbrev_tac `Ga = step_prov PG Gu gi sg` >>
   qabbrev_tac `tna = step_taint gi u sg tnu` >>
   `!H. valid_horizon cx st0 H es2.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
         (u,Gu,tnu) [F] (Abort ExHalt_abort bad,Ga,tna)` by
     (simp[NoAsms, Abbr `bad`, Abbr `Ga`, Abbr `tna`] >>
      MATCH_MP_TAC (Q.INST [`trace` |-> `es2.storage_trace`, `rn` |-> `64w`]
@@ -82,7 +82,7 @@ Proof
      simp[NoAsms, wordsTheory.dimword_def, fcpLib.INDEX_CONV ``dimindex(:256)``] >>
      TRY (first_assum ACCEPT_TAC) >>
      gen_tac >> strip_tac >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ [] _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ [] _ /\ _`
        (drule_then strip_assume_tac) >> simp[]) >>
   W (fn (_,goal) => mp_tac (Q.INST [`G'` |-> `Ga`, `tn'` |-> `tna`,
     `marks` |-> `[F]`, `r` |-> `Abort ExHalt_abort bad`,
@@ -95,11 +95,11 @@ Proof
     conj_tac >- first_assum ACCEPT_TAC >>
     simp[NoAsms, exit_result_def, expr_exit_def, halt_exit_def] >>
     gen_tac >> strip_tac >>
-    qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ [] _ /\ _`
+    qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ [] _ /\ _`
       (drule_then strip_assume_tac) >>
-    qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ [F] _`
+    qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ [F] _`
       (drule_then assume_tac) >>
-    qpat_assum `gas_origin_ptr_path _ (t2,G2,tn2) [] _`
+    qpat_assum `gas_origin_ptr_path F _ (t2,G2,tn2) [] _`
       (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
     simp[NoAsms] >> disch_then drule >> simp[NoAsms] >> strip_tac >>
     conj_tac

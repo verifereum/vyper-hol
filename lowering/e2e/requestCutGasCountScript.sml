@@ -21,20 +21,6 @@ Ancestors
   createHaltRunPin venomRunBounded
   o1CreateSizeTransport[qualified,ignore_grammar]
 
-Theorem request_cut_trace_take:
-  joint_trace vs0 ctx q0 evs qs qlast /\ j0 <= LENGTH evs ==>
-  joint_trace vs0 ctx q0 (TAKE j0 evs) (TAKE j0 qs) (EL j0 (q0::qs))
-Proof
-  simp[joint_trace_def] >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all joint_chain_split >>
-  disch_then (qx_choose_then `u` (map_every assume_tac o CONJUNCTS)) >>
-  `EL j0 (q0::qs) = u` by
-    (qpat_assum `joint_chain ctx q0 (TAKE j0 evs) _ u`
-       (mp_tac o MATCH_MP joint_chain_endpoint) >>
-     simp[] >> Cases_on `j0` >> gvs[EL_TAKE]) >>
-  asm_rewrite_tac[]
-QED
-
 Theorem opt_entry_state_own_count:
   !prog prog' cplan es.
     (opt_entry_state_own prog prog' cplan es).vs_requests = [] /\
@@ -92,7 +78,7 @@ Proof
   `~in_revert_forward fn1 s1` by
     (`joint_trace vs0 ctx q0 (TAKE j0 evs) (TAKE j0 qs)
         (JointConfig stk0 PG0 G0 tn0 fn0 inst0 u0 oms0 om0 hs0 h0)` by
-       (mp_tac request_cut_trace_take >> simp[]) >>
+       (mp_tac joint_trace_take >> simp[]) >>
      `i <= LENGTH (TAKE j0 evs)` by simp[] >>
      `EL i (q0::TAKE j0 qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1` by
        (Cases_on `i` >> gvs[EL_TAKE]) >>

@@ -13,7 +13,7 @@ Theorem abi_encode_nonword_vv_full_from_packaging:
   body_const_cells_agree mods cx env es /\
   expr_body_pre_mods mods ce cx env (TypeBuiltin ann (AbiEncode F mid) ty [e]) es /\
   body_expr_full_ok_mods mods exps cx e /\ ~is_word_type (expr_type e)
-  ==> expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  ==> expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
         ce cx cty (TypeBuiltin ann (AbiEncode F mid) ty [e]) es
 Proof
   strip_tac >>

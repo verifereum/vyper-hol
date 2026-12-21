@@ -23,5 +23,7 @@ Proof
   PairCases_on `nsid` >>
   simp[lookup_flag_mem_def] >> rpt gen_tac >> rpt BasicProvers.TOP_CASE_TAC >>
   simp[bind_def, read_result_def, return_def, raise_def] >>
-  rpt strip_tac >> gvs[]
+  rpt strip_tac >>
+  qpat_x_assum `es with gas_obs := gobs = ee` (SUBST1_TAC o SYM) >>
+  simp[NoAsms]
 QED

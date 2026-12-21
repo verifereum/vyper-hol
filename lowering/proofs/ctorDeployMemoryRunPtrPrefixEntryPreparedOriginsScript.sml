@@ -75,9 +75,9 @@ val PreparedOriginsMode = ``\checked.
     qt.t_stor = tn.t_stor /\ qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
     (!x. not_fresh_at st x ==> FLOOKUP H x = FLOOKUP G x /\
       op_taint qt (Var x) = op_taint tn (Var x)) /\
-    ((!fuel. ptr_safe_run (deploy_dead HS tops runtime_bc am tx) (imm_len tops)
+    ((!fuel. ptr_safe_run F (deploy_dead HS tops runtime_bc am tx) (imm_len tops)
         fuel ctx func [] H qt actual) ==>
-      !fuel. ptr_safe_run (deploy_dead HS tops runtime_bc am tx) (imm_len tops)
+      !fuel. ptr_safe_run F (deploy_dead HS tops runtime_bc am tx) (imm_len tops)
         fuel ctx func [] G tn t) /\
     (!j. j < LENGTH fargs ==>
       ?entry d B.
@@ -97,7 +97,7 @@ val PreparedOriginsMode = ``\checked.
         not_fresh_at st p /\ ptr_covers G tn p t sz) ==>
       !name p sz. FLOOKUP ce.ce_vars name = SOME (PtrVar (Var p) sz) ==>
         not_fresh_at st' p /\ ptr_covers H qt p actual sz) /\
-    (checked ==> !D explicit. gas_origin_ptr_path (D, (imm_len tops), explicit, ctx, func, []) (t, G, tn) [] (OK actual, H, qt)) /\
+    (checked ==> !D explicit. gas_origin_ptr_path F (D, (imm_len tops), explicit, ctx, func, []) (t, G, tn) [] (OK actual, H, qt)) /\
     (checked ==> gas_path_mem ctx func t 0 (OK actual) /\ alloca_history func actual)``;
 
 Theorem deploy_ptr_entry_register_prepared_origins_coverage_mode:

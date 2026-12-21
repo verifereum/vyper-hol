@@ -26,7 +26,7 @@ Theorem calldata_bytes_rejected_origin:
     run_inst_seq (emitted_insts st last) initial =
       Abort Revert_abort (z with vs_inst_idx := initial.vs_inst_idx) /\
     z.vs_returndata = [] /\
-    (!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG)
       (initial,G,tn) [] (Abort Revert_abort z,H,u))
 Proof
   strip_tac >> drule calldata_bytestring_decoder_instructions >> strip_tac >>
@@ -67,7 +67,7 @@ Proof
   qabbrev_tac `tn2 = step_taint i1 s1 s2 tn1` >>
   qabbrev_tac `H = step_prov PG G2 i2 s3` >>
   qabbrev_tac `u = step_taint i2 s2 s3 tn2` >>
-  `!D. inst_seq_ptr D lower ctx fn PG G tn [i0;i1;i2;i3;i4] initial H u` by
+  `!D. inst_seq_ptr F D lower ctx fn PG G tn [i0;i1;i2;i3;i4] initial H u` by
     suspend "ptr" >>
   `run_inst_seq_mem_ok [i0;i1;i2;i3;i4] initial` by
     suspend "mem" >>
@@ -86,7 +86,7 @@ Proof
     (rpt strip_tac >>
      `MEM i [i0;i1;i2;i3;i4]` by metis_tac[MEM_APPEND, MEM] >>
      fs[Abbr `i0`, Abbr `i1`, Abbr `i2`, Abbr `i3`, Abbr `i4`, mk_inst_def]) >>
-  drule_all run_inst_seq_abort_origin_ptr_uniform >>
+  drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_abort_origin_ptr_uniform) >>
   strip_tac >>
   qexistsl [`raw with vs_inst_idx := j`, `H`, `u`] >>
   conj_tac >- simp[venom_state_component_equality] >>

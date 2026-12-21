@@ -19,7 +19,7 @@ Theorem env_prevhash_seq_ghosts:
  (!x. not_fresh_at sa x ==> FLOOKUP G' x = FLOOKUP G x /\
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
  (!D lo. ghost_inv_at D lo d cenv cx es G tn s ==>
-   inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
+   inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
    ghost_inv_at D lo d cenv cx es G' tn'
      (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)))
 Proof

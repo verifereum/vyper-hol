@@ -15,7 +15,7 @@ Theorem bop_bytes_eq_suffix_ptr:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\
   run_inst_seq (emitted_insts sa sb) s = OK t ==>
   ?G' tn'.
-    (!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn') /\
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn') /\
     op_prov G' op = NONE /\ op_taint tn' op = {} /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\

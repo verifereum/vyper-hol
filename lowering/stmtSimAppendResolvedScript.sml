@@ -37,7 +37,8 @@ Proof
   Cases_on `recheck sm` >> rename1 `recheck sm = (rechecked,sr)` >>
   Cases_on `rechecked` >> simp[] >>
   unabbrev_all_tac >>
-  pairarg_tac >> simp[] >> strip_tac >> gvs[]
+  pairarg_tac >> simp[] >> strip_tac >> gvs[lower_value_def, comp_bind_def] >>
+  pairarg_tac >> gvs[]
 QED
 
 Theorem append_memory_step_frame[local]:
@@ -356,7 +357,8 @@ Proof
      Cases_on `target_ref` >> gen_tac >> simp_tac (srw_ss()) [LET_THM] >>
      rpt (FIRST [MATCH_MP_TAC ci_mono_bind,
                  MATCH_MP_TAC ci_mono_ignore_bind,
-                 MATCH_ACCEPT_TAC ci_mono_lower_value_compile_expr,
+                 MATCH_ACCEPT_TAC (cj 1 ci_mono_compile_expr_sa),
+                 MATCH_ACCEPT_TAC ci_mono_unwrap_value,
                  MATCH_ACCEPT_TAC ci_mono_compile_recheck_target,
                  MATCH_ACCEPT_TAC ci_mono_compile_alloc_buffer,
                  MATCH_ACCEPT_TAC ci_mono_compile_store_memory,
@@ -402,4 +404,128 @@ Proof
        ignore_bind_def, bind_assoc, bind_return] >>
   simp[Once evaluate_def, ignore_bind_def, bind_assoc, bind_return,
        recheck_target_indices_def]
+QED
+
+Theorem append_resolved_copy_code_parts:
+  stmt_env cenv lctx ty (Append bt e) sa = (c,sf) /\
+  compile_get_target_ptr compile_expr cenv bt sa =
+    ((bop,SOME loc,SOME (ValPT (ArrayT elem (Dynamic cap)))),sp) /\
+  ~is_word_type elem ==>
+  c = cenv /\ ?vv sv sm raw tmp sc arg su sd ancestors sr.
+    compile_target_reference compile_expr cenv bt sa =
+      (((bop,SOME loc,SOME (ValPT (ArrayT elem (Dynamic cap)))),ancestors),sp) /\
+    compile_expr cenv elem e sp = (vv,sv) /\
+    unwrap_value cenv vv sv = (raw,sm) /\
+    lower_value compile_expr cenv elem e sp = (raw,sm) /\
+    (if target_argument_overlap cenv.ce_modules bt e then
+       compile_recheck_target cenv ancestors else comp_return ()) sm = ((),sr) /\
+    compile_alloc_buffer (type_memory_bytes cenv elem) sr = (tmp,sc) /\
+    unwrap_value cenv vv sc = (arg,su) /\
+    compile_store_memory cenv arg tmp.buf_operand elem
+      (lowered_value_type cenv e) su = ((),sd) /\
+    compile_dynarray_append cenv bop tmp.buf_operand (word_scale loc)
+      (elem_size_in_location cenv loc elem) elem elem cap F loc sd = ((),sf)
+Proof
+  strip_tac >>
+  Cases_on `compile_target_reference compile_expr cenv bt sa` >>
+  rename1 `compile_target_reference _ _ _ _ = (ref,sp')` >>
+  Cases_on `ref` >> rename1 `compile_target_reference _ _ _ _ = ((target_result,ancestors),_)` >>
+  fs[compile_get_target_ptr_def, comp_bind_def, comp_return_def] >>
+  qpat_x_assum `stmt_env _ _ _ _ _ = _` mp_tac >>
+  simp[stmt_env_def, declare_stmt_local_def, comp_bind_def,
+       comp_ignore_bind_def, comp_return_def, Once compile_stmt_def] >>
+  Cases_on `compile_expr cenv elem e sp` >>
+  rename1 `compile_expr _ _ _ _ = (vv,sv)` >> simp[lower_value_def, comp_bind_def] >>
+  Cases_on `unwrap_value cenv vv sv` >>
+  rename1 `unwrap_value _ _ sv = (raw,sm)` >> simp[] >>
+  qabbrev_tac `recheck = if target_argument_overlap cenv.ce_modules bt e then
+                           compile_recheck_target cenv ancestors else comp_return ()` >>
+  Cases_on `recheck sm` >> rename1 `recheck sm = (rechecked,sr)` >>
+  Cases_on `rechecked` >> simp[] >>
+  Cases_on `compile_alloc_buffer (type_memory_bytes cenv elem) sr` >>
+  rename1 `compile_alloc_buffer _ _ = (tmp,sc)` >> simp[] >>
+  Cases_on `unwrap_value cenv vv sc` >>
+  rename1 `unwrap_value _ _ sc = (arg,su)` >> simp[] >>
+  Cases_on `compile_store_memory cenv arg tmp.buf_operand elem (lowered_value_type cenv e) su` >>
+  rename1 `compile_store_memory _ _ _ _ _ _ = (u,sd)` >>
+  Cases_on `u` >> simp[] >> pairarg_tac >> simp[] >>
+  unabbrev_all_tac >> strip_tac >> gvs[]
+QED
+
+Theorem named_append_copy_code_parts:
+  stmt_env cenv lctx ty (Append (NameTarget id) e) sa = (c,sf) /\
+  compile_get_target_ptr compile_expr cenv (NameTarget id) sa =
+    ((bop,SOME loc,SOME (ValPT (ArrayT elem (Dynamic cap)))),sp) /\
+  ~is_word_type elem ==>
+  c = cenv /\ ?vv sv sm raw tmp sc arg su sd.
+    compile_expr cenv elem e sp = (vv,sv) /\
+    unwrap_value cenv vv sv = (raw,sm) /\
+    lower_value compile_expr cenv elem e sp = (raw,sm) /\
+    compile_alloc_buffer (type_memory_bytes cenv elem) sm = (tmp,sc) /\
+    unwrap_value cenv vv sc = (arg,su) /\
+    compile_store_memory cenv arg tmp.buf_operand elem
+      (lowered_value_type cenv e) su = ((),sd) /\
+    compile_dynarray_append cenv bop tmp.buf_operand (word_scale loc)
+      (elem_size_in_location cenv loc elem) elem elem cap F loc sd = ((),sf)
+Proof
+  strip_tac >> drule_all_then strip_assume_tac append_resolved_copy_code_parts >>
+  drule compile_target_reference_name_empty >>
+  simp[compile_recheck_target_def, comp_return_def] >>
+  strip_tac >> gvs[compile_recheck_target_def, comp_return_def] >> metis_tac[]
+QED
+
+Theorem append_resolved_rhs_code_full:
+  stmt_env cenv lctx ty (Append bt e) sa = (cenv,sf) /\
+  compile_get_target_ptr compile_expr cenv bt sa =
+    ((bop,SOME loc,SOME (ValPT (ArrayT elem (Dynamic cap)))),sp) /\
+  fn_has_code sp sf func ==>
+  ?vop sm ancestors sr.
+    compile_target_reference compile_expr cenv bt sa =
+      (((bop,SOME loc,SOME (ValPT (ArrayT elem (Dynamic cap)))),ancestors),sp) /\
+    lower_value compile_expr cenv elem e sp = (vop,sm) /\
+    (if target_argument_overlap cenv.ce_modules bt e then
+       compile_recheck_target cenv ancestors else comp_return ()) sm = ((),sr) /\
+    ci_mono sp sm /\ ci_mono sm sr /\ ci_mono sr sf /\ ci_mono sm sf /\
+    fn_has_code sp sm func /\ fn_has_code sm sr func /\
+    fn_has_code sr sf func /\ fn_has_code sm sf func /\
+    (if is_word_type elem then
+      compile_dynarray_append cenv bop vop (word_scale loc)
+        (elem_size_in_location cenv loc elem) elem (lowered_value_type cenv e)
+        cap T loc sr = ((),sf)
+    else ?vv sv tmp sc arg su sd.
+      compile_expr cenv elem e sp = (vv,sv) /\
+      unwrap_value cenv vv sv = (vop,sm) /\
+      compile_alloc_buffer (type_memory_bytes cenv elem) sr = (tmp,sc) /\
+      unwrap_value cenv vv sc = (arg,su) /\
+      compile_store_memory cenv arg tmp.buf_operand elem
+        (lowered_value_type cenv e) su = ((),sd) /\
+      compile_dynarray_append cenv bop tmp.buf_operand (word_scale loc)
+        (elem_size_in_location cenv loc elem) elem elem cap F loc sd = ((),sf))
+Proof
+  strip_tac >> Cases_on `is_word_type elem`
+  >- (drule_all_then strip_assume_tac append_resolved_word_code_parts >>
+      `ci_mono sp sm` by metis_tac[ci_mono_lower_value_compile_expr, pairTheory.SND] >>
+      `ci_mono sm sr` by
+        (Cases_on `target_argument_overlap cenv.ce_modules bt e` >>
+         fs[comp_return_def, ci_mono_refl] >>
+         metis_tac[ci_mono_compile_recheck_target, pairTheory.SND]) >>
+      `ci_mono sr sf` by metis_tac[ci_mono_compile_dynarray_append, pairTheory.SND] >>
+      `ci_mono sm sf` by metis_tac[ci_mono_trans] >>
+      qexistsl_tac [`vop`,`sm`,`ancestors`,`sr`] >> simp[] >>
+      fs[ci_mono_def] >> metis_tac[fragExecTheory.fn_has_code_split]) >>
+  drule_all_then strip_assume_tac append_resolved_copy_code_parts >>
+  `ci_mono sp sm` by metis_tac[ci_mono_lower_value_compile_expr, pairTheory.SND] >>
+  `ci_mono sm sr` by
+    (Cases_on `target_argument_overlap cenv.ce_modules bt e` >>
+     fs[comp_return_def, ci_mono_refl] >>
+     metis_tac[ci_mono_compile_recheck_target, pairTheory.SND]) >>
+  `ci_mono sr sf` by
+    metis_tac[ci_mono_compile_dynarray_append, ci_mono_compile_alloc_buffer,
+      ci_mono_unwrap_value, ci_mono_compile_store_memory, ci_mono_trans, pairTheory.SND] >>
+  `ci_mono sm sf` by metis_tac[ci_mono_trans] >>
+  qexistsl_tac [`raw`,`sm`,`ancestors`,`sr`] >> simp[] >>
+  `fn_has_code sp sm func /\ fn_has_code sm sr func /\
+   fn_has_code sr sf func /\ fn_has_code sm sf func` by
+    (fs[ci_mono_def] >> metis_tac[fragExecTheory.fn_has_code_split]) >>
+  simp[] >> qexistsl_tac [`vv`,`sv`,`tmp`,`sc`,`arg`,`su`,`sd`] >> simp[]
 QED

@@ -8,7 +8,7 @@ Ancestors
   venomState venomMemDefs venomExecSemantics fragExec finite_map list arithmetic
 
 Theorem decoder_origin_edge_allocation_frame[local]:
-  gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,H,u) /\
+  gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,H,u) /\
   fn_inst_ids_distinct fn ==>
   t.vs_initial_fmp = s.vs_initial_fmp /\
   t.vs_alloca_next + pending_alloca_size fn t =
@@ -30,14 +30,14 @@ Proof
 QED
 
 Theorem decoder_origin_path_allocation_frame:
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,H,u) /\
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,H,u) /\
   fn_inst_ids_distinct fn ==>
   t.vs_initial_fmp = s.vs_initial_fmp /\
   t.vs_alloca_next + pending_alloca_size fn t =
     s.vs_alloca_next + pending_alloca_size fn s
 Proof
   qsuff_tac
-    `!cx st marks out. gas_origin_ptr_path cx st marks out ==>
+    `!cx st marks out. gas_origin_ptr_path F cx st marks out ==>
       case (cx, st, out) of
         ((D,lo,explicit,ctx,fn,PG), (s,G,tn), (r,H,u)) =>
         !t. r = OK t /\ fn_inst_ids_distinct fn ==>
@@ -53,7 +53,7 @@ Proof
 QED
 
 Theorem decoder_origin_path_allocas_below_fmp:
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,H,u) /\
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,H,u) /\
   fn_inst_ids_distinct fn /\ t.vs_fmp = s.vs_fmp /\ alloca_inv t /\
   allocas_below_fmp s /\
   s.vs_alloca_next + pending_alloca_size fn s <= w2n s.vs_initial_fmp ==>
@@ -67,7 +67,7 @@ Proof
 QED
 
 Theorem decoder_origin_path_room:
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,H,u) /\
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,H,u) /\
   fn_inst_ids_distinct fn /\ t.vs_fmp = s.vs_fmp /\ alloca_inv t /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s /\
     s.vs_alloca_next + pending_alloca_size fn s <= w2n s.vs_initial_fmp) ==>

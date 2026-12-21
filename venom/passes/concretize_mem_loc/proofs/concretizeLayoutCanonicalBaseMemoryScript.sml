@@ -48,7 +48,7 @@ Theorem layout_canonical_exempt_returncopy_scalar_success:
     eval_operand opn s = eval_operand opn t
 Proof
   strip_tac >> drule_all layout_canonical_ordinary_environment >> strip_tac >>
-  `gas_cut ncut vs0 s /\ ptr_discipline_upto lo ncut C vs0` by
+  `gas_cut ncut vs0 s /\ ptr_discipline_upto F lo ncut C vs0` by
     (drule_all layout_ordinary_entry_cut >> simp[]) >>
   `j = i` by gvs[concretize_positions_unchanged] >> gvs[] >>
   `revert_forward_at g.lop_origin.lbo_source s.vs_inst_idx` by
@@ -76,7 +76,7 @@ Proof
     (drule frameResolvedTraceTheory.resolved_config_current >> simp[] >> strip_tac >>
      rpt strip_tac >> irule frameRelocationReachableSupportTheory.reachable_resolved_support >>
      goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> metis_tac[]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 C stk PG G tn fn i s /\ ~decode_stop G tn fn s` by
     (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def,
@@ -109,7 +109,7 @@ Theorem layout_canonical_exempt_returncopy_success[local]:
     layout_canonical_success D lo vs0 C C' q0 es qs ass qend n F (INL g) post tpost
 Proof
   strip_tac >> drule_all layout_canonical_ordinary_environment >> strip_tac >>
-  `gas_cut ncut vs0 s /\ ptr_discipline_upto lo ncut C vs0` by
+  `gas_cut ncut vs0 s /\ ptr_discipline_upto F lo ncut C vs0` by
     (drule_all layout_ordinary_entry_cut >> simp[]) >>
   `j = i` by gvs[concretize_positions_unchanged] >> gvs[] >>
   `revert_forward_at g.lop_origin.lbo_source s.vs_inst_idx` by

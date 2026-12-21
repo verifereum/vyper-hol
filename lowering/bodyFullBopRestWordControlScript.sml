@@ -29,13 +29,13 @@ Theorem rest_word_membership_segment_compare_joint:
   t = update_var dst (bool_to_word (x=y)) s /\
   G1 = step_prov PG G ins t /\ tn1 = step_taint ins s t tn /\
   u = jump_to (if x=y then yes else no) t ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G1,tn1) /\
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G1,tn1) /\
   membership_loop_frame sa G0 tn0 s0 G1 tn1 u /\
   membership_loop_registers sa i r G1 tn1 u /\
   ~u.vs_halted /\ u.vs_inst_idx = 0 /\ allocas_from lo u
 Proof
   strip_tac >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
      (OK (t with vs_inst_idx := SUC s.vs_inst_idx),G1,tn1)` by
     suspend "compare" >>
   `tn1 = tn with t_var := tn.t_var |+ (dst,{}) /\
@@ -48,7 +48,7 @@ Proof
      conj_tac >- (irule membership_scalar_ghost_frame >> simp[]) >>
      conj_tac >- (irule membership_scalar_provenance >> simp[]) >>
      rpt strip_tac >> simp[scalar_step_old_prov]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
      (t with vs_inst_idx := SUC s.vs_inst_idx,G1,tn1) [] (OK u,G1,tn1)` by
     suspend "branch" >>
   conj_tac
@@ -94,7 +94,7 @@ Resume rest_word_membership_segment_compare_joint[branch]:
      fs[Abbr `v`, eval_operand_def, lookup_var_def, update_var_def,
           op_taint_def, FLOOKUP_UPDATE, bool_to_word_def]) >>
   `!fuel. step_inst fuel ctx j v = OK u` by suspend "jump_semantics" >>
-  `ptr_safe_step D lo 0 ctx fn PG G1 tn1 j v` by suspend "jump_checks" >>
+  `ptr_safe_step F D lo 0 ctx fn PG G1 tn1 j v` by suspend "jump_checks" >>
   `gas_events_step 0 ctx fn.fn_name j v = [] /\
    gas_count_step 0 ctx j v = 0 /\ mem_safe_step 0 ctx j v /\
    is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE` by
@@ -104,7 +104,7 @@ Resume rest_word_membership_segment_compare_joint[branch]:
          source_memory_write_ranges_def, is_terminator_def] >>
   `u = jump_to (if x=y then yes else no) v` by simp[Abbr `v`, jump_to_def] >>
   `~u.vs_halted` by simp[jump_to_def, update_var_def] >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG)
     (v,G1,tn1) [] (OK u,G1,tn1)` by
     (gvs[] >>
      simp[gas_origin_ptr_edge_def, gas_origin_edge_def, gas_path_ptr_edge_def] >>
@@ -179,7 +179,7 @@ Theorem rest_word_membership_compare_segment_joint:
   t = update_var dst (bool_to_word (x=y)) s /\
   G1 = step_prov PG G ins t /\ tn1 = step_taint ins s t tn /\
   u = jump_to (if x=y then yes else no) t ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G1,tn1) /\
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G1,tn1) /\
   membership_loop_frame sa G0 tn0 s0 G1 tn1 u /\
   membership_loop_registers sa i r G1 tn1 u /\
   ~u.vs_halted /\ u.vs_inst_idx = 0 /\ allocas_from lo u
@@ -226,7 +226,7 @@ Theorem rest_word_membership_condition_joint:
   target = (if (n2w i:bytes32) = n2w k then
     fresh_label_output "in_exit" (sa.cs_next_label+5) else
     fresh_label_output "in_body" (sa.cs_next_label+2)) ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (jump_to target t),G1,tn1) /\
   membership_loop_frame sa G0 tn0 s0 G1 tn1 (jump_to target t) /\
   membership_loop_registers sa i r G1 tn1 (jump_to target t)
@@ -265,7 +265,7 @@ Theorem rest_word_membership_segment_found_joint:
   G1 = DRESTRICT G (COMPL {dst}) /\
   tn1 = tn with t_var := tn.t_var |+ (dst,{}) /\
   u = jump_to (fresh_label_output "in_exit" (sa.cs_next_label+5)) t ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G1,tn1) /\
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G1,tn1) /\
   membership_loop_frame sa G0 tn0 s0 G1 tn1 u /\
   membership_loop_registers sa i 1w G1 tn1 u /\
   ~u.vs_halted /\ u.vs_inst_idx = 0 /\ allocas_from lo u
@@ -289,11 +289,11 @@ Proof
          source_memory_write_ranges_def, dalloca_no_wrap_def] >>
   `step_prov PG G ins t = G1 /\ step_taint ins s t tn = tn1` by
     suspend "found_ghost" >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
      (OK (t with vs_inst_idx := 1),G1,tn1)` by
     (drule_all straight_line_origin_ptr_edge >>
      disch_then (qspecl_then [`explicit`,`PG`] mp_tac) >> gvs[]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
      (t with vs_inst_idx := 1,G1,tn1) [] (OK u,G1,tn1)` by
     suspend "found_jump" >>
   conj_tac
@@ -323,7 +323,7 @@ Resume rest_word_membership_segment_found_joint[found_jump]:
   `!fuel. step_inst fuel ctx j v = OK u` by
     simp[Abbr `v`, Abbr `j`, step_inst_non_invoke, mk_inst_def,
          step_inst_base_opcode_eqs, jump_to_def] >>
-  `ptr_safe_step D lo 0 ctx fn PG G1 tn1 j v` by
+  `ptr_safe_step F D lo 0 ctx fn PG G1 tn1 j v` by
     (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
           Abbr `j`, source_memory_write_ranges_def,
           source_memory_read_ranges_def, mk_inst_def, op_taint_def] >>
@@ -338,7 +338,7 @@ Resume rest_word_membership_segment_found_joint[found_jump]:
   `u = jump_to (fresh_label_output "in_exit" (sa.cs_next_label+5)) v` by
     simp[Abbr `v`, jump_to_def] >>
   `~u.vs_halted` by simp[jump_to_def, update_var_def] >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG)
     (v,G1,tn1) [] (OK u,G1,tn1)` by
     (gvs[] >>
      simp[gas_origin_ptr_edge_def, gas_origin_edge_def, gas_path_ptr_edge_def] >>
@@ -382,7 +382,7 @@ Theorem rest_word_membership_found_joint:
   G1 = DRESTRICT G (COMPL {dst}) /\
   tn1 = tn with t_var := tn.t_var |+ (dst,{}) /\
   u = jump_to (fresh_label_output "in_exit" (sa.cs_next_label+5)) t ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G1,tn1) /\
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G1,tn1) /\
   membership_loop_frame sa G0 tn0 s0 G1 tn1 u /\
   membership_loop_registers sa i 1w G1 tn1 u /\
   ~u.vs_halted /\ u.vs_inst_idx = 0 /\ allocas_from lo u
@@ -412,7 +412,7 @@ Theorem rest_word_membership_segment_notin_joint:
   t = update_var dst (bool_to_word (r=0w)) s /\
   G1 = step_prov PG G ins t /\ tn1 = step_taint ins s t tn /\
   u = t with vs_inst_idx := 1 ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G1,tn1) /\
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G1,tn1) /\
   membership_loop_frame sa G0 tn0 s0 G1 tn1 u /\
   eval_operand op u = SOME (bool_to_word (r=0w)) /\
   op_prov G1 op = NONE /\ op_taint tn1 op = {} /\
@@ -436,7 +436,7 @@ Proof
     simp[mk_inst_def, is_terminator_def, inst_mem_below_frontier_def,
          inst_dload_in_section_def, source_memory_read_ranges_def,
          source_memory_write_ranges_def, dalloca_no_wrap_def] >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK u,G1,tn1)` by
     (drule_all straight_line_origin_ptr_edge >> simp[]) >>
   conj_tac
@@ -500,7 +500,7 @@ Theorem rest_word_membership_notin_joint:
   t = update_var dst (bool_to_word (r=0w)) s /\
   G1 = step_prov PG G ins t /\ tn1 = step_taint ins s t tn /\
   u = t with vs_inst_idx := 1 ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G1,tn1) /\
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G1,tn1) /\
   membership_loop_frame sa G0 tn0 s0 G1 tn1 u /\
   eval_operand op u = SOME (bool_to_word (r=0w)) /\
   op_prov G1 op = NONE /\ op_taint tn1 op = {} /\
@@ -544,7 +544,7 @@ Theorem rest_word_membership_segment_increment_joint:
   G2 = step_prov PG G1 b v /\
   tn2 = step_taint b (t with vs_inst_idx := 1) v tn1 /\
   u = jump_to (fresh_label_output "in_cond" (sa.cs_next_label+1)) v ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G2,tn2) /\
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G2,tn2) /\
   membership_loop_frame sa G0 tn0 s0 G2 tn2 u /\
   membership_loop_registers sa (SUC i) r G2 tn2 u /\
   ~u.vs_halted /\ u.vs_inst_idx = 0 /\ allocas_from lo u
@@ -567,7 +567,7 @@ Proof
    FLOOKUP G1 dst = NONE /\
    (!p. p <> dst ==> FLOOKUP G1 p = FLOOKUP G p)` by
     suspend "add_ghost" >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (t with vs_inst_idx := 1),G1,tn1)` by suspend "add_edge" >>
   `step_inst_base b (t with vs_inst_idx := 1) = OK v /\
    step_inst 0 ctx b (t with vs_inst_idx := 1) = OK v` by
@@ -577,18 +577,18 @@ Proof
    FLOOKUP G2 idx = NONE /\
    (!p. p <> idx ==> FLOOKUP G2 p = FLOOKUP G1 p)` by
     suspend "assign_ghost" >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG)
     (t with vs_inst_idx := 1,G1,tn1) []
     (OK (v with vs_inst_idx := 2),G2,tn2)` by suspend "assign_edge" >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (v with vs_inst_idx := 2,G2,tn2) [] (OK u,G2,tn2)` by suspend "jump" >>
   conj_tac
-  >- (`gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  >- (`gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
         (t with vs_inst_idx := 1,G1,tn1) [] (OK u,G2,tn2)` by
-        (qpat_assum `gas_origin_ptr_edge _ (_ with vs_inst_idx := 1,_,_) _ _`
+        (qpat_assum `gas_origin_ptr_edge F _ (_ with vs_inst_idx := 1,_,_) _ _`
            (mp_then Any mp_tac (cj 2 gas_origin_ptr_path_rules)) >>
          disch_then drule >> simp[]) >>
-      qpat_assum `gas_origin_ptr_edge _ (s,G,tn) _ _`
+      qpat_assum `gas_origin_ptr_edge F _ (s,G,tn) _ _`
         (mp_then Any mp_tac (cj 2 gas_origin_ptr_path_rules)) >>
       disch_then drule >> simp[]) >>
   suspend "frame"
@@ -680,7 +680,7 @@ Resume rest_word_membership_segment_increment_joint[jump]:
   `!fuel. step_inst fuel ctx j z = OK u` by
     simp[Abbr `z`, Abbr `j`, step_inst_non_invoke, mk_inst_def,
          step_inst_base_opcode_eqs, jump_to_def] >>
-  `ptr_safe_step D lo 0 ctx fn PG G2 tn2 j z` by
+  `ptr_safe_step F D lo 0 ctx fn PG G2 tn2 j z` by
     (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
           Abbr `j`, source_memory_write_ranges_def,
           source_memory_read_ranges_def, mk_inst_def, op_taint_def] >>
@@ -695,7 +695,7 @@ Resume rest_word_membership_segment_increment_joint[jump]:
   `u = jump_to (fresh_label_output "in_cond" (sa.cs_next_label+1)) z` by
     simp[Abbr `z`, jump_to_def] >>
   `~u.vs_halted` by simp[jump_to_def, update_var_def] >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG)
     (z,G2,tn2) [] (OK u,G2,tn2)` by
     (gvs[] >>
      simp[gas_origin_ptr_edge_def, gas_origin_edge_def, gas_path_ptr_edge_def] >>
@@ -749,7 +749,7 @@ Theorem rest_word_membership_increment_joint:
   G2 = step_prov PG G1 b v /\
   tn2 = step_taint b (t with vs_inst_idx := 1) v tn1 /\
   u = jump_to (fresh_label_output "in_cond" (sa.cs_next_label+1)) v ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G2,tn2) /\
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G2,tn2) /\
   membership_loop_frame sa G0 tn0 s0 G2 tn2 u /\
   membership_loop_registers sa (SUC i) r G2 tn2 u /\
   ~u.vs_halted /\ u.vs_inst_idx = 0 /\ allocas_from lo u
@@ -792,16 +792,16 @@ Theorem rest_word_membership_segment_init_prefix_joint:
   G2 = DRESTRICT (DRESTRICT G (COMPL {idx})) (COMPL {result}) /\
   tn2 = tn with t_var := (tn.t_var |+ (idx,{})) |+ (result,{}) /\
   u = (t with vs_inst_idx := 2) ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G2,tn2) /\
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G2,tn2) /\
   membership_loop_frame sa G tn s G2 tn2 u /\
   membership_loop_registers sa 0 0w G2 tn2 u /\
   ~u.vs_halted /\ u.vs_inst_idx = 2 /\ allocas_from lo u
 Proof
   strip_tac >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK e,G,tn)` by
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK e,G,tn)` by
     (qpat_x_assum `e = jump_to _ _` SUBST1_TAC >>
      irule fragGasOriginPtrLoopTheory.jmp_origin_ptr_path >> metis_tac[]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (e,G,tn) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (e,G,tn) []
      (OK (t with vs_inst_idx := 2),G2,tn2)` by suspend "assigns" >>
   conj_tac
   >- (gvs[] >> metis_tac[gas_origin_ptr_path_append, APPEND]) >>
@@ -819,7 +819,7 @@ Resume rest_word_membership_segment_init_prefix_joint[assigns]:
     (irule fragExecMemTheory.run_inst_seq_mem_ok_every >>
      simp[Abbr `code`, inst_mem_below_frontier_def, inst_dload_in_section_def,
           source_memory_read_ranges_def, source_memory_write_ranges_def, mk_inst_def]) >>
-  `inst_seq_ptr D lo ctx fn PG G tn code e G2 tn2` by suspend "init_seq_ptr" >>
+  `inst_seq_ptr F D lo ctx fn PG G tn code e G2 tn2` by suspend "init_seq_ptr" >>
   `~e.vs_halted /\ e.vs_inst_idx = 0` by simp[jump_to_def] >>
   `isPREFIX code (DROP e.vs_inst_idx entry_bb.bb_instructions) /\
    EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) code` by
@@ -832,7 +832,7 @@ Resume rest_word_membership_segment_init_prefix_joint[assigns]:
      `MEM i code` by simp[MEM_APPEND] >>
      qpat_x_assum `MEM i code` mp_tac >> simp[Abbr `code`] >>
      strip_tac >> simp[mk_inst_def, dalloca_no_wrap_def]) >>
-  drule_all run_inst_seq_gas_origin_ptr_path >>
+  drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
   disch_then (qspec_then `explicit` mp_tac) >>
   simp[Abbr `code`, mk_inst_def, is_terminator_def]
 QED
@@ -874,12 +874,14 @@ Resume rest_word_membership_segment_init_prefix_joint[init_seq_ptr]:
   pure_once_rewrite_tac [inst_seq_ptr_def] >>
   qpat_assum `step_inst_base a e = _` (fn th => rewrite_tac [th, exec_result_case_def]) >> BETA_TAC >>
   qpat_assum `step_prov PG G a v = _` (fn th => rewrite_tac [th]) >>
+  pure_rewrite_tac [mode_step_taint_false] >>
   qpat_assum `step_taint a e v tn = _` (fn th => rewrite_tac [th]) >>
   qpat_assum `e.vs_inst_idx = 0` (fn th => rewrite_tac [th]) >>
   simp_tac std_ss [] >>
   pure_once_rewrite_tac [inst_seq_ptr_def] >>
   qpat_assum `step_inst_base b _ = _` (fn th => rewrite_tac [th, exec_result_case_def]) >> BETA_TAC >>
   qpat_assum `step_prov PG _ b _ = _` (fn th => rewrite_tac [th]) >>
+  pure_rewrite_tac [mode_step_taint_false] >>
   qpat_assum `step_taint b _ _ q = _` (fn th => rewrite_tac [th]) >>
   pure_rewrite_tac [inst_seq_ptr_def] >>
 
@@ -927,7 +929,7 @@ Theorem rest_word_membership_init_joint:
   G2 = DRESTRICT (DRESTRICT G (COMPL {idx})) (COMPL {result}) /\
   tn2 = tn with t_var := (tn.t_var |+ (idx,{})) |+ (result,{}) /\
   u = jump_to (fresh_label_output "in_cond" (sa.cs_next_label+1)) t ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G2,tn2) /\
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G2,tn2) /\
   membership_loop_frame sa G tn s G2 tn2 u /\
   membership_loop_registers sa 0 0w G2 tn2 u /\
   ~u.vs_halted /\ u.vs_inst_idx = 0 /\ allocas_from lo u
@@ -950,7 +952,7 @@ Proof
   `isPREFIX [mk_inst (sa.cs_next_id+1) ASSIGN [Lit 0w] [idx];
              mk_inst (sa.cs_next_id+2) ASSIGN [Lit 0w] [result]]
       entry_bb.bb_instructions` by simp[] >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
      (OK (t with vs_inst_idx := 2),G2,tn2) /\
    membership_loop_frame sa G tn s G2 tn2 (t with vs_inst_idx := 2) /\
    membership_loop_registers sa 0 0w G2 tn2 (t with vs_inst_idx := 2) /\
@@ -959,7 +961,7 @@ Proof
    allocas_from lo (t with vs_inst_idx := 2)` by
     (irule (Q.GEN `u` rest_word_membership_segment_init_prefix_joint) >>
      metis_tac[]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
      (t with vs_inst_idx := 2,G2,tn2) [] (OK u,G2,tn2)` by
     (`u = jump_to (fresh_label_output "in_cond" (sa.cs_next_label+1))
         (t with vs_inst_idx := 2)` by simp[jump_to_def] >>

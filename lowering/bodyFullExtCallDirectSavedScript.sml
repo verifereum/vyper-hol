@@ -186,7 +186,7 @@ Theorem extcall_direct_restore_saved_pure_lo_frame:
     wb_frame ce ee ee su u z /\ ghost_kept_at lo ce ee su Gu tu u Gz tz /\
     (!j. j < lo /\ j IN tz.t_mem ==> j IN tu.t_mem) /\
     (!x. src = Var x ==> not_fresh_at sb x) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK z,Gz,tz)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK z,Gz,tz)) /\
     (~is_word_type ty ==> expr_val_at ce cx ty si ss ee v src z \/
                           expr_val_at ce cx ty su sb ee v src z)
 Proof

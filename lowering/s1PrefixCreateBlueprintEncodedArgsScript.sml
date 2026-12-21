@@ -66,7 +66,7 @@ Theorem blueprint_encoded_args_cut_prefix:
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
       valid_horizon cx st0 H es.storage_trace /\ stmt_state_rel H ctx func cenv cx ee z /\
       storage_well_formed_on cx ee (FST H) /\ ghost_inv_at (DF H) lo d cenv cx ee Gz tz z /\
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (s,G,tn) marks (OK z,Gz,tz)) /\
     (!vs' ef Gf tf f gs.
       (!tail. eval_exprs cx later (ee with gas_obs := gs ++ tail) = (INL vs',ef with gas_obs := tail)) /\
@@ -167,7 +167,7 @@ Proof
   qexistsl [`Gz`,`z`,`tz`] >>
   conj_tac >-
     (qx_gen_tac `H` >> disch_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (rs,Gr,tr) [] (OK z,Gz,tz)`
+     qpat_assum `!D. gas_origin_ptr_path _ _ (rs,Gr,tr) [] (OK z,Gz,tz)`
        (qspec_then `DF H` ACCEPT_TAC)) >>
   qpat_assum `!vs bytes ee Gz tz z marks. _ ==> gas_prefix_full _ _ _ (next vs) _`
     (qspecl_then [`vs`,`bytes`,`ee`,`Gz`,`tz`,`z`,`marks`] mp_tac) >>

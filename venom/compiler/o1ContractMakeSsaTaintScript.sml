@@ -6,7 +6,7 @@ Ancestors
 
 Triviality taint_within_ordered:
   EVERY (\f. wf_function f /\ fn_inst_wf f /\ wf_ssa f) C.ctx_functions /\
-  taint_within D C vs ==> taint_within D (ordered_ctx C) vs
+  taint_within F D C vs ==> taint_within F D (ordered_ctx C) vs
 Proof
   rewrite_tac[taint_within_def] >> strip_tac >> conj_tac
   >- (rpt gen_tac >> strip_tac >> drule_all make_ssa_order_request_frame >> strip_tac >>
@@ -14,8 +14,8 @@ Proof
       imp_res_tac execution_frame_fields >> simp[]) >>
   simp[Once final_taint_def] >> rpt gen_tac >> strip_tac >>
   drule_all make_ssa_order_halt_frame >> strip_tac >>
-  rename1 `frame_reachable vs C stk0 PG G0 tn0 fn0 i u` >>
-  `final_taint vs C h (step_taint i u h tn0) (ret_taint tn0 i u)` by
+  rename1 `frame_reachable F vs C stk0 PG G0 tn0 fn0 i u` >>
+  `final_taint F vs C h (step_taint i u h tn0) (ret_taint tn0 i u)` by
     (simp[final_taint_def] >>
      qexistsl [`stk0`, `PG`, `G0`, `tn0`, `fn0`, `i`, `u`, `fuel`] >> simp[]) >>
   first_x_assum drule >> imp_res_tac execution_frame_fields >> gvs[]
@@ -28,17 +28,17 @@ Theorem make_ssa_stage_taint_initial:
     code_layout_valid vs /\
     o1_src_inv D C vs /\ EVERY make_ssa_precondition C.ctx_functions /\
     callee_first names C.ctx_functions ==>
-    taint_within D C' vs
+    taint_within F D C' vs
 Proof
   rpt strip_tac >>
   `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by gvs[o1_initial_state_ok_def] >>
-  `taint_within D C vs` by fs[o1_src_inv_def] >>
+  `taint_within F D C vs` by fs[o1_src_inv_def] >>
   drule_all make_ssa_stage_presort >> strip_tac >>
   `EVERY (\f. wf_function f /\ fn_inst_wf f /\ wf_ssa f) C0.ctx_functions` by
     metis_tac[make_ssa_presort_wf] >>
   drule_all make_ssa_presort_lockstep >>
   disch_then (qspec_then `vs.vs_labels` assume_tac) >>
-  `taint_within D C0 vs` by metis_tac[taint_within_lockstep] >>
+  `taint_within F D C0 vs` by metis_tac[taint_within_lockstep] >>
   metis_tac[taint_within_ordered]
 QED
 
@@ -48,7 +48,7 @@ Theorem make_ssa_stage_taint:
     dead_wf D /\ o1_ctx_shape C /\ o1_run_state_ok vs /\
     o1_src_inv D C vs /\ EVERY make_ssa_precondition C.ctx_functions /\
     callee_first names C.ctx_functions ==>
-    taint_within D C' vs
+    taint_within F D C' vs
 Proof
   rw[o1_run_state_ok_def] >>
   drule_all make_ssa_stage_taint_initial >> simp[]

@@ -423,10 +423,10 @@ Theorem make_ssa_presort_stopped_frame:
   C'.ctx_entry = C.ctx_entry /\
   LIST_REL make_ssa_presort_run C.ctx_functions C'.ctx_functions /\
   vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C' stk' PG G' tn' fn' inst' s' ==>
   ?stk G tn fn inst s.
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\
     execution_frame s' = execution_frame s /\
     (((ptr_state_ok lo G tn fn inst s \/ decode_stop G tn fn s) /\

@@ -17,7 +17,7 @@ Ancestors
   fnLineageStatic fnPlanPrefix fnSimSpec fnFrameSteps fnFrameBoundary gasFrameSim
   genFrameSim fnPlanPlace fnPlanCover fnPlanLineage frameRel
   venomExecSemantics fnBlockBodyClasses fnBlockBodySteps fnBlockBodyHelpers
-  unitShapeDefs rich_list arithmetic stackOpSim
+  o2UnitShapeDefs contextCodegenRelProps rich_list arithmetic stackOpSim
 
 (* What run_blocks (SUC fuel) returns once its block has reached state vs:
    the rest of the block, then the rest of the function from its successor
@@ -163,11 +163,12 @@ QED
 (* ===== The induction on the instructions left ===== *)
 
 fun is_body_inv_reloc th =
-  (fst (dest_const (fst (strip_comb (concl th)))) = "body_inv_reloc")
+  (fst (dest_const (fst (strip_comb (concl th)))) = "body_inv_reloc_at")
   handle HOL_ERR _ => false;
 
 val unpack_inv_reloc =
-  first_assum (strip_assume_tac o REWRITE_RULE [body_inv_reloc_def] o
+  first_assum (strip_assume_tac o
+               REWRITE_RULE [body_inv_reloc_at_def, body_plan_inv_reloc_at_def] o
                assert is_body_inv_reloc);
 
 (* Rewrites block_rest at vs to the instruction's result res. *)
@@ -184,12 +185,14 @@ val body_resource_finish_tac =
 Theorem body_run_resource_at_lo:
   !d k prefix_ops rest_ops ps vs as.
     d = LENGTH bb.bb_instructions - k /\
-    (gen_fn_sim_at_reloc safe q fuel \/
-     (lo = SND (compute_label_offsets prog) /\ gen_fn_sim_at safe q fuel)) /\
-    (gen_fn_frame_sim_at_reloc safe q fuel \/
-     (lo = SND (compute_label_offsets prog) /\ gen_fn_frame_sim_at safe q fuel)) /\
+    (gen_fn_sim_at_reloc sh safe q fuel \/
+     (sh = ShapeO1 /\ lo = SND (compute_label_offsets prog) /\
+      o2pc = build_offset_to_pc prog /\ gen_fn_sim_at safe q fuel)) /\
+    (gen_fn_frame_sim_at_reloc sh safe q fuel \/
+     (sh = ShapeO1 /\ lo = SND (compute_label_offsets prog) /\
+      o2pc = build_offset_to_pc prog /\ gen_fn_frame_sim_at safe q fuel)) /\
     (safe ==> !f inst s. Inv ctx f inst s ==> inst_create_size_ok inst s) /\
-    body_inv_reloc rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+    body_inv_reloc_at sh rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
       growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
       block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs as Inv
       ra pc_ret rest mem0 ==>
@@ -200,7 +203,7 @@ Theorem body_run_resource_at_lo:
 Proof
   completeInduct_on `d` >> rpt gen_tac >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule body_inv_facts_reloc >> strip_tac >> unpack_inv_reloc >>
+  drule body_inv_facts_at >> strip_tac >> unpack_inv_reloc >>
   reverse (Cases_on `k < LENGTH bb.bb_instructions`)
   >- (qspecl_then [`fuel`, `ctx`, `bb`, `vs`] mp_tac exec_block_out_of_range >>
       impl_tac
@@ -212,15 +215,15 @@ Proof
       simp[body_result_def]) >>
   `?inst. EL k bb.bb_instructions = inst` by
     (qexists_tac `EL k bb.bb_instructions` >> REWRITE_TAC []) >>
-  drule_all body_inv_inst_reloc >> strip_tac >>
+  drule_all body_inv_inst_at >> strip_tac >>
   `safe ==> inst_create_size_ok inst vs` by
     (strip_tac >> qpat_x_assum `safe ==> !f inst s. _` drule >>
      disch_then (qspecl_then [`fn`, `inst`, `vs`] mp_tac) >> simp[]) >>
   `get_instruction bb vs.vs_inst_idx = SOME inst` by
     (qpat_assum `vs.vs_inst_idx = k` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
   Cases_on `decode_read_at fn inst vs`
-  >- (drule body_inv_plan_reloc >> strip_tac >>
-      mp_tac (Q.INST [`ast` |-> `as`] body_decode_read_empty_revert_reloc) >>
+  >- (drule body_inv_plan_at >> strip_tac >>
+      mp_tac (Q.INST [`ast` |-> `as`] body_decode_read_revert_requests_at) >>
       impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
       disch_then (qx_choosel_then [`source_post`,`n`,`outasm`]
         (map_every assume_tac o CONJUNCTS)) >>
@@ -293,29 +296,13 @@ Resume body_run_resource_at_lo[ok]:
 QED
 
 Resume body_run_resource_at_lo[jump]:
-  qspecl_then [`fuel`, `ctx`, `inst`, `vs`, `vs1`] mp_tac
-    step_ok_terminator_jump >>
-  impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >> strip_tac
-  >~ [`inst.inst_opcode = DJMP`]
-  >- (qpat_x_assum `inst_shape_ok inst` mp_tac >>
-      qpat_x_assum `inst.inst_opcode = DJMP` mp_tac >>
-      rpt (pop_assum kall_tac) >> simp[inst_shape_ok_def])
-  >~ [`inst.inst_opcode = JMP`]
-  >- (mp_tac (SPEC_ALL body_jmp_step_resource_at_lo) >>
-      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-      strip_tac >>
-      mp_tac (SPEC_ALL block_rest_jump) >>
-      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-      disch_then (fn th => REWRITE_TAC [th]) >>
-      body_resource_finish_tac)
-  >~ [`inst.inst_opcode = JNZ`]
-  >- (mp_tac (SPEC_ALL body_jnz_step_resource_at_lo) >>
-      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-      strip_tac >>
-      mp_tac (SPEC_ALL block_rest_jump) >>
-      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-      disch_then (fn th => REWRITE_TAC [th]) >>
-      body_resource_finish_tac)
+  mp_tac (SPEC_ALL body_jump_step_resource_at_lo) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  strip_tac >>
+  mp_tac (SPEC_ALL block_rest_jump) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (fn th => REWRITE_TAC [th]) >>
+  body_resource_finish_tac
 QED
 
 Resume body_run_resource_at_lo[ordinary]:
@@ -444,8 +431,8 @@ Theorem body_run_resource[local]:
       lo o2pc prog cpl ctx fn mem0 pc_ret rest as
       (block_rest fuel ctx fn bb vs)
 Proof
-  rpt gen_tac >> pure_rewrite_tac[body_inv_reloc_specialize] >> strip_tac >>
-  mp_tac (SPEC_ALL body_run_resource_at_lo) >>
+  rpt gen_tac >> pure_rewrite_tac[body_inv_reloc_at_specialize] >> strip_tac >>
+  mp_tac (Q.INST [`sh` |-> `ShapeO1`] (SPEC_ALL body_run_resource_at_lo)) >>
   impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[]) >>
   disch_then ACCEPT_TAC
 QED
@@ -478,21 +465,22 @@ QED
    lineage entry from this block, so gen_fn_frame_sim_at_simple fuel finishes
    the run and its assembly steps are added to the block's. *)
 Theorem block_body_frame_sim_resource_at_lo:
-  !safe q fuel rpolicy unit cp prog ctx lo o2pc i fn r liveness dfg cfg ch growth
+  !sh safe q fuel rpolicy unit cp prog ctx lo o2pc i fn r liveness dfg cfg ch growth
    spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
    ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs as Inv ra pc_ret
    rest mem0.
-    (gen_fn_sim_at_reloc safe q fuel \/
-     (lo = SND (compute_label_offsets prog) /\ gen_fn_sim_at safe q fuel)) /\
-    (gen_fn_frame_sim_at_reloc safe q fuel \/
-     (lo = SND (compute_label_offsets prog) /\ gen_fn_frame_sim_at safe q fuel)) /\
+    (gen_fn_sim_at_reloc sh safe q fuel \/
+     (sh = ShapeO1 /\ lo = SND (compute_label_offsets prog) /\
+      o2pc = build_offset_to_pc prog /\ gen_fn_sim_at safe q fuel)) /\
+    (gen_fn_frame_sim_at_reloc sh safe q fuel \/
+     (sh = ShapeO1 /\ lo = SND (compute_label_offsets prog) /\
+      o2pc = build_offset_to_pc prog /\ gen_fn_frame_sim_at safe q fuel)) /\
     (safe ==> !f inst s. Inv ctx f inst s ==> inst_create_size_ok inst s) /\
     ctx = unit.cu_context /\
-    code_labels_agree prog lo /\
-    o2pc = build_offset_to_pc prog /\
+    code_jump_map_ok prog lo o2pc /\
     generate_context_plan ctx = SOME cp /\
     codegen_assembly rpolicy unit = SOME prog /\
-    unit_shape_ok unit /\
+    unit_shape_ok_at sh unit /\
     i < LENGTH ctx.ctx_functions /\
     EL i ctx.ctx_functions = fn /\ EL i cp.cp_regions = r /\
     MEM fn.fn_name (fcg_analyze ctx).fcg_reachable /\
@@ -567,12 +555,13 @@ Theorem block_body_frame_sim_resource_at_lo:
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   rename1 `generate_context_plan _ = SOME cpl` >>
-  `body_inv_reloc rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+  `body_inv_reloc_at sh rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
       growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
       block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs as Inv
       ra pc_ret rest mem0` by
-    (pure_rewrite_tac[body_inv_reloc_def] >> rpt conj_tac >>
-     first_assum ACCEPT_TAC) >>
+    (pure_rewrite_tac[body_inv_reloc_at_def, body_plan_inv_reloc_at_def] >>
+     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     irule codegen_context_obligations_mono >> qexists_tac `Inv` >> simp[]) >>
   qspecl_then [`LENGTH bb.bb_instructions - k`, `k`, `prefix_ops`,
                `rest_ops`, `ps`, `vs`, `as`] mp_tac body_run_resource_at_lo >>
   impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[]) >>
@@ -580,18 +569,17 @@ Proof
 QED
 
 Theorem block_body_frame_sim_resource_reloc:
-  !safe q fuel rpolicy unit cp prog ctx lo o2pc i fn r liveness dfg cfg ch growth
+  !sh safe q fuel rpolicy unit cp prog ctx lo o2pc i fn r liveness dfg cfg ch growth
    spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
    ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs as Inv ra pc_ret
    rest mem0.
-    gen_fn_sim_at_reloc safe q fuel /\ gen_fn_frame_sim_at_reloc safe q fuel /\
+    gen_fn_sim_at_reloc sh safe q fuel /\ gen_fn_frame_sim_at_reloc sh safe q fuel /\
     (safe ==> !f inst s. Inv ctx f inst s ==> inst_create_size_ok inst s) /\
     ctx = unit.cu_context /\
-    code_labels_agree prog lo /\
-    o2pc = build_offset_to_pc prog /\
+    code_jump_map_ok prog lo o2pc /\
     generate_context_plan ctx = SOME cp /\
     codegen_assembly rpolicy unit = SOME prog /\
-    unit_shape_ok unit /\
+    unit_shape_ok_at sh unit /\
     i < LENGTH ctx.ctx_functions /\
     EL i ctx.ctx_functions = fn /\ EL i cp.cp_regions = r /\
     MEM fn.fn_name (fcg_analyze ctx).fcg_reachable /\
@@ -666,7 +654,7 @@ Theorem block_body_frame_sim_resource_reloc:
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   rename1 `generate_context_plan ctx = SOME cpl` >>
-  qspecl_then [`safe`, `q`, `fuel`, `rpolicy`, `unit`]
+  qspecl_then [`sh`, `safe`, `q`, `fuel`, `rpolicy`, `unit`]
     (qspec_then `cpl` (mp_tac o SPEC_ALL))
     block_body_frame_sim_resource_at_lo >>
   impl_tac >- asm_rewrite_tac[] >> disch_then ACCEPT_TAC
@@ -783,17 +771,16 @@ QED
 
 (* Exact unbounded interfaces, obtained without a second semantic induction. *)
 Theorem block_body_frame_sim_reloc:
-  !fuel rpolicy unit cp prog ctx lo o2pc i fn r liveness dfg cfg ch growth
+  !sh fuel rpolicy unit cp prog ctx lo o2pc i fn r liveness dfg cfg ch growth
    spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
    ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs as Inv ra pc_ret
    rest mem0.
-    gen_fn_sim_at_simple_reloc fuel /\ gen_fn_frame_sim_at_simple_reloc fuel /\
+    gen_fn_sim_at_simple_reloc sh fuel /\ gen_fn_frame_sim_at_simple_reloc sh fuel /\
     ctx = unit.cu_context /\
-    code_labels_agree prog lo /\
-    o2pc = build_offset_to_pc prog /\
+    code_jump_map_ok prog lo o2pc /\
     generate_context_plan ctx = SOME cp /\
     codegen_assembly rpolicy unit = SOME prog /\
-    unit_shape_ok unit /\
+    unit_shape_ok_at sh unit /\
     i < LENGTH ctx.ctx_functions /\
     EL i ctx.ctx_functions = fn /\ EL i cp.cp_regions = r /\
     MEM fn.fn_name (fcg_analyze ctx).fcg_reachable /\
@@ -882,7 +869,7 @@ Proof
   irule (SRULE [GSYM gen_fn_sim_at_simple_reloc_def,
                 GSYM gen_fn_frame_sim_at_simple_reloc_def,
                 body_result_def, cost_le_def]
-    (Q.SPECL [`F`, `NONE`] block_body_frame_sim_resource_reloc)) >>
+    (Q.SPECL [`sh`, `F`, `NONE`] block_body_frame_sim_resource_reloc)) >>
   simp[SF SFY_ss] >> conj_tac
   >- (qexists `Inv` >> simp[]) >>
   rpt (goal_assum (drule_at Any)) >>

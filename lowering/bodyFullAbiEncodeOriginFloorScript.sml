@@ -4,7 +4,7 @@ Ancestors
   fragExec venomExecSemantics
 
 Theorem abi_encode_origin_edge_allocas_from[local]:
-  gas_origin_ptr_edge (D,lower,explicit,ctx,func,PG)
+  gas_origin_ptr_edge F (D,lower,explicit,ctx,func,PG)
     (s,G,tn) marks (OK t,G',tt) /\
   allocas_from lo s /\ lo <= s.vs_alloca_next ==>
   allocas_from lo t /\ lo <= t.vs_alloca_next
@@ -20,7 +20,7 @@ QED
 
 Theorem abi_encode_origin_path_allocas_from_pair[local]:
   !cx st marks out.
-    gas_origin_ptr_path cx st marks out ==>
+    gas_origin_ptr_path F cx st marks out ==>
     case (cx,st,out) of
       ((D,lower,explicit,ctx,func,PG),(s,G,tn),(r,G',tt)) =>
         !t lo. r = OK t /\ allocas_from lo s /\
@@ -34,7 +34,7 @@ Proof
 QED
 
 Theorem abi_encode_origin_path_allocas_from:
-  gas_origin_ptr_path (D,lower,explicit,ctx,func,PG)
+  gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG)
     (s,G,tn) marks (OK t,G',tt) /\
   allocas_from lo s /\ lo <= s.vs_alloca_next ==>
   allocas_from lo t /\ lo <= t.vs_alloca_next

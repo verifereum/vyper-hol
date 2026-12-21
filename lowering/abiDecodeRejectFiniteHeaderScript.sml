@@ -75,7 +75,7 @@ Theorem finite_header_load[local]:
     LENGTH b.cs_current_insts = SUC s.vs_inst_idx /\
     (!x. not_fresh_at a x ==> FLOOKUP G' x = FLOOKUP G x /\
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (update_var (STRING #"%" (toString a.cs_next_var)) (mload (w2n w) s) s
              with vs_inst_idx := LENGTH b.cs_current_insts),G',tn')
 Proof
@@ -103,7 +103,7 @@ Theorem finite_header_branch[local]:
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!x. not_fresh_at a x ==> FLOOKUP G' x = FLOOKUP G x /\
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (jump_to body_lbl
         (update_var (STRING #"%" (toString (a.cs_next_var + 1))) 0w
           (update_var (STRING #"%" (toString a.cs_next_var)) 1w s))),G',tn')
@@ -122,7 +122,7 @@ Proof
   rpt conj_tac >- simp[] >- simp[] >- simp[] >- simp[]
   >- (simp[not_fresh_at_def, FLOOKUP_DRESTRICT, op_taint_def, FLOOKUP_UPDATE] >>
       metis_tac[LESS_EQ_REFL, LESS_EQ_ADD]) >>
-  rpt gen_tac >> drule_all typed_copy_origin_ptr_header_branch_path >>
+  rpt gen_tac >> drule_all (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_header_branch_path) >>
   disch_then (qspecl_then [`explicit`,`PG`,`D`] strip_assume_tac) >>
   `j <> n` by decide_tac >> gvs[]
 QED
@@ -159,7 +159,7 @@ Theorem malformed_finite_header_body_joint:
     lookup_var slotvar b = SOME slot /\ mload (w2n slot) b = n2w j /\
     ptr_covers Gb tb slotvar b 32 /\ abi_decode_ptr_window Gb tb b source (n2w (B+p)) (L-p) /\
     ptr_covers Gb tb dst b cap /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK b,Gb,tb)
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK b,Gb,tb)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule abi_decode_dyn_loop_trace >> strip_tac >>
@@ -269,12 +269,12 @@ Resume malformed_finite_header_body_joint[loads]:
      fs[allocas_below_fmp_def]) >>
   drule_all finite_header_branch >> disch_then (qspec_then `PG` strip_assume_tac) >>
   rename1 `tn4.t_mem = tn3.t_mem` >>
-  rename1 `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  rename1 `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s3,G3,tn3) [] (OK (jump_to _ _),G4,tn4)` >>
   qabbrev_tac `b = jump_to (FST (SND labels))
     (update_var (STRING #"%" (toString (a3.cs_next_var + 1))) 0w
        (update_var (STRING #"%" (toString a3.cs_next_var)) 1w s3))` >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK b,G4,tn4)` by
     (rpt gen_tac >>
      metis_tac[SIMP_RULE (srw_ss()) []

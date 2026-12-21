@@ -30,14 +30,14 @@ Proof
 QED
 
 Triviality reachable_read_discipline:
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\
-  ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 s /\
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\
+  ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s /\
   byte IN range_bytes (source_memory_read_ranges inst s) ==>
   (decode_stop G tn fn s /\ decode_read_at fn inst s) \/ access_ok lo G fn inst s
 Proof
   strip_tac >>
   `active_inst fn inst s` by
-    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
   `source_memory_read_ranges inst s <> []` by
     (strip_tac >> gvs[range_bytes_def]) >>
@@ -63,7 +63,7 @@ QED
 
 Theorem joint_read_owner_birth_upto:
   joint_trace vs0 ctx q0 es qs q /\ vs0.vs_allocas = FEMPTY /\
-  ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 (joint_state q) /\ (ctx_has_dalloca ctx ==> byte < w2n vs0.vs_initial_fmp) /\ j <= LENGTH es /\
+  ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 (joint_state q) /\ (ctx_has_dalloca ctx ==> byte < w2n vs0.vs_initial_fmp) /\ j <= LENGTH es /\
   EL j (q0::qs) = JointConfig stk PG G tn current inst s oms om hs h /\
   byte IN joint_reads (EL j (q0::qs)) ==>
   byte < lo \/ in_revert_forward current s \/ (decode_stop G tn current s /\ decode_read_at current inst s) \/
@@ -82,7 +82,7 @@ Proof
     (drule joint_trace_prefix_reachable >> strip_tac >>
      Cases_on `j` >> gvs[EVERY_EL] >>
      rename1 `SUC k <= LENGTH qs` >> `k < LENGTH qs` by decide_tac >> metis_tac[]) >>
-  `frame_reachable vs0 ctx stk PG G tn current inst s` by
+  `frame_reachable F vs0 ctx stk PG G tn current inst s` by
     (gvs[joint_config_reachable_def] >>
      drule joint_origin_history_erasure >> strip_tac >>
      metis_tac[origin_frame_erasure]) >>
@@ -97,14 +97,14 @@ Proof
   `(ctx_has_dalloca ctx ==> FST (b,sz) < w2n vs0.vs_initial_fmp)` by
     (simp[] >> strip_tac >> res_tac >> decide_tac) >>
   `(ctx_has_dalloca ctx ==>
-     ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 s)` by simp[] >>
+     ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s)` by simp[] >>
   drule_all joint_provenance_birth_upto >> strip_tac >>
   qexistsl_tac [`ops`,`v`,`b`,`sz`,`d`,`owner`,`aid`,`t`] >> simp[]
 QED
 
 Theorem joint_read_owner_birth:
   joint_trace vs0 ctx q0 es qs q /\ vs0.vs_allocas = FEMPTY /\
-  ptr_discipline lo ctx vs0 /\ (ctx_has_dalloca ctx ==> byte < w2n vs0.vs_initial_fmp) /\ j <= LENGTH es /\
+  ptr_discipline F lo ctx vs0 /\ (ctx_has_dalloca ctx ==> byte < w2n vs0.vs_initial_fmp) /\ j <= LENGTH es /\
   EL j (q0::qs) = JointConfig stk PG G tn current inst s oms om hs h /\
   byte IN joint_reads (EL j (q0::qs)) ==>
   byte < lo \/ in_revert_forward current s \/ (decode_stop G tn current s /\ decode_read_at current inst s) \/
@@ -124,7 +124,7 @@ QED
 
 Theorem joint_read_owner_birth_above_upto:
   joint_trace vs0 ctx q0 es qs q /\ vs0.vs_allocas = FEMPTY /\
-  ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 (joint_state q) /\ (ctx_has_dalloca ctx ==> byte < w2n vs0.vs_initial_fmp) /\ j <= LENGTH es /\
+  ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 (joint_state q) /\ (ctx_has_dalloca ctx ==> byte < w2n vs0.vs_initial_fmp) /\ j <= LENGTH es /\
   EL j (q0::qs) = JointConfig stk PG G tn current inst s oms om hs h /\
   byte IN joint_reads (EL j (q0::qs)) /\ lo <= byte /\
   ~in_revert_forward current s /\ ~(decode_stop G tn current s /\ decode_read_at current inst s) ==>
@@ -141,7 +141,7 @@ QED
 
 Theorem joint_read_owner_birth_above:
   joint_trace vs0 ctx q0 es qs q /\ vs0.vs_allocas = FEMPTY /\
-  ptr_discipline lo ctx vs0 /\ (ctx_has_dalloca ctx ==> byte < w2n vs0.vs_initial_fmp) /\ j <= LENGTH es /\
+  ptr_discipline F lo ctx vs0 /\ (ctx_has_dalloca ctx ==> byte < w2n vs0.vs_initial_fmp) /\ j <= LENGTH es /\
   EL j (q0::qs) = JointConfig stk PG G tn current inst s oms om hs h /\
   byte IN joint_reads (EL j (q0::qs)) /\ lo <= byte /\
   ~(decode_stop G tn current s /\ decode_read_at current inst s) /\

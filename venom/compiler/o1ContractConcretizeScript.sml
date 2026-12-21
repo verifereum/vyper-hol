@@ -35,7 +35,7 @@ Proof
     fs[listTheory.EVERY_MEM, make_ssa_input_ok_def] >>
   `EVERY (\fn. EXISTS (\i. i.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn)
        (fn_insts fn) ==> affine_pointer_ops fn (ptr_roots (K {}) fn)) C.ctx_functions` by
-    (qpat_assum `ptr_discipline lo C vs`
+    (qpat_assum `ptr_discipline F lo C vs`
        (strip_assume_tac o REWRITE_RULE [ptr_discipline_def]) >>
      simp[listTheory.EVERY_MEM] >> rpt strip_tac >>
      `fn_ptr_ok P fn` by fs[listTheory.EVERY_MEM] >>
@@ -55,25 +55,25 @@ Proof
   `mem_inv (static_mem_ok eom) C' vs` by
     (irule concretize_stage_static_mem_static >> simp[] >> metis_tac[]) >>
   `?P. EVERY (fn_static_ptr_ok P) C'.ctx_functions` by
-    (qpat_assum `ptr_discipline lo C vs`
+    (qpat_assum `ptr_discipline F lo C vs`
        (strip_assume_tac o REWRITE_RULE [ptr_discipline_def]) >>
      qexists_tac `P` >> irule concretize_stage_static_ptr_ok >>
      qexistsl [`C`, `rpolicy`, `o1_walk_view rpolicy 2`] >>
      fs[listTheory.EVERY_MEM] >> rpt strip_tac >>
      irule fn_ptr_ok_static >> res_tac) >>
   `!stk PG G tn fn inst s.
-     frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+     frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
        vs C' stk PG G tn fn inst s ==>
      ptr_state_ok eom G tn fn inst s \/ decode_stop G tn fn s` by
     (mp_tac concretize_stage_frame_ptr_ok_static >>
      (impl_tac >- (simp[] >> metis_tac[])) >> simp[]) >>
-  `taint_within D C' vs` by
+  `taint_within F D C' vs` by
     (irule concretize_stage_taint_within_static >> simp[] >> metis_tac[]) >>
   `!entry out.
      C'.ctx_entry = SOME entry /\ lookup_function entry C'.ctx_functions = SOME out ==>
      (!lbl bound. FLOOKUP out.fn_bb_eom lbl = SOME bound ==> bound <= eom) /\
      (!stk PG G tn fn inst s bound.
-        frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+        frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
           vs C' stk PG G tn fn inst s /\
         FLOOKUP out.fn_bb_eom
           (if stk = [] then s.vs_current_bb else (LAST stk).cf_state.vs_current_bb) =

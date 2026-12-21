@@ -6,9 +6,9 @@ Ancestors concretizeLayoutCutSafe o1SafeUpto concretizeLayoutLocalReturnCopy con
   ptrDiscipline venomExecSemantics venomState list
 
 Theorem concretize_returncopy_success_complete:
-  ptr_discipline_upto lo ncut C vs0 /\ gas_cut ncut vs0 s /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 s /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
-  frame_reachable vs0 C stk PG G tn fn inst s /\
+  frame_reachable F vs0 C stk PG G tn fn inst s /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
     (birth::ids) ((rp,rv)::anns) /\
   o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
@@ -21,7 +21,7 @@ Theorem concretize_returncopy_success_complete:
   ?tpost. step_inst_base inst t = OK tpost
 Proof
   strip_tac >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
      gvs[listTheory.MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
@@ -47,9 +47,9 @@ Proof
 QED
 
 Theorem concretize_returncopy_atomic_abort:
-  ptr_discipline_upto lo ncut C vs0 /\ gas_cut ncut vs0 s /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 s /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
-  frame_reachable vs0 C stk PG G tn fn inst s /\
+  frame_reachable F vs0 C stk PG G tn fn inst s /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
     (birth::ids) ((rp,rv)::anns) /\
   o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\

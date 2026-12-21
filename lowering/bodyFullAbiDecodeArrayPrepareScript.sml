@@ -126,13 +126,13 @@ Theorem array_prepare_observe_revert[local]:
   (maxn < w2n (mload p s) \/ e < p+32+w2n (mload p s)*stride) /\
   (!obs. fn_has_code start header_st obs ==> fn_has_code start guard_st obs) /\
   fn_has_code start header_st fn /\
-  (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s,G,tn) [] (Abort Revert_abort post,Gf,tnf)) ==>
   !obs. fn_has_code start header_st obs ==> gas_path ctx obs s 0 (Abort Revert_abort post)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `fn_has_code start guard_st fn` by simp[] >>
-  qpat_assum `!D explicit. gas_origin_ptr_path _ _ _ _`
+  qpat_assum `!D explicit. gas_origin_ptr_path F _ _ _ _`
     (qspecl_then [`ARB`,`ARB`] assume_tac) >>
   mp_tac (Q.INST [`src` |-> `sp`, `hi` |-> `hp`, `sa` |-> `start`,
     `sb` |-> `guard_st`, `max_count` |-> `maxn`, `h` |-> `e`,
@@ -175,7 +175,7 @@ Theorem abi_decode_array_prepare_width_joint:
   EVERY (\(b,bytes). output_base <= b /\ b+LENGTH bytes <= output_base+output_cap) protected /\
   (^prepare_origin) s ==>
   ?r Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (r,Gf,tnf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (r,Gf,tnf)) /\
     (!obs. fn_has_code start header_st obs ==> gas_path ctx obs s 0 r) /\
     ((?t. r = Abort Revert_abort t) \/
      (?t n cvar. r = OK t /\ cnt = Var cvar /\ n <= maxn /\

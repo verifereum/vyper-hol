@@ -58,7 +58,7 @@ Theorem abi_decode_tail_ptr_add_joint_exact:
   ?r t Gf tnf.
     t = ((update_var r (n2w (a+k)) s) with vs_inst_idx := SUC s.vs_inst_idx) /\
     res = Var r /\ not_fresh_at sb r /\ ~not_fresh_at sa r /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -109,7 +109,7 @@ QED
 
 Resume abi_decode_tail_ptr_add_joint_exact[package]:
   `(ctx_has_dalloca ctx ==> dalloca_no_wrap i s)` by simp[] >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s,G,tn) [] (OK t,gf,tf)` by
     (gen_tac >>
      `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -117,7 +117,7 @@ Resume abi_decode_tail_ptr_add_joint_exact[package]:
       i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
       ptr_inst_ok D lo 0 ctx fn G tn i s` by
        (gvs[markerTheory.Abbrev_def, mk_inst_def, is_terminator_def]) >>
-     `gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG)
+     `gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (OK t,gf,tf)` by
        (simp[Abbr `t`, Abbr `gf`, Abbr `tf`] >>
         drule_all straight_line_origin_ptr_edge >>

@@ -10,7 +10,7 @@ Ancestors
 
 Theorem ld_joint_ret_front:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\ inst.inst_opcode = RET /\
   inst.inst_operands <> [] ==>
   !op. MEM op (FRONT inst.inst_operands) ==>
@@ -20,7 +20,7 @@ Proof
   `!op. MEM op inst.inst_operands ==> op_prov H op = NONE` by
     (drule ld_joint_scalar_no_provenance >> disch_then (qspec_then `ncut` mp_tac) >>
      simp[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def]) >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
@@ -42,7 +42,7 @@ QED
 
 Theorem ld_joint_ret_step:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\ inst.inst_opcode = RET /\
   step_inst fuel C inst s = IntRet ir s1 ==>
   ?jr. step_inst fuel C' inst t = IntRet jr t /\

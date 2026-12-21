@@ -56,7 +56,7 @@ val choose_layout = qx_choosel_then layout_names assume_layout
        ghost_inv_at (DF H) lo d bc cx ep Gentry tt t` by
       (qx_gen_tac `H` >> strip_tac >>
        qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==>
-         gas_origin_ptr_path _ (s,G,tn) [] (OK t,Gentry,tt) /\ _`
+         gas_origin_ptr_path _ _ (s,G,tn) [] (OK t,Gentry,tt) /\ _`
          (qspec_then `H` mp_tac) >>
        impl_tac >- (qpat_assum `ep.storage_trace = es.storage_trace`
                       (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
@@ -65,11 +65,11 @@ val choose_layout = qx_choosel_then layout_names assume_layout
   fun prepare_locals separation_path allocated_local =
     `return_buf_sep d bc ep t` by
       (qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==>
-         gas_origin_ptr_path _ (s,G,tn) [] (OK t,Gentry,tt) /\ _`
+         gas_origin_ptr_path _ _ (s,G,tn) [] (OK t,Gentry,tt) /\ _`
          (qspec_then `storage_trace_horizon es.storage_trace` mp_tac) >>
        (impl_tac >- simp[GSYM storage_trace_domain_def]) >> strip_tac >>
        `!bw cap. d = SOME (bw,cap) ==> allocas_from (w2n bw + cap) t` by
-         (qpat_assum `gas_origin_ptr_path _ (s,G,tn) [] (OK t,Gentry,tt)`
+         (qpat_assum `gas_origin_ptr_path _ _ (s,G,tn) [] (OK t,Gentry,tt)`
             (mp_then (Pos hd) mp_tac separation_path) >>
           disch_then (qspecl_then [`sb0`,`es`,`d`,`cenv`] mp_tac) >>
           qpat_assum `return_buf_frame d cenv sb0 s` (fn frame =>

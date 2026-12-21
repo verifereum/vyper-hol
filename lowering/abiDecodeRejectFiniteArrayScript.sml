@@ -27,7 +27,7 @@ Ancestors abiDecoderIndexInit[qualified,ignore_grammar]
 val worlds = ``\s t. t.vs_accounts = s.vs_accounts /\ t.vs_transient = s.vs_transient /\
   t.vs_call_ctx = s.vs_call_ctx /\ t.vs_immutables = s.vs_immutables``;
 val path = ``\s G tn out H z. !D explicit.
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (out,H,z)``;
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (out,H,z)``;
 val abort = ``\s G tn. ?u H z. (^worlds) s u /\ (^path) s G tn (Abort Revert_abort u) H z``;
 val parent = ``\s. abi_malformed_entry H0 ctx func cenv cx es st sites dstid live
   (Lit 0w) hi (Var source) (Var output) B L xs p d outsz s``;
@@ -638,7 +638,7 @@ Proof
      pure_rewrite_tac[MULT_CLAUSES] >> decide_tac) >>
   `EVERY (abi_decoder_operand_live cut.cs_next_var) [idx;data;head]` by simp[] >>
   `op_prov H (Var source) = op_prov Gh (Var source)` by simp[op_prov_def] >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (h,Gh,th) [] (OK t,H,z)` by
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (h,Gh,th) [] (OK t,H,z)` by
     (rpt gen_tac >> irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
      qexistsl [`Gb`,`b`,`tb`] >> simp[]) >>
   mp_tac (BETA_RULE finite_reject_after_indexed_reads) >>

@@ -11,10 +11,10 @@ Theorem empty_zero_pair_cursor_frame:
   !D ctx func PG G tn s id p out w off sz H th.
     lookup_var p s = SOME w /\ ptr_covers G tn p s sz /\ p <> out /\
     off+32 <= sz /\ w2n w+sz < dimword (:256) /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-    inst_seq_ptr D 0 ctx func PG G tn
+    inst_seq_ptr F D 0 ctx func PG G tn
       [mk_inst id ADD [Var p; Lit (n2w off)] [out];
        mk_inst (id+1) MSTORE [Var out; Lit 0w] []] s H th ==>
-    (!k. inst_seq_ptr D 0 ctx func PG G tn
+    (!k. inst_seq_ptr F D 0 ctx func PG G tn
       [mk_inst id ADD [Var p; Lit (n2w off)] [out];
        mk_inst (id+1) MSTORE [Var out; Lit 0w] []]
       (s with vs_inst_idx := k) H th) /\
@@ -35,7 +35,7 @@ Proof
         OK (mstore (w2n (w+n2w off)) 0w (u with vs_inst_idx := k))` by
        (irule step_MSTORE >> gvs[eval_operand_def, lookup_var_def]) >>
      gvs[Abbr `v`, mstore_def]) >>
-  qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
   simp[inst_seq_ptr_def] >> strip_tac >>
   conj_tac >- suspend "cursor" >>
   simp[copy_len_binop_ghost_frame, Abbr `u`, Abbr `v`,
@@ -74,7 +74,7 @@ Theorem empty_zero_pair_uniform_certificate:
   !D ctx func PG G tn s id p out w off sz.
     lookup_var p s = SOME w /\ ptr_covers G tn p s sz /\ p <> out /\
     off+32 <= sz /\ w2n w+sz < dimword (:256) /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-    ?G' tn'. inst_seq_ptr D 0 ctx func PG G tn
+    ?G' tn'. inst_seq_ptr F D 0 ctx func PG G tn
       [mk_inst id ADD [Var p; Lit (n2w off)] [out];
        mk_inst (id+1) MSTORE [Var out; Lit 0w] []] s G' tn' /\
       ptr_covers G' tn' p
@@ -83,7 +83,7 @@ Theorem empty_zero_pair_uniform_certificate:
         {i | w2n w+off <= i /\ i < w2n w+off+32} /\
       (!q. q <> out ==> FLOOKUP G' q = FLOOKUP G q /\
         op_taint tn' (Var q) = op_taint tn (Var q)) /\
-      (!k. inst_seq_ptr D 0 ctx func PG G tn
+      (!k. inst_seq_ptr F D 0 ctx func PG G tn
         [mk_inst id ADD [Var p; Lit (n2w off)] [out];
          mk_inst (id+1) MSTORE [Var out; Lit 0w] []]
         (s with vs_inst_idx := k) G' tn') /\

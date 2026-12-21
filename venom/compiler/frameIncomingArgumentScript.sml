@@ -130,7 +130,7 @@ Theorem origin_frame_argument_invariant_upto:
   !vs0 ctx stk PG G tn fn inst s oms om.
   origin_frame_reachable vs0 ctx stk PG G tn fn inst s oms om ==>
   (ctx_has_dalloca ctx ==>
-     ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 s) ==>
+     ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s) ==>
   origin_erase om = G /\
   LIST_REL (\f m. origin_erase m = f.cf_prov) stk oms /\
   MEM fn ctx.ctx_functions /\
@@ -201,7 +201,7 @@ Finalise origin_frame_argument_invariant_upto
 Theorem origin_frame_argument_invariant:
   !vs0 ctx stk PG G tn fn inst s oms om.
   origin_frame_reachable vs0 ctx stk PG G tn fn inst s oms om ==>
-  (ctx_has_dalloca ctx ==> ptr_discipline lo ctx vs0) ==>
+  (ctx_has_dalloca ctx ==> ptr_discipline F lo ctx vs0) ==>
   origin_erase om = G /\
   LIST_REL (\f m. origin_erase m = f.cf_prov) stk oms /\
   MEM fn ctx.ctx_functions /\
@@ -215,7 +215,7 @@ QED
 Theorem origin_frame_dynamic_site_upto:
   origin_frame_reachable vs0 ctx stk PG G tn fn inst s oms om /\
   (ctx_has_dalloca ctx ==>
-     ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 s) /\
+     ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s) /\
   FLOOKUP om v = SOME (OriginDynamic,site) ==>
   ctx_has_dalloca ctx /\ w2n vs0.vs_initial_fmp <= FST site
 Proof
@@ -226,7 +226,7 @@ QED
 
 Theorem origin_frame_dynamic_site:
   origin_frame_reachable vs0 ctx stk PG G tn fn inst s oms om /\
-  (ctx_has_dalloca ctx ==> ptr_discipline lo ctx vs0) /\
+  (ctx_has_dalloca ctx ==> ptr_discipline F lo ctx vs0) /\
   FLOOKUP om v = SOME (OriginDynamic,site) ==>
   ctx_has_dalloca ctx /\ w2n vs0.vs_initial_fmp <= FST site
 Proof
@@ -236,7 +236,7 @@ QED
 Theorem joint_incoming_argument_upto:
   joint_origin_history vs0 ctx stk PG G tn fn inst s oms om hs h /\
   (ctx_has_dalloca ctx ==>
-     ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 s) /\
+     ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s) /\
   (ctx_has_dalloca ctx ==> FST site < w2n vs0.vs_initial_fmp) /\
   FLOOKUP om v = SOME (OriginParameter p,site) ==>
   ?k aid u nm ops. k < LENGTH stk /\ k < LENGTH oms /\
@@ -256,7 +256,7 @@ QED
 
 Theorem joint_incoming_argument:
   joint_origin_history vs0 ctx stk PG G tn fn inst s oms om hs h /\
-  (ctx_has_dalloca ctx ==> ptr_discipline lo ctx vs0) /\
+  (ctx_has_dalloca ctx ==> ptr_discipline F lo ctx vs0) /\
   (ctx_has_dalloca ctx ==> FST site < w2n vs0.vs_initial_fmp) /\
   FLOOKUP om v = SOME (OriginParameter p,site) ==>
   ?k aid u nm ops. k < LENGTH stk /\ k < LENGTH oms /\

@@ -18,7 +18,7 @@ Theorem computed_emitted_suffix_checked:
     (s.vs_accounts s.vs_call_ctx.cc_address).storage /\
   tn.t_trans SUBSET D.d_trans s.vs_call_ctx.cc_address
     (s.vs_transient s.vs_call_ctx.cc_address) ==>
-  ?G' tn'. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sm sb) s G' tn'
+  ?G' tn'. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sm sb) s G' tn'
 Proof
   strip_tac >> drule computed_suffix_shape >> strip_tac >>
   `src <> STRING #"%" (toString sm.cs_next_var) /\

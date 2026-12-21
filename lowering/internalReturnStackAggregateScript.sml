@@ -223,7 +223,7 @@ Theorem return_stack_aggregate_load_ret[local]:
   fn_has_code sa sb func /\ fn_has_code sb sc func /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (IntRet <|iret_values := MAP (\(tv,v). typed_val_to_w256 tv v) (ZIP (tvs,vs));
                 iret_adopt_fmp := NONE|> t,Gf,tf)) /\
     t = s with <|vs_vars := t.vs_vars; vs_inst_idx := t.vs_inst_idx|> /\
@@ -286,13 +286,14 @@ Proof
      qx_gen_tac `x` >> disch_tac >>
      qpat_assum `!x. not_fresh_at sa x ==> _` (qspec_then `x` mp_tac) >> simp[]) >>
   gen_tac >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t,Gf,tf) []
+  `gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (t,Gf,tf) []
      (IntRet <|iret_values := vals; iret_adopt_fmp := NONE|> t,Gf,tf)` by
     (mp_tac (Q.INST [`ops` |-> `elems`, `sa` |-> `sb`, `sb` |-> `sc`,
-       `s` |-> `t`, `G` |-> `Gf`, `tn` |-> `tf`] emitted_ret_origin_ptr) >>
+       `s` |-> `t`, `G` |-> `Gf`, `tn` |-> `tf`,
+       `retaint` |-> `retaint`] emitted_ret_origin_ptr) >>
      (impl_tac >- simp[]) >>
      disch_then ACCEPT_TAC) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) ([] ++ [])
+  `gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) ([] ++ [])
      (IntRet <|iret_values := vals; iret_adopt_fmp := NONE|> t,Gf,tf)` by
     metis_tac[gas_origin_ptr_path_append] >>
   qpat_assum `vals = _` (fn eq => once_rewrite_tac [GSYM eq]) >>
@@ -323,7 +324,7 @@ Theorem return_stack_aggregate_suffix:
   ~s.vs_halted /\ s.vs_current_bb = sm.cs_current_bb /\
   s.vs_inst_idx = LENGTH sm.cs_current_insts ==>
   ?t Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (IntRet <|iret_values := MAP (\(tv,v). typed_val_to_w256 tv v) (ZIP (tvs,vs));
                 iret_adopt_fmp := NONE|> t,Gf,tf)) /\
     t = (return_unlock_state cenv s) with
@@ -337,7 +338,7 @@ Theorem return_stack_aggregate_suffix:
     (!x. not_fresh_at sm x ==> lookup_var x t = lookup_var x s)
 Proof
   strip_tac >>
-  mp_tac (Q.INST [`sa` |-> `sm`] (SPEC_ALL return_unlock_origin_ptr_taint)) >>
+  mp_tac (Q.INST [`sa` |-> `sm`, `retaint` |-> `retaint`] return_unlock_origin_ptr_taint) >>
   impl_tac >- simp[] >> strip_tac >>
   drule compile_return_unlock_shape >> strip_tac >>
   qabbrev_tac `s1 = return_unlock_state cenv s` >>
@@ -369,7 +370,7 @@ Proof
   qexistsl_tac [`t`,`Gf`,`tf`] >>
   conj_tac >-
     (gen_tac >>
-     `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) ([] ++ [])
+     `gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) ([] ++ [])
         (IntRet <|iret_values := MAP (\(tv,v). typed_val_to_w256 tv v) (ZIP (tvs,vs));
                   iret_adopt_fmp := NONE|> t,Gf,tf)` by
        metis_tac[gas_origin_ptr_path_append] >> fs[]) >>
@@ -402,11 +403,11 @@ Theorem compile_return_stack_aggregate_frag_full_taint[local]:
    stmt_exprs_ok cenv (Return (SOME e)) /\
    IS_SOME (type_stmt env ty (Return (SOME e))) /\
    call_evaluation_safe cx (int_calls_stmt (Return (SOME e))) /\
-   (!ety. expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+   (!ety. expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
             cenv cx ety e es /\
-          expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+          expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
             cenv cx ety e es) ==>
-   stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx
+   stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx
      (\H v ee gt r. intret_q H func cenv cx tv v ee r /\
        !ir u. r = IntRet ir u /\
          ((FST cenv.ce_nonreentrant /\ ~SND (SND (SND cenv.ce_nonreentrant))) ==>
@@ -462,7 +463,7 @@ Proof
   `not_fresh_at sa rpc /\ ?pc. lookup_var rpc s0 = SOME pc` by
     fs[ret_pc_ok_def] >>
   qpat_x_assum `!ety. _` (qspec_then `ty` strip_assume_tac) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _` mp_tac >>
   pure_rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
                            `shadow_op`, `s0`, `G0`, `tn0`] mp_tac) >>
@@ -475,7 +476,7 @@ Proof
   pop_assum SUBST1_TAC >>
   (* Keep the operand's exits; only the normal value reaches the RET suffix. *)
   irule gas_outcome_full_mods_unary_value >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   simp[storage_trace_frame_raise] >>
   reverse conj_tac
   >- (conj_tac >- metis_tac[] >>
@@ -557,7 +558,7 @@ Proof
      first_assum irule >> first_assum ACCEPT_TAC) >>
   mp_tac (Q.INST [`explicit` |-> `gas_explicit_sites ctx shadow_ctx`,
     `G` |-> `HG`, `tn` |-> `tm`, `s` |-> `t`, `root` |-> `src`,
-    `w` |-> `a`, `capacity` |-> `type_memory_size tv`]
+    `w` |-> `a`, `capacity` |-> `type_memory_size tv`, `retaint` |-> `F`]
       return_stack_aggregate_suffix) >>
   impl_tac >- asm_simp_tac bool_ss [arithmeticTheory.LESS_EQ_REFL] >>
   disch_then (qx_choosel_then [`fin`,`Gf`,`tf`]
@@ -641,7 +642,7 @@ Theorem internal_frame_ret_stack_aggregate_full_taint:
     ~is_word_type ty /\ evaluate_type (get_tenv cx) ty = SOME tv /\
     ((FST cenv.ce_nonreentrant /\ ~SND (SND (SND cenv.ce_nonreentrant))) ==>
       ~cx.txn.is_static) ==>
-    frame_ret_ok_full_mods mods
+    frame_ret_ok_full_mods F mods
       (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cx
       (\H v ee gt r. intret_q H func cenv cx tv v ee r /\
         !ir u. r = IntRet ir u /\

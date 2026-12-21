@@ -103,7 +103,7 @@ QED
 
 Theorem ld_reachable_alloca_domain:
   o1_ctx_shape C /\ vs.vs_allocas = FEMPTY /\
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   FDOM s.vs_allocas SUBSET
     set (MAP (\j. j.inst_id) (FILTER (\j. j.inst_opcode = ALLOCA) (fn_insts fn)))
 Proof
@@ -114,7 +114,7 @@ QED
 
 Theorem ld_reachable_saved_alloca_domains:
   o1_ctx_shape C /\ vs.vs_allocas = FEMPTY /\
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   EVERY (\f. FDOM f.cf_state.vs_allocas SUBSET
     set (MAP (\j. j.inst_id)
       (FILTER (\j. j.inst_opcode = ALLOCA) (fn_insts f.cf_fn)))) stk
@@ -125,7 +125,7 @@ QED
 
 Theorem ld_reachable_scratch_cap_exclusion:
   o1_ctx_shape C /\ vs.vs_allocas = FEMPTY /\
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   DISJOINT
     (set (MAP (\j. j.inst_id) (FILTER (\j. j.inst_opcode = ALLOCA) (fn_insts fn'))) DIFF
      set (MAP (\j. j.inst_id) (FILTER (\j. j.inst_opcode = ALLOCA) (fn_insts fn))))

@@ -131,7 +131,7 @@ Theorem extcall_ready_return_outcome_if_kept[local]:
            od) (ee with gas_obs := tail) =
           (res, ee with gas_obs := tail)) /\
       (!H. valid_horizon cx st0 H ee.storage_trace ==>
-        gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+        gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
           (t, G, tn) [] (r, G', tn') /\
         ((?t'. r = OK t' /\ ?tv. res = INL tv /\
          vv_post H ctx func cenv cx
@@ -278,7 +278,7 @@ Theorem extcall_ready_return_outcome_if_kept[local]:
   fn_has_code sr sb func /\ local_ptrs_reserved cenv sa /\
   ALL_DISTINCT (fn_labels func) /\ retpc_shape_ok func /\ opaque_use_ok func /\
   MEM func ctx.ctx_functions /\ (!H. dead_lo_ok H (DF H) lo cenv cx) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
     (eval_ext_call cx stat skip (fname,arg_types,ret_type) opts (target_v::rest))
     (ee,s,G,tn)
     (\H res ee G tn t. ?tv. res = INL tv /\
@@ -362,7 +362,7 @@ Proof
   qexistsl [`res_f`,`r_f`,`Gf`,`tf`] >>
   conj_tac >- first_assum ACCEPT_TAC >>
   rpt gen_tac >> disch_tac >>
-  qpat_x_assum `!H. _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_x_assum `!H. _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (drule_then strip_assume_tac)
   >- (conj_tac >- first_assum ACCEPT_TAC >>
       disj1_tac >> goal_assum (drule_at (Pat `r_f = OK _`)) >>

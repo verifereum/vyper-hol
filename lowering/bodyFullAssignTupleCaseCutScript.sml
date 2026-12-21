@@ -31,9 +31,9 @@ Theorem assign_tuple_frag_full_main:
          IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
          IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
-  frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cx RetQ cenv ret_ty ==>
-  stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cx lctx RetQ cenv
+  stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cx lctx RetQ cenv
     (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (TupleTarget gs) e]) (stmt_env cenv lctx ret_ty (Assign (TupleTarget gs) e))
     (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (TupleTarget gs) e)))
     (eval_stmt cx (Assign (TupleTarget gs) e)) es

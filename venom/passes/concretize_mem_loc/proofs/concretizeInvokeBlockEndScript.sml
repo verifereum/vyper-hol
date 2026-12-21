@@ -67,7 +67,7 @@ Theorem concretize_stage_descendant_block_end:
                       code_layout_valid vs) /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   n < LENGTH stk /\ k <= n /\
   EL k ((fn,s) :: MAP (\f. (f.cf_fn,f.cf_state)) stk) = (owner,os) /\
   FLOOKUP os.vs_allocas aid = SOME (b,sz) /\

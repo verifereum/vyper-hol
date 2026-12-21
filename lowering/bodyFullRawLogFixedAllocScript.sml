@@ -23,7 +23,7 @@ Theorem raw_log_fixed_alloc_full:
     alloca_history func s /\ ~s.vs_halted /\ s.vs_current_bb = sm.cs_current_bb /\
     s.vs_inst_idx = LENGTH sm.cs_current_insts) ==>
   ?u Gu tnu p w. !H. valid_horizon cx st0 H ee.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gu,tnu) /\
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gu,tnu) /\
     stmt_state_rel H ctx func cenv cx ee u /\ storage_well_formed_on cx ee (FST H) /\
     ghost_inv_at (DF H) lo d cenv cx ee Gu tnu u /\ return_buf_frame d cenv sd u /\
     ghost_sites_placed ctx Gu u /\
@@ -117,7 +117,7 @@ Resume raw_log_fixed_alloc_full[path]:
   simp[Abbr `inst`, mk_inst_def] >> strip_tac >>
   `~t.vs_halted` by
     metis_tac[venomInstPropsTheory.step_preserves_halted, step_inst_non_invoke] >>
-  qpat_x_assum `!explicit PG. gas_origin_ptr_edge _ _ _ _`
+  qpat_x_assum `!explicit PG. gas_origin_ptr_edge F _ _ _ _`
     (qspecl_then [`explicit`, `PG`] assume_tac) >>
   drule_at Any (cj 2 gas_origin_ptr_path_rules) >>
   disch_then (qspec_then `[]` mp_tac) >>

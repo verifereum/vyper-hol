@@ -5,8 +5,8 @@ Ancestors
   venomState finite_map list pred_set
 
 Theorem dload_joint_anchored_runtime_scratch_budget:
-  frame_reachable vs C cs PG G tn f i s /\
-  frame_reachable vs C' ds PH H un g j t /\
+  frame_reachable F vs C cs PG G tn f i s /\
+  frame_reachable F vs C' ds PH H un g j t /\
   FDOM t0.vs_allocas SUBSET FDOM t.vs_allocas /\
   vs.vs_allocas = FEMPTY /\ callee_first names C.ctx_functions /\
   LENGTH fs = LENGTH (f::MAP (\c. c.cf_fn) cs) /\
@@ -24,7 +24,7 @@ Proof
      (FILTER (\i. i.inst_opcode = ALLOCA) (fn_insts g))) /\
    EVERY (\c. FDOM c.cf_state.vs_allocas SUBSET set (MAP (\i. i.inst_id)
      (FILTER (\i. i.inst_opcode = ALLOCA) (fn_insts c.cf_fn)))) ds` by
-    (qpat_assum `frame_reachable vs C' _ _ _ _ _ _ _`
+    (qpat_assum `frame_reachable F vs C' _ _ _ _ _ _ _`
        (mp_then Any mp_tac dload_frame_alloca_support) >> simp[]) >>
   `!k. k < LENGTH fs ==> FDOM (EL k (t0::MAP (\d. d.cf_state) ds)).vs_allocas
     SUBSET set (MAP (\i. i.inst_id) (FILTER (\i. i.inst_opcode = ALLOCA)
@@ -67,8 +67,8 @@ QED
    callee_first, per-frame numerical bound or aggregate budget is assumed. *)
 
 Theorem dload_joint_runtime_scratch_budget:
-  frame_reachable vs C cs PG G tn f i s /\
-  frame_reachable vs C' ds PH H un g j t /\
+  frame_reachable F vs C cs PG G tn f i s /\
+  frame_reachable F vs C' ds PH H un g j t /\
   vs.vs_allocas = FEMPTY /\ callee_first names C.ctx_functions /\
   LENGTH fs = LENGTH (f::MAP (\c. c.cf_fn) cs) /\
   LENGTH (f::MAP (\c. c.cf_fn) cs) = LENGTH (g::MAP (\d. d.cf_fn) ds) /\
@@ -82,9 +82,9 @@ Theorem dload_joint_runtime_scratch_budget:
 Proof
   strip_tac >> irule dload_joint_anchored_runtime_scratch_budget >>
   conj_tac >- metis_tac[] >>
-  qpat_assum `frame_reachable vs C _ _ _ _ _ _ _`
-    (irule_at (Pat `frame_reachable`)) >>
-  qpat_assum `frame_reachable vs C' _ _ _ _ _ _ _`
-    (irule_at (Pat `frame_reachable`)) >>
+  qpat_assum `frame_reachable F vs C _ _ _ _ _ _ _`
+    (irule_at (Pat `frame_reachable F`)) >>
+  qpat_assum `frame_reachable F vs C' _ _ _ _ _ _ _`
+    (irule_at (Pat `frame_reachable F`)) >>
   qexists_tac `t` >> simp[]
 QED

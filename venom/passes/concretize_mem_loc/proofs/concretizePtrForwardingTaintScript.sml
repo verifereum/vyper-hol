@@ -114,7 +114,7 @@ QED
 
 Theorem ptr_reachable_same_after_assigns_taint_invariant[local]:
   !vs C stk PG G tn fn inst s.
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   EVERY wf_function C.ctx_functions ==>
   MEM fn C.ctx_functions /\
   (!bb p q. MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb /\
@@ -182,7 +182,7 @@ QED
 Finalise ptr_reachable_same_after_assigns_taint_invariant[local]
 
 Theorem ptr_reachable_same_after_assigns_taint:
-  frame_reachable vs C stk PG G tn fn inst s /\ EVERY wf_function C.ctx_functions /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ EVERY wf_function C.ctx_functions /\
   MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb /\
   same_after_assigns (REVERSE (TAKE s.vs_inst_idx bb.bb_instructions)) p q ==>
   op_taint tn p = op_taint tn q

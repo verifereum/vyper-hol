@@ -128,17 +128,17 @@ End
 (* An operand that may appear in any position: no label, no compiler
    variable still to be allocated, and no return-PC value. *)
 Definition plain_operand_def:
-  plain_operand (st : compile_state) op <=>
+  plain_operand VP (st : compile_state) op <=>
     ~is_label_operand op /\
     !x. op = Var x ==>
-        not_fresh_at st x /\
+        VP x /\ not_fresh_at st x /\
         ~opaque_out RETPC_PARAM (state_insts st) x
 End
 
 (* An operand of an ordinary instruction: a label (jump target, INVOKE
    callee) or a plain operand. *)
 Definition label_or_plain_def:
-  label_or_plain st op <=> is_label_operand op \/ plain_operand st op
+  label_or_plain VP st op <=> is_label_operand op \/ plain_operand VP st op
 End
 
 (* ===== Per-instruction shape ===== *)
@@ -226,12 +226,29 @@ Definition shape_state_def:
   shape_state st <=> shape_base_state st
 End
 
+Definition shape_inst_names_def:
+  shape_inst_names VP inst <=>
+    (!v. MEM (Var v) inst.inst_operands ==> VP v) /\
+    EVERY VP inst.inst_outputs
+End
+
+Definition shape_fresh_names_def:
+  shape_fresh_names VP st <=> !v. ~not_fresh_at st v ==> VP v
+End
+
+Theorem shape_fresh_names_unrestricted[simp]:
+  shape_fresh_names (combin$K T) st
+Proof
+  simp[shape_fresh_names_def]
+QED
+
 (* LP constrains the labels of the blocks started on the way; none starts
    another internal function. *)
 Definition shape_extends_def:
-  shape_extends internal (LP : string -> bool) st st' <=>
+  shape_extends VP internal (LP : string -> bool) st st' <=>
     cs_extends st st' /\ st.cs_next_var <= st'.cs_next_var /\
     EVERY (lowered_inst_ok internal) (added_insts st st') /\
+    EVERY (shape_inst_names VP) (added_insts st st') /\
     EVERY LP (added_labels st st') /\
     EVERY (\l. ~internal_label_ok l) (added_labels st st') /\
     !inst x. MEM inst (added_insts st st') /\
@@ -250,11 +267,12 @@ Definition lowered_restore_ok_def:
 End
 
 Definition shape_mode_extends_def:
-  shape_mode_extends static internal (LP : string -> bool) st st' <=>
+  shape_mode_extends VP static internal (LP : string -> bool) st st' <=>
     cs_extends st st' /\ st.cs_next_var <= st'.cs_next_var /\
     EVERY (\inst. lowered_inst_mode_ok static internal inst \/
                   ~static /\ lowered_restore_ok (fn_suffix (all_blocks st')) inst)
       (added_insts st st') /\
+    EVERY (shape_inst_names VP) (added_insts st st') /\
     EVERY LP (added_labels st st') /\
     EVERY (\l. ~internal_label_ok l) (added_labels st st') /\
     !inst x. MEM inst (added_insts st st') /\
@@ -263,82 +281,86 @@ Definition shape_mode_extends_def:
 End
 
 Theorem shape_mode_extends_static:
-  shape_mode_extends T = shape_extends
+  shape_mode_extends VP T = shape_extends VP
 Proof
   simp[FUN_EQ_THM, shape_mode_extends_def, shape_extends_def,
        lowered_inst_mode_ok_static, listTheory.EVERY_MEM]
 QED
 
 (* The unchecked interval of an atomic call template uses only the base
-   invariant.  Full shape_step is restored at the checked endpoint. *)
+   invariant.  Full shape_step VP is restored at the checked endpoint. *)
 Definition shape_base_step_def:
-  shape_base_step internal LP (P : compile_state -> bool) (m : 'a compiler)
+  shape_base_step VP internal LP (P : compile_state -> bool) (m : 'a compiler)
                   (Q : 'a -> compile_state -> bool) <=>
-    !st x st'. m st = (x, st') /\ P st /\ shape_base_state st ==>
-      shape_extends internal LP st st' /\ shape_base_state st' /\ Q x st'
+    !st x st'. m st = (x, st') /\ P st /\ shape_base_state st /\
+                shape_fresh_names VP st ==>
+      shape_extends VP internal LP st st' /\ shape_base_state st' /\ Q x st'
 End
 
 Definition shape_base_mode_step_def:
-  shape_base_mode_step static internal LP (P : compile_state -> bool) (m : 'a compiler)
+  shape_base_mode_step VP static internal LP (P : compile_state -> bool) (m : 'a compiler)
                   (Q : 'a -> compile_state -> bool) <=>
-    !st x st'. m st = (x, st') /\ P st /\ shape_base_state st ==>
-      shape_mode_extends static internal LP st st' /\ shape_base_state st' /\ Q x st'
+    !st x st'. m st = (x, st') /\ P st /\ shape_base_state st /\
+                shape_fresh_names VP st ==>
+      shape_mode_extends VP static internal LP st st' /\ shape_base_state st' /\ Q x st'
 End
 
 Theorem shape_base_mode_step_static:
-  shape_base_mode_step T = shape_base_step
+  shape_base_mode_step VP T = shape_base_step VP
 Proof
   simp[FUN_EQ_THM, shape_base_mode_step_def, shape_base_step_def, lowered_inst_mode_ok_static, shape_mode_extends_static]
 QED
 
 Definition shape_step_def:
-  shape_step internal LP (P : compile_state -> bool) (m : 'a compiler)
+  shape_step VP internal LP (P : compile_state -> bool) (m : 'a compiler)
              (Q : 'a -> compile_state -> bool) <=>
-    !st x st'. m st = (x, st') /\ P st /\ shape_state st ==>
-      shape_extends internal LP st st' /\ shape_state st' /\ Q x st'
+    !st x st'. m st = (x, st') /\ P st /\ shape_state st /\
+                shape_fresh_names VP st ==>
+      shape_extends VP internal LP st st' /\ shape_state st' /\ Q x st'
 End
 
 Definition shape_mode_step_def:
-  shape_mode_step static internal LP (P : compile_state -> bool) (m : 'a compiler)
+  shape_mode_step VP static internal LP (P : compile_state -> bool) (m : 'a compiler)
              (Q : 'a -> compile_state -> bool) <=>
-    !st x st'. m st = (x, st') /\ P st /\ shape_state st ==>
-      shape_mode_extends static internal LP st st' /\ shape_state st' /\ Q x st'
+    !st x st'. m st = (x, st') /\ P st /\ shape_state st /\
+                shape_fresh_names VP st ==>
+      shape_mode_extends VP static internal LP st st' /\ shape_state st' /\ Q x st'
 End
 
 Theorem shape_mode_step_static:
-  shape_mode_step T = shape_step
+  shape_mode_step VP T = shape_step VP
 Proof
   simp[FUN_EQ_THM, shape_mode_step_def, shape_step_def, lowered_inst_mode_ok_static, shape_mode_extends_static, shape_base_mode_step_static]
 QED
 
 (* A precondition that survives appending code. *)
 Definition shape_stable_def:
-  shape_stable (R : compile_state -> bool) <=>
-    !internal LP st st'. R st /\ shape_extends internal LP st st' ==> R st'
+  shape_stable VP (R : compile_state -> bool) <=>
+    !internal LP st st'. R st /\ shape_extends VP internal LP st st' ==> R st'
 End
 
 Definition shape_mode_stable_def:
-  shape_mode_stable static (R : compile_state -> bool) <=>
-    !internal LP st st'. R st /\ shape_mode_extends static internal LP st st' ==> R st'
+  shape_mode_stable VP static (R : compile_state -> bool) <=>
+    !internal LP st st'. R st /\ shape_mode_extends VP static internal LP st st' ==> R st'
 End
 
 Theorem shape_mode_stable_static:
-  shape_mode_stable T = shape_stable
+  shape_mode_stable VP T = shape_stable VP
 Proof
   simp[FUN_EQ_THM, shape_mode_stable_def, shape_stable_def, lowered_inst_mode_ok_static, shape_mode_extends_static, shape_base_mode_step_static, shape_mode_step_static]
 QED
 
 (* GAS provenance and the return-PC operand restricted by opaque_insts_ok. *)
 Definition gas_operand_def:
-  gas_operand (st : compile_state) op <=>
-    ?g. op = Var g /\ not_fresh_at st g /\
+  gas_operand VP (st : compile_state) op <=>
+    ?g. op = Var g /\ VP g /\ not_fresh_at st g /\
         opaque_out GAS (state_insts st) g /\
         ~opaque_out RETPC_PARAM (state_insts st) g
 End
 
 Definition retpc_operand_def:
-  retpc_operand (st : compile_state) op <=>
-    ?r. op = Var r /\ not_fresh_at st r /\
+  retpc_operand VP (st : compile_state) op <=>
+    ?r. op = Var r /\ VP r /\ not_fresh_at st r /\
         opaque_out RETPC_PARAM (cur_entry_insts st) r /\
         ~opaque_out GAS (state_insts st) r
 End
@@ -560,7 +582,7 @@ Proof
 QED
 
 Theorem cur_entry_insts_mono_mode:
-  !internal LP st st'. shape_mode_extends static internal LP st st' ==>
+  !internal LP st st'. shape_mode_extends VP static internal LP st st' ==>
     !i. MEM i (cur_entry_insts st) ==> MEM i (cur_entry_insts st')
 Proof
   rpt gen_tac >> strip_tac >>
@@ -609,8 +631,16 @@ Proof
   rw[not_fresh_at_def]
 QED
 
+Theorem shape_fresh_names_mono:
+  shape_mode_extends VP static internal LP st st' /\ shape_fresh_names VP st ==>
+  shape_fresh_names VP st'
+Proof
+  rw[shape_mode_extends_def, shape_fresh_names_def] >>
+  metis_tac[not_fresh_at_mono]
+QED
+
 Theorem shape_extends_refl_mode:
-  !internal LP st. shape_mode_extends static internal LP st st
+  !internal LP st. shape_mode_extends VP static internal LP st st
 Proof
   simp[shape_mode_extends_def, cs_extends_refl, added_insts_def,
        added_labels_def, DROP_LENGTH_NIL, DROP_LENGTH_TOO_LONG]
@@ -618,8 +648,8 @@ QED
 
 Theorem shape_extends_trans_mode:
   !internal LP st1 st2 st3.
-    shape_mode_extends static internal LP st1 st2 /\ shape_mode_extends static internal LP st2 st3 ==>
-    shape_mode_extends static internal LP st1 st3
+    shape_mode_extends VP static internal LP st1 st2 /\ shape_mode_extends VP static internal LP st2 st3 ==>
+    shape_mode_extends VP static internal LP st1 st3
 Proof
   rpt gen_tac >> simp[shape_mode_extends_def] >> strip_tac >>
   `cs_extends st1 st3` by metis_tac[cs_extends_trans] >>
@@ -635,19 +665,19 @@ Proof
     by (imp_res_tac block_labels_cs_extends >> gvs[]) >>
   simp[] >> rpt conj_tac
   >- (gvs[EVERY_MEM] >> rpt strip_tac
-      >- (qpat_x_assum `!i. MEM i (added_insts st1 st2) ==> _`
+      >- (qpat_x_assum `!i. MEM i (added_insts st1 st2) ==> lowered_inst_mode_ok _ _ i \/ _`
             (drule_then strip_assume_tac) >>
           simp[] >> DISJ2_TAC >> irule lowered_restore_ok_suffix >>
           qexists_tac `st2` >> simp[EVERY_MEM]) >>
-      qpat_x_assum `!i. MEM i (added_insts st2 st3) ==> _`
+      qpat_x_assum `!i. MEM i (added_insts st2 st3) ==> lowered_inst_mode_ok _ _ i \/ _`
         (drule_then ACCEPT_TAC)) >>
   rpt strip_tac >> gvs[] >> metis_tac[not_fresh_at_mono]
 QED
 
 Theorem plain_operand_mono_mode:
   !internal LP st st' op.
-    shape_mode_extends static internal LP st st' /\ plain_operand st op ==>
-    plain_operand st' op
+    shape_mode_extends VP static internal LP st st' /\ plain_operand VP st op ==>
+    plain_operand VP st' op
 Proof
   rw[plain_operand_def, shape_mode_extends_def] >>
   imp_res_tac state_insts_cs_extends >> gvs[] >>
@@ -656,16 +686,16 @@ QED
 
 Theorem label_or_plain_mono_mode:
   !internal LP st st' op.
-    shape_mode_extends static internal LP st st' /\ label_or_plain st op ==>
-    label_or_plain st' op
+    shape_mode_extends VP static internal LP st st' /\ label_or_plain VP st op ==>
+    label_or_plain VP st' op
 Proof
   rw[label_or_plain_def] >> metis_tac[plain_operand_mono_mode]
 QED
 
 Theorem gas_operand_mono_mode:
   !internal LP st st' op.
-    shape_mode_extends static internal LP st st' /\ gas_operand st op ==>
-    gas_operand st' op
+    shape_mode_extends VP static internal LP st st' /\ gas_operand VP st op ==>
+    gas_operand VP st' op
 Proof
   rw[gas_operand_def, shape_mode_extends_def] >>
   imp_res_tac state_insts_cs_extends >> gvs[] >>
@@ -674,8 +704,8 @@ QED
 
 Theorem retpc_operand_mono_mode:
   !internal LP st st' op.
-    shape_mode_extends static internal LP st st' /\ retpc_operand st op ==>
-    retpc_operand st' op
+    shape_mode_extends VP static internal LP st st' /\ retpc_operand VP st op ==>
+    retpc_operand VP st' op
 Proof
   rpt gen_tac >> strip_tac >>
   drule cur_entry_insts_mono_mode >> strip_tac >>
@@ -709,30 +739,30 @@ Proof
 QED
 
 Theorem shape_extends_static_imp_mode:
-  shape_extends internal LP st st' ==>
-  shape_mode_extends static internal LP st st'
+  shape_extends VP internal LP st st' ==>
+  shape_mode_extends VP static internal LP st st'
 Proof
   rw[shape_extends_def, shape_mode_extends_def, EVERY_MEM] >>
   res_tac >> fs[lowered_inst_ok_def, lowered_inst_mode_ok_def]
 QED
 
 Theorem shape_step_static_imp_mode:
-  shape_step internal LP P m Q ==> shape_mode_step static internal LP P m Q
+  shape_step VP internal LP P m Q ==> shape_mode_step VP static internal LP P m Q
 Proof
   simp[shape_step_def, shape_mode_step_def] >>
   metis_tac[shape_extends_static_imp_mode]
 QED
 
-Theorem shape_base_step_static_imp_mode:
-  shape_base_step internal LP P m Q ==>
-  shape_base_mode_step static internal LP P m Q
+Theorem shape_base_step_static_imp_mode_names:
+  shape_base_step VP internal LP P m Q ==>
+  shape_base_mode_step VP static internal LP P m Q
 Proof
   simp[shape_base_step_def, shape_base_mode_step_def] >>
   metis_tac[shape_extends_static_imp_mode]
 QED
 
 Theorem shape_mode_stable_imp_static:
-  shape_mode_stable static R ==> shape_stable R
+  shape_mode_stable VP static R ==> shape_stable VP R
 Proof
   simp[shape_mode_stable_def, shape_stable_def] >>
   metis_tac[shape_extends_static_imp_mode]
@@ -741,7 +771,7 @@ QED
 (* The static shape facts used by the existing clients. *)
 
 Theorem cur_entry_insts_mono:
-  !internal LP st st'. shape_extends internal LP st st' ==>
+  !internal LP st st'. shape_extends VP internal LP st st' ==>
     !i. MEM i (cur_entry_insts st) ==> MEM i (cur_entry_insts st')
 Proof
   ACCEPT_TAC (PURE_REWRITE_RULE
@@ -750,7 +780,7 @@ Proof
 QED
 
 Theorem shape_extends_refl:
-  !internal LP st. shape_extends internal LP st st
+  !internal LP st. shape_extends VP internal LP st st
 Proof
   ACCEPT_TAC (PURE_REWRITE_RULE
     [shape_mode_extends_static]
@@ -759,8 +789,8 @@ QED
 
 Theorem shape_extends_trans:
   !internal LP st1 st2 st3.
-    shape_extends internal LP st1 st2 /\ shape_extends internal LP st2 st3 ==>
-    shape_extends internal LP st1 st3
+    shape_extends VP internal LP st1 st2 /\ shape_extends VP internal LP st2 st3 ==>
+    shape_extends VP internal LP st1 st3
 Proof
   ACCEPT_TAC (PURE_REWRITE_RULE
     [shape_mode_extends_static]
@@ -769,8 +799,8 @@ QED
 
 Theorem plain_operand_mono:
   !internal LP st st' op.
-    shape_extends internal LP st st' /\ plain_operand st op ==>
-    plain_operand st' op
+    shape_extends VP internal LP st st' /\ plain_operand VP st op ==>
+    plain_operand VP st' op
 Proof
   ACCEPT_TAC (PURE_REWRITE_RULE
     [shape_mode_extends_static]
@@ -779,8 +809,8 @@ QED
 
 Theorem label_or_plain_mono:
   !internal LP st st' op.
-    shape_extends internal LP st st' /\ label_or_plain st op ==>
-    label_or_plain st' op
+    shape_extends VP internal LP st st' /\ label_or_plain VP st op ==>
+    label_or_plain VP st' op
 Proof
   ACCEPT_TAC (PURE_REWRITE_RULE
     [shape_mode_extends_static]
@@ -789,8 +819,8 @@ QED
 
 Theorem gas_operand_mono:
   !internal LP st st' op.
-    shape_extends internal LP st st' /\ gas_operand st op ==>
-    gas_operand st' op
+    shape_extends VP internal LP st st' /\ gas_operand VP st op ==>
+    gas_operand VP st' op
 Proof
   ACCEPT_TAC (PURE_REWRITE_RULE
     [shape_mode_extends_static]
@@ -799,10 +829,31 @@ QED
 
 Theorem retpc_operand_mono:
   !internal LP st st' op.
-    shape_extends internal LP st st' /\ retpc_operand st op ==>
-    retpc_operand st' op
+    shape_extends VP internal LP st st' /\ retpc_operand VP st op ==>
+    retpc_operand VP st' op
 Proof
   ACCEPT_TAC (PURE_REWRITE_RULE
     [shape_mode_extends_static]
     (Q.INST [`static` |-> `T`] retpc_operand_mono_mode))
 QED
+
+(* Existing callers use the unrestricted name predicate. *)
+Overload plain_operand = ``loweringShapeDefs$plain_operand (combin$K T)``
+Overload label_or_plain = ``loweringShapeDefs$label_or_plain (combin$K T)``
+Overload gas_operand = ``loweringShapeDefs$gas_operand (combin$K T)``
+Overload retpc_operand = ``loweringShapeDefs$retpc_operand (combin$K T)``
+Overload shape_extends = ``loweringShapeDefs$shape_extends (combin$K T)``
+Overload shape_mode_extends = ``loweringShapeDefs$shape_mode_extends (combin$K T)``
+Overload shape_step = ``loweringShapeDefs$shape_step (combin$K T)``
+Overload shape_mode_step = ``loweringShapeDefs$shape_mode_step (combin$K T)``
+Overload shape_base_step = ``loweringShapeDefs$shape_base_step (combin$K T)``
+Overload shape_base_mode_step = ``loweringShapeDefs$shape_base_mode_step (combin$K T)``
+Definition shape_stable_unrestricted_def:
+  shape_stable_unrestricted = loweringShapeDefs$shape_stable (combin$K T)
+End
+
+Overload shape_stable = ``shape_stable_unrestricted``
+Overload shape_mode_stable = ``loweringShapeDefs$shape_mode_stable (combin$K T)``
+
+Theorem shape_base_step_static_imp_mode =
+  Q.INST [`VP` |-> `combin$K T`] shape_base_step_static_imp_mode_names

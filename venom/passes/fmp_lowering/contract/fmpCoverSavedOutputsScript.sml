@@ -11,7 +11,7 @@ Ancestors
 
 Theorem fmp_cover_saved_outputs:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C (f::stk) PG G tn fn rinst s /\
+  frame_reachable F vs C (f::stk) PG G tn fn rinst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom T (f::stk) PG G tn fn s lo t
     ((tc,lc)::ts) /\
   lookup_function f.cf_fn.fn_name C'.ctx_functions = SOME fc' /\

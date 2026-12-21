@@ -89,11 +89,11 @@ Theorem fmp_focus_call_match:
   i.inst_opcode = INVOKE /\ decode_invoke i = SOME (nm,ops) /\
   fn_pass_step rpolicy (CFP_Simple VP_FmpLowering) observed sp fn out /\
   out.fpo_function = fn' /\ fmp_lowering_view X' fn observed /\
-  fmp_stretch_callees X X' vs' fmp eom fn /\
+  fmp_stretch_callees Del X X' vs' fmp eom fn /\
   lookup_function nm X.ctx_functions = SOME g ==>
   ?g' sig extra.
     lookup_function nm X'.ctx_functions = SOME g' /\
-    fmp_callee_summary X X' vs' fmp eom g g' /\
+    fmp_callee_summary Del X X' vs' fmp eom g g' /\
     g'.fn_fmp_signature = SOME sig /\ ~sig.fms_publishes /\
     j.inst_opcode = INVOKE /\ j.inst_outputs = i.inst_outputs /\
     decode_invoke j = SOME (nm,ops ++ extra) /\
@@ -109,10 +109,10 @@ Proof
   `MEM i (fn_insts fn) /\ MEM j (fn_insts out.fpo_function)` by
     metis_tac[active_inst_mem_fn_insts] >>
   drule_all fmp_invoke_targets_member >> strip_tac >>
-  qpat_assum `fmp_stretch_callees _ _ _ _ _ _`
+  qpat_assum `fmp_stretch_callees _ _ _ _ _ _ _`
     (strip_assume_tac o SRULE [fmp_stretch_callees_def]) >>
   first_x_assum drule_all >> strip_tac >>
-  qpat_assum `fmp_callee_summary _ _ _ _ _ _ _`
+  qpat_assum `fmp_callee_summary _ _ _ _ _ _ _ _`
     (strip_assume_tac o SRULE [fmp_callee_summary_def]) >>
   drule_all fmp_observed_call_operands >> strip_tac >>
   qpat_assum `fmp_stage_lowered _ ctx _ fn out.fpo_function`

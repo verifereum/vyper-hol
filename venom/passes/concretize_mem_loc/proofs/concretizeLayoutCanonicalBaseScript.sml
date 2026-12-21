@@ -154,9 +154,9 @@ Theorem layout_ordinary_source_facts:
   ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs qend g s t /\
   g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
   decoration_at fn inst s g.lop_config ==>
-  frame_reachable vs0 C stk PG G tn fn inst s /\
+  frame_reachable F vs0 C stk PG G tn fn inst s /\
   MEM fn C.ctx_functions /\ o1_fn_shape C fn /\ MEM inst (fn_insts fn) /\
-  (frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  (frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s ==>
     access_ok lo G fn inst s /\ taint_ok fn tn inst s)
 Proof
@@ -165,7 +165,7 @@ Proof
     (fs[layout_ordinary_entry_def, layout_ordinary_trace_def] >>
      drule joint_trace_prefix_reachable >> pure_rewrite_tac[EVERY_EL] >>
      disch_then (qspec_then `g.lop_cursor` mp_tac) >> gvs[]) >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
+  `frame_reachable F vs0 C stk PG G tn fn inst s` by
     (gvs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
   `MEM fn C.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
@@ -174,7 +174,7 @@ Proof
     (qpat_x_assum `decoration_at _ _ _ _` mp_tac >>
      simp[decoration_at_def, active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
      metis_tac[MEM_EL]) >>
-  `gas_cut ncut vs0 s /\ ptr_discipline_upto lo ncut C vs0` by
+  `gas_cut ncut vs0 s /\ ptr_discipline_upto F lo ncut C vs0` by
     (drule_all layout_ordinary_entry_cut >> simp[]) >>
   simp[] >> strip_tac >> drule_all ptr_discipline_upto_at >> simp[]
 QED
@@ -195,8 +195,8 @@ Theorem layout_canonical_ordinary_environment:
   ?stk PG G tn oms om hs h birth ids rp rv anns f f' positions.
     q = JointConfig stk PG G tn fn i s oms om hs h /\
     g.lop_ids = birth::ids /\ g.lop_anns = (rp,rv)::anns /\
-    frame_reachable vs0 C stk PG G tn fn i s /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable F vs0 C stk PG G tn fn i s /\
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 C stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
     access_ok lo G fn i s /\ taint_ok fn tn i s /\
     decoration_entry f s q /\ layout_driver_row C' f f' positions /\
@@ -218,7 +218,7 @@ Proof
   rename1 `g.lop_config = JointConfig stk PG G tn fn i s oms om hs h` >>
   `decoration_at fn i s g.lop_config` by simp[decoration_at_def] >>
   drule_all layout_ordinary_source_facts >> strip_tac >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 C stk PG G tn fn i s /\ ~decode_stop G tn fn s` by
     (fs[layout_ordinary_trace_def, layout_decode_stop_config_def] >>
      drule_all (PURE_REWRITE_RULE [LENGTH] layout_joint_before_decode) >> gvs[]) >>

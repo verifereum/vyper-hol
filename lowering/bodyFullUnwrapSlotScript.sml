@@ -62,16 +62,19 @@ Theorem unwrap_slot_copy_origin_ptr_no_dead_pure_lo_frame:
   ?v z G' tn'.
     ((!off len. off + len <= lo ==>
       mem_bytes_at off len z.vs_memory = mem_bytes_at off len s.vs_memory) /\
-     (!i. i < lo /\ i IN tn'.t_mem ==> i IN tn.t_mem)) /\
+     (!i. i < lo /\ i IN tn'.t_mem ==> i IN tn.t_mem) /\
+     z.vs_accounts = s.vs_accounts /\ z.vs_transient = s.vs_transient /\
+     z.vs_call_ctx = s.vs_call_ctx /\
+     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm) /\
     pure_frame cenv func ee sb s z /\
     read_result cx tv ee = (INL v, ee) /\
     vv_own cenv cx (post_value_type cenv e) sb sc ee (Value v)
       (LocatedValue (post_value_type cenv e) (mk_ptr op LocMemory)) z /\
-    gas_origin_ptr_path
+    gas_origin_ptr_path F
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,
        lo, explicit, ctx, func, PG) (s,G,tn) [] (OK z,G',tn') /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-       gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+       gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
          (s, G, tn) [] (OK z, G', tn') /\
        expr_post H ctx func cenv cx e es sa sc s0 ee v op z /\
        ghost_inv_at (DF H) lo d cenv cx ee G' tn' z) /\
@@ -555,20 +558,31 @@ Resume unwrap_slot_copy_origin_ptr_no_dead_pure_lo_frame[remaining]:
      simp[bufferAllocationExecutionTheory.buffer_allocation_base_def, allocas_from_def] >>
      Cases_on `FLOOKUP s.vs_allocas sb.cs_next_id` >> simp[] >>
      rename1 `SOME site` >> PairCases_on `site` >> simp[] >> metis_tac[]) >>
+  `z.vs_accounts = s.vs_accounts /\ z.vs_transient = s.vs_transient /\
+   z.vs_call_ctx = s.vs_call_ctx` by
+    (qpat_assum `copy_static z = copy_static allocated`
+       (mp_tac o MATCH_MP copy_static_fields) >>
+     qpat_assum `allocated = _` (fn th => rewrite_tac[th]) >>
+     qpat_assum `u = _` (fn th => rewrite_tac[th]) >>
+     simp[NoAsms, update_var_def, bufferAllocationExecutionTheory.buffer_allocation_fields_frame]) >>
+  `tnf.t_stor = tn.t_stor /\ tnf.t_trans = tn.t_trans /\ tnf.t_imm = tn.t_imm` by
+    metis_tac[] >>
   qexistsl [`v`, `z`, `Gf`, `tnf`] >>
   conj_tac >-
     (conj_tac
      >- (rpt strip_tac >>
          qpat_assum `!off len. _ ==> mem_bytes_at off len z.vs_memory = _` irule >>
          decide_tac)
-     >> rpt strip_tac >>
-     `~(w2n dstword <= i /\ i < w2n dstword + type_memory_bytes cenv t)` by
-       decide_tac >>
-     qpat_assum `!q. ~(w2n dstword <= q /\ q < w2n dstword + type_memory_bytes cenv t) /\
-       q IN tnf.t_mem ==> q IN tn.t_mem` (qspec_then `i` mp_tac) >>
-     qpat_assum `i IN tnf.t_mem` mp_tac >>
-     qpat_assum `~(w2n dstword <= i /\ i < w2n dstword + type_memory_bytes cenv t)` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> metis_tac[]) >>
+     >> conj_tac
+     >- (rpt strip_tac >>
+         `~(w2n dstword <= i /\ i < w2n dstword + type_memory_bytes cenv t)` by
+           decide_tac >>
+         qpat_assum `!q. ~(w2n dstword <= q /\ q < w2n dstword + type_memory_bytes cenv t) /\
+           q IN tnf.t_mem ==> q IN tn.t_mem` (qspec_then `i` mp_tac) >>
+         qpat_assum `i IN tnf.t_mem` mp_tac >>
+         qpat_assum `~(w2n dstword <= i /\ i < w2n dstword + type_memory_bytes cenv t)` mp_tac >>
+         POP_ASSUM_LIST (K all_tac) >> metis_tac[]) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   conj_tac >-
     (match_mp_tac (Q.SPECL [`cenv`,`func`,`ee`,`sb`,`s`,`z`,`sb.cs_next_id`,
        `[Lit (n2w (type_memory_bytes cenv t))]`,`[root]`,`w2n (dstword:bytes32)`,
@@ -831,12 +845,15 @@ Theorem unwrap_slot_copy_origin_ptr_lo_frame:
   ?v z G' tn'.
     ((!off len. off + len <= lo ==>
       mem_bytes_at off len z.vs_memory = mem_bytes_at off len s.vs_memory) /\
-     (!i. i < lo /\ i IN tn'.t_mem ==> i IN tn.t_mem)) /\
+     (!i. i < lo /\ i IN tn'.t_mem ==> i IN tn.t_mem) /\
+     z.vs_accounts = s.vs_accounts /\ z.vs_transient = s.vs_transient /\
+     z.vs_call_ctx = s.vs_call_ctx /\
+     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm) /\
     read_result cx tv ee = (INL v, ee) /\
     vv_own cenv cx (post_value_type cenv e) sb sc ee (Value v)
       (LocatedValue (post_value_type cenv e) (mk_ptr op LocMemory)) z /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-       gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+       gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
          (s, G, tn) [] (OK z, G', tn') /\
        expr_post H ctx func cenv cx e es sa sc s0 ee v op z /\
        ghost_inv_at (DF H) lo d cenv cx ee G' tn' z) /\

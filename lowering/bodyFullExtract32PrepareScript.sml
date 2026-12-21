@@ -22,7 +22,7 @@ Theorem extract32_prepare_checks[local]:
     run_inst_seq [mk_inst id MLOAD [Var src] [len];
       mk_inst (id+1) ADD [Var src; Lit 32w] [data]] s = OK u /\
     (!D lo. allocas_from lo s ==>
-      inst_seq_ptr D lo ctx func PG G tn
+      inst_seq_ptr F D lo ctx func PG G tn
         [mk_inst id MLOAD [Var src] [len];
          mk_inst (id+1) ADD [Var src; Lit 32w] [data]] s G2 tn2) /\
     lookup_var len u = SOME (mload (w2n a) s) /\
@@ -141,7 +141,7 @@ Theorem extract32_prepare_full:
     u.vs_current_bb = sn.cs_current_bb /\
     u.vs_inst_idx = LENGTH sn.cs_current_insts /\ alloca_history func u /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK u,G2,tn2) /\
       expr_post H ctx func cenv cx src es sa sn s0 ee (BytesV bs) (Var sv) u /\
       expr_store_bound cx (expr_type src) (BytesV bs) (Var sv) u /\

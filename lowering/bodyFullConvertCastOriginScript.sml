@@ -17,7 +17,7 @@ Theorem cast_fixed_certificate[local]:
   L < dimword(:256) /\ n < dimword(:256) /\
   (!j. w2n a <= j /\ j < w2n a+32 ==> j NOTIN tn.t_mem) ==>
   ?H th.
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst id MLOAD [Var src] [len];
        mk_inst (id+1) GT [Var len;Lit (n2w n)] [gt];
        mk_inst (id+2) ISZERO [Var gt] [ok];
@@ -60,7 +60,7 @@ Proof
   `step_inst_base (mk_inst id MLOAD [Var src] [len]) s = OK u` by
     (qpat_x_assum `run_inst_seq [_] s = OK u` mp_tac >>
      simp[run_inst_seq_def, AllCaseEqs()] >> metis_tac[]) >>
-  qpat_x_assum `!k. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `!k. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
     (qspec_then `s.vs_inst_idx`
       (strip_assume_tac o SIMP_RULE (srw_ss()) [inst_seq_ptr_def])) >>
   gvs[] >> simp[Once inst_seq_ptr_def, arithmeticTheory.ADD1]
@@ -72,7 +72,7 @@ Theorem cast_compiled_certificate[local]:
   lookup_var src s = SOME a /\ mload (w2n a) s = n2w L /\
   L < dimword(:256) /\ n < dimword(:256) /\
   (!j. w2n a <= j /\ j < w2n a+32 ==> j NOTIN tn.t_mem) ==>
-  ?H th. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
+  ?H th. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
       op_taint th (Var p) = op_taint tn (Var p)) /\
     th.t_mem = tn.t_mem /\ th.t_stor = tn.t_stor /\
@@ -104,7 +104,7 @@ Theorem cast_uniform_certificate[local]:
   lookup_var src s = SOME a /\ mload (w2n a) s = n2w L /\
   L < dimword(:256) /\ n < dimword(:256) /\
   (!j. w2n a <= j /\ j < w2n a+32 ==> j NOTIN tn.t_mem) ==>
-  ?H th. (!D. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th) /\
+  ?H th. (!D. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H th) /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
       op_taint th (Var p) = op_taint tn (Var p)) /\
     th.t_mem = tn.t_mem /\ th.t_stor = tn.t_stor /\
@@ -132,7 +132,7 @@ Theorem convert_cast_origin_path:
   allocas_from lo s /\ lo <= s.vs_alloca_next ==>
   out = Var src /\
   (L <= n ==> ?t H th.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,H,th)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,H,th)) /\
     t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     state_frame t = state_frame (s with vs_inst_idx := t.vs_inst_idx) /\
@@ -141,7 +141,7 @@ Theorem convert_cast_origin_path:
     th.t_mem = tn.t_mem /\ th.t_stor = tn.t_stor /\
     th.t_trans = tn.t_trans /\ th.t_imm = tn.t_imm) /\
   (n < L ==> ?t H th.
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (Abort Revert_abort t,H,th))
 Proof
   strip_tac >> drule convert_cast_static_frame >> strip_tac >> simp[] >>
@@ -169,7 +169,7 @@ Proof
      simp[EVERY_APPEND]) >>
   `EVERY (\ins. ins.inst_opcode <> INVOKE /\ ~is_terminator ins.inst_opcode /\
       ins.inst_opcode <> GAS) (emitted_insts sa sb)` by fs[EVERY_MEM] >>
-  `!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s H th` by
+  `!D. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s H th` by
     (gen_tac >> irule bodyFullAllocGenericTheory.inst_seq_ptr_lower_bound_from_alloca_next >> simp[] >>
      conj_tac >- (fs[EVERY_MEM] >> metis_tac[]) >>
      qexists `0` >> simp[]) >>
@@ -184,10 +184,10 @@ Resume convert_cast_origin_path[success]:
   strip_tac >> drule_all convert_cast_run_frame >> strip_tac >>
   `FILTER (\ins. ins.inst_opcode = GAS) (emitted_insts sa sb) = []` by
     (fs[EVERY_MEM, FILTER_EQ_NIL] >> metis_tac[]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (tt with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)),H,th)` by
     (gen_tac >>
-     `inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s H th` by metis_tac[] >>
+     `inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s H th` by metis_tac[] >>
      `EVERY (\ins. ins.inst_opcode <> INVOKE /\ ~is_terminator ins.inst_opcode)
        (emitted_insts sa sb)` by (fs[EVERY_MEM] >> metis_tac[]) >>
      drule_all run_inst_seq_gas_origin_ptr_path >> simp[]) >>
@@ -201,7 +201,7 @@ QED
 
 Resume convert_cast_origin_path[abort]:
   strip_tac >> drule_all convert_cast_abort_run >> strip_tac >>
-  drule_all run_inst_seq_abort_origin_ptr_uniform >> strip_tac >>
+  drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_abort_origin_ptr_uniform) >> strip_tac >>
   qexistsl [`tt with vs_inst_idx := j`,`H`,`th`] >> metis_tac[]
 QED
 

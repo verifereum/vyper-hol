@@ -306,7 +306,7 @@ Theorem concretize_joint_cached_no_kill[local]:
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   joint_config_reachable vs0 C (JointConfig stk PG G tn fn inst s oms om hs h) /\
   EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
-  ptr_discipline_upto lo ncut C vs0 /\ gas_cut ncut vs0 s /\ all_reachable fn /\
+  ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 s /\ all_reachable fn /\
   o1_walk_view rpolicy 2 C' fn observed /\ pre_fmp_syntax_ok fn /\
   bp = ml_static_ptrs (dfg_build_function fn)
     (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) /\
@@ -322,15 +322,15 @@ Proof
   strip_tac >> strip_tac >> drule kill_has_variable_write >> strip_tac >>
   drule_all surviving_write_step >> strip_tac >>
   fs[joint_config_reachable_def] >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
+  `frame_reachable F vs0 C stk PG G tn fn inst s` by
     metis_tac[joint_origin_history_erasure, origin_frame_erasure] >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
      Cases_on `inst.inst_opcode` >>
      gvs[mem_write_ops_def, listTheory.MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
          decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
-  qpat_assum `ptr_discipline_upto _ _ _ _`
+  qpat_assum `ptr_discipline_upto F _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [ptr_discipline_upto_def]) >>
   `EVERY (fn_ptr_ok P) C.ctx_functions` by
     (fs[EVERY_MEM] >> metis_tac[]) >>
@@ -395,7 +395,7 @@ QED
 
 Theorem joint_local_read_base[local]:
   joint_config_reachable vs0 C (JointConfig stk PG G tn fn inst s oms om hs h) /\
-  o1_ctx_shape C /\ ptr_discipline_upto lo ncut C vs0 /\ EVERY ssa_form C.ctx_functions /\
+  o1_ctx_shape C /\ ptr_discipline_upto F lo ncut C vs0 /\ EVERY ssa_form C.ctx_functions /\
   vs0.vs_allocas = FEMPTY /\ pre_fmp_syntax_ok fn /\ all_reachable fn /\ FLOOKUP om v = SOME (OriginLocal aid,site) /\
   mem_read_ops inst = SOME ops /\ ops.iao_ofst = Var v ==>
   MEM (Allocation aid) (find_base_allocas_opt
@@ -517,7 +517,7 @@ Proof
     metis_tac[frameJointTraceTheory.joint_trace_reachable_at] >>
   `joint_origin_history vs0 C stk PG G tn fn inst s oms om hs h` by
     gvs[joint_config_reachable_def] >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
+  `frame_reachable F vs0 C stk PG G tn fn inst s` by
     metis_tac[joint_origin_history_erasure, origin_frame_erasure] >>
   `MEM fn C.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
   `wf_function fn /\ all_reachable fn` by

@@ -82,7 +82,7 @@ Theorem focus_make_ssa_safe_upto[local]:
 Proof
   strip_tac >> fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
   `EVERY (\fn. affine_pointer_ops fn (ptr_roots (K {}) fn)) C.ctx_functions` by
-    (qpat_assum `ptr_discipline_upto lo n C V`
+    (qpat_assum `ptr_discipline_upto F lo n C V`
        (strip_assume_tac o REWRITE_RULE [ptr_discipline_upto_def]) >>
      simp[EVERY_MEM] >> rpt strip_tac >>
      `fn_ptr_ok P fn` by fs[EVERY_MEM] >>

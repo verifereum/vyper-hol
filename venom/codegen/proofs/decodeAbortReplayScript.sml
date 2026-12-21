@@ -1,13 +1,13 @@
 Theory decodeAbortReplay
 Ancestors
   decodeAbortBlock decodeReadSelected decodeReadFrame decodeSuffixConcrete
-  fnBlockBodySteps fnSimSpec blockSimHelpers asmRunBounded asmSem planExec
+  fnBlockBodySteps fnSimSpec blockSimHelpers asmRunBounded asmSem planExec o2UnitShapeDefs
   venomInstructionLookup venomExecSemantics venomState venomInst codegenRel list rich_list arithmetic
 
-Theorem body_decode_read_revert_requests_reloc:
+Theorem body_decode_read_revert_requests_at:
   d = LENGTH bb.bb_instructions - k /\
   vs.vs_inst_idx = k /\ get_instruction bb k = SOME inst /\
-  body_plan_inv_reloc rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+  body_plan_inv_reloc_at sh rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
     growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
     block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs ast ra pc_ret rest mem0 /\
   decode_read_at fn inst vs ==>
@@ -22,7 +22,7 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst` by
     fs[get_instruction_def] >>
-  drule body_plan_inv_facts_reloc >> strip_tac >>
+  drule body_plan_inv_facts_at >> strip_tac >>
   `lookup_block vs.vs_current_bb fn.fn_blocks = SOME bb` by metis_tac[] >>
   drule_all decode_read_suffix >>
   disch_then (qspecl_then [`fuel`, `ctx`] (qx_choosel_then [`out`,`actual`]
@@ -37,10 +37,12 @@ Proof
     (map_every assume_tac o CONJUNCTS)) >>
   mp_tac (Q.INST [`u` |-> `vs`, `a` |-> `ast`, `f` |-> `i`,
     `rp` |-> `rpolicy`, `live` |-> `liveness`, `w` |-> `value`]
-    decode_read_frame_advance_reloc) >>
+    decode_read_frame_advance_at) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_then (qx_choose_then `remaining` (map_every assume_tac o CONJUNCTS)) >>
-  mp_tac (Q.INST [`f` |-> `i`, `rp` |-> `rpolicy`, `live` |-> `liveness`]
+  disch_then (qx_choose_then `remaining`
+    (map_every assume_tac o CONJUNCTS)) >>
+  mp_tac (Q.INST [`f` |-> `i`, `rp` |-> `rpolicy`,
+    `live` |-> `liveness`]
     (Q.SPECL [`DROP (SUC k) bb.bb_instructions`, `SUC k`, `prefix_ops ++ ops`,
       `remaining`, `final`, `update_var out value vs with vs_inst_idx := SUC k`, `b`]
       decode_suffix_frame_revert_reloc)) >>
@@ -74,6 +76,26 @@ Proof
   qpat_assum `source_post = revert_state _` (pure_once_rewrite_tac o single) >>
   simp_tac bool_ss [venom_asm_terminal_rel_def, revert_state_def, set_returndata_def,
     update_var_def, venom_state_accfupds]
+QED
+
+Theorem body_decode_read_revert_requests_reloc:
+  d = LENGTH bb.bb_instructions - k /\
+  vs.vs_inst_idx = k /\ get_instruction bb k = SOME inst /\
+  body_plan_inv_reloc rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+    growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
+    block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs ast ra pc_ret rest mem0 /\
+  decode_read_at fn inst vs ==>
+  ?post n out.
+    exec_block fuel ctx bb vs = Abort Revert_abort post /\
+    post.vs_returndata = [] /\ post.vs_requests = vs.vs_requests /\
+    cost_le (OPTION_MAP (\F. (d + 1) * (LENGTH prog + F unit cpl prog + 8)) q) n /\
+    create_safe_prefix lo o2pc prog n ast /\
+    asm_steps lo o2pc prog n ast = AsmRevert out /\
+    venom_asm_terminal_rel post out
+Proof
+  PURE_REWRITE_TAC [body_plan_inv_reloc_o1_alias_def] >> strip_tac >>
+  mp_tac (Q.INST [`sh` |-> `ShapeO1`] body_decode_read_revert_requests_at) >>
+  asm_rewrite_tac[]
 QED
 
 Theorem body_decode_read_empty_revert_reloc:

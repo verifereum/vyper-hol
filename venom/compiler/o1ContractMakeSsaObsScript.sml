@@ -17,14 +17,14 @@ Proof
   `EVERY (\f. wf_function f /\ fn_inst_wf f /\ wf_ssa f) C0.ctx_functions` by
     metis_tac[make_ssa_presort_wf] >>
   `?stk0 G0 tn0 fn0 i0 s0 ps.
-      frame_reachable vs C0 stk0 PG G0 tn0 fn0 i0 s0 /\
+      frame_reachable F vs C0 stk0 PG G0 tn0 fn0 i0 s0 /\
       make_ssa_order_cut fn0 s0 s' ps` by
     (drule make_ssa_order_frame_reachable >>
      disch_then (qspec_then `C0` mp_tac) >> simp[] >> metis_tac[]) >>
   drule_all make_ssa_order_cut_control >> strip_tac >>
   drule_all make_ssa_presort_lockstep >>
   disch_then (qspec_then `vs.vs_labels` assume_tac) >>
-  qpat_assum `frame_reachable vs C0 stk0 PG G0 tn0 fn0 i0 s0`
+  qpat_assum `frame_reachable F vs C0 stk0 PG G0 tn0 fn0 i0 s0`
     (mp_tac o MATCH_MP frame_reachable_lockstep) >>
   disch_then (qspecl_then
     [`\fn fn0 pos. pos = make_ssa_pos fn fn0 /\ o1_fn_shape C fn /\
@@ -66,7 +66,7 @@ Proof
     (fs[ops_pair_def, LIST_REL_EL_EQN, MEM_EL] >> metis_tac[]) >>
   drule_all make_ssa_presort_lockstep >>
   disch_then (qspec_then `vs.vs_labels` assume_tac) >>
-  qpat_assum `frame_reachable vs C0 stk0 PG G0 tn0 fn0 inst' s0`
+  qpat_assum `frame_reachable F vs C0 stk0 PG G0 tn0 fn0 inst' s0`
     (mp_tac o MATCH_MP frame_reachable_lockstep) >>
   disch_then (qspecl_then
     [`\fn fn0 pos. pos = make_ssa_pos fn fn0 /\ o1_fn_shape C fn /\

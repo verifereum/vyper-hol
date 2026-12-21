@@ -52,7 +52,7 @@ QED
 
 Theorem ptr_frame_sizes_static:
   !vs ctx stk PG G tn fn inst s.
-  frame_reachable vs ctx stk PG G tn fn inst s ==>
+  frame_reachable F vs ctx stk PG G tn fn inst s ==>
   (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ o1_ctx_shape ctx ==>
   MEM fn ctx.ctx_functions /\ alloca_sizes_match fn s /\
   EVERY (\f. MEM f.cf_fn ctx.ctx_functions /\
@@ -93,7 +93,7 @@ QED
 
 Theorem ptr_frame_sizes:
   !vs ctx stk PG G tn fn inst s.
-  frame_reachable vs ctx stk PG G tn fn inst s ==>
+  frame_reachable F vs ctx stk PG G tn fn inst s ==>
   o1_run_state_ok vs /\ o1_ctx_shape ctx ==>
   MEM fn ctx.ctx_functions /\ alloca_sizes_match fn s /\
   EVERY (\f. MEM f.cf_fn ctx.ctx_functions /\
@@ -105,7 +105,7 @@ Proof
 QED
 
 Theorem ptr_frame_current_allocation_size_static:
-  frame_reachable vs ctx stk PG G tn fn inst s /\
+  frame_reachable F vs ctx stk PG G tn fn inst s /\
   (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ o1_ctx_shape ctx /\
   FLOOKUP s.vs_allocas aid = SOME (b,sz) ==>
   get_alloca_size fn (Allocation aid) = sz
@@ -115,7 +115,7 @@ Proof
 QED
 
 Theorem ptr_frame_current_allocation_size:
-  frame_reachable vs ctx stk PG G tn fn inst s /\
+  frame_reachable F vs ctx stk PG G tn fn inst s /\
   o1_run_state_ok vs /\ o1_ctx_shape ctx /\
   FLOOKUP s.vs_allocas aid = SOME (b,sz) ==>
   get_alloca_size fn (Allocation aid) = sz
@@ -126,7 +126,7 @@ Proof
 QED
 
 Theorem ptr_frame_saved_allocation_size_static:
-  frame_reachable vs ctx stk PG G tn fn inst s /\
+  frame_reachable F vs ctx stk PG G tn fn inst s /\
   (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ o1_ctx_shape ctx /\
   MEM f stk /\ FLOOKUP f.cf_state.vs_allocas aid = SOME (b,sz) ==>
   get_alloca_size f.cf_fn (Allocation aid) = sz
@@ -136,7 +136,7 @@ Proof
 QED
 
 Theorem ptr_frame_saved_allocation_size:
-  frame_reachable vs ctx stk PG G tn fn inst s /\
+  frame_reachable F vs ctx stk PG G tn fn inst s /\
   o1_run_state_ok vs /\ o1_ctx_shape ctx /\
   MEM f stk /\ FLOOKUP f.cf_state.vs_allocas aid = SOME (b,sz) ==>
   get_alloca_size f.cf_fn (Allocation aid) = sz
@@ -155,7 +155,7 @@ Proof
 QED
 
 Theorem ptr_frame_context_allocation_size_static:
-  frame_reachable vs ctx stk PG G tn fn inst s /\
+  frame_reachable F vs ctx stk PG G tn fn inst s /\
   (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ o1_ctx_shape ctx /\
   FLOOKUP s.vs_allocas aid = SOME (b,sz) /\
   ~MEM (Allocation aid) (MAP FST imports) ==>
@@ -165,7 +165,7 @@ Proof
 QED
 
 Theorem ptr_frame_context_allocation_size:
-  frame_reachable vs ctx stk PG G tn fn inst s /\
+  frame_reachable F vs ctx stk PG G tn fn inst s /\
   o1_run_state_ok vs /\ o1_ctx_shape ctx /\
   FLOOKUP s.vs_allocas aid = SOME (b,sz) /\
   ~MEM (Allocation aid) (MAP FST imports) ==>

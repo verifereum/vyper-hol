@@ -518,7 +518,7 @@ Proof
       first_x_assum irule >> conj_tac >> irule scalar_mul_component >> metis_tac[]) >>
   `x = y` by fs[inl_scalar_binary_inputs_def] >>
   fs[inl_scalar_masked_def, out_taint_def, MEM] >>
-  simp[lowerDloadShiftProducerTheory.ld_shift_taint_mono]
+  simp[ptrDisciplineTaintPropsTheory.shift_taint_mono]
 QED
 
 Theorem inl_scalar_out_taint:

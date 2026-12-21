@@ -1207,7 +1207,6 @@ Theorem gen_inst_halt_sim_reloc:
   !fuel ctx label_offsets offset_to_pc prog
    liveness dfg cfg fn inst next_liveness is_halting
    next_is_term bb_label ps vs as ops ps'.
-    offset_to_pc = build_offset_to_pc prog /\
     codegen_ready_fn fn /\
     (* INVOKE runs the callee; its terminal cases are the function
        induction's, which has the callee's simulation as hypothesis. *)
@@ -1258,7 +1257,6 @@ Theorem gen_inst_halt_sim_reloc:
 Proof
   rpt strip_tac >>
   (* Keep the symbolic map context: operand resolution is explicit. *)
-  qpat_x_assum `offset_to_pc = build_offset_to_pc prog` kall_tac >>
   (* Only STOP/RETURN/SINK/SELFDESTRUCT/INVOKE can Halt *)
   imp_res_tac step_inst_halt_opcodes >>
   gvs[]
@@ -2858,7 +2856,6 @@ Theorem gen_inst_abort_sim_reloc:
   !fuel ctx label_offsets offset_to_pc prog
    liveness dfg cfg fn inst next_liveness is_halting
    next_is_term bb_label ps vs as ops ps' a.
-    offset_to_pc = build_offset_to_pc prog /\
     codegen_ready_fn fn /\
     (* INVOKE runs the callee; its terminal cases are the function
        induction's, which has the callee's simulation as hypothesis. *)
@@ -2968,7 +2965,6 @@ Proof
       impl_tac >- ASM_REWRITE_TAC[] >>
       disch_then (qspec_then `vs'` mp_tac) >> ASM_REWRITE_TAC[]) >>
   (* Target resolution is explicit; keep the symbolic map context. *)
-  qpat_x_assum `offset_to_pc = build_offset_to_pc prog` kall_tac >>
   Cases_on `vs.vs_outcomes = [] /\
     MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2]`
   >- suspend "exhausted_call" >>
@@ -5687,7 +5683,6 @@ Theorem gen_inst_ok_sim_reloc:
   !fuel ctx lo o2pc prog
    liveness dfg cfg fn inst next_liveness is_halting
    next_is_term bb_label base ps vs as ops ps'.
-    o2pc = build_offset_to_pc prog /\
     inst.inst_opcode <> INVOKE /\
     (* GAS readings are opaque at this level: venom_asm_rel deliberately does
        not relate them to Venom's GAS value.  The frame-aware invariant owns
@@ -5816,7 +5811,6 @@ Proof
   Cases_on `inst.inst_opcode = ASSERT_UNREACHABLE`
   >- ok_case_lemma_tac assert_unreachable_inst_ok_sim >>
   (* The cases below work for an arbitrary offset-to-PC map. *)
-  qpat_x_assum `o2pc = build_offset_to_pc prog` kall_tac >>
   `plan_slots_bounded base' ps` by fs[generated_plan_state_wf_def] >>
   qpat_x_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
   simp[Once generate_inst_plan_def, is_param_opcode_def] >>
@@ -7729,7 +7723,6 @@ Theorem gen_inst_ok_sim:
    liveness dfg cfg fn inst next_liveness is_halting
    next_is_term bb_label base ps vs as ops ps'.
     lo = SND (compute_label_offsets prog) /\
-    o2pc = build_offset_to_pc prog /\
     inst.inst_opcode <> INVOKE /\
     (* GAS readings are opaque at this level: venom_asm_rel deliberately does
        not relate them to Venom's GAS value.  The frame-aware invariant owns

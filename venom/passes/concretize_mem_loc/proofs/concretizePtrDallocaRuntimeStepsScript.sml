@@ -339,7 +339,7 @@ Proof
   >- (fs[] >> rpt IF_CASES_TAC >> gvs[] >> fs[SUBSET_DEF] >> metis_tac[]) >>
   Cases_on `inst.inst_opcode = SHL \/ inst.inst_opcode = SHR \/ inst.inst_opcode = SAR`
   >- (fs[] >> Cases_on `eval_operand a t` >> gvs[] >>
-      irule shift_taint_mono >> simp[]) >>
+      irule ptrDisciplineTaintPropsTheory.shift_taint_mono >> simp[]) >>
   Cases_on `eval_operand a t` >> simp[]
 QED
 

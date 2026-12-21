@@ -14,9 +14,9 @@ Theorem slot_void_origin_path[local]:
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   opc <> INVOKE /\ ~is_terminator opc /\ opc <> GAS /\
   run_inst_seq_mem_ok (emitted_insts sa sb) s /\
-  inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tf /\
+  inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tf /\
   step_inst_base (mk_inst sa.cs_next_id opc ops []) s = OK q ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (q with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tf)
 Proof
   strip_tac >> drule emitted_insts_emit_void >> strip_tac >>
@@ -55,7 +55,7 @@ Theorem slot_flat_copy[local]:
   val_wf tv v /\ val_footprint tv v <= n /\
   (!m. mem_agree_outside tn.t_mem s.vs_memory m ==> val_in_memory tv v (w2n a) m) ==>
   ?q Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK q,Gf,tf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK q,Gf,tf)) /\
     (!m. mem_agree_outside tf.t_mem q.vs_memory m ==> val_in_memory tv v (w2n b) m) /\
     typed_copy_state_frame sa (w2n b) n s q /\
     (!x. not_fresh_at sa x ==> FLOOKUP Gf x = FLOOKUP G x /\
@@ -82,7 +82,7 @@ Proof
          `Lit (n2w n)`,`a`,`b`,`n2w n`] mcopy_operand_ghost_frame) >>
      simp[Abbr `i`, Abbr `r`, Abbr `tf`]) >>
   `tf.t_imm = tn.t_imm` by simp[Abbr `tf`, Abbr `i`, step_taint_def, imm_taint_def, mk_inst_def] >>
-  `!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G tf` by
+  `!D. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s G tf` by
     (gen_tac >> simp[inst_seq_ptr_def, Abbr `tf`] >>
      irule ptr_inst_ok_lower_bound_transport >> simp[] >>
      qexists_tac `0` >> simp[Abbr `i`] >> Cases_on `n = 0`
@@ -121,7 +121,7 @@ Theorem slot_word_store[local]:
   eval_operand op s = SOME (typed_val_to_w256 tv v) /\ op_taint tn op = {} /\
   is_word_type ty /\ evaluate_type tenv ty = SOME tv /\ value_has_type tv v ==>
   ?q Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK q,Gf,tf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK q,Gf,tf)) /\
     (!m. mem_agree_outside tf.t_mem q.vs_memory m ==> val_in_memory tv v (w2n b) m) /\
     typed_copy_state_frame sa (w2n b) 32 s q /\
     (!x. not_fresh_at sa x ==> FLOOKUP Gf x = FLOOKUP G x /\
@@ -145,7 +145,7 @@ Proof
     (mp_tac (Q.INST [`value` |-> `op`, `id` |-> `sa.cs_next_id`,
        `a` |-> `b`, `w` |-> `typed_val_to_w256 tv v`] mstore_raw_ghost_frame) >>
      simp[Abbr `tf`, Abbr `i`, Abbr `r`]) >>
-  `!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G tf` by
+  `!D. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s G tf` by
     (gen_tac >> simp[inst_seq_ptr_def, Abbr `tf`] >>
      irule ptr_inst_ok_lower_bound_transport >> simp[] >> qexists_tac `0` >>
      simp[Abbr `i`, ptr_inst_ok_mstore]) >>
@@ -203,7 +203,7 @@ Theorem extcall_tuple_slot_write:
           type_memory_size tv <> 0 /\ lo <= s.vs_alloca_next /\
           not_fresh_at sa dst /\ (!x. src = Var x ==> not_fresh_at sa x)))) ==>
   ?q Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK q,Gf,tf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK q,Gf,tf)) /\
     (!m. mem_agree_outside tf.t_mem q.vs_memory m ==> val_in_memory tv v (w2n b) m) /\
     typed_copy_state_frame sa (w2n b) (type_memory_size tv) s q /\
     (!x. not_fresh_at sa x ==> FLOOKUP Gf x = FLOOKUP G x /\

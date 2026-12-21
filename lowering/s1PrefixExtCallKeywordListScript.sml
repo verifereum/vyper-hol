@@ -151,7 +151,7 @@ Resume extcall_request_keywords_prefix_from_head[compose]:
   disch_then (qspec_then `PG` mp_tac) >>
   simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
   disch_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ headQ _` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ headQ _` >>
   qabbrev_tac `Q = (\H (res:value + exception) mid G tn t.
     stmt_state_rel H ctx func cenv cx mid t /\
     storage_well_formed_on cx mid (FST H) /\
@@ -162,18 +162,18 @@ Resume extcall_request_keywords_prefix_from_head[compose]:
     ghost_sites_placed ctx G t /\
     return_buf_frame d cenv sm t /\
     (!fn inst s. frag_reachable ctx func t fn inst s ==> dalloca_fmp_headroom inst s))` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     tops cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0) Q
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))` by
     (irule gas_outcome_full_post_path >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ headQ _` (irule_at Any) >>
+     qpat_assum `gas_outcome_full F _ _ _ _ _ _ headQ _` (irule_at Any) >>
      qunabbrev_tac `headQ` >> simp[Abbr `Q`] >> rpt gen_tac >> strip_tac >> simp[] >>
      `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
        metis_tac[body_inv_no_phi] >>
      drule gas_origin_ptr_path_dalloca_fmp_headroom >> simp[] >> metis_tac[]) >>
   rewrite_tac[eval_exprs_cons_action] >> irule gas_prefix_full_bind >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ Q _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ Q _` (irule_at Any) >>
   simp[storage_trace_frame_bind_all, evaluate_storage_trace_frame,
        storage_trace_frame_read_result, storage_trace_frame_return,
        requests_outcomes_frame_bind_all, evaluate_requests_outcomes_frame,

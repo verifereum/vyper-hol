@@ -9,7 +9,7 @@ Theorem for_array_round_prefix_prepend:
   push_scope_with_var id dtv v es = (INL (),eb) /\
   storage_trace_domain cx st0 eb.storage_trace /\
   (!H. valid_horizon cx st0 H eb.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+    gas_origin_ptr_path bool$F (DF H,lo,explicit,ctx,func,PG)
       (z,J,tz) [] (OK t,Gf,tnf)) /\
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0
     (finally (try (do eval_stmts cx loop_body; return F od)

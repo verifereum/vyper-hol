@@ -33,7 +33,7 @@ Theorem return_selected_none_nr_frag_full:
   IS_SOME (type_stmt env ret (Return NONE)) /\
   cx.sources = am.sources /\ cx.layouts = am.layouts /\
   cx.txn.target = tx.target ==>
-  stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cx lctx
+  stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cx lctx
     (\H v ee gt r. ?tv v' ee'. evaluate_type (type_env tops) ret = SOME tv /\
       safe_cast tv v = SOME v' /\
       unlock_if_nr (initial_evaluation_context am.sources am.layouts tx NONE)

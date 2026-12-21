@@ -33,7 +33,7 @@ Theorem grouped_keyword_decoder_reject:
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   cd_decode F s.vs_call_ctx.cc_calldata tv (w2n p) = NONE ==>
   ?z H u. z.vs_returndata = [] /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (Abort Revert_abort z,H,u)
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
@@ -63,7 +63,7 @@ Theorem grouped_keyword_pointer_wrap_reject:
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   (4w + abi_decode_load CALLDATALOAD (n2w (4+off):bytes32) s) <+ 4w ==>
   ?z H u. z.vs_returndata = [] /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (Abort Revert_abort z,H,u)
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
@@ -120,7 +120,7 @@ Theorem grouped_keyword_reject_singleton:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?z H u. z.vs_returndata = [] /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (Abort Revert_abort z,H,u)
 Proof
   strip_tac >> drule_all compile_init_kwargs_supplied_intervals >> strip_tac >>
@@ -344,7 +344,7 @@ Theorem grouped_supplied_keywords_reject:
     fresh_vars_wrt sa s /\ ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
     s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
     ?z H u. z.vs_returndata = [] /\
-      !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+      !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (Abort Revert_abort z,H,u)
 Proof
   Induct_on `tvs` >- simp[calldata_decode_args_def] >>
@@ -499,7 +499,7 @@ Theorem grouped_bad_supplied_origin:
         d + type_memory_bytes common.ec_env ty < dimword (:256)) ==>
     LIST_REL (supplied_keyword_owner common.ec_env env st t H u) (TAKE k vars) kw) ==>
   ?z H u. z.vs_returndata = [] /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (Abort Revert_abort z,H,u)
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
@@ -508,7 +508,7 @@ Proof
   rename1 `compile_external_groups (Var mid) groups prep = (jobs,cut)` >>
   rename1 `selected_registration_resources ctx fn site lo prep before` >>
   rename1 `selected_registration_frame s tn before tb` >>
-  rename1 `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  rename1 `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s,G,tn) [] (OK before,Gb,tb)` >>
   qpat_x_assum `groups = pre ++ _` SUBST_ALL_TAC >>
   drule_all compile_external_groups_selected_default_origin >>
@@ -516,7 +516,7 @@ Proof
   rename1 `compile_entry_point_kwargs common.ec_env vars (4+off) k _ init = ((),done)` >>
   rename1 `compile_entry_checks mincd common.ec_payable checks = ((),init)` >>
   rename1 `selected_registration_frame before tb hit th` >>
-  rename1 `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  rename1 `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (before,Gb,tb) [] (OK hit,Gh,th)` >>
   `hit.vs_call_ctx = s.vs_call_ctx` by fs[selected_registration_frame_def] >>
   mp_tac (Q.INST [`m` |-> `mincd`,`pay` |-> `common.ec_payable`,
@@ -526,7 +526,7 @@ Proof
   strip_tac >>
   rename1 `selected_registration_resources ctx fn site lo init at_init` >>
   rename1 `selected_registration_frame hit th at_init ti` >>
-  rename1 `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  rename1 `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (hit,Gh,th) [] (OK at_init,Gi,ti)` >>
   `at_init.vs_call_ctx = s.vs_call_ctx` by fs[selected_registration_frame_def] >>
   `LIST_REL (supplied_keyword_owner common.ec_env env init at_init Gi ti) (TAKE k vars) kw` by
@@ -547,23 +547,23 @@ Proof
   drule_all grouped_supplied_keywords_reject >>
   disch_then (qspec_then `PG` (qx_choosel_then [`z`,`Hz`,`uz`] strip_assume_tac)) >>
   qexistsl_tac [`z`,`Hz`,`uz`] >> asm_rewrite_tac[] >> rpt gen_tac >>
-  qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) _ _`
+  qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) _ _`
     (qspecl_then [`D`,`explicit`] assume_tac) >>
-  qpat_assum `!D explicit. gas_origin_ptr_path _ (before,Gb,tb) _ _`
+  qpat_assum `!D explicit. gas_origin_ptr_path F _ (before,Gb,tb) _ _`
     (qspecl_then [`D`,`explicit`] assume_tac) >>
-  qpat_assum `!D explicit. gas_origin_ptr_path _ (hit,Gh,th) _ _`
+  qpat_assum `!D explicit. gas_origin_ptr_path F _ (hit,Gh,th) _ _`
     (qspecl_then [`D`,`explicit`] assume_tac) >>
-  qpat_assum `!D explicit. gas_origin_ptr_path _ (at_init,Gi,ti) _ _`
+  qpat_assum `!D explicit. gas_origin_ptr_path F _ (at_init,Gi,ti) _ _`
     (qspecl_then [`D`,`explicit`] assume_tac) >>
-  qpat_assum `gas_origin_ptr_path _ (s,G,tn) _ _`
+  qpat_assum `gas_origin_ptr_path F _ (s,G,tn) _ _`
     (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
   disch_then (qspecl_then [`before`,`Gb`,`tb`,`[]`,`Abort Revert_abort z`,`Hz`,`uz`] mp_tac) >>
   simp[listTheory.APPEND_NIL] >> disch_then irule >>
-  qpat_assum `gas_origin_ptr_path _ (before,Gb,tb) _ _`
+  qpat_assum `gas_origin_ptr_path F _ (before,Gb,tb) _ _`
     (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
   disch_then (qspecl_then [`hit`,`Gh`,`th`,`[]`,`Abort Revert_abort z`,`Hz`,`uz`] mp_tac) >>
   simp[listTheory.APPEND_NIL] >> disch_then irule >>
-  qpat_assum `gas_origin_ptr_path _ (hit,Gh,th) _ _`
+  qpat_assum `gas_origin_ptr_path F _ (hit,Gh,th) _ _`
     (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
   disch_then (qspecl_then [`at_init`,`Gi`,`ti`,`[]`,`Abort Revert_abort z`,`Hz`,`uz`] mp_tac) >>
   simp[listTheory.APPEND_NIL]

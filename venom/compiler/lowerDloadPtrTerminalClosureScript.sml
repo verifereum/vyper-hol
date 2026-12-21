@@ -5,9 +5,9 @@ Ancestors
 
 Triviality frame_reachable_fmp_bound:
   !vs C stk PG G tn fn inst s.
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   (!stk PG G tn fn inst s.
-     frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+     frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
        vs C stk PG G tn fn inst s ==>
      w2n s.vs_initial_fmp <= w2n s.vs_fmp) ==>
   w2n s.vs_initial_fmp <= w2n s.vs_fmp
@@ -23,7 +23,7 @@ QED
    source's initial free memory pointer. *)
 Theorem dload_boundary_allocas_below_fmp:
   dload_boundary_core (dyn_floor C vs) lo fs V Ws PG PH G H tn un s t cs ds /\
-  frame_reachable vs C cs PG G tn f i s /\ ptr_discipline lo C vs /\
+  frame_reachable F vs C cs PG G tn f i s /\ ptr_discipline F lo C vs /\
   o1_ctx_shape C /\ ctx_has_dalloca C ==>
   allocas_below_fmp t
 Proof
@@ -84,7 +84,7 @@ QED
 Definition dload_terminal_mode_def:
   dload_terminal_mode lo P vs C ds H un g j t <=>
   ?cs PG G tn f s fs bb tb bs bt mid a b k.
-    frame_reachable vs C cs PG G tn f (EL k mid) s /\ j = EL k mid /\
+    frame_reachable F vs C cs PG G tn f (EL k mid) s /\ j = EL k mid /\
     MEM bb f.fn_blocks /\
     lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
     lookup_block t.vs_current_bb g.fn_blocks = SOME tb /\
@@ -118,7 +118,7 @@ Definition dload_terminal_mode_def:
 End
 
 Theorem dload_terminal_mode_safety:
-  o1_ctx_shape C /\ ptr_discipline lo C vs /\
+  o1_ctx_shape C /\ ptr_discipline F lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   dload_terminal_mode lo P vs C ds H un g j t ==>
   access_ok lo H g j t /\ taint_ok g un j t
@@ -135,9 +135,9 @@ Proof
 QED
 
 Theorem dload_actual_copy_terminal_mode:
-  o1_ctx_shape C /\ ptr_discipline lo C vs /\
+  o1_ctx_shape C /\ ptr_discipline F lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
-  frame_reachable vs C cs PG G tn f i s /\
+  frame_reachable F vs C cs PG G tn f i s /\
   dload_control_match q f g s t i [i] 0 /\ ir_supply_covers_fn q f /\
   ALL_DISTINCT (MAP (\bb. bb.bb_label) f.fn_blocks) /\
   ALL_DISTINCT (MAP (\bb. bb.bb_label) g.fn_blocks) /\
@@ -237,7 +237,7 @@ Theorem dload_terminal_assign_revert_clean:
   step_inst fuel Ct (EL k mid) t = OK t' /\ (EL k mid).inst_opcode = ASSIGN /\
   k + 1 < LENGTH mid /\ EVERY (\i. i.inst_opcode = ASSIGN) (FRONT mid) /\
   TAKE (LENGTH mid) (DROP a bb.bb_instructions) = mid /\ MEM bb f.fn_blocks /\
-  frame_reachable vs C cs PG G tn f i s /\ o1_ctx_shape C ==>
+  frame_reachable F vs C cs PG G tn f i s /\ o1_ctx_shape C ==>
   !n po no. (LAST mid).inst_operands = [po; no] ==>
     DISJOINT (range_bytes (memory_range_of_operands
       (resolve_block_assigns (REVERSE (FRONT (DROP (k+1) mid))) po)

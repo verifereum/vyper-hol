@@ -74,7 +74,7 @@ Theorem annassign_memory_full_empty_store_path[local]:
   s.vs_current_bb = b.cs_current_bb /\
   s.vs_inst_idx = LENGTH b.cs_current_insts ==>
   ?t Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     val_in_memory tyv (default_value tyv) (w2n w) t.vs_memory /\
     val_wf tyv (default_value tyv) /\ 32 <= type_memory_size tyv /\
@@ -156,7 +156,7 @@ Theorem annassign_memory_full_empty_post[local]:
   ?t Gf tf.
     lookup_var p t = SOME w /\
     FLOOKUP t.vs_allocas inst.inst_id = SOME (w2n w,sz) /\
-    (!DF. gas_origin_ptr_path (DF,lo,explicit,ctx,func,PG)
+    (!DF. gas_origin_ptr_path F (DF,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     ghost_sites_placed ctx Gf t /\
     !H. valid_horizon cx st0 H out.storage_trace ==>
@@ -294,7 +294,7 @@ Theorem annassign_memory_full_raw_rhs_from_entry:
     ghost_inv_at (DF H) lo d ce cx es Ga tna entry) /\
   ~entry.vs_halted /\ entry.vs_current_bb = a.cs_current_bb /\
   entry.vs_inst_idx = LENGTH a.cs_current_insts /\
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es /\
+  expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es /\
   FLOOKUP ce.ce_vars id = SOME (PtrVar (Var p) sz) /\
   lookup_scopes id es.scopes = NONE /\ not_fresh_at a p /\
   lookup_var p entry = SOME w /\ ptr_covers Ga tna p entry sz /\
@@ -309,7 +309,7 @@ Theorem annassign_memory_full_raw_rhs_from_entry:
     FLOOKUP entry.vs_allocas ad = SOME ent) /\
   alloca_frame old es sa s0 ce es entry /\
   ghost_kept_at lo old es sa G0 tn0 s0 Ga tna ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     ce.ce_modules cx st0 (eval_expr cx e) (es,entry,Ga,tna)
     (\H res mid G tn u. ?tv. res = INL tv /\
       vv_post H ctx func ce cx e es a b entry mid tv vv u /\
@@ -366,19 +366,19 @@ Proof
     (`stmt_state_rel (storage_trace_horizon es.storage_trace) ctx func ce cx es entry` by
        metis_tac[vyperStorageFootprintTheory.storage_trace_domain_def] >>
      drule bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp >> simp[]) >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_vv_sim_full_def] >>
   disch_then (qspecl_then [`st0`,`a`,`b`,`shadow_a`,`shadow_b`,
     `vv`,`entry`,`Ga`,`tna`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> disch_tac >>
   irule gas_outcome_full_mods_post_source >>
-  goal_assum (drule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`)) >>
+  goal_assum (drule_at (Pat `gas_outcome_full_mods F _ _ _ _ _ _ _ _`)) >>
   simp[] >> rpt gen_tac >> strip_tac >> gvs[] >>
   suspend "success"
 QED
 
 Resume annassign_memory_full_raw_rhs_from_entry[success]:
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` kall_tac >>
   `MAP FDOM ee.scopes = MAP FDOM es.scopes` by
     (qpat_assum `!tail. eval_expr _ _ _ = _` (qspec_then `[]` mp_tac) >>
      disch_then (mp_tac o MATCH_MP
@@ -465,7 +465,7 @@ Theorem annassign_memory_full_physical_rhs_from_entry[local]:
     storage_trace_domain cx st0 es.storage_trace /\
     gas_admissible (eval_stmt cx (AnnAssign id typ e)) (stmt_res_ok lctx) es /\
     expr_body_pre_mods mods ce cx env e es /\
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       ce cx (expr_type e) e es /\
     FLOOKUP ce.ce_vars id = SOME (PtrVar (Var p) sz) /\
     (!name. name <> id ==> FLOOKUP ce.ce_vars name = FLOOKUP old.ce_vars name) /\
@@ -498,7 +498,7 @@ Theorem annassign_memory_full_physical_rhs_from_entry[local]:
     (!x. not_fresh_at sa x ==> not_fresh_at a x /\ not_fresh_at b x) /\
     (!x cap. ce.ce_return_buf = SOME (PtrVar (Var x) cap) ==> not_fresh_at b x) /\
     (!x cap. ce.ce_return_pc = SOME (PtrVar (Var x) cap) ==> not_fresh_at b x) /\
-    gas_outcome_full_mods
+    gas_outcome_full_mods F
       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       ce.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx))
       (es,entry,Ga,tna)
@@ -620,7 +620,7 @@ Resume annassign_memory_full_physical_rhs_from_entry[split]:
     (`stmt_state_rel (storage_trace_horizon es.storage_trace) ctx func ce cx es entry` by
        metis_tac[vyperStorageFootprintTheory.storage_trace_domain_def] >>
      drule_then ACCEPT_TAC bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp) >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_vv_sim_full_def] >>
   disch_then (qspecl_then [`st0`,`a`,`sm`,`shadow_a`,`shadow_sm`,
     `vv`,`entry`,`Ga`,`tna`] mp_tac) >>
@@ -645,9 +645,9 @@ QED
 
 Resume annassign_memory_full_physical_rhs_from_entry[bind]:
   qpat_assum `ce.ce_modules = old.ce_modules` (fn th =>
-    qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _`
+    qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _`
       (assume_tac o REWRITE_RULE [th])) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   irule gas_outcome_full_mods_bind_all_path >> rpt conj_tac
   >~ [`storage_trace_frame (eval_expr _ _)`]
   >- simp[vyperStorageTraceTheory.evaluate_storage_trace_frame]
@@ -676,7 +676,7 @@ Resume annassign_memory_full_physical_rhs_from_entry[bind]:
   simp[Abbr `childQ`,NoAsms] >> strip_tac >>
   qpat_x_assum `res = INL tv` SUBST_ALL_TAC >>
   `~s.vs_halted` by
-    (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+    (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
        (drule_then (mp_tac o MATCH_MP fragGasOriginPtrExecTheory.gas_origin_ptr_path_exec)) >>
      simp[exit_result_def]) >>
   `eval_expr cx e (es with gas_obs := gas_explicit marks entry.vs_gas_readings) =
@@ -747,7 +747,7 @@ Resume annassign_memory_full_physical_rhs_from_entry[unwrap]:
   qexistsl_tac [`G'`,`mid`,`INL v`,`z`,`tn'`] >>
   conj_tac >- metis_tac[read_result_gas_obs] >>
   rpt strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (drule_then strip_assume_tac) >>
   qpat_assum `ghost_sites_placed ctx G1 s ==> ghost_sites_placed ctx G' z`
     (drule_then assume_tac) >>
@@ -773,7 +773,7 @@ Resume annassign_memory_full_physical_rhs_from_entry[unwrap]:
         REWRITE_RULE [ghost_kept_at_def]) >>
      asm_rewrite_tac[]) >>
   `~z.vs_halted` by
-    (qpat_assum `gas_origin_ptr_path _ (s,G1,tn1) [] (OK z,G',tn')`
+    (qpat_assum `gas_origin_ptr_path F _ (s,G1,tn1) [] (OK z,G',tn')`
        (mp_tac o MATCH_MP fragGasOriginPtrExecTheory.gas_origin_ptr_path_exec) >>
      simp[exit_result_def]) >>
   suspend "physical_post"
@@ -881,9 +881,9 @@ Theorem annassign_memory_full_execution:
   (!sa ce r ty. declare_local cenv id typ sa = (ce,r) ==>
     (contract_inv mods exps ctx ce cx /\
      module_body_inv mods ce.ce_module tops ce cx) /\ expr_body_pre_mods mods ce cx env e es /\
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es /\
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es) ==>
-  stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es /\
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es) ==>
+  stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cx lctx RetQ cenv
     (bodyPtrDefs$stmts_accesses cenv.ce_modules [AnnAssign id typ e]) (stmt_env cenv lctx ret_ty (AnnAssign id typ e))
     (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (AnnAssign id typ e)))
@@ -936,7 +936,7 @@ Proof
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi_mods] >>
   `!fn inst z. frag_reachable ctx func entry fn inst z ==> dalloca_fmp_headroom inst z` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK entry,Ga,tna)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (s0,G0,tn0) [] (OK entry,Ga,tna)`
        (qspec_then `ARB` (fn path =>
        qpat_assum `!bb. MEM bb func.fn_blocks ==> _` (fn phi =>
        qpat_assum `!fn inst z. frag_reachable ctx func s0 fn inst z ==> _` (fn safe =>
@@ -978,7 +978,7 @@ Resume annassign_memory_full_execution[empty]:
      qexistsl_tac [`env`, `typ`] >> simp[]) >>
   irule gasOutcomeFullZeroPrefixModsTheory.gas_outcome_full_mods_zero_prefix >>
   qexistsl_tac [`Ga`, `entry`, `tna`] >> simp[] >>
-  drule_at (Pat `expr_vv_sim_full _ _ _ _ _ _`)
+  drule_at (Pat `expr_vv_sim_full _ _ _ _ _ _ _`)
     annassign_memory_full_raw_rhs_from_entry >>
   disch_then (drule_at (Pat `alloca_frame _ _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `ghost_kept_at _ _ _ _ _ _ _ _ _`)) >>
@@ -997,9 +997,9 @@ Resume annassign_memory_full_execution[empty]:
      asm_rewrite_tac[] >> simp[arithmeticTheory.LESS_IMP_LESS_OR_EQ,dead_lo_ok_def])) >>
   disch_tac >>
   qpat_assum `cenv'.ce_modules = cenv.ce_modules` (fn eq =>
-    qpat_x_assum `gas_outcome_full_mods _ cenv'.ce_modules _ _ _ _ _ _`
+    qpat_x_assum `gas_outcome_full_mods F _ cenv'.ce_modules _ _ _ _ _ _`
       (assume_tac o PURE_REWRITE_RULE [eq])) >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   drule eval_annassign_action >> disch_then (qspecl_then [`id`,`e`] SUBST1_TAC) >>
   once_rewrite_tac[bind_assoc] >>
   irule gas_outcome_full_mods_bind_all >> BETA_TAC >> rpt conj_tac
@@ -1016,7 +1016,7 @@ Resume annassign_memory_full_execution[empty]:
   >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_error_result >> simp[]) >>
   qexists_tac `childQ` >> reverse conj_tac
   >- (irule gas_outcome_full_mods_post_mono >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` (irule_at Any) >>
       simp[Abbr `childR`] >> rpt gen_tac >> Cases_on `res` >>
       simp[exprSimDefsTheory.expr_exit_def,stmt_exit_ptr_def] >>
       Cases_on `y` >> Cases_on `r'` >>
@@ -1157,7 +1157,7 @@ Resume annassign_memory_full_execution[ordinary]:
     (mp_then Any mp_tac th)) >>
   disch_then (fn th => qpat_assum `ghost_kept_at lo cenv es sa G0 tn0 s0 Ga tna`
     (mp_then Any mp_tac th)) >>
-  disch_then (fn th => qpat_assum `expr_vv_sim_full _ _ _ _ _ _`
+  disch_then (fn th => qpat_assum `expr_vv_sim_full F _ _ _ _ _ _`
     (mp_then Any mp_tac th)) >>
   disch_then (fn th => qpat_assum `expr_body_pre_mods mods cenv' cx env e es`
     (mp_then Any mp_tac th)) >>
@@ -1165,9 +1165,9 @@ Resume annassign_memory_full_execution[ordinary]:
   (impl_tac >- (asm_rewrite_tac[] >> simp[])) >>
   strip_tac >>
   qpat_assum `cenv'.ce_modules = cenv.ce_modules` (fn eq =>
-    qpat_x_assum `gas_outcome_full_mods _ cenv'.ce_modules _ _ _ _ _ _`
+    qpat_x_assum `gas_outcome_full_mods F _ cenv'.ce_modules _ _ _ _ _ _`
       (assume_tac o PURE_REWRITE_RULE [eq])) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ rhs_post _` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ rhs_post _` >>
   irule gasOutcomeFullZeroPrefixModsTheory.gas_outcome_full_mods_zero_prefix >>
   qexistsl_tac [`Ga`,`entry`,`tna`] >> (conj_tac >- simp[]) >>
   qpat_assum `evaluate_type (get_tenv cx) typ = SOME tyv`
@@ -1186,7 +1186,7 @@ Resume annassign_memory_full_execution[ordinary]:
   >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_error_value >> simp[]) >>
   qexists_tac `rhs_post` >> reverse conj_tac
   >- (irule gas_outcome_full_mods_post_mono >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ rhs_post _` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ rhs_post _` (irule_at Any) >>
       simp[] >> rpt gen_tac >> Cases_on `res` >>
       simp[exprSimDefsTheory.expr_exit_def,stmt_exit_ptr_def] >>
       Cases_on `y` >> Cases_on `r'` >>
@@ -1343,7 +1343,7 @@ Resume annassign_memory_full_execution[ordinary]:
   `?u Gf tf.
     lookup_var p u = SOME w /\
     FLOOKUP u.vs_allocas (inst.inst_id) = SOME (w2n w,sz) /\
-    (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (t,G1,tn1) [] (OK u,Gf,tf)) /\
     !H. valid_horizon cx st0 H out.storage_trace ==>
       stmt_lands lctx sb (INL ()) u /\ ~u.vs_halted /\ ~block_is_terminated sb /\
@@ -1523,7 +1523,7 @@ Resume annassign_memory_full_execution[ordinary_pure]:
      qpat_assum `compile_assign_value cenv' (Var p) LocMemory op F _ _ _ _ b = ((),sb)`
        (mp_then Any mp_tac ghost_sites_placed_compile_assign_value) >>
      disch_then (fn th =>
-       qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK u,Gf,tf)`
+       qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] (OK u,Gf,tf)`
          (qspec_then `DF H` (mp_then Any mp_tac th))) >>
      disch_then (fn th => qpat_assum `contract_inv mods exps ctx cenv cx`
        (mp_then Any mp_tac th)) >>

@@ -7,7 +7,8 @@ Ancestors
   simplifyCfgFixupPrefixes simplifyCfgFixupStatic simplifyCfgFixupSemantics
   simplifyCfgStaticInterface simplifyCfgRestriction simplifyCfgLabelProps simplifyCfgDefs
   simplifyCfgStruct simplifyCfgControl simplifyCfgBypassEntry simplifyCfgBypassShape
-  simplifyCfgMergeSegment stateEquiv venomState
+  simplifyCfgMergeSegment o2ScfgDjumpMergeEntry o2ScfgDjumpBypassEntry
+  stateEquiv venomState
   cfgTransform analysisSimProofsBase venomWf venomExecProofs
   venomInst list rich_list arithmetic pair
 
@@ -122,8 +123,11 @@ Proof
   rpt strip_tac >> drule_all read_window_opcodes >> strip_tac >> simp[EL_MAP] >> metis_tac[]
 QED
 
-Theorem scfg_bypass_aligned_decode_read:
-  scfg_bypass_hyp fn a b fn' /\ scfg_bypass_aligned a b s t /\
+Theorem scfg_bypass_aligned_decode_read_core:
+  lookup_block a.bb_label fn.fn_blocks = SOME a /\
+  lookup_block b.bb_label fn.fn_blocks = SOME b /\
+  can_bypass_jump fn a b /\ do_merge_jump fn a b lm = SOME (fn',lm') /\
+  scfg_bypass_aligned a b s t /\
   decode_read_at fn inst s ==>
   decode_read_at fn'
     (scfg_bypass_image a.bb_label b.bb_label (HD (bb_succs b)) s.vs_current_bb inst) t
@@ -140,7 +144,8 @@ Proof
     metis_tac[markerTheory.Abbrev_def, read_window_opcode, scfg_bypass_image_ordinary] >>
   `image inst = inst` by metis_tac[decode_read_at_opcode, MEM] >>
   `lookup_block t.vs_current_bb fn'.fn_blocks = SOME (scfg_bypass_block a b bb)` by
-    (drule scfg_bypass_lookup_eq >> disch_then (qspec_then `t.vs_current_bb` mp_tac) >> gvs[]) >>
+    (drule_all scfg_djmp_bypass_lookup >>
+     disch_then (qspec_then `t.vs_current_bb` mp_tac) >> gvs[]) >>
   `(scfg_bypass_block a b bb).bb_instructions = MAP image bb.bb_instructions` by
     (simp[Abbr `image`, scfg_bypass_block_def] >>
      CONV_TAC (DEPTH_CONV ETA_CONV) >> simp[]) >>
@@ -158,6 +163,15 @@ Proof
   simp[] >> rpt strip_tac >>
   `t.vs_inst_idx <= j + t.vs_inst_idx /\ j + t.vs_inst_idx <= m` by decide_tac >>
   metis_tac[]
+QED
+
+Theorem scfg_bypass_aligned_decode_read:
+  scfg_bypass_hyp fn a b fn' /\ scfg_bypass_aligned a b s t /\
+  decode_read_at fn inst s ==>
+  decode_read_at fn'
+    (scfg_bypass_image a.bb_label b.bb_label (HD (bb_succs b)) s.vs_current_bb inst) t
+Proof
+  simp[scfg_bypass_hyp_def] >> metis_tac[scfg_bypass_aligned_decode_read_core]
 QED
 
 Theorem scfg_fix_all_phis_decode_read:
@@ -202,16 +216,20 @@ Proof
   drule_all merge_left_window >> disch_then (qspec_then `b` ACCEPT_TAC)
 QED
 
-Theorem scfg_chain_segment_decode_read:
-  scfg_chain_hyp fn a b /\ scfg_chain_segment a b s t /\
+Theorem scfg_chain_segment_decode_read_core:
+  wf_function fn /\ can_merge_blocks fn a b /\
+  lookup_block a.bb_label fn.fn_blocks = SOME a /\
+  lookup_block b.bb_label fn.fn_blocks = SOME b /\
+  scfg_chain_segment a b s t /\
   decode_read_at fn inst s ==>
   decode_read_at (scfg_chain fn a b) inst t
 Proof
   strip_tac >> drule decodeStopReachTheory.decode_read_at_abort_prefix >>
   simp[in_decode_abort_prefix_def] >> strip_tac >>
   `bb.bb_label = s.vs_current_bb` by metis_tac[lookup_block_member_label] >>
-  `a.bb_label <> b.bb_label /\ wf_function fn` by
-    metis_tac[scfg_chain_hyp_def, can_merge_blocks_distinct, scfg_chain_old_wf] >>
+  `a.bb_label <> b.bb_label` by metis_tac[can_merge_blocks_distinct] >>
+  `b.bb_instructions <> []` by
+    metis_tac[lookup_block_MEM,wf_function_bb_well_formed,bb_well_formed_def] >>
   `scfg_payload s t` by fs[scfg_chain_segment_def] >>
   qabbrev_tac `dst = if s.vs_current_bb = b.bb_label then a else bb` >>
   qabbrev_tac `off = if s.vs_current_bb = b.bb_label
@@ -219,8 +237,8 @@ Proof
   `lookup_block t.vs_current_bb (scfg_chain fn a b).fn_blocks =
        SOME (scfg_chain_block a b dst) /\
     t.vs_inst_idx = off + s.vs_inst_idx` by
-    (drule scfg_chain_lookup_eq >> strip_tac >>
-     gvs[scfg_chain_segment_def, scfg_chain_hyp_def, Abbr `dst`, Abbr `off`]) >>
+    (simp[scfg_djmp_chain_lookup] >>
+     gvs[scfg_chain_segment_def, Abbr `dst`, Abbr `off`]) >>
   irule decode_read_at_transport_same_window >>
   qexistsl_tac [`bb`, `scfg_chain_block a b dst`, `fn`, `{}:string set`, `s`] >>
   simp[scfg_payload_execution_equiv] >> gen_tac >> strip_tac >>
@@ -229,8 +247,8 @@ Proof
   `read_window_anchored merged (off + s.vs_inst_idx) (off + m) /\
    !i. s.vs_inst_idx <= i /\ i <= m ==> EL (off + i) merged = EL i bb.bb_instructions` by
     (irule scfg_chain_body_window >> simp[] >> qexistsl_tac [`a`, `b`] >>
-     `bb_well_formed a` by metis_tac[lookup_block_MEM, wf_function_bb_well_formed, scfg_chain_hyp_def] >>
-     fs[scfg_chain_hyp_def, Abbr `dst`, Abbr `off`, Abbr `merged`] >>
+     `bb_well_formed a` by metis_tac[lookup_block_MEM, wf_function_bb_well_formed] >>
+     fs[Abbr `dst`, Abbr `off`, Abbr `merged`] >>
      rpt IF_CASES_TAC >> gvs[]) >>
   `!i. ^(window_op ``i.inst_opcode``) ==> scfg_phi_image a b dst.bb_label i = i` by
     metis_tac[read_window_opcode, scfg_phi_image_nonphi] >>
@@ -256,4 +274,12 @@ Proof
     j + (off + s.vs_inst_idx) = off + (s.vs_inst_idx + j) /\
     j + s.vs_inst_idx = s.vs_inst_idx + j` by decide_tac >>
   metis_tac[]
+QED
+
+Theorem scfg_chain_segment_decode_read:
+  scfg_chain_hyp fn a b /\ scfg_chain_segment a b s t /\
+  decode_read_at fn inst s ==>
+  decode_read_at (scfg_chain fn a b) inst t
+Proof
+  metis_tac[scfg_chain_segment_decode_read_core,scfg_chain_hyp_def,scfg_chain_old_wf]
 QED

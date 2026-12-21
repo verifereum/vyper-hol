@@ -18,7 +18,7 @@ Ancestors
 Libs wordsLib
 
 Theorem inl_reach_source_shape:
-  inliner_shape_ok C /\ frame_reachable vs C stk PG G tn fn i s ==>
+  inliner_shape_ok C /\ frame_reachable F vs C stk PG G tn fn i s ==>
   MEM fn (reachable_ctx C).ctx_functions /\ MEM i (fn_insts fn) /\
   o1_fn_shape (reachable_ctx C) fn /\ wf_function fn /\ fn_inst_wf fn /\
   fn_defs_reach_uses fn /\ fn_phis_cover_preds fn /\ opaque_use_ok fn /\
@@ -37,7 +37,7 @@ QED
 
 Theorem inl_reach_source_cursor:
   inliner_shape_ok C /\ o1_run_state_ok vs /\
-  frame_reachable vs C stk PG G tn fn i s ==>
+  frame_reachable F vs C stk PG G tn fn i s ==>
   i.inst_opcode <> PHI /\
   !v. MEM (Var v) i.inst_operands ==> IS_SOME (lookup_var v s)
 Proof
@@ -56,7 +56,7 @@ QED
 
 Theorem inl_reach_nonphi_source:
   inliner_shape_ok C /\ o1_run_state_ok vs /\
-  frame_reachable vs C stk PG G tn fn i s ==>
+  frame_reachable F vs C stk PG G tn fn i s ==>
   label_positions_ok i /\ opaque_use_ok fn /\ wf_function fn /\ inst_wf i /\
   !v. MEM (Var v) i.inst_operands ==> IS_SOME (lookup_var v s)
 Proof
@@ -764,7 +764,7 @@ Theorem inl_reach_projected_decode_cut:
   inl_reach_frame_ghost sites dyn f t.rc_prov t.rc_taint.t_var /\
   inl_reach_zero_offsets f t.rc_prov t.rc_state /\
   inl_decode_paired_room f t.rc_prov /\
-  vs.vs_allocas = FEMPTY /\ ptr_discipline lo C vs /\
+  vs.vs_allocas = FEMPTY /\ ptr_discipline F lo C vs /\
   wf_function fn /\ fn_inst_wf fn /\ cut_safe_decode_stop G tn fn s /\
   (!v. v IN discarded owner ==> ~retpc_var fn v) /\
   (!bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>

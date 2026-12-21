@@ -15,7 +15,7 @@ Proof
   rpt strip_tac >> simp[subst_operands_map_def] >> rw[]
 QED
 
-Triviality pin_phi_prefix:
+Theorem pin_phi_prefix:
   !xs s. EVERY (\i. i.inst_opcode <> PHI) (DROP (phi_prefix_length xs) xs) ==>
     phi_prefix_length (FLAT (MAP (assign_elim_inst pv m) xs)) = phi_prefix_length xs /\
     DROP (phi_prefix_length xs) (FLAT (MAP (assign_elim_inst pv m) xs)) =
@@ -50,7 +50,7 @@ Proof
   metis_tac[HD_DROP, HD]
 QED
 
-Triviality assign_elim_pin_lookup:
+Theorem assign_elim_pin_lookup:
   lookup_block l (assign_elim_function fn).fn_blocks =
   OPTION_MAP (\bb. bb with bb_instructions :=
     FLAT (MAP (assign_elim_inst (phi_used_vars fn) (assign_elim_copies fn)) bb.bb_instructions))

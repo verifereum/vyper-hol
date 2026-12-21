@@ -140,7 +140,7 @@ Theorem signed_select_uniform_checks:
   run_inst_seq [mk_inst k MLOAD [Var dp] [data];
     mk_inst l ISZERO [Var len] [empty]; mk_inst m ISZERO [Var empty] [nonempty];
     mk_inst r MUL [Var data;Var nonempty] [selected]] s = OK t ==>
-  !q. inst_seq_ptr D 0 ctx fn PG G tn
+  !q. inst_seq_ptr F D 0 ctx fn PG G tn
     [mk_inst k MLOAD [Var dp] [data];
      mk_inst l ISZERO [Var len] [empty]; mk_inst m ISZERO [Var empty] [nonempty];
      mk_inst r MUL [Var data;Var nonempty] [selected]] (s with vs_inst_idx := q)
@@ -201,7 +201,7 @@ Theorem signed_select_fixed_frame:
     mk_inst l ISZERO [Var len] [empty]; mk_inst m ISZERO [Var empty] [nonempty];
     mk_inst r MUL [Var data;Var nonempty] [selected]] s = OK t ==>
   ?H th.
-    (!q. inst_seq_ptr D 0 ctx fn PG G tn
+    (!q. inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst k MLOAD [Var dp] [data];
        mk_inst l ISZERO [Var len] [empty]; mk_inst m ISZERO [Var empty] [nonempty];
        mk_inst r MUL [Var data;Var nonempty] [selected]] (s with vs_inst_idx := q) H th) /\
@@ -319,7 +319,7 @@ Theorem signed_normalize_uniform_checks:
   step_inst_base (mk_inst j SUB [Lit 32w;Var len] [sub]) s = OK u /\
   step_inst_base (mk_inst k MUL [Var sub;Lit 8w] [bits]) u = OK v /\
   step_inst_base (mk_inst l SAR [Var bits;Var data] [dst]) v = OK t ==>
-  !q. inst_seq_ptr D 0 ctx fn PG G tn
+  !q. inst_seq_ptr F D 0 ctx fn PG G tn
     [mk_inst j SUB [Lit 32w;Var len] [sub];
      mk_inst k MUL [Var sub;Lit 8w] [bits];
      mk_inst l SAR [Var bits;Var data] [dst]] (s with vs_inst_idx := q)
@@ -411,7 +411,7 @@ Theorem signed_normalize_fixed_frame:
     mk_inst k MUL [Var sub;Lit 8w] [bits];
     mk_inst l SAR [Var bits;Var data] [dst]] s = OK t ==>
   ?H th.
-    (!q. inst_seq_ptr D 0 ctx fn PG G tn
+    (!q. inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst j SUB [Lit 32w;Var len] [sub];
        mk_inst k MUL [Var sub;Lit 8w] [bits];
        mk_inst l SAR [Var bits;Var data] [dst]] (s with vs_inst_idx := q) H th) /\

@@ -34,7 +34,7 @@ Theorem structlit_bytes_store_origin_ptr_path:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?u G2 tn2.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G2,tn2)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G2,tn2)) /\
     val_in_memory dtv v (w2n dw) u.vs_memory /\
     typed_copy_state_frame sa (w2n dw) (type_memory_size dtv) s u /\
     ~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\
@@ -112,7 +112,7 @@ QED
 Resume structlit_bytes_store_origin_ptr_path[path]:
   markerLib.RESUME_TAC >>
   `?Gf tnf sf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (sf with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)),Gf,tnf)) /\
     run_inst_seq (emitted_insts sa sb) s = OK sf /\
     tnf.t_imm = tn.t_imm /\ tnf.t_stor = tn.t_stor /\ tnf.t_trans = tn.t_trans /\
@@ -120,7 +120,8 @@ Resume structlit_bytes_store_origin_ptr_path[path]:
       {w2n dw+i | i < 32 + 32 * word_size len /\ w2n sw+i IN tn.t_mem} /\
     (!p. not_fresh_at sa p ==> FLOOKUP Gf p = FLOOKUP G p /\
        op_taint tnf (Var p) = op_taint tn (Var p))` by
-    (mp_tac (Q.SPECL [`lo`, `explicit`, `ctx`, `func`, `PG`] compile_store_bytestring_origin_ptr_path) >>
+    (mp_tac (Q.SPECL [`lo`, `explicit`, `ctx`, `func`, `PG`]
+        (Q.INST [`retaint` |-> `F`] compile_store_bytestring_origin_ptr_path)) >>
      simp[GSYM vfmConstantsTheory.word_size_def] >>
      disch_then (qspecl_then [`sa`, `sb`, `xs`, `xd`, `G`, `tn`, `s`, `sw`, `dw`, `len`, `bb`] mp_tac) >>
      simp[] >>
@@ -164,7 +165,7 @@ QED
 Finalise structlit_bytes_store_origin_ptr_path
 
 Theorem structlit_bytes_store_full_suffix:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 source
     (es,s,G,tn) Q R /\
   (!res ee G1 tn1 t.
     storage_trace_domain cx st0 ee.storage_trace /\
@@ -209,7 +210,7 @@ Theorem structlit_bytes_store_full_suffix:
         (!p. not_fresh_at sa p ==>
            FLOOKUP G2 p = FLOOKUP G1 p /\ op_taint tn2 (Var p) = op_taint tn1 (Var p)) ==>
         !H. valid_horizon cx st0 H ee.storage_trace ==> Q' H res ee G2 tn2 u)) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 source
     (es,s,G,tn) Q' R
 Proof
   strip_tac >> irule gas_outcome_full_zero_suffix >>

@@ -30,7 +30,7 @@ Theorem bool_chain_list_sequence_prefix:
     gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0 (next acc) (es,s,G,tn)) /\
   (!e todo acc es s G tn. Ready (e::todo) acc es s G tn ==>
     ?Q R.
-      gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+      gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
         (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn) Q R /\
       (!H res ee gt r. R H res ee gt r ==> ISR res) /\
       gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0
@@ -41,7 +41,7 @@ Theorem bool_chain_list_sequence_prefix:
           (INL v,mid with gas_obs := tail)) /\
         storage_trace_domain cx st0 mid.storage_trace /\
         (!H. valid_horizon cx st0 H mid.storage_trace ==>
-          gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+          gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
             (s,G,tn) marks (OK t,G1,tn1) /\ Q H (INL v) mid G1 tn1 t) ==>
         Ready todo (acc ++ [v]) mid t G1 tn1)) ==>
   !todo acc es s G tn. Ready todo acc es s G tn ==>

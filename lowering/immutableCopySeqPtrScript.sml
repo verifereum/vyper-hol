@@ -10,12 +10,12 @@ Ancestors
 Theorem copy_runtime_uniform_compose:
   copy_runtime_frame sa s sm t /\ copy_runtime_frame sm t sb u /\
   EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa sm) /\
-  (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sm)
+  (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sm)
     (s with vs_inst_idx := k) G1 tn1) /\
-  (!k. inst_seq_ptr D 0 ctx fn PG G1 tn1 (emitted_insts sm sb)
+  (!k. inst_seq_ptr F D 0 ctx fn PG G1 tn1 (emitted_insts sm sb)
     (t with vs_inst_idx := k) G2 tn2) ==>
   copy_runtime_frame sa s sb u /\
-  (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+  (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
     (s with vs_inst_idx := k) G2 tn2)
 Proof
   strip_tac >> conj_tac >- metis_tac[copy_runtime_frame_trans] >>
@@ -60,7 +60,7 @@ Theorem immutable_offset_load_checked:
     copy_runtime_frame sa s sb t /\ copy_old_operand sb r /\
     eval_operand r t = SOME (immutable_copy_read ctor (a + n2w off) s) /\
     t.vs_memory = s.vs_memory /\
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) Gf tf) /\
     op_prov Gf r = NONE /\
     op_taint tf r =
@@ -121,7 +121,7 @@ Theorem immutable_offset_store_checked:
   ?t Gf tf.
     copy_runtime_frame sa s sb t /\
     t.vs_memory = (mstore (w2n (b + n2w off)) value s).vs_memory /\
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) Gf tf) /\
     tf.t_mem =
       (tn.t_mem DIFF {i | w2n (b + n2w off) <= i /\
@@ -217,7 +217,7 @@ Theorem immutable_copy_one_checked:
   ?t Gf tf.
     copy_runtime_frame sa s sb t /\
     t.vs_memory = (immutable_word_transfer F ctor a b off s).vs_memory /\
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) Gf tf) /\
     tf.t_mem =
       (tn.t_mem DIFF {i | w2n (b + n2w off) <= i /\
@@ -327,17 +327,17 @@ Resume immutable_copy_one_checked[compose]:
   `EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts s2 s3)` by
     metis_tac[immutable_load_nonterminators] >>
   `copy_runtime_frame s2 t2 sb written /\
-    !k. inst_seq_ptr D 0 ctx fn PG G2 tn2 (emitted_insts s2 sb)
+    !k. inst_seq_ptr F D 0 ctx fn PG G2 tn2 (emitted_insts s2 sb)
       (t2 with vs_inst_idx := k) G3 tainted` by
     (irule copy_runtime_uniform_compose >>
      qexistsl_tac [`G3`,`s3`,`t3`,`tn3`] >> simp[]) >>
   `copy_runtime_frame s1 t1 sb written /\
-    !k. inst_seq_ptr D 0 ctx fn PG G1 tn1 (emitted_insts s1 sb)
+    !k. inst_seq_ptr F D 0 ctx fn PG G1 tn1 (emitted_insts s1 sb)
       (t1 with vs_inst_idx := k) G3 tainted` by
     (irule copy_runtime_uniform_compose >>
      qexistsl_tac [`G2`,`s2`,`t2`,`tn2`] >> simp[]) >>
   `copy_runtime_frame sa s sb written /\
-    !k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+    !k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) G3 tainted` by
     (irule copy_runtime_uniform_compose >>
      qexistsl_tac [`G1`,`s1`,`t1`,`tn1`] >> simp[]) >>

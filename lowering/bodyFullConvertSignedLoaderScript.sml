@@ -23,7 +23,7 @@ Theorem signed_loader_uniform_frame_raw:
     mk_inst v MUL [Var sub;Lit 8w] [bits];
     mk_inst w SAR [Var bits;Var selected] [dst]] s = OK t ==>
   ?HG th.
-    (!D q. inst_seq_ptr D 0 ctx fn PG G tn
+    (!D q. inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst i MLOAD [Var src] [len];
        mk_inst j ADD [Var src;Lit 32w] [dp];
        mk_inst k MLOAD [Var dp] [data];
@@ -67,7 +67,7 @@ Proof
     (fs[] >> rpt strip_tac >>
      qpat_x_assum `!x. _ ==> x NOTIN tn.t_mem` irule >> decide_tac) >>
   `?G1 tn1.
-     (!D q. inst_seq_ptr D 0 ctx fn PG G tn
+     (!D q. inst_seq_ptr F D 0 ctx fn PG G tn
        [mk_inst i MLOAD [Var src] [len]; mk_inst j ADD [Var src;Lit 32w] [dp]]
        (s with vs_inst_idx := q) G1 tn1) /\
      lookup_var len s1 = SOME (mload (w2n a) s) /\
@@ -92,7 +92,7 @@ Proof
    lookup_var len s1 = SOME (n2w n)` by
     (rpt conj_tac >- (first_x_assum irule >> decide_tac) >> fs[]) >>
   `?G2 tn2.
-    (!D q. inst_seq_ptr D 0 ctx fn PG G1 tn1
+    (!D q. inst_seq_ptr F D 0 ctx fn PG G1 tn1
       [mk_inst k MLOAD [Var dp] [data];
        mk_inst l ISZERO [Var len] [empty]; mk_inst m ISZERO [Var empty] [nonempty];
        mk_inst r MUL [Var data;Var nonempty] [selected]] (s1 with vs_inst_idx := q) G2 tn2) /\
@@ -130,7 +130,7 @@ Proof
    (!z. z IN op_taint tn2 (Var selected) ==> n <= z /\ z < 32)` by
     (fs[op_prov_def] >> Cases_on `n = 0` >> gvs[]) >>
   `?HG th.
-    (!D q. inst_seq_ptr D 0 ctx fn PG G2 tn2
+    (!D q. inst_seq_ptr F D 0 ctx fn PG G2 tn2
       [mk_inst u SUB [Lit 32w;Var len] [sub];
        mk_inst v MUL [Var sub;Lit 8w] [bits];
        mk_inst w SAR [Var bits;Var selected] [dst]] (s2 with vs_inst_idx := q) HG th) /\
@@ -149,7 +149,7 @@ Proof
        (qpat_assum `allocas_below_fmp s2 <=> allocas_below_fmp s`
           (fn th => PURE_REWRITE_TAC [th]) >> first_assum ACCEPT_TAC) >>
      irule signed_normalize_fixed_frame >> simp[] >> metis_tac[]) >>
-  `!D q. inst_seq_ptr D 0 ctx fn PG G1 tn1
+  `!D q. inst_seq_ptr F D 0 ctx fn PG G1 tn1
     [mk_inst k MLOAD [Var dp] [data];
      mk_inst l ISZERO [Var len] [empty]; mk_inst m ISZERO [Var empty] [nonempty];
      mk_inst r MUL [Var data;Var nonempty] [selected];
@@ -195,7 +195,7 @@ Theorem convert_signed_loader_uniform:
       eval_operand p t = SOME w) /\
     (!p. not_fresh_at sa p ==> lookup_var p t = lookup_var p s /\
       FLOOKUP HG p = FLOOKUP G p /\ op_taint th (Var p) = op_taint tn (Var p)) /\
-    (!D. gas_path_ptr D 0 ctx fn PG G tn s 0 HG th
+    (!D. gas_path_ptr F D 0 ctx fn PG G tn s 0 HG th
       (OK (t with vs_inst_idx := s.vs_inst_idx+9)))
 Proof
   strip_tac >>
@@ -253,7 +253,7 @@ Proof
     (Q.INST [`lo` |-> `0`] run_inst_seq_gas_path_ptr)) >>
   simp[is_terminator_def] >>
   disch_then irule >>
-  qpat_x_assum `!D q. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `!D q. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
     (qspecl_then [`D`,`s.vs_inst_idx`] mp_tac) >> simp[]
 QED
 

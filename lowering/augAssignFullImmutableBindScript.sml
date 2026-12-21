@@ -5,7 +5,7 @@ Ancestors gasOutcomeFullBindMods gasOutcomeFull gasExemptCertMods
   vyperInterpreter bodyImmutableAugAssignExec list
 
 Theorem augassign_immutable_target_bind_mods:
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (eval_target_place cx target) (es,s,G,tn)
     P (\H res ee gt r. ?exc. res = INR exc /\ R H (INR exc) ee gt r) /\
   (!marks res mid G1 tn1 t.
@@ -15,7 +15,7 @@ Theorem augassign_immutable_target_bind_mods:
      storage_trace_domain cx st0 mid.storage_trace /\
      (!H. valid_horizon cx st0 H mid.storage_trace ==> P H res mid G1 tn1 t) ==>
      (?p. res = INL p /\
-       gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+       gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
          (bind (read_place cx p) (\cur.
            bind (place_type_value cx p) (\ptv.
              bind (bind (eval_expr cx e) (read_result cx)) (\rhs.
@@ -23,7 +23,7 @@ Theorem augassign_immutable_target_bind_mods:
          (mid,t,G1,tn1) Q R) \/
      (?exc. res = INR exc /\
        !H. valid_horizon cx st0 H mid.storage_trace ==> Q H (INR exc) mid G1 tn1 t)) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (bind (eval_target_place cx target) (\p.
       bind (read_place cx p) (\cur.
         bind (place_type_value cx p) (\ptv.
@@ -46,7 +46,7 @@ Proof
   qexists_tac `P` >> conj_tac >> first_assum ACCEPT_TAC
 QED
 Theorem augassign_immutable_rhs_bind_mods:
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
     P (\H res ee gt r. ?exc. res = INR exc /\ R H (INR exc) ee gt r) /\
   (!marks res mid G1 tn1 t.
@@ -56,12 +56,12 @@ Theorem augassign_immutable_rhs_bind_mods:
      storage_trace_domain cx st0 mid.storage_trace /\
      (!H. valid_horizon cx st0 H mid.storage_trace ==> P H res mid G1 tn1 t) ==>
      (?rhs. res = INL rhs /\
-       gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+       gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
          (bind (lift_sum (evaluate_binop bound ptv bop cur rhs)) (write_place cx p))
          (mid,t,G1,tn1) Q R) \/
      (?exc. res = INR exc /\
        !H. valid_horizon cx st0 H mid.storage_trace ==> Q H (INR exc) mid G1 tn1 t)) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (bind (bind (eval_expr cx e) (read_result cx)) (\rhs.
         bind (lift_sum (evaluate_binop bound ptv bop cur rhs)) (write_place cx p)))
     (es,s,G,tn) Q R

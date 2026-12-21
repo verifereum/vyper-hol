@@ -99,7 +99,7 @@ QED
 Theorem fmp_stretch_context_entry_inv:
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
   runner = FST (fresh_ir_var sp) /\
-  fmp_stretch_root D X X' vs' fmp eom /\
+  fmp_stretch_root D X X' vs' fmp eom gs /\
   fmp_stretch_entry D X (fmp_src_root vs' fmp gs) vs' fmp eom
     FEMPTY fmp0 [] PG G tn p NONE g g' ei s t /\
   lookup_function g.fn_name X.ctx_functions = SOME g /\
@@ -107,7 +107,7 @@ Theorem fmp_stretch_context_entry_inv:
   fn_pass_step rpolicy (CFP_Simple VP_FmpLowering) observed sp g out /\
   out.fpo_function = g' /\
   fmp_lowering_view X' g observed /\
-  fmp_stretch_callees X X' vs' fmp eom g /\
+  fmp_stretch_callees Del X X' vs' fmp eom g /\
   fn_is_context_entry X g /\
   fmp_stage_lowered infos observed.cu_context runner g g' ==>
   ?n t0 lo0 fl0 lbl bb'.
@@ -163,14 +163,14 @@ QED
 
 Theorem frame_reachable_no_phi:
   EVERY wf_function X.ctx_functions /\
-  frame_reachable vr X stk PG G tn g i s /\ active_inst g i s ==>
+  frame_reachable F vr X stk PG G tn g i s /\ active_inst g i s ==>
   i.inst_opcode <> PHI
 Proof
   metis_tac[frame_reachable_raw, raw_reachable_no_phi]
 QED
 
 Theorem fmp_context_phase_suc:
-  fmp_stretch_root D X X' vs' fmp eom /\ MEM g X.ctx_functions /\
+  fmp_stretch_root D X X' vs' fmp eom gr /\ MEM g X.ctx_functions /\
   fn_is_context_entry X g /\
   fmp_stage_lowered infos ctx runner g g' /\ active_inst g i s /\
   i.inst_opcode <> PHI ==>
@@ -193,7 +193,7 @@ Proof
 QED
 
 Theorem fmp_stretch_frame_inv_ordinary:
-  fmp_stretch_root D X X' vs' fmp eom /\ MEM g X.ctx_functions /\
+  fmp_stretch_root D X X' vs' fmp eom gr /\ MEM g X.ctx_functions /\
   fmp_stage_lowered infos ctx runner g g' /\ active_inst g i s /\
   ~is_terminator i.inst_opcode /\
   ~MEM i.inst_opcode [INVOKE; DALLOCA; SETFMP] /\
@@ -252,7 +252,7 @@ Proof
 QED
 
 Theorem fmp_stretch_frame_inv_invoke:
-  fmp_stretch_root D X X' vs' fmp eom /\ MEM g X.ctx_functions /\
+  fmp_stretch_root D X X' vs' fmp eom gr /\ MEM g X.ctx_functions /\
   fmp_stage_lowered infos ctx runner g g' /\ active_inst g i s /\
   i.inst_opcode = INVOKE /\
   fmp_stretch_res D X vr eom sm fl callee_stk callee r r' /\
@@ -368,7 +368,7 @@ Proof
 QED
 
 Theorem fmp_stretch_frame_inv_source_restore_cut:
-  fmp_stretch_root D X X' vs' fmp eom /\ MEM g X.ctx_functions /\
+  fmp_stretch_root D X X' vs' fmp eom gr /\ MEM g X.ctx_functions /\
   fmp_stage_lowered infos ctx runner g g' /\ active_inst g i s /\
   i.inst_opcode = SETFMP /\ step_inst k X i s = OK u /\
   fmp_stretch_frame_inv infos ctx runner seed X g g' fmp0 raw0 eom
@@ -389,10 +389,13 @@ QED
 
 Theorem fmp_stretch_frame_inv_source_restore:
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  fmp_stretch_root D X X' vs' fmp eom /\
+  fmp_stretch_root D X X' vs' fmp eom gf /\
   (!gs. ?stk_gs. stack_gas_variant stk stk_gs /\
-    frame_reachable (fmp_src_root vs' fmp (p ++ gs)) X stk_gs PG G tn
+    frame_reachable F (fmp_src_root vs' fmp (p ++ gs)) X stk_gs PG G tn
       g i (s with vs_gas_readings := gs)) /\
+  (?stk1. stack_gas_variant stk stk1 /\
+     frame_reachable F (fmp_src_root vs' fmp gf) X stk1 PG G tn
+       g i (s with vs_gas_readings := zs0)) /\
   source_frame_sites raw0 stk PG G g s /\
   active_inst g i s /\ i.inst_opcode = SETFMP /\ step_inst k X i s = OK u /\
   fmp_focus_rel_at infos ctx runner seed D sm fmp0 raw0 eom
@@ -410,7 +413,7 @@ Theorem fmp_stretch_frame_inv_source_restore:
       sm1 stk fl elo lo (u with vs_inst_idx := SUC s.vs_inst_idx) /\
     DRESTRICT sm1 {key | FST key < fmp_frame_base raw0 stk} = sm_entry
 Proof
-  strip_tac >>
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   qpat_assum `!gs. ?stk_gs. _`
     (qspec_then `s.vs_gas_readings` strip_assume_tac) >>
   fs[] >>
@@ -422,9 +425,8 @@ Proof
     simp[is_terminator_def] >>
   `source_frame_sites (w2n fmp) stk PG (step_prov PG G i u) g
     (u with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (irule fmp_stretch_source_next_sites >> gvs[] >> conj_tac
-     >~ [`fmp_stage_lowered`] >- (qexistsl_tac [`ctx`, `g'`, `infos`, `runner`] >> simp[]) >>
-     qexistsl_tac [`D`, `X`, `X'`, `eom`, `k`, `p`, `tn`, `vs'`] >> simp[]) >>
+    (mp_tac (Q.INST [`fn` |-> `g`, `fn'` |-> `g'`, `fuel` |-> `k`] fmp_stretch_source_next_sites) >>
+     simp[] >> metis_tac[]) >>
   `fmp_frame_base raw0 stk <= w2n u.vs_fmp` by fs[source_frame_sites_def] >>
   fs[fmp_focus_rel_at_def] >>
   drule_all fmp_source_restore_cut_region >> strip_tac >>
@@ -446,7 +448,7 @@ Proof
 QED
 
 Theorem fmp_stretch_frame_inv_dalloca:
-  fmp_stretch_root D X X' vs' fmp eom /\ MEM g X.ctx_functions /\
+  fmp_stretch_root D X X' vs' fmp eom gr /\ MEM g X.ctx_functions /\
   active_inst g i s /\ i.inst_opcode = DALLOCA /\ step_inst k X i s = OK u /\
   fmp_stretch_frame_inv infos ctx runner seed X g g' fmp0 raw0 eom
     sm stk (SOME floor_seed) elo lo s /\

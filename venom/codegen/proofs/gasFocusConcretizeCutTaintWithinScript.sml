@@ -43,11 +43,11 @@ Theorem focus_concretize_cut_taint_within:
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   max_live_eom C' = SOME eom /\ eom < 2 ** 254 /\
   (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\ dead_wf D ==>
-  taint_within_upto D n C' vs
+  taint_within_upto F D n C' vs
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all focus_concretize_cut_fields_cut_headroom >> strip_tac >>
-  `taint_within_upto D n C vs /\ ptr_discipline_upto lo n C vs /\
+  `taint_within_upto F D n C vs /\ ptr_discipline_upto F lo n C vs /\
    fixed_region_reserved lo C /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions` by
      fs[o1_ptr_safe_upto_def] >>
   rewrite_tac[taint_within_upto_def] >> conj_tac >>
@@ -84,7 +84,7 @@ Proof
          rewrite_tac[GSYM th] >> fs[Abbr `at`, ptr_observe_def, MEM])) >>
   drule decodeStopReachTheory.frame_reachable_while_unrestricted >> strip_tac >>
   `~decode_stop a.po_prov a.po_taint a.po_fn a.po_state` by
-    (qpat_assum `frame_reachable vs C _ _ _ _ _ _ _`
+    (qpat_assum `frame_reachable F vs C _ _ _ _ _ _ _`
        (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
           decodeStopReachTheory.frame_reachable_while_not_decode_stop)) >>
      `MEM a.po_inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2;
@@ -159,7 +159,7 @@ Resume focus_concretize_cut_taint_within[request]:
       a.po_taint.t_trans SUBSET D.d_trans a.po_state.vs_call_ctx.cc_address
         (a.po_state.vs_transient a.po_state.vs_call_ctx.cc_address)` by
     (rpt gen_tac >> strip_tac >>
-     qpat_assum `taint_within_upto D n C vs`
+     qpat_assum `taint_within_upto F D n C vs`
        (drule_all_then ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [taint_within_upto_def])) >>
   `!ops x y len j.
     mem_read_ops a.po_inst = SOME ops /\ eval_operand ops.iao_ofst a.po_state = SOME x /\
@@ -259,7 +259,7 @@ Resume focus_concretize_cut_taint_within[halt]:
      `a.po_inst.inst_opcode <> INVOKE` by
        (qpat_assum `MEM a.po_inst.inst_opcode _`
           (strip_assume_tac o REWRITE_RULE [MEM]) >> simp[]) >>
-     qpat_assum `taint_within_upto D n C vs`
+     qpat_assum `taint_within_upto F D n C vs`
        (drule_all_then ACCEPT_TAC o CONJUNCT2 o REWRITE_RULE [taint_within_upto_def])) >>
   `!v token aid b sz p j.
     inst_read_op a.po_inst = SOME (Var v) /\

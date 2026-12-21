@@ -3,7 +3,7 @@ Ancestors
   createHaltRun venomRunBounded dftGasAheadDefs dftGasInvObservationSetup dftGasInvCreateStop
   dftGasInvCreateCrossing dftGasInvForwardActive dftGasToListAbort
   dftGasInvCallerExtract dftGasInvInversion dftGasInvTraceOrder
-  dftGasInvPrefixReach dftGasToListReachBoundary instIdxIndep
+  dftGasInvReachSlice dftGasInvPrefixReach dftGasToListReachBoundary instIdxIndep
   dftGasInvPairedHistory dftGasInvCrossingProbe dftGasInvOracleFrame
   dftGasInvFlexibleTrace dftGasInvResidualTrace dftGasSimLocalBoundary dftGasSimSwapStop dftGasOracleDefs
   dftRunRel dftScheduleOrder dftSsaPreserve dftWf dftDefs
@@ -15,32 +15,6 @@ Ancestors
   dftCreateHaltPrefix dftCreatePrefixFields dftCreateHaltSchedule dftCreateHaltedPositions
   pred_set dftStructural dftShape createHaltDefs dftCreateHaltWindow dftCreateHaltWindowSteps
   dftCreateHaltReference dftCorrectness passSharedDefs
-
-Triviality halt_ftrace_reaches_next:
-  inv_ev_ftrace orc p d C a s0 s /\
-  ev_reachable orc initial C p d fn first s0 /\ wf_function fn /\
-  lookup_block s0.vs_current_bb fn.fn_blocks = SOME bb /\
-  bb.bb_instructions = ps ++ (a ++ x::rest) /\ s0.vs_inst_idx = LENGTH ps ==>
-  ev_reachable orc initial C p d fn x s
-Proof
-  strip_tac >>
-  `inv_ev_prefix orc p d C bb (LENGTH a) s0 s` by
-    (irule (iffLR inv_ev_ftrace_slice) >>
-     conj_tac >- (qexistsl_tac [`ps`, `x::rest`] >> simp[APPEND_ASSOC]) >>
-     first_assum ACCEPT_TAC) >>
-  `s.vs_inst_idx = LENGTH ps + LENGTH a` by metis_tac[inv_ev_ftrace_idx] >>
-  `get_instruction bb s.vs_inst_idx = SOME x` by simp[get_instruction_def, EL_APPEND_EQN] >>
-  `active_inst fn first s0` by
-    (qpat_assum `ev_reachable orc initial C p d fn first s0` mp_tac >>
-     rewrite_tac[Once ev_reachable_cases] >> metis_tac[]) >>
-  `get_instruction bb s0.vs_inst_idx = SOME first` by
-    (drule_at (Pat `active_inst _ _ _`) active_inst_lookup_distinct >>
-     fs[wf_function_def] >> strip_tac >> gvs[]) >>
-  `MEM bb fn.fn_blocks /\ bb.bb_label = s0.vs_current_bb` by
-    metis_tac[lookup_block_MEM, lookup_block_label] >>
-  irule inv_ev_prefix_reachable >>
-  qexistsl_tac [`bb`, `first`, `LENGTH a`, `s0`] >> simp[]
-QED
 
 Triviality halt_available_source_cut:
   dft_fn_rel fn fn' /\ MEM bb fn.fn_blocks /\
@@ -292,7 +266,7 @@ Proof
     (irule create_halt_reference_replay >> qexistsl_tac [`nk`, `a'`] >> fs[]) >>
   `ra = ri` by metis_tac[create_halt_ftrace_unique] >>
   `ev_reachable orc initial C p d fn i si` by
-    (irule halt_ftrace_reaches_next >> conj_tac >- first_assum ACCEPT_TAC >>
+    (irule inv_ev_ftrace_reaches_next >> conj_tac >- first_assum ACCEPT_TAC >>
      qexistsl_tac [`sp`, `bb`, `first`, `ps`, `middle ++ c::after`, `s0`] >> simp[]) >>
   `inv_ev_ftrace orc p d C (i::middle) si sr` by
     (qpat_x_assum `inv_ev_ftrace orc p d C pre s0 sr` mp_tac >>
@@ -398,7 +372,7 @@ QED
 Resume dft_create_halt_source_exhalt[reached]:
   `wf_function fn` by metis_tac[dft_fn_rel_def] >>
   `ev_reachable orc s C p d fn inst sS` by
-    (irule halt_ftrace_reaches_next >> conj_tac >- first_assum ACCEPT_TAC >>
+    (irule inv_ev_ftrace_reaches_next >> conj_tac >- first_assum ACCEPT_TAC >>
      qexistsl_tac [`srcpre`, `bb`, `startinst`, `pseudos`, `srcpost`, `s0`] >>
      simp[]) >>
   `lowered_mem_fact eom C fn inst sS` by metis_tac[] >>
@@ -431,7 +405,7 @@ Resume dft_create_halt_source_exhalt[halted]:
   `bb.bb_instructions = pseudos ++ (pre ++ x::(post ++ inst::srcpost))` by
     (asm_rewrite_tac[] >> pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >> simp[]) >>
   `ev_reachable orc s C p d fn x sX` by
-    (irule halt_ftrace_reaches_next >> conj_tac >- first_assum ACCEPT_TAC >>
+    (irule inv_ev_ftrace_reaches_next >> conj_tac >- first_assum ACCEPT_TAC >>
      qexistsl_tac [`pre`, `bb`, `startinst`, `pseudos`, `post ++ inst::srcpost`, `s0`] >>
      simp[]) >>
   `EVERY wf_function C.ctx_functions` by
@@ -786,7 +760,7 @@ Proof
      simp[Abbr `tOracle`] >> decide_tac) >>
   `LENGTH sr.vs_requests <= k` by fs[Abbr `n`] >>
   `ev_reachable orc s C p d fn c sr` by
-    (irule halt_ftrace_reaches_next >> conj_tac >- first_assum ACCEPT_TAC >>
+    (irule inv_ev_ftrace_reaches_next >> conj_tac >- first_assum ACCEPT_TAC >>
      qexistsl_tac [`cpre`, `bb`, `startinst`, `pseudos`, `after`, `s0`] >> simp[]) >>
   `lowered_mem_fact eom C fn c sr` by metis_tac[] >>
   `LENGTH (FILTER creates cpre) = m` by
@@ -1074,7 +1048,7 @@ QED
 
 Resume dft_create_halt_core[select_reached]:
   `ev_reachable orc s C p d fn inst sS` by
-    (irule halt_ftrace_reaches_next >> conj_tac >- first_assum ACCEPT_TAC >>
+    (irule inv_ev_ftrace_reaches_next >> conj_tac >- first_assum ACCEPT_TAC >>
      qexistsl_tac [`srcpre`, `bb`, `startinst`, `pseudos`, `srcpost`, `s0`] >>
      simp[]) >>
   `inst_mem_ranges inst sS = inst_mem_ranges inst tOracle` by
@@ -1159,7 +1133,7 @@ Resume dft_create_halt_core[select_halted]:
   `bb.bb_instructions = pseudos ++ (pre ++ x::(post ++ inst::srcpost))` by
     (asm_rewrite_tac[] >> pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >> simp[]) >>
   `ev_reachable orc s C p d fn x sX` by
-    (irule halt_ftrace_reaches_next >> conj_tac >- first_assum ACCEPT_TAC >>
+    (irule inv_ev_ftrace_reaches_next >> conj_tac >- first_assum ACCEPT_TAC >>
      qexistsl_tac [`pre`, `bb`, `startinst`, `pseudos`, `post ++ inst::srcpost`, `s0`] >>
      simp[]) >>
   qabbrev_tac `m = MIN n (LENGTH (FILTER creates pre))` >>

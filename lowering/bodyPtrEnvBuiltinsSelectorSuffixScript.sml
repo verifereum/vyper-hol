@@ -18,7 +18,7 @@ Theorem builtin_allocation_certificate:
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   step_inst_base (mk_inst ia ALLOCA [Lit (n2w n)] [p]) s = OK s1 ==>
   ?G1 tn1 b.
-    inst_seq_ptr D 0 ctx fn PG G tn [mk_inst ia ALLOCA [Lit (n2w n)] [p]] s G1 tn1 /\
+    inst_seq_ptr F D 0 ctx fn PG G tn [mk_inst ia ALLOCA [Lit (n2w n)] [p]] s G1 tn1 /\
     stmt_state_rel H ctx fn cenv cx es s1 /\ ghost_inv H d cenv cx es G1 tn1 s1 /\
     ghost_kept cenv es sa G tn s G1 tn1 /\ ptr_covers G1 tn1 p s1 n /\
     eval_operand (Var p) s1 = SOME (n2w b) /\ b+n < dimword (:256) /\
@@ -85,7 +85,7 @@ Theorem selector_store_tail_certificate[local]:
      lb+sz <= b \/ b+64 <= lb) /\
   LENGTH bs = 4 /\ TAKE 4 (word_to_bytes w T) = bs /\
   run_inst_seq code s = OK t ==>
-  ?G' tn'. inst_seq_ptr D 0 ctx fn PG G tn code (s with vs_inst_idx := k) G' tn' /\
+  ?G' tn'. inst_seq_ptr F D 0 ctx fn PG G tn code (s with vs_inst_idx := k) G' tn' /\
     ghost_inv H d cenv cx es G' tn' t /\
     ghost_kept cenv es sa G0 tn0 s0 G' tn' /\
     ptr_val_ok cx (BaseT (BytesT (Dynamic 4))) (BytesV bs) (Var p) G' tn' t /\
@@ -311,7 +311,7 @@ Theorem selector_suffix_certificate:
   eval_operand value s = SOME w /\ op_taint tn value = {} /\
   LENGTH bs = 4 /\ TAKE 4 (word_to_bytes w T) = bs /\
   run_inst_seq code s = OK t ==>
-  ?G' tn'. inst_seq_ptr D 0 ctx fn PG G tn code s G' tn' /\
+  ?G' tn'. inst_seq_ptr F D 0 ctx fn PG G tn code s G' tn' /\
     ghost_inv H d cenv cx es G' tn' t /\
     ghost_kept cenv es sa G tn s G' tn' /\
     ptr_val_ok cx (BaseT (BytesT (Dynamic 4))) (BytesV bs) (Var p) G' tn' t /\
@@ -331,7 +331,7 @@ Proof
     metis_tac[bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp] >>
   `eval_operand value s1 = SOME w /\ op_taint tn1 value = {}` by
     suspend "value_frame" >>
-  `?G' tn'. inst_seq_ptr D 0 ctx fn PG G1 tn1
+  `?G' tn'. inst_seq_ptr F D 0 ctx fn PG G1 tn1
      [mk_inst il MSTORE [Var p; Lit 4w] [];
       mk_inst ip ADD [Var p; Lit 32w] [q];
       mk_inst iw MSTORE [Var q; value] []]
@@ -353,7 +353,7 @@ Resume selector_suffix_certificate[value_frame]:
   `64 < dimword (:256)` by simp[dimword_def] >>
   drule_all alloca_step_frame_effects >>
   disch_then (qspecl_then [`PG`, `G`, `tn`] strip_assume_tac) >>
-  qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ [_] _ _ _` mp_tac >>
+  qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ [_] _ _ _` mp_tac >>
   simp[inst_seq_ptr_def] >> strip_tac >>
   qspecl_then [`ia`, `64w`, `p`, `s`] strip_assume_tac step_alloca_frame >>
   gvs[] >> Cases_on `value` >> gvs[eval_operand_def, op_taint_def] >>
@@ -361,7 +361,7 @@ Resume selector_suffix_certificate[value_frame]:
 QED
 
 Resume selector_suffix_certificate[checks]:
-  qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ [_] _ _ _`
+  qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ [_] _ _ _`
     (strip_assume_tac o SRULE [inst_seq_ptr_def]) >>
   PURE_ONCE_REWRITE_TAC[inst_seq_ptr_def] >>
   gvs[]

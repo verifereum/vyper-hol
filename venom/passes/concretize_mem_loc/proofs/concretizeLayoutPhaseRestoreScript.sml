@@ -68,7 +68,7 @@ Proof
      qpat_assum `EL g.lop_cursor (q0::qs) = JointConfig _ _ _ _ _ _ _ _ _ _ _`
        (fn eq => PURE_REWRITE_TAC [eq, joint_config_reachable_def]) >>
      metis_tac[joint_origin_history_erasure]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
      gvs[listTheory.MEM, decodeAbortDefsTheory.pure_decode_opcode_def,

@@ -7,7 +7,7 @@ Theorem lower_dload_stage_focus_safety:
   dead_wf D /\ o1_ctx_shape C /\ o1_initial_state_ok vs /\
   vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
   callee_first names C.ctx_functions /\ o1_safe_upto D lo n C vs ==>
-  ptr_discipline_upto lo n C' vs /\ taint_within_upto D n C' vs /\
+  ptr_discipline_upto F lo n C' vs /\ taint_within_upto F D n C' vs /\
   alloca_frontier_upto n C' vs /\
   (!fn inst s. raw_reachable vs C' fn inst s /\ gas_cut n vs s ==>
     raw_mem_ok C' fn inst s /\ dload_offset_ok C' fn inst s /\

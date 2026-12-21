@@ -7,13 +7,13 @@ Ancestors
   memLocDefs codegenRel finite_map list
 
 Theorem ptr_reachable_protected_byte_no_kill_static:
-  frame_reachable vs ctx stk PG G tn fn inst s /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
+  frame_reachable F vs ctx stk PG G tn fn inst s /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (fn_ptr_ok P) ctx.ctx_functions /\ EVERY ssa_form ctx.ctx_functions /\
   EVERY fn_inst_wf ctx.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) ctx.ctx_functions /\
   wf_function fn /\ all_reachable fn /\ pre_fmp_syntax_ok fn /\
   ptr_bp_origins fn (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) /\
-  MEM inst (fn_insts fn) /\ ptr_discipline lo ctx vs /\
+  MEM inst (fn_insts fn) /\ ptr_discipline F lo ctx vs /\
   o1_ctx_shape ctx /\
   FLOOKUP s.vs_allocas aid = SOME (b,sz) /\ b <= byte /\ byte < b + sz /\
   step_inst fuel ctx inst s = OK s' /\ ~in_revert_forward fn s /\
@@ -34,7 +34,7 @@ Proof
   `sz <> 0` by decide_tac >>
   `?vals. eval_operands inst.inst_operands s = SOME vals` by
     metis_tac[ptr_successful_kill_operands_ready] >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
      vs ctx stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
      simp[] >>

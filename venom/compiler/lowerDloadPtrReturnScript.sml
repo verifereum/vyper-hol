@@ -259,7 +259,7 @@ Proof
 QED
 
 Theorem dload_return_control_reachable:
-  frame_reachable vs0 C (c::cs) PG G tn fn ri s /\ active_inst fn ri s /\
+  frame_reachable F vs0 C (c::cs) PG G tn fn ri s /\ active_inst fn ri s /\
   step_inst fuel C ri s = IntRet ret s /\ ret.iret_adopt_fmp = NONE /\
   bind_outputs c.cf_inst.inst_outputs ret.iret_values (merge_callee_state c.cf_state s) = SOME s' /\
   bind_outputs d.cf_inst.inst_outputs vals (merge_callee_state d.cf_state t) = SOME t' /\
@@ -271,7 +271,7 @@ Theorem dload_return_control_reachable:
       (s' with vs_inst_idx := SUC c.cf_state.vs_inst_idx)
       (t' with vs_inst_idx := SUC d.cf_state.vs_inst_idx) i emitted 0 /\
     j = HD emitted /\
-    frame_reachable vs0 C cs c.cf_params
+    frame_reachable F vs0 C cs c.cf_params
       (DRESTRICT c.cf_prov (COMPL (set c.cf_inst.inst_outputs)))
       (tn with t_var := DRESTRICT c.cf_tvar (COMPL (set c.cf_inst.inst_outputs)))
       c.cf_fn i (s' with vs_inst_idx := SUC c.cf_state.vs_inst_idx)
@@ -290,14 +290,14 @@ Proof
     metis_tac[dload_control_match_boundary] >>
   qexistsl [`i'`,`emitted'`] >> simp[] >>
   irule frame_reachable_ret >>
-  qpat_assum `frame_reachable _ _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `frame_reachable F _ _ _ _ _ _ _ _ _` (irule_at Any) >>
   qpat_assum `step_inst _ _ _ _ = _` (irule_at Any) >>
   simp[adopt_return_fmp_def]
 QED
 
 Theorem dload_actual_return:
   dload_boundary_core fl lo (e::f::fs) V (Vc::Ws) PG PH G H tn un s t (c::cs) (d::ds) /\
-  frame_reachable vs0 C (c::cs) PG G tn fn ri s /\ active_inst fn ri s /\
+  frame_reachable F vs0 C (c::cs) PG G tn fn ri s /\ active_inst fn ri s /\
   ri.inst_opcode = RET /\ ptr_use_ok P pv ri /\ FDOM G SUBSET pv /\ taint_ok fn tn ri s /\
   (!a. MEM (Var a) (FRONT ri.inst_operands) ==> a IN V) /\
   (!a. MEM (Var a) ri.inst_operands ==> (lookup_var a s = NONE <=> lookup_var a t = NONE)) /\
@@ -329,7 +329,7 @@ Theorem dload_actual_return:
     dload_control_match q c.cf_fn d.cf_fn
       (s' with vs_inst_idx := SUC c.cf_state.vs_inst_idx)
       (t' with vs_inst_idx := SUC d.cf_state.vs_inst_idx) i emitted 0 /\ j = HD emitted /\
-    frame_reachable vs0 C cs c.cf_params
+    frame_reachable F vs0 C cs c.cf_params
       (DRESTRICT c.cf_prov (COMPL (set c.cf_inst.inst_outputs)))
       (tn with t_var := DRESTRICT c.cf_tvar (COMPL (set c.cf_inst.inst_outputs)))
       c.cf_fn i (s' with vs_inst_idx := SUC c.cf_state.vs_inst_idx) /\

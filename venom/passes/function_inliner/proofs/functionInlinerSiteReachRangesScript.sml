@@ -322,7 +322,7 @@ Proof
     (drule inl_R_vars_labels >> simp[]) >>
   `inliner_shape_ok C /\ (?P. EVERY (fn_ptr_ok P) C.ctx_functions)` by
     metis_tac[inliner_guarded_shape_ptr] >>
-  `frame_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint s.rc_fn s.rc_inst s.rc_state` by
+  `frame_reachable F vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint s.rc_fn s.rc_inst s.rc_state` by
     metis_tac[occ_frame_reachable_projection] >>
   drule_all inl_reach_nonphi_source >> strip_tac >>
   `taint_ok s.rc_fn s.rc_taint s.rc_inst s.rc_state` by metis_tac[inliner_guarded_access_def] >>

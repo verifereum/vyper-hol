@@ -4,7 +4,7 @@ Ancestors concretizePtrWriteClassification concretizePtrSourceOwnership
 
 Theorem ptr_source_write_owner_cases:
   ptr_source_ownership vs C h a tokens registry births PT TG saved /\
-  ptr_discipline lo C vs /\ EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions /\
+  ptr_discipline F lo C vs /\ EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions /\
   access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
   ~in_revert_forward a.po_fn a.po_state /\
   MEM (off,len) (source_memory_write_ranges a.po_inst a.po_state) /\ len <> 0 ==>
@@ -50,7 +50,7 @@ QED
 
 Theorem ptr_source_step_write_owner_cases:
   ptr_source_ownership vs C h a tokens registry births PT TG saved /\
-  ptr_discipline lo C vs /\ EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions /\
+  ptr_discipline F lo C vs /\ EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions /\
   access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
   ~in_revert_forward a.po_fn a.po_state /\
   x IN range_bytes (step_writes a.po_inst a.po_state post) ==>

@@ -9,7 +9,7 @@ Ancestors
 
 Theorem inst_seq_ptr_singleton:
   ptr_inst_ok D lo 0 ctx fn G tn i s /\ step_inst_base i s = OK t ==>
-  inst_seq_ptr D lo ctx fn PG G tn [i] s
+  inst_seq_ptr F D lo ctx fn PG G tn [i] s
     (step_prov PG G i t) (step_taint i s t tn)
 Proof
   simp[inst_seq_ptr_def]
@@ -19,10 +19,10 @@ Theorem inst_seq_ptr_append:
   !xs s t G tn H tm ys K tk.
     EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) xs /\
     run_inst_seq xs s = OK t /\
-    inst_seq_ptr D lo ctx fn PG G tn xs s H tm /\
-    inst_seq_ptr D lo ctx fn PG H tm ys
+    inst_seq_ptr F D lo ctx fn PG G tn xs s H tm /\
+    inst_seq_ptr F D lo ctx fn PG H tm ys
       (t with vs_inst_idx := s.vs_inst_idx + LENGTH xs) K tk ==>
-    inst_seq_ptr D lo ctx fn PG G tn (xs ++ ys) s K tk
+    inst_seq_ptr F D lo ctx fn PG G tn (xs ++ ys) s K tk
 Proof
   Induct >> simp[run_inst_seq_def, inst_seq_ptr_def] >>
   rpt gen_tac >> strip_tac >>
@@ -42,7 +42,7 @@ Theorem inst_seq_ptr_pair:
   ptr_inst_ok D lo 0 ctx fn (step_prov PG G i t) (step_taint i s t tn)
     j (t with vs_inst_idx := SUC s.vs_inst_idx) /\
   step_inst_base j (t with vs_inst_idx := SUC s.vs_inst_idx) = OK u ==>
-  inst_seq_ptr D lo ctx fn PG G tn [i;j] s
+  inst_seq_ptr F D lo ctx fn PG G tn [i;j] s
     (step_prov PG (step_prov PG G i t) j u)
     (step_taint j (t with vs_inst_idx := SUC s.vs_inst_idx) u
       (step_taint i s t tn))
@@ -58,7 +58,7 @@ Theorem emit_copy_len_binop_seq_ptr:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf sf.
     run_inst_seq (emitted_insts sa sb) s = OK sf /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
     lookup_var out sf = SOME (f a b) /\ op_taint tnf (Var out) = {} /\
     op_prov Gf (Var out) =
       (if opc = ADD then first_prov G [left;right] else NONE) /\
@@ -104,7 +104,7 @@ Theorem emit_mload_clean_seq_ptr:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf sf.
     run_inst_seq (emitted_insts sa sb) s = OK sf /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
     lookup_var out sf = SOME (mload (w2n a) s) /\ op_taint tnf (Var out) = {} /\
     op_prov Gf (Var out) = NONE /\
     sf.vs_memory = s.vs_memory /\ tnf.t_mem = tn.t_mem /\
@@ -153,7 +153,7 @@ Theorem emit_mstore_clean_seq_ptr:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?tnf sf.
     run_inst_seq (emitted_insts sa sb) s = OK sf /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G tnf /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G tnf /\
     sf = mstore (w2n a) w s /\
     tnf.t_var = tn.t_var /\ tnf.t_stor = tn.t_stor /\
     tnf.t_trans = tn.t_trans /\
@@ -188,7 +188,7 @@ Theorem emit_mcopy_seq_ptr:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?tnf sf.
     run_inst_seq (emitted_insts sa sb) s = OK sf /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G tnf /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G tnf /\
     sf = mcopy (w2n b) (w2n a) (w2n n) s /\
     tnf.t_var = tn.t_var /\ tnf.t_stor = tn.t_stor /\
     tnf.t_trans = tn.t_trans /\
@@ -228,7 +228,7 @@ Theorem emit_round_pair_seq_ptr:
     run_inst_seq (emitted_insts sa sm) s = OK t /\
     run_inst_seq (emitted_insts sm sb)
       (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sm)) = OK sf /\
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       (emitted_insts sa sm ++ emitted_insts sm sb) s Gf tnf /\
     lookup_var out sf = SOME ((a + 31w) && mask) /\
     op_taint tnf (Var out) = {}
@@ -304,12 +304,12 @@ QED
 Theorem successful_seq_ptr_append:
   EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) xs /\
   EVERY (\i. ~is_terminator i.inst_opcode) ys /\
-  run_inst_seq xs s = OK t /\ inst_seq_ptr D lo ctx fn PG G tn xs s H tm /\
+  run_inst_seq xs s = OK t /\ inst_seq_ptr F D lo ctx fn PG G tn xs s H tm /\
   run_inst_seq ys (t with vs_inst_idx := s.vs_inst_idx + LENGTH xs) = OK u /\
-  inst_seq_ptr D lo ctx fn PG H tm ys
+  inst_seq_ptr F D lo ctx fn PG H tm ys
     (t with vs_inst_idx := s.vs_inst_idx + LENGTH xs) Gf tk ==>
   run_inst_seq (xs ++ ys) s = OK (u with vs_inst_idx := t.vs_inst_idx) /\
-  inst_seq_ptr D lo ctx fn PG G tn (xs ++ ys) s Gf tk
+  inst_seq_ptr F D lo ctx fn PG G tn (xs ++ ys) s Gf tk
 Proof
   strip_tac >> conj_tac
   >- (irule run_inst_seq_append_advanced >> simp[]) >>

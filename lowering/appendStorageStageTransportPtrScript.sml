@@ -153,7 +153,7 @@ Theorem append_storage_guard_actual:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?t G' tn'.
     run_inst_seq (emitted_insts st0 st3) s = OK t /\
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts st0 st3)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts st0 st3)
            (s with vs_inst_idx := k) G' tn') /\
     state_frame t = state_frame s /\
     eval_operand lop t = SOME (if tr then tload slot s else sload slot s) /\
@@ -212,7 +212,7 @@ Theorem append_storage_guard_abort_actual:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?t G' tn'.
     run_inst_seq (emitted_insts st0 st3) s = Abort Revert_abort t /\
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts st0 st3)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts st0 st3)
            (s with vs_inst_idx := k) G' tn') /\
     op_taint tn' lop = {} /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
@@ -489,7 +489,7 @@ Theorem append_storage_suffix_actual:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s3) ==>
   ?t G9 tn9.
     run_inst_seq (emitted_insts st3 st9) s3 = OK t /\
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts st3 st9)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts st3 st9)
            (s3 with vs_inst_idx := k) G9 tn9) /\
     state_frame t = state_frame
       (if tr then tstore slot (len+1w) (tstore (slot+1w+len) w s3)

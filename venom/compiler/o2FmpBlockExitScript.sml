@@ -11,20 +11,34 @@ Ancestors
   o1LowerDloadShared contextCodegenRel fmpRestoreCheck passSimulationDefs
   venomExecSemantics venomState venomInst venomWf list
   dftGasToListReachBoundary frameReachableAssignAlias o1LowerDloadRequestForward
+  dftRunRel[qualified,ignore_grammar] gasEvents stateEquiv o2FmpSplice
+
+Theorem fmp_exit_focus_readings[local]:
+  fmp_focus_rel_at infos ctx runner seed D sm fmp0 raw0 eom eb elo lo restored
+    fn fn' PG G tn s t fl ==>
+  fmp_focus_rel_at infos ctx runner seed D sm fmp0 raw0 eom eb elo lo restored
+    fn fn' PG G tn (s with vs_gas_readings := zs) (t with vs_gas_readings := zs) fl
+Proof
+  simp[fmp_focus_rel_at_def, fmp_frame_rel_at_readings, ld_shared_agree_def]
+QED
 
 Theorem fmp_stretch_block_exit_facts[local]:
-  fmp_stretch_root D X X' vs' fmp eom /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  fmp_stretch_root D X X' vs' fmp eom gf /\
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  (?stk1. stack_gas_variant stk stk1 /\
+     frame_reachable F (fmp_src_root vs' fmp gf) X stk1 PG G tn
+       fn inst (s with vs_gas_readings := zs0)) /\
   MEM inst.inst_opcode [RETURNDATACOPY; REVERT; RETURN; SELFDESTRUCT; RET] ==>
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   o1_fn_shape_at ShapeO2 X fn /\ wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\
   fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn /\ taint_ok fn tn inst s /\
-  taint_within D X (fmp_src_root vs' fmp gs) /\
+  taint_within F D X (fmp_src_root vs' fmp gf) /\
   ?P. fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn
 Proof
   DISCH_THEN (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  qpat_assum `?stk1. stack_gas_variant _ stk1 /\ _` (qx_choose_then `stk1` strip_assume_tac) >>
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (irule frame_reachable_while_not_decode_stop >>
      gvs[MEM, pure_decode_opcode_def, operand_only_opcode_def] >> metis_tac[]) >>
@@ -32,12 +46,20 @@ Proof
   `o1_fn_shape_at ShapeO2 X fn` by
     fs[fmp_stretch_root_def, o1_ctx_shape_at_def, EVERY_MEM] >>
   `wf_function fn /\ opaque_use_ok fn` by fs[o1_fn_shape_at_def, fn_shape_ok_at_def] >>
-  `fmp_stage_input D X (fmp_src_root vs' fmp gs)` by fs[fmp_stretch_root_def] >>
+  `fmp_stage_input D X (fmp_src_root vs' fmp gf)` by fs[fmp_stretch_root_def] >>
   qpat_x_assum `fmp_stage_input _ _ _`
     (strip_assume_tac o REWRITE_RULE [fmp_stage_input_def, o1_static_inv_def]) >>
   `all_reachable fn /\ fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn` by
     fs[fmp_free_ctx_def, EVERY_MEM] >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_state_ok_def] >>
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+      (fmp_src_root vs' fmp gf) X stk1 PG G tn fn inst (s with vs_gas_readings := zs0) /\
+     ~decode_stop G tn fn (s with vs_gas_readings := zs0)` by
+    (irule frame_reachable_while_not_decode_stop >>
+     gvs[MEM, pure_decode_opcode_def, operand_only_opcode_def] >> metis_tac[]) >>
+  `taint_ok fn tn inst (s with vs_gas_readings := zs0)` by metis_tac[ptr_state_ok_def] >>
+  `taint_ok fn tn inst s` by
+    (qpat_x_assum `taint_ok _ _ _ _` mp_tac >> fs[MEM] >>
+     gvs[taint_ok_def, source_memory_read_ranges_def, memory_range_of_operands_def]) >>
   rename1 `EVERY (fn_static_ptr_ok P) X.ctx_functions` >>
   `FDOM G SUBSET fn_pv P fn` by
     (drule fmp_stage_prov_support >> disch_then (qspec_then `P` mp_tac) >> simp[]) >>
@@ -63,8 +85,8 @@ Proof
 QED
 
 Theorem fmp_stretch_decode_abort:
-  fmp_stretch_root D X X' vs' fmp eom /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  fmp_stretch_root D X X' vs' fmp eom gr /\
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
   active_inst fn inst s /\ decode_stop G tn fn s /\
   fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
     (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo restored
@@ -83,7 +105,7 @@ Proof
   `wf_function fn /\ fn_inst_wf fn` by
     (fs[fmp_stretch_root_def, o1_ctx_shape_at_def, EVERY_MEM] >>
      res_tac >> gvs[o1_fn_shape_at_def]) >>
-  `fmp_stage_input D X (fmp_src_root vs' fmp gs)` by fs[fmp_stretch_root_def] >>
+  `fmp_stage_input D X (fmp_src_root vs' fmp gr)` by fs[fmp_stretch_root_def] >>
   qpat_x_assum `fmp_stage_input _ _ _`
     (strip_assume_tac o REWRITE_RULE [fmp_stage_input_def, o1_static_inv_def]) >>
   `all_reachable fn /\ pre_fmp_syntax_ok fn` by fs[fmp_free_ctx_def, EVERY_MEM] >>
@@ -105,8 +127,11 @@ Proof
 QED
 
 Theorem fmp_stretch_revert_forward:
-  fmp_stretch_root D X X' vs' fmp eom /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  fmp_stretch_root D X X' vs' fmp eom gf /\
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  (?stk1. stack_gas_variant stk stk1 /\
+     frame_reachable F (fmp_src_root vs' fmp gf) X stk1 PG G tn
+       fn inst (s with vs_gas_readings := zs0)) /\
   active_inst fn inst s /\ ctx.ctx_entry = X.ctx_entry /\
   fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
     (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo F
@@ -125,6 +150,7 @@ Theorem fmp_stretch_revert_forward:
             LIST_REL (request_agree_except D) se.vs_requests te.vs_requests
 Proof
   DISCH_THEN (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_assum `?stk1. stack_gas_variant _ stk1 /\ _` (qx_choose_then `stk1` strip_assume_tac) >>
   drule frame_reachable_functions_member >> strip_tac >>
   `o1_fn_shape_at ShapeO2 X fn` by
     fs[fmp_stretch_root_def, o1_ctx_shape_at_def, EVERY_MEM] >>
@@ -136,11 +162,11 @@ Proof
   (Q.SUBGOAL_THEN `inst.inst_opcode = RETURNDATACOPY /\
     ?dst src sz. inst.inst_operands = [dst;src;sz]` strip_assume_tac >-
     (fs[revert_forward_pair_def] >> metis_tac[optionTheory.SOME_11])) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
      (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (irule frame_reachable_while_not_decode_stop >>
      gvs[pure_decode_opcode_def, operand_only_opcode_def] >> metis_tac[]) >>
-  `fmp_stage_input D X (fmp_src_root vs' fmp gs)` by fs[fmp_stretch_root_def] >>
+  `fmp_stage_input D X (fmp_src_root vs' fmp gf)` by fs[fmp_stretch_root_def] >>
   qpat_x_assum `fmp_stage_input _ _ _`
     (strip_assume_tac o REWRITE_RULE [fmp_stage_input_def, o1_static_inv_def]) >>
   `all_reachable fn /\ fn.fn_fmp_signature = NONE` by fs[fmp_free_ctx_def, EVERY_MEM] >>
@@ -148,7 +174,15 @@ Proof
   `fn_static_ptr_ok P fn` by fs[EVERY_MEM] >>
   `FDOM G SUBSET fn_pv P fn` by
     (drule fmp_stage_prov_support >> disch_then (qspec_then `P` mp_tac) >> simp[]) >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_state_ok_def] >>
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+      (fmp_src_root vs' fmp gf) X stk1 PG G tn fn inst (s with vs_gas_readings := zs0) /\
+     ~decode_stop G tn fn (s with vs_gas_readings := zs0)` by
+    (irule frame_reachable_while_not_decode_stop >>
+     gvs[MEM, pure_decode_opcode_def, operand_only_opcode_def] >> metis_tac[]) >>
+  `taint_ok fn tn inst (s with vs_gas_readings := zs0)` by metis_tac[ptr_state_ok_def] >>
+  `taint_ok fn tn inst s` by
+    (qpat_x_assum `taint_ok _ _ _ _` mp_tac >> fs[MEM] >>
+     gvs[taint_ok_def, source_memory_read_ranges_def, memory_range_of_operands_def]) >>
   qpat_x_assum `fmp_focus_rel_at _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [fmp_focus_rel_at_def]) >>
   `!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
@@ -198,7 +232,8 @@ Proof
   Cases_on `reason = Revert_abort` >> gvs[] >>
   `!a b. same_after_assigns (REVERSE (TAKE s.vs_inst_idx bb.bb_instructions)) a b ==>
     eval_operand a s = eval_operand b s` by
-    (drule frame_alias_reachable_invariant >> rpt strip_tac >>
+    (qpat_assum `frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s`
+       (mp_tac o MATCH_MP frame_alias_reachable_invariant) >> rpt strip_tac >>
      `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >> metis_tac[]) >>
   mp_tac (Q.INST [`bb` |-> `bt`, `s` |-> `t`, `i` |-> `inst`, `C` |-> `X'`,
     `k` |-> `k'`, `j` |-> `t.vs_inst_idx + (j - s.vs_inst_idx)`, `se` |-> `te`]
@@ -213,8 +248,11 @@ Proof
 QED
 
 Theorem fmp_stretch_stop_sink_invalid:
-  fmp_stretch_root D X X' vs' fmp eom /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  fmp_stretch_root D X X' vs' fmp eom gf /\
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  (?stk1. stack_gas_variant stk stk1 /\
+     frame_reachable F (fmp_src_root vs' fmp gf) X stk1 PG G tn
+       fn inst (s with vs_gas_readings := zs0)) /\
   active_inst fn inst s /\ MEM inst.inst_opcode [STOP; SINK; INVALID] /\
   fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
     (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo T fn fn' PG G tn s t fl /\
@@ -233,7 +271,7 @@ Proof
   `wf_function fn` by
     (fs[fmp_stretch_root_def, o1_ctx_shape_at_def, EVERY_MEM] >>
      res_tac >> gvs[o1_fn_shape_at_def]) >>
-  `taint_within D X (fmp_src_root vs' fmp gs)` by
+  `taint_within F D X (fmp_src_root vs' fmp gf)` by
     (fs[fmp_stretch_root_def, fmp_stage_input_def, o1_static_inv_def] >> metis_tac[]) >>
   qpat_x_assum `fmp_focus_rel_at _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [fmp_focus_rel_at_def]) >>
@@ -251,17 +289,36 @@ Proof
     (qpat_x_assum `step_inst k X inst s = r` mp_tac >>
      fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[]) >>
   qpat_x_assum `r = Halt se` SUBST_ALL_TAC >>
-  mp_tac (Q.INST [`C` |-> `X`, `C'` |-> `X'`, `vs` |-> `fmp_src_root vs' fmp gs`,
-      `fuel` |-> `k`, `s1` |-> `se`] fmp_frame_stop_sink) >>
-  (impl_tac >- simp[]) >>
-  disch_then (qx_choose_then `te` strip_assume_tac) >>
-  qexists_tac `Halt te` >> simp[] >>
-  qpat_x_assum `step_inst k X' inst t = Halt te` mp_tac >> simp[step_inst_non_invoke]
+  qpat_assum `?stk1. stack_gas_variant _ stk1 /\ _`
+    (qx_choose_then `stk1` strip_assume_tac) >>
+  `step_inst k X inst (s with vs_gas_readings := zs0) = Halt (se with vs_gas_readings := zs0)` by
+    (mp_tac (Q.INST [`fuel` |-> `k`, `i` |-> `inst`,`gs` |-> `zs0`,`C` |-> `X`]
+        dftRunRelTheory.dft_nonconsuming_oracle_frame) >>
+     impl_tac >- fs[MEM] >>
+     Cases_on `step_inst k X inst (s with vs_gas_readings := zs0)` >> simp[lift_result_def]) >>
+  mp_tac (Q.INST [`C` |-> `X`, `C'` |-> `X'`, `vs` |-> `fmp_src_root vs' fmp gf`,
+      `stk` |-> `stk1`, `s` |-> `s with vs_gas_readings := zs0`,
+      `t` |-> `t with vs_gas_readings := zs0`, `fuel` |-> `k`,
+      `s1` |-> `se with vs_gas_readings := zs0`] fmp_frame_stop_sink) >>
+  (impl_tac >- (fs[active_inst_def,ld_shared_agree_def] >> metis_tac[])) >>
+  disch_then (qx_choose_then `te0` strip_assume_tac) >>
+  `step_inst k X' inst t = Halt (te0 with vs_gas_readings := t.vs_gas_readings)` by
+    (mp_tac (Q.INST [`fuel` |-> `k`, `i` |-> `inst`, `gs` |-> `t.vs_gas_readings`, `C` |-> `X'`,
+        `s` |-> `t with vs_gas_readings := zs0`]
+        dftRunRelTheory.dft_nonconsuming_oracle_frame) >>
+     impl_tac >- fs[MEM] >>
+     simp[venom_state_component_equality] >>
+     Cases_on `step_inst k X' inst t` >> simp[lift_result_def,venom_state_component_equality]) >>
+  qexists_tac `Halt (te0 with vs_gas_readings := t.vs_gas_readings)` >>
+  gvs[step_inst_non_invoke,MEM,dead_result_rel_def]
 QED
 
 Theorem fmp_stretch_selfdestruct:
-  fmp_stretch_root D X X' vs' fmp eom /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  fmp_stretch_root D X X' vs' fmp eom gf /\
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  (?stk1. stack_gas_variant stk stk1 /\
+     frame_reachable F (fmp_src_root vs' fmp gf) X stk1 PG G tn
+       fn inst (s with vs_gas_readings := zs0)) /\
   active_inst fn inst s /\ inst.inst_opcode = SELFDESTRUCT /\
   fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
     (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo T fn fn' PG G tn s t fl /\
@@ -274,7 +331,7 @@ Theorem fmp_stretch_selfdestruct:
       LIST_REL (request_agree_except D) se.vs_requests te.vs_requests
   | _ => F
 Proof
-  strip_tac >>
+  DISCH_THEN (MAP_EVERY assume_tac o CONJUNCTS) >>
   mp_tac fmp_stretch_block_exit_facts >> simp[MEM] >> strip_tac >>
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   conj_tac
@@ -284,16 +341,46 @@ Proof
           `raw0` |-> `w2n (fmp : bytes32)`, `eb` |-> `fmp_frame_base (w2n (fmp : bytes32)) stk`,
           `tv` |-> `tn.t_var`] fmp_frame_target_inst_at) >>
       simp[pre_fmp_opcode_def, MEM]) >>
+  qpat_assum `?stk1. stack_gas_variant _ stk1 /\ _`
+    (qx_choose_then `stk1` strip_assume_tac) >>
+  qabbrev_tac `ra = step_inst k X inst (s with vs_gas_readings := zs0)` >>
+  `lift_result (\u v. v = u with vs_gas_readings := zs0)
+     (\u v. v = u with vs_gas_readings := zs0)
+     (\u v. v = u with vs_gas_readings := zs0) r ra` by
+    (mp_tac (Q.INST [`fuel` |-> `k`, `i` |-> `inst`,`gs` |-> `zs0`,`C` |-> `X`]
+        dftRunRelTheory.dft_nonconsuming_oracle_frame) >>
+     simp[Abbr`ra`]) >>
+  `terminates ra` by (Cases_on `r` >> Cases_on `ra` >> fs[lift_result_def,terminates_def]) >>
+  drule fmp_exit_focus_readings >> disch_then (qspec_then `zs0` assume_tac) >>
   mp_tac (Q.INST [`fuel` |-> `k`, `C` |-> `X`, `C'` |-> `X'`,
-      `vs` |-> `fmp_src_root vs' fmp gs`, `fmp0` |-> `w2n vs'.vs_initial_fmp`,
-      `raw0` |-> `w2n (fmp : bytes32)`, `eb` |-> `fmp_frame_base (w2n (fmp : bytes32)) stk`]
+      `vs` |-> `fmp_src_root vs' fmp gf`, `fmp0` |-> `w2n vs'.vs_initial_fmp`,
+      `raw0` |-> `w2n (fmp : bytes32)`, `eb` |-> `fmp_frame_base (w2n (fmp : bytes32)) stk`,
+      `stk` |-> `stk1`, `s` |-> `s with vs_gas_readings := zs0`,
+      `t` |-> `t with vs_gas_readings := zs0`, `r` |-> `ra`]
     fmp_frame_selfdestruct_result) >>
-  simp[]
+  (impl_tac >- (gvs[Abbr`ra`,active_inst_def,taint_ok_def,source_memory_read_ranges_def] >> metis_tac[])) >>
+  disch_then (qx_choose_then `rta` strip_assume_tac) >>
+  `lift_result (\u v. v = u with vs_gas_readings := t.vs_gas_readings)
+    (\u v. v = u with vs_gas_readings := t.vs_gas_readings)
+    (\u v. v = u with vs_gas_readings := t.vs_gas_readings)
+    rta (step_inst k X' inst t)` by
+    (mp_tac (Q.INST [`fuel` |-> `k`, `i` |-> `inst`, `gs` |-> `t.vs_gas_readings`, `C` |-> `X'`,
+        `s` |-> `t with vs_gas_readings := zs0`]
+        dftRunRelTheory.dft_nonconsuming_oracle_frame) >>
+      simp[venom_state_component_equality]) >>
+  qexists_tac `step_inst k X' inst t` >>
+  conj_tac >- simp[step_inst_non_invoke] >>
+  Cases_on `r` >> Cases_on `ra` >> fs[lift_result_def] >>
+  Cases_on `rta` >> fs[] >>
+  Cases_on `step_inst k X' inst t` >> gvs[lift_result_def,dead_result_rel_def]
 QED
 
 Theorem fmp_stretch_return:
-  fmp_stretch_root D X X' vs' fmp eom /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  fmp_stretch_root D X X' vs' fmp eom gf /\
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  (?stk1. stack_gas_variant stk stk1 /\
+     frame_reachable F (fmp_src_root vs' fmp gf) X stk1 PG G tn
+       fn inst (s with vs_gas_readings := zs0)) /\
   active_inst fn inst s /\ inst.inst_opcode = RETURN /\
   fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
     (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo T fn fn' PG G tn s t fl /\
@@ -307,26 +394,55 @@ Theorem fmp_stretch_return:
 Proof
   DISCH_THEN (MAP_EVERY assume_tac o CONJUNCTS) >>
   mp_tac fmp_stretch_block_exit_facts >> simp[MEM] >> strip_tac >>
+  qpat_assum `?stk1. stack_gas_variant _ stk1 /\ _`
+    (qx_choose_then `stk1` strip_assume_tac) >>
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+      (fmp_src_root vs' fmp gf) X stk1 PG G tn fn inst (s with vs_gas_readings := zs0) /\
+     ~decode_stop G tn fn (s with vs_gas_readings := zs0)` by
+    (irule frame_reachable_while_not_decode_stop >>
+     gvs[MEM, pure_decode_opcode_def, operand_only_opcode_def] >> metis_tac[]) >>
+  `?stk1. stack_gas_variant stk stk1 /\
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+      (fmp_src_root vs' fmp gf) X stk1 PG G tn fn inst (s with vs_gas_readings := zs0)` by metis_tac[] >>
   `access_ok (fmp_memory_ceiling eom fl) G fn inst s` by
-    (drule_all fmp_stretch_access_ceiling >> simp[]) >>
+    (irule (INST_TYPE [alpha |-> numSyntax.num] fmp_stretch_access_ceiling) >>
+     qexistsl_tac [`D`,`PG`,`X`,`X'`,`fmp`,`gf`,`gs`,`lo`,`sm`,`stk`,`tn`,`vs'`,`zs0`] >>
+     simp[] >> metis_tac[]) >>
   `ptr_use_static_ok P (fn_pv P fn) inst` by
     (irule fmp_static_use_retained >> simp[] >> metis_tac[active_inst_mem_fn_insts]) >>
   `MEM inst.inst_opcode [RETURN; REVERT]` by simp[] >>
   drule_all fmp_focus_memory_exit_point >> strip_tac >>
+  `step_inst k X inst (s with vs_gas_readings := zs0) = Halt (se with vs_gas_readings := zs0)` by
+    (mp_tac (Q.INST [`fuel` |-> `k`, `i` |-> `inst`,`gs` |-> `zs0`,`C` |-> `X`]
+        dftRunRelTheory.dft_nonconsuming_oracle_frame) >>
+     simp[] >> Cases_on `step_inst k X inst (s with vs_gas_readings := zs0)` >> simp[lift_result_def]) >>
+  drule fmp_exit_focus_readings >> disch_then (qspec_then `zs0` assume_tac) >>
   mp_tac (Q.INST [`C` |-> `X`, `C'` |-> `X'`, `fuel` |-> `k`,
     `fmp0` |-> `w2n vs'.vs_initial_fmp`, `raw0` |-> `w2n (fmp : bytes32)`,
     `eb` |-> `fmp_frame_base (w2n (fmp : bytes32)) stk`, `floor` |-> `fl`,
-    `vs` |-> `fmp_src_root vs' fmp gs`, `s1` |-> `se`] fmp_focus_return_halt) >>
-  (impl_tac >- simp[]) >>
-  disch_then (qx_choose_then `te` strip_assume_tac) >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  qexists_tac `te` >> simp[] >>
-  qpat_x_assum `step_inst k X' inst t = _` mp_tac >> simp[step_inst_non_invoke]
+    `vs` |-> `fmp_src_root vs' fmp gf`, `stk` |-> `stk1`,
+    `s` |-> `s with vs_gas_readings := zs0`, `t` |-> `t with vs_gas_readings := zs0`,
+    `s1` |-> `se with vs_gas_readings := zs0`] fmp_focus_return_halt) >>
+  (impl_tac >- (gvs[active_inst_def,taint_ok_def,source_memory_read_ranges_def,
+      memory_range_of_operands_def,access_ok_def,codegenRelTheory.source_memory_write_ranges_def,
+      in_revert_forward_def] >> metis_tac[])) >>
+  disch_then (qx_choose_then `te0` strip_assume_tac) >>
+  `step_inst k X' inst t = Halt (te0 with vs_gas_readings := t.vs_gas_readings)` by
+    (mp_tac (Q.INST [`fuel` |-> `k`, `i` |-> `inst`, `gs` |-> `t.vs_gas_readings`, `C` |-> `X'`,
+        `s` |-> `t with vs_gas_readings := zs0`]
+        dftRunRelTheory.dft_nonconsuming_oracle_frame) >>
+     simp[venom_state_component_equality] >>
+     Cases_on `step_inst k X' inst t` >> simp[lift_result_def,venom_state_component_equality]) >>
+  simp[] >> qexists_tac `te0 with vs_gas_readings := t.vs_gas_readings` >>
+  gvs[step_inst_non_invoke,dead_result_rel_def]
 QED
 
 Theorem fmp_stretch_ret:
-  fmp_stretch_root D X X' vs' fmp eom /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  fmp_stretch_root D X X' vs' fmp eom gf /\
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  (?stk1. stack_gas_variant stk stk1 /\
+     frame_reachable F (fmp_src_root vs' fmp gf) X stk1 PG G tn
+       fn inst (s with vs_gas_readings := zs0)) /\
   active_inst fn inst s /\ inst.inst_opcode = RET /\
   fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
     (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo T fn fn' PG G tn s t fl /\
@@ -351,8 +467,11 @@ Proof
 QED
 
 Theorem fmp_stretch_revert_abort:
-  fmp_stretch_root D X X' vs' fmp eom /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  fmp_stretch_root D X X' vs' fmp eom gf /\
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  (?stk1. stack_gas_variant stk stk1 /\
+     frame_reachable F (fmp_src_root vs' fmp gf) X stk1 PG G tn
+       fn inst (s with vs_gas_readings := zs0)) /\
   active_inst fn inst s /\ inst.inst_opcode = REVERT /\ ~in_revert_forward fn s /\
   fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
     (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo T fn fn' PG G tn s t fl /\
@@ -368,8 +487,20 @@ Theorem fmp_stretch_revert_abort:
 Proof
   DISCH_THEN (MAP_EVERY assume_tac o CONJUNCTS) >>
   mp_tac fmp_stretch_block_exit_facts >> simp[MEM] >> strip_tac >>
+  qpat_assum `?stk1. stack_gas_variant _ stk1 /\ _`
+    (qx_choose_then `stk1` strip_assume_tac) >>
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+      (fmp_src_root vs' fmp gf) X stk1 PG G tn fn inst (s with vs_gas_readings := zs0) /\
+     ~decode_stop G tn fn (s with vs_gas_readings := zs0)` by
+    (irule frame_reachable_while_not_decode_stop >>
+     gvs[MEM, pure_decode_opcode_def, operand_only_opcode_def] >> metis_tac[]) >>
+  `?stk1. stack_gas_variant stk stk1 /\
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+      (fmp_src_root vs' fmp gf) X stk1 PG G tn fn inst (s with vs_gas_readings := zs0)` by metis_tac[] >>
   `access_ok (fmp_memory_ceiling eom fl) G fn inst s` by
-    (drule_all fmp_stretch_access_ceiling >> simp[]) >>
+    (irule (INST_TYPE [alpha |-> numSyntax.num] fmp_stretch_access_ceiling) >>
+     qexistsl_tac [`D`,`PG`,`X`,`X'`,`fmp`,`gf`,`gs`,`lo`,`sm`,`stk`,`tn`,`vs'`,`zs0`] >>
+     simp[] >> metis_tac[]) >>
   `ptr_use_static_ok P (fn_pv P fn) inst` by
     (irule fmp_static_use_retained >> simp[] >> metis_tac[active_inst_mem_fn_insts]) >>
   `MEM inst.inst_opcode [RETURN; REVERT]` by simp[] >>

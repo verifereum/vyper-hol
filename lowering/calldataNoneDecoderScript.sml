@@ -41,7 +41,7 @@ val decode_input = ``\di sz st last limit ctx fn site src child s p d oid base c
   s.vs_inst_idx = LENGTH st.cs_current_insts``;
 val decode_outcome = ``\accepted sz st last limit ctx fn site child s d G tn lo PG.
   (?z H u. z.vs_returndata = [] /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (Abort Revert_abort z,H,u))) \/
   ?v sc H u. accepted /\
     ~v.vs_halted /\ v.vs_current_bb = last.cs_current_bb /\
@@ -63,7 +63,7 @@ val decode_outcome = ``\accepted sz st last limit ctx fn site child s d G tn lo 
     (!name. not_fresh_at st name ==> FLOOKUP H name = FLOOKUP G name /\
       op_taint u (Var name) = op_taint tn (Var name)) /\
     u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK v,H,u))``;
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK v,H,u))``;
 val coherent_paths = ``\ce (env:(num option # string) |-> type_args)
   (sf:string |-> (string # type # num) list) ty tv.
   !st last limit ctx fn site src child s p d oid base cap G tn lo PG.
@@ -73,7 +73,7 @@ val coherent_paths = ``\ce (env:(num option # string) |-> type_args)
     (type_memory_size tv) st last limit ctx fn site child s d G tn lo PG``;
 
 Theorem decode_path_endpoint_floor[local]:
-  (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,H,u)) /\
+  (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,H,u)) /\
   allocas_from lo s /\ lo <= s.vs_alloca_next ==>
   allocas_from lo t /\ lo <= t.vs_alloca_next
 Proof
@@ -228,7 +228,7 @@ Proof
   >- (disj1_tac >> qexistsl [`z`,`H`,`u`] >> asm_rewrite_tac[]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp v /\
     v.vs_alloca_next + pending_alloca_size fn v <= w2n v.vs_initial_fmp` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ _ _ _`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ _ _ _`
        (qspecl_then [`ARB`,`ARB`] (fn path =>
          qpat_assum `fn_inst_ids_distinct fn` (fn distinct =>
            qpat_assum `v.vs_fmp = s.vs_fmp` (fn fmp =>
@@ -413,7 +413,7 @@ Resume none_coherent_decode_paths[nonbulk]:
   >- (disj1_tac >> qexistsl [`z`,`H`,`u`] >> asm_rewrite_tac[]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp v /\
     v.vs_alloca_next + pending_alloca_size fn v <= w2n v.vs_initial_fmp` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ _ _ _`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ _ _ _`
        (qspecl_then [`ARB`,`ARB`] assume_tac) >>
      drule_all decoderOriginAllocationFrameTheory.decoder_origin_path_allocation_frame >>
      disch_then (fn frame => rewrite_tac[frame]) >>

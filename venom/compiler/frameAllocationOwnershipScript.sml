@@ -186,8 +186,8 @@ QED
    every reachable state has holds of every saved frame too. *)
 Theorem frame_reachable_saved_below_fmp:
   !vs0 ctx stk PG G tn fn inst s.
-    frame_reachable vs0 ctx stk PG G tn fn inst s ==>
-    (!stk PG G tn fn inst s. frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+    frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
+    (!stk PG G tn fn inst s. frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
        allocas_below_fmp s) ==>
     EVERY (\f. allocas_below_fmp f.cf_state) stk
 Proof
@@ -198,8 +198,8 @@ QED
    the dynamic region. *)
 Theorem frame_reachable_saved_below_fmp_upto:
   !vs0 ctx stk PG G tn fn inst s.
-    frame_reachable vs0 ctx stk PG G tn fn inst s ==>
-    ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 s /\
+    frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
+    ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s /\
     ctx_has_dalloca ctx ==>
     EVERY (\f. allocas_below_fmp f.cf_state) stk
 Proof
@@ -217,7 +217,7 @@ Proof
   >- (`gas_cut ncut vs0 s` by
         (drule enters_block_readings >> drule gas_setup_callee_readings >>
          rpt strip_tac >> gvs[gas_cut_def]) >>
-      `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
             vs0 ctx stk PG G tn fn inst s` by
         (drule frame_reachable_while_not_decode_stop >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def,
@@ -233,7 +233,7 @@ Proof
 QED
 
 Theorem frame_reachable_caches_below_upto:
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\ ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 s /\
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\ ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s /\
   ctx_has_dalloca ctx ==>
   !k aid b sz.
     k < LENGTH ((fn,s.vs_allocas)::MAP (\f. (f.cf_fn,f.cf_state.vs_allocas)) stk) /\
@@ -256,7 +256,7 @@ Proof
 QED
 
 Theorem frame_reachable_caches_below:
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\ ptr_discipline lo ctx vs0 /\
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\ ptr_discipline F lo ctx vs0 /\
   ctx_has_dalloca ctx ==>
   !k aid b sz.
     k < LENGTH ((fn,s.vs_allocas)::MAP (\f. (f.cf_fn,f.cf_state.vs_allocas)) stk) /\
@@ -277,7 +277,7 @@ QED
 
 (* A reachable DALLOCA is an instruction of the program. *)
 Theorem frame_reachable_dalloca:
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\ active_inst fn inst s /\
   inst.inst_opcode = DALLOCA ==> ctx_has_dalloca ctx
 Proof
   strip_tac >> drule ptrSafeRunTheory.frame_reachable_functions_member >> strip_tac >>
@@ -290,7 +290,7 @@ QED
 (* DALLOCA allocates at the free memory pointer, which a disciplined run
    keeps at or above the initial one. *)
 Theorem frame_dalloca_floor_upto:
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\ ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 s /\
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\ ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s /\
   ctx_has_dalloca ctx /\ inst.inst_opcode = DALLOCA /\
   step_inst fuel ctx inst s = OK s' /\ inst.inst_outputs = [out] /\
   lookup_var out s' = SOME b ==>
@@ -298,7 +298,7 @@ Theorem frame_dalloca_floor_upto:
 Proof
   strip_tac >>
   `b = s.vs_fmp` by metis_tac[resolved_dalloca_output] >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
         vs0 ctx stk PG G tn fn inst s` by
     (drule frame_reachable_while_not_decode_stop >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def,
@@ -309,7 +309,7 @@ Proof
 QED
 
 Theorem frame_dalloca_floor:
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\ ptr_discipline lo ctx vs0 /\
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\ ptr_discipline F lo ctx vs0 /\
   ctx_has_dalloca ctx /\ inst.inst_opcode = DALLOCA /\
   step_inst fuel ctx inst s = OK s' /\ inst.inst_outputs = [out] /\
   lookup_var out s' = SOME b ==>
@@ -320,9 +320,9 @@ QED
 
 Theorem frame_allocation_ownership_upto:
   !vs0 ctx stk PG G tn fn inst s.
-    frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+    frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
     (ctx_has_dalloca ctx ==>
-     ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 s) ==>
+     ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s) ==>
     frame_sites (dyn_site ctx vs0) stk PG G s /\ saved_sites (dyn_site ctx vs0) stk
 Proof
   ho_match_mp_tac frame_reachable_strongind >> rpt conj_tac
@@ -389,17 +389,17 @@ Finalise frame_allocation_ownership_upto
 
 Theorem frame_allocation_ownership:
   !vs0 ctx stk PG G tn fn inst s.
-    frame_reachable vs0 ctx stk PG G tn fn inst s ==>
-    (ctx_has_dalloca ctx ==> ptr_discipline lo ctx vs0) ==>
+    frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
+    (ctx_has_dalloca ctx ==> ptr_discipline F lo ctx vs0) ==>
     frame_sites (dyn_site ctx vs0) stk PG G s /\ saved_sites (dyn_site ctx vs0) stk
 Proof
   metis_tac[frame_allocation_ownership_upto, ptr_discipline_upto_whole, gas_cut_whole]
 QED
 
 Theorem frame_parameter_owner_upto:
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\
   (ctx_has_dalloca ctx ==>
-     ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 s) /\
+     ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s) /\
   (ctx_has_dalloca ctx ==> FST site < w2n vs0.vs_initial_fmp) /\
   MEM (SOME site) PG ==> saved_has_site stk site
 Proof
@@ -409,8 +409,8 @@ Proof
 QED
 
 Theorem frame_parameter_owner:
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\
-  (ctx_has_dalloca ctx ==> ptr_discipline lo ctx vs0) /\
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\
+  (ctx_has_dalloca ctx ==> ptr_discipline F lo ctx vs0) /\
   (ctx_has_dalloca ctx ==> FST site < w2n vs0.vs_initial_fmp) /\
   MEM (SOME site) PG ==> saved_has_site stk site
 Proof
@@ -418,9 +418,9 @@ Proof
 QED
 
 Theorem frame_provenance_owner_upto:
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\
   (ctx_has_dalloca ctx ==>
-     ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 s) /\
+     ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s) /\
   (ctx_has_dalloca ctx ==> FST site < w2n vs0.vs_initial_fmp) /\
   FLOOKUP G v = SOME site ==>
   cache_has_site s site \/ saved_has_site stk site
@@ -431,8 +431,8 @@ Proof
 QED
 
 Theorem frame_provenance_owner:
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\
-  (ctx_has_dalloca ctx ==> ptr_discipline lo ctx vs0) /\
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\
+  (ctx_has_dalloca ctx ==> ptr_discipline F lo ctx vs0) /\
   (ctx_has_dalloca ctx ==> FST site < w2n vs0.vs_initial_fmp) /\
   FLOOKUP G v = SOME site ==>
   cache_has_site s site \/ saved_has_site stk site
@@ -449,9 +449,9 @@ Proof
 QED
 
 Theorem frame_saved_owners_upto:
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\
   (ctx_has_dalloca ctx ==>
-     ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 s) /\ n < LENGTH stk ==>
+     ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s) /\ n < LENGTH stk ==>
   frame_sites (dyn_site ctx vs0) (DROP (SUC n) stk) (EL n stk).cf_params
     (EL n stk).cf_prov (EL n stk).cf_state
 Proof
@@ -459,8 +459,8 @@ Proof
 QED
 
 Theorem frame_saved_owners:
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\
-  (ctx_has_dalloca ctx ==> ptr_discipline lo ctx vs0) /\ n < LENGTH stk ==>
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\
+  (ctx_has_dalloca ctx ==> ptr_discipline F lo ctx vs0) /\ n < LENGTH stk ==>
   frame_sites (dyn_site ctx vs0) (DROP (SUC n) stk) (EL n stk).cf_params
     (EL n stk).cf_prov (EL n stk).cf_state
 Proof
@@ -536,7 +536,7 @@ QED
 Theorem joint_incoming_allocation_owner_upto:
   joint_origin_history vs0 ctx stk PG G tn fn inst s oms om hs h /\
   (ctx_has_dalloca ctx ==>
-     ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 s) /\
+     ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s) /\
   (ctx_has_dalloca ctx ==> FST site < w2n vs0.vs_initial_fmp) /\
   FLOOKUP om v = SOME (OriginParameter p,site) ==>
   ?k aid. k < LENGTH stk /\
@@ -550,7 +550,7 @@ QED
 
 Theorem joint_incoming_allocation_owner:
   joint_origin_history vs0 ctx stk PG G tn fn inst s oms om hs h /\
-  (ctx_has_dalloca ctx ==> ptr_discipline lo ctx vs0) /\
+  (ctx_has_dalloca ctx ==> ptr_discipline F lo ctx vs0) /\
   (ctx_has_dalloca ctx ==> FST site < w2n vs0.vs_initial_fmp) /\
   FLOOKUP om v = SOME (OriginParameter p,site) ==>
   ?k aid. k < LENGTH stk /\

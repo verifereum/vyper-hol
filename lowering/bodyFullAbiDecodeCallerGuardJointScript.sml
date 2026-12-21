@@ -115,7 +115,7 @@ Theorem abi_decode_caller_guard_joint:
     ghost_inv_at (DF H) lo delta ce cx es Gp tnp u /\
     ghost_kept_at lo ce es0 origin G0 tn0 s0 Gp tnp) ==>
   ?r Gh tnh.
-    (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    (!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (u,Gp,tnp) [] (r,Gh,tnh)) /\
     (!obs. fn_has_code sb header_st obs ==> gas_path ctx obs u 0 r) /\
     ((?v. r = Abort Revert_abort v) \/
@@ -298,7 +298,7 @@ Resume abi_decode_caller_guard_joint[success]:
   qpat_assum `min_size <= LENGTH input_bytes /\ _`
     (fn th => map_every assume_tac (CONJUNCTS th)) >>
   qexistsl [`OK v`,`G'`,`tn'`] >>
-  conj_tac >- (rpt strip_tac >> qpat_assum `!D. gas_origin_ptr_path _ _ _ _`
+  conj_tac >- (rpt strip_tac >> qpat_assum `!D. gas_origin_ptr_path F _ _ _ _`
     (qspec_then `DF H` mp_tac) >> qpat_assum `v = _` SUBST1_TAC >> simp[]) >>
   conj_tac >- first_assum ACCEPT_TAC >> disj2_tac >> qexists_tac `v` >>
   conj_tac >- REFL_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC
@@ -365,12 +365,12 @@ Resume abi_decode_caller_guard_joint[reject]:
      disch_then (assume_tac o CONJUNCT1) >> strip_tac >>
      qpat_x_assum `MEM i.inst_opcode _` mp_tac >>
      qpat_assum `i.inst_opcode = DALLOCA` (fn th => simp[NoAsms, th])) >>
-  drule_all run_inst_seq_origin_ptr_abort_lift >>
+  drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_origin_ptr_abort_lift) >>
   disch_then (qspecl_then [`explicit`, `PG`] strip_assume_tac) >>
   qabbrev_tac `rj = Abort Revert_abort (t with vs_inst_idx := j)` >>
   qabbrev_tac `rp = Abort Revert_abort
     (t with vs_inst_idx := LENGTH sb.cs_current_insts + LENGTH prefix)` >>
-  `!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+  `!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (u,Gp,tnp) [] (rj,G',tn')` by
     (rpt strip_tac >> irule gas_origin_ptr_path_from_no_dead >>
      qunabbrev_tac `rj` >> first_x_assum irule >> first_assum ACCEPT_TAC) >>
@@ -391,7 +391,7 @@ Resume abi_decode_caller_guard_joint[reject]:
      disch_then (qspec_then `ctx` mp_tac) >> simp[Abbr `rp`]) >>
   `gas_path ctx fn u 0 rj` by
     (qpat_assum `?H. V H` (qx_choose_then `h` assume_tac) >>
-     qpat_assum `!H. V H ==> gas_origin_ptr_path _ _ _ _`
+     qpat_assum `!H. V H ==> gas_origin_ptr_path F _ _ _ _`
        (qspec_then `h` mp_tac) >>
      impl_tac >- first_assum ACCEPT_TAC >>
      disch_then (mp_tac o cj 1 o MATCH_MP gas_origin_ptr_path_projections) >>

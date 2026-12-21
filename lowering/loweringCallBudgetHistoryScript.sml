@@ -251,7 +251,7 @@ Inductive lower_budget_path:
       in_decode_abort_prefix p.bp_fn p.bp_state \/
       ((in_revert_forward p.bp_fn p.bp_state \/
         mem_safe_step fuel ctx i p.bp_state) /\
-       ptr_safe_step D lo fuel ctx p.bp_fn p.bp_params p.bp_prov
+       ptr_safe_step F D lo fuel ctx p.bp_fn p.bp_params p.bp_prov
          p.bp_taint i p.bp_state)) ==>
     lower_budget_path checked (D,lo,explicit,ctx) root
       (h ++ [BudgetStep (LENGTH h) p i fuel (OK t) q])
@@ -271,7 +271,7 @@ Inductive lower_budget_path:
     (checked ==>
       (in_revert_forward p.bp_fn p.bp_state \/
        mem_safe_step fuel ctx i p.bp_state) /\
-      ptr_safe_step D lo fuel ctx p.bp_fn p.bp_params p.bp_prov
+      ptr_safe_step F D lo fuel ctx p.bp_fn p.bp_params p.bp_prov
         p.bp_taint i p.bp_state) ==>
     lower_budget_path checked (D,lo,explicit,ctx) root
       (h ++ [BudgetStep (LENGTH h) p i fuel (OK t) q])
@@ -315,7 +315,7 @@ Inductive lower_budget_path:
     (checked ==>
       (in_revert_forward p.bp_fn p.bp_state \/
        mem_safe_step fuel ctx i p.bp_state) /\
-      ptr_safe_step D lo fuel ctx p.bp_fn p.bp_params p.bp_prov
+      ptr_safe_step F D lo fuel ctx p.bp_fn p.bp_params p.bp_prov
         p.bp_taint i p.bp_state) ==>
     lower_budget_path checked (D,lo,explicit,ctx) root
       (h ++ [BudgetReturn (LENGTH h) p i fuel ret s_end s' q])
@@ -331,7 +331,7 @@ Definition lower_budget_certificate_def:
   lower_budget_certificate (D,lo,explicit,ctx) root h_cert marks out <=>
     case out of
       INL (leaf,leaf_pg,leaf_g,leaf_tn,end_state) =>
-        gas_origin_ptr_focus
+        gas_origin_ptr_focus F
           (D,lo,explicit,ctx,root.bp_fn,root.bp_params)
           (root.bp_state,root.bp_prov,root.bp_taint) marks
           (leaf,leaf_pg,leaf_g,leaf_tn,end_state) /\
@@ -340,7 +340,7 @@ Definition lower_budget_certificate_def:
           q.bp_prov = leaf_g /\ q.bp_taint = leaf_tn /\
           q.bp_state = end_state
     | INR (r,G',tn') =>
-        gas_origin_ptr_path
+        gas_origin_ptr_path F
           (D,lo,explicit,ctx,root.bp_fn,root.bp_params)
           (root.bp_state,root.bp_prov,root.bp_taint) marks (r,G',tn') /\
         ?q premarks.
@@ -456,7 +456,7 @@ val call_budget_headers = [
    ``!k DF lo explicit ctx func PG tops cx st0 source es s G tn Q R certificates.
     gas_outcome_full_budget k (DF,lo,explicit,ctx,func,PG)
       tops cx st0 source (es,s,G,tn) Q R certificates ==>
-    gas_outcome_full (DF,lo,explicit,ctx,func,PG)
+    gas_outcome_full F (DF,lo,explicit,ctx,func,PG)
       tops cx st0 source (es,s,G,tn) Q R``),
   ("gas_outcome_full_budget_prefix",
    ``!k DF lo explicit ctx func PG tops cx st0 source es s G tn Q R
@@ -622,7 +622,7 @@ val call_budget_headers = [
                    (initial_state am []) H obs ==>
                (?h_cert G' tn'. (H,h_cert,marks,INR (r,G',tn')) IN certificates) /\
                external_call_result_rel H tops ret tx (res, am', rqs) r /\
-               (!fuel. ptr_safe_blocks
+               (!fuel. ptr_safe_blocks F
                  (cx_dead H
                    (initial_evaluation_context am.sources am.layouts tx NONE))
                  0 fuel unit.cu_context func [] FEMPTY entry_taint
@@ -752,7 +752,7 @@ QED
 
 Theorem lower_budget_frame_history:
   !vs ctx stk PG G tn fn inst s.
-    frame_reachable vs ctx stk PG G tn fn inst s ==>
+    frame_reachable F vs ctx stk PG G tn fn inst s ==>
     !D lo explicit. ~vs.vs_halted ==>
     ?name entry lbl entered h marks.
       ctx.ctx_entry = SOME name /\
@@ -1060,7 +1060,7 @@ Theorem gas_outcome_full_budget_forget:
   !k DF lo explicit ctx func PG tops cx st0 source es s G tn Q R certificates.
     gas_outcome_full_budget k (DF,lo,explicit,ctx,func,PG)
       tops cx st0 source (es,s,G,tn) Q R certificates ==>
-    gas_outcome_full (DF,lo,explicit,ctx,func,PG)
+    gas_outcome_full F (DF,lo,explicit,ctx,func,PG)
       tops cx st0 source (es,s,G,tn) Q R
 Proof
   rw[gas_outcome_full_budget_def] >>

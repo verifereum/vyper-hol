@@ -109,7 +109,7 @@ Theorem row22_real_cut_empty_oracle_no_wrap:
   (ctx_has_dalloca unit.cu_context ==>
     unit_alloca_budget unit.cu_context <= w2n vs.vs_initial_fmp /\
     w2n vs.vs_initial_fmp < 2 ** 254) /\
-  gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+  gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
     (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>,
       FEMPTY,entry_taint) marks (OK cut,G,tn) ==>
   !callee inst s. frag_reachable unit.cu_context fn (cut with vs_outcomes := []) callee inst s ==>
@@ -130,7 +130,7 @@ Theorem row22_real_cut_empty_oracle_headroom:
   (ctx_has_dalloca unit.cu_context ==>
     unit_alloca_budget unit.cu_context <= w2n vs.vs_initial_fmp /\
     w2n vs.vs_initial_fmp < 2 ** 254) /\
-  gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+  gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
     (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>,
       FEMPTY,entry_taint) marks (OK cut,G,tn) ==>
   !callee inst s. frag_reachable unit.cu_context fn (cut with vs_outcomes := []) callee inst s ==>
@@ -171,7 +171,7 @@ Triviality row22_cut_resources:
   initial_venom_state_rel ts am tx vs /\ calldata_dispatch ts vs.vs_call_ctx.cc_calldata = NONE /\
   lookup_function "__entry" unit.cu_context.ctx_functions = SOME fn /\
   s = vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|> /\
-  gas_origin_ptr_path (D,0,EMPTY,unit.cu_context,fn,[])
+  gas_origin_ptr_path F (D,0,EMPTY,unit.cu_context,fn,[])
     (s,FEMPTY,entry_taint) tags (OK w,H,tn) /\ active_inst fn inst w /\
   (ctx_has_dalloca unit.cu_context ==>
     vs.vs_fmp = vs.vs_initial_fmp /\ unit_alloca_budget unit.cu_context <= w2n vs.vs_initial_fmp /\
@@ -251,7 +251,7 @@ Triviality row22_cut_jump_registration:
   (!id e. FLOOKUP w.vs_allocas id = SOME e ==> id < entry.cs_next_id) /\
   fresh_vars_wrt entry w /\ ~w.vs_halted ==>
   ?z J tz. z.vs_returndata = [] /\
-    !D. gas_origin_ptr_path (D,0,EMPTY,ctx,fn,[]) (w,H,tn) [] (Abort Revert_abort z,J,tz)
+    !D. gas_origin_ptr_path F (D,0,EMPTY,ctx,fn,[]) (w,H,tn) [] (Abort Revert_abort z,J,tz)
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `allocas_from 0 w /\ (ctx_has_dalloca ctx ==> allocas_below_fmp w)` by
@@ -291,7 +291,7 @@ Theorem row22_cut_registration_abort:
   (ctx_has_dalloca unit.cu_context ==>
     vs.vs_fmp = vs.vs_initial_fmp /\ unit_alloca_budget unit.cu_context <= w2n vs.vs_initial_fmp /\
     w2n vs.vs_initial_fmp < 2 ** 254) /\
-  gas_origin_ptr_path (D,0,EMPTY,unit.cu_context,fn,[])
+  gas_origin_ptr_path F (D,0,EMPTY,unit.cu_context,fn,[])
     (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>,FEMPTY,entry_taint)
     tags (OK w,H,tn) /\
   at_point cut w /\ w.vs_call_ctx = vs.vs_call_ctx /\
@@ -310,7 +310,7 @@ Theorem row22_cut_registration_abort:
   4 + SUM (MAP tv_abi_size tvs) <= LENGTH vs.vs_call_ctx.cc_calldata /\
   calldata_decode_args vs.vs_call_ctx.cc_calldata (TAKE n tvs) 0 = NONE ==>
   ?z J tz. z.vs_returndata = [] /\
-    !D. gas_origin_ptr_path (D,0,EMPTY,unit.cu_context,fn,[]) (w,H,tn) [] (Abort Revert_abort z,J,tz)
+    !D. gas_origin_ptr_path F (D,0,EMPTY,unit.cu_context,fn,[]) (w,H,tn) [] (Abort Revert_abort z,J,tz)
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   drule_all row22_cut_jump_active >> strip_tac >>

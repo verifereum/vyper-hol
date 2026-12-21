@@ -826,10 +826,10 @@ Theorem selected_raw_memory:
   fn_entry_label fn = SOME "__entry" /\
   (!n. mem_safe_blocks n unit.cu_context fn
     (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>)) /\
-  (!n. ptr_safe_blocks D 0 n unit.cu_context fn [] FEMPTY entry_taint
+  (!n. ptr_safe_blocks F D 0 n unit.cu_context fn [] FEMPTY entry_taint
     (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>)) ==>
   raw_unit_memory_ok unit.cu_context vs /\
-  ptr_discipline 0 unit.cu_context vs /\ taint_within D unit.cu_context vs /\
+  ptr_discipline F 0 unit.cu_context vs /\ taint_within F D unit.cu_context vs /\
   mem_inv dload_offset_ok unit.cu_context vs /\
   mem_inv dload_headroom_ok unit.cu_context vs /\
   mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
@@ -838,7 +838,7 @@ Theorem selected_raw_memory:
 Proof
   strip_tac >>
   `raw_unit_memory_ok unit.cu_context vs /\
-    ptr_discipline 0 unit.cu_context vs /\ taint_within D unit.cu_context vs` by
+    ptr_discipline F 0 unit.cu_context vs /\ taint_within F D unit.cu_context vs` by
     (Cases_on `ctx_has_dalloca unit.cu_context` >> gvs[]
      >- (drule lower_vyper_runtime_unit_context_entry >> strip_tac >>
          `fn' = fn` by
@@ -847,7 +847,7 @@ Proof
                 `lookup_function "__entry" unit.cu_context.ctx_functions = SOME fn'`
                 (mp_tac o REWRITE_RULE [entry])) >> simp[]) >>
          qpat_x_assum `fn' = fn` SUBST_ALL_TAC >>
-         `ptr_discipline 0 unit.cu_context vs /\ taint_within D unit.cu_context vs` by
+         `ptr_discipline F 0 unit.cu_context vs /\ taint_within F D unit.cu_context vs` by
            (match_mp_tac (Q.SPECL [`tops`, `rp`, `unit`, `vs`, `fn`, `"__entry"`, `D`]
               lower_vyper_runtime_unit_ptr_taint) >> simp[]) >>
          `!f inst s. raw_reachable vs unit.cu_context f inst s ==>
@@ -1053,8 +1053,8 @@ Theorem vyper_call_correct_at_marks_own:
     (!H:(bool # bytes32 # type_value) list # num list.
        (?fr. terminates (run_context fr unit.cu_context vs)) /\
        raw_unit_memory_ok unit.cu_context vs /\
-       ptr_discipline 0 unit.cu_context vs /\
-       taint_within
+       ptr_discipline F 0 unit.cu_context vs /\
+       taint_within F
          (cx_dead H (initial_evaluation_context am.sources am.layouts txp NONE))
          unit.cu_context vs /\
        mem_inv dload_offset_ok unit.cu_context vs /\
@@ -1164,10 +1164,10 @@ Proof
   qpat_x_assum `!H. valid_horizon _ _ H _ ==> _`
     (qspec_then `storage_trace_horizon obs` mp_tac) >>
   impl_tac >- gvs[] >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `ptr_safe_blocks D` >>
+  qmatch_asmsub_abbrev_tac `ptr_safe_blocks F D` >>
   `w2n vs.vs_initial_fmp <= w2n vs.vs_fmp` by simp[] >>
   `raw_unit_memory_ok unit.cu_context vs /\
-   ptr_discipline 0 unit.cu_context vs /\ taint_within D unit.cu_context vs /\
+   ptr_discipline F 0 unit.cu_context vs /\ taint_within F D unit.cu_context vs /\
    mem_inv dload_offset_ok unit.cu_context vs /\
    mem_inv dload_headroom_ok unit.cu_context vs /\
    mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
@@ -1369,9 +1369,9 @@ Proof
   `phi_prefix_length bb.bb_instructions = 0` by
     (irule lower_vyper_runtime_unit_block_phi >> metis_tac[]) >>
   all_tac
-  >~ [`gas_origin_ptr_focus _ _ _ _`]
+  >~ [`gas_origin_ptr_focus F _ _ _ _`]
   >- suspend "focus"
-  >~ [`gas_origin_ptr_focus _ _ _ _`]
+  >~ [`gas_origin_ptr_focus F _ _ _ _`]
   >- suspend "focus"
   >> suspend "exit"
 QED
@@ -1405,9 +1405,9 @@ Resume call_certificate_raw_entry_boundary[exit]:
   qpat_x_assum `!H. valid_horizon _ _ H _ ==> _`
     (qspec_then `storage_trace_horizon obs` mp_tac) >>
   simp[] >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `ptr_safe_blocks D` >>
+  qmatch_asmsub_abbrev_tac `ptr_safe_blocks F D` >>
   `raw_unit_memory_ok unit.cu_context vs /\
-   ptr_discipline 0 unit.cu_context vs /\ taint_within D unit.cu_context vs /\
+   ptr_discipline F 0 unit.cu_context vs /\ taint_within F D unit.cu_context vs /\
    mem_inv dload_offset_ok unit.cu_context vs /\
    mem_inv dload_headroom_ok unit.cu_context vs /\
    mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
@@ -1438,8 +1438,8 @@ Finalise call_certificate_raw_entry_boundary
 
 Theorem call_focus_callback_inputs:
   lower_vyper_runtime_unit tops rpolicy = SOME unit /\ o1_source_unit_ok unit /\
-  raw_unit_memory_ok unit.cu_context vs /\ ptr_discipline 0 unit.cu_context vs /\
-  taint_within (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE))
+  raw_unit_memory_ok unit.cu_context vs /\ ptr_discipline F 0 unit.cu_context vs /\
+  taint_within F (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE))
     unit.cu_context vs /\
   mem_inv dload_offset_ok unit.cu_context vs /\
   mem_inv dload_headroom_ok unit.cu_context vs ==>
@@ -1602,8 +1602,8 @@ Theorem call_pipeline_gas_link:
            (!H:(bool # bytes32 # type_value) list # num list.
               (?fr. terminates (run_context fr unit.cu_context vs)) /\
               raw_unit_memory_ok unit.cu_context vs /\
-              ptr_discipline 0 unit.cu_context vs /\
-              taint_within
+              ptr_discipline F 0 unit.cu_context vs /\
+              taint_within F
                 (cx_dead H (initial_evaluation_context am.sources am.layouts txp NONE))
                 unit.cu_context vs /\
               mem_inv dload_offset_ok unit.cu_context vs /\
@@ -1765,7 +1765,11 @@ Proof
       `cplan`, `unit`, `out`]
       (match_mp_tac o BETA_RULE o C HO_MATCH_MP window)
       call_create_window_frame_outcome) >>
-  rpt conj_tac >> asm_rewrite_tac[]
+  rpt conj_tac >> asm_rewrite_tac[] >>
+  rpt gen_tac >> strip_tac >>
+  qpat_assum `!i stk PG G tn fn inst s oms om hs h. _ ==>
+      lowered_mem_fact _ _ fn inst s /\ _`
+    (drule_all_then (ACCEPT_TAC o CONJUNCT1))
 QED
 
 (* Where the frame is not starved and the gas link holds, the call result
@@ -1802,8 +1806,8 @@ Theorem vyper_call_correct_from_gas_link:
             (!H:(bool # bytes32 # type_value) list # num list.
                (?fr. terminates (run_context fr unit.cu_context vs)) /\
                raw_unit_memory_ok unit.cu_context vs /\
-               ptr_discipline 0 unit.cu_context vs /\
-               taint_within
+               ptr_discipline F 0 unit.cu_context vs /\
+               taint_within F
                  (cx_dead H (initial_evaluation_context am.sources am.layouts txp NONE))
                  unit.cu_context vs /\
                mem_inv dload_offset_ok unit.cu_context vs /\
@@ -2115,7 +2119,7 @@ Theorem raw_variant_revert_facts_fmp:
         32 * ctx_dload_count unit.cu_context <= w2n fmp) /\
     code_layout_valid vs /\ raw_variant fmp vi vs ==>
     raw_unit_memory_ok unit.cu_context vi /\
-    ptr_discipline 0 unit.cu_context vi /\
+    ptr_discipline F 0 unit.cu_context vi /\
     mem_inv dload_offset_ok unit.cu_context vi /\
     mem_inv dload_headroom_ok unit.cu_context vi /\
     mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
@@ -2144,8 +2148,8 @@ Proof
      simp[] >> metis_tac[fragExecTheory.exit_result_def]) >>
   qabbrev_tac `D0 = <| d_stor := K (K UNIV); d_trans := K (K UNIV);
                        d_imm := K UNIV; d_ret := K UNIV |>` >>
-  `raw_unit_memory_ok unit.cu_context vi /\ ptr_discipline 0 unit.cu_context vi /\
-   taint_within D0 unit.cu_context vi /\
+  `raw_unit_memory_ok unit.cu_context vi /\ ptr_discipline F 0 unit.cu_context vi /\
+   taint_within F D0 unit.cu_context vi /\
    mem_inv dload_offset_ok unit.cu_context vi /\
    mem_inv dload_headroom_ok unit.cu_context vi /\
    mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
@@ -2169,7 +2173,7 @@ Theorem o1_pipeline_reverts_empty_from_raw:
     fmp_variant_room (SOME fmp) out.po_unit.cu_context vs /\
     (!vi. raw_variant fmp vi vs ==>
       raw_unit_memory_ok unit.cu_context vi /\
-      ptr_discipline 0 unit.cu_context vi /\
+      ptr_discipline F 0 unit.cu_context vi /\
       mem_inv dload_offset_ok unit.cu_context vi /\
       mem_inv dload_headroom_ok unit.cu_context vi /\
       ?n s. run_context n unit.cu_context vi = Abort Revert_abort s /\
@@ -2187,7 +2191,7 @@ Proof
   disch_then (qx_choose_then `vi` strip_assume_tac) >>
   qpat_assum `!vi. raw_variant fmp vi vs ==> _` (drule_then strip_assume_tac) >>
   rename1 `run_context raw_fuel unit.cu_context vi = Abort Revert_abort raw_post` >>
-  `taint_within D unit.cu_context vi` by simp[Abbr `D`, taint_within_def] >>
+  `taint_within F D unit.cu_context vi` by simp[Abbr `D`, taint_within_def] >>
   qpat_x_assum `!D. dead_wf D ==> _` (qspec_then `D` mp_tac) >>
   impl_tac >- first_assum ACCEPT_TAC >>
   impl_tac >- asm_rewrite_tac[] >>
@@ -2423,7 +2427,7 @@ Proof
     metis_tac[lower_vyper_runtime_unit_no_runtime_begin] >>
   `!vi. raw_variant fmp vi vs ==>
      raw_unit_memory_ok unit.cu_context vi /\
-     ptr_discipline 0 unit.cu_context vi /\
+     ptr_discipline F 0 unit.cu_context vi /\
      mem_inv dload_offset_ok unit.cu_context vi /\
      mem_inv dload_headroom_ok unit.cu_context vi /\
      mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
@@ -2440,7 +2444,7 @@ Proof
        mp_tac o1_pipeline_code_end_offset_ok_static_abort >>
      impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
      disch_then (qx_choose_then `vcode` strip_assume_tac) >>
-     `taint_within D0 unit.cu_context vcode` by
+     `taint_within F D0 unit.cu_context vcode` by
        simp[Abbr `D0`, taint_within_def] >>
      qpat_assum `!vi. raw_variant _ vi vs ==> _`
        (qspec_then `vcode` (drule_then strip_assume_tac)) >>
@@ -2457,7 +2461,7 @@ Proof
   qpat_assum `!vi. raw_variant _ vi vs ==> _`
     (qspec_then `vs_in` (drule_then strip_assume_tac)) >>
   rename1 `run_context fuel unit.cu_context vs_in = Abort Revert_abort s` >>
-  `taint_within D0 unit.cu_context vs_in` by
+  `taint_within F D0 unit.cu_context vs_in` by
     simp[Abbr `D0`, taint_within_def] >>
   qpat_x_assum `raw_unit_memory_ok _ vs_in /\ _ ==> _` mp_tac >>
   impl_tac >- metis_tac[] >>

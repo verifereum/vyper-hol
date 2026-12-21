@@ -68,10 +68,10 @@ Theorem u2s_clean_scalar_seq_cons:
   (!op. MEM op ops ==> op_taint tn op = {} /\ op_prov G op = NONE) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\
   step_inst_base (mk_inst id opc ops [out]) s = OK (update_var out w s) /\
-  inst_seq_ptr D lo ctx fn PG (DRESTRICT G (COMPL {out}))
+  inst_seq_ptr F D lo ctx fn PG (DRESTRICT G (COMPL {out}))
     (tn with t_var := tn.t_var |+ (out,{})) ys
     (update_var out w s with vs_inst_idx := SUC s.vs_inst_idx) G' tn' ==>
-  inst_seq_ptr D lo ctx fn PG G tn (mk_inst id opc ops [out]::ys) s G' tn'
+  inst_seq_ptr F D lo ctx fn PG G tn (mk_inst id opc ops [out]::ys) s G' tn'
 Proof
   strip_tac >>
   `step_prov PG G (mk_inst id opc ops [out]) (update_var out w s) =
@@ -95,10 +95,10 @@ Theorem u2s_clean_assign_seq_cons:
   op_prov G op = NONE /\ op_taint tn op = {} /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\
   step_inst_base (mk_inst id ASSIGN [op] [out]) s = OK (update_var out w s) /\
-  inst_seq_ptr D lo ctx fn PG (DRESTRICT G (COMPL {out}))
+  inst_seq_ptr F D lo ctx fn PG (DRESTRICT G (COMPL {out}))
     (tn with t_var := tn.t_var |+ (out,{})) ys
     (update_var out w s with vs_inst_idx := SUC s.vs_inst_idx) G' tn' ==>
-  inst_seq_ptr D lo ctx fn PG G tn (mk_inst id ASSIGN [op] [out]::ys) s G' tn'
+  inst_seq_ptr F D lo ctx fn PG G tn (mk_inst id ASSIGN [op] [out]::ys) s G' tn'
 Proof
   strip_tac >>
   `step_prov PG G (mk_inst id ASSIGN [op] [out]) (update_var out w s) =
@@ -126,7 +126,7 @@ Theorem u2s_body_pointer_sequence:
                    op_taint tn (Var (u2s_var a k)) = {}) /\
   s.vs_inst_idx = 0 ==>
   ?G' tn'.
-    (!D. inst_seq_ptr D lo ctx fn PG G tn
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn
       (TAKE 9 (u2s_body a (Var p) n)) s G' tn') /\
     (!r. not_fresh_at a r ==> FLOOKUP G' r = FLOOKUP G r /\
                             op_taint tn' (Var r) = op_taint tn (Var r)) /\
@@ -198,7 +198,7 @@ Resume u2s_body_pointer_sequence[sequence]:
        eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>
   simp[GSYM mk_inst_def] >>
   simp[GSYM COMPL_UNION, INSERT_UNION_EQ] >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr D lo ctx fn PG G2 tn2 cs ss` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F D lo ctx fn PG G2 tn2 cs ss` >>
   `ss = s2` by simp[Abbr `ss`, Abbr `s2`, update_var_def] >> gvs[] >>
   `FLOOKUP G2 p = SOME (b,sz) /\ op_taint tn2 (Var p) = {} /\
    lookup_var p s2 = SOME (n2w b) /\ allocas_from lo s2` by
@@ -298,7 +298,7 @@ QED
 
 Resume u2s_body_pointer_sequence[tail]:
   simp[DRESTRICT_UNIV] >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr D lo ctx fn PG G4 tn5 cs s5` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F D lo ctx fn PG G4 tn5 cs s5` >>
   `!k. k < 2 ==> FLOOKUP G4 (u2s_var a k) = NONE /\
                       op_taint tn5 (Var (u2s_var a k)) = {}` by
     (gen_tac >> disch_tac >>
@@ -386,7 +386,7 @@ Theorem u2s_body_joint_step:
     SOME <|bb_label := u2s_label a 2; bb_instructions := u2s_body a (Var p) n|> /\
   s.vs_current_bb = u2s_label a 2 /\ s.vs_inst_idx = 0 ==>
   ?t G' tn'.
-    (!H. valid_horizon cx st0 H es.storage_trace ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    (!H. valid_horizon cx st0 H es.storage_trace ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (OK t,G',tn')) /\
     u2s_digits a b n X (x DIV 10) (CHR (48+x MOD 10)::str) t /\
     (!H. valid_horizon cx st0 H es.storage_trace ==> u2s_safe H ctx fn cenv cx es a (Var p) b sz inst sr t /\
@@ -409,7 +409,7 @@ Proof
   `ghost_inv_at (DF H0) lo d cenv cx es G tn s` by metis_tac[] >>
   `allocas_from lo s` by fs[ghost_inv_at_def] >>
   `?G' tn'.
-    (!D. inst_seq_ptr D lo ctx fn PG G tn (TAKE 9 (u2s_body a (Var p) n)) s G' tn') /\
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn (TAKE 9 (u2s_body a (Var p) n)) s G' tn') /\
     (!r. not_fresh_at a r ==> FLOOKUP G' r = FLOOKUP G r /\
                             op_taint tn' (Var r) = op_taint tn (Var r)) /\
     FLOOKUP G' p = SOME (b,sz) /\ op_taint tn' (Var p) = {} /\
@@ -435,11 +435,11 @@ Proof
      `n2w b + n2w n - n2w (LENGTH str) = (n2w (b+n-LENGTH str):bytes32)` by
        (irule (cj 4 u2s_word_arithmetic) >> simp[] >> metis_tac[]) >>
      simp[] >> decide_tac) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := 9),G',tn')` by
     (gen_tac >>
      qspecl_then [`TAKE 9 (u2s_body a (Var p) n)`, `s`, `t`]
-       mp_tac run_inst_seq_gas_origin_ptr_path >>
+       mp_tac (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
      disch_then (qspecl_then [`G`, `tn`, `G'`, `tn'`] mp_tac) >>
      disch_then (qspecl_then [`ctx`, `fn`,
        `<|bb_label := u2s_label a 2; bb_instructions := u2s_body a (Var p) n|>`] mp_tac) >>
@@ -460,7 +460,7 @@ Proof
      qpat_assum `stmt_state_rel H0 ctx fn cenv cx es t`
        (mp_tac o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp) >>
      rewrite_tac [allocas_below_fmp_updates]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (t with vs_inst_idx := 9,G',tn') []
        (OK (jump_to (u2s_label a 1) t),G',tn')` by
     (gen_tac >>
@@ -509,10 +509,10 @@ Theorem u2s_pointer_arith_seq_cons:
   op_prov G delta = NONE /\ op_taint tn (Var p) = {} /\ op_taint tn delta = {} /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\
   step_inst_base (mk_inst id opc [Var p;delta] [out]) s = OK (update_var out w s) /\
-  inst_seq_ptr D lo ctx fn PG (G |+ (out,region))
+  inst_seq_ptr F D lo ctx fn PG (G |+ (out,region))
     (tn with t_var := tn.t_var |+ (out,{})) ys
     (update_var out w s with vs_inst_idx := SUC s.vs_inst_idx) G' tn' ==>
-  inst_seq_ptr D lo ctx fn PG G tn (mk_inst id opc [Var p;delta] [out]::ys) s G' tn'
+  inst_seq_ptr F D lo ctx fn PG G tn (mk_inst id opc [Var p;delta] [out]::ys) s G' tn'
 Proof
   strip_tac >>
   `step_prov PG G (mk_inst id opc [Var p;delta] [out]) (update_var out w s) =
@@ -540,10 +540,10 @@ Theorem u2s_pointer_assign_seq_cons:
   op_prov G op = SOME region /\ op_taint tn op = {} /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\
   step_inst_base (mk_inst id ASSIGN [op] [out]) s = OK (update_var out w s) /\
-  inst_seq_ptr D lo ctx fn PG (G |+ (out,region))
+  inst_seq_ptr F D lo ctx fn PG (G |+ (out,region))
     (tn with t_var := tn.t_var |+ (out,{})) ys
     (update_var out w s with vs_inst_idx := SUC s.vs_inst_idx) G' tn' ==>
-  inst_seq_ptr D lo ctx fn PG G tn (mk_inst id ASSIGN [op] [out]::ys) s G' tn'
+  inst_seq_ptr F D lo ctx fn PG G tn (mk_inst id ASSIGN [op] [out]::ys) s G' tn'
 Proof
   strip_tac >>
   `step_prov PG G (mk_inst id ASSIGN [op] [out]) (update_var out w s) =
@@ -570,10 +570,10 @@ Theorem u2s_clean_mstore_seq_cons:
   lookup_var p s = SOME addr /\ eval_operand value s = SOME w /\
   op_taint tn value = {} /\ ptr_covers G tn p s 32 /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\
-  inst_seq_ptr D lo ctx fn PG G
+  inst_seq_ptr F D lo ctx fn PG G
     (tn with t_mem := tn.t_mem DIFF {j | w2n addr <= j /\ j < w2n addr+32}) ys
     (mstore (w2n addr) w s with vs_inst_idx := SUC s.vs_inst_idx) G' tn' ==>
-  inst_seq_ptr D lo ctx fn PG G tn (mk_inst id MSTORE [Var p;value] []::ys) s G' tn'
+  inst_seq_ptr F D lo ctx fn PG G tn (mk_inst id MSTORE [Var p;value] []::ys) s G' tn'
 Proof
   strip_tac >>
   `step_inst_base (mk_inst id MSTORE [Var p;value] []) s =
@@ -595,7 +595,7 @@ Theorem u2s_zero_pointer_sequence:
   lookup_var p s = SOME (n2w b) /\ FLOOKUP G p = SOME (b,sz) /\
   op_taint tn (Var p) = {} /\ s.vs_inst_idx = 0 ==>
   ?G' tn'.
-    (!D. inst_seq_ptr D lo ctx fn PG G tn
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn
       (TAKE 6 (u2s_zero a (Var p) n)) s G' tn') /\
     (!r. not_fresh_at a r ==> FLOOKUP G' r = FLOOKUP G r /\
                             op_taint tn' (Var r) = op_taint tn (Var r)) /\
@@ -693,7 +693,7 @@ Theorem u2s_zero_joint_result:
   s.vs_current_bb = u2s_label a 3 /\ s.vs_inst_idx = 0 ==>
   ?t G' tn'.
     (!H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G',tn')) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G',tn')) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
        u2s_safe H ctx fn cenv cx es a (Var p) b sz inst sr t /\
        ghost_inv_at (DF H) lo d cenv cx es G' tn' t) /\
@@ -727,11 +727,11 @@ Proof
        (fs[stmt_state_rel_def, venomMemDefsTheory.alloca_inv_def,
            venomMemDefsTheory.alloca_next_valid_def] >> metis_tac[]) >>
      simp[word_add_n2w, GSYM n2w_sub, w2n_n2w] >> decide_tac) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := 6),G',tn')` by
     (gen_tac >>
      qspecl_then [`TAKE 6 (u2s_zero a (Var p) n)`, `s`, `t`]
-       mp_tac run_inst_seq_gas_origin_ptr_path >>
+       mp_tac (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
      disch_then (qspecl_then [`G`, `tn`, `G'`, `tn'`] mp_tac) >>
      disch_then (qspecl_then [`ctx`, `fn`,
        `<|bb_label := u2s_label a 3; bb_instructions := u2s_zero a (Var p) n|>`] mp_tac) >>
@@ -752,7 +752,7 @@ Proof
      qpat_assum `stmt_state_rel H0 ctx fn cenv cx es t`
        (mp_tac o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp) >>
      rewrite_tac [allocas_below_fmp_updates]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (t with vs_inst_idx := 6,G',tn') []
        (OK (jump_to (u2s_label a 5) t),G',tn')` by
     (gen_tac >>
@@ -801,7 +801,7 @@ Theorem u2s_final_pointer_sequence:
   FLOOKUP G (u2s_var a 1) = NONE /\ op_taint tn (Var (u2s_var a 1)) = {} /\
   op_taint tn (Var p) = {} /\ s.vs_inst_idx = 0 ==>
   ?G' tn'.
-    (!D. inst_seq_ptr D lo ctx fn PG G tn
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn
       (TAKE 4 (u2s_final a (Var p) n)) s G' tn') /\
     (!r. not_fresh_at a r ==> FLOOKUP G' r = FLOOKUP G r /\
                             op_taint tn' (Var r) = op_taint tn (Var r)) /\
@@ -879,7 +879,7 @@ Theorem u2s_final_joint_result:
   s.vs_current_bb = u2s_label a 4 /\ s.vs_inst_idx = 0 ==>
   ?t G' tn'.
     (!H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G',tn')) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G',tn')) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
        u2s_safe H ctx fn cenv cx es a (Var p) b sz inst sr t /\
        ghost_inv_at (DF H) lo d cenv cx es G' tn' t) /\
@@ -916,11 +916,11 @@ Proof
        (fs[stmt_state_rel_def, venomMemDefsTheory.alloca_inv_def,
            venomMemDefsTheory.alloca_next_valid_def] >> metis_tac[]) >>
      simp[word_add_n2w, GSYM n2w_sub, w2n_n2w] >> decide_tac) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := 4),G',tn')` by
     (gen_tac >>
      qspecl_then [`TAKE 4 (u2s_final a (Var p) n)`, `s`, `t`]
-       mp_tac run_inst_seq_gas_origin_ptr_path >>
+       mp_tac (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
      disch_then (qspecl_then [`G`, `tn`, `G'`, `tn'`] mp_tac) >>
      disch_then (qspecl_then [`ctx`, `fn`,
        `<|bb_label := u2s_label a 4; bb_instructions := u2s_final a (Var p) n|>`] mp_tac) >>
@@ -941,7 +941,7 @@ Proof
      qpat_assum `stmt_state_rel H0 ctx fn cenv cx es t`
        (mp_tac o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp) >>
      rewrite_tac [allocas_below_fmp_updates]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (t with vs_inst_idx := 4,G',tn') []
        (OK (jump_to (u2s_label a 5) t),G',tn')` by
     (gen_tac >>

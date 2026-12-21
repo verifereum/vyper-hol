@@ -19,7 +19,7 @@ Theorem send_call_assert_path_full[local]:
   eval_operand gas s = SOME gw /\ eval_operand addr s = SOME aw /\
   eval_operand value s = SOME vw /\
   step_inst_base inst s = OK u /\ eval_operand (Var out) u = SOME w ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     ((if w = 0w then Abort Revert_abort (revert_state
         (set_returndata [] (u with vs_inst_idx := SUC s.vs_inst_idx)))
       else OK (u with vs_inst_idx := SUC (SUC s.vs_inst_idx))),
@@ -36,7 +36,7 @@ Proof
     (drule_all venomInstProofs1Theory.step_inst_base_preserves_all >> simp[is_alloca_op_def]) >>
   `op_taint (step_taint inst s u tn) (Var out) = {}` by
     metis_tac[call_output_untainted] >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
      (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
       step_prov PG G inst u, step_taint inst s u tn)` by
     (drule_at (Pat `step_inst_base _ _ = _`) straight_line_origin_ptr_edge >>
@@ -44,8 +44,8 @@ Proof
        inst_dload_in_section_def, source_memory_read_ranges_def,
        source_memory_write_ranges_def, memory_range_of_operands_def,
        eval_operand_def]) >>
-  qmatch_goalsub_abbrev_tac `gas_origin_ptr_path _ _ _ (r, G1, tn1)` >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  qmatch_goalsub_abbrev_tac `gas_origin_ptr_path F _ _ _ (r, G1, tn1)` >>
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (u with vs_inst_idx := SUC s.vs_inst_idx,G1,tn1) [] (r,G1,tn1)` by
     (qabbrev_tac `v = u with vs_inst_idx := SUC s.vs_inst_idx` >>
      `eval_operand (Var out) v = SOME w` by
@@ -79,7 +79,7 @@ Proof
      disch_then (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] (cj 2 gas_origin_ptr_path_rules))) >>
      simp[] >> disch_then irule >>
      irule (cj 1 gas_origin_ptr_path_rules) >> simp[]) >>
-  qpat_x_assum `gas_origin_ptr_edge _ _ _ _`
+  qpat_x_assum `gas_origin_ptr_edge F _ _ _ _`
     (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] (cj 2 gas_origin_ptr_path_rules))) >>
   simp[] >> disch_then irule >> simp[]
 QED
@@ -108,7 +108,7 @@ Theorem send_read_checked_tail_full[local]:
   ((res = INR (Error (RuntimeError "write in static context")) \/
     res = INR (Error (RuntimeError "take_call_outcome"))) /\
    step_inst_base inst s = Abort ExHalt_abort (halt_state (set_returndata [] s)) /\
-   gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+   gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
      (Abort ExHalt_abort (halt_state (set_returndata [] s)),G,tn)) \/
   ?t u w.
     t = s with <| vs_outcomes := t.vs_outcomes; vs_requests := t.vs_requests;
@@ -118,11 +118,11 @@ Theorem send_read_checked_tail_full[local]:
     u = update_var out w t /\ step_inst_base inst s = OK u /\
     eval_operand (Var out) u = SOME w /\
     ((res = INL NoneV /\ w = 1w /\ state_rel H fn cenv cx es' t /\
-      gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
         (OK (u with vs_inst_idx := SUC (SUC s.vs_inst_idx)),
          step_prov PG G inst u, step_taint inst s u tn)) \/
      (res = INR (Error (RuntimeError "send failed")) /\ w = 0w /\
-      gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
         (Abort Revert_abort (revert_state
           (set_returndata [] (u with vs_inst_idx := SUC s.vs_inst_idx))),
          step_prov PG G inst u, step_taint inst s u tn)))
@@ -179,7 +179,7 @@ Theorem send_read_checked_tail_full_uniform:
     res = INR (Error (RuntimeError "take_call_outcome"))) /\
    step_inst_base inst s = Abort ExHalt_abort (halt_state (set_returndata [] s)) /\
    !H. valid_horizon cx st0 H es'.storage_trace ==>
-     gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) []
+     gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) []
        (Abort ExHalt_abort (halt_state (set_returndata [] s)),G,tn)) \/
   ?t u w.
     t = s with <| vs_outcomes := t.vs_outcomes; vs_requests := t.vs_requests;
@@ -191,12 +191,12 @@ Theorem send_read_checked_tail_full_uniform:
     ((res = INL NoneV /\ w = 1w /\
       !H. valid_horizon cx st0 H es'.storage_trace ==>
         state_rel H fn cenv cx es' t /\
-        gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) []
+        gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) []
           (OK (u with vs_inst_idx := SUC (SUC s.vs_inst_idx)),
            step_prov PG G inst u, step_taint inst s u tn)) \/
      (res = INR (Error (RuntimeError "send failed")) /\ w = 0w /\
       !H. valid_horizon cx st0 H es'.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) []
+        gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) []
           (Abort Revert_abort (revert_state
             (set_returndata [] (u with vs_inst_idx := SUC s.vs_inst_idx))),
            step_prov PG G inst u, step_taint inst s u tn)))

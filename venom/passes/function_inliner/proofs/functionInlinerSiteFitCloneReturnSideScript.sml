@@ -67,7 +67,7 @@ Proof
 QED
 
 Theorem inl_fit_clone_return_geometry:
-  frame_reachable vs C (cf::stk) PG G tn fn i s /\
+  frame_reachable F vs C (cf::stk) PG G tn fn i s /\
   inl_site_frame_position site f [g] a /\
   f.if_fn = fn /\ f.if_state = s /\ g.if_fn = cf.cf_fn /\ g.if_state = cf.cf_state /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\

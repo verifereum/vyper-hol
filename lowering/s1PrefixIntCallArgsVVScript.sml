@@ -42,7 +42,7 @@ Theorem intcall_args_vv_prefix:
      (!i. active_inst func i t ==> frag_reachable ctx func s0 func i t) /\
      (?H. valid_horizon cx st0 H es1.storage_trace) /\
      gas_admissible (intcall_rest cx name mut nr ss prev rtv) expr_vv_res_ok es1 ==>
-     gas_outcome_full
+     gas_outcome_full F
        (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
        (cx_tops cx) cx st0
        (intcall_rest cx name mut nr ss prev rtv) (es1, t, G, tn)

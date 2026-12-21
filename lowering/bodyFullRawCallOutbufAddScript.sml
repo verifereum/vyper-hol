@@ -21,7 +21,7 @@ Theorem raw_call_outbuf_add_joint:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?G1 tn1.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G1,tn1)) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -46,7 +46,7 @@ Proof
             `tn with t_var := tn.t_var |+ (out,{})`] >>
   conj_tac
   >- (rpt gen_tac >>
-      `inst_seq_ptr D 0 ctx func PG G tn
+      `inst_seq_ptr F D 0 ctx func PG G tn
          [mk_inst sa.cs_next_id ADD [ov;Lit 32w] [out]] s
          (step_prov PG G (mk_inst sa.cs_next_id ADD [ov;Lit 32w] [out])
             (update_var out (w+32w) s))
@@ -54,7 +54,7 @@ Proof
         (irule (SRULE [] (DISCH_ALL
            (Q.SPEC `s.vs_inst_idx` (UNDISCH_ALL clean_add_checked_uniform)))) >>
          simp[op_taint_def, eval_operand_def]) >>
-      `inst_seq_ptr D lo ctx func PG G tn
+      `inst_seq_ptr F D lo ctx func PG G tn
          [mk_inst sa.cs_next_id ADD [ov;Lit 32w] [out]] s
          (step_prov PG G (mk_inst sa.cs_next_id ADD [ov;Lit 32w] [out])
             (update_var out (w+32w) s))
@@ -79,7 +79,8 @@ Proof
          run_inst_seq pre s = OK v ==> unitTransformDefs$dalloca_no_wrap i v` by
         (disch_tac >> Cases_on `pre` >>
          simp[mk_inst_def, unitTransformDefsTheory.dalloca_no_wrap_def]) >>
-      drule_all bodyFullUnwrapRunTheory.emitted_origin_ptr_path >> simp[]) >>
+      drule_all (Q.INST [`retaint` |-> `F`]
+        bodyFullUnwrapRunTheory.emitted_origin_ptr_path) >> simp[]) >>
   `sb.cs_current_bb = sa.cs_current_bb /\ sa.cs_next_var <= sb.cs_next_var` by
     gvs[copy_runtime_frame_def, same_blocks_def] >>
   `!x. not_fresh_at sa x ==>

@@ -12,7 +12,7 @@ Ancestors
 Theorem ld_full_endpoint_static:
   o1_ctx_shape C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   reserved_intervals_wf C.ctx_global_reserved /\ fixed_region_reserved lo C /\
-  ptr_discipline lo C vs0 /\ fmp_free_ctx C /\
+  ptr_discipline F lo C vs0 /\ fmp_free_ctx C /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   mem_inv raw_mem_ok C vs0 /\ mem_inv dload_offset_ok C vs0 /\
   mem_inv dload_headroom_ok C vs0 /\ callee_first names C.ctx_functions /\
@@ -20,7 +20,7 @@ Theorem ld_full_endpoint_static:
     lookup_function fn.fn_name C'.ctx_functions =
       SOME (FST (lower_dload_function_supply (Sigma fn.fn_name) fn))) /\
   ld_sync lo P C vs0 stk PG G tn fn inst s t0 A (f::fs) N /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ld_global lo A (f::fs) /\
   EVERY (\f. f.lf_supply = Sigma f.lf_fn.fn_name) (f::fs) /\
@@ -137,7 +137,7 @@ Finalise ld_full_endpoint_static
 Theorem ld_full_endpoint:
   o1_ctx_shape C /\ o1_run_state_ok vs0 /\
   reserved_intervals_wf C.ctx_global_reserved /\ fixed_region_reserved lo C /\
-  ptr_discipline lo C vs0 /\ fmp_free_ctx C /\
+  ptr_discipline F lo C vs0 /\ fmp_free_ctx C /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   mem_inv raw_mem_ok C vs0 /\ mem_inv dload_offset_ok C vs0 /\
   mem_inv dload_headroom_ok C vs0 /\ callee_first names C.ctx_functions /\
@@ -145,7 +145,7 @@ Theorem ld_full_endpoint:
     lookup_function fn.fn_name C'.ctx_functions =
       SOME (FST (lower_dload_function_supply (Sigma fn.fn_name) fn))) /\
   ld_sync lo P C vs0 stk PG G tn fn inst s t0 A (f::fs) N /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ld_global lo A (f::fs) /\
   EVERY (\f. f.lf_supply = Sigma f.lf_fn.fn_name) (f::fs) /\

@@ -28,7 +28,7 @@ Ancestors
   frameRel codegenRel contextCodegenRelProps blockSimHelpers
   cleanOpsSim genBlockSim codegen symbolResolve venomExecSemantics venomState
   venomInst fcgDefs livenessDefs dfgDefs cfgDefs fnPlanLineage
-  fnSimSpec fnBlockStep fnEntryStep
+  fnSimSpec fnBlockStep fnEntryStep o2UnitShapeDefs codeJumpMap
   list rich_list
   finite_map
 
@@ -40,13 +40,13 @@ Ancestors
    the callees an INVOKE runs and for the rest of the run. *)
 (* General label-map form; proof seed retained for the migration. *)
 Theorem gen_fn_sims_resource_all_reloc:
-  !safe fuel.
-    gen_fn_sim_at_reloc safe
+  !sh safe fuel.
+    gen_fn_sim_at_reloc sh safe
       (SOME (\unit cp prog. fn_sim_budget unit.cu_context prog fuel)) fuel /\
-    gen_fn_frame_sim_at_reloc safe
+    gen_fn_frame_sim_at_reloc sh safe
       (SOME (\unit cp prog. fn_sim_budget unit.cu_context prog fuel)) fuel
 Proof
-  gen_tac >> Induct
+  ntac 2 gen_tac >> Induct
   >- (simp[gen_fn_sim_at_reloc_def, gen_fn_frame_sim_at_reloc_def] >>
       rpt strip_tac >> gvs[Once run_blocks_def]) >>
   pop_assum strip_assume_tac >>
@@ -63,7 +63,7 @@ Theorem gen_fn_sims_resource_all:
       (SOME (\unit cp prog. fn_sim_budget unit.cu_context prog fuel)) fuel
 Proof
   rpt gen_tac >>
-  mp_tac (Q.SPECL [`safe`, `fuel`] gen_fn_sims_resource_all_reloc) >>
+  mp_tac (Q.SPECL [`ShapeO1`, `safe`, `fuel`] gen_fn_sims_resource_all_reloc) >>
   metis_tac[gen_fn_sim_at_reloc_specialize,
             gen_fn_frame_sim_at_reloc_specialize]
 QED
@@ -71,10 +71,10 @@ QED
 
 (* General label-map form; proof seed retained for the migration. *)
 Theorem gen_fn_sims_all_reloc[local]:
-  !fuel. gen_fn_sim_at_simple_reloc fuel /\ gen_fn_frame_sim_at_simple_reloc fuel
+  !sh fuel. gen_fn_sim_at_simple_reloc sh fuel /\ gen_fn_frame_sim_at_simple_reloc sh fuel
 Proof
-  gen_tac >> conj_tac
-  >- (mp_tac (CONJUNCT1 (Q.SPECL [`F`, `fuel`] gen_fn_sims_resource_all_reloc)) >>
+  ntac 2 gen_tac >> conj_tac
+  >- (mp_tac (CONJUNCT1 (Q.SPECL [`sh`, `F`, `fuel`] gen_fn_sims_resource_all_reloc)) >>
       PURE_REWRITE_TAC [gen_fn_sim_at_simple_reloc_def, gen_fn_sim_at_reloc_def,
         optionTheory.OPTION_MAP_DEF, cost_le_def, IMP_CLAUSES, AND_CLAUSES] >>
       strip_tac >> rpt gen_tac >> strip_tac >>
@@ -82,7 +82,7 @@ Proof
         drule_all >> strip_tac >>
       rpt conj_tac >> rpt gen_tac >> strip_tac >>
       first_x_assum drule >> strip_tac >> metis_tac[]) >>
-  mp_tac (CONJUNCT2 (Q.SPECL [`F`, `fuel`] gen_fn_sims_resource_all_reloc)) >>
+  mp_tac (CONJUNCT2 (Q.SPECL [`sh`, `F`, `fuel`] gen_fn_sims_resource_all_reloc)) >>
   PURE_REWRITE_TAC [gen_fn_frame_sim_at_simple_reloc_def, gen_fn_frame_sim_at_reloc_def,
     optionTheory.OPTION_MAP_DEF, cost_le_def, IMP_CLAUSES, AND_CLAUSES] >>
   strip_tac >> rpt gen_tac >> strip_tac >>
@@ -96,7 +96,7 @@ QED
 Theorem gen_fn_sims_all[local]:
   !fuel. gen_fn_sim_at_simple fuel /\ gen_fn_frame_sim_at_simple fuel
 Proof
-  gen_tac >> mp_tac (Q.SPEC `fuel` gen_fn_sims_all_reloc) >>
+  gen_tac >> mp_tac (Q.SPECL [`ShapeO1`, `fuel`] gen_fn_sims_all_reloc) >>
   metis_tac[gen_fn_sim_at_simple_reloc_specialize,
             gen_fn_frame_sim_at_simple_reloc_specialize]
 QED
@@ -129,13 +129,12 @@ QED
    entry stack. *)
 (* General label-map form; proof seed retained for the migration. *)
 Theorem gen_fn_simulation_reloc:
-  !fuel rpolicy unit cp prog ctx lo o2pc i r fn vs as Inv ra pc_ret rest.
+  !sh fuel rpolicy unit cp prog ctx lo o2pc i r fn vs as Inv ra pc_ret rest.
     ctx = unit.cu_context /\
-    code_labels_agree prog lo /\
-    o2pc = build_offset_to_pc prog /\
+    code_jump_map_ok prog lo o2pc /\
     generate_context_plan ctx = SOME cp /\
     codegen_assembly rpolicy unit = SOME prog /\
-    unit_shape_ok unit /\
+    unit_shape_ok_at sh unit /\
     i < LENGTH ctx.ctx_functions /\
     EL i ctx.ctx_functions = fn /\ EL i cp.cp_regions = r /\
     MEM fn.fn_name (fcg_analyze ctx).fcg_reachable /\
@@ -168,7 +167,7 @@ Theorem gen_fn_simulation_reloc:
                fn_return_state_rel ctx cp fn vs' as as')
 Proof
   rpt gen_tac >>
-  mp_tac (CONJUNCT1 (SPEC_ALL gen_fn_sims_all_reloc)) >>
+  mp_tac (CONJUNCT1 (Q.SPECL [`sh`, `fuel`] gen_fn_sims_all_reloc)) >>
   PURE_REWRITE_TAC [gen_fn_sim_at_simple_reloc_def, gen_fn_sim_at_reloc_def,
     optionTheory.OPTION_MAP_DEF, cost_le_def, IMP_CLAUSES, AND_CLAUSES] >>
   disch_then MATCH_ACCEPT_TAC
@@ -260,15 +259,14 @@ QED
    can re-establish at the successor. *)
 (* General label-map form; proof seed retained for the migration. *)
 Theorem gen_fn_frame_simulation_reloc:
-  !fuel rpolicy unit cp prog ctx lo o2pc i fn r liveness dfg cfg ch growth
+  !sh fuel rpolicy unit cp prog ctx lo o2pc i fn r liveness dfg cfg ch growth
    spill_base lbl_ctr fn_ops ps_end bb pred ps ps_dfs block_ops ps_dfs_after
    vs as Inv ra pc_ret rest mem0.
     ctx = unit.cu_context /\
-    code_labels_agree prog lo /\
-    o2pc = build_offset_to_pc prog /\
+    code_jump_map_ok prog lo o2pc /\
     generate_context_plan ctx = SOME cp /\
     codegen_assembly rpolicy unit = SOME prog /\
-    unit_shape_ok unit /\
+    unit_shape_ok_at sh unit /\
     i < LENGTH ctx.ctx_functions /\
     EL i ctx.ctx_functions = fn /\ EL i cp.cp_regions = r /\
     MEM fn.fn_name (fcg_analyze ctx).fcg_reachable /\
@@ -328,7 +326,7 @@ Theorem gen_fn_frame_simulation_reloc:
                shared_state_rel vs' as')
 Proof
   rpt gen_tac >>
-  mp_tac (CONJUNCT2 (SPEC_ALL gen_fn_sims_all_reloc)) >>
+  mp_tac (CONJUNCT2 (Q.SPECL [`sh`, `fuel`] gen_fn_sims_all_reloc)) >>
   PURE_REWRITE_TAC [gen_fn_frame_sim_at_simple_reloc_def, gen_fn_frame_sim_at_reloc_def,
     optionTheory.OPTION_MAP_DEF, cost_le_def, IMP_CLAUSES, AND_CLAUSES] >>
   disch_then MATCH_ACCEPT_TAC

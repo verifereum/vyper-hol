@@ -743,7 +743,7 @@ Definition fmp_stage_result_def:
     | IntRet ir se =>
         ?ri sr G tn sm lo tr fn' ri' kr jr.
           ri.inst_opcode = RET /\ active_inst fn ri sr /\
-          frame_reachable vs C stk PG G tn fn ri sr /\
+          frame_reachable F vs C stk PG G tn fn ri sr /\
           fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn sr lo tr ts /\
           lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
           active_inst fn' ri' tr /\
@@ -754,7 +754,7 @@ Definition fmp_stage_result_def:
     | OK se =>
         ?bi sb G tn sm lo tb fn' bi' kb te.
           MEM bi.inst_opcode [JMP; JNZ; DJMP] /\ active_inst fn bi sb /\
-          frame_reachable vs C stk PG G tn fn bi sb /\
+          frame_reachable F vs C stk PG G tn fn bi sb /\
           fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn sb lo tb ts /\
           lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
           active_inst fn' bi' tb /\
@@ -773,7 +773,7 @@ Definition fmp_invoke_sim_def:
   fmp_invoke_sim rpolicy D C C' vs vs' fmp eom k inv s <=>
     !stk PG G tn fn sm lo t ts fn' inv' r.
       fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ ~s.vs_halted /\
-      frame_reachable vs C stk PG G tn fn inv s /\ active_inst fn inv s /\
+      frame_reachable F vs C stk PG G tn fn inv s /\ active_inst fn inv s /\
       inv.inst_opcode = INVOKE /\
       fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
         stk PG G tn fn s lo t ts /\
@@ -787,7 +787,7 @@ Definition fmp_invoke_sim_def:
             ?t1 tn1 next sm1.
               r' = OK t1 /\
               active_inst fn next (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
-              frame_reachable vs C stk PG
+              frame_reachable F vs C stk PG
                 (DRESTRICT G (COMPL (set inv.inst_outputs))) tn1 fn next
                 (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
               fmp_stage_rel D C' sm1 (w2n vs'.vs_initial_fmp) (w2n fmp) eom F

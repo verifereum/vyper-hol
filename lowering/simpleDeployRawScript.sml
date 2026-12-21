@@ -44,7 +44,7 @@ Theorem simple_deploy_raw_execution:
     gas_path_mem ctx fn
       (vs with <|vs_prev_bb := NONE; vs_current_bb := "__deploy"; vs_inst_idx := 0|>)
       0 (Halt post) /\
-    (!D fuel. ptr_safe_blocks D imm fuel ctx fn [] FEMPTY entry_taint
+    (!D fuel. ptr_safe_blocks F D imm fuel ctx fn [] FEMPTY entry_taint
       (vs with <|vs_prev_bb := NONE; vs_current_bb := "__deploy"; vs_inst_idx := 0|>))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>

@@ -67,7 +67,7 @@ Proof
   metis_tac[pin_forwardable_shape, MEM]
 QED
 
-Triviality pin_copy_lookup:
+Theorem pin_copy_lookup:
   ssa_form fn /\ MEM i (fn_insts fn) /\
   is_forwardable_assign (phi_used_vars fn) i /\
   i.inst_outputs = [d] /\ i.inst_operands = [op] ==>
@@ -88,7 +88,7 @@ Proof
   strip_tac >> Induct >> simp[FUNPOW]
 QED
 
-Triviality pin_resolve_funpow:
+Theorem pin_resolve_funpow:
   !n op. assign_elim_resolve m n op = FUNPOW (subst_op_map m) n op
 Proof
   Induct >> simp[assign_elim_resolve_def, FUNPOW] >>
@@ -97,7 +97,7 @@ Proof
   CASE_TAC >> simp[subst_op_map_def, pin_funpow_fixed]
 QED
 
-Triviality pin_subst_resolve:
+Theorem pin_subst_resolve:
   subst_op_map (assign_elim_copies fn) op =
   assign_elim_resolve (assign_elim_copy fn) (SUC (LENGTH (fn_insts fn))) op
 Proof
@@ -113,7 +113,7 @@ Proof
   CASE_TAC >> simp[FLOOKUP_DEF] >> fs[FLOOKUP_DEF]
 QED
 
-Triviality pin_funpow_extend:
+Theorem pin_funpow_extend:
   FUNPOW f k x = y /\ f y = y /\ k <= n ==> FUNPOW f n x = y
 Proof
   strip_tac >> `n = (n - k) + k` by decide_tac >>
@@ -121,7 +121,7 @@ Proof
   simp[FUNPOW_ADD] >> metis_tac[pin_funpow_fixed]
 QED
 
-Triviality pin_funpow_before_end:
+Theorem pin_funpow_before_end:
   (!j. j < k ==> FUNPOW f j x <> y) /\ FUNPOW f k x = y ==>
   (!i j. i < k /\ j < k /\ FUNPOW f i x = FUNPOW f j x ==> i = j) /\
   (!i. i < k ==> f (FUNPOW f i x) <> FUNPOW f i x)
@@ -144,7 +144,7 @@ Proof
   metis_tac[]
 QED
 
-Triviality pin_resolve_terminal_bound:
+Theorem pin_resolve_terminal_bound:
   (!n. n < k ==> assign_elim_resolve m n op <> Var w) /\
   assign_elim_resolve m k op = Var w ==>
   k <= CARD (FDOM m)
@@ -176,7 +176,7 @@ Proof
   goal_assum (drule_at Any) >> decide_tac
 QED
 
-Triviality pin_inst_members:
+Theorem pin_inst_members:
   MEM j (fn_insts (assign_elim_pin_function fn)) <=>
   ?i. MEM i (fn_insts fn) /\
       ~is_forwardable_assign (phi_used_vars fn) i /\

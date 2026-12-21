@@ -144,7 +144,7 @@ Theorem call_create_window_frame_outcome:
   EL j0 (q0::qs) = JointConfig stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0 /\
   (!i stk PG G tn fn inst s oms om hs h.
      i < j0 /\ EL i (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
-     lowered_mem_fact eom out.po_unit.cu_context fn inst s /\ inst_create_size_ok inst s) /\
+     lowered_mem_fact eom out.po_unit.cu_context fn inst s) /\
   ~lowered_mem_fact eom out.po_unit.cu_context fn0 inst0 s0
   ==> ?exc post lgs. frame_outcome es0 r0 final (SOME exc) post lgs
 Proof
@@ -157,13 +157,6 @@ Proof
   qpat_assum `vs0 = opt_entry_state_own _ _ _ _` (fn entry =>
     qspecl_then [`prog`, `prog'`, `cplan`, `es0`]
       (strip_assume_tac o REWRITE_RULE [GSYM entry]) opt_entry_state_own_count) >>
-  `!i stk PG G tn fn inst s oms om hs h.
-      i < j0 /\ EL i (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
-      lowered_mem_fact eom out.po_unit.cu_context fn inst s` by
-    (rpt gen_tac >> strip_tac >>
-     qpat_assum `!i stk PG G tn fn inst s oms om hs h. _ ==>
-         lowered_mem_fact _ _ fn inst s /\ _`
-       (drule_all_then (ACCEPT_TAC o CONJUNCT1))) >>
   qspecl_then [`final`, `r0`, `fin`, `es0`, `rpolicy`, `pad`, `Q`,
     `h0`, `hs0`, `om0`, `oms0`, `inst0`, `fn0`, `tn0`, `G0`, `PG0`, `stk0`,
     `qlast`, `evs`, `eom`, `s0`, `qs`, `q0`, `j0`, `prog'`, `prog`, `vs0`,
