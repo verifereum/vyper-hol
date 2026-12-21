@@ -28,9 +28,9 @@ QED
 Theorem for_body_cleanup_full:
  !DF lo d ctx func PG tops cx st0 body es s G tn Q R.
  es.scopes <> [] /\
- gas_outcome_full (DF,lo,d,ctx,func,PG) tops cx st0
+ gas_outcome_full F (DF,lo,d,ctx,func,PG) tops cx st0
    (eval_stmts cx body) (es,s,G,tn) Q R ==>
- gas_outcome_full (DF,lo,d,ctx,func,PG) tops cx st0
+ gas_outcome_full F (DF,lo,d,ctx,func,PG) tops cx st0
    (finally (try (do eval_stmts cx body; return F od)
       handle_loop_exception) pop_scope) (es,s,G,tn)
    (\H res' ee G tn t. ?res sc.

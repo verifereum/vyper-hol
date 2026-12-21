@@ -292,7 +292,7 @@ Finalise occ_frame_reachable_geometry
 
 Theorem frame_reachable_occurrence_geometry:
   vs.vs_allocas = FEMPTY /\ lo <= vs.vs_alloca_next /\
-  ~ctx_has_dalloca C /\ frame_reachable vs C stk PG G tn fn inst s ==>
+  ~ctx_has_dalloca C /\ frame_reachable F vs C stk PG G tn fn inst s ==>
   ?n a U B HP H.
     occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H /\
     occurrence_annotation_ok (dimword (:256)) n a U B HP H stk PG G s /\
@@ -363,7 +363,7 @@ Proof
 QED
 
 Theorem frame_reachable_saved_frontier:
-  frame_reachable vs C (f::stk) PG G tn fn ri sr /\
+  frame_reachable F vs C (f::stk) PG G tn fn ri sr /\
   vs.vs_allocas = FEMPTY /\ lo <= vs.vs_alloca_next /\ ~ctx_has_dalloca C ==>
   f.cf_state.vs_alloca_next <= sr.vs_alloca_next /\
   (!aid b z. FLOOKUP sr.vs_allocas aid = SOME (b,z) ==>
@@ -381,7 +381,7 @@ Proof
 QED
 
 Theorem frame_reachable_intret_saved_frontier:
-  frame_reachable vs C (f::stk) PG G tn fn ri sr /\
+  frame_reachable F vs C (f::stk) PG G tn fn ri sr /\
   vs.vs_allocas = FEMPTY /\ lo <= vs.vs_alloca_next /\ ~ctx_has_dalloca C /\
   active_inst fn ri sr /\ step_inst j C ri sr = IntRet ret se ==>
   f.cf_state.vs_alloca_next <= se.vs_alloca_next /\

@@ -33,7 +33,7 @@ Proof
 QED
 
 Theorem dload_actual_alloca_next:
-  frame_reachable vs C cs PG G tn f i s /\
+  frame_reachable F vs C cs PG G tn f i s /\
   dload_control_match q f g s t i [i] 0 /\
   ALL_DISTINCT (MAP (\bb. bb.bb_label) g.fn_blocks) /\
   i.inst_opcode = ALLOCA /\ step_inst fuel C' i t = OK t1 /\
@@ -46,9 +46,9 @@ Theorem dload_actual_alloca_next:
   SUM (MAP (\r. CARD r.dr_scratch) (r::rs)) <= ctx_dload_count C ==>
   ?s1 r1 i' emitted'.
     step_inst fuel C i s = OK s1 /\
-    frame_reachable vs C cs PG (step_prov PG G i s1) (step_taint i s s1 tn)
+    frame_reachable F vs C cs PG (step_prov PG G i s1) (step_taint i s s1 tn)
       f i' (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C cs PG (step_prov PG G i s1) (step_taint i s s1 tn)
       f i' (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
     dload_control_match q f g
@@ -78,13 +78,13 @@ Proof
     (gvs[exec_alloca_def, update_var_def, AllCaseEqs()]) >>
   `~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE` by
     simp[is_terminator_def] >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
      vs C cs PG G tn f i s /\ ~decode_stop G tn f s` by
     (drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def]) >>
   drule_all dload_singleton_reachable_next_fields >> strip_tac >>
-  qpat_x_assum `_ /\ _ ==> frame_reachable_while _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `_ /\ _ ==> frame_reachable_while F _ _ _ _ _ _ _ _ _ _` mp_tac >>
   impl_tac >- asm_rewrite_tac[] >> strip_tac >>
   `active_inst f i' (s1 with vs_inst_idx := SUC s.vs_inst_idx)` by
     (qpat_x_assum `dload_control_match _ _ _ _ _ i' _ _` mp_tac >>
@@ -154,7 +154,7 @@ QED
      source reachability/control use their actual next instruction indices. *)
 
 Theorem dload_actual_alloca_boundary_next:
-  frame_reachable vs C cs PG G tn f i s /\
+  frame_reachable F vs C cs PG G tn f i s /\
   dload_control_match q f g s t i [i] 0 /\
   ALL_DISTINCT (MAP (\bb. bb.bb_label) g.fn_blocks) /\
   i.inst_opcode = ALLOCA /\ step_inst fuel C' i t = OK t1 /\
@@ -165,9 +165,9 @@ Theorem dload_actual_alloca_boundary_next:
   SUM (MAP (\r. CARD r.dr_scratch) (r::rs)) <= ctx_dload_count C ==>
   ?s1 r1 i' emitted'.
     step_inst fuel C i s = OK s1 /\
-    frame_reachable vs C cs PG (step_prov PG G i s1) (step_taint i s s1 tn)
+    frame_reachable F vs C cs PG (step_prov PG G i s1) (step_taint i s s1 tn)
       f i' (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C cs PG (step_prov PG G i s1) (step_taint i s s1 tn)
       f i' (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
     dload_control_match q f g

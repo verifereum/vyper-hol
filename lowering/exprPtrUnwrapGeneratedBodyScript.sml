@@ -23,7 +23,7 @@ Theorem copy_generated_first_four:
         (update_var (slot_copy_var cs 3) (slot_copy_word load s (srcword+k))
           (update_var (slot_copy_var cs 2) (srcword+k) s))) /\
     run_inst_seq (TAKE 4 (slot_copy_body_insts cs src (Var root) load)) s = OK t /\
-    (!ix. inst_seq_ptr D lo ctx fn PG G tn
+    (!ix. inst_seq_ptr F D lo ctx fn PG G tn
       (TAKE 4 (slot_copy_body_insts cs src (Var root) load))
       (s with vs_inst_idx := ix) Gf tnf) /\
     ptr_covers Gf tnf (slot_copy_var cs 5) t 32 /\
@@ -39,7 +39,7 @@ Proof
   rev_drule_all copy_generated_source_segment >>
   disch_then (qspecl_then [`fn`, `PG`, `G`, `D`] strip_assume_tac) >>
   rename1 `run_inst_seq _ s = OK u` >>
-  rename1 `inst_seq_ptr D lo ctx fn PG G tn _ _ G1 tn1` >>
+  rename1 `inst_seq_ptr F D lo ctx fn PG G tn _ _ G1 tn1` >>
   `eval_operand (Var (slot_copy_var cs 0)) u = SOME k /\
    op_taint tn1 (Var (slot_copy_var cs 0)) = {} /\
    lookup_var root u = SOME a /\ ptr_covers G1 tn1 root u capacity /\
@@ -54,7 +54,7 @@ Proof
   drule_all copy_generated_destination_segment >>
   disch_then (qspecl_then [`fn`, `PG`, `D`] strip_assume_tac) >>
   rename1 `run_inst_seq _ u = OK t` >>
-  rename1 `inst_seq_ptr D lo ctx fn PG G1 tn1 _ _ G2 tn2` >>
+  rename1 `inst_seq_ptr F D lo ctx fn PG G1 tn1 _ _ G2 tn2` >>
   qmatch_asmsub_abbrev_tac `run_inst_seq xs s` >>
   qmatch_asmsub_abbrev_tac `run_inst_seq ys u` >>
   `TAKE 4 (slot_copy_body_insts cs src (Var root) load) = xs ++ ys` by
@@ -85,7 +85,7 @@ Theorem copy_generated_body_segment:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf t.
     run_inst_seq (TAKE 7 (slot_copy_body_insts cs src (Var root) load)) s = OK t /\
-    (!ix. inst_seq_ptr D lo ctx fn PG G tn
+    (!ix. inst_seq_ptr F D lo ctx fn PG G tn
       (TAKE 7 (slot_copy_body_insts cs src (Var root) load))
       (s with vs_inst_idx := ix) Gf tnf) /\
     t = update_var (slot_copy_var cs 0) (k+1w)
@@ -115,7 +115,7 @@ Proof
   rev_drule_all copy_generated_first_four >>
   disch_then (qspecl_then [`fn`, `PG`, `D`] strip_assume_tac) >>
   rename1 `run_inst_seq _ s = OK u` >>
-  rename1 `inst_seq_ptr D lo ctx fn PG G tn _ _ G1 tn1` >>
+  rename1 `inst_seq_ptr F D lo ctx fn PG G tn _ _ G1 tn1` >>
   `eval_operand (Var (slot_copy_var cs 5)) u = SOME (a+n2w off) /\
    eval_operand (Var (slot_copy_var cs 3)) u = SOME (slot_copy_word load s (srcword+k)) /\
    eval_operand (Var (slot_copy_var cs 0)) u = SOME k /\
@@ -127,7 +127,7 @@ Proof
   drule_all copy_generated_store_segment >>
   disch_then (qspecl_then [`fn`, `PG`, `D`] strip_assume_tac) >>
   rename1 `run_inst_seq _ u = OK t` >>
-  rename1 `inst_seq_ptr D lo ctx fn PG G1 tn1 _ _ G2 tn2` >>
+  rename1 `inst_seq_ptr F D lo ctx fn PG G1 tn1 _ _ G2 tn2` >>
   qmatch_asmsub_abbrev_tac `run_inst_seq xs s` >>
   qmatch_asmsub_abbrev_tac `run_inst_seq ys u` >>
   `TAKE 7 (slot_copy_body_insts cs src (Var root) load) = xs ++ ys` by

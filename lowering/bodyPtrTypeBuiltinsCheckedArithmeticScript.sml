@@ -29,7 +29,7 @@ Theorem scalar_signed_byte_pure_certificate:
   run_inst_seq [mk_inst id SIGNEXTEND [Lit w;x] [a]] s = OK u /\
   run_inst_seq [mk_inst (id+1) EQ [x;Var a] [b]] u = OK v ==>
   ?H th.
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst id SIGNEXTEND [Lit w;x] [a]; mk_inst (id+1) EQ [x;Var a] [b]]
       (s with vs_inst_idx := k) H th) /\
     op_prov H (Var b) = NONE /\ op_taint th (Var b) = {} /\
@@ -90,7 +90,7 @@ Theorem scalar_signed_byte_certificate:
    run_inst_seq [mk_inst id SIGNEXTEND [Lit w;x] [a];
      mk_inst (id+1) EQ [x;Var a] [b]; mk_inst (id+2) ASSERT [Var b] []] s = Abort err t) ==>
   ?H th.
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst id SIGNEXTEND [Lit w;x] [a]; mk_inst (id+1) EQ [x;Var a] [b];
        mk_inst (id+2) ASSERT [Var b] []] s H th /\
     (!op. op_prov G op = NONE /\ op_taint tn op = {} ==>
@@ -155,7 +155,7 @@ Theorem scalar_signed_byte_uniform_certificate:
    run_inst_seq [mk_inst id SIGNEXTEND [Lit w;x] [a];
      mk_inst (id+1) EQ [x;Var a] [b]; mk_inst (id+2) ASSERT [Var b] []] s = Abort err t) ==>
   ?H th.
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst id SIGNEXTEND [Lit w;x] [a]; mk_inst (id+1) EQ [x;Var a] [b];
        mk_inst (id+2) ASSERT [Var b] []] (s with vs_inst_idx := k) H th) /\
     (!op. op_prov G op = NONE /\ op_taint tn op = {} ==>
@@ -196,7 +196,7 @@ Theorem scalar_checked_pair_uniform_certificate:
    run_inst_seq [mk_inst id opc [x;y] [a]; mk_inst (id+1) ISZERO [Var a] [b];
      mk_inst (id+2) ASSERT [Var b] []] s = Abort err t) ==>
   !k. ?H th.
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst id opc [x;y] [a]; mk_inst (id+1) ISZERO [Var a] [b];
        mk_inst (id+2) ASSERT [Var b] []] (s with vs_inst_idx := k) H th /\
     (!op. op_prov G op = NONE /\ op_taint tn op = {} ==>
@@ -219,7 +219,7 @@ QED
 
 Theorem scalar_empty_uniform_certificate:
   ?H th.
-    (!k. inst_seq_ptr D lo ctx fn PG G tn [] (s with vs_inst_idx := k) H th) /\
+    (!k. inst_seq_ptr F D lo ctx fn PG G tn [] (s with vs_inst_idx := k) H th) /\
     H = G /\ th = tn
 Proof
   qexistsl_tac [`G`,`tn`] >> simp[inst_seq_ptr_def]
@@ -298,7 +298,7 @@ Theorem scalar_byte_check_uniform_certificate:
      mk_inst (id+2) ASSERT [Var b] []]) /\
   (run_inst_seq xs s = OK t \/ run_inst_seq xs s = Abort err t) ==>
   !k. ?H th.
-    inst_seq_ptr D 0 ctx fn PG G tn xs (s with vs_inst_idx := k) H th /\
+    inst_seq_ptr F D 0 ctx fn PG G tn xs (s with vs_inst_idx := k) H th /\
     (!op. op_prov G op = NONE /\ op_taint tn op = {} ==>
       op_prov H op = NONE /\ op_taint th op = {}) /\
     (!p. p <> a /\ p <> b ==> FLOOKUP H p = FLOOKUP G p /\
@@ -335,7 +335,7 @@ Theorem convert_int_bytes_prefix_certificate:
   (run_inst_seq (emitted_insts sa mid) s = OK t \/
    run_inst_seq (emitted_insts sa mid) s = Abort err t) ==>
   !k. ?H th.
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa mid)
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa mid)
       (s with vs_inst_idx := k) H th /\
     (!op. op_prov G op = NONE /\ op_taint tn op = {} ==>
       op_prov H op = NONE /\ op_taint th op = {}) /\
@@ -362,7 +362,7 @@ Theorem scalar_emit_uniform_certificate:
   op_taint tn x = {} /\ op_taint tn y = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   run_inst_seq (emitted_insts sa sb) s = OK t ==>
   !k. ?H th.
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) H th /\
     op_prov H out = NONE /\ op_taint th out = {} /\
     (!op. op_prov G op = NONE /\ op_taint tn op = {} ==>
@@ -386,7 +386,7 @@ Theorem convert_int_bytes_fixed_certificate:
   compile_type_convert x (ConvIntToBytesM signed bits m) sa = (out,sb) /\
   op_prov G x = NONE /\ op_taint tn x = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   run_inst_seq (emitted_insts sa sb) s = OK t ==>
-  ?H th. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
+  ?H th. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
     op_prov H out = NONE /\ op_taint th out = {} /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
       op_taint th (Var p) = op_taint tn (Var p)) /\
@@ -430,7 +430,7 @@ Theorem convert_int_bytes_abort_fixed_certificate:
   compile_type_convert x (ConvIntToBytesM signed bits m) sa = (out,sb) /\
   op_prov G x = NONE /\ op_taint tn x = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   run_inst_seq (emitted_insts sa sb) s = Abort err t ==>
-  ?H th. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
+  ?H th. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
       op_taint th (Var p) = op_taint tn (Var p)) /\
     th.t_mem = tn.t_mem /\ th.t_stor = tn.t_stor /\
@@ -462,7 +462,7 @@ Theorem convert_int_bytes_counted_certificate:
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?H th.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 H th
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 H th
       (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb))) /\
     op_prov H out = NONE /\ op_taint th out = {} /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
@@ -484,7 +484,7 @@ Theorem convert_int_bytes_abort_counted_certificate:
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?H th n j.
-    gas_path_ptr D 0 ctx fn PG G tn s n H th (Abort err (t with vs_inst_idx := j)) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s n H th (Abort err (t with vs_inst_idx := j)) /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
       op_taint th (Var p) = op_taint tn (Var p)) /\
     th.t_mem = tn.t_mem /\ th.t_stor = tn.t_stor /\
@@ -606,7 +606,7 @@ Theorem scalar_optional_check_uniform_certificate:
   (run_inst_seq (emitted_insts sa sb) s = OK t \/
    run_inst_seq (emitted_insts sa sb) s = Abort err t) ==>
   !k. ?H th.
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) H th /\
     (!op. op_prov G op = NONE /\ op_taint tn op = {} ==>
       op_prov H op = NONE /\ op_taint th op = {}) /\
@@ -687,7 +687,7 @@ Theorem scalar_two_checks_fixed_certificate:
   MEM opc [GT; SLT; SGT; AND; EQ; SIGNEXTEND; SAR; SHR; SHL; MUL; SDIV] /\
   op_prov G x = NONE /\ op_taint tn x = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   run_inst_seq (emitted_insts sa sb) s = OK t ==>
-  ?H th. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
+  ?H th. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
     op_prov H out = NONE /\ op_taint th out = {} /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
       op_taint th (Var p) = op_taint tn (Var p)) /\
@@ -741,7 +741,7 @@ Proof
     LENGTH (emitted_insts s1 s2)` strip_assume_tac) >>
   qexistsl_tac [`H''`,`th''`] >> reverse conj_tac
   >- (simp[] >> metis_tac[]) >>
-  qpat_x_assum `inst_seq_ptr _ _ _ _ _ G tn _ _ _ _`
+  qpat_x_assum `inst_seq_ptr F _ _ _ _ _ G tn _ _ _ _`
     (assume_tac o SRULE []) >>
   pure_rewrite_tac[GSYM APPEND_ASSOC] >>
   irule bodyPtrBopScalarSeqTheory.bop_inst_seq_ptr_append >> simp[] >> qexistsl_tac [`H`,`th`] >>
@@ -750,7 +750,7 @@ Proof
   qexistsl_tac [`H'`,`u with vs_inst_idx :=
     s.vs_inst_idx + LENGTH (emitted_insts sa s1)`,`th'`] >>
   simp[run_inst_seq_inst_idx, exec_result_map_def] >>
-  qpat_x_assum `inst_seq_ptr _ _ _ _ _ H' th' _ _ _ _` mp_tac >>
+  qpat_x_assum `inst_seq_ptr F _ _ _ _ _ H' th' _ _ _ _` mp_tac >>
   simp_tac (pure_ss ++ boolSimps.BOOL_ss) [AC ADD_ASSOC ADD_COMM]
 QED
 
@@ -795,7 +795,7 @@ Theorem scalar_two_checks_abort_fixed_certificate:
   MEM opc [GT; SLT; SGT; AND; EQ; SIGNEXTEND; SAR; SHR; SHL; MUL; SDIV] /\
   op_prov G x = NONE /\ op_taint tn x = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   run_inst_seq (emitted_insts sa sb) s = Abort err t ==>
-  ?H th. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
+  ?H th. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
       op_taint th (Var p) = op_taint tn (Var p)) /\
     th.t_mem = tn.t_mem /\ th.t_stor = tn.t_stor /\
@@ -818,7 +818,7 @@ Proof
       disch_then (qspecl_then [`fn`,`PG`,`D`] mp_tac) >>
       disch_then (qspec_then `s.vs_inst_idx` strip_assume_tac) >>
       qexistsl_tac [`H`,`th`] >> reverse conj_tac >- simp[] >>
-      qpat_x_assum `inst_seq_ptr _ _ _ _ _ G tn _ _ _ _` (assume_tac o SRULE []) >>
+      qpat_x_assum `inst_seq_ptr F _ _ _ _ _ G tn _ _ _ _` (assume_tac o SRULE []) >>
       pure_rewrite_tac[GSYM APPEND_ASSOC] >>
       irule inst_seq_ptr_abort_append >> goal_assum (drule_at Any) >> simp[])
   >- (drule_all (cj 1 (PURE_REWRITE_RULE
@@ -841,7 +841,7 @@ Proof
       disch_then (qspecl_then [`fn`,`PG`,`D`] mp_tac) >>
       disch_then (qspec_then `s.vs_inst_idx + LENGTH (emitted_insts sa s1)` strip_assume_tac) >>
       qexistsl_tac [`H'`,`th'`] >> reverse conj_tac >- (simp[] >> metis_tac[]) >>
-      qpat_x_assum `inst_seq_ptr _ _ _ _ _ G tn _ _ _ _` (assume_tac o SRULE []) >>
+      qpat_x_assum `inst_seq_ptr F _ _ _ _ _ G tn _ _ _ _` (assume_tac o SRULE []) >>
       irule bodyPtrBopScalarSeqTheory.bop_inst_seq_ptr_append >> simp[] >> qexistsl_tac [`H`,`th`] >> simp[] >>
       irule inst_seq_ptr_abort_append >> reverse conj_tac
       >- (simp[] >> once_rewrite_tac[ADD_COMM] >> first_assum ACCEPT_TAC) >>
@@ -919,7 +919,7 @@ Theorem convert_decimal_fixed_certificate:
   compile_type_convert x tc sa = (out,sb) /\
   op_prov G x = NONE /\ op_taint tn x = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   run_inst_seq (emitted_insts sa sb) s = OK t ==>
-  ?H th. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
+  ?H th. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
     op_prov H out = NONE /\ op_taint th out = {} /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
       op_taint th (Var p) = op_taint tn (Var p)) /\
@@ -940,7 +940,7 @@ Theorem convert_decimal_abort_fixed_certificate:
   compile_type_convert x tc sa = (out,sb) /\
   op_prov G x = NONE /\ op_taint tn x = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   run_inst_seq (emitted_insts sa sb) s = Abort err t ==>
-  ?H th. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
+  ?H th. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
       op_taint th (Var p) = op_taint tn (Var p)) /\
     th.t_mem = tn.t_mem /\ th.t_stor = tn.t_stor /\
@@ -995,7 +995,7 @@ Theorem convert_decimal_counted_certificate:
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?H th.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 H th
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 H th
       (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb))) /\
     op_prov H out = NONE /\ op_taint th out = {} /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
@@ -1020,7 +1020,7 @@ Theorem convert_decimal_abort_counted_certificate:
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?H th n j.
-    gas_path_ptr D 0 ctx fn PG G tn s n H th (Abort err (t with vs_inst_idx := j)) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s n H th (Abort err (t with vs_inst_idx := j)) /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
       op_taint th (Var p) = op_taint tn (Var p)) /\
     th.t_mem = tn.t_mem /\ th.t_stor = tn.t_stor /\

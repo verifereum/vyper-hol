@@ -154,16 +154,16 @@ Theorem prefix_canonical_noclamp_continuation:
       H = DRESTRICT G (COMPL {x})
   in
     run_inst_seq (emitted_insts st st') s = OK t /\
-    ((!fuel. ptr_safe_run D lo fuel ctx fn PG H r
+    ((!fuel. ptr_safe_run F D lo fuel ctx fn PG H r
         (t with vs_inst_idx := s.vs_inst_idx+2)) ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
   qmatch_goalsub_abbrev_tac `update_var x w s` >>
   qabbrev_tac `l = update_var x w s` >>
   qabbrev_tac `t = mstore (w2n p) w l` >>
   qabbrev_tac `q = step_taint (mk_inst st.cs_next_id DLOAD [src] [x]) s l tn` >>
-  `!fuel. ghost_step fuel ctx PG G tn
+  `!fuel. ghost_step F fuel ctx PG G tn
       (mk_inst st.cs_next_id DLOAD [src] [x]) s =
       (DRESTRICT G (COMPL {x}),q)` by
     (gen_tac >>
@@ -182,16 +182,16 @@ Proof
   disch_then (qspecl_then [`D`,`fuel`,`fn`,`PG`] mp_tac) >>
   pure_rewrite_tac[LET_THM] >> BETA_TAC >> strip_tac >>
   `l' = l /\ t' = t` by
-    (qpat_x_assum `!fuel. ptr_safe_run _ _ _ _ _ _ _ _ _` kall_tac >>
-     qpat_x_assum `ptr_safe_block _ _ _ _ _ _ _ _ _ _ ==> _` kall_tac >>
-     qpat_x_assum `ghost_step fuel _ _ _ _ _ _ = _` kall_tac >>
-     qpat_x_assum `!fuel. ghost_step _ _ _ _ _ _ _ = _` kall_tac >>
+    (qpat_x_assum `!fuel. ptr_safe_run F _ _ _ _ _ _ _ _ _` kall_tac >>
+     qpat_x_assum `ptr_safe_block F _ _ _ _ _ _ _ _ _ _ ==> _` kall_tac >>
+     qpat_x_assum `ghost_step F fuel _ _ _ _ _ _ = _` kall_tac >>
+     qpat_x_assum `!fuel. ghost_step F _ _ _ _ _ _ _ = _` kall_tac >>
      gvs[Abbr `l`, Abbr `t`, Abbr `w`, mk_inst_def] >>
      gvs[step_inst_base_opcode_eqs, exec_read1_def, exec_write2_def, eval_operand_def, lookup_var_def,
       update_var_def, FLOOKUP_UPDATE]) >>
   gvs[] >>
   simp[ptr_safe_run_def] >> first_x_assum irule >>
-  qpat_x_assum `!fuel. ptr_safe_run _ _ _ _ _ _ _ _ _` (qspec_then `fuel` mp_tac) >>
+  qpat_x_assum `!fuel. ptr_safe_run F _ _ _ _ _ _ _ _ _` (qspec_then `fuel` mp_tac) >>
   simp[ptr_safe_run_def, Abbr `t`, mstore_def, Abbr `l`, update_var_def]
 QED
 
@@ -289,9 +289,9 @@ Theorem prefix_canonical_noclamp_certificate:
       step_inst_base (EL n [i;j]) (u n) = OK (u (SUC n)) /\
       step_inst fuel ctx (EL n [i;j]) ((u n) with vs_inst_idx := s.vs_inst_idx+n) =
         OK ((u (SUC n)) with vs_inst_idx := s.vs_inst_idx+n) /\
-      ptr_safe_step D lo fuel ctx fn PG (g n) (qt n) (EL n [i;j])
+      ptr_safe_step F D lo fuel ctx fn PG (g n) (qt n) (EL n [i;j])
         ((u n) with vs_inst_idx := s.vs_inst_idx+n) /\
-      ghost_step fuel ctx PG (g n) (qt n) (EL n [i;j])
+      ghost_step F fuel ctx PG (g n) (qt n) (EL n [i;j])
         ((u n) with vs_inst_idx := s.vs_inst_idx+n) = (g (SUC n),qt (SUC n)))
 Proof
   strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
@@ -300,7 +300,7 @@ Proof
   qabbrev_tac `t = mstore (w2n p) w l` >>
   `!fuel. step_inst_base (mk_inst iid DLOAD [src] [x]) s = OK l /\
      step_inst_base (mk_inst (iid+1) MSTORE [Var dst;Var x] []) l = OK t /\
-     ptr_safe_step D lo fuel ctx fn PG G tn (mk_inst iid DLOAD [src] [x]) s` by
+     ptr_safe_step F D lo fuel ctx fn PG G tn (mk_inst iid DLOAD [src] [x]) s` by
     (gen_tac >>
      qpat_assum `eval_operand src s = SOME a`
        (mp_then Any (drule_all_then mp_tac) prefix_noclamp_steps) >>
@@ -357,8 +357,8 @@ Theorem prefix_canonical_noclamp_continue_nat[local]:
       (l with vs_inst_idx := s.vs_inst_idx+1)
       (t with vs_inst_idx := s.vs_inst_idx+1) q /\
   actual = (t with vs_inst_idx := LENGTH st'.cs_current_insts) ==>
-  ((!fuel. ptr_safe_run D lo fuel ctx fn PG (DRESTRICT G (COMPL {x})) r actual) ==>
-   !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+  ((!fuel. ptr_safe_run F D lo fuel ctx fn PG (DRESTRICT G (COMPL {x})) r actual) ==>
+   !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   drule prefix_canonical_noclamp_shape >> strip_tac >>
@@ -434,8 +434,8 @@ val canonical_pair_allocations = ``\ty tv.
  qt.t_stor = tn.t_stor /\ qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
  (!x. not_fresh_at st x ==> FLOOKUP H x = FLOOKUP G x /\
                            op_taint qt (Var x) = op_taint tn (Var x)) /\
- ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt actual) ==>
-   !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn initial)``;
+ ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt actual) ==>
+   !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn initial)``;
 
 Theorem prefix_canonical_noclamp_paired_allocations:
   type_to_abi_dec_info sf ce ty = DecPrimWord NoClamp ==>

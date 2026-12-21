@@ -364,10 +364,10 @@ Theorem concretize_delegate_local_complete_headroom_static:
     relocation_env post tpost /\ relocation_reader_context post tpost
 Proof
   strip_tac >> drule_all joint_trace_edge_at >> strip_tac >> gnvs[] >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
+  `frame_reachable F vs0 C stk PG G tn fn inst s` by
     (fs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
      gvs[listTheory.MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
@@ -415,7 +415,7 @@ Proof
      `gas_cut ncut vs0 s` by
        metis_tac[layout_cut_safe_edge_frame, layout_cut_safe_frame,
                  layout_cut_safe_frame_cfg] >>
-     `taint_within_upto D ncut C vs0` by fs[layout_cut_safe_def] >>
+     `taint_within_upto F D ncut C vs0` by fs[layout_cut_safe_def] >>
      `inst.inst_opcode <> INVOKE` by simp[] >>
      `step_inst 0 C inst s = OK post` by
        gvs[venomExecSemanticsTheory.step_inst_non_invoke] >>

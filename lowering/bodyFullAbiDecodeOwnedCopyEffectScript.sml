@@ -64,7 +64,7 @@ Theorem abi_decode_owned_mcopy_joint_effect:
   EVERY (\(base,bytes). base+LENGTH bytes <= b \/ b+n <= base) protected ==>
   ?t Gf tnf.
     t = (mcopy b a n s) with vs_inst_idx := SUC s.vs_inst_idx /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -128,11 +128,11 @@ Proof
          Cases_on `op = Var src` >- gvs[] >>
          Cases_on `op = count_op` >> gvs[op_taint_def])) >>
   qabbrev_tac `t = u with vs_inst_idx := SUC s.vs_inst_idx` >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s,G,tn) [] (OK t,G',tf)` by
     (gen_tac >>
      mp_tac (Q.INST [`opc` |-> `MCOPY`, `args` |-> `[Var dst;Var src;count_op]`,
-       `outs` |-> `[]`, `func` |-> `fn`] typed_copy_emit_inst_origin_ptr_path) >>
+       `outs` |-> `[]`, `func` |-> `fn`] (Q.INST [`retaint` |-> `F`] typed_copy_emit_inst_origin_ptr_path)) >>
      simp[Abbr `t`, Abbr `copy_inst`, is_terminator_def] >> gvs[] >>
      qpat_x_assum `G = step_prov _ _ _ _` (fn th => rewrite_tac[GSYM th])) >>
   drule emit_inst_extends >> strip_tac >>

@@ -14,9 +14,9 @@ Theorem ricf_execution_mul_next:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ssa_form fn /\ opaque_use_ok fn /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
   ~decode_stop G tn fn s /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\ inst.inst_opcode = MUL /\
+  ptr_discipline F lo C vs /\ active_inst fn inst s /\ inst.inst_opcode = MUL /\
   step_inst fuel C inst s = OK u /\
   active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) ==>
   ?v. step_inst fuel Ct inst t = OK v /\

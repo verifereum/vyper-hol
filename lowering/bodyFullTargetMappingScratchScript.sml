@@ -55,7 +55,7 @@ Theorem mapping_slot_full_run_kept:
     ctor_immutable_kept lo [] cenv cx s tn t tm /\
     (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx HG t) /\
     (!H. P H ==>
-       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+       gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
           (OK t,HG,tm) /\
        stmt_state_rel H ctx func cenv cx es t /\
        ghost_inv_at (DF H) lo d cenv cx es HG tm t)
@@ -73,7 +73,7 @@ Proof
     (qpat_assum `stmt_state_rel H0 ctx func cenv cx es s`
        (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
   drule_all (INST_TYPE [beta |-> alpha] alloc_buffer_origin_ptr_path_exact) >>
-  disch_then (qspecl_then [`tn`, `explicit`, `PG`, `G`] strip_assume_tac) >>
+  disch_then (qspecl_then [`tn`, `F`, `explicit`, `PG`, `G`] strip_assume_tac) >>
   suspend "tail"
 QED
 
@@ -262,7 +262,7 @@ Resume mapping_slot_full_run_kept[runtime]:
   conj_tac >- suspend "immutable_frame" >>
   conj_tac >- suspend "placement" >>
   gen_tac >> disch_tac >>
-  qpat_assum `!H. P H ==> gas_origin_ptr_path _ _ _ _ /\ _` drule >>
+  qpat_assum `!H. P H ==> gas_origin_ptr_path F _ _ _ _ /\ _` drule >>
   strip_tac >>
   conj_tac >-
     (irule gas_origin_ptr_path_trans >>
@@ -270,7 +270,7 @@ Resume mapping_slot_full_run_kept[runtime]:
   metis_tac[]
 QED
 Resume mapping_slot_full_run_kept[immutable_frame]:
-  simp[ctor_immutable_kept_def]
+  simp[ctor_immutable_kept_def] >> rpt strip_tac >> decide_tac
 QED
 Resume mapping_slot_full_run_kept[placement]:
   PURE_REWRITE_TAC [ghost_sites_placed_inst_idx] >> strip_tac >>
@@ -317,7 +317,7 @@ Theorem mapping_slot_full_run:
     alloca_history func t /\ allocas_from lo t /\
     s.vs_alloca_next <= t.vs_alloca_next /\
     (!H. P H ==>
-       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+       gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
           (OK t,HG,tm) /\
        stmt_state_rel H ctx func cenv cx es t /\
        ghost_inv_at (DF H) lo d cenv cx es HG tm t)

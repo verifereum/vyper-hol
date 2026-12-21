@@ -448,7 +448,7 @@ Theorem compile_if_stmt_frag_full:
     (ctx_has_dalloca ctx /\ MEM func ctx.ctx_functions ==>
       !bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
     expr_type c = BaseT BoolT /\
-    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx (BaseT BoolT) c es /\
     (!sa op sb. lower_value compile_expr cenv (BaseT BoolT) c sa = (op, sb) ==>
        cs_extends sa sb /\ sa.cs_next_var <= sb.cs_next_var) /\
@@ -469,14 +469,14 @@ Theorem compile_if_stmt_frag_full:
     (!gs b es1.
        bind (eval_expr cx c) (read_result cx) (es with gas_obs := gs) =
          (INL (BoolV b), es1) ==>
-       stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+       stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
          cx lctx RetQ cenv
          (bodyPtrDefs$stmts_accesses cenv.ce_modules (if b then ss1 else ss2)) (stmts_env cenv lctx ty (if b then ss1 else ss2))
          (stmts_env (gas_shadow_env T cenv) lctx ty
             (if b then MAP gas_shadow_stmt ss1 else MAP gas_shadow_stmt ss2))
          (eval_stmts cx (if b then ss1 else ss2))
          (es1 with scopes := FEMPTY :: es1.scopes)) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [If c ss1 ss2]) (stmt_env cenv lctx ty (If c ss1 ss2))
       (stmt_env (gas_shadow_env T cenv) lctx ty
@@ -503,7 +503,7 @@ Proof
      not_fresh_at sa x` by metis_tac[ret_pc_ok_def] >>
   `!H. valid_horizon cx st0 H es.storage_trace ==> stmt_state_rel H ctx func cenv cx es s0` by
     (rpt strip_tac >> first_x_assum drule >> simp[]) >>
-  qpat_x_assum `expr_sim_full_mods _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full_mods F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_sim_full_mods_def] >>
   disch_then (qspecl_then [`st0`, `sa`, `cond`, `shadow_sa`, `scond`, `op`,
     `s0`, `G0`, `tn0`] mp_tac) >>
@@ -513,18 +513,18 @@ Proof
       qpat_assum `return_buf_sep d cenv es s0` (fn sep =>
         assume_tac (MATCH_MP gas_outcome_full_mods_return_buf_allocas
           (LIST_CONJ [outcome,frame,sep]))))) >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ condQ condR` >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ condQ condR` >>
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cenv.ce_modules cx st0 (bind (eval_expr cx c) (read_result cx)) (es,s0,G0,tn0)
      (\H res ee G tn t. condQ H res ee G tn t /\
         (!fn inst s. frag_reachable ctx func t fn inst s ==> dalloca_fmp_headroom inst s)) condR` by
     (irule gas_outcome_full_mods_post_path >> goal_assum (drule_at Any) >>
      rpt strip_tac >> simp[] >>
      rpt gen_tac >> disch_tac >> irule if_entry_headroom >>
-     qpat_assum `gas_origin_ptr_path _ _ _ _` (irule_at Any) >>
+     qpat_assum `gas_origin_ptr_path F _ _ _ _` (irule_at Any) >>
      simp[] >> qexists_tac `fn` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ condQ condR` kall_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ pathQ condR` >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ condQ condR` kall_tac >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ pathQ condR` >>
   rewrite_tac[eval_stmt_if_forced] >>
   irule gas_outcome_full_mods_bind_all >>
   rpt conj_tac
@@ -547,7 +547,7 @@ Proof
   >~ [`storage_trace_domain _ _ _`]
   >- suspend "selected" >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ pathQ condR` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ pathQ condR` (irule_at Any) >>
   conj_tac >- simp[] >>
   simp[Abbr `condR`] >> rpt strip_tac >>
   Cases_on `res` >- fs[expr_exit_def] >>

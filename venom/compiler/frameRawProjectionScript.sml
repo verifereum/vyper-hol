@@ -21,7 +21,7 @@ End
 
 Theorem frame_reachable_prefix_stack:
   !vs0 ctx stk PG G tn fn inst s.
-    frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+    frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
     EVERY wf_function ctx.ctx_functions ==>
     ?entry. wf_function fn /\ execution_prefix ctx fn entry inst s /\
       raw_reachable vs0 ctx fn inst s /\
@@ -67,7 +67,7 @@ QED
 
 Theorem frame_reachable_raw:
   EVERY wf_function ctx.ctx_functions /\
-  frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+  frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
   raw_reachable vs0 ctx fn inst s
 Proof
   metis_tac[frame_reachable_prefix_stack]
@@ -75,7 +75,7 @@ QED
 
 Theorem frame_reachable_saved_raw:
   EVERY wf_function ctx.ctx_functions /\
-  frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+  frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
   EVERY (\f. raw_reachable vs0 ctx f.cf_fn f.cf_inst f.cf_state) stk
 Proof
   metis_tac[frame_reachable_prefix_stack, matched_prefix_stack_raw]

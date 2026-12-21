@@ -409,7 +409,7 @@ Proof
   `dyn_floor C a.po_state = dyn_floor C vs` by
     (drule frame_reachable_initial_fmp >> simp[dyn_floor_def]) >>
   `active_inst a.po_fn a.po_inst a.po_state` by
-    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> rpt strip_tac >> gvs[]) >>
   `MEM a.po_inst (fn_insts a.po_fn)` by
     (fs[active_inst_def, fn_insts_MEM] >> metis_tac[MEM_EL]) >>

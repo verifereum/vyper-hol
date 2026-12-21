@@ -172,7 +172,7 @@ Resume extcall_request_positional_packing_prefix[compose]:
        (qspecl_then [`e`,`st`] mp_tac) >> simp[]) >>
   `body_exprs_full_ok_mods [(NONE,tops)] [] cx [e]` by
     simp[body_expr_full_ok_mods_singleton, body_exprs_full_ok_nil, body_exprs_full_ok_cons] >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (eval_exprs cx [e]) (es,s0,G0,tn0)
      (\H res ee G tn t.
        extcall_positional_post F DF lo d ctx func cenv cx env
@@ -267,12 +267,12 @@ Resume extcall_request_positional_packing_prefix[packing_bind]:
      ghost_sites_placed ctx G t /\
      t.vs_inst_idx = LENGTH sm.cs_current_insts /\ expr_sim_inv cenv cx env ee /\
      (!fn inst z. frag_reachable ctx func t fn inst z ==> dalloca_fmp_headroom inst z))` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (eval_exprs cx [e]) (es,s0,G0,tn0) Q
      (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
        (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))` by
     (irule bodyFullIfExpReachTheory.gas_outcome_full_post_path >>
-     qpat_assum `gas_outcome_full _ _ _ _ (eval_exprs cx [e]) _ _ _` (irule_at Any) >>
+     qpat_assum `gas_outcome_full F _ _ _ _ (eval_exprs cx [e]) _ _ _` (irule_at Any) >>
      BETA_TAC >> rpt gen_tac >> strip_tac >>
      qpat_x_assum `extcall_positional_post F DF lo d ctx func cenv cx env _ _ _ sa sm es s0 G0 tn0 _ _ _ _ _ _`
        (strip_assume_tac o BETA_RULE o REWRITE_RULE[extcall_positional_post_def]) >>
@@ -285,12 +285,12 @@ Resume extcall_request_positional_packing_prefix[packing_bind]:
      simp[Abbr `Q`] >>
      `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
        (rpt strip_tac >> metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi]) >>
-     qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) _ (OK t,_,_)`
-       (mp_then (Pat `gas_origin_ptr_path _ _ _ _`) mp_tac
+     qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) _ (OK t,_,_)`
+       (mp_then (Pat `gas_origin_ptr_path _ _ _ _ _`) mp_tac
           bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) >>
      metis_tac[]) >>
   irule gas_prefix_full_bind >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ Q _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ Q _` (irule_at Any) >>
   simp[evaluate_storage_trace_frame, evaluate_requests_outcomes_frame,
        storage_trace_frame_bind_all, storage_trace_frame_return] >>
   reverse conj_tac

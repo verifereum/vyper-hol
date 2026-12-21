@@ -25,7 +25,7 @@ Ancestors
 Theorem ptr_paired_universal_jump_extension[local]:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  ptr_discipline lo C vs /\ o1_ctx_shape C /\
+  ptr_discipline F lo C vs /\ o1_ctx_shape C /\
   EVERY (\f. fn_inst_wf f /\ retpc_shape_ok f /\ opaque_use_ok f /\
     EVERY bb_well_formed f.fn_blocks /\ ALL_DISTINCT (fn_labels f) /\
     (!i. MEM i (fn_insts f) /\ i.inst_opcode = ALLOCA ==>
@@ -109,7 +109,7 @@ Resume ptr_paired_universal_jump_extension[jnz]:
        (drule ptr_structural_trace_source >> strip_tac >>
         drule ptr_chrono_history_reachable >>
         simp[ptr_observation_reachable_def] >> strip_tac >>
-        qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+        qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
         simp[Once frame_reachable_cases] >> rpt strip_tac >> gvs[]) >>
      `MEM a.po_inst (fn_insts a.po_fn)` by
        (fs[active_inst_def, fn_insts_MEM] >> metis_tac[MEM_EL]) >>
@@ -168,7 +168,7 @@ Finalise ptr_paired_universal_jump_extension[local]
 Theorem ptr_paired_universal_invoke_extension[local]:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  ptr_discipline lo C vs /\
+  ptr_discipline F lo C vs /\
   LIST_REL (ptr_paired_code R lp positions) C.ctx_functions C'.ctx_functions /\
   (!f g. ptr_paired_code R lp positions f g ==> g.fn_name = f.fn_name) /\
   EVERY (\f. first_block_no_phi f /\ fn_inst_wf f /\ opaque_use_ok f /\
@@ -241,7 +241,7 @@ QED
 Theorem ptr_paired_universal_excluded[local]:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  ptr_discipline lo C vs /\
+  ptr_discipline F lo C vs /\
   a.po_inst.inst_opcode <> NOP /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
   ptr_chrono_step C' at zt ==>
@@ -311,7 +311,7 @@ Theorem ptr_paired_universal_immediate_extension_static[local]:
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
@@ -323,7 +323,7 @@ Theorem ptr_paired_universal_immediate_extension_static[local]:
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
                          (EL n h).po_fn (EL n h).po_state) done /\
-  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+  frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
   ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   ptr_chrono_step C' at zt /\
@@ -358,7 +358,7 @@ Theorem ptr_paired_universal_extension_static:
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
@@ -378,7 +378,7 @@ Theorem ptr_paired_universal_extension_static:
   EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
                          (EL n h).po_fn (EL n h).po_state) done /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
-  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+  frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
   ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   ~in_revert_forward a.po_fn a.po_state /\
@@ -510,7 +510,7 @@ Theorem ptr_paired_universal_extension:
   o1_ctx_shape C /\ o1_run_state_ok vs /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
@@ -530,7 +530,7 @@ Theorem ptr_paired_universal_extension:
   EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
                          (EL n h).po_fn (EL n h).po_state) done /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
-  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+  frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
   ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   ~in_revert_forward a.po_fn a.po_state /\

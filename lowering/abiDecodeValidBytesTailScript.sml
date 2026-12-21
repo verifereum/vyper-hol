@@ -177,7 +177,7 @@ Theorem bytes_tail_round_certificate[local]:
   ?r Gr tr.
     run_inst_seq (emitted_insts sa sb) s = OK (r with vs_inst_idx := s.vs_inst_idx) /\
     run_inst_seq_mem_ok (emitted_insts sa sb) s /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gr tr /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gr tr /\
     eval_operand rounded r = SOME (n2w (contractABI$ceil32 c)) /\
     op_prov Gr rounded = NONE /\ op_taint tr rounded = {} /\
     r.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -260,7 +260,7 @@ Theorem bytes_tail_offset_certificate[local]:
   ?t Gt tt.
     run_inst_seq (emitted_insts sa sb) s = OK (t with vs_inst_idx := s.vs_inst_idx) /\
     run_inst_seq_mem_ok (emitted_insts sa sb) s /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gt tt /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gt tt /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     t = s with <|vs_vars := t.vs_vars; vs_inst_idx := t.vs_inst_idx|> /\
     lookup_var last t = SOME (n2w (d+q)) /\ ptr_covers Gt tt last t 32 /\
@@ -305,7 +305,7 @@ Theorem bytes_tail_pad_certificate[local]:
   ?t tt.
     run_inst_seq (emitted_insts sa sb) s = OK (t with vs_inst_idx := s.vs_inst_idx) /\
     run_inst_seq_mem_ok (emitted_insts sa sb) s /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G tt /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G tt /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     t = (mstore j 0w s with vs_inst_idx := LENGTH sb.cs_current_insts) /\
     tt.t_mem = tn.t_mem DIFF {i | j <= i /\ i < j+32} /\
@@ -327,7 +327,7 @@ Proof
   `step_inst_base (mk_inst sa.cs_next_id MSTORE [Var last;Lit 0w] []) s =
      OK (mstore (w2n (n2w j:bytes32)) 0w s)` by (irule step_MSTORE >> simp[]) >>
   `step_inst_base i s = OK r` by simp[Abbr `i`, Abbr `r`] >>
-  `inst_seq_ptr D 0 ctx fn PG G tn [i] s G (step_taint i s r tn)` by
+  `inst_seq_ptr F D 0 ctx fn PG G tn [i] s G (step_taint i s r tn)` by
     (drule_all clean_word_store_checked_cursors >>
      disch_then (qspecl_then [`sa.cs_next_id`, `fn`, `PG`, `D`, `s.vs_inst_idx`] mp_tac) >>
      simp[Abbr `i`, Abbr `r`]) >>
@@ -346,7 +346,7 @@ Theorem bytes_tail_count_certificate[local]:
   ?t Gt tt.
     run_inst_seq (emitted_insts sa sb) s = OK (t with vs_inst_idx := s.vs_inst_idx) /\
     run_inst_seq_mem_ok (emitted_insts sa sb) s /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gt tt /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gt tt /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     t = s with <|vs_vars := t.vs_vars; vs_inst_idx := t.vs_inst_idx|> /\
     eval_operand (Var len) t = SOME (n2w (32+c)) /\ op_taint tt (Var len) = {} /\
@@ -397,7 +397,7 @@ Theorem bytes_tail_copy_certificate[local]:
   ?t tt.
     run_inst_seq (emitted_insts sa sb) s = OK (t with vs_inst_idx := s.vs_inst_idx) /\
     run_inst_seq_mem_ok (emitted_insts sa sb) s /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G tt /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G tt /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     t = (mcopy d a n s with vs_inst_idx := LENGTH sb.cs_current_insts) /\
     tt.t_var = tn.t_var /\ tt.t_stor = tn.t_stor /\
@@ -439,14 +439,14 @@ Theorem bytes_tail_append[local]:
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   run_inst_seq (emitted_insts sa sb) s = OK (t with vs_inst_idx := s.vs_inst_idx) /\
   t.vs_inst_idx = LENGTH sb.cs_current_insts /\
-  inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G1 tn1 /\
+  inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G1 tn1 /\
   run_inst_seq (emitted_insts sb sc) t = OK (u with vs_inst_idx := t.vs_inst_idx) /\
   u.vs_inst_idx = LENGTH sc.cs_current_insts /\
-  inst_seq_ptr D 0 ctx fn PG G1 tn1 (emitted_insts sb sc) t G2 tn2 /\
+  inst_seq_ptr F D 0 ctx fn PG G1 tn1 (emitted_insts sb sc) t G2 tn2 /\
   run_inst_seq_mem_ok (emitted_insts sa sb) s /\
   run_inst_seq_mem_ok (emitted_insts sb sc) t ==>
   run_inst_seq (emitted_insts sa sc) s = OK (u with vs_inst_idx := s.vs_inst_idx) /\
-  inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sc) s G2 tn2 /\
+  inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sc) s G2 tn2 /\
   sc.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sc /\
   EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa sc) /\
   run_inst_seq_mem_ok (emitted_insts sa sc) s
@@ -466,7 +466,7 @@ Theorem bytes_tail_reload[local]:
   ?t H th.
     run_inst_seq (emitted_insts sa sb) s = OK (t with vs_inst_idx := s.vs_inst_idx) /\
     run_inst_seq_mem_ok (emitted_insts sa sb) s /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
     sb.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sb /\
     EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa sb) /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -535,7 +535,7 @@ Theorem bytes_memory_tail_cuts[local]:
     run_inst_seq (emitted_insts cm en) s = OK (t with vs_inst_idx := s.vs_inst_idx) /\
     run_inst_seq_mem_ok (emitted_insts cm en) s /\
     EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts cm en) /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts cm en) s Gf tf /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts cm en) s Gf tf /\
     t.vs_inst_idx = LENGTH en.cs_current_insts /\
     t.vs_alloca_next = s.vs_alloca_next /\ t.vs_allocas = s.vs_allocas /\
     tf.t_stor = tn.t_stor /\ tf.t_trans = tn.t_trans /\ tf.t_imm = tn.t_imm /\
@@ -685,7 +685,7 @@ Theorem bytes_tail_runtime_cuts[local]:
   ?t Gf tf mid.
     run_inst_seq (emitted_insts cm en) s = OK (t with vs_inst_idx := s.vs_inst_idx) /\
     run_inst_seq_mem_ok (emitted_insts cm en) s /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts cm en) s Gf tf /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts cm en) s Gf tf /\
     t.vs_inst_idx = LENGTH en.cs_current_insts /\
     t.vs_alloca_next = s.vs_alloca_next /\ t.vs_allocas = s.vs_allocas /\
     tf.t_stor = tn.t_stor /\ tf.t_trans = tn.t_trans /\ tf.t_imm = tn.t_imm /\
@@ -742,7 +742,7 @@ Proof
   drule_all bytes_tail_offset_certificate >>
   disch_then (qspecl_then [`fn`, `PG`, `D`] strip_assume_tac) >>
   rename [`run_inst_seq (emitted_insts c3 c4) r = OK (u4 with vs_inst_idx := _)`,
-          `inst_seq_ptr D 0 ctx fn PG Gr tr (emitted_insts c3 c4) r G4 t4`] >>
+          `inst_seq_ptr F D 0 ctx fn PG Gr tr (emitted_insts c3 c4) r G4 t4`] >>
   `u4.vs_alloca_next = s.vs_alloca_next /\ u4.vs_labels = s.vs_labels` by
     (conj_tac >> qpat_assum `u4 = _` (fn th => simp[Once th]) >>
      qpat_assum `r = _` (fn th => simp[Once th])) >>
@@ -760,7 +760,7 @@ Proof
   drule_all bytes_tail_pad_certificate >>
   disch_then (qspecl_then [`fn`, `PG`, `D`] strip_assume_tac) >>
   rename [`run_inst_seq (emitted_insts c4 c5) u4 = OK (u5 with vs_inst_idx := _)`,
-          `inst_seq_ptr D 0 ctx fn PG G4 t4 (emitted_insts c4 c5) u4 G4 t5`] >>
+          `inst_seq_ptr F D 0 ctx fn PG G4 t4 (emitted_insts c4 c5) u4 G4 t5`] >>
   `u5.vs_alloca_next = s.vs_alloca_next /\ u5.vs_labels = s.vs_labels` by
     (qpat_assum `u5 = _` (fn th => simp[th, mstore_def, write_memory_with_expansion_def])) >>
   `!x. not_fresh_at cm x ==>
@@ -789,7 +789,7 @@ Proof
   drule_all bytes_tail_count_certificate >>
   disch_then (qspecl_then [`fn`, `PG`, `G4`, `D`] strip_assume_tac) >>
   rename [`run_inst_seq (emitted_insts c5 c6) u5 = OK (u6 with vs_inst_idx := _)`,
-          `inst_seq_ptr D 0 ctx fn PG G4 t5 (emitted_insts c5 c6) u5 G6 t6`] >>
+          `inst_seq_ptr F D 0 ctx fn PG G4 t5 (emitted_insts c5 c6) u5 G6 t6`] >>
   `u6.vs_alloca_next = s.vs_alloca_next` by
     (qpat_assum `u6 = _` (fn th => simp[Once th])) >>
   `!x. not_fresh_at cm x ==>
@@ -819,7 +819,7 @@ Proof
   drule_all bytes_tail_copy_certificate >>
   disch_then (qspecl_then [`fn`, `PG`, `D`] strip_assume_tac) >>
   rename [`run_inst_seq (emitted_insts c6 en) u6 = OK (u with vs_inst_idx := _)`,
-          `inst_seq_ptr D 0 ctx fn PG G6 t6 (emitted_insts c6 en) u6 G6 tu`] >>
+          `inst_seq_ptr F D 0 ctx fn PG G6 t6 (emitted_insts c6 en) u6 G6 tu`] >>
   map_every (fn q => qpat_assum q
       (mp_then (Pat `run_inst_seq (emitted_insts sa sb) s = _`) mp_tac
         bytes_tail_append) >> disch_then drule_all >> strip_tac)
@@ -879,7 +879,7 @@ Theorem abi_decode_valid_bytes_tail_certificate:
   ?t Gf tf.
     run_inst_seq (emitted_insts cm en) s = OK (t with vs_inst_idx := s.vs_inst_idx) /\
     run_inst_seq_mem_ok (emitted_insts cm en) s /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts cm en) s Gf tf /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts cm en) s Gf tf /\
     t.vs_inst_idx = LENGTH en.cs_current_insts /\
     t.vs_alloca_next = s.vs_alloca_next /\ t.vs_allocas = s.vs_allocas /\
     t.vs_call_ctx = s.vs_call_ctx /\ t.vs_data_section = s.vs_data_section /\
@@ -1000,7 +1000,7 @@ Theorem abi_decode_valid_bytes_memory_tail_certificate:
     run_inst_seq (emitted_insts cm en) s = OK (t with vs_inst_idx := s.vs_inst_idx) /\
     run_inst_seq_mem_ok (emitted_insts cm en) s /\
     EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts cm en) /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts cm en) s Gf tf /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts cm en) s Gf tf /\
     t.vs_inst_idx = LENGTH en.cs_current_insts /\
     t.vs_alloca_next = s.vs_alloca_next /\ t.vs_allocas = s.vs_allocas /\
     t.vs_call_ctx = s.vs_call_ctx /\ t.vs_data_section = s.vs_data_section /\

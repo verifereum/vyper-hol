@@ -46,8 +46,8 @@ Theorem run_inst_seq_final_abort_gas_path_ptr:
     i.inst_opcode <> INVOKE /\ i.inst_opcode <> GAS /\
     run_inst_seq xs s = OK u /\
     run_inst_seq (xs ++ [i]) s = Abort a t /\
-    inst_seq_ptr D lo ctx fn PG G tn (xs ++ [i]) s Gf tnf ==>
-    ?j. gas_path_ptr D lo ctx fn PG G tn s
+    inst_seq_ptr F D lo ctx fn PG G tn (xs ++ [i]) s Gf tnf ==>
+    ?j. gas_path_ptr F D lo ctx fn PG G tn s
       (LENGTH (FILTER (\h. h.inst_opcode = GAS) xs)) Gf tnf
       (Abort a (t with vs_inst_idx := j))
 Proof
@@ -77,9 +77,9 @@ Proof
     simp[run_inst_seq_inst_idx, exec_result_map_def] >>
   drule_all run_inst_seq_final_abort_cursor >>
   disch_then (qspec_then `SUC s.vs_inst_idx` strip_assume_tac) >>
-  first_x_assum (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)) >>
+  first_x_assum (drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)) >>
   simp[] >> strip_tac >>
   qexists `j` >>
-  drule_at (Pat `gas_path_ptr _ _ _ _ _ _ _ _ _ _ _ _`) gas_path_ptr_step >>
+  drule_at (Pat `gas_path_ptr F _ _ _ _ _ _ _ _ _ _ _ _`) gas_path_ptr_step >>
   simp[] >> Cases_on `h.inst_opcode = GAS` >> simp[ADD1]
 QED

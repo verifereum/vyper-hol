@@ -223,7 +223,7 @@ Triviality inl_cut_replay_decode:
   decoration_finish C r qe /\
   ((?post. r = Halt post) \/ (?tag post. r = Abort tag post)) /\
   inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
-  o1_run_state_ok vs /\ ptr_discipline lo C vs /\ inliner_headroom_ok vs C' /\
+  o1_run_state_ok vs /\ ptr_discipline F lo C vs /\ inliner_headroom_ok vs C' /\
   cut_safe_decode_stop G tn fn s /\
   inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn ==>
@@ -258,10 +258,10 @@ Triviality inl_cut_replay_reachable:
     joint_segment C q path qe /\
     (!k. k <= LENGTH path ==> ~terminal_cut_head (EL k (q::MAP SND path))) /\
     (case q of JointConfig stk PG G tn fn i s oms om hs h =>
-      frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+      frame_reachable_while F (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
         vs C stk PG G tn fn i s) ==>
     case qe of JointConfig stk PG G tn fn i s oms om hs h =>
-      frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+      frame_reachable_while F (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
         vs C stk PG G tn fn i s /\ ~cut_safe_decode_stop G tn fn s
 Proof
   Induct
@@ -287,7 +287,7 @@ Theorem inl_site_replay_terminal_cut:
   decoration_finish C r qe /\
   ((?post. r = Halt post) \/ (?tag post. r = Abort tag post)) /\
   inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
-  o1_run_state_ok vs /\ ptr_discipline lo C vs /\ inliner_uncut_rfp_checked lo C vs /\
+  o1_run_state_ok vs /\ ptr_discipline F lo C vs /\ inliner_uncut_rfp_checked lo C vs /\
   inliner_headroom_ok vs C' ==>
   ?pre suffix qc. path = pre ++ suffix /\
     joint_segment C q0 pre qc /\ joint_segment C qc suffix qe /\
@@ -314,7 +314,7 @@ Proof
     (Cases >> simp[joint_config_case_def] >> metis_tac[]) >>
   `!k. k <= LENGTH path ==> ~cut_head (EL k (q0::MAP SND path))` by metis_tac[] >>
   `case q0 of JointConfig stk PG G tn fn inst s oms om hs h =>
-     frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+     frame_reachable_while F (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
        vs C stk PG G tn fn inst s` by
     (qpat_assum `joint_initial _ _ _` mp_tac >>
      PURE_ONCE_REWRITE_TAC[joint_initial_cases] >> strip_tac >> gvs[] >>
@@ -336,7 +336,7 @@ Theorem inl_site_replay_scoped_terminal_cut:
   decoration_finish C r qe /\
   ((?post. r = Halt post) \/ (?tag post. r = Abort tag post)) /\
   inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
-  o1_run_state_ok vs /\ ptr_discipline lo C vs /\ inliner_uncut_rfp_checked lo C vs /\
+  o1_run_state_ok vs /\ ptr_discipline F lo C vs /\ inliner_uncut_rfp_checked lo C vs /\
   (!stk PG G tn fn i s oms om hs h suffix n owner U B HP H f fs a suspended sites dyn.
       joint_segment C (JointConfig stk PG G tn fn i s oms om hs h) suffix qe /\
       cut_safe_decode_stop G tn fn s /\
@@ -387,7 +387,7 @@ Proof
     (Cases >> simp[joint_config_case_def] >> metis_tac[]) >>
   `!k. k <= LENGTH path ==> ~cut_head (EL k (q0::MAP SND path))` by metis_tac[] >>
   `case q0 of JointConfig stk PG G tn fn inst s oms om hs h =>
-     frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+     frame_reachable_while F (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
        vs C stk PG G tn fn inst s` by
     (qpat_assum `joint_initial _ _ _` mp_tac >>
      PURE_ONCE_REWRITE_TAC[joint_initial_cases] >> strip_tac >> gvs[] >>
@@ -471,9 +471,9 @@ Theorem inl_fit_splice_result:
   inl_target_result D C' vs r
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  `?lo. ptr_discipline lo C vs /\ inliner_uncut_rfp_checked lo C vs /\
+  `?lo. ptr_discipline F lo C vs /\ inliner_uncut_rfp_checked lo C vs /\
     (!stk PG G tn fn inst s.
-       frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+       frame_reachable_while F (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
          vs C stk PG G tn fn inst s /\ ~cut_safe_decode_stop G tn fn s ==>
        ptr_state_ok lo G tn fn inst s)` by
     (fs[inliner_site_inv_def] >> qexists_tac `lo` >> simp[] >> first_assum ACCEPT_TAC) >>

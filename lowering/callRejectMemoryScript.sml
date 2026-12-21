@@ -1900,7 +1900,7 @@ Theorem coherent_registration_reject_path:
   fresh_vars_wrt sa s /\ ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?z H u. z.vs_returndata = [] /\
-    !D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,[])
+    !D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,fn,[])
       (s,G,tn) [] (Abort Revert_abort z,H,u)
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
@@ -2030,7 +2030,7 @@ Proof
   disch_then (qspecl_then [`entry_taint`,`env`,`FEMPTY`] mp_tac) >>
   impl_tac >- (simp[] >> rpt strip_tac >> metis_tac[]) >>
   disch_then (qx_choosel_then [`z`,`H`,`u`] strip_assume_tac) >>
-  qpat_x_assum `!D explicit. gas_origin_ptr_path _ _ _ _`
+  qpat_x_assum `!D explicit. gas_origin_ptr_path F _ _ _ _`
     (mp_tac o MATCH_MP gas_origin_ptr_path_exec o Q.SPECL [`ARB`,`ARB`]) >>
   simp[exit_result_def] >> strip_tac >>
   irule safe_observer_reject_in_context >> simp[] >>
@@ -4232,7 +4232,7 @@ Theorem observe_keyword_initializer_reject[local]:
       phi_prefix_length bb.bb_instructions = 0) /\
     alloca_frontier_inv local_ctx obs site s /\
     unit_alloca_budget local_ctx < dimword (:256) /\ ~ctx_has_dalloca local_ctx ==>
-    ?z H u. gas_origin_ptr_path (D,0,explicit,local_ctx,obs,PG)
+    ?z H u. gas_origin_ptr_path F (D,0,explicit,local_ctx,obs,PG)
       (s,G,tn) [] (Abort Revert_abort z,H,u)) ==>
   ?z. RTC (reject_prefix_step ctx fn) s z /\ reject_prefix_terminal ctx fn z
 Proof
@@ -4600,7 +4600,7 @@ Proof
       >- simp[] >>
       qpat_assum `~ctx_has_dalloca local_ctx` (fn th => simp_tac bool_ss [th])) >>
     strip_tac >>
-    qpat_assum `!D explicit. gas_origin_ptr_path _ (w,G,entry_taint) [] _`
+    qpat_assum `!D explicit. gas_origin_ptr_path F _ (w,G,entry_taint) [] _`
       (qspecl_then [`ARB`,`{}`] (fn th => metis_tac[th]))) >>
   disch_then (qx_choose_then `z` strip_assume_tac) >>
   `RTC (reject_prefix_step u.cu_context entry) start z` by
@@ -4685,7 +4685,7 @@ Theorem grouped_selected_default_checks_origin[local]:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s /\
      s.vs_alloca_next + pending_alloca_size fn s <= w2n s.vs_initial_fmp) ==>
   ?z Hz tz. z.vs_returndata = [] /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (Abort Revert_abort z,Hz,tz)
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
@@ -4694,14 +4694,14 @@ Proof
   rename1 `compile_external_groups (Var mid) groups prep = (jobs,cut)` >>
   rename1 `selected_registration_resources ctx fn site lo prep before` >>
   rename1 `selected_registration_frame s tn before tb` >>
-  rename1 `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  rename1 `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s,G,tn) [] (OK before,Gb,tb)` >>
   qpat_x_assum `groups = pre ++ _` SUBST_ALL_TAC >>
   drule_all compile_external_groups_selected_default_origin >>
   disch_then (qspecl_then [`PG`,`Gb`] strip_assume_tac) >>
   rename1 `compile_entry_checks mincd common.ec_payable checks = ((),init)` >>
   rename1 `selected_registration_frame before tb hit th` >>
-  rename1 `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  rename1 `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (before,Gb,tb) [] (OK hit,Gh,th)` >>
   `hit.vs_call_ctx = s.vs_call_ctx` by fs[selected_registration_frame_def] >>
   qpat_assum `selected_registration_resources ctx fn site lo checks hit`
@@ -4739,7 +4739,7 @@ Theorem legacy_checks_registration_reject_origin[local]:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s /\
     s.vs_alloca_next + pending_alloca_size fn s <= w2n s.vs_initial_fmp) ==>
   ?z Hz tz. z.vs_returndata = [] /\
-    !D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,[])
+    !D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,fn,[])
        (s,G,tn) [] (Abort Revert_abort z,Hz,tz)
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
@@ -4850,7 +4850,7 @@ Theorem grouped_selected_legacy_job_origin:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s /\
     s.vs_alloca_next + pending_alloca_size fn s <= w2n s.vs_initial_fmp) ==>
   ?z Hz tz'. z.vs_returndata = [] /\
-    !D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,[])
+    !D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,fn,[])
        (s,G,tn) [] (Abort Revert_abort z,Hz,tz')
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
@@ -4861,7 +4861,7 @@ Proof
     fs[ci_mono_def] >>
   rename1 `selected_registration_resources ctx fn site 0 prep before` >>
   rename1 `selected_registration_frame s tn before tb` >>
-  rename1 `!D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,[])
+  rename1 `!D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,fn,[])
     (s,G,tn) [] (OK before,Gb,tb)` >>
   qpat_x_assum `groups = pre ++ _` SUBST_ALL_TAC >>
   drule_all compile_external_groups_selected_single_origin >>
@@ -4869,7 +4869,7 @@ Proof
   rename1 `compile_selector_case (Var method_var) sel ("fn_" ++ name)
     (compile_external_fn_body _) cmp = ((),cmpend)` >>
   rename1 `selected_registration_frame before tb hit th` >>
-  rename1 `!D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,[])
+  rename1 `!D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,fn,[])
     (before,Gb,tb) [] (OK hit,Gh,th)` >>
   `hit.vs_call_ctx = s.vs_call_ctx` by fs[selected_registration_frame_def] >>
   mp_tac (Q.INST [`action` |->
@@ -4922,7 +4922,7 @@ Theorem grouped_legacy_selected_source_origin[local]:
      unit_alloca_budget u.cu_context <= w2n vs.vs_initial_fmp) ==>
   ?fn z Hz tz. lookup_function "__entry" u.cu_context.ctx_functions = SOME fn /\
     z.vs_returndata = [] /\
-    !D explicit. gas_origin_ptr_path (D,0,explicit,u.cu_context,fn,[])
+    !D explicit. gas_origin_ptr_path F (D,0,explicit,u.cu_context,fn,[])
       (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>,
        FEMPTY,entry_taint) [] (Abort Revert_abort z,Hz,tz)
 Proof
@@ -5047,7 +5047,7 @@ Theorem grouped_defaults_selected_early_origin:
      unit_alloca_budget u.cu_context <= w2n vs.vs_initial_fmp) ==>
   ?fn z G tn. lookup_function "__entry" u.cu_context.ctx_functions = SOME fn /\
     z.vs_returndata = [] /\
-    !D explicit. gas_origin_ptr_path (D,0,explicit,u.cu_context,fn,[])
+    !D explicit. gas_origin_ptr_path F (D,0,explicit,u.cu_context,fn,[])
       (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>,
        FEMPTY,entry_taint) [] (Abort Revert_abort z,G,tn)
 Proof
@@ -5286,7 +5286,7 @@ Theorem grouped_runtime_no_selector_origin:
   ?fn z H v.
     lookup_function "__entry" u.cu_context.ctx_functions = SOME fn /\
     z.vs_returndata = [] /\
-    !D explicit. gas_origin_ptr_path (D,0,explicit,u.cu_context,fn,[])
+    !D explicit. gas_origin_ptr_path F (D,0,explicit,u.cu_context,fn,[])
       (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>,
         FEMPTY,entry_taint) [] (Abort Revert_abort z,H,v)
 Proof
@@ -5312,7 +5312,7 @@ Proof
   `?t ghost_after tt. ~t.vs_halted /\ t.vs_current_bb = fl /\ t.vs_inst_idx = 0 /\
     allocas_from 0 t /\ (ctx_has_dalloca u.cu_context ==>
       allocas_below_fmp t /\ t.vs_alloca_next <= w2n t.vs_initial_fmp) /\
-    !D explicit. gas_origin_ptr_path (D,0,explicit,u.cu_context,fn,[])
+    !D explicit. gas_origin_ptr_path F (D,0,explicit,u.cu_context,fn,[])
       (start,FEMPTY,entry_taint) [] (OK t,ghost_after,tt)` by
     (Cases_on `LENGTH start.vs_call_ctx.cc_calldata < 4`
      >- (mp_tac (Q.INST [`ctx` |-> `u.cu_context`,`s` |-> `start`,`st` |-> `sf`,
@@ -5401,13 +5401,13 @@ Theorem grouped_runtime_unit_reject_dispatch_origin:
     ?fn z H tn marks.
       lookup_function "__entry" u.cu_context.ctx_functions = SOME fn /\
       z.vs_returndata = [] /\
-      !D. gas_origin_ptr_path (D,0,EMPTY,u.cu_context,fn,[])
+      !D. gas_origin_ptr_path F (D,0,EMPTY,u.cu_context,fn,[])
         (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>,
          FEMPTY,entry_taint) marks (Abort Revert_abort z,H,tn)) ==>
   ?fn z H tn marks.
     lookup_function "__entry" u.cu_context.ctx_functions = SOME fn /\
     z.vs_returndata = [] /\
-    !D. gas_origin_ptr_path (D,0,EMPTY,u.cu_context,fn,[])
+    !D. gas_origin_ptr_path F (D,0,EMPTY,u.cu_context,fn,[])
       (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>,
        FEMPTY,entry_taint) marks (Abort Revert_abort z,H,tn)
 Proof
@@ -5580,7 +5580,7 @@ Theorem grouped_reject_cut_fragment_no_dalloca:
   (ctx_has_dalloca u.cu_context ==>
     unit_alloca_budget u.cu_context <= w2n vs.vs_initial_fmp /\
     w2n vs.vs_initial_fmp < 2 ** 254) /\
-  gas_origin_ptr_path (D,0,explicit,u.cu_context,fn,[])
+  gas_origin_ptr_path F (D,0,explicit,u.cu_context,fn,[])
     (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>,
       FEMPTY,entry_taint) marks (OK cut,G,tn) /\
   frag_reachable u.cu_context fn (cut with vs_outcomes := prefix) callee inst s /\
@@ -5627,7 +5627,7 @@ Theorem grouped_reject_cut_fragment_no_wrap:
   (ctx_has_dalloca u.cu_context ==>
     unit_alloca_budget u.cu_context <= w2n vs.vs_initial_fmp /\
     w2n vs.vs_initial_fmp < 2 ** 254) /\
-  gas_origin_ptr_path (D,0,explicit,u.cu_context,fn,[])
+  gas_origin_ptr_path F (D,0,explicit,u.cu_context,fn,[])
     (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>,
       FEMPTY,entry_taint) marks (OK cut,G,tn) /\
   frag_reachable u.cu_context fn (cut with vs_outcomes := prefix) callee inst s /\

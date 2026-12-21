@@ -10,8 +10,8 @@ Theorem ptr_safe_blocks_nonphi_run:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb 0 = SOME inst /\ inst.inst_opcode <> PHI /\
   s.vs_inst_idx = 0 /\
-  (!fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) ==>
-  !fuel. ptr_safe_blocks D lo fuel ctx fn PG G tn s
+  (!fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) ==>
+  !fuel. ptr_safe_blocks F D lo fuel ctx fn PG G tn s
 Proof
   strip_tac >>
   Cases_on `bb.bb_instructions` >> gvs[get_instruction_def] >>
@@ -57,7 +57,7 @@ Theorem dispatch_nonpayable_check_ptr_safe:
   opened.cs_current_insts = [] /\
   opened.cs_current_bb =
     linear_dispatch_target ss.vs_call_ctx.cc_calldata selectors fallback ==>
-  !G tn fuel. ptr_safe_run D lo fuel ctx fn PG G tn ss
+  !G tn fuel. ptr_safe_run F D lo fuel ctx fn PG G tn ss
 Proof
   strip_tac >> irule compile_selector_dispatch_linear_ptr_continuation >> simp[] >>
   qexistsl_tac [`fallback`, `selectors`, `st`, `st'`] >> gvs[] >>

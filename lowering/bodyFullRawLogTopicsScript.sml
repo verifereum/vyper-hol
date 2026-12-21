@@ -63,7 +63,7 @@ Theorem raw_log_topics_full_kept:
     ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s) /\
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  gas_outcome_full_mods
+  gas_outcome_full_mods F
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (eval_exprs cx topics) (es,s,G0,tn0)
     (\H res ee G tn t. ?vs. res = INL vs /\
@@ -104,10 +104,10 @@ Proof
   (impl_tac >- MATCH_ACCEPT_TAC raw_log_topics_post_cons) >>
   disch_then (qspecl_then [`topics`, `[]`, `topics`] mp_tac) >>
   simp[] >> disch_then drule_all >> strip_tac >>
-  qpat_x_assum `!PG. gas_outcome_full_mods _ _ _ _ _ _ _ _`
+  qpat_x_assum `!PG. gas_outcome_full_mods F _ _ _ _ _ _ _ _`
     (qspec_then `PG` assume_tac) >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >> simp[] >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >> simp[] >>
   rpt strip_tac >> gvs[] >>
   qpat_x_assum `!tail. eval_exprs _ _ _ = _`
     (qspec_then `[]` mp_tac) >> simp[] >> strip_tac >>
@@ -173,7 +173,7 @@ Theorem raw_log_topics_full:
     ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s) /\
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  gas_outcome_full_mods
+  gas_outcome_full_mods F
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (eval_exprs cx topics) (es,s,G0,tn0)
     (\H res ee G tn t. ?vs. res = INL vs /\
@@ -199,6 +199,6 @@ Proof
   (impl_tac >- first_assum ACCEPT_TAC) >>
   disch_then drule_all >> disch_then (qspec_then `PG` assume_tac) >>
   irule gas_outcome_full_mods_post_mono >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   simp[] >> metis_tac[]
 QED

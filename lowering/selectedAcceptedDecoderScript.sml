@@ -83,7 +83,7 @@ Proof
     (qpat_assum `entry_decoder_obs s h` (ACCEPT_TAC o MATCH_MP entry_decoder_obs_fmp)) >>
   `(ctx_has_dalloca ctx ==> allocas_below_fmp h /\
     h.vs_alloca_next + pending_alloca_size fn h <= w2n h.vs_initial_fmp)` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] (OK h,Gh,th)`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] (OK h,Gh,th)`
        (qspecl_then [`ARB`,`{}`] mp_tac) >>
      map_every (fn pat => qpat_assum pat mp_tac)
        [`fn_inst_ids_distinct fn`,`h.vs_fmp = s.vs_fmp`,`alloca_inv h`,
@@ -141,17 +141,17 @@ Proof
      qpat_assum `not_fresh_at st name` mp_tac >>
      qpat_assum `abi_decoder_operand_live live (Var name)` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
-  `!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK v,Hv,tvn)` by
     (rpt gen_tac >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] (OK h,Gh,th)`
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] (OK h,Gh,th)`
        (mp_tac o MATCH_MP gas_origin_ptr_path_append o Q.SPECL [`D`,`explicit`]) >>
      disch_then (qspecl_then [`h`,`Gh`,`th`,`[]`,`OK v`,`Hv`,`tvn`] mp_tac) >>
      rewrite_tac[APPEND] >> disch_then irule >> asm_rewrite_tac[]) >>
   `!fuel r. run_from fuel ctx fn v = r /\ (!err. r <> Error err) ==>
       ?fuel'. run_from fuel' ctx fn s = r /\
         (mem_safe_run fuel ctx fn v ==> mem_safe_run fuel' ctx fn s)` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] (OK v,Hv,tvn)`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] (OK v,Hv,tvn)`
        (mp_then Any mp_tac selected_zero_path_mem o Q.SPECL [`ARB`,`{}`]) >>
      disch_then (mp_then Any mp_tac gas_path_mem_exec) >>
      qpat_assum `~v.vs_halted` mp_tac >>
@@ -183,7 +183,7 @@ Proof
   `v.vs_initial_fmp = s.vs_initial_fmp /\
    v.vs_alloca_next + pending_alloca_size fn v <=
      s.vs_alloca_next + pending_alloca_size fn s` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] (OK v,Hv,tvn)`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] (OK v,Hv,tvn)`
        (qspecl_then [`ARB`,`{}`] assume_tac) >>
      drule_all decoder_origin_path_allocation_frame >> simp[NoAsms]) >>
   qexistsl_tac [`v`,`(slot,32)::sc`,`Hv`,`tvn`] >>

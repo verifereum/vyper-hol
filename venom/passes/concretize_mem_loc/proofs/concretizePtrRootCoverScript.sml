@@ -44,7 +44,7 @@ Proof
 QED
 
 Theorem ptr_frame_current_root_cover:
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\
   EVERY (fn_ptr_ok P) ctx.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) ctx.ctx_functions /\
   EVERY ssa_form ctx.ctx_functions ==>
@@ -59,7 +59,7 @@ Proof
 QED
 
 Theorem ptr_frame_saved_root_cover:
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\
   EVERY (fn_ptr_ok P) ctx.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) ctx.ctx_functions /\
   EVERY ssa_form ctx.ctx_functions /\ n < LENGTH stk ==>

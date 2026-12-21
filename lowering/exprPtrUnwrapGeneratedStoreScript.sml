@@ -30,7 +30,7 @@ Theorem copy_generated_store_checks:
   tnf = step_taint (mk_inst (cs.cs_next_id+10) ASSIGN
     [Var (slot_copy_var cs 6)] [slot_copy_var cs 0]) z
     (update_var (slot_copy_var cs 0) (k+1w) z) tq ==>
-  inst_seq_ptr D lo ctx fn PG G tn
+  inst_seq_ptr F D lo ctx fn PG G tn
     [mk_inst (cs.cs_next_id+8) MSTORE
        [Var (slot_copy_var cs 5);Var (slot_copy_var cs 3)] [];
      mk_inst (cs.cs_next_id+9) ADD [Var (slot_copy_var cs 0);Lit 1w] [slot_copy_var cs 6];
@@ -151,7 +151,7 @@ Theorem copy_generated_store_segment:
          [Var (slot_copy_var cs 5);Var (slot_copy_var cs 3)] [];
        mk_inst (cs.cs_next_id+9) ADD [Var (slot_copy_var cs 0);Lit 1w] [slot_copy_var cs 6];
        mk_inst (cs.cs_next_id+10) ASSIGN [Var (slot_copy_var cs 6)] [slot_copy_var cs 0]] s = OK t /\
-    (!ix. inst_seq_ptr D lo ctx fn PG G tn
+    (!ix. inst_seq_ptr F D lo ctx fn PG G tn
       [mk_inst (cs.cs_next_id+8) MSTORE
          [Var (slot_copy_var cs 5);Var (slot_copy_var cs 3)] [];
        mk_inst (cs.cs_next_id+9) ADD [Var (slot_copy_var cs 0);Lit 1w] [slot_copy_var cs 6];

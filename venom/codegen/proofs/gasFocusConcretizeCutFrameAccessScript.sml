@@ -86,7 +86,7 @@ Theorem focus_concretize_paired_frame_access_ptr_safe[local]:
   EVERY (\i. ~decode_stop (EL i h).po_prov (EL i h).po_taint
                            (EL i h).po_fn (EL i h).po_state) done /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
   ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   gas_cut n vs a.po_state /\
@@ -101,7 +101,7 @@ Theorem focus_concretize_paired_frame_access_ptr_safe[local]:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\ fixed_region_reserved lo C /\
-   ptr_discipline_upto lo n C vs` by fs[o1SafeUptoTheory.o1_ptr_safe_upto_def] >>
+   ptr_discipline_upto F lo n C vs` by fs[o1SafeUptoTheory.o1_ptr_safe_upto_def] >>
   drule decodeStopReachTheory.frame_reachable_while_unrestricted >> strip_tac >>
   drule concretizePtrChronologicalDemandTheory.ptr_frame_operand_instructions >> strip_tac >>
   drule ptrSafeRunTheory.frame_reachable_functions_member >> strip_tac >>
@@ -482,7 +482,7 @@ Theorem focus_concretize_cut_frame_access_block:
   max_live_eom C' = SOME eom /\ eom < 2 ** 254 /\
   (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) ==>
   !stk PG G tn fn inst s.
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C' stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
     gas_cut n vs s ==>
     access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
@@ -519,7 +519,7 @@ Proof
      (impl_tac >- simp[]) >> (impl_tac >- simp[]) >> strip_tac
      >- (drule_all concretizePtrHistoryCoverageTheory.ptr_paired_prefix_source_while >>
          strip_tac >>
-         `ptr_discipline_upto lo n C vs` by fs[o1SafeUptoTheory.o1_ptr_safe_upto_def] >>
+         `ptr_discipline_upto F lo n C vs` by fs[o1SafeUptoTheory.o1_ptr_safe_upto_def] >>
          drule_all gasFocusConcretizeEndpointCutTheory.ptr_paired_endpoint_cut_safety >>
          strip_tac >>
          `~decode_stop a.po_prov a.po_taint a.po_fn a.po_state` by
@@ -530,7 +530,7 @@ Proof
               asm_simp_tac bool_ss [optionTheory.SOME_11] >>
             drule_all gasFocusConcretizeDecodeCutTheory.ptr_paired_decode_stop_relocated_upto >>
             simp[]) >>
-         qpat_assum `frame_reachable_while _ _ _ _ _ _ _ _ _ _ /\ _ ==> _`
+         qpat_assum `frame_reachable_while F _ _ _ _ _ _ _ _ _ _ /\ _ ==> _`
            (drule_all_then strip_assume_tac) >>
          disj1_tac >> drule_at
            (Pat `ptr_paired_prefix _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
@@ -616,7 +616,7 @@ Theorem focus_concretize_cut_frame_access:
   max_live_eom C' = SOME eom /\ eom < 2 ** 254 /\
   (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) ==>
   !stk PG G tn fn inst s.
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C' stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
     gas_cut n vs s ==> access_ok eom G fn inst s /\ taint_ok fn tn inst s
 Proof

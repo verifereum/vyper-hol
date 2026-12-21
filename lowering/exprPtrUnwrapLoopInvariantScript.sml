@@ -79,7 +79,7 @@ Theorem copy_condition_preserves_invariants:
   bb.bb_instructions = slot_copy_cond_insts cs n /\ allocas_from lo s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?G1 tn1.
-    gas_path_ptr D lo ctx fn PG G tn s 0 G1 tn1 (OK (slot_copy_cond_result cs n i s)) /\
+    gas_path_ptr F D lo ctx fn PG G tn s 0 G1 tn1 (OK (slot_copy_cond_result cs n i s)) /\
     slot_copy_inv cs load original p d n regions i (slot_copy_cond_result cs n i s) /\
     slot_copy_ghost_inv cs load p d root n G0 tn0 i G1 tn1 (slot_copy_cond_result cs n i s) /\
     allocas_from lo (slot_copy_cond_result cs n i s) /\
@@ -164,7 +164,7 @@ Theorem copy_body_preserves_invariants:
   bb.bb_instructions = slot_copy_body_insts cs src (Var root) load /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf.
-    gas_path_ptr D lo ctx fn PG G tn s 0 Gf tnf
+    gas_path_ptr F D lo ctx fn PG G tn s 0 Gf tnf
       (OK (slot_copy_body_result cs p d load i s)) /\
     slot_copy_inv cs load original p d n regions (i+1) (slot_copy_body_result cs p d load i s) /\
     slot_copy_ghost_inv cs load p d root n G0 tn0 (i+1) Gf tnf
@@ -210,7 +210,7 @@ Theorem copy_counted_iteration:
   bodybb.bb_instructions = slot_copy_body_insts cs src (Var root) load /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf.
-    gas_path_ptr D lo ctx fn PG G tn s 0 Gf tnf
+    gas_path_ptr F D lo ctx fn PG G tn s 0 Gf tnf
       (OK (slot_copy_body_result cs p d load i (slot_copy_cond_result cs n i s))) /\
     slot_copy_inv cs load original p d n regions (i+1)
       (slot_copy_body_result cs p d load i (slot_copy_cond_result cs n i s)) /\

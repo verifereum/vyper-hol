@@ -9,11 +9,11 @@ Ancestors
 
 (* Keep only the restart facts about the path, not its representation. *)
 Theorem operand_outcome_restart[local]:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 source
     (es,s,G,tn) Q R /\
   (!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
   (!fn inst z. frag_reachable ctx func s fn inst z ==> dalloca_fmp_headroom inst z) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 source
     (es,s,G,tn)
     (\H res ee J tm t. Q H res ee J tm t /\ ee.gas_obs = [] /\
       (!fn inst z. frag_reachable ctx func t fn inst z ==> dalloca_fmp_headroom inst z)) R
@@ -150,7 +150,7 @@ Theorem extcall_guarded_operands_request_prefix:
       ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1 /\
       extcall_positional_post F DF lo d ctx func cenv cx env kw_es xs svs
         sm sb mid t G1 tn1 H (INL vs) ee G2 tn2 u) ==>
-    gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (cx_tops cx) cx st0 (k [v] vs) (ee,u,G2,tn2) Q
       (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s)) /\

@@ -41,9 +41,9 @@ Proof
 QED
 
 Theorem prefix_joint_then[local]:
-  (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G1,tn1)) /\
-  (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (u,G1,tn1) [] (OK t,G2,tn2)) ==>
-  !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G2,tn2)
+  (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G1,tn1)) /\
+  (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (u,G1,tn1) [] (OK t,G2,tn2)) ==>
+  !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G2,tn2)
 Proof
   metis_tac[gas_origin_ptr_path_append, APPEND]
 QED
@@ -69,7 +69,7 @@ Theorem source_linear_selected_ptr_endpoint:
     gas_path_mem unit.cu_context efn
       (vs with <|vs_prev_bb := NONE; vs_current_bb := elbl; vs_inst_idx := 0|>)
       0 (OK tt) /\
-    (!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,efn,[])
+    (!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,efn,[])
       (vs with <|vs_prev_bb := NONE; vs_current_bb := elbl; vs_inst_idx := 0|>,
         FEMPTY,entry_taint) [] (OK tt,G1,tn1)) /\
     vars_pc_only (vs with <|vs_prev_bb := NONE; vs_current_bb := elbl; vs_inst_idx := 0|>) tt /\
@@ -78,8 +78,8 @@ Theorem source_linear_selected_ptr_endpoint:
     LENGTH tt.vs_call_ctx.cc_calldata < dimword (:256) /\
     tn1.t_mem = entry_taint.t_mem /\ tn1.t_stor = entry_taint.t_stor /\
     tn1.t_trans = entry_taint.t_trans /\ tn1.t_imm = entry_taint.t_imm /\
-    !D. (!fuel. ptr_safe_blocks D 0 fuel unit.cu_context efn [] G1 tn1 tt) ==>
-        !fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] FEMPTY entry_taint
+    !D. (!fuel. ptr_safe_blocks F D 0 fuel unit.cu_context efn [] G1 tn1 tt) ==>
+        !fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] FEMPTY entry_taint
           (vs with <|vs_prev_bb := NONE; vs_current_bb := elbl; vs_inst_idx := 0|>)
 Proof
   strip_tac >>
@@ -197,7 +197,7 @@ Theorem external_entry_reaches_registration_ptr_nr:
         (vs with <| vs_prev_bb := NONE; vs_current_bb := elbl;
                     vs_inst_idx := 0 |>) 0 (OK s1) /\
       (!D explicit.
-         gas_origin_ptr_path (D, 0, explicit, unit.cu_context, efn, [])
+         gas_origin_ptr_path F (D, 0, explicit, unit.cu_context, efn, [])
            (vs with <| vs_prev_bb := NONE; vs_current_bb := elbl;
                        vs_inst_idx := 0 |>, FEMPTY, entry_taint)
            [] (OK s1, G1, tn1)) /\
@@ -210,8 +210,8 @@ Theorem external_entry_reaches_registration_ptr_nr:
       s1.vs_inst_idx = LENGTH st.cs_current_insts /\
       tn1.t_mem = {} /\ tn1.t_stor = {} /\ tn1.t_trans = {} /\
       tn1.t_imm = {} /\
-      !D. (!fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G1 tn1 s1) ==>
-          !fuel. ptr_safe_blocks D 0 fuel unit.cu_context efn [] FEMPTY
+      !D. (!fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G1 tn1 s1) ==>
+          !fuel. ptr_safe_blocks F D 0 fuel unit.cu_context efn [] FEMPTY
                    entry_taint
                    (vs with <| vs_prev_bb := NONE; vs_current_bb := elbl;
                                vs_inst_idx := 0 |>)
@@ -304,10 +304,10 @@ Resume external_entry_reaches_registration_ptr_nr[checks]:
   disch_then (qspecl_then [`tn1`, `tt`, `0`, `efn`, `unit.cu_context`, `[]`, `G1`] mp_tac) >>
   (impl_tac >- simp[]) >> strip_tac >>
   rename1 `vars_pc_only tt u` >> rename1 `tn2.t_mem = tn1.t_mem` >>
-  rename1 `ptr_safe_run _ _ _ _ _ _ G2 tn2 u` >>
+  rename1 `ptr_safe_run F _ _ _ _ _ _ G2 tn2 u` >>
   `gas_path_mem unit.cu_context efn ss 0 (OK u)` by
     (irule prefix_mem_then >> qexists_tac `tt` >> simp[]) >>
-  `!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,efn,[])
+  `!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,efn,[])
     (ss,FEMPTY,entry_taint) [] (OK u,G2,tn2)` by
     (irule prefix_joint_then >> qexistsl_tac [`G1`, `tn1`, `tt`] >> simp[]) >>
   `vars_pc_only ss u` by
@@ -333,8 +333,8 @@ Resume external_entry_reaches_registration_ptr_nr[checks]:
      qexistsl_tac [`entrybb`, `mk_inst ds.cs_next_id CALLDATASIZE []
        [STRING #"%" (toString ds.cs_next_var)]`] >> gvs[mk_inst_def])) >>
   rewrite_tac[GSYM entry_taint_def] >>
-  `!fuel. ptr_safe_blocks D 0 fuel unit.cu_context efn [] G1 tn1 tt` suffices_by
-    (qpat_x_assum `!D. (!fuel. ptr_safe_blocks _ 0 fuel _ _ [] G1 tn1 tt) ==> _`
+  `!fuel. ptr_safe_blocks F D 0 fuel unit.cu_context efn [] G1 tn1 tt` suffices_by
+    (qpat_x_assum `!D. (!fuel. ptr_safe_blocks F _ 0 fuel _ _ [] G1 tn1 tt) ==> _`
        (qspec_then `D` mp_tac) >> simp[entry_taint_def]) >>
   irule ptr_safe_blocks_from_phi_free_run >>
   simp[] >>

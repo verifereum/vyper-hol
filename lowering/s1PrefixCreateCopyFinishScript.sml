@@ -40,7 +40,7 @@ Theorem create_copy_finish_prefix_from_dispatch:
     gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0 source (ee,t,Gmat,tt)) /\
   compile_create_copy target amount sop rof sm = (result,sb) /\
   fn_has_code sm sb func /\ body_inv tops ctx cenv cx /\ MEM func ctx.ctx_functions /\
-  gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s0,G0,tn0) marks (OK s,G,tn) /\
+  gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s0,G0,tn0) marks (OK s,G,tn) /\
   (!fn i z. contextRawReachable$frag_reachable ctx func s0 fn i z ==> dalloca_fmp_headroom i z) /\
   storage_trace_domain cx st0 ee.storage_trace /\ valid_horizon cx st0 H ee.storage_trace /\
   stmt_state_rel H ctx func cenv cx es s0 /\
@@ -74,7 +74,7 @@ Proof
   Cases_on `code = []`
   >- (irule gas_prefix_full_no_outcome >> simp[] >>
       rpt gen_tac >> strip_tac >> gvs[]) >>
-  qpat_assum `gas_origin_ptr_path _ _ _ _`
+  qpat_assum `gas_origin_ptr_path F _ _ _ _`
     (mp_then Any (drule_all_then mp_tac) create_copy_prepared_path) >>
   asm_rewrite_tac[] >>
   disch_then (qx_choose_then `sc` (qx_choose_then `buf` (qx_choose_then `len`

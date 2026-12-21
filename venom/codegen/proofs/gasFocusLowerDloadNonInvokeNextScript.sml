@@ -40,7 +40,7 @@ Theorem ld_focus_noninvoke_body_next:
   o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY pre_fmp_syntax_ok C.ctx_functions /\ o1_safe_upto D lo n C vs /\
   ld_sync lo P C vs stk PG G tn fn inst s t0 A frames N /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ^ld_probe_stable lo P Sigma names fs f0 A0 A frames /\
   gn = ld_image (HD frames) /\
@@ -60,7 +60,7 @@ Theorem ld_focus_noninvoke_body_next:
      ((?v. z = OK v /\ gas_cut n vs v) \/ (?rt v. z = IntRet rt v /\ gas_cut n vs v))) ==>
   ?PG1 G1 tn1 i s1 b1 A1 frames1 N1 Y p1 h1 j.
     ld_sync lo P C vs stk PG1 G1 tn1 fn i s1 b1 A1 frames1 N1 /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG1 G1 tn1 fn i s1 /\
     ^ld_probe_stable lo P Sigma names fs f0 A0 A1 frames1 /\
     gn = ld_image (HD frames1) /\
@@ -131,10 +131,11 @@ QED
 (* All unchanged ordinary images resume at index zero of the next envelope. *)
 local
   fun body_point_with alloc =
-    `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
       fn i (ss with vs_inst_idx := SUC s.vs_inst_idx)` by
-      (irule ptrDisciplineTheory.frame_reachable_while_next >>
+      (irule (SRULE [ptrDisciplineTheory.mode_step_taint_false]
+        (Q.SPEC `F` ptrDisciplineTheory.frame_reachable_while_next)) >>
        metis_tac[ld_sync_source]) >>
     qexistsl_tac [`PG`, `step_prov PG G inst ss`, `step_taint inst s ss tn`, `i`,
       `ss with vs_inst_idx := SUC s.vs_inst_idx`, `u with vs_inst_idx := SUC t.vs_inst_idx`,
@@ -188,7 +189,7 @@ QED
 Resume ld_focus_noninvoke_body_next[residual]:
   `pre_fmp_syntax_ok fn` by (drule ld_sync_head >> simp[] >> metis_tac[EVERY_MEM]) >>
   `gas_cut n vs s` by (drule_all ld_body_input_gas_cut >> simp[gas_cut_def]) >>
-  `ptr_discipline_upto lo n C vs /\ mem_inv dload_headroom_ok C vs` by
+  `ptr_discipline_upto F lo n C vs /\ mem_inv dload_headroom_ok C vs` by
     fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
   qpat_x_assum `inst.inst_opcode = SETFMP \/ MEM inst.inst_opcode _ \/ MEM inst.inst_opcode _`
     (let fun effect th fact = assume_tac fact >>
@@ -252,10 +253,11 @@ Resume ld_focus_noninvoke_body_next[residual]:
     (simp[Abbr `s1`, Abbr `q`] >>
      qpat_x_assum `EVERY (\a. _ /\ LENGTH s.vs_gas_readings <= _) (f::fs)` mp_tac >>
      simp[EVERY_MEM, DISJ_IMP_THM, FORALL_AND_THM] >> metis_tac[LESS_EQ_TRANS]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
     fn i s1` by
-    (simp[Abbr `s1`] >> irule ptrDisciplineTheory.frame_reachable_while_next >>
+    (simp[Abbr `s1`] >> irule (SRULE [ptrDisciplineTheory.mode_step_taint_false]
+        (Q.SPEC `F` ptrDisciplineTheory.frame_reachable_while_next)) >>
      metis_tac[ld_sync_source]) >>
   qexistsl_tac [`PG`, `step_prov PG G inst ss`, `step_taint inst s ss tn`, `i`,
     `s1`, `q`, `A`, `g::fs`, `N`, `Y`, `0`] >>

@@ -35,7 +35,7 @@ Theorem relocation_taint_le_mstore:
 Proof
   strip_tac >>
   `op_taint un opv SUBSET op_taint tn opv` by
-    (Cases_on `opv` >> gvs[relocation_taint_le_def, op_taint_def]) >>
+    (Cases_on `opv` >> gvs[relocation_taint_le_def, taint_le_def, op_taint_def]) >>
   `demand_taint next (step_taint inst s s' tn).t_mem
      (step_taint inst t t' un).t_mem` by
     (simp[demand_taint_def] >> rpt gen_tac >> strip_tac >>
@@ -53,13 +53,13 @@ Proof
        (qspecl_then [`a`,`b`] mp_tac) >>
      Cases_on `w2n dst <= a /\ a < w2n dst+32`
      >- (simp[] >> rpt strip_tac >>
-         gvs[relocation_taint_le_def, demand_taint_def, SUBSET_DEF] >>
+         gvs[relocation_taint_le_def, taint_le_def, demand_taint_def, SUBSET_DEF] >>
          disj2_tac >> qexists_tac `a-w2n dst` >>
          conj_tac >- metis_tac[] >> decide_tac) >>
      simp[] >> rpt strip_tac >>
-     gvs[relocation_taint_le_def, demand_taint_def, SUBSET_DEF] >>
+     gvs[relocation_taint_le_def, taint_le_def, demand_taint_def, SUBSET_DEF] >>
      metis_tac[arithmeticTheory.ADD_COMM, arithmeticTheory.ADD_SUB]) >>
-  gvs[relocation_taint_le_def] >>
+  gvs[relocation_taint_le_def, taint_le_def] >>
   simp[step_taint_def, store_taint_def, adopt_reset_def, imm_taint_def,
        out_taint_def, op_taint_def] >>
   irule set_var_taint_subset >> simp[] >> gvs[op_taint_def]
@@ -85,8 +85,8 @@ Proof
   `new_site_bytes t t' = {}` by
     (irule new_site_bytes_unchanged >>
      simp[mstore8_def, write_memory_with_expansion_def]) >>
-  gvs[relocation_taint_le_def] >>
-  simp[relocation_taint_le_def, step_taint_def, store_taint_def,
+  gvs[relocation_taint_le_def, taint_le_def] >>
+  simp[relocation_taint_le_def, taint_le_def, step_taint_def, store_taint_def,
        adopt_reset_def, imm_taint_def, mem_taint_def, step_writes_def,
        source_memory_write_ranges_def, fixed_source_write_range_def,
        written_taint_def, range_bytes_def, out_taint_def, op_taint_def] >>

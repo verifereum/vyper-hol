@@ -133,7 +133,7 @@ Theorem bulk_decode_header_ghosts[local]:
   32 <= cap /\ d+cap < dimword (:256) /\ d+cap <= s.vs_alloca_next /\
   (B+L <= d \/ d+cap <= B) ==>
   ?G2 tn2.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK (r2 with vs_inst_idx := LENGTH c2.cs_current_insts),G2,tn2)) /\
     ~(r2 with vs_inst_idx := LENGTH c2.cs_current_insts).vs_halted /\
     (r2 with vs_inst_idx := LENGTH c2.cs_current_insts).vs_current_bb = c2.cs_current_bb /\
@@ -210,12 +210,12 @@ Proof
      qpat_assum `!x. not_fresh_at c1 x ==> _` (qspec_then `source` mp_tac) >>
      simp[w2n_n2w, IN_DIFF] >> decide_tac) >>
   qexistsl [`G2`,`tn2`] >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (r2 with vs_inst_idx := LENGTH c2.cs_current_insts),G2,tn2)` by
     (rpt gen_tac >>
-     `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK s1,G1,tn1)` by
+     `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK s1,G1,tn1)` by
        simp[Abbr `s1`] >>
-     `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s1,G1,tn1) []
+     `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s1,G1,tn1) []
         (OK (r2 with vs_inst_idx := LENGTH c2.cs_current_insts),G2,tn2)` by
        (simp[Abbr `u2`] >> (gvs[])) >>
      metis_tac[gas_origin_ptr_path_append, APPEND]) >>
@@ -247,7 +247,7 @@ Theorem abi_valid_allocated_joint_bulk:
       ceiling dstid d (type_memory_bytes ce (ArrayT ty (Dynamic maxn))) s u /\
     u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
     u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK u,G',tn')) /\
     ptr_covers G' tn' output u (type_memory_bytes ce (ArrayT ty (Dynamic maxn))) /\
     abi_decode_ptr_window G' tn' u source (n2w (B+p)) (L-p) /\
@@ -376,11 +376,11 @@ Proof
   disch_then (qspec_then `PG` (qx_choose_then `G3` (qx_choose_then `tn3`
     (map_every assume_tac o CONJUNCTS)))) >>
   qabbrev_tac `u = actual with vs_inst_idx := LENGTH en.cs_current_insts` >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK u,G3,tn3)` by
     (rpt gen_tac >>
-     `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK s2,G2,tn2)` by simp[] >>
-     `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s2,G2,tn2) [] (OK u,G3,tn3)` by
+     `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK s2,G2,tn2)` by simp[] >>
+     `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s2,G2,tn2) [] (OK u,G3,tn3)` by
        gvs[Abbr `t`, Abbr `u`] >>
      metis_tac[gas_origin_ptr_path_append, APPEND]) >>
   `!i. d <= i /\ i < d+32+LENGTH vs*mem_sz ==> i NOTIN tn3.t_mem` by

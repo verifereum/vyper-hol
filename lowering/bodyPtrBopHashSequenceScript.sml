@@ -274,8 +274,8 @@ Theorem bop_hash_seq_cons:
   t = u with vs_inst_idx := SUC s.vs_inst_idx /\
   G1 = step_prov PG G i u /\ tn1 = step_taint i s u tn /\
   ptr_inst_ok D lo 0 ctx fn G tn i s /\
-  inst_seq_ptr D lo ctx fn PG G1 tn1 rest t G' tn' ==>
-  inst_seq_ptr D lo ctx fn PG G tn (i::rest) s G' tn'
+  inst_seq_ptr F D lo ctx fn PG G1 tn1 rest t G' tn' ==>
+  inst_seq_ptr F D lo ctx fn PG G tn (i::rest) s G' tn'
 Proof
   strip_tac >> pure_once_rewrite_tac[inst_seq_ptr_def] >> gvs[]
 QED
@@ -299,7 +299,7 @@ Theorem bop_hash_sequence_checked:
   G2 = step_prov PG G1 iL uL /\ tn2 = step_taint iL sA uL tn1 /\
   step_inst_base iH sL = OK uH /\
   G3 = step_prov PG G2 iH uH /\ tn3 = step_taint iH sL uH tn2 ==>
-  inst_seq_ptr D 0 ctx fn PG G tn [iA;iL;iH] s G3 tn3 /\
+  inst_seq_ptr F D 0 ctx fn PG G tn [iA;iL;iH] s G3 tn3 /\
   op_prov G3 (Var h) = NONE /\ op_taint tn3 (Var h) = {} /\
   tn3.t_mem = tn.t_mem /\ tn3.t_stor = tn.t_stor /\ tn3.t_trans = tn.t_trans /\
   (!x. x <> q /\ x <> l /\ x <> h ==>
@@ -309,10 +309,10 @@ Proof
   `mload (w2n w) s = n2w n` by gvs[GSYM mem_word_at_eq_mload] >>
   drule_all bop_hash_sequence_checks >> strip_tac >>
   conj_tac
-  >- (`inst_seq_ptr D 0 ctx fn PG G2 tn2 [iH] sL G3 tn3` by
+  >- (`inst_seq_ptr F D 0 ctx fn PG G2 tn2 [iH] sL G3 tn3` by
         (pure_once_rewrite_tac[inst_seq_ptr_def] >>
          gvs[inst_seq_ptr_def]) >>
-      `inst_seq_ptr D 0 ctx fn PG G1 tn1 [iL;iH] sA G3 tn3` by
+      `inst_seq_ptr F D 0 ctx fn PG G1 tn1 [iL;iH] sA G3 tn3` by
         (irule bop_hash_seq_cons >> metis_tac[]) >>
       irule bop_hash_seq_cons >> metis_tac[]) >>
   `uA = update_var q (w + 32w) s` by

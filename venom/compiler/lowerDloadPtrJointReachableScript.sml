@@ -7,8 +7,8 @@ Ancestors
 (* JointDispatch invariant at a stopped source history. *)
 val normal = ``\ds PH H un g j t.
   ?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
-    frame_reachable vs C cs PG G tn f i s /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable F vs C cs PG G tn f i s /\
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C cs PG G tn f i s /\
     dload_boundary_core (dyn_floor C vs) lo fs
       (set (fn_ir_vars f) DIFF {v | retpc_var f v})
@@ -51,15 +51,15 @@ val joint = ``\ds PH H un g j t.
 
 val dload_joint_reachable_if_next_header = ``
   !Q vs C' ds PH H un g j t.
-  frame_reachable_while Q
+  frame_reachable_while F Q
     vs C' ds PH H un g j t ==>
   ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
   dead_wf D /\ o1_ctx_shape C /\ o1_run_state_ok vs /\
   o1_src_inv D C vs /\ callee_first names C.ctx_functions /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   (!ds PH H un g j t next t1 fuel.
-    frame_reachable vs C' ds PH H un g j t /\ Q H un g j t /\
+    frame_reachable F vs C' ds PH H un g j t /\ Q H un g j t /\
     (^joint) ds PH H un g j t /\
     active_inst g j t /\ ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
     step_inst fuel C' j t = OK t1 /\
@@ -95,6 +95,7 @@ Resume dload_joint_reachable_if_next_static[next]:
   rpt gen_tac >> qabbrev_tac `J = ^joint` >>
   strip_tac >> strip_tac >>
   qpat_x_assum `_ ==> _` (drule_all_then assume_tac) >>
+  REWRITE_TAC[mode_step_taint_false] >>
   first_x_assum irule >> simp[] >>
   metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted]
 QED
@@ -141,9 +142,9 @@ QED
 Finalise dload_joint_reachable_if_next_static
 
 Theorem dload_joint_reachable_if_next:
-  ^dload_joint_reachable_if_next_header
+  ^(rhs (concl (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)
+    dload_joint_reachable_if_next_header)))
 Proof
-  CONV_TAC (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)) >>
   rpt gen_tac >> disch_tac >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule dload_joint_reachable_if_next_static >> disch_then irule >>
@@ -154,7 +155,7 @@ QED
 
 Theorem dload_target_reachable_labels:
   ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
-  o1_ctx_shape C /\ frame_reachable vs C' ds PH H un g j t ==>
+  o1_ctx_shape C /\ frame_reachable F vs C' ds PH H un g j t ==>
   ALL_DISTINCT (fn_labels g)
 Proof
   strip_tac >> drule_all lower_dload_stage_labels_distinct >>
@@ -163,12 +164,12 @@ QED
 
 val dload_joint_stopped_reachable_header = ``
   !vs C' ds PH H un g j t.
-  frame_reachable_while (\H un g j t. ~decode_stop H un g t)
+  frame_reachable_while F (\H un g j t. ~decode_stop H un g t)
     vs C' ds PH H un g j t ==>
   ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
   dead_wf D /\ o1_ctx_shape C /\ o1_run_state_ok vs /\
   o1_src_inv D C vs /\ callee_first names C.ctx_functions /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions ==>
   (^joint) ds PH H un g j t``;
 
@@ -195,7 +196,7 @@ QED
 
 val decode_tail = ``\ds PH g t.
   ?H0 un0 i0 t0 bb n.
-    frame_reachable_while (\H un g j t. ~decode_stop H un g t)
+    frame_reachable_while F (\H un g j t. ~decode_stop H un g t)
       vs C' ds PH H0 un0 g i0 t0 /\ decode_stop H0 un0 g t0 /\
     t.vs_allocas = t0.vs_allocas /\ t.vs_initial_fmp = t0.vs_initial_fmp /\
     t.vs_fmp = t0.vs_fmp /\ t.vs_gas_readings = t0.vs_gas_readings /\
@@ -206,11 +207,11 @@ val decode_tail = ``\ds PH g t.
 
 val dload_joint_reachable_header = ``
   !vs C' ds PH H un g j t.
-  frame_reachable vs C' ds PH H un g j t ==>
+  frame_reachable F vs C' ds PH H un g j t ==>
   ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
   dead_wf D /\ o1_ctx_shape C /\ o1_run_state_ok vs /\
   o1_src_inv D C vs /\ callee_first names C.ctx_functions /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions ==>
   (^joint) ds PH H un g j t \/ (^decode_tail) ds PH g t``;
 
@@ -231,9 +232,9 @@ Proof
 QED
 
 Theorem dload_joint_reachable:
-  ^dload_joint_reachable_header
+  ^(rhs (concl (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)
+    dload_joint_reachable_header)))
 Proof
-  CONV_TAC (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)) >>
   rpt gen_tac >> disch_tac >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule dload_joint_reachable_static >> disch_then irule >>

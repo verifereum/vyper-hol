@@ -153,7 +153,7 @@ Resume send_expr_sim_prefix[call]:
      (impl_tac >- first_assum ACCEPT_TAC) >>
      disch_then (strip_assume_tac o PURE_REWRITE_RULE [typed_args_post_def]) >>
      simp[]) >>
-  qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
   impl_tac >- first_assum ACCEPT_TAC >>
   pure_rewrite_tac[typed_args_post_def] >> strip_tac >>

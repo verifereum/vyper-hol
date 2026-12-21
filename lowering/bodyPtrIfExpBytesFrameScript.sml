@@ -89,7 +89,7 @@ QED
 Theorem inst_seq_ptr_immutable_frame:
   !insts D lo ctx fn PG G tn s Gf tnf.
   EVERY (\i. i.inst_opcode <> ISTORE) insts /\
-  inst_seq_ptr D lo ctx fn PG G tn insts s Gf tnf ==>
+  inst_seq_ptr F D lo ctx fn PG G tn insts s Gf tnf ==>
   tnf.t_imm = tn.t_imm
 Proof
   Induct >> simp[inst_seq_ptr_def] >> rpt gen_tac >> strip_tac >>
@@ -128,7 +128,7 @@ QED
 
 Theorem bytes_writer_ambient_effects:
   compile_store_bytestring src dst sa = ((),sb) /\
-  inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
+  inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
   run_inst_seq (emitted_insts sa sb) s = OK sf ==>
   tnf.t_imm = tn.t_imm /\ sf.vs_call_ctx = s.vs_call_ctx /\
   sf.vs_accounts = s.vs_accounts /\ sf.vs_transient = s.vs_transient

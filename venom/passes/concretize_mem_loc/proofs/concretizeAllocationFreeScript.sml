@@ -142,7 +142,7 @@ QED
 
 Theorem concretize_stage_allocation_free:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
-  ptr_discipline lo C vs /\ ~ctx_has_dalloca C ==>
+  ptr_discipline F lo C vs /\ ~ctx_has_dalloca C ==>
   EVERY (\fn. EVERY (\inst. allocation_free_opcode inst.inst_opcode)
                       (fn_insts fn)) C'.ctx_functions
 Proof
@@ -154,8 +154,8 @@ QED
 
 Theorem concretize_stage_output_taint:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
-  ptr_discipline lo C vs /\ ~ctx_has_dalloca C /\ o1_run_state_ok vs ==>
-  taint_within D C' vs
+  ptr_discipline F lo C vs /\ ~ctx_has_dalloca C /\ o1_run_state_ok vs ==>
+  taint_within F D C' vs
 Proof
   strip_tac >> irule allocation_free_taint_within >> conj_tac
   >- gvs[o1_run_state_ok_def, unitTransformDefsTheory.o1_initial_state_ok_def] >>

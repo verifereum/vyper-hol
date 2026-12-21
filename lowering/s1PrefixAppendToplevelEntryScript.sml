@@ -71,7 +71,7 @@ Theorem append_toplevel_prefix_entry:
          (gas_shadow_expr e) shadow_sa = (op,shadow_sm) /\
        gas_shadow_state sm shadow_sm /\
        fn_has_code sa sm func /\ fn_has_code shadow_sa shadow_sm shadow_func) ==>
-  ?Q. gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  ?Q. gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (cx_tops cx) cx st0 (eval_target_place cx (TopLevelNameTarget nid))
         (es,s0,G0,tn0) Q (\H res ee gt r. F) /\
       gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
@@ -82,7 +82,7 @@ Theorem append_toplevel_prefix_entry:
           (INL p,mid with gas_obs := tail)) /\
         storage_trace_domain cx st0 mid.storage_trace /\
         (!H. valid_horizon cx st0 H mid.storage_trace ==> Q H (INL p) mid G1 tn1 u) ==>
-        gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx))
           (mid,u,G1,tn1) (\H res ee G tn v. ~v.vs_halted) (\H res ee gt r. ISR res) /\
         gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
@@ -202,7 +202,7 @@ Resume append_toplevel_prefix_entry[rhs_sim]:
   `expr_sim_full_pre (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx elem e mid
     (st0,sa,sm,shadow_sa,shadow_sm,op,s0,G0,tn0)` by
     (simp[expr_sim_full_pre_def] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx elem e mid` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx elem e mid` by
     (irule (cj 1 body_expr_full_ok_simulations) >>
      goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> simp[]) >>
   `expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx elem e mid` by
@@ -215,12 +215,12 @@ Resume append_toplevel_prefix_entry[rhs_sim]:
   `cenv.ce_modules = [(NONE,cx_tops cx)]` by
     metis_tac[bodySimTheory.body_inv_contract, contract_inv_cenv_modules,
               body_inv_main_code] >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then drule_all >>
   asm_rewrite_tac[GSYM gas_outcome_full_singleton_def] >> strip_tac >>
   irule gas_outcome_full_post_source >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ _` (irule_at Any) >>
   simp[] >> rpt gen_tac >> Cases_on `res` >> simp[]
 QED
 

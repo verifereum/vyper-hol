@@ -152,8 +152,8 @@ Proof
 QED
 
 Theorem request_taint_transport:
-  dead_wf D /\ taint_within D C vs /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  dead_wf D /\ taint_within F D C vs /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   inst.inst_opcode <> INVOKE /\ step_inst fuel C inst s = OK s' /\
   LENGTH s.vs_requests < LENGTH s'.vs_requests /\
   t.vs_call_ctx.cc_address = s.vs_call_ctx.cc_address /\
@@ -186,7 +186,7 @@ Proof
 QED
 
 Theorem final_taint_transport:
-  dead_wf D /\ taint_within D C vs /\ final_taint vs C s tn R /\
+  dead_wf D /\ taint_within F D C vs /\ final_taint F vs C s tn R /\
   t.vs_call_ctx.cc_address = s.vs_call_ctx.cc_address /\
   storage_agree_except
     (D.d_stor s.vs_call_ctx.cc_address
@@ -595,13 +595,13 @@ QED
 (* Coverage is deliberately explicit: this consumer does not produce source
    witnesses for target observations. *)
 Theorem taint_within_observation_transport:
-  dead_wf D /\ taint_within D C vs /\
+  dead_wf D /\ taint_within F D C vs /\
   (!stk PG G tt fn j t fuel t'.
-    frame_reachable vs C' stk PG G tt fn j t /\ active_inst fn j t /\
+    frame_reachable F vs C' stk PG G tt fn j t /\ active_inst fn j t /\
     j.inst_opcode <> INVOKE /\ step_inst fuel C' j t = OK t' /\
     LENGTH t.vs_requests < LENGTH t'.vs_requests ==>
     ?stk0 PG0 G0 tn fn0 inst s s' fuel0.
-      frame_reachable vs C stk0 PG0 G0 tn fn0 inst s /\
+      frame_reachable F vs C stk0 PG0 G0 tn fn0 inst s /\
       active_inst fn0 inst s /\ inst.inst_opcode <> INVOKE /\
       step_inst fuel0 C inst s = OK s' /\
       LENGTH s.vs_requests < LENGTH s'.vs_requests /\
@@ -616,8 +616,8 @@ Theorem taint_within_observation_transport:
         (s.vs_transient s.vs_call_ctx.cc_address)
         (t.vs_transient t.vs_call_ctx.cc_address) /\
       tt.t_stor SUBSET tn.t_stor /\ tt.t_trans SUBSET tn.t_trans) /\
-  (!t tt Rt. final_taint vs C' t tt Rt ==>
-    ?s tn R. final_taint vs C s tn R /\
+  (!t tt Rt. final_taint F vs C' t tt Rt ==>
+    ?s tn R. final_taint F vs C s tn R /\
       t.vs_call_ctx.cc_address = s.vs_call_ctx.cc_address /\
       storage_agree_except
         (D.d_stor s.vs_call_ctx.cc_address
@@ -634,7 +634,7 @@ Theorem taint_within_observation_transport:
         EL i s.vs_returndata = EL i t.vs_returndata) /\
       tt.t_stor SUBSET tn.t_stor /\ tt.t_trans SUBSET tn.t_trans /\
       tt.t_imm SUBSET tn.t_imm /\ Rt SUBSET R) ==>
-  taint_within D C' vs
+  taint_within F D C' vs
 Proof
   strip_tac >> rewrite_tac[taint_within_def] >> conj_tac
   >- (rpt gen_tac >> strip_tac >>
@@ -650,7 +650,7 @@ val ld_final_candidate = fst (dest_conj (fst (dest_imp
   (concl lowerDloadRecursiveInterfaceTheory.ld_recursive_combined_halt_anchor))));
 
 Theorem ld_candidate_final_observation:
-  dead_wf D /\ taint_within D CS vs0 /\ ptr_discipline lo CS vs0 /\
+  dead_wf D /\ taint_within F D CS vs0 /\ ptr_discipline F lo CS vs0 /\
   o1_ctx_shape CS /\
   (!g. MEM g CS.ctx_functions ==> fn_ptr_ok P g) /\
   (^ld_final_candidate) /\
@@ -695,8 +695,8 @@ Resume ld_candidate_final_observation[dead_masks]:
      (sh.vs_transient sh.vs_call_ctx.cc_address) /\
    sn.t_imm SUBSET D.d_imm sh.vs_immutables /\
    Rs SUBSET D.d_ret sh.vs_returndata` by
-    (qpat_assum `taint_within D CS vs0` mp_tac >>
-     qpat_assum `final_taint vs0 CS sh sn Rs` mp_tac >>
+    (qpat_assum `taint_within F D CS vs0` mp_tac >>
+     qpat_assum `final_taint F vs0 CS sh sn Rs` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> simp[taint_within_def] >> metis_tac[]) >>
   irule final_taint_transport >>
   conj_tac >- first_assum ACCEPT_TAC >>
@@ -727,7 +727,7 @@ Theorem ld_reachable_final_observation_static:
   dead_wf D /\ o1_ctx_shape CS /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   o1_src_inv D CS vs0 /\ callee_first names CS.ctx_functions ==>
   !t_h un R.
-    final_taint vs0 CT t_h un R ==>
+    final_taint F vs0 CT t_h un R ==>
     un.t_stor SUBSET D.d_stor t_h.vs_call_ctx.cc_address
       (t_h.vs_accounts t_h.vs_call_ctx.cc_address).storage /\
     un.t_trans SUBSET D.d_trans t_h.vs_call_ctx.cc_address
@@ -736,13 +736,13 @@ Theorem ld_reachable_final_observation_static:
     R SUBSET D.d_ret t_h.vs_returndata
 Proof
   strip_tac >>
-  `ptr_discipline vs0.vs_alloca_next CS vs0` by
+  `ptr_discipline F vs0.vs_alloca_next CS vs0` by
     metis_tac[ld_o1_src_inv_frontier_discipline_static] >>
   `?P. !g. MEM g CS.ctx_functions ==> fn_ptr_ok P g` by
-    (qpat_assum `ptr_discipline _ CS vs0` mp_tac >>
+    (qpat_assum `ptr_discipline F _ CS vs0` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> simp[ptr_discipline_def, EVERY_MEM] >>
      metis_tac[]) >>
-  `taint_within D CS vs0` by
+  `taint_within F D CS vs0` by
     (qpat_assum `o1_src_inv D CS vs0` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> simp[o1_src_inv_def]) >>
   rpt gen_tac >> simp[final_taint_def] >> strip_tac >>
@@ -762,7 +762,7 @@ Theorem ld_reachable_final_observation:
   dead_wf D /\ o1_ctx_shape CS /\ o1_run_state_ok vs0 /\
   o1_src_inv D CS vs0 /\ callee_first names CS.ctx_functions ==>
   !t_h un R.
-    final_taint vs0 CT t_h un R ==>
+    final_taint F vs0 CT t_h un R ==>
     un.t_stor SUBSET D.d_stor t_h.vs_call_ctx.cc_address
       (t_h.vs_accounts t_h.vs_call_ctx.cc_address).storage /\
     un.t_trans SUBSET D.d_trans t_h.vs_call_ctx.cc_address
@@ -780,7 +780,7 @@ Theorem lower_dload_stage_taint_static:
     ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
     dead_wf D /\ o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
     o1_src_inv D C vs /\ callee_first names C.ctx_functions ==>
-    taint_within D C' vs
+    taint_within F D C' vs
 Proof
   rpt gen_tac >> strip_tac >>
   mp_tac (Q.INST [`CS` |-> `C`, `CT` |-> `C'`, `vs0` |-> `vs`]
@@ -797,7 +797,7 @@ Theorem lower_dload_stage_taint:
     ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
     dead_wf D /\ o1_ctx_shape C /\ o1_run_state_ok vs /\
     o1_src_inv D C vs /\ callee_first names C.ctx_functions ==>
-    taint_within D C' vs
+    taint_within F D C' vs
 Proof
   rpt gen_tac >> strip_tac >> irule lower_dload_stage_taint_static >>
   gvs[o1_run_state_ok_def] >>

@@ -6,9 +6,9 @@ Ancestors
 Theorem gas_outcome_full_mods_initial_domain:
   storage_trace_frame source /\ ~s.vs_halted /\
   (storage_trace_domain cx st0 es.storage_trace ==>
-   gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0 source
+   gas_outcome_full_mods retaint (DF,lo,explicit,ctx,func,PG) mods cx st0 source
      (es,s,G,tn) Q R) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0 source
+  gas_outcome_full_mods retaint (DF,lo,explicit,ctx,func,PG) mods cx st0 source
     (es,s,G,tn) Q R
 Proof
   strip_tac >>

@@ -116,7 +116,7 @@ Proof
   first_x_assum drule >>
   qid_spec_tac `k` >>
   `!vs0 ctx stk PG G tn fn inst s.
-    frame_reachable vs0 ctx stk PG G tn fn inst s ==> active_inst fn inst s` by
+    frame_reachable F vs0 ctx stk PG G tn fn inst s ==> active_inst fn inst s` by
     (ho_match_mp_tac frame_reachable_ind >> simp[]) >>
   metis_tac[]
 QED
@@ -162,7 +162,7 @@ QED
 
 Theorem ptr_revert_frame_labels[local]:
   !vs0 ctx stk PG G tn fn inst s.
-  frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+  frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
   o1_ctx_shape ctx ==>
   ALL_DISTINCT (fn_labels fn) /\
   EVERY (\f. ALL_DISTINCT (fn_labels f.cf_fn)) stk

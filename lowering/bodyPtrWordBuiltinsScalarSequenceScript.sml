@@ -47,7 +47,7 @@ Theorem word_scalar_sequence:
       step_inst_base i u = OK v ==>
       P (B UNION set i.inst_outputs) (step_prov PG H i v)
         (step_taint i u v th) v) ==>
-  ?H th. inst_seq_ptr D lo ctx fn PG G tn xs s H th /\
+  ?H th. inst_seq_ptr F D lo ctx fn PG G tn xs s H th /\
     (!t. run_inst_seq xs s = OK t ==>
       P (A UNION set (FLAT (MAP (\i. i.inst_outputs) xs))) H th t)
 Proof

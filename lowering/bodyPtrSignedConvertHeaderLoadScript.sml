@@ -14,7 +14,7 @@ Theorem mload_counted_ghost_frame:
   (!p sz. cenv.ce_return_pc = SOME (PtrVar (Var p) sz) ==> not_fresh_at sa p) /\
   (!p. not_fresh_at sa p ==> p <> out) ==>
   ?HG th t.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 HG th (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 HG th (OK t) /\
     op_prov HG (Var out) = NONE /\ op_taint th (Var out) = {} /\
     lookup_var out t = SOME (mload (w2n a) s) /\
     t.vs_inst_idx = SUC s.vs_inst_idx /\

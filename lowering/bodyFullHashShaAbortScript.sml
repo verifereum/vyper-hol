@@ -33,7 +33,7 @@ Theorem sha_alloc_abort_ptr_at:
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) /\
   ~(?outcome rest. s.vs_outcomes = outcome::rest /\ outcome.co_success) ==>
   ?t Gf tf. run_inst_seq (emitted_insts sa sb) s = Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort) t /\
-    inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tf
+    inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tf
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `32 < dimword (:256)` by simp[dimword_def] >>
@@ -61,12 +61,12 @@ Proof
     metis_tac[stmt_state_rel_allocas_below_fmp] >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp t` by
     metis_tac[stmt_state_rel_allocas_below_fmp] >>
-  `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tf` by
+  `inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tf` by
     (irule sha_allocated_sequence_restore_ctx >>
      conj_tac >- first_assum ACCEPT_TAC >> conj_tac
      >- (qexistsl_tac [`buf`, `emitted_insts sn sb`, `sn`, `t`] >> simp[]) >>
      simp[]) >>
-  `inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tf` by
+  `inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tf` by
     (irule (Q.SPECL [`emitted_insts sa sb`, `D`, `D`, `lo`,
        `ctx`, `fn`, `PG`, `G`, `tn`, `s`, `Gf`, `tf`] inst_seq_ptr_zero_to_lo) >>
      gvs[ghost_inv_at_def, arithmeticTheory.ADD_ASSOC]) >>

@@ -68,9 +68,9 @@ Proof
   qpat_x_assum `target_fn = fn'` SUBST_ALL_TAC >>
   `t = vs' with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>` by
     metis_tac[dload_no_phi_entry] >>
-  `frame_reachable vs C [] [] FEMPTY entry_taint fn inst s1` by
+  `frame_reachable F vs C [] [] FEMPTY entry_taint fn inst s1` by
     (irule frame_reachable_entry >> metis_tac[]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
      vs C [] [] FEMPTY entry_taint fn inst s1` by
     (irule frame_reachable_while_entry >> metis_tac[]) >>
   `t.vs_current_bb = lbl /\ t.vs_inst_idx = 0` by simp[] >>
@@ -84,7 +84,7 @@ QED
 
 Theorem fmp_cov_next:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs' C' stk' PG' G' tn' fn' ti t /\
+  frame_reachable F vs' C' stk' PG' G' tn' fn' ti t /\
   fmp_cov D C C' vs vs' fmp eom stk' fn' t /\ active_inst fn' ti t /\
   ~is_terminator ti.inst_opcode /\ ti.inst_opcode <> INVOKE /\
   step_inst fuel C' ti t = OK t2 /\

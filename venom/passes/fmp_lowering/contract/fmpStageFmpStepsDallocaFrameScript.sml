@@ -542,7 +542,7 @@ QED
 
 Theorem fmp_dalloca_frame:
  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
- frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+ frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
  ~s.vs_halted /\ inst.inst_opcode = DALLOCA /\ inst.inst_outputs = [out] /\
  step_inst k C inst s = OK s1 /\
  fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var s t /\

@@ -11,7 +11,7 @@ Ancestors
 
 Theorem ld_sync_public_copy_effect:
   ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
-  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline lo C vs0 /\
+  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline F lo C vs0 /\
   mem_inv dload_headroom_ok C vs0 /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   ~in_revert_forward fn s /\ t.vs_alloca_next < dimword(:256) /\

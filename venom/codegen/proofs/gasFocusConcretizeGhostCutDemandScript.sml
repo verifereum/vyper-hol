@@ -93,7 +93,7 @@ Proof
 QED
 
 Theorem cut_live_owner_bounds[local]:
-  ptr_observation_reachable vs C a /\ ptr_discipline_upto lo n C vs /\
+  ptr_observation_reachable vs C a /\ ptr_discipline_upto F lo n C vs /\
   gas_cut n vs a.po_state /\ ctx_has_dalloca C /\ d <= LENGTH a.po_stack /\
   FLOOKUP (ptr_owner_view d a).cf_state.vs_allocas aid = SOME (b,sz) ==>
   lo <= b /\ b + sz <= w2n vs.vs_initial_fmp
@@ -239,7 +239,7 @@ Theorem focus_cut_frontier_demanded_reflection_ptr_safe:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >> disch_tac >>
   spose_not_then assume_tac >>
-  `ptr_discipline_upto lo n C vs` by fs[o1_ptr_safe_upto_def] >>
+  `ptr_discipline_upto F lo n C vs` by fs[o1_ptr_safe_upto_def] >>
   `EVERY pre_fmp_syntax_ok C.ctx_functions` by
     (fs[o1_ptr_safe_upto_def, fmp_free_ctx_def, EVERY_MEM] >> metis_tac[]) >>
   drule ptr_paired_prefix_transcript >> strip_tac >>

@@ -13,7 +13,7 @@ Theorem emit_append_binary_uniform_ptr:
   t.vs_allocas = s.vs_allocas /\ t.vs_fmp = s.vs_fmp /\
   t.vs_requests = s.vs_requests /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   !D fn PG G. ?G' tn'.
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts st st')
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts st st')
             (s with vs_inst_idx := k) G' tn') /\
     op_taint tn' rop = {} /\ tn'.t_mem = tn.t_mem /\
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\
@@ -38,7 +38,7 @@ Theorem append_storage_address_ptr:
   op_taint tn bop = {} /\ op_taint tn lop = {} /\
   (!x. lop = Var x ==> not_fresh_at st3 x) /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s3) ==>
   ?G6 tn6.
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts st3 st6)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts st3 st6)
            (s3 with vs_inst_idx := k) G6 tn6) /\
     op_taint tn6 pop = {} /\
     tn6.t_mem = tn.t_mem /\ tn6.t_stor = tn.t_stor /\
@@ -92,7 +92,7 @@ QED
 
 Resume append_storage_address_ptr[compose]:
   rename1 `op_taint tn6 pop = {}` >>
-  rename1 `!k. inst_seq_ptr D 0 ctx fn PG G'' tn'' (emitted_insts st5 st6)
+  rename1 `!k. inst_seq_ptr F D 0 ctx fn PG G'' tn'' (emitted_insts st5 st6)
                   (s5 with vs_inst_idx := k) Hfinal tn6` >>
   imp_res_tac inst_extends_emit_op >>
   `inst_extends st3 st5` by metis_tac[inst_extends_trans] >>
@@ -103,7 +103,7 @@ Resume append_storage_address_ptr[compose]:
     (irule abi_decoder_emitted_every_append >> metis_tac[]) >>
   `run_inst_seq (emitted_insts st3 st5) s3 = OK s5` by
     (irule run_inst_seq_compose_ok >> qexistsl_tac [`s4`, `st4`] >> simp[]) >>
-  `!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts st3 st5)
+  `!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts st3 st5)
           (s3 with vs_inst_idx := k) G'' tn''` by
     (irule emitted_inst_seq_ptr_uniform_compose >> metis_tac[]) >>
   `!x. not_fresh_at st3 x ==> not_fresh_at st4 x /\ not_fresh_at st5 x` by
@@ -133,7 +133,7 @@ Theorem append_storage_store_tail_ptr:
   op_taint tn lop = {} /\ op_taint tn bop = {} /\
   (!x. bop = Var x ==> not_fresh_at st7 x) /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s6) ==>
   ?G9 tn9.
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts st6 st9)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts st6 st9)
            (s6 with vs_inst_idx := k) G9 tn9) /\
     tn9.t_mem = tn.t_mem /\ tn9.t_imm = tn.t_imm /\
     (if tr then
@@ -149,7 +149,7 @@ Proof
   strip_tac >>
   qabbrev_tac `tn7 = if tr then tn with t_trans := key_update tn.t_trans addr {}
                     else tn with t_stor := key_update tn.t_stor addr {}` >>
-  `!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts st6 st7)
+  `!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts st6 st7)
           (s6 with vs_inst_idx := k) G tn7` by
     (simp[Abbr `tn7`] >> irule emit_storage_store_uniform_ptr >> metis_tac[]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s7` by
@@ -174,7 +174,7 @@ Proof
        (irule old_operand_taint_frame >> metis_tac[]) >> simp[]) >>
   qabbrev_tac `tn9 = if tr then tn' with t_trans := key_update tn'.t_trans slot {}
                     else tn' with t_stor := key_update tn'.t_stor slot {}` >>
-  `!k. inst_seq_ptr D 0 ctx fn PG G' tn' (emitted_insts st8 st9)
+  `!k. inst_seq_ptr F D 0 ctx fn PG G' tn' (emitted_insts st8 st9)
           (s8 with vs_inst_idx := k) G' tn9` by
     (qunabbrev_tac `tn9` >> irule emit_storage_store_uniform_ptr >> metis_tac[]) >>
   rpt (qpat_x_assum `_.vs_allocas = _` kall_tac) >>
@@ -195,10 +195,10 @@ Resume append_storage_store_tail_ptr[compose]:
     (irule abi_decoder_emitted_every_append >> metis_tac[]) >>
   `run_inst_seq (emitted_insts st6 st8) s6 = OK s8` by
     (irule run_inst_seq_compose_ok >> qexistsl_tac [`s7`, `st7`] >> simp[]) >>
-  `!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts st6 st8)
+  `!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts st6 st8)
           (s6 with vs_inst_idx := k) G' tn'` by
     (irule emitted_inst_seq_ptr_uniform_compose >> metis_tac[]) >>
-  `!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts st6 st9)
+  `!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts st6 st9)
           (s6 with vs_inst_idx := k) G' tn9` by
     (irule emitted_inst_seq_ptr_uniform_compose >> metis_tac[]) >>
   `!x. not_fresh_at st6 x ==> not_fresh_at st7 x` by
@@ -234,7 +234,7 @@ Theorem append_storage_suffix_ptr:
   (!x. bop = Var x \/ lop = Var x \/ vop = Var x ==> not_fresh_at st3 x) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s3) ==>
   ?G9 tn9.
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts st3 st9)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts st3 st9)
            (s3 with vs_inst_idx := k) G9 tn9) /\
     tn9.t_mem = tn.t_mem /\ tn9.t_imm = tn.t_imm /\
     (if tr then

@@ -16,7 +16,7 @@ Theorem ghost_sites_placed_ghost_step[local]:
   (inst.inst_opcode = PARAM ==>
      !b sz. MEM (SOME (b,sz)) PG ==> b + sz <= s.vs_alloca_next \/
        (ctx_has_dalloca ctx /\ w2n s.vs_initial_fmp <= b)) ==>
-  ghost_sites_placed ctx (FST (ghost_step fuel ctx PG G tn inst s)) t
+  ghost_sites_placed ctx (FST (ghost_step retaint fuel ctx PG G tn inst s)) t
 Proof
   strip_tac >> Cases_on `inst.inst_opcode = INVOKE`
   >- (`ghost_sites_placed ctx G t` by
@@ -35,7 +35,7 @@ Proof
 QED
 
 Theorem gas_origin_edge_ghost_sites_placed[local]:
-  gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,H,u) /\
+  gas_origin_ptr_edge retaint (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,H,u) /\
   MEM fn ctx.ctx_functions /\ alloca_inv s /\ ghost_sites_placed ctx G s /\
   (!bb inst. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     get_instruction bb s.vs_inst_idx = SOME inst /\ inst.inst_opcode = PARAM ==>
@@ -57,18 +57,18 @@ Proof
   imp_res_tac alloca_inv_step_inst >> imp_res_tac step_inst_initial_fmp >>
   imp_res_tac eval_phis_preserves_alloca_fields >>
   imp_res_tac eval_phis_initial_fmp
-  >~ [`(H,u) = ghost_step _ _ _ _ _ _ _`]
+  >~ [`(H,u) = ghost_step retaint _ _ _ _ _ _ _`]
   >- (`inst.inst_opcode = DALLOCA ==> ctx_has_dalloca ctx` by
         (strip_tac >> simp[ctx_has_dalloca_def, EXISTS_MEM] >>
          qexists_tac `fn` >> simp[] >> qexists_tac `inst` >> simp[] >>
          simp[fn_insts_def] >> irule mem_fn_insts_blocks >> qexists_tac `bb` >>
          fs[get_instruction_def] >> metis_tac[lookup_block_MEM, EL_MEM]) >>
-      `ghost_sites_placed ctx (FST (ghost_step fuel ctx PG G tn inst s)) t'` by
+      `ghost_sites_placed ctx (FST (ghost_step retaint fuel ctx PG G tn inst s)) t'` by
         (irule ghost_sites_placed_ghost_step >>
          drule ptr_safe_step_inst_ok >>
          simp[ptr_inst_ok_def] >>
          metis_tac[]) >>
-      qpat_assum `(H,u) = ghost_step _ _ _ _ _ _ _`
+      qpat_assum `(H,u) = ghost_step retaint _ _ _ _ _ _ _`
         (fn th => qpat_x_assum `ghost_sites_placed _ (FST _) _`
           (assume_tac o SIMP_RULE (srw_ss()) [GSYM th])) >>
       simp[alloca_inv_set_inst_idx])
@@ -90,12 +90,12 @@ QED
 (* Only executed PARAMs can introduce sites from PG. A successful prefix,
    its next edge and the remaining suffix identify such an instruction. *)
 Theorem gas_origin_ptr_path_ghost_sites_placed_at_params:
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,H,u) /\
+  gas_origin_ptr_path retaint (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,H,u) /\
   MEM fn ctx.ctx_functions /\ alloca_inv s /\ ghost_sites_placed ctx G s /\
   (!pre q Gq tq one q' Gq' tq' post bb inst.
-    gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) pre (OK q,Gq,tq) /\
-    gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (q,Gq,tq) one (OK q',Gq',tq') /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (q',Gq',tq') post (OK t,H,u) /\
+    gas_origin_ptr_path retaint (D,lo,explicit,ctx,fn,PG) (s,G,tn) pre (OK q,Gq,tq) /\
+    gas_origin_ptr_edge retaint (D,lo,explicit,ctx,fn,PG) (q,Gq,tq) one (OK q',Gq',tq') /\
+    gas_origin_ptr_path retaint (D,lo,explicit,ctx,fn,PG) (q',Gq',tq') post (OK t,H,u) /\
     marks = pre ++ one ++ post /\
     lookup_block q.vs_current_bb fn.fn_blocks = SOME bb /\
     get_instruction bb q.vs_inst_idx = SOME inst /\ inst.inst_opcode = PARAM ==>
@@ -105,17 +105,17 @@ Theorem gas_origin_ptr_path_ghost_sites_placed_at_params:
   s.vs_alloca_next <= t.vs_alloca_next /\ t.vs_initial_fmp = s.vs_initial_fmp
 Proof
   qsuff_tac
-    `!cx st marks out. gas_origin_ptr_path cx st marks out ==>
+    `!cx st marks out. gas_origin_ptr_path retaint cx st marks out ==>
        case (cx, st, out) of
          ((D,lo,explicit,ctx,fn,PG), (s,G,tn), (r,H,u)) =>
          !t. r = OK t /\ MEM fn ctx.ctx_functions /\
            alloca_inv s /\ ghost_sites_placed ctx G s /\
            (!pre q Gq tq one q' Gq' tq' post bb inst.
-             gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+             gas_origin_ptr_path retaint (D,lo,explicit,ctx,fn,PG)
                (s,G,tn) pre (OK q,Gq,tq) /\
-             gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG)
+             gas_origin_ptr_edge retaint (D,lo,explicit,ctx,fn,PG)
                (q,Gq,tq) one (OK q',Gq',tq') /\
-             gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+             gas_origin_ptr_path retaint (D,lo,explicit,ctx,fn,PG)
                (q',Gq',tq') post (OK t,H,u) /\
              marks = pre ++ one ++ post /\
              lookup_block q.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -128,7 +128,7 @@ Proof
   >- (strip_tac >>
       first_x_assum (qspecl_then [`(D,lo,explicit,ctx,fn,PG)`,
         `(s,G,tn)`, `marks`, `(OK t,H,u)`] mp_tac) >> simp[] >> metis_tac[]) >>
-  ho_match_mp_tac gas_origin_ptr_path_strongind >>
+  ho_match_mp_tac (Q.SPEC `retaint` gas_origin_ptr_path_strongind) >>
   simp[exit_result_def] >> rpt conj_tac >>
   rpt (gen_tac ORELSE disch_then (map_every assume_tac o CONJUNCTS)) >>
   gvs[exit_result_def] >>
@@ -144,7 +144,7 @@ Proof
   qpat_assum `_ ==> alloca_inv _ /\ ghost_sites_placed _ _ _ /\ _` mp_tac >>
   simp[] >> impl_tac
   >- (rpt strip_tac >>
-      rename1 `gas_origin_ptr_edge _ (q,Gq,tq) edge_marks (OK q',Gq',tq')` >>
+      rename1 `gas_origin_ptr_edge retaint _ (q,Gq,tq) edge_marks (OK q',Gq',tq')` >>
       qpat_assum `!pre q Gq tq one q' Gq' tq' post bb inst. _`
         (qspecl_then [`left ++ pre`, `q`, `Gq`, `tq`, `edge_marks`, `q'`,
                       `Gq'`, `tq'`, `post`, `bb`, `inst`] mp_tac) >>
@@ -160,7 +160,7 @@ Proof
 QED
 
 Theorem gas_origin_ptr_path_ghost_sites_placed:
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,H,u) /\
+  gas_origin_ptr_path retaint (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,H,u) /\
   MEM fn ctx.ctx_functions /\ alloca_inv s /\ ghost_sites_placed ctx G s /\
   (!b sz. MEM (SOME (b,sz)) PG ==> b + sz <= s.vs_alloca_next \/
      (ctx_has_dalloca ctx /\ w2n s.vs_initial_fmp <= b)) ==>
@@ -172,7 +172,7 @@ Proof
 QED
 
 Theorem gas_origin_ptr_path_empty_ghost_sites_placed:
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,[]) (s,FEMPTY,tn) marks (OK t,H,u) /\
+  gas_origin_ptr_path retaint (D,lo,explicit,ctx,fn,[]) (s,FEMPTY,tn) marks (OK t,H,u) /\
   MEM fn ctx.ctx_functions /\ alloca_inv s ==>
   ghost_sites_placed ctx H t
 Proof
@@ -231,7 +231,7 @@ Proof
 QED
 
 Theorem gas_origin_ptr_path_entry_interval_ghost_sites_placed:
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,H,u) /\
+  gas_origin_ptr_path retaint (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,H,u) /\
   MEM fn ctx.ctx_functions /\ alloca_inv s /\ ghost_sites_placed ctx G s /\
   EVERY bb_well_formed fn.fn_blocks /\ first_block_no_preds fn /\
   EVERY (\bb. no_param_insts bb.bb_instructions) (TL fn.fn_blocks) /\
@@ -253,16 +253,16 @@ Proof
         metis_tac[is_param_opcode_iff]) >>
      `q.vs_current_bb = (HD fn.fn_blocks).bb_label` by metis_tac[lookup_block_label] >>
      `s.vs_current_bb = (HD fn.fn_blocks).bb_label /\ s.vs_inst_idx <= q.vs_inst_idx` by
-       (qpat_assum `gas_origin_ptr_path _ (s,G,tn) pre (OK q,Gq,tq)`
+       (qpat_assum `gas_origin_ptr_path retaint _ (s,G,tn) pre (OK q,Gq,tq)`
           (mp_tac o MATCH_MP gas_origin_path_entry_index o CONJUNCT1 o
            MATCH_MP gas_origin_ptr_path_projections) >> simp[]) >>
      `t.vs_current_bb = (HD fn.fn_blocks).bb_label ==> q.vs_inst_idx < t.vs_inst_idx` by
        (strip_tac >>
-        qpat_assum `gas_origin_ptr_path _ (q',Gq',tq') post (OK t,H,u)`
+        qpat_assum `gas_origin_ptr_path retaint _ (q',Gq',tq') post (OK t,H,u)`
           (mp_tac o MATCH_MP gas_origin_path_entry_index o CONJUNCT1 o
            MATCH_MP gas_origin_ptr_path_projections) >>
         simp[] >> strip_tac >>
-        rename1 `gas_origin_ptr_edge _ (q,Gq,tq) edge_marks (OK q',Gq',tq')` >>
+        rename1 `gas_origin_ptr_edge retaint _ (q,Gq,tq) edge_marks (OK q',Gq',tq')` >>
         `gas_origin_edge T explicit ctx fn q edge_marks (OK q')` by
           fs[gas_origin_ptr_edge_def] >>
         drule_all_then strip_assume_tac gas_origin_edge_entry_index_increases >>
@@ -274,7 +274,7 @@ QED
 Theorem gas_origin_ptr_path_intcall_ghost_sites_placed:
   gas_invoke_entry (ctx,caller) s fn entered /\
   ghost_sites_placed ctx G s /\
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,MAP (op_prov G) ops)
+  gas_origin_ptr_path retaint (D,lo,explicit,ctx,fn,MAP (op_prov G) ops)
     (entered,FEMPTY,tn) marks (OK t,H,u) ==>
   ghost_sites_placed ctx H t
 Proof
@@ -316,7 +316,7 @@ QED
 
 Theorem inst_seq_ptr_ghost_sites_placed:
   !code s G tn t G' tn'.
-    inst_seq_ptr D lo ctx fn PG G tn code s G' tn' /\
+    inst_seq_ptr retaint D lo ctx fn PG G tn code s G' tn' /\
     run_inst_seq code s = OK t /\ ghost_sites_placed ctx G s /\
     (alloca_inv s \/ EVERY (\i. i.inst_opcode <> ALLOCA /\ i.inst_opcode <> DALLOCA) code) /\
     EVERY (\i. ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
@@ -341,7 +341,7 @@ Proof
     by metis_tac[] >>
   `EVERY (\i. ~is_terminator i.inst_opcode) code` by fs[EVERY_MEM] >>
   first_x_assum (qspecl_then [`u with vs_inst_idx := SUC s.vs_inst_idx`,
-    `step_prov PG G h u`, `step_taint h s u tn`,
+    `step_prov PG G h u`, `mode_step_taint retaint h s u tn`,
     `t with vs_inst_idx := SUC s.vs_inst_idx`, `G'`, `tn'`] mp_tac) >>
   simp[run_inst_seq_inst_idx, exec_result_map_def, alloca_inv_set_inst_idx]
 QED

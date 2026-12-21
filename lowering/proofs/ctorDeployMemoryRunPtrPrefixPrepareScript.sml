@@ -19,7 +19,7 @@ QED
 
 Theorem prefix_prepare_callvalue_ptr:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  ptr_safe_step D lo fuel ctx fn PG G tn (mk_inst iid CALLVALUE [] [x]) s
+  ptr_safe_step F D lo fuel ctx fn PG G tn (mk_inst iid CALLVALUE [] [x]) s
 Proof
   strip_tac >>
   simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def,
@@ -30,7 +30,7 @@ QED
 
 Theorem prefix_prepare_zero_ptr:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  ptr_safe_step D lo fuel ctx fn PG G tn (mk_inst iid ASSIGN [Lit 0w] [x]) s
+  ptr_safe_step F D lo fuel ctx fn PG G tn (mk_inst iid ASSIGN [Lit 0w] [x]) s
 Proof
   strip_tac >>
   `step_inst_base (mk_inst iid ASSIGN [Lit 0w] [x]) s =
@@ -46,7 +46,7 @@ Proof
 QED
 
 Theorem prefix_prepare_callvalue_ghost:
-  ghost_step fuel ctx PG G tn (mk_inst iid CALLVALUE [] [x]) s =
+  ghost_step F fuel ctx PG G tn (mk_inst iid CALLVALUE [] [x]) s =
     (DRESTRICT G (COMPL {x}), tn with t_var := tn.t_var |+ (x,{}))
 Proof
   simp[ghost_step_def, step_inst_non_invoke, prefix_prepare_callvalue_step,
@@ -58,7 +58,7 @@ Proof
 QED
 
 Theorem prefix_prepare_zero_ghost:
-  ghost_step fuel ctx PG G tn (mk_inst iid ASSIGN [Lit 0w] [x]) s =
+  ghost_step F fuel ctx PG G tn (mk_inst iid ASSIGN [Lit 0w] [x]) s =
     (DRESTRICT G (COMPL {x}), tn with t_var := tn.t_var |+ (x,{}))
 Proof
   `step_inst_base (mk_inst iid ASSIGN [Lit 0w] [x]) s =
@@ -83,9 +83,9 @@ Theorem prefix_prepare_callvalue_run:
   let x = STRING #"%" (toString st.cs_next_var);
       t = (update_var x s.vs_call_ctx.cc_callvalue s)
             with vs_inst_idx := LENGTH middle.cs_current_insts
-  in ((!fuel. ptr_safe_run D lo fuel ctx fn PG (DRESTRICT G (COMPL {x}))
+  in ((!fuel. ptr_safe_run F D lo fuel ctx fn PG (DRESTRICT G (COMPL {x}))
         (tn with t_var := tn.t_var |+ (x,{})) t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
   match_mp_tac (Q.INST [`opc` |-> `CALLVALUE`, `ops` |-> `[]`]
@@ -108,9 +108,9 @@ Theorem prefix_prepare_zero_run:
   s.vs_current_bb = st.cs_current_bb /\ s.vs_inst_idx = LENGTH st.cs_current_insts ==>
   let x = STRING #"%" (toString st.cs_next_var);
       t = (update_var x 0w s) with vs_inst_idx := LENGTH middle.cs_current_insts
-  in ((!fuel. ptr_safe_run D lo fuel ctx fn PG (DRESTRICT G (COMPL {x}))
+  in ((!fuel. ptr_safe_run F D lo fuel ctx fn PG (DRESTRICT G (COMPL {x}))
         (tn with t_var := tn.t_var |+ (x,{})) t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
   match_mp_tac (Q.INST [`opc` |-> `ASSIGN`, `ops` |-> `[Lit 0w]`]
@@ -141,7 +141,7 @@ QED
 
 Theorem prefix_prepare_iszero_ghost:
   eval_operand a s = SOME 0w ==>
-  ghost_step fuel ctx PG G tn (mk_inst iid ISZERO [a] [x]) s =
+  ghost_step F fuel ctx PG G tn (mk_inst iid ISZERO [a] [x]) s =
     (DRESTRICT G (COMPL {x}), tn with t_var := tn.t_var |+ (x,{}))
 Proof
   strip_tac >>
@@ -167,9 +167,9 @@ Theorem prefix_prepare_iszero_run:
   s.vs_current_bb = st.cs_current_bb /\ s.vs_inst_idx = LENGTH st.cs_current_insts ==>
   let x = STRING #"%" (toString st.cs_next_var);
       t = (update_var x 1w s) with vs_inst_idx := LENGTH middle.cs_current_insts
-  in ((!fuel. ptr_safe_run D lo fuel ctx fn PG (DRESTRICT G (COMPL {x}))
+  in ((!fuel. ptr_safe_run F D lo fuel ctx fn PG (DRESTRICT G (COMPL {x}))
         (tn with t_var := tn.t_var |+ (x,{})) t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
   match_mp_tac (Q.INST [`opc` |-> `ISZERO`, `ops` |-> `[a]`]
@@ -200,8 +200,8 @@ Theorem prefix_prepare_assert_actual:
   in fresh_vars_wrt last t /\ ~t.vs_halted /\
     t.vs_current_bb = last.cs_current_bb /\
     abi_decode_sim ctx func initial t /\
-    ((!fuel. ptr_safe_run D lo fuel ctx func PG G tn t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial)
+    ((!fuel. ptr_safe_run F D lo fuel ctx func PG G tn t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial)
 Proof
   strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
   `last.cs_current_bb = st.cs_current_bb /\
@@ -224,15 +224,15 @@ Proof
     (gvs[IS_PREFIX_APPEND] >> simp[get_instruction_def, EL_APPEND_EQN]) >>
   `lookup_block st.cs_current_bb func.fn_blocks = SOME bb` by metis_tac[] >>
   strip_tac >> gen_tac >>
-  `ptr_safe_block D lo fuel ctx func PG G tn bb
+  `ptr_safe_block F D lo fuel ctx func PG G tn bb
       (initial with vs_inst_idx := SUC initial.vs_inst_idx)` by
-    (qpat_x_assum `!fuel. ptr_safe_run _ _ _ _ _ _ _ _ _` (qspec_then `fuel` mp_tac) >>
+    (qpat_x_assum `!fuel. ptr_safe_run F _ _ _ _ _ _ _ _ _` (qspec_then `fuel` mp_tac) >>
      simp[ptr_safe_run_def, ADD1]) >>
   `step_inst fuel ctx (mk_inst st.cs_next_id ASSERT [a] []) initial = OK initial` by
     simp[step_inst_non_invoke, step_inst_base_def, mk_inst_def] >>
   `~is_terminator (mk_inst st.cs_next_id ASSERT [a] []).inst_opcode` by
     simp[mk_inst_def, is_terminator_def] >>
-  `ptr_safe_block D lo fuel ctx func PG G tn bb initial` by
+  `ptr_safe_block F D lo fuel ctx func PG G tn bb initial` by
     (drule_all ptr_safe_block_step >> strip_tac >>
      fs[prefix_assert_ptr_step, prefix_assert_ghost_step] >> metis_tac[]) >>
   simp[ptr_safe_run_def]

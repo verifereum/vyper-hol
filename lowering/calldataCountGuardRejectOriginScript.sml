@@ -21,7 +21,7 @@ Theorem calldata_count_guard_rejected_origin:
     ?z H u. run_inst_seq (emitted_insts sa sb) s =
               Abort Revert_abort (z with vs_inst_idx := s.vs_inst_idx) /\
             z.vs_returndata = [] /\
-            (!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG)
+            (!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG)
                (s,G,tn) [] (Abort Revert_abort z,H,u))
 Proof
   rpt gen_tac >> strip_tac >>
@@ -62,7 +62,7 @@ Proof
   qabbrev_tac `tn2 = step_taint i1 s1 s2 tn1` >>
   qabbrev_tac `H = step_prov PG G2 i2 s3` >>
   qabbrev_tac `u = step_taint i2 s2 s3 tn2` >>
-  `!D. inst_seq_ptr D lower ctx fn PG G tn [i0;i1;i2;i3] s H u` by
+  `!D. inst_seq_ptr F D lower ctx fn PG G tn [i0;i1;i2;i3] s H u` by
     suspend "ptr" >>
   `run_inst_seq_mem_ok [i0;i1;i2;i3] s` by
     (simp[run_inst_seq_mem_ok_def] >>
@@ -87,7 +87,7 @@ Proof
      simp[Abbr `i0`, Abbr `i1`, Abbr `i2`, Abbr `i3`,
        mk_inst_def, dalloca_no_wrap_def] >>
      strip_tac >> simp[]) >>
-  drule_all run_inst_seq_abort_origin_ptr_uniform >>
+  drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_abort_origin_ptr_uniform) >>
   disch_then strip_assume_tac >>
   qexistsl [`raw with vs_inst_idx := j`, `H`, `u`] >>
   conj_tac >- simp[venom_state_component_equality] >>

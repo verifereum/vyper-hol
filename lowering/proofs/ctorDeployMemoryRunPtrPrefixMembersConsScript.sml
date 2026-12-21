@@ -73,8 +73,8 @@ val canonical_pair_floor = ``\ty tv.
  qt.t_stor = tn.t_stor /\ qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
  (!x. not_fresh_at st x ==> FLOOKUP H x = FLOOKUP G x /\
                            op_taint qt (Var x) = op_taint tn (Var x)) /\
- ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt actual) ==>
-   !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn initial)``;
+ ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt actual) ==>
+   !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn initial)``;
 
 val paired_members_floor = ``\tys tvs.
  !dst src st final ctx func site initial limit_st sb d D N ids
@@ -123,8 +123,8 @@ val paired_members_floor = ``\tys tvs.
  qt.t_stor = tn.t_stor /\ qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
  (!x. not_fresh_at st x ==> FLOOKUP H x = FLOOKUP G x /\
                           op_taint qt (Var x) = op_taint tn (Var x)) /\
- ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt actual) ==>
-   !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn initial)``;
+ ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt actual) ==>
+   !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn initial)``;
 
 Theorem prefix_paired_members_cons_floor:
   (^canonical_pair_floor) ty tv /\ (^paired_members_floor) tys tvs ==>
@@ -189,8 +189,8 @@ Proof
     qh.t_trans = qt.t_trans /\ qh.t_imm = qt.t_imm /\
     (!x. not_fresh_at middle x ==> FLOOKUP Hh x = FLOOKUP H x /\
       op_taint qh (Var x) = op_taint qt (Var x)) /\
-    ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG Hh qh after_head) ==>
-      !fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt prepared)` by
+    ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG Hh qh after_head) ==>
+      !fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt prepared)` by
   (Cases_on `type_to_abi_dec_info sf ce ty = DecComplex T []`
   >- (qpat_assum `abi_decoder_members ce env sf pretys pretvs preavs prevs`
         (mp_then Any mp_tac abi_decoder_members_child_facts) >>

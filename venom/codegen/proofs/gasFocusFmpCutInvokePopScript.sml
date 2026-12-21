@@ -22,11 +22,11 @@ Theorem pop_saved_cut_bounds[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering) (o1_walk_view rpolicy 3) C C' /\
   o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ fmp_free_ctx C /\
-  (!stk PG G tn fn inst s. frame_reachable vs C stk PG G tn fn inst s /\
+  (!stk PG G tn fn inst s. frame_reachable F vs C stk PG G tn fn inst s /\
     gas_cut n vs s ==> ?P. fn_static_ptr_ok P fn) /\ raw0 = w2n vs.vs_fmp /\
   (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
                dalloca_no_wrap inst s) /\
-  frame_reachable vs C (f::stk) PG G tn fn inst s /\ gas_cut n vs s ==>
+  frame_reachable F vs C (f::stk) PG G tn fn inst s /\ gas_cut n vs s ==>
   EVERY (\g. w2n g.cf_state.vs_fmp <= w2n f.cf_state.vs_fmp) (f::stk) /\
   !g. MEM g (f::stk) ==>
     (!v b z. FLOOKUP g.cf_prov v = SOME (b,z) /\ 0 < z /\
@@ -67,11 +67,11 @@ Theorem pop_saved_restrict[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering) (o1_walk_view rpolicy 3) C C' /\
   o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ fmp_free_ctx C /\
-  (!stk PG G tn fn inst s. frame_reachable vs C stk PG G tn fn inst s /\
+  (!stk PG G tn fn inst s. frame_reachable F vs C stk PG G tn fn inst s /\
     gas_cut n vs s ==> ?P. fn_static_ptr_ok P fn) /\ raw0 = w2n vs.vs_fmp /\
   (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
                dalloca_no_wrap inst s) /\
-  frame_reachable vs C (f::stk) PG G tn fn inst s /\ gas_cut n vs s /\
+  frame_reachable F vs C (f::stk) PG G tn fn inst s /\ gas_cut n vs s /\
   fmp_saved_rel C' sm fmp0 raw0 (f::stk) ts ==>
   fmp_saved_rel C' (DRESTRICT sm {key | FST key < w2n f.cf_state.vs_fmp})
     fmp0 raw0 (f::stk) ts
@@ -86,7 +86,7 @@ QED
 Theorem pop_resume_caller[local]:
   ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C C' /\
   o1_ctx_shape C /\ fmp_free_ctx C /\ ssa_form fn /\ pre_fmp_syntax_ok fn /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var s t /\
@@ -341,12 +341,12 @@ Theorem focus_fmp_cut_invoke_pop:
   ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C C' /\
   o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ fmp_free_ctx C /\
-  (!stk PG G tn fn inst s. frame_reachable vs C stk PG G tn fn inst s /\
+  (!stk PG G tn fn inst s. frame_reachable F vs C stk PG G tn fn inst s /\
     gas_cut n vs s ==> ?P. fn_static_ptr_ok P fn) /\
   raw0 = w2n vs.vs_fmp /\
   (!g i u. raw_reachable vs C g i u /\ gas_cut n vs u ==>
            dalloca_no_wrap i u) /\
-  frame_reachable vs C (f::stk) PG G tn fn rinst s /\ gas_cut n vs s /\
+  frame_reachable F vs C (f::stk) PG G tn fn rinst s /\ gas_cut n vs s /\
   active_inst fn rinst s /\ rinst.inst_opcode = RET /\
   opaque_use_ok fn /\ ptr_use_static_ok P (fn_pv P fn) rinst /\
   FDOM G SUBSET fn_pv P fn /\ taint_ok fn tn rinst s /\
@@ -397,7 +397,7 @@ Proof
   drule fmp_stage_saved_source >>
   disch_then (qspecl_then [`[]`,`f`,`stk`] (strip_assume_tac o SRULE [])) >>
   `MEM f.cf_fn C.ctx_functions` by
-    (qpat_assum `frame_reachable _ _ stk _ _ _ _ _ _`
+    (qpat_assum `frame_reachable F _ _ stk _ _ _ _ _ _`
        (mp_tac o MATCH_MP frame_reachable_raw_certificate) >> simp[]) >>
   `ssa_form f.cf_fn /\ pre_fmp_syntax_ok f.cf_fn` by
     (fs[fmp_free_ctx_def, EVERY_MEM] >> metis_tac[]) >>

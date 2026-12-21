@@ -74,7 +74,7 @@ QED
    active cache, not by equality of historical birth addresses. *)
 Theorem ptr_dalloca_source_writer_owner:
   ptr_source_ownership vs C h a tokens registry births PT TG saved /\
-  ptr_discipline lo C vs /\ EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions /\
+  ptr_discipline F lo C vs /\ EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions /\
   access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
   ~in_revert_forward a.po_fn a.po_state /\
   ptr_active_alloc_geometry (a.po_state :: MAP (\f. f.cf_state) a.po_stack) /\
@@ -156,7 +156,7 @@ Theorem ptr_dalloca_initial_writer_owner_static:
     off <= b+k /\ b+k < off+len /\ b <= off /\ off+len <= b+sz
 Proof
   strip_tac >> drule_all ptr_dalloca_initial_writer_snapshot_static >> strip_tac >>
-  `vs.vs_allocas = FEMPTY /\ ptr_discipline lo C vs /\
+  `vs.vs_allocas = FEMPTY /\ ptr_discipline F lo C vs /\
    EVERY wf_function C.ctx_functions /\
    EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions /\
    access_ok lo (EL w h).po_prov (EL w h).po_fn (EL w h).po_inst (EL w h).po_state /\
@@ -253,7 +253,7 @@ Proof
 QED
 
 Theorem ptr_dalloca_writer_instruction_facts:
-  ptr_observation_reachable vs C a /\ ptr_discipline lo C vs /\
+  ptr_observation_reachable vs C a /\ ptr_discipline F lo C vs /\
   o1_ctx_shape C /\ EVERY (fn_ptr_ok P) C.ctx_functions ==>
   fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\
   MEM a.po_inst (fn_insts a.po_fn) /\ label_positions_ok a.po_inst /\
@@ -286,7 +286,7 @@ Theorem ptr_dalloca_writer_forward_memory_static:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
   callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
@@ -360,7 +360,7 @@ Theorem ptr_dalloca_writer_forward_memory:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_run_state_ok vs /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
   callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
@@ -394,7 +394,7 @@ Theorem ptr_dalloca_writer_forward:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_run_state_ok vs /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
   callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
@@ -426,7 +426,7 @@ Theorem ptr_dalloca_writer_geometry:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_run_state_ok vs /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
   callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
@@ -462,7 +462,7 @@ Theorem ptr_dalloca_writer_offsets:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_run_state_ok vs /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
   callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
@@ -529,7 +529,7 @@ Theorem ptr_dalloca_writer_updates_memory_static:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
   callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
@@ -576,7 +576,7 @@ Theorem ptr_dalloca_writer_updates_memory:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_run_state_ok vs /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
   callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
@@ -609,7 +609,7 @@ Theorem ptr_dalloca_writer_updates:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_run_state_ok vs /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
   callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\

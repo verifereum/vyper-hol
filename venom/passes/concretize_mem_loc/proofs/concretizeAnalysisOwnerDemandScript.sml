@@ -41,7 +41,7 @@ Proof
     metis_tac[frameJointTraceTheory.joint_trace_reachable_at] >>
   `vs0.vs_allocas = FEMPTY` by gvs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
   `gas_cut ncut vs0 s` by metis_tac[layout_cut_safe_frame] >>
-  `ptr_discipline_upto lo ncut C vs0` by fs[layout_cut_safe_def] >>
+  `ptr_discipline_upto F lo ncut C vs0` by fs[layout_cut_safe_def] >>
   `ctx_has_dalloca C ==> byte < w2n vs0.vs_initial_fmp` by
     (strip_tac >> Cases_on `EL j (q0::qs)` >> gvs[] >>
      drule_all joint_config_cache_below_upto >> decide_tac) >>

@@ -35,7 +35,7 @@ Theorem intcall_entry_rest_outcome:
   body_const_cells_agree [(NONE,tops)] cx tenv es1 /\
   (!i. active_inst func i t ==> frag_reachable ctx func s0 func i t) /\
   (?H. valid_horizon cx st0 H es1.storage_trace) ==>
-  gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     (cx_tops cx) cx st0 (intcall_rest cx name mut nr ss prev rtv) (es1,t,G,tn)
     (\H res ee HG tm z. T) (\H res ee gt r. T)
 Proof
@@ -73,7 +73,7 @@ Proof
      get_instruction bb t.vs_inst_idx = SOME inst /\
      decode_invoke inst = SOME (lbl,arg_ops) /\
      eval_operands arg_ops t = SOME argv ==>
-     gas_outcome_full
+     gas_outcome_full F
        (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,MAP (op_prov G) arg_ops)
        (cx_tops cx) cx st0 (intcall_callee_src cx name mut nr ss)
        (es1,entered,FEMPTY,tn with t_var := FEMPTY)

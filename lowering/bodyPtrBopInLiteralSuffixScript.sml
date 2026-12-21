@@ -65,7 +65,7 @@ Theorem membership_scalar_path:
     OK (update_var out w s)) ==>
   ?out G' tn' t.
     dst = Var out /\
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     t = (update_var out w s with vs_inst_idx := SUC s.vs_inst_idx) /\
     eval_operand dst t = SOME w /\
     op_prov G' (Var out) = NONE /\ op_taint tn' (Var out) = {} /\
@@ -137,7 +137,7 @@ Theorem membership_scalar_uniform:
     [STRING #"%" (toString sa.cs_next_var)]) s =
     OK (update_var (STRING #"%" (toString sa.cs_next_var)) w s) ==>
   ?G' tn'.
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
            (s with vs_inst_idx := k) G' tn') /\
     op_prov G' dst = NONE /\ op_taint tn' dst = {} /\
     (tn' with t_var := tn.t_var) = tn /\
@@ -146,7 +146,7 @@ Theorem membership_scalar_uniform:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule emitted_insts_emit_op >> strip_tac >> gnvs[] >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr D 0 ctx fn PG G tn [i]` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F D 0 ctx fn PG G tn [i]` >>
   qmatch_goalsub_abbrev_tac `op_prov _ (Var out)` >>
   `step_inst_base i s = OK (update_var out w s)` by simp[Abbr `i`, Abbr `out`] >>
   `step_taint i s (update_var out w s) tn =
@@ -189,7 +189,7 @@ Theorem membership_scalar_uniform_run:
   (!op. MEM op ops ==> op_taint tn op = {} /\ op_prov G op = NONE) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ run_inst_seq (emitted_insts sa sb) s = OK t ==>
   ?G' tn'.
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
            (s with vs_inst_idx := k) G' tn') /\
     op_prov G' dst = NONE /\ op_taint tn' dst = {} /\
     (tn' with t_var := tn.t_var) = tn /\
@@ -302,7 +302,7 @@ Theorem membership_op_uniform[local]:
     EVERY (\op. op_prov G op = NONE /\ op_taint tn op = {}) ops /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ run_inst_seq (emitted_insts sa sb) s = OK t ==>
     ?G' tn'.
-      (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+      (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
              (s with vs_inst_idx := k) G' tn') /\
       op_prov G' dst = NONE /\ op_taint tn' dst = {} /\
       (tn' with t_var := tn.t_var) = tn /\
@@ -334,18 +334,18 @@ Theorem membership_uniform_trans[local]:
     EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa sm) /\
     run_inst_seq (emitted_insts sa sm) s = OK t /\
     sa.cs_next_var <= sm.cs_next_var /\
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sm)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sm)
        (s with vs_inst_idx := k) G1 tn1) /\
     (tn1 with t_var := tn.t_var) = tn /\
     (!p. not_fresh_at sa p ==> FLOOKUP G1 p = FLOOKUP G p /\
        op_taint tn1 (Var p) = op_taint tn (Var p)) /\
-    (!k. inst_seq_ptr D 0 ctx fn PG G1 tn1 (emitted_insts sm sb)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G1 tn1 (emitted_insts sm sb)
        (t with vs_inst_idx := k) G2 tn2) /\
     (tn2 with t_var := tn1.t_var) = tn1 /\
     (!p. not_fresh_at sm p ==> FLOOKUP G2 p = FLOOKUP G1 p /\
        op_taint tn2 (Var p) = op_taint tn1 (Var p)) ==>
     sb.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sb /\
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
        (s with vs_inst_idx := k) G2 tn2) /\
     (tn2 with t_var := tn.t_var) = tn /\
     (!p. not_fresh_at sa p ==> FLOOKUP G2 p = FLOOKUP G p /\
@@ -426,7 +426,7 @@ Theorem literal_eqs_uniform[local]:
     EVERY (\x. op_prov G x = NONE /\ op_taint tn x = {}) xs /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
     ?G' tn'.
-      (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+      (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
              (s with vs_inst_idx := k) G' tn') /\
       EVERY (\c. op_prov G' c = NONE /\ op_taint tn' c = {}) cs /\
       (tn' with t_var := tn.t_var) = tn /\
@@ -491,7 +491,7 @@ Theorem literal_or_uniform[local]:
     EVERY (\c. op_prov G c = NONE /\ op_taint tn c = {}) cs /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
     ?G' tn'.
-      (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+      (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
              (s with vs_inst_idx := k) G' tn') /\
       op_prov G' op = NONE /\ op_taint tn' op = {} /\
       (tn' with t_var := tn.t_var) = tn /\
@@ -545,7 +545,7 @@ Theorem literal_and_uniform[local]:
     EVERY (\c. op_prov G c = NONE /\ op_taint tn c = {}) cs /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
     ?G' tn'.
-      (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+      (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
              (s with vs_inst_idx := k) G' tn') /\
       op_prov G' op = NONE /\ op_taint tn' op = {} /\
       (tn' with t_var := tn.t_var) = tn /\
@@ -627,7 +627,7 @@ Theorem literal_in_uniform:
     EVERY (\x. op_prov G x = NONE /\ op_taint tn x = {}) xs /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
     ?G' tn'.
-      (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+      (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
              (s with vs_inst_idx := k) G' tn') /\
       op_prov G' dst = NONE /\ op_taint tn' dst = {} /\
       (tn' with t_var := tn.t_var) = tn /\
@@ -691,7 +691,7 @@ Theorem membership_neq_uniform:
   op_prov G needle = NONE /\ op_taint tn needle = {} /\
   op_prov G x = NONE /\ op_taint tn x = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?G' tn'.
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) G' tn') /\
     op_prov G' dst = NONE /\ op_taint tn' dst = {} /\
     (tn' with t_var := tn.t_var) = tn /\
@@ -700,7 +700,7 @@ Theorem membership_neq_uniform:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `?G1 tn1.
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sm)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sm)
       (s with vs_inst_idx := k) G1 tn1) /\
     op_prov G1 eq_res = NONE /\ op_taint tn1 eq_res = {} /\
     (tn1 with t_var := tn.t_var) = tn /\
@@ -715,7 +715,7 @@ Proof
      qpat_assum `emit_op EQ _ sa = _` (mp_tac o MATCH_MP emitted_insts_emit_op) >>
      simp[mk_inst_def, is_terminator_def, is_alloca_op_def]) >>
   `?G2 tn2.
-    (!k. inst_seq_ptr D 0 ctx fn PG G1 tn1 (emitted_insts sm sb)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G1 tn1 (emitted_insts sm sb)
       (s1 with vs_inst_idx := k) G2 tn2) /\
     op_prov G2 dst = NONE /\ op_taint tn2 dst = {} /\
     (tn2 with t_var := tn1.t_var) = tn1 /\
@@ -752,7 +752,7 @@ Theorem literal_notin_uniform:
     EVERY (\x. op_prov G x = NONE /\ op_taint tn x = {}) xs /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
     ?G' tn'.
-      (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+      (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
              (s with vs_inst_idx := k) G' tn') /\
       op_prov G' dst = NONE /\ op_taint tn' dst = {} /\
       (tn' with t_var := tn.t_var) = tn /\
@@ -825,10 +825,10 @@ Theorem membership_scalar_run_path:
   fn_has_code sa sb fn /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-  (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+  (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
     (s with vs_inst_idx := k) G' tn') /\
   run_inst_seq (emitted_insts sa sb) s = OK u ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+  gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
     (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts)) /\
   (u with vs_vars := s.vs_vars) = s /\
   (u with vs_inst_idx := LENGTH sb.cs_current_insts).vs_current_bb = sb.cs_current_bb
@@ -845,8 +845,8 @@ Proof
   `FILTER (\i. i.inst_opcode = GAS) (emitted_insts sa sb) = []` by
     (simp[FILTER_EQ_NIL, EVERY_MEM] >> gvs[EVERY_MEM] >>
      rpt strip_tac >> res_tac >> gvs[]) >>
-  `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn'` by
-    (qpat_x_assum `!k. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+  `inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn'` by
+    (qpat_x_assum `!k. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
       (qspec_then `s.vs_inst_idx` mp_tac) >> simp[]) >>
   drule_all run_inst_seq_gas_path_ptr >> simp[] >> strip_tac >>
   drule_all membership_scalar_run_frame >> strip_tac >> simp[] >>
@@ -863,7 +863,7 @@ Theorem literal_in_path:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?u t G' tn'.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     t = (u with vs_inst_idx := LENGTH sb.cs_current_insts) /\
     (u with vs_vars := s.vs_vars) = s /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -894,7 +894,7 @@ Theorem literal_notin_path:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?u t G' tn'.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     t = (u with vs_inst_idx := LENGTH sb.cs_current_insts) /\
     (u with vs_vars := s.vs_vars) = s /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\

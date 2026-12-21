@@ -8,9 +8,9 @@ Ancestors
 
 Theorem ld_sync_classified_read_effect:
   ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
-  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline lo C vs0 /\
+  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline F lo C vs0 /\
   mem_inv dload_headroom_ok C vs0 /\
   (MEM inst.inst_opcode [MLOAD;ILOAD] ==> ~in_revert_forward fn s) /\
   MEM inst.inst_opcode [MLOAD;ILOAD;LT;GT;EQ] /\

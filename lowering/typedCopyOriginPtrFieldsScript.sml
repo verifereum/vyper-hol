@@ -13,7 +13,7 @@ Libs
 Theorem typed_copy_origin_ptr_fields_path_from_offset:
   (!cenv ctx dty sty dtv stv v xd xs doff soff dtotal stotal
      sa s1 s2 sb dp sp lo explicit func PG s G tn dw sw.
-    typed_copy_origin_ptr_entry cenv ctx dty sty dtv stv v /\
+    typed_copy_origin_ptr_entry retaint cenv ctx dty sty dtv stv v /\
     compile_with_byte_offset (Var xd) doff sa = (dp,s1) /\
     compile_with_byte_offset (Var xs) soff s1 = (sp,s2) /\
     compile_store_memory_typed cenv dp dty sp sty s2 = ((),sb) /\
@@ -36,7 +36,7 @@ Theorem typed_copy_origin_ptr_fields_path_from_offset:
     ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
     s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
     ?t Gf tnf.
-      gas_origin_ptr_path
+      gas_origin_ptr_path retaint
         (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
             d_ret := K {} |>,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,Gf,tnf) /\
@@ -61,7 +61,7 @@ Theorem typed_copy_origin_ptr_fields_path_from_offset:
     (!i. i < LENGTH dtys ==>
       type_memory_bytes cenv (EL i dtys) = type_memory_size (EL i dtvs) /\
       type_memory_bytes cenv (EL i stys) = type_memory_size (EL i stvs) /\
-      typed_copy_origin_ptr_entry cenv ctx (EL i dtys) (EL i stys)
+      typed_copy_origin_ptr_entry retaint cenv ctx (EL i dtys) (EL i stys)
         (EL i dtvs) (EL i stvs) (EL i vs)) /\
     tuple_val_wf vs stvs /\ tuple_val_wf vs dtvs /\
     compile_typed_copy_fields cenv (Var xd) (Var xs)
@@ -85,7 +85,7 @@ Theorem typed_copy_origin_ptr_fields_path_from_offset:
     ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
     s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
     ?t Gf tnf.
-      gas_origin_ptr_path
+      gas_origin_ptr_path retaint
         (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
             d_ret := K {} |>,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,Gf,tnf) /\
@@ -158,7 +158,7 @@ Proof
   asm "offset" (drule_at (Pat `compile_store_memory_typed _ _ _ _ _ _ = _`)) >>
   disch_then (drule_at (Pat `compile_with_byte_offset (Var xd) _ _ = _`)) >>
   disch_then (drule_at (Pat `compile_with_byte_offset (Var xs) _ _ = _`)) >>
-  disch_then (drule_at (Pat `typed_copy_origin_ptr_entry _ _ _ _ _ _ _`)) >>
+  disch_then (drule_at (Pat `typed_copy_origin_ptr_entry retaint _ _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `ptr_covers _ _ xs _ _`)) >>
   disch_then (drule_at (Pat `ptr_covers _ _ xd _ _`)) >>
   disch_then (qspecl_then [`lo`, `explicit`, `func`, `PG`] mp_tac) >>
@@ -223,7 +223,7 @@ Proof
      `!i. i < LENGTH dtys ==>
        type_memory_bytes cenv (EL i dtys) = type_memory_size (EL i dtvs') /\
        type_memory_bytes cenv (EL i stys) = type_memory_size (EL i stvs') /\
-       typed_copy_origin_ptr_entry cenv ctx (EL i dtys) (EL i stys)
+       typed_copy_origin_ptr_entry retaint cenv ctx (EL i dtys) (EL i stys)
          (EL i dtvs') (EL i stvs') (EL i vs')` by
        (rpt strip_tac >>
         qpat_x_assum `!i. i < SUC (LENGTH dtys) ==> _`
@@ -297,7 +297,7 @@ Theorem typed_copy_origin_ptr_add_path:
   ?p t Gf tnf.
     op = Var p /\ lookup_var p t = SOME (n2w (w2n a + off)) /\
     not_fresh_at sb p /\ ptr_covers Gf tnf p t n /\
-    gas_origin_ptr_path
+    gas_origin_ptr_path retaint
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
           d_ret := K {} |>,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tnf) /\
@@ -366,15 +366,18 @@ Resume typed_copy_origin_ptr_add_path[path]:
     (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
         d_ret := K {} |>) lo 0 ctx func G tn i s` by suspend "ptr" >>
   `inst_mem_below_frontier i s /\ inst_dload_in_section i s` by suspend "mem" >>
-  `gas_origin_ptr_edge
+  `gas_origin_ptr_edge retaint
     (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
         d_ret := K {} |>,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK (u with vs_inst_idx := SUC s.vs_inst_idx),gf,tf)` by
     (`ctx_has_dalloca ctx ==> unitTransformDefs$dalloca_no_wrap i s` by
        simp[Abbr `i`, mk_inst_def, unitTransformDefsTheory.dalloca_no_wrap_def] >>
      simp[Abbr `gf`, Abbr `tf`] >>
-     drule_all straight_line_origin_ptr_edge >> simp[Abbr `i`, mk_inst_def,
-       is_terminator_def]) >>
+     `memSafeRun$mem_safe_step 0 ctx i s` by
+       simp[memSafeRunTheory.mem_safe_step_non_invoke] >>
+     drule_all straight_line_origin_ptr_edge_mem_safe >>
+     disch_then (mp_tac o SPEC_ALL) >> simp[Abbr `i`, mk_inst_def,
+       is_terminator_def, mode_step_taint_non_alloca]) >>
   drule (cj 2 gas_origin_ptr_path_rules) >>
   disch_then (qspec_then `[]` mp_tac) >>
   simp[] >> disch_then irule >>
@@ -437,7 +440,7 @@ Theorem typed_copy_origin_ptr_byte_offset_path:
   ?p t Gf tnf.
     op = Var p /\ lookup_var p t = SOME (n2w (w2n a + off)) /\
     not_fresh_at sb p /\ ptr_covers Gf tnf p t n /\
-    gas_origin_ptr_path
+    gas_origin_ptr_path retaint
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
           d_ret := K {} |>,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tnf) /\
@@ -465,7 +468,7 @@ QED
 Theorem typed_copy_origin_ptr_offset_path:
  !cenv ctx dty sty dtv stv v xd xs doff soff dtotal stotal
    sa s1 s2 sb dp sp lo explicit func PG s G tn dw sw.
-  typed_copy_origin_ptr_entry cenv ctx dty sty dtv stv v /\
+  typed_copy_origin_ptr_entry retaint cenv ctx dty sty dtv stv v /\
   compile_with_byte_offset (Var xd) doff sa = (dp,s1) /\
   compile_with_byte_offset (Var xs) soff s1 = (sp,s2) /\
   compile_store_memory_typed cenv dp dty sp sty s2 = ((),sb) /\
@@ -488,7 +491,7 @@ Theorem typed_copy_origin_ptr_offset_path:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tnf.
-    gas_origin_ptr_path
+    gas_origin_ptr_path retaint
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
           d_ret := K {} |>,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tnf) /\
@@ -517,7 +520,7 @@ Proof
    fn_has_code s2 sb func` by metis_tac[fragExecTheory.fn_has_code_split] >>
   qpat_assum `compile_with_byte_offset (Var xd) _ _ = _`
     (mp_then Any mp_tac typed_copy_origin_ptr_byte_offset_path) >>
-  disch_then (qspecl_then [`type_memory_size dtv`, `dtotal`, `dw`,
+  disch_then (qspecl_then [`retaint`, `type_memory_size dtv`, `dtotal`, `dw`,
     `lo`, `explicit`, `ctx`, `func`, `PG`, `s`, `G`, `tn`,
     `w2n dw + doff`, `type_memory_size dtv`] mp_tac) >>
   (impl_tac >- (simp[] >> decide_tac)) >> strip_tac >>
@@ -529,7 +532,7 @@ Proof
     (drule typed_copy_state_frame_allocas_below_fmp >> simp[]) >>
   qpat_assum `compile_with_byte_offset (Var xs) _ _ = _`
     (mp_then Any mp_tac typed_copy_origin_ptr_byte_offset_path) >>
-  disch_then (qspecl_then [`type_memory_size stv`, `stotal`, `sw`,
+  disch_then (qspecl_then [`retaint`, `type_memory_size stv`, `stotal`, `sw`,
     `lo`, `explicit`, `ctx`, `func`, `PG`, `t`, `Gf`, `tnf`,
     `w2n dw + doff`, `type_memory_size dtv`] mp_tac) >>
   (impl_tac >- (simp[] >> decide_tac)) >> strip_tac >>
@@ -585,7 +588,7 @@ Theorem typed_copy_origin_ptr_fields_path:
     (!i. i < LENGTH dtys ==>
       type_memory_bytes cenv (EL i dtys) = type_memory_size (EL i dtvs) /\
       type_memory_bytes cenv (EL i stys) = type_memory_size (EL i stvs) /\
-      typed_copy_origin_ptr_entry cenv ctx (EL i dtys) (EL i stys)
+      typed_copy_origin_ptr_entry retaint cenv ctx (EL i dtys) (EL i stys)
         (EL i dtvs) (EL i stvs) (EL i vs)) /\
     tuple_val_wf vs stvs /\ tuple_val_wf vs dtvs /\
     compile_typed_copy_fields cenv (Var xd) (Var xs)
@@ -609,7 +612,7 @@ Theorem typed_copy_origin_ptr_fields_path:
     ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
     s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
     ?t Gf tnf.
-      gas_origin_ptr_path
+      gas_origin_ptr_path retaint
         (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
             d_ret := K {} |>,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,Gf,tnf) /\
@@ -648,7 +651,7 @@ Theorem typed_copy_origin_ptr_tuple_entry_from_fields:
     (!i. i < LENGTH dtys ==>
       type_memory_bytes cenv (EL i dtys) = type_memory_size (EL i dtvs) /\
       type_memory_bytes cenv (EL i stys) = type_memory_size (EL i stvs) /\
-      typed_copy_origin_ptr_entry cenv ctx (EL i dtys) (EL i stys)
+      typed_copy_origin_ptr_entry retaint cenv ctx (EL i dtys) (EL i stys)
         (EL i dtvs) (EL i stvs) (EL i vs)) /\
     tuple_val_wf vs stvs /\ tuple_val_wf vs dtvs /\
     compile_typed_copy_fields cenv (Var xd) (Var xs)
@@ -672,7 +675,7 @@ Theorem typed_copy_origin_ptr_tuple_entry_from_fields:
     ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
     s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
     ?t Gf tnf.
-      gas_origin_ptr_path
+      gas_origin_ptr_path retaint
         (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
             d_ret := K {} |>,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,Gf,tnf) /\
@@ -710,8 +713,8 @@ Theorem typed_copy_origin_ptr_tuple_entry_from_fields:
       type_widens_to tenv cs cd /\ evaluate_type tenv cs = SOME cst /\
       evaluate_type tenv cd = SOME cdt /\ value_has_type cst cv /\
       value_has_type cdt cv /\ val_wf cst cv /\ val_wf cdt cv ==>
-      typed_copy_origin_ptr_entry cenv ctx cd cs cdt cst cv) ==>
-    typed_copy_origin_ptr_entry cenv ctx (TupleT dtys) sty dtv stv v
+      typed_copy_origin_ptr_entry retaint cenv ctx cd cs cdt cst cv) ==>
+    typed_copy_origin_ptr_entry retaint cenv ctx (TupleT dtys) sty dtv stv v
 Proof
   disch_then (mk_asm "fields") >>
   rpt gen_tac >> strip_tac >>
@@ -735,7 +738,7 @@ Proof
    (!i. i < LENGTH dtys ==>
      type_memory_bytes cenv (EL i dtys) = type_memory_size (EL i tvs') /\
      type_memory_bytes cenv (EL i stys) = type_memory_size (EL i tvs) /\
-     typed_copy_origin_ptr_entry cenv ctx (EL i dtys) (EL i stys)
+     typed_copy_origin_ptr_entry retaint cenv ctx (EL i dtys) (EL i stys)
        (EL i tvs') (EL i tvs) (EL i l))` by
     (gvs[vyperMiscTheory.OPT_MMAP_SOME_IFF, LIST_REL_EL_EQN,
          EVERY_MAP, EVERY_EL, LENGTH_MAP] >>
@@ -786,7 +789,7 @@ Theorem typed_copy_origin_ptr_struct_entry_from_fields:
     (!i. i < LENGTH dtys ==>
       type_memory_bytes cenv (EL i dtys) = type_memory_size (EL i dtvs) /\
       type_memory_bytes cenv (EL i stys) = type_memory_size (EL i stvs) /\
-      typed_copy_origin_ptr_entry cenv ctx (EL i dtys) (EL i stys)
+      typed_copy_origin_ptr_entry retaint cenv ctx (EL i dtys) (EL i stys)
         (EL i dtvs) (EL i stvs) (EL i vs)) /\
     tuple_val_wf vs stvs /\ tuple_val_wf vs dtvs /\
     compile_typed_copy_fields cenv (Var xd) (Var xs)
@@ -810,7 +813,7 @@ Theorem typed_copy_origin_ptr_struct_entry_from_fields:
     ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
     s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
     ?t Gf tnf.
-      gas_origin_ptr_path
+      gas_origin_ptr_path retaint
         (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
             d_ret := K {} |>,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,Gf,tnf) /\
@@ -847,8 +850,8 @@ Theorem typed_copy_origin_ptr_struct_entry_from_fields:
       type_widens_to tenv cs cd /\ evaluate_type tenv cs = SOME cst /\
       evaluate_type tenv cd = SOME cdt /\ value_has_type cst cv /\
       value_has_type cdt cv /\ val_wf cst cv /\ val_wf cdt cv ==>
-      typed_copy_origin_ptr_entry cenv ctx cd cs cdt cst cv) ==>
-    typed_copy_origin_ptr_entry cenv ctx (StructT name) sty dtv stv v
+      typed_copy_origin_ptr_entry retaint cenv ctx cd cs cdt cst cv) ==>
+    typed_copy_origin_ptr_entry retaint cenv ctx (StructT name) sty dtv stv v
 Proof
   disch_then (markerLib.mk_asm "runtime") >>
   rpt gen_tac >> strip_tac >>
@@ -886,7 +889,7 @@ Resume typed_copy_origin_ptr_struct_entry_from_fields[alignment]:
   `!i. i < LENGTH (MAP (FST o SND) fields) ==>
      type_memory_bytes cenv (EL i (MAP (FST o SND) fields)) =
        type_memory_size (EL i tvs) /\
-     typed_copy_origin_ptr_entry cenv ctx (EL i (MAP (FST o SND) fields))
+     typed_copy_origin_ptr_entry retaint cenv ctx (EL i (MAP (FST o SND) fields))
        (EL i (MAP (FST o SND) fields)) (EL i tvs) (EL i tvs) (EL i vs)` by
     suspend "children" >>
   `type_memory_size_fields (ZIP (MAP FST args,tvs)) = type_memory_size_list tvs` by
@@ -980,8 +983,8 @@ Theorem typed_copy_origin_ptr_tuple_entry:
       type_widens_to tenv cs cd /\ evaluate_type tenv cs = SOME cst /\
       evaluate_type tenv cd = SOME cdt /\ value_has_type cst cv /\
       value_has_type cdt cv /\ val_wf cst cv /\ val_wf cdt cv ==>
-      typed_copy_origin_ptr_entry cenv ctx cd cs cdt cst cv) ==>
-    typed_copy_origin_ptr_entry cenv ctx (TupleT dtys) sty dtv stv v
+      typed_copy_origin_ptr_entry retaint cenv ctx cd cs cdt cst cv) ==>
+    typed_copy_origin_ptr_entry retaint cenv ctx (TupleT dtys) sty dtv stv v
 Proof
   MATCH_MP_TAC typed_copy_origin_ptr_tuple_entry_from_fields >>
   ACCEPT_TAC typed_copy_origin_ptr_fields_path
@@ -1006,8 +1009,8 @@ Theorem typed_copy_origin_ptr_struct_entry:
       type_widens_to tenv cs cd /\ evaluate_type tenv cs = SOME cst /\
       evaluate_type tenv cd = SOME cdt /\ value_has_type cst cv /\
       value_has_type cdt cv /\ val_wf cst cv /\ val_wf cdt cv ==>
-      typed_copy_origin_ptr_entry cenv ctx cd cs cdt cst cv) ==>
-    typed_copy_origin_ptr_entry cenv ctx (StructT name) sty dtv stv v
+      typed_copy_origin_ptr_entry retaint cenv ctx cd cs cdt cst cv) ==>
+    typed_copy_origin_ptr_entry retaint cenv ctx (StructT name) sty dtv stv v
 Proof
   MATCH_MP_TAC typed_copy_origin_ptr_struct_entry_from_fields >>
   ACCEPT_TAC typed_copy_origin_ptr_fields_path

@@ -178,7 +178,7 @@ Theorem unsigned_normalize_uniform_checks:
   step_inst_base (mk_inst j SUB [Lit 32w;Var len] [sub]) s = OK u /\
   step_inst_base (mk_inst k MUL [Var sub;Lit 8w] [bits]) u = OK v /\
   step_inst_base (mk_inst l SHR [Var bits;Var data] [dst]) v = OK t ==>
-  !q. inst_seq_ptr D 0 ctx fn PG G tn
+  !q. inst_seq_ptr F D 0 ctx fn PG G tn
     [mk_inst j SUB [Lit 32w;Var len] [sub];
      mk_inst k MUL [Var sub;Lit 8w] [bits];
      mk_inst l SHR [Var bits;Var data] [dst]] (s with vs_inst_idx := q)
@@ -229,7 +229,7 @@ Theorem unsigned_suffix_uniform_checks:
     mk_inst j SUB [Lit 32w;Var len] [sub];
     mk_inst k MUL [Var sub;Lit 8w] [bits];
     mk_inst l SHR [Var bits;Var data] [dst]] s = OK t ==>
-  !q. inst_seq_ptr D 0 ctx fn PG G tn
+  !q. inst_seq_ptr F D 0 ctx fn PG G tn
     [mk_inst i MLOAD [Var dp] [data];
      mk_inst j SUB [Lit 32w;Var len] [sub];
      mk_inst k MUL [Var sub;Lit 8w] [bits];
@@ -279,7 +279,7 @@ Theorem unsigned_suffix_fixed_frame:
     mk_inst k MUL [Var sub;Lit 8w] [bits];
     mk_inst l SHR [Var bits;Var data] [dst]] s = OK t ==>
   ?H th.
-    (!q. inst_seq_ptr D 0 ctx fn PG G tn
+    (!q. inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst i MLOAD [Var dp] [data];
        mk_inst j SUB [Lit 32w;Var len] [sub];
        mk_inst k MUL [Var sub;Lit 8w] [bits];

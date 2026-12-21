@@ -15,11 +15,11 @@ Theorem request_cut_fmp_paired:
   clip0 = (v with vs_outcomes := TAKE (k - LENGTH v.vs_requests) v.vs_outcomes) /\
   clipT = (vt with vs_outcomes := TAKE (k - LENGTH vt.vs_requests) vt.vs_outcomes) /\
   fmp_stage_ctx rp D C CT clip0 clipT fmp eom /\ o1_ctx_shape CT /\
-  frame_reachable vt CT stkT PT gT un fnT i t /\ active_inst fnT i t /\
+  frame_reachable F vt CT stkT PT gT un fnT i t /\ active_inst fnT i t /\
   LENGTH t.vs_requests = k /\
   i.inst_opcode <> INVOKE /\ step_inst fuel CT i t = OK t' /\
   k < LENGTH t'.vs_requests ==>
-  ?stk PG G tn fn s s'. frame_reachable v C stk PG G tn fn i s /\
+  ?stk PG G tn fn s s'. frame_reachable F v C stk PG G tn fn i s /\
     active_inst fn i s /\ ~in_revert_forward fn s /\
     LENGTH s.vs_requests = k /\ s.vs_outcomes = t.vs_outcomes /\
     step_inst fuel C i s = OK s' /\ k < LENGTH s'.vs_requests /\
@@ -35,7 +35,7 @@ Proof
   `EVERY wf_function CT.ctx_functions /\ ALL_DISTINCT (fn_labels fnT)` by
     (drule scfg_frame_reachable_functions >>
      fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def, EVERY_MEM] >> metis_tac[]) >>
-  `?stkC. frame_reachable clipT CT stkC PT gT un fnT i
+  `?stkC. frame_reachable F clipT CT stkC PT gT un fnT i
       (t with vs_outcomes := [])` by
     (drule_all request_cut_clip_visit >> fs[]) >>
   `active_inst fnT i (t with vs_outcomes := [])` by simp[] >>

@@ -26,7 +26,7 @@ Theorem raw_call_tuple_length_checked:
  allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
  run_inst_seq (emitted_insts sa sb) s = OK t ==>
  ?Gf tnf.
-   (!D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf) /\
+   (!D. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf) /\
    ptr_covers Gf tnf x t (32 + ((n+31) DIV 32)*32) /\
    (!mem. mem_agree_outside tnf.t_mem t.vs_memory mem ==>
       val_in_memory (BaseTV (BytesT (Dynamic n)))

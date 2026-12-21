@@ -21,7 +21,7 @@ Theorem bytestring_calldata_full_abort:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?u HG tm. !D.
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (Abort Revert_abort u,HG,tm)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -92,8 +92,8 @@ Proof
        rpt (pop_assum kall_tac) >> simp[MEM] >> metis_tac[]) >>
   strip_tac >> qexistsl_tac [`u with vs_inst_idx := v.vs_inst_idx+5`,`G'`,`tn'`] >>
   gen_tac >>
-  qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _` (qspec_then `D` mp_tac) >>
-  qpat_assum `!D. gas_origin_ptr_path _ (v,G1,tn1) _ _` (qspec_then `D` mp_tac) >>
+  qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _` (qspec_then `D` mp_tac) >>
+  qpat_assum `!D. gas_origin_ptr_path F _ (v,G1,tn1) _ _` (qspec_then `D` mp_tac) >>
   rpt (pop_assum kall_tac) >> rpt strip_tac >>
   metis_tac[gas_origin_ptr_path_append, APPEND_NIL]
 QED

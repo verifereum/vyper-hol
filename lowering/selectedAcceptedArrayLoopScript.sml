@@ -63,7 +63,7 @@ Theorem selected_array_exit_edge[local]:
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
     (!x. abi_decoder_operand_live live (Var x) ==>
       FLOOKUP H x = FLOOKUP G x /\ FLOOKUP u.t_var x = FLOOKUP tn.t_var x) /\
-    (!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,H,u))
 Proof
   strip_tac >>
@@ -179,7 +179,7 @@ Theorem selected_array_header_to_exit:
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
     (!x. abi_decoder_operand_live live (Var x) ==>
       FLOOKUP H x = FLOOKUP G x /\ FLOOKUP u.t_var x = FLOOKUP tn.t_var x) /\
-    (!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,H,u))
 Proof
   Induct
@@ -215,7 +215,7 @@ Proof
      qexistsl_tac [`tn.t_mem`,`tt.t_mem`,`j*type_memory_size tv`,`t.vs_memory`,`s.vs_memory`] >> simp[]) >>
   `(ctx_has_dalloca ctx ==> allocas_below_fmp t /\
     t.vs_alloca_next + pending_alloca_size fn t <= w2n t.vs_initial_fmp)` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] (OK t,Gmid,tt)`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] (OK t,Gmid,tt)`
        (qspecl_then [`ARB`,`{}`] mp_tac) >>
      map_every (fn pat => qpat_assum pat mp_tac)
        [`fn_inst_ids_distinct fn`,`t.vs_fmp = s.vs_fmp`,`alloca_inv t`,
@@ -228,10 +228,10 @@ Proof
   `calldata_member_resource_frame ctx fn site limit L H_id live d span s out (scratch ++ sc)` by
     (irule calldata_member_resource_extend >>
      qexistsl_tac [`H_id`,`L`,`live`,`d`,`span`,`t`] >> simp[] >> decide_tac) >>
-  `!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG)
     (s,G,tn) [] (OK out,Gout,u)` by
     (rpt gen_tac >>
-     qpat_x_assum `!D explicit. gas_origin_ptr_path _ (_,_,_) [] (OK t,Gmid,tt)`
+     qpat_x_assum `!D explicit. gas_origin_ptr_path F _ (_,_,_) [] (OK t,Gmid,tt)`
        (mp_tac o MATCH_MP gas_origin_ptr_path_append o Q.SPECL [`D`,`explicit`]) >>
      disch_then (qspecl_then [`t`,`Gmid`,`tt`,`[]`,`OK out`,`Gout`,`u`] mp_tac) >> simp[]) >>
   `u.t_mem SUBSET tn.t_mem` by

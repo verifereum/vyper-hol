@@ -96,7 +96,7 @@ QED
 
 Theorem frame_reachable_taint_var_bounded:
   !vs0 ctx stk PG G tn fn inst s.
-  frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+  frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
   taint_var_bounded tn.t_var /\ EVERY (\f. taint_var_bounded f.cf_tvar) stk
 Proof
   ho_match_mp_tac frame_reachable_ind >> rpt strip_tac >>
@@ -105,7 +105,7 @@ Proof
 QED
 
 Theorem frame_reachable_operand_taint_bounded:
-  frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+  frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
   op_taint tn op SUBSET {k:num | k < 32}
 Proof
   strip_tac >> irule taint_var_bounded_operand >>

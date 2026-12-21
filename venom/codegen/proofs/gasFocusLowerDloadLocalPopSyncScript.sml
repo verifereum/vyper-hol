@@ -76,7 +76,7 @@ Theorem ld_focus_local_pop_sync:
     set outs SUBSET set (fn_ir_vars f.lf_fn) /\
     bind_outputs outs vals (merge_callee_state c.cf_state s) = SOME sr /\
     bind_outputs outs vals (merge_callee_state d.cf_state t) = SOME tr /\
-    frame_reachable vs C cs c.cf_params (DRESTRICT c.cf_prov K) tn1 c.cf_fn next s1 /\
+    frame_reachable F vs C cs c.cf_params (DRESTRICT c.cf_prov K) tn1 c.cf_fn next s1 /\
     active_inst c.cf_fn next s1 /\
     ld_envelope f.lf_supply c.cf_fn s1 s1.vs_inst_idx Y t1.vs_inst_idx /\
     dload_equal_environment s1 t1 /\ c.cf_state.vs_call_ctx.cc_address = s.vs_call_ctx.cc_address ==>

@@ -29,8 +29,8 @@ Ancestors abiDecoderLoopEmit[qualified,ignore_grammar] pair[qualified,ignore_gra
   fragGasOriginPtrExec abiDecoderLoop abiMalformedBulkConstructor bodyFullPathHistory abiMalformedSiteFrame
 
 Theorem finite_array_empty_edge_explicit[local]:
-  gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) st [] out ==>
-  gas_origin_ptr_edge (D,lo,explicit',ctx,func,PG) st [] out
+  gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) st [] out ==>
+  gas_origin_ptr_edge F (D,lo,explicit',ctx,func,PG) st [] out
 Proof
   PairCases_on `st` >> PairCases_on `out` >>
   simp[gas_origin_ptr_edge_def, gas_origin_edge_def] >> metis_tac[]
@@ -38,13 +38,13 @@ QED
 
 (* An empty list of marks means no events, not merely all-false marks. *)
 Theorem finite_array_empty_path_explicit:
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) st [] out ==>
-  gas_origin_ptr_path (D,lo,explicit',ctx,func,PG) st [] out
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) st [] out ==>
+  gas_origin_ptr_path F (D,lo,explicit',ctx,func,PG) st [] out
 Proof
-  qsuff_tac `!cx st marks out. gas_origin_ptr_path cx st marks out ==>
+  qsuff_tac `!cx st marks out. gas_origin_ptr_path F cx st marks out ==>
     !D lo explicit ctx func PG explicit'.
       cx = (D,lo,explicit,ctx,func,PG) /\ marks = [] ==>
-      gas_origin_ptr_path (D,lo,explicit',ctx,func,PG) st [] out`
+      gas_origin_ptr_path F (D,lo,explicit',ctx,func,PG) st [] out`
   >- metis_tac[] >>
   ho_match_mp_tac gas_origin_ptr_path_ind >> rpt conj_tac >>
   rpt strip_tac >> gvs[]
@@ -91,7 +91,7 @@ Theorem finite_array_backedge_window:
     (!i. slot <= i /\ i < slot+32 ==> i NOTIN tn'.t_mem) /\
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\
     tn'.t_imm = tn.t_imm /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')
 Proof
   strip_tac >>
@@ -113,7 +113,7 @@ Proof
   qexistsl [`G1`,`tn1`] >> simp[] >>
   rpt gen_tac >> irule finite_array_empty_path_explicit >>
   qexists_tac `{}` >>
-  qpat_assum `!D. gas_origin_ptr_path _ _ _ _`
+  qpat_assum `!D. gas_origin_ptr_path F _ _ _ _`
     (qspec_then `D` mp_tac) >> gvs[]
 QED
 
@@ -151,7 +151,7 @@ Theorem finite_array_child_backedge_at[local]:
     (!i. slot <= i /\ i < slot+32 ==> i NOTIN tn'.t_mem) /\
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\
     tn'.t_imm = tn.t_imm /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (u,G,tn) [] (OK t,G',tn')
 Proof
   strip_tac >>
@@ -220,7 +220,7 @@ Theorem finite_array_child_backedge:
     (!i. slot <= i /\ i < slot+32 ==> i NOTIN tn'.t_mem) /\
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\
     tn'.t_imm = tn.t_imm /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (u,G,tn) [] (OK t,G',tn')
 Proof
   mp_tac (Q.INST [`p` |-> `0:num`] finite_array_child_backedge_at) >> simp[]
@@ -243,7 +243,7 @@ Theorem finite_loop_read_word[local]:
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!y. y <> x ==> lookup_var y t = lookup_var y s /\
       FLOOKUP G' y = FLOOKUP G y /\ op_taint tn' (Var y) = op_taint tn (Var y)) /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')
 Proof
   strip_tac >>
@@ -252,7 +252,7 @@ Proof
   qabbrev_tac `gp = step_prov PG G ins raw` >>
   qabbrev_tac `tp = step_taint ins s raw tn` >>
   `t = raw with vs_inst_idx := SUC s.vs_inst_idx` by simp[Abbr `raw`] >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
      (s,G,tn) [] (OK t,gp,tp)` by
     (rpt gen_tac >> simp[Abbr `gp`, Abbr `tp`] >>
      irule straight_line_step_origin >>
@@ -295,7 +295,7 @@ Theorem finite_loop_test_op[local]:
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!y. y <> x ==> lookup_var y t = lookup_var y s /\
       FLOOKUP G' y = FLOOKUP G y /\ op_taint tn' (Var y) = op_taint tn (Var y)) /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')
 Proof
   strip_tac >>
@@ -310,7 +310,7 @@ Proof
      >- (gvs[] >> irule ptr_inst_ok_copy_len_binop >> simp[]) >>
      irule bop_scalar_ptr_inst_ok >> simp[] >>
      gvs[EVERY_CONJ, Abbr `raw`]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
      (s,G,tn) [] (OK t,gp,tp)` by
     (rpt gen_tac >> simp[Abbr `gp`, Abbr `tp`] >>
      irule straight_line_step_origin >> simp[] >>
@@ -357,7 +357,7 @@ Theorem finite_array_position_test_joint[local]:
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
     op_prov G' (Var (STRING #"%" (toString first))) = NONE /\
     op_taint tn' (Var (STRING #"%" (toString first))) = {} /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')
 Proof
   strip_tac >>
@@ -517,7 +517,7 @@ Proof
   `ctx_has_dalloca ctx ==> allocas_below_fmp s5` by
     (qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s4` mp_tac >>
      simp[Abbr `s5`, allocas_below_fmp_def, update_var_def]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
          (s5,G5,tn5) [] (OK t,G5,tn5)` by
     (rpt gen_tac >> qpat_assum `t = jump_to (if done <> 0w then _ else _) s5` (rewrite_tac o single) >>
      irule fragGasOriginPtrLoopTheory.jnz_origin_ptr_path >>
@@ -549,10 +549,10 @@ Proof
   map_every (fn edge =>
     qpat_assum edge (qspecl_then [`D`,`explicit`]
       (mp_then Any irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans)))
-    [`!D explicit. gas_origin_ptr_path _ (s,G,tn) [] _`,
-     `!D explicit. gas_origin_ptr_path _ (s1,G1,tn1) [] _`,
-     `!D explicit. gas_origin_ptr_path _ (s3,G3,tn3) [] _`,
-     `!D explicit. gas_origin_ptr_path _ (s4,G4,tn4) [] _`] >>
+    [`!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] _`,
+     `!D explicit. gas_origin_ptr_path F _ (s1,G1,tn1) [] _`,
+     `!D explicit. gas_origin_ptr_path F _ (s3,G3,tn3) [] _`,
+     `!D explicit. gas_origin_ptr_path F _ (s4,G4,tn4) [] _`] >>
   first_assum MATCH_ACCEPT_TAC
 QED
 
@@ -599,7 +599,7 @@ Theorem finite_array_header_from_inv[local]:
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
     op_prov G' (Var (STRING #"%" (toString first))) = NONE /\
     op_taint tn' (Var (STRING #"%" (toString first))) = {} /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK h,G',tn')
 Proof
   strip_tac >>
@@ -727,7 +727,7 @@ Theorem finite_array_exit_from_inv[local]:
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
     (!m. mem_agree_outside tn'.t_mem h.vs_memory m ==>
       val_in_memory (ArrayTV tv (Dynamic maxn)) (ArrayV (DynArrayV vs)) d m) /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK h,G',tn')
 Proof
   strip_tac >>
@@ -797,7 +797,7 @@ Theorem finite_array_setup_child_joint[local]:
     (!x. abi_decoder_operand_live st.cs_next_var (Var x) ==>
       lookup_var x b = lookup_var x s /\ FLOOKUP G' x = FLOOKUP G x /\
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK b,G',tn')
 Proof
   strip_tac >> PairCases_on `ops` >>
@@ -898,15 +898,15 @@ Proof
     (Cases_on `hi` >>
      fs[GSYM calldata_operand_live_not_fresh,op_prov_def,abiDecodePtrMemberFrameTheory.abi_decode_end_operand_def] >>
      metis_tac[]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK b,GB,tnB)` by
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK b,GB,tnB)` by
     (rpt gen_tac >> irule gas_origin_ptr_path_trans >> qexistsl_tac [`GR`,`r`,`tnR`] >> simp[]) >>
   `abi_decode_sim ctx func s b` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] _`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] _`
        (qspecl_then [`ARB:dead`,`{}`] (mp_tac o MATCH_MP gas_origin_ptr_path_exec)) >>
      simp[exit_result_def,abi_decode_sim_def] >> metis_tac[]) >>
   `alloca_history func b` by
     (irule body_full_path_alloca_history >> simp[] >>
-     qexistsl_tac [`ARB:dead`,`G`,`GB`,`PG`,`ctx`,`{}`,`lo`,`[]`,`s`,`tn`,`tnB`] >> simp[]) >>
+     qexistsl_tac [`ARB:dead`,`G`,`GB`,`PG`,`ctx`,`{}`,`lo`,`[]`,`F`,`s`,`tn`,`tnB`] >> simp[]) >>
   `ptr_covers GB tnB ip b 32 /\ lookup_var ip b = SOME (n2w slot)` by
     (qpat_assum `!x. not_fresh_at st x ==> _` (qspec_then `ip` mp_tac) >>
      simp_tac bool_ss [] >>
@@ -983,7 +983,7 @@ val C = ``\ce env sf ty tv.
    d (type_memory_bytes ce ty) s u /\
  u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
  u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
- (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+ (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
    (s,G,tn) [] (OK u,G',tn')) /\
  ptr_covers G' tn' output u (type_memory_bytes ce ty) /\
  abi_decode_ptr_window G' tn' u source (n2w (B+p)) (L-p) /\
@@ -1029,7 +1029,7 @@ Theorem finite_array_decode_child_joint[local]:
        ~abi_malformed_site_range (abi_malformed_scratch_sites child child_end func) b u a 1 ==>
        (a IN tn'.t_mem <=> a IN tn.t_mem)) /\
     alloca_history func u /\ allocas_from lo u /\ lo <= u.vs_alloca_next /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (b,G,tn) [] (OK u,G',tn')
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (b,G,tn) [] (OK u,G',tn')
 Proof
   CONV_TAC (LAND_CONV (DEPTH_CONV BETA_CONV)) >>
   strip_tac >>
@@ -1119,7 +1119,7 @@ Theorem abi_valid_allocated_finite_loop_joint:
        d (type_memory_bytes ce ty) s u /\
      u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
      u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+     (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK u,G',tn')) /\
      ptr_covers G' tn' output u (type_memory_bytes ce ty) /\
      abi_decode_ptr_window G' tn' u source (n2w (B+p)) (L-p) /\
@@ -1184,7 +1184,7 @@ Theorem abi_valid_allocated_finite_loop_joint:
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
     (!m. mem_agree_outside tn'.t_mem h.vs_memory m ==>
       val_in_memory (ArrayTV tv (Dynamic maxn)) (ArrayV (DynArrayV vs)) d m) /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK h,G',tn')
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -1845,17 +1845,17 @@ Resume abi_valid_allocated_finite_loop_joint[iterate]:
   disch_then (qspecl_then [`t`,`Gstep`,`tnT`] mp_tac) >>
   ntac 13 (impl_tac >- first_assum ACCEPT_TAC) >>
   disch_then (qx_choose_then `h` (qx_choose_then `GH` (qx_choose_then `tnH` strip_assume_tac))) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK h,GH,tnH)` by
     (map_every qx_gen_tac [`D`,`explicit`] >>
      map_every (fn p =>
        irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
        qpat_assum p (qspecl_then [`D`,`explicit`] (irule_at Any)))
-       [`!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK a0,G0,tn0)`,
-        `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (a0,G0,tn0) [] (OK b,GB,tnB)`,
-        `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (b,GB,tnB) [] (OK u,GU,tnU)`,
-        `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,GU,tnU) [] (OK t,Gstep,tnT)`] >>
-     qpat_assum `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t,Gstep,tnT) [] (OK h,GH,tnH)`
+       [`!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK a0,G0,tn0)`,
+        `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (a0,G0,tn0) [] (OK b,GB,tnB)`,
+        `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (b,GB,tnB) [] (OK u,GU,tnU)`,
+        `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,GU,tnU) [] (OK t,Gstep,tnT)`] >>
+     qpat_assum `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (t,Gstep,tnT) [] (OK h,GH,tnH)`
        (qspecl_then [`D`,`explicit`] ACCEPT_TAC)) >>
   qexistsl_tac [`h`,`GH`,`tnH`] >>
   `t.vs_accounts = u.vs_accounts /\ t.vs_transient = u.vs_transient /\
@@ -1875,7 +1875,7 @@ Resume abi_valid_allocated_finite_loop_joint[iterate]:
     if boolSyntax.is_eq tm then asm_simp_tac bool_ss [] >> NO_TAC else NO_TAC)) >>
   all_tac >-
     (`t.vs_alloca_next <= h.vs_alloca_next` by
-       (qpat_assum `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t,Gstep,tnT) [] (OK h,GH,tnH)`
+       (qpat_assum `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (t,Gstep,tnT) [] (OK h,GH,tnH)`
           (mp_tac o SPEC_ALL) >>
         disch_then (mp_tac o CONJUNCT2 o MATCH_MP gas_origin_ptr_path_projections) >>
         disch_then (mp_tac o MATCH_MP fragGasPathPtrTheory.gas_path_ptr_erase) >>

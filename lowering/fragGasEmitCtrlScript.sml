@@ -26,7 +26,7 @@ Theorem emit_jmp_origin_ptr:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\ ~s.vs_halted ==>
-  gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
+  gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG)
     (s, G, tn) [] (OK (jump_to lbl s), G, tn)
 Proof
   strip_tac >> drule emit_inst_extends >> strip_tac >>
@@ -34,7 +34,7 @@ Proof
   `get_instruction bb (LENGTH sa.cs_current_insts) =
     SOME (mk_inst sa.cs_next_id JMP [Label lbl] [])` by
     (first_x_assum (qspec_then `0` mp_tac) >> simp[]) >>
-  `ptr_safe_step D lo 0 ctx func PG G tn
+  `ptr_safe_step retaint D lo 0 ctx func PG G tn
      (mk_inst sa.cs_next_id JMP [Label lbl] []) s` by
     (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
           mk_inst_def, source_memory_write_ranges_def,
@@ -52,7 +52,7 @@ Proof
          inst_dload_in_section_def, source_memory_read_ranges_def,
          source_memory_write_ranges_def, is_terminator_def] >>
   `~(jump_to lbl s).vs_halted` by simp[jump_to_def] >>
-  `gas_origin_ptr_edge (D, lo, explicit, ctx, func, PG)
+  `gas_origin_ptr_edge retaint (D, lo, explicit, ctx, func, PG)
      (s, G, tn) [] (OK (jump_to lbl s), G, tn)` by ctrl_edge_tac >>
   metis_tac[gas_origin_ptr_path_rules, APPEND]
 QED
@@ -63,7 +63,7 @@ Theorem emit_jnz_origin_ptr:
   eval_operand op s = SOME (if b then 1w else 0w) /\ op_taint tn op = {} /\
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\ ~s.vs_halted ==>
-  gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
+  gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG)
     (s, G, tn) [] (OK (jump_to (if b then lt else lf) s), G, tn)
 Proof
   strip_tac >> drule emit_inst_extends >> strip_tac >>
@@ -78,7 +78,7 @@ Proof
      drule step_jnz_behavior >>
      disch_then (qspecl_then [`lt`, `lf`, `sa.cs_next_id`] mp_tac) >>
      simp[mk_inst_def] >> Cases_on `b` >> simp[]) >>
-  `ptr_safe_step D lo 0 ctx func PG G tn
+  `ptr_safe_step retaint D lo 0 ctx func PG G tn
      (mk_inst sa.cs_next_id JNZ [op; Label lt; Label lf] []) s` by
     (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
           source_memory_write_ranges_def, source_memory_read_ranges_def,
@@ -95,7 +95,7 @@ Proof
          inst_dload_in_section_def, source_memory_read_ranges_def,
          source_memory_write_ranges_def, is_terminator_def] >>
   `~(jump_to (if b then lt else lf) s).vs_halted` by simp[jump_to_def] >>
-  `gas_origin_ptr_edge (D, lo, explicit, ctx, func, PG)
+  `gas_origin_ptr_edge retaint (D, lo, explicit, ctx, func, PG)
      (s, G, tn) [] (OK (jump_to (if b then lt else lf) s), G, tn)` by
     ctrl_edge_tac >>
   metis_tac[gas_origin_ptr_path_rules, APPEND]
@@ -127,7 +127,7 @@ Theorem emit_abort_origin_ptr:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\ ~s.vs_halted /\
   step_inst_base (mk_inst sa.cs_next_id opc ops []) s = Abort a t ==>
-  gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
+  gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG)
     (s, G, tn) [] (Abort a t, G, tn)
 Proof
   strip_tac >> drule emit_inst_extends >> strip_tac >>
@@ -140,7 +140,7 @@ Proof
   qabbrev_tac `i = mk_inst sa.cs_next_id opc ops []` >>
   `i.inst_opcode <> INVOKE /\ i.inst_opcode <> GAS` by
     gvs[Abbr `i`, mk_inst_def] >>
-  `ptr_safe_step D lo 0 ctx func PG G tn i s` by
+  `ptr_safe_step F D lo 0 ctx func PG G tn i s` by
     simp[ptr_safe_step_def] >>
   `!fuel. step_inst fuel ctx i s = Abort a t` by
     simp[step_inst_non_invoke] >>
@@ -222,11 +222,11 @@ Theorem exit_inst_origin_ptr:
   ptr_inst_ok D lo 0 ctx func G tn i s /\ mem_safe_step 0 ctx i s /\
   gas_events_step 0 ctx func.fn_name i s = [] /\
   gas_count_step 0 ctx i s = 0 ==>
-  gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
+  gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG)
     (s, G, tn) [] (r, G, tn)
 Proof
   strip_tac >>
-  `ptr_safe_step D lo 0 ctx func PG G tn i s` by simp[ptr_safe_step_def] >>
+  `ptr_safe_step F D lo 0 ctx func PG G tn i s` by simp[ptr_safe_step_def] >>
   irule (cj 3 gas_origin_ptr_path_rules) >> simp[] >>
   simp[gas_origin_ptr_edge_def, gas_origin_edge_def, gas_path_ptr_edge_def] >>
   conj_tac >> qexists_tac `0` >> simp[] >> metis_tac[]

@@ -6,7 +6,7 @@ Ancestors
   stmtSimAugAssign vyperStorageTrace vyperState vyperInterpreter
 
 Theorem augassign_target_bind_full:
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0
     (eval_target_place cx target) (es, s, G, tn)
     Q1 (\H res ee gt r. ?exc. res = INR exc /\ R H (INR exc) ee gt r) /\
   (!marks res mid G1 tn1 t.
@@ -17,7 +17,7 @@ Theorem augassign_target_bind_full:
      (!H. valid_horizon cx st0 H mid.storage_trace ==>
           Q1 H res mid G1 tn1 t) ==>
      (?p. res = INL p /\
-       gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0
+       gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0
          (bind (read_place cx p) (\cur.
            bind (place_type_value cx p) (\ptv.
              bind (bind (eval_expr cx e) (read_result cx)) (\rhs.
@@ -28,7 +28,7 @@ Theorem augassign_target_bind_full:
      (?exc. res = INR exc /\
        !H. valid_horizon cx st0 H mid.storage_trace ==>
            Q H (INR exc) mid G1 tn1 t)) ==>
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0
     (bind (eval_target_place cx target) (\p.
       bind (read_place cx p) (\cur.
         bind (place_type_value cx p) (\ptv.
@@ -57,7 +57,7 @@ Proof
 QED
 
 Theorem augassign_rhs_bind_full:
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0
     (bind (eval_expr cx e) (read_result cx)) (es, s, G, tn)
     Q1 (\H res ee gt r. ?exc. res = INR exc /\ R H (INR exc) ee gt r) /\
   (!marks res mid G1 tn1 t.
@@ -68,7 +68,7 @@ Theorem augassign_rhs_bind_full:
      (!H. valid_horizon cx st0 H mid.storage_trace ==>
           Q1 H res mid G1 tn1 t) ==>
      (?rhs. res = INL rhs /\
-       gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0
+       gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0
          (bind (lift_sum (evaluate_binop
            (case type_to_int_bound ty of SOME u => u | NONE => Unsigned 0)
            ptv bop cur rhs)) (write_place cx p))
@@ -76,7 +76,7 @@ Theorem augassign_rhs_bind_full:
      (?exc. res = INR exc /\
        !H. valid_horizon cx st0 H mid.storage_trace ==>
            Q H (INR exc) mid G1 tn1 t)) ==>
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0
     (bind (bind (eval_expr cx e) (read_result cx)) (\rhs.
       bind (lift_sum (evaluate_binop
         (case type_to_int_bound ty of SOME u => u | NONE => Unsigned 0)

@@ -39,7 +39,7 @@ Theorem raw_log_dynamic_tail_full:
   ((?H. valid_horizon cx st0 H ee.storage_trace) ==>
     ctor_immutable_kept lo (expr_accesses cenv.ce_modules data) cenv cx s0 tn0 s tn) ==>
   ?u G2 tn2. !H. valid_horizon cx st0 H ee.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G2,tn2) /\
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G2,tn2) /\
     (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G2 u) /\
     expr_post H ctx func cenv cx (Call ann RawLog es_call dflt) es sa sb s0
       (ee with logs := ee.logs ++ [encode_raw_event_values cx.txn.target vals bs])
@@ -63,7 +63,7 @@ Proof
       (qx_choose_then `G1` (qx_choose_then `tn1` assume_tac))))) >>
   qexistsl [`u`, `G1`, `tn1`] >>
   qx_gen_tac `H` >> strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ _ _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ _ _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `H` mp_tac) >> (impl_tac >- simp[]) >> strip_tac >>
   qpat_assum `!H. valid_horizon _ _ _ _ ==> expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (qspec_then `H` mp_tac) >> (impl_tac >- simp[]) >> strip_tac >>

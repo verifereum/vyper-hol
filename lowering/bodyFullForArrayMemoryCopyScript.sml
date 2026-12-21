@@ -508,7 +508,7 @@ Theorem for_nonslot_array_memory_copy_reached:
   sCopy.vs_inst_idx = LENGTH saCopy.cs_current_insts ==>
   ?v t Gf tnf.
     EL k vs = Value v /\ value_has_type dtv v /\ val_wf dtv v /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (sCopy,GCopy,tnCopy) [] (OK t,Gf,tnf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (sCopy,GCopy,tnCopy) [] (OK t,Gf,tnf)) /\
     ~t.vs_halted /\ t.vs_current_bb = sbCopy.cs_current_bb /\
     t.vs_inst_idx = LENGTH sbCopy.cs_current_insts /\
     val_in_memory dtv v (w2n dw) t.vs_memory /\

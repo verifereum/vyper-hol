@@ -20,7 +20,7 @@ Theorem copy_counted_loop_framed:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   slot_copy_runtime_frame cs d i r s ==>
   ?Gf tnf t.
-    gas_path_ptr D lo ctx fn PG G tn s 0 Gf tnf (OK t) /\
+    gas_path_ptr F D lo ctx fn PG G tn s 0 Gf tnf (OK t) /\
     t.vs_current_bb = slot_copy_exit cs /\ t.vs_inst_idx = 0 /\
     slot_copy_inv cs load original p d n regions n t /\
     slot_copy_ghost_inv cs load p d root n G0 tn0 n Gf tnf t /\
@@ -82,7 +82,7 @@ Theorem copy_counted_entry_loop_framed:
   bodybb.bb_instructions = slot_copy_body_insts cs src (Var root) load /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf t.
-    gas_path_ptr D lo ctx fn PG G0 tn0 s 0 Gf tnf (OK t) /\
+    gas_path_ptr F D lo ctx fn PG G0 tn0 s 0 Gf tnf (OK t) /\
     t.vs_current_bb = slot_copy_exit cs /\ t.vs_inst_idx = 0 /\
     slot_copy_inv cs load s p d n regions n t /\
     slot_copy_ghost_inv cs load p d root n G0 tn0 n Gf tnf t /\

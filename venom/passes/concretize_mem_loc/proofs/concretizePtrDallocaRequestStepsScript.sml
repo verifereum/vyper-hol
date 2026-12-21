@@ -52,7 +52,7 @@ Proof
 QED
 
 Theorem ptr_dalloca_request_step:
-  frame_reachable vs CS stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs CS stk PG G tn fn inst s /\ active_inst fn inst s /\
   ptr_history_content tn s t /\
   un.t_stor SUBSET tn.t_stor /\ un.t_trans SUBSET tn.t_trans /\
   inst.inst_outputs = [out] /\ inst.inst_opcode = it.inst_opcode /\

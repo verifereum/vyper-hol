@@ -179,7 +179,7 @@ Proof
 QED
 
 Theorem dload_actual_affine_next:
-  frame_reachable vs C cs PG G tn f i s /\
+  frame_reachable F vs C cs PG G tn f i s /\
   dload_control_match q f g s t i [i] 0 /\
   (i.inst_opcode = ADD \/ i.inst_opcode = SUB) /\
   fn_ptr_ok P f /\ FDOM G SUBSET fn_pv P f /\
@@ -193,7 +193,7 @@ Theorem dload_actual_affine_next:
   active_inst g j (t1 with vs_inst_idx := SUC t.vs_inst_idx) ==>
   ?s1 i' emitted'.
     step_inst fuel C i s = OK s1 /\
-    frame_reachable vs C cs PG (step_prov PG G i s1) (step_taint i s s1 tn)
+    frame_reachable F vs C cs PG (step_prov PG G i s1) (step_taint i s s1 tn)
       f i' (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
     dload_control_match q f g
       (s1 with vs_inst_idx := SUC s.vs_inst_idx)

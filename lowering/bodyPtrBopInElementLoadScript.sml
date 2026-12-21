@@ -26,7 +26,7 @@ Theorem dynamic_word_element_mload_path_clean:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts st st') (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?G' tn'.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
       (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts st st'))) /\
     op_prov G' out = NONE /\ op_taint tn' out = {} /\
     (tn' with t_var := tn.t_var) = tn /\
@@ -116,7 +116,7 @@ Theorem membership_address_binop_path:
   eval_operand left s = SOME a /\ eval_operand right s = SOME b /\
   op_taint tn left = {} /\ op_taint tn right = {} ==>
   ?G'.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G'
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G'
       (tn with t_var := tn.t_var |+ (out,{}))
       (OK (update_var out (f a b) s with vs_inst_idx := SUC s.vs_inst_idx)) /\
     G' = step_prov PG G (mk_inst id opc [left;right] [out])
@@ -135,7 +135,7 @@ Proof
   `~is_terminator (mk_inst id opc [left;right] [out]).inst_opcode /\
     (mk_inst id opc [left;right] [out]).inst_opcode <> INVOKE` by
     (gvs[mk_inst_def, is_terminator_def]) >>
-  drule_all straight_line_ptr_edge >>
+  drule_all (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) >>
   disch_then (qspec_then `PG` mp_tac) >> strip_tac >>
   `step_taint (mk_inst id opc [left;right] [out]) s
     (update_var out (f a b) s) tn = tn with t_var := tn.t_var |+ (out,{})` by
@@ -197,7 +197,7 @@ Theorem membership_address_binop_framed_path:
   out <> "%" ++ toString (sa.cs_next_var+1) /\
   out <> "%" ++ toString sa.cs_next_var ==>
   ?G' tn' t.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     membership_loop_frame sa G0 tn0 s0 G' tn' t /\
     membership_loop_registers sa i r G' tn' t /\
     t = (update_var out (f a b) s with vs_inst_idx := SUC s.vs_inst_idx) /\
@@ -243,7 +243,7 @@ Theorem membership_product_path:
   s.vs_current_bb = fresh_label_output "in_body" (sa.cs_next_label+2) /\
   s.vs_inst_idx = 0 /\ dst = "%" ++ toString (sa.cs_next_var+3) ==>
   ?G' tn' t.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     membership_loop_frame sa G0 tn0 s0 G' tn' t /\
     membership_loop_registers sa i r G' tn' t /\
     t = (update_var dst (n2w (stride*i)) s with vs_inst_idx := 1) /\
@@ -311,7 +311,7 @@ Theorem membership_runtime_offset_path:
   delta = (if 0 < skip then 1 else 0) /\
   dst = "%" ++ toString (sa.cs_next_var+3+delta) ==>
   ?G' tn' t.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     membership_loop_frame sa G0 tn0 s0 G' tn' t /\
     membership_loop_registers sa i r G' tn' t /\
     t.vs_current_bb = s.vs_current_bb /\ t.vs_inst_idx = 1+delta /\
@@ -354,7 +354,7 @@ Theorem membership_runtime_address_path:
   op_taint tn (Var off) = {} /\ eval_operand arr s = SOME bw /\
   op_taint tn arr = {} ==>
   ?G' tn' t.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     membership_loop_frame sa G0 tn0 s0 G' tn' t /\
     membership_loop_registers sa i r G' tn' t /\
     t = (update_var dst (bw+offset) s with vs_inst_idx := 2+delta) /\
@@ -397,7 +397,7 @@ Theorem membership_runtime_address_prefix:
   delta = (if 0 < skip then 1 else 0) /\
   dst = "%" ++ toString (sa.cs_next_var+4+delta) ==>
   ?G' tn' t.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     membership_loop_frame sa G0 tn0 s0 G' tn' t /\
     membership_loop_registers sa i r G' tn' t /\
     t.vs_current_bb = s.vs_current_bb /\ t.vs_inst_idx = 2+delta /\
@@ -433,11 +433,11 @@ Proof
   qexistsl_tac [`G3`, `tn3`, `t`] >>
   simp[Abbr `t`, update_var_def, lookup_var_def, FLOOKUP_UPDATE] >>
   fs[update_var_def] >>
-  qpat_x_assum `gas_path_ptr _ _ _ _ _ G tn s _ G1 tn1 _` mp_tac >>
-  qpat_x_assum `gas_path_ptr _ _ _ _ _ G1 tn1 p _ G2 tn2 _` mp_tac >>
-  qpat_x_assum `gas_path_ptr _ _ _ _ _ G2 tn2 q _ G3 tn3 _` mp_tac >>
+  qpat_x_assum `gas_path_ptr F _ _ _ _ _ G tn s _ G1 tn1 _` mp_tac >>
+  qpat_x_assum `gas_path_ptr F _ _ _ _ _ G1 tn1 p _ G2 tn2 _` mp_tac >>
+  qpat_x_assum `gas_path_ptr F _ _ _ _ _ G2 tn2 q _ G3 tn3 _` mp_tac >>
   rpt (pop_assum kall_tac) >> rpt strip_tac >>
-  qpat_x_assum `gas_path_ptr _ _ _ _ _ G tn s _ G1 tn1 _`
+  qpat_x_assum `gas_path_ptr F _ _ _ _ _ G tn s _ G1 tn1 _`
     (mp_then Any mp_tac gas_path_ptr_then) >>
   disch_then drule >> simp[] >>
   disch_then (mp_then Any mp_tac gas_path_ptr_then) >>
@@ -451,7 +451,7 @@ Theorem membership_positioned_mload_path:
   lookup_var src s = SOME w /\ ptr_covers G tn src s 32 /\
   mem_word_taint tn.t_mem (w2n w) = {} ==>
   ?G'.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G'
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G'
       (tn with t_var := tn.t_var |+ (out,{}))
       (OK (update_var out (mload (w2n w) s) s with vs_inst_idx := SUC s.vs_inst_idx)) /\
     FLOOKUP G' out = NONE /\
@@ -468,7 +468,7 @@ Proof
   `~is_terminator (mk_inst id MLOAD [Var src] [out]).inst_opcode /\
    (mk_inst id MLOAD [Var src] [out]).inst_opcode <> INVOKE` by
     simp[mk_inst_def, is_terminator_def] >>
-  drule_all straight_line_ptr_edge >>
+  drule_all (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) >>
   disch_then (qspec_then `PG` mp_tac) >> strip_tac >>
   `step_taint (mk_inst id MLOAD [Var src] [out]) s
      (update_var out (mload (w2n w) s) s) tn =
@@ -518,7 +518,7 @@ Theorem membership_memory_load_path:
   lookup_var src s = SOME w /\ ptr_covers G tn src s 32 /\
   mem_word_taint tn.t_mem (w2n w) = {} ==>
   ?G' tn' t.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     membership_loop_frame sa G0 tn0 s0 G' tn' t /\
     membership_loop_registers sa i r G' tn' t /\
     t = (update_var dst (mload (w2n w) s) s with vs_inst_idx := 3+delta) /\
@@ -611,7 +611,7 @@ Theorem membership_memory_array_element_prefix:
   delta = (if 0 < prefix then 1 else 0) /\
   dst = "%" ++ toString (sa.cs_next_var+5+delta) ==>
   ?G' tn' t.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     membership_loop_frame sa G0 tn0 s0 G' tn' t /\
     membership_loop_registers sa i r G' tn' t /\
     t.vs_current_bb = s.vs_current_bb /\ t.vs_inst_idx = 3+delta /\
@@ -641,7 +641,7 @@ Proof
   qmatch_asmsub_abbrev_tac `membership_loop_frame sa G0 tn0 s0 G2 tn2 t` >>
   qexistsl_tac [`G2`, `tn2`, `t`] >>
   simp[Abbr `t`, update_var_def, lookup_var_def, FLOOKUP_UPDATE] >>
-  qpat_x_assum `gas_path_ptr _ _ _ _ _ G tn s _ G1 tn1 _`
+  qpat_x_assum `gas_path_ptr F _ _ _ _ _ G tn s _ G1 tn1 _`
     (mp_then Any mp_tac gas_path_ptr_then) >>
   disch_then drule >> simp[update_var_def]
 QED
@@ -672,7 +672,7 @@ Theorem membership_memory_array_element_prefix_source:
   delta = (if 0 < prefix then 1 else 0) /\
   dst = "%" ++ toString (sa.cs_next_var+5+delta) ==>
   ?G' tn' t.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     membership_loop_frame sa Gh tnh sh G' tn' t /\
     membership_loop_registers sa i r G' tn' t /\
     t.vs_current_bb = s.vs_current_bb /\ t.vs_inst_idx = 3+delta /\
@@ -714,7 +714,7 @@ Proof
   qmatch_asmsub_abbrev_tac `membership_loop_frame sa Gh tnh sh G2 tn2 t` >>
   qexistsl_tac [`G2`, `tn2`, `t`] >>
   simp[Abbr `t`, update_var_def, lookup_var_def, FLOOKUP_UPDATE] >>
-  qpat_x_assum `gas_path_ptr _ _ _ _ _ G tn s _ G1 tn1 _`
+  qpat_x_assum `gas_path_ptr F _ _ _ _ _ G tn s _ G1 tn1 _`
     (mp_then Any mp_tac gas_path_ptr_then) >>
   disch_then drule >> simp[update_var_def]
 QED

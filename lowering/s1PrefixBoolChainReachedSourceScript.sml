@@ -70,7 +70,7 @@ Proof
     (mp_then Any assume_tac stmt_state_rel_allocas_below_fmp) >>
   `lookup_block t.vs_current_bb func.fn_blocks = SOME bb /\
    get_instruction bb t.vs_inst_idx = SOME inst` by simp[Abbr `inst`] >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t,G,tn) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (t,G,tn) []
      (OK (post with vs_inst_idx := SUC t.vs_inst_idx),
       step_prov PG G inst post,step_taint inst t post tn)` by
     (irule raw_call_step_origin_full >> simp[] >>
@@ -124,10 +124,10 @@ Theorem bool_chain_reached_native_source_prefix:
   EVERY (\ob. !r o'. ob = StorageOutcome r o' ==> computed_precompile r) later /\
   (?H leaf leaf_pg leaf_g leaf_tn stop.
      (storage_trace_domain cx st0 ee.storage_trace ==> valid_horizon cx st0 H ee.storage_trace) /\
-     gas_origin_ptr_focus (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     gas_origin_ptr_focus F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (u,J,tm) marks (leaf,leaf_pg,leaf_g,leaf_tn,stop)) /\
   (!H. valid_horizon cx st0 H cut.storage_trace ==>
-     gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (u,J,tm) marks (OK t,G,tn) /\
      stmt_state_rel H ctx func cenv cx cut t /\
      stmt_state_rel H ctx func cenv cx (SND (adopt_call_outcome rq oc consumed)) post /\

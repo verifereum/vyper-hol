@@ -39,14 +39,14 @@ Proof
    fmp_free_ctx C' /\ fixed_region_reserved lo C' /\
    (?P. EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
           C'.ctx_functions)` by suspend "static" >>
-  `taint_within_upto D n C' vs` by
+  `taint_within_upto F D n C' vs` by
     (irule scfg_context_trace_taint_within_upto >> simp[] >>
      qexists_tac `C` >> fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
      metis_tac[]) >>
   `C'.ctx_global_reserved = C.ctx_global_reserved` by simp[] >>
   qpat_x_assum `C' = _` kall_tac >>
   `reserved_intervals_wf C.ctx_global_reserved /\
-   ptr_discipline_upto lo n C vs` by
+   ptr_discipline_upto F lo n C vs` by
     fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
   `lo <= vs.vs_alloca_next` by fs[ptr_discipline_upto_def] >>
   simp[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def] >>

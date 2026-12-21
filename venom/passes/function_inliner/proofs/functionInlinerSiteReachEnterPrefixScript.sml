@@ -38,7 +38,7 @@ Proof
     metis_tac[inliner_site_callee_entry_label] >>
   `lookup_function site.site_callee.fn_name C.ctx_functions = SOME site.site_callee` by
     metis_tac[inliner_reachable_fn_lookup_self] >>
-  `frame_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint s.rc_fn s.rc_inst s.rc_state` by
+  `frame_reachable F vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint s.rc_fn s.rc_inst s.rc_state` by
     fs[inl_reach_guarded_def, guarded_frame_reachable_plain] >>
   drule_all inl_reach_nonphi_source >> strip_tac >>
   `EVERY (\op. ~is_label_operand op) args` by fs[label_positions_ok_def] >>

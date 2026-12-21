@@ -310,7 +310,7 @@ Proof
   impl_tac >- (simp[] >>
     Cases_on `ctx_has_dalloca C`
     >- (disj1_tac >>
-        `ptr_discipline_upto lo ncut C vs0` by fs[layout_cut_safe_def] >>
+        `ptr_discipline_upto F lo ncut C vs0` by fs[layout_cut_safe_def] >>
         mp_tac (Q.INST [`ctx` |-> `C`, `inst` |-> `i`]
           frameAllocationOwnershipTheory.frame_reachable_caches_below_upto) >> simp[]) >>
     gvs[frameResolvedTraceTheory.resolved_complete_def]) >>

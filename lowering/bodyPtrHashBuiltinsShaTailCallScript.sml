@@ -33,7 +33,7 @@ Theorem hash_sha256_call_load_check:
     t.vs_allocas = s.vs_allocas /\
     t.vs_fmp = s.vs_fmp /\ LENGTH t.vs_returndata = 32 /\
     lookup_var success t = SOME 1w /\ eval_operand (Var q) t = SOME r ==>
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst ic STATICCALL [gas;Lit 2w;Var p;len;Var q;Lit 32w] [success];
        mk_inst ia ASSERT [Var success] []; mk_inst im MLOAD [Var q] [out]] s
       (DRESTRICT (DRESTRICT G (COMPL {success})) (COMPL {out}))
@@ -71,7 +71,7 @@ Proof
     simp[range_bytes_def] >>
   `tn1 with t_var := tn.t_var |+ (success,{}) |+ (out,{}) =
    tn1 with t_var := tn1.t_var |+ (out,{})` by simp[] >>
-  `inst_seq_ptr D 0 ctx fn PG G1 tn1
+  `inst_seq_ptr F D 0 ctx fn PG G1 tn1
      [mk_inst ia ASSERT [Var success] []; mk_inst im MLOAD [Var q] [out]] u
      (DRESTRICT G1 (COMPL {out})) (tn1 with t_var := tn1.t_var |+ (out,{}))` by
     (irule hash_sha256_load_pair >>
@@ -97,7 +97,7 @@ Theorem hash_sha256_call_abort_check:
       [gas;Lit 2w;Var p;len;Var q;Lit 32w] [success]) s = OK t /\
     t.vs_allocas = s.vs_allocas /\
     t.vs_fmp = s.vs_fmp /\ lookup_var success t = SOME 0w ==>
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst ic STATICCALL [gas;Lit 2w;Var p;len;Var q;Lit 32w] [success];
        mk_inst ia ASSERT [Var success] []; mk_inst im MLOAD [Var q] [out]] s
       (DRESTRICT G (COMPL {success}))
@@ -118,7 +118,7 @@ Proof
   `ctx_has_dalloca ctx ==> allocas_below_fmp t` by
     (`call.inst_opcode = STATICCALL` by simp[Abbr `call`, mk_inst_def] >>
      drule_all sha256_staticcall_allocas_below_fmp >> simp[]) >>
-  `inst_seq_ptr D 0 ctx fn PG (DRESTRICT G (COMPL {success})) tn1
+  `inst_seq_ptr F D 0 ctx fn PG (DRESTRICT G (COMPL {success})) tn1
      [mk_inst ia ASSERT [Var success] []; mk_inst im MLOAD [Var q] [out]]
      (t with vs_inst_idx := SUC s.vs_inst_idx)
      (DRESTRICT G (COMPL {success})) tn1` by

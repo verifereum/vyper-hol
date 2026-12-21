@@ -9,7 +9,7 @@ Ancestors
 
 Theorem frame_raw_fmp_floor:
   EVERY (\g. ALL_DISTINCT (fn_labels g)) ctx.ctx_functions /\
-  mem_inv raw_mem_ok ctx vs0 /\ frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+  mem_inv raw_mem_ok ctx vs0 /\ frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
   w2n vs0.vs_initial_fmp <= w2n s.vs_fmp
 Proof
   strip_tac >>
@@ -20,9 +20,9 @@ QED
 
 Theorem frame_unique_dalloca_prov_floor_upto:
   !vs0 ctx stk PG G tn fn inst s.
-  frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+  frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
   (!stk PG G tn fn inst s.
-    frame_reachable vs0 ctx stk PG G tn fn inst s /\
+    frame_reachable F vs0 ctx stk PG G tn fn inst s /\
     gas_cut n vs0 s /\ inst.inst_opcode = DALLOCA ==>
     w2n vs0.vs_initial_fmp <= w2n s.vs_fmp) /\ gas_cut n vs0 s ==>
   (!v d site. FILTER (\a. MEM v a.inst_outputs) (fn_insts fn) = [d] /\
@@ -97,7 +97,7 @@ Finalise frame_unique_dalloca_prov_floor_upto
 
 Theorem frame_unique_dalloca_prov_floor:
   !vs0 ctx stk PG G tn fn inst s.
-  frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+  frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
   EVERY (\g. ALL_DISTINCT (fn_labels g)) ctx.ctx_functions /\
   mem_inv raw_mem_ok ctx vs0 ==>
   (!v d site. FILTER (\a. MEM v a.inst_outputs) (fn_insts fn) = [d] /\

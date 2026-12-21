@@ -57,7 +57,7 @@ fun finish_storage_stop_tac g =
    rpt (conj_tac >- first_assum ACCEPT_TAC) >>
    conj_tac >-
      (qpat_assum `!D s GG tt marks t G1 tn1. _ ==> ghost_sites_placed ctx G1 t` irule >>
-      qpat_assum `gas_origin_ptr_path _ (s,gg,tt) [] (OK t,G1,tn1)` (irule_at Any) >>
+      qpat_assum `gas_origin_ptr_path _ _ (s,gg,tt) [] (OK t,G1,tn1)` (irule_at Any) >>
       rpt conj_tac >> first_assum ACCEPT_TAC) >>
    with_storage_abbrev `Abbrev (Keep = _)` (fn keep =>
      qpat_assum `!H. valid_horizon _ _ H ei.storage_trace ==> Keep s tt`
@@ -92,7 +92,7 @@ Theorem for_captured_storage_continue_rounds_cut_kept:
          IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
          IS_SOME (FLOOKUP c.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (For id typ (Array e) n loop_body)) /\
-  frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
+  frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   c.ce_alloca_locals /\ local_ptrs_reserved c sa /\
   ret_pc_ok c sa s0 /\ return_buf_frame d c sa s0 /\ return_buf_sep d c em u /\
   ghost_sites_placed ctx Gu u /\
@@ -122,7 +122,7 @@ Theorem for_captured_storage_continue_rounds_cut_kept:
                   (PlaceR (StoragePlace tr slot (ArrayTV stv bd))) (em with gas_obs := tail) =
                   (INL vs,em with gas_obs := tail)) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
-    body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
+    body_for_full_ok_mods F mods exps cx tyv id loop_body vs /\
     gas_admissible (eval_for cx tyv id loop_body cur vs) (stmt_res_ok lctx) em) /\
   (!a rs ei s G tn bc bc1 env_b exit incr sb0 sb1 shadow_sb0 shadow_sb1
      idx p dst lvo len inst nb bop vs cur.
@@ -133,7 +133,7 @@ Theorem for_captured_storage_continue_rounds_cut_kept:
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
     type_stmts (extend_local env id typ F) ret_ty loop_body = SOME env_b /\
     stmts_exprs_ok bc loop_body /\ call_evaluation_safe cx (int_calls_stmts loop_body) /\
-    frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty /\
+    frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty /\
     stmts_env bc (InLoop exit incr) ret_ty loop_body sb0 = (bc1,sb1) /\
     stmts_env (gas_shadow_env T bc) (InLoop exit incr) ret_ty (MAP gas_shadow_stmt loop_body)
       shadow_sb0 = (gas_shadow_env T bc1,shadow_sb1) /\
@@ -150,7 +150,7 @@ Theorem for_captured_storage_continue_rounds_cut_kept:
       (INL T,ei with gas_obs := gs)) /\
     storage_trace_domain cx st0 ei.storage_trace /\
     lookup_scopes id ei.scopes = NONE /\
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) mods cx st0
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) mods cx st0
       (bind (read_result cx a) (push_scope_with_var id tyv)) (ei,s,G,tn)
       (\H res eb GG tt z. res = INL () /\ eb.gas_obs = [] /\
         ?v j. eb = for_captured_storage_round_scope id tyv (ei with gas_obs := []) v /\
@@ -172,7 +172,7 @@ Theorem for_captured_storage_continue_rounds_cut_kept:
     em.gas_obs = [] /\ ~u.vs_halted /\ ~z.vs_halted /\
     gas_admissible (eval_for cx tyv id loop_body cur vs) (stmt_res_ok lctx) em /\
     (!H. valid_horizon cx st0 H em.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (u,Gu,tu) [] (OK z,G,tn) /\ Inv H vs em G tn z) /\
     (!H ee GG tt t. Done H ee GG tt t ==>
       for_array_loop_post (DF,lo,d,ctx,func) c cx lctx (es,sa,s0,G0,tn0) sb H (INL ()) ee GG tt t /\
@@ -185,7 +185,7 @@ Theorem for_captured_storage_continue_rounds_cut_kept:
       gas_admissible (eval_for cx tyv id loop_body cur (a::rs)) (stmt_res_ok lctx) ei /\
       (!gs. for_index_in_bounds cx cur (LENGTH rs) (ei with gas_obs := gs) =
         (INL T,ei with gas_obs := gs)) ==>
-      gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) mods cx st0
+      gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) mods cx st0
         (do v <- read_result cx a; push_scope_with_var id tyv v;
             finally (try (do eval_stmts cx loop_body; return F od) handle_loop_exception) pop_scope od)
         (ei,s,G,tn)
@@ -200,7 +200,7 @@ Theorem for_captured_storage_continue_rounds_cut_kept:
       (!H. valid_horizon cx st0 H ei.storage_trace ==> Inv H rs ei G tn s) /\
       (rs = [] \/ FST (for_index_in_bounds cx cur (PRE (LENGTH rs)) ei) = INL F) ==>
       ?t G1 tn1. !H. valid_horizon cx st0 H ei.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (s,G,tn) [] (OK t,G1,tn1) /\ Done H (ei with gas_obs := []) G1 tn1 t)
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
@@ -482,11 +482,11 @@ Resume for_captured_storage_continue_rounds_cut_kept[source]:
   `cur = (if array_iter_rereads_length c bd (slot_loc tr) loop_body then
        SOME (PlaceR (StoragePlace tr slot (ArrayTV stv bd)),LENGTH vs)
      else NONE)` by simp[Abbr `cur`,Abbr `reread`] >>
-  `body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
+  `body_for_full_ok_mods F mods exps cx tyv id loop_body vs /\
    gas_admissible (eval_for cx tyv id loop_body cur vs) (stmt_res_ok lctx) em` by
-    (qpat_assum `!vs cur. _ ==> body_for_full_ok_mods _ _ _ _ _ _ vs /\ _` irule >>
+    (qpat_assum `!vs cur. _ ==> body_for_full_ok_mods F _ _ _ _ _ _ vs /\ _` irule >>
      simp[return_def]) >>
-  `body_for_full_ok_mods c.ce_modules exps cx tyv id loop_body vs` by simp[] >>
+  `body_for_full_ok_mods F c.ce_modules exps cx tyv id loop_body vs` by simp[] >>
   suspend "rounds"
 QED
 
@@ -500,12 +500,12 @@ Resume for_captured_storage_continue_rounds_cut_kept[rounds]:
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     (rpt strip_tac >> drule_all body_inv_no_phi_mods >> simp[]) >>
   `!D s GG tt marks t G1 tn1.
-     gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (s,GG,tt) marks (OK t,G1,tn1) /\
      alloca_inv s /\ ghost_sites_placed ctx GG s /\
      s.vs_current_bb = cond /\ s.vs_inst_idx = 0 ==> ghost_sites_placed ctx G1 t` by
     (rpt gen_tac >> strip_tac >>
-     qpat_assum `gas_origin_ptr_path _ (s,GG,tt) marks (OK t,G1,tn1)` (fn path =>
+     qpat_assum `gas_origin_ptr_path _ _ (s,GG,tt) marks (OK t,G1,tn1)` (fn path =>
        irule (REWRITE_RULE [AND_IMP_INTRO] (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
          bodyGhostSiteFragmentTheory.ghost_sites_placed_path_at_body_opcode) path))) >>
      qpat_assum `contract_inv mods exps ctx c cx` (irule_at Any) >>
@@ -650,12 +650,12 @@ Resume for_captured_storage_continue_rounds_cut_kept[prepare_body]:
      qpat_assum `bc.ce_modules = c.ce_modules` (rewrite_tac o single) >>
      qpat_assum `!H. dead_lo_ok H (DF H) lo c cx`
        (qspec_then `H` (ACCEPT_TAC o REWRITE_RULE [dead_lo_ok_def]))) >>
-  `frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty` by suspend "ret_frame" >>
+  `frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty` by suspend "ret_frame" >>
   suspend "source_body"
 QED
 
 Resume for_captured_storage_continue_rounds_cut_kept[ret_frame]:
-  qpat_assum `frame_ret_ok_full_mods mods _ _ _ c _`
+  qpat_assum `frame_ret_ok_full_mods F mods _ _ _ c _`
     (mk_asm "original_ret" o REWRITE_RULE [bodyFullPostsModsTheory.frame_ret_ok_full_mods_def]) >>
   rewrite_tac[bodyFullPostsModsTheory.frame_ret_ok_full_mods_def] >>
   rpt gen_tac >> strip_tac >> asm "original_ret" irule >>
@@ -841,7 +841,7 @@ Resume for_captured_storage_continue_rounds_cut_kept[package]:
      conj_tac >- first_assum ACCEPT_TAC >>
      conj_tac >- (qexists `0` >> simp[NoAsms,Abbr `Live`] >> first_assum ACCEPT_TAC) >>
      conj_tac >-
-       (qpat_assum `gas_origin_ptr_path _ (u,Gu,tu) [] (OK z,G,tn)`
+       (qpat_assum `gas_origin_ptr_path F _ (u,Gu,tu) [] (OK z,G,tn)`
           (mp_then (Pos hd) mp_tac gas_origin_ptr_path_dalloca_fmp_headroom) >>
         asm_rewrite_tac[]) >>
      conj_tac >- first_assum ACCEPT_TAC >> first_assum ACCEPT_TAC) >>
@@ -904,7 +904,7 @@ Resume for_captured_storage_continue_rounds_cut_kept[cons]:
   qabbrev_tac `RoundExit = \H (res:bool + vyperState$exception) ee gt r. ?ex. res = INR ex /\
     for_array_loop_exit ctx cx RetQ H (INR ex) ee gt r /\
     (!ir t. r = IntRet ir t ==> Keep t (SND gt))` >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     mods cx st0
     (do v <- read_result cx a; push_scope_with_var id tyv v;
         finally (try (do eval_stmts cx loop_body; return F od) handle_loop_exception) pop_scope od)
@@ -920,7 +920,7 @@ Resume for_captured_storage_continue_rounds_cut_kept[cons]:
      irule gasOutcomeFullPostPathModsTheory.gas_outcome_full_mods_post_path >>
      with_storage_abbrev `Abbrev (Keep = _)` (fn keep =>
        with_storage_abbrev `Abbrev (RoundExit = _)` (fn exit =>
-         qpat_assum `gas_outcome_full_mods _ _ _ _ _ (ei,s,g,tt) _ RoundExit`
+         qpat_assum `gas_outcome_full_mods F _ _ _ _ _ (ei,s,g,tt) _ RoundExit`
            (irule_at Any o BETA_RULE o PURE_REWRITE_RULE [keep,exit]))) >>
      rpt gen_tac >> BETA_TAC >> strip_tac >>
      rpt (conj_tac >- first_assum ACCEPT_TAC) >> rename1 `_ = INL b` >> qexists `b` >>
@@ -931,7 +931,7 @@ Resume for_captured_storage_continue_rounds_cut_kept[cons]:
      conj_tac >- first_assum ACCEPT_TAC >>
      conj_tac >- (qpat_assum `Live H _ rs ee _ _ _` (irule_at Any)) >>
      conj_tac >-
-       (qpat_assum `gas_origin_ptr_path _ (s,g,tt) _ (OK _,_,_)`
+       (qpat_assum `gas_origin_ptr_path _ _ (s,g,tt) _ (OK _,_,_)`
          (mp_then (Pos hd) mp_tac gas_origin_ptr_path_dalloca_fmp_headroom) >> asm_rewrite_tac[]) >>
      conj_tac >- (simp[NoAsms,Abbr `Keep`] >> first_assum ACCEPT_TAC) >>
      first_assum ACCEPT_TAC) >>
@@ -959,7 +959,7 @@ Resume for_captured_storage_continue_rounds_cut_kept[cons_stages]:
     qpat_x_assum `!H. valid_horizon _ _ H ei.storage_trace ==> Live _ _ _ _ _ _ _`
       (assume_tac o BETA_RULE o PURE_REWRITE_RULE [live,LENGTH])) >>
   `storage_trace_domain cx st0 ei.storage_trace ==>
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) mods cx st0
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) mods cx st0
       (bind (read_result cx a) (push_scope_with_var id tyv)) (ei,s,g,tt)
       (\H res eb GG tz z. res = INL () /\ eb.gas_obs = [] /\
         ?v j. eb = for_captured_storage_round_scope id tyv (ei with gas_obs := []) v /\
@@ -976,7 +976,7 @@ Resume for_captured_storage_continue_rounds_cut_kept[cons_stages]:
           ctor_immutable_kept lo (stmts_accesses mods loop_body) c cx s tt t (SND gt)))` by
     suspend "head_cut" >>
   reverse conj_tac >- suspend "extra" >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     mods cx st0
     (do v <- read_result cx a; push_scope_with_var id tyv v;
         finally (try (do eval_stmts cx loop_body; return F od) handle_loop_exception) pop_scope od)
@@ -1011,7 +1011,7 @@ QED
 
 Resume for_captured_storage_continue_rounds_cut_kept[round_outcome]:
   disch_tac >> irule gas_outcome_full_mods_post_mono >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ (ei,s,g,tt) _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ (ei,s,g,tt) _ _` (irule_at Any) >>
   BETA_TAC >> conj_tac
   >- (rpt gen_tac >> strip_tac >>
       rpt (conj_tac >- first_assum ACCEPT_TAC) >>
@@ -1037,7 +1037,7 @@ Resume for_captured_storage_continue_rounds_cut_kept[round_outcome]:
 QED
 
 Resume for_captured_storage_continue_rounds_cut_kept[extra]:
-  qpat_assum `storage_trace_domain _ _ _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _`
+  qpat_assum `storage_trace_domain _ _ _ ==> gas_outcome_full_mods F _ _ _ _ _ _ _ _`
     (drule_then assume_tac) >>
   qpat_assum `!a rs ei ss gg tt bc bc1 env_b exit incr sb0 sb1 sh0 sh1 idx p dst lvo len inst nb bop vs cur. _ ==> _`
     irule >>
@@ -1064,7 +1064,7 @@ Resume for_captured_storage_continue_rounds_cut_kept[extra]:
        (drule_then (ACCEPT_TAC o CONJUNCT2))) >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   irule gas_outcome_full_mods_post_mono >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ (ei,s,g,tt) _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ (ei,s,g,tt) _ _` (irule_at Any) >>
   BETA_TAC >> conj_tac
   >- (rpt gen_tac >> strip_tac >>
       rpt (conj_tac >- first_assum ACCEPT_TAC) >>
@@ -1106,7 +1106,7 @@ Resume for_captured_storage_continue_rounds_cut_kept[head_cut]:
   rpt gen_tac >> strip_tac >>
   `ghost_sites_placed ctx G' t` by
     (qpat_assum `!D s GG tt marks t G1 tn1. _ ==> ghost_sites_placed ctx G1 t` irule >>
-     qpat_assum `gas_origin_ptr_path _ (s,g,tt) marks (OK t,G',tn')` (irule_at Any) >>
+     qpat_assum `gas_origin_ptr_path _ _ (s,g,tt) marks (OK t,G',tn')` (irule_at Any) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   rename1 `read_result cx a ei = (INL v,ei)` >>
@@ -1280,7 +1280,7 @@ Resume for_captured_storage_continue_rounds_cut_kept[entry_bound_stop]:
      qpat_assum `~reread` (fn th => simp[NoAsms,th,Abbr `cur`,for_index_in_bounds_def,return_def])) >>
   qpat_x_assum `rs = []` SUBST_ALL_TAC >>
   `?t G1 tn1. !H. valid_horizon cx st0 H ei.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (s,gg,tt) [] (OK t,G1,tn1) /\
     for_array_loop_post (DF,lo,d,ctx,func) c cx lctx (start,sa,s0,G0,tn0)
       sb H (INL ()) (ei with gas_obs := []) G1 tn1 t /\ t.vs_memory = s.vs_memory /\
@@ -1306,7 +1306,7 @@ Resume for_captured_storage_continue_rounds_cut_kept[checked_stop]:
   qpat_assum `reread:bool` (fn th => simp[NoAsms,th,Abbr `cur`]) >>
   disch_tac >>
   `?t G1 tn1. !H. valid_horizon cx st0 H ei.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (s,gg,tt) [] (OK t,G1,tn1) /\
     for_array_loop_post (DF,lo,d,ctx,func) c cx lctx (start,sa,s0,G0,tn0)
       sb H (INL ()) (ei with gas_obs := []) G1 tn1 t /\ t.vs_memory = s.vs_memory /\
@@ -1346,7 +1346,7 @@ Theorem for_captured_storage_continue_rounds_cut:
          IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
          IS_SOME (FLOOKUP c.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (For id typ (Array e) n loop_body)) /\
-  frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
+  frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   c.ce_alloca_locals /\ local_ptrs_reserved c sa /\
   ret_pc_ok c sa s0 /\ return_buf_frame d c sa s0 /\ return_buf_sep d c em u /\
   ghost_sites_placed ctx Gu u /\
@@ -1376,7 +1376,7 @@ Theorem for_captured_storage_continue_rounds_cut:
                   (PlaceR (StoragePlace tr slot (ArrayTV stv bd))) (em with gas_obs := tail) =
                   (INL vs,em with gas_obs := tail)) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
-    body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
+    body_for_full_ok_mods F mods exps cx tyv id loop_body vs /\
     gas_admissible (eval_for cx tyv id loop_body cur vs) (stmt_res_ok lctx) em) /\
   (!a rs ei s G tn bc bc1 env_b exit incr sb0 sb1 shadow_sb0 shadow_sb1
      idx p dst lvo len inst nb bop vs cur.
@@ -1387,7 +1387,7 @@ Theorem for_captured_storage_continue_rounds_cut:
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
     type_stmts (extend_local env id typ F) ret_ty loop_body = SOME env_b /\
     stmts_exprs_ok bc loop_body /\ call_evaluation_safe cx (int_calls_stmts loop_body) /\
-    frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty /\
+    frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty /\
     stmts_env bc (InLoop exit incr) ret_ty loop_body sb0 = (bc1,sb1) /\
     stmts_env (gas_shadow_env T bc) (InLoop exit incr) ret_ty (MAP gas_shadow_stmt loop_body)
       shadow_sb0 = (gas_shadow_env T bc1,shadow_sb1) /\
@@ -1404,7 +1404,7 @@ Theorem for_captured_storage_continue_rounds_cut:
       (INL T,ei with gas_obs := gs)) /\
     storage_trace_domain cx st0 ei.storage_trace /\
     lookup_scopes id ei.scopes = NONE /\
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) mods cx st0
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) mods cx st0
       (bind (read_result cx a) (push_scope_with_var id tyv)) (ei,s,G,tn)
       (\H res eb GG tt z. res = INL () /\ eb.gas_obs = [] /\
         ?v j. eb = for_captured_storage_round_scope id tyv (ei with gas_obs := []) v /\
@@ -1426,7 +1426,7 @@ Theorem for_captured_storage_continue_rounds_cut:
     em.gas_obs = [] /\ ~u.vs_halted /\ ~z.vs_halted /\
     gas_admissible (eval_for cx tyv id loop_body cur vs) (stmt_res_ok lctx) em /\
     (!H. valid_horizon cx st0 H em.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (u,Gu,tu) [] (OK z,G,tn) /\ Inv H vs em G tn z) /\
     (!H ee GG tt t. Done H ee GG tt t ==>
       for_array_loop_post (DF,lo,d,ctx,func) c cx lctx (es,sa,s0,G0,tn0) sb H (INL ()) ee GG tt t /\
@@ -1437,7 +1437,7 @@ Theorem for_captured_storage_continue_rounds_cut:
       gas_admissible (eval_for cx tyv id loop_body cur (a::rs)) (stmt_res_ok lctx) ei /\
       (!gs. for_index_in_bounds cx cur (LENGTH rs) (ei with gas_obs := gs) =
         (INL T,ei with gas_obs := gs)) ==>
-      gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) mods cx st0
+      gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) mods cx st0
         (do v <- read_result cx a; push_scope_with_var id tyv v;
             finally (try (do eval_stmts cx loop_body; return F od) handle_loop_exception) pop_scope od)
         (ei,s,G,tn)
@@ -1450,7 +1450,7 @@ Theorem for_captured_storage_continue_rounds_cut:
       (!H. valid_horizon cx st0 H ei.storage_trace ==> Inv H rs ei G tn s) /\
       (rs = [] \/ FST (for_index_in_bounds cx cur (PRE (LENGTH rs)) ei) = INL F) ==>
       ?t G1 tn1. !H. valid_horizon cx st0 H ei.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (s,G,tn) [] (OK t,G1,tn1) /\ Done H (ei with gas_obs := []) G1 tn1 t)
 Proof
   disch_then (mp_tac o MATCH_MP
@@ -1535,7 +1535,7 @@ Theorem for_captured_storage_continue_rounds_cut_singleton:
       (INL T,ei with gas_obs := gs)) /\
     storage_trace_domain cx st0 ei.storage_trace /\
     lookup_scopes id ei.scopes = NONE /\
-    gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) tops cx st0
+    gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) tops cx st0
       (bind (read_result cx a) (push_scope_with_var id tyv)) (ei,s,G,tn)
       (\H res eb GG tt z. res = INL () /\ eb.gas_obs = [] /\
         ?v j. eb = for_captured_storage_round_scope id tyv (ei with gas_obs := []) v /\
@@ -1557,7 +1557,7 @@ Theorem for_captured_storage_continue_rounds_cut_singleton:
     em.gas_obs = [] /\ ~u.vs_halted /\ ~z.vs_halted /\
     gas_admissible (eval_for cx tyv id loop_body cur vs) (stmt_res_ok lctx) em /\
     (!H. valid_horizon cx st0 H em.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (u,Gu,tu) [] (OK z,G,tn) /\ Inv H vs em G tn z) /\
     (!H ee GG tt t. Done H ee GG tt t ==>
       for_array_loop_post (DF,lo,d,ctx,func) c cx lctx (es,sa,s0,G0,tn0) sb H (INL ()) ee GG tt t /\
@@ -1568,7 +1568,7 @@ Theorem for_captured_storage_continue_rounds_cut_singleton:
       gas_admissible (eval_for cx tyv id loop_body cur (a::rs)) (stmt_res_ok lctx) ei /\
       (!gs. for_index_in_bounds cx cur (LENGTH rs) (ei with gas_obs := gs) =
         (INL T,ei with gas_obs := gs)) ==>
-      gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (cx_tops cx) cx st0
+      gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (cx_tops cx) cx st0
         (do v <- read_result cx a; push_scope_with_var id tyv v;
             finally (try (do eval_stmts cx loop_body; return F od) handle_loop_exception) pop_scope od)
         (ei,s,G,tn)
@@ -1581,7 +1581,7 @@ Theorem for_captured_storage_continue_rounds_cut_singleton:
       (!H. valid_horizon cx st0 H ei.storage_trace ==> Inv H rs ei G tn s) /\
       (rs = [] \/ FST (for_index_in_bounds cx cur (PRE (LENGTH rs)) ei) = INL F) ==>
       ?t G1 tn1. !H. valid_horizon cx st0 H ei.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (s,G,tn) [] (OK t,G1,tn1) /\ Done H (ei with gas_obs := []) G1 tn1 t)
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
@@ -1596,7 +1596,7 @@ Proof
      simp[body_inv_split_def, module_body_inv_def, alistTheory.ALOOKUP_def,
           cenv_module_pins_split_def, SF CONJ_ss]) >>
   `!ce. body_inv tops ctx ce cx ==>
-    (frame_ret_ok_full_mods [(NONE,tops)] (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    (frame_ret_ok_full_mods F [(NONE,tops)] (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
        cx RetQ ce ret_ty <=>
      frame_ret_ok_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ ce ret_ty)` by
     (gen_tac >> disch_tac >> irule bodyFullPostsModsTheory.frame_ret_ok_full_mods_singleton >>
@@ -1677,7 +1677,7 @@ Theorem for_captured_storage_continue_full_mods_kept:
          IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
          IS_SOME (FLOOKUP c.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (For id typ (Array e) n loop_body)) /\
-  frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
+  frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   c.ce_alloca_locals /\ local_ptrs_reserved c sa /\
   ret_pc_ok c sa s0 /\ return_buf_frame d c sa s0 /\ return_buf_sep d c em u /\
   ghost_sites_placed ctx Gu u /\
@@ -1707,9 +1707,9 @@ Theorem for_captured_storage_continue_full_mods_kept:
                   (PlaceR (StoragePlace tr slot (ArrayTV stv bd))) (em with gas_obs := tail) =
                   (INL vs,em with gas_obs := tail)) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
-    body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
+    body_for_full_ok_mods F mods exps cx tyv id loop_body vs /\
     gas_admissible (eval_for cx tyv id loop_body cur vs) (stmt_res_ok lctx) em) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     mods cx st0
     (bind (array_iterator_results cx (expr_type e) (PlaceR (StoragePlace tr slot (ArrayTV stv bd))))
       (\items. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH items)) "For too long")
@@ -1752,7 +1752,7 @@ Proof
   qabbrev_tac `Exit = \H ex ee gt r. for_array_loop_exit ctx cx RetQ H (INR ex) ee gt r /\
     (!ir t. r = IntRet ir t ==> keep_ctor ==> ctor_immutable_kept lo
       (stmts_accesses mods [For id typ (Array e) n loop_body]) c cx s0 tn0 t (SND gt))` >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     mods cx st0 (eval_for cx tyv id loop_body cur vs) (em,z,G,tn)
     (\H res ee GG tt t. res = INL () /\ Done H ee GG tt t)
     (\H res ee gt r. ?ex. res = INR ex /\ Exit H ex ee gt r)` by
@@ -1770,7 +1770,7 @@ Proof
         qexists `more` >> rpt (conj_tac >- first_assum ACCEPT_TAC) >>
         conj_tac >-
           (disch_then (SUBST_ALL_TAC o EQT_INTRO) >>
-           qpat_assum `!a rs ei s G tn. _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _`
+           qpat_assum `!a rs ei s G tn. _ ==> gas_outcome_full_mods F _ _ _ _ _ _ _ _`
              (qspecl_then [`a`,`rs`,`es'`,`s`,`G'`,`tn'`] mp_tac) >>
            (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
            simp[NoAsms,ignore_bind_def]) >>
@@ -1804,7 +1804,7 @@ Proof
           (drule_then (ACCEPT_TAC o CONJUNCT2))) >>
      first_assum ACCEPT_TAC) >>
   irule gas_outcome_full_mods_post_mono >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ (eval_for _ _ _ _ _ _) (em,z,G,tn) _ _`
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ (eval_for _ _ _ _ _ _) (em,z,G,tn) _ _`
     (irule_at Any) >>
   BETA_TAC >> conj_tac >-
     (rpt gen_tac >> strip_tac >> qpat_x_assum `res = INL ()` SUBST_ALL_TAC >>
@@ -1838,7 +1838,7 @@ Theorem for_captured_storage_continue_full_mods:
          IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
          IS_SOME (FLOOKUP c.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (For id typ (Array e) n loop_body)) /\
-  frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
+  frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   c.ce_alloca_locals /\ local_ptrs_reserved c sa /\
   ret_pc_ok c sa s0 /\ return_buf_frame d c sa s0 /\ return_buf_sep d c em u /\
   ghost_sites_placed ctx Gu u /\
@@ -1868,9 +1868,9 @@ Theorem for_captured_storage_continue_full_mods:
                   (PlaceR (StoragePlace tr slot (ArrayTV stv bd))) (em with gas_obs := tail) =
                   (INL vs,em with gas_obs := tail)) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
-    body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
+    body_for_full_ok_mods F mods exps cx tyv id loop_body vs /\
     gas_admissible (eval_for cx tyv id loop_body cur vs) (stmt_res_ok lctx) em) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     mods cx st0
     (bind (array_iterator_results cx (expr_type e) (PlaceR (StoragePlace tr slot (ArrayTV stv bd))))
       (\items. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH items)) "For too long")

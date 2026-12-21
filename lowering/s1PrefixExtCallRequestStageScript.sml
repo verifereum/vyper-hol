@@ -137,7 +137,7 @@ Theorem extcall_request_prefix:
         (?p. def = Var p /\ ptr_covers G tn p t (type_memory_bytes cenv dt)) /\
         (!w. eval_operand def t = SOME w ==>
           w2n w + type_memory_bytes cenv dt <= t.vs_alloca_next))) ==>
-    gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (cx_tops cx) cx st0 (eval_ext_call cx stat skip (fname,ats,rt) opts (v::(vs ++ kws)))
       (ee,t,G,tn) Q (\H res ee gt r. expr_exit res r)) /\
   (!sp sr u result addr value gas buf off len hasdef def dt v vs kws target value_opt
@@ -406,7 +406,7 @@ Resume extcall_request_prefix[keywords]:
        (irule_at Any) >>
      qexistsl [`tops`,`shadow_func`,`env`,`d`] >> asm_rewrite_tac[]) >>
   qsuff_tac `?Qkw.
-    gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (cx_tops cx) cx st0 (eval_exprs cx kw_es) (ee,u,G2,tn2) Qkw
       (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==> !t. r = Halt t ==> allocas_below_fmp t)) /\
@@ -417,13 +417,13 @@ Resume extcall_request_prefix[keywords]:
         (INL kws,ke with gas_obs := tail)) /\
       storage_trace_domain cx st0 ke.storage_trace /\ ke.gas_obs = [] /\
       (!H. valid_horizon cx st0 H ke.storage_trace ==> Qkw H (INL kws) ke G3 tn3 z) ==>
-      gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (cx_tops cx) cx st0 (eval_ext_call cx stat skip (fname,ats,rt) opts (v::(vs ++ kws)))
         (ke,z,G3,tn3) Q (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==> !t. r = Halt t ==> allocas_below_fmp t)) /\
       ?n zg Gg tng.
         (!H. valid_horizon cx st0 H ke.storage_trace ==>
-          gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+          gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
             (z,G3,tn3) (REPLICATE n F) (OK zg,Gg,tng)) /\
         gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           cx st0 (eval_ext_call cx stat skip (fname,ats,rt) opts (v::(vs ++ kws)))
@@ -543,7 +543,7 @@ Resume extcall_request_prefix[join]:
   irule_at Any (Q.INST [`Q'` |-> `\H res ee G tn t. ee.gas_obs = [] /\ Qkw H res ee G tn t`]
     gas_outcome_full_post_source) >>
   qpat_assum `cx_tops cx = tops` (fn th =>
-    qpat_assum `gas_outcome_full _ _ _ _ _ _ Qkw _`
+    qpat_assum `gas_outcome_full F _ _ _ _ _ _ Qkw _`
       (irule_at Any o REWRITE_RULE [th])) >>
   qexists_tac `Qkw` >> BETA_TAC >>
   conj_tac >- simp[NoAsms] >>

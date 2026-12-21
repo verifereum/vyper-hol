@@ -20,8 +20,8 @@ Ancestors
    copies of the relational invariant. R is lexically within its witnesses. *)
 val normal = ``\continuing R ds PH H un g j t.
   ?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
-    frame_reachable vs C cs PG G tn f i s /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable F vs C cs PG G tn f i s /\
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C cs PG G tn f i s /\
     (continuing ==> ~decode_stop G tn f s) /\
     dload_boundary_core (dyn_floor C vs) lo fs
@@ -88,12 +88,12 @@ val dload_joint_covered_next_header = ``
   ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
   dead_wf D /\ o1_ctx_shape C /\ o1_run_state_ok vs /\
   o1_src_inv D C vs /\ callee_first names C.ctx_functions /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   ALL_DISTINCT (fn_labels g) /\
   ((^normal) T (^covered) ds PH H un g j t \/
    dload_terminal_mode lo P vs C ds H un g j t) /\
-  frame_reachable vs C' ds PH H un g j t /\
+  frame_reachable F vs C' ds PH H un g j t /\
   active_inst g j t /\ ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
   step_inst fuel C' j t = OK t1 /\
   active_inst g next (t1 with vs_inst_idx := SUC t.vs_inst_idx) ==>
@@ -166,9 +166,9 @@ Proof
 QED
 
 Theorem dload_joint_covered_next:
-  ^dload_joint_covered_next_header
+  ^(rhs (concl (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)
+    dload_joint_covered_next_header)))
 Proof
-  CONV_TAC (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)) >>
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
   disch_tac >> match_mp_tac dload_joint_covered_next_static >>
   rule_assum_tac (REWRITE_RULE [o1PassContractTheory.o1_run_state_ok_def]) >>
@@ -180,13 +180,13 @@ val dload_joint_covered_shift_next_header = ``
   ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
   dead_wf D /\ o1_ctx_shape C /\ o1_run_state_ok vs /\
   o1_src_inv D C vs /\ callee_first names C.ctx_functions /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   ALL_DISTINCT (fn_labels g) /\
   ((^normal) T (\i n emitted. (^covered) i n emitted \/
       MEM i.inst_opcode [SHL; SHR; SAR]) ds PH H un g j t \/
    dload_terminal_mode lo P vs C ds H un g j t) /\
-  frame_reachable vs C' ds PH H un g j t /\
+  frame_reachable F vs C' ds PH H un g j t /\
   active_inst g j t /\ ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
   step_inst fuel C' j t = OK t1 /\
   active_inst g next (t1 with vs_inst_idx := SUC t.vs_inst_idx) ==>
@@ -219,9 +219,9 @@ Proof
 QED
 
 Theorem dload_joint_covered_shift_next:
-  ^dload_joint_covered_shift_next_header
+  ^(rhs (concl (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)
+    dload_joint_covered_shift_next_header)))
 Proof
-  CONV_TAC (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)) >>
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
   disch_tac >> match_mp_tac (CONV_RULE (DEPTH_CONV BETA_CONV) dload_joint_covered_shift_next_static) >>
   rule_assum_tac (REWRITE_RULE [o1PassContractTheory.o1_run_state_ok_def]) >>
@@ -254,7 +254,7 @@ QED
 Theorem dload_joint_dispatch_actual_residual:
   o1_src_inv D C vs /\ o1_ctx_shape C /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
-  frame_reachable vs C cs PG G tn f i s /\
+  frame_reachable F vs C cs PG G tn f i s /\
   dload_control_match q f g s t i emitted n /\ j = EL n emitted /\
   ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
   ~((^final_covered) i n emitted) /\
@@ -293,22 +293,22 @@ Proof
 QED
 
 Theorem dload_joint_tracked_restore_next_static[local]:
+  ^(rhs (concl (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV) ``
   ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
   dead_wf D /\ o1_ctx_shape C /\ o1_initial_state_ok vs /\
   vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
   o1_src_inv D C vs /\ callee_first names C.ctx_functions /\
-  ptr_discipline lo C vs /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  ptr_discipline F lo C vs /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   ALL_DISTINCT (fn_labels g) /\
   (^normal) T (\i n emitted. i.inst_opcode = SETFMP) ds PH H un g j t /\
-  frame_reachable vs C' ds PH H un g j t /\
+  frame_reachable F vs C' ds PH H un g j t /\
   active_inst g j t /\ ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
   step_inst fuel C' j t = OK t1 /\
   active_inst g next (t1 with vs_inst_idx := SUC t.vs_inst_idx) ==>
   (^normal) F (\i n emitted. T) ds PH
     (step_prov PH H j t1) (step_taint j t t1 un) g next
-    (t1 with vs_inst_idx := SUC t.vs_inst_idx)
+    (t1 with vs_inst_idx := SUC t.vs_inst_idx)``)))
 Proof
-  CONV_TAC (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)) >>
   CONV_TAC (REDEPTH_CONV BETA_CONV) >> strip_tac >>
   `emitted = [i] /\ n = 0 /\ j = i` by
     (drule lowerDloadPtrRelTheory.dload_control_match_expansion >> strip_tac >>
@@ -324,7 +324,7 @@ Proof
   `MEM i (fn_insts f) /\ MEM i (fn_insts g)` by
     metis_tac[contextActiveInstPropsTheory.active_inst_mem_fn_insts] >>
   `MEM f C.ctx_functions` by
-    (qpat_assum `frame_reachable vs C cs PG G tn f i s`
+    (qpat_assum `frame_reachable F vs C cs PG G tn f i s`
        (mp_tac o MATCH_MP frame_reachable_raw_certificate) >> simp[]) >>
   `fn_ptr_ok P f` by metis_tac[EVERY_MEM] >>
   `fn_ptr_ok P g` by (drule_all lower_dload_function_supply_fn_ptr_ok >> simp[]) >>
@@ -411,13 +411,13 @@ val dload_joint_covered_environment_next_header = ``
   ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
   dead_wf D /\ o1_ctx_shape C /\ o1_run_state_ok vs /\
   o1_src_inv D C vs /\ callee_first names C.ctx_functions /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   ALL_DISTINCT (fn_labels g) /\
   ((^normal) T (^final_covered)
       ds PH H un g j t \/
    dload_terminal_mode lo P vs C ds H un g j t) /\
-  frame_reachable vs C' ds PH H un g j t /\
+  frame_reachable F vs C' ds PH H un g j t /\
   active_inst g j t /\ ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
   step_inst fuel C' j t = OK t1 /\
   active_inst g next (t1 with vs_inst_idx := SUC t.vs_inst_idx) ==>
@@ -457,9 +457,9 @@ Proof
 QED
 
 Theorem dload_joint_covered_environment_next:
-  ^dload_joint_covered_environment_next_header
+  ^(rhs (concl (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)
+    dload_joint_covered_environment_next_header)))
 Proof
-  CONV_TAC (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)) >>
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
   disch_tac >> match_mp_tac (CONV_RULE (DEPTH_CONV BETA_CONV) dload_joint_covered_environment_next_static) >>
   rule_assum_tac (REWRITE_RULE [o1PassContractTheory.o1_run_state_ok_def]) >>
@@ -471,7 +471,7 @@ QED
 Theorem dload_joint_dispatch_actual_covered:
   o1_src_inv D C vs /\ o1_ctx_shape C /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
-  frame_reachable vs C cs PG G tn f i s /\
+  frame_reachable F vs C cs PG G tn f i s /\
   dload_control_match q f g s t i emitted n /\ j = EL n emitted /\
   ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
   step_inst fuel C' j t = OK t1 ==>
@@ -797,7 +797,7 @@ Triviality dload_joint_decode_headroom:
   dead_wf D /\ o1_ctx_shape C /\
   (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   o1_src_inv D C vs /\ callee_first names C.ctx_functions /\
-  frame_reachable vs C' ds PH H un g j t ==>
+  frame_reachable F vs C' ds PH H un g j t ==>
   t.vs_alloca_next < 2 ** 254
 Proof
   strip_tac >>
@@ -808,7 +808,7 @@ Proof
   drule_all o1ContractLowerDloadMemTheory.ld_raw_target_frontiers_static >> simp[]
 QED
 Theorem dload_boundary_transport_decode_stop:
-  o1_ctx_shape C /\ frame_reachable vs C cs PG G tn f i s /\
+  o1_ctx_shape C /\ frame_reachable F vs C cs PG G tn f i s /\
   decode_stop G tn f s /\ ir_supply_covers_fn q f /\ FDOM G SUBSET fn_pv P f /\
   dload_boundary_core fl lo fs
     (set (fn_ir_vars f) DIFF {v | retpc_var f v}) Ws PG PH G H0 tn un0 s t0 cs ds /\
@@ -834,8 +834,8 @@ Theorem dload_joint_source_decode_stop:
   dead_wf D /\ o1_ctx_shape C /\
   (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   o1_src_inv D C vs /\ callee_first names C.ctx_functions /\
-  frame_reachable vs C' ds PH H un g j t /\
-  frame_reachable vs C cs PG G tn f i s /\ decode_stop G tn f s /\
+  frame_reachable F vs C' ds PH H un g j t /\
+  frame_reachable F vs C cs PG G tn f i s /\ decode_stop G tn f s /\
   ir_supply_covers_fn q f /\ FDOM G SUBSET fn_pv P f /\
   dload_boundary_core fl lo fs
     (set (fn_ir_vars f) DIFF {v | retpc_var f v}) Ws PG PH G H0 tn un0 s t0 cs ds /\
@@ -857,12 +857,12 @@ val dload_joint_next_header = ``
   ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
   dead_wf D /\ o1_ctx_shape C /\ o1_run_state_ok vs /\
   o1_src_inv D C vs /\ callee_first names C.ctx_functions /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   ALL_DISTINCT (fn_labels g) /\
   ((^normal) F (\i n emitted. T) ds PH H un g j t \/
    dload_terminal_mode lo P vs C ds H un g j t) /\
-  frame_reachable vs C' ds PH H un g j t /\ ~decode_stop H un g t /\
+  frame_reachable F vs C' ds PH H un g j t /\ ~decode_stop H un g t /\
   active_inst g j t /\ ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
   step_inst fuel C' j t = OK t1 /\
   active_inst g next (t1 with vs_inst_idx := SUC t.vs_inst_idx) ==>
@@ -902,9 +902,9 @@ Proof
 QED
 
 Theorem dload_joint_next:
-  ^dload_joint_next_header
+  ^(rhs (concl (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)
+    dload_joint_next_header)))
 Proof
-  CONV_TAC (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)) >>
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
   disch_tac >> match_mp_tac dload_joint_next_static >>
   rule_assum_tac (REWRITE_RULE [o1PassContractTheory.o1_run_state_ok_def]) >>
@@ -917,7 +917,7 @@ val dload_joint_entry_header = ``
   ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
   dead_wf D /\ o1_ctx_shape C /\ o1_run_state_ok vs /\
   o1_src_inv D C vs /\ callee_first names C.ctx_functions /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   C'.ctx_entry = SOME name /\ lookup_function name C'.ctx_functions = SOME g /\
   fn_entry_label g = SOME lbl /\
   enters_block g
@@ -970,9 +970,9 @@ Proof
 QED
 
 Theorem dload_joint_entry:
-  ^dload_joint_entry_header
+  ^(rhs (concl (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)
+    dload_joint_entry_header)))
 Proof
-  CONV_TAC (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)) >>
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
   disch_tac >> match_mp_tac dload_joint_entry_static >>
   rule_assum_tac (REWRITE_RULE [o1PassContractTheory.o1_run_state_ok_def]) >>

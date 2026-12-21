@@ -88,7 +88,7 @@ Theorem raw_log_expr_sim_full:
   shadow_body_inv_mods mods exps ctx shadow_ctx /\
   body_const_cells_agree mods cx env es /\
   expr_body_pre_mods mods cenv cx env (Call ann RawLog args dflt) es ==>
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (Call ann RawLog args dflt) es
 Proof
   strip_tac >>
@@ -125,7 +125,7 @@ Proof
   simp[storage_trace_frame_bind_all, evaluate_storage_trace_frame,
        storage_trace_frame_read_result] >>
   disch_tac >>
-  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods cfg _ cx st0 source initial Q R` >>
+  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods F cfg _ cx st0 source initial Q R` >>
   `source = bind (eval_exprs cx topics)
      (\vs. bind (bind (eval_expr cx data) (read_result cx))
        (\dv. do bs <- lift_option_type (dest_BytesV dv) "raw_log data";
@@ -137,7 +137,7 @@ Proof
   mp_tac raw_log_topics_full_kept >>
   (impl_tac >- MATCH_ACCEPT_TAC raw_log_full_data_reached_ready) >>
   disch_then drule_all >> disch_then (qspec_then `PG` assume_tac) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ topicQ topicR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ topicQ topicR` >>
   simp[Abbr `cfg`, Abbr `initial`] >>
   irule gas_outcome_full_mods_post_mono >>
   qexistsl [`Q`, `\H res ee gt r.
@@ -175,7 +175,7 @@ Proof
   >~ [`storage_trace_domain _ _ _`]
   >- suspend "continuation" >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac >- simp[] >>
   qx_genl_tac [`H`,`res`,`ee`,`gt`,`r`] >>
   Cases_on `res` >> simp[Abbr `topicR`, expr_exit_INR_type, halt_exit_def] >>
@@ -190,7 +190,7 @@ Resume raw_log_expr_sim_full[continuation]:
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     (rpt strip_tac >> drule_all body_inv_no_phi_mods >> simp[]) >>
   `!fn inst s. frag_reachable ctx func t fn inst s ==> dalloca_fmp_headroom inst s` by
-    (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+    (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
        (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then assume_tac)) >>
      rpt strip_tac >> drule_all gas_origin_ptr_path_dalloca_fmp_headroom >> simp[]) >>
   qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> topicQ _ _ _ _ _ _ /\ _`
@@ -203,7 +203,7 @@ Resume raw_log_expr_sim_full[continuation]:
   `LENGTH vs <= 4` by decide_tac >>
   qpat_x_assum `res = INL vs` SUBST_ALL_TAC >>
   qexists_tac `vs` >> conj_tac >- REFL_TAC >> BETA_TAC >>
-  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ tail_source _ _ _` >>
+  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ tail_source _ _ _` >>
   `gas_admissible tail_source expr_res_ok mid` by
     (qpat_assum `source = _` (fn eq =>
        qpat_assum `gas_admissible source _ _` (assume_tac o REWRITE_RULE [eq])) >>
@@ -222,7 +222,7 @@ Resume raw_log_expr_sim_full[continuation]:
   `MAP FDOM es.scopes = MAP FDOM mid.scopes` by
     (qpat_assum `!tail. eval_exprs cx topics _ = _` (qspec_then `[]` assume_tac) >>
      drule eval_exprs_preserves_scopes_dom >> simp[]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type data) data mid` by
     (simp[GSYM bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
      irule (cj 1 body_expr_full_ok_mods_simulations) >>

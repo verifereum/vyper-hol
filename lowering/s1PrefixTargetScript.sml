@@ -180,13 +180,13 @@ Resume body_target_sim_prefix[attribute_bind]:
   (impl_tac >- asm_rewrite_tac[]) >>
   simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> strip_tac >>
   qmatch_asmsub_abbrev_tac
-    `gas_outcome_full _ _ _ _ (eval_base_place cx bt) _ childQ childR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    `gas_outcome_full F _ _ _ _ (eval_base_place cx bt) _ childQ childR` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (eval_base_place cx bt) (es,s0,G0,tn0)
      (\H res ee G tn t. childQ H res ee G tn t /\ ~t.vs_halted) childR` by
     (irule gas_outcome_full_post_path >> qexists_tac `childQ` >> simp[] >>
      rpt strip_tac >> drule gas_origin_ptr_path_exec >> simp[exit_result_def]) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ (\H res ee G tn t. childQ H res ee G tn t /\ _) _`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ (\H res ee G tn t. childQ H res ee G tn t /\ _) _`
     (mp_then Any irule gas_prefix_full_bind_no_outcome) >>
   simp[evaluate_requests_outcomes_frame,evaluate_storage_trace_frame,
        storage_trace_frame_extend_place] >> conj_tac

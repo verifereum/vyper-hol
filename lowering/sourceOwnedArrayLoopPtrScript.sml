@@ -63,7 +63,7 @@ Theorem source_owned_array_loop_ptr:
     ?t H u fp.
       abi_decode_sim ctx fn r t /\
       gas_path_mem ctx fn r 0 (OK t) /\
-      (!D explicit. gas_origin_ptr_path (D, lower, explicit, ctx, fn, PG) (r, G, tn) [] (OK t, H, u)) /\
+      (!D explicit. gas_origin_ptr_path F (D, lower, explicit, ctx, fn, PG) (r, G, tn) [] (OK t, H, u)) /\
       ~t.vs_halted /\ t.vs_current_bb = end_st.cs_current_bb /\
       t.vs_inst_idx = LENGTH end_st.cs_current_insts /\ fresh_vars_wrt limit t /\
       val_in_memory tv (EL i xs) e t.vs_memory /\
@@ -92,8 +92,8 @@ Theorem source_owned_array_loop_ptr:
         op_taint u (Var x) = op_taint tn (Var x)) /\
       u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\
       u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-      (!D. (!fuel. ptr_safe_run D lower fuel ctx fn PG H u t) ==>
-        !fuel. ptr_safe_run D lower fuel ctx fn PG G tn r) /\
+      (!D. (!fuel. ptr_safe_run F D lower fuel ctx fn PG H u t) ==>
+        !fuel. ptr_safe_run F D lower fuel ctx fn PG G tn r) /\
       t.vs_accounts = r.vs_accounts /\ t.vs_transient = r.vs_transient /\
       t.vs_logs = r.vs_logs /\ t.vs_outcomes = r.vs_outcomes /\
       t.vs_requests = r.vs_requests /\
@@ -169,7 +169,7 @@ Theorem source_owned_array_loop_ptr:
     ?t H u fp.
       abi_decode_sim ctx fn s t /\
       gas_path_mem ctx fn s 0 (OK t) /\
-      (!D explicit. gas_origin_ptr_path (D, lower, explicit, ctx, fn, PG) (s, G, tn) [] (OK t, H, u)) /\
+      (!D explicit. gas_origin_ptr_path F (D, lower, explicit, ctx, fn, PG) (s, G, tn) [] (OK t, H, u)) /\
       ~t.vs_halted /\ t.vs_current_bb = exit_lbl /\ t.vs_inst_idx = 0 /\
       val_in_memory (ArrayTV tv (Dynamic maxn)) (ArrayV (DynArrayV xs)) d t.vs_memory /\
       (!mem. mem_agree_outside u.t_mem t.vs_memory mem ==>
@@ -195,8 +195,8 @@ Theorem source_owned_array_loop_ptr:
       (!x. not_fresh_at body_st x /\ ~MEM x [iv;cv;cmp;done] ==>
         FLOOKUP H x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
       u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-      (!D. (!fuel. ptr_safe_run D lower fuel ctx fn PG H u t) ==>
-        !fuel. ptr_safe_run D lower fuel ctx fn PG G tn s) /\
+      (!D. (!fuel. ptr_safe_run F D lower fuel ctx fn PG H u t) ==>
+        !fuel. ptr_safe_run F D lower fuel ctx fn PG G tn s) /\
       t.vs_accounts = s.vs_accounts /\ t.vs_transient = s.vs_transient /\
       t.vs_logs = s.vs_logs /\ t.vs_outcomes = s.vs_outcomes /\
       t.vs_requests = s.vs_requests /\
@@ -566,7 +566,7 @@ Proof
      POP_ASSUM_LIST (K ALL_TAC) >>
      simp[allocas_below_fmp_def, jump_to_def, abi_decode_header_state_def,
        update_var_def] >> metis_tac[]) >>
-  `!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG)
       (t,H,u) [] (OK r,HG,u')` by
     (simp_tac bool_ss [Abbr `r`] >>
      map_every (fn pat => qpat_assum pat mp_tac)
@@ -829,18 +829,18 @@ Proof
        update_var_def]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp r /\
         r.vs_alloca_next + pending_alloca_size fn r <= w2n r.vs_initial_fmp` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,H,u)`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,H,u)`
        (qspecl_then [`ARB`,`{}`] assume_tac) >>
-     qpat_assum `!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG) (t,H,u) [] (OK r,HG,u')`
+     qpat_assum `!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG) (t,H,u) [] (OK r,HG,u')`
        (qspecl_then [`ARB`,`{}`] assume_tac) >>
-     `gas_origin_ptr_path (ARB,lower,{},ctx,fn,PG) (s,G,tn) [] (OK r,HG,u')` by
+     `gas_origin_ptr_path F (ARB,lower,{},ctx,fn,PG) (s,G,tn) [] (OK r,HG,u')` by
        (map_every (fn pat => qpat_assum pat mp_tac)
-          [`gas_origin_ptr_path (ARB,lower,{},ctx,fn,PG) (s,G,tn) [] (OK t,H,u)`,
-           `gas_origin_ptr_path (ARB,lower,{},ctx,fn,PG) (t,H,u) [] (OK r,HG,u')`] >>
+          [`gas_origin_ptr_path F (ARB,lower,{},ctx,fn,PG) (s,G,tn) [] (OK t,H,u)`,
+           `gas_origin_ptr_path F (ARB,lower,{},ctx,fn,PG) (t,H,u) [] (OK r,HG,u')`] >>
         POP_ASSUM_LIST (K ALL_TAC) >>
         metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
      map_every (fn pat => qpat_assum pat mp_tac)
-       [`gas_origin_ptr_path (ARB,lower,{},ctx,fn,PG) (s,G,tn) [] (OK r,HG,u')`,
+       [`gas_origin_ptr_path F (ARB,lower,{},ctx,fn,PG) (s,G,tn) [] (OK r,HG,u')`,
         `fn_inst_ids_distinct fn`, `r.vs_fmp = s.vs_fmp`, `alloca_inv r`,
         `ctx_has_dalloca ctx ==> allocas_below_fmp s /\ _`] >>
      POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[decoder_origin_path_room]) >>
@@ -1071,10 +1071,10 @@ Proof
      rpt (pop_assum kall_tac) >> simp[]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp child_end /\
         child_end.vs_alloca_next + pending_alloca_size fn child_end <= w2n child_end.vs_initial_fmp` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG) (r,HG,u') [] (OK child_end,childG,childtn)`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG) (r,HG,u') [] (OK child_end,childG,childtn)`
        (qspecl_then [`ARB`,`{}`] assume_tac) >>
      map_every (fn pat => qpat_assum pat mp_tac)
-       [`gas_origin_ptr_path (ARB,lower,{},ctx,fn,PG) (r,HG,u') [] (OK child_end,childG,childtn)`,
+       [`gas_origin_ptr_path F (ARB,lower,{},ctx,fn,PG) (r,HG,u') [] (OK child_end,childG,childtn)`,
         `fn_inst_ids_distinct fn`, `child_end.vs_fmp = r.vs_fmp`, `alloca_inv child_end`,
         `ctx_has_dalloca ctx ==> allocas_below_fmp r /\ _`] >>
      POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[decoder_origin_path_room]) >>
@@ -1373,10 +1373,10 @@ Proof
        (qpat_assum `backstate = _` mp_tac >>
         POP_ASSUM_LIST (K ALL_TAC) >>
         simp[jump_to_def, mstore_def, write_memory_with_expansion_def, update_var_def]) >>
-     qpat_assum `!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG) (child_end,childG,childtn) [] (OK backstate,backG,backtn)`
+     qpat_assum `!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG) (child_end,childG,childtn) [] (OK backstate,backG,backtn)`
        (qspecl_then [`ARB`,`{}`] assume_tac) >>
      map_every (fn pat => qpat_assum pat mp_tac)
-       [`gas_origin_ptr_path (ARB,lower,{},ctx,fn,PG) (child_end,childG,childtn) [] (OK backstate,backG,backtn)`,
+       [`gas_origin_ptr_path F (ARB,lower,{},ctx,fn,PG) (child_end,childG,childtn) [] (OK backstate,backG,backtn)`,
         `fn_inst_ids_distinct fn`, `backstate.vs_fmp = child_end.vs_fmp`, `alloca_inv backstate`,
         `ctx_has_dalloca ctx ==> allocas_below_fmp child_end /\ _`] >>
      POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[decoder_origin_path_room]) >>
@@ -1405,14 +1405,14 @@ Proof
         `j < LENGTH xs`, `LENGTH xs < dimword (:256)`] >>
      rpt (pop_assum kall_tac) >> rpt strip_tac >>
      `slot < dimword (:256)` by decide_tac >> simp[wordsTheory.w2n_n2w]) >>
-  `!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK final,finalG,finaltn)` by
     (map_every (fn pat => qpat_assum pat mp_tac)
-      [`!D explicit. gas_origin_ptr_path _ (s,G,tn) _ _`,
-       `!D explicit. gas_origin_ptr_path _ (t,H,u) _ _`,
-       `!D explicit. gas_origin_ptr_path _ (r,HG,u') _ _`,
-       `!D explicit. gas_origin_ptr_path _ (child_end,childG,childtn) _ _`,
-       `!D explicit. gas_origin_ptr_path _ (backstate,backG,backtn) _ _`] >>
+      [`!D explicit. gas_origin_ptr_path F _ (s,G,tn) _ _`,
+       `!D explicit. gas_origin_ptr_path F _ (t,H,u) _ _`,
+       `!D explicit. gas_origin_ptr_path F _ (r,HG,u') _ _`,
+       `!D explicit. gas_origin_ptr_path F _ (child_end,childG,childtn) _ _`,
+       `!D explicit. gas_origin_ptr_path F _ (backstate,backG,backtn) _ _`] >>
      POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
      metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
   `gas_path_mem ctx fn s 0 (OK final)` by
@@ -1528,22 +1528,22 @@ Proof
     (qpat_assum `t.vs_allocas = s.vs_allocas` mp_tac >>
      qpat_assum `allocas_from lower s` mp_tac >>
      rpt (pop_assum kall_tac) >> simp[allocas_from_def] >> metis_tac[]) >>
-  `!D. (!fuel. ptr_safe_run D lower fuel ctx fn PG HG u' r) ==>
-    !fuel. ptr_safe_run D lower fuel ctx fn PG H u t` by
+  `!D. (!fuel. ptr_safe_run F D lower fuel ctx fn PG HG u' r) ==>
+    !fuel. ptr_safe_run F D lower fuel ctx fn PG H u t` by
     (map_every (fn pat => qpat_assum pat mp_tac)
-      [`!D lower ctx' func. _ ==> !fuel. ptr_safe_run _ _ _ _ _ _ _ _ _`, `fn_has_code body_st middle fn`,
+      [`!D lower ctx' func. _ ==> !fuel. ptr_safe_run F _ _ _ _ _ _ _ _ _`, `fn_has_code body_st middle fn`,
        `allocas_from lower t`, `ctx_has_dalloca ctx ==> allocas_below_fmp t`,
        `t.vs_current_bb = body_lbl`, `body_st.cs_current_bb = body_lbl`,
        `t.vs_inst_idx = 0`, `body_st.cs_current_insts = []`] >>
      rpt (pop_assum kall_tac) >> simp[]) >>
-  `!D. (!fuel. ptr_safe_run D lower fuel ctx fn PG finalG finaltn final) ==>
-    !fuel. ptr_safe_run D lower fuel ctx fn PG G tn s` by
+  `!D. (!fuel. ptr_safe_run F D lower fuel ctx fn PG finalG finaltn final) ==>
+    !fuel. ptr_safe_run F D lower fuel ctx fn PG G tn s` by
     (map_every (fn pat => qpat_assum pat mp_tac)
-      [`!D. _ ==> !fuel. ptr_safe_run D lower fuel ctx fn PG G tn s`,
-       `!D. _ ==> !fuel. ptr_safe_run D lower fuel ctx fn PG H u t`,
-       `!D. _ ==> !fuel. ptr_safe_run D lower fuel ctx fn PG HG u' r`,
-       `!D. _ ==> !fuel. ptr_safe_run D lower fuel ctx fn PG childG childtn child_end`,
-       `!D. _ ==> !fuel. ptr_safe_run D lower fuel ctx fn PG backG backtn backstate`] >>
+      [`!D. _ ==> !fuel. ptr_safe_run F D lower fuel ctx fn PG G tn s`,
+       `!D. _ ==> !fuel. ptr_safe_run F D lower fuel ctx fn PG H u t`,
+       `!D. _ ==> !fuel. ptr_safe_run F D lower fuel ctx fn PG HG u' r`,
+       `!D. _ ==> !fuel. ptr_safe_run F D lower fuel ctx fn PG childG childtn child_end`,
+       `!D. _ ==> !fuel. ptr_safe_run F D lower fuel ctx fn PG backG backtn backstate`] >>
      rpt (pop_assum kall_tac) >> metis_tac[]) >>
   `final.vs_accounts = s.vs_accounts /\ final.vs_transient = s.vs_transient /\
     final.vs_logs = s.vs_logs /\ final.vs_outcomes = s.vs_outcomes /\
@@ -1574,7 +1574,7 @@ Proof
   `final.vs_initial_fmp = s.vs_initial_fmp /\
           final.vs_alloca_next + pending_alloca_size fn final <=
             s.vs_alloca_next + pending_alloca_size fn s` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG) (s,G,tn) [] (OK final,finalG,finaltn)`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG) (s,G,tn) [] (OK final,finalG,finaltn)`
        (qspecl_then [`ARB`,`{}`] assume_tac) >>
      drule_all decoder_origin_path_allocation_frame >>
      simp_tac (srw_ss()) []) >>

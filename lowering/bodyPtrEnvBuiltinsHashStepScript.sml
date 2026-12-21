@@ -42,12 +42,12 @@ Theorem hash_counted_edge:
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id SHA3 [src; len] [out]) /\
   step_inst_base (mk_inst id SHA3 [src; len] [out]) s = OK u ==>
-  gas_path_ptr_edge D 0 ctx fn PG G tn s 0
+  gas_path_ptr_edge F D 0 ctx fn PG G tn s 0
     (step_prov PG G (mk_inst id SHA3 [src; len] [out]) u)
     (step_taint (mk_inst id SHA3 [src; len] [out]) s u tn)
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx))
 Proof
   strip_tac >>
-  drule_at (Pat `step_inst_base _ _ = _`) straight_line_ptr_edge >>
+  drule_at (Pat `step_inst_base _ _ = _`) (SIMP_RULE (srw_ss()) [] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >>
   simp[mk_inst_def, is_terminator_def] >> disch_then irule >> gvs[mk_inst_def]
 QED

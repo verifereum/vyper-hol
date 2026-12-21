@@ -88,7 +88,7 @@ Theorem intcall_body_full_ih:
        (INL rtv,t'8') /\ (is_view <=> is_view_mut mut) /\
        lock_if_nr cx nr is_view s'11' = (INL x'',t'9') /\
        push_function (src_id_opt,fn) env cx s'12' = (INL cxf,t'10') ==>
-       body_stmts_full_ok_mods mods exps cxf body') /\
+       body_stmts_full_ok_mods F mods exps cxf body') /\
     get_module_code cx src_id_opt = SOME ts /\
     lookup_callable_function cx.in_deploy fn ts =
       SOME (mut,nr,args,dflts,ret,ss) /\
@@ -102,7 +102,7 @@ Theorem intcall_body_full_ih:
     evaluate_type (get_tenv cx) ret = SOME rtv /\
     (nr ==> IS_SOME cx.nonreentrant_slot) /\
     (nr /\ ~is_view_mut mut ==> ~cx.txn.is_static) ==>
-    body_stmts_full_ok_mods mods exps (cx with stk updated_by CONS (src_id_opt,fn)) ss
+    body_stmts_full_ok_mods F mods exps (cx with stk updated_by CONS (src_id_opt,fn)) ss
 Proof
   rpt strip_tac >>
   `LENGTH args - LENGTH es <= LENGTH dflts` by decide_tac >>
@@ -250,7 +250,9 @@ fun apply_linked_return return_rule sm shadow_sm =
        `caller_src`,`caller_tops`,`src`,`callee_tops`,`vis`,`cenv`,`cx`,`tenv`,`name`,
        `es`,`st0`,`sa`,sm,`vv`,`s0`,`es0`,`G0`,`tn0`,`mut`,`nr`,`args`,`ret`,
        `ss`,`rr`,`prev`,`penv`,`rtv`,`es1`,`t`,`G`,`tn`,`callee`,`entered`,`nrc`,
-       `nrbs`,`npvs`,`dflts`] bodyFullIntCallCalleeTheory.intcall_callee_full) >>
+       `nrbs`,`npvs`,`dflts`]
+       (REWRITE_RULE [ptrDisciplineTheory.callee_entry_taint_false]
+         (Q.INST [`retaint` |-> `F`] bodyFullIntCallCalleeTheory.intcall_callee_full))) >>
      impl_tac >-
        (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
         qpat_assum `valid_horizon cx st0 H es1.storage_trace` (fn horizon =>
@@ -296,9 +298,9 @@ Theorem intcall_sim_full:
        evaluate_type (get_tenv cx) ret = SOME rtv /\
        (nr ==> IS_SOME cx.nonreentrant_slot) /\
        (nr /\ ~is_view_mut mut ==> ~cx.txn.is_static) ==>
-       body_stmts_full_ok_mods mods exps (cx with stk updated_by CONS (src,name))
+       body_stmts_full_ok_mods F mods exps (cx with stk updated_by CONS (src,name))
          (subst_consts_stmts_mods (consts_env_mods mods) ss)) ==>
-    expr_sim_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_sim_full_mods F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Call ann (IntCall abstract (src,name)) es dflt) es0
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -387,9 +389,9 @@ Theorem intcall_vv_full:
        evaluate_type (get_tenv cx) ret = SOME rtv /\
        (nr ==> IS_SOME cx.nonreentrant_slot) /\
        (nr /\ ~is_view_mut mut ==> ~cx.txn.is_static) ==>
-       body_stmts_full_ok_mods mods exps (cx with stk updated_by CONS (src,name))
+       body_stmts_full_ok_mods F mods exps (cx with stk updated_by CONS (src,name))
          (subst_consts_stmts_mods (consts_env_mods mods) ss)) ==>
-    expr_vv_sim_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_vv_sim_full_mods F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Call ann (IntCall abstract (src,name)) es dflt) es0
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>

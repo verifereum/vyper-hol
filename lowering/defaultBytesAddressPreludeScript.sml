@@ -84,10 +84,10 @@ Theorem default_bytes_scalar_add_boundary:
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
     (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
       FLOOKUP H x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,H,u)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   `run_inst_seq (emitted_insts sa sb) s =
@@ -129,10 +129,10 @@ Theorem default_bytes_address_joint:
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
     (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
       FLOOKUP H x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,H,u)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   `cs_extends sa sb /\ cs_extends sb sc /\ cs_extends sc sd` by
@@ -145,7 +145,7 @@ Proof
     |> SRULE [eval_operand_def, op_prov_def, op_taint_def]) >>
   disch_then (qspecl_then [`tn`,`PG`,`G`]
     (qx_choose_then `H1` (qx_choose_then `u1` strip_assume_tac))) >>
-  qmatch_asmsub_abbrev_tac `gas_origin_ptr_path _ _ _ (OK t1,H1,u1)` >>
+  qmatch_asmsub_abbrev_tac `gas_origin_ptr_path F _ _ _ (OK t1,H1,u1)` >>
   `eval_operand head t1 = SOME ((4w+n2w(off-4)):bytes32) /\
     op_taint u1 head = {}` by
     simp[Abbr `t1`, eval_operand_def, update_var_def, op_taint_def] >>
@@ -235,7 +235,7 @@ Proof
   `!x. not_fresh_at sa x ==> lookup_var x t3 = lookup_var x s /\
     FLOOKUP H3 x = FLOOKUP G x /\ op_taint u3 (Var x) = op_taint tn (Var x)` by
     (fs[op_taint_def] >> metis_tac[]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s,G,tn) [] (OK t3,H3,u3)` by
     (rpt gen_tac >>
      metis_tac[fragGasOriginPtrTheory.gas_origin_ptr_path_append, APPEND]) >>
@@ -347,10 +347,10 @@ Theorem default_bytes_address_prelude_footprint:
     u.t_mem = tn.t_mem UNION {j | s.vs_alloca_next <= j /\ j < s.vs_alloca_next+cap} /\
     u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
     gas_path_mem ctx fn s 0 (OK ready) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK ready,H,u)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u ready) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u ready) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (!v. ~not_fresh_at after_src v ==> lookup_var v ready = lookup_var v s) /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp ready)
 Proof
@@ -545,10 +545,10 @@ Theorem default_bytes_address_prelude:
     u.t_mem = tn.t_mem UNION {j | s.vs_alloca_next <= j /\ j < s.vs_alloca_next+cap} /\
     u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
     gas_path_mem ctx fn s 0 (OK ready) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK ready,H,u)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u ready) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u ready) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s /\

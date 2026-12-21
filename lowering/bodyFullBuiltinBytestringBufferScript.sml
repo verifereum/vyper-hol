@@ -18,7 +18,7 @@ Theorem bytestring_data_offset_full_run:
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t G' tn'.
     t = update_var data (b+32w) s with vs_inst_idx := LENGTH sb.cs_current_insts /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
        (OK t,G',tn')) /\
     t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~t.vs_halted /\
@@ -44,7 +44,7 @@ Proof
     simp[Abbr `i`, Abbr `u`, step_inst_base_opcode_eqs, mk_inst_def,
          exec_pure2_def, eval_operand_def] >>
   `op_taint tn (Var root) = {}` by fs[ptr_covers_def] >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn [i] s
+  `!D. inst_seq_ptr F D lo ctx func PG G tn [i] s
      (step_prov PG G i u) (step_taint i s u tn)` by
     (gen_tac >> simp[inst_seq_ptr_def] >>
      irule ptr_inst_ok_lower_bound_transport >> simp[] >>

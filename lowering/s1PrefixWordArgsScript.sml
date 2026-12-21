@@ -85,14 +85,14 @@ Resume lower_word_args_by_type_prefix[head]:
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
   `body_expr_full_ok cx e` by
     fs[Once bodyFullExprsListFactsTheory.body_exprs_full_ok_cons] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (tyf e) e es` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (tyf e) e es` by
     (irule (cj 1 bodyFullSimProjectionTheory.body_expr_full_ok_simulations) >>
      simp[] >> qexistsl_tac [`env`, `tops`] >> simp[]) >>
   `cenv.ce_modules = [(NONE,cx_tops cx)]` by
     (drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_main_code >>
      drule_then assume_tac bodySimTheory.body_inv_contract >>
      drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >> simp[]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_sim_full_eq] >>
   disch_then (qspecl_then [`st0`, `sa`, `s1`, `shadow_sa`, `s1'`, `x`,
     `s0`, `G0`, `tn0`] mp_tac) >>
@@ -101,17 +101,17 @@ Resume lower_word_args_by_type_prefix[head]:
   disch_then (fn th =>
     qpat_assum `cenv.ce_modules = _` (fn pin =>
       assume_tac (REWRITE_RULE [pin, GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] th))) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ headQ headR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ headQ headR` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
      (\H rr ee G tn u. headQ H rr ee G tn u /\
-       ?cm. gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+       ?cm. gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (s0,G0,tn0) cm (OK u,G,tn)) headR` by
     (irule gas_outcome_full_post_path >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ headQ headR` (irule_at Any) >>
+     qpat_assum `gas_outcome_full F _ _ _ _ _ _ headQ headR` (irule_at Any) >>
      rpt strip_tac >> simp[] >> goal_assum (drule_at Any)) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ headQ headR` kall_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ pathQ headR` >>
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ headQ headR` kall_tac >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ pathQ headR` >>
   rewrite_tac[eval_exprs_cons_action] >> irule gas_prefix_full_bind >>
   simp[storage_trace_frame_bind_all, evaluate_storage_trace_frame,
        storage_trace_frame_read_result, storage_trace_frame_return,
@@ -124,7 +124,7 @@ Resume lower_word_args_by_type_prefix[head]:
   >- (simp[Abbr `headR`] >> rpt gen_tac >> Cases_on `res` >> Cases_on `r` >>
       simp[expr_exit_def]) >>
   irule gas_outcome_full_post_source >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ pathQ headR` (irule_at Any) >> simp[]
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ pathQ headR` (irule_at Any) >> simp[]
 QED
 
 Resume lower_word_args_by_type_prefix[tail]:
@@ -148,7 +148,7 @@ Resume lower_word_args_by_type_prefix[tail]:
        qpat_assum `MEM func ctx.ctx_functions` (fn member =>
          ACCEPT_TAC (MATCH_MP body_inv_no_phi (CONJ inv member))))) >>
   `!fn inst s. frag_reachable ctx func t fn inst s ==> dalloca_fmp_headroom inst s` by
-    (qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) _ (OK t,G1,tn1)` (fn path =>
+    (qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) _ (OK t,G1,tn1)` (fn path =>
        qpat_assum `!bb. MEM bb func.fn_blocks ==> _` (fn no_phi =>
        qpat_assum `!fn inst s. frag_reachable ctx func s0 fn inst s ==> _` (fn safe =>
          ACCEPT_TAC (MATCH_MP gas_origin_ptr_path_dalloca_fmp_headroom

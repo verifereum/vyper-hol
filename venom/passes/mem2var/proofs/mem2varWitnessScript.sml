@@ -244,7 +244,7 @@ Proof
 QED
 
 Theorem m2v_witness_ptr_safe[local]:
-  ptr_safe_blocks
+  ptr_safe_blocks F
     <| d_stor := (\a s. UNIV); d_trans := (\a s. UNIV);
        d_imm := (\s. UNIV); d_ret := (\r. UNIV) |>
     0 2 (mk_venom_context [m2v_witness_access] (SOME "main"))
@@ -296,7 +296,7 @@ Proof
 QED
 
 Theorem m2v_witness_pointer_discipline[local]:
-  ptr_discipline 0
+  ptr_discipline F 0
     (mk_venom_context [m2v_witness_access] (SOME "main"))
     (init_venom_state "entry")
 Proof
@@ -388,7 +388,7 @@ Theorem m2v_witness_entry_contract:
   wf_function m2v_witness_access /\ fn_inst_wf m2v_witness_access /\
   wf_ssa m2v_witness_access /\
   o1_initial_state_ok (init_venom_state "entry") /\
-  ptr_discipline 0
+  ptr_discipline F 0
     (mk_venom_context [m2v_witness_access] (SOME "main"))
     (init_venom_state "entry") /\
   raw_unit_memory_ok

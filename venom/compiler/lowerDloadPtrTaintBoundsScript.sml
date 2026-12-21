@@ -71,7 +71,7 @@ QED
 
 Theorem dload_reachable_taint_bounds:
   !vs C cs PG G tn f i s.
-  frame_reachable vs C cs PG G tn f i s ==>
+  frame_reachable F vs C cs PG G tn f i s ==>
   (!v m. FLOOKUP tn.t_var v = SOME m ==> m SUBSET {k | k < 32}) /\
   (!cf. MEM cf cs ==> !v m. FLOOKUP cf.cf_tvar v = SOME m ==> m SUBSET {k | k < 32})
 Proof
@@ -87,7 +87,7 @@ Proof
 QED
 
 Theorem dload_reachable_op_taint_bound:
-  frame_reachable vs C cs PG G tn f i s ==>
+  frame_reachable F vs C cs PG G tn f i s ==>
   op_taint tn op SUBSET {k | k < 32}
 Proof
   strip_tac >> irule dload_op_taint_bound >>

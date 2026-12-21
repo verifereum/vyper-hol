@@ -9,7 +9,7 @@ Theorem gas_outcome_full_mods_bad_nil:
   ~s.vs_halted /\
   (!tail. ~storage_trace_domain cx st0
             (SND (source (es with gas_obs := tail))).storage_trace) ==>
-  gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s, G, tn) Q R
 Proof
   strip_tac >> rewrite_tac[gas_outcome_full_mods_def] >>

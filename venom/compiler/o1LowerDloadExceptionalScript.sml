@@ -10,7 +10,7 @@ Ancestors
 
 Theorem ld_joint_copy_abort:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
   inst.inst_opcode = RETURNDATACOPY /\
   step_inst fuel C inst s = Abort reason s1 ==>
@@ -37,7 +37,7 @@ QED
 
 Theorem ld_joint_create_size:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
   ((inst.inst_opcode = CREATE /\ inst.inst_operands = [value;off;sz]) \/
    (inst.inst_opcode = CREATE2 /\ inst.inst_operands = [value;off;sz;salt])) ==>
@@ -55,7 +55,7 @@ QED
 
 Theorem ld_joint_create_abort:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
   MEM inst.inst_opcode [CREATE;CREATE2] /\
   step_inst fuel C inst s = Abort reason s1 ==>
@@ -98,7 +98,7 @@ QED
 
 Theorem ld_joint_ordinary_abort:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
   MEM inst.inst_opcode [RETURNDATACOPY;CREATE;CREATE2] /\
   step_inst fuel C inst s = Abort reason s1 ==>
@@ -111,7 +111,7 @@ QED
 
 Theorem ld_joint_static_abort:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
   MEM inst.inst_opcode [SSTORE; TSTORE; LOG; SELFDESTRUCT; CALL; STATICCALL; DELEGATECALL] /\
   step_inst fuel C inst s = Abort reason s1 ==>

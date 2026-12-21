@@ -24,7 +24,7 @@ Theorem raw_revert_value_prefix_from_tail:
       ptr_val_ok cx (post_value_type cenv e) (BytesV bs) op G tn t /\
       ghost_inv_at D lo d cenv cx ee G tn t ==>
       ?w G' tn'. !D'.
-        gas_origin_ptr_path (D',lo,explicit,ctx,func,PG)
+        gas_origin_ptr_path F (D',lo,explicit,ctx,func,PG)
           (t,G,tn) [] (Abort Revert_abort w,G',tn')) ==>
   !cx ann args dflt DF lo d PG tops ctx shadow_ctx func shadow_func
      cenv env ty es.
@@ -50,7 +50,7 @@ Proof
           supported_expr_exists_def, supported_exprs_exists_every] >>
      strip_tac >> rpt conj_tac >- metis_tac[expr_sim_inv_split_def] >>
      metis_tac[]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e) e es` by
     (gvs[body_exprs_full_ok_cons, body_exprs_full_ok_nil] >>
      metis_tac[body_expr_full_ok_simulations]) >>
@@ -87,7 +87,7 @@ Proof
   drule_all raw_revert_layout_shadow >> strip_tac >>
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
     metis_tac[expr_body_pre_gas_admissible] >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ e _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `ssm`, `data`,
     `s0`, `G0`, `tn0`] mp_tac) >>
@@ -101,15 +101,15 @@ Proof
   qpat_assum `eval_expr cx (Call _ RawRevert _ _) = _`
     (fn th => once_rewrite_tac[th]) >>
   once_rewrite_tac[bind_assoc] >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      tops cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
      (\H res ee G tn t. ~t.vs_halted)
      (\H res ee gt r. ISR res)` by
-    (qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _`
+    (qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ _`
        (mp_then Any irule gas_outcome_full_post_source) >>
      simp[] >> rpt strip_tac >> Cases_on `res` >> fs[exprSimDefsTheory.expr_exit_def]) >>
   qpat_assum
-    `gas_outcome_full _ _ _ _ _ _ (\H res ee G tn t. ~t.vs_halted) _`
+    `gas_outcome_full F _ _ _ _ _ _ (\H res ee G tn t. ~t.vs_halted) _`
     (mp_then Any irule gas_prefix_full_bind_no_outcome) >>
   simp[vyperStorageTraceTheory.storage_trace_frame_bind_all,
        vyperStorageTraceTheory.evaluate_storage_trace_frame,

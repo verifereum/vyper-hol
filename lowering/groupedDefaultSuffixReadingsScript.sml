@@ -15,7 +15,7 @@ Theorem grouped_default_suffix_readings:
   ocomp = subst_consts_exprs (module_consts_env tops []) osrc /\
   EVERY (runtime_constant_expr [(NONE,tops)]) ocomp /\ no_sha256_exprs ocomp /\
   storage_trace_domain cx st0 es.storage_trace /\
-  gas_outcome_full (DF,lo,explicit,ctx,fn,PG) tops' cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,fn,PG) tops' cx st0
     (eval_exprs cx ocomp) (es,s,G,tn) Q R ==>
   ?marks res ee.
     (!tail. eval_exprs cx osrc
@@ -25,7 +25,7 @@ Theorem grouped_default_suffix_readings:
     (!err. res = INR (Error err) ==> ~unspecified_behaviour_exempt tops' err) /\
     (?r J u.
       !H. valid_horizon cx st0 H ee.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) marks (r,J,u) /\
+        gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) marks (r,J,u) /\
         ((?t. r = OK t /\ Q H res (ee with gas_obs := []) J u t) \/
          (exit_result r /\ create_size_exit_ok ctx res r /\
           (MEM fn ctx.ctx_functions ==>

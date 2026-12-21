@@ -22,9 +22,9 @@ Definition body_expr_full_ok_mods_def[nocompute]:
       shadow_body_inv_mods mods exps ctx shadow_ctx /\
       body_const_cells_agree mods cx env es /\
       expr_body_pre_mods mods cenv cx env e es ==>
-      expr_sim_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      expr_sim_full_mods F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
         cenv cx ty e es /\
-      expr_vv_sim_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      expr_vv_sim_full_mods F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
         cenv cx ty e es) /\
     ((!a t n elems.
        e = Builtin a (MakeArray t n) elems /\
@@ -79,9 +79,9 @@ Definition body_stmt_full_ok_mods_def[nocompute]:
              IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
              IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
       call_evaluation_safe cx (int_calls_stmt s) /\
-      frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
         cx RetQ cenv ret_ty ==>
-      stmt_frag_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      stmt_frag_full_mods F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
         cx lctx RetQ cenv (stmts_accesses mods [s])
         (stmt_env cenv lctx ret_ty s)
         (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt s))
@@ -89,7 +89,7 @@ Definition body_stmt_full_ok_mods_def[nocompute]:
 End
 
 Definition body_stmts_full_ok_mods_def[nocompute]:
-  body_stmts_full_ok_mods mods exps cx ss <=>
+  body_stmts_full_ok_mods retaint mods exps cx ss <=>
     !DF lo d PG src tops bindings ctx shadow_ctx func shadow_func cenv env
        env' ret_ty lctx RetQ es.
       contract_inv mods exps ctx cenv cx /\
@@ -110,9 +110,9 @@ Definition body_stmts_full_ok_mods_def[nocompute]:
              IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
              IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
       call_evaluation_safe cx (int_calls_stmts ss) /\
-      frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      frame_ret_ok_full_mods retaint mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
         cx RetQ cenv ret_ty ==>
-      stmt_frag_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      stmt_frag_full_mods retaint (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
         cx lctx RetQ cenv (stmts_accesses mods ss)
         (stmts_env cenv lctx ret_ty ss)
         (stmts_env (gas_shadow_env T cenv) lctx ret_ty (MAP gas_shadow_stmt ss))
@@ -138,10 +138,10 @@ Definition body_iterator_full_ok_mods_def[nocompute]:
 End
 
 Definition body_for_full_ok_mods_def[nocompute]:
-  body_for_full_ok_mods mods exps cx (tyv : type_value) (nm : identifier)
+  body_for_full_ok_mods retaint mods exps cx (tyv : type_value) (nm : identifier)
     body (vs : eval_result list) <=>
     (?s v t. vs <> [] /\ read_result cx (HD vs) s = (INL v,t)) ==>
-    body_stmts_full_ok_mods mods exps cx body
+    body_stmts_full_ok_mods retaint mods exps cx body
 End
 
 Definition body_base_target_full_ok_mods_def[nocompute]:
@@ -361,7 +361,7 @@ QED
 
 Theorem body_stmts_full_ok_mods_singleton:
   ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
-  (body_stmts_full_ok_mods [(NONE,tops)] [] cx ss <=>
+  (body_stmts_full_ok_mods F [(NONE,tops)] [] cx ss <=>
      body_stmts_full_ok cx ss)
 Proof
   strip_tac >>
@@ -407,7 +407,7 @@ QED
 
 Theorem body_for_full_ok_mods_singleton:
   ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
-  (body_for_full_ok_mods [(NONE,tops)] [] cx tyv nm body vs <=>
+  (body_for_full_ok_mods F [(NONE,tops)] [] cx tyv nm body vs <=>
      body_for_full_ok cx tyv nm body vs)
 Proof
   strip_tac >>

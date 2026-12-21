@@ -194,7 +194,7 @@ QED
 
 Theorem ld_sync_dalloca_effect:
   ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
-  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline lo C vs0 /\
+  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline F lo C vs0 /\
   inst.inst_opcode = DALLOCA /\ step_inst fuel C' inst t = OK ts ==>
   ?ss H'. step_inst fuel C inst s = OK ss /\
     ld_vars P A (f with <|lf_src := ss; lf_tgt := ts; lf_H := H';
@@ -253,9 +253,9 @@ val ld_write_tac = ld_effect_tac >> ld_ghost_tac;
 
 Theorem ld_sync_ordinary_effect:
   ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
-  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline lo C vs0 /\
+  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline F lo C vs0 /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\ fmp_free_ctx C /\
   mem_inv dload_headroom_ok C vs0 /\ ~in_revert_forward fn s /\
   EVERY (\f. !j a. j < LENGTH f.lf_Q /\ EL j f.lf_Q = SOME a ==>
@@ -282,7 +282,7 @@ Proof
   `MEM inst (fn_insts fn)` by
     (drule ld_sync_source >> metis_tac[active_inst_mem_fn_insts]) >>
   (Cases_on `inst.inst_opcode = SETFMP`
-   >- (`ptr_discipline_upto lo (SUC (LENGTH vs0.vs_gas_readings)) C vs0` by
+   >- (`ptr_discipline_upto F lo (SUC (LENGTH vs0.vs_gas_readings)) C vs0` by
          metis_tac[ptr_discipline_upto_whole] >>
        mp_tac (Q.INST [`n` |-> `SUC (LENGTH vs0.vs_gas_readings)`]
          ld_sync_restore_effect_at) >> ld_effect_tac)) >>
@@ -398,9 +398,9 @@ QED
 (* The singleton consumer retains the full endpoint, even with no successor. *)
 Theorem ld_ordinary_endpoint:
   ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
-  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline lo C vs0 /\
+  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline F lo C vs0 /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\ fmp_free_ctx C /\
   mem_inv dload_headroom_ok C vs0 /\ ~in_revert_forward fn s /\
   EVERY (\f. !j a. j < LENGTH f.lf_Q /\ EL j f.lf_Q = SOME a ==>

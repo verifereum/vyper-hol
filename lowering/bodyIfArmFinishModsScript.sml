@@ -183,7 +183,7 @@ Theorem if_arm_finish_mods:
        !n. n IN FDOM sc ==> lookup_scopes n ee.scopes = NONE) ==>
     ?v G' tn'. v = (if res = INL () then jump_to xl u else u) /\ tn' = tn /\
       !H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
+      gas_origin_ptr_path F (DF H, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         (u,G,tn) [] (OK v,G',tn') /\
       ?cf. stmt_lands lctx sb res v /\ ~v.vs_halted /\
           (res = INL () ==> ~block_is_terminated sb /\ cf = cenv) /\

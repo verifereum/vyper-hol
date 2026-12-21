@@ -15,7 +15,7 @@ Theorem attribute_emit_op_path_ptr:
          OK (update_var out w s)) /\
   (!out. ptr_inst_ok D lo 0 ctx func G tn
          (mk_inst sa.cs_next_id opc args [out]) s) ==>
-  gas_path_ptr D lo ctx func PG G tn s 0
+  gas_path_ptr F D lo ctx func PG G tn s 0
     (step_prov PG G (mk_inst sa.cs_next_id opc args
       [STRING #"%" (toString sa.cs_next_var)])
       (update_var (STRING #"%" (toString sa.cs_next_var)) w s))
@@ -36,10 +36,10 @@ Proof
       [STRING #"%" (toString sa.cs_next_var)])` by
     (first_x_assum (qspec_then `0` mp_tac) >> simp[]) >>
   qmatch_goalsub_abbrev_tac `step_prov PG G inst u` >>
-  `gas_path_ptr_edge D lo ctx func PG G tn s 0
+  `gas_path_ptr_edge F D lo ctx func PG G tn s 0
      (step_prov PG G inst u) (step_taint inst s u tn)
      (OK (u with vs_inst_idx := SUC s.vs_inst_idx))` by
-    (mp_tac (straight_line_ptr_edge |> Q.INST [`i` |-> `inst`, `fn` |-> `func`]) >>
+    (mp_tac ((Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) |> Q.INST [`i` |-> `inst`, `fn` |-> `func`]) >>
      simp[Abbr `inst`, Abbr `u`, mk_inst_def] >>
      disch_then irule >> simp[]) >>
   unabbrev_all_tac >>
@@ -59,7 +59,7 @@ Theorem attribute_emit_binop_path_ptr:
   eval_operand left s = SOME a /\ eval_operand right s = SOME b /\
   op_taint tn left = {} /\ op_taint tn right = {} ==>
   ?out G' tn' t.
-    dst = Var out /\ gas_path_ptr D 0 ctx func PG G tn s 0 G' tn' (OK t) /\
+    dst = Var out /\ gas_path_ptr F D 0 ctx func PG G tn s 0 G' tn' (OK t) /\
     t = (update_var out (f a b) s with vs_inst_idx := SUC s.vs_inst_idx) /\
     G' = step_prov PG G (mk_inst sa.cs_next_id opc [left;right] [out])
            (update_var out (f a b) s) /\

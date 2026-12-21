@@ -243,7 +243,7 @@ Resume extcall_call_stage_prefix[call_checks]:
     (qpat_assum `w2n (n2w cap:bytes32) = cap` SUBST1_TAC >>
      qpat_assum `cap <> 0 ==> ?p. buf = Var p /\ _` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> Cases_on `cap = 0` >> simp[]) >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (t,G1,tn1) []
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (t,G1,tn1) []
      (OK (post with vs_inst_idx := SUC t.vs_inst_idx),
       step_prov PG G1 inst post,step_taint inst t post tn1)` by
     (irule raw_call_step_origin_full >>
@@ -267,7 +267,7 @@ Resume extcall_call_stage_prefix[call_checks]:
   qexistsl_tac [`[]`,`func`,`PG`,`G1`,`tn1`,`t`,`inst`,`0`,`post`] >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
   >- (irule (cj 1 gas_origin_ptr_focus_rules) >>
-      qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+      qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
         (drule_then ACCEPT_TAC))
   >- (drule step_inst_non_invoke >> disch_then (fn th => rewrite_tac[th]) >>
       first_assum ACCEPT_TAC) >>

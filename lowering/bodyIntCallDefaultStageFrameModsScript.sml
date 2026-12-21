@@ -99,9 +99,9 @@ Proof
 QED
 
 Theorem intcall_default_stage_outcome_mods:
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods
     (cx with stk updated_by f) st0 source (es,s,G,tn) Q R =
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods
     cx st0 source (es,s,G,tn) Q R
 Proof
   simp[gas_outcome_full_mods_def, gas_bad_storage_at_def,

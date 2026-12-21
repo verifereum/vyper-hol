@@ -4,9 +4,9 @@ Ancestors
   venomState venomInst finite_map list
 
 Definition pullback_at_def:
-  pullback_at Q vs C B stk' PG' G' tn' target j t <=>
+  pullback_at retaint Q vs C B stk' PG' G' tn' target j t <=>
     ?stk PG G tn func i s.
-      frame_reachable_while Q vs C stk PG G tn func i s /\
+      frame_reachable_while retaint Q vs C stk PG G tn func i s /\
       B stk PG G tn func i s stk' PG' G' tn' target j t
 End
 
@@ -28,7 +28,7 @@ Definition pullback_return_case_def:
 End
 
 Definition pullback_cases_def:
-  pullback_cases Q vs0 ctx R <=>
+  pullback_cases retaint Q vs0 ctx R <=>
   (!name fn lbl inst s1.
      ctx.ctx_entry = SOME name /\
      lookup_function name ctx.ctx_functions = SOME fn /\
@@ -45,7 +45,7 @@ Definition pullback_cases_def:
      step_inst fuel ctx inst s = OK s' /\
      active_inst fn inst' (s' with vs_inst_idx := SUC s.vs_inst_idx) ==>
      R stk PG (step_prov PG G inst s')
-       (step_taint inst s s' tn) fn inst'
+       (mode_step_taint retaint inst s s' tn) fn inst'
        (s' with vs_inst_idx := SUC s.vs_inst_idx)) /\
   (!stk PG G tn fn inst inst' s s' s1 fuel.
      R stk PG G tn fn inst s /\
@@ -64,27 +64,10 @@ Definition pullback_cases_def:
      R
        (<| cf_fn := caller; cf_inst := inv; cf_state := s;
            cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |> :: stk)
-       (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) callee inst s1) /\
+       (MAP (op_prov G) ops) FEMPTY
+       (callee_entry_taint retaint G tn callee inv) callee inst s1) /\
   pullback_return_case Q ctx R
 End
-
-Theorem frame_pullback_from_cases:
-  pullback_cases Q' vs' C' (pullback_at Q vs C B) ==>
-  !stk' PG' G' tn' target j t.
-    frame_reachable_while Q' vs' C' stk' PG' G' tn' target j t ==>
-    pullback_at Q vs C B stk' PG' G' tn' target j t
-Proof
-  strip_tac >>
-  mp_tac (Q.SPEC
-    `\R s0 K stk ps gs ta func i s.
-       R = Q' /\ s0 = vs' /\ K = C' ==>
-       pullback_at Q vs C B stk ps gs ta func i s` frame_reachable_while_ind) >>
-  BETA_TAC >> impl_tac
-  >- (fs[pullback_cases_def, pullback_return_case_def] >>
-      rpt conj_tac >> rpt gen_tac >> strip_tac >> rpt strip_tac >> gvs[] >>
-      metis_tac[]) >>
-  disch_then (qspecl_then [`Q'`, `vs'`, `C'`] mp_tac) >> simp[]
-QED
 
 Definition alloc_bound_ok_def:
   alloc_bound_ok s t <=>
@@ -95,27 +78,27 @@ Definition alloc_bound_ok_def:
 End
 
 Definition pullback_or_stopped_def:
-  pullback_or_stopped Q vs C B stk' PG' G' tn' fn' j t <=>
-    pullback_at Q vs C
+  pullback_or_stopped retaint Q vs C B stk' PG' G' tn' fn' j t <=>
+    pullback_at retaint Q vs C
       (\stk PG G tn fn i s stk' PG' G' tn' fn' j t.
          B stk PG G tn fn i s stk' PG' G' tn' fn' j t /\ ~decode_stop G tn fn s)
       stk' PG' G' tn' fn' j t \/
     decode_stop G' tn' fn' t /\
     ?stk PG G tn fn i s.
-      frame_reachable_while Q vs C stk PG G tn fn i s /\ alloc_bound_ok s t
+      frame_reachable_while retaint Q vs C stk PG G tn fn i s /\ alloc_bound_ok s t
 End
 
 Theorem frame_pullback_rel:
-  pullback_cases Q' vs' C' R ==>
+  pullback_cases retaint Q' vs' C' R ==>
   !stk' PG' G' tn' fn' j t.
-    frame_reachable_while Q' vs' C' stk' PG' G' tn' fn' j t ==>
+    frame_reachable_while retaint Q' vs' C' stk' PG' G' tn' fn' j t ==>
     R stk' PG' G' tn' fn' j t
 Proof
   strip_tac >>
   mp_tac (Q.SPEC
     `\R0 s0 K stk ps gs ta func i s.
        R0 = Q' /\ s0 = vs' /\ K = C' ==> R stk ps gs ta func i s`
-    frame_reachable_while_ind) >>
+    (Q.SPEC `retaint` frame_reachable_while_ind)) >>
   BETA_TAC >> impl_tac
   >- (fs[pullback_cases_def, pullback_return_case_def] >>
       rpt conj_tac >> rpt gen_tac >> strip_tac >> rpt strip_tac >> gvs[] >>
@@ -123,11 +106,21 @@ Proof
   disch_then (qspecl_then [`Q'`, `vs'`, `C'`] mp_tac) >> simp[]
 QED
 
+Theorem frame_pullback_from_cases:
+  pullback_cases retaint Q' vs' C' (pullback_at retaint Q vs C B) ==>
+  !stk' PG' G' tn' target j t.
+    frame_reachable_while retaint Q' vs' C' stk' PG' G' tn' target j t ==>
+    pullback_at retaint Q vs C B stk' PG' G' tn' target j t
+Proof
+  MATCH_ACCEPT_TAC
+    (Q.INST [`R` |-> `pullback_at retaint Q vs C B`] frame_pullback_rel)
+QED
+
 Definition ptr_run_ok_def:
-  ptr_run_ok (lo:num) ctx vs <=>
+  ptr_run_ok retaint (lo:num) ctx vs <=>
     lo <= vs.vs_alloca_next /\
     !stk PG G tn fn inst s.
-      frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      frame_reachable_while retaint (\G tn fn inst s. ~decode_stop G tn fn s)
         vs ctx stk PG G tn fn inst s ==>
       (ptr_state_ok lo G tn fn inst s \/ decode_stop G tn fn s) /\
       allocas_from lo s /\
@@ -135,18 +128,18 @@ Definition ptr_run_ok_def:
 End
 
 Definition pulls_back_def:
-  pulls_back vs vs' C C' B <=>
+  pulls_back retaint vs vs' C C' B <=>
     !stk PG G tn fn i s.
-      frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+      frame_reachable_while retaint (\G tn fn i s. ~decode_stop G tn fn s)
         vs' C' stk PG G tn fn i s ==>
-      pullback_or_stopped (\G tn fn i s. ~decode_stop G tn fn s)
+      pullback_or_stopped retaint (\G tn fn i s. ~decode_stop G tn fn s)
         vs C B stk PG G tn fn i s
 End
 
 Definition boundary_run_ok_def:
-  boundary_run_ok lo vs C B <=>
+  boundary_run_ok retaint lo vs C B <=>
     !stk PG G tn fn i s stk' PG' G' tn' fn' j t.
-      frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+      frame_reachable_while retaint (\G tn fn i s. ~decode_stop G tn fn s)
         vs C stk PG G tn fn i s /\
       B stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
       ~decode_stop G tn fn s /\ ptr_state_ok lo G tn fn i s ==>
@@ -155,10 +148,10 @@ Definition boundary_run_ok_def:
 End
 
 Theorem driver_ptr_run_carry:
-  lo <= vs'.vs_alloca_next /\ ptr_run_ok lo C vs /\
+  lo <= vs'.vs_alloca_next /\ ptr_run_ok retaint lo C vs /\
   (ctx_has_dalloca C' ==> ctx_has_dalloca C) /\
-  boundary_run_ok lo vs C B /\ pulls_back vs vs' C C' B ==>
-  ptr_run_ok lo C' vs'
+  boundary_run_ok retaint lo vs C B /\ pulls_back retaint vs vs' C C' B ==>
+  ptr_run_ok retaint lo C' vs'
 Proof
   simp[ptr_run_ok_def, boundary_run_ok_def, pulls_back_def, alloc_bound_ok_def] >>
   qabbrev_tac `Q = \G tn fn (inst:instruction) s. ~decode_stop G tn fn s` >>
@@ -169,18 +162,18 @@ Proof
 QED
 
 Definition pulls_back_plain_def:
-  pulls_back_plain vs vs' C C' B <=>
+  pulls_back_plain retaint vs vs' C C' B <=>
     !stk PG G tn fn i s.
-      frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+      frame_reachable_while retaint (\G tn fn i s. ~decode_stop G tn fn s)
         vs' C' stk PG G tn fn i s ==>
-      pullback_at (\G tn fn i s. ~decode_stop G tn fn s)
+      pullback_at retaint (\G tn fn i s. ~decode_stop G tn fn s)
         vs C B stk PG G tn fn i s
 End
 
 Definition boundary_union_ok_def:
-  boundary_union_ok lo vs C B <=>
+  boundary_union_ok retaint lo vs C B <=>
     !stk PG G tn fn i s stk' PG' G' tn' fn' j t.
-      frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+      frame_reachable_while retaint (\G tn fn i s. ~decode_stop G tn fn s)
         vs C stk PG G tn fn i s /\
       B stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
       (ptr_state_ok lo G tn fn i s \/ decode_stop G tn fn s) ==>
@@ -189,10 +182,10 @@ Definition boundary_union_ok_def:
 End
 
 Theorem driver_ptr_run_carry_plain:
-  lo <= vs'.vs_alloca_next /\ ptr_run_ok lo C vs /\
+  lo <= vs'.vs_alloca_next /\ ptr_run_ok retaint lo C vs /\
   (ctx_has_dalloca C' ==> ctx_has_dalloca C) /\
-  boundary_union_ok lo vs C B /\ pulls_back_plain vs vs' C C' B ==>
-  ptr_run_ok lo C' vs'
+  boundary_union_ok retaint lo vs C B /\ pulls_back_plain retaint vs vs' C C' B ==>
+  ptr_run_ok retaint lo C' vs'
 Proof
   simp[ptr_run_ok_def, boundary_union_ok_def, pulls_back_plain_def,
        alloc_bound_ok_def] >>

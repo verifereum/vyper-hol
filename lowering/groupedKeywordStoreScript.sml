@@ -23,7 +23,7 @@ Theorem grouped_keyword_store_value:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,Gf,tf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,Gf,tf)) /\
     (!m. mem_agree_outside tf.t_mem t.vs_memory m ==> val_in_memory tv v (w2n b) m) /\
     typed_copy_state_frame sa (w2n b) (type_memory_size tv) s t /\
     (!x. not_fresh_at sa x ==> FLOOKUP Gf x = FLOOKUP G x /\

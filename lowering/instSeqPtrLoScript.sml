@@ -14,13 +14,13 @@ Ancestors
 
 Theorem inst_seq_ptr_zero_to_lo:
   !insts D0 D lo ctx fn PG G tn s G' tn'.
-    inst_seq_ptr D0 0 ctx fn PG G tn insts s G' tn' /\
+    inst_seq_ptr F D0 0 ctx fn PG G tn insts s G' tn' /\
     (!a st. D0.d_stor a st SUBSET D.d_stor a st) /\
     (!a st. D0.d_trans a st SUBSET D.d_trans a st) /\
     (!i. D0.d_imm i SUBSET D.d_imm i) /\
     (!r. D0.d_ret r SUBSET D.d_ret r) /\
     allocas_from lo s /\ lo <= s.vs_alloca_next ==>
-    inst_seq_ptr D lo ctx fn PG G tn insts s G' tn'
+    inst_seq_ptr F D lo ctx fn PG G tn insts s G' tn'
 Proof
   Induct >> simp[inst_seq_ptr_def] >> rpt gen_tac >> strip_tac >>
   conj_tac

@@ -152,7 +152,7 @@ fun linked_body_ind_wide rank_guard =
        body_stmt_full_ok_mods mods exps cx s`,
     `\cx ss. ^rank_guard /\ ^linked_body_guard_wide /\
        ^linked_calls_live_wide (int_calls_stmts ss) /\ stmts_loop_calls_ok mods ss ==>
-       body_stmts_full_ok_mods mods exps cx ss`,
+       body_stmts_full_ok_mods F mods exps cx ss`,
     `\cx it. ^rank_guard /\ ^linked_body_guard_wide /\
        ^linked_calls_live_wide (int_calls_iterator it) ==>
        body_iterator_full_ok_mods mods exps cx it`,
@@ -160,7 +160,7 @@ fun linked_body_ind_wide rank_guard =
        (vs = [] \/ ?st. FST (for_index_in_bounds cx cur (PRE (LENGTH vs)) st) = INL T) ==>
        ^rank_guard /\ ^linked_body_guard_wide /\
        ^linked_calls_live_wide (int_calls_stmts body) /\ stmts_loop_calls_ok mods body ==>
-       body_for_full_ok_mods mods exps cx tyv nm body vs`,
+       body_for_full_ok_mods F mods exps cx tyv nm body vs`,
     `\cx e. ^rank_guard /\ ^linked_body_guard_wide /\
        ^linked_calls_live_wide (int_calls_expr e) ==>
        body_expr_full_ok_mods mods exps cx e`,
@@ -659,7 +659,7 @@ Proof
             (strip_assume_tac)) >>
           TRY (qpat_assum `ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]`
             (qspec_then `tops` (assume_tac o SIMP_RULE bool_ss []))) >>
-          `body_stmts_full_ok_mods [(NONE,tops)] [] cx ss` by
+          `body_stmts_full_ok_mods F [(NONE,tops)] [] cx ss` by
             (irule (cj 2 (Q.SPECL [`[(NONE,tops)]`,`[]`]
               body_sim_full_mutual_mods_widened)) >>
              simp[alistTheory.ALOOKUP_def,
@@ -691,7 +691,7 @@ Proof
             (strip_assume_tac)) >>
           TRY (qpat_assum `ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]`
             (qspec_then `tops` (assume_tac o SIMP_RULE bool_ss []))) >>
-          `body_for_full_ok_mods [(NONE,tops)] [] cx tyv nm body vs` by
+          `body_for_full_ok_mods F [(NONE,tops)] [] cx tyv nm body vs` by
             (irule (cj 4 (Q.SPECL [`[(NONE,tops)]`,`[]`]
               body_sim_full_mutual_mods_widened)) >>
              simp[alistTheory.ALOOKUP_def,
@@ -947,7 +947,7 @@ Theorem body_stmts_sim_full:
     call_evaluation_safe cx (int_calls_stmts ss) /\
     frame_ret_ok_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules ss) (stmts_env cenv lctx ret_ty ss)
       (stmts_env (gas_shadow_env T cenv) lctx ret_ty (MAP gas_shadow_stmt ss))
@@ -1017,9 +1017,9 @@ Theorem body_stmts_sim_full_mods:
            IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
            IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmts ss) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty ==>
-    stmt_frag_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full_mods F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules ss) (stmts_env cenv lctx ret_ty ss)
       (stmts_env (gas_shadow_env T cenv) lctx ret_ty (MAP gas_shadow_stmt ss))
@@ -1029,11 +1029,11 @@ Proof
   `ALOOKUP cx.sources cx.txn.target = SOME mods` by
     fs[bodyInvSplitTheory.contract_inv_def] >>
   drule_then assume_tac body_const_cells_agree_runtime_check >>
-  `body_stmts_full_ok_mods mods exps cx ss` by
+  `body_stmts_full_ok_mods F mods exps cx ss` by
     (irule (cj 2 (Q.SPECL [`mods`, `exps`] body_sim_full_mutual_mods_widened)) >>
      asm_rewrite_tac[]) >>
   drule_then (PURE_REWRITE_TAC o single) bodyInvCodePropsTheory.contract_inv_cenv_modules >>
-  qpat_x_assum `body_stmts_full_ok_mods _ _ _ _`
+  qpat_x_assum `body_stmts_full_ok_mods F _ _ _ _`
     (mp_tac o REWRITE_RULE [body_stmts_full_ok_mods_def]) >>
   disch_then irule >> asm_rewrite_tac[] >>
   rpt conj_tac

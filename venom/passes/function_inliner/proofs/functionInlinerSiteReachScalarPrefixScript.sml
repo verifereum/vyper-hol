@@ -83,7 +83,7 @@ Proof
     (metis_tac[inl_reach_aligned_scalar_binary_inputs]) >>
   drule_all inl_reach_aligned_scalar_decoded >> strip_tac >>
   `inliner_shape_ok C /\
-   frame_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint
+   frame_reachable F vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint
      s.rc_fn s.rc_inst s.rc_state` by
     fs[inliner_guarded_site_inv_def, inl_reach_aligned_def,
        inl_reach_guarded_def, guarded_frame_reachable_plain] >>

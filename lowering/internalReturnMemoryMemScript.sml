@@ -121,45 +121,6 @@ Proof
 QED
 
 
-Theorem internal_return_ret_origin_ptr[local]:
-  emit_inst RET [Var rpc] [] sc = ((),sb) /\ fn_has_code sc sb func /\
-  ~s.vs_halted /\ s.vs_current_bb = sc.cs_current_bb /\
-  s.vs_inst_idx = LENGTH sc.cs_current_insts /\
-  lookup_var rpc s = SOME pc /\ op_taint tn (Var rpc) = {} /\
-  allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
-    (IntRet <|iret_values := []; iret_adopt_fmp := NONE|> s,G,tn)
-Proof
-  strip_tac >>
-  qpat_x_assum `emit_inst RET _ _ _ = _` mp_tac >>
-  simp[emit_inst_def, comp_bind_def, fresh_id_def, emit_def] >>
-  strip_tac >> gvs[] >>
-  drule fn_has_code_same_block >> simp[] >> strip_tac >>
-  `!fuel. step_inst fuel ctx (mk_inst sc.cs_next_id RET [Var rpc] []) s =
-    IntRet <|iret_values := []; iret_adopt_fmp := NONE|> s` by
-    (simp[step_inst_non_invoke, mk_inst_def] >>
-     irule (SRULE [mk_inst_def, eval_operands_def]
-       (Q.SPECL [`sc.cs_next_id`, `[]`] step_ret_values)) >> metis_tac[]) >>
-  irule (cj 3 gas_origin_ptr_path_rules) >>
-  simp[exit_result_def, gas_origin_ptr_edge_def,
-       fragGasOriginTheory.gas_origin_edge_def,
-       fragGasPathPtrTheory.gas_path_ptr_edge_def] >>
-  conj_tac
-  >- (qexists_tac `0` >>
-      simp[gasEventsTheory.gas_events_step_def, mk_inst_def,
-           memSafeRunTheory.mem_safe_step_non_invoke,
-           unitTransformDefsTheory.inst_mem_below_frontier_def,
-           contextCodegenRelTheory.source_memory_read_ranges_def,
-           codegenRelTheory.source_memory_write_ranges_def]) >>
-  qexists_tac `0` >>
-  simp[gasCountTheory.gas_count_step_def,
-       ptrSafeRunTheory.ptr_safe_step_def,
-       ptrSafeRunTheory.ptr_inst_ok_def, mk_inst_def] >>
-  simp[ptrDisciplineTheory.access_ok_def, ptrDisciplineTheory.taint_ok_def,
-       contextCodegenRelTheory.source_memory_read_ranges_def,
-       codegenRelTheory.source_memory_write_ranges_def]
-QED
-
 (* The copy may land in another basic block. RET uses that actual endpoint.
    Normalize the control fields only when comparing the memory frame with
    the state immediately after releasing the lock. *)
@@ -175,7 +136,7 @@ Theorem return_relayout_suffix_origin_ptr[local]:
      ~t.vs_call_ctx.cc_static) /\
   (!tn1. tn1.t_var = tn.t_var /\ tn1.t_mem = tn.t_mem ==>
     ?u Gf tf.
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
         (return_unlock_state cenv t,G,tn1) [] (OK u,Gf,tf)) /\
       val_in_memory tv v (w2n bw) u.vs_memory /\
       (!mem. mem_agree_outside tf.t_mem u.vs_memory mem ==>
@@ -192,7 +153,7 @@ Theorem return_relayout_suffix_origin_ptr[local]:
     r = IntRet <|iret_values := []; iret_adopt_fmp := NONE|>
       (copied with <|vs_prev_bb := prev; vs_current_bb := sc.cs_current_bb;
                   vs_inst_idx := LENGTH sc.cs_current_insts|>) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t,G,tn) [] (r,Gf,tf)) /\
+    (!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (t,G,tn) [] (r,Gf,tf)) /\
     val_in_memory tv v (w2n bw) copied.vs_memory /\
     (!mem. mem_agree_outside tf.t_mem copied.vs_memory mem ==>
       val_in_memory tv v (w2n bw) mem) /\
@@ -228,10 +189,11 @@ Proof
      qabbrev_tac `info = cenv.ce_nonreentrant` >> PairCases_on `info` >>
      Cases_on `info0` >> Cases_on `info2` >> Cases_on `info3` >>
      fs[return_unlock_state_def,tstore_def,sstore_def] >> metis_tac[]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gf,tf) []
+  `!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (u,Gf,tf) []
     (IntRet <|iret_values := []; iret_adopt_fmp := NONE|> u,Gf,tf)` by
-    (gen_tac >> irule internal_return_ret_origin_ptr >> metis_tac[]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t,G,tn) []
+    (gen_tac >> irule (Q.INST [`ops` |-> `[]`] emitted_ret_origin_ptr) >>
+     simp[eval_operands_def] >> metis_tac[]) >>
+  `!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (t,G,tn) []
     (IntRet <|iret_values := []; iret_adopt_fmp := NONE|> u,Gf,tf)` by
     (gen_tac >> metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
   qabbrev_tac `copied = u with
@@ -359,7 +321,7 @@ Theorem return_buffer_copy_path[local]:
   fn_has_code sa sb func /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     val_in_memory dtv v (w2n dw) t.vs_memory /\
     (!mem. mem_agree_outside tf.t_mem t.vs_memory mem ==>
@@ -377,7 +339,6 @@ Proof
   strip_tac >> Cases_on `is_bytestring_type dty`
   >- (fs[arithmeticTheory.ADD_COMM] >>
       drule_all (SRULE [arithmeticTheory.ADD_COMM] intcall_widened_bytes_return_copy) >>
-      disch_then (qspecl_then [`explicit`,`PG`] mp_tac) >>
       simp[arithmeticTheory.ADD_COMM]) >>
   fs[] >> `w2n sw + type_memory_size stv < dimword (:256)` by
     decide_tac >>
@@ -433,7 +394,7 @@ Theorem return_buffer_relayout_suffix[local]:
     r = IntRet <|iret_values := []; iret_adopt_fmp := NONE|>
       (copied with <|vs_prev_bb := prev; vs_current_bb := sc.cs_current_bb;
                   vs_inst_idx := LENGTH sc.cs_current_insts|>) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (r,Gf,tf)) /\
+    (!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (r,Gf,tf)) /\
     val_in_memory tv v (w2n bw) copied.vs_memory /\
     (!mem. mem_agree_outside tf.t_mem copied.vs_memory mem ==>
       val_in_memory tv v (w2n bw) mem) /\
@@ -516,13 +477,13 @@ Theorem internal_return_memory_full_robust_taint:
     cenv.ce_module_var_type (cenv.ce_module,nm) = SOME ity /\
     evaluate_type (get_tenv cx) ity = SOME itv ==>
     regions_disjoint io (type_memory_size itv) (w2n bw) (type_memory_size tv)) /\
-  (!ety. expr_sim_full
+  (!ety. expr_sim_full retaint
      (DF,lo,SOME (bw,type_memory_size tv),ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ety e es /\
-   expr_vv_sim_full
+   expr_vv_sim_full retaint
      (DF,lo,SOME (bw,type_memory_size tv),ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ety e es) ==>
-  stmt_frag_full
+  stmt_frag_full retaint
     (DF,lo,SOME (bw,type_memory_size tv),ctx,shadow_ctx,PG,func,shadow_func)
     cx lctx (\H v ee gt r.
       intret_mem_q H func ce cx tv bw v ee r /\
@@ -577,12 +538,12 @@ Proof
   `?pc. lookup_var rpc s0 = SOME pc /\ not_fresh_at sa rpc` by
     metis_tac[ret_pc_ok_def] >>
   qpat_x_assum `!ety. _` (qspec_then `ty` strip_assume_tac) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full retaint _ _ _ _ _ _` mp_tac >>
   pure_rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
                            `op`, `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (fn outcome =>
+  qpat_x_assum `gas_outcome_full_mods retaint _ _ _ _ _ _ _ _` (fn outcome =>
     qpat_assum `return_buf_frame _ cenv sa s0` (fn frame =>
       qpat_assum `return_buf_sep _ cenv es s0` (fn sep =>
         assume_tac (MATCH_MP gas_outcome_full_mods_return_buf_allocas
@@ -818,7 +779,7 @@ Proof
        (ACCEPT_TAC o EQ_MP eq))) >>
   disj1_tac >> qexists_tac `v` >> simp[] >>
   irule (Q.INST [`res` |-> `INR (ReturnException v)`, `ee` |-> `mid`]
-           gas_outcome_full_mods_exit) >>
+           gasOutcomeFullComposeTheory.gas_outcome_full_mods_exit) >>
   reverse conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`Gf`, `mid`, `r`, `tf`] >>
   simp[raise_def,exit_result_def,halt_exit_def] >>
@@ -982,10 +943,10 @@ Theorem internal_return_memory_relayout_robust_taint:
   IS_SOME (type_stmt env ty (Return (SOME e))) /\
   call_evaluation_safe cx (int_calls_stmt (Return (SOME e))) /\
   type_memory_size tv + 64 < dimword (:256) /\
-  expr_sim_full
+  expr_sim_full retaint
     (DF,lo,SOME (bw,type_memory_size tv),ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty e es ==>
-  stmt_frag_full
+  stmt_frag_full retaint
     (DF,lo,SOME (bw,type_memory_size tv),ctx,shadow_ctx,PG,func,shadow_func)
     cx lctx (\H v ee gt r.
       intret_mem_q H func ce cx tv bw v ee r /\
@@ -1043,12 +1004,12 @@ Proof
      not_fresh_at sa x` by metis_tac[ret_pc_ok_def] >>
   `?pc. lookup_var rpc s0 = SOME pc /\ not_fresh_at sa rpc` by
     metis_tac[ret_pc_ok_def] >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full retaint _ _ _ _ _ _` mp_tac >>
   pure_rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
                            `op`, `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (fn outcome =>
+  qpat_x_assum `gas_outcome_full_mods retaint _ _ _ _ _ _ _ _` (fn outcome =>
     qpat_assum `return_buf_frame _ cenv sa s0` (fn frame =>
       qpat_assum `return_buf_sep _ cenv es s0` (fn sep =>
         assume_tac (MATCH_MP gas_outcome_full_mods_return_buf_allocas
@@ -1255,7 +1216,7 @@ Proof
        (ACCEPT_TAC o EQ_MP eq))) >>
   disj1_tac >> qexists_tac `v` >> simp[] >>
   irule (Q.INST [`res` |-> `INR (ReturnException v)`, `ee` |-> `mid`]
-           gas_outcome_full_mods_exit) >>
+           gasOutcomeFullComposeTheory.gas_outcome_full_mods_exit) >>
   reverse conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`Gf`, `mid`, `r`, `tf`] >>
   simp[raise_def,exit_result_def,halt_exit_def] >>
@@ -1375,13 +1336,13 @@ Theorem internal_return_memory_full_robust:
     cenv.ce_module_var_type (cenv.ce_module,nm) = SOME ity /\
     evaluate_type (get_tenv cx) ity = SOME itv ==>
     regions_disjoint io (type_memory_size itv) (w2n bw) (type_memory_size tv)) /\
-  (!ety. expr_sim_full
+  (!ety. expr_sim_full F
      (DF,lo,SOME (bw,type_memory_size tv),ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ety e es /\
-   expr_vv_sim_full
+   expr_vv_sim_full F
      (DF,lo,SOME (bw,type_memory_size tv),ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ety e es) ==>
-  stmt_frag_full
+  stmt_frag_full F
     (DF,lo,SOME (bw,type_memory_size tv),ctx,shadow_ctx,PG,func,shadow_func)
     cx lctx (\H v ee gt r.
       intret_mem_q H func ce cx tv bw v ee r /\
@@ -1409,7 +1370,8 @@ Proof
   mp_tac (Q.SPECL
     [`DF`, `lo`, `ctx`, `shadow_ctx`, `PG`, `func`, `shadow_func`,
      `tops`, `cx`, `ce`, `cenv`, `env`, `es`, `ty`, `tv`, `e`,
-     `lctx`, `bw`, `rpc`, `rsz`] internal_return_memory_full_robust_taint) >>
+     `lctx`, `bw`, `rpc`, `rsz`]
+    (Q.INST [`retaint` |-> `F`] internal_return_memory_full_robust_taint)) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]
 QED
 
@@ -1438,13 +1400,13 @@ Theorem internal_return_memory_full:
     cenv.ce_module_var_type (cenv.ce_module,nm) = SOME ity /\
     evaluate_type (get_tenv cx) ity = SOME itv ==>
     regions_disjoint io (type_memory_size itv) (w2n bw) (type_memory_size tv)) /\
-  (!ety. expr_sim_full
+  (!ety. expr_sim_full F
      (DF,lo,SOME (bw,type_memory_size tv),ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ety e es /\
-   expr_vv_sim_full
+   expr_vv_sim_full F
      (DF,lo,SOME (bw,type_memory_size tv),ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ety e es) ==>
-  stmt_frag_full
+  stmt_frag_full F
     (DF,lo,SOME (bw,type_memory_size tv),ctx,shadow_ctx,PG,func,shadow_func)
     cx lctx (\H v ee gt r. intret_mem_q H func ce cx tv bw v ee r) cenv
     (bodyPtrDefs$stmts_accesses cenv.ce_modules [Return (SOME e)]) (stmt_env cenv lctx ty (Return (SOME e)))

@@ -40,7 +40,7 @@ Theorem compile_for_storage_subplace_array_frag_full:
        (INL tyv,t) /\ eval_iterator cx (Array e) s'3' = (INL (lsrc,vs),t') /\
        check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' =
        (INL x,t'') ==>
-       body_for_full_ok_mods mods exps cx tyv id body vs) /\
+       body_for_full_ok_mods F mods exps cx tyv id body vs) /\
     (!tenv s'' tyv t.
        tenv = get_tenv cx /\
        lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' =
@@ -65,7 +65,7 @@ Theorem compile_for_storage_subplace_array_frag_full:
            IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
            IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt (For id typ (Array e) n body)) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
     ~(?ty nid. e = TopLevelName ty nid) /\
     (?tgt src name ts. loop_iterator_place e = SOME tgt /\
@@ -77,7 +77,7 @@ Theorem compile_for_storage_subplace_array_frag_full:
         (?tr kt vt slot.
            find_var_decl_by_name name ts = SOME (HashMapVarDecl tr kt vt,name) /\
            lookup_var_slot_from_layout cx tr src name = SOME slot))) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [For id typ (Array e) n body]) (stmt_env cenv lctx ret_ty (For id typ (Array e) n body))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (For id typ (Array e) n body)))
@@ -116,7 +116,7 @@ Proof
      rpt gen_tac >> strip_tac >>
      qpat_x_assum `rv = PlaceR _` SUBST_ALL_TAC >>
      drule_then (fn guard =>
-       qpat_assum `!vs. _ ==> body_for_full_ok_mods _ _ _ _ _ _ _ /\ _`
+       qpat_assum `!vs. _ ==> body_for_full_ok_mods F _ _ _ _ _ _ _ /\ _`
          (mp_tac o REWRITE_RULE [guard]) >>
        simp[]) for_storage_guard_agrees) >>
   disch_then (DISJ_CASES_THEN2 (qx_choose_then `av` assume_tac)
@@ -131,7 +131,7 @@ Resume compile_for_storage_subplace_array_frag_full[snapshot]:
   `post_value_type cenv e = ArrayT sty bd` by (drule iterator_place_post_type >> simp[]) >>
   `storage_dynarray_source rv = NONE` by fs[vyperInterpreterTheory.storage_dynarray_source_def] >>
   qpat_assum `storage_dynarray_source rv = NONE` (fn th =>
-    qpat_assum `!vs. _ ==> body_for_full_ok_mods _ _ _ _ _ _ _ /\ _`
+    qpat_assum `!vs. _ ==> body_for_full_ok_mods F _ _ _ _ _ _ _ /\ _`
       (assume_tac o SIMP_RULE (srw_ss()) [th]) >>
     simp[NoAsms,th]) >>
   `!av. read_result cx rv em = (INL (ArrayV av),em) ==>
@@ -222,7 +222,7 @@ Theorem compile_for_immutable_subplace_array_frag_full:
        (INL tyv,t) /\ eval_iterator cx (Array e) s'3' = (INL (lsrc,vs),t') /\
        check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' =
        (INL x,t'') ==>
-       body_for_full_ok_mods mods exps cx tyv id body vs) /\
+       body_for_full_ok_mods F mods exps cx tyv id body vs) /\
     (!tenv s'' tyv t.
        tenv = get_tenv cx /\
        lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' =
@@ -247,13 +247,13 @@ Theorem compile_for_immutable_subplace_array_frag_full:
            IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
            IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt (For id typ (Array e) n body)) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
     ~(?ty nid. e = TopLevelName ty nid) /\
     (?tgt src name ts. loop_iterator_place e = SOME tgt /\
        target_root tgt = TopLevelNameTarget (src,name) /\
        ALOOKUP mods src = SOME ts /\ is_immutable_decl name ts) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [For id typ (Array e) n body]) (stmt_env cenv lctx ret_ty (For id typ (Array e) n body))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (For id typ (Array e) n body)))
@@ -305,7 +305,7 @@ Proof
     (qpat_assum `(?av. rv = Value (ArrayV av)) \/ _` strip_assume_tac >>
      gvs[vyperInterpreterTheory.storage_dynarray_source_def]) >>
   qpat_assum `storage_dynarray_source rv = NONE` (fn th =>
-    qpat_assum `!vs. _ ==> body_for_full_ok_mods _ _ _ _ _ _ _ /\ _`
+    qpat_assum `!vs. _ ==> body_for_full_ok_mods F _ _ _ _ _ _ _ /\ _`
       (assume_tac o SIMP_RULE (srw_ss()) [th]) >>
     simp[NoAsms,th]) >>
   `!H. valid_horizon cx st0 H es.storage_trace ==> stmt_state_rel H ctx func cenv cx es s0` by

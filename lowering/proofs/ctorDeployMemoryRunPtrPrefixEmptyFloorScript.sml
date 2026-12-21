@@ -53,8 +53,8 @@ Theorem prefix_empty_inline_paired_floor:
     qt.t_stor = tn.t_stor /\ qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
     (!x. not_fresh_at middle x ==> FLOOKUP H x = FLOOKUP G x /\
       op_taint qt (Var x) = op_taint tn (Var x)) /\
-    ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt actual) ==>
-     !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn initial)
+    ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt actual) ==>
+     !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn initial)
 Proof
   strip_tac >> drule prefix_empty_inline_code >> strip_tac >>
   drule_all abi_decoder_empty_metadata_value >> strip_tac >>

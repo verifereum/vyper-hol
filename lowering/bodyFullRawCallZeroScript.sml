@@ -26,7 +26,7 @@ Theorem raw_call_zero_normal_suffix_joint:
   t.vs_inst_idx = LENGTH sb.cs_current_insts /\
   eval_operand result t = SOME (if rev then 0w else if success then 1w else 0w) /\
   op_taint tn result = {} /\ op_prov G result = NONE /\
-  (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK t,G,tn)) /\
   (!cx ann ee. ptr_vv_ok cx (if rev then NoneT else BaseT BoolT)
     (Value (if rev then NoneV else BoolV success))
@@ -43,7 +43,7 @@ Proof
         metis_tac[emitHelperPropsTheory.new_block_props] >>
       `fn_has_code sj sn func /\ sj.cs_current_bb = call_end.cs_current_bb /\
        sj.cs_current_insts = call_end.cs_current_insts` by suspend "metadata" >>
-      `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK (jump_to good s),G,tn)` by
         (rpt gen_tac >> metis_tac[emit_jnz_origin_ptr]) >>
       gvs[venomStateTheory.jump_to_def, venomStateTheory.eval_operand_def,

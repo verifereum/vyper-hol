@@ -33,7 +33,7 @@ Theorem emitted_offset_word_store_checked:
   (!p. v = Var p ==> not_fresh_at sa p) /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?t G' tn'.
     run_inst_seq (emitted_insts sa sb) s = OK t /\
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) G' tn') /\
     t.vs_memory = (mstore (w2n (a + n2w off)) w s).vs_memory /\
     tn'.t_mem = tn.t_mem DIFF
@@ -72,7 +72,7 @@ Theorem emitted_point_pair_checked:
   not_fresh_at sa root /\ not_fresh_at sa bufroot /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?t G' tn'.
     run_inst_seq (emitted_insts sa sb ++ emitted_insts sb sc) s = OK t /\
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn
       (emitted_insts sa sb ++ emitted_insts sb sc)
       (s with vs_inst_idx := k) G' tn') /\
     ptr_covers G' tn' root t 64 /\ ptr_covers G' tn' bufroot t capacity /\
@@ -194,7 +194,7 @@ Theorem ecmul_input_staging_checked:
   ?t G' tn'.
     run_inst_seq (emitted_insts sa sb ++ emitted_insts sb sc ++
       emitted_insts sc sd) s = OK t /\
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn
       (emitted_insts sa sb ++ emitted_insts sb sc ++ emitted_insts sc sd)
       (s with vs_inst_idx := k) G' tn') /\
     ptr_covers G' tn' root t 64 /\ ptr_covers G' tn' bufroot t 96 /\
@@ -310,7 +310,7 @@ Theorem ecadd_input_staging_checked:
   ?t G' tn'.
     run_inst_seq (emitted_insts sa sb ++ emitted_insts sb sc ++
       emitted_insts sc sd ++ emitted_insts sd se) s = OK t /\
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn
       (emitted_insts sa sb ++ emitted_insts sb sc ++
        emitted_insts sc sd ++ emitted_insts sd se)
       (s with vs_inst_idx := k) G' tn') /\

@@ -27,7 +27,7 @@ Theorem extcall_slot_address[local]:
     not_fresh_at sb p /\ ptr_covers G' tn' p t n /\
     lookup_var p t = SOME (n2w (w2n bw + off)) /\
     (!D lo explicit. allocas_from lo s ==>
-      gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G',tn')) /\
+      gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G',tn')) /\
     (!x. x <> p ==> lookup_var x t = lookup_var x s /\
        FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
@@ -48,7 +48,7 @@ Proof
   qabbrev_tac `G' = step_prov PG G i u` >>
   qabbrev_tac `tn' = step_taint i s u tn` >>
   `(!D lo explicit. allocas_from lo s ==>
-       gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G',tn')) /\
+       gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G',tn')) /\
    FLOOKUP G' p = FLOOKUP G root /\ op_taint tn' (Var p) = {} /\
    tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
    tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
@@ -167,11 +167,11 @@ Theorem extcall_slot_nonmemory_unwrap_pure[local]:
       mem_bytes_at off len z.vs_memory = mem_bytes_at off len t.vs_memory) /\
      (!j. j < lo /\ j IN tn'.t_mem ==> j IN tn.t_mem)) /\
     pure_frame ce fn ee su t z /\
-    gas_origin_ptr_path
+    gas_origin_ptr_path F
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,
        lo,explicit,ctx,fn,PG) (t,G,tn) [] (OK z,G',tn') /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (t,G,tn) [] (OK z,G',tn') /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (t,G,tn) [] (OK z,G',tn') /\
       stmt_state_rel H ctx fn ce cx ee z /\ storage_well_formed_on cx ee (FST H) /\
       ghost_inv_at (DF H) lo d ce cx ee G' tn' z) /\
     expr_val_rel cx (expr_type e) v src z /\ ptr_val_ok cx (expr_type e) v src G' tn' z /\
@@ -345,11 +345,11 @@ Theorem extcall_slot_unwrap_pure_lo_frame:
       mem_bytes_at off len z.vs_memory = mem_bytes_at off len t.vs_memory) /\
      (!j. j < lo /\ j IN tn'.t_mem ==> j IN tn.t_mem)) /\
     pure_frame ce fn ee su t z /\
-    gas_origin_ptr_path
+    gas_origin_ptr_path F
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,
        lo,explicit,ctx,fn,PG) (t,G,tn) [] (OK z,G',tn') /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (t,G,tn) [] (OK z,G',tn') /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (t,G,tn) [] (OK z,G',tn') /\
       stmt_state_rel H ctx fn ce cx ee z /\ storage_well_formed_on cx ee (FST H) /\
       ghost_inv_at (DF H) lo d ce cx ee G' tn' z) /\
     expr_val_rel cx ty v src z /\ ptr_val_ok cx ty v src G' tn' z /\
@@ -468,7 +468,7 @@ Theorem extcall_saved_slot_prepare_all_dead_lo_frame:
     dst = Var p /\ not_fresh_at sb p /\
     lookup_var p z = SOME (n2w (w2n bw + off)) /\ ptr_covers G2 tn2 p z n /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK z,G2,tn2) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK z,G2,tn2) /\
       stmt_state_rel H ctx fn ce cx ee z /\ storage_well_formed_on cx ee (FST H) /\
       ghost_inv_at (DF H) lo d ce cx ee G2 tn2 z) /\
     expr_val_rel cx ty v src z /\ ptr_val_ok cx ty v src G2 tn2 z /\
@@ -482,7 +482,7 @@ Theorem extcall_saved_slot_prepare_all_dead_lo_frame:
        lookup_var x z = lookup_var x s /\ FLOOKUP G2 x = FLOOKUP G x /\
        op_taint tn2 (Var x) = op_taint tn (Var x)) /\
     wb_frame ce ee ee sa s z /\ ghost_kept_at lo ce ee sa G tn s G2 tn2 /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK z,G2,tn2))
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK z,G2,tn2))
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `si.cs_next_var <= sm.cs_next_var` by
@@ -594,12 +594,12 @@ Resume extcall_saved_slot_prepare_all_dead_lo_frame[unwrap]:
      qexists_tac `ee` >> simp[]) >>
   `not_fresh_at sb p` by metis_tac[freshWritesTheory.not_fresh_at_mono] >>
   `s.vs_alloca_next <= z.vs_alloca_next` by simp[] >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK z,G2,tn2)` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK z,G2,tn2)` by
     (qx_gen_tac `D` >>
-     `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G1,tn1)` by
+     `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G1,tn1)` by
        (qpat_assum `!D l ex. allocas_from l s ==>
-           gas_origin_ptr_path (D,l,ex,ctx,fn,PG) _ _ (OK t,G1,tn1)` irule >> simp[]) >>
-     qpat_assum `gas_origin_ptr_path _ (s,G,tn) [] (OK t,G1,tn1)`
+           gas_origin_ptr_path F (D,l,ex,ctx,fn,PG) _ _ (OK t,G1,tn1)` irule >> simp[]) >>
+     qpat_assum `gas_origin_ptr_path F _ (s,G,tn) [] (OK t,G1,tn1)`
        (mp_then Any (irule o SRULE []) gas_origin_ptr_path_append) >>
      irule gas_origin_ptr_path_from_no_dead >> first_assum ACCEPT_TAC) >>
   qexistsl [`p`,`z`,`G2`,`tn2`] >> simp[] >>
@@ -664,7 +664,7 @@ Theorem extcall_saved_slot_prepare:
     dst = Var p /\ not_fresh_at sb p /\
     lookup_var p z = SOME (n2w (w2n bw + off)) /\ ptr_covers G2 tn2 p z n /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK z,G2,tn2) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK z,G2,tn2) /\
       stmt_state_rel H ctx fn ce cx ee z /\ storage_well_formed_on cx ee (FST H) /\
       ghost_inv_at (DF H) lo d ce cx ee G2 tn2 z) /\
     expr_val_rel cx ty v src z /\ ptr_val_ok cx ty v src G2 tn2 z /\

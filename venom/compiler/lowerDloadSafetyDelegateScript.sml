@@ -396,7 +396,7 @@ QED
 Theorem ld_sync_delegate_effect:
   ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
   ld_global lo A (f::fs) /\ o1_ctx_shape C /\
-  ptr_discipline lo C vs0 /\ mem_inv dload_headroom_ok C vs0 /\
+  ptr_discipline F lo C vs0 /\ mem_inv dload_headroom_ok C vs0 /\
   ~in_revert_forward fn s /\ inst.inst_opcode = DELEGATECALL /\
   step_inst fuel C' inst t = OK ts ==>
   ?ss H'. step_inst fuel C inst s = OK ss /\

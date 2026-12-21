@@ -8,7 +8,7 @@ Ancestors
 Theorem ld_focus_indexed_terminal_safety:
   o1_ctx_shape C /\ access_ok lo G f (EL k mid) s /\ taint_ok f tn (EL k mid) s /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
-  frame_reachable vs C cs PG G tn f (EL k mid) s /\
+  frame_reachable F vs C cs PG G tn f (EL k mid) s /\
   MEM bb f.fn_blocks /\
   lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
   lookup_block t.vs_current_bb g.fn_blocks = SOME tb /\

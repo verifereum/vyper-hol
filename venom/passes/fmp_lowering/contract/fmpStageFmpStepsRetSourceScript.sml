@@ -6,11 +6,11 @@ Ancestors
 
 Theorem fmp_stage_saved_source:
   !vs C stk PG G tn fn inst s.
-    frame_reachable vs C stk PG G tn fn inst s ==>
+    frame_reachable F vs C stk PG G tn fn inst s ==>
     !pre f rest. stk = pre ++ f::rest ==>
     ?tn0.
       tn0.t_var = f.cf_tvar /\
-      frame_reachable vs C rest f.cf_params f.cf_prov tn0
+      frame_reachable F vs C rest f.cf_params f.cf_prov tn0
         f.cf_fn f.cf_inst f.cf_state /\
       active_inst f.cf_fn f.cf_inst f.cf_state /\
       f.cf_inst.inst_opcode = INVOKE
@@ -27,10 +27,10 @@ QED
 
 Theorem fmp_stage_saved_facts:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C (pre ++ f::rest) PG G tn fn inst s ==>
+  frame_reachable F vs C (pre ++ f::rest) PG G tn fn inst s ==>
   ?tn0.
     tn0.t_var = f.cf_tvar /\
-    frame_reachable vs C rest f.cf_params f.cf_prov tn0
+    frame_reachable F vs C rest f.cf_params f.cf_prov tn0
       f.cf_fn f.cf_inst f.cf_state /\
     active_inst f.cf_fn f.cf_inst f.cf_state /\
     f.cf_inst.inst_opcode = INVOKE /\
@@ -59,7 +59,7 @@ Proof
   disch_then (qspecl_then [`pre`, `f`, `rest`] mp_tac) >> simp[] >>
   disch_then (qx_choose_then `tn0` strip_assume_tac) >>
   drule_all fmp_stage_frame_sites >> strip_tac >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C rest f.cf_params f.cf_prov tn0 f.cf_fn f.cf_inst f.cf_state /\
     ~decode_stop f.cf_prov tn0 f.cf_fn f.cf_state` by
     (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>

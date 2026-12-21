@@ -36,7 +36,7 @@ Theorem ld_sync_head_update:
   ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
   ld_global lo A (f::fs) /\
   g = f with <|lf_src := s'; lf_tgt := t'; lf_H := H'; lf_tv := tn'.t_var|> /\
-  frame_reachable vs0 C stk PG G' tn' fn next s' /\ active_inst fn next s' /\
+  frame_reachable F vs0 C stk PG G' tn' fn next s' /\ active_inst fn next s' /\
   ld_ghost_ok (dyn_floor C vs0) A H' G' /\ ld_vars P A g /\
   ld_memory lo A tn' s' t' /\ ld_nonghost tn' s' t' /\
   ld_dyn_agree (dyn_floor C vs0) tn'.t_mem s'.vs_memory t'.vs_memory /\
@@ -99,9 +99,9 @@ Theorem ld_sync_ordinary_advance:
   ld_global lo A (f'::fs)
 Proof
   strip_tac >>
-  `frame_reachable vs0 C stk PG G' tn' fn next
+  `frame_reachable F vs0 C stk PG G' tn' fn next
     (ss with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (gvs[] >> irule frame_reachable_next >>
+    (gvs[] >> irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >>
      drule ld_sync_source >> metis_tac[]) >>
   irule ld_sync_head_update >>
   drule ld_sync_control >> strip_tac >>
@@ -193,9 +193,9 @@ Proof
        (ss with vs_inst_idx := SUC s.vs_inst_idx)
        (SUC s.vs_inst_idx) Y (p + LENGTH X)` by
     (drule_all ld_envelope_source_next >> simp[ADD1]) >>
-  `frame_reachable vs0 C stk PG G' tn' fn next
+  `frame_reachable F vs0 C stk PG G' tn' fn next
        (ss with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (gvs[Abbr `tn'`, Abbr `G'`] >> irule frame_reachable_next >>
+    (gvs[Abbr `tn'`, Abbr `G'`] >> irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >>
      drule ld_sync_source >> metis_tac[]) >>
   irule (cj 1 ld_sync_head_update) >>
   drule ld_sync_control >> strip_tac >> simp[] >>

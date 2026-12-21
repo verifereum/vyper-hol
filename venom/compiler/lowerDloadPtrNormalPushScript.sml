@@ -59,7 +59,7 @@ Theorem dload_normal_invoke_call:
     (set (fn_ir_vars caller) DIFF {a | retpc_var caller a})
     (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {a | retpc_var c.cf_fn a}) cs)
     PG PH G H tn un s t cs ds /\
-  frame_reachable vs0 C cs PG G tn caller callinst s /\ active_inst caller callinst s /\
+  frame_reachable F vs0 C cs PG G tn caller callinst s /\ active_inst caller callinst s /\
   callinst.inst_opcode = INVOKE /\ decode_invoke callinst = SOME (name,ops) /\
   taint_ok caller tn callinst s /\
   (!a. MEM (Var a) ops ==>
@@ -98,7 +98,7 @@ Theorem dload_normal_invoke_call:
   ?xs u i emitted.
     eval_operands ops s = SOME xs /\ setup_callee callee xs s = SOME u /\
     enters_block callee u u /\
-    frame_reachable vs0 C ((<|cf_fn := caller; cf_inst := callinst; cf_state := s;
+    frame_reachable F vs0 C ((<|cf_fn := caller; cf_inst := callinst; cf_state := s;
               cf_params := PG; cf_prov := G; cf_tvar := tn.t_var|>)::cs) (MAP (op_prov G) ops) FEMPTY
       (tn with t_var := FEMPTY) callee i u /\
     (!a. a IN set (fn_ir_vars callee) ==>
@@ -203,7 +203,7 @@ Resume dload_normal_invoke_call[saved]:
 QED
 
 Resume dload_normal_invoke_call[support]:
-  qpat_assum `frame_reachable vs0 C (_::cs) _ _ _ callee i u`
+  qpat_assum `frame_reachable F vs0 C (_::cs) _ _ _ callee i u`
     (mp_then Any mp_tac frame_reachable_prov_supported) >>
   disch_then (qspec_then `P` mp_tac) >> simp[] >>
   strip_tac >> rpt conj_tac >> rpt strip_tac >>

@@ -58,7 +58,7 @@ QED
 
 Theorem inl_reachable_stack_frontier:
   !vs C stk PG G tn fn inst s.
-    frame_reachable vs C stk PG G tn fn inst s ==>
+    frame_reachable F vs C stk PG G tn fn inst s ==>
     vs.vs_allocas = FEMPTY ==> inl_stack_frontier vs.vs_alloca_next stk s
 Proof
   ho_match_mp_tac frame_reachable_ind >> rpt conj_tac

@@ -12,7 +12,7 @@ Theorem bop_add_counted_edge:
   op_taint tn left = {} /\ op_taint tn right = {} /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   step_inst_base (mk_inst id ADD [left; right] [tmp]) s = OK u ==>
-  gas_path_ptr_edge D 0 ctx fn PG G tn s 0
+  gas_path_ptr_edge F D 0 ctx fn PG G tn s 0
     (step_prov PG G (mk_inst id ADD [left; right] [tmp]) u)
     (step_taint (mk_inst id ADD [left; right] [tmp]) s u tn)
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx))
@@ -24,7 +24,7 @@ Proof
   ` (mk_inst id ADD [left; right] [tmp]).inst_opcode <> INVOKE /\
     ~is_terminator (mk_inst id ADD [left; right] [tmp]).inst_opcode` by
     simp[venomInstTheory.mk_inst_def, venomInstTheory.is_terminator_def] >>
-  drule_all straight_line_ptr_edge >>
+  drule_all (SIMP_RULE (srw_ss()) [] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >>
   simp[venomInstTheory.mk_inst_def]
 QED
 

@@ -67,7 +67,7 @@ Theorem m2v_transform_function_supply_correct:
     lookup_function name ctx.ctx_functions = SOME fn /\
     wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
     o1_initial_state_ok vs /\
-    ptr_discipline vs.vs_alloca_next ctx vs /\
+    ptr_discipline F vs.vs_alloca_next ctx vs /\
     raw_unit_memory_ok ctx vs /\
     m2v_promotable_wf fn /\ m2v_fresh_names_disjoint fn /\
     m2v_return_size_bounded fn /\

@@ -298,7 +298,7 @@ Proof
 QED
 
 Theorem drop_revert_operands:
-  frame_reachable vs C stk PG G tn fn j t /\ venom_wf C /\
+  frame_reachable F vs C stk PG G tn fn j t /\ venom_wf C /\
   wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\
   lookup_block t.vs_current_bb fn.fn_blocks = SOME bb /\
   revert_forward_pair bb b t.vs_inst_idx /\

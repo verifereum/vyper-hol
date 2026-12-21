@@ -12,13 +12,13 @@ Theorem raw_log_dynamic_sequence_path:
   s.vs_current_bb = sm.cs_current_bb /\ s.vs_inst_idx = LENGTH sm.cs_current_insts /\
   run_inst_seq (emitted_insts sm s2) s = OK t /\
   run_inst_seq_mem_ok (emitted_insts sm s2) s /\
-  inst_seq_ptr D lo ctx func PG G tn (emitted_insts sm s2) s G1 tn1 /\
+  inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sm s2) s G1 tn1 /\
   (let i = mk_inst s2.cs_next_id LOG
      (Lit (n2w (LENGTH ops)) :: REVERSE ops ++ [len_op;ptr_op]) [] in
    step_inst_base i t = OK v /\ inst_mem_below_frontier i t /\
    inst_dload_in_section i t /\ ptr_inst_ok D lo 0 ctx func G1 tn1 i t /\
    step_prov PG G1 i v = G1 /\ step_taint i t v tn1 = tn1) ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (v with vs_inst_idx := LENGTH sb.cs_current_insts),G1,tn1) /\
   (v with vs_inst_idx := LENGTH sb.cs_current_insts).vs_current_bb = sb.cs_current_bb /\
   (v with vs_inst_idx := LENGTH sb.cs_current_insts).vs_inst_idx = LENGTH sb.cs_current_insts
@@ -84,7 +84,7 @@ Proof
           step_inst_inst_idx_indep, exec_result_map_def, is_terminator_def,
           allocas_from_def, allocas_below_fmp_def] >>
      rpt strip_tac >> simp[] >> metis_tac[]) >>
-  `inst_seq_ptr D lo ctx func PG G tn (emitted_insts sm s2 ++ [i]) s G1 tn1` by
+  `inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sm s2 ++ [i]) s G1 tn1` by
     (irule inst_seq_ptr_append_ok >> simp[] >> qexistsl [`G1`,`tn1`] >> simp[] >>
      simp[inst_seq_ptr_def, step_inst_inst_idx_indep, exec_result_map_def,
           Abbr `i`, mk_inst_def, is_terminator_def] >>

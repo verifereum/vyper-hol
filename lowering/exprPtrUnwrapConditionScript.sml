@@ -33,11 +33,11 @@ Theorem copy_condition_counted_path:
     (update_var out (bool_to_word (x=bound)) s) /\
   tn1 = step_taint (mk_inst id EQ [Var ctr; Lit bound] [out]) s
     (update_var out (bool_to_word (x=bound)) s) tn ==>
-  gas_path_ptr D lo ctx fn PG G tn s 0 G1 tn1
+  gas_path_ptr F D lo ctx fn PG G tn s 0 G1 tn1
     (OK (jump_to (if x=bound then yes else no) u))
 Proof
   strip_tac >>
-  `gas_path_ptr_edge D lo ctx fn PG G tn s 0 G1 tn1 (OK u)` by
+  `gas_path_ptr_edge F D lo ctx fn PG G tn s 0 G1 tn1 (OK u)` by
     (simp[] >> irule copy_eq_counted_edge >> metis_tac[]) >>
   `op_taint tn1 (Var out) = {}` by
     simp[step_taint_def, set_var_taint_def, out_taint_def,
@@ -48,15 +48,15 @@ Proof
    u.vs_inst_idx = SUC s.vs_inst_idx` by
     (gvs[update_var_def, eval_operand_def, lookup_var_def, FLOOKUP_UPDATE,
          allocas_from_def, allocas_below_fmp_def] >> metis_tac[]) >>
-  `gas_path_ptr_edge D lo ctx fn PG G1 tn1 u 0 G1 tn1
+  `gas_path_ptr_edge F D lo ctx fn PG G1 tn1 u 0 G1 tn1
      (OK (jump_to (if x=bound then yes else no) u))` by
     (irule copy_jnz_counted_edge >> simp[] >>
      qexistsl_tac [`jid`, `Var out`] >>
      Cases_on `x=bound` >> gvs[venomExecSemanticsTheory.bool_to_word_def]) >>
   `~(jump_to (if x=bound then yes else no) u).vs_halted` by
     simp[jump_to_def, update_var_def] >>
-  qpat_x_assum `gas_path_ptr_edge _ _ _ _ _ _ _ s _ _ _ _` mp_tac >>
-  qpat_x_assum `gas_path_ptr_edge _ _ _ _ _ _ _ u _ _ _ _` mp_tac >>
+  qpat_x_assum `gas_path_ptr_edge F _ _ _ _ _ _ _ s _ _ _ _` mp_tac >>
+  qpat_x_assum `gas_path_ptr_edge F _ _ _ _ _ _ _ u _ _ _ _` mp_tac >>
   qpat_x_assum `~(jump_to _ u).vs_halted` mp_tac >>
   POP_ASSUM_LIST (K ALL_TAC) >>
   metis_tac[gas_path_ptr_rules, arithmeticTheory.ADD_CLAUSES]
@@ -77,11 +77,11 @@ Theorem copy_generated_condition_path:
     (mk_inst (cs.cs_next_id+2) EQ [Var (slot_copy_var cs 0); Lit (n2w n)]
       [slot_copy_var cs 1]) s
     (update_var (slot_copy_var cs 1) (bool_to_word ((n2w i:bytes32)=n2w n)) s) tn ==>
-  gas_path_ptr D lo ctx fn PG G tn s 0 G1 tn1
+  gas_path_ptr F D lo ctx fn PG G tn s 0 G1 tn1
     (OK (slot_copy_cond_result cs n i s))
 Proof
   strip_tac >>
-  `gas_path_ptr D lo ctx fn PG G tn s 0 G1 tn1
+  `gas_path_ptr F D lo ctx fn PG G tn s 0 G1 tn1
     (OK (jump_to (if (n2w i:bytes32)=n2w n then slot_copy_exit cs
                  else slot_copy_body cs)
       (update_var (slot_copy_var cs 1)
@@ -128,7 +128,7 @@ Theorem copy_generated_condition_framed:
   bb.bb_instructions = slot_copy_cond_insts cs n /\ allocas_from lo s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?G1 tn1.
-    gas_path_ptr D lo ctx fn PG G tn s 0 G1 tn1
+    gas_path_ptr F D lo ctx fn PG G tn s 0 G1 tn1
       (OK (slot_copy_cond_result cs n i s)) /\
     tn1.t_mem = tn.t_mem /\ tn1.t_stor = tn.t_stor /\ tn1.t_trans = tn.t_trans /\ tn1.t_imm = tn.t_imm /\
     allocas_from lo (slot_copy_cond_result cs n i s) /\

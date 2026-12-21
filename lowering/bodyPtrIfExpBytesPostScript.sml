@@ -84,7 +84,7 @@ Theorem compile_store_bytestring_robust_gas_path_ptr:
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) ==>
     ?Gf tnf sf.
-      gas_path_ptr D 0 ctx fn PG G tn s 0 Gf tnf
+      gas_path_ptr F D 0 ctx fn PG G tn s 0 Gf tnf
         (OK (sf with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb))) /\
       run_inst_seq (emitted_insts sa sb) s = OK sf /\
       (sf with <|vs_vars := s.vs_vars; vs_memory := s.vs_memory|>) = s /\

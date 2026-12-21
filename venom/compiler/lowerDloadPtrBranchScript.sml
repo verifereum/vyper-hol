@@ -105,7 +105,7 @@ Proof
 QED
 
 Theorem dload_actual_branch_block_tracked:
-  frame_reachable vs C cs PG G tn f i s /\
+  frame_reachable F vs C cs PG G tn f i s /\
   dload_control_match q f g s t i [i] 0 /\
   MEM i.inst_opcode [JMP; JNZ; DJMP] /\
   fn_ptr_ok P f /\ FDOM G SUBSET fn_pv P f /\ taint_ok f tn i s /\
@@ -123,7 +123,7 @@ Theorem dload_actual_branch_block_tracked:
   ?s1 s2 i' emitted'.
     step_inst fuel C i s = OK s1 /\ ~s1.vs_halted /\
     enters_block f s1 s2 /\
-    frame_reachable vs C cs PG (entry_prov f s1 G)
+    frame_reachable F vs C cs PG (entry_prov f s1 G)
       (entry_taint_vars f s1 tn) f i' s2 /\
     dload_control_match q f g s2 t2 i' emitted' 0 /\ j = HD emitted' /\
     (!v. v IN set (fn_ir_vars f) ==>
@@ -155,7 +155,7 @@ Proof
     (qpat_x_assum `dload_control_match _ _ _ s' _ _ _ _` mp_tac >>
      simp[dload_control_match_def] >> metis_tac[]) >>
   `is_terminator i.inst_opcode` by gvs[MEM, is_terminator_def] >>
-  `frame_reachable vs C cs PG (entry_prov f s1 G)
+  `frame_reachable F vs C cs PG (entry_prov f s1 G)
      (entry_taint_vars f s1 tn) f i' s'` by
     (irule frame_reachable_block >> metis_tac[]) >>
   drule_all lower_dload_function_supply_entry_ghosts >> strip_tac >>
@@ -182,7 +182,7 @@ Proof
 QED
 
 Theorem dload_actual_branch_block:
-  frame_reachable vs C cs PG G tn f i s /\
+  frame_reachable F vs C cs PG G tn f i s /\
   dload_control_match q f g s t i [i] 0 /\
   MEM i.inst_opcode [JMP; JNZ; DJMP] /\
   fn_ptr_ok P f /\ FDOM G SUBSET fn_pv P f /\ taint_ok f tn i s /\
@@ -197,7 +197,7 @@ Theorem dload_actual_branch_block:
   ?s1 s2 i' emitted'.
     step_inst fuel C i s = OK s1 /\ ~s1.vs_halted /\
     enters_block f s1 s2 /\
-    frame_reachable vs C cs PG (entry_prov f s1 G)
+    frame_reachable F vs C cs PG (entry_prov f s1 G)
       (entry_taint_vars f s1 tn) f i' s2 /\
     dload_control_match q f g s2 t2 i' emitted' 0 /\ j = HD emitted' /\
     (!v. v IN set (fn_ir_vars f) ==>

@@ -48,7 +48,7 @@ Theorem literal_alloc_buffer_ptr_run:
       regions_disjoint (w2n w) sz b len) /\
     (?p. buf.buf_operand = Var p /\ not_fresh_at sm p /\
       ptr_covers G1 tn1 p (u with vs_inst_idx := SUC s.vs_inst_idx) sz) /\
-    gas_path_ptr D 0 ctx func PG G tn s 0 G1 tn1
+    gas_path_ptr F D 0 ctx func PG G tn s 0 G1 tn1
       (OK (u with vs_inst_idx := SUC s.vs_inst_idx))
 Proof
   strip_tac >> drule_all literal_alloc_buffer_run >> strip_tac >>
@@ -59,7 +59,7 @@ Proof
   `get_instruction bb s.vs_inst_idx = SOME inst` by
     (irule (cj 1 instruction_prefix_cursor) >>
      qexists_tac `[]` >> gvs[]) >>
-  `gas_path_ptr_edge D 0 ctx func PG G tn s 0
+  `gas_path_ptr_edge F D 0 ctx func PG G tn s 0
      (step_prov PG G inst t) (step_taint inst s t tn)
      (OK (t with vs_inst_idx := SUC s.vs_inst_idx)) /\
    ptr_covers (step_prov PG G inst t) (step_taint inst s t tn)
@@ -76,7 +76,7 @@ Proof
      drule step_preserves_halted >>
      simp[Abbr `inst`, mk_inst_def, is_terminator_def]) >>
   conj_tac >- metis_tac[] >> conj_tac >- metis_tac[] >>
-  `gas_path_ptr D 0 ctx func PG (step_prov PG G inst t)
+  `gas_path_ptr F D 0 ctx func PG (step_prov PG G inst t)
      (step_taint inst s t tn) (t with vs_inst_idx := SUC s.vs_inst_idx)
      0 (step_prov PG G inst t) (step_taint inst s t tn)
      (OK (t with vs_inst_idx := SUC s.vs_inst_idx))` by

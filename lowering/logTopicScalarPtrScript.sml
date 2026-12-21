@@ -9,7 +9,7 @@ Ancestors
 Theorem inst_seq_ptr_immutable_taint_frame:
   !code G tn s Gf tnf.
     EVERY (\i. i.inst_opcode <> ISTORE) code /\
-    inst_seq_ptr D lo ctx func PG G tn code s Gf tnf ==>
+    inst_seq_ptr F D lo ctx func PG G tn code s Gf tnf ==>
     tnf.t_imm = tn.t_imm
 Proof
   Induct >> simp[inst_seq_ptr_def] >> rpt gen_tac >> strip_tac >>
@@ -20,7 +20,7 @@ QED
 
 Theorem compile_encode_log_topic_immutable_taint_frame:
   compile_encode_log_topic x flag sa = (out,sb) /\
-  inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf ==>
+  inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf ==>
   tnf.t_imm = tn.t_imm
 Proof
   strip_tac >> irule inst_seq_ptr_immutable_taint_frame >>
@@ -44,7 +44,7 @@ Theorem compile_encode_log_topic_event_seq_ptr:
   ptr_val_ok cx ty v x G tn s ==>
   ?t Gf tnf topic.
     run_inst_seq (emitted_insts sm sb) s = OK t /\
-    inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sm sb) s Gf tnf /\
+    inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sm sb) s Gf tnf /\
     encode_event_topic ty v = SOME topic /\ eval_operand op t = SOME topic /\
     op_taint tnf op = {} /\ (t with vs_vars := s.vs_vars) = s /\
     tnf.t_mem = tn.t_mem /\ tnf.t_stor = tn.t_stor /\
@@ -102,7 +102,7 @@ Theorem compile_encode_log_topic_scalar_seq_ptr:
   ptr_val_ok cx ty v x G tn s /\ ~ctx_has_dalloca ctx ==>
   ?t Gf tnf topic.
     run_inst_seq (emitted_insts sm sb) s = OK t /\
-    inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sm sb) s Gf tnf /\
+    inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sm sb) s Gf tnf /\
     encode_event_topic ty v = SOME topic /\ eval_operand op t = SOME topic /\
     op_taint tnf op = {} /\ (t with vs_vars := s.vs_vars) = s /\
     tnf.t_mem = tn.t_mem /\ tnf.t_stor = tn.t_stor /\
@@ -129,7 +129,7 @@ Theorem compile_encode_log_topic_scalar_seq_ptr_ghost:
   ghost_kept cenv es sa0 G0 tn0 s0 G tn /\ sa0.cs_next_var <= sm.cs_next_var ==>
   ?t Gf tnf topic.
     run_inst_seq (emitted_insts sm sb) s = OK t /\
-    inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sm sb) s Gf tnf /\
+    inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sm sb) s Gf tnf /\
     encode_event_topic ty v = SOME topic /\ eval_operand op t = SOME topic /\
     op_taint tnf op = {} /\ (t with vs_vars := s.vs_vars) = s /\
     tnf.t_mem = tn.t_mem /\ tnf.t_stor = tn.t_stor /\

@@ -25,7 +25,7 @@ Theorem extcall_default_copy_capacity_joint:
   s.vs_current_bb = a.cs_current_bb /\
   s.vs_inst_idx = LENGTH a.cs_current_insts ==>
   ?u Gf tm.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK u,Gf,tm)) /\
     (!mem. mem_agree_outside tm.t_mem u.vs_memory mem ==>
        val_in_memory tv v (w2n dw) mem) /\
@@ -56,7 +56,7 @@ Proof
   rename1 `compile_copy_memory (Var dst) (Var xs) _ a = ((),b)` >>
   `w2n sw + type_memory_size tv < dimword (:256) /\
    w2n dw + type_memory_size tv < dimword (:256)` by decide_tac >>
-  drule body_full_memory_copy_path >>
+  drule (Q.INST [`retaint` |-> `F`] body_full_memory_copy_path) >>
   disch_then (drule_at (Pat `lookup_var xs s = SOME _`)) >>
   disch_then (drule_at (Pat `lookup_var dst s = SOME _`)) >>
   disch_then (drule_at (Pat `ptr_covers G tn xs s _`)) >>

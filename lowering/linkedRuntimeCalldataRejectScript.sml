@@ -94,10 +94,10 @@ Theorem lower_vyper_runtime_unit_reverts_mods:
       gas_path_mem unit.cu_context func
         (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
                     vs_inst_idx := 0 |>) n (Abort Revert_abort s) /\
-      (!D. gas_path_ptr D 0 unit.cu_context func [] FEMPTY entry_taint
+      (!D. gas_path_ptr F D 0 unit.cu_context func [] FEMPTY entry_taint
              (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
                          vs_inst_idx := 0 |>) n G' tn' (Abort Revert_abort s)) /\
-      (!D fuel. ptr_safe_blocks D 0 fuel unit.cu_context func [] FEMPTY entry_taint
+      (!D fuel. ptr_safe_blocks F D 0 fuel unit.cu_context func [] FEMPTY entry_taint
                   (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
                               vs_inst_idx := 0 |>))
 Proof
@@ -153,7 +153,7 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
      fn_entry_label func = SOME "__entry" /\ s.vs_returndata = [] /\
      entry_prov func start FEMPTY = FEMPTY /\
      entry_taint_vars func start entry_taint = entry_taint /\
-     (!D. gas_origin_ptr_path (D,0,EMPTY,unit.cu_context,func,[])
+     (!D. gas_origin_ptr_path F (D,0,EMPTY,unit.cu_context,func,[])
         (start,FEMPTY,entry_taint) marks (Abort Revert_abort s,G',tn'))`
     suffices_by
       (disch_then (qx_choosel_then [`func`,`s`,`G'`,`tn'`,`marks`] strip_assume_tac) >>
@@ -892,7 +892,7 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
         (4 < min_calldata_size common.ec_env pref 0 /\
          LENGTH start.vs_call_ctx.cc_calldata < min_calldata_size common.ec_env pref 0)) ==>
        ?z J tz. z.vs_returndata = [] /\
-         !D. gas_origin_ptr_path (D,0,EMPTY,unit.cu_context,fn,[])
+         !D. gas_origin_ptr_path F (D,0,EMPTY,unit.cu_context,fn,[])
            (start,FEMPTY,entry_taint) [] (Abort Revert_abort z,J,tz)` by
         (disch_tac >> drule_all grouped_dispatch_long_prelude >>
          disch_then (qspecl_then [`entry_taint`,`[]`,`FEMPTY`]
@@ -927,7 +927,7 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
          irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >> qexistsl_tac [`Gh`,`hit`,`th`] >>
          conj_tac >> first_assum (qspecl_then [`D`,`EMPTY`] ACCEPT_TAC)) >>
       `?z J tz marks. z.vs_returndata = [] /\
-         !D. gas_origin_ptr_path (D,0,EMPTY,unit.cu_context,fn,[])
+         !D. gas_origin_ptr_path F (D,0,EMPTY,unit.cu_context,fn,[])
            (start,FEMPTY,entry_taint) marks (Abort Revert_abort z,J,tz)` suffices_by
         (disch_then (qx_choosel_then [`z`,`J`,`tz`,`marks`] strip_assume_tac) >>
          qexistsl_tac [`fn`,`z`,`J`,`tz`,`marks`] >> asm_rewrite_tac[]) >>
@@ -1019,14 +1019,14 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
         drule_all groupedRejectSuppliedArgumentsTheory.row22_supplied_suffix_start >>
         disch_then (qx_choosel_then [`residual`,`shadow_residual`,`u`,`Gu`,`tu`,`slots`,`vals`]
           (map_every assume_tac o CONJUNCTS)) >>
-        `!D. gas_origin_ptr_path (D,0,EMPTY,unit.cu_context,fn,[])
+        `!D. gas_origin_ptr_path F (D,0,EMPTY,unit.cu_context,fn,[])
            (start,FEMPTY,entry_taint) [] (OK u,Gu,tu)` by
           (gen_tac >>
-           qpat_assum `!D explicit. gas_origin_ptr_path _ (start,_,_) [] (OK a,Ga,ta)`
+           qpat_assum `!D explicit. gas_origin_ptr_path F _ (start,_,_) [] (OK a,Ga,ta)`
              (qspecl_then [`D`,`EMPTY`]
                (irule o REWRITE_RULE [APPEND] o MATCH_MP gas_origin_ptr_path_append)) >>
            simp[NoAsms] >>
-           qpat_assum `!D explicit. gas_origin_ptr_path _ (a,Ga,ta) [] (OK u,Gu,tu)`
+           qpat_assum `!D explicit. gas_origin_ptr_path F _ (a,Ga,ta) [] (OK u,Gu,tu)`
              (qspecl_then [`D`,`EMPTY`] ACCEPT_TAC)) >>
         qabbrev_tac `seed = u with vs_outcomes := []` >>
         `!i. active_inst fn i seed ==>
@@ -1036,7 +1036,7 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
              (qpat_assum `active_inst fn i seed` mp_tac >>
               simp[NoAsms, Abbr `seed`, contextCodegenRelTheory.active_inst_def]) >>
            `gas_path unit.cu_context fn start 0 (OK u)` by
-             (qpat_assum `!D. gas_origin_ptr_path _ (start,_,_) [] (OK u,Gu,tu)`
+             (qpat_assum `!D. gas_origin_ptr_path F _ (start,_,_) [] (OK u,Gu,tu)`
                 (qspec_then `ARB`
                   (mp_tac o MATCH_MP bodyFullIfExpReachTheory.gas_origin_ptr_path_erase)) >>
               simp[NoAsms]) >>
@@ -2042,9 +2042,9 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
               qpat_assum `es.outcomes = SOME []`
                 (fn eq => simp[NoAsms, eq, outcomes_accounts_typed_def] >> NO_TAC),
               rpt gen_tac >> strip_tac >> conj_tac >> first_assum (drule_then ACCEPT_TAC)]) >>
-        `gas_origin_ptr_path (ARB,0,EMPTY,unit.cu_context,fn,[])
+        `gas_origin_ptr_path F (ARB,0,EMPTY,unit.cu_context,fn,[])
            (start,FEMPTY,entry_taint) [] (OK u,Gu,tu)` by
-          (qpat_assum `!D. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) [] (OK u,Gu,tu)` MATCH_ACCEPT_TAC) >>
+          (qpat_assum `!D. gas_origin_ptr_path F _ (start,FEMPTY,entry_taint) [] (OK u,Gu,tu)` MATCH_ACCEPT_TAC) >>
         `selected_registration_frame (vs with vs_outcomes := []) entry_taint seed tu` by
           (qpat_assum `selected_registration_frame start entry_taint a ta` mp_tac >>
            qpat_assum `selected_registration_frame a ta u tu` mp_tac >>
@@ -2261,7 +2261,7 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
         `ghost_sites_placed unit.cu_context Gu seed` by
           (simp[NoAsms, Abbr `seed`, ghost_sites_placed_def] >>
            pure_rewrite_tac [GSYM ghost_sites_placed_def] >>
-           qpat_assum `!D. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) [] (OK u,Gu,tu)`
+           qpat_assum `!D. gas_origin_ptr_path _ _ (start,FEMPTY,entry_taint) [] (OK u,Gu,tu)`
              (qspec_then `ARB` (mp_then Any irule gas_origin_ptr_path_empty_ghost_sites_placed)) >>
            rpt conj_tac >> first_assum ACCEPT_TAC) >>
         (let
@@ -2569,22 +2569,22 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
            qexists_tac `se` >> conj_tac >> first_assum ACCEPT_TAC) >>
         Q.SUBGOAL_THEN
           `(?z J tj tags. z.vs_returndata = [] /\
-              !D. gas_origin_ptr_path (D,0,EMPTY,unit.cu_context,fn,[]) (a,Ga,ta) tags
+              !D. gas_origin_ptr_path F (D,0,EMPTY,unit.cu_context,fn,[]) (a,Ga,ta) tags
                      (Abort Revert_abort z,J,tj)) \/
            (?w J tj tags. ^row22_stopped unit.cu_context fn cut a w /\
               at_point cut w /\ fresh_vars_wrt entry w /\
               w.vs_call_ctx = a.vs_call_ctx /\
               (!id e. FLOOKUP w.vs_allocas id = SOME e ==> id < entry.cs_next_id) /\
-              !D. gas_origin_ptr_path (D,0,EMPTY,unit.cu_context,fn,[]) (a,Ga,ta) tags (OK w,J,tj))`
+              !D. gas_origin_ptr_path F (D,0,EMPTY,unit.cu_context,fn,[]) (a,Ga,ta) tags (OK w,J,tj))`
           (DISJ_CASES_THEN (qx_choosel_then [`w`,`J`,`tj`,`tags`]
                              (map_every assume_tac o CONJUNCTS)))
         >- (BETA_TAC >>
-            `!D. gas_origin_ptr_path (D,0,EMPTY,unit.cu_context,fn,[]) (a,Ga,ta) [] (OK u,Gu,tu)` by
-              (qx_gen_tac `D` >> qpat_assum `!D exp. gas_origin_ptr_path _ (a,Ga,ta) [] (OK u,Gu,tu)`
+            `!D. gas_origin_ptr_path F (D,0,EMPTY,unit.cu_context,fn,[]) (a,Ga,ta) [] (OK u,Gu,tu)` by
+              (qx_gen_tac `D` >> qpat_assum `!D exp. gas_origin_ptr_path F _ (a,Ga,ta) [] (OK u,Gu,tu)`
                 (qspecl_then [`D`,`EMPTY`] ACCEPT_TAC)) >>
             qpat_assum `^row22_cut_facts unit.cu_context fn cut a entry`
               (map_every assume_tac o CONJUNCTS o BETA_RULE) >>
-            qpat_assum `!D. gas_origin_ptr_path _ (a,Ga,ta) [] (OK u,Gu,tu)`
+            qpat_assum `!D. gas_origin_ptr_path F _ (a,Ga,ta) [] (OK u,Gu,tu)`
               (mp_then Any irule (BETA_RULE row22_replay_initializer_stopped)) >>
             conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
             map_every qexists_tac [`seed_D`,`seed_sites`,`seed_marks`,`seed_res`,`seed_G`,`seed_tn`] >>
@@ -2592,17 +2592,17 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
             conj_tac >> first_assum ACCEPT_TAC)
         >- (map_every qexists_tac [`w`,`J`,`tj`,`tags`] >>
             conj_tac >- first_assum ACCEPT_TAC >> qx_gen_tac `D` >>
-            qpat_assum `!D exp. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) [] (OK a,Ga,ta)`
+            qpat_assum `!D exp. gas_origin_ptr_path F _ (start,FEMPTY,entry_taint) [] (OK a,Ga,ta)`
               (qspecl_then [`D`,`EMPTY`] (mp_then Any mp_tac gas_origin_ptr_path_append)) >>
             simp[NoAsms] >> disch_then irule >> first_assum (qspec_then `D` ACCEPT_TAC)) >>
-        `!D. gas_origin_ptr_path (D,0,EMPTY,unit.cu_context,fn,[])
+        `!D. gas_origin_ptr_path F (D,0,EMPTY,unit.cu_context,fn,[])
               (start,FEMPTY,entry_taint) tags (OK w,J,tj)` by
           (qx_gen_tac `D` >>
-           qpat_assum `!D exp. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) [] (OK a,Ga,ta)`
+           qpat_assum `!D exp. gas_origin_ptr_path F _ (start,FEMPTY,entry_taint) [] (OK a,Ga,ta)`
              (qspecl_then [`D`,`EMPTY`] (mp_then Any mp_tac gas_origin_ptr_path_append)) >>
            simp[NoAsms] >> disch_then irule >> first_assum (qspec_then `D` ACCEPT_TAC)) >>
         `gas_path unit.cu_context fn start (LENGTH tags) (OK w)` by
-          (qpat_assum `!D. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) tags (OK w,J,tj)`
+          (qpat_assum `!D. gas_origin_ptr_path F _ (start,FEMPTY,entry_taint) tags (OK w,J,tj)`
              (qspec_then `ARB` (mp_then Any ACCEPT_TAC bodyFullIfExpReachTheory.gas_origin_ptr_path_erase))) >>
         `~w.vs_halted` by drule_then (ACCEPT_TAC o CONJUNCT1) gas_path_normal >>
         `alloca_history fn start` by (irule alloca_history_empty >> conj_tac >> first_assum ACCEPT_TAC) >>
@@ -2613,7 +2613,7 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
         `w.vs_initial_fmp = start.vs_initial_fmp /\
          w.vs_alloca_next + pending_alloca_size fn w =
          start.vs_alloca_next + pending_alloca_size fn start` by
-          (qpat_assum `!D. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) tags (OK w,J,tj)`
+          (qpat_assum `!D. gas_origin_ptr_path F _ (start,FEMPTY,entry_taint) tags (OK w,J,tj)`
              (qspec_then `ARB` (mp_then Any irule decoder_origin_path_allocation_frame)) >>
            first_assum ACCEPT_TAC) >>
         `alloca_frontier_inv unit.cu_context fn ARB w` by
@@ -2715,7 +2715,7 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
            simp[NoAsms]) >>
         qabbrev_tac `at_entry = jump_to entry.cs_current_bb w` >>
         `at_point entry at_entry /\
-         !D exp. gas_origin_ptr_path (D,0,exp,unit.cu_context,fn,[])
+         !D exp. gas_origin_ptr_path F (D,0,exp,unit.cu_context,fn,[])
              (w,J,tj) [] (OK at_entry,J,tj)` by
           (simp[NoAsms, Abbr `at_entry`] >>
            mp_tac (Q.INST [`ctx` |-> `unit.cu_context`, `PG` |-> `[]`,
@@ -2790,11 +2790,11 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
         disch_then (qx_choosel_then [`z`,`H`,`tz`] strip_assume_tac) >>
         qexistsl_tac [`z`,`H`,`tz`,`tags`] >> conj_tac >- first_assum ACCEPT_TAC >>
         qx_gen_tac `D` >>
-        qpat_assum `!D. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) tags (OK w,J,tj)`
+        qpat_assum `!D. gas_origin_ptr_path F _ (start,FEMPTY,entry_taint) tags (OK w,J,tj)`
           (qspec_then `D` (mp_then Any mp_tac gas_origin_ptr_path_append)) >>
         disch_then (qspecl_then [`w`,`J`,`tj`,`[]`,`Abort Revert_abort z`,`H`,`tz`] mp_tac) >>
         simp[NoAsms] >> disch_then irule >>
-        qpat_assum `!D exp. gas_origin_ptr_path _ (w,J,tj) [] (OK at_entry,J,tj)`
+        qpat_assum `!D exp. gas_origin_ptr_path F _ (w,J,tj) [] (OK at_entry,J,tj)`
           (qspecl_then [`D`,`EMPTY`] (mp_then Any mp_tac gas_origin_ptr_path_append)) >>
         simp[NoAsms] >> disch_then irule >>
         first_assum (qspecl_then [`D`,`EMPTY`] ACCEPT_TAC)) >>
@@ -3009,7 +3009,7 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
           allocas_from 0 t /\
           (ctx_has_dalloca unit.cu_context ==>
             allocas_below_fmp t /\ t.vs_alloca_next <= w2n t.vs_initial_fmp) /\
-          (!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+          (!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
             (start,FEMPTY,entry_taint) [] (OK t,G,tn))`
         (qx_choosel_then [`t`,`G`,`tn`] strip_assume_tac)
       >- (Cases_on `LENGTH start.vs_call_ctx.cc_calldata < 4`

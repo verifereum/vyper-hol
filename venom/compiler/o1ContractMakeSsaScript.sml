@@ -110,14 +110,14 @@ Proof
   `mem_inv raw_mem_ok C' vs` by
     (irule make_ssa_stage_mem_inv >> fs[o1_src_inv_def] >>
      metis_tac[mem_corr_closed_rf_raw_mem_ok]) >>
-  `taint_within D C' vs` by metis_tac[make_ssa_stage_taint_initial] >>
+  `taint_within F D C' vs` by metis_tac[make_ssa_stage_taint_initial] >>
   drule_all make_ssa_stage_src_rows_initial >> strip_tac >>
   `EVERY make_ssa_input_ok C'.ctx_functions` by
     metis_tac[make_ssa_stage_input_ok] >>
   `EVERY ssa_form C'.ctx_functions` by
     metis_tac[make_ssa_stage_wf_ssa, wf_ssa_def, EVERY_MEM] >>
   fs[o1_src_inv_def] >>
-  `ptr_discipline lo C' vs` by
+  `ptr_discipline F lo C' vs` by
     (irule make_ssa_stage_ptr_initial >> simp[o1_src_inv_def] >> metis_tac[]) >>
   `C'.ctx_global_reserved = C.ctx_global_reserved` by fs[ctx_pass_stage_def] >>
   fs[fixed_region_reserved_def] >> metis_tac[]

@@ -51,7 +51,7 @@ QED
 Theorem joint_local_write_used_generator:
   joint_config_reachable vs0 ctx
     (JointConfig stk PG G tn fn inst s oms om hs h) /\
-  o1_ctx_shape ctx /\ ptr_discipline_upto lo ncut ctx vs0 /\
+  o1_ctx_shape ctx /\ ptr_discipline_upto F lo ncut ctx vs0 /\
   EVERY pre_fmp_syntax_ok ctx.ctx_functions /\
   EVERY ssa_form ctx.ctx_functions /\ EVERY all_reachable ctx.ctx_functions /\
   mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var u /\
