@@ -1624,3 +1624,87 @@ Theorem le_forwarded_not_derived:
 Proof
   cheat
 QED
+
+(* Row 51 remainder. Closed Boolean statements only.
+
+   Item                         Proof lines   Depends on
+   ae_frame_trace_align           70-115      Proved scratch: ae_entered_block_visits
+                                              and its block/step suppliers.
+                                              Proved repo: assign_elim_pin_lookup,
+                                              pin_phi_prefix, eval_phis_state_equiv,
+                                              assign_elim_exec_suffix (OK witness),
+                                              fmp_dyn_trace_blocks_entered,
+                                              frame_reach_rules and LIST_REL_APPEND_IMP.
+   ae_fold_root_sim              170-260      Open: ae_frame_trace_align, filter index
+                                              and gap selection, PHI/root gap carry.
+                                              Proved scratch: le_trace_blocks_frame_path,
+                                              ae_target_vars_outside_copy,
+                                              dyn_source_only_corr,
+                                              dyn_copy_chain_root_agree, ae_visit_pair_shift.
+                                              Proved repo: filter_take_el, filter_take_lt,
+                                              pin_entry_label, pin_phi_prefix,
+                                              pin_subst_resolve, assign_elim_copy_domain,
+                                              assign_elim_forwardable_shape, wf_ssa_ssa_weak.
+   ae_dyn_sep_guard                15-30      Open: ae_fold_root_sim.
+                                              Proved repo: scfg_frame_trace_ctx_agree,
+                                              dyn_sep_guard_transport and pass/shape equations.
+   Total                         255-405
+
+   The fold is hardest. Non-allocation pairs read the actual fold roots.
+   Gaps must preserve env_corr for arbitrary input maps and apply the next
+   block's PHIs exactly once, including when its first visits were erased.
+   The source entry PHIs occur at its first deleted visit in that case.
+   The target entry PHIs occur at the first retained visit.
+
+   No new guard or shared premise is needed for deleted outputs. The
+   singleton output of a deleted ASSIGN lies in FDOM (assign_elim_copy f)
+   by assign_elim_forwardable_shape and assign_elim_copy_domain. The
+   checked ae_target_vars_outside_copy puts all target variables outside
+   that domain. Then dyn_source_only_corr gives arbitrary-map agreement
+   under set_prov at each deleted ASSIGN, after accounting for any PHIs.
+*)
+val _ = List.app
+  (fn (name, tm) =>
+     if null (free_vars tm) andalso type_of tm = Type.bool then
+       print (name ^ ": typechecked, 0 free variables\n")
+     else raise Fail (name ^ ": expected a closed Boolean statement"))
+  [
+    ("ae_frame_trace_align", ``
+  !fuel p d C f s0 s t.
+    wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ fn_entry_state f s0 /\
+    EVERY o2_label_positions_ok (fn_insts f) /\
+    state_equiv (FDOM (assign_elim_copy f)) s t /\
+    (!i z. enters_block f s z /\ active_inst f i z ==> frame_reach C f s0 i z) ==>
+    LIST_REL (\(e',g,j,tv) (e,h,i,sv).
+      h = f /\ g = assign_elim_function f /\
+      frame_reach C f s0 i sv /\
+      state_equiv (FDOM (assign_elim_copy f)) sv (tv with vs_inst_idx := sv.vs_inst_idx) /\
+      ?bb tb.
+        lookup_block sv.vs_current_bb f.fn_blocks = SOME bb /\
+        lookup_block tv.vs_current_bb g.fn_blocks = SOME tb /\
+        get_instruction bb sv.vs_inst_idx = SOME i /\
+        get_instruction tb tv.vs_inst_idx = SOME j /\
+        DROP tv.vs_inst_idx tb.bb_instructions =
+          FLAT (MAP (assign_elim_inst (phi_used_vars f) (assign_elim_copies f))
+            (DROP sv.vs_inst_idx bb.bb_instructions)))
+      (frame_visits p (trace_blocks p d fuel C (assign_elim_function f) t))
+      (FILTER (\(e,h,i,sv). ~ae_deleted f i) (frame_visits p (trace_blocks p d fuel C f s)))
+``),
+    ("ae_fold_root_sim", ``
+  !fuel X f s f'.
+    wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ fn_entry_state f s /\
+    EVERY o2_label_positions_ok (fn_insts f) /\ f' = assign_elim_function f ==>
+    ?m. dyn_visit_sim_roots (dyn_kept (set (fn_ir_vars f'))) empty_roots empty_roots (K F) m
+      (frame_visits [] (trace_function fuel X f s))
+      (frame_visits [] (trace_function fuel X f' s))
+``),
+    ("ae_dyn_sep_guard", ``
+!rpolicy observed sp f out f' X X' s R.
+  fn_pass_step rpolicy (CFP_Simple VP_AssignElimination) observed sp f out /\
+  out.fpo_function = f' /\
+  o1_fn_shape_at ShapeO2 X f /\ wf_ssa f /\ fn_entry_state f s /\
+  ctx_agree R X X' /\ fn_calls_within R f /\ fn_calls_within R f' /\
+  dyn_sep_guard X f s ==>
+  dyn_sep_guard X' f' s
+``)
+  ]
