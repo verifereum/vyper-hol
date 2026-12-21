@@ -34,7 +34,7 @@ Overload chain_block_source[local] = ``\N C a b bb s r.
   (?x. bb.bb_label = a.bb_label /\ run_block N C bb s = OK x /\
       ~x.vs_halted /\ x.vs_current_bb = b.bb_label /\ run_block N C b x = r)``
 
-Triviality chain_block_match:
+Theorem chain_block_match:
   merge_step_input f a b /\ fn_entry_state f s0 /\
   scfg_bprefix C f s0 s /\ ~s.vs_halted /\ scfg_chain_exit a b s t /\
   lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
@@ -116,9 +116,9 @@ Resume chain_block_match[phis_ok]:
   qexistsl_tac [`scfg_chain_block a b bb`, `q`] >> simp[]
 QED
 
-Finalise chain_block_match[local]
+Finalise chain_block_match
 
-Triviality chain_run_a_next:
+Theorem chain_run_a_next:
   wf_function f /\ fn_inst_wf f /\
   lookup_block a.bb_label f.fn_blocks = SOME a /\ can_merge_blocks f a b /\ run_block n C a s = OK u ==>
   ~u.vs_halted /\ u.vs_current_bb = b.bb_label
@@ -297,7 +297,7 @@ Proof
 QED
 
 
-Triviality chain_block_source_exists:
+Theorem chain_block_source_exists:
   wf_function f /\ fn_inst_wf f /\
   lookup_block a.bb_label f.fn_blocks = SOME a /\ can_merge_blocks f a b /\
   lookup_block s.vs_current_bb f.fn_blocks = SOME bb ==>
@@ -311,7 +311,7 @@ Proof
   metis_tac[]
 QED
 
-Triviality chain_block_source_prefix:
+Theorem chain_block_source_prefix:
   lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
   lookup_block b.bb_label f.fn_blocks = SOME b /\
   chain_block_source n C a b bb s (OK u) ==> scfg_bprefix C f s u

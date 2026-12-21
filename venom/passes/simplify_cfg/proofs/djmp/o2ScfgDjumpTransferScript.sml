@@ -85,7 +85,7 @@ Proof
   metis_tac[scfg_chain_splice_segment]
 QED
 
-Triviality o2_two_successors_jnz:
+Theorem o2_two_successors_jnz:
   inst_wf i /\ o2_label_positions_ok i /\ i.inst_opcode <> DJMP /\
   LENGTH (nub (get_successors i)) = 2 ==>
   ?c l r. i.inst_opcode = JNZ /\ i.inst_operands = [c; Label l; Label r] /\
