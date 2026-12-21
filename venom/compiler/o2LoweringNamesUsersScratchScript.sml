@@ -2,7 +2,9 @@ Theory o2LoweringNamesUsersScratch
 Ancestors
   loweringShapeProps loweringShapeDefs loweringStateRelDefs compileUnit
   functionInlinerRestoreContract pointerClosure pointerConfinedDefs extendRestoreGeometry
+  lowerDloadPtrClosure
   loweringCallBudgetHistory venomExecProofs venomWf bodyFullExtendCodeCuts
+  runtimePeakMemoryCode
   venomInstructionPositionProps stmtLowering fragExec
   compileEnv context emitHelper emitHelperProps venomInst
   list rich_list pred_set relation arithmetic
@@ -430,14 +432,16 @@ Proof
   rpt strip_tac >> gvs[] >> metis_tac[]
 QED
 
-Theorem restore_confined_root_redefined:
+Triviality restore_confined_operand_positions:
   wf_function fn /\ extend_restore_ok fn.fn_blocks opening a mids closing r /\
   (EL a opening.bb_instructions).inst_outputs = [root] /\
-  inl_restore_confined fn opening a mids closing r ==>
-  inl_restore_redefined_before_use fn closing r {root}
+  inl_restore_confined fn opening a mids closing r /\
+  v IN pointer_derived_vars fn {root} /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ get_instruction bb k = SOME i /\
+  MEM (Var v) i.inst_operands ==>
+  (bb = closing /\ k = r) \/ inl_restore_inside opening a mids closing r bb k
 Proof
-  strip_tac >> irule restore_window_root_redefined >> simp[] >>
-  qexistsl_tac [`a`, `mids`, `opening`] >> simp[] >>
+  strip_tac >>
   `!(xs:instruction list) n i. MEM i (TAKE n xs) ==>
      ?k. k < LENGTH xs /\ k < n /\ EL k xs = i` by
     (simp[Once MEM_EL, LENGTH_TAKE_EQ] >> rpt strip_tac >>
@@ -449,18 +453,17 @@ Proof
      simp[inl_restore_interior_def, inl_restore_inside_def, MEM_FLAT, MEM_MAP, PULL_EXISTS]
      >- (rpt strip_tac >> qpat_x_assum `!xs n i. MEM i (TAKE n xs) ==> _`
            (drule_then strip_assume_tac) >>
-         `k + SUC a < LENGTH closing.bb_instructions` by (fs[LENGTH_DROP] >> decide_tac) >>
-         qexists_tac `k + SUC a` >> fs[EL_DROP] >> decide_tac) >>
+         rename1 `offset < r - SUC a` >>
+         `offset + SUC a < LENGTH closing.bb_instructions` by (fs[LENGTH_DROP] >> decide_tac) >>
+         qexists_tac `offset + SUC a` >> fs[EL_DROP] >> decide_tac) >>
      simp[MEM_DROP, MEM_APPEND] >> rpt strip_tac
      >- (qexistsl_tac [`opening`, `m + SUC a`] >> simp[]) >>
      metis_tac[MEM_EL]) >>
-  rpt strip_tac >> fs[get_instruction_def] >>
+  fs[get_instruction_def] >>
   `MEM bb fn.fn_blocks` by metis_tac[venomExecProofsTheory.lookup_block_MEM] >>
   `MEM (EL k bb.bb_instructions) (fn_insts fn)` by
     (simp[fn_insts_def, venomFnInstsProofsTheory.fn_insts_blocks_flat, MEM_FLAT, MEM_MAP] >>
      metis_tac[EL_MEM]) >>
-  `root IN pointer_derived_vars fn {root}` by
-    metis_tac[pointer_derived_vars_roots, FINITE_SING, IN_SING, SUBSET_DEF] >>
   `EL k bb.bb_instructions = EL r closing.bb_instructions \/
    MEM (EL k bb.bb_instructions) (inl_restore_interior opening a mids closing r)` by
     (gvs[inl_restore_confined_def] >> metis_tac[]) >>
@@ -474,6 +477,20 @@ Proof
   `MEM bb' fn.fn_blocks` by
     (Cases_on `opening = closing` >> fs[inl_restore_inside_def, EVERY_MEM] >> metis_tac[]) >>
   metis_tac[fn_inst_ids_distinct_position_unique]
+QED
+
+Theorem restore_confined_root_redefined:
+  wf_function fn /\ extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [root] /\
+  inl_restore_confined fn opening a mids closing r ==>
+  inl_restore_redefined_before_use fn closing r {root}
+Proof
+  strip_tac >> irule restore_window_root_redefined >> simp[] >>
+  qexistsl_tac [`a`, `mids`, `opening`] >> simp[] >>
+  `root IN pointer_derived_vars fn {root}` by
+    metis_tac[pointer_derived_vars_roots, FINITE_SING, IN_SING, SUBSET_DEF] >>
+  rpt strip_tac >> irule restore_confined_operand_positions >>
+  rpt (goal_assum (drule_at Any)) >> simp[]
 QED
 
 Theorem restore_window_redefined_from_derived:
@@ -723,6 +740,84 @@ val restore_live_positions = ``
       (lbl,k) IN live)
 ``;
 
+Triviality restore_live_positions_from_redefinition:
+  inl_restore_redefined_before_use fn closing r {v} ==>
+  ^restore_live_positions fn closing r v
+Proof
+  strip_tac >> BETA_TAC >>
+  qexists_tac `{p | ~RTC (inl_restore_unwritten_edge fn v) (closing.bb_label,SUC r) p}` >>
+  simp[RTC_REFL] >> conj_tac
+  >- metis_tac[RTC_RULES_RIGHT1] >>
+  fs[inl_restore_redefined_before_use_def] >> metis_tac[]
+QED
+
+Triviality restore_derived_uses_inside_window:
+  wf_function fn /\ extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [root] /\
+  inl_restore_confined fn opening a mids closing r /\
+  v IN pointer_derived_vars fn {root} DELETE root /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ get_instruction bb k = SOME i /\
+  MEM (Var v) i.inst_operands ==>
+  inl_restore_inside opening a mids closing r bb k
+Proof
+  strip_tac >>
+  `v IN pointer_derived_vars fn {root} /\ v <> root` by fs[IN_DELETE] >>
+  drule_all restore_confined_operand_positions >> strip_tac >> simp[] >>
+  gvs[get_instruction_def] >>
+  fs[extend_restore_ok_def, LET_THM] >> gvs[]
+QED
+
+Triviality restore_live_in_local_block:
+  lookup_block bb.bb_label fn.fn_blocks = SOME bb /\
+  get_instruction bb writer_idx = SOME writer /\ MEM v writer.inst_outputs /\
+  (!lbl k b i. lookup_block lbl fn.fn_blocks = SOME b /\
+    get_instruction b k = SOME i /\ MEM (Var v) i.inst_operands ==>
+    lbl = bb.bb_label /\ writer_idx < k /\
+    (lbl = closing.bb_label ==> k <= r)) ==>
+  ^restore_live_positions fn closing r v
+Proof
+  strip_tac >> irule restore_live_positions_from_redefinition >>
+  irule restore_redefined_in_single_entry_regions >> simp[] >>
+  qexistsl_tac [`{bb.bb_label}`, `bb.bb_label`, `writer_idx`, `bb`, `writer`] >>
+  simp[] >> metis_tac[]
+QED
+
+Triviality restore_derived_writer_in_window:
+  extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [root] /\
+  inl_restore_confined fn opening a mids closing r /\
+  v IN pointer_derived_vars fn {root} DELETE root ==>
+  ?i. MEM i (inl_restore_interior opening a mids closing r) /\
+      MEM i.inst_opcode [ADD; SUB; ASSIGN] /\ MEM v i.inst_outputs
+Proof
+  strip_tac >>
+  `(EL r closing.bb_instructions).inst_opcode = SETFMP /\
+    !i. MEM i (inl_restore_interior opening a mids closing r) ==>
+        i.inst_opcode <> PHI` by
+    fs[extend_restore_ok_def, LET_THM, inl_restore_interior_def, EVERY_MEM] >>
+  `!i u. MEM i (fn_insts fn) /\ u IN pointer_derived_vars fn {root} /\
+       MEM (Var u) i.inst_operands /\ is_pointer_preserving_op i.inst_opcode ==>
+       MEM i (inl_restore_interior opening a mids closing r) /\
+       MEM i.inst_opcode [ADD; SUB; ASSIGN]` by
+    (rpt strip_tac >>
+     gvs[inl_restore_confined_def] >>
+     `i <> EL r closing.bb_instructions` by
+       (strip_tac >> gvs[is_pointer_preserving_op_def]) >>
+     `MEM i (inl_restore_interior opening a mids closing r)` by metis_tac[] >>
+     simp[] >> Cases_on `i.inst_opcode` >> gvs[is_pointer_preserving_op_def]) >>
+  `!u. u IN pointer_derived_vars fn {root} ==>
+    u IN pointer_derived_vars fn {root} /\
+    (u = root \/ ?i. MEM i (inl_restore_interior opening a mids closing r) /\
+        MEM i.inst_opcode [ADD; SUB; ASSIGN] /\ MEM u i.inst_outputs)` by
+    (ho_match_mp_tac pointer_derived_vars_induction >>
+     simp_tac bool_ss [FINITE_SING, IN_SING] >> conj_tac
+     >- metis_tac[pointer_derived_vars_roots, FINITE_SING, IN_SING, SUBSET_DEF] >>
+     rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >> conj_tac
+     >- metis_tac[pointer_derived_vars_edge, FINITE_SING] >>
+     disj2_tac >> qexists_tac `i` >> metis_tac[]) >>
+  fs[IN_DELETE] >> metis_tac[]
+QED
+
 val restore_extend_cut = ``
   \fn opening a closing r st st'.
     compile_state_ok st /\ fn_has_code st st' fn /\
@@ -732,6 +827,37 @@ val restore_extend_cut = ``
       EVERY (shape_inst_names (\v. not_fresh_at st v \/ ~not_fresh_at st' v))
         (pre ++ post))
 ``;
+
+Theorem restore_extend_derived_after_alloc:
+  compile_state_ok st /\
+  compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') /\
+  value_shape_ok (not_fresh_at st) st src_vv /\
+  (!b. cenv.ce_imm_alloca = SOME b ==> plain_operand (not_fresh_at st) st b) /\
+  extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [root] /\
+  inl_restore_confined fn opening a mids closing r /\
+  added_insts st st' = prefix ++ [EL a opening.bb_instructions] ++
+    inl_restore_interior opening a mids closing r ++ [EL r closing.bb_instructions] ++ suffix ==>
+  ?before_alloc after_alloc before_restore.
+    prefix = added_insts st before_alloc /\ suffix = [] /\
+    inl_restore_interior opening a mids closing r = added_insts after_alloc before_restore /\
+    peak_copy_step after_alloc before_restore /\
+    (!v. v IN pointer_derived_vars fn {root} DELETE root ==> ~not_fresh_at after_alloc v)
+Proof
+  strip_tac >>
+  `(EL a opening.bb_instructions).inst_opcode = DALLOCA /\
+    (EL r closing.bb_instructions).inst_opcode = SETFMP` by
+    fs[extend_restore_ok_def, LET_THM] >>
+  qpat_x_assum `added_insts st st' = _`
+    (assume_tac o SIMP_RULE bool_ss [GSYM APPEND_ASSOC, APPEND]) >>
+  drule_all_then strip_assume_tac peak_extend_window_bounds >>
+  qexistsl_tac [`before_alloc`, `after_alloc`, `before_restore`] >> simp[] >>
+  gen_tac >> disch_tac >>
+  mp_tac (Q.INST [`v` |-> `v`] restore_derived_writer_in_window) >>
+  asm_simp_tac bool_ss [IN_DELETE, IN_SING] >> strip_tac >>
+  qpat_x_assum `peak_copy_step _ _` mp_tac >>
+  simp[peak_copy_step_def, EVERY_MEM, not_fresh_at_def] >> metis_tac[]
+QED
 
 (* Instance (3), temporary text for assembly.
    A derived name either has a live-position set at this window or belongs
