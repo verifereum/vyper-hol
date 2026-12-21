@@ -875,9 +875,48 @@ QED
    lemma that the forward closure always computes under fn_inst_wf. *)
 Theorem o2_readonly_not_write_reaching:
   !C. ctx_distinct_fn_names C /\
-      EVERY (\fn. fn_inst_wf fn /\ ricf_param_order_ok fn) C.ctx_functions ==>
+      EVERY (\fn. fn_inst_wf fn /\ ricf_param_order_ok fn /\
+                  ALL_DISTINCT (FLAT (MAP (\p. p.inst_outputs) (fn_user_param_insts fn))))
+        C.ctx_functions ==>
       !nm k. rma_is_readonly (readonly_mem_analyze C) nm k ==>
              k NOTIN ctx_write_param_set C nm
+Proof
+  cheat
+QED
+
+(* The lowering emits each PARAM through emit_op, whose outputs are fresh. *)
+Theorem lower_vyper_unit_user_param_outputs_distinct:
+  !deploy mods exps rp runtime_bc unit.
+    (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
+     else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit ==>
+    EVERY (\fn. ALL_DISTINCT (FLAT (MAP (\p. p.inst_outputs) (fn_user_param_insts fn))))
+      unit.cu_context.ctx_functions
+Proof
+  cheat
+QED
+
+(* The entry block's PARAMs survive SimplifyCFG unchanged: a merge appends a
+   non-entry block, which has no PARAM; the other rewrites touch PHIs,
+   labels and terminators.  Hypotheses of simplify_cfg_fn_user_param_count. *)
+Theorem simplify_cfg_fn_user_param_outputs_distinct:
+  !C fn.
+    o1_fn_shape C fn /\ fn_pseudos_prefix fn /\
+    EVERY (\bb. no_param_insts bb.bb_instructions) (TL fn.fn_blocks) /\
+    ALL_DISTINCT (FLAT (MAP (\p. p.inst_outputs) (fn_user_param_insts fn))) ==>
+    ALL_DISTINCT (FLAT (MAP (\p. p.inst_outputs)
+      (fn_user_param_insts (simplify_cfg_fn fn))))
+Proof
+  cheat
+QED
+
+(* The conjunct at the pair's input, folded from the two above. *)
+Theorem o2_scfg_user_param_outputs_distinct:
+  !deploy mods exps rp runtime_bc unit layouts addr art u1 s1.
+    ^lowering_premises /\
+    run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_SimplifyCFG])
+      unit (init_ir_supply unit) = SOME (u1,s1) ==>
+    EVERY (\fn. ALL_DISTINCT (FLAT (MAP (\p. p.inst_outputs) (fn_user_param_insts fn))))
+      u1.cu_context.ctx_functions
 Proof
   cheat
 QED
@@ -1370,6 +1409,12 @@ Proof
      `ir_supply_inst_ok (init_ir_supply unit)` by simp[init_ir_supply_inst_ok] >>
      drule_all mapped_pass_stage >> strip_tac >>
      drule unit_wf_distinct_fn_names >> simp[ctx_distinct_fn_names_def]) >>
+  qspecl_then [`deploy`,`mods`,`exps`,`rp`,`runtime_bc`,`unit`,`layouts`,
+               `addr`,`art`,`u1`,`s1`] mp_tac o2_scfg_user_param_outputs_distinct >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  `EVERY (\fn. fn_inst_wf fn /\ ricf_param_order_ok fn /\
+               ALL_DISTINCT (FLAT (MAP (\p. p.inst_outputs) (fn_user_param_insts fn))))
+     u1.cu_context.ctx_functions` by fs[EVERY_CONJ] >>
   drule_all o2_readonly_not_write_reaching >> strip_tac >>
   fs[pred_setTheory.SUBSET_DEF] >> metis_tac[]
 QED
