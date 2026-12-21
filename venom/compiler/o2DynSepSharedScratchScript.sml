@@ -3,7 +3,7 @@ Ancestors
   o2DynSepTransport o2DynRootsDefs o2LateRow o2PtrRow decodeAbortDefs
   loadElimDefs pointerConfinedDefs codegenRel contextCodegenRel venomExecSemantics
   loadElimFrameVisits loadElimTableRootFresh loadElimDynRooted
-  simplifyCfgFixupStatic o2RootOccurrence assignElimMap venomWfProps
+  simplifyCfgFixupStatic o2RootOccurrence assignElimDefs assignElimMap venomWfProps
   venomWf venomExecProofs venomInstructionPositionProps
   venomInst venomState finite_map list rich_list arithmetic o1FrameLockstep memLocDefs
 
@@ -656,6 +656,27 @@ Proof
     `e` |-> `e`, `i` |-> `i`, `s` |-> `s`, `ve` |-> `e'`, `vi` |-> `i'`, `t` |-> `t`]
     dyn_copy_writer_followed) >> simp[Abbr`labels`] >> metis_tac[]
 QED
+
+(* Proposed statement only. *)
+val _ =
+  let
+    val copy_chain_root_term =
+``
+  !f s0 x k vs e i s p d n C.
+    wf_function f /\ ssa_weak f /\ fn_entry_state f s0 /\
+    k < LENGTH vs /\ EL k vs = (e,f,i,s) /\ MEM (Var x) i.inst_operands /\
+    vs = frame_visits p (trace_blocks p d n C f s0) ==>
+    FLOOKUP (roots_at vs k).re_vars x =
+      op_root (roots_at vs k).re_vars
+        (assign_elim_resolve (assign_elim_copy f) (SUC (LENGTH (fn_insts f))) (Var x))
+``
+  in
+    if type_of copy_chain_root_term <> bool then
+      raise Fail "dyn_copy_chain_root_agree does not have type bool"
+    else if null (free_vars copy_chain_root_term) then
+      print "dyn_copy_chain_root_agree: type bool, 0 free variables\n"
+    else raise Fail "dyn_copy_chain_root_agree has an unbound variable"
+  end
 
 (* ===== S4: decode windows under an instruction-wise relation ===== *)
 
