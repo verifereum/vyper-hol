@@ -416,16 +416,6 @@ Proof
 QED
 
 (* Owed support. Diagnostic only. *)
-Theorem inl_reach_source_cursor_at:
-  inliner_shape_ok_at shape C /\ o1_run_state_ok vs /\
-  frame_reachable F vs C stk PG G tn fn i s ==>
-  i.inst_opcode <> PHI /\
-  !v. MEM (Var v) i.inst_operands ==> IS_SOME (lookup_var v s)
-Proof
-  cheat
-QED
-
-(* Owed support. Diagnostic only. *)
 Theorem inl_reach_zero_operand:
   inl_reach_zero_offsets f tG t /\
   (!v. op = Var v ==> ~retpc_var f.if_fn v) /\
@@ -511,21 +501,6 @@ Theorem inliner_raw_prefix_shape_at:
   inliner_shape_ok_at shape C /\ raw_reachable vs C fn inst s ==>
   opaque_use_ok fn /\ inst_wf inst /\ wf_function fn /\
   inst_shape_ok_at shape inst /\ canonical_param_prefix fn /\ retpc_shape_ok fn
-Proof
-  cheat
-QED
-
-(* Owed support. Diagnostic only. *)
-Theorem inliner_shape_context_functions_at:
-  inliner_shape_ok_at shape C ==>
-  EVERY wf_function C.ctx_functions /\ ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)
-Proof
-  cheat
-QED
-
-(* Owed support. Diagnostic only. *)
-Theorem inliner_shape_ctx_wf_at:
-  inliner_shape_ok_at shape C ==> ctx_wf C
 Proof
   cheat
 QED

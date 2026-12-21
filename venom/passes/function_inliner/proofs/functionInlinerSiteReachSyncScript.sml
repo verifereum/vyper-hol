@@ -7,7 +7,9 @@ Ancestors
   frameRawProjection o1ContractSimplifyCfgSrcFrame simplifyCfgAvailability contextRawReachable allocaFrontierBound unitShapeDefs
   functionInlinerSiteGuard functionInlinerSiteRun functionInlinerSiteShape functionInlinerSiteRel
   functionInlinerSiteAccessAllocation functionInlinerSiteInv
-  functionInlinerContract o1LowerDloadOccurrence o1LowerDloadSourceEntry
+  functionInlinerContract o2FunctionInlinerContract o2PassContract o2UnitShapeProps o2UnitShapeDefs
+  fmpStepStructural[qualified,ignore_grammar]
+  o1LowerDloadOccurrence o1LowerDloadSourceEntry
   o1LowerDloadEntryFetch o1LowerDloadJointRelation o1LowerDloadJointCompare
   o1LowerDloadRelocationKernel o1PassContract frameJointTransition frameExecutionPrefix
   frameOriginHistory functionInlinerSiteReplayExit functionInlinerSiteFitAllocGeometry
@@ -33,6 +35,66 @@ Proof
   drule_then strip_assume_tac raw_reachable_members >>
   fs[inliner_shape_ok_def, o1_ctx_shape_def, EVERY_MEM] >>
   metis_tac[o1_fn_shape_def, inst_shape_ok_def]
+QED
+
+Theorem inliner_shape_context_functions_at:
+  inliner_shape_ok_at shape C ==>
+  EVERY wf_function C.ctx_functions /\ ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)
+Proof
+  Cases_on `shape` >> simp[inliner_shape_context_functions, inliner_shape_ok_at_def]
+QED
+
+Theorem inliner_shape_ctx_wf_at:
+  inliner_shape_ok_at shape C ==> ctx_wf C
+Proof
+  Cases_on `shape`
+  >- simp[inliner_shape_ctx_wf] >>
+  simp[inliner_shape_ok_at_def, o1_ctx_shape_at_def, ctx_wf_def,
+       ctx_distinct_fn_names_def, ctx_has_entry_def, ctx_fn_names_def,
+       reachable_ctx_def, MEM_MAP, MEM_FILTER, PULL_EXISTS] >>
+  metis_tac[]
+QED
+
+Theorem inl_reach_source_shape_at:
+  inliner_shape_ok_at shape C /\ frame_reachable F vs C stk PG G tn fn i s ==>
+  MEM fn (reachable_ctx C).ctx_functions /\ MEM i (fn_insts fn) /\
+  o1_fn_shape_at shape (reachable_ctx C) fn /\ wf_function fn /\ fn_inst_wf fn /\
+  fn_defs_reach_uses fn /\ fn_phis_cover_preds fn /\ opaque_use_ok fn /\
+  inst_wf i /\ inst_shape_ok_at shape i
+Proof
+  Cases_on `shape`
+  >- (simp[inliner_shape_ok_at_def, o1_fn_shape_at_def, inst_shape_ok_at_def] >>
+      strip_tac >> drule_all inl_reach_source_shape >> strip_tac >>
+      fs[o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
+  strip_tac >>
+  drule_then assume_tac inliner_shape_ctx_wf_at >>
+  drule_then strip_assume_tac inliner_shape_context_functions_at >>
+  drule_all_then assume_tac frameRawProjectionTheory.frame_reachable_raw >>
+  drule_all_then assume_tac raw_prefix_in_reachable_ctx >>
+  drule_then strip_assume_tac raw_reachable_members >>
+  fs[inliner_shape_ok_at_def, o1_ctx_shape_at_def, EVERY_MEM] >>
+  `o1_fn_shape_at ShapeO2 (reachable_ctx C) fn` by metis_tac[] >>
+  fs[o1_fn_shape_at_def, fn_shape_ok_at_components, fmpStepStructuralTheory.fn_inst_wf_fn_insts, EVERY_MEM] >>
+  metis_tac[]
+QED
+
+Theorem inl_reach_source_cursor_at:
+  inliner_shape_ok_at shape C /\ o1_run_state_ok vs /\
+  frame_reachable F vs C stk PG G tn fn i s ==>
+  i.inst_opcode <> PHI /\
+  !v. MEM (Var v) i.inst_operands ==> IS_SOME (lookup_var v s)
+Proof
+  strip_tac >> drule_all inl_reach_source_shape_at >> strip_tac >>
+  `?r. fn_entry_state fn r /\ frame_reach C fn r i s` by
+    (irule scfg_frame_reachable_entry_root >>
+     drule_then strip_assume_tac inliner_shape_context_functions_at >>
+     fs[o1_run_state_ok_def, o1_initial_state_ok_def, EVERY_MEM] >>
+     metis_tac[lookup_function_MEM]) >>
+  conj_tac
+  >- (drule_all scfg_frame_reach_decompose >> strip_tac >>
+      metis_tac[scfg_wf_prefix_instruction_nonphi]) >>
+  metis_tac[scfg_frame_operand_defined, scfg_frame_reach_decompose,
+            scfg_wf_prefix_instruction_nonphi]
 QED
 
 Theorem inl_reach_source_cursor:

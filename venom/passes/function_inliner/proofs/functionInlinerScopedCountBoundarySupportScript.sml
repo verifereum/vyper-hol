@@ -787,16 +787,6 @@ Proof
   cheat
 QED
 
-Theorem inl_reach_source_shape_at:
-  inliner_shape_ok_at shape C /\ frame_reachable F vs C stk PG G tn fn i s ==>
-  MEM fn (reachable_ctx C).ctx_functions /\ MEM i (fn_insts fn) /\
-  o1_fn_shape_at shape (reachable_ctx C) fn /\ wf_function fn /\ fn_inst_wf fn /\
-  fn_defs_reach_uses fn /\ fn_phis_cover_preds fn /\ opaque_use_ok fn /\
-  inst_wf i /\ inst_shape_ok_at shape i
-Proof
-  cheat
-QED
-
 Theorem inl_reach_zero_param_output:
   i.inst_opcode = PARAM /\ j.inst_opcode = PARAM /\
   inst_wf i /\
