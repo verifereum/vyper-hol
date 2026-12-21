@@ -8,7 +8,8 @@ Ancestors
   venomInst venomState finite_map list rich_list arithmetic o1FrameLockstep memLocDefs
   o1PassLift assignElimExec assignElimReach assignElimStep assignElimStructure
   o2AssignElimAnchor o2AssignElimWindow o2AssignElimCopyRun o2AssignElimStop o2AssignElimRevert
-  venomInstructionLookup venomFnInstsProofs irSupply passSharedDefs stateEquiv
+  venomInstructionLookup venomFnInstsProofs irSupply passSharedDefs stateEquiv stateEquivProps
+  o2Keep2Access o2PtrRowBase
 
 (* Scratch, statements only: the shared pieces S1-S4 of rows 39-52 and the
    supplier of row 43. *)
@@ -1013,7 +1014,109 @@ Theorem ae_visit_pair_shift:
   visit_pair_roots_ok (dyn_kept (set (fn_ir_vars f'))) R' R
     (e',f',i',t) (e,f,i,s)
 Proof
-  cheat
+  strip_tac >>
+  `ssa_form f /\ fn_defs_reach_uses f` by metis_tac[wf_ssa_def,wf_ssa_defs_reach_uses] >>
+  `MEM bb f.fn_blocks /\ bb.bb_label = s.vs_current_bb /\
+   MEM tb f'.fn_blocks` by metis_tac[lookup_block_MEM,lookup_block_label] >>
+  `s.vs_inst_idx < LENGTH bb.bb_instructions /\ EL s.vs_inst_idx bb.bb_instructions = i /\
+   t.vs_inst_idx < LENGTH tb.bb_instructions /\ EL t.vs_inst_idx tb.bb_instructions = i'` by
+    fs[get_instruction_def] >>
+  `MEM i bb.bb_instructions /\ MEM i' tb.bb_instructions` by metis_tac[EL_MEM] >>
+  `inst_wf i` by (fs[fn_inst_wf_def,EVERY_MEM] >> metis_tac[]) >>
+  `i' = subst_operands_map (assign_elim_copies f) i` by
+    (`DROP s.vs_inst_idx bb.bb_instructions = i::DROP (SUC s.vs_inst_idx) bb.bb_instructions` by
+       metis_tac[DROP_CONS_EL] >>
+     `DROP t.vs_inst_idx tb.bb_instructions =
+       (if i.inst_opcode = PHI then i else subst_operands_map (assign_elim_copies f) i) ::
+       FLAT (MAP (assign_elim_inst (phi_used_vars f) (assign_elim_copies f))
+         (DROP (SUC s.vs_inst_idx) bb.bb_instructions))` by
+       (qpat_x_assum `DROP t.vs_inst_idx tb.bb_instructions = _` mp_tac >>
+        Cases_on `i.inst_opcode = PHI` >> simp[assign_elim_inst_def]) >>
+     `(EL t.vs_inst_idx tb.bb_instructions).inst_id = i.inst_id` by
+       (drule get_instruction_drop >> simp[] >> metis_tac[pin_kept_fields]) >>
+     mp_tac (Q.INST [`fn` |-> `f`, `bb` |-> `bb`, `bb'` |-> `tb`,
+       `k` |-> `s.vs_inst_idx`, `n` |-> `t.vs_inst_idx`] ae_stop_position) >>
+     impl_tac >- metis_tac[] >> simp[]) >>
+  qabbrev_tac `opmap = subst_op_map (assign_elim_copies f)` >>
+  `i'.inst_opcode = i.inst_opcode /\ i'.inst_id = i.inst_id /\
+   i'.inst_outputs = i.inst_outputs /\ i'.inst_operands = MAP opmap i.inst_operands` by
+    simp[subst_operands_map_def,Abbr `opmap`] >>
+  `!op v. MEM op i.inst_operands /\ opmap op = Var v ==> MEM v (fn_ir_vars f')` by
+    (rpt strip_tac >> irule (iffRL fn_ir_vars_member) >>
+     qexistsl_tac [`tb`,`i'`] >> simp[inst_uses_def,MEM_operand_vars_eq_Var,MEM_MAP] >>
+     metis_tac[]) >>
+  `!op. MEM op i.inst_operands ==> op_root R.re_vars (opmap op) = op_root R.re_vars op` by
+    (Cases >> simp[Abbr `opmap`,subst_op_map_def,op_root_def] >> rpt strip_tac >>
+     rename1 `MEM (Var v) i.inst_operands` >>
+     Cases_on `FLOOKUP (assign_elim_copies f) v` >> simp[] >>
+     rename1 `FLOOKUP (assign_elim_copies f) v = SOME r` >>
+     Cases_on `r` >> fs[] >> metis_tac[]) >>
+  `!op. i.inst_opcode <> PHI /\ MEM op i.inst_operands ==>
+     eval_operand (opmap op) t = eval_operand op s` by
+    (rpt strip_tac >>
+     `eval_operand (opmap op) s = eval_operand op s` by
+       metis_tac[assign_elim_frame_subst_operand,Abbr `opmap`] >>
+     `eval_operand (opmap op) s = eval_operand (opmap op) (t with vs_inst_idx := s.vs_inst_idx)` by
+       (irule eval_operand_equiv >> qexists_tac `FDOM (assign_elim_copy f)` >>
+        simp[] >> metis_tac[assign_elim_frame_subst_operand,Abbr `opmap`]) >>
+     pop_assum mp_tac >> Cases_on `opmap op` >> simp[eval_operand_def,lookup_var_def]) >>
+  `t.vs_fmp = s.vs_fmp` by
+    fs[state_equiv_def,execution_equiv_def,stateFrameTheory.execution_frame_def,venom_state_component_equality] >>
+  `dyn_alloc_site i' t = dyn_alloc_site i s` by
+    (Cases_on `i.inst_opcode = BUMP` >> Cases_on `i.inst_opcode = DALLOCA` >>
+     fs[dyn_alloc_site_def] >>
+     namedCases_on `i.inst_operands` ["","a rest"] >> fs[] >>
+     namedCases_on `rest` ["","b tail"] >> fs[] >> Cases_on `tail` >> fs[]) >>
+  `decode_read_at f i s ==> decode_read_at f' i' t` by metis_tac[ae_decode_read_shift] >>
+  `in_revert_forward f s ==> in_revert_forward f' t` by metis_tac[ae_revert_forward_shift] >>
+  simp[visit_pair_roots_ok_def] >> rpt conj_tac
+  >- (rpt strip_tac >> Cases_on `dyn_alloc_site i s` >>
+      fs[gen_step_def,env_corr_def] >>
+      Cases_on `i.inst_outputs` >> gvs[FLOOKUP_DRESTRICT,FLOOKUP_UPDATE] >>
+      rw[FLOOKUP_DRESTRICT,FLOOKUP_UPDATE] >> gvs[] >> rpt (IF_CASES_TAC >> simp[]))
+  >- (rpt strip_tac >> match_mp_tac dyn_set_prov_corr >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >- simp[] >>
+      conj_tac >- simp[] >>
+      match_mp_tac dyn_root_operands_corr >>
+      conj_tac >- simp[subst_operands_map_def] >>
+      `(subst_operands_map (assign_elim_copies f) i).inst_operands = MAP opmap i.inst_operands` by
+        simp[subst_operands_map_def,Abbr `opmap`] >>
+      pop_assum (fn th => PURE_REWRITE_TAC [th]) >>
+      simp[LIST_REL_EL_EQN,EL_MAP] >>
+      qx_gen_tac `idx` >> strip_tac >>
+      qabbrev_tac `op = EL idx i.inst_operands` >>
+      `MEM op i.inst_operands` by simp[Abbr `op`,EL_MEM] >>
+      `op_root R.re_vars (opmap op) = op_root R.re_vars op` by metis_tac[] >>
+      pop_assum (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+      Cases_on `opmap op` >> fs[op_root_def,env_corr_def,MEM_EL] >> metis_tac[]) >>
+  qx_genl_tac [`ops'`,`target_var`,`r`] >> strip_tac >>
+  `i.inst_opcode <> PHI /\ i.inst_opcode <> DRET` by
+    (conj_tac >> strip_tac >> fs[subst_operands_map_def,mem_read_ops_def,mem_write_ops_def]) >>
+  `subst_operands_map (assign_elim_copies f) i = i with inst_operands := MAP opmap i.inst_operands` by
+    simp[subst_operands_map_def,Abbr `opmap`] >>
+  pop_assum (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [th])) >>
+  `source_memory_read_ranges (i with inst_operands := MAP opmap i.inst_operands) t =
+      source_memory_read_ranges i s /\
+    source_memory_write_ranges (i with inst_operands := MAP opmap i.inst_operands) t =
+      source_memory_write_ranges i s` by
+    (match_mp_tac keep2_ranges_map >> simp[Abbr `opmap`,subst_op_map_def]) >>
+  `~decode_read_at f i s` by metis_tac[] >>
+  `?ops. opmap ops.iao_ofst = Var target_var /\
+    ((mem_write_ops i = SOME ops /\ MEM r (source_memory_write_ranges i s)) \/
+     (mem_read_ops i = SOME ops /\ MEM r (source_memory_read_ranges i s)))` by
+    (drule_then (qspec_then `opmap` assume_tac) mem_write_address_map >>
+     drule_then (qspec_then `opmap` assume_tac) mem_read_address_map >>
+     Cases_on `mem_write_ops i` >> Cases_on `mem_read_ops i` >> fs[] >> metis_tac[optionTheory.SOME_11]) >>
+  `MEM ops.iao_ofst i.inst_operands` by metis_tac[dyn_mem_offset_operand] >>
+  `?v. ops.iao_ofst = Var v` by
+    (Cases_on `ops.iao_ofst` >> fs[Abbr `opmap`,subst_op_map_def]) >>
+  `MEM (Var v) i.inst_operands /\ opmap (Var v) = Var target_var` by metis_tac[] >>
+  `MEM target_var (fn_ir_vars f')` by metis_tac[] >>
+  `FLOOKUP R.re_vars v = FLOOKUP R.re_vars target_var` by
+    (qpat_x_assum `!op. MEM op _ ==> op_root _ _ = _` (qspec_then `Var v` mp_tac) >>
+     simp[op_root_def]) >>
+  qexistsl_tac [`ops`,`v`] >> simp[] >> metis_tac[]
 QED
 
 (* ===== S1 generic in the variable relation, over the weak simulation ===== *)
