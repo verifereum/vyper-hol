@@ -10,6 +10,7 @@
  *)
 Theory bodyFullCreateHeld
 Ancestors
+  dallocaCreateCopy
   exprSimCapturedIndexRefs[qualified]
   bodySingletonCallSupport
   blueprintLiteralOffsetProps[qualified,ignore_grammar]
@@ -6150,10 +6151,9 @@ Resume create_copy_prepared_path_no_phi[allocate]:
   `get_instruction bb5 pre.vs_inst_idx = SOME alloc_inst` by simp[Abbr `alloc_inst`] >>
   `venomLayout$ceil32 (w2n (n2w (LENGTH code + 32):bytes32)) <=
    2 ** 255 + 2 ** 64` by
-    (qspecl_then [`LENGTH code + 32`,`1024`] mp_tac
-       (GEN_ALL dallocaBoundsTheory.ceil32_le_multiple) >>
-     simp[wordsTheory.w2n_n2w,wordsTheory.dimword_def] >>
-     decide_tac) >>
+    (mp_tac (Q.SPEC `LENGTH code`
+       dallocaCreateCopyTheory.create_copy_prefix_size_bound) >>
+     impl_tac >- first_assum ACCEPT_TAC >> strip_tac >> decide_tac) >>
   drule_all (Q.INST [`s` |-> `pre`, `inst` |-> `alloc_inst`,
     `n` |-> `w2n (n2w (LENGTH code + 32):bytes32)`] createDallocaReachBoundTheory.create_dalloca_cut_bound_no_phi) >>
   strip_tac >>
@@ -6610,10 +6610,9 @@ Resume create_copy_prepared_path[allocate]:
   `get_instruction bb5 pre.vs_inst_idx = SOME alloc_inst` by simp[Abbr `alloc_inst`] >>
   `venomLayout$ceil32 (w2n (n2w (LENGTH code + 32):bytes32)) <=
    2 ** 255 + 2 ** 64` by
-    (qspecl_then [`LENGTH code + 32`,`1024`] mp_tac
-       (GEN_ALL dallocaBoundsTheory.ceil32_le_multiple) >>
-     simp[wordsTheory.w2n_n2w,wordsTheory.dimword_def] >>
-     decide_tac) >>
+    (mp_tac (Q.SPEC `LENGTH code`
+       dallocaCreateCopyTheory.create_copy_prefix_size_bound) >>
+     impl_tac >- first_assum ACCEPT_TAC >> strip_tac >> decide_tac) >>
   drule_all (Q.INST [`s` |-> `pre`, `inst` |-> `alloc_inst`,
     `n` |-> `w2n (n2w (LENGTH code + 32):bytes32)`] create_dalloca_cut_bound) >>
   strip_tac >>

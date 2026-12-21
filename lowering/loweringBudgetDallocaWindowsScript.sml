@@ -1,6 +1,7 @@
 (* Straight-line instruction windows in the raw allocation recorder. *)
 Theory loweringBudgetDallocaWindows
 Ancestors
+  dallocaCalldata
   loweringCallBudgetHistory loweringBudgetStoreRecorder lowerDloadPtrRawReachable
   contextCodegenRel contextCodegenRelProps venomExecSemantics venomInst venomState
   venomExecProofs venomInstProofs1 instIdxIndep o1LowerDloadRunnerBoundary opcodeClass
@@ -208,11 +209,12 @@ Proof
   conj_tac
   >- (qpat_x_assum `q.bp_state = _` (fn th => ONCE_REWRITE_TAC [th]) >>
       drule calldatasize_step_value >> simp[]) >>
-  `LENGTH root.bp_state.vs_call_ctx.cc_calldata < dimword (:256)` by
-    (irule LESS_TRANS >> qexists_tac `2 ** 64` >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     simp[dimword_def, fcpLib.INDEX_CONV ``dimindex(:256)``]) >>
-  fs[w2n_n2w]
+  `?ptr len sb. compile_msg_data_to_memory (sa:compile_state) = ((ptr,len),sb)` by
+    metis_tac[pairTheory.PAIR] >>
+  rename1 `compile_msg_data_to_memory sa = ((data_ptr,data_len),sb)` >>
+  qspecl_then [`sa`, `data_ptr`, `data_len`, `sb`, `q.bp_state`] mp_tac
+    calldata_memory_prefix >>
+  fs[] >> metis_tac[]
 QED
 
 Theorem lower_budget_window_index_next:

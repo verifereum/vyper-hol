@@ -2951,6 +2951,7 @@ Proof
   rename1 `[Var alloc_size] = (alloc:instruction).inst_operands` >>
   qexistsl_tac [`Var alloc_size`,
     `n2w (LENGTH (lookup_account (w2w addr) s.vs_accounts).code + 32)`] >>
+  drule create_copy_prefix_size_bound >>
   simp[eval_operand_def, lookup_var_update_var, word_add_n2w, w2n_n2w,
        arithmeticTheory.LESS_MOD] >>
   decide_tac
