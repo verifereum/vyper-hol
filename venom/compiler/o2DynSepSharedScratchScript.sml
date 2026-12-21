@@ -1063,7 +1063,19 @@ Theorem dyn_visit_map_V_single_skip:
   (cut < LENGTH xs ==> case EL cut us of (e,f,i,s) => dyn_alloc_site i s = NONE) ==>
   dyn_visit_map_V V R0' R0 us xs (K F) (\j. if j < cut then j else SUC j)
 Proof
-  cheat
+  BETA_TAC >> strip_tac >> simp[dyn_visit_sim_roots_def] >> rpt conj_tac
+  >- (rpt strip_tac >> `j = 0` by (first_x_assum (qspec_then `0` mp_tac) >> simp[]) >>
+      qpat_x_assum `!j. j < LENGTH xs ==> _` (qspec_then `j` mp_tac) >> simp[] >>
+      Cases_on `cut` >> gvs[] >> Cases_on `us` >> fs[])
+  >- (qx_genl_tac [`i`,`j`] >> strip_tac >> `j = SUC i` by
+        (first_x_assum (qspec_then `SUC i` mp_tac) >> simp[]) >>
+      qpat_x_assum `!j. j < LENGTH xs ==> _` (qspec_then `j` mp_tac) >> simp[] >>
+      Cases_on `SUC i = cut` >> fs[] >>
+      Cases_on `i < cut` >> fs[] >> Cases_on `SUC i < cut` >> fs[]) >>
+  rpt strip_tac >> Cases_on `k = cut` >> fs[] >>
+  Cases_on `k < cut`
+  >- (qexists_tac `k` >> fs[] >> decide_tac) >>
+  qexists_tac `k-1` >> fs[] >> decide_tac
 QED
 
 Theorem dyn_visit_run_fold_V:
