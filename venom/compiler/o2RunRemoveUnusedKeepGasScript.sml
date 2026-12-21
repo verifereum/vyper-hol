@@ -1262,7 +1262,7 @@ Theorem ru_pullback_advance[local]:
   ctx_labels_bound C vs.vs_labels ==>
   !n stk PG G tn fn i s stk' PG' G' tn' fn' j t bb k.
     n = k - s.vs_inst_idx /\
-    frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s) vs C stk PG G tn fn i s /\
+    frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C stk PG G tn fn i s /\
     active_inst fn i s /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     s.vs_inst_idx <= k /\ k < LENGTH bb.bb_instructions /\
@@ -1270,7 +1270,7 @@ Theorem ru_pullback_advance[local]:
     (!p. s.vs_inst_idx <= p /\ p < k ==> keep_deleted Ck fn (EL p bb.bb_instructions)) /\
     keep2_frames_agree Ck keep_paired stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
     (?m. keep_replay vs vs' m s t) /\ (^stack_pad) (^removed_event) C stk fn s t ==>
-    pullback_or_stopped (\G tn fn i s. ~decode_stop G tn fn s) vs C
+    pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
       (ru_keep_pair (^removed_event) vs vs' C Ck) stk' PG' G' tn' fn' j t
 Proof
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
@@ -1278,7 +1278,7 @@ Proof
   disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
   `active_inst fn' j t /\ keep2_state_agrees fn fn' s t /\
     lookup_function fn.fn_name Ck.ctx_functions = SOME fn'` by fs[keep2_frames_agree_def] >>
-  `frame_reachable vs C stk PG G tn fn i s` by metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
+  `frame_reachable F vs C stk PG G tn fn i s` by metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
   drule frame_reachable_functions_member >> strip_tac >>
   `wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ ctx_wf C` by
     fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >>
@@ -1315,9 +1315,11 @@ Proof
   qabbrev_tac `i2 = EL (SUC s.vs_inst_idx) bb.bb_instructions` >>
   `active_inst fn i2 u` by
     (simp[active_inst_def,Abbr`u`,Abbr`i2`] >> qexists_tac `bb` >> simp[]) >>
-  `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s) vs C stk PG
+  `frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C stk PG
     (step_prov PG G i s1) (step_taint i s s1 tn) fn i2 u` by
-    (simp[Abbr`u`] >> irule frame_reachable_while_next >> metis_tac[]) >>
+    (simp[Abbr`u`] >>
+     irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_while_next)) >>
+     metis_tac[]) >>
   `keep2_frames_agree Ck keep_paired stk PG (step_prov PG G i s1)
     (step_taint i s s1 tn) fn i2 u stk' PG' G' tn' fn' j t` by
     metis_tac[Abbr`u`] >>
@@ -1341,12 +1343,12 @@ Theorem ru_pullback_suffix[local]:
   Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
   o1_ctx_shape_at ShapeO2 C /\ EVERY (\fn. wf_ssa fn) C.ctx_functions /\
   ctx_labels_bound C vs.vs_labels /\
-  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s) vs C stk PG G tn fn i s /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C stk PG G tn fn i s /\
   active_inst fn i s /\ keep2_frames_agree Ck keep_paired stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
   (?m. keep_replay vs vs' m s t) /\ (^stack_pad) (^removed_event) C stk fn s t /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   (?rest. FILTER ^kept (DROP s.vs_inst_idx bb.bb_instructions) = j::rest) ==>
-  pullback_or_stopped (\G tn fn i s. ~decode_stop G tn fn s) vs C
+  pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
     (ru_keep_pair (^removed_event) vs vs' C Ck) stk' PG' G' tn' fn' j t
 Proof
   simp_tac std_ss [BETA_THM] >>
@@ -1457,20 +1459,20 @@ Theorem ru_pullback_next[local]:
   Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
   o1_ctx_shape_at ShapeO2 C /\ EVERY (\fn. wf_ssa fn) C.ctx_functions /\
   ctx_labels_bound C vs.vs_labels /\
-  pullback_or_stopped (\G tn fn i s. ~decode_stop G tn fn s) vs C
+  pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
     (ru_keep_pair (^removed_event) vs vs' C Ck) stk' PG' G' tn' fn' j t /\
   active_inst fn' j t /\ ~decode_stop G' tn' fn' t /\
   ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
   step_inst fuel Ck j t = OK t1 /\
   active_inst fn' j2 (t1 with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  pullback_or_stopped (\G tn fn i s. ~decode_stop G tn fn s) vs C
+  pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
     (ru_keep_pair (^removed_event) vs vs' C Ck) stk' PG' (step_prov PG' G' j t1)
     (step_taint j t t1 tn') fn' j2 (t1 with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
   disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
-  qpat_x_assum `pullback_or_stopped _ _ _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `pullback_or_stopped F _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [pullback_or_stopped_def,pullback_at_def]) >> fs[] >>
-  `frame_reachable vs C stk PG G tn func i s` by metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
+  `frame_reachable F vs C stk PG G tn func i s` by metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
   drule frame_reachable_functions_member >> strip_tac >>
   `ctx_wf C /\ wf_function func /\ fn_inst_wf func /\ wf_ssa func` by
     fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >>
@@ -1509,9 +1511,11 @@ Proof
   `keep2_frames_agree Ck keep_paired stk PG (step_prov PG G i s1)
     (step_taint i s s1 tn) func i2 s2 stk' PG' (step_prov PG' G' j t1)
     (step_taint j t t1 tn') fn' j2 t2` by fs[keep2_frames_agree_def] >>
-  `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s) vs C stk PG
+  `frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C stk PG
     (step_prov PG G i s1) (step_taint i s s1 tn) func i2 s2` by
-    (simp_tac bool_ss [Abbr`s2`] >> irule frame_reachable_while_next >> metis_tac[Abbr`s2`]) >>
+    (simp_tac bool_ss [Abbr`s2`] >>
+     irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_while_next)) >>
+     metis_tac[Abbr`s2`]) >>
   `(^stack_pad) (^removed_event) C stk func s2 t2` by
     (simp_tac bool_ss [Abbr`s2`,Abbr`t2`] >> irule (BETA_RULE ru_rest_kept) >> metis_tac[]) >>
   `?m. keep_replay vs vs' m s2 t2` by
@@ -1689,7 +1693,7 @@ Theorem ru_pullback_entry[local]:
   fn_entry_label fn' = SOME lbl /\
   enters_block fn' (vs' with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) t /\
   active_inst fn' j t ==>
-  pullback_or_stopped (\G tn fn i s. ~decode_stop G tn fn s) vs C
+  pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
     (ru_keep_pair (^removed_event) vs vs' C Ck) [] [] FEMPTY entry_taint fn' j t
 Proof
   simp_tac std_ss [BETA_THM] >>
@@ -1715,7 +1719,7 @@ Proof
   mp_tac (Q.INST [`s` |-> `z`,`t` |-> `z'`,`t1` |-> `t`,`j` |-> `j`,
     `G` |-> `FEMPTY`,`G'` |-> `FEMPTY`,`tn` |-> `entry_taint`,`tn'` |-> `entry_taint`] ru_entry_pair) >>
   impl_tac >- (rpt conj_tac >> simp[Abbr`z`,Abbr`z'`,keep2_ghosts_def,entry_taint_def,op_taint_def] >> metis_tac[Abbr`z`,Abbr`z'`]) >> strip_tac >>
-  `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s) vs C
+  `frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C
     [] [] FEMPTY entry_taint fn i s1` by
     (irule frame_reachable_while_entry >> metis_tac[Abbr`z`]) >>
   `fn' = fn with fn_blocks := fn'.fn_blocks` by metis_tac[ru_function_blocks] >>
@@ -1744,19 +1748,19 @@ Theorem ru_pullback_block[local]:
   Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
   o1_ctx_shape_at ShapeO2 C /\ EVERY (\fn. wf_ssa fn) C.ctx_functions /\
   ctx_labels_bound C vs.vs_labels /\
-  pullback_or_stopped (\G tn fn i s. ~decode_stop G tn fn s) vs C
+  pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
     (ru_keep_pair (^removed_event) vs vs' C Ck) stk' PG' G' tn' fn' j t /\
   active_inst fn' j t /\ ~decode_stop G' tn' fn' t /\
   is_terminator j.inst_opcode /\ step_inst fuel Ck j t = OK t0 /\
   ~t0.vs_halted /\ enters_block fn' t0 t1 /\ active_inst fn' j2 t1 ==>
-  pullback_or_stopped (\G tn fn i s. ~decode_stop G tn fn s) vs C
+  pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
     (ru_keep_pair (^removed_event) vs vs' C Ck) stk' PG' (entry_prov fn' t0 G')
     (entry_taint_vars fn' t0 tn') fn' j2 t1
 Proof
   strip_tac >>
-  qpat_x_assum `pullback_or_stopped _ _ _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `pullback_or_stopped F _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [pullback_or_stopped_def,pullback_at_def]) >> fs[] >>
-  `frame_reachable vs C stk PG G tn func i s` by metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
+  `frame_reachable F vs C stk PG G tn func i s` by metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
   drule frame_reachable_functions_member >> strip_tac >>
   `wf_function func /\ fn_inst_wf func /\ wf_ssa func` by
     fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >>
@@ -1797,7 +1801,7 @@ Proof
     `t1` |-> `t1`,`j` |-> `j2`,`bb` |-> `bb2`,`sp` |-> `sp`,
     `G` |-> `G`,`G'` |-> `G'`,`tn` |-> `tn`,`tn'` |-> `tn'`] ru_enter_blocks) >>
   impl_tac >- metis_tac[] >> strip_tac >>
-  `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s) vs C stk PG
+  `frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C stk PG
     (entry_prov func u G) (entry_taint_vars func u tn) func i' s1` by
     (irule frame_reachable_while_block >> metis_tac[]) >>
   `keep2_frames_agree Ck keep_paired stk PG (entry_prov func u G) (entry_taint_vars func u tn)
@@ -1827,13 +1831,13 @@ Theorem ru_pullback_call[local]:
   Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
   o1_ctx_shape_at ShapeO2 C /\ EVERY (\fn. wf_ssa fn) C.ctx_functions /\
   ctx_labels_bound C vs.vs_labels /\
-  pullback_or_stopped (\G tn fn i s. ~decode_stop G tn fn s) vs C
+  pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
     (ru_keep_pair (^removed_event) vs vs' C Ck) stk' PG' G' tn' fn' j t /\
   active_inst fn' j t /\ ~decode_stop G' tn' fn' t /\ j.inst_opcode = INVOKE /\
   decode_invoke j = SOME (nm,ops) /\ lookup_function nm Ck.ctx_functions = SOME child' /\
   eval_operands ops t = SOME args /\ setup_callee child' args t = SOME cs /\
   enters_block child' cs t1 /\ active_inst child' j2 t1 ==>
-  pullback_or_stopped (\G tn fn i s. ~decode_stop G tn fn s) vs C
+  pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
     (ru_keep_pair (^removed_event) vs vs' C Ck)
     (<| cf_fn := fn'; cf_inst := j; cf_state := t; cf_params := PG'; cf_prov := G'; cf_tvar := tn'.t_var |> :: stk')
     (MAP (op_prov G') ops) FEMPTY (tn' with t_var := FEMPTY) child' j2 t1
@@ -1841,9 +1845,9 @@ Proof
   strip_tac >>
   `?child. lookup_function nm C.ctx_functions = SOME child /\
     child' = remove_unused_function_with remove_unused_keep_alloca_op child` by metis_tac[ru_lookup_back] >>
-  qpat_x_assum `pullback_or_stopped _ _ _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `pullback_or_stopped F _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [pullback_or_stopped_def,pullback_at_def]) >> fs[] >>
-  `frame_reachable vs C stk PG G tn func i s` by metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
+  `frame_reachable F vs C stk PG G tn func i s` by metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
   drule frame_reachable_functions_member >> strip_tac >>
   `MEM child C.ctx_functions` by metis_tac[lookup_function_MEM] >>
   `wf_function func /\ fn_inst_wf func /\ wf_ssa func /\
@@ -1883,9 +1887,11 @@ Proof
   impl_tac >- (rpt conj_tac >> metis_tac[]) >> strip_tac >>
   qabbrev_tac `frame = <| cf_fn := func; cf_inst := i; cf_state := s; cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |>` >>
   qabbrev_tac `frame' = <| cf_fn := fn'; cf_inst := j; cf_state := t; cf_params := PG'; cf_prov := G'; cf_tvar := tn'.t_var |>` >>
-  `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s) vs C
+  `frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C
      (frame::stk) (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) child i' s1` by
-    (simp_tac bool_ss [Abbr`frame`] >> irule frame_reachable_while_call >> metis_tac[]) >>
+    (simp_tac bool_ss [Abbr`frame`] >>
+     irule (SRULE [callee_entry_taint_false] (Q.SPEC `F` frame_reachable_while_call)) >>
+     metis_tac[]) >>
   `child.fn_name = nm` by metis_tac[lookup_function_selected_name] >>
   `child' = child with fn_blocks := child'.fn_blocks` by metis_tac[ru_function_blocks] >>
   `keep2_frames_agree Ck keep_paired (frame::stk) (MAP (op_prov G) ops) (FEMPTY:string |-> num # num) (tn with t_var := FEMPTY)
@@ -1920,22 +1926,22 @@ Theorem ru_pullback_return[local]:
   Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
   o1_ctx_shape_at ShapeO2 C /\ EVERY (\fn. wf_ssa fn) C.ctx_functions /\
   ctx_labels_bound C vs.vs_labels /\
-  pullback_or_stopped (\G tn fn i s. ~decode_stop G tn fn s) vs C
+  pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
     (ru_keep_pair (^removed_event) vs vs' C Ck) (f'::stk') PG' G' tn' fn' j t /\
   active_inst fn' j t /\ ~decode_stop G' tn' fn' t /\
   step_inst fuel Ck j t = IntRet ret e' /\
   bind_outputs f'.cf_inst.inst_outputs ret.iret_values
     (adopt_return_fmp ret (merge_callee_state f'.cf_state e')) = SOME t1 /\
   active_inst f'.cf_fn j2 (t1 with vs_inst_idx := SUC f'.cf_state.vs_inst_idx) ==>
-  pullback_or_stopped (\G tn fn i s. ~decode_stop G tn fn s) vs C
+  pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
     (ru_keep_pair (^removed_event) vs vs' C Ck) stk' f'.cf_params (DRESTRICT f'.cf_prov (COMPL (set f'.cf_inst.inst_outputs)))
     (tn' with t_var := DRESTRICT f'.cf_tvar (COMPL (set f'.cf_inst.inst_outputs)))
     f'.cf_fn j2 (t1 with vs_inst_idx := SUC f'.cf_state.vs_inst_idx)
 Proof
   strip_tac >>
-  qpat_x_assum `pullback_or_stopped _ _ _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `pullback_or_stopped F _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [pullback_or_stopped_def,pullback_at_def]) >> fs[] >>
-  `frame_reachable vs C stk PG G tn func i s` by metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
+  `frame_reachable F vs C stk PG G tn func i s` by metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
   drule frame_reachable_functions_member >> strip_tac >>
   `ctx_wf C /\ wf_function func /\ fn_inst_wf func /\ wf_ssa func /\ EVERY wf_function C.ctx_functions` by
     fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >>
@@ -2016,7 +2022,7 @@ Proof
   qabbrev_tac `H' = DRESTRICT f'.cf_prov (COMPL (set f'.cf_inst.inst_outputs))` >>
   qabbrev_tac `un = tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs))` >>
   qabbrev_tac `un' = tn' with t_var := DRESTRICT f'.cf_tvar (COMPL (set f'.cf_inst.inst_outputs))` >>
-  `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s) vs C ds f.cf_params H un f.cf_fn i2 rs` by
+  `frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C ds f.cf_params H un f.cf_fn i2 rs` by
     (qpat_assum `Abbrev (H = _)` (fn th => PURE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] th]) >>
      qpat_assum `Abbrev (un = _)` (fn th => PURE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] th]) >>
      qpat_assum `Abbrev (rs = _)` (fn th => PURE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] th]) >>
@@ -2057,8 +2063,8 @@ Theorem ru_keep_pullback_cases:
   Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
   EVERY (\fn. wf_ssa fn) C.ctx_functions /\ o1_ctx_shape_at ShapeO2 C /\
   (^entry_pad) (^removed_event) C vs vs' /\ ctx_labels_bound C vs.vs_labels ==>
-  pullback_cases (\G tn fn i s. ~decode_stop G tn fn s) vs' Ck
-    (pullback_or_stopped (\G tn fn i s. ~decode_stop G tn fn s) vs C
+  pullback_cases F (\G tn fn i s. ~decode_stop G tn fn s) vs' Ck
+    (pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
        (ru_keep_pair (^removed_event) vs vs' C Ck))
 Proof
   simp_tac std_ss [BETA_THM] >>
@@ -2194,7 +2200,7 @@ QED
 Theorem ru_kept_revert[local]:
   Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
   o1_ctx_shape_at ShapeO2 C /\ EVERY (\fn. wf_ssa fn) C.ctx_functions /\
-  frame_reachable vs C stk PG G tn fn i s /\
+  frame_reachable F vs C stk PG G tn fn i s /\
   keep2_pair Ck keep_paired stk PG G tn fn i s stk' PG' G' tn' fn' j t ==>
   in_revert_forward fn s ==> in_revert_forward fn' t
 Proof
@@ -2226,11 +2232,11 @@ Theorem ru_keep_boundary_run_ok:
   ctx_pass_stage rpolicy (CFP_Simple VP_RemoveUnusedVariables) view C C' /\
   Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
   o2_src_pre D lo C vs /\ EVERY (\fn. wf_ssa fn) C.ctx_functions ==>
-  boundary_run_ok lo vs C (ru_keep_pair del vs vs' C Ck)
+  boundary_run_ok F lo vs C (ru_keep_pair del vs vs' C Ck)
 Proof
   strip_tac >> simp[boundary_run_ok_def] >> rpt gen_tac >>
   disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
-  `frame_reachable vs C stk PG G tn fn i s` by metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
+  `frame_reachable F vs C stk PG G tn fn i s` by metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
   `keep2_pair Ck keep_paired stk PG G tn fn i s stk' PG' G' tn' fn' j t` by fs[ru_keep_pair_def] >>
   `o1_ctx_shape_at ShapeO2 C` by fs[o2_src_pre_def] >>
   drule_all ru_kept_inputs >> strip_tac >>
@@ -2262,7 +2268,7 @@ Theorem ru_keep_mem_carry:
   ctx_pass_stage rpolicy (CFP_Simple VP_RemoveUnusedVariables) view C C' /\
   Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
   o2_src_pre D lo C vs /\ EVERY (\fn. wf_ssa fn) C.ctx_functions /\
-  frame_reachable vs C stk PG G tn fn i s /\
+  frame_reachable F vs C stk PG G tn fn i s /\
   keep2_pair Ck keep_paired stk PG G tn fn i s stk' PG' G' tn' fn' j t ==>
   ctx_dload_count Ck <= ctx_dload_count C /\
   (ctx_has_dalloca Ck ==> ctx_has_dalloca C) /\
@@ -2301,7 +2307,7 @@ QED
 Theorem ru_pair_step[local]:
   Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
   o1_ctx_shape_at ShapeO2 C /\
-  frame_reachable vs C stk PG G tn fn i s /\
+  frame_reachable F vs C stk PG G tn fn i s /\
   ru_keep_pair (^removed_event) vs vs' C Ck stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
   j.inst_opcode <> INVOKE ==>
   keep2_result_rel fn fn' (step_inst fuel C i s) (step_inst fuel Ck j t) /\
@@ -2330,18 +2336,18 @@ Theorem ru_unstopped_partner[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_RemoveUnusedVariables) view C C' /\
   Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
   o2_src_pre D lo C vs /\ EVERY (\fn. wf_ssa fn) C.ctx_functions /\
-  (^entry_pad) (^removed_event) C vs vs' /\ ctx_labels_bound C vs.vs_labels /\ frame_reachable vs' Ck stk' PG' G' tn' fn' j t /\
+  (^entry_pad) (^removed_event) C vs vs' /\ ctx_labels_bound C vs.vs_labels /\ frame_reachable F vs' Ck stk' PG' G' tn' fn' j t /\
   ~MEM j.inst_opcode [MLOAD; ILOAD; SHA3] /\ ~pure_decode_opcode j.inst_opcode /\
   j.inst_opcode <> ASSERT /\ j.inst_opcode <> NOP ==>
-  ?stk PG G tn fn i s. frame_reachable vs C stk PG G tn fn i s /\
+  ?stk PG G tn fn i s. frame_reachable F vs C stk PG G tn fn i s /\
     ru_keep_pair (^removed_event) vs vs' C Ck stk PG G tn fn i s stk' PG' G' tn' fn' j t
 Proof
   simp_tac std_ss [BETA_THM] >>
   strip_tac >> drule_all decodeStopReachTheory.frame_reachable_while_not_decode_stop >> strip_tac >>
   `o1_ctx_shape_at ShapeO2 C` by fs[o2_src_pre_def] >>
-  `pulls_back vs vs' C Ck (ru_keep_pair (^removed_event) vs vs' C Ck)` by
+  `pulls_back F vs vs' C Ck (ru_keep_pair (^removed_event) vs vs' C Ck)` by
     metis_tac[pulls_back_from_cases,ru_keep_pullback_cases] >>
-  qpat_x_assum `pulls_back _ _ _ _ _` (mp_tac o REWRITE_RULE [pulls_back_def]) >>
+  qpat_x_assum `pulls_back F _ _ _ _ _` (mp_tac o REWRITE_RULE [pulls_back_def]) >>
   disch_then (qspecl_then [`stk'`,`PG'`,`G'`,`tn'`,`fn'`,`j`,`t`] mp_tac) >>
   simp[pullback_or_stopped_def,pullback_at_def] >>
   metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted]
@@ -2351,12 +2357,12 @@ Theorem ru_keep_taint_within[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_RemoveUnusedVariables) view C C' /\
   Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
   o2_src_pre D lo C vs /\ EVERY (\fn. wf_ssa fn) C.ctx_functions /\
-  (^entry_pad) (^removed_event) C vs vs' /\ ctx_labels_bound C vs.vs_labels ==> taint_within D Ck vs'
+  (^entry_pad) (^removed_event) C vs vs' /\ ctx_labels_bound C vs.vs_labels ==> taint_within F D Ck vs'
 Proof
   simp_tac std_ss [BETA_THM] >>
   strip_tac >>
   `o1_ctx_shape_at ShapeO2 C` by fs[o2_src_pre_def] >>
-  `dead_wf D /\ taint_within D C vs` by fs[o2_src_pre_def,src_inv_of_def] >>
+  `dead_wf D /\ taint_within F D C vs` by fs[o2_src_pre_def,src_inv_of_def] >>
   rewrite_tac[taint_within_def] >> conj_tac
   >- (map_every qx_gen_tac [`stk`,`PG`,`G`,`tt`,`fn`,`j`,`t`,`fuel`,`t'`] >>
       disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
@@ -2389,7 +2395,7 @@ Proof
         metis_tac[scfg_frame_reachable_active]) >>
       simp[]) >>
   map_every qx_gen_tac [`h'`,`tt`,`Rt`] >> strip_tac >>
-  qpat_x_assum `final_taint _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [final_taint_def]) >>
+  qpat_x_assum `final_taint F _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [final_taint_def]) >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\ ~pure_decode_opcode inst.inst_opcode /\
    inst.inst_opcode <> ASSERT /\ inst.inst_opcode <> NOP` by
     (spose_not_then assume_tac >>
@@ -2419,7 +2425,7 @@ Proof
     (qpat_assum `execution_frame (h with vs_gas_readings := []) = _`
       (ACCEPT_TAC o SIMP_RULE (srw_ss()) [execution_frame_def] o Q.AP_TERM
        `\s. (s.vs_accounts,s.vs_transient,s.vs_call_ctx,s.vs_immutables,s.vs_returndata)`)) >>
-  `final_taint vs C h (step_taint i s_src h tn) (ret_taint tn i s_src)` by
+  `final_taint F vs C h (step_taint i s_src h tn) (ret_taint tn i s_src)` by
     (simp[final_taint_def] >> qexistsl_tac [`stk0`,`PG0`,`G0`,`tn`,`fn0`,`i`,`s_src`,`fuel`] >>
      simp[] >> metis_tac[scfg_frame_reachable_active]) >>
   mp_tac (Q.INST [`s` |-> `h`, `t` |-> `h'`, `tn` |-> `step_taint i s_src h tn`,
@@ -2447,7 +2453,7 @@ Proof
      qexistsl_tac [`name`,`remove_unused_function_with remove_unused_keep_alloca_op fn`,`lbl`] >>
      conj_tac >- fs[remove_unused_context_with_def] >>
      simp[lookup_function_ru_context,ru_function_entry_label]) >>
-  `pulls_back vs vs' C Ck (ru_keep_pair (^removed_event) vs vs' C Ck)` by metis_tac[pulls_back_from_cases,ru_keep_pullback_cases] >>
+  `pulls_back F vs vs' C Ck (ru_keep_pair (^removed_event) vs vs' C Ck)` by metis_tac[pulls_back_from_cases,ru_keep_pullback_cases] >>
   `!fn' j t. raw_reachable vs' Ck fn' j t ==>
      ?fn i s. raw_reachable vs C fn i s /\ pullback_mem_pair vs C (ru_keep_pair (^removed_event) vs vs' C Ck) fn i s fn' j t` by
     (rpt gen_tac >> strip_tac >>
@@ -2471,21 +2477,21 @@ Theorem ru_keep_run_rows:
   Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
   o2_src_pre D lo C vs /\ EVERY (\fn. wf_ssa fn) C.ctx_functions /\
   (^entry_pad) (^removed_event) C vs vs' /\ ctx_labels_bound C vs.vs_labels ==>
-  ptr_run_ok lo Ck vs' /\ taint_within D Ck vs' /\
+  ptr_run_ok F lo Ck vs' /\ taint_within F D Ck vs' /\
   mem_inv raw_mem_ok Ck vs' /\ mem_inv dload_offset_ok Ck vs' /\
   mem_inv dload_headroom_ok Ck vs'
 Proof
   simp_tac std_ss [BETA_THM] >>
   strip_tac >>
-  `o1_ctx_shape_at ShapeO2 C /\ ptr_discipline_of o2_ptr_ok lo C vs` by fs[o2_src_pre_def] >>
-  `ptr_run_ok lo C vs` by metis_tac[ptr_discipline_of_run_ok] >>
+  `o1_ctx_shape_at ShapeO2 C /\ ptr_discipline_of F o2_ptr_ok lo C vs` by fs[o2_src_pre_def] >>
+  `ptr_run_ok F lo C vs` by metis_tac[ptr_discipline_of_run_ok] >>
   `lo <= vs'.vs_alloca_next` by
     (fs[ptr_run_ok_def,gas_variant_def] >>
      qpat_assum `vs' = _` (mp_tac o Q.AP_TERM `\s. s.vs_alloca_next`) >> simp[]) >>
   `ctx_has_dalloca Ck ==> ctx_has_dalloca C` by metis_tac[ru_no_new_dalloca] >>
-  `pulls_back vs vs' C Ck (ru_keep_pair (^removed_event) vs vs' C Ck)` by
+  `pulls_back F vs vs' C Ck (ru_keep_pair (^removed_event) vs vs' C Ck)` by
     metis_tac[pulls_back_from_cases,ru_keep_pullback_cases] >>
-  `boundary_run_ok lo vs C (ru_keep_pair (^removed_event) vs vs' C Ck)` by metis_tac[ru_keep_boundary_run_ok] >>
+  `boundary_run_ok F lo vs C (ru_keep_pair (^removed_event) vs vs' C Ck)` by metis_tac[ru_keep_boundary_run_ok] >>
   conj_tac >- metis_tac[driver_ptr_run_carry] >>
   conj_tac >- metis_tac[ru_keep_taint_within] >>
   metis_tac[ru_keep_mem_inv]
