@@ -410,9 +410,13 @@ Proof
         fmp_entry_floor_witness fr.hfr_infos observed.cu_context fr.hfr_runner
           fr.hfr_fn fr.hfr_fn' (w2n fr.hfr_root.vs_initial_fmp) a.vs_current_bb seed` by
     (strip_tac >>
+     conj_tac >- asm_simp_tac bool_ss [] >>
+     qpat_assum `fmp_stretch_frame_inv _ _ _ _ _ _ _ _ _ _ _ _ fl _ _ a`
+       (mp_tac o cj 3 o PURE_REWRITE_RULE [fmp_stretch_frame_inv_def]) >>
+     asm_simp_tac bool_ss [] >>
      Cases_on `fl` >>
      Cases_on `fmp_stage_entry_phase fr.hfr_infos observed.cu_context fr.hfr_fn
-       a.vs_current_bb a.vs_inst_idx` >> gvs[fmp_stretch_frame_inv_def]) >>
+       s.vs_current_bb s.vs_inst_idx` >> simp[]) >>
   mp_tac (Q.INST [`X` |-> `fr.hfr_source`, `X'` |-> `fr.hfr_target`,
     `vs'` |-> `fr.hfr_root`, `fmp` |-> `fr.hfr_raw_fmp`, `eom` |-> `fr.hfr_eom`,
     `fn` |-> `fr.hfr_fn`, `fn'` |-> `fr.hfr_fn'`, `infos` |-> `fr.hfr_infos`,

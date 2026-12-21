@@ -424,7 +424,7 @@ Resume subscript_array_copy_snapshot_caller_frame[ghost]:
      irule structlit_store_ghost_frame >>
      qpat_assum `typed_copy_state_frame sl _ _ z u` (irule_at Any) >>
      qpat_assum `ghost_inv_at (DF H) lo d ce cx mid Gz tz z` (irule_at Any) >>
-     rpt conj_tac >> simp[] >> gvs[]) >>
+     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[]) >>
   qpat_assum `!H. _ ==> gas_origin_ptr_path F _ (s,G1,tn1) [] (OK u,Gu,tu) /\ _`
     (qspec_then `storage_trace_horizon mid.storage_trace`
       (drule_then (map_every assume_tac o CONJUNCTS))) >>

@@ -222,7 +222,8 @@ End
 
 Definition gen_demanded_def:
   gen_demanded vs k g <=>
-    ?j r. k <= j /\ j < LENGTH vs /\ gen_access (roots_at vs j) (EL j vs) g r
+    ?j r. k <= j /\ j < LENGTH vs /\ gen_access (roots_at vs j) (EL j vs) g r /\
+          ~visit_exempt (EL j vs)
 End
 
 Definition dyn_sep_def:

@@ -114,7 +114,10 @@ Theorem registration_actual_endpoint_relations_from_prefix_mods:
   ghost_inv H NONE cenv (initial_evaluation_context am.sources am.layouts tx src)
     es0 G0 tn0 s0
 Proof
-  strip_tac >> fs[vars_pc_only_def, venom_state_component_equality] >>
+  strip_tac >>
+  qpat_x_assum `vars_pc_only _ s1`
+    (strip_assume_tac o SIMP_RULE (srw_ss())
+       [vars_pc_only_def, venom_state_component_equality]) >>
   mp_tac (SPEC_ALL registration_actual_endpoint_relations_from_fields_mods) >>
   asm_simp_tac bool_ss [] >> disch_then irule >> first_assum ACCEPT_TAC
 QED
