@@ -1037,7 +1037,15 @@ QED
 Theorem dyn_visit_map_V_source_append:
   dyn_visit_map_V V R0' R0 us xs St m ==> dyn_visit_map_V V R0' R0 (us ++ vs) xs St m
 Proof
-  cheat
+  BETA_TAC >> simp[dyn_visit_sim_roots_def] >> strip_tac >> simp[EL_APPEND_EQN] >>
+  rpt conj_tac >> rpt strip_tac >> `m j < LENGTH us` by metis_tac[] >> simp[]
+  >- (`m j <= LENGTH us` by decide_tac >> simp[TAKE_APPEND1] >> metis_tac[])
+  >- (`m j <= LENGTH us` by decide_tac >> simp[TAKE_APPEND1] >> metis_tac[])
+  >- (`m i < m j` by metis_tac[] >>
+      `SUC (m i) <= LENGTH us /\ m j - SUC (m i) <= LENGTH us - SUC (m i)` by decide_tac >>
+      simp[DROP_APPEND1,TAKE_APPEND1,LENGTH_DROP] >> metis_tac[])
+  >- metis_tac[] >>
+  `k < LENGTH us` by decide_tac >> fs[] >> metis_tac[]
 QED
 
 Theorem dyn_visit_map_V_single_skip:
