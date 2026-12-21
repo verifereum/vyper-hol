@@ -35,12 +35,12 @@ Proof
 QED
 
 Triviality dalloca_bp_analyze_origin:
-  ssa_form fn /\ MEM (Ptr (Allocation aid) off) (bp_get_ptrs (bp_analyze cfg fn) w) ==>
+  MEM (Ptr (Allocation aid) off) (bp_get_ptrs (bp_analyze cfg fn) w) ==>
   w IN pointer_derived_vars fn (ptr_bp_alloc_roots fn aid)
 Proof
   strip_tac >>
   `ptr_bp_origins fn (bp_analyze cfg fn)` by
-    (irule bp_analyze_invariant >> simp[ptr_bp_origins_empty] >>
+    (irule bp_analyze_invariant_general >> simp[ptr_bp_origins_empty] >>
      rpt strip_tac >> rewrite_tac[bp_one_pass_scan] >>
      irule dalloca_bp_origins_block >> simp[EVERY_MEM] >>
      metis_tac[bp_scan_insts_member]) >>
@@ -48,7 +48,7 @@ Proof
 QED
 
 Triviality dalloca_bp_listed_root:
-  o2_ptr_ok P fn /\ ssa_form fn /\
+  o2_ptr_ok P fn /\
   MEM (Ptr (Allocation aid) off) (bp_get_ptrs (bp_analyze cfg fn) w) ==>
   ?i r. MEM i (fn_insts fn) /\
         (i.inst_opcode = ALLOCA \/ i.inst_opcode = DALLOCA) /\
@@ -75,7 +75,7 @@ Proof
 QED
 
 Triviality dalloca_bp_nonptr_empty:
-  o2_ptr_ok P fn /\ ssa_form fn /\ v NOTIN fn_pv P fn ==>
+  o2_ptr_ok P fn /\ v NOTIN fn_pv P fn ==>
   bp_get_ptrs (bp_analyze cfg fn) v = []
 Proof
   strip_tac >> Cases_on `bp_get_ptrs (bp_analyze cfg fn) v` >> simp[] >>
@@ -98,7 +98,7 @@ Proof
 QED
 
 Triviality dalloca_bp_derived_step:
-  o2_ptr_ok P fn /\ ssa_form fn /\ inst_wf i /\ MEM i (fn_insts fn) /\
+  o2_ptr_ok P fn /\ inst_wf i /\ MEM i (fn_insts fn) /\
   is_pointer_preserving_op i.inst_opcode /\
   MEM (Var v) i.inst_operands /\ v IN fn_pv P fn /\ MEM w i.inst_outputs /\
   bp_derives (bp_analyze cfg fn) (\i. MEM i (fn_insts fn)) v a ==>
@@ -144,7 +144,7 @@ Proof
 QED
 
 Triviality dalloca_bp_derived:
-  o2_ptr_ok P fn /\ ssa_form fn /\ fn_inst_wf fn /\
+  o2_ptr_ok P fn /\ fn_inst_wf fn /\
   MEM da (fn_insts fn) /\ da.inst_opcode = DALLOCA /\ inst_output da = SOME rd ==>
   !w. w IN pointer_derived_vars fn {rd} ==>
   bp_derives (bp_analyze cfg fn) (\i. MEM i (fn_insts fn)) w
@@ -169,34 +169,34 @@ QED
 
 Theorem dalloca_derived_bp_singleton:
   dalloca_roots_isolated P fn /\ o2_ptr_ok P fn /\
-  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ fn_inst_ids_distinct fn /\
+  wf_function fn /\ fn_inst_wf fn /\ fn_inst_ids_distinct fn /\
   all_reachable fn /\
   MEM da (fn_insts fn) /\ da.inst_opcode = DALLOCA /\ inst_output da = SOME rd /\
+  (!i. MEM i (fn_insts fn) /\
+       (i.inst_opcode = ALLOCA \/ i.inst_opcode = DALLOCA) /\
+       inst_output i = SOME rd ==> i = da) /\
   w IN pointer_derived_vars fn {rd} ==>
   (?off. bp_get_ptrs (bp_analyze (cfg_analyze fn) fn) w =
          [Ptr (Allocation da.inst_id) off]) /\
   dfg_get_inst_by_id (dfg_build_function fn) da.inst_id = SOME da
 Proof
   strip_tac >> conj_tac >-
-   (`ssa_form fn` by fs[wf_ssa_def] >>
-    qabbrev_tac `bp = bp_analyze (cfg_analyze fn) fn` >>
+   (qabbrev_tac `bp = bp_analyze (cfg_analyze fn) fn` >>
     `bp_derives bp (\i. MEM i (fn_insts fn)) w (Allocation da.inst_id)` by
       (simp[Abbr`bp`] >> metis_tac[dalloca_bp_derived]) >>
     `?off. MEM (Ptr (Allocation da.inst_id) off) (bp_get_ptrs bp w)` by
       (drule bp_derives_complete >> disch_then irule >>
-       simp[Abbr`bp`] >> metis_tac[le_bp_analyze_handle_stable,bp_scan_production_complete]) >>
+       simp[Abbr`bp`] >> metis_tac[le_bp_analyze_handle_stable_general,bp_scan_production_complete]) >>
     `!a poff. MEM (Ptr (Allocation a) poff) (bp_get_ptrs bp w) ==> a = da.inst_id` by
       (rpt strip_tac >>
        qpat_x_assum `MEM (Ptr (Allocation a) _) _` mp_tac >>
        simp[Abbr`bp`] >> strip_tac >>
        drule_all dalloca_bp_listed_root >> strip_tac >>
        `r = rd` by (fs[dalloca_roots_isolated_def] >> metis_tac[]) >>
-       `i = da` by
-         (mp_tac (Q.SPECL [`fn`,`i`,`da`,`rd`] ssa_outputs_same_inst) >>
-          simp[GSYM fn_insts_def] >> metis_tac[inst_output_member]) >> gvs[]) >>
-    `bp_inv (fn_insts fn) bp` by simp[Abbr`bp`,bp_inv_analyze_ssa] >>
-    `ALL_DISTINCT (MAP ptr_base (bp_get_ptrs bp w))` by
-      fs[bp_inv_def,bp_map_wf_def] >>
+       `i = da` by metis_tac[] >> gvs[]) >>
+    `bp_map_wf (bp_vars (fn_insts fn)) (bp_allocs (fn_insts fn)) bp` by
+      simp[Abbr`bp`,bp_analyze_map_wf] >>
+    `ALL_DISTINCT (MAP ptr_base (bp_get_ptrs bp w))` by fs[bp_map_wf_def] >>
     `!p. MEM p (bp_get_ptrs bp w) ==> ptr_base p = Allocation da.inst_id` by
       (rpt strip_tac >> Cases_on `p` >> rename1 `Ptr alloc _` >>
        Cases_on `alloc` >> gvs[ptr_base_def] >> metis_tac[]) >>
@@ -205,4 +205,23 @@ Proof
     Cases_on `t` >> gvs[MEM_MAP] >>
     Cases_on `h` >> gvs[ptr_base_def] >> metis_tac[]) >>
   metis_tac[function_ids_exact]
+QED
+
+Theorem dalloca_derived_bp_singleton_ssa:
+  dalloca_roots_isolated P fn /\ o2_ptr_ok P fn /\
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ fn_inst_ids_distinct fn /\
+  all_reachable fn /\
+  MEM da (fn_insts fn) /\ da.inst_opcode = DALLOCA /\ inst_output da = SOME rd /\
+  w IN pointer_derived_vars fn {rd} ==>
+  (?off. bp_get_ptrs (bp_analyze (cfg_analyze fn) fn) w =
+         [Ptr (Allocation da.inst_id) off]) /\
+  dfg_get_inst_by_id (dfg_build_function fn) da.inst_id = SOME da
+Proof
+  strip_tac >> irule dalloca_derived_bp_singleton >> simp[] >>
+  conj_tac >-
+   (rpt strip_tac >>
+    mp_tac (Q.SPECL [`fn`,`i`,`da`,`rd`] ssa_outputs_same_inst) >>
+    simp[GSYM fn_insts_def] >> fs[wf_ssa_def] >>
+    metis_tac[inst_output_member]) >>
+  metis_tac[]
 QED

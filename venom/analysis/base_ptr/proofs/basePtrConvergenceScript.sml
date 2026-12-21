@@ -40,14 +40,33 @@ Proof
   metis_tac[bp_analyze_terminates]
 QED
 
+Theorem bp_analyze_invariant_general:
+  !cfg fn P.
+    P FEMPTY /\
+    (!r. P r ==> P (SND (bp_one_pass fn cfg.cfg_dfs_pre r))) ==>
+    P (bp_analyze cfg fn)
+Proof
+  rpt strip_tac >>
+  `?n. bp_analyze cfg fn =
+      FUNPOW (\r. SND (bp_one_pass fn cfg.cfg_dfs_pre r)) n FEMPTY` by
+    (simp[bp_analyze_def] >> metis_tac[bp_pass_iterate_orbit]) >>
+  `!n. P (FUNPOW (\r. SND (bp_one_pass fn cfg.cfg_dfs_pre r)) n FEMPTY)` by
+    (Induct >> simp[FUNPOW_SUC]) >>
+  metis_tac[]
+QED
+
 Theorem bp_analyze_invariant:
   !cfg fn P.
     ssa_form fn /\ P FEMPTY /\
     (!r. P r ==> P (SND (bp_one_pass fn cfg.cfg_dfs_pre r))) ==>
     P (bp_analyze cfg fn)
 Proof
-  rpt strip_tac >> drule bp_analyze_terminates >> strip_tac >>
-  `!n. P (FUNPOW (\r. SND (bp_one_pass fn cfg.cfg_dfs_pre r)) n FEMPTY)` by
-    (Induct >> simp[FUNPOW_SUC]) >>
-  metis_tac[]
+  metis_tac[bp_analyze_invariant_general]
+QED
+
+Theorem bp_analyze_map_wf:
+  bp_map_wf (bp_vars (fn_insts fn)) (bp_allocs (fn_insts fn))
+    (bp_analyze cfg fn)
+Proof
+  irule bp_analyze_invariant_general >> simp[bp_one_pass_inv]
 QED
