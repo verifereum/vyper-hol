@@ -58,3 +58,4 @@ w01_return_intcall_dynarray_bytes_widen
 dflt_narrower_dynarray
 c13_in_const_array_empty_elem
 c14_assign_const_alias_empty
+c15_assign_const_subscript_empty
