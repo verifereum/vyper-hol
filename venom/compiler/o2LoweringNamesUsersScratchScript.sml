@@ -509,6 +509,156 @@ val restore_copy_cut = ``
        MEM lbl (extend_window_targets i) ==> MEM i (added_insts st st'))
 ``;
 
+Definition run_blocks_def:
+  run_blocks st st' = REVERSE (emitted_blocks st st') ++
+    [<|bb_label := st'.cs_current_bb; bb_instructions := st'.cs_current_insts|>]
+End
+
+Definition run_position_def:
+  run_position st st' lbl k <=>
+    (?bb. lookup_block lbl (run_blocks st st') = SOME bb /\
+          k < LENGTH bb.bb_instructions) /\
+    (lbl = st.cs_current_bb ==> LENGTH st.cs_current_insts <= k)
+End
+
+Triviality restore_run_blocks_layout:
+  cs_extends st st' ==>
+  all_blocks st' = REVERSE st.cs_blocks ++ run_blocks st st' /\
+  ?first tail code. run_blocks st st' = first::tail /\
+    first.bb_label = st.cs_current_bb /\
+    first.bb_instructions = st.cs_current_insts ++ code /\
+    added_insts st st' = code ++ FLAT (MAP (\bb. bb.bb_instructions) tail) /\
+    added_labels st st' = MAP (\bb. bb.bb_label) tail
+Proof
+  strip_tac >>
+  `?new. st'.cs_blocks = new ++ st.cs_blocks` by fs[cs_extends_def] >>
+  `all_blocks st' = REVERSE st.cs_blocks ++ run_blocks st st'` by
+    simp[run_blocks_def, all_blocks_def, emitted_blocks_append, REVERSE_APPEND] >> simp[] >>
+  drule_then strip_assume_tac cs_extends_block_stream >>
+  `run_blocks st st' = <|bb_label := st.cs_current_bb;
+    bb_instructions := st.cs_current_insts ++ insts|> :: tail` by fs[] >>
+  drule_then mp_tac block_labels_cs_extends >>
+  qpat_x_assum `all_blocks st' = REVERSE st.cs_blocks ++ [_] ++ _` SUBST1_TAC >>
+  simp_tac bool_ss [all_blocks_def, MAP_APPEND, GSYM APPEND_ASSOC, MAP, APPEND,
+                    APPEND_11, basic_block_accessors, CONS_11] >>
+  strip_tac >> qexistsl_tac [`<|bb_label := st.cs_current_bb;
+    bb_instructions := st.cs_current_insts ++ insts|>`, `tail`, `insts`] >> simp[]
+QED
+
+Triviality restore_run_read:
+  fn_has_code st st' fn /\ lookup_block lbl (run_blocks st st') = SOME bb /\
+  get_instruction bb k = SOME i ==>
+  ?b. lookup_block lbl fn.fn_blocks = SOME b /\ get_instruction b k = SOME i
+Proof
+  strip_tac >>
+  `MEM bb (run_blocks st st') /\ bb.bb_label = lbl` by
+    metis_tac[venomExecProofsTheory.lookup_block_MEM, venomExecProofsTheory.lookup_block_label] >>
+  fs[run_blocks_def, MEM_REVERSE, fn_has_code_def, IS_PREFIX_APPEND] >>
+  gvs[get_instruction_def, EL_APPEND_EQN] >> metis_tac[]
+QED
+
+Triviality restore_run_inventory:
+  cs_extends st st' /\ compile_state_ok st' ==>
+  (MEM i (added_insts st st') <=>
+   ?lbl k bb. lookup_block lbl (run_blocks st st') = SOME bb /\
+     get_instruction bb k = SOME i /\
+     (lbl = st.cs_current_bb ==> LENGTH st.cs_current_insts <= k))
+Proof
+  strip_tac >> drule_then strip_assume_tac restore_run_blocks_layout >>
+  `ALL_DISTINCT (MAP (\bb. bb.bb_label) (run_blocks st st'))` by
+    (drule externalEntryShapeTheory.compile_state_ok_all_blocks_distinct >>
+     fs[MAP_APPEND, ALL_DISTINCT_APPEND]) >>
+  `!lbl bb. lookup_block lbl (run_blocks st st') = SOME bb <=>
+    MEM bb (run_blocks st st') /\ bb.bb_label = lbl` by
+    metis_tac[venomExecProofsTheory.MEM_lookup_block, venomExecProofsTheory.lookup_block_MEM,
+              venomExecProofsTheory.lookup_block_label] >>
+  pop_assum (fn th => simp_tac bool_ss [th]) >>
+  simp[get_instruction_def, AllCaseEqs(), PULL_EXISTS] >> eq_tac
+  >- (simp[MEM_APPEND, MEM_FLAT, MEM_MAP, PULL_EXISTS] >> strip_tac
+      >- (qpat_x_assum `MEM i code` (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+          qexistsl_tac [`LENGTH st.cs_current_insts + n`, `first`] >>
+          simp[EL_APPEND_EQN]) >>
+      qpat_x_assum `MEM i _.bb_instructions`
+        (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+      qexistsl_tac [`n`, `bb`] >> simp[] >>
+      qpat_x_assum `ALL_DISTINCT (MAP _ (run_blocks _ _))` mp_tac >>
+      simp[MEM_MAP] >> metis_tac[]) >>
+  rpt strip_tac >> gvs[EL_APPEND_EQN, MEM_APPEND, MEM_FLAT, MEM_MAP]
+  >- (disj1_tac >> irule EL_MEM >> decide_tac) >> metis_tac[EL_MEM]
+QED
+
+Triviality restore_run_position_read:
+  cs_extends st st' /\ compile_state_ok st' /\ wf_function fn /\
+  fn_has_code st st' fn /\ lookup_block lbl fn.fn_blocks = SOME bb /\
+  get_instruction bb k = SOME i ==>
+  (MEM i (added_insts st st') <=> run_position st st' lbl k) /\
+  (run_position st st' lbl k ==>
+    ?b. lookup_block lbl (run_blocks st st') = SOME b /\ get_instruction b k = SOME i)
+Proof
+  strip_tac >>
+  `run_position st st' lbl k ==> ?b. lookup_block lbl (run_blocks st st') = SOME b /\
+    get_instruction b k = SOME i` by
+    (rw[run_position_def] >>
+     `get_instruction bb' k = SOME (EL k bb'.bb_instructions)` by simp[get_instruction_def] >>
+     drule_all_then strip_assume_tac restore_run_read >> gvs[]) >>
+  simp[] >> eq_tac >| [
+    strip_tac >> drule_all_then (strip_assume_tac o iffLR) restore_run_inventory >>
+    first_x_assum drule >> strip_tac >>
+    drule_all_then strip_assume_tac restore_run_read >>
+    fs[wf_function_def, get_instruction_def, AllCaseEqs()] >>
+    imp_res_tac venomExecProofsTheory.lookup_block_MEM >>
+    imp_res_tac venomExecProofsTheory.lookup_block_label >>
+    rename1 `lookup_block run_lbl fn.fn_blocks = SOME run_bb` >>
+    rename1 `EL run_k run_bb.bb_instructions = i` >>
+    `run_bb = bb /\ run_k = k` by metis_tac[fn_inst_ids_distinct_position_unique] >>
+    gvs[run_position_def] >> metis_tac[],
+    fs[run_position_def] >> metis_tac[restore_run_inventory]]
+QED
+
+Theorem restore_copy_run_positions:
+  ^restore_copy_cut fn closing r v st st' /\ cs_extends st st' /\
+  compile_state_ok st' /\ MEM closing fn.fn_blocks /\
+  r < LENGTH closing.bb_instructions /\
+  (!fn0. fn0.fn_blocks = run_blocks st st' ==> ?live.
+    (st.cs_current_bb,LENGTH st.cs_current_insts) NOTIN live /\
+    (!lbl k. (lbl,k) IN live ==> run_position st st' lbl k) /\
+    (!p q. inl_restore_unwritten_edge fn0 v p q /\ q IN live ==> p IN live) /\
+    (!lbl k bb i. lookup_block lbl fn0.fn_blocks = SOME bb /\
+      get_instruction bb k = SOME i /\ run_position st st' lbl k /\
+      MEM (Var v) i.inst_operands ==> (lbl,k) IN live)) ==>
+  inl_restore_redefined_before_use fn closing r {v}
+Proof
+  simp_tac bool_ss [] >> strip_tac >>
+  qpat_x_assum `!fn0. _ ==> ?live. _`
+    (qspec_then `fn with fn_blocks := run_blocks st st'` mp_tac) >> simp[] >> strip_tac >>
+  `!lbl k bb i. lookup_block lbl fn.fn_blocks = SOME bb /\ get_instruction bb k = SOME i ==>
+    MEM i (fn_insts fn) /\ (MEM i (added_insts st st') <=> run_position st st' lbl k) /\
+    (run_position st st' lbl k ==> ?b. lookup_block lbl (run_blocks st st') = SOME b /\
+      get_instruction b k = SOME i)` by
+    (rpt strip_tac >> drule_all_then strip_assume_tac restore_run_position_read >>
+     simp[] >> fs[get_instruction_def, AllCaseEqs()] >> metis_tac[lookup_block_fn_insts, EL_MEM]) >>
+  `!lbl k. (lbl,SUC k) IN live ==> run_position st st' lbl k` by
+    (rpt gen_tac >> strip_tac >>
+     qpat_assum `!lbl k. (lbl,k) IN live ==> _` (qspecl_then [`lbl`, `SUC k`]
+       (drule_then (strip_assume_tac o REWRITE_RULE [run_position_def]))) >>
+     simp_tac bool_ss [run_position_def] >> conj_tac
+     >- (goal_assum (drule_at Any) >> decide_tac) >>
+     strip_tac >> `LENGTH st.cs_current_insts <> SUC k` by metis_tac[] >> res_tac >> decide_tac) >>
+  irule restore_redefined_from_live_positions >> simp[] >> qexists_tac `live` >> simp[] >>
+  conj_tac
+  >- (strip_tac >> `lookup_block closing.bb_label fn.fn_blocks = SOME closing` by
+        fs[wf_function_def, fn_labels_def, venomExecProofsTheory.MEM_lookup_block] >>
+      `get_instruction closing r = SOME (EL r closing.bb_instructions)` by simp[get_instruction_def] >>
+      metis_tac[]) >>
+  drule_then strip_assume_tac restore_run_blocks_layout >> conj_tac
+  >- (rpt gen_tac >> PairCases_on `p` >> PairCases_on `q` >> rw[inl_restore_unwritten_edge_def] >>
+      Cases_on `is_terminator inst.inst_opcode` >> gvs[] >>
+      imp_res_tac venomExecProofsTheory.lookup_block_MEM >>
+      fs[run_position_def, MEM_MAP] >>
+      metis_tac[inl_restore_unwritten_edge_def, venomExecProofsTheory.lookup_block_label]) >>
+  metis_tac[]
+QED
+
 (* Instance (1), temporary text for assembly. *)
 Theorem restore_typed_store_positions:
   compile_store_memory_typed cenv dst elem src src_ty st = ((),st') /\
