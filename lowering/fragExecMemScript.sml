@@ -654,9 +654,11 @@ Proof
      simp[run_inst_seq_def]) >>
   `!fuel. step_inst fuel ctx h s = step_inst_base h s` by
     simp[step_inst_non_invoke] >>
-  Cases_on `step_inst_base h s` >> gvs[]
+  Cases_on `step_inst_base h s` >>
+  asm_simp_tac bool_ss [exec_result_case_def, exec_result_distinct]
   >~ [`step_inst_base h s = OK s1`]
-  >- (`s1.vs_current_bb = s.vs_current_bb` by
+  >- (full_simp_tac bool_ss [exec_result_case_def] >>
+      `s1.vs_current_bb = s.vs_current_bb` by
         metis_tac[step_preserves_control_flow] >>
       `EVERY (\i. ~is_terminator i.inst_opcode) is` by fs[EVERY_MEM] >>
       `(ctx_has_dalloca ctx ==>
@@ -678,19 +680,24 @@ Proof
       `mem_safe_run fuel ctx fn s <=>
        mem_safe_run fuel ctx fn (s1 with vs_inst_idx := SUC s.vs_inst_idx)` by
         (qspecl_then [`fuel`, `ctx`, `fn`, `s`, `bb`, `h`, `s1`] mp_tac
-           mem_safe_run_step >> simp[]) >>
-      simp[] >>
+           mem_safe_run_step >> asm_simp_tac bool_ss []) >>
+      qpat_assum `mem_safe_run fuel ctx fn s <=> _`
+        (fn th => ONCE_REWRITE_TAC[th]) >>
       first_x_assum (qspecl_then [`s1 with vs_inst_idx := SUC s.vs_inst_idx`,
                                   `fuel`, `ctx`, `fn`, `bb`] mp_tac) >>
       (impl_tac >-
         (qpat_assum `ctx_has_dalloca ctx ==> !pre i post u. is = _ /\ _ ==> _`
-           mp_tac >> simp[])) >>
-      simp[run_inst_seq_inst_idx] >>
-      Cases_on `run_inst_seq is s1` >> simp[exec_result_map_def] >>
-      simp[arithmeticTheory.ADD1]) >>
+           mp_tac >> asm_simp_tac bool_ss
+             [venom_state_accfupds, combinTheory.K_THM, run_inst_seq_mem_ok_inst_idx])) >>
+      asm_simp_tac bool_ss [run_inst_seq_inst_idx, venom_state_accfupds] >>
+      Cases_on `run_inst_seq is s1` >>
+      asm_simp_tac bool_ss [exec_result_map_def, exec_result_case_def,
+        exec_result_distinct, exec_result_11, arithmeticTheory.ADD_CLAUSES,
+        venom_state_accfupds, venom_state_fupdfupds, combinTheory.K_THM,
+        combinTheory.K_o_THM]) >>
   rename1 `step_inst_base h s = Abort a s1` >>
   qspecl_then [`fuel`, `ctx`, `fn`, `s`, `bb`, `h`, `Abort a s1`] mp_tac
-    run_from_step_exit >> simp[]
+    run_from_step_exit >> asm_simp_tac bool_ss [exec_result_distinct]
 QED
 
 Theorem run_inst_seq_preserves_halted[local]:
