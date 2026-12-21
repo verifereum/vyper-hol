@@ -9,6 +9,7 @@ Ancestors
   constSubstStmts[qualified] vyperAST alist finite_map list pred_set relation
   bodyFullShadowInternalRun bodyIntCallImportedAllocSelection
   vyperCompiler intCallLookup internalBlockPackagingProps bodyFullShadowInternalCode venomInst
+  defaultDispatchModsFallback
 
 Theorem src_calls_expr_int_calls[local]:
   (!e g. MEM g (src_calls_expr e) ==>
@@ -672,10 +673,21 @@ Proof
   drule src_calls_fn_int_calls >> simp[function_int_calls_def,int_calls_expr_def]
 QED
 
+Theorem classify_fold_external_name[local]:
+  !tops f. MEM f (FST (FOLDR classify_function ([],[],NONE,NONE) tops)) ==>
+    fn_decl_name f <> "__default__"
+Proof
+  Induct >> simp[] >> gen_tac >> simp[Once FOLDR] >>
+  qmatch_goalsub_abbrev_tac `classify_function h acc` >>
+  PairCases_on `acc` >> fs[] >> Cases_on `h` >>
+  simp[classify_function_def] >> rpt CASE_TAC >>
+  rpt strip_tac >> gvs[fn_decl_name_def] >> metis_tac[]
+QED
+
 Theorem exported_fn_origin[local]:
   MEM (s,(mut,nr,rr,name,args,ds,ret,ss)) (exported_fn src tops key) ==>
   s = src /\ name = key /\
-  (MEM (FunctionDecl External mut nr rr name args ds ret ss) tops \/
+  (name <> "__default__" /\ MEM (FunctionDecl External mut nr rr name args ds ret ss) tops \/
    ?tl. MEM tl tops /\ public_getter_src src tl = SOME (mut,nr,rr,name,args,ds,ret,ss))
 Proof
   simp[exported_fn_def] >> pairarg_tac >> gvs[] >>
@@ -692,6 +704,9 @@ Proof
     (mp_tac o Q.AP_TERM `MEM (mut,nr,rr,name,args,ds,ret,ss)`) >>
   simp[MEM_FILTER,fn_decl_name_def] >> strip_tac >> gvs[] >>
   disj1_tac >>
+  conj_tac
+  >- (qspecl_then [`tops`,`(mut,nr,rr,key,args,ds,ret,ss)`] mp_tac
+        classify_fold_external_name >> simp[fn_decl_name_def]) >>
   qspec_then `tops` mp_tac classify_fold_external_source >> simp[] >> metis_tac[]
 QED
 
@@ -1027,4 +1042,226 @@ Proof
     simp[order_internals_unit_mem] >>
   fs[Abbr `f`, subst_consts_fn_mods_def] >>
   drule_all_then ACCEPT_TAC lowered_ordered_internal_lookup
+QED
+
+val unit_bodies = ``
+  order_internals_unit ^unit_order ^unit_pool ++
+  if mode then (case ^constructor of NONE => [] | SOME f => [(NONE,f)])
+  else exts ++ (case fb of NONE => [] | SOME p => [p])``
+
+val body_layouts = ``layouts : ('a # ((num option # string) # num) list #
+                                     ((num option # string) # num) list) list``
+val checked_classification = ``
+  check_contract mode ^body_layouts addr mods = SOME art /\
+  exports_ok layouts addr mods exps /\
+  classify_functions_unit mods exps = (exts,ints,fb,cf,ctors)``
+
+val getter_origin = ``
+  ?tops decl getter.
+    ALOOKUP mods src = SOME tops /\ module_allocated ^body_layouts addr src tops /\
+    MEM decl tops /\ public_getter_src src decl = SOME getter /\
+    f = subst_consts_fn_mods (consts_env_mods mods) getter``
+
+val ordered_caller = ``MEM (src,f) (order_internals_unit ^unit_order ^unit_pool)``
+val raw_fn = ``(mut: function_mutability,nr:bool,rr:bool,name:string,
+                args:(string # type) list,ds:expr list,ret:type,ss:stmt list)``
+val declared_origin = ``
+  ALOOKUP mods src = SOME tops /\
+  MEM (FunctionDecl vis mut nr rr name args ds ret ss) tops /\
+  f = subst_consts_fn_mods (consts_env_mods mods) ^raw_fn /\
+  function_live ^body_layouts addr mods (live_functions layouts addr mods) (src,name) /\
+  check_function_body_in_mode mode vis``
+
+Theorem exported_fns_member_source[local]:
+  !exps src f. MEM (src,f) (exported_fns mods exps) ==>
+    ?key n tops. src = SOME n /\ MEM (key,n) exps /\
+      ALOOKUP mods (SOME n) = SOME tops /\ MEM (src,f) (exported_fn (SOME n) tops key)
+Proof
+  Induct >> simp[exported_fns_def] >> gen_tac >> PairCases_on `h` >>
+  simp[exported_fns_def, MEM_APPEND] >> Cases_on `ALOOKUP mods (SOME h1)` >>
+  simp[] >> rpt gen_tac >> PairCases_on `f` >> metis_tac[exported_fn_origin]
+QED
+
+Theorem exported_runtime_member[local]:
+  !exps key n tops f.
+    MEM (key,n) exps /\ ALOOKUP mods (SOME n) = SOME tops /\
+    (if key = "__default__" then
+       FST (SND (SND (FOLDR classify_function ([],[],NONE,NONE) tops))) = SOME f
+     else MEM (SOME n,f) (exported_fn (SOME n) tops key)) ==>
+    MEM (SOME n,f) (exported_runtime_fns mods exps)
+Proof
+  Induct >> simp[] >> gen_tac >> PairCases_on `h` >>
+  simp[exported_runtime_fns_def, MEM_APPEND] >> rpt strip_tac >>
+  gvs[]
+  >- (IF_CASES_TAC >> gvs[] >>
+      Cases_on `FOLDR classify_function ([],[],NONE,NONE) tops` >> PairCases_on `r` >> gvs[]) >>
+  metis_tac[]
+QED
+
+Theorem classified_runtime_raw_origin[local]:
+  classify_functions_unit mods exps = (exts,ints,fb,cf,ctors) /\
+  (MEM (src,f) exts \/ fb = SOME (src,f)) ==>
+  ?tops mut nr rr name args ds ret ss.
+    ALOOKUP mods src = SOME tops /\
+    f = subst_consts_fn_mods (consts_env_mods mods) ^raw_fn /\
+    (src = NONE \/ ?n. src = SOME n /\ MEM (name,n) exps) /\
+    ((?decl. MEM decl tops /\ public_getter_src src decl = SOME ^raw_fn) \/
+     MEM (FunctionDecl External mut nr rr name args ds ret ss) tops /\
+     (src = NONE \/ MEM (src,^raw_fn) (exported_runtime_fns mods exps)))
+Proof
+  strip_tac >> qpat_x_assum `classify_functions_unit _ _ = _` mp_tac >>
+  simp[classify_functions_unit_def] >> rpt (pairarg_tac >> gvs[]) >> strip_tac
+  >- (qpat_x_assum `_ ++ _ = exts` (SUBST_ALL_TAC o SYM) >>
+      qpat_x_assum `MEM (src,f) _` mp_tac >>
+      simp[MEM_APPEND, MEM_MAP, MAP_MAP_o, combinTheory.o_DEF, pairTheory.EXISTS_PROD] >>
+      strip_tac >> gvs[]
+      >- (drule exported_fns_member_source >> strip_tac >> gvs[] >>
+          drule exported_fn_origin >> strip_tac >> gvs[]
+          >- (rename1 `MEM (FunctionDecl External mu nr rr key args ds ret ss) tops` >>
+              qspecl_then [`exps`,`key`,`n`,`tops`,`(mu,nr,rr,key,args,ds,ret,ss)`]
+                mp_tac exported_runtime_member >> simp[] >> metis_tac[]) >>
+          metis_tac[]) >>
+      Cases_on `ALOOKUP mods NONE` >> gvs[main_module_def]
+      >- (qspec_then `x` mp_tac classify_fold_external_source >> simp[] >> metis_tac[]) >>
+      fs[MEM_public_getters] >> rename1 `public_getter decl = SOME _` >>
+      `public_getter_src NONE decl = public_getter decl` by
+        (Cases_on `decl` >> fs[public_getter_def, public_getter_src_def] >>
+         Cases_on `v` >> fs[public_getter_def, public_getter_src_def]) >>
+      metis_tac[]) >>
+  qpat_x_assum `OPTION_MAP _ _ = fb` (SUBST_ALL_TAC o SYM) >>
+  gvs[AllCaseEqs()]
+  >- (Cases_on `z` >> gvs[] >> drule exported_fallback_slot >> strip_tac >> gvs[] >>
+      `MEM (SOME n,r) (exported_runtime_fns mods exps)` by
+        (irule exported_runtime_member >> qexistsl_tac [`"__default__"`,`tops`] >> simp[]) >>
+      PairCases_on `r` >> drule exported_runtime_origin >> strip_tac >> gvs[] >>
+      metis_tac[classify_fold_fallback_mem]) >>
+  Cases_on `ALOOKUP mods NONE` >> gvs[main_module_def] >>
+  PairCases_on `f'` >> qspec_then `x` mp_tac classify_fold_fallback_mem >> simp[] >> metis_tac[]
+QED
+
+Theorem checked_unit_body_origins:
+  ^checked_classification /\ MEM (src,f) ^unit_bodies ==>
+  ^getter_origin \/
+  (?tops vis mut nr rr name args ds ret ss.
+    ^declared_origin /\
+    (^ordered_caller \/
+     if mode then src = NONE /\ cf = SOME f
+     else src = NONE /\ vis = External \/ MEM (src,^raw_fn) (exported_runtime_fns mods exps)))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `MEM (src,f) (_ ++ _)` (strip_assume_tac o REWRITE_RULE [MEM_APPEND])
+  >- (`MEM (src,fn_decl_name f) (linked_live_functions mods exps)` by
+        (Cases_on `mode` >> fs[] >>
+         metis_tac[packaged_deploy_internal_live, packaged_runtime_internal_live]) >>
+      qsuff_tac `MEM (src,f) ints \/ mode /\ MEM (src,f) ctors`
+      >- (disch_then assume_tac >> drule_all classified_pool_origin >> strip_tac >>
+          `fn_decl_name f = name` by simp[fn_decl_name_def, subst_consts_fn_mods_def] >>
+          fs[] >> drule_all linked_live_functions_function_live >> strip_tac >>
+          disj2_tac >>
+          qexistsl_tac [`vis`,`mut`,`nr`,`rr`,`name`,`args`,`dflts`,`ret`,`ss`] >>
+          Cases_on `mode` >> fs[]) >>
+      Cases_on `mode` >> fs[order_internals_unit_mem, MEM_APPEND]) >>
+  Cases_on `mode` >> fs[]
+  >- (Cases_on `cf` >> gvs[] >> drule_all classified_main_ctor_origin >>
+      simp[check_function_body_in_mode_def] >> metis_tac[]) >>
+  (qsuff_tac `MEM (src,f) exts \/ fb = SOME (src,f)`
+   >- (disch_then assume_tac >> drule_all classified_runtime_raw_origin >> strip_tac >>
+       `module_allocated layouts addr src tops` by
+         (gvs[exports_ok_def, EVERY_MEM, pairTheory.FORALL_PROD] >>
+          metis_tac[check_contract_main_module_allocated, optionTheory.option_case_def]) >>
+       gvs[] >>
+       FIRST
+         [qpat_assum `public_getter_src _ _ = SOME _` (K
+            (disj1_tac >> qexistsl_tac [`decl`,`(mut,nr,rr,name,args,ds,ret,ss)`] >> fs[])),
+          disj2_tac >>
+          qexistsl_tac [`External`,`mut`,`nr`,`rr`,`name`,`args`,`ds`,`ret`,`ss`] >>
+          fs[check_function_body_in_mode_def, function_live_def]]) >>
+   Cases_on `fb` >> fs[])
+QED
+
+val callee_route = ``
+  MEM (nsid_to_string (callee_src,callee_name)) ^unit_roots \/
+  ?g. MEM g ^unit_order /\
+      MEM (nsid_to_string (callee_src,callee_name)) (internal_callees_unit ^unit_pool g)``
+
+val body_call = ``
+  f = (fmut:function_mutability,fnr:bool,frr:bool,fname:string,
+       fargs:(string # type) list,fdflts:expr list,fret:type,fbody:stmt list) /\
+  MEM (callee_src,callee_name) (function_int_calls fdflts fbody)``
+
+Theorem checked_unit_body_callee_route:
+  ^checked_classification /\ MEM (src,f) ^unit_bodies /\ ^body_call ==>
+  (?sig. FLOOKUP art.cta_fn_sigs (callee_src,callee_name) = SOME sig) /\
+  (mode ==> (callee_src,callee_name) <> (NONE,"__init__")) /\
+  (^callee_route)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all checked_unit_body_origins >>
+  disch_then (DISJ_CASES_THEN (REPEAT_TCL CHOOSE_THEN (map_every assume_tac o CONJUNCTS)))
+  >- (rename1 `public_getter_src src decl = SOME raw_getter` >>
+      PairCases_on `raw_getter` >> fs[tagged_getter_source_tuple, subst_consts_fn_mods_def] >>
+      drule_then assume_tac external_getter_defaults >>
+      `!vis e g id ty slot. decl = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
+          int_calls_expr g = []` by
+        (drule_all check_contract_toplevel_decl_MEM_checked >>
+         rpt strip_tac >> gvs[check_toplevel_decl_def] >>
+         metis_tac[cj 1 constSubstStmtsTheory.constant_expr_no_internal_calls]) >>
+      drule_all selected_public_getter_body_int_calls_empty >> strip_tac >>
+      drule checked_subst_consts_int_calls_mods >> strip_tac >>
+      gvs[subst_consts_expr_mods_def, function_int_calls_def, int_calls_expr_def]) >>
+  qpat_assum `f = (fmut,fnr,frr,fname,fargs,fdflts,fret,fbody)` (fn eq =>
+    qpat_assum `f = subst_consts_fn_mods _ _`
+      (strip_assume_tac o SIMP_RULE (srw_ss()) [eq, subst_consts_fn_mods_def])) >>
+  drule_all checked_decl_callee_coverage >> strip_tac >>
+  `fn_decl_name f = name` by simp[fn_decl_name_def, subst_consts_fn_mods_def] >>
+  `MEM (nsid_to_string (callee_src,callee_name)) (src_calls_fn f)` by
+    (fs[subst_consts_fn_mods_def] >> metis_tac[]) >>
+  conj_tac >- fs[FLOOKUP_DEF] >>
+  conj_tac
+  >- (strip_tac >> Cases_on `cf` >> fs[]
+      >- (fs[order_internals_unit_mem, deploy_internal_order_unit_def] >>
+          qpat_x_assum `MEM _ (reach_internals_unit _ _ [] [])` mp_tac >>
+          Cases_on `LENGTH ctors + LENGTH ints` >> simp[reach_internals_unit_def]) >>
+      `call_edge_rel (contract_call_edges mods) (src,name) (callee_src,callee_name)` by
+        (pure_rewrite_tac[call_edge_rel_def] >> irule contract_call_edges_function >>
+         metis_tac[ALOOKUP_MEM]) >>
+      (qsuff_tac `MEM (src,f) (order_internals_unit
+          (deploy_internal_order_unit (SOME x) (ints ++ ctors)) (ints ++ ctors)) \/
+          src = NONE /\ f = x`
+       >- (disch_then assume_tac >> drule_all packaged_deploy_no_main_ctor_edge >>
+           metis_tac[]) >> metis_tac[])) >>
+  qpat_x_assum `MEM (src,f) _ \/ _` strip_assume_tac
+  >- (disj2_tac >> qexists_tac `nsid_to_string (src,fn_decl_name f)` >>
+      fs[order_internals_unit_mem, internal_callees_unit_def, MEM_MAP, MEM_FLAT, MEM_FILTER] >>
+      qexists_tac `src_calls_fn f` >>
+      simp[] >> qexists_tac `(src,f)` >> fs[]) >>
+  disj1_tac >> Cases_on `mode` >> gvs[] >>
+  fs[MEM_APPEND, MEM_FLAT, MEM_MAP, main_module_def, PULL_EXISTS] >>
+  FIRST
+    [qpat_assum `MEM _ (exported_runtime_fns _ _)` (K
+       (disj1_tac >> goal_assum (drule_at Any) >> simp[])),
+     disj2_tac >> goal_assum (drule_at Any) >> simp[external_calls_def]]
+QED
+
+Theorem checked_lowered_unit_bodies_live:
+  ^checked_classification /\ MEM (src,f) ^unit_bodies /\
+  (if mode then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
+   else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit ==>
+  (^getter_origin \/ (?tops vis mut nr rr name args ds ret ss. ^declared_origin)) /\
+  (!fmut fnr frr fname fargs fdflts fret fbody callee_src callee_name.
+     ^body_call ==>
+     ?sig callee.
+       FLOOKUP art.cta_fn_sigs (callee_src,callee_name) = SOME sig /\
+       venomInst$lookup_function
+         (internal_fn_label
+           (build_func_ids_mods 0 mods (nsid_to_string (callee_src,callee_name)))
+           (nsid_to_string (callee_src,callee_name)) sig.param_types mode)
+         unit.cu_context.ctx_functions = SOME callee)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  conj_tac >- (drule_all checked_unit_body_origins >> metis_tac[]) >>
+  rpt gen_tac >> strip_tac >>
+  drule_all checked_unit_body_callee_route >>
+  disch_then (CONJUNCTS_THEN2 strip_assume_tac (CONJUNCTS_THEN assume_tac)) >>
+  drule_all checked_ordered_callee_lookup >> metis_tac[]
 QED

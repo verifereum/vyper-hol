@@ -33,7 +33,7 @@ Ancestors
   defaultDispatchModsGetter vyperTypeEntryDefaults linkedGetterConstantSubstitution
   linkedConstantReplacementTyping linkedConstantReplacementValue vyperLinkedConstantSlotReplay
   vyperTypeContractGetter vyperGetter constSubstMods
-  whitelistCheckerDecls exprSafeOperand
+  whitelistCheckerDecls exprSafeOperand packagedInternalLiveness
 
 val lowering_succeeds = ``
   (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
@@ -523,7 +523,10 @@ Theorem o2_lowered_bodies_live:
              (nsid_to_string (callee_src,callee_name)) sig.param_types deploy)
            unit.cu_context.ctx_functions = SOME callee)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  irule checked_lowered_unit_bodies_live >> simp[] >>
+  rpt (goal_assum (drule_at Any)) >>
+  Cases_on `deploy` >> fs[MEM_APPEND] >> metis_tac[]
 QED
 
 (* What every word-kind claim asks of its typing environment: well-formed
