@@ -307,7 +307,7 @@ val () = cv_auto_trans translate_custom_error_compute;
    one unchanged context. *)
 val () = cv_auto_trans empty_value_tree_def;
 val () = cv_auto_trans assign_value_def;
-val translate_stmt_compute = save_thm ("translate_stmt_compute",
-  PURE_REWRITE_RULE [GSYM translate_expr_list_map] translate_stmt_def);
+val translate_stmt_compute =
+  PURE_REWRITE_RULE [GSYM translate_expr_list_map] translate_stmt_def;
 
 val () = cv_auto_trans translate_stmt_compute;
