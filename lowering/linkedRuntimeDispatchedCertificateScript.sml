@@ -11552,7 +11552,8 @@ val linked_default_cut_shape_tac =
   `shape_state sd` by
     (`shape_state sf /\ compiler_label fall_lbl /\ label_sfx "fallback" fall_lbl` by
        (mp_tac (Q.SPECL [`F`,`jump_label_ok`,`\st. T`,`"fallback"`]
-                  loweringShapeRulesTheory.shape_step_fresh_label_sfx) >>
+                  (Q.INST [`VP` |-> `combin$K T`]
+                    loweringShapeRulesTheory.shape_step_fresh_label_sfx)) >>
         simp[NoAsms, shape_stable_def, shape_step_def] >>
         disch_then (qspecl_then [`initial_compile_state "__entry"`,`fall_lbl`,`sf`] mp_tac) >>
         qpat_assum `fresh_label "fallback" _ = (fall_lbl,sf)` (fn eq =>
@@ -11563,7 +11564,8 @@ val linked_default_cut_shape_tac =
        (strip_tac >> mp_tac (Q.INST [`s1` |-> `"fallback"`,`s2` |-> `"dispatch"`,
           `l1` |-> `fall_lbl`,`l2` |-> `fall_lbl`] loweringShapeRulesTheory.label_sfx_distinct) >>
         simp[NoAsms] >> conj_tac >> first_assum ACCEPT_TAC) >>
-     mp_tac (Q.INST [`static` |-> `F`] compile_group_dispatch_linear_shape_mode) >>
+     mp_tac (Q.INST [`static` |-> `F`, `VP` |-> `combin$K T`]
+                    compile_group_dispatch_linear_shape_mode) >>
      disch_then (qspecl_then [`groups`,`fall_lbl`] mp_tac) >>
      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
      simp[NoAsms, shape_mode_step_def] >>
