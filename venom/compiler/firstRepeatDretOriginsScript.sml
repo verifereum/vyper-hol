@@ -48,7 +48,18 @@ Proof
   `s3.irs_used_vars = next_v::aligned_v::plus31_v::s.irs_used_vars /\
     ~MEM plus31_v s.irs_used_vars /\ ~MEM aligned_v (plus31_v::s.irs_used_vars) /\
     ~MEM next_v (aligned_v::plus31_v::s.irs_used_vars)` by
-    metis_tac[fresh_ir_var_contract] >>
+    (let
+       fun add_fresh_var_facts equation =
+         let val contract = MATCH_MP fresh_ir_var_contract equation
+         in assume_tac (CONJUNCT1 contract) >>
+            assume_tac (CONJUNCT1 (CONJUNCT2 contract))
+         end
+     in
+       qpat_assum `fresh_ir_var s = _` add_fresh_var_facts >>
+       qpat_assum `fresh_ir_var s1 = _` add_fresh_var_facts >>
+       qpat_assum `fresh_ir_var s2 = _` add_fresh_var_facts >>
+       gvs[]
+     end) >>
   simp[mk_inst_def] >>
   qpat_x_assum `_ ==> EVERY _ _ /\ ALL_DISTINCT _ /\ _` mp_tac >>
   simp[] >>
