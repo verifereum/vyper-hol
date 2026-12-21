@@ -1,7 +1,7 @@
 Theory o2DynSepSharedScratch
 Ancestors
   o2DynSepTransport o2DynRootsDefs o2LateRow o2PtrRow decodeAbortDefs
-  loadElimDefs pointerConfinedDefs codegenRel contextCodegenRel venomExecSemantics
+  loadElimDefs pointerConfinedDefs o1PassLift codegenRel contextCodegenRel venomExecSemantics
   venomInst venomState finite_map list
 
 (* Scratch, statements only: the shared pieces S1-S4 of rows 39-52 and the
@@ -162,9 +162,11 @@ QED
 (* Copy elimination (AssignElim) under dyn_kept: a fixed substitution
    relation fails env_corr where the target variable is defined before the
    eliminated source copy, so the eliminated variable is free and the
-   source run supplies that it carries the root of what it copied. *)
+   source run supplies that it carries the root of what it copied.  The
+   frame's run starts at the function's entry (fn_entry_state, as
+   trace_function and setup_callee start it), where ssa_weak's paths start. *)
 Theorem dyn_copy_root_agree:
-  ssa_weak f /\
+  ssa_weak f /\ fn_entry_state f s0 /\
   MEM c (fn_insts f) /\ c.inst_opcode = ASSIGN /\
   c.inst_operands = [Var y] /\ c.inst_outputs = [x] /\
   k < LENGTH vs /\ EL k vs = (e,f,i,s) /\ MEM (Var x) i.inst_operands /\
