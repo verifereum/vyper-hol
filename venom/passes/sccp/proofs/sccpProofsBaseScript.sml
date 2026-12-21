@@ -846,7 +846,7 @@ Proof
   first_x_assum irule >> simp[FLOOKUP_UPDATE]
 QED
 
-Triviality sccp_transfer_nonfoldable_bottom[local]:
+Theorem sccp_transfer_nonfoldable_bottom:
   !fn inst lat x.
     lat.sl_executable /\
     ~is_terminator inst.inst_opcode /\
