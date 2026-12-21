@@ -828,6 +828,42 @@ val restore_extend_cut = ``
         (pre ++ post))
 ``;
 
+Triviality restore_extend_derived_after_alloc_with_use_order:
+  compile_state_ok st /\
+  compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') /\
+  value_shape_ok (not_fresh_at st) st src_vv /\
+  (!b. cenv.ce_imm_alloca = SOME b ==> plain_operand (not_fresh_at st) st b) /\
+  extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [root] /\
+  inl_restore_confined fn opening a mids closing r /\
+  added_insts st st' = prefix ++ [EL a opening.bb_instructions] ++
+    inl_restore_interior opening a mids closing r ++ [EL r closing.bb_instructions] ++ suffix ==>
+  ?before_alloc after_alloc before_restore.
+    prefix = added_insts st before_alloc /\ suffix = [] /\
+    inl_restore_interior opening a mids closing r = added_insts after_alloc before_restore /\
+    peak_copy_step after_alloc before_restore /\
+    (!v. v IN pointer_derived_vars fn {root} DELETE root ==> ~not_fresh_at after_alloc v) /\
+    (loc = LocMemory /\ src_ty = elem /\ plain_operand (not_fresh_at st) st dst ==>
+     !k v. k < LENGTH (inl_restore_interior opening a mids closing r) /\
+       MEM (Var v) (EL k (inl_restore_interior opening a mids closing r)).inst_operands /\
+       ~not_fresh_at after_alloc v ==>
+       ?j. j < k /\ MEM v (EL j (inl_restore_interior opening a mids closing r)).inst_outputs)
+Proof
+  strip_tac >>
+  `(EL a opening.bb_instructions).inst_opcode = DALLOCA /\
+    (EL r closing.bb_instructions).inst_opcode = SETFMP` by
+    fs[extend_restore_ok_def, LET_THM] >>
+  qpat_x_assum `added_insts st st' = _`
+    (assume_tac o SIMP_RULE bool_ss [GSYM APPEND_ASSOC, APPEND]) >>
+  drule_all_then strip_assume_tac peak_extend_window_bounds_with_use_order >>
+  qexistsl_tac [`before_alloc`, `after_alloc`, `before_restore`] >> simp[] >>
+  gen_tac >> disch_tac >>
+  mp_tac (Q.INST [`v` |-> `v`] restore_derived_writer_in_window) >>
+  asm_simp_tac bool_ss [IN_DELETE, IN_SING] >> strip_tac >>
+  qpat_x_assum `peak_copy_step _ _` mp_tac >>
+  simp[peak_copy_step_def, EVERY_MEM, not_fresh_at_def] >> metis_tac[]
+QED
+
 Theorem restore_extend_derived_after_alloc:
   compile_state_ok st /\
   compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') /\
@@ -844,19 +880,68 @@ Theorem restore_extend_derived_after_alloc:
     peak_copy_step after_alloc before_restore /\
     (!v. v IN pointer_derived_vars fn {root} DELETE root ==> ~not_fresh_at after_alloc v)
 Proof
-  strip_tac >>
-  `(EL a opening.bb_instructions).inst_opcode = DALLOCA /\
-    (EL r closing.bb_instructions).inst_opcode = SETFMP` by
-    fs[extend_restore_ok_def, LET_THM] >>
-  qpat_x_assum `added_insts st st' = _`
-    (assume_tac o SIMP_RULE bool_ss [GSYM APPEND_ASSOC, APPEND]) >>
-  drule_all_then strip_assume_tac peak_extend_window_bounds >>
-  qexistsl_tac [`before_alloc`, `after_alloc`, `before_restore`] >> simp[] >>
-  gen_tac >> disch_tac >>
-  mp_tac (Q.INST [`v` |-> `v`] restore_derived_writer_in_window) >>
-  asm_simp_tac bool_ss [IN_DELETE, IN_SING] >> strip_tac >>
-  qpat_x_assum `peak_copy_step _ _` mp_tac >>
-  simp[peak_copy_step_def, EVERY_MEM, not_fresh_at_def] >> metis_tac[]
+  metis_tac[restore_extend_derived_after_alloc_with_use_order]
+QED
+
+Theorem restore_extend_memory_same_block_live:
+  compile_state_ok st /\
+  compile_extend_array cenv dst LocMemory elem cap elem src_vv st = ((),st') /\
+  plain_operand (not_fresh_at st) st dst /\
+  value_shape_ok (not_fresh_at st) st src_vv /\
+  (!b. cenv.ce_imm_alloca = SOME b ==> plain_operand (not_fresh_at st) st b) /\
+  wf_function fn /\ extend_restore_ok fn.fn_blocks closing a mids closing r /\
+  (EL a closing.bb_instructions).inst_outputs = [root] /\
+  inl_restore_confined fn closing a mids closing r /\
+  added_insts st st' = prefix ++ [EL a closing.bb_instructions] ++
+    inl_restore_interior closing a mids closing r ++ [EL r closing.bb_instructions] ++ suffix /\
+  v IN pointer_derived_vars fn {root} DELETE root ==>
+  ^restore_live_positions fn closing r v
+Proof
+  strip_tac >> drule_all_then strip_assume_tac restore_extend_derived_after_alloc_with_use_order >>
+  qpat_x_assum `inl_restore_interior _ _ _ _ _ = added_insts _ _` (K all_tac) >>
+  qabbrev_tac `inside = inl_restore_interior closing a mids closing r` >>
+  `inside = TAKE (r - SUC a) (DROP (SUC a) closing.bb_instructions)` by
+    simp[Abbr `inside`, inl_restore_interior_def] >>
+  `r < LENGTH closing.bb_instructions` by fs[extend_restore_ok_def, LET_THM] >>
+  `lookup_block closing.bb_label fn.fn_blocks = SOME closing` by
+    (irule venomExecProofsTheory.wf_lookup_block >> fs[extend_restore_ok_def]) >>
+  qpat_assum `plain_operand _ st dst` (fn th =>
+    qpat_x_assum `LocMemory = LocMemory /\ _ ==> !k v. _`
+      (assume_tac o SIMP_RULE bool_ss [th])) >>
+  `!k. a < k /\ k < r ==> k - SUC a < LENGTH inside /\
+       EL (k - SUC a) inside = EL k closing.bb_instructions` by
+    (rpt strip_tac >> simp[LENGTH_TAKE_EQ, LENGTH_DROP, MIN_DEF, EL_TAKE, EL_DROP] >>
+     `k - SUC a + SUC a = k` by decide_tac >> simp[] >> decide_tac) >>
+  qpat_x_assum `inside = TAKE _ _` (K all_tac) >>
+  BETA_TAC >> qexists_tac `{(lbl,k) | lbl = closing.bb_label /\ k <= r /\
+    ?j writer. j < k /\ get_instruction closing j = SOME writer /\ MEM v writer.inst_outputs}` >>
+  simp[pairTheory.FORALL_PROD] >> conj_tac
+  >- (simp[inl_restore_unwritten_edge_def] >> rpt strip_tac >>
+      rename1 `get_instruction bb k = SOME i` >>
+      Cases_on `is_terminator i.inst_opcode` >> gvs[] >>
+      `j <> k` by metis_tac[optionTheory.SOME_11] >>
+      goal_assum (drule_at Any) >>
+      goal_assum (drule_at Any) >> decide_tac) >>
+  rpt gen_tac >> disch_then strip_assume_tac >>
+  drule_all restore_derived_uses_inside_window >>
+  rewrite_tac[inl_restore_inside_def] >> disch_then strip_assume_tac >>
+  qpat_x_assum `bb = closing` SUBST_ALL_TAC >>
+  qpat_assum `lookup_block lbl fn.fn_blocks = SOME closing`
+    (assume_tac o MATCH_MP venomExecProofsTheory.lookup_block_label) >>
+  conj_tac >- simp[] >> conj_tac >- decide_tac >>
+  qpat_assum `!k. a < k /\ k < r ==> _` (drule_all_then strip_assume_tac) >>
+  `~not_fresh_at after_alloc v` by metis_tac[] >>
+  `MEM (Var v) (EL (k - SUC a) inside).inst_operands` by fs[get_instruction_def] >>
+  qpat_x_assum `!k v. _ ==> ?j. _` (drule_all_then strip_assume_tac) >>
+  `a < j + SUC a /\ j + SUC a < k /\ j + SUC a < r` by decide_tac >>
+  qexistsl_tac [`j + SUC a`, `EL j inside`] >>
+  simp[get_instruction_def] >> sym_tac >>
+  qpat_assum `!k. a < k /\ k < r ==> _`
+    (qspec_then `j + SUC a` (fn th =>
+      qpat_assum `a < j + SUC a` (fn low =>
+        qpat_assum `j + SUC a < r` (fn high =>
+          ACCEPT_TAC (REWRITE_RULE [arithmeticTheory.ADD_SUB]
+            (CONJUNCT2 (MP th (CONJ low high))))))))
 QED
 
 (* Instance (3), temporary text for assembly.
