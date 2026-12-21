@@ -493,7 +493,8 @@ Proof
      drule_all step_inst_base_preserves_all >> simp[]) >>
   `EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts st st')` by
     (drule ctorDeployMemoryRunMemEntryCompositeEdgesTheory.ctor_decoder_non_dalloca >> simp[]) >>
-  drule_all (Q.INST [`ctx` |-> `ctx`] ctor_checked_emitted_endpoint) >> strip_tac >>
+  drule_all ctor_checked_emitted_endpoint >>
+  disch_then (qspec_then `ctx` strip_assume_tac) >>
   drule_all ctor_word_path_sim >> strip_tac >>
   qexists `actual with vs_inst_idx := LENGTH st'.cs_current_insts` >>
   gvs[instIdxIndepTheory.eval_op_inst_idx, abi_decode_frame_def,
@@ -743,7 +744,8 @@ Proof
      qpat_assum `EVERY (\i. abi_decoder_reentry_opcode _ /\ _) _`
        (drule_then mp_tac o REWRITE_RULE[EVERY_MEM]) >>
      simp[abi_decoder_reentry_opcode_def] >> strip_tac >> gvs[]) >>
-  drule_all (Q.INST [`ctx` |-> `ctx`] ctor_checked_emitted_endpoint) >> strip_tac >>
+  drule_all ctor_checked_emitted_endpoint >>
+  disch_then (qspec_then `ctx` strip_assume_tac) >>
   drule_all ctor_word_path_sim >> strip_tac >>
   qexists `actual with vs_inst_idx := LENGTH st'.cs_current_insts` >>
   gvs[instIdxIndepTheory.eval_op_inst_idx, abi_decoder_address_frame_def,
@@ -1278,7 +1280,8 @@ Proof
   `t.vs_allocas = s.vs_allocas` by fs[abi_decoder_address_frame_def] >>
   `EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts st st')` by
     (drule ctorDeployMemoryRunMemEntryCompositeEdgesTheory.ctor_decoder_non_dalloca >> simp[]) >>
-  drule_all (Q.INST [`ctx` |-> `ctx`] ctor_checked_emitted_endpoint) >> strip_tac >>
+  drule_all ctor_checked_emitted_endpoint >>
+  disch_then (qspec_then `ctx` strip_assume_tac) >>
   qexists `t with vs_inst_idx := LENGTH st'.cs_current_insts` >>
   gvs[abi_decoder_address_frame_def, abi_encoder_registered_effect_def,
       fresh_vars_wrt_def, eval_op_inst_idx]

@@ -7,7 +7,7 @@ Ancestors
   compileVyper vyperCompiler vyperLoweringCorrect o1PassContract
   contextRawReachable ctxLookupAgreeHelpers venomExecProofs ptrDiscipline unitTransformDefs
   fmpRestoreCheck venomInstIdsProps venomFnInstsProofs venomWf indexedLists
-  stepWriteFootprintBase dallocaBounds
+  stepWriteFootprintBase dallocaBounds memSafeRun dftGasToListReachBoundary
   compileEnv arithmetic list rich_list words finite_map
 
 Theorem raw_reachable_at_active_inst[local]:
@@ -503,6 +503,31 @@ Proof
   mp_tac (Q.INST [`ctx` |-> `ctx`, `lo` |-> `lo`]
     lower_budget_path_completed_peak) >>
   impl_tac >- (fs[] >> metis_tac[]) >> simp[]
+QED
+
+Theorem mem_safe_blocks_raw_dalloca_size:
+  ctx.ctx_entry = SOME name /\
+  lookup_function name ctx.ctx_functions = SOME entry /\
+  fn_entry_label entry = SOME lbl /\
+  EVERY (\fn. ALL_DISTINCT (fn_labels fn)) ctx.ctx_functions /\
+  (!fuel. mem_safe_blocks fuel ctx entry
+    (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>)) /\
+  ctx_has_dalloca ctx /\ raw_reachable vs ctx fn inst s /\
+  inst.inst_opcode = DALLOCA /\ LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==>
+  dalloca_size_bound inst s
+Proof
+  strip_tac >>
+  `codegen_reachability_package mem_safe_point ctx vs` by
+    (simp[codegen_reachability_package_def, mem_safe_point_closed] >>
+     irule mem_safe_point_entry >> simp[] >>
+     drule lookup_function_MEM >> fs[EVERY_MEM]) >>
+  drule_all raw_reachable_least >> simp[mem_safe_point_def] >> strip_tac >>
+  drule_all dftGasToListReachBoundaryTheory.active_inst_lookup_distinct >>
+  strip_tac >>
+  qspecl_then [`0`, `ctx`, `fn`, `s`, `bb`, `inst`] mp_tac mem_safe_run_head >>
+  simp[] >> strip_tac
+  >- (drule_all revert_forward_at_opcode >> simp[]) >>
+  fs[Once mem_safe_step_def]
 QED
 
 Theorem raw_dalloca_size_from_history:
