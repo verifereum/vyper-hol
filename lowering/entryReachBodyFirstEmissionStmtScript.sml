@@ -1532,13 +1532,17 @@ Resume first_emission_compile_stmt[append_stmt]:
   >- MATCH_ACCEPT_TAC first_emission_target_reference >>
   gen_tac >> simp_tac bool_ss [pairTheory.ELIM_UNCURRY, LET_THM] >>
   ho_match_mp_tac first_emission_bind >> conj_tac
-  >- (match_mp_tac first_emission_lower_value >> metis_tac[first_emission_compile_expr]) >>
+  >- metis_tac[first_emission_compile_expr] >>
+  gen_tac >> BETA_TAC >> ho_match_mp_tac first_emission_bind >> conj_tac
+  >- metis_tac[first_emission_unwrap_value] >>
   gen_tac >> BETA_TAC >> ho_match_mp_tac first_emission_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> metis_tac[first_emission_recheck_target, first_emission_return]) >>
   ho_match_mp_tac first_emission_bind >> conj_tac
   >- (IF_CASES_TAC >- metis_tac[first_emission_return] >>
       ho_match_mp_tac first_emission_bind >> conj_tac
       >- metis_tac[first_emission_alloc_buffer] >>
+      gen_tac >> BETA_TAC >> ho_match_mp_tac first_emission_bind >> conj_tac
+      >- metis_tac[first_emission_unwrap_value] >>
       gen_tac >> BETA_TAC >> ho_match_mp_tac first_emission_ignore_bind >>
       metis_tac[first_emission_store_memory, first_emission_return]) >>
   gen_tac >> BETA_TAC >> ho_match_mp_tac first_emission_bind >> conj_tac

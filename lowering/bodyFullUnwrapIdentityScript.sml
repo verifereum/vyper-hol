@@ -72,7 +72,11 @@ Theorem unwrap_stack_origin_ptr_lo_frame:
   ?v z G' tn'.
     ((!off len. off + len <= lo ==>
       mem_bytes_at off len z.vs_memory = mem_bytes_at off len s.vs_memory) /\
-     (!i. i < lo /\ i IN tn'.t_mem ==> i IN tn.t_mem)) /\
+     (!i. i < lo /\ i IN tn'.t_mem ==> i IN tn.t_mem) /\
+     z.vs_accounts = s.vs_accounts /\ z.vs_transient = s.vs_transient /\
+     z.vs_call_ctx = s.vs_call_ctx /\
+     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
+     z = s /\ G' = G /\ tn' = tn) /\
     read_result cx tv ee = (INL v, ee) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
        gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
@@ -120,7 +124,6 @@ Proof
      qpat_x_assum `!H. valid_horizon _ _ H _ ==> vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
        (drule_then strip_assume_tac) >> VV_POST_WIDEN_TAC) >>
   gvs[unwrap_value_def, comp_return_def, ptr_vv_ok_def] >>
-  TRY (qexists `v`) >> qexistsl [`s`, `G`, `tn`] >>
   simp[wb_frame_refl, ghost_kept_at_def] >> rpt conj_tac
   >- (rpt strip_tac >> simp[cj 1 gas_origin_ptr_path_rules] >>
       qpat_assum `!H. valid_horizon _ _ H _ ==> vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`
@@ -201,7 +204,11 @@ Theorem unwrap_memory_origin_ptr_lo_frame:
   ?v z G' tn'.
     ((!off len. off + len <= lo ==>
       mem_bytes_at off len z.vs_memory = mem_bytes_at off len s.vs_memory) /\
-     (!i. i < lo /\ i IN tn'.t_mem ==> i IN tn.t_mem)) /\
+     (!i. i < lo /\ i IN tn'.t_mem ==> i IN tn.t_mem) /\
+     z.vs_accounts = s.vs_accounts /\ z.vs_transient = s.vs_transient /\
+     z.vs_call_ctx = s.vs_call_ctx /\
+     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
+     z = s /\ G' = G /\ tn' = tn) /\
     read_result cx tv ee = (INL v, ee) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
        gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
@@ -253,7 +260,6 @@ Proof
         (drule_then mp_tac) >>
      fs[vv_post_def, vv_holds_def] >> metis_tac[is_bytestring_word_type]) >>
   gvs[unwrap_value_def, comp_return_def, ptr_vv_ok_def] >>
-  TRY (qexists `v`) >> qexistsl [`s`, `G`, `tn`] >>
   simp[wb_frame_refl, ghost_kept_at_def, ptr_val_ok_def] >> rpt conj_tac
   >- (rpt strip_tac >> simp[cj 1 gas_origin_ptr_path_rules] >>
       qpat_assum `!H. valid_horizon _ _ H _ ==> vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`

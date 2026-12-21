@@ -3,6 +3,7 @@ Ancestors
   runtimeSymSrcInterfaces runtimeSymSrcEmission runtimeSymSrcContext stmtLowering compileEnv
   context venomInst supportedStmts supportedStmtTraverse supportedExprs
   runtimeSymSrcExpressions runtimeSymSrcPrimitives runtimeSymSrcTargetDomains
+  runtimeSymSrcContextComplete[qualified]
   runtimeSymSrcGeneratorContracts supportedExprTraverse exprLowering list
 
 (* Boundary ledger: target-pointer and lower_value belong to C1.1.3's
@@ -227,10 +228,21 @@ Proof
   drule_all append_target_domains >> strip_tac >>
   drule_all append_reference_captures >> strip_tac >>
   `!b. ce.ce_imm_alloca = SOME b ==> ~is_label_operand b` by fs[runtime_sym_env_def] >>
-  qpat_x_assum `comp_bind (lower_value _ _ _ _) _ _ = _` mp_tac >>
+  qmatch_asmsub_abbrev_tac `compile_expr ce arg_ty val_e` >>
+  qpat_x_assum `comp_bind (compile_expr _ _ _) _ _ = _` mp_tac >>
   simp[comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
   rpt (pairarg_tac >> simp[]) >> strip_tac >> gvs[] >>
+  rename1 `compile_expr ce arg_ty val_e cs' = (arg_vv,cv)` >>
+  rename1 `unwrap_value ce arg_vv cv = (raw,cr)` >>
+  `lower_value compile_expr ce arg_ty val_e cs' = (raw,cr)` by
+    simp[lower_value_def, comp_bind_def] >>
   asm "value" drule_all >> strip_tac >>
+  `runtime_sym_value arg_vv` by
+    (qpat_assum `compile_expr ce arg_ty val_e cs' = (arg_vv,cv)`
+       (mp_then Any (qspec_then `tops` mp_tac)
+          (REWRITE_RULE [runtime_sym_expr_contract_def] append_expr_contract)) >>
+     simp[]) >>
+  qunabbrev_tac `arg_ty` >>
   drule_all append_recheck_if_runtime >> strip_tac >>
   Cases_on `is_word_type
     (case result2 of SOME (ValPT (ArrayT t _)) => t | _ => BaseT (UintT 256))` >>
@@ -238,6 +250,7 @@ Proof
   rpt (pairarg_tac >> gvs[])
   >- (asm "append" drule_all >> simp[]) >>
   asm "alloc" drule_all >> strip_tac >>
+  drule_all runtimeSymSrcContextCompleteTheory.runtime_sym_unwrap_value >> strip_tac >>
   asm "store" drule_all >> strip_tac >>
   asm "append" drule_all >> simp[]
 QED

@@ -352,7 +352,9 @@ Proof
     (simp[new_site_bytes_def,EXTENSION,FLOOKUP_DEF] >> metis_tac[]) >>
   `source_memory_write_ranges i s = [] /\
     ~MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2;MSTORE;MCOPY;ISTORE;SSTORE;TSTORE]` by
-    (Cases_on `i.inst_opcode` >> fs[is_effect_free_op_def,source_memory_write_ranges_def]) >>
+    (qpat_assum `is_effect_free_op i.inst_opcode \/ i.inst_opcode = GAS` mp_tac >>
+     PURE_REWRITE_TAC [source_memory_write_ranges_def] >>
+     Cases_on `i.inst_opcode` >> simp[NoAsms,is_effect_free_op_def]) >>
   `written_taint tn i s = {}` by
     (fs[] >> simp[written_taint_def] >> BasicProvers.EVERY_CASE_TAC >> fs[]) >>
   `(step_taint i s u tn) with t_var := FEMPTY = tn with t_var := FEMPTY` by

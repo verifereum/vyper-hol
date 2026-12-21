@@ -897,7 +897,8 @@ def g6(a0: uint256, a1: uint256) -> uint256:
                                        + statement).body[0]
                 self.assertEqual(self.array_loop_interactions(function.body[0]), expected)
 
-    def test_aggregate_append_arguments_have_no_storage_reads(self):
+    def test_aggregate_append_arguments_include_storage_reads(self):
+        has_storage_argument = False
         for program, tree in zip(self.programs, self.trees):
             for function in (node for node in tree.body if type(node) is ast.FunctionDef):
                 variables = function_variables(function)
@@ -908,9 +909,8 @@ def g6(a0: uint256, a1: uint256) -> uint256:
                     receiver_ty = place_type(node.func.value, program, variables)
                     info = array_info(receiver_ty) if isinstance(receiver_ty, str) else None
                     if info and is_aggregate(info.element):
-                        self.assertTrue(all(storage_root(effect) is None
-                                            for effect in ast.walk(node.args[0])),
-                                        ast.unparse(node))
+                        has_storage_argument |= storage_root(node.args[0]) is not None
+        self.assertTrue(has_storage_argument)
 
     def test_nested_tuple_abi_values(self):
         rng = random.Random(0)

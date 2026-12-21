@@ -795,7 +795,7 @@ Proof
   metis_tac[]
 QED
 
-Triviality fmp_prune_delete_every:
+Theorem fmp_prune_delete_every:
   fn'.fn_blocks = (fmp_prune_delete fn param removed).fn_blocks /\
   EVERY P (fn_insts fn) /\
   (!first i. P i ==> P (fmp_prune_kept_inst first (LENGTH (fn_user_param_insts fn)) i)) ==>

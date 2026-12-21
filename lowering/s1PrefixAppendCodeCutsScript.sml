@@ -1,7 +1,7 @@
 (* Paired compiler cuts for the target and value of Append. *)
 Theory s1PrefixAppendCodeCuts
 Ancestors
-  bodyFullAppend bodyFullShared stmtSimAppendResolved gasShadowCompileStmtHelpers
+  bodyFullShared stmtSimAppendResolved gasShadowCompileStmtHelpers
   gasShadowCompileBase gasShadowState gasShadow fragExec exprLoweringProps
   stmtLowering exprLowering compileEnv vyperAST
 
