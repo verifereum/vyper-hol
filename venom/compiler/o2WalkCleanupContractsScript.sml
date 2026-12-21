@@ -14,6 +14,11 @@ Ancestors
 
 fun solve_row_from source = drule_all_then (fn th => mp_tac th >> simp[] >> NO_TAC) source
 
+val unfold_walk_rows =
+  qpat_x_assum `o2_fn_row _ fn`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [o2_fn_row_def, Excl "isPREFIX"]) >>
+  asm_simp_tac (srw_ss()) [o2_fn_row_def, Excl "isPREFIX"]
+
 Triviality o2_walk_affine_shared:
   MEM k [3; 14; 46] ==>
   rows_step_contract_with_shape ShapeO2 o2_fn_row k rp (CFP_Simple VP_AffineFolding)
@@ -36,7 +41,7 @@ Proof
   qpat_x_assum `MEM k [3; 14; 46]`
     (REPEAT_TCL DISJ_CASES_THEN SUBST_ALL_TAC o SIMP_RULE (srw_ss()) []) >>
   `wf_function fn /\ fn_inst_wf fn` by fs[o1_fn_shape_at_def] >>
-  asm_rewrite_tac[] >> fs[o2_fn_row_def, Excl "isPREFIX"] >> rpt conj_tac >>
+  unfold_walk_rows >> rpt conj_tac >>
   FIRST [
     solve_row_from (SPEC_ALL o2_affine_folding_pre_fmp_syntax_ok),
     solve_row_from (SPEC_ALL o2_affine_folding_no_late_params),
@@ -93,7 +98,7 @@ Proof
   qpat_x_assum `out.fpo_function = _` (fn th => SUBST_ALL_TAC th >> assume_tac th) >>
   qpat_x_assum `MEM k [7; 13; 18; 20; 31; 34; 51; 53]`
     (REPEAT_TCL DISJ_CASES_THEN SUBST_ALL_TAC o SIMP_RULE (srw_ss()) []) >>
-  asm_rewrite_tac[] >> fs[o2_fn_row_def, Excl "isPREFIX"] >> rpt conj_tac >>
+  unfold_walk_rows >> rpt conj_tac >>
   FIRST [
     solve_row_from (SPEC_ALL o2_assign_elimination_pre_fmp_syntax_ok),
     solve_row_from (SPEC_ALL o2_assign_elimination_no_late_params),
@@ -144,7 +149,7 @@ Proof
   qpat_x_assum `MEM k [27; 32; 35; 44; 49; 54; 56]`
     (REPEAT_TCL DISJ_CASES_THEN SUBST_ALL_TAC o SIMP_RULE (srw_ss()) []) >>
   `wf_function fn /\ fn_inst_wf fn` by fs[o1_fn_shape_at_def] >>
-  asm_rewrite_tac[] >> fs[o2_fn_row_def, Excl "isPREFIX"] >> rpt conj_tac >>
+  unfold_walk_rows >> rpt conj_tac >>
   FIRST [
     solve_row_from (SPEC_ALL o2_remove_unused_pre_fmp_syntax_ok),
     solve_row_from (SPEC_ALL o2_remove_unused_pseudos_prefix),

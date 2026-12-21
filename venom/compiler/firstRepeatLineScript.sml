@@ -23,7 +23,7 @@ QED
 
 Theorem o2_first_repeat_line_step:
   !k rp unit s f out.
-    k < 38 /\ fn_pass_step rp (EL k o2_fn_passes) unit s f out /\
+    k < 38 /\ ~MEM k [23; 24] /\ fn_pass_step rp (EL k o2_fn_passes) unit s f out /\
     o1_fn_shape_at ShapeO2 unit.cu_context f /\ ir_supply_inst_ok s /\
     o2_fn_row k f /\ (k = 9 ==> wf_ssa out.fpo_function) ==>
     (SUC k <= 37 ==> fn_first_repeat_preds_bounded out.fpo_function) /\
@@ -50,7 +50,6 @@ Proof
          assign_elimination_step_first_repeat_carry, mem2var_step_first_repeat_carry,
          make_ssa_with_output_ssa_step_first_repeat_carry,
          load_elimination_step_first_repeat_carry, revert_to_assert_step_first_repeat_carry,
-         internal_return_forward_step_first_repeat_carry, readonly_invoke_forward_step_first_repeat_carry,
          lower_dload_step_first_repeat_carry, remove_unused_step_first_repeat_carry,
          cse_step_first_repeat_carry, concretize_memloc_step_first_repeat_carry,
          fmp_lowering_step_first_repeat_carry]

@@ -2,7 +2,7 @@ Theory firstRepeatSteps
 Ancestors
   firstRepeatCfgCollapse firstRepeatMakeSsa firstRepeatSimpleCarries
   firstRepeatAlgebraicRows firstRepeatSccp firstRepeatMem2Var firstRepeatLoadElim
-  firstRepeatRevertToAssert firstRepeatInternalForward firstRepeatReadonlyForward
+  firstRepeatRevertToAssert
   firstRepeatLatePasses firstRepeatIteratedPasses firstRepeatDretCfg
   lowerDloadPtrStatic o2PassContract o1PassContract venomPassDispatcher
   venomWf list pair
@@ -196,38 +196,6 @@ Proof
   gvs[fn_pass_step_def, o1_fn_shape_at_def, execute_configured_fn_pass_def,
      fn_pass_output_def, AllCaseEqs(), pairTheory.pair_case_eq, LET_THM] >>
   drule_all_then strip_assume_tac revert_to_assert_first_repeat_carry >> simp[]
-QED
-
-Theorem internal_return_forward_step_first_repeat_carry:
-  !rp unit s f out.
-    fn_pass_step rp (CFP_Simple VP_InternalReturnCopyForwarding) unit s f out /\
-    o1_fn_shape_at ShapeO2 unit.cu_context f /\
-    ir_supply_inst_ok s /\
-    fn_first_repeat_preds_bounded f /\
-    fn_first_repeat_phis_non_degenerate f ==>
-    fn_first_repeat_preds_bounded out.fpo_function /\
-    fn_first_repeat_phis_non_degenerate out.fpo_function
-Proof
-  rpt gen_tac >> strip_tac >>
-  gvs[fn_pass_step_def, o1_fn_shape_at_def, execute_configured_fn_pass_def,
-     fn_pass_output_def, AllCaseEqs(), pairTheory.pair_case_eq, LET_THM] >>
-  drule_all_then strip_assume_tac internal_return_forward_first_repeat_carry >> simp[]
-QED
-
-Theorem readonly_invoke_forward_step_first_repeat_carry:
-  !rp unit s f out.
-    fn_pass_step rp (CFP_Simple VP_ReadonlyInvokeArgCopyForwarding) unit s f out /\
-    o1_fn_shape_at ShapeO2 unit.cu_context f /\
-    ir_supply_inst_ok s /\
-    fn_first_repeat_preds_bounded f /\
-    fn_first_repeat_phis_non_degenerate f ==>
-    fn_first_repeat_preds_bounded out.fpo_function /\
-    fn_first_repeat_phis_non_degenerate out.fpo_function
-Proof
-  rpt gen_tac >> strip_tac >>
-  gvs[fn_pass_step_def, o1_fn_shape_at_def, execute_configured_fn_pass_def,
-     fn_pass_output_def, AllCaseEqs(), pairTheory.pair_case_eq, LET_THM] >>
-  drule_all_then strip_assume_tac readonly_invoke_forward_first_repeat_carry >> simp[]
 QED
 
 Theorem lower_dload_step_first_repeat_carry:

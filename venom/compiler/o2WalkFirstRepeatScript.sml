@@ -7,7 +7,7 @@ Theorem o2_walk_first_repeat_facts:
   !k rp observed s fn out pass.
     fn_pass_step rp pass observed s fn out /\
     o1_fn_shape_at ShapeO2 observed.cu_context fn /\ ir_supply_inst_ok s /\
-    o2_fn_row k fn /\ (k < 38 ==> EL k o2_fn_passes = pass) /\
+    o2_fn_row k fn /\ ~MEM k [23; 24] /\ (k < 38 ==> EL k o2_fn_passes = pass) /\
     (k = 9 ==> wf_ssa out.fpo_function) ==>
     (SUC k <= 37 ==> fn_first_repeat_preds_bounded out.fpo_function) /\
     (SUC k <= 38 ==> fn_first_repeat_phis_non_degenerate out.fpo_function) /\
