@@ -165,8 +165,8 @@ Definition peak_copy_step_def:
       ~MEM i.inst_opcode
         [DALLOCA; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2;
          INVOKE; RET; DRET; RETFMP; SETFMP; GETFMP; MEMTOP; PHI] /\
-      EVERY (\v. ?n. st.cs_next_var <= n /\ v = STRING #"%" (toString n))
-        i.inst_outputs /\
+      EVERY (\v. ?n. st.cs_next_var <= n /\ n < st'.cs_next_var /\
+        v = STRING #"%" (toString n)) i.inst_outputs /\
       EVERY (\lbl. lbl IN set (added_labels st st')) (get_successors i))
       (added_insts st st') /\
     EVERY (\i. ~MEM i.inst_opcode [JMP; JNZ; DJMP])
@@ -1005,7 +1005,7 @@ Definition peak_copy_open_def[local]:
       ~MEM i.inst_opcode
         [DALLOCA; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2;
          INVOKE; RET; DRET; RETFMP; SETFMP; GETFMP; MEMTOP; PHI] /\
-      EVERY (\v. ?n. floor <= n /\ v = STRING #"%" (toString n))
+      EVERY (\v. ?n. floor <= n /\ n < b.cs_next_var /\ v = STRING #"%" (toString n))
         i.inst_outputs /\
       EVERY (\lbl. lbl IN allowed UNION set (added_labels a b))
         (get_successors i)) (added_insts a b)
@@ -1036,7 +1036,7 @@ Proof
   `cs_extends a b /\ cs_extends b c` by fs[peak_emit_step_def] >>
   drule_all peak_added_labels_append >> disch_then SUBST1_TAC >>
   drule_all compilerInstructionSuffixTheory.added_insts_append >> disch_then SUBST1_TAC >>
-  fs[EVERY_MEM] >> metis_tac[]
+  fs[EVERY_MEM] >> metis_tac[LESS_LESS_EQ_TRANS]
 QED
 
 Theorem peak_copy_open_weaken[local]:
@@ -1274,8 +1274,8 @@ QED
 (* During a loop, [opened] records the labels bound by this fragment.
    [pending] remains available to bind after it. *)
 Definition peak_copy_stage_def[local]:
-  peak_copy_stage floor allowed pending opened empty m <=>
-    !a. compile_state_ok a /\ floor <= a.cs_next_var /\
+  peak_copy_stage floor reserved allowed pending opened empty m <=>
+    !a. compile_state_ok a /\ floor <= a.cs_next_var /\ reserved <= a.cs_next_var /\
         EVERY (label_external a) (opened ++ pending) ==>
       let b = SND (m a) in
         peak_copy_open floor allowed a b /\
@@ -1285,17 +1285,18 @@ Definition peak_copy_stage_def[local]:
 End
 
 Theorem peak_copy_stage_bind_result[local]:
-  peak_copy_stage floor allowed (opened2 ++ pending) opened1 F m /\
+  peak_copy_stage floor reserved allowed (opened2 ++ pending) opened1 F m /\
   (!a. P (FST (m a))) /\
-  (!x. P x ==> peak_copy_stage floor allowed pending opened2 empty (f x)) ==>
-  peak_copy_stage floor allowed pending (opened1 ++ opened2) empty (comp_bind m f)
+  (!x. P x ==> peak_copy_stage floor reserved allowed pending opened2 empty (f x)) ==>
+  peak_copy_stage floor reserved allowed pending (opened1 ++ opened2) empty (comp_bind m f)
 Proof
   simp[peak_copy_stage_def, EVERY_APPEND] >> rpt strip_tac >>
   Cases_on `m a` >> fs[comp_bind_def] >>
   rename1 `m a = (x,b)` >>
   qpat_x_assum `!a. _ ==> _` (qspec_then `a` mp_tac) >> simp[] >> strip_tac >>
-  `compile_state_ok b /\ floor <= b.cs_next_var /\ cs_extends a b` by
-    fs[peak_copy_open_def, peak_emit_step_def] >>
+  `compile_state_ok b /\ floor <= b.cs_next_var /\
+   reserved <= b.cs_next_var /\ cs_extends a b` by
+    (fs[peak_copy_open_def, peak_emit_step_def] >> decide_tac) >>
   `P x` by metis_tac[pairTheory.FST] >>
   qpat_x_assum `!x. P x ==> _` (qspec_then `x` mp_tac) >>
   simp[] >> disch_then (qspec_then `b` mp_tac) >> simp[] >> strip_tac
@@ -1306,32 +1307,32 @@ Proof
 QED
 
 Theorem peak_copy_stage_bind[local]:
-  peak_copy_stage floor allowed (opened2 ++ pending) opened1 F m /\
-  (!x. peak_copy_stage floor allowed pending opened2 empty (f x)) ==>
-  peak_copy_stage floor allowed pending (opened1 ++ opened2) empty (comp_bind m f)
+  peak_copy_stage floor reserved allowed (opened2 ++ pending) opened1 F m /\
+  (!x. peak_copy_stage floor reserved allowed pending opened2 empty (f x)) ==>
+  peak_copy_stage floor reserved allowed pending (opened1 ++ opened2) empty (comp_bind m f)
 Proof
   strip_tac >> irule peak_copy_stage_bind_result >> simp[] >>
   qexists_tac `\_. T` >> simp[]
 QED
 
 Theorem peak_copy_stage_keep_bind[local]:
-  peak_copy_stage floor allowed (opened ++ pending) [] F m /\
-  (!x. peak_copy_stage floor allowed pending opened empty (f x)) ==>
-  peak_copy_stage floor allowed pending opened empty (comp_bind m f)
+  peak_copy_stage floor reserved allowed (opened ++ pending) [] F m /\
+  (!x. peak_copy_stage floor reserved allowed pending opened empty (f x)) ==>
+  peak_copy_stage floor reserved allowed pending opened empty (comp_bind m f)
 Proof
   metis_tac[peak_copy_stage_bind, APPEND]
 QED
 
 Theorem peak_copy_stage_keep_ignore[local]:
-  peak_copy_stage floor allowed (opened ++ pending) [] F m /\
-  peak_copy_stage floor allowed pending opened empty n ==>
-  peak_copy_stage floor allowed pending opened empty (comp_ignore_bind m n)
+  peak_copy_stage floor reserved allowed (opened ++ pending) [] F m /\
+  peak_copy_stage floor reserved allowed pending opened empty n ==>
+  peak_copy_stage floor reserved allowed pending opened empty (comp_ignore_bind m n)
 Proof
   simp[comp_ignore_bind_def, peak_copy_stage_keep_bind]
 QED
 
 Theorem peak_copy_stage_lift[local]:
-  peak_copy_action m ==> peak_copy_stage floor allowed pending [] F m
+  peak_copy_action m ==> peak_copy_stage floor reserved allowed pending [] F m
 Proof
   simp[peak_copy_action_def, peak_copy_stage_def] >> rpt strip_tac
   >- (irule peak_copy_open_weaken >> qexistsl_tac [`{}`, `a.cs_next_var`] >>
@@ -1342,9 +1343,9 @@ QED
 Theorem peak_copy_stage_inst[local]:
   ~MEM opc [DALLOCA; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2;
             INVOKE; RET; DRET; RETFMP; SETFMP; GETFMP; MEMTOP; PHI] /\
-  EVERY (\v. ?n. floor <= n /\ v = STRING #"%" (toString n)) outs /\
+  EVERY (\v. ?n. floor <= n /\ n < reserved /\ v = STRING #"%" (toString n)) outs /\
   EVERY (\l. l IN allowed) (get_successors (mk_inst 0 opc ops outs)) ==>
-  peak_copy_stage floor allowed pending [] F (emit_inst opc ops outs)
+  peak_copy_stage floor reserved allowed pending [] F (emit_inst opc ops outs)
 Proof
   strip_tac >> simp[peak_copy_stage_def] >> rpt strip_tac >>
   qabbrev_tac `b = SND (emit_inst opc ops outs a)` >>
@@ -1354,17 +1355,17 @@ Proof
     fs[get_successors_def, mk_inst_def] >>
   `peak_emit_step allowed a b` by simp[Abbr `b`, peak_emit_step_emit_helpers] >>
   fs[peak_copy_open_def, get_successors_def, mk_inst_def,
-     EVERY_MEM, label_external_def]
+     EVERY_MEM, label_external_def] >> metis_tac[LESS_LESS_EQ_TRANS]
 QED
 
 Theorem peak_copy_stage_branch_ops[local]:
-  (floor <= n ==>
-    peak_copy_stage floor allowed pending [] F
+  (floor <= n /\ n < reserved ==>
+    peak_copy_stage floor reserved allowed pending [] F
       (emit_inst ASSIGN [src] [STRING #"%" (toString n)])) /\
   (co IN allowed ==>
-    peak_copy_stage floor allowed pending [] F (emit_inst JMP [Label co] [])) /\
+    peak_copy_stage floor reserved allowed pending [] F (emit_inst JMP [Label co] [])) /\
   (ex IN allowed /\ bo IN allowed /\ get_label opnd = NONE ==>
-    peak_copy_stage floor allowed pending [] F
+    peak_copy_stage floor reserved allowed pending [] F
       (emit_inst JNZ [opnd; Label ex; Label bo] []))
 Proof
   rpt conj_tac >> strip_tac >> irule peak_copy_stage_inst >>
@@ -1374,7 +1375,7 @@ QED
 
 Theorem peak_copy_stage_new_block[local]:
   lbl IN allowed /\ ~MEM lbl pending ==>
-  peak_copy_stage floor allowed pending [lbl] empty (new_block lbl)
+  peak_copy_stage floor reserved allowed pending [lbl] empty (new_block lbl)
 Proof
   simp[peak_copy_stage_def] >> rpt strip_tac >>
   Cases_on `new_block lbl a` >> fs[] >>
@@ -1395,8 +1396,8 @@ QED
 
 Theorem peak_copy_stage_open_ignore[local]:
   lbl IN allowed /\ ~MEM lbl (opened ++ pending) /\
-  peak_copy_stage floor allowed pending opened empty m ==>
-  peak_copy_stage floor allowed pending (lbl::opened) empty
+  peak_copy_stage floor reserved allowed pending opened empty m ==>
+  peak_copy_stage floor reserved allowed pending (lbl::opened) empty
     (comp_ignore_bind (new_block lbl) m)
 Proof
   strip_tac >> simp[comp_ignore_bind_def] >>
@@ -1407,14 +1408,14 @@ QED
 
 Theorem peak_copy_stage_end[local]:
   lbl IN allowed ==>
-  peak_copy_stage floor allowed [] [lbl] T
+  peak_copy_stage floor reserved allowed [] [lbl] T
     (comp_bind (new_block lbl) (\_. comp_return ())) /\
-  peak_copy_stage floor allowed [] [lbl] T
+  peak_copy_stage floor reserved allowed [] [lbl] T
     (comp_ignore_bind (new_block lbl) (comp_return ()))
 Proof
   simp[comp_ignore_bind_def, peak_copy_stage_def] >> strip_tac >>
   rpt gen_tac >> strip_tac >>
-  `peak_copy_stage floor allowed [] [lbl] T (new_block lbl)` by
+  `peak_copy_stage floor reserved allowed [] [lbl] T (new_block lbl)` by
     simp[peak_copy_stage_new_block] >>
   fs[peak_copy_stage_def] >>
   first_x_assum (qspec_then `a` mp_tac) >>
@@ -1430,8 +1431,8 @@ QED
 
 Theorem peak_copy_stage_iszero_bind[local]:
   (!o'. get_label o' = NONE ==>
-      peak_copy_stage floor allowed pending opened empty (f o')) ==>
-  peak_copy_stage floor allowed pending opened empty (comp_bind (emit_op ISZERO ops) f)
+      peak_copy_stage floor reserved allowed pending opened empty (f o')) ==>
+  peak_copy_stage floor reserved allowed pending opened empty (comp_bind (emit_op ISZERO ops) f)
 Proof
   strip_tac >>
   irule (SIMP_RULE bool_ss [APPEND]
@@ -1465,9 +1466,9 @@ Definition peak_typed_loop_body_def[local]:
 End
 
 Theorem peak_typed_loop_body_stage[local]:
-  co <> bo /\ co <> ex /\ bo <> ex /\ floor <= n /\
+  co <> bo /\ co <> ex /\ bo <> ex /\ floor <= n /\ n < reserved /\
   (!d s. peak_copy_action (m d s)) ==>
-  peak_copy_stage floor {co; bo; ex} [] [co; bo; ex] T
+  peak_copy_stage floor reserved {co; bo; ex} [] [co; bo; ex] T
     (peak_typed_loop_body co bo ex (STRING #"%" (toString n)) len dst src ds ss m)
 Proof
   strip_tac >> rewrite_tac[peak_typed_loop_body_def] >>
@@ -1508,16 +1509,16 @@ Theorem peak_typed_loop_from_reserved[local]:
   peak_copy_open a.cs_next_var {co; bo; ex} a p /\
   {co; bo; ex} SUBSET compiler_labels_future a.cs_next_label /\
   label_external p co /\ label_external p bo /\ label_external p ex /\
-  co <> bo /\ co <> ex /\ bo <> ex /\ a.cs_next_var <= n /\
+  co <> bo /\ co <> ex /\ bo <> ex /\ a.cs_next_var <= n /\ n < p.cs_next_var /\
   (!d s. peak_copy_action (m d s)) ==>
   peak_copy_step a
     (SND (peak_typed_loop_body co bo ex (STRING #"%" (toString n)) len dst src ds ss m p))
 Proof
   strip_tac >>
   qmatch_goalsub_abbrev_tac `SND (f p)` >>
-  `peak_copy_stage a.cs_next_var {co; bo; ex} [] [co; bo; ex] T f` by
+  `peak_copy_stage a.cs_next_var p.cs_next_var {co; bo; ex} [] [co; bo; ex] T f` by
     (simp[Abbr `f`] >> irule peak_typed_loop_body_stage >> simp[]) >>
-  qpat_x_assum `peak_copy_stage _ _ _ _ _ _`
+  qpat_x_assum `peak_copy_stage _ _ _ _ _ _ _`
     (qspec_then `p` mp_tac o REWRITE_RULE [peak_copy_stage_def]) >>
   `compile_state_ok p /\ a.cs_next_var <= p.cs_next_var /\ cs_extends a p` by
     fs[peak_copy_open_def, peak_emit_step_def] >>
@@ -1681,8 +1682,8 @@ QED
 Theorem peak_copy_stage_test_bind[local]:
   peak_copy_action m /\ (!a. get_label (FST (m a)) = NONE) /\
   (!o'. get_label o' = NONE ==>
-     peak_copy_stage floor allowed pending opened empty (f o')) ==>
-  peak_copy_stage floor allowed pending opened empty (comp_bind m f)
+     peak_copy_stage floor reserved allowed pending opened empty (f o')) ==>
+  peak_copy_stage floor reserved allowed pending opened empty (comp_bind m f)
 Proof
   strip_tac >>
   irule (SIMP_RULE bool_ss [APPEND]
@@ -1696,7 +1697,7 @@ QED
    the body itself creates and binds more labels. *)
 Theorem peak_copy_reserved_stage_action[local]:
   (!floor n co bo ex. co <> bo /\ co <> ex /\ bo <> ex /\ floor <= n ==>
-    peak_copy_stage floor {co; bo; ex} [] [co; bo; ex] T
+    peak_copy_stage floor (SUC n) {co; bo; ex} [] [co; bo; ex] T
       (f co bo ex (STRING #"%" (toString n)))) ==>
   peak_copy_action
     (do co <- fresh_label cs; bo <- fresh_label bs; ex <- fresh_label es;
@@ -1727,13 +1728,14 @@ Proof
          fresh_label_output_in_future,
          DECIDE ``n <= n + 1 /\ n <= n + 2 /\ ~(n + 3 <= n) /\
                    ~(n + 3 <= n + 1) /\ ~(n + 3 <= n + 2)``] >>
-  `peak_copy_stage a.cs_next_var {co; bo; ex} [] [co; bo; ex] T (f co bo ex ctr)` by
+  `peak_copy_stage a.cs_next_var (SUC a.cs_next_var) {co; bo; ex} [] [co; bo; ex] T (f co bo ex ctr)` by
     simp[Abbr `ctr`] >>
   `compile_state_ok p /\ a.cs_next_var <= p.cs_next_var /\ cs_extends a p` by
     metis_tac[peak_copy_open_def, peak_emit_step_def] >>
   pop_assum strip_assume_tac >>
-  qpat_x_assum `peak_copy_stage _ _ _ _ _ _`
+  qpat_x_assum `peak_copy_stage _ _ _ _ _ _ _`
     (qspec_then `p` mp_tac o REWRITE_RULE [peak_copy_stage_def]) >>
+  `p.cs_next_var = SUC a.cs_next_var` by simp[Abbr `p`, ADD1] >>
   simp[] >> strip_tac >>
   qabbrev_tac `b = SND (f co bo ex ctr p)` >>
   `cs_extends p b` by fs[peak_copy_open_def, peak_emit_step_def] >>
@@ -1748,8 +1750,8 @@ Theorem peak_copy_scoped_loop_action[local]:
   (!c. peak_copy_action (test c)) /\
   (!c a. get_label (FST (test c a)) = NONE) /\
   (!c. peak_copy_action (copy_body c)) /\
-  (!floor allowed ex. ex IN allowed ==>
-     peak_copy_stage floor allowed [] [ex] T (close ex)) ==>
+  (!floor reserved allowed ex. ex IN allowed ==>
+     peak_copy_stage floor reserved allowed [] [ex] T (close ex)) ==>
   peak_copy_action
     (do co <- fresh_label cs; bo <- fresh_label bs; ex <- fresh_label es;
         c <- fresh_var;
