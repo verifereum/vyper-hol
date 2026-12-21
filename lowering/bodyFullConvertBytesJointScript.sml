@@ -561,7 +561,7 @@ Resume convert_bytes_vv_sim_full[cast]:
   `i < dimword(:256) /\ n < dimword(:256)` by
     metis_tac[bytestring_alloc_capacity_bound] >>
   `allocas_from lo t /\ lo <= t.vs_alloca_next` by
-    (qpat_assum `!H. valid_horizon _ _ _ _ ==> _ /\ ghost_inv_at _ _ _ _ _ _ _ _ _`
+    (qpat_assum `!H. valid_horizon _ _ _ _ ==> expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
       (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
      simp[bodyPtrDefsTheory.ghost_inv_at_def, NoAsms] >>
      (impl_tac >- simp[]) >> rpt strip_tac >> simp[]) >>
@@ -710,7 +710,7 @@ Resume convert_bytes_vv_sim_full[widen]:
   `fn_has_code sm sb func` by metis_tac[fragExecTheory.fn_has_code_split] >>
   `local_ptrs_reserved cenv sm` by metis_tac[local_ptrs_reserved_next_var, compile_expr_grows] >>
   `allocas_from lo t /\ lo <= t.vs_alloca_next` by
-    (qpat_assum `!H. valid_horizon _ _ _ _ ==> _ /\ ghost_inv_at _ _ _ _ _ _ _ _ _`
+    (qpat_assum `!H. valid_horizon _ _ _ _ ==> expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
       (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
      simp[bodyPtrDefsTheory.ghost_inv_at_def, NoAsms] >>
      (impl_tac >- simp[]) >> rpt strip_tac >> simp[]) >>

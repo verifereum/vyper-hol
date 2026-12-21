@@ -502,6 +502,9 @@ Theorem alloc_buffer_full_path:
     FLOOKUP u.vs_allocas a.cs_next_id = SOME (w2n w,n) /\
     w2n w + n < dimword (:256) /\ w2n w + n <= u.vs_alloca_next /\
     u.vs_memory = s.vs_memory /\
+    u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
+    u.vs_call_ctx = s.vs_call_ctx /\ u.vs_labels = s.vs_labels /\
+    tu.t_stor = tn.t_stor /\ tu.t_trans = tn.t_trans /\
     (!op. (!x. op = Var x ==> not_fresh_at a x) ==>
       eval_operand op u = eval_operand op s /\ op_taint tu op = op_taint tn op) /\
     (!j. j < lo ==> mem_bytes_at j 1 u.vs_memory = mem_bytes_at j 1 s.vs_memory /\
@@ -526,7 +529,9 @@ Proof
      drule emitted_insts_emit_op >> strip_tac >> gvs[]) >>
   `not_local_ptr cenv es.scopes p` by
     (simp[] >> irule local_ptrs_reserved_fresh >> qexists_tac `a` >> simp[]) >>
-  `u.vs_memory = s.vs_memory /\ ~u.vs_halted` by
+  `u.vs_memory = s.vs_memory /\ ~u.vs_halted /\
+   u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
+   u.vs_call_ctx = s.vs_call_ctx` by
     (qpat_assum `u with <|vs_vars := _; vs_allocas := _; vs_alloca_next := _; vs_inst_idx := _|> = s`
        (mp_tac o SIMP_RULE (srw_ss()) [venom_state_component_equality]) >> simp[]) >>
   `!j. j < lo ==> mem_bytes_at j 1 u.vs_memory = mem_bytes_at j 1 s.vs_memory /\

@@ -13,7 +13,7 @@ Ancestors
   fragGasOriginPtr[qualified] fragGasOrigin[qualified] fragGasMode[qualified] fragGasPath[qualified]
   exprLoweringProps loweringPosts compileEnv context vyperTypeSystem
   vyperAST vyperInterpreter vyperState venomState bodyPtrDefs
-  exprSimVVFrame[qualified]
+  exprSimVVFrame[qualified] exprOperandRefs[qualified]
   gasOutcomeFullBindMods gasExemptCertMods[qualified] gasOriginPtrLabels[qualified]
 
 val _ = Parse.hide "body";
@@ -73,7 +73,20 @@ Theorem expr_sim_full_of_vv_with_refs_and_owner:
         (vv_location vv <> SOME LocMemory /\
          ~is_word_type (post_value_type cenv e) /\
          ~is_bytestring_type (post_value_type cenv e) ==>
-         expr_val_own cenv cx (post_value_type cenv e) sa sb ee v op t))
+         expr_val_own cenv cx (post_value_type cenv e) sa sb ee v op t) /\
+        (~is_word_type (post_value_type cenv e) ==>
+         ?tv. read_result cx tv ee = (INL v,ee) /\
+         vv_post H ctx func cenv cx e es sa sm s0 ee tv vv t /\
+         vv_store_bound cx (post_value_type cenv e) (lowered_value_type cenv e) ee tv vv t /\
+         ptr_vv_ok cx (post_value_type cenv e) tv vv ee G tn t /\
+         (vv_location vv = NONE \/ vv_location vv = SOME LocMemory ==>
+          ptr_buf_ok cenv e (vv_operand vv) G t) /\
+         (cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
+          !rt w. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
+                 eval_operand (vv_operand vv) t = SOME w ==>
+                 w2n w + type_memory_size rt <= lo /\
+                 (!mem. mem_agree_outside tn.t_mem t.vs_memory mem ==>
+                        val_in_memory rt v (w2n w) mem))))
       (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
 Proof
@@ -209,7 +222,29 @@ Resume expr_sim_full_of_vv_with_refs_and_owner[unwrap]:
   strip_tac >>
   qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (qspec_then `H` (drule_then strip_assume_tac)) >>
-  Cases_on `vv`
+  `z.vs_labels = s.vs_labels` by
+    (qpat_assum `gas_origin_ptr_path (DF H,lo,_,ctx,func,PG) (s,G1,tn1) [] (OK z,G',tn')`
+       (ACCEPT_TAC o MATCH_MP gasOriginPtrLabelsTheory.gas_origin_ptr_path_preserves_labels)) >>
+  `~is_word_type (post_value_type cenv e) ==>
+    vv_post H ctx func cenv cx e es sa sm s0 ee tv vv z /\
+    vv_store_bound cx (post_value_type cenv e) (lowered_value_type cenv e) ee tv vv z /\
+    ptr_vv_ok cx (post_value_type cenv e) tv vv ee G' tn' z /\
+    (vv_location vv = NONE \/ vv_location vv = SOME LocMemory ==>
+     ptr_buf_ok cenv e (vv_operand vv) G' z) /\
+    (cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
+     !rt w. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
+            eval_operand (vv_operand vv) z = SOME w ==>
+            w2n w + type_memory_size rt <= lo /\
+            (!mem. mem_agree_outside tn'.t_mem z.vs_memory mem ==>
+                   val_in_memory rt v (w2n w) mem))` by
+    (strip_tac >> drule_all exprOperandRefsTheory.compiler_compile_refs_not_fresh >>
+     strip_tac >>
+     match_mp_tac (Q.INST [`G` |-> `G1`, `op` |-> `op`, `s` |-> `s`,
+       `sc` |-> `sb`, `tn` |-> `tn1`] (SPEC_ALL vv_after_nonword_read)) >>
+     simp[] >> rpt conj_tac >>
+     rpt strip_tac >> gvs[vv_operand_def,vv_location_def] >> TRY (first_assum ACCEPT_TAC) >>
+     Cases_on `vv` >> fs[vv_operand_def,vv_location_def] >> metis_tac[])
+  >- (strip_tac >> Cases_on `vv`
   >- (rename1 `unwrap_value cenv (StackValue ann raw_op) sm = _` >>
       `op = raw_op /\ sb = sm` by fs[unwrap_value_def,comp_return_def] >>
       qpat_x_assum `op = raw_op` SUBST_ALL_TAC >>
@@ -264,7 +299,11 @@ Resume expr_sim_full_of_vv_with_refs_and_owner[unwrap]:
        (qspecl_then [`ann`,`p`] irule) >> simp[]) >>
   fs[vv_own_def,mk_ptr_def,vyperStateTheory.read_result_def,
      vyperStateTheory.return_def,expr_val_own_def] >>
-  rpt strip_tac >> first_assum drule >> simp[]
+  rpt strip_tac >> first_assum drule >> simp[]) >>
+  strip_tac >> qexists_tac `tv` >>
+  qpat_x_assum `~is_word_type (post_value_type cenv e) ==> vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
+    (drule_then mp_tac) >>
+  simp[arithmeticTheory.ADD_COMM] >> disch_then (ACCEPT_TAC o cj 4)
 QED
 
 Finalise expr_sim_full_of_vv_with_refs_and_owner

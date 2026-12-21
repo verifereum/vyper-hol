@@ -105,7 +105,10 @@ Theorem unwrap_code_copy_runtime_origin_ptr_lo_frame:
   ?v z G' tn'.
     ((!off len. off + len <= lo ==>
       mem_bytes_at off len z.vs_memory = mem_bytes_at off len s.vs_memory) /\
-     (!i. i < lo /\ i IN tn'.t_mem ==> i IN tn.t_mem)) /\
+     (!i. i < lo /\ i IN tn'.t_mem ==> i IN tn.t_mem) /\
+     z.vs_accounts = s.vs_accounts /\ z.vs_transient = s.vs_transient /\
+     z.vs_call_ctx = s.vs_call_ctx /\
+     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm) /\
     read_result cx tv ee = (INL v, ee) /\
     vv_own cenv cx (post_value_type cenv e) sb sc ee (Value v)
       (LocatedValue (post_value_type cenv e) (mk_ptr op LocMemory)) z /\
@@ -289,15 +292,27 @@ Proof
      disj1_tac >>
      qpat_assum `FLOOKUP z.vs_allocas sb.cs_next_id = SOME _` (irule_at Any) >>
      gvs[lookup_var_def] >> metis_tac[]) >>
-  qexistsl [`z with vs_inst_idx := LENGTH cs''.cs_current_insts`, `HG`, `tf`] >>
-  conj_tac >-
-    (simp[NoAsms] >> rpt strip_tac >>
+  `z.vs_accounts = s.vs_accounts /\ z.vs_transient = s.vs_transient /\
+   z.vs_call_ctx = s.vs_call_ctx` by
+    (qpat_assum `copy_runtime_frame _ allocst _ z`
+       (mp_tac o MATCH_MP copy_static_fields o cj 5 o REWRITE_RULE [copy_runtime_frame_def]) >>
+     simp[]) >>
+  `tf.t_stor = tn.t_stor /\ tf.t_trans = tn.t_trans /\ tf.t_imm = tn.t_imm` by
+    fs[step_taint_def, mk_inst_def, adopt_reset_def, store_taint_def, imm_taint_def] >>
+  `!off len. off + len <= lo ==>
+    mem_bytes_at off len z.vs_memory = mem_bytes_at off len s.vs_memory` by
+    (rpt strip_tac >>
      qpat_assum `!off len. _ ==> mem_bytes_at off len z.vs_memory =
        mem_bytes_at off len s.vs_memory` irule >> decide_tac) >>
-  conj_tac >-
+  `!i. i < lo /\ i IN tf.t_mem ==> i IN tn.t_mem` by
     (rpt strip_tac >> qpat_assum `tf.t_mem SUBSET tn.t_mem`
        (irule o REWRITE_RULE [pred_setTheory.SUBSET_DEF]) >>
      first_assum ACCEPT_TAC) >>
+  qexistsl [`z with vs_inst_idx := LENGTH cs''.cs_current_insts`, `HG`, `tf`] >>
+  conj_tac >-
+    (rewrite_tac[venom_state_accfupds] >> rpt strip_tac >>
+     qpat_assum `!off len. off + len <= lo ==> _` irule >> decide_tac) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   simp[] >>
   conj_tac >-
     (rpt strip_tac >> irule gas_origin_ptr_path_from_no_dead >> first_assum ACCEPT_TAC) >>
@@ -397,7 +412,10 @@ Theorem unwrap_code_copy_ctor_origin_ptr_lo_frame:
   ?v z G' tn'.
     ((!off len. off + len <= lo ==>
       mem_bytes_at off len z.vs_memory = mem_bytes_at off len s.vs_memory) /\
-     (!i. i < lo /\ i IN tn'.t_mem ==> i IN tn.t_mem)) /\
+     (!i. i < lo /\ i IN tn'.t_mem ==> i IN tn.t_mem) /\
+     z.vs_accounts = s.vs_accounts /\ z.vs_transient = s.vs_transient /\
+     z.vs_call_ctx = s.vs_call_ctx /\
+     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm) /\
     read_result cx tv ee = (INL v, ee) /\
     vv_own cenv cx (post_value_type cenv e) sb sc ee (Value v)
       (LocatedValue (post_value_type cenv e) (mk_ptr op LocMemory)) z /\
@@ -633,18 +651,30 @@ Proof
      disj1_tac >>
      qpat_assum `FLOOKUP z.vs_allocas sb.cs_next_id = SOME _` (irule_at Any) >>
      gvs[lookup_var_def] >> metis_tac[]) >>
-  qexistsl [`z with vs_inst_idx := LENGTH cs''.cs_current_insts`, `HG`, `tf`] >>
-  conj_tac >-
-    (simp[NoAsms] >> rpt strip_tac >>
+  `z.vs_accounts = s.vs_accounts /\ z.vs_transient = s.vs_transient /\
+   z.vs_call_ctx = s.vs_call_ctx` by
+    (qpat_assum `copy_runtime_frame _ allocst _ z`
+       (mp_tac o MATCH_MP copy_static_fields o cj 5 o REWRITE_RULE [copy_runtime_frame_def]) >>
+     simp[]) >>
+  `tf.t_stor = tn.t_stor /\ tf.t_trans = tn.t_trans /\ tf.t_imm = tn.t_imm` by
+    fs[step_taint_def, mk_inst_def, adopt_reset_def, store_taint_def, imm_taint_def] >>
+  `!off len. off + len <= lo ==>
+    mem_bytes_at off len z.vs_memory = mem_bytes_at off len s.vs_memory` by
+    (rpt strip_tac >>
      qpat_assum `!off len. _ ==> mem_bytes_at off len z.vs_memory =
        mem_bytes_at off len s.vs_memory` irule >> decide_tac) >>
-  conj_tac >-
+  `!i. i < lo /\ i IN tf.t_mem ==> i IN tn.t_mem` by
     (rpt strip_tac >>
      `i < w2n dst` by decide_tac >>
      qpat_assum `!j. j < w2n dst \/ _ ==> (_ IN tf.t_mem <=> _ IN tn.t_mem)`
        (qspec_then `i` mp_tac) >>
      qpat_assum `i < w2n dst` (fn lt =>
        qpat_assum `i IN tf.t_mem` (fn ht => simp[NoAsms, lt, ht]))) >>
+  qexistsl [`z with vs_inst_idx := LENGTH cs''.cs_current_insts`, `HG`, `tf`] >>
+  conj_tac >-
+    (rewrite_tac[venom_state_accfupds] >> rpt strip_tac >>
+     qpat_assum `!off len. off + len <= lo ==> _` irule >> decide_tac) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   simp[] >>
   conj_tac >-
     (gen_tac >> disch_tac >>
