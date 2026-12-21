@@ -12,7 +12,7 @@ Theorem bop_word_scalar_success_joint:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?G' tn'.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH code),G',tn')) /\
     (ghost_sites_placed ctx G s ==>
       ghost_sites_placed ctx G' (t with vs_inst_idx := s.vs_inst_idx + LENGTH code)) /\
@@ -29,7 +29,7 @@ Proof
   reverse conj_tac >-
     (simp[ghostSitePlacementTheory.ghost_sites_placed_inst_idx] >> disch_tac >>
      irule gasOriginGhostSitePlacementTheory.inst_seq_ptr_ghost_sites_placed >>
-     qpat_assum `inst_seq_ptr D0 0 _ _ _ _ _ code s G' tn'` (irule_at Any) >>
+     qpat_assum `inst_seq_ptr F D0 0 _ _ _ _ _ code s G' tn'` (irule_at Any) >>
      qpat_assum `run_inst_seq code s = OK t` (irule_at Any) >> simp[] >>
      simp[NoAsms, EVERY_MEM] >>
      conj_tac >-
@@ -49,7 +49,7 @@ Proof
      drule_all bop_scalar_seq_outputs >> strip_tac >>
      conj_tac >- (irule below_frontier_no_ranges >> gvs[]) >>
      irule inst_dload_in_section_other >> gvs[]) >>
-  `inst_seq_ptr D 0 ctx fn PG G tn code s G' tn'` by
+  `inst_seq_ptr F D 0 ctx fn PG G tn code s G' tn'` by
     (drule_all bop_scalar_seq_run >>
      disch_then (qspecl_then [`fn`, `PG`, `D`] strip_assume_tac) >>
      metis_tac[inst_seq_ptr_ghost_unique]) >>

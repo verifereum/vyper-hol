@@ -73,11 +73,11 @@ Theorem lower_vyper_runtime_unit_ptr_taint_mods:
     lower_vyper_runtime_unit_mods mods exps rpolicy = SOME unit /\
     lookup_function "__entry" unit.cu_context.ctx_functions = SOME fn /\
     fn_entry_label fn = SOME lbl /\
-    (!fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
+    (!fuel. ptr_safe_blocks F D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
        (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl;
                    vs_inst_idx := 0 |>))
-    ==> ptr_discipline 0 unit.cu_context vs /\
-        taint_within D unit.cu_context vs
+    ==> ptr_discipline F 0 unit.cu_context vs /\
+        taint_within F D unit.cu_context vs
 Proof
   rpt gen_tac >> strip_tac >>
   drule linked_runtime_memory_context >> strip_tac >> gvs[] >>
@@ -96,14 +96,14 @@ Theorem lower_vyper_runtime_unit_memory_ok_from_no_wrap_mods:
     (!fuel. mem_safe_blocks fuel unit.cu_context fn
        (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl;
                    vs_inst_idx := 0 |>)) /\
-    (!fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
+    (!fuel. ptr_safe_blocks F D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
        (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl;
                    vs_inst_idx := 0 |>))
     ==> raw_unit_memory_ok unit.cu_context vs /\
         EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
         fixed_region_reserved 0 unit.cu_context /\
-        ptr_discipline 0 unit.cu_context vs /\
-        taint_within D unit.cu_context vs
+        ptr_discipline F 0 unit.cu_context vs /\
+        taint_within F D unit.cu_context vs
 Proof
   rpt gen_tac >> strip_tac >>
   drule linked_runtime_memory_context >> strip_tac >> gvs[] >>
@@ -128,14 +128,14 @@ Theorem lower_vyper_runtime_unit_memory_ok_mods:
     (!fuel. mem_safe_blocks fuel unit.cu_context fn
        (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl;
                    vs_inst_idx := 0 |>)) /\
-    (!fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
+    (!fuel. ptr_safe_blocks F D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
        (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl;
                    vs_inst_idx := 0 |>))
     ==> raw_unit_memory_ok unit.cu_context vs /\
         EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
         fixed_region_reserved 0 unit.cu_context /\
-        ptr_discipline 0 unit.cu_context vs /\
-        taint_within D unit.cu_context vs
+        ptr_discipline F 0 unit.cu_context vs /\
+        taint_within F D unit.cu_context vs
 Proof
   rpt gen_tac >> strip_tac >>
   drule linked_runtime_memory_context >> strip_tac >> gvs[] >>
@@ -300,13 +300,13 @@ Theorem deploy_selected_memory_from_checked_mods:
   (!fuel. mem_safe_blocks fuel dunit.cu_context func
      (vs with <| vs_prev_bb := NONE; vs_current_bb := "__deploy";
                  vs_inst_idx := 0 |>)) /\
-  (!fuel. ptr_safe_blocks D (imm_len_mods mods) fuel dunit.cu_context func [] FEMPTY
+  (!fuel. ptr_safe_blocks F D (imm_len_mods mods) fuel dunit.cu_context func [] FEMPTY
      entry_taint
      (vs with <| vs_prev_bb := NONE; vs_current_bb := "__deploy";
                  vs_inst_idx := 0 |>)) ==>
   raw_unit_memory_ok dunit.cu_context vs /\
-  ptr_discipline (imm_len_mods mods) dunit.cu_context vs /\
-  taint_within D dunit.cu_context vs /\
+  ptr_discipline F (imm_len_mods mods) dunit.cu_context vs /\
+  taint_within F D dunit.cu_context vs /\
   mem_inv dload_offset_ok dunit.cu_context vs /\
   mem_inv dload_headroom_ok dunit.cu_context vs
 Proof
@@ -336,13 +336,13 @@ Theorem deploy_selected_memory_mods:
   (!fuel. mem_safe_blocks fuel dunit.cu_context func
      (vs with <| vs_prev_bb := NONE; vs_current_bb := "__deploy";
                  vs_inst_idx := 0 |>)) /\
-  (!fuel. ptr_safe_blocks D (imm_len_mods mods) fuel dunit.cu_context func [] FEMPTY
+  (!fuel. ptr_safe_blocks F D (imm_len_mods mods) fuel dunit.cu_context func [] FEMPTY
      entry_taint
      (vs with <| vs_prev_bb := NONE; vs_current_bb := "__deploy";
                  vs_inst_idx := 0 |>)) ==>
   raw_unit_memory_ok dunit.cu_context vs /\
-  ptr_discipline (imm_len_mods mods) dunit.cu_context vs /\
-  taint_within D dunit.cu_context vs /\
+  ptr_discipline F (imm_len_mods mods) dunit.cu_context vs /\
+  taint_within F D dunit.cu_context vs /\
   mem_inv dload_offset_ok dunit.cu_context vs /\
   mem_inv dload_headroom_ok dunit.cu_context vs
 Proof

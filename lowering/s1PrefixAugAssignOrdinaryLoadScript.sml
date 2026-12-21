@@ -145,7 +145,7 @@ Resume augassign_ordinary_load_rhs_prefix[load_and_rhs]:
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     metis_tac[body_inv_no_phi] >>
   `!fn inst q. frag_reachable ctx func u fn inst q ==> dalloca_fmp_headroom inst q` by
-    (qpat_assum `gas_origin_ptr_path _ (v,Gtarget,tnt) [] (OK u,Gload,tnload)` (fn path =>
+    (qpat_assum `gas_origin_ptr_path F _ (v,Gtarget,tnt) [] (OK u,Gload,tnload)` (fn path =>
        qpat_assum `!bb. MEM bb func.fn_blocks ==> phi_prefix_length _ = _` (fn no_phi =>
          qpat_assum `!fn i z. frag_reachable ctx func v fn i z ==> _`
            (ACCEPT_TAC o MATCH_MP gas_origin_ptr_path_dalloca_fmp_headroom o
@@ -163,7 +163,7 @@ Resume augassign_ordinary_load_rhs_prefix[load_and_rhs]:
   `ghost_sites_placed ctx Gload u` by
     (`contract_inv [(NONE,tops)] [] ctx cenv cx` by
        (drule_then ACCEPT_TAC bodySimTheory.body_inv_contract) >>
-     qpat_assum `gas_origin_ptr_path _ (v,Gtarget,tnt) [] (OK u,Gload,tnload)`
+     qpat_assum `gas_origin_ptr_path _ _ (v,Gtarget,tnt) [] (OK u,Gload,tnload)`
        (fn path =>
           let val rule = REWRITE_RULE [GSYM AND_IMP_INTRO]
                 bodyGhostSiteFragmentTheory.ghost_sites_placed_compiled_fragment
@@ -192,7 +192,7 @@ QED
 Resume augassign_ordinary_load_rhs_prefix[finish_rhs]:
   `body_expr_full_ok cx e /\ body_expr_prefix_ok cx e` by
     (conj_tac >> first_assum irule >> rpt (first_assum (irule_at Any))) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx aty e st` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx aty e st` by
     metis_tac[body_expr_full_ok_simulations] >>
   `expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx aty e st` by
     (qpat_x_assum `body_expr_prefix_ok _ _`
@@ -201,7 +201,7 @@ Resume augassign_ordinary_load_rhs_prefix[finish_rhs]:
   `cenv.ce_modules = [(NONE,tops)]` by
     (drule bodySimTheory.body_inv_contract >>
      disch_then (ACCEPT_TAC o MATCH_MP bodyInvCodePropsTheory.contract_inv_cenv_modules)) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then drule_all >>
   qpat_assum `cenv.ce_modules = [(NONE,tops)]` (fn pin =>
@@ -225,7 +225,7 @@ Resume augassign_ordinary_load_rhs_prefix[finish_rhs]:
      (conj_tac >- first_assum ACCEPT_TAC) >>
      qexistsl_tac [`\H v ee G tn t. ~t.vs_halted`, `\H res ee gt r. T`,`tops`] >>
      simp[] >> irule gas_outcome_full_post_source >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (irule_at Any) >>
+     qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ _` (irule_at Any) >>
      simp[] >> rpt gen_tac >> Cases_on `res` >> simp[]) >>
   `!gs. read_place cx p (st with gas_obs := gs) = (INL cur,st with gas_obs := gs)` by
     (`read_result cx (PlaceR p) st = (INL cur,st)` by simp[read_result_def] >>

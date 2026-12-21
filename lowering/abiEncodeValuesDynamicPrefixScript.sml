@@ -60,7 +60,7 @@ Theorem abi_encode_values_dynamic_prefix_input:
         FLOOKUP t.vs_allocas id = SOME (p,sz) ==> i < p \/ p+sz <= i) ==>
       (i IN tn'.t_mem <=> i IN tn.t_mem)) /\
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn')
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn')
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qpat_assum `abi_encode_values_prefix_at _ _ _ _ _ _ _ _ _ _ _ _`
@@ -163,7 +163,7 @@ Theorem abi_encode_values_dynamic_prefix:
         FLOOKUP t.vs_allocas id = SOME (p,sz) ==> i < p \/ p+sz <= i) ==>
       (i IN tn'.t_mem <=> i IN tn.t_mem)) /\
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn')
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn')
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule_all abi_encode_values_plan_window_input >>

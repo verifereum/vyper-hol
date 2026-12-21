@@ -258,7 +258,7 @@ Theorem append_storage_guard_conditional_uniform:
   fn_has_code st0 st3 func /\ s.vs_current_bb = st0.cs_current_bb /\
   s.vs_inst_idx = LENGTH st0.cs_current_insts ==>
   ?t Gf tf.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH st3.cs_current_insts),Gf,tf)) /\
     run_inst_seq (emitted_insts st0 st3) s = OK t /\
     state_frame t = state_frame s /\
@@ -277,10 +277,10 @@ Proof
   disch_then (qspecl_then [`func`,`PG`,`G`,`ARB`] strip_assume_tac) >>
   rename1 `run_inst_seq (emitted_insts st0 st3) s = OK t` >>
   rename1 `op_taint tf lop = {}` >>
-  rename1 `!k. inst_seq_ptr ARB 0 (ctx with ctx_functions := []) func PG G tn
+  rename1 `!k. inst_seq_ptr F ARB 0 (ctx with ctx_functions := []) func PG G tn
     (emitted_insts st0 st3) (s with vs_inst_idx := k) Gf tf` >>
   drule_all append_guard_conditional_code >> strip_tac >>
-  `!D. inst_seq_ptr D 0 ctx func PG G tn (emitted_insts st0 st3) s Gf tf`
+  `!D. inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts st0 st3) s Gf tf`
     by suspend "pointer" >>
   `?bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
     isPREFIX (emitted_insts st0 st3) (DROP s.vs_inst_idx bb.bb_instructions)`
@@ -326,7 +326,7 @@ Theorem append_storage_guard_abort_conditional_uniform:
   fn_has_code st0 st3 func /\ s.vs_current_bb = st0.cs_current_bb /\
   s.vs_inst_idx = LENGTH st0.cs_current_insts ==>
   ?t j Gf tf.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (Abort Revert_abort (t with vs_inst_idx := j),Gf,tf)) /\
     run_inst_seq (emitted_insts st0 st3) s = Abort Revert_abort t /\
     op_taint tf lop = {} /\
@@ -343,10 +343,10 @@ Proof
   disch_then (qspecl_then [`func`,`PG`,`G`,`ARB`] strip_assume_tac) >>
   rename1 `run_inst_seq (emitted_insts st0 st3) s = Abort Revert_abort t` >>
   rename1 `op_taint tf lop = {}` >>
-  rename1 `!k. inst_seq_ptr ARB 0 (ctx with ctx_functions := []) func PG G tn
+  rename1 `!k. inst_seq_ptr F ARB 0 (ctx with ctx_functions := []) func PG G tn
     (emitted_insts st0 st3) (s with vs_inst_idx := k) Gf tf` >>
   drule_all append_guard_conditional_code >> strip_tac >>
-  `!D. inst_seq_ptr D 0 ctx func PG G tn (emitted_insts st0 st3) s Gf tf`
+  `!D. inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts st0 st3) s Gf tf`
     by suspend "pointer" >>
   `?bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
     isPREFIX (emitted_insts st0 st3) (DROP s.vs_inst_idx bb.bb_instructions)`
@@ -359,7 +359,7 @@ Proof
     unitTransformDefs$dalloca_no_wrap i u` by
     (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
      `MEM i (emitted_insts st0 st3)` by simp[] >> fs[EVERY_MEM]) >>
-  drule_all run_inst_seq_abort_origin_ptr_uniform >> strip_tac >>
+  drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_abort_origin_ptr_uniform) >> strip_tac >>
   qexistsl_tac [`t`,`j`,`Gf`,`tf`] >> reverse conj_tac
   >- (asm_rewrite_tac[] >> rpt strip_tac >> metis_tac[]) >>
   rpt gen_tac >> first_x_assum irule >>

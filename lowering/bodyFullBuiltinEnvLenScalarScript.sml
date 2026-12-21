@@ -33,14 +33,14 @@ Theorem len_full_load_finish:
       alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
-      gas_origin_ptr_edge (DF H,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK z,G2,tn2) /\
+      gas_origin_ptr_edge F (DF H,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK z,G2,tn2) /\
       (!x. not_fresh_at sm x ==>
         FLOOKUP G2 x = FLOOKUP G x /\ op_taint tn2 (Var x) = op_taint tn (Var x)) /\
       tn2.t_mem = tn.t_mem /\ tn2.t_stor = tn.t_stor /\
       tn2.t_trans = tn.t_trans /\ tn2.t_imm = tn.t_imm /\
       op_taint tn2 op = {} /\ op_prov G2 op = NONE) ==>
     !H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK z,G2,tn2) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK z,G2,tn2) /\
       expr_post H ctx func cenv cx (Builtin (BaseT (UintT 256)) Len [e])
         es sa sb s0 ee (IntV (&n)) op z /\
       expr_store_bound cx (BaseT (UintT 256)) (IntV (&n)) op z /\
@@ -57,7 +57,7 @@ Proof
      first_x_assum (qspec_then `sm.cs_next_var` mp_tac) >> simp[]) >>
   conj_tac
   >- (`~z.vs_halted` by gvs[venomStateTheory.update_var_def] >>
-      qpat_x_assum `gas_origin_ptr_edge _ _ _ _` mp_tac >>
+      qpat_x_assum `gas_origin_ptr_edge F _ _ _ _` mp_tac >>
       qpat_x_assum `~z.vs_halted` mp_tac >>
       POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
       metis_tac[gas_origin_ptr_path_rules, APPEND_NIL]) >>
@@ -134,7 +134,7 @@ Theorem len_full_suffix_scalar:
     ?n z G2 tn2.
       result_array_length cx tv ee = (INL n,ee) /\
       !H. valid_horizon cx st0 H ee.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+        gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
           (t,G,tn) [] (OK z,G2,tn2) /\
         expr_post H ctx func cenv cx (Builtin (BaseT (UintT 256)) Len [e])
           es sa sb s0 ee (IntV (&n)) op z /\

@@ -58,7 +58,7 @@ Theorem map_key_inst_seq:
     op_taint tn (Var x) = {} /\
     (!i. b <= i /\ i < b+32+n ==> i NOTIN tn.t_mem) /\
     mem_word_at b s.vs_memory = n2w n /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-    ?G' tn'. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
+    ?G' tn'. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
       op_taint tn' op = {} /\ op_prov G' op = NONE /\
       tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
       tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
@@ -92,7 +92,7 @@ Theorem map_key_counted:
     ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) /\
     run_inst_seq (emitted_insts sa sb) s = OK t ==>
-    ?G' tn'. gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+    ?G' tn'. gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
         (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb))) /\
       op_taint tn' op = {} /\ op_prov G' op = NONE /\
       tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\

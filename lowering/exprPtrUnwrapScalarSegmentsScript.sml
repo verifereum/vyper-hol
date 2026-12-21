@@ -10,7 +10,7 @@ Theorem copy_assign_segment:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf t.
     run_inst_seq [mk_inst id ASSIGN [arg] [tmp]] s = OK t /\
-    inst_seq_ptr D lo ctx fn PG G tn [mk_inst id ASSIGN [arg] [tmp]] s Gf tnf /\
+    inst_seq_ptr F D lo ctx fn PG G tn [mk_inst id ASSIGN [arg] [tmp]] s Gf tnf /\
     t = update_var tmp x s /\ op_taint tnf (Var tmp) = {} /\
     tnf.t_mem = tn.t_mem /\ tnf.t_stor = tn.t_stor /\
     tnf.t_trans = tn.t_trans /\ tnf.t_imm = tn.t_imm /\

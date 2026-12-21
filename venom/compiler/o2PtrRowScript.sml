@@ -50,23 +50,23 @@ Definition o2_ptr_ok_def:
 End
 
 Definition src_inv_of_def:
-  src_inv_of Q D C vs <=>
+  src_inv_of retaint Q D C vs <=>
     reserved_intervals_wf C.ctx_global_reserved /\ mem_inv raw_mem_ok C vs /\
     EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-    (?lo. fixed_region_reserved lo C /\ ptr_discipline_of Q lo C vs) /\
-    taint_within D C vs /\ fmp_free_ctx C /\
+    (?lo. fixed_region_reserved lo C /\ ptr_discipline_of retaint Q lo C vs) /\
+    taint_within retaint D C vs /\ fmp_free_ctx C /\
     mem_inv dload_offset_ok C vs /\ mem_inv dload_headroom_ok C vs
 End
 
 Theorem o1_src_inv_of_fn_ptr_ok:
-  o1_src_inv D C vs <=> src_inv_of fn_ptr_ok D C vs
+  o1_src_inv D C vs <=> src_inv_of F fn_ptr_ok D C vs
 Proof
   simp[o1_src_inv_def, src_inv_of_def, ptr_discipline_of_fn_ptr_ok]
 QED
 
 Theorem ptr_discipline_of_run_ok:
-  ptr_discipline_of Q lo ctx vs <=>
-    ptr_run_ok lo ctx vs /\
+  ptr_discipline_of retaint Q lo ctx vs <=>
+    ptr_run_ok retaint lo ctx vs /\
     ?P. EVERY (\fn. Q P fn /\ Q P (reachable_fn fn)) ctx.ctx_functions
 Proof
   simp[ptr_discipline_of_def, ptr_run_ok_def] >> metis_tac[]

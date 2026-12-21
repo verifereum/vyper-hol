@@ -11,7 +11,7 @@ Theorem bytes_encoder_suffix_ghosts:
   (ctx_has_dalloca ctx ==> allocas_below_fmp a) /\ allocas_from lo a /\
   run_inst_seq (DROP 7 (bytestring_encoder_insts id N dst src)) a = OK b ==>
   ?H tm.
-    (!D k. inst_seq_ptr D lo ctx func PG G tn
+    (!D k. inst_seq_ptr F D lo ctx func PG G tn
       (DROP 7 (bytestring_encoder_insts id N dst src))
       (a with vs_inst_idx := k) H tm) /\
     op_taint tm (Var (EL 8 N)) = {} /\

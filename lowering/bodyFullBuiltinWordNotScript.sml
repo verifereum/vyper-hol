@@ -60,7 +60,7 @@ Theorem word_not_typed_suffix[local]:
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       stmt_state_rel H ctx func cenv cx es t) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,G',tn')) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       ghost_inv_at (DF H) lo d cenv cx es G' tn' t) /\
@@ -191,7 +191,7 @@ Proof
     `step_taint inst s u tn`] >> simp[] >>
   conj_tac
   >- (rpt strip_tac >>
-      `gas_origin_ptr_edge (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+      `gas_origin_ptr_edge F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
         (OK z, step_prov PG G inst u, step_taint inst s u tn)` by
        (`k <> GAS` by
           (qpat_x_assum `k = ISZERO \/ _` strip_assume_tac >> simp[]) >>
@@ -261,11 +261,11 @@ Theorem word_not_sim_full:
        (~is_word_type (expr_type e) ==>
         !tvt. evaluate_type (get_tenv cx) (lowered_value_type cenv e) =
                 SOME tvt ==> type_memory_size tvt = 0) /\
-       expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+       expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
          cenv cx ty e es /\
        (!sa. ?t op sb. compile_expr cenv ty e sa = (StackValue t op,sb)) /\
        (!s tv s'. eval_expr cx e s = (INL tv,s') ==> ?v. tv = Value v) ==>
-       expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+       expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
          cenv cx ty e es) /\
     bt = Not /\
     (builtin_args_length_ok bt (LENGTH args) ==> body_exprs_full_ok_mods mods exps cx args) /\
@@ -274,9 +274,9 @@ Theorem word_not_sim_full:
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Builtin a bt args) es ==>
-    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin a bt args) es /\
-    expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin a bt args) es
 Proof
   rpt gen_tac >> strip_tac >> gvs[] >>
@@ -291,7 +291,7 @@ Proof
      qexistsl [`expr_type e`,`[e]`,`Not`,`es`] >> simp[]) >>
   `body_expr_full_ok_mods mods exps cx e` by
     fs[builtin_args_length_ok_def, bodyFullPredsModsTheory.body_exprs_full_ok_mods_def] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e es` by
     (qpat_x_assum `body_expr_full_ok_mods _ _ _ _` mp_tac >>
      simp[Once bodyFullPredsModsTheory.body_expr_full_ok_mods_def,
@@ -346,7 +346,7 @@ Resume word_not_sim_full[forced]:
     (irule unop_operand_admissible >> qexistsl [`expr_type e`,`Not`] >>
      simp[builtin_args_length_ok_def, vyperInterpreterTheory.precompile_builtin_def,
           vyperContextTheory.is_self_codesize_def]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e es`
+  qpat_x_assum `expr_sim_full F _ _ _ _ e es`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`s1`,`shadow_sa`,`shadow_s1`,
     `x`,`s0`,`G0`,`tn0`] mp_tac) >>
@@ -355,7 +355,7 @@ Resume word_not_sim_full[forced]:
 QED
 
 Resume word_not_sim_full[bind]:
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   rewrite_tac[Q.INST [`bi` |-> `Not`] eval_expr_unop_action |> SIMP_RULE (srw_ss()) []] >>
   irule gas_outcome_full_mods_bind_all >> BETA_TAC >> rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]

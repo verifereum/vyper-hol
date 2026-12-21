@@ -8,7 +8,7 @@ Ancestors
    and enter that call before the lowering inserts any ABI arguments. *)
 Theorem focus_fmp_cut_source_call_entry:
   o1_ctx_shape C /\ o1_fn_row 3 fn /\ root.vs_vars = FEMPTY /\
-  ~root.vs_halted /\ frame_reachable root C stk PG G tn fn ivk s /\
+  ~root.vs_halted /\ frame_reachable F root C stk PG G tn fn ivk s /\
   active_inst fn ivk s /\ ivk.inst_opcode = INVOKE ==>
   ?nm ops callee args cs i.
     decode_invoke ivk = SOME (nm,ops) /\

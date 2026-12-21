@@ -52,7 +52,7 @@ Theorem compile_imm_copy_to_memory_checked:
   ?t Gf tf.
     copy_runtime_frame sa s sb t /\
     t.vs_memory = (immutable_transfers F ctor a b n off s).vs_memory /\
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) Gf tf) /\
     tf.t_mem = immutable_copy_taints ctor a b n off tn.t_mem /\
     tf.t_stor = tn.t_stor /\ tf.t_trans = tn.t_trans /\
@@ -165,7 +165,7 @@ Theorem compile_imm_copy_to_memory_path_ptr:
   ?t Gf tf.
     copy_runtime_frame sa s sb t /\
     t.vs_memory = (immutable_transfers F ctor a b n off s).vs_memory /\
-    gas_path_ptr D 0 ctx fn PG G tn s 0 Gf tf
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 Gf tf
       (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb))) /\
     tf.t_mem = immutable_copy_taints ctor a b n off tn.t_mem /\
     tf.t_stor = tn.t_stor /\ tf.t_trans = tn.t_trans /\
@@ -186,8 +186,8 @@ Proof
   `FILTER (\i. i.inst_opcode = GAS) (emitted_insts sa sb) = []` by
     (drule immutable_copy_opcodes >> simp[EVERY_MEM, FILTER_EQ_NIL] >> strip_tac >>
      gen_tac >> strip_tac >> first_x_assum drule >> strip_tac >> gvs[]) >>
-  `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tf` by
-    (qpat_x_assum `!k. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+  `inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tf` by
+    (qpat_x_assum `!k. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
       (qspec_then `s.vs_inst_idx` mp_tac) >> simp[]) >>
   `run_inst_seq (emitted_insts sa sb) s = OK t` by
     gvs[copy_runtime_frame_def] >>

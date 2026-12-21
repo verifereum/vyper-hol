@@ -5,9 +5,9 @@ Ancestors
 
 Theorem scfg_context_trace_frame_rows_upto:
   scfg_context_trace C C' /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  ptr_discipline_upto lo n C vs /\
+  ptr_discipline_upto F lo n C vs /\
   (ctx_has_dalloca C' ==> ctx_has_dalloca C) /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C' stk PG G tn g j t /\ gas_cut n vs t ==>
   (access_ok lo G g j t /\ taint_ok g tn j t \/ decode_stop G tn g t) /\
   allocas_from lo t /\

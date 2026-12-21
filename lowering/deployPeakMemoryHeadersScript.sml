@@ -113,15 +113,15 @@ val lower_vyper_deploy_unit_memory_ptr_dynamic_companion_quote : term = “
           w2n s.vs_fmp + venomLayout$ceil32 (w2n sz) < dimword (:256))) /\
     lookup_function "__deploy" dunit.cu_context.ctx_functions = SOME fn /\
     fn_entry_label fn = SOME lbl /\
-    (!fuel. ptr_safe_blocks D (imm_len tops) fuel dunit.cu_context fn []
+    (!fuel. ptr_safe_blocks F D (imm_len tops) fuel dunit.cu_context fn []
        FEMPTY entry_taint
        (vs0 with <| vs_prev_bb := NONE; vs_current_bb := lbl;
                     vs_inst_idx := 0 |>)) ==>
     raw_unit_memory_ok dunit.cu_context vs0 /\
     EVERY (\fn. fn.fn_eom = NONE) dunit.cu_context.ctx_functions /\
     fixed_region_reserved (imm_len tops) dunit.cu_context /\
-    ptr_discipline (imm_len tops) dunit.cu_context vs0 /\
-    taint_within D dunit.cu_context vs0
+    ptr_discipline F (imm_len tops) dunit.cu_context vs0 /\
+    taint_within F D dunit.cu_context vs0
 ”;
 
 (*

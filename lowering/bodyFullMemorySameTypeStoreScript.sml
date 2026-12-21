@@ -33,7 +33,7 @@ Theorem body_full_memory_same_type_store_path:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     val_in_memory tv v (w2n dw) t.vs_memory /\
     (!mem. mem_agree_outside tf.t_mem t.vs_memory mem ==>
@@ -96,7 +96,8 @@ Resume body_full_memory_same_type_store_path[bytestring]:
   `len+31 < dimword (:256) /\ val_store_size tv v < dimword (:256)` by decide_tac >>
   `val_store_size tv v = 32 + 32 * ((len+31) DIV 32)` by simp[GSYM word_size_def] >>
   drule_all compile_store_bytestring_origin_ptr_path >>
-  disch_then (qspecl_then [`explicit`,`PG`] strip_assume_tac) >>
+  disch_then (strip_assume_tac o
+    Q.INST [`explicit` |-> `explicit`, `PG` |-> `PG`, `retaint` |-> `retaint`] o SPEC_ALL) >>
   suspend "finish"
 QED
 

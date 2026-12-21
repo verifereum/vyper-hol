@@ -265,7 +265,7 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qhdtm_x_assum `inl_site_boundary_projected`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
-  `frame_reachable vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
+  `frame_reachable F vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
   `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
   Cases_on `fs` >- fs[inl_site_frame_position_def, INJ_I] >>
   fs[inl_site_frame_position_def, INJ_DEF, stringTheory.STRCAT_11] >>
@@ -302,7 +302,7 @@ Proof
   qhdtm_assum `inl_site_boundary_projected`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
   `f.if_state = s` by fs[inl_frame_projection_def] >>
-  `frame_reachable vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
+  `frame_reachable F vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
   `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
   `wf_function f.if_fn /\ active_inst f.if_fn i f.if_state` by
     (drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
@@ -587,13 +587,13 @@ QED
 Theorem inl_boundary_stopped_segment:
   !pre q qe. joint_segment C q pre qe /\
     (case q of JointConfig stk PG G tn fn i s oms om hs h =>
-      frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
+      frame_reachable_while F (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
         vs C stk PG G tn fn i s) /\
     (!k. k < LENGTH pre ==>
       case EL k (q::MAP SND pre) of JointConfig stk PG G tn fn i s oms om hs h =>
         ~cut_safe_decode_stop G tn fn s) ==>
     case qe of JointConfig stk PG G tn fn i s oms om hs h =>
-      frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
+      frame_reachable_while F (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
         vs C stk PG G tn fn i s
 Proof
   Induct >- simp[joint_segment_def] >>
@@ -614,7 +614,7 @@ QED
 Theorem inl_boundary_stopped_initial:
   joint_initial vs C start ==>
   case start of JointConfig stk PG G tn fn i s oms om hs h =>
-    frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
       vs C stk PG G tn fn i s
 Proof
   PURE_ONCE_REWRITE_TAC [joint_initial_cases] >> rpt strip_tac >>
@@ -628,7 +628,7 @@ Theorem inl_first_cut_source_access:
     case EL k (start::MAP SND pre) of JointConfig ks KP K kt kfn ki st kos ko khs kh =>
       ~cut_safe_decode_stop K kt kfn st) /\
   (!ks KP K kt kfn ki st.
-    frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
+    frame_reachable_while F (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
       vs C ks KP K kt kfn ki st ==>
     ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
   inliner_uncut_rfp_checked lo C vs /\ ~cut_safe_decode_stop G tn fn s ==>
@@ -692,7 +692,7 @@ Theorem inl_first_cut_ordinary_access:
     case EL k (start::MAP SND pre) of JointConfig ks KP K kt kfn ki st kos ko khs kh =>
       ~cut_safe_decode_stop K kt kfn st) /\
   (!ks KP K kt kfn ki st.
-    frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
+    frame_reachable_while F (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
       vs C ks KP K kt kfn ki st ==>
     ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
   inliner_uncut_rfp_checked lo C vs /\
@@ -738,7 +738,7 @@ Triviality inl_first_cut_memory_effect:
   (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
   (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
   occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-  taint_within D C vs /\ active_inst fn i s /\ opaque_use_ok fn /\
+  taint_within F D C vs /\ active_inst fn i s /\ opaque_use_ok fn /\
   inst_wf i /\ step_inst_base i s = OK post /\
   access_ok lo f.if_prov (fn with fn_blocks := []) i f.if_state /\
   taint_ok fn (tn with t_var := f.if_tvar) i f.if_state /\
@@ -804,9 +804,9 @@ Proof
   `MEM i.inst_opcode [SHA3;LOG;CREATE;CREATE2;CALL;STATICCALL;DELEGATECALL]` by
     fs[MEM] >>
   `inl_effect_request_scope D (tn with t_var := f.if_tvar) s (OK post)` by
-    (`frame_reachable vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
+    (`frame_reachable F vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
      `i.inst_opcode <> INVOKE` by fs[MEM] >>
-     qpat_x_assum `taint_within D C vs` (mp_tac o CONJUNCT1 o REWRITE_RULE [taint_within_def]) >>
+     qpat_x_assum `taint_within F D C vs` (mp_tac o CONJUNCT1 o REWRITE_RULE [taint_within_def]) >>
      disch_then (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,`0`,`post`] mp_tac) >>
      simp[inl_effect_request_scope_def, step_inst_non_invoke]) >>
   irule inl_fit_observed_request_effect_operands >> simp[] >>
@@ -867,7 +867,7 @@ Proof
   `occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G` by
     fs[occurrence_annotation_ok_def] >>
   drule_all inl_boundary_occurrence_env >> strip_tac >>
-  `frame_reachable vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
+  `frame_reachable F vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
   Cases_on `MEM i.inst_opcode [ADD;SUB]`
   >- (`!a b. i.inst_operands = [a;b] ==>
         op_prov f.if_prov b = NONE \/ i.inst_opcode = ADD /\ op_prov f.if_prov a = NONE` by
@@ -927,7 +927,7 @@ Theorem inl_first_cut_replay_mapped_value:
   inliner_site_fresh C ist /\ fmp_free_ctx C /\ vs.vs_vars = FEMPTY /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-  taint_within D C vs /\
+  taint_within F D C vs /\
   (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
   access_ok lo G fn i s /\ taint_ok fn tn i s /\
   access_ok lo f.if_prov (fn with fn_blocks := []) i f.if_state /\
@@ -948,7 +948,7 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H` by
     fs[inl_site_boundary_projected_def] >>
-  `frame_reachable vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
+  `frame_reachable F vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
   `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
   drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
   `i.inst_opcode <> SETFMP` by fs[MEM] >>
@@ -976,10 +976,10 @@ Proof
 QED
 
 Triviality inl_first_cut_saved_call_taint:
-  frame_reachable_while (\K tt fn i s. ~cut_safe_decode_stop K tt fn s)
+  frame_reachable_while F (\K tt fn i s. ~cut_safe_decode_stop K tt fn s)
      vs C (cf::stk) PG G tn fn i s /\
   (!ks KP K kt kfn ki st.
-    frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
+    frame_reachable_while F (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
       vs C ks KP K kt kfn ki st ==>
     ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) ==>
   ?ta. taint_ok cf.cf_fn ta cf.cf_inst cf.cf_state /\ ta.t_var = cf.cf_tvar
@@ -997,10 +997,10 @@ Triviality inl_first_cut_cloned_param_effect:
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\
   LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
-  frame_reachable_while (\K tt fn i s. ~cut_safe_decode_stop K tt fn s)
+  frame_reachable_while F (\K tt fn i s. ~cut_safe_decode_stop K tt fn s)
      vs C stk PG G tn fn i s /\
   (!ks KP K kt kfn ki st.
-    frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
+    frame_reachable_while F (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
       vs C ks KP K kt kfn ki st ==>
     ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
   (!cf stk' ofr U' v.
@@ -1126,10 +1126,10 @@ Theorem inl_first_cut_replay_param:
   inliner_site_fresh C ist /\ fmp_free_ctx C /\ vs.vs_vars = FEMPTY /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
-  frame_reachable_while (\K tt fn i s. ~cut_safe_decode_stop K tt fn s)
+  frame_reachable_while F (\K tt fn i s. ~cut_safe_decode_stop K tt fn s)
      vs C stk PG G tn fn i s /\
   (!ks KP K kt kfn ki st.
-    frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
+    frame_reachable_while F (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
       vs C ks KP K kt kfn ki st ==>
     ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
   (!cf stk' ofr U' v.
@@ -1152,7 +1152,7 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qhdtm_assum `inl_site_boundary_projected`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
-  `frame_reachable vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
+  `frame_reachable F vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
   `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
   drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
   `i.inst_opcode <> SETFMP` by fs[is_param_opcode_iff, MEM] >>
@@ -1243,7 +1243,7 @@ Proof
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
   `f.if_state = s` by fs[inl_frame_projection_def] >>
   `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
-  `frame_reachable vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
+  `frame_reachable F vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
   drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
   `i.inst_opcode <> SETFMP` by simp[] >>
   drule_all inl_fit_ordinary_source_syntax >> strip_tac >>
@@ -1393,7 +1393,7 @@ Proof
   qhdtm_assum `inl_site_boundary_projected`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
   `f.if_state = s` by fs[inl_frame_projection_def] >>
-  `frame_reachable vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
+  `frame_reachable F vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
   `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
   drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
   drule_all inliner_raw_prefix_shape >> strip_tac >>
@@ -1856,7 +1856,7 @@ Proof
      `cf.cf_inst.inst_opcode = INVOKE` by
        (qpat_assum `occ_frame_reachable _ _ (cf::stk) _ _ _ _ _ _ _ _ _ _ _ _`
           (assume_tac o MATCH_MP occ_frame_reachable_projection) >>
-        qpat_assum `frame_reachable _ _ (cf::stk) _ _ _ _ _ _`
+        qpat_assum `frame_reachable F _ _ (cf::stk) _ _ _ _ _ _`
           (mp_then Any (drule_all_then mp_tac) frame_reachable_prefix_stack) >>
         simp[matched_prefix_stack_def] >> rpt strip_tac >> first_assum ACCEPT_TAC) >>
      `ALL_DISTINCT cf.cf_inst.inst_outputs` by

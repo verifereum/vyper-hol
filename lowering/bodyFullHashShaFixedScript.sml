@@ -19,16 +19,16 @@ Theorem sha_allocated_sequence_restore_ctx:
   EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
     ~is_alloca_op i.inst_opcode /\ i.inst_opcode <> SETFMP /\
     i.inst_opcode <> DALLOCA) code /\
-  inst_seq_ptr D lo (ctx with ctx_functions := []) fn PG G tn
+  inst_seq_ptr F D lo (ctx with ctx_functions := []) fn PG G tn
     (emitted_insts sa sb) s Gf tf ==>
-  inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tf
+  inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tf
 Proof
   strip_tac >>
   `emitted_insts sa sn = [mk_inst sa.cs_next_id ALLOCA [Lit 32w]
     [STRING #"%" (toString sa.cs_next_var)]]` by
     (drule emitted_allocation_singleton >> simp[]) >>
   fs[run_inst_seq_def, AllCaseEqs()] >>
-  qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
   simp[inst_seq_ptr_def] >> strip_tac >> conj_tac
   >- (irule ptr_inst_ok_restore_ctx >> simp[mk_inst_def]) >>
   irule inst_seq_ptr_restore_ctx >>
@@ -53,7 +53,7 @@ Theorem sha_fixed_prepare_frame_at:
   isPREFIX (emitted_insts sa sm) (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?t p w G2 tn2.
   run_inst_seq (emitted_insts sa sm) s = OK t /\
-  inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sm) s G2 tn2 /\
+  inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sm) s G2 tn2 /\
   stmt_state_rel H ctx fn cenv cx es t /\
   ghost_inv_at D lo d cenv cx es G2 tn2 t /\
   ghost_kept_at lo cenv es sa G tn s G2 tn2 /\ ib.buf_operand = Var p /\
@@ -98,7 +98,7 @@ Proof
   `emitted_insts sa sl =
     [mk_inst sa.cs_next_id ALLOCA [Lit 32w] [p]]` by
     (drule emitted_allocation_singleton >> simp[]) >>
-  `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sm) s G2 tn2` by
+  `inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sm) s G2 tn2` by
     (irule sha_allocated_sequence_restore_ctx >>
      conj_tac >- first_assum ACCEPT_TAC >>
      conj_tac
@@ -108,7 +108,7 @@ Proof
            (asm_rewrite_tac[] >>
             simp_tac (srw_ss()) [mk_inst_def, is_terminator_def, is_alloca_op_def])]) >>
      gvs[]) >>
-  `inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sm) s G2 tn2` by
+  `inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sm) s G2 tn2` by
     (irule (Q.SPECL [`emitted_insts sa sm`, `D`, `D`, `lo`,
       `ctx`, `fn`, `PG`, `G`, `tn`, `s`, `G2`, `tn2`] inst_seq_ptr_zero_to_lo) >>
      fs[ghost_inv_at_def] >> metis_tac[]) >>

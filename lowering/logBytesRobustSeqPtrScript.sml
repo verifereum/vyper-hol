@@ -24,7 +24,7 @@ Theorem compile_store_bytestring_robust_seq_ptr:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf sf.
     run_inst_seq (emitted_insts sa sb) s = OK sf /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
     sf.vs_memory = (mcopy (w2n b) (w2n a) n s).vs_memory /\
     (!i. ~(w2n b <= i /\ i < w2n b+n) ==>
       mem_bytes_at i 1 sf.vs_memory = mem_bytes_at i 1 s.vs_memory) /\

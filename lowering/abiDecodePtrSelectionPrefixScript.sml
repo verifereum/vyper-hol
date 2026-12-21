@@ -22,7 +22,7 @@ Theorem abi_decode_selection_prefix_ptr:
   p = w2n (z + n2w off) /\ p+32 <= h /\ w2n b+h < dimword(:256) ==>
   ?t H tm. run_inst_seq (emitted_insts sa c3) s =
       OK (t with vs_inst_idx := s.vs_inst_idx) /\
-    inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa c3) s H tm /\
+    inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa c3) s H tm /\
     t.vs_inst_idx = LENGTH c3.cs_current_insts /\
     eval_operand pos t = SOME z /\
     eval_operand offset t = SOME (mload (w2n b+p) s) /\
@@ -67,7 +67,7 @@ Proof
     (rpt strip_tac >> gvs[op_prov_def, op_taint_def]) >>
   drule_all abi_decode_scalar_compile_replay_ptr >>
   disch_then (qspecl_then [`PG`, `D`] strip_assume_tac) >>
-  qmatch_asmsub_abbrev_tac `inst_seq_ptr D 0 ctx func PG G tn
+  qmatch_asmsub_abbrev_tac `inst_seq_ptr F D 0 ctx func PG G tn
     (emitted_insts sa c1) s H1 tm1` >>
   suspend "load"
 QED
@@ -88,7 +88,7 @@ Resume abi_decode_selection_prefix_ptr[load]:
   `ctx_has_dalloca ctx ==> allocas_below_fmp s1` by simp[] >>
   drule_all abi_decode_ptr_relative_load >>
   disch_then (qspecl_then [`PG`, `D`] strip_assume_tac) >>
-  qmatch_asmsub_abbrev_tac `inst_seq_ptr D 0 ctx func PG H1 tm1
+  qmatch_asmsub_abbrev_tac `inst_seq_ptr F D 0 ctx func PG H1 tm1
     (emitted_insts c1 c3) s1 H2 tm2` >>
   suspend "compose"
 QED

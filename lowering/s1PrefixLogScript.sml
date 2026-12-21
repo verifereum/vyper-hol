@@ -120,7 +120,7 @@ Proof
     qpat_assum `cenv.ce_modules = [(NONE,tops)]` (fn pin =>
       assume_tac (REWRITE_RULE [pin, GSYM gas_outcome_full_singleton_def] outcome))) >>
   rewrite_tac[log_eval_bind] >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ _`
     (mp_then Any irule gas_prefix_full_bind_no_outcome) >>
   simp[evaluate_storage_trace_frame, evaluate_requests_outcomes_frame,
        extcall_positional_post_def] >>

@@ -89,13 +89,13 @@ Theorem for_nonslot_array_round_prefix_contracts_at:
   ?s G tn Inv Done.
     ~s.vs_halted /\
     (!H. valid_horizon cx st0 H em.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path bool$F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (u,Gu,tu) [] (OK s,G,tn) /\ Inv H vs em G tn s) /\
     (!a rs es z J tz.
       ~z.vs_halted /\
       (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H (a::rs) es J tz z) /\
       gas_admissible (eval_for cx dtv id loop_body NONE (a::rs)) (stmt_res_ok lctx) es ==>
-      gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_outcome_full bool$F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (cx_tops cx) cx st0
         (do v <- read_result cx a;
             push_scope_with_var id dtv v;
@@ -125,7 +125,7 @@ Theorem for_nonslot_array_round_prefix_contracts_at:
       (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H [] es J tz z) /\
       gas_admissible (eval_for cx dtv id loop_body NONE []) (stmt_res_ok lctx) es ==>
       ?t G1 tn1. !H. valid_horizon cx st0 H es.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        gas_origin_ptr_path bool$F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (z,J,tz) [] (OK t,G1,tn1) /\ Done H (es with gas_obs := []) G1 tn1 t) /\
     (!H ee G1 tn1 t. Done H ee G1 tn1 t ==>
       stmt_lands lctx sb (INL ()) t /\ ~t.vs_halted /\ ~block_is_terminated sb /\
@@ -163,9 +163,9 @@ Proof
     simp[gasContextTheory.cx_tops_def, get_module_code_def, alistTheory.ALOOKUP_def] >>
   `shadow_body_inv_mods [(NONE,tops)] [] ctx shadow_ctx` by
     simp[GSYM bodyFullShadowBodyInvTheory.shadow_body_inv_split_def] >>
-  `frame_ret_ok_full_mods [(NONE,tops)] (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty` by
+  `frame_ret_ok_full_mods F [(NONE,tops)] (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty` by
     simp[bodyFullPostsModsTheory.frame_ret_ok_full_mods_singleton] >>
-  `body_for_full_ok_mods [(NONE,tops)] [] cx dtv id loop_body vs` by
+  `body_for_full_ok_mods bool$F [(NONE,tops)] [] cx dtv id loop_body vs` by
     simp[bodyFullPredsModsTheory.body_for_full_ok_mods_singleton] >>
   `declare_local c id fty saL = (bc,saD)` by
     (qhdtm_assum `for_nonslot_layout`
@@ -226,7 +226,7 @@ Resume for_nonslot_array_round_prefix_contracts_at[body_entry]:
     (qpat_x_assum `expr_sim_inv_mods _ bc cx benv eb` mp_tac >>
      simp[bodyFullPostsModsTheory.expr_sim_inv_mods_singleton]) >>
   `frame_ret_ok_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty` by
-    (qpat_x_assum `frame_ret_ok_full_mods _ _ cx RetQ bc ret_ty` mp_tac >>
+    (qpat_x_assum `frame_ret_ok_full_mods F _ _ cx RetQ bc ret_ty` mp_tac >>
      simp[bodyFullPostsModsTheory.frame_ret_ok_full_mods_singleton]) >>
   `supported_stmts tops bindings loop_body` by
     (qpat_assum `supported_stmts (main_module [(NONE,tops)]) bindings loop_body` mp_tac >>
@@ -257,11 +257,11 @@ Resume for_nonslot_array_round_prefix_contracts_at[body_entry]:
      simp[stmt_frag_full_pre_def] >>
      (impl_tac >- first_assum ACCEPT_TAC) >> simp[]) >>
   qpat_assum `bc.ce_modules = [(NONE,tops)]` (fn pin =>
-    qpat_x_assum `?Q R. gas_outcome_full_mods _ _ _ _ _ _ Q R`
+    qpat_x_assum `?Q R. gas_outcome_full_mods bool$F _ _ _ _ _ _ Q R`
       (strip_assume_tac o REWRITE_RULE
         [pin, GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def])) >>
   irule for_body_cleanup_prefix >>
-  qpat_assum `gas_outcome_full _ _ _ _ (eval_stmts _ _) _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full bool$F _ _ _ _ (eval_stmts _ _) _ _ _` (irule_at Any) >>
   simp[]
 QED
 
@@ -281,13 +281,13 @@ Resume for_nonslot_array_round_prefix_contracts_at[assemble]:
   >- (rpt gen_tac >> DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
       qpat_assum `cx_tops cx = tops` (fn main =>
         qpat_assum `c.ce_modules = [(NONE,tops)]` (fn pin =>
-          qpat_assum `!a rs es z J tz. _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _ /\ _`
+          qpat_assum `!a rs es z J tz. _ ==> gas_outcome_full_mods bool$F _ _ _ _ _ _ _ _ /\ _`
             (drule_all_then (ACCEPT_TAC o REWRITE_RULE
                [pin, GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def, GSYM main] o
              CONJUNCT1))))) >>
   rpt gen_tac >> DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   Cases_on `storage_trace_domain cx st0 es.storage_trace`
-  >- (qpat_assum `!a rs es z J tz. _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _ /\ _`
+  >- (qpat_assum `!a rs es z J tz. _ ==> gas_outcome_full_mods bool$F _ _ _ _ _ _ _ _ /\ _`
         (drule_all_then (mp_tac o CONJUNCT2)) >> simp[]) >>
   irule gas_prefix_full_invalid_trace_domain >> simp[] >>
   irule storage_trace_frame_bind_all >>
@@ -381,13 +381,13 @@ Theorem for_nonslot_array_round_prefix_contracts:
   ?s G tn Inv Done.
     ~s.vs_halted /\
     (!H. valid_horizon cx st0 H em.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path bool$F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (u,Gu,tu) [] (OK s,G,tn) /\ Inv H vs em G tn s) /\
     (!a rs es z J tz.
       ~z.vs_halted /\
       (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H (a::rs) es J tz z) /\
       gas_admissible (eval_for cx dtv id loop_body NONE (a::rs)) (stmt_res_ok lctx) es ==>
-      gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_outcome_full bool$F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (cx_tops cx) cx st0
         (do v <- read_result cx a;
             push_scope_with_var id dtv v;
@@ -417,7 +417,7 @@ Theorem for_nonslot_array_round_prefix_contracts:
       (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H [] es J tz z) /\
       gas_admissible (eval_for cx dtv id loop_body NONE []) (stmt_res_ok lctx) es ==>
       ?t G1 tn1. !H. valid_horizon cx st0 H es.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        gas_origin_ptr_path bool$F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (z,J,tz) [] (OK t,G1,tn1) /\ Done H (es with gas_obs := []) G1 tn1 t) /\
     (!H ee G1 tn1 t. Done H ee G1 tn1 t ==>
       stmt_lands lctx sb (INL ()) t /\ ~t.vs_halted /\ ~block_is_terminated sb /\

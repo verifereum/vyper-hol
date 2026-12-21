@@ -26,7 +26,7 @@ Theorem linked_external_frame_ret_ok_full:
       cx.txn.function_name External tops /\
   external_return_type_mods mods exps cx.txn.function_name = ret /\
   (ret = NoneT ==> tx_return_bytes_mods mods exps cx.txn NoneV []) ==>
-  frame_ret_ok_full_mods mods (DF,0,d,ctx,shadow_ctx,PG,func,shadow_func)
+  frame_ret_ok_full_mods F mods (DF,0,d,ctx,shadow_ctx,PG,func,shadow_func)
     cx (\H v ee gt r. ?tv v' us.
       evaluate_type (get_tenv cx) ret = SOME tv /\ safe_cast tv v = SOME v' /\
       unlock_if_nr cx nr (is_view_mut mut) ee = (INL (),us) /\
@@ -49,7 +49,7 @@ Proof
          Cases_on `ret = NoneT` >> simp[NoAsms, type_stmt_def]) >>
       qpat_assum `ret = NoneT` SUBST_ALL_TAC >>
       simp_tac bool_ss [evaluate_type_def, optionTheory.SOME_11] >>
-      qmatch_goalsub_abbrev_tac `stmt_frag_full_mods _ _ _ RetQ _ _ _ _ _` >>
+      qmatch_goalsub_abbrev_tac `stmt_frag_full_mods F _ _ _ RetQ _ _ _ _ _` >>
       `RetQ = (\H v ee gt r. ?us.
            safe_cast NoneTV v = SOME NoneV /\
            unlock_if_nr cx nr (is_view_mut mut) ee = (INL (),us) /\
@@ -105,7 +105,7 @@ Proof
       (INL v, finalize_pending_deletions
         (abstract_machine_from_state cx.sources caller_exports cx.layouts us),
        us.requests) (Halt ss)` >>
-  qmatch_goalsub_abbrev_tac `stmt_frag_full_mods _ _ _ RetQ _ _ _ _ _` >>
+  qmatch_goalsub_abbrev_tac `stmt_frag_full_mods F _ _ _ RetQ _ _ _ _ _` >>
   `RetQ = (\H v ee gt (r:exec_result). ?tv v' us (ss:venom_state).
        evaluate_type (get_tenv cx) ret = SOME tv /\ safe_cast tv v = SOME v' /\
        unlock_if_nr cx nr (is_view_mut mut) ee = (INL (),us) /\

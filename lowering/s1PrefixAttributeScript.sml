@@ -9,7 +9,7 @@ Ancestors
 Theorem attribute_vv_sim_prefix:
   !DF lo d ctx shadow_ctx PG func shadow_func cenv cx env ty ann obj fld es.
   expr_body_pre cenv cx env (Attribute ann obj fld) es /\
-  expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty obj es /\
   expr_vv_sim_prefix (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty obj es ==>
@@ -65,7 +65,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   simp[Once body_expr_prefix_ok_def] >> rpt gen_tac >> strip_tac >>
   drule attr_pre_base >> strip_tac >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty e es` by
     (irule (cj 2 bodyFullSimProjectionTheory.body_expr_full_ok_simulations) >>
      simp[] >> qexistsl_tac [`env`, `tops`] >> simp[]) >>

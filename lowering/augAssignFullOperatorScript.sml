@@ -45,7 +45,7 @@ Theorem augassign_operator_joint_success:
   ==>
   ?u G' tn'.
     !H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G',tn') /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G',tn') /\
       (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' u) /\
       tn'.t_mem = tn.t_mem /\ stmt_state_rel H ctx func cenv cx es u /\
       storage_well_formed_on cx es (FST H) /\
@@ -91,7 +91,7 @@ Proof
   drule_all compile_binop_clean_certificate_ptr >> strip_tac >>
   `?G' tn'.
     (!D lo explicit. allocas_from lo s ==>
-      gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')) /\
     (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' t) /\
     op_prov G' op = NONE /\ op_taint tn' op = {} /\
@@ -135,7 +135,7 @@ Resume augassign_operator_joint_success[uniform]:
       simp[LENGTH_APPEND]) >>
   conj_tac
   >- (disch_tac >> irule inst_seq_ptr_ghost_sites_placed >>
-      qpat_assum `!D. inst_seq_ptr D 0 ctx func PG G tn _ s G' tn'`
+      qpat_assum `!D. inst_seq_ptr F D 0 ctx func PG G tn _ s G' tn'`
         (qspec_then `ARB` (irule_at Any)) >>
       `EVERY (\i. i.inst_opcode <> ALLOCA /\ i.inst_opcode <> DALLOCA /\
                   i.inst_opcode <> PARAM) (emitted_insts sa sb)` by
@@ -189,7 +189,7 @@ Theorem augassign_operator_joint_error:
   ==>
   ?u G' tn'.
     !H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
         (Abort Revert_abort u,G',tn') /\
       u.vs_allocas = s.vs_allocas /\ u.vs_alloca_next = s.vs_alloca_next /\
       allocas_from lo u /\ lo <= u.vs_alloca_next /\

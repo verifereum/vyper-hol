@@ -165,7 +165,7 @@ Proof
   `MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb` by
     metis_tac[lookup_block_MEM, lookup_block_label] >>
   drule occurrence_alias_reachable >> simp[] >> strip_tac >>
-  `frame_reachable vs C stk PG G tn fn (ricf_event_copy e bb) s` by
+  `frame_reachable F vs C stk PG G tn fn (ricf_event_copy e bb) s` by
     metis_tac[occ_frame_reachable_projection] >>
   `ircf_alias_site_value fn s G dst /\ ircf_alias_site_value fn s G sv` by
     (conj_tac >> irule ircf_alias_reachable_operand >>

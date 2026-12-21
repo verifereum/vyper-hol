@@ -6,27 +6,27 @@ Ancestors
 Theorem abi_decode_loop_iterate_observed:
   (!s G tn. Inv n s G tn ==>
     ?t Gf tnf.
-      (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+      (!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK t,Gf,tnf)) /\
       (!obs. Obs obs ==> gas_path ctx obs s 0 (OK t)) /\
       Q t Gf tnf) /\
   (!j s G tn. j < n /\ Inv j s G tn ==>
     ((?t Gf tnf.
-      (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+      (!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (Abort Revert_abort t,Gf,tnf)) /\
       (!obs. Obs obs ==> gas_path ctx obs s 0 (Abort Revert_abort t))) \/
      (?u Gu tnu.
-      (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+      (!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK u,Gu,tnu)) /\
       (!obs. Obs obs ==> gas_path ctx obs s 0 (OK u)) /\
       Inv (SUC j) u Gu tnu))) ==>
   !j s G tn. j <= n /\ Inv j s G tn ==>
     ((?t Gf tnf.
-      (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+      (!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (Abort Revert_abort t,Gf,tnf)) /\
       (!obs. Obs obs ==> gas_path ctx obs s 0 (Abort Revert_abort t))) \/
      (?t Gf tnf.
-      (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+      (!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK t,Gf,tnf)) /\
       (!obs. Obs obs ==> gas_path ctx obs s 0 (OK t)) /\
       Q t Gf tnf))

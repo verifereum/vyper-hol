@@ -63,7 +63,7 @@ QED
 Theorem ricf_execution_ret_boundary:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\
+  ptr_discipline F lo C vs /\ opaque_use_ok fn /\
   active_inst fn inst s /\ inst.inst_opcode = RET /\
   step_inst fuel C inst s = IntRet ret se ==>
   se = s /\ ret.iret_adopt_fmp = NONE /\
@@ -75,7 +75,7 @@ Theorem ricf_execution_ret_boundary:
   ricf_cert_crosses tn (ricf_phase_stack_ranges stk ledger) stk s t
 Proof
   strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
@@ -123,7 +123,7 @@ QED
 Theorem ricf_execution_ret_restore:
   ricf_execution_invariant vs C D (f::stk) PG G tn fn inst s t
     n a (u::U) B HP H ledger E current (sites::maps) (caller::targets) tn /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline lo C vs /\ opaque_use_ok fn /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline F lo C vs /\ opaque_use_ok fn /\
   active_inst fn inst s /\ inst.inst_opcode = RET /\
   step_inst fuel C inst s = IntRet ret se /\
   execution_equiv {} t te /\

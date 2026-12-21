@@ -108,7 +108,7 @@ End
 
 Theorem frame_pure_local_total_static:
   !vs ctx stk PG G tn fn inst s.
-  frame_reachable vs ctx stk PG G tn fn inst s ==>
+  frame_reachable F vs ctx stk PG G tn fn inst s ==>
   (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ EVERY (fn_ptr_ok P) ctx.ctx_functions /\
   EVERY ssa_form ctx.ctx_functions /\ EVERY fn_inst_wf ctx.ctx_functions ==>
   MEM fn ctx.ctx_functions /\ pure_local_total P fn s G /\
@@ -165,7 +165,7 @@ Finalise frame_pure_local_total_static
 
 Theorem frame_pure_local_total:
   !vs ctx stk PG G tn fn inst s.
-  frame_reachable vs ctx stk PG G tn fn inst s ==>
+  frame_reachable F vs ctx stk PG G tn fn inst s ==>
   o1_run_state_ok vs /\ EVERY (fn_ptr_ok P) ctx.ctx_functions /\
   EVERY ssa_form ctx.ctx_functions /\ EVERY fn_inst_wf ctx.ctx_functions ==>
   MEM fn ctx.ctx_functions /\ pure_local_total P fn s G /\
@@ -179,7 +179,7 @@ QED
 Theorem ptr_reachable_pure_local_totality_static:
   (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ EVERY (fn_ptr_ok P) ctx.ctx_functions /\
   EVERY ssa_form ctx.ctx_functions /\ EVERY fn_inst_wf ctx.ctx_functions /\
-  frame_reachable vs ctx stk PG G tn fn inst s ==>
+  frame_reachable F vs ctx stk PG G tn fn inst s ==>
   !v w. v IN (pointer_derived_vars fn (alloca_roots fn) DIFF
                pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn)) /\
         v IN fn_obs fn /\ lookup_var v s = SOME w ==> ?site. FLOOKUP G v = SOME site
@@ -190,7 +190,7 @@ QED
 Theorem ptr_reachable_pure_local_totality:
   o1_run_state_ok vs /\ EVERY (fn_ptr_ok P) ctx.ctx_functions /\
   EVERY ssa_form ctx.ctx_functions /\ EVERY fn_inst_wf ctx.ctx_functions /\
-  frame_reachable vs ctx stk PG G tn fn inst s ==>
+  frame_reachable F vs ctx stk PG G tn fn inst s ==>
   !v w. v IN (pointer_derived_vars fn (alloca_roots fn) DIFF
                pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn)) /\
         v IN fn_obs fn /\ lookup_var v s = SOME w ==> ?site. FLOOKUP G v = SOME site

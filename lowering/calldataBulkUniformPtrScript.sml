@@ -31,12 +31,12 @@ Theorem calldata_bulk_payload_endpoint_ptr_uniform_joint:
     (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
       FLOOKUP H x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
     t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next /\
-    (!D. (!fuel. ptr_safe_run D lower fuel ctx func PG H u
+    (!D. (!fuel. ptr_safe_run F D lower fuel ctx func PG H u
       (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-     !fuel. ptr_safe_run D lower fuel ctx func PG G tn s) /\
+     !fuel. ptr_safe_run F D lower fuel ctx func PG G tn s) /\
     (alloca_inv s /\ d + capacity <= s.vs_alloca_next /\ ~s.vs_halted ==>
       alloca_inv t /\ !D explicit.
-        gas_origin_ptr_path (D,lower,explicit,ctx,func,PG) (s,G,tn) []
+        gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u))
 Proof
   strip_tac >>
@@ -68,9 +68,9 @@ Theorem calldata_bulk_payload_endpoint_ptr_uniform:
     (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
       FLOOKUP H x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
     t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next /\
-    (!D. (!fuel. ptr_safe_run D lower fuel ctx func PG H u
+    (!D. (!fuel. ptr_safe_run F D lower fuel ctx func PG H u
       (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-     !fuel. ptr_safe_run D lower fuel ctx func PG G tn s)
+     !fuel. ptr_safe_run F D lower fuel ctx func PG G tn s)
 Proof
   strip_tac >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by simp[] >>
@@ -175,11 +175,11 @@ Theorem calldata_bulk_decoder_endpoint_ptr_uniform_origin:
     (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
       FLOOKUP H x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
     t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next /\
-    (!D. (!fuel. ptr_safe_run D lower fuel ctx func PG H u
+    (!D. (!fuel. ptr_safe_run F D lower fuel ctx func PG H u
       (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-     !fuel. ptr_safe_run D lower fuel ctx func PG G tn s) /\
+     !fuel. ptr_safe_run F D lower fuel ctx func PG G tn s) /\
     (d+32+n*mem_sz <= s.vs_alloca_next ==>
-     !D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,func,PG) (s,G,tn) []
+     !D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u))
 Proof
   strip_tac >> drule_all calldata_bulk_phase_runs >> strip_tac >>
@@ -279,14 +279,14 @@ Proof
   conj_tac >- (rpt strip_tac >> fs[lookup_var_def] >> metis_tac[]) >>
   conj_tac >-
     (rpt strip_tac >>
-     `!fuel. ptr_safe_run D lower fuel ctx func PG H2 u2
+     `!fuel. ptr_safe_run F D lower fuel ctx func PG H2 u2
        (s2 with vs_inst_idx := LENGTH c2.cs_current_insts)` by
-       (qpat_assum `!D. _ ==> !fuel. ptr_safe_run D lower fuel ctx func PG H2 u2 _`
+       (qpat_assum `!D. _ ==> !fuel. ptr_safe_run F D lower fuel ctx func PG H2 u2 _`
           (qspec_then `D` mp_tac) >> simp[]) >>
-     `!fuel. ptr_safe_run D lower fuel ctx func PG H1 u1
+     `!fuel. ptr_safe_run F D lower fuel ctx func PG H1 u1
        (s1 with vs_inst_idx := LENGTH c1.cs_current_insts)` by
        (qpat_assum `!D lower ctx' func.
-          _ ==> !fuel. ptr_safe_run D lower fuel ctx' func PG H1 u1 _`
+          _ ==> !fuel. ptr_safe_run F D lower fuel ctx' func PG H1 u1 _`
           (qspecl_then [`D`,`lower`,`ctx`,`func`] mp_tac) >>
         simp[allocas_below_fmp_def] >>
         map_every (fn pat => qpat_assum pat mp_tac)
@@ -296,24 +296,24 @@ Proof
         POP_ASSUM_LIST (K ALL_TAC) >> simp[allocas_below_fmp_def] >>
         metis_tac[]) >>
      qpat_assum `!D lower ctx' func.
-        _ ==> !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s`
+        _ ==> !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s`
         (qspecl_then [`D`,`lower`,`ctx`,`func`] mp_tac) >> simp[]) >>
   rpt strip_tac >>
-  `gas_origin_ptr_path (D,lower,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG) (s,G,tn) []
     (OK (s1 with vs_inst_idx := LENGTH c1.cs_current_insts),H1,u1)` by
     (qpat_assum `s1 = s with vs_vars := _`
       (fn eq => simp_tac (srw_ss()) [eq]) >> metis_tac[]) >>
-  `gas_origin_ptr_path (D,lower,explicit,ctx,func,PG)
+  `gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG)
     (s1 with vs_inst_idx := LENGTH c1.cs_current_insts,H1,u1) []
     (OK (s2 with vs_inst_idx := LENGTH c2.cs_current_insts),H2,u2)` by
       (first_assum irule >> simp[allocas_below_fmp_def] >>
        qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s`
          (ACCEPT_TAC o REWRITE_RULE [allocas_below_fmp_def])) >>
-  `gas_origin_ptr_path (D,lower,explicit,ctx,func,PG)
+  `gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG)
     (s2 with vs_inst_idx := LENGTH c2.cs_current_insts,H2,u2) []
     (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H3,u3)` by
       (first_assum irule >> simp[] >> decide_tac) >>
-  NTAC 3 (qpat_x_assum `gas_origin_ptr_path _ _ [] _` mp_tac) >>
+  NTAC 3 (qpat_x_assum `gas_origin_ptr_path F _ _ [] _` mp_tac) >>
   rpt (pop_assum kall_tac) >>
   metis_tac[gas_origin_ptr_path_append, APPEND]
 QED
@@ -336,9 +336,9 @@ Theorem calldata_bulk_decoder_endpoint_ptr_uniform:
     (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
       FLOOKUP H x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
     t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next /\
-    (!D. (!fuel. ptr_safe_run D lower fuel ctx func PG H u
+    (!D. (!fuel. ptr_safe_run F D lower fuel ctx func PG H u
       (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-     !fuel. ptr_safe_run D lower fuel ctx func PG G tn s)
+     !fuel. ptr_safe_run F D lower fuel ctx func PG G tn s)
 Proof
   strip_tac >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by simp[] >>

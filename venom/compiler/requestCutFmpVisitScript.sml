@@ -9,7 +9,7 @@ Ancestors
 Theorem request_cut_fmp_visit:
   (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
   fmp_stage_ctx rp D C CT clip0 clipT fmp eom /\ inst_wf i /\
-  frame_reachable clip0 C stk PG G tn fn i (s with vs_outcomes := []) /\
+  frame_reachable F clip0 C stk PG G tn fn i (s with vs_outcomes := []) /\
   active_inst fn i s /\ ~in_revert_forward fn s /\
   fmp_stage_rel D CT sm fmp0 raw0 eom restored stk PG G tn fn
     (s with vs_outcomes := []) lo (t with vs_outcomes := []) ts /\

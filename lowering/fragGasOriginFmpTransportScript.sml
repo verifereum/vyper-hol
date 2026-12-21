@@ -213,17 +213,17 @@ Theorem gas_origin_ptr_edge_fmp_update_under_transport:
      mem_safe_step fuel ctx inst
        (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>)) /\
   (!fuel inst s G tn. MEM inst (fn_insts fn) /\
-     ptr_safe_step D lo fuel ctx fn PG G tn inst s ==>
-     ptr_safe_step D lo fuel ctx fn PG G tn inst
+     ptr_safe_step F D lo fuel ctx fn PG G tn inst s ==>
+     ptr_safe_step F D lo fuel ctx fn PG G tn inst
        (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>)) /\
   (!fuel inst s G tn. MEM inst (fn_insts fn) ==>
-     ghost_step fuel ctx PG G tn inst
+     ghost_step F fuel ctx PG G tn inst
        (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) =
-     ghost_step fuel ctx PG G tn inst s) ==>
+     ghost_step F fuel ctx PG G tn inst s) ==>
   !s G tn marks r G' tn'.
-    gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (r,G',tn') ==>
+    gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (r,G',tn') ==>
     ?r'. raw_fmp_result_rel p i e r r' /\
-      gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG)
+      gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG)
         (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>,G,tn)
         marks (r',G',tn')
 Proof
@@ -232,7 +232,7 @@ Proof
   disch_then (CONJUNCTS_THEN2 assume_tac
     (qx_choose_then `fuel` (qx_choose_then `bb` (qx_choose_then `inst`
       (qx_choose_then `middle` (REPEAT_TCL CONJUNCTS_THEN assume_tac)))))) >>
-  qpat_x_assum `gas_origin_ptr_edge _ _ _ _` kall_tac >>
+  qpat_x_assum `gas_origin_ptr_edge F _ _ _ _` kall_tac >>
   `MEM inst (fn_insts fn)` by
     metis_tac[lookup_block_get_instruction_fn_insts] >>
   `raw_fmp_result_rel p i e middle
@@ -246,7 +246,7 @@ Proof
       mem_safe_step fuel ctx inst
         (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>)``
     assume_tac >- metis_tac[ptrSafeFmpTransportTheory.decode_abort_prefix_at_fmp_fields]) >>
-  `ptr_safe_step D lo fuel ctx fn PG G tn inst
+  `ptr_safe_step F D lo fuel ctx fn PG G tn inst
       (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>)` by
     metis_tac[] >>
   `LENGTH (gas_events_step fuel ctx fn.fn_name inst s) =
@@ -276,9 +276,9 @@ QED
 
 Theorem gas_origin_ptr_path_fmp_update_under_transport:
   (!s G tn marks r G' tn'.
-     gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (r,G',tn') ==>
+     gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (r,G',tn') ==>
      ?r'. raw_fmp_result_rel p i e r r' /\
-       gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG)
+       gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG)
          (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>,G,tn)
          marks (r',G',tn')) /\
   (!G tn s bb post G' tn'.
@@ -287,34 +287,34 @@ Theorem gas_origin_ptr_path_fmp_update_under_transport:
      (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
      gas_path ctx fn s 0 (Abort Revert_abort post) /\
      (?fuel. run_from fuel ctx fn s = Abort Revert_abort post /\
-             ghost_run fuel ctx fn PG G tn s = (G',tn')) ==>
+             ghost_run F fuel ctx fn PG G tn s = (G',tn')) ==>
      ?r'. raw_fmp_result_rel p i e (Abort Revert_abort post) r' /\
-       gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+       gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
          (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>,G,tn)
          [] (r',G',tn')) ==>
   !s G tn marks r G' tn'.
-    gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (r,G',tn') ==>
+    gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (r,G',tn') ==>
     ?r'. raw_fmp_result_rel p i e r r' /\
-      gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+      gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
         (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>,G,tn)
         marks (r',G',tn')
 Proof
   strip_tac >>
-  qsuff_tac `!cx st marks out. gas_origin_ptr_path cx st marks out ==>
+  qsuff_tac `!cx st marks out. gas_origin_ptr_path F cx st marks out ==>
     !s G tn r G' tn'.
       cx = (D,lo,explicit,ctx,fn,PG) /\ st = (s,G,tn) /\ out = (r,G',tn') ==>
       ?r'. raw_fmp_result_rel p i e r r' /\
-        gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+        gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
           (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>,G,tn)
           marks (r',G',tn')`
   >- metis_tac[] >>
   ho_match_mp_tac gas_origin_ptr_path_ind >> rpt conj_tac >>
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >> gvs[]
   >- (irule (cj 1 gas_origin_ptr_path_rules) >> simp[])
-  >- (qpat_x_assum `!s G tn marks r G' tn'. gas_origin_ptr_edge _ _ _ _ ==> _`
+  >- (qpat_x_assum `!s G tn marks r G' tn'. gas_origin_ptr_edge F _ _ _ _ ==> _`
         drule >> strip_tac >> gvs[] >>
       metis_tac[cj 2 gas_origin_ptr_path_rules])
-  >- (qpat_x_assum `!s G tn marks r G' tn'. gas_origin_ptr_edge _ _ _ _ ==> _`
+  >- (qpat_x_assum `!s G tn marks r G' tn'. gas_origin_ptr_edge F _ _ _ _ ==> _`
         drule >> strip_tac >>
       metis_tac[cj 3 gas_origin_ptr_path_rules, raw_fmp_result_rel_exit]) >>
   qpat_x_assum `!G tn s bb post G' tn'. _ ==> _`
@@ -358,9 +358,9 @@ QED
 Theorem gas_origin_ptr_focus_fmp_update_under_transport:
   (!fn PG s G tn marks r G' tn' p i e.
      MEM fn ctx.ctx_functions /\
-     gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (r,G',tn') ==>
+     gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (r,G',tn') ==>
      ?r'. raw_fmp_result_rel p i e r r' /\
-       gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+       gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
          (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>,G,tn)
          marks (r',G',tn')) /\
   (!fn s callee entered p i e.
@@ -376,18 +376,18 @@ Theorem gas_origin_ptr_focus_fmp_update_under_transport:
        (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>)) ==>
   !fn PG s G tn marks leaf leaf_pg leaf_g leaf_tn finish p i e.
     MEM fn ctx.ctx_functions /\
-    gas_origin_ptr_focus (D,lo,explicit,ctx,fn,PG) (s,G,tn)
+    gas_origin_ptr_focus F (D,lo,explicit,ctx,fn,PG) (s,G,tn)
       marks (leaf,leaf_pg,leaf_g,leaf_tn,finish) ==>
-    ?finish'. gas_origin_ptr_focus (D,lo,explicit,ctx,fn,PG)
+    ?finish'. gas_origin_ptr_focus F (D,lo,explicit,ctx,fn,PG)
       (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>,G,tn)
       marks (leaf,leaf_pg,leaf_g,leaf_tn,finish')
 Proof
   strip_tac >>
-  qsuff_tac `!cx st marks out. gas_origin_ptr_focus cx st marks out ==>
+  qsuff_tac `!cx st marks out. gas_origin_ptr_focus F cx st marks out ==>
     !fn PG s G tn leaf leaf_pg leaf_g leaf_tn finish p i e.
       cx = (D,lo,explicit,ctx,fn,PG) /\ st = (s,G,tn) /\
       out = (leaf,leaf_pg,leaf_g,leaf_tn,finish) /\ MEM fn ctx.ctx_functions ==>
-      ?finish'. gas_origin_ptr_focus (D,lo,explicit,ctx,fn,PG)
+      ?finish'. gas_origin_ptr_focus F (D,lo,explicit,ctx,fn,PG)
         (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>,G,tn)
         marks (leaf,leaf_pg,leaf_g,leaf_tn,finish')`
   >- metis_tac[] >>

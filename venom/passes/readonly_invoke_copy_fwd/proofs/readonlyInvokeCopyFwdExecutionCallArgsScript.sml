@@ -55,7 +55,7 @@ Theorem ricf_call_earlier_copy_values:
     FLOOKUP B (a,sa.inst_id) = SOME (sb,w2n sz)
 Proof
   strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     metis_tac[occ_frame_reachable_projection] >>
   `ircf_alias_site_value fn s G dv` by
     (irule ircf_alias_reachable_operand >>
@@ -119,7 +119,7 @@ Proof
   pure_rewrite_tac[ricf_execution_invariant_def] >> strip_tac >>
   `occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H` by
     fs[ricf_heterogeneous_source_ledger_def] >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     metis_tac[occ_frame_reachable_projection] >>
   `EVERY ssa_form C.ctx_functions` by fs[EVERY_MEM, wf_ssa_def] >>
   `op_taint tn (Var sv) = {}` by

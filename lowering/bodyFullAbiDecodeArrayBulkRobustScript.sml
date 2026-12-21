@@ -64,7 +64,7 @@ val bulk_entry = ``
   EVERY (\(a,bytes). a+LENGTH bytes <= d+32 \/ d+32+n*msz <= a) protected``;
 
 val bulk_post = ``\t Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
           (s,G,tn) [] (OK t,Gf,tnf)) /\
     (!obs. fn_has_code sa sf obs ==> gas_path ctx obs s 0 (OK t)) /\
     ~t.vs_halted /\ t.vs_current_bb = sf.cs_current_bb /\

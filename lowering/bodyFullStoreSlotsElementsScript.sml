@@ -15,7 +15,7 @@ Theorem store_slots_counter_init_uniform[local]:
   s.vs_inst_idx = LENGTH a.cs_current_insts /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s ==>
   ?t Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     t = jump_to hdr (update_var counter 0w s) /\
     Gf = DRESTRICT G (COMPL {counter}) /\
@@ -35,11 +35,11 @@ Theorem store_slots_counter_init_uniform[local]:
 Proof
   strip_tac >>
   `(ctx_has_dalloca ctx ==> allocas_below_fmp s)` by simp[] >>
-  drule_all typed_copy_origin_ptr_counter_init_path >>
+  drule_all (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_counter_init_path) >>
   disch_then (qspecl_then [`tn`,`explicit`,`PG`,`G`,`ARB`] strip_assume_tac) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tnf)` by
-    (gen_tac >> drule_all typed_copy_origin_ptr_counter_init_path >>
+    (gen_tac >> drule_all (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_counter_init_path) >>
      disch_then (qspecl_then [`tn`,`explicit`,`PG`,`G`,`D`] strip_assume_tac) >>
      gvs[]) >>
   qexistsl [`t`,`Gf`,`tnf`] >>
@@ -77,7 +77,7 @@ Theorem store_slots_header_uniform[local]:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?x y t Gf tf.
     lt = Var x /\ done = Var y /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     t = jump_to (if k = N then exit else blabel)
       (update_var y (if k = N then 1w else 0w)
@@ -100,11 +100,11 @@ Theorem store_slots_header_uniform[local]:
 Proof
   strip_tac >>
   `(ctx_has_dalloca ctx ==> allocas_below_fmp s)` by simp[] >>
-  drule_all typed_copy_origin_ptr_header_branch_path >>
+  drule_all (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_header_branch_path) >>
   disch_then (qspecl_then [`explicit`,`PG`,`ARB`] strip_assume_tac) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tnf)` by
-    (gen_tac >> drule_all typed_copy_origin_ptr_header_branch_path >>
+    (gen_tac >> drule_all (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_header_branch_path) >>
      disch_then (qspecl_then [`explicit`,`PG`,`D`] strip_assume_tac) >>
      gvs[]) >>
   `cs_extends a b /\ a.cs_next_var <= b.cs_next_var` by
@@ -136,7 +136,7 @@ Theorem store_slots_backedge_uniform[local]:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s ==>
   ?out t Gf tf.
     inc = Var out /\ out <> counter /\ k+1 < dimword(:256) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     t = jump_to hdr (update_var counter (n2w (k+1))
       (update_var out (n2w (k+1)) s)) /\
@@ -160,10 +160,10 @@ Theorem store_slots_backedge_uniform[local]:
 Proof
   strip_tac >>
   `(ctx_has_dalloca ctx ==> allocas_below_fmp s)` by simp[] >>
-  drule_all typed_copy_origin_ptr_counter_backedge_path >> disch_tac >>
+  drule_all (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_counter_backedge_path) >> disch_tac >>
   qpat_assum `!explicit PG D. _`
     (qspecl_then [`explicit`,`PG`,`ARB`] strip_assume_tac) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tnf)` by
     (gen_tac >> qpat_assum `!explicit PG D. _`
        (qspecl_then [`explicit`,`PG`,`D`] strip_assume_tac) >> gvs[]) >>
@@ -273,7 +273,7 @@ val elements_contract = ``
       eval_operand dp t = SOME (dw+n2w (i*ds)) /\
       op_taint tf sp = {} /\ op_taint tf dp = {} /\
       (ss <> 0 ==> ptr_covers Gf tf vsp t ss) /\
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,Gf,tf)) /\
       store_copy_normalize s t = s /\
       tf.t_mem = tn.t_mem /\ tf.t_stor = tn.t_stor /\
@@ -317,7 +317,7 @@ val elements_contract = ``
     s.vs_current_bb = sa.cs_current_bb /\
     s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
     ?t ks Gf tnf.
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,Gf,tnf)) /\
       store_copy_normalize s t =
         FOLDL (\q j. (if tr then tstore else sstore) (dw+n2w j)
@@ -369,7 +369,7 @@ val elements_contract = ``
     s.vs_current_bb = sa.cs_current_bb /\
     s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
     ?t ks Gf tnf.
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,Gf,tnf)) /\
       store_copy_normalize s t =
         FOLDL (\q j. (if tr then tstore else sstore) (dw+n2w j)
@@ -434,7 +434,7 @@ Theorem store_slots_element_body_conditional[local]:
   a.vs_current_bb = body_start.cs_current_bb /\
   a.vs_inst_idx = LENGTH body_start.cs_current_insts ==>
   ?b js Gb tb.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (a,Ga,ta) [] (OK b,Gb,tb)) /\
     store_copy_normalize a b =
       FOLDL (\q j. (if tr then tstore else sstore)
@@ -576,7 +576,7 @@ Theorem store_slots_elements_round_conditional[local]:
   ^(elements_I ``i:num`` ``u:venom_state`` ``ks:num list``
     ``Gu:string |-> num # num`` ``tu:taint``) ==> i < N ==>
   ?v js Gv tv.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (u,Gu,tu) [] (OK v,Gv,tv)) /\
     ^(elements_I ``SUC i`` ``v:venom_state`` ``js:num list``
       ``Gv:string |-> num # num`` ``tv:taint``)
@@ -799,7 +799,7 @@ Resume compile_copy_elements_to_slots_origin_ptr_path_conditional[finite_loop]:
   drule_all store_slots_counter_init_uniform >>
   disch_then (qspecl_then [`tn`,`explicit`,`PG`,`G`] strip_assume_tac) >>
   `!i. i <= N ==> ?u ks Gu tu.
-     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+     (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK u,Gu,tu)) /\
      store_slots_prefix sa etv el tr sw dw s i ks u /\
      (!x. not_fresh_at sa x ==> FLOOKUP Gu x = FLOOKUP G x /\
@@ -890,7 +890,7 @@ Resume compile_copy_elements_to_slots_origin_ptr_path_conditional[invariant_roun
     disch_then (qx_choose_then `u` (qx_choose_then `ks`
       (qx_choose_then `Gu` (qx_choose_then `tu` strip_assume_tac))))) >>
   `?v js Gv tv.
-     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+     (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (u,Gu,tu) [] (OK v,Gv,tv)) /\
      ^(elements_I ``SUC i`` ``v:venom_state`` ``js:num list``
        ``Gv:string |-> num # num`` ``tv:taint``)` by

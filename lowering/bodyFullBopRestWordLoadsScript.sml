@@ -29,7 +29,7 @@ Theorem rest_word_membership_slot_read_joint_indexed:
     lookup_var src s = SOME w /\ op_taint (Ts H) (Var src) = {} /\
     key_taint (if tr then (Ts H).t_trans else (Ts H).t_stor) w = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs H,Ts H) [] (OK t,Gt H,Tt H) /\
     membership_loop_frame sa (G0 H) (T0 H) s0 (Gt H) (Tt H) t /\
     membership_loop_registers sa i r (Gt H) (Tt H) t /\
@@ -64,7 +64,7 @@ Proof
     (Cases_on `tr` >> simp[Abbr `g`, Abbr `ins`, Abbr `u`, Abbr `tn`,
       bodyPtrBopInLoadOutputTheory.scalar_load_output_prov,
       scalar_step_old_prov, op_taint_def, FLOOKUP_UPDATE]) >>
-  `inst_seq_ptr (DF H) 0 ctx fn PG (Gs H) (Ts H) [ins] s g tn` by
+  `inst_seq_ptr F (DF H) 0 ctx fn PG (Gs H) (Ts H) [ins] s g tn` by
     simp[inst_seq_ptr_def, Abbr `g`] >>
   `run_inst_seq_mem_ok [ins] s` by
     (Cases_on `tr` >>
@@ -78,10 +78,10 @@ Proof
   `isPREFIX [ins] (DROP s.vs_inst_idx bb.bb_instructions)` by
     (irule bodyMemAssignTopCopyPathsTheory.topcopy_instruction_prefix >> simp[] >> metis_tac[]) >>
   `run_inst_seq [ins] s = OK u` by simp[run_inst_seq_def] >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs H,Ts H) [] (OK (u with vs_inst_idx := 3+delta),g,tn) /\
     allocas_from lo u` by
-    (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
+    (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
        (GEN_ALL run_inst_seq_origin_ptr_lift) >> simp[] >>
      disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >>
      qpat_x_assum `isPREFIX _ _` mp_tac >> simp[]) >>
@@ -177,7 +177,7 @@ Theorem rest_word_membership_runtime_prefix_checked:
   eval_operand arr s0 = SOME bw /\ op_taint T0 arr = {} /\ ~s.vs_halted ==>
   ?u gf tf. run_inst_seq code s = OK u /\
     lookup_var dst u = SOME (bw+n2w (skip+stride*i)) /\
-    inst_seq_ptr D 0 ctx fn PG G tn code s gf tf /\
+    inst_seq_ptr F D 0 ctx fn PG G tn code s gf tf /\
     membership_loop_frame sa G0 T0 s0 gf tf u /\
     membership_loop_registers sa i r gf tf u /\
     FLOOKUP gf dst = op_prov G0 arr /\ op_taint tf (Var dst) = {}
@@ -229,7 +229,7 @@ Proof
   `ctx_has_dalloca ctx ==> allocas_below_fmp (u1 with vs_inst_idx := SUC s.vs_inst_idx)` by simp[] >>
   drule_all scalar_code_inst_seq_ptr >>
   disch_then (qspecl_then [`fn`, `PG`, `D`] strip_assume_tac) >>
-  rename1 `inst_seq_ptr D 0 ctx fn PG g1 t1 mid _ g2 t2` >>
+  rename1 `inst_seq_ptr F D 0 ctx fn PG g1 t1 mid _ g2 t2` >>
   drule_all scalar_seq_metadata_frame >> strip_tac >>
   qabbrev_tac `u2 = (if 0 < skip then update_var offset
     (n2w skip + n2w i * n2w stride) u1 else u1)
@@ -243,7 +243,7 @@ Proof
   `lookup_var offset u2 = SOME (n2w (skip+stride*i)) /\
    FLOOKUP g2 offset = NONE /\ op_taint t2 (Var offset) = {}` by
     (Cases_on `0 < skip`
-     >- (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`) scalar_seq_success_clean >>
+     >- (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`) scalar_seq_success_clean >>
          disch_then (drule_at (Pat `run_inst_seq _ _ = OK _`)) >>
          disch_then (qspec_then `{product}` (qspec_then `offset` mp_tac)) >>
          simp[Abbr `mid`, mk_inst_def] >> strip_tac >>
@@ -310,14 +310,14 @@ Proof
      rpt strip_tac >> gvs[stringTheory.STRCAT_EQNS]) >>
   `LENGTH mid = delta /\ EVERY (\ins. ~is_terminator ins.inst_opcode) mid` by
     (Cases_on `0 < skip` >> simp[Abbr `mid`, mk_inst_def, is_terminator_def]) >>
-  `inst_seq_ptr D 0 ctx fn PG g2 t2 [last] u2 g3 t3` by
+  `inst_seq_ptr F D 0 ctx fn PG g2 t2 [last] u2 g3 t3` by
     simp[inst_seq_ptr_def, Abbr `g3`, Abbr `t3`] >>
-  `inst_seq_ptr D 0 ctx fn PG g1 t1 (mid ++ [last])
+  `inst_seq_ptr F D 0 ctx fn PG g1 t1 (mid ++ [last])
     (u1 with vs_inst_idx := SUC s.vs_inst_idx) g3 t3` by
     (irule inst_seq_ptr_append_ok >> conj_tac >- simp[] >>
      qexistsl_tac [`g2`, `u2 with vs_inst_idx := SUC s.vs_inst_idx`, `t2`] >>
      gvs[Abbr `u2`, arithmeticTheory.ADD1]) >>
-  `inst_seq_ptr D 0 ctx fn PG G tn code s g3 t3` by
+  `inst_seq_ptr F D 0 ctx fn PG G tn code s g3 t3` by
     (gvs[] >> simp[Once inst_seq_ptr_def, Abbr `g1`, Abbr `t1`,
        Abbr `ins1`, mk_inst_def, is_terminator_def] >>
      gvs[mk_inst_def]) >>
@@ -372,7 +372,7 @@ Theorem rest_word_membership_runtime_address_joint:
     s.vs_inst_idx = 0 /\ eval_operand arr s0 = SOME bw /\
     op_prov (G0 H) arr = NONE /\ op_taint (T0 H) arr = {}) ==>
   ?t Gt Tt. !H:num. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs H,Ts H) [] (OK t,Gt H,Tt H) /\
     membership_loop_frame sa (G0 H) (T0 H) s0 (Gt H) (Tt H) t /\
     membership_loop_registers sa i r (Gt H) (Tt H) t /\
@@ -408,7 +408,7 @@ Proof
   drule_all scalar_code_inst_seq_ptr >>
   disch_then (qspecl_then [`fn`, `PG`, `DF H`] strip_assume_tac) >>
   `op_prov H' (Var dst) = NONE /\ op_taint tm (Var dst) = {}` by
-    (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`) scalar_seq_success_clean >>
+    (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`) scalar_seq_success_clean >>
      disch_then (drule_at (Pat `run_inst_seq _ _ = OK _`)) >>
      disch_then (qspec_then `A` (qspec_then `dst` mp_tac)) >>
      simp[mk_inst_def] >> gvs[]) >>
@@ -421,7 +421,7 @@ Proof
        is_terminator_def]) >>
   `isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions)` by
     (gvs[] >> Cases_on `bb.bb_instructions` >> gvs[]) >>
-  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
     (GEN_ALL run_inst_seq_origin_ptr_lift) >>
   simp[] >>
   disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >> simp[] >> strip_tac >>
@@ -463,7 +463,7 @@ Theorem rest_word_membership_code_read_joint_indexed:
     s.vs_inst_idx = 2+delta /\
     lookup_var src s = SOME w /\ op_taint (Ts H) (Var src) = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs H,Ts H) [] (OK t,Gt H,Tt H) /\
     membership_loop_frame sa (G0 H) (T0 H) s0 (Gt H) (Tt H) t /\
     membership_loop_registers sa i r (Gt H) (Tt H) t /\
@@ -501,7 +501,7 @@ Proof
     simp[Abbr `g`, Abbr `ins`, Abbr `u`, Abbr `tn`,
       bodyPtrBopInLoadOutputTheory.scalar_load_output_prov,
       scalar_step_old_prov, op_taint_def, FLOOKUP_UPDATE] >>
-  `inst_seq_ptr (DF H) 0 ctx fn PG (Gs H) (Ts H) [ins] s g tn` by
+  `inst_seq_ptr F (DF H) 0 ctx fn PG (Gs H) (Ts H) [ins] s g tn` by
     simp[inst_seq_ptr_def, Abbr `g`] >>
   `run_inst_seq_mem_ok [ins] s` by
     simp[fragExecMemTheory.run_inst_seq_mem_ok_def, Abbr `ins`,
@@ -514,7 +514,7 @@ Proof
   `isPREFIX [ins] (DROP s.vs_inst_idx bb.bb_instructions)` by
     (irule bodyMemAssignTopCopyPathsTheory.topcopy_instruction_prefix >> simp[] >> metis_tac[]) >>
   `run_inst_seq [ins] s = OK u` by simp[run_inst_seq_def] >>
-  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
     (GEN_ALL run_inst_seq_origin_ptr_lift) >> simp[] >>
   disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >>
   qpat_x_assum `isPREFIX _ _` mp_tac >> simp[] >> strip_tac >> strip_tac >>
@@ -550,7 +550,7 @@ Theorem rest_word_membership_memory_read_joint_indexed:
     lookup_var src s = SOME w /\ ptr_covers (Gs H) (Ts H) src s 32 /\
     mem_word_taint (Ts H).t_mem (w2n w) = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs H,Ts H) [] (OK t,Gt H,Tt H) /\
     membership_loop_frame sa (G0 H) (T0 H) s0 (Gt H) (Tt H) t /\
     membership_loop_registers sa i r (Gt H) (Tt H) t /\
@@ -586,7 +586,7 @@ Proof
     simp[Abbr `g`, Abbr `ins`, Abbr `u`, Abbr `tn`,
       bodyPtrBopInLoadOutputTheory.scalar_load_output_prov,
       scalar_step_old_prov, op_taint_def, FLOOKUP_UPDATE] >>
-  `inst_seq_ptr (DF H) 0 ctx fn PG (Gs H) (Ts H) [ins] s g tn` by
+  `inst_seq_ptr F (DF H) 0 ctx fn PG (Gs H) (Ts H) [ins] s g tn` by
     simp[inst_seq_ptr_def, Abbr `g`] >>
   `run_inst_seq_mem_ok [ins] s` by
     simp[fragExecMemTheory.run_inst_seq_mem_ok_def, Abbr `ins`,
@@ -598,7 +598,7 @@ Proof
   `isPREFIX [ins] (DROP s.vs_inst_idx bb.bb_instructions)` by
     (irule bodyMemAssignTopCopyPathsTheory.topcopy_instruction_prefix >> simp[] >> metis_tac[]) >>
   `run_inst_seq [ins] s = OK u` by simp[run_inst_seq_def] >>
-  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
     (GEN_ALL run_inst_seq_origin_ptr_lift) >> simp[] >>
   disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >>
   qpat_x_assum `isPREFIX _ _` mp_tac >> simp[] >> strip_tac >> strip_tac >>
@@ -642,7 +642,7 @@ Theorem rest_word_membership_runtime_address_preserving_joint_indexed:
     s.vs_inst_idx = 0 /\ eval_operand arr s0 = SOME bw /\
     op_taint (T0 H) arr = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs H,Ts H) [] (OK t,Gt H,Tt H) /\
     membership_loop_frame sa (G0 H) (T0 H) s0 (Gt H) (Tt H) t /\
     membership_loop_registers sa i r (Gt H) (Tt H) t /\
@@ -662,7 +662,7 @@ Proof
   qpat_x_assum `!H. guard H ==> _` (qspec_then `H` mp_tac) >> simp[] >> strip_tac >>
   `?u gf tf. run_inst_seq code s = OK u /\
     lookup_var dst u = SOME (bw+n2w (skip+stride*i)) /\
-    inst_seq_ptr (DF H) 0 ctx fn PG (Gs H) (Ts H) code s gf tf /\
+    inst_seq_ptr F (DF H) 0 ctx fn PG (Gs H) (Ts H) code s gf tf /\
     membership_loop_frame sa (G0 H) (T0 H) s0 gf tf u /\
     membership_loop_registers sa i r gf tf u /\
     FLOOKUP gf dst = op_prov (G0 H) arr /\ op_taint tf (Var dst) = {}` by
@@ -683,7 +683,7 @@ Proof
        is_terminator_def]) >>
   `isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions)` by
     (gvs[] >> Cases_on `bb.bb_instructions` >> gvs[]) >>
-  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
     (GEN_ALL run_inst_seq_origin_ptr_lift) >> simp[] >>
   disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >> simp[] >> strip_tac >>
   qexistsl_tac [`gf`, `tf`] >>
@@ -833,7 +833,7 @@ Theorem rest_word_membership_runtime_prefix_checked_operand:
   eval_operand arr s0 = SOME bw /\ op_taint T0 arr = {} /\ ~s.vs_halted ==>
   ?u gf tf. run_inst_seq code s = OK u /\
     lookup_var dst u = SOME (bw+n2w (skip+stride*i)) /\
-    inst_seq_ptr D 0 ctx fn PG G tn code s gf tf /\
+    inst_seq_ptr F D 0 ctx fn PG G tn code s gf tf /\
     membership_loop_frame sa G0 T0 s0 gf tf u /\
     membership_loop_registers sa i r gf tf u /\
     FLOOKUP gf dst = op_prov G0 arr /\ op_taint tf (Var dst) = {}
@@ -888,7 +888,7 @@ Proof
      asm_rewrite_tac[]) >>
   drule_all scalar_code_inst_seq_ptr >>
   disch_then (qspecl_then [`fn`, `PG`, `D`] strip_assume_tac) >>
-  rename1 `inst_seq_ptr D 0 ctx fn PG g1 t1 mid _ g2 t2` >>
+  rename1 `inst_seq_ptr F D 0 ctx fn PG g1 t1 mid _ g2 t2` >>
   drule_all scalar_seq_metadata_frame >> strip_tac >>
   qabbrev_tac `u2 = (if 0 < skip then update_var offset
     (n2w skip + n2w i * n2w stride) u1 else u1)
@@ -902,7 +902,7 @@ Proof
   `lookup_var offset u2 = SOME (n2w (skip+stride*i)) /\
    FLOOKUP g2 offset = NONE /\ op_taint t2 (Var offset) = {}` by
     (Cases_on `0 < skip`
-     >- (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`) scalar_seq_success_clean >>
+     >- (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`) scalar_seq_success_clean >>
          disch_then (drule_at (Pat `run_inst_seq _ _ = OK _`)) >>
          disch_then (qspec_then `{product}` (qspec_then `offset` mp_tac)) >>
          simp[Abbr `mid`, mk_inst_def] >> strip_tac >>
@@ -974,14 +974,14 @@ Proof
      rpt strip_tac >> gvs[stringTheory.STRCAT_EQNS]) >>
   `LENGTH mid = delta /\ EVERY (\ins. ~is_terminator ins.inst_opcode) mid` by
     (Cases_on `0 < skip` >> simp[Abbr `mid`, mk_inst_def, is_terminator_def]) >>
-  `inst_seq_ptr D 0 ctx fn PG g2 t2 [last] u2 g3 t3` by
+  `inst_seq_ptr F D 0 ctx fn PG g2 t2 [last] u2 g3 t3` by
     simp[inst_seq_ptr_def, Abbr `g3`, Abbr `t3`] >>
-  `inst_seq_ptr D 0 ctx fn PG g1 t1 (mid ++ [last])
+  `inst_seq_ptr F D 0 ctx fn PG g1 t1 (mid ++ [last])
     (u1 with vs_inst_idx := SUC s.vs_inst_idx) g3 t3` by
     (irule inst_seq_ptr_append_ok >> conj_tac >- simp[] >>
      qexistsl_tac [`g2`, `u2 with vs_inst_idx := SUC s.vs_inst_idx`, `t2`] >>
      gvs[Abbr `u2`, arithmeticTheory.ADD1]) >>
-  `inst_seq_ptr D 0 ctx fn PG G tn code s g3 t3` by
+  `inst_seq_ptr F D 0 ctx fn PG G tn code s g3 t3` by
     (gvs[] >> simp[Once inst_seq_ptr_def, Abbr `g1`, Abbr `t1`,
        Abbr `ins1`, mk_inst_def, is_terminator_def] >>
      gvs[mk_inst_def]) >>
@@ -1036,7 +1036,7 @@ Theorem rest_word_membership_runtime_address_operand_joint_indexed:
     s.vs_inst_idx = 0 /\ eval_operand arr s0 = SOME bw /\
     op_taint (T0 H) arr = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs H,Ts H) [] (OK t,Gt H,Tt H) /\
     membership_loop_frame sa (G0 H) (T0 H) s0 (Gt H) (Tt H) t /\
     membership_loop_registers sa i r (Gt H) (Tt H) t /\
@@ -1056,7 +1056,7 @@ Proof
   qpat_x_assum `!H. guard H ==> _` (qspec_then `H` mp_tac) >> simp[] >> strip_tac >>
   `?u gf tf. run_inst_seq code s = OK u /\
     lookup_var dst u = SOME (bw+n2w (skip+stride*i)) /\
-    inst_seq_ptr (DF H) 0 ctx fn PG (Gs H) (Ts H) code s gf tf /\
+    inst_seq_ptr F (DF H) 0 ctx fn PG (Gs H) (Ts H) code s gf tf /\
     membership_loop_frame sa (G0 H) (T0 H) s0 gf tf u /\
     membership_loop_registers sa i r gf tf u /\
     FLOOKUP gf dst = op_prov (G0 H) arr /\ op_taint tf (Var dst) = {}` by
@@ -1077,7 +1077,7 @@ Proof
        is_terminator_def]) >>
   `isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions)` by
     (gvs[] >> Cases_on `bb.bb_instructions` >> gvs[]) >>
-  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
     (GEN_ALL run_inst_seq_origin_ptr_lift) >> simp[] >>
   disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >> simp[] >> strip_tac >>
   qexistsl_tac [`gf`, `tf`] >>
@@ -1173,7 +1173,7 @@ Theorem rest_word_membership_runtime_prefix_checked_operand_bounded:
   eval_operand arr s0 = SOME bw /\ op_taint T0 arr = {} /\ ~s.vs_halted ==>
   ?u gf tf. run_inst_seq code s = OK u /\
     lookup_var dst u = SOME (bw+n2w (skip+stride*i)) /\
-    inst_seq_ptr D 0 ctx fn PG G tn code s gf tf /\
+    inst_seq_ptr F D 0 ctx fn PG G tn code s gf tf /\
     membership_loop_frame sa G0 T0 s0 gf tf u /\
     membership_loop_registers sa i r gf tf u /\
     FLOOKUP gf dst = op_prov G0 arr /\ op_taint tf (Var dst) = {}
@@ -1228,7 +1228,7 @@ Proof
      asm_rewrite_tac[]) >>
   drule_all scalar_code_inst_seq_ptr >>
   disch_then (qspecl_then [`fn`, `PG`, `D`] strip_assume_tac) >>
-  rename1 `inst_seq_ptr D 0 ctx fn PG g1 t1 mid _ g2 t2` >>
+  rename1 `inst_seq_ptr F D 0 ctx fn PG g1 t1 mid _ g2 t2` >>
   drule_all scalar_seq_metadata_frame >> strip_tac >>
   qabbrev_tac `u2 = (if 0 < skip then update_var offset
     (n2w skip + n2w i * n2w stride) u1 else u1)
@@ -1242,7 +1242,7 @@ Proof
   `lookup_var offset u2 = SOME (n2w (skip+stride*i)) /\
    FLOOKUP g2 offset = NONE /\ op_taint t2 (Var offset) = {}` by
     (Cases_on `0 < skip`
-     >- (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`) scalar_seq_success_clean >>
+     >- (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`) scalar_seq_success_clean >>
          disch_then (drule_at (Pat `run_inst_seq _ _ = OK _`)) >>
          disch_then (qspec_then `{product}` (qspec_then `offset` mp_tac)) >>
          simp[Abbr `mid`, mk_inst_def] >> strip_tac >>
@@ -1314,14 +1314,14 @@ Proof
      rpt strip_tac >> gvs[stringTheory.STRCAT_EQNS]) >>
   `LENGTH mid = delta /\ EVERY (\ins. ~is_terminator ins.inst_opcode) mid` by
     (Cases_on `0 < skip` >> simp[Abbr `mid`, mk_inst_def, is_terminator_def]) >>
-  `inst_seq_ptr D 0 ctx fn PG g2 t2 [last] u2 g3 t3` by
+  `inst_seq_ptr F D 0 ctx fn PG g2 t2 [last] u2 g3 t3` by
     simp[inst_seq_ptr_def, Abbr `g3`, Abbr `t3`] >>
-  `inst_seq_ptr D 0 ctx fn PG g1 t1 (mid ++ [last])
+  `inst_seq_ptr F D 0 ctx fn PG g1 t1 (mid ++ [last])
     (u1 with vs_inst_idx := SUC s.vs_inst_idx) g3 t3` by
     (irule inst_seq_ptr_append_ok >> conj_tac >- simp[] >>
      qexistsl_tac [`g2`, `u2 with vs_inst_idx := SUC s.vs_inst_idx`, `t2`] >>
      gvs[Abbr `u2`, arithmeticTheory.ADD1]) >>
-  `inst_seq_ptr D 0 ctx fn PG G tn code s g3 t3` by
+  `inst_seq_ptr F D 0 ctx fn PG G tn code s g3 t3` by
     (gvs[] >> simp[Once inst_seq_ptr_def, Abbr `g1`, Abbr `t1`,
        Abbr `ins1`, mk_inst_def, is_terminator_def] >>
      gvs[mk_inst_def]) >>
@@ -1372,7 +1372,7 @@ Theorem rest_word_membership_runtime_prefix_checked_bounded:
   eval_operand arr s0 = SOME bw /\ op_taint T0 arr = {} /\ ~s.vs_halted ==>
   ?u gf tf. run_inst_seq code s = OK u /\
     lookup_var dst u = SOME (bw+n2w (skip+stride*i)) /\
-    inst_seq_ptr D 0 ctx fn PG G tn code s gf tf /\
+    inst_seq_ptr F D 0 ctx fn PG G tn code s gf tf /\
     membership_loop_frame sa G0 T0 s0 gf tf u /\
     membership_loop_registers sa i r gf tf u /\
     FLOOKUP gf dst = op_prov G0 arr /\ op_taint tf (Var dst) = {}
@@ -1405,7 +1405,7 @@ Theorem rest_word_membership_runtime_address_operand_joint_bounded_indexed:
     s.vs_inst_idx = 0 /\ eval_operand arr s0 = SOME bw /\
     op_taint (T0 H) arr = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs H,Ts H) [] (OK t,Gt H,Tt H) /\
     membership_loop_frame sa (G0 H) (T0 H) s0 (Gt H) (Tt H) t /\
     membership_loop_registers sa i r (Gt H) (Tt H) t /\
@@ -1425,7 +1425,7 @@ Proof
   qpat_x_assum `!H. guard H ==> _` (qspec_then `H` mp_tac) >> simp[] >> strip_tac >>
   `?u gf tf. run_inst_seq code s = OK u /\
     lookup_var dst u = SOME (bw+n2w (skip+stride*i)) /\
-    inst_seq_ptr (DF H) 0 ctx fn PG (Gs H) (Ts H) code s gf tf /\
+    inst_seq_ptr F (DF H) 0 ctx fn PG (Gs H) (Ts H) code s gf tf /\
     membership_loop_frame sa (G0 H) (T0 H) s0 gf tf u /\
     membership_loop_registers sa i r gf tf u /\
     FLOOKUP gf dst = op_prov (G0 H) arr /\ op_taint tf (Var dst) = {}` by
@@ -1446,7 +1446,7 @@ Proof
        is_terminator_def]) >>
   `isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions)` by
     (gvs[] >> Cases_on `bb.bb_instructions` >> gvs[]) >>
-  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
     (GEN_ALL run_inst_seq_origin_ptr_lift) >> simp[] >>
   disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >> simp[] >> strip_tac >>
   qexistsl_tac [`gf`, `tf`] >>
@@ -1490,7 +1490,7 @@ Theorem rest_word_membership_runtime_address_preserving_joint_bounded_indexed:
     s.vs_inst_idx = 0 /\ eval_operand arr s0 = SOME bw /\
     op_taint (T0 H) arr = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs H,Ts H) [] (OK t,Gt H,Tt H) /\
     membership_loop_frame sa (G0 H) (T0 H) s0 (Gt H) (Tt H) t /\
     membership_loop_registers sa i r (Gt H) (Tt H) t /\
@@ -1519,7 +1519,7 @@ Theorem rest_word_membership_slot_read_joint_bounded_indexed:
     lookup_var src s = SOME w /\ op_taint (Ts H) (Var src) = {} /\
     key_taint (if tr then (Ts H).t_trans else (Ts H).t_stor) w = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs H,Ts H) [] (OK t,Gt H,Tt H) /\
     membership_loop_frame sa (G0 H) (T0 H) s0 (Gt H) (Tt H) t /\
     membership_loop_registers sa i r (Gt H) (Tt H) t /\
@@ -1554,7 +1554,7 @@ Proof
     (Cases_on `tr` >> simp[Abbr `g`, Abbr `ins`, Abbr `u`, Abbr `tn`,
       bodyPtrBopInLoadOutputTheory.scalar_load_output_prov,
       scalar_step_old_prov, op_taint_def, FLOOKUP_UPDATE]) >>
-  `inst_seq_ptr (DF H) 0 ctx fn PG (Gs H) (Ts H) [ins] s g tn` by
+  `inst_seq_ptr F (DF H) 0 ctx fn PG (Gs H) (Ts H) [ins] s g tn` by
     simp[inst_seq_ptr_def, Abbr `g`] >>
   `run_inst_seq_mem_ok [ins] s` by
     (Cases_on `tr` >>
@@ -1568,10 +1568,10 @@ Proof
   `isPREFIX [ins] (DROP s.vs_inst_idx bb.bb_instructions)` by
     (irule bodyMemAssignTopCopyPathsTheory.topcopy_instruction_prefix >> simp[] >> metis_tac[]) >>
   `run_inst_seq [ins] s = OK u` by simp[run_inst_seq_def] >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs H,Ts H) [] (OK (u with vs_inst_idx := 3+delta),g,tn) /\
     allocas_from lo u` by
-    (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
+    (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
        (GEN_ALL run_inst_seq_origin_ptr_lift) >> simp[] >>
      disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >>
      qpat_x_assum `isPREFIX _ _` mp_tac >> simp[]) >>
@@ -1609,7 +1609,7 @@ Theorem rest_word_membership_code_read_joint_bounded_indexed:
     s.vs_inst_idx = 2+delta /\
     lookup_var src s = SOME w /\ op_taint (Ts H) (Var src) = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs H,Ts H) [] (OK t,Gt H,Tt H) /\
     membership_loop_frame sa (G0 H) (T0 H) s0 (Gt H) (Tt H) t /\
     membership_loop_registers sa i r (Gt H) (Tt H) t /\
@@ -1647,7 +1647,7 @@ Proof
     simp[Abbr `g`, Abbr `ins`, Abbr `u`, Abbr `tn`,
       bodyPtrBopInLoadOutputTheory.scalar_load_output_prov,
       scalar_step_old_prov, op_taint_def, FLOOKUP_UPDATE] >>
-  `inst_seq_ptr (DF H) 0 ctx fn PG (Gs H) (Ts H) [ins] s g tn` by
+  `inst_seq_ptr F (DF H) 0 ctx fn PG (Gs H) (Ts H) [ins] s g tn` by
     simp[inst_seq_ptr_def, Abbr `g`] >>
   `run_inst_seq_mem_ok [ins] s` by
     simp[fragExecMemTheory.run_inst_seq_mem_ok_def, Abbr `ins`,
@@ -1660,7 +1660,7 @@ Proof
   `isPREFIX [ins] (DROP s.vs_inst_idx bb.bb_instructions)` by
     (irule bodyMemAssignTopCopyPathsTheory.topcopy_instruction_prefix >> simp[] >> metis_tac[]) >>
   `run_inst_seq [ins] s = OK u` by simp[run_inst_seq_def] >>
-  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
     (GEN_ALL run_inst_seq_origin_ptr_lift) >> simp[] >>
   disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >>
   qpat_x_assum `isPREFIX _ _` mp_tac >> simp[] >> strip_tac >> strip_tac >>
@@ -1696,7 +1696,7 @@ Theorem rest_word_membership_memory_read_joint_bounded_indexed:
     lookup_var src s = SOME w /\ ptr_covers (Gs H) (Ts H) src s 32 /\
     mem_word_taint (Ts H).t_mem (w2n w) = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs H,Ts H) [] (OK t,Gt H,Tt H) /\
     membership_loop_frame sa (G0 H) (T0 H) s0 (Gt H) (Tt H) t /\
     membership_loop_registers sa i r (Gt H) (Tt H) t /\
@@ -1732,7 +1732,7 @@ Proof
     simp[Abbr `g`, Abbr `ins`, Abbr `u`, Abbr `tn`,
       bodyPtrBopInLoadOutputTheory.scalar_load_output_prov,
       scalar_step_old_prov, op_taint_def, FLOOKUP_UPDATE] >>
-  `inst_seq_ptr (DF H) 0 ctx fn PG (Gs H) (Ts H) [ins] s g tn` by
+  `inst_seq_ptr F (DF H) 0 ctx fn PG (Gs H) (Ts H) [ins] s g tn` by
     simp[inst_seq_ptr_def, Abbr `g`] >>
   `run_inst_seq_mem_ok [ins] s` by
     simp[fragExecMemTheory.run_inst_seq_mem_ok_def, Abbr `ins`,
@@ -1744,7 +1744,7 @@ Proof
   `isPREFIX [ins] (DROP s.vs_inst_idx bb.bb_instructions)` by
     (irule bodyMemAssignTopCopyPathsTheory.topcopy_instruction_prefix >> simp[] >> metis_tac[]) >>
   `run_inst_seq [ins] s = OK u` by simp[run_inst_seq_def] >>
-  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
     (GEN_ALL run_inst_seq_origin_ptr_lift) >> simp[] >>
   disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >>
   qpat_x_assum `isPREFIX _ _` mp_tac >> simp[] >> strip_tac >> strip_tac >>
@@ -1789,7 +1789,7 @@ Theorem rest_word_membership_header_joint_indexed:
       (elem_size_in_location cenv loc ety) (word_scale loc)
       (compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca loc) (SOME cap) is_in sm = (op,sb) /\
     (!H:'h. guard H ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G H,TF H) [] (OK t,GF H,TFF H) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G H,TF H) [] (OK t,GF H,TFF H) /\
       membership_loop_frame sa (G H) (TF H) s (GF H) (TFF H) t /\
       eval_operand len t = SOME (n2w n) /\ op_prov (GF H) len = NONE /\ op_taint (TFF H) len = {} /\
       ~t.vs_halted /\ allocas_from lo t /\ t.vs_current_bb = sm.cs_current_bb /\
@@ -1832,7 +1832,7 @@ Proof
      gvs[GSYM mk_inst_def, step_inst_base_opcode_eqs, exec_read1_def]) >>
   `ptr_inst_ok (DF H) lo 0 ctx fn (G H) (TF H) ins s` by
     suspend "checks" >>
-  `gas_origin_ptr_edge (DF H,lo,explicit,ctx,fn,PG) (s,G H,TF H) []
+  `gas_origin_ptr_edge F (DF H,lo,explicit,ctx,fn,PG) (s,G H,TF H) []
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG (G H) ins u, step_taint ins s u (TF H))` by
     suspend "edge" >>
@@ -1870,7 +1870,7 @@ QED
 
 Resume rest_word_membership_header_joint_indexed[post]:
   markerLib.RESUME_TAC >> gvs[]
-  >>~- ([`gas_origin_ptr_path _ _ _ _`],
+  >>~- ([`gas_origin_ptr_path F _ _ _ _`],
     `~(u with vs_inst_idx := SUC (LENGTH sa.cs_current_insts)).vs_halted` by
       simp[Abbr `u`, update_var_def] >>
     drule (cj 2 gas_origin_ptr_path_rules) >>
@@ -1925,7 +1925,7 @@ Theorem rest_word_membership_slot_read_joint_const:
     lookup_var src s = SOME w /\ op_taint Ts (Var src) = {} /\
     key_taint (if tr then Ts.t_trans else Ts.t_stor) w = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs,Ts) [] (OK t,Gt,Tt) /\
     membership_loop_frame sa G0 T0 s0 Gt Tt t /\
     membership_loop_registers sa i r Gt Tt t /\
@@ -1958,7 +1958,7 @@ Proof
     (Cases_on `tr` >> simp[Abbr `g`, Abbr `ins`, Abbr `u`, Abbr `tn`,
       bodyPtrBopInLoadOutputTheory.scalar_load_output_prov,
       scalar_step_old_prov, op_taint_def, FLOOKUP_UPDATE]) >>
-  `inst_seq_ptr (DF H) 0 ctx fn PG Gs Ts [ins] s g tn` by
+  `inst_seq_ptr F (DF H) 0 ctx fn PG Gs Ts [ins] s g tn` by
     simp[inst_seq_ptr_def, Abbr `g`] >>
   `run_inst_seq_mem_ok [ins] s` by
     (Cases_on `tr` >>
@@ -1978,10 +1978,10 @@ Proof
     (`EVERY (\i. i.inst_opcode <> DALLOCA) [ins]` by
        (Cases_on `tr` >> simp[Abbr `ins`, mk_inst_def]) >>
      membership_nowrap_tac) >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs,Ts) [] (OK (u with vs_inst_idx := 3+delta),g,tn) /\
     allocas_from lo u` by
-    (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
+    (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
        (GEN_ALL run_inst_seq_origin_ptr_lift) >> simp[] >>
      disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >>
      qpat_x_assum `isPREFIX _ _` mp_tac >> simp_membership_nowrap_tac) >>
@@ -2017,7 +2017,7 @@ Theorem rest_word_membership_code_read_joint_const:
     s.vs_inst_idx = 2+delta /\
     lookup_var src s = SOME w /\ op_taint Ts (Var src) = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs,Ts) [] (OK t,Gt,Tt) /\
     membership_loop_frame sa G0 T0 s0 Gt Tt t /\
     membership_loop_registers sa i r Gt Tt t /\
@@ -2054,7 +2054,7 @@ Proof
     simp[Abbr `g`, Abbr `ins`, Abbr `u`, Abbr `tn`,
       bodyPtrBopInLoadOutputTheory.scalar_load_output_prov,
       scalar_step_old_prov, op_taint_def, FLOOKUP_UPDATE] >>
-  `inst_seq_ptr (DF H) 0 ctx fn PG Gs Ts [ins] s g tn` by
+  `inst_seq_ptr F (DF H) 0 ctx fn PG Gs Ts [ins] s g tn` by
     simp[inst_seq_ptr_def, Abbr `g`] >>
   `run_inst_seq_mem_ok [ins] s` by
     simp[fragExecMemTheory.run_inst_seq_mem_ok_def, Abbr `ins`,
@@ -2073,7 +2073,7 @@ Proof
     (`EVERY (\i. i.inst_opcode <> DALLOCA) [ins]` by
        simp[Abbr `ins`, mk_inst_def] >>
      membership_nowrap_tac) >>
-  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
     (GEN_ALL run_inst_seq_origin_ptr_lift) >> simp[] >>
   disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >>
   qpat_x_assum `isPREFIX _ _` mp_tac >> simp_membership_nowrap_tac >>
@@ -2108,7 +2108,7 @@ Theorem rest_word_membership_memory_read_joint_const:
     lookup_var src s = SOME w /\ ptr_covers Gs Ts src s 32 /\
     mem_word_taint Ts.t_mem (w2n w) = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs,Ts) [] (OK t,Gt,Tt) /\
     membership_loop_frame sa G0 T0 s0 Gt Tt t /\
     membership_loop_registers sa i r Gt Tt t /\
@@ -2143,7 +2143,7 @@ Proof
     simp[Abbr `g`, Abbr `ins`, Abbr `u`, Abbr `tn`,
       bodyPtrBopInLoadOutputTheory.scalar_load_output_prov,
       scalar_step_old_prov, op_taint_def, FLOOKUP_UPDATE] >>
-  `inst_seq_ptr (DF H) 0 ctx fn PG Gs Ts [ins] s g tn` by
+  `inst_seq_ptr F (DF H) 0 ctx fn PG Gs Ts [ins] s g tn` by
     simp[inst_seq_ptr_def, Abbr `g`] >>
   `run_inst_seq_mem_ok [ins] s` by
     simp[fragExecMemTheory.run_inst_seq_mem_ok_def, Abbr `ins`,
@@ -2161,7 +2161,7 @@ Proof
     (`EVERY (\i. i.inst_opcode <> DALLOCA) [ins]` by
        simp[Abbr `ins`, mk_inst_def] >>
      membership_nowrap_tac) >>
-  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
     (GEN_ALL run_inst_seq_origin_ptr_lift) >> simp[] >>
   disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >>
   qpat_x_assum `isPREFIX _ _` mp_tac >> simp_membership_nowrap_tac >>
@@ -2195,7 +2195,7 @@ Theorem rest_word_membership_slot_read_joint_bounded_const:
     lookup_var src s = SOME w /\ op_taint Ts (Var src) = {} /\
     key_taint (if tr then Ts.t_trans else Ts.t_stor) w = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs,Ts) [] (OK t,Gt,Tt) /\
     membership_loop_frame sa G0 T0 s0 Gt Tt t /\
     membership_loop_registers sa i r Gt Tt t /\
@@ -2228,7 +2228,7 @@ Proof
     (Cases_on `tr` >> simp[Abbr `g`, Abbr `ins`, Abbr `u`, Abbr `tn`,
       bodyPtrBopInLoadOutputTheory.scalar_load_output_prov,
       scalar_step_old_prov, op_taint_def, FLOOKUP_UPDATE]) >>
-  `inst_seq_ptr (DF H) 0 ctx fn PG Gs Ts [ins] s g tn` by
+  `inst_seq_ptr F (DF H) 0 ctx fn PG Gs Ts [ins] s g tn` by
     simp[inst_seq_ptr_def, Abbr `g`] >>
   `run_inst_seq_mem_ok [ins] s` by
     (Cases_on `tr` >>
@@ -2248,10 +2248,10 @@ Proof
     (`EVERY (\i. i.inst_opcode <> DALLOCA) [ins]` by
        (Cases_on `tr` >> simp[Abbr `ins`, mk_inst_def]) >>
      membership_nowrap_tac) >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs,Ts) [] (OK (u with vs_inst_idx := 3+delta),g,tn) /\
     allocas_from lo u` by
-    (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
+    (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
        (GEN_ALL run_inst_seq_origin_ptr_lift) >> simp[] >>
      disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >>
      qpat_x_assum `isPREFIX _ _` mp_tac >> simp_membership_nowrap_tac) >>
@@ -2286,7 +2286,7 @@ Theorem rest_word_membership_code_read_joint_bounded_const:
     s.vs_inst_idx = 2+delta /\
     lookup_var src s = SOME w /\ op_taint Ts (Var src) = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs,Ts) [] (OK t,Gt,Tt) /\
     membership_loop_frame sa G0 T0 s0 Gt Tt t /\
     membership_loop_registers sa i r Gt Tt t /\
@@ -2323,7 +2323,7 @@ Proof
     simp[Abbr `g`, Abbr `ins`, Abbr `u`, Abbr `tn`,
       bodyPtrBopInLoadOutputTheory.scalar_load_output_prov,
       scalar_step_old_prov, op_taint_def, FLOOKUP_UPDATE] >>
-  `inst_seq_ptr (DF H) 0 ctx fn PG Gs Ts [ins] s g tn` by
+  `inst_seq_ptr F (DF H) 0 ctx fn PG Gs Ts [ins] s g tn` by
     simp[inst_seq_ptr_def, Abbr `g`] >>
   `run_inst_seq_mem_ok [ins] s` by
     simp[fragExecMemTheory.run_inst_seq_mem_ok_def, Abbr `ins`,
@@ -2342,7 +2342,7 @@ Proof
     (`EVERY (\i. i.inst_opcode <> DALLOCA) [ins]` by
        simp[Abbr `ins`, mk_inst_def] >>
      membership_nowrap_tac) >>
-  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
     (GEN_ALL run_inst_seq_origin_ptr_lift) >> simp[] >>
   disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >>
   qpat_x_assum `isPREFIX _ _` mp_tac >> simp_membership_nowrap_tac >>
@@ -2377,7 +2377,7 @@ Theorem rest_word_membership_memory_read_joint_bounded_const:
     lookup_var src s = SOME w /\ ptr_covers Gs Ts src s 32 /\
     mem_word_taint Ts.t_mem (w2n w) = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs,Ts) [] (OK t,Gt,Tt) /\
     membership_loop_frame sa G0 T0 s0 Gt Tt t /\
     membership_loop_registers sa i r Gt Tt t /\
@@ -2412,7 +2412,7 @@ Proof
     simp[Abbr `g`, Abbr `ins`, Abbr `u`, Abbr `tn`,
       bodyPtrBopInLoadOutputTheory.scalar_load_output_prov,
       scalar_step_old_prov, op_taint_def, FLOOKUP_UPDATE] >>
-  `inst_seq_ptr (DF H) 0 ctx fn PG Gs Ts [ins] s g tn` by
+  `inst_seq_ptr F (DF H) 0 ctx fn PG Gs Ts [ins] s g tn` by
     simp[inst_seq_ptr_def, Abbr `g`] >>
   `run_inst_seq_mem_ok [ins] s` by
     simp[fragExecMemTheory.run_inst_seq_mem_ok_def, Abbr `ins`,
@@ -2430,7 +2430,7 @@ Proof
     (`EVERY (\i. i.inst_opcode <> DALLOCA) [ins]` by
        simp[Abbr `ins`, mk_inst_def] >>
      membership_nowrap_tac) >>
-  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
     (GEN_ALL run_inst_seq_origin_ptr_lift) >> simp[] >>
   disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >>
   qpat_x_assum `isPREFIX _ _` mp_tac >> simp_membership_nowrap_tac >>
@@ -2472,7 +2472,7 @@ Theorem rest_word_membership_runtime_address_operand_joint_const:
     s.vs_inst_idx = 0 /\ eval_operand arr s0 = SOME bw /\
     op_taint T0 arr = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs,Ts) [] (OK t,Gt,Tt) /\
     membership_loop_frame sa G0 T0 s0 Gt Tt t /\
     membership_loop_registers sa i r Gt Tt t /\
@@ -2508,7 +2508,7 @@ Proof
   qpat_x_assum `!H. guard H ==> _` (qspec_then `H` mp_tac) >> simp[] >> strip_tac >>
   `?u gf tf. run_inst_seq code s = OK u /\
     lookup_var dst u = SOME (bw+n2w (skip+stride*i)) /\
-    inst_seq_ptr (DF H) 0 ctx fn PG Gs Ts code s gf tf /\
+    inst_seq_ptr F (DF H) 0 ctx fn PG Gs Ts code s gf tf /\
     membership_loop_frame sa G0 T0 s0 gf tf u /\
     membership_loop_registers sa i r gf tf u /\
     FLOOKUP gf dst = op_prov G0 arr /\ op_taint tf (Var dst) = {}` by
@@ -2541,7 +2541,7 @@ Proof
     (`EVERY (\i. i.inst_opcode <> DALLOCA) code` by
        (Cases_on `0 < skip` >> simp[mk_inst_def]) >>
      membership_nowrap_tac) >>
-  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
     (GEN_ALL run_inst_seq_origin_ptr_lift) >> simp[] >>
   disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >>
   simp_membership_nowrap_tac >> strip_tac >>
@@ -2574,7 +2574,7 @@ Resume rest_word_membership_runtime_address_operand_joint_const[ghosts]:
   fs[lookup_var_def] >>
   Cases_on `0 < skip` >>
   fs[Abbr `u1`, Abbr `u2`, Abbr `v1`, Abbr `v2`, update_var_def] >>
-  qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
   unabbrev_all_tac >> fs[] >>
   simp[inst_seq_ptr_def,
     step_inst_base_opcode_eqs, exec_pure2_def, eval_operands_def,
@@ -2615,7 +2615,7 @@ Theorem rest_word_membership_header_joint_const:
       (elem_size_in_location cenv loc ety) (word_scale loc)
       (compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca loc) (SOME cap) is_in sm = (op,sb) /\
     (!H:'h. guard H ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,TF) [] (OK t,GF,TFF) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,TF) [] (OK t,GF,TFF) /\
       membership_loop_frame sa G TF s GF TFF t /\
       eval_operand len t = SOME (n2w n) /\ op_prov GF len = NONE /\ op_taint TFF len = {} /\
       ~t.vs_halted /\ allocas_from lo t /\ t.vs_current_bb = sm.cs_current_bb /\
@@ -2656,7 +2656,7 @@ Proof
        combinTheory.K_THM, opcode_case_def] >>
      gvs[GSYM mk_inst_def, step_inst_base_opcode_eqs, exec_read1_def]) >>
   `ptr_inst_ok (DF H) lo 0 ctx fn G TF ins s` by suspend "checks" >>
-  `gas_origin_ptr_edge (DF H,lo,explicit,ctx,fn,PG) (s,G,TF) []
+  `gas_origin_ptr_edge F (DF H,lo,explicit,ctx,fn,PG) (s,G,TF) []
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G ins u, step_taint ins s u TF)` by suspend "edge" >>
   conj_tac
@@ -2694,7 +2694,7 @@ QED
 
 Resume rest_word_membership_header_joint_const[post]:
   markerLib.RESUME_TAC >> gvs[]
-  >>~- ([`gas_origin_ptr_path _ _ _ _`],
+  >>~- ([`gas_origin_ptr_path F _ _ _ _`],
     `~(u with vs_inst_idx := SUC (LENGTH sa.cs_current_insts)).vs_halted` by
       simp[Abbr `u`, update_var_def] >>
     drule (cj 2 gas_origin_ptr_path_rules) >>
@@ -2744,7 +2744,7 @@ Theorem rest_word_membership_runtime_address_operand_joint_bounded_const:
     s.vs_inst_idx = 0 /\ eval_operand arr s0 = SOME bw /\
     op_taint T0 arr = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs,Ts) [] (OK t,Gt,Tt) /\
     membership_loop_frame sa G0 T0 s0 Gt Tt t /\
     membership_loop_registers sa i r Gt Tt t /\
@@ -2780,7 +2780,7 @@ Proof
   qpat_x_assum `!H. guard H ==> _` (qspec_then `H` mp_tac) >> simp[] >> strip_tac >>
   `?u gf tf. run_inst_seq code s = OK u /\
     lookup_var dst u = SOME (bw+n2w (skip+stride*i)) /\
-    inst_seq_ptr (DF H) 0 ctx fn PG Gs Ts code s gf tf /\
+    inst_seq_ptr F (DF H) 0 ctx fn PG Gs Ts code s gf tf /\
     membership_loop_frame sa G0 T0 s0 gf tf u /\
     membership_loop_registers sa i r gf tf u /\
     FLOOKUP gf dst = op_prov G0 arr /\ op_taint tf (Var dst) = {}` by
@@ -2813,7 +2813,7 @@ Proof
     (`EVERY (\i. i.inst_opcode <> DALLOCA) code` by
        (Cases_on `0 < skip` >> simp[mk_inst_def]) >>
      membership_nowrap_tac) >>
-  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
     (GEN_ALL run_inst_seq_origin_ptr_lift) >> simp[] >>
   disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >>
   simp_membership_nowrap_tac >> strip_tac >>
@@ -2846,7 +2846,7 @@ Resume rest_word_membership_runtime_address_operand_joint_bounded_const[ghosts]:
   fs[lookup_var_def] >>
   Cases_on `0 < skip` >>
   fs[Abbr `u1`, Abbr `u2`, Abbr `v1`, Abbr `v2`, update_var_def] >>
-  qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
   unabbrev_all_tac >> fs[] >>
   simp[inst_seq_ptr_def,
     step_inst_base_opcode_eqs, exec_pure2_def, eval_operands_def,

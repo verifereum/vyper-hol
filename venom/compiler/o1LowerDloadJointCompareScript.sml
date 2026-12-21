@@ -49,10 +49,10 @@ Proof
 QED
 
 Theorem ld_joint_compare_operand_results:
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
   MEM inst.inst_opcode [LT;GT;EQ] /\ inst.inst_operands = [p;q] /\
   eval_operand p s = SOME x /\ eval_operand q s = SOME y ==>
@@ -61,7 +61,7 @@ Theorem ld_joint_compare_operand_results:
     (w2n y < w2n x <=> w2n y' < w2n x') /\ (x = y <=> x' = y')
 Proof
   strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
   `access_ok lo G fn inst s /\ taint_ok fn tn inst s` by
     (fs[ptr_discipline_upto_def, ptr_state_ok_def] >> metis_tac[]) >>
@@ -90,7 +90,7 @@ Proof
      disch_then (fn th => mp_tac (Q.SPEC `p` th) >> mp_tac (Q.SPEC `q` th)) >>
      simp[occurrence_param_ok_def] >> rpt strip_tac >> gvs[]) >>
   `?P. FDOM G SUBSET fn_pv P fn /\ ptr_use_ok P (fn_pv P fn) inst` by
-    (qpat_assum `ptr_discipline_upto _ _ _ _`
+    (qpat_assum `ptr_discipline_upto F _ _ _ _`
        (strip_assume_tac o MATCH_MP ptr_discipline_upto_fn_ptr_ok) >>
      drule frame_reachable_prov_support >>
      disch_then (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
@@ -154,10 +154,10 @@ Proof
 QED
 
 Theorem ld_joint_compare_step:
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
   MEM inst.inst_opcode [LT; GT; EQ] /\
   step_inst fuel C inst s = OK s1 ==>
@@ -189,11 +189,11 @@ Proof
 QED
 
 Theorem ld_joint_compare_next:
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ o1_ctx_shape C /\
-  ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\ opaque_use_ok fn /\
+  ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\ opaque_use_ok fn /\
   active_inst fn inst s /\
   MEM inst.inst_opcode [LT; GT; EQ] /\
   step_inst fuel C inst s = OK s1 /\

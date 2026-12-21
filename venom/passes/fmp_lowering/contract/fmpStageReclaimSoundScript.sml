@@ -45,7 +45,7 @@ Ancestors
 
 Theorem fmp_source_memory:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   dalloca_no_wrap inst s /\ w2n s.vs_initial_fmp <= w2n s.vs_fmp
 Proof
   strip_tac >>
@@ -56,7 +56,7 @@ QED
 
 Theorem fmp_source_opcodes[local]:
   o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s ==>
   inst.inst_opcode <> ALLOCA /\
   (pre_fmp_opcode inst.inst_opcode \/
    (inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn))
@@ -1203,7 +1203,7 @@ QED
 
 Theorem source_sites_active_member[local]:
   o1_ctx_shape C /\
-  frame_reachable vs C stk PG G tn fn inst s ==> MEM fn C.ctx_functions
+  frame_reachable F vs C stk PG G tn fn inst s ==> MEM fn C.ctx_functions
 Proof
   strip_tac >> drule_all frame_reachable_raw_certificate >> simp[]
 QED
@@ -1822,7 +1822,7 @@ QED
 
 Theorem source_return_adopt_none[local]:
   o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
-  frame_reachable vs C stk PG G tn fn i s /\ active_inst fn i s /\
+  frame_reachable F vs C stk PG G tn fn i s /\ active_inst fn i s /\
   step_inst fuel C i s = IntRet ret se ==> ret.iret_adopt_fmp = NONE
 Proof
   strip_tac >>
@@ -2005,7 +2005,7 @@ QED
 Theorem fmp_source_active_opcode[local]:
   EVERY (\fn. pre_fmp_syntax_ok fn /\
               EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts fn)) C.ctx_functions /\
-  frame_reachable vs C stk PG G tn fn i s /\ active_inst fn i s ==>
+  frame_reachable F vs C stk PG G tn fn i s /\ active_inst fn i s ==>
   pre_fmp_syntax_ok fn /\ MEM i (fn_insts fn) /\ i.inst_opcode <> ALLOCA /\
   (pre_fmp_opcode i.inst_opcode \/ i.inst_opcode = SETFMP)
 Proof
@@ -2079,11 +2079,11 @@ QED
 
 Theorem fmp_source_reachable_mark_bound[local]:
   !vs C stk PG G tn fn i s.
-  frame_reachable vs C stk PG G tn fn i s ==>
+  frame_reachable F vs C stk PG G tn fn i s ==>
   vs.vs_vars = FEMPTY /\
   EVERY (\fn. pre_fmp_syntax_ok fn /\
               EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts fn)) C.ctx_functions /\
-  (!stk PG G tn fn i s. frame_reachable vs C stk PG G tn fn i s ==>
+  (!stk PG G tn fn i s. frame_reachable F vs C stk PG G tn fn i s ==>
      dalloca_no_wrap i s) ==>
   fmp_frame_base (w2n vs.vs_fmp) stk <= w2n s.vs_fmp /\
   (!v d a. FILTER (\j. MEM v j.inst_outputs) (fn_insts fn) = [d] /\
@@ -2191,11 +2191,11 @@ Proof
 QED
 
 Theorem fmp_source_reachable_saved_bound:
-  frame_reachable vs C stk PG G tn fn i s /\
+  frame_reachable F vs C stk PG G tn fn i s /\
   vs.vs_vars = FEMPTY /\
   EVERY (\fn. pre_fmp_syntax_ok fn /\
               EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts fn)) C.ctx_functions /\
-  (!stk PG G tn fn i s. frame_reachable vs C stk PG G tn fn i s ==>
+  (!stk PG G tn fn i s. frame_reachable F vs C stk PG G tn fn i s ==>
      dalloca_no_wrap i s) ==>
   EVERY (\f. w2n f.cf_state.vs_fmp <= fmp_frame_base (w2n vs.vs_fmp) stk) stk
 Proof
@@ -2244,12 +2244,12 @@ QED
 
 Theorem fmp_frame_sites_with_cuts[local]:
   !vs C stk PG G tn fn inst s.
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   !rpolicy C' n.
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering) (o1_walk_view rpolicy 3) C C' /\
   o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ fmp_free_ctx C /\
-  (!stk PG G tn fn inst s. frame_reachable vs C stk PG G tn fn inst s /\
+  (!stk PG G tn fn inst s. frame_reachable F vs C stk PG G tn fn inst s /\
     gas_cut n vs s ==> ?P. fn_static_ptr_ok P fn) /\
   (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
                 dalloca_no_wrap inst s) /\ gas_cut n vs s ==>
@@ -2290,7 +2290,7 @@ Resume fmp_frame_sites_with_cuts[next]:
   >- (irule source_restore_sites >> simp[] >> metis_tac[]) >>
   drule_all fmp_source_opcodes >> strip_tac >> fs[] >>
   qpat_assum `!fn inst s. raw_reachable _ _ _ _ _ /\ _ ==> _` drule_all >> strip_tac >>
-  qpat_assum `!stk PG G tn fn inst s. frame_reachable _ _ _ _ _ _ _ _ _ /\ _ ==> _`
+  qpat_assum `!stk PG G tn fn inst s. frame_reachable F _ _ _ _ _ _ _ _ _ /\ _ ==> _`
     drule_all >> strip_tac >>
   irule source_retained_sites >> simp[] >> metis_tac[]
 QED
@@ -2312,7 +2312,7 @@ Resume fmp_frame_sites_with_cuts[block]:
   drule_all fmp_source_opcodes >> strip_tac >> fs[] >>
   drule_all fmp_source_nonalloc_frontier >> strip_tac >>
   drule_all fmp_source_certified_analysis >> strip_tac >>
-  qpat_assum `!stk PG G tn fn inst s. frame_reachable _ _ _ _ _ _ _ _ _ /\ _ ==> _`
+  qpat_assum `!stk PG G tn fn inst s. frame_reachable F _ _ _ _ _ _ _ _ _ /\ _ ==> _`
     drule_all >> strip_tac >>
   irule source_block_sites >> simp[] >> metis_tac[]
 QED
@@ -2367,12 +2367,12 @@ Finalise fmp_frame_sites_with_cuts[local]
 
 Theorem fmp_frame_sites_invariant_upto:
   !vs C stk PG G tn fn inst s.
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   !rpolicy C' n.
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering) (o1_walk_view rpolicy 3) C C' /\
   o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ fmp_free_ctx C /\
-  (!stk PG G tn fn inst s. frame_reachable vs C stk PG G tn fn inst s /\
+  (!stk PG G tn fn inst s. frame_reachable F vs C stk PG G tn fn inst s /\
     gas_cut n vs s ==> ?P. fn_static_ptr_ok P fn) /\
   (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
                 dalloca_no_wrap inst s) /\ gas_cut n vs s ==>
@@ -2418,7 +2418,7 @@ Theorem fmp_stage_site_inputs[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering) (o1_walk_view rpolicy 3) C C' /\
   o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ fmp_free_ctx C /\ vs.vs_fmp = fmp /\
-  (!stk PG G tn fn inst s. frame_reachable vs C stk PG G tn fn inst s ==>
+  (!stk PG G tn fn inst s. frame_reachable F vs C stk PG G tn fn inst s ==>
        ?P. fn_static_ptr_ok P fn) /\
   (!fn inst s. raw_reachable vs C fn inst s ==> dalloca_no_wrap inst s)
 Proof
@@ -2432,7 +2432,7 @@ QED
 
 Theorem fmp_frame_sites_invariant[local]:
   !vs C stk PG G tn fn inst s.
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   !rpolicy D C' vs' fmp eom.
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom ==>
   (w2n fmp <= fmp_frame_base (w2n fmp) stk /\
@@ -2501,11 +2501,11 @@ Theorem fmp_source_frame_cut_witness_upto:
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering) (o1_walk_view rpolicy 3) C C' /\
   o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ fmp_free_ctx C /\
-  (!stk PG G tn fn inst s. frame_reachable vs C stk PG G tn fn inst s /\
+  (!stk PG G tn fn inst s. frame_reachable F vs C stk PG G tn fn inst s /\
     gas_cut n vs s ==> ?P. fn_static_ptr_ok P fn) /\
   (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
                 dalloca_no_wrap inst s) /\
-  frame_reachable vs C stk PG G tn fn inst s /\ gas_cut n vs s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ gas_cut n vs s /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
   fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states ==>
@@ -2525,7 +2525,7 @@ QED
 
 Theorem fmp_source_frame_cut_witness:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
   fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states ==>
@@ -2545,7 +2545,7 @@ QED
 
 Theorem fmp_stage_frame_sites:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s ==>
   w2n fmp <= fmp_frame_base (w2n fmp) stk /\
   fmp_frame_base (w2n fmp) stk <= w2n s.vs_fmp /\
   EVERY (\f. w2n f.cf_state.vs_fmp <= w2n s.vs_fmp) stk /\

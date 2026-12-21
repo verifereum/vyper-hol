@@ -17,7 +17,7 @@ Theorem convert_address_fixed_certificate:
   (run_inst_seq (emitted_insts sa sb) s = OK t \/
    run_inst_seq (emitted_insts sa sb) s = Abort err t) ==>
   ?H th.
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
     out = x /\ op_prov H out = NONE /\ op_taint th out = {} /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
       op_taint th (Var p) = op_taint tn (Var p)) /\
@@ -35,7 +35,7 @@ Theorem convert_flag_fixed_certificate:
   (run_inst_seq (emitted_insts sa sb) s = OK t \/
    run_inst_seq (emitted_insts sa sb) s = Abort err t) ==>
   ?H th.
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
     out = x /\ op_prov H out = NONE /\ op_taint th out = {} /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
       op_taint th (Var p) = op_taint tn (Var p)) /\
@@ -151,7 +151,7 @@ Theorem scalar_checked_pair_certificate:
     mk_inst (id+1) ISZERO [Var a] [b];
     mk_inst (id+2) ASSERT [Var b] []] s = Abort err t) ==>
   ?H th.
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst id opc [x;y] [a]; mk_inst (id+1) ISZERO [Var a] [b];
        mk_inst (id+2) ASSERT [Var b] []] s H th /\
     (!op. op_prov G op = NONE /\ op_taint tn op = {} ==>
@@ -181,7 +181,7 @@ Theorem convert_bytesm_fixed_certificate:
   (run_inst_seq (emitted_insts sa sb) s = OK t \/
    run_inst_seq (emitted_insts sa sb) s = Abort err t) ==>
   ?H th.
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
     out = x /\ op_prov H out = NONE /\ op_taint th out = {} /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
       op_taint th (Var p) = op_taint tn (Var p)) /\
@@ -258,7 +258,7 @@ Theorem convert_address_counted_certificate:
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?H th.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 H th
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 H th
       (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb))) /\
     out = x /\ op_prov H out = NONE /\ op_taint th out = {} /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
@@ -277,7 +277,7 @@ Theorem convert_address_abort_counted_certificate:
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?H th n j.
-    gas_path_ptr D 0 ctx fn PG G tn s n H th (Abort err (t with vs_inst_idx := j)) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s n H th (Abort err (t with vs_inst_idx := j)) /\
     out = x /\ op_prov H out = NONE /\ op_taint th out = {} /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
       op_taint th (Var p) = op_taint tn (Var p)) /\
@@ -296,7 +296,7 @@ Theorem convert_flag_counted_certificate:
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?H th.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 H th
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 H th
       (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb))) /\
     out = x /\ op_prov H out = NONE /\ op_taint th out = {} /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
@@ -320,7 +320,7 @@ Theorem convert_flag_abort_counted_certificate:
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?H th steps j.
-    gas_path_ptr D 0 ctx fn PG G tn s steps H th (Abort err (t with vs_inst_idx := j)) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s steps H th (Abort err (t with vs_inst_idx := j)) /\
     out = x /\ op_prov H out = NONE /\ op_taint th out = {} /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
       op_taint th (Var p) = op_taint tn (Var p)) /\
@@ -343,7 +343,7 @@ Theorem convert_bytesm_counted_certificate:
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?H th.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 H th
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 H th
       (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb))) /\
     out = x /\ op_prov H out = NONE /\ op_taint th out = {} /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
@@ -367,7 +367,7 @@ Theorem convert_bytesm_abort_counted_certificate:
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?H th n j.
-    gas_path_ptr D 0 ctx fn PG G tn s n H th (Abort err (t with vs_inst_idx := j)) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s n H th (Abort err (t with vs_inst_idx := j)) /\
     out = x /\ op_prov H out = NONE /\ op_taint th out = {} /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
       op_taint th (Var p) = op_taint tn (Var p)) /\
@@ -423,7 +423,7 @@ Theorem convert_int_signed_narrow_fixed_certificate:
   (run_inst_seq (emitted_insts sa sb) s = OK t \/
    run_inst_seq (emitted_insts sa sb) s = Abort err t) ==>
   ?H th.
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
     out = x /\ op_prov H out = NONE /\ op_taint th out = {} /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
       op_taint th (Var p) = op_taint tn (Var p)) /\
@@ -480,7 +480,7 @@ Theorem convert_int_signed_wide_fixed_certificate:
   (run_inst_seq (emitted_insts sa sb) s = OK t \/
    run_inst_seq (emitted_insts sa sb) s = Abort err t) ==>
   ?H th.
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
     out = x /\ op_prov H out = NONE /\ op_taint th out = {} /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
       op_taint th (Var p) = op_taint tn (Var p)) /\
@@ -504,7 +504,7 @@ Theorem convert_int_same_sign_fixed_certificate:
   (run_inst_seq (emitted_insts sa sb) s = OK t \/
    run_inst_seq (emitted_insts sa sb) s = Abort err t) ==>
   ?H th.
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
     out = x /\ op_prov H out = NONE /\ op_taint th out = {} /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
       op_taint th (Var p) = op_taint tn (Var p)) /\
@@ -524,7 +524,7 @@ Theorem convert_int_fixed_certificate:
   (run_inst_seq (emitted_insts sa sb) s = OK t \/
    run_inst_seq (emitted_insts sa sb) s = Abort err t) ==>
   ?H th.
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
     out = x /\ op_prov H out = NONE /\ op_taint th out = {} /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
       op_taint th (Var p) = op_taint tn (Var p)) /\
@@ -623,7 +623,7 @@ Theorem convert_int_counted_certificate:
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?H th.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 H th
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 H th
       (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb))) /\
     out = x /\ op_prov H out = NONE /\ op_taint th out = {} /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
@@ -647,7 +647,7 @@ Theorem convert_int_abort_counted_certificate:
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?H th n j.
-    gas_path_ptr D 0 ctx fn PG G tn s n H th (Abort err (t with vs_inst_idx := j)) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s n H th (Abort err (t with vs_inst_idx := j)) /\
     out = x /\ op_prov H out = NONE /\ op_taint th out = {} /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
       op_taint th (Var p) = op_taint tn (Var p)) /\

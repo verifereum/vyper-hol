@@ -26,7 +26,7 @@ QED
 
 Theorem fmp_saved_source_bounds:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   !f. MEM f stk ==>
     (!v b z. FLOOKUP f.cf_prov v = SOME (b,z) /\ 0 < z /\
        MEM v (live_vars_at (liveness_analyze (strip_dalloca_restores f.cf_fn))
@@ -41,7 +41,7 @@ Proof
   strip_tac >> qx_gen_tac `f` >> strip_tac >>
   Cases_on `stk` >- fs[] >>
   `?tn0. tn0.t_var = h.cf_tvar /\
-     frame_reachable vs C t h.cf_params h.cf_prov tn0
+     frame_reachable F vs C t h.cf_params h.cf_prov tn0
        h.cf_fn h.cf_inst h.cf_state /\
      active_inst h.cf_fn h.cf_inst h.cf_state /\
      h.cf_inst.inst_opcode = INVOKE` by
@@ -50,11 +50,11 @@ Proof
   drule_all fmp_stage_frame_sites >> strip_tac >>
   `?pre rest. h::t = pre ++ f::rest` by metis_tac[MEM_SPLIT] >>
   `?tn1. tn1.t_var = f.cf_tvar /\
-     frame_reachable vs C rest f.cf_params f.cf_prov tn1
+     frame_reachable F vs C rest f.cf_params f.cf_prov tn1
        f.cf_fn f.cf_inst f.cf_state /\
      active_inst f.cf_fn f.cf_inst f.cf_state /\
      f.cf_inst.inst_opcode = INVOKE` by
-    (qpat_assum `frame_reachable vs C (h::t) _ _ _ _ _ _`
+    (qpat_assum `frame_reachable F vs C (h::t) _ _ _ _ _ _`
        (mp_tac o MATCH_MP fmp_stage_saved_source) >>
      disch_then (qspecl_then [`pre`, `f`, `rest`] mp_tac) >>
      (impl_tac >- first_assum ACCEPT_TAC) >> simp[]) >>
@@ -82,7 +82,7 @@ QED
 
 Theorem fmp_restore_saved_rel:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   fmp_stage_rel D C' sm fmp0 (w2n fmp) eom restored stk PG G tn fn s lo t ts /\
   fmp_frame_lo fmp0 ts <= cut ==>
   fmp_saved_rel C'
@@ -114,7 +114,7 @@ QED
 
 Theorem fmp_restore_params_rel:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 (w2n fmp) eom restored stk PG G tn fn s lo t ts /\
   fmp_frame_lo fmp0 ts <= cut ==>
   fmp_params_rel

@@ -41,7 +41,7 @@ Theorem attribute_add_path_post_ptr:
   vv_post H ctx func cenv cx e es sa sm s0 es' tv vv s /\
   eval_operand (vv_operand vv) s = SOME w /\ op_taint tn (vv_operand vv) = {} ==>
   ?out G' tn' t.
-    dst = Var out /\ gas_path_ptr D 0 ctx func PG G tn s 0 G' tn' (OK t) /\
+    dst = Var out /\ gas_path_ptr F D 0 ctx func PG G tn s 0 G' tn' (OK t) /\
     t = (update_var out (w + n2w off) s with vs_inst_idx := SUC s.vs_inst_idx) /\
     vv_post H ctx func cenv cx e es sa sn s0 es' tv vv t /\
     eval_operand (vv_operand vv) t = SOME w /\

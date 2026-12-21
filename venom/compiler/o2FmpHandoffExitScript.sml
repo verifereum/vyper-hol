@@ -19,16 +19,16 @@ Theorem fmp_handoff_exit_fixed:
    zs0 = [] /\ isPREFIX fr.hfr_filling p /\
    EVERY ($= 0w) (DROP (LENGTH fr.hfr_filling) p)) ==>
   (?ss. stack_gas_variant stk ss /\
-     frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+     frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
        (fmp_src_root fr.hfr_root fr.hfr_raw_fmp fr.hfr_filling)
        fr.hfr_source ss fr.hfr_params G tn fr.hfr_fn i
        (a with vs_gas_readings := zs0)) /\
   (?ss. stack_gas_variant stk ss /\
-     frame_reachable (fmp_src_root fr.hfr_root fr.hfr_raw_fmp fr.hfr_filling)
+     frame_reachable F (fmp_src_root fr.hfr_root fr.hfr_raw_fmp fr.hfr_filling)
        fr.hfr_source ss fr.hfr_params G tn fr.hfr_fn i
        (a with vs_gas_readings := zs0)) /\
   (!zs. ?ss. stack_gas_variant stk ss /\
-     frame_reachable (fmp_src_root fr.hfr_root fr.hfr_raw_fmp (p ++ zs))
+     frame_reachable F (fmp_src_root fr.hfr_root fr.hfr_raw_fmp (p ++ zs))
        fr.hfr_source ss fr.hfr_params G tn fr.hfr_fn i (a with vs_gas_readings := zs))
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
@@ -348,7 +348,7 @@ QED
 
 Theorem fmp_handoff_reach_param_lengths[local]:
   !root X stk PG G tn g i s.
-    frame_reachable root X stk PG G tn g i s ==>
+    frame_reachable F root X stk PG G tn g i s ==>
     LENGTH PG <= LENGTH s.vs_params /\
     EVERY (\f. LENGTH f.cf_params <= LENGTH f.cf_state.vs_params) stk
 Proof
@@ -380,11 +380,11 @@ Proof
     (map_every assume_tac o CONJUNCTS o SRULE [fmp_stretch_entry_def, LET_THM]) >>
   qpat_x_assum `!gs. ?stk_gs. stack_gas_variant _ _ /\ _`
     (qspec_then `s.vs_gas_readings` strip_assume_tac) >>
-  `frame_reachable (fmp_src_root vs' fmp (p ++ s.vs_gas_readings)) X stk_gs PG G tn g ei s` by
+  `frame_reachable F (fmp_src_root vs' fmp (p ++ s.vs_gas_readings)) X stk_gs PG G tn g ei s` by
     (`(fmp_src_root vs' fmp gs with vs_gas_readings := p ++ s.vs_gas_readings) =
        fmp_src_root vs' fmp (p ++ s.vs_gas_readings)` by
         simp[fmp_src_root_def, venom_state_component_equality] >>
-     pop_assum (fn th => qpat_assum `frame_reachable _ X stk_gs PG G tn g ei _`
+     pop_assum (fn th => qpat_assum `frame_reachable F _ X stk_gs PG G tn g ei _`
        (ACCEPT_TAC o SRULE [th]))) >>
   drule_all fmp_stretch_reachable_entry_stack >> strip_tac >>
   Cases_on `stk_gs` >> fs[] >>
@@ -393,7 +393,7 @@ QED
 
 Theorem fmp_handoff_source_param:
   fmp_stretch_root D X X' vs' fmp eom gr /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn g i a /\
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn g i a /\
   MEM g X.ctx_functions /\ active_inst g i a /\ i.inst_opcode = PARAM /\
   (fn_is_context_entry X g \/ LENGTH (fn_user_param_insts g) <= LENGTH PG) /\
   fmp_stage_lowered infos ctx runner g g' ==>

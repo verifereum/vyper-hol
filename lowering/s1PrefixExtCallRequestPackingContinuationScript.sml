@@ -74,7 +74,7 @@ Theorem extcall_request_packing_continuation_prefix:
         evaluate_type (get_tenv cx) dt = SOME tv /\
         FLOOKUP t.vs_allocas aid = SOME (w2n w,type_memory_size tv) /\
         aid < sp.cs_next_id) /\
-    (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (zg,Gg,tng) [] (OK t,Gf,tf)) /\
     ghost_sites_placed ctx Gf t /\
     alloca_history func t /\ allocas_from lo t /\
@@ -184,7 +184,7 @@ Theorem extcall_request_packing_continuation_prefix:
         (?p. def = Var p /\ ptr_covers G tn p t (type_memory_bytes cenv dt)) /\
         (!w. eval_operand def t = SOME w ==>
           w2n w + type_memory_bytes cenv dt <= t.vs_alloca_next))) ==>
-    gas_outcome_full ((DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)) (cx_tops cx) cx st0
+    gas_outcome_full F ((DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)) (cx_tops cx) cx st0
       (eval_ext_call cx stat skip (fname,ats,rt) opts (v::(vs ++ kws)))
       (ee,t,G,tn) Q (\H res ee gt r. expr_exit res r)) /\
   (!sp sr u result addr value gas buf off len hasdef def dt v vs kws target value_opt

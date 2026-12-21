@@ -121,7 +121,7 @@ QED
 
 Theorem ld_frame_reachable_empty_alloca_inv[local]:
   !vs C stk PG G tn fn inst s.
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   vs.vs_allocas = FEMPTY ==>
   alloca_inv s /\ EVERY (\f. alloca_inv f.cf_state) stk
 Proof
@@ -167,14 +167,14 @@ QED
 Finalise ld_frame_reachable_empty_alloca_inv[local]
 
 Theorem ld_frame_reachable_current_alloca_inv:
-  frame_reachable vs C stk PG G tn fn inst s /\ vs.vs_allocas = FEMPTY ==>
+  frame_reachable F vs C stk PG G tn fn inst s /\ vs.vs_allocas = FEMPTY ==>
   alloca_inv s
 Proof
   metis_tac[ld_frame_reachable_empty_alloca_inv]
 QED
 
 Theorem ld_frame_reachable_saved_alloca_inv:
-  frame_reachable vs C stk PG G tn fn inst s /\ vs.vs_allocas = FEMPTY ==>
+  frame_reachable F vs C stk PG G tn fn inst s /\ vs.vs_allocas = FEMPTY ==>
   EVERY (\f. alloca_inv f.cf_state) stk
 Proof
   metis_tac[ld_frame_reachable_empty_alloca_inv]
@@ -182,7 +182,7 @@ QED
 
 Theorem ld_frame_reachable_initial_frontier:
   !vs C stk PG G tn fn inst s.
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   vs.vs_alloca_next <= s.vs_alloca_next /\
   EVERY (\f. vs.vs_alloca_next <= f.cf_state.vs_alloca_next) stk
 Proof
@@ -206,7 +206,7 @@ Proof
 QED
 
 Theorem ld_frame_reachable_current_initial_frontier:
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   vs.vs_alloca_next <= s.vs_alloca_next
 Proof
   metis_tac[ld_frame_reachable_initial_frontier]
@@ -230,7 +230,7 @@ QED
 
 Triviality frame_reachable_static_sites:
   !vs C stk PG G tn fn inst s.
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   ~ctx_has_dalloca C ==>
   frame_sites (\site. F) stk PG G s /\ saved_sites (\site. F) stk
 Proof
@@ -250,7 +250,7 @@ Proof
 QED
 
 Theorem ld_frame_reachable_prov_site_bound:
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
   FLOOKUP G v = SOME (b,sz) ==>
   b + sz <= s.vs_alloca_next
@@ -275,7 +275,7 @@ Proof
 QED
 
 Theorem ld_frame_reachable_access_read_byte_bound:
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
   lo <= vs.vs_alloca_next /\ ~in_revert_forward fn s /\
   access_ok lo G fn inst s /\
@@ -297,10 +297,10 @@ Proof
 QED
 
 Theorem ld_frame_reachable_read_byte_bound:
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
+  ptr_discipline F lo C vs /\ ~in_revert_forward fn s /\
   MEM (off,len) (source_memory_read_ranges inst s) /\
   off <= i /\ i < off + len ==>
   i < s.vs_alloca_next

@@ -22,7 +22,7 @@ Theorem extract32_suffix_certificate:
   (!span. 0 < LENGTH bs /\ span <= LENGTH bs ==> ptr_covers G tn data s span) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s ==>
   ?HG th.
-    (!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s HG th) /\
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s HG th) /\
     (!t. run_inst_seq (emitted_insts sa sb) s = OK t ==>
       op_prov HG result = NONE /\ op_taint th result = {}) /\
     th.t_mem = tn.t_mem /\ th.t_stor = tn.t_stor /\
@@ -32,7 +32,7 @@ Theorem extract32_suffix_certificate:
 Proof
   strip_tac >>
   `!D. ?HG th.
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s HG th /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s HG th /\
     (!t. run_inst_seq (emitted_insts sa sb) s = OK t ==>
       op_prov HG result = NONE /\ op_taint th result = {}) /\
     th.t_mem = tn.t_mem /\ th.t_stor = tn.t_stor /\
@@ -45,7 +45,7 @@ Proof
      first_x_assum (qspec_then `s.vs_inst_idx` mp_tac) >> simp[]) >>
   first_assum (qspec_then `ARB` strip_assume_tac) >>
   qexistsl_tac [`HG`,`th`] >> simp[] >> gen_tac >>
-  `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s HG th` by
+  `inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s HG th` by
     (first_x_assum (qspec_then `D` strip_assume_tac) >>
      metis_tac[inst_seq_ptr_ghost_unique]) >>
   irule inst_seq_ptr_lower_bound_transport >>

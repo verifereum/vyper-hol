@@ -196,7 +196,7 @@ Theorem concretize_sha3_demand_execution_headroom_static:
     step_inst_base inst t = OK (update_var v z t)
 Proof
   strip_tac >> drule_all joint_trace_edge_at >> strip_tac >> gvs[] >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
+  `frame_reachable F vs0 C stk PG G tn fn inst s` by
     (fs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
   `step_inst_base inst s = OK post` by
@@ -207,7 +207,7 @@ Proof
     fs[joint_read_exempt_def] >>
   `source_memory_read_ranges inst s <> []` by
     simp[source_memory_read_ranges_def, memory_range_of_operands_def] >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (irule frame_reachable_access_while >> simp[]) >>
   `taint_ok fn tn inst s` by metis_tac[layout_cut_safe_ptr_edge, layout_cut_safe_ptr_at, layout_cut_safe_ptr_cfg] >>

@@ -44,7 +44,7 @@ Theorem layout_selfdestruct_halt:
     dead_result_rel D (Halt post) (Halt tpost)
 Proof
   strip_tac >>
-  `gas_cut ncut vs0 s /\ ptr_discipline_upto lo ncut C vs0` by
+  `gas_cut ncut vs0 s /\ ptr_discipline_upto F lo ncut C vs0` by
     (drule_all layout_ordinary_entry_cut >> simp[]) >>
   `layout_ordinary_trace vs0 C q0 es qs q g s /\
    layout_ordinary_state D lo C' q0 es qs g s t` by
@@ -53,7 +53,7 @@ Proof
     (fs[layout_ordinary_trace_def] >>
      drule joint_trace_prefix_reachable >> pure_rewrite_tac[EVERY_EL] >>
      disch_then (qspec_then `g.lop_cursor` mp_tac) >> simp[]) >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
+  `frame_reachable F vs0 C stk PG G tn fn inst s` by
     (gvs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
   `resolved_config_ok g.lop_config g.lop_ids g.lop_anns` by
@@ -68,7 +68,7 @@ Proof
       (Q.INST [`D` |-> `<| d_stor := K (K UNIV); d_trans := K (K UNIV);
         d_imm := K UNIV; d_ret := K {} |>`]
         (SPEC_ALL concretize_selfdestruct_complete)))] >>
-  `taint_within_upto D ncut C vs0` by fs[layout_cut_safe_def] >>
+  `taint_within_upto F D ncut C vs0` by fs[layout_cut_safe_def] >>
   `step_inst 0 C inst s = Halt post` by simp[step_inst_non_invoke] >>
   `inst.inst_opcode <> INVOKE` by simp[] >>
   drule_all taint_within_upto_halt >> strip_tac >>

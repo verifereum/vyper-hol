@@ -19,7 +19,7 @@ Theorem typed_copy_origin_ptr_word_entry:
     evaluate_type tenv dty = SOME dtv /\
     value_has_type stv v /\ value_has_type dtv v /\
     val_wf stv v /\ val_wf dtv v ==>
-    typed_copy_origin_ptr_entry cenv ctx dty sty dtv stv v
+    typed_copy_origin_ptr_entry retaint cenv ctx dty sty dtv stv v
 Proof
   rpt strip_tac >>
   drule_all typed_copy_word_widening >> strip_tac >> gvs[] >>
@@ -100,12 +100,15 @@ Proof
       venomStateTheory.lookup_var_def, finite_mapTheory.FLOOKUP_DRESTRICT,
       finite_mapTheory.FLOOKUP_UPDATE] >>
      gvs[ptr_covers_def, venomStateTheory.lookup_var_def, op_taint_def] >> metis_tac[]) >>
-  `inst_seq_ptr
+  `ld.inst_opcode <> ALLOCA /\ st.inst_opcode <> ALLOCA` by
+    simp[Abbr `ld`, Abbr `st`, venomInstTheory.mk_inst_def] >>
+  `inst_seq_ptr retaint
     (<|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>)
     lo ctx func PG G tn [ld;st] s G2 tn2` by
     (qpat_x_assum `_ \/ _` kall_tac >>
      qpat_x_assum `s.vs_inst_idx = _` kall_tac >>
-     simp[inst_seq_ptr_def, Abbr `G2`, Abbr `tn2`, Abbr `G1`, Abbr `tn1`,
+     simp[inst_seq_ptr_def, mode_step_taint_non_alloca,
+          Abbr `G2`, Abbr `tn2`, Abbr `G1`, Abbr `tn1`,
           Abbr `q`] >>
      conj_tac
      >- (gvs[ptr_covers_def] >>
@@ -168,7 +171,7 @@ Proof
      fs[fragExecTheory.fn_has_code_def, exprLoweringPropsTheory.same_blocks_def] >>
      gvs[rich_listTheory.IS_PREFIX_APPEND] >>
      simp[listTheory.DROP_APPEND]) >>
-  `gas_origin_ptr_path
+  `gas_origin_ptr_path retaint
     (<|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>,
       lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (raw with vs_inst_idx := s.vs_inst_idx + 2),G2,tn2)` by

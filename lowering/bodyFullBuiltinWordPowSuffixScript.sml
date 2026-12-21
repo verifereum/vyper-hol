@@ -45,7 +45,7 @@ Theorem pow_mod256_suffix_full:
       op_taint tn2 (Var z) = op_taint tn1 (Var z)) /\
     ghost_kept_at lo cenv ee sm G1 tn1 t G2 tn2 /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
         (t,G1,tn1) [] (OK t',G2,tn2) /\
       stmt_state_rel H ctx func cenv cx ee t' /\
       ghost_inv_at (DF H) lo d cenv cx ee G2 tn2 t')
@@ -123,10 +123,10 @@ Proof
     (step_prov PG G1 inst u) (step_taint inst t u tn1)` by
     (simp[ghost_kept_at_def] >> metis_tac[]) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (t,G1,tn1) []
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (t,G1,tn1) []
       (OK z,step_prov PG G1 inst u,step_taint inst t u tn1)` by
     (rpt strip_tac >>
-     `gas_origin_ptr_edge (DF H,lo,explicit,ctx,func,PG) (t,G1,tn1) []
+     `gas_origin_ptr_edge F (DF H,lo,explicit,ctx,func,PG) (t,G1,tn1) []
         (OK z,step_prov PG G1 inst u,step_taint inst t u tn1)` by
        (mp_tac (straight_line_origin_ptr_edge |> Q.INST
          [`i` |-> `inst`, `u` |-> `u`, `s` |-> `t`,

@@ -108,7 +108,7 @@ Proof
   `(s with vs_gas_readings := pt.fdp_source.vs_gas_readings) = pt.fdp_source` by
     simp[NoAsms,Abbr `s`,fmp_handoff_align_def,venom_state_component_equality] >>
   `?ss. stack_gas_variant stk ss /\
-    frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
       (fmp_src_root fr.hfr_root fr.hfr_raw_fmp fr.hfr_filling) fr.hfr_source ss
       fr.hfr_params pt.fdp_prov pt.fdp_taint fr.hfr_fn pt.fdp_inst pt.fdp_source` by
     (mp_tac (Q.INST [`fr` |-> `fr`, `p` |-> `pt.fdp_prefix`, `i` |-> `pt.fdp_inst`,

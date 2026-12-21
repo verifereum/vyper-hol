@@ -83,7 +83,7 @@ Theorem compile_log_topic_ops_seq_ptr:
   encode_indexed_event_topics (REPLICATE (LENGTH xs) T) (MAP SND xs) vs = SOME topics /\
   LIST_REL (\arg v. ptr_val_ok cx (SND arg) v (FST arg) G tn s) xs vs ==>
   ?t Gf tnf. run_inst_seq (emitted_insts sm sb) s = OK t /\
-    inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sm sb) s Gf tnf /\
+    inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sm sb) s Gf tnf /\
     LIST_REL (\op w. eval_operand op t = SOME w) ops topics /\
     EVERY (\op. op_taint tnf op = {}) ops /\
     (t with vs_vars := s.vs_vars) = s /\
@@ -145,7 +145,7 @@ Resume compile_log_topic_ops_seq_ptr[shift]:
 QED
 Resume compile_log_topic_ops_seq_ptr[compose]:
   rename1 `run_inst_seq (emitted_insts sc sb) ua = OK w` >>
-  rename1 `inst_seq_ptr D 0 ctx func PG Gf tnf (emitted_insts sc sb) ua HG tm` >>
+  rename1 `inst_seq_ptr F D 0 ctx func PG Gf tnf (emitted_insts sc sb) ua HG tm` >>
   rpt (qpat_x_assum `LIST_REL _ xs _` kall_tac) >>
   rpt (qpat_x_assum `stmt_state_rel _ _ _ _ _ _ _` kall_tac) >>
   qpat_x_assum `encode_indexed_event_topics _ _ _ = _` kall_tac >>
@@ -159,7 +159,7 @@ Resume compile_log_topic_ops_seq_ptr[compose]:
     (drule log_topic_opcode_shape >> drule log_topics_opcode_shape >>
      simp[EVERY_MEM] >> metis_tac[]) >>
   `run_inst_seq (emitted_insts sm sb) s = OK (w with vs_inst_idx := u.vs_inst_idx) /\
-   inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sm sb) s HG tm` by
+   inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sm sb) s HG tm` by
     (once_asm_rewrite_tac[] >> irule successful_seq_ptr_append >>
      simp[Abbr `ua`] >> qexistsl_tac [`Gf`, `tnf`] >> simp[] >>
      metis_tac[ADD_COMM]) >>
@@ -195,7 +195,7 @@ Theorem compile_split_log_topics_seq_ptr:
   LIST_REL (\arg v. ptr_val_ok cx (SND arg) v (FST arg) G tn s) xs vs /\
   ~ctx_has_dalloca ctx ==>
   ?t Gf tnf. run_inst_seq (emitted_insts sm sb) s = OK t /\
-    inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sm sb) s Gf tnf /\
+    inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sm sb) s Gf tnf /\
     LIST_REL (\op w. eval_operand op t = SOME w) ops topics /\
     EVERY (\op. op_taint tnf op = {}) ops /\
     (t with vs_vars := s.vs_vars) = s /\
@@ -302,7 +302,7 @@ Theorem compile_split_log_topics_path_ptr:
   (!p sz. cenv.ce_return_buf = SOME (PtrVar (Var p) sz) ==> not_fresh_at sm p) /\
   (!p sz. cenv.ce_return_pc = SOME (PtrVar (Var p) sz) ==> not_fresh_at sm p) /\
   ghost_kept cenv es sa0 G0 tn0 s0 G tn /\ sa0.cs_next_var <= sm.cs_next_var ==>
-  ?t Gf tnf. gas_path_ptr D 0 ctx func PG G tn s 0 Gf tnf (OK t) /\
+  ?t Gf tnf. gas_path_ptr F D 0 ctx func PG G tn s 0 Gf tnf (OK t) /\
     LIST_REL (\op w. eval_operand op t = SOME w) ops topics /\
     EVERY (\op. op_taint tnf op = {}) ops /\
     stmt_state_rel H ctx func cenv cx es t /\

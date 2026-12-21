@@ -7,7 +7,7 @@ Ancestors
   venomInst venomState finite_map pred_set list
 
 Theorem ld_focus_actual_branch_reset:
-  frame_reachable vs C cs PG G tn f i s /\
+  frame_reachable F vs C cs PG G tn f i s /\
   dload_control_match q f g s t i [i] 0 /\
   MEM i.inst_opcode [JMP;JNZ;DJMP] /\ fn_ptr_ok P f /\
   FDOM G SUBSET fn_pv P f /\ taint_ok f tn i s /\

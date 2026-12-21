@@ -35,7 +35,7 @@ Theorem caller_header_end_add[local]:
   op_prov Gp len = NONE /\ not_fresh_at sa input /\
   a+n < dimword (:256) ==>
   ?v Gq tnq.
-    (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    (!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (u,Gp,tnp) [] (OK v,Gq,tnq)) /\
     (!obs. fn_has_code sa sb obs ==> gas_path ctx obs u 0 (OK v)) /\
     ~v.vs_halted /\ v.vs_current_bb = sb.cs_current_bb /\
@@ -84,14 +84,14 @@ Proof
      (impl_tac >- simp[]) >>
      qpat_assum `t.vs_inst_idx = LENGTH sb.cs_current_insts`
        (fn th => simp[GSYM th, NoAsms])) >>
-  `inst_seq_ptr D0 lo ctx fn PG Gp tnp (emitted_insts sa sb) u G' tn'` by
+  `inst_seq_ptr F D0 lo ctx fn PG Gp tnp (emitted_insts sa sb) u G' tn'` by
     (irule (inst_seq_ptr_lower_bound_transport |> Q.INST [`lo0` |-> `0`]) >>
      simp[mk_inst_def]) >>
-  `!explicit. gas_origin_ptr_path (D0,lo,explicit,ctx,fn,PG)
+  `!explicit. gas_origin_ptr_path F (D0,lo,explicit,ctx,fn,PG)
      (u,Gp,tnp) [] (OK t,G',tn')` by
     (gen_tac >> mp_tac (Q.INST [`s` |-> `u`, `t` |-> `t with vs_inst_idx := u.vs_inst_idx`,
        `st` |-> `sa`, `st'` |-> `sb`, `func` |-> `fn`, `D` |-> `D0`,
-       `G` |-> `Gp`, `H` |-> `G'`, `tn` |-> `tnp`, `qt` |-> `tn'`]
+       `G` |-> `Gp`, `H` |-> `G'`, `tn` |-> `tnp`, `qt` |-> `tn'`, `retaint` |-> `F`]
        fragGasOriginPtrLoopTheory.emitted_origin_ptr_path) >>
      (impl_tac >-
         (simp[mk_inst_def, is_terminator_def] >> rpt strip_tac >>
@@ -160,7 +160,7 @@ Theorem abi_decode_caller_header_joint:
      SOME (d,outsz)) /\
   abi_builtin_decode_header data min_size max_size st = (inputs,header_st) ==>
   ?r Gh tnh.
-    (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    (!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (r,Gh,tnh)) /\
     (!obs. fn_has_code st header_st obs ==> gas_path ctx obs s 0 r) /\
     ((?u. r = Abort Revert_abort u) \/
@@ -268,7 +268,7 @@ Proof
   qexistsl_tac [`r`, `Gh`, `tnh`] >>
   conj_tac >-
    (qx_gen_tac `h` >> strip_tac >>
-    `gas_origin_ptr_path (DF h,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK v,Gq,tnq)` by
+    `gas_origin_ptr_path F (DF h,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK v,Gq,tnq)` by
       (irule gas_origin_ptr_path_trans >> qexistsl [`Gp`, `u`, `tnp`] >> simp[]) >>
     irule gas_origin_ptr_path_trans >> qexistsl [`Gq`, `v`, `tnq`] >> simp[]) >>
   conj_tac >-

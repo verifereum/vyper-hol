@@ -44,7 +44,7 @@ Theorem allocated_bytes_absolute_count[local]:
     run_inst_seq (emitted_insts sa sb) s = OK u /\
     run_inst_seq_mem_ok (emitted_insts sa sb) s /\
     EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa sb) /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
     u = s with vs_vars := u.vs_vars /\ fresh_vars_wrt sb u /\
     eval_operand cnt u = SOME (n2w c) /\ op_prov H cnt = NONE /\ op_taint th cnt = {} /\
     th.t_mem = tn.t_mem /\ th.t_stor = tn.t_stor /\
@@ -74,7 +74,7 @@ Proof
      simp[run_inst_seq_def, step_inst_base_opcode_eqs, mk_inst_def,
           exec_read1_def, eval_operand_def, w2n_n2w, LESS_MOD]) >>
   `tn1.t_imm = tn.t_imm` by
-    (qpat_x_assum `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa mid) s G1 tn1` mp_tac >>
+    (qpat_x_assum `inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa mid) s G1 tn1` mp_tac >>
      simp[inst_seq_ptr_def, step_inst_base_opcode_eqs, mk_inst_def, exec_read1_def,
           eval_operand_def, decoderGhostFramePtrTheory.step_taint_nonmemory_frame,
           w2n_n2w, LESS_MOD]) >>
@@ -136,7 +136,7 @@ Proof
      simp[Abbr `r1`]) >>
   `r.vs_inst_idx = s.vs_inst_idx` by simp[update_var_def] >>
   `run_inst_seq (emitted_insts sa sb) s = OK u /\
-   inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th` by
+   inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H th` by
     (qpat_assum `r1 = r with vs_inst_idx := _` SUBST_ALL_TAC >>
      drule_all logInstSeqPtrTheory.successful_seq_ptr_append >>
      asm_simp_tac bool_ss [Abbr `u`]) >>
@@ -195,7 +195,7 @@ Theorem allocated_bytes_add:
     run_inst_seq (emitted_insts sa sb) s = OK (t with vs_inst_idx := s.vs_inst_idx) /\
     run_inst_seq_mem_ok (emitted_insts sa sb) s /\
     EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa sb) /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     t = (s with vs_vars := t.vs_vars) with vs_inst_idx := LENGTH sb.cs_current_insts /\
     (fresh_vars_wrt sa s ==> fresh_vars_wrt sb t) /\ not_fresh_at sb out /\
@@ -273,7 +273,7 @@ Theorem allocated_bytes_guard:
     run_inst_seq (emitted_insts sa sb) s = OK (u with vs_inst_idx := s.vs_inst_idx) /\
     run_inst_seq_mem_ok (emitted_insts sa sb) s /\
     EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa sb) /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
     u.vs_inst_idx = LENGTH sb.cs_current_insts /\
     (fresh_vars_wrt sa s ==> fresh_vars_wrt sb u) /\
     u = (s with vs_vars := u.vs_vars) with vs_inst_idx := LENGTH sb.cs_current_insts /\
@@ -319,13 +319,13 @@ Theorem allocated_bytes_prefix_append:
   run_inst_seq (emitted_insts sm sb) t = OK (u with vs_inst_idx := t.vs_inst_idx) /\
   run_inst_seq_mem_ok (emitted_insts sa sm) s /\
   run_inst_seq_mem_ok (emitted_insts sm sb) t /\
-  inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sm) s H th /\
-  inst_seq_ptr D 0 ctx fn PG H th (emitted_insts sm sb) t Gout tk ==>
+  inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sm) s H th /\
+  inst_seq_ptr F D 0 ctx fn PG H th (emitted_insts sm sb) t Gout tk ==>
   inst_extends sa sb /\
   EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa sb) /\
   run_inst_seq (emitted_insts sa sb) s = OK (u with vs_inst_idx := s.vs_inst_idx) /\
   run_inst_seq_mem_ok (emitted_insts sa sb) s /\
-  inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gout tk
+  inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gout tk
 Proof
   strip_tac >>
   `inst_extends sa sb` by metis_tac[inst_extends_trans] >>
@@ -359,7 +359,7 @@ Theorem allocated_bytes_end:
     run_inst_seq (emitted_insts sa sb) s = OK (u with vs_inst_idx := s.vs_inst_idx) /\
     run_inst_seq_mem_ok (emitted_insts sa sb) s /\
     EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa sb) /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
     u.vs_inst_idx = LENGTH sb.cs_current_insts /\
     (fresh_vars_wrt sa s ==> fresh_vars_wrt sb u) /\
     u = (s with vs_vars := u.vs_vars) with vs_inst_idx := LENGTH sb.cs_current_insts /\
@@ -462,7 +462,7 @@ Theorem abi_decode_valid_bytes_pruned_certificate:
   regions_disjoint a k d cap ==>
   ?Gf tf.
     run_inst_seq_mem_ok (emitted_insts sa en) s /\
-    inst_seq_ptr
+    inst_seq_ptr F
       <| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>
       0 ctx fn PG G tn (emitted_insts sa en) s Gf tf /\
     abi_decode_ptr_window Gf tf raw src (n2w a) k /\
@@ -579,13 +579,13 @@ Proof
   `inst_extends sa cm /\ EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa cm) /\
    run_inst_seq (emitted_insts sa cm) s = OK (m with vs_inst_idx := s.vs_inst_idx) /\
    run_inst_seq_mem_ok (emitted_insts sa cm) s /\
-   inst_seq_ptr D0 0 ctx fn PG G tn (emitted_insts sa cm) s H th` by
+   inst_seq_ptr F D0 0 ctx fn PG G tn (emitted_insts sa cm) s H th` by
     (irule allocated_bytes_prefix_append >> simp[] >>
      qexistsl_tac [`Gc`,`c3`,`r`,`tc`] >> simp[]) >>
   `inst_extends sa en /\ EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa en) /\
    run_inst_seq (emitted_insts sa en) s = OK (t with vs_inst_idx := s.vs_inst_idx) /\
    run_inst_seq_mem_ok (emitted_insts sa en) s /\
-   inst_seq_ptr D0 0 ctx fn PG G tn (emitted_insts sa en) s Gf tf` by
+   inst_seq_ptr F D0 0 ctx fn PG G tn (emitted_insts sa en) s Gf tf` by
     (irule allocated_bytes_prefix_append >> simp[] >>
      qexistsl_tac [`H`,`cm`,`m`,`th`] >> simp[]) >>
   `!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
@@ -620,7 +620,7 @@ Theorem allocated_dynarray_size[local]:
     run_inst_seq (emitted_insts sc se) s = OK t /\
     run_inst_seq_mem_ok (emitted_insts sc se) s /\
     EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sc se) /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sc se) s H th /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sc se) s H th /\
     t = s with vs_vars := t.vs_vars /\ fresh_vars_wrt se t /\
     eval_operand off t = SOME (n2w (n*stride+32)) /\
     op_prov H off = NONE /\ op_taint th off = {} /\
@@ -708,7 +708,7 @@ Theorem allocated_dynarray_prefix_fresh[local]:
     addr = Var source /\ not_fresh_at sb source /\
     run_inst_seq (emitted_insts sa sb) s = OK u /\
     run_inst_seq_mem_ok (emitted_insts sa sb) s /\
-    inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
+    inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
     u = s with vs_vars := u.vs_vars /\
     abi_decode_ptr_window G' tn' u source (n2w (B+p)) (L-p) /\
     (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s /\
@@ -836,17 +836,17 @@ Proof
   `inst_extends sa c2 /\ EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa c2) /\
    run_inst_seq (emitted_insts sa c2) s = OK (t with vs_inst_idx := s.vs_inst_idx) /\
    run_inst_seq_mem_ok (emitted_insts sa c2) s /\
-   inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa c2) s Gd td` by
+   inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa c2) s Gd td` by
     (irule allocated_bytes_prefix_append >> simp[] >> qexistsl_tac [`Gc`,`sc`,`r`,`tc`] >> simp[]) >>
   `inst_extends sa c3 /\ EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa c3) /\
    run_inst_seq (emitted_insts sa c3) s = OK (e with vs_inst_idx := s.vs_inst_idx) /\
    run_inst_seq_mem_ok (emitted_insts sa c3) s /\
-   inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa c3) s Ge te` by
+   inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa c3) s Ge te` by
     (irule allocated_bytes_prefix_append >> simp[] >> qexistsl_tac [`Gd`,`c2`,`t`,`td`] >> simp[]) >>
   `inst_extends sa sb /\ EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa sb) /\
    run_inst_seq (emitted_insts sa sb) s = OK (v with vs_inst_idx := s.vs_inst_idx) /\
    run_inst_seq_mem_ok (emitted_insts sa sb) s /\
-   inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s H th` by
+   inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s H th` by
     (irule allocated_bytes_prefix_append >> simp[] >> qexistsl_tac [`Ge`,`c3`,`e`,`te`] >> simp[]) >>
   qabbrev_tac `u = v with vs_inst_idx := s.vs_inst_idx` >>
   `u = s with vs_vars := u.vs_vars` by
@@ -888,7 +888,7 @@ Theorem abi_decode_dynarray_absolute_prefix_run:
   ?u G' tn'.
     run_inst_seq (emitted_insts sa sb) s = OK u /\
     addr = Var source /\ not_fresh_at sb source /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')) /\
     u = s with vs_vars := u.vs_vars /\
     abi_decode_ptr_window G' tn' u source (n2w (B+p)) (L-p) /\
@@ -931,7 +931,7 @@ Proof
   disch_then (qx_choose_then `u` (map_every assume_tac o CONJUNCTS)) >>
   `run_inst_seq_mem_ok (emitted_insts sa sb) s` by
     (irule abi_decode_sequence_mem_reentry_result >> metis_tac[]) >>
-  `inst_seq_ptr D0 0 ctx func PG G tn (emitted_insts sa sb) s H th` by
+  `inst_seq_ptr F D0 0 ctx func PG G tn (emitted_insts sa sb) s H th` by
     (irule abi_decode_ptr_sequence_reentry_result >> simp[EVERY_CONJ] >> metis_tac[]) >>
   `u = s with vs_vars := u.vs_vars` by
     (qpat_assum `abi_decoder_vars_extend _ clean u` (mp_tac o MATCH_MP abi_decoder_vars_extend_restore) >>
@@ -966,10 +966,10 @@ Proof
   `allocas_from lo u` by
     (qpat_assum `u = s with vs_vars := _` (fn th => once_rewrite_tac [th]) >>
      qpat_assum `allocas_from lo s` mp_tac >> simp[NoAsms, allocas_from_def]) >>
-  `inst_seq_ptr D0 lo ctx func PG G tn (emitted_insts sa sb) s H th` by
+  `inst_seq_ptr F D0 lo ctx func PG G tn (emitted_insts sa sb) s H th` by
     (irule (fragGasCopySeqLiftPropsTheory.inst_seq_ptr_lower_bound_transport
        |> Q.INST [`lo0` |-> `0`]) >> simp[EVERY_CONJ]) >>
-  `!explicit. gas_origin_ptr_path (D0,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `!explicit. gas_origin_ptr_path F (D0,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),H,th)` by
     (gen_tac >> irule fragGasOriginPtrLoopTheory.emitted_origin_ptr_path >>
      conj_tac >- first_assum ACCEPT_TAC >>
@@ -998,7 +998,7 @@ Theorem abi_decode_dynarray_absolute_prefix_success:
   p+32+n*stride <= L /\ B+L < dimword (:256) /\ B+L <= s.vs_alloca_next ==>
   ?G' tn'.
     addr = Var source /\ not_fresh_at sb source /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')) /\
     u = s with vs_vars := u.vs_vars /\
     abi_decode_ptr_window G' tn' u source (n2w (B+p)) (L-p) /\

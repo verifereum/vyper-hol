@@ -27,7 +27,7 @@ Theorem intcall_callee_locked_request_prefix:
   storage_trace_domain (cx with stk updated_by CONS (NONE,name)) st0
     locked.storage_trace /\
   at_body.vs_gas_readings = entered.vs_gas_readings /\
-  (!H. gas_origin_ptr_path
+  (!H. gas_origin_ptr_path F
      (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,MAP (op_prov G) arg_ops)
      (entered,FEMPTY,tn with t_var := FEMPTY) [] (OK at_body,Gl,tnl)) /\
   gas_prefix_full
@@ -54,7 +54,7 @@ Proof
       conj_tac
       >- (strip_tac >> irule valid_horizon_append >>
           qexists_tac `if nr then [StorageLock key] else []` >> metis_tac[]) >>
-      qpat_assum `!H. gas_origin_ptr_path _ _ [] _` (qspec_then `H` assume_tac) >>
+      qpat_assum `!H. gas_origin_ptr_path F _ _ [] _` (qspec_then `H` assume_tac) >>
       drule_then (irule o SIMP_RULE (srw_ss()) []) (cj 2 gas_origin_ptr_focus_rules) >>
       first_assum ACCEPT_TAC) >>
   rpt gen_tac >> strip_tac >> rename1 `valid_horizon cx st0 J obs_pre` >>
@@ -90,13 +90,13 @@ Proof
      metis_tac[]) >>
   qpat_x_assum `request_site _ _ _ _ _ _ _` mp_tac >>
   simp[request_site_def, Abbr `pushed`] >> strip_tac >>
-  rename1 `gas_origin_ptr_focus (DF J,_,_,_,_,_) (at_body,Gl,tnl) site_marks
+  rename1 `gas_origin_ptr_focus F (DF J,_,_,_,_,_) (at_body,Gl,tnl) site_marks
     (site_fn,site_pg,site_g,site_tn,site_state)` >>
   rename1 `step_inst site_fuel ctx site_inst site_state = OK site_next` >>
   qexistsl_tac [`site_marks`,`site_fn`,`site_pg`,`site_g`,`site_tn`,
                `site_state`,`site_inst`,`site_fuel`,`site_next`] >>
   simp[] >>
-  qpat_assum `!H. gas_origin_ptr_path _ _ [] _` (qspec_then `J` assume_tac) >>
+  qpat_assum `!H. gas_origin_ptr_path F _ _ [] _` (qspec_then `J` assume_tac) >>
   drule_then (irule o SIMP_RULE (srw_ss()) []) (cj 2 gas_origin_ptr_focus_rules) >>
   first_assum ACCEPT_TAC
 QED

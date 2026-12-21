@@ -15,3 +15,17 @@ Theorem key_taint_mono:
 Proof
   simp[key_taint_def, SUBSET_DEF] >> metis_tac[]
 QED
+
+Theorem key_update_mono:
+  Y SUBSET X /\ n SUBSET m ==>
+  key_update Y key n SUBSET key_update X key m
+Proof
+  rw[key_update_def, SUBSET_DEF] >> metis_tac[]
+QED
+
+Theorem shift_taint_mono:
+  a SUBSET b ==> shift_taint opc k a SUBSET shift_taint opc k b
+Proof
+  simp[shift_taint_def] >> rpt IF_CASES_TAC >>
+  simp[SUBSET_DEF] >> metis_tac[]
+QED

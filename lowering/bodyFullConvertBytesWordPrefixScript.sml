@@ -13,7 +13,7 @@ Theorem prefix_uniform_checks[local]:
   run_inst_seq [mk_inst i MLOAD [Var src] [len];
                 mk_inst j ADD [Var src;Lit 32w] [dp]] s = OK t ==>
   ?H th.
-    (!D k. inst_seq_ptr D 0 ctx fn PG G tn
+    (!D k. inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst i MLOAD [Var src] [len];
        mk_inst j ADD [Var src;Lit 32w] [dp]]
       (s with vs_inst_idx := k) H th) /\
@@ -51,7 +51,7 @@ Theorem bytes_word_prefix_fixed_frame:
   run_inst_seq [mk_inst i MLOAD [Var src] [len];
     mk_inst j ADD [Var src;Lit 32w] [dp]] s = OK t ==>
   ?H th.
-    (!D q. inst_seq_ptr D 0 ctx fn PG G tn
+    (!D q. inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst i MLOAD [Var src] [len];
        mk_inst j ADD [Var src;Lit 32w] [dp]] (s with vs_inst_idx := q) H th) /\
     lookup_var len t = SOME (n2w n) /\

@@ -104,12 +104,12 @@ Theorem interleaved_prologue_retpc:
     tn'.t_mem = ta.t_mem /\
     (!D. D IN Ds ==> ghost_inv_at D lo NONE
        (ce2 with ce_imm_alloca := imm) cx es G' tn' t) /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (v,Ga,ta) [] (OK t,G',tn')
+    !D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (v,Ga,ta) [] (OK t,G',tn')
 Proof
   strip_tac >>
   drule_all (SIMP_RULE (srw_ss()) []
     (Q.INST [`is_retpc` |-> `T`] internal_prologue_capture_full)) >>
-  disch_then (qspecl_then [`ta`, `PG`, `Ga`]
+  disch_then (qspecl_then [`ta`, `retaint`, `PG`, `Ga`]
     (qx_choose_then `raw` (qx_choose_then `out` strip_assume_tac))) >>
   drule emit_op_same_blocks >> strip_tac >> fs[same_blocks_def] >>
   qabbrev_tac `t = raw with vs_inst_idx := LENGTH pc_end.cs_current_insts` >>

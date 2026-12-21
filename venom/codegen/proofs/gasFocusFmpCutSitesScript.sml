@@ -9,7 +9,7 @@ Ancestors frameExecutionHistory[qualified,ignore_grammar] frameOriginReachable[q
   arithmetic pair pred_set livenessDefs fmpRestoreErase
 
 Theorem fmp_cut_stage_point_rel:
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   access_ok eom G fn inst s /\
   (!entry output bound.
     C.ctx_entry = SOME entry /\ lookup_function entry C.ctx_functions = SOME output /\
@@ -34,12 +34,12 @@ Theorem focus_fmp_frame_sites_upto:
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering) (o1_walk_view rpolicy 3) C C' /\
   o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ fmp_free_ctx C /\
-  (!stk PG G tn fn inst s. frame_reachable vs C stk PG G tn fn inst s /\
+  (!stk PG G tn fn inst s. frame_reachable F vs C stk PG G tn fn inst s /\
     gas_cut n vs s ==> ?P. fn_static_ptr_ok P fn) /\
   raw0 = w2n vs.vs_fmp /\
   (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
                dalloca_no_wrap inst s) /\
-  frame_reachable vs C stk PG G tn fn inst s /\ gas_cut n vs s ==>
+  frame_reachable F vs C stk PG G tn fn inst s /\ gas_cut n vs s ==>
   raw0 <= fmp_frame_base raw0 stk /\
   fmp_frame_base raw0 stk <= w2n s.vs_fmp /\
   EVERY (\f. w2n f.cf_state.vs_fmp <= w2n s.vs_fmp) stk /\

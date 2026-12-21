@@ -43,7 +43,7 @@ Proof
   `alloc_limits_expr cenv (TypeBuiltin typ Empty typ [])` by
     fs[expr_body_pre_mods_def] >>
   drule alloc_limits_expr_type_alloc_ok >> simp[expr_type_def] >> strip_tac >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (TypeBuiltin typ Empty typ []) ee` by suspend "vv" >>
   reverse conj_tac >- suspend "linked" >> suspend "value"
 QED

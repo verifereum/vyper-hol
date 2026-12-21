@@ -13,7 +13,7 @@ Triviality callee_stmts_from_step:
   (ctx_has_dalloca ctx /\ MEM callee ctx.ctx_functions ==>
     !bb. MEM bb callee.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
   (!a rest ce es. ready (a::rest) ce es ==>
-     stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,callee,sf) cx lctx RetQ ce
+     stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,callee,sf) cx lctx RetQ ce
        (bodyPtrDefs$stmts_accesses ce.ce_modules [a]) (stmt_env ce lctx ty a)
        (stmt_env (gas_shadow_env T ce) lctx ty (gas_shadow_stmt a))
        (eval_stmt cx a) es /\
@@ -27,7 +27,7 @@ Triviality callee_stmts_from_step:
         cenv_top_ext ce ce' mid.scopes ==>
         ready rest ce' mid)) ==>
   !ss ce es. ready ss ce es ==>
-    stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,callee,sf) cx lctx RetQ ce
+    stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,callee,sf) cx lctx RetQ ce
       (bodyPtrDefs$stmts_accesses ce.ce_modules ss) (stmts_env ce lctx ty ss)
       (stmts_env (gas_shadow_env T ce) lctx ty (MAP gas_shadow_stmt ss))
       (eval_stmts cx ss) es /\
@@ -59,7 +59,7 @@ Theorem bool_chain_callee_rounds_prefix:
      ?ce at_body Gl tnl sa sb shadow_sa shadow_sb ce_end.
        ready compiled ce locked /\
        at_body.vs_gas_readings = entered.vs_gas_readings /\
-       (!H. gas_origin_ptr_path
+       (!H. gas_origin_ptr_path F
          (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,body_pg)
          (entered,FEMPTY,tn with t_var := FEMPTY) [] (OK at_body,Gl,tnl)) /\
        (!gs. eval_stmts pushed ss (locked with gas_obs := gs) =
@@ -71,7 +71,7 @@ Theorem bool_chain_callee_rounds_prefix:
          (eval_stmts pushed compiled) locked
          (st0,sa,sb,shadow_sa,shadow_sb,at_body,Gl,tnl,ce_end)) /\
   (!a rest ce es. ready (a::rest) ce es ==>
-     stmt_frag_full (DF,lo,d,ctx,shadow_ctx,body_pg,callee,sf) pushed NoLoop RetQ ce
+     stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,body_pg,callee,sf) pushed NoLoop RetQ ce
        (bodyPtrDefs$stmts_accesses ce.ce_modules [a]) (stmt_env ce NoLoop ty a)
        (stmt_env (gas_shadow_env T ce) NoLoop ty (gas_shadow_stmt a))
        (eval_stmt pushed a) es /\

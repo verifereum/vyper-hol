@@ -90,14 +90,14 @@ Proof
     (fs[layout_ordinary_trace_def] >>
      drule joint_trace_prefix_reachable >> pure_rewrite_tac[EVERY_EL] >>
      disch_then (qspec_then `g.lop_cursor` mp_tac) >> simp[]) >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
+  `frame_reachable F vs0 C stk PG G tn fn inst s` by
     (gvs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
   `resolved_config_ok g.lop_config g.lop_ids g.lop_anns` by
     fs[layout_ordinary_trace_def] >>
-  `gas_cut ncut vs0 s /\ ptr_discipline_upto lo ncut C vs0` by
+  `gas_cut ncut vs0 s /\ ptr_discipline_upto F lo ncut C vs0` by
     (drule_all layout_ordinary_entry_cut >> simp[]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
      gvs[listTheory.MEM, decodeAbortDefsTheory.pure_decode_opcode_def,

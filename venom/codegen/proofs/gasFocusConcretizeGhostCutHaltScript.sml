@@ -234,7 +234,7 @@ QED
 
 Resume focus_cut_paired_halt_observation[halt_post]:
   `?sh. step_inst 0 C a.po_inst a.po_state = Halt sh /\
-    final_taint vs C sh (step_taint a.po_inst a.po_state sh a.po_taint)
+    final_taint F vs C sh (step_taint a.po_inst a.po_state sh a.po_taint)
       (ret_taint a.po_taint a.po_inst a.po_state) /\
     ret_taint at.po_taint a.po_inst at.po_state SUBSET ret_taint a.po_taint a.po_inst a.po_state /\
     LENGTH sh.vs_returndata = LENGTH th.vs_returndata /\

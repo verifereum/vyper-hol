@@ -5,30 +5,30 @@ Ancestors
 
 Theorem ptr_run_defs_frame_lift:
   (!fuel ctx inst s. !vs0 stk PG G tn fn.
-    frame_reachable vs0 ctx stk PG G tn fn inst s /\ active_inst fn inst s ==>
+    frame_reachable F vs0 ctx stk PG G tn fn inst s /\ active_inst fn inst s ==>
     (!t next. ~is_terminator inst.inst_opcode /\
       step_inst fuel ctx inst s = OK t /\
       active_inst fn next (t with vs_inst_idx := SUC s.vs_inst_idx) ==>
-      ?PG' G' tn'. frame_reachable vs0 ctx stk PG' G' tn' fn next
+      ?PG' G' tn'. frame_reachable F vs0 ctx stk PG' G' tn' fn next
         (t with vs_inst_idx := SUC s.vs_inst_idx)) /\
     (!ret t. step_inst fuel ctx inst s = IntRet ret t ==>
-      ?PG' G' tn' ri u n. frame_reachable vs0 ctx stk PG' G' tn' fn ri u /\
+      ?PG' G' tn' ri u n. frame_reachable F vs0 ctx stk PG' G' tn' fn ri u /\
         active_inst fn ri u /\ step_inst n ctx ri u = IntRet ret t)) /\
   (!fuel ctx bb s. !vs0 stk PG G tn fn inst.
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     get_instruction bb s.vs_inst_idx = SOME inst /\
-    frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+    frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
     (!t s1 next. exec_block fuel ctx bb s = OK t /\ ~t.vs_halted /\
       enters_block fn t s1 /\ active_inst fn next s1 ==>
-      ?PG' G' tn'. frame_reachable vs0 ctx stk PG' G' tn' fn next s1) /\
+      ?PG' G' tn'. frame_reachable F vs0 ctx stk PG' G' tn' fn next s1) /\
     (!ret t. exec_block fuel ctx bb s = IntRet ret t ==>
-      ?PG' G' tn' ri u n. frame_reachable vs0 ctx stk PG' G' tn' fn ri u /\
+      ?PG' G' tn' ri u n. frame_reachable F vs0 ctx stk PG' G' tn' fn ri u /\
         active_inst fn ri u /\ step_inst n ctx ri u = IntRet ret t)) /\
   (!fuel ctx fn s. !vs0 stk.
     (!s1 inst. enters_block fn s s1 /\ active_inst fn inst s1 ==>
-      ?PG G tn. frame_reachable vs0 ctx stk PG G tn fn inst s1) ==>
+      ?PG G tn. frame_reachable F vs0 ctx stk PG G tn fn inst s1) ==>
     !ret t. run_blocks fuel ctx fn s = IntRet ret t ==>
-      ?PG' G' tn' ri u n. frame_reachable vs0 ctx stk PG' G' tn' fn ri u /\
+      ?PG' G' tn' ri u n. frame_reachable F vs0 ctx stk PG' G' tn' fn ri u /\
         active_inst fn ri u /\ step_inst n ctx ri u = IntRet ret t)
 Proof
   ho_match_mp_tac run_defs_ind >> rpt conj_tac
@@ -90,7 +90,7 @@ Resume ptr_run_defs_frame_lift[block_ok]:
   drule_all step_preserves_control_flow >> strip_tac >>
   `active_inst fn ni (u with vs_inst_idx := SUC s.vs_inst_idx)` by
     (irule lookup_instruction_active >> simp[]) >>
-  `?PG1 G1 tn1. frame_reachable vs0 ctx stk PG1 G1 tn1 fn ni
+  `?PG1 G1 tn1. frame_reachable F vs0 ctx stk PG1 G1 tn1 fn ni
       (u with vs_inst_idx := SUC s.vs_inst_idx)` by metis_tac[] >>
   metis_tac[]
 QED
@@ -113,21 +113,21 @@ Resume ptr_run_defs_frame_lift[run]:
   rename1 `get_instruction bb (phi_prefix_length bb.bb_instructions) = SOME head` >>
   `active_inst fn head (sp with vs_inst_idx := phi_prefix_length bb.bb_instructions)` by
     (irule lookup_instruction_active >> simp[]) >>
-  `?PG G tn. frame_reachable vs0 ctx stk PG G tn fn head
+  `?PG G tn. frame_reachable F vs0 ctx stk PG G tn fn head
       (sp with vs_inst_idx := phi_prefix_length bb.bb_instructions)` by metis_tac[]
   >>~- ([`run_blocks n ctx fn s'' = IntRet ret t`],
     `!s1 inst. enters_block fn s'' s1 /\ active_inst fn inst s1 ==>
-       ?PG G tn. frame_reachable vs0 ctx stk PG G tn fn inst s1` by
+       ?PG G tn. frame_reachable F vs0 ctx stk PG G tn fn inst s1` by
       (rpt strip_tac >> metis_tac[]) >> metis_tac[]) >>
   metis_tac[]
 QED
 Finalise ptr_run_defs_frame_lift
 
 Theorem ptr_frame_completed_next:
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~is_terminator inst.inst_opcode /\ step_inst fuel ctx inst s = OK t /\
   active_inst fn next (t with vs_inst_idx := SUC s.vs_inst_idx) ==>
-  ?PG' G' tn'. frame_reachable vs0 ctx stk PG' G' tn' fn next
+  ?PG' G' tn'. frame_reachable F vs0 ctx stk PG' G' tn' fn next
     (t with vs_inst_idx := SUC s.vs_inst_idx)
 Proof
   metis_tac[ cj 1 ptr_run_defs_frame_lift ]
@@ -135,7 +135,7 @@ QED
 
 Theorem ptr_raw_reachable_frame:
   !vs ctx fn inst s. raw_reachable vs ctx fn inst s ==>
-    ?stk PG G tn. frame_reachable vs ctx stk PG G tn fn inst s
+    ?stk PG G tn. frame_reachable F vs ctx stk PG G tn fn inst s
 Proof
   ho_match_mp_tac raw_reachable_ind >> rpt conj_tac
   >- (rpt strip_tac >> metis_tac[frame_reachable_entry])

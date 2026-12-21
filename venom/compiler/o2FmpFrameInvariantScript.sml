@@ -163,7 +163,7 @@ QED
 
 Theorem frame_reachable_no_phi:
   EVERY wf_function X.ctx_functions /\
-  frame_reachable vr X stk PG G tn g i s /\ active_inst g i s ==>
+  frame_reachable F vr X stk PG G tn g i s /\ active_inst g i s ==>
   i.inst_opcode <> PHI
 Proof
   metis_tac[frame_reachable_raw, raw_reachable_no_phi]
@@ -391,10 +391,10 @@ Theorem fmp_stretch_frame_inv_source_restore:
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
   fmp_stretch_root D X X' vs' fmp eom gf /\
   (!gs. ?stk_gs. stack_gas_variant stk stk_gs /\
-    frame_reachable (fmp_src_root vs' fmp (p ++ gs)) X stk_gs PG G tn
+    frame_reachable F (fmp_src_root vs' fmp (p ++ gs)) X stk_gs PG G tn
       g i (s with vs_gas_readings := gs)) /\
   (?stk1. stack_gas_variant stk stk1 /\
-     frame_reachable (fmp_src_root vs' fmp gf) X stk1 PG G tn
+     frame_reachable F (fmp_src_root vs' fmp gf) X stk1 PG G tn
        g i (s with vs_gas_readings := zs0)) /\
   source_frame_sites raw0 stk PG G g s /\
   active_inst g i s /\ i.inst_opcode = SETFMP /\ step_inst k X i s = OK u /\

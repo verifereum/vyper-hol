@@ -112,7 +112,7 @@ Resume blueprint_finish_prefix_from_dispatch[prepare]:
     (drule_all_then strip_assume_tac exprSimSliceExtcodeTheory.slice_extcode_account >> simp[]) >>
   `allocas_from lo s` by fs[ghost_inv_at_def] >>
   `allocas_below_fmp s /\ s.vs_alloca_next <= w2n s.vs_fmp` by suspend "frontier" >>
-  `gas_origin_ptr_path (DF (storage_trace_horizon ee.storage_trace),lo,explicit,ctx,func,PG)
+  `gas_origin_ptr_path F (DF (storage_trace_horizon ee.storage_trace),lo,explicit,ctx,func,PG)
      (s,G,tn) [] (OK s,G,tn)` by simp[cj 1 gas_origin_ptr_path_rules] >>
   qpat_assum `(lookup_account _ s.vs_accounts).code = code` (assume_tac o SYM) >>
   drule_all create_blueprint_prepared_path >>

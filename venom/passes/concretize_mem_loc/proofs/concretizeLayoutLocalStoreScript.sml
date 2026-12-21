@@ -256,7 +256,7 @@ Proof
   strip_tac >>
   drule_all concretize_mstore_local_observed_headroom_static >> strip_tac >>
   drule_all concretize_mstore_execution_geometry_headroom_static >> strip_tac >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
+  `frame_reachable F vs0 C stk PG G tn fn inst s` by
     (drule_all joint_trace_edge_at >> strip_tac >>
      gvs[] >> fs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>

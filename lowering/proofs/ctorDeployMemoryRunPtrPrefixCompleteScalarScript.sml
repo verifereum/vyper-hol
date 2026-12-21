@@ -90,7 +90,7 @@ Theorem prefix_decoder_noclamp_inst_seq_ptr:
     FLOOKUP G dst = SOME (b,sz) /\ b <= w2n a /\ w2n a + 32 <= b+sz /\
     op_taint tn src = {} /\ op_taint tn (Var dst) = {} /\
     allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-    inst_seq_ptr D lo ctx fn PG G tn (emitted_insts st st') s
+    inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts st st') s
       (DRESTRICT G (COMPL {x}))
       (step_taint (mk_inst (st.cs_next_id+1) MSTORE [Var dst;Var x] [])
          ((update_var x (word_of_bytes T (0w:bytes32)
@@ -153,10 +153,10 @@ Theorem prefix_scalar_noclamp_ghost:
     qt.t_stor = tn.t_stor /\ qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
     (!v. not_fresh_at st v ==> FLOOKUP H v = FLOOKUP G v /\
       op_taint qt (Var v) = op_taint tn (Var v)) /\
-    ((!fuel. ptr_safe_run D lo fuel ctx fn PG H qt
+    ((!fuel. ptr_safe_run F D lo fuel ctx fn PG H qt
       (t with vs_inst_idx := LENGTH st'.cs_current_insts)) ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
-    (!D'. inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts st st') s H qt)
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
+    (!D'. inst_seq_ptr F D' lo ctx fn PG G tn (emitted_insts st st') s H qt)
 Proof
   strip_tac >>
   drule prefix_canonical_noclamp_shape >> strip_tac >>
@@ -187,7 +187,7 @@ Proof
   qmatch_asmsub_abbrev_tac `run_inst_seq (emitted_insts st st') s = OK endpoint` >>
   `t = endpoint` by metis_tac[exec_result_11] >>
   qmatch_asmsub_abbrev_tac `ghost.t_mem = _` >>
-  `!D'. inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts st st') s
+  `!D'. inst_seq_ptr F D' lo ctx fn PG G tn (emitted_insts st st') s
           (DRESTRICT G (COMPL {x})) ghost` by
     (gen_tac >> qunabbrev_tac `ghost` >>
      metis_tac[prefix_decoder_noclamp_inst_seq_ptr]) >>
@@ -227,10 +227,10 @@ Theorem prefix_scalar_complete_ghost:
     qt.t_stor = tn.t_stor /\ qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
     (!v. not_fresh_at st v ==> FLOOKUP H v = FLOOKUP G v /\
       op_taint qt (Var v) = op_taint tn (Var v)) /\
-    ((!fuel. ptr_safe_run D lo fuel ctx fn PG H qt
+    ((!fuel. ptr_safe_run F D lo fuel ctx fn PG H qt
       (t with vs_inst_idx := LENGTH st'.cs_current_insts)) ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
-    (!D'. inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts st st') s H qt)
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
+    (!D'. inst_seq_ptr F D' lo ctx fn PG G tn (emitted_insts st st') s H qt)
 Proof
   strip_tac >> Cases_on `clamp`
   >- (irule prefix_scalar_noclamp_ghost >> goal_assum (drule_at Any) >> metis_tac[])
@@ -340,9 +340,9 @@ Theorem prefix_scalar_complete_shift:
     (?B. FINITE B /\ B SUBSET range_bytes [(d,32)] /\ DISJOINT B qt.t_mem /\
       (!mem. (!a. a IN B ==> mem_bytes_at a 1 mem = mem_bytes_at a 1 (actual with vs_inst_idx := LENGTH st'.cs_current_insts).vs_memory) ==>
         val_in_memory tv v d mem)) /\
-    ((!fuel. ptr_safe_run D lo fuel ctx func PG H qt (actual with vs_inst_idx := LENGTH st'.cs_current_insts)) ==>
-     !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial) /\
-    (!D'. inst_seq_ptr D' lo ctx func PG G tn (emitted_insts st st') initial H qt)
+    ((!fuel. ptr_safe_run F D lo fuel ctx func PG H qt (actual with vs_inst_idx := LENGTH st'.cs_current_insts)) ==>
+     !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial) /\
+    (!D'. inst_seq_ptr F D' lo ctx func PG G tn (emitted_insts st st') initial H qt)
 Proof
   strip_tac >>
   drule_all prefix_scalar_complete_execution >>

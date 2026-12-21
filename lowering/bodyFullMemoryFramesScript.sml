@@ -177,7 +177,7 @@ Theorem body_full_alloc_buffer_path:
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?u root b G1 tn1.
     buf.buf_operand = Var root /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK u,G1,tn1)) /\
     (!H'. stmt_state_rel H' ctx func cenv cx es s ==>
       stmt_state_rel H' ctx func cenv cx es u) /\
@@ -323,7 +323,7 @@ Resume body_full_alloc_buffer_path[path]:
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by
     (qpat_assum `stmt_state_rel H ctx func cenv cx es s`
        (mp_tac o MATCH_MP stmt_state_rel_allocas_below_fmp) >> simp[]) >>
-  `inst_seq_ptr D lo ctx func PG G tn [inst] s G1 tn1` by
+  `inst_seq_ptr F D lo ctx func PG G tn [inst] s G1 tn1` by
     (simp[inst_seq_ptr_def,Abbr `G1`,Abbr `tn1`,Abbr `inst`] >>
      simp[ptr_inst_ok_def,access_ok_def,taint_ok_def,mk_inst_def,
           source_memory_write_ranges_def,source_memory_read_ranges_def,
@@ -331,7 +331,7 @@ Resume body_full_alloc_buffer_path[path]:
           exec_alloca_def,AllCaseEqs(),update_var_def] >>
      rpt strip_tac >> gvs[]) >>
   qspecl_then [`[inst]`,`sa`,`sb`,`s`,`t`,`G`,`tn`,`G1`,`tn1`]
-    mp_tac emitted_origin_ptr_path >>
+    mp_tac (Q.INST [`retaint` |-> `F`] emitted_origin_ptr_path) >>
   simp[Abbr `inst`,mk_inst_def,is_terminator_def,run_inst_seq_def,
     run_inst_seq_mem_ok_def,inst_mem_below_frontier_def,inst_dload_in_section_def,
     source_memory_write_ranges_def,source_memory_read_ranges_def] >>

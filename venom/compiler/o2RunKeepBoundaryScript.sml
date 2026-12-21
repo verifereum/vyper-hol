@@ -57,7 +57,7 @@ End
 Definition stop_transfer_prefix_def:
   stop_transfer_prefix Q vs C paired deleted B <=>
     !stk PG G tn fn i s stk' PG' G' tn' fn' j t bb k.
-      frame_reachable_while Q vs C stk PG G tn fn i s /\
+      frame_reachable_while F Q vs C stk PG G tn fn i s /\
       decode_stop G tn fn s /\ active_inst fn' j t /\
       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
       s.vs_inst_idx <= k /\ k < LENGTH bb.bb_instructions /\

@@ -78,7 +78,7 @@ Theorem abi_decode_bulk_window_add_joint:
   not_fresh_at sa input /\ local_ptrs_reserved ce sa /\
   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) ==>
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
          (s,G,tn) [] (OK ((update_var out (b+n2w q) s) with vs_inst_idx := LENGTH
            sb.cs_current_insts),(step_prov PG G (mk_inst sa.cs_next_id ADD [Var dst;pos] [out])
            (update_var out (b+n2w q) s)),(step_taint (mk_inst sa.cs_next_id ADD [Var dst;pos] [out]) s
@@ -134,14 +134,14 @@ Proof
     !pre i post u'. emitted_insts sa sb = pre ++ i::post /\
       run_inst_seq pre s = OK u' ==> dalloca_no_wrap i u')` by
     simp[APPEND_EQ_CONS, mk_inst_def, memSafeRunTheory.dalloca_no_wrap_non_dalloca] >>
-  `inst_seq_ptr <|d_stor := K (K {}); d_trans := K (K {});
+  `inst_seq_ptr F <|d_stor := K (K {}); d_trans := K (K {});
       d_imm := K {}; d_ret := K {}|> lo ctx fn PG G tn
       (emitted_insts sa sb) s H tm` by
     (irule inst_seq_ptr_zero_to_lo >> asm_rewrite_tac[] >>
      qexists_tac `<|d_stor := K (K {}); d_trans := K (K {});
        d_imm := K {}; d_ret := K {}|>` >> gvs[SUBSET_REFL]) >>
-  qpat_x_assum `inst_seq_ptr _ 0 _ _ _ _ _ _ _ _ _` kall_tac >>
-  `gas_origin_ptr_path
+  qpat_x_assum `inst_seq_ptr F _ 0 _ _ _ _ _ _ _ _ _` kall_tac >>
+  `gas_origin_ptr_path F
       (<|d_stor := K (K {}); d_trans := K (K {});
          d_imm := K {}; d_ret := K {}|>,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,H,tm)` by

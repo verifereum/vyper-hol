@@ -51,7 +51,7 @@ Theorem attribute_add_full_frame:
   G' = step_prov PG G i u /\ tn' = step_taint i s u tn ==>
   dst = Var out /\
   (!D lo explicit. allocas_from lo s ==>
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
   FLOOKUP G' out = op_prov G left /\
   op_taint tn' dst = {} /\ tn'.t_mem = tn.t_mem /\
@@ -86,7 +86,7 @@ Proof
      conj_tac >- first_assum ACCEPT_TAC >>
      irule ptr_inst_ok_lower_bound_transport >> simp[] >> qexists_tac `0` >> simp[] >>
      irule ptr_inst_ok_copy_len_binop >> simp[op_taint_def, ctx_has_dalloca_def]) >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
       step_prov PG G i u, step_taint i s u tn)` by
     (mp_tac (straight_line_origin_ptr_edge |> Q.INST [`i` |-> `i`, `u` |-> `u`]) >>

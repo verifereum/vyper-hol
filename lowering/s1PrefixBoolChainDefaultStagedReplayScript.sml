@@ -18,9 +18,9 @@ Proof
 QED
 
 Theorem gas_path_append_unmarked[local]:
-  gas_origin_ptr_path c (s,G,tn) marks (OK u,G1,tn1) /\
-  gas_origin_ptr_path c (u,G1,tn1) [] (OK t,G2,tn2) ==>
-  gas_origin_ptr_path c (s,G,tn) marks (OK t,G2,tn2)
+  gas_origin_ptr_path F c (s,G,tn) marks (OK u,G1,tn1) /\
+  gas_origin_ptr_path F c (u,G1,tn1) [] (OK t,G2,tn2) ==>
+  gas_origin_ptr_path F c (s,G,tn) marks (OK t,G2,tn2)
 Proof
   metis_tac[gas_origin_ptr_path_append,APPEND_NIL]
 QED
@@ -92,7 +92,7 @@ Theorem bool_chain_first_default_msggas_staged_replay:
     ~t.vs_halted /\ t.vs_current_bb = cm.cs_current_bb /\
     t.vs_inst_idx = LENGTH cm.cs_current_insts /\ t.vs_gas_readings = ws /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (s,G,tn) [T] (OK t,G2,tn2)) /\
     (flag ==> h = Var out /\ cm = cg /\ sh_cm = sh_cg /\
       t = (update_var out w (s with vs_gas_readings := ws)

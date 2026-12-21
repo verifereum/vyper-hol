@@ -66,7 +66,7 @@ Proof
       simp[out_taint_def]) >>
   Cases_on `inst.inst_opcode = SHL \/ inst.inst_opcode = SHR \/ inst.inst_opcode = SAR`
   >- (fs[] >> Cases_on `eval_operand a t` >> gvs[] >>
-      irule shift_taint_mono >> simp[]) >>
+      irule ptrDisciplineTaintPropsTheory.shift_taint_mono >> simp[]) >>
   Cases_on `eval_operand a t` >> simp[]
 QED
 
@@ -211,7 +211,7 @@ Proof
   rename1 `a::b::rest` >> Cases_on `rest` >> gvs[] >>
   Cases_on `inst.inst_opcode = SHL \/ inst.inst_opcode = SHR \/ inst.inst_opcode = SAR`
   >- (fs[] >> Cases_on `eval_operand a t` >> gvs[] >>
-      irule shift_taint_mono >> simp[]) >>
+      irule ptrDisciplineTaintPropsTheory.shift_taint_mono >> simp[]) >>
   Cases_on `eval_operand a t` >> simp[]
 QED
 

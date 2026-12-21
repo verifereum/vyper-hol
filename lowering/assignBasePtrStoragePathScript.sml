@@ -38,7 +38,7 @@ Theorem assign_base_storage_word_counted:
       [addr; value] []) (if tr then tstore k w s else sstore k w s) /\
     tf = step_taint (mk_inst id (if tr then TSTORE else SSTORE)
       [addr; value] []) s (if tr then tstore k w s else sstore k w s) tn ==>
-    gas_path_ptr D 0 ctx fn PG G tn s 0 Gf tf (OK u)
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 Gf tf (OK u)
 Proof
   rpt gen_tac >> strip_tac >>
   `step_inst_base (mk_inst id (if tr then TSTORE else SSTORE)
@@ -70,7 +70,7 @@ Theorem assign_base_copy_binop_counted:
     (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
     step_inst_base (mk_inst id opc [left;right] [tmp]) s =
       OK (update_var tmp w s) ==>
-    gas_path_ptr D 0 ctx fn PG G tn s 0
+    gas_path_ptr F D 0 ctx fn PG G tn s 0
       (step_prov PG G (mk_inst id opc [left;right] [tmp]) (update_var tmp w s))
       (step_taint (mk_inst id opc [left;right] [tmp]) s (update_var tmp w s) tn)
       (OK ((update_var tmp w s) with vs_inst_idx := SUC s.vs_inst_idx))
@@ -98,7 +98,7 @@ Theorem assign_base_storage_offset_counted:
     lookup_var ctr s = SOME (n2w i) /\ op_taint tn (Var ctr) = {} /\
     root <> mv /\ ctr <> mv /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
     ?Gf tf u.
-      gas_path_ptr D 0 ctx fn PG G tn s 0 Gf tf (OK u) /\
+      gas_path_ptr F D 0 ctx fn PG G tn s 0 Gf tf (OK u) /\
       lookup_var root u = SOME a /\ lookup_var ctr u = SOME (n2w i) /\
       lookup_var mv u = SOME (n2w (32*i)) /\ op_taint tf (Var mv) = {} /\
       ptr_covers Gf tf root u total /\
@@ -119,7 +119,7 @@ Proof
                       K_THM, opcode_case_def] >>
      simp[Abbr `v`, exec_pure2_def, eval_operand_def] >>
      once_rewrite_tac[MULT_COMM] >> simp[word_mul_n2w]) >>
-  `gas_path_ptr D 0 ctx fn PG G tn s 0
+  `gas_path_ptr F D 0 ctx fn PG G tn s 0
      (step_prov PG G (mk_inst id MUL [Var ctr;Lit 32w] [mv]) v)
      (step_taint (mk_inst id MUL [Var ctr;Lit 32w] [mv]) s v tn)
      (OK (v with vs_inst_idx := SUC s.vs_inst_idx))` by
@@ -148,7 +148,7 @@ Theorem assign_base_storage_address_counted:
     off < total /\ off + 32 <= total /\
     w2n a + off < dimword (:256) /\ root <> tmp /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
     ?Gf tf u.
-      gas_path_ptr D 0 ctx fn PG G tn s 0 Gf tf (OK u) /\
+      gas_path_ptr F D 0 ctx fn PG G tn s 0 Gf tf (OK u) /\
       lookup_var tmp u = SOME (a + n2w off) /\ ptr_covers Gf tf tmp u 32 /\
       ptr_covers Gf tf root u total /\
       execution_frame u = execution_frame s /\
@@ -170,7 +170,7 @@ Proof
     (asm_simp_tac bool_ss [step_inst_base_opcode_eqs, mk_inst_def, instruction_accessors, instruction_accfupds,
                       K_THM, opcode_case_def] >>
      simp[Abbr `v`, exec_pure2_def, eval_operand_def]) >>
-  `gas_path_ptr D 0 ctx fn PG G tn s 0 gf tf
+  `gas_path_ptr F D 0 ctx fn PG G tn s 0 gf tf
      (OK (v with vs_inst_idx := SUC s.vs_inst_idx))` by
     (simp[Abbr `v`, Abbr `gf`, Abbr `tf`] >>
      irule assign_base_copy_binop_counted >> simp[] >>
@@ -197,7 +197,7 @@ Theorem assign_base_storage_load_counted:
     ptr_covers G tn src s 32 /\ lookup_var src s = SOME a /\
     src <> tmp /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
     ?Gf tf u.
-      gas_path_ptr D 0 ctx fn PG G tn s 0 Gf tf (OK u) /\
+      gas_path_ptr F D 0 ctx fn PG G tn s 0 Gf tf (OK u) /\
       lookup_var tmp u = SOME (mload (w2n a) s) /\
       op_taint tf (Var tmp) = mem_word_taint tn.t_mem (w2n a) /\
       FLOOKUP Gf tmp = NONE /\ ptr_covers Gf tf src u 32 /\
@@ -248,7 +248,7 @@ Theorem assign_base_storage_source_prefix:
     i < k /\ 32*k <= total /\ w2n a + 32*(k-1) < dimword (:256) /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
     ?Gf tf u.
-      gas_path_ptr D 0 ctx fn PG G tn s 0 Gf tf (OK u) /\
+      gas_path_ptr F D 0 ctx fn PG G tn s 0 Gf tf (OK u) /\
       lookup_var ctr u = SOME (n2w i) /\
       lookup_var vv u = SOME (mload (w2n (a + n2w (32*i))) s) /\
       op_taint tf (Var vv) = mem_word_taint tn.t_mem (w2n (a + n2w (32*i))) /\
@@ -293,7 +293,7 @@ Proof
     (qx_choose_then `s3` strip_assume_tac))) >>
   qexistsl_tac [`g3`, `t3`, `s3`] >>
   conj_tac >-
-    (qpat_x_assum `gas_path_ptr _ _ _ _ _ G tn s _ _ _ _`
+    (qpat_x_assum `gas_path_ptr F _ _ _ _ _ G tn s _ _ _ _`
        (mp_then Any mp_tac gas_path_ptr_then) >>
      disch_then drule >> simp[] >>
      disch_then (mp_then Any mp_tac gas_path_ptr_then) >>
@@ -308,7 +308,7 @@ Theorem assign_base_storage_write_counted:
       SOME (mk_inst id (if tr then TSTORE else SSTORE) [addr;value] []) /\
     eval_operand addr s = SOME k /\ eval_operand value s = SOME w /\
     op_taint tn addr = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_call_ctx.cc_static ==>
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G
       (if tr then tn with t_trans := key_update tn.t_trans k (op_taint tn value)
        else tn with t_stor := key_update tn.t_stor k (op_taint tn value))
       (OK ((if tr then tstore k w s else sstore k w s) with
@@ -340,7 +340,7 @@ Theorem assign_base_storage_add_counted:
     eval_operand left s = SOME a /\ eval_operand right s = SOME b /\
     op_taint tn left = {} /\ op_taint tn right = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
     ?Gf tf u.
-      gas_path_ptr D 0 ctx fn PG G tn s 0 Gf tf (OK u) /\
+      gas_path_ptr F D 0 ctx fn PG G tn s 0 Gf tf (OK u) /\
       u = (update_var out (a+b) s) with vs_inst_idx := SUC s.vs_inst_idx /\
       op_taint tf (Var out) = {} /\
       (first_prov G [left;right] = NONE ==> FLOOKUP Gf out = NONE) /\
@@ -381,7 +381,7 @@ Theorem assign_base_storage_destination_prefix:
     op_taint tn (Var ctr) = {} /\ dv <> ctr /\ dv <> vv /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_call_ctx.cc_static ==>
     ?Gf tf u.
-      gas_path_ptr D 0 ctx fn PG G tn s 0 Gf tf (OK u) /\
+      gas_path_ptr F D 0 ctx fn PG G tn s 0 Gf tf (OK u) /\
       u.vs_memory = s.vs_memory /\ tf.t_mem = tn.t_mem /\ tf.t_imm = tn.t_imm /\
       tf.t_stor = (if tr then tn.t_stor else
         key_update tn.t_stor (k+n2w i) (op_taint tn (Var vv))) /\
@@ -418,7 +418,7 @@ Proof
     `(if tr then tstore (k+n2w i) w s1 else sstore (k+n2w i) w s1)
        with vs_inst_idx := SUC s1.vs_inst_idx`] >>
   conj_tac >-
-    (qpat_x_assum `gas_path_ptr _ _ _ _ _ G tn s _ _ _ _`
+    (qpat_x_assum `gas_path_ptr F _ _ _ _ _ G tn s _ _ _ _`
        (mp_then Any mp_tac gas_path_ptr_then) >> disch_then drule >> simp[]) >>
   Cases_on `tr` >>
   gvs[execution_frame_def, update_var_def, sstore_def, tstore_def, lookup_var_def, FLOOKUP_UPDATE,
@@ -431,7 +431,7 @@ Theorem assign_base_storage_assign_counted:
     get_instruction bb s.vs_inst_idx = SOME (mk_inst id ASSIGN [Var src] [out]) /\
     lookup_var src s = SOME w /\ FLOOKUP G src = NONE /\
     op_taint tn (Var src) = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-    gas_path_ptr D 0 ctx fn PG G tn s 0 (DRESTRICT G (COMPL {out}))
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 (DRESTRICT G (COMPL {out}))
       (tn with t_var := tn.t_var |+ (out,{}))
       (OK ((update_var out w s) with vs_inst_idx := SUC s.vs_inst_idx))
 Proof
@@ -472,7 +472,7 @@ Theorem assign_base_storage_increment_prefix:
     lookup_var ctr s = SOME (n2w i) /\ FLOOKUP G ctr = NONE /\
     op_taint tn (Var ctr) = {} /\ ctr <> nv /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
     ?Gf tf u.
-      gas_path_ptr D 0 ctx fn PG G tn s 0 Gf tf (OK u) /\
+      gas_path_ptr F D 0 ctx fn PG G tn s 0 Gf tf (OK u) /\
       lookup_var ctr u = SOME (n2w (SUC i)) /\ FLOOKUP Gf ctr = NONE /\
       op_taint tf (Var ctr) = {} /\
       execution_frame u = execution_frame s /\
@@ -504,7 +504,7 @@ Proof
   qexistsl_tac [`DRESTRICT g1 (COMPL {ctr})`, `t1 with t_var := t1.t_var |+ (ctr,{})`,
     `(update_var ctr (n2w i+1w) s1) with vs_inst_idx := SUC s1.vs_inst_idx`] >>
   conj_tac >-
-    (qpat_x_assum `gas_path_ptr _ _ _ _ _ G tn s _ _ _ _`
+    (qpat_x_assum `gas_path_ptr F _ _ _ _ _ G tn s _ _ _ _`
        (mp_then Any mp_tac gas_path_ptr_then) >> disch_then drule >> simp[]) >>
   gvs[execution_frame_def, update_var_def, lookup_var_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT,
       op_taint_def, ADD1, word_add_n2w]
@@ -515,16 +515,16 @@ Theorem assign_base_storage_jump_counted:
     ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     get_instruction bb s.vs_inst_idx = SOME (mk_inst id JMP [Label lbl] []) /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G tn (OK (jump_to lbl s))
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G tn (OK (jump_to lbl s))
 Proof
   rpt gen_tac >> strip_tac >>
-  `ptr_safe_step D 0 0 ctx fn PG G tn (mk_inst id JMP [Label lbl] []) s` by
+  `ptr_safe_step F D 0 0 ctx fn PG G tn (mk_inst id JMP [Label lbl] []) s` by
     (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
           allocas_from_def, mk_inst_def, codegenRelTheory.source_memory_write_ranges_def,
           contextCodegenRelTheory.source_memory_read_ranges_def, op_taint_def] >>
      simp[GSYM mk_inst_def, step_inst_non_invoke] >>
      simp[mk_inst_def, venomExecProofsTheory.step_jmp_behavior, jump_to_def]) >>
-  `gas_path_ptr_edge D 0 ctx fn PG G tn s 0 G tn (OK (jump_to lbl s))` by
+  `gas_path_ptr_edge F D 0 ctx fn PG G tn s 0 G tn (OK (jump_to lbl s))` by
     (rewrite_tac[gas_path_ptr_edge_def] >> simp[] >> qexists_tac `0:num` >>
      simp[step_inst_non_invoke, mk_inst_def, gasCountTheory.gas_count_step_def,
           venomExecProofsTheory.step_jmp_behavior, is_terminator_def] >>
@@ -540,7 +540,7 @@ Theorem assign_base_storage_test_counted:
     (opc = LT /\ (?v k. ops = [Var v;Lit k]) \/ opc = ISZERO) /\
     (!op. MEM op ops ==> op_taint tn op = {}) /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
     step_inst_base (mk_inst id opc ops [out]) s = OK (update_var out w s) ==>
-    gas_path_ptr D 0 ctx fn PG G tn s 0 (DRESTRICT G (COMPL {out}))
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 (DRESTRICT G (COMPL {out}))
       (tn with t_var := tn.t_var |+ (out,{}))
       (OK ((update_var out w s) with vs_inst_idx := SUC s.vs_inst_idx))
 Proof
@@ -570,7 +570,7 @@ Theorem assign_base_storage_header_prefix:
     lookup_var ctr s = SOME (n2w i) /\ i <= n /\ n < dimword (:256) /\
     op_taint tn (Var ctr) = {} /\ ALL_DISTINCT [ctr;lt;done] /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
     ?Gf tf u.
-      gas_path_ptr D 0 ctx fn PG G tn s 0 Gf tf (OK u) /\
+      gas_path_ptr F D 0 ctx fn PG G tn s 0 Gf tf (OK u) /\
       lookup_var done u = SOME (bool_to_word (~(i<n))) /\
       op_taint tf (Var done) = {} /\
       execution_frame u = execution_frame s /\
@@ -591,7 +591,7 @@ Proof
     (asm_simp_tac bool_ss [step_inst_base_opcode_eqs, mk_inst_def, instruction_accessors, instruction_accfupds,
                       K_THM, opcode_case_def] >>
      simp[exec_pure2_def, eval_operand_def, w2n_n2w, LESS_MOD]) >>
-  `gas_path_ptr D 0 ctx fn PG G tn s 0 g1 t1 (OK s1)` by
+  `gas_path_ptr F D 0 ctx fn PG G tn s 0 g1 t1 (OK s1)` by
     (simp[Abbr `s1`, Abbr `g1`, Abbr `t1`] >>
      irule assign_base_storage_test_counted >> simp[] >>
      goal_assum (drule_at Any) >> simp[] >> rpt strip_tac >> gvs[op_taint_def]) >>
@@ -601,7 +601,7 @@ Proof
                       K_THM, opcode_case_def] >>
      simp[Abbr `s1`, exec_pure1_def, eval_operand_def, lookup_var_def,
           execution_frame_def, update_var_def, FLOOKUP_UPDATE, bool_to_word_def] >> Cases_on `i<n` >> simp[]) >>
-  `gas_path_ptr D 0 ctx fn PG g1 t1 s1 0 (DRESTRICT g1 (COMPL {done}))
+  `gas_path_ptr F D 0 ctx fn PG g1 t1 s1 0 (DRESTRICT g1 (COMPL {done}))
     (t1 with t_var := t1.t_var |+ (done,{}))
     (OK ((update_var done (bool_to_word (~(i<n))) s1) with vs_inst_idx := SUC s1.vs_inst_idx))` by
     (irule assign_base_storage_test_counted >>
@@ -611,7 +611,7 @@ Proof
   qexistsl_tac [`DRESTRICT g1 (COMPL {done})`, `t1 with t_var := t1.t_var |+ (done,{})`,
     `(update_var done (bool_to_word (~(i<n))) s1) with vs_inst_idx := SUC s1.vs_inst_idx`] >>
   conj_tac >-
-    (qpat_x_assum `gas_path_ptr _ _ _ _ _ G tn s _ _ _ _`
+    (qpat_x_assum `gas_path_ptr F _ _ _ _ _ G tn s _ _ _ _`
        (mp_then Any mp_tac gas_path_ptr_then) >> disch_then drule >> simp[]) >>
   gvs[Abbr `s1`, Abbr `g1`, Abbr `t1`, ALL_DISTINCT, execution_frame_def, update_var_def, lookup_var_def,
       op_taint_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT, ADD1]
@@ -623,12 +623,12 @@ Theorem assign_base_storage_branch_counted:
     get_instruction bb s.vs_inst_idx = SOME (mk_inst id JNZ [op;Label yes;Label no] []) /\
     eval_operand op s = SOME (if b then 1w else 0w) /\
     op_taint tn op = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G tn (OK (jump_to (if b then yes else no) s))
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G tn (OK (jump_to (if b then yes else no) s))
 Proof
   rpt gen_tac >> strip_tac >>
   drule venomExecProofsTheory.step_jnz_behavior >>
   disch_then (qspecl_then [`yes`, `no`, `id`] assume_tac) >>
-  `ptr_safe_step D 0 0 ctx fn PG G tn (mk_inst id JNZ [op;Label yes;Label no] []) s` by
+  `ptr_safe_step F D 0 0 ctx fn PG G tn (mk_inst id JNZ [op;Label yes;Label no] []) s` by
     (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
           allocas_from_def, mk_inst_def, codegenRelTheory.source_memory_write_ranges_def,
           contextCodegenRelTheory.source_memory_read_ranges_def, op_taint_def] >>
@@ -637,7 +637,7 @@ Proof
      Cases_on `b` >> gvs[op_taint_def] >>
      gen_tac >> Cases_on `op' = op` >> gvs[] >>
      Cases_on `op' = Label yes` >> gvs[] >> Cases_on `op' = Label no` >> gvs[]) >>
-  `gas_path_ptr_edge D 0 ctx fn PG G tn s 0 G tn
+  `gas_path_ptr_edge F D 0 ctx fn PG G tn s 0 G tn
      (OK (jump_to (if b then yes else no) s))` by
     (rewrite_tac[gas_path_ptr_edge_def] >> simp[] >> qexists_tac `0:num` >>
      simp[step_inst_non_invoke, mk_inst_def, gasCountTheory.gas_count_step_def,
@@ -659,7 +659,7 @@ Theorem assign_base_storage_header_counted:
     lookup_var ctr s = SOME (n2w i) /\ i <= n /\ n < dimword (:256) /\
     op_taint tn (Var ctr) = {} /\ ALL_DISTINCT [ctr;lt;done] /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
     ?Gf tf u.
-      gas_path_ptr D 0 ctx fn PG G tn s 0 Gf tf (OK u) /\
+      gas_path_ptr F D 0 ctx fn PG G tn s 0 Gf tf (OK u) /\
       u.vs_current_bb = (if i<n then bodylbl else exit) /\ u.vs_inst_idx = 0 /\ ~u.vs_halted /\
       execution_frame u = execution_frame s /\
       u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
@@ -684,7 +684,7 @@ Proof
   disch_then (qspecl_then [`g1`, `D`, `PG`] mp_tac) >> strip_tac >>
   qexistsl_tac [`g1`, `t1`, `jump_to (if ~(i<n) then exit else bodylbl) s1`] >>
   conj_tac >-
-    (qpat_x_assum `gas_path_ptr _ _ _ _ _ G tn s _ _ _ _`
+    (qpat_x_assum `gas_path_ptr F _ _ _ _ _ G tn s _ _ _ _`
        (mp_then Any mp_tac gas_path_ptr_then) >> disch_then drule >> simp[]) >>
   gvs[jump_to_def, lookup_var_def] >> Cases_on `i<n` >> simp[]
 QED
@@ -703,7 +703,7 @@ Theorem assign_base_storage_copy_prefix:
     i<n /\ 32*n <= total /\ w2n a+32*(n-1) < dimword (:256) /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_call_ctx.cc_static ==>
     ?Gf tf u.
-      gas_path_ptr D 0 ctx fn PG G tn s 0 Gf tf (OK u) /\
+      gas_path_ptr F D 0 ctx fn PG G tn s 0 Gf tf (OK u) /\
       u.vs_memory = s.vs_memory /\ tf.t_mem = tn.t_mem /\ tf.t_imm = tn.t_imm /\
       tf.t_stor = (if tr then tn.t_stor else key_update tn.t_stor (k+n2w i)
         (mem_word_taint tn.t_mem (w2n (a+n2w (32*i))))) /\
@@ -741,7 +741,7 @@ Proof
   disch_then (qx_choose_then `g2` (qx_choose_then `t2`
     (qx_choose_then `s2` strip_assume_tac))) >>
   qexistsl_tac [`g2`, `t2`, `s2`] >> conj_tac >-
-    (qpat_x_assum `gas_path_ptr _ _ _ _ _ G tn s _ _ _ _`
+    (qpat_x_assum `gas_path_ptr F _ _ _ _ _ G tn s _ _ _ _`
       (mp_then Any mp_tac gas_path_ptr_then) >> disch_then drule >> simp[]) >>
   Cases_on `tr` >> gvs[ALL_DISTINCT, sstore_def, tstore_def,
     execution_frame_def] >> metis_tac[]
@@ -764,7 +764,7 @@ Theorem assign_base_storage_body_counted:
     i<n /\ 32*n <= total /\ w2n a+32*(n-1) < dimword (:256) /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_call_ctx.cc_static ==>
     ?Gf tf u.
-      gas_path_ptr D 0 ctx fn PG G tn s 0 Gf tf (OK u) /\
+      gas_path_ptr F D 0 ctx fn PG G tn s 0 Gf tf (OK u) /\
       lookup_var ctr u = SOME (n2w (SUC i)) /\ FLOOKUP Gf ctr = NONE /\
       op_taint tf (Var ctr) = {} /\
       u.vs_memory = s.vs_memory /\ tf.t_mem = tn.t_mem /\ tf.t_imm = tn.t_imm /\
@@ -822,7 +822,7 @@ Proof
   drule_all assign_base_storage_jump_counted >>
   disch_then (qspecl_then [`t2`, `g2`, `D`, `PG`] mp_tac) >> strip_tac >>
   qexistsl_tac [`g2`, `t2`, `jump_to hdr s2`] >> conj_tac >-
-    (qpat_x_assum `gas_path_ptr _ _ _ _ _ G tn s _ _ _ _`
+    (qpat_x_assum `gas_path_ptr F _ _ _ _ _ G tn s _ _ _ _`
       (mp_then Any mp_tac gas_path_ptr_then) >> disch_then drule >> simp[] >>
      disch_then (mp_then Any mp_tac gas_path_ptr_then) >> disch_then drule >> simp[]) >>
   gvs[jump_to_def, lookup_var_def, ALL_DISTINCT] >> metis_tac[]
@@ -839,7 +839,7 @@ Theorem assign_base_storage_copy_header:
     lookup_var ctr s = SOME (n2w i) /\ i <= n /\ n < dimword (:256) /\
     op_taint tn (Var ctr) = {} /\ ctr <> done /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
     ?Gf tf u.
-      gas_path_ptr D 0 ctx fn PG G tn s 0 Gf tf (OK u) /\
+      gas_path_ptr F D 0 ctx fn PG G tn s 0 Gf tf (OK u) /\
       u.vs_current_bb = (if i=n then exit else bodylbl) /\ u.vs_inst_idx = 0 /\ ~u.vs_halted /\
       execution_frame u = execution_frame s /\
       u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
@@ -853,7 +853,7 @@ Proof
     with vs_inst_idx := SUC s.vs_inst_idx` >>
   qabbrev_tac `g1 = DRESTRICT G (COMPL {done})` >>
   qabbrev_tac `t1 = tn with t_var := tn.t_var |+ (done,{})` >>
-  `gas_path_ptr D 0 ctx fn PG G tn s 0 g1 t1 (OK s1)` by
+  `gas_path_ptr F D 0 ctx fn PG G tn s 0 g1 t1 (OK s1)` by
     (simp[Abbr `s1`, Abbr `g1`, Abbr `t1`] >>
      irule copy_loop_eq_path_ptr >> simp[] >>
      qexistsl_tac [`ctr`, `id`] >> simp[]) >>
@@ -872,7 +872,7 @@ Proof
   disch_then (qspecl_then [`g1`, `D`, `PG`] mp_tac) >> strip_tac >>
   qexistsl_tac [`g1`, `t1`, `jump_to (if i=n then exit else bodylbl) s1`] >>
   conj_tac >-
-    (qpat_x_assum `gas_path_ptr _ _ _ _ _ G tn s _ _ _ _`
+    (qpat_x_assum `gas_path_ptr F _ _ _ _ _ G tn s _ _ _ _`
       (mp_then Any mp_tac gas_path_ptr_then) >> disch_then drule >> simp[]) >>
   gvs[Abbr `s1`, Abbr `g1`, Abbr `t1`, jump_to_def, execution_frame_def, update_var_def,
     lookup_var_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT, op_taint_def]

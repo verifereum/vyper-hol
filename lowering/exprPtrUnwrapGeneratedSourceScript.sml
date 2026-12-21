@@ -25,7 +25,7 @@ Theorem copy_generated_source_checks:
   tnf = step_taint (mk_inst (cs.cs_next_id+5) load
     [Var (slot_copy_var cs 2)] [slot_copy_var cs 3]) w
     (update_var (slot_copy_var cs 3) (slot_copy_word load s (a+k)) w) tm ==>
-  inst_seq_ptr D lo ctx fn PG G tn
+  inst_seq_ptr F D lo ctx fn PG G tn
     [mk_inst (cs.cs_next_id+4) ADD [src;Var (slot_copy_var cs 0)] [slot_copy_var cs 2];
      mk_inst (cs.cs_next_id+5) load [Var (slot_copy_var cs 2)] [slot_copy_var cs 3]] s Gf tnf
 Proof
@@ -131,7 +131,7 @@ Theorem copy_generated_source_segment:
     run_inst_seq
       [mk_inst (cs.cs_next_id+4) ADD [src;Var (slot_copy_var cs 0)] [slot_copy_var cs 2];
        mk_inst (cs.cs_next_id+5) load [Var (slot_copy_var cs 2)] [slot_copy_var cs 3]] s = OK t /\
-    (!ix. inst_seq_ptr D lo ctx fn PG G tn
+    (!ix. inst_seq_ptr F D lo ctx fn PG G tn
       [mk_inst (cs.cs_next_id+4) ADD [src;Var (slot_copy_var cs 0)] [slot_copy_var cs 2];
        mk_inst (cs.cs_next_id+5) load [Var (slot_copy_var cs 2)] [slot_copy_var cs 3]]
       (s with vs_inst_idx := ix) Gf tnf) /\

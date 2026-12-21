@@ -93,7 +93,7 @@ Proof
     !v. res = INL v ==> gas_prefix_full
       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cx st0
       (next v) (mid,t,G1,tn1)` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     (cx_tops cx) cx st0 (bind (bind (eval_expr cx amount) (read_result cx)) return)
     (es,s,G,tn) Q
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
@@ -109,7 +109,7 @@ Proof
     simp[Abbr `next`,storage_trace_frame_bind_all,evaluate_storage_trace_frame,
          storage_trace_frame_return] >>
   qpat_assum `Abbrev (next = _)` (fn th => REWRITE_TAC[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ Q _`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ Q _`
     (mp_then Any irule gas_prefix_full_bind) >>
   simp[storage_trace_frame_bind_all,evaluate_storage_trace_frame,
        storage_trace_frame_read_result,requests_outcomes_frame_bind_all,
@@ -134,7 +134,7 @@ Resume raw_create_scalar_operands_prefix[amount_cut]:
   qpat_assum `shadow_body_inv _ _ _`
     (assume_tac o REWRITE_RULE [bodyFullShadowBodyInvTheory.shadow_body_inv_split_def]) >>
   simp[gas_outcome_full_singleton_def] >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (bind (bind (eval_expr cx amount) (read_result cx)) return)
     (es,s,G,tn) Q
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\

@@ -180,7 +180,7 @@ QED
 
 Theorem ptr_owner_frame_active:
   !vs0 ctx stk PG G tn fn inst s.
-  frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+  frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
   active_inst fn inst s /\
   EVERY (\f. active_inst f.cf_fn f.cf_inst f.cf_state /\
     f.cf_inst.inst_opcode = INVOKE) stk

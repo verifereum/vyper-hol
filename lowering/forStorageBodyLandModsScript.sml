@@ -91,7 +91,7 @@ Theorem for_storage_body_post_land_at_mods:
       with gas_obs := xs ++ tail) = (raw,ef with gas_obs := tail)) ==>
     ?sc rest b. ef.scopes = sc::rest /\
       (case raw of INL _ => INL F | INR ex => FST (handle_loop_exception ex ef)) = INL b /\
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (t,G1,tn1) []
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (t,G1,tn1) []
         (OK (if raw = INL () then jump_to incr t else t),G1,tn1) /\
       (ef with scopes := rest).gas_obs = [] /\ ~(if raw = INL () then jump_to incr t else t).vs_halted /\
       (?delta. ef.storage_trace = ei.storage_trace ++ delta) /\
@@ -338,7 +338,7 @@ QED
 
 Resume for_storage_body_post_land_at_mods[normal]:
   qpat_x_assum `raw = INL ()` SUBST_ALL_TAC >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (t,G1,tn1) []
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (t,G1,tn1) []
     (OK (jump_to incr t),G1,tn1)` by suspend "normal_jump" >>
   `Fr c0 (ef with scopes := rest) (jump_to incr t) G1 tn1` by suspend "jump_frame" >>
   `return_buf_sep d c0 (ef with scopes := rest) (jump_to incr t)` by

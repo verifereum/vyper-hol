@@ -5,9 +5,9 @@ Ancestors
   vyperAST vyperValue list
 
 Theorem gas_outcome_full_mods_struct_lit:
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (eval_exprs cx (MAP SND fields)) (es,s,G,tn) Q R ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (eval_expr cx (StructLit ann nsid fields)) (es,s,G,tn)
     (\H raw ee g th z. ?res.
       raw = (case res of INL vs => INL (Value (StructV (ZIP (MAP FST fields,vs))))

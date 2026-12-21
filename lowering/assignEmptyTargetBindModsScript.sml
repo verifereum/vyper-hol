@@ -5,7 +5,7 @@ Ancestors
 Libs monadsyntax
 
 Theorem assign_empty_target_bind_mods:
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (eval_target_place cx target) (es,s,G,tn) P X /\
   (!H res mid G1 tn1 t. P H res mid G1 tn1 t ==> ?p. res = INL p) /\
   (!H res mid gt r. X H res mid gt r ==>
@@ -17,9 +17,9 @@ Theorem assign_empty_target_bind_mods:
     storage_trace_domain cx st0 mid.storage_trace /\
     ~t.vs_halted /\ mid.gas_obs = [] /\
     (!H. valid_horizon cx st0 H mid.storage_trace ==> P H (INL p) mid G1 tn1 t) ==>
-    gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+    gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
       (write_place cx p v) (mid,t,G1,tn1) Q R) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (bind (eval_target_place cx target) (\p. write_place cx p v)) (es,s,G,tn) Q R
 Proof
   strip_tac >> irule gas_outcome_full_mods_bind_all >> BETA_TAC >> rpt conj_tac
@@ -34,7 +34,7 @@ Proof
   qexists_tac `\H res mid G1 tn1 t. P H res mid G1 tn1 t /\ ~t.vs_halted /\ mid.gas_obs = []` >>
   reverse conj_tac
   >- (irule gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >> simp[]) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >> simp[]) >>
   qx_genl_tac [`marks`,`res`,`mid`,`G1`,`tn1`,`t`] >> BETA_TAC >> strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace`
     by fs[storage_trace_domain_def] >>

@@ -11,7 +11,7 @@ Theorem allocated_buffer_checked:
   MEM (mk_inst id ALLOCA [Lit (n2w n)] [out]) (fn_insts func) /\
   n < dimword (:256) /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   step_inst_base (mk_inst id ALLOCA [Lit (n2w n)] [out]) s = OK t ==>
-  inst_seq_ptr D 0 ctx func PG G tn
+  inst_seq_ptr F D 0 ctx func PG G tn
     [mk_inst id ALLOCA [Lit (n2w n)] [out]] s
     (step_prov PG G (mk_inst id ALLOCA [Lit (n2w n)] [out]) t)
     (step_taint (mk_inst id ALLOCA [Lit (n2w n)] [out]) s t tn) /\
@@ -28,7 +28,7 @@ Theorem clean_word_store_checked:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ lookup_var dst s = SOME a /\
   eval_operand v s = SOME w /\
   step_inst_base (mk_inst id MSTORE [Var dst; v] []) s = OK t ==>
-  inst_seq_ptr D 0 ctx fn PG G tn [mk_inst id MSTORE [Var dst; v] []] s
+  inst_seq_ptr F D 0 ctx fn PG G tn [mk_inst id MSTORE [Var dst; v] []] s
     (step_prov PG G (mk_inst id MSTORE [Var dst; v] []) t)
     (step_taint (mk_inst id MSTORE [Var dst; v] []) s t tn) /\
   (!i. w2n a <= i /\ i < w2n a + 32 ==>
@@ -67,7 +67,7 @@ Theorem point_offset_checked:
   ptr_covers G tn root s capacity /\ lookup_var root s = SOME a /\
   off + n <= capacity /\ w2n a + off < dimword (:256) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  inst_seq_ptr D 0 ctx fn PG G tn
+  inst_seq_ptr F D 0 ctx fn PG G tn
     [mk_inst id ADD [Var root; Lit (n2w off)] [out]] s
     (step_prov PG G (mk_inst id ADD [Var root; Lit (n2w off)] [out])
       (update_var out (a + n2w off) s))
@@ -86,7 +86,7 @@ Theorem clean_word_load_checked:
   ptr_covers G tn src s 32 /\ lookup_var src s = SOME a /\
   (!i. w2n a <= i /\ i < w2n a + 32 ==> i NOTIN tn.t_mem) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  inst_seq_ptr D 0 ctx fn PG G tn [mk_inst id MLOAD [Var src] [tmp]] s
+  inst_seq_ptr F D 0 ctx fn PG G tn [mk_inst id MLOAD [Var src] [tmp]] s
     (step_prov PG G (mk_inst id MLOAD [Var src] [tmp])
       (update_var tmp (mload (w2n a) s) s))
     (step_taint (mk_inst id MLOAD [Var src] [tmp]) s
@@ -110,7 +110,7 @@ Theorem emitted_allocation_checked:
   n < dimword (:256) /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   run_inst_seq (emitted_insts sa sb) s = OK t ==>
   ?out G' tn'. buf.buf_operand = Var out /\ not_fresh_at sb out /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
     ptr_covers G' tn' out t n
 Proof
   strip_tac >> drule compile_alloc_buffer_parts >> strip_tac >>
@@ -132,7 +132,7 @@ Theorem point_offset_trace:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?t G' tn'.
     run_inst_seq [mk_inst id ADD [Var root; Lit (n2w off)] [out]] s = OK t /\
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst id ADD [Var root; Lit (n2w off)] [out]] s G' tn' /\
     ptr_covers G' tn' out t n /\ lookup_var out t = SOME (a + n2w off) /\
     t.vs_memory = s.vs_memory /\ tn'.t_mem = tn.t_mem /\
@@ -162,7 +162,7 @@ Theorem clean_word_load_trace:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?t G' tn'.
     run_inst_seq [mk_inst id MLOAD [Var src] [tmp]] s = OK t /\
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst id MLOAD [Var src] [tmp]] s G' tn' /\
     op_taint tn' (Var tmp) = {} /\
     lookup_var tmp t = SOME (mload (w2n a) s) /\
@@ -197,7 +197,7 @@ Theorem clean_word_store_trace:
   eval_operand v s = SOME w ==>
   ?t tn'.
     run_inst_seq [mk_inst id MSTORE [Var dst; v] []] s = OK t /\
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst id MSTORE [Var dst; v] []] s G tn' /\
     t = mstore (w2n a) w s /\ tn'.t_var = tn.t_var /\
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\
@@ -226,7 +226,7 @@ Theorem point_offset_checked_cursors:
   ptr_covers G tn root s capacity /\ lookup_var root s = SOME a /\
   off + n <= capacity /\ w2n a + off < dimword (:256) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  !k. inst_seq_ptr D 0 ctx fn PG G tn
+  !k. inst_seq_ptr F D 0 ctx fn PG G tn
     [mk_inst id ADD [Var root; Lit (n2w off)] [out]]
     (s with vs_inst_idx := k)
     (step_prov PG G (mk_inst id ADD [Var root; Lit (n2w off)] [out])
@@ -249,7 +249,7 @@ Theorem clean_word_load_checked_cursors:
   ptr_covers G tn src s 32 /\ lookup_var src s = SOME a /\
   (!i. w2n a <= i /\ i < w2n a + 32 ==> i NOTIN tn.t_mem) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  !k. inst_seq_ptr D 0 ctx fn PG G tn [mk_inst id MLOAD [Var src] [tmp]]
+  !k. inst_seq_ptr F D 0 ctx fn PG G tn [mk_inst id MLOAD [Var src] [tmp]]
     (s with vs_inst_idx := k)
     (step_prov PG G (mk_inst id MLOAD [Var src] [tmp])
       (update_var tmp (mload (w2n a) s) s))
@@ -278,7 +278,7 @@ Theorem clean_word_store_checked_cursors:
   ptr_covers G tn dst s 32 /\ op_taint tn v = {} /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ lookup_var dst s = SOME a /\
   eval_operand v s = SOME w ==>
-  !k. inst_seq_ptr D 0 ctx fn PG G tn [mk_inst id MSTORE [Var dst; v] []]
+  !k. inst_seq_ptr F D 0 ctx fn PG G tn [mk_inst id MSTORE [Var dst; v] []]
     (s with vs_inst_idx := k) G
     (step_taint (mk_inst id MSTORE [Var dst; v] []) s
       (mstore (w2n a) w s) tn)
@@ -303,10 +303,10 @@ QED
 
 Theorem singleton_cursor_intro[local]:
   run_inst_seq [i] s = OK t /\
-  inst_seq_ptr D lo ctx fn PG G tn [i] s G' tn' /\
-  (!k. inst_seq_ptr D lo ctx fn PG G tn [i] (s with vs_inst_idx := k)
+  inst_seq_ptr F D lo ctx fn PG G tn [i] s G' tn' /\
+  (!k. inst_seq_ptr F D lo ctx fn PG G tn [i] (s with vs_inst_idx := k)
     (step_prov PG G i t) (step_taint i s t tn)) ==>
-  !k. inst_seq_ptr D lo ctx fn PG G tn [i] (s with vs_inst_idx := k) G' tn'
+  !k. inst_seq_ptr F D lo ctx fn PG G tn [i] (s with vs_inst_idx := k) G' tn'
 Proof
   Cases_on `step_inst_base i s` >>
   simp[run_inst_seq_def, inst_seq_ptr_def] >> metis_tac[]
@@ -318,7 +318,7 @@ Theorem point_offset_trace_cursors:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?t G' tn'.
     run_inst_seq [mk_inst id ADD [Var root; Lit (n2w off)] [out]] s = OK t /\
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst id ADD [Var root; Lit (n2w off)] [out]]
       (s with vs_inst_idx := k) G' tn') /\
     ptr_covers G' tn' out t n /\ lookup_var out t = SOME (a + n2w off) /\
@@ -348,7 +348,7 @@ Theorem clean_word_load_trace_cursors:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?t G' tn'.
     run_inst_seq [mk_inst id MLOAD [Var src] [tmp]] s = OK t /\
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn [mk_inst id MLOAD [Var src] [tmp]]
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn [mk_inst id MLOAD [Var src] [tmp]]
       (s with vs_inst_idx := k) G' tn') /\
     op_taint tn' (Var tmp) = {} /\
     lookup_var tmp t = SOME (mload (w2n a) s) /\
@@ -377,7 +377,7 @@ Theorem clean_word_store_trace_cursors:
   eval_operand v s = SOME w ==>
   ?t tn'.
     run_inst_seq [mk_inst id MSTORE [Var dst; v] []] s = OK t /\
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn [mk_inst id MSTORE [Var dst; v] []]
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn [mk_inst id MSTORE [Var dst; v] []]
       (s with vs_inst_idx := k) G tn') /\
     t = mstore (w2n a) w s /\ tn'.t_var = tn.t_var /\
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\
@@ -398,7 +398,7 @@ Theorem allocated_buffer_checked_cursors:
   MEM (mk_inst id ALLOCA [Lit (n2w n)] [out]) (fn_insts fn) /\
   n < dimword (:256) /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   step_inst_base (mk_inst id ALLOCA [Lit (n2w n)] [out]) s = OK t ==>
-  !k. inst_seq_ptr D 0 ctx fn PG G tn
+  !k. inst_seq_ptr F D 0 ctx fn PG G tn
     [mk_inst id ALLOCA [Lit (n2w n)] [out]] (s with vs_inst_idx := k)
     (step_prov PG G (mk_inst id ALLOCA [Lit (n2w n)] [out]) t)
     (step_taint (mk_inst id ALLOCA [Lit (n2w n)] [out]) s t tn)
@@ -424,7 +424,7 @@ Theorem emitted_allocation_checked_cursors:
   n < dimword (:256) /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   run_inst_seq (emitted_insts sa sb) s = OK t ==>
   ?out G' tn'. buf.buf_operand = Var out /\ not_fresh_at sb out /\
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) G' tn') /\
     ptr_covers G' tn' out t n
 Proof

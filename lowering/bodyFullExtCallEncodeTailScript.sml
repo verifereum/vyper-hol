@@ -24,7 +24,7 @@ Theorem extcall_tail_add[local]:
   !G PG. ?q t G' tn'. out = Var q /\ not_fresh_at b q /\
     lookup_var q t = SOME (n2w (p + k)) /\ op_taint tn' out = {} /\
     FLOOKUP G' q = op_prov G left /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
     t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next /\
     t.vs_initial_fmp = s.vs_initial_fmp /\
@@ -51,7 +51,7 @@ Proof
   qabbrev_tac `tn1 = step_taint inst s u tn` >>
   `out = Var out' /\
    (!D l explicit. allocas_from l s ==>
-      gas_origin_ptr_path (D,l,explicit,ctx,func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,l,explicit,ctx,func,PG) (s,G,tn) []
         (OK v,G1,tn1)) /\
    FLOOKUP G1 out' = op_prov G left /\ op_taint tn1 out = {} /\
    tn1.t_mem = tn.t_mem /\ tn1.t_stor = tn.t_stor /\
@@ -102,7 +102,7 @@ Theorem extcall_tail_offset[local]:
     lookup_var x t = SOME (n2w (p+k)) /\ ptr_covers G' tn' x t n /\
     not_fresh_at b x /\ a.cs_next_var <= b.cs_next_var /\
     a.cs_next_id <= b.cs_next_id /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
     t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next /\
     t.vs_memory = s.vs_memory /\ t.vs_labels = s.vs_labels /\
@@ -164,7 +164,7 @@ Theorem extcall_encoded_request_suffix:
     op_taint tn' off = {} /\ op_taint tn' len = {} /\
     read_memory (p + 28) (4 + LENGTH bs) t = selector ++ bs /\
     (!i. p + 28 <= i /\ i < p + 32 + LENGTH bs ==> i NOTIN tn'.t_mem) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G',tn')) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G',tn')) /\
     t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next /\
     t.vs_memory = s.vs_memory /\ t.vs_labels = s.vs_labels /\
     abi_encode_exec_frame fn s t /\ window_phase ctx fn a c {} [] s t /\
@@ -217,7 +217,7 @@ Proof
   `ptr_covers G' tn' root t capacity` by metis_tac[ptr_covers_lookup_frame] >>
   `op_taint tn' (Var x) = {}` by fs[ptr_covers_def] >>
   `abi_encode_exec_frame fn s t` by metis_tac[abi_encode_exec_frame_trans] >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G',tn')` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G',tn')` by
     (gen_tac >> irule gas_origin_ptr_path_trans >> metis_tac[]) >>
   `!z. not_fresh_at a z ==>
     lookup_var z t = lookup_var z s /\ FLOOKUP G' z = FLOOKUP G z /\

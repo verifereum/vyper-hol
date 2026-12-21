@@ -141,7 +141,7 @@ Theorem literal_header_chunks_ptr:
   ?t G' tn'.
     run_inst_seq (mk_inst id MSTORE [Var p; Lit (n2w (LENGTH bs))] [] ::
       emitted_insts sh sb) s = OK t /\
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       (mk_inst id MSTORE [Var p; Lit (n2w (LENGTH bs))] [] ::
        emitted_insts sh sb) s G' tn' /\
     tn'.t_mem = tn.t_mem DIFF
@@ -177,7 +177,7 @@ Proof
             write_memory_with_expansion_def] >>
      asm_rewrite_tac[]) >>
   `?t G' tn'. run_inst_seq (emitted_insts sh sb) uh = OK t /\
-    inst_seq_ptr D 0 ctx fn PG G th (emitted_insts sh sb) uh G' tn' /\
+    inst_seq_ptr F D 0 ctx fn PG G th (emitted_insts sh sb) uh G' tn' /\
     tn'.t_mem = th.t_mem DIFF
       {i | b+32 <= i /\ i < b+32+32*word_size (LENGTH bs)} /\
     tn'.t_stor = th.t_stor /\ tn'.t_trans = th.t_trans /\
@@ -210,7 +210,7 @@ Theorem literal_chunks_then_header_ptr:
   ?t G' tn'.
     run_inst_seq (emitted_insts sm sh ++
       [mk_inst id MSTORE [Var p; Lit (n2w (LENGTH bs))] []]) s = OK t /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sm sh ++
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sm sh ++
       [mk_inst id MSTORE [Var p; Lit (n2w (LENGTH bs))] []]) s G' tn' /\
     tn'.t_mem = tn.t_mem DIFF {i | b <= i /\ i < b+32+32*word_size (LENGTH bs)} /\
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
@@ -223,7 +223,7 @@ Proof
   disch_then (qspecl_then [`fn`, `ctx`, `PG`, `D`, `p`, `s`, `b`, `G`, `tn`, `b`, `cap`] mp_tac) >>
   simp[GSYM arithmeticTheory.ADD_ASSOC] >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts sm sh) s = OK u` >>
-  rename1 `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sm sh) s G1 tn1` >>
+  rename1 `inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sm sh) s G1 tn1` >>
   drule literal_chunks_functional >>
   disch_then (qspecl_then [`p`, `s`, `b`, `u`] mp_tac) >> simp[] >> strip_tac >>
   qabbrev_tac `v = u with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sm sh)` >>
@@ -244,7 +244,7 @@ Proof
          w2n_n2w] >>
   `ptr_covers G1 tn1 p v 32` by (simp[ptr_covers_def, w2n_n2w] >> decide_tac) >>
   qabbrev_tac `tn2 = tn1 with t_mem := tn1.t_mem DIFF {n | b <= n /\ n < b+32}` >>
-  `inst_seq_ptr D 0 ctx fn PG G1 tn1 [i] v G1 tn2` by
+  `inst_seq_ptr F D 0 ctx fn PG G1 tn1 [i] v G1 tn2` by
     (qpat_assum `lookup_var p v = _`
        (mp_tac o MATCH_MP (Q.INST [`G` |-> `G1`, `tn` |-> `tn1`,
                                   `w` |-> `n2w (LENGTH (bs:word8 list))`] literal_mstore_ghost)) >>
@@ -432,7 +432,7 @@ Theorem literal_bytelike_ptr_run:
     buf.buf_operand = Var p /\ not_fresh_at sh p /\
     (!x. not_fresh_at sa x ==> not_fresh_at sh x) /\
     run_inst_seq (emitted_insts sa sb) s = OK t /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
     stmt_state_rel H ctx func cenv cx es u /\ u.vs_memory = s.vs_memory /\
     FLOOKUP u.vs_allocas sa.cs_next_id = SOME (b,32+32*word_size (LENGTH bs)) /\
     (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
@@ -501,7 +501,7 @@ Resume literal_bytelike_ptr_run[payload]:
   `?t G' tn'.
     run_inst_seq (emitted_insts sm sh ++
       [mk_inst sh.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] []]) uh = OK t /\
-    inst_seq_ptr D 0 ctx fn PG Ga ta
+    inst_seq_ptr F D 0 ctx fn PG Ga ta
       (emitted_insts sm sh ++
       [mk_inst sh.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] []]) uh G' tn' /\
     tn'.t_mem = ta.t_mem DIFF {i | b <= i /\ i < b+32+32*word_size (LENGTH bs)} /\

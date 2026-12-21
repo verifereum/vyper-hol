@@ -25,7 +25,7 @@ Theorem runtime_code_copy_range_origin:
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?Gf tnf t.
     copy_runtime_frame sa s sb t /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tnf) /\
     t.vs_current_bb = sb.cs_current_bb /\ ~t.vs_halted /\
     tnf.t_mem = tn.t_mem DIFF {j | w2n b+off <= j /\ j < w2n b+off+32*n} /\
@@ -56,8 +56,8 @@ Proof
   `t.vs_current_bb = sb.cs_current_bb /\ ~t.vs_halted` by
     (drule run_inst_seq_preserves_entry_control >>
      impl_tac >- fs[EVERY_MEM] >> simp[]) >>
-  `inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf` by
-    (qpat_x_assum `!k. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+  `inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf` by
+    (qpat_x_assum `!k. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
        (qspec_then `s.vs_inst_idx` mp_tac) >> simp[]) >>
   `ctx_has_dalloca ctx ==>
    !pre i post u. emitted_insts sa sb = pre ++ i::post /\
@@ -68,7 +68,7 @@ Proof
         qpat_x_assum `!i. MEM i _ ==> _` drule >> simp[]) >>
      qpat_x_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _` mp_tac >>
      simp[EVERY_APPEND]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tnf)` by
     (irule emitted_origin_ptr_path >> conj_tac >- simp[] >>
      qexistsl [`emitted_insts sa sb`, `sa`] >> simp[] >>
@@ -82,7 +82,7 @@ Proof
      first_x_assum drule >> strip_tac >> gvs[is_terminator_def]) >>
   qexistsl [`Gf`, `tnf`, `t`] >> simp[] >>
   strip_tac >>
-  qpat_assum `inst_seq_ptr _ lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf`
+  qpat_assum `inst_seq_ptr F _ lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf`
     (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
       inst_seq_ptr_ghost_sites_placed)) >> simp[]
 QED
@@ -94,7 +94,7 @@ Theorem runtime_code_alloc_origin:
   s.vs_inst_idx = LENGTH sb.cs_current_insts /\ buf.buf_operand = Var root /\
   step_inst_base (mk_inst sb.cs_next_id ALLOCA [Lit (n2w nb)] [root]) s = OK u /\
   u.vs_requests = s.vs_requests ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G (mk_inst sb.cs_next_id ALLOCA [Lit (n2w nb)] [root]) u,
      step_taint (mk_inst sb.cs_next_id ALLOCA [Lit (n2w nb)] [root]) s u tn)
@@ -105,7 +105,7 @@ Proof
   `ptr_inst_ok D lo 0 ctx func G tn
     (mk_inst sb.cs_next_id ALLOCA [Lit (n2w nb)] [root]) s` by
     (irule unwrap_alloc_ptr_check >> metis_tac[]) >>
-  qsuff_tac `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  qsuff_tac `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (u with vs_inst_idx := LENGTH mid.cs_current_insts),
      step_prov PG G (mk_inst sb.cs_next_id ALLOCA [Lit (n2w nb)] [root]) u,
      step_taint (mk_inst sb.cs_next_id ALLOCA [Lit (n2w nb)] [root]) s u tn)`
@@ -143,7 +143,7 @@ Theorem runtime_code_copy_origin_execution:
     (d:bytes32) = n2w (buffer_allocation_base s sb.cs_next_id) /\
     w2n d + nb < dimword(:256) /\ lookup_var root a = SOME d /\
     copy_runtime_frame mid a sc z /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (z with vs_inst_idx := LENGTH sc.cs_current_insts),HG,tf) /\
     z.vs_current_bb = sc.cs_current_bb /\ ~z.vs_halted /\
     ptr_covers HG tf root z nb /\
@@ -207,7 +207,7 @@ Proof
   `u.vs_requests = s.vs_requests` by
     (simp[buffer_allocation_fields_def, update_var_def] >>
      Cases_on `FLOOKUP s.vs_allocas sb.cs_next_id` >> simp[]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK a,Gf,tnf)` by
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK a,Gf,tnf)` by
     (drule_all runtime_code_alloc_origin >> simp[] >> metis_tac[]) >>
   `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf a` by
     (strip_tac >>
@@ -224,9 +224,9 @@ Proof
    (ctx_has_dalloca ctx ==> allocas_below_fmp a)` by gvs[update_var_def] >>
   drule_all runtime_code_copy_range_origin >>
   disch_then (qspecl_then [`explicit`, `PG`, `D`] strip_assume_tac) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (t with vs_inst_idx := LENGTH sc.cs_current_insts),Gf',tnf')` by
-    (qpat_assum `gas_origin_ptr_path _ (s,G,tn) [] _`
+    (qpat_assum `gas_origin_ptr_path F _ (s,G,tn) [] _`
        (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
      disch_then (qspecl_then [`a`, `Gf`, `tnf`, `[]`] mp_tac) >>
      simp[] >> metis_tac[]) >>

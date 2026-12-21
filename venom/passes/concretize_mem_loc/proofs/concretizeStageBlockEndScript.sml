@@ -43,7 +43,7 @@ QED
 
 Triviality frame_entry_last:
   !vs C stk PG G tn fn inst s.
-    frame_reachable vs C stk PG G tn fn inst s ==>
+    frame_reachable F vs C stk PG G tn fn inst s ==>
     !entry. C.ctx_entry = SOME entry ==>
       (LAST (fn :: MAP (\f. f.cf_fn) stk)).fn_name = entry
 Proof
@@ -142,7 +142,7 @@ Proof
   `ptr_observation_reachable vs C a` by
     metis_tac[ptr_source_ownership_caches, ptr_source_birth_caches_activations,
       ptr_source_activations_sound, ptr_chrono_history_reachable] >>
-  `frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
+  `frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
      a.po_fn a.po_inst a.po_state` by fs[ptr_observation_reachable_def] >>
   drule_all entry_owner_fun >> strip_tac >>
   Cases_on `d = 0` >- suspend "entry_owned" >>
@@ -230,7 +230,7 @@ Theorem concretize_stage_tagged_block_end:
                      code_layout_valid vs) /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
-  ptr_discipline lo C vs /\
+  ptr_discipline F lo C vs /\
   ptr_source_ownership vs C h a tokens registry births PT TG saved /\
   ptr_stage_placements C' positions /\
   C.ctx_entry = SOME entry /\ lookup_function entry C'.ctx_functions = SOME output /\

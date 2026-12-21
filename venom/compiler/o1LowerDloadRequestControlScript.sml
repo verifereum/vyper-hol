@@ -23,7 +23,7 @@ Proof
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   gvs[] >>
   ld_run_source_tac >>
-  `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn i s1` by
     (drule occ_frame_reachable_projection >> strip_tac >>
      metis_tac[o1LowerDloadRunnerBoundaryTheory.ld_runner_enters_before_decode]) >>
@@ -52,7 +52,7 @@ Proof
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   gvs[] >>
-  `ptr_discipline_upto lo (SUC (LENGTH vs.vs_gas_readings)) C vs` by
+  `ptr_discipline_upto F lo (SUC (LENGTH vs.vs_gas_readings)) C vs` by
     fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
   drule_at (Pat `terminates _`) ld_terminating_invoke_inversion >>
   disch_then (qspecl_then [`s`, `fuel`, `inst`, `C`] mp_tac) >>

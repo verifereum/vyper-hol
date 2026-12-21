@@ -43,7 +43,7 @@ Theorem fmp_handoff_jump_reach[local]:
   fmp_handoff_reach fr p j (entry_prov fr.hfr_fn u G)
     (entry_taint_vars fr.hfr_fn u tn) s1 /\
   ?ss. stack_gas_variant fr.hfr_stack ss /\
-    frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
       (fmp_src_root fr.hfr_root fr.hfr_raw_fmp (p ++ t.vs_gas_readings))
       fr.hfr_source ss fr.hfr_params (entry_prov fr.hfr_fn u G)
       (entry_taint_vars fr.hfr_fn u tn) fr.hfr_fn j s1
@@ -71,7 +71,7 @@ Proof
       qpat_x_assum `fmp_handoff_reach _ _ _ _ _ _`
         (qspec_then `zs` strip_assume_tac o REWRITE_RULE [fmp_handoff_reach_def]) >>
       qexists_tac `ss` >> simp[] >>
-      mp_tac (Q.SPECL [`\G tn fn i s. ~decode_stop G tn fn s`,
+      mp_tac (Q.SPECL [`F`, `\G tn fn i s. ~decode_stop G tn fn s`,
         `fmp_src_root fr.hfr_root fr.hfr_raw_fmp (p ++ zs)`,
         `fr.hfr_source`, `ss`, `fr.hfr_params`, `G`, `tn`, `fr.hfr_fn`,
         `i`, `j`, `s with vs_gas_readings := zs`, `u with vs_gas_readings := zs`,
@@ -79,7 +79,7 @@ Proof
       simp[entry_prov_def, entry_taint_vars_def,decode_stop_gas_readings] >>
       metis_tac[enters_block_gas_update]) >>
   qexists_tac `stk` >> simp[] >>
-  mp_tac (Q.SPECL [`\G tn fn i s. ~decode_stop G tn fn s`,
+  mp_tac (Q.SPECL [`F`, `\G tn fn i s. ~decode_stop G tn fn s`,
     `fmp_src_root fr.hfr_root fr.hfr_raw_fmp (p ++ t.vs_gas_readings)`,
     `fr.hfr_source`, `stk`, `fr.hfr_params`, `G`, `tn`, `fr.hfr_fn`,
     `i`, `j`, `s`, `u`, `s1`, `0`] frame_reachable_while_block) >>
@@ -278,7 +278,7 @@ Proof
   qpat_x_assum `u = jump_to lbl a` SUBST_ALL_TAC >>
   `fmp_handoff_reach fr p i G tn a` by fs[fmp_handoff_frame_pre_def] >>
   Q.SUBGOAL_THEN `?ss. stack_gas_variant stk ss /\
-    frame_reachable (fmp_src_root fr.hfr_root fr.hfr_raw_fmp fr.hfr_filling)
+    frame_reachable F (fmp_src_root fr.hfr_root fr.hfr_raw_fmp fr.hfr_filling)
       fr.hfr_source ss fr.hfr_params G tn fr.hfr_fn i
       (a with vs_gas_readings := s.vs_gas_readings)` ASSUME_TAC
   >- (drule_all fmp_handoff_reach_fixed >> strip_tac >>

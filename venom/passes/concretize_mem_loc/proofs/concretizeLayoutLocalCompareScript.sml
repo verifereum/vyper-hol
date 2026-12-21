@@ -363,7 +363,7 @@ Theorem concretize_compare_local_complete_headroom_static:
   joint_trace vs0 C q0 es qs q /\ c < LENGTH es /\
   EL c (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
   EL c es = SOME (OriginOrdinary fuel post) /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
     (birth::ids) ((rp,rv)::anns) /\
@@ -402,14 +402,14 @@ Proof
   `joint_config_reachable vs0 C
     (JointConfig stk PG G tn fn inst s oms om hs h)` by
     (drule_all joint_trace_edge_at >> strip_tac >> gvs[]) >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
+  `frame_reachable F vs0 C stk PG G tn fn inst s` by
     (fs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
   `taint_ok fn tn inst s /\ access_ok lo G fn inst s` by
     (drule_all_then strip_assume_tac layout_cut_safe_ptr_edge >> simp[]) >>
   `c <= LENGTH es` by decide_tac >>
   `gas_cut ncut vs0 s` by metis_tac[layout_cut_safe_frame] >>
-  `ptr_discipline_upto lo ncut C vs0` by fs[layout_cut_safe_def] >>
+  `ptr_discipline_upto F lo ncut C vs0` by fs[layout_cut_safe_def] >>
   Q.SUBGOAL_THEN `(!k aid b sz.
       k < LENGTH ((fn,s.vs_allocas)::MAP (\f. (f.cf_fn,f.cf_state.vs_allocas)) stk) /\
       FLOOKUP (SND (EL k ((fn,s.vs_allocas)::

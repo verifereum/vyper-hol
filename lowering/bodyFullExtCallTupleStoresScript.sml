@@ -208,7 +208,7 @@ Theorem extcall_tuple_slot_run[local]:
       mem_bytes_at a n q.vs_memory = mem_bytes_at a n s.vs_memory) /\
     (!i. i < lo /\ i IN tf.t_mem ==> i IN tn.t_mem) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK q,Gf,tf) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK q,Gf,tf) /\
       stmt_state_rel H ctx fn ce cx ee z /\ storage_well_formed_on cx ee (FST H) /\
       ghost_inv_at (DF H) lo d ce cx ee G2 tn2 z) /\
     (!m. mem_agree_outside tf.t_mem q.vs_memory m ==>
@@ -227,7 +227,7 @@ Theorem extcall_tuple_slot_run[local]:
     z.vs_current_bb = cw.cs_current_bb /\ z.vs_inst_idx = LENGTH cw.cs_current_insts /\
     q.vs_current_bb = cb.cs_current_bb /\ q.vs_current_bb = z.vs_current_bb /\
     q.vs_inst_idx = LENGTH cb.cs_current_insts /\ ~q.vs_halted /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK q,Gf,tf))
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK q,Gf,tf))
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   qabbrev_tac `H0 = storage_trace_horizon ee.storage_trace` >>
@@ -254,7 +254,7 @@ Proof
 QED
 
 Resume extcall_tuple_slot_run[write]:
-  qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `H0` (drule_then strip_assume_tac)) >>
   `allocas_from lo z /\ lo <= z.vs_alloca_next` by
     (qpat_assum `ghost_inv_at _ _ _ _ _ _ _ _ z` mp_tac >>
@@ -279,10 +279,10 @@ Resume extcall_tuple_slot_run[write]:
     (qx_choose_then `Gf` (qx_choose_then `tf` (REPEAT_TCL CONJUNCTS_THEN assume_tac))))) >>
   qpat_x_assum `w2n (n2w (w2n bw + off) : bytes32) = w2n bw + off` SUBST_ALL_TAC >>
   `cw.cs_current_bb = cb.cs_current_bb` by metis_tac[] >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK q,Gf,tf)` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK q,Gf,tf)` by
     (gen_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _` (qspec_then `D` assume_tac) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (z,G2,tn2) _ _` (qspec_then `D` assume_tac) >>
+     qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _` (qspec_then `D` assume_tac) >>
+     qpat_assum `!D. gas_origin_ptr_path F _ (z,G2,tn2) _ _` (qspec_then `D` assume_tac) >>
      drule_all fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >> simp[]) >>
   `lo <= w2n bw` by
     (qpat_assum `allocas_from lo s`
@@ -897,7 +897,7 @@ Theorem extcall_tuple_head_middle_post[local]:
   valid_horizon cx st0 H0 ee.storage_trace /\
   stmt_state_rel H0 ctx fn ce cx ee s /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
-     gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK m,Gm,tm) /\
+     gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK m,Gm,tm) /\
      stmt_state_rel H ctx fn ce cx ee z /\ storage_well_formed_on cx ee (FST H) /\
      ghost_inv_at (DF H) lo d ce cx ee Gz tz z) /\
   wb_frame ce ee ee ca s z /\ ghost_kept_at lo ce ee ca G tn s Gz tz /\
@@ -919,7 +919,7 @@ Theorem extcall_tuple_head_middle_post[local]:
   off+n <= cap /\ not_fresh_at ca root /\ lookup_var root s = SOME bw /\
   ptr_covers G tn root s cap /\ return_buf_frame d ce ca s ==>
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
-     gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK m,Gm,tm) /\
+     gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK m,Gm,tm) /\
      stmt_state_rel H ctx fn ce cx ee m /\ storage_well_formed_on cx ee (FST H) /\
      ghost_inv_at (DF H) lo d ce cx ee Gm tm m) /\
   s.vs_alloca_next <= m.vs_alloca_next /\ lookup_var root m = SOME bw /\
@@ -934,7 +934,7 @@ Theorem extcall_tuple_head_middle_post[local]:
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
-     gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK m,Gm,tm) /\
+     gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK m,Gm,tm) /\
      stmt_state_rel H ctx fn ce cx ee m /\ storage_well_formed_on cx ee (FST H) /\
      ghost_inv_at (DF H) lo d ce cx ee Gm tm m /\
      s.vs_alloca_next <= m.vs_alloca_next /\
@@ -942,12 +942,12 @@ Proof
      (!x. not_fresh_at ca x ==> lookup_var x m = lookup_var x s /\
         FLOOKUP Gm x = FLOOKUP G x /\ op_taint tm (Var x) = op_taint tn (Var x))` by
     (gen_tac >> disch_tac >>
-     qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+     qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (qspec_then `H` mp_tac) >>
      impl_tac >- simp[] >>
      disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
      drule_all extcall_tuple_slot_finish >> simp[]) >>
-  qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ stmt_state_rel _ _ _ _ _ _ m /\ _`
+  qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ stmt_state_rel _ _ _ _ _ _ m /\ _`
     (qspec_then `H0` mp_tac) >> simp[] >>
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   drule_then strip_assume_tac stateRelProjTheory.stmt_state_rel_local_ptrs_alloca >>
@@ -1184,7 +1184,7 @@ Theorem extcall_store_values_joint_all_dead:
          ptr_buf_ok ce e (vv_operand (EL i svs)) G s)) ==>
   ?q Gq tq.
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK q,Gq,tq) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK q,Gq,tq) /\
       stmt_state_rel H ctx fn ce cx ee q /\ storage_well_formed_on cx ee (FST H) /\
       ghost_inv_at (DF H) lo d ce cx ee Gq tq q) /\
     (!mem. mem_agree_outside tq.t_mem q.vs_memory mem ==>
@@ -1197,7 +1197,7 @@ Theorem extcall_store_values_joint_all_dead:
     ghost_kept_at lo ce ee (ca with cs_next_id := aid) G tn s Gq tq /\
     mem_bytes_at (w2n bw) off q.vs_memory = mem_bytes_at (w2n bw) off s.vs_memory /\
     (!i. w2n bw <= i /\ i < w2n bw+off /\ i IN tq.t_mem ==> i IN tn.t_mem) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK q,Gq,tq))
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK q,Gq,tq))
 Proof
   map_every qid_spec_tac [`cb`,`ca`,`off`,`s`,`G`,`tn`,`tys`,`tvs`,`vs`] >>
   Induct_on `svs`
@@ -1295,7 +1295,7 @@ Resume extcall_store_values_joint_all_dead[tail_input]:
     metis_tac[freshWritesTheory.not_fresh_at_mono] >>
   `cw.cs_current_bb = cm.cs_current_bb` by metis_tac[] >>
   `m.vs_labels = s.vs_labels` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (OK m,Gm,tm)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] (OK m,Gm,tm)`
        (qspec_then `DF H0` assume_tac) >>
      drule gasOriginPtrLabelsTheory.gas_origin_ptr_path_preserves_labels >>
      disch_then ACCEPT_TAC) >>
@@ -1386,10 +1386,10 @@ Resume extcall_store_values_joint_all_dead[join]:
   >> qexistsl [`q`,`Gq`,`tq`]
   >> conj_tac
   >- (qx_gen_tac `H` >> disch_tac >>
-      qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (m,Gm,tm) _ _ /\ _`
+      qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ (m,Gm,tm) _ _ /\ _`
         (qspec_then `H` mp_tac) >> impl_tac >- first_assum ACCEPT_TAC >>
       disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-      qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (s,G,tn) _ (OK m,Gm,tm) /\ stmt_state_rel _ _ _ _ _ _ m /\ _`
+      qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ (s,G,tn) _ (OK m,Gm,tm) /\ stmt_state_rel _ _ _ _ _ _ m /\ _`
         (qspec_then `H` mp_tac) >> impl_tac >- first_assum ACCEPT_TAC >>
       disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
       conj_tac >- (drule_all fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >> disch_then ACCEPT_TAC) >>
@@ -1427,8 +1427,8 @@ Resume extcall_store_values_joint_all_dead[join]:
       qpat_assum `!i. _ /\ _ /\ i IN tq.t_mem ==> _` irule >>
       rpt conj_tac >> simp[] >> decide_tac)
   >> gen_tac
-  >> qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _` (qspec_then `D` assume_tac)
-  >> qpat_assum `!D. gas_origin_ptr_path _ (m,Gm,tm) _ _` (qspec_then `D` assume_tac)
+  >> qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _` (qspec_then `D` assume_tac)
+  >> qpat_assum `!D. gas_origin_ptr_path F _ (m,Gm,tm) _ _` (qspec_then `D` assume_tac)
   >> drule_all fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >> simp[]
 QED
 
@@ -1495,7 +1495,7 @@ Theorem extcall_store_values_joint:
          ptr_buf_ok ce e (vv_operand (EL i svs)) G s)) ==>
   ?q Gq tq.
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK q,Gq,tq) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK q,Gq,tq) /\
       stmt_state_rel H ctx fn ce cx ee q /\ storage_well_formed_on cx ee (FST H) /\
       ghost_inv_at (DF H) lo d ce cx ee Gq tq q) /\
     (!mem. mem_agree_outside tq.t_mem q.vs_memory mem ==>

@@ -13,7 +13,7 @@ Libs lowerDloadOwnedTransitionPackageLib lowerDloadReturnPackageLib
 Theorem ld_owned_interior_next:
   o1_ctx_shape C /\
   ld_sync lo P C vs0 stk PG G tn fn inst s t0 A (f::fs) N /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG G tn fn inst s /\
   ^ld_probe_stable lo P Sigma names fs f A A (f::fs) /\
   fn' = ld_image f /\
@@ -55,7 +55,7 @@ QED
 Theorem ld_owned_endpoint_next_static:
   ^ld_covered_ambient_static lo C C' vs0 Sigma names fn fn' /\
   ld_sync lo P C vs0 stk PG G tn fn inst s t0 A (f::fs) N /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ^ld_probe_stable lo P Sigma names fs f A A (f::fs) /\
   fn' = ld_image f /\
@@ -104,11 +104,12 @@ Resume ld_owned_endpoint_next_static[align]:
     [`q` |-> `u with vs_inst_idx := SUC t.vs_inst_idx`]
     ld_envelope_successor_head)) >> strip_tac >>
   `active_inst fn next g.lf_src` by fs[] >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
     fn next g.lf_src` by
     (qpat_assum `g.lf_src = _` (fn th => REWRITE_TAC [th]) >>
-     irule frame_reachable_while_next >> metis_tac[]) >>
+     irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_next)) >>
+     metis_tac[]) >>
   `ld_sync lo P C vs0 stk PG (step_prov PG G inst ss)
      (step_taint inst s ss tn) fn next g.lf_src g.lf_tgt Ar (g::fs) N` by metis_tac[] >>
   simp[NoAsms, Abbr `Goal`] >>
@@ -129,7 +130,7 @@ Theorem ld_owned_control_entry_static:
 Proof
   strip_tac >> qmatch_goalsub_abbrev_tac `Goal` >>
   drule ld_sync_source >> strip_tac >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
      (impl_tac >- (simp[decodeAbortDefsTheory.pure_decode_opcode_def,
@@ -151,7 +152,7 @@ Proof
     (qpat_assum `ld_sync _ _ _ _ _ _ _ _ fn inst s t _ _ _`
        (mp_tac o CONJUNCT2 o MATCH_MP ld_sync_memory) >>
      simp[ld_nonghost_def] >> gvs[jump_to_def]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG (entry_prov fn (jump_to lbl s) G)
     (entry_taint_vars fn (jump_to lbl s) tn) fn ni s1` by
     (irule frame_reachable_while_block >> simp[jump_to_def] >>

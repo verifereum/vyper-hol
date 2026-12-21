@@ -28,7 +28,7 @@ Theorem bool_chain_actual_reached_induction:
       (es with gas_obs := gas_explicit marks s.vs_gas_readings) = (INL (BoolV p),mid) /\
     storage_trace_domain cx st0 mid.storage_trace /\
     (!H. valid_horizon cx st0 H mid.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (s,G,tn) marks (OK u,G1,tn1)) ==>
     P rest st shadow_st mid (jump_to st.cs_current_bb u) G1 tn1) ==>
   !xs sa shadow_sa es s G tn.

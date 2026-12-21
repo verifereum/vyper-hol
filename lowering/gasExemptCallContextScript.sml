@@ -47,7 +47,7 @@ Proof
 QED
 
 Theorem gas_origin_ptr_path_ok_call_ctx:
-  gas_origin_ptr_path (D,lo,E,ctx,func,PG) (s,G,tn) marks (OK t,G',tn') ==>
+  gas_origin_ptr_path F (D,lo,E,ctx,func,PG) (s,G,tn) marks (OK t,G',tn') ==>
   t.vs_call_ctx = s.vs_call_ctx
 Proof
   disch_then (mp_tac o MATCH_MP gas_origin_path_erase o

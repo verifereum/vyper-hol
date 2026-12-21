@@ -10,17 +10,17 @@ Theorem suffix_normal_path:
     [Var gv; Lit addr; Var src; Lit an; Var dst; Lit rn] [cv] /\
   ai = mk_inst (id+2) ASSERT [Var cv] [] /\
   step_inst_base gi s = OK u /\ step_inst_base ci u = OK v /\
-  (?G' tn'. inst_seq_ptr D lo ctx fn PG G tn [gi;ci;ai] s G' tn') /\
+  (?G' tn'. inst_seq_ptr F D lo ctx fn PG G tn [gi;ci;ai] s G' tn') /\
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX [gi;ci;ai] (DROP s.vs_inst_idx bb.bb_instructions) /\
   run_inst_seq [gi;ci;ai] s = OK t ==>
-  gas_path_ptr D lo ctx fn PG G tn s 1
+  gas_path_ptr F D lo ctx fn PG G tn s 1
     (step_prov PG (step_prov PG G gi u) ci v)
     (step_taint ci u v (step_taint gi s u tn))
     (OK (t with vs_inst_idx := s.vs_inst_idx + 3))
 Proof
   strip_tac >>
-  `inst_seq_ptr D lo ctx fn PG G tn [gi;ci;ai] s
+  `inst_seq_ptr F D lo ctx fn PG G tn [gi;ci;ai] s
     (step_prov PG (step_prov PG G gi u) ci v)
     (step_taint ci u v (step_taint gi s u tn))` by
     (irule suffix_checked_ghost >> metis_tac[]) >>
@@ -36,17 +36,17 @@ Theorem suffix_revert_path:
     [Var gv; Lit addr; Var src; Lit an; Var dst; Lit rn] [cv] /\
   ai = mk_inst (id+2) ASSERT [Var cv] [] /\
   step_inst_base gi s = OK u /\ step_inst_base ci u = OK v /\
-  (?G' tn'. inst_seq_ptr D lo ctx fn PG G tn [gi;ci;ai] s G' tn') /\
+  (?G' tn'. inst_seq_ptr F D lo ctx fn PG G tn [gi;ci;ai] s G' tn') /\
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX [gi;ci;ai] (DROP s.vs_inst_idx bb.bb_instructions) /\
   run_inst_seq [gi;ci;ai] s = Abort Revert_abort t ==>
-  ?n j. gas_path_ptr D lo ctx fn PG G tn s n
+  ?n j. gas_path_ptr F D lo ctx fn PG G tn s n
     (step_prov PG (step_prov PG G gi u) ci v)
     (step_taint ci u v (step_taint gi s u tn))
     (Abort Revert_abort (t with vs_inst_idx := j))
 Proof
   strip_tac >>
-  `inst_seq_ptr D lo ctx fn PG G tn [gi;ci;ai] s
+  `inst_seq_ptr F D lo ctx fn PG G tn [gi;ci;ai] s
     (step_prov PG (step_prov PG G gi u) ci v)
     (step_taint ci u v (step_taint gi s u tn))` by
     (irule suffix_checked_ghost >> metis_tac[]) >>
@@ -81,15 +81,15 @@ Theorem computed_emitted_suffix_paths:
     tn' = step_taint (EL 1 (emitted_insts sm sb)) u v
           (step_taint (EL 0 (emitted_insts sm sb)) s u tn) /\
     (!t. run_inst_seq (emitted_insts sm sb) s = OK t ==>
-      gas_path_ptr D lo ctx fn PG G tn s 1 G' tn'
+      gas_path_ptr F D lo ctx fn PG G tn s 1 G' tn'
         (OK (t with vs_inst_idx := s.vs_inst_idx + 3))) /\
     (!t. run_inst_seq (emitted_insts sm sb) s = Abort Revert_abort t ==>
-      ?n j. gas_path_ptr D lo ctx fn PG G tn s n G' tn'
+      ?n j. gas_path_ptr F D lo ctx fn PG G tn s n G' tn'
         (Abort Revert_abort (t with vs_inst_idx := j)))
 Proof
   strip_tac >>
   drule computed_suffix_shape >> strip_tac >>
-  `?G' tn'. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sm sb) s G' tn'` by
+  `?G' tn'. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sm sb) s G' tn'` by
     (mp_tac (Q.INST [`ctx` |-> `ctx with ctx_functions := []`]
        (SPEC_ALL bodyPtrPrecompileBuiltinsEmittedSuffixTheory.computed_emitted_suffix_checked)) >>
      simp[ctx_has_dalloca_def] >>
@@ -131,11 +131,11 @@ Theorem computed_suffix_success_path:
   precompile_result (venom_call_request s target 0w wi insz T).cr_target
     (venom_call_request s target 0w wi insz T).cr_data = SOME (SOME data) /\
   (?co rest. s.vs_outcomes = co::rest /\ co.co_success) /\
-  inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sm sb) s G' tn' /\
+  inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sm sb) s G' tn' /\
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts sm sb) (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?t. run_inst_seq (emitted_insts sm sb) s = OK t /\
-      gas_path_ptr D lo ctx fn PG G tn s 1 G' tn'
+      gas_path_ptr F D lo ctx fn PG G tn s 1 G' tn'
         (OK (t with vs_inst_idx := s.vs_inst_idx + 3))
 Proof
   strip_tac >>
@@ -157,12 +157,12 @@ Theorem computed_suffix_failure_path:
   (!x. op = Var x ==> not_fresh_at sm x) /\
   precompile_result (venom_call_request s target 0w wi insz T).cr_target
     (venom_call_request s target 0w wi insz T).cr_data = SOME NONE /\
-  inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sm sb) s G' tn' /\
+  inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sm sb) s G' tn' /\
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts sm sb) (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?t n j. run_inst_seq (emitted_insts sm sb) s =
       Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort) t /\
-      gas_path_ptr D lo ctx fn PG G tn s n G' tn'
+      gas_path_ptr F D lo ctx fn PG G tn s n G' tn'
         (Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort)
           (t with vs_inst_idx := j))
 Proof
@@ -182,12 +182,12 @@ Theorem computed_suffix_oracle_failure_path:
   (!x. op = Var x ==> not_fresh_at sm x) /\
   computed_precompile (venom_call_request s target 0w wi insz T) /\
   (s.vs_outcomes = [] \/ ?co rest. s.vs_outcomes = co::rest /\ ~co.co_success) /\
-  inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sm sb) s G' tn' /\
+  inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sm sb) s G' tn' /\
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts sm sb) (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?t n j. run_inst_seq (emitted_insts sm sb) s =
       Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort) t /\
-      gas_path_ptr D lo ctx fn PG G tn s n G' tn'
+      gas_path_ptr F D lo ctx fn PG G tn s n G' tn'
         (Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort)
           (t with vs_inst_idx := j))
 Proof

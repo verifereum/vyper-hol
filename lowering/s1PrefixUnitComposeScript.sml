@@ -17,7 +17,7 @@ Theorem unit_prefix_cert_from_body:
   recorded_outcomes_count es.storage_trace = 0 /\ es.requests = [] /\
   storage_trace_frame source /\
   (!H. valid_horizon cx (initial_state am []) H es.storage_trace ==>
-    gas_origin_ptr_path (cx_dead H cx, 0, explicit, unit.cu_context, func, [])
+    gas_origin_ptr_path F (cx_dead H cx, 0, explicit, unit.cu_context, func, [])
       (entry, FEMPTY, entry_taint) entry_marks (OK t, G, tn)) /\
   gas_prefix_full ((\H. cx_dead H cx), 0, explicit, unit.cu_context, func, [])
     cx (initial_state am []) source (es, t, G, tn) /\
@@ -58,7 +58,7 @@ Proof
   `valid_horizon cx (initial_state am []) site_H es.storage_trace` by
     metis_tac[gasOutcomeFullTheory.valid_horizon_append] >>
   gvs[] >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _`
     (qspec_then `site_H` mp_tac) >>
   impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
   drule_then irule request_site_prepend_path >>

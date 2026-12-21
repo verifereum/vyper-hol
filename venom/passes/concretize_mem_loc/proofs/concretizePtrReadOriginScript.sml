@@ -104,8 +104,8 @@ Proof
 QED
 
 Theorem ptr_frame_selected_read_seed:
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\
-  ptr_discipline lo ctx vs0 /\
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\
+  ptr_discipline F lo ctx vs0 /\
   EVERY pre_fmp_syntax_ok ctx.ctx_functions /\ EVERY wf_function ctx.ctx_functions /\
   EVERY all_reachable ctx.ctx_functions /\
   EVERY ssa_form ctx.ctx_functions /\

@@ -124,7 +124,7 @@ Theorem ecadd_staging_full:
       else mem_word_at (w2n wi+64) u.vs_memory = q) /\
     (!z. not_fresh_at s2 z ==> lookup_var z u = lookup_var z t2) /\
     (!H. valid_horizon cx st0 H es2.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (t2,G2,tn2) [] (OK u,Gu,tnu) /\
       ghost_kept_at lo cenv es2 s2 G2 tn2 t2 Gu tnu /\ wb_frame cenv es2 es2 s2 t2 u /\
       ctor_immutable_kept lo [] cenv cx t2 tn2 u tnu /\

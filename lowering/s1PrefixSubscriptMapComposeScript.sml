@@ -14,7 +14,7 @@ Theorem mapping_key_sims[local]:
   body_const_cells_agree [(NONE,tops)] cx env es /\
   expr_body_pre cenv cx env e es /\
   body_expr_full_ok cx e /\ body_expr_prefix_ok cx e ==>
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es /\
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es /\
   expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es
 Proof
   strip_tac >> conj_tac
@@ -115,7 +115,7 @@ Proof
       qpat_x_assum `gas_admissible (eval_expr _ (Subscript _ _ _)) _ _`
         (assume_tac o REWRITE_RULE [eq]) >> rewrite_tac[eq]
     end) >>
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ baseQ baseR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ baseQ baseR` >>
   irule gas_prefix_full_bind >>
   simp[cj 5 evaluate_storage_trace_frame,cj 5 evaluate_requests_outcomes_frame,
        storage_trace_frame_read_result,storage_trace_frame_bind_all,storage_trace_frame_select] >>
@@ -137,7 +137,7 @@ Resume mapping_subscript_children_prefix[base_post]:
         metis_tac[body_inv_no_phi] >>
       drule gas_origin_ptr_path_dalloca_fmp_headroom >> asm_rewrite_tac[]) >>
   irule gas_outcome_full_post_source >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ baseQ baseR` (irule_at Any) >> simp[]
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ baseQ baseR` (irule_at Any) >> simp[]
 QED
 
 Resume mapping_subscript_children_prefix[base_exit]:
@@ -173,7 +173,7 @@ Resume mapping_subscript_children_prefix[continuation]:
     (irule body_const_cells_agree_expr >>
      goal_assum (drule_at (Pat `eval_expr _ _ _ = _`)) >>
      drule expr_map_pre_checked_type >> simp[]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (expr_type e2) e2 mid /\
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (expr_type e2) e2 mid /\
    expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (expr_type e2) e2 mid` by
     (irule mapping_key_sims >>
      `body_expr_full_ok cx e2 /\ body_expr_prefix_ok cx e2` by
@@ -213,13 +213,13 @@ Resume mapping_subscript_children_prefix[key_bind]:
        (mp_tac o REWRITE_RULE [expr_sim_prefix_def]) >>
      disch_then (qspecl_then [`st0`,`sm`,`sn`,`shadow_sm`,`shadow_sn`,
                              `key`,`t`,`G1`,`tn1`] mp_tac) >> asm_rewrite_tac[]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e2 mid`
+  qpat_x_assum `expr_sim_full F _ _ _ _ e2 mid`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sm`,`sn`,`shadow_sm`,`shadow_sn`,
                           `key`,`t`,`G1`,`tn1`] mp_tac) >>
   (impl_tac >- (asm_rewrite_tac[] >> simp[])) >>
   simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ (bind _ _) _ keyQ keyR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full F _ _ _ _ (bind _ _) _ keyQ keyR` >>
   irule gas_prefix_full_bind_no_outcome >>
   simp[storage_trace_frame_bind_all,storage_trace_frame_select,storage_trace_frame_read_result,
        cj 5 evaluate_storage_trace_frame,requests_outcomes_frame_bind_all,
@@ -234,7 +234,7 @@ Resume mapping_subscript_children_prefix[key_bind]:
   >- (simp[Abbr `keyR`] >> rpt gen_tac >> Cases_on `res` >>
       simp[exprSimDefsTheory.expr_exit_def]) >>
   irule gas_outcome_full_post_source >>
-  qpat_assum `gas_outcome_full _ _ _ _ (bind _ _) _ keyQ keyR` (irule_at Any) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ (bind _ _) _ keyQ keyR` (irule_at Any) >>
   simp[]
 QED
 

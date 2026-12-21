@@ -95,7 +95,7 @@ Theorem focus_fmp_cut_jump_segment:
   (C.ctx_entry = SOME fn.fn_name ==>
     !l ending. FLOOKUP fn.fn_bb_eom l = SOME ending ==> ending <= eom) /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn bi sb /\ active_inst fn bi sb /\
+  frame_reachable F vs C stk PG G tn fn bi sb /\ active_inst fn bi sb /\
   ~sb.vs_halted /\ MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
   ptr_use_static_ok P (fn_pv P fn) bi /\ FDOM G SUBSET fn_pv P fn /\
   taint_ok fn tn bi sb /\

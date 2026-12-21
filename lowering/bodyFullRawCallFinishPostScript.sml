@@ -169,7 +169,7 @@ Theorem raw_call_tuple_length_cut[local]:
   ?u G1 tn1.
     run_inst_seq (emitted_insts sa s4) s = OK u /\
     stmt_state_rel H ctx func cenv cx es u /\ wb_frame cenv es0 es sf s0 u /\
-    (!D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa s4) s G1 tn1) /\
+    (!D. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa s4) s G1 tn1) /\
     ptr_covers G1 tn1 x u (32 + ((n+31) DIV 32)*32) /\
     (!mem. mem_agree_outside tn1.t_mem u.vs_memory mem ==>
       val_in_memory (BaseTV (BytesT (Dynamic n)))
@@ -397,7 +397,7 @@ Theorem raw_call_tuple_alloc_transport[local]:
          op_taint (step_taint (mk_inst sa.cs_next_id ALLOCA [Lit (n2w k)] [p]) s u tn) op = op_taint tn op) /\
     (!mem. mem_agree_outside (step_taint (mk_inst sa.cs_next_id ALLOCA [Lit (n2w k)] [p]) s u tn).t_mem
       u.vs_memory mem ==> val_in_memory tv v a mem) /\
-    (!D j. inst_seq_ptr D lo ctx func PG G tn [(mk_inst sa.cs_next_id ALLOCA [Lit (n2w k)] [p])] (s with
+    (!D j. inst_seq_ptr F D lo ctx func PG G tn [(mk_inst sa.cs_next_id ALLOCA [Lit (n2w k)] [p])] (s with
       vs_inst_idx := j) (step_prov PG G (mk_inst sa.cs_next_id ALLOCA [Lit (n2w k)] [p]) u) (step_taint
       (mk_inst sa.cs_next_id ALLOCA [Lit (n2w k)] [p]) s u tn))
 Proof
@@ -553,7 +553,7 @@ Theorem raw_call_positive_tuple_ghosts[local]:
     ghost_kept_at lo cenv es0 sf G0 tn0 s0 Gf tnf /\
     (!D. ghost_inv_at D lo dep cenv cx es G tn s ==>
       ghost_inv_at D lo dep cenv cx es Gf tnf t) /\
-    (!D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf) /\
+    (!D. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf) /\
     ctor_immutable_kept lo [] cenv cx s tn t tnf /\
     ?p b. result = Var p /\ lookup_var p t = SOME (n2w b) /\
       b < dimword (:256) /\
@@ -786,15 +786,15 @@ Proof
           (impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
        (simp_tac bool_ss [LET_THM] >> first_assum ACCEPT_TAC)))) >>
      simp[]) >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa s5) s G2 tn2` by
+  `!D. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa s5) s G2 tn2` by
     (gen_tac >> qpat_assum `emitted_insts sa s5 = _` SUBST1_TAC >>
      irule instSeqComposePtrTheory.inst_seq_ptr_append_ok >>
      conj_tac >- first_assum ACCEPT_TAC >>
      qexistsl_tac [`G1`,`u`,`tn1`] >>
      conj_tac >- first_assum ACCEPT_TAC >>
-     conj_tac >- (qpat_assum `!D. inst_seq_ptr D _ _ _ _ _ _ (emitted_insts sa s4) _ _ _` irule) >>
+     conj_tac >- (qpat_assum `!D. inst_seq_ptr F D _ _ _ _ _ _ (emitted_insts sa s4) _ _ _` irule) >>
      qpat_assum `emitted_insts s4 s5 = [i]` SUBST1_TAC >>
-     qpat_assum `!D j. inst_seq_ptr D _ _ _ _ _ _ [i] _ _ _` irule) >>
+     qpat_assum `!D j. inst_seq_ptr F D _ _ _ _ _ _ [i] _ _ _` irule) >>
   `ctor_immutable_kept lo [] cenv cx u tn1 u2 tn2` by
     (irule logStoreDataOriginPtrTheory.ctor_immutable_kept_bytewise >>
      `u2.vs_memory = u.vs_memory` by
@@ -825,8 +825,8 @@ Proof
       conj_tac >- first_assum ACCEPT_TAC >>
       qexistsl_tac [`G2`,`u2`,`tn2`] >>
       conj_tac >- first_assum ACCEPT_TAC >>
-      conj_tac >- (qpat_assum `!D. inst_seq_ptr D _ _ _ _ _ _ (emitted_insts sa s5) _ _ _` irule) >>
-      qpat_assum `!D. inst_seq_ptr D _ _ _ _ _ _ (emitted_insts s5 sb) _ _ _` mp_tac >>
+      conj_tac >- (qpat_assum `!D. inst_seq_ptr F D _ _ _ _ _ _ (emitted_insts sa s5) _ _ _` irule) >>
+      qpat_assum `!D. inst_seq_ptr F D _ _ _ _ _ _ (emitted_insts s5 sb) _ _ _` mp_tac >>
       simp_tac bool_ss [Abbr `k`]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`p`,`b`] >> rpt conj_tac
@@ -926,7 +926,7 @@ Theorem raw_call_positive_tuple_finish_joint[local]:
     ctor_immutable_kept lo [] cenv cx s tn u tnf /\
     (!D. ghost_inv_at D lo dep cenv cx es G tn s ==>
       ghost_inv_at D lo dep cenv cx es Gf tnf u) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK u,Gf,tnf)) /\
     ptr_vv_ok cx (post_value_type cenv e) (Value v) vv es Gf tnf u /\
     ptr_buf_ok cenv e result Gf u /\
@@ -992,7 +992,7 @@ Proof
          qpat_assum `EVERY (\i. i.inst_opcode <> DALLOCA) code` mp_tac >>
          qpat_assum `code = _ ++ _` (pure_once_rewrite_tac o single) >>
          simp_tac (srw_ss()) [EVERY_APPEND]) >>
-      qpat_assum `!D. inst_seq_ptr D _ _ _ _ _ _ _ _ _ _`
+      qpat_assum `!D. inst_seq_ptr F D _ _ _ _ _ _ _ _ _ _`
         (qspec_then `D` assume_tac) >>
       drule_all fragGasSeqPtrTheory.run_inst_seq_gas_origin_ptr_path >>
       simp[])
@@ -1048,7 +1048,7 @@ Theorem raw_call_zero_finish_post[local]:
     ctor_immutable_kept lo [] cenv cx s tn u tnf /\
     (!D. ghost_inv_at D lo dep cenv cx es G tn s ==>
       ghost_inv_at D lo dep cenv cx es Gf tnf u) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK u,Gf,tnf)) /\
     ptr_vv_ok cx (post_value_type cenv e) (Value (if rev then NoneV else BoolV success)) (StackValue ann
       result) es Gf tnf u /\
@@ -1122,7 +1122,7 @@ Theorem raw_call_positive_bytes_good_entry[local]:
            emit_void MSTORE [Var x;capped]; return (Var x) od) sd = (result,sb) /\
        fn_has_code sd sb func /\ sc.cs_next_var <= sd.cs_next_var /\
        sc.cs_next_id <= sd.cs_next_id /\ sd.cs_current_insts = [] /\
-       !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+       !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
          (s,G,tn) [] (OK (jump_to sd.cs_current_bb s),G,tn)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -1200,7 +1200,7 @@ Theorem raw_call_positive_bytes_finish_path[local]:
     ghost_kept_at lo cenv es0 sf G0 tn0 s0 Gf tnf /\
     (!D. ghost_inv_at D lo dep cenv cx es G tn s ==>
       ghost_inv_at D lo dep cenv cx es Gf tnf u) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK u,Gf,tnf)) /\
     ptr_covers Gf tnf x u (32 + ((n+31) DIV 32)*32) /\
     u.vs_memory = (mstore (w2n w) (n2w (LENGTH (TAKE n s.vs_returndata))) s).vs_memory /\
@@ -1216,7 +1216,7 @@ Proof
   drule_all raw_call_positive_bytes_good_entry >>
   disch_then (qspecl_then [`PG`,`G`] (qx_choose_then `sd` strip_assume_tac)) >>
   qabbrev_tac `j = jump_to sd.cs_current_bb s` >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK j,G,tn)` by simp[Abbr `j`] >>
   `j.vs_allocas = s.vs_allocas /\ j.vs_alloca_next = s.vs_alloca_next /\
     ~j.vs_halted /\ j.vs_current_bb = sd.cs_current_bb /\ j.vs_inst_idx = LENGTH sd.cs_current_insts /\
@@ -1368,11 +1368,11 @@ Resume raw_call_positive_bytes_finish_path[counted]:
        ghost_inv_at D lo dep cenv cx es Gf tf t` by
     (gen_tac >> strip_tac >> first_assum irule >>
      simp[Abbr `j`, bodyFullSharedTheory.ghost_inv_at_jump]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tf)` by
     (rpt gen_tac >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] _` (qspecl_then [`D`,`explicit`] mp_tac) >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (j,G,tn) [] _` (qspecl_then [`D`,`explicit`] mp_tac) >>
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] _` (qspecl_then [`D`,`explicit`] mp_tac) >>
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (j,G,tn) [] _` (qspecl_then [`D`,`explicit`] mp_tac) >>
      POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[fragGasOriginPtrTheory.gas_origin_ptr_path_append, APPEND_NIL]) >>
   qexistsl_tac [`t with vs_inst_idx := LENGTH sb.cs_current_insts`,`Gf`,`tf`] >>
   simp_tac bool_ss [venomStateTheory.venom_state_accfupds, LET_THM, combinTheory.K_THM,
@@ -1434,7 +1434,7 @@ Theorem raw_call_positive_bytes_finish_post[local]:
     ctor_immutable_kept lo [] cenv cx s tn u tnf /\
     (!D. ghost_inv_at D lo dep cenv cx es G tn s ==>
       ghost_inv_at D lo dep cenv cx es Gf tnf u) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK u,Gf,tnf)) /\
     ptr_vv_ok cx (post_value_type cenv e) (Value v) vv es Gf tnf u /\
     ptr_buf_ok cenv e result Gf u /\
@@ -1582,7 +1582,7 @@ Theorem raw_call_finish_continuation_full:
         (Dynamic n))]) =
         SOME (TupleTV [BaseTV BoolT;BaseTV (BytesT (Dynamic n))]))) ==>
   ?r Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (r,Gf,tnf)) /\
     (if rev /\ ~success then
        ?u. r = Abort Revert_abort u /\ u.vs_returndata = (s.vs_returndata) /\

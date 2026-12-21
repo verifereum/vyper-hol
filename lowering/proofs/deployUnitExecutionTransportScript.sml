@@ -57,9 +57,9 @@ Theorem gas_origin_ptr_stop_raw_fmp[local]:
   decode_stop G tn fn s /\ allocas_from lo s /\
   gas_path ctx fn s 0 (Abort Revert_abort post) /\
   run_from fuel ctx fn s = Abort Revert_abort post /\
-  ghost_run fuel ctx fn PG G tn s = (G',tn') ==>
+  ghost_run F fuel ctx fn PG G tn s = (G',tn') ==>
   ?r'. raw_fmp_result_rel p i e (Abort Revert_abort post) r' /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>,G,tn)
       [] (r',G',tn')
 Proof
@@ -88,10 +88,10 @@ Proof
      Cases_on `exec_block fuel ctx bb
        (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>)` >> gvs[] >>
      qexists_tac `e'` >> simp[]) >>
-  `ghost_run fuel ctx fn PG G tn t = (G',tn')` by
+  `ghost_run F fuel ctx fn PG G tn t = (G',tn')` by
     (simp[ghost_run_def] >>
-     qsuff_tac `ghost_block fuel ctx fn PG G tn bb t = ghost_block fuel ctx fn PG G tn bb s`
-     >- (qpat_x_assum `ghost_run fuel ctx fn PG G tn s = _` mp_tac >>
+     qsuff_tac `ghost_block F fuel ctx fn PG G tn bb t = ghost_block F fuel ctx fn PG G tn bb s`
+     >- (qpat_x_assum `ghost_run F fuel ctx fn PG G tn s = _` mp_tac >>
          simp[ghost_run_def]) >>
      simp[Abbr`t`] >> pure_rewrite_tac[venom_state_fupdcanon] >>
      irule (cj 2 (SRULE [LET_THM] ghost_defs_fmp_update_under_execution)) >>
@@ -133,9 +133,9 @@ Theorem gas_origin_ptr_path_raw_fmp[local]:
     inst.inst_opcode <> DALLOCA) (fn_insts fn)) ctx.ctx_functions /\
   EVERY (\inst. raw_opcode_ok inst.inst_opcode /\ inst.inst_opcode <> DALLOCA)
     (fn_insts fn) /\
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (r,G',tn') ==>
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (r,G',tn') ==>
   ?r'. raw_fmp_result_rel p i e r r' /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>,G,tn)
       marks (r',G',tn')
 Proof
@@ -179,9 +179,9 @@ Theorem gas_origin_ptr_focus_raw_fmp[local]:
   EVERY (\fn. EVERY (\inst. raw_opcode_ok inst.inst_opcode /\
     inst.inst_opcode <> DALLOCA) (fn_insts fn)) ctx.ctx_functions /\
   MEM fn ctx.ctx_functions /\
-  gas_origin_ptr_focus (D,lo,explicit,ctx,fn,PG) (s,G,tn)
+  gas_origin_ptr_focus F (D,lo,explicit,ctx,fn,PG) (s,G,tn)
     marks (leaf,leaf_pg,leaf_g,leaf_tn,endpoint) ==>
-  ?finish'. gas_origin_ptr_focus (D,lo,explicit,ctx,fn,PG)
+  ?finish'. gas_origin_ptr_focus F (D,lo,explicit,ctx,fn,PG)
     (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>,G,tn)
     marks (leaf,leaf_pg,leaf_g,leaf_tn,finish')
 Proof
@@ -206,8 +206,8 @@ Theorem ptr_safe_blocks_raw_fmp[local]:
   EVERY (\fn. EVERY (\inst. raw_opcode_ok inst.inst_opcode /\
     inst.inst_opcode <> DALLOCA) (fn_insts fn)) ctx.ctx_functions /\
   EVERY (\inst. raw_opcode_ok inst.inst_opcode /\ inst.inst_opcode <> DALLOCA)
-    (fn_insts fn) /\ ptr_safe_blocks D lo fuel ctx fn PG G tn s ==>
-  ptr_safe_blocks D lo fuel ctx fn PG G tn
+    (fn_insts fn) /\ ptr_safe_blocks F D lo fuel ctx fn PG G tn s ==>
+  ptr_safe_blocks F D lo fuel ctx fn PG G tn
     (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>)
 Proof
   strip_tac >> pure_rewrite_tac[venom_state_fupdcanon] >>
@@ -262,7 +262,7 @@ Proof
   (conj_tac >- metis_tac[deploy_venom_result_rel_raw_fmp_transport]) >>
   gen_tac >>
   qpat_x_assum `!H. valid_horizon _ _ _ _ ==> _` drule >> strip_tac >>
-  qpat_x_assum `!fuel. ptr_safe_blocks _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `!fuel. ptr_safe_blocks F _ _ _ _ _ _ _ _ _`
     (qspec_then `fuel` assume_tac) >>
   drule_all ptr_safe_blocks_raw_fmp >>
   disch_then (assume_tac o SRULE []) >> metis_tac[]

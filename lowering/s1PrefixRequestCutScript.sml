@@ -76,7 +76,7 @@ Resume request_site_raw_safe_rq_upto[proof]:
   >- (qexists_tac `P` >> simp[]) >>
   rpt gen_tac >> strip_tac >>
   `active_inst fn inst s` by
-    (qpat_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      pure_once_rewrite_tac[frame_reachable_cases] >> metis_tac[]) >>
   drule lower_budget_frame_history >>
   disch_then (qspecl_then [`D`, `0`, `explicit`] mp_tac) >> simp[] >> strip_tac >>

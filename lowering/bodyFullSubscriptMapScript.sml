@@ -110,7 +110,7 @@ fun mapping_base_tac base_admissible shadow_type index_cont =
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
                           `bvv`, `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> (gvs[]))) >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ baseQ baseR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ baseQ baseR` >>
   `eval_expr cx (Subscript ann e1 e2) =
    bind (eval_expr cx e1) (\res. bind (bind (eval_expr cx e2) (read_result cx))
      (\kv. select_result cx (expr_type e1) res (ValueSubscript kv)))` by
@@ -137,7 +137,7 @@ fun mapping_base_tac base_admissible shadow_type index_cont =
   qexists_tac `\H res ee G tn t. baseQ H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []` >>
   conj_tac >~ [`storage_trace_domain _ _ _`] >- index_cont >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac >- simp[Abbr `baseR`] >>
   simp[Abbr `baseQ`, Abbr `baseR`] >>
   gen_tac >> Cases >> simp[exprSimDefsTheory.expr_exit_def];
@@ -175,15 +175,15 @@ fun mapping_index_sim_tac parent_res_ok =
   `bodyFullPredsMods$body_expr_full_ok_mods mods exps cx e2` by
     (qpat_assum `!s res t. _ ==> bodyFullPredsMods$body_expr_full_ok_mods _ _ _ _`
        drule >> simp[]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e2) e2 mid` by
-    (`bodyFullPostsMods$expr_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    (`bodyFullPostsMods$expr_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
         cenv cx (expr_type e2) e2 mid` by
        (irule (cj 1 body_expr_full_ok_mods_simulations) >>
         metis_tac[]) >>
-     `bodyFullPostsMods$expr_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+     `bodyFullPostsMods$expr_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
         cenv cx (expr_type e2) e2 mid <=>
-      expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+      expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
         cenv cx (expr_type e2) e2 mid` by
        (irule bodySimFullMainWidenedFactsTheory.expr_sim_full_mods_wide >> metis_tac[]) >>
      metis_tac[]) >>
@@ -277,17 +277,17 @@ val mapping_run_index_tac =
     (`!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
        metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi_mods] >>
      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
-       gas_origin_ptr_path _ (s0,G0,tn0) marks (OK s,G1,tn1)`
+       gas_origin_ptr_path F _ (s0,G0,tn0) marks (OK s,G1,tn1)`
        (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then assume_tac)) >>
-     qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) marks (OK s,G1,tn1)`
+     qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) marks (OK s,G1,tn1)`
        (mp_then (Pos hd) mp_tac bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) >>
      asm_rewrite_tac[]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e2 _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ e2 _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sm`, `sn`, `shadow_sm`, `shadow_sn`,
                           `key`, `s`, `G1`, `tn1`] mp_tac) >>
   (impl_tac >- (gvs[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ indexQ indexR`;
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ indexQ indexR`;
 
 val mapping_shadow_index_cut_tac =
   `fn_has_code shadow_sm shadow_sn shadow_func` by mapping_shadow_runtime_code_tac >>
@@ -313,7 +313,7 @@ fun mapping_index_bind_tac selection_cont =
   qexists_tac `\H res ee G tn t. indexQ H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []` >>
   conj_tac >- selection_cont >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ indexQ indexR` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ indexQ indexR` (irule_at Any) >>
   conj_tac >- simp[Abbr `indexR`, Abbr `baseR`] >>
   simp[Abbr `indexQ`, Abbr `indexR`, Abbr `baseR`] >>
   gen_tac >> Cases >> simp[exprSimDefsTheory.expr_exit_def] >>
@@ -431,7 +431,7 @@ val mapping_suffix_tac =
     ctor_immutable_kept lo [] cenv cx it tni u tnu /\
     (ghost_sites_placed ctx Gi it ==> ghost_sites_placed ctx Gu u) /\
     (!H. valid_horizon cx st0 H fin.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (it,Gi,tni) [] (OK u,Gu,tnu) /\
       stmt_state_rel H ctx func cenv cx fin u /\ ghost_inv_at (DF H) lo d cenv cx fin Gu tnu u)` by
     (qspecl_then [`key`, `storage_trace_horizon fin.storage_trace`]
@@ -603,7 +603,7 @@ val mapping_literal_run_tac =
     ctor_immutable_kept lo [] cenv cx s tn1 u tnu /\
     (ghost_sites_placed ctx G1 s ==> ghost_sites_placed ctx Gu u) /\
     (!H. valid_horizon cx st0 H mid.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (s,G1,tn1) [] (OK u,Gu,tnu) /\
       stmt_state_rel H ctx func cenv cx mid u /\ ghost_inv_at (DF H) lo d cenv cx mid Gu tnu u)` by
     (qspecl_then [`storage_trace_horizon mid.storage_trace`] ho_match_mp_tac
@@ -647,7 +647,7 @@ fun mapping_map_package_tac endpoint select_tac wf_tac =
   simp[NoAsms] >>
   conj_tac >- select_tac >>
   qx_gen_tac `H` >> strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ [] (OK u,Gu,tnu) /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ [] (OK u,Gu,tnu) /\ _`
     (qspec_then `H` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   wf_tac >>
@@ -789,7 +789,7 @@ fun mapping_leaf_post_tac endpoint wf_tac =
     (qpat_assum (`valid_horizon cx st0 H (` @ endpoint @ `.storage_trace ++ _)`)
        (mp_then Any ACCEPT_TAC gasOutcomeFullTheory.valid_horizon_append)) >>
   qpat_assum (`!H. valid_horizon _ _ H ` @ endpoint @
-    `.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`)
+    `.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`)
     (qspec_then `H` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   wf_tac >>
@@ -843,7 +843,7 @@ Theorem subscript_map_full:
     place_type cenv e1 = MapPT kt vt /\
     expr_map_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty e1 es ==>
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Subscript ann e1 e2) es
 Proof
   rpt gen_tac >> strip_tac >>

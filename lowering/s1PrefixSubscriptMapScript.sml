@@ -105,7 +105,7 @@ val mapping_literal_base_prefix_tac =
      once_rewrite_tac[vyperStateTheory.bind_def] >> simp[]) >>
   drule exprSimSubscriptArraySourceTheory.eval_expr_subscript_bind >>
   disch_then (fn th => rewrite_tac[th]) >> asm_rewrite_tac[] >>
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ baseQ baseR`;
+  qmatch_assum_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ baseQ baseR`;
 
 val mapping_literal_select_prefix_tac =
   irule s1PrefixComposeTheory.gas_prefix_full_bind >>
@@ -129,7 +129,7 @@ val mapping_literal_select_prefix_tac =
   conj_tac
   >- (simp[Abbr `baseR`] >> rpt gen_tac >> Cases_on `res` >> simp[expr_exit_def]) >>
   irule gasOutcomeFullComposeTheory.gas_outcome_full_post_source >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ baseQ baseR` (irule_at Any) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ baseQ baseR` (irule_at Any) >>
   simp[Abbr `baseQ`] >> metis_tac[];
 
 Theorem subscript_map_map_prefix:

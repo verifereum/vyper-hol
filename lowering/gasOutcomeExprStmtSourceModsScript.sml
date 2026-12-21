@@ -5,7 +5,7 @@ Ancestors
   gasOutcomeExprStmtMods gasOutcomeFullBindMods
 
 Theorem gas_outcome_full_mods_expr_stmt_post_source:
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (eval_expr cx e) (es,s,G,tn) Q R /\
   (!gs tv ee. eval_expr cx e (es with gas_obs := gs) = (INL tv,ee) ==>
               ~is_HashMapRef tv) /\
@@ -14,7 +14,7 @@ Theorem gas_outcome_full_mods_expr_stmt_post_source:
     Q H res ee G' tn' t /\ ~t.vs_halted ==>
     ?tv. res = INL tv /\ Q' H (INL ()) ee G' tn' t) /\
   (!H res ee gt r. R H res ee gt r ==> ?exc. res = INR exc /\ R' H (INR exc) ee gt r) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (eval_stmt cx (Expr e)) (es,s,G,tn) Q' R'
 Proof
   strip_tac >> irule gas_outcome_full_mods_expr_stmt >>

@@ -181,7 +181,7 @@ Proof
     (fn th => asm_x "head_entry" (mp_tac o MATCH_MP th)) >>
   disch_then (qx_choose_then `rh` (qx_choose_then `Gh` (qx_choose_then `tnh`
     (map_every assume_tac o CONJUNCTS)))) >>
-  `!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+  `!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
     (s,G,tn) [] (rh,Gh,tnh)` by
     (rpt strip_tac >> irule gas_origin_ptr_path_trans >>
      qexistsl_tac [`Gu`, `u`, `tnu`] >> simp[]) >>
@@ -212,7 +212,7 @@ QED
 Resume abi_decode_member_marked_bind[head_success]:
   qpat_x_assum `rh = OK h` SUBST_ALL_TAC >>
   qpat_x_assum `!t Gt tnt.
-    ((!H. V H ==> gas_origin_ptr_path _ (u,Gu,tnu) [] (OK t,Gt,tnt)) /\ _) ==> _`
+    ((!H. V H ==> gas_origin_ptr_path F _ (u,Gu,tnu) [] (OK t,Gt,tnt)) /\ _) ==> _`
     (qspecl_then [`h`, `Gh`, `tnh`] mp_tac) >>
   (impl_tac >- (asm_rewrite_tac[] >> simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (CONJUNCTS_THEN2 (mk_asm "tail_entry") (mk_asm "head_frame")) >>

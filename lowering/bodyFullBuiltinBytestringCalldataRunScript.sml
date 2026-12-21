@@ -42,7 +42,7 @@ Theorem bytestring_calldata_full_run_resources:
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?p w t HG tm.
     out = Var p /\ not_fresh_at sb p /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,HG,tm)) /\
     t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~t.vs_halted /\
@@ -185,11 +185,11 @@ Proof
      qspecl_then [`func`,`cenv`,`es.scopes`,`s`,`sa`,`es.scopes`,`u`,
        `name`,`b`,`len`] match_mp_tac local_region_frame >>
      simp[] >> metis_tac[]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK t,G2,tm)` by
     (gen_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _` (qspec_then `D` mp_tac) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (u,G1,tn1) _ _` (qspec_then `D` mp_tac) >>
+     qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _` (qspec_then `D` mp_tac) >>
+     qpat_assum `!D. gas_origin_ptr_path F _ (u,G1,tn1) _ _` (qspec_then `D` mp_tac) >>
      rpt (pop_assum kall_tac) >> metis_tac[gas_origin_ptr_path_append,APPEND_NIL]) >>
   `!aid e. FLOOKUP s.vs_allocas aid = SOME e ==>
       FLOOKUP t.vs_allocas aid = SOME e` by metis_tac[] >>
@@ -283,7 +283,7 @@ Theorem bytestring_calldata_full_run_frame:
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?p w t HG tm.
     out = Var p /\ not_fresh_at sb p /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,HG,tm)) /\
     t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~t.vs_halted /\
@@ -339,7 +339,7 @@ Theorem bytestring_calldata_full_run:
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?p w t HG tm.
     out = Var p /\ not_fresh_at sb p /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,HG,tm)) /\
     t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~t.vs_halted /\

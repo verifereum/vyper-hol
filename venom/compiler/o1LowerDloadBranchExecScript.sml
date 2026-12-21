@@ -8,13 +8,13 @@ Ancestors
 
 Theorem ld_joint_branch_operands_clean[local]:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
   MEM inst.inst_opcode [JMP; JNZ; DJMP] ==>
   !op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t
 Proof
   strip_tac >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (qpat_x_assum `MEM inst.inst_opcode _` (strip_assume_tac o REWRITE_RULE [MEM]) >>
      irule ld_joint_nonwindow_before_decode >>
@@ -28,7 +28,7 @@ QED
 Theorem ld_joint_branch_step:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\
-  ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\ opaque_use_ok fn /\ active_inst fn inst s /\
   MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
   step_inst fuel C inst s = OK s1 ==>
   ?t1. step_inst fuel' C' inst t = OK t1 /\

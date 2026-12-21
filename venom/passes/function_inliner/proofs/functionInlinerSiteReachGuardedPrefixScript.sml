@@ -66,7 +66,7 @@ Proof
   `EVERY wf_function C.ctx_functions` by metis_tac[functionInlinerSiteShapeTheory.inliner_shape_context_functions, inliner_guarded_shape_ptr] >>
   `ctx_has_dalloca C ==> ctx_has_dalloca C'` by
     (strip_tac >> drule_all inline_at_site_has_dalloca >> simp[]) >>
-  `!Q vs0 ctx stk PG G tn fn i st. frame_reachable_while Q vs0 ctx stk PG G tn fn i st ==>
+  `!Q vs0 ctx stk PG G tn fn i st. frame_reachable_while F Q vs0 ctx stk PG G tn fn i st ==>
       vs0 = vs /\ ctx = C' /\
       Q = (\G tn fn inst s. inliner_allocation_fits vs C' inst s /\
                             inliner_headroom_at C' s /\ ~cut_safe_decode_stop G tn fn s) /\

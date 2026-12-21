@@ -13,9 +13,9 @@ Theorem compile_assert_frag_full_mods:
   !DF lo d ctx shadow_ctx PG func shadow_func cx lctx RetQ cenv ty e ak es.
     (ak = AssertBare \/ ak = AssertUnreachable) /\
     expr_type e = BaseT BoolT /\
-    expr_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (BaseT BoolT) e es ==>
-    stmt_frag_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    stmt_frag_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assert e ak]) (stmt_env cenv lctx ty (Assert e ak))
       (stmt_env (gas_shadow_env T cenv) lctx ty (gas_shadow_stmt (Assert e ak)))
@@ -54,16 +54,16 @@ Proof
     metis_tac[assert_expr_admissible] >>
   `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==>
      not_fresh_at sa x` by metis_tac[ret_pc_ok_def] >>
-  qpat_x_assum `expr_sim_full_mods _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full_mods F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_sim_full_mods_def] >>
   disch_then (qspecl_then [`st0`,`sa`,`s1`,`shadow_sa`,`sc`,`op`,`s0`,
     `G0`,`tn0`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   strip_tac >>
   drule_all_then strip_assume_tac gas_outcome_full_mods_return_buf_allocas >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ (\H res ee G tn t. ?v. _) _`
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ (\H res ee G tn t. ?v. _) _`
     kall_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ condQ condR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ condQ condR` >>
   `eval_stmt cx (Assert e ak) =
      bind (bind (eval_expr cx e) (read_result cx))
        (\v. if v = BoolV T then return ()
@@ -89,7 +89,7 @@ Proof
   conj_tac
   >~ [`storage_trace_domain _ _ _`] >- suspend "selected" >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac >- simp[] >>
   simp[Abbr `condR`] >> rpt strip_tac >>
   Cases_on `res` >- fs[expr_exit_def] >>
@@ -132,11 +132,11 @@ Resume compile_assert_frag_full_mods[selected]:
   `mid with gas_obs := [] = mid` by simp[evaluation_state_component_equality] >>
   Cases_on `b`
   >- (fs[] >>
-      qmatch_goalsub_rename_tac `gas_outcome_full_mods _ _ _ _ (return ()) _ _ _` >>
+      qmatch_goalsub_rename_tac `gas_outcome_full_mods F _ _ _ _ (return ()) _ _ _` >>
       irule gas_outcome_full_mods_pure >> simp[] >>
       qexistsl_tac [`G1`,`mid`,`INL ()`,`jump_to sb.cs_current_bb t`,`tn1`] >>
       simp[return_def] >> qx_gen_tac `H` >> disch_tac >>
-      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
         (qspec_then `H` mp_tac) >>
       (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >> gvs[] >>
       rpt conj_tac >> asm_rewrite_tac [] >>

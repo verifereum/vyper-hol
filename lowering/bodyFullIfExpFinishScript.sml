@@ -20,9 +20,9 @@ Theorem ifexp_assign_seq_origin_ptr[local]:
   sb.cs_current_insts = sa.cs_current_insts ++ code /\
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-  inst_seq_ptr D lo ctx func PG G tn code s G' tn' /\
+  inst_seq_ptr F D lo ctx func PG G tn code s G' tn' /\
   run_inst_seq code s = OK q ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (q with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')
 Proof
   strip_tac >>
@@ -45,7 +45,7 @@ Proof
           source_memory_write_ranges_def, source_memory_read_ranges_def]) >>
   `FILTER (\i. i.inst_opcode = GAS) code = []` by
     (simp[FILTER_EQ_NIL] >> fs[EVERY_MEM]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn)
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn)
     (MAP (\i. (func.fn_name,i.inst_id) IN explicit)
       (FILTER (\i. i.inst_opcode = GAS) code))
     (OK (q with vs_inst_idx := s.vs_inst_idx + LENGTH code),G',tn')` by
@@ -56,7 +56,7 @@ Proof
   `LENGTH sb.cs_current_insts = s.vs_inst_idx + LENGTH code` by simp[] >>
   pop_assum SUBST1_TAC >>
   qpat_x_assum `FILTER _ code = []` (fn th =>
-    qpat_assum `gas_origin_ptr_path _ _ _ _`
+    qpat_assum `gas_origin_ptr_path F _ _ _ _`
       (ACCEPT_TAC o PURE_REWRITE_RULE[th, MAP]))
 QED
 
@@ -74,7 +74,7 @@ Theorem ifexp_assign_seq_ghost_frame[local]:
     ghost_inv_at D lo d cenv cx ee G tn s /\
     ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
     sa.cs_next_var <= protect.cs_next_var ==>
-    ?G' tn'. (!k. inst_seq_ptr D lo ctx func PG G tn code
+    ?G' tn'. (!k. inst_seq_ptr F D lo ctx func PG G tn code
         (s with vs_inst_idx := k) G' tn') /\
       ghost_inv_at D lo d cenv cx ee G' tn' q /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn' /\
@@ -121,7 +121,7 @@ Proof
         exec_pure1_def, instIdxIndepTheory.eval_op_inst_idx] >>
       `update_var out w (s with vs_inst_idx := k) = u with vs_inst_idx := k` by
         simp[Abbr `u`, update_var_def] >>
-      qpat_assum `!k. inst_seq_ptr D lo ctx func PG Gu tu code _ G' tn'`
+      qpat_assum `!k. inst_seq_ptr F D lo ctx func PG Gu tu code _ G' tn'`
         (qspec_then `SUC k` mp_tac) >>
       simp[Abbr `Gu`, Abbr `tu`, ghostPcTransportPtrTheory.step_prov_inst_idx,
         ghostPcTransportPtrTheory.step_taint_inst_idx] >>
@@ -151,7 +151,7 @@ Theorem ifexp_merge_span_origin_ptr[local]:
   ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
   (!H. ok H ==> ghost_inv_at (DF H) lo d cenv cx ee G tn s) ==>
   ?G' tn'. !H. ok H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (q with vs_inst_idx := LENGTH sn.cs_current_insts),G',tn') /\
     ghost_inv_at (DF H) lo d cenv cx ee G' tn'
       (q with vs_inst_idx := LENGTH sn.cs_current_insts) /\
@@ -174,23 +174,23 @@ Proof
   drule_all (Q.INST [`D` |-> `DF H`] ifexp_assign_seq_ghost_frame) >>
   disch_then (qspecl_then [`func`,`PG`]
     (qx_choose_then `GH` (qx_choose_then `tnH` strip_assume_tac))) >>
-  `inst_seq_ptr (DF H0) lo ctx func PG G tn code s G' tn'` by
-    (qpat_assum `!k. inst_seq_ptr (DF H0) lo ctx func PG G tn code _ G' tn'`
+  `inst_seq_ptr F (DF H0) lo ctx func PG G tn code s G' tn'` by
+    (qpat_assum `!k. inst_seq_ptr F (DF H0) lo ctx func PG G tn code _ G' tn'`
        (qspec_then `s.vs_inst_idx` (ACCEPT_TAC o SIMP_RULE (srw_ss()) []))) >>
-  `inst_seq_ptr (DF H) lo ctx func PG G tn code s GH tnH` by
-    (qpat_assum `!k. inst_seq_ptr (DF H) lo ctx func PG G tn code _ GH tnH`
+  `inst_seq_ptr F (DF H) lo ctx func PG G tn code s GH tnH` by
+    (qpat_assum `!k. inst_seq_ptr F (DF H) lo ctx func PG G tn code _ GH tnH`
        (qspec_then `s.vs_inst_idx` (ACCEPT_TAC o SIMP_RULE (srw_ss()) []))) >>
   `GH = G' /\ tnH = tn'` by
     metis_tac[inst_seq_ptr_ghost_unique] >>
   `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' q` by
     (strip_tac >>
      irule inst_seq_ptr_ghost_sites_placed >>
-     qexistsl_tac [`DF H`,`G`,`PG`,`code`,`func`,`lo`,`s`,`tn`,`tn'`] >>
+     qexistsl_tac [`DF H`,`G`,`PG`,`code`,`func`,`lo`,`F`,`s`,`tn`,`tn'`] >>
      simp[] >> fs[EVERY_MEM] >> rpt conj_tac
      >~ [`alloca_inv s \/ _`] >- (disj2_tac >> rpt strip_tac >> res_tac >> gvs[mk_inst_def]) >>
      rpt strip_tac >> res_tac >> gvs[mk_inst_def, is_terminator_def]) >>
   gvs[ghostPcTransportPtrTheory.ghost_inv_at_inst_idx] >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (q with vs_inst_idx := LENGTH sn.cs_current_insts),G',tn')`
     suffices_by simp[] >>
   irule (Q.INST [`sa` |-> `sm`, `sb` |-> `sn`, `code` |-> `code`]
@@ -216,7 +216,7 @@ Theorem ifexp_merge_jump_origin_ptr[local]:
   ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
   (!H. ok H ==> ghost_inv_at (DF H) lo d cenv cx ee G tn s) ==>
   ?G' tn'. !H. ok H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (jump_to lbl q),G',tn') /\
     ghost_inv_at (DF H) lo d cenv cx ee G' tn' (jump_to lbl q) /\
     (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' (jump_to lbl q)) /\
@@ -243,13 +243,13 @@ Proof
      simp[Abbr `r`] >> pop_assum SUBST1_TAC >>
      fs[allocas_below_fmp_def] >> rpt strip_tac >> res_tac) >>
   `allocas_from lo r` by fs[ghost_inv_at_def] >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
      (r,G',tn') [] (OK (jump_to lbl r),G',tn')` by
     (irule emit_jmp_origin_ptr >> simp[] >> qexistsl_tac [`sn`,`sj`] >> simp[]) >>
   `jump_to lbl r = jump_to lbl q` by simp[NoAsms, Abbr `r`, jump_to_def] >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
      (s,G,tn) [] (OK (jump_to lbl q),G',tn')` by
-    (qpat_assum `gas_origin_ptr_path _ (s,G,tn) [] _`
+    (qpat_assum `gas_origin_ptr_path F _ (s,G,tn) [] _`
        (mp_then Any mp_tac gas_origin_ptr_path_append) >> simp[] >>
      disch_then (drule o SIMP_RULE (srw_ss()) []) >> simp[]) >>
   `ee with gas_obs := ee.gas_obs = ee` by simp[evaluation_state_component_equality] >>
@@ -286,7 +286,7 @@ Theorem ifexp_selected_merge_origin_ptr[local]:
     (!x. not_fresh_at sy x ==> lookup_var x q = lookup_var x p) /\
     (~is_word_type t ==> EVERY (\r. IS_SOME (eval_operand r q)) (merged_refs rs vs)) /\
     !H. ok H ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (p,G,tn) []
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (p,G,tn) []
         (OK (jump_to xl (if sel /\ ~is_word_type t then jump_to tx q else q)),G',tn') /\
       ghost_inv_at (DF H) lo d cenv cx ee G' tn'
         (jump_to xl (if sel /\ ~is_word_type t then jump_to tx q else q)) /\
@@ -315,7 +315,7 @@ Proof
         `code` |-> `emitted_insts s13 s13a`] ifexp_merge_jump_origin_ptr) >>
       impl_tac >- simp[] >> strip_tac >>
       qexistsl_tac [`q`,`G'`,`tn'`] >> simp[] >> gen_tac >> strip_tac >>
-      qpat_assum `!H. ok H ==> gas_origin_ptr_path _ _ _ _ /\ _` drule >>
+      qpat_assum `!H. ok H ==> gas_origin_ptr_path F _ _ _ _ /\ _` drule >>
       strip_tac >> simp[] >>
       conj_tac
       >- (qpat_assum `!lbl r D G' tn'. ghost_inv_at _ _ _ _ _ _ _ _ _ <=> _`
@@ -329,7 +329,7 @@ Proof
       `allocas_from lo p` by fs[ghost_inv_at_def] >>
       irule emit_jmp_origin_ptr >> simp[] >> qexistsl_tac [`sjmp`,`sz`] >> simp[]) >>
   drule fresh_label_props >> strip_tac >>
-  `!H. ok H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+  `!H. ok H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
        (p,G,tn) [] (OK (jump_to tx p),G,tn)` by
     (gen_tac >> strip_tac >>
      qpat_assum `!H. ok H ==> ghost_inv_at _ _ _ _ _ _ _ _ _` drule >>
@@ -370,14 +370,14 @@ Proof
   >- (qpat_assum `EVERY _ (merged_refs rs vs)` mp_tac >>
       simp[NoAsms, typedMemoryCopyTheory.typed_copy_eval_operand_jump]) >>
   gen_tac >> strip_tac >>
-  qpat_assum `!H. ok H ==> gas_origin_ptr_path _ (p,G,tn) [] _` drule >>
-  qpat_assum `!H. ok H ==> gas_origin_ptr_path _ _ [] _ /\ _` drule >>
+  qpat_assum `!H. ok H ==> gas_origin_ptr_path F _ (p,G,tn) [] _` drule >>
+  qpat_assum `!H. ok H ==> gas_origin_ptr_path F _ _ [] _ /\ _` drule >>
   strip_tac >> strip_tac >>
   qpat_assum `!lbl r D G' tn'. ghost_inv_at _ _ _ _ _ _ _ _ _ <=> _`
     (fn th => qpat_assum `ghost_inv_at _ _ _ _ _ _ _ _ (jump_to xl (jump_to tx q))`
       (assume_tac o REWRITE_RULE [th])) >>
   fs[ghost_sites_placed_jump_to] >>
-  qpat_assum `gas_origin_ptr_path _ (p,G,tn) [] _`
+  qpat_assum `gas_origin_ptr_path F _ (p,G,tn) [] _`
     (mp_then Any mp_tac gas_origin_ptr_path_append) >>
   simp[] >> disch_then (drule o SIMP_RULE (srw_ss()) []) >> simp[]
 QED
@@ -388,7 +388,7 @@ Theorem ifexp_arm_result_assign[local]:
   eval_operand op u = SOME w /\ allocas_from lo u /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
   emit_inst ASSIGN [op] [rv] sd = ((),sy) /\ fn_has_code sd sy func ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,G,tn) []
     (OK (update_var rv w u with vs_inst_idx := LENGTH sy.cs_current_insts),
      step_prov PG G (mk_inst sd.cs_next_id ASSIGN [op] [rv]) (update_var rv w u),
      step_taint (mk_inst sd.cs_next_id ASSIGN [op] [rv]) u (update_var rv w u) tn)
@@ -416,7 +416,7 @@ Proof
     (irule below_frontier_no_ranges >> simp[Abbr `i0`, mk_inst_def]) >>
   `inst_dload_in_section i0 u` by
     simp[Abbr `i0`, inst_dload_in_section_def, mk_inst_def] >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (u,G,tn) []
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (u,G,tn) []
      (OK (u1 with vs_inst_idx := k), step_prov PG G i0 u1,
       step_taint i0 u u1 tn)` by
     (`~is_terminator i0.inst_opcode /\ i0.inst_opcode <> INVOKE /\
@@ -516,7 +516,7 @@ Theorem ifexp_result_merge_origin_ptr:
     (!x. not_fresh_at sy x ==> lookup_var x q = lookup_var x (update_var rv w u)) /\
     (~is_word_type t ==> EVERY (\r. IS_SOME (eval_operand r q)) (merged_refs rs vs)) /\
     !H. ok H ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (u,G,tn) []
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (u,G,tn) []
         (OK (jump_to xl (if sel /\ ~is_word_type t then jump_to tx q else q)),G',tn') /\
       ghost_inv_at (DF H) lo d cenv cx ee G' tn'
         (jump_to xl (if sel /\ ~is_word_type t then jump_to tx q else q)) /\
@@ -536,7 +536,7 @@ Proof
   qabbrev_tac `i = mk_inst sd.cs_next_id ASSIGN [op] [rv]` >>
   qabbrev_tac `Ga = step_prov PG G i (update_var rv w u)` >>
   qabbrev_tac `ta = step_taint i u (update_var rv w u) tn` >>
-  `(!H. ok H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+  `(!H. ok H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
       (u,G,tn) [] (OK p,Ga,ta)) /\
    (!H. ok H ==> ghost_inv_at (DF H) lo d cenv cx ee Ga ta p)` by
     (conj_tac >> gen_tac >> strip_tac >>
@@ -577,8 +577,8 @@ Proof
       simp[NoAsms, Abbr `p`, update_var_def, lookup_var_def]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   gen_tac >> strip_tac >>
-  qpat_assum `!H. ok H ==> gas_origin_ptr_path _ (p,Ga,ta) [] _ /\ _` drule >>
-  qpat_assum `!H. ok H ==> gas_origin_ptr_path _ (u,G,tn) [] _` drule >>
+  qpat_assum `!H. ok H ==> gas_origin_ptr_path F _ (p,Ga,ta) [] _ /\ _` drule >>
+  qpat_assum `!H. ok H ==> gas_origin_ptr_path F _ (u,G,tn) [] _` drule >>
   strip_tac >> strip_tac >>
   `ghost_sites_placed ctx G u ==> ghost_sites_placed ctx Ga p` by
     (strip_tac >> simp[Abbr `p`, Abbr `Ga`] >>
@@ -586,7 +586,7 @@ Proof
      simp[Abbr `i`, mk_inst_def] >> qexists_tac `u` >>
      simp[step_inst_base_opcode_eqs, LET_THM]) >>
   simp[] >>
-  qpat_assum `gas_origin_ptr_path _ (u,G,tn) [] _`
+  qpat_assum `gas_origin_ptr_path F _ (u,G,tn) [] _`
     (mp_then Any mp_tac gas_origin_ptr_path_append) >>
   simp[] >> disch_then (drule o SIMP_RULE (srw_ss()) []) >> simp[]
 QED
@@ -648,7 +648,7 @@ Theorem ifexp_arm_finish_full:
             (update_var rv w u) /\
      tf = step_taint (mk_inst sd.cs_next_id ASSIGN [op] [rv]) u
             (update_var rv w u) tn) /\
-    gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
+    gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG)
       (u, G, tn) [] (OK z, Gz, tf) /\
     vv_post H ctx func cenv cx (IfExp t c a b) es sa sb s0 ee tv
       (if is_word_type t then StackValue t (Var rv)
@@ -683,14 +683,14 @@ Proof
    u1.vs_inst_idx = u.vs_inst_idx /\ ~u1.vs_halted /\
    u1.vs_alloca_next = u.vs_alloca_next /\ lookup_var rv u1 = SOME w` by
     simp[Abbr `u1`, update_var_def, lookup_var_def, FLOOKUP_UPDATE] >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,G,tn) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,G,tn) []
      (OK (u1 with vs_inst_idx := k), step_prov PG G i0 u1,
       step_taint i0 u u1 tn)` by
     (simp[Abbr `u1`, Abbr `i0`, Abbr `k`] >>
      irule ifexp_arm_result_assign >> simp[] >>
      qexistsl_tac [`sd`,`sy`] >> simp[]) >>
   `sy.cs_current_bb = sd.cs_current_bb` by metis_tac[emit_inst_extends] >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
      (u1 with vs_inst_idx := k, step_prov PG G i0 u1, step_taint i0 u u1 tn) []
      (OK (jump_to xl (u1 with vs_inst_idx := k)), step_prov PG G i0 u1,
       step_taint i0 u u1 tn)` by
@@ -703,7 +703,7 @@ Proof
                 `step_prov PG G i0 u1`, `step_taint i0 u u1 tn`] >>
   conj_tac >- REWRITE_TAC [] >>
   conj_tac
-  >- (qpat_assum `gas_origin_ptr_path _ (u,G,tn) [] _`
+  >- (qpat_assum `gas_origin_ptr_path F _ (u,G,tn) [] _`
         (mp_then Any mp_tac gas_origin_ptr_path_append) >> simp[] >>
       disch_then (drule o SIMP_RULE (srw_ss()) []) >> simp[]) >>
   (* the root's value post *)
@@ -830,7 +830,7 @@ Theorem ifexp_arm_finish_full_family:
   fn_has_code sd sy func /\ fn_has_code sy sz func ==>
   ?z Gz tf.
     !H. valid_horizon cx st0 H tr ==>
-        gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+        gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
           (u, G, tn) [] (OK z, Gz, tf) /\
         vv_post H ctx func cenv cx (IfExp t c a b) es sa sb s0 ee tv
           (if is_word_type t then StackValue t (Var rv)

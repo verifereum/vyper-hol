@@ -28,7 +28,7 @@ Theorem bop_in_literal_clean_uniform:
   ?u G' tn'.
     run_inst_seq (emitted_insts sm sb) (drop_fresh sm s) = OK u /\
     eval_operand dst u = SOME (bool_to_word (if bop = In then MEM v vs else ~MEM v vs)) /\
-    (!D k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sm sb)
+    (!D k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sm sb)
       (drop_fresh sm s with vs_inst_idx := k) G' tn') /\
     op_prov G' dst = NONE /\ op_taint tn' dst = {} /\
     (tn' with t_var := tn.t_var) = tn /\
@@ -64,7 +64,7 @@ Theorem bop_in_literal_actual_uniform:
   ?u G' tn'.
     run_inst_seq (emitted_insts sm sb) s = OK u /\
     eval_operand dst u = SOME (bool_to_word (if bop = In then MEM v vs else ~MEM v vs)) /\
-    (!D. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sm sb) s G' tn') /\
+    (!D. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sm sb) s G' tn') /\
     op_prov G' dst = NONE /\ op_taint tn' dst = {} /\
     (tn' with t_var := tn.t_var) = tn /\
     (!p. not_fresh_at sm p ==> FLOOKUP G' p = FLOOKUP G p /\
@@ -81,7 +81,7 @@ Proof
      >- (drule literal_in_code_shape >> simp[]) >>
      drule literal_notin_code_shape >> simp[]) >>
   `vars_ext (drop_fresh sm s) s` by simp[vars_ext_drop_fresh] >>
-  `inst_seq_ptr ARB 0 ctx fn PG G tn (emitted_insts sm sb)
+  `inst_seq_ptr F ARB 0 ctx fn PG G tn (emitted_insts sm sb)
      (drop_fresh sm s) G' tn'` by
     (qpat_x_assum `!D k. _` (qspecl_then [`ARB`,`(drop_fresh sm s).vs_inst_idx`] mp_tac) >> simp[]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp (drop_fresh sm s)` by
@@ -108,8 +108,8 @@ Theorem bop_in_literal_origin_uniform:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts sm sb) (DROP s.vs_inst_idx bb.bb_instructions) /\
   run_inst_seq (emitted_insts sm sb) s = OK u /\
-  (!D. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sm sb) s G' tn') ==>
-  !D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  (!D. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sm sb) s G' tn') ==>
+  !D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (u with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sm sb)),G',tn')
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>

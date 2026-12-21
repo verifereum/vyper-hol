@@ -104,7 +104,7 @@ Proof
   strip_tac >> drule_all literal_emit_mstore_run >> strip_tac >>
   qexists_tac `mstore (w2n p) w s` >> simp[] >>
   conj_tac >- (irule hash_mstore_prefix >> simp[]) >>
-  conj_tac >- simp[mstore_def] >> rpt strip_tac >>
+  rpt strip_tac >>
   irule mstore_region_frame >> qexistsl_tac [`w2n p`, `32`] >> simp[]
 QED
 

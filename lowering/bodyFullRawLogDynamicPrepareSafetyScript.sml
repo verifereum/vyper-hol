@@ -22,7 +22,7 @@ Theorem raw_log_dynamic_prepare_safety:
   run_inst_seq_mem_ok
     [mk_inst id MLOAD [Var src] [l];
      mk_inst (id+1) ADD [Var src;Lit 32w] [p]] s /\
-  inst_seq_ptr D lo ctx func PG G tn
+  inst_seq_ptr F D lo ctx func PG G tn
     [mk_inst id MLOAD [Var src] [l];
      mk_inst (id+1) ADD [Var src;Lit 32w] [p]] s
     (DRESTRICT G (COMPL {l}) |+ (p,(rootbase,cap)))

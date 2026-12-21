@@ -13,7 +13,7 @@ Theorem mcopy_operand_seq_ptr:
     lookup_var src s = SOME a /\ lookup_var dst s = SOME b /\
     eval_operand count_op s = SOME n /\ op_taint tn count_op = {} /\
     ptr_covers G tn dst s (w2n n) /\ ptr_covers G tn src s (w2n n) ==>
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst id MCOPY [Var dst; Var src; count_op] []] s G
       (step_taint (mk_inst id MCOPY [Var dst; Var src; count_op] []) s
         (mcopy (w2n b) (w2n a) (w2n n) s) tn) /\
@@ -73,7 +73,7 @@ Theorem compile_fixed_copy_sequence_ptr:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   lookup_var src s = SOME a /\ lookup_var dst s = SOME b /\
   ptr_covers G tn src s n /\ ptr_covers G tn dst s n ==>
-  ?tn'. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G tn' /\
+  ?tn'. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G tn' /\
     run_inst_seq (emitted_insts sa sb) s =
       OK (if n = 0 then s else mcopy (w2n b) (w2n a) n s) /\
     (n = 0 ==> tn' = tn) /\
@@ -105,7 +105,7 @@ Theorem compile_fixed_copy_frames_ptr:
   lookup_var src s = SOME a /\ lookup_var dst s = SOME b /\
   ptr_covers G tn src s n /\ ptr_covers G tn dst s n /\
   run_inst_seq (emitted_insts sa sb) s = OK u ==>
-  ?tn'. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G tn' /\
+  ?tn'. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G tn' /\
     (!p. lookup_var p u = lookup_var p s /\
          op_taint tn' (Var p) = op_taint tn (Var p)) /\
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\

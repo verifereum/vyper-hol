@@ -60,10 +60,10 @@ End
 Theorem origin_frame_erasure:
   !vs0 ctx stk PG G tn fn inst s oms om.
     origin_frame_reachable vs0 ctx stk PG G tn fn inst s oms om ==>
-    frame_reachable vs0 ctx stk PG G tn fn inst s
+    frame_reachable F vs0 ctx stk PG G tn fn inst s
 Proof
   ho_match_mp_tac origin_frame_reachable_ind >> rpt strip_tac >>
-  metis_tac[frame_reachable_rules]
+  metis_tac[SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_rules)]
 QED
 
 Theorem origin_frame_maps:
@@ -85,10 +85,12 @@ QED
 
 Theorem frame_reachable_has_origins:
   !vs0 ctx stk PG G tn fn inst s.
-    frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+    frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
     ?oms om. origin_frame_reachable vs0 ctx stk PG G tn fn inst s oms om
 Proof
-  ho_match_mp_tac frame_reachable_ind >> rpt strip_tac
+  ho_match_mp_tac
+    (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_ind)) >>
+  rpt strip_tac
   >- metis_tac[origin_frame_reachable_rules]
   >- metis_tac[origin_frame_reachable_rules]
   >- metis_tac[origin_frame_reachable_rules]
@@ -134,7 +136,7 @@ Proof
 QED
 
 Theorem frame_reachable_origin_witnesses:
-  frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+  frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
   ?oms om. origin_frame_reachable vs0 ctx stk PG G tn fn inst s oms om /\
     (!v site. FLOOKUP G v = SOME site ==>
        ?tag. FLOOKUP om v = SOME (tag,site)) /\

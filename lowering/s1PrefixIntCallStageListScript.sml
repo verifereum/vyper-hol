@@ -431,7 +431,7 @@ Resume intcall_stage_list_prefix[outcome_bind]:
   drule_all_then assume_tac body_inv_expr_body_pre_mods >>
   drule_then assume_tac contract_inv_cenv_modules >>
   drule_then assume_tac contract_inv_singleton_source_modules >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (cx_tops cx) cx st0 (eval_exprs cx [e]) (esi,s,G,tn)
       (\H res ee G1 tn1 t.
         intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv,accs0)
@@ -463,7 +463,7 @@ Resume intcall_stage_list_prefix[outcome_bind]:
      first_assum ACCEPT_TAC) >>
   once_rewrite_tac[intcall_stage_cons_source] >>
   irule gas_prefix_full_bind_path >>
-  qpat_assum `gas_outcome_full _ _ _ _ (eval_exprs cx [e]) _ _ _`
+  qpat_assum `gas_outcome_full F _ _ _ _ (eval_exprs cx [e]) _ _ _`
     (irule_at Any) >>
   rpt conj_tac >> simp[evaluate_storage_trace_frame,evaluate_requests_outcomes_frame]
   >~ [`!v. storage_trace_frame (bind (eval_exprs cx es) (\vs. return (v ++ vs)))`]

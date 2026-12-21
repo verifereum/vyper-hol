@@ -652,8 +652,8 @@ Theorem run_venom_pipeline_fuel:
       raw_variant fmp vs_in vs_out /\
       !D. dead_wf D ==>
           raw_unit_memory_ok unit.cu_context vs_in /\
-          ptr_discipline lo unit.cu_context vs_in /\
-          taint_within D unit.cu_context vs_in /\
+          ptr_discipline F lo unit.cu_context vs_in /\
+          taint_within F D unit.cu_context vs_in /\
           mem_inv dload_offset_ok unit.cu_context vs_in /\
           mem_inv dload_headroom_ok unit.cu_context vs_in ==>
           ctx_sim_fuel (cfg_norm_fuel out.po_unit.cu_context) D unit.cu_context
@@ -754,8 +754,8 @@ Theorem run_venom_pipeline_correct:
     ?vs_in.
       raw_variant fmp vs_in vs_out /\
       (raw_unit_memory_ok unit.cu_context vs_in /\
-       ptr_discipline lo unit.cu_context vs_in /\
-       taint_within D unit.cu_context vs_in /\
+       ptr_discipline F lo unit.cu_context vs_in /\
+       taint_within F D unit.cu_context vs_in /\
        mem_inv dload_offset_ok unit.cu_context vs_in /\
        mem_inv dload_headroom_ok unit.cu_context vs_in ==>
        ctx_sim D unit.cu_context out.po_unit.cu_context vs_in vs_out /\
@@ -838,8 +838,8 @@ Theorem run_venom_pipeline_run_bounded:
       (!vs_in.
          raw_variant fmp vs_in vs_out ==>
          (raw_unit_memory_ok unit.cu_context vs_in /\
-          ptr_discipline lo unit.cu_context vs_in /\
-          taint_within D unit.cu_context vs_in /\
+          ptr_discipline F lo unit.cu_context vs_in /\
+          taint_within F D unit.cu_context vs_in /\
           mem_inv dload_offset_ok unit.cu_context vs_in /\
           mem_inv dload_headroom_ok unit.cu_context vs_in) /\
          terminates (run_context fuel unit.cu_context vs_in)) ==>
@@ -1030,8 +1030,8 @@ Theorem o1_pipeline_code_end_offset_ok_static_abort:
     fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out ==>
     ?vs_in. raw_variant fmp vs_in vs_out /\
       (raw_unit_memory_ok unit.cu_context vs_in /\
-       ptr_discipline lo unit.cu_context vs_in /\
-       taint_within D unit.cu_context vs_in /\
+       ptr_discipline F lo unit.cu_context vs_in /\
+       taint_within F D unit.cu_context vs_in /\
        mem_inv dload_offset_ok unit.cu_context vs_in /\
        mem_inv dload_headroom_ok unit.cu_context vs_in /\
        mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\

@@ -51,7 +51,7 @@ Theorem ptr_demand_protected_token_interval_static:
   fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out /\
   ctx_fn_names observed.cu_context = ctx_fn_names C /\
   o1_walk_view rpolicy 2 C' fn observed /\
-  (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ ptr_discipline lo C vs /\
+  (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ ptr_discipline F lo C vs /\
   EVERY fn_inst_wf C.ctx_functions ==>
   (?w. w+1 < LENGTH h /\
     b+k IN range_bytes (step_writes (EL w h).po_inst (EL w h).po_state
@@ -130,7 +130,7 @@ Theorem ptr_demand_protected_token_interval:
   fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out /\
   ctx_fn_names observed.cu_context = ctx_fn_names C /\
   o1_walk_view rpolicy 2 C' fn observed /\
-  o1_run_state_ok vs /\ ptr_discipline lo C vs /\
+  o1_run_state_ok vs /\ ptr_discipline F lo C vs /\
   EVERY fn_inst_wf C.ctx_functions ==>
   (?w. w+1 < LENGTH h /\
     b+k IN range_bytes (step_writes (EL w h).po_inst (EL w h).po_state
@@ -192,7 +192,7 @@ Definition ptr_demand_interval_def:
   fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out /\
   ctx_fn_names observed.cu_context = ctx_fn_names C /\
   o1_walk_view rpolicy 2 C' fn observed /\
-  o1_run_state_ok vs /\ ptr_discipline lo C vs /\
+  o1_run_state_ok vs /\ ptr_discipline F lo C vs /\
   EVERY fn_inst_wf C.ctx_functions) /\
   (w+1 < LENGTH h /\
     b+k IN range_bytes (step_writes (EL w h).po_inst (EL w h).po_state
@@ -247,7 +247,7 @@ Definition ptr_demand_interval_static_def:
   fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out /\
   ctx_fn_names observed.cu_context = ctx_fn_names C /\
   o1_walk_view rpolicy 2 C' fn observed /\
-  (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ ptr_discipline lo C vs /\
+  (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ ptr_discipline F lo C vs /\
   EVERY fn_inst_wf C.ctx_functions) /\
   (w+1 < LENGTH h /\
     b+k IN range_bytes (step_writes (EL w h).po_inst (EL w h).po_state
@@ -311,7 +311,7 @@ Theorem ptr_demand_interval_exists_static:
   fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out /\
   ctx_fn_names observed.cu_context = ctx_fn_names C /\
   o1_walk_view rpolicy 2 C' fn observed /\
-  (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ ptr_discipline lo C vs /\
+  (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ ptr_discipline F lo C vs /\
   EVERY fn_inst_wf C.ctx_functions ==>
   (?w. ptr_demand_interval_static R vs C C' h endpoint ht at done tokens registry births
     PT TG saved entries H lo P d aid b sz k v token fn bp mems observed
@@ -353,7 +353,7 @@ Theorem ptr_demand_interval_exists:
   fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out /\
   ctx_fn_names observed.cu_context = ctx_fn_names C /\
   o1_walk_view rpolicy 2 C' fn observed /\
-  o1_run_state_ok vs /\ ptr_discipline lo C vs /\
+  o1_run_state_ok vs /\ ptr_discipline F lo C vs /\
   EVERY fn_inst_wf C.ctx_functions ==>
   (?w. ptr_demand_interval R vs C C' h endpoint ht at done tokens registry births
     PT TG saved entries H lo P d aid b sz k v token fn bp mems observed
@@ -947,7 +947,7 @@ Proof
      (o1_walk_view rpolicy 2) C C' /\
    EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
    ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-   (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ ptr_discipline lo C vs /\
+   (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ ptr_discipline F lo C vs /\
    ptr_structural_transcript R vs C C' h endpoint ht at done tokens registry
      births PT TG saved entries H` by fs[ptr_demand_interval_static_def] >>
   `?e owner output p.
@@ -964,7 +964,7 @@ Proof
     metis_tac[ptr_source_ownership_caches, ptr_source_birth_caches_activations] >>
   `LENGTH tsj = SUC (LENGTH A.po_stack) /\ ALL_DISTINCT tsj` by
     metis_tac[ptr_source_activations_length, ptr_source_activations_distinct] >>
-  `frame_reachable vs C A.po_stack A.po_params A.po_prov A.po_taint
+  `frame_reachable F vs C A.po_stack A.po_params A.po_prov A.po_taint
     A.po_fn A.po_inst A.po_state` by
     metis_tac[ptr_source_activations_sound, ptr_chrono_history_reachable,
       ptr_observation_reachable_def] >>
@@ -1093,7 +1093,7 @@ Proof
       drule_all ptr_demand_fixed_write_exclusion >> simp[]) >>
   drule_all ptr_demand_interval_snapshot >> strip_tac >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
-   ptr_discipline lo C vs`
+   ptr_discipline F lo C vs`
     by fs[ptr_demand_interval_static_def] >>
   `FLOOKUP bj (tokB,bid) = SOME (db,sb)` by
     (drule_all ptr_source_ownership_prov_erases >>

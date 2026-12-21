@@ -53,7 +53,7 @@ Theorem extcall_direct_saved_unwrap_pure_lo_frame:
      (!j. j < lo /\ j IN tn'.t_mem ==> j IN tn.t_mem)) /\
     pure_frame ce fn ee su t z /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (t,G,tn) [] (OK z,G',tn') /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (t,G,tn) [] (OK z,G',tn') /\
       stmt_state_rel H ctx fn ce cx ee z /\ storage_well_formed_on cx ee (FST H) /\
       ghost_inv_at (DF H) lo d ce cx ee G' tn' z) /\
     expr_val_rel cx ty v src z /\ ptr_val_ok cx ty v src G' tn' z /\
@@ -68,7 +68,7 @@ Theorem extcall_direct_saved_unwrap_pure_lo_frame:
        op_taint tn' (Var x) = op_taint tn (Var x)) /\
     wb_frame ce ee ee su t z /\ ghost_kept_at lo ce ee su G tn t G' tn' /\
     (!x. src = Var x ==> not_fresh_at sb x) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (t,G,tn) [] (OK z,G',tn')) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (t,G,tn) [] (OK z,G',tn')) /\
     (~is_word_type ty ==>
       ((src = vv_operand saved /\ sb = su /\ expr_val_at ce cx ty si ss ee v src z) \/
        expr_val_at ce cx ty su sb ee v src z))
@@ -81,7 +81,7 @@ Proof
     (qpat_assum `unwrap_value ce saved su = (src,sb)` mp_tac >>
      disch_tac >> drule_at (Pos hd) compiler_unwrap_value_var >>
      Cases_on `saved` >> gvs[vv_operand_def]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (t,G,tn) [] (OK z,G',tn')` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (t,G,tn) [] (OK z,G',tn')` by
     (gen_tac >> irule gas_origin_ptr_path_from_no_dead >> first_assum ACCEPT_TAC) >>
   `~is_word_type ty ==>
       (src = vv_operand saved /\ sb = su /\ expr_val_at ce cx ty si ss ee v src z) \/

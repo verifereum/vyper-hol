@@ -54,7 +54,7 @@ QED
 
 Theorem ld_frame_allocation_origins:
   !vs0 C stk PG G tn fn inst s.
-  frame_reachable vs0 C stk PG G tn fn inst s ==>
+  frame_reachable F vs0 C stk PG G tn fn inst s ==>
   vs0.vs_allocas = FEMPTY ==>
   FDOM s.vs_allocas SUBSET set (fn_ir_inst_ids fn) /\
   EVERY (\cf. FDOM cf.cf_state.vs_allocas SUBSET

@@ -23,7 +23,7 @@ Ancestors
 Theorem ptr_paired_historical_event_upto[local]:
   ptr_paired_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
-  o1_ctx_shape C /\ ptr_discipline_upto lo n C vs /\ gas_cut n vs at.po_state /\
+  o1_ctx_shape C /\ ptr_discipline_upto F lo n C vs /\ gas_cut n vs at.po_state /\
   q < LENGTH done ==>
   ?tsj rj bj PTj TGj sj ej next.
     EL (EL q done) H = (tsj,rj,bj,PTj,TGj,sj,ej) /\
@@ -111,7 +111,7 @@ Theorem ptr_paired_actual_write_classification_upto[local]:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  ptr_discipline_upto lo n C vs /\ gas_cut n vs at.po_state /\
+  ptr_discipline_upto F lo n C vs /\ gas_cut n vs at.po_state /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   q < LENGTH done /\
   ~in_revert_forward (EL (EL q done) h).po_fn (EL (EL q done) h).po_state /\
@@ -229,7 +229,7 @@ Theorem ptr_paired_actual_write_origin_upto:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  ptr_discipline_upto lo n C vs /\ gas_cut n vs at.po_state /\
+  ptr_discipline_upto F lo n C vs /\ gas_cut n vs at.po_state /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   q < LENGTH done /\
   ~in_revert_forward (EL (EL q done) h).po_fn (EL (EL q done) h).po_state /\
@@ -261,7 +261,7 @@ Theorem ptr_paired_identity_write_reflection_upto[local]:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  fixed_region_reserved lo C /\ ptr_discipline_upto lo n C vs /\ gas_cut n vs at.po_state /\
+  fixed_region_reserved lo C /\ ptr_discipline_upto F lo n C vs /\ gas_cut n vs at.po_state /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   max_live_eom C' = SOME eom /\ (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
   (x < lo \/ dyn_floor C vs <= x) /\ q < LENGTH done /\
@@ -301,7 +301,7 @@ Theorem ptr_paired_fixed_actual_write_reflection_upto:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  fixed_region_reserved lo C /\ ptr_discipline_upto lo n C vs /\ gas_cut n vs at.po_state /\
+  fixed_region_reserved lo C /\ ptr_discipline_upto F lo n C vs /\ gas_cut n vs at.po_state /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   max_live_eom C' = SOME eom /\ (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
   (x < lo \/ dyn_floor C vs <= x) /\ q < LENGTH done /\
@@ -319,7 +319,7 @@ Proof
 QED
 
 Theorem ptr_cut_owner_allocas_from:
-  ptr_observation_reachable vs C obs /\ ptr_discipline_upto lo n C vs /\
+  ptr_observation_reachable vs C obs /\ ptr_discipline_upto F lo n C vs /\
   gas_cut n vs obs.po_state /\ d <= LENGTH obs.po_stack ==>
   allocas_from lo (ptr_owner_view d obs).cf_state
 Proof
@@ -334,7 +334,7 @@ QED
 (* With no DALLOCA it is enough to bound the active frontier: saved
    allocations lie below it, so the cut need not be queried at saved states. *)
 Theorem ptr_cut_owner_below_floor:
-  ptr_observation_reachable vs C obs /\ ptr_discipline_upto lo n C vs /\
+  ptr_observation_reachable vs C obs /\ ptr_discipline_upto F lo n C vs /\
   gas_cut n vs obs.po_state /\ alloca_frontier_upto n C vs /\
   vs.vs_allocas = FEMPTY /\ d <= LENGTH obs.po_stack /\
   FLOOKUP (ptr_owner_view d obs).cf_state.vs_allocas aid = SOME (b,sz) ==>
@@ -378,7 +378,7 @@ Theorem ptr_cut_paired_write_ledger_identity:
   ptr_paired_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
   o1_initial_state_ok vs /\ alloca_frontier_upto n C vs /\
-  ptr_discipline_upto lo n C vs /\ gas_cut n vs at.po_state /\
+  ptr_discipline_upto F lo n C vs /\ gas_cut n vs at.po_state /\
   q < LENGTH done /\ ~is_terminator (EL (EL q done) h).po_inst.inst_opcode /\
   (EL (EL q done) h).po_inst.inst_opcode <> INVOKE /\
   (x < lo \/ dyn_floor C vs <= x) /\
@@ -440,7 +440,7 @@ Theorem focus_cut_paired_actual_write_identity:
   o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   alloca_frontier_upto n C vs /\ fixed_region_reserved lo C /\
-  ptr_discipline_upto lo n C vs /\ gas_cut n vs at.po_state /\
+  ptr_discipline_upto F lo n C vs /\ gas_cut n vs at.po_state /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   max_live_eom C' = SOME eom /\ (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
   q < LENGTH done /\

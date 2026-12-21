@@ -36,14 +36,14 @@ Theorem prefix_copy_cnt_success_steps:
     step_inst_base j s1 = OK s2 /\
     step_inst_base k s2 = OK s3 /\
     step_inst_base l s3 = OK s3 /\
-    ghost_step fuel ctx PG G tn i s = (G1,q1) /\
-    ghost_step fuel ctx PG G1 q1 j s1 = (G2,q2) /\
-    ghost_step fuel ctx PG G2 q2 k s2 = (G3,q3) /\
-    ghost_step fuel ctx PG G3 q3 l s3 = (G3,q3) /\
-    ptr_safe_step D lo fuel ctx fn PG G tn i s /\
-    ptr_safe_step D lo fuel ctx fn PG G1 q1 j s1 /\
-    ptr_safe_step D lo fuel ctx fn PG G2 q2 k s2 /\
-    ptr_safe_step D lo fuel ctx fn PG G3 q3 l s3
+    ghost_step F fuel ctx PG G tn i s = (G1,q1) /\
+    ghost_step F fuel ctx PG G1 q1 j s1 = (G2,q2) /\
+    ghost_step F fuel ctx PG G2 q2 k s2 = (G3,q3) /\
+    ghost_step F fuel ctx PG G3 q3 l s3 = (G3,q3) /\
+    ptr_safe_step F D lo fuel ctx fn PG G tn i s /\
+    ptr_safe_step F D lo fuel ctx fn PG G1 q1 j s1 /\
+    ptr_safe_step F D lo fuel ctx fn PG G2 q2 k s2 /\
+    ptr_safe_step F D lo fuel ctx fn PG G3 q3 l s3
 Proof
   strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
   `cnt < dimword (:256)` by decide_tac >>
@@ -162,9 +162,9 @@ Theorem prefix_copy_count_success_block:
       q3 = q2 with t_var := q2.t_var |+ (z,{})
   in isPREFIX [i;j;k;l] (DROP s.vs_inst_idx bb.bb_instructions) ==>
     run_inst_seq [i;j;k;l] s = OK s3 /\
-    (ptr_safe_block D lo fuel ctx fn PG G3 q3 bb
+    (ptr_safe_block F D lo fuel ctx fn PG G3 q3 bb
        (s3 with vs_inst_idx := s.vs_inst_idx+4) ==>
-     ptr_safe_block D lo fuel ctx fn PG G tn bb s)
+     ptr_safe_block F D lo fuel ctx fn PG G tn bb s)
 Proof
   strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >> strip_tac >>
   qabbrev_tac `s1 = update_var x (n2w cnt) s` >>
@@ -196,9 +196,9 @@ Proof
     step_inst_base (EL j xs) (u j) = OK (u (SUC j)) /\
     step_inst fuel ctx (EL j xs) ((u j) with vs_inst_idx := s.vs_inst_idx+j) =
       OK ((u (SUC j)) with vs_inst_idx := s.vs_inst_idx+j) /\
-    ptr_safe_step D lo fuel ctx fn PG (g j) (q j) (EL j xs)
+    ptr_safe_step F D lo fuel ctx fn PG (g j) (q j) (EL j xs)
       ((u j) with vs_inst_idx := s.vs_inst_idx+j) /\
-    ghost_step fuel ctx PG (g j) (q j) (EL j xs)
+    ghost_step F fuel ctx PG (g j) (q j) (EL j xs)
       ((u j) with vs_inst_idx := s.vs_inst_idx+j) = (g (SUC j),q (SUC j))` by
     (gen_tac >> simp[Abbr `xs`] >> strip_tac >>
      `j = 0 \/ j = 1 \/ j = 2 \/ j = 3` by decide_tac >>
@@ -237,16 +237,16 @@ Theorem prefix_copy_success_block:
     DISJOINT (range_bytes [(w2n d,w2n k)]) qt.t_mem /\
     qt.t_var = tn.t_var /\ qt.t_stor = tn.t_stor /\
     qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
-    (ptr_safe_block D lo fuel ctx fn PG G qt bb
+    (ptr_safe_block F D lo fuel ctx fn PG G qt bb
        (t with vs_inst_idx := SUC s.vs_inst_idx) ==>
-     ptr_safe_block D lo fuel ctx fn PG G tn bb s)
+     ptr_safe_block F D lo fuel ctx fn PG G tn bb s)
 Proof
   strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
-  `ptr_safe_step D lo fuel ctx fn PG G tn
+  `ptr_safe_step F D lo fuel ctx fn PG G tn
       (mk_inst iid DLOADBYTES [Var dst;src;lenop] []) s` by
     (irule prefix_dloadbytes_ptr_step >>
      goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
-  `ghost_step fuel ctx PG G tn
+  `ghost_step F fuel ctx PG G tn
       (mk_inst iid DLOADBYTES [Var dst;src;lenop] []) s =
       (G,step_taint (mk_inst iid DLOADBYTES [Var dst;src;lenop] []) s t tn)` by
     (irule prefix_dloadbytes_ghost_step >> goal_assum (drule_at Any)) >>
@@ -282,9 +282,9 @@ Theorem prefix_copy_count_success_ptr:
       q1 = tn with t_var := tn.t_var |+ (x,{});
       q2 = q1 with t_var := q1.t_var |+ (y,{});
       q3 = q2 with t_var := q2.t_var |+ (z,{})
-  in inst_seq_ptr D lo ctx fn PG G3 q3 ys
+  in inst_seq_ptr F D lo ctx fn PG G3 q3 ys
        (s3 with vs_inst_idx := s.vs_inst_idx+4) G' tn' ==>
-     inst_seq_ptr D lo ctx fn PG G tn ([i;j;k;l] ++ ys) s G' tn'
+     inst_seq_ptr F D lo ctx fn PG G tn ([i;j;k;l] ++ ys) s G' tn'
 Proof
   strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >> strip_tac >>
   qabbrev_tac `s1 = update_var x (n2w cnt) s` >>
@@ -315,9 +315,9 @@ Proof
   `!fuel j. j < LENGTH xs ==>
     step_inst fuel ctx (EL j xs) ((u j) with vs_inst_idx := s.vs_inst_idx+j) =
       OK ((u (SUC j)) with vs_inst_idx := s.vs_inst_idx+j) /\
-    ptr_safe_step D lo fuel ctx fn PG (g j) (q j) (EL j xs)
+    ptr_safe_step F D lo fuel ctx fn PG (g j) (q j) (EL j xs)
       ((u j) with vs_inst_idx := s.vs_inst_idx+j) /\
-    ghost_step fuel ctx PG (g j) (q j) (EL j xs)
+    ghost_step F fuel ctx PG (g j) (q j) (EL j xs)
       ((u j) with vs_inst_idx := s.vs_inst_idx+j) = (g (SUC j),q (SUC j))` by
     (rpt gen_tac >> simp[Abbr `xs`] >> strip_tac >>
      `j = 0 \/ j = 1 \/ j = 2 \/ j = 3` by decide_tac >>
@@ -338,7 +338,7 @@ Proof
     simp[Abbr `u`, Abbr `g`, Abbr `q`] >>
   `EVERY (\i. i.inst_opcode <> INVOKE) xs` by
     simp[Abbr `xs`, mk_inst_def] >>
-  qpat_x_assum `inst_seq_ptr D lo ctx fn PG _ _ ys _ G' tn'`
+  qpat_x_assum `inst_seq_ptr F D lo ctx fn PG _ _ ys _ G' tn'`
     (assume_tac o SIMP_RULE std_ss [DRESTRICT_DRESTRICT, INTER_ASSOC]) >>
   qspecl_then [`xs`, `s`, `u`, `g`, `q`] mp_tac
     (Q.INST [`func` |-> `fn`] prefix_trace_inst_seq_ptr) >>
@@ -354,15 +354,15 @@ Theorem prefix_copy_success_ptr:
   op_taint tn (Var dst) = {} /\ op_taint tn src = {} /\ op_taint tn lenop = {} /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   step_inst 0 ctx (mk_inst iid DLOADBYTES [Var dst;src;lenop] []) s = OK t ==>
-  inst_seq_ptr D lo ctx fn PG G tn [mk_inst iid DLOADBYTES [Var dst;src;lenop] []] s
+  inst_seq_ptr F D lo ctx fn PG G tn [mk_inst iid DLOADBYTES [Var dst;src;lenop] []] s
     G (step_taint (mk_inst iid DLOADBYTES [Var dst;src;lenop] []) s t tn)
 Proof
   strip_tac >>
-  `ptr_safe_step D lo 0 ctx fn PG G tn
+  `ptr_safe_step F D lo 0 ctx fn PG G tn
       (mk_inst iid DLOADBYTES [Var dst;src;lenop] []) s` by
     (irule prefix_dloadbytes_ptr_step >>
      goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
-  `ghost_step 0 ctx PG G tn
+  `ghost_step F 0 ctx PG G tn
       (mk_inst iid DLOADBYTES [Var dst;src;lenop] []) s =
       (G,step_taint (mk_inst iid DLOADBYTES [Var dst;src;lenop] []) s t tn)` by
     (irule prefix_dloadbytes_ghost_step >> goal_assum (drule_at Any)) >>
@@ -372,7 +372,7 @@ Proof
   `step_prov PG G (mk_inst iid DLOADBYTES [Var dst;src;lenop] []) t = G` by
     (qspecl_then [`0`, `ctx`, `PG`, `G`, `tn`,
                   `mk_inst iid DLOADBYTES [Var dst;src;lenop] []`, `s`, `t`]
-       mp_tac ghost_step_non_invoke >>
+       mp_tac (Q.INST [`retaint` |-> `F`] ghost_step_non_invoke) >>
      impl_tac >- (simp[] >> simp[mk_inst_def]) >>
      simp[]) >>
   simp[inst_seq_ptr_def] >> metis_tac[ptr_safe_step_inst_ok]
@@ -397,10 +397,10 @@ Theorem prefix_bytestring_success_ghost:
     qt.t_stor = tn.t_stor /\ qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
     (!v. not_fresh_at st v ==> FLOOKUP H v = FLOOKUP G v /\
        FLOOKUP qt.t_var v = FLOOKUP tn.t_var v) /\
-    ((!fuel. ptr_safe_run D lo fuel ctx fn PG H qt
+    ((!fuel. ptr_safe_run F D lo fuel ctx fn PG H qt
        (t with vs_inst_idx := LENGTH st'.cs_current_insts)) ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
-    (!D'. inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts st st') s H qt)
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
+    (!D'. inst_seq_ptr F D' lo ctx fn PG G tn (emitted_insts st st') s H qt)
 Proof
   strip_tac >>
   drule prefix_bytestring_sentinel_code >>
@@ -441,9 +441,9 @@ Resume prefix_bytestring_success_ghost[certificate]:
      asm_rewrite_tac[rich_listTheory.IS_PREFIX_APPEND] >> strip_tac >>
      qexists_tac `[i] ++ l` >> simp[APPEND_ASSOC]) >>
   `!fuel. run_inst_seq xs s = OK s3 /\
-    (ptr_safe_block D lo fuel ctx fn PG H q3 bb
+    (ptr_safe_block F D lo fuel ctx fn PG H q3 bb
        (s3 with vs_inst_idx := s.vs_inst_idx+4) ==>
-     ptr_safe_block D lo fuel ctx fn PG G tn bb s)` by
+     ptr_safe_block F D lo fuel ctx fn PG G tn bb s)` by
     (gen_tac >>
      mp_tac (Q.INST [`iid` |-> `st.cs_next_id`, `limit` |-> `n`]
        prefix_copy_count_success_block) >>
@@ -533,9 +533,9 @@ Resume prefix_bytestring_success_ghost[finish]:
     DISJOINT (range_bytes [(w2n d,abi_decode_bytes_copy_size n)]) qt.t_mem /\
     qt.t_var = q3.t_var /\ qt.t_stor = q3.t_stor /\
     qt.t_trans = q3.t_trans /\ qt.t_imm = q3.t_imm /\
-    (ptr_safe_block D lo fuel ctx fn PG H qt bb
+    (ptr_safe_block F D lo fuel ctx fn PG H qt bb
        (t with vs_inst_idx := s.vs_inst_idx+5) ==>
-     ptr_safe_block D lo fuel ctx fn PG H q3 bb u)` by
+     ptr_safe_block F D lo fuel ctx fn PG H q3 bb u)` by
     (gen_tac >>
      `step_inst fuel ctx (mk_inst (st.cs_next_id+4) DLOADBYTES
        [Var dst;src;Lit (n2w (abi_decode_bytes_copy_size n))] []) u =
@@ -546,7 +546,7 @@ Resume prefix_bytestring_success_ghost[finish]:
      simp[LET_THM, w2n_n2w, Abbr `u`, Abbr `qt`, Abbr `i`,
        ghostPcTransportPtrTheory.step_taint_inst_idx, mk_inst_def, ADD1]) >>
   qpat_assum `!fuel. qt.t_mem SUBSET _ /\ _` (qspec_then `0` strip_assume_tac) >>
-  `!D'. inst_seq_ptr D' lo ctx fn PG H q3 [i] u H qt` by
+  `!D'. inst_seq_ptr F D' lo ctx fn PG H q3 [i] u H qt` by
     (gen_tac >>
      `step_inst 0 ctx (mk_inst (st.cs_next_id+4) DLOADBYTES
        [Var dst;src;Lit (n2w (abi_decode_bytes_copy_size n))] []) u =
@@ -556,9 +556,9 @@ Resume prefix_bytestring_success_ghost[finish]:
      drule_all prefix_copy_success_ptr >>
      simp[w2n_n2w, Abbr `u`, Abbr `qt`, Abbr `i`,
        ghostPcTransportPtrTheory.step_taint_inst_idx, mk_inst_def]) >>
-  `!D'. inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts st st') s H qt` by
+  `!D'. inst_seq_ptr F D' lo ctx fn PG G tn (emitted_insts st st') s H qt` by
     (gen_tac >>
-     qpat_x_assum `!D'. inst_seq_ptr D' _ _ _ _ _ _ [i] _ _ _`
+     qpat_x_assum `!D'. inst_seq_ptr F D' _ _ _ _ _ _ [i] _ _ _`
        (qspec_then `D'` mp_tac) >>
      qpat_assum `emitted_insts st st' = xs ++ [i]` SUBST1_TAC >>
      simp[Abbr `u`] >>
@@ -583,10 +583,10 @@ Resume prefix_bytestring_success_ghost[finish]:
       simp[Abbr `H`, FLOOKUP_DRESTRICT, Abbr `q3`, FLOOKUP_UPDATE]) >>
   reverse conj_tac >- first_assum ACCEPT_TAC >>
   strip_tac >> gen_tac >>
-  `ptr_safe_block D lo fuel ctx fn PG H qt bb
+  `ptr_safe_block F D lo fuel ctx fn PG H qt bb
       (t with vs_inst_idx := s.vs_inst_idx+5)` by
     (`LENGTH st'.cs_current_insts = s.vs_inst_idx+5` by simp[] >>
-     qpat_x_assum `!fuel. ptr_safe_run _ _ _ _ _ _ _ _ _`
+     qpat_x_assum `!fuel. ptr_safe_run F _ _ _ _ _ _ _ _ _`
       (qspec_then `fuel` mp_tac) >>
      simp_tac (srw_ss()) [ptr_safe_run_def] >>
      qpat_assum `t.vs_current_bb = s.vs_current_bb`
@@ -595,8 +595,8 @@ Resume prefix_bytestring_success_ghost[finish]:
        (fn th => rewrite_tac[th]) >>
      qpat_assum `LENGTH st'.cs_current_insts = s.vs_inst_idx+5`
        (fn th => rewrite_tac[th]) >> simp_tac (srw_ss()) []) >>
-  `ptr_safe_block D lo fuel ctx fn PG H q3 bb u` by metis_tac[] >>
-  `ptr_safe_block D lo fuel ctx fn PG G tn bb s` by metis_tac[] >>
+  `ptr_safe_block F D lo fuel ctx fn PG H q3 bb u` by metis_tac[] >>
+  `ptr_safe_block F D lo fuel ctx fn PG G tn bb s` by metis_tac[] >>
   simp[ptr_safe_run_def]
 QED
 
@@ -651,15 +651,15 @@ Theorem prefix_bulk_arith_success_block:
      qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
      op_taint qt (Var x) = {} /\
      (!y. y <> x ==> op_taint qt (Var y) = op_taint tn (Var y)) /\
-     (ptr_safe_block D lo fuel ctx fn PG H qt bb
+     (ptr_safe_block F D lo fuel ctx fn PG H qt bb
         (t with vs_inst_idx := SUC s.vs_inst_idx) ==>
-      ptr_safe_block D lo fuel ctx fn PG G tn bb s) /\
-     (!ys G' tn'. inst_seq_ptr D lo ctx fn PG H qt ys
+      ptr_safe_block F D lo fuel ctx fn PG G tn bb s) /\
+     (!ys G' tn'. inst_seq_ptr F D lo ctx fn PG H qt ys
         (t with vs_inst_idx := SUC s.vs_inst_idx) G' tn' ==>
-      inst_seq_ptr D lo ctx fn PG G tn (mk_inst iid opc [a;b] [x]::ys) s G' tn')
+      inst_seq_ptr F D lo ctx fn PG G tn (mk_inst iid opc [a;b] [x]::ys) s G' tn')
 Proof
   strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
-  `!fuel. ptr_safe_step D lo fuel ctx fn PG G tn (mk_inst iid opc [a;b] [x]) s` by
+  `!fuel. ptr_safe_step F D lo fuel ctx fn PG G tn (mk_inst iid opc [a;b] [x]) s` by
     (gen_tac >> irule prefix_bool_body_arith_ptr_step >> simp[]) >>
   `!w. (update_var x w s).vs_allocas = s.vs_allocas /\
         (update_var x w s).vs_fmp = s.vs_fmp` by simp[update_var_def] >>
@@ -671,7 +671,7 @@ Proof
     (Cases_on `opc = ADD` >> gvs[] >>
      simp[slotCopyExecutionTheory.slot_copy_step_add, slotCopyExecutionTheory.slot_copy_step_mul]) >>
   asm_rewrite_tac[] >>
-  `!fuel. ghost_step fuel ctx PG G tn (mk_inst iid opc [a;b] [x]) s =
+  `!fuel. ghost_step F fuel ctx PG G tn (mk_inst iid opc [a;b] [x]) s =
      (if opc = ADD then set_prov G [x] (first_prov G [a;b]) else DRESTRICT G (COMPL {x}),
       step_taint (mk_inst iid opc [a;b] [x]) s
         (update_var x (if opc = ADD then u+v else u*v) s) tn)` by
@@ -683,20 +683,20 @@ Proof
     simp[step_inst_non_invoke, mk_inst_def] >>
   `~is_terminator (mk_inst iid opc [a;b] [x]).inst_opcode` by
     (gvs[] >> simp[mk_inst_def, is_terminator_def]) >>
-  `!ys G' tn'. inst_seq_ptr D lo ctx fn PG
+  `!ys G' tn'. inst_seq_ptr F D lo ctx fn PG
       (if opc = ADD then set_prov G [x] (first_prov G [a;b]) else DRESTRICT G (COMPL {x}))
       (step_taint (mk_inst iid opc [a;b] [x]) s
         (update_var x (if opc = ADD then u+v else u*v) s) tn) ys
       ((update_var x (if opc = ADD then u+v else u*v) s) with
          vs_inst_idx := SUC s.vs_inst_idx) G' tn' ==>
-    inst_seq_ptr D lo ctx fn PG G tn (mk_inst iid opc [a;b] [x]::ys) s G' tn'` by
+    inst_seq_ptr F D lo ctx fn PG G tn (mk_inst iid opc [a;b] [x]::ys) s G' tn'` by
     (rpt strip_tac >>
      `(mk_inst iid opc [a;b] [x]).inst_opcode <> INVOKE` by
        (simp[mk_inst_def] >> strip_tac >> gvs[]) >>
      irule (Q.INST [`func` |-> `fn`] inst_seq_ptr_cons_step) >> metis_tac[]) >>
   qpat_x_assum `!fuel. step_inst _ _ _ _ = _` (qspec_then `fuel` assume_tac) >>
-  qpat_x_assum `!fuel. ghost_step _ _ _ _ _ _ _ = _` (qspec_then `fuel` assume_tac) >>
-  qpat_x_assum `!fuel. ptr_safe_step _ _ _ _ _ _ _ _ _ _` (qspec_then `fuel` assume_tac) >>
+  qpat_x_assum `!fuel. ghost_step F _ _ _ _ _ _ _ = _` (qspec_then `fuel` assume_tac) >>
+  qpat_x_assum `!fuel. ptr_safe_step F _ _ _ _ _ _ _ _ _ _` (qspec_then `fuel` assume_tac) >>
   drule_all ptr_safe_block_step >> gvs[] >> metis_tac[]
 QED
 
@@ -713,38 +713,38 @@ Theorem prefix_bulk_header_success_block:
      DISJOINT (range_bytes [(w2n a,32)]) qt.t_mem /\
      qt.t_var = tn.t_var /\ qt.t_stor = tn.t_stor /\
      qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
-     (ptr_safe_block D lo fuel ctx fn PG G qt bb
+     (ptr_safe_block F D lo fuel ctx fn PG G qt bb
        (t with vs_inst_idx := SUC s.vs_inst_idx) ==>
-      ptr_safe_block D lo fuel ctx fn PG G tn bb s) /\
-     (!ys G' tn'. inst_seq_ptr D lo ctx fn PG G qt ys
+      ptr_safe_block F D lo fuel ctx fn PG G tn bb s) /\
+     (!ys G' tn'. inst_seq_ptr F D lo ctx fn PG G qt ys
         (t with vs_inst_idx := SUC s.vs_inst_idx) G' tn' ==>
-      inst_seq_ptr D lo ctx fn PG G tn
+      inst_seq_ptr F D lo ctx fn PG G tn
         (mk_inst iid MSTORE [Var dst;value] []::ys) s G' tn')
 Proof
   strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
   `!fuel. step_inst fuel ctx (mk_inst iid MSTORE [Var dst;value] []) s =
      OK (mstore (w2n a) w s)` by simp[prefix_mstore_endpoint] >>
-  `!fuel. ptr_safe_step D lo fuel ctx fn PG G tn (mk_inst iid MSTORE [Var dst;value] []) s` by
+  `!fuel. ptr_safe_step F D lo fuel ctx fn PG G tn (mk_inst iid MSTORE [Var dst;value] []) s` by
     (gen_tac >> irule prefix_mstore_ptr_step >> goal_assum (drule_at Any) >> simp[] >>
      metis_tac[]) >>
-  `!fuel. ghost_step fuel ctx PG G tn (mk_inst iid MSTORE [Var dst;value] []) s =
+  `!fuel. ghost_step F fuel ctx PG G tn (mk_inst iid MSTORE [Var dst;value] []) s =
      (G,step_taint (mk_inst iid MSTORE [Var dst;value] []) s (mstore (w2n a) w s) tn)` by
     (gen_tac >>
      qpat_assum `!fuel. step_inst _ _ _ _ = _` (qspec_then `fuel` assume_tac) >>
      irule prefix_mstore_ghost_step >> goal_assum (drule_at Any)) >>
   `~is_terminator (mk_inst iid MSTORE [Var dst;value] []).inst_opcode` by
     simp[mk_inst_def, is_terminator_def] >>
-  `!ys G' tn'. inst_seq_ptr D lo ctx fn PG G
+  `!ys G' tn'. inst_seq_ptr F D lo ctx fn PG G
       (step_taint (mk_inst iid MSTORE [Var dst;value] []) s (mstore (w2n a) w s) tn) ys
       ((mstore (w2n a) w s) with vs_inst_idx := SUC s.vs_inst_idx) G' tn' ==>
-    inst_seq_ptr D lo ctx fn PG G tn
+    inst_seq_ptr F D lo ctx fn PG G tn
       (mk_inst iid MSTORE [Var dst;value] []::ys) s G' tn'` by
     (rpt strip_tac >>
      `(mk_inst iid MSTORE [Var dst;value] []).inst_opcode <> INVOKE` by simp[mk_inst_def] >>
      irule (Q.INST [`func` |-> `fn`] inst_seq_ptr_cons_step) >> metis_tac[]) >>
   qpat_x_assum `!fuel. step_inst _ _ _ _ = _` (qspec_then `fuel` assume_tac) >>
-  qpat_x_assum `!fuel. ghost_step _ _ _ _ _ _ _ = _` (qspec_then `fuel` assume_tac) >>
-  qpat_x_assum `!fuel. ptr_safe_step _ _ _ _ _ _ _ _ _ _` (qspec_then `fuel` assume_tac) >>
+  qpat_x_assum `!fuel. ghost_step F _ _ _ _ _ _ _ = _` (qspec_then `fuel` assume_tac) >>
+  qpat_x_assum `!fuel. ptr_safe_step F _ _ _ _ _ _ _ _ _ _` (qspec_then `fuel` assume_tac) >>
   simp[SRULE [LET_THM] prefix_mstore_taint_frame, prefix_mstore_mem_taint] >>
   conj_tac >- (simp[range_bytes_def, DISJOINT_DEF, EXTENSION] >> metis_tac[]) >>
   strip_tac >> drule_all ptr_safe_block_step >> simp[]
@@ -758,12 +758,12 @@ Theorem prefix_bulk_reload_success_block:
       H = DRESTRICT G (COMPL {x});
       qt = tn with t_var := tn.t_var |+ (x,{})
   in step_inst_base (mk_inst iid DLOAD [src] [x]) s = OK t /\
-     (ptr_safe_block D lo fuel ctx fn PG H qt bb
+     (ptr_safe_block F D lo fuel ctx fn PG H qt bb
         (t with vs_inst_idx := SUC s.vs_inst_idx) ==>
-      ptr_safe_block D lo fuel ctx fn PG G tn bb s) /\
-     (!ys G' tn'. inst_seq_ptr D lo ctx fn PG H qt ys
+      ptr_safe_block F D lo fuel ctx fn PG G tn bb s) /\
+     (!ys G' tn'. inst_seq_ptr F D lo ctx fn PG H qt ys
         (t with vs_inst_idx := SUC s.vs_inst_idx) G' tn' ==>
-      inst_seq_ptr D lo ctx fn PG G tn (mk_inst iid DLOAD [src] [x]::ys) s G' tn')
+      inst_seq_ptr F D lo ctx fn PG G tn (mk_inst iid DLOAD [src] [x]::ys) s G' tn')
 Proof
   strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
   `step_inst_base (mk_inst iid DLOAD [src] [x]) s = OK (update_var x w s)` by
@@ -771,26 +771,26 @@ Proof
      gvs[abi_decode_load_def, abi_decode_source_def]) >>
   `!fuel. step_inst fuel ctx (mk_inst iid DLOAD [src] [x]) s = OK (update_var x w s)` by
     simp[step_inst_non_invoke, mk_inst_def] >>
-  `!fuel. ghost_step fuel ctx PG G tn (mk_inst iid DLOAD [src] [x]) s =
+  `!fuel. ghost_step F fuel ctx PG G tn (mk_inst iid DLOAD [src] [x]) s =
      (DRESTRICT G (COMPL {x}),tn with t_var := tn.t_var |+ (x,{}))` by
     (gen_tac >> qpat_assum `eval_operand src s = SOME a`
        (mp_then Any mp_tac prefix_dload_ghost_step) >>
      disch_then (qspecl_then [`iid`,`x`] mp_tac) >>
      gvs[abi_decode_load_def, abi_decode_source_def, prefix_copy_pure_taint]) >>
-  `!fuel. ptr_safe_step D lo fuel ctx fn PG G tn (mk_inst iid DLOAD [src] [x]) s` by
+  `!fuel. ptr_safe_step F D lo fuel ctx fn PG G tn (mk_inst iid DLOAD [src] [x]) s` by
     (gen_tac >> irule prefix_dload_ptr_step >> simp[]) >>
   `~is_terminator (mk_inst iid DLOAD [src] [x]).inst_opcode` by
     simp[mk_inst_def, is_terminator_def] >>
-  `!ys G' tn'. inst_seq_ptr D lo ctx fn PG (DRESTRICT G (COMPL {x}))
+  `!ys G' tn'. inst_seq_ptr F D lo ctx fn PG (DRESTRICT G (COMPL {x}))
       (tn with t_var := tn.t_var |+ (x,{})) ys
       ((update_var x w s) with vs_inst_idx := SUC s.vs_inst_idx) G' tn' ==>
-    inst_seq_ptr D lo ctx fn PG G tn (mk_inst iid DLOAD [src] [x]::ys) s G' tn'` by
+    inst_seq_ptr F D lo ctx fn PG G tn (mk_inst iid DLOAD [src] [x]::ys) s G' tn'` by
     (rpt strip_tac >>
      `(mk_inst iid DLOAD [src] [x]).inst_opcode <> INVOKE` by simp[mk_inst_def] >>
      irule (Q.INST [`func` |-> `fn`] inst_seq_ptr_cons_step) >> metis_tac[]) >>
   qpat_x_assum `!fuel. step_inst _ _ _ _ = _` (qspec_then `fuel` assume_tac) >>
-  qpat_x_assum `!fuel. ghost_step _ _ _ _ _ _ _ = _` (qspec_then `fuel` assume_tac) >>
-  qpat_x_assum `!fuel. ptr_safe_step _ _ _ _ _ _ _ _ _ _` (qspec_then `fuel` assume_tac) >>
+  qpat_x_assum `!fuel. ghost_step F _ _ _ _ _ _ _ = _` (qspec_then `fuel` assume_tac) >>
+  qpat_x_assum `!fuel. ptr_safe_step F _ _ _ _ _ _ _ _ _ _` (qspec_then `fuel` assume_tac) >>
   asm_rewrite_tac[] >> drule_all ptr_safe_block_step >> simp[]
 QED
 
@@ -898,15 +898,15 @@ Theorem prefix_bulk_body_success_block:
      isPREFIX ys (DROP s.vs_inst_idx bb.bb_instructions) /\
      run_inst_seq ys s = OK t ==>
      ?H qt.
-       (!D'. inst_seq_ptr D' lo ctx fn PG G tn ys s H qt) /\
+       (!D'. inst_seq_ptr F D' lo ctx fn PG G tn ys s H qt) /\
        qt.t_mem SUBSET tn.t_mem /\
        DISJOINT (range_bytes [(w2n d,32+cnt*mem_sz)]) qt.t_mem /\
        qt.t_stor = tn.t_stor /\ qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
        (!v. ~MEM v [x;p;q;z] ==>
          FLOOKUP H v = FLOOKUP G v /\ FLOOKUP qt.t_var v = FLOOKUP tn.t_var v) /\
-       (!fuel. ptr_safe_block D lo fuel ctx fn PG H qt bb
+       (!fuel. ptr_safe_block F D lo fuel ctx fn PG H qt bb
          (t with vs_inst_idx := s.vs_inst_idx+6) ==>
-         ptr_safe_block D lo fuel ctx fn PG G tn bb s)
+         ptr_safe_block F D lo fuel ctx fn PG G tn bb s)
 Proof
   pure_rewrite_tac[LET_THM] >> BETA_TAC >>
   qmatch_goalsub_abbrev_tac `isPREFIX ys _` >> strip_tac >>
@@ -923,8 +923,8 @@ Proof
   qabbrev_tac `s1 = update_var x (n2w cnt) s with vs_inst_idx := SUC s.vs_inst_idx` >>
   qabbrev_tac `G1 = DRESTRICT G (COMPL {x})` >>
   qabbrev_tac `q1 = tn with t_var := tn.t_var |+ (x,{})` >>
-  `!fuel. ptr_safe_block D lo fuel ctx fn PG G1 q1 bb s1 ==>
-    ptr_safe_block D lo fuel ctx fn PG G tn bb s` by
+  `!fuel. ptr_safe_block F D lo fuel ctx fn PG G1 q1 bb s1 ==>
+    ptr_safe_block F D lo fuel ctx fn PG G tn bb s` by
     (gen_tac >>
      `get_instruction bb s.vs_inst_idx = SOME (mk_inst iid DLOAD [src] [x])` by
        (qpat_x_assum `!j. j < 6 ==> _` (qspec_then `0` mp_tac) >> simp[Abbr `ys`]) >>
@@ -1075,9 +1075,9 @@ Proof
       (TAKE (cnt*mem_sz) (DROP (w2n (a+32w)) s5.vs_data_section ++
          REPLICATE (cnt*mem_sz) 0w)) s5` >>
   qabbrev_tac `q6 = step_taint i5 s5 r6 q5` >> strip_tac >>
-  `!D'. inst_seq_ptr D' lo ctx fn PG G tn ys s G5 q6` by
+  `!D'. inst_seq_ptr F D' lo ctx fn PG G tn ys s G5 q6` by
     (gen_tac >>
-     `inst_seq_ptr D' lo ctx fn PG G5 q5 [i5] s5 G5 q6` by
+     `inst_seq_ptr F D' lo ctx fn PG G5 q5 [i5] s5 G5 q6` by
        (`step_inst 0 ctx i5 s5 = OK r6` by
           simp[Abbr `i5`, Abbr `r6`, step_inst_non_invoke, mk_inst_def] >>
         qunabbrev_tac `q6` >> qunabbrev_tac `i5` >>
@@ -1105,7 +1105,7 @@ Proof
        PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
      first_x_assum irule >> first_x_assum irule >>
      first_x_assum irule >> first_x_assum irule >>
-     qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ [i5] _ _ _` mp_tac >>
+     qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ [i5] _ _ _` mp_tac >>
      simp[Abbr `G5`, Abbr `G4`, Abbr `G3`]) >>
   qexistsl [`G5`,`q6`] >>
   rpt conj_tac
@@ -1150,11 +1150,11 @@ Proof
        instIdxIndepTheory.update_var_idx, instIdxIndepTheory.mstore_idx, ghostPcTransportPtrTheory.write_memory_with_expansion_inst_idx,
        GSYM word_mul_n2w, LESS_MOD, ADD1]) >>
   gen_tac >> disch_tac >>
-  qpat_x_assum `!fuel. _ ==> ptr_safe_block D lo fuel ctx fn PG G tn bb s` irule >>
-  qpat_x_assum `!fuel fn PG D. _ ==> ptr_safe_block D lo fuel ctx fn PG G1 q1 bb s1` irule >>
-  qpat_x_assum `!fuel fn PG G D. _ ==> ptr_safe_block D lo fuel ctx fn PG G q2 bb s2` irule >>
-  qpat_x_assum `!fuel fn PG G D. _ ==> ptr_safe_block D lo fuel ctx fn PG G q3 bb s3` irule >>
-  qpat_x_assum `!fuel fn PG G D. _ ==> ptr_safe_block D lo fuel ctx fn PG G q4 bb s4` irule >>
+  qpat_x_assum `!fuel. _ ==> ptr_safe_block F D lo fuel ctx fn PG G tn bb s` irule >>
+  qpat_x_assum `!fuel fn PG D. _ ==> ptr_safe_block F D lo fuel ctx fn PG G1 q1 bb s1` irule >>
+  qpat_x_assum `!fuel fn PG G D. _ ==> ptr_safe_block F D lo fuel ctx fn PG G q2 bb s2` irule >>
+  qpat_x_assum `!fuel fn PG G D. _ ==> ptr_safe_block F D lo fuel ctx fn PG G q3 bb s3` irule >>
+  qpat_x_assum `!fuel fn PG G D. _ ==> ptr_safe_block F D lo fuel ctx fn PG G q4 bb s4` irule >>
   fs[Abbr `G5`, Abbr `G4`, Abbr `G3`] >>
   first_x_assum irule >> simp[]
 QED
@@ -1180,10 +1180,10 @@ Theorem prefix_bulk_success_ghost:
     qt.t_stor = tn.t_stor /\ qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
     (!v. not_fresh_at st v ==> FLOOKUP H v = FLOOKUP G v /\
        FLOOKUP qt.t_var v = FLOOKUP tn.t_var v) /\
-    ((!fuel. ptr_safe_run D lo fuel ctx fn PG H qt
+    ((!fuel. ptr_safe_run F D lo fuel ctx fn PG H qt
        (t with vs_inst_idx := LENGTH st'.cs_current_insts)) ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
-    (!D'. inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts st st') s H qt)
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
+    (!D'. inst_seq_ptr F D' lo ctx fn PG G tn (emitted_insts st st') s H qt)
 Proof
   strip_tac >>
   drule_all prefix_bulk_sentinel_code >>
@@ -1226,9 +1226,9 @@ Resume prefix_bulk_success_ghost[count]:
      asm_rewrite_tac[rich_listTheory.IS_PREFIX_APPEND] >> strip_tac >>
      qexists_tac `ys ++ l` >> simp[APPEND_ASSOC]) >>
   `!fuel. run_inst_seq xs s = OK s3 /\
-    (ptr_safe_block D lo fuel ctx fn PG G3 q3 bb
+    (ptr_safe_block F D lo fuel ctx fn PG G3 q3 bb
        (s3 with vs_inst_idx := s.vs_inst_idx+4) ==>
-     ptr_safe_block D lo fuel ctx fn PG G tn bb s)` by
+     ptr_safe_block F D lo fuel ctx fn PG G tn bb s)` by
     (gen_tac >>
      simp_tac (srw_ss()) [Abbr `s3`, Abbr `G3`, Abbr `q3`, Abbr `xs`] >>
      irule (SRULE [LET_THM, DRESTRICT_DRESTRICT, INTER_ASSOC]
@@ -1315,9 +1315,9 @@ Resume prefix_bulk_success_ghost[body]:
           `G` |-> `G3`, `tn` |-> `q3`] prefix_bulk_body_success_block)))) >>
   (impl_tac >- (simp[] >> metis_tac[MEM])) >>
   strip_tac >>
-  `!D'. inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts st st') s H qt` by
+  `!D'. inst_seq_ptr F D' lo ctx fn PG G tn (emitted_insts st st') s H qt` by
     (gen_tac >>
-     qpat_x_assum `!D'. inst_seq_ptr D' _ _ _ _ G3 q3 _ u3 H qt`
+     qpat_x_assum `!D'. inst_seq_ptr F D' _ _ _ _ G3 q3 _ u3 H qt`
        (qspec_then `D'` mp_tac) >>
      qpat_assum `emitted_insts st st' = xs ++ ys` SUBST1_TAC >>
      qspecl_then [`st.cs_next_id`, `maxn`, `x 0`, `x 1`, `x 2`, `D'`, `H`, `qt`]
@@ -1326,17 +1326,17 @@ Resume prefix_bulk_success_ghost[body]:
           prefix_copy_count_success_ptr) >>
      asm_simp_tac (srw_ss()) [LET_THM, Abbr `xs`] >>
      rpt strip_tac >> first_x_assum irule >>
-     qpat_x_assum `inst_seq_ptr _ _ _ _ _ G3 _ _ _ _ _` mp_tac >>
+     qpat_x_assum `inst_seq_ptr F _ _ _ _ _ G3 _ _ _ _ _` mp_tac >>
      simp[Abbr `G3`, Abbr `u3`, INTER_ASSOC]) >>
   `LENGTH st'.cs_current_insts = s.vs_inst_idx+10` by simp[] >>
-  `!fuel. ptr_safe_block D lo fuel ctx fn PG H qt bb
+  `!fuel. ptr_safe_block F D lo fuel ctx fn PG H qt bb
       (t with vs_inst_idx := LENGTH st'.cs_current_insts) ==>
-      ptr_safe_block D lo fuel ctx fn PG G tn bb s` by
+      ptr_safe_block F D lo fuel ctx fn PG G tn bb s` by
     (gen_tac >> strip_tac >>
-     `ptr_safe_block D lo fuel ctx fn PG G3 q3 bb u3` by
-       (qpat_x_assum `!fuel. _ ==> ptr_safe_block D lo fuel ctx fn PG G3 q3 bb u3`
+     `ptr_safe_block F D lo fuel ctx fn PG G3 q3 bb u3` by
+       (qpat_x_assum `!fuel. _ ==> ptr_safe_block F D lo fuel ctx fn PG G3 q3 bb u3`
           irule >>
-        qpat_x_assum `ptr_safe_block D lo fuel ctx fn PG H qt bb _` mp_tac >>
+        qpat_x_assum `ptr_safe_block F D lo fuel ctx fn PG H qt bb _` mp_tac >>
         simp[Abbr `u3`, ADD_ASSOC]) >> metis_tac[]) >>
   `qt.t_mem SUBSET tn.t_mem /\ qt.t_stor = tn.t_stor /\
    qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm` by
@@ -1364,9 +1364,9 @@ Resume prefix_bulk_success_ghost[body]:
        write_memory_with_expansion_def, LET_THM]) >>
   reverse conj_tac >- first_assum ACCEPT_TAC >>
   strip_tac >> gen_tac >>
-  `ptr_safe_block D lo fuel ctx fn PG H qt bb
+  `ptr_safe_block F D lo fuel ctx fn PG H qt bb
       (t with vs_inst_idx := LENGTH st'.cs_current_insts)` by
-    (qpat_x_assum `!fuel. ptr_safe_run _ _ _ _ _ _ _ _ _`
+    (qpat_x_assum `!fuel. ptr_safe_run F _ _ _ _ _ _ _ _ _`
        (qspec_then `fuel` mp_tac) >>
      qpat_assum `t = write_memory_with_expansion _ _ _`
        (fn th => rewrite_tac[GSYM th]) >>
@@ -1375,7 +1375,7 @@ Resume prefix_bulk_success_ghost[body]:
        (fn th => pure_rewrite_tac[th]) >>
      qpat_assum `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb`
        (fn th => rewrite_tac[th]) >> simp_tac (srw_ss()) []) >>
-  `ptr_safe_block D lo fuel ctx fn PG G tn bb s` by metis_tac[] >>
+  `ptr_safe_block F D lo fuel ctx fn PG G tn bb s` by metis_tac[] >>
   simp[ptr_safe_run_def]
 QED
 

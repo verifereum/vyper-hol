@@ -343,7 +343,7 @@ Proof
   qpat_x_assum `g = _` kall_tac >>
   qpat_x_assum `ld_sync _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
   simp[ld_sync_def, ld_charge_def] >> strip_tac >>
-  qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` kall_tac >>
   qpat_x_assum `active_inst _ _ _` kall_tac >>
   qpat_x_assum `ld_memory _ _ _ _ _` kall_tac >>
   qpat_x_assum `ld_nonghost _ _ _` kall_tac >>
@@ -471,7 +471,7 @@ Theorem ld_return_caller_frame_reachable:
   bind_outputs inst.inst_outputs rs.iret_values
     (adopt_return_fmp rs (merge_callee_state s sc)) = SOME sr /\
   active_inst fn next (sr with vs_inst_idx := SUC s.vs_inst_idx) ==>
-  frame_reachable vs0 C stk PG
+  frame_reachable F vs0 C stk PG
     (DRESTRICT G (COMPL (set inst.inst_outputs)))
     (tnr with t_var := DRESTRICT tn.t_var (COMPL (set inst.inst_outputs)))
     fn next (sr with vs_inst_idx := SUC s.vs_inst_idx)
@@ -498,7 +498,7 @@ Theorem ld_return_caller_reachable:
   bind_outputs inst.inst_outputs rs.iret_values
     (adopt_return_fmp rs (merge_callee_state s sc)) = SOME sr /\
   active_inst fn next (sr with vs_inst_idx := SUC s.vs_inst_idx) ==>
-  frame_reachable vs0 C stk PG
+  frame_reachable F vs0 C stk PG
     (DRESTRICT G (COMPL (set inst.inst_outputs)))
     (tnr with t_var := DRESTRICT tn.t_var (COMPL (set inst.inst_outputs)))
     fn next (sr with vs_inst_idx := SUC s.vs_inst_idx) /\
@@ -591,7 +591,7 @@ Proof
        `s`, `t`, `ti`] >> simp[] >>
      metis_tac[ld_sync_control, pairTheory.FST]) >>
   drule_all ld_return_caller_frame_reachable >> strip_tac >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
      vs0 C stk PG
        (DRESTRICT G (COMPL (set inst.inst_outputs)))
        (tnr with t_var := DRESTRICT tn.t_var (COMPL (set inst.inst_outputs)))

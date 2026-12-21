@@ -288,7 +288,7 @@ QED
 Theorem ricf_protection_inherited_start:
   !vs C p PG G tn caller s stk inv nm ops callee args cs s1 inst RO.
   ricf_protection_cursor vs C p [] PG G tn caller s /\
-  frame_reachable vs C stk PG G tn caller inv s /\
+  frame_reachable F vs C stk PG G tn caller inv s /\
   active_inst caller inv s /\ inv.inst_opcode = INVOKE /\
   decode_invoke inv = SOME (nm,ops) /\
   lookup_function nm C.ctx_functions = SOME callee /\
@@ -307,7 +307,7 @@ Theorem ricf_protection_inherited_start:
     (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) callee inst s1
 Proof
   rpt gen_tac >> strip_tac >>
-  rename1 `frame_reachable vs C stk PG G tn caller callinst s` >>
+  rename1 `frame_reachable F vs C stk PG G tn caller callinst s` >>
   simp[ricf_protection_inherited_def] >>
   qexistsl_tac
     [`<| cf_fn := caller; cf_inst := callinst; cf_state := s;

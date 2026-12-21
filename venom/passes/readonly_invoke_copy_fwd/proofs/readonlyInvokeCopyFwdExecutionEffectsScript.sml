@@ -42,14 +42,14 @@ Theorem ricf_execution_store_operands[local]:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
   ssa_form fn /\ opaque_use_ok fn /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\
+  ptr_discipline F lo C vs /\ active_inst fn inst s /\
   MEM inst.inst_opcode [SSTORE;TSTORE] /\ inst.inst_operands = [kop;vop] /\
   eval_operand kop s = SOME key /\ eval_operand vop s = SOME x ==>
   ?y. eval_operand kop t = SOME key /\ eval_operand vop t = SOME y /\
     word_agree_except (op_taint tn vop) x y
 Proof
   strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `taint_ok fn tn inst s` by
@@ -97,7 +97,7 @@ Theorem ricf_execution_storage_store_next:
     n a U B HP H ledger E sites maps targets tn /\
   o1_fn_shape C fn /\ wf_ssa fn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\
+  ptr_discipline F lo C vs /\ active_inst fn inst s /\
   MEM inst.inst_opcode [SSTORE;TSTORE] /\
   step_inst fuel C inst s = OK u /\
   active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) ==>
