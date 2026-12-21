@@ -982,6 +982,20 @@ Proof
   fs[MEM_APPEND] >> gvs[mk_inst_def]
 QED
 
+Triviality restore_slot_latch_excludes_name:
+  end_slot_loop (counter,header,exit) latch = ((),st') /\
+  v <> counter /\ v <> STRING #"%" (toString latch.cs_next_var) ==>
+  !i. MEM i (added_insts latch st') ==> ~MEM (Var v) i.inst_operands
+Proof
+  simp[end_slot_loop_def, emit_op_def, emit_inst_def, fresh_var_def, fresh_id_def,
+       comp_bind_def, comp_ignore_bind_def, comp_return_def,
+       emit_def, new_block_def, added_insts_def, state_insts_def,
+       all_blocks_def, mk_inst_def, DROP_LENGTH_APPEND] >>
+  strip_tac >> gvs[DROP_APPEND, DROP_LENGTH_TOO_LONG] >>
+  `!m n k:num. m + n - (m + (n + k)) = 0` by decide_tac >>
+  pop_assum (fn th => simp[th]) >> rpt strip_tac >> gvs[]
+QED
+
 Theorem restore_widened_latch_excludes_child_input:
   emit_op ADD [dst_data;dst_off] before_copy = (Var v,st) /\
   not_fresh_at before_copy counter /\ st.cs_next_var <= latch.cs_next_var /\
@@ -998,14 +1012,9 @@ Proof
     (strip_tac >> gvs[not_fresh_at_def, restore_counter_name_inj]) >>
   `v <> STRING #"%" (toString latch.cs_next_var)` by
     (strip_tac >> gvs[restore_counter_name_inj] >> decide_tac) >>
-  qpat_x_assum `end_slot_loop _ _ = _` mp_tac >>
-  simp[end_slot_loop_def, emit_op_def, emit_inst_def, fresh_var_def, fresh_id_def,
-       comp_bind_def, comp_ignore_bind_def, comp_return_def,
-       emit_def, new_block_def, added_insts_def, state_insts_def,
-       all_blocks_def, mk_inst_def, DROP_LENGTH_APPEND] >>
-  strip_tac >> gvs[DROP_APPEND, DROP_LENGTH_TOO_LONG] >>
-  `!m n k:num. m + n - (m + (n + k)) = 0` by decide_tac >>
-  pop_assum (fn th => simp[th]) >> rpt strip_tac >> gvs[]
+  mp_tac (Q.INST [`v` |-> `v`, `counter` |-> `counter`, `header` |-> `header`,
+    `exit` |-> `exit`, `latch` |-> `latch`, `st'` |-> `st'`]
+    restore_slot_latch_excludes_name) >> asm_rewrite_tac[]
 QED
 
 Theorem restore_slot_latch_avoids_child_labels:
@@ -1560,6 +1569,60 @@ Proof
   `opening <> closing` by (Cases_on `added_labels sc sc'` >> fs[]) >>
   `lbl IN closing.bb_label INSERT set (MAP (\b. b.bb_label) mids)` by metis_tac[] >>
   drule_all restore_window_child_targets >> metis_tac[]
+QED
+
+Theorem restore_typed_stage_child_code:
+  src_ty <> elem /\ stage_extend_source cenv src src_ty elem st = (scratch,st') /\
+  fn_has_code st st' fn ==>
+  ?dst_elem src_elem sc sc'.
+    compile_store_memory_typed cenv dst_elem elem src_elem src_ty sc = ((),sc') /\
+    fn_has_code sc sc' fn /\ cs_extends st sc /\ cs_extends sc sc' /\
+    cs_extends sc' st' /\
+    added_insts st st' = added_insts st sc ++ added_insts sc sc' ++ added_insts sc' st'
+Proof
+  strip_tac >> drule_all_then strip_assume_tac extend_stage_widened_cuts >>
+  `ci_mono before_loop loop_body /\ ci_mono after_copy st'` by
+    metis_tac[ci_mono_slot_loops, pairTheory.SND] >>
+  `ci_mono loop_body after_src_off /\ ci_mono after_src_off after_dst_off /\
+   ci_mono after_dst_off after_src_elem /\ ci_mono after_src_elem before_copy` by
+    (rpt conj_tac >> metis_tac[ci_mono_emit_op, pairTheory.SND]) >>
+  `ci_mono before_copy after_copy` by
+    metis_tac[cj 1 ci_mono_typed_memory_family, pairTheory.SND] >>
+  fs[ci_mono_def] >>
+  (let
+    val states = [`after_load`, `after_mul`, `before_alloc`, `after_alloc`, `after_read`,
+      `after_store`, `after_src_base`, `before_loop`, `loop_body`, `after_src_off`,
+      `after_dst_off`, `after_src_elem`, `before_copy`]
+    fun step (a,b) = qspecl_then [`st`,a,b] mp_tac cs_extends_trans >>
+      asm_rewrite_tac[] >> strip_tac
+   in
+     map_every step (ListPair.zip (states, tl states))
+   end) >>
+  qexistsl_tac [`dst_elem`,`src_elem`,`before_copy`,`after_copy`] >>
+  asm_rewrite_tac[] >> conj_tac
+  >- (qspecl_then [`st`,`before_copy`,`after_copy`,`st'`,`fn`] mp_tac fn_has_code_mid >>
+      asm_rewrite_tac[]) >>
+  `cs_extends before_copy st'` by
+    (qspecl_then [`before_copy`,`after_copy`,`st'`] mp_tac cs_extends_trans >> asm_rewrite_tac[]) >>
+  map_every (fn (a,b) =>
+    mp_tac (Q.INST [`a` |-> a, `b` |-> b, `c` |-> `st'`]
+      compilerInstructionSuffixTheory.added_insts_append) >> asm_rewrite_tac[] >> strip_tac)
+    [(`st`,`before_copy`),(`before_copy`,`after_copy`)] >>
+  asm_rewrite_tac[APPEND_ASSOC]
+QED
+
+Theorem restore_typed_child_name_excluded_at_latch:
+  peak_copy_step sc latch /\ MEM writer (added_insts sc latch) /\
+  MEM v writer.inst_outputs /\ not_fresh_at sc counter /\
+  end_slot_loop (counter,header,exit) latch = ((),st') ==>
+  !i. MEM i (added_insts latch st') ==> ~MEM (Var v) i.inst_operands
+Proof
+  strip_tac >> drule_all_then strip_assume_tac peak_copy_output_interval >>
+  `v <> counter /\ v <> STRING #"%" (toString latch.cs_next_var)` by
+    (conj_tac >> strip_tac >> gvs[not_fresh_at_def, restore_counter_name_inj]) >>
+  mp_tac (Q.INST [`v` |-> `v`, `counter` |-> `counter`, `header` |-> `header`,
+    `exit` |-> `exit`, `latch` |-> `latch`, `st'` |-> `st'`]
+    restore_slot_latch_excludes_name) >> asm_rewrite_tac[]
 QED
 
 (* Instance (3), temporary text for assembly.
