@@ -1,12 +1,12 @@
 Theory packagedInternalLiveness
 Ancestors
   compileUnit compileVyper compileEnv createSourceOrderProps
-  vyperTypeSystem vyperTypeContract vyperTypeCallGraph
+  vyperTypeSystem vyperTypeContract vyperTypeCallGraph vyperTypeArgFits[qualified]
   vyperTypeCallGraphSoundness vyperTypeContractContext vyperTypeContractStaticMaps
   vyperTypeContractSoundness whitelistCheckerDecls linkedBodyLoopCalls linkedNsidProps
   loweringShapeProps ctorDeployDefs defaultDispatchModsGetter vyperReadOnlySyntax
   runtimeFallbackSourceAlignment[qualified] constSubstMods constSubst
-  constSubstStmts[qualified] vyperAST alist finite_map list pred_set
+  constSubstStmts[qualified] vyperAST alist finite_map list pred_set relation
 
 Theorem src_calls_expr_int_calls[local]:
   (!e g. MEM g (src_calls_expr e) ==>
@@ -59,6 +59,83 @@ Theorem src_calls_fn_int_calls:
 Proof
   simp[src_calls_fn_def, function_int_calls_def, MAP_APPEND, MEM_APPEND] >>
   metis_tac[cj 3 src_calls_expr_int_calls, cj 2 src_calls_stmt_int_calls]
+QED
+
+Theorem create_source_order_mem[local]:
+  MEM x xs ==> MEM x (create_source_order kws xs)
+Proof
+  `!xs i n. i < LENGTH xs /\ ~MEM (n + i) kws ==>
+     MEM (EL i xs) (create_positional kws n xs)` by
+    (Induct >> simp[] >> gen_tac >> Cases >> simp[create_positional_def] >>
+     rpt strip_tac >> disj2_tac >> first_x_assum irule >>
+     `n' + 1 + n = n' + SUC n` by DECIDE_TAC >> simp[]) >>
+  simp[Once MEM_EL] >> disch_then (qx_choose_then `i` strip_assume_tac) >>
+  simp[create_source_order_def, MEM_MAP, MEM_FILTER] >>
+  Cases_on `MEM i kws` >- (disj2_tac >> qexists_tac `i` >> simp[]) >>
+  disj1_tac >> first_x_assum (qspecl_then [`xs`,`i`,`0`] mp_tac) >> simp[]
+QED
+
+Theorem well_typed_src_calls[local]:
+  (!env e. well_typed_expr env e ==>
+     EVERY (\c. MEM (nsid_to_string c) (src_calls_expr e)) (int_calls_expr e)) /\
+  (!env e. IS_SOME (type_place_expr env e) ==>
+     EVERY (\c. MEM (nsid_to_string c) (src_calls_expr e)) (int_calls_expr e)) /\
+  (!env t. IS_SOME (type_place_target env t) ==>
+     EVERY (\c. MEM (nsid_to_string c) (src_calls_target t)) (int_calls_target t)) /\
+  (!env es. well_typed_exprs env es ==>
+     EVERY (\c. MEM (nsid_to_string c) (FLAT (src_calls_each es))) (int_calls_exprs es)) /\
+  (!env opt. well_typed_opt env opt ==>
+     EVERY (\c. MEM (nsid_to_string c) (case opt of NONE => [] | SOME e => src_calls_expr e))
+       (int_calls_opt opt)) /\
+  (!env fs. well_typed_named_exprs env fs ==>
+     EVERY (\c. MEM (nsid_to_string c) (src_calls_named fs)) (int_calls_named_exprs fs))
+Proof
+  ho_match_mp_tac well_typed_expr_ind >> rpt conj_tac >> rpt gen_tac >>
+  TRY strip_tac >>
+  simp[well_typed_expr_def, src_calls_expr_def, int_calls_expr_def,
+       EVERY_MEM, MEM_APPEND, optionTheory.IS_SOME_EXISTS, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[well_typed_expr_def, EVERY_MEM, MEM_FLAT] >>
+  metis_tac[create_source_order_mem]
+QED
+
+Theorem atarget_src_calls[local]:
+  (!t env ty. well_typed_atarget env t ty ==>
+     EVERY (\c. MEM (nsid_to_string c) (src_calls_atarget t)) (int_calls_atarget t)) /\
+  (!ts env tys. LIST_REL (\t ty. well_typed_atarget env t ty) ts tys ==>
+     EVERY (\c. MEM (nsid_to_string c) (src_calls_atargets ts)) (int_calls_atargets ts))
+Proof
+  ho_match_mp_tac src_calls_atarget_ind >>
+  simp[well_typed_atarget_def, well_typed_target_def, src_calls_atarget_def,
+       int_calls_atarget_def, EVERY_MEM, MEM_APPEND, optionTheory.IS_SOME_EXISTS] >>
+  rpt strip_tac >> gvs[]
+  >- (mp_tac (Q.SPECL [`env`,`tgt`] (cj 3 well_typed_src_calls)) >> simp[EVERY_MEM]) >>
+  metis_tac[]
+QED
+
+Theorem type_stmt_src_calls[local]:
+  (!env ret s env'. type_stmt env ret s = SOME env' ==>
+    EVERY (\c. MEM (nsid_to_string c) (src_calls_stmt s)) (int_calls_stmt s)) /\
+  (!env ret ss env'. type_stmts env ret ss = SOME env' ==>
+    EVERY (\c. MEM (nsid_to_string c) (src_calls_stmts ss)) (int_calls_stmts ss))
+Proof
+  ho_match_mp_tac type_stmt_ind >> rpt conj_tac >> rpt gen_tac >>
+  TRY strip_tac >> rpt gen_tac >> rpt strip_tac >>
+  gvs[type_stmt_def, AllCaseEqs(), int_calls_stmt_def, src_calls_stmt_def,
+      optionTheory.IS_SOME_EXISTS, well_typed_custom_error_def,
+      vyperTypeArgFitsTheory.atarget_accepts_iff,
+      int_calls_assert_reason_def, int_calls_raise_reason_def,
+      src_calls_assert_reason_def, src_calls_raise_reason_def,
+      int_calls_expr_def, well_typed_target_def, EVERY_MEM, MEM_APPEND] >>
+  TRY (Cases_on `it`) >> TRY (Cases_on `reason`) >>
+  gvs[well_typed_iterator_def, int_calls_iterator_def, src_calls_iterator_def,
+      EVERY_MEM, MEM_APPEND, well_typed_custom_error_def,
+      int_calls_assert_reason_def, int_calls_raise_reason_def,
+      src_calls_assert_reason_def, src_calls_raise_reason_def] >>
+  imp_res_tac (cj 1 well_typed_src_calls) >>
+  imp_res_tac (cj 4 well_typed_src_calls) >>
+  imp_res_tac (cj 1 atarget_src_calls) >>
+  imp_res_tac (REWRITE_RULE [optionTheory.IS_SOME_EXISTS] (cj 3 well_typed_src_calls)) >>
+  fs[EVERY_MEM] >> rpt strip_tac >> res_tac >> gvs[] >> metis_tac[]
 QED
 
 Theorem linked_root_live[local]:
@@ -138,6 +215,15 @@ Proof
   simp[] >> drule_all_then ACCEPT_TAC contract_call_edges_function
 QED
 
+Theorem checked_subst_defaults_int_calls[local]:
+  check_contract mode layouts addr mods = SOME art ==>
+  !ds. int_calls_exprs (subst_consts_exprs_mods (consts_env_mods mods) ds) =
+       int_calls_exprs ds
+Proof
+  strip_tac >> drule checked_subst_consts_int_calls_mods >> strip_tac >>
+  Induct >> simp[subst_consts_expr_mods_def, int_calls_expr_def]
+QED
+
 Theorem subst_fn_int_calls[local]:
   check_contract mode layouts addr mods = SOME art /\
   MEM g (src_calls_fn (subst_consts_fn_mods (consts_env_mods mods)
@@ -146,12 +232,36 @@ Theorem subst_fn_int_calls[local]:
 Proof
   strip_tac >>
   drule checked_subst_consts_int_calls_mods >> strip_tac >>
-  `!es. int_calls_exprs (subst_consts_exprs_mods (consts_env_mods mods) es) =
-        int_calls_exprs es` by
-    (Induct >> simp[subst_consts_expr_mods_def,int_calls_expr_def]) >>
+  drule checked_subst_defaults_int_calls >> strip_tac >>
   fs[subst_consts_fn_mods_def] >>
   drule src_calls_fn_int_calls >>
   simp[function_int_calls_def]
+QED
+
+Theorem checked_decl_callee_coverage:
+  check_contract mode layouts addr mods = SOME art /\
+  ALOOKUP mods src = SOME tops /\
+  MEM (FunctionDecl vis mut nr rr name args ds ret ss) tops /\
+  function_live layouts addr mods (live_functions layouts addr mods) (src,name) /\
+  check_function_body_in_mode mode vis /\
+  ds' = subst_consts_exprs_mods (consts_env_mods mods) ds /\
+  ss' = subst_consts_stmts_mods (consts_env_mods mods) ss /\
+  MEM k (function_int_calls ds' ss') ==>
+  k IN FDOM art.cta_fn_sigs /\
+  MEM k (function_int_calls ds ss) /\
+  MEM (nsid_to_string k) (src_calls_fn (mut,nr,rr,name,args,ds,ret,ss)) /\
+  MEM (nsid_to_string k) (src_calls_fn (mut,nr,rr,name,args,ds',ret,ss'))
+Proof
+  strip_tac >> drule_all check_contract_function_body_MEM >>
+  simp[check_function_body_def, LET_THM, optionTheory.IS_SOME_EXISTS] >> strip_tac >>
+  drule checked_subst_consts_int_calls_mods >> strip_tac >>
+  drule checked_subst_defaults_int_calls >> strip_tac >>
+  fs[function_int_calls_def, MEM_APPEND, src_calls_fn_def] >>
+  imp_res_tac (cj 4 well_typed_int_calls_fn_sigs) >>
+  imp_res_tac (cj 2 type_stmt_int_calls_fn_sigs) >>
+  imp_res_tac (cj 4 well_typed_src_calls) >>
+  imp_res_tac (cj 2 type_stmt_src_calls) >>
+  fs[EVERY_MEM, defaults_env_def, function_entry_env_fn_sigs] >> metis_tac[]
 QED
 
 Theorem checked_decl_source_calls[local]:
@@ -189,6 +299,117 @@ Proof
   `EVERY P (reach_internals_unit ints fuel seen (internal_callees_unit ints h))` by
     (first_x_assum irule >> simp[]) >>
   rw[] >> simp[EVERY_SNOC]
+QED
+
+Theorem reach_internals_unit_extends[local]:
+  !fuel seen gs. set seen SUBSET set (reach_internals_unit ints fuel seen gs)
+Proof
+  Induct >> simp[reach_internals_unit_def] >>
+  Induct_on `gs` >> simp[] >> rpt gen_tac >>
+  Cases_on `MEM h seen` >> simp[] >>
+  qabbrev_tac `child = reach_internals_unit ints fuel seen (internal_callees_unit ints h)` >>
+  `set seen SUBSET set child` by simp[Abbr `child`] >>
+  Cases_on `MEM h child` >> simp[] >>
+  irule SUBSET_TRANS
+  >- (qexists_tac `set child` >> simp[]) >>
+  qexists_tac `set (SNOC h child)` >>
+  simp[] >> irule SUBSET_TRANS >> qexists_tac `set child` >>
+  simp[LIST_TO_SET_SNOC, SUBSET_DEF]
+QED
+
+Theorem reach_internals_unit_closed[local]:
+  !fuel seen gs avail.
+    FINITE avail /\ CARD avail <= fuel /\
+    set gs INTER dom SUBSET avail /\ avail SUBSET good /\
+    (!x y. x IN avail /\ y IN dom /\
+           MEM y (internal_callees_unit ints x) ==> y IN avail) /\
+    (!x. x NOTIN dom ==> internal_callees_unit ints x = []) /\
+    irreflexive (TC (\x y. x IN good /\ y IN dom /\
+                          MEM y (internal_callees_unit ints x))) /\
+    (!x y. MEM x seen /\ y IN dom /\ MEM y (internal_callees_unit ints x)
+           ==> MEM y seen) ==>
+    set gs INTER dom SUBSET set (reach_internals_unit ints fuel seen gs) /\
+    (!x y. MEM x (reach_internals_unit ints fuel seen gs) /\ y IN dom /\
+           MEM y (internal_callees_unit ints x) ==>
+           MEM y (reach_internals_unit ints fuel seen gs))
+Proof
+  Induct
+  >- (rpt gen_tac >> simp[reach_internals_unit_def] >> strip_tac >>
+      `avail = {}` by
+        (qpat_assum `FINITE avail` (fn th =>
+           qpat_assum `CARD avail = 0` (ACCEPT_TAC o EQ_MP (MATCH_MP CARD_EQ_0 th)))) >>
+      gvs[SUBSET_EMPTY] >> first_assum ACCEPT_TAC) >>
+  PURE_REWRITE_TAC [reach_internals_unit_def] >> Induct_on `gs`
+  >- (PURE_REWRITE_TAC [FOLDL, LIST_TO_SET, INTER_EMPTY, EMPTY_SUBSET] >>
+      rpt strip_tac >> simp[] >> first_x_assum drule_all >> simp[]) >>
+  PURE_REWRITE_TAC [FOLDL, LET_THM, LIST_TO_SET] >> BETA_TAC >>
+  rpt gen_tac >> strip_tac >>
+  qabbrev_tac `child = internal_callees_unit ints h` >>
+  qabbrev_tac `tail = \s. FOLDL (\seen g.
+      if MEM g seen then seen else
+      let seen' = reach_internals_unit ints fuel seen (internal_callees_unit ints g) in
+      if MEM g seen' then seen' else SNOC g seen') s gs` >>
+  `set gs INTER dom SUBSET avail` by fs[SUBSET_DEF] >>
+  `!s. set s SUBSET set (tail s)` by
+    (qx_gen_tac `s` >>
+     qspecl_then [`SUC fuel`,`s`,`gs`] mp_tac reach_internals_unit_extends >>
+     simp[reach_internals_unit_def, Abbr `tail`]) >>
+  Cases_on `MEM h seen`
+  >- (ASM_REWRITE_TAC[] >>
+      `MEM h (tail seen)` by fs[SUBSET_DEF] >>
+      qpat_assum `!s a. FINITE a /\ _ ==> _`
+        (qspecl_then [`seen`,`avail`] mp_tac) >>
+      fs[SUBSET_DEF] >> metis_tac[]) >>
+  ASM_REWRITE_TAC[] >>
+  qabbrev_tac `sub = {y | y IN avail /\
+    TC (\x y. x IN good /\ y IN dom /\ MEM y (internal_callees_unit ints x)) h y}` >>
+  `FINITE sub` by (irule SUBSET_FINITE >> qexists_tac `avail` >> simp[Abbr `sub`, SUBSET_DEF]) >>
+  `sub SUBSET good` by fs[Abbr `sub`, SUBSET_DEF] >>
+  `h IN dom ==> h IN avail /\ h IN good` by fs[SUBSET_DEF] >>
+  `set child INTER dom SUBSET sub` by
+    (simp[SUBSET_DEF, Abbr `sub`, Abbr `child`] >> rpt gen_tac >>
+     strip_tac >> conj_tac
+     >- (qpat_assum `!x y. x IN avail /\ _ ==> _` irule >> simp[] >>
+         qexists_tac `h` >> simp[] >>
+         `h IN dom` by
+           (CCONTR_TAC >> qpat_assum `!x. x NOTIN dom ==> _`
+              (drule_then (fn th => fs[th]))) >>
+         qpat_assum `(h INSERT set gs) INTER dom SUBSET avail`
+           (mp_tac o Q.SPEC `h` o REWRITE_RULE [SUBSET_DEF]) >> simp[]) >>
+     irule TC_SUBSET >> simp[] >>
+     CCONTR_TAC >> `h NOTIN dom` by metis_tac[] >>
+     qpat_assum `!x. x NOTIN dom ==> _` (drule_then (fn th => fs[th]))) >>
+  `CARD sub <= fuel` by
+    (Cases_on `h IN dom`
+     >- (`sub PSUBSET avail` by
+           (simp[PSUBSET_MEMBER, Abbr `sub`, SUBSET_DEF] >>
+            qexists_tac `h` >> fs[SUBSET_DEF, irreflexive_def]) >>
+         drule_all_then mp_tac CARD_PSUBSET >> simp[]) >>
+     `internal_callees_unit ints h = []` by metis_tac[] >>
+     `sub = {}` suffices_by simp[] >>
+     simp[Abbr `sub`, EXTENSION, Once TC_CASES1]) >>
+  `!x y. x IN sub /\ y IN dom /\ MEM y (internal_callees_unit ints x) ==> y IN sub` by
+    (simp[Abbr `sub`] >> rpt gen_tac >> strip_tac >> conj_tac
+     >- (qpat_assum `!x y. x IN avail /\ _ ==> _`
+           (qspecl_then [`x`,`y`] mp_tac) >> simp[]) >>
+     irule (CONJUNCT2 (SPEC_ALL TC_RULES)) >> qexists_tac `x` >>
+     simp[] >> irule TC_SUBSET >> fs[SUBSET_DEF]) >>
+  qpat_x_assum `!seen gs avail. FINITE avail /\ CARD avail <= fuel /\ _ ==> _`
+    (qspecl_then [`seen`,`child`,`sub`] mp_tac) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  qabbrev_tac `after = reach_internals_unit ints fuel seen child` >>
+  qabbrev_tac `next = if MEM h after then after else SNOC h after` >>
+  `MEM h next /\ set after SUBSET set next` by
+    (unabbrev_all_tac >> rw[SUBSET_DEF]) >>
+  `set child INTER dom SUBSET set next` by metis_tac[SUBSET_TRANS] >>
+  `!x y. MEM x next /\ y IN dom /\ MEM y (internal_callees_unit ints x) ==> MEM y next` by
+    (rpt gen_tac >> strip_tac >>
+     `MEM x after \/ x = h` by (Cases_on `MEM h after` >> gvs[Abbr `next`]) >>
+     fs[SUBSET_DEF, Abbr `child`] >> metis_tac[]) >>
+  qpat_x_assum `!seen avail. FINITE avail /\ _ ==> _`
+    (qspecl_then [`next`,`avail`] mp_tac) >>
+  `MEM h (tail next)` by fs[SUBSET_DEF] >>
+  fs[SUBSET_DEF, markerTheory.Abbrev_def] >> metis_tac[]
 QED
 
 Theorem raw_pool_origin[local]:
@@ -264,6 +485,99 @@ Proof
   gvs[] >>
   drule_all checked_decl_source_calls >>
   simp[subst_consts_fn_mods_def]
+QED
+
+val pool_origin = ``
+  !src f. MEM (src,f) pool ==>
+    ?tops vis mut nr rr name args ds ret ss.
+      ALOOKUP mods src = SOME tops /\ check_function_body_in_mode mode vis /\
+      MEM (FunctionDecl vis mut nr rr name args ds ret ss) tops /\
+      f = subst_consts_fn_mods (consts_env_mods mods) (mut,nr,rr,name,args,ds,ret,ss)``
+
+val live_key = ``\g k.
+  g = nsid_to_string k /\ MEM k (linked_live_functions mods exps) /\
+  k IN FDOM art.cta_fn_sigs``
+
+Theorem checked_pool_edge[local]:
+  check_contract mode layouts addr mods = SOME art /\ ^pool_origin /\
+  ^live_key g k /\ MEM h (internal_callees_unit pool g) ==>
+  ?j. ^live_key h j /\ call_edge_rel (contract_call_edges mods) k j
+Proof
+  simp[internal_callees_unit_def, MEM_FLAT, MEM_MAP, MEM_FILTER,
+       pairTheory.EXISTS_PROD, PULL_EXISTS] >>
+  rpt strip_tac >>
+  qmatch_asmsub_abbrev_tac `MEM (src,f) pool` >>
+  qpat_assum `!s f. MEM (s,f) pool ==> _` (drule_then strip_assume_tac) >>
+  qpat_assum `g = nsid_to_string k` SUBST_ALL_TAC >>
+  drule_all checked_pool_key_calls >> strip_tac >>
+  qpat_x_assum `f = subst_consts_fn_mods _ _` SUBST_ALL_TAC >>
+  drule_all subst_fn_int_calls >> simp[MEM_MAP] >>
+  disch_then (qx_choose_then `call` strip_assume_tac) >>
+  imp_res_tac checked_signature_properties >>
+  gvs[subst_consts_fn_mods_def, fn_decl_name_def] >>
+  drule_all checked_function_pair_calls >> strip_tac >>
+  qpat_assum `EVERY _ (function_int_calls _ _)`
+    (mp_tac o Q.SPEC `call` o REWRITE_RULE [EVERY_MEM]) >> simp[] >> strip_tac >>
+  PairCases_on `call` >> qexistsl_tac [`call0`,`call1`] >>
+  simp[call_edge_rel_def] >>
+  drule ALOOKUP_MEM >> strip_tac >> drule_all_then ACCEPT_TAC contract_call_edges_function
+QED
+
+val pool_labels = ``set (MAP (\(s,f). nsid_to_string (s,fn_decl_name f)) pool)``
+val reached_labels = ``reach_internals_unit pool (LENGTH pool) [] gs``
+
+Theorem checked_reach_internals_unit_closed:
+  check_contract mode layouts addr mods = SOME art /\ ^pool_origin /\
+  EVERY (\g. ?k. ^live_key g k) gs ==>
+  set gs INTER ^pool_labels SUBSET set ^reached_labels /\
+  (!g h. MEM g ^reached_labels /\ h IN ^pool_labels /\
+         MEM h (internal_callees_unit pool g) ==> MEM h ^reached_labels)
+Proof
+  strip_tac >> qabbrev_tac `dom = ^pool_labels` >>
+  qabbrev_tac `good = {g | ?k. ^live_key g k}` >>
+  qabbrev_tac `R = \g h. g IN good /\ h IN dom /\ MEM h (internal_callees_unit pool g)` >>
+  `!g h. R g h ==> ?k j. ^live_key g k /\ ^live_key h j /\
+                            call_edge_rel (contract_call_edges mods) k j` by
+    (simp[Abbr `R`, Abbr `good`] >> rpt strip_tac >> qexists_tac `k` >>
+     drule_all (SIMP_RULE bool_ss [] checked_pool_edge) >> simp[]) >>
+  `!g k j. ^live_key g k /\ ^live_key g j ==> k = j` by
+    (BETA_TAC >> rpt strip_tac >> irule nsid_to_string_dot_free_injective >>
+     imp_res_tac checked_signature_properties >> gvs[]) >>
+  `!g h. TC R g h ==> ?k j. ^live_key g k /\ ^live_key h j /\
+                                 TC (call_edge_rel (contract_call_edges mods)) k j` by
+    (ho_match_mp_tac TC_INDUCT >> fs[] >> conj_tac
+     >- (rpt strip_tac >> qpat_assum `!g h. R g h ==> _` (drule_then strip_assume_tac) >>
+         qexistsl_tac [`k`,`j`] >> simp[] >> irule TC_SUBSET >> simp[]) >>
+     rpt gen_tac >> disch_then (CONJUNCTS_THEN2
+       (qx_choosel_then [`first`,`left`] strip_assume_tac)
+       (qx_choosel_then [`right`,`last`] strip_assume_tac)) >>
+     `left = right` by metis_tac[] >>
+     qexistsl_tac [`first`,`last`] >> simp[] >>
+     irule (CONJUNCT2 (SPEC_ALL TC_RULES)) >> qexists_tac `left` >> gvs[]) >>
+  `irreflexive (TC R)` by
+    (drule check_contract_call_graph_acyclic >>
+     simp[contract_call_graph_acyclic_correct, irreflexive_def] >> metis_tac[]) >>
+  `FINITE dom /\ CARD dom <= LENGTH pool` by
+    (mp_tac (Q.ISPEC `MAP (\(s,f). nsid_to_string (s,fn_decl_name f)) pool`
+       (GEN_ALL CARD_LIST_TO_SET)) >> simp[Abbr `dom`]) >>
+  irule reach_internals_unit_closed >>
+  simp[] >> conj_tac
+  >- (rpt strip_tac >>
+      `FILTER (\(s,f). nsid_to_string (s,fn_decl_name f) = x) pool = []` by
+        (fs[Abbr `dom`, FILTER_EQ_NIL, EVERY_MEM, MEM_MAP] >>
+         rpt strip_tac >> rename1 `MEM item pool` >> Cases_on `item` >> gvs[] >>
+         metis_tac[]) >>
+      simp[internal_callees_unit_def]) >>
+  qexistsl_tac [`dom INTER good`,`good`] >>
+  fs[Abbr `R`, FINITE_INTER] >>
+  conj_tac
+  >- (rpt strip_tac >>
+      qpat_assum `!g h. g IN good /\ h IN dom /\ _ ==> _`
+        (qspecl_then [`x`,`y`] mp_tac) >>
+      simp[Abbr `good`] >> metis_tac[]) >>
+  conj_tac >- (irule arithmeticTheory.LESS_EQ_TRANS >> qexists_tac `CARD dom` >>
+              simp[CARD_SUBSET]) >>
+  fs[SUBSET_DEF, EVERY_MEM, Abbr `good`]
 QED
 
 Theorem packaged_order_live[local]:
@@ -510,4 +824,41 @@ Proof
   qexistsl_tac [`addr`,`art`,`LENGTH (ints ++ ctors)`,
     `case cf of NONE => [] | SOME f => src_calls_fn f`,`layouts`,`T`,`ints ++ ctors`] >>
   simp[] >> first_assum ACCEPT_TAC
+QED
+
+val unit_pool = ``if mode then
+  (ints : (num option # function_mutability # bool # bool # string #
+           (string # type) list # expr list # type # stmt list) list) ++ ctors else ints``
+val constructor = ``cf : (function_mutability # bool # bool # string #
+                           (string # type) list # expr list # type # stmt list) option``
+val unit_roots = ``if mode then (case ^constructor of NONE => [] | SOME f => src_calls_fn f)
+  else FLAT (MAP (\(src,f). src_calls_fn f) (exported_runtime_fns mods exps)) ++
+       FLAT (MAP external_calls (main_module mods))``
+val unit_order = ``if mode then deploy_internal_order_unit ^constructor (ints ++ ctors)
+  else runtime_internal_order_unit (exported_runtime_fns mods exps) (main_module mods) ints``
+val unit_labels = ``set (MAP (\(s,f). nsid_to_string (s,fn_decl_name f)) ^unit_pool)``
+
+Theorem checked_unit_internal_order_closed:
+  check_contract mode layouts addr mods = SOME art /\ exports_ok layouts addr mods exps /\
+  classify_functions_unit mods exps = (exts,ints,fb,cf,ctors) ==>
+  set ^unit_roots INTER ^unit_labels SUBSET set ^unit_order /\
+  (!g h. MEM g ^unit_order /\ h IN ^unit_labels /\
+         MEM h (internal_callees_unit ^unit_pool g) ==> MEM h ^unit_order)
+Proof
+  strip_tac >>
+  `!s f. MEM (s,f) ^unit_pool ==>
+     ?tops vis mut nr rr name args ds ret ss.
+       ALOOKUP mods s = SOME tops /\ check_function_body_in_mode mode vis /\
+       MEM (FunctionDecl vis mut nr rr name args ds ret ss) tops /\
+       f = subst_consts_fn_mods (consts_env_mods mods) (mut,nr,rr,name,args,ds,ret,ss)` by
+    (rpt strip_tac >> irule classified_pool_origin >>
+     Cases_on `mode` >> fs[MEM_APPEND] >> metis_tac[]) >>
+  `EVERY (\g. ?k. ^live_key g k) ^unit_roots` by
+    (Cases_on `mode` >> simp[EVERY_APPEND]
+     >- (drule_all main_ctor_source_calls >> simp[]) >>
+     drule_all exported_runtime_source_calls >> strip_tac >>
+     drule main_external_source_calls >> disch_then (qspec_then `exps` mp_tac) >> simp[]) >>
+  drule_all_then strip_assume_tac checked_reach_internals_unit_closed >>
+  Cases_on `mode` >> fs[runtime_internal_order_unit_def, deploy_internal_order_unit_def] >>
+  first_assum ACCEPT_TAC
 QED
