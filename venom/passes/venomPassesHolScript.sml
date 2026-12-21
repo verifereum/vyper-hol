@@ -73,6 +73,7 @@ Ancestors
   gasEventPaddingCompose[qualified,ignore_grammar] gasZeroExtend[qualified,ignore_grammar]
   midAc49Complete[qualified,ignore_grammar] midAc49Error[qualified,ignore_grammar]
   midRu45Close[qualified,ignore_grammar] o2StretchParamLayout[qualified,ignore_grammar]
+  o2DynSepTransport[qualified,ignore_grammar]
   o2TransportDrop[qualified,ignore_grammar]
   (* O2 AssignElimination and RemoveUnused keep-run proofs *)
   o2RunRemoveUnusedKeep[qualified,ignore_grammar]
