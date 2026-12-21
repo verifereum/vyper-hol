@@ -48,6 +48,8 @@ Ancestors
   lowerDloadPtrDalloca[qualified,ignore_grammar]
   contextCodegenRelProps contextActiveInstProps
   frameFiniteExecution frameFiniteControl
+  frameRelocationMemory[qualified,ignore_grammar] codegenRel[qualified,ignore_grammar]
+  venomInstProofs1[qualified,ignore_grammar]
   functionInlinerDefs functionInlinerSiteLayout indexedLists rich_list
   o1LowerDloadOccurrence
   functionInlinerSiteRun functionInlinerSiteGuard functionInlinerSiteRel functionInlinerSiteInv
@@ -3744,7 +3746,7 @@ Triviality inl_boundary_ordinary_saved:
       EVERY (\cf. inl_reach_zero_offsets cf (step_prov tPG tG a.ia_inst tp) na.ia_state)
         (g::fs)) /\
     (inl_boundary_memory_opcode i.inst_opcode \/ inl_boundary_effect_opcode i.inst_opcode \/
-     MEM i.inst_opcode [ALLOCA;DALLOCA] \/
+     MEM i.inst_opcode [ALLOCA;DALLOCA] \/ i.inst_opcode = OFFSET \/
      inl_scalar_opcode i.inst_opcode ==>
       !tPG tG tt.
         inl_reach_live_ghost (discarded owner) sites dyn f tG tt.t_var /\
@@ -3915,7 +3917,7 @@ Proof
      qpat_assum `na.ia_state = tp with vs_inst_idx := _` (PURE_ONCE_REWRITE_TAC o single) >>
      simp_tac (srw_ss()) []) >>
   `inl_boundary_memory_opcode i.inst_opcode \/ inl_boundary_effect_opcode i.inst_opcode \/
-     MEM i.inst_opcode [ALLOCA;DALLOCA] \/
+     MEM i.inst_opcode [ALLOCA;DALLOCA] \/ i.inst_opcode = OFFSET \/
      inl_scalar_opcode i.inst_opcode ==>
       !tPG tG tt.
         inl_reach_live_ghost (discarded owner) sites dyn f tG tt.t_var /\
@@ -4105,6 +4107,45 @@ Proof
            (qpat_assum `inl_boundary_effect_opcode i.inst_opcode`
               (strip_assume_tac o REWRITE_RULE [MEM]) >> simp[]) >>
          drule_all inl_reach_effect_taint_step >> simp[]) >>
+     Cases_on `i.inst_opcode = OFFSET`
+     >- (`a.ia_inst.inst_opcode = OFFSET` by fs[is_param_opcode_def] >>
+         `~MEM i.inst_opcode [JMP;JNZ;PHI;INVOKE;RET;RETFMP] /\ ~is_param_opcode i.inst_opcode` by simp[is_param_opcode_def] >>
+         drule_all_then strip_assume_tac inl_first_cut_mapped_value_inst_at >>
+         `?off lbl out. i.inst_operands = [Lit off; Label lbl] /\ i.inst_outputs = [out]` by
+           (irule inst_wf_offset_shape >> simp[]) >>
+         pop_assum strip_assume_tac >>
+         `a.ia_inst.inst_operands = i.inst_operands` by
+           fs[inl_operands_mapped_def, inl_map_operand_def] >>
+         `out_taint tt a.ia_inst a.ia_state SUBSET out_taint tn i s` by
+           simp[out_taint_def, eval_operand_def] >>
+         `inl_reach_prov sites dyn (occurrence_out f.if_owner HP H i post)
+            (out_prov PG G i post) (out_prov tPG tG a.ia_inst tp)` by
+           simp[inl_reach_prov_def, occurrence_out_def, out_prov_def] >>
+         asm_rewrite_tac[] >> conj_tac
+         >- (mp_tac (INST [mk_var ("discarded", ``:string set``) |->
+                ``(discarded:num -> string set) owner``]
+               (Q.INST [`sp` |-> `post`, `post` |-> `next_inst post`,
+                 `j` |-> `a.ia_inst`, `t` |-> `a.ia_state`]
+                 (SPEC_ALL inl_reach_live_ghost_step))) >>
+             impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[]) >>
+             disch_then (fn th => qpat_assum `i.inst_outputs = [out]`
+               (ACCEPT_TAC o (fn eq => SUBS [eq] th)))) >>
+         `new_site_bytes s post = {} /\ new_site_bytes a.ia_state tp = {}` by
+           (conj_tac >> irule frameRelocationMemoryTheory.new_site_bytes_unchanged >>
+            conj_tac >> FIRST
+              [irule venomMemPropsTheory.step_inst_base_preserves_allocas,
+               irule venomInstProofs1Theory.step_inst_base_preserves_fmp_ordinary] >>
+            FIRST
+              [qexists_tac `i` >> simp[is_terminator_def, is_alloca_op_def, is_ext_call_op_def] >> NO_TAC,
+               qexists_tac `a.ia_inst` >> simp[is_terminator_def, is_alloca_op_def, is_ext_call_op_def]]) >>
+         qpat_x_assum `inl_reach_shared_taint tn tt` mp_tac >>
+         qpat_x_assum `inl_reach_mem_taint lo sites dyn tn tt` mp_tac >>
+         asm_simp_tac (srw_ss()) [inl_reach_shared_taint_def, inl_reach_mem_taint_def, step_taint_def, LET_THM,
+            mem_taint_def, step_writes_def, range_bytes_def, store_taint_def,
+            adopt_reset_def, imm_taint_def, written_taint_def,
+            codegenRelTheory.source_memory_write_ranges_def] >>
+         rpt (disch_then (MAP_EVERY assume_tac o CONJUNCTS)) >>
+         rpt conj_tac >> first_assum ACCEPT_TAC) >>
      Cases_on `inl_scalar_opcode i.inst_opcode`
      >- (`inl_effect_outputs f fs i a.ia_inst /\
           inl_reach_prov sites dyn (occurrence_out f.if_owner HP H i post)
@@ -4827,7 +4868,49 @@ Proof
   cheat
 QED
 
-(* TEMPORARILY CHEATED - diagnostic replay, original tactic failed.
+Triviality inl_boundary_ordinary_packet:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  inl_boundary_saved_with row_ok discarded vs C C' lo D site stk U fs a suspended sites dyn /\
+  inl_boundary_windows_with opening_ok row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs
+    suspended sites dyn f a /\
+  inl_boundary_discarded fn s.vs_current_bb s.vs_inst_idx (discarded owner) /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
+  inliner_site_fresh C ist /\ fmp_free_ctx C /\ o1_run_state_ok vs /\
+  lo <= vs.vs_alloca_next /\ EVERY (inliner_code_pred row_shape P) C.ctx_functions /\
+  LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
+  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
+  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
+  inl_boundary_saved_taint stk /\
+  inl_effect_request_scope D tn s (OK post) /\ (ctx_has_dalloca C ==> allocas_below_fmp s) /\
+  inliner_allocation_fits vs C' a.ia_inst a.ia_state /\
+  a.ia_state.vs_alloca_next < dimword (:256) /\
+  (ctx_has_dalloca C' ==> a.ia_state.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
+  opening_ok a.ia_inst a.ia_state /\
+  access_ok lo G fn i s /\ taint_ok fn tn i s /\
+  access_ok lo f.if_prov (fn with fn_blocks := []) i f.if_state /\
+  taint_ok fn (tn with t_var := f.if_tvar) i f.if_state /\
+  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
+    (SOME (OriginOrdinary fuel post)) q' ==>
+  ?g na tp B' H' sites' dyn' discarded'.
+    step_inst 0 C' a.ia_inst a.ia_state = OK tp /\
+    (a.ia_inst.inst_opcode = i.inst_opcode \/
+     is_param_opcode i.inst_opcode /\ a.ia_inst.inst_opcode = ASSIGN) /\
+    na.ia_fn = a.ia_fn /\
+    na.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx /\
+    B' = occurrence_sites_step owner B i post /\ H' = occurrence_step owner HP H i post /\
+    inl_site_boundary_projected discarded' vs C C' lo D site q'
+      n owner U B' HP H' g fs na suspended sites' dyn' /\
+    inl_boundary_saved_with row_ok discarded' vs C C' lo D site stk U fs na suspended sites' dyn' /\
+    inl_boundary_windows_with opening_ok row_ok discarded' vs C C' lo D site stk PG fn n owner U HP fs
+      suspended sites' dyn' g na /\
+    inl_boundary_discarded fn post.vs_current_bb (SUC s.vs_inst_idx) (discarded' owner) /\
+    (!tPG tG tt. taint_var_bounded tt.t_var /\
+      inl_boundary_active_ghosts discarded lo sites dyn f fs s a.ia_state HP PG tn tPG tG tt ==>
+      inl_boundary_active_ghosts discarded' lo sites' dyn' g fs
+        (next_inst post) na.ia_state HP PG (step_taint i s post tn) tPG
+        (step_prov tPG tG a.ia_inst tp) (step_taint a.ia_inst a.ia_state tp tt))
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `f.if_owner = owner` by fs[inl_site_boundary_projected_def] >>
@@ -4944,7 +5027,8 @@ Proof
     (Cases_on `q'` >> fs[inl_site_boundary_projected_def]) >>
   SUBGOAL_THEN
     ``inl_boundary_memory_opcode i.inst_opcode \/ inl_boundary_effect_opcode i.inst_opcode \/
-      MEM i.inst_opcode [ALLOCA;DALLOCA] \/ inl_scalar_opcode i.inst_opcode``
+      MEM i.inst_opcode [ALLOCA;DALLOCA] \/ i.inst_opcode = OFFSET \/
+      inl_scalar_opcode i.inst_opcode``
     (assume_tac o BETA_RULE)
   >- (BETA_TAC >>
      drule_all inl_boundary_source_shape_at >> strip_tac >>
@@ -4952,7 +5036,7 @@ Proof
      drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
      drule_all inl_fit_ordinary_source_syntax_code_at >> strip_tac >>
      Cases_on `MEM i.inst_opcode [ALLOCA;DALLOCA]` >> simp[] >>
-     Cases_on `i.inst_opcode = OFFSET` >- simp[inl_scalar_opcode_def] >>
+     Cases_on `i.inst_opcode = OFFSET` >- simp[] >>
      mp_tac (Q.INST [`opc` |-> `i.inst_opcode`] (SPEC_ALL inl_fit_ordinary_opcode_cases)) >>
      impl_tac >- fs[MEM] >>
      qpat_x_assum `i.inst_opcode <> MEMTOP` mp_tac >>
@@ -4988,53 +5072,6 @@ Proof
      venom_state_accfupds] >>
   qpat_assum `g.if_owner = owner` (PURE_REWRITE_TAC o single) >>
   fs[ASSUME ``na.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx``]
-QED
-*)
-Triviality inl_boundary_ordinary_packet:
-  inl_site_boundary_projected discarded vs C C' lo D site
-    (JointConfig stk PG G tn fn i s oms om hs h)
-    n owner U B HP H f fs a suspended sites dyn /\
-  inl_boundary_saved_with row_ok discarded vs C C' lo D site stk U fs a suspended sites dyn /\
-  inl_boundary_windows_with opening_ok row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs
-    suspended sites dyn f a /\
-  inl_boundary_discarded fn s.vs_current_bb s.vs_inst_idx (discarded owner) /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
-  inliner_site_fresh C ist /\ fmp_free_ctx C /\ o1_run_state_ok vs /\
-  lo <= vs.vs_alloca_next /\ EVERY (inliner_code_pred row_shape P) C.ctx_functions /\
-  LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
-  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
-  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-  inl_boundary_saved_taint stk /\
-  inl_effect_request_scope D tn s (OK post) /\ (ctx_has_dalloca C ==> allocas_below_fmp s) /\
-  inliner_allocation_fits vs C' a.ia_inst a.ia_state /\
-  a.ia_state.vs_alloca_next < dimword (:256) /\
-  (ctx_has_dalloca C' ==> a.ia_state.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
-  opening_ok a.ia_inst a.ia_state /\
-  access_ok lo G fn i s /\ taint_ok fn tn i s /\
-  access_ok lo f.if_prov (fn with fn_blocks := []) i f.if_state /\
-  taint_ok fn (tn with t_var := f.if_tvar) i f.if_state /\
-  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
-    (SOME (OriginOrdinary fuel post)) q' ==>
-  ?g na tp B' H' sites' dyn' discarded'.
-    step_inst 0 C' a.ia_inst a.ia_state = OK tp /\
-    (a.ia_inst.inst_opcode = i.inst_opcode \/
-     is_param_opcode i.inst_opcode /\ a.ia_inst.inst_opcode = ASSIGN) /\
-    na.ia_fn = a.ia_fn /\
-    na.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx /\
-    B' = occurrence_sites_step owner B i post /\ H' = occurrence_step owner HP H i post /\
-    inl_site_boundary_projected discarded' vs C C' lo D site q'
-      n owner U B' HP H' g fs na suspended sites' dyn' /\
-    inl_boundary_saved_with row_ok discarded' vs C C' lo D site stk U fs na suspended sites' dyn' /\
-    inl_boundary_windows_with opening_ok row_ok discarded' vs C C' lo D site stk PG fn n owner U HP fs
-      suspended sites' dyn' g na /\
-    inl_boundary_discarded fn post.vs_current_bb (SUC s.vs_inst_idx) (discarded' owner) /\
-    (!tPG tG tt. taint_var_bounded tt.t_var /\
-      inl_boundary_active_ghosts discarded lo sites dyn f fs s a.ia_state HP PG tn tPG tG tt ==>
-      inl_boundary_active_ghosts discarded' lo sites' dyn' g fs
-        (next_inst post) na.ia_state HP PG (step_taint i s post tn) tPG
-        (step_prov tPG tG a.ia_inst tp) (step_taint a.ia_inst a.ia_state tp tt))
-Proof
-  cheat
 QED
 
 (* TEMPORARILY CHEATED - untested unlanded prelude support. Diagnostic only.
@@ -8886,17 +8923,12 @@ Proof
     (PURE_REWRITE_RULE [scoped_count_reachable_ctx] inl_projected_cut_window)
 QED
 
-(* TEMPORARILY CHEATED - diagnostic replay, original tactic failed.
-Proof
-  Cases_on `op` >> EVAL_TAC
-QED
-*)
 Triviality inl_boundary_remaining_opcodes:
-  (pre_fmp_opcode op \/ op = SETFMP) /\ ~MEM op [DJMP; PHI; MEMTOP] /\
+  (pre_fmp_opcode op \/ op = SETFMP) /\ ~MEM op [DJMP; PHI; MEMTOP; OFFSET] /\
   ~(inl_scalar_opcode op /\ ~is_param_opcode op \/ inl_boundary_defined_opcode op) ==>
   MEM op [INVOKE; PARAM; RET; RETFMP; JMP; JNZ] \/ inl_boundary_effect_opcode op
 Proof
-  cheat
+  Cases_on `op` >> EVAL_TAC
 QED
 
 Theorem inl_projected_guarded_reverse_boundary:
@@ -8948,7 +8980,7 @@ Proof
   `i.inst_opcode <> MEMTOP` by
     (Cases_on `i.inst_opcode = SETFMP` >> simp[] >>
      drule_all fn_ptr_ok_non_setfmp >> simp[]) >>
-  `~MEM i.inst_opcode [DJMP; PHI; MEMTOP]` by fs[inst_shape_ok_def, MEM] >>
+  `~MEM i.inst_opcode [DJMP; PHI; MEMTOP; OFFSET]` by fs[inst_shape_ok_def, MEM] >>
   qpat_x_assum `case _ of JointConfig kstk kPG kG ktn kfn ki ks kocs koc khs kh =>
       ~(inl_scalar_opcode ki.inst_opcode /\ ~is_param_opcode ki.inst_opcode \/
         inl_boundary_defined_opcode ki.inst_opcode)`
@@ -10845,7 +10877,9 @@ Proof
   Cases_on `inliner_cut_safe_window fn s`
   >- (drule_all inl_cut_safe_window_cases >>
       disch_then (DISJ_CASES_THEN2 assume_tac (MAP_EVERY assume_tac o CONJUNCTS)) >>
-      gvs[source_memory_read_ranges_def, codegenRelTheory.source_memory_write_ranges_def]) >>
+      gvs[source_memory_read_ranges_def, codegenRelTheory.source_memory_write_ranges_def] >>
+         rpt (disch_then (MAP_EVERY assume_tac o CONJUNCTS)) >>
+         rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `!writing off len.
      MEM (off,len) ((if writing then source_memory_write_ranges else source_memory_read_ranges) i s) /\
      len <> 0 /\ (lo < off+len \/
