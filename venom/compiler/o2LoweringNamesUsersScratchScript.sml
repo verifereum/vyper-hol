@@ -3,7 +3,7 @@ Ancestors
   loweringShapeProps loweringShapeDefs loweringStateRelDefs compileUnit
   functionInlinerRestoreContract pointerClosure pointerConfinedDefs extendRestoreGeometry
   loweringCallBudgetHistory venomExecProofs venomWf bodyFullExtendCodeCuts
-  venomInstructionPositionProps
+  venomInstructionPositionProps stmtLowering fragExec
   compileEnv context emitHelper emitHelperProps venomInst
   list rich_list pred_set relation arithmetic
 
@@ -496,3 +496,119 @@ Theorem lowered_inl_restore_discipline:
   EVERY inl_restore_discipline unit.cu_context.ctx_functions
 
 *)
+
+(* Inputs to the reader/writer proofs for a single emitted copy fragment. *)
+val restore_copy_cut = ``
+  \fn closing r v st st'.
+    wf_function fn /\ fn_has_code st st' fn /\
+    ~not_fresh_at st v /\ not_fresh_at st' v /\
+    ~MEM (EL r closing.bb_instructions) (added_insts st st') /\
+    (!i. MEM i (fn_insts fn) /\ MEM (Var v) i.inst_operands ==>
+      MEM i (added_insts st st')) /\
+    (!i lbl. MEM i (fn_insts fn) /\ MEM lbl (added_labels st st') /\
+       MEM lbl (extend_window_targets i) ==> MEM i (added_insts st st'))
+``;
+
+(* Instance (1), temporary text for assembly. *)
+Theorem restore_typed_store_positions:
+  compile_store_memory_typed cenv dst elem src src_ty st = ((),st') /\
+  ^restore_copy_cut fn closing r v st st' ==>
+  inl_restore_redefined_before_use fn closing r {v}
+Proof
+  cheat
+QED
+
+(* Instance (2), temporary text for assembly. *)
+Theorem restore_slot_copy_positions:
+  compile_copy_elements_to_slots cenv src dst elem count_op transient st = ((),st') /\
+  ^restore_copy_cut fn closing r v st st' ==>
+  inl_restore_redefined_before_use fn closing r {v}
+Proof
+  cheat
+QED
+
+val restore_live_positions = ``
+  \fn closing r v. ?live.
+    (closing.bb_label,SUC r) NOTIN live /\
+    (!p q. inl_restore_unwritten_edge fn v p q /\ q IN live ==> p IN live) /\
+    (!lbl k bb i. lookup_block lbl fn.fn_blocks = SOME bb /\
+      get_instruction bb k = SOME i /\ MEM (Var v) i.inst_operands ==>
+      (lbl,k) IN live)
+``;
+
+val restore_extend_cut = ``
+  \fn opening a closing r st st'.
+    compile_state_ok st /\ fn_has_code st st' fn /\
+    MEM (EL a opening.bb_instructions) (added_insts st st') /\
+    MEM (EL r closing.bb_instructions) (added_insts st st') /\
+    (?pre post. fn_insts fn = pre ++ added_insts st st' ++ post /\
+      EVERY (shape_inst_names (\v. not_fresh_at st v \/ ~not_fresh_at st' v))
+        (pre ++ post))
+``;
+
+(* Instance (3), temporary text for assembly.
+   A derived name either has a live-position set at this window or belongs
+   to one of the two concrete copy runs that supplies its own result. *)
+Theorem restore_extend_positions:
+  compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') /\
+  ^restore_extend_cut fn opening a closing r st st' /\
+  wf_function fn /\ extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [root] ==>
+  inl_restore_confined fn opening a mids closing r /\
+  !v. v IN pointer_derived_vars fn {root} DELETE root ==>
+    ^restore_live_positions fn closing r v \/
+    (?dst_elem src_elem sc sc'.
+      compile_store_memory_typed cenv dst_elem elem src_elem src_ty sc = ((),sc') /\
+      ^restore_copy_cut fn closing r v sc sc') \/
+    (?src_data dst_slot count_op transient sc sc'.
+      compile_copy_elements_to_slots cenv src_data dst_slot elem count_op transient sc =
+        ((),sc') /\ ^restore_copy_cut fn closing r v sc sc')
+Proof
+  cheat
+QED
+
+Theorem restore_extend_cut_discipline:
+  compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') /\
+  ^restore_extend_cut fn opening a closing r st st' /\
+  wf_function fn /\ extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [root] ==>
+  inl_restore_confined fn opening a mids closing r /\
+  inl_restore_redefined_before_use fn closing r (pointer_derived_vars fn {root})
+Proof
+  strip_tac >>
+  drule_all restore_extend_positions >> strip_tac >> simp[] >>
+  `inl_restore_redefined_before_use fn closing r
+     (pointer_derived_vars fn {root} DELETE root)` suffices_by
+    (strip_tac >> drule_all restore_window_redefined_from_derived >> simp[]) >>
+  `!v. v IN pointer_derived_vars fn {root} DELETE root ==>
+    inl_restore_redefined_before_use fn closing r {v}` suffices_by
+    (simp[inl_restore_redefined_before_use_def] >> metis_tac[]) >>
+  rpt strip_tac >> first_x_assum drule >> strip_tac
+  >- (irule restore_redefined_from_live_positions >> simp[] >> metis_tac[])
+  >- (drule_all restore_typed_store_positions >> simp[]) >>
+  drule_all restore_slot_copy_positions >> simp[]
+QED
+
+(* Remaining unit supplier. It identifies the emitting run and excludes its
+   fresh names from the prefix and suffix. The public theorem text above
+   stays unchanged while this supplier is open. *)
+Theorem lowered_inl_restore_discipline_from_cuts:
+  (if deploy then lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bytecode
+   else lower_vyper_runtime_unit_mods mods exps rpolicy) = SOME unit /\
+  (!fn. MEM fn unit.cu_context.ctx_functions ==> wf_function fn /\
+    !closing r. MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+      (EL r closing.bb_instructions).inst_opcode = SETFMP ==>
+      ?opening a mids cenv dst loc elem cap src_ty src_vv st st'.
+        extend_restore_ok fn.fn_blocks opening a mids closing r /\
+        compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') /\
+        ^restore_extend_cut fn opening a closing r st st') ==>
+  EVERY inl_restore_discipline unit.cu_context.ctx_functions
+Proof
+  strip_tac >> simp[EVERY_MEM, inl_restore_discipline_def] >> rpt strip_tac >>
+  first_x_assum drule >> strip_tac >>
+  first_x_assum drule_all >> strip_tac >>
+  `?root. (EL a opening.bb_instructions).inst_outputs = [root]` by
+    fs[extend_restore_ok_def, LET_THM] >>
+  drule_all restore_extend_cut_discipline >> strip_tac >>
+  qexistsl_tac [`opening`,`a`,`mids`,`root`] >> simp[]
+QED
