@@ -119,10 +119,32 @@ Definition visit_pair_roots_ok_def:
          (mem_read_ops i = SOME ops /\ MEM r (source_memory_read_ranges i u)))
 End
 
+(* A target-only visit that allocates nothing and writes nothing, and each of
+   whose non-decode reads through a variable is of a range the nearest earlier
+   matched visit wrote through a variable with the same root, roots read from
+   the target start environment R0'. *)
+Definition dyn_stutter_weak_def:
+  dyn_stutter_weak R0' St (ws : list_visit list) j <=>
+    case EL j ws of (e',f',i',u') =>
+      dyn_alloc_site i' u' = NONE /\ mem_write_ops i' = NONE /\
+      !ops' v' r.
+        mem_read_ops i' = SOME ops' /\ ops'.iao_ofst = Var v' /\
+        MEM r (source_memory_read_ranges i' u') /\ ~decode_read_at f' i' u' ==>
+        ?h e f inst s ops v.
+          h < j /\ ~St h /\ (!k. h < k /\ k < j ==> St k) /\
+          EL h ws = (e,f,inst,s) /\ dyn_alloc_site inst s = NONE /\
+          mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
+          MEM r (source_memory_write_ranges inst s) /\
+          FLOOKUP (visit_roots (FOLDL visit_step R0' (TAKE h ws)) (EL h ws)).re_vars v =
+            FLOOKUP (visit_roots (FOLDL visit_step R0' (TAKE j ws)) (EL j ws)).re_vars v' /\
+          ~decode_read_at f inst s /\
+          (in_revert_forward f s ==> in_revert_forward f' u')
+End
+
 (* dyn_visit_sim over visit_pair_roots_ok, each pair read at the roots its
    run reaches from a start environment (R0' target, R0 source).  From
    empty_roots these are roots_at; the start environments let pieces
-   compose by append. *)
+   compose by append.  A target-only visit may read under dyn_stutter_weak. *)
 Definition dyn_visit_sim_roots_def:
   dyn_visit_sim_roots V R0' R0 St m (vs : list_visit list) (ws : list_visit list) <=>
     (!j. j < LENGTH ws ==> m j < LENGTH vs) /\
@@ -133,7 +155,8 @@ Definition dyn_visit_sim_roots_def:
          (visit_roots (FOLDL visit_step R0' (TAKE j ws)) (EL j ws))
          (visit_roots (FOLDL visit_step R0 (TAKE (m j) vs)) (EL (m j) vs))
          (EL j ws) (EL (m j) vs)) /\
-    (!j. j < LENGTH ws /\ St j ==> visit_stutter_ok (EL j ws)) /\
+    (!j. j < LENGTH ws /\ St j ==>
+       visit_stutter_ok (EL j ws) \/ dyn_stutter_weak R0' St ws j) /\
     (!j. j < LENGTH ws /\ ~St j /\ (!k. k < j ==> St k) ==>
        visit_gap_ok V (TAKE j ws) (EL j ws) (TAKE (m j) vs) (EL (m j) vs)) /\
     !i j. i < j /\ j < LENGTH ws /\ ~St i /\ ~St j /\ (!k. i < k /\ k < j ==> St k) ==>
@@ -292,12 +315,7 @@ Proof
   simp[] >> strip_tac >> metis_tac[]
 QED
 
-Triviality dyn_sim_matched_alloc:
-  dyn_visit_sim_roots V empty_roots empty_roots St m vs ws /\ j < LENGTH ws /\ EL j ws = (e',f',i',s') /\
-  dyn_alloc_site i' s' = SOME site ==>
-  ~St j /\ m j < LENGTH vs /\
-  ?e f i s. EL (m j) vs = (e,f,i,s) /\
-    dyn_alloc_site i s = SOME site /\ i.inst_id = i'.inst_id
+(* TEMPORARILY CHEATED - its stutter case unfolds visit_stutter_ok only; the stutter clause now has the dyn_stutter_weak disjunct.
 Proof
   strip_tac >> fs[dyn_visit_sim_roots_def,GSYM roots_at_def] >>
   `~St j` by
@@ -313,6 +331,16 @@ Proof
   qpat_assum `_ = EL (m j) vs` (fn th => PURE_ONCE_REWRITE_TAC [GSYM th]) >>
   simp[visit_pair_roots_ok_def] >> strip_tac >>
   qpat_assum `SOME site = dyn_alloc_site _ _` (assume_tac o SYM) >> fs[]
+QED
+*)
+Triviality dyn_sim_matched_alloc:
+  dyn_visit_sim_roots V empty_roots empty_roots St m vs ws /\ j < LENGTH ws /\ EL j ws = (e',f',i',s') /\
+  dyn_alloc_site i' s' = SOME site ==>
+  ~St j /\ m j < LENGTH vs /\
+  ?e f i s. EL (m j) vs = (e,f,i,s) /\
+    dyn_alloc_site i s = SOME site /\ i.inst_id = i'.inst_id
+Proof
+  cheat
 QED
 
 Triviality dyn_sim_generation_map:
@@ -456,15 +484,8 @@ Proof
   fs[] >> metis_tac[]
 QED
 
-Triviality dyn_sim_access:
-  dyn_visit_sim_roots V empty_roots empty_roots St m vs ws /\ j < LENGTH ws /\
-  ( ~St j ==> env_corr V G (roots_at ws j).re_vars (roots_at vs (m j)).re_vars) /\
-  gen_access (roots_at ws j) (EL j ws) g r /\ EL j ws = (e',f',i',s') /\
-  ~decode_read_at f' i' s' ==>
-  ~St j /\ m j < LENGTH vs /\
-  ?e f i s. EL (m j) vs = (e,f,i,s) /\
-    gen_access (roots_at vs (m j)) (EL (m j) vs) (G g) r /\
-    ~decode_read_at f i s /\ (in_revert_forward f s ==> in_revert_forward f' s')
+(* TEMPORARILY CHEATED - restated for dyn_stutter_weak: a stutter visit may
+   now access memory, so ~St j moves from the conclusion to the hypotheses.
 Proof
   strip_tac >> fs[dyn_visit_sim_roots_def,GSYM roots_at_def] >>
   `~St j` by
@@ -478,6 +499,19 @@ Proof
   `visit_pair_roots_ok V (roots_at ws j) (roots_at vs (m j)) (e',f',i',s') ((v0,v1,v2),v3,v4,v5) /\
    gen_access (roots_at ws j) (e',f',i',s') g r` by metis_tac[] >>
   drule_all dyn_pair_access >> simp[] >> metis_tac[]
+QED
+*)
+Triviality dyn_sim_access:
+  dyn_visit_sim_roots V empty_roots empty_roots St m vs ws /\ j < LENGTH ws /\ ~St j /\
+  env_corr V G (roots_at ws j).re_vars (roots_at vs (m j)).re_vars /\
+  gen_access (roots_at ws j) (EL j ws) g r /\ EL j ws = (e',f',i',s') /\
+  ~decode_read_at f' i' s' ==>
+  m j < LENGTH vs /\
+  ?e f i s. EL (m j) vs = (e,f,i,s) /\
+    gen_access (roots_at vs (m j)) (EL (m j) vs) (G g) r /\
+    ~decode_read_at f i s /\ (in_revert_forward f s ==> in_revert_forward f' s')
+Proof
+  cheat
 QED
 
 Triviality dyn_sim_site_origins:
@@ -564,12 +598,24 @@ Proof
   simp[gen_access_def] >> rpt strip_tac >> metis_tac[fmp_dyn_root_has_site]
 QED
 
-Triviality dyn_sim_demanded:
-  dyn_visit_sim_roots V empty_roots empty_roots St m vs ws /\
-  (!j. j < LENGTH ws /\ ~St j ==>
-       env_corr V G (roots_at ws j).re_vars (roots_at vs (m j)).re_vars) /\
-  gen_demanded ws k g ==>
-  ?j. k <= j /\ j < LENGTH ws /\ ~St j /\ gen_demanded vs (m j) (G g)
+(* Roots gain no allocation site over visits that allocate nothing. *)
+Triviality dyn_roots_sites_noalloc:
+  a <= b /\ b < LENGTH ws /\
+  (!l e f i s. a <= l /\ l < b /\ EL l ws = (e,f,i,s) ==> dyn_alloc_site i s = NONE) ==>
+  (roots_at ws b).re_sites = (roots_at ws a).re_sites
+Proof
+  cheat
+QED
+
+Triviality gen_demanded_mono:
+  k <= k' /\ gen_demanded vs k' g ==> gen_demanded vs k g
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - restated for dyn_stutter_weak: a demand witnessed by
+   a stutter read is carried by the nearest earlier matched write, which may
+   come before k; then every visit from it up to k is a stutter.
 Proof
   simp[gen_demanded_def] >> rpt strip_tac >>
   qabbrev_tac `w = EL j ws` >> PairCases_on `w` >>
@@ -584,18 +630,21 @@ Proof
     (simp[visit_exempt_def,contextCodegenRelTheory.mem_check_exempt_def] >> metis_tac[]) >>
   qexists_tac `j` >> simp[] >> qexists_tac `m j` >> simp[] >> metis_tac[]
 QED
-
-Triviality dyn_sim_bounds:
-  dyn_visit_sim_roots V empty_roots empty_roots St m vs ws /\ dyn_sep vs /\
+*)
+Triviality dyn_sim_demanded:
+  dyn_visit_sim_roots V empty_roots empty_roots St m vs ws /\
   (!j. j < LENGTH ws /\ ~St j ==>
        env_corr V G (roots_at ws j).re_vars (roots_at vs (m j)).re_vars) /\
-  (!k j g site. k <= j /\ j < LENGTH ws /\ ~St j /\
-       FLOOKUP (roots_at ws k).re_sites g = SOME site ==>
-       FLOOKUP (roots_at vs (m j)).re_sites (G g) = SOME site) /\
-  k < LENGTH ws /\ gen_access (roots_at ws k) (EL k ws) g (off,len) /\
-  ~visit_exempt (EL k ws) ==>
-  ?b z. FLOOKUP (roots_at ws k).re_sites g = SOME (b,z) /\
-    b <= off /\ off+len <= b+z /\ b+z <= dimword(:256)
+  gen_demanded ws k g ==>
+  ?j. j < LENGTH ws /\ ~St j /\ gen_demanded vs (m j) (G g) /\
+    (k <= j \/
+     (!l. j < l /\ l <= k ==> St l) /\
+     !e f i s. EL j ws = (e,f,i,s) ==> dyn_alloc_site i s = NONE)
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - dyn_sim_access now takes ~St j; a stutter read at k goes through the earlier matched write.
 Proof
   strip_tac >> drule_all dyn_access_has_site >> strip_tac >> PairCases_on `site` >>
   qabbrev_tac `w = EL k ws` >> PairCases_on `w` >>
@@ -617,21 +666,23 @@ Proof
     (qspecl_then [`G g`,`off`,`len`] mp_tac) >>
   impl_tac >- simp[] >> strip_tac >> fs[]
 QED
-
-Triviality dyn_sim_separation:
+*)
+Triviality dyn_sim_bounds:
   dyn_visit_sim_roots V empty_roots empty_roots St m vs ws /\ dyn_sep vs /\
   (!j. j < LENGTH ws /\ ~St j ==>
        env_corr V G (roots_at ws j).re_vars (roots_at vs (m j)).re_vars) /\
   (!k j g site. k <= j /\ j < LENGTH ws /\ ~St j /\
        FLOOKUP (roots_at ws k).re_sites g = SOME site ==>
        FLOOKUP (roots_at vs (m j)).re_sites (G g) = SOME site) /\
-  (!k g1 g2 site1 site2. k < LENGTH ws /\
-       FLOOKUP (roots_at ws k).re_sites g1 = SOME site1 /\
-       FLOOKUP (roots_at ws k).re_sites g2 = SOME site2 /\ G g1 = G g2 ==> g1 = g2) /\
-  k < LENGTH ws /\ g1 <> g2 /\ gen_demanded ws k g1 /\ gen_demanded ws k g2 /\
-  FLOOKUP (roots_at ws k).re_sites g1 = SOME (b1,z1) /\
-  FLOOKUP (roots_at ws k).re_sites g2 = SOME (b2,z2) /\ 0<z1 /\ 0<z2 ==>
-  b1+z1 <= b2 \/ b2+z2 <= b1
+  k < LENGTH ws /\ gen_access (roots_at ws k) (EL k ws) g (off,len) /\
+  ~visit_exempt (EL k ws) ==>
+  ?b z. FLOOKUP (roots_at ws k).re_sites g = SOME (b,z) /\
+    b <= off /\ off+len <= b+z /\ b+z <= dimword(:256)
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - dyn_sim_demanded may now give j < k; the sites at j are those at k by dyn_roots_sites_noalloc.
 Proof
   strip_tac >>
   `G g1 <> G g2` by metis_tac[] >>
@@ -650,6 +701,24 @@ Proof
   qpat_x_assum `dyn_sep vs` mp_tac >> simp[dyn_sep_def] >>
   disch_then (qspec_then `m j` mp_tac) >> simp[] >> strip_tac >>
   first_x_assum (qspecl_then [`G g1`,`G g2`,`b1`,`z1`,`b2`,`z2`] mp_tac) >> simp[]
+QED
+*)
+Triviality dyn_sim_separation:
+  dyn_visit_sim_roots V empty_roots empty_roots St m vs ws /\ dyn_sep vs /\
+  (!j. j < LENGTH ws /\ ~St j ==>
+       env_corr V G (roots_at ws j).re_vars (roots_at vs (m j)).re_vars) /\
+  (!k j g site. k <= j /\ j < LENGTH ws /\ ~St j /\
+       FLOOKUP (roots_at ws k).re_sites g = SOME site ==>
+       FLOOKUP (roots_at vs (m j)).re_sites (G g) = SOME site) /\
+  (!k g1 g2 site1 site2. k < LENGTH ws /\
+       FLOOKUP (roots_at ws k).re_sites g1 = SOME site1 /\
+       FLOOKUP (roots_at ws k).re_sites g2 = SOME site2 /\ G g1 = G g2 ==> g1 = g2) /\
+  k < LENGTH ws /\ g1 <> g2 /\ gen_demanded ws k g1 /\ gen_demanded ws k g2 /\
+  FLOOKUP (roots_at ws k).re_sites g1 = SOME (b1,z1) /\
+  FLOOKUP (roots_at ws k).re_sites g2 = SOME (b2,z2) /\ 0<z1 /\ 0<z2 ==>
+  b1+z1 <= b2 \/ b2+z2 <= b1
+Proof
+  cheat
 QED
 
 (* The landed form implies the weak one at any start environments. *)
