@@ -163,8 +163,9 @@ Proof
      simp[rich_listTheory.DROP_LENGTH_APPEND, mk_inst_def]) >>
   `(ctx_has_dalloca ctx ==>
     !pre ins post u. emitted_insts sa sb = pre ++ ins::post /\
-      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap ins u)` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap ins u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound ins u))` by
+    (rpt strip_tac >> `ins.inst_opcode <> DALLOCA` suffices_by simp[] >>
      qpat_x_assum `EVERY (\ins. ins.inst_opcode <> DALLOCA) _` mp_tac >>
      simp[EVERY_APPEND]) >>
   `EVERY (\ins. ins.inst_opcode <> INVOKE /\ ~is_terminator ins.inst_opcode /\

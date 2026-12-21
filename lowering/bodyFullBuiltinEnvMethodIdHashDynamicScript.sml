@@ -177,7 +177,7 @@ Resume method_id_hash_dynamic_full_run[endpoint]:
     irule bodyFullUnwrapRunTheory.emitted_origin_ptr_path >> simp[] >>
     qexistsl [`emitted_insts sm sh`, `sm`] >>
     fs[same_blocks_def, mk_inst_def, is_terminator_def] >>
-    rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+    rpt strip_tac >> `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
     `MEM i (emitted_insts sm sh)` by
       (qpat_assum `emitted_insts sm sh = _` (pure_once_rewrite_tac o single) >>
        qpat_assum `[_;_;_] = _` (pure_once_rewrite_tac o single) >> simp[]) >>

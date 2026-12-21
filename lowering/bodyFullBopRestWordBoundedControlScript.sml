@@ -250,10 +250,11 @@ Proof
     simp[Abbr `code`, mk_inst_def, is_terminator_def] >>
   `(ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre inst post v. code = pre ++ inst::post /\ run_inst_seq pre s = OK v ==>
-      unitTransformDefs$dalloca_no_wrap inst v)` by
+      unitTransformDefs$dalloca_no_wrap inst v /\
+      (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound inst v))` by
     (rpt strip_tac >>
      `MEM inst code` by metis_tac[MEM_APPEND, MEM] >>
-     gvs[Abbr `code`, mk_inst_def, unitTransformDefsTheory.dalloca_no_wrap_def]) >>
+     gvs[Abbr `code`, mk_inst_def, unitTransformDefsTheory.dalloca_no_wrap_def, memSafeRunTheory.dalloca_size_bound_def]) >>
   `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (t with vs_inst_idx := 5),G1,tn1)` by
     (drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
