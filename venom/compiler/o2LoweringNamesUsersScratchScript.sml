@@ -828,6 +828,69 @@ val restore_extend_cut = ``
         (pre ++ post))
 ``;
 
+Triviality restore_extend_run_dalloca_unique:
+  compile_state_ok st /\
+  compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') /\
+  MEM i (added_insts st st') /\ i.inst_opcode = DALLOCA /\
+  MEM j (added_insts st st') /\ j.inst_opcode = DALLOCA ==>
+  i = j
+Proof
+  strip_tac >> drule_all_then strip_assume_tac peak_extend_run_boundaries >>
+  rename1 `emit_op ADD [Lit 32w; _] _ = (total_op,before_alloc)` >>
+  `!u. MEM u (added_insts st before_alloc ++ added_insts after_alloc before_restore) ==>
+       u.inst_opcode <> DALLOCA` by
+    (fs[peak_copy_step_def, EVERY_MEM, MEM_APPEND] >> metis_tac[]) >>
+  `!u. MEM u (added_insts st st') /\ u.inst_opcode = DALLOCA ==>
+       u = mk_inst before_alloc.cs_next_id DALLOCA [total_op]
+             [STRING #"%" (toString before_alloc.cs_next_var)]` by
+    (qpat_assum `added_insts st st' = _` (fn eq => rewrite_tac[eq, MEM_APPEND, MEM]) >>
+     rpt gen_tac >> strip_tac >> gvs[mk_inst_def] >>
+     qpat_x_assum `!u. MEM u _ ==> _` (qspec_then `u` mp_tac) >>
+     simp[MEM_APPEND]) >>
+  metis_tac[]
+QED
+
+Theorem restore_extend_opening_unique:
+  compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') /\
+  ^restore_extend_cut fn opening a closing r st st' /\ wf_function fn /\
+  extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  extend_restore_ok fn.fn_blocks other b extra closing r ==>
+  other = opening /\ b = a
+Proof
+  BETA_TAC >> strip_tac >>
+  `?root.
+    (EL a opening.bb_instructions).inst_outputs = [root] /\
+    (EL b other.bb_instructions).inst_outputs = [root] /\
+    (EL a opening.bb_instructions).inst_opcode = DALLOCA /\
+    (EL b other.bb_instructions).inst_opcode = DALLOCA /\
+    MEM opening fn.fn_blocks /\ MEM other fn.fn_blocks /\
+    a < LENGTH opening.bb_instructions /\ b < LENGTH other.bb_instructions` by
+    (fs[extend_restore_ok_def, LET_THM] >> metis_tac[CONS_11, venomStateTheory.operand_11]) >>
+  pop_assum strip_assume_tac >>
+  `~not_fresh_at st root /\ not_fresh_at st' root` by
+    (drule_all peak_extend_root_interval >> simp[]) >>
+  `MEM (EL b other.bb_instructions) (fn_insts fn)` by
+    (simp_tac bool_ss [fn_insts_def, venomFnInstsProofsTheory.fn_insts_blocks_flat,
+                       MEM_FLAT, MEM_MAP, PULL_EXISTS] >> metis_tac[EL_MEM]) >>
+  `MEM (EL b other.bb_instructions) (added_insts st st')` by
+    (qpat_x_assum `fn_insts fn = _` (fn eq =>
+       qpat_x_assum `MEM (EL b other.bb_instructions) (fn_insts fn)`
+          (mp_tac o REWRITE_RULE [eq, MEM_APPEND])) >>
+     disch_then assume_tac >> CCONTR_TAC >>
+     `MEM (EL b other.bb_instructions) (pre ++ post)` by fs[MEM_APPEND] >>
+     qpat_x_assum `EVERY _ (pre ++ post)`
+       (drule_then mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+     simp[shape_inst_names_def]) >>
+  `EL b other.bb_instructions = EL a opening.bb_instructions` by
+    (irule restore_extend_run_dalloca_unique >>
+     asm_rewrite_tac[] >>
+     qexistsl_tac [`cap`,`cenv`,`dst`,`elem`,`loc`,`src_ty`,`src_vv`,`st`,`st'`] >>
+     asm_rewrite_tac[]) >>
+  irule fn_inst_ids_distinct_position_unique >> asm_rewrite_tac[] >>
+  qexists_tac `fn` >>
+  fs[wf_function_def]
+QED
+
 Triviality restore_extend_derived_after_alloc_with_use_order:
   compile_state_ok st /\
   compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') /\
