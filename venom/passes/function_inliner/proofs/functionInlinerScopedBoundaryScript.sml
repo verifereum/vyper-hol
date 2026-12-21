@@ -10884,6 +10884,125 @@ Proof
   simp[] >> rpt disch_tac >> conj_tac >> first_assum ACCEPT_TAC
 QED
 
+Theorem inl_scoped_site_prefix_state_at:
+  inl_scoped_checked_reachable inl_restore_interior_at vs C' stk PG G tn fn i s /\
+  inl_scoped_headroom_at (inl_restore_interior_at fn s) C' fn i s /\
+  ~cut_safe_decode_stop G tn fn s /\
+  inl_site_layout C C' id ist ist' site /\ inliner_scoped_site_inv_at shape lo D C vs ist /\
+  inliner_shape_ok_at shape C' /\ ctx_wf C' /\ o1_run_state_ok vs /\ dead_wf D /\ fmp_free_ctx C' ==>
+  taint_ok fn tn i s /\
+  !g. (~in_revert_forward g s ==> ~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s) ==>
+      access_ok lo G g i s
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qabbrev_tac `prefix_ok = \G tn fn i s. inliner_allocation_fits vs C' i s /\
+    inl_scoped_headroom_at (inl_restore_interior_at fn s) C' fn i s /\
+    ~cut_safe_decode_stop G tn fn s` >>
+  qpat_assum `inl_scoped_checked_reachable _ vs C' stk PG G tn fn i s`
+    (MAP_EVERY assume_tac o CONJUNCTS o PURE_REWRITE_RULE [inl_scoped_checked_reachable_def]) >>
+  `frame_reachable_while F prefix_ok vs C' stk PG G tn fn i s` by
+    simp[Abbr `prefix_ok`] >>
+  `EVERY wf_function C'.ctx_functions` by
+    (qpat_assum `inliner_shape_ok_at shape C'`
+      (ACCEPT_TAC o CONJUNCT1 o MATCH_MP inliner_shape_context_functions_at)) >>
+  `raw_reachable vs C' fn i s` by
+    metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted,
+      frameRawProjectionTheory.frame_reachable_raw] >>
+  drule_then assume_tac raw_reachable_active >>
+  drule_then strip_assume_tac raw_reachable_members >>
+  `wf_function fn` by fs[EVERY_MEM] >>
+  conj_tac
+  >- (Cases_on `inliner_cut_safe_window fn s`
+      >- (mp_tac (Q.INST [`C` |-> `C'`, `inst` |-> `i`]
+          (Q.INST [`Q` |-> `prefix_ok`] (SPEC_ALL inl_window_taint_while_at))) >>
+          impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+            rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+            `inl_scoped_headroom_at (inl_restore_interior_at fn' s') C' fn' inst' s' /\
+             ~cut_safe_decode_stop G' tn' fn' s'` by
+              fs[Abbr `prefix_ok`] >>
+            `inl_scoped_checked_reachable inl_restore_interior_at vs C'
+              stk' PG' G' tn' fn' inst' s'` by
+              simp[inl_scoped_checked_reachable_def, Abbr `prefix_ok`] >>
+            `taint_ok fn' (tn' with t_mem := {}) inst' s'` by
+              (mp_tac (Q.INST [`stk` |-> `stk'`, `PG` |-> `PG'`, `G` |-> `G'`,
+                `tn` |-> `tn'`, `fn` |-> `fn'`, `i` |-> `inst'`, `s` |-> `s'`]
+                (SPEC_ALL inl_scoped_site_checked_operand_taint_at)) >>
+               impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+               disch_then ACCEPT_TAC) >>
+            rpt gen_tac >> disch_tac >>
+            `~MEM inst'.inst_opcode [ASSIGN; MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE]` by
+              simp[MEM] >>
+            `op_taint (tn' with t_mem := {}) op = {}` by
+              (drule_all_then ACCEPT_TAC taint_ok_operand_exclusion) >>
+            Cases_on `op` >> fs[op_taint_def]) >>
+          disch_then ACCEPT_TAC) >>
+      `taint_ok fn (tn with t_mem := {}) i s` by
+        (mp_tac (SPEC_ALL inl_scoped_site_checked_operand_taint_at) >> impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+         disch_then ACCEPT_TAC) >>
+      `!op. op_taint (tn with t_mem := {}) op = op_taint tn op` by (Cases >> simp[op_taint_def]) >>
+      qpat_x_assum `taint_ok fn (tn with t_mem := {}) i s` mp_tac >>
+      simp[taint_ok_def] >> disch_tac >>
+      qx_genl_tac [`off`,`len`,`addr`] >>
+      disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+      `len <> 0 /\ addr-off < len /\ off+(addr-off) = addr` by decide_tac >>
+      Q.SUBGOAL_THEN `~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s` assume_tac
+      >- drule_all_then ACCEPT_TAC inl_cut_safe_window_checked_read >>
+      mp_tac (Q.INST [`writing` |-> `F`, `C` |-> `C'`, `ti` |-> `i`, `t` |-> `s`]
+        (SPEC_ALL inline_site_access_range_descriptor)) >>
+      simp_tac (srw_ss()) [] >> impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_then (qx_choose_then `tops` assume_tac) >>
+      mp_tac (Q.INST [`writing` |-> `F`] (SPEC_ALL inl_scoped_site_checked_range_at)) >>
+      simp_tac (srw_ss()) [] >> impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_then (mp_tac o CONJUNCT2) >>
+      impl_tac >- (qexists_tac `addr-off` >> simp[]) >> simp[MEM]) >>
+  qx_gen_tac `g` >> disch_tac >>
+  PURE_REWRITE_TAC [access_ok_def] >> reverse conj_tac
+  >- (rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+      mp_tac (SPEC_ALL inl_scoped_site_checked_comparison_at) >>
+      impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[MEM])) >>
+      disch_then ACCEPT_TAC) >>
+  disch_tac >>
+  Q.SUBGOAL_THEN `~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s` assume_tac
+  >- (qpat_assum `~in_revert_forward g s ==> _` (drule_then ACCEPT_TAC)) >>
+  Cases_on `inliner_cut_safe_window fn s`
+  >- (drule_all inl_cut_safe_window_cases >>
+      disch_then (DISJ_CASES_THEN2 assume_tac (MAP_EVERY assume_tac o CONJUNCTS)) >>
+      gvs[source_memory_read_ranges_def, codegenRelTheory.source_memory_write_ranges_def]) >>
+  `!writing off len.
+     MEM (off,len) ((if writing then source_memory_write_ranges else source_memory_read_ranges) i s) /\
+     len <> 0 /\ (lo < off+len \/
+       ?ops. (if writing then mem_write_ops i else mem_read_ops i) = SOME ops /\
+             op_prov G ops.iao_ofst <> NONE) ==>
+     ?ops v c z. (if writing then mem_write_ops i else mem_read_ops i) = SOME ops /\
+       ops.iao_ofst = Var v /\ FLOOKUP G v = SOME (c,z) /\ c <= off /\ off+len <= c+z` by
+    (rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+     mp_tac (Q.INST [`C` |-> `C'`, `ti` |-> `i`, `t` |-> `s`]
+       (SPEC_ALL inline_site_access_range_descriptor)) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then (qx_choose_then `tops` assume_tac) >>
+     qexists_tac `tops` >> asm_rewrite_tac[] >>
+     mp_tac (SPEC_ALL inl_scoped_site_checked_range_at) >> impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then (mp_tac o CONJUNCT1) >>
+     impl_tac >- fs[] >> disch_then ACCEPT_TAC) >>
+  qpat_assum `!writing off len. _ ==> ?ops v c z. _`
+    (fn th => mp_tac (Q.SPEC `T` th) >> mp_tac (Q.SPEC `F` th)) >>
+  simp[] >> rpt disch_tac >> conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Theorem inl_scoped_site_prefix_state:
+  inl_scoped_checked_reachable inl_restore_interior_at vs C' stk PG G tn fn i s /\
+  inl_scoped_headroom_at (inl_restore_interior_at fn s) C' fn i s /\
+  ~cut_safe_decode_stop G tn fn s /\
+  inl_site_layout C C' id ist ist' site /\ inliner_scoped_site_inv lo D C vs ist /\
+  inliner_shape_ok C' /\ ctx_wf C' /\ o1_run_state_ok vs /\ dead_wf D /\ fmp_free_ctx C' ==>
+  taint_ok fn tn i s /\
+  !g. (~in_revert_forward g s ==> ~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s) ==>
+      access_ok lo G g i s
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1, inliner_scoped_site_inv_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_scoped_site_prefix_state_at))
+QED
+
 Theorem inl_scoped_site_checked_state:
   frame_reachable_while F (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
     vs C' stk PG G tn fn i s /\

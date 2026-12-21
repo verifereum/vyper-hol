@@ -973,19 +973,6 @@ Proof
   cheat
 QED
 
-Theorem inl_window_taint_while:
-  frame_reachable_while F Q vs C stk PG G tn fn inst s /\
-  inliner_shape_ok C /\ inliner_cut_safe_window fn s /\
-  (!stk' PG' G' tn' fn' inst' s'.
-     frame_reachable_while F Q vs C stk' PG' G' tn' fn' inst' s' /\
-     Q G' tn' fn' inst' s' /\ ~inliner_cut_safe_window fn' s' /\
-     inst'.inst_opcode = RETURNDATACOPY ==>
-     !op. MEM op inst'.inst_operands ==> op_taint tn' op = {}) ==>
-  taint_ok fn tn inst s
-Proof
-  cheat
-QED
-
 Theorem inliner_code_pred_inst:
   inliner_code_pred shape P fn /\ MEM inst (fn_insts fn) /\ inst.inst_opcode <> SETFMP ==>
   inst.inst_opcode <> MEMTOP /\ inst.inst_opcode <> DRET /\ inst.inst_opcode <> GETFMP /\
