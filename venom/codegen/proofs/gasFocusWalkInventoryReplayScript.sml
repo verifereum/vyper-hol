@@ -8003,7 +8003,9 @@ Resume focus_stopped_filling_replay_for[memory_at_visit]:
      qpat_assum `fn8 = dft_fn sf` SUBST_ALL_TAC >>
      drule_all dftGasInvForwardActiveTheory.inv_forward_active >> simp[]) >>
   `inst8.inst_opcode <> DRET` by
-    (`MEM bb sf.fn_blocks` by metis_tac[venomExecProofsTheory.lookup_block_MEM] >>
+    (`MEM bb sf.fn_blocks` by
+       (qpat_assum `lookup_block bb.bb_label sf.fn_blocks = SOME bb`
+          (ACCEPT_TAC o MATCH_MP venomExecProofsTheory.lookup_block_MEM)) >>
      `MEM inst8 (fn_insts sf)` by
        (simp[fn_insts_def, fn_insts_blocks_MEM] >>
         qexists_tac `bb` >> asm_rewrite_tac[]) >>
