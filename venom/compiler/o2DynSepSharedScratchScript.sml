@@ -9,7 +9,7 @@ Ancestors
   o1PassLift assignElimExec assignElimReach assignElimStep assignElimStructure
   o2AssignElimAnchor o2AssignElimWindow o2AssignElimCopyRun o2AssignElimStop o2AssignElimRevert
   venomInstructionLookup venomFnInstsProofs irSupply passSharedDefs stateEquiv stateEquivProps
-  o2Keep2Access o2PtrRowBase o2UnitShapeDefs o1ContractSue
+  o2Keep2Access o2PtrRowBase o2UnitShapeDefs o1ContractSue execEquivParamProps blockPrefixEquiv
 
 (* Scratch, statements only: the shared pieces S1-S4 of rows 39-52 and the
    supplier of row 43. *)
@@ -2141,14 +2141,292 @@ Proof
   simp[is_terminator_def]
 QED
 
-val bo_dyn_sep_guard_term = ``
-  fn_pass_step rpolicy (CFP_Simple VP_BranchOptimization) observed sp f out /\
-  out.fpo_function = f' /\
-  o1_fn_shape_at ShapeO2 X f /\ wf_ssa f /\ fn_entry_state f s /\
-  ctx_agree R X X' /\ fn_calls_within R f /\ fn_calls_within R f' /\
-  dyn_sep_guard X f s ==>
-  dyn_sep_guard X' f' s
-``
+Triviality bo_jnz_pair:
+  i.inst_opcode = JNZ /\ j.inst_opcode = JNZ /\ j.inst_outputs = i.inst_outputs ==>
+  visit_pair_roots_ok (dyn_kept kept) Rt Rs (e,g,j,t) (d,f,i,s)
+Proof
+  strip_tac >>
+  simp[visit_pair_roots_ok_def,dyn_alloc_site_def,gen_derived_root_def,
+       mem_read_ops_def,mem_write_ops_def] >>
+  rpt strip_tac >> irule dyn_set_prov_corr >> simp[]
+QED
+
+Theorem bo_inserted_jnz_visit_map:
+  i.inst_opcode = JNZ /\ j.inst_opcode = JNZ /\ j.inst_outputs = i.inst_outputs /\
+  iz.inst_opcode = ISZERO /\ iz.inst_outputs = [tmp] /\ tmp NOTIN kept /\
+  ~block_entry_visit g u /\
+  visit_gap_ok (dyn_kept kept) [] (e,g,iz,t) [] (d,f,i,s) ==>
+  dyn_visit_map_V (dyn_kept kept) Rt Rs [(d,f,i,s)]
+    [(e,g,iz,t); (e',g,j,u)] ($= 0) (K 0)
+Proof
+  strip_tac >>
+  `visit_gap_ok (dyn_kept kept) [(e,g,iz,t)] (e',g,j,u) [] (d,f,i,s)` by
+    (qpat_x_assum `visit_gap_ok _ [] _ [] _` (mp_tac o REWRITE_RULE [visit_gap_ok_def,FOLDL]) >>
+     simp[visit_gap_ok_def,visit_step_def,gen_step_def,dyn_alloc_site_def,gen_derived_root_def] >>
+     simp[visit_roots_def] >> rpt strip_tac >> first_x_assum drule >> strip_tac >>
+     fs[env_corr_def] >> rpt strip_tac >>
+     `u' <> tmp` by metis_tac[] >> simp[FLOOKUP_set_prov]) >>
+  `visit_pair_roots_ok (dyn_kept kept) (visit_roots (visit_step Rt (e,g,iz,t)) (e',g,j,u))
+      (visit_roots Rs (d,f,i,s)) (e',g,j,u) (d,f,i,s)` by metis_tac[bo_jnz_pair] >>
+  simp[dyn_visit_sim_roots_def,visit_stutter_ok_def,dyn_alloc_site_def,mem_read_ops_def,
+       mem_write_ops_def,DECIDE ``n < 2 <=> n = 0 \/ n = 1``,
+       DISJ_IMP_THM,FORALL_AND_THM,LEFT_AND_OVER_OR,RIGHT_AND_OVER_OR]
+QED
+
+Triviality bo_jnz_window:
+  j.inst_opcode = JNZ /\ read_window_anchored (xs ++ [j]) k m ==>
+  read_window_anchored (xs ++ ys) k m /\ m < LENGTH xs
+Proof
+  strip_tac >>
+  `!i. i < LENGTH (xs ++ [j]) /\
+    (pure_decode_opcode (EL i (xs ++ [j])).inst_opcode \/
+     MEM (EL i (xs ++ [j])).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) ==>
+    i < LENGTH xs` by
+    (rpt strip_tac >> Cases_on `i < LENGTH xs` >> fs[EL_APPEND_EQN] >>
+     `i = LENGTH xs` by decide_tac >> gvs[] >>
+     metis_tac[read_window_opcode_facts,is_terminator_def]) >>
+  conj_tac
+  >- (mp_tac (Q.INST [`offset` |-> `0`,`lo` |-> `0`,`hi` |-> `LENGTH xs`,
+        `xs` |-> `xs ++ [j]`,`ys` |-> `xs ++ ys`]
+        readWindowTransportTheory.read_window_anchored_interval) >>
+      fs[EL_APPEND1] >> metis_tac[]) >>
+  fs[read_window_anchored_def] >> metis_tac[]
+QED
+
+Triviality bo_common_pair:
+  state_equiv mask s t /\ inst_wf i /\ i.inst_opcode <> DRET /\
+  set i.inst_outputs SUBSET kept /\
+  (!v. MEM (Var v) i.inst_operands ==> v IN kept /\ v NOTIN mask) /\
+  (decode_read_at f i s ==> decode_read_at g i t) /\
+  (in_revert_forward f s ==> in_revert_forward g t) ==>
+  visit_pair_roots_ok (dyn_kept kept) Rt Rs (e,g,i,t) (d,f,i,s) /\
+  (visit_stutter_ok (d,f,i,s) ==> visit_stutter_ok (e,g,i,t))
+Proof
+  strip_tac >>
+  `!op. MEM op i.inst_operands ==> eval_operand op t = eval_operand op s` by
+    (Cases >> simp[eval_operand_def] >> rpt strip_tac >>
+     metis_tac[eval_operand_def,stateEquivProofsTheory.eval_operand_equiv]) >>
+  `s.vs_fmp = t.vs_fmp` by fs[state_equiv_def,execution_equiv_def] >>
+  `dyn_alloc_site i t = dyn_alloc_site i s` by
+    (simp[dyn_alloc_site_def] >> IF_CASES_TAC >> simp[] >>
+     Cases_on `i.inst_operands` >> simp[] >>
+     rename1 `i.inst_operands = a::as` >> Cases_on `as` >> simp[] >>
+     rename1 `i.inst_operands = a::b::bs` >> Cases_on `bs` >> simp[]) >>
+  `source_memory_read_ranges i t = source_memory_read_ranges i s /\
+   source_memory_write_ranges i t = source_memory_write_ranges i s` by
+    (mp_tac (Q.INST [`f` |-> `I`] keep2_ranges_map) >> simp[]) >>
+  conj_tac >| [ALL_TAC, simp[visit_stutter_ok_def]] >>
+  mp_tac (Q.INST [`e'` |-> `e`,`f'` |-> `g`,`e` |-> `d`,`f` |-> `f`] dyn_kept_visit_pair) >>
+  impl_tac >- (simp[] >> metis_tac[]) >>
+  simp[visit_pair_ok_def,visit_pair_roots_ok_def] >> metis_tac[]
+QED
+
+Triviality bo_common_exempt:
+  lookup_block s.vs_current_bb f.fn_blocks = SOME b /\
+  lookup_block t.vs_current_bb g.fn_blocks = SOME c /\
+  state_equiv mask s t /\ bb_well_formed b /\
+  (!i v. MEM i b.bb_instructions /\ MEM (Var v) i.inst_operands ==> v NOTIN mask) /\
+  (b = c \/ ?xs j ys. b.bb_instructions = xs ++ [j] /\ j.inst_opcode = JNZ /\
+    c.bb_instructions = xs ++ ys) ==>
+  (decode_read_at f i s ==> decode_read_at g i t) /\
+  (in_revert_forward f s ==> in_revert_forward g t)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `s.vs_current_bb = t.vs_current_bb /\ s.vs_inst_idx = t.vs_inst_idx` by fs[state_equiv_def] >>
+  conj_tac
+  >- (disch_tac >> irule readWindowTransportTheory.decode_read_at_transport_same_window >>
+      qexistsl_tac [`b`,`c`,`f`,`mask`,`s`] >>
+      qpat_x_assum `b = c \/ _` strip_assume_tac >>
+      fs[state_equiv_def]
+      >- (conj_tac >- first_assum ACCEPT_TAC >> rpt strip_tac >>
+          `t.vs_inst_idx <= m` by fs[read_window_anchored_def] >>
+          `t.vs_inst_idx + (m - t.vs_inst_idx) = m` by decide_tac >> simp[]) >>
+      conj_tac >- first_assum ACCEPT_TAC >> gen_tac >> strip_tac >>
+      `t.vs_inst_idx <= m` by fs[read_window_anchored_def] >>
+      `t.vs_inst_idx + (m - t.vs_inst_idx) = m` by decide_tac >> simp[] >>
+      drule_all bo_jnz_window >> disch_then (qspec_then `ys` strip_assume_tac) >> simp[] >> rpt strip_tac >>
+      `j' + t.vs_inst_idx < LENGTH xs` by decide_tac >> simp[EL_APPEND1]) >>
+  qpat_x_assum `b = c \/ _` strip_assume_tac >> fs[in_revert_forward_def] >>
+  `FRONT b.bb_instructions = xs` by simp[FRONT_APPEND] >>
+  `!k z. get_instruction b k = SOME z ==> z.inst_opcode <> REVERT` by
+    (drule simplifyCfgStructTheory.bb_well_formed_front_nonterminators >>
+     simp[EVERY_EL,get_instruction_def,EL_APPEND_EQN] >> rpt strip_tac >>
+     Cases_on `k < LENGTH xs` >> fs[] >- metis_tac[is_terminator_def] >>
+     `k = LENGTH xs` by decide_tac >> gvs[]) >>
+  simp[contextCodegenRelTheory.revert_forward_at_def,contextCodegenRelTheory.revert_forward_pair_def] >>
+  metis_tac[]
+QED
+
+Triviality bo_phi_roots_corr:
+  !ps E' E.
+    (!i v. MEM i ps /\ MEM (Var v) i.inst_operands ==> v IN kept) /\
+    env_corr (dyn_kept kept) G E' E ==>
+    env_corr (dyn_kept kept) G (phis_roots prev E' ps) (phis_roots prev E ps)
+Proof
+  Induct >> simp[phis_roots_def] >> rpt strip_tac >>
+  Cases_on `h.inst_opcode = PHI` >> simp[phis_roots_def] >>
+  irule dyn_set_prov_corr >> simp[] >>
+  conj_tac >- (Cases_on `prev` >> simp[phi_root_def] >>
+    Cases_on `resolve_phi x h.inst_operands` >> simp[] >>
+    rename1 `resolve_phi _ _ = SOME op` >> Cases_on `op` >>
+    fs[op_root_def,env_corr_def] >> metis_tac[resolve_phi_MEM_el]) >>
+  metis_tac[]
+QED
+
+Triviality bo_phi_roots_take:
+  !ps. phis_roots prev E ps = phis_roots prev E (TAKE (phi_prefix_length ps) ps)
+Proof
+  Induct >- simp[phi_prefix_length_def] >> gen_tac >>
+  Cases_on `h.inst_opcode = PHI` >>
+  simp[phi_prefix_length_def,phis_roots_def,TAKE_def]
+QED
+
+Triviality bo_empty_gap:
+  lookup_block s.vs_current_bb f.fn_blocks = SOME b /\
+  lookup_block t.vs_current_bb g.fn_blocks = SOME c /\
+  s.vs_inst_idx = t.vs_inst_idx /\ s.vs_prev_bb = t.vs_prev_bb /\
+  phi_prefix_length b.bb_instructions = phi_prefix_length c.bb_instructions /\
+  TAKE (phi_prefix_length b.bb_instructions) b.bb_instructions =
+    TAKE (phi_prefix_length c.bb_instructions) c.bb_instructions /\
+  (!i v. MEM i b.bb_instructions /\ MEM (Var v) i.inst_operands ==> v IN kept) ==>
+  visit_gap_ok (dyn_kept kept) [] (e,g,j,t) [] (d,f,i,s)
+Proof
+  strip_tac >> simp[visit_gap_ok_def,visit_roots_def,block_entry_visit_def,entry_roots_def] >>
+  rpt strip_tac >> IF_CASES_TAC >> simp[] >>
+  PURE_ONCE_REWRITE_TAC [bo_phi_roots_take] >> simp[] >>
+  irule bo_phi_roots_corr >> simp[] >> metis_tac[MEM_TAKE]
+QED
+
+
+Overload bo_end_map = ``\V Rt Rs us ws.
+  ?St m. dyn_visit_map_V V Rt Rs us ws St m /\
+    (ws = [] <=> us = []) /\
+    (ws <> [] ==> ~St (LENGTH ws - 1) /\ SUC (m (LENGTH ws - 1)) = LENGTH us)``
+
+Triviality bo_end_map_append:
+  bo_end_map V Rt Rs us xs /\
+  bo_end_map V (FOLDL visit_step Rt xs) (FOLDL visit_step Rs us) vs ys ==>
+  bo_end_map V Rt Rs (us ++ vs) (xs ++ ys)
+Proof
+  strip_tac >> Cases_on `xs = []`
+  >- (gvs[] >> qexistsl_tac [`St'`,`m'`] >> simp[] >> metis_tac[]) >>
+  Cases_on `ys = []` >- (gvs[] >> qexistsl_tac [`St`,`m`] >> simp[] >> metis_tac[]) >>
+  qexistsl_tac [`\j. if j < LENGTH xs then St j else St' (j - LENGTH xs)`,
+    `\j. if j < LENGTH xs then m j else LENGTH us + m' (j - LENGTH xs)`] >>
+  `LENGTH xs <= LENGTH xs + LENGTH ys - 1 /\
+   LENGTH xs + LENGTH ys - 1 - LENGTH xs = LENGTH ys - 1`
+    by (Cases_on `ys` >> fs[]) >>
+  simp[] >> conj_tac
+  >- (mp_tac (Q.INST [`R0'` |-> `Rt`,`R0` |-> `Rs`,`St1` |-> `St`,`St2` |-> `St'`,`n` |-> `m'`] dyn_visit_map_V_append) >>
+      simp[] >> metis_tac[]) >>
+  fs[] >> decide_tac
+QED
+
+Triviality bo_end_map_single:
+  visit_pair_roots_ok V (visit_roots Rt w) (visit_roots Rs v) w v /\
+  visit_gap_ok V [] w [] v /\
+  (visit_stutter_ok v ==> visit_stutter_ok w) ==>
+  bo_end_map V Rt Rs [v] [w]
+Proof
+  strip_tac >> qexistsl_tac [`K F`,`K 0`] >> simp[dyn_visit_sim_roots_def,DECIDE ``n < 1 <=> n = 0``]
+QED
+
+Triviality bo_common_prefix_visit_map:
+  (!s t Rt Rs. A s t /\ DROP s.vs_inst_idx b.bb_instructions = bt /\
+    DROP t.vs_inst_idx c.bb_instructions = ct ==>
+    bo_end_map V Rt Rs (frame_visits p (trace_block p d fuel X f b s))
+      (frame_visits p (trace_block p e fuel X g c t))) /\
+  (!s t i. A s t /\ get_instruction b s.vs_inst_idx = SOME i /\
+    get_instruction c t.vs_inst_idx = SOME i ==>
+    (!Rt Rs. bo_end_map V Rt Rs [((p,d,i.inst_id),f,i,s)] [((p,e,i.inst_id),g,i,t)]) /\
+    lift_result B E E (step_inst fuel X i s) (step_inst fuel X i t)) /\
+  (!s t u v i. A s t /\ B u v /\ step_inst fuel X i s = OK u /\
+    step_inst fuel X i t = OK v /\ ~is_terminator i.inst_opcode ==>
+    A (u with vs_inst_idx := SUC s.vs_inst_idx) (v with vs_inst_idx := SUC t.vs_inst_idx)) ==>
+  !xs s t Rt Rs. A s t /\ DROP s.vs_inst_idx b.bb_instructions = xs ++ bt /\
+    DROP t.vs_inst_idx c.bb_instructions = xs ++ ct ==>
+    bo_end_map V Rt Rs (frame_visits p (trace_block p d fuel X f b s))
+      (frame_visits p (trace_block p e fuel X g c t))
+Proof
+  strip_tac >> Induct >- simp[] >> rpt gen_tac >> strip_tac >>
+  fs[] >> qpat_x_assum `DROP s.vs_inst_idx _ = _` (strip_assume_tac o MATCH_MP get_instruction_drop) >>
+  qpat_x_assum `DROP t.vs_inst_idx _ = _` (strip_assume_tac o MATCH_MP get_instruction_drop) >>
+  qpat_x_assum `!s t i. _ ==> _` (qspecl_then [`s`,`t`,`h`] mp_tac) >> simp[] >> strip_tac >>
+  qpat_assum `get_instruction b _ = _`
+    (fn th => PURE_ONCE_REWRITE_TAC [MATCH_MP o2FmpHandoffDynTraceTheory.fmp_dyn_trace_block th]) >>
+  qpat_assum `get_instruction c _ = _`
+    (fn th => PURE_ONCE_REWRITE_TAC [MATCH_MP o2FmpHandoffDynTraceTheory.fmp_dyn_trace_block th]) >>
+  Cases_on `step_inst fuel X h s` >> Cases_on `step_inst fuel X h t` >>
+  fs[lift_result_def] >> Cases_on `is_terminator h.inst_opcode` >> simp[] >>
+  rename1 `step_inst fuel X h s = OK u` >> rename1 `step_inst fuel X h t = OK v` >>
+  qpat_x_assum `!s t Rt Rs. _ /\ DROP s.vs_inst_idx _ = xs ++ bt /\ _ ==> _`
+    (qspecl_then [`u with vs_inst_idx := SUC s.vs_inst_idx`,`v with vs_inst_idx := SUC t.vs_inst_idx`,
+      `visit_step Rt ((p,e,h.inst_id),g,h,t)`,`visit_step Rs ((p,d,h.inst_id),f,h,s)`] mp_tac) >>
+  impl_tac >- (simp[] >> metis_tac[]) >> disch_tac >>
+  mp_tac (Q.INST [`xs` |-> `[((p,e,h.inst_id),g,h,t)]`,
+    `us` |-> `[((p,d,h.inst_id),f,h,s)]`,
+    `vs` |-> `frame_visits p (trace_block p d fuel X f b (u with vs_inst_idx := SUC s.vs_inst_idx))`,
+    `ys` |-> `frame_visits p (trace_block p e fuel X g c (v with vs_inst_idx := SUC t.vs_inst_idx))`]
+    bo_end_map_append) >> PURE_REWRITE_TAC [APPEND,FOLDL] >>
+  impl_tac >- (conj_tac >- simp[] >> first_assum ACCEPT_TAC) >> simp[]
+QED
+
+
+Overload bo_block_states = ``\mask f g b c s t.
+  state_equiv mask s t /\ lookup_block s.vs_current_bb f.fn_blocks = SOME b /\
+  lookup_block t.vs_current_bb g.fn_blocks = SOME c``
+
+Theorem bo_common_block_visit_map:
+  bo_block_states mask f g b c s t /\ bb_well_formed b /\
+  (!i. MEM i b.bb_instructions ==> inst_wf i /\ i.inst_opcode <> DRET /\
+    set i.inst_outputs SUBSET kept /\
+    !v. MEM (Var v) i.inst_operands ==> v IN kept /\ v NOTIN mask) /\
+  (b = c \/ ?pre j ys. b.bb_instructions = pre ++ [j] /\ j.inst_opcode = JNZ /\
+    c.bb_instructions = pre ++ ys) /\
+  phi_prefix_length b.bb_instructions = phi_prefix_length c.bb_instructions /\
+  TAKE (phi_prefix_length b.bb_instructions) b.bb_instructions =
+    TAKE (phi_prefix_length c.bb_instructions) c.bb_instructions /\
+  DROP s.vs_inst_idx b.bb_instructions = xs ++ bt /\
+  DROP t.vs_inst_idx c.bb_instructions = xs ++ ct /\
+  (!s t Rt Rs. bo_block_states mask f g b c s t /\
+    DROP s.vs_inst_idx b.bb_instructions = bt /\ DROP t.vs_inst_idx c.bb_instructions = ct ==>
+    bo_end_map (dyn_kept kept) Rt Rs (frame_visits p (trace_block p d fuel X f b s))
+      (frame_visits p (trace_block p e fuel X g c t))) ==>
+  bo_end_map (dyn_kept kept) Rt Rs (frame_visits p (trace_block p d fuel X f b s))
+    (frame_visits p (trace_block p e fuel X g c t))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS o BETA_RULE) >>
+  match_mp_tac (Q.SPECL [`xs`,`s`,`t`,`Rt`,`Rs`]
+    (MP_CANON (Q.INST [`A` |-> `bo_block_states mask f g b c`,
+      `B` |-> `state_equiv mask`,`E` |-> `execution_equiv mask`,`V` |-> `dyn_kept kept`] bo_common_prefix_visit_map))) >>
+  BETA_TAC >> asm_simp_tac bool_ss [] >> conj_tac
+  >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS o BETA_RULE) >>
+      `MEM i b.bb_instructions` by
+        (qpat_x_assum `get_instruction b _ = SOME i` mp_tac >>
+         simp_tac (srw_ss()) [get_instruction_def,AllCaseEqs()] >> metis_tac[EL_MEM]) >>
+      qpat_assum `!i. MEM i b.bb_instructions ==> _` (drule_then strip_assume_tac) >>
+      conj_tac
+      >- (rpt gen_tac >>
+          rename1 `bo_end_map _ _ _ [((p,src_id,i.inst_id),f,i,u)] [((p,tar_id,i.inst_id),g,i,v)]` >>
+          `!j x. MEM j b.bb_instructions /\ MEM (Var x) j.inst_operands ==> x NOTIN mask` by metis_tac[] >>
+          `(decode_read_at f i u ==> decode_read_at g i v) /\
+            (in_revert_forward f u ==> in_revert_forward g v)`
+            by (match_mp_tac bo_common_exempt >> asm_simp_tac bool_ss [] >> first_assum ACCEPT_TAC) >>
+          mp_tac (BETA_RULE (Q.INST [`s` |-> `u`,`t` |-> `v`,
+            `d` |-> `(p,src_id,i.inst_id)`,`e` |-> `(p,tar_id,i.inst_id)`,
+            `Rt` |-> `visit_roots Rt ((p,tar_id,i.inst_id),g,i,v)`,
+            `Rs` |-> `visit_roots Rs ((p,src_id,i.inst_id),f,i,u)`] bo_common_pair)) >>
+          impl_tac >- (simp[] >> metis_tac[]) >> strip_tac >>
+          irule (BETA_RULE bo_end_map_single) >> asm_simp_tac bool_ss [] >>
+          irule (BETA_RULE bo_empty_gap) >>
+          `u.vs_inst_idx = v.vs_inst_idx /\ u.vs_prev_bb = v.vs_prev_bb`
+            by fs[state_equiv_def] >>
+          simp[] >> metis_tac[]) >>
+      irule execEquivParamPropsTheory.step_inst_preserves_R >>
+      simp[state_equiv_execution_equiv_valid_state_rel] >> metis_tac[state_equiv_lookup]) >>
+  rpt strip_tac >> imp_res_tac venomInstPropsTheory.step_preserves_control_flow >>
+  fs[] >> metis_tac[execEquivProofsTheory.state_equiv_inst_idx,state_equiv_def]
+QED
 
 val _ = List.app
   (fn (name, tm) =>
