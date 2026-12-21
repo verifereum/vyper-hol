@@ -868,22 +868,6 @@ Proof
   cheat
 QED
 
-(* The agreement read's one-context fact: a readonly mark implies not
-   write-reaching, under instruction well-formedness and the PARAM order
-   fact.  The analysis indexes a parameter by list position, the write set by
-   its PARAM's literal; the order fact makes them one.  Includes the new
-   lemma that the forward closure always computes under fn_inst_wf. *)
-Theorem o2_readonly_not_write_reaching:
-  !C. ctx_distinct_fn_names C /\
-      EVERY (\fn. fn_inst_wf fn /\ ricf_param_order_ok fn /\
-                  ALL_DISTINCT (FLAT (MAP (\p. p.inst_outputs) (fn_user_param_insts fn))))
-        C.ctx_functions ==>
-      !nm k. rma_is_readonly (readonly_mem_analyze C) nm k ==>
-             k NOTIN ctx_write_param_set C nm
-Proof
-  cheat
-QED
-
 (* The lowering emits each PARAM through emit_op, whose outputs are fresh. *)
 Theorem lower_vyper_unit_user_param_outputs_distinct:
   !deploy mods exps rp runtime_bc unit.
@@ -1249,6 +1233,133 @@ Proof
   simp[functionInlinerPtrCheckTheory.write_params_step_def, lookup_function_def] >>
   qspec_tac (`C.ctx_functions`, `fns`) >>
   Induct >> simp[alistTheory.ALOOKUP_def, FIND_thm] >> rw[]
+QED
+
+Theorem o2_readonly_fn_state[local]:
+  ctx_distinct_fn_names C /\ MEM f C.ctx_functions /\
+  rma_is_readonly (rma_analyze meta C) f.fn_name k ==>
+  k < LENGTH (rma_analyze_fn C.ctx_functions (rma_analyze meta C)
+                (fn_var_defs f) (collect_param_info meta f) f) /\
+  EL k (rma_analyze_fn C.ctx_functions (rma_analyze meta C)
+          (fn_var_defs f) (collect_param_info meta f) f)
+Proof
+  strip_tac >> fs[ctx_distinct_fn_names_def, ctx_fn_names_def] >>
+  drule_all rma_analyze_fn_equation >> strip_tac >>
+  fs[rma_is_readonly_iff]
+QED
+
+Theorem o2_readonly_root_lookup[local]:
+  ricf_param_order_ok f /\
+  ALL_DISTINCT (FLAT (MAP (\p. p.inst_outputs) (fn_user_param_insts f))) /\
+  MEM (k,out) (param_root_idx_list pl f) /\
+  k < LENGTH (collect_param_info meta f).fpi_invoke_params ==>
+  (?p. MEM p (fn_insts f) /\ p.inst_opcode = PARAM /\ inst_output p = SOME out) /\
+  FLOOKUP (collect_param_info meta f).fpi_invoke_param_index out = SOME k
+Proof
+  strip_tac >>
+  qpat_x_assum `MEM _ (param_root_idx_list _ _)` mp_tac >>
+  simp[functionInlinerPtrCheckTheory.param_root_idx_list_def, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  rpt strip_tac >> rename1 `MEM p (fn_insts f)` >>
+  Cases_on `p.inst_opcode = PARAM` >> Cases_on `p.inst_operands` >> gvs[] >>
+  rename1 `p.inst_operands = op::args` >>
+  Cases_on `op` >> Cases_on `args` >> Cases_on `inst_output p` >> gvs[] >>
+  rename1 `p.inst_operands = [Lit idx]` >> Cases_on `MEM (w2n idx) pl` >> gvs[] >>
+  qexists_tac `p` >> simp[] >>
+  qpat_x_assum `ricf_param_order_ok f` (mp_tac o REWRITE_RULE [ricf_param_order_ok_def]) >>
+  disch_then (qspec_then `p` mp_tac) >> simp[] >>
+  strip_tac >> gvs[inst_output_def, AllCaseEqs()] >>
+  irule readonlyMemoryArgsParamTheory.collect_param_info_index >> simp[]
+QED
+
+Theorem o2_readonly_write_reach_params[local]:
+  ctx_distinct_fn_names C /\ MEM f C.ctx_functions /\
+  fn_inst_wf f /\ ricf_param_order_ok f /\
+  ALL_DISTINCT (FLAT (MAP (\p. p.inst_outputs) (fn_user_param_insts f))) /\
+  (!nm j. rma_is_readonly (readonly_mem_analyze C) nm j ==> ~MEM j (prior nm)) /\
+  rma_is_readonly (readonly_mem_analyze C) f.fn_name k ==>
+  ~MEM k (write_reach_params pl prior f)
+Proof
+  strip_tac >>
+  qabbrev_tac `rma = readonly_mem_analyze C` >>
+  qabbrev_tac `info = collect_param_info (icf_fn_meta_of C) f` >>
+  `k < LENGTH (rma_analyze_fn C.ctx_functions rma (fn_var_defs f) info f) /\
+   EL k (rma_analyze_fn C.ctx_functions rma (fn_var_defs f) info f)` by
+    (gvs[Abbr `rma`, Abbr `info`, readonly_mem_analyze_def] >>
+     irule o2_readonly_fn_state >> simp[]) >>
+  drule_all rma_analyze_fn_readonly >> strip_tac >>
+  strip_tac >>
+  qpat_x_assum `MEM k (write_reach_params _ _ _)`
+    (strip_assume_tac o SIMP_RULE (srw_ss())
+       [functionInlinerPtrCheckTheory.write_reach_params_def,
+        MEM_MAP, MEM_FILTER, pairTheory.EXISTS_PROD]) >>
+  rename1 `MEM (k,out) (param_root_idx_list pl f)` >>
+  `?closure. pv_closure f [out] = SOME closure` by
+    simp[o2_pv_closure_total] >>
+  qpat_x_assum `case pv_closure f [out] of NONE => T | SOME _ => _`
+    (fn th => qpat_assum `pv_closure f [out] = SOME closure`
+      (fn eq => qx_choose_then `inst` (CONJUNCTS_THEN assume_tac)
+                  (SIMP_RULE (srw_ss()) [eq, EXISTS_MEM] th))) >>
+  `?bb. MEM bb f.fn_blocks /\ MEM inst bb.bb_instructions` by
+    (qpat_x_assum `MEM inst (fn_insts f)` mp_tac >>
+     simp[fn_insts_def, fn_insts_blocks_MEM]) >>
+  `?p. MEM p (fn_insts f) /\ p.inst_opcode = PARAM /\ inst_output p = SOME out /\
+       FLOOKUP info.fpi_invoke_param_index out = SOME k` by
+    (fs[Abbr `info`] >> drule_all o2_readonly_root_lookup >> metis_tac[]) >>
+  `!v. MEM v closure ==>
+     k IN root_param_indices (fn_var_defs f) info.fpi_invoke_param_index
+          (LENGTH info.fpi_invoke_params) {} v` by
+    (rpt strip_tac >> irule pv_closure_param_root_index >> metis_tac[]) >>
+  qpat_x_assum `(case mem_write_ops inst of _ => _ | _ => _) \/ _` strip_assume_tac
+  >- (Cases_on `mem_write_ops inst` >> gvs[] >>
+      rename1 `mem_write_ops inst = SOME access` >>
+      Cases_on `access.iao_ofst` >> gvs[] >>
+      `inst.inst_opcode <> INVOKE` by
+        (strip_tac >> fs[mem_write_ops_def]) >>
+      drule_all rma_analyze_fn_no_write >>
+      simp[root_param_indices_op_def] >> metis_tac[]) >>
+  Cases_on `decode_invoke inst` >> gvs[] >> PairCases_on `x` >>
+  gvs[EXISTS_MEM, indexedListsTheory.MEM_MAPi] >>
+  rename1 `decode_invoke inst = SOME (nm,args)` >>
+  rename1 `j < LENGTH args` >>
+  Cases_on `EL j args` >> gvs[] >>
+  `inst.inst_operands = Label nm :: args` by
+    gvs[venomExecSemanticsTheory.decode_invoke_def, AllCaseEqs()] >>
+  `k IN root_param_indices_op (fn_var_defs f) info.fpi_invoke_param_index
+        (LENGTH info.fpi_invoke_params) {} (EL j args)` by
+    (simp[root_param_indices_op_def] >> metis_tac[]) >>
+  drule_all rma_analyze_fn_readonly_call >> metis_tac[]
+QED
+
+(* The agreement read's one-context fact: a readonly mark implies not
+   write-reaching, under instruction well-formedness and the PARAM order
+   fact.  The analysis indexes a parameter by list position, the write set by
+   its PARAM's literal; the order fact makes them one.  Includes the new
+   lemma that the forward closure always computes under fn_inst_wf. *)
+Theorem o2_readonly_not_write_reaching:
+  !C. ctx_distinct_fn_names C /\
+      EVERY (\fn. fn_inst_wf fn /\ ricf_param_order_ok fn /\
+                  ALL_DISTINCT (FLAT (MAP (\p. p.inst_outputs) (fn_user_param_insts fn))))
+        C.ctx_functions ==>
+      !nm k. rma_is_readonly (readonly_mem_analyze C) nm k ==>
+             k NOTIN ctx_write_param_set C nm
+Proof
+  gen_tac >> strip_tac >>
+  `!n nm k. rma_is_readonly (readonly_mem_analyze C) nm k ==>
+     ~MEM k (case ALOOKUP (FUNPOW (write_params_step C) n []) nm of
+               NONE => [] | SOME ws => ws)` by
+    (Induct >- simp[alistTheory.ALOOKUP_def] >>
+     simp[arithmeticTheory.FUNPOW_SUC, o2_write_step_lookup] >>
+     rpt gen_tac >> Cases_on `lookup_function nm C.ctx_functions` >>
+     simp[] >> strip_tac >>
+     rename1 `lookup_function nm C.ctx_functions = SOME f` >>
+     `MEM f C.ctx_functions /\ f.fn_name = nm` by
+       metis_tac[lookup_function_MEM, fmpAnalysisPropsTheory.lookup_function_name] >>
+     qpat_x_assum `EVERY _ C.ctx_functions` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+     disch_then (drule_then strip_assume_tac) >>
+     irule o2_readonly_write_reach_params >> fs[] >> qexists_tac `C` >> simp[]) >>
+  simp[functionInlinerPtrCheckTheory.ctx_write_param_set_def,
+       functionInlinerPtrCheckTheory.ctx_write_params_def] >>
+  metis_tac[]
 QED
 
 Theorem o2_write_rounds_subset[local]:
