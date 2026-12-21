@@ -66,7 +66,7 @@ Ancestors
   bodyFullSubscriptLiveImmSelect[qualified,ignore_grammar]
   bodyFullSubscriptCurrentRow[qualified,ignore_grammar]
 
-  bodyAppendReceiverFrames bodyAppendSlotTail bodyAppendStageReplay
+  bodyAppendReceiverFrames bodyAppendSlotTail bodyAppendStageReplay bodyAppendStageRead[qualified]
 Libs bodyArrayRecheckLib bodyAppendProofLib
 
 val _ = Parse.hide "body";
@@ -74,98 +74,6 @@ val _ = Parse.hide "body";
 val append_rhs_run_tac = bodyAppendProofLib.append_rhs_run_tac;
 val append_no_param = bodyAppendProofLib.append_no_param;
 val append_compiled_placement = bodyAppendProofLib.append_compiled_placement;
-
-Theorem append_aggregate_input:
-  expr_body_pre_mods mods cenv cx env e es /\
-  bind (eval_expr cx e) (read_result cx) es = (INL v,ee) /\
-  expr_post H ctx func cenv cx e es sa sb s0 ee v op s /\
-  lower_value compile_expr cenv dty e sa = (op,sb) /\
-  local_ptrs_reserved cenv sa /\
-  ptr_val_ok cx (post_value_type cenv e) v op G tn s /\
-  (~is_word_type (post_value_type cenv e) ==> ptr_buf_ok cenv e op G s) /\
-  expr_store_bound cx (post_value_type cenv e) v op s /\
-  ~is_word_type dty /\ type_widens_to env.type_defs (expr_type e) dty /\
-  evaluate_type (get_tenv cx) dty = SOME dtv /\ 0 < type_memory_size dtv ==>
-  ?stv src w.
-    type_widens_to (get_tenv cx) (lowered_value_type cenv e) dty /\
-    evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME stv /\
-    ~is_word_type (lowered_value_type cenv e) /\
-    type_memory_bytes cenv (lowered_value_type cenv e) = type_memory_size stv /\
-    0 < type_memory_size stv /\ value_has_type stv v /\ val_wf stv v /\
-    value_has_type dtv v /\ val_wf dtv v /\
-    expr_val_at cenv cx (lowered_value_type cenv e) sa sb ee v op s /\
-    op = Var src /\ not_fresh_at sb src /\ lookup_var src s = SOME w /\
-    ptr_covers G tn src s (type_memory_size stv) /\
-    w2n w + val_store_size stv v <= s.vs_alloca_next /\
-    w2n w + val_store_size stv v < dimword (:256) /\
-    (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==> val_in_memory stv v (w2n w) mem)
-Proof
-  strip_tac >>
-  drule_then assume_tac exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
-  drule_then assume_tac exprBodyPrePropsTheory.expr_body_pre_mods_inv >>
-  drule_then assume_tac exprBodyPrePropsTheory.expr_sim_inv_mods_env >>
-  drule_all_then assume_tac bodyCopyReadPhysicalTypeModsTheory.copy_lowered_fits_mods >>
-  `env.type_defs = get_tenv cx` by
-    metis_tac[vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv] >>
-  `well_formed_type env.type_defs (expr_type e)` by
-    (irule exprSafeOperandTheory.well_typed_expr_type_well_formed >>
-     simp[well_formed_type_def] >>
-     metis_tac[exprSimSourceTheory.env_consistent_var_type_evaluates]) >>
-  `type_widens_to env.type_defs (lowered_value_type cenv e) (expr_type e)` by
-    simp[vyperTypeSystemTheory.type_widens_to_def] >>
-  `type_widens_to (get_tenv cx) (lowered_value_type cenv e) dty` by
-    metis_tac[assignRelayoutCallerTheory.type_widens_to_trans] >>
-  `~is_word_type (expr_type e) /\ ~is_word_type (lowered_value_type cenv e)` by
-    metis_tac[typedMemoryCopyTheory.return_source_word_widens_eq] >>
-  drule_all
-    (SRULE [SF ETA_ss] bodyCopyReadPhysicalTypeModsTheory.copy_read_physical_type_mods) >>
-  disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
-    (qx_choosel_then [`ptv`,`stv`] strip_assume_tac))) >>
-  `0 < type_memory_size stv` by
-    (drule_all placeMemoryTypeInterfacesTheory.type_widens_to_zero_memory_size >>
-     decide_tac) >>
-  `value_has_type dtv v` by
-    metis_tac[vyperTypeArgFitsTheory.type_widens_to_value_has_type, optionTheory.SOME_11] >>
-  qpat_x_assum `expr_post H _ _ _ _ _ _ _ _ _ _ _ _ s`
-    (strip_assume_tac o REWRITE_RULE [expr_post_def]) >>
-  qpat_x_assum `expr_val_rel _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [expr_val_rel_def]) >>
-  `op_taint tn op = {} /\ ptr_mem_ok cx (post_value_type cenv e) v op G tn s` by
-    fs[ptr_val_ok_def] >>
-  `?src. op = Var src /\ ptr_covers G tn src s (type_memory_size stv)` by
-    (irule assignBasePtrBoundaryTheory.ptr_buf_ok_read_covers >> simp[] >>
-     qexistsl_tac [`cenv`,`e`] >> simp[]) >>
-  `not_fresh_at sb src` by (drule_all exprOperandVarTheory.compile_lower_value_var >> simp[]) >>
-  `lookup_var src s = SOME w` by fs[venomStateTheory.eval_operand_def] >>
-  `val_store_size stv v = val_store_size ptv v` by
-    (Cases_on `post_value_type cenv e = lowered_value_type cenv e`
-     >- fs[] >>
-     irule valueCopyBytesTheory.bytestring_val_store_size_eq >> simp[] >>
-     qexistsl_tac [`lowered_value_type cenv e`,`post_value_type cenv e`,`get_tenv cx`] >>
-     fs[]) >>
-  `0 < val_store_size stv v` by simp[bodyDeclCopyMemoryTheory.val_store_size_pos] >>
-  `w2n w + val_store_size stv v <= s.vs_alloca_next` by
-    (qpat_assum `expr_store_bound _ _ _ _ _`
-       (mp_tac o REWRITE_RULE [exprSimMemDefsTheory.expr_store_bound_def]) >>
-     disch_then (qspecl_then [`ptv`,`w`] mp_tac) >> simp[] >> decide_tac) >>
-  `s.vs_alloca_next < dimword (:256)` by
-    (drule_then assume_tac stateRelProjTheory.stmt_state_rel_alloca_room >>
-     drule exprLoweringPropsTheory.alloca_room_next_lt >> simp[]) >>
-  `w2n w + val_store_size stv v < dimword (:256)` by decide_tac >>
-  qexistsl_tac [`stv`,`src`,`w`] >> simp[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
-  conj_tac
-  >- (Cases_on `post_value_type cenv e = lowered_value_type cenv e`
-      >- fs[] >>
-      fs[] >>
-      irule exprValAtBytestringRetagTheory.expr_val_at_bytestring_retag >> simp[] >>
-      qexistsl_tac [`post_value_type cenv e`,`ptv`] >> simp[]) >>
-  rpt strip_tac >>
-  `val_in_memory ptv v (w2n w) mem` by fs[ptr_mem_ok_def] >>
-  Cases_on `post_value_type cenv e = lowered_value_type cenv e`
-  >- fs[] >>
-  irule valueCopyBytesTheory.bytestring_val_in_memory_transfer >> simp[] >>
-  qexistsl_tac [`post_value_type cenv e`,`lowered_value_type cenv e`,`get_tenv cx`,`ptv`] >> fs[]
-QED
 
 Theorem append_subscript_operand_var[local]:
   (compile_mapping_subscript bop kop sa = (op,sb) \/
@@ -1052,13 +960,6 @@ Proof
   simp[eval_target_place_eq,bind_def]
 QED
 
-Theorem append_compile_reference_project[local]:
-  compile_target_reference compile_expr ce bt sa = ((r,ir),sb) ==>
-  compile_get_target_ptr compile_expr ce bt sa = (r,sb)
-Proof
-  simp[compile_get_target_ptr_def, comp_bind_def, comp_return_def]
-QED
-
 Theorem append_reference_root_full[local]:
   ((?id. bt = NameTarget id) \/ (?nsid. bt = TopLevelNameTarget nsid)) /\
   compile_target_reference compile_expr ce bt sa = ((r,ir),sb) /\
@@ -1785,7 +1686,7 @@ Theorem append_array_reference_packet[local]:
 Proof
   strip_tac >>
   drule_all_then assume_tac append_reference_extend_admissible >>
-  imp_res_tac append_compile_reference_project >>
+  imp_res_tac bodyFullExtendImmutableReferenceTheory.immutable_reference_compile_project >>
   drule_all_then strip_assume_tac targetSubscriptContinuationTheory.target_subscript_compile_intervals >>
   `mid1 with gas_obs := [] = mid1 /\ mid2 with gas_obs := [] = mid2` by
     simp[evaluation_state_component_equality] >>
@@ -2205,7 +2106,7 @@ Proof
   qpat_assum `!H. valid_horizon _ _ H mid1.storage_trace ==> _` (drule_then strip_assume_tac) >>
   qpat_assum `!H. valid_horizon _ _ H mid2.storage_trace ==> _` (drule_then strip_assume_tac) >>
   qpat_assum `compile_target_reference _ _ bt _ = _`
-    (assume_tac o MATCH_MP append_compile_reference_project) >>
+    (assume_tac o MATCH_MP bodyFullExtendImmutableReferenceTheory.immutable_reference_compile_project) >>
   drule_all_then strip_assume_tac bodyFullTargetMappingInputTheory.target_mapping_linked_source_cut >>
   `?tv. evaluate_type (get_tenv cx) (expr_type e) = SOME tv /\ value_has_type tv v` by
     (`expr_body_pre_mods mods cenv cx env e (mid1 with gas_obs := index_gas)` by
@@ -2428,7 +2329,7 @@ QED
 
 Resume append_mapping_reference_literal_run[slot]:
   qpat_assum `compile_target_reference _ _ bt _ = _`
-    (assume_tac o MATCH_MP append_compile_reference_project) >>
+    (assume_tac o MATCH_MP bodyFullExtendImmutableReferenceTheory.immutable_reference_compile_project) >>
   `ci_mono sa sm` by metis_tac[ci_mono_compile_get_target_ptr,pairTheory.SND] >>
   `sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id /\
    sm.cs_next_var <= sb.cs_next_var` by fs[ci_mono_def,cs_extends_def] >>
@@ -2638,7 +2539,7 @@ Theorem append_reference_compile_prefix[local]:
   ci_mono sa sm /\ fn_has_code sa sm func /\ fn_has_code sm sb func /\
   fn_has_code shadow_sa shadow_sm shadow_func /\ fn_has_code shadow_sm shadow_sb shadow_func
 Proof
-  strip_tac >> drule_then assume_tac append_compile_reference_project >>
+  strip_tac >> drule_then assume_tac bodyFullExtendImmutableReferenceTheory.immutable_reference_compile_project >>
   `ci_mono sa sm /\ ci_mono shadow_sa shadow_sm` by
     metis_tac[stmtLoweringMonoTheory.ci_mono_compile_get_target_ptr,pairTheory.SND] >>
   fs[ci_mono_def] >> metis_tac[fragExecTheory.fn_has_code_split]
@@ -2651,7 +2552,7 @@ Theorem append_reference_child_shadow[local]:
     compile_get_target_ptr compile_expr (gas_shadow_env T cenv)
       (gas_shadow_target bt) shadow_sa = (rb,shadow_sm) /\ gas_shadow_state sm shadow_sm
 Proof
-  strip_tac >> drule_then assume_tac append_compile_reference_project >>
+  strip_tac >> drule_then assume_tac bodyFullExtendImmutableReferenceTheory.immutable_reference_compile_project >>
   irule (MATCH_MP bodyFullTargetSubscriptTheory.gas_shadow_compile_result
           gas_shadow_stmt_get_target_ptr_env) >>
   qexists_tac `sa` >> simp[]
@@ -2761,7 +2662,7 @@ Proof
        (iop,shadow_sn) /\ gas_shadow_state sn shadow_sn` by
     (irule (MATCH_MP bodyFullTargetSubscriptTheory.gas_shadow_compile_result
             gas_shadow_stmt_lower_value_env) >> qexists_tac `sm` >> simp[]) >>
-  imp_res_tac append_compile_reference_project >>
+  imp_res_tac bodyFullExtendImmutableReferenceTheory.immutable_reference_compile_project >>
   drule_all_then strip_assume_tac (SIMP_RULE std_ss [compile_expr_ci_mono]
     (Q.SPEC `compile_expr` bodyFullTargetSubscriptTheory.target_subscript_compile_cut)) >>
   `lower_value compile_expr (gas_shadow_env T cenv) (expr_type (gas_shadow_expr e))
@@ -2877,7 +2778,7 @@ Theorem append_reference_root_join[local]:
       (ctx_has_dalloca ctx ==> !s. q = Halt s ==> allocas_below_fmp s))
 Proof
   disch_then (fn th => assume_tac (CONJUNCT1 th) >> strip_assume_tac (CONJUNCT2 th)) >>
-  drule_then assume_tac append_compile_reference_project >>
+  drule_then assume_tac bodyFullExtendImmutableReferenceTheory.immutable_reference_compile_project >>
   drule_then assume_tac append_reference_base_gas >>
   qpat_x_assum `target_sim_full _ _ _ _ _ _` (mp_tac o REWRITE_RULE [bodyFullTargetDefsTheory.target_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`vt`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,`r`,`s0`,`G0`,`tn0`] mp_tac) >>
@@ -5901,7 +5802,7 @@ Proof
   `?x. FST r = Var x` by metis_tac[] >>
   `?ancestors. compile_target_reference compile_expr cenv t sa = ((r,ancestors),sp)` by
     (Cases_on `compile_target_reference compile_expr cenv t sa` >> PairCases_on `q` >>
-     drule_then assume_tac append_compile_reference_project >> gvs[]) >>
+     drule_then assume_tac bodyFullExtendImmutableReferenceTheory.immutable_reference_compile_project >> gvs[]) >>
   irule gasOutcomeInitialDomainModsTheory.gas_outcome_full_mods_initial_domain >>
   simp[vyperStorageTraceTheory.evaluate_storage_trace_frame] >> disch_tac >>
   irule_at (Pos last) gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
@@ -7485,7 +7386,7 @@ val append_nested_replay_identity_tac =
     (disch_tac >>
      qpat_assum `expr_post H ctx func cenv cx e gas_in sp sm target_state rhs_state v vop u`
        (mp_then (Pat `expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`) mp_tac
-           (INST_TYPE [alpha |-> ``:256``] append_aggregate_input)) >>
+           (INST_TYPE [alpha |-> ``:256``] bodyAppendStageReadTheory.append_aggregate_input)) >>
      disch_then (qspecl_then [`trhs`,`cenv.ce_modules`,`env`,`elem`,`tv`,`Gr`] mp_tac) >>
      impl_tac >- (asm_rewrite_tac[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
      disch_then (qx_choosel_then [`replay_stv`,`replay_src`,`replay_sw`] (map_every assume_tac o CONJUNCTS)) >>
