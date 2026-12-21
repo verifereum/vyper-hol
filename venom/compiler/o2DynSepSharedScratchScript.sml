@@ -159,7 +159,7 @@ Theorem dyn_source_only_corr:
   env_corr V G E' E /\ (!v u. V v u ==> ~MEM u outs) ==>
   env_corr V G E' (set_prov E outs r)
 Proof
-  cheat
+  simp[env_corr_def, FLOOKUP_set_prov] >> metis_tac[]
 QED
 
 (* The kept-variable relation (RemoveUnused): removed outputs are free. *)
