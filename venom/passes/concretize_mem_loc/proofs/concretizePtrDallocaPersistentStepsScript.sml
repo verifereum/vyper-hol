@@ -21,7 +21,7 @@ Proof
   rename1 `h::rest` >> Cases_on `rest` >> simp[] >>
   rename1 `h::v::rest` >> Cases_on `rest` >> simp[] >>
   first_x_assum (qspecl_then [`h`,`v`] strip_assume_tac) >>
-  gvs[] >> Cases_on `eval_operand h s` >> simp[key_update_mono]
+  gvs[] >> Cases_on `eval_operand h s` >> simp[ptrDisciplineTaintPropsTheory.key_update_mono]
 QED
 
 Theorem ptr_dalloca_imm_mask_mono[local]:
@@ -37,7 +37,7 @@ Proof
   rename1 `h::rest` >> Cases_on `rest` >> simp[] >>
   rename1 `h::v::rest` >> Cases_on `rest` >> simp[] >>
   first_x_assum (qspecl_then [`h`,`v`] strip_assume_tac) >>
-  gvs[] >> Cases_on `eval_operand h s` >> simp[key_update_mono]
+  gvs[] >> Cases_on `eval_operand h s` >> simp[ptrDisciplineTaintPropsTheory.key_update_mono]
 QED
 
 Theorem ptr_dalloca_adopt_mask_mono[local]:

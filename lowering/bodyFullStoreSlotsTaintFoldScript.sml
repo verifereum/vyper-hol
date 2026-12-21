@@ -9,7 +9,7 @@ Theorem store_slots_taint_fold_mono:
     FOLDL (\Z i. key_update Z (k+n2w i) (mem_word_taint M (b+32*i))) Y ks
 Proof
   Induct >> simp[] >> rpt strip_tac >> first_x_assum irule >>
-  irule key_update_mono >> simp[]
+  irule ptrDisciplineTaintPropsTheory.key_update_mono >> simp[]
 QED
 
 Theorem store_slots_taint_count_fold:

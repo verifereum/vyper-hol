@@ -784,7 +784,7 @@ Proof
   strip_tac >> qpat_x_assum `MEM i.inst_opcode _` mp_tac >>
   simp[MEM] >> strip_tac >>
   gvs[step_taint_def, store_taint_def, adopt_reset_def, imm_taint_def] >>
-  metis_tac[key_update_mono]
+  metis_tac[ptrDisciplineTaintPropsTheory.key_update_mono]
 QED
 
 Theorem ld_normal_storage_write_complete:
