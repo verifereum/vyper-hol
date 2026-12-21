@@ -6,13 +6,6 @@ Ancestors
 Overload mm_rename_ops[local] =
   ``\old new. MAP (\op. if op = Var old then Var new else op)``
 
-Theorem mm_rename_labels[local]:
-  MAP get_label (mm_rename_ops old new ops) = MAP get_label ops
-Proof
-  Induct_on `ops` >> simp[] >> Cases_on `h` >> simp[get_label_def] >>
-  IF_CASES_TAC >> simp[get_label_def]
-QED
-
 Theorem mm_rename_literals[local]:
   MAP (\op. ?w. op = Lit w) (mm_rename_ops old new ops) =
   MAP (\op. ?w. op = Lit w) ops
@@ -27,12 +20,6 @@ Proof
   ho_match_mp_tac phi_pairs_ind >>
   simp[phi_pairs_def] >> rpt strip_tac >>
   rpt IF_CASES_TAC >> gvs[phi_pairs_def]
-QED
-
-Theorem mm_rename_label_member[local]:
-  MEM (Label l) (mm_rename_ops old new ops) <=> MEM (Label l) ops
-Proof
-  Induct_on `ops` >> simp[] >> gen_tac >> IF_CASES_TAC >> simp[]
 QED
 
 Theorem mm_rename_data_label[local]:
@@ -51,8 +38,11 @@ Theorem mm_rename_shape[local]:
 Proof
   strip_tac >>
   `o2_label_positions_ok (i with inst_operands := mm_rename_ops old new i.inst_operands) <=>
-   o2_label_positions_ok i` by metis_tac[o2_label_positions_projection, BETA_RULE mm_rename_labels,
-                                       BETA_RULE mm_rename_literals] >>
+   o2_label_positions_ok i` by
+    (irule o2_label_positions_projection >>
+     simp[BETA_RULE mm_rename_literals, MAP_MAP_o, combinTheory.o_DEF] >>
+     irule MAP_CONG >> simp[] >> rpt strip_tac >>
+     IF_CASES_TAC >> simp[get_label_def]) >>
   `LENGTH (phi_pairs (mm_rename_ops old new i.inst_operands)) =
     LENGTH (phi_pairs i.inst_operands)` by metis_tac[BETA_RULE mm_rename_phi_labels, LENGTH_MAP] >>
   fs[inst_shape_ok_at_def, BETA_RULE mm_rename_phi_labels]
@@ -70,7 +60,8 @@ Proof
      qexistsl [`l`, `mm_rename_ops old new rest`] >> simp[])) >>
   (`inst_shape_ok_at ShapeO2 (i with inst_operands := mm_rename_ops old new i.inst_operands)` by
     (match_mp_tac (BETA_RULE mm_rename_shape) >> FIRST_ASSUM ACCEPT_TAC)) >>
-  fs[BETA_RULE mm_rename_label_member, BETA_RULE mm_rename_data_label]
+  fs[BETA_RULE mm_rename_data_label, MEM_MAP, AllCaseEqs()] >>
+  metis_tac[]
 QED
 
 Theorem mm_rename_inst_vars:
