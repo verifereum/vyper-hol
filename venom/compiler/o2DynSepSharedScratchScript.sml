@@ -6,7 +6,9 @@ Ancestors
   simplifyCfgFixupStatic o2RootOccurrence assignElimDefs assignElimMap venomWfProps
   venomWf venomExecProofs venomInstructionPositionProps
   venomInst venomState finite_map list rich_list arithmetic o1FrameLockstep memLocDefs
-  o1PassLift assignElimExec
+  o1PassLift assignElimExec assignElimReach assignElimStep assignElimStructure
+  o2AssignElimAnchor o2AssignElimWindow o2AssignElimCopyRun o2AssignElimStop
+  venomInstructionLookup venomFnInstsProofs irSupply passSharedDefs stateEquiv
 
 (* Scratch, statements only: the shared pieces S1-S4 of rows 39-52 and the
    supplier of row 43. *)
@@ -796,6 +798,37 @@ QED
    not have, stated here: decode windows and revert forwardings at the
    shifted positions, and the pair at those positions. *)
 
+Triviality ae_target_vars_outside_copy:
+  wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\
+  MEM v (fn_ir_vars (assign_elim_function fn)) ==>
+  v NOTIN FDOM (assign_elim_copy fn)
+Proof
+  strip_tac >>
+  qpat_x_assum `MEM v (fn_ir_vars _)` (strip_assume_tac o REWRITE_RULE [fn_ir_vars_member]) >>
+  rename1 `MEM j tb.bb_instructions` >>
+  qpat_x_assum `MEM tb _` (strip_assume_tac o REWRITE_RULE [pin_block_mem]) >>
+  gvs[pin_list_mem, inst_uses_def, MEM_operand_vars_eq_Var] >>
+  rename1 `MEM i bb.bb_instructions` >>
+  Cases_on `v IN FDOM (assign_elim_copy fn)` >> simp[]
+  >- (qpat_x_assum `v IN FDOM _` (strip_assume_tac o REWRITE_RULE [assign_elim_copy_domain]) >>
+      `MEM i (fn_insts fn) /\ MEM v i.inst_outputs` by
+        (conj_tac >- metis_tac[MEM_fn_insts] >>
+         Cases_on `i.inst_opcode = PHI` >> gvs[subst_operands_map_def]) >>
+      fs[wf_ssa_def] >> metis_tac[allocaRemapSSATheory.ssa_unique_output,MEM]) >>
+  Cases_on `i.inst_opcode = PHI` >> gvs[subst_operands_map_def,MEM_MAP]
+  >- metis_tac[assign_elim_phi_operand_kept] >>
+  rename1 `Var v = subst_op_map (assign_elim_copies fn) op` >>
+  Cases_on `op` >> gvs[subst_op_map_def] >>
+  rename1 `MEM (Var u) i.inst_operands` >>
+  `ssa_form fn /\ fn_defs_reach_uses fn` by metis_tac[wf_ssa_def,wf_ssa_defs_reach_uses] >>
+  `def_available_at fn bb (SOME i) u` by
+    (fs[wf_ssa_def,def_dominates_uses_def] >>
+     qpat_x_assum `!bb inst. _` (qspecl_then [`bb`,`i`] mp_tac) >> simp[]) >>
+  mp_tac (Q.INST [`fn` |-> `fn`, `bb` |-> `bb`, `point` |-> `SOME i`,
+    `v` |-> `u`, `w` |-> `v`] assign_elim_subst_available) >>
+  simp[subst_op_map_def]
+QED
+
 Theorem ae_decode_read_shift:
   wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ fn_entry_state f s0 /\
   f' = assign_elim_function f /\
@@ -811,7 +844,97 @@ Theorem ae_decode_read_shift:
   decode_read_at f i s ==>
   decode_read_at f' i' t
 Proof
-  cheat
+  strip_tac >> qpat_x_assum `f' = _` SUBST_ALL_TAC >>
+  `ssa_form f /\ fn_defs_reach_uses f` by metis_tac[wf_ssa_def,wf_ssa_defs_reach_uses] >>
+  `MEM bb f.fn_blocks /\ bb.bb_label = s.vs_current_bb` by
+    metis_tac[lookup_block_MEM,lookup_block_label] >>
+  `fn_reachable f bb.bb_label` by
+    metis_tac[assign_elim_frame_direct_copy] >>
+  `tb.bb_instructions = FLAT (MAP (assign_elim_inst (phi_used_vars f) (assign_elim_copies f))
+       bb.bb_instructions)` by
+    (`MEM tb (assign_elim_function f).fn_blocks /\ tb.bb_label = s.vs_current_bb` by
+       metis_tac[lookup_block_MEM,lookup_block_label] >>
+     qpat_x_assum `MEM tb _` (strip_assume_tac o REWRITE_RULE [pin_block_mem]) >>
+     gvs[] >> metis_tac[same_label_same_block]) >>
+  mp_tac (Q.INST [`fn` |-> `f`, `inst` |-> `i`, `s` |-> `s`, `bb` |-> `bb`]
+    decode_read_at_window) >>
+  impl_tac >- simp[] >>
+  disch_then (fn th => qpat_x_assum `decode_read_at f i s`
+    (strip_assume_tac o REWRITE_RULE [th])) >>
+  `s.vs_inst_idx < LENGTH bb.bb_instructions /\ EL s.vs_inst_idx bb.bb_instructions = i /\
+   t.vs_inst_idx < LENGTH tb.bb_instructions /\ EL t.vs_inst_idx tb.bb_instructions = i'` by
+    gvs[get_instruction_def] >>
+  `DROP s.vs_inst_idx bb.bb_instructions = i :: DROP (SUC s.vs_inst_idx) bb.bb_instructions` by
+    metis_tac[DROP_CONS_EL] >>
+  `~is_forwardable_assign (phi_used_vars f) i /\ i.inst_opcode <> PHI` by
+    (conj_tac >- (strip_tac >> drule assign_elim_forwardable_shape >> fs[]) >> fs[]) >>
+  `i' = subst_operands_map (assign_elim_copies f) i` by
+    (qpat_x_assum `DROP t.vs_inst_idx tb.bb_instructions = _` mp_tac >>
+     simp[assign_elim_inst_def] >> strip_tac >> metis_tac[get_instruction_drop,optionTheory.SOME_11]) >>
+  mp_tac (Q.INST [`fn` |-> `f`, `bb` |-> `bb`, `bb'` |-> `tb`,
+    `k` |-> `s.vs_inst_idx`, `n` |-> `t.vs_inst_idx`] ae_stop_position) >>
+  impl_tac >- (fs[subst_operands_map_def] >> metis_tac[]) >> strip_tac >>
+  rename1 `read_window_anchored _ _ m` >>
+  rename1 `step_inst_base i s = OK source_post` >>
+  rename1 `i.inst_outputs = [out]` >>
+  qabbrev_tac `m' = LENGTH (FILTER (\i. ~ae_deleted f i) (TAKE m bb.bb_instructions))` >>
+  `read_window_anchored tb.bb_instructions t.vs_inst_idx m'` by
+    (mp_tac (Q.INST [`fn` |-> `f`, `bb` |-> `bb`, `k` |-> `s.vs_inst_idx`,
+      `m` |-> `m`, `k'` |-> `t.vs_inst_idx`, `m'` |-> `m'`, `ys` |-> `tb.bb_instructions`]
+      ae_block_anchored) >> simp[Abbr `m'`]) >>
+  qabbrev_tac `xs = TAKE (m - s.vs_inst_idx) (DROP (SUC s.vs_inst_idx) bb.bb_instructions)` >>
+  `TAKE (m' - t.vs_inst_idx) (DROP (SUC t.vs_inst_idx) tb.bb_instructions) =
+     MAP (subst_operands_map (assign_elim_copies f)) (FILTER (\i. ~ae_deleted f i) xs)` by
+    (mp_tac (Q.INST [`fn` |-> `f`, `xs` |-> `bb.bb_instructions`, `ys` |-> `tb.bb_instructions`,
+      `k` |-> `s.vs_inst_idx`, `m` |-> `m`, `k'` |-> `t.vs_inst_idx`, `m'` |-> `m'`]
+      ae_block_window_slice) >> simp[Abbr `m'`,Abbr `xs`]) >>
+  `i::xs = TAKE (SUC (m - s.vs_inst_idx)) (DROP s.vs_inst_idx bb.bb_instructions)` by
+    simp[Abbr `xs`] >>
+  `?b pre post. MEM b f.fn_blocks /\ fn_reachable f b.bb_label /\
+     b.bb_instructions = pre ++ (i::xs) ++ post` by
+    (mp_tac (Q.INST [`fn` |-> `f`, `bb` |-> `bb`, `k` |-> `s.vs_inst_idx`,
+      `n` |-> `SUC (m - s.vs_inst_idx)`] ae_window_slice) >>
+     impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+     qpat_assum `i::xs = TAKE _ _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+     disch_then ACCEPT_TAC) >>
+  `(!v. v NOTIN FDOM (assign_elim_copy f) ==> lookup_var v t = lookup_var v s) /\
+     execution_frame t = execution_frame s` by
+    (qpat_x_assum `state_equiv _ _ _` mp_tac >>
+     simp[state_equiv_def,execution_equiv_def,lookup_var_def,stateFrameTheory.execution_frame_def] >>
+     metis_tac[]) >>
+  `t.vs_labels = s.vs_labels` by metis_tac[execution_frame_fields] >>
+  `!v. MEM v (fn_ir_vars (assign_elim_function f)) ==> lookup_var v t = lookup_var v s` by
+    metis_tac[ae_target_vars_outside_copy] >>
+  `!x r. FLOOKUP (assign_elim_copies f) x = SOME r /\
+    def_available_at f bb (SOME i) x ==> lookup_var x s = eval_operand r t` by
+    (rpt strip_tac >>
+     `eval_operand r s = lookup_var x s` by
+       (irule ae_available_copy_value >> qexistsl_tac [`C`,`bb`,`f`,`i`,`s0`] >> simp[]) >>
+     `subst_op_map (assign_elim_copies f) (Var x) = r` by simp[subst_op_map_def] >>
+     Cases_on `r` >> fs[eval_operand_def] >> metis_tac[assign_elim_subst_available]) >>
+  mp_tac (Q.INST [`fn` |-> `f`, `bb` |-> `bb`, `p` |-> `s.vs_inst_idx`,
+    `u` |-> `s`, `v` |-> `t`, `xs` |-> `i::xs`, `len` |-> `SUC (m - s.vs_inst_idx)`]
+    ae_stop_window_inputs) >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  mp_tac (Q.INST [`fn` |-> `f`, `i` |-> `i`, `xs` |-> `xs`, `s` |-> `s`,
+    `t` |-> `t`, `u` |-> `source_post`, `out` |-> `out`] ae_window_read_stutter) >>
+  impl_tac >-
+    (rpt conj_tac
+     >- first_assum ACCEPT_TAC
+     >- first_assum ACCEPT_TAC
+     >- first_assum ACCEPT_TAC
+     >- first_assum ACCEPT_TAC
+     >- (qexistsl_tac [`b`,`pre`,`post`] >> asm_rewrite_tac[])
+     >> first_assum ACCEPT_TAC) >>
+  disch_then (CHOOSE_THEN (map_every ASSUME_TAC o CONJUNCTS)) >>
+  mp_tac (Q.INST [`fn` |-> `assign_elim_function f`, `inst` |-> `i'`, `s` |-> `t`, `bb` |-> `tb`]
+    decode_read_at_window) >>
+  impl_tac >- simp[] >> disch_then (fn th => ONCE_REWRITE_TAC [th]) >>
+  conj_tac >- fs[subst_operands_map_def] >>
+  qexists_tac `m'` >>
+  asm_rewrite_tac[] >>
+  `i'.inst_outputs = [out]` by fs[subst_operands_map_def] >>
+  metis_tac[]
 QED
 
 (* Statement only: nothing reads toward a run at a revert-forward visit. *)
