@@ -95,7 +95,7 @@ Theorem source_unit_execution_exit:
             (initial_state am []) H
             (source_storage_trace am tx vs.vs_outcomes
                (gas_explicit marks vs.vs_gas_readings)) ==>
-          !fuel. ptr_safe_blocks
+          !fuel. ptr_safe_blocks F
             (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE))
             0 fuel unit.cu_context func [] FEMPTY entry_taint
             (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
@@ -131,7 +131,7 @@ Theorem source_unit_exit_safe_runs:
       (!fuel. mem_safe_blocks fuel unit.cu_context func
          (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
                      vs_inst_idx := 0 |>)) /\
-      (!fuel. ptr_safe_blocks
+      (!fuel. ptr_safe_blocks F
          (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE))
          0 fuel unit.cu_context func [] FEMPTY entry_taint
          (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
@@ -167,7 +167,7 @@ Theorem source_unit_exit_ptr_safe_horizons:
           (initial_state am []) H
           (source_storage_trace am tx vs.vs_outcomes
              (gas_explicit marks vs.vs_gas_readings)) ==>
-        !fuel. ptr_safe_blocks
+        !fuel. ptr_safe_blocks F
           (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE))
           0 fuel unit.cu_context func [] FEMPTY entry_taint
           (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";

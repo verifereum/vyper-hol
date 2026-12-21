@@ -6,7 +6,7 @@ Ancestors
   o1PassContract contextCodegenRel venomState venomInst finite_map words
   cfgDefs venomExecSemantics venomWf unitMemInv list
   bpJoinSSAOrbit basePtrConvergence basePtrConvergenceTransfer concretizeAnalysisScan arithmetic
-  deadStoreElimDefs memLocDefs dfgDefs relation venomEffects
+  deadStoreElimDefs deadStoreElimRefDefs memLocDefs dfgDefs relation venomEffects
   concretizeMemLocDefs concretizePtrKillProbe concretizePtrProtectedPrefix
   lowerDloadDescriptorObservation
   o1LowerDloadJointInternalEffects
@@ -31,10 +31,10 @@ QED
 
 Theorem dse_mstore_fixed_offset_with_analyzed_provenance:
   dead_wf D /\ o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-  src_inv_of o2_ptr_ok D C vs /\ fixed_region_reserved lo C /\
-  ptr_discipline_of o2_ptr_ok lo C vs /\
+  src_inv_of F o2_ptr_ok D C vs /\ fixed_region_reserved lo C /\
+  ptr_discipline_of F o2_ptr_ok lo C vs /\
   frame_history vs C stk PG G tn fn inst s hs h /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\
   ~decode_stop G tn fn s /\ ~in_revert_forward fn s /\
   inst.inst_opcode = MSTORE /\ inst.inst_operands = [Var v;value] /\
@@ -67,7 +67,7 @@ Proof
   `a = n2w (b + k)` by
      asm_simp_tac bool_ss [GSYM word_add_n2w] >>
   `access_ok lo G fn inst s` by
-    (qpat_x_assum `ptr_discipline_of _ _ _ _` mp_tac >>
+    (qpat_x_assum `ptr_discipline_of F _ _ _ _` mp_tac >>
      simp[ptr_discipline_of_run_ok, ptr_run_ok_def, ptr_state_ok_def] >>
      metis_tac[]) >>
   `b <= w2n a /\ w2n a + 32 <= b + sz` by
@@ -78,14 +78,6 @@ Proof
        (bp_get_ptrs (bp_analyze (cfg_analyze fn) fn) v)` by gvs[Abbr `bp`] >>
   drule_all loadElimBPWriteHistoryTheory.le_bp_fixed_offset_in_word >> simp[]
 QED
-
-Definition dse_dynamic_root_def:
-  dse_dynamic_root fn (store_loc : mem_loc) =
-    case store_loc.ml_alloca of
-      SOME a => if allocation_is_dynamic (dfg_build_function fn) a
-                then (case a of Allocation aid => SOME aid) else NONE
-    | NONE => NONE
-End
 
 Definition dse_reaches_clobber_free_def:
   dse_reaches_clobber_free (cfg : cfg_analysis) (bp : bp_result) store_loc
@@ -397,10 +389,10 @@ Proof
 QED
 
 Theorem dse_latest_mstore_region_from_provenance:
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\
   ~decode_stop G tn fn s /\ ~in_revert_forward fn s /\
-  ptr_discipline_of o2_ptr_ok lo C vs /\ ssa_form fn /\
+  ptr_discipline_of F o2_ptr_ok lo C vs /\ ssa_form fn /\
   inst.inst_opcode = MSTORE /\ inst.inst_operands = [Var v;value] /\
   eval_operand (Var v) s = SOME a /\ IS_SOME (eval_operand value s) /\
   bp = bp_analyze (cfg_analyze fn) fn /\
@@ -412,7 +404,7 @@ Theorem dse_latest_mstore_region_from_provenance:
 Proof
   strip_tac >>
   `access_ok lo G fn inst s` by
-    (qpat_x_assum `ptr_discipline_of _ _ _ _` mp_tac >>
+    (qpat_x_assum `ptr_discipline_of F _ _ _ _` mp_tac >>
      simp[ptr_discipline_of_run_ok, ptr_run_ok_def, ptr_state_ok_def] >>
      metis_tac[]) >>
   `b <= w2n a /\ w2n a + 32 <= b + sz` by
@@ -865,7 +857,7 @@ QED
 
 Theorem dse_history_clobber_cut[local]:
   frame_history vs C stk PG G tn fn rerun t hs h /\ wf_function fn /\
-  ptr_discipline_of o2_ptr_ok lo C vs /\ rerun.inst_opcode = DALLOCA /\
+  ptr_discipline_of F o2_ptr_ok lo C vs /\ rerun.inst_opcode = DALLOCA /\
   SUC q < LENGTH h /\ EL q h = (kill,u) /\ mem_write_ops kill = SOME ops ==>
   ?ps pp pg pt ph post.
     frame_history vs C ps pp pg pt fn kill u ph (TAKE (SUC q) h) /\
@@ -891,7 +883,7 @@ Proof
   pop_assum strip_assume_tac >>
   `~in_revert_forward fn u` by
     metis_tac[dse_history_before_dalloca_not_revert_forward, pairTheory.SND] >>
-  `frame_reachable vs C ps pp pg pt fn kill u` by
+  `frame_reachable F vs C ps pp pg pt fn kill u` by
     metis_tac[frame_history_erasure] >>
   drule_all decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
   strip_tac >>
@@ -924,7 +916,7 @@ Theorem dse_dead_readable_rerun_discharges_pending_span:
   frame_history vs C stk PG G tn fn rerun t hs h /\ wf_function fn /\
   o1_ctx_shape_at ShapeO2 C /\ mem_inv raw_mem_ok C vs /\
   EVERY (o2_ptr_ok P) C.ctx_functions /\ wf_ssa fn /\
-  ptr_discipline_of o2_ptr_ok lo C vs /\ bp = bp_analyze (cfg_analyze fn) fn /\
+  ptr_discipline_of F o2_ptr_ok lo C vs /\ bp = bp_analyze (cfg_analyze fn) fn /\
   SUC j < LENGTH h /\ EL j h = (inst,s) /\ inst.inst_opcode = MSTORE /\
   MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb /\
   MEM rbb fn.fn_blocks /\ rbb.bb_label = t.vs_current_bb /\

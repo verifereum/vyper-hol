@@ -22,7 +22,7 @@ Theorem ricf_execution_ext_copy_operands[local]:
   ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
   EVERY wf_ssa C.ctx_functions /\ EVERY ricf_param_order_ok C.ctx_functions /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  ptr_discipline F lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
   MEM inst.inst_opcode [EXTCODECOPY] /\
   inst.inst_operands = [accountop;addr;srcop;lenop] /\
   eval_operand accountop s = SOME account /\ eval_operand addr s = SOME dst /\
@@ -34,7 +34,7 @@ Theorem ricf_execution_ext_copy_operands[local]:
     eval_operand accountop t = SOME account
 Proof
   strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `~(pure_decode_opcode inst.inst_opcode \/
@@ -94,7 +94,7 @@ Theorem ricf_execution_external_data_next:
   EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  ptr_discipline F lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
   MEM inst.inst_opcode [EXTCODECOPY] /\ step_inst fuel C inst s = OK u /\
   active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) ==>
   ?v. step_inst fuel Ct inst t = OK v /\

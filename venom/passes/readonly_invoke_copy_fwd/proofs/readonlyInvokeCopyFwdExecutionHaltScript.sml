@@ -20,7 +20,7 @@ Theorem ricf_execution_return_halt:
   EVERY wf_function C.ctx_functions /\ EVERY wf_ssa C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  ptr_discipline lo C vs /\ taint_within D C vs /\ opaque_use_ok fn /\
+  ptr_discipline F lo C vs /\ taint_within F D C vs /\ opaque_use_ok fn /\
   active_inst fn inst s /\ ~in_revert_forward fn s /\
   inst.inst_opcode = RETURN /\ inst.inst_operands = [addr;sizeop] /\
   eval_operand addr s = SOME p /\ eval_operand sizeop s = SOME len /\
@@ -28,7 +28,7 @@ Theorem ricf_execution_return_halt:
   ?th. step_inst fuel Ct inst t = Halt th /\ dead_result_rel D (Halt sh) (Halt th)
 Proof
   strip_tac >> rename1 `eval_operand sizeop s = SOME size_word` >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
@@ -70,7 +70,7 @@ Proof
      simp[ricf_opaque_frame_agree_def, ricf_frame_agree_def] >> strip_tac >>
      drule taint_agree_shared >> drule taint_agree_call_ctx >>
      simp[ricf_opaque_view_def, ld_shared_agree_def]) >>
-  `final_taint vs C sh (step_taint inst s sh tn) (ret_taint tn inst s)` by
+  `final_taint F vs C sh (step_taint inst s sh tn) (ret_taint tn inst s)` by
     (simp[final_taint_def] >>
      qexistsl_tac [`stk`,`PG`,`G`,`tn`,`fn`,`inst`,`s`,`fuel`] >> simp[]) >>
   `ret_taint tn inst s =
@@ -114,7 +114,7 @@ Theorem ricf_execution_return_result:
   EVERY wf_function C.ctx_functions /\ EVERY wf_ssa C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  ptr_discipline lo C vs /\ taint_within D C vs /\ opaque_use_ok fn /\
+  ptr_discipline F lo C vs /\ taint_within F D C vs /\ opaque_use_ok fn /\
   active_inst fn inst s /\ ~in_revert_forward fn s /\
   inst.inst_opcode = RETURN /\ step_inst fuel C inst s = Halt sh ==>
   ?th. step_inst fuel Ct inst t = Halt th /\ dead_result_rel D (Halt sh) (Halt th)

@@ -25,7 +25,7 @@ QED
 
 Theorem captured_index_live_refs_frame:
   expr_post H ctx fn cenv cx idx mid sm st2 s fin v iop it /\
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s,G,tn) marks (OK it,G',tn') /\
   EVERY (\op. !x. op = Var x ==> not_fresh_at sm x) refs /\
   EVERY (\op. IS_SOME (eval_operand op s)) refs ==>

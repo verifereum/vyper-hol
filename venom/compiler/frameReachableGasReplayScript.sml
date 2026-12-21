@@ -86,7 +86,7 @@ QED
 
 Theorem frame_reachable_while_gas_replay:
   !Q vs ctx stk PG G tn fn i s.
-    frame_reachable_while Q vs ctx stk PG G tn fn i s ==>
+    frame_reachable_while F Q vs ctx stk PG G tn fn i s ==>
     (!G tn fn i s ys. Q G tn fn i (s with vs_gas_readings := ys) <=>
                        Q G tn fn i s) ==>
     ?n. s.vs_gas_readings = DROP n vs.vs_gas_readings /\
@@ -95,7 +95,7 @@ Theorem frame_reachable_while_gas_replay:
           (\f f'. f' = f with cf_state :=
             (f.cf_state with vs_gas_readings := f'.cf_state.vs_gas_readings))
           stk stk' /\
-        frame_reachable_while Q
+        frame_reachable_while F Q
           (vs with vs_gas_readings := ys)
           ctx stk' PG G tn fn i (s with vs_gas_readings := DROP n ys)
 Proof
@@ -124,7 +124,7 @@ Proof
         [`Q`, `vs with vs_gas_readings := ys`, `ctx`, `replay_stack`, `PG`, `G`,
          `tn`, `fn`, `inst`, `next`, `s with vs_gas_readings := DROP n ys`,
          `t with vs_gas_readings := DROP m (DROP n ys)`, `fuel`]
-        frame_reachable_while_next) >>
+        (Q.SPEC `F` frame_reachable_while_next)) >>
       fs[DROP_DROP_T, ADD_COMM])
   >- (rename1 `step_inst fuel ctx inst s = OK t` >>
       rename1 `enters_block fn t u` >>
@@ -148,7 +148,7 @@ Proof
          `tn`, `fn`, `inst`, `next`, `s with vs_gas_readings := DROP n ys`,
          `t with vs_gas_readings := DROP m (DROP n ys)`,
          `u with vs_gas_readings := DROP m (DROP n ys)`, `fuel`]
-        frame_reachable_while_block) >>
+        (Q.SPEC `F` frame_reachable_while_block)) >>
       fs[DROP_DROP_T, ADD_COMM])
   >- (first_x_assum (drule_then strip_assume_tac) >>
       drule gas_setup_callee_readings >> strip_tac >>
@@ -165,7 +165,7 @@ Proof
       qexists_tac `<|cf_fn := caller; cf_inst := call_inst;
         cf_state := s with vs_gas_readings := DROP n ys;
         cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |> :: replay_stack` >>
-      simp[] >> irule frame_reachable_while_call >>
+      simp[] >> irule (SRULE [callee_entry_taint_false] (Q.SPEC `F` frame_reachable_while_call)) >>
       simp[gas_setup_callee] >> metis_tac[])
   >> rename1 `step_inst fuel ctx ri s = IntRet ret t` >>
   first_x_assum (drule_then strip_assume_tac) >>
@@ -198,19 +198,19 @@ Proof
      `tn`, `fn`, `ri`, `s with vs_gas_readings := DROP n ys`, `ret`,
      `t with vs_gas_readings := DROP m (DROP n ys)`,
      `u with vs_gas_readings := DROP m (DROP n ys)`, `next`, `fuel`]
-    frame_reachable_while_ret) >>
+    (Q.SPEC `F` frame_reachable_while_ret)) >>
   fs[gas_adopt_return, gas_bind_outputs, DROP_DROP_T, ADD_COMM]
 QED
 Theorem frame_reachable_gas_replay:
   !vs ctx stk PG G tn fn i s.
-    frame_reachable vs ctx stk PG G tn fn i s ==>
+    frame_reachable F vs ctx stk PG G tn fn i s ==>
     ?n. s.vs_gas_readings = DROP n vs.vs_gas_readings /\
       !ys. gas_prefix n ys = gas_prefix n vs.vs_gas_readings ==>
         ?stk'. LIST_REL
           (\f f'. f' = f with cf_state :=
             (f.cf_state with vs_gas_readings := f'.cf_state.vs_gas_readings))
           stk stk' /\
-        frame_reachable
+        frame_reachable F
           (vs with vs_gas_readings := ys)
           ctx stk' PG G tn fn i (s with vs_gas_readings := DROP n ys)
 Proof

@@ -115,7 +115,7 @@ Proof
 QED
 
 Triviality branch_block_opcode_absence:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
   opcode_absent excluded bb.bb_instructions ==>
   opcode_absent excluded (FST (branch_opt_block_supply dfg live s bb)).bb_instructions
 Proof
@@ -126,7 +126,7 @@ Proof
 QED
 
 Triviality branch_blocks_opcode_absence:
-  !bbs s. (excluded = MEMTOP \/ excluded = DJMP) /\ blocks_opcode_absent excluded bbs ==>
+  !bbs s. (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\ blocks_opcode_absent excluded bbs ==>
   blocks_opcode_absent excluded (FST (branch_opt_blocks_supply dfg live s bbs))
 Proof
   Induct >> simp[branch_opt_blocks_supply_def] >> rpt strip_tac >>
@@ -137,7 +137,7 @@ Proof
 QED
 
 Theorem scfg_opcode_absence_branch:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  MEM excluded [MEMTOP; DJMP; ALLOCA] /\
   opcode_absent excluded (fn_insts f) /\ branch_opt_function_supply live s f = (g,s') ==>
   opcode_absent excluded (fn_insts g)
 Proof
@@ -189,7 +189,7 @@ Proof
 QED
 
 Triviality ac_merge_inst_opcode_absence:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
   i.inst_opcode <> excluded ==>
   opcode_absent excluded (FST (SND (ac_merge_inst candidates mp s i)))
 Proof
@@ -198,7 +198,7 @@ Proof
 QED
 
 Triviality ac_merge_insts_opcode_absence:
-  !is mp s. (excluded = MEMTOP \/ excluded = DJMP) /\ opcode_absent excluded is ==> opcode_absent excluded (FST (ac_merge_insts candidates mp s is))
+  !is mp s. (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\ opcode_absent excluded is ==> opcode_absent excluded (FST (ac_merge_insts candidates mp s is))
 Proof
   Induct >> simp[ac_merge_insts_def] >> rpt strip_tac >>
   Cases_on `ac_merge_inst candidates mp s h` >>
@@ -209,7 +209,7 @@ Proof
 QED
 
 Triviality ac_blocks_opcode_absence:
-  !bbs s. (excluded = MEMTOP \/ excluded = DJMP) /\ blocks_opcode_absent excluded bbs ==>
+  !bbs s. (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\ blocks_opcode_absent excluded bbs ==>
   blocks_opcode_absent excluded (FST (ac_transform_blocks dfg s bbs))
 Proof
   Induct >> simp[ac_transform_blocks_def] >> rpt strip_tac >>
@@ -223,7 +223,7 @@ Proof
 QED
 
 Theorem scfg_opcode_absence_assert_combiner:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  MEM excluded [MEMTOP; DJMP; ALLOCA] /\
   opcode_absent excluded (fn_insts f) /\ ac_transform_function s f = (g,s') ==>
   opcode_absent excluded (fn_insts g)
 Proof

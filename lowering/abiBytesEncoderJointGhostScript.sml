@@ -40,7 +40,7 @@ Theorem bytes_encoder_joint_ghosts:
          FLOOKUP G' x = FLOOKUP G x /\
          op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
-    !D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts st en) s G' tn'
+    !D. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts st en) s G' tn'
 Proof
   rpt strip_tac >>
   drule compile_abi_bytestring_code >> strip_tac >>
@@ -70,7 +70,7 @@ Proof
      disch_then (qspec_then `DROP 7 ins` mp_tac) >> metis_tac[]) >>
   `run_inst_seq (DROP 7 ins) b = OK raw` by metis_tac[run_inst_seq_append] >>
   `?H tm.
-    (!D. inst_seq_ptr D lo ctx func PG G tn (TAKE 4 ins) s H tm) /\
+    (!D. inst_seq_ptr F D lo ctx func PG G tn (TAKE 4 ins) s H tm) /\
     eval_operand (Var (EL 0 N)) a = SOME (n2w (LENGTH bs)) /\
     op_taint tm (Var (EL 0 N)) = {} /\
     eval_operand (Var (EL 3 N)) a = SOME (n2w (w2n q + contractABI$ceil32 (LENGTH bs))) /\
@@ -112,7 +112,7 @@ Proof
   drule_all bytes_encoder_suffix_ghosts >>
   disch_then (qspecl_then [`func`, `PG`, `H2`] strip_assume_tac) >>
   rename1 `op_taint tm3 (Var (EL 8 N)) = {}` >>
-  rename1 `!D k. inst_seq_ptr D lo ctx func PG H2 tm2 _ (b with vs_inst_idx := k) H3 tm3` >>
+  rename1 `!D k. inst_seq_ptr F D lo ctx func PG H2 tm2 _ (b with vs_inst_idx := k) H3 tm3` >>
   `!x. x NOTIN set N ==>
     lookup_var x raw = lookup_var x s /\ FLOOKUP H3 x = FLOOKUP G x /\
     op_taint tm3 (Var x) = op_taint tn (Var x)` by
@@ -135,7 +135,7 @@ Proof
      TAKE 3 (DROP 4 (bytestring_encoder_insts st.cs_next_id N (Var dst) (Var src)))) s = OK b` by
     metis_tac[run_inst_seq_append] >>
   gen_tac >>
-  `inst_seq_ptr D lo ctx func PG G tn
+  `inst_seq_ptr F D lo ctx func PG G tn
     (TAKE 4 (bytestring_encoder_insts st.cs_next_id N (Var dst) (Var src)) ++
      TAKE 3 (DROP 4 (bytestring_encoder_insts st.cs_next_id N (Var dst) (Var src)))) s H2 tm2` by
     (irule inst_seq_ptr_append >> conj_tac >- metis_tac[EVERY_APPEND] >>

@@ -287,7 +287,7 @@ Theorem inl_reach_memory_taint_shared[local]:
 Proof
   reach_memory_taint_cases_tac >>
   simp[step_taint_def, store_taint_def, adopt_reset_def, imm_taint_def] >>
-  irule ld_key_update_mono >> simp[]
+  irule key_update_mono >> simp[]
 QED
 
 Theorem inl_reach_memory_taint_out[local]:

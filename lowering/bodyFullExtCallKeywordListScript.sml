@@ -38,8 +38,8 @@ Proof
 QED
 
 Theorem extcall_keyword_outcome_allocations_mods[local]:
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0 source (es,s,G,tn) Q R ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0 source (es,s,G,tn)
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0 source (es,s,G,tn) Q R ==>
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0 source (es,s,G,tn)
     (\H res ee G' tn' t. Q H res ee G' tn' t /\
       (!aid row. FLOOKUP s.vs_allocas aid = SOME row ==>
                  FLOOKUP t.vs_allocas aid = SOME row) /\
@@ -100,7 +100,7 @@ Theorem extcall_keyword_head_outcome:
     ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
   ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
   s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  gas_outcome_full_mods
+  gas_outcome_full_mods F
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
     (\H res ee G tn t. ?v. res = INL v /\
@@ -217,7 +217,7 @@ Theorem extcall_request_keywords_owned_outcome:
     ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
   ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
   s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  gas_outcome_full_mods
+  gas_outcome_full_mods F
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (eval_exprs cx xs) (es,s0,G0,tn0)
     (\H res ee G tn t. ?vs. res = INL vs /\ LENGTH vs = LENGTH xs /\
@@ -339,7 +339,7 @@ Resume extcall_request_keywords_owned_outcome[cons]:
     (first_x_assum irule >> simp[]) >>
   drule_all extcall_keyword_head_outcome >>
   disch_then (qspec_then `PG` assume_tac) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ headQ _` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ headQ _` >>
   rewrite_tac[eval_exprs_cons_action] >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all_path >>
   rpt conj_tac
@@ -359,7 +359,7 @@ Resume extcall_request_keywords_owned_outcome[cons]:
   >~ [`storage_trace_domain _ _ _`]
   >- suspend "tail" >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ headQ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ headQ _` (irule_at Any) >>
   conj_tac >- simp[] >>
   rpt strip_tac >> Cases_on `res` >> fs[expr_exit_def] >>
   gvs[expr_exit_INR_type,halt_exit_def]
@@ -373,7 +373,7 @@ Resume extcall_request_keywords_owned_outcome[tail]:
     fs[storage_trace_domain_def] >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi_mods] >>
-  qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+  qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
     (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then assume_tac)) >>
   `!fn inst u. frag_reachable ctx func t fn inst u ==> dalloca_fmp_headroom inst u` by
     (drule bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom >>
@@ -417,7 +417,7 @@ Resume extcall_request_keywords_owned_outcome[tail]:
   `sa.cs_next_var <= sm.cs_next_var` by fs[ci_mono_def] >>
   `local_ptrs_reserved cenv sm` by metis_tac[local_ptrs_reserved_next_var] >>
   qpat_x_assum `!ks' vo' go' dopt' sa' sb' shadow_sa' shadow_sb' es' s0' G0' tn0'.
-                 _ ==> gas_outcome_full_mods _ _ _ _ (eval_exprs cx xs) _ _ _`
+                 _ ==> gas_outcome_full_mods F _ _ _ _ (eval_exprs cx xs) _ _ _`
     (qspecl_then [`ks`,`vot`,`got`,`dopt_t`,`sm`,`sb`,`shadow_sm`,`shadow_sb`,
                   `mid`,`t`,`G1`,`tn1`] mp_tac) >>
   (impl_tac >-
@@ -435,7 +435,7 @@ Resume extcall_request_keywords_owned_outcome[tail]:
     (gen_tac >> Cases_on `eval_exprs cx xs src` >>
      rename1 `eval_exprs cx xs src = (rs,ee)` >>
      Cases_on `rs` >> simp[bind_def, return_def, sumTheory.SUM_MAP_def]) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ (eval_exprs cx xs) _ _ _`
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ (eval_exprs cx xs) _ _ _`
     (mp_then (Pos last)
        (mp_tac o BETA_RULE o Q.ISPECL
          [`bind (eval_exprs cx xs) (\vs. return ((v:value)::vs))`,
@@ -444,7 +444,7 @@ Resume extcall_request_keywords_owned_outcome[tail]:
   (impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> simp[sumTheory.SUM_MAP_def])) >>
   disch_tac >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ (bind (eval_exprs cx xs) _) _ _ _`
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ (bind (eval_exprs cx xs) _) _ _ _`
     (irule_at Any) >>
   reverse conj_tac
   >- (rpt gen_tac >> simp[sumTheory.SUM_MAP_def] >>

@@ -46,7 +46,7 @@ Theorem concat_loop_initial_entry:
   ?s4 s5 shadow_s4 shadow_s5 t4 G4 tn4 dp ov ow binst B bsz oinst buf bv fo s6 u' tvr.
     concat_loop_ready args 0 0 DF lo d ctx shadow_ctx PG mods exps tops func shadow_func cenv cx env
       st0 es s4 s5 shadow_s4 shadow_s5 t4 G4 tn4 dp ov ow binst B bsz oinst /\
-    (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (s0,G0,tn0) [] (OK t4,G4,tn4)) /\
     2 <= LENGTH args /\
     SUM (MAP bytelike_type_bound (MAP expr_type args)) <= n /\
@@ -344,7 +344,7 @@ Resume concat_loop_initial_entry[ready]:
        qpat_assum `MEM func ctx.ctx_functions`
          (ACCEPT_TAC o MATCH_MP bodyFullIfExpReachTheory.body_inv_no_phi_mods o CONJ inv))) >>
   `!fn inst z. frag_reachable ctx func t4 fn inst z ==> dalloca_fmp_headroom inst z` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK t4,G4,tn4)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (s0,G0,tn0) [] (OK t4,G4,tn4)`
        (qspec_then `DF (storage_trace_horizon es.storage_trace)` (fn path =>
        qpat_assum `!bb. MEM bb func.fn_blocks ==> _` (fn no_phi =>
        qpat_assum `!fn inst z. frag_reachable ctx func s0 fn inst z ==> _` (fn safe =>

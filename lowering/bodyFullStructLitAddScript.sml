@@ -34,7 +34,7 @@ Theorem structlit_child_add_full:
   alloca_history func s /\ alloca_inv s ==>
   ?t G' tn'.
     (!D lo' explicit. allocas_from lo' s ==>
-      gas_origin_ptr_path (D,lo',explicit,ctx,func,PG)
+      gas_origin_ptr_path F (D,lo',explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,G',tn')) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
       vv_post H ctx func ce cx e es si sm s0 ee tv vv t /\
@@ -69,7 +69,7 @@ Proof
   qabbrev_tac `G' = step_prov PG G i u` >>
   qabbrev_tac `tn' = step_taint i s u tn` >>
   `(!D lo' explicit. allocas_from lo' s ==>
-     gas_origin_ptr_path (D,lo',explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn')) /\
+     gas_origin_ptr_path F (D,lo',explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn')) /\
    FLOOKUP G' out = FLOOKUP G root /\ op_taint tn' (Var out) = {} /\
    tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
    tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\

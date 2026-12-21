@@ -51,7 +51,7 @@ Theorem unsigned_loader_from_bytes_value:
   (!p sz. cenv.ce_return_buf = SOME (PtrVar (Var p) sz) ==> not_fresh_at sa p) /\
   (!p sz. cenv.ce_return_pc = SOME (PtrVar (Var p) sz) ==> not_fresh_at sa p) ==>
   ?HG th.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 HG th
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 HG th
       (OK (t with vs_inst_idx := s.vs_inst_idx+6)) /\
     op_prov HG out = NONE /\ op_taint th out = {} /\
     op_prov HG bits = NONE /\ op_taint th bits = {} /\
@@ -108,7 +108,7 @@ Theorem unsigned_loader_from_string_value:
   (!p sz. cenv.ce_return_buf = SOME (PtrVar (Var p) sz) ==> not_fresh_at sa p) /\
   (!p sz. cenv.ce_return_pc = SOME (PtrVar (Var p) sz) ==> not_fresh_at sa p) ==>
   ?HG th.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 HG th
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 HG th
       (OK (t with vs_inst_idx := s.vs_inst_idx+6)) /\
     op_prov HG out = NONE /\ op_taint th out = {} /\
     op_prov HG bits = NONE /\ op_taint th bits = {} /\

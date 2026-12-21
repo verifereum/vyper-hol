@@ -43,7 +43,7 @@ Theorem for_captured_storage_element_direct:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?t Gf tnf.
     value_has_type dtv v /\ val_wf dtv v /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     (!mem. mem_agree_outside tnf.t_mem t.vs_memory mem ==>
       val_in_memory dtv v (w2n dw) mem) /\
@@ -89,7 +89,7 @@ Proof
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- simp[valueEncodingTypingTheory.value_has_type_val_wf] >>
   conj_tac >-
-    (gen_tac >> qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] (OK t,Gf,tnf)`
+    (gen_tac >> qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] (OK t,Gf,tnf)`
       (qspecl_then [`D`,`explicit`] ACCEPT_TAC)) >>
   ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac >- (rpt strip_tac >> metis_tac[]) >>
@@ -152,8 +152,8 @@ Theorem for_captured_storage_element_staged:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?m Gm tnm t Gf tnf.
     value_has_type dtv v /\ val_wf dtv v /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK m,Gm,tnm)) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (m,Gm,tnm) [] (OK t,Gf,tnf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK m,Gm,tnm)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (m,Gm,tnm) [] (OK t,Gf,tnf)) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     (!mem. mem_agree_outside tnf.t_mem t.vs_memory mem ==>
       val_in_memory dtv v (w2n dw) mem) /\
@@ -217,7 +217,7 @@ Proof
   qexistsl [`m`,`Gm`,`tnm`,`t`,`Gf`,`tnf`] >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac >-
-    (gen_tac >> qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] (OK m,Gm,tnm)`
+    (gen_tac >> qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] (OK m,Gm,tnm)`
       (qspecl_then [`D`,`explicit`] ACCEPT_TAC)) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
@@ -325,7 +325,7 @@ QED
 
 Theorem for_captured_storage_head_widened_kept:
   !body.
-  0 < type_slot_size tyv /\ body_for_full_ok_mods c0.ce_modules exps cx tyv id body vs /\
+  0 < type_slot_size tyv /\ body_for_full_ok_mods F c0.ce_modules exps cx tyv id body vs /\
   id NOTIN FDOM env.var_types /\
   declare_local c0 id typ sd = (bc,st) /\ c0.ce_alloca_locals /\
   type_memory_bytes c0 typ < 2 ** 64 /\
@@ -421,7 +421,7 @@ Theorem for_captured_storage_head_widened_kept:
     (INL (), (ei with scopes :=
       (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v|>)) ::
       ei.scopes) with gas_obs := tail)) /\
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) c0.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) c0.ce_modules cx st0
     (bind (read_result cx a) (\v. push_scope_with_var id tyv v)) (ei,s,G,tn)
     (\H res eb Gf tnf z. res = INL () /\ eb.gas_obs = [] /\
       ?v k. eb = (ei with gas_obs := []) with scopes :=
@@ -490,13 +490,13 @@ Theorem for_captured_storage_head_widened_kept:
                  FLOOKUP z.vs_allocas aid = SOME b) /\
         bodyFullForArrayRound$nonslot_stage_at stage Gf tnf z /\
         eval_operand bop z = SOME slot /\ op_taint tnf bop = {} /\ a::rs = DROP k vs /\
-        body_stmts_full_ok_mods c0.ce_modules exps cx body /\
+        body_stmts_full_ok_mods F c0.ce_modules exps cx body /\
         gas_admissible (eval_stmts cx body) (stmt_res_ok (InLoop exit incr)) eb /\
         ctor_immutable_kept lo [] c0 cx s tn z tnf)
     (\H res ee gt r. F)
 Proof
   gen_tac >> DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
-  rename1 `body_for_full_ok_mods c0.ce_modules exps cx tyv id loop_body vs` >>
+  rename1 `body_for_full_ok_mods F c0.ce_modules exps cx tyv id loop_body vs` >>
   mp_tac (Q.INST [`saCopy` |-> `sa`,`typ` |-> `sty`,`tyv` |-> `stv`]
     for_captured_storage_head_prefix) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
@@ -529,13 +529,13 @@ Proof
   conj_tac >- (qexists `v` >> first_assum ACCEPT_TAC) >>
   qabbrev_tac `EB = \ee v. ee with scopes :=
     (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v|>)) :: ee.scopes` >>
-  `body_stmts_full_ok_mods c0.ce_modules exps cx loop_body` by
+  `body_stmts_full_ok_mods F c0.ce_modules exps cx loop_body` by
     (reverse (Cases_on `k = 0`)
      >- (qpat_assum `k <> 0 ==> _` irule >> first_assum ACCEPT_TAC) >>
      `a::rs = vs` by
        (qpat_assum `a::rs = DROP k vs` mp_tac >>
         qpat_assum `k = 0` (fn th => simp[NoAsms,th])) >>
-     qpat_assum `body_for_full_ok_mods _ _ _ _ _ _ _`
+     qpat_assum `body_for_full_ok_mods F _ _ _ _ _ _ _`
        (MATCH_MP_TAC o REWRITE_RULE [bodyFullPredsModsTheory.body_for_full_ok_mods_def]) >>
      qpat_assum `a::rs = vs` (SUBST1_TAC o SYM) >>
      qexistsl [`ei`,`v`,`ei`] >> rewrite_tac [NOT_CONS_NIL, HD] >>
@@ -587,8 +587,8 @@ QED
 
 Resume for_captured_storage_head_widened_kept[execute_copy]:
   `?m Gm tnm sm z Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tnu) [] (OK m,Gm,tnm)) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (m,Gm,tnm) [] (OK z,Gf,tnf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,Gu,tnu) [] (OK m,Gm,tnm)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (m,Gm,tnm) [] (OK z,Gf,tnf)) /\
     sa.cs_next_var <= sm.cs_next_var /\
     ~z.vs_halted /\ z.vs_current_bb = sb0.cs_current_bb /\
     z.vs_inst_idx = LENGTH sb0.cs_current_insts /\
@@ -806,8 +806,8 @@ QED
 
 Resume for_captured_storage_head_widened_kept[copy_history]:
   markerLib.RESUME_TAC >>
-  qpat_assum `!D. gas_origin_ptr_path _ (u,Gu,tnu) [] _` (qspec_then `ARB:dead` assume_tac) >>
-  qpat_assum `!D. gas_origin_ptr_path _ (m,Gm,tnm) [] _` (qspec_then `ARB:dead` assume_tac) >>
+  qpat_assum `!D. gas_origin_ptr_path F _ (u,Gu,tnu) [] _` (qspec_then `ARB:dead` assume_tac) >>
+  qpat_assum `!D. gas_origin_ptr_path F _ (m,Gm,tnm) [] _` (qspec_then `ARB:dead` assume_tac) >>
   `alloca_history func m` by drule_all_then ACCEPT_TAC bodyFullPathHistoryTheory.body_full_path_alloca_history >>
   `alloca_history func z` by drule_all_then ACCEPT_TAC bodyFullPathHistoryTheory.body_full_path_alloca_history >>
   conj_tac >> first_assum ACCEPT_TAC
@@ -939,13 +939,13 @@ Resume for_captured_storage_head_widened_kept[register_body]:
        (fn th => drule_then assume_tac (iffLR th)) >>
      qpat_assum `!name b sz. local_region c0 ei.scopes s name b sz ==> _`
        (drule_then ACCEPT_TAC)) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,Gf,tnf)` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,Gf,tnf)` by
     (gen_tac >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] _`
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] _`
        (qspecl_then [`D`,`explicit`] (mp_then Any mp_tac fragGasOriginPtrTheory.gas_origin_ptr_path_append)) >>
      disch_then (qspecl_then [`u`,`Gu`,`tnu`,`[]`,`OK z`,`Gf`,`tnf`] mp_tac) >>
      simp[] >> disch_then irule >>
-     qpat_assum `!D. gas_origin_ptr_path _ (u,Gu,tnu) [] _`
+     qpat_assum `!D. gas_origin_ptr_path F _ (u,Gu,tnu) [] _`
        (qspec_then `D` (mp_then Any mp_tac fragGasOriginPtrTheory.gas_origin_ptr_path_append)) >>
      disch_then (qspecl_then [`m`,`Gm`,`tnm`,`[]`,`OK z`,`Gf`,`tnf`] mp_tac) >>
      simp[]) >>
@@ -960,7 +960,7 @@ Resume for_captured_storage_head_widened_kept[register_body]:
    (EB ei v with gas_obs := [] = EB (ei with gas_obs := []) v) /\
    (EB (ei with gas_obs := []) v).gas_obs = []` by simp[NoAsms,Abbr `EB`] >>
   simp[NoAsms] >> disch_tac >>
-  conj_tac >- (qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] _`
+  conj_tac >- (qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] _`
     (qspec_then `DF H` ACCEPT_TAC)) >>
   qexistsl [`v`,`k`] >>
   suspend "install_scope"

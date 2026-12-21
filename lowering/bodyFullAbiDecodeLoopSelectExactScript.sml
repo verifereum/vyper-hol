@@ -160,11 +160,11 @@ Theorem abi_decode_loop_select_joint_exact:
   not_fresh_at sa input /\ local_ptrs_reserved ce sa /\
   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) ==>
-  ((?t Gf tnf. (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  ((?t Gf tnf. (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (Abort Revert_abort t,Gf,tnf)) /\
       (!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (Abort Revert_abort t))) \/
    (?u Gu tnu q.
-     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,Gu,tnu)) /\
+     (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,Gu,tnu)) /\
      (!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (OK u)) /\
      ~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\
      u.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -379,9 +379,9 @@ Resume abi_decode_loop_select_joint_exact[select_pass]:
     decoderNavigationPtrTheory.emit_binop_endpoint_ptr_origin_core_exact_frame) >>
   impl_tac >- (simp_tac (srw_ss()) [] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`Gm`,`tm`] (map_every assume_tac o CONJUNCTS)) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (t,Gf,tnf) [] (OK m,Gm,tm)` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (t,Gf,tnf) [] (OK m,Gm,tm)` by
     (gen_tac >> simp_tac (srw_ss()) [Abbr `m`] >>
-     qpat_assum `!D lower explicit ctx' func. _ ==> gas_origin_ptr_path _ _ _ _`
+     qpat_assum `!D lower explicit ctx' func. _ ==> gas_origin_ptr_path F _ _ _ _`
        (qspecl_then [`D`,`lo`,`explicit`,`ctx`,`fn`] MATCH_MP_TAC) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `cmp.cs_current_bb = cut.cs_current_bb` by
@@ -459,17 +459,17 @@ Resume abi_decode_loop_select_joint_exact[select_pass]:
          (PURE_ONCE_REWRITE_TAC o single) >> simp[MEM_APPEND]) >>
      qpat_assum `EVERY _ (emitted_insts cmp sb)` mp_tac >>
      simp_tac (srw_ss()) [EVERY_MEM] >> disch_then (drule_then (simp_tac bool_ss o single))) >>
-  `!D. inst_seq_ptr D lo ctx fn PG Gm tm (emitted_insts cmp sb) m Gu tu` by
+  `!D. inst_seq_ptr F D lo ctx fn PG Gm tm (emitted_insts cmp sb) m Gu tu` by
     (gen_tac >> irule inst_seq_ptr_lower_bound_transport >>
      conj_tac >- (qpat_assum `EVERY _ (emitted_insts cmp sb)` mp_tac >>
        simp_tac (srw_ss()) [EVERY_MEM] >> metis_tac[]) >>
      conj_tac >- first_assum ACCEPT_TAC >>
      qexists_tac `0` >> simp_tac (srw_ss()) [] >>
      qpat_assum `!fn PG D. _` (qspecl_then [`fn`,`PG`,`D`] strip_assume_tac) >>
-     qpat_assum `inst_seq_ptr D 0 ctx fn PG Gm tm _ m _ _` mp_tac >>
-     qpat_assum `inst_seq_ptr ARB 0 ctx fn PG Gm tm _ m Gu tu` mp_tac >>
+     qpat_assum `inst_seq_ptr F D 0 ctx fn PG Gm tm _ m _ _` mp_tac >>
+     qpat_assum `inst_seq_ptr F ARB 0 ctx fn PG Gm tm _ m Gu tu` mp_tac >>
      metis_tac[inst_seq_ptr_ghost_unique]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (m,Gm,tm) [] (OK u,Gu,tu)` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (m,Gm,tm) [] (OK u,Gu,tu)` by
     (gen_tac >> simp_tac bool_ss [Abbr `u`] >>
      MATCH_MP_TAC (Q.INST [`st` |-> `cmp`] fragGasOriginPtrLoopTheory.emitted_origin_ptr_path) >>
      rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, first_assum MATCH_ACCEPT_TAC,

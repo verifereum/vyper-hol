@@ -505,17 +505,17 @@ Theorem intcall_return_noncompleted:
       (gas_bad_storage_at cx st0 (intcall_callee_src_at cx src name mut nr ss) es1 entered marks /\
        ?H leaf leaf_pg leaf_g leaf_tn finish.
          (storage_trace_domain cx st0 es1.storage_trace ==> valid_horizon cx st0 H es1.storage_trace) /\
-         gas_origin_ptr_focus (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,MAP (op_prov G) arg_ops)
+         gas_origin_ptr_focus F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,MAP (op_prov G) arg_ops)
            (entered,FEMPTY,tn with t_var := FEMPTY) marks (leaf,leaf_pg,leaf_g,leaf_tn,finish)) \/
       (?err ee leaf leaf_pg leaf_g leaf_tn finish.
          gas_exempt_cert_mods T mods (ctx,callee)
            (ignore_bind (intcall_callee_src_at cx src name mut nr ss) (return ()))
            (es1,entered) marks (err,ee) (leaf,finish) /\
          ?H. (storage_trace_domain cx st0 es1.storage_trace ==> valid_horizon cx st0 H es1.storage_trace) /\
-           gas_origin_ptr_focus (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,MAP (op_prov G) arg_ops)
+           gas_origin_ptr_focus F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,MAP (op_prov G) arg_ops)
              (entered,FEMPTY,tn with t_var := FEMPTY) marks (leaf,leaf_pg,leaf_g,leaf_tn,finish))) ==>
     (fn_has_code sa sm func /\ fn_has_code shadow_sa shadow_sm shadow_func ==>
-     gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        mods cx st0 (intcall_rest_at cx src name mut nr ss prev rtv) (es1,t,G,tn)
        Q
        (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
@@ -543,7 +543,8 @@ Proof
           metis_tac[intcall_bad_rest]) >>
       qexistsl_tac [`H'`,`leaf`,`leaf_pg`,`leaf_g`,`leaf_tn`,`finish'`] >>
       simp[] >> irule (cj 3 fragGasOriginPtrTheory.gas_origin_ptr_focus_rules) >>
-      first_assum (irule_at Any) >> metis_tac[]) >>
+      first_assum (irule_at Any) >> simp[ptrDisciplineTheory.callee_entry_taint_false] >>
+      metis_tac[]) >>
   disj2_tac >> disj2_tac >>
   `gas_exempt_cert_mods T mods (ctx,func)
      (ignore_bind (intcall_callee_src_at cx src name mut nr ss) (return ()))
@@ -554,5 +555,6 @@ Proof
   qexistsl_tac [`err`,`out`,`leaf`,`leaf_pg`,`leaf_g`,`leaf_tn`,`finish'`] >>
   simp[] >> qexists_tac `H'` >> simp[] >>
   irule (cj 3 fragGasOriginPtrTheory.gas_origin_ptr_focus_rules) >>
-  first_assum (irule_at Any) >> metis_tac[]
+  first_assum (irule_at Any) >> simp[ptrDisciplineTheory.callee_entry_taint_false] >>
+  metis_tac[]
 QED

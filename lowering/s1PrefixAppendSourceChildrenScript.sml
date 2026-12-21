@@ -72,7 +72,7 @@ Proof
 QED
 
 Theorem append_source_children_prefix:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
     (eval_target_place cx target) (es,s,G,tn)
     QT (\H res ee gt r. ?exc. res = INR exc /\ RT H (INR exc) ee gt r) /\
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0
@@ -83,7 +83,7 @@ Theorem append_source_children_prefix:
         (INL p,mid with gas_obs := tail)) /\
      storage_trace_domain cx st0 mid.storage_trace /\
      (!H. valid_horizon cx st0 H mid.storage_trace ==> QT H (INL p) mid G1 tn1 t) ==>
-     gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+     gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
        (vyperState$bind (eval_expr cx e) (read_result cx)) (mid,t,G1,tn1)
        QV (\H res ee gt r. ?exc. res = INR exc /\ RV H (INR exc) ee gt r) /\
      gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0
@@ -98,7 +98,7 @@ Proof
           (\p. bind (eval_expr cx e) (read_result cx)) st)).storage_trace` by
     simp[append_source_children_trace] >>
   drule_then (fn th => PURE_REWRITE_TAC [th]) gas_prefix_full_trace_cong >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ _`
     (mp_then Any irule gas_prefix_full_bind) >> BETA_TAC >>
   simp[evaluate_storage_trace_frame, evaluate_requests_outcomes_frame,
        storage_trace_frame_bind_all, storage_trace_frame_read_result] >>

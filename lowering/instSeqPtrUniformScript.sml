@@ -4,9 +4,9 @@ Ancestors fragGasSeqPtr
 
 Theorem inst_seq_ptr_uniformize:
   (!D. ?H th.
-    (!q. inst_seq_ptr D lo ctx fn PG G tn code (entry (q:num)) H th) /\ P H th) ==>
+    (!q. inst_seq_ptr F D lo ctx fn PG G tn code (entry (q:num)) H th) /\ P H th) ==>
   ?H th.
-    (!D q. inst_seq_ptr D lo ctx fn PG G tn code (entry q) H th) /\ P H th
+    (!D q. inst_seq_ptr F D lo ctx fn PG G tn code (entry q) H th) /\ P H th
 Proof
   strip_tac >>
   first_assum (qspec_then `ARB` (qx_choose_then `H` (qx_choose_then `th` strip_assume_tac))) >>

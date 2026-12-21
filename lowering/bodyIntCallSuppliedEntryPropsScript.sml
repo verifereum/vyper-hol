@@ -21,7 +21,7 @@ Theorem supplied_entry_buffer[local]:
      stmt_state_rel H' ctx func ce cx es s /\ storage_well_formed_on cx es (FST H') /\
      ghost_inv_at (DF H') lo d ce cx es G tn s) ==>
   ?q (w:bytes32) t Ga tna.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Ga,tna)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Ga,tna)) /\
     rb.buf_operand = Var q /\ rb.buf_size = n /\
     FLOOKUP Ga q = SOME (w2n w,n) /\ op_taint tna (Var q) = {} /\
     lookup_var q t = SOME (n2w (w2n w)) /\
@@ -40,7 +40,8 @@ Theorem supplied_entry_buffer[local]:
       ghost_inv_at (DF H') lo d ce cx es Ga tna t)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all (INST_TYPE [``:'b`` |-> ``:256``] alloc_buffer_origin_ptr_path_exact) >>
+  drule_all (INST_TYPE [``:'b`` |-> ``:256``] (REWRITE_RULE []
+      (Q.INST [`retaint` |-> `F`] alloc_buffer_origin_ptr_path_exact))) >>
   disch_then (qspecl_then [`tn`,`explicit`,`PG`,`G`]
     (qx_choose_then `q` (qx_choose_then `w` (qx_choose_then `t`
        (qx_choose_then `Ga` (qx_choose_then `tna` strip_assume_tac)))))) >>
@@ -110,7 +111,7 @@ Theorem supplied_entry_cut:
      stmt_state_rel H ctx func ce cx es s /\ storage_well_formed_on cx es (FST H) /\
      ghost_inv_at (DF H) lo d ce cx es G tn s) ==>
   ?t Ga tna pin.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Ga,tna)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Ga,tna)) /\
     (0 < nr \/ 0 < rbs ==> ?rb q (w:bytes32). compile_alloc_buffer n sa = (rb,sb) /\
        rb.buf_operand = Var q /\ rb.buf_size = n /\ pin = SOME (q,w2n w,n)) /\
     (nr = 0 /\ rbs = 0 ==> pin = NONE) /\

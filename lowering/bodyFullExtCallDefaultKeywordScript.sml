@@ -57,7 +57,7 @@ Theorem default_store_dispatch[local]:
   fn_has_code a b func /\ ~s.vs_halted /\
   s.vs_current_bb = a.cs_current_bb /\ s.vs_inst_idx = LENGTH a.cs_current_insts ==>
   ?u Gf tm.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK u,Gf,tm)) /\
     (!mem. mem_agree_outside tm.t_mem u.vs_memory mem ==>
        val_in_memory tv v (w2n dw) mem) /\
@@ -131,7 +131,7 @@ Theorem extcall_operand_materialized_full:
     ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
   ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
   s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  gas_outcome_full_mods
+  gas_outcome_full_mods F
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
     (\H res ee G tn t. ?v. res = INL v /\ dt = lowered_value_type cenv e /\
@@ -219,7 +219,7 @@ Resume extcall_operand_materialized_full[child]:
   `fn_has_code shadow_sa shadow_sm shadow_func` by
     (qspecl_then [`shadow_sa`,`shadow_sm`,`shadow_sb`,`shadow_func`] mp_tac
        fn_has_code_split >> fs[ci_mono_def]) >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e) e es` by
     (`cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
      drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
@@ -230,12 +230,12 @@ Resume extcall_operand_materialized_full[child]:
   `gas_admissible (eval_expr cx e) expr_vv_res_ok es` by
     (irule forced_expr_admissible_raw >>
      drule expr_body_pre_mods_value_admissible >> simp[]) >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
   disch_then (qspecl_then
     [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`vv`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   suspend "bind"
 QED
 
@@ -286,7 +286,7 @@ Resume extcall_operand_materialized_full[read]:
     (gen_tac >> strip_tac >>
      qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> _ /\ _`
        (qspec_then `H` mp_tac) >> simp[] >> strip_tac >> gvs[]) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` kall_tac >>
   Cases_on `read_result cx tv ee` >>
   rename1 `read_result cx tv ee = (read_res,read_state)` >>
   drule vyperStateTheory.read_result_state >> strip_tac >> gvs[] >>
@@ -403,12 +403,12 @@ Resume extcall_operand_materialized_full[store]:
   qexistsl_tac [`Gf`,`ee`,`INL v`,`u`,`tm`] >>
   conj_tac >- (drule read_result_gas_obs >> simp[]) >>
   qx_gen_tac `H` >> strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (drule_then strip_assume_tac) >>
   conj_tac
-  >- (qpat_assum `!D. gas_origin_ptr_path _ (z,G',tn') [] _`
+  >- (qpat_assum `!D. gas_origin_ptr_path F _ (z,G',tn') [] _`
         (qspec_then `DF H` assume_tac) >>
-      qpat_assum `gas_origin_ptr_path _ (s,G1,tn1) [] _`
+      qpat_assum `gas_origin_ptr_path F _ (s,G1,tn1) [] _`
         (mp_then Any mp_tac fragGasOriginPtrTheory.gas_origin_ptr_path_append) >>
       simp[]) >>
   simp[] >> suspend "post"
@@ -482,7 +482,7 @@ Resume extcall_operand_materialized_full[frames]:
       (mp_then Any mp_tac stmt_state_rel_local_ptrs_alloca) >> simp[]) >>
   `alloca_history func u` by
     (irule body_full_path_alloca_history >>
-     qpat_assum `!D. gas_origin_ptr_path _ (z,G',tn') [] (OK u,Gf,tm)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (z,G',tn') [] (OK u,Gf,tm)`
        (qspec_then `DF H` (irule_at Any)) >> simp[]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp u` by
     (qpat_assum `typed_copy_state_frame sc _ _ z u`
@@ -659,7 +659,7 @@ Theorem extcall_kwarg_default_owned_lookup_full:
     ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
   ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
   s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  gas_outcome_full_mods
+  gas_outcome_full_mods F
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
     (\H res ee G tn t. ?v. res = INL v /\ dt = lowered_value_type cenv e /\
@@ -758,7 +758,7 @@ Theorem extcall_kwarg_default_lookup_full:
     ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
   ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
   s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  gas_outcome_full_mods
+  gas_outcome_full_mods F
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
     (\H res ee G tn t. ?v. res = INL v /\ dt = lowered_value_type cenv e /\

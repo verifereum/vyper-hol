@@ -277,9 +277,9 @@ Theorem raw_call_prefix_prepared_full:
      (!x. MEM (Var x)
        [addr;len;ptr;gas;(case vo of NONE=>Lit 0w | SOME v=>v);ov;op] ==>
        not_fresh_at s7 x)) ==>
-   gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+   gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cenv.ce_modules cx st0 (k av (BytesV bs) kvs) (esK,t7,G7,tn7) Q R) ==>
- gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+ gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
    cenv.ce_modules cx st0
    (bind (bind (eval_expr cx a) (read_result cx)) (\av.
      bind (bind (eval_expr cx d) (read_result cx)) (\dv.
@@ -381,7 +381,7 @@ Resume raw_call_prefix_prepared_full[prepared_action]:
      qexistsl_tac [`G7`,`n`,`t7`,`tn7`] >>
      conj_tac >-
        (gen_tac >> disch_tac >>
-        qpat_assum `!H. valid_horizon _ _ H esK.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+        qpat_assum `!H. valid_horizon _ _ H esK.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
           drule >> simp[]) >>
      qpat_assum `!gsA av esA gsD bs esD gsK kvs esK b ob gw tA tD t4 tk t7 G7 tn7. _`
        irule >>
@@ -390,7 +390,7 @@ Resume raw_call_prefix_prepared_full[prepared_action]:
        `gasSummary$gas_explicit marksK t4.vs_gas_readings`,`gw`,`ob`,`t4`,`tA`,`tD`,`tk`] >>
      rpt conj_tac >> PURE_ASM_REWRITE_TAC [] >> simp[NoAsms] >>
      qx_gen_tac `H` >> disch_tac >>
-     qpat_assum `!H. valid_horizon _ _ H esK.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H esK.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (drule_then strip_assume_tac) >>
      qpat_x_assum `data = Var x` SUBST_ALL_TAC >>
      qpat_x_assum `len = Var l` SUBST_ALL_TAC >>

@@ -104,7 +104,7 @@ Theorem emit_storage_zero_path_ptr:
   ~s.vs_call_ctx.cc_static /\ eval_operand dst s = SOME slot /\
   eval_operand value s = SOME w /\ op_taint tn dst = {} /\
   op_taint tn value = {} ==>
-  gas_path_ptr D 0 ctx func PG G tn s 0 G
+  gas_path_ptr F D 0 ctx func PG G tn s 0 G
     (step_taint (mk_inst st.cs_next_id (if tr then TSTORE else SSTORE)
        [dst;value] []) s (if tr then tstore slot w s else sstore slot w s) tn)
     (OK ((if tr then tstore slot w s else sstore slot w s)
@@ -175,7 +175,7 @@ Theorem tuple_storage_store_head_path_ptr:
     (!x. lookup_var x t = lookup_var x s) /\ t.vs_allocas = s.vs_allocas /\
     tn'.t_mem = tn.t_mem /\
     (!x. op_taint tn' (Var x) = op_taint tn (Var x)) /\
-    gas_path_ptr D 0 ctx func PG G tn s 0 G tn' (OK t)
+    gas_path_ptr F D 0 ctx func PG G tn s 0 G tn' (OK t)
 Proof
   strip_tac >>
   `~cx.txn.is_static` by
@@ -185,7 +185,7 @@ Proof
     fs[stmt_state_rel_def, state_rel_def, call_ctx_rel_def] >>
   drule_all emit_storage_zero_path_ptr >>
   disch_then (qspecl_then [`PG`, `G`, `D`] assume_tac) >>
-  qmatch_asmsub_abbrev_tac `gas_path_ptr D 0 ctx func PG G tn s 0 G tn1 (OK t)` >>
+  qmatch_asmsub_abbrev_tac `gas_path_ptr F D 0 ctx func PG G tn s 0 G tn1 (OK t)` >>
   qexistsl [`t`, `tn1`] >>
   conj_tac
   >- (simp[Abbr `t`] >> irule (cj 1 storage_word_endpoint_inv_ptr) >>

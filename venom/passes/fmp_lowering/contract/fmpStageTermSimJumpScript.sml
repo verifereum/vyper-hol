@@ -87,7 +87,7 @@ QED
 Theorem fmp_stage_jump_result:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\ MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
   fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
   step_inst k C inst s = r /\ terminates r ==>
@@ -95,7 +95,7 @@ Theorem fmp_stage_jump_result:
         !k'. step_inst k' C' inst t = OK (jump_to lbl t)
 Proof
   strip_tac >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (irule frame_reachable_while_not_decode_stop >>
      gvs[MEM, pure_decode_opcode_def, operand_only_opcode_def] >> metis_tac[]) >>

@@ -37,8 +37,8 @@ Theorem abi_decode_scalar_compile_replay_ptr:
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   t.vs_inst_idx = LENGTH sb.cs_current_insts /\
   run_inst_seq (emitted_insts sa sb) s = OK (t with vs_inst_idx := s.vs_inst_idx) ==>
-  ?G' tn'. inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
-    gas_path_ptr D 0 ctx func PG G tn s 0 G' tn' (OK t) /\
+  ?G' tn'. inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
+    gas_path_ptr F D 0 ctx func PG G tn s 0 G' tn' (OK t) /\
     t = (s with <|vs_vars := t.vs_vars; vs_inst_idx := LENGTH sb.cs_current_insts|>) /\
     (!op. op IN B ==> op_prov G' op = NONE /\ op_taint tn' op = {}) /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
@@ -63,7 +63,7 @@ Proof
   qexistsl_tac [`G'`, `tn'`] >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac
-  >- (qpat_x_assum `gas_path_ptr _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  >- (qpat_x_assum `gas_path_ptr F _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
       qpat_x_assum `s.vs_inst_idx + LENGTH _ = _` mp_tac >>
       qpat_x_assum `t with vs_inst_idx := LENGTH _ = t` mp_tac >>
       POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >> fs[] >> metis_tac[]) >>

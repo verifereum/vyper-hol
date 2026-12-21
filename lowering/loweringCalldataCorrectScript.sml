@@ -246,10 +246,10 @@ Theorem lower_vyper_runtime_unit_reverts_legacy[local]:
       gas_path_mem unit.cu_context func
         (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
                     vs_inst_idx := 0 |>) 0 (Abort Revert_abort s) /\
-      (!D. gas_path_ptr D 0 unit.cu_context func [] FEMPTY entry_taint
+      (!D. gas_path_ptr F D 0 unit.cu_context func [] FEMPTY entry_taint
              (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
                          vs_inst_idx := 0 |>) 0 G' tn' (Abort Revert_abort s)) /\
-      (!D fuel. ptr_safe_blocks D 0 fuel unit.cu_context func [] FEMPTY entry_taint
+      (!D fuel. ptr_safe_blocks F D 0 fuel unit.cu_context func [] FEMPTY entry_taint
                   (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
                               vs_inst_idx := 0 |>))
 Proof
@@ -302,7 +302,7 @@ Theorem grouped_runtime_unit_reject_origin:
       entry_taint_vars func
         (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry";
                     vs_inst_idx := 0|>) entry_taint = entry_taint /\
-      (!D. gas_origin_ptr_path (D,0,EMPTY,unit.cu_context,func,[])
+      (!D. gas_origin_ptr_path F (D,0,EMPTY,unit.cu_context,func,[])
         (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry";
                     vs_inst_idx := 0|>,FEMPTY,entry_taint)
         marks (Abort Revert_abort s,G',tn'))
@@ -326,15 +326,15 @@ Proof
   (Q.SUBGOAL_THEN `common.ec_payable \/ vs.vs_call_ctx.cc_callvalue = 0w` assume_tac >-
     (qpat_assum `common.ec_payable \/ _` mp_tac >>
      qpat_assum `start = _` SUBST1_TAC >> simp[NoAsms, venom_state_accfupds])) >>
-  `gas_origin_ptr_path (ARB,0,EMPTY,unit.cu_context,fn,[])
+  `gas_origin_ptr_path F (ARB,0,EMPTY,unit.cu_context,fn,[])
      (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>,
       FEMPTY,entry_taint) [] (OK u,G,tn)` by
     (qpat_assum `start = _` (SUBST1_TAC o SYM) >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (start,_,_) [] (OK a,Ga,ta)`
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (start,_,_) [] (OK a,Ga,ta)`
        (qspecl_then [`ARB`,`EMPTY`]
          (irule o REWRITE_RULE [APPEND] o MATCH_MP gas_origin_ptr_path_append)) >>
      simp[NoAsms] >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (a,Ga,ta) [] (OK u,G,tn)`
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (a,Ga,ta) [] (OK u,G,tn)`
        (qspecl_then [`ARB`,`EMPTY`] ACCEPT_TAC)) >>
   `!bb. MEM bb fn.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     (`ALL_DISTINCT (MAP (\bb. bb.bb_label) fn.fn_blocks)` by
@@ -374,7 +374,7 @@ Proof
   `ghost_sites_placed unit.cu_context G (u with vs_outcomes := [])` by
     (simp[NoAsms, ghost_sites_placed_def] >>
      pure_rewrite_tac [GSYM ghost_sites_placed_def] >>
-     qpat_assum `gas_origin_ptr_path _ (_,FEMPTY,entry_taint) [] (OK u,G,tn)`
+     qpat_assum `gas_origin_ptr_path _ _ (_,FEMPTY,entry_taint) [] (OK u,G,tn)`
        (mp_then Any irule gas_origin_ptr_path_empty_ghost_sites_placed) >>
      rpt conj_tac >>
      FIRST [drule_then ACCEPT_TAC lookup_function_MEM,
@@ -411,10 +411,10 @@ Theorem lower_vyper_runtime_unit_reverts:
       gas_path_mem unit.cu_context func
         (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
                     vs_inst_idx := 0 |>) n (Abort Revert_abort s) /\
-      (!D. gas_path_ptr D 0 unit.cu_context func [] FEMPTY entry_taint
+      (!D. gas_path_ptr F D 0 unit.cu_context func [] FEMPTY entry_taint
              (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
                          vs_inst_idx := 0 |>) n G' tn' (Abort Revert_abort s)) /\
-      (!D fuel. ptr_safe_blocks D 0 fuel unit.cu_context func [] FEMPTY entry_taint
+      (!D fuel. ptr_safe_blocks F D 0 fuel unit.cu_context func [] FEMPTY entry_taint
                   (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
                               vs_inst_idx := 0 |>))
 Proof
@@ -456,13 +456,13 @@ Theorem lower_vyper_runtime_unit_memory_ok_dispatched:
     ==> raw_unit_memory_ok unit.cu_context vs /\
         EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
         fixed_region_reserved 0 unit.cu_context /\
-        ptr_discipline 0 unit.cu_context vs /\
+        ptr_discipline F 0 unit.cu_context vs /\
         !H. valid_horizon
               (initial_evaluation_context am.sources am.layouts tx NONE)
               (initial_state am []) H
               (source_storage_trace am tx vs.vs_outcomes
                  (gas_explicit marks vs.vs_gas_readings)) ==>
-            taint_within
+            taint_within F
               (cx_dead H
                  (initial_evaluation_context am.sources am.layouts tx NONE))
               unit.cu_context vs

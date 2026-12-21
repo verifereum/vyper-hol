@@ -8,7 +8,7 @@ Ancestors
 
 Theorem fmp_retpc_source_facts:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   inst.inst_opcode = RETPC_PARAM ==>
   fn.fn_fmp_signature = NONE /\
   C.ctx_entry <> SOME fn.fn_name
@@ -86,7 +86,7 @@ QED
 
 Theorem fmp_retpc_layout:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   inst.inst_opcode = RETPC_PARAM /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   fmp_stage_lowered infos ctx runner fn fn' ==>

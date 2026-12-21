@@ -411,8 +411,8 @@ Proof
     (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac DISJ_CASES_TAC))))))
   >- (pop_assum (qx_choose_then `t` assume_tac) >>
       disj1_tac >> qexistsl_tac [`t`,`G'`,`tn'`] >> conj_tac
-      >- (qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _` mp_tac >>
-          qpat_assum `!H. V H ==> gas_origin_ptr_path _ (u,Gu,tnu) _ _` mp_tac >>
+      >- (qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _` mp_tac >>
+          qpat_assum `!H. V H ==> gas_origin_ptr_path F _ (u,Gu,tnu) _ _` mp_tac >>
           qpat_assum `r = Abort _ _` mp_tac >>
           POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
           metis_tac[fragGasOriginPtrTheory.gas_origin_ptr_path_append,APPEND]) >>
@@ -433,7 +433,7 @@ Proof
       drule_all gas_path_then >> simp[]) >>
   pop_assum (qx_choose_then `t` (map_every assume_tac o CONJUNCTS)) >>
   `t.vs_labels = s.vs_labels` by
-    (qpat_assum `!H. V H ==> gas_origin_ptr_path _ (u,Gu,tnu) _ _` mp_tac >>
+    (qpat_assum `!H. V H ==> gas_origin_ptr_path F _ (u,Gu,tnu) _ _` mp_tac >>
      qpat_assum `V H` mp_tac >> qpat_assum `r = OK t` mp_tac >>
      qpat_assum `u.vs_labels = s.vs_labels` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
@@ -509,15 +509,15 @@ Proof
      POP_ASSUM_LIST (K all_tac) >>
      metis_tac[exprLoweringPropsTheory.local_ptrs_reserved_next_var,
        freshWritesTheory.not_fresh_at_mono]) >>
-  `!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+  `!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,G',tn')` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _` mp_tac >>
-     qpat_assum `!H. V H ==> gas_origin_ptr_path _ (u,Gu,tnu) _ _` mp_tac >>
+    (qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _` mp_tac >>
+     qpat_assum `!H. V H ==> gas_origin_ptr_path F _ (u,Gu,tnu) _ _` mp_tac >>
      qpat_assum `r = OK t` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
      metis_tac[fragGasOriginPtrTheory.gas_origin_ptr_path_append, APPEND]) >>
   `allocas_from lo t` by
-    (qpat_assum `!H. V H ==> gas_origin_ptr_path _ (s,G,tn) _ _`
+    (qpat_assum `!H. V H ==> gas_origin_ptr_path F _ (s,G,tn) _ _`
        (qspec_then `H` mp_tac) >>
      impl_tac >- first_assum ACCEPT_TAC >>
      disch_then (mp_then Any mp_tac member_origin_allocas_from) >> simp[]) >>
@@ -691,8 +691,8 @@ Resume abi_decode_loop_body_length_observed_conditional[child_anchors]:
 QED
 
 Resume abi_decode_loop_body_length_observed_conditional[success_origin]:
-  qpat_assum `!H. V H ==> gas_origin_ptr_path _ (s,G,tn) [] (OK t,G',tn')` mp_tac >>
-  qpat_assum `!H. V H ==> gas_origin_ptr_path _ (t,G',tn') [] (OK back,Gb,tnb)` mp_tac >>
+  qpat_assum `!H. V H ==> gas_origin_ptr_path F _ (s,G,tn) [] (OK t,G',tn')` mp_tac >>
+  qpat_assum `!H. V H ==> gas_origin_ptr_path F _ (t,G',tn') [] (OK back,Gb,tnb)` mp_tac >>
   POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
   metis_tac[fragGasOriginPtrTheory.gas_origin_ptr_path_append, APPEND]
 QED
@@ -729,7 +729,7 @@ Resume abi_decode_loop_body_length_observed_conditional[success_resource]:
      POP_ASSUM_LIST (K all_tac) >>
      metis_tac[allocaHistoryTheory.alloca_history_jump]) >>
   `allocas_from lo back` by
-    (qpat_assum `!H. V H ==> gas_origin_ptr_path _ (t,G',tn') [] (OK back,Gb,tnb)`
+    (qpat_assum `!H. V H ==> gas_origin_ptr_path F _ (t,G',tn') [] (OK back,Gb,tnb)`
        (qspec_then `H` mp_tac) >>
      (impl_tac >- first_assum ACCEPT_TAC) >>
      disch_then (mp_then Any mp_tac member_origin_allocas_from) >> simp[]) >>

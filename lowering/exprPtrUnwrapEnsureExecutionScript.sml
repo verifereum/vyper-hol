@@ -40,9 +40,9 @@ Theorem unwrap_ensure_slot_execution:
     tn0 = step_taint (mk_inst sa.cs_next_id ALLOCA [Lit (n2w nb)] [root]) s u tn /\
     op = Var root /\ (d:bytes32) = n2w (buffer_allocation_base s sa.cs_next_id) /\
     compile_alloc_buffer nb sa = (buf,sm) /\ buf.buf_operand = Var root /\
-    gas_path_ptr D 0 ctx func PG G tn s 0 G0 tn0 (OK a) /\
-    gas_path_ptr D 0 ctx func PG G0 tn0 a 0 Gf tnf (OK t) /\
-    gas_path_ptr D 0 ctx func PG G tn s 0 Gf tnf (OK t) /\
+    gas_path_ptr F D 0 ctx func PG G tn s 0 G0 tn0 (OK a) /\
+    gas_path_ptr F D 0 ctx func PG G0 tn0 a 0 Gf tnf (OK t) /\
+    gas_path_ptr F D 0 ctx func PG G tn s 0 Gf tnf (OK t) /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     ptr_covers Gf tnf root t nb /\ lookup_var root a = SOME d /\
     tnf.t_imm = tn.t_imm /\

@@ -86,7 +86,7 @@ Theorem emit_external_copy_counted:
   !D PG. ?t tn'.
     t = (write_memory_with_expansion dest bytes s) with
       vs_inst_idx := SUC s.vs_inst_idx /\
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G tn' (OK t) /\
     tn'.t_var = tn.t_var /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     tn'.t_mem = tn.t_mem DIFF
@@ -119,7 +119,7 @@ Proof
     (simp_tac pure_ss [Abbr `tn'`] >> metis_tac[external_copy_ghost_frame]) >>
   `~u.vs_halted` by
     simp[Abbr `u`, write_memory_with_expansion_def, write_memory_def, expand_memory_def] >>
-  `gas_path_ptr D 0 ctx fn PG G tn s 0 G tn' (OK t)` by
+  `gas_path_ptr F D 0 ctx fn PG G tn s 0 G tn' (OK t)` by
     (simp_tac pure_ss [Abbr `t`, Abbr `tn'`] >>
      `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by simp[] >>
      `(mk_inst sa.cs_next_id opc ops []).inst_opcode <> INVOKE /\
@@ -189,7 +189,7 @@ Theorem emit_external_size_counted:
     t = (update_var out w s) with vs_inst_idx := SUC s.vs_inst_idx /\
     G' = DRESTRICT G (COMPL {out}) /\
     tn' = (tn with t_var := tn.t_var |+ (out,{})) /\
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     eval_operand op t = SOME w /\ op_prov G' op = NONE /\ op_taint tn' op = {} /\
     t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~t.vs_halted /\
@@ -393,7 +393,7 @@ Theorem external_copy_store_counted:
   !D PG. ?v t tm.
     v = (write_memory_with_expansion dest bytes r) with vs_inst_idx := SUC r.vs_inst_idx /\
     t = (mstore (w2n b) n v) with vs_inst_idx := SUC v.vs_inst_idx /\
-    gas_path_ptr D 0 ctx fn PG G tn r 0 G tm (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn r 0 G tm (OK t) /\
     t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~t.vs_halted /\
     ptr_covers G tm root t N /\ mem_word_at (w2n b) t.vs_memory = n /\
@@ -409,7 +409,7 @@ Proof
   simp[] >> disch_then drule_all >>
   disch_then (qspecl_then [`D`,`PG`] strip_assume_tac) >>
   rename1 `tc.t_var = tn.t_var` >>
-  qmatch_asmsub_abbrev_tac `gas_path_ptr D 0 ctx fn PG G tn r 0 G tc (OK v)` >>
+  qmatch_asmsub_abbrev_tac `gas_path_ptr F D 0 ctx fn PG G tn r 0 G tc (OK v)` >>
   `ptr_covers G tc root v N` by
     (simp[Abbr `v`, ptr_covers_def, lookup_var_def] >> metis_tac[ptr_covers_def]) >>
   `ptr_covers G tc root v 32` by
@@ -430,7 +430,7 @@ Proof
   drule_all emit_scratch_word_counted >>
   disch_then (qspecl_then [`D`,`PG`] strip_assume_tac) >>
   rename1 `tm.t_var = tc.t_var` >>
-  `gas_path_ptr D 0 ctx fn PG G tn r 0 G tm (OK t)` by
+  `gas_path_ptr F D 0 ctx fn PG G tn r 0 G tm (OK t)` by
     (drule_all gas_path_ptr_then >> simp[]) >>
   `ptr_covers G tm root t N` by metis_tac[] >>
   qexists_tac `tm` >> gvs[Abbr `v`]
@@ -453,7 +453,7 @@ Theorem external_copy_store_apply[local]:
   !D PG. ?v t tm.
     v = (write_memory_with_expansion dest bytes r) with vs_inst_idx := SUC r.vs_inst_idx /\
     t = (mstore (w2n b) n v) with vs_inst_idx := SUC v.vs_inst_idx /\
-    gas_path_ptr D 0 ctx fn PG G tn r 0 G tm (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn r 0 G tm (OK t) /\
     t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~t.vs_halted /\
     ptr_covers G tm root t N /\ mem_word_at (w2n b) t.vs_memory = n /\
@@ -518,7 +518,7 @@ Theorem external_query_bounds_reserved_counted_abort:
     ((update_var (STRING #"%" (toString sa.cs_next_var)) wl s) with
       vs_inst_idx := SUC s.vs_inst_idx) = Abort ab u ==>
   ab = Revert_abort /\ ?HG tm j.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 HG tm
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 HG tm
       (Abort Revert_abort (u with vs_inst_idx := j)) /\
     (!x. not_fresh_at sa x ==> FLOOKUP HG x = FLOOKUP G x /\
       op_taint tm (Var x) = op_taint tn (Var x)) /\
@@ -547,7 +547,7 @@ Proof
   `ctx_has_dalloca ctx ==> allocas_below_fmp t` by simp[] >>
   drule_all compile_assert_slice_bounds_reserved_counted_abort >> strip_tac >>
   qpat_x_assum `!PG D. _` (qspecl_then [`PG`,`D`] strip_assume_tac) >>
-  `gas_path_ptr D 0 ctx fn PG G tn s 0 G'' tn''
+  `gas_path_ptr F D 0 ctx fn PG G tn s 0 G'' tn''
     (Abort Revert_abort (u with vs_inst_idx := j))` by
     (drule_all gas_path_ptr_then >> simp[]) >>
   simp[] >> qexistsl_tac [`G''`,`tn''`,`j`] >> gvs[] >>
@@ -572,7 +572,7 @@ Theorem external_query_bounds_reserved_counted_ok:
       vs_inst_idx := SUC s.vs_inst_idx) = OK u ==>
   ?r HG tm.
     r = u with vs_inst_idx := LENGTH sd.cs_current_insts /\
-    gas_path_ptr D 0 ctx fn PG G tn s 0 HG tm (OK r) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 HG tm (OK r) /\
     r.vs_current_bb = sd.cs_current_bb /\ r.vs_inst_idx = LENGTH sd.cs_current_insts /\
     ~r.vs_halted /\ (fresh_vars_wrt sa s ==> fresh_vars_wrt sd r) /\
     w2n wa + w2n wn <= w2n wl /\
@@ -633,7 +633,7 @@ Resume external_query_bounds_reserved_counted_ok[reserved_frames]:
      qpat_assum `!op. (!z. op = Var z ==> not_fresh_at sa z) ==> _`
        (qspec_then `Var p` mp_tac) >>
      simp[eval_operand_def, op_prov_def] >> strip_tac >> simp[]) >>
-  `gas_path_ptr D 0 ctx fn PG G tn s 0 G'' tn'' (OK r)` by
+  `gas_path_ptr F D 0 ctx fn PG G tn s 0 G'' tn'' (OK r)` by
     (drule_all gas_path_ptr_then >> simp[Abbr `r`]) >>
   `~u.vs_halted /\ u.vs_accounts = s.vs_accounts /\ u.vs_memory = s.vs_memory /\
     u.vs_code = s.vs_code /\ u.vs_call_ctx = s.vs_call_ctx` by
@@ -665,7 +665,7 @@ Theorem external_query_bounds_counted_abort:
     ((update_var (STRING #"%" (toString sa.cs_next_var)) wl s) with
       vs_inst_idx := SUC s.vs_inst_idx) = Abort ab u ==>
   ab = Revert_abort /\ ?HG tm j.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 HG tm
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 HG tm
       (Abort Revert_abort (u with vs_inst_idx := j)) /\
     (!x. not_fresh_at sa x ==> FLOOKUP HG x = FLOOKUP G x /\
       op_taint tm (Var x) = op_taint tn (Var x)) /\
@@ -699,7 +699,7 @@ Theorem external_query_bounds_counted_ok:
       vs_inst_idx := SUC s.vs_inst_idx) = OK u ==>
   ?r HG tm.
     r = u with vs_inst_idx := LENGTH sd.cs_current_insts /\
-    gas_path_ptr D 0 ctx fn PG G tn s 0 HG tm (OK r) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 HG tm (OK r) /\
     r.vs_current_bb = sd.cs_current_bb /\ r.vs_inst_idx = LENGTH sd.cs_current_insts /\
     ~r.vs_halted /\ fresh_vars_wrt sd r /\ w2n wa + w2n wn <= w2n wl /\
     (!op v. eval_operand op s = SOME v ==> eval_operand op r = SOME v /\
@@ -759,7 +759,7 @@ Theorem external_slice_fragment_counted_ok:
       (TAKE (w2n wn) (DROP (w2n wa) src ++ REPLICATE (w2n wn) 0w)) r)
         with vs_inst_idx := SUC r.vs_inst_idx /\
     t = (mstore (w2n b) wn v) with vs_inst_idx := SUC v.vs_inst_idx /\
-    gas_path_ptr D 0 ctx fn PG G tn s 0 HG tm (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 HG tm (OK t) /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     ~t.vs_halted /\ ptr_covers HG tm root t N /\ mem_word_at (w2n b) t.vs_memory = wn /\
     (!x. not_fresh_at sa x ==> FLOOKUP HG x = FLOOKUP G x /\
@@ -821,7 +821,7 @@ Resume external_slice_fragment_counted_ok[copy_store]:
   qpat_assum `emit_void copyopc copyops sd = _` (mp_then Any mp_tac external_copy_store_apply) >>
   disch_then drule >> disch_then drule_all >>
   disch_then (qspecl_then [`D`,`PG`] strip_assume_tac) >>
-  `gas_path_ptr D 0 ctx fn PG G tn s 0 HG tm' (OK t)` by
+  `gas_path_ptr F D 0 ctx fn PG G tn s 0 HG tm' (OK t)` by
     (drule_all gas_path_ptr_then >> simp[]) >>
   `!x. not_fresh_at sa x ==> op_taint tm' (Var x) = op_taint tn (Var x)` by
     (gen_tac >> disch_tac >>
@@ -849,7 +849,7 @@ Theorem compile_slice_extcode_bounds_abort:
   run_inst_seq (emitted_insts sc sd) q = Abort ab u ==>
   ab = Revert_abort /\
   ?G' tn' j.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
       (Abort Revert_abort (u with vs_inst_idx := j)) /\
     (!x. not_fresh_at sa x ==>
       FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
@@ -888,7 +888,7 @@ Theorem slice_out_buf_counted_replay[local]:
   lookup_var root u0 = SOME a /\
   t0 = ((update_var data (a + 32w) u0) with vs_inst_idx := s.vs_inst_idx + 2) ==>
   ?HG tm.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 HG tm (OK t0) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 HG tm (OK t0) /\
     ptr_covers HG tm root t0 N /\ ptr_covers HG tm data t0 (N - 32) /\
     t0.vs_current_bb = sb.cs_current_bb /\ t0.vs_inst_idx = LENGTH sb.cs_current_insts /\
     ~t0.vs_halted /\ (fresh_vars_wrt sa s ==> fresh_vars_wrt sb t0) /\
@@ -916,7 +916,7 @@ Proof
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by simp[] >>
   drule_all compile_slice_out_buf_counted >>
   disch_then (qspecl_then [`tn`,`PG`,`G`,`D`] strip_assume_tac) >>
-  gvs[] >> qpat_assum `gas_path_ptr _ _ _ _ _ _ _ _ _ _ _ _` (irule_at Any) >> simp[] >>
+  gvs[] >> qpat_assum `gas_path_ptr F _ _ _ _ _ _ _ _ _ _ _ _` (irule_at Any) >> simp[] >>
   rpt strip_tac >> simp[op_taint_def]
   >~ [`_.t_mem = _`]
   >- (simp[step_taint_def, mem_taint_def, step_writes_def,
@@ -941,7 +941,7 @@ Theorem compile_slice_calldata_bounds_abort:
       (n2w (LENGTH s.vs_call_ctx.cc_calldata)) s) with
       vs_inst_idx := SUC s.vs_inst_idx) = Abort ab u ==>
   ab = Revert_abort /\ ?HG tm j.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 HG tm
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 HG tm
       (Abort Revert_abort (u with vs_inst_idx := j)) /\
     (!x. not_fresh_at sa x ==> FLOOKUP HG x = FLOOKUP G x /\
       op_taint tm (Var x) = op_taint tn (Var x)) /\
@@ -983,7 +983,7 @@ Theorem compile_slice_code_bounds_abort:
       (n2w (LENGTH s.vs_code)) s) with
       vs_inst_idx := SUC s.vs_inst_idx) = Abort ab u ==>
   ab = Revert_abort /\ ?HG tm j.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 HG tm
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 HG tm
       (Abort Revert_abort (u with vs_inst_idx := j)) /\
     (!x. not_fresh_at sa x ==> FLOOKUP HG x = FLOOKUP G x /\
       op_taint tm (Var x) = op_taint tn (Var x)) /\
@@ -1040,7 +1040,7 @@ Theorem compile_slice_extcode_counted_ok:
       (TAKE (w2n wn) (DROP (w2n wa) (lookup_account (w2w a) s.vs_accounts).code ++
          REPLICATE (w2n wn) 0w)) t0) with vs_inst_idx := SUC t0.vs_inst_idx /\
     t = (mstore (w2n b) wn v) with vs_inst_idx := SUC v.vs_inst_idx /\
-    gas_path_ptr D 0 ctx fn PG G tn s 0 HG tm (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 HG tm (OK t) /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     ~t.vs_halted /\ ptr_covers HG tm root t N /\ mem_word_at (w2n b) t.vs_memory = wn /\
     (!x. not_fresh_at sa x ==> FLOOKUP HG x = FLOOKUP G x /\
@@ -1156,11 +1156,11 @@ Resume compile_slice_extcode_counted_ok[copy_store]:
   disch_then drule >> disch_then drule_all >>
   disch_then (qspecl_then [`D`,`PG`]
     (qx_choosel_then [`v1`,`t1`,`tm3`] strip_assume_tac)) >>
-  `gas_path_ptr D 0 ctx fn PG G tn s (0 + 0) H2 tm2 (OK t0)` by
+  `gas_path_ptr F D 0 ctx fn PG G tn s (0 + 0) H2 tm2 (OK t0)` by
     (irule gas_path_ptr_then >> metis_tac[]) >>
-  `gas_path_ptr D 0 ctx fn PG G tn s (0 + 0) H2 tm3 (OK t1)` by
-    (qpat_assum `gas_path_ptr _ _ _ _ _ H2 tm2 t0 _ H2 tm3 _` (fn th2 =>
-       qpat_assum `gas_path_ptr _ _ _ _ _ G tn s _ H2 tm2 _` (fn th1 =>
+  `gas_path_ptr F D 0 ctx fn PG G tn s (0 + 0) H2 tm3 (OK t1)` by
+    (qpat_assum `gas_path_ptr F _ _ _ _ _ H2 tm2 t0 _ H2 tm3 _` (fn th2 =>
+       qpat_assum `gas_path_ptr F _ _ _ _ _ G tn s _ H2 tm2 _` (fn th1 =>
          mp_tac (MATCH_MP gas_path_ptr_then (CONJ th1 th2)))) >>
      simp[]) >>
   `!x. not_fresh_at sa x ==> FLOOKUP H2 x = FLOOKUP G x /\

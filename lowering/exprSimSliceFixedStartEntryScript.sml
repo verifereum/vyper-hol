@@ -19,7 +19,7 @@ Theorem slice_fixed_capture_start_entry:
       t.vs_alloca_next + pending_alloca_size func t <= w2n t.vs_initial_fmp) ==>
     ?root p allocated captured G tn.
       buf.buf_operand = Var root /\ not_fresh_at sc root /\
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t,G1,tn1) []
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (t,G1,tn1) []
         (OK captured,G,tn)) /\
       captured = mstore (w2n p) w allocated with vs_inst_idx := LENGTH sc.cs_current_insts /\
       captured.vs_current_bb = sc.cs_current_bb /\
@@ -65,7 +65,7 @@ Theorem slice_fixed_capture_start_entry:
   (!fn inst u. frag_reachable ctx func t fn inst u ==> dalloca_fmp_headroom inst u) ==>
   ?root p w captured G tn.
     buf.buf_operand = Var root /\ not_fresh_at sc root /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t,G1,tn1) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (t,G1,tn1) []
       (OK captured,G,tn)) /\
     (!H. valid_horizon cx st0 H mid.storage_trace ==>
       stmt_state_rel H ctx func cenv cx mid captured /\
@@ -251,9 +251,9 @@ Proof
      qpat_assum `stmt_state_rel _ _ _ _ _ _ captured`
        (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
   `!fn inst u. frag_reachable ctx func captured fn inst u ==> dalloca_fmp_headroom inst u` by
-    (qpat_assum `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) _ [] _`
+    (qpat_assum `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) _ [] _`
        (qspec_then `DF (storage_trace_horizon mid.storage_trace)` assume_tac) >>
-     qpat_assum `gas_origin_ptr_path _ (t,G1,tn1) [] (OK captured,G,tn)` (fn path =>
+     qpat_assum `gas_origin_ptr_path F _ (t,G1,tn1) [] (OK captured,G,tn)` (fn path =>
        qpat_assum `!bb. MEM bb func.fn_blocks ==> phi_prefix_length _ = 0` (fn no_phi =>
          qpat_assum `!fn inst u. frag_reachable ctx func t fn inst u ==> _`
            (ACCEPT_TAC o MATCH_MP gas_origin_ptr_path_dalloca_fmp_headroom o

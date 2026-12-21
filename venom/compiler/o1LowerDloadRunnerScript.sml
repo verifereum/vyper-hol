@@ -42,7 +42,7 @@ val ldPexecEventsFuel = ``\k ctx bb s.
   !stk PG G tn fn i t n a U B HP H sites X ts r j.
     ctx = C /\ ^ldA /\ opaque_use_ok fn /\ ~s.vs_halted /\
     ^ldJ stk PG G tn fn i s t n a U B HP H sites X ts /\
-    frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn i s /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     get_instruction bb s.vs_inst_idx = SOME i /\
@@ -118,7 +118,7 @@ val ldPexecFuel = ``\k ctx bb s.
   !stk PG G tn fn i t n a U B HP H sites X ts r.
     ctx = C /\ ^ldAFuel /\ opaque_use_ok fn /\ ~s.vs_halted /\
     ^ldJ stk PG G tn fn i s t n a U B HP H sites X ts /\
-    frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn i s /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     get_instruction bb s.vs_inst_idx = SOME i /\
@@ -315,7 +315,7 @@ Proof
   `active_inst fn i s1` by
     (drule occ_frame_reachable_projection >>
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
-  `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn i s1` by
     (drule occ_frame_reachable_projection >> strip_tac >>
      metis_tac[ld_runner_enters_before_decode]) >>
@@ -518,7 +518,7 @@ Proof
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   gvs[] >>
   ld_run_source_tac >>
-  `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn i s1` by
     (drule occ_frame_reachable_projection >> strip_tac >>
      metis_tac[o1LowerDloadRunnerBoundaryTheory.ld_runner_enters_before_decode]) >>

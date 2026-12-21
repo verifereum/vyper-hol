@@ -58,7 +58,7 @@ Theorem none_selected_check_prefix:
     entry_taint_vars func
       (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry";
                  vs_inst_idx := 0|>) entry_taint = entry_taint /\
-    (!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,func,[])
+    (!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,func,[])
       (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry";
                  vs_inst_idx := 0|>,FEMPTY,entry_taint) [] (OK t,G,tn)) /\
     vars_pc_only vs t /\ fresh_vars_wrt opened t /\ ~t.vs_halted /\

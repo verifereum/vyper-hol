@@ -48,7 +48,7 @@ Theorem reject_indexed_mload[local]:
     (!v. not_fresh_at sa v ==> lookup_var v t = lookup_var v s /\
       FLOOKUP H v = FLOOKUP G v /\ FLOOKUP u.t_var v = FLOOKUP tn.t_var v /\
       op_taint u (Var v) = op_taint tn (Var v)) /\
-    !D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,func,PG) (s,G,tn) []
+    !D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG) (s,G,tn) []
       (OK t,H,u)
 Proof
   strip_tac >>
@@ -98,7 +98,7 @@ Theorem reject_indexed_binop[local]:
     (!v. not_fresh_at sa v ==> lookup_var v t = lookup_var v s /\
       FLOOKUP H v = FLOOKUP G v /\ FLOOKUP u.t_var v = FLOOKUP tn.t_var v /\
       op_taint u (Var v) = op_taint tn (Var v)) /\
-    !D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,func,PG) (s,G,tn) []
+    !D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG) (s,G,tn) []
       (OK t,H,u)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -210,7 +210,7 @@ Theorem indexed_read_coordinates_joint[local]:
     (!v. not_fresh_at sa v ==> lookup_var v t = lookup_var v s /\
       FLOOKUP H v = FLOOKUP G v /\ FLOOKUP u.t_var v = FLOOKUP tn.t_var v /\
       op_taint u (Var v) = op_taint tn (Var v)) /\
-    !D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,func,PG) (s,G,tn) []
+    !D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG) (s,G,tn) []
       (OK t,H,u)
 Proof
   strip_tac >> drule_all indexed_compile_four >> strip_tac >> gvs[] >>
@@ -327,7 +327,7 @@ Theorem indexed_offset_read_joint[local]:
     (!v. not_fresh_at sa v ==> lookup_var v t = lookup_var v s /\
       FLOOKUP H v = FLOOKUP G v /\ FLOOKUP u.t_var v = FLOOKUP tn.t_var v /\
       op_taint u (Var v) = op_taint tn (Var v)) /\
-    !D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,func,PG) (s,G,tn) []
+    !D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG) (s,G,tn) []
       (OK t,H,u)
 Proof
   strip_tac >>
@@ -505,7 +505,7 @@ Theorem malformed_indexed_reads_joint_frame:
          fn_has_code cut nav func /\ fn_has_code nav sb func /\
          abi_decode_indexed_address dst idx memsz nav = (dstop,sb)
      else child = head /\ abi_decode_indexed_address dst idx memsz cut = (dstop,sb)) /\
-    !D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,func,PG) (s,G,tn) []
+    !D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG) (s,G,tn) []
       (OK t,H,u)
 Proof
   strip_tac >> drule_all indexed_element_setup_cut >> strip_tac >>
@@ -621,7 +621,7 @@ Theorem malformed_indexed_reads_joint:
          fn_has_code cut nav func /\ fn_has_code nav sb func /\
          abi_decode_indexed_address dst idx memsz nav = (dstop,sb)
      else child = head /\ abi_decode_indexed_address dst idx memsz cut = (dstop,sb)) /\
-    !D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,func,PG) (s,G,tn) []
+    !D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG) (s,G,tn) []
       (OK t,H,u)
 Proof
   strip_tac >>

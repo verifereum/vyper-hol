@@ -21,7 +21,7 @@ Theorem augassign_mstore_endpoint_path:
     ptr_inst_ok (DF H) lo 0 ctx func G tn i s)
   ==>
   (!H. valid_horizon cx st0 H es'.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK u,G',tn')) /\
   ~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\
   u.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -48,7 +48,7 @@ Proof
          is_terminator_def] >>
   `ptr_inst_ok (DF H) lo 0 ctx func G tn i s` by metis_tac[] >>
   `lookup_block s.vs_current_bb func.fn_blocks = SOME bb` by simp[] >>
-  `gas_origin_ptr_edge (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_edge F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK (mstore (w2n a) w s with vs_inst_idx := SUC s.vs_inst_idx),G',tn')` by
     (drule_all straight_line_origin_ptr_edge >> simp[]) >>
   `~(mstore (w2n a) w s with vs_inst_idx := SUC s.vs_inst_idx).vs_halted` by

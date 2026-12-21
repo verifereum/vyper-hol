@@ -7,7 +7,7 @@ Ancestors
   loweringShapeDefs compilerInstructionSuffix venomInst rich_list
 
 Theorem intcall_args_preallocation_placement:
-  gas_origin_ptr_path (DF,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
+  gas_origin_ptr_path F (DF,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
   contract_inv mods exps ctx cenv cx /\ MEM func ctx.ctx_functions /\
   alloca_inv s /\ ghost_sites_placed ctx G s /\
   cs_extends sa sb /\ fn_has_code sa sb func /\
@@ -18,7 +18,7 @@ Theorem intcall_args_preallocation_placement:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   irule ghost_sites_placed_compiled_fragment >>
-  qpat_assum `gas_origin_ptr_path _ _ [] _` (irule_at Any) >>
+  qpat_assum `gas_origin_ptr_path F _ _ [] _` (irule_at Any) >>
   qpat_assum `contract_inv _ _ ctx cenv cx` (irule_at Any) >>
   qpat_assum `fn_has_code sa sb func` (irule_at Any) >>
   asm_rewrite_tac[] >>

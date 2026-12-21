@@ -154,7 +154,7 @@ Theorem abi_encode_saved_restore_row_pure_lo_frame:
     (?first last. expr_val_at ce cx ty first last ee v src z /\
        last.cs_next_id <= sb.cs_next_id /\
        (shared < first.cs_next_id \/ last.cs_next_id <= shared)) /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK z,Gz,tz)
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK z,Gz,tz)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qpat_assum `abi_encode_saved_state _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`

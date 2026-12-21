@@ -18,7 +18,7 @@ Theorem bool_chain_selected_right_site:
   valid_horizon cx st0 H obs_pre /\
   ~computed_precompile rq /\
   (!H0. valid_horizon cx st0 H0 mid.storage_trace ==>
-     gas_origin_ptr_path (DF H0,lo,explicit,ctx,func,PG)
+     gas_origin_ptr_path F (DF H0,lo,explicit,ctx,func,PG)
        (s,G,tn) left (OK t,G1,tn1)) /\
   (!tail res' ee' obs_pre' rq' oc' sfx' H'.
      LENGTH mid.requests = recorded_outcomes_count mid.storage_trace /\

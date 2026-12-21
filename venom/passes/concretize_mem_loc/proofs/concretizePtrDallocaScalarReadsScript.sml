@@ -43,8 +43,8 @@ QED
 Theorem ptr_dalloca_scalar_read_context[local]:
   ptr_paired_memory_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H ws /\
-  o1_ctx_shape C /\ ptr_discipline lo C vs /\
-  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+  o1_ctx_shape C /\ ptr_discipline F lo C vs /\
+  frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
   ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   MEM a.po_inst.inst_opcode [ILOAD;SLOAD;TLOAD] ==>
@@ -59,7 +59,7 @@ Proof
   drule ptr_paired_memory_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
   drule ptr_structural_trace_ownership >> strip_tac >>
-  `frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
+  `frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
     a.po_fn a.po_inst a.po_state` by
     (drule ptr_gap_ownership_history >> strip_tac >>
      drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def]) >>
@@ -154,8 +154,8 @@ QED
 Theorem ptr_dalloca_scalar_read_masks_memory:
   ptr_paired_memory_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H ws /\
-  o1_ctx_shape C /\ ptr_discipline lo C vs /\
-  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+  o1_ctx_shape C /\ ptr_discipline F lo C vs /\
+  frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
   ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   ~in_revert_forward a.po_fn a.po_state /\

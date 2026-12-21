@@ -88,7 +88,7 @@ Theorem ricf_execution_point_storage_store:
     sites maps targets stk PG G tn fn inst s t /\
   o1_fn_shape C fn /\ wf_ssa fn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\
+  ptr_discipline F lo C vs /\ active_inst fn inst s /\
   MEM inst.inst_opcode [SSTORE;TSTORE] /\
   step_inst fuel C inst s = OK u /\
   active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) ==>
@@ -115,9 +115,9 @@ Theorem ricf_execution_point_assert:
     sites maps targets stk PG G tn fn inst s t /\
   o1_fn_shape C fn /\ wf_ssa fn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
   ~decode_stop G tn fn s /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\
+  ptr_discipline F lo C vs /\ active_inst fn inst s /\
   MEM inst.inst_opcode [ASSERT;ASSERT_UNREACHABLE] /\
   step_inst fuel C inst s = OK u /\
   active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) ==>

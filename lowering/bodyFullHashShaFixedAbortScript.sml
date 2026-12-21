@@ -28,7 +28,7 @@ Theorem sha_fixed_abort_ptr_at:
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) /\
   ~(?outcome rest. s.vs_outcomes = outcome::rest /\ outcome.co_success) ==>
   ?t Gf tf. run_inst_seq (emitted_insts sa sb) s = Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort) t /\
-    inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tf
+    inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tf
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule hash_sha256_fixed_parts >> strip_tac >>
@@ -88,7 +88,7 @@ Proof
   disch_then (qspec_then `PG` strip_assume_tac) >>
   `EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa sm)` by
     simp[mk_inst_def, is_terminator_def] >>
-  `inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tf` by
+  `inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tf` by
     (qpat_assum `emitted_insts sa sb = _` SUBST1_TAC >>
      irule inst_seq_ptr_append_ok >> simp[] >>
      qexistsl_tac [`G2`, `tn2`] >> gvs[Abbr `a`]) >>

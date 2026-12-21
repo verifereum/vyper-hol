@@ -62,7 +62,7 @@ Proof
 QED
 
 Theorem frame_reachable_local_flow_witnesses:
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\
   EVERY (fn_ptr_ok P) ctx.ctx_functions /\ EVERY wf_function ctx.ctx_functions ==>
   ?oms om. origin_frame_reachable vs0 ctx stk PG G tn fn inst s oms om /\
     origin_erase om = G /\

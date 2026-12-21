@@ -13,10 +13,10 @@ Theorem selected_checks_reject_or_continue:
   m < dimword (:256) /\ LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) /\
   4 <= LENGTH s.vs_call_ctx.cc_calldata ==>
   (?z H u. z.vs_returndata = [] /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (Abort Revert_abort z,H,u)) \/
   (?t H u.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK t,H,u)) /\
     m <= LENGTH s.vs_call_ctx.cc_calldata /\
     vars_pc_only s t /\ fresh_vars_wrt checked t /\ ~t.vs_halted /\

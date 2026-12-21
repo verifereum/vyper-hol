@@ -11,7 +11,7 @@ Ancestors
 
 Theorem ld_mstore8_certificate_backward:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  ptr_discipline lo CS vs0 /\
+  ptr_discipline F lo CS vs0 /\
   (!fn. MEM fn CS.ctx_functions ==> fn_ptr_ok P fn) /\
   i.inst_opcode = MSTORE8 /\ i.inst_operands = [dst;value] /\
   i.inst_outputs = [] /\ ~in_revert_forward fn s /\

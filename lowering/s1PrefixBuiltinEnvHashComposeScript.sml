@@ -25,7 +25,7 @@ Theorem hash_builtin_value_prefix_from_suffixes:
      ghost_inv_at (DF H) lo d cenv cx mid G tn s) ==>
    ?r G' tn'.
    (!H. valid_horizon cx st0 H mid.storage_trace ==>
-     gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (r,G',tn') /\
+     gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (r,G',tn') /\
      case unop_result cx (BaseT (BytesT (Fixed 32))) BlockHash
             [BaseT (UintT 256)] (IntV i) mid of
      | INL v => ?t. r = OK t /\
@@ -75,7 +75,7 @@ Theorem hash_builtin_value_prefix_from_suffixes:
    expr_val_rel cx (BaseT (BytesT (Fixed 32))) (evaluate_blob_hash cx.txn (Num i)) op t /\
    op_taint tn' op = {} /\ op_prov G' op = NONE /\
    (!H. valid_horizon cx st0 H mid.storage_trace ==>
-   gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn') /\
+   gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn') /\
    stmt_state_rel H ctx func cenv cx mid t /\ storage_well_formed_on cx mid (FST H) /\
    ghost_inv_at (DF H) lo d cenv cx mid G' tn' t)) ==>
   !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty a bt args es.

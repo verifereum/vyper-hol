@@ -23,7 +23,7 @@ val C = ``\ce env sf ty tv.
      d (type_memory_bytes ce ty) s u /\
    u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
    u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-   (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+   (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
      (s,G,tn) [] (OK u,G',tn')) /\
    ptr_covers G' tn' output u (type_memory_bytes ce ty) /\
    abi_decode_ptr_window G' tn' u source (n2w (B+p)) (L-p) /\
@@ -82,7 +82,7 @@ Theorem abi_valid_allocated_joint_from_cases:
       d (type_memory_bytes ce ty) s u /\
     u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
     u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK u,G',tn')) /\
     ptr_covers G' tn' output u (type_memory_bytes ce ty) /\
     abi_decode_ptr_window G' tn' u source (n2w (B+p)) (L-p) /\

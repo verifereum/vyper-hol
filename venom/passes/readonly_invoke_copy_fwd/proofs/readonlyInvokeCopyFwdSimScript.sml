@@ -29,10 +29,10 @@ Theorem ricf_pass_correct:
     EVERY ricf_no_derived_mutable_sibling C.ctx_functions /\
     EVERY ricf_src_alloca C.ctx_functions /\
     EVERY ricf_param_order_ok C.ctx_functions /\
-    ptr_discipline lo C vs /\ mem_inv raw_mem_ok C vs /\
+    ptr_discipline F lo C vs /\ mem_inv raw_mem_ok C vs /\
     mem_inv (\ctx fn inst s. s.vs_alloca_next < 2 ** 254) C vs /\
     vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\
-    ~ctx_has_dalloca C /\ taint_within D C vs /\ dead_wf D /\
+    ~ctx_has_dalloca C /\ taint_within F D C vs /\ dead_wf D /\
     fn_meta = icf_fn_meta_of C /\ rma = readonly_mem_analyze C ==>
     ctx_sim D C (ricf_transform_ctx fn_meta rma C) vs vs
 Proof

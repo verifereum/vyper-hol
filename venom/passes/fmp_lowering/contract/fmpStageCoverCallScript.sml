@@ -26,7 +26,7 @@ Ancestors
 (* Saved INVOKE control survives the return merge and output assignment. *)
 Theorem fmp_back_saved_continuation[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C (f::stk) PG G tn fn rinst s /\
+  frame_reachable F vs C (f::stk) PG G tn fn rinst s /\
   bind_outputs f.cf_inst.inst_outputs ret.iret_values
     (adopt_return_fmp ret (merge_callee_state f.cf_state s_end)) = SOME s' ==>
   ?inst'. active_inst f.cf_fn inst'
@@ -88,7 +88,7 @@ QED
    (wf_function); the callee's first block has no PHIs. *)
 Theorem fmp_stage_back_call:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn ivk s /\ active_inst fn ivk s /\
+  frame_reachable F vs C stk PG G tn fn ivk s /\ active_inst fn ivk s /\
   ivk.inst_opcode = INVOKE ==>
   ?nm ops callee args cs s1 inst.
     decode_invoke ivk = SOME (nm,ops) /\ C.ctx_entry <> SOME nm /\
@@ -144,7 +144,7 @@ QED
 Theorem fmp_stage_back_ret:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C (f::stk) PG G tn fn rinst s /\
+  frame_reachable F vs C (f::stk) PG G tn fn rinst s /\
   active_inst fn rinst s /\ ~s.vs_halted /\ rinst.inst_opcode = RET /\
   fmp_stage_rel D C' sm fmp0 raw0 eom T (f::stk) PG G tn fn s lo t
     ((tc,lc)::ts) /\

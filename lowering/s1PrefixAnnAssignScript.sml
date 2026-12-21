@@ -187,10 +187,10 @@ Proof
   (rpt gen_tac >> disch_tac >>
    qpat_assum `!sa ce r. declare_local _ _ _ _ = _ ==> _`
      (drule_then strip_assume_tac) >> simp[])
-  >- (irule bodyFullSimProjectionTheory.body_expr_full_ok_simulations >> metis_tac[]) >>
-  qpat_assum `body_expr_prefix_ok _ _`
-    (strip_assume_tac o CONJUNCT1 o ONCE_REWRITE_RULE [body_expr_prefix_ok_def]) >>
-  first_x_assum drule_all >> simp[]
+  >- (qpat_assum `body_expr_prefix_ok _ _`
+        (strip_assume_tac o CONJUNCT1 o ONCE_REWRITE_RULE [body_expr_prefix_ok_def]) >>
+      first_x_assum drule_all >> simp[]) >>
+  irule bodyFullSimProjectionTheory.body_expr_full_ok_simulations >> metis_tac[]
 QED
 
 Theorem body_annassign_widened_prefix:
@@ -352,19 +352,16 @@ Proof
       irule s1PrefixAnnAssignOtherTheory.annassign_other_typed_prefix_execution >>
       simp[] >> (conj_tac >- metis_tac[]) >>
       qexistsl_tac [`env`,`tops`] >> simp[] >>
-      conj_tac
-      >- (rpt gen_tac >> disch_tac >>
-          qpat_assum `!sa ce r. declare_local _ _ _ _ = _ ==> _`
-            (drule_then strip_assume_tac) >>
-          simp[] >> metis_tac[body_expr_full_ok_simulations]) >>
-      rpt gen_tac >> disch_tac >>
-      qpat_assum `!sa ce r. declare_local _ _ _ _ = _ ==> _`
-        (drule_then strip_assume_tac) >> simp[] >>
-      qpat_assum `body_expr_prefix_ok _ _`
-        (strip_assume_tac o ONCE_REWRITE_RULE [body_expr_prefix_ok_def]) >>
-      qpat_assum `!DF lo d PG tops ctx sc f sf ce env ty es.
-                    _ ==> expr_sim_prefix _ _ _ _ _ _ /\ expr_vv_sim_prefix _ _ _ _ _ _`
-        (drule_all_then strip_assume_tac) >> simp[]) >>
+      conj_tac >>
+      (rpt gen_tac >> disch_tac >>
+       qpat_assum `!sa ce r. declare_local _ _ _ _ = _ ==> _`
+         (drule_then strip_assume_tac) >> simp[])
+      >- (qpat_assum `body_expr_prefix_ok _ _`
+            (strip_assume_tac o ONCE_REWRITE_RULE [body_expr_prefix_ok_def]) >>
+          qpat_assum `!DF lo d PG tops ctx sc f sf ce env ty es.
+                        _ ==> expr_sim_prefix _ _ _ _ _ _ /\ expr_vv_sim_prefix _ _ _ _ _ _`
+            (drule_all_then strip_assume_tac) >> simp[]) >>
+      metis_tac[body_expr_full_ok_simulations]) >>
   irule body_annassign_widened_prefix >>
   rpt (first_assum (irule_at Any)) >> simp[] >>
   metis_tac[exprSimAggregateLayoutTheory.annassign_memory_bytes_pos_ptr]

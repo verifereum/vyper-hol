@@ -64,7 +64,7 @@ Theorem bool_chain_default_msggas_memory_marshal:
     t.vs_inst_idx = LENGTH cm.cs_current_insts /\ t.vs_gas_readings = ws /\
     alloca_history func t /\ u.vs_alloca_next <= t.vs_alloca_next /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (u,G1,tn1) [] (OK t,G2,tn2) /\
       stmt_state_rel H ctx func ce cx es t /\
       ghost_inv_at (DF H) lo d ce cx es G2 tn2 t) /\
@@ -91,7 +91,8 @@ Proof
   `32 < dimword (:256)` by
     simp[dimword_def, fcpTheory.index_bit0, fcpTheory.finite_bit0,
          fcpTheory.index_one, fcpTheory.finite_one] >>
-  drule_all (INST_TYPE [``:'b`` |-> ``:256``] alloc_buffer_origin_ptr_path_with_raw_endpoint) >>
+  drule_all (INST_TYPE [``:'b`` |-> ``:256``] (REWRITE_RULE [ptrDisciplineTheory.mode_step_taint_false]
+      (Q.INST [`retaint` |-> `F`] alloc_buffer_origin_ptr_path_with_raw_endpoint))) >>
   disch_then (qspecl_then [`tn1`,`gas_explicit_sites ctx shadow_ctx`,`PG`,`G1`]
     (qx_choosel_then [`q`,`a`,`v`,`Ga`,`tna`,`r`] strip_assume_tac)) >>
   `~v.vs_halted /\ v.vs_gas_readings = ws` by
@@ -119,13 +120,14 @@ Resume bool_chain_default_msggas_memory_marshal[store]:
   `step_prov PG Ga i z = Ga /\ tz.t_var = tna.t_var /\
    tz.t_mem = tna.t_mem DIFF {j | w2n a <= j /\ j < w2n a + 32}` by
     (simp[Abbr `i`, Abbr `z`, Abbr `tz`] >> drule_all mstore_ghost_frame >> simp[]) >>
-  `!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     (v,Ga,tna) [] (OK t,Ga,tz)` by
     (gen_tac >>
-     `gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     `gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (v,Ga,tna) [] (OK t,step_prov PG Ga i z,tz)` suffices_by simp[] >>
      map_every qunabbrev_tac [`t`,`tz`,`i`] >>
-     irule typed_copy_emit_inst_origin_ptr_path >>
+     irule (REWRITE_RULE [ptrDisciplineTheory.mode_step_taint_false]
+       (Q.INST [`retaint` |-> `F`] typed_copy_emit_inst_origin_ptr_path)) >>
      `lookup_var out v = SOME w` by fs[eval_operand_def] >>
      qpat_x_assum `v = r with vs_inst_idx := _` kall_tac >>
      qpat_x_assum `Ga = step_prov _ _ _ _` kall_tac >>
@@ -135,12 +137,12 @@ Resume bool_chain_default_msggas_memory_marshal[store]:
           SimpLHS, mk_inst_def] >>
      rewrite_tac[GSYM mk_inst_def] >>
      irule ptr_inst_ok_mstore_tainted >> simp[]) >>
-  `!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     (u,G1,tn1) [] (OK t,Ga,tz)` by
     (gen_tac >> irule gas_origin_ptr_path_trans >> qexistsl [`Ga`,`v`,`tna`] >> simp[]) >>
   `alloca_history func t` by
     (`alloca_inv u` by metis_tac[stmt_state_rel_local_ptrs_alloca] >>
-     qpat_assum `!D. gas_origin_ptr_path _ (u,G1,tn1) [] (OK t,Ga,tz)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (u,G1,tn1) [] (OK t,Ga,tz)`
        (qspec_then `ARB` (mp_then Any irule body_full_path_alloca_history)) >> simp[]) >>
   suspend "state_and_ghost"
 QED

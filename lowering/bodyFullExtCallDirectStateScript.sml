@@ -148,7 +148,7 @@ Theorem abi_encode_saved_state_phase_pure_lo_frame:
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at se x) /\
   ci_mono a c /\ window_phase ctx func a c ids outs u v /\
   abi_encode_exec_frame func u v /\
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK v,Gv,tv)) /\
+  (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK v,Gv,tv)) /\
   (!x. not_fresh_at a x ==>
     FLOOKUP Gv x = FLOOKUP Gu x /\ op_taint tv (Var x) = op_taint tu (Var x)) /\
   tv.t_stor = tu.t_stor /\ tv.t_trans = tu.t_trans /\ tv.t_imm = tu.t_imm /\
@@ -263,7 +263,7 @@ Theorem extcall_direct_state_phase:
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at se x) /\
   ci_mono a c /\ window_phase ctx func a c ids outs u v /\
   abi_encode_exec_frame func u v /\
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK v,Gv,tv)) /\
+  (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK v,Gv,tv)) /\
   (!x. not_fresh_at a x ==>
     FLOOKUP Gv x = FLOOKUP Gu x /\ op_taint tv (Var x) = op_taint tu (Var x)) /\
   tv.t_stor = tu.t_stor /\ tv.t_trans = tu.t_trans /\ tv.t_imm = tu.t_imm /\
@@ -475,7 +475,7 @@ Theorem abi_encode_saved_state_arith_pure:
   inst.inst_outputs = [root] /\ not_local_ptr ce ee.scopes root /\
   ci_mono a c /\ window_phase ctx func a c {} [] u v /\
   abi_encode_exec_frame func u v /\
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK v,Gv,tv)) /\
+  (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK v,Gv,tv)) /\
   (!x. not_fresh_at a x ==>
     FLOOKUP Gv x = FLOOKUP Gu x /\ op_taint tv (Var x) = op_taint tu (Var x)) /\
   tv.t_stor = tu.t_stor /\ tv.t_trans = tu.t_trans /\ tv.t_imm = tu.t_imm /\
@@ -507,7 +507,7 @@ Theorem extcall_direct_state_arith:
   inst.inst_outputs = [root] /\ not_local_ptr ce ee.scopes root /\
   ci_mono a c /\ window_phase ctx func a c {} [] u v /\
   abi_encode_exec_frame func u v /\
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK v,Gv,tv)) /\
+  (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK v,Gv,tv)) /\
   (!x. not_fresh_at a x ==>
     FLOOKUP Gv x = FLOOKUP Gu x /\ op_taint tv (Var x) = op_taint tu (Var x)) /\
   tv.t_stor = tu.t_stor /\ tv.t_trans = tu.t_trans /\ tv.t_imm = tu.t_imm /\

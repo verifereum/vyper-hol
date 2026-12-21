@@ -64,7 +64,7 @@ Proof
      metis_tac[arithmeticTheory.LESS_TRANS]) >>
   (* Every reachable caller is the entry or precedes it in the call order. *)
   `!v K stk PG G tn f inv u.
-     frame_reachable v K stk PG G tn f inv u ==>
+     frame_reachable F v K stk PG G tn f inv u ==>
      !entry. callee_first names K.ctx_functions /\ K.ctx_entry = SOME entry ==>
        EVERY (\g. MEM g K.ctx_functions /\
          (g.fn_name = entry \/ list_precedes g.fn_name entry names))
@@ -156,7 +156,7 @@ Proof
     (drule joint_trace_prefix_reachable >>
      pure_rewrite_tac[EVERY_EL] >>
      disch_then (qspec_then `phase.lop_cursor` mp_tac) >> gvs[]) >>
-  `frame_reachable vs0 C stk PG G tn caller i s` by
+  `frame_reachable F vs0 C stk PG G tn caller i s` by
     (qpat_x_assum `joint_config_reachable _ _ _` mp_tac >>
      asm_rewrite_tac[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
@@ -166,9 +166,9 @@ Proof
     fs[o1_ctx_shape_def, EVERY_MEM] >>
   `?P. fn_ptr_ok P caller` by
     (fs[layout_cut_safe_def, ptr_discipline_upto_def, EVERY_MEM] >> metis_tac[]) >>
-  `gas_cut ncut vs0 s /\ ptr_discipline_upto lo ncut C vs0` by
+  `gas_cut ncut vs0 s /\ ptr_discipline_upto F lo ncut C vs0` by
     (drule_all layout_ordinary_entry_cut >> simp[]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
      vs0 C stk PG G tn caller i s /\ ~decode_stop G tn caller s` by
     (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
      fs[decodeAbortDefsTheory.pure_decode_opcode_def,

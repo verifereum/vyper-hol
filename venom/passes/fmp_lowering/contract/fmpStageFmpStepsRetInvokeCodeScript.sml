@@ -26,7 +26,7 @@ QED
 
 Theorem fmp_return_saved_invoke_code:
   fmp_stage_ctx rp D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tv s t ==>
@@ -46,7 +46,7 @@ QED
 
 Theorem fmp_return_saved_invoke_boundary:
   fmp_stage_ctx rp D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tv s t /\

@@ -51,7 +51,7 @@ s.vs_inst_idx = LENGTH sf.cs_current_insts ==>
 ?t Gf tnf qi qo wi wo.
   ib.buf_operand = Var qi /\ ob.buf_operand = Var qo /\
   not_fresh_at sz qi /\ not_fresh_at sz qo /\
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK t,Gf,tnf)) /\
   ~t.vs_halted /\ t.vs_current_bb = sz.cs_current_bb /\
   t.vs_inst_idx = LENGTH sz.cs_current_insts /\
@@ -252,7 +252,7 @@ Proof
     (qpat_assum `EVERY _ (emitted_insts sa sp)` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> simp[EVERY_MEM] >>
      metis_tac[MEM_APPEND,MEM,memSafeRunTheory.dalloca_no_wrap_non_dalloca]) >>
-  `!D. inst_seq_ptr D 0 ctx func PG G1 tn1 (emitted_insts sa sp)
+  `!D. inst_seq_ptr F D 0 ctx func PG G1 tn1 (emitted_insts sa sp)
        s1 G2 tn2` by
     (gen_tac >>
      mp_tac (Q.INST [`D` |-> `D`,`fn` |-> `func`,`bufroot` |-> `qi`,
@@ -265,9 +265,9 @@ Proof
        (qx_choose_then `tnu` strip_assume_tac))) >>
      `s1 with vs_inst_idx := s1.vs_inst_idx = s1` by
        simp[venom_state_component_equality] >>
-     qpat_assum `!k. inst_seq_ptr _ _ _ _ _ _ _ _ _ Gu tnu`
+     qpat_assum `!k. inst_seq_ptr F _ _ _ _ _ _ _ _ _ Gu tnu`
        (assume_tac o SIMP_RULE (srw_ss()) [] o Q.SPEC `s1.vs_inst_idx`) >>
-     qpat_assum `!k. inst_seq_ptr _ _ _ _ _ _ _ _ _ G2 tn2`
+     qpat_assum `!k. inst_seq_ptr F _ _ _ _ _ _ _ _ _ G2 tn2`
        (assume_tac o SIMP_RULE (srw_ss()) [] o Q.SPEC `s1.vs_inst_idx`) >>
      `Gu = G2 /\ tnu = tn2` by
        (MATCH_MP_TAC (Q.INST [`D1` |-> `D`,`D2` |-> `ARB`,
@@ -275,7 +275,7 @@ Proof
          (Q.SPECL [`emitted_insts sa sp`,`s1`,`G1`,`tn1`,
            `Gu`,`tnu`,`G2`,`tn2`] inst_seq_ptr_ghost_unique)) >> simp[]) >>
      gvs[]) >>
-  `!D. inst_seq_ptr D lo ctx func PG G1 tn1 (emitted_insts sa sp)
+  `!D. inst_seq_ptr F D lo ctx func PG G1 tn1 (emitted_insts sa sp)
        s1 G2 tn2` by
     (gen_tac >> MATCH_MP_TAC (Q.INST [`lo0` |-> `0`]
        (Q.SPECL [`emitted_insts sa sp`,`s1`,`G1`,`tn1`,`G2`,`tn2`]
@@ -285,7 +285,7 @@ Proof
         vs_alloca_next := _; vs_inst_idx := _|> = s`
        (mp_tac o AP_TERM ``\z. z.vs_halted``) >> simp[]) >>
   qabbrev_tac `s2 = raw2 with vs_inst_idx := LENGTH sp.cs_current_insts` >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s1,G1,tn1) [] (OK s2,G2,tn2)` by
     (gen_tac >> qunabbrev_tac `s2` >>
      MATCH_MP_TAC (Q.SPECL [`emitted_insts sa sp`,`sa`,`sp`,`s1`,
@@ -519,9 +519,9 @@ Proof
      metis_tac[MEM_APPEND,MEM,memSafeRunTheory.dalloca_no_wrap_non_dalloca]) >>
   `s3 with vs_inst_idx := s3.vs_inst_idx = s3` by
     simp[venom_state_component_equality] >>
-  qpat_assum `!k. inst_seq_ptr _ _ _ _ _ _ _ _ _ G3 tn4`
+  qpat_assum `!k. inst_seq_ptr F _ _ _ _ _ _ _ _ _ G3 tn4`
     (assume_tac o SIMP_RULE (srw_ss()) [] o Q.SPEC `s3.vs_inst_idx`) >>
-  `!D. inst_seq_ptr D 0 ctx func PG G3 tn3 (emitted_insts sm sz)
+  `!D. inst_seq_ptr F D 0 ctx func PG G3 tn3 (emitted_insts sm sz)
        s3 G3 tn4` by
     (gen_tac >>
      mp_tac (Q.INST [`D` |-> `D`,`fn` |-> `func`,`bufroot` |-> `qo`,
@@ -533,7 +533,7 @@ Proof
           (fn eq => RULE_ASSUM_TAC (PURE_REWRITE_RULE [eq])) >>
         simp[eval_operand_def,op_taint_def])) >>
      disch_then (qx_choose_then `u` (qx_choose_then `tnu` strip_assume_tac)) >>
-     qpat_assum `!k. inst_seq_ptr _ _ _ _ _ _ _ _ _ G3 tnu`
+     qpat_assum `!k. inst_seq_ptr F _ _ _ _ _ _ _ _ _ G3 tnu`
        (assume_tac o SIMP_RULE (srw_ss()) [] o Q.SPEC `s3.vs_inst_idx`) >>
      `G3 = G3 /\ tnu = tn4` by
        (MATCH_MP_TAC (Q.INST [`D1` |-> `D`,`D2` |-> `ARB`,
@@ -541,7 +541,7 @@ Proof
          (Q.SPECL [`emitted_insts sm sz`,`s3`,`G3`,`tn3`,
            `G3`,`tnu`,`G3`,`tn4`] inst_seq_ptr_ghost_unique)) >> simp[]) >>
      gvs[]) >>
-  `!D. inst_seq_ptr D lo ctx func PG G3 tn3 (emitted_insts sm sz)
+  `!D. inst_seq_ptr F D lo ctx func PG G3 tn3 (emitted_insts sm sz)
        s3 G3 tn4` by
     (gen_tac >> MATCH_MP_TAC (Q.INST [`lo0` |-> `0`]
        (Q.SPECL [`emitted_insts sm sz`,`s3`,`G3`,`tn3`,`G3`,`tn4`]
@@ -551,7 +551,7 @@ Proof
         vs_alloca_next := _; vs_inst_idx := _|> = s2`
        (mp_tac o AP_TERM ``\z. z.vs_halted``) >> simp[]) >>
   qabbrev_tac `t = raw4 with vs_inst_idx := LENGTH sz.cs_current_insts` >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s3,G3,tn3) [] (OK t,G3,tn4)` by
     (gen_tac >> qunabbrev_tac `t` >>
      MATCH_MP_TAC (Q.SPECL [`emitted_insts sm sz`,`sm`,`sz`,`s3`,
@@ -663,16 +663,16 @@ Proof
      MATCH_MP_TAC (Q.SPECL [`emitted_insts sm sz`,`sm`,`sz`,`s3`,`raw4`]
        emitted_alloca_history) >>
      fs[EVERY_MEM,same_blocks_def] >> metis_tac[]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK t,G3,tn4)` by
     (gen_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _`
+     qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _`
        (assume_tac o Q.SPEC `D`) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s1,G1,tn1) _ _`
+     qpat_assum `!D. gas_origin_ptr_path F _ (s1,G1,tn1) _ _`
        (assume_tac o Q.SPEC `D`) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s2,G2,tn2) _ _`
+     qpat_assum `!D. gas_origin_ptr_path F _ (s2,G2,tn2) _ _`
        (assume_tac o Q.SPEC `D`) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s3,G3,tn3) _ _`
+     qpat_assum `!D. gas_origin_ptr_path F _ (s3,G3,tn3) _ _`
        (assume_tac o Q.SPEC `D`) >>
      POP_ASSUM_LIST (fn ths => MAP_EVERY assume_tac (List.take (ths,4))) >>
      metis_tac[gas_origin_ptr_path_append,APPEND]) >>
@@ -1020,7 +1020,7 @@ s.vs_inst_idx = LENGTH sf.cs_current_insts ==>
 ?t Gf tnf qi qo wi wo.
   ib.buf_operand = Var qi /\ ob.buf_operand = Var qo /\
   not_fresh_at sz qi /\ not_fresh_at sz qo /\
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK t,Gf,tnf)) /\
   ~t.vs_halted /\ t.vs_current_bb = sz.cs_current_bb /\
   t.vs_inst_idx = LENGTH sz.cs_current_insts /\

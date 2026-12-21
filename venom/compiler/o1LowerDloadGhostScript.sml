@@ -132,7 +132,7 @@ QED
 
 Theorem frame_reachable_prov_support:
   !vs C stk PG G tn fn inst s.
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   !P. EVERY (fn_ptr_ok P) C.ctx_functions ==>
   MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn /\
   (!k site. k < LENGTH PG /\ EL k PG = SOME site ==> k IN P fn.fn_name) /\
@@ -165,14 +165,14 @@ Proof
 QED
 
 Theorem frame_reachable_active_inst[local]:
-  frame_reachable vs C stk PG G tn fn inst s ==> active_inst fn inst s
+  frame_reachable F vs C stk PG G tn fn inst s ==> active_inst fn inst s
 Proof
   simp[Once frame_reachable_cases] >> metis_tac[]
 QED
 
 Theorem frame_reachable_ret_no_provenance:
   EVERY (fn_ptr_ok P) C.ctx_functions /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   inst.inst_opcode = RET /\ MEM op inst.inst_operands ==>
   op_prov G op = NONE
 Proof

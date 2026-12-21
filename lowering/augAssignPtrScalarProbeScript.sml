@@ -24,7 +24,7 @@ QED
 Theorem add_assert_sequence_ptr:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ op_prov G x = NONE /\ op_prov G y = NONE /\
   op_taint tn x = {} /\ op_taint tn y = {} ==>
-  ?H tm. inst_seq_ptr D 0 ctx fn PG G tn
+  ?H tm. inst_seq_ptr F D 0 ctx fn PG G tn
     [mk_inst id ADD [x;y] [z]; mk_inst aid ASSERT [Var z] []] s H tm
 Proof
   strip_tac >>
@@ -52,14 +52,14 @@ Theorem add_assert_success_path_ptr:
   isPREFIX [mk_inst id ADD [x;y] [z]; mk_inst aid ASSERT [Var z] []]
     (DROP s.vs_inst_idx bb.bb_instructions) /\
   run_inst_seq [mk_inst id ADD [x;y] [z]; mk_inst aid ASSERT [Var z] []] s = OK t ==>
-  ?H tm. gas_path_ptr D 0 ctx fn PG G tn s 0 H tm
+  ?H tm. gas_path_ptr F D 0 ctx fn PG G tn s 0 H tm
     (OK (t with vs_inst_idx := s.vs_inst_idx + 2))
 Proof
   strip_tac >>
-  `?H tm. inst_seq_ptr D 0 ctx fn PG G tn
+  `?H tm. inst_seq_ptr F D 0 ctx fn PG G tn
     [mk_inst id ADD [x;y] [z]; mk_inst aid ASSERT [Var z] []] s H tm` by
     (irule add_assert_sequence_ptr >> simp[]) >>
-  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)
     run_inst_seq_gas_path_ptr >>
   disch_then (qspecl_then [`t`, `bb`] mp_tac) >>
   gvs[mk_inst_def, is_terminator_def] >> metis_tac[]
@@ -72,14 +72,14 @@ Theorem add_assert_abort_path_ptr:
   isPREFIX [mk_inst id ADD [x;y] [z]; mk_inst aid ASSERT [Var z] []]
     (DROP s.vs_inst_idx bb.bb_instructions) /\
   run_inst_seq [mk_inst id ADD [x;y] [z]; mk_inst aid ASSERT [Var z] []] s = Abort a t ==>
-  ?H tm n j. gas_path_ptr D 0 ctx fn PG G tn s n H tm
+  ?H tm n j. gas_path_ptr F D 0 ctx fn PG G tn s n H tm
     (Abort a (t with vs_inst_idx := j))
 Proof
   strip_tac >>
-  `?H tm. inst_seq_ptr D 0 ctx fn PG G tn
+  `?H tm. inst_seq_ptr F D 0 ctx fn PG G tn
     [mk_inst id ADD [x;y] [z]; mk_inst aid ASSERT [Var z] []] s H tm` by
     (irule add_assert_sequence_ptr >> simp[]) >>
-  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)
     run_inst_seq_abort_gas_path_ptr >>
   disch_then (qspecl_then [`t`, `a`, `bb`] mp_tac) >>
   gvs[mk_inst_def, is_terminator_def] >> metis_tac[]

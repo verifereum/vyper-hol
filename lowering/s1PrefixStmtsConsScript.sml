@@ -15,7 +15,7 @@ Theorem stmt_frag_prefix_cons_env:
    stmt ss es.
   (ctx_has_dalloca ctx /\ MEM func ctx.ctx_functions ==>
       !bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
-  stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [stmt]) (stmt_env cenv lctx ty stmt)
       (stmt_env (gas_shadow_env T cenv) lctx ty (gas_shadow_stmt stmt))
@@ -29,7 +29,7 @@ Theorem stmt_frag_prefix_cons_env:
        eval_stmt cx stmt (es with gas_obs := gs) = (INL (), es1) /\
        stmt_env cenv lctx ty stmt sa = (c, sm) /\
        cenv_top_ext cenv c es1.scopes ==>
-       stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+       stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
          cx lctx RetQ c
          (bodyPtrDefs$stmts_accesses c.ce_modules ss) (stmts_env c lctx ty ss)
          (stmts_env (gas_shadow_env T c) lctx ty (MAP gas_shadow_stmt ss))
@@ -101,7 +101,7 @@ Proof
      disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,
                              `s0`,`G0`,`tn0`,`c`] mp_tac) >>
      simp[] >> (impl_tac >- first_assum ACCEPT_TAC) >> simp[]) >>
-  qpat_x_assum `stmt_frag_full _ _ _ _ _ _ (stmt_env _ _ _ _) _ _ _` mp_tac >>
+  qpat_x_assum `stmt_frag_full F _ _ _ _ _ _ (stmt_env _ _ _ _) _ _ _` mp_tac >>
   simp[stmt_frag_full_def] >>
   disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,
                           `s0`,`G0`,`tn0`,`c`] mp_tac) >>
@@ -110,24 +110,24 @@ Proof
 QED
 
 Resume stmt_frag_prefix_cons_env[compose]:
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ headQ headR` >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ headQ headR` >>
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cenv.ce_modules cx st0 (eval_stmt cx stmt) (es,s0,G0,tn0)
      (\H res ee G tn t. headQ H res ee G tn t /\
-       ?cm. gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+       ?cm. gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (s0,G0,tn0) cm (OK t,G,tn)) headR` by
     (irule gas_outcome_full_mods_post_path >>
-     qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ headQ headR` (irule_at Any) >>
+     qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ headQ headR` (irule_at Any) >>
      rpt strip_tac >> simp[] >> goal_assum (drule_at Any)) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ pathQ headR` >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ pathQ headR` >>
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cenv.ce_modules cx st0 (eval_stmt cx stmt) (es,s0,G0,tn0)
      (\H res ee G tn t. pathQ H res ee G tn t /\ ee.gas_obs = []) headR` by
     (irule gas_outcome_full_mods_post_source >>
-     qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ pathQ headR` (irule_at Any) >> simp[]) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ midQ headR` >>
+     qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ pathQ headR` (irule_at Any) >> simp[]) >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ midQ headR` >>
   rewrite_tac[Once evaluate_def, ignore_bind_def] >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ midQ headR`
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ midQ headR`
     (mp_then Any irule gas_prefix_full_bind_mods) >>
   simp[evaluate_storage_trace_frame, evaluate_requests_outcomes_frame] >> reverse conj_tac
   >- (simp[Abbr `headR`, stmt_exit_ptr_def, expr_exit_def] >>
@@ -147,7 +147,7 @@ Resume stmt_frag_prefix_cons_env[tail]:
   `!fn inst s. frag_reachable ctx func t fn inst s ==> dalloca_fmp_headroom inst s` by
     (Cases_on `ctx_has_dalloca ctx`
      >- (`!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by fs[] >>
-         qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) _ (OK t,G1,tn1)`
+         qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) _ (OK t,G1,tn1)`
            (mp_then Any mp_tac gas_origin_ptr_path_dalloca_fmp_headroom) >>
          simp[] >> disch_then (fn reach =>
            qx_genl_tac [`f`,`i`,`u`] >> disch_tac >>

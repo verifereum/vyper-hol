@@ -33,7 +33,7 @@ Theorem ricf_execution_actual_call_entry:
     fn (log_of fn) (mid_of fn) /\
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline lo C vs /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline F lo C vs /\
   mem_inv (\ctx fn inst s. s.vs_alloca_next < 2 ** 254) C vs /\
   ricf_zero_site_frame_ok PG G s t /\
   active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
@@ -67,7 +67,7 @@ Proof
   strip_tac >>
   `occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H` by
     fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     metis_tac[occ_frame_reachable_projection] >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
     metis_tac[ptr_discipline_fn_ptr_ok] >>
@@ -133,7 +133,7 @@ Theorem ricf_execution_point_invoke_return:
     fn (log_of fn) (mid_of fn) /\
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline lo C vs /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline F lo C vs /\
   mem_inv (\ctx fn inst s. s.vs_alloca_next < 2 ** 254) C vs /\
   ricf_zero_site_frame_ok PG G s t /\
   active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
@@ -175,7 +175,7 @@ Proof
   qabbrev_tac `saved = <|cf_fn := fn; cf_inst := inst; cf_state := s;
     cf_params := PG; cf_prov := G; cf_tvar := tn.t_var|>` >>
   qabbrev_tac `owner = <|of_owner := a; of_prov := H; of_params := HP|>` >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
@@ -269,7 +269,7 @@ Theorem ricf_execution_point_invoke_terminal:
     fn (log_of fn) (mid_of fn) /\
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline lo C vs /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline F lo C vs /\
   mem_inv (\ctx fn inst s. s.vs_alloca_next < 2 ** 254) C vs /\
   ricf_zero_site_frame_ok PG G s t /\
   active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
@@ -306,7 +306,7 @@ Proof
   qabbrev_tac `saved = <|cf_fn := fn; cf_inst := inst; cf_state := s;
     cf_params := PG; cf_prov := G; cf_tvar := tn.t_var|>` >>
   qabbrev_tac `owner = <|of_owner := a; of_prov := H; of_params := HP|>` >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `block_reach vs C (saved::stk) (MAP (op_prov G) ops) FEMPTY

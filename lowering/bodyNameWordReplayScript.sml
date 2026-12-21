@@ -49,7 +49,7 @@ Theorem word_mload_unmarked_path:
   lookup_var p s = SOME w /\ w2n w + 32 <= s.vs_alloca_next /\
   step_inst_base inst s = OK u /\ ptr_covers G tn p s 32 /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G inst u,step_taint inst s u tn)
 Proof

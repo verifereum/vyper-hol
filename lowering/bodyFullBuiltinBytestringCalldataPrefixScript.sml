@@ -23,7 +23,7 @@ Theorem bytestring_calldata_prefix_full_run:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t G' tn'.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
        (OK t,G',tn')) /\
     t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~t.vs_halted /\
@@ -134,12 +134,12 @@ Proof
       >- (drule compile_assert_slice_bounds_layout >> strip_tac >>
           gvs[same_blocks_def, is_terminator_def, mk_inst_def, update_var_def]) >>
       simp[]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK t,G2,tn2)` by
     (gen_tac >> qunabbrev_tac `t` >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _`
+     qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _`
        (qspec_then `D` mp_tac) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (u,G1,tn1) _ _`
+     qpat_assum `!D. gas_origin_ptr_path F _ (u,G1,tn1) _ _`
        (qspec_then `D` mp_tac) >>
      qpat_assum `G1 = _` mp_tac >> qpat_assum `tn1 = _` mp_tac >>
      qpat_assum `u = _` mp_tac >>

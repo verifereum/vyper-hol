@@ -74,7 +74,7 @@ Theorem scalar_code_inst_seq_ptr_lo:
     scalar_code A code /\
     (!v. v IN A ==> op_prov G (Var v) = NONE /\ op_taint tn (Var v) = {}) /\
     allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-    ?H tm. inst_seq_ptr D lo ctx fn PG G tn code s H tm
+    ?H tm. inst_seq_ptr F D lo ctx fn PG G tn code s H tm
 Proof
   Induct >- simp[inst_seq_ptr_def] >>
   rpt gen_tac >> simp[scalar_code_def] >> strip_tac >>
@@ -98,7 +98,7 @@ Theorem scalar_code_inst_seq_ptr:
     scalar_code A code /\
     (!v. v IN A ==> op_prov G (Var v) = NONE /\ op_taint tn (Var v) = {}) /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-    ?H tm. inst_seq_ptr D 0 ctx fn PG G tn code s H tm
+    ?H tm. inst_seq_ptr F D 0 ctx fn PG G tn code s H tm
 Proof
   rpt strip_tac >> irule scalar_code_inst_seq_ptr_lo >>
   simp[allocas_from_def] >> qexists `A` >> simp[]
@@ -125,7 +125,7 @@ QED
 Theorem scalar_shape_seq_metadata_frame:
   !code G tn s H tm.
     EVERY scalar_shape code /\
-    inst_seq_ptr D lo ctx fn PG G tn code s H tm ==>
+    inst_seq_ptr F D lo ctx fn PG G tn code s H tm ==>
     (!v. ~MEM v (FLAT (MAP (\i. i.inst_outputs) code)) ==>
        FLOOKUP H v = FLOOKUP G v /\
        FLOOKUP tm.t_var v = FLOOKUP tn.t_var v /\
@@ -148,7 +148,7 @@ Theorem scalar_seq_metadata_frame_lo:
   !code A G tn s H tm.
     scalar_code A code /\
     (!v. v IN A ==> op_prov G (Var v) = NONE /\ op_taint tn (Var v) = {}) /\
-    inst_seq_ptr D lo ctx fn PG G tn code s H tm ==>
+    inst_seq_ptr F D lo ctx fn PG G tn code s H tm ==>
     (!v. ~MEM v (FLAT (MAP (\i. i.inst_outputs) code)) ==>
        FLOOKUP H v = FLOOKUP G v /\
        FLOOKUP tm.t_var v = FLOOKUP tn.t_var v /\
@@ -168,7 +168,7 @@ Theorem scalar_seq_metadata_frame:
   !code A G tn s H tm.
     scalar_code A code /\
     (!v. v IN A ==> op_prov G (Var v) = NONE /\ op_taint tn (Var v) = {}) /\
-    inst_seq_ptr D 0 ctx fn PG G tn code s H tm ==>
+    inst_seq_ptr F D 0 ctx fn PG G tn code s H tm ==>
     (!v. ~MEM v (FLAT (MAP (\i. i.inst_outputs) code)) ==>
        FLOOKUP H v = FLOOKUP G v /\
        op_taint tm (Var v) = op_taint tn (Var v)) /\
@@ -182,7 +182,7 @@ Theorem scalar_seq_success_clean:
   !code A G tn s H tm t.
     scalar_code A code /\
     (!v. v IN A ==> op_prov G (Var v) = NONE /\ op_taint tn (Var v) = {}) /\
-    inst_seq_ptr D 0 ctx fn PG G tn code s H tm /\
+    inst_seq_ptr F D 0 ctx fn PG G tn code s H tm /\
     run_inst_seq code s = OK t ==>
     !v. v IN A UNION BIGUNION (set (MAP (\i. set i.inst_outputs) code)) ==>
       op_prov H (Var v) = NONE /\ op_taint tm (Var v) = {}

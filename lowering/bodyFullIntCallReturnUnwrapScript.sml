@@ -46,7 +46,7 @@ Theorem intcall_return_unwrap_kept:
       mem_bytes_at off len u.vs_memory = mem_bytes_at off len s.vs_memory) /\
     (!i. i < lo /\ i IN tu.t_mem ==> i IN tn.t_mem) ==> kept u tu) /\
   (fn_has_code sa sm func /\ fn_has_code shadow_sa shadow_sm shadow_func ==>
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       mods cx st0 (intcall_rest_at cx src name mut nr ss prev rtv) (es1,t,G,tn)
       (\H res ee G tn t'. kept t' tn /\ ?tv. res = INL tv /\
         vv_post_mods H ctx func cenv cx (Call ann (IntCall abstract (src,name)) es dflt)
@@ -78,7 +78,7 @@ Theorem intcall_return_unwrap_kept:
     gas_shadow_state sb shadow_sb /\ fn_has_code sa sb func /\
     fn_has_code shadow_sa shadow_sb shadow_func /\
     gas_admissible (bind (intcall_rest_at cx src name mut nr ss prev rtv) (read_result cx)) expr_res_ok es1 ==>
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       mods cx st0
       (bind (intcall_rest_at cx src name mut nr ss prev rtv) (read_result cx)) (es1,t,G,tn)
       (\H res ee G tn t'. kept t' tn /\ ?v. res = INL v /\
@@ -122,7 +122,7 @@ Proof
      (impl_tac >- first_assum ACCEPT_TAC) >>
      pure_rewrite_tac[intcall_entry_full_mods_def] >>
      strip_tac >> first_assum ACCEPT_TAC) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   irule gas_outcome_full_mods_bind_all >> rpt conj_tac
   >~ [`storage_trace_frame (intcall_rest_at _ _ _ _ _ _ _ _)`]
   >- simp[intcall_rest_at_storage_trace_frame]
@@ -149,7 +149,7 @@ QED
 
 Resume intcall_return_unwrap_kept[read]:
   qx_genl_tac [`marks`,`res`,`ee`,`G1`,`tn1`,`s`] >> BETA_TAC >> strip_tac >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` kall_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` kall_tac >>
   qpat_x_assum `Abbrev (childR = _)` kall_tac >>
   `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace` by
     fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
@@ -210,7 +210,7 @@ Resume intcall_return_unwrap_kept[read]:
   qexistsl_tac [`G'`,`ee`,`INL v`,`z`,`tn'`] >>
   conj_tac >- (drule read_result_gas_obs >> simp[]) >>
   qx_gen_tac `HH` >> strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `HH` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   simp[bodyFullPostsModsTheory.linked_expr_post] >>
@@ -250,7 +250,7 @@ Theorem intcall_return_unwrap:
   (?H. valid_horizon cx st0 H es1.storage_trace) /\
   cenv.ce_func_info (nsid_to_string (src,name)) = (rc,rbs,pvs) /\
   (fn_has_code sa sm func /\ fn_has_code shadow_sa shadow_sm shadow_func ==>
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       mods cx st0 (intcall_rest_at cx src name mut nr ss prev rtv) (es1,t,G,tn)
       (\H res ee G tn t'. ?tv. res = INL tv /\
         vv_post_mods H ctx func cenv cx (Call ann (IntCall abstract (src,name)) es dflt)
@@ -282,7 +282,7 @@ Theorem intcall_return_unwrap:
     gas_shadow_state sb shadow_sb /\ fn_has_code sa sb func /\
     fn_has_code shadow_sa shadow_sb shadow_func /\
     gas_admissible (bind (intcall_rest_at cx src name mut nr ss prev rtv) (read_result cx)) expr_res_ok es1 ==>
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       mods cx st0
       (bind (intcall_rest_at cx src name mut nr ss prev rtv) (read_result cx)) (es1,t,G,tn)
       (\H res ee G tn t'. ?v. res = INL v /\

@@ -4,7 +4,7 @@ Ancestors
   loweringShapeRules moduleLowering compileEnv context emitHelper unitShapeDefs
   venomInst vyperCompiler list
 
-Theorem deploy_fixed_region_plain_mode[local]:
+Theorem deploy_fixed_region_plain_mode:
   !sz. shape_mode_step static F compiler_label (\st. T)
     (compile_fixed_region_with_id sz)
     (\p st. plain_operand st (SND p).buf_operand)

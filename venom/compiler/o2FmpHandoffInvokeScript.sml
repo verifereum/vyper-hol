@@ -74,10 +74,10 @@ Theorem fmp_handoff_invoke_source[local]:
   lookup_function fr.hfr_fn.fn_name fr.hfr_source.ctx_functions = SOME fr.hfr_fn /\
   fmp_stretch_root D fr.hfr_source fr.hfr_target fr.hfr_root fr.hfr_raw_fmp fr.hfr_eom
     fr.hfr_filling /\
-  frame_reachable (fmp_src_root fr.hfr_root fr.hfr_raw_fmp gs)
+  frame_reachable F (fmp_src_root fr.hfr_root fr.hfr_raw_fmp gs)
     fr.hfr_source stk fr.hfr_params G tn fr.hfr_fn i s /\
   (?stk1. stack_gas_variant stk stk1 /\
-     frame_reachable (fmp_src_root fr.hfr_root fr.hfr_raw_fmp fr.hfr_filling)
+     frame_reachable F (fmp_src_root fr.hfr_root fr.hfr_raw_fmp fr.hfr_filling)
        fr.hfr_source stk1 fr.hfr_params G tn fr.hfr_fn i (s with vs_gas_readings := zs0)) /\
   active_inst fr.hfr_fn i s /\ i.inst_opcode = INVOKE ==>
   ?nm ops args.
@@ -161,7 +161,7 @@ Theorem fmp_handoff_invoke_post[local]:
                vs_gas_readings := v.vs_gas_readings |>)
     (v with vs_inst_idx := SUC t0.vs_inst_idx) /\
   (!zs. ?ss. stack_gas_variant fr.hfr_stack ss /\
-    frame_reachable (fmp_src_root fr.hfr_root fr.hfr_raw_fmp ((p ++ pre) ++ zs))
+    frame_reachable F (fmp_src_root fr.hfr_root fr.hfr_raw_fmp ((p ++ pre) ++ zs))
       fr.hfr_source ss fr.hfr_params G1 tn1 fr.hfr_fn j
       (u with <|vs_inst_idx := SUC s.vs_inst_idx; vs_gas_readings := zs|>)) /\
   active_inst fr.hfr_fn j (u with vs_inst_idx := SUC s.vs_inst_idx) ==>
@@ -192,7 +192,7 @@ Proof
      simp[Abbr `u1`]) >>
   `fmp_handoff_reach fr (p ++ pre) j G1 tn1 (fmp_handoff_align u1 v1)` by
     (rw[fmp_handoff_reach_def, fmp_handoff_align_def, Abbr `u1`] >>
-     qpat_assum `!zs. ?ss. stack_gas_variant _ ss /\ frame_reachable _ _ ss _ _ _ _ _ _`
+     qpat_assum `!zs. ?ss. stack_gas_variant _ ss /\ frame_reachable F _ _ ss _ _ _ _ _ _`
        (qspec_then `zs` strip_assume_tac) >>
      qexists_tac `ss` >> simp[] >>
      irule (Q.INST [`bb` |-> `b`] frame_reachable_after_nonwindow_while_not_decode_stop) >>
@@ -350,11 +350,11 @@ Proof
     (map_every assume_tac o CONJUNCTS o MATCH_MP fmp_handoff_pre_reachable) >>
   qpat_x_assum `?seed stk. _` (qx_choosel_then [`seed`, `stk`] strip_assume_tac) >>
   `!zs. ?ss. stack_gas_variant fr.hfr_stack ss /\
-     frame_reachable (fmp_src_root fr.hfr_root fr.hfr_raw_fmp (p ++ zs))
+     frame_reachable F (fmp_src_root fr.hfr_root fr.hfr_raw_fmp (p ++ zs))
        fr.hfr_source ss fr.hfr_params G tn fr.hfr_fn i (s with vs_gas_readings := zs)` by
     (fs[fmp_handoff_reach_def] >> metis_tac[frame_reachable_while_unrestricted]) >>
   `?ss. stack_gas_variant fr.hfr_stack ss /\
-     frame_reachable (fmp_src_root fr.hfr_root fr.hfr_raw_fmp fr.hfr_filling)
+     frame_reachable F (fmp_src_root fr.hfr_root fr.hfr_raw_fmp fr.hfr_filling)
        fr.hfr_source ss fr.hfr_params G tn fr.hfr_fn i s` by
     (mp_tac (Q.INST [`root` |-> `fmp_src_root fr.hfr_root fr.hfr_raw_fmp []`,
        `gf` |-> `fr.hfr_filling`,`zs0` |-> `s.vs_gas_readings`,
@@ -367,7 +367,7 @@ Proof
        `zs0` |-> `s.vs_gas_readings`,`D` |-> `D0`] fmp_handoff_invoke_source) >>
      impl_tac >- (simp[Abbr `a`,fmp_handoff_align_def] >>
        conj_tac >- (qpat_assum `t0.vs_gas_readings = t.vs_gas_readings` (fn th =>
-         qpat_assum `frame_reachable _ _ stk _ _ _ _ _ _`
+         qpat_assum `frame_reachable F _ _ stk _ _ _ _ _ _`
            (ACCEPT_TAC o REWRITE_RULE [th,fmp_handoff_align_def]))) >>
        qexists_tac `ss` >> simp[] >>
        metis_tac[fmp_stack_gas_variant_equiv]) >>

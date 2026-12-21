@@ -25,7 +25,7 @@ Theorem ricf_execution_saved_phase_write_ranges:
   o1_ctx_shape C /\ ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
   EVERY wf_ssa C.ctx_functions /\ EVERY ricf_param_order_ok C.ctx_functions /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
+  ptr_discipline F lo C vs /\ ~in_revert_forward fn s /\
   MEM (off,len) (source_memory_write_ranges inst s) /\
   MEM gam (ricf_phase_stack_ranges stk certificates) /\
   (db,sb,sz) IN gam /\ k < sz ==>
@@ -42,10 +42,10 @@ Proof
     (drule occ_frame_reachable_annotation_static >>
      simp[occurrence_annotation_ok_def] >> strip_tac >>
      metis_tac[occ_frame_reachable_geometry]) >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     metis_tac[occ_frame_reachable_projection] >>
   `active_inst fn inst s` by
-    (qpat_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      PURE_ONCE_REWRITE_TAC [frame_reachable_cases] >>
      strip_tac >> gvs[]) >>
   `source_memory_write_ranges inst s <> []` by metis_tac[MEM] >>
@@ -79,7 +79,7 @@ Theorem ricf_execution_write_ranges:
   EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  ptr_discipline F lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
   MEM (off,len) (source_memory_write_ranges inst s) /\
   (gam = ricf_phase_ranges 0 certificates \/
     MEM gam (ricf_phase_stack_ranges stk certificates) \/

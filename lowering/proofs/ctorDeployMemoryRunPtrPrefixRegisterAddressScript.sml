@@ -78,11 +78,11 @@ Theorem prefix_register_address_emit_run:
   (!fuel bb.
     get_instruction bb s.vs_inst_idx =
       SOME (mk_inst st.cs_next_id opc ops [STRING #"%" (toString st.cs_next_var)]) ==>
-    ptr_safe_block D lo fuel ctx fn PG H qt bb (t with vs_inst_idx := SUC s.vs_inst_idx) ==>
-    ptr_safe_block D lo fuel ctx fn PG G tn bb s) ==>
-  ((!fuel. ptr_safe_run D lo fuel ctx fn PG H qt
+    ptr_safe_block F D lo fuel ctx fn PG H qt bb (t with vs_inst_idx := SUC s.vs_inst_idx) ==>
+    ptr_safe_block F D lo fuel ctx fn PG G tn bb s) ==>
+  ((!fuel. ptr_safe_run F D lo fuel ctx fn PG H qt
       (t with vs_inst_idx := LENGTH middle.cs_current_insts)) ==>
-   !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+   !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule prefix_register_address_emit_shape >> strip_tac >>
   `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -93,10 +93,10 @@ Proof
     (gvs[IS_PREFIX_APPEND] >> simp[get_instruction_def, EL_APPEND_EQN]) >>
   `lookup_block st.cs_current_bb fn.fn_blocks = SOME bb` by metis_tac[] >>
   strip_tac >> gen_tac >>
-  `ptr_safe_block D lo fuel ctx fn PG H qt bb (t with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (qpat_x_assum `!fuel. ptr_safe_run _ _ _ _ _ _ _ _ _` (qspec_then `fuel` mp_tac) >>
+  `ptr_safe_block F D lo fuel ctx fn PG H qt bb (t with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (qpat_x_assum `!fuel. ptr_safe_run F _ _ _ _ _ _ _ _ _` (qspec_then `fuel` mp_tac) >>
      simp[ptr_safe_run_def, ADD1]) >>
-  `ptr_safe_block D lo fuel ctx fn PG G tn bb s` by
+  `ptr_safe_block F D lo fuel ctx fn PG G tn bb s` by
     (qpat_x_assum `!fuel bb. _ ==> _ ==> _` irule >> simp[]) >>
   simp[ptr_safe_run_def]
 QED
@@ -112,15 +112,15 @@ Theorem prefix_register_address_emit_origin:
     (mk_inst st.cs_next_id opc ops [STRING #"%" (toString st.cs_next_var)]) s /\
   inst_dload_in_section
     (mk_inst st.cs_next_id opc ops [STRING #"%" (toString st.cs_next_var)]) s /\
-  ptr_safe_step D lo 0 ctx fn PG G tn
+  ptr_safe_step F D lo 0 ctx fn PG G tn
     (mk_inst st.cs_next_id opc ops [STRING #"%" (toString st.cs_next_var)]) s /\
   run_inst_seq
     [mk_inst st.cs_next_id opc ops [STRING #"%" (toString st.cs_next_var)]] s =
     OK t /\
-  ghost_step 0 ctx PG G tn
+  ghost_step F 0 ctx PG G tn
     (mk_inst st.cs_next_id opc ops [STRING #"%" (toString st.cs_next_var)]) s =
     (H, qt) ==>
-  gas_origin_ptr_path (D, lo, explicit, ctx, fn, PG) (s, G, tn) []
+  gas_origin_ptr_path F (D, lo, explicit, ctx, fn, PG) (s, G, tn) []
     (OK (t with vs_inst_idx := LENGTH middle.cs_current_insts), H, qt)
 Proof
   strip_tac >> drule prefix_register_address_emit_shape >> strip_tac >>
@@ -154,8 +154,8 @@ Theorem prefix_register_address_add_run:
       H = set_prov G [x] (first_prov G [a;b]);
       qt = tn with t_var := tn.t_var |+ (x,{});
       t = (update_var x (u+v) s) with vs_inst_idx := LENGTH middle.cs_current_insts
-  in ((!fuel. ptr_safe_run D lo fuel ctx fn PG H qt t) ==>
-       !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+  in ((!fuel. ptr_safe_run F D lo fuel ctx fn PG H qt t) ==>
+       !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
   match_mp_tac (Q.INST [`opc` |-> `ADD`, `ops` |-> `[a;b]`] prefix_register_address_emit_run) >>
@@ -173,8 +173,8 @@ Theorem prefix_register_address_dload_run:
       H = DRESTRICT G (COMPL {x});
       qt = tn with t_var := tn.t_var |+ (x,{});
       t = (update_var x w s) with vs_inst_idx := LENGTH middle.cs_current_insts
-  in ((!fuel. ptr_safe_run D lo fuel ctx fn PG H qt t) ==>
-       !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+  in ((!fuel. ptr_safe_run F D lo fuel ctx fn PG H qt t) ==>
+       !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
   match_mp_tac (Q.INST [`opc` |-> `DLOAD`, `ops` |-> `[off]`] prefix_register_address_emit_run) >>
@@ -208,8 +208,8 @@ Theorem prefix_register_address_add_actual:
     ~prepared.vs_halted /\ prepared.vs_current_bb = middle.cs_current_bb /\
     prepared.vs_inst_idx = LENGTH middle.cs_current_insts /\
     abi_decode_sim ctx func initial prepared /\
-    ((!fuel. ptr_safe_run D lo fuel ctx func PG H qt prepared) ==>
-      !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial)
+    ((!fuel. ptr_safe_run F D lo fuel ctx func PG H qt prepared) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial)
 Proof
   strip_tac >>
   `run_inst_seq (emitted_insts st middle) initial =
@@ -263,8 +263,8 @@ Theorem prefix_register_address_dload_actual:
     ~prepared.vs_halted /\ prepared.vs_current_bb = middle.cs_current_bb /\
     prepared.vs_inst_idx = LENGTH middle.cs_current_insts /\
     abi_decode_sim ctx func initial prepared /\
-    ((!fuel. ptr_safe_run D lo fuel ctx func PG H qt prepared) ==>
-      !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial)
+    ((!fuel. ptr_safe_run F D lo fuel ctx func PG H qt prepared) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial)
 Proof
   strip_tac >>
   `step_inst_base (mk_inst st.cs_next_id DLOAD [off]
@@ -322,8 +322,8 @@ Theorem prefix_register_address_dynamic_actual:
     ~prepared.vs_halted /\ prepared.vs_current_bb = middle.cs_current_bb /\
     prepared.vs_inst_idx = LENGTH middle.cs_current_insts /\
     abi_decode_sim ctx func initial prepared /\
-    ((!fuel. ptr_safe_run D lo fuel ctx func PG H qt prepared) ==>
-      !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial)
+    ((!fuel. ptr_safe_run F D lo fuel ctx func PG H qt prepared) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial)
 Proof
   strip_tac >>
   `cs_extends st first /\ cs_extends first second /\ cs_extends second middle /\
@@ -425,8 +425,8 @@ Theorem prefix_register_singleton_address_paired:
     ~prepared.vs_halted /\ prepared.vs_current_bb = middle.cs_current_bb /\
     prepared.vs_inst_idx = LENGTH middle.cs_current_insts /\
     abi_decode_sim ctx func initial prepared /\
-    ((!fuel. ptr_safe_run D lo fuel ctx func PG H qt prepared) ==>
-      !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial)
+    ((!fuel. ptr_safe_run F D lo fuel ctx func PG H qt prepared) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial)
 Proof
   gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all (Q.INST [`data_size` |-> `0`] ctor_singleton_decode_phases) >>
@@ -502,8 +502,8 @@ Theorem prefix_register_canonical_address_paired:
     ~prepared.vs_halted /\ prepared.vs_current_bb = middle.cs_current_bb /\
     prepared.vs_inst_idx = LENGTH middle.cs_current_insts /\
     abi_decode_sim ctx func initial prepared /\
-    ((!fuel. ptr_safe_run D lo fuel ctx func PG H qt prepared) ==>
-      !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial)
+    ((!fuel. ptr_safe_run F D lo fuel ctx func PG H qt prepared) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial)
 Proof
   gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all ctorRegisterArgsTheory.ctor_canonical_member_source >>

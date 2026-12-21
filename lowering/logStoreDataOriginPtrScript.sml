@@ -38,7 +38,7 @@ Theorem compile_copy_memory_origin_ptr_path:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     val_in_memory tv v (w2n dw) t.vs_memory /\
     typed_copy_state_frame sa (w2n dw) n s t /\
@@ -54,7 +54,7 @@ Theorem compile_copy_memory_origin_ptr_path:
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `?t Gf tnf.
-     gas_origin_ptr_path
+     gas_origin_ptr_path retaint
        (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
            d_ret := K {} |>,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK t,Gf,tnf) /\
@@ -151,7 +151,7 @@ Resume compile_copy_memory_origin_ptr_path[path]:
           contextCodegenRelTheory.source_memory_read_ranges_def, source_memory_write_ranges_def,
           sized_source_write_range_def,
           venomStateTheory.eval_operand_def]) >>
-  `gas_origin_ptr_edge
+  `gas_origin_ptr_edge retaint
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
           d_ret := K {} |>,lo,explicit,ctx,func,PG)
       (s,G,tn) []
@@ -162,8 +162,12 @@ Resume compile_copy_memory_origin_ptr_path[path]:
      `ctx_has_dalloca ctx ==> unitTransformDefs$dalloca_no_wrap inst s` by
        simp[Abbr `inst`, venomInstTheory.mk_inst_def,
             unitTransformDefsTheory.dalloca_no_wrap_def] >>
-     drule_all straight_line_origin_ptr_edge >>
-     disch_then (qspecl_then [`explicit`, `PG`] mp_tac) >> simp[Abbr `tf`]) >>
+     `mem_safe_step 0 ctx inst s` by simp[memSafeRunTheory.mem_safe_step_non_invoke] >>
+     `mode_step_taint retaint inst s sc tn = tf` by
+       simp[Abbr `tf`, Abbr `inst`, mode_step_taint_non_alloca, venomInstTheory.mk_inst_def] >>
+     drule_all straight_line_origin_ptr_edge_mem_safe >>
+     disch_then (qspecl_then [`retaint`, `explicit`, `PG`] mp_tac) >>
+     simp[Abbr `tf`]) >>
   `~sc.vs_halted` by
     simp[Abbr `sc`, venomExecSemanticsTheory.mcopy_def,
          venomStateTheory.write_memory_with_expansion_def] >>
@@ -265,7 +269,7 @@ Theorem compile_store_memory_origin_ptr_path:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
+    (!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
     val_in_memory dtv v (w2n dw) t.vs_memory /\
     typed_copy_state_frame sa (w2n dw) (type_memory_size dtv) s t /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
@@ -362,7 +366,7 @@ Theorem compile_store_memory_word_origin_ptr_path:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
     val_in_memory dtv v (w2n dw) t.vs_memory /\
     typed_copy_state_frame sa (w2n dw) 32 s t /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
@@ -398,7 +402,7 @@ Proof
                   `u` |-> `r`,
                   `D` |-> `<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
                               d_ret := K {} |>`]
-            typed_copy_emit_inst_origin_ptr_path) >>
+            (Q.INST [`retaint` |-> `F`] typed_copy_emit_inst_origin_ptr_path)) >>
   impl_tac
   >- (gvs[Abbr `inst`, venomInstTheory.is_terminator_def]) >>
   strip_tac >>

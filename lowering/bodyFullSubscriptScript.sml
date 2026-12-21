@@ -76,7 +76,7 @@ Theorem subscript_expr_full_ok_from_place_base:
           ((?n. bd = Fixed n) /\
            (!tv. evaluate_type (get_tenv cx) et = SOME tv ==> dynarray_free tv) /\
            !ty st. vv_location (FST (compile_expr cenv ty e1 st)) = SOME LocMemory))) ==>
-       expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+       expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
          cenv cx ty (Subscript v8 e1 e2) es) /\
     (!s'' res t s3 res' t'.
        eval_expr cx e1 s'' = (INL res,t) /\
@@ -107,7 +107,7 @@ Proof
   `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
   drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >> strip_tac >>
   simp[bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ty (Subscript v8 e1 e2) es`
     suffices_by
     (strip_tac >> simp[] >> irule expr_sim_full_of_vv >> simp[] >>

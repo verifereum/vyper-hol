@@ -38,7 +38,7 @@ val members_child = ``
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t ks Gf tf.
-   (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+   (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
      (s,G,tn) [] (OK t,Gf,tf)) /\
    store_copy_normalize s t =
      FOLDL (\q j. (if tr then tstore else sstore) (dw+n2w j)
@@ -60,7 +60,7 @@ val members_child = ``
 
 val members_result = ``
  ?t ks Gf tf.
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK t,Gf,tf)) /\
   store_copy_normalize s t =
     FOLDL (\q j. (if tr then tstore else sstore) (dw+n2w j)
@@ -353,7 +353,7 @@ QED
 
 val members_head_post = ``
  encode_value tv v = SOME writes /\
- (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,H,tt) [] (OK t,Gf,tf)) /\
+ (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,H,tt) [] (OK t,Gf,tf)) /\
  store_copy_normalize u t =
    FOLDL (\q j. (if tr then tstore else sstore) (dw+n2w so+n2w j)
      (mload (w2n ((sw:256 word)+n2w (32*so))+32*j) u) q) u ks /\
@@ -431,7 +431,7 @@ Theorem members_offsets_run[local]:
  ~s.vs_halted /\ allocas_from lo s /\
  s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
  ?u2 Gf' tf'.
- (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u2,Gf',tf')) /\
+ (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u2,Gf',tf')) /\
  eval_operand ms u2 = SOME (sw+n2w (32*so)) /\
  eval_operand ds u2 = SOME (dw+n2w so) /\
  copy_old_operand b ms /\ copy_old_operand b ds /\ op_taint tf' ms = {} /\ op_taint tf' ds = {} /\
@@ -490,7 +490,7 @@ Theorem members_cons_finish[local]:
    FOLDL (\Z i. key_update Z (k+n2w i) (mem_word_taint M (b+32*i))) Y ks) ==>
  ^members_head_post /\
  (\s G tn sa so. ^members_result) t Gf tf sc (so+type_slot_size tv) /\
- (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,H,tt)) /\
+ (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,H,tt)) /\
  store_copy_normalize s u = s /\
  w2n (sw+n2w (32*so)) = w2n sw+32*so /\
  sa.cs_next_var <= b.cs_next_var /\ b.cs_next_var <= sc.cs_next_var /\

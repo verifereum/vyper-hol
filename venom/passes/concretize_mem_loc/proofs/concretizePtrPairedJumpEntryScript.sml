@@ -16,7 +16,7 @@ Ancestors
 
 Theorem ptr_owned_jnz_scalar:
   ptr_source_ownership vs0 C h a tokens registry births PT TG saved /\
-  ptr_discipline lo C vs0 /\
+  ptr_discipline F lo C vs0 /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions /\
   opaque_use_ok a.po_fn /\ MEM a.po_inst.inst_opcode [JNZ; DJMP] /\
@@ -30,13 +30,13 @@ Proof
   gvs[ptr_observation_reachable_def] >>
   drule_all ptr_frame_current_static >> strip_tac >>
   `active_inst a.po_fn a.po_inst a.po_state` by
-    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> rpt strip_tac >> gvs[]) >>
   `MEM a.po_inst (fn_insts a.po_fn)` by
     (fs[active_inst_def, fn_insts_MEM] >>
      metis_tac[lookup_block_MEM, MEM_EL]) >>
   `fn_ptr_ok P a.po_fn` by fs[EVERY_MEM] >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
     ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state` by
     (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >> simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
@@ -366,7 +366,7 @@ QED
 Theorem ptr_paired_djmp_entry:
   ptr_paired_prefix R lp positions lo vs0 C Ct
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  ptr_discipline lo C vs0 /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  ptr_discipline F lo C vs0 /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions /\
   opaque_use_ok a.po_fn /\ a.po_inst.inst_opcode = DJMP /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\

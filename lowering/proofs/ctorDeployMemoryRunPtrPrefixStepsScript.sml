@@ -39,7 +39,7 @@ Theorem prefix_alloca_ghost_step:
           (s with <| vs_allocas := s.vs_allocas |+
                         (aid, (s.vs_alloca_next, w2n size));
                      vs_alloca_next := s.vs_alloca_next + w2n size |>)
-    in ghost_step fuel ctx PG G tn inst s =
+    in ghost_step F fuel ctx PG G tn inst s =
          (G |+ (x, (s.vs_alloca_next, w2n size)),
           step_taint inst s t tn)
 Proof
@@ -53,7 +53,7 @@ QED
 Theorem prefix_alloca_ptr_step:
   !aid size x s lo ctx fn PG G tn D fuel.
     allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-    ptr_safe_step D lo fuel ctx fn PG G tn
+    ptr_safe_step F D lo fuel ctx fn PG G tn
       (mk_inst aid ALLOCA [Lit size] [x]) s
 Proof
   rpt strip_tac >>
@@ -77,7 +77,7 @@ Theorem prefix_dload_ptr_step:
   !iid off x s lo ctx fn PG G tn D fuel.
     op_taint tn off = {} /\ allocas_from lo s /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-    ptr_safe_step D lo fuel ctx fn PG G tn
+    ptr_safe_step F D lo fuel ctx fn PG G tn
       (mk_inst iid DLOAD [off] [x]) s
 Proof
   simp[ptr_safe_step_def, ptr_inst_ok_def, mk_inst_def, access_ok_def,
@@ -91,7 +91,7 @@ Theorem prefix_assert_ptr_step:
   !iid cond s lo ctx fn PG G tn D fuel.
     op_taint tn cond = {} /\ allocas_from lo s /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-    ptr_safe_step D lo fuel ctx fn PG G tn
+    ptr_safe_step F D lo fuel ctx fn PG G tn
       (mk_inst iid ASSERT [cond] []) s
 Proof
   simp[ptr_safe_step_def, ptr_inst_ok_def, mk_inst_def, access_ok_def,
@@ -110,7 +110,7 @@ Theorem prefix_dload_ghost_step:
         t = update_var x
           (word_of_bytes T (0w:bytes32)
             (TAKE 32 (DROP (w2n w) s.vs_data_section ++ REPLICATE 32 0w))) s
-    in ghost_step fuel ctx PG G tn inst s =
+    in ghost_step F fuel ctx PG G tn inst s =
          (DRESTRICT G (COMPL {x}), step_taint inst s t tn)
 Proof
   rpt strip_tac >> simp[] >>
@@ -122,7 +122,7 @@ QED
 Theorem prefix_assert_ghost_step:
   !iid cond s w ctx PG G tn fuel.
     eval_operand cond s = SOME w ==>
-    ghost_step fuel ctx PG G tn (mk_inst iid ASSERT [cond] []) s = (G, tn)
+    ghost_step F fuel ctx PG G tn (mk_inst iid ASSERT [cond] []) s = (G, tn)
 Proof
   rpt strip_tac >>
   simp[ghost_step_def, step_inst_non_invoke, (REWRITE_RULE [GSYM venomInstTheory.mk_inst_def] venomExecProofsTheory.step_assert_behavior), mk_inst_def,
@@ -188,7 +188,7 @@ Theorem prefix_compare_ptr_step:
     opc IN {LT; GT; EQ} /\ op_prov G a = NONE /\ op_prov G b = NONE /\
     op_taint tn a = {} /\ op_taint tn b = {} /\ allocas_from lo s /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-    ptr_safe_step D lo fuel ctx fn PG G tn
+    ptr_safe_step F D lo fuel ctx fn PG G tn
       (mk_inst iid opc [a;b] [x]) s
 Proof
   rpt strip_tac >>
@@ -207,7 +207,7 @@ Theorem prefix_iszero_ptr_step:
   !iid a x s lo ctx fn PG G tn D fuel.
     op_taint tn a = {} /\ allocas_from lo s /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-    ptr_safe_step D lo fuel ctx fn PG G tn (mk_inst iid ISZERO [a] [x]) s
+    ptr_safe_step F D lo fuel ctx fn PG G tn (mk_inst iid ISZERO [a] [x]) s
 Proof
   rpt strip_tac >>
   simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def,
@@ -256,7 +256,7 @@ Theorem prefix_compare_ghost_step:
   !opc iid a b x s t ctx PG G tn fuel.
     opc IN {LT; GT; EQ} /\
     step_inst_base (mk_inst iid opc [a;b] [x]) s = OK t ==>
-    ghost_step fuel ctx PG G tn (mk_inst iid opc [a;b] [x]) s =
+    ghost_step F fuel ctx PG G tn (mk_inst iid opc [a;b] [x]) s =
       (DRESTRICT G (COMPL {x}),
        step_taint (mk_inst iid opc [a;b] [x]) s t tn)
 Proof
@@ -268,7 +268,7 @@ QED
 Theorem prefix_iszero_ghost_step:
   !iid a x s t ctx PG G tn fuel.
     step_inst_base (mk_inst iid ISZERO [a] [x]) s = OK t ==>
-    ghost_step fuel ctx PG G tn (mk_inst iid ISZERO [a] [x]) s =
+    ghost_step F fuel ctx PG G tn (mk_inst iid ISZERO [a] [x]) s =
       (DRESTRICT G (COMPL {x}),
        step_taint (mk_inst iid ISZERO [a] [x]) s t tn)
 Proof
@@ -293,7 +293,7 @@ Theorem prefix_mstore_ptr_step:
     FLOOKUP G dst = SOME (b,sz) /\ b <= w2n a /\ w2n a + 32 <= b + sz /\
     op_taint tn (Var dst) = {} /\ op_taint tn value = {} /\
     allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-    ptr_safe_step D lo fuel ctx fn PG G tn
+    ptr_safe_step F D lo fuel ctx fn PG G tn
       (mk_inst iid MSTORE [Var dst;value] []) s
 Proof
   rpt strip_tac >>
@@ -309,7 +309,7 @@ QED
 Theorem prefix_mstore_ghost_step:
   !iid addr value s t fuel ctx PG G tn.
     step_inst fuel ctx (mk_inst iid MSTORE [addr;value] []) s = OK t ==>
-    ghost_step fuel ctx PG G tn (mk_inst iid MSTORE [addr;value] []) s =
+    ghost_step F fuel ctx PG G tn (mk_inst iid MSTORE [addr;value] []) s =
       (G, step_taint (mk_inst iid MSTORE [addr;value] []) s t tn)
 Proof
   rpt strip_tac >>

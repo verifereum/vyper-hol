@@ -27,7 +27,7 @@ Theorem runtime_prefix_body_start_cases:
     (!tail. external_entry_bound tops am tx vs.vs_outcomes
       (gas_explicit marks vs.vs_gas_readings ++ tail) mut args dflts
       (es0 with gas_obs := tail)) /\
-    gas_origin_ptr_focus
+    gas_origin_ptr_focus F
       (cx_dead (storage_trace_horizon es0.storage_trace) cx,0,
        gas_explicit_sites unit.cu_context shadow_unit.cu_context,unit.cu_context,func,[])
       (entry,FEMPTY,entry_taint) marks (func,[],G0,tn0,s0) /\
@@ -42,7 +42,7 @@ Theorem runtime_prefix_body_start_cases:
                   eval_stmts cx fbody (es_lock with gas_obs := gas)) /\
            t.vs_gas_readings = DROP (LENGTH marks) vs.vs_gas_readings /\
            (!H. valid_horizon cx (initial_state am []) H es_lock.storage_trace ==>
-             gas_origin_ptr_path
+             gas_origin_ptr_path F
                (cx_dead H cx,0,gas_explicit_sites unit.cu_context shadow_unit.cu_context,
                 unit.cu_context,func,[]) (entry,FEMPTY,entry_taint) marks (OK t,G,tn)) /\
            frame_ret_ok_full ((\H. cx_dead H cx),0,NONE,unit.cu_context,

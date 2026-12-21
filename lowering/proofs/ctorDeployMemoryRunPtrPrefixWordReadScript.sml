@@ -17,7 +17,7 @@ Theorem prefix_mload_ghost_step:
   eval_operand addr s = SOME w ==>
   let inst = mk_inst iid MLOAD [addr] [x];
       t = update_var x (mload (w2n w) s) s
-  in ghost_step fuel ctx PG G tn inst s =
+  in ghost_step F fuel ctx PG G tn inst s =
     (DRESTRICT G (COMPL {x}), step_taint inst s t tn)
 Proof
   rpt strip_tac >> simp[] >>
@@ -31,7 +31,7 @@ Theorem prefix_mload_ptr_step:
   FLOOKUP G p = SOME (b,sz) /\ b <= w2n w /\ w2n w+32 <= b+sz /\
   op_taint tn (Var p) = {} /\ allocas_from lo s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  ptr_safe_step D lo fuel ctx fn PG G tn (mk_inst iid MLOAD [Var p] [x]) s
+  ptr_safe_step F D lo fuel ctx fn PG G tn (mk_inst iid MLOAD [Var p] [x]) s
 Proof
   rpt strip_tac >>
   simp[ptr_safe_step_def, ptr_inst_ok_def, step_inst_non_invoke,

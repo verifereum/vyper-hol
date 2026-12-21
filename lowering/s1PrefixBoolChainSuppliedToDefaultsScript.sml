@@ -81,7 +81,7 @@ Theorem bool_chain_supplied_to_defaults:
     fn_has_code sa st2 func /\ fn_has_code sf sm func /\
     cs_extends sa st2 /\ cs_extends st2 si /\ cs_extends si sf /\
     cs_extends sf sm /\ cs_extends sm sb /\
-    (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (s0,G0,tn0) [] (OK entry,Ga,tna)) /\
     (!tail. eval_exprs cx es (es0 with gas_obs := gas_explicit marks entry.vs_gas_readings ++ tail) =
       (INL svs,at_defaults with gas_obs := tail)) /\
@@ -178,7 +178,7 @@ Proof
            CONJUNCT1 o C MATCH_MP horizon o SPEC_ALL))) >>
   `ghost_sites_placed ctx Ga entry` by
     (irule intcall_args_preallocation_placement >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK entry,Ga,tna)`
+     qpat_assum `!D. gas_origin_ptr_path _ _ (s0,G0,tn0) [] (OK entry,Ga,tna)`
        (qspec_then `DF (storage_trace_horizon es0.storage_trace)` (irule_at Any)) >>
      qpat_assum `contract_inv [(NONE,tops)] [] ctx cenv cx` (irule_at Any) >>
      qpat_assum `fn_has_code sa st2 func` (irule_at Any) >>
@@ -238,7 +238,7 @@ Resume bool_chain_supplied_to_defaults[supplied_run]:
      simp[EL_TAKE] >>
      qpat_assum `!i. i < LENGTH args /\ EL i pvs ==> _`
        (qspec_then `j` mp_tac) >> simp[]) >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       tops cx st0 (eval_exprs cx es) (es0,entry,Ga,tna)
       (\H res ee G1 tn1 t.
         intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv,[])
@@ -272,7 +272,7 @@ Resume bool_chain_supplied_to_defaults[supplied_run]:
             (rpt gen_tac >> strip_tac >>
               drule_all_then ACCEPT_TAC intcall_args_aggregate_physical_type)]) >>
   irule gas_prefix_full_bind_path >>
-  qpat_assum `gas_outcome_full _ _ _ _ (eval_exprs cx es) _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ (eval_exprs cx es) _ _ _` (irule_at Any) >>
   rpt conj_tac >>
   FIRST [first_assum ACCEPT_TAC,
          (simp[evaluate_storage_trace_frame,evaluate_requests_outcomes_frame] >> NO_TAC),

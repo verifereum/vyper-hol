@@ -27,7 +27,7 @@ Theorem fmp_dalloca_locked_floor:
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering) (o1_walk_view rpolicy 3) C C' /\
   o1_ctx_shape C /\ o1_pre 3 C C' /\ fmp_free_ctx C /\
   callee_first names C.ctx_functions /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   active_inst fn inst s /\ inst.inst_opcode = DALLOCA /\
   fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
   fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
@@ -171,7 +171,7 @@ Proof
      `parent.fn_fmp_signature = NONE` by metis_tac[] >>
      drule_all fmp_call_lowered_signature_root >> metis_tac[]) >>
   `!frames child cs P Q U j st child' sig.
-      frame_reachable vs C frames P Q U child j st /\
+      frame_reachable F vs C frames P Q U child j st /\
       matched_prefix_stack vs C frames child cs /\ frames <> [] /\
       lookup_function child.fn_name C'.ctx_functions = SOME child' /\
       child'.fn_fmp_signature = SOME sig /\ sig.fms_has_fmp_param ==>
@@ -189,9 +189,9 @@ Proof
      qpat_assum `matched_prefix_stack _ _ (_::_) _ _`
        (strip_assume_tac o REWRITE_RULE [frameRawProjectionTheory.matched_prefix_stack_def]) >>
      `nm = child.fn_name` by metis_tac[ctxLookupAgreeHelpersTheory.lookup_function_selected_name] >>
-     `?tn0. frame_reachable vs C frames caller.cf_params caller.cf_prov tn0
+     `?tn0. frame_reachable F vs C frames caller.cf_params caller.cf_prov tn0
          caller.cf_fn caller.cf_inst caller.cf_state /\ MEM caller.cf_fn C.ctx_functions` by
-       (qpat_assum `frame_reachable _ _ (caller::frames) _ _ _ _ _ _`
+       (qpat_assum `frame_reachable F _ _ (caller::frames) _ _ _ _ _ _`
           (mp_then Any mp_tac fmp_stage_saved_source) >>
         disch_then (qspecl_then [`[]`, `caller`, `frames`] mp_tac) >>
         simp[] >> metis_tac[ptrSafeRunTheory.frame_reachable_functions_member]) >>
@@ -207,8 +207,8 @@ Proof
      `C.ctx_entry <> SOME caller.cf_fn.fn_name` by
        (qpat_assum `matched_prefix_stack _ _ (_::_) caller.cf_fn _`
           (strip_assume_tac o REWRITE_RULE [frameRawProjectionTheory.matched_prefix_stack_def]) >>
-        `?tn1. frame_reachable vs C t' h.cf_params h.cf_prov tn1 h.cf_fn h.cf_inst h.cf_state` by
-          (qpat_assum `frame_reachable _ _ (h::t') _ _ _ _ _ _` (mp_then Any mp_tac fmp_stage_saved_source) >>
+        `?tn1. frame_reachable F vs C t' h.cf_params h.cf_prov tn1 h.cf_fn h.cf_inst h.cf_state` by
+          (qpat_assum `frame_reachable F _ _ (h::t') _ _ _ _ _ _` (mp_then Any mp_tac fmp_stage_saved_source) >>
            disch_then (qspecl_then [`[]`, `h`, `t'`] mp_tac) >> simp[] >> metis_tac[]) >>
         metis_tac[fmpStageRunnerFactsTheory.fmp_invoke_not_entry,
           ctxLookupAgreeHelpersTheory.lookup_function_selected_name]) >>
@@ -256,8 +256,8 @@ Proof
        (Cases_on `stk` >> fs[] >>
         qpat_assum `matched_prefix_stack _ _ (_::_) _ _`
           (strip_assume_tac o REWRITE_RULE [frameRawProjectionTheory.matched_prefix_stack_def]) >>
-        `?tn1. frame_reachable vs C t' h.cf_params h.cf_prov tn1 h.cf_fn h.cf_inst h.cf_state` by
-          (qpat_assum `frame_reachable _ _ (h::t') _ _ _ fn _ _`
+        `?tn1. frame_reachable F vs C t' h.cf_params h.cf_prov tn1 h.cf_fn h.cf_inst h.cf_state` by
+          (qpat_assum `frame_reachable F _ _ (h::t') _ _ _ fn _ _`
              (mp_then Any mp_tac fmp_stage_saved_source) >>
            disch_then (qspecl_then [`[]`, `h`, `t'`] mp_tac) >>
            simp[] >> metis_tac[]) >>

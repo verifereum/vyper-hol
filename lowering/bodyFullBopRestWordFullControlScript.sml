@@ -15,7 +15,7 @@ Theorem rest_word_membership_segment_full_horizon[local]:
       ~s.vs_halted /\ allocas_from lo s /\ s.vs_inst_idx = 0 /\
       s.vs_current_bb = fresh_label_output "in_cond" (sa.cs_next_label+1)) ==>
     ?t Gt Tt. !H. guard H ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
         (s,Gs H,Ts H) [] (OK t,Gt H,Tt H) /\
       membership_loop_frame sa (G0 H) (T0 H) s0 (Gt H) (Tt H) t /\
       membership_loop_registers sa i 0w (Gt H) (Tt H) t /\
@@ -30,7 +30,7 @@ Theorem rest_word_membership_segment_full_horizon[local]:
       ~s.vs_halted /\ allocas_from lo s /\ s.vs_inst_idx = 0 /\
       s.vs_current_bb = fresh_label_output "in_body" (sa.cs_next_label+2)) ==>
     ?t Gt Tt. !H. guard H ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
         (s,Gs H,Ts H) [] (OK t,Gt H,Tt H) /\
       membership_loop_frame sa (G0 H) (T0 H) s0 (Gt H) (Tt H) t /\
       membership_loop_registers sa i 0w (Gt H) (Tt H) t /\
@@ -51,7 +51,7 @@ Theorem rest_word_membership_segment_full_horizon[local]:
       eval_operand loaded s = SOME (EL i ws) /\
       op_prov (Gs H) loaded = NONE /\ op_taint (Ts H) loaded = {}) ==>
     ?t Gt Tt. !H. guard H ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
         (s,Gs H,Ts H) [] (OK t,Gt H,Tt H) /\
       membership_loop_frame sa (G0 H) (T0 H) s0 (Gt H) (Tt H) t /\
       membership_loop_registers sa i 0w (Gt H) (Tt H) t /\
@@ -66,7 +66,7 @@ Theorem rest_word_membership_segment_full_horizon[local]:
       ~s.vs_halted /\ allocas_from lo s /\ s.vs_inst_idx = 0 /\
       s.vs_current_bb = fresh_label_output "in_found" (sa.cs_next_label+3)) ==>
     ?t Gt Tt. !H. guard H ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
         (s,Gs H,Ts H) [] (OK t,Gt H,Tt H) /\
       membership_loop_frame sa (G0 H) (T0 H) s0 (Gt H) (Tt H) t /\
       membership_loop_registers sa i 1w (Gt H) (Tt H) t /\
@@ -79,7 +79,7 @@ Theorem rest_word_membership_segment_full_horizon[local]:
       ~s.vs_halted /\ allocas_from lo s /\ s.vs_inst_idx = 0 /\
       s.vs_current_bb = fresh_label_output "in_incr" (sa.cs_next_label+4)) ==>
     ?t Gt Tt. !H. guard H ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
         (s,Gs H,Ts H) [] (OK t,Gt H,Tt H) /\
       membership_loop_frame sa (G0 H) (T0 H) s0 (Gt H) (Tt H) t /\
       membership_loop_registers sa (SUC i) 0w (Gt H) (Tt H) t /\
@@ -92,7 +92,7 @@ Theorem rest_word_membership_segment_full_horizon[local]:
     ~s.vs_halted /\ allocas_from lo s /\ s.vs_inst_idx = 0 /\
     s.vs_current_bb = fresh_label_output "in_cond" (sa.cs_next_label+1)) ==>
   ?t Gt Tt j. !H. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs H,Ts H) [] (OK t,Gt H,Tt H) /\
     membership_loop_frame sa (G0 H) (T0 H) s0 (Gt H) (Tt H) t /\
     membership_loop_registers sa j (bool_to_word (MEM w (DROP i ws))) (Gt H) (Tt H) t /\
@@ -197,7 +197,7 @@ Theorem rest_word_membership_suffix_full_horizon[local]:
       s.vs_current_bb = fresh_label_output "in_body" (sa.cs_next_label+2) /\
       s.vs_inst_idx = 0) ==>
     ?t Gt Tt. !H. guard H ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
         (s,Gs H,Ts H) [] (OK t,Gt H,Tt H) /\
       membership_loop_frame sa (G0 H) (T0 H) s0 (Gt H) (Tt H) t /\
       membership_loop_registers sa i 0w (Gt H) (Tt H) t /\
@@ -225,7 +225,7 @@ Theorem rest_word_membership_suffix_full_horizon[local]:
     s.vs_current_bb = fresh_label_output "in_cond" (sa.cs_next_label+1) /\
     s.vs_inst_idx = 0) ==>
   ?t Gt Tt j. !H. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs H,Ts H) [] (OK t,Gt H,Tt H) /\
     membership_loop_frame sa (G0 H) (T0 H) s0 (Gt H) (Tt H) t /\
     membership_loop_registers sa j (bool_to_word (MEM w (DROP i ws))) (Gt H) (Tt H) t /\
@@ -271,7 +271,7 @@ Resume rest_word_membership_suffix_full_horizon[condition]:
   `eval_operand len u = SOME (n2w (LENGTH ws)) /\
    op_prov (Gu H) len = NONE /\ op_taint (Tu H) len = {}` by
     metis_tac[membership_loop_frame_operand] >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
     (u,Gu H,Tu H) [] (OK cs,CG H,CT H) /\
    membership_loop_frame sa (G0 H) (T0 H) s0 (CG H) (CT H) cs /\
    membership_loop_registers sa j 0w (CG H) (CT H) cs /\
@@ -314,7 +314,7 @@ Resume rest_word_membership_suffix_full_horizon[compare]:
     (qspec_then `H` (drule_then strip_assume_tac))) >>
   `eval_operand needle u = SOME w /\ op_prov (Gu H) needle = NONE /\
    op_taint (Tu H) needle = {}` by metis_tac[membership_loop_frame_operand] >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
     (u,Gu H,Tu H) [] (OK bs,BG H,BT H) /\
    membership_loop_frame sa (G0 H) (T0 H) s0 (BG H) (BT H) bs /\
    membership_loop_registers sa j 0w (BG H) (BT H) bs /\
@@ -345,7 +345,7 @@ Resume rest_word_membership_suffix_full_horizon[found]:
   qpat_x_assum `!i s Gs Ts. _` kall_tac >>
   rpt (qpat_x_assum `!h. guard h ==> _`
     (qspec_then `H` (drule_then strip_assume_tac))) >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
     (u,Gu H,Tu H) [] (OK fu,FG H,FT H) /\
    membership_loop_frame sa (G0 H) (T0 H) s0 (FG H) (FT H) fu /\
    membership_loop_registers sa j 1w (FG H) (FT H) fu /\
@@ -376,7 +376,7 @@ Resume rest_word_membership_suffix_full_horizon[increment]:
   qpat_x_assum `!i s Gs Ts. _` kall_tac >>
   rpt (qpat_x_assum `!h. guard h ==> _`
     (qspec_then `H` (drule_then strip_assume_tac))) >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
     (u,Gu H,Tu H) [] (OK iu,IG H,IT H) /\
    membership_loop_frame sa (G0 H) (T0 H) s0 (IG H) (IT H) iu /\
    membership_loop_registers sa (SUC j) 0w (IG H) (IT H) iu /\
@@ -418,7 +418,7 @@ Theorem rest_word_membership_loop_full_horizon_joint_all:
       s.vs_current_bb = fresh_label_output "in_body" (sa.cs_next_label+2) /\
       s.vs_inst_idx = 0) ==>
     ?t Gt Tt. !H. guard H ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
         (s,Gs H,Ts H) [] (OK t,Gt H,Tt H) /\
       membership_loop_frame sa (G0 H) (T0 H) s0 (Gt H) (Tt H) t /\
       membership_loop_registers sa i 0w (Gt H) (Tt H) t /\
@@ -438,7 +438,7 @@ Theorem rest_word_membership_loop_full_horizon_joint_all:
   (!H. guard H ==> ~s0.vs_halted /\ allocas_from lo s0 /\
     s0.vs_current_bb = sa.cs_current_bb /\ s0.vs_inst_idx = LENGTH sa.cs_current_insts) ==>
   ?t Gt Tt. !H. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s0,G0 H,T0 H) [] (OK t,Gt H,Tt H) /\
     membership_loop_frame sa (G0 H) (T0 H) s0 (Gt H) (Tt H) t /\
     eval_operand op t = SOME (bool_to_word (if is_in then MEM w ws else ~MEM w ws)) /\
@@ -462,7 +462,7 @@ Proof
     ((((T0 H).t_var |+ (ix,{})) |+ (res,{})) |+ (a,{})) |+ (b,{})
     else (T0 H) with t_var := ((T0 H).t_var |+ (ix,{})) |+ (res,{})` >>
   `!H. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s0,G0 H,T0 H) [] (OK iu,GI H,TI H) /\
     membership_loop_frame sa (G0 H) (T0 H) s0 (GI H) (TI H) iu /\
     membership_loop_registers sa 0 0w (GI H) (TI H) iu /\
@@ -470,7 +470,7 @@ Proof
     iu.vs_current_bb = fresh_label_output "in_cond" (sa.cs_next_label+1)` by
     suspend "entry" >>
   `?fin GF TF j. !H. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (iu,GI H,TI H) [] (OK fin,GF H,TF H) /\
     membership_loop_frame sa (G0 H) (T0 H) s0 (GF H) (TF H) fin /\
     membership_loop_registers sa j (bool_to_word (MEM w ws)) (GF H) (TF H) fin /\
@@ -481,7 +481,7 @@ Proof
        (pure_asm_rewrite_tac [] >> rewrite_tac [] >>
         conj_tac >- simp[] >>
         gen_tac >> disch_tac >>
-        qpat_x_assum `!h. guard h ==> gas_origin_ptr_path _ (s0,_,_) _ _ /\ _`
+        qpat_x_assum `!h. guard h ==> gas_origin_ptr_path F _ (s0,_,_) _ _ /\ _`
           (qspec_then `H` (drule_then strip_assume_tac)) >>
         pure_asm_rewrite_tac [] >> rewrite_tac [])) >> simp[]) >>
   `sb.cs_current_bb = fresh_label_output "in_exit" (sa.cs_next_label+5) /\
@@ -502,7 +502,7 @@ Resume rest_word_membership_loop_full_horizon_joint_all[entry]:
   qpat_x_assum `!i s Gs Ts. _` kall_tac >>
   rpt (qpat_x_assum `!h. guard h ==> _`
     (qspec_then `H` (drule_then strip_assume_tac))) >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s0,G0 H,T0 H) [] (OK iu,GI H,TI H) /\
     membership_loop_frame sa (G0 H) (T0 H) s0 (GI H) (TI H) iu /\
     membership_loop_registers sa 0 0w (GI H) (TI H) iu /\
@@ -525,7 +525,7 @@ Resume rest_word_membership_loop_full_horizon_joint_all[in_exit]:
   qpat_x_assum `!i s Gs Ts. _` kall_tac >>
   rpt (qpat_x_assum `!h. guard h ==> _`
     (qspec_then `H` (drule_then strip_assume_tac))) >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
     (s0,G0 H,T0 H) [] (OK fin,GF H,TF H)` by
     metis_tac[fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans] >>
   pure_asm_rewrite_tac [] >>
@@ -547,7 +547,7 @@ Resume rest_word_membership_loop_full_horizon_joint_all[notin_exit]:
   qpat_x_assum `!i s Gs Ts. _` kall_tac >>
   rpt (qpat_x_assum `!h. guard h ==> _`
     (qspec_then `H` (drule_then strip_assume_tac))) >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (fin,GF H,TF H) [] (OK nu,NG H,NT H) /\
     membership_loop_frame sa (G0 H) (T0 H) s0 (NG H) (NT H) nu /\
     eval_operand op nu = SOME (bool_to_word (~MEM w ws)) /\
@@ -582,7 +582,7 @@ Resume rest_word_membership_loop_full_horizon_joint_all[notin_exit]:
          qpat_x_assum `compile_array_membership_loop _ _ _ _ _ _ _ _ _ = _` mp_tac >>
          asm_rewrite_tac []) >>
      qexists_tac `j` >> first_assum ACCEPT_TAC) >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
     (s0,G0 H,T0 H) [] (OK nu,NG H,NT H)` by
     metis_tac[fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans] >>
   pure_asm_rewrite_tac [] >> simp[]
@@ -602,7 +602,7 @@ Theorem rest_word_membership_segment_const_full_horizon[local]:
       ~s.vs_halted /\ allocas_from lo s /\ s.vs_inst_idx = 0 /\
       s.vs_current_bb = fresh_label_output "in_cond" (sa.cs_next_label+1)) ==>
     ?t Gt Tt. !H. guard H ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
         (s,Gs,Ts) [] (OK t,Gt,Tt) /\
       membership_loop_frame sa G0 T0 s0 Gt Tt t /\
       membership_loop_registers sa i 0w Gt Tt t /\
@@ -617,7 +617,7 @@ Theorem rest_word_membership_segment_const_full_horizon[local]:
       ~s.vs_halted /\ allocas_from lo s /\ s.vs_inst_idx = 0 /\
       s.vs_current_bb = fresh_label_output "in_body" (sa.cs_next_label+2)) ==>
     ?t Gt Tt. !H. guard H ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
         (s,Gs,Ts) [] (OK t,Gt,Tt) /\
       membership_loop_frame sa G0 T0 s0 Gt Tt t /\
       membership_loop_registers sa i 0w Gt Tt t /\
@@ -638,7 +638,7 @@ Theorem rest_word_membership_segment_const_full_horizon[local]:
       eval_operand loaded s = SOME (EL i ws) /\
       op_prov Gs loaded = NONE /\ op_taint Ts loaded = {}) ==>
     ?t Gt Tt. !H. guard H ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
         (s,Gs,Ts) [] (OK t,Gt,Tt) /\
       membership_loop_frame sa G0 T0 s0 Gt Tt t /\
       membership_loop_registers sa i 0w Gt Tt t /\
@@ -653,7 +653,7 @@ Theorem rest_word_membership_segment_const_full_horizon[local]:
       ~s.vs_halted /\ allocas_from lo s /\ s.vs_inst_idx = 0 /\
       s.vs_current_bb = fresh_label_output "in_found" (sa.cs_next_label+3)) ==>
     ?t Gt Tt. !H. guard H ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
         (s,Gs,Ts) [] (OK t,Gt,Tt) /\
       membership_loop_frame sa G0 T0 s0 Gt Tt t /\
       membership_loop_registers sa i 1w Gt Tt t /\
@@ -666,7 +666,7 @@ Theorem rest_word_membership_segment_const_full_horizon[local]:
       ~s.vs_halted /\ allocas_from lo s /\ s.vs_inst_idx = 0 /\
       s.vs_current_bb = fresh_label_output "in_incr" (sa.cs_next_label+4)) ==>
     ?t Gt Tt. !H. guard H ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
         (s,Gs,Ts) [] (OK t,Gt,Tt) /\
       membership_loop_frame sa G0 T0 s0 Gt Tt t /\
       membership_loop_registers sa (SUC i) 0w Gt Tt t /\
@@ -679,7 +679,7 @@ Theorem rest_word_membership_segment_const_full_horizon[local]:
     ~s.vs_halted /\ allocas_from lo s /\ s.vs_inst_idx = 0 /\
     s.vs_current_bb = fresh_label_output "in_cond" (sa.cs_next_label+1)) ==>
   ?t Gt Tt j. !H. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs,Ts) [] (OK t,Gt,Tt) /\
     membership_loop_frame sa G0 T0 s0 Gt Tt t /\
     membership_loop_registers sa j (bool_to_word (MEM w (DROP i ws))) Gt Tt t /\
@@ -784,7 +784,7 @@ Theorem rest_word_membership_suffix_const_full_horizon[local]:
       s.vs_current_bb = fresh_label_output "in_body" (sa.cs_next_label+2) /\
       s.vs_inst_idx = 0) ==>
     ?t Gt Tt. !H. guard H ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
         (s,Gs,Ts) [] (OK t,Gt,Tt) /\
       membership_loop_frame sa G0 T0 s0 Gt Tt t /\
       membership_loop_registers sa i 0w Gt Tt t /\
@@ -812,7 +812,7 @@ Theorem rest_word_membership_suffix_const_full_horizon[local]:
     s.vs_current_bb = fresh_label_output "in_cond" (sa.cs_next_label+1) /\
     s.vs_inst_idx = 0) ==>
   ?t Gt Tt j. !H. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs,Ts) [] (OK t,Gt,Tt) /\
     membership_loop_frame sa G0 T0 s0 Gt Tt t /\
     membership_loop_registers sa j (bool_to_word (MEM w (DROP i ws))) Gt Tt t /\
@@ -862,7 +862,7 @@ Resume rest_word_membership_suffix_const_full_horizon[condition]:
   `eval_operand len u = SOME (n2w (LENGTH ws)) /\
    op_prov Gu len = NONE /\ op_taint Tu len = {}` by
     metis_tac[membership_loop_frame_operand] >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
     (u,Gu,Tu) [] (OK cs,CG,CT) /\
    membership_loop_frame sa G0 T0 s0 CG CT cs /\
    membership_loop_registers sa j 0w CG CT cs /\
@@ -909,7 +909,7 @@ Resume rest_word_membership_suffix_const_full_horizon[compare]:
      pure_asm_rewrite_tac []) >>
   `eval_operand needle u = SOME w /\ op_prov Gu needle = NONE /\
    op_taint Tu needle = {}` by metis_tac[membership_loop_frame_operand] >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
     (u,Gu,Tu) [] (OK bs,BG,BT) /\
    membership_loop_frame sa G0 T0 s0 BG BT bs /\
    membership_loop_registers sa j 0w BG BT bs /\
@@ -944,7 +944,7 @@ Resume rest_word_membership_suffix_const_full_horizon[found]:
     (qpat_assum `membership_loop_frame sa G0 T0 s0 _ _ u`
        (assume_tac o MATCH_MP bodyPtrBopInElementLoadTheory.membership_loop_frame_allocas_below_fmp) >>
      pure_asm_rewrite_tac []) >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
     (u,Gu,Tu) [] (OK fu,FG,FT) /\
    membership_loop_frame sa G0 T0 s0 FG FT fu /\
    membership_loop_registers sa j 1w FG FT fu /\
@@ -979,7 +979,7 @@ Resume rest_word_membership_suffix_const_full_horizon[increment]:
     (qpat_assum `membership_loop_frame sa G0 T0 s0 _ _ u`
        (assume_tac o MATCH_MP bodyPtrBopInElementLoadTheory.membership_loop_frame_allocas_below_fmp) >>
      pure_asm_rewrite_tac []) >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
     (u,Gu,Tu) [] (OK iu,IG,IT) /\
    membership_loop_frame sa G0 T0 s0 IG IT iu /\
    membership_loop_registers sa (SUC j) 0w IG IT iu /\
@@ -1021,7 +1021,7 @@ Theorem rest_word_membership_loop_const_full_horizon_joint_all:
       s.vs_current_bb = fresh_label_output "in_body" (sa.cs_next_label+2) /\
       s.vs_inst_idx = 0) ==>
     ?t Gt Tt. !H. guard H ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
         (s,Gs,Ts) [] (OK t,Gt,Tt) /\
       membership_loop_frame sa G0 T0 s0 Gt Tt t /\
       membership_loop_registers sa i 0w Gt Tt t /\
@@ -1041,7 +1041,7 @@ Theorem rest_word_membership_loop_const_full_horizon_joint_all:
   (!H. guard H ==> ~s0.vs_halted /\ allocas_from lo s0 /\
     s0.vs_current_bb = sa.cs_current_bb /\ s0.vs_inst_idx = LENGTH sa.cs_current_insts) ==>
   ?t Gt Tt. !H. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s0,G0,T0) [] (OK t,Gt,Tt) /\
     membership_loop_frame sa G0 T0 s0 Gt Tt t /\
     eval_operand op t = SOME (bool_to_word (if is_in then MEM w ws else ~MEM w ws)) /\
@@ -1065,7 +1065,7 @@ Proof
     (((T0.t_var |+ (ix,{})) |+ (res,{})) |+ (a,{})) |+ (b,{})
     else T0 with t_var := (T0.t_var |+ (ix,{})) |+ (res,{})` >>
   `!H. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s0,G0,T0) [] (OK iu,GI,TI) /\
     membership_loop_frame sa G0 T0 s0 GI TI iu /\
     membership_loop_registers sa 0 0w GI TI iu /\
@@ -1073,7 +1073,7 @@ Proof
     iu.vs_current_bb = fresh_label_output "in_cond" (sa.cs_next_label+1)` by
     suspend "entry" >>
   `?fin GF TF j. !H. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (iu,GI,TI) [] (OK fin,GF,TF) /\
     membership_loop_frame sa G0 T0 s0 GF TF fin /\
     membership_loop_registers sa j (bool_to_word (MEM w ws)) GF TF fin /\
@@ -1084,7 +1084,7 @@ Proof
        (pure_asm_rewrite_tac [] >> rewrite_tac [] >>
         conj_tac >- simp[] >>
         gen_tac >> disch_tac >>
-        qpat_x_assum `!h. guard h ==> gas_origin_ptr_path _ (s0,_,_) _ _ /\ _`
+        qpat_x_assum `!h. guard h ==> gas_origin_ptr_path F _ (s0,_,_) _ _ /\ _`
           (qspec_then `H` (drule_then strip_assume_tac)) >>
         pure_asm_rewrite_tac [] >> rewrite_tac [])) >> simp[]) >>
   `sb.cs_current_bb = fresh_label_output "in_exit" (sa.cs_next_label+5) /\
@@ -1105,7 +1105,7 @@ Resume rest_word_membership_loop_const_full_horizon_joint_all[entry]:
   qpat_x_assum `!i s Gs Ts. _` kall_tac >>
   rpt (qpat_x_assum `!h. guard h ==> _`
     (qspec_then `H` (drule_then strip_assume_tac))) >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s0,G0,T0) [] (OK iu,GI,TI) /\
     membership_loop_frame sa G0 T0 s0 GI TI iu /\
     membership_loop_registers sa 0 0w GI TI iu /\
@@ -1127,7 +1127,7 @@ Resume rest_word_membership_loop_const_full_horizon_joint_all[in_exit]:
   qpat_x_assum `!i s Gs Ts. _` kall_tac >>
   rpt (qpat_x_assum `!h. guard h ==> _`
     (qspec_then `H` (drule_then strip_assume_tac))) >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
     (s0,G0,T0) [] (OK fin,GF,TF)` by
     metis_tac[fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans] >>
   pure_asm_rewrite_tac [] >>
@@ -1153,7 +1153,7 @@ Resume rest_word_membership_loop_const_full_horizon_joint_all[notin_exit]:
     (qpat_assum `membership_loop_frame sa G0 T0 s0 _ _ fin`
        (assume_tac o MATCH_MP bodyPtrBopInElementLoadTheory.membership_loop_frame_allocas_below_fmp) >>
      pure_asm_rewrite_tac []) >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (fin,GF,TF) [] (OK nu,NG,NT) /\
     membership_loop_frame sa G0 T0 s0 NG NT nu /\
     eval_operand op nu = SOME (bool_to_word (~MEM w ws)) /\
@@ -1187,7 +1187,7 @@ Resume rest_word_membership_loop_const_full_horizon_joint_all[notin_exit]:
          qpat_x_assum `compile_array_membership_loop _ _ _ _ _ _ _ _ _ = _` mp_tac >>
          asm_rewrite_tac []) >>
      qexists_tac `j` >> first_assum ACCEPT_TAC) >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
     (s0,G0,T0) [] (OK nu,NG,NT)` by
     metis_tac[fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans] >>
   pure_asm_rewrite_tac [] >> simp[]

@@ -7,7 +7,7 @@ Ancestors
 
 Theorem ricf_fields_source_contexts[local]:
   !vs C stk PG G tn fn inst s.
-    frame_reachable vs C stk PG G tn fn inst s ==>
+    frame_reachable F vs C stk PG G tn fn inst s ==>
     EVERY (\f. f.cf_state.vs_call_ctx = s.vs_call_ctx) stk
 Proof
   ho_match_mp_tac frame_reachable_ind >> rpt conj_tac
@@ -43,7 +43,7 @@ Theorem ricf_execution_stack_addresses:
     (EL j targets).vs_call_ctx.cc_address = t.vs_call_ctx.cc_address
 Proof
   strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `EVERY (\f. f.cf_state.vs_call_ctx = s.vs_call_ctx) stk` by

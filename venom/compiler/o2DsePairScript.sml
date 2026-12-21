@@ -1,7 +1,7 @@
 Theory o2DsePair
 Ancestors
   loadElimBPWriteHistory[qualified,ignore_grammar]
-  o2DseArmB o2DseFirstSteps o2DseStepTaintMono o2FrameFmpFloor
+  o2DseArmB o2DseFirstSteps ptrTaintMonotonicity o2FrameFmpFloor
   o2DseKeptStepTaint o2DseFreeSet o2PtrRow o2PtrRunDriver
   o2HistoryTraceBridge loadElimDynRooted loadElimDynArith
   o1LowerDloadClosure frameExecutionHistory frameAllocationHistory ptrSafeRun ptrDiscipline
@@ -13,7 +13,7 @@ Ancestors
   o2StaleRunCarry
   o1LowerDloadShared dftGasRequestObservation venomExecSemantics
   deadStoreElimProofs deadStoreElimStoreSteps deadStoreElimCopySteps
-  deadStoreElimDefs deadStoreElimStructure passTransform
+  deadStoreElimDefs deadStoreElimRefDefs deadStoreElimStructure passTransform
   o1ContractCfgNorm frameRelocationCleanOperands
   o2DseSyntax o2PassContract o2UnitShapeDefs unitShapeDefs o1PassContract dretDesugarDefs
   simplifyCfgStruct[qualified]
@@ -94,7 +94,7 @@ QED
 
 Theorem dse_frame_history_dyn_arith_ok[local]:
     frame_history vs ctx stk PG G tn fn inst s hs h /\
-    ptr_discipline_of o2_ptr_ok lo ctx vs /\ fn_inst_wf fn ==>
+    ptr_discipline_of F o2_ptr_ok lo ctx vs /\ fn_inst_wf fn ==>
     !fuel s0.
       le_dyn_arith_ok fn (frame_visits [] (trace_function fuel ctx fn s0))
 Proof
@@ -262,7 +262,7 @@ QED
 Theorem dse_pair_kept_mcopy[local]:
     frame_history vs C stk PG G tn fn inst s hs h /\
     o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-    ptr_discipline_of o2_ptr_ok lo C vs /\ inst.inst_opcode = MCOPY /\
+    ptr_discipline_of F o2_ptr_ok lo C vs /\ inst.inst_opcode = MCOPY /\
     dse_reads_none Fr inst s /\ taint_agree (ctx_has_dalloca C) D Fr tn s t /\
     step_inst_base inst s = OK s' ==>
     ?t'. step_inst_base inst t = OK t' /\
@@ -290,14 +290,14 @@ Proof
      drule_all_then strip_assume_tac lowerDloadPtrRawReachableTheory.active_inst_block_lookup >>
      fs[in_revert_forward_def] >> strip_tac >>
      drule_all memSafeRunTheory.revert_forward_at_opcode >> simp[]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (drule frame_reachable_while_not_decode_stop >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def]) >>
   `taint_ok fn tn inst s` by
     (fs[ptr_discipline_of_run_ok, ptr_run_ok_def, ptr_state_ok_def] >> metis_tac[]) >>
-  `taintAgreeReadWindow$ptr_discipline_of o2_ptr_ok lo C vs` by
+  `taintAgreeReadWindow$ptr_discipline_of F o2_ptr_ok lo C vs` by
     (fs[ptr_discipline_of_run_ok, ptr_run_ok_def] >> metis_tac[]) >>
   `!a n i. MEM (a,n) (source_memory_read_ranges inst s) /\
        a <= i /\ i < a+n ==>
@@ -646,11 +646,11 @@ Proof
 QED
 
 Theorem dse_pair_kept_base[local]:
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\
     ~decode_stop G tn fn s /\
     o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-    src_inv_of o2_ptr_ok D C vs /\ dead_wf D /\
+    src_inv_of F o2_ptr_ok D C vs /\ dead_wf D /\
     inst.inst_opcode <> INVOKE /\
     taint_agree (ctx_has_dalloca C) D Fr tn s t /\
     dse_reads_none Fr inst s /\ step_inst_base inst s = r /\ terminates r ==>
@@ -670,7 +670,7 @@ Proof
   drule_then assume_tac frame_reachable_while_unrestricted >>
   drule_then strip_assume_tac frame_reachable_functions_member >>
   `active_inst fn inst s` by
-    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
   `wf_function fn /\ fn_inst_wf fn` by
     fs[o2PassContractTheory.o1_ctx_shape_at_def,
@@ -679,7 +679,7 @@ Proof
     fs[o1PassContractTheory.o1_run_state_ok_def,
        unitTransformDefsTheory.o1_initial_state_ok_def] >>
   fs[src_inv_of_def] >>
-  `taintAgreeReadWindow$ptr_discipline_of o2_ptr_ok lo C vs` by
+  `taintAgreeReadWindow$ptr_discipline_of F o2_ptr_ok lo C vs` by
     (fs[ptr_discipline_of_run_ok, ptr_run_ok_def] >> metis_tac[]) >>
   `taint_agree_ptr_policy o2_ptr_ok` by
     (rw[taintAgreeReadWindowTheory.taint_agree_ptr_policy_def] >>
@@ -748,7 +748,7 @@ QED
 Theorem dse_pair_kept_step_free[local]:
   frame_history vs C stk PG G tn fn inst s hs h /\
     o1_ctx_shape_at ShapeO2 C /\ mem_inv raw_mem_ok C vs /\
-    ptr_discipline_of o2_ptr_ok lo C vs /\
+    ptr_discipline_of F o2_ptr_ok lo C vs /\
     taint_agree (ctx_has_dalloca C) D Fr tn s t /\
     step_inst_base inst s = OK s' /\ step_inst_base inst t = OK t' /\
     taint_agree (ctx_has_dalloca C) D Fr (step_taint inst s s' tn) s' t' /\
@@ -988,7 +988,7 @@ QED
 val dse_arm_a_dynamic_clobber_statement =
   ``frame_history vs C stk PG G tn fn inst s hs h /\
     o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\ mem_inv raw_mem_ok C vs /\
-    ptr_discipline_of o2_ptr_ok lo C vs /\ wf_ssa fn /\ fn_inst_ids_distinct fn /\
+    ptr_discipline_of F o2_ptr_ok lo C vs /\ wf_ssa fn /\ fn_inst_ids_distinct fn /\
     j < LENGTH h /\ is_memory_def_opcode AddrSp_Memory (FST (EL j h)).inst_opcode /\
     loc.ml_alloca = SOME (Allocation aid) /\ dse_dynamic_root fn loc = SOME aid /\
     dse_latest_events fn h j events /\
@@ -1078,7 +1078,7 @@ QED
 val dse_candidate_dynamic_write_geometry_statement =
   ``frame_history vs C stk PG G tn fn inst s hs h /\
     o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\ mem_inv raw_mem_ok C vs /\
-    ptr_discipline_of o2_ptr_ok lo C vs /\ wf_ssa fn /\ fn_inst_ids_distinct fn /\
+    ptr_discipline_of F o2_ptr_ok lo C vs /\ wf_ssa fn /\ fn_inst_ids_distinct fn /\
     is_memory_def_opcode AddrSp_Memory inst.inst_opcode /\
     effects_in_space AddrSp_Memory inst /\ inst.inst_opcode <> DLOAD /\
     MEM (a,n) (source_memory_write_ranges inst s) /\ 0 < n /\
@@ -1157,13 +1157,13 @@ Proof
             drule_all_then strip_assume_tac frame_history_observation_reachable >>
             irule contextActiveInstPropsTheory.active_inst_mem_fn_insts >>
             qexists_tac `SND (EL k h)` >>
-            qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ (SND (EL k h))` mp_tac >>
+            qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ (SND (EL k h))` mp_tac >>
             simp[Once frame_reachable_cases] >> metis_tac[]) >>
         `i < LENGTH h` by decide_tac >>
         drule_all_then strip_assume_tac frame_history_observation_reachable >>
         irule contextActiveInstPropsTheory.active_inst_mem_fn_insts >>
         qexists_tac `pre` >>
-        qpat_x_assum `frame_reachable _ _ _ _ _ _ _ root pre` mp_tac >>
+        qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ root pre` mp_tac >>
         simp[Once frame_reachable_cases] >> metis_tac[]) >>
      `FST (EL k h) = root` by
        metis_tac[venomInstIdsPropsTheory.fn_inst_ids_distinct_inj, pairTheory.FST] >>
@@ -1177,7 +1177,7 @@ Proof
      fs[in_revert_forward_def] >> strip_tac >>
      drule_all memSafeRunTheory.revert_forward_at_opcode >> simp[]) >>
   `access_ok lo G fn inst s` by
-    (`frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    (`frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
        vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
        (qpat_x_assum `inst.inst_opcode = MSTORE \/ _` strip_assume_tac >>
         drule frame_reachable_while_not_decode_stop >>
@@ -1378,7 +1378,7 @@ QED
 Theorem dse_pair_ret_barrier[local]:
     frame_history vs C (f::stk) PG G tn fn inst s hs h /\
     o1_ctx_shape_at ShapeO2 C /\ mem_inv raw_mem_ok C vs /\
-    ptr_discipline_of o2_ptr_ok lo C vs /\
+    ptr_discipline_of F o2_ptr_ok lo C vs /\
     inst.inst_opcode = RET /\ inst.inst_id NOTIN dead_ids /\
     step_inst fuel C inst s = IntRet ret s_end /\
     bind_outputs f.cf_inst.inst_outputs ret.iret_values
@@ -1407,7 +1407,7 @@ QED
 Theorem dse_pair_ret_resume[local]:
     frame_history vs C (f::stk) PG G tn fn inst s hs h /\
     o1_ctx_shape_at ShapeO2 C /\ mem_inv raw_mem_ok C vs /\
-    ptr_discipline_of o2_ptr_ok lo C vs /\
+    ptr_discipline_of F o2_ptr_ok lo C vs /\
     inst.inst_opcode = RET /\ inst.inst_id NOTIN dead_ids /\
     step_inst fuel C inst s = IntRet ret s_end /\
     bind_outputs f.cf_inst.inst_outputs ret.iret_values
@@ -1436,7 +1436,7 @@ Proof
       (Q.INST_TYPE [`:'a` |-> `:dead`, `:'b` |-> `:venom_state`] dse_pair_ret_barrier)) >>
   gvs[] >>
   drule_then assume_tac frame_history_erasure >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C (f::stk) PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (drule frame_reachable_while_not_decode_stop >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def,
@@ -1471,7 +1471,7 @@ val dse_candidate_dynamic_insert_statement =
   ``frame_history vs C stk PG G tn fn inst s hs h /\
     frame_history vs C stk PG G tn1 fn next t hs (h ++ [(next,t)]) /\
     o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\ mem_inv raw_mem_ok C vs /\
-    ptr_discipline_of o2_ptr_ok lo C vs /\ wf_ssa fn /\ fn_inst_ids_distinct fn /\
+    ptr_discipline_of F o2_ptr_ok lo C vs /\ wf_ssa fn /\ fn_inst_ids_distinct fn /\
     t.vs_current_bb = s.vs_current_bb /\ t.vs_inst_idx = SUC s.vs_inst_idx /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     inst.inst_id IN dead_ids /\ is_memory_def_opcode AddrSp_Memory inst.inst_opcode /\
@@ -1552,11 +1552,11 @@ QED
 
 val dse_pair_kept_ok_statement =
   ``frame_history vs C stk PG G tn fn inst s hs h /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\
     ~decode_stop G tn fn s /\
     o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-    src_inv_of o2_ptr_ok D C vs /\ dead_wf D /\
+    src_inv_of F o2_ptr_ok D C vs /\ dead_wf D /\
     inst.inst_opcode <> INVOKE /\ inst.inst_id NOTIN dead_ids /\
     taint_agree (ctx_has_dalloca C) D Fr tn s t /\
     step_inst_base inst s = OK s' /\
@@ -1588,7 +1588,7 @@ Proof
   drule_all_then strip_assume_tac
     (SIMP_RULE (srw_ss()) [terminates_def]
       (Q.INST [`r` |-> `OK s'`] dse_pair_kept_base)) >>
-  qpat_assum `src_inv_of o2_ptr_ok D C vs` (strip_assume_tac o REWRITE_RULE [src_inv_of_def]) >>
+  qpat_assum `src_inv_of F o2_ptr_ok D C vs` (strip_assume_tac o REWRITE_RULE [src_inv_of_def]) >>
   `taint_ok fn tn inst s` by
     (fs[ptr_discipline_of_run_ok, ptr_run_ok_def, ptr_state_ok_def] >> metis_tac[]) >>
   `inst.inst_opcode <> DRET` by
@@ -1755,7 +1755,7 @@ val dse_pair_skipped_dynamic_statement =
   ``frame_history vs C stk PG G tn fn inst s hs h /\
     frame_history vs C stk PG G tn1 fn inst1 s1 hs (h ++ [(inst1,s1)]) /\
     o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\ mem_inv raw_mem_ok C vs /\
-    ptr_discipline_of o2_ptr_ok lo C vs /\ wf_ssa fn /\ fn_inst_ids_distinct fn /\
+    ptr_discipline_of F o2_ptr_ok lo C vs /\ wf_ssa fn /\ fn_inst_ids_distinct fn /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     is_memory_def_opcode AddrSp_Memory inst.inst_opcode /\
     effects_in_space AddrSp_Memory inst /\ inst.inst_opcode <> DLOAD /\
@@ -1811,7 +1811,7 @@ Proof
      fs[in_revert_forward_def] >> strip_tac >> gvs[] >>
      drule_all memSafeRunTheory.revert_forward_at_opcode >> simp[]) >>
   `access_ok lo G fn inst s` by
-    (`frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    (`frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
         vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
        (qpat_x_assum `inst.inst_opcode = MSTORE \/ _` strip_assume_tac >>
         drule frame_reachable_while_not_decode_stop >>
@@ -2259,7 +2259,7 @@ val dse_candidate_static_insert_statement =
   ``frame_history vs C stk PG G tn fn inst s hs h /\
     frame_history vs C stk PG G tn1 fn next t hs (h ++ [(next,t)]) /\
     o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-    ptr_discipline_of o2_ptr_ok lo C vs /\ wf_ssa fn /\ fn_inst_ids_distinct fn /\
+    ptr_discipline_of F o2_ptr_ok lo C vs /\ wf_ssa fn /\ fn_inst_ids_distinct fn /\
     t.vs_current_bb = s.vs_current_bb /\ t.vs_inst_idx = SUC s.vs_inst_idx /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     inst.inst_id IN dead_ids /\ is_memory_def_opcode AddrSp_Memory inst.inst_opcode /\
@@ -2310,7 +2310,7 @@ Proof
      fs[in_revert_forward_def] >> strip_tac >> gvs[] >>
      drule_all memSafeRunTheory.revert_forward_at_opcode >> simp[]) >>
   `access_ok lo G fn inst s` by
-    (`frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    (`frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
        vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
        (qpat_x_assum `inst.inst_opcode = MSTORE \/ _` strip_assume_tac >>
         drule frame_reachable_while_not_decode_stop >>
@@ -2395,7 +2395,7 @@ val dse_pair_skipped_static_statement =
   ``frame_history vs C stk PG G tn fn inst s hs h /\
     frame_history vs C stk PG G tn1 fn inst1 s1 hs (h ++ [(inst1,s1)]) /\
     o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-    ptr_discipline_of o2_ptr_ok lo C vs /\ wf_ssa fn /\ fn_inst_ids_distinct fn /\
+    ptr_discipline_of F o2_ptr_ok lo C vs /\ wf_ssa fn /\ fn_inst_ids_distinct fn /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     is_memory_def_opcode AddrSp_Memory inst.inst_opcode /\
     effects_in_space AddrSp_Memory inst /\ inst.inst_opcode <> DLOAD /\
@@ -2711,11 +2711,11 @@ val dse_pair_kept_ok_filtered_statement =
   ``frame_history vs C stk PG G tn fn inst s hs h /\
     frame_history vs C stk PG G1 (step_taint inst s s' tn)
       fn inst1 s1 hs (h ++ [(inst1,s1)]) /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\
     ~decode_stop G tn fn s /\
     o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-    src_inv_of o2_ptr_ok D C vs /\ dead_wf D /\ wf_ssa fn /\ fn_inst_ids_distinct fn /\
+    src_inv_of F o2_ptr_ok D C vs /\ dead_wf D /\ wf_ssa fn /\ fn_inst_ids_distinct fn /\
     inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> DLOAD /\ inst.inst_id NOTIN dead_ids /\
     taint_agree (ctx_has_dalloca C) D Fr tn s t /\ step_inst_base inst s = OK s' /\
     dse_reads_none Fr inst s /\ taint_below_free Fr tg tn /\
@@ -2738,7 +2738,7 @@ Theorem dse_pair_kept_ok_filtered[local]:
     ^dse_pair_kept_ok_filtered_statement
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  qpat_assum `src_inv_of o2_ptr_ok D C vs`
+  qpat_assum `src_inv_of F o2_ptr_ok D C vs`
     (strip_assume_tac o REWRITE_RULE [src_inv_of_def]) >>
   `?ptrs. EVERY (o2_ptr_ok ptrs) C.ctx_functions` by
     (fs[ptr_discipline_of_run_ok, EVERY_MEM] >> metis_tac[]) >>
@@ -3200,7 +3200,7 @@ val dse_pair_skipped_selected_statement =
   ``frame_history vs C stk PG G tn fn inst s hs h /\
     frame_history vs C stk PG G tn1 fn inst1 s1 hs (h ++ [(inst1,s1)]) /\
     o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\ mem_inv raw_mem_ok C vs /\
-    ptr_discipline_of o2_ptr_ok lo C vs /\ wf_ssa fn /\ fn_inst_ids_distinct fn /\
+    ptr_discipline_of F o2_ptr_ok lo C vs /\ wf_ssa fn /\ fn_inst_ids_distinct fn /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     is_memory_def_opcode AddrSp_Memory inst.inst_opcode /\
     effects_in_space AddrSp_Memory inst /\ inst.inst_opcode <> DLOAD /\
@@ -3410,7 +3410,7 @@ Proof
     (Q.INST [`i` |-> `k`, `j` |-> `alloc`, `t` |-> `pre_k`]
       frame_history_observation_reachable) >>
   `active_inst fn alloc pre_k` by
-    (qpat_x_assum `frame_reachable vs C _ _ _ _ fn alloc pre_k` mp_tac >>
+    (qpat_x_assum `frame_reachable F vs C _ _ _ _ fn alloc pre_k` mp_tac >>
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
   `MEM fn C.ctx_functions /\ MEM alloc (fn_insts fn)` by
     metis_tac[frame_reachable_functions_member,
@@ -3477,7 +3477,7 @@ Proof
   rename1 `frame_history vs C ps pp pg pt fn wi u ph (TAKE (SUC j) h)` >>
   qpat_assum `frame_history vs C ps pp pg pt fn wi u ph _`
     (assume_tac o MATCH_MP frame_history_erasure) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
        vs C ps pp pg pt fn wi u /\ ~decode_stop pg pt fn u` by
     (irule frame_reachable_while_not_decode_stop >>
      qpat_x_assum `MEM (a,n) (source_memory_write_ranges wi u)` mp_tac >>
@@ -3714,7 +3714,7 @@ val dse_dynamic_read_overlaps_dynamic_write_statement =
     vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\ wf_ssa fn /\
     (!fuel s0. fn_entry_state fn s0 ==>
        le_dyn_arith_ok fn (frame_visits [] (trace_function fuel C fn s0))) /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
     access_ok lo G fn inst s /\ ~in_revert_forward fn s /\
     read = bp_get_read_location (dfg_build_function fn) (bp_analyze (cfg_analyze fn) fn)
@@ -3943,8 +3943,8 @@ val dse_static_read_overlaps_static_write_statement =
 
 val dse_static_site_below_dynamic_floor_statement =
   ``frame_history vs C stk PG G tn fn inst s hs h /\
-    taintAgreeReadWindow$ptr_discipline_of o2_ptr_ok lo C vs /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    taintAgreeReadWindow$ptr_discipline_of F o2_ptr_ok lo C vs /\
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\
     k < LENGTH h /\ (FST (EL k h)).inst_opcode = DALLOCA /\
     FLOOKUP s.vs_allocas aid = SOME (b,z) ==>
@@ -3982,13 +3982,13 @@ Theorem dse_static_site_below_dynamic_floor[local]:
   ^dse_static_site_below_dynamic_floor_statement
 Proof
   strip_tac >>
-  `?ks kp kg kt. frame_reachable vs C ks kp kg kt fn (FST (EL k h)) (SND (EL k h))` by
+  `?ks kp kg kt. frame_reachable F vs C ks kp kg kt fn (FST (EL k h)) (SND (EL k h))` by
     (mp_tac (Q.INST [`i` |-> `k`, `j` |-> `FST (EL k h)`, `t` |-> `SND (EL k h)`]
                frame_history_observation_reachable) >> simp[]) >>
   pop_assum strip_assume_tac >>
   drule frame_reachable_functions_member >> strip_tac >>
   `active_inst fn (FST (EL k h)) (SND (EL k h))` by
-    (qpat_assum `frame_reachable _ _ ks _ _ _ _ _ _` mp_tac >>
+    (qpat_assum `frame_reachable F _ _ ks _ _ _ _ _ _` mp_tac >>
      PURE_ONCE_REWRITE_TAC [frame_reachable_cases] >> rpt strip_tac >> gvs[]) >>
   `ctx_has_dalloca C` by
     (simp[ctx_has_dalloca_def, EXISTS_MEM] >>
@@ -3997,7 +3997,7 @@ Proof
   qpat_assum `frame_history _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o MATCH_MP ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp o
       MATCH_MP frame_history_erasure) >>
-  qpat_x_assum `taintAgreeReadWindow$ptr_discipline_of _ _ _ _`
+  qpat_x_assum `taintAgreeReadWindow$ptr_discipline_of F _ _ _ _`
     (mp_tac o REWRITE_RULE [ptr_discipline_of_run_ok, ptr_run_ok_def]) >>
   strip_tac >>
   `allocas_below_fmp s` by metis_tac[] >>
@@ -4007,10 +4007,10 @@ QED
 val dse_static_dynamic_spans_separate_statement =
   ``frame_history vs C stk PG G tn fn inst s hs h /\
     o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\ mem_inv raw_mem_ok C vs /\
-    taintAgreeReadWindow$ptr_discipline_of o2_ptr_ok lo C vs /\
+    taintAgreeReadWindow$ptr_discipline_of F o2_ptr_ok lo C vs /\
     EVERY (o2_ptr_ok ptrs) C.ctx_functions /\ wf_ssa fn /\
     vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\ o2_stale_run_ok C vs /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\
     (!fuel s0. fn_entry_state fn s0 ==>
        le_dyn_arith_ok fn (frame_visits [] (trace_function fuel C fn s0))) /\
@@ -4077,9 +4077,9 @@ QED
 val dse_free_byte_read_alias_statement =
   ``frame_history vs C stk PG G tn fn inst s hs h /\
     o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\ mem_inv raw_mem_ok C vs /\
-    taintAgreeReadWindow$ptr_discipline_of o2_ptr_ok lo C vs /\
+    taintAgreeReadWindow$ptr_discipline_of F o2_ptr_ok lo C vs /\
     wf_ssa fn /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\ o2_stale_run_ok C vs /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
     (!fuel s0. fn_entry_state fn s0 ==>
        le_dyn_arith_ok fn (frame_visits [] (trace_function fuel C fn s0))) /\
@@ -4130,7 +4130,7 @@ Proof
      Cases_on `rd` >> Cases_on `wr` >> simp[]) >>
   pop_assum strip_assume_tac >>
   `?ptrs. EVERY (o2_ptr_ok ptrs) C.ctx_functions` by
-    (qpat_x_assum `taintAgreeReadWindow$ptr_discipline_of _ _ _ _` mp_tac >>
+    (qpat_x_assum `taintAgreeReadWindow$ptr_discipline_of F _ _ _ _` mp_tac >>
      simp[ptr_discipline_of_run_ok, EVERY_MEM] >> metis_tac[]) >>
   qpat_x_assum `Abbrev (read = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
   Cases_on `allocation_is_dynamic (dfg_build_function fn) (Allocation ra) =
@@ -4159,9 +4159,9 @@ Theorem dse_kept_reads_no_free[local]:
     frame_history vs0 ctx stk PG G tn fn inst s hs h /\
     o1_ctx_shape_at ShapeO2 ctx /\ vs0.vs_vars = FEMPTY /\ ~vs0.vs_halted /\
     o1_run_state_ok vs0 /\ wf_ssa fn /\
-    taintAgreeReadWindow$ptr_discipline_of o2_ptr_ok lo ctx vs0 /\ mem_inv raw_mem_ok ctx vs0 /\
+    taintAgreeReadWindow$ptr_discipline_of F o2_ptr_ok lo ctx vs0 /\ mem_inv raw_mem_ok ctx vs0 /\
     o2_stale_run_ok ctx vs0 /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 ctx stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
     (!fuel s0. fn_entry_state fn s0 ==>
        le_dyn_arith_ok fn (frame_visits [] (trace_function fuel ctx fn s0))) /\
@@ -4187,7 +4187,7 @@ QED
 
 val dse_single_pass_forward_revert_ptr_state_statement =
   ``frame_history vs C stk PG G tn fn inst s hs h /\
-    taintAgreeReadWindow$ptr_discipline_of o2_ptr_ok lo C vs /\
+    taintAgreeReadWindow$ptr_discipline_of F o2_ptr_ok lo C vs /\
     fn_inst_wf fn /\ EVERY (\i. i.inst_opcode <> DLOAD) (fn_insts fn) /\
     (!i. MEM i (fn_insts fn) /\ i.inst_id IN ids /\
       is_memory_def_opcode AddrSp_Memory i.inst_opcode ==>
@@ -4195,7 +4195,7 @@ val dse_single_pass_forward_revert_ptr_state_statement =
     inst.inst_opcode = REVERT /\ in_revert_forward fn s /\
     taint_agree dyn D Fr tn s t /\ taint_below_free Fr tg tn /\
     fn' = dse_single_pass ids AddrSp_Memory fn /\
-    o1_ctx_shape_at ShapeO2 C' /\ frame_reachable vt C' stk' PG' G' tg fn' inst t ==>
+    o1_ctx_shape_at ShapeO2 C' /\ frame_reachable F vt C' stk' PG' G' tg fn' inst t ==>
     ptr_state_ok lo G' tg fn' (dse_inst ids AddrSp_Memory inst) t``
 
 val _ =
@@ -4215,10 +4215,10 @@ Proof
   qpat_x_assum `fn' = dse_single_pass _ _ _` kall_tac >>
   `taint_ok fn tn inst s` by
     (drule_then assume_tac frame_history_erasure >>
-     mp_tac frame_reachable_while_not_decode_stop >>
+     mp_tac (Q.INST [`retaint` |-> `F`] frame_reachable_while_not_decode_stop) >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >> strip_tac >>
-     qpat_x_assum `taintAgreeReadWindow$ptr_discipline_of _ _ _ _` mp_tac >>
+     qpat_x_assum `taintAgreeReadWindow$ptr_discipline_of F _ _ _ _` mp_tac >>
      simp[ptr_discipline_of_run_ok, ptr_run_ok_def, ptr_state_ok_def] >>
      metis_tac[]) >>
   `EVERY wf_function C'.ctx_functions /\ EVERY (\f. EVERY inst_wf (fn_insts f)) C'.ctx_functions` by
@@ -4230,7 +4230,7 @@ Proof
        (qspec_then `fn'` mp_tac o REWRITE_RULE [EVERY_MEM]) >>
      simp[wf_function_def]) >>
   `active_inst fn' inst t` by
-    (qpat_assum `frame_reachable vt C' _ _ _ _ _ _ _` mp_tac >>
+    (qpat_assum `frame_reachable F vt C' _ _ _ _ _ _ _` mp_tac >>
      PURE_ONCE_REWRITE_TAC [frame_reachable_cases] >> rpt strip_tac >> gvs[]) >>
   `?bb k. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb /\
          revert_forward_pair bb k t.vs_inst_idx` by
@@ -4258,9 +4258,9 @@ Proof
 QED
 
 val dse_ordinary_revert_payload_statement =
-  ``frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  ``frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
-    o1_run_state_ok vs /\ taintAgreeReadWindow$ptr_discipline_of o2_ptr_ok lo C vs /\
+    o1_run_state_ok vs /\ taintAgreeReadWindow$ptr_discipline_of F o2_ptr_ok lo C vs /\
     inst.inst_opcode = REVERT /\ ~in_revert_forward fn s /\
     taint_agree (ctx_has_dalloca C) D Fr tn s t /\ dse_reads_none Fr inst s /\
     step_inst_base inst s = Abort Revert_abort se ==>
@@ -4279,7 +4279,7 @@ Proof
     (fs[ptr_discipline_of_run_ok, ptr_run_ok_def, ptr_state_ok_def] >> metis_tac[]) >>
   `vs.vs_allocas = FEMPTY` by
     fs[o1_run_state_ok_def, unitTransformDefsTheory.o1_initial_state_ok_def] >>
-  `taintAgreeReadWindow$ptr_discipline_of o2_ptr_ok lo C vs` by
+  `taintAgreeReadWindow$ptr_discipline_of F o2_ptr_ok lo C vs` by
     (fs[ptr_discipline_of_run_ok, ptr_run_ok_def] >> metis_tac[]) >>
   qpat_x_assum `step_inst_base inst s = Abort Revert_abort se` mp_tac >>
   simp[step_inst_base_opcode_eqs, AllCaseEqs()] >> strip_tac >> gvs[GSYM read_memory_def] >>
@@ -4309,8 +4309,8 @@ Proof
 QED
 
 val dse_forward_revert_payload_statement =
-  ``frame_reachable vs C stk PG G tn fn inst s /\
-    frame_reachable vt C' stk' PG' G' tg fn' inst t /\
+  ``frame_reachable F vs C stk PG G tn fn inst s /\
+    frame_reachable F vt C' stk' PG' G' tg fn' inst t /\
     EVERY (\f. ALL_DISTINCT (fn_labels f)) C.ctx_functions /\
     EVERY (\f. ALL_DISTINCT (fn_labels f)) C'.ctx_functions /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -4336,8 +4336,8 @@ Proof
     fs[EVERY_MEM] >>
   `active_inst fn inst s /\ active_inst fn' inst t` by
     (conj_tac >|
-       [qpat_assum `frame_reachable vs C _ _ _ _ _ _ _` mp_tac,
-        qpat_assum `frame_reachable vt C' _ _ _ _ _ _ _` mp_tac] >>
+       [qpat_assum `frame_reachable F vs C _ _ _ _ _ _ _` mp_tac,
+        qpat_assum `frame_reachable F vt C' _ _ _ _ _ _ _` mp_tac] >>
      PURE_ONCE_REWRITE_TAC [frame_reachable_cases] >> rpt strip_tac >> gvs[]) >>
   `get_instruction bb s.vs_inst_idx = SOME inst /\
    get_instruction bb' t.vs_inst_idx = SOME inst` by
@@ -4376,10 +4376,10 @@ QED
 
 val dse_kept_reads_ordinary_statement =
   ``frame_history vs C stk PG G tn fn inst s hs h /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
     o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-    src_inv_of o2_ptr_ok D C vs /\ dead_wf D /\ wf_ssa fn /\ o2_stale_run_ok C vs /\
+    src_inv_of F o2_ptr_ok D C vs /\ dead_wf D /\ wf_ssa fn /\ o2_stale_run_ok C vs /\
     dse_pending_hist (cfg_analyze fn) (bp_analyze (cfg_analyze fn) fn)
       dead_ids fn h s P /\
     dse_free_fresh fn dead_ids h s P Fr /\ inst.inst_id NOTIN dead_ids /\
@@ -4403,7 +4403,7 @@ Proof
       fs[source_memory_read_ranges_def]) >>
   `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
     fs[o1_run_state_ok_def, unitTransformDefsTheory.o1_initial_state_ok_def] >>
-  qpat_assum `src_inv_of o2_ptr_ok D C vs`
+  qpat_assum `src_inv_of F o2_ptr_ok D C vs`
     (strip_assume_tac o REWRITE_RULE [src_inv_of_def]) >>
   drule_all_then assume_tac dse_frame_history_dyn_arith_ok >>
   mp_tac (Q.INST [`vs0` |-> `vs`, `ctx` |-> `C`,
@@ -4415,10 +4415,10 @@ QED
 
 val dse_pair_kept_abort_statement =
   ``frame_history vs C stk PG G tn fn inst s hs h /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
     o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-    src_inv_of o2_ptr_ok D C vs /\ dead_wf D /\ wf_ssa fn /\ o2_stale_run_ok C vs /\
+    src_inv_of F o2_ptr_ok D C vs /\ dead_wf D /\ wf_ssa fn /\ o2_stale_run_ok C vs /\
     dse_pending_hist (cfg_analyze fn) (bp_analyze (cfg_analyze fn) fn)
       dead_ids fn h s P /\
     dse_free_fresh fn dead_ids h s P Fr /\ inst.inst_id NOTIN dead_ids /\
@@ -4443,7 +4443,7 @@ Proof
     fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM] >>
   `inst_wf inst` by
     (fs[active_inst_def, fn_inst_wf_def] >> metis_tac[MEM_EL]) >>
-  qpat_assum `src_inv_of o2_ptr_ok D C vs`
+  qpat_assum `src_inv_of F o2_ptr_ok D C vs`
     (strip_assume_tac o REWRITE_RULE [src_inv_of_def]) >>
   `taint_ok fn tn inst s` by
     (fs[ptr_discipline_of_run_ok, ptr_run_ok_def, ptr_state_ok_def] >> metis_tac[]) >>
@@ -4680,10 +4680,10 @@ val dse_pair_kept_next_statement =
   ``frame_history vs C stk PG G tn fn inst s hs h /\
     frame_history vs C' stk' PG G tg (dse_single_pass dead_ids AddrSp_Memory fn)
       inst t hs' h' /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
     o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-    src_inv_of o2_ptr_ok D C vs /\ dead_wf D /\ wf_ssa fn /\ o2_stale_run_ok C vs /\
+    src_inv_of F o2_ptr_ok D C vs /\ dead_wf D /\ wf_ssa fn /\ o2_stale_run_ok C vs /\
     fn_inst_ids_distinct fn /\ inst.inst_id NOTIN dead_ids /\
     ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
     inst.inst_opcode <> DLOAD /\
@@ -4914,10 +4914,10 @@ QED
 
 val dse_pair_kept_halt_statement =
   ``frame_history vs C stk PG G tn fn inst s hs h /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
     o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-    src_inv_of o2_ptr_ok D C vs /\ dead_wf D /\ wf_ssa fn /\ o2_stale_run_ok C vs /\
+    src_inv_of F o2_ptr_ok D C vs /\ dead_wf D /\ wf_ssa fn /\ o2_stale_run_ok C vs /\
     dse_pending_hist (cfg_analyze fn) (bp_analyze (cfg_analyze fn) fn)
       dead_ids fn h s P /\
     dse_free_fresh fn dead_ids h s P Fr /\ inst.inst_id NOTIN dead_ids /\
@@ -5042,11 +5042,11 @@ QED
 
 val dse_pair_boundary_state_statement =
   ``frame_history vs C stk PG G tn fn inst s hs h /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
     o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-    src_inv_of o2_ptr_ok D C vs /\ dead_wf D /\ wf_ssa fn /\ o2_stale_run_ok C vs /\
-    ptr_discipline_of o2_ptr_ok lo C vs /\
+    src_inv_of F o2_ptr_ok D C vs /\ dead_wf D /\ wf_ssa fn /\ o2_stale_run_ok C vs /\
+    ptr_discipline_of F o2_ptr_ok lo C vs /\
     EVERY (\i. i.inst_opcode <> DLOAD) (fn_insts fn) /\
     (!i. MEM i (fn_insts fn) /\ i.inst_id IN ids ==>
       is_memory_def_opcode AddrSp_Memory i.inst_opcode /\ effects_in_space AddrSp_Memory i) /\
@@ -5054,7 +5054,7 @@ val dse_pair_boundary_state_statement =
     dse_free_fresh fn ids h s P Fr /\
     taint_agree (ctx_has_dalloca C) D Fr tn s t /\ taint_below_free Fr tg tn /\
     fn' = dse_single_pass ids AddrSp_Memory fn /\ j = dse_inst ids AddrSp_Memory inst /\
-    o1_ctx_shape_at ShapeO2 C' /\ frame_reachable vs C' stk' PG G tg fn' j t /\
+    o1_ctx_shape_at ShapeO2 C' /\ frame_reachable F vs C' stk' PG G tg fn' j t /\
     ptr_state_ok lo G tn fn inst s ==>
     ptr_state_ok lo G tg fn' j t /\
     t.vs_fmp = s.vs_fmp /\ t.vs_initial_fmp = s.vs_initial_fmp /\
@@ -5112,7 +5112,7 @@ val dse_pair_skipped_next_statement =
     frame_history vs C' stk' PG G tg (dse_single_pass ids AddrSp_Memory fn)
       (dse_inst ids AddrSp_Memory inst) t hs' h' /\
     o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\ mem_inv raw_mem_ok C vs /\
-    ptr_discipline_of o2_ptr_ok lo C vs /\ wf_ssa fn /\ fn_inst_ids_distinct fn /\
+    ptr_discipline_of F o2_ptr_ok lo C vs /\ wf_ssa fn /\ fn_inst_ids_distinct fn /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\ inst_wf inst /\
     inst.inst_id IN ids /\ is_memory_def_opcode AddrSp_Memory inst.inst_opcode /\
     effects_in_space AddrSp_Memory inst /\ inst.inst_opcode <> DLOAD /\
@@ -5275,7 +5275,7 @@ val dse_pair_skipped_pullback_statement =
     o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\ mem_inv raw_mem_ok C vs /\
     (!f i l. MEM f C.ctx_functions /\ MEM i (fn_insts f) /\
       MEM (Label l) (inst_value_operands i) ==> IS_SOME (FLOOKUP vs.vs_labels l)) /\
-    ptr_discipline_of o2_ptr_ok lo C vs /\ wf_ssa fn /\ fn_inst_ids_distinct fn /\
+    ptr_discipline_of F o2_ptr_ok lo C vs /\ wf_ssa fn /\ fn_inst_ids_distinct fn /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\ inst_wf inst /\
     inst.inst_id IN ids /\ is_memory_def_opcode AddrSp_Memory inst.inst_opcode /\
     effects_in_space AddrSp_Memory inst /\ inst.inst_opcode <> DLOAD /\
@@ -5338,7 +5338,7 @@ val dse_pair_ret_next_statement =
     frame_history vs C' (g::stk') PG G tg (dse_single_pass ids AddrSp_Memory fn)
       inst t (caller_h'::hs') h' /\
     o1_ctx_shape_at ShapeO2 C /\ mem_inv raw_mem_ok C vs /\
-    ptr_discipline_of o2_ptr_ok lo C vs /\
+    ptr_discipline_of F o2_ptr_ok lo C vs /\
     inst.inst_opcode = RET /\ inst.inst_id NOTIN ids /\
     step_inst fuel C inst s = IntRet ret s_end /\
     bind_outputs f.cf_inst.inst_outputs ret.iret_values
@@ -5506,10 +5506,10 @@ val dse_pair_kept_pullback_statement =
   ``frame_history vs C stk PG G tn fn inst s hs h /\
     frame_history vs C' stk' PG G tg (dse_single_pass dead_ids AddrSp_Memory fn)
       inst t hs' h' /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
     o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-    src_inv_of o2_ptr_ok D C vs /\ dead_wf D /\ wf_ssa fn /\ o2_stale_run_ok C vs /\
+    src_inv_of F o2_ptr_ok D C vs /\ dead_wf D /\ wf_ssa fn /\ o2_stale_run_ok C vs /\
     fn_inst_ids_distinct fn /\ inst.inst_id NOTIN dead_ids /\
     ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
     inst.inst_opcode <> DLOAD /\
@@ -5677,7 +5677,7 @@ val dse_pair_ret_pullback_statement =
     frame_history vs C' (g::stk') PG G tg (dse_single_pass ids AddrSp_Memory fn)
       inst t (caller_h'::hs') h' /\
     o1_ctx_shape_at ShapeO2 C /\ mem_inv raw_mem_ok C vs /\
-    ptr_discipline_of o2_ptr_ok lo C vs /\
+    ptr_discipline_of F o2_ptr_ok lo C vs /\
     inst.inst_opcode = RET /\ inst.inst_id NOTIN ids /\
     step_inst_base inst t = IntRet ret t_end /\
     bind_outputs g.cf_inst.inst_outputs ret.iret_values
@@ -5721,7 +5721,7 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_assum `frame_history vs C (f::stk) PG G tn fn inst s _ h`
     (assume_tac o MATCH_MP frame_history_erasure) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
        vs C (f::stk) PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (drule frame_reachable_while_not_decode_stop >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def,
@@ -5968,8 +5968,8 @@ val dse_single_pass_ptr_context = INST [``sp:addr_space`` |-> ``AddrSp_Memory``]
 
 
 val dse_pair_request_taint_statement =
-  ``frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-    taint_within D C vs /\ dead_wf D /\ inst.inst_opcode <> INVOKE /\
+  ``frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+    taint_within F D C vs /\ dead_wf D /\ inst.inst_opcode <> INVOKE /\
     step_inst_base inst s = OK s' /\
     taint_agree dyn D Fr tn s t /\ taint_below_free Fr tg tn /\
     taint_agree dyn D Fr' tn' s' t' /\
@@ -6005,10 +6005,10 @@ Proof
 QED
 
 val dse_pair_guarded_raw_mem_statement =
-  ``frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  ``frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\
     o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-    src_inv_of o2_ptr_ok D C vs /\ ptr_discipline_of o2_ptr_ok lo C vs /\
+    src_inv_of F o2_ptr_ok D C vs /\ ptr_discipline_of F o2_ptr_ok lo C vs /\
     EVERY (\i. i.inst_opcode <> DLOAD) (fn_insts fn) /\
     (!i. MEM i (fn_insts fn) /\ i.inst_id IN ids ==>
       is_memory_def_opcode AddrSp_Memory i.inst_opcode /\ effects_in_space AddrSp_Memory i) /\
@@ -6105,7 +6105,7 @@ Proof
     (fs[decodeAbortDefsTheory.decode_read_at_def, MEM] >>
      gvs[source_memory_write_ranges_def]) >>
   `vs.vs_allocas = FEMPTY` by fs[o1_run_state_ok_def, unitTransformDefsTheory.o1_initial_state_ok_def] >>
-  `taintAgreeReadWindow$ptr_discipline_of o2_ptr_ok lo C vs` by
+  `taintAgreeReadWindow$ptr_discipline_of F o2_ptr_ok lo C vs` by
     (fs[ptr_discipline_of_run_ok, ptr_run_ok_def] >>
      metis_tac[]) >>
   `inst_mem_below_frontiers inst s` suffices_by simp[] >>
@@ -6118,9 +6118,9 @@ QED
 
 val dse_raw_mem_after_decode_statement =
   ``(!stk PG G tn fn inst s.
-        frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+        frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
           vs C stk PG G tn fn inst s ==> raw_mem_ok C fn inst s) /\
-    frame_reachable vs C stk PG G tn fn inst s ==> raw_mem_ok C fn inst s``
+    frame_reachable F vs C stk PG G tn fn inst s ==> raw_mem_ok C fn inst s``
 
 val _ =
   if type_of dse_raw_mem_after_decode_statement = bool
@@ -6144,8 +6144,8 @@ Proof
 QED
 
 val dse_pair_halt_taint_statement =
-  ``frame_reachable vs C stk PG G tn fn inst s /\
-    taint_within D C vs /\ dead_wf D /\
+  ``frame_reachable F vs C stk PG G tn fn inst s /\
+    taint_within F D C vs /\ dead_wf D /\
     taint_agree dyn D Fr tn s t /\ taint_below_free Fr tg tn /\
     taint_ok fn tn inst s /\ dse_reads_none Fr inst s /\
     step_inst_base inst s = Halt se /\ step_inst_base inst t = Halt te /\
@@ -6169,7 +6169,7 @@ Proof
     (simp[MEM] >> metis_tac[opcodeClassTheory.step_inst_base_halt_opcodes]) >>
   `active_inst fn inst s /\ inst.inst_opcode <> INVOKE` by
     (fs[MEM] >> metis_tac[o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active]) >>
-  `final_taint vs C se (step_taint inst s se tn) (ret_taint tn inst s)` by
+  `final_taint F vs C se (step_taint inst s se tn) (ret_taint tn inst s)` by
     metis_tac[taint_agree_final_taint] >>
   `(step_taint inst s se tn).t_stor SUBSET D.d_stor se.vs_call_ctx.cc_address
        (se.vs_accounts se.vs_call_ctx.cc_address).storage /\
@@ -6177,7 +6177,7 @@ Proof
        (se.vs_transient se.vs_call_ctx.cc_address) /\
     (step_taint inst s se tn).t_imm SUBSET D.d_imm se.vs_immutables /\
     ret_taint tn inst s SUBSET D.d_ret se.vs_returndata` by
-    (qpat_assum `taint_within D C vs` (mp_tac o CONJUNCT2 o REWRITE_RULE [taint_within_def]) >>
+    (qpat_assum `taint_within F D C vs` (mp_tac o CONJUNCT2 o REWRITE_RULE [taint_within_def]) >>
      metis_tac[]) >>
   `se.vs_call_ctx = te.vs_call_ctx` by
     (`s.vs_call_ctx = t.vs_call_ctx` by metis_tac[taint_agree_call_ctx] >>
@@ -6215,7 +6215,7 @@ val dse_single_pass_raw_mem_statement =
       MAP (\fn. dse_single_pass (ids fn) sp fn) C.ctx_functions /\
     mem_inv raw_mem_ok C vs /\
     (!stk PG G tn fn inst s.
-       frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+       frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
          vs C' stk PG G tn fn inst s ==> raw_mem_ok C' fn inst s) ==>
     mem_inv raw_mem_ok C' vs``
 
@@ -6248,10 +6248,10 @@ val dse_single_pass_dload_memory_statement =
     (!fn inst. MEM fn C'.ctx_functions /\ MEM inst (fn_insts fn) ==>
        inst.inst_opcode <> DLOAD /\ inst.inst_opcode <> DLOADBYTES) /\
     (!stk' PG' G' tn' fn' inst' t.
-       frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+       frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
          vs C' stk' PG' G' tn' fn' inst' t ==>
        ?stk PG G tn fn inst s.
-         frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+         frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
            vs C stk PG G tn fn inst s /\
          t.vs_alloca_next <= s.vs_alloca_next /\
          t.vs_initial_fmp = s.vs_initial_fmp) ==>
@@ -6271,12 +6271,12 @@ Proof
   `EVERY wf_function C.ctx_functions` by
     (fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM] >> metis_tac[]) >>
   `!stk PG G tn fn inst s.
-       frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+       frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
          vs C' stk PG G tn fn inst s ==> dload_headroom_ok C' fn inst s` by
     (rpt strip_tac >>
-     qpat_assum `!stk PG G tn fn inst s. frame_reachable_while _ vs C' _ _ _ _ _ _ _ ==> ?a. _`
+     qpat_assum `!stk PG G tn fn inst s. frame_reachable_while F _ vs C' _ _ _ _ _ _ _ ==> ?a. _`
        (drule_then strip_assume_tac) >>
-     rename1 `frame_reachable_while _ vs C _ _ _ _ source_fn source_inst source_state` >>
+     rename1 `frame_reachable_while F _ vs C _ _ _ _ source_fn source_inst source_state` >>
      `dload_headroom_ok C source_fn source_inst source_state` by
        metis_tac[frameRawEndpointsTheory.frame_reachable_mem_inv,
                  frame_reachable_while_unrestricted] >>
@@ -6294,7 +6294,7 @@ Proof
   drule_then strip_assume_tac concretizePtrCoverageStaticMemReachabilityTheory.ptr_raw_reachable_frame >>
   drule_then strip_assume_tac frame_reachable_decode_stop_fields
   >- metis_tac[] >>
-  rename1 `frame_reachable_while _ vs C' _ _ _ _ target_fn stop_inst stop_state` >>
+  rename1 `frame_reachable_while F _ vs C' _ _ _ _ target_fn stop_inst stop_state` >>
   `dload_headroom_ok C' target_fn stop_inst stop_state` by metis_tac[] >>
   fs[lowerDloadDefsTheory.dload_headroom_ok_def] >> strip_tac >>
   qpat_x_assum `EXISTS _ C'.ctx_functions ==> _` (drule_then assume_tac) >> decide_tac
@@ -6371,7 +6371,7 @@ QED
 
 val dse_taint_within_after_decode_statement =
   ``(!stk PG G tn fn inst s t.
-       frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+       frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
          vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
        inst.inst_opcode <> INVOKE /\ step_inst_base inst s = OK t /\
        LENGTH s.vs_requests < LENGTH t.vs_requests ==>
@@ -6380,7 +6380,7 @@ val dse_taint_within_after_decode_statement =
        tn.t_trans SUBSET D.d_trans s.vs_call_ctx.cc_address
          (s.vs_transient s.vs_call_ctx.cc_address)) /\
     (!stk PG G tn fn inst s t.
-       frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+       frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
          vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
        step_inst_base inst s = Halt t ==>
        (step_taint inst s t tn).t_stor SUBSET D.d_stor t.vs_call_ctx.cc_address
@@ -6389,7 +6389,7 @@ val dse_taint_within_after_decode_statement =
          (t.vs_transient t.vs_call_ctx.cc_address) /\
        (step_taint inst s t tn).t_imm SUBSET D.d_imm t.vs_immutables /\
        ret_taint tn inst s SUBSET D.d_ret t.vs_returndata) ==>
-    taint_within D C vs``
+    taint_within F D C vs``
 
 val _ =
   if type_of dse_taint_within_after_decode_statement = bool
@@ -6588,7 +6588,7 @@ val dse_joint_pair =
     ?stk tn fn inst s hs h hs' h' P Fr.
       fn' = dse_single_pass (ids fn) AddrSp_Memory fn /\
       j = dse_inst (ids fn) AddrSp_Memory inst /\
-      frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
         vs C stk PG G tn fn inst s /\
       frame_history vs C stk PG G tn fn inst s hs h /\
       frame_history vs C' stk' PG G tg fn' j t hs' h' /\
@@ -6617,7 +6617,7 @@ val dse_joint_guarded_reachability_statement =
   ``C' = C with ctx_functions :=
       MAP (\fn. dse_single_pass (ids fn) AddrSp_Memory fn) C.ctx_functions /\
     o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-    src_inv_of o2_ptr_ok D C vs /\ dead_wf D /\ EVERY wf_ssa C.ctx_functions /\
+    src_inv_of F o2_ptr_ok D C vs /\ dead_wf D /\ EVERY wf_ssa C.ctx_functions /\
     o2_stale_run_ok C vs /\
     (!fn i. MEM fn C.ctx_functions /\ MEM i (fn_insts fn) ==>
        i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES) /\
@@ -6627,7 +6627,7 @@ val dse_joint_guarded_reachability_statement =
     R = taint_agree (ctx_has_dalloca C) /\
     B = (^dse_joint_pair) vs C C' ids R D ==>
     !stk' PG G tg fn' j t.
-      frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
         vs C' stk' PG G tg fn' j t ==> B stk' PG G tg fn' j t``
 
 val _ =
@@ -6644,7 +6644,7 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `R = _` SUBST_ALL_TAC >>
   `!Q vs0 ctx stk' PG G tg fn' j t.
-      frame_reachable_while Q vs0 ctx stk' PG G tg fn' j t ==>
+      frame_reachable_while F Q vs0 ctx stk' PG G tg fn' j t ==>
       Q = (\G tn fn inst s. ~decode_stop G tn fn s) /\ vs0 = vs /\ ctx = C' ==>
       B stk' PG G tg fn' j t`
   suffices_by
@@ -6684,7 +6684,7 @@ Proof
       mp_tac dse_pair_context_entry >>
       impl_tac >- (rpt conj_tac >> FIRST [FIRST_ASSUM ACCEPT_TAC, simp[Abbr `s0`]]) >>
       strip_tac >>
-      `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
         vs C [] [] FEMPTY entry_taint fn inst s` by
         (irule frame_reachable_while_entry >> fs[Abbr `s0`]) >>
       dse_joint_unfold_tac >>
@@ -6752,7 +6752,7 @@ Proof
        (INST [mk_var ("ids", Parse.Type `:num set`) |->
               ``ids (fn:ir_function) : num set``] dse_pair_decode_stop)) >>
      impl_tac >- simp[] >> fs[]) >>
-  qpat_assum `src_inv_of o2_ptr_ok D C vs`
+  qpat_assum `src_inv_of F o2_ptr_ok D C vs`
     (strip_assume_tac o REWRITE_RULE [src_inv_of_def]) >>
   `taint_ok fn tn inst s` by
     (fs[ptr_discipline_of_run_ok, ptr_run_ok_def, ptr_state_ok_def] >> metis_tac[])
@@ -6788,7 +6788,7 @@ Proof
        `h'::hs'`, `[(dse_inst (ids callee) AddrSp_Memory i,ct)]`, `[]`, `{}`] >>
      gvs[dse_pending_hist_def, dse_free_fresh_def, op_taint_def] >>
      rpt conj_tac
-     >- (irule frame_reachable_while_call >> simp[] >> metis_tac[])
+     >- (irule (SRULE [callee_entry_taint_false] (Q.SPEC `F` frame_reachable_while_call)) >> simp[] >> metis_tac[])
      >- (irule frame_history_call >> simp[] >> metis_tac[])
      >- (irule frame_history_call >> simp[] >> metis_tac[]) >>
      qexistsl_tac [`tn`, `tg`] >> simp[])
@@ -6828,9 +6828,9 @@ Proof
          `step_prov PG G j t = G` by
            simp[dse_inst_def, passSharedDefsTheory.mk_nop_inst_def, step_prov_def, out_prov_def,
                 set_prov_def, DRESTRICT_UNIV, Abbr `dead_ids`] >>
-         `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+         `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
            vs C stk PG G (step_taint inst s s' tn) fn inst1 s1` by
-           (mp_tac (Q.SPECL [`\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `stk`, `PG`,
+           (mp_tac (Q.SPECL [`F`, `\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `stk`, `PG`,
               `G`, `tn`, `fn`, `inst`, `inst1`, `s`, `s'`, `0`] frame_reachable_while_next) >>
             gvs[step_inst_non_invoke]) >>
          dse_joint_unfold_tac >>
@@ -6857,10 +6857,11 @@ Proof
                  `target` |-> `inst`, `Fr'` |-> `Fr`, `tn'` |-> `step_taint inst s s' tn`]
           (INST [mk_var ("ids", Parse.Type `:num set`) |->
                  ``dead_ids : num set``] dse_pair_step_prov)) >> simp[dse_inst_def]) >>
-     `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+     `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
          vs C stk PG (step_prov PG G inst s') (step_taint inst s s' tn) fn inst1 s1` by
        (qpat_assum `s1 = _` SUBST_ALL_TAC >>
-        irule frame_reachable_while_next >> simp[] >> qexists_tac `0` >> fs[step_inst_non_invoke]) >>
+        irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_while_next)) >>
+        simp[] >> qexists_tac `0` >> fs[step_inst_non_invoke]) >>
      dse_joint_unfold_tac >>
      qexistsl_tac [`stk`, `step_taint inst s s' tn`, `fn`, `inst1`, `s1`, `hs`, `h ++ [(inst1,s1)]`,
                    `hs'`, `h' ++ [(j1,t1)]`, `P'`, `Fr'`] >> gvs[Abbr `t1`, Abbr `dead_ids`])
@@ -6895,9 +6896,9 @@ Proof
                         `fn'` |-> `dse_single_pass dead_ids AddrSp_Memory fn`]
              (INST [mk_var ("ids", Parse.Type `:num set`) |-> ``dead_ids:num set``]
                dse_pair_enters_block)) >> simp[] >> strip_tac >> simp[]) >>
-     `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+     `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
         vs C stk PG (entry_prov fn s' G) (entry_taint_vars fn s' tn) fn inst1 s1` by
-       (mp_tac (Q.SPECL [`\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `stk`, `PG`,
+       (mp_tac (Q.SPECL [`F`, `\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `stk`, `PG`,
           `G`, `tn`, `fn`, `inst`, `inst1`, `s`, `s'`, `s1`, `0`] frame_reachable_while_block) >>
         simp[step_inst_non_invoke]) >>
      dse_joint_unfold_tac >>
@@ -6915,7 +6916,7 @@ Proof
      gvs[MEM, dse_inst_def, passSharedDefsTheory.mk_nop_inst_def]) >>
   qpat_x_assum `j = inst` SUBST_ALL_TAC >>
   `inst.inst_opcode <> RETFMP /\ inst.inst_opcode <> DRET` by
-    (qpat_assum `ptr_discipline_of o2_ptr_ok lo C vs`
+    (qpat_assum `ptr_discipline_of F o2_ptr_ok lo C vs`
        (strip_assume_tac o REWRITE_RULE [ptr_discipline_of_run_ok]) >>
      qpat_x_assum `EVERY (\fn. o2_ptr_ok _ fn /\ _) C.ctx_functions`
        (mp_tac o Q.SPEC `fn` o REWRITE_RULE [EVERY_MEM]) >> simp[] >>
@@ -6948,9 +6949,9 @@ Proof
   rename1 `step_inst_base inst s = IntRet ret source_end` >>
   rename1 `bind_outputs f.cf_inst.inst_outputs _ _ = SOME resumed` >>
   rename1 `active_inst f.cf_fn inst1 s1` >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C rest f.cf_params G1 tn1 f.cf_fn inst1 s1` by
-    (mp_tac (Q.SPECL [`\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `f`, `rest`,
+    (mp_tac (Q.SPECL [`F`, `\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `f`, `rest`,
        `PG`, `G`, `tn`, `fn`, `inst`, `s`, `ret`, `source_end`, `resumed`, `inst1`, `0`]
        frame_reachable_while_ret) >> gvs[step_inst_non_invoke]) >>
   dse_joint_unfold_tac >>
@@ -6961,7 +6962,7 @@ QED
 
 val dse_single_pass_taint_statement =
   ``o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-    src_inv_of o2_ptr_ok D C vs /\ dead_wf D /\ EVERY wf_ssa C.ctx_functions /\
+    src_inv_of F o2_ptr_ok D C vs /\ dead_wf D /\ EVERY wf_ssa C.ctx_functions /\
     o2_stale_run_ok C vs /\
     (!fn i. MEM fn C.ctx_functions /\ MEM i (fn_insts fn) ==>
        i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES) /\
@@ -6969,9 +6970,9 @@ val dse_single_pass_taint_statement =
     R = taint_agree (ctx_has_dalloca C) /\
     B = (^dse_joint_pair) vs C C' ids R D /\
     (!stk' PG G tg fn' j t.
-       frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+       frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
          vs C' stk' PG G tg fn' j t ==> B stk' PG G tg fn' j t) ==>
-    taint_within D C' vs``
+    taint_within F D C' vs``
 
 val _ =
   if type_of dse_single_pass_taint_statement = bool
@@ -6985,7 +6986,7 @@ Proof
   RULE_ASSUM_TAC (CONV_RULE (DEPTH_CONV BETA_CONV)) >>
   irule (Q.INST [`C` |-> `C'`] dse_taint_within_after_decode) >>
   conj_tac >> rpt gen_tac >> strip_tac >>
-  rename1 `frame_reachable_while _ vs C' stk' PG G tg fn' j target` >|
+  rename1 `frame_reachable_while F _ vs C' stk' PG G tg fn' j target` >|
   [rename1 `step_inst_base j target = OK te` >>
       rename1 `step_inst_base j t = OK te` >>
       `step_inst 0 C' j t = OK te` by simp[step_inst_non_invoke] >>
@@ -7048,7 +7049,7 @@ Proof
        (INST [mk_var ("ids", Parse.Type `:num set`) |->
               ``ids (fn:ir_function) : num set``] dse_pair_decode_stop)) >>
      impl_tac >- (simp[EVERY_MEM] >> metis_tac[]) >> fs[]) >>
-  qpat_assum `src_inv_of o2_ptr_ok D C vs`
+  qpat_assum `src_inv_of F o2_ptr_ok D C vs`
     (strip_assume_tac o REWRITE_RULE [src_inv_of_def]) >>
   `taint_ok fn tn inst s` by
     (fs[ptr_discipline_of_run_ok, ptr_run_ok_def, ptr_state_ok_def] >> metis_tac[]) >>
@@ -7079,7 +7080,7 @@ QED
 val dse_active_pair =
   ``\vs C C' ids R D stk stk' PG G tn tg fn inst s t.
     ?hs h hs' h' P Fr.
-      frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
         vs C stk PG G tn fn inst s /\
       frame_history vs C stk PG G tn fn inst s hs h /\
       frame_history vs C' stk' PG G tg (dse_single_pass (ids fn) AddrSp_Memory fn)
@@ -7099,7 +7100,7 @@ val dse_block_pair =
 
 val dse_forward_base_ok_statement =
   ``o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-    src_inv_of o2_ptr_ok D C vs /\ dead_wf D /\ EVERY wf_ssa C.ctx_functions /\
+    src_inv_of F o2_ptr_ok D C vs /\ dead_wf D /\ EVERY wf_ssa C.ctx_functions /\
     o2_stale_run_ok C vs /\
     (!fn i. MEM fn C.ctx_functions /\ MEM i (fn_insts fn) ==>
        i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES) /\
@@ -7175,7 +7176,7 @@ val dse_round_source_tac =
         inst AddrSp_Memory) AddrSp_Memory fn bb s.vs_inst_idx` by
     (qpat_assum `!fn bb idx inst. _ ==> _`
        (mp_tac o Q.SPECL [`fn`, `bb`, `s.vs_inst_idx`, `inst`]) >> simp[]) >>
-  qpat_assum `src_inv_of o2_ptr_ok D C vs`
+  qpat_assum `src_inv_of F o2_ptr_ok D C vs`
     (strip_assume_tac o REWRITE_RULE [src_inv_of_def])
 
 Theorem dse_forward_base_ok[local]:
@@ -7207,9 +7208,9 @@ Proof
            (drule_all_then strip_assume_tac is_memory_def_opcode_memory_effects_in_space >>
             fs[inst_wf_def]) >>
          simp[step_prov_def, set_prov_def, DRESTRICT_UNIV]) >>
-      `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
           vs C stk PG G (step_taint inst s se tn) fn inst1 s1` by
-        (mp_tac (Q.SPECL [`\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `stk`, `PG`,
+        (mp_tac (Q.SPECL [`F`, `\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `stk`, `PG`,
            `G`, `tn`, `fn`, `inst`, `inst1`, `s`, `se`, `0`] frame_reachable_while_next) >>
          simp[step_inst_non_invoke, Abbr `s1`]) >>
       qexistsl_tac [`G`, `step_taint inst s se tn`, `tg`] >> dse_active_pair_close_tac >>
@@ -7237,9 +7238,9 @@ Proof
         (INST [mk_var ("ids", Parse.Type `:num set`) |-> ``ids (fn:ir_function):num set``]
           dse_pair_block_next)) >>
       impl_tac >- gvs[dse_inst_def] >> strip_tac >>
-      `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
           vs C stk PG (entry_prov fn se G) (entry_taint_vars fn se tn) fn inst1 s1` by
-        (mp_tac (Q.SPECL [`\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `stk`, `PG`,
+        (mp_tac (Q.SPECL [`F`, `\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `stk`, `PG`,
            `G`, `tn`, `fn`, `inst`, `inst1`, `s`, `se`, `s1`, `0`] frame_reachable_while_block) >>
          simp[step_inst_non_invoke]) >>
       qexistsl_tac [`t1`, `entry_prov fn se G`, `entry_taint_vars fn se tn`,
@@ -7264,9 +7265,9 @@ Proof
     (step_taint inst s se tn).t_mem` >>
   mp_tac (Q.INST [`dead_ids` |-> `ids fn`, `s'` |-> `se`] dse_pair_kept_next) >>
   impl_tac >- gvs[dse_inst_def, Abbr `s1`, Abbr `P'`, Abbr `Fr'`] >> strip_tac >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG (step_prov PG G inst se) (step_taint inst s se tn) fn inst1 s1` by
-    (mp_tac (Q.SPECL [`\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `stk`, `PG`,
+    (mp_tac (Q.SPECL [`F`, `\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `stk`, `PG`,
        `G`, `tn`, `fn`, `inst`, `inst1`, `s`, `se`, `0`] frame_reachable_while_next) >>
      simp[step_inst_non_invoke, Abbr `s1`]) >>
   qexistsl_tac [`step_prov PG G inst se`, `step_taint inst s se tn`, `step_taint inst t te tg`] >>
@@ -7325,7 +7326,7 @@ val dse_step_result =
 val dse_same_fuel_run_statement =
   ``C' = C with ctx_functions := MAP (\fn. dse_single_pass (ids fn) AddrSp_Memory fn) C.ctx_functions /\
     o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-    src_inv_of o2_ptr_ok D C vs /\ dead_wf D /\ EVERY wf_ssa C.ctx_functions /\
+    src_inv_of F o2_ptr_ok D C vs /\ dead_wf D /\ EVERY wf_ssa C.ctx_functions /\
     o2_stale_run_ok C vs /\
     (!fn i. MEM fn C.ctx_functions /\ MEM i (fn_insts fn) ==>
        i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES) /\
@@ -7355,7 +7356,7 @@ val dse_same_fuel_run_statement =
 val dse_context_sim_statement =
   ``C' = C with ctx_functions := MAP (\fn. dse_single_pass (ids fn) AddrSp_Memory fn) C.ctx_functions /\
     o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-    src_inv_of o2_ptr_ok D C vs /\ dead_wf D /\ EVERY wf_ssa C.ctx_functions /\
+    src_inv_of F o2_ptr_ok D C vs /\ dead_wf D /\ EVERY wf_ssa C.ctx_functions /\
     o2_stale_run_ok C vs /\
     (!fn i. MEM fn C.ctx_functions /\ MEM i (fn_insts fn) ==>
        i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES) /\
@@ -7908,7 +7909,7 @@ Resume dse_same_fuel_run[step]:
       simp[] >> strip_tac >> simp[dead_result_rel_def]) >>
   rename1 `step_inst_base inst s = IntRet ret se` >>
   `inst.inst_opcode <> RETFMP /\ inst.inst_opcode <> DRET` by
-    (qpat_assum `ptr_discipline_of o2_ptr_ok lo C vs`
+    (qpat_assum `ptr_discipline_of F o2_ptr_ok lo C vs`
        (strip_assume_tac o REWRITE_RULE [ptr_discipline_of_run_ok]) >>
      qpat_x_assum `EVERY (\fn. o2_ptr_ok _ fn /\ _) C.ctx_functions`
        (mp_tac o Q.SPEC `fn` o REWRITE_RULE [EVERY_MEM]) >> simp[] >>
@@ -8039,7 +8040,7 @@ Resume dse_same_fuel_run[invoke]:
        `[(dse_inst (ids callee) AddrSp_Memory ci,ct)]`, `[]`, `{}`] >>
      asm_rewrite_tac[] >> simp[Abbr `f`, Abbr `g`, Abbr `CP`] >>
      rpt conj_tac
-     >- (irule frame_reachable_while_call >> simp[] >> metis_tac[])
+     >- (irule (SRULE [callee_entry_taint_false] (Q.SPEC `F` frame_reachable_while_call)) >> simp[] >> metis_tac[])
      >- (irule frame_history_call >> simp[] >> metis_tac[])
      >- (irule frame_history_call >> gvs[] >> qexists_tac `ct` >> simp[]) >>
      qexistsl_tac [`tn`, `tg`] >> fs[]) >>
@@ -8128,9 +8129,9 @@ Resume dse_same_fuel_run[invoke]:
   rename1 `bind_outputs g.cf_inst.inst_outputs _ _ = SOME ut` >>
   rename1 `frame_history vs C stk f.cf_params G1 tn2 f.cf_fn i0 u1 _ _` >>
   rename1 `frame_history vs C' stk' f.cf_params G1 tg2 _ _ ut1 _ _` >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk f.cf_params G1 tn2 f.cf_fn i0 u1` by
-    (mp_tac (Q.SPECL [`\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `f`, `stk`,
+    (mp_tac (Q.SPECL [`F`, `\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `f`, `stk`,
       `CP`, `Gr`, `tr`, `callee`, `ri`, `sr`, `ret`, `se`, `u`, `i0`, `0`]
        frame_reachable_while_ret) >>
      simp[Abbr `f`, Abbr `u1`] >> gvs[]) >>
@@ -8221,7 +8222,7 @@ Proof
      mp_tac (Q.INST [`fn'` |-> `fn'`] dse_pair_context_entry) >>
      impl_tac >- (rpt conj_tac >> FIRST [FIRST_ASSUM ACCEPT_TAC, simp[Abbr `s0`, Abbr `fn'`]]) >>
      strip_tac >>
-     `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+     `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
         vs C [] [] FEMPTY entry_taint fn inst s` by
        (irule frame_reachable_while_entry >> fs[Abbr `s0`]) >>
      qexistsl_tac [`s`, `FEMPTY`, `entry_taint`, `entry_taint`] >>
@@ -8255,7 +8256,7 @@ val dse_round_boundary =
     PG' = PG /\ G' = G /\
     fn' = dse_single_pass (ids fn) AddrSp_Memory fn /\
     j = dse_inst (ids fn) AddrSp_Memory inst /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C' stk' PG G tg fn' j t /\
     ?hs h P Fr.
       frame_history vs C stk PG G tn fn inst s hs h /\
@@ -8268,7 +8269,7 @@ val dse_one_round_statement =
   ``C' = C with ctx_functions :=
       MAP (\fn. dse_single_pass (ids fn) AddrSp_Memory fn) C.ctx_functions /\
     o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-    src_inv_of o2_ptr_ok D C vs /\ dead_wf D /\ EVERY wf_ssa C.ctx_functions /\
+    src_inv_of F o2_ptr_ok D C vs /\ dead_wf D /\ EVERY wf_ssa C.ctx_functions /\
     o2_stale_run_ok C vs /\
     (!fn i. MEM fn C.ctx_functions /\ MEM i (fn_insts fn) ==>
        i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES) /\
@@ -8277,9 +8278,9 @@ val dse_one_round_statement =
     (^dse_round_selection) C ids /\
     R = taint_agree (ctx_has_dalloca C) /\
     B = (^dse_round_boundary) vs C C' ids R D ==>
-    pulls_back vs vs C C' B /\
-    (!lo. ptr_discipline_of o2_ptr_ok lo C vs ==> boundary_run_ok lo vs C B) /\
-    ctx_sim_fuel I D C C' vs vs /\ src_inv_of o2_ptr_ok D C' vs /\
+    pulls_back F vs vs C C' B /\
+    (!lo. ptr_discipline_of F o2_ptr_ok lo C vs ==> boundary_run_ok F lo vs C B) /\
+    ctx_sim_fuel I D C C' vs vs /\ src_inv_of F o2_ptr_ok D C' vs /\
     o1_ctx_shape_at ShapeO2 C' /\ EVERY wf_ssa C'.ctx_functions /\
     (!fn i. MEM fn C'.ctx_functions /\ MEM i (fn_insts fn) ==>
        i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)``
@@ -8321,7 +8322,7 @@ Proof
      metis_tac[]) >>
   qabbrev_tac `A = (^dse_joint_pair) vs C C' ids (taint_agree (ctx_has_dalloca C)) D` >>
   `!stk' PG G tg fn' j t.
-       frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+       frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
          vs C' stk' PG G tg fn' j t ==> A stk' PG G tg fn' j t` by
     (mp_tac (BETA_RULE (Q.INST [`B` |-> `A`, `R` |-> `taint_agree (ctx_has_dalloca C)`]
        dse_joint_guarded_reachability)) >>
@@ -8340,10 +8341,10 @@ Proof
     (mp_tac (BETA_RULE (Q.INST [`R` |-> `taint_agree (ctx_has_dalloca C)`] dse_context_sim)) >>
      impl_tac >- (rpt conj_tac >> FIRST [FIRST_ASSUM ACCEPT_TAC, REFL_TAC]) >>
      simp[]) >>
-  `pulls_back vs vs C C' B` by
+  `pulls_back F vs vs C C' B` by
     (simp_tac bool_ss [pulls_back_def, pullback_or_stopped_def] >>
      rpt gen_tac >> strip_tac >>
-     rename1 `frame_reachable_while _ vs C' stk' PG G tg fn' j t` >>
+     rename1 `frame_reachable_while F _ vs C' stk' PG G tg fn' j t` >>
      dse_round_joint_tac >>
      rename1 `frame_history vs C stk PG G tn fn inst s hs h` >>
      Cases_on `decode_stop G tn fn s`
@@ -8362,7 +8363,7 @@ Proof
      DISJ1_TAC >> simp_tac bool_ss [pullback_at_def] >>
      qexistsl_tac [`stk`, `PG`, `G`, `tn`, `fn`, `inst`, `s`] >>
      gvs[] >> qexistsl_tac [`hs`, `h`, `P`, `Fr`] >> simp[]) >>
-  `!lo. ptr_discipline_of o2_ptr_ok lo C vs ==> boundary_run_ok lo vs C B` by
+  `!lo. ptr_discipline_of F o2_ptr_ok lo C vs ==> boundary_run_ok F lo vs C B` by
     (gen_tac >> strip_tac >> simp_tac (srw_ss()) [boundary_run_ok_def] >>
      rpt gen_tac >> strip_tac >>
      qpat_x_assum `B _ _ _ _ _ _ _ _ _ _ _ _ _ _`
@@ -8370,21 +8371,21 @@ Proof
          strip_assume_tac (CONV_RULE (DEPTH_CONV BETA_CONV)
            (PURE_REWRITE_RULE [eq] th)))) >>
      rename1 `frame_history vs C stk PG G tn fn inst s hs h` >>
-     rename1 `frame_reachable_while _ vs C' stk' PG G tg fn' j t` >>
+     rename1 `frame_reachable_while F _ vs C' stk' PG G tg fn' j t` >>
      `MEM fn C.ctx_functions` by
        metis_tac[frame_history_erasure, frame_reachable_functions_member] >>
      qpat_assum `!fn. MEM fn C.ctx_functions ==> _` (drule_then strip_assume_tac) >>
-     `frame_reachable vs C' stk' PG G tg fn' j t` by
-       (qpat_assum `frame_reachable_while _ vs C' stk' PG G tg fn' j t`
+     `frame_reachable F vs C' stk' PG G tg fn' j t` by
+       (qpat_assum `frame_reachable_while F _ vs C' stk' PG G tg fn' j t`
           (ACCEPT_TAC o MATCH_MP (SPEC_ALL frame_reachable_while_unrestricted))) >>
      qabbrev_tac `dead_ids = ids fn` >>
      mp_tac (Q.INST [`ids` |-> `dead_ids`] dse_pair_boundary_state) >>
      impl_tac >- fs[Abbr `dead_ids`] >>
      simp[Abbr `dead_ids`, alloc_bound_ok_def, allocas_from_def, allocas_below_fmp_def] >>
      rpt strip_tac >> res_tac) >>
-  qpat_assum `src_inv_of o2_ptr_ok D C vs`
+  qpat_assum `src_inv_of F o2_ptr_ok D C vs`
     (strip_assume_tac o REWRITE_RULE [src_inv_of_def]) >>
-  qpat_assum `ptr_discipline_of o2_ptr_ok lo C vs`
+  qpat_assum `ptr_discipline_of F o2_ptr_ok lo C vs`
     (strip_assume_tac o REWRITE_RULE [ptr_discipline_of_run_ok]) >>
   `EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn)) C'.ctx_functions /\
      (ctx_has_dalloca C' <=> ctx_has_dalloca C)` by
@@ -8396,14 +8397,14 @@ Proof
   `reserved_intervals_wf C'.ctx_global_reserved /\ fixed_region_reserved lo C' /\
     EVERY (\fn. fn.fn_eom = NONE) C'.ctx_functions /\ fmp_free_ctx C'` by
     (mp_tac (Q.INST [`ptrs` |-> `P`] dse_single_pass_static_row) >> simp[]) >>
-  `ptr_run_ok lo C' vs` by
+  `ptr_run_ok F lo C' vs` by
     (irule driver_ptr_run_carry >> conj_tac
      >- fs[ptr_run_ok_def] >>
      qexistsl_tac [`B`, `C`, `vs`] >>
      rpt conj_tac >> FIRST [FIRST_ASSUM ACCEPT_TAC,
-       qpat_assum `!lo. ptr_discipline_of o2_ptr_ok lo C vs ==> _`
+       qpat_assum `!lo. ptr_discipline_of F o2_ptr_ok lo C vs ==> _`
          (drule_then ACCEPT_TAC), fs[]]) >>
-  `taint_within D C' vs` by
+  `taint_within F D C' vs` by
     (mp_tac (BETA_RULE (Q.INST [`B` |-> `A`, `R` |-> `taint_agree (ctx_has_dalloca C)`]
        dse_single_pass_taint)) >>
      impl_tac >-
@@ -8413,7 +8414,7 @@ Proof
     (mp_tac dse_single_pass_raw_mem >> impl_tac >-
        (rpt conj_tac >> TRY (FIRST_ASSUM ACCEPT_TAC) >>
         rpt gen_tac >> strip_tac >>
-        rename1 `frame_reachable_while _ vs C' stk' PG G tg fn' j t` >>
+        rename1 `frame_reachable_while F _ vs C' stk' PG G tg fn' j t` >>
         dse_round_joint_tac >>
         rename1 `frame_history vs C stk PG G tn fn inst s hs h` >>
         `MEM fn C.ctx_functions` by
@@ -8428,7 +8429,7 @@ Proof
        (rpt conj_tac >> TRY (FIRST_ASSUM ACCEPT_TAC)
         >- fs[] >>
         rpt gen_tac >> strip_tac >>
-        rename1 `frame_reachable_while _ vs C' stk' PG G tg fn' j t` >>
+        rename1 `frame_reachable_while F _ vs C' stk' PG G tg fn' j t` >>
         dse_round_joint_tac >>
         rename1 `frame_history vs C stk PG G tn fn inst s hs h` >>
         qexistsl_tac [`stk`, `PG`, `G`, `tn`, `fn`, `inst`, `s`] >>
@@ -8447,7 +8448,7 @@ val dse_one_round_stale_carry_statement =
   ``C' = C with ctx_functions :=
       MAP (\fn. dse_single_pass (ids fn) AddrSp_Memory fn) C.ctx_functions /\
     o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-    src_inv_of o2_ptr_ok D C vs /\ dead_wf D /\ EVERY wf_ssa C.ctx_functions /\
+    src_inv_of F o2_ptr_ok D C vs /\ dead_wf D /\ EVERY wf_ssa C.ctx_functions /\
     o2_stale_run_ok C vs /\
     (!fn i. MEM fn C.ctx_functions /\ MEM i (fn_insts fn) ==>
        i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES) /\
@@ -8475,7 +8476,7 @@ val dse_round_hist_premises =
   ``C' = C with ctx_functions :=
       MAP (\fn. dse_single_pass (ids fn) AddrSp_Memory fn) C.ctx_functions /\
     o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-    src_inv_of o2_ptr_ok D C vs /\ dead_wf D /\ EVERY wf_ssa C.ctx_functions /\
+    src_inv_of F o2_ptr_ok D C vs /\ dead_wf D /\ EVERY wf_ssa C.ctx_functions /\
     o2_stale_run_ok C vs /\
     (!fn i. MEM fn C.ctx_functions /\ MEM i (fn_insts fn) ==>
        i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES) /\
@@ -8490,12 +8491,12 @@ val dse_round_hist_premises =
 val dse_hist_pair =
   ``\vs C C' ids R D stk' PG G tg fn' j t hs' h'.
     (?k. SUC k < LENGTH h' /\ in_decode_abort_prefix fn' (SND (EL k h'))) \/
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C' stk' PG G tg fn' j t /\
     ?stk tn fn inst s hs h P Fr.
       fn' = dse_single_pass (ids fn) AddrSp_Memory fn /\
       j = dse_inst (ids fn) AddrSp_Memory inst /\
-      frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
         vs C stk PG G tn fn inst s /\
       frame_history vs C stk PG G tn fn inst s hs h /\
       (^dse_saved_frames_agree) ids R D stk stk' /\
@@ -8645,10 +8646,10 @@ val dse_hist_source_tac =
        (INST [mk_var ("ids", Parse.Type `:num set`) |->
           ``ids (fn:ir_function) : num set``] dse_pair_decode_stop)) >>
      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]) >>
-  qpat_assum `src_inv_of o2_ptr_ok D C vs`
+  qpat_assum `src_inv_of F o2_ptr_ok D C vs`
     (strip_assume_tac o REWRITE_RULE [src_inv_of_def]) >>
   `taint_ok fn tn inst s` by
-    (qpat_assum `ptr_discipline_of o2_ptr_ok lo C vs`
+    (qpat_assum `ptr_discipline_of F o2_ptr_ok lo C vs`
        (strip_assume_tac o REWRITE_RULE [ptr_discipline_of_run_ok]) >>
      fs[ptr_run_ok_def, ptr_state_ok_def] >> metis_tac[])
 
@@ -8696,14 +8697,14 @@ Resume dse_hist_walk[entry]:
   mp_tac (Q.INST [`s` |-> `t`] dse_pair_context_entry) >>
   impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[Abbr `s0`]]) >>
   strip_tac >>
-  `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
       vs C [] [] FEMPTY entry_taint fn inst t` by
-    (mp_tac (Q.SPECL [`\G tn fn i s. ~decode_stop G tn fn s`,
+    (mp_tac (Q.SPECL [`F`, `\G tn fn i s. ~decode_stop G tn fn s`,
       `vs`, `C`, `name`, `fn`, `lbl`, `inst`, `t`] frame_reachable_while_entry) >>
      simp[Abbr `s0`]) >>
-  `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
       vs C' [] [] FEMPTY entry_taint fn' j t` by
-    (mp_tac (Q.SPECL [`\G tn fn i s. ~decode_stop G tn fn s`,
+    (mp_tac (Q.SPECL [`F`, `\G tn fn i s. ~decode_stop G tn fn s`,
       `vs`, `C'`, `name`, `fn'`, `lbl`, `j`, `t`] frame_reachable_while_entry) >>
      simp[Abbr `s0`]) >>
   dse_hist_unfold_tac >> disj2_tac >>
@@ -8729,7 +8730,9 @@ Resume dse_hist_walk[next]:
   rename1 `step_inst fuel C' j t = OK post` >>
   rename1 `active_inst fn' j1 (post with vs_inst_idx := SUC t.vs_inst_idx)` >>
   disj2_tac >>
-  conj_tac >- (irule frame_reachable_while_next >> simp[] >> metis_tac[]) >>
+  conj_tac
+  >- (irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_while_next)) >>
+      simp[] >> metis_tac[]) >>
   `step_inst_base j t = OK post` by
     (qpat_x_assum `step_inst fuel C' j t = OK post` mp_tac >>
      qpat_assum `j.inst_opcode <> INVOKE` (fn th =>
@@ -8756,10 +8759,11 @@ Resume dse_hist_walk[next]:
         (dse_single_pass dead_ids AddrSp_Memory fn) j1 t1 hs' (h' ++ [(j1,t1)])` by
        (simp[Abbr `t1`] >> irule frame_history_next >> simp[] >> metis_tac[]) >>
      imp_res_tac frame_history_provenance_replay >> gvs[]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG (step_prov PG G inst s') (step_taint inst s s' tn) fn inst1 s1` by
     (qpat_assum `s1 = _` SUBST_ALL_TAC >>
-     irule frame_reachable_while_next >> simp[] >> qexists_tac `0` >>
+     irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_while_next)) >>
+     simp[] >> qexists_tac `0` >>
      fs[step_inst_non_invoke]) >>
   `dse_stale_vars (dse_single_pass dead_ids AddrSp_Memory fn) PG (h' ++ [(j1,t1)]) =
     dse_stale_vars fn PG (h ++ [(inst1,s1)])` by
@@ -8818,10 +8822,11 @@ Resume dse_hist_walk[deleted]:
     dse_stale_vars fn PG (h ++ [(inst1,s1)])` by
     (imp_res_tac o2DseStaleTheory.dse_stale_vars_append >>
      fs[dse_inst_def, dse_stale_deleted_step]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG (step_prov PG G inst s') (step_taint inst s s' tn) fn inst1 s1` by
     (qpat_assum `s1 = _` SUBST_ALL_TAC >>
-     irule frame_reachable_while_next >> simp[] >> qexists_tac `0` >>
+     irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_while_next)) >>
+     simp[] >> qexists_tac `0` >>
      fs[step_inst_non_invoke]) >>
   qexistsl_tac [`stk`, `step_taint inst s s' tn`, `fn`, `inst1`, `s1`, `hs`,
                 `h ++ [(inst1,s1)]`, `P'`, `Fr'`] >>
@@ -8868,9 +8873,9 @@ Resume dse_hist_walk[block]:
     (imp_res_tac o2DseStaleTheory.dse_stale_vars_append >>
      Cases_on `lookup_block t1.vs_current_bb fn.fn_blocks` >>
      fs[lookup_block_dse_single_pass, block_map_transform_def, dse_stale_phis_mapped]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG (entry_prov fn s' G) (entry_taint_vars fn s' tn) fn inst1 s1` by
-    (mp_tac (Q.SPECL [`\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `stk`, `PG`,
+    (mp_tac (Q.SPECL [`F`, `\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `stk`, `PG`,
        `G`, `tn`, `fn`, `inst`, `inst1`, `s`, `s'`, `s1`, `0`] frame_reachable_while_block) >>
      simp[step_inst_non_invoke]) >>
   qexistsl_tac [`stk`, `entry_taint_vars fn s' tn`, `fn`, `inst1`, `s1`, `hs`,
@@ -8899,7 +8904,7 @@ Resume dse_hist_walk[call]:
   conj_tac >-
     (qpat_assum `C' = _` SUBST_ALL_TAC >>
      qpat_assum `fn' = dse_single_pass _ _ _` SUBST_ALL_TAC >>
-     irule frame_reachable_while_call >> simp[] >>
+     irule (SRULE [callee_entry_taint_false] (Q.SPEC `F` frame_reachable_while_call)) >> simp[] >>
      qpat_assum `lookup_function _ _ = SOME callee'` (ACCEPT_TAC o SIMP_RULE (srw_ss()) [])) >>
   `bp_get_read_location (dfg_build_function fn)
      (bp_analyze (cfg_analyze fn) fn) inst AddrSp_Memory = ml_undefined` by
@@ -8928,7 +8933,7 @@ Resume dse_hist_walk[call]:
       o2DseStaleTheory.dse_stale_vars_def, o2DseStaleTheory.dse_stale_observe_def,
       frame_prov_observe_def] >>
   rpt conj_tac
-  >- (irule frame_reachable_while_call >> simp[] >> metis_tac[])
+  >- (irule (SRULE [callee_entry_taint_false] (Q.SPEC `F` frame_reachable_while_call)) >> simp[] >> metis_tac[])
   >- (irule frame_history_call >> simp[] >> metis_tac[]) >>
   qexistsl_tac [`tn`, `tg`] >> simp[]
 QED
@@ -8953,7 +8958,7 @@ Resume dse_hist_walk[return]:
      fs[dse_inst_def, is_memory_def_opcode_def]) >>
   qpat_x_assum `j = inst` SUBST_ALL_TAC >>
   `inst.inst_opcode = RET` by
-    (qpat_assum `ptr_discipline_of o2_ptr_ok lo C vs`
+    (qpat_assum `ptr_discipline_of F o2_ptr_ok lo C vs`
        (strip_assume_tac o REWRITE_RULE [ptr_discipline_of_run_ok]) >>
      qpat_x_assum `EVERY (\fn. o2_ptr_ok _ fn /\ _) C.ctx_functions`
        (mp_tac o Q.SPEC `fn` o REWRITE_RULE [EVERY_MEM]) >> simp[] >>
@@ -8980,9 +8985,9 @@ Resume dse_hist_walk[return]:
   impl_tac >- (rpt conj_tac >> gvs[Abbr `t1`]) >>
   strip_tac >>
   rename1 `active_inst f.cf_fn inst1 s1` >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C rest f.cf_params G1 tn1 f.cf_fn inst1 s1` by
-    (mp_tac (Q.SPECL [`\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `f`, `rest`,
+    (mp_tac (Q.SPECL [`F`, `\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `f`, `rest`,
        `PG`, `G`, `tn`, `fn`, `inst`, `s`, `ret`, `s_end`, `resumed`, `inst1`, `0`]
        frame_reachable_while_ret) >> gvs[step_inst_non_invoke]) >>
   `dse_stale_vars g.cf_fn g.cf_params (caller_h' ++ [(j1,t1)]) =
@@ -9050,7 +9055,7 @@ Proof
 QED
 
 Theorem dse_round_setfmp_boundary:
-  ptr_run_ok lo C vs /\ R = taint_agree (ctx_has_dalloca C) /\
+  ptr_run_ok F lo C vs /\ R = taint_agree (ctx_has_dalloca C) /\
   B = (^dse_round_boundary) vs C C' ids R D ==>
   setfmp_boundary_ok vs C C' B
 Proof
@@ -9063,7 +9068,7 @@ Proof
      simp[dse_inst_def, passSharedDefsTheory.mk_nop_inst_def]) >>
   fs[] >>
   `taint_ok fn tn i s` by
-    (qpat_assum `ptr_run_ok lo C vs`
+    (qpat_assum `ptr_run_ok F lo C vs`
        (mp_tac o Q.SPECL [`stk`, `PG`, `G`, `tn`, `fn`, `i`, `s`] o
         CONJUNCT2 o REWRITE_RULE [ptr_run_ok_def]) >>
      simp[ptr_state_ok_def]) >>
@@ -9086,16 +9091,16 @@ Theorem dse_one_round_stale_carry:
   ^dse_one_round_stale_carry_statement
 Proof
   strip_tac >>
-  qpat_assum `src_inv_of o2_ptr_ok D C vs`
+  qpat_assum `src_inv_of F o2_ptr_ok D C vs`
     (strip_assume_tac o REWRITE_RULE [src_inv_of_def]) >>
-  qpat_assum `ptr_discipline_of o2_ptr_ok lo C vs`
+  qpat_assum `ptr_discipline_of F o2_ptr_ok lo C vs`
     (strip_assume_tac o REWRITE_RULE [ptr_discipline_of_run_ok]) >>
   qabbrev_tac `B = (^dse_round_boundary) vs C C' ids (taint_agree (ctx_has_dalloca C)) D` >>
   mp_tac (Q.INST [`R` |-> `taint_agree (ctx_has_dalloca C)`] dse_one_round) >>
   impl_tac >- (rpt conj_tac >> FIRST [FIRST_ASSUM ACCEPT_TAC, simp[Abbr `B`]]) >>
   strip_tac >>
-  `boundary_run_ok lo vs C B` by
-    (qpat_x_assum `!lo. ptr_discipline_of o2_ptr_ok lo C vs ==> _` irule >>
+  `boundary_run_ok F lo vs C B` by
+    (qpat_x_assum `!lo. ptr_discipline_of F o2_ptr_ok lo C vs ==> _` irule >>
      FIRST_ASSUM ACCEPT_TAC) >>
   conj_tac
   >- (mp_tac dse_round_hist_pulls_back >>

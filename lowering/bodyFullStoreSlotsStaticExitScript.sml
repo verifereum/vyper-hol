@@ -9,9 +9,9 @@ Theorem store_slots_fetched_static:
   lookup_block u.vs_current_bb func.fn_blocks = SOME bb /\
   get_instruction bb u.vs_inst_idx = SOME i /\
   i.inst_opcode = (if tr then TSTORE else SSTORE) /\
-  gas_origin_ptr_edge (D0,lo,explicit,ctx,func,PG) (u,G,tn) []
+  gas_origin_ptr_edge F (D0,lo,explicit,ctx,func,PG) (u,G,tn) []
     (OK v,G1,tn1) ==>
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (u with vs_call_ctx := (u.vs_call_ctx with cc_static := T),G,tn) []
     (Abort ExHalt_abort (halt_state (set_returndata []
       (u with vs_call_ctx := (u.vs_call_ctx with cc_static := T)))),G,tn)) /\
@@ -72,9 +72,9 @@ Theorem store_slots_checked_store_static:
   fn_has_code ca cb func /\
   u.vs_current_bb = ca.cs_current_bb /\
   u.vs_inst_idx = LENGTH ca.cs_current_insts /\
-  gas_origin_ptr_edge (D0,lo,explicit,ctx,func,PG) (u,G,tn) []
+  gas_origin_ptr_edge F (D0,lo,explicit,ctx,func,PG) (u,G,tn) []
     (OK v,G1,tn1) ==>
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (u with vs_call_ctx := (u.vs_call_ctx with cc_static := T),G,tn) []
     (Abort ExHalt_abort (halt_state (set_returndata []
       (u with vs_call_ctx := (u.vs_call_ctx with cc_static := T)))),G,tn)) /\

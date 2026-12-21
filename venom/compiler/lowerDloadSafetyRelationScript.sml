@@ -228,7 +228,7 @@ Definition ld_sync_def:
   ld_sync lo P C vs0 stk PG G tn fn inst s t A frames N <=>
     frames <> [] /\ (HD frames).lf_fn = fn /\ (HD frames).lf_src = s /\
     (HD frames).lf_tgt = t /\ (HD frames).lf_tv = tn.t_var /\
-    frame_reachable vs0 C stk PG G tn fn inst s /\ active_inst fn inst s /\
+    frame_reachable F vs0 C stk PG G tn fn inst s /\ active_inst fn inst s /\
     EVERY (fn_ptr_ok P) C.ctx_functions /\
     LENGTH frames = SUC (LENGTH stk) /\
     ld_ghost_ok (dyn_floor C vs0) A (HD frames).lf_H G /\
@@ -276,7 +276,7 @@ End
 
 Theorem ld_sync_source:
   ld_sync lo P C vs0 stk PG G tn fn inst s t A frames N ==>
-  frame_reachable vs0 C stk PG G tn fn inst s /\ active_inst fn inst s
+  frame_reachable F vs0 C stk PG G tn fn inst s /\ active_inst fn inst s
 Proof
   simp[ld_sync_def]
 QED

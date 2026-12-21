@@ -70,8 +70,8 @@ Theorem calldata_bytestring_decoder_typed_robust_uniform:
       FLOOKUP G' x = FLOOKUP G x /\
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_mem SUBSET tn.t_mem /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' s') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (!mem. mem_agree_outside tn'.t_mem s'.vs_memory mem ==>
       val_in_memory tv v (w2n dw) mem)
 Proof
@@ -121,8 +121,8 @@ Theorem calldata_canonical_bytestring_typed_robust_uniform:
       FLOOKUP G' x = FLOOKUP G x /\
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_mem SUBSET tn.t_mem /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' s') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (!mem. mem_agree_outside tn'.t_mem s'.vs_memory mem ==>
       val_in_memory (BaseTV (BytesT (Dynamic m))) (vyperValue$BytesV bs)
         (w2n dw) mem)
@@ -185,8 +185,8 @@ Theorem calldata_bytestring_decoder_typed_robust:
       FLOOKUP G' x = FLOOKUP G x /\
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_mem SUBSET tn.t_mem /\
-    ((!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' s') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    ((!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (!mem. mem_agree_outside tn'.t_mem s'.vs_memory mem ==>
       val_in_memory tv v (w2n dw) mem)
 Proof
@@ -228,8 +228,8 @@ Theorem calldata_canonical_bytestring_typed_robust:
       FLOOKUP G' x = FLOOKUP G x /\
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_mem SUBSET tn.t_mem /\
-    ((!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' s') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    ((!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (!mem. mem_agree_outside tn'.t_mem s'.vs_memory mem ==>
       val_in_memory (BaseTV (BytesT (Dynamic m))) (vyperValue$BytesV bs)
         (w2n dw) mem)
@@ -267,8 +267,8 @@ Theorem calldata_typed_clamped_word_robust:
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_mem SUBSET tn.t_mem /\
     mem_word_at (w2n dw) s'.vs_memory = abi_decode_load CALLDATALOAD sw s /\
-    ((!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' s') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    ((!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     abi_decoder_post tv v sb d 32 b cap s s' /\
     (!mem. mem_agree_outside tn'.t_mem s'.vs_memory mem ==>
       val_in_memory tv v d mem)
@@ -338,8 +338,8 @@ Theorem calldata_typed_unclamped_word_robust:
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_mem SUBSET tn.t_mem /\
     mem_word_at (w2n dw) s'.vs_memory = abi_decode_load CALLDATALOAD sw s /\
-    ((!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' s') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    ((!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     abi_decoder_post tv v sb d 32 b cap s s' /\
     (!mem. mem_agree_outside tn'.t_mem s'.vs_memory mem ==>
       val_in_memory tv v d mem)
@@ -381,8 +381,8 @@ Theorem calldata_primitive_reentry_ptr_endpoint:
     (!x. not_fresh_at st x ==> FLOOKUP G' x = FLOOKUP G x /\
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_mem SUBSET tn.t_mem /\
-    ((!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' endpoint) ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn initial)
+    ((!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' endpoint) ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn initial)
 Proof
   strip_tac >> drule_all (calldata_pos abi_decoder_primitive_reentry_sequence) >> strip_tac >>
   drule (calldata_pos abi_decoder_pre_observations) >> strip_tac >>

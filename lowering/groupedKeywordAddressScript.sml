@@ -16,10 +16,10 @@ Theorem grouped_keyword_source_address:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t G' tn'.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     ~t.vs_halted /\ t.vs_current_bb = se.cs_current_bb /\
     t.vs_inst_idx = LENGTH se.cs_current_insts /\ fresh_vars_wrt se t /\
     eval_operand src t = SOME (n2w (4 + if dyn then delta else off)) /\
@@ -93,7 +93,7 @@ Theorem grouped_keyword_dynamic_address:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t H u.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,H,u)) /\
     t = s with <|vs_vars := t.vs_vars; vs_inst_idx := LENGTH se.cs_current_insts|> /\
     ~t.vs_halted /\ t.vs_current_bb = se.cs_current_bb /\

@@ -18,7 +18,7 @@ Theorem abi_decode_complex_nil_joint:
     Frame H sa s G tn) ==>
   ?t G' tn'.
     sb = sa /\ t = s /\ G' = G /\ tn' = tn /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,G',tn') /\
     abi_decode_ptr_window G' tn' t input b n /\
     ptr_covers G' tn' output t m /\

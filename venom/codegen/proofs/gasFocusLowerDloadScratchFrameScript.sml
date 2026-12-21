@@ -21,7 +21,7 @@ Theorem ld_focus_scratch_actual_next:
   av <> cv /\ av NOTIN U /\ cv NOTIN U /\ off <> Var av /\
   code_layout_valid s /\ dload_offset_ok C fn inst s /\
   eval_operand off s = SOME x /\ eval_operand off t0 = SOME x /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   dload_control_match sigma fn gn s t0 inst X 0 /\
   ALL_DISTINCT (MAP (\b. b.bb_label) gn.fn_blocks) /\
   (!v. v IN U ==> (lookup_var v s = NONE <=> lookup_var v t0 = NONE)) /\
@@ -32,7 +32,7 @@ Theorem ld_focus_scratch_actual_next:
     dload_boundary_core fl lo (r1::rs) (U DIFF {v | retpc_var fn v}) Ws PG PH
       (step_prov PG G inst ss) (step_prov PH H (EL 3 X) u)
       (step_taint inst s ss tn) (step_taint (EL 3 X) t u un) ss1 q stk ds /\
-    frame_reachable vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn) fn i ss1 /\
+    frame_reachable F vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn) fn i ss1 /\
     dload_control_match sigma fn gn ss1 q i Y 0 /\ j = HD Y /\
     (!v. v IN U ==> (lookup_var v ss1 = NONE <=> lookup_var v q = NONE))
 Proof
@@ -52,7 +52,7 @@ Proof
   drule_all dload_control_emission_next_fields >>
   disch_then (qx_choose_then `i` (qx_choose_then `Y` strip_assume_tac)) >>
   qexistsl [`r1`, `i`, `Y`] >> simp[] >>
-  irule frame_reachable_next >> simp[is_terminator_def] >>
+  irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_next)) >> simp[is_terminator_def] >>
   (conj_tac >- (qexists_tac `0` >> simp[])) >>
   metis_tac[dload_control_match_boundary]
 QED

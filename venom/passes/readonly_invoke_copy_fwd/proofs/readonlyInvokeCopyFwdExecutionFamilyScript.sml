@@ -13,10 +13,10 @@ Theorem ricf_execution_family:
   EVERY ricf_no_derived_mutable_sibling C.ctx_functions /\
   EVERY ricf_src_alloca C.ctx_functions /\
   EVERY ricf_param_order_ok C.ctx_functions /\
-  ptr_discipline lo C vs /\ mem_inv raw_mem_ok C vs /\
+  ptr_discipline F lo C vs /\ mem_inv raw_mem_ok C vs /\
   mem_inv (\ctx fn inst s. s.vs_alloca_next < 2 ** 254) C vs /\
   vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\
-  ~ctx_has_dalloca C /\ taint_within D C vs /\ dead_wf D /\
+  ~ctx_has_dalloca C /\ taint_within F D C vs /\ dead_wf D /\
   R = (\(a,U,B0,E0,outer_history,outer_certificates,sites,maps,targets).
     \stk PG G tn fn s t.
           ricf_execution_boundary vs C mid_of log_of D a U B0 E0
@@ -67,6 +67,6 @@ Proof
        >- (rpt gen_tac >> strip_tac >>
            drule_all (SIMP_RULE (srw_ss()) [] ricf_execution_point_decode) >>
            disch_then (qspecl_then [`k`,`Ct`] mp_tac) >> simp[])
-       >~ [`?lo0. ptr_discipline lo0 C vs`] >- (qexists_tac `lo` >> simp[])
+       >~ [`?lo0. ptr_discipline F lo0 C vs`] >- (qexists_tac `lo` >> simp[])
        >- (qexistsl_tac [`G`,`tn`] >> simp[]))) >> simp[]
 QED

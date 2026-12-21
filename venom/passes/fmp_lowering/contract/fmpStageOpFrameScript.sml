@@ -20,7 +20,7 @@ Ancestors
 
 Theorem frame_reachable_dfs:
   EVERY wf_function C.ctx_functions /\
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   MEM s.vs_current_bb (cfg_analyze fn).cfg_dfs_pre
 Proof
   strip_tac >> drule_all frame_reachable_cfg_histories >> strip_tac >>
@@ -35,7 +35,7 @@ QED
 
 Theorem fmp_live_ordinary_suc:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   MEM v (live_vars_at (liveness_analyze fn) s.vs_current_bb
     (SUC s.vs_inst_idx)) /\ ~MEM v inst.inst_outputs ==>
   MEM v (live_vars_at (liveness_analyze fn) s.vs_current_bb s.vs_inst_idx)
@@ -578,7 +578,7 @@ QED
 Theorem fmp_stage_op_frame_locked:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\ ~is_terminator inst.inst_opcode /\
   ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; SETFMP] /\
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
@@ -654,7 +654,7 @@ QED
 Theorem fmp_stage_op_frame:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\ ~is_terminator inst.inst_opcode /\
   ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; SETFMP] /\
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\

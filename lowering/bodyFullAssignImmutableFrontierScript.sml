@@ -152,9 +152,9 @@ Theorem gas_outcome_full_mods_pure_place_prefix:
   ~s.vs_halted /\ es.gas_obs = [] /\
   (!tail. a (es with gas_obs := tail) = (INL (p:place),es with gas_obs := tail)) /\
   storage_trace_frame a /\ (!x. storage_trace_frame (next x)) /\
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (next p) (es,s,G,tn) Q R ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (bind a next) (es,s,G,tn) Q R
 Proof
   strip_tac >>

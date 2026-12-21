@@ -105,7 +105,7 @@ QED
 Theorem fmp_payload_forward_read[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\ inst.inst_opcode = RETURNDATACOPY /\
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -204,7 +204,7 @@ QED
 
 Theorem fmp_step_revert_payload[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   inst.inst_opcode <> INVOKE /\ ~in_revert_forward fn s /\
   step_inst k C inst s = Abort Revert_abort se /\
@@ -212,7 +212,7 @@ Theorem fmp_step_revert_payload[local]:
   te.vs_returndata = se.vs_returndata
 Proof
   strip_tac >> Cases_on `inst.inst_opcode = REVERT`
-  >- (`frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  >- (`frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
         vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
         (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
          gvs[MEM, pure_decode_opcode_def, operand_only_opcode_def] >> metis_tac[]) >>
@@ -279,7 +279,7 @@ QED
 Theorem fmp_forward_abort_requests[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\ inst.inst_opcode = RETURNDATACOPY /\
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -304,18 +304,18 @@ QED
 
 (* The source's next instruction after a non-terminator's OK step. *)
 Theorem source_next_active[local]:
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
   ~decode_stop G tn fn s /\ inst.inst_opcode <> INVOKE /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
   ~is_terminator inst.inst_opcode /\
   step_inst k C inst s = OK s1 /\ exec_block k C bb s = r /\ terminates r ==>
   ?i2. active_inst fn i2 (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
-       frame_reachable vs C stk PG (step_prov PG G inst s1)
+       frame_reachable F vs C stk PG (step_prov PG G inst s1)
          (step_taint inst s s1 tn) fn i2
          (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
-       frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+       frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
          vs C stk PG (step_prov PG G inst s1) (step_taint inst s s1 tn) fn i2
          (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
        exec_block k C bb (s1 with vs_inst_idx := SUC s.vs_inst_idx) = r /\
@@ -336,8 +336,8 @@ Proof
     (irule contextCodegenRelPropsTheory.lookup_instruction_active >>
      qexists_tac `bb` >> simp[get_instruction_def]) >>
   qexists_tac `EL (SUC s.vs_inst_idx) bb.bb_instructions` >> simp[] >>
-  conj_tac >- (irule frame_reachable_next >> simp[] >> metis_tac[]) >>
-  irule frame_reachable_while_next >> simp[] >> metis_tac[]
+  conj_tac >- (irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >> simp[] >> metis_tac[]) >>
+  irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_next)) >> simp[] >> metis_tac[]
 QED
 
 (* The induction step: the source goes on at the next index, and the
@@ -347,9 +347,9 @@ Theorem fmp_stage_block_succ[local]:
   (!q. exec_block k C' bb' t2 = q /\ (!e. q <> Error e) ==>
        exec_block k C' bb' t = q) /\
   (?i2 G2 tn2 sm2 lo2.
-     frame_reachable vs C stk PG G2 tn2 fn i2
+     frame_reachable F vs C stk PG G2 tn2 fn i2
        (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
-     frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+     frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
        vs C stk PG G2 tn2 fn i2 (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
      active_inst fn i2 (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
      fmp_stage_rel D C' sm2 fmp0 raw0 eom F stk PG G2 tn2 fn
@@ -357,8 +357,8 @@ Theorem fmp_stage_block_succ[local]:
   (!s2 t2 sm2 lo2 G2 tn2 i2 r2.
      LENGTH bb.bb_instructions - s2.vs_inst_idx <
        LENGTH bb.bb_instructions - s.vs_inst_idx /\
-     frame_reachable vs C stk PG G2 tn2 fn i2 s2 /\ active_inst fn i2 s2 /\
-     frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+     frame_reachable F vs C stk PG G2 tn2 fn i2 s2 /\ active_inst fn i2 s2 /\
+     frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
        vs C stk PG G2 tn2 fn i2 s2 /\
      ~s2.vs_halted /\
      fmp_stage_rel D C' sm2 fmp0 raw0 eom F stk PG G2 tn2 fn s2 lo2 t2 ts /\
@@ -434,7 +434,7 @@ QED
 
 Theorem jump_stage_result[local]:
   MEM inst.inst_opcode [JMP; JNZ; DJMP] /\ active_inst fn inst s /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   active_inst fn' inst t /\ ~s.vs_halted /\
@@ -452,7 +452,7 @@ QED
 
 Theorem ret_stage_result[local]:
   inst.inst_opcode = RET /\ active_inst fn inst s /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   active_inst fn' inst t /\
@@ -469,7 +469,7 @@ QED
 Theorem block_step_facts[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   exec_block k C bb s = r /\ terminates r ==>
@@ -528,7 +528,7 @@ Theorem fmp_stage_block_terminator[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -624,7 +624,7 @@ Theorem fmp_stage_block_invoke[local]:
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
   (!ivk s2. fmp_invoke_sim rpolicy D C C' vs vs' fmp eom k ivk s2) /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -632,8 +632,8 @@ Theorem fmp_stage_block_invoke[local]:
   (!s2 t2 sm2 lo2 G2 tn2 i2 r2.
      LENGTH bb.bb_instructions - s2.vs_inst_idx <
        LENGTH bb.bb_instructions - s.vs_inst_idx /\
-     frame_reachable vs C stk PG G2 tn2 fn i2 s2 /\ active_inst fn i2 s2 /\
-     frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+     frame_reachable F vs C stk PG G2 tn2 fn i2 s2 /\ active_inst fn i2 s2 /\
+     frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
        vs C stk PG G2 tn2 fn i2 s2 /\
      ~s2.vs_halted /\
      fmp_stage_rel D C' sm2 fmp0 raw0 eom F stk PG G2 tn2 fn s2 lo2 t2 ts /\
@@ -652,7 +652,7 @@ Theorem fmp_stage_block_invoke[local]:
      eval_operand p t = eval_operand q t) /\
   (!p j. revert_forward_pair bb p j ==> ~(p < s.vs_inst_idx /\ s.vs_inst_idx <= j)) /\ ~in_revert_forward fn s /\
   (!stk PG G tn fn inv s sm lo t ts fn' inv' se te.
-    frame_reachable vs C stk PG G tn fn inv s /\ active_inst fn inv s /\
+    frame_reachable F vs C stk PG G tn fn inv s /\ active_inst fn inv s /\
     ~s.vs_halted /\ inv.inst_opcode = INVOKE /\
     fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
     lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\ active_inst fn' inv' t /\
@@ -726,12 +726,12 @@ Proof
   impl_tac >- simp[] >>
   strip_tac >>
   `?i2 G2 tn2 sm2 lo2.
-     frame_reachable vs C stk PG G2 tn2 fn i2 (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
+     frame_reachable F vs C stk PG G2 tn2 fn i2 (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
      active_inst fn i2 (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
      fmp_stage_rel D C' sm2 fmp0 raw0 eom F stk PG G2 tn2 fn
        (s1 with vs_inst_idx := SUC s.vs_inst_idx) lo2
        (t3 with vs_inst_idx := SUC t1.vs_inst_idx) ts` by metis_tac[] >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
      vs C stk PG G2 tn2 fn i2 (s1 with vs_inst_idx := SUC s.vs_inst_idx)` by
     (irule decodeStopReachTheory.frame_reachable_after_nonwindow_while_not_decode_stop >>
      reverse conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
@@ -768,15 +768,15 @@ Theorem fmp_stage_block_sim_ind[local]:
     (!ivk s2. fmp_invoke_sim rpolicy D C C' vs vs' fmp eom k ivk s2) /\
     lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
     (!stk PG G tn fn inv s sm lo t ts fn' inv' se te.
-      frame_reachable vs C stk PG G tn fn inv s /\ active_inst fn inv s /\
+      frame_reachable F vs C stk PG G tn fn inv s /\ active_inst fn inv s /\
       ~s.vs_halted /\ inv.inst_opcode = INVOKE /\
       fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
       lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\ active_inst fn' inv' t /\
       step_inst k C inv s = Abort Revert_abort se /\
       step_inst k C' inv' t = Abort Revert_abort te ==>
       te.vs_returndata = se.vs_returndata) /\
-    frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+    frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
     ~s.vs_halted /\
     fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -797,8 +797,8 @@ Proof
   `!s2 t2 sm2 lo2 G2 tn2 i2 r2.
      LENGTH bb.bb_instructions - s2.vs_inst_idx <
        LENGTH bb.bb_instructions - s.vs_inst_idx /\
-     frame_reachable vs C stk PG G2 tn2 fn i2 s2 /\ active_inst fn i2 s2 /\
-     frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+     frame_reachable F vs C stk PG G2 tn2 fn i2 s2 /\ active_inst fn i2 s2 /\
+     frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
        vs C stk PG G2 tn2 fn i2 s2 /\
      ~s2.vs_halted /\
      fmp_stage_rel D C' sm2 fmp0 raw0 eom F stk PG G2 tn2 fn s2 lo2 t2 ts /\
@@ -846,7 +846,7 @@ Proof
          simp[] >> rpt (goal_assum (drule_at Any)) >> simp[] >>
          rpt strip_tac >> irule frame_reachable_same_after_assigns_eval >>
          goal_assum (drule_at (Pat `same_after_assigns _ _ _`)) >>
-         goal_assum (drule_at (Pat `frame_reachable _ _ _ _ _ _ _ _ _`)) >>
+         goal_assum (drule_at (Pat `frame_reachable F _ _ _ _ _ _ _ _ _`)) >>
          imp_res_tac lookup_block_MEM >> imp_res_tac lookup_block_label >>
          fs[fmp_stage_ctx_def, o1_ctx_shape_def, o1_fn_shape_def, wf_function_def, EVERY_MEM]) >>
       simp[] >> irule dead_result_stage_result >> simp[] >>
@@ -984,7 +984,7 @@ Theorem fmp_stage_block_sim:
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
   (!ivk s2. fmp_invoke_sim rpolicy D C C' vs vs' fmp eom k ivk s2) /\
   (!stk PG G tn fn inv s sm lo t ts fn' inv' se te.
-    frame_reachable vs C stk PG G tn fn inv s /\ active_inst fn inv s /\
+    frame_reachable F vs C stk PG G tn fn inv s /\ active_inst fn inv s /\
     ~s.vs_halted /\ inv.inst_opcode = INVOKE /\
     fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
     lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\ active_inst fn' inv' t /\
@@ -992,7 +992,7 @@ Theorem fmp_stage_block_sim:
     step_inst k C' inv' t = Abort Revert_abort te ==>
     te.vs_returndata = se.vs_returndata) /\
   enters_block fn s0 s /\ active_inst fn inst s /\ ~s.vs_halted /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\ enters_block fn' t0 tp /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -1023,7 +1023,7 @@ Proof
      qpat_x_assum `revert_forward_pair _ _ _` mp_tac >>
      simp[contextCodegenRelTheory.revert_forward_pair_def, get_instruction_def]) >>
   `lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb'` by metis_tac[] >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s` by
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s` by
     (irule decodeStopReachTheory.frame_reachable_after_nonwindow_while_not_decode_stop >>
      reverse conj_tac >- first_assum ACCEPT_TAC >>
      qexists_tac `bb` >> simp[] >> rpt strip_tac >>

@@ -14,7 +14,7 @@ Theorem hash_vv_sim_prefix:
   !DF lo d ctx shadow_ctx PG func shadow_func cenv cx env ty ann bt e es.
   (bt = Keccak256 \/ bt = Sha256) /\
   expr_body_pre cenv cx env (Builtin ann bt [e]) es /\
-  expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx (expr_type e) e es /\
   expr_sim_prefix (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx (expr_type e) e es ==>
@@ -76,7 +76,7 @@ Proof
     (drule expr_body_pre_builtin_arg >> disch_then irule >> gvs[expr_body_pre_def]) >>
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
     metis_tac[expr_body_pre_gas_admissible] >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _`
     (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`v`,`s0`,`G0`,`tn0`] mp_tac o
       REWRITE_RULE [expr_sim_full_def]) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
@@ -84,16 +84,16 @@ Proof
     (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`v`,`s0`,`G0`,`tn0`] mp_tac o
       REWRITE_RULE [expr_sim_prefix_def, expr_sim_full_pre_def]) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cenv.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
      (\H res ee G tn t. ~t.vs_halted) (\H res ee gt r. ISR res)` by
-    (qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _`
+    (qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _`
        (mp_then Any irule gas_outcome_full_mods_post_source) >>
      simp[] >> rpt strip_tac >> Cases_on `res` >> fs[expr_exit_def]) >>
   (* SHA256 records only computed-precompile outcomes. Any request covered
      by the prefix judgment therefore arises in the operand. *)
   rewrite_tac[eval_expr_sha256_action] >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _`
     (mp_then Any irule gas_prefix_full_mods_bind_no_outcome) >>
   simp[storage_trace_frame_bind, evaluate_storage_trace_frame,
        storage_trace_frame_read_result, sha256_continuation_frame,
@@ -138,8 +138,9 @@ Proof
     (qpat_assum `expr_body_pre _ _ _ (Builtin _ _ _) _`
        (mp_then Any irule hash_vv_sim_prefix) >> simp[] >>
      conj_tac
-     >- (drule_all body_expr_full_ok_simulations >> simp[]) >>
-     qpat_x_assum `body_expr_prefix_ok _ _` (mp_tac o ONCE_REWRITE_RULE [body_expr_prefix_ok_def]) >>
-     metis_tac[]) >>
+     >- (qpat_x_assum `body_expr_prefix_ok _ _`
+           (mp_tac o CONJUNCT1 o ONCE_REWRITE_RULE [body_expr_prefix_ok_def]) >>
+         metis_tac[]) >>
+     drule_all body_expr_full_ok_simulations >> simp[]) >>
   simp[expr_sim_prefix_of_vv]
 QED

@@ -82,7 +82,7 @@ Theorem selected_array_setup[local]:
     u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
     (!x. not_fresh_at st x ==> FLOOKUP u.t_var x = FLOOKUP tn.t_var x) /\
-    (!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK a,H,u))
 Proof
   strip_tac >>
@@ -139,7 +139,7 @@ Theorem selected_array_header[local]:
       lookup_var x b = lookup_var x s /\ FLOOKUP H x = FLOOKUP G x /\
       op_taint u (Var x) = op_taint tn (Var x)) /\
     (!x. ~MEM x [hv;cv;cmp;dn] ==> FLOOKUP u.t_var x = FLOOKUP tn.t_var x) /\
-    (!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK b,H,u))
 Proof
   strip_tac >>
@@ -218,7 +218,7 @@ Theorem selected_array_child[local]:
     (!name. not_fresh_at ready name ==> FLOOKUP tvn.t_var name = FLOOKUP ta.t_var name) /\
     tvn.t_mem SUBSET ta.t_mem /\ tvn.t_stor = ta.t_stor /\
     tvn.t_trans = ta.t_trans /\ tvn.t_imm = ta.t_imm /\
-    (!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG)
       (a,Ga,ta) [] (OK v,Gv,tvn))
 Proof
   strip_tac >> drule selected_array_source_cons >> strip_tac >>
@@ -231,7 +231,7 @@ Proof
     `e`,`oid`,`base_addr`,`cap`,`Ga`,`ta`,`lower`,`PG`,`x`] mp_tac) >>
   (impl_tac >- gvs[GSYM calldata_member_own_def, selected_array_member_word]) >>
   strip_tac >> rename1 `abi_decode_footprint_frame _ a v` >>
-  rename1 `gas_origin_ptr_path _ (a,Ga,ta) [] (OK v,Gv,tvn)` >>
+  rename1 `gas_origin_ptr_path F _ (a,Ga,ta) [] (OK v,Gv,tvn)` >>
   qexistsl_tac [`x`,`rest`,`v`,`sc`,`Gv`,`tvn`] >>
   asm_rewrite_tac[calldata_member_resource_frame_def, calldata_member_own_def,
     calldata_member_wit_def, op_taint_def] >>
@@ -271,7 +271,7 @@ Theorem selected_array_backedge[local]:
     (!x. x <> nv ==> FLOOKUP tt.t_var x = FLOOKUP tn.t_var x) /\
     (!a n. a+n <= slot \/ slot+32 <= a ==>
       mem_bytes_at a n t.vs_memory = mem_bytes_at a n v.vs_memory) /\
-    (!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG)
       (v,G,tn) [] (OK t,Gt,tt))
 Proof
   strip_tac >>
@@ -385,7 +385,7 @@ Theorem selected_array_enter_child[local]:
       FLOOKUP ta.t_var x = FLOOKUP tn.t_var x) /\
     ta.t_mem = tn.t_mem /\ ta.t_stor = tn.t_stor /\
     ta.t_trans = tn.t_trans /\ ta.t_imm = tn.t_imm /\
-    (!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK a,Ga,ta))
 Proof
   strip_tac >>
@@ -600,7 +600,7 @@ Theorem selected_array_iteration_with_frame:
     (!x. abi_decoder_operand_live live (Var x) ==> FLOOKUP tt.t_var x = FLOOKUP tn.t_var x) /\
     tt.t_mem SUBSET tn.t_mem /\ tt.t_stor = tn.t_stor /\
     tt.t_trans = tn.t_trans /\ tt.t_imm = tn.t_imm /\
-    (!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,Gt,tt))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -624,7 +624,7 @@ Proof
     (qpat_assum `entry_decoder_obs s a` (ACCEPT_TAC o MATCH_MP entry_decoder_obs_fmp)) >>
   `(ctx_has_dalloca ctx ==> allocas_below_fmp a /\
     a.vs_alloca_next + pending_alloca_size fn a <= w2n a.vs_initial_fmp)` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] (OK a,Ga,ta)`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] (OK a,Ga,ta)`
        (qspecl_then [`ARB`,`{}`] mp_tac) >>
      map_every (fn pat => qpat_assum pat mp_tac)
        [`fn_inst_ids_distinct fn`,`a.vs_fmp = s.vs_fmp`,`alloca_inv a`,
@@ -636,7 +636,7 @@ Proof
     (SPEC_ALL selected_array_child)) >>
   (impl_tac >- (asm_rewrite_tac[] >> decide_tac)) >> strip_tac >>
   rename1 `v.vs_inst_idx = LENGTH last.cs_current_insts` >>
-  rename1 `gas_origin_ptr_path _ (a,Ga,ta) [] (OK v,Gv,tvn)` >>
+  rename1 `gas_origin_ptr_path F _ (a,Ga,ta) [] (OK v,Gv,tvn)` >>
   `live <= ready.cs_next_var /\ d <= d+32+j*type_memory_size tv /\
    d+32+j*type_memory_size tv+type_memory_size tv <= d+span` by decide_tac >>
   `calldata_member_resource_frame ctx fn site limit L H live d span s v ([] ++ sc)` by
@@ -685,7 +685,7 @@ Proof
   `lookup_var q v = SOME (n2w slot)` by asm_rewrite_tac[] >>
   `(ctx_has_dalloca ctx ==> allocas_below_fmp v /\
     v.vs_alloca_next + pending_alloca_size fn v <= w2n v.vs_initial_fmp)` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (a,Ga,ta) [] (OK v,Gv,tvn)`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (a,Ga,ta) [] (OK v,Gv,tvn)`
        (qspecl_then [`ARB`,`{}`] mp_tac) >>
      map_every (fn pat => qpat_assum pat mp_tac)
        [`fn_inst_ids_distinct fn`,`v.vs_fmp = a.vs_fmp`,`alloca_inv v`,
@@ -857,7 +857,7 @@ Theorem selected_array_iteration:
       FLOOKUP Gt x = FLOOKUP G x /\ op_taint tt (Var x) = op_taint tn (Var x)) /\
     tt.t_mem SUBSET tn.t_mem /\ tt.t_stor = tn.t_stor /\
     tt.t_trans = tn.t_trans /\ tt.t_imm = tn.t_imm /\
-    (!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,Gt,tt))
 Proof
   disch_tac >> mp_tac (SPEC_ALL selected_array_iteration_with_frame) >>

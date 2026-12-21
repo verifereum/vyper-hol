@@ -144,9 +144,9 @@ QED
 Theorem frame_history_observations_reachable_stack[local]:
   !vs C stk PG G tn fn inst s hs h.
     frame_history vs C stk PG G tn fn inst s hs h ==>
-      EVERY (\(j,t). ?stk PG G tn. frame_reachable vs C stk PG G tn fn j t) h /\
+      EVERY (\(j,t). ?stk PG G tn. frame_reachable F vs C stk PG G tn fn j t) h /\
       LIST_REL (\f. EVERY (\(j,t).
-        ?stk PG G tn. frame_reachable vs C stk PG G tn f.cf_fn j t)) stk hs
+        ?stk PG G tn. frame_reachable F vs C stk PG G tn f.cf_fn j t)) stk hs
 Proof
   ho_match_mp_tac frame_history_strongind >> rpt conj_tac >>
   rpt gen_tac >> strip_tac >> gvs[EVERY_APPEND]
@@ -160,7 +160,7 @@ QED
 Theorem frame_history_observation_reachable:
   frame_history vs C stk PG G tn fn inst s hs h /\ i < LENGTH h /\
   EL i h = (j,t) ==>
-  ?stk PG G tn. frame_reachable vs C stk PG G tn fn j t
+  ?stk PG G tn. frame_reachable F vs C stk PG G tn fn j t
 Proof
   strip_tac >> drule frame_history_observations_reachable_stack >>
   simp[EVERY_EL] >> strip_tac >> first_x_assum (qspec_then `i` mp_tac) >> simp[]
@@ -184,13 +184,13 @@ Proof
   simp[bp_dynamic_root_event_def] >> strip_tac >>
   rename1 `EL i h = (root,pre)` >>
   drule_all frame_history_observation_reachable >> strip_tac >>
-  rename1 `frame_reachable vs C pstk PPG PGP ptn fn root pre` >>
+  rename1 `frame_reachable F vs C pstk PPG PGP ptn fn root pre` >>
   `EVERY wf_function C.ctx_functions` by
     fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM] >>
   `raw_mem_ok C fn root pre` by metis_tac[frame_reachable_mem_inv] >>
   `MEM fn C.ctx_functions` by metis_tac[frame_reachable_functions_member] >>
   `active_inst fn root pre` by
-    (qpat_x_assum `frame_reachable vs C pstk PPG PGP ptn fn root pre` mp_tac >>
+    (qpat_x_assum `frame_reachable F vs C pstk PPG PGP ptn fn root pre` mp_tac >>
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
   `MEM root (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `o2_ptr_ok P fn` by fs[EVERY_MEM] >>
@@ -407,7 +407,7 @@ QED
 
 Theorem o2_frame_reachable_prov_support[local]:
   !vs C stk PG G tn fn inst s.
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   !P. EVERY (o2_ptr_ok P) C.ctx_functions ==>
   MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn /\
   (!k site. k < LENGTH PG /\ EL k PG = SOME site ==> k IN P fn.fn_name) /\
@@ -442,7 +442,7 @@ Proof
 QED
 
 Theorem o2_frame_affine_provenance_exclusions:
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   EVERY (o2_ptr_ok P) C.ctx_functions /\
   (inst.inst_opcode = ADD \/ inst.inst_opcode = SUB) /\
   inst.inst_operands = [a;b] ==>
@@ -454,7 +454,7 @@ Proof
   disch_then (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
   `o2_ptr_ok P fn` by fs[EVERY_MEM] >>
   `active_inst fn inst s` by
-    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `affine_pointer_ops fn (ptr_roots P fn)` by fs[o2_ptr_ok_def] >>
@@ -1592,7 +1592,7 @@ Proof
         frame_history_observation_reachable) >>
       strip_tac >>
       `active_inst fn at_root at_pre` by
-        (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ at_root at_pre` mp_tac >>
+        (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ at_root at_pre` mp_tac >>
          simp[Once frame_reachable_cases] >> metis_tac[]) >>
       `at_root = root` by
         metis_tac[active_inst_mem_fn_insts, fn_inst_ids_distinct_inj, wf_function_def] >>
@@ -1652,7 +1652,7 @@ Proof
     metis_tac[bb_well_formed_def] >>
   drule_all frame_history_observation_reachable >> strip_tac >>
   `active_inst fn root pre` by
-    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ root pre` mp_tac >>
+    (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ root pre` mp_tac >>
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
   `?rb. MEM rb fn.fn_blocks /\ rb.bb_label = pre.vs_current_bb /\
     pre.vs_inst_idx < LENGTH rb.bb_instructions /\ EL pre.vs_inst_idx rb.bb_instructions = root` by

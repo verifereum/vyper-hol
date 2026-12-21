@@ -143,7 +143,7 @@ Proof
   drule inl_fit_history_pop_retained >> strip_tac >>
   drule_all inl_fit_retained_exit >> strip_tac >>
   `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
-  `frame_reachable vs C (cf::stk) PG G tn fn i s` by
+  `frame_reachable F vs C (cf::stk) PG G tn fn i s` by
     (qpat_assum `inl_fit_at _ _ _ _ _ _ (JointConfig (cf::stk) _ _ _ _ _ _ _ _ _ _) _ _ _ _ _ _ _ _ _ _ _ _`
        (strip_assume_tac o PURE_REWRITE_RULE [inl_fit_at_def, inl_site_boundary_def]) >>
      metis_tac[occ_frame_reachable_projection]) >>

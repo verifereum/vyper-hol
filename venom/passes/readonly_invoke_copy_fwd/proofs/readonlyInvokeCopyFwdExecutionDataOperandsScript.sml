@@ -21,7 +21,7 @@ Theorem ricf_execution_data_copy_operands:
   ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
   EVERY wf_ssa C.ctx_functions /\ EVERY ricf_param_order_ok C.ctx_functions /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  ptr_discipline F lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
   MEM inst.inst_opcode [CALLDATACOPY;DLOADBYTES;CODECOPY;RETURNDATACOPY] /\
   inst.inst_operands = [addr;srcop;lenop] /\
   eval_operand addr s = SOME dst /\ eval_operand srcop s = SOME src /\
@@ -31,7 +31,7 @@ Theorem ricf_execution_data_copy_operands:
     eval_operand srcop t = SOME src /\ eval_operand lenop t = SOME szw
 Proof
   strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `~(pure_decode_opcode inst.inst_opcode \/

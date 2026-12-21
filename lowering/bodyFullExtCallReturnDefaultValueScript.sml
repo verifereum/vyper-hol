@@ -74,7 +74,7 @@ Theorem extcall_default_return_alloc_cut:
   (?H. valid_horizon cx st0 H ee.storage_trace) ==>
   ?q w a J tm.
     buf.buf_operand = Var q /\ not_fresh_at ar q /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK a,J,tm)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK a,J,tm)) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
       stmt_state_rel H ctx func cenv cx ee a /\
       storage_well_formed_on cx ee (FST H) /\
@@ -108,7 +108,8 @@ Proof
     (qpat_assum `stmt_state_rel _ ctx func cenv cx ee t`
        (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
   drule_all (INST_TYPE [``:'b`` |-> ``:256``]
-    (SPEC_ALL alloc_buffer_origin_ptr_path_exact)) >>
+    (SPEC_ALL (REWRITE_RULE []
+      (Q.INST [`retaint` |-> `F`] alloc_buffer_origin_ptr_path_exact)))) >>
   disch_then (qspecl_then [`tn`, `explicit`, `PG`, `G`]
     (qx_choose_then `q` (qx_choose_then `w` (qx_choose_then `a`
       (qx_choose_then `J` (qx_choose_then `tm` strip_assume_tac)))))) >>
@@ -270,7 +271,7 @@ Theorem extcall_return_full_default_value:
            od) (ee with gas_obs := tail) =
           (res, ee with gas_obs := tail)) /\
       (!H. valid_horizon cx st0 H ee.storage_trace ==>
-        gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+        gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
           (t, G, tn) [] (r, G', tn') /\
         ((?t'. r = OK t' /\ ?tv. res = INL tv /\
          vv_post H ctx func cenv cx
@@ -394,8 +395,8 @@ Resume extcall_return_full_default_value[entry]:
     (qpat_assum `new_block dl a6 = (old1,ds)`
        (strip_assume_tac o MATCH_MP emitHelperPropsTheory.new_block_props) >> simp[]) >>
   `u.vs_current_bb = ds.cs_current_bb /\ u.vs_inst_idx = LENGTH ds.cs_current_insts` by simp[] >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK u,Gu,tu)` by
-    (gen_tac >> qpat_assum `!D. gas_origin_ptr_path _ (t,G,tn) _ _` (qspec_then `D` mp_tac) >>
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK u,Gu,tu)` by
+    (gen_tac >> qpat_assum `!D. gas_origin_ptr_path F _ (t,G,tn) _ _` (qspec_then `D` mp_tac) >>
      disch_then (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
      disch_then (qspecl_then [`a`, `J`, `tm`, `[]`, `OK u`, `Gu`, `tu`] mp_tac) >> simp[]) >>
   `sr.cs_next_var <= ar.cs_next_var /\ sr.cs_next_id <= ar.cs_next_id` by
@@ -479,7 +480,7 @@ Resume extcall_return_full_default_value[entry]:
        (strip_assume_tac o SRULE [safe_operand_def]) >>
      metis_tac[freshWritesTheory.not_fresh_at_mono]) >>
   `?p Gp tp.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK p,Gp,tp)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK p,Gp,tp)) /\
     typed_copy_state_frame ds (w2n dw) (type_memory_size rtv) u p /\
     (!mem. mem_agree_outside tp.t_mem p.vs_memory mem ==>
       val_in_memory rtv dv (w2n dw) mem) /\
@@ -620,7 +621,7 @@ Resume extcall_return_full_default_value[widened_store]:
     [`xs` |-> `src`, `xd` |-> `q`, `dty` |-> `ret_type`, `sty` |-> `default_ty`,
      `sa` |-> `ds`, `sb` |-> `de`, `stv` |-> `tv`, `dtv` |-> `rtv`,
      `v` |-> `dv`, `tenv` |-> `get_tenv cx`, `s` |-> `u`,
-     `G` |-> `Gu`, `tn` |-> `tu`, `sw` |-> `w`]
+     `G` |-> `Gu`, `tn` |-> `tu`, `sw` |-> `w`, `retaint` |-> `F`]
     logStoreDataOriginPtrTheory.compile_store_memory_origin_ptr_path) >>
   (impl_tac >-
      (rpt conj_tac >> asm_rewrite_tac[] >> simp[] >>
@@ -670,8 +671,8 @@ Resume extcall_return_full_default_value[after_payload]:
     (rewrite_tac[allocas_from_def] >>
      qpat_assum `p.vs_allocas = u.vs_allocas` SUBST1_TAC >>
      qpat_assum `allocas_from lo u` (ACCEPT_TAC o REWRITE_RULE[allocas_from_def])) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK p,Gp,tp)` by
-    (gen_tac >> qpat_assum `!D. gas_origin_ptr_path _ (t,G,tn) [] (OK u,Gu,tu)`
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK p,Gp,tp)` by
+    (gen_tac >> qpat_assum `!D. gas_origin_ptr_path F _ (t,G,tn) [] (OK u,Gu,tu)`
        (qspec_then `D` mp_tac) >>
      disch_then (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
      disch_then (qspecl_then [`u`,`Gu`,`tu`,`[]`,`OK p`,`Gp`,`tp`] mp_tac) >> simp[]) >>
@@ -751,12 +752,12 @@ Resume extcall_return_full_default_value[after_payload]:
   simp[create_size_exit_ok_non_exhalt, fragExecTheory.exit_result_def,
        exprSimDefsTheory.expr_exit_def] >>
   qx_gen_tac `H'` >> strip_tac >>
-  qpat_assum `!D. gas_origin_ptr_path _ (t,G,tn) [] (OK p,Gp,tp)`
+  qpat_assum `!D. gas_origin_ptr_path F _ (t,G,tn) [] (OK p,Gp,tp)`
     (qspec_then `DF H'` mp_tac) >>
   disch_then (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
   disch_then (qspecl_then [`p`,`Gp`,`tp`,`[]`,`Abort Revert_abort z`,`Gcheck`,`tcheck`] mp_tac) >>
   simp[] >> disch_then irule >>
-  qpat_assum `!D. gas_origin_ptr_path _ (p,Gp,tp) [] _` (qspec_then `DF H'` mp_tac) >>
+  qpat_assum `!D. gas_origin_ptr_path F _ (p,Gp,tp) [] _` (qspec_then `DF H'` mp_tac) >>
   simp[Abbr `z`, Abbr `Gcheck`, Abbr `tcheck`, Abbr `out`]
 QED
 Resume extcall_return_full_default_value[default_success]:
@@ -766,7 +767,7 @@ Resume extcall_return_full_default_value[default_success]:
     update_var out cw p with vs_inst_idx := LENGTH ck.cs_current_insts` >>
   qabbrev_tac `Gc = if skip then Gp else Gp \\ out` >>
   qabbrev_tac `tc = if skip then tp else tp with t_var := tp.t_var |+ (out,{})` >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (p,Gp,tp) [] (OK checked,Gc,tc)` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (p,Gp,tp) [] (OK checked,Gc,tc)` by
     (Cases_on `skip` >-
       (simp[Abbr `checked`, Abbr `Gc`, Abbr `tc`] >>
        gen_tac >> irule (cj 1 gas_origin_ptr_path_rules) >> simp[]) >>
@@ -817,7 +818,7 @@ Resume extcall_return_full_default_value[default_success]:
      qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp p` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> Cases_on `skip` >>
      simp[allocas_below_fmp_def, update_var_def] >> metis_tac[]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (checked,Gc,tc) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (checked,Gc,tc) []
       (OK (jump_to xl checked),Gc,tc)` by
     (gen_tac >> irule decoderNavigationPtrTheory.jump_origin_ptr_path >>
      simp[IgnAsm `ck.cs_current_bb = _`] >>
@@ -851,16 +852,16 @@ Resume extcall_return_full_default_value[default_success]:
      Cases_on `skip` >>
      simp[NoAsms, Abbr `z`, Abbr `checked`, Abbr `tc`, jump_to_def, update_var_def] >>
      simp[]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK z,Gc,tc)` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK z,Gc,tc)` by
     (gen_tac >>
-     `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (checked,Gc,tc) [] (OK z,Gc,tc)` by
+     `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (checked,Gc,tc) [] (OK z,Gc,tc)` by
        simp[Abbr `z`] >>
-     `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (p,Gp,tp) [] (OK z,Gc,tc)` by
-       (qpat_assum `!D. gas_origin_ptr_path _ (p,Gp,tp) [] (OK checked,Gc,tc)`
+     `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (p,Gp,tp) [] (OK z,Gc,tc)` by
+       (qpat_assum `!D. gas_origin_ptr_path F _ (p,Gp,tp) [] (OK checked,Gc,tc)`
           (qspec_then `D` (mp_tac o MATCH_MP gas_origin_ptr_path_append)) >>
         disch_then (qspecl_then [`checked`,`Gc`,`tc`,`[]`,`OK z`,`Gc`,`tc`] mp_tac) >>
         simp[]) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (t,G,tn) [] (OK p,Gp,tp)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (t,G,tn) [] (OK p,Gp,tp)`
        (qspec_then `D` (mp_tac o MATCH_MP gas_origin_ptr_path_append)) >>
      disch_then (qspecl_then [`p`,`Gp`,`tp`,`[]`,`OK z`,`Gc`,`tc`] mp_tac) >>
      simp[]) >>

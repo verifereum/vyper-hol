@@ -110,7 +110,7 @@ fun sha_memory_prepare_tac4 g = (
 
 fun sha_abort_origin_uniform_tac g = (
   `?j. !H. valid_horizon cx st0 H mid.storage_trace ==>
-     gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (s,G1,tn1) [F]
        (Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort)
          (t with vs_inst_idx := j),Gf,tf)` by
@@ -133,10 +133,10 @@ fun sha_abort_size_tac g = (
     (`?arg. compile_sha256_bytes arg sm = (op,sn) \/
        (?m. compile_sha256_bytesm arg m sm = (op,sn))` suffices_by
        (disch_then (qx_choose_then `arg` assume_tac) >>
-        qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _`
+        qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _`
           (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then assume_tac)) >>
         irule sha_abort_path_exit_size >>
-        qpat_assum `gas_origin_ptr_path _ _ _ _` (irule_at Any) >>
+        qpat_assum `gas_origin_ptr_path F _ _ _ _` (irule_at Any) >>
         metis_tac[]) >>
      FIRST [qexists_tac `v` >> disj2_tac >> goal_assum (drule_at Any),
             qexists_tac `Var p` >> disj1_tac >> first_assum ACCEPT_TAC])
@@ -149,7 +149,7 @@ fun sha_memory_abort_origin_tac g = (
   drule_all sha_bytes_abort_ptr_at >>
   disch_then (qspec_then `PG` strip_assume_tac) >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
-    inst_seq_ptr (DF H) lo ctx func PG G1 tn1 (emitted_insts sm sn) s Gf tf` by
+    inst_seq_ptr F (DF H) lo ctx func PG G1 tn1 (emitted_insts sm sn) s Gf tf` by
     (gen_tac >> disch_tac >>
      `ghost_inv_at (DF H) lo d cenv cx mid G1 tn1 s` by metis_tac[] >>
      `stmt_state_rel H ctx func cenv cx mid s` by
@@ -165,8 +165,8 @@ fun sha_memory_abort_origin_tac g = (
      (impl_tac >- simp[]) >>
      disch_then (qx_choosel_then [`u`, `G2`, `tn2`] strip_assume_tac) >>
      `G2 = Gf /\ tn2 = tf` by
-       (qpat_assum `inst_seq_ptr (DF H) lo ctx func PG G1 tn1 _ s G2 tn2` mp_tac >>
-        qpat_assum `inst_seq_ptr (DF (storage_trace_horizon mid.storage_trace))
+       (qpat_assum `inst_seq_ptr F (DF H) lo ctx func PG G1 tn1 _ s G2 tn2` mp_tac >>
+        qpat_assum `inst_seq_ptr F (DF (storage_trace_horizon mid.storage_trace))
           lo ctx func PG G1 tn1 _ s Gf tf` mp_tac >>
         POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[inst_seq_ptr_ghost_unique]) >>
      gvs[]) >>
@@ -223,7 +223,7 @@ fun sha_memory_abort_post_finish_tac g = (
   `valid_horizon cx st0 H mid.storage_trace` by
     (qpat_assum `!H. valid_horizon cx st0 H ef.storage_trace <=> _`
        (qspec_then `H` (drule_then ACCEPT_TAC o iffLR))) >>
-  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
     (qspec_then `H` (drule_then assume_tac)) >>
   qpat_assum `!res : eval_result + exception.
     !(H : (bool # bytes32 # type_value) list # num list) target rqs.
@@ -243,7 +243,7 @@ fun sha_memory_success_setup_tac g = (
 
 fun sha_memory_success_horizons_tac g = (
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
-    inst_seq_ptr (DF H) lo ctx func PG G1 tn1 (emitted_insts sm sn) s Gf tf /\
+    inst_seq_ptr F (DF H) lo ctx func PG G1 tn1 (emitted_insts sm sn) s Gf tf /\
     ghost_inv_at (DF H) lo d cenv cx (SND (take_call_outcome NONE 2w bs NONE mid)) Gf tf t` by
     (gen_tac >> disch_tac >>
      qpat_assum `!H. valid_horizon _ _ H _ ==> expr_post H _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
@@ -267,9 +267,9 @@ fun sha_memory_success_horizons_tac g = (
         qpat_assum `run_inst_seq (emitted_insts sm sn) s = OK t`
           (fn th => once_rewrite_tac[th]) >> simp[]) >>
      qpat_x_assum `u = t` SUBST_ALL_TAC >>
-     qpat_assum `inst_seq_ptr (DF H) lo ctx func PG G1 tn1 _ s G2 tn2`
+     qpat_assum `inst_seq_ptr F (DF H) lo ctx func PG G1 tn1 _ s G2 tn2`
        (fn current => qpat_assum
-         `inst_seq_ptr (DF (storage_trace_horizon mid.storage_trace))
+         `inst_seq_ptr F (DF (storage_trace_horizon mid.storage_trace))
            lo ctx func PG G1 tn1 _ s Gf tf`
          (strip_assume_tac o MATCH_MP inst_seq_ptr_ghost_unique o CONJ current)) >>
      qpat_x_assum `G2 = Gf` SUBST_ALL_TAC >>
@@ -356,12 +356,12 @@ fun sha_success_post_tac build_post g = (
   qpat_assum `!H. valid_horizon _ _ H _ ==> expr_post H _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (fn family => qpat_assum `valid_horizon cx st0 H mid.storage_trace`
          (fn valid => strip_assume_tac (MATCH_MP (Q.SPEC `H` family) valid))) >>
-  `inst_seq_ptr (DF H) lo ctx func PG G1 tn1 (emitted_insts sm sn) s Gf tf /\
+  `inst_seq_ptr F (DF H) lo ctx func PG G1 tn1 (emitted_insts sm sn) s Gf tf /\
    ghost_inv_at (DF H) lo d cenv cx (SND (take_call_outcome NONE 2w bs NONE mid)) Gf tf t` by
     metis_tac[] >>
   `ghost_sites_placed ctx Gf t` by
     (irule inst_seq_ptr_ghost_sites_placed >>
-     qpat_assum `inst_seq_ptr (DF H) lo ctx func PG G1 tn1 (emitted_insts sm sn) s Gf tf`
+     qpat_assum `inst_seq_ptr F (DF H) lo ctx func PG G1 tn1 (emitted_insts sm sn) s Gf tf`
        (irule_at Any) >>
      simp[] >>
      qpat_assum `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) _` mp_tac >>
@@ -418,9 +418,9 @@ fun sha_success_post_tac build_post g = (
 Theorem sha_vv_sim_full:
   !DF lo d ctx shadow_ctx PG func shadow_func cenv cx env ty ann e es.
     expr_body_pre_mods mods cenv cx env (Builtin ann Sha256 [e]) es /\
-    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx (expr_type e) e es ==>
-    expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin ann Sha256 [e]) es
 Proof
   rpt gen_tac >> strip_tac >>
@@ -476,7 +476,7 @@ Proof
      qexistsl [`BaseT (BytesT (Fixed 32))`, `[e]`, `Sha256`, `es`] >> simp[]) >>
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
     metis_tac[expr_body_pre_mods_gas_admissible] >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
     `v`, `s0`, `G0`, `tn0`] mp_tac) >>
@@ -485,7 +485,7 @@ Proof
 QED
 
 Resume sha_vv_sim_full[bind]:
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ baseQ baseR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ baseQ baseR` >>
   rewrite_tac[eval_expr_sha256_action] >> irule gas_outcome_full_mods_bind_all >> BETA_TAC >>
   `!res : value + exception. !r.
      (?exc. res = INR exc /\ expr_exit (INR exc : eval_result + exception) r) <=> expr_exit res r` by
@@ -503,7 +503,7 @@ Resume sha_vv_sim_full[bind]:
   qexists_tac `\H res ee G tn t. baseQ H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []` >>
   conj_tac >- suspend "hashed" >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac >- (simp[Abbr `baseR`] >> rpt strip_tac >> Cases_on `res` >>
     gvs[exprSimDefsTheory.expr_exit_def, exprSimDefsTheory.halt_exit_def] >>
     metis_tac[expr_exit_INR_type]) >>
@@ -735,7 +735,7 @@ Resume sha_vv_sim_full[fixed_success]:
   drule_all sha_fixed_success_frame_at >>
   disch_then (qspec_then `PG` strip_assume_tac) >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
-    inst_seq_ptr (DF H) lo ctx func PG G1 tn1 (emitted_insts sm sn) s Gf tf /\
+    inst_seq_ptr F (DF H) lo ctx func PG G1 tn1 (emitted_insts sm sn) s Gf tf /\
     ghost_inv_at (DF H) lo d cenv cx (SND (take_call_outcome NONE 2w bs NONE mid)) Gf tf t` by
     (gen_tac >> disch_tac >>
      `expr_post H ctx func cenv cx e es sa sm s0 mid (BytesV bs) v s /\
@@ -751,8 +751,8 @@ Resume sha_vv_sim_full[fixed_success]:
           (fn th => once_rewrite_tac[th]) >> simp[]) >>
      qpat_x_assum `u = t` SUBST_ALL_TAC >>
      `G2 = Gf /\ tn2 = tf` by
-       (qpat_assum `inst_seq_ptr (DF H) lo ctx func PG G1 tn1 _ s G2 tn2` mp_tac >>
-        qpat_assum `inst_seq_ptr (DF (storage_trace_horizon mid.storage_trace))
+       (qpat_assum `inst_seq_ptr F (DF H) lo ctx func PG G1 tn1 _ s G2 tn2` mp_tac >>
+        qpat_assum `inst_seq_ptr F (DF (storage_trace_horizon mid.storage_trace))
           lo ctx func PG G1 tn1 _ s Gf tf` mp_tac >>
         POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[inst_seq_ptr_ghost_unique]) >>
      gvs[ghost_inv_at_inst_idx, ghost_inv_at_def] >>
@@ -772,7 +772,7 @@ Resume sha_vv_sim_full[fixed_abort]:
   drule_all sha_fixed_abort_ptr_at >>
   disch_then (qspec_then `PG` strip_assume_tac) >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
-    inst_seq_ptr (DF H) lo ctx func PG G1 tn1 (emitted_insts sm sn) s Gf tf` by
+    inst_seq_ptr F (DF H) lo ctx func PG G1 tn1 (emitted_insts sm sn) s Gf tf` by
     (gen_tac >> disch_tac >>
      `ghost_inv_at (DF H) lo d cenv cx mid G1 tn1 s` by metis_tac[] >>
      `stmt_state_rel H ctx func cenv cx mid s` by
@@ -781,8 +781,8 @@ Resume sha_vv_sim_full[fixed_abort]:
        (SPEC_ALL sha_fixed_abort_ptr_at)) >>
      disch_then (qspec_then `PG` (qx_choosel_then [`u`, `G2`, `tn2`] strip_assume_tac)) >>
      `G2 = Gf /\ tn2 = tf` by
-       (qpat_assum `inst_seq_ptr (DF H) _ _ _ _ _ _ _ _ G2 tn2` mp_tac >>
-        qpat_assum `inst_seq_ptr (DF (storage_trace_horizon mid.storage_trace))
+       (qpat_assum `inst_seq_ptr F (DF H) _ _ _ _ _ _ _ _ G2 tn2` mp_tac >>
+        qpat_assum `inst_seq_ptr F (DF (storage_trace_horizon mid.storage_trace))
           _ _ _ _ _ _ _ _ Gf tf` mp_tac >>
         POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[inst_seq_ptr_ghost_unique]) >>
      gvs[]) >>

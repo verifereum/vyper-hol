@@ -19,7 +19,7 @@ Libs
 Theorem ld_focus_residual_data_effect:
   o1_ctx_shape C /\ pre_fmp_syntax_ok fn /\ o1_safe_upto D lo n C vs /\
   ld_sync lo P C vs stk PG G tn fn inst s t A (f::fs) N /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ^ld_probe_stable lo P Sigma names fs0 f0 A0 A (f::fs) /\
   ld_envelope f.lf_supply fn s s.vs_inst_idx [inst] p /\ t.vs_inst_idx = p /\
@@ -88,7 +88,7 @@ Proof
        (strip_assume_tac o REWRITE_RULE[o1_safe_upto_def, o1_ptr_safe_upto_def,
                                        ptr_discipline_upto_def, ptr_state_ok_def]) >>
      simp[] >>
-     qpat_assum `!stk PG G tn fn inst s. frame_reachable_while _ _ _ stk PG G tn fn inst s /\ _ ==> _`
+     qpat_assum `!stk PG G tn fn inst s. frame_reachable_while F _ _ _ stk PG G tn fn inst s /\ _ ==> _`
        (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`inst`,`s`] mp_tac) >> simp[]) >>
   qpat_x_assum `MEM inst.inst_opcode [NOP;ASSERT;ASSERT_UNREACHABLE;ISTORE;SHA3;INITIAL_FMP;BUMP]` kall_tac >>
   Cases_on `MEM inst.inst_opcode [NOP;ASSERT;ASSERT_UNREACHABLE]`

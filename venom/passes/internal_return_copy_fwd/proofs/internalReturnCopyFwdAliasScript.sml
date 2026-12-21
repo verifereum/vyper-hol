@@ -728,7 +728,7 @@ QED
 
 Theorem ircf_alias_frames_reachable:
   !vs C stk PG G tn fn inst s.
-    frame_reachable vs C stk PG G tn fn inst s ==>
+    frame_reachable F vs C stk PG G tn fn inst s ==>
     EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
     EVERY fn_inst_wf C.ctx_functions /\ vs.vs_allocas = FEMPTY ==>
     ircf_alias_frames C stk fn inst s G
@@ -767,7 +767,7 @@ Proof
 QED
 
 Theorem ircf_alias_reachable_operand:
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
   inst.inst_opcode <> PHI /\ MEM (Var v) inst.inst_operands ==>
@@ -779,7 +779,7 @@ Proof
 QED
 
 Theorem ircf_alias_reachable_saved_operand:
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
   MEM f stk /\ MEM (Var v) f.cf_inst.inst_operands ==>
@@ -812,7 +812,7 @@ Proof
 QED
 
 Theorem ircf_alias_reachable_earlier_operand:
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -1147,7 +1147,7 @@ Proof
 QED
 
 Theorem ircf_redirect_reachable_revert_operand:
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -1932,10 +1932,10 @@ QED
 
 Theorem ircf_completed_bases_frames_reachable:
   !vs C stk PG G tn fn inst s.
-    frame_reachable vs C stk PG G tn fn inst s ==>
+    frame_reachable F vs C stk PG G tn fn inst s ==>
     EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
     EVERY fn_inst_wf C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
-    ptr_discipline lo C vs ==>
+    ptr_discipline F lo C vs ==>
     ircf_completed_bases fn s /\
     EVERY (\f. ircf_completed_bases f.cf_fn f.cf_state) stk
 Proof
@@ -1985,19 +1985,19 @@ Proof
 QED
 
 Theorem ircf_completed_bases_reachable:
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
-  ptr_discipline lo C vs ==> ircf_completed_bases fn s
+  ptr_discipline F lo C vs ==> ircf_completed_bases fn s
 Proof
   metis_tac[ircf_completed_bases_frames_reachable]
 QED
 
 Theorem ircf_completed_bases_saved_reachable:
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
-  ptr_discipline lo C vs /\ MEM f stk ==>
+  ptr_discipline F lo C vs /\ MEM f stk ==>
   ircf_completed_bases f.cf_fn f.cf_state
 Proof
   strip_tac >> drule_all ircf_completed_bases_frames_reachable >>

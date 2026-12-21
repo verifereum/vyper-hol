@@ -68,7 +68,7 @@ Resume concat_sim_prefix[domain]:
          qspec_then `PG` assume_tac
            (MATCH_MP (REWRITE_RULE [GSYM CONJ_ASSOC] concat_args_sim_full) ready')
        end) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (mp_tac) >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (mp_tac) >>
   simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> disch_tac >>
   drule_then (fn th => rewrite_tac[th]) eval_expr_concat_bind >>
   qhdtm_assum `gas_outcome_full` (mp_then Any irule gas_prefix_full_bind_no_outcome) >>

@@ -18,7 +18,7 @@ Theorem abi_encode_mstore_origin_path:
     allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
     inst_mem_below_frontier (mk_inst id MSTORE [Var dst;value] []) s /\
     inst_dload_in_section (mk_inst id MSTORE [Var dst;value] []) s ==>
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK ((mstore (w2n a) w s) with vs_inst_idx := SUC s.vs_inst_idx),
        G, step_taint (mk_inst id MSTORE [Var dst;value] []) s (mstore (w2n a) w s) tn)
 Proof
@@ -29,10 +29,10 @@ Proof
          exec_write2_def, eval_operand_def] >>
   drule_all mstore_ghost_frame >>
   disch_then (qspecl_then [`PG`, `G`, `id`] strip_assume_tac) >>
-  `ghost_step 0 ctx PG G tn (mk_inst id MSTORE [Var dst;value] []) s =
+  `ghost_step F 0 ctx PG G tn (mk_inst id MSTORE [Var dst;value] []) s =
     (G, step_taint (mk_inst id MSTORE [Var dst;value] []) s (mstore (w2n a) w s) tn)` by
     (fs[Once ghost_step_def, mk_inst_def]) >>
-  `ptr_safe_step D lo 0 ctx func PG G tn (mk_inst id MSTORE [Var dst;value] []) s` by
+  `ptr_safe_step F D lo 0 ctx func PG G tn (mk_inst id MSTORE [Var dst;value] []) s` by
     (simp[Once ptr_safe_step_def, mk_inst_def] >>
      irule (SRULE [mk_inst_def] ptr_inst_ok_mstore_tainted) >> simp[]) >>
   irule step_origin_ptr_path >>

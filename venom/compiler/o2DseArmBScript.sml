@@ -3,7 +3,7 @@ Ancestors
   o2DseFreeSet o2DseAccessSupplier o2DseOneStore
   frameExecutionHistory frameHistoryDefinitions frameHistoryInstructions
   o2PtrProvenance frameHistoryCfg frameCfgBoundary venomInstProofs venomWfProps
-  deadStoreElimDefs deadStoreElimLiveness relation
+  deadStoreElimDefs deadStoreElimRefDefs deadStoreElimLiveness relation
   venomFnInstsProofs venomInstIdsProps venomEffects basePtrProofs basePtrDefs memAliasDefs memLocDefs
   contextCodegenRel
   venomExecProofs venomWf venomInst venomState finite_map list rich_list

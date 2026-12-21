@@ -381,7 +381,7 @@ Definition inl_scoped_checked_reachable_def:
   inl_scoped_checked_reachable pending vs C stk PG G tn fn i s <=>
     vs.vs_alloca_next < dimword (:256) /\
     (ctx_has_dalloca C ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
-    frame_reachable_while
+    frame_reachable_while F
       (\G tn fn inst s. inliner_allocation_fits vs C inst s /\
         inl_scoped_headroom_at (pending fn s) C fn inst s /\ ~cut_safe_decode_stop G tn fn s)
       vs C stk PG G tn fn i s
@@ -389,7 +389,7 @@ End
 
 Theorem inl_scoped_checked_ordinary_access:
   (!stk PG G tn fn i s.
-     frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
+     frame_reachable_while F (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
        vs C stk PG G tn fn i s /\ ~cut_safe_decode_stop G tn fn s ==>
      ptr_state_ok lo G tn fn i s) /\
   inliner_uncut_rfp_checked lo C vs /\
@@ -399,7 +399,7 @@ Theorem inl_scoped_checked_ordinary_access:
 Proof
   simp[inl_scoped_checked_reachable_def, inliner_uncut_rfp_checked_def, ptr_state_ok_def] >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
      vs C stk PG G tn fn i s` by
     (drule inl_reach_strengthen >> disch_then irule >> simp[]) >>
   metis_tac[]
@@ -437,13 +437,13 @@ QED
 Theorem inl_scoped_checked_reachable_from_fits:
   EVERY wf_function C.ctx_functions /\ inlined_frames_fit vs C /\
   inlined_dallocas_fit vs C /\ mem_inv (\C f i s. inl_scoped_headroom_at (pending f s) C f i s) C vs /\
-  frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
     vs C stk PG G tn fn i s ==>
   inl_scoped_checked_reachable pending vs C stk PG G tn fn i s /\
   inl_scoped_headroom_at (pending fn s) C fn i s
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `!a b c d f j t. frame_reachable vs C a b c d f j t ==>
+  `!a b c d f j t. frame_reachable F vs C a b c d f j t ==>
       raw_reachable vs C f j t` by metis_tac[frameRawProjectionTheory.frame_reachable_raw] >>
   `raw_reachable vs C fn i s` by metis_tac[frame_reachable_while_unrestricted] >>
   `!f j t. raw_reachable vs C f j t ==>

@@ -14,7 +14,7 @@ Theorem empty_alloc_checked_run:
     run_inst_seq (emitted_insts sa sb) s = OK t /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
     ?p. buf.buf_operand = Var p /\
-      inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s
+      inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s
         (step_prov PG G (mk_inst sa.cs_next_id ALLOCA [Lit (n2w sz)] [p]) t)
         (step_taint (mk_inst sa.cs_next_id ALLOCA [Lit (n2w sz)] [p]) s t tn)
 Proof
@@ -34,7 +34,7 @@ Theorem empty_alloc_checked_coverage:
       [STRING #"%" (toString sa.cs_next_var)]) (fn_insts func) /\
     sz < dimword (:256) ==>
     ?p G' tn'. buf.buf_operand = Var p /\
-      inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
+      inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
       ptr_covers G' tn' p t sz /\
       (!q k. q <> p /\ ptr_covers G tn q s k ==>
          ptr_covers G' tn' q t k) /\
@@ -244,7 +244,7 @@ Theorem empty_alloc_buffer_certificate:
     n < dimword (:256) /\
     ghost_inv H d cenv cx es G tn s ==>
     ?p G' tn'. buf.buf_operand = Var p /\
-      inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
+      inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
       ptr_covers G' tn' p t n /\
       ghost_inv H d cenv cx es G' tn' t /\
       ghost_kept cenv es sa G tn s G' tn'

@@ -37,7 +37,7 @@ Theorem ptr_paired_decode_stop_relocated_upto:
   decode_stop at.po_prov at.po_taint at.po_fn at.po_state
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `ptr_discipline_upto lo n C vs` by fs[o1_ptr_safe_upto_def] >>
+  `ptr_discipline_upto F lo n C vs` by fs[o1_ptr_safe_upto_def] >>
   drule_all focus_concretize_cut_ghost_endpoint_ptr_safe >> strip_tac >>
   drule ptr_paired_prefix_memory >> strip_tac >>
   drule_all ptr_paired_decode_relocation_upto >>

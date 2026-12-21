@@ -15,7 +15,7 @@ Theorem focus_fmp_dalloca_active_upto:
   EVERY pre_fmp_syntax_ok C.ctx_functions /\ raw0 = w2n vs.vs_fmp /\
   (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
                dalloca_no_wrap inst s) /\
-  frame_reachable vs C stk PG G tn fn inst s /\ gas_cut n vs s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ gas_cut n vs s /\
   wf_function fn /\ ssa_form fn /\ all_reachable fn /\
   active_inst fn inst s /\ inst.inst_opcode = DALLOCA /\ inst.inst_outputs = [out] /\
   step_inst k C inst s = OK s1 /\

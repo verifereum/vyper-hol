@@ -362,7 +362,7 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-Theorem lower_dload_defs_reach_uses[local]:
+Theorem lower_dload_defs_reach_uses:
   lower_dload_function_supply s f = (g,t) /\ fn_inst_wf f /\
   fn_inst_ids_distinct f /\ fn_defs_reach_uses f ==>
   fn_defs_reach_uses g

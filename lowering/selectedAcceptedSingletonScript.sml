@@ -64,14 +64,14 @@ Proof
        (qspec_then `id` mp_tac)) >> gvs[eval_operand_def])) >>
   disch_then (qx_choose_then `t` (qx_choose_then `scratch`
     (qx_choose_then `Ht` (qx_choose_then `ut` strip_assume_tac)))) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s,G,tn) [] (OK t,Ht,ut)` by
     (rpt gen_tac >> irule dispatched_decoder_joint_then >>
      qexistsl_tac [`H`, `ready`, `u`] >> simp[]) >>
   `t.vs_initial_fmp = s.vs_initial_fmp /\
    t.vs_alloca_next + pending_alloca_size fn t <=
      s.vs_alloca_next + pending_alloca_size fn s` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] (OK t,Ht,ut)`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] (OK t,Ht,ut)`
        (qspecl_then [`ARB`,`{}`] assume_tac) >>
      drule_all decoder_origin_path_allocation_frame >> simp[NoAsms]) >>
   `ce' = ce with ce_vars updated_by (\m. m |+ (name,PtrVar (Var q) n))` by

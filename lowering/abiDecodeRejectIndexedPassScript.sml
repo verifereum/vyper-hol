@@ -66,7 +66,7 @@ Theorem indexed_pass_destination_cut[local]:
       lookup_var x u = lookup_var x s /\ FLOOKUP Gu x = FLOOKUP G x /\
       FLOOKUP tu.t_var x = FLOOKUP tn.t_var x /\
       op_taint tu (Var x) = op_taint tn (Var x)) /\
-    (!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG)
                    (s,G,tn) [] (OK u,Gu,tu))
 Proof
   rpt gen_tac >> strip_tac >>
@@ -150,7 +150,7 @@ Theorem indexed_ptr_bound_path[local]:
       op_taint tu (Var x) = op_taint tn (Var x)) /\
     tu.t_mem = tn.t_mem /\ tu.t_stor = tn.t_stor /\
     tu.t_trans = tn.t_trans /\ tu.t_imm = tn.t_imm /\
-    !D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,func,PG) (s,G,tn) []
+    !D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG) (s,G,tn) []
       (OK u,Gu,tu)
 Proof
   strip_tac >>
@@ -175,7 +175,7 @@ Proof
      `MEM i (emitted_insts sa sb)` by fs[MEM_APPEND] >> fs[EVERY_MEM]) >>
   `!x. not_fresh_at sa x ==> FLOOKUP tu.t_var x = FLOOKUP tn.t_var x` by
     (rpt strip_tac >>
-     qpat_assum `inst_seq_ptr ARB 0 ctx func PG G tn _ s Gu tu`
+     qpat_assum `inst_seq_ptr F ARB 0 ctx func PG G tn _ s Gu tu`
        (mp_then Any mp_tac inst_seq_ptr_invariant) >>
      disch_then (qspec_then `\H z. FLOOKUP z.t_var x = FLOOKUP tn.t_var x` mp_tac) >>
      simp[] >> disch_then irule >> rpt strip_tac >>
@@ -188,7 +188,7 @@ Proof
   conj_tac >- fs[lookup_var_def] >>
   rpt gen_tac >>
   irule emitted_origin_ptr_path >>
-  `!D. inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s Gu tu` by
+  `!D. inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s Gu tu` by
     (gen_tac >>
      qpat_assum `!fn PG D. _` (qspecl_then [`func`,`PG`,`D`] strip_assume_tac) >>
      metis_tac[inst_seq_ptr_ghost_unique]) >>
@@ -226,7 +226,7 @@ Theorem indexed_pass_indirect_cut[local]:
       op_taint tu (Var x) = op_taint tn (Var x)) /\
     tu.t_mem = tn.t_mem /\ tu.t_stor = tn.t_stor /\
     tu.t_trans = tn.t_trans /\ tu.t_imm = tn.t_imm /\
-    !D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,func,PG) (s,G,tn) []
+    !D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG) (s,G,tn) []
       (OK u,Gu,tu)
 Proof
   strip_tac >>
@@ -394,7 +394,7 @@ Theorem malformed_indexed_pass_joint:
     (!x. not_fresh_at sa x ==>
       lookup_var x u = lookup_var x s /\ FLOOKUP Gu x = FLOOKUP G x /\
       FLOOKUP tu.t_var x = FLOOKUP tn.t_var x /\ op_taint tu (Var x) = op_taint tn (Var x)) /\
-    (!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG)
                   (s,G,tn) [] (OK u,Gu,tu))
 Proof
   strip_tac >>
@@ -412,7 +412,7 @@ Proof
        lookup_var x v = lookup_var x s /\ FLOOKUP Gv x = FLOOKUP G x /\
        FLOOKUP tv.t_var x = FLOOKUP tn.t_var x /\ op_taint tv (Var x) = op_taint tn (Var x)) /\
      tv.t_mem = tn.t_mem /\ tv.t_stor = tn.t_stor /\ tv.t_trans = tn.t_trans /\ tv.t_imm = tn.t_imm /\
-     (!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,func,PG)
+     (!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG)
                     (s,G,tn) [] (OK v,Gv,tv))` by
     (Cases_on `dec_info_needs_offset di` >>
      qpat_x_assum `if _ then _ else _` mp_tac >> pure_asm_rewrite_tac[COND_CLAUSES] >> strip_tac
@@ -518,11 +518,11 @@ Proof
     (Cases_on `pos` >>
      gvs[abi_decode_ptr_window_def, ptr_covers_def, op_prov_def, eval_operand_def, lookup_var_def, w2n_n2w, LESS_MOD] >>
      rpt (conj_tac >- decide_tac) >> rpt strip_tac >> first_x_assum irule >> decide_tac) >>
-  `!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gu,tu)` by
+  `!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gu,tu)` by
     (rpt gen_tac >>
-     qpat_x_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] (OK v,Gv,tv)`
+     qpat_x_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] (OK v,Gv,tv)`
        (qspecl_then [`D`,`explicit`] mp_tac) >>
-     qpat_x_assum `!D explicit. gas_origin_ptr_path _ (v,Gv,tv) [] (OK u,Gu,tu)`
+     qpat_x_assum `!D explicit. gas_origin_ptr_path F _ (v,Gv,tv) [] (OK u,Gu,tu)`
        (qspecl_then [`D`,`explicit`] mp_tac) >>
      rpt disch_tac >>
      pop_assum (fn a => pop_assum (fn b =>

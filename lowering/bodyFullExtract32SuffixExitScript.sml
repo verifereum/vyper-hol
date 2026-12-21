@@ -5,10 +5,10 @@ Ancestors
   gasOutcomeFull exprSimDefs vyperInterpreter vyperState
 
 Theorem extract32_lift_sum_value_exit_full:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
     (bind (lift_sum result) (\v. return (Value v))) (es,s,G,tn)
     Q (\H res ee gt r. expr_exit res r) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
     (bind (lift_sum result) (\v. return (Value v))) (es,s,G,tn)
     Q (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))

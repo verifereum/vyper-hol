@@ -22,7 +22,7 @@ Proof
 QED
 
 Theorem ptr_reachable_stack_call_ctx:
-  !vs C stk PG G tn fn inst s. frame_reachable vs C stk PG G tn fn inst s ==>
+  !vs C stk PG G tn fn inst s. frame_reachable F vs C stk PG G tn fn inst s ==>
   !f. MEM f stk ==> s.vs_call_ctx = f.cf_state.vs_call_ctx
 Proof
   ho_match_mp_tac frame_reachable_ind >> rpt conj_tac

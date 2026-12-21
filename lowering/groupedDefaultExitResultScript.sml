@@ -47,7 +47,7 @@ val exception_input = ``
     (es with gas_obs := gas_explicit marks vs.vs_gas_readings ++ tail) =
     (INR ex,ee with gas_obs := tail)) /\
   (!H. valid_horizon cx (initial_state am []) H es.storage_trace ==>
-    gas_origin_ptr_path
+    gas_origin_ptr_path F
       (cx_dead H cx,0,gas_explicit_sites unit.cu_context shadow_ctx,unit.cu_context,fn,[])
       (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>,
        FEMPTY,entry_taint) [] (OK s,G,tn)) /\
@@ -55,7 +55,7 @@ val exception_input = ``
       create_size_exit_ok unit.cu_context (INR ex : value list + exception) r /\
       static_write_result_ok unit.cu_context (INR ex : value list + exception) r /\
       !H. valid_horizon cx (initial_state am []) H ee.storage_trace ==>
-        gas_origin_ptr_path
+        gas_origin_ptr_path F
           (cx_dead H cx,0,gas_explicit_sites unit.cu_context shadow_ctx,unit.cu_context,fn,[])
           (s,G,tn) marks (r,J,tz) /\
         static_write_request_agreement H tx.target unit.cu_context ee.requests r /\
@@ -64,7 +64,7 @@ val exception_input = ``
    (?err H leaf leaf_pg leaf_g leaf_tn finish.
       ex = Error err /\ ~tx.is_static /\ unspecified_behaviour_exempt tops err /\
       valid_horizon cx (initial_state am []) H es.storage_trace /\
-      gas_origin_ptr_focus
+      gas_origin_ptr_focus F
         (cx_dead H cx,0,gas_explicit_sites unit.cu_context shadow_ctx,unit.cu_context,fn,[])
         (s,G,tn) marks (leaf,leaf_pg,leaf_g,leaf_tn,finish)))``;
 
@@ -76,12 +76,12 @@ Theorem grouped_default_exception_result_trace:
      obs = ee.storage_trace) /\
   (?(H : (bool # bytes32 # type_value) list # num list).
      (?r J tz.
-       gas_origin_ptr_path
+       gas_origin_ptr_path F
          (cx_dead H cx,0,gas_explicit_sites unit.cu_context shadow_ctx,unit.cu_context,fn,[])
          (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>,
           FEMPTY,entry_taint) marks (r,J,tz)) \/
      (?leaf leaf_pg leaf_g leaf_tn finish.
-       gas_origin_ptr_focus
+       gas_origin_ptr_focus F
          (cx_dead H cx,0,gas_explicit_sites unit.cu_context shadow_ctx,unit.cu_context,fn,[])
          (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>,
           FEMPTY,entry_taint) marks (leaf,leaf_pg,leaf_g,leaf_tn,finish))) /\
@@ -123,7 +123,7 @@ QED
 
 Resume grouped_default_exception_result_trace[matched]:
   `!H. valid_horizon cx (initial_state am []) H ee.storage_trace ==>
-       gas_origin_ptr_path
+       gas_origin_ptr_path F
          (cx_dead H cx,0,gas_explicit_sites unit.cu_context shadow_ctx,unit.cu_context,fn,[])
          (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>,
           FEMPTY,entry_taint) marks (r,J,tz)` by
@@ -131,7 +131,7 @@ Resume grouped_default_exception_result_trace[matched]:
      `valid_horizon cx (initial_state am []) H es.storage_trace` by metis_tac[] >>
      qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> _ /\ _`
        (drule_then strip_assume_tac) >>
-     qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> gas_origin_ptr_path _ _ [] _`
+     qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> gas_origin_ptr_path F _ _ [] _`
        (drule_then assume_tac) >>
      metis_tac[gas_origin_ptr_path_append, listTheory.APPEND]) >>
   conj_tac
@@ -169,8 +169,8 @@ QED
 
 Resume grouped_default_exception_result_trace[exempt]:
   qpat_x_assum `cx = _` SUBST_ALL_TAC >>
-  qmatch_asmsub_rename_tac `gas_origin_ptr_focus _ _ _ (_,_,_,_,u_end)` >>
-  `gas_origin_ptr_focus
+  qmatch_asmsub_rename_tac `gas_origin_ptr_focus F _ _ _ (_,_,_,_,u_end)` >>
+  `gas_origin_ptr_focus F
      (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE),
       0,gas_explicit_sites unit.cu_context shadow_ctx,unit.cu_context,fn,[])
      (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>,

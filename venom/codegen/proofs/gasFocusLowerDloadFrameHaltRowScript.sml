@@ -66,7 +66,7 @@ Proof
   qpat_x_assum `o1_safe_upto D lo n C vs`
     (map_every assume_tac o CONJUNCTS o
      REWRITE_RULE [o1_safe_upto_def, o1_ptr_safe_upto_def]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
      gvs[listTheory.MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
@@ -107,7 +107,7 @@ Proof
          Excl "FILTER"] >>
      simp[FILTER] >> rpt IF_CASES_TAC >> gvs[]) >>
   `?sh. step_inst fuel C inst s = Halt sh /\
-        final_taint vs C sh (step_taint inst s sh tn) (ret_taint tn inst s) /\
+        final_taint F vs C sh (step_taint inst s sh tn) (ret_taint tn inst s) /\
         ret_taint un inst t SUBSET ret_taint tn inst s /\
         LENGTH sh.vs_returndata = LENGTH th.vs_returndata /\
         (!i. i < LENGTH sh.vs_returndata /\ i NOTIN ret_taint tn inst s ==>

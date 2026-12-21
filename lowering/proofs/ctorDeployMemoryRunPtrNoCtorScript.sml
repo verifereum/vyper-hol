@@ -24,7 +24,7 @@ Theorem simple_deploy_entry_ptr_safe:
   !D lo ctx szword s.
     s.vs_allocas = FEMPTY /\ lo <= s.vs_alloca_next /\
     s.vs_alloca_next < dimword (:256) /\ ~ctx_has_dalloca ctx ==>
-    !fuel. ptr_safe_blocks D lo fuel ctx
+    !fuel. ptr_safe_blocks F D lo fuel ctx
       (mk_raw_function "__deploy"
         [<| bb_label := "__deploy"; bb_instructions :=
            [mk_inst 0 ALLOCA [Lit szword] ["%0"];
@@ -92,7 +92,7 @@ Proof
   qabbrev_tac `G1 = FEMPTY |+ ("%0", (b, N))` >>
   qabbrev_tac `tn1 = entry_taint with
      <| t_mem := {i | b <= i /\ i < b + N}; t_var := FEMPTY |+ ("%0", {}) |>` >>
-  `ghost_step n ctx [] FEMPTY entry_taint i0 t0 = (G1, tn1)` by
+  `ghost_step F n ctx [] FEMPTY entry_taint i0 t0 = (G1, tn1)` by
     (simp[ghost_step_def] >>
      simp[Abbr `s1`, Abbr `t0`, Abbr `G1`, Abbr `tn1`, step_prov_def,
           set_prov_def, out_prov_def, step_taint_def, mem_taint_def,
@@ -125,7 +125,7 @@ Proof
   `!s_h. step_inst n ctx i1 t1 <> Halt s_h` by
     (pop_assum (fn th => rewrite_tac [th]) >>
      BasicProvers.every_case_tac >> simp[]) >>
-  `ptr_safe_step D lo n ctx fn [] G1 tn1 i1 t1` by
+  `ptr_safe_step F D lo n ctx fn [] G1 tn1 i1 t1` by
     (simp[ptr_safe_step_def, ptr_inst_ok_def] >>
      simp[access_ok_def, taint_ok_def,
           allocas_from_def, source_memory_read_ranges_def,
@@ -139,7 +139,7 @@ Proof
   qpat_assum `get_instruction bb 1 = _`
     (fn th => simp[Once ptr_safe_block_def, th]) >>
   Cases_on `FLOOKUP s.vs_labels "runtime_begin"` >> simp[is_terminator_def] >>
-  qmatch_goalsub_abbrev_tac `ptr_safe_block _ _ _ _ _ _ _ _ _ (t2 with vs_inst_idx := 2)` >>
+  qmatch_goalsub_abbrev_tac `ptr_safe_block F _ _ _ _ _ _ _ _ _ (t2 with vs_inst_idx := 2)` >>
   `step_inst n ctx i1 t1 = OK t2` by simp[Abbr `t2`] >>
   `t2.vs_allocas = t1.vs_allocas /\ t2.vs_fmp = t1.vs_fmp /\
    t2.vs_vars = t1.vs_vars /\ t2.vs_requests = t1.vs_requests` by
@@ -147,7 +147,7 @@ Proof
   `~is_terminator i1.inst_opcode` by simp[is_terminator_def] >>
   simp[] >>
   qabbrev_tac `tn2 = tn1 with t_mem := {}` >>
-  `ghost_step n ctx [] G1 tn1 i1 t1 = (G1, tn2)` by
+  `ghost_step F n ctx [] G1 tn1 i1 t1 = (G1, tn2)` by
     (simp[ghost_step_def] >>
      simp[Abbr `tn1`, Abbr `tn2`, step_prov_def, set_prov_def,
           step_taint_def, mem_taint_def, new_site_bytes_def, step_writes_def,
@@ -170,7 +170,7 @@ Proof
      simp[] >> BasicProvers.every_case_tac >> simp[]) >>
   qpat_assum `get_instruction bb 2 = _`
     (fn th => simp[Once ptr_safe_block_def, th]) >>
-  `ptr_safe_step D lo n ctx fn [] G1 tn2 i2 t3` by
+  `ptr_safe_step F D lo n ctx fn [] G1 tn2 i2 t3` by
     (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
           allocas_from_def, source_memory_read_ranges_def,
           source_memory_write_ranges_def, memory_range_of_operands_def,
@@ -197,7 +197,7 @@ Theorem deploy_no_ctor_run_ptr_safe:
     lookup_function "__deploy" dunit.cu_context.ctx_functions = SOME fn /\
     fn_entry_label fn = SOME lbl
     ==>
-    !fuel. ptr_safe_blocks (deploy_dead HS tops runtime_bc am tx) (imm_len tops)
+    !fuel. ptr_safe_blocks F (deploy_dead HS tops runtime_bc am tx) (imm_len tops)
              fuel dunit.cu_context fn [] FEMPTY entry_taint
              (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl;
                          vs_inst_idx := 0 |>)

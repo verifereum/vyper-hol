@@ -62,7 +62,7 @@ Theorem source_owned_primitive_decoder_ptr:
   ?t H u.
     abi_decode_sim ctx fn r t /\
     gas_path_mem ctx fn r 0 (OK t) /\
-    (!D explicit. gas_origin_ptr_path (D, lower, explicit, ctx, fn, PG) (r, G, tn) [] (OK t, H, u)) /\
+    (!D explicit. gas_origin_ptr_path F (D, lower, explicit, ctx, fn, PG) (r, G, tn) [] (OK t, H, u)) /\
     ~t.vs_halted /\ t.vs_current_bb = end_st.cs_current_bb /\
     t.vs_inst_idx = LENGTH end_st.cs_current_insts /\ fresh_vars_wrt limit t /\
     val_in_memory tv v e t.vs_memory /\
@@ -88,8 +88,8 @@ Theorem source_owned_primitive_decoder_ptr:
       op_taint u (Var x) = op_taint tn (Var x)) /\
     u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-    (!D. (!fuel. ptr_safe_run D lower fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lower fuel ctx fn PG G tn r) /\
+    (!D. (!fuel. ptr_safe_run F D lower fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lower fuel ctx fn PG G tn r) /\
     t.vs_accounts = r.vs_accounts /\ t.vs_transient = r.vs_transient /\
     t.vs_logs = r.vs_logs /\ t.vs_outcomes = r.vs_outcomes /\
     t.vs_requests = r.vs_requests /\
@@ -129,7 +129,7 @@ Proof
   `e + type_memory_size tv <= r.vs_alloca_next` by decide_tac >>
   `?t H u.
     run_inst_seq (emitted_insts middle end_st) r = OK (t with vs_inst_idx := r.vs_inst_idx) /\
-    (!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG)
       (r,G,tn) [] (OK t,H,u)) /\
     ~t.vs_halted /\ t.vs_current_bb = end_st.cs_current_bb /\
     t.vs_inst_idx = LENGTH end_st.cs_current_insts /\
@@ -144,8 +144,8 @@ Proof
       op_taint u (Var x) = op_taint tn (Var x)) /\
     u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-    (!D. (!fuel. ptr_safe_run D lower fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lower fuel ctx fn PG G tn r)` by
+    (!D. (!fuel. ptr_safe_run F D lower fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lower fuel ctx fn PG G tn r)` by
     (mp_tac (Q.INST [`p` |-> `child`, `src` |-> `childsrc`,
        `s` |-> `r`, `sa` |-> `middle`, `sb` |-> `end_st`,
        `d` |-> `e`, `C` |-> `type_memory_size tv`, `lo` |-> `lower`,
@@ -180,7 +180,7 @@ Proof
   `t.vs_initial_fmp = r.vs_initial_fmp /\
    t.vs_alloca_next + pending_alloca_size fn t <=
      r.vs_alloca_next + pending_alloca_size fn r` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path (D,_,explicit,_,_,_) _ [] (OK t,H,u)`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F (D,_,explicit,_,_,_) _ [] (OK t,H,u)`
        (qspecl_then [`ARB`,`{}`] mp_tac) >>
      strip_tac >> drule_all decoder_origin_path_allocation_frame >>
      simp_tac (srw_ss()) []) >>
@@ -251,7 +251,7 @@ Theorem source_owned_bulk_array_ptr:
   ?t H u.
     abi_decode_sim ctx fn r t /\
     gas_path_mem ctx fn r 0 (OK t) /\
-    (!D explicit. gas_origin_ptr_path (D, lower, explicit, ctx, fn, PG) (r, G, tn) [] (OK t, H, u)) /\
+    (!D explicit. gas_origin_ptr_path F (D, lower, explicit, ctx, fn, PG) (r, G, tn) [] (OK t, H, u)) /\
     ~t.vs_halted /\ t.vs_current_bb = end_st.cs_current_bb /\
     t.vs_inst_idx = LENGTH end_st.cs_current_insts /\ fresh_vars_wrt limit t /\
     val_in_memory tv v e t.vs_memory /\
@@ -277,8 +277,8 @@ Theorem source_owned_bulk_array_ptr:
       op_taint u (Var x) = op_taint tn (Var x)) /\
     u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-    (!D. (!fuel. ptr_safe_run D lower fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lower fuel ctx fn PG G tn r) /\
+    (!D. (!fuel. ptr_safe_run F D lower fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lower fuel ctx fn PG G tn r) /\
     t.vs_accounts = r.vs_accounts /\ t.vs_transient = r.vs_transient /\
     t.vs_logs = r.vs_logs /\ t.vs_outcomes = r.vs_outcomes /\
     t.vs_requests = r.vs_requests /\
@@ -361,7 +361,7 @@ Proof
        mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
   drule_all calldata_bulk_decoder_endpoint_ptr_uniform_origin >>
   disch_then (qspec_then `PG` strip_assume_tac) >>
-  qpat_x_assum `_ ==> !D explicit. gas_origin_ptr_path _ _ _ _`
+  qpat_x_assum `_ ==> !D explicit. gas_origin_ptr_path F _ _ _ _`
     (drule_all_then assume_tac) >>
   `val_in_memory tv v e t.vs_memory` by
     (pure_asm_rewrite_tac [] >>
@@ -413,7 +413,7 @@ Proof
   `t.vs_initial_fmp = r.vs_initial_fmp /\
    t.vs_alloca_next + pending_alloca_size fn (t with vs_inst_idx := LENGTH end_st.cs_current_insts) <=
      r.vs_alloca_next + pending_alloca_size fn r` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path (D,_,explicit,_,_,_) _ [] (OK (t with vs_inst_idx := LENGTH end_st.cs_current_insts),H,u)`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F (D,_,explicit,_,_,_) _ [] (OK (t with vs_inst_idx := LENGTH end_st.cs_current_insts),H,u)`
        (qspecl_then [`ARB`,`{}`] mp_tac) >>
      strip_tac >> drule_all decoder_origin_path_allocation_frame >>
      simp_tac (srw_ss()) []) >>

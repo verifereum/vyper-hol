@@ -13,14 +13,14 @@ Theorem clean_add_path_ptr:
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id ADD [left;right] [tmp]) /\
   op_taint tn left = {} /\ op_taint tn right = {} /\
   step_inst_base (mk_inst id ADD [left;right] [tmp]) s = OK u /\
-  gas_path_ptr D 0 ctx fn PG
+  gas_path_ptr F D 0 ctx fn PG
     (step_prov PG G (mk_inst id ADD [left;right] [tmp]) u)
     (step_taint (mk_inst id ADD [left;right] [tmp]) s u tn)
     (u with vs_inst_idx := SUC s.vs_inst_idx) n G' tn' r ==>
-  gas_path_ptr D 0 ctx fn PG G tn s n G' tn' r
+  gas_path_ptr F D 0 ctx fn PG G tn s n G' tn' r
 Proof
   strip_tac >>
-  drule_at (Pat `gas_path_ptr _ _ _ _ _ _ _ _ _ _ _ _`) gas_path_ptr_step >>
+  drule_at (Pat `gas_path_ptr F _ _ _ _ _ _ _ _ _ _ _ _`) gas_path_ptr_step >>
   simp[mk_inst_def, is_terminator_def] >>
   impl_tac >- (irule (SIMP_RULE (srw_ss()) [mk_inst_def] ptr_inst_ok_copy_len_binop) >> simp[]) >>
   simp[]
@@ -45,7 +45,7 @@ Theorem assert_abort_path_ptr:
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id ASSERT [cond] []) /\
   op_taint tn cond = {} /\
   step_inst_base (mk_inst id ASSERT [cond] []) s = Abort a t ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0 G tn (Abort a t)
+  gas_path_ptr F D 0 ctx fn PG G tn s 0 G tn (Abort a t)
 Proof
   strip_tac >>
   `ptr_inst_ok D 0 0 ctx fn G tn (mk_inst id ASSERT [cond] []) s` by

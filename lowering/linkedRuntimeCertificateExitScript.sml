@@ -29,7 +29,7 @@ Theorem linked_runtime_certificate_exit:
            (call_external (SOME vs.vs_outcomes)
              (gas_explicit marks vs.vs_gas_readings ++ tail) am tx)
            (run_context fuel unit.cu_context vs) /\
-         !n. ptr_safe_blocks
+         !n. ptr_safe_blocks F
            (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE))
            0 n unit.cu_context fn [] FEMPTY entry_taint
            (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>)) /\

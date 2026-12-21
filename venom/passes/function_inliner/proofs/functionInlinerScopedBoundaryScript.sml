@@ -491,7 +491,7 @@ QED
 
 Triviality inl_first_cut_projected_entry:
   joint_initial vs C start /\ inl_site_layout C C' id ist ist' site /\
-  o1_run_state_ok vs /\ inliner_shape_ok C /\ ptr_discipline lo C vs /\
+  o1_run_state_ok vs /\ inliner_shape_ok C /\ ptr_discipline F lo C vs /\
   inlined_frames_fit vs C' ==>
   ?f a root troot.
     inl_site_boundary_projected (K {}) vs C C' lo D site start
@@ -1299,7 +1299,7 @@ Triviality inl_boundary_source_shape:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\ inliner_shape_ok C ==>
-  frame_reachable vs C stk PG G tn fn i s /\ active_inst fn i s /\
+  frame_reachable F vs C stk PG G tn fn i s /\ active_inst fn i s /\
   wf_function fn /\ inst_wf i /\ opaque_use_ok fn /\ param_layout_ok fn /\ retpc_shape_ok fn /\
   ALL_DISTINCT (fn_labels fn) /\ MEM fn (reachable_ctx C).ctx_functions
 Proof
@@ -1643,16 +1643,16 @@ Triviality inl_boundary_replay_nonrestore:
   inl_boundary_saved discarded vs C C' lo D site stk U fs a suspended sites dyn /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   inliner_site_fresh C ist /\ fmp_free_ctx C /\ o1_run_state_ok vs /\
-  ptr_discipline lo C vs /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  ptr_discipline F lo C vs /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
   occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-  frame_reachable_while (\K tt fn i s. ~cut_safe_decode_stop K tt fn s)
+  frame_reachable_while F (\K tt fn i s. ~cut_safe_decode_stop K tt fn s)
      vs C stk PG G tn fn i s /\
   (!ks KP K kt kfn ki st.
-    frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
+    frame_reachable_while F (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
       vs C ks KP K kt kfn ki st ==>
     ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
-  taint_within D C vs /\
+  taint_within F D C vs /\
   (ctx_has_dalloca C ==> allocas_below_fmp s) /\
   inlined_dallocas_fit vs C' /\ inlined_frames_fit vs C' /\
   (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
@@ -1909,16 +1909,16 @@ Triviality inl_boundary_ordinary_saved:
   inl_boundary_discarded fn s.vs_current_bb s.vs_inst_idx (discarded owner) /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   inliner_site_fresh C ist /\ fmp_free_ctx C /\ o1_run_state_ok vs /\
-  ptr_discipline lo C vs /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  ptr_discipline F lo C vs /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
   occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-  frame_reachable_while (\K tt fn i s. ~cut_safe_decode_stop K tt fn s)
+  frame_reachable_while F (\K tt fn i s. ~cut_safe_decode_stop K tt fn s)
      vs C stk PG G tn fn i s /\
   (!ks KP K kt kfn ki st.
-    frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
+    frame_reachable_while F (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
       vs C ks KP K kt kfn ki st ==>
     ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
-  taint_within D C vs /\ (ctx_has_dalloca C ==> allocas_below_fmp s) /\
+  taint_within F D C vs /\ (ctx_has_dalloca C ==> allocas_below_fmp s) /\
   inlined_dallocas_fit vs C' /\ inlined_frames_fit vs C' /\
   access_ok lo G fn i s /\ taint_ok fn tn i s /\
   access_ok lo f.if_prov (fn with fn_blocks := []) i f.if_state /\
@@ -2276,7 +2276,7 @@ Overload inl_boundary_prefix[local] =
 
 Triviality inl_boundary_prefix_entry:
   joint_initial vs C start /\ inl_site_layout C C' id ist ist' site /\
-  o1_run_state_ok vs /\ inliner_shape_ok C /\ ptr_discipline lo C vs /\
+  o1_run_state_ok vs /\ inliner_shape_ok C /\ ptr_discipline F lo C vs /\
   inlined_frames_fit vs C' ==>
   inl_boundary_prefix vs C C' lo D explicit site [] start
 Proof
@@ -2374,7 +2374,7 @@ QED
 Triviality inl_boundary_projection_annotation:
   inl_site_boundary_projected discarded vs C C' lo D site cfg
     n owner U B HP H f fs a suspended sites dyn /\
-  vs.vs_allocas = FEMPTY /\ ptr_discipline lo C vs ==>
+  vs.vs_allocas = FEMPTY /\ ptr_discipline F lo C vs ==>
   case cfg of JointConfig stk PG G tn fn i s oms om hs h =>
     occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s
 Proof
@@ -2406,17 +2406,17 @@ Triviality inl_boundary_ordinary_packet:
   inl_boundary_discarded fn s.vs_current_bb s.vs_inst_idx (discarded owner) /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   inliner_site_fresh C ist /\ fmp_free_ctx C /\ o1_run_state_ok vs /\
-  ptr_discipline lo C vs /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  ptr_discipline F lo C vs /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
   EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
   occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-  frame_reachable_while (\K tt fn i s. ~cut_safe_decode_stop K tt fn s)
+  frame_reachable_while F (\K tt fn i s. ~cut_safe_decode_stop K tt fn s)
      vs C stk PG G tn fn i s /\
   (!ks KP K kt kfn ki st.
-    frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
+    frame_reachable_while F (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
       vs C ks KP K kt kfn ki st ==>
     ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
-  taint_within D C vs /\ (ctx_has_dalloca C ==> allocas_below_fmp s) /\
+  taint_within F D C vs /\ (ctx_has_dalloca C ==> allocas_below_fmp s) /\
   inlined_dallocas_fit vs C' /\ inlined_frames_fit vs C' /\
   access_ok lo G fn i s /\ taint_ok fn tn i s /\
   access_ok lo f.if_prov (fn with fn_blocks := []) i f.if_state /\
@@ -2476,16 +2476,16 @@ Triviality inl_boundary_prefix_ordinary:
   ~(i.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s /\ rfp_cut_safe_at fn s) /\
   inliner_uncut_rfp_checked lo C vs /\
   (!ks KP K kt kfn ki st.
-    frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
+    frame_reachable_while F (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
       vs C ks KP K kt kfn ki st ==>
     (ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
     allocas_from lo st /\ (ctx_has_dalloca C ==> allocas_below_fmp st)) /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   inliner_site_fresh C ist /\ fmp_free_ctx C /\ o1_run_state_ok vs /\
-  ptr_discipline lo C vs /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  ptr_discipline F lo C vs /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
   EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
-  taint_within D C vs /\ inlined_dallocas_fit vs C' /\ inlined_frames_fit vs C' /\
+  taint_within F D C vs /\ inlined_dallocas_fit vs C' /\ inlined_frames_fit vs C' /\
   joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
     (SOME (OriginOrdinary fuel post)) q' ==>
   inl_boundary_prefix vs C C' lo D explicit site (pre ++ [(SOME (OriginOrdinary fuel post),q')]) q'
@@ -2499,7 +2499,7 @@ Proof
   drule_then (assume_tac o BETA_RULE) inl_boundary_stopped_initial >>
   drule_all inl_boundary_stopped_segment >> simp_tac (srw_ss()) [] >> strip_tac >>
   `!ks KP K kt kfn ki st.
-    frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
+    frame_reachable_while F (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
       vs C ks KP K kt kfn ki st ==>
     ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st` by
     (rpt gen_tac >> disch_tac >> first_x_assum drule >> simp[]) >>
@@ -2737,7 +2737,7 @@ Proof
   qabbrev_tac `H' = DRESTRICT u.of_prov keep` >>
   qabbrev_tac `discarded' = \serial:num. if serial = u.of_owner
     then discarded serial DIFF set outs else discarded serial` >>
-  `frame_reachable vs C (cf::rest) PG G tn fn i s /\ ALL_DISTINCT (fn_labels fn)` by
+  `frame_reachable F vs C (cf::rest) PG G tn fn i s /\ ALL_DISTINCT (fn_labels fn)` by
     (mp_tac (Q.INST [`stk` |-> `cf::rest`, `U` |-> `u::U`]
        (SPEC_ALL inl_boundary_source_shape)) >> simp[Abbr `current`]) >>
   drule_all lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> strip_tac >>
@@ -2773,7 +2773,7 @@ Proof
       `suspended` |-> `saved`, `sites` |-> `sites0`, `dyn` |-> `dyn0`]
        (SPEC_ALL inl_boundary_source_shape)) >> simp[] >> strip_tac >> simp[] >>
      `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
-     qpat_assum `frame_reachable _ _ (cf::rest) _ _ _ _ _ _`
+     qpat_assum `frame_reachable F _ _ (cf::rest) _ _ _ _ _ _`
        (mp_then Any (drule_all_then mp_tac) frame_reachable_prefix_stack) >>
      simp[matched_prefix_stack_def] >> rpt strip_tac >> first_assum ACCEPT_TAC) >>
   `res.vs_current_bb = cf.cf_state.vs_current_bb /\
@@ -2952,13 +2952,13 @@ Triviality inl_boundary_prefix_step:
   LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   o1_run_state_ok vs /\ fmp_free_ctx C /\
-  ptr_discipline lo C vs /\ inliner_uncut_rfp_checked lo C vs /\
+  ptr_discipline F lo C vs /\ inliner_uncut_rfp_checked lo C vs /\
   (!ks KP K kt kfn ki st.
-    frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
+    frame_reachable_while F (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
       vs C ks KP K kt kfn ki st ==>
     (ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
     allocas_from lo st /\ (ctx_has_dalloca C ==> allocas_below_fmp st)) /\
-  taint_within D C vs /\ inlined_dallocas_fit vs C' /\ inlined_frames_fit vs C' ==>
+  taint_within F D C vs /\ inlined_dallocas_fit vs C' /\ inlined_frames_fit vs C' ==>
   inl_boundary_prefix vs C C' lo D explicit site (pre ++ [(ev,q')]) q'
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
@@ -2974,7 +2974,7 @@ Proof
      first_x_assum (qspec_then `k` mp_tac) >>
      Cases_on `EL k (start::MAP SND pre)` >> simp[]) >>
   `!ks KP K kt kfn ki st.
-    frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
+    frame_reachable_while F (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
       vs C ks KP K kt kfn ki st ==>
     ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st` by
     (rpt gen_tac >> disch_tac >> first_x_assum drule >> simp[]) >>
@@ -3029,16 +3029,16 @@ Theorem inl_first_cut_projected_boundary:
   o1_run_state_ok vs /\ dead_wf D /\ fmp_free_ctx C /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   reserved_intervals_wf C.ctx_global_reserved /\ fixed_region_reserved lo C /\
-  ptr_discipline lo C vs /\ inliner_uncut_rfp_checked lo C vs /\
+  ptr_discipline F lo C vs /\ inliner_uncut_rfp_checked lo C vs /\
   (!ks KP K kt kfn ki st.
-      frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
+      frame_reachable_while F (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
         vs C ks KP K kt kfn ki st ==>
       (ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
       allocas_from lo st /\ (ctx_has_dalloca C ==> allocas_below_fmp st)) /\
   mem_inv raw_mem_ok C vs /\ mem_inv dload_offset_ok C vs /\
   mem_inv (\ctx f j t. inst_mem_below_frontiers j t \/ in_revert_forward f t \/
                       cut_safe_decode_read_at f j t) C vs /\
-  taint_within D C vs /\ inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' ==>
+  taint_within F D C vs /\ inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' ==>
   ?discarded n owner U B HP H f fs a suspended sites dyn
    root troot source target marks tmarks q tq links.
     inl_site_boundary_projected discarded vs C C' lo D site

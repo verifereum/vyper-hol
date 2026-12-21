@@ -30,7 +30,7 @@ Theorem extend_allocate_scratch:
           (s with vs_fmp := s.vs_fmp + n2w (venomLayout$ceil32 (w2n n)))
           with vs_inst_idx := LENGTH sb.cs_current_insts) /\
     t.vs_current_bb = sb.cs_current_bb /\ ~t.vs_halted /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK t,Gf,tf)) /\
     ptr_covers Gf tf scratch_name t (w2n n) /\
     lookup_var scratch_name t = SOME s.vs_fmp /\
@@ -84,7 +84,7 @@ Theorem extend_stage_copy_same_type:
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
     tf.t_var = tn.t_var /\ tf.t_stor = tn.t_stor /\ tf.t_trans = tn.t_trans /\ tf.t_imm = tn.t_imm /\
     (!i. ~(w2n b <= i /\ i < w2n b + w2n n) ==> (i IN tf.t_mem <=> i IN tn.t_mem)) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK t,G,tf)) /\
     (!dst_cap m. mem_agree_outside tf.t_mem t.vs_memory m ==>
        val_in_memory (ArrayTV tv (Dynamic dst_cap))
@@ -177,7 +177,7 @@ Theorem extend_allocate_copy_same_type:
     ptr_covers Gf tf scratch_name t (w2n n) /\
     ~t.vs_halted /\ t.vs_current_bb = sc.cs_current_bb /\
     t.vs_inst_idx = LENGTH sc.cs_current_insts /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK t,Gf,tf)) /\
     w2n t.vs_fmp = w2n s.vs_fmp + venomLayout$ceil32 (w2n n) /\
     t.vs_initial_fmp = s.vs_initial_fmp /\ t.vs_alloca_next = s.vs_alloca_next /\
@@ -248,10 +248,10 @@ Proof
   qpat_x_assum `t = _` (K ALL_TAC) >>
   `ptr_covers Gp tf x t (w2n n) /\ lookup_var x t = SOME s.vs_fmp` by
     fs[ptr_covers_def, lookup_var_def, op_taint_def] >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
      (s,G,tn) [] (OK t,Gp,tf)` by
     (rpt gen_tac >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] _`
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] _`
        (qspecl_then [`D`,`explicit`] (mp_tac o MATCH_MP gas_origin_ptr_path_append)) >>
      disch_then (qspecl_then [`p`,`Gp`,`tp`,`[]`,`OK t`,`Gp`,`tf`] mp_tac) >> simp[]) >>
   `allocas_below_fmp t /\ allocas_from lo t` by
@@ -412,7 +412,7 @@ Triviality extend_stage_count_path:
   ?count_name t Gf tf.
     count_op = Var count_name /\ not_fresh_at before_alloc count_name /\
     eval_operand count_op t = SOME (n2w (32 + n * stride)) /\ op_taint tf count_op = {} /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf) /\
     ~t.vs_halted /\ t.vs_current_bb = before_alloc.cs_current_bb /\
     t.vs_inst_idx = LENGTH before_alloc.cs_current_insts /\
     typed_copy_state_frame sa 0 0 s t /\ t.vs_memory = s.vs_memory /\
@@ -427,10 +427,10 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   mp_tac (Q.INST [`a` |-> `sa`, `b` |-> `after_load`, `xs` |-> `source`,
     `sw` |-> `src_ref`, `lv` |-> `len_name`, `N` |-> `n:num`,
-    `off` |-> `0:num`, `len` |-> `0:num`] typed_copy_origin_ptr_dyn_read_path_bounded) >>
+    `off` |-> `0:num`, `len` |-> `0:num`] (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_dyn_read_path_bounded)) >>
   impl_tac >- simp[] >>
   disch_then (qx_choosel_then [`p`,`Gp`,`tp`] (map_every assume_tac o CONJUNCTS)) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK p,Gp,tp)` by
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK p,Gp,tp)` by
     (irule gas_origin_ptr_path_from_no_dead >> first_assum ACCEPT_TAC) >>
   `allocas_below_fmp p /\ allocas_from lo p` by
     (conj_tac >- (drule typed_copy_state_frame_allocas_below_fmp >> simp[]) >>
@@ -461,7 +461,7 @@ Proof
     (qpat_assum `typed_copy_state_frame sa 0 0 s u`
        (mp_then Any (fn th => rewrite_tac[th]) typed_copy_state_frame_allocas_below_fmp) >>
      first_assum ACCEPT_TAC) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gu,tu)` by
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gu,tu)` by
     (irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gp`,`p`,`tp`] >> simp[]) >>
   qexistsl_tac [`total_name`,`u`,`Gu`,`tu`] >>
   simp[GSYM word_add_n2w] >>
@@ -475,7 +475,7 @@ Triviality extend_alloc_cut_headroom:
   u.vs_current_bb = sa.cs_current_bb /\ u.vs_inst_idx = LENGTH sa.cs_current_insts /\
   (!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
   MEM func ctx.ctx_functions /\
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gu,tu) /\
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gu,tu) /\
   (!fn i st. frag_reachable ctx func s fn i st ==> dalloca_fmp_headroom i st) /\
   venomLayout$ceil32 n <= 2 ** 255 + 2 ** 64 ==>
   w2n u.vs_fmp + venomLayout$ceil32 n < dimword (:256)
@@ -514,7 +514,7 @@ Theorem stage_extend_source_same_type:
     ptr_covers Gf tf scratch_name t (32 + LENGTH vs * type_memory_size tv) /\
     ~t.vs_halted /\ t.vs_current_bb = sf.cs_current_bb /\
     t.vs_inst_idx = LENGTH sf.cs_current_insts /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf) /\
     w2n t.vs_fmp = w2n s.vs_fmp + venomLayout$ceil32 (32 + LENGTH vs * type_memory_size tv) /\
     t.vs_initial_fmp = s.vs_initial_fmp /\ t.vs_alloca_next = s.vs_alloca_next /\
     allocas_below_fmp t /\ allocas_from lo t /\
@@ -577,7 +577,7 @@ Proof
   drule_all extend_allocate_copy_same_type >>
   disch_then (qspec_then `PG` (qx_choosel_then [`snapshot_name`,`staged_state`,`staged_prov`,`staged_taint`]
     (map_every assume_tac o CONJUNCTS))) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK staged_state,staged_prov,staged_taint)` by
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK staged_state,staged_prov,staged_taint)` by
     (irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gu`,`u`,`tu`] >> simp[]) >>
   `ci_mono sa before_alloc` by metis_tac[ci_mono_trans] >>
   `typed_copy_state_frame sa (w2n s.vs_fmp) (32 + payload)
@@ -619,7 +619,7 @@ Triviality extend_stage_typed_loop:
   (!x. length = Var x ==>
        not_fresh_at sa x /\ FLOOKUP G x = NONE /\ op_taint tn (Var x) = {}) /\
   eval_operand length s = SOME (n2w N) /\ N < dimword (:256) /\
-  (!i. i < N ==> typed_copy_origin_ptr_entry cenv ctx dty sty dtv stv (f i) /\
+  (!i. i < N ==> typed_copy_origin_ptr_entry F cenv ctx dty sty dtv stv (f i) /\
                    val_wf stv (f i) /\ val_wf dtv (f i)) /\
   not_fresh_at sa xs /\ not_fresh_at sa xd /\
   lookup_var xs s = SOME sw /\ lookup_var xd s = SOME dw /\
@@ -639,7 +639,7 @@ Triviality extend_stage_typed_loop:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tnf.
-    gas_origin_ptr_path
+    gas_origin_ptr_path F
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
           d_ret := K {} |>,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tnf) /\
@@ -669,7 +669,7 @@ Proof
   rename1 `new_block exit_lbl _ = (_,stx)` >>
   drule_all typed_copy_index_loop_layout >> strip_tac >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  irule (SIMP_RULE (srw_ss()) [] typed_copy_origin_ptr_index_loop) >> pure_asm_rewrite_tac [] >> simp_tac bool_ss [] >>
+  irule (SIMP_RULE (srw_ss()) [] (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_index_loop)) >> pure_asm_rewrite_tac [] >> simp_tac bool_ss [] >>
   qpat_assum `emit_inst ASSIGN [Lit 0w] _ _ = _`
     (irule_at (Pat `emit_inst ASSIGN [Lit 0w] _ _ = _`)) >>
   qpat_assum `emit_op LT _ _ = _` (irule_at (Pat `emit_op LT _ _ = _`)) >>
@@ -703,7 +703,7 @@ Triviality extend_stage_widened_data:
   FLOOKUP G lv = NONE /\ op_taint tn (Var lv) = {} /\
   LENGTH vs < dimword (:256) /\
   (!i. i < LENGTH vs ==>
-    typed_copy_origin_ptr_entry cenv ctx dty sty dtv stv (EL i vs) /\
+    typed_copy_origin_ptr_entry F cenv ctx dty sty dtv stv (EL i vs) /\
     val_wf dtv (EL i vs)) /\
   val_wf (ArrayTV stv (Dynamic (LENGTH vs))) (ArrayV (DynArrayV vs)) /\
   (!m. mem_agree_outside tn.t_mem s.vs_memory m ==>
@@ -719,7 +719,7 @@ Triviality extend_stage_widened_data:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tf.
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf) /\
     typed_copy_state_frame sa (w2n dw) (32 + LENGTH vs * type_memory_size dtv) s t /\
     ~t.vs_halted /\ t.vs_current_bb = sf.cs_current_bb /\
     t.vs_inst_idx = LENGTH sf.cs_current_insts /\
@@ -734,7 +734,7 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qabbrev_tac `src_bytes = 32 + LENGTH (vs:value list) * type_memory_size stv` >>
   qabbrev_tac `dst_bytes = 32 + LENGTH (vs:value list) * type_memory_size dtv` >>
-  mp_tac (typed_copy_origin_ptr_dyn_data_path |> Q.SPECL [`src_bytes`,`dst_bytes`] |>
+  mp_tac ((Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_dyn_data_path) |> Q.SPECL [`src_bytes`,`dst_bytes`] |>
     Q.INST [`a` |-> `sa`, `b` |-> `sb`, `c` |-> `sc`, `d` |-> `sl`,
       `w` |-> `n2w (LENGTH (vs:value list)):bytes32`]) >>
   impl_tac >- (asm_rewrite_tac[] >> simp[Abbr `src_bytes`, Abbr `dst_bytes`]) >>
@@ -755,7 +755,7 @@ Proof
        (fs[Abbr `src_bytes`, Abbr `dst_bytes`] >> decide_tac) >>
      simp[wordsTheory.w2n_add_2, LESS_MOD]) >>
   `!i. i < LENGTH vs ==>
-    typed_copy_origin_ptr_entry cenv ctx dty sty dtv stv (EL i vs) /\
+    typed_copy_origin_ptr_entry F cenv ctx dty sty dtv stv (EL i vs) /\
     val_wf stv (EL i vs) /\ val_wf dtv (EL i vs)` by
     (qpat_assum `val_wf (ArrayTV stv (Dynamic (LENGTH vs))) _`
        (strip_assume_tac o REWRITE_RULE [typed_copy_dynarray_wf]) >>
@@ -859,7 +859,7 @@ Theorem stage_extend_source_widened:
   LENGTH vs < dimword (:256) /\
   val_wf (ArrayTV stv (Dynamic cap)) (ArrayV (DynArrayV vs)) /\
   (!i. i < LENGTH vs ==>
-    typed_copy_origin_ptr_entry cenv ctx elem src_ty dtv stv (EL i vs) /\
+    typed_copy_origin_ptr_entry F cenv ctx elem src_ty dtv stv (EL i vs) /\
     val_wf dtv (EL i vs)) /\
   (!m. mem_agree_outside tn.t_mem s.vs_memory m ==>
     val_in_memory (ArrayTV stv (Dynamic cap)) (ArrayV (DynArrayV vs)) (w2n src_ref) m) ==>
@@ -868,7 +868,7 @@ Theorem stage_extend_source_widened:
     ptr_covers Gf tf scratch_name t (32 + LENGTH vs * type_memory_size dtv) /\
     ~t.vs_halted /\ t.vs_current_bb = sf.cs_current_bb /\
     t.vs_inst_idx = LENGTH sf.cs_current_insts /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf) /\
     w2n t.vs_fmp = w2n s.vs_fmp + venomLayout$ceil32 (32 + LENGTH vs * type_memory_size dtv) /\
     t.vs_initial_fmp = s.vs_initial_fmp /\ t.vs_alloca_next = s.vs_alloca_next /\
     allocas_below_fmp t /\ allocas_from lo t /\
@@ -1006,7 +1006,7 @@ Proof
        (qspec_then `m` (fn th =>
          qpat_assum `mem_agree_outside tp.t_mem p.vs_memory m`
            (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [val_in_memory_dynarray] o MATCH_MP th)))) >>
-  mp_tac (typed_copy_origin_ptr_dyn_read_path_bounded |> Q.INST
+  mp_tac ((Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_dyn_read_path_bounded) |> Q.INST
     [`a` |-> `after_alloc`, `b` |-> `after_read`, `xs` |-> `source`, `sw` |-> `src_ref`,
      `off` |-> `0:num`, `len` |-> `0:num`, `s` |-> `p`, `G` |-> `Gp`, `tn` |-> `tp`,
      `N` |-> `LENGTH (vs:value list)`]) >>
@@ -1061,7 +1061,7 @@ Proof
     (qpat_assum `typed_copy_state_frame after_read _ _ r t`
        (strip_assume_tac o SIMP_RULE (srw_ss()) [typed_copy_state_frame_def, venom_state_component_equality]) >>
      simp[] >> metis_tac[extend_copy_frame_allocas_from, typed_copy_state_frame_allocas_below_fmp]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf)` by
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf)` by
     (irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gu`,`u`,`tu`] >> asm_rewrite_tac[] >>
      irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gp`,`p`,`tp`] >> simp[] >>
      irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gr`,`r`,`tr`] >> simp[] >>
@@ -1114,7 +1114,7 @@ Theorem stage_extend_source_run:
   type_memory_size dtv < 2 ** 64 /\
   val_wf (ArrayTV stv (Dynamic cap)) (ArrayV (DynArrayV vs)) /\
   (!i. i < LENGTH vs ==>
-    typed_copy_origin_ptr_entry cenv ctx elem src_ty dtv stv (EL i vs) /\
+    typed_copy_origin_ptr_entry F cenv ctx elem src_ty dtv stv (EL i vs) /\
     val_wf dtv (EL i vs)) /\
   (!m. mem_agree_outside tn.t_mem s.vs_memory m ==>
     val_in_memory (ArrayTV stv (Dynamic cap)) (ArrayV (DynArrayV vs)) (w2n src_ref) m) ==>
@@ -1123,7 +1123,7 @@ Theorem stage_extend_source_run:
     ptr_covers Gf tf scratch_name t (32 + LENGTH vs * type_memory_size dtv) /\
     ~t.vs_halted /\ t.vs_current_bb = sf.cs_current_bb /\
     t.vs_inst_idx = LENGTH sf.cs_current_insts /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf) /\
     w2n t.vs_fmp = w2n s.vs_fmp + venomLayout$ceil32 (32 + LENGTH vs * type_memory_size dtv) /\
     t.vs_initial_fmp = s.vs_initial_fmp /\ t.vs_alloca_next = s.vs_alloca_next /\
     allocas_below_fmp t /\ allocas_from lo t /\

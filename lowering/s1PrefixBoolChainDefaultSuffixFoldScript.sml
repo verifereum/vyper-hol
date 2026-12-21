@@ -22,7 +22,7 @@ Theorem bool_chain_default_suffix_prefix_fold:
         [gas_shadow_expr a] [flag] [dt] shi = ([opnd],shm) /\
       gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0
         (eval_exprs cx [a]) (es,s,G,tn) /\
-      gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+      gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
         (eval_exprs cx [a]) (es,s,G,tn) Q R /\
       (!H res ee gt r. R H res ee gt r ==> ISR res) /\
       (!marks hs mid G1 tn1 t.
@@ -49,7 +49,7 @@ Proof
   qpat_assum `!a rs si shi flags dtys ops vals ptys pflags es s G tn. _`
     (drule_then strip_assume_tac) >>
   simp[Once intcall_stage_cons_source,bind_assoc,bind_return,APPEND_ASSOC] >>
-  qpat_assum `gas_outcome_full _ _ _ _ (eval_exprs cx [_]) _ _ _`
+  qpat_assum `gas_outcome_full F _ _ _ _ (eval_exprs cx [_]) _ _ _`
     (mp_then Any irule gas_prefix_full_bind_path) >>
   simp[storage_trace_frame_bind_all, evaluate_storage_trace_frame,
        evaluate_requests_outcomes_frame] >>

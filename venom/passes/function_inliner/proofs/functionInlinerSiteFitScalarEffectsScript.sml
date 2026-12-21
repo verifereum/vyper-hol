@@ -99,7 +99,7 @@ Proof
   >- (irule inl_advance_assign_effect >> simp[]) >>
   Cases_on `i.inst_opcode = NOP`
   >- (irule inl_fit_identity_effect >> simp[]) >>
-  `frame_reachable vs C stk PG f.if_prov tn f.if_fn i f.if_state` by
+  `frame_reachable F vs C stk PG f.if_prov tn f.if_fn i f.if_state` by
     metis_tac[occ_frame_reachable_projection] >>
   `occurrence_env_ok (dyn_floor C vs) B (f.if_owner::MAP (\u. u.of_owner) U)
      f.if_occ f.if_prov` by fs[occurrence_annotation_ok_def] >>

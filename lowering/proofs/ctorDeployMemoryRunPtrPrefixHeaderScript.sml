@@ -21,24 +21,24 @@ Theorem prefix_decode_dload_header_pair:
       step_inst_base (EL j (TAKE 4 H)) (u j) = OK (u (SUC j)) /\
       step_inst f ctx (EL j (TAKE 4 H)) ((u j) with vs_inst_idx := j) =
         OK ((u (SUC j)) with vs_inst_idx := j) /\
-      ptr_safe_step D lo f ctx fn PG (g j) (q j) (EL j (TAKE 4 H))
+      ptr_safe_step F D lo f ctx fn PG (g j) (q j) (EL j (TAKE 4 H))
         ((u j) with vs_inst_idx := j) /\
-      ghost_step f ctx PG (g j) (q j) (EL j (TAKE 4 H))
+      ghost_step F f ctx PG (g j) (q j) (EL j (TAKE 4 H))
         ((u j) with vs_inst_idx := j) = (g (SUC j),q (SUC j))) /\
-    ptr_safe_step D lo f ctx fn PG (g 4) (q 4) (EL 4 H)
+    ptr_safe_step F D lo f ctx fn PG (g 4) (q 4) (EL 4 H)
       (h with vs_inst_idx := 4) ==>
     exec_block f ctx bb s = OK t /\
-    (ptr_safe_blocks D lo f ctx fn PG
+    (ptr_safe_blocks F D lo f ctx fn PG
        (entry_prov fn t (g 4)) (entry_taint_vars fn t (q 4)) t ==>
-     ptr_safe_block D lo f ctx fn PG G tn bb s)
+     ptr_safe_block F D lo f ctx fn PG G tn bb s)
 Proof
   pure_rewrite_tac [LET_THM] >> BETA_TAC >> strip_tac >>
   conj_tac >-
     (irule abi_decode_header_control >>
      simp[abi_decode_source_opcode_def] >> metis_tac[]) >>
   strip_tac >>
-  qmatch_goalsub_abbrev_tac `ptr_safe_block _ _ _ _ _ _ _ _ bb s` >>
-  `ptr_safe_block D lo f ctx fn PG (g 4) (q 4) bb
+  qmatch_goalsub_abbrev_tac `ptr_safe_block F _ _ _ _ _ _ _ _ bb s` >>
+  `ptr_safe_block F D lo f ctx fn PG (g 4) (q 4) bb
      ((u 4) with vs_inst_idx := 4)` suffices_by
     (qspecl_then [`TAKE 4 (abi_decode_header_insts id ip src DLOAD iv cv cmp done body_lbl exit_lbl)`,
        `bb`, `s`, `G`, `tn`, `u`, `g`, `q`, `D`, `lo`, `f`, `ctx`, `fn`, `PG`]
@@ -51,7 +51,7 @@ Proof
      simp[abi_decode_header_insts_def]) >>
   simp[Once ptr_safe_block_def, Abbr `bb`, get_instruction_def,
        abi_decode_header_insts_def] >>
-  qpat_x_assum `ptr_safe_step _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `ptr_safe_step F _ _ _ _ _ _ _ _ _ _` mp_tac >>
   simp[abi_decode_header_insts_def] >> strip_tac >>
   simp[step_inst_def, step_inst_base_opcode_eqs, mk_inst_def,
        abi_decode_header_state_def, eval_operand_def, lookup_var_update_var] >>
@@ -78,16 +78,16 @@ Theorem prefix_decode_dload_header_entry_pair:
       step_inst_base (EL j (TAKE 4 H)) (u j) = OK (u (SUC j)) /\
       step_inst f ctx (EL j (TAKE 4 H)) ((u j) with vs_inst_idx := j) =
         OK ((u (SUC j)) with vs_inst_idx := j) /\
-      ptr_safe_step D lo f ctx fn PG (g j) (q j) (EL j (TAKE 4 H))
+      ptr_safe_step F D lo f ctx fn PG (g j) (q j) (EL j (TAKE 4 H))
         ((u j) with vs_inst_idx := j) /\
-      ghost_step f ctx PG (g j) (q j) (EL j (TAKE 4 H))
+      ghost_step F f ctx PG (g j) (q j) (EL j (TAKE 4 H))
         ((u j) with vs_inst_idx := j) = (g (SUC j),q (SUC j))) /\
-    ptr_safe_step D lo f ctx fn PG (g 4) (q 4) (EL 4 H)
+    ptr_safe_step F D lo f ctx fn PG (g 4) (q 4) (EL 4 H)
       (h with vs_inst_idx := 4) ==>
     exec_block f ctx bb s = OK t /\
-    (ptr_safe_blocks D lo f ctx fn PG
+    (ptr_safe_blocks F D lo f ctx fn PG
        (entry_prov fn t (g 4)) (entry_taint_vars fn t (q 4)) t ==>
-     ptr_safe_blocks D lo (SUC f) ctx fn PG G tn s)
+     ptr_safe_blocks F D lo (SUC f) ctx fn PG G tn s)
 Proof
   pure_rewrite_tac [LET_THM] >> BETA_TAC >> strip_tac >>
   mp_tac prefix_decode_dload_header_pair >> simp[] >> strip_tac >>
@@ -96,7 +96,7 @@ Proof
        abi_decode_header_insts_def, mk_inst_def] >>
   `s with vs_inst_idx := 0 = s` by
     (Cases_on `s` >> gvs[]) >>
-  qpat_x_assum `ptr_safe_blocks _ _ _ _ _ _ _ _ _ ==> _` mp_tac >>
+  qpat_x_assum `ptr_safe_blocks F _ _ _ _ _ _ _ _ _ ==> _` mp_tac >>
   simp[abi_decode_header_insts_def, mk_inst_def]
 QED
 
