@@ -2565,7 +2565,7 @@ Proof
   strip_tac >> simp[compile_stmt_def] >>
   bound_slot_steps [bound_labels_target_reference, bound_labels_expr_mutual,
     bound_labels_dynarray_append, bound_labels_alloc_buffer, bound_labels_store_memory,
-    bound_labels_recheck_target, bound_labels_lower_value, pairTheory.ELIM_UNCURRY]
+    bound_labels_recheck_target, bound_labels_unwrap_value, pairTheory.ELIM_UNCURRY]
 QED
 
 Theorem bound_labels_stage_extend_source[local]:

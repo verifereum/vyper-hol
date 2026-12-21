@@ -500,8 +500,9 @@ Proof
       conj_tac >- (qexists_tac `R` >> simp[] >> metis_tac[]) >> simp[]) >>
   Cases >> simp[pairTheory.UNCURRY, LET_THM] >>
   ho_match_mp_tac every_state_insts_bind_suffix >> conj_tac
-  >- (ho_match_mp_tac every_state_insts_lower_value >>
-      simp[(b7 outcomes_free_unwrap_value)] >> metis_tac[]) >>
+  >- metis_tac[] >>
+  gen_tac >> ho_match_mp_tac every_state_insts_bind_suffix >> conj_tac
+  >- simp[b7 outcomes_free_unwrap_value] >>
   gen_tac >> ho_match_mp_tac every_state_insts_ignore_bind_suffix >> conj_tac
   >- (IF_CASES_TAC >> simp[every_state_insts_return_suffix, (b7 outcomes_free_recheck_target)]) >>
   ho_match_mp_tac every_state_insts_bind_suffix >> conj_tac
@@ -509,6 +510,7 @@ Proof
       rpt (FIRST [ho_match_mp_tac every_state_insts_bind_suffix >> conj_tac,
         ho_match_mp_tac every_state_insts_ignore_bind_suffix >> conj_tac,
         gen_tac, CHANGED_TAC (simp[every_state_insts_return_suffix,
+          (b7 outcomes_free_unwrap_value),
           (b7 outcomes_free_alloc_buffer_suffix), (b7 outcomes_free_store_memory)])])) >>
   gen_tac >> ho_match_mp_tac every_state_insts_bind_suffix >> conj_tac
   >- simp[every_state_insts_return_suffix] >> gen_tac >>

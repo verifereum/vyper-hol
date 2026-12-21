@@ -211,7 +211,8 @@ Resume body_append_local_primitive_full[rhs_full]:
           comp_bind_def, comp_ignore_bind_def, comp_return_def,
           Once stmtLoweringTheory.compile_stmt_def, compile_target_reference_def,
           compile_recheck_target_def] >>
-     pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
+     pairarg_tac >> simp[] >> strip_tac >> gvs[lower_value_def, comp_bind_def] >>
+     pairarg_tac >> gvs[] >>
      rename1 `compile_dynarray_append _ _ _ _ _ _ _ _ _ _ _ = (u,_)` >>
      Cases_on `u` >> simp[]) >>
   `cs_extends shadow_sm shadow_sb` by

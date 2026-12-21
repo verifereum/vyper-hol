@@ -135,7 +135,7 @@ Proof
     SUBSET_DEF, IN_DISJOINT] >> metis_tac[]
 QED
 
-Triviality le_round_closure_step:
+Theorem le_round_closure_step:
   wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
   le_round_closure original fn su /\
   le_configured_context snapshot /\ le_configured_context visit /\
