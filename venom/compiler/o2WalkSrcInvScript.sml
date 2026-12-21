@@ -19,6 +19,7 @@ Ancestors
   venomPipelineRunner venomPipelineRunnerProps fcgDefs venomWf venomInst
   o1PipelineCompose o1ComposeSupport ctorDeployShapeMods runtimeUnitShapeMods
   irSupply o1ContractSimplifyCfgSrcStatic ricfWordKindTrial functionInlinerSiteInv
+  o2WalkExprEq
   callLayoutDefs simplifyCfgPhiProps list readonlyMemoryArgsSound readonlyMemoryArgsDefs
   finite_map pred_set alist indexedLists rich_list While venomFnInstsProofs
   invokeCopyFwdCommonDefs invokeCopyFwdTransport readonlyMemoryArgsOrigin dfgAnalysisProps
@@ -567,7 +568,9 @@ Theorem compile_expr_word_kind_eq:
          ``compile_type_builtin_dispatch cenv ann ty tb ret_ty args cs``
          ``TypeBuiltin ann tb ret_ty args`` ``is_word_type ann``))
 Proof
-  cheat
+  simp_tac bool_ss [GSYM AND_IMP_INTRO] >>
+  MATCH_ACCEPT_TAC (SIMP_RULE bool_ss [GSYM AND_IMP_INTRO]
+    o2WalkExprEqTheory.compile_expr_word_kind_eq_checked)
 QED
 
 (* The statement-level claim, over the mutual statement compilers, in the
@@ -696,7 +699,8 @@ Theorem compile_binop_word_kind_eq:
     ?WK'. word_kind_extension Q cs WK cs' WK' /\
           (!u. r = Var u ==> u IN WK') /\ ^eq_clause
 Proof
-  cheat
+  simp_tac bool_ss [] >>
+  MATCH_ACCEPT_TAC (SIMP_RULE bool_ss [] o2WalkExprEqTheory.compile_binop_word_kind_eq_checked)
 QED
 
 (* Line 1: the signed clamp compares the value with its SIGNEXTEND, a fresh
@@ -707,7 +711,9 @@ Theorem compile_abi_clamp_basetype_word_kind_eq:
     compile_abi_clamp_basetype val_op ci cs = (r, cs') /\ ^frame_pre ==>
     ?WK'. word_kind_extension Q cs WK cs' WK' /\ ^eq_clause
 Proof
-  cheat
+  simp_tac bool_ss [] >>
+  MATCH_ACCEPT_TAC (SIMP_RULE bool_ss []
+    o2WalkExprEqTheory.compile_abi_clamp_basetype_word_kind_eq_checked)
 QED
 
 (* Line 3: the copy counter starts at a literal. *)
