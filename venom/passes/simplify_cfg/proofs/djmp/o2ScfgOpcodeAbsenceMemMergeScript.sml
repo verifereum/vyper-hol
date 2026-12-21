@@ -8,7 +8,7 @@ Overload opcode_absent[local] = ``\excluded is. EVERY (\i. i.inst_opcode <> excl
 Overload blocks_opcode_absent[local] = ``\excluded bbs. EVERY (\bb. opcode_absent excluded bb.bb_instructions) bbs``
 
 Triviality mm_apply_inst_opcode_absence:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
   i.inst_opcode <> excluded ==> opcode_absent excluded (FST (apply_groups_inst_supply mode [] reps s i))
 Proof
   strip_tac >> Cases_on `mode` >>
@@ -18,7 +18,7 @@ Proof
 QED
 
 Triviality mm_memzero_inst_opcode_absence:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
   i.inst_opcode <> excluded ==>
   opcode_absent excluded (FST (apply_memzero_inst_supply nops reps s i))
 Proof
@@ -29,7 +29,7 @@ Proof
 QED
 
 Triviality mm_memzero_flat_opcode_absence:
-  !is s. (excluded = MEMTOP \/ excluded = DJMP) /\ opcode_absent excluded is ==>
+  !is s. (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\ opcode_absent excluded is ==>
     opcode_absent excluded (FST (mm_flat_map_supply (apply_memzero_inst_supply nops reps) s is))
 Proof
   Induct >> simp[mm_flat_map_supply_def] >> rpt strip_tac >>
@@ -40,7 +40,7 @@ Proof
 QED
 
 Triviality mm_memzero_block_opcode_absence:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
   opcode_absent excluded bb.bb_instructions ==>
   opcode_absent excluded (FST (transform_block_memzero_supply dfg s bb)).bb_instructions
 Proof
@@ -50,7 +50,7 @@ Proof
 QED
 
 Triviality mm_copy_group_opcode_absence:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
   opcode_absent excluded (FST acc) ==>
   opcode_absent excluded (FST (mm_apply_copy_group
     (\m reps. apply_groups_inst_supply m [] reps) mode acc cg))
@@ -71,7 +71,7 @@ Proof
 QED
 
 Triviality mm_mode_opcode_absence:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
   opcode_absent excluded (FST acc).bb_instructions ==>
   opcode_absent excluded (FST (mm_transform_mode
     (\m reps. apply_groups_inst_supply m [] reps) mode acc)).bb_instructions
@@ -88,7 +88,7 @@ Proof
 QED
 
 Triviality mm_block_opcode_absence:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
   opcode_absent excluded bb.bb_instructions ==>
   opcode_absent excluded (FST (transform_block_supply dfg s bb)).bb_instructions
 Proof
@@ -101,14 +101,14 @@ Proof
 QED
 
 Triviality dload_inst_opcode_absence:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
   i.inst_opcode <> excluded ==> (transform_dload_inst pairs i).inst_opcode <> excluded
 Proof
   rw[transform_dload_inst_def, mk_nop_from_def] >> CASE_TAC >> simp[mk_nop_from_def, mk_dloadbytes_inst_def]
 QED
 
 Triviality dload_multi_opcode_absence:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
   i.inst_opcode <> excluded ==>
   opcode_absent excluded (mm_dload_multi_inst load_id store_id old src dst id var i)
 Proof
@@ -116,7 +116,7 @@ Proof
 QED
 
 Triviality dload_step_opcode_absence:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
   blocks_opcode_absent excluded (FST acc).fn_blocks ==>
   blocks_opcode_absent excluded (FST (mm_merge_dload fresh index acc id)).fn_blocks
 Proof
@@ -137,7 +137,7 @@ Proof
 QED
 
 Triviality dload_fold_opcode_absence:
-  !ids acc. (excluded = MEMTOP \/ excluded = DJMP) /\ blocks_opcode_absent excluded (FST acc).fn_blocks ==>
+  !ids acc. (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\ blocks_opcode_absent excluded (FST acc).fn_blocks ==>
   blocks_opcode_absent excluded (FST (FOLDL (mm_merge_dload fresh index) acc ids)).fn_blocks /\
   LENGTH (FST (FOLDL (mm_merge_dload fresh index) acc ids)).fn_blocks =
   LENGTH (FST acc).fn_blocks
@@ -149,7 +149,7 @@ Proof
 QED
 
 Triviality dload_fold_result_opcode_absence:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
   FOLDL (mm_merge_dload fresh index) (f,s) ids = (g,s') /\
   blocks_opcode_absent excluded f.fn_blocks ==>
   blocks_opcode_absent excluded g.fn_blocks /\ LENGTH g.fn_blocks = LENGTH f.fn_blocks
@@ -159,7 +159,7 @@ Proof
 QED
 
 Theorem scfg_opcode_absence_mem_merge:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  MEM excluded [MEMTOP; DJMP; ALLOCA] /\
   opcode_absent excluded (fn_insts f) /\ transform_function_supply s f = (g,s') ==>
   opcode_absent excluded (fn_insts g)
 Proof
@@ -179,7 +179,7 @@ Proof
   pairarg_tac >> gvs[] >> CASE_TAC >> gvs[] >>
   FIRST (map (fn op_tm => drule_all_then strip_assume_tac
     (SIMP_RULE (srw_ss()) [] (Q.INST [`excluded` |-> op_tm] dload_fold_result_opcode_absence)))
-    [`MEMTOP`, `DJMP`]) >>
+    [`MEMTOP`, `DJMP`, `ALLOCA`]) >>
   rename1 `transform_block_supply (dfg_build_function updated) st' updated.fn_blocks❲x❳ = (bb',s'')` >>
   `x < LENGTH updated.fn_blocks` by fs[] >>
   irule IMP_EVERY_LUPDATE >> simp[] >>
@@ -189,6 +189,6 @@ Proof
   MAP_EVERY (fn op_tm => mp_tac (Q.INST [`excluded` |-> op_tm,
     `dfg` |-> `dfg_build_function updated`, `s` |-> `st'`,
     `bb` |-> `EL x updated.fn_blocks`] mm_block_opcode_absence))
-    [`MEMTOP`, `DJMP`] >>
+    [`MEMTOP`, `DJMP`, `ALLOCA`] >>
   fs[EVERY_EL]
 QED
