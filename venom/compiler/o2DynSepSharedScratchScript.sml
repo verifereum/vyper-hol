@@ -280,8 +280,8 @@ Theorem dyn_copy_between_writes[local]:
   a < LENGTH yb.bb_instructions /\ k < LENGTH ub.bb_instructions /\
   MEM y (EL a yb.bb_instructions).inst_outputs /\
   MEM cb f.fn_blocks /\ j < LENGTH cb.bb_instructions /\
-  c = EL j cb.bb_instructions /\ c.inst_opcode = ASSIGN /\
-  c.inst_operands = [Var y] /\ c.inst_outputs = [x] /\
+  c = EL j cb.bb_instructions /\ c.inst_opcode <> PHI /\
+  MEM (Var y) c.inst_operands /\ c.inst_outputs = [x] /\
   (EL k ub.bb_instructions).inst_opcode <> PHI /\
   (MEM (Var x) (EL k ub.bb_instructions).inst_operands \/
    def_available_at f ub (SOME (EL k ub.bb_instructions)) x) ==>
@@ -361,13 +361,6 @@ Proof
   pure_rewrite_tac[EL, TL] >> simp[]
 QED
 
-Triviality dyn_copy_gen_agrees:
-  c.inst_opcode = ASSIGN /\ c.inst_operands = [Var y] /\ c.inst_outputs = [x] /\ x <> y ==>
-  FLOOKUP (gen_step c s R).re_vars x = FLOOKUP (gen_step c s R).re_vars y
-Proof
-  simp[gen_step_def, dyn_alloc_site_def, gen_derived_root_def, op_root_def, FLOOKUP_set_prov]
-QED
-
 (* A PHI write is before the ordinary instruction of its entry visit. *)
 Triviality dyn_copy_splice_visits:
   wf_function f /\ ssa_form f /\ fn_defs_reach_uses f /\
@@ -385,7 +378,7 @@ Triviality dyn_copy_splice_visits:
   (if ph then j = 0 /\ a < phi_prefix_length yb.bb_instructions
    else a = phi_prefix_length yb.bb_instructions + j) /\
   MEM cb f.fn_blocks /\ b < LENGTH cb.bb_instructions /\ c = EL b cb.bb_instructions /\
-  c.inst_opcode = ASSIGN /\ c.inst_operands = [Var y] /\ c.inst_outputs = [x] /\
+  c.inst_opcode <> PHI /\ MEM (Var y) c.inst_operands /\ c.inst_outputs = [x] /\
   cut = phi_prefix_length ub.bb_instructions + u /\
   (MEM (Var x) (EL cut ub.bb_instructions).inst_operands \/
    def_available_at f ub (SOME (EL cut ub.bb_instructions)) x) ==>
@@ -491,8 +484,8 @@ Triviality dyn_copy_writer_followed:
     phi_prefix_length (FST (EL h rows)).bb_instructions + LENGTH (SND (EL h rows)) =
       LENGTH (FST (EL h rows)).bb_instructions) /\
   vs = FLAT (MAP SND rows) /\
-  MEM c (fn_insts f) /\ c.inst_opcode = ASSIGN /\
-  c.inst_operands = [Var y] /\ c.inst_outputs = [x] /\
+  MEM c (fn_insts f) /\ c.inst_opcode <> PHI /\
+  MEM (Var y) c.inst_operands /\ c.inst_outputs = [x] /\
   k < LENGTH vs /\ EL k vs = (e,f,i,s) /\ (MEM (Var x) i.inst_operands \/
     ?bb. lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\ def_available_at f bb (SOME i) x) /\
   m <= k /\ EL m vs = (ve,f,vi,t) /\
@@ -558,7 +551,7 @@ Proof
 QED
 
 Triviality dyn_copy_phi_keeps_x:
-  (!i. MEM i (fn_insts f) /\ MEM x i.inst_outputs ==> i = c) /\ c.inst_opcode = ASSIGN ==>
+  (!i. MEM i (fn_insts f) /\ MEM x i.inst_outputs ==> i = c) /\ c.inst_opcode <> PHI ==>
   FLOOKUP (visit_roots R (e,f,i,t)).re_vars x = FLOOKUP R.re_vars x
 Proof
   strip_tac >> irule dyn_copy_visit_keeps >> strip_tac >>
@@ -580,6 +573,7 @@ Triviality dyn_copy_nonvar_none:
   FLOOKUP (roots_at vs k).re_vars x = NONE
 Proof
   strip_tac >>
+  `c.inst_opcode <> PHI` by simp[] >>
   `!j. j <= k ==> FLOOKUP (roots_at vs j).re_vars x = NONE` suffices_by simp[] >>
   Induct
   >- (strip_tac >> qpat_assum `!j. j <= k ==> _` drule >> strip_tac >>
@@ -603,7 +597,8 @@ QED
 
 Triviality dyn_copy_eval_agree:
   k < LENGTH vs /\ x <> y /\
-  c.inst_opcode = ASSIGN /\ c.inst_operands = [Var y] /\ c.inst_outputs = [x] /\
+  c.inst_opcode <> PHI /\ c.inst_outputs = [x] /\
+  (!E:(string,num # num) fmap. gen_derived_root E c = op_root E (Var y)) /\ (!u. dyn_alloc_site c u = NONE) /\
   (!i. MEM i (fn_insts f) /\ MEM x i.inst_outputs ==> i = c) /\
   (!j. j <= k ==> ?e i t. EL j vs = (e,f,i,t) /\ MEM i (fn_insts f)) /\
   (!m e i t ph. m <= k /\ EL m vs = (e,f,i,t) /\
@@ -643,8 +638,10 @@ Proof
        simp[Abbr`prior_roots`, Once roots_at_def, TAKE_SUC, FOLDL_APPEND, visit_step_def] >>
      simp[Abbr`same_root`] >> conj_tac
      >- (simp[Abbr`is_copy`] >> rpt strip_tac >> `i = c` by metis_tac[pairTheory.PAIR_EQ] >>
-         simp[dyn_copy_gen_agrees]) >>
-     strip_tac >> Cases_on `i = c` >- simp[dyn_copy_gen_agrees] >>
+         gvs[] >> qpat_assum `!E. gen_derived_root E _ = _` (fn th =>
+           simp[gen_step_def,th,op_root_def,FLOOKUP_set_prov])) >>
+     strip_tac >> Cases_on `i = c` >- (gvs[] >> qpat_assum `!E. gen_derived_root E _ = _` (fn th =>
+           simp[gen_step_def,th,op_root_def,FLOOKUP_set_prov])) >>
      `~MEM x i.inst_outputs /\ ~MEM y i.inst_outputs` by (fs[Abbr`swr`] >> metis_tac[]) >>
      simp[le_dyn_step_vars_unchanged] >> fs[Abbr`same_root`]) >>
   simp[Abbr`is_copy`, Abbr`swr`, Abbr`pwr`] >> conj_tac
@@ -665,10 +662,11 @@ QED
    counts (distinct labels), its exit the last instruction's successors
    that ssa_weak's paths follow (well-formed blocks), and each use a
    single position in its block (distinct instruction ids). *)
-Triviality dyn_copy_root_link:
+Theorem dyn_root_writer_link:
   wf_function f /\ ssa_weak f /\ fn_entry_state f s0 /\
-  MEM c (fn_insts f) /\ c.inst_opcode = ASSIGN /\
-  c.inst_operands = [Var y] /\ c.inst_outputs = [x] /\
+  MEM c (fn_insts f) /\ c.inst_opcode <> PHI /\
+  MEM (Var y) c.inst_operands /\ c.inst_outputs = [x] /\
+  (!E:(string,num # num) fmap. gen_derived_root E c = op_root E (Var y)) /\ (!u. dyn_alloc_site c u = NONE) /\
   k < LENGTH vs /\ EL k vs = (e,f,i,s) /\ (MEM (Var x) i.inst_operands \/
     ?bb. lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\ def_available_at f bb (SOME i) x) /\
   vs = frame_visits p (trace_blocks p d n C f s0) ==>
@@ -700,6 +698,21 @@ Proof
   match_mp_tac (Q.INST [`rows` |-> `rows`, `p` |-> `p`, `labels` |-> `labels`,
     `e` |-> `e`, `i` |-> `i`, `s` |-> `s`, `ve` |-> `e'`, `vi` |-> `i'`, `t` |-> `t`]
     dyn_copy_writer_followed) >> simp[Abbr`labels`] >> metis_tac[]
+QED
+
+Triviality dyn_copy_root_link:
+  wf_function f /\ ssa_weak f /\ fn_entry_state f s0 /\
+  MEM c (fn_insts f) /\ c.inst_opcode = ASSIGN /\
+  c.inst_operands = [Var y] /\ c.inst_outputs = [x] /\
+  k < LENGTH vs /\ EL k vs = (e,f,i,s) /\ (MEM (Var x) i.inst_operands \/
+    ?bb. lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\ def_available_at f bb (SOME i) x) /\
+  vs = frame_visits p (trace_blocks p d n C f s0) ==>
+  FLOOKUP (roots_at vs k).re_vars x = FLOOKUP (roots_at vs k).re_vars y
+Proof
+  strip_tac >>
+  match_mp_tac (Q.INST [`C` |-> `C`, `c` |-> `c`, `d` |-> `d`, `n` |-> `n`,
+    `p` |-> `p`, `s0` |-> `s0`, `e` |-> `e`, `i` |-> `i`, `s` |-> `s`] dyn_root_writer_link) >>
+  simp[gen_derived_root_def,dyn_alloc_site_def]
 QED
 
 Theorem dyn_copy_root_agree:
@@ -2122,6 +2135,39 @@ Overload af_operand_link = ``\dfg a b.
     dfg_get_def dfg v = SOME i /\
     ((i.inst_opcode = ASSIGN /\ i.inst_operands = [b]) \/
      (i.inst_opcode = ADD /\ ?lit. af_extract_val_lit i = SOME (b,lit)))``
+
+Triviality af_root_writer:
+  fn_inst_wf f /\ af_operand_link (dfg_build_function f) (Var x) b ==>
+  ?c. dfg_get_def (dfg_build_function f) x = SOME c /\ MEM c (fn_insts f) /\
+      c.inst_outputs = [x] /\ MEM b c.inst_operands /\ c.inst_opcode <> PHI /\
+      (!E:(string,num # num) fmap. gen_derived_root E c = op_root E b) /\
+      (!u. dyn_alloc_site c u = NONE)
+Proof
+  strip_tac >> gvs[] >> rename1 `dfg_get_def (dfg_build_function f) x = SOME i` >>
+  `MEM x i.inst_outputs /\ MEM i (fn_insts f)` by metis_tac[dfg_build_function_correct] >>
+  `inst_wf i` by metis_tac[fn_inst_wf_def,fn_insts_mem_block] >>
+  `i.inst_outputs = [x]` by (Cases_on `i.inst_outputs` >> gvs[inst_wf_def,LENGTH_NIL]) >>
+  simp[dyn_alloc_site_def,gen_derived_root_def] >>
+  gvs[af_extract_val_lit_def,AllCaseEqs(),is_lit_op_def] >>
+  Cases_on `lit` >> gvs[is_lit_op_def,op_root_def] >>
+  gen_tac >> Cases_on `op_root E b` >> fs[op_root_def]
+QED
+
+Triviality af_root_hop:
+  wf_function f /\ ssa_weak f /\ fn_inst_wf f /\ fn_entry_state f s0 /\
+  af_operand_link (dfg_build_function f) (Var x) (Var y) /\
+  k < LENGTH vs /\ EL k vs = (e,f,i,s) /\
+  (MEM (Var x) i.inst_operands \/
+    ?bb. lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
+         def_available_at f bb (SOME i) x) /\
+  vs = frame_visits p (trace_blocks p d n C f s0) ==>
+  FLOOKUP (roots_at vs k).re_vars x = FLOOKUP (roots_at vs k).re_vars y
+Proof
+  disch_then (map_every ASSUME_TAC o CONJUNCTS) >> drule_all af_root_writer >> strip_tac >>
+  match_mp_tac (Q.INST [`C` |-> `C`, `c` |-> `c`, `d` |-> `d`, `n` |-> `n`,
+    `p` |-> `p`, `s0` |-> `s0`, `e` |-> `e`, `i` |-> `i`, `s` |-> `s`]
+    dyn_root_writer_link) >> simp[] >> metis_tac[]
+QED
 
 Triviality af_effective_base_path:
   !dfg seen curr target. RTC (af_operand_link dfg) curr (af_effective_base dfg seen curr target)
