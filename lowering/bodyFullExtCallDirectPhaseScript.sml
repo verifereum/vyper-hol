@@ -62,7 +62,7 @@ Theorem extcall_direct_row_phase_pure:
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
     stmt_state_rel H ctx func ce cx ee s /\ storage_well_formed_on cx ee (FST H) /\
     ghost_inv_at (DF H) lo d ce cx ee G tn s) /\
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn')) /\
+  (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn')) /\
   (!x. not_fresh_at st x ==>
     FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
   tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
@@ -236,10 +236,10 @@ Theorem extcall_direct_row_frame_trans:
   front.cs_next_var <= st.cs_next_var /\ front.cs_next_id <= st.cs_next_id /\
   wb_frame ce ee ee front s u /\ ghost_kept_at lo ce ee front G tn s Gu tu /\
   wb_frame ce ee ee st u t /\ ghost_kept_at lo ce ee st Gu tu u G' tn' /\
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gu,tu)) /\
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK t,G',tn')) ==>
+  (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gu,tu)) /\
+  (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK t,G',tn')) ==>
   wb_frame ce ee ee front s t /\ ghost_kept_at lo ce ee front G tn s G' tn' /\
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn'))
+  (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn'))
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   conj_tac

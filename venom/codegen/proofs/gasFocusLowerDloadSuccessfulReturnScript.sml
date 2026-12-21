@@ -14,7 +14,7 @@ Libs
 val ret_point = ``\stk fn gn cs fs0 f0 A0 bb t.
   ?PG G tn inst s t0 A frames N X p h.
     ld_sync lo P C vs stk PG G tn fn inst s t0 A frames N /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\
     ^ld_probe_stable lo P Sigma names fs0 f0 A0 A frames /\
     gn = ld_image (HD frames) /\

@@ -88,7 +88,7 @@ Theorem len_full_suffix_ctor:
     ?n z G2 tn2.
       result_array_length cx tv ee = (INL n,ee) /\
       !H. valid_horizon cx st0 H ee.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK z,G2,tn2) /\
+        gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK z,G2,tn2) /\
         expr_post H ctx func cenv cx (Builtin (BaseT (UintT 256)) Len [e])
           es sa sb s0 ee (IntV (&n)) op z /\
         expr_store_bound cx (BaseT (UintT 256)) (IntV (&n)) op z /\
@@ -152,7 +152,7 @@ Resume len_full_suffix_ctor[direct]:
     (fn th => simp_tac bool_ss [th]) >>
   qpat_x_assum `!H. valid_horizon _ _ H _ ==> _` (drule_then strip_assume_tac) >>
   conj_tac
-  >- (`gas_origin_ptr_edge (DF H,lo,explicit,ctx,func,PG) (t,G,tn) []
+  >- (`gas_origin_ptr_edge F (DF H,lo,explicit,ctx,func,PG) (t,G,tn) []
          (OK (u with vs_inst_idx := SUC t.vs_inst_idx),
           step_prov PG G inst u, step_taint inst t u tn)` by
         (mp_tac (Q.INST [`i` |-> `inst`, `u` |-> `u`, `s` |-> `t`,
@@ -265,7 +265,7 @@ Resume len_full_suffix_ctor[base]:
     (fn th => simp_tac bool_ss [th]) >>
   qpat_x_assum `!H. valid_horizon _ _ H _ ==> _` (drule_then strip_assume_tac) >>
   `lo <= t.vs_alloca_next /\ allocas_from lo t` by gvs[ghost_inv_at_def] >>
-  `gas_origin_ptr_edge (DF H,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK s1,G1,tn1)` by
+  `gas_origin_ptr_edge F (DF H,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK s1,G1,tn1)` by
     (simp[Abbr `s1`, Abbr `G1`, Abbr `tn1`] >>
      mp_tac (Q.INST [`i` |-> `i1`, `u` |-> `u1`, `s` |-> `t`,
                      `D` |-> `DF (H : (bool # bytes32 # type_value) list # num list)`]
@@ -288,7 +288,7 @@ Resume len_full_suffix_ctor[base]:
          op_prov_def, first_prov_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT] >>
   `mload (w2n w) s1 = n2w n` by
     gvs[Abbr `s1`, Abbr `u1`, update_var_def, builtinPropsTheory.ptr_load_val_def, mload_def] >>
-  `gas_origin_ptr_edge (DF H,lo,explicit,ctx,func,PG) (s1,G1,tn1) []
+  `gas_origin_ptr_edge F (DF H,lo,explicit,ctx,func,PG) (s1,G1,tn1) []
       (OK (u2 with vs_inst_idx := SUC s1.vs_inst_idx),
        step_prov PG G1 i2 u2, step_taint i2 s1 u2 tn1)` by
     (mp_tac (Q.INST [`i` |-> `i2`, `u` |-> `u2`, `s` |-> `s1`, `G` |-> `G1`, `tn` |-> `tn1`,

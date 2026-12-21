@@ -45,7 +45,7 @@ Theorem abi_decode_end_operand_add:
   op_taint tn (Var src) = {} /\ op_taint tn len = {} /\
   op_prov G len = NONE /\ not_fresh_at sa src /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-  inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn' ==>
+  inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn' ==>
   abi_decode_end_operand G' tn' (Var src) hi
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -99,8 +99,8 @@ Theorem abi_decode_ptr_address:
   eval_operand pos s = SOME (n2w p) /\ op_taint tn pos = {} /\
   p <= h /\ w2n b+h < dimword(:256) ==>
   ?out t G' tn'. addr = Var out /\ not_fresh_at sb out /\
-    gas_path_ptr D 0 ctx func PG G tn s 0 G' tn' (OK t) /\
-    inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
+    gas_path_ptr F D 0 ctx func PG G tn s 0 G' tn' (OK t) /\
+    inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
     run_inst_seq (emitted_insts sa sb) s =
       OK (t with vs_inst_idx := s.vs_inst_idx) /\
     abi_decode_ptr_window G' tn' t out (b+n2w p) (h-p) /\
@@ -130,7 +130,7 @@ Proof
   drule_all (emit_op_zero_path_ptr |> Q.INST [`opc` |-> `ADD`, `PG` |-> `PG`]
     |> SRULE [is_terminator_def]) >>
   disch_then (qspec_then `PG` strip_assume_tac) >>
-  qmatch_asmsub_abbrev_tac `gas_path_ptr D 0 ctx func PG G tn s 0 H tm (OK t)` >>
+  qmatch_asmsub_abbrev_tac `gas_path_ptr F D 0 ctx func PG G tn s 0 H tm (OK t)` >>
   qexistsl_tac [`out`, `t`, `H`, `tm`] >> asm_rewrite_tac[] >>
   drule emitted_insts_emit_op >> strip_tac >>
   `sb.cs_current_bb = sa.cs_current_bb` by
@@ -173,8 +173,8 @@ Theorem abi_decode_ptr_relative_load:
   eval_operand pos s = SOME (n2w p) /\ op_taint tn pos = {} /\
   p+32 <= h /\ w2n b+h < dimword(:256) ==>
   ?out t G' tn'. v = Var out /\ not_fresh_at sc out /\
-    gas_path_ptr D 0 ctx func PG G tn s 0 G' tn' (OK t) /\
-    inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sc) s G' tn' /\
+    gas_path_ptr F D 0 ctx func PG G tn s 0 G' tn' (OK t) /\
+    inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sc) s G' tn' /\
     run_inst_seq (emitted_insts sa sc) s =
       OK (t with vs_inst_idx := s.vs_inst_idx) /\
     lookup_var out t = SOME (mload (w2n b+p) s) /\
@@ -206,7 +206,7 @@ Proof
   drule_all (abi_decode_ptr_address |> Q.INST [`D` |-> `D`, `PG` |-> `PG`]) >>
   disch_then (qspecl_then [`PG`, `D`] strip_assume_tac) >>
   rename1 `addr = Var ap` >>
-  qmatch_asmsub_abbrev_tac `gas_path_ptr D 0 ctx func PG G tn s 0 H tm (OK u)` >>
+  qmatch_asmsub_abbrev_tac `gas_path_ptr F D 0 ctx func PG G tn s 0 H tm (OK u)` >>
   `lookup_var ap u = SOME (b+n2w p) /\ ptr_covers H tm ap u 32 /\
    (!i. w2n (b+n2w p) <= i /\ i < w2n (b+n2w p)+32 ==> i NOTIN tm.t_mem)` by
     gvs[abi_decode_ptr_window_def, ptr_covers_def] >>
@@ -226,12 +226,12 @@ Proof
   drule_all (emit_op_zero_path_ptr |> Q.INST [`opc` |-> `MLOAD`]
     |> SRULE [is_terminator_def]) >>
   disch_then (qspec_then `PG` strip_assume_tac) >>
-  qmatch_asmsub_abbrev_tac `gas_path_ptr D 0 ctx func PG H tm u 0 Hf tmf (OK tf)` >>
+  qmatch_asmsub_abbrev_tac `gas_path_ptr F D 0 ctx func PG H tm u 0 Hf tmf (OK tf)` >>
   suspend "load_finish"
 QED
 
 Resume abi_decode_ptr_relative_load[load_finish]:
-  `gas_path_ptr D 0 ctx func PG G tn s 0 Hf tmf (OK tf)` by
+  `gas_path_ptr F D 0 ctx func PG G tn s 0 Hf tmf (OK tf)` by
     (drule_all gas_path_ptr_then >> simp[]) >>
   drule_all (emit_op_raw_checked_ptr |> Q.INST [`opc` |-> `MLOAD`]
     |> SRULE [is_terminator_def]) >>
@@ -239,7 +239,7 @@ Resume abi_decode_ptr_relative_load[load_finish]:
   simp[] >> strip_tac >>
   `run_inst_seq (emitted_insts sb sc) u =
     OK (tf with vs_inst_idx := u.vs_inst_idx) /\
-    inst_seq_ptr D 0 ctx func PG H tm (emitted_insts sb sc) u Hf tmf` by
+    inst_seq_ptr F D 0 ctx func PG H tm (emitted_insts sb sc) u Hf tmf` by
     (simp[Abbr `tf`, Abbr `Hf`, Abbr `tmf`] >>
      simp[update_var_def, venom_state_component_equality]) >>
   qpat_assum `emit_op MLOAD _ _ = _`
@@ -345,7 +345,7 @@ Theorem abi_decode_pointer_add_origin:
     t = (s with vs_vars := t.vs_vars) with vs_inst_idx := LENGTH sb.cs_current_insts /\
     t.vs_vars = s.vs_vars |+ (v, ro + n2w L) /\
     sb.cs_current_bb = sa.cs_current_bb /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK t,G',tn')) /\
     (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
       FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
@@ -382,7 +382,7 @@ Proof
        d_imm := K {}; d_ret := K {}|>`, `G`, `PG`, `ro`, `ctx`, `func`,
        `bound`, `n2w L`, `s`, `sa`, `sb`, `tn`] >>
      simp[eval_operand_def]) >>
-  `inst_seq_ptr <|d_stor := K (K {}); d_trans := K (K {});
+  `inst_seq_ptr F <|d_stor := K (K {}); d_trans := K (K {});
      d_imm := K {}; d_ret := K {}|> lo ctx func PG G tn
      (emitted_insts sa sb) s G' tn'` by
     (irule inst_seq_ptr_zero_to_lo >>
@@ -394,12 +394,12 @@ Proof
      simp[Abbr `v`, run_inst_seq_def, mk_inst_def, step_inst_base_opcode_eqs,
           exec_pure2_def, eval_operand_def]) >>
   `tn'.t_imm = tn.t_imm` by
-    (qpat_x_assum `inst_seq_ptr _ 0 _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `inst_seq_ptr F _ 0 _ _ _ _ _ _ _ _ _` mp_tac >>
      fs[Abbr `v`, inst_seq_ptr_def, mk_inst_def, step_inst_base_opcode_eqs,
         exec_pure2_def, eval_operand_def, step_taint_def, imm_taint_def,
         adopt_reset_def, update_var_def]) >>
   qabbrev_tac `t = u with vs_inst_idx := LENGTH sb.cs_current_insts` >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')` by
     (rpt gen_tac >> irule fragGasOriginPtrDeadTheory.gas_origin_ptr_path_from_no_dead >>
      simp[Abbr `t`, NoAsms] >> irule fragGasOriginPtrLoopTheory.emitted_origin_ptr_path >>

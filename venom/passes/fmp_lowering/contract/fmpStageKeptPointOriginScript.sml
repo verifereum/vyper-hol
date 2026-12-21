@@ -8,7 +8,7 @@ Ancestors
 
 Theorem fmp_cov_kept_point_origin:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   inst.inst_opcode <> SETFMP /\
   fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
     stk PG G tn fn s lo t ts /\

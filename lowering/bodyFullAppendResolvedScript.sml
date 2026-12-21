@@ -254,7 +254,7 @@ Resume body_append_local_primitive_full[rhs_full]:
      gvs[vyperStateTheory.bind_def]) >>
   `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x` by
     fs[ret_pc_ok_def] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e (es with gas_obs := [])` by
     (`body_const_cells_agree mods cx env (es with gas_obs := [])` by
        simp[body_const_cells_agree_state_updates] >>
@@ -264,12 +264,12 @@ Resume body_append_local_primitive_full[rhs_full]:
        (strip_assume_tac o ONCE_REWRITE_RULE
          [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
      qpat_x_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
-       _ ==> expr_sim_full_mods _ _ _ _ _ _ /\ _`
+       _ ==> expr_sim_full_mods F _ _ _ _ _ _ /\ _`
        (qspecl_then [`DF`,`lo`,`d`,`PG`,`src`,`tops`,`ctx`,`shadow_ctx`,
                      `func`,`shadow_func`,`cenv`,`env`,`expr_type e`,
                      `es with gas_obs := []`] mp_tac) >>
      simp[bodyFullPostsModsTheory.expr_sim_full_mods_widened]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _` mp_tac >>
   simp[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
                          `shadow_op`, `s0`, `G0`, `tn0`] mp_tac) >>
@@ -287,18 +287,18 @@ Resume body_append_local_primitive_full[rhs_full]:
   strip_tac >>
   `return_buf_sep d cenv (es with gas_obs := []) s0` by
     simp[return_buf_sep_gas_obs] >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (fn outcome =>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (fn outcome =>
     qpat_assum `return_buf_frame d cenv sa s0` (fn frame =>
       qpat_assum `return_buf_sep d cenv (es with gas_obs := []) s0` (fn sep =>
         assume_tac (MATCH_MP gas_outcome_full_mods_return_buf_allocas
           (LIST_CONJ [outcome,frame,sep]))))) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ Q1 R1` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ Q1 R1` >>
   irule (Q.INST [`es` |-> `es with gas_obs := []`] gas_outcome_full_mods_bind_all) >>
   conj_tac >- suspend "value_storage_frame" >>
   conj_tac >- suspend "value_bind_cert" >>
   conj_tac >- suspend "value_error_cert" >>
   conj_tac >- suspend "rhs_storage_frame" >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` mp_tac >>
   disch_then (fn th =>
     irule_at (Pos last) gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
     irule_at (Pos hd) th) >>
@@ -384,13 +384,13 @@ Resume body_append_local_primitive_full[append_suffix]:
   drule_all (Q.INST [`D` |-> `DF (storage_trace_horizon mid.storage_trace)`,
                      `fn` |-> `func`, `PG` |-> `PG`] append_memory_word_ptr) >>
   disch_then (qspecl_then [`mid`, `func`, `PG`, `DF`] strip_assume_tac) >>
-  `!D k. inst_seq_ptr D lo ctx func PG G1 tn1
+  `!D k. inst_seq_ptr F D lo ctx func PG G1 tn1
        (emitted_insts sm sb) (t with vs_inst_idx := k) Gf tnf` by
     (rpt gen_tac >>
      drule_all append_memory_word_ptr >>
      disch_then (qspecl_then [`func`, `PG`, `D`] strip_assume_tac) >>
-     qpat_x_assum `!k. inst_seq_ptr (DF _) _ _ _ _ _ _ _ _ _ _` mp_tac >>
-     qpat_x_assum `!k. inst_seq_ptr D _ _ _ _ _ _ _ _ _ _` mp_tac >>
+     qpat_x_assum `!k. inst_seq_ptr F (DF _) _ _ _ _ _ _ _ _ _ _` mp_tac >>
+     qpat_x_assum `!k. inst_seq_ptr F D _ _ _ _ _ _ _ _ _ _` mp_tac >>
      rpt (pop_assum kall_tac) >>
      metis_tac[fragGasSeqPtrTheory.inst_seq_ptr_ghost_unique]) >>
   `mload (w2n bp) t = n2w (LENGTH vs)` by
@@ -485,7 +485,7 @@ Resume body_append_local_primitive_full[append_full]:
        ptr_inst_ok D lo 0 ctx func Gb tnb i2 (u1 with vs_inst_idx := j1) /\
        Gf = Gb /\ tnf = tnb` by
     (gen_tac >>
-     qpat_assum `!D k. inst_seq_ptr D _ _ _ _ _ _ _ _ _ _`
+     qpat_assum `!D k. inst_seq_ptr F D _ _ _ _ _ _ _ _ _ _`
        (qspecl_then [`D`, `t.vs_inst_idx`] mp_tac) >>
      qpat_assum `emitted_insts sm sb = _` (fn th => pure_rewrite_tac[th]) >>
      simp[fragGasSeqPtrTheory.inst_seq_ptr_def,
@@ -514,7 +514,7 @@ Resume body_append_local_primitive_full[append_full]:
   `i0.inst_opcode = MLOAD /\ i1.inst_opcode = LT /\ i2.inst_opcode = ASSERT` by
     simp[Abbr `i0`, Abbr `i1`, Abbr `i2`, venomInstTheory.mk_inst_def] >>
   `~t.vs_halted` by fs[expr_post_def] >>
-  `!D explicit. gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG)
        (t,G1,tn1) [] (OK (u0 with vs_inst_idx := j0),Ga,tna)` by
     (qpat_assum `step_inst_base i0 t = OK u0` mp_tac >>
      qpat_assum `~t.vs_halted` mp_tac >>
@@ -535,7 +535,7 @@ Resume body_append_local_primitive_full[append_full]:
     metis_tac[venomInstProofs1Theory.step_inst_base_preserves_all] >>
   `step_inst_base i1 (u0 with vs_inst_idx := j0) = OK (u1 with vs_inst_idx := j0)` by
     simp[instIdxIndepTheory.step_inst_inst_idx_indep, instIdxIndepTheory.exec_result_map_def] >>
-  `!D explicit. gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG)
        (u0 with vs_inst_idx := j0,Ga,tna) [] (OK (u1 with vs_inst_idx := j1),Gb,tnb)` by
     (qpat_assum `step_inst_base i1 (u0 with vs_inst_idx := j0) = _` mp_tac >>
      qpat_assum `~u0.vs_halted` mp_tac >>
@@ -557,7 +557,7 @@ Resume body_append_local_primitive_full[append_full]:
   `step_inst_base i2 (u1 with vs_inst_idx := j1) = Abort Revert_abort uf` by
     simp[Abbr `uf`, instIdxIndepTheory.step_inst_inst_idx_indep,
          instIdxIndepTheory.exec_result_map_def, revert_state_def, set_returndata_def] >>
-  `!D explicit. gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG)
        (u1 with vs_inst_idx := j1,Gb,tnb) [] (Abort Revert_abort uf,Gb,tnb)` by
     (rpt gen_tac >> simp[fragGasOriginPtrTheory.gas_origin_ptr_edge_def] >>
      conj_tac >-
@@ -571,12 +571,12 @@ Resume body_append_local_primitive_full[append_full]:
      qexistsl_tac [`0`, `bb`, `i2`, `Abort Revert_abort uf`] >>
      simp[venomExecSemanticsTheory.step_inst_non_invoke, gasCountTheory.gas_count_step_def,
           ptrSafeRunTheory.ptr_safe_step_def, fragExecTheory.exit_result_def]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (t,G1,tn1) [] (Abort Revert_abort uf,Gb,tnb)` by
     (rpt gen_tac >>
-     qpat_assum `!D explicit. gas_origin_ptr_edge _ (t,G1,tn1) _ _` mp_tac >>
-     qpat_assum `!D explicit. gas_origin_ptr_edge _ (u0 with vs_inst_idx := j0,Ga,tna) _ _` mp_tac >>
-     qpat_assum `!D explicit. gas_origin_ptr_edge _ (u1 with vs_inst_idx := j1,Gb,tnb) _ _` mp_tac >>
+     qpat_assum `!D explicit. gas_origin_ptr_edge F _ (t,G1,tn1) _ _` mp_tac >>
+     qpat_assum `!D explicit. gas_origin_ptr_edge F _ (u0 with vs_inst_idx := j0,Ga,tna) _ _` mp_tac >>
+     qpat_assum `!D explicit. gas_origin_ptr_edge F _ (u1 with vs_inst_idx := j1,Gb,tnb) _ _` mp_tac >>
      rpt (pop_assum kall_tac) >> rpt strip_tac >>
      metis_tac[fragGasOriginPtrTheory.gas_origin_ptr_path_rules, APPEND, fragExecTheory.exit_result_def]) >>
   irule gas_outcome_full_mods_exit >> reverse conj_tac >- simp[] >>
@@ -603,7 +603,7 @@ Resume body_append_local_primitive_full[append_success]:
      rpt (pop_assum kall_tac) >>
      simp[EVERY_MEM, FILTER_EQ_NIL] >> rpt strip_tac >>
      first_x_assum drule >> strip_tac >> gvs[venomInstTheory.is_terminator_def]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (t,G1,tn1) []
       (OK (u with vs_inst_idx := t.vs_inst_idx + LENGTH (emitted_insts sm sb)),Gf,tnf)` by
     (rpt gen_tac >>
@@ -617,7 +617,7 @@ Resume body_append_local_primitive_full[append_success]:
          rpt (pop_assum kall_tac) >> disch_then SUBST1_TAC >>
          simp[EVERY_APPEND] >> rpt strip_tac >> fs[]) >>
      conj_tac >- (qexists_tac `bb` >> metis_tac[]) >>
-     qpat_assum `!D k. inst_seq_ptr D _ _ _ _ _ _ _ _ _ _`
+     qpat_assum `!D k. inst_seq_ptr F D _ _ _ _ _ _ _ _ _ _`
        (qspecl_then [`D`, `t.vs_inst_idx`] mp_tac) >> simp[NoAsms]) >>
   `env_consistent env cx mid` by
     (drule exprBodyPrePropsTheory.expr_sim_inv_mods_env >> simp[]) >>
@@ -711,7 +711,7 @@ Resume body_append_local_primitive_full[append_success]:
      simp[lookup_var_def] >> metis_tac[lookup_var_def]) >>
   `ghost_sites_placed ctx Gf u` by
     (irule inst_seq_ptr_ghost_sites_placed >>
-     qpat_assum `!D k. inst_seq_ptr D lo ctx func PG G1 tn1 _ _ Gf tnf`
+     qpat_assum `!D k. inst_seq_ptr F D lo ctx func PG G1 tn1 _ _ Gf tnf`
        (qspecl_then [`ARB`, `t.vs_inst_idx`] (irule_at Any o SIMP_RULE (srw_ss()) [])) >>
      simp[] >>
      qpat_assum `EVERY (\i. i.inst_opcode = MLOAD \/ _) _` mp_tac >>

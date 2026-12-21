@@ -11,7 +11,7 @@ Theorem annassign_word_prefix_execution_sep:
   lookup_scopes id es.scopes = NONE /\
   expr_sim_inv cenv cx env es /\
   expr_body_pre cenv' cx env e es /\
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv' cx (expr_type e) e es /\
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv' cx (expr_type e) e es /\
   expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv' cx (expr_type e) e es /\
   gas_shadow_state sa shadow_sa /\
   gas_shadow_state sf shadow_sf /\
@@ -141,7 +141,7 @@ Resume annassign_word_prefix_execution_sep[entry]:
     (Cases_on `ctx_has_dalloca ctx`
      >- (qpat_assum `ctx_has_dalloca ctx ==> (!bb. _) /\ (!fn inst s. _)`
            (drule_then strip_assume_tac) >>
-         qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK t,G',tn')`
+         qpat_assum `!D. gas_origin_ptr_path F _ (s0,G0,tn0) [] (OK t,G',tn')`
            (qspec_then `ARB` assume_tac) >>
          rpt strip_tac >>
          drule_all gas_origin_ptr_path_dalloca_fmp_headroom >> simp[]) >>
@@ -167,15 +167,15 @@ Resume annassign_word_prefix_execution_sep[source]:
     (qpat_assum `expr_sim_prefix _ _ _ _ _ _`
        (drule_all o REWRITE_RULE [expr_sim_prefix_def, expr_sim_full_pre_def]) >> simp[]) >>
   drule eval_annassign_action >> disch_then (qspecl_then [`id`,`e`] SUBST1_TAC) >>
-  qpat_assum `expr_sim_full _ _ _ _ _ _`
+  qpat_assum `expr_sim_full F _ _ _ _ _ _`
     (drule_all o REWRITE_RULE [expr_sim_full_def]) >> strip_tac >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cenv'.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx)) (es,t,G',tn')
      (\H res ee G tn u. ~u.vs_halted) (\H res ee gt r. ISR res)` by
-    (qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _`
+    (qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _`
        (mp_then Any irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source) >>
      simp[] >> rpt strip_tac >> Cases_on `res` >> fs[expr_exit_def]) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ (\H res ee G tn u. ~u.vs_halted) _`
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ (\H res ee G tn u. ~u.vs_halted) _`
     (mp_then Any irule gas_prefix_full_mods_bind_no_outcome) >>
   simp[storage_trace_frame_bind_all, evaluate_storage_trace_frame,
        storage_trace_frame_read_result, requests_outcomes_frame_bind_all,
@@ -198,7 +198,7 @@ Theorem annassign_word_prefix_execution:
   lookup_scopes id es.scopes = NONE /\
   expr_sim_inv cenv cx env es /\
   expr_body_pre cenv' cx env e es /\
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv' cx (expr_type e) e es /\
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv' cx (expr_type e) e es /\
   expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv' cx (expr_type e) e es /\
   gas_shadow_state sa shadow_sa /\
   gas_shadow_state sf shadow_sf /\

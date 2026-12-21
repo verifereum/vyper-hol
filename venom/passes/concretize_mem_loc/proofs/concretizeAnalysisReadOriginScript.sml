@@ -12,7 +12,7 @@ Theorem joint_current_production_origin:
   EVERY (fn_ptr_ok P) ctx.ctx_functions /\ EVERY wf_function ctx.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) ctx.ctx_functions /\
   EVERY ssa_form ctx.ctx_functions /\
-  (ctx_has_dalloca ctx ==> ptr_discipline_upto lo ncut ctx vs0) /\
+  (ctx_has_dalloca ctx ==> ptr_discipline_upto F lo ncut ctx vs0) /\
   (ctx_has_dalloca ctx ==> FST site < w2n vs0.vs_initial_fmp) /\
   pre_fmp_syntax_ok fn /\ wf_function fn /\ all_reachable fn /\ ssa_form fn /\
   FLOOKUP G v = SOME site ==>
@@ -26,7 +26,7 @@ Theorem joint_current_production_origin:
 Proof
   strip_tac >>
   `ctx_has_dalloca ctx ==>
-     ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 s` by simp[] >>
+     ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s` by simp[] >>
   drule joint_origin_history_erasure >> strip_tac >>
   drule_all origin_frame_current_lookup >> strip_tac >> Cases_on `tag`
   >- (disj1_tac >> metis_tac[origin_frame_current_cache,
@@ -84,7 +84,7 @@ Proof
     metis_tac[EVERY_MEM] >>
   `gas_cut ncut vs0 s` by metis_tac[layout_cut_safe_frame] >>
   fs[layout_cut_safe_def] >>
-  qpat_assum `ptr_discipline_upto _ _ _ _`
+  qpat_assum `ptr_discipline_upto F _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [ptr_discipline_upto_def]) >>
   `EVERY (fn_ptr_ok P) ctx.ctx_functions` by
     (fs[EVERY_MEM] >> metis_tac[]) >>
@@ -93,7 +93,7 @@ Proof
     (strip_tac >> gvs[range_bytes_def]) >>
   `~in_revert_forward fn s /\ ~decode_stop G tn fn s` by
     gvs[frameRelocationBindingTheory.joint_read_exempt_def] >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 ctx stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (irule frame_reachable_access_while >> simp[]) >>
   `access_ok lo G fn inst s` by (drule_all ptr_discipline_upto_at >> simp[]) >>

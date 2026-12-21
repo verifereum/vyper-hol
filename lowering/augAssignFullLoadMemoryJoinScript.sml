@@ -65,7 +65,7 @@ Theorem augassign_memory_load_joint:
   ==>
   ?u G1 tn1.
     !H. valid_horizon cx st0 H st.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK u,G1,tn1) /\
       evaluate_type (get_tenv cx) ty = SOME ptv /\
       value_has_type ptv cur /\

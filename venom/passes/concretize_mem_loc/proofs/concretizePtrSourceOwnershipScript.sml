@@ -292,7 +292,7 @@ QED
    operand with a site and a tagged operand are the same; a DALLOCA output
    lies above the dynamic floor. *)
 Theorem ptr_reachable_step_premises[local]:
-  frame_reachable vs0 C stk PG G tn fn inst s /\
+  frame_reachable F vs0 C stk PG G tn fn inst s /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\ EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   (ctx_has_dalloca C ==> allocas_below_fmp s) /\
   ptr_ledger_erases dyn births TG G ==>
@@ -304,7 +304,7 @@ Proof
   strip_tac >>
   drule_all concretizePtrParamSupportTheory.ptr_frame_current_static >> strip_tac >>
   `active_inst fn inst s` by
-    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
   `?bb. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions` by
     (fs[contextCodegenRelTheory.active_inst_def] >> metis_tac[MEM_EL]) >>
@@ -363,7 +363,7 @@ Proof
   `ptr_chrono_step C a b` by metis_tac[ptr_tagged_chrono_step_projection] >>
   `ptr_source_birth_caches vs0 C h a tokens registry births` by
     metis_tac[ptr_source_ownership_caches] >>
-  `frame_reachable vs0 C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn
+  `frame_reachable F vs0 C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn
      a.po_inst a.po_state` by
     metis_tac[ptr_source_birth_caches_activations, ptr_source_activations_sound,
       ptr_chrono_history_reachable, ptr_observation_reachable_def] >>
@@ -415,7 +415,7 @@ QED
 
 Theorem ptr_source_ownership_discipline_erases[local]:
   ptr_source_ownership vs C h a tokens registry births PT TG saved /\
-  ptr_discipline lo C vs /\ EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions ==>
+  ptr_discipline F lo C vs /\ EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions ==>
   ptr_params_erases (dyn_floor C vs) births PT a.po_params /\
   ptr_ledger_erases (dyn_floor C vs) births TG a.po_prov /\
   ptr_saved_erases (dyn_floor C vs) births saved a.po_stack
@@ -437,7 +437,7 @@ QED
 
 Theorem ptr_source_ownership_params_erases:
   ptr_source_ownership vs0 C h a tokens registry births PT TG saved /\
-  ptr_discipline lo C vs0 /\ EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions ==>
+  ptr_discipline F lo C vs0 /\ EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions ==>
   ptr_params_erases (dyn_floor C vs0) births PT a.po_params
 Proof
   metis_tac[ptr_source_ownership_discipline_erases]
@@ -445,7 +445,7 @@ QED
 
 Theorem ptr_source_ownership_prov_erases:
   ptr_source_ownership vs0 C h a tokens registry births PT TG saved /\
-  ptr_discipline lo C vs0 /\ EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions ==>
+  ptr_discipline F lo C vs0 /\ EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions ==>
   ptr_ledger_erases (dyn_floor C vs0) births TG a.po_prov
 Proof
   metis_tac[ptr_source_ownership_discipline_erases]
@@ -453,7 +453,7 @@ QED
 
 Theorem ptr_source_ownership_saved_erases:
   ptr_source_ownership vs0 C h a tokens registry births PT TG saved /\
-  ptr_discipline lo C vs0 /\ EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions ==>
+  ptr_discipline F lo C vs0 /\ EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions ==>
   ptr_saved_erases (dyn_floor C vs0) births saved a.po_stack
 Proof
   metis_tac[ptr_source_ownership_discipline_erases]
@@ -461,7 +461,7 @@ QED
 
 Theorem ptr_source_ownership_saved_params:
   ptr_source_ownership vs0 C h a tokens registry births PT TG saved /\
-  ptr_discipline lo C vs0 /\ EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions /\
+  ptr_discipline F lo C vs0 /\ EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions /\
   n < LENGTH saved ==>
   ptr_params_erases (dyn_floor C vs0) births (FST (EL n saved)) (EL n a.po_stack).cf_params
 Proof
@@ -470,7 +470,7 @@ QED
 
 Theorem ptr_source_ownership_saved_prov:
   ptr_source_ownership vs0 C h a tokens registry births PT TG saved /\
-  ptr_discipline lo C vs0 /\ EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions /\
+  ptr_discipline F lo C vs0 /\ EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions /\
   n < LENGTH saved ==>
   ptr_ledger_erases (dyn_floor C vs0) births (SND (EL n saved)) (EL n a.po_stack).cf_prov
 Proof
@@ -702,7 +702,7 @@ QED
 
 Theorem ptr_source_ownership_live_cache:
   ptr_source_ownership vs0 C h a tokens registry births PT TG saved /\
-  ptr_discipline lo C vs0 /\ EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions /\
+  ptr_discipline F lo C vs0 /\ EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions /\
   FLOOKUP TG v = SOME (token,aid) /\
   FLOOKUP a.po_prov v = SOME (srcbase,sz) ==>
   ?d. d <= LENGTH a.po_stack /\

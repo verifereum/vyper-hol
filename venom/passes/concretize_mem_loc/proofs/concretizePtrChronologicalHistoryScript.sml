@@ -22,7 +22,7 @@ End
 
 Definition ptr_observation_reachable_def:
   ptr_observation_reachable vs0 ctx obs <=>
-    frame_reachable vs0 ctx obs.po_stack obs.po_params obs.po_prov obs.po_taint
+    frame_reachable F vs0 ctx obs.po_stack obs.po_params obs.po_prov obs.po_taint
       obs.po_fn obs.po_inst obs.po_state
 End
 
@@ -78,7 +78,8 @@ Theorem ptr_chrono_step_reachable:
 Proof
   ho_match_mp_tac ptr_chrono_step_ind >>
   simp[ptr_observation_reachable_def, ptr_observe_def] >>
-  rpt strip_tac >> metis_tac[frame_reachable_rules]
+  rpt strip_tac >>
+  metis_tac[SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_rules)]
 QED
 
 Inductive ptr_chrono_history:
@@ -137,7 +138,7 @@ QED
 
 Theorem ptr_while_has_chrono_history:
   !Q vs ctx stk PG G tn fn inst s.
-    frame_reachable_while Q vs ctx stk PG G tn fn inst s ==>
+    frame_reachable_while F Q vs ctx stk PG G tn fn inst s ==>
     ?h. ptr_chrono_history vs ctx h (ptr_observe stk PG G tn fn inst s) /\
         EVERY (\a. Q a.po_prov a.po_taint a.po_fn a.po_inst a.po_state) (FRONT h)
 Proof
@@ -154,7 +155,7 @@ QED
 
 Theorem ptr_reachable_has_chrono_history:
   !vs0 ctx stk PG G tn fn inst s.
-    frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+    frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
     ?h. ptr_chrono_history vs0 ctx h (ptr_observe stk PG G tn fn inst s)
 Proof
   rpt gen_tac >> strip_tac >>

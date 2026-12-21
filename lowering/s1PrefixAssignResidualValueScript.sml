@@ -112,7 +112,7 @@ Proof
      simp[] >> conj_tac
      >- (qexists_tac `Assign (BaseTarget t) e` >> simp[supported_stmt_expr_exists_def]) >>
      qexistsl_tac [`ctx`,`tops`] >> simp[]) >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e) e es` by
     (irule (cj 2 body_expr_full_ok_simulations) >> simp[] >>
      qexistsl_tac [`env`,`tops`] >> simp[]) >>
@@ -138,7 +138,7 @@ Proof
        (qspecl_then [`st0`,`sa`,`sr`,`shadow_sa`,`tr`,`vv0`,`s0`,`G0`,`tn0`] mp_tac o
         REWRITE_RULE [expr_vv_sim_prefix_def,expr_vv_sim_full_pre_def]) >>
      disch_then irule >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ _ _`
     (qspecl_then [`st0`,`sa`,`sr`,`shadow_sa`,`tr`,`vv0`,`s0`,`G0`,`tn0`] mp_tac o
      REWRITE_RULE [expr_vv_sim_full_def]) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
@@ -147,7 +147,7 @@ Proof
       assume_tac (REWRITE_RULE [pin,GSYM gas_outcome_full_singleton_def] th))) >>
   once_rewrite_tac[evaluate_def] >>
   qpat_assum `cx_tops cx = tops` (fn source_tops =>
-    qpat_assum `gas_outcome_full _ _ _ _ (eval_expr _ _) _ _ _`
+    qpat_assum `gas_outcome_full F _ _ _ _ (eval_expr _ _) _ _ _`
       (mp_then Any irule body_assign_raw_read_bind_prefix o ONCE_REWRITE_RULE [GSYM source_tops])) >>
   reverse conj_tac
   >- (conj_tac
@@ -161,7 +161,7 @@ Proof
 QED
 
 Resume body_assign_residual_value_from_target[rhs_replay]:
-  qpat_x_assum `gas_outcome_full _ _ _ _ (eval_expr _ _) _ _ _` kall_tac >>
+  qpat_x_assum `gas_outcome_full F _ _ _ _ (eval_expr _ _) _ _ _` kall_tac >>
   `mid with gas_obs := [] = mid` by simp[evaluation_state_component_equality] >>
   `eval_expr cx e (es with gas_obs := gas_explicit marks s0.vs_gas_readings) = (INL tv,mid)` by
     (qpat_assum `!tail. eval_expr _ _ _ = _` (qspec_then `[]` mp_tac) >>
@@ -204,7 +204,7 @@ Resume body_assign_residual_value_from_target[rhs_landing]:
   qabbrev_tac `H0 = storage_trace_horizon mid.storage_trace` >>
   `valid_horizon cx st0 H0 mid.storage_trace` by
     fs[Abbr `H0`,storage_trace_domain_def] >>
-  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _ /\ gas_origin_ptr_path _ _ _ _`
+  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _ /\ gas_origin_ptr_path F _ _ _ _`
     (qspec_then `H0` (drule_then (CONJUNCTS_THEN2 (qx_choose_then `pv` strip_assume_tac) assume_tac))) >>
   qpat_x_assum `INL tv = INL pv` (SUBST_ALL_TAC o SYM o SRULE []) >>
   `!fn inst z. frag_reachable ctx func s fn inst z ==> dalloca_fmp_headroom inst z` by
@@ -212,7 +212,7 @@ Resume body_assign_residual_value_from_target[rhs_landing]:
        metis_tac[body_inv_no_phi] >>
      qx_genl_tac [`leaf`,`inst`,`z`] >> strip_tac >>
      irule gas_origin_ptr_path_dalloca_fmp_headroom >>
-     qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) marks _` (irule_at Any) >>
+     qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) marks _` (irule_at Any) >>
      qexists_tac `leaf` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `return_buf_frame d cenv sr s` by
     (irule return_buf_frame_frame >> qexistsl_tac [`cenv`,`s0`,`sa`] >>
@@ -229,7 +229,7 @@ Resume body_assign_residual_value_from_target[rhs_landing]:
         irule (INST_TYPE [alpha |-> ``:eval_result``] valid_horizon_frame) >>
         qexistsl_tac [`eval_expr cx e`, `INL tv`, `mid`] >>
         simp[cj 5 evaluate_storage_trace_frame]) >>
-     qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _ /\ gas_origin_ptr_path _ _ _ _`
+     qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _ /\ gas_origin_ptr_path F _ _ _ _`
        (qspec_then `H` (drule_then (CONJUNCTS_THEN2 (qx_choose_then `pv` strip_assume_tac) kall_tac))) >>
      qpat_x_assum `INL tv = INL pv` (SUBST_ALL_TAC o SYM o SRULE []) >>
      simp[] >> first_assum ACCEPT_TAC) >>
@@ -313,7 +313,7 @@ Resume body_assign_residual_value_from_target[snapshot]:
         mp_tac (Q.SPECL [`cenv`, `T`, `vv_with_type (lowered_value_type cenv e) vv0`, `sr`]
           exprLoweringPropsTheory.ci_mono_compile_snapshot_vv) >>
         simp[ci_mono_def]) >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (s,G,tn) [] (OK u,Gu,tnu) /\ _`
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ (s,G,tn) [] (OK u,Gu,tnu) /\ _`
        (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
      (impl_tac >- fs[storage_trace_domain_def]) >>
      disch_then (fn th =>
@@ -326,7 +326,7 @@ Resume body_assign_residual_value_from_target[snapshot]:
     stmt_state_rel H ctx func cenv cx mid u /\ storage_well_formed_on cx mid (FST H) /\
     ghost_inv_at (DF H) lo d cenv cx mid Gu tnu u` by
     (gen_tac >> strip_tac >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ [] _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ [] _ /\ _`
        (qspec_then `H` (drule_then (ACCEPT_TAC o CONJUNCT2)))) >>
   `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         cx st0 (bind (eval_target_place cx t) (\p. write_place cx p v)) (mid,u,Gu,tnu)` by
@@ -336,7 +336,7 @@ Resume body_assign_residual_value_from_target[snapshot]:
     (mp_then Any irule gas_prefix_full_zero_prefix_guarded) >>
   rpt conj_tac
   >- (gen_tac >> strip_tac >>
-      qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ [] _ /\ _`
+      qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ [] _ /\ _`
         (qspec_then `H` (drule_then (ACCEPT_TAC o CONJUNCT1))))
   >~ [`storage_trace_frame _`]
   >- (irule storage_trace_frame_bind_all >>

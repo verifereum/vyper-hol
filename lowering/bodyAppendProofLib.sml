@@ -22,12 +22,12 @@ fun append_compiled_placement sa sb path =
   rpt conj_tac >> first_assum ACCEPT_TAC;
 
 fun append_rhs_run_tac start shadow_start st gh taint =
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx elem e mid` by
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx elem e mid` by
     (irule exprVvLinkedProjectionTheory.expr_vv_sim_full_mods_imp >>
      qpat_assum `body_expr_full_ok_mods _ _ _ _`
        (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
      qpat_x_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
-       _ ==> expr_sim_full_mods _ _ _ _ _ _ /\ _`
+       _ ==> expr_sim_full_mods F _ _ _ _ _ _ /\ _`
        (qspecl_then [`DF`,`lo`,`d`,`PG`,`cenv.ce_module`,`tops`,`ctx`,`shadow_ctx`,
                      `func`,`shadow_func`,`cenv`,`env`,`elem`,`mid`] mp_tac) >>
      simp[exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs,

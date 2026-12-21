@@ -47,7 +47,7 @@ Theorem abi_encode_saved_store_static_pure_lo_frame:
     abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
       shared pbase capacity root dst dst_offset prefix c z Gz tz /\
     abi_encode_values_prefix_at ats avs hl (pbase+dst_offset) cursor loc slot (SUC i) c z Gz tz /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK z,Gz,tz)
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK z,Gz,tz)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule_all abi_encode_saved_state_resources >> strip_tac >>
@@ -195,7 +195,7 @@ Theorem abi_encode_saved_store_dynamic_input_pure_lo_frame:
     abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
       shared pbase capacity root dst dst_offset prefix c z Gz tz /\
     abi_encode_values_prefix_at ats avs hl (pbase+dst_offset) (Var cursor) loc slot (SUC i) c z Gz tz /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK z,Gz,tz)
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK z,Gz,tz)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule_all abi_encode_saved_state_resources >> strip_tac >>
@@ -349,7 +349,7 @@ Theorem abi_encode_saved_store_dynamic_pure:
     abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
       shared pbase capacity root dst dst_offset prefix c z Gz tz /\
     abi_encode_values_prefix_at ats avs hl (pbase+dst_offset) (Var cursor) loc slot (SUC i) c z Gz tz /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK z,Gz,tz)
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK z,Gz,tz)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   mp_tac abi_encode_saved_store_dynamic_input_pure >>

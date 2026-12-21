@@ -30,7 +30,7 @@ Theorem concretize_paired_codecopy_reflect_at_copy[local]:
   code_end_var ft x /\ eval_operand (Var x) t = SOME w /\
   ptr_ledger_erases (dyn_floor C vs) births TG a.po_prov /\
   (!stk PG G tn fn inst s.
-    frame_reachable vs C stk PG G tn fn inst s /\
+    frame_reachable F vs C stk PG G tn fn inst s /\
     inst.inst_opcode = CODECOPY /\
     LENGTH s.vs_requests = LENGTH t.vs_requests ==> taint_ok fn tn inst s) ==>
   raw_reachable vs C a.po_fn a.po_inst a.po_state /\ a.po_inst = j /\
@@ -43,13 +43,13 @@ Proof
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
   drule ptr_structural_trace_ownership >> strip_tac >>
-  `frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
+  `frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
      a.po_fn a.po_inst a.po_state` by
     (drule ptr_gap_ownership_history >> strip_tac >>
      drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def]) >>
   `MEM a.po_fn C.ctx_functions` by metis_tac[ptr_frame_context_membership] >>
   `active_inst a.po_fn a.po_inst a.po_state` by
-    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
   `MEM a.po_inst (fn_insts a.po_fn)` by
     (fs[active_inst_def, fn_insts_MEM] >> metis_tac[lookup_block_MEM, MEM_EL]) >>
@@ -128,7 +128,7 @@ Proof
        ptr_paired_prefix R lp positions lo vs C Ct h a ht at done tokens registry births PT TG saved entries H calls ws /\
        EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
                               (EL n h).po_fn (EL n h).po_state) done /\
-       frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+       frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
          vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
        a.po_state.vs_inst_idx = at.po_state.vs_inst_idx /\
        at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst) \/
@@ -157,23 +157,23 @@ QED
 
 Resume concretize_codecopy_reflect_static[paired]:
   markerLib.RESUME_TAC >> rpt disch_tac >>
-  qpat_assum `ptr_discipline _ _ _` mp_tac >>
+  qpat_assum `ptr_discipline F _ _ _` mp_tac >>
   pure_rewrite_tac[ptr_discipline_def] >>
   disch_then (qx_choose_then `P` strip_assume_tac o CONJUNCT2) >>
   `EVERY (fn_ptr_ok P) C.ctx_functions` by fs[EVERY_MEM] >>
   `!stk PG G tn fn inst s.
-    frame_reachable vs C stk PG G tn fn inst s /\
+    frame_reachable F vs C stk PG G tn fn inst s /\
     inst.inst_opcode = CODECOPY /\
     LENGTH s.vs_requests = LENGTH t.vs_requests ==> taint_ok fn tn inst s` by
     (rpt strip_tac >>
-     qpat_assum `frame_reachable vs C _ _ _ _ _ _ _`
+     qpat_assum `frame_reachable F vs C _ _ _ _ _ _ _`
        (mp_tac o MATCH_MP
          (REWRITE_RULE [GSYM AND_IMP_INTRO]
            decodeStopReachTheory.frame_reachable_while_not_decode_stop)) >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >>
      strip_tac >>
-     qpat_assum `!stk PG G tn fn inst s. frame_reachable_while _ _ _ _ _ _ _ _ _ _ ==> _`
+     qpat_assum `!stk PG G tn fn inst s. frame_reachable_while F _ _ _ _ _ _ _ _ _ _ ==> _`
        (drule_then strip_assume_tac) >>
      fs[ptr_state_ok_def]) >>
   drule ptr_paired_prefix_transcript >> strip_tac >>

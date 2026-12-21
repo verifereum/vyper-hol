@@ -174,7 +174,7 @@ Theorem append_aggregate_stage_nonmemory_ready[local]:
       sz = type_memory_size rt) fields) ==>
   ?t root b Gf tf.
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf)) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf)) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
       stmt_state_rel H ctx func cenv cx ee t /\ storage_well_formed_on cx ee (FST H) /\
       ghost_inv_at (DF H) lo d cenv cx ee Gf tf t) /\
@@ -206,7 +206,7 @@ Proof
     (qx_choosel_then [`u`,`Gu`,`tu`,`root`,`w`] (map_every assume_tac o CONJUNCTS))) >>
   qabbrev_tac `hz = storage_trace_horizon ee.storage_trace` >>
   `valid_horizon cx st0 hz ee.storage_trace` by fs[Abbr `hz`,storage_trace_domain_def] >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `hz` (drule_then (map_every assume_tac o CONJUNCTS))) >>
   `0 < type_memory_size dtv` by simp[] >>
   `~is_word_type (post_value_type cenv e) ==> ptr_buf_ok cenv e arg Gu u` by simp[] >>
@@ -307,7 +307,7 @@ Resume append_aggregate_stage_nonmemory_ready[store_post]:
      qexistsl_tac [`Gu`,`u`,`tu`] >> simp[]) >>
   conj_tac >-
     (gen_tac >> strip_tac >>
-     qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> gas_origin_ptr_path _ (s,G,tn) _ _ /\ _`
+     qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> gas_origin_ptr_path F _ (s,G,tn) _ _ /\ _`
        (qspec_then `H` mp_tac) >>
      (impl_tac >- first_assum ACCEPT_TAC) >>
      disch_then (CONJUNCTS_THEN2 kall_tac (CONJUNCTS_THEN2
@@ -365,7 +365,7 @@ Theorem append_aggregate_stage_identity_ready[local]:
   (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==> val_in_memory tv v (w2n sw) mem) ==>
   ?t root b Gf tf.
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf)) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf)) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
       stmt_state_rel H ctx func cenv cx ee t /\ storage_well_formed_on cx ee (FST H) /\
       ghost_inv_at (DF H) lo d cenv cx ee Gf tf t) /\
@@ -539,7 +539,7 @@ Theorem append_aggregate_stage_replay_ready:
       (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==> val_in_memory src_tv v (w2n sw) mem)) ==>
   ?t root b Gf tf.
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf)) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf)) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
       stmt_state_rel H ctx func cenv cx ee t /\ storage_well_formed_on cx ee (FST H) /\
       ghost_inv_at (DF H) lo d cenv cx ee Gf tf t) /\
@@ -583,7 +583,7 @@ QED
 Resume append_aggregate_stage_replay_ready[branch]:
   `?t root b Gf tf.
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf)) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf)) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
       stmt_state_rel H ctx func cenv cx ee t /\ storage_well_formed_on cx ee (FST H) /\
       ghost_inv_at (DF H) lo d cenv cx ee Gf tf t) /\
@@ -647,7 +647,7 @@ QED
 
 Resume append_aggregate_stage_replay_ready[placement]:
   `cs_extends sr sd` by fs[ci_mono_def] >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ [] _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ [] _`
     (qspec_then `hz` (drule_then assume_tac)) >>
   drule_all ghost_sites_placed_compiled_fragment >> simp[]
 QED

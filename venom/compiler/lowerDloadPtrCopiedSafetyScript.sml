@@ -1080,7 +1080,7 @@ QED
    the operands interpreted through the window's backwards resolver. *)
 Theorem dload_forward_window_clean[local]:
   !vs ctx stk PG G tn fn i s.
-    frame_reachable vs ctx stk PG G tn fn i s ==>
+    frame_reachable F vs ctx stk PG G tn fn i s ==>
     !bb a j copy d src n p sz.
       ALL_DISTINCT (MAP (\bb. bb.bb_label) fn.fn_blocks) /\
       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -1132,7 +1132,7 @@ Resume dload_forward_window_clean[copy]:
   gvs[resolve_block_assigns_def] >>
   drule_all dload_copy_step_clears >>
   disch_then (qspecl_then [`tn`, `SUC s'.vs_inst_idx`] strip_assume_tac) >>
-  qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _`
     (mp_tac o MATCH_MP frame_alias_reachable_invariant) >>
   simp[] >> strip_tac >>
   `eval_operand d s = eval_operand p s /\ eval_operand n s = eval_operand sz s` by
@@ -1166,7 +1166,7 @@ Resume dload_forward_window_clean[return]:
   rpt strip_tac >> gvs[] >>
   drule frameHistoryCfgTheory.return_binding_current_bb >> strip_tac >>
   `lookup_block f.cf_state.vs_current_bb f.cf_fn.fn_blocks = SOME bb` by metis_tac[] >>
-  qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _`
     (mp_tac o MATCH_MP frame_alias_reachable_invariant) >>
   simp[] >> strip_tac >>
   `ALL_DISTINCT (fn_labels f.cf_fn)` by simp[fn_labels_def] >>
@@ -1182,7 +1182,7 @@ QED
 Finalise dload_forward_window_clean[local]
 
 Theorem dload_forward_revert_clean:
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   ALL_DISTINCT (MAP (\bb. bb.bb_label) fn.fn_blocks) /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\ revert_forward_pair bb a s.vs_inst_idx ==>
@@ -1196,11 +1196,11 @@ Proof
 QED
 
 Theorem dload_normal_copied_safety:
-  o1_ctx_shape C /\ EVERY fn_shape_ok C'.ctx_functions /\ ptr_discipline lo C vs /\
+  o1_ctx_shape C /\ EVERY fn_shape_ok C'.ctx_functions /\ ptr_discipline F lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
-  frame_reachable vs C cs PG G tn f i s /\
+  frame_reachable F vs C cs PG G tn f i s /\
   access_ok lo G f i s /\ taint_ok f tn i s /\
-  frame_reachable vs C' ds PH H un g i t /\
+  frame_reachable F vs C' ds PH H un g i t /\
   dload_boundary_core fl lo fs
     (set (fn_ir_vars f) DIFF {v | retpc_var f v})
     (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
@@ -1212,7 +1212,7 @@ Theorem dload_normal_copied_safety:
 Proof
   strip_tac >>
   `MEM f C.ctx_functions /\ FDOM G SUBSET fn_pv P f` by
-    (qpat_assum `frame_reachable vs C cs PG G tn f i s`
+    (qpat_assum `frame_reachable F vs C cs PG G tn f i s`
        (mp_tac o MATCH_MP frame_reachable_prov_supported) >>
      disch_then (qspec_then `P` mp_tac) >>
      impl_tac >- metis_tac[EVERY_MEM] >> simp[]) >>
@@ -1250,7 +1250,7 @@ Resume dload_normal_copied_safety[access]:
     (drule o1ContractLowerDloadTheory.lower_dload_function_supply_labels >>
      fs[fn_labels_def]) >>
   `!v. v IN FDOM H ==> lookup_var v t <> NONE` by
-    (qpat_assum `frame_reachable vs C' ds PH H un g i t`
+    (qpat_assum `frame_reachable F vs C' ds PH H un g i t`
        (mp_tac o MATCH_MP dload_frame_prov_defined) >> simp[]) >>
   simp[access_ok_def] >> conj_tac
   >- (strip_tac >>
@@ -1273,10 +1273,10 @@ Resume dload_normal_copied_safety[taint]:
   `EVERY fn_shape_ok C.ctx_functions` by
     (fs[o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def] >> metis_tac[]) >>
   `!v. retpc_var f v ==> op_taint tn (Var v) = {}` by
-    (qpat_assum `frame_reachable vs C cs PG G tn f i s`
+    (qpat_assum `frame_reachable F vs C cs PG G tn f i s`
        (mp_tac o MATCH_MP dload_frame_retpc_clean) >> simp[]) >>
   `!v. retpc_var g v ==> op_taint un (Var v) = {}` by
-    (qpat_assum `frame_reachable vs C' ds PH H un g i t`
+    (qpat_assum `frame_reachable F vs C' ds PH H un g i t`
        (mp_tac o MATCH_MP dload_frame_retpc_clean) >> simp[]) >>
   `retpc_var g = retpc_var f` by
     metis_tac[o1ContractLowerDloadTheory.lower_dload_function_supply_retpc_var] >>

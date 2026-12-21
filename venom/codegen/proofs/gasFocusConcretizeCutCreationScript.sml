@@ -164,7 +164,7 @@ Proof
      drule ptr_structural_trace_source >> strip_tac >>
      drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def] >>
      strip_tac >> conj_tac >- (drule ptr_frame_context_membership >> simp[]) >>
-     qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+     qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> rpt strip_tac >> gvs[]) >>
   `MEM a.po_inst (fn_insts a.po_fn)` by
     (fs[active_inst_def, fn_insts_MEM] >> metis_tac[MEM_EL]) >>

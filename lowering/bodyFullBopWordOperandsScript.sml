@@ -85,17 +85,17 @@ Theorem bop_operands_full_cps_exit_kept:
       ~u.vs_halted /\ fin.gas_obs = [])) /\
     ctor_immutable_kept lo (expr_accesses cenv.ce_modules e1) cenv cx s0 tn0 t tn1 /\
     ctor_immutable_kept lo (expr_accesses cenv.ce_modules e2) cenv cx t tn1 u tn2 ==>
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0
       (\ee. (bop_result cx ann bop [expr_type e1; expr_type e2] v1 v2 ee, ee))
       (fin,u,G2,tn2) Q R) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0
     (bind (eval_expr cx (Builtin ann (Bop bop) [e1; e2])) (read_result cx))
     (es,s0,G0,tn0) Q R
 Proof
   strip_tac >> drule bop_operand_pre_mods >> strip_tac >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e1) e1 es` by
     (irule bop_operand_sim_full_mods >>
      qpat_assum `body_exprs_full_ok_mods _ _ _ _`
@@ -103,13 +103,13 @@ Proof
      metis_tac[]) >>
   `gas_admissible (bind (eval_expr cx e1) (read_result cx)) expr_res_ok es` by
     metis_tac[expr_body_pre_mods_value_admissible] >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e1 _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ e1 _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`,`sa`,`s1`,`shadow_sa`,`shadow_s1`,
                          `x`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt strip_tac >> first_x_assum drule >> simp[])) >>
   strip_tac >> rewrite_tac[REWRITE_RULE [ETA_THM] eval_expr_bop_bind] >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ headP _` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ headP _` >>
   irule gas_outcome_full_mods_bind_value_path >> rpt conj_tac
   >~ [`!H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r ==> R H res ee gt r`]
   >- first_assum ACCEPT_TAC
@@ -138,7 +138,7 @@ Resume bop_operands_full_cps_exit_kept[second_entry]:
     (fn th => qpat_x_assum `bind _ _ _ = _` (assume_tac o REWRITE_RULE [th])) >>
   drule_all (REWRITE_RULE [exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs]
     bop_second_operand_source_mods) >> strip_tac >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e1) e2 mid` by
     (irule bop_operand_sim_full_mods >> metis_tac[]) >>
   `gas_admissible (bind (eval_expr cx e2) (read_result cx)) expr_res_ok mid` by
@@ -148,7 +148,7 @@ Resume bop_operands_full_cps_exit_kept[second_entry]:
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> expr_post H ctx func cenv cx e1 es sa s1 s0 mid v1 x t /\ _`
     (qspecl_then [`storage_trace_horizon mid.storage_trace`] mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-  qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+  qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
     (qspecl_then [`storage_trace_horizon mid.storage_trace`] mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
@@ -164,7 +164,7 @@ Resume bop_operands_full_cps_exit_kept[second_entry]:
    (!z sz. cenv.ce_return_pc = SOME (PtrVar (Var z) sz) ==> not_fresh_at s1 z)` by
     (conj_tac >> rpt strip_tac >> irule not_fresh_at_mono >> qexists `sa` >> simp[] >>
      metis_tac[]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e2 _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ e2 _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`,`s1`,`s2`,`shadow_s1`,`shadow_s2`,
                          `y`,`t`,`G1`,`tn1`] mp_tac) >>
@@ -174,7 +174,7 @@ Resume bop_operands_full_cps_exit_kept[second_entry]:
 QED
 
 Resume bop_operands_full_cps_exit_kept[second_exit]:
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ (bind (eval_expr cx e2) _) _ tailP _` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ (bind (eval_expr cx e2) _) _ tailP _` >>
   irule gas_outcome_full_mods_bind_value_path >> rpt conj_tac
   >~ [`!H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r ==> R H res ee gt r`]
   >- first_assum ACCEPT_TAC
@@ -273,11 +273,11 @@ Theorem bop_word_operands_full_cps_exit_kept:
       ~u.vs_halted /\ fin.gas_obs = [])) /\
     ctor_immutable_kept lo (expr_accesses cenv.ce_modules e1) cenv cx s0 tn0 t tn1 /\
     ctor_immutable_kept lo (expr_accesses cenv.ce_modules e2) cenv cx t tn1 u tn2 ==>
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0
       (\ee. (bop_result cx ann bop [expr_type e1; expr_type e2] v1 v2 ee, ee))
       (fin,u,G2,tn2) Q R) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0
     (bind (eval_expr cx (Builtin ann (Bop bop) [e1; e2])) (read_result cx))
     (es,s0,G0,tn0) Q R

@@ -42,7 +42,7 @@ Theorem ld_focus_invoke_pop_correlated:
   active_inst fn' nexti (q with vs_inst_idx := SUC t.vs_inst_idx) ==>
   ?PG1 G1 tn1 inst1 s1 t1 A1 frames1 N1 X p1 h.
     ld_sync lo P C vs0 stk PG1 G1 tn1 fn inst1 s1 t1 A1 frames1 N1 /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 C stk PG1 G1 tn1 fn inst1 s1 /\
     ^ld_probe_stable lo P Sigma names fs0 f0 A0 A1 frames1 /\
     fn' = ld_image (HD frames1) /\
@@ -309,7 +309,7 @@ Resume ld_focus_invoke_pop_correlated[readings]:
     LENGTH sr.vs_gas_readings <= LENGTH h.lf_src.vs_gas_readings) (g::fs)` by
     (qpat_x_assum `EVERY (\h. h.lf_src.vs_gas_readings = _ /\ _) (f::fs)` mp_tac >>
      simp[Abbr `g`]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG (DRESTRICT G keep) tn1 fn next
     (sr with vs_inst_idx := SUC s.vs_inst_idx)` by
     (irule o1LowerDloadRunnerBoundaryTheory.ld_runner_invoke_before_decode >>

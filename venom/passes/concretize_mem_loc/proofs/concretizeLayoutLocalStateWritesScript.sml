@@ -221,11 +221,11 @@ Proof
      Cases_on `inst.inst_operands` >> gvs[] >>
      rename1 `a::rest` >> Cases_on `rest` >> gvs[] >>
      rename1 `b::tail` >> Cases_on `tail` >> gvs[]) >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
+  `frame_reachable F vs0 C stk PG G tn fn inst s` by
     (drule_all joint_trace_edge_at >> strip_tac >> gvs[] >>
      fs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
      gvs[listTheory.MEM, decodeAbortDefsTheory.pure_decode_opcode_def,

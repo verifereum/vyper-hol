@@ -219,16 +219,16 @@ QED
 
 Theorem dload_alloca_successor_headroom:
   o1_ctx_shape C /\ o1_src_inv D C vs /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   inst.inst_opcode = ALLOCA /\ step_inst fuel C inst s = OK s' /\
   active_inst fn inst' (s' with vs_inst_idx := SUC s.vs_inst_idx) ==>
   s'.vs_alloca_next + 32 * ctx_dload_count C < dimword (:256)
 Proof
   strip_tac >>
-  `frame_reachable vs C stk PG (step_prov PG G inst s')
+  `frame_reachable F vs C stk PG (step_prov PG G inst s')
     (step_taint inst s s' tn) fn inst'
     (s' with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (irule frame_reachable_next >>
+    (irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >>
      simp[venomInstTheory.is_terminator_def] >> metis_tac[]) >>
   drule_all o1_src_frame_dload_headroom_ok >>
   simp[dload_headroom_ok_def, wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac
@@ -242,7 +242,7 @@ Theorem dload_alloca_fresh_post_bound:
   dload_table_stack (f::fs) (s::ss) (t::ts) /\
   SUM (MAP (\f. CARD f.dr_scratch) (f::fs)) <= ctx_dload_count C /\
   o1_ctx_shape C /\ o1_src_inv D C vs /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   inst.inst_opcode = ALLOCA /\ step_inst fuel C inst s = OK s' /\
   active_inst fn inst' (s' with vs_inst_idx := SUC s.vs_inst_idx) ==>
   t'.vs_alloca_next < dimword (:256) /\
@@ -250,10 +250,10 @@ Theorem dload_alloca_fresh_post_bound:
   t'.vs_alloca_next <= dyn_floor C vs
 Proof
   strip_tac >> drule_all dload_alloca_successor_headroom >> strip_tac >>
-  `frame_reachable vs C stk PG (step_prov PG G inst s')
+  `frame_reachable F vs C stk PG (step_prov PG G inst s')
     (step_taint inst s s' tn) fn inst'
     (s' with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (irule frame_reachable_next >>
+    (irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >>
      simp[venomInstTheory.is_terminator_def] >> metis_tac[]) >>
   `dload_headroom_ok C fn inst' (s' with vs_inst_idx := SUC s.vs_inst_idx)` by
     (irule o1_src_frame_dload_headroom_ok >> metis_tac[]) >>

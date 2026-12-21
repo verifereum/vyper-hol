@@ -70,11 +70,11 @@ Theorem unwrap_slot_copy_origin_ptr_no_dead_pure_lo_frame:
     read_result cx tv ee = (INL v, ee) /\
     vv_own cenv cx (post_value_type cenv e) sb sc ee (Value v)
       (LocatedValue (post_value_type cenv e) (mk_ptr op LocMemory)) z /\
-    gas_origin_ptr_path
+    gas_origin_ptr_path F
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,
        lo, explicit, ctx, func, PG) (s,G,tn) [] (OK z,G',tn') /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-       gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+       gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
          (s, G, tn) [] (OK z, G', tn') /\
        expr_post H ctx func cenv cx e es sa sc s0 ee v op z /\
        ghost_inv_at (DF H) lo d cenv cx ee G' tn' z) /\
@@ -853,7 +853,7 @@ Theorem unwrap_slot_copy_origin_ptr_lo_frame:
     vv_own cenv cx (post_value_type cenv e) sb sc ee (Value v)
       (LocatedValue (post_value_type cenv e) (mk_ptr op LocMemory)) z /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-       gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+       gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
          (s, G, tn) [] (OK z, G', tn') /\
        expr_post H ctx func cenv cx e es sa sc s0 ee v op z /\
        ghost_inv_at (DF H) lo d cenv cx ee G' tn' z) /\

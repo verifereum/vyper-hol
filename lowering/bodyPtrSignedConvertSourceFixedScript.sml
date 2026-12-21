@@ -45,7 +45,7 @@ Theorem bytestring_source_uniform_checks:
     run_inst_seq [mk_inst i MLOAD [Var src] [len];
                   mk_inst j ADD [Var src;Lit 32w] [dp]] s = OK t ==>
     ?H th.
-      (!k. inst_seq_ptr D 0 ctx fn PG G tn
+      (!k. inst_seq_ptr F D 0 ctx fn PG G tn
         [mk_inst i MLOAD [Var src] [len];
          mk_inst j ADD [Var src;Lit 32w] [dp]]
         (s with vs_inst_idx := k) H th) /\
@@ -105,7 +105,7 @@ Theorem bytestring_source_fixed_frame:
     run_inst_seq [mk_inst i MLOAD [Var src] [len];
                   mk_inst j ADD [Var src;Lit 32w] [dp]] s = OK t ==>
     ?H th.
-      (!k. inst_seq_ptr D 0 ctx fn PG G tn
+      (!k. inst_seq_ptr F D 0 ctx fn PG G tn
         [mk_inst i MLOAD [Var src] [len];
          mk_inst j ADD [Var src;Lit 32w] [dp]]
         (s with vs_inst_idx := k) H th) /\
@@ -164,7 +164,7 @@ Theorem compile_bytestring_src_fixed_frame:
       len_op = Var len /\ dp_op = Var dp /\ ALL_DISTINCT [src;len;dp] /\
       ~not_fresh_at sa len /\ ~not_fresh_at sa dp /\
       not_fresh_at sm src /\ not_fresh_at sm len /\ not_fresh_at sm dp /\
-      (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sm)
+      (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sm)
         (s with vs_inst_idx := k) H th) /\
       eval_operand len_op t = SOME (mload (w2n a) s) /\
       op_taint th len_op = {} /\ op_prov H len_op = NONE /\

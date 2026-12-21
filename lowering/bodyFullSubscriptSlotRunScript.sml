@@ -74,7 +74,7 @@ Theorem slot_length_stage[local]:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t G' tn'.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G',tn')) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G',tn')) /\
     eval_operand len t = SOME (if dyn then (if tr then tload slot s else sload slot s)
                                 else n2w cnt) /\
     ~t.vs_halted /\ t.vs_current_bb = sl.cs_current_bb /\
@@ -188,7 +188,7 @@ Theorem subscript_slot_array_execution:
   ~u.vs_halted /\ u.vs_current_bb = sn.cs_current_bb /\
   u.vs_inst_idx = LENGTH sn.cs_current_insts ==>
   ?q H tm.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (u,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (u,G,tn) []
       (if idx_in_range sgn iw nw then OK q else Abort Revert_abort q,H,tm)) /\
     (idx_in_range sgn iw nw ==>
       ~q.vs_halted /\ q.vs_current_bb = sb.cs_current_bb /\

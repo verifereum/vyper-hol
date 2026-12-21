@@ -40,7 +40,7 @@ Theorem storage_copy_mstore_path_ptr:
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id MSTORE [Var dst;value] []) /\
   lookup_var dst s = SOME addr /\ eval_operand value s = SOME w /\
   ptr_covers G tn dst s 32 ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0 G
+  gas_path_ptr F D 0 ctx fn PG G tn s 0 G
     (step_taint (mk_inst id MSTORE [Var dst;value] []) s
       (mstore (w2n addr) w s) tn)
     (OK (mstore (w2n addr) w s with vs_inst_idx := SUC s.vs_inst_idx))
@@ -53,11 +53,12 @@ Proof
     (irule wordLoadStorePtrTheory.ifexp_materialize_mstore_check >> simp[]) >>
   `step_prov PG G (mk_inst id MSTORE [Var dst;value] []) (mstore (w2n addr) w s) = G` by
     simp[step_prov_def, set_prov_def, mk_inst_def, DRESTRICT_UNIV] >>
-  `gas_path_ptr_edge D 0 ctx fn PG G tn s 0 G
+  `gas_path_ptr_edge F D 0 ctx fn PG G tn s 0 G
     (step_taint (mk_inst id MSTORE [Var dst;value] []) s
       (mstore (w2n addr) w s) tn)
     (OK (mstore (w2n addr) w s with vs_inst_idx := SUC s.vs_inst_idx))` by
-    (drule_at (Pat `step_inst_base _ _ = _`) straight_line_ptr_edge >>
+    (drule_at (Pat `step_inst_base _ _ = _`)
+       (SRULE [] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >>
      gvs[mk_inst_def, is_terminator_def] >> metis_tac[]) >>
   drule (cj 2 gas_path_ptr_rules) >> simp[] >> disch_then irule >>
   irule (cj 1 gas_path_ptr_rules) >>
@@ -112,7 +113,7 @@ Theorem storage_copy_counter_assign_path_ptr:
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id ASSIGN [Var nv] [cv]) /\
   lookup_var nv s = SOME w /\
   op_prov G (Var nv) = NONE /\ op_taint tn (Var nv) = {} ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0
+  gas_path_ptr F D 0 ctx fn PG G tn s 0
     (DRESTRICT G (COMPL {cv})) (tn with t_var := tn.t_var |+ (cv,{}))
     (OK (update_var cv w s with vs_inst_idx := SUC s.vs_inst_idx))
 Proof
@@ -129,10 +130,11 @@ Proof
    step_taint (mk_inst id ASSIGN [Var nv] [cv]) s (update_var cv w s) tn =
       tn with t_var := tn.t_var |+ (cv,{})` by
     (irule storage_copy_counter_assign_ghost >> simp[update_var_def]) >>
-  `gas_path_ptr_edge D 0 ctx fn PG G tn s 0
+  `gas_path_ptr_edge F D 0 ctx fn PG G tn s 0
     (DRESTRICT G (COMPL {cv})) (tn with t_var := tn.t_var |+ (cv,{}))
     (OK (update_var cv w s with vs_inst_idx := SUC s.vs_inst_idx))` by
-    (drule_at (Pat `step_inst_base _ _ = _`) straight_line_ptr_edge >>
+    (drule_at (Pat `step_inst_base _ _ = _`)
+       (SRULE [] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >>
      gvs[mk_inst_def, is_terminator_def] >> metis_tac[]) >>
   drule (cj 2 gas_path_ptr_rules) >> simp[] >> disch_then irule >>
   irule (cj 1 gas_path_ptr_rules) >> simp[update_var_def]
@@ -145,7 +147,7 @@ Theorem storage_copy_arith_path_ptr:
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id opc [left;right] [out]) /\
   eval_operand left s = SOME a /\ eval_operand right s = SOME b /\
   op_taint tn left = {} /\ op_taint tn right = {} ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0
+  gas_path_ptr F D 0 ctx fn PG G tn s 0
     (step_prov PG G (mk_inst id opc [left;right] [out]) (update_var out (f a b) s))
     (tn with t_var := tn.t_var |+ (out,{}))
     (OK (update_var out (f a b) s with vs_inst_idx := SUC s.vs_inst_idx))
@@ -168,11 +170,12 @@ Proof
           mem_taint_def, step_writes_def, source_memory_write_ranges_def,
           written_taint_def, store_taint_def, adopt_reset_def, imm_taint_def,
           range_bytes_def, taint_component_equality, DRESTRICT_UNIV]) >>
-  `gas_path_ptr_edge D 0 ctx fn PG G tn s 0
+  `gas_path_ptr_edge F D 0 ctx fn PG G tn s 0
     (step_prov PG G (mk_inst id opc [left;right] [out]) (update_var out (f a b) s))
     (tn with t_var := tn.t_var |+ (out,{}))
     (OK (update_var out (f a b) s with vs_inst_idx := SUC s.vs_inst_idx))` by
-    (drule_at (Pat `step_inst_base _ _ = _`) straight_line_ptr_edge >>
+    (drule_at (Pat `step_inst_base _ _ = _`)
+       (SRULE [] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >>
      gvs[mk_inst_def, is_terminator_def] >> metis_tac[]) >>
   drule (cj 2 gas_path_ptr_rules) >> simp[] >> disch_then irule >>
   irule (cj 1 gas_path_ptr_rules) >> simp[update_var_def]

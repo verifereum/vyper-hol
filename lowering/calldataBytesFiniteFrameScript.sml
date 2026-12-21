@@ -54,7 +54,7 @@ QED
 (* Unlike op_taint, exact map entries distinguish NONE from SOME {}. *)
 Theorem bytes_sequence_old_ghosts[local]:
   !code D lower ctx fn PG G tn initial H u name.
-  inst_seq_ptr D lower ctx fn PG G tn code initial H u /\
+  inst_seq_ptr F D lower ctx fn PG G tn code initial H u /\
   EVERY (\i. ~MEM name i.inst_outputs) code ==>
   FLOOKUP H name = FLOOKUP G name /\
   FLOOKUP u.t_var name = FLOOKUP tn.t_var name
@@ -69,7 +69,7 @@ Theorem calldata_bytes_sequence_ghost_frame:
   compile_abi_decode_to_buf dst src CALLDATALOAD (Lit 0w) (Lit 0w)
     (DecBytestring n) st = ((),last) /\
   run_inst_seq (emitted_insts st last) initial = OK actual /\
-  inst_seq_ptr D lower ctx fn PG G tn (emitted_insts st last) initial H u ==>
+  inst_seq_ptr F D lower ctx fn PG G tn (emitted_insts st last) initial H u ==>
   !name. not_fresh_at st name ==>
     FLOOKUP H name = FLOOKUP G name /\
     FLOOKUP u.t_var name = FLOOKUP tn.t_var name

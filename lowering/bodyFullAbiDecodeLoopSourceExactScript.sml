@@ -61,7 +61,7 @@ Triviality loop_source_binop:
     tt.t_imm = tn.t_imm /\
     (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
       FLOOKUP Gt x = FLOOKUP G x /\ op_taint tt (Var x) = op_taint tn (Var x)) /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,Gt,tt)
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,Gt,tt)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_assum `emit_op opc _ sa = (out,sb)`
@@ -83,10 +83,10 @@ Proof
   `abi_decoder_operand_live sb.cs_next_var out` by
     (MATCH_MP_TAC (Q.INST [`st` |-> `sa`,`ops` |-> `[lhs;rhs]`,`opc` |-> `opc`]
        abi_decoder_operand_live_emit) >> first_assum ACCEPT_TAC) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
      (OK (raw with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)` by
     (gen_tac >>
-     qpat_assum `!D lower explicit ctx' func. _ ==> gas_origin_ptr_path _ _ _ _`
+     qpat_assum `!D lower explicit ctx' func. _ ==> gas_origin_ptr_path F _ _ _ _`
        (qspecl_then [`D`,`lo`,`explicit`,`ctx`,`fn`] MATCH_MP_TAC) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   simp[Abbr `raw`, update_var_def, eval_operand_def, lookup_var_def, FLOOKUP_UPDATE,
@@ -116,7 +116,7 @@ Theorem abi_decode_loop_source_joint_exact:
   ?u Gu tnu.
     (?v. run_inst_seq (emitted_insts sa sb) s = OK v /\
          u = v with vs_inst_idx := LENGTH sb.cs_current_insts) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,Gu,tnu)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,Gu,tnu)) /\
     ~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\
     u.vs_inst_idx = LENGTH sb.cs_current_insts /\
     (^owned_decoder_state) sb u Gu tnu /\

@@ -3,7 +3,7 @@ Ancestors lowerDloadPtrBranch lowerDloadPtrEntry lowerDloadPtrSupport
   venomExecSemantics venomState venomExecProofs contextCodegenRel list rich_list pred_set
 
 Theorem dload_normal_branch_block:
-  frame_reachable vs C cs PG G tn f i s /\
+  frame_reachable F vs C cs PG G tn f i s /\
   dload_control_match q f g s t i [i] 0 /\
   MEM i.inst_opcode [JMP; JNZ; DJMP] /\
   fn_ptr_ok P f /\ FDOM G SUBSET fn_pv P f /\ taint_ok f tn i s /\
@@ -41,7 +41,7 @@ Theorem dload_normal_branch_block:
   ?s1 s2 i' emitted'.
     step_inst fuel C i s = OK s1 /\ ~s1.vs_halted /\
     enters_block f s1 s2 /\
-    frame_reachable vs C cs PG (entry_prov f s1 G)
+    frame_reachable F vs C cs PG (entry_prov f s1 G)
       (entry_taint_vars f s1 tn) f i' s2 /\
     dload_control_match q f g s2 t2 i' emitted' 0 /\ j = HD emitted' /\
     (!v. v IN set (fn_ir_vars f) ==>
@@ -110,7 +110,7 @@ Resume dload_normal_branch_block[saved]:
 QED
 
 Resume dload_normal_branch_block[support]:
-  qpat_assum `frame_reachable vs C cs _ _ _ f i' s2`
+  qpat_assum `frame_reachable F vs C cs _ _ _ f i' s2`
     (mp_then Any mp_tac frame_reachable_prov_supported) >>
   disch_then (qspec_then `P` mp_tac) >> simp[] >>
   strip_tac >> rpt conj_tac >> rpt strip_tac >>

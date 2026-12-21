@@ -12,7 +12,7 @@ Theorem clean_add_checked_uniform:
   eval_operand left s = SOME a /\ eval_operand right s = SOME b /\
   op_taint tn left = {} /\ op_taint tn right = {} /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  !k. inst_seq_ptr D 0 ctx fn PG G tn
+  !k. inst_seq_ptr F D 0 ctx fn PG G tn
     [mk_inst id ADD [left;right] [out]] (s with vs_inst_idx := k)
     (step_prov PG G (mk_inst id ADD [left;right] [out])
       (update_var out (a+b) s))
@@ -75,7 +75,7 @@ Theorem emit_add_checked_uniform:
   ?out Gf tf. r = Var out /\
     copy_runtime_frame sa s sb (update_var out (a+b) s) /\
     copy_old_operand sb r /\
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) Gf tf) /\
     op_prov Gf r = first_prov G [left;right] /\ op_taint tf r = {} /\
     tf.t_mem = tn.t_mem /\ tf.t_stor = tn.t_stor /\ tf.t_trans = tn.t_trans /\
@@ -101,7 +101,7 @@ Theorem emit_add_covered_uniform:
   ?out Gf tf. r = Var out /\
     copy_runtime_frame sa s sb (update_var out (a+b) s) /\
     copy_old_operand sb r /\
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) Gf tf) /\
     ptr_covers Gf tf out (update_var out (a+b) s) n /\
     tf.t_mem = tn.t_mem /\ tf.t_stor = tn.t_stor /\ tf.t_trans = tn.t_trans /\
@@ -125,7 +125,7 @@ Theorem compile_imm_load_word_region_checked:
     copy_runtime_frame sa s sb t /\ copy_old_operand sb r /\
     eval_operand r t = SOME (immutable_copy_read T (a+b) s) /\
     t.vs_memory = s.vs_memory /\
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) Gf tf) /\
     op_prov Gf r = NONE /\
     op_taint tf r = mem_word_taint tn.t_mem (w2n (a+b)) /\
@@ -183,7 +183,7 @@ Theorem compile_imm_load_word_checked:
     copy_runtime_frame sa s sb t /\ copy_old_operand sb r /\
     eval_operand r t = SOME (immutable_copy_read ctor a s) /\
     t.vs_memory = s.vs_memory /\
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) Gf tf) /\
     op_prov Gf r = NONE /\
     op_taint tf r = (if ctor then mem_word_taint tn.t_mem (w2n a) else {}) /\

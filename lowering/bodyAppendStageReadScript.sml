@@ -185,7 +185,7 @@ Theorem append_alloc_read_nonmemory:
     s.vs_alloca_next <= z.vs_alloca_next /\ alloca_history func z /\
     ghost_sites_placed ctx G' z /\ ~z.vs_halted /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,G',tn') /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,G',tn') /\
       expr_post H ctx func cenv cx e es sa su s0 ee v arg z /\
       ghost_inv_at (DF H) lo d cenv cx ee G' tn' z) /\
     z.vs_current_bb = su.cs_current_bb /\ z.vs_inst_idx = LENGTH su.cs_current_insts /\
@@ -301,19 +301,19 @@ Resume append_alloc_read_nonmemory[read_input]:
     (qpat_assum `!ann p. _ ==> vv_own _ _ _ _ _ _ _ _ _`
        (qspecl_then [`ann`,`p`] mp_tac) >> simp[]) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,G',tn') /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,G',tn') /\
       expr_post H ctx func cenv cx e es sa su s0 ee v arg z /\
       ghost_inv_at (DF H) lo d cenv cx ee G' tn' z` by
     (gen_tac >> strip_tac >>
      qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==>
-       gas_origin_ptr_path _ (u,Ga,ta) _ _ /\ _` (drule_then strip_assume_tac) >>
+       gas_origin_ptr_path F _ (u,Ga,ta) _ _ /\ _` (drule_then strip_assume_tac) >>
      simp[] >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _`
+     qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _`
        (qspec_then `DF H` (mp_tac o MATCH_MP fragGasOriginPtrTheory.gas_origin_ptr_path_append)) >>
      disch_then (qspecl_then [`u`,`Ga`,`ta`,`[]`,`OK z`,`G'`,`tn'`] mp_tac) >>
      simp[]) >>
   `~z.vs_halted` by
-    (qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> gas_origin_ptr_path _ (u,Ga,ta) _ _ /\ _`
+    (qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> gas_origin_ptr_path F _ (u,Ga,ta) _ _ /\ _`
        (qspec_then `hz` (drule_then
           (ACCEPT_TAC o MATCH_MP fragGasSeqPtrTheory.gas_path_ptr_ok_not_halted o
            CONJUNCT2 o MATCH_MP fragGasOriginPtrTheory.gas_origin_ptr_path_projections o

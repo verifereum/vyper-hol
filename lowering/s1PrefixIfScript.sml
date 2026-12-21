@@ -18,7 +18,7 @@ Theorem compile_if_stmt_frag_prefix:
   (ctx_has_dalloca ctx /\ MEM func ctx.ctx_functions ==>
       !bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
   expr_type c = BaseT BoolT /\
-  expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx (BaseT BoolT) c es /\
   expr_sim_prefix (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx (BaseT BoolT) c es /\
@@ -41,7 +41,7 @@ Theorem compile_if_stmt_frag_prefix:
   (!gs b es1.
        bind (eval_expr cx c) (read_result cx) (es with gas_obs := gs) =
          (INL (BoolV b), es1) ==>
-       stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+       stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
          cx lctx RetQ cenv
          (bodyPtrDefs$stmts_accesses cenv.ce_modules (if b then ss1 else ss2)) (stmts_env cenv lctx ty (if b then ss1 else ss2))
          (stmts_env (gas_shadow_env T cenv) lctx ty
@@ -93,7 +93,7 @@ Proof
        `s0`, `G0`, `tn0`] mp_tac) >>
      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
      disch_then ACCEPT_TAC) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` (mp_tac o REWRITE_RULE[expr_sim_full_def]) >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _` (mp_tac o REWRITE_RULE[expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sa`, `sc`, `shadow_sa`, `scond`, `op`,
     `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
@@ -101,10 +101,10 @@ Proof
 QED
 
 Resume compile_if_stmt_frag_prefix[bind_condition]:
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _`
     (mp_then Any (drule_all_then assume_tac) gas_outcome_full_mods_return_buf_allocas) >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ condQ condR` >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ condQ condR` >>
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cenv.ce_modules cx st0 (bind (eval_expr cx c) (read_result cx)) (es,s0,G0,tn0)
      (\H rr ee G tn u. condQ H rr ee G tn u /\
        (!fn inst s. frag_reachable ctx func u fn inst s ==> dalloca_fmp_headroom inst s))
@@ -112,24 +112,24 @@ Resume compile_if_stmt_frag_prefix[bind_condition]:
     (irule gas_outcome_full_mods_post_path >> goal_assum (drule_at Any) >>
      rpt strip_tac >> simp[] >>
      rpt gen_tac >> disch_tac >> irule if_entry_headroom >>
-     qpat_assum `gas_origin_ptr_path _ _ _ _` (irule_at Any) >>
+     qpat_assum `gas_origin_ptr_path F _ _ _ _` (irule_at Any) >>
      simp[] >> qexists_tac `fn` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ condQ condR` kall_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ pathQ condR` >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ condQ condR` kall_tac >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ pathQ condR` >>
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cenv.ce_modules cx st0 (bind (eval_expr cx c) (read_result cx)) (es,s0,G0,tn0)
      (\H rr ee G tn u. pathQ H rr ee G tn u /\ ee.gas_obs = [] /\ ~u.vs_halted)
      condR` by
     (irule gas_outcome_full_mods_post_source >>
-     qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ pathQ condR` (irule_at Any) >> simp[]) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ pathQ condR` kall_tac >>
+     qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ pathQ condR` (irule_at Any) >> simp[]) >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ pathQ condR` kall_tac >>
   (* Replay does not depend on the classifier's choice of module table;
      the compiler environment and the condition post stay linked. *)
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ condR`
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ condR`
     (assume_tac o REWRITE_RULE [Q.INST [`tops` |-> `cx_tops cx`]
                                       augassign_full_outcome_bridge]) >>
   rewrite_tac[eval_stmt_if_forced] >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ condR`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ _ condR`
     (mp_then Any irule gas_prefix_full_bind) >>
   rpt conj_tac
   >~ [`condR _ _ _ _ _ ==> ISR _`]
@@ -169,7 +169,7 @@ Resume compile_if_stmt_frag_prefix[selected]:
     (drule_all if_condition_operand >> simp[val_to_w256_def]) >>
   `op_taint tn1 op = {} /\ allocas_from lo t` by
     fs[ptr_val_ok_def, ghost_inv_at_def] >>
-  `!H. gas_origin_ptr_path
+  `!H. gas_origin_ptr_path F
          (DF H, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
          (t,G1,tn1) [] (OK (jump_to (if b then tl else el) t),G1,tn1)` by
     (gen_tac >> irule emit_jnz_origin_ptr >> simp[] >>
@@ -231,7 +231,7 @@ Resume compile_if_stmt_frag_prefix[entry]:
   `!fn inst s. frag_reachable ctx func (jump_to (if b then tl else el) t) fn inst s ==>
      dalloca_fmp_headroom inst s` by
     (rpt gen_tac >> disch_tac >> irule if_entry_headroom >>
-     qpat_assum `!H. gas_origin_ptr_path _ _ _ _` (qspec_then `H0` assume_tac) >>
+     qpat_assum `!H. gas_origin_ptr_path F _ _ _ _` (qspec_then `H0` assume_tac) >>
      goal_assum (drule_at Any) >> simp[] >> qexists_tac `fn` >> simp[] >>
      first_assum ACCEPT_TAC) >>
   `!H. valid_horizon cx st0 H

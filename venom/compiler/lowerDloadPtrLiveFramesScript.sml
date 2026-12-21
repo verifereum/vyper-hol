@@ -31,7 +31,7 @@ QED
 
 Theorem dload_frame_live_order:
   !vs C stk PG G tn fn inst s.
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   !names. callee_first names C.ctx_functions ==>
   EVERY (\f. MEM f C.ctx_functions) (fn :: MAP (\c. c.cf_fn) stk) /\
   (!i j. i < j /\ j < LENGTH (fn :: MAP (\c. c.cf_fn) stk) ==>
@@ -91,7 +91,7 @@ Proof
 QED
 
 Theorem dload_frame_live_names_distinct:
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   callee_first names C.ctx_functions ==>
   ALL_DISTINCT (MAP (\f. f.fn_name) (fn :: MAP (\c. c.cf_fn) stk))
 Proof
@@ -114,7 +114,7 @@ Proof
 QED
 
 Theorem dload_frame_live_indices:
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   callee_first names C.ctx_functions ==>
   ?ks. LENGTH ks = LENGTH (fn :: MAP (\c. c.cf_fn) stk) /\
     ALL_DISTINCT ks /\ EVERY (\k. k < LENGTH C.ctx_functions) ks /\

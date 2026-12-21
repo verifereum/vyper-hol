@@ -733,7 +733,7 @@ Proof
     (qpat_assum `fmp_handoff_frame_pre fr F D p sm lo fl G tn i _ t`
        (mp_tac o REWRITE_RULE [fmp_handoff_frame_pre_def]) >> simp[Abbr `a`]) >>
   Q.SUBGOAL_THEN `?ss. stack_gas_variant stk ss /\
-    frame_reachable (fmp_src_root fr.hfr_root fr.hfr_raw_fmp fr.hfr_filling)
+    frame_reachable F (fmp_src_root fr.hfr_root fr.hfr_raw_fmp fr.hfr_filling)
       fr.hfr_source ss fr.hfr_params G tn fr.hfr_fn i
       (a with vs_gas_readings := s.vs_gas_readings)` ASSUME_TAC
   >- (drule_all fmp_handoff_reach_fixed >> strip_tac >>

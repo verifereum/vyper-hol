@@ -30,7 +30,7 @@ QED
 
 Theorem fmp_return_caller_frame_at:
   EVERY wf_function C.ctx_functions /\ wf_function fn /\ ssa_form fn /\
-  pre_fmp_syntax_ok fn /\ frame_reachable vs C stk PG G tn fn inst s /\
+  pre_fmp_syntax_ok fn /\ frame_reachable F vs C stk PG G tn fn inst s /\
   active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
   active_inst fn' j t /\ j.inst_outputs = inst.inst_outputs /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var s t /\
@@ -293,7 +293,7 @@ QED
 
 Theorem fmp_return_caller:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var s t /\

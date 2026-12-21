@@ -11,16 +11,16 @@ Triviality loop_round_body_prefix:
   head = bind (read_result cx a) (push_scope_with_var nm tyv) /\
   ~s.vs_halted /\
   (storage_trace_domain cx st0 es.storage_trace ==>
-    gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+    gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
       head (es,s,G,tn) Q (\H res ee gt r. ?ex. res = INR ex /\ E H ex ee gt r)) /\
   (!marks eb G1 tn1 t.
     (!tail. head (es with gas_obs := gas_explicit marks s.vs_gas_readings ++ tail) =
        (INL (),eb with gas_obs := tail)) /\
     storage_trace_domain cx st0 eb.storage_trace /\
     (!H. valid_horizon cx st0 H eb.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK t,G1,tn1) /\
+       gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK t,G1,tn1) /\
        Q H (INL ()) eb G1 tn1 t) ==>
-    (?Qb Rb. gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+    (?Qb Rb. gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
        (eval_stmts cx body) (eb,t,G1,tn1) Qb Rb) /\
     gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0
        (eval_stmts cx body) (eb,t,G1,tn1)) ==>
@@ -46,7 +46,7 @@ Proof
          storage_trace_frame_loop_handler,storage_trace_frame_return,evaluate_storage_trace_frame] >>
   reverse (Cases_on `storage_trace_domain cx st0 es.storage_trace`)
   >- (irule gas_prefix_full_invalid_trace_domain >> simp[storage_trace_frame_bind_all]) >>
-  qpat_assum `storage_trace_domain _ _ _ ==> gas_outcome_full _ _ _ _ _ _ _ _` drule >>
+  qpat_assum `storage_trace_domain _ _ _ ==> gas_outcome_full F _ _ _ _ _ _ _ _` drule >>
   disch_then (mp_then Any irule gas_prefix_full_bind_replay) >>
   BETA_TAC >> simp[] >>
   conj_tac >- suspend "body" >>
@@ -66,7 +66,7 @@ Resume loop_round_body_prefix[body]:
   rpt gen_tac >> strip_tac >>
   qpat_assum `!marks eb G1 tn1 t. _` (drule_all_then strip_assume_tac) >>
   simp[Abbr `clean`] >> irule for_body_cleanup_prefix >>
-  qpat_assum `gas_outcome_full _ _ _ _ (eval_stmts _ _) _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ (eval_stmts _ _) _ _ _` (irule_at Any) >>
   simp[] >>
   qpat_x_assum `!tail. head _ = (INL (),_)` (qspec_then `[]` mp_tac) >>
   simp[Abbr `head`,bind_def] >>
@@ -86,7 +86,7 @@ Theorem bool_chain_loop_rounds_prefix:
     ~s.vs_halted /\
     (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H (a::rs) es G tn s) /\
     gas_admissible (eval_for cx tyv nm body NONE (a::rs)) ok es ==>
-    gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+    gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
       (do v <- read_result cx a; push_scope_with_var nm tyv v;
           finally (try (do eval_stmts cx body; return F od)
             handle_loop_exception) pop_scope od) (es,s,G,tn)
@@ -98,7 +98,7 @@ Theorem bool_chain_loop_rounds_prefix:
     (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H (a::rs) es G tn s) /\
     gas_admissible (eval_for cx tyv nm body NONE (a::rs)) ok es /\
     storage_trace_domain cx st0 es.storage_trace ==>
-    gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+    gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
       (bind (read_result cx a) (push_scope_with_var nm tyv)) (es,s,G,tn)
       (Entry a rs es s G tn) (\H res ee gt r. ?ex. res = INR ex /\ E H ex ee gt r)) /\
   (!a rs es s G tn marks eb G1 tn1 t.
@@ -110,9 +110,9 @@ Theorem bool_chain_loop_rounds_prefix:
       (INL (),eb with gas_obs := tail)) /\
     storage_trace_domain cx st0 eb.storage_trace /\
     (!H. valid_horizon cx st0 H eb.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK t,G1,tn1) /\
+       gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK t,G1,tn1) /\
        Entry a rs es s G tn H (INL ()) eb G1 tn1 t) ==>
-    (?Qb Rb. gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+    (?Qb Rb. gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
        (eval_stmts cx body) (eb,t,G1,tn1) Qb Rb) /\
     gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0
        (eval_stmts cx body) (eb,t,G1,tn1)) ==>

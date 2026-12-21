@@ -321,14 +321,14 @@ val lower_vyper_runtime_unit_memory_ptr_dynamic_companion_quote : term = “
           w2n s.vs_fmp + venomLayout$ceil32 (w2n sz) < dimword (:256))) /\
     lookup_function "__entry" unit.cu_context.ctx_functions = SOME fn /\
     fn_entry_label fn = SOME lbl /\
-    (!fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
+    (!fuel. ptr_safe_blocks F D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
        (vs0 with <| vs_prev_bb := NONE; vs_current_bb := lbl;
                     vs_inst_idx := 0 |>)) ==>
     raw_unit_memory_ok unit.cu_context vs0 /\
     EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
     fixed_region_reserved 0 unit.cu_context /\
-    ptr_discipline 0 unit.cu_context vs0 /\
-    taint_within D unit.cu_context vs0
+    ptr_discipline F 0 unit.cu_context vs0 /\
+    taint_within F D unit.cu_context vs0
 ”;
 
 val check_peak_memory_header = fn (name, tm) =>

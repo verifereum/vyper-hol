@@ -19,7 +19,7 @@ Ancestors
 val o2_stale_run_ok_from_restore_statement =
   ``EVERY inl_restore_discipline C.ctx_functions /\
     o1_ctx_shape_at ShapeO2 C /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-    ptr_discipline_of o2_ptr_ok lo C vs /\ mem_inv raw_mem_ok C vs ==>
+    ptr_discipline_of F o2_ptr_ok lo C vs /\ mem_inv raw_mem_ok C vs ==>
     o2_stale_run_ok C vs``
 
 val _ =
@@ -115,7 +115,7 @@ val dse_frame_restore_cuts_statement =
     frame_history vs C stk PG G tn fn inst s hs h ==>
     EVERY inl_restore_discipline C.ctx_functions /\
     o1_ctx_shape_at ShapeO2 C /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-    ptr_discipline_of o2_ptr_ok lo C vs /\ mem_inv raw_mem_ok C vs ==>
+    ptr_discipline_of F o2_ptr_ok lo C vs /\ mem_inv raw_mem_ok C vs ==>
     dse_restore_cut C fn PG G s h /\
     LIST_REL (\f h0. dse_restore_cut C f.cf_fn f.cf_params f.cf_prov f.cf_state h0)
       stk hs``
@@ -160,7 +160,7 @@ Proof
 QED
 
 val dse_stale_step_never_marks_alloca_site_statement =
-  ``frame_history vs C stk PG G tn fn inst s hs h /\ ptr_run_ok lo C vs /\
+  ``frame_history vs C stk PG G tn fn inst s hs h /\ ptr_run_ok F lo C vs /\
     inst.inst_opcode = DALLOCA /\ FLOOKUP G v = SOME (b,z) /\
     (FLOOKUP s.vs_allocas aid = SOME (b,z) \/
      ?f. MEM f stk /\ FLOOKUP f.cf_state.vs_allocas aid = SOME (b,z)) ==>
@@ -179,7 +179,7 @@ Proof
   drule_then assume_tac frame_history_active >>
   drule_all_then assume_tac frame_reachable_dalloca >>
   `!stk PG G tn fn j u.
-     frame_reachable vs C stk PG G tn fn j u ==> allocas_below_fmp u` by
+     frame_reachable F vs C stk PG G tn fn j u ==> allocas_below_fmp u` by
     (rpt gen_tac >> strip_tac >>
      drule frame_reachable_decode_stop_fields >> strip_tac >>
      fs[ptr_run_ok_def, allocas_below_fmp_def] >> metis_tac[]) >>
@@ -366,18 +366,20 @@ Resume dse_frame_restore_cuts[next]:
      simp[]) >>
   `ctx_has_dalloca C ==> allocas_below_fmp s'` by
     (disch_tac >>
-     `ptr_run_ok lo C vs` by
+     `ptr_run_ok F lo C vs` by
        (fs[ptr_discipline_of_run_ok, ptr_run_ok_def] >>
         metis_tac[]) >>
-     `!stk PG G tn fn inst u. frame_reachable vs C stk PG G tn fn inst u ==>
+     `!stk PG G tn fn inst u. frame_reachable F vs C stk PG G tn fn inst u ==>
          allocas_below_fmp u` by
        (rpt gen_tac >> strip_tac >>
-        qpat_assum `frame_reachable vs C stk' PG' G' tn' fn' inst'' u`
+        qpat_assum `frame_reachable F vs C stk' PG' G' tn' fn' inst'' u`
           (strip_assume_tac o MATCH_MP (SPEC_ALL frame_reachable_decode_stop_fields)) >>
         fs[ptr_run_ok_def, allocas_below_fmp_def] >> metis_tac[]) >>
-     `frame_reachable vs C stk PG (step_prov PG G inst s')
+     `frame_reachable F vs C stk PG (step_prov PG G inst s')
         (step_taint inst s s' tn) fn inst' t` by
-       (qunabbrev_tac `t` >> irule frame_reachable_next >> metis_tac[]) >>
+       (qunabbrev_tac `t` >>
+        irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_next)) >>
+        metis_tac[]) >>
      `allocas_below_fmp t` by
        (qpat_assum `!stk PG G tn fn inst u. _ ==> allocas_below_fmp u`
            (irule o SPEC_ALL) >> goal_assum (drule_at Any)) >>
@@ -831,7 +833,7 @@ Resume dse_frame_restore_cuts[return]:
   `ALL_DISTINCT (fn_labels f.cf_fn)` by
     fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM, wf_function_def] >>
   `?ptrs. EVERY (o2_ptr_ok ptrs) C.ctx_functions` by
-    (qpat_assum `ptr_discipline_of o2_ptr_ok lo C vs` mp_tac >>
+    (qpat_assum `ptr_discipline_of F o2_ptr_ok lo C vs` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >>
      simp[ptr_discipline_of_run_ok, EVERY_MEM] >>
      metis_tac[]) >>
@@ -926,7 +928,7 @@ QED
 Theorem o2_setfmp_run_ok_from_restore:
   EVERY inl_restore_discipline C.ctx_functions /\
   o1_ctx_shape_at ShapeO2 C /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  ptr_discipline_of o2_ptr_ok lo C vs /\ mem_inv raw_mem_ok C vs ==>
+  ptr_discipline_of F o2_ptr_ok lo C vs /\ mem_inv raw_mem_ok C vs ==>
   o2_setfmp_run_ok C vs
 Proof
   strip_tac >> simp[o2_setfmp_run_ok_def] >> rpt gen_tac >> strip_tac >>

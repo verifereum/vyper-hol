@@ -44,7 +44,7 @@ Theorem ld_frame_reachable_projected_ind:
       (tn with t_var := DRESTRICT T (COMPL (set inv.inst_outputs)))
       caller inst' (s' with vs_inst_idx := SUC saved.vs_inst_idx)) ==>
   !vs0 ctx stk PG G tn fn inst s.
-    frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+    frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
     P vs0 ctx (MAP (\f. (f.cf_fn,f.cf_inst,f.cf_state,f.cf_tvar)) stk)
       tn fn inst s
 Proof

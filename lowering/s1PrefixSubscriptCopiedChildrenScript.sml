@@ -68,7 +68,7 @@ Theorem subscript_copied_children_prefix:
          (!m. mem_agree_outside tnc.t_mem u.vs_memory m ==> val_in_memory atv saved (w2n w) m) /\
          vv_own ce cx (ArrayT et bd) sm sc mid (Value saved) cvv u /\
          (!H. valid_horizon cx st0 H mid.storage_trace ==>
-           gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+           gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
               (s,G1,tn1) [] (OK u,Gc,tnc) /\
            stmt_state_rel H ctx func ce cx mid u /\ storage_well_formed_on cx mid (FST H) /\
            ghost_inv_at (DF H) lo d ce cx mid Gc tnc u) /\
@@ -95,7 +95,7 @@ Proof
   `expr_body_pre ce cx env obj es` by
     metis_tac[expr_body_pre_array_subscript_base,
               copies_subscript_base_not_array_slot_base] >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty obj es` by
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty obj es` by
     (irule (cj 2 body_expr_full_ok_simulations) >>
      simp[] >> qexistsl [`env`,`tops`] >> simp[]) >>
   `expr_vv_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty obj es` by
@@ -124,40 +124,40 @@ Proof
     (mp_tac o REWRITE_RULE [expr_vv_sim_prefix_def, expr_vv_sim_full_pre_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shm`,`bvv`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ obj _` (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ obj _` (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shm`,`bvv`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >>
   asm_rewrite_tac[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
   disch_tac >>
   drule_then (drule_then assume_tac) (REWRITE_RULE [AND_IMP_INTRO |> GSYM] body_inv_no_phi) >>
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ baseQ baseR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ baseQ baseR` >>
   qabbrev_tac `reach_ok = \u. !fn i v. frag_reachable ctx func u fn i v ==>
     dalloca_fmp_headroom i v` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (eval_expr cx obj) (es,s0,G0,tn0)
      (\H res ee G tn t. baseQ H res ee G tn t /\ reach_ok t) baseR` by
     (irule gas_outcome_full_post_path >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ baseQ baseR` (irule_at Any) >>
+     qpat_assum `gas_outcome_full F _ _ _ _ _ _ baseQ baseR` (irule_at Any) >>
      simp[Abbr `reach_ok`] >> rpt gen_tac >> strip_tac >>
-     qpat_assum `gas_origin_ptr_path _ _ _ (OK t,_,_)`
+     qpat_assum `gas_origin_ptr_path F _ _ _ (OK t,_,_)`
        (mp_then Any mp_tac gas_origin_ptr_path_dalloca_fmp_headroom) >>
      simp[] >> metis_tac[]) >>
   suspend "base_bind"
 QED
 
 Resume subscript_copied_children_prefix[base_bind]:
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (eval_expr cx obj) (es,s0,G0,tn0)
      (\H res ee G tn t. baseQ H res ee G tn t /\ reach_ok t /\
         ~t.vs_halted /\ ee.gas_obs = []) (\H res ee gt r. ISR res)` by
     (irule gas_outcome_full_post_source >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ (\H res ee G tn t. _ /\ reach_ok t) baseR`
+     qpat_assum `gas_outcome_full F _ _ _ _ _ _ (\H res ee G tn t. _ /\ reach_ok t) baseR`
        (irule_at Any) >> simp[Abbr `baseR`] >>
      rpt gen_tac >> Cases_on `res` >> simp[expr_exit_def]) >>
   qpat_assum `subscript_reads_base _ _ _` (fn th =>
     pure_once_rewrite_tac[MATCH_MP eval_expr_subscript_copied_bind th]) >>
   irule gas_prefix_full_bind >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ (\H res ee gt r. ISR res)`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ (\H res ee gt r. ISR res)`
     (irule_at Any) >>
   simp[evaluate_storage_trace_frame, evaluate_requests_outcomes_frame,
        storage_trace_frame_bind_all, storage_trace_frame_select, storage_trace_frame_read_result] >>
@@ -224,22 +224,22 @@ Resume subscript_copied_children_prefix[index]:
   `gas_admissible (bind (eval_expr cx idx) (read_result cx)) expr_res_ok mid` by
     (drule expr_body_pre_gas_admissible >> simp[]) >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (t,G1,tn1) [] (OK u,Gc,tnc)` by
     (rpt strip_tac >>
      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
-       gas_origin_ptr_path _ (t,G1,tn1) [] _ /\ _` (drule_then (ACCEPT_TAC o cj 1))) >>
+       gas_origin_ptr_path F _ (t,G1,tn1) [] _ /\ _` (drule_then (ACCEPT_TAC o cj 1))) >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
      stmt_state_rel H ctx func ce cx mid u /\ storage_well_formed_on cx mid (FST H) /\
      ghost_inv_at (DF H) lo d ce cx mid Gc tnc u` by
     (rpt gen_tac >> strip_tac >>
      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
-       gas_origin_ptr_path _ (t,G1,tn1) [] _ /\ _` (drule_then (ACCEPT_TAC o CONJUNCT2))) >>
+       gas_origin_ptr_path F _ (t,G1,tn1) [] _ /\ _` (drule_then (ACCEPT_TAC o CONJUNCT2))) >>
   `reach_ok u` by
     (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
-       gas_origin_ptr_path _ (t,G1,tn1) [] _`
+       gas_origin_ptr_path F _ (t,G1,tn1) [] _`
        (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then assume_tac)) >>
-     qpat_assum `gas_origin_ptr_path _ (t,G1,tn1) [] (OK u,Gc,tnc)`
+     qpat_assum `gas_origin_ptr_path F _ (t,G1,tn1) [] (OK u,Gc,tnc)`
        (mp_then Any mp_tac gas_origin_ptr_path_dalloca_fmp_headroom) >>
      fs[Abbr `reach_ok`] >> metis_tac[]) >>
   `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)

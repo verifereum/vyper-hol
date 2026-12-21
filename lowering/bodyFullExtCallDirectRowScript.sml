@@ -106,7 +106,7 @@ Theorem abi_encode_saved_row_open_pure:
     (!j. j < lo ==> mem_bytes_at j 1 z.vs_memory =
         mem_bytes_at j 1 u.vs_memory /\
         (j IN tz.t_mem ==> j IN tu.t_mem)) /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK z,Gz,tz)
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK z,Gz,tz)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule_all abi_encode_saved_state_resources >> strip_tac >>
@@ -460,7 +460,7 @@ Theorem abi_encode_saved_row_pure:
     (!j. j < lo ==> mem_bytes_at j 1 z.vs_memory =
         mem_bytes_at j 1 u.vs_memory /\
         (j IN tz.t_mem ==> j IN tu.t_mem)) /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK z,Gz,tz)
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK z,Gz,tz)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   mp_tac abi_encode_saved_row_open_pure >>

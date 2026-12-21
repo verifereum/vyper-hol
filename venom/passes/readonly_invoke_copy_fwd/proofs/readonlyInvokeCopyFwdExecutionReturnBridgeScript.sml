@@ -24,7 +24,7 @@ Theorem ricf_execution_ret_result:
   ricf_analyzed_origins vs C stk PG G tn fn inst s a U B history sites maps /\
   ricf_history_certificates vs C log_of stk PG G tn fn inst s a U B
     history certificates /\ ricf_chosen_support vs C log_of a fn B E /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\
+  ptr_discipline F lo C vs /\ opaque_use_ok fn /\
   active_inst fn inst s /\ active_inst (mid_of fn) inst t /\
   inst.inst_opcode = RET /\ step_inst fuel C inst s = IntRet ret se ==>
   step_inst fuel Ct inst t = IntRet ret t /\
@@ -79,7 +79,7 @@ Theorem ricf_execution_return_resume:
   ricf_execution_return vs C Ct mid_of log_of D a (u::U) B0 E0 outer_history outer_certificates current
     (sites::maps) (caller::targets) (f::stk) PG G tn fn ret se te /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\
+  ptr_discipline F lo C vs /\ opaque_use_ok fn /\
   bind_outputs f.cf_inst.inst_outputs ret.iret_values
     (adopt_return_fmp ret (merge_callee_state f.cf_state se)) = SOME s' /\
   active_inst f.cf_fn next (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx) ==>
@@ -112,7 +112,7 @@ Theorem ricf_execution_return_resume:
       (tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs)))
 Proof
   simp[ricf_execution_return_def] >> strip_tac >>
-  `frame_reachable vs C (f::stk) PG G tn fn inst sr` by
+  `frame_reachable F vs C (f::stk) PG G tn fn inst sr` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by

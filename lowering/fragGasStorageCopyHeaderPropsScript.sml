@@ -21,7 +21,7 @@ Theorem storage_copy_header_ptr_run:
     get_instruction bb s.vs_inst_idx = SOME (mk_inst id EQ [Var cv;Lit (n2w n)] [tv]) /\
     get_instruction bb (SUC s.vs_inst_idx) = SOME (mk_inst (id+1) JNZ [Var tv;Label exit_lbl;Label body_lbl] []) /\
     run_inst_seq_mem_ok [mk_inst id EQ [Var cv;Lit (n2w n)] [tv]] s /\
-    inst_seq_ptr D 0 ctx func PG G tn [mk_inst id EQ [Var cv;Lit (n2w n)] [tv]] s G1 tn1 /\
+    inst_seq_ptr F D 0 ctx func PG G tn [mk_inst id EQ [Var cv;Lit (n2w n)] [tv]] s G1 tn1 /\
     run_inst_seq [mk_inst id EQ [Var cv;Lit (n2w n)] [tv]] s = OK u /\
     step_inst_base (mk_inst id EQ [Var cv;Lit (n2w n)] [tv]) s = OK u /\
     EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
@@ -71,7 +71,7 @@ Proof
   qabbrev_tac `u = update_var tv (bool_to_word (k=n)) s` >>
   qabbrev_tac `G1 = step_prov PG G i0 u` >>
   qabbrev_tac `tn1 = step_taint i0 s u tn` >>
-  `inst_seq_ptr D 0 ctx func PG G tn [i0] s G1 tn1` by
+  `inst_seq_ptr F D 0 ctx func PG G tn [i0] s G1 tn1` by
     simp[inst_seq_ptr_def, Abbr `G1`, Abbr `tn1`] >>
   `run_inst_seq [i0] s = OK u` by simp[run_inst_seq_def] >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\

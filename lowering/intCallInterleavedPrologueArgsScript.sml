@@ -96,7 +96,7 @@ Theorem interleaved_prologue_args:
       op_taint ta (Var x) = op_taint th (Var x)) /\
     (!i. i < f0 ==> (i IN ta.t_mem <=> i IN th.t_mem)) /\
     (!D. D IN Ds ==> ghost_inv_at D lo NONE (FST pr) cx es Ga ta v) /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gh,th) [] (OK v,Ga,ta)
+    !D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (u,Gh,th) [] (OK v,Ga,ta)
 Proof
   strip_tac >> drule_all args_emitted_members >> strip_tac >>
   `(ctx_has_dalloca ctx ==> allocas_below_fmp u /\
@@ -109,7 +109,7 @@ Proof
    (!p sz. ce.ce_return_pc = SOME (PtrVar (Var p) sz) ==> not_fresh_at rb_end p)` by
     metis_tac[var_location_distinct, optionTheory.NOT_NONE_SOME] >>
   drule_all internal_prologue_args_joint >>
-  disch_then (qspec_then `explicit` (qx_choose_then `raw`
+  disch_then (qspecl_then [`retaint`, `explicit`] (qx_choose_then `raw`
     (qx_choose_then `Ga` (qx_choose_then `ta` strip_assume_tac)))) >>
   drule args_frame_control >> strip_tac >>
   `alloca_room ctx func raw` by metis_tac[run_inst_seq_alloca_room] >>

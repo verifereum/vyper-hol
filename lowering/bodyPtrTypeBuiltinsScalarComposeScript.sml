@@ -61,10 +61,10 @@ QED
 Theorem scalar_seq_ptr_append_post:
   EVERY (\i. ~is_terminator i.inst_opcode) xs /\
   run_inst_seq xs s = OK u /\
-  inst_seq_ptr D lo ctx fn PG G tn xs s H th /\
-  (!k. ?J tk. inst_seq_ptr D lo ctx fn PG H th ys
+  inst_seq_ptr F D lo ctx fn PG G tn xs s H th /\
+  (!k. ?J tk. inst_seq_ptr F D lo ctx fn PG H th ys
      (u with vs_inst_idx := k) J tk /\ post J tk) ==>
-  ?J tk. inst_seq_ptr D lo ctx fn PG G tn (xs ++ ys) s J tk /\ post J tk
+  ?J tk. inst_seq_ptr F D lo ctx fn PG G tn (xs ++ ys) s J tk /\ post J tk
 Proof
   strip_tac >> first_x_assum
     (qspec_then `s.vs_inst_idx + LENGTH xs` strip_assume_tac) >>
@@ -76,8 +76,8 @@ QED
 Theorem scalar_seq_ptr_abort_post:
   EVERY (\i. ~is_terminator i.inst_opcode) xs /\
   run_inst_seq xs s = Abort err t /\
-  (?H th. inst_seq_ptr D lo ctx fn PG G tn xs s H th /\ post H th) ==>
-  ?H th. inst_seq_ptr D lo ctx fn PG G tn (xs ++ ys) s H th /\ post H th
+  (?H th. inst_seq_ptr F D lo ctx fn PG G tn xs s H th /\ post H th) ==>
+  ?H th. inst_seq_ptr F D lo ctx fn PG G tn (xs ++ ys) s H th /\ post H th
 Proof
   strip_tac >> qexistsl_tac [`H`,`th`] >> simp[] >>
   irule inst_seq_ptr_abort_append >> goal_assum (drule_at Any) >> simp[]

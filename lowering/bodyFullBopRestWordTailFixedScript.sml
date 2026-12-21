@@ -44,7 +44,7 @@ Theorem rest_word_membership_tail_fixed_const_full:
       ptr_buf_ok cenv e p.ptr_operand Gu u) /\
    ghost_kept_at lo cenv es sa G0 tn0 s0 Gu Tu) ==>
  ?t Gt Tt. !H. guard H ==>
-   gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+   gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
      (u,Gu,Tu) [] (OK t,Gt,Tt) /\
    membership_loop_frame sm Gu Tu u Gt Tt t /\
    ~t.vs_halted /\ t.vs_current_bb = ct.cs_current_bb /\
@@ -97,7 +97,7 @@ QED
 
 Resume rest_word_membership_tail_fixed_const_full[control]:
   `?t Gt Tt. !H. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (u,Gu,Tu) [] (OK t,Gt,Tt) /\
     membership_loop_frame sm Gu Tu u Gt Tt t /\
     ~t.vs_halted /\ t.vs_current_bb = ct.cs_current_bb /\
@@ -129,7 +129,7 @@ Resume rest_word_membership_tail_fixed_const_full[control]:
       ptr_buf_ok cenv e p.ptr_operand Gu u) /\
     ghost_kept_at lo cenv es sa G0 tn0 s0 Gu Tu` by
     (gen_tac >> disch_tac >>
-     qpat_assum `!H. guard H ==> gas_origin_ptr_path _ _ _ _ /\ _`
+     qpat_assum `!H. guard H ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (drule_then strip_assume_tac) >>
      qpat_assum `!H. guard H ==> read_result _ _ _ = _ /\ _`
        (drule_then strip_assume_tac) >> simp[] >> rpt strip_tac >> gvs[]) >>
@@ -139,7 +139,7 @@ Resume rest_word_membership_tail_fixed_const_full[control]:
   drule_all (BETA_RULE (Q.SPECL [`\h. Gu`, `\h. Tu`, `\h. Gt'`, `\h. Tt`]
     (Q.GENL [`gu`, `tu`, `gt`, `tt`]
       (SPEC_ALL rest_word_membership_tail_full_frame)))) >> strip_tac >>
-  qpat_assum `!H. guard H ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. guard H ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (drule_then strip_assume_tac) >>
   qpat_assum `!H. guard H ==> read_result _ _ _ = _ /\ _`
     (drule_then strip_assume_tac) >>
@@ -151,7 +151,7 @@ QED
 
 Resume rest_word_membership_tail_fixed_const_full[run]:
   `?t Gt Tt. !H. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (u,Gu,Tu) [] (OK t,Gt,Tt) /\
     membership_loop_frame sm Gu Tu u Gt Tt t /\
     eval_operand out t = SOME (bool_to_word
@@ -322,7 +322,7 @@ Resume rest_word_membership_tail_fixed_const_full[runtime_prefix_and_read]:
        (qspec_then `H` (drule_then strip_assume_tac)) >>
      Cases_on `vv` >> fs[contextTheory.vv_location_def] >> drule vv_post_not_calldata >> simp[]) >>
   `?sp gp tp. !h. guard h ==>
-    gas_origin_ptr_path (DF h,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF h,lo,explicit,ctx,fn,PG)
       (s,Gs,Ts) [] (OK sp,gp,tp) /\
     membership_loop_frame sm Gu Tu u gp tp sp /\
     membership_loop_registers sm i 0w gp tp sp /\
@@ -376,13 +376,13 @@ QED
 
 Resume rest_word_membership_tail_fixed_const_full[runtime_read]:
   `ctx_has_dalloca ctx ==> allocas_below_fmp sp` by
-    (qpat_assum `!h. guard h ==> gas_origin_ptr_path _ (s,_,_) _ _ /\ _`
+    (qpat_assum `!h. guard h ==> gas_origin_ptr_path F _ (s,_,_) _ _ /\ _`
        (qspec_then `H` (drule_then strip_assume_tac)) >>
      qpat_assum `membership_loop_frame _ _ _ u _ _ sp`
        (mp_tac o MATCH_MP bodyPtrBopInElementLoadTheory.membership_loop_frame_allocas_below_fmp) >>
      simp[]) >>
   `?t Gt Tt. !h. guard h ==>
-    gas_origin_ptr_path (DF h,lo,explicit,ctx,fn,PG) (sp,gp,tp) [] (OK t,Gt,Tt) /\
+    gas_origin_ptr_path F (DF h,lo,explicit,ctx,fn,PG) (sp,gp,tp) [] (OK t,Gt,Tt) /\
     membership_loop_frame sm Gu Tu u Gt Tt t /\
     membership_loop_registers sm i 0w Gt Tt t /\
     ~t.vs_halted /\ allocas_from lo t /\
@@ -391,9 +391,9 @@ Resume rest_word_membership_tail_fixed_const_full[runtime_read]:
     FLOOKUP Gt ("%" ++ toString (sm.cs_next_var+5)) = NONE /\
     op_taint Tt (Var ("%" ++ toString (sm.cs_next_var+5))) = {}` by suspend "runtime_load" >>
   qexistsl_tac [`t`, `Gt'`, `Tt`] >> gen_tac >> disch_tac >>
-  qpat_assum `!h. guard h ==> gas_origin_ptr_path _ (sp,_,_) _ _ /\ _`
+  qpat_assum `!h. guard h ==> gas_origin_ptr_path F _ (sp,_,_) _ _ /\ _`
     (drule_then strip_assume_tac) >>
-  qpat_assum `!h. guard h ==> gas_origin_ptr_path _ (s,_,_) _ _ /\ _`
+  qpat_assum `!h. guard h ==> gas_origin_ptr_path F _ (s,_,_) _ _ /\ _`
     (drule_then strip_assume_tac) >>
   qpat_assum `!h. guard h ==> membership_loop_frame _ _ _ _ _ _ _ /\ _`
     (drule_then strip_assume_tac) >>
@@ -404,7 +404,7 @@ QED
 
 Resume rest_word_membership_tail_fixed_const_full[runtime_load]:
   `?t Gt Tt. !h. guard h ==>
-    gas_origin_ptr_path (DF h,lo,explicit,ctx,fn,PG) (sp,gp,tp) [] (OK t,Gt,Tt) /\
+    gas_origin_ptr_path F (DF h,lo,explicit,ctx,fn,PG) (sp,gp,tp) [] (OK t,Gt,Tt) /\
     membership_loop_frame sm Gu Tu u Gt Tt t /\
     membership_loop_registers sm i 0w Gt Tt t /\
     ~t.vs_halted /\ allocas_from lo t /\
@@ -436,7 +436,7 @@ Resume rest_word_membership_tail_fixed_const_full[runtime_storage_load]:
   simp[] >> reverse conj_tac
   >- (goal_assum (drule_at Any) >> simp[]) >>
   gen_tac >> disch_tac >>
-  qpat_assum `!h. guard h ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!h. guard h ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `H'` (drule_then strip_assume_tac)) >>
   qpat_assum `!h. guard h ==> membership_loop_frame _ _ _ _ _ _ _ /\ _`
     (qspec_then `H'` (drule_then strip_assume_tac)) >>
@@ -460,7 +460,7 @@ Resume rest_word_membership_tail_fixed_const_full[runtime_transient_load]:
   simp[] >> reverse conj_tac
   >- (goal_assum (drule_at Any) >> simp[]) >>
   gen_tac >> disch_tac >>
-  qpat_assum `!h. guard h ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!h. guard h ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `H'` (drule_then strip_assume_tac)) >>
   qpat_assum `!h. guard h ==> membership_loop_frame _ _ _ _ _ _ _ /\ _`
     (qspec_then `H'` (drule_then strip_assume_tac)) >>
@@ -478,7 +478,7 @@ Resume rest_word_membership_tail_fixed_const_full[runtime_transient_load]:
 QED
 
 Resume rest_word_membership_tail_fixed_const_full[runtime_load_value]:
-  qpat_assum `!h. guard h ==> gas_origin_ptr_path _ (s,_,_) _ _ /\ _`
+  qpat_assum `!h. guard h ==> gas_origin_ptr_path F _ (s,_,_) _ _ /\ _`
     (qspec_then `H` (drule_then strip_assume_tac)) >>
   qpat_assum `!h. guard h ==> array_length _ _ = _ /\ _`
     (qspec_then `H` (drule_then strip_assume_tac)) >>
@@ -550,7 +550,7 @@ QED
 
 Resume rest_word_membership_tail_fixed_const_full[code_guard]:
   gen_tac >> disch_tac >>
-  qpat_assum `!h. guard h ==> gas_origin_ptr_path _ (s,_,_) _ _ /\ _`
+  qpat_assum `!h. guard h ==> gas_origin_ptr_path F _ (s,_,_) _ _ /\ _`
     (qspec_then `H'` (drule_then strip_assume_tac)) >>
   qpat_assum `!h. guard h ==> membership_loop_frame _ _ _ _ _ _ _ /\ _`
     (qspec_then `H'` (drule_then strip_assume_tac)) >> fs[]
@@ -567,7 +567,7 @@ Resume rest_word_membership_tail_fixed_const_full[code_bound]:
   `type_memory_size et = 32` by metis_tac[exprSimPropsTheory.word_tv_memory_size] >>
   `i < array_length (ArrayTV et (Fixed n)) av` by fs[] >>
   drule_all bodyPtrBopInCodeContentsTheory.membership_array_element_extent >> simp[] >> strip_tac >>
-  qpat_assum `!h. guard h ==> gas_origin_ptr_path _ (s,_,_) _ _ /\ _`
+  qpat_assum `!h. guard h ==> gas_origin_ptr_path F _ (s,_,_) _ _ /\ _`
     (qspec_then `H` (drule_then strip_assume_tac)) >>
   `sp.vs_data_section = u.vs_data_section` by
     (fs[bodyPtrBopInLoopContractTheory.membership_loop_frame_def] >>
@@ -600,7 +600,7 @@ Resume rest_word_membership_tail_fixed_const_full[memory_bound]:
   drule_all bodyPtrBopInCodeContentsTheory.membership_array_element_extent >> simp[] >> strip_tac >>
   `type_memory_size (ArrayTV et (Fixed n)) + w2n bw <= u.vs_alloca_next` by
     (gvs[] >> qpat_x_assum `0 < type_memory_size _ ==> _` mp_tac >> simp[]) >>
-  qpat_assum `!h. guard h ==> gas_origin_ptr_path _ (s,_,_) _ _ /\ _`
+  qpat_assum `!h. guard h ==> gas_origin_ptr_path F _ (s,_,_) _ _ /\ _`
     (qspec_then `H` (drule_then strip_assume_tac)) >>
   `sp.vs_alloca_next = u.vs_alloca_next` by
     (fs[bodyPtrBopInLoopContractTheory.membership_loop_frame_def] >>
@@ -615,7 +615,7 @@ QED
 
 Resume rest_word_membership_tail_fixed_const_full[memory_guard]:
   gen_tac >> disch_tac >>
-  qpat_assum `!h. guard h ==> gas_origin_ptr_path _ (s,_,_) _ _ /\ _`
+  qpat_assum `!h. guard h ==> gas_origin_ptr_path F _ (s,_,_) _ _ /\ _`
     (qspec_then `H'` (drule_then strip_assume_tac)) >>
   qpat_assum `!h. guard h ==> membership_loop_frame _ _ _ _ _ _ _ /\ _`
     (qspec_then `H'` (drule_then strip_assume_tac)) >>

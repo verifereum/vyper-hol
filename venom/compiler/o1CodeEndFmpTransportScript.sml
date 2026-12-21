@@ -69,7 +69,7 @@ QED
 
 Theorem fmp_codecopy_source_equal[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   inst.inst_opcode = CODECOPY /\ inst.inst_operands = [dst; Var x; sz] ==>
   eval_operand (Var x) s = eval_operand (Var x) t
@@ -84,7 +84,7 @@ Proof
   `?w. eval_operand (Var x) s = SOME w` by
     (drule_all fmp_stage_src_defined >>
      Cases_on `lookup_var x s` >> gvs[eval_operand_def]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
      simp[listTheory.MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
@@ -96,7 +96,7 @@ QED
 (* At a CODECOPY the coverage cursor is past every inserted instruction. *)
 Theorem fmp_codecopy_point_inst[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   inst.inst_opcode <> SETFMP /\
   fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
     stk PG G tn fn s lo t ts /\

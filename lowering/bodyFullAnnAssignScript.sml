@@ -147,7 +147,7 @@ fun annassign_rhs_sim_tac g =
   (qpat_assum `body_expr_full_ok _ _`
      (strip_assume_tac o ONCE_REWRITE_RULE [body_expr_full_ok_def]) >>
    qpat_assum `!DF lo d PG tops ctx sc f sf ce env ty es.
-                 _ ==> expr_sim_full _ _ _ _ _ _ /\ expr_vv_sim_full _ _ _ _ _ _`
+                 _ ==> expr_sim_full F _ _ _ _ _ _ /\ expr_vv_sim_full F _ _ _ _ _ _`
      (drule_all_then strip_assume_tac) >>
    simp[]) g;
 
@@ -177,10 +177,10 @@ Theorem body_annassign_word_full:
     ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
       (AnnAssign id typ e) /\
     call_evaluation_safe cx (int_calls_stmt (AnnAssign id typ e)) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
     is_word_type typ ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [AnnAssign id typ e]) (stmt_env cenv lctx ret_ty (AnnAssign id typ e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (AnnAssign id typ e)))
@@ -230,12 +230,12 @@ Proof
   gvs[] >>
   rename1 `declare_local _ _ _ sa = (rhs_ce,r)` >>
   drule_all_then strip_assume_tac annassign_full_declared_rhs_pre >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       rhs_ce cx (expr_type e) e es` by
     (qpat_assum `body_expr_full_ok_mods _ _ _ _`
       (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
      qpat_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func ce env ty es.
-                  _ ==> expr_sim_full_mods _ _ _ _ _ _ /\ expr_vv_sim_full_mods _ _ _ _ _ _`
+                  _ ==> expr_sim_full_mods F _ _ _ _ _ _ /\ expr_vv_sim_full_mods F _ _ _ _ _ _`
        (drule_all_then strip_assume_tac) >>
      simp[GSYM bodyFullPostsModsTheory.expr_sim_full_mods_widened]) >>
   `ctx_has_dalloca ctx ==>
@@ -278,7 +278,7 @@ Theorem body_annassign_memory_full:
     ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
       (AnnAssign id typ e) /\
     call_evaluation_safe cx (int_calls_stmt (AnnAssign id typ e)) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
     ~is_word_type typ /\
     0 < type_memory_bytes cenv typ /\
@@ -288,7 +288,7 @@ Theorem body_annassign_memory_full:
      is_bytestring_type (expr_type e) /\
      is_bytestring_type (lowered_value_type cenv e) /\
      arg_type_fits (lowered_value_type cenv e) (expr_type e)) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [AnnAssign id typ e]) (stmt_env cenv lctx ret_ty (AnnAssign id typ e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (AnnAssign id typ e)))
@@ -365,14 +365,14 @@ Theorem body_annassign_widened_full:
     ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
       (AnnAssign id typ e) /\
     call_evaluation_safe cx (int_calls_stmt (AnnAssign id typ e)) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
     ~is_word_type typ /\
     ~(lowered_value_type cenv e = expr_type e \/
      is_bytestring_type (expr_type e) /\
      is_bytestring_type (lowered_value_type cenv e) /\
      arg_type_fits (lowered_value_type cenv e) (expr_type e)) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [AnnAssign id typ e]) (stmt_env cenv lctx ret_ty (AnnAssign id typ e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (AnnAssign id typ e)))
@@ -412,7 +412,7 @@ Proof
   qpat_assum `body_expr_full_ok_mods _ _ _ _`
     (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
   qpat_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func ce env ty es.
-               _ ==> expr_sim_full_mods _ _ _ _ _ _ /\ expr_vv_sim_full_mods _ _ _ _ _ _`
+               _ ==> expr_sim_full_mods F _ _ _ _ _ _ /\ expr_vv_sim_full_mods F _ _ _ _ _ _`
     (drule_all_then strip_assume_tac) >>
   simp[GSYM bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
   qpat_assum `~(lowered_value_type cenv e = _ \/ _)` mp_tac >>
@@ -444,12 +444,12 @@ Theorem body_annassign_other_full:
     ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
       (AnnAssign id typ e) /\
     call_evaluation_safe cx (int_calls_stmt (AnnAssign id typ e)) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
     ~is_word_type typ /\
     ~(expr_type e = typ \/ is_bytestring_type typ \/
       has_length_word typ /\ is_empty_value_expr e) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [AnnAssign id typ e]) (stmt_env cenv lctx ret_ty (AnnAssign id typ e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (AnnAssign id typ e)))
@@ -495,7 +495,7 @@ Proof
       qpat_assum `body_expr_full_ok_mods _ _ _ _`
         (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
       qpat_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func ce env ty es.
-                     _ ==> expr_sim_full_mods _ _ _ _ _ _ /\ expr_vv_sim_full_mods _ _ _ _ _ _`
+                     _ ==> expr_sim_full_mods F _ _ _ _ _ _ /\ expr_vv_sim_full_mods F _ _ _ _ _ _`
         (drule_all_then strip_assume_tac) >>
       `cenv_module_pins_mods mods ce` by fs[bodyInvSplitTheory.contract_inv_def] >>
       drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>

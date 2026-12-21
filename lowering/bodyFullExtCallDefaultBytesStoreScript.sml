@@ -26,7 +26,7 @@ Theorem bytestring_store_extent_joint:
   fn_has_code sa sb func /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?u Gf tm.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK u,Gf,tm)) /\
     (!mem. mem_agree_outside tm.t_mem u.vs_memory mem ==>
        val_in_memory tv v (w2n dw) mem) /\
@@ -96,7 +96,7 @@ Proof
          rich_listTheory.IS_PREFIX_APPEND] >> simp[listTheory.DROP_APPEND]) >>
   pop_assum strip_assume_tac >>
   `n = 32 + 32 * ((len+31) DIV 32)` by simp[Abbr `n`, vfmConstantsTheory.word_size_def] >>
-  drule_all compile_store_bytestring_origin_ptr_path >>
+  drule_all (Q.INST [`retaint` |-> `F`] compile_store_bytestring_origin_ptr_path) >>
   disch_then (qspecl_then [`explicit`,`PG`] strip_assume_tac) >>
   `sf = t` by fs[] >> qpat_x_assum `sf = t` SUBST_ALL_TAC >>
   `(!i. i < n ==> (w2n dw+i IN tnf.t_mem <=> w2n sw+i IN tn.t_mem)) /\
@@ -177,7 +177,7 @@ Theorem extcall_default_bytes_store_capacity_joint:
   fn_has_code sa sb func /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?u Gf tm.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK u,Gf,tm)) /\
     (!mem. mem_agree_outside tm.t_mem u.vs_memory mem ==>
        val_in_memory tv v (w2n dw) mem) /\

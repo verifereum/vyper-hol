@@ -15,7 +15,7 @@ Theorem hash_bytes_prepare_inst_seq:
   b+32 < dimword (:256) /\ op_taint tn (Var x) = {} /\
   (!i. b <= i /\ i < b+32 ==> i NOTIN tn.t_mem) /\
   mem_word_at b s.vs_memory = n2w n /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  inst_seq_ptr D 0 ctx fn PG G tn
+  inst_seq_ptr F D 0 ctx fn PG G tn
     (if address_first then
        [mk_inst ia ADD [Var x;Lit 32w] [p]; mk_inst il MLOAD [Var x] [l]]
      else
@@ -148,8 +148,8 @@ Theorem hash_bytes_prepare_counted:
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts sa sm) (DROP s.vs_inst_idx bb.bb_instructions) /\
   run_inst_seq (emitted_insts sa sm) s = OK t ==>
-  ?G1 tn1. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sm) s G1 tn1 /\
-  gas_path_ptr D 0 ctx fn PG G tn s 0 G1 tn1
+  ?G1 tn1. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sm) s G1 tn1 /\
+  gas_path_ptr F D 0 ctx fn PG G tn s 0 G1 tn1
     (OK (t with vs_inst_idx := s.vs_inst_idx+2)) /\
   G1 = DRESTRICT (G |+ (STRING #"%" (toString sa.cs_next_var),(base,cap)))
     (COMPL {STRING #"%" (toString (sa.cs_next_var+1))}) /\
@@ -163,7 +163,7 @@ Proof
   qabbrev_tac `tn1 = tn with t_var := tn.t_var |+ (STRING #"%" (toString sa.cs_next_var),{}) |+
     (STRING #"%" (toString (sa.cs_next_var+1)),{})` >>
   qexistsl_tac [`G1`, `tn1`] >>
-  `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sm) s G1 tn1` by
+  `inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sm) s G1 tn1` by
     (asm_simp_tac bool_ss [Abbr `G1`, Abbr `tn1`] >>
      irule (SIMP_RULE bool_ss [] (Q.SPEC `T` hash_bytes_prepare_inst_seq)) >>
      simp[ALL_DISTINCT, toString_inj] >>
@@ -191,8 +191,8 @@ Theorem hash_bytes_prepare_frame:
   (!p k. cenv.ce_return_pc = SOME (PtrVar (Var p) k) ==> not_fresh_at sa p) ==>
   ?t G1 tn1 p.
   run_inst_seq (emitted_insts sa sm) s = OK t /\
-  inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sm) s G1 tn1 /\
-  gas_path_ptr D 0 ctx fn PG G tn s 0 G1 tn1
+  inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sm) s G1 tn1 /\
+  gas_path_ptr F D 0 ctx fn PG G tn s 0 G1 tn1
     (OK (t with vs_inst_idx := s.vs_inst_idx+2)) /\
   (t with vs_vars := s.vs_vars) = s /\
   stmt_state_rel H ctx fn cenv cx es t /\ ghost_inv H d cenv cx es G1 tn1 t /\

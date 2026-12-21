@@ -14,7 +14,7 @@ Theorem value_check_ptr_safe[local]:
     SOME (mk_inst (id+2) ASSERT [Var nv] []) /\
   cv <> nv /\ s.vs_call_ctx.cc_callvalue <> 0w /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  ptr_safe_run D lo fuel ctx fn PG G tn s
+  ptr_safe_run F D lo fuel ctx fn PG G tn s
 Proof
   strip_tac >>
   Cases_on `decode_stop G tn fn s` >>
@@ -42,7 +42,7 @@ Proof
   simp[step_inst_non_invoke, step_inst_base_opcode_eqs,
        mk_inst_def, exec_pure1_def, eval_operand_def, lookup_var_def,
        FLOOKUP_UPDATE, is_terminator_def, ghost_step_def, update_var_def] >>
-  qmatch_goalsub_abbrev_tac `ptr_safe_block _ _ _ _ _ _ G2 tn2 _ _` >>
+  qmatch_goalsub_abbrev_tac `ptr_safe_block F _ _ _ _ _ _ G2 tn2 _ _` >>
   simp[Once ptr_safe_block_def] >>
   simp[step_inst_non_invoke, step_inst_base_opcode_eqs,
        mk_inst_def, eval_operand_def, lookup_var_def, FLOOKUP_UPDATE] >>
@@ -63,7 +63,7 @@ Theorem compile_entry_checks_value_revert_ptr_safe:
   s.vs_inst_idx = LENGTH st.cs_current_insts /\
   s.vs_call_ctx.cc_callvalue <> 0w /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s
+  !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s
 Proof
   strip_tac >>
   `?tail. st'.cs_current_bb = st.cs_current_bb /\

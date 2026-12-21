@@ -4,7 +4,7 @@ Ancestors
   removeUnusedGasProofs venomState list rich_list
 
 Theorem fmp_stretch_entry_gas_of_reach:
-  frame_reachable vs X stk PG G tn g ei s ==>
+  frame_reachable F vs X stk PG G tn g ei s ==>
   ?n p.
     p = gas_prefix n vs.vs_gas_readings /\
     s.vs_gas_readings = DROP n vs.vs_gas_readings /\
@@ -12,7 +12,7 @@ Theorem fmp_stretch_entry_gas_of_reach:
      s.vs_gas_readings = [] /\ isPREFIX vs.vs_gas_readings p /\
      EVERY ($= 0w) (DROP (LENGTH vs.vs_gas_readings) p)) /\
     (!gs. ?stk_gs. stack_gas_variant stk stk_gs /\
-       frame_reachable (vs with vs_gas_readings := p ++ gs) X stk_gs
+       frame_reachable F (vs with vs_gas_readings := p ++ gs) X stk_gs
          PG G tn g ei (s with vs_gas_readings := gs))
 Proof
   strip_tac >> drule frame_reachable_gas_replay >> strip_tac >>

@@ -66,7 +66,7 @@ QED
    occurrence_sites_step_other_owner preserves each inherited lookup. *)
 Theorem frame_reachable_inherited_site_exclusion:
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  frame_reachable vs C stk PG G tn fn active s ==>
+  frame_reachable F vs C stk PG G tn fn active s ==>
   ?n a U B HP H.
     occ_frame_reachable vs C stk PG G tn fn active s n a U B HP H /\
     occurrence_annotation_ok (dimword (:256)) n a U B HP H stk PG G s /\

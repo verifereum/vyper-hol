@@ -141,7 +141,7 @@ Proof
 QED
 
 Theorem ptr_safe_noninvoke_protected_byte[local]:
-  ptr_safe_step D lo fuel ctx func PG G tn inst s /\
+  ptr_safe_step retaint D lo fuel ctx func PG G tn inst s /\
   inst.inst_opcode <> INVOKE /\ ~in_revert_forward func s /\ lo <= x /\
   (!v off sz. FLOOKUP G v = SOME (off,sz) ==> x < off \/ off + sz <= x) /\
   (step_inst fuel ctx inst s = OK t \/
@@ -210,7 +210,7 @@ Theorem ptr_byte_frame_noninvoke[local]:
   ptr_byte_frame_inv (ctx,x) G s /\
   (!b sz. MEM (SOME (b,sz)) PG ==> x < b \/ b + sz <= x) /\
   (inst.inst_opcode = DALLOCA ==> ctx_has_dalloca ctx) /\
-  ptr_safe_step D lo fuel ctx func PG G tn inst s /\
+  ptr_safe_step retaint D lo fuel ctx func PG G tn inst s /\
   inst.inst_opcode <> INVOKE /\ step_inst fuel ctx inst s = OK t ==>
   ptr_byte_frame_inv (ctx,x) (step_prov PG G inst t) t
 Proof
@@ -302,27 +302,27 @@ Proof
 QED
 
 Theorem ptr_byte_frame_run[local]:
-  (!fuel ctx PG G tn inst s. !D lo func x t.
+  (!retaint fuel ctx PG G tn inst s. !D lo func x t.
     ptr_byte_frame_inv (ctx,x) G s /\ lo <= x /\
     (!b sz. MEM (SOME (b,sz)) PG ==> x < b \/ b + sz <= x) /\
     (inst.inst_opcode = DALLOCA ==> ctx_has_dalloca ctx) /\
-    ptr_safe_step D lo fuel ctx func PG G tn inst s /\
+    ptr_safe_step retaint D lo fuel ctx func PG G tn inst s /\
     ~in_revert_forward func s /\ step_inst fuel ctx inst s = OK t ==>
-    ptr_byte_frame_inv (ctx,x) (FST (ghost_step fuel ctx PG G tn inst s)) t /\
+    ptr_byte_frame_inv (ctx,x) (FST (ghost_step retaint fuel ctx PG G tn inst s)) t /\
     read_byte x t.vs_memory = read_byte x s.vs_memory) /\
-  (!fuel ctx func PG G tn bb s. !D lo x ir t.
+  (!retaint fuel ctx func PG G tn bb s. !D lo x ir t.
     ptr_byte_frame_inv (ctx,x) G s /\ lo <= x /\
     (!b sz. MEM (SOME (b,sz)) PG ==> x < b \/ b + sz <= x) /\
     MEM func ctx.ctx_functions /\
     lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
-    ptr_safe_block D lo fuel ctx func PG G tn bb s /\
+    ptr_safe_block retaint D lo fuel ctx func PG G tn bb s /\
     block_run fuel ctx func bb s = IntRet ir t ==>
     read_byte x t.vs_memory = read_byte x s.vs_memory) /\
-  (!fuel ctx func PG G tn s. !D lo x ir t.
+  (!retaint fuel ctx func PG G tn s. !D lo x ir t.
     ptr_byte_frame_inv (ctx,x) G s /\ lo <= x /\
     (!b sz. MEM (SOME (b,sz)) PG ==> x < b \/ b + sz <= x) /\
     MEM func ctx.ctx_functions /\
-    ptr_safe_blocks D lo fuel ctx func PG G tn s /\
+    ptr_safe_blocks retaint D lo fuel ctx func PG G tn s /\
     run_blocks fuel ctx func s = IntRet ir t ==>
     read_byte x t.vs_memory = read_byte x s.vs_memory)
 Proof
@@ -347,9 +347,9 @@ Resume ptr_byte_frame_run[invoke]:
   drule_all ptr_byte_frame_setup >> strip_tac >>
   `!b sz. MEM (SOME (b,sz)) (MAP (op_prov G) arg_ops) ==> x < b \/ b + sz <= x` by
     (fs[ptr_byte_frame_inv_def] >> metis_tac[ptr_byte_frame_invoke_params]) >>
-  `ptr_safe_blocks D lo fuel ctx callee_fn (MAP (op_prov G) arg_ops)
-     FEMPTY (tn with t_var := FEMPTY) callee_s` by
-    (qpat_x_assum `ptr_safe_step _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  `ptr_safe_blocks retaint D lo fuel ctx callee_fn (MAP (op_prov G) arg_ops)
+     FEMPTY (callee_entry_taint retaint G tn callee_fn inst) callee_s` by
+    (qpat_x_assum `ptr_safe_step retaint _ _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once ptr_safe_step_def]) >>
   `MEM callee_fn ctx.ctx_functions` by
     metis_tac[lookup_function_MEM] >>
@@ -371,7 +371,7 @@ Resume ptr_byte_frame_run[block]:
      `?post. exec_block fuel ctx bb s = Abort Revert_abort post` by
        metis_tac[fragExecMemTheory.decode_stop_exec_block_abort] >>
      fs[block_run_def]) >>
-  `ptr_safe_step D lo fuel ctx func PG G tn inst s` by
+  `ptr_safe_step retaint D lo fuel ctx func PG G tn inst s` by
     metis_tac[ptr_safe_block_head] >>
   `inst.inst_opcode = DALLOCA ==> ctx_has_dalloca ctx` by
     metis_tac[current_dalloca_in_context] >>
@@ -380,17 +380,17 @@ Resume ptr_byte_frame_run[block]:
   >- (Cases_on `is_terminator inst.inst_opcode`
       >- suspend "terminator" >>
       `ptr_byte_frame_inv (ctx,x)
-         (FST (ghost_step fuel ctx PG G tn inst s)) u /\
+         (FST (ghost_step retaint fuel ctx PG G tn inst s)) u /\
        read_byte x u.vs_memory = read_byte x s.vs_memory` by metis_tac[] >>
       `u.vs_current_bb = s.vs_current_bb` by
         metis_tac[step_preserves_control_flow] >>
       `ptr_byte_frame_inv (ctx,x)
-         (FST (ghost_step fuel ctx PG G tn inst s))
+         (FST (ghost_step retaint fuel ctx PG G tn inst s))
          (u with vs_inst_idx := SUC s.vs_inst_idx)` by
         metis_tac[ptr_byte_frame_inv_inst_idx] >>
-      `ptr_safe_block D lo fuel ctx func PG
-         (FST (ghost_step fuel ctx PG G tn inst s))
-         (SND (ghost_step fuel ctx PG G tn inst s)) bb
+      `ptr_safe_block retaint D lo fuel ctx func PG
+         (FST (ghost_step retaint fuel ctx PG G tn inst s))
+         (SND (ghost_step retaint fuel ctx PG G tn inst s)) bb
          (u with vs_inst_idx := SUC s.vs_inst_idx)` by
         metis_tac[ptr_safe_block_step] >>
       `block_run fuel ctx func bb
@@ -419,7 +419,7 @@ Resume ptr_byte_frame_run[terminator]:
      metis_tac[ptr_safe_noninvoke_protected_byte]) >>
   `ptr_byte_frame_inv (ctx,x) (entry_prov func u G) u` by
     metis_tac[ptr_byte_frame_terminator_entry] >>
-  `ptr_safe_blocks D lo fuel ctx func PG (entry_prov func u G)
+  `ptr_safe_blocks retaint D lo fuel ctx func PG (entry_prov func u G)
      (entry_taint_vars func u tn) u` by metis_tac[ptr_safe_block_terminator] >>
   `run_blocks fuel ctx func u = IntRet ir t` by metis_tac[block_run_terminator] >>
   qpat_x_assum `!inst' s''. _ /\ _ /\ is_terminator inst'.inst_opcode /\
@@ -442,7 +442,7 @@ Resume ptr_byte_frame_run[run]:
       `block_run n ctx func bb
          (sp with vs_inst_idx := phi_prefix_length bb.bb_instructions) =
        IntRet ir t` by metis_tac[run_blocks_block_run] >>
-      `ptr_safe_block D lo n ctx func PG G tn bb
+      `ptr_safe_block retaint D lo n ctx func PG G tn bb
          (sp with vs_inst_idx := phi_prefix_length bb.bb_instructions)` by
         metis_tac[ptr_safe_blocks_block] >>
       qpat_x_assum `!fuel' bb' s_phi. _`
@@ -453,19 +453,30 @@ Resume ptr_byte_frame_run[run]:
 QED
 Finalise ptr_byte_frame_run[local]
 
+Theorem ptr_byte_frame_safe_run[local]:
+  ptr_byte_frame_inv (ctx,x) G s /\ lo <= x /\
+  (!b sz. MEM (SOME (b,sz)) PG ==> x < b \/ b + sz <= x) /\
+  MEM func ctx.ctx_functions /\
+  run_from fuel ctx func s = IntRet ir t /\
+  ptr_safe_run retaint D lo fuel ctx func PG G tn s ==>
+  read_byte x t.vs_memory = read_byte x s.vs_memory
+Proof
+  strip_tac >> Cases_on `lookup_block s.vs_current_bb func.fn_blocks` >>
+  gvs[run_from_def, ptr_safe_run_def, GSYM block_run_def] >>
+  metis_tac[cj 2 ptr_byte_frame_run]
+QED
+
 Theorem ptr_byte_frame_completed_path:
   ptr_byte_frame_inv (ctx,x) G s /\ lo <= x /\
   (!b sz. MEM (SOME (b,sz)) PG ==> x < b \/ b + sz <= x) /\
   MEM func ctx.ctx_functions /\
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
     (s,G,tn) marks (IntRet ir t,G',tn') ==>
   read_byte x t.vs_memory = read_byte x s.vs_memory
 Proof
   strip_tac >> drule gas_origin_ptr_path_exec >>
   simp[exit_result_def] >> strip_tac >>
-  Cases_on `lookup_block s.vs_current_bb func.fn_blocks` >>
-  gvs[run_from_def, ptr_safe_run_def, GSYM block_run_def] >>
-  metis_tac[cj 2 ptr_byte_frame_run]
+  metis_tac[ptr_byte_frame_safe_run]
 QED
 
 fun intcall_entry_completed_byte_tac entry_pattern entry_definition fmp_room_theorem =
@@ -505,8 +516,8 @@ Theorem intcall_entry_full_completed_byte_mods[local]:
   lo <= x /\ x < t.vs_alloca_next /\
   (!aid off asz. FLOOKUP t.vs_allocas aid = SOME (off,asz) /\
     sa.cs_next_id <= aid /\ aid < sb.cs_next_id ==> x < off \/ off + asz <= x) /\
-  gas_origin_ptr_path (DF H,lo,explicit,ctx,callee,MAP (op_prov G) arg_ops)
-    (entered,FEMPTY,tn with t_var := FEMPTY) marks (IntRet ir s',G',tn') ==>
+  gas_origin_ptr_path retaint (DF H,lo,explicit,ctx,callee,MAP (op_prov G) arg_ops)
+    (entered,FEMPTY,callee_entry_taint retaint G tn callee inst) marks (IntRet ir s',G',tn') ==>
   read_byte x s'.vs_memory = read_byte x t.vs_memory
 Proof
   intcall_entry_completed_byte_tac
@@ -514,25 +525,6 @@ Proof
        vv s0 es0 G0 tn0 (mut,nr,args,ret,ss,rr) prev penv rtv es1 t G tn`
     intcall_entry_full_mods_def intcall_entry_full_fmp_room_mods
 QED
-
-(* This uses only the stage's entry, dead-byte bound and actual INVOKE
-   hypotheses. The path is the completed-run witness of gas_outcome_full. *)
-fun intcall_callee_caller_memory_bytes_tac entry_tac completed_byte byte_bound_tac =
-  strip_tac >>
-  entry_tac >>
-  rpt gen_tac >> strip_tac >> irule LIST_EQ >>
-  simp[LENGTH_mem_bytes_at_proof] >> rpt strip_tac >> simp[EL_mem_bytes_at] >>
-  `lo <= b + x /\ b + x < t.vs_alloca_next` by byte_bound_tac >>
-  `!aid off asz. FLOOKUP t.vs_allocas aid = SOME (off,asz) /\
-     sa.cs_next_id <= aid /\ aid < sb.cs_next_id ==>
-     b + x < off \/ off + asz <= b + x` by
-    (rpt strip_tac >> res_tac >>
-     fs[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac) >>
-  `read_byte (b + x) s'.vs_memory = read_byte (b + x) t.vs_memory` by
-    metis_tac[completed_byte] >>
-  fs[read_byte_def];
-
-
 
 Theorem intcall_callee_caller_memory_bytes_mods:
   (!H. valid_horizon cx st0 H es1.storage_trace ==>
@@ -544,9 +536,9 @@ Theorem intcall_callee_caller_memory_bytes_mods:
   decode_invoke inst = SOME (lbl,arg_ops) /\
   eval_operands arg_ops t = SOME argv /\
   valid_horizon cx st0 H es1.storage_trace /\
-  gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,
+  gas_origin_ptr_path retaint (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,
     MAP (op_prov G) arg_ops)
-    (entered,FEMPTY,tn with t_var := FEMPTY) marks (IntRet ir s',G',tn') ==>
+    (entered,FEMPTY,callee_entry_taint retaint G tn callee inst) marks (IntRet ir s',G',tn') ==>
   !b sz. lo <= b /\
     b + sz <= t.vs_alloca_next /\
     (!aid off asz. FLOOKUP t.vs_allocas aid = SOME (off,asz) /\
@@ -554,10 +546,20 @@ Theorem intcall_callee_caller_memory_bytes_mods:
       regions_disjoint b sz off asz) ==>
     mem_bytes_at b sz s'.vs_memory = mem_bytes_at b sz t.vs_memory
 Proof
-  intcall_callee_caller_memory_bytes_tac
-    (`intcall_entry_full_mods (DF,lo,d) H mods src tops ctx func cenv cx tenv name es sa sb
+  strip_tac >>
+  `intcall_entry_full_mods (DF,lo,d) H mods src tops ctx func cenv cx tenv name es sa sb
     vv s0 es0 G0 tn0 (mut,nr,args,ret,ss,rr) prev penv rtv es1 t G tn` by
-      (qpat_assum `!K. valid_horizon cx st0 K es1.storage_trace ==> _`
-         (mp_tac o Q.SPEC `H`) >> simp[]))
-    intcall_entry_full_completed_byte_mods decide_tac
+    (qpat_assum `!K. valid_horizon cx st0 K es1.storage_trace ==> _`
+       (mp_tac o Q.SPEC `H`) >> simp[]) >>
+  rpt gen_tac >> strip_tac >> irule LIST_EQ >>
+  simp[LENGTH_mem_bytes_at_proof] >> rpt strip_tac >> simp[EL_mem_bytes_at] >>
+  `lo <= b + x /\ b + x < t.vs_alloca_next` by decide_tac >>
+  `!aid off asz. FLOOKUP t.vs_allocas aid = SOME (off,asz) /\
+     sa.cs_next_id <= aid /\ aid < sb.cs_next_id ==>
+     b + x < off \/ off + asz <= b + x` by
+    (rpt strip_tac >> res_tac >>
+     fs[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac) >>
+  `read_byte (b + x) s'.vs_memory = read_byte (b + x) t.vs_memory` by
+    (drule_all_then ACCEPT_TAC intcall_entry_full_completed_byte_mods) >>
+  fs[read_byte_def]
 QED

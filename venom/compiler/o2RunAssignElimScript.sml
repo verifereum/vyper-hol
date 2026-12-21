@@ -16,8 +16,8 @@ Definition o2_src_pre_def:
   o2_src_pre D lo C vs <=>
     EVERY (\fn. ssa_form fn /\ fn_defs_reach_uses fn) C.ctx_functions /\
     dead_wf D /\ o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-    src_inv_of o2_ptr_ok D C vs /\
-    fixed_region_reserved lo C /\ ptr_discipline_of o2_ptr_ok lo C vs
+    src_inv_of F o2_ptr_ok D C vs /\
+    fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs
 End
 
 Definition ae_keep2_pair_def:
@@ -46,7 +46,7 @@ End
 Definition pullback_mem_pair_def:
   pullback_mem_pair vs C B fn i s fn' j t <=>
     (?stk PG G tn stk' PG' G' tn'.
-       frame_reachable vs C stk PG G tn fn i s /\
+       frame_reachable F vs C stk PG G tn fn i s /\
        B stk PG G tn fn i s stk' PG' G' tn' fn' j t) \/
     (active_inst fn' j t /\ in_decode_abort_prefix fn' t /\
      (!b. MEM b fn'.fn_blocks /\ b.bb_label = t.vs_current_bb ==>
@@ -55,9 +55,9 @@ Definition pullback_mem_pair_def:
 End
 
 Theorem pulls_back_from_cases:
-  pullback_cases (\G tn fn i s. ~decode_stop G tn fn s) vs' C'
-    (pullback_or_stopped (\G tn fn i s. ~decode_stop G tn fn s) vs C B) ==>
-  pulls_back vs vs' C C' B
+  pullback_cases F (\G tn fn i s. ~decode_stop G tn fn s) vs' C'
+    (pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C B) ==>
+  pulls_back F vs vs' C C' B
 Proof
   simp[pulls_back_def] >> metis_tac[frame_pullback_rel]
 QED
@@ -79,7 +79,7 @@ QED
 Theorem ae_copy_agree:
   ctx_pass_stage rpolicy (CFP_Simple VP_AssignElimination) view C C' /\
   o2_src_pre D lo C vs /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   inst.inst_opcode <> PHI /\ MEM op inst.inst_operands ==>
   eval_operand (subst_op_map (assign_elim_copies fn) op) s = eval_operand op s /\
   op_prov G (subst_op_map (assign_elim_copies fn) op) = op_prov G op /\
@@ -113,7 +113,7 @@ QED
 Theorem ae_copy_agree_later:
   ctx_pass_stage rpolicy (CFP_Simple VP_AssignElimination) view C C' /\
   o2_src_pre D lo C vs /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   FLOOKUP (assign_elim_copies fn) x = SOME r ==>
   (!k n. s.vs_inst_idx <= k /\ k < n /\ n < LENGTH bb.bb_instructions /\
@@ -208,7 +208,7 @@ Theorem ae_stop_transfer:
 Proof
   strip_tac >> simp[stop_transfer_prefix_def] >>
   rpt gen_tac >> disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
-  `frame_reachable vs C stk PG G tn fn i s` by
+  `frame_reachable F vs C stk PG G tn fn i s` by
     metis_tac[frame_reachable_while_unrestricted] >>
   `EVERY (\fn. wf_function fn /\ ssa_form fn /\ fn_defs_reach_uses fn) C.ctx_functions /\
    EVERY wf_function C.ctx_functions /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\ ctx_wf C` by

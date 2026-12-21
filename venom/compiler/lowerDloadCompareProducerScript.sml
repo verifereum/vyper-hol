@@ -38,9 +38,9 @@ QED
 
 Theorem ld_annotated_compare_cases:
   (!f. MEM f ctx.ctx_functions ==> fn_ptr_ok P f) /\
-  ptr_discipline lo ctx vs0 /\
+  ptr_discipline F lo ctx vs0 /\
   ld_annotated_reachable vs0 ctx astk k L AP AG tn fn i s /\
-  (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  (?stk PG G. frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 ctx stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
     (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
     (!v. FLOOKUP (ld_erase AG) v = NONE ==>
@@ -150,10 +150,10 @@ Finalise ld_annotated_compare_cases
 
 Theorem ld_annotated_compare_backward:
   (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\
-  ptr_discipline lo CS vs0 /\ o1_ctx_shape CS /\
+  ptr_discipline F lo CS vs0 /\ o1_ctx_shape CS /\
   mem_inv dload_headroom_ok CS vs0 /\
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  (?stk PG G. frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 CS stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
     (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
     (!v. FLOOKUP (ld_erase AG) v = NONE ==>

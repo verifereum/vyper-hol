@@ -140,11 +140,11 @@ Theorem extend_execute_slots_tail:
       (MEM func ctx.ctx_functions ==>
         static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")) : unit + exception)
           (Abort ExHalt_abort bad)) /\
-      !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (Abort ExHalt_abort bad,Gb,tb)
   else
     ?t Gf tf ks.
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf)) /\
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf)) /\
       ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
       t.vs_fmp = old /\ allocas_below_fmp t /\
       store_copy_normalize s (t with vs_fmp := s.vs_fmp) =
@@ -291,7 +291,7 @@ Resume extend_execute_slots_tail[static]:
   `dynamic with vs_call_ctx := (dynamic.vs_call_ctx with cc_static := T) = u` by
     simp[Abbr `dynamic`,venom_state_component_equality,call_context_component_equality] >>
   qpat_assum `dynamic with vs_call_ctx := _ = u` (fn eq =>
-    qpat_x_assum `(!D'. gas_origin_ptr_path _ (dynamic with vs_call_ctx := _,_,_) [] _) \/ _`
+    qpat_x_assum `(!D'. gas_origin_ptr_path F _ (dynamic with vs_call_ctx := _,_,_) [] _) \/ _`
       (strip_assume_tac o PURE_REWRITE_RULE [eq]))
   >- suspend "static_header" >>
   qexistsl_tac [`bad`,`Gb`,`tb`] >>
@@ -317,7 +317,7 @@ Resume extend_execute_slots_tail[static_header]:
     by
     (`lookup_var sum_len ee = lookup_var sum_len e` by simp[NoAsms,Abbr `ee`,lookup_var_def] >>
      simp[Abbr `ee`,extend_slots_static_operand]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (ee,Ge,te) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (ee,Ge,te) []
       (Abort ExHalt_abort (halt_state (set_returndata [] ee)),Ge,te)` by
     (qx_gen_tac `D` >>
      MATCH_MP_TAC (Q.INST [`s` |-> `ee`, `G` |-> `Ge`, `tn` |-> `te`,
@@ -362,14 +362,14 @@ Resume extend_execute_slots_tail[finish]:
 QED
 
 Resume extend_execute_slots_tail[assemble]:
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Ge,tf)` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Ge,tf)` by
     (qx_gen_tac `D` >> irule gas_origin_ptr_path_trans >> qexistsl [`Gu`,`u`,`tu`] >>
-     conj_tac >- (qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (OK u,Gu,tu)`
+     conj_tac >- (qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] (OK u,Gu,tu)`
        (qspec_then `D` ACCEPT_TAC)) >>
      irule gas_origin_ptr_path_trans >> qexistsl [`Ge`,`e`,`te`] >>
-     conj_tac >- (qpat_assum `!D. gas_origin_ptr_path _ (u,Gu,tu) [] (OK e,Ge,te)`
+     conj_tac >- (qpat_assum `!D. gas_origin_ptr_path F _ (u,Gu,tu) [] (OK e,Ge,te)`
        (qspec_then `D` ACCEPT_TAC)) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (e,Ge,te) [] (OK t,Ge,tf)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (e,Ge,te) [] (OK t,Ge,tf)`
        (qspec_then `D` ACCEPT_TAC)) >>
   `!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
     FLOOKUP Ge x = FLOOKUP G x /\ op_taint tf (Var x) = op_taint tn (Var x)` by
@@ -383,7 +383,7 @@ Resume extend_execute_slots_tail[assemble]:
     key_update (FOLDL (\X j. key_update X (dw+n2w (off+j))
       (mem_word_taint tn.t_mem (w2n old+32+32*j)))
       (if tr then tn.t_trans else tn.t_stor) ks) dw {}` by
-    (Cases_on `tr` >> simp[] >> irule ld_key_update_mono >> simp[] >>
+    (Cases_on `tr` >> simp[] >> irule ptrDisciplineTaintPropsTheory.key_update_mono >> simp[] >>
      qpat_x_assum `(if _ then te.t_trans else te.t_stor) SUBSET _` mp_tac >>
      asm_simp_tac bool_ss [GSYM WORD_ADD_ASSOC,word_add_n2w] >> simp[]) >>
   `decode_value (if tr then contract_transient t else contract_storage t)

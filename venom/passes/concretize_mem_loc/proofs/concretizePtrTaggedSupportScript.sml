@@ -20,7 +20,7 @@ QED
 
 Theorem ptr_source_tagged_var_support:
   ptr_source_ownership vs0 C h a tokens registry births PT TG saved /\
-  ptr_discipline lo C vs0 /\
+  ptr_discipline F lo C vs0 /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions /\
   FLOOKUP TG v = SOME tag ==>
@@ -39,7 +39,7 @@ QED
 
 Theorem ptr_source_tagged_param_support:
   ptr_source_ownership vs0 C h a tokens registry births PT TG saved /\
-  ptr_discipline lo C vs0 /\
+  ptr_discipline F lo C vs0 /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions /\
   k < LENGTH PT /\ EL k PT = SOME tag ==>

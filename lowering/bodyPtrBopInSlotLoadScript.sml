@@ -12,7 +12,7 @@ Theorem membership_positioned_slot_load_path:
   eval_operand arr_op s = SOME w /\ op_taint tn arr_op = {} /\
   key_taint (if tr then tn.t_trans else tn.t_stor) w = {} ==>
   ?G'.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G'
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G'
       (tn with t_var := tn.t_var |+ (out,{}))
       (OK (update_var out (if tr then tload w s else sload w s) s
         with vs_inst_idx := SUC s.vs_inst_idx)) /\
@@ -29,7 +29,7 @@ Proof
   `~is_terminator (mk_inst id (if tr then TLOAD else SLOAD) [arr_op] [out]).inst_opcode /\
    (mk_inst id (if tr then TLOAD else SLOAD) [arr_op] [out]).inst_opcode <> INVOKE` by
     (Cases_on `tr` >> simp[mk_inst_def, is_terminator_def]) >>
-  drule_all straight_line_ptr_edge >>
+  drule_all (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) >>
   disch_then (qspec_then `PG` mp_tac) >> strip_tac >>
   `step_taint (mk_inst id (if tr then TLOAD else SLOAD) [arr_op] [out]) s
      (update_var out (if tr then tload w s else sload w s) s) tn =
@@ -81,7 +81,7 @@ Theorem membership_positioned_slot_load_framed_path:
   membership_loop_registers sa i r G tn s /\
   out = "%" ++ toString (sa.cs_next_var+k) /\ 1 < k ==>
   ?G' tn' t.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     membership_loop_frame sa G0 tn0 s0 G' tn' t /\
     membership_loop_registers sa i r G' tn' t /\
     t = (update_var out (if tr then tload w s else sload w s) s
@@ -151,7 +151,7 @@ Theorem membership_slot_load_path:
   lookup_var src s = SOME w /\ op_taint tn (Var src) = {} /\
   key_taint (if tr then tn.t_trans else tn.t_stor) w = {} ==>
   ?G' tn' t.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     membership_loop_frame sa G0 tn0 s0 G' tn' t /\
     membership_loop_registers sa i r G' tn' t /\
     t = (update_var dst (if tr then tload w s else sload w s) s
@@ -251,7 +251,7 @@ Theorem membership_slot_array_element_prefix:
   delta = (if 0 < prefix then 1 else 0) /\
   dst = "%" ++ toString (sa.cs_next_var+5+delta) ==>
   ?G' tn' t.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     membership_loop_frame sa G0 tn0 s0 G' tn' t /\
     membership_loop_registers sa i r G' tn' t /\
     t.vs_current_bb = s.vs_current_bb /\ t.vs_inst_idx = 3+delta /\
@@ -286,7 +286,7 @@ Proof
   qmatch_asmsub_abbrev_tac `membership_loop_frame sa G0 tn0 s0 G2 tn2 t` >>
   qexistsl_tac [`G2`, `tn2`, `t`] >>
   simp[Abbr `t`, update_var_def, lookup_var_def, FLOOKUP_UPDATE] >>
-  qpat_x_assum `gas_path_ptr _ _ _ _ _ G tn s _ G1 tn1 _`
+  qpat_x_assum `gas_path_ptr F _ _ _ _ _ G tn s _ G1 tn1 _`
     (mp_then Any mp_tac gas_path_ptr_then) >>
   disch_then drule >> simp[update_var_def]
 QED

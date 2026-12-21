@@ -76,7 +76,7 @@ Theorem append_storage_address_binop_uniform:
   s.vs_inst_idx = LENGTH a.cs_current_insts ==>
   ?out t Gf tf.
     op = Var out /\ not_fresh_at b out /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     eval_operand op t = SOME w /\ op_taint tf op = {} /\
     ((opc = MUL \/ op_prov G left = NONE /\ op_prov G right = NONE) ==>
@@ -91,11 +91,11 @@ Theorem append_storage_address_binop_uniform:
       FLOOKUP Gf p = FLOOKUP G p /\ op_taint tf (Var p) = op_taint tn (Var p))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all typed_copy_origin_ptr_binop_path >>
+  drule_all (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_binop_path) >>
   disch_then (qspecl_then [`0`,`0`,`explicit`,`PG`,`G`,`ARB`] strip_assume_tac) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK t,G',tn')` by
-    (gen_tac >> drule_all typed_copy_origin_ptr_binop_path >>
+    (gen_tac >> drule_all (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_binop_path) >>
      disch_then (qspecl_then [`0`,`0`,`explicit`,`PG`,`G`,`D`] strip_assume_tac) >>
      gvs[]) >>
   `!p. not_fresh_at a p ==> p <> out` by
@@ -140,7 +140,7 @@ Theorem append_storage_aggregate_address_ready:
     op_taint tf addr = {} /\
     (op_prov G bop = NONE /\ op_prov G lop = NONE ==> op_prov Gf addr = NONE) /\
     w2n (slot+n2w (overhead+len*stride)) + stride <= dimword (:256) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     typed_copy_state_frame a 0 0 s t /\ t.vs_memory = s.vs_memory /\
     allocas_from lo t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
@@ -171,7 +171,7 @@ Proof
     append_storage_address_binop_uniform)) >>
   disch_then (qspecl_then [`explicit`,`PG`,`G`] strip_assume_tac) >>
   rename1 `dop = Var vdata` >>
-  rename1 `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK q1,G1,tn1)` >>
+  rename1 `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK q1,G1,tn1)` >>
   `op_prov G lop = NONE ==> op_prov G1 lop = NONE` by
     (Cases_on `lop` >> fs[ptrDisciplineTheory.op_prov_def] >> metis_tac[]) >>
   `op_prov G bop = NONE ==> op_prov G1 dop = NONE` by metis_tac[] >>
@@ -184,7 +184,7 @@ Proof
     append_storage_address_binop_uniform)) >>
   disch_then (qspecl_then [`explicit`,`PG`,`G1`] strip_assume_tac) >>
   rename1 `off = Var vscale` >>
-  rename1 `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (q1,G1,tn1) [] (OK q2,G2,tn2)` >>
+  rename1 `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (q1,G1,tn1) [] (OK q2,G2,tn2)` >>
   `op_prov G2 off = NONE` by metis_tac[] >>
   `op_prov G bop = NONE ==> op_prov G2 dop = NONE` by
     (gvs[ptrDisciplineTheory.op_prov_def] >> metis_tac[]) >>
@@ -193,8 +193,8 @@ Proof
   drule_all (SRULE [] (Q.INST [`opc` |-> `ADD`, `w` |-> `x+y`]
     append_storage_address_binop_uniform)) >>
   disch_then (qspecl_then [`explicit`,`PG`,`G2`] strip_assume_tac) >>
-  rename1 `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (q2,G2,tn2) [] (OK t,Gf,tf)` >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  rename1 `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (q2,G2,tn2) [] (OK t,Gf,tf)` >>
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK t,Gf,tf)` by suspend "paths" >>
   `typed_copy_state_frame a 0 0 s t` by suspend "frame" >>
   `w2n (slot+n2w (overhead+len*stride)) + stride <= dimword (:256)`
@@ -373,7 +373,7 @@ Theorem append_storage_aggregate_endpoint_post[local]:
       (FOLDL (\X j. key_update X (k+n2w j)
         (mem_word_taint tn.t_mem (w2n b+32*j)))
         (if tr then tn.t_trans else tn.t_stor) ks) slot {} /\
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gf,tf) /\
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gf,tf) /\
   fn_inst_ids_distinct func /\ alloca_history func s /\
   append_place cx (StoragePlace tr slot (ArrayTV tv (Dynamic cap))) v es = (res,ee) /\
   ee = set_storage cx es tr
@@ -586,7 +586,7 @@ Theorem append_storage_aggregate_cont_with_mem_frame:
   (!label. bop <> Label label) /\ (!x. bop = Var x ==> not_fresh_at sa x) /\
   ci_mono sa sd /\ EVERY (\i. i.inst_opcode <> PARAM) (added_insts sa sd) /\
   (!H. valid_horizon cx st0 H mid.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (s,G,tn) [] (OK staged,Gs,ts)) /\
   (!H. valid_horizon cx st0 H mid.storage_trace ==>
     stmt_state_rel H ctx func cenv cx mid staged /\
@@ -623,7 +623,7 @@ Theorem append_storage_aggregate_cont_with_mem_frame:
   return_buf_frame d cenv sa s /\ alloca_history func s /\
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     (cx_tops cx) cx st0
     (append_place cx (StoragePlace tr slot (ArrayTV tv (Dynamic cap))) v) (mid,s,G,tn)
     (\H res ee Gf tf u. ?cenv''.
@@ -665,7 +665,7 @@ Proof
     (`alloca_inv s` by
        (qpat_assum `stmt_state_rel H0 ctx func cenv cx mid s`
           (ACCEPT_TAC o cj 2 o MATCH_MP stmt_state_rel_local_ptrs_alloca)) >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (s,G,tn) [] _`
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ (s,G,tn) [] _`
        (qspec_then `H0` (drule_then (append_compiled_placement `sa` `sd`)))) >>
   qpat_assum `compile_dynarray_append _ _ _ _ _ _ _ _ _ _ _ = _`
     (strip_assume_tac o REWRITE_RULE [stmtSimAppendStorageComposeTheory.append_storage_copy_suffix_parts]) >>
@@ -854,7 +854,7 @@ Resume append_storage_aggregate_cont_with_mem_frame[slots_inputs]:
    (!x. vop = Var x \/ pop = Var x ==> not_fresh_at s6 x)` by
     suspend "placed_operand" >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (s,G,tn) [] (OK placed,Gp,tp)` by suspend "placed_path" >>
   `placed.vs_call_ctx.cc_static = cx.txn.is_static` by
     (qpat_assum `stmt_state_rel H0 ctx func cenv cx mid staged`
@@ -925,7 +925,7 @@ Resume append_storage_aggregate_cont_with_mem_frame[slots_static]:
   disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`PG`]
     (qx_choose_then `blocked` (qx_choose_then `Gb` (qx_choose_then `tb` strip_assume_tac)))) >>
   `type_slot_size tv <> 0` by decide_tac >>
-  qpat_x_assum `!D. gas_origin_ptr_path _ (placed,Gp,tp) [] ((if _ then _ else _),Gb,tb)`
+  qpat_x_assum `!D. gas_origin_ptr_path F _ (placed,Gp,tp) [] ((if _ then _ else _),Gb,tb)`
     (mp_tac) >>
   simp[] >> disch_tac >>
   `!tail. append_place cx (StoragePlace tr slot (ArrayTV tv (Dynamic cap))) v
@@ -1071,11 +1071,11 @@ Resume append_storage_aggregate_cont_with_mem_frame[header_path]:
     with vs_inst_idx := LENGTH sf.cs_current_insts` >>
   qabbrev_tac `tf = if tr then tc with t_trans := key_update tc.t_trans slot {}
     else tc with t_stor := key_update tc.t_stor slot {}` >>
-  `!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     (counted,Gc,tc) [] (OK u,Gc,tf)` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (counted,Gc,tc) [] _` mp_tac >>
+    (qpat_assum `!D. gas_origin_ptr_path F _ (counted,Gc,tc) [] _` mp_tac >>
      simp[Abbr `u`,Abbr `tf`] >> metis_tac[]) >>
-  `!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     (staged,Gs,ts) [] (OK u,Gc,tf)` by suspend "store_paths" >>
   suspend "store_normalize"
 QED
@@ -1175,7 +1175,7 @@ Resume append_storage_aggregate_cont_with_mem_frame[endpoint_fields]:
        (mem_word_taint ts.t_mem (w2n (n2w baseN : bytes32)+32*j)))
        (if tr then ts.t_trans else ts.t_stor) ks) slot {}` by
     (Cases_on `tr` >> simp[Abbr `tf`] >>
-     irule lowerDloadMaskedStorageTheory.ld_key_update_mono >> simp[] >>
+     irule ptrDisciplineTaintPropsTheory.key_update_mono >> simp[] >>
      qpat_x_assum `(if _ then tk.t_trans else tk.t_stor) SUBSET _` mp_tac >>
      qpat_assum `w2n (n2w baseN : bytes32) = baseN` mp_tac >>
      qpat_assum `tp.t_mem = tg.t_mem` mp_tac >>
@@ -1304,7 +1304,7 @@ Resume append_storage_aggregate_cont_with_mem_frame[outcome_endpoint]:
   `ee = set_storage cx mid tr (update_storage slot (n2w (len+1))
      (apply_writes (slot+n2w (1+len*type_slot_size tv)) writes (get_storage cx mid tr)))` by
     simp[Abbr `ee`] >>
-  `gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     (staged,Gs,ts) [] (OK u,Gc,tf)` by simp[] >>
   qpat_assum `Abbrev (payload = _)` (fn ab =>
     qpat_assum `store_copy_normalize staged u = _`
@@ -1318,9 +1318,9 @@ Resume append_storage_aggregate_cont_with_mem_frame[outcome_endpoint]:
     (qpat_assum `if tr then contract_storage u = _ else contract_transient u = _` mp_tac >>
      qpat_assum `if tr then tf.t_stor = _ else tf.t_trans = _` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> Cases_on `tr` >> simp[]) >>
-  qpat_assum `gas_origin_ptr_path (DF H,lo,_,ctx,func,PG)
+  qpat_assum `gas_origin_ptr_path F (DF H,lo,_,ctx,func,PG)
                       (staged,Gs,ts) [] (OK u,Gc,tf)`
-    (mp_then (Pat `gas_origin_ptr_path _ _ _ _`) (fn path_th =>
+    (mp_then (Pat `gas_origin_ptr_path F _ _ _ _`) (fn path_th =>
       qpat_assum `stmt_state_rel H ctx func cenv cx mid staged`
         (mp_then (Pat `stmt_state_rel _ _ _ _ _ _ _`) (fn rel_th =>
           qpat_assum `return_buf_frame d cenv sd staged`
@@ -1356,7 +1356,7 @@ Resume append_storage_aggregate_cont_with_mem_frame[outcome_post]:
     (`alloca_inv staged` by
        (qpat_assum `stmt_state_rel H ctx func cenv cx mid staged`
           (ACCEPT_TAC o cj 2 o MATCH_MP stmt_state_rel_local_ptrs_alloca)) >>
-     qpat_assum `gas_origin_ptr_path _ (staged,Gs,ts) [] (OK u,Gc,tf)`
+     qpat_assum `gas_origin_ptr_path F _ (staged,Gs,ts) [] (OK u,Gc,tf)`
        (append_compiled_placement `sd` `sf`)) >>
   BETA_TAC >> qexists_tac `cenv` >>
   conj_tac >- first_assum ACCEPT_TAC >>

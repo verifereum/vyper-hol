@@ -191,7 +191,7 @@ QED
 
 Theorem ptr_frame_alloc_geometry_invariant[local]:
   !vs0 ctx stk PG G tn fn inst s.
-  frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+  frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
   vs0.vs_allocas = FEMPTY ==>
   MEM fn ctx.ctx_functions /\ EVERY (\f. MEM f.cf_fn ctx.ctx_functions) stk /\
   ptr_active_alloc_geometry (s :: MAP (\f. f.cf_state) stk)
@@ -232,7 +232,7 @@ Proof
 QED
 
 Theorem ptr_frame_alloc_geometry:
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\ vs0.vs_allocas = FEMPTY ==>
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\ vs0.vs_allocas = FEMPTY ==>
   ptr_active_alloc_geometry (s :: MAP (\f. f.cf_state) stk)
 Proof
   metis_tac[ptr_frame_alloc_geometry_invariant]

@@ -94,7 +94,7 @@ Theorem scalar_builtin_counted_edge:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id opc ops [out]) /\
   step_inst_base (mk_inst id opc ops [out]) s = OK u ==>
-  gas_path_ptr_edge D 0 ctx fn PG G tn s
+  gas_path_ptr_edge F D 0 ctx fn PG G tn s
     (if opc = GAS then 1 else 0)
     (step_prov PG G (mk_inst id opc ops [out]) u)
     (step_taint (mk_inst id opc ops [out]) s u tn)
@@ -105,7 +105,8 @@ Proof
     (irule ptr_inst_ok_scalar_builtin >> simp[]) >>
   `opc <> INVOKE /\ ~is_terminator opc` by
     (gvs[MEM] >> simp[is_terminator_def]) >>
-  drule_at (Pat `step_inst_base _ _ = _`) straight_line_ptr_edge >>
+  drule_at (Pat `step_inst_base _ _ = _`)
+    (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) >>
   simp[mk_inst_def] >> disch_then irule >> gvs[mk_inst_def]
 QED
 
@@ -265,7 +266,7 @@ Theorem scalar_builtin_counted_suffix:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id opc ops [out]) /\
   step_inst_base (mk_inst id opc ops [out]) s = OK u ==>
-  gas_path_ptr D 0 ctx fn PG G tn s
+  gas_path_ptr F D 0 ctx fn PG G tn s
     (if opc = GAS then 1 else 0)
     (step_prov PG G (mk_inst id opc ops [out]) u)
     (step_taint (mk_inst id opc ops [out]) s u tn)
@@ -320,7 +321,7 @@ Theorem emit_scalar_builtin_counted_suffix:
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   step_inst_base (mk_inst sa.cs_next_id opc args
     [STRING #"%" (toString sa.cs_next_var)]) s = OK u ==>
-  gas_path_ptr D 0 ctx fn PG G tn s (if opc = GAS then 1 else 0)
+  gas_path_ptr F D 0 ctx fn PG G tn s (if opc = GAS then 1 else 0)
     (step_prov PG G (mk_inst sa.cs_next_id opc args
       [STRING #"%" (toString sa.cs_next_var)]) u)
     (step_taint (mk_inst sa.cs_next_id opc args

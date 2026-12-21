@@ -10,7 +10,7 @@ Theorem toplevel_name_vv_full:
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
     expr_body_pre_mods mods cenv cx env (TopLevelName ann nsid) es ==>
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (TopLevelName ann nsid) es
 Proof
   rpt gen_tac >> PairCases_on `nsid` >> strip_tac >>

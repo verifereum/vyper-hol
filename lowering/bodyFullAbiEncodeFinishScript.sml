@@ -17,7 +17,7 @@ Theorem abi_encode_finish_add_origin[local]:
   eval_operand left s = SOME w /\ op_taint tn left = {} ==>
   ?q t G' tn'. dst = Var q /\
     t = (update_var q (w+off) s with vs_inst_idx := SUC s.vs_inst_idx) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK t,G',tn')) /\
     eval_operand dst t = SOME (w+off) /\ op_taint tn' dst = {} /\
     ~t.vs_halted /\ t.vs_current_bb = b.cs_current_bb /\
@@ -36,7 +36,7 @@ Proof
   qabbrev_tac `G' = step_prov PG G i u` >>
   qabbrev_tac `tn' = step_taint i s u tn` >>
   `(!D lo explicit. allocas_from lo s ==>
-      gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
         (OK (u with vs_inst_idx := SUC s.vs_inst_idx),G',tn')) /\
     op_taint tn' (Var q) = {} /\ tn'.t_mem = tn.t_mem /\
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
@@ -62,7 +62,7 @@ Theorem abi_encode_finish_store_origin[local]:
     t = (mstore p w s with vs_inst_idx := SUC s.vs_inst_idx) /\
     tn' = step_taint (mk_inst a.cs_next_id MSTORE [Var root;value] []) s
        (mstore p w s) tn /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK t,G,tn')) /\
     ~t.vs_halted /\ t.vs_current_bb = b.cs_current_bb /\
     t.vs_inst_idx = LENGTH b.cs_current_insts /\
@@ -137,7 +137,7 @@ Theorem abi_encode_finish_origin:
   not_fresh_at a root /\ (!x. lenop = Var x ==> not_fresh_at a x) /\
   len+k < dimword(:256) ==>
   ?t G' tn'.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK t,G',tn')) /\
     ~t.vs_halted /\ t.vs_current_bb = b.cs_current_bb /\
     t.vs_inst_idx = LENGTH b.cs_current_insts /\
@@ -226,7 +226,7 @@ Resume abi_encode_finish_origin[positive_after_add]:
   disch_then (qspecl_then [`explicit`,`PG`]
     (qx_choose_then `t` (qx_choose_then `tn2` strip_assume_tac))) >>
   qexistsl_tac [`t`,`G1`,`tn2`] >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
      (s,G,tn) [] (OK t,G1,tn2)` by
     (gen_tac >> irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
      qexistsl_tac [`G1`,`u`,`tn1`] >> simp[]) >>

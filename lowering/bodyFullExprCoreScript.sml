@@ -106,7 +106,7 @@ QED
    side is exprSimProps' eval_expr_flag_member_gas. *)
 Theorem flag_member_value_full[local]:
   expr_body_pre_mods mods cenv cx env (FlagMember ann nsid mid) es ==>
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (FlagMember ann nsid mid) es
 Proof
   rw[expr_sim_full_def] >> PairCases_on `nsid` >>
@@ -146,7 +146,7 @@ QED
 
 Theorem flag_member_vv_full[local]:
   expr_body_pre_mods mods cenv cx env (FlagMember ann nsid mid) es ==>
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (FlagMember ann nsid mid) es
 Proof
   rw[expr_vv_sim_full_def] >> PairCases_on `nsid` >>
@@ -258,7 +258,7 @@ Theorem bop_in_literal_word_sim_full:
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env
       (Builtin ann (Bop bop) [e1; Builtin a (MakeArray t n) elems]) es ==>
-    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin ann (Bop bop) [e1; Builtin a (MakeArray t n) elems])
       es
 Proof
@@ -343,7 +343,7 @@ Proof
   `!e. MEM e (e1::elems) ==> MEM e (e1::elems)` by simp[] >>
   drule_all (Q.SPEC `e1::elems` bop_in_literal_operands_clean_full_halt) >>
   disch_then (qspec_then `PG` (assume_tac o MATCH_MP gas_outcome_full_mods_halt_room)) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ PrefixPost _` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ PrefixPost _` >>
   qpat_x_assum `ann = _` SUBST_ALL_TAC >>
   qpat_x_assum `a = _` SUBST_ALL_TAC >>
   qpat_x_assum `t = _` SUBST_ALL_TAC >>
@@ -476,7 +476,7 @@ Theorem bop_bytestring_eqne_sim_full:
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Builtin ann (Bop bop) [e1; e2]) es ==>
-    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin ann (Bop bop) [e1; e2]) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -488,13 +488,13 @@ Proof
   `is_bytestring_type (expr_type e2)` by
     metis_tac[arg_type_fits_bytestring_source, valueCopyBytesTheory.arg_type_fits_bytestring_target] >>
   drule_then strip_assume_tac bop_operand_pre_mods >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e1) e1 es` by
     (irule bop_operand_sim_full_mods >>
      qexistsl_tac [`env`,`exps`,`mods`,`cenv.ce_module`,`tops`] >>
      fs[Once body_exprs_full_ok_mods_def]) >>
   simp[expr_sim_full_def] >> rpt gen_tac >> strip_tac >> simp[] >>
-  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ Q R` >>
+  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ Q R` >>
   irule gas_outcome_full_mods_post_mono >>
   qexistsl_tac [`Q`, `\H res ee gt r.
     (expr_exit res r /\ halt_exit H cx ee res r) /\
@@ -527,7 +527,7 @@ Proof
   irule gas_outcome_full_mods_bind_all_path >>
   irule_at (Pos last)
     (gas_outcome_full_mods_post_mono |> Q.INST [`Q'` |-> `Q`] |> SIMP_RULE std_ss []) >>
-  irule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`) bop_bytestring_selected_child_full_halt_kept >>
+  irule_at (Pat `gas_outcome_full_mods F _ _ _ _ _ _ _ _`) bop_bytestring_selected_child_full_halt_kept >>
   simp[] >>
   qexistsl_tac [`expr_type e1`, `tops`, `sh1`, `shadow_func`, `shadow_ctx`, `sa`, `mods`, `h1`, `exps`, `env`, `d`] >>
   simp[] >>
@@ -554,11 +554,11 @@ Proof
        (mp_then Any mp_tac bodyFullIfExpReachTheory.body_inv_no_phi_mods) >>
      disch_then (qspec_then `func` mp_tac) >> simp[]) >>
   `!fn inst u. frag_reachable ctx func t fn inst u ==> dalloca_fmp_headroom inst u` by
-    (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+    (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
        (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
      (impl_tac >- first_assum ACCEPT_TAC) >>
-     disch_then (mp_then (Pat `gas_origin_ptr_path _ _ _ _`) mp_tac
-       bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) >>
+     disch_then (mp_then (Pat `gas_origin_ptr_path F _ _ _ _`) mp_tac
+       (Q.INST [`retaint` |-> `F`] bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom)) >>
      strip_tac >> rpt strip_tac >> first_x_assum irule >>
      conj_tac >- first_assum ACCEPT_TAC >> (metisTools.METIS_TAC [])) >>
   qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> ?v contents. _`
@@ -581,7 +581,7 @@ Proof
      irule bop_second_operand_source_mods >> conj_tac >- first_assum ACCEPT_TAC >>
      qexistsl_tac [`e1`,`es`,`gas_explicit marks s0.vs_gas_readings`,`v1`] >>
      simp[abi_decode_pre_mods_gas_obs]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e1) e2 mid` by
     (irule bop_operand_sim_full_mods >>
      qexistsl_tac [`env`,`exps`,`mods`,`cenv.ce_module`,`tops`] >> simp[]) >>
@@ -607,7 +607,7 @@ Proof
   irule gas_outcome_full_mods_bind_all >>
   irule_at (Pos last)
     (gas_outcome_full_mods_post_mono |> Q.INST [`Q'` |-> `Q`] |> SIMP_RULE std_ss []) >>
-  irule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`) bop_bytestring_selected_child_full_halt_kept >>
+  irule_at (Pat `gas_outcome_full_mods F _ _ _ _ _ _ _ _`) bop_bytestring_selected_child_full_halt_kept >>
   simp[] >>
   qexistsl_tac [`expr_type e1`, `tops`, `sh2`, `shadow_func`, `shadow_ctx`, `sh1`, `mods`, `h2`, `exps`, `env`, `d`] >>
   simp[] >>
@@ -694,7 +694,7 @@ Resume bop_bytestring_eqne_sim_full[digest_suffix]:
     `final`, `tnf`] >>
   simp[NoAsms] >> qx_gen_tac `H` >> disch_tac >>
   conj_tac >-
-    (qpat_assum `!D. gas_origin_ptr_path _ _ [] (OK final,Gf,tnf)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ _ [] (OK final,Gf,tnf)`
       (qspec_then `DF H` ACCEPT_TAC)) >>
   `valid_horizon cx st0 H mid.storage_trace` by
     (qpat_assum `bind (eval_expr cx e2) _ _ = _`
@@ -780,7 +780,7 @@ Theorem bop_word_sim_full:
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Builtin ann (Bop bop) [e1; e2]) es ==>
-    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin ann (Bop bop) [e1; e2]) es
 Proof
   rpt gen_tac >> strip_tac >>
@@ -831,7 +831,7 @@ Theorem bop_bytes_eq_sim_full:
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Builtin ann (Bop bop) [e1; e2]) es ==>
-    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin ann (Bop bop) [e1; e2]) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -1028,7 +1028,7 @@ Theorem bop_bytes_sim_full[local]:
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Builtin ann (Bop bop) [e1; e2]) es ==>
-    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin ann (Bop bop) [e1; e2]) es
 Proof
   rpt gen_tac >> strip_tac >>
@@ -1056,7 +1056,7 @@ Proof
   irule (REWRITE_RULE [GSYM CONJ_ASSOC] (BETA_RULE (Q.INST
     [`R` |-> `\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r`]
     gas_outcome_full_mods_halt_room))) >>
-  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ Q _` >>
+  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ Q _` >>
   mp_tac (BETA_RULE (Q.INST
     [`R` |-> `\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r`]
     bop_operands_full_cps_exit_kept)) >>
@@ -1108,7 +1108,7 @@ Theorem bop_rest_word_sim_full:
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Builtin ann (Bop bop) [e1; e2]) es ==>
-    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin ann (Bop bop) [e1; e2]) es
 Proof
   rpt gen_tac >> strip_tac >>

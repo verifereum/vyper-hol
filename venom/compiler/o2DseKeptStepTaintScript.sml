@@ -1,6 +1,6 @@
 Theory o2DseKeptStepTaint
 Ancestors
-  o2DseStepTaintMono taintAgree contextCodegenRel codegenRel
+  ptrTaintMonotonicity taintAgree contextCodegenRel codegenRel
   extCallOracle ptrDiscipline venomState pred_set finite_map list
 
 Overload taint_below_free =

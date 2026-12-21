@@ -19,18 +19,18 @@ Libs
 
 val extend_cut_outcome_tac =
   qmatch_asmsub_abbrev_tac
-    `gas_outcome_full _ _ _ _ (eval_target_place cx t) _ targetQ targetR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    `gas_outcome_full F _ _ _ _ (eval_target_place cx t) _ targetQ targetR` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     tops cx st0 (eval_target_place cx t) (es,s0,G0,tn0)
     (\H res ee G tn u. targetQ H res ee G tn u /\
       (!fn i z. frag_reachable ctx func u fn i z ==> dalloca_fmp_headroom i z)) targetR` by
     (irule gas_outcome_full_post_path >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ targetQ targetR` (irule_at Any) >>
+     qpat_assum `gas_outcome_full F _ _ _ _ _ _ targetQ targetR` (irule_at Any) >>
      simp[] >> rpt strip_tac >> drule_all_then ACCEPT_TAC gas_origin_ptr_path_dalloca_fmp_headroom);
 
 fun extend_project_outcome_tac shape_tac =
   irule gas_outcome_full_post_source >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ (\H res ee G tn u. _ /\ _) targetR`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ (\H res ee G tn u. _ /\ _) targetR`
     (irule_at Any) >>
   simp[Abbr `cutQ`, Abbr `targetR`, Abbr `targetQ`] >>
   conj_tac
@@ -106,14 +106,14 @@ Proof
     ghost_sites_placed ctx Gm u /\
     return_buf_frame d cenv sp u /\ ~u.vs_halted /\ ee.gas_obs = [] /\
     (!fn i z. frag_reachable ctx func u fn i z ==> dalloca_fmp_headroom i z)` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      tops cx st0 (eval_target_place cx t) (es,s0,G0,tn0) cutQ
      (\H res ee gt r. ISR res) /\
    gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cx st0 (eval_target_place cx t) (es,s0,G0,tn0)` by suspend "target" >>
   rewrite_tac[gas_prefix_full_extend_children] >>
   irule gas_prefix_full_bind >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ cutQ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ cutQ _` (irule_at Any) >>
   BETA_TAC >> simp[evaluate_storage_trace_frame, evaluate_requests_outcomes_frame] >>
   qx_genl_tac [`marks`,`p`,`mid`,`Gm`,`tm`,`u`] >> strip_tac >>
   suspend "rhs"

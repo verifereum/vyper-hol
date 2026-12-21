@@ -25,9 +25,9 @@ Theorem linear_dispatch_fallback_revert_joint:
   ?s G' tn'.
     s.vs_returndata = [] /\
     gas_path_mem ctx fn ss 0 (Abort Revert_abort s) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (ss,G,tn) [] (Abort Revert_abort s,G',tn')) /\
-    (!D fuel. ptr_safe_run D lo fuel ctx fn PG G tn ss)
+    (!D fuel. ptr_safe_run F D lo fuel ctx fn PG G tn ss)
 Proof
   strip_tac >>
   `?bb. lookup_block fallback fn.fn_blocks = SOME bb /\
@@ -49,23 +49,23 @@ Proof
   `allocas_from lo tt /\ (ctx_has_dalloca ctx ==> allocas_below_fmp tt)` by
     (gvs[vars_pc_only_def, venom_state_component_equality, allocas_from_def,
          allocas_below_fmp_def] >> metis_tac[]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
      (tt,G',tn') [] (Abort Revert_abort (revert_state (set_returndata [] tt)),G',tn')` by
     (rpt gen_tac >> irule emit_abort_origin_ptr >> simp[] >>
      qexistsl_tac [`REVERT`, `[Lit 0w; Lit 0w]`, `sa`, `sb`] >>
      simp[mk_inst_def, step_inst_base_opcode_eqs, eval_operand_def]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
      (ss,G,tn) [] (Abort Revert_abort (revert_state (set_returndata [] tt)),G',tn')` by
     (metis_tac[gas_origin_ptr_path_append, APPEND]) >>
   qexistsl_tac [`revert_state (set_returndata [] tt)`, `G'`, `tn'`] >>
   simp[revert_state_def, set_returndata_def] >> conj_tac
-  >- (qpat_assum `!D explicit. gas_origin_ptr_path _ (ss,G,tn) [] (Abort _ _,_,_)`
+  >- (qpat_assum `!D explicit. gas_origin_ptr_path F _ (ss,G,tn) [] (Abort _ _,_,_)`
         (qspecl_then [`ARB`, `ARB`] mp_tac) >>
       disch_then (mp_tac o MATCH_MP gas_origin_ptr_path_projections) >> strip_tac >>
       drule gas_origin_path_erase >>
       simp[gas_marked_path_def, revert_state_def, set_returndata_def]) >>
   rpt gen_tac >>
-  qpat_x_assum `!D. _ ==> !fuel. ptr_safe_run _ _ _ _ _ _ _ _ ss`
+  qpat_x_assum `!D. _ ==> !fuel. ptr_safe_run F _ _ _ _ _ _ _ _ ss`
     (qspec_then `D` irule) >>
   irule ptr_safe_blocks_from_phi_free_run >> simp[] >>
   gen_tac >> simp[ptr_safe_run_def, Once ptr_safe_block_def] >>
@@ -131,9 +131,9 @@ Theorem installed_empty_revert_entry:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s /\ s.vs_alloca_next <= w2n s.vs_initial_fmp) ==>
   ?t G' tn'.
     t.vs_returndata = [] /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (Abort Revert_abort t,G',tn')) /\
-    !D fuel. ptr_safe_blocks D lo fuel ctx fn PG G tn s
+    !D fuel. ptr_safe_blocks F D lo fuel ctx fn PG G tn s
 Proof
   strip_tac >> drule_all installed_empty_revert_code >> strip_tac >>
   qabbrev_tac `alloc = mk_inst sa.cs_next_id ALLOCA [Lit 0w] [p]` >>
@@ -164,7 +164,7 @@ Proof
     (rpt gen_tac >> irule ptr_inst_ok_lower_bound_transport >> simp[] >>
      qexists_tac `0` >> simp[Abbr `alloc`, ptr_inst_ok_alloca] >> metis_tac[]) >>
   `alloc.inst_opcode = ALLOCA` by simp[Abbr `alloc`, mk_inst_def] >>
-  `!D explicit. gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `!D explicit. gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK u,G1,tn1)` by
     (rpt gen_tac >>
      mp_tac (Q.INST [`i` |-> `alloc`, `u` |-> `raw`, `func` |-> `fn`]
@@ -182,7 +182,7 @@ Proof
      simp[Abbr `abort`, mk_inst_def, source_memory_read_ranges_def,
        source_memory_write_ranges_def, memory_range_of_operands_def, eval_operand_def] >>
      rpt strip_tac >> Cases_on `op = Var p` >> Cases_on `op = Lit 0w` >> gvs[op_taint_def]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (u,G1,tn1) []
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (u,G1,tn1) []
       (Abort Revert_abort t,G1,tn1)` by
     (rpt gen_tac >> irule exit_inst_origin_ptr >> simp[exit_result_def] >>
      simp[Abbr `abort`, mk_inst_def, gas_events_step_def, gas_count_step_def,
@@ -193,7 +193,7 @@ Proof
   conj_tac >- simp[Abbr `t`, revert_state_def, set_returndata_def] >>
   conj_tac
   >- (rpt gen_tac >>
-      qpat_assum `!D explicit. gas_origin_ptr_edge _ _ _ _`
+      qpat_assum `!D explicit. gas_origin_ptr_edge F _ _ _ _`
         (qspecl_then [`D`, `explicit`] assume_tac) >>
       drule (cj 2 gas_origin_ptr_path_rules) >> simp[] >>
       disch_then irule >> simp[]) >>
@@ -202,7 +202,7 @@ Proof
   gen_tac >> simp[ptr_safe_run_def] >>
   `!fuel. step_inst fuel ctx alloc s = OK raw` by
     simp[Abbr `alloc`, step_inst_non_invoke, mk_inst_def] >>
-  `ghost_step fuel ctx PG G tn alloc s = (G1,tn1)` by
+  `ghost_step F fuel ctx PG G tn alloc s = (G1,tn1)` by
     simp[Once ghost_step_def, Abbr `G1`, Abbr `tn1`] >>
   `abort.inst_opcode = REVERT` by simp[Abbr `abort`, mk_inst_def] >>
   simp[Once ptr_safe_block_def, ptr_safe_step_def, is_terminator_def, allocas_from_def] >>
@@ -229,9 +229,9 @@ Theorem linear_runtime_fallback_revert_joint:
   ?s G' tn'.
     s.vs_returndata = [] /\
     gas_path_mem ctx fn ss 0 (Abort Revert_abort s) /\
-    (!D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,fn,PG)
       (ss,G,tn) [] (Abort Revert_abort s,G',tn')) /\
-    !D fuel. ptr_safe_run D 0 fuel ctx fn PG G tn ss
+    !D fuel. ptr_safe_run F D 0 fuel ctx fn PG G tn ss
 Proof
   strip_tac >>
   `allocas_from 0 ss` by simp[allocas_from_def] >>
@@ -251,13 +251,13 @@ Proof
     installed_empty_revert_entry) >>
   simp[allocas_from_def] >>
   disch_then (qx_choosel_then [`s`, `G''`, `tn''`] strip_assume_tac) >>
-  `!D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,fn,PG)
       (ss,G,tn) [] (Abort Revert_abort s,G'',tn'')` by
     (rpt gen_tac >>
      irule gas_origin_ptr_path_trans >>
      qexistsl_tac [`G'`, `tt`, `tn'`] >> simp[]) >>
   qexistsl_tac [`s`, `G''`, `tn''`] >> simp[] >>
-  qpat_assum `!D explicit. gas_origin_ptr_path _ (ss,G,tn) [] (Abort _ _,_,_)`
+  qpat_assum `!D explicit. gas_origin_ptr_path F _ (ss,G,tn) [] (Abort _ _,_,_)`
     (qspecl_then [`ARB`, `ARB`] mp_tac) >>
   disch_then (mp_tac o MATCH_MP gas_origin_ptr_path_projections) >> strip_tac >>
   drule gas_origin_path_erase >> simp[gas_marked_path_def]

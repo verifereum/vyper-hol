@@ -106,7 +106,7 @@ Theorem emit_alloca_zero_path_ptr:
   n < dimword(:256) /\
   step_inst_base (mk_inst sa.cs_next_id ALLOCA [Lit (n2w n)] [out]) s = OK s1 /\
   FLOOKUP s1.vs_allocas sa.cs_next_id = SOME (b,n) ==>
-  gas_path_ptr D 0 ctx func PG G tn s 0
+  gas_path_ptr F D 0 ctx func PG G tn s 0
     (step_prov PG G (mk_inst sa.cs_next_id ALLOCA [Lit (n2w n)] [out]) s1)
     (step_taint (mk_inst sa.cs_next_id ALLOCA [Lit (n2w n)] [out]) s s1 tn)
     (OK (s1 with vs_inst_idx := SUC s.vs_inst_idx)) /\

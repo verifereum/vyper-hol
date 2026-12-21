@@ -43,7 +43,7 @@ Theorem append_staged_store_path[local]:
   fn_has_code sa sb func /\ fn_inst_ids_distinct func /\ ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     val_in_memory dtv v (w2n dw) t.vs_memory /\
     (!mem. mem_agree_outside tf.t_mem t.vs_memory mem ==>
@@ -63,7 +63,7 @@ Proof
   >- suspend "bytestring" >>
   `val_store_size stv v = type_memory_size stv` by
     metis_tac[bodyDeclMemoryCoreTheory.val_store_size_non_bytestring] >>
-  mp_tac (SPEC_ALL bodyFullMemoryStoreTheory.body_full_memory_store_path) >>
+  mp_tac (SPEC_ALL (Q.INST [`retaint` |-> `F`] bodyFullMemoryStoreTheory.body_full_memory_store_path)) >>
   fs[] >> disch_then irule >> first_assum ACCEPT_TAC
 QED
 
@@ -82,7 +82,7 @@ Resume append_staged_store_path[bytestring]:
     metis_tac[reasonCopySourcePtrTheory.ptr_covers_mono] >>
   `w2n dw + type_memory_size stv < dimword (:256) /\
     w2n dw + type_memory_size stv <= s.vs_alloca_next` by decide_tac >>
-  drule_all bodyFullMemorySameTypeStoreTheory.body_full_memory_same_type_store_path >>
+  drule_all (Q.INST [`retaint` |-> `F`] bodyFullMemorySameTypeStoreTheory.body_full_memory_same_type_store_path) >>
   disch_then (qspecl_then [`explicit`,`PG`] strip_assume_tac) >>
   `typed_copy_state_frame sa (w2n dw) (type_memory_size dtv) s t` by
     (irule typedMemoryCopyTheory.typed_copy_state_frame_subinterval >>
@@ -141,7 +141,7 @@ Theorem append_preallocated_stage_store_ready:
   ~u.vs_halted /\ u.vs_current_bb = sm.cs_current_bb /\
   u.vs_inst_idx = LENGTH sm.cs_current_insts ==>
   ?t Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (u,G1,tn1) [] (OK t,Gf,tf)) /\
     (!H. stmt_state_rel H ctx func cenv cx es u ==>
       stmt_state_rel H ctx func cenv cx es t) /\
@@ -195,7 +195,7 @@ Proof
     (rw[local_region_def] >> metis_tac[local_ptrs_reserved_def]) >>
   `allocas_from lo t` by (fs[ptrDisciplineTheory.allocas_from_def] >> metis_tac[]) >>
   `alloca_history func t` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (u,G1,tn1) _ _`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (u,G1,tn1) _ _`
        (qspec_then `ARB` assume_tac) >>
      drule_all bodyFullPathHistoryTheory.body_full_path_alloca_history >> simp[]) >>
   SUBGOAL_THEN
@@ -291,7 +291,7 @@ Theorem append_storage_aggregate_stage_ready:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t root b Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     (!H. stmt_state_rel H ctx func cenv cx es s ==>
       stmt_state_rel H ctx func cenv cx es t) /\
@@ -398,7 +398,7 @@ Resume append_storage_aggregate_stage_ready[separation]:
 QED
 
 Resume append_storage_aggregate_stage_ready[frontier]:
-  qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _`
+  qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _`
     (qspec_then `cx_dead H0 cx` mp_tac) >>
   disch_then (strip_assume_tac o MATCH_MP fragGasOriginPtrTheory.gas_origin_ptr_path_projections) >>
   drule fragGasOriginTheory.gas_origin_path_erase >> strip_tac >>
@@ -409,7 +409,7 @@ QED
 Resume append_storage_aggregate_stage_ready[alloca_inv]:
   `alloca_inv s` by
     metis_tac[stateRelProjTheory.stmt_state_rel_local_ptrs_alloca] >>
-  qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _`
+  qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _`
     (qspec_then `cx_dead H0 cx` mp_tac) >>
   disch_then (strip_assume_tac o MATCH_MP fragGasOriginPtrTheory.gas_origin_ptr_path_projections) >>
   `gas_path_mem ctx func s 0 (OK u)` by
@@ -431,7 +431,7 @@ QED
 
 Resume append_storage_aggregate_stage_ready[path]:
   gen_tac >>
-  qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _`
+  qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _`
     (qspec_then `D` (mp_tac o MATCH_MP fragGasOriginPtrTheory.gas_origin_ptr_path_append)) >>
   disch_then (qspecl_then [`u`,`G1`,`tn1`,`[]`,`OK t`,`Gf`,`tf`] mp_tac) >>
   simp[]

@@ -13,7 +13,7 @@ Theorem request_cut_lower_dload_visit:
   (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
   ld_annotated_reachable clip0 CS astk j L AP AG tn fn i
     (s with vs_outcomes := []) /\
-  ptr_discipline lo CS clip0 /\ o1_ctx_shape CS /\
+  ptr_discipline F lo CS clip0 /\ o1_ctx_shape CS /\
   (!g. MEM g CS.ctx_functions ==> fn_ptr_ok P g) /\ opaque_use_ok fn /\
   U = {v | v IN V /\ ~retpc_var fn v} /\
   (!v. MEM (Var v) i.inst_operands ==> v IN V) /\

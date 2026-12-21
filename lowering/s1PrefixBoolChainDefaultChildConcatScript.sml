@@ -11,27 +11,27 @@ Theorem bool_chain_default_child_concat:
     t.vs_gas_readings = DROP (LENGTH left) s.vs_gas_readings /\
     isPREFIX mid.storage_trace fin.storage_trace /\
     (!H. valid_horizon cx st0 H mid.storage_trace ==>
-         gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+         gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
            (s,G,tn) left (OK t,G1,tn1)) /\
     (!H. valid_horizon cx st0 H fin.storage_trace ==>
-         gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+         gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
            (t,G1,tn1) right (r,G2,tn2)) ==>
     (!tail. bind source next
               (es with gas_obs := gas_explicit (left ++ right) s.vs_gas_readings ++ tail) =
              (res, fin with gas_obs := tail)) /\
     (!H. valid_horizon cx st0 H fin.storage_trace ==>
-         gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+         gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
            (s,G,tn) (left ++ right) (r,G2,tn2))) /\
   ((!tail. source (es with gas_obs := gas_explicit left s.vs_gas_readings ++ tail) =
              (INR exc, mid with gas_obs := tail)) /\
     (!H. valid_horizon cx st0 H mid.storage_trace ==>
-         gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+         gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
            (s,G,tn) left (r1,G1,tn1)) ==>
     (!tail. bind source next
               (es with gas_obs := gas_explicit left s.vs_gas_readings ++ tail) =
              (INR exc, mid with gas_obs := tail)) /\
     (!H. valid_horizon cx st0 H mid.storage_trace ==>
-         gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+         gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
            (s,G,tn) left (r1,G1,tn1)))
 Proof
   conj_tac

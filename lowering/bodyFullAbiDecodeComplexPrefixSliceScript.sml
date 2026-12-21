@@ -22,7 +22,7 @@ Theorem abi_decode_complex_prefix_observed_slice:
      off + FOLDR (\(_,asz,_) acc. asz+acc) 0 infos < dimword (:256)) /\
   (^guarded_to_buf_entry) dst src opc base_op hi (DecComplex dyn infos)
     env sf ty tv live protected start finish s G tn d ==>
-  (?t Gf tnf. (!H. V H ==> gas_origin_ptr_path
+  (?t Gf tnf. (!H. V H ==> gas_origin_ptr_path F
     (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (Abort Revert_abort t,Gf,tnf)) /\
     (!obs. fn_has_code start finish obs ==> gas_path ctx obs s 0 (Abort Revert_abort t)) /\
     (?e sm sb.
@@ -37,7 +37,7 @@ Theorem abi_decode_complex_prefix_observed_slice:
     emit_op ADD [src;Lit (n2w (SUM (MAP (abi_embedded_static_size ce.ce_struct_fields) tys)))]
       start = (e,sm) /\
     compile_abi_decode_end_check e hi sm = ((),sb) /\
-    (!H. V H ==> gas_origin_ptr_path
+    (!H. V H ==> gas_origin_ptr_path F
       (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
     (!x. not_fresh_at start x ==>
       lookup_var x t = lookup_var x s /\ FLOOKUP Gf x = FLOOKUP G x /\
@@ -96,11 +96,11 @@ Resume abi_decode_complex_prefix_observed_slice[reject]:
     fs[EVERY_MEM] >>
   `!obs. fn_has_code start sb obs ==> gas_path ctx obs s 0 (Abort Revert_abort t)` by
     (qpat_assum `?H. V H` strip_assume_tac >>
-     qpat_assum `!H. V H ==> gas_origin_ptr_path _ _ _ (Abort Revert_abort t,_,_)`
+     qpat_assum `!H. V H ==> gas_origin_ptr_path F _ _ _ (Abort Revert_abort t,_,_)`
        (drule_then assume_tac) >>
-     qpat_assum `gas_origin_ptr_path _ (s,G,tn) [] (Abort Revert_abort t,Gf,tnf)`
+     qpat_assum `gas_origin_ptr_path _ _ (s,G,tn) [] (Abort Revert_abort t,Gf,tnf)`
        (fn th =>
-         let val dead = fst (pairSyntax.dest_pair (hd (snd (strip_comb (concl th)))))
+         let val dead = fst (pairSyntax.dest_pair (List.nth (snd (strip_comb (concl th)), 1)))
          in mp_tac (INST [mk_var ("D",type_of dead) |-> dead]
            (Q.INST [`sa` |-> `start`, `code` |-> `emitted_insts start sb`,
              `t` |-> `raw`, `r` |-> `t`, `sb` |-> `sb`, `fn` |-> `fn`]

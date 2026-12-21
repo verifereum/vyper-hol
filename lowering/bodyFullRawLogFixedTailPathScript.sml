@@ -86,7 +86,7 @@ Theorem raw_log_fixed_sequence_path:
         (step_prov PG G i t) (step_taint i s t tn) j (t with vs_inst_idx := SUC s.vs_inst_idx) /\
       step_prov PG (step_prov PG G i t) j v = G1 /\
       step_taint j (t with vs_inst_idx := SUC s.vs_inst_idx) v (step_taint i s t tn) = tn1) ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (v with vs_inst_idx := LENGTH sb.cs_current_insts),G1,tn1) /\
   (v with vs_inst_idx := LENGTH sb.cs_current_insts).vs_current_bb = sb.cs_current_bb
 Proof
@@ -118,11 +118,11 @@ Proof
   `(ctx_has_dalloca ctx ==> dalloca_no_wrap i s) /\
    (ctx_has_dalloca ctx ==> dalloca_no_wrap j (t with vs_inst_idx := SUC s.vs_inst_idx))` by
     simp[Abbr `i`, Abbr `j`, mk_inst_def, memSafeRunTheory.dalloca_no_wrap_non_dalloca] >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK (t with vs_inst_idx := SUC s.vs_inst_idx),step_prov PG G i t,step_taint i s t tn)` by
     (drule_all straight_line_origin_ptr_edge >>
      simp[Abbr `i`, mk_inst_def]) >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG)
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG)
      (t with vs_inst_idx := SUC s.vs_inst_idx,step_prov PG G i t,step_taint i s t tn) []
      (OK (v with vs_inst_idx := SUC (SUC s.vs_inst_idx)),G1,tn1)` by
     (`j.inst_opcode <> GAS` by simp[Abbr `j`, mk_inst_def] >>
@@ -192,7 +192,7 @@ Theorem raw_log_fixed_tail_path:
         (((mstore (w2n w) word s) with vs_inst_idx := SUC s.vs_inst_idx) with vs_logs :=
           s.vs_logs ++ [encode_raw_event_values cx.txn.target vals bs])
         (step_taint (mk_inst sm.cs_next_id MSTORE [buf.buf_operand;data_op] []) s (mstore (w2n w) word s) tn) /\
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G2,tn2) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G2,tn2) /\
       u.vs_current_bb = sb.cs_current_bb /\ u.vs_inst_idx = LENGTH sb.cs_current_insts /\
       ghost_inv_at (DF H) lo d cenv cx
         (ee with logs := ee.logs ++ [encode_raw_event_values cx.txn.target vals bs]) G2 tn2 u /\
@@ -274,7 +274,7 @@ Proof
      simp[Abbr `t1`, allocas_from_def, stor_taint_ok_at_def] >>
      gvs[ptr_covers_def, eval_operand_def, allocas_from_def,
          stor_taint_ok_at_def, Abbr `t`, mstore_def, allocas_below_fmp_def] >> metis_tac[]) >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK (v with vs_inst_idx := LENGTH sb.cs_current_insts),
       step_prov PG (step_prov PG G i t) j v, step_taint j t1 v tf) /\
    (v with vs_inst_idx := LENGTH sb.cs_current_insts).vs_current_bb = sb.cs_current_bb` by
@@ -359,7 +359,7 @@ Theorem raw_log_fixed_static_tail_path:
           (Abort ExHalt_abort u) /\
         static_write_request_agreement H cx.txn.target ctx ee.requests
           (Abort ExHalt_abort u)) /\
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
         (Abort ExHalt_abort u,G2,tn2)
 Proof
   rpt gen_tac >> strip_tac >>
@@ -444,7 +444,7 @@ Proof
   `i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
    (ctx_has_dalloca ctx ==> dalloca_no_wrap i s)` by
     simp[Abbr `i`, mk_inst_def, is_terminator_def, memSafeRunTheory.dalloca_no_wrap_non_dalloca] >>
-  `gas_origin_ptr_edge (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_edge F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK t1,step_prov PG G i t,tf)` by
     (simp[Abbr `t1`, Abbr `tf`] >>
      drule_all straight_line_origin_ptr_edge >>
@@ -465,7 +465,7 @@ Proof
       qpat_assum `stmt_state_rel H ctx func cenv cx ee s`
         (mp_tac o MATCH_MP stmt_state_rel_state_rel) >>
       simp[NoAsms, loweringStateRelDefsTheory.state_rel_def]) >>
-  `gas_origin_ptr_edge (DF H,lo,explicit,ctx,func,PG) (t1,G,tf) []
+  `gas_origin_ptr_edge F (DF H,lo,explicit,ctx,func,PG) (t1,G,tf) []
     (Abort ExHalt_abort (halt_state (set_returndata [] t1)),G,tf)` by
     (rewrite_tac[fragGasOriginPtrTheory.gas_origin_ptr_edge_def] >> conj_tac
      >- (rewrite_tac[fragGasOriginTheory.gas_origin_edge_def] >> conj_tac >- simp[] >>

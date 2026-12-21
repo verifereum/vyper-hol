@@ -163,7 +163,7 @@ Theorem subscript_dynamic_value_select_refs_full:
   (!H. valid_horizon cx st0 H fin.storage_trace ==>
     stmt_state_rel H ctx fn ce cx fin u /\ storage_well_formed_on cx fin (FST H) /\
     ghost_inv_at (DF H) lo d ce cx fin G tn u) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,fn,PG) (cx_tops cx) cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,fn,PG) (cx_tops cx) cx st0
     (select_result cx (ArrayT et (Dynamic cap)) (Value (ArrayV (DynArrayV vs)))
       (ValueSubscript (IntV i))) (fin,u,G,tn)
     (\H res ee Gz tnz z. ?r. res = INL r /\
@@ -430,7 +430,7 @@ Theorem subscript_dynamic_value_select_full:
   (!H. valid_horizon cx st0 H fin.storage_trace ==>
     stmt_state_rel H ctx fn ce cx fin u /\ storage_well_formed_on cx fin (FST H) /\
     ghost_inv_at (DF H) lo d ce cx fin G tn u) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,fn,PG) (cx_tops cx) cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,fn,PG) (cx_tops cx) cx st0
     (select_result cx (ArrayT et (Dynamic cap)) (Value (ArrayV (DynArrayV vs)))
       (ValueSubscript (IntV i))) (fin,u,G,tn)
     (\H res ee Gz tnz z. ?r. res = INL r /\
@@ -531,7 +531,7 @@ Theorem subscript_dynamic_memory_select_full:
   (!H. valid_horizon cx st0 H fin.storage_trace ==>
     stmt_state_rel H ctx fn ce cx fin u /\ storage_well_formed_on cx fin (FST H) /\
     ghost_inv_at (DF H) lo d ce cx fin G tn u) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,fn,PG) (cx_tops cx) cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,fn,PG) (cx_tops cx) cx st0
     (select_result cx (ArrayT et (Dynamic cap)) (PlaceR (MemoryPlace id path))
       (ValueSubscript (IntV i))) (fin,u,G,tn)
     (\H res ee Gz tnz z. ?r. res = INL r /\

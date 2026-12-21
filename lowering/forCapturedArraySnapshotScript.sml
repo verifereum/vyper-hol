@@ -118,7 +118,7 @@ Theorem for_array_snapshot_length_setup:
     body_const_cells_agree [(NONE,tops)] cx env em /\
     (!x sz. c.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     ~u.vs_halted /\ em with gas_obs := [] = em /\
-    (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (u,Gu,tu) [] (OK tL,GL,tnL)) /\
     (ghost_sites_placed ctx Gu u ==> ghost_sites_placed ctx GL tL) /\
     vs = MAP Value xs /\
@@ -270,7 +270,7 @@ Resume for_array_snapshot_length_setup[round_frame]:
   `!fn inst t. frag_reachable ctx func tL fn inst t ==> dalloca_fmp_headroom inst t` by
     (`!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
        metis_tac[body_inv_no_phi] >>
-     qpat_assum `!D. gas_origin_ptr_path _ (u,Gu,tu) [] (OK tL,GL,tnL)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (u,Gu,tu) [] (OK tL,GL,tnL)`
        (qspec_then `DF H0` assume_tac) >>
      rpt strip_tac >> drule_all_then ACCEPT_TAC gas_origin_ptr_path_dalloca_fmp_headroom) >>
   `for_nonslot_code_frame mods c cx env ctx func id e loop_body loc rv vv av em tL` by
@@ -326,7 +326,7 @@ Theorem for_array_snapshot_continue_full_kept:
          IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
          IS_SOME (FLOOKUP c.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (For id typ (Array e) n loop_body)) /\
-  frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
+  frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   c.ce_alloca_locals /\ local_ptrs_reserved c sa /\ ci_mono sa se /\
   ret_pc_ok c sa s0 /\ return_buf_frame d c sa s0 /\ return_buf_sep d c em u /\
   ghost_sites_placed ctx Gu u /\
@@ -352,9 +352,9 @@ Theorem for_array_snapshot_continue_full_kept:
   (!vs. (!tail. array_iterator_results cx (expr_type e) rv (em with gas_obs := tail) =
                   (INL vs,em with gas_obs := tail)) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
-    body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
+    body_for_full_ok_mods F mods exps cx tyv id loop_body vs /\
     gas_admissible (eval_for cx tyv id loop_body NONE vs) (stmt_res_ok lctx) em) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     c.ce_modules cx st0
     (bind (array_iterator_results cx (expr_type e) rv)
       (\items. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH items)) "For too long")
@@ -381,9 +381,9 @@ Proof
     (map_every assume_tac o CONJUNCTS)) >>
   `ghost_sites_placed ctx GL tL` by
     (qpat_assum `ghost_sites_placed ctx Gu u ==> _` (drule_then ACCEPT_TAC)) >>
-  `body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
+  `body_for_full_ok_mods F mods exps cx tyv id loop_body vs /\
    gas_admissible (eval_for cx tyv id loop_body NONE vs) (stmt_res_ok lctx) em` by
-    (qpat_assum `!vs. _ ==> body_for_full_ok_mods _ _ _ _ _ _ _ /\ _` irule >>
+    (qpat_assum `!vs. _ ==> body_for_full_ok_mods F _ _ _ _ _ _ _ /\ _` irule >>
      simp[return_def]) >>
   pop_assum strip_assume_tac >>
   `declare_local c id typ sl = (bc,saD)` by
@@ -429,7 +429,7 @@ Proof
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >-
     (rpt gen_tac >> disch_then (fn pre =>
-       qpat_assum `!a rs src z J tz. _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _`
+       qpat_assum `!a rs src z J tz. _ ==> gas_outcome_full_mods F _ _ _ _ _ _ _ _`
          (fn round => assume_tac (MATCH_MP round pre))) >>
      irule gas_outcome_full_mods_post_mono >> pop_assum (irule_at Any) >>
       simp[NoAsms,for_array_loop_exit_def,exprSimDefsTheory.halt_exit_def] >>
@@ -452,7 +452,7 @@ Proof
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >-
     (gen_tac >> disch_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (u,Gu,tu) _ _` (qspec_then `DF H` ACCEPT_TAC)) >>
+     qpat_assum `!D. gas_origin_ptr_path F _ (u,Gu,tu) _ _` (qspec_then `DF H` ACCEPT_TAC)) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
@@ -482,7 +482,7 @@ Theorem for_array_snapshot_continue_full:
          IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
          IS_SOME (FLOOKUP c.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (For id typ (Array e) n loop_body)) /\
-  frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
+  frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   c.ce_alloca_locals /\ local_ptrs_reserved c sa /\ ci_mono sa se /\
   ret_pc_ok c sa s0 /\ return_buf_frame d c sa s0 /\ return_buf_sep d c em u /\
   ghost_sites_placed ctx Gu u /\
@@ -508,9 +508,9 @@ Theorem for_array_snapshot_continue_full:
   (!vs. (!tail. array_iterator_results cx (expr_type e) rv (em with gas_obs := tail) =
                   (INL vs,em with gas_obs := tail)) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
-    body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
+    body_for_full_ok_mods F mods exps cx tyv id loop_body vs /\
     gas_admissible (eval_for cx tyv id loop_body NONE vs) (stmt_res_ok lctx) em) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     c.ce_modules cx st0
     (bind (array_iterator_results cx (expr_type e) rv)
       (\items. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH items)) "For too long")

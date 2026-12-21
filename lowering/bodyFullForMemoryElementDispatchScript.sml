@@ -45,7 +45,7 @@ Theorem for_memory_element_dispatch_joint_frame:
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?n t Gf tnf.
     n <= capacity /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     val_in_memory dtv v (w2n dw) t.vs_memory /\
@@ -179,7 +179,7 @@ Theorem for_staged_element_store_frame:
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tnf.
     value_has_type dtv v /\ val_wf dtv v /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     val_in_memory dtv v (w2n dw) t.vs_memory /\

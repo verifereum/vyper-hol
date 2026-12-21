@@ -20,7 +20,7 @@ Theorem bytestring_slice_bounds_full_run:
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   run_inst_seq (emitted_insts sa sb) s = OK u ==>
   ?G' tn'.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
        (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')) /\
     u.vs_current_bb = sb.cs_current_bb /\
     w2n wa + w2n wn <= w2n wl /\
@@ -35,14 +35,14 @@ Proof
   qabbrev_tac `names = GENLIST (\j. STRING #"%" (toString (sa.cs_next_var+j))) 5` >>
   qabbrev_tac `G' = FOLDL (\g x. DRESTRICT g (COMPL {x})) G names` >>
   qabbrev_tac `tn' = tn with t_var := tn.t_var |++ MAP (\x. (x,{})) names` >>
-  `!D. inst_seq_ptr D 0 ctx func PG G tn
+  `!D. inst_seq_ptr F D 0 ctx func PG G tn
      (emitted_insts sa sb) s G' tn'` by
     (gen_tac >> simp[Abbr `G'`, Abbr `tn'`] >>
      irule compile_assert_slice_bounds_ghost_sequence >>
      simp[Abbr `names`] >>
      qexistsl_tac [`start`,`limit`,`len`,`wa`,`wl`,`wn`] >>
      simp[] >> metis_tac[MEM]) >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn
+  `!D. inst_seq_ptr F D lo ctx func PG G tn
      (emitted_insts sa sb) s G' tn'` by
     (gen_tac >> irule inst_seq_ptr_zero_to_lo >> simp[] >>
      qexists_tac `D` >> simp[]) >>

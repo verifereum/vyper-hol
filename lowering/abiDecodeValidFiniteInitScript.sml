@@ -107,7 +107,7 @@ Theorem finite_init_header_cut[local]:
   (B+L <= d \/ d+cap <= B) /\
   maxn < dimword (:256) /\ allocas_from lo s ==>
   ?H th.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK (u with vs_inst_idx := LENGTH hs.cs_current_insts),H,th)) /\
     abi_decode_ptr_window H th u source (n2w (B+p)) (L-p) /\ ptr_covers H th output u cap /\
     op_prov H cnt = NONE /\ op_taint th cnt = {} /\
@@ -196,7 +196,7 @@ Theorem finite_init_index_cut[local]:
   FLOOKUP t.vs_allocas (ls.cs_next_id-2) = SOME (slot,32) /\
   eval_operand ip t = SOME (n2w slot) /\ slot+32 < dimword (:256) ==>
   ?J tj q.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (u with vs_inst_idx := LENGTH hs.cs_current_insts,G,tn) []
       (OK (t with vs_inst_idx := LENGTH ls.cs_current_insts),J,tj)) /\
     ip = Var q /\ ptr_covers J tj q t 32 /\
@@ -233,7 +233,7 @@ Proof
     (fs[Abbr `u0`, Abbr `t0`, allocas_from_def, eval_operand_def, lookup_var_def,
         AllCaseEqs()] >> metis_tac[]) >>
   `?J tj q replayed_slot.
-     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u0,G,tn) []
+     (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u0,G,tn) []
         (OK (t0 with vs_inst_idx := LENGTH ls.cs_current_insts),J,tj)) /\
      ip = Var q /\ eval_operand ip t0 = SOME (n2w replayed_slot) /\
      replayed_slot+32 < dimword (:256) /\ ptr_covers J tj q t 32 /\
@@ -387,7 +387,7 @@ Theorem abi_valid_allocated_finite_init_joint:
     (!a. ~(d <= a /\ a < d+outsz) /\ ~abi_malformed_site_range sites s h a 1 ==>
        (a IN th.t_mem <=> a IN tn.t_mem)) /\
     alloca_history func h /\ allocas_from lo h /\ lo <= h.vs_alloca_next /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK h,Gh,th))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -510,18 +510,18 @@ Proof
        fs[abi_malformed_resource_post_def, Abbr `t0`, stmt_state_rel_inst_idx]) >>
      qpat_assum `stmt_state_rel H ctx func cenv cx es t0`
        (ACCEPT_TAC o MATCH_MP (SPEC_ALL bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp))) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t0,J,tj) []
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (t0,J,tj) []
      (OK (jump_to (fresh_label_output "dec_dyn_hdr" ls.cs_next_label) t0),J,tj)` by
     (rpt gen_tac >> irule decoderNavigationPtrTheory.jump_origin_ptr_path >>
      simp[Abbr `t0`] >> rename1 `lookup_block ls.cs_current_bb _ = SOME entry_bb` >>
      qexistsl_tac [`entry_bb`,`ls.cs_next_id`] >>
      simp[get_instruction_def, EL_LENGTH_APPEND] >> metis_tac[]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK t0,J,tj)` by
-    (qpat_x_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] _` mp_tac >>
+    (qpat_x_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] _` mp_tac >>
      simp[Abbr `u0`, Abbr `t0`] >> metis_tac[gas_origin_ptr_path_append, APPEND]) >>
   qabbrev_tac `head = jump_to (fresh_label_output "dec_dyn_hdr" ls.cs_next_label) t0` >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK head,J,tj)` by metis_tac[gas_origin_ptr_path_append, APPEND] >>
   `alloca_history func t0` by
     (simp[Abbr `t0`] >> irule entry_straight_line_alloca_history >>

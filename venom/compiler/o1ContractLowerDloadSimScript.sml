@@ -80,7 +80,7 @@ QED
 
 Theorem lower_dload_stage_invoke_entry:
   ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
-  o1_ctx_shape C /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\ opaque_use_ok caller /\
+  o1_ctx_shape C /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\ opaque_use_ok caller /\
   ld_joint_boundary vs C C' lo D stk PG G tn caller callinst s t
     n a U B HP H sites X ts /\ active_inst caller callinst s /\
   callinst.inst_opcode = INVOKE /\ decode_invoke callinst = SOME (nm,ops) /\
@@ -161,7 +161,7 @@ Proof
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   gvs[] >>
   drule_all ld_budget_cut >> strip_tac >>
-  `ptr_discipline_upto lo ncut C vs` by
+  `ptr_discipline_upto F lo ncut C vs` by
     fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
   reverse conj_tac
   >- (strip_tac >>
@@ -501,7 +501,7 @@ Proof
   drule_at (Pat `terminates _`) ld_terminating_invoke_inversion >>
   disch_then (qspecl_then [`s`, `fuel`, `inst`, `C`] mp_tac) >>
   simp[] >> strip_tac >>
-  `ptr_discipline_upto lo (SUC (LENGTH vs.vs_gas_readings)) C vs` by
+  `ptr_discipline_upto F lo (SUC (LENGTH vs.vs_gas_readings)) C vs` by
     fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
   `?sn. enters_block fn' cs sn` by metis_tac[ld_run_enters] >>
   drule_all (SRULE [] (Q.INST

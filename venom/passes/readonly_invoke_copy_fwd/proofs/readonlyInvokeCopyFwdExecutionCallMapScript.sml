@@ -226,7 +226,7 @@ QED
 Theorem ricf_call_unchanged_argument_values:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  ptr_discipline F lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
   inst.inst_opcode = INVOKE /\ MEM op inst.inst_operands /\
   eval_operand op s = SOME x /\
   (!id. op_prov G op = SOME id ==>
@@ -235,7 +235,7 @@ Theorem ricf_call_unchanged_argument_values:
     ricf_opaque_value_agree callsites (op_prov G op) {} x y
 Proof
   strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `~(pure_decode_opcode inst.inst_opcode \/
@@ -270,7 +270,7 @@ QED
 Theorem ricf_call_unchanged_fold_argument_values:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  ptr_discipline F lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
   inst.inst_opcode = INVOKE /\ MEM op inst.inst_operands /\
   eval_operand op s = SOME x /\
   (!q. MEM q ps ==> op_prov G op <> SOME (q.rpe_db,q.rpe_size)) ==>

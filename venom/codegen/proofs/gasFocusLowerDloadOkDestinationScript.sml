@@ -30,7 +30,7 @@ Theorem ld_focus_ok_destination_point:
      ((?v. z = OK v /\ gas_cut n vs v) \/ (?rt v. z = IntRet rt v /\ gas_cut n vs v))) ==>
   ?PG1 G1 tn1 i s1 b1 A1 frames1 N1 Y p1 h1 j.
     ld_sync lo P C vs stk PG1 G1 tn1 fn i s1 b1 A1 frames1 N1 /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG1 G1 tn1 fn i s1 /\
     ^ld_probe_stable lo P Sigma names fs f0 A0 A1 frames1 /\
     gn = ld_image (HD frames1) /\
@@ -80,7 +80,7 @@ Proof
     fun destination th =
       drule_all (REWRITE_RULE [HD, TL, NOT_CONS_NIL] (BETA_RULE th)) >>
       strip_tac >>
-      `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
         vs C stk PG G' (entry_taint_vars fn (jump_to lbl s) tn) fn ni s1` by
         (irule o1LowerDloadRunnerBoundaryTheory.ld_runner_enters_before_decode >>
          conj_tac >- (qexists_tac `jump_to lbl s` >> first_assum ACCEPT_TAC) >>

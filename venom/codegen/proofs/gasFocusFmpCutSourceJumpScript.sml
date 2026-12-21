@@ -33,7 +33,7 @@ QED
 
 Theorem focus_fmp_cut_source_jump_entry:
   o1_ctx_shape C /\ o1_fn_row 3 fn /\ root.vs_vars = FEMPTY /\
-  ~root.vs_halted /\ frame_reachable root C stk PG G tn fn bi sb /\
+  ~root.vs_halted /\ frame_reachable F root C stk PG G tn fn bi sb /\
   active_inst fn bi sb /\ MEM bi.inst_opcode [JMP;JNZ;DJMP] /\
   step_inst k C bi sb = OK (jump_to lbl sb) /\
   MEM lbl (MAP (\bb. bb.bb_label) fn.fn_blocks) ==>

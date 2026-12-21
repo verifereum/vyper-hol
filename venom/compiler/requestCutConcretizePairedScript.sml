@@ -16,16 +16,16 @@ Theorem request_cut_concretize_paired:
   o1_initial_state_ok clip0 /\ clip0.vs_fmp = clip0.vs_initial_fmp /\
   code_layout_valid clip0 /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C clip0 /\ fixed_region_reserved lo C /\ ptr_discipline lo C clip0 /\
+  mem_inv raw_mem_ok C clip0 /\ fixed_region_reserved lo C /\ ptr_discipline F lo C clip0 /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
   callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ max_live_eom CT = SOME eom /\ eom < 2 ** 254 /\
   (ctx_has_dalloca C ==> eom <= w2n clip0.vs_initial_fmp) /\
-  frame_reachable v CT stkT PT gT un fnT i t /\ LENGTH t.vs_requests = k /\
+  frame_reachable F v CT stkT PT gT un fnT i t /\ LENGTH t.vs_requests = k /\
   i.inst_opcode <> INVOKE /\ step_inst fuel CT i t = OK t' /\
   k < LENGTH t'.vs_requests ==>
-  ?stk PG G tn fn s s'. frame_reachable v C stk PG G tn fn i s /\
+  ?stk PG G tn fn s s'. frame_reachable F v C stk PG G tn fn i s /\
     active_inst fn i s /\ ~in_revert_forward fn s /\
     LENGTH s.vs_requests = k /\ s.vs_outcomes = t.vs_outcomes /\
     step_inst fuel C i s = OK s' /\ k < LENGTH s'.vs_requests /\
@@ -44,7 +44,7 @@ Proof
   drule_all ld_request_growth_external >> strip_tac >>
   `EVERY wf_function CT.ctx_functions` by
     fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
-  `?stkC. frame_reachable clip0 CT stkC PT gT un fnT i
+  `?stkC. frame_reachable F clip0 CT stkC PT gT un fnT i
       (t with vs_outcomes := [])` by
     (drule_all request_cut_clip_visit >> fs[]) >>
   `ctx_has_dalloca C ==> !n. max_live_eom CT = SOME n ==> n <= w2n clip0.vs_initial_fmp` by
@@ -74,7 +74,7 @@ Proof
      qpat_assum `~in_revert_forward a.po_fn a.po_state` mp_tac >>
      qpat_assum `(s with vs_outcomes := []) = a.po_state` (SUBST1_TAC o SYM) >>
      simp[active_inst_def, in_revert_forward_def, revert_forward_at_def]) >>
-  qpat_assum `frame_reachable clip0 C _ _ _ _ _ i a.po_state`
+  qpat_assum `frame_reachable F clip0 C _ _ _ _ _ i a.po_state`
     (mp_tac o MATCH_MP (ONCE_REWRITE_RULE [GSYM AND_IMP_INTRO]
       decodeStopReachTheory.frame_reachable_while_not_decode_stop)) >>
   (impl_tac >-

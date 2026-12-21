@@ -38,7 +38,7 @@ Theorem intcall_callee_scratch_joint:
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!i. i IN tn'.t_mem <=>
          i IN tn.t_mem \/ (s.vs_alloca_next <= i /\ i < u.vs_alloca_next)) /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G',tn')
+    !D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G',tn')
 Proof
   strip_tac >> drule_then strip_assume_tac abiBufferAllocationCodeTheory.compile_alloc_buffer_code >>
   qabbrev_tac `out = STRING #"%" (toString sa.cs_next_var)` >>
@@ -70,7 +70,20 @@ Proof
   `fmp_room ctx func u` by
     (qspecl_then [`ctx`,`func`,`t`,`u`] mp_tac fmp_room_fields_cong >>
      simp[Abbr `u`]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `step_prov PG G ins t = G |+ (out,(s.vs_alloca_next,w2n w)) /\
+   step_taint ins s t tn = tn with <| t_mem := tn.t_mem UNION
+       {i | s.vs_alloca_next <= i /\ i < s.vs_alloca_next + w2n w};
+       t_var := tn.t_var |+ (out,{}) |>` by
+    (qspecl_then [`sa.cs_next_id`, `w2n w`, `out`, `s`, `t`, `PG`, `G`, `tn`] mp_tac
+       allocationPtrTheory.fresh_alloca_ghost >>
+     simp[wordsTheory.w2n_lt, finite_mapTheory.FLOOKUP_DEF, Abbr `ins`]) >>
+  `mode_step_taint retaint ins s t tn = step_taint ins s t tn` by
+    (Cases_on `retaint` >>
+     simp[Abbr `ins`, Abbr `t`, mode_step_taint_def, alloca_retaint_def,
+          mk_inst_def, update_var_def, FLOOKUP_UPDATE, range_bytes_def,
+          taint_component_equality, EXTENSION] >>
+     tautLib.TAUT_TAC) >>
+  `!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK u,step_prov PG G ins t,step_taint ins s t tn)` by
     (`emitted_insts sa sb = [ins]` by simp[Abbr `ins`, Abbr `out`, Abbr `w`] >>
      rpt gen_tac >>
@@ -87,13 +100,6 @@ Proof
           instMemFrontierTheory.below_frontier_no_ranges,
           memSafeRunTheory.inst_dload_in_section_def] >>
      rpt strip_tac >> Cases_on `pre` >> gvs[]) >>
-  `step_prov PG G ins t = G |+ (out,(s.vs_alloca_next,w2n w)) /\
-   step_taint ins s t tn = tn with <| t_mem := tn.t_mem UNION
-       {i | s.vs_alloca_next <= i /\ i < s.vs_alloca_next + w2n w};
-       t_var := tn.t_var |+ (out,{}) |>` by
-    (qspecl_then [`sa.cs_next_id`, `w2n w`, `out`, `s`, `t`, `PG`, `G`, `tn`] mp_tac
-       allocationPtrTheory.fresh_alloca_ghost >>
-     simp[wordsTheory.w2n_lt, finite_mapTheory.FLOOKUP_DEF, Abbr `ins`]) >>
   `alloca_inv t` by metis_tac[allocaHistoryTheory.history_base_alloca_inv] >>
   `alloca_inv u` by simp[Abbr `u`, venomMemProofsTheory.alloca_inv_set_inst_idx] >>
   `!i v b sz. MEM i (fn_insts func) /\ i.inst_opcode = ALLOCA /\

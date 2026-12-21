@@ -37,7 +37,7 @@ Proof
     gvs[joint_config_reachable_def] >>
   `origin_frame_reachable vs0 C stk PG G tn fn inst s oms om` by
     metis_tac[joint_origin_history_erasure] >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
+  `frame_reachable F vs0 C stk PG G tn fn inst s` by
     metis_tac[origin_frame_erasure] >>
   `activation_cache (JointConfig stk PG G tn fn inst s oms om hs h)
     d owner aid (b,sz)` by metis_tac[LESS_EQ_REFL] >>
@@ -49,7 +49,7 @@ Proof
     by metis_tac[] >>
   `m <= LENGTH es` by decide_tac >>
   `gas_cut ncut vs0 s` by metis_tac[layout_cut_safe_frame] >>
-  `ptr_discipline_upto lo ncut C vs0` by fs[layout_cut_safe_def] >>
+  `ptr_discipline_upto F lo ncut C vs0` by fs[layout_cut_safe_def] >>
   `source_memory_write_ranges inst s <> []` by
     (strip_tac >> drule frameWriteOwnershipTheory.joint_writes_source_subset >>
      simp[pred_setTheory.SUBSET_DEF, range_bytes_def] >>
@@ -57,7 +57,7 @@ Proof
   drule_all_then strip_assume_tac frame_reachable_write_while >>
   `access_ok lo G fn inst s` by metis_tac[ptr_discipline_upto_at] >>
   `ctx_has_dalloca C ==>
-     ptr_discipline_upto lo ncut C vs0 /\ gas_cut ncut vs0 s` by simp[] >>
+     ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 s` by simp[] >>
   `ctx_has_dalloca C ==> b + sz <= w2n vs0.vs_initial_fmp` by
     (strip_tac >> drule_all joint_config_cache_below_upto >> simp[]) >>
   drule_all joint_write_owner_identity_upto >> strip_tac >>
@@ -89,13 +89,13 @@ Resume joint_write_past_owner_generator[local]:
      goal_assum (drule_at (Pat `FLOOKUP om _ = _`)) >>
      goal_assum (drule_at (Pat `mem_write_ops _ = _`)) >>
      fs[layout_cut_safe_def] >>
-     goal_assum (drule_at (Pat `ptr_discipline_upto _ _ _ _`)) >> simp[]) >>
+     goal_assum (drule_at (Pat `ptr_discipline_upto F _ _ _ _`)) >> simp[]) >>
   qexists_tac `m` >>
   goal_assum (drule_at (Pat `EL _ _ = JointConfig _ _ _ _ _ _ _ _ _ _ _`)) >> simp[]
 QED
 
 Resume joint_write_past_owner_generator[incoming]:
-  `ptr_discipline_upto lo ncut C vs0` by fs[layout_cut_safe_def] >>
+  `ptr_discipline_upto F lo ncut C vs0` by fs[layout_cut_safe_def] >>
   `ctx_has_dalloca C ==> FST (b,sz) < w2n vs0.vs_initial_fmp` by
     (strip_tac >> `b + sz <= w2n vs0.vs_initial_fmp` by metis_tac[] >>
      simp[] >> decide_tac) >>

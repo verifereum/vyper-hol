@@ -138,7 +138,7 @@ Theorem gas_builtin_counted_post:
   ?w G' tn' t.
     gas_prefix 1 s.vs_gas_readings = [w] /\
     !H. valid_horizon cx st0 H es.storage_trace ==>
-    gas_path_ptr (D H) 0 ctx fn PG G tn s 1 G' tn' (OK t) /\
+    gas_path_ptr F (D H) 0 ctx fn PG G tn s 1 G' tn' (OK t) /\
     expr_post H ctx fn cenv cx (Builtin (env_item_type MsgGas) (Env MsgGas) [])
       es sa sb s (es with gas_obs := []) (IntV (&w2n w)) op t /\
     t.vs_current_bb = sb.cs_current_bb /\
@@ -190,7 +190,7 @@ Proof
   `ghost_inv H d cenv cx es G tn s /\ stmt_state_rel H ctx fn cenv cx es s /\
    storage_well_formed_on cx es (FST H)` by metis_tac[] >>
   conj_tac
-  >- (qpat_x_assum `!D. gas_path_ptr D _ _ _ _ _ _ _ _ _ _ _`
+  >- (qpat_x_assum `!D. gas_path_ptr F D _ _ _ _ _ _ _ _ _ _ _`
         (qspec_then `D H` mp_tac) >>
       simp[update_var_def, arithmeticTheory.ADD1]) >>
   conj_tac >- metis_tac[msg_gas_post_frame] >>

@@ -32,7 +32,7 @@ Theorem body_full_memory_stage_frame_path:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t root b Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     (!H. stmt_state_rel H ctx func cenv cx es s ==>
       stmt_state_rel H ctx func cenv cx es t) /\
@@ -78,7 +78,7 @@ Proof
   `u.vs_alloca_next >= s.vs_alloca_next` by suspend "frontier" >>
   `b+n <= u.vs_alloca_next` by
     (`alloca_inv s` by fs[stmt_state_rel_def] >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _`
+     qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _`
        (qspec_then `cx_dead H0 cx` mp_tac) >>
      disch_then (strip_assume_tac o MATCH_MP gas_origin_ptr_path_projections) >>
      `gas_path_mem ctx func s 0 (OK u)` by
@@ -96,7 +96,7 @@ Proof
     `sa` |-> `sm`,`sb` |-> `sb`,`tv` |-> `tv`,`v` |-> `v`,
     `s` |-> `u`,`sw` |-> `sw`,`dw` |-> `(n2w b):bytes32`,
     `tn` |-> `tn1`,`G` |-> `G1`,`lo` |-> `lo`,`ctx` |-> `ctx`,
-    `func` |-> `func`,`explicit` |-> `explicit`,`PG` |-> `PG`]
+    `func` |-> `func`,`explicit` |-> `explicit`,`PG` |-> `PG`, `retaint` |-> `F`]
     (SPEC_ALL body_full_memory_copy_path)) >>
   (impl_tac >- simp[]) >> strip_tac >>
   rename1 `typed_copy_state_frame sm _ _ u t` >>
@@ -137,7 +137,7 @@ Proof
      simp[]) >>
   qexistsl_tac [`t`,`root`,`b`,`Gf`,`tf`] >> simp[] >>
   conj_tac >- (gen_tac >>
-      qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _`
+      qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _`
         (qspec_then `D` (mp_tac o MATCH_MP gas_origin_ptr_path_append)) >>
       disch_then (qspecl_then [`u`,`G1`,`tn1`,`[]`,`OK t`,`Gf`,`tf`] mp_tac) >>
       simp[]) >>
@@ -160,7 +160,7 @@ Resume body_full_memory_stage_frame_path[source]:
 QED
 
 Resume body_full_memory_stage_frame_path[frontier]:
-  qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _`
+  qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _`
     (qspec_then `cx_dead H0 cx` mp_tac) >>
   disch_then (strip_assume_tac o MATCH_MP gas_origin_ptr_path_projections) >>
   drule gas_origin_path_erase >> strip_tac >>
@@ -314,7 +314,7 @@ Theorem body_full_memory_stage_path:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t root b Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     (!H. stmt_state_rel H ctx func cenv cx es s ==>
       stmt_state_rel H ctx func cenv cx es t) /\

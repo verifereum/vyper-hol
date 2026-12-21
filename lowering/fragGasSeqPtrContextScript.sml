@@ -36,8 +36,8 @@ Theorem inst_seq_ptr_restore_ctx:
     EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
       ~is_alloca_op i.inst_opcode /\ i.inst_opcode <> SETFMP /\
       i.inst_opcode <> DALLOCA) code /\
-    inst_seq_ptr D lo (ctx with ctx_functions := []) fn PG G tn code s G' tn' ==>
-    inst_seq_ptr D lo ctx fn PG G tn code s G' tn'
+    inst_seq_ptr F D lo (ctx with ctx_functions := []) fn PG G tn code s G' tn' ==>
+    inst_seq_ptr F D lo ctx fn PG G tn code s G' tn'
 Proof
   Induct >> simp[inst_seq_ptr_def] >> rpt gen_tac >> strip_tac >>
   conj_tac

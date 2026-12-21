@@ -63,7 +63,7 @@ Theorem mstore_seq_ptr:
   eval_operand (Var addr) s = SOME d /\ eval_operand value s = SOME w ==>
   ?t tn'.
     run_inst_seq [mk_inst id MSTORE [Var addr;value] []] s = OK t /\
-    inst_seq_ptr D 0 ctx fn PG G tn [mk_inst id MSTORE [Var addr;value] []]
+    inst_seq_ptr F D 0 ctx fn PG G tn [mk_inst id MSTORE [Var addr;value] []]
       s G tn' /\
     t = mstore (w2n d) w s /\
     tn'.t_mem = (tn.t_mem DIFF {i | w2n d <= i /\ i < w2n d + 32}) UNION
@@ -90,7 +90,7 @@ Theorem ifexp_copy_store_phase:
   eval_operand (Var addr) s = SOME d /\ eval_operand value s = SOME w ==>
   ?t tn'.
     run_inst_seq [mk_inst id MSTORE [Var addr;value] []] s = OK t /\
-    inst_seq_ptr D 0 ctx fn PG G tn [mk_inst id MSTORE [Var addr;value] []]
+    inst_seq_ptr F D 0 ctx fn PG G tn [mk_inst id MSTORE [Var addr;value] []]
       s G tn' /\
     t = mstore (w2n d) w s /\
     tn'.t_mem = (tn.t_mem DIFF {i | w2n d <= i /\ i < w2n d + 32}) UNION

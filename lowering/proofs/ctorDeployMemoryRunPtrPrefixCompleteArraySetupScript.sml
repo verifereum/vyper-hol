@@ -58,7 +58,7 @@ Theorem prefix_complete_array_index_pair:
   ip = Var iv ==>
   ?t p H qt.
     run_inst_seq (emitted_insts st st') s = OK t /\
-    (!D'. inst_seq_ptr D' lo ctx func PG G tn (emitted_insts st st') s H qt) /\
+    (!D'. inst_seq_ptr F D' lo ctx func PG G tn (emitted_insts st st') s H qt) /\
     (^Ok) k ctx func site ids D N d outsz
       st.cs_next_var limit_st tv vs st.cs_next_id p s 0 0 t /\
     FLOOKUP H iv = SOME (p,32) /\
@@ -72,9 +72,9 @@ Theorem prefix_complete_array_index_pair:
     (!b n. b+n <= p \/ p+32 <= b ==>
       mem_bytes_at b n t.vs_memory = mem_bytes_at b n s.vs_memory) /\
     t.vs_current_bb = s.vs_current_bb /\
-    ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt
+    ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt
        (t with vs_inst_idx := s.vs_inst_idx+2)) ==>
-     !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn s)
+     !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn s)
 Proof
   strip_tac >>
   drule_all deploy_ctor_array_index_observation >>
@@ -125,7 +125,7 @@ Theorem prefix_complete_array_guard_entry_mode_exact:
   (checked ==> sb < dimword (:256) /\ sb+32 <= LENGTH s.vs_data_section /\
     alloca_history func s) ==>
   ?t H qt.
-    (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) [] (OK t, H, qt)) /\
+    (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) [] (OK t, H, qt)) /\
     (checked ==> gas_path_mem ctx func s 0 (OK t) /\ alloca_history func t) /\
     (!v. abi_decoder_older_vars st.cs_next_var v ==> lookup_var v t = lookup_var v s) /\
     fresh_vars_wrt limit_st t /\ abi_decoder_address_frame st.cs_next_var s t /\
@@ -143,8 +143,8 @@ Theorem prefix_complete_array_guard_entry_mode_exact:
     qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
     (!v. abi_decoder_older_vars st.cs_next_var v ==>
       FLOOKUP H v = FLOOKUP G v /\ op_taint qt (Var v) = op_taint tn (Var v)) /\
-    ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt t) ==>
-     !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn s)
+    ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt t) ==>
+     !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn s)
 Proof
   strip_tac >>
   `abi_decode_source_opcode DLOAD` by simp[abi_decode_source_opcode_def] >>
@@ -200,8 +200,8 @@ Proof
        simp[Abbr `raw`, update_var_def] >>
      drule_all (Q.INST [`ctx` |-> `ctx`, `t` |-> `raw`] ctor_checked_emitted_endpoint) >>
      strip_tac >> simp[]) >>
-  qmatch_asmsub_abbrev_tac `ptr_safe_run Ddead lo _ ctx func PG H qt _` >>
-  `checked ==> !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  qmatch_asmsub_abbrev_tac `ptr_safe_run F Ddead lo _ ctx func PG H qt _` >>
+  `checked ==> !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK (raw with vs_inst_idx := LENGTH st'.cs_current_insts),H,qt)` by
     (rpt strip_tac >>
      `run_inst_seq_mem_ok (emitted_insts st st') s` by
@@ -209,7 +209,7 @@ Proof
      `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
         i.inst_opcode <> GAS) (emitted_insts st st')` by
        simp[mk_inst_def, is_terminator_def] >>
-     `inst_seq_ptr D lo ctx func PG G tn (emitted_insts st st') s H qt` by
+     `inst_seq_ptr F D lo ctx func PG G tn (emitted_insts st st') s H qt` by
        (mp_tac (Q.INST [`iid` |-> `st.cs_next_id`, `cnt` |-> `n`, `limit` |-> `maxn`,
           `fn` |-> `func`, `a` |-> `n2w sb`, `ys` |-> `[]`, `G'` |-> `H`, `tn'` |-> `qt`]
           ctorDeployMemoryRunPtrPrefixCopyRunTheory.prefix_copy_count_success_ptr) >>
@@ -270,7 +270,7 @@ Theorem prefix_complete_array_header_entry_mode_exact:
   (checked ==> w2n a + 32 <= LENGTH s.vs_data_section /\
     d+32 <= s.vs_alloca_next /\ alloca_history func s) ==>
   ?t H qt.
-    (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) [] (OK t, H, qt)) /\
+    (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) [] (OK t, H, qt)) /\
     (checked ==> gas_path_mem ctx func s 0 (OK t) /\ alloca_history func t) /\
     (!v. abi_decoder_older_vars st.cs_next_var v ==> lookup_var v t = lookup_var v s) /\
     eval_operand cnt t = SOME (abi_decode_load DLOAD a s) /\
@@ -292,8 +292,8 @@ Theorem prefix_complete_array_header_entry_mode_exact:
     qt.t_stor = tn.t_stor /\ qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
     (!v. abi_decoder_older_vars st.cs_next_var v ==>
       FLOOKUP H v = FLOOKUP G v /\ op_taint qt (Var v) = op_taint tn (Var v)) /\
-    ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt t) ==>
-     !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn s)
+    ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt t) ==>
+     !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn s)
 Proof
   strip_tac >>
   `abi_decode_source_opcode DLOAD` by simp[abi_decode_source_opcode_def] >>
@@ -332,7 +332,7 @@ Proof
   `checked ==> gas_path_mem ctx func s 0
     (OK (t with vs_inst_idx := LENGTH st'.cs_current_insts)) /\
     alloca_history func (t with vs_inst_idx := LENGTH st'.cs_current_insts) /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH st'.cs_current_insts),H,qt)` by
     (strip_tac >>
      `run_inst_seq_mem_ok (emitted_insts st st') s` by
@@ -356,7 +356,7 @@ Proof
        i.inst_opcode <> GAS) (emitted_insts st st')` by
        simp[mk_inst_def,is_terminator_def] >>
      qx_gen_tac `Dchecked` >> gen_tac >>
-     qpat_assum `!K. inst_seq_ptr K lo ctx func PG G tn _ s H qt`
+     qpat_assum `!K. inst_seq_ptr F K lo ctx func PG G tn _ s H qt`
        (qspec_then `Dchecked` assume_tac) >>
      irule fragGasOriginPtrLoopTheory.emitted_origin_ptr_path >>
      (conj_tac >- first_assum ACCEPT_TAC) >>
@@ -390,7 +390,7 @@ Theorem prefix_complete_array_index_entry_mode_fmp:
   s.vs_current_bb = st.cs_current_bb /\ s.vs_inst_idx = LENGTH st.cs_current_insts /\
   (checked ==> fn_inst_ids_distinct func /\ alloca_history func s) ==>
   ?t p H qt.
-    (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) [] (OK t, H, qt)) /\
+    (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) [] (OK t, H, qt)) /\
     (checked ==> gas_path_mem ctx func s 0 (OK t) /\ alloca_history func t) /\
     (^Ok) k ctx func site ids D N d outsz
       st.cs_next_var limit_st tv vs st.cs_next_id p s 0 0 t /\
@@ -412,8 +412,8 @@ Theorem prefix_complete_array_index_entry_mode_fmp:
     t.vs_block_ctx = s.vs_block_ctx /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp t /\
       t.vs_alloca_next + pending_alloca_size func t <= w2n t.vs_initial_fmp) /\
-    ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt t) ==>
-     !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn s)
+    ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt t) ==>
+     !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn s)
 Proof
   strip_tac >>
   drule abi_decode_index_init_shape >> strip_tac >>
@@ -449,7 +449,7 @@ Proof
   `checked ==> gas_path_mem ctx func s 0
     (OK (t with vs_inst_idx := LENGTH st'.cs_current_insts)) /\
     alloca_history func (t with vs_inst_idx := LENGTH st'.cs_current_insts) /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH st'.cs_current_insts),H,qt)` by
     (strip_tac >>
      `st.cs_next_id IN ids` by fs[ctor_actual_sites_def] >>
@@ -472,7 +472,7 @@ Proof
           simp[mk_inst_def] >>
         rpt strip_tac >> fs[EVERY_APPEND, memSafeRunTheory.dalloca_no_wrap_non_dalloca]) >>
      qx_gen_tac `Dchecked` >> gen_tac >>
-     qpat_assum `!K. inst_seq_ptr K lo ctx func PG G tn _ s H qt`
+     qpat_assum `!K. inst_seq_ptr F K lo ctx func PG G tn _ s H qt`
        (qspec_then `Dchecked` assume_tac) >>
      irule fragGasOriginPtrLoopTheory.emitted_origin_ptr_path >>
      (conj_tac >- first_assum ACCEPT_TAC) >>
@@ -546,7 +546,7 @@ Theorem prefix_complete_array_setup_mode_exact_fmp:
   (checked ==> sb < dimword (:256) /\ sb+32 <= LENGTH initial.vs_data_section /\
     fn_inst_ids_distinct func /\ alloca_history func initial) ==>
   ?prepared slot iv H qt.
-    (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK prepared, H, qt)) /\
+    (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK prepared, H, qt)) /\
     (checked ==> gas_path_mem ctx func initial 0 (OK prepared) /\
       alloca_history func prepared) /\
     (!x. abi_decoder_older_vars st.cs_next_var x ==>
@@ -578,8 +578,8 @@ Theorem prefix_complete_array_setup_mode_exact_fmp:
       mem_bytes_at a n prepared.vs_memory = mem_bytes_at a n initial.vs_memory) /\
     (!x. abi_decoder_older_vars st.cs_next_var x ==>
       FLOOKUP H x = FLOOKUP G x /\ op_taint qt (Var x) = op_taint tn (Var x)) /\
-    ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt prepared) ==>
-     !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn initial)
+    ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt prepared) ==>
+     !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn initial)
 Proof
   strip_tac >>
   `abi_decode_source_opcode DLOAD` by simp[abi_decode_source_opcode_def] >>
@@ -677,13 +677,13 @@ Proof
       gas_path_mem ctx func guard 0 (OK t) /\
       gas_path_mem ctx func t 0 (OK t') /\ alloca_history func t'` by metis_tac[] >>
      metis_tac[gas_path_mem_then,ADD_0]) >>
-  `checked ==> !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `checked ==> !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
      (initial,G,tn) [] (OK t',H',qt')` by
     (strip_tac >>
      `!D explicit.
-        gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (initial,G,tn) [] (OK guard,GG,gt) /\
-        gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (guard,GG,gt) [] (OK t,H,qt) /\
-        gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t,H,qt) [] (OK t',H',qt')` by
+        gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (initial,G,tn) [] (OK guard,GG,gt) /\
+        gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (guard,GG,gt) [] (OK t,H,qt) /\
+        gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (t,H,qt) [] (OK t',H',qt')` by
        metis_tac[] >>
      metis_tac[fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans]) >>
   `frame_fmp ==> t'.vs_fmp = initial.vs_fmp` by
@@ -824,7 +824,7 @@ Theorem prefix_complete_array_setup_loop_mode_exact_fmp:
   lookup_block loop_st.cs_current_bb func.fn_blocks = SOME entry_bb /\
   entry_bb.bb_instructions = loop_st.cs_current_insts ++ [mk_inst jump_id JMP [Label hdr] []] ==>
   ?prepared slot H qt.
-    (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK prepared, H, qt)) /\
+    (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK prepared, H, qt)) /\
     (checked ==> gas_path_mem ctx func initial 0 (OK prepared) /\ alloca_history func prepared) /\
     (!x. abi_decoder_older_vars st.cs_next_var x ==>
       lookup_var x prepared = lookup_var x initial) /\
@@ -852,8 +852,8 @@ Theorem prefix_complete_array_setup_loop_mode_exact_fmp:
       mem_bytes_at a n prepared.vs_memory = mem_bytes_at a n initial.vs_memory) /\
     (!x. abi_decoder_older_vars st.cs_next_var x ==>
       FLOOKUP H x = FLOOKUP G x /\ op_taint qt (Var x) = op_taint tn (Var x)) /\
-    ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt prepared) ==>
-     !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn initial) /\
+    ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt prepared) ==>
+     !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn initial) /\
     (^PreparedPk) /\ (^PreparedLoopAt) /\
     lookup_block prepared.vs_current_bb func.fn_blocks = SOME entry_bb /\
     ?hdr_bb. lookup_block hdr func.fn_blocks = SOME hdr_bb /\ phi_prefix_length hdr_bb.bb_instructions = 0

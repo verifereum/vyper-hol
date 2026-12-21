@@ -57,7 +57,7 @@ Theorem raw_call_keywords_prefix_from_entry:
     b+32+LENGTH bs < dimword (:256) /\ local_ptrs_reserved cenv s4 /\
     (!z sz. cenv.ce_return_buf = SOME (PtrVar (Var z) sz) ==> not_fresh_at s4 z) /\
     (!z sz. cenv.ce_return_pc = SOME (PtrVar (Var z) sz) ==> not_fresh_at s4 z) /\
-    (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (tD,GD,tnD) [] (OK t4,G4,tn4)) /\
     eval_operand len t4 = SOME (n2w (LENGTH bs)) /\ eval_operand dp t4 = SOME (n2w (b+32)) /\
     op_taint tn4 len = {} /\ op_taint tn4 dp = {} /\ op_prov G4 len = NONE /\
@@ -86,7 +86,7 @@ Theorem raw_call_keywords_prefix_from_entry:
     ghost_sites_placed ctx GK tk /\
     t4.vs_alloca_next <= tk.vs_alloca_next /\ ghost_kept_at lo cenv esD s4 G4 tn4 t4 GK tnK /\
     EVERY (\x. op_taint tnK x = {}) xs ==>
-    gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (cx_tops cx) cx st0
+    gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (cx_tops cx) cx st0
       (k av (BytesV bs) kvs) (esK,tk,GK,tnK) Q R /\
     gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cx st0
       (k av (BytesV bs) kvs) (esK,tk,GK,tnK)) ==>
@@ -155,7 +155,7 @@ Resume raw_call_keywords_prefix_from_entry[header_end]:
     metis_tac[body_inv_no_phi] >>
   `!fn inst u. frag_reachable ctx func t4 fn inst u ==> dalloca_fmp_headroom inst u` by
     (mp_tac (GEN_ALL gas_origin_ptr_path_dalloca_fmp_headroom) >>
-     qpat_assum `!D. gas_origin_ptr_path (D,lo,_,ctx,func,PG) (tD,GD,tnD) [] (OK t4,G4,tn4)`
+     qpat_assum `!D. gas_origin_ptr_path F (D,lo,_,ctx,func,PG) (tD,GD,tnD) [] (OK t4,G4,tn4)`
        (qspec_then `DF (storage_trace_horizon esD.storage_trace)` mp_tac) >>
      qpat_assum `!fn inst u. frag_reachable ctx func tD fn inst u ==> _` mp_tac >>
      qpat_assum `!bb. MEM bb func.fn_blocks ==> _` mp_tac >>
@@ -223,16 +223,16 @@ QED
 
 Resume raw_call_keywords_prefix_from_entry[keyword_bind]:
   qpat_assum `cenv.ce_modules = [(NONE,tops)]` (fn pin =>
-    qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _`
+    qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _`
       (assume_tac o REWRITE_RULE [pin, GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def])) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ kwQ kwR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ kwQ kwR` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     tops cx st0 (eval_exprs cx kws) (esD,t4,G4,tn4)
     (\H rr ee G tn t. kwQ H rr ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []) kwR` by
     (irule gas_outcome_full_post_source >>
-     qpat_x_assum `gas_outcome_full _ _ _ _ _ _ kwQ kwR` (irule_at Any) >> simp[]) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ kwQ kwR` kall_tac >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ kwR` (mp_then Any irule gas_prefix_full_bind) >>
+     qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ kwQ kwR` (irule_at Any) >> simp[]) >>
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ kwQ kwR` kall_tac >>
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ kwR` (mp_then Any irule gas_prefix_full_bind) >>
   simp[cj 6 evaluate_storage_trace_frame, cj 6 evaluate_requests_outcomes_frame] >>
   reverse conj_tac >- (simp[Abbr `kwR`] >> Cases_on `res` >> simp[wb_args_exit_def, sumTheory.ISR]) >>
   suspend "callback"
@@ -257,7 +257,7 @@ Resume raw_call_keywords_prefix_from_entry[callback]:
      (impl_tac >- first_assum ACCEPT_TAC) >>
      simp[exprSimPrecompilesTheory.typed_args_post_def,NoAsms]) >>
   qpat_assum `!b x l p base extent t4 G4 tn4 marks kvs esK tk GK tnK.
-       _ ==> gas_outcome_full _ _ _ _ _ _ _ _ /\ gas_prefix_full _ _ _ _ _`
+       _ ==> gas_outcome_full F _ _ _ _ _ _ _ _ /\ gas_prefix_full _ _ _ _ _`
     (qspecl_then [`b`,`data_var`,`len_var`,`dp_var`,`root_base`,`root_extent`,`t4`,`G4`,`tn4`,
                    `marks`,`kvs`,`esK`,`tk`,`GK`,`tnK`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]])) >> simp[]

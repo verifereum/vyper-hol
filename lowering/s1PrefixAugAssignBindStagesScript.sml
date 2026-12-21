@@ -5,7 +5,7 @@ Ancestors
   vyperStorageTrace stmtSimAugAssign stmtSimAugAssignPlaceMemory vyperStorageBackend vyperState list sum
 
 Theorem augassign_target_bind_prefix:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
     (eval_target_place cx target) (es,s,G,tn)
     Q1 (\H res ee gt r. ?exc. res = INR exc /\ R H (INR exc) ee gt r) /\
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0
@@ -35,7 +35,7 @@ Theorem augassign_target_bind_prefix:
     (es,s,G,tn)
 Proof
   strip_tac >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ _`
     (mp_then Any irule gas_prefix_full_bind) >>
   BETA_TAC >>
   simp[evaluate_storage_trace_frame, evaluate_requests_outcomes_frame] >>
@@ -50,7 +50,7 @@ Proof
 QED
 
 Theorem augassign_rhs_bind_prefix:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
     (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
     Q1 (\H res ee gt r. ?exc. res = INR exc /\ R H (INR exc) ee gt r) /\
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0

@@ -13,12 +13,12 @@ Definition hist_pulls_back_def:
   hist_pulls_back vs vs' C C' H <=>
     !stk' PG' G' tn' fn' j t hs' h'.
       frame_history vs' C' stk' PG' G' tn' fn' j t hs' h' /\
-      frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+      frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
         vs' C' stk' PG' G' tn' fn' j t /\ ~decode_stop G' tn' fn' t ==>
       (!stale. dse_stale_access_ok stale j t) \/
       ?stk PG G tn fn i s hs h.
         frame_history vs C stk PG G tn fn i s hs h /\
-        frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+        frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
           vs C stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
         H (fn,PG,h,i,s) (fn',PG',h',j,t)
 End
@@ -47,7 +47,7 @@ QED
 Definition setfmp_boundary_ok_def:
   setfmp_boundary_ok vs C C' B <=>
     !stk PG G tn fn i s stk' PG' G' tn' fn' j t fuel t2.
-      frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+      frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
         vs C stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
       B stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
       j.inst_opcode = SETFMP /\ step_inst fuel C' j t = OK t2 ==>
@@ -56,8 +56,8 @@ Definition setfmp_boundary_ok_def:
 End
 
 Theorem driver_setfmp_run_carry:
-  o2_setfmp_run_ok C vs /\ ptr_run_ok lo C vs /\
-  boundary_run_ok lo vs C B /\ pulls_back vs vs' C C' B /\
+  o2_setfmp_run_ok C vs /\ ptr_run_ok F lo C vs /\
+  boundary_run_ok F lo vs C B /\ pulls_back F vs vs' C C' B /\
   setfmp_boundary_ok vs C C' B ==>
   o2_setfmp_run_ok C' vs'
 Proof
@@ -65,10 +65,10 @@ Proof
        pulls_back_def, setfmp_boundary_ok_def] >>
   qabbrev_tac `Q = \G tn fn (i:instruction) s. ~decode_stop G tn fn s` >>
   strip_tac >> rpt gen_tac >> strip_tac >>
-  rename1 `frame_reachable_while Q vs' C' stk' PG' G' tn' fn' j t` >>
+  rename1 `frame_reachable_while F Q vs' C' stk' PG' G' tn' fn' j t` >>
   rename1 `step_inst fuel C' j t = OK t2` >>
-  qpat_assum `!stk PG G tn fn i s. _ ==> pullback_or_stopped _ _ _ _ _ _ _ _ _ _ _`
-    (fn th => qpat_assum `frame_reachable_while Q vs' C' _ _ _ _ _ _ _`
+  qpat_assum `!stk PG G tn fn i s. _ ==> pullback_or_stopped F _ _ _ _ _ _ _ _ _ _ _`
+    (fn th => qpat_assum `frame_reachable_while F Q vs' C' _ _ _ _ _ _ _`
       (mp_tac o MATCH_MP (SPEC_ALL th))) >>
   PURE_REWRITE_TAC [pullback_or_stopped_def, pullback_at_def] >> BETA_TAC >>
   disch_then (DISJ_CASES_THEN2 STRIP_ASSUME_TAC STRIP_ASSUME_TAC) >>

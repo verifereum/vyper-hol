@@ -8,8 +8,8 @@ Ancestors
   pred_set list pointerConfinedDefs memLocDefs unitShapeDefs passSimulationDefs
 
 Theorem fmp_frame_stop_sink:
-  taint_within D C vs /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  taint_within F D C vs /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
   s.vs_returndata = t.vs_returndata /\
   (inst.inst_opcode = STOP \/ inst.inst_opcode = SINK) /\
@@ -19,7 +19,7 @@ Theorem fmp_frame_stop_sink:
 Proof
   strip_tac >>
   `inst.inst_opcode <> INVOKE` by gvs[] >>
-  `final_taint vs C s1 (step_taint inst s s1 tn) (ret_taint tn inst s)` by
+  `final_taint F vs C s1 (step_taint inst s s1 tn) (ret_taint tn inst s)` by
     (simp[final_taint_def] >> metis_tac[]) >>
   `(step_taint inst s s1 tn).t_stor SUBSET
       D.d_stor s1.vs_call_ctx.cc_address
@@ -96,7 +96,7 @@ QED
 
 Theorem basic_revert_operand[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
   inst.inst_opcode = REVERT /\ MEM op inst.inst_operands /\
   eval_operand op s = SOME x ==>
@@ -114,7 +114,7 @@ QED
 Theorem fmp_stage_basic_result:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\ MEM inst.inst_opcode [STOP; SINK; REVERT; INVALID] /\
   fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
   step_inst k C inst s = r /\ terminates r ==>

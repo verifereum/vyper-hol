@@ -117,7 +117,7 @@ Theorem suffix_checked:
   tn.t_trans SUBSET D.d_trans s.vs_call_ctx.cc_address
     (s.vs_transient s.vs_call_ctx.cc_address) /\
   run_inst_seq [gi;ci] s = OK t ==>
-  ?G' tn'. inst_seq_ptr D lo ctx fn PG G tn [gi;ci;ai] s G' tn'
+  ?G' tn'. inst_seq_ptr F D lo ctx fn PG G tn [gi;ci;ai] s G' tn'
 Proof
   strip_tac >>
   gvs[run_inst_seq_def, AllCaseEqs()] >>
@@ -195,7 +195,7 @@ Theorem suffix_abort_checked:
   tn.t_trans SUBSET D.d_trans s.vs_call_ctx.cc_address
     (s.vs_transient s.vs_call_ctx.cc_address) /\
   step_inst_base gi s = OK u /\ step_inst_base ci u = Abort a t ==>
-  inst_seq_ptr D lo ctx fn PG G tn (gi::ci::tail) s
+  inst_seq_ptr F D lo ctx fn PG G tn (gi::ci::tail) s
     (step_prov PG G gi u) (step_taint gi s u tn)
 Proof
   strip_tac >>

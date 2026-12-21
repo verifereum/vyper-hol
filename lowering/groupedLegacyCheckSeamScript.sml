@@ -22,7 +22,7 @@ Theorem grouped_legacy_check_seam:
   fresh_vars_wrt (skip_end with cs_next_var := SUC skip_end.cs_next_var) hit /\ selected_registration_frame vs entry_taint hit tnhit /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp hit /\
     hit.vs_alloca_next + pending_alloca_size fn hit <= w2n hit.vs_initial_fmp) /\
-  (!D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,[]) (s,FEMPTY,entry_taint)
+  (!D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,fn,[]) (s,FEMPTY,entry_taint)
     [] (OK hit,Ghit,tnhit)) /\
   fn_inst_ids_distinct fn /\ s.vs_allocas = FEMPTY /\
   s = vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|> /\
@@ -38,7 +38,7 @@ Theorem grouped_legacy_check_seam:
      selected_registration_frame vs entry_taint u tn /\
      (ctx_has_dalloca ctx ==> allocas_below_fmp u /\
        u.vs_alloca_next + pending_alloca_size fn u <= w2n u.vs_initial_fmp) /\
-     (!D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,[]) (s,FEMPTY,entry_taint)
+     (!D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,fn,[]) (s,FEMPTY,entry_taint)
        [] (OK u,G,tn)))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -58,7 +58,7 @@ Proof
   disch_then (qx_choosel_then [`u`,`G`,`tn`] (map_every assume_tac o CONJUNCTS)) >>
   `selected_registration_frame vs entry_taint u tn` by
     (fs[selected_registration_frame_def] >> metis_tac[]) >>
-  `!D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,[])
+  `!D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,fn,[])
     (s,FEMPTY,entry_taint) [] (OK u,G,tn)` by
     metis_tac[gas_origin_ptr_path_trans] >>
   qexistsl_tac [`u`,`G`,`tn`] >> asm_rewrite_tac[] >>
@@ -66,7 +66,7 @@ Proof
 QED
 
 Resume grouped_legacy_check_seam[allocation]:
-  qpat_assum `!D explicit. gas_origin_ptr_path _ _ [] (OK u,G,tn)`
+  qpat_assum `!D explicit. gas_origin_ptr_path F _ _ [] (OK u,G,tn)`
     (qspecl_then [`ARB`,`ARB`] assume_tac) >>
   `s.vs_inst_idx = 0` by simp[] >>
   `alloca_history fn s /\ alloca_inv s /\ abi_alloca_history (fn_insts fn) s` by

@@ -64,7 +64,7 @@ Proof
     (Q.INST [`mods` |-> `[(NONE,tops)]`] (SPEC_ALL for_array_snapshot_length_setup))) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (REPEAT_TCL CHOOSE_THEN (map_every assume_tac o CONJUNCTS)) >>
-  rename1 `!D. gas_origin_ptr_path (D,lo,_,ctx,func,PG) (u,Gu,tu) [] (OK tL,GL,tnL)` >>
+  rename1 `!D. gas_origin_ptr_path F (D,lo,_,ctx,func,PG) (u,Gu,tu) [] (OK tL,GL,tnL)` >>
   rename1 `vs = MAP Value xs` >>
   `ghost_sites_placed ctx GL tL` by
     (qpat_assum `ghost_sites_placed ctx Gu u ==> _` (drule_then ACCEPT_TAC)) >>

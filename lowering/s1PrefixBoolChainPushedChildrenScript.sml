@@ -20,9 +20,9 @@ Theorem bool_chain_pushed_default_child:
   EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
     (vyperTypeCallGraph$int_calls_expr_when T e) /\
   expr_body_pre dc pushed (tenv with current_src := NONE) e ee ==>
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       dc pushed (expr_type e) e ee /\
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       dc pushed (expr_type e) e ee /\
   (expr_sim_full_pre (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       dc pushed (expr_type e) e ee (st0,si,sf,shi,shf,op,s,G,tn) ==>

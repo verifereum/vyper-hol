@@ -88,7 +88,7 @@ Theorem extcall_return_step_void:
            od) (ee with gas_obs := tail) =
           (res, ee with gas_obs := tail)) /\
       (!H. valid_horizon cx st0 H ee.storage_trace ==>
-        gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+        gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
           (t, G, tn) [] (r, G', tn') /\
         ((?t'. r = OK t' /\ ?tv. res = INL tv /\
          vv_post H ctx func cenv cx

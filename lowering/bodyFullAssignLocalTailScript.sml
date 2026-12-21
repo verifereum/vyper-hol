@@ -24,7 +24,7 @@ Theorem body_assign_local_word_full_edge:
   ptr_covers G tn p s 32 /\ allocas_from lo s /\
   lookup_var p s = SOME dst /\ eval_operand op s = SOME w /\
   w2n dst + 32 <= s.vs_alloca_next ==>
-  gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK ((mstore (w2n dst) w s) with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G (mk_inst sm.cs_next_id MSTORE [Var p;op] [])
        (mstore (w2n dst) w s),
@@ -80,7 +80,7 @@ Theorem body_assign_local_word_full_store:
       vs_inst_idx := SUC s.vs_inst_idx /\
     tf = step_taint (mk_inst sm.cs_next_id MSTORE [Var p;op] []) s
       (mstore (w2n dst) (typed_val_to_w256 etv v) s) tn /\
-    gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G,tf) /\
+    gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G,tf) /\
     stmt_state_rel H ctx func cenv cx
       (es with scopes := pre ++ (sc |+ (id,entry with value := v)) :: rest) t /\
     ghost_inv_at D lo d cenv cx
@@ -110,7 +110,7 @@ Proof
   drule_all mstore_ghost_frame >>
   disch_then (qspecl_then [`PG`,`G`,`sm.cs_next_id`] strip_assume_tac) >>
   qmatch_asmsub_abbrev_tac `tf.t_var = tn.t_var` >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK ((mstore (w2n dst) (typed_val_to_w256 etv v) s) with
        vs_inst_idx := SUC s.vs_inst_idx),G,tf)` by
     (drule_all body_assign_local_word_full_edge >>
@@ -254,7 +254,7 @@ Theorem body_assign_local_word_full_tail:
     t = (mstore (w2n dst) (typed_val_to_w256 etv v) s) with vs_inst_idx := SUC s.vs_inst_idx /\
     tf = step_taint (mk_inst sm.cs_next_id MSTORE [Var p;op] []) s
       (mstore (w2n dst) (typed_val_to_w256 etv v) s) tn /\
-    gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G,tf) /\
+    gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G,tf) /\
     ?ce.
       stmt_lands lctx sb (INL ()) t /\ ~t.vs_halted /\
       (~block_is_terminated sb /\ ce = cenv) /\

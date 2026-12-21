@@ -45,7 +45,7 @@ Theorem mload_counted_tainted_ambient:
     get_instruction bb s.vs_inst_idx = SOME (mk_inst id MLOAD [Var src] [out]) /\
     ptr_covers G tn src s 32 /\ lookup_var src s = SOME a ==>
     ?G' tn' t.
-      gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+      gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
       t = (update_var out (mload (w2n a) s) s) with
         vs_inst_idx := SUC s.vs_inst_idx /\
       lookup_var out t = SOME (mload (w2n a) s) /\
@@ -122,7 +122,7 @@ Theorem unsigned_shift_counted_path:
     get_instruction bb s.vs_inst_idx = SOME (mk_inst id SHR [bits;data] [out]) /\
     eval_operand bits s = SOME k /\ eval_operand data s = SOME w /\
     op_prov G bits = NONE /\ op_prov G data = NONE /\ op_taint tn bits = {} ==>
-    gas_path_ptr D 0 ctx fn PG G tn s 0
+    gas_path_ptr F D 0 ctx fn PG G tn s 0
       (step_prov PG G (mk_inst id SHR [bits;data] [out])
         (update_var out (word_lsr w (w2n k)) s))
       (step_taint (mk_inst id SHR [bits;data] [out]) s
@@ -136,7 +136,7 @@ Proof
     simp[mk_inst_def, step_SHR] >>
   `ptr_inst_ok D 0 0 ctx fn G tn (mk_inst id SHR [bits;data] [out]) s` by
     (irule unsigned_shift_ptr_inst_ok >> simp[] >> metis_tac[]) >>
-  `gas_path_ptr_edge D 0 ctx fn PG G tn s 0
+  `gas_path_ptr_edge F D 0 ctx fn PG G tn s 0
     (step_prov PG G (mk_inst id SHR [bits;data] [out])
       (update_var out (word_lsr w (w2n k)) s))
     (step_taint (mk_inst id SHR [bits;data] [out]) s
@@ -144,7 +144,8 @@ Proof
     (OK ((update_var out (word_lsr w (w2n k)) s) with
       vs_inst_idx := SUC s.vs_inst_idx))` by
     (simp[mk_inst_def] >> irule (SRULE [mk_inst_def]
-       (Q.INST [`i` |-> `mk_inst id SHR [bits;data] [out]`]
+       (Q.INST [`i` |-> `mk_inst id SHR [bits;data] [out]`,
+                `retaint` |-> `F`]
          straight_line_ptr_edge)) >>
      simp[GSYM mk_inst_def, is_terminator_def]) >>
   drule (cj 2 gas_path_ptr_rules) >>
@@ -161,7 +162,7 @@ Theorem unsigned_shift_counted_clean_ambient:
     op_prov G bits = NONE /\ op_prov G data = NONE /\ op_taint tn bits = {} /\
     shift_taint SHR (w2n k) (op_taint tn data) = {} ==>
     ?G' tn' t.
-      gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+      gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
       lookup_var out t = SOME (word_lsr w (w2n k)) /\
       op_taint tn' (Var out) = {} /\ op_prov G' (Var out) = NONE /\
       t.vs_memory = s.vs_memory /\ tn'.t_mem = tn.t_mem /\

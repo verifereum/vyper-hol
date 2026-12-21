@@ -104,7 +104,7 @@ Theorem selected_member_setup_accepts[local]:
   s.vs_inst_idx = LENGTH st.cs_current_insts ==>
   ?r H u q p'.
     r = s with <| vs_vars := r.vs_vars; vs_inst_idx := r.vs_inst_idx |> /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK r,H,u)) /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK r,H,u)) /\
     r.vs_current_bb = mid.cs_current_bb /\ r.vs_inst_idx = LENGTH mid.cs_current_insts /\
     fresh_vars_wrt limit r /\
     (!op. abi_decoder_operand_live st.cs_next_var op ==> eval_operand op r = eval_operand op s) /\
@@ -295,7 +295,7 @@ Theorem selected_member_run[local]:
     abi_decode_footprint_frame ((d+vo,type_memory_size tv)::scratch) s v /\
     (!q k. MEM (q,k) scratch ==> ?id. st.cs_next_id <= id /\ id < en.cs_next_id /\
       FLOOKUP v.vs_allocas id = SOME (q,k)) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK v,J,z))
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK v,J,z))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `mid.cs_next_var <= limit.cs_next_var` by decide_tac >>
@@ -326,7 +326,7 @@ Proof
        (fn th => pure_once_rewrite_tac [th]) >> simp[]) >>
   `(ctx_has_dalloca ctx ==> allocas_below_fmp r /\
     r.vs_alloca_next + pending_alloca_size fn r <= w2n r.vs_initial_fmp)` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] (OK r,H,u)`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] (OK r,H,u)`
        (qspecl_then [`ARB`,`{}`] mp_tac) >>
      map_every (fn pat => qpat_assum pat mp_tac)
        [`fn_inst_ids_distinct fn`,`r.vs_fmp = s.vs_fmp`,`alloca_inv r`,
@@ -378,8 +378,8 @@ Proof
      qpat_assum `!q k. MEM (q,k) scratch ==> _` drule >> strip_tac >>
      qexists_tac `id` >> rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE decide_tac)) >>
   rpt gen_tac >>
-  qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] (OK r,H,u)` mp_tac >>
-  qpat_assum `!D explicit. gas_origin_ptr_path _ (r,H,u) [] (OK v,J,z)` mp_tac >>
+  qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] (OK r,H,u)` mp_tac >>
+  qpat_assum `!D explicit. gas_origin_ptr_path F _ (r,H,u) [] (OK v,J,z)` mp_tac >>
   POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[gas_origin_ptr_path_trans]
 QED
 
@@ -449,7 +449,7 @@ Definition selected_member_segment_def:
     abi_decode_footprint_frame ((b,n)::scratch) s t /\
     (!q k. MEM (q,k) scratch ==> ?id. st.cs_next_id <= id /\ id < en.cs_next_id /\
       FLOOKUP t.vs_allocas id = SOME (q,k)) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,H,u))
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,H,u))
 End
 
 Theorem selected_member_segment_append[local]:
@@ -491,8 +491,8 @@ Proof
      qpat_assum `!q k. MEM (q,k) sd ==> _` drule >> strip_tac >>
      qexists_tac `id` >> simp[] >> decide_tac) >>
   rpt gen_tac >>
-  qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] (OK t,H,u)` mp_tac >>
-  qpat_assum `!D explicit. gas_origin_ptr_path _ (t,H,u) [] (OK v,J,z)` mp_tac >>
+  qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] (OK t,H,u)` mp_tac >>
+  qpat_assum `!D explicit. gas_origin_ptr_path F _ (t,H,u) [] (OK v,J,z)` mp_tac >>
   POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[gas_origin_ptr_path_trans]
 QED
 
@@ -596,7 +596,7 @@ Proof
      first_assum ACCEPT_TAC) >>
   `(ctx_has_dalloca ctx ==> allocas_below_fmp t /\
     t.vs_alloca_next + pending_alloca_size fn t <= w2n t.vs_initial_fmp)` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] (OK t,H,u)`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] (OK t,H,u)`
        (qspecl_then [`ARB`,`{}`] mp_tac) >>
      map_every (fn pat => qpat_assum pat mp_tac)
        [`fn_inst_ids_distinct fn`,`t.vs_fmp = s.vs_fmp`,`alloca_inv t`,
@@ -685,7 +685,7 @@ Proof
   `!fuel r. run_from fuel ctx fn v = r /\ (!err. r <> Error err) ==>
     ?fuel'. run_from fuel' ctx fn initial = r /\
       (mem_safe_run fuel ctx fn v ==> mem_safe_run fuel' ctx fn initial)` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ _ _ _`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ _ _ _`
        (qspecl_then [`ARB`,`{}`] (mp_tac o MATCH_MP gas_origin_ptr_path_exec)) >>
      POP_ASSUM_LIST (K ALL_TAC) >> simp[exit_result_def] >> metis_tac[]) >>
   qpat_x_assum `selected_member_frame _ _ _ _`
@@ -695,7 +695,7 @@ Proof
   `v.vs_initial_fmp = initial.vs_initial_fmp /\
    v.vs_alloca_next + pending_alloca_size fn v <=
      initial.vs_alloca_next + pending_alloca_size fn initial` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (initial,G,tn) [] (OK v,H,u)`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (initial,G,tn) [] (OK v,H,u)`
        (qspecl_then [`ARB`,`{}`] assume_tac) >>
      drule_all decoder_origin_path_allocation_frame >> simp[NoAsms]) >>
   qexistsl [`v`,`sc`,`H`,`u`] >>

@@ -23,7 +23,7 @@ Ancestors
 
 Theorem fmp_cov_block:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs' C' stk' PG' G' tn' fn' ti t /\
+  frame_reachable F vs' C' stk' PG' G' tn' fn' ti t /\
   fmp_cov D C C' vs vs' fmp eom stk' fn' t /\ active_inst fn' ti t /\
   is_terminator ti.inst_opcode /\ step_inst fuel C' ti t = OK t2 /\
   ~t2.vs_halted /\ enters_block fn' t2 t3 /\ active_inst fn' ti' t3 ==>
@@ -43,7 +43,7 @@ QED
 
 Theorem fmp_cov_call:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs' C' stk' PG' G' tn' fn' ti t /\
+  frame_reachable F vs' C' stk' PG' G' tn' fn' ti t /\
   fmp_cov D C C' vs vs' fmp eom stk' fn' t /\ active_inst fn' ti t /\
   ti.inst_opcode = INVOKE /\ decode_invoke ti = SOME (nm,ops) /\
   lookup_function nm C'.ctx_functions = SOME callee' /\
@@ -63,7 +63,7 @@ QED
 
 Theorem fmp_cov_ret:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs' C' (g::stk') PG' G' tn' fn' ri t /\
+  frame_reachable F vs' C' (g::stk') PG' G' tn' fn' ri t /\
   fmp_cov D C C' vs vs' fmp eom (g::stk') fn' t /\ active_inst fn' ri t /\
   step_inst fuel C' ri t = IntRet ret t_end /\
   bind_outputs g.cf_inst.inst_outputs ret.iret_values

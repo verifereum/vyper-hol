@@ -50,7 +50,7 @@ Proof
 QED
 
 Theorem frame_cached_alloca_not_dynamic:
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\
   wf_function fn /\ vs0.vs_allocas = FEMPTY /\
   FLOOKUP s.vs_allocas aid = SOME site ==>
   ~allocation_is_dynamic (dfg_build_function fn) (Allocation aid)

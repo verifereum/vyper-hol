@@ -16,13 +16,13 @@ Theorem alloca_store_literal_taint_bound:
   step_inst_base (mk_inst id ALLOCA [Lit (n2w n)] [out]) s = OK sa /\
   step_inst_base (mk_inst (id+1) MSTORE [Var out; Lit value] []) sa = OK t /\
   FLOOKUP sa.vs_allocas id = SOME (c,n) /\
-  inst_seq_ptr D lo ctx fn PG G tn
+  inst_seq_ptr F D lo ctx fn PG G tn
     [mk_inst id ALLOCA [Lit (n2w n)] [out];
      mk_inst (id+1) MSTORE [Var out; Lit value] []] s Gf tnf ==>
   tnf.t_mem SUBSET tn.t_mem UNION {i | c <= i /\ i < c+n}
 Proof
   strip_tac >>
-  qmatch_asmsub_abbrev_tac `inst_seq_ptr D lo ctx fn PG G tn [i;j] s Gf tnf` >>
+  qmatch_asmsub_abbrev_tac `inst_seq_ptr F D lo ctx fn PG G tn [i;j] s Gf tnf` >>
   qabbrev_tac `tn1 = step_taint i s sa tn` >>
   `tn1.t_mem SUBSET tn.t_mem UNION {i | c <= i /\ i < c+n}` by
     (simp[Abbr `tn1`, Abbr `i`] >>
@@ -32,7 +32,7 @@ Proof
     (simp[Abbr `j`, step_inst_inst_idx_indep, mk_inst_def, is_terminator_def,
        exec_result_map_def]) >>
   `tnf = step_taint j sa t tn1` by
-    (qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[inst_seq_ptr_def] >>
      simp[Abbr `tn1`] >> metis_tac[]) >>
   `tnf.t_mem SUBSET tn1.t_mem` by
@@ -48,7 +48,7 @@ Theorem alloca_store_literal_head_frame:
   FLOOKUP sa.vs_allocas id = SOME (c,n) /\
   run_inst_seq [mk_inst id ALLOCA [Lit (n2w n)] [out];
     mk_inst (id+1) MSTORE [Var out; Lit value] []] s = OK t /\
-  inst_seq_ptr D lo ctx fn PG G tn
+  inst_seq_ptr F D lo ctx fn PG G tn
     [mk_inst id ALLOCA [Lit (n2w n)] [out];
      mk_inst (id+1) MSTORE [Var out; Lit value] []] s Gf tnf /\
   (a+32 <= c \/ c+n <= a) /\
@@ -94,7 +94,7 @@ Theorem revert_reason_size_cell_checks:
      [STRING #"%" (toString ((v:num)+4))]) s = OK sa /\
   run_inst_seq (TAKE 2 (revert_reason_suffix id v b p q)) s = OK t ==>
   ?Gf tnf c.
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       (TAKE 2 (revert_reason_suffix id v b p q)) s Gf tnf /\
     lookup_var (STRING #"%" (toString ((v:num)+4))) t = SOME c /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
@@ -164,7 +164,7 @@ Resume revert_reason_size_cell_checks[head]:
   `a = n2w z` by fs[] >> simp[] >>
   `z < dimword(:256)` by decide_tac >>
   fs[revert_reason_suffix_def, ADD_ASSOC] >>
-  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)
     (SRULE [GSYM ADD_ASSOC] (Q.INST [`id` |-> `id+5`, `n` |-> `32`]
       alloca_store_literal_head_frame)) >>
   disch_then (qspecl_then [`mstore z 32w sa`, `sa`, `z`, `head`] mp_tac) >>
@@ -184,7 +184,7 @@ Theorem offset_add_clean_load_checks:
   run_inst_seq [mk_inst id ADD [Var bas; Var off] [addr];
     mk_inst (id+1) MLOAD [Var src] [len]] s = OK t ==>
   ?Gf tnf.
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst id ADD [Var bas; Var off] [addr];
        mk_inst (id+1) MLOAD [Var src] [len]] s Gf tnf /\
     lookup_var addr t = SOME (P+n2w n) /\ ptr_covers Gf tnf addr t C /\
@@ -196,7 +196,7 @@ Theorem offset_add_clean_load_checks:
       (!K. ptr_covers G tn x s K ==> ptr_covers Gf tnf x t K))
 Proof
   strip_tac >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ _ _ [i;j] _ _ _` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F _ _ _ _ _ _ _ [i;j] _ _ _` >>
   `op_taint tn (Var bas) = {}` by fs[ptr_covers_def] >>
   `step_inst_base i s = OK (update_var addr (P+n2w n) s)` by
     (simp[Abbr `i`, mk_inst_def] >> asm_simp_tac bool_ss [step_inst_base_opcode_eqs, instruction_accfupds, combinTheory.K_THM, opcode_case_def, venomInstTheory.instruction_accessors] >>
@@ -204,7 +204,7 @@ Proof
   `ptr_inst_ok D 0 0 ctx fn G tn i s` by
     (simp[Abbr `i`] >> irule ptr_inst_ok_copy_len_binop >> simp[]) >>
   simp[Once inst_seq_ptr_def] >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ g1 t1 _ s1 _ _` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F _ _ _ _ _ g1 t1 _ s1 _ _` >>
   `t1.t_mem = tn.t_mem` by
     simp[Abbr `t1`, Abbr `i`, cj 2 copy_len_binop_ghost_frame] >>
   `lookup_var src s1 = SOME Q /\ ptr_covers g1 t1 src s1 32` by
@@ -306,7 +306,7 @@ Theorem revert_reason_seven_checks:
   (w2n Q+32 <= c \/ c+32 <= w2n Q) /\
   run_inst_seq (TAKE 7 (revert_reason_suffix id v (Var b) (Var p) (Var q))) s = OK u ==>
   ?G7 tn7.
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       (TAKE 7 (revert_reason_suffix id v (Var b) (Var p) (Var q))) s G7 tn7 /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
     lookup_var b u = SOME B /\ lookup_var p u = SOME P /\ lookup_var q u = SOME Q /\
@@ -402,7 +402,7 @@ Resume revert_reason_seven_checks[alias_post]:
   qabbrev_tac `cell = STRING #"%" (toString (v+4))` >>
   qabbrev_tac `s5c = s5 with vs_inst_idx := s.vs_inst_idx+2` >>
   `?g5 tn5.
-    inst_seq_ptr D 0 ctx fn PG g2 tn2 as3 s2c g5 tn5 /\
+    inst_seq_ptr F D 0 ctx fn PG g2 tn2 as3 s2c g5 tn5 /\
     op_taint tn5 (Var dst) = {} /\ tn5.t_mem = tn2.t_mem /\
     lookup_var aq s5c = SOME Q /\ lookup_var ap s5c = SOME P /\
     lookup_var dst s5c = SOME (mload (w2n A) s2c) /\
@@ -470,7 +470,7 @@ Resume revert_reason_seven_checks[last_pair]:
   `run_inst_seq as2 s5d = OK ud` by
     simp[Abbr `s5d`, Abbr `ud`, run_inst_seq_inst_idx, exec_result_map_def] >>
   `?g7 tn7.
-    inst_seq_ptr D 0 ctx fn PG g5 tn5 as2 s5d g7 tn7 /\
+    inst_seq_ptr F D 0 ctx fn PG g5 tn5 as2 s5d g7 tn7 /\
     lookup_var addr ud = SOME (P+32w) /\ ptr_covers g7 tn7 addr ud ms /\
     lookup_var len ud = SOME (mload (w2n Q) s5d) /\
     op_taint tn7 (Var len) = {} /\ tn7.t_mem = tn5.t_mem /\
@@ -504,12 +504,12 @@ QED
 
 
 Resume revert_reason_seven_checks[seven_frames]:
-  `inst_seq_ptr D 0 ctx fn PG g2 tn2 (as3 ++ as2) s2c g7 tn7` by
+  `inst_seq_ptr F D 0 ctx fn PG g2 tn2 (as3 ++ as2) s2c g7 tn7` by
     (irule inst_seq_ptr_append_ok >> (conj_tac >- simp[]) >>
      qexistsl [`g5`, `s5c`, `tn5`] >>
      simp[Abbr `s5d`, Abbr `s5c`, Abbr `s2c`, Abbr `as3`, Abbr `ys`,
        revert_reason_suffix_def]) >>
-  `inst_seq_ptr D 0 ctx fn PG G tn (xs ++ ys) s g7 tn7` by
+  `inst_seq_ptr F D 0 ctx fn PG G tn (xs ++ ys) s g7 tn7` by
     (irule inst_seq_ptr_append_ok >>
      (conj_tac >- simp[Abbr `xs`, revert_reason_suffix_def, mk_inst_def, is_terminator_def]) >>
      qexistsl [`g2`, `s2`, `tn2`] >>
@@ -554,7 +554,7 @@ Resume revert_reason_seven_checks[frame_finish]:
   qpat_assum `!a. mload a s5c = _` (qspec_then `w2n Q` assume_tac) >>
   fs[Abbr `ud`, Abbr `s5d`, Abbr `s5c`, Abbr `s2c`,
     lookup_var_def, mload_def, LESS_MOD] >>
-  qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ (xs ++ ys) _ _ _` mp_tac >>
+  qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ (xs ++ ys) _ _ _` mp_tac >>
   asm_rewrite_tac[APPEND_ASSOC]
 QED
 
@@ -566,7 +566,7 @@ Theorem round_ceil32_mask_checks[local]:
   lenvar <> msk /\ tmp <> msk /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf.
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst id NOT [Lit 31w] [msk];
        mk_inst (id+1) ADD [Var lenvar;Lit 31w] [tmp];
        mk_inst (id+2) AND [Var tmp;Var msk] [out]] s Gf tnf /\
@@ -598,14 +598,14 @@ Proof
   `(0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe0w:bytes32) &&
       n2w L + 31w = n2w (contractABI$ceil32 L)` by
     (once_rewrite_tac[WORD_AND_COMM] >> first_assum ACCEPT_TAC) >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ _ _ [h;i;j] _ _ _` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F _ _ _ _ _ _ _ [h;i;j] _ _ _` >>
   `ptr_inst_ok D 0 0 ctx fn G tn h s` by
     (simp[Abbr `h`] >> irule ptr_inst_ok_copy_len_not >> simp[op_taint_def]) >>
   `step_inst_base h s = OK (update_var msk (~31w) s)` by
     (simp[Abbr `h`, mk_inst_def] >> asm_simp_tac bool_ss [step_inst_base_opcode_eqs, instruction_accfupds, combinTheory.K_THM, opcode_case_def, venomInstTheory.instruction_accessors] >>
      simp[exec_pure1_def, eval_operand_def]) >>
   simp[Once inst_seq_ptr_def] >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ g0 t0 _ s0 _ _` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F _ _ _ _ _ g0 t0 _ s0 _ _` >>
   `op_taint t0 (Var msk) = {} /\ t0.t_mem = tn.t_mem /\
    op_taint t0 (Var lenvar) = {}` by
     simp[Abbr `t0`, Abbr `h`, copy_len_not_ghost_frame] >>
@@ -621,7 +621,7 @@ Proof
     (simp[Abbr `i`, mk_inst_def] >> asm_simp_tac bool_ss [step_inst_base_opcode_eqs, instruction_accfupds, combinTheory.K_THM, opcode_case_def, venomInstTheory.instruction_accessors] >>
      simp[exec_pure2_def, eval_operand_def]) >>
   simp[Once inst_seq_ptr_def] >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ g1 t1 _ s1 _ _` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F _ _ _ _ _ g1 t1 _ s1 _ _` >>
   `op_taint t1 (Var tmp) = {} /\ t1.t_mem = tn.t_mem /\
    op_taint t1 (Var msk) = {}` by
     simp[Abbr `t1`, Abbr `i`, copy_len_binop_ghost_frame] >>
@@ -715,7 +715,7 @@ Theorem revert_reason_suffix_checks:
   FLOOKUP sa.vs_allocas (id+5) = SOME (c,32) /\
   (w2n Q+32 <= c \/ c+32 <= w2n Q) /\
   run_inst_seq (TAKE 23 (revert_reason_suffix id v (Var b) (Var p) (Var q))) s = OK t ==>
-  ?Gf tnf. inst_seq_ptr D 0 ctx fn PG G tn
+  ?Gf tnf. inst_seq_ptr F D 0 ctx fn PG G tn
     (revert_reason_suffix id v (Var b) (Var p) (Var q)) s Gf tnf
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -780,7 +780,7 @@ Resume revert_reason_suffix_checks[prefix_memory_rest]:
        step_writes_def, codegenRelTheory.source_memory_write_ranges_def, written_taint_def,
        range_bytes_def, update_var_def, FLOOKUP_DEF] >> SET_TAC[]) >>
   `!code u H tm He te.
-      inst_seq_ptr D 0 ctx fn PG H tm code u He te /\
+      inst_seq_ptr F D 0 ctx fn PG H tm code u He te /\
       EVERY (\i. (!a z t0. step_inst_base i a = OK z ==>
         (step_taint i a z t0).t_mem = t0.t_mem)) code ==> te.t_mem = tm.t_mem` by
     (rpt strip_tac >> drule inst_seq_ptr_invariant >>
@@ -796,7 +796,7 @@ Resume revert_reason_suffix_checks[prefix_memory_rest]:
      metis_tac[add_step_memory_taint_frame]) >>
   `tn7.t_mem = tn2.t_mem` by
     (qpat_assum `!code u H tm He te. _` (qspec_then `readops` mp_tac) >>
-     qpat_x_assum `inst_seq_ptr _ _ _ _ _ G tn _ s g7 tn7` mp_tac >>
+     qpat_x_assum `inst_seq_ptr F _ _ _ _ _ G tn _ s g7 tn7` mp_tac >>
      simp[Abbr `sac`, Abbr `tn1`, Abbr `tn2`, inst_seq_ptr_def] >>
      metis_tac[]) >>
   `tn7.t_mem SUBSET tn.t_mem` by
@@ -850,7 +850,7 @@ Resume revert_reason_suffix_checks[round_post]:
   qabbrev_tac `tmp = STRING #"%" (toString (v+10))` >>
   qabbrev_tac `rnd = STRING #"%" (toString (v+11))` >>
   `?g9 tn9.
-    inst_seq_ptr D 0 ctx fn PG g7 tn7 rs s7c g9 tn9 /\
+    inst_seq_ptr F D 0 ctx fn PG g7 tn7 rs s7c g9 tn9 /\
     op_taint tn9 (Var rnd) = {} /\ tn9.t_mem = tn7.t_mem /\
     (!u. run_inst_seq rs s7c = OK u ==>
       lookup_var rnd u = SOME (n2w (contractABI$ceil32 L)) /\
@@ -934,7 +934,7 @@ Resume revert_reason_suffix_checks[padding_post]:
   qpat_assum `!k. 4 <= k /\ k <= 9 ==> _` (qspec_then `8` assume_tac) >>
   qpat_assum `!k. 4 <= k /\ k <= 9 ==> _` (qspec_then `9` assume_tac) >>
   `L <= contractABI$ceil32 L` by simp[contractABITheory.le_ceil32] >>
-  `?g13 tn13. inst_seq_ptr D 0 ctx fn PG g9 tn9 pad s9d g13 tn13 /\
+  `?g13 tn13. inst_seq_ptr F D 0 ctx fn PG g9 tn9 pad s9d g13 tn13 /\
     (!u. run_inst_seq pad s9d = OK u ==>
       (!x. x <> endvar /\ x <> countvar ==>
         lookup_var x u = lookup_var x s9d /\
@@ -1041,7 +1041,7 @@ Resume revert_reason_suffix_checks[pad_memory_effect]:
   qabbrev_tac `ts = step_taint ps va us ta` >>
   qabbrev_tac `tl = step_taint pl vs ul ts` >>
   `tn13 = step_taint pc vl uc tl` by
-    (qpat_assum `inst_seq_ptr _ _ _ _ _ g9 tn9 pad _ g13 tn13` mp_tac >>
+    (qpat_assum `inst_seq_ptr F _ _ _ _ _ g9 tn9 pad _ g13 tn13` mp_tac >>
      qpat_assum `pad = [pa;ps;pl;pc]` SUBST1_TAC >>
      map_every (fn (step, cursor) =>
        pure_rewrite_tac[Once inst_seq_ptr_def] >> qpat_assum step SUBST1_TAC >>
@@ -1198,7 +1198,7 @@ Resume revert_reason_suffix_checks[second_round_post]:
   impl_tac >- (rpt disj2_tac >> qexists `9` >> simp[]) >>
   disch_then strip_assume_tac >>
   `?g15 tn15.
-    inst_seq_ptr D 0 ctx fn PG g13 tn13 rs2 s13c g15 tn15 /\
+    inst_seq_ptr F D 0 ctx fn PG g13 tn13 rs2 s13c g15 tn15 /\
     op_taint tn15 (Var rnd2) = {} /\ tn15.t_mem = tn13.t_mem /\
     (!u. run_inst_seq rs2 s13c = OK u ==>
       lookup_var rnd2 u = SOME (n2w (contractABI$ceil32 L)) /\
@@ -1274,7 +1274,7 @@ Resume revert_reason_suffix_checks[size_add]:
   `run_inst_seq sizeadd s15c = OK (s16 with vs_inst_idx := s.vs_inst_idx+16)` by
     simp[Abbr `s15c`, run_inst_seq_inst_idx, exec_result_map_def] >>
   qabbrev_tac `szvar = STRING #"%" (toString (v+17))` >>
-  `?g16 tn16. inst_seq_ptr D 0 ctx fn PG g15 tn15 sizeadd s15c g16 tn16 /\
+  `?g16 tn16. inst_seq_ptr F D 0 ctx fn PG g15 tn15 sizeadd s15c g16 tn16 /\
     op_taint tn16 (Var szvar) = {} /\
     (!u. run_inst_seq sizeadd s15c = OK u ==>
       lookup_var szvar u = SOME (32w+n2w (contractABI$ceil32 L)) /\
@@ -1356,7 +1356,7 @@ QED
 Resume revert_reason_suffix_checks[offset_store_post]:
   qabbrev_tac `ap = STRING #"%" (toString (v+6))` >>
   qabbrev_tac `offset = STRING #"%" (toString (v+7))` >>
-  `?g17 tn17. inst_seq_ptr D 0 ctx fn PG g16 tn16 offstore s16c g17 tn17 /\
+  `?g17 tn17. inst_seq_ptr F D 0 ctx fn PG g16 tn16 offstore s16c g17 tn17 /\
     (!i. w2n P <= i /\ i < w2n P+32 ==> i NOTIN tn17.t_mem) /\
     tn17.t_mem SUBSET tn16.t_mem /\
     (!x C. ptr_covers g16 tn16 x s16c C ==>
@@ -1423,7 +1423,7 @@ QED
 
 Resume revert_reason_suffix_checks[totvar_add_post]:
   qabbrev_tac `totvar = STRING #"%" (toString (v+18))` >>
-  `?g18 tn18. inst_seq_ptr D 0 ctx fn PG g17 tn17 totvaradd s17c g18 tn18 /\
+  `?g18 tn18. inst_seq_ptr F D 0 ctx fn PG g17 tn17 totvaradd s17c g18 tn18 /\
     op_taint tn18 (Var totvar) = {} /\
     (!u. run_inst_seq totvaradd s17c = OK u ==>
       lookup_var totvar u = SOME (32w+n2w (32+contractABI$ceil32 L)) /\
@@ -1491,7 +1491,7 @@ Resume revert_reason_suffix_checks[cell_run]:
       mk_inst_def, is_terminator_def] >>
   `run_inst_seq cellops s18c = OK (s20 with vs_inst_idx := s.vs_inst_idx+19)` by
     simp[Abbr `s18c`, run_inst_seq_inst_idx, exec_result_map_def] >>
-  `?g20 tn20. inst_seq_ptr D 0 ctx fn PG g18 tn18 cellops s18c g20 tn20 /\
+  `?g20 tn20. inst_seq_ptr F D 0 ctx fn PG g18 tn18 cellops s18c g20 tn20 /\
     op_taint tn20 (Var loaded) = {} /\
     (!u. run_inst_seq cellops s18c = OK u ==>
       lookup_var loaded u = SOME (n2w (64+contractABI$ceil32 L)) /\
@@ -1543,7 +1543,7 @@ Resume revert_reason_suffix_checks[cell_memory]:
      drule step_MLOAD_local >> metis_tac[]) >>
   qabbrev_tac `ct = step_taint cs s18c cu tn18` >>
   `tn20 = step_taint cl cv cz ct` by
-    (qpat_assum `inst_seq_ptr _ _ _ _ _ g18 tn18 cellops s18c g20 tn20` mp_tac >>
+    (qpat_assum `inst_seq_ptr F _ _ _ _ _ g18 tn18 cellops s18c g20 tn20` mp_tac >>
      qpat_assum `cellops = [cs;cl]` SUBST1_TAC >>
      pure_rewrite_tac[Once inst_seq_ptr_def] >> qpat_assum `step_inst_base cs s18c = _` SUBST1_TAC >>
      pure_rewrite_tac[venomExecSemanticsTheory.exec_result_case_def] >> BETA_TAC >>
@@ -1611,7 +1611,7 @@ Resume revert_reason_suffix_checks[tail_post]:
     (qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s20` mp_tac >>
      simp[NoAsms, Abbr `s20c`, exprPtrUnwrapFramesTheory.copy_allocas_update,
        exprPtrUnwrapFramesTheory.copy_allocas_inst_idx]) >>
-  `?gf tf. inst_seq_ptr D 0 ctx fn PG g20 tn20
+  `?gf tf. inst_seq_ptr F D 0 ctx fn PG g20 tn20
     (DROP 21 (revert_reason_suffix id v (Var b) (Var p) (Var q))) s20c gf tf` by
     (simp[NoAsms, revert_reason_suffix_def] >>
      irule (SRULE [GSYM ADD_ASSOC]
@@ -1714,7 +1714,7 @@ Resume revert_reason_suffix_checks[compose_cell]:
   qexistsl [`g20`, `s20 with vs_inst_idx := s.vs_inst_idx+19`, `tn20`] >>
   simp[] >>
   simp[Abbr `cellops`, Abbr `rest5`, revert_reason_suffix_def, Abbr `s20c`] >>
-  qpat_assum `inst_seq_ptr _ _ _ _ _ g20 tn20 (DROP 21 _) _ gf tf` mp_tac >>
+  qpat_assum `inst_seq_ptr F _ _ _ _ _ g20 tn20 (DROP 21 _) _ gf tf` mp_tac >>
   simp[NoAsms, revert_reason_suffix_def, Abbr `loaded`]
 QED
 

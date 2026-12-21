@@ -334,7 +334,7 @@ Theorem abi_decode_bytes_member_prefix_ptr:
     fn_has_code c5 sb func /\ inst_extends sa c5 /\ same_blocks sa c5 /\
     run_inst_seq (emitted_insts sa c5) s =
       OK (s5 with vs_inst_idx := s.vs_inst_idx) /\
-    inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa c5) s G5 tn5 /\
+    inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa c5) s G5 tn5 /\
     ~s5.vs_halted /\ s5.vs_current_bb = c5.cs_current_bb /\
     s5.vs_inst_idx = LENGTH c5.cs_current_insts /\ fresh_vars_wrt c5 s5 /\
     abi_decode_ptr_window G5 tn5 s5 src b h /\
@@ -888,7 +888,7 @@ Theorem abi_decode_bytes_absolute_revert_observed:
   h < dimword (:256) /\ p+32+max_len < dimword (:256) /\
   (max_len < w2n (mload p s) \/ h < p+32+w2n (mload p s)) /\
   fn_has_code sa sb func /\
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (Abort Revert_abort post,Gf,z) ==>
   !obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (Abort Revert_abort post)
 Proof
@@ -972,7 +972,7 @@ Theorem abi_decode_end_check_pass_ptr:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?u G' tn'.
     run_inst_seq (emitted_insts sa sb) s = OK u /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
     u = s with vs_vars := u.vs_vars /\
     (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s /\
       FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
@@ -1042,7 +1042,7 @@ Proof
   disch_then drule_all >>
   disch_then (qspecl_then [`fn`, `PG`, `D`] strip_assume_tac) >>
   qexistsl_tac [`u`, `G'`, `tn'`] >>
-  `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn'` by
+  `inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn'` by
     (qpat_assum `emitted_insts sa sb = _` SUBST1_TAC >>
      irule inst_seq_ptr_append_run >>
      conj_tac >- simp[mk_inst_def, is_terminator_def] >>

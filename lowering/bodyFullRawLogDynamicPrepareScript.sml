@@ -32,7 +32,7 @@ Theorem raw_log_dynamic_prepare_joint:
   ?t G1 tn1.
     run_inst_seq (emitted_insts sm s2) s = OK t /\
     run_inst_seq_mem_ok (emitted_insts sm s2) s /\
-    inst_seq_ptr D lo ctx func PG G tn (emitted_insts sm s2) s G1 tn1 /\
+    inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sm s2) s G1 tn1 /\
     eval_operand len_op t = SOME (n2w (LENGTH bs)) /\
     eval_operand ptr_op t = SOME (n2w (b+32)) /\
     eval_operands ops t = SOME topics /\
@@ -84,7 +84,7 @@ Proof
   `run_inst_seq_mem_ok
      [mk_inst sm.cs_next_id MLOAD [Var src] [l];
       mk_inst (sm.cs_next_id+1) ADD [Var src;Lit 32w] [p]] s /\
-   inst_seq_ptr D lo ctx func PG G tn
+   inst_seq_ptr F D lo ctx func PG G tn
      [mk_inst sm.cs_next_id MLOAD [Var src] [l];
       mk_inst (sm.cs_next_id+1) ADD [Var src;Lit 32w] [p]] s
      (DRESTRICT G (COMPL {l}) |+ (p,(site,cap)))

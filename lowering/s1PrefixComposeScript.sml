@@ -9,7 +9,7 @@ Ancestors
   list rich_list arithmetic sum pair
 
 Theorem request_site_prepend_path:
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn)
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn)
     marks (OK t,G1,tn1) /\
   request_site (D,lo,explicit,ctx,func,PG) cx H (t,G1,tn1)
     k rq outcome ==>
@@ -155,7 +155,7 @@ fun bind_bad_trace_site_tac bad_pattern =
         end)))
 
 Theorem gas_prefix_full_bind_replay:
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s, G, tn) Q1 R1 /\
   (!H res ee gt r. R1 H res ee gt r ==> ISR res) /\
   gas_prefix_full (DF, lo, explicit, ctx, func, PG) cx st0 source (es, s, G, tn) /\
@@ -165,7 +165,7 @@ Theorem gas_prefix_full_bind_replay:
              (INL v, mid with gas_obs := tail)) /\
      storage_trace_domain cx st0 mid.storage_trace /\
      (!H. valid_horizon cx st0 H mid.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+       gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
          (s,G,tn) marks (OK t,G1,tn1) /\
        Q1 H (INL v) mid G1 tn1 t) ==>
      gas_prefix_full (DF, lo, explicit, ctx, func, PG) cx st0 (next v) (mid, t, G1, tn1)) /\
@@ -177,7 +177,7 @@ Proof
   qpat_x_assum `gas_prefix_full _ _ _ source _`
     (qx_choose_then `left_marks` strip_assume_tac o
      ONCE_REWRITE_RULE[gas_prefix_full_def]) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ source _ _ _`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ source _ _ _`
     (qx_choose_then `marks` strip_assume_tac o
      ONCE_REWRITE_RULE[gas_outcome_full_def])
   >~ [`gas_bad_storage_at _ _ source _ _ _`]
@@ -260,7 +260,7 @@ Resume gas_prefix_full_bind_replay[normal]:
     (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
   impl_tac >- first_assum ACCEPT_TAC >> disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
   `?exit_leaf exit_pg exit_g exit_tn exit_finish.
-     gas_origin_ptr_focus (DF (storage_trace_horizon ee.storage_trace),
+     gas_origin_ptr_focus F (DF (storage_trace_horizon ee.storage_trace),
        lo,explicit,ctx,func,PG) (s,G,tn) marks (exit_leaf,exit_pg,exit_g,exit_tn,exit_finish)` by
     (drule gas_origin_ptr_path_focus >> metis_tac[]) >>
   Cases_on `res`
@@ -287,10 +287,10 @@ Resume gas_prefix_full_bind_replay[success]:
   qpat_x_assum `(?t. r = OK t /\ _) \/ _` strip_assume_tac >> gvs[] >>
   qabbrev_tac `mid = ee with gas_obs := []` >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn)
       marks (OK t,G',tn') /\ Q1 H (INL v) mid G' tn' t` by
     (qx_gen_tac `horizon` >> strip_tac >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (qspec_then `horizon` mp_tac) >>
      impl_tac >- gvs[Abbr `mid`] >> simp[Abbr `mid`, exit_result_def]) >>
   qpat_x_assum `!marks v mid G1 tn1 t. _ ==> gas_prefix_full _ _ _ _ _`
@@ -304,7 +304,7 @@ Resume gas_prefix_full_bind_replay[success]:
       assume_tac)) >>
   `storage_trace_domain cx st0 mid.storage_trace` by gvs[Abbr `mid`] >>
   `valid_horizon cx st0 right_horizon mid.storage_trace` by metis_tac[] >>
-  `gas_origin_ptr_path (DF right_horizon,lo,explicit,ctx,func,PG)
+  `gas_origin_ptr_path F (DF right_horizon,lo,explicit,ctx,func,PG)
      (s,G,tn) marks (OK t,G',tn')` by metis_tac[] >>
   qexists_tac `marks ++ right_marks` >> conj_tac
   >- (qexistsl_tac [`right_horizon`,`right_leaf`,`right_pg`,`right_g`,`right_tn`,
@@ -336,7 +336,7 @@ Resume gas_prefix_full_bind_replay[success]:
     (qpat_assum `!tail. source _ = _`
        (qspec_then `[]` (mp_then Any mp_tac requests_outcomes_frame_result)) >>
      simp[Abbr `mid`]) >>
-  `gas_origin_ptr_path (DF site_horizon,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK t,G',tn')` by
+  `gas_origin_ptr_path F (DF site_horizon,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK t,G',tn')` by
     metis_tac[] >>
   drule_then irule request_site_prepend_path >>
   qpat_x_assum `!tail res ee obs_pre rq outcome sfx H. _ ==>
@@ -348,7 +348,7 @@ QED
 Finalise gas_prefix_full_bind_replay
 
 Theorem gas_prefix_full_bind_path:
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s, G, tn) Q1 R1 /\
   (!H res ee gt r. R1 H res ee gt r ==> ISR res) /\
   gas_prefix_full (DF, lo, explicit, ctx, func, PG) cx st0 source (es, s, G, tn) /\
@@ -365,7 +365,7 @@ Theorem gas_prefix_full_bind_path:
   gas_prefix_full (DF, lo, explicit, ctx, func, PG) cx st0 (bind source next) (es, s, G, tn)
 Proof
   strip_tac >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ Q1 R1`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ Q1 R1`
     (mp_then Any irule gas_prefix_full_bind_replay) >>
   simp[] >> rpt conj_tac >>
   (first_assum ACCEPT_TAC ORELSE
@@ -373,7 +373,7 @@ Proof
      `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
        fs[storage_trace_domain_def] >>
      `gas_path ctx func s (LENGTH marks) (OK t)` by
-       (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+       (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
           (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
         impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
         drule gas_origin_ptr_path_projections >> strip_tac >>
@@ -384,7 +384,7 @@ Proof
 QED
 
 Theorem gas_prefix_full_bind:
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s, G, tn) Q1 R1 /\
   (!H res ee gt r. R1 H res ee gt r ==> ISR res) /\
   gas_prefix_full (DF, lo, explicit, ctx, func, PG) cx st0 source (es, s, G, tn) /\
@@ -400,13 +400,13 @@ Theorem gas_prefix_full_bind:
   gas_prefix_full (DF, lo, explicit, ctx, func, PG) cx st0 (bind source next) (es, s, G, tn)
 Proof
   strip_tac >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ Q1 R1`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ Q1 R1`
     (mp_then Any irule gas_prefix_full_bind_replay) >>
   simp[] >> metis_tac[]
 QED
 
 Theorem gas_prefix_full_bind_no_outcome:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 source
     (es,s,G,tn) Q1 R1 /\
   (!H res ee gt r. R1 H res ee gt r ==> ISR res) /\
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0 source (es,s,G,tn) /\
@@ -419,7 +419,7 @@ Theorem gas_prefix_full_bind_no_outcome:
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0 (bind source next) (es,s,G,tn)
 Proof
   strip_tac >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ Q1 R1`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ Q1 R1`
     (mp_then Any irule gas_prefix_full_bind) >>
   simp[] >> conj_tac
   >- (rpt gen_tac >> strip_tac >>
@@ -440,7 +440,7 @@ Proof
 QED
 
 Theorem gas_prefix_full_ignore_bind:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 source
     (es,s,G,tn) Q1 R1 /\
   (!H res ee gt r. R1 H res ee gt r ==> ISR res) /\
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0 source (es,s,G,tn) /\
@@ -456,13 +456,13 @@ Theorem gas_prefix_full_ignore_bind:
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0 (ignore_bind source next) (es,s,G,tn)
 Proof
   rewrite_tac[ignore_bind_def] >> strip_tac >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ Q1 R1`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ Q1 R1`
     (mp_then Any irule gas_prefix_full_bind) >>
   simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem gas_prefix_full_stmts_cons:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 (eval_stmt cx stmt)
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 (eval_stmt cx stmt)
     (es,s,G,tn) Q1 R1 /\
   (!H res ee gt r. R1 H res ee gt r ==> ISR res) /\
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0 (eval_stmt cx stmt) (es,s,G,tn) /\
@@ -476,14 +476,14 @@ Theorem gas_prefix_full_stmts_cons:
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0 (eval_stmts cx (stmt::stmts)) (es,s,G,tn)
 Proof
   rewrite_tac[Once evaluate_def] >> strip_tac >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ Q1 R1`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ Q1 R1`
     (mp_then Any irule gas_prefix_full_ignore_bind) >>
   fs[evaluate_storage_trace_frame, evaluate_requests_outcomes_frame] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem gas_prefix_full_if:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 condition
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 condition
     (es,s,G,tn) Q1 R1 /\
   (!H res ee gt r. R1 H res ee gt r ==> ISR res) /\
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0 condition (es,s,G,tn) /\
@@ -500,7 +500,7 @@ Theorem gas_prefix_full_if:
     (bind condition (\b. if b then yes else no)) (es,s,G,tn)
 Proof
   strip_tac >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ Q1 R1`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ Q1 R1`
     (mp_then Any irule gas_prefix_full_bind) >>
   simp[storage_trace_frame_cond] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
@@ -511,7 +511,7 @@ Theorem gas_prefix_full_generated_prefix:
   storage_trace_frame source /\
   storage_trace_domain cx st0 es.storage_trace /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+       gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
          (s0,G0,tn0) (REPLICATE n F) (OK s1,G1,tn1)) /\
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0 source
     (es,s1,G1,tn1) ==>
@@ -520,7 +520,7 @@ Proof
   strip_tac >>
   `!marks. gas_explicit (REPLICATE n F ++ marks) s0.vs_gas_readings =
      gas_explicit marks s1.vs_gas_readings` by
-    (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _`
+    (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _`
        (qspec_then `storage_trace_horizon es.storage_trace` mp_tac) >>
      impl_tac >- fs[storage_trace_domain_def] >> strip_tac >>
      drule gas_origin_ptr_path_projections >> strip_tac >>
@@ -533,7 +533,7 @@ Proof
   >- (qexistsl_tac [`H`,`leaf`,`leaf_pg`,`leaf_g`,`leaf_tn`,`finish'`] >>
       conj_tac >- first_assum ACCEPT_TAC >>
       `valid_horizon cx st0 H es.storage_trace` by metis_tac[] >>
-      `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+      `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
           (s0,G0,tn0) (REPLICATE n F) (OK s1,G1,tn1)` by metis_tac[] >>
       drule_then irule (cj 2 gas_origin_ptr_focus_rules) >>
       first_assum ACCEPT_TAC) >>
@@ -547,7 +547,7 @@ Proof
            (fn trace => PURE_REWRITE_TAC[trace,LENGTH_APPEND,LENGTH]) >>
          decide_tac) >>
      metis_tac[valid_horizon_append]) >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _`
     (qspec_then `site_horizon` mp_tac) >>
   impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
   drule_then irule request_site_prepend_path >>
@@ -563,7 +563,7 @@ Theorem gas_prefix_full_zero_prefix_guarded:
   storage_trace_frame source /\
   storage_trace_domain cx st0 es.storage_trace /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+       gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
          (s0,G0,tn0) [] (OK s1,G1,tn1)) /\
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0 source
     (es,s1,G1,tn1) ==>

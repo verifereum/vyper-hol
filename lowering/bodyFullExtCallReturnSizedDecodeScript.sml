@@ -32,7 +32,7 @@ Theorem extcall_return_sized_decode:
         d (type_memory_bytes ce ty) s u /\
       u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
       u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-      (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK u,G',tn')) /\
       ptr_covers G' tn' output u (type_memory_bytes ce ty) /\
       abi_decode_ptr_window G' tn' u source (n2w (B+p)) (L-p) /\
@@ -98,10 +98,10 @@ Theorem extcall_return_sized_decode:
   ghost_kept_at lo cenv es sa G0 tn0 s0 Gf tm ==>
   case evaluate_abi_decode_return (get_tenv cx) ret_type bs of
     INR err => ?z Gr tr. !D explicit.
-      gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (u,Gf,tm) [] (Abort Revert_abort z,Gr,tr)
   | INL value => ?z Gd td.
-      (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (u,Gf,tm) [] (OK z,Gd,td)) /\
       ~z.vs_halted /\ z.vs_current_bb = de.cs_current_bb /\
       z.vs_inst_idx = LENGTH de.cs_current_insts /\ alloca_history func z /\

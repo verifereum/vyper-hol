@@ -7,7 +7,7 @@ Theorem dload_normal_return:
     (set (fn_ir_vars fn) DIFF {a | retpc_var fn a})
     (MAP (\cc. set (fn_ir_vars cc.cf_fn) DIFF {a | retpc_var cc.cf_fn a}) (c::cs))
     PG PH G H tn un s t (c::cs) (d::ds) /\
-  frame_reachable vs0 C (c::cs) PG G tn fn ri s /\ active_inst fn ri s /\
+  frame_reachable F vs0 C (c::cs) PG G tn fn ri s /\ active_inst fn ri s /\
   ri.inst_opcode = RET /\ ptr_use_ok P pv ri /\ FDOM G SUBSET pv /\ taint_ok fn tn ri s /\
   (!a. MEM (Var a) (FRONT ri.inst_operands) ==>
     a IN (set (fn_ir_vars fn) DIFF {a | retpc_var fn a})) /\
@@ -54,7 +54,7 @@ Theorem dload_normal_return:
     dload_control_match qc c.cf_fn d.cf_fn
       (s' with vs_inst_idx := SUC c.cf_state.vs_inst_idx)
       (t' with vs_inst_idx := SUC d.cf_state.vs_inst_idx) i emitted 0 /\ j = HD emitted /\
-    frame_reachable vs0 C cs c.cf_params
+    frame_reachable F vs0 C cs c.cf_params
       (DRESTRICT c.cf_prov (COMPL (set c.cf_inst.inst_outputs)))
       (tn with t_var := DRESTRICT c.cf_tvar (COMPL (set c.cf_inst.inst_outputs)))
       c.cf_fn i (s' with vs_inst_idx := SUC c.cf_state.vs_inst_idx) /\
@@ -135,7 +135,7 @@ Resume dload_normal_return[saved]:
 QED
 
 Resume dload_normal_return[support]:
-  qpat_assum `frame_reachable vs0 C cs _ _ _ c.cf_fn i _`
+  qpat_assum `frame_reachable F vs0 C cs _ _ _ c.cf_fn i _`
     (mp_then Any mp_tac frame_reachable_prov_supported) >>
   disch_then (qspec_then `P` mp_tac) >> simp[] >>
   strip_tac >> rpt conj_tac >> rpt strip_tac >>

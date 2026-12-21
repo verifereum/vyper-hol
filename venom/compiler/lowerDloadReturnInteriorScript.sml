@@ -27,7 +27,7 @@ QED
 Theorem ld_return_point_interior_next:
   o1_ctx_shape C /\
   ld_sync lo P C vs0 stk PG G tn fn inst s t0 A (f::fs) N /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG G tn fn inst s /\
   ^ld_probe_stable lo P Sigma names fs f0 A0 A (f::fs) /\
   fn' = ld_image f /\

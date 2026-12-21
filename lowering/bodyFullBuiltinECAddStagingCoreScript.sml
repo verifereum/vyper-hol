@@ -37,7 +37,7 @@ Theorem ecadd_staging_full_from_transfers:
     ~s.vs_halted /\ lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
     isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) ==>
     ?t G' tn'.
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,G',tn')) /\
       t.vs_memory = (mstore (w2n bw+pd+32)
         (mem_word_at (w2n pw+32) s.vs_memory)
@@ -196,7 +196,7 @@ Theorem ecadd_staging_full_from_transfers:
       else mem_word_at (w2n wi+64) u.vs_memory = q) /\
     (!z. not_fresh_at s2 z ==> lookup_var z u = lookup_var z t2) /\
     (!H. valid_horizon cx st0 H es2.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (t2,G2,tn2) [] (OK u,Gu,tnu) /\
       ghost_kept_at lo cenv es2 s2 G2 tn2 t2 Gu tnu /\
       wb_frame cenv es2 es2 s2 t2 u /\
@@ -1093,14 +1093,14 @@ Resume ecadd_staging_full_from_transfers[after_ghost_kept]:
 QED
 
 Resume ecadd_staging_full_from_transfers[after_wb_frame]:
-  `!D. gas_origin_ptr_path
+  `!D. gas_origin_ptr_path F
      (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (t2,G2,tn2) [] (OK u,Gu,tnu)` by
     (gen_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (t2,G2,tn2) [] (OK ta,Ga,tna)`
-       (fn p1 => qpat_assum `!D. gas_origin_ptr_path _ (ta,Ga,tna) [] (OK tm,Gm,tnm)`
-         (fn p2 => qpat_assum `!D. gas_origin_ptr_path _ (tm,Gm,tnm) [] (OK tp,Gp,tnp)`
-           (fn p3 => qpat_assum `!D. gas_origin_ptr_path _ (tp,Gp,tnp) [] (OK u,Gu,tnu)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (t2,G2,tn2) [] (OK ta,Ga,tna)`
+       (fn p1 => qpat_assum `!D. gas_origin_ptr_path F _ (ta,Ga,tna) [] (OK tm,Gm,tnm)`
+         (fn p2 => qpat_assum `!D. gas_origin_ptr_path F _ (tm,Gm,tnm) [] (OK tp,Gp,tnp)`
+           (fn p3 => qpat_assum `!D. gas_origin_ptr_path F _ (tp,Gp,tnp) [] (OK u,Gu,tnu)`
              (fn p4 => POP_ASSUM_LIST (K all_tac) >>
                map_every assume_tac (map (Q.SPEC `D`) [p1,p2,p3,p4]))))) >>
      metis_tac[fragGasOriginPtrTheory.gas_origin_ptr_path_append,

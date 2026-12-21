@@ -24,7 +24,7 @@ Theorem env_reads_step_full:
     stmt_state_rel H ctx func cenv cx es s0 /\
     ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) ==>
   ?t G' tn'. !H. valid_horizon cx st0 H es.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s0,G0,tn0) [] (OK t,G',tn') /\
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s0,G0,tn0) [] (OK t,G',tn') /\
     stmt_state_rel H ctx func cenv cx es t /\
     eval_operand op t = SOME (val_to_w256 v) /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -78,7 +78,7 @@ Proof
      simp[Abbr `inst`, Abbr `out`]) >>
   conj_tac
   >- (`inst.inst_opcode <> GAS` by simp[Abbr `inst`, Abbr `opc`, mk_inst_def] >>
-      `gas_origin_ptr_edge (DF H,lo,explicit,ctx,func,PG) (s0,G0,tn0)
+      `gas_origin_ptr_edge F (DF H,lo,explicit,ctx,func,PG) (s0,G0,tn0)
         (if inst.inst_opcode = GAS then [(func.fn_name, inst.inst_id) IN explicit] else [])
         (OK (u with vs_inst_idx := SUC s0.vs_inst_idx),
          step_prov PG G0 inst u, step_taint inst s0 u tn0)` by

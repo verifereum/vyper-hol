@@ -54,7 +54,7 @@ Theorem prefix_complete_backedge_support_mode:
   FINITE B /\ B SUBSET {a | d <= a /\ a < d + 32 + SUC j * type_memory_size tv} /\
   DISJOINT B tn.t_mem ==>
   ?t H qt.
-    (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) [] (OK t, H, qt)) /\
+    (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) [] (OK t, H, qt)) /\
     (checked ==> gas_path_mem ctx func s 0 (OK t) /\ alloca_history func t) /\
     (^Ok) k ctx func site ids D N d outsz next limit_st
       tv vs slot_id slot initial (SUC j) (SUC j) t /\
@@ -77,8 +77,8 @@ Theorem prefix_complete_backedge_support_mode:
     t.vs_block_ctx = s.vs_block_ctx /\
     (!x. abi_decoder_older_vars next x ==> lookup_var x t = lookup_var x s) /\
     (!a. a < lo ==> read_byte a t.vs_memory = read_byte a s.vs_memory) /\
-    ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt t) ==>
-     !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn s)
+    ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt t) ==>
+     !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn s)
 Proof
   strip_tac >>
   qabbrev_tac `fresh = STRING #"%" (toString nv)` >>
@@ -96,7 +96,7 @@ Proof
   disch_then (qspecl_then [`id`,`func`,`PG`,`Ddead`] mp_tac) >>
   pure_rewrite_tac[LET_THM] >> BETA_TAC >> strip_tac >>
   qmatch_asmsub_abbrev_tac `step_inst_base _ _ = OK raw` >>
-  qmatch_asmsub_abbrev_tac `ghost_step _ _ _ _ _ _ _ = (H,q)` >>
+  qmatch_asmsub_abbrev_tac `ghost_step F _ _ _ _ _ _ _ = (H,q)` >>
   qmatch_asmsub_abbrev_tac `op_taint qt (Var fresh) = {}` >>
   qexistsl [`jump_to hdr raw`,`H`,`qt`] >>
   `!x. abi_decoder_older_vars next x ==> x <> fresh` by
@@ -121,7 +121,7 @@ Proof
      (TAKE 2 (abi_decode_backedge_insts id iv fresh (Var slot_var) hdr)) s` by
     (irule ctor_checked_increment_mem_ok >> conj_tac >- simp[] >>
      qexists `slot` >> simp[]) >>
-  `checked ==> !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `checked ==> !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
      (s,G,tn) [] (OK (jump_to hdr raw),H,qt)` by
     (rpt strip_tac >> qunabbrevl_tac [`qt`,`q`,`H`,`raw`] >>
      irule prefix_loop_increment_path >> simp[]) >>
@@ -255,9 +255,9 @@ val CshiftModeWithFmp = ``\checked ty tv.
  qt.t_stor = tn.t_stor /\ qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
  (!x. not_fresh_at st x ==> FLOOKUP H x = FLOOKUP G x /\
                            op_taint qt (Var x) = op_taint tn (Var x)) /\
- ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt actual) ==>
-   !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn initial) /\
- (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK actual, H, qt)) /\
+ ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt actual) ==>
+   !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn initial) /\
+ (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK actual, H, qt)) /\
  (checked ==> gas_path_mem ctx func initial 0 (OK actual) /\ alloca_history func actual)``;
 
 val CshiftCode = ``\ty tv.
@@ -314,8 +314,8 @@ val CshiftCode = ``\ty tv.
  qt.t_stor = tn.t_stor /\ qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
  (!x. not_fresh_at st x ==> FLOOKUP H x = FLOOKUP G x /\
                            op_taint qt (Var x) = op_taint tn (Var x)) /\
- ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt actual) ==>
-   !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn initial)``;
+ ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt actual) ==>
+   !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn initial)``;
 
 Theorem prefix_complete_child_iteration_mode_fmp:
  (^CshiftModeWithFmp) checked ty tv ==>
@@ -378,7 +378,7 @@ Theorem prefix_complete_child_iteration_mode_fmp:
  (checked ==> sb + LENGTH (enc (vyper_to_abi_type env ty) av) <=
    LENGTH prepared.vs_data_section /\ alloca_history func prepared) ==>
  ?t H qt A.
- (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (prepared, G, tn) [] (OK t, H, qt)) /\
+ (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (prepared, G, tn) [] (OK t, H, qt)) /\
  (checked ==> gas_path_mem ctx func prepared 0 (OK t) /\ alloca_history func t) /\
  (^Ok) k ctx func site ids D N d outsz next limit_st
    tv vs slot_id slot initial (SUC j) (SUC j) t /\
@@ -404,8 +404,8 @@ Theorem prefix_complete_child_iteration_mode_fmp:
  t.vs_block_ctx = prepared.vs_block_ctx /\
  (!x. abi_decoder_older_vars next x ==> lookup_var x t = lookup_var x prepared) /\
  (!a. a < lo ==> read_byte a t.vs_memory = read_byte a prepared.vs_memory) /\
- ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt t) ==>
-   !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn prepared)
+ ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt t) ==>
+   !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn prepared)
 Proof
  disch_then (mk_asm "child") >> rpt gen_tac >>
  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>

@@ -14,13 +14,13 @@ Theorem toplevel_slot_copy_control_edge[local]:
   lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
   (inst.inst_opcode = EQ \/ inst.inst_opcode = JMP \/ inst.inst_opcode = JNZ) /\
-  gas_path_ptr_edge D lo ctx func PG G tn s 0 G' tn' r ==>
-  gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG)
+  gas_path_ptr_edge F D lo ctx func PG G tn s 0 G' tn' r ==>
+  gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (r,G',tn')
 Proof
   strip_tac >> simp[gas_origin_ptr_edge_def] >>
   irule gas_path_mem_edge_zero_origin >>
-  qpat_x_assum `gas_path_ptr_edge _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `gas_path_ptr_edge F _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
   simp[gas_path_ptr_edge_def, gas_path_mem_edge_def] >> strip_tac >>
   `mem_safe_step fuel ctx inst s` by
     (simp[mem_safe_step_non_invoke, inst_mem_below_frontier_def,
@@ -44,11 +44,11 @@ Theorem toplevel_slot_copy_condition_joint[local]:
     (update_var out (bool_to_word (x=bound)) s) /\
   tn1 = step_taint (mk_inst id EQ [Var ctr; Lit bound] [out]) s
     (update_var out (bool_to_word (x=bound)) s) tn ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (jump_to (if x=bound then yes else no) u),G1,tn1)
 Proof
   strip_tac >>
-  `gas_path_ptr_edge D lo ctx fn PG G tn s 0 G1 tn1 (OK u)` by
+  `gas_path_ptr_edge F D lo ctx fn PG G tn s 0 G1 tn1 (OK u)` by
     (simp[] >> irule copy_eq_counted_edge >> metis_tac[]) >>
   `op_taint tn1 (Var out) = {}` by
     simp[step_taint_def, set_var_taint_def, out_taint_def,
@@ -59,15 +59,15 @@ Proof
    u.vs_inst_idx = SUC s.vs_inst_idx` by
     (gvs[update_var_def, eval_operand_def, lookup_var_def, FLOOKUP_UPDATE,
          allocas_from_def, allocas_below_fmp_def] >> metis_tac[]) >>
-  `gas_path_ptr_edge D lo ctx fn PG G1 tn1 u 0 G1 tn1
+  `gas_path_ptr_edge F D lo ctx fn PG G1 tn1 u 0 G1 tn1
      (OK (jump_to (if x=bound then yes else no) u))` by
     (irule copy_jnz_counted_edge >> simp[] >>
      qexistsl [`jid`, `Var out`] >>
      Cases_on `x=bound` >> gvs[venomExecSemanticsTheory.bool_to_word_def]) >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G1,tn1)` by
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G1,tn1)` by
     (irule toplevel_slot_copy_control_edge >>
      goal_assum (drule_at Any) >> simp[mk_inst_def] >> metis_tac[]) >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (u,G1,tn1) []
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG) (u,G1,tn1) []
      (OK (jump_to (if x=bound then yes else no) u),G1,tn1)` by
     (irule toplevel_slot_copy_control_edge >>
      goal_assum (drule_at Any) >> simp[mk_inst_def] >> metis_tac[]) >>
@@ -84,7 +84,7 @@ Theorem toplevel_slot_copy_header_joint:
   bb.bb_instructions = slot_copy_cond_insts cs n /\ allocas_from lo s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?G1 tn1.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK (slot_copy_cond_result cs n i s),G1,tn1)) /\
     slot_copy_inv cs load original p d n regions i (slot_copy_cond_result cs n i s) /\
     slot_copy_ghost_inv cs load p d root n G0 tn0 i G1 tn1
@@ -105,7 +105,7 @@ Proof
   qabbrev_tac `tn1 = step_taint inst s u tn` >>
   qexistsl [`G1`, `tn1`] >> conj_tac
   >- (rpt gen_tac >>
-      `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+      `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
         (OK (jump_to (if (n2w i:bytes32)=n2w n then slot_copy_exit cs else slot_copy_body cs)
           (u with vs_inst_idx := SUC s.vs_inst_idx)),G1,tn1)` by
         (irule toplevel_slot_copy_condition_joint >>
@@ -146,7 +146,7 @@ Theorem toplevel_slot_copy_joint_exit:
   ?t G1 tn1.
     t = slot_copy_cond_result cs n n s /\
     t.vs_current_bb = slot_copy_exit cs /\ t.vs_inst_idx = 0 /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK t,G1,tn1)) /\
     slot_copy_inv cs load original p d n regions n t /\
     slot_copy_ghost_inv cs load p d root n G0 tn0 n G1 tn1 t /\
@@ -190,10 +190,10 @@ Theorem toplevel_slot_copy_backedge_joint[local]:
   bb.bb_instructions = slot_copy_body_insts cs src (Var root) load /\
   run_inst_seq (TAKE 7 bb.bb_instructions) s = OK t /\
   run_inst_seq_mem_ok (TAKE 7 bb.bb_instructions) s /\
-  inst_seq_ptr D lo ctx fn PG G tn (TAKE 7 bb.bb_instructions) s Gf tnf /\
+  inst_seq_ptr F D lo ctx fn PG G tn (TAKE 7 bb.bb_instructions) s Gf tnf /\
   t.vs_current_bb = s.vs_current_bb /\ allocas_from lo t /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp t) ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (jump_to (slot_copy_cond cs) (t with vs_inst_idx := 7)),Gf,tnf)
 Proof
   strip_tac >>
@@ -203,10 +203,10 @@ Proof
        fs[slot_copy_body_insts_def, TAKE_def, mk_inst_def] >>
      rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
      qpat_x_assum `EVERY _ _` mp_tac >> simp[]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (t with vs_inst_idx := 7),Gf,tnf)` by
-    (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
-       run_inst_seq_gas_origin_ptr_path >>
+    (drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)
+       (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
      disch_then (qspecl_then [`explicit`, `t`, `bb`] mp_tac) >>
      (impl_tac >-
         (qpat_x_assum `!pre i post u. _ ==> dalloca_no_wrap i u` mp_tac >>
@@ -215,12 +215,12 @@ Proof
      simp[slot_copy_body_insts_def, TAKE_def, mk_inst_def]) >>
   `~(t with vs_inst_idx := 7).vs_halted` by
     (drule gas_origin_ptr_path_projections >> metis_tac[gas_path_ptr_ok_not_halted]) >>
-  `gas_path_ptr_edge D lo ctx fn PG Gf tnf (t with vs_inst_idx := 7) 0 Gf tnf
+  `gas_path_ptr_edge F D lo ctx fn PG Gf tnf (t with vs_inst_idx := 7) 0 Gf tnf
     (OK (jump_to (slot_copy_cond cs) (t with vs_inst_idx := 7)))` by
     (irule copy_jmp_counted_edge >> simp[] >>
      qexists `cs.cs_next_id+11` >>
      simp[slot_copy_body_insts_def, get_instruction_def]) >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (t with vs_inst_idx := 7,Gf,tnf) []
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG) (t with vs_inst_idx := 7,Gf,tnf) []
     (OK (jump_to (slot_copy_cond cs) (t with vs_inst_idx := 7)),Gf,tnf)` by
     (irule toplevel_slot_copy_control_edge >> goal_assum (drule_at Any) >>
      simp[] >> conj_tac >- metis_tac[] >>
@@ -246,7 +246,7 @@ Theorem toplevel_slot_copy_body_joint:
   w2n d+32*n <= s.vs_alloca_next /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK (slot_copy_body_result cs p d load i s),Gf,tnf)) /\
     slot_copy_inv cs load original p d n regions (i+1) (slot_copy_body_result cs p d load i s) /\
     slot_copy_ghost_inv cs load p d root n G0 tn0 (i+1) Gf tnf
@@ -264,12 +264,12 @@ Proof
   qpat_x_assum `eval_operand src s = SOME p` assume_tac >>
   drule_all copy_generated_body_segment >>
   disch_then (qspecl_then [`fn`, `PG`, `ARB`] strip_assume_tac) >>
-  `!D. inst_seq_ptr D lo ctx fn PG G tn
+  `!D. inst_seq_ptr F D lo ctx fn PG G tn
     (TAKE 7 (slot_copy_body_insts cs src (Var root) load)) s Gf tnf` by
     (gen_tac >> qpat_x_assum `eval_operand src s = SOME p` assume_tac >>
   drule_all copy_generated_body_segment >>
      disch_then (qspecl_then [`fn`, `PG`, `D`] strip_assume_tac) >>
-     `!ix. inst_seq_ptr D lo ctx fn PG G tn
+     `!ix. inst_seq_ptr F D lo ctx fn PG G tn
        (TAKE 7 (slot_copy_body_insts cs src (Var root) load))
        (s with vs_inst_idx := ix) Gf tnf` by
        metis_tac[inst_seq_ptr_ghost_unique] >>
@@ -328,7 +328,7 @@ Theorem toplevel_slot_copy_joint_step:
   w2n d+32*n <= s.vs_alloca_next /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK (slot_copy_body_result cs p d load i (slot_copy_cond_result cs n i s)),Gf,tnf)) /\
     slot_copy_inv cs load original p d n regions (i+1)
       (slot_copy_body_result cs p d load i (slot_copy_cond_result cs n i s)) /\
@@ -356,7 +356,7 @@ Proof
   disch_then (qspec_then `PG` strip_assume_tac) >>
   qexistsl [`Gf`, `tnf`] >> simp[] >> conj_tac
   >- (rpt gen_tac >>
-      qpat_x_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) _ _`
+      qpat_x_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) _ _`
         (qspecl_then [`D`, `explicit`] mp_tac) >>
       disch_tac >> drule gas_origin_ptr_path_append >>
       disch_then (qspecl_then
@@ -382,7 +382,7 @@ Theorem toplevel_slot_copy_joint_finish:
   w2n d+32*n <= s.vs_alloca_next /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?t Gf tnf.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK t,Gf,tnf)) /\
     t.vs_current_bb = slot_copy_exit cs /\ t.vs_inst_idx = 0 /\
     slot_copy_inv cs load original p d n regions n t /\
@@ -416,7 +416,7 @@ Proof
   (impl_tac >- (simp[] >> decide_tac)) >> strip_tac >>
   qexistsl [`t`, `Gf'`, `tnf'`] >> simp[] >>
   rpt gen_tac >>
-  qpat_x_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) _ _`
+  qpat_x_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) _ _`
     (qspecl_then [`D`, `explicit`] mp_tac) >> disch_tac >>
   drule gas_origin_ptr_path_append >>
   disch_then (qspecl_then [`mid`, `Gf`, `tnf`, `[]`] mp_tac) >>

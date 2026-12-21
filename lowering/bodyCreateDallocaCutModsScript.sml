@@ -7,7 +7,7 @@ Ancestors
 Theorem create_dalloca_cut_bound_no_phi:
   (!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
   MEM func ctx.ctx_functions /\
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s0,G0,tn0) marks (OK s,G,tn) /\
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s0,G0,tn0) marks (OK s,G,tn) /\
   (!fn i u. contextRawReachable$frag_reachable ctx func s0 fn i u ==>
      dalloca_fmp_headroom i u) /\
   lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\

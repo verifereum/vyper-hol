@@ -93,7 +93,7 @@ Theorem row22_supplied_suffix_start:
     MAP (\(_,_,_,tv). tv) slots = DROP n all_tvs /\
     MAP (\(_,_,_,e). e) (DROP k vars) = DROP k defaults /\
     selected_registration_frame s tn t tz /\ tz.t_mem SUBSET tn.t_mem /\
-    (!D exp. gas_origin_ptr_path (D,0,exp,ctx,fn,[]) (s,G,tn) [] (OK t,J,tz))
+    (!D exp. gas_origin_ptr_path F (D,0,exp,ctx,fn,[]) (s,G,tn) [] (OK t,J,tz))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule compile_create_kwarg_allocas_preserves_specs >> strip_tac >>

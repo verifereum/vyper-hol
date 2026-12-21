@@ -31,7 +31,7 @@ Theorem layout_call_taint_restrict:
   relocation_taint_le R tn un /\ (!a b. next a b ==> R a b) ==>
   relocation_taint_le next (tn with t_var := FEMPTY) (un with t_var := FEMPTY)
 Proof
-  simp[relocation_taint_le_def, demand_taint_def, op_taint_def] >>
+  simp[relocation_taint_le_def, taint_le_def, demand_taint_def, op_taint_def] >>
   metis_tac[]
 QED
 

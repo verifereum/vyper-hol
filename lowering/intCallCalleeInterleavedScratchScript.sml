@@ -48,7 +48,7 @@ Theorem intcall_callee_optional_scratch_frame:
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!i. i IN tn'.t_mem <=>
          i IN tn.t_mem \/ (s.vs_alloca_next <= i /\ i < u.vs_alloca_next)) /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G',tn')
+    !D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G',tn')
 Proof
   pure_rewrite_tac[mat_inv_def] >> rpt strip_tac
   >- (qexistsl_tac [`s`,`G`,`tn`] >>
@@ -57,7 +57,7 @@ Proof
   `pre.cs_next_id NOTIN FDOM s.vs_allocas` by
     (strip_tac >> first_x_assum drule >> decide_tac) >>
   drule_all intcall_callee_scratch_joint >>
-  disch_then (qspecl_then [`tn`,`PG`,`G`] (qx_choose_then `u`
+  disch_then (qspecl_then [`tn`,`retaint`,`PG`,`G`] (qx_choose_then `u`
     (qx_choose_then `G'` (qx_choose_then `tn'` strip_assume_tac)))) >>
   qexistsl_tac [`u`,`G'`,`tn'`] >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC)

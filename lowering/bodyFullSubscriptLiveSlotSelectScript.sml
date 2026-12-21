@@ -132,7 +132,7 @@ Theorem subscript_live_slot_select_full:
     vv_post H ctx func cenv cx obj es sa sm s0 mid (PlaceR (StoragePlace tr slot vt)) bvv s /\
     expr_post H ctx func cenv cx idx mid sm sn s fin key iop u /\
     ghost_inv_at (DF H) lo d cenv cx fin Gi tni u) ==>
-  gas_outcome_full_mods
+  gas_outcome_full_mods F
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
     (select_result cx (ArrayT et bd) (PlaceR (StoragePlace tr slot vt)) (ValueSubscript key))
     (fin,u,Gi,tni)
@@ -415,12 +415,12 @@ Proof
         simp[exprLoweringPropsTheory.ci_mono_compile_ptr_load]) >>
      `EVERY (\i. i.inst_opcode <> PARAM) (added_insts sn sb)` by
        drule_then ACCEPT_TAC array_subscript_ptr_load_no_param >>
-     `!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     `!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (u,Gi,tni) [] (OK q,Gq,tnq)` by
        (qpat_assum `idx_in_range _ iw nw` (fn in_range =>
-          qpat_assum `!D. gas_origin_ptr_path _ (u,Gi,tni) [] (if _ then _ else _,Gq,tnq)`
+          qpat_assum `!D. gas_origin_ptr_path F _ (u,Gi,tni) [] (if _ then _ else _,Gq,tnq)`
             (ACCEPT_TAC o SIMP_RULE bool_ss [in_range]))) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (u,Gi,tni) [] (OK q,Gq,tnq)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (u,Gi,tni) [] (OK q,Gq,tnq)`
        (qspec_then `DF H0` (fn path =>
           let
             val rule = REWRITE_RULE [GSYM AND_IMP_INTRO]

@@ -19,7 +19,7 @@ Theorem array_address_binop:
     oper = Var out /\ not_fresh_at b out /\
     eval_operand oper t = SOME w /\ op_taint u oper = {} /\
     op_prov J oper = (if opc = ADD then first_prov G [l;r] else NONE) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,J,u)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,J,u)) /\
     t.vs_current_bb = b.cs_current_bb /\ t.vs_inst_idx = LENGTH b.cs_current_insts /\
     ~t.vs_halted /\ allocas_from lo t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
     t.vs_memory = s.vs_memory /\ t.vs_alloca_next = s.vs_alloca_next /\
@@ -67,8 +67,8 @@ Proof
 QED
 
 Theorem array_address_compose:
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,J,u)) /\
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (t,J,u) [] (OK z,Gz,v)) /\
+  (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,J,u)) /\
+  (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (t,J,u) [] (OK z,Gz,v)) /\
   (!off len. typed_copy_state_frame a off len s t) /\
   (!off len. typed_copy_state_frame b off len t z) /\ ci_mono a b /\
   (!p. not_fresh_at a p ==> FLOOKUP J p = FLOOKUP G p /\
@@ -77,7 +77,7 @@ Theorem array_address_compose:
     op_taint v (Var p) = op_taint u (Var p)) /\
   (!p. op_taint tn (Var p) = {} ==> op_taint u (Var p) = {}) /\
   (!p. op_taint u (Var p) = {} ==> op_taint v (Var p) = {}) ==>
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK z,Gz,v)) /\
+  (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK z,Gz,v)) /\
   (!off len. typed_copy_state_frame a off len s z) /\
   (!p. not_fresh_at a p ==> FLOOKUP Gz p = FLOOKUP G p /\
     op_taint v (Var p) = op_taint tn (Var p)) /\
@@ -103,7 +103,7 @@ Theorem array_address_scaled_offset:
   ?t J u.
     eval_operand sumOp t = SOME (n2w ((if dyn then 32 else 0)+k*stride)) /\
     op_taint u sumOp = {} /\ op_prov J sumOp = NONE /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,J,u)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,J,u)) /\
     t.vs_current_bb = sn.cs_current_bb /\ t.vs_inst_idx = LENGTH sn.cs_current_insts /\
     ~t.vs_halted /\ allocas_from lo t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
     t.vs_memory = s.vs_memory /\ t.vs_alloca_next = s.vs_alloca_next /\

@@ -49,7 +49,7 @@ Theorem method_id_literal_dynamic_endpoint_post:
     (!x. not_fresh_at sa x ==> FLOOKUP G' x = FLOOKUP G0 x /\
        FLOOKUP tn'.t_var x = FLOOKUP tn0.t_var x) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
-       inst_seq_ptr (DF H) lo ctx func PG G0 tn0 (emitted_insts sa sb) s0 G' tn' /\
+       inst_seq_ptr F (DF H) lo ctx func PG G0 tn0 (emitted_insts sa sb) s0 G' tn' /\
        stmt_state_rel H ctx func cenv cx es u) ==>
     !H. valid_horizon cx st0 H es.storage_trace ==>
       vv_post H ctx func cenv cx

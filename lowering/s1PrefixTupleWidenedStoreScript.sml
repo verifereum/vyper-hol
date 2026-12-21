@@ -9,7 +9,7 @@ Ancestors
 
 Theorem tuple_store_head_bad_domain[local]:
   ~s.vs_halted /\ ~storage_trace_domain cx st0 src.storage_trace ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
     (assign_tuple_targets cx g v) (src,s,G,tn) Q R /\
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0
     (assign_tuple_targets cx g v) (src,s,G,tn)
@@ -42,7 +42,7 @@ Theorem tuple_widened_head_placement:
   cs_extends sa c /\ cs_extends c c2 /\
   EVERY (\i. i.inst_opcode <> PARAM) (added_insts sa sb) /\
   ghost_sites_placed ctx G s /\
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK s2,G2,tn2) ==>
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK s2,G2,tn2) ==>
   ghost_sites_placed ctx G2 s2
 Proof
   simp_tac bool_ss [tuple_widened_store_entry_def] >>
@@ -58,7 +58,7 @@ Proof
        simp[GSYM storage_trace_domain_def] >>
      qpat_assum `!H. valid_horizon cx st0 H src.storage_trace ==> stmt_state_rel _ _ _ _ _ _ s /\ _`
        (drule_then (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stmt_state_rel_local_ptrs_alloca o CONJUNCT1))) >>
-  qpat_assum `gas_origin_ptr_path _ (s,G,tn) marks (OK s2,G2,tn2)` (fn path =>
+  qpat_assum `gas_origin_ptr_path _ _ (s,G,tn) marks (OK s2,G2,tn2)` (fn path =>
     qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
       qpat_assum `cs_extends c c2`
         (mp_then (Pat `cs_extends _ _`) mp_tac (MATCH_MP (MATCH_MP
@@ -82,7 +82,7 @@ Theorem tuple_store_widened_prefix_from_heads:
     gas_admissible (assign_tuple_target_list cx (DROP j gs) (DROP j vs)) ok src0 /\
     body_tuple_target_full_ok cx (EL j gs) (EL j vs) /\
     body_tuple_target_prefix_ok cx (EL j gs) (EL j vs) ==>
-    gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+    gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
       (assign_tuple_targets cx (EL j gs) (EL j vs)) (src0,s1,G1,tn1)
       (\H res mid G2 tn2 s2. ?c2 sh2 obs2.
         tuple_widened_store_entry [] (DF,lo,d,ctx,func,shadow_func) (cenv,cx,env,st0,es,ee)
@@ -130,7 +130,7 @@ Proof
        qpat_assum `!j c0 sh0 src0 s1 G1 tn1 obs0. _`
          (qspec_then `j` mp_tac) >>
        simp[] >> disch_then (drule_all_then strip_assume_tac) >> simp[] >>
-       qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _`
+       qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ _`
          (mp_then Any irule gas_outcome_full_post_mono) >> simp[] >>
        rpt strip_tac
        >- fs[Abbr `entry`,tuple_widened_store_entry_def]

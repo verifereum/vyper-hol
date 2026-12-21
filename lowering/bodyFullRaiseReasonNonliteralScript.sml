@@ -41,10 +41,10 @@ Theorem compile_raise_reason_nonliteral_frag_full:
     ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
       (Raise (RaiseReason e)) /\
     call_evaluation_safe cx (int_calls_stmt (Raise (RaiseReason e))) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
     (!ml str. e <> Literal (BaseT (StringT ml)) (StringL str)) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Raise (RaiseReason e)]) (stmt_env cenv lctx ret_ty (Raise (RaiseReason e)))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Raise (RaiseReason e))))
@@ -72,7 +72,7 @@ Proof
     (irule (Q.INST [`calls` |-> `[]`] (SPEC_ALL stmt_expr_body_pre_mods)) >>
      gvs[stmt_exprs_ok_flat, supported_stmt_expr_exists_def,
          supported_raise_exists_def, int_calls_stmt_def, int_calls_raise_reason_def]) >>
-  `expr_vv_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e) e es` by
     (qpat_x_assum `body_expr_full_ok_mods _ _ _ _`
        (mp_tac o CONJUNCT1 o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
@@ -80,7 +80,7 @@ Proof
        `ctx`,`shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`expr_type e`,`es`] mp_tac) >>
      simp[]) >>
   `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e) e es` by
     (drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
      disch_then (qspecl_then [`expr_type e`,`es`,`e`,
@@ -116,7 +116,7 @@ Resume compile_raise_reason_nonliteral_frag_full[expression]:
      strip_tac
      >- (Cases_on `e` >> gvs[gas_shadow_expr_def] >> metis_tac[]) >>
      gvs[gas_shadow_expr_type]) >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_vv_sim_full_def] >>
   disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`sm'`,`vv`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
@@ -124,7 +124,7 @@ Resume compile_raise_reason_nonliteral_frag_full[expression]:
 QED
 
 Resume compile_raise_reason_nonliteral_frag_full[compose]:
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ reasonQ reasonR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ reasonQ reasonR` >>
   pure_rewrite_tac[eval_raise_reason_bind] >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all >> rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _`]
@@ -144,7 +144,7 @@ Resume compile_raise_reason_nonliteral_frag_full[compose]:
   conj_tac
   >~ [`storage_trace_domain _ _ _`] >- suspend "normal" >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac >- simp[] >>
   simp[Abbr `reasonR`] >> rpt gen_tac >> strip_tac >>
   Cases_on `res` >- fs[expr_exit_def] >>
@@ -235,7 +235,7 @@ Resume compile_raise_reason_nonliteral_frag_full[encoder]:
        (mp_then Any mp_tac (cj 1 compiler_compile_var)) >> simp[]) >>
   fs[] >>
   `?z Gf tnf. !H. valid_horizon cx st0 H mid.storage_trace ==>
-     gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (t,G1,tn1) [] (Abort Revert_abort z,Gf,tnf)` by
     (irule (INST_TYPE [alpha |-> ``:type``] reason_nonliteral_encoder_origin_ptr) >>
      simp[] >>

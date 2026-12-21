@@ -43,7 +43,7 @@ Theorem fmp_focus_invoke_result[local]:
   f.cf_params = PG /\ f.cf_prov = G /\ f.cf_tvar = tn.t_var /\
   fmp_stretch_floor sm raw0 lo eom (f::stk) s.vs_fmp fl /\
   wf_function fn /\ ssa_form fn /\ pre_fmp_syntax_ok fn /\
-  frame_reachable vr X stk PG G tn fn ivk s /\
+  frame_reachable F vr X stk PG G tn fn ivk s /\
   active_inst fn ivk s /\ ivk.inst_opcode = INVOKE /\
   active_inst fn' ivk' t /\ ivk'.inst_outputs = ivk.inst_outputs /\
   fmp_focus_rel_at infos ctx runner seed D sm fmp0 raw0 eom (fmp_frame_base raw0 stk) elo lo T
@@ -57,7 +57,7 @@ Theorem fmp_focus_invoke_result[local]:
       ?stk1 tn1 next.
         stack_gas_variant stk stk1 /\
         active_inst fn next (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
-        frame_reachable vr X stk1 PG
+        frame_reachable F vr X stk1 PG
           (DRESTRICT G (COMPL (set ivk.inst_outputs))) tn1 fn next
           (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
         fmp_focus_rel_at infos ctx runner seed D sm fmp0 raw0 eom (fmp_frame_base raw0 stk1) elo lo F
@@ -130,7 +130,7 @@ Theorem fmp_invoke_replay[local]:
   step_inst k X ivk (s with vs_gas_readings := rs) = OK s1 /\
   s1.vs_gas_readings = t1.vs_gas_readings /\
   stack_gas_variant stk stk1 /\
-  frame_reachable (fmp_src_root vs' fmp (p ++ rs)) X stk1 PG G tn fn next
+  frame_reachable F (fmp_src_root vs' fmp (p ++ rs)) X stk1 PG G tn fn next
     (s1 with vs_inst_idx := SUC s.vs_inst_idx) ==>
   ?pre.
     (s1.vs_gas_readings <> [] ==>
@@ -140,7 +140,7 @@ Theorem fmp_invoke_replay[local]:
     (s1.vs_gas_readings = [] ==>
      t1.vs_gas_readings = [] /\ ?m. pre = rs ++ REPLICATE m 0w) /\
     !zs. ?stk_zs. stack_gas_variant stk stk_zs /\
-      frame_reachable (fmp_src_root vs' fmp (p ++ pre ++ zs)) X stk_zs PG G
+      frame_reachable F (fmp_src_root vs' fmp (p ++ pre ++ zs)) X stk_zs PG G
         tn fn next
         (s1 with <|vs_inst_idx := SUC s.vs_inst_idx; vs_gas_readings := zs|>)
 Proof
@@ -148,7 +148,7 @@ Proof
   `?n. s1.vs_gas_readings = DROP n (p ++ rs) /\
     !ys. gas_prefix n ys = gas_prefix n (p ++ rs) ==>
       ?stk_y. stack_gas_variant stk1 stk_y /\
-        frame_reachable (fmp_src_root vs' fmp ys) X stk_y PG G tn fn next
+        frame_reachable F (fmp_src_root vs' fmp ys) X stk_y PG G tn fn next
           (s1 with <|vs_inst_idx := SUC s.vs_inst_idx; vs_gas_readings := DROP n ys|>)` by
     (drule frame_reachable_gas_replay >>
      simp[fmp_src_root_def, stack_gas_variant_def]) >>
@@ -393,7 +393,7 @@ Theorem fmp_stretch_invoke_splice_sites_events:
          fmp_entry_floor_witness infos observed.cu_context runner fn fn' fmp0
            s.vs_current_bb seed) /\
   (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
-     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+     frame_reachable F (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
        fn ivk (s with vs_gas_readings := zs)) /\
   (gs = p ++ s.vs_gas_readings \/
    s.vs_gas_readings = [] /\ isPREFIX gs p /\
@@ -411,7 +411,7 @@ Theorem fmp_stretch_invoke_splice_sites_events:
             ?stk1 tn1 next ns nt.
               stack_gas_variant stk stk1 /\
               active_inst fn next (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
-              frame_reachable (fmp_src_root vs' fmp (p ++ s.vs_gas_readings)) X stk1 PG
+              frame_reachable F (fmp_src_root vs' fmp (p ++ s.vs_gas_readings)) X stk1 PG
                 (DRESTRICT G (COMPL (set ivk.inst_outputs))) tn1 fn next
                 (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
               fmp_focus_rel_at infos observed.cu_context runner seed D sm fmp0 raw0 eom (fmp_frame_base raw0 stk1) elo lo F
@@ -435,7 +435,7 @@ Theorem fmp_stretch_invoke_splice_sites_events:
                 (s1.vs_gas_readings = [] ==>
                  ?m. pre = s.vs_gas_readings ++ REPLICATE m 0w) /\
                 !zs. ?stk_zs. stack_gas_variant stk stk_zs /\
-                  frame_reachable (fmp_src_root vs' fmp (p ++ pre ++ zs)) X stk_zs PG
+                  frame_reachable F (fmp_src_root vs' fmp (p ++ pre ++ zs)) X stk_zs PG
                     (DRESTRICT G (COMPL (set ivk.inst_outputs))) tn1 fn next
                     (s1 with <|vs_inst_idx := SUC s.vs_inst_idx; vs_gas_readings := zs|>))
         | (Halt se, Halt te) => dead_result_rel D r r'
@@ -462,12 +462,12 @@ Proof
   qpat_assum `!zs. ?stk_zs. stack_gas_variant stk stk_zs /\ _`
     (qspec_then `s.vs_gas_readings` (strip_assume_tac o SIMP_RULE (srw_ss()) [])) >>
   `?stk1. stack_gas_variant stk stk1 /\
-     frame_reachable (fmp_src_root vs' fmp gs) X stk1 PG G tn fn ivk s` by
+     frame_reachable F (fmp_src_root vs' fmp gs) X stk1 PG G tn fn ivk s` by
     (mp_tac (Q.INST [`root` |-> `fmp_src_root vs' fmp []`, `C` |-> `X`,
        `zs0` |-> `s.vs_gas_readings`, `gf` |-> `gs`, `i` |-> `ivk`] frame_reachable_at_filling) >>
      fs[fmp_src_root_def, stack_gas_variant_def] >> metis_tac[]) >>
   `?ss. stack_gas_variant stk_zs ss /\
-       frame_reachable (fmp_src_root vs' fmp gs) X ss PG G tn fn ivk
+       frame_reachable F (fmp_src_root vs' fmp gs) X ss PG G tn fn ivk
           (s with vs_gas_readings := s.vs_gas_readings)` by
     (simp[] >> metis_tac[fmp_stack_gas_variant_equiv]) >>
   mp_tac (Q.INST [`D` |-> `D1`, `gf` |-> `gs`, `gs` |-> `p ++ s.vs_gas_readings`,
@@ -793,7 +793,7 @@ Theorem fmp_stretch_invoke_splice_sites:
          fmp_entry_floor_witness infos observed.cu_context runner fn fn' fmp0
            s.vs_current_bb seed) /\
   (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
-     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+     frame_reachable F (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
        fn ivk (s with vs_gas_readings := zs)) /\
   (gs = p ++ s.vs_gas_readings \/
    s.vs_gas_readings = [] /\ isPREFIX gs p /\
@@ -811,7 +811,7 @@ Theorem fmp_stretch_invoke_splice_sites:
             ?stk1 tn1 next ns nt.
               stack_gas_variant stk stk1 /\
               active_inst fn next (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
-              frame_reachable (fmp_src_root vs' fmp (p ++ s.vs_gas_readings)) X stk1 PG
+              frame_reachable F (fmp_src_root vs' fmp (p ++ s.vs_gas_readings)) X stk1 PG
                 (DRESTRICT G (COMPL (set ivk.inst_outputs))) tn1 fn next
                 (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
               fmp_focus_rel_at infos observed.cu_context runner seed D sm fmp0 raw0 eom (fmp_frame_base raw0 stk1) elo lo F
@@ -835,7 +835,7 @@ Theorem fmp_stretch_invoke_splice_sites:
                 (s1.vs_gas_readings = [] ==>
                  ?m. pre = s.vs_gas_readings ++ REPLICATE m 0w) /\
                 !zs. ?stk_zs. stack_gas_variant stk stk_zs /\
-                  frame_reachable (fmp_src_root vs' fmp (p ++ pre ++ zs)) X stk_zs PG
+                  frame_reachable F (fmp_src_root vs' fmp (p ++ pre ++ zs)) X stk_zs PG
                     (DRESTRICT G (COMPL (set ivk.inst_outputs))) tn1 fn next
                     (s1 with <|vs_inst_idx := SUC s.vs_inst_idx; vs_gas_readings := zs|>))
         | (Halt se, Halt te) => dead_result_rel D r r'
@@ -884,7 +884,7 @@ Theorem fmp_stretch_invoke_splice:
          fmp_entry_floor_witness infos observed.cu_context runner fn fn' fmp0
            s.vs_current_bb seed) /\
   (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
-     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+     frame_reachable F (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
        fn ivk (s with vs_gas_readings := zs)) /\
   (gs = p ++ s.vs_gas_readings \/
    s.vs_gas_readings = [] /\ isPREFIX gs p /\
@@ -902,7 +902,7 @@ Theorem fmp_stretch_invoke_splice:
             ?stk1 tn1 next ns nt.
               stack_gas_variant stk stk1 /\
               active_inst fn next (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
-              frame_reachable (fmp_src_root vs' fmp (p ++ s.vs_gas_readings)) X stk1 PG
+              frame_reachable F (fmp_src_root vs' fmp (p ++ s.vs_gas_readings)) X stk1 PG
                 (DRESTRICT G (COMPL (set ivk.inst_outputs))) tn1 fn next
                 (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
               fmp_focus_rel_at infos observed.cu_context runner seed D sm fmp0 raw0 eom (fmp_frame_base raw0 stk1) elo lo F
@@ -923,7 +923,7 @@ Theorem fmp_stretch_invoke_splice:
                 (s1.vs_gas_readings = [] ==>
                  ?m. pre = s.vs_gas_readings ++ REPLICATE m 0w) /\
                 !zs. ?stk_zs. stack_gas_variant stk stk_zs /\
-                  frame_reachable (fmp_src_root vs' fmp (p ++ pre ++ zs)) X stk_zs PG
+                  frame_reachable F (fmp_src_root vs' fmp (p ++ pre ++ zs)) X stk_zs PG
                     (DRESTRICT G (COMPL (set ivk.inst_outputs))) tn1 fn next
                     (s1 with <|vs_inst_idx := SUC s.vs_inst_idx; vs_gas_readings := zs|>))
         | (Halt se, Halt te) => dead_result_rel D r r'

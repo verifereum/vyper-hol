@@ -204,7 +204,7 @@ Resume tuple_assign_widened_prefix_from_heads[write]:
      (!tail. write_place cx (ImmutablePlace NONE id path') (EL j vs)
        (mid with gas_obs := tail) = (INL (),ff with gas_obs := tail)) /\
      ff.storage_trace = mid.storage_trace /\
-     (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (sp,Gp,tp) [] (OK q,Gq,tq)) /\
      tuple_widened_store_entry [] (DF,lo,d,ctx,func,shadow_func) (cenv,cx,env,st0,es,ee)
        (sa,sb,shadow_sb,s0,G0,tn0) (tys,gs,elems,tvs,vs,w,t,tf) (SUC j)
@@ -232,11 +232,11 @@ Resume tuple_assign_widened_prefix_from_heads[write]:
   qpat_x_assum `INL _ = INL _` (SUBST_ALL_TAC o SIMP_RULE (srw_ss()) []) >>
   `cs_extends c0 write_cs` by metis_tac[compileEnvTheory.cs_extends_trans] >>
   `ghost_sites_placed ctx Gq q` by
-    (`gas_origin_ptr_path (DF (storage_trace_horizon mid.storage_trace),lo,
+    (`gas_origin_ptr_path F (DF (storage_trace_horizon mid.storage_trace),lo,
          gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (s1,G1,tn1) marks (OK q,Gq,tq)` by
        (`valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace`
           by simp[GSYM vyperStorageFootprintTheory.storage_trace_domain_def] >>
-        qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+        qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ _`
           (drule_then (fn path => qspecl_then [`sp`,`Gp`,`tp`,`[]`,`OK q`,`Gq`,`tq`] mp_tac
              (MATCH_MP gas_origin_ptr_path_append path))) >> simp[]) >>
      drule_all_then ACCEPT_TAC

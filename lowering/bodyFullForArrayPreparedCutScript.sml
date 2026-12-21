@@ -20,7 +20,7 @@ Theorem for_array_prepared_expr_cut_frag_full:
      lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' = (INL tyv,t) /\
      eval_iterator cx (Array e) s'3' = (INL (src,vs),t') /\
      check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' = (INL x,t'') ==>
-     body_for_full_ok_mods mods exps cx tyv id loop_body vs) /\
+     body_for_full_ok_mods F mods exps cx tyv id loop_body vs) /\
   (!tenv s'' tyv t.
      tenv = get_tenv cx /\
      lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' = (INL tyv,t) ==>
@@ -55,7 +55,7 @@ Theorem for_array_prepared_expr_cut_frag_full:
         for_array_expr_endpoint (DF,lo,d,ctx,func) cenv cx e (es,sa,s0,G0,tn0)
           (vv,se) H rv em G tn u) /\
      (!H. valid_horizon cx st0 H em.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (s0,G0,tn0) marks (OK u,G,tn)) /\
      (!H. valid_horizon cx st0 H es.storage_trace ==>
        stmt_state_rel H ctx func cenv cx es s0 /\ storage_well_formed_on cx es (FST H) /\
@@ -75,12 +75,12 @@ Theorem for_array_prepared_expr_cut_frag_full:
      (!vs. (!tail. array_iterator_results cx (expr_type e) rv (em with gas_obs := tail) =
                      (INL vs,em with gas_obs := tail)) /\
             check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
-            body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
+            body_for_full_ok_mods F mods exps cx tyv id loop_body vs /\
             gas_admissible (eval_for cx tyv id loop_body
                             (if for_rereads_length cx loop_body then
                                OPTION_MAP (λa. (a,LENGTH vs)) (storage_dynarray_source rv)
                              else NONE) vs) (stmt_res_ok lctx) em) ==>
-     gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        cenv.ce_modules cx st0
        (bind (array_iterator_results cx (expr_type e) rv)
          (\vs. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long")
@@ -98,7 +98,7 @@ Theorem for_array_prepared_expr_cut_frag_full:
          (!ir t. r = IntRet ir t ==>
            ctor_immutable_kept lo (bodyPtrDefs$stmts_accesses cenv.ce_modules
              [For id typ (Array e) n loop_body]) cenv cx s0 tn0 t (SND gt)))) ==>
-  stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ cenv
+  stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ cenv
     (bodyPtrDefs$stmts_accesses cenv.ce_modules [For id typ (Array e) n loop_body]) (stmt_env cenv lctx ret_ty (For id typ (Array e) n loop_body))
     (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (For id typ (Array e) n loop_body)))
     (eval_stmt cx (For id typ (Array e) n loop_body)) es
@@ -135,7 +135,7 @@ Proof
   `gas_admissible (eval_expr cx e) expr_vv_res_ok es` by
     (irule forced_expr_admissible_raw >>
      drule_then ACCEPT_TAC expr_body_pre_mods_value_admissible) >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cenv.ce_modules cx st0 (eval_stmt cx (For id typ (Array e) n loop_body)) (es,s0,G0,tn0)
      (\H res ee G' tn' t.
         for_array_loop_post (DF,lo,d,ctx,func) cenv cx lctx (es,sa,s0,G0,tn0) sb
@@ -181,17 +181,17 @@ Resume for_array_prepared_expr_cut_frag_full[normal]:
      qexists_tac `observations` >> fs[]) >>
   qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> _`
     (qspec_then `H0` (drule_then strip_assume_tac)) >>
-  qpat_assum `!H. valid_horizon _ _ H em.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+  qpat_assum `!H. valid_horizon _ _ H em.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
     (qspec_then `H0` (drule_then assume_tac)) >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     (rpt strip_tac >> drule_all_then ACCEPT_TAC body_inv_no_phi_mods) >>
   `!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t` by
     (rpt gen_tac >> strip_tac >> irule gas_origin_ptr_path_dalloca_fmp_headroom >>
-     goal_assum (drule_at (Pat `gas_origin_ptr_path _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `gas_origin_ptr_path _ _ _ _ _`)) >>
      qexists_tac `fn` >> simp[] >> first_assum ACCEPT_TAC) >>
   `!bw cap. d = SOME (bw,cap) ==> allocas_from (w2n bw + cap) u` by
     (rpt gen_tac >> strip_tac >> irule return_buf_allocas_path >>
-     goal_assum (drule_at (Pat `gas_origin_ptr_path _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `gas_origin_ptr_path _ _ _ _ _`)) >>
      qexistsl [`cenv`,`d`,`es`,`sa`] >> simp[]) >>
   `alloca_frame cenv es sa s0 cenv em u` by
     (drule_all vv_post_alloca_frame >> simp[EQ_SYM_EQ]) >>
@@ -221,7 +221,7 @@ Resume for_array_prepared_expr_cut_frag_full[loop_ih]:
              [pairTheory.pair_case_def,sumTheory.sum_case_def,return_def]) >>
         `lift_option_type (evaluate_type (get_tenv cx) typ) "For evaluate_type" es = (INL tyv,es)` by
           simp[lift_option_type_def,return_def] >>
-        qpat_assum `!tenv s'' tyv t s'3' src vs t' s'4' x t''. _ ==> body_for_full_ok_mods _ _ _ _ _ _ _`
+        qpat_assum `!tenv s'' tyv t s'3' src vs t' s'4' x t''. _ ==> body_for_full_ok_mods F _ _ _ _ _ _ _`
           (qspec_then `get_tenv cx` (drule_all o SRULE [])) >> simp[]) >>
      `check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" = return ()` by
        fs[check_def,assert_def,return_def,raise_def,FUN_EQ_THM] >>

@@ -14,7 +14,7 @@ Theorem layout_stop_sink_halt:
     dead_result_rel D (Halt post) (Halt tpost)
 Proof
   strip_tac >>
-  `gas_cut ncut vs0 s /\ ptr_discipline_upto lo ncut C vs0` by
+  `gas_cut ncut vs0 s /\ ptr_discipline_upto F lo ncut C vs0` by
     (drule_all layout_ordinary_entry_cut >> simp[]) >>
   `layout_ordinary_trace vs0 C q0 es qs q g s /\
    layout_ordinary_state D lo C' q0 es qs g s t` by
@@ -24,7 +24,7 @@ Proof
      drule joint_trace_prefix_reachable >>
      pure_rewrite_tac[EVERY_EL] >>
      disch_then (qspec_then `g.lop_cursor` mp_tac) >> simp[]) >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
+  `frame_reachable F vs0 C stk PG G tn fn inst s` by
     (gvs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
   `concretize_local_obs s t /\ concretize_supplement D tn s t` by
@@ -37,7 +37,7 @@ Proof
     (Q.INST [`D` |-> `<| d_stor := K (K UNIV); d_trans := K (K UNIV);
       d_imm := K UNIV; d_ret := K {} |>`]
       (SPEC_ALL concretize_stop_sink_complete))) >> strip_tac >>
-  `taint_within_upto D ncut C vs0` by fs[layout_cut_safe_def] >>
+  `taint_within_upto F D ncut C vs0` by fs[layout_cut_safe_def] >>
   drule_all taint_within_upto_halt >> strip_tac >>
   qexists_tac `post'` >> conj_tac
   >- simp[step_inst_non_invoke] >>

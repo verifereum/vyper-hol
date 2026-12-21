@@ -12,7 +12,7 @@ Theorem code_copy_source_offset:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf t.
     copy_runtime_frame sa s sb t /\
-    (!k. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) Gf tnf) /\
     eval_operand op t = SOME (a + n2w off) /\ op_taint tnf op = {} /\
     copy_old_operand sb op /\
@@ -50,13 +50,13 @@ Theorem code_copy_destination_coverage:
   ptr_covers G tn root s capacity /\ off < capacity /\ off+n <= capacity /\
   w2n a + off < dimword(:256) /\
   copy_runtime_frame sa s sb t /\
-  inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tnf ==>
+  inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tnf ==>
   ?p. op = Var p /\ ptr_covers Gf tnf p t n
 Proof
   strip_tac >> Cases_on `off = 0`
   >- (gvs[compile_lit_byte_offset_def, comp_return_def] >>
       fs[copy_runtime_frame_def, emitted_insts_def, run_inst_seq_def] >>
-      qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ [] _ _ _`
+      qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ [] _ _ _`
         (mp_tac o REWRITE_RULE [inst_seq_ptr_def]) >>
       disch_then (CONJUNCTS_THEN SUBST1_TAC) >>
       qpat_x_assum `s = t` SUBST_ALL_TAC >>

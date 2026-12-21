@@ -64,11 +64,11 @@ Theorem reason_head_ptr_buf_ok:
   (!x k. op = Var x /\ k < 3 ==>
     x <> STRING #"%" (toString (v+k))) /\
   run_inst_seq (reason_head id v M) s = OK t /\
-  inst_seq_ptr D lo ctx func PG G tn (reason_head id v M) s Gf tnf ==>
+  inst_seq_ptr F D lo ctx func PG G tn (reason_head id v M) s Gf tnf ==>
   ptr_buf_ok cenv e op Gf t
 Proof
   strip_tac >> drule_all reason_head_operand_frame >> strip_tac >>
-  `inst_seq_ptr D lo ctx func PG G tn (revert_reason_prefix id v M) s Gf tnf` by
+  `inst_seq_ptr F D lo ctx func PG G tn (revert_reason_prefix id v M) s Gf tnf` by
     fs[reason_head_def, revert_reason_prefix_def] >>
   drule revert_reason_prefix_ghost_observations >> strip_tac >>
   fs[ptr_buf_ok_def] >> rpt strip_tac >>
@@ -120,7 +120,7 @@ Theorem reason_head_region_frame:
   (!k. k < 3 ==> not_local_ptr cenv es.scopes (STRING #"%" (toString (v+k)))) /\
   64+M < dimword (:256) /\
   run_inst_seq (reason_head id v M) s = OK t /\ alloca_inv t /\
-  inst_seq_ptr D lo ctx func PG G tn (reason_head id v M) s Gf tnf /\
+  inst_seq_ptr F D lo ctx func PG G tn (reason_head id v M) s Gf tnf /\
   ((?aid a sz. FLOOKUP s.vs_allocas aid = SOME (a,sz) /\ aid < id /\
       a <= addr /\ addr+len <= a+sz) \/
    (?name a sz. local_region cenv es.scopes s name a sz /\
@@ -130,9 +130,9 @@ Theorem reason_head_region_frame:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `run_inst_seq (revert_reason_prefix id v M) s = OK t /\
-   inst_seq_ptr D lo ctx func PG G tn (revert_reason_prefix id v M) s Gf tnf` by
+   inst_seq_ptr F D lo ctx func PG G tn (revert_reason_prefix id v M) s Gf tnf` by
     fs[reason_head_def, revert_reason_prefix_def] >>
-  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)
     revert_reason_prefix_memory_effects >> disch_then drule >>
   disch_then (qspec_then `t` mp_tac) >> impl_tac >- simp[ADD_COMM] >> strip_tac >>
   `!i. addr <= i /\ i < addr+len ==>
@@ -152,7 +152,7 @@ Theorem reason_head_value_bytes:
   (!k. k < 3 ==> not_local_ptr cenv es.scopes (STRING #"%" (toString (vn+k)))) /\
   64+M < dimword (:256) /\ sm.cs_next_id <= id /\
   run_inst_seq (reason_head id vn M) s = OK t /\ alloca_inv t /\
-  inst_seq_ptr D lo ctx func PG G tn (reason_head id vn M) s Gf tnf /\
+  inst_seq_ptr F D lo ctx func PG G tn (reason_head id vn M) s Gf tnf /\
   vv_at cenv cx ty sa sm es raw vv s /\
   ((?ty'. vv = StackValue ty' op /\ ~is_word_type ty) \/
    (?ty' p. vv = LocatedValue ty' p /\ p.ptr_location = LocMemory /\ p.ptr_operand = op)) /\
@@ -165,7 +165,7 @@ Theorem reason_head_value_bytes:
        i IN tnf.t_mem ==> i IN tn.t_mem)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`) reason_head_region_frame >>
+  drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`) reason_head_region_frame >>
   disch_then drule >> disch_then (qspec_then `t` mp_tac) >>
   disch_then (qspecl_then [`val_footprint rt val`, `w2n w`] assume_tac) >>
   gvs[vv_at_def, expr_val_at_def] >>
@@ -191,7 +191,7 @@ Theorem reason_head_vv_holds:
     x <> STRING #"%" (toString (vn+k))) /\
   64+M < dimword (:256) /\ sm.cs_next_id <= id /\
   run_inst_seq (reason_head id vn M) s = OK t /\ alloca_inv t /\
-  inst_seq_ptr D lo ctx func PG G tn (reason_head id vn M) s Gf tnf /\
+  inst_seq_ptr F D lo ctx func PG G tn (reason_head id vn M) s Gf tnf /\
   vv_at cenv cx ty sa sm es raw vv s /\
   vv_holds cenv cx ty raw vv es s /\
   (!rt val. evaluate_type (get_tenv cx) ty = SOME rt /\
@@ -251,7 +251,7 @@ Proof
     val_in_memory tvt v (off+k) s.vs_memory ==>
     val_in_memory tvt v (off+k) t.vs_memory` by
     (rpt gen_tac >> strip_tac >>
-     `inst_seq_ptr D lo ctx func PG G tn (revert_reason_prefix id vn M) s Gf tnf` by
+     `inst_seq_ptr F D lo ctx func PG G tn (revert_reason_prefix id vn M) s Gf tnf` by
        fs[reason_head_def, revert_reason_prefix_def] >>
      `!j. j < 2 ==> not_local_ptr cenv es.scopes (STRING #"%" (toString (vn+j)))` by
        (rpt strip_tac >> first_assum irule >> decide_tac) >>
@@ -314,21 +314,21 @@ Theorem reason_head_pure_frame:
   (!k. k < 3 ==> not_local_ptr cenv es.scopes (STRING #"%" (toString (vn+k)))) /\
   64+M < dimword (:256) /\ sm.cs_next_id <= id /\
   run_inst_seq (reason_head id vn M) s = OK t /\ alloca_inv t /\
-  inst_seq_ptr D lo ctx func PG G tn (reason_head id vn M) s Gf tnf ==>
+  inst_seq_ptr F D lo ctx func PG G tn (reason_head id vn M) s Gf tnf ==>
   pure_frame cenv func es sm s t
 Proof
   strip_tac >>
   `!name b sz. local_region cenv es.scopes s name b sz ==>
     mem_bytes_at b sz t.vs_memory = mem_bytes_at b sz s.vs_memory` by
     (rpt strip_tac >>
-     drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`) reason_head_region_frame >>
+     drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`) reason_head_region_frame >>
      disch_then drule >> disch_then (qspec_then `t` mp_tac) >>
      disch_then (qspecl_then [`sz`, `b`] mp_tac) >>
      impl_tac >- (simp[] >> disj2_tac >> qexistsl_tac [`name`, `b`, `sz`] >> simp[]) >> simp[]) >>
   `run_inst_seq (revert_reason_prefix id vn M) s = OK t /\
-   inst_seq_ptr D lo ctx func PG G tn (revert_reason_prefix id vn M) s Gf tnf` by
+   inst_seq_ptr F D lo ctx func PG G tn (revert_reason_prefix id vn M) s Gf tnf` by
     fs[reason_head_def, revert_reason_prefix_def] >>
-  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)
     revert_reason_prefix_memory_effects >> disch_then drule >>
   disch_then (qspec_then `t` mp_tac) >> impl_tac >- simp[ADD_COMM] >> strip_tac >>
   rewrite_tac[pure_frame_def] >> conj_tac >- metis_tac[] >> rpt strip_tac >>
@@ -359,7 +359,7 @@ Theorem reason_head_vv_post:
   (!rt val. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
     read_result cx tv ee = (INL val,ee) ==> value_has_type rt val) /\
   run_inst_seq (reason_head id vn M) s = OK t /\ alloca_inv t /\
-  inst_seq_ptr D lo ctx func PG G tn (reason_head id vn M) s Gf tnf /\
+  inst_seq_ptr F D lo ctx func PG G tn (reason_head id vn M) s Gf tnf /\
   EVERY (\op. eval_operand op t = eval_operand op s) (vv_refs vv) ==>
   vv_post H ctx func cenv cx e es sa sm s0 ee tv vv t
 Proof
@@ -383,7 +383,7 @@ Proof
   rpt conj_tac
   >- (irule revertReasonPrefixPtrTheory.revert_reason_prefix_state_rel >>
       simp[] >> qexistsl_tac [`id`, `M`, `s`, `vn`] >> simp[ADD_COMM])
-  >- (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`) reason_head_vv_holds >>
+  >- (drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`) reason_head_vv_holds >>
       disch_then drule >>
       disch_then (drule_at (Pat `vv_at _ _ _ _ _ _ _ _ _`)) >>
       disch_then (qspec_then `t` mp_tac) >>
@@ -400,7 +400,7 @@ Proof
   >- suspend "locals"
   >> strip_tac >> irule exprSimPropsTheory.pure_frame_trans >>
   simp[] >> qexistsl_tac [`ee`, `sm`, `s`] >> simp[] >>
-  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`) reason_head_pure_frame >>
+  drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`) reason_head_pure_frame >>
   disch_then drule >> disch_then (qspecl_then [`t`, `sm`] mp_tac) >> simp[ADD_COMM]
 QED
 
@@ -413,7 +413,7 @@ Resume reason_head_vv_post[old_memory]:
   rpt strip_tac >>
   `FLOOKUP s.vs_allocas aid = SOME (off,sz)` by metis_tac[] >>
   `mem_bytes_at off sz t.vs_memory = mem_bytes_at off sz s.vs_memory` by
-    (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`) reason_head_region_frame >>
+    (drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`) reason_head_region_frame >>
      disch_then drule >> disch_then (qspec_then `t` mp_tac) >>
      disch_then (qspecl_then [`sz`, `off`] mp_tac) >>
      impl_tac >- (simp[ADD_COMM] >> disj1_tac >>
@@ -428,7 +428,7 @@ Resume reason_head_vv_post[locals]:
   `local_region cenv ee.scopes s n b sz` by
     (irule exprSimPropsTheory.local_region_frame_fwd >>
      qexistsl_tac [`s0`, `sa`, `es.scopes`] >> simp[]) >>
-  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`) reason_head_region_frame >>
+  drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`) reason_head_region_frame >>
   disch_then drule >> disch_then (qspec_then `t` mp_tac) >>
   disch_then (qspecl_then [`sz`, `b`] mp_tac) >>
   impl_tac >- (simp[ADD_COMM] >> disj2_tac >>
@@ -448,14 +448,14 @@ Theorem reason_head_ptr_vv_ok:
     x <> STRING #"%" (toString (vn+k))) /\
   64+M < dimword (:256) /\ sm.cs_next_id <= id /\
   run_inst_seq (reason_head id vn M) s = OK t /\ alloca_inv t /\
-  inst_seq_ptr D lo ctx func PG G tn (reason_head id vn M) s Gf tnf /\
+  inst_seq_ptr F D lo ctx func PG G tn (reason_head id vn M) s Gf tnf /\
   vv_at cenv cx ty sa sm es raw vv s /\
   evaluate_type (get_tenv cx) ty = SOME rt /\
   ptr_vv_ok cx ty raw vv es G tn s ==>
   ptr_vv_ok cx ty raw vv es Gf tnf t
 Proof
   strip_tac >> drule_all reason_head_operand_frame >> strip_tac >>
-  `inst_seq_ptr D lo ctx func PG G tn (revert_reason_prefix id vn M) s Gf tnf` by
+  `inst_seq_ptr F D lo ctx func PG G tn (revert_reason_prefix id vn M) s Gf tnf` by
     fs[reason_head_def, revert_reason_prefix_def] >>
   drule revert_reason_prefix_ghost_observations >> strip_tac >>
   `op_taint tnf (vv_operand vv) = op_taint tn (vv_operand vv) /\
@@ -493,7 +493,7 @@ Theorem reason_head_code_value:
   (!k. k < 2 ==> not_local_ptr cenv es.scopes (STRING #"%" (toString (vn+k)))) /\
   64+M < dimword (:256) /\ allocas_from lo s /\ lo <= s.vs_alloca_next /\
   run_inst_seq (reason_head id vn M) s = OK t /\
-  inst_seq_ptr D lo ctx func PG G tn (reason_head id vn M) s Gf tnf /\
+  inst_seq_ptr F D lo ctx func PG G tn (reason_head id vn M) s Gf tnf /\
   val_wf rt val /\ w2n w + type_memory_size rt <= lo /\
   (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
     val_in_memory rt val (w2n w) mem) ==>
@@ -523,7 +523,7 @@ Theorem reason_head_unwrap_value_resources:
     x <> STRING #"%" (toString (vn+k))) /\
   64+M < dimword (:256) /\ sm.cs_next_id <= id /\
   run_inst_seq (reason_head id vn M) s = OK t /\ alloca_inv t /\
-  inst_seq_ptr D lo ctx func PG G tn (reason_head id vn M) s Gf tnf /\
+  inst_seq_ptr F D lo ctx func PG G tn (reason_head id vn M) s Gf tnf /\
   allocas_from lo s /\ lo <= s.vs_alloca_next /\
   vv_at cenv cx ty sa sm es raw vv s /\
   evaluate_type (get_tenv cx) ty = SOME rt /\
@@ -565,20 +565,20 @@ Proof
      val_in_memory rt val (w2n w) mem)` by metis_tac[] >>
   simp[] >> rpt strip_tac >> irule reason_head_code_value >>
   conj_tac >- metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
-  goal_assum (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)) >>
+  goal_assum (drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)) >>
   goal_assum (drule_at (Pat `stmt_state_rel _ _ _ _ _ _ _`)) >>
   simp[] >> metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf, DECIDE ``k < 2 ==> k < 3``]
 QED
 
 Resume reason_head_unwrap_value_resources[stack_buffer]:
   rpt strip_tac >> irule reason_head_ptr_buf_ok >>
-  goal_assum (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)) >>
+  goal_assum (drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)) >>
   fs[vv_operand_def] >> metis_tac[]
 QED
 
 Resume reason_head_unwrap_value_resources[located_buffer]:
   rpt strip_tac >> irule reason_head_ptr_buf_ok >>
-  goal_assum (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)) >>
+  goal_assum (drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)) >>
   fs[vv_operand_def] >> metis_tac[]
 QED
 

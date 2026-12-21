@@ -27,7 +27,7 @@ QED
 
 Theorem ae_frame_block_reachable:
   EVERY wf_function C.ctx_functions /\
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   fn_reachable fn s.vs_current_bb
 Proof
   strip_tac >> drule_all frame_reachable_cfg_histories >> strip_tac >>

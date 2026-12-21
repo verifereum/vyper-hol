@@ -355,7 +355,7 @@ Proof
   drule create_size_operand_scalar >> strip_tac >>
   drule ptr_raw_reachable_frame >> strip_tac >>
   drule_all request_cut_lower_dload_cursor >> strip_tac >>
-  `ptr_discipline v.vs_alloca_next C v` by
+  `ptr_discipline F v.vs_alloca_next C v` by
     metis_tac[ld_o1_src_inv_frontier_discipline_static] >>
   `?P. !g. MEM g C.ctx_functions ==> fn_ptr_ok P g` by
     (fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
@@ -377,7 +377,7 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule create_size_operand_scalar >> strip_tac >>
   drule ptr_raw_reachable_frame >> strip_tac >>
-  rename1 `frame_reachable vt CT stk PG G tn fnT i t` >>
+  rename1 `frame_reachable F vt CT stk PG G tn fnT i t` >>
   `ALL_DISTINCT (fn_labels fnT)` by
     (drule scfg_frame_reachable_functions >>
      fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def, EVERY_MEM] >> metis_tac[]) >>
@@ -424,7 +424,7 @@ Proof
     (qpat_assum `(i.inst_opcode = CREATE /\ _) \/ _` mp_tac >> strip_tac >> simp[]) >>
   drule create_size_operand_scalar >> strip_tac >>
   drule ptr_raw_reachable_frame >> strip_tac >>
-  rename1 `frame_reachable v CT stk PG G un fnT i t` >>
+  rename1 `frame_reachable F v CT stk PG G un fnT i t` >>
   `EVERY all_reachable C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
    ctx_inst_ids_distinct C` by
     fs[o1_inv_def, o1_ctx_shape_def, make_ssa_input_ok_def, EVERY_MEM] >>
@@ -881,7 +881,7 @@ Proof
     (qpat_assum `!suffix. (clip with vs_outcomes := _) = (vi with vs_outcomes := _)`
        (qspec_then `tail` mp_tac) >>
      simp[venom_state_component_equality]) >>
-  qpat_assum `frame_reachable clip (stage 0) _ _ _ _ f0 i0 s0`
+  qpat_assum `frame_reachable F clip (stage 0) _ _ _ _ f0 i0 s0`
     (mp_tac o MATCH_MP
       (Q.INST [`tail` |-> `tail`] (SPEC_ALL frame_reachable_outcome_suffix))) >>
   impl_tac >- first_assum ACCEPT_TAC >>
@@ -891,7 +891,7 @@ Proof
     (irule o1_ctx_shape_wf_functions >> first_assum ACCEPT_TAC) >>
   `raw_reachable vi (stage 0) f0 i0
       (s0 with vs_outcomes := s0.vs_outcomes ++ tail)` by
-    (qpat_assum `frame_reachable vi (stage 0) _ _ _ _ f0 i0 _`
+    (qpat_assum `frame_reachable F vi (stage 0) _ _ _ _ f0 i0 _`
        (fn th => qpat_assum `EVERY wf_function (stage 0).ctx_functions`
          (fn wf => ACCEPT_TAC (MATCH_MP frameRawProjectionTheory.frame_reachable_raw
            (CONJ wf th))))) >>
@@ -1138,7 +1138,7 @@ Proof
   `(vs with vs_outcomes := short) with vs_outcomes :=
       (vs with vs_outcomes := short).vs_outcomes ++ tail = vs` by
     simp[venom_state_component_equality] >>
-  qpat_assum `frame_reachable (vs with vs_outcomes := short) C _ _ _ _ g i s`
+  qpat_assum `frame_reachable F (vs with vs_outcomes := short) C _ _ _ _ g i s`
     (mp_tac o MATCH_MP
       (Q.INST [`tail` |-> `tail`] (SPEC_ALL frame_reachable_outcome_suffix))) >>
   impl_tac >- first_assum ACCEPT_TAC >>

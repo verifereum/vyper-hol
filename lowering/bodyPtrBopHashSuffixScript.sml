@@ -155,7 +155,7 @@ Theorem bop_hash_compile_ptr_cursor:
    (?str. v = StringV str /\ LENGTH str < dimword(:256))) /\
   run_inst_seq (emitted_insts sc sd) (s with vs_inst_idx := LENGTH sc.cs_current_insts) = OK t ==>
   ?G' tn'.
-    gas_path_ptr D 0 ctx fn PG G tn (s with vs_inst_idx := LENGTH sc.cs_current_insts)
+    gas_path_ptr F D 0 ctx fn PG G tn (s with vs_inst_idx := LENGTH sc.cs_current_insts)
       0 G' tn' (OK (t with vs_inst_idx := LENGTH sd.cs_current_insts)) /\
     op_prov G' op = NONE /\ op_taint tn' op = {} /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\
@@ -169,7 +169,7 @@ Proof
       (SPEC_ALL bop_hash_compile_ptr)))) >>
   disch_then (qspecl_then [`PG`, `D`] strip_assume_tac) >>
   qexistsl_tac [`G'`, `tn'`] >> simp[] >>
-  qpat_x_assum `gas_path_ptr _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >> simp[]
+  qpat_x_assum `gas_path_ptr F _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >> simp[]
 QED
 
 Theorem bop_hash_pair_ptr:
@@ -193,7 +193,7 @@ Theorem bop_hash_pair_ptr:
       tv2 <> BaseTV AddressT /\ (!k. tv2 <> BaseTV (BytesT (Fixed k)))) \/
    (?str. v2 = StringV str /\ LENGTH str < dimword(:256))) /\
   run_inst_seq (emitted_insts sc se) s = OK t ==>
-  ?G' tn'. gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+  ?G' tn'. gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
       (OK (t with vs_inst_idx := s.vs_inst_idx + 6)) /\
     op_prov G' h1 = NONE /\ op_prov G' h2 = NONE /\
     op_taint tn' h1 = {} /\ op_taint tn' h2 = {} /\
@@ -241,7 +241,7 @@ Proof
   irule (SIMP_RULE (srw_ss()) []
     (Q.INST [`n` |-> `0`, `m` |-> `0`] (SPEC_ALL gas_path_ptr_then))) >>
   qexistsl_tac [`G'`, `u with vs_inst_idx := LENGTH sd.cs_current_insts`, `tn'`] >>
-  qpat_x_assum `gas_path_ptr _ _ _ _ _ G tn _ _ _ _ _` mp_tac >>
-  qpat_x_assum `gas_path_ptr _ _ _ _ _ G' tn' _ _ _ _ _` mp_tac >>
+  qpat_x_assum `gas_path_ptr F _ _ _ _ _ G tn _ _ _ _ _` mp_tac >>
+  qpat_x_assum `gas_path_ptr F _ _ _ _ _ G' tn' _ _ _ _ _` mp_tac >>
   simp[arithmeticTheory.ADD_ASSOC]
 QED

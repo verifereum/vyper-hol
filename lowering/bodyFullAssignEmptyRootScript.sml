@@ -203,7 +203,7 @@ Theorem assign_empty_root_machine[local]:
   return_buf_frame d ce sa s /\ alloca_history func s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ~block_is_terminated sb /\ ?q Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK q,Gf,tf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK q,Gf,tf)) /\
     q.vs_memory = (mstore off 0w s).vs_memory /\
     (q with <|vs_vars := s.vs_vars; vs_memory := s.vs_memory;
       vs_immutables := s.vs_immutables; vs_prev_bb := s.vs_prev_bb;
@@ -265,7 +265,7 @@ Theorem assign_empty_immutable_fragment_linked:
   has_length_word (expr_type e) /\ is_empty_value_expr e /\
   compile_get_target_ptr compile_expr ce (TopLevelNameTarget (src,id)) =
     comp_return (Lit (n2w off),SOME LocCode,SOME (ValPT ity)) ==>
-  stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ ce
+  stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ ce
     (bodyPtrDefs$stmts_accesses ce.ce_modules [Assign (BaseTarget (TopLevelNameTarget (src,id))) e]) (stmt_env ce lctx ret_ty (Assign (BaseTarget (TopLevelNameTarget (src,id))) e))
     (stmt_env (gas_shadow_env T ce) lctx ret_ty
       (gas_shadow_stmt (Assign (BaseTarget (TopLevelNameTarget (src,id))) e)))

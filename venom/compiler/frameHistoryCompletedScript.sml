@@ -136,7 +136,7 @@ QED
 
 Theorem frame_reachable_observation_histories:
   EVERY wf_function ctx.ctx_functions /\
-  frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+  frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
   ?hs h. frame_history vs0 ctx stk PG G tn fn inst s hs h /\
     frame_history_cfg fn h /\ history_instruction_prefix fn h /\
     history_completed_blocks fn h /\

@@ -34,7 +34,7 @@ End
 Definition inliner_uncut_rfp_checked_def:
   inliner_uncut_rfp_checked lo C vs <=>
     !stk PG G tn fn inst s.
-      frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+      frame_reachable_while F (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
         vs C stk PG G tn fn inst s /\
       ~cut_safe_decode_stop G tn fn s /\ ~rfp_cut_safe_at fn s ==>
       access_ok lo G (fn with fn_blocks := []) inst s
@@ -48,13 +48,13 @@ Definition inliner_site_inv_def:
       inst_mem_below_frontiers inst s \/ in_revert_forward fn s \/
       cut_safe_decode_read_at fn inst s) C vs /\
     EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-    (?lo. fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+    (?lo. fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
           inliner_uncut_rfp_checked lo C vs /\
           !stk PG G tn fn inst s.
-            frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+            frame_reachable_while F (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
               vs C stk PG G tn fn inst s /\ ~cut_safe_decode_stop G tn fn s ==>
             ptr_state_ok lo G tn fn inst s) /\
-    taint_within D C vs /\ fmp_free_ctx C /\ mem_inv dload_offset_ok C vs /\
+    taint_within F D C vs /\ fmp_free_ctx C /\ mem_inv dload_offset_ok C vs /\
     (?P W. (!nm. W nm SUBSET P nm) /\
            EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
              C.ctx_functions /\ inline_ptr_ok P W (reachable_ctx C)) /\
@@ -120,7 +120,7 @@ QED
 Theorem frame_reachable_inliner_ctx:
   ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
   EVERY wf_function C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   MEM fn (reachable_ctx C).ctx_functions
 Proof
   strip_tac >>

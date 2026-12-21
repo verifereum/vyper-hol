@@ -14,7 +14,7 @@ Ancestors
 Theorem scfg_request_cut_frame_rows:
   scfg_context_trace C C' /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   ptr_discipline_rq_upto lo k C vs /\ (ctx_has_dalloca C' ==> ctx_has_dalloca C) /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C' stk PG G tn g j t /\ request_cut k t ==>
   (access_ok lo G g j t /\ taint_ok g tn j t \/ decode_stop G tn g t) /\
   allocas_from lo t /\
@@ -40,7 +40,7 @@ Proof
       drule_all scfg_context_trace_live_frame_back >> strip_tac >>
       drule_all scfg_live_position_request_back >>
       disch_then (qspec_then `C` strip_assume_tac) >>
-      rename1 `frame_reachable vs C fs PG G tn f i src` >>
+      rename1 `frame_reachable F vs C fs PG G tn f i src` >>
       rename1 `step_inst fuel C i src = OK out` >>
       `active_inst f i src` by metis_tac[scfg_frame_reachable_active] >>
       `request_cut k src` by
@@ -55,7 +55,7 @@ Proof
   drule_all scfg_context_trace_live_frame_back >> strip_tac >>
   drule_all scfg_live_position_halt_back >>
   disch_then (qspec_then `C` strip_assume_tac) >>
-  rename1 `frame_reachable vs C fs PG G tn f i src` >>
+  rename1 `frame_reachable F vs C fs PG G tn f i src` >>
   rename1 `step_inst fuel C i src = Halt out` >>
   `active_inst f i src` by metis_tac[scfg_frame_reachable_active] >>
   `request_cut k src` by

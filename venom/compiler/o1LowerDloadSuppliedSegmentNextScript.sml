@@ -42,7 +42,7 @@ Theorem ld_joint_dloadbytes_next_static:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   dload_offset_ok C fn inst s /\
-  ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+  ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
   inst.inst_opcode = DLOADBYTES /\ step_inst fuel C inst s = OK s1 ==>
   ?inst2 es t2 t3 fn' bb'.
@@ -183,7 +183,7 @@ Theorem ld_joint_dload_next_static:
     n a U B HP H sites X ts /\ o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   dload_offset_ok C fn inst s /\ mem_inv dload_headroom_ok C vs /\
   callee_first names C.ctx_functions /\
-  ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+  ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
   inst.inst_opcode = DLOAD /\ step_inst fuel C inst s = OK s1 ==>
   ?inst2 es t1 t2 t3 t4 fn' bb' X1.
@@ -433,7 +433,7 @@ Theorem ld_joint_dloadbytes_next:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ o1_ctx_shape C /\ o1_run_state_ok vs /\
   dload_offset_ok C fn inst s /\
-  ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+  ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
   inst.inst_opcode = DLOADBYTES /\ step_inst fuel C inst s = OK s1 ==>
   ?inst2 es t2 t3 fn' bb'.
@@ -458,7 +458,7 @@ Theorem ld_joint_dload_next:
     n a U B HP H sites X ts /\ o1_ctx_shape C /\ o1_run_state_ok vs /\
   dload_offset_ok C fn inst s /\ mem_inv dload_headroom_ok C vs /\
   callee_first names C.ctx_functions /\
-  ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+  ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
   inst.inst_opcode = DLOAD /\ step_inst fuel C inst s = OK s1 ==>
   ?inst2 es t1 t2 t3 t4 fn' bb' X1.

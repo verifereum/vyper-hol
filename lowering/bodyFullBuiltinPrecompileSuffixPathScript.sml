@@ -67,7 +67,7 @@ Theorem precompile_suffix_origin_path:
     (s.vs_accounts s.vs_call_ctx.cc_address).storage /\
   tn.t_trans SUBSET D.d_trans s.vs_call_ctx.cc_address
     (s.vs_transient s.vs_call_ctx.cc_address) ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [F]
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [F]
     (OK (q with vs_inst_idx := s.vs_inst_idx + 3),G2,tn2)
 Proof
   strip_tac >>
@@ -75,9 +75,9 @@ Proof
     (irule precompile_suffix_mem_ok >> metis_tac[]) >>
   `run_inst_seq [gi;ci] s = OK v` by
     gvs[run_inst_seq_def] >>
-  `?g t. inst_seq_ptr D lo ctx func PG G tn [gi;ci;ai] s g t` by
+  `?g t. inst_seq_ptr F D lo ctx func PG G tn [gi;ci;ai] s g t` by
     (irule suffix_checked >> metis_tac[]) >>
-  `inst_seq_ptr D lo ctx func PG G tn [gi;ci;ai] s G2 tn2` by
+  `inst_seq_ptr F D lo ctx func PG G tn [gi;ci;ai] s G2 tn2` by
     (drule_all suffix_final_ghost >> metis_tac[]) >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
      [gi;ci;ai]` by simp[mk_inst_def, is_terminator_def] >>
@@ -88,7 +88,7 @@ Proof
      `MEM i [gi;ci;ai]` by
        (qpat_assum `[gi;ci;ai] = _` (fn th => pure_once_rewrite_tac[th]) >> simp[]) >>
      fs[MEM] >> gvs[mk_inst_def]) >>
-  drule_all run_inst_seq_gas_origin_ptr_path >>
+  drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
   disch_then (qspec_then `explicit` mp_tac) >>
   simp[mk_inst_def, is_terminator_def]
 QED

@@ -57,7 +57,7 @@ Theorem method_id_hash_fixed_full_run:
      mem_bytes_at a len u.vs_memory = mem_bytes_at a len s.vs_memory)) /\
  locals_kept cenv mid mid s u /\ pure_frame cenv func mid sm s u /\
  (!H. valid_horizon cx st0 H mid.storage_trace ==>
-   gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+   gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
      (s,G,tn) [] (OK u,Gh,tnh) /\
    stmt_state_rel H ctx func cenv cx mid u /\
    storage_well_formed_on cx mid (FST H) /\

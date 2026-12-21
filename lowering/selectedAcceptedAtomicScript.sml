@@ -64,7 +64,7 @@ Proof
   `v.vs_initial_fmp = initial.vs_initial_fmp /\
    v.vs_alloca_next + pending_alloca_size fn v <=
      initial.vs_alloca_next + pending_alloca_size fn initial` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (initial,G,tn) [] (OK v,H,u)`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (initial,G,tn) [] (OK v,H,u)`
        (qspecl_then [`ARB`,`{}`] assume_tac) >>
      drule_all decoder_origin_path_allocation_frame >> simp[NoAsms]) >>
   qexistsl [`v`,`[]`,`H`,`u`] >>
@@ -83,7 +83,7 @@ Proof
   qpat_assum `cd_decode F _ _ _ = SOME x` (fn th => simp[NoAsms, th]) >>
   disch_then (qx_choose_then `v` (qx_choose_then `sc`
     (qx_choose_then `H` (qx_choose_then `u` (map_every assume_tac o CONJUNCTS))))) >>
-  qpat_assum `!D explicit. gas_origin_ptr_path _ _ _ _`
+  qpat_assum `!D explicit. gas_origin_ptr_path F _ _ _ _`
     (qspecl_then [`ARB`,`{}`] assume_tac) >>
   `v.vs_code = initial.vs_code` by
     (drule selected_zero_path_mem >>
@@ -101,7 +101,7 @@ Proof
   `v.vs_initial_fmp = initial.vs_initial_fmp /\
    v.vs_alloca_next + pending_alloca_size fn v <=
      initial.vs_alloca_next + pending_alloca_size fn initial` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (initial,G,tn) [] (OK v,H,u)`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (initial,G,tn) [] (OK v,H,u)`
        (qspecl_then [`ARB`,`{}`] assume_tac) >>
      drule_all decoder_origin_path_allocation_frame >> simp[NoAsms]) >>
   qexistsl [`v`,`sc`,`H`,`u`] >>

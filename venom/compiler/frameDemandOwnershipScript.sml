@@ -142,7 +142,7 @@ QED
 Theorem joint_config_cache_below_upto:
   joint_config_reachable vs0 ctx
     (JointConfig stk PG G tn current inst s oms om hs h) /\
-  ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 s /\ ctx_has_dalloca ctx /\
+  ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s /\ ctx_has_dalloca ctx /\
   activation_cache (JointConfig stk PG G tn current inst s oms om hs h)
     d owner aid (b,sz) ==>
   b + sz <= w2n vs0.vs_initial_fmp
@@ -162,7 +162,7 @@ QED
 Theorem joint_config_cache_below:
   joint_config_reachable vs0 ctx
     (JointConfig stk PG G tn current inst s oms om hs h) /\
-  ptr_discipline lo ctx vs0 /\ ctx_has_dalloca ctx /\
+  ptr_discipline F lo ctx vs0 /\ ctx_has_dalloca ctx /\
   activation_cache (JointConfig stk PG G tn current inst s oms om hs h)
     d owner aid (b,sz) ==>
   b + sz <= w2n vs0.vs_initial_fmp
@@ -174,7 +174,7 @@ Theorem joint_provenance_activation_owner_upto:
   joint_config_reachable vs0 ctx
     (JointConfig stk PG G tn current inst s oms om hs h) /\
   (ctx_has_dalloca ctx ==>
-     ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 s) /\
+     ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s) /\
   (ctx_has_dalloca ctx ==> FST site < w2n vs0.vs_initial_fmp) /\
   FLOOKUP G v = SOME site ==>
   ?d owner aid. activation_cache
@@ -194,7 +194,7 @@ QED
 Theorem joint_provenance_activation_owner:
   joint_config_reachable vs0 ctx
     (JointConfig stk PG G tn current inst s oms om hs h) /\
-  (ctx_has_dalloca ctx ==> ptr_discipline lo ctx vs0) /\
+  (ctx_has_dalloca ctx ==> ptr_discipline F lo ctx vs0) /\
   (ctx_has_dalloca ctx ==> FST site < w2n vs0.vs_initial_fmp) /\
   FLOOKUP G v = SOME site ==>
   ?d owner aid. activation_cache
@@ -207,7 +207,7 @@ Theorem joint_provenance_birth_upto:
   joint_trace vs0 ctx q0 es qs q /\ vs0.vs_allocas = FEMPTY /\
   j <= LENGTH es /\
   EL j (q0::qs) = JointConfig stk PG G tn current inst s oms om hs h /\
-  (ctx_has_dalloca ctx ==> ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 s) /\
+  (ctx_has_dalloca ctx ==> ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s) /\
   (ctx_has_dalloca ctx ==> FST site < w2n vs0.vs_initial_fmp) /\ FLOOKUP G v = SOME site ==>
   ?d owner aid t.
     t < j /\ allocation_birth ctx (EL t (q0::qs)) (EL t es) d owner aid site /\
@@ -232,7 +232,7 @@ Theorem joint_provenance_birth:
   joint_trace vs0 ctx q0 es qs q /\ vs0.vs_allocas = FEMPTY /\
   j <= LENGTH es /\
   EL j (q0::qs) = JointConfig stk PG G tn current inst s oms om hs h /\
-  (ctx_has_dalloca ctx ==> ptr_discipline lo ctx vs0) /\
+  (ctx_has_dalloca ctx ==> ptr_discipline F lo ctx vs0) /\
   (ctx_has_dalloca ctx ==> FST site < w2n vs0.vs_initial_fmp) /\ FLOOKUP G v = SOME site ==>
   ?d owner aid t.
     t < j /\ allocation_birth ctx (EL t (q0::qs)) (EL t es) d owner aid site /\
@@ -250,7 +250,7 @@ Theorem joint_demand_owner_birth_upto:
   joint_trace vs0 ctx q0 es qs q /\ vs0.vs_allocas = FEMPTY /\
   n <= j /\ j <= LENGTH es /\
   EL j (q0::qs) = JointConfig stk PG G tn current inst s oms om hs h /\
-  (ctx_has_dalloca ctx ==> ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 s) /\
+  (ctx_has_dalloca ctx ==> ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s) /\
   (ctx_has_dalloca ctx ==> FST site < w2n vs0.vs_initial_fmp) /\ FLOOKUP G v = SOME site /\
   byte IN joint_reads (EL j (q0::qs)) /\
   (!k. n <= k /\ k < j ==>
@@ -273,7 +273,7 @@ Theorem joint_demand_owner_birth:
   joint_trace vs0 ctx q0 es qs q /\ vs0.vs_allocas = FEMPTY /\
   n <= j /\ j <= LENGTH es /\
   EL j (q0::qs) = JointConfig stk PG G tn current inst s oms om hs h /\
-  (ctx_has_dalloca ctx ==> ptr_discipline lo ctx vs0) /\
+  (ctx_has_dalloca ctx ==> ptr_discipline F lo ctx vs0) /\
   (ctx_has_dalloca ctx ==> FST site < w2n vs0.vs_initial_fmp) /\ FLOOKUP G v = SOME site /\
   byte IN joint_reads (EL j (q0::qs)) /\
   (!k. n <= k /\ k < j ==>

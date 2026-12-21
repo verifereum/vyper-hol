@@ -145,7 +145,7 @@ Theorem calldatacopy_ghost_step:
   !dst src count s d a n id fuel ctx PG G tn.
     eval_operand dst s = SOME d /\ eval_operand src s = SOME a /\
     eval_operand count s = SOME n ==>
-    ghost_step fuel ctx PG G tn
+    ghost_step F fuel ctx PG G tn
       (mk_inst id CALLDATACOPY [dst; src; count] []) s =
     (G, tn with t_mem :=
       tn.t_mem DIFF {i | w2n d <= i /\ i < w2n d + w2n n})
@@ -168,13 +168,13 @@ Theorem calldatacopy_ghost_kept:
     eval_operand count s = SOME n /\
     ghost_kept cenv es sa G0 tn0 s0 G tn ==>
     ghost_kept cenv es sa G0 tn0 s0
-      (FST (ghost_step fuel ctx PG G tn
+      (FST (ghost_step F fuel ctx PG G tn
         (mk_inst id CALLDATACOPY [dst; src; count] []) s))
-      (SND (ghost_step fuel ctx PG G tn
+      (SND (ghost_step F fuel ctx PG G tn
         (mk_inst id CALLDATACOPY [dst; src; count] []) s))
 Proof
   rpt strip_tac >>
-  `ghost_step fuel ctx PG G tn
+  `ghost_step F fuel ctx PG G tn
      (mk_inst id CALLDATACOPY [dst; src; count'] []) s =
    (G, tn with t_mem := tn.t_mem DIFF
      {i | w2n d <= i /\ i < w2n d + w2n n})` by

@@ -328,7 +328,7 @@ Proof
      s'.rc_fn s'.rc_inst s'.rc_state` by
     (fs[inliner_checked_reachable_def] >>
      simp[Abbr `s'`, inl_reach_clone_entry_def] >>
-     irule frame_reachable_while_call >>
+     irule (SRULE [callee_entry_taint_false] (Q.SPEC `F` frame_reachable_while_call)) >>
      qpat_assum `s.rc_fn = site.site_caller`
        (PURE_ONCE_REWRITE_TAC o single o SYM) >> simp[] >> metis_tac[]) >>
   `inl_at_activation vs C' w'.rw_activation` by

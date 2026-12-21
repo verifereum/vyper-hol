@@ -20,9 +20,9 @@ Theorem sha_gas_head_origin_abort:
       !pre i post u. (mk_inst id GAS [] [gv]::code) = pre ++ i::post /\
         run_inst_seq pre s = OK u ==>
         unitTransformDefs$dalloca_no_wrap i u) /\
-    inst_seq_ptr D lo ctx fn PG G tn (mk_inst id GAS [] [gv]::code) s G' tn' /\
+    inst_seq_ptr F D lo ctx fn PG G tn (mk_inst id GAS [] [gv]::code) s G' tn' /\
     run_inst_seq (mk_inst id GAS [] [gv]::code) s = Abort a t ==>
-    ?j. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [F]
+    ?j. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [F]
       (Abort a (t with vs_inst_idx := j),G',tn')
 Proof
   rpt gen_tac >> strip_tac >>
@@ -53,7 +53,7 @@ Proof
      pure_rewrite_tac[GSYM listTheory.APPEND_ASSOC, APPEND] >> simp[]) >>
   drule_all sha_zero_origin_abort >>
   disch_then (qspec_then `explicit` strip_assume_tac) >> qexists_tac `j` >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (s,G,tn)
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG) (s,G,tn)
     [(fn.fn_name,id) IN explicit]
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
       step_prov PG G (mk_inst id GAS [] [gv]) u,
@@ -79,9 +79,9 @@ Theorem sha_one_prefix_gas_abort:
     !pre i post u. (h::mk_inst id GAS [] [gv]::code) = pre ++ i::post /\
       run_inst_seq pre s = OK u ==>
       unitTransformDefs$dalloca_no_wrap i u) /\
-  inst_seq_ptr D lo ctx fn PG G tn (h::mk_inst id GAS [] [gv]::code) s G' tn' /\
+  inst_seq_ptr F D lo ctx fn PG G tn (h::mk_inst id GAS [] [gv]::code) s G' tn' /\
   run_inst_seq (h::mk_inst id GAS [] [gv]::code) s = Abort a t ==>
-  ?j. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [F]
+  ?j. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [F]
     (Abort a (t with vs_inst_idx := j),G',tn')
 Proof
   strip_tac >> drule instruction_prefix_cursor >> strip_tac >>
@@ -117,7 +117,7 @@ Proof
      qpat_x_assum `ptrDiscipline$ctx_has_dalloca ctx ==> !pre i post r. _` mp_tac >>
      pure_rewrite_tac[GSYM listTheory.APPEND_ASSOC, APPEND] >> simp[]) >>
   drule_all sha_gas_head_origin_abort >> strip_tac >> qexists_tac `j` >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G h u,step_taint h s u tn)` by
     (drule_all straight_line_origin_ptr_edge >> simp[]) >>
