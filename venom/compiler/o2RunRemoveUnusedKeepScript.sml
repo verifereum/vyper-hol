@@ -143,7 +143,7 @@ Proof
     keep2_state_lookup,keep2_ghosts_def] >> metis_tac[]
 QED
 
-Theorem ru_step_state[local]:
+Theorem ru_step_state:
   Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
   o1_ctx_shape_at ShapeO2 C /\
   frame_reachable vs C stk PG G tn fn i s /\
@@ -249,7 +249,7 @@ Proof
   conj_tac >- simp[] >> strip_tac >> irule sue_frame_defined_block >> metis_tac[]
 QED
 
-Theorem ru_frame_defined[local]:
+Theorem ru_frame_defined:
   o1_ctx_shape_at ShapeO2 C /\ EVERY (\f. wf_ssa f) C.ctx_functions /\
   frame_reachable vs C stk PG G tn fn i s ==>
   sue_frame_defined fn s
