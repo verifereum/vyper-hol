@@ -55,16 +55,24 @@ Theorem successful_sequence_endpoint:
   ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
   s.vs_inst_idx = LENGTH st.cs_current_insts /\
   P (t with vs_inst_idx := LENGTH ready.cs_current_insts) ==>
-  let endpoint = t with vs_inst_idx := LENGTH ready.cs_current_insts in
-    P endpoint /\ ~endpoint.vs_halted /\
-    endpoint.vs_current_bb = ready.cs_current_bb /\
-    endpoint.vs_inst_idx = LENGTH ready.cs_current_insts /\
-    ((!fuel. mem_safe_run fuel ctx fn endpoint) ==> !fuel. mem_safe_run fuel ctx fn s) /\
-    (!fuel r. run_from fuel ctx fn endpoint = r /\ (!e. r <> Error e) ==>
-      ?fuel'. run_from fuel' ctx fn s = r /\
-        (mem_safe_run fuel ctx fn endpoint ==> mem_safe_run fuel' ctx fn s))
+  P (t with vs_inst_idx := LENGTH ready.cs_current_insts) /\
+  ~(t with vs_inst_idx := LENGTH ready.cs_current_insts).vs_halted /\
+  (t with vs_inst_idx := LENGTH ready.cs_current_insts).vs_current_bb =
+    ready.cs_current_bb /\
+  (t with vs_inst_idx := LENGTH ready.cs_current_insts).vs_inst_idx =
+    LENGTH ready.cs_current_insts /\
+  ((!fuel. mem_safe_run fuel ctx fn
+     (t with vs_inst_idx := LENGTH ready.cs_current_insts)) ==>
+   !fuel. mem_safe_run fuel ctx fn s) /\
+  (!fuel r. run_from fuel ctx fn
+      (t with vs_inst_idx := LENGTH ready.cs_current_insts) = r /\
+    (!e. r <> Error e) ==>
+    ?fuel'. run_from fuel' ctx fn s = r /\
+      (mem_safe_run fuel ctx fn
+         (t with vs_inst_idx := LENGTH ready.cs_current_insts) ==>
+       mem_safe_run fuel' ctx fn s))
 Proof
-  strip_tac >> simp_tac bool_ss [LET_THM] >>
+  strip_tac >>
   `((!fuel. mem_safe_run fuel ctx fn
       (t with vs_inst_idx := LENGTH ready.cs_current_insts)) ==>
     !fuel. mem_safe_run fuel ctx fn s)` by
