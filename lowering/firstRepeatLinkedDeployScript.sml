@@ -1,7 +1,7 @@
 Theory firstRepeatLinkedDeploy
 Ancestors
   firstRepeatDeploy firstRepeatPackageStep firstRepeatPackageNames firstRepeatShapeTargets loweringFirstRepeatSource
-  linkedDeployFirstRepeatShape runtimePeakMemoryPackage bodyFullShadowInternalCode
+  ctorDeployShapeMods runtimePeakMemoryPackage bodyFullShadowInternalCode
   firstRepeatCfg compileUnit compileVyper compileEnv vyperCompiler
   loweringFirstRepeatFragments loweringShapeDefs loweringStateRelDefs loweringFirstRepeatCompose unitShapeDefs venomWf venomInst
   emitHelperProps fragExec list pred_set pair
@@ -86,7 +86,7 @@ Theorem lower_vyper_deploy_unit_mods_first_repeat_preds:
   !func lbl. MEM func unit.cu_context.ctx_functions /\ fn_first_repeat_label func lbl ==>
     num_preds func lbl = 2
 Proof
-  strip_tac >> drule linked_deploy_first_repeat_source_shape >> strip_tac >>
+  strip_tac >> drule lowered_deploy_unit_source_shape_mods >> strip_tac >>
   qpat_x_assum `lower_vyper_deploy_unit_mods _ _ _ _ = _` mp_tac >>
   PURE_REWRITE_TAC [lower_vyper_deploy_unit_mods_def, LET_THM] >> BETA_TAC >>
   pairarg_tac >> PURE_ASM_REWRITE_TAC[] >>

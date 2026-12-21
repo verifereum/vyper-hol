@@ -59,7 +59,7 @@ Triviality bool_chain_preserve_exit:
   EVERY (\lbl. lbl IN compiler_labels_future a.cs_next_label) (added_labels a b) ==>
   label_external b exit_label
 Proof
-  strip_tac >> drule lowering_bound_labels_append >> strip_tac >>
+  strip_tac >> drule peak_bound_labels_append >> strip_tac >>
   `compiler_labels_future b.cs_next_label SUBSET compiler_labels_future a.cs_next_label` by
     simp[compiler_labels_future_antimono] >>
   fs[label_external_def, EVERY_MEM, SUBSET_DEF] >> metis_tac[]

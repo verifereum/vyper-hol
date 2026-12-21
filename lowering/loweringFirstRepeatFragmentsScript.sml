@@ -282,16 +282,6 @@ Proof
   drule_all lowering_fragment_edge_origin >> metis_tac[]
 QED
 
-(* Scratch statement also local in runtimePeakMemoryCode.peak_bound_labels_append. *)
-Theorem lowering_bound_labels_append:
-  cs_extends a b ==> bound_labels b = bound_labels a UNION set (added_labels a b)
-Proof
-  strip_tac >> drule block_labels_cs_extends >>
-  disch_then (mp_tac o Q.AP_TERM `set`) >>
-  simp[all_blocks_def, MAP_APPEND, MAP_REVERSE, LIST_TO_SET_APPEND,
-       LIST_TO_SET_REVERSE, EXTENSION, bound_labels_def] >> metis_tac[]
-QED
-
 Theorem lowering_open_regions_preserve_scope:
   cs_extends a b /\
   EVERY (\lbl. lbl IN compiler_labels_future a.cs_next_label) (added_labels a b) /\
@@ -299,7 +289,7 @@ Theorem lowering_open_regions_preserve_scope:
   DISJOINT allowed (bound_labels a) ==>
   DISJOINT allowed (bound_labels b)
 Proof
-  strip_tac >> drule lowering_bound_labels_append >>
+  strip_tac >> drule peak_bound_labels_append >>
   fs[DISJOINT_ALT, EVERY_MEM] >> metis_tac[]
 QED
 
@@ -525,7 +515,7 @@ Proof
   `cs_extends b c /\ b.cs_next_label <= c.cs_next_label /\ compile_state_ok c` by
     fs[peak_emit_step_def] >>
   `d.cs_current_bb NOTIN bound_labels c` by
-    (drule lowering_bound_labels_append >> fs[peak_emit_step_def, EVERY_MEM] >>
+    (drule peak_bound_labels_append >> fs[peak_emit_step_def, EVERY_MEM] >>
      metis_tac[]) >>
   `d.cs_current_bb NOTIN compiler_labels_future c.cs_next_label` by
     metis_tac[compiler_labels_future_antimono, SUBSET_DEF] >>

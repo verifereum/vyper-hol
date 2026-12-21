@@ -294,7 +294,7 @@ Resume branch_pair_regions_at[join]:
   metis_tac[markerTheory.Abbrev_def, SUBSET_DEF, IN_COMPL]
 QED
 
-Finalise branch_pair_regions_at
+Finalise branch_pair_regions_at[local]
 
 Theorem branch_pair_region_action:
   get_label cond = NONE /\ lowering_copy_region_action left /\ lowering_copy_region_action right ==>

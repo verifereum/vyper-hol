@@ -79,7 +79,7 @@ Triviality fragment_label_bound:
   set (MAP (\bb. bb.bb_label) (lowering_fragment_blocks a b)) SUBSET bound_labels b
 Proof
   strip_tac >> drule lowering_fragment_labels >> strip_tac >>
-  drule lowering_bound_labels_append >> strip_tac >>
+  drule peak_bound_labels_append >> strip_tac >>
   qpat_x_assum `bound_labels b = _` (PURE_ONCE_REWRITE_TAC o single) >>
   simp[bound_labels_def, SUBSET_DEF] >> metis_tac[]
 QED
@@ -286,7 +286,7 @@ Resume compile_if_shaped_regions[join]:
   `header.bb_label IN bound_labels scope` by simp[bound_labels_def] >>
   `header.bb_label IN bound_labels head` by metis_tac[] >>
   `header.bb_label IN bound_labels te /\ header.bb_label IN bound_labels es` by
-    metis_tac[lowering_bound_labels_append, IN_UNION, IN_INSERT] >>
+    metis_tac[peak_bound_labels_append, IN_UNION, IN_INSERT] >>
   `header.bb_label NOTIN compiler_labels_future ts.cs_next_label /\
    header.bb_label NOTIN compiler_labels_future es.cs_next_label /\
    header.bb_label NOTIN allowed` by

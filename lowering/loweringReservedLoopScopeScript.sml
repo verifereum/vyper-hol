@@ -50,7 +50,7 @@ Proof
   `d.cs_current_bb NOTIN compiler_labels_future b.cs_next_label` by
     simp[fresh_label_output_in_future] >>
   `d.cs_current_bb NOTIN bound_labels c` by
-    (drule lowering_bound_labels_append >> fs[peak_emit_step_def, EVERY_MEM] >> metis_tac[]) >>
+    (drule peak_bound_labels_append >> fs[peak_emit_step_def, EVERY_MEM] >> metis_tac[]) >>
   `d.cs_current_bb NOTIN compiler_labels_future d.cs_next_label` by
     metis_tac[compiler_labels_future_antimono, SUBSET_DEF] >>
   `compile_state_ok d` by

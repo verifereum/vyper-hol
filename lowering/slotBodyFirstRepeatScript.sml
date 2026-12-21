@@ -146,7 +146,7 @@ Resume store_slots_bare_invalid[dispatch]:
       simp[] >> bare_invalid_sequence)
 QED
 
-Finalise store_slots_bare_invalid
+Finalise store_slots_bare_invalid[local]
 
 Triviality emitted_edge_in_frag_code:
   entry_shape sa sb /\
@@ -285,7 +285,7 @@ Resume slot_clear_code_family[dispatch]:
   slot_clear_code_steps >> gvs[slot_clear_code_primitives, clear_words_code]
 QED
 
-Finalise slot_clear_code_family
+Finalise slot_clear_code_family[local]
 
 val slot_jump = ``\T i.
   (i.inst_opcode = JMP ==> ?l. i.inst_operands = [Label l] /\ l IN T) /\
@@ -425,7 +425,7 @@ Resume slot_clear_closed_family[dispatch]:
     MATCH_MP_TAC (BETA_RULE clear_elements_loop_closed)]
 QED
 
-Finalise slot_clear_closed_family
+Finalise slot_clear_closed_family[local]
 
 val slot_condition_ok = ``\i. i.inst_opcode = JNZ ==>
   ?v l r. i.inst_operands = [v; Label l; Label r] /\ !lab. v <> Label lab``;
@@ -526,7 +526,7 @@ Resume slot_clear_condition_family[dispatch]:
   fs[]
 QED
 
-Finalise slot_clear_condition_family
+Finalise slot_clear_condition_family[local]
 
 Theorem clear_slots_control_region:
   compile_store_empty_slots cenv dst ty op sa = ((),sb) /\

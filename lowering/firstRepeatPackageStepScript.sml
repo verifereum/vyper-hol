@@ -50,7 +50,7 @@ Theorem package_loop_step_scope:
   DISJOINT later (bound_labels b) /\ DISJOINT later (compiler_labels_future b.cs_next_label)
 Proof
   strip_tac >> fs[package_loop_step_def] >>
-  drule lowering_bound_labels_append >> strip_tac >>
+  drule peak_bound_labels_append >> strip_tac >>
   drule compiler_labels_future_antimono >>
   fs[IN_DISJOINT, SUBSET_DEF] >> metis_tac[]
 QED

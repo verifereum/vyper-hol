@@ -1,8 +1,8 @@
 Theory firstRepeatLinkedRuntime
 Ancestors
-  firstRepeatRuntimeGroups firstRepeatRuntimeLinear firstRepeatGroupedRows
+  firstRepeatRuntimeGroups firstRepeatRuntimeLinear
   firstRepeatPackageNames firstRepeatPackageStep firstRepeatShapeTargets
-  loweringFirstRepeatSource loweringFirstRepeatFragments linkedRuntimeFirstRepeatShape
+  loweringFirstRepeatSource loweringFirstRepeatFragments runtimeUnitShapeMods
   runtimePeakMemoryPackage defaultDispatchModsRun compileUnitPackageShape bodyFullShadowInternalCode
   groupedInternalLabels externalEntryChecks loweringShapeProps vyperCompiler compileUnit compileVyper
   compileEnv context firstRepeatCfg unitShapeDefs venomWf venomInst moduleLowering
@@ -17,18 +17,6 @@ Proof
   strip_tac >> drule runtime_future_label_prefix >> simp[]
 QED
 
-Triviality runtime_initial_label_external:
-  isPREFIX "fn_" k \/ isPREFIX "internal " k ==>
-  label_external (initial_compile_state "__entry") k
-Proof
-  `(isPREFIX "fn_" k \/ isPREFIX "internal " k) ==> k <> "__entry" /\ ~isPREFIX "@" k` by
-    (Cases_on `k` >> simp[] >> Cases_on `t` >> simp[] >> strip_tac >> fs[]) >>
-  disch_tac >>
-  `k <> "__entry" /\ k NOTIN compiler_labels_future 0` by
-    metis_tac[runtime_future_label_prefix] >>
-  simp[label_external_def, initial_compile_state_def, bound_labels_def]
-QED
-
 
 Triviality runtime_initial_names:
   (!k. MEM k labs ==> isPREFIX "fn_" k) /\
@@ -40,7 +28,7 @@ Proof
   strip_tac >>
   `!k. isPREFIX "internal " k ==> ~isPREFIX "fn_" k` by
      (Cases >> simp[] >> Cases_on `t` >> simp[]) >>
-  metis_tac[runtime_initial_label_external]
+  metis_tac[runtime_initial_external]
 QED
 
 Triviality runtime_shape_and_names:
@@ -80,7 +68,7 @@ Proof
      qpat_x_assum `MEM f.fn_name (MAP _ _)` mp_tac >>
      PURE_ASM_REWRITE_TAC [] >> simp[] >> strip_tac >>
      `label_external (initial_compile_state "__entry") f.fn_name` by
-       (irule runtime_initial_label_external >> simp[] >> metis_tac[]) >>
+       (irule runtime_initial_external >> simp[] >> metis_tac[]) >>
      fs[label_external_def, initial_compile_state_def]) >>
   `!fn. lowering_loop_regions (COMPL (compiler_labels_future 0)) (fn with fn_blocks := all_blocks z)` by
     (qpat_x_assum `package_loop_step _ _ _ z`
@@ -164,7 +152,7 @@ Proof
   qabbrev_tac `ls = FLAT (MAP FST (rows : (string list # string list) list)) ++ FLAT (MAP SND rows)` >>
   `ALL_DISTINCT ls` by
     (simp[Abbr `ls`] >>
-     drule scratch_runtime_group_rows_distinct >> fs[internal_label_ok_def] >>
+     drule runtime_group_rows_distinct >> fs[internal_label_ok_def] >>
      disch_then irule >> irule LIST_REL_mono >> goal_assum (drule_at Any) >>
      Cases >> simp[] >> PairCases_on `p` >> simp[]) >>
   qpat_x_assum `run_grouped_lowering _ _ _ _ _ = _` mp_tac >>
@@ -208,7 +196,7 @@ Proof
   qpat_assum `Abbrev (groups = _)`
     (fn th => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
   strip_tac >>
-  drule_all scratch_runtime_group_phase_rows >> strip_tac >>
+  drule_all runtime_group_phase_rows >> strip_tac >>
   qexists_tac `phases` >> simp[] >>
   `EVERY (\g. case g of
         ExternalSingle _ pkg => (FST (SND pkg)).ce_ctor_exit_label = NONE
@@ -225,7 +213,7 @@ Theorem lower_vyper_runtime_unit_mods_first_repeat_preds:
      MEM func unit.cu_context.ctx_functions /\ fn_first_repeat_label func lbl ==>
      num_preds func lbl = 2
 Proof
-  strip_tac >> drule linked_runtime_first_repeat_source_shape >> strip_tac >>
+  strip_tac >> drule lowered_runtime_unit_source_shape_mods >> strip_tac >>
   Cases_on `classify_functions_unit mods exps` >> PairCases_on `r` >>
   rename1 `classify_functions_unit _ _ = (exts,ints,fb,_,_)` >>
   qpat_x_assum `lower_vyper_runtime_unit_mods _ _ _ = _` mp_tac >>

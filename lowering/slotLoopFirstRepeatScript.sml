@@ -396,7 +396,7 @@ Proof
   `cs_extends b c /\ b.cs_next_label <= c.cs_next_label /\ compile_state_ok c` by
     fs[peak_emit_step_def] >>
   `exit_label NOTIN bound_labels c` by
-    (drule lowering_bound_labels_append >> fs[peak_emit_step_def, EVERY_MEM] >>
+    (drule peak_bound_labels_append >> fs[peak_emit_step_def, EVERY_MEM] >>
      metis_tac[]) >>
   `exit_label NOTIN compiler_labels_future c.cs_next_label` by
     metis_tac[compiler_labels_future_antimono, SUBSET_DEF] >>

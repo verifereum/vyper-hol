@@ -15,7 +15,7 @@ Theorem lowering_region_expose_unbound:
 Proof
   strip_tac >>
   `set (fn_labels (fn with fn_blocks := lowering_fragment_blocks a b)) SUBSET bound_labels b` by
-    (drule lowering_fragment_labels >> drule lowering_bound_labels_append >>
+    (drule lowering_fragment_labels >> drule peak_bound_labels_append >>
      simp[fn_labels_def, bound_labels_def, INSERT_SUBSET, SUBSET_DEF] >> metis_tac[]) >>
   fs[lowering_loop_regions_def, lowering_loop_region_def] >> rpt strip_tac >>
   first_x_assum drule_all >> strip_tac >> simp[] >>

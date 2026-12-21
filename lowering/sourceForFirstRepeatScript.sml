@@ -466,7 +466,7 @@ Theorem for_scaffold_child_scope:
 Proof
   strip_tac >>
   `bound_labels start SUBSET bound_labels last` by
-    (drule lowering_bound_labels_append >> simp[SUBSET_DEF]) >>
+    (drule peak_bound_labels_append >> simp[SUBSET_DEF]) >>
   `incr NOTIN bound_labels last /\ final.cs_current_bb NOTIN bound_labels last` by
     (qpat_x_assum `compile_state_ok final` mp_tac >>
      simp[compile_state_ok_def, bound_labels_def, ALL_DISTINCT_APPEND]) >>

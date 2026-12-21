@@ -339,7 +339,7 @@ Triviality ifexp_disjoint_arms:
 Proof
   strip_tac >>
   `header.bb_label IN bound_labels then_closed` by
-    metis_tac[lowering_bound_labels_append, IN_UNION] >>
+    metis_tac[peak_bound_labels_append, IN_UNION] >>
   `!q. q IN bound_labels then_start ==> q NOTIN compiler_labels_future then_start.cs_next_label` by
     (fs[compile_state_ok_def, IN_DISJOINT] >> metis_tac[]) >>
   `!q. q IN bound_labels then_closed ==> q NOTIN compiler_labels_future else_start.cs_next_label` by

@@ -199,7 +199,7 @@ Theorem lowering_branch_reserved_label_external:
 Proof
   strip_tac >>
   `cs_extends a b /\ a.cs_next_label <= b.cs_next_label` by fs[peak_emit_step_def] >>
-  drule lowering_bound_labels_append >>
+  drule peak_bound_labels_append >>
   fs[label_external_def, EVERY_MEM] >> strip_tac >>
   `compiler_labels_future b.cs_next_label SUBSET compiler_labels_future a.cs_next_label` by
     simp[compiler_labels_future_antimono] >>
@@ -236,7 +236,7 @@ Theorem lowering_fragment_bound_label:
   bb.bb_label IN bound_labels b
 Proof
   strip_tac >> drule lowering_fragment_labels >> strip_tac >>
-  drule lowering_bound_labels_append >> strip_tac >>
+  drule peak_bound_labels_append >> strip_tac >>
   `MEM bb.bb_label (MAP (\bb. bb.bb_label) (lowering_fragment_blocks a b))` by
     (simp[MEM_MAP] >> qexists_tac `bb` >> simp[]) >>
   pop_assum mp_tac >> simp[bound_labels_def] >> metis_tac[]
@@ -308,7 +308,7 @@ Proof
     (Cases_on `block_is_terminated b` >> fs[] >> metis_tac[compile_state_ok_emit_inst]) >>
   `~MEM dest (MAP (\bb. bb.bb_label) (lowering_fragment_blocks a b))` by
     (drule lowering_fragment_labels >> strip_tac >>
-     drule lowering_bound_labels_append >> strip_tac >>
+     drule peak_bound_labels_append >> strip_tac >>
      qpat_x_assum `label_external b dest` (mp_tac o REWRITE_RULE [label_external_def]) >>
      qpat_x_assum `bound_labels b = _` (PURE_ONCE_REWRITE_TAC o single) >>
      simp[bound_labels_def]) >>

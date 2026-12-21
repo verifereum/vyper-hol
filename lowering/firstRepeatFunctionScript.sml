@@ -40,33 +40,6 @@ Proof
 QED
 
 (* Scratch copy of runtimePeakMemoryCode's local composition lemma. *)
-(* Scratch statement also local in runtimePeakMemoryCode.peak_emit_slice_subsets. *)
-Triviality scoped_peak_emit_slice_subsets:
-  lo <= mid /\ mid <= hi ==>
-  (allowed UNION (compiler_labels_future lo DIFF compiler_labels_future mid))
-    SUBSET (allowed UNION (compiler_labels_future lo DIFF compiler_labels_future hi)) /\
-  (allowed UNION (compiler_labels_future mid DIFF compiler_labels_future hi))
-    SUBSET (allowed UNION (compiler_labels_future lo DIFF compiler_labels_future hi))
-Proof
-  strip_tac >>
-  imp_res_tac compiler_labels_future_antimono >>
-  fs[SUBSET_DEF] >> metis_tac[]
-QED
-
-Triviality scratch_peak_emit_step_compose:
-  peak_emit_step allowed a b /\ peak_emit_step allowed b c ==> peak_emit_step allowed a c
-Proof
-  simp[peak_emit_step_def] >> strip_tac >>
-  drule_all compilerInstructionSuffixTheory.added_insts_append >> disch_then SUBST1_TAC >>
-  drule_all peak_added_labels_append >> disch_then SUBST1_TAC >>
-  `cs_extends a c` by metis_tac[cs_extends_trans] >>
-  `a.cs_next_label <= c.cs_next_label` by decide_tac >>
-  drule_all scoped_peak_emit_slice_subsets >>
-  disch_then (qspec_then `allowed` strip_assume_tac) >>
-  simp[EVERY_APPEND] >>
-  fs[SUBSET_DEF, EVERY_MEM] >> metis_tac[]
-QED
-
 Theorem scoped_action_prefix_bind:
   guarded_lowering_region_action m /\
   (!x a b. m a = (x,b) ==> scoped_lowering_region_action allowed (f x)) ==>
@@ -99,7 +72,7 @@ Proof
   `peak_emit_step allowed a b` by
     (qpat_x_assum `peak_emit_step {} a b` (mp_tac o REWRITE_RULE [peak_emit_step_def]) >>
      simp[peak_emit_step_def, EVERY_MEM] >> metis_tac[]) >>
-  conj_tac >- metis_tac[scratch_peak_emit_step_compose] >>
+  conj_tac >- metis_tac[peak_emit_step_compose] >>
   gen_tac >> irule lowering_open_regions_compose_scoped >> qexists_tac `b` >>
   fs[bound_labels_def, IN_DISJOINT] >> metis_tac[]
 QED
@@ -236,7 +209,7 @@ Proof
      qpat_assum `scoped_lowering_region_action allowed tail`
        (mp_tac o Q.SPEC `b` o cj 2 o REWRITE_RULE [scoped_lowering_region_action_def]) >>
      simp[Abbr `c`]) >>
-  conj_tac >- metis_tac[scratch_peak_emit_step_compose] >>
+  conj_tac >- metis_tac[peak_emit_step_compose] >>
   gen_tac >>
   `lowering_loop_regions (COMPL (compiler_labels_future a.cs_next_label) UNION allowed)
       (fn with fn_blocks := lowering_fragment_blocks a b)` by

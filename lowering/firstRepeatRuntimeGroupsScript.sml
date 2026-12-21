@@ -1,6 +1,6 @@
 Theory firstRepeatRuntimeGroups
 Ancestors
-  firstRepeatRuntimeDispatch firstRepeatRuntimeLinear firstRepeatGroupedRows
+  firstRepeatRuntimeDispatch firstRepeatRuntimeLinear runtimePeakMemoryPackage
   firstRepeatPackageStep firstRepeatFunction firstRepeatModuleBodies guardedLoweringRegions
   firstRepeatStmtScope loweringFirstRepeatFragments groupedEntryCounters exprLoweringProps externalEntryShape fragFuelRuntime stmtLowering
   moduleLowering loweringShapeDefs loweringStateRelDefs emitHelperProps emitHelper compileEnv
@@ -190,7 +190,7 @@ Proof
      `LIST_REL (\j k. case j of ExternalLegacyJob pkg => k = FST pkg
           | ExternalCommonJob common vars => k = common.ec_common_label) jobs t` by
        (irule LIST_REL_mono >> goal_assum (drule_at Any) >> Cases >> simp[]) >>
-     drule_all scratch_runtime_group_job_occurrences >> simp[]) >>
+     drule_all runtime_group_job_occurrences >> simp[]) >>
   `EVERY inst_shape_ok (state_insts mid)` by metis_tac[first_repeat_state_shape_prefix] >>
   `label_external b e.ec_common_label` by metis_tac[package_loop_current_scope] >>
   `package_loop_step allowed (e.ec_common_label INSERT binds) a mid` by
@@ -279,7 +279,7 @@ Proof
     jobs (FLAT (MAP SND rows))` by
     (qpat_assum `compile_group_dispatch_linear groups fl p = _`
       (SUBST1_TAC o SYM o REWRITE_RULE [FST] o Q.AP_TERM `FST`) >>
-     irule scratch_runtime_region_dispatch_jobs_result >>
+     irule runtime_region_dispatch_jobs_result >>
      irule LIST_REL_mono >> goal_assum (drule_at Any) >>
      Cases >> simp[] >> PairCases_on `p'` >> simp[]) >>
   `scoped_lowering_region_action {} (fcode : unit compiler)` by
@@ -291,7 +291,7 @@ Proof
        (irule LIST_REL_mono >> goal_assum (drule_at Any) >> Cases >> simp[]) >>
      qpat_x_assum `Abbrev (c = _)` (SUBST_ALL_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
      Cases_on `compile_external_jobs jobs b` >> Cases_on `q` >>
-     drule_all scratch_runtime_group_job_occurrences >> simp[]) >>
+     drule_all runtime_group_job_occurrences >> simp[]) >>
   `cs_extends c z` by
     (qpat_assum `SND (compile_internal_fn_bodies _ _) = z` (SUBST1_TAC o SYM) >>
      irule package_runtime_suffix_extends >> simp[]) >>
