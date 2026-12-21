@@ -84,10 +84,3 @@ Definition inliner_site_inv_at_def:
       (reachable_ctx C).ctx_functions /\
     inliner_site_fresh C ist
 End
-
-(* Owed support, stated only for the diagnostic ancestry. *)
-Theorem inl_cut_safe_decode_stop_position:
-  cut_safe_decode_stop G tn fn s ==> inl_room_decoder_position fn s
-Proof
-  cheat
-QED

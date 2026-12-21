@@ -154,12 +154,6 @@ Proof
   cheat
 QED
 
-Theorem inl_cut_safe_decode_stop_position:
-  cut_safe_decode_stop G tn fn s ==> inl_room_decoder_position fn s
-Proof
-  cheat
-QED
-
 Theorem inl_decode_forward_room_from_opening:
   inl_scratch_live_values {} saved dyn f t opening_fmp /\
   (!id b c z. FLOOKUP sites id = SOME (b,c,z) ==> c+z < 2 ** 254) /\
