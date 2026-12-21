@@ -2380,7 +2380,8 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
         `shape_state sd` by
           (`shape_state sf /\ compiler_label fl /\ label_sfx "fallback" fl` by
              (mp_tac (Q.SPECL [`F`,`jump_label_ok`,`\st. T`,`"fallback"`]
-                        loweringShapeRulesTheory.shape_step_fresh_label_sfx) >>
+                        (Q.INST [`VP` |-> `combin$K T`]
+                          loweringShapeRulesTheory.shape_step_fresh_label_sfx)) >>
               simp[NoAsms, shape_stable_def, shape_step_def] >>
               disch_then (qspecl_then [`initial_compile_state "__entry"`,`fl`,`sf`] mp_tac) >>
               qpat_assum `fresh_label "fallback" _ = (fl,sf)` (fn eq =>
@@ -2391,7 +2392,8 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
              (strip_tac >> mp_tac (Q.INST [`s1` |-> `"fallback"`,`s2` |-> `"dispatch"`,
                         `l1` |-> `fl`,`l2` |-> `fl`] loweringShapeRulesTheory.label_sfx_distinct) >>
               simp[NoAsms] >> conj_tac >> first_assum ACCEPT_TAC) >>
-           mp_tac (Q.INST [`static` |-> `F`] compile_group_dispatch_linear_shape_mode) >>
+           mp_tac (Q.INST [`static` |-> `F`, `VP` |-> `combin$K T`]
+                          compile_group_dispatch_linear_shape_mode) >>
            disch_then (qspecl_then [`groups`,`fl`] mp_tac) >>
            (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
            simp[NoAsms, shape_mode_step_def] >>

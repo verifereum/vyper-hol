@@ -91,7 +91,8 @@ Theorem external_runtime_phase_shape:
 Proof
   strip_tac >>
   mp_tac (Q.SPECL [`selectors`, `external_fns`, `fallback_fn`, `bucket_count`,
-      `fn_metadata_bytes`, `dense_buckets`, `entry_info`] compile_linear_runtime_entry_shape) >>
+      `fn_metadata_bytes`, `dense_buckets`, `entry_info`]
+    (Q.INST [`VP` |-> `combin$K T`] compile_linear_runtime_entry_shape)) >>
   simp[shape_step_def] >> disch_then drule >> simp[shape_extends_def]
 QED
 
