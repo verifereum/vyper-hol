@@ -4,13 +4,6 @@ Ancestors
   sccpDefs passTransform passSimulationProps passSharedDefs simplifyCfgStruct
   venomInst venomWf list rich_list indexedLists
 
-Triviality sccp_subst_label_member[simp]:
-  MEM (Label lbl) (MAP (const_subst_op st) ops) <=> MEM (Label lbl) ops
-Proof
-  Induct_on `ops` >> simp[] >>
-  Cases_on `h` >> simp[const_subst_op_def] >> BasicProvers.TOP_CASE_TAC >> simp[]
-QED
-
 Triviality sccp_branch_or_same:
   sccp_inst st i = i \/
   sccp_inst st i = i with inst_operands := MAP (const_subst_op st) i.inst_operands \/
@@ -22,11 +15,7 @@ Proof
   Cases_on `i.inst_opcode = PHI` >> simp[sccp_inst_def] >>
   qabbrev_tac `ops = MAP (const_subst_op st) i.inst_operands` >>
   Cases_on `i.inst_opcode = JNZ` >> simp[] >>
-  rpt (BasicProvers.TOP_CASE_TAC >> gvs[mk_nop_inst_def]) >>
-  qpat_assum `MAP (const_subst_op st) i.inst_operands = _` (fn eq =>
-     mp_tac (Q.GEN `lbl` (PURE_REWRITE_RULE [eq, MEM] (Q.INST [`ops` |-> `i.inst_operands`]
-       sccp_subst_label_member)))) >>
-  metis_tac[]
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[mk_nop_inst_def]) >> simp[]
 QED
 
 Triviality sccp_successor_and_phi:
@@ -35,7 +24,9 @@ Triviality sccp_successor_and_phi:
 Proof
   mp_tac sccp_branch_or_same >> simp[] >>
   rpt strip_tac >> gvs[get_successors_mem_label, is_terminator_def] >>
-  fs[sccp_inst_def]
+  fs[MEM_MAP] >> res_tac >> fs[sccp_inst_def] >>
+  rename1 `Label lbl = const_subst_op st operand` >>
+  Cases_on `operand` >> gvs[const_subst_op_def, AllCaseEqs()]
 QED
 
 Triviality sccp_block_successors:
