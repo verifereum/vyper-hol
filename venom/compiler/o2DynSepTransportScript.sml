@@ -119,10 +119,32 @@ Definition visit_pair_roots_ok_def:
          (mem_read_ops i = SOME ops /\ MEM r (source_memory_read_ranges i u)))
 End
 
+(* A target-only visit that allocates nothing and writes nothing, and each of
+   whose non-decode reads through a variable is of a range the nearest earlier
+   matched visit wrote through a variable with the same root, roots read from
+   the target start environment R0'. *)
+Definition dyn_stutter_weak_def:
+  dyn_stutter_weak R0' St (ws : list_visit list) j <=>
+    case EL j ws of (e',f',i',u') =>
+      dyn_alloc_site i' u' = NONE /\ mem_write_ops i' = NONE /\
+      !ops' v' r.
+        mem_read_ops i' = SOME ops' /\ ops'.iao_ofst = Var v' /\
+        MEM r (source_memory_read_ranges i' u') /\ ~decode_read_at f' i' u' ==>
+        ?h e f inst s ops v.
+          h < j /\ ~St h /\ (!k. h < k /\ k < j ==> St k) /\
+          EL h ws = (e,f,inst,s) /\ dyn_alloc_site inst s = NONE /\
+          mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
+          MEM r (source_memory_write_ranges inst s) /\
+          FLOOKUP (visit_roots (FOLDL visit_step R0' (TAKE h ws)) (EL h ws)).re_vars v =
+            FLOOKUP (visit_roots (FOLDL visit_step R0' (TAKE j ws)) (EL j ws)).re_vars v' /\
+          ~decode_read_at f inst s /\
+          (in_revert_forward f s ==> in_revert_forward f' u')
+End
+
 (* dyn_visit_sim over visit_pair_roots_ok, each pair read at the roots its
    run reaches from a start environment (R0' target, R0 source).  From
    empty_roots these are roots_at; the start environments let pieces
-   compose by append. *)
+   compose by append.  A target-only visit may read under dyn_stutter_weak. *)
 Definition dyn_visit_sim_roots_def:
   dyn_visit_sim_roots V R0' R0 St m (vs : list_visit list) (ws : list_visit list) <=>
     (!j. j < LENGTH ws ==> m j < LENGTH vs) /\
@@ -133,7 +155,8 @@ Definition dyn_visit_sim_roots_def:
          (visit_roots (FOLDL visit_step R0' (TAKE j ws)) (EL j ws))
          (visit_roots (FOLDL visit_step R0 (TAKE (m j) vs)) (EL (m j) vs))
          (EL j ws) (EL (m j) vs)) /\
-    (!j. j < LENGTH ws /\ St j ==> visit_stutter_ok (EL j ws)) /\
+    (!j. j < LENGTH ws /\ St j ==>
+       visit_stutter_ok (EL j ws) \/ dyn_stutter_weak R0' St ws j) /\
     (!j. j < LENGTH ws /\ ~St j /\ (!k. k < j ==> St k) ==>
        visit_gap_ok V (TAKE j ws) (EL j ws) (TAKE (m j) vs) (EL (m j) vs)) /\
     !i j. i < j /\ j < LENGTH ws /\ ~St i /\ ~St j /\ (!k. i < k /\ k < j ==> St k) ==>
@@ -292,6 +315,19 @@ Proof
   simp[] >> strip_tac >> metis_tac[]
 QED
 
+Triviality dyn_sim_stutter_noalloc:
+  dyn_visit_sim_roots V empty_roots empty_roots St m vs ws /\
+  j < LENGTH ws /\ St j /\ EL j ws = (e,f,i,s) ==> dyn_alloc_site i s = NONE
+Proof
+  strip_tac >>
+  `visit_stutter_ok (EL j ws) \/ dyn_stutter_weak empty_roots St ws j` by
+    (fs[dyn_visit_sim_roots_def] >> metis_tac[])
+  >- (qpat_x_assum `visit_stutter_ok _` mp_tac >>
+      qpat_assum `EL j ws = _` (fn th => PURE_ONCE_REWRITE_TAC [th]) >> simp[visit_stutter_ok_def]) >>
+  qpat_x_assum `dyn_stutter_weak _ _ _ _` mp_tac >>
+  simp[dyn_stutter_weak_def]
+QED
+
 Triviality dyn_sim_matched_alloc:
   dyn_visit_sim_roots V empty_roots empty_roots St m vs ws /\ j < LENGTH ws /\ EL j ws = (e',f',i',s') /\
   dyn_alloc_site i' s' = SOME site ==>
@@ -299,12 +335,8 @@ Triviality dyn_sim_matched_alloc:
   ?e f i s. EL (m j) vs = (e,f,i,s) /\
     dyn_alloc_site i s = SOME site /\ i.inst_id = i'.inst_id
 Proof
-  strip_tac >> fs[dyn_visit_sim_roots_def,GSYM roots_at_def] >>
-  `~St j` by
-    (strip_tac >> `visit_stutter_ok (EL j ws)` by metis_tac[] >>
-     qpat_x_assum `visit_stutter_ok _` mp_tac >>
-     qpat_assum `EL j ws = _` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
-     simp[visit_stutter_ok_def]) >>
+  strip_tac >> `~St j` by (strip_tac >> drule_all dyn_sim_stutter_noalloc >> simp[]) >>
+  fs[dyn_visit_sim_roots_def,GSYM roots_at_def] >>
   `visit_pair_roots_ok V (roots_at ws j) (roots_at vs (m j)) (EL j ws) (EL (m j) vs)` by metis_tac[] >>
   qabbrev_tac `v = EL (m j) vs` >> PairCases_on `v` >>
   fs[markerTheory.Abbrev_def] >>
@@ -457,19 +489,16 @@ Proof
 QED
 
 Triviality dyn_sim_access:
-  dyn_visit_sim_roots V empty_roots empty_roots St m vs ws /\ j < LENGTH ws /\
-  ( ~St j ==> env_corr V G (roots_at ws j).re_vars (roots_at vs (m j)).re_vars) /\
+  dyn_visit_sim_roots V empty_roots empty_roots St m vs ws /\ j < LENGTH ws /\ ~St j /\
+  env_corr V G (roots_at ws j).re_vars (roots_at vs (m j)).re_vars /\
   gen_access (roots_at ws j) (EL j ws) g r /\ EL j ws = (e',f',i',s') /\
   ~decode_read_at f' i' s' ==>
-  ~St j /\ m j < LENGTH vs /\
+  m j < LENGTH vs /\
   ?e f i s. EL (m j) vs = (e,f,i,s) /\
     gen_access (roots_at vs (m j)) (EL (m j) vs) (G g) r /\
     ~decode_read_at f i s /\ (in_revert_forward f s ==> in_revert_forward f' s')
 Proof
   strip_tac >> fs[dyn_visit_sim_roots_def,GSYM roots_at_def] >>
-  `~St j` by
-    (strip_tac >> `visit_stutter_ok (e',f',i',s')` by metis_tac[] >>
-     fs[visit_stutter_ok_def] >> metis_tac[fmp_dyn_no_gen_access]) >>
   `visit_pair_roots_ok V (roots_at ws j) (roots_at vs (m j)) (EL j ws) (EL (m j) vs)` by metis_tac[] >>
   qabbrev_tac `v = EL (m j) vs` >> PairCases_on `v` >>
   fs[markerTheory.Abbrev_def] >>
@@ -564,25 +593,110 @@ Proof
   simp[gen_access_def] >> rpt strip_tac >> metis_tac[fmp_dyn_root_has_site]
 QED
 
+(* Roots gain no allocation site over visits that allocate nothing. *)
+Triviality dyn_roots_sites_noalloc:
+  a <= b /\ b < LENGTH ws /\
+  (!l e f i s. a <= l /\ l < b /\ EL l ws = (e,f,i,s) ==> dyn_alloc_site i s = NONE) ==>
+  (roots_at ws b).re_sites = (roots_at ws a).re_sites
+Proof
+  Induct_on `b` >> simp[] >> rpt strip_tac >> Cases_on `a = SUC b` >> simp[] >>
+  `a <= b /\ b < LENGTH ws` by decide_tac >>
+  `(roots_at ws b).re_sites = (roots_at ws a).re_sites` by
+    (first_x_assum irule >> simp[] >> rpt strip_tac >>
+     `l < SUC b` by decide_tac >> metis_tac[]) >>
+  qabbrev_tac `v = EL b ws` >> PairCases_on `v` >>
+  `EL b ws = ((v0,v1,v2),v3,v4,v5)` by
+    (qpat_assum `Abbrev (_ = EL b ws)` (ACCEPT_TAC o SYM o REWRITE_RULE [markerTheory.Abbrev_def])) >>
+  `b < SUC b` by simp[] >>
+  `dyn_alloc_site v4 v5 = NONE` by metis_tac[] >>
+  simp[fmp_dyn_roots_at_suc,gen_step_def]
+QED
+
+Triviality gen_demanded_mono:
+  k <= k' /\ gen_demanded vs k' g ==> gen_demanded vs k g
+Proof
+  simp[gen_demanded_def] >> metis_tac[LESS_EQ_TRANS]
+QED
+
+(* A stutter read has a matched representative of the same range and root. *)
+Triviality dyn_sim_access_anchor:
+  dyn_visit_sim_roots V empty_roots empty_roots St m vs ws /\
+  k < LENGTH ws /\ gen_access (roots_at ws k) (EL k ws) g r /\
+  ~visit_exempt (EL k ws) ==>
+  ?j. j <= k /\ ~St j /\ gen_access (roots_at ws j) (EL j ws) g r /\
+    ~visit_exempt (EL j ws) /\
+    (j = k \/
+     (!l. j < l /\ l <= k ==> St l) /\
+     !e f i s. EL j ws = (e,f,i,s) ==> dyn_alloc_site i s = NONE)
+Proof
+  strip_tac >> Cases_on `St k`
+  >- (qabbrev_tac `w = EL k ws` >> PairCases_on `w` >>
+      `EL k ws = ((w0,w1,w2),w3,w4,w5)` by fs[markerTheory.Abbrev_def,EQ_SYM_EQ] >>
+      `~visit_stutter_ok (EL k ws)` by
+        (strip_tac >> qpat_x_assum `visit_stutter_ok _` mp_tac >>
+         qpat_assum `EL k ws = _` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+         simp[visit_stutter_ok_def] >> metis_tac[fmp_dyn_no_gen_access]) >>
+      `dyn_stutter_weak empty_roots St ws k` by
+        (fs[dyn_visit_sim_roots_def] >> metis_tac[]) >>
+      `~decode_read_at w3 w4 w5 /\ ~in_revert_forward w3 w5` by
+        fs[visit_exempt_def,contextCodegenRelTheory.mem_check_exempt_def] >>
+      qpat_x_assum `dyn_stutter_weak _ _ _ _` mp_tac >>
+      simp[dyn_stutter_weak_def,GSYM roots_at_def] >> strip_tac >>
+      Cases_on `r` >> rename1 `gen_access _ _ _ (off,len)` >>
+      fs[gen_access_def] >>
+      qpat_x_assum `!ops' v' r. _ ==> _`
+        (qspecl_then [`ops`,`v`,`(off,len)`] mp_tac) >>
+      simp[] >> strip_tac >>
+      qexists_tac `h` >> simp[gen_access_def,visit_exempt_def,
+        contextCodegenRelTheory.mem_check_exempt_def] >>
+      rpt strip_tac >> Cases_on `l = k` >> fs[] >>
+      `l < k` by decide_tac >> metis_tac[]) >>
+  qexists_tac `k` >> simp[]
+QED
+
 Triviality dyn_sim_demanded:
   dyn_visit_sim_roots V empty_roots empty_roots St m vs ws /\
   (!j. j < LENGTH ws /\ ~St j ==>
        env_corr V G (roots_at ws j).re_vars (roots_at vs (m j)).re_vars) /\
   gen_demanded ws k g ==>
-  ?j. k <= j /\ j < LENGTH ws /\ ~St j /\ gen_demanded vs (m j) (G g)
+  ?j. j < LENGTH ws /\ ~St j /\ gen_demanded vs (m j) (G g) /\
+    (k <= j \/
+     (!l. j < l /\ l <= k ==> St l) /\
+     !e f i s. EL j ws = (e,f,i,s) ==> dyn_alloc_site i s = NONE)
 Proof
   simp[gen_demanded_def] >> rpt strip_tac >>
-  qabbrev_tac `w = EL j ws` >> PairCases_on `w` >>
-  `EL j ws = ((w0,w1,w2),w3,w4,w5)` by fs[markerTheory.Abbrev_def, EQ_SYM_EQ] >>
+  drule_all dyn_sim_access_anchor >>
+  disch_then (qx_choose_then `h` (fn th => MAP_EVERY assume_tac (CONJUNCTS th))) >>
+  `h < LENGTH ws` by decide_tac >>
+  `env_corr V G (roots_at ws h).re_vars (roots_at vs (m h)).re_vars` by metis_tac[] >>
+  qabbrev_tac `w = EL h ws` >> PairCases_on `w` >>
+  `EL h ws = ((w0,w1,w2),w3,w4,w5)` by
+    (qpat_assum `Abbrev (_ = EL h ws)` (ACCEPT_TAC o SYM o REWRITE_RULE [markerTheory.Abbrev_def])) >>
   `~decode_read_at w3 w4 w5 /\ ~in_revert_forward w3 w5` by
-    (qpat_x_assum `~visit_exempt _` mp_tac >>
-     simp[visit_exempt_def,contextCodegenRelTheory.mem_check_exempt_def]) >>
-  `~St j ==> env_corr V G (roots_at ws j).re_vars (roots_at vs (m j)).re_vars` by metis_tac[] >>
-  `gen_access (roots_at ws j) (EL j ws) g r` by metis_tac[] >>
-  drule_all dyn_sim_access >> strip_tac >>
-  `~visit_exempt (EL (m j) vs)` by
+    fs[visit_exempt_def,contextCodegenRelTheory.mem_check_exempt_def] >>
+  mp_tac (Q.INST [`j` |-> `h`, `e'` |-> `(w0,w1,w2)`, `f'` |-> `w3`,
+      `i'` |-> `w4`, `s'` |-> `w5`] dyn_sim_access) >> simp[] >> strip_tac >>
+  `~visit_exempt (EL (m h) vs)` by
     (simp[visit_exempt_def,contextCodegenRelTheory.mem_check_exempt_def] >> metis_tac[]) >>
-  qexists_tac `j` >> simp[] >> qexists_tac `m j` >> simp[] >> metis_tac[]
+  qexists_tac `h` >> simp[] >> conj_tac
+  >- (qexists_tac `m h` >> simp[] >> metis_tac[]) >>
+  Cases_on `k <= h` >> simp[] >>
+  `h < j` by decide_tac >>
+  qpat_x_assum `h = j \/ _` strip_assume_tac >> fs[] >>
+  metis_tac[arithmeticTheory.LESS_EQ_TRANS]
+QED
+
+Triviality dyn_sim_anchor_sites:
+  dyn_visit_sim_roots V empty_roots empty_roots St m vs ws /\
+  k < LENGTH ws /\ j < k /\
+  (!l. j < l /\ l <= k ==> St l) /\
+  (!e f i s. EL j ws = (e,f,i,s) ==> dyn_alloc_site i s = NONE) ==>
+  (roots_at ws k).re_sites = (roots_at ws j).re_sites
+Proof
+  strip_tac >> irule dyn_roots_sites_noalloc >> simp[] >> rpt strip_tac >>
+  Cases_on `l = j` >> fs[] >>
+  `St l /\ l < LENGTH ws` by (`j < l /\ l <= k /\ l < LENGTH ws` by decide_tac >> metis_tac[]) >>
+  metis_tac[dyn_sim_stutter_noalloc]
 QED
 
 Triviality dyn_sim_bounds:
@@ -598,21 +712,27 @@ Triviality dyn_sim_bounds:
     b <= off /\ off+len <= b+z /\ b+z <= dimword(:256)
 Proof
   strip_tac >> drule_all dyn_access_has_site >> strip_tac >> PairCases_on `site` >>
-  qabbrev_tac `w = EL k ws` >> PairCases_on `w` >>
-  `EL k ws = ((w0,w1,w2),w3,w4,w5)` by fs[markerTheory.Abbrev_def, EQ_SYM_EQ] >>
+  drule_all dyn_sim_access_anchor >>
+  disch_then (qx_choose_then `j` (fn th => MAP_EVERY assume_tac (CONJUNCTS th))) >>
+  `j < LENGTH ws` by decide_tac >>
+  `(roots_at ws k).re_sites = (roots_at ws j).re_sites` by
+    (Cases_on `j = k` >> simp[] >> `j < k` by decide_tac >>
+     irule dyn_sim_anchor_sites >> metis_tac[]) >>
+  `env_corr V G (roots_at ws j).re_vars (roots_at vs (m j)).re_vars` by metis_tac[] >>
+  qabbrev_tac `w = EL j ws` >> PairCases_on `w` >>
+  `EL j ws = ((w0,w1,w2),w3,w4,w5)` by
+    (qpat_assum `Abbrev (_ = EL j ws)` (ACCEPT_TAC o SYM o REWRITE_RULE [markerTheory.Abbrev_def])) >>
   `~decode_read_at w3 w4 w5 /\ ~in_revert_forward w3 w5` by
-    (qpat_x_assum `~visit_exempt _` mp_tac >>
-     simp[visit_exempt_def,contextCodegenRelTheory.mem_check_exempt_def]) >>
-  `~St k ==> env_corr V G (roots_at ws k).re_vars (roots_at vs (m k)).re_vars` by metis_tac[] >>
-  `gen_access (roots_at ws k) (EL k ws) g (off,len)` by metis_tac[] >>
-  drule_all dyn_sim_access >> strip_tac >>
-  `~visit_exempt (EL (m k) vs)` by
+    fs[visit_exempt_def,contextCodegenRelTheory.mem_check_exempt_def] >>
+  mp_tac (Q.INST [`j` |-> `j`, `r` |-> `(off,len)`, `e'` |-> `(w0,w1,w2)`, `f'` |-> `w3`,
+      `i'` |-> `w4`, `s'` |-> `w5`] dyn_sim_access) >> simp[] >> strip_tac >>
+  `~visit_exempt (EL (m j) vs)` by
     (simp[visit_exempt_def,contextCodegenRelTheory.mem_check_exempt_def] >> metis_tac[]) >>
-  `FLOOKUP (roots_at vs (m k)).re_sites (G g) = SOME (site0,site1)` by
-    (first_x_assum irule >> simp[] >> qexists_tac `k` >> simp[]) >>
+  `FLOOKUP (roots_at vs (m j)).re_sites (G g) = SOME (site0,site1)` by
+    metis_tac[LESS_EQ_REFL] >>
   qpat_x_assum `dyn_sep vs` mp_tac >> simp[dyn_sep_def] >>
-  disch_then (qspec_then `m k` mp_tac) >> simp[] >> strip_tac >>
-  `gen_access (roots_at vs (m k)) (e,f,i,s) (G g) (off,len)` by metis_tac[] >>
+  disch_then (qspec_then `m j` mp_tac) >> simp[] >> strip_tac >>
+  `gen_access (roots_at vs (m j)) (e,f,i,s) (G g) (off,len)` by metis_tac[] >>
   qpat_assum `!g off len. _ ==> ?b z. _`
     (qspecl_then [`G g`,`off`,`len`] mp_tac) >>
   impl_tac >- simp[] >> strip_tac >> fs[]
@@ -636,15 +756,20 @@ Proof
   strip_tac >>
   `G g1 <> G g2` by metis_tac[] >>
   mp_tac (Q.INST [`g` |-> `g1`] dyn_sim_demanded) >>
-  simp[] >> strip_tac >> rename1 `gen_demanded vs (m j1) (G g1)` >>
+  simp[] >> disch_then (qx_choose_then `j1` (fn th => MAP_EVERY assume_tac (CONJUNCTS th))) >>
   mp_tac (Q.INST [`g` |-> `g2`] dyn_sim_demanded) >>
-  simp[] >> strip_tac >> rename1 `gen_demanded vs (m j2) (G g2)` >>
+  simp[] >> disch_then (qx_choose_then `j2` (fn th => MAP_EVERY assume_tac (CONJUNCTS th))) >>
   qabbrev_tac `j = MIN j1 j2` >>
-  `k <= j /\ j < LENGTH ws /\ ~St j` by (simp[Abbr `j`,MIN_DEF] >> metis_tac[]) >>
+  `j < LENGTH ws /\ ~St j` by (simp[Abbr `j`,MIN_DEF] >> metis_tac[]) >>
   `m j < LENGTH vs /\ m j <= m j1 /\ m j <= m j2` by
     (`j <= j1 /\ j <= j2` by simp[Abbr `j`] >> fs[dyn_visit_sim_roots_def,GSYM roots_at_def] >> metis_tac[]) >>
   `gen_demanded vs (m j) (G g1) /\ gen_demanded vs (m j) (G g2)` by
-    (fs[gen_demanded_def] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
+    metis_tac[gen_demanded_mono] >>
+  qabbrev_tac `q = MIN k j` >>
+  `q <= j /\ (roots_at ws q).re_sites = (roots_at ws k).re_sites` by
+    (simp[Abbr `q`,MIN_DEF] >> Cases_on `k < j` >> simp[] >> Cases_on `k = j` >> simp[] >>
+     `j < k` by decide_tac >> `j = j1 \/ j = j2` by simp[Abbr `j`,MIN_DEF] >>
+     irule EQ_SYM >> irule dyn_sim_anchor_sites >> metis_tac[NOT_LESS]) >>
   `FLOOKUP (roots_at vs (m j)).re_sites (G g1) = SOME (b1,z1) /\
     FLOOKUP (roots_at vs (m j)).re_sites (G g2) = SOME (b2,z2)` by metis_tac[] >>
   qpat_x_assum `dyn_sep vs` mp_tac >> simp[dyn_sep_def] >>
