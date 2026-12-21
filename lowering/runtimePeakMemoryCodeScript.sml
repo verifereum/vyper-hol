@@ -174,7 +174,7 @@ Proof
   gvs[APPEND_ASSOC]
 QED
 
-Theorem peak_emit_slice_subsets[local]:
+Theorem peak_emit_slice_subsets:
   lo <= mid /\ mid <= hi ==>
   (allowed UNION (compiler_labels_future lo DIFF compiler_labels_future mid))
     SUBSET (allowed UNION (compiler_labels_future lo DIFF compiler_labels_future hi)) /\
@@ -186,7 +186,7 @@ Proof
   fs[SUBSET_DEF] >> metis_tac[]
 QED
 
-Theorem peak_emit_step_compose[local]:
+Theorem peak_emit_step_compose:
   peak_emit_step allowed a b /\ peak_emit_step allowed b c ==> peak_emit_step allowed a c
 Proof
   simp[peak_emit_step_def] >> strip_tac >>
@@ -1233,7 +1233,7 @@ Proof
        simp[] >> rpt gen_tac)
 QED
 
-Theorem peak_bound_labels_append[local]:
+Theorem peak_bound_labels_append:
   cs_extends a b ==>
   bound_labels b = bound_labels a UNION set (added_labels a b)
 Proof
