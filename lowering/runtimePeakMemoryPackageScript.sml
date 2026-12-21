@@ -1180,27 +1180,63 @@ QED
 
 (* The two phases consume disjoint binding sets. Jumps may use any of
    the reserved labels in either phase. *)
-Theorem runtime_region_partition[local]:
-  peak_target_region_step w a p s t /\ peak_target_region_step w a q t u ==>
-  peak_target_region_step w a (p UNION q) s u
+val runtime_entry_region = ``
+  \track w a p s t.
+    if track then peak_region_with_extend_runs w a p s t
+    else peak_target_region_step w a p s t
+``;
+
+Triviality runtime_entry_region_geometry:
+  ^runtime_entry_region track w a p s t ==> peak_target_region_step w a p s t
 Proof
-  strip_tac >> irule peak_target_region_step_compose >> qexists_tac `t` >>
-  conj_tac >- (irule runtime_step_mono >> qexistsl_tac [`a`,`p`] >> simp[SUBSET_DEF]) >>
-  irule runtime_step_mono >> qexistsl_tac [`a`,`q`] >> simp[SUBSET_DEF]
+  Cases_on `track` >> simp[]
+QED
+
+Triviality runtime_entry_region_mono:
+  a SUBSET a' /\ p SUBSET p' /\ ^runtime_entry_region track w a p s t ==>
+  ^runtime_entry_region track w a' p' s t
+Proof
+  Cases_on `track` >> simp_tac bool_ss []
+  >- MATCH_ACCEPT_TAC (SIMP_RULE bool_ss [] peak_target_region_mono_extend_runs) >>
+  MATCH_ACCEPT_TAC runtime_step_mono
+QED
+
+Triviality runtime_entry_region_compose:
+  ^runtime_entry_region track window allowed binds a b /\
+  ^runtime_entry_region track window allowed binds b c ==>
+  ^runtime_entry_region track window allowed binds a c
+Proof
+  Cases_on `track` >> simp_tac bool_ss []
+  >- (strip_tac >> mp_tac (SIMP_RULE bool_ss [] peak_target_region_step_compose_extend_runs) >>
+      asm_simp_tac bool_ss []) >>
+  MATCH_ACCEPT_TAC peak_target_region_step_compose
+QED
+
+fun runtime_geometry th = SIMP_RULE bool_ss [] (Q.INST [`track` |-> `F`] th);
+
+Theorem runtime_region_partition[local]:
+  ^runtime_entry_region track w a p s t /\ ^runtime_entry_region track w a q t u ==>
+  ^runtime_entry_region track w a (p UNION q) s u
+Proof
+  simp_tac bool_ss [] >> strip_tac >>
+  irule (SIMP_RULE bool_ss [] runtime_entry_region_compose) >> qexists_tac `t` >>
+  conj_tac >- (irule (SIMP_RULE bool_ss [] runtime_entry_region_mono) >> qexistsl_tac [`a`,`p`] >> simp[SUBSET_DEF]) >>
+  irule (SIMP_RULE bool_ss [] runtime_entry_region_mono) >> qexistsl_tac [`a`,`q`] >> simp[SUBSET_DEF]
 QED
 
 Theorem runtime_region_partition_bind[local]:
-  peak_target_region_step w a p s (SND (m s)) /\ DISJOINT p q /\
+  ^runtime_entry_region track w a p s (SND (m s)) /\ DISJOINT p q /\
   (!l. l IN q ==> label_external s l) /\
   (compile_state_ok (SND (m s)) /\ (!l. l IN q ==> label_external (SND (m s)) l) ==>
-   peak_target_region_step w a q (SND (m s))
+   ^runtime_entry_region track w a q (SND (m s))
      (SND (f (FST (m s)) (SND (m s))))) ==>
-  peak_target_region_step w a (p UNION q) s (SND (comp_bind m f s))
+  ^runtime_entry_region track w a (p UNION q) s (SND (comp_bind m f s))
 Proof
-  strip_tac >> simp[comp_bind_def, pairTheory.UNCURRY] >>
-  irule runtime_region_partition >> qexists_tac `SND (m s)` >>
+  simp_tac bool_ss [] >> strip_tac >> simp[comp_bind_def, pairTheory.UNCURRY] >>
+  irule (SIMP_RULE bool_ss [] runtime_region_partition) >> qexists_tac `SND (m s)` >>
   conj_tac >- first_assum ACCEPT_TAC >> first_x_assum match_mp_tac >>
   qmatch_goalsub_abbrev_tac `compile_state_ok t` >>
+  drule (SIMP_RULE bool_ss [] runtime_entry_region_geometry) >> strip_tac >>
   fs[peak_target_region_step_def, peak_target_emit_step_def] >>
   rpt strip_tac >>
   drule block_labels_cs_extends >> disch_then (mp_tac o AP_TERM ``MEM (l:string)``) >>
@@ -1208,6 +1244,9 @@ Proof
   fs[label_external_def, bound_labels_def, all_blocks_def, MAP_APPEND,
      MAP_REVERSE, EVERY_MEM, SUBSET_DEF, DISJOINT_ALT] >> metis_tac[]
 QED
+
+val runtime_region_partition_bind_geometry =
+  runtime_geometry runtime_region_partition_bind;
 
 Theorem runtime_region_selector_case[local]:
   compile_state_ok s /\ k IN a /\ label_external s k /\
@@ -1243,7 +1282,7 @@ Proof
   rpt strip_tac >>
   once_rewrite_tac[comp_ignore_bind_def] >>
   once_rewrite_tac[INSERT_SING_UNION] >>
-  irule runtime_region_partition_bind >> simp[DISJOINT_ALT] >>
+  irule runtime_region_partition_bind_geometry >> simp[DISJOINT_ALT] >>
   Cases_on `ALOOKUP exts h1` >> simp[runtime_step_return] >>
   irule runtime_region_selector_case >> simp[] >>
   drule alistTheory.ALOOKUP_MEM >> strip_tac >>
@@ -1537,7 +1576,7 @@ Proof
   simp[Once compile_group_entries_def, INSERT_SUBSET, DISJ_IMP_THM, FORALL_AND_THM] >>
   rpt strip_tac >> once_rewrite_tac[comp_ignore_bind_def] >>
   once_rewrite_tac[INSERT_SING_UNION] >>
-  irule runtime_region_partition_bind >> simp[DISJOINT_ALT] >>
+  irule runtime_region_partition_bind_geometry >> simp[DISJOINT_ALT] >>
   irule runtime_region_selector_case >> simp[] >> rpt strip_tac >>
   irule runtime_ignore >> simp[runtime_region_entry_checks, runtime_region_entry_kwargs]
 QED
@@ -1575,7 +1614,7 @@ Proof
   >- (rename1 `ExternalSingle sel pkg` >> PairCases_on `sel` >> PairCases_on `pkg` >>
       gvs[compile_external_groups_def, INSERT_SUBSET, DISJ_IMP_THM, FORALL_AND_THM] >>
       once_rewrite_tac[comp_ignore_bind_def, INSERT_SING_UNION] >>
-      irule runtime_region_partition_bind >> simp[DISJOINT_ALT] >>
+      irule runtime_region_partition_bind_geometry >> simp[DISJOINT_ALT] >>
       irule runtime_region_selector_case >> simp[compile_external_fn_body_def] >>
       rpt strip_tac >> irule runtime_ignore >> simp[runtime_region_entry_checks] >>
       rpt strip_tac >> irule runtime_region_no_reserved >> simp[]) >>
@@ -1583,7 +1622,7 @@ Proof
   irule runtime_step_bind_result >> simp[runtime_region_create_kwargs, MEM_APPEND] >>
   conj_tac >- metis_tac[] >>
   strip_tac >> once_rewrite_tac[comp_ignore_bind_def] >>
-  irule runtime_region_partition_bind >>
+  irule runtime_region_partition_bind_geometry >>
   simp[MEM_APPEND, DISJOINT_ALT, runtime_snd_bind_return] >>
   irule runtime_region_group_entries >>
   simp[runtimePeakMemoryModuleTheory.dalloca_windows_kwarg_alloca_defaults] >>
@@ -1663,7 +1702,7 @@ Proof
       simp[Once compile_external_jobs_def, INSERT_SUBSET, DISJ_IMP_THM, FORALL_AND_THM] >>
       rpt strip_tac >> once_rewrite_tac[comp_ignore_bind_def] >>
       once_rewrite_tac[INSERT_SING_UNION] >>
-      irule runtime_region_partition_bind >> simp[DISJOINT_ALT] >>
+      irule runtime_region_partition_bind_geometry >> simp[DISJOINT_ALT] >>
       match_mp_tac (SIMP_RULE (srw_ss()) []
         (Q.SPEC `[(k,ce,args,cds,pay,nr,key,trans,view,fbody,rt)]`
           runtime_region_external_entries)) >> simp[]) >>
@@ -1699,7 +1738,7 @@ Proof
   strip_tac >> irule runtime_step_fresh_bind >> simp[] >>
   rpt strip_tac >>
   `k INSERT (p UNION q) = p UNION (k INSERT q)` by (simp[EXTENSION] >> metis_tac[]) >>
-  pop_assum SUBST1_TAC >> irule runtime_region_partition_bind >>
+  pop_assum SUBST1_TAC >> irule runtime_region_partition_bind_geometry >>
   simp[DISJOINT_ALT, SUBSET_DEF, DISJ_IMP_THM, FORALL_AND_THM] >>
   strip_tac >> irule runtime_region_fallback_after >> simp[] >>
   first_x_assum irule >> simp[SUBSET_DEF]
