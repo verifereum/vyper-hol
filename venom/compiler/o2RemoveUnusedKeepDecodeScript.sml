@@ -526,3 +526,43 @@ Proof
     fs[keep_deleted_def] >>
   metis_tac[ru_stop_transfer_state]
 QED
+
+Theorem ru_kept_decode_read:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+  fn' = remove_unused_function_with remove_unused_keep_alloca_op fn /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+  s.vs_inst_idx < LENGTH bb.bb_instructions /\
+  t.vs_inst_idx < LENGTH bb'.bb_instructions /\
+  EL s.vs_inst_idx bb.bb_instructions = i /\ EL t.vs_inst_idx bb'.bb_instructions = i /\
+  keep2_state_agrees fn fn' s t /\ decode_read_at fn i s ==>
+  decode_read_at fn' i t
+Proof
+  strip_tac >>
+  `s.vs_current_bb = t.vs_current_bb` by fs[keep2_state_agrees_def] >>
+  `bb'.bb_instructions = FILTER ^keep bb.bb_instructions /\
+    t.vs_inst_idx = LENGTH (FILTER ^keep (TAKE s.vs_inst_idx bb.bb_instructions))` by
+    (mp_tac (Q.INST [`j` |-> `t.vs_inst_idx`,`k` |-> `s.vs_inst_idx`,`l` |-> `s.vs_current_bb`] ru_kept_position) >>
+     impl_tac >- metis_tac[] >> strip_tac >> conj_tac >> first_assum MATCH_ACCEPT_TAC) >>
+  `MEM bb fn.fn_blocks /\ MEM i (fn_insts fn')` by
+    metis_tac[lookup_block_MEM,MEM_fn_insts,EL_MEM] >>
+  qabbrev_tac `u = s with vs_gas_readings := t.vs_gas_readings` >>
+  `decode_read_at fn i u` by simp[Abbr`u`,decode_read_at_gas_readings] >>
+  `!v. MEM v (fn_ir_vars fn') ==> MEM v (fn_ir_vars fn)` by
+    (simp[fn_ir_vars_member] >> metis_tac[ru_function_inst_members,MEM_fn_insts,fn_insts_mem_block]) >>
+  `execution_equiv (COMPL (set (fn_ir_vars fn'))) u t` by
+    (fs[execution_equiv_def,keep2_state_lookup,Abbr`u`,execution_frame_def,lookup_var_def] >> metis_tac[]) >>
+  `u.vs_inst_idx = s.vs_inst_idx /\ u.vs_current_bb = s.vs_current_bb` by simp[Abbr`u`] >>
+  `decode_abort_prefix_at bb u /\ MEM i.inst_opcode [MLOAD; ILOAD; SHA3]` by
+    (fs[decode_read_at_def] >> metis_tac[optionTheory.SOME_11]) >>
+  `^hyp_prefix bb'.bb_instructions t.vs_inst_idx t` by
+    (mp_tac (BETA_RULE (Q.INST [`p` |-> `s.vs_inst_idx`,`k` |-> `s.vs_inst_idx`,
+      `j` |-> `t.vs_inst_idx`,`xs` |-> `bb.bb_instructions`,`ys` |-> `bb'.bb_instructions`,
+      `v` |-> `t`] ru_hyp_prefix)) >>
+     impl_tac >- (asm_rewrite_tac[] >> fs[decode_abort_prefix_at_def,Abbr`u`] >> metis_tac[]) >>
+     BETA_TAC >> disch_then ACCEPT_TAC) >>
+  `decode_abort_prefix_at bb' t` by
+    (PURE_REWRITE_TAC [decode_abort_prefix_at_def] >> RULE_ASSUM_TAC BETA_RULE >> first_assum ACCEPT_TAC) >>
+  PURE_REWRITE_TAC [decode_read_at_def] >> conj_tac >- first_assum ACCEPT_TAC >>
+  qexists_tac `bb'` >> simp_tac bool_ss [get_instruction_def] >> metis_tac[]
+QED
