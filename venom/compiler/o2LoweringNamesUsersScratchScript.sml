@@ -4,7 +4,7 @@ Ancestors
   functionInlinerRestoreContract pointerClosure pointerConfinedDefs extendRestoreGeometry
   lowerDloadPtrClosure
   loweringCallBudgetHistory venomExecProofs venomWf bodyFullExtendCodeCuts
-  runtimePeakMemoryCode cfgTransform slotLoopFirstRepeat wordCopyFirstRepeat
+  runtimePeakMemoryCode linkedDeployDallocaWindows cfgTransform slotLoopFirstRepeat wordCopyFirstRepeat
   exprLoweringProps stmtLoweringMono
   venomInstructionPositionProps stmtLowering fragExec
   compileEnv context emitHelper emitHelperProps venomInst
@@ -1275,6 +1275,26 @@ Proof
      metis_tac[fn_inst_ids_distinct_position_unique]) >>
   imp_res_tac lookup_block_label >> gvs[] >>
   drule_all restore_extend_run_exit_path >> simp[]
+QED
+
+Theorem lowered_unit_setfmp_matched_opening:
+  (if deploy then lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bytecode
+   else lower_vyper_runtime_unit_mods mods exps rpolicy) = SOME unit /\
+  MEM fn unit.cu_context.ctx_functions /\
+  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+  (EL r closing.bb_instructions).inst_opcode = SETFMP ==>
+  ?opening a mids. extend_restore_ok fn.fn_blocks opening a mids closing r
+Proof
+  strip_tac >>
+  `function_dalloca_windows (K (K T)) fn` by
+    (Cases_on `deploy` >> gvs[]
+     >- (irule (Q.INST [`window` |-> `K (K T)`]
+           linkedDeployDallocaWindowsTheory.lower_vyper_deploy_unit_dalloca_windows_mods) >>
+         simp[] >> metis_tac[])
+     >- (irule (Q.INST [`window` |-> `K (K T)`]
+           linkedRuntimeDallocaWindowsTheory.lower_vyper_runtime_unit_dalloca_windows_mods) >>
+         simp[] >> metis_tac[])) >>
+  fs[function_dalloca_windows_def]
 QED
 
 Theorem lowered_unit_restore_extend_opening_path:
