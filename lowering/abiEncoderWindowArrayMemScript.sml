@@ -129,7 +129,7 @@ Proof
   `mem_cont_sim ctx func s (t with vs_inst_idx := LENGTH en.cs_current_insts)` by
     (irule window_seq_mem_cont >> simp[] >> qexists_tac `st` >>
      fs[window_pure_seq_def] >> rpt strip_tac >>
-     irule dalloca_no_wrap_non_dalloca >>
+     `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      gvs[EVERY_MEM, MEM_APPEND]) >>
   `mem_bytes_at d (LENGTH (enc (Array NONE ty) (ListV avs))) s.vs_memory =
       enc (Array NONE ty) (ListV avs)` by metis_tac[window_array_prefix_complete] >>
