@@ -309,6 +309,356 @@ Proof
   qexists_tac `h` >> simp[] >> metis_tac[]
 QED
 
+Triviality dyn_copy_row_index:
+  !rows k. k < LENGTH (FLAT (MAP SND rows)) ==>
+  ?r j. r < LENGTH rows /\ j < LENGTH (SND (EL r rows)) /\
+        k = LENGTH (FLAT (MAP SND (TAKE r rows))) + j
+Proof
+  Induct >> simp[] >> rpt gen_tac >> strip_tac >>
+  Cases_on `k < LENGTH (SND h)`
+  >- (qexistsl_tac [`0`,`k`] >> simp[]) >>
+  `k - LENGTH (SND h) < LENGTH (FLAT (MAP SND rows))` by decide_tac >>
+  first_x_assum drule >> strip_tac >>
+  qexistsl_tac [`SUC r`,`j`] >> simp[] >> decide_tac
+QED
+
+Triviality dyn_copy_row_lookup:
+  !rows r j. r < LENGTH rows /\ j < LENGTH (SND (EL r rows)) ==>
+  LENGTH (FLAT (MAP SND (TAKE r rows))) + j < LENGTH (FLAT (MAP SND rows)) /\
+  EL (LENGTH (FLAT (MAP SND (TAKE r rows))) + j) (FLAT (MAP SND rows)) =
+    EL j (SND (EL r rows))
+Proof
+  Induct >> simp[] >> qx_gen_tac `row` >> Cases
+  >- (simp[] >> strip_tac >> simp[EL_APPEND1] >> decide_tac) >>
+  simp[] >> rpt strip_tac >> first_x_assum drule_all >> strip_tac >>
+  fs[EL_APPEND_EQN] >>
+  `LENGTH (SND row) + LENGTH (FLAT (MAP SND (TAKE n rows))) + j -
+     LENGTH (SND row) = LENGTH (FLAT (MAP SND (TAKE n rows))) + j` by decide_tac >>
+  simp[]
+QED
+
+Triviality dyn_copy_row_order:
+  !rows r q j. r < q /\ q < LENGTH rows /\ j < LENGTH (SND (EL r rows)) ==>
+  LENGTH (FLAT (MAP SND (TAKE r rows))) + j < LENGTH (FLAT (MAP SND (TAKE q rows)))
+Proof
+  Induct >> simp[] >> rpt gen_tac >> Cases_on `q` >> simp[] >>
+  Cases_on `r` >> simp[] >> rpt strip_tac >> res_tac >> decide_tac
+QED
+
+Triviality dyn_copy_frame_row:
+  le_frame_block p f row /\ j < LENGTH (SND row) /\ wf_function f ==>
+  MEM (FST row) f.fn_blocks /\
+  phi_prefix_length (FST row).bb_instructions + j < LENGTH (FST row).bb_instructions /\
+  ?e s. EL j (SND row) =
+        (e,f,EL (phi_prefix_length (FST row).bb_instructions + j) (FST row).bb_instructions,s) /\
+        lookup_block s.vs_current_bb f.fn_blocks = SOME (FST row) /\
+        (block_entry_visit f s <=> j = 0)
+Proof
+  Cases_on `row` >> simp[le_frame_block_def] >> strip_tac >>
+  first_x_assum drule >> strip_tac >>
+  `lookup_block q.bb_label f.fn_blocks = SOME q` by simp[wf_lookup_block] >>
+  simp[block_entry_visit_def] >> metis_tac[]
+QED
+
+Triviality dyn_copy_body_nonphi:
+  bb_well_formed b /\ phi_prefix_length b.bb_instructions <= m /\
+  m < LENGTH b.bb_instructions ==> (EL m b.bb_instructions).inst_opcode <> PHI
+Proof
+  `!is k. phi_prefix_length is <= k /\ k < LENGTH is /\
+     (!i j. i < j /\ j < LENGTH is /\ (EL j is).inst_opcode = PHI ==>
+            (EL i is).inst_opcode = PHI) ==> (EL k is).inst_opcode <> PHI`
+    suffices_by (strip_tac >> strip_tac >> first_x_assum irule >> fs[bb_well_formed_def] >> rpt strip_tac >> first_x_assum irule >> metis_tac[]) >>
+  Induct >> simp[phi_prefix_length_def] >> rpt gen_tac >> strip_tac >>
+  Cases_on `k` >- (Cases_on `h.inst_opcode = PHI` >> fs[]) >>
+  Cases_on `h.inst_opcode = PHI`
+  >- (fs[] >> qpat_x_assum `!k. _` irule >> simp[] >> rpt strip_tac >>
+      qpat_x_assum `!i j. _` (qspecl_then [`SUC i`,`SUC j`] mp_tac) >> simp[]) >>
+  simp[] >> strip_tac >>
+  qpat_x_assum `!i j. _` (qspecl_then [`0`,`SUC n`] mp_tac) >> simp[]
+QED
+
+Triviality dyn_copy_gen_keeps:
+  ~MEM v i.inst_outputs ==>
+  FLOOKUP (gen_step i s R).re_vars v = FLOOKUP R.re_vars v
+Proof
+  Cases_on `dyn_alloc_site i s` >> simp[gen_step_def, FLOOKUP_set_prov] >>
+  Cases_on `i.inst_outputs` >> simp[FLOOKUP_DRESTRICT, FLOOKUP_UPDATE, COND_RAND, COND_RATOR] >>
+  rw[] >> gvs[]
+QED
+
+Triviality dyn_copy_phi_keeps:
+  !is. (!a. a < phi_prefix_length is ==> ~MEM v (EL a is).inst_outputs) ==>
+    FLOOKUP (phis_roots prev G is) v = FLOOKUP G v
+Proof
+  Induct >- simp[phis_roots_def] >>
+  qx_gen_tac `h` >> Cases_on `h.inst_opcode = PHI` >>
+  simp[phis_roots_def, phi_prefix_length_def] >>
+  strip_tac >>
+  `~MEM v h.inst_outputs` by
+    (qpat_assum `!a. a < SUC _ ==> _` (qspec_then `0` mp_tac) >>
+     pure_rewrite_tac[EL, HD] >> simp[]) >>
+  simp[FLOOKUP_set_prov] >> first_x_assum irule >>
+  rpt strip_tac >> qpat_assum `!a. a < SUC _ ==> _` (qspec_then `SUC a` mp_tac) >>
+  pure_rewrite_tac[EL, TL] >> simp[]
+QED
+
+Triviality dyn_copy_gen_agrees:
+  c.inst_opcode = ASSIGN /\ c.inst_operands = [Var y] /\ c.inst_outputs = [x] /\ x <> y ==>
+  FLOOKUP (gen_step c s R).re_vars x = FLOOKUP (gen_step c s R).re_vars y
+Proof
+  simp[gen_step_def, dyn_alloc_site_def, gen_derived_root_def, op_root_def, FLOOKUP_set_prov]
+QED
+
+(* A PHI write is before the ordinary instruction of its entry visit. *)
+Triviality dyn_copy_splice_visits:
+  wf_function f /\ ssa_form f /\ fn_defs_reach_uses f /\
+  EVERY (le_frame_block p f) rows /\ bs = MAP FST rows /\
+  labels = MAP (\b. b.bb_label) bs /\ is_fn_path f labels /\
+  fn_entry_label f = SOME (HD labels) /\
+  (!h. SUC h < LENGTH rows ==>
+    phi_prefix_length (EL h bs).bb_instructions + LENGTH (SND (EL h rows)) =
+      LENGTH (EL h bs).bb_instructions) /\
+  off = (\r. LENGTH (FLAT (MAP SND (TAKE r rows)))) /\
+  r < LENGTH rows /\ q < LENGTH rows /\
+  j < LENGTH (SND (EL r rows)) /\ u < LENGTH (SND (EL q rows)) /\
+  off r + j <= off q + u /\ yb = EL r bs /\ ub = EL q bs /\
+  a < LENGTH yb.bb_instructions /\ MEM y (EL a yb.bb_instructions).inst_outputs /\
+  (if ph then j = 0 /\ a < phi_prefix_length yb.bb_instructions
+   else a = phi_prefix_length yb.bb_instructions + j) /\
+  MEM cb f.fn_blocks /\ b < LENGTH cb.bb_instructions /\ c = EL b cb.bb_instructions /\
+  c.inst_opcode = ASSIGN /\ c.inst_operands = [Var y] /\ c.inst_outputs = [x] /\
+  cut = phi_prefix_length ub.bb_instructions + u /\
+  MEM (Var x) (EL cut ub.bb_instructions).inst_operands ==>
+  ?l. (if ph then off r + j <= l else off r + j < l) /\ l < off q + u /\
+      ?e t. EL l (FLAT (MAP SND rows)) = (e,f,c,t)
+Proof
+  strip_tac >>
+  `r <= q` by
+    (CCONTR_TAC >> `q < r` by decide_tac >>
+     qspecl_then [`rows`,`q`,`r`,`u`] mp_tac dyn_copy_row_order >> gvs[] >> decide_tac) >>
+  `EVERY (\b. MEM b f.fn_blocks) bs` by
+    (simp[EVERY_MAP] >> simp[EVERY_MEM] >> qx_gen_tac `row` >> strip_tac >>
+     `le_frame_block p f row` by fs[EVERY_MEM] >> Cases_on `row` >> fs[le_frame_block_def]) >>
+  `!h. h < LENGTH rows ==> EL h bs = FST (EL h rows)` by simp[EL_MAP] >>
+  `le_frame_block p f (EL q rows)` by fs[EVERY_EL] >>
+  `cut < LENGTH ub.bb_instructions /\ MEM ub f.fn_blocks` by
+    (drule_all dyn_copy_frame_row >> simp[]) >>
+  `(EL cut ub.bb_instructions).inst_opcode <> PHI` by
+    (irule dyn_copy_body_nonphi >> simp[] >> metis_tac[wf_function_bb_well_formed]) >>
+  `?h. r <= h /\ h <= q /\ EL h bs = cb /\ (h = r ==> a < b) /\ (h = q ==> b < cut)` by
+    (irule dyn_copy_between_writes >> simp[] >> conj_tac
+     >- (qexistsl_tac [`x`,`y`] >> gvs[]) >> qexists_tac `f` >> gvs[]) >>
+  pop_assum strip_assume_tac >> `h < LENGTH rows` by decide_tac >>
+  qabbrev_tac `pref = phi_prefix_length cb.bb_instructions` >>
+  `pref <= b` by
+    (CCONTR_TAC >> `b < phi_prefix_length cb.bb_instructions` by
+       (fs[Abbr`pref`] >> decide_tac) >>
+     `(EL b cb.bb_instructions).inst_opcode = PHI` by (irule phi_prefix_length_el_phi >> simp[]) >> gvs[]) >>
+  qabbrev_tac `z = b - pref` >>
+  `pref + z = b` by (fs[Abbr`z`] >> decide_tac) >>
+  `z < LENGTH (SND (EL h rows))` by
+    (Cases_on `h = q` >- (rpt (first_x_assum drule) >> gvs[] >> decide_tac) >>
+     `SUC h < LENGTH rows` by decide_tac >>
+     qpat_assum `!h. SUC h < LENGTH rows ==> _` drule >> fs[Abbr`pref`] >> decide_tac) >>
+  qexists_tac `off h + z` >>
+  conj_tac
+  >- (Cases_on `h = r` >-
+        (`a < b /\ yb = cb` by metis_tac[] >> Cases_on `ph` >> gvs[] >> decide_tac) >>
+      `r < h` by decide_tac >>
+      qspecl_then [`rows`,`r`,`h`,`j`] mp_tac dyn_copy_row_order >> simp[] >> decide_tac) >>
+  conj_tac
+  >- (Cases_on `h = q` >-
+        (`b < cut /\ ub = cb` by metis_tac[] >> gvs[] >> decide_tac) >>
+      `h < q` by decide_tac >>
+      qspecl_then [`rows`,`h`,`q`,`z`] mp_tac dyn_copy_row_order >> simp[] >> decide_tac) >>
+  `le_frame_block p f (EL h rows)` by fs[EVERY_EL] >>
+  `off h + z = LENGTH (FLAT (MAP SND (TAKE h rows))) + z` by simp[] >>
+  `EL (off h + z) (FLAT (MAP SND rows)) = EL z (SND (EL h rows))` by
+    (qspecl_then [`rows`,`h`,`z`] mp_tac dyn_copy_row_lookup >> simp[]) >>
+  `FST (EL h rows) = cb` by metis_tac[] >>
+  mp_tac (Q.INST [`row` |-> `EL h rows`, `j` |-> `z`, `p` |-> `p`]
+    dyn_copy_frame_row) >>
+  gvs[Abbr`pref`] >> metis_tac[]
+QED
+
+Triviality dyn_copy_agreement_ind:
+  !agree_pre agree_mid pwr swr is_copy (k:num).
+  agree_pre 0 /\
+  (!j. j <= k /\ ~pwr j /\ agree_pre j ==> agree_mid j) /\
+  (!j. j < k ==> (is_copy j ==> agree_pre (SUC j)) /\ (~swr j /\ agree_mid j ==> agree_pre (SUC j))) /\
+  (!j. j <= k /\ pwr j ==> ?h. j <= h /\ h < k /\ is_copy h) /\
+  (!j. j < k /\ swr j ==> ?h. j < h /\ h < k /\ is_copy h) ==> agree_mid k
+Proof
+  rpt gen_tac >> strip_tac >>
+  `!j. j <= k ==> agree_pre j \/ ?h. j <= h /\ h < k /\ is_copy h` by
+    (Induct >- simp[] >> strip_tac >>
+     `j < k /\ j <= k` by decide_tac >>
+     Cases_on `is_copy j` >- metis_tac[] >>
+     Cases_on `?h. SUC j <= h /\ h < k /\ is_copy h` >- simp[] >>
+     `agree_pre j /\ ~pwr j /\ ~swr j` suffices_by metis_tac[] >>
+     `!h. j <= h /\ h < k /\ is_copy h ==> F` by
+       (rpt strip_tac >> `SUC j <= h` by (Cases_on `j = h` >> fs[] >> decide_tac) >> metis_tac[]) >>
+     metis_tac[LESS_EQ]) >>
+  `agree_pre k /\ ~pwr k` suffices_by metis_tac[LESS_EQ_REFL] >>
+  `!h. ~(k <= h /\ h < k)` by decide_tac >> metis_tac[LESS_EQ_REFL]
+QED
+
+Triviality dyn_copy_row_at:
+  wf_function f /\ EVERY (le_frame_block p f) rows /\
+  vs = FLAT (MAP SND rows) /\
+  off = (\r. LENGTH (FLAT (MAP SND (TAKE r rows)))) /\ m < LENGTH vs ==>
+  ?r j bb a e t. r < LENGTH rows /\ j < LENGTH (SND (EL r rows)) /\ m = off r + j /\
+    bb = FST (EL r rows) /\ a = phi_prefix_length bb.bb_instructions + j /\
+    MEM bb f.fn_blocks /\ a < LENGTH bb.bb_instructions /\
+    EL m vs = (e,f,EL a bb.bb_instructions,t) /\
+    lookup_block t.vs_current_bb f.fn_blocks = SOME bb /\ (block_entry_visit f t <=> j = 0)
+Proof
+  strip_tac >> `?r j. r < LENGTH rows /\ j < LENGTH (SND (EL r rows)) /\ m = off r + j` by
+    (qspecl_then [`rows`,`m`] mp_tac dyn_copy_row_index >> gvs[]) >>
+  pop_assum strip_assume_tac >>
+  `EL m vs = EL j (SND (EL r rows))` by
+    (qspecl_then [`rows`,`r`,`j`] mp_tac dyn_copy_row_lookup >> gvs[]) >>
+  `le_frame_block p f (EL r rows)` by fs[EVERY_EL] >>
+  drule_all dyn_copy_frame_row >> strip_tac >>
+  qexistsl_tac [`r`,`j`] >> simp[] >> metis_tac[]
+QED
+
+Triviality dyn_copy_writer_followed:
+  wf_function f /\ ssa_form f /\ fn_defs_reach_uses f /\
+  EVERY (le_frame_block p f) rows /\ is_fn_path f labels /\
+  labels = MAP (\r. (FST r).bb_label) rows /\ fn_entry_label f = SOME (HD labels) /\
+  (!h. SUC h < LENGTH rows ==>
+    phi_prefix_length (FST (EL h rows)).bb_instructions + LENGTH (SND (EL h rows)) =
+      LENGTH (FST (EL h rows)).bb_instructions) /\
+  vs = FLAT (MAP SND rows) /\
+  MEM c (fn_insts f) /\ c.inst_opcode = ASSIGN /\
+  c.inst_operands = [Var y] /\ c.inst_outputs = [x] /\
+  k < LENGTH vs /\ EL k vs = (e,f,i,s) /\ MEM (Var x) i.inst_operands /\
+  m <= k /\ EL m vs = (ve,f,vi,t) /\
+  (if ph then block_entry_visit f t /\
+     (?bb a. lookup_block t.vs_current_bb f.fn_blocks = SOME bb /\
+       a < phi_prefix_length bb.bb_instructions /\ MEM y (EL a bb.bb_instructions).inst_outputs)
+   else MEM y vi.inst_outputs) ==>
+  ?h. (if ph then m <= h else m < h) /\ h < k /\ ?ev u. EL h vs = (ev,f,c,u)
+Proof
+  strip_tac >> qabbrev_tac `off = \r. LENGTH (FLAT (MAP SND (TAKE r rows)))` >>
+  `m < LENGTH vs` by decide_tac >>
+  `off = (\r. LENGTH (FLAT (MAP SND (TAKE r rows))))` by simp[Abbr`off`] >>
+  mp_tac (Q.INST [`m` |-> `m`, `off` |-> `off`, `f` |-> `f`, `p` |-> `p`,
+    `rows` |-> `rows`, `vs` |-> `vs`] dyn_copy_row_at) >> impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+  disch_then (qx_choosel_then [`r`,`j`,`yb`,`a0`,`ee`,`tt`] strip_assume_tac) >>
+  mp_tac (Q.INST [`m` |-> `k`, `off` |-> `off`, `f` |-> `f`, `p` |-> `p`,
+    `rows` |-> `rows`, `vs` |-> `vs`] dyn_copy_row_at) >> impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+  disch_then (qx_choosel_then [`q`,`u`,`ub`,`cut`,`ue`,`ut`] strip_assume_tac) >>
+  `?a. a < LENGTH yb.bb_instructions /\ MEM y (EL a yb.bb_instructions).inst_outputs /\
+       (if ph then j = 0 /\ a < phi_prefix_length yb.bb_instructions else a = a0)` by
+    (Cases_on `ph` >>
+     qpat_x_assum `if _ then _ else _` (strip_assume_tac o REWRITE_RULE[COND_CLAUSES]) >>
+     simp[] >-
+      (`t = tt /\ j = 0` by metis_tac[pairTheory.PAIR_EQ] >>
+       `bb = yb` by metis_tac[optionTheory.SOME_11] >> pop_assum SUBST_ALL_TAC >>
+       `phi_prefix_length yb.bb_instructions <= LENGTH yb.bb_instructions` by simp[phi_prefix_length_le] >>
+       `a < LENGTH yb.bb_instructions` by decide_tac >>
+       qpat_x_assum `yb = FST _` SUBST_ALL_TAC >> qexists_tac `a` >> simp[]) >>
+     metis_tac[pairTheory.PAIR_EQ, ADD_COMM]) >>
+  pop_assum strip_assume_tac >>
+  `?cb b. MEM cb f.fn_blocks /\ b < LENGTH cb.bb_instructions /\ c = EL b cb.bb_instructions` by
+    metis_tac[unitLabelMapIdentityTheory.fn_insts_MEM, MEM_EL] >>
+  pop_assum strip_assume_tac >>
+  `MEM (Var x) (EL cut ub.bb_instructions).inst_operands` by metis_tac[pairTheory.PAIR_EQ] >>
+  `off r + j <= off q + u` by decide_tac >>
+  qpat_x_assum `EL k vs = (e,f,i,s)` kall_tac >> qpat_x_assum `EL m vs = (ve,f,vi,t)` kall_tac >>
+  qpat_x_assum `yb = FST _` SUBST_ALL_TAC >> qpat_x_assum `ub = FST _` SUBST_ALL_TAC >>
+  qpat_x_assum `a0 = _` SUBST_ALL_TAC >> qpat_x_assum `cut = _` SUBST_ALL_TAC >>
+  qpat_assum `m = off r + j` SUBST1_TAC >> qpat_assum `k = off q + u` SUBST1_TAC >>
+  qpat_assum `vs = FLAT _` SUBST1_TAC >>
+  match_mp_tac (Q.INST [`f` |-> `f`, `p` |-> `p`, `ph` |-> `ph`, `c` |-> `c`,
+    `bs` |-> `MAP FST rows`, `yb` |-> `FST (EL r rows)`, `ub` |-> `FST (EL q rows)`,
+    `cut` |-> `phi_prefix_length (FST (EL q rows)).bb_instructions + u`] dyn_copy_splice_visits) >>
+  simp[Abbr`off`, EL_MAP, MAP_MAP_o, combinTheory.o_DEF, ADD_COMM] >>
+  metis_tac[ADD_COMM]
+QED
+
+Triviality dyn_copy_visit_keeps:
+  ~(block_entry_visit f t /\
+     ?bb a. lookup_block t.vs_current_bb f.fn_blocks = SOME bb /\
+       a < phi_prefix_length bb.bb_instructions /\ MEM v (EL a bb.bb_instructions).inst_outputs) ==>
+  FLOOKUP (visit_roots R (e,f,i,t)).re_vars v = FLOOKUP R.re_vars v
+Proof
+  Cases_on `block_entry_visit f t` >> simp[visit_roots_def] >>
+  Cases_on `lookup_block t.vs_current_bb f.fn_blocks` >>
+  simp[entry_roots_def] >> strip_tac >> irule dyn_copy_phi_keeps >> metis_tac[]
+QED
+
+Triviality dyn_copy_phi_keeps_x:
+  (!i. MEM i (fn_insts f) /\ MEM x i.inst_outputs ==> i = c) /\ c.inst_opcode = ASSIGN ==>
+  FLOOKUP (visit_roots R (e,f,i,t)).re_vars x = FLOOKUP R.re_vars x
+Proof
+  strip_tac >> irule dyn_copy_visit_keeps >> strip_tac >>
+  `a < LENGTH bb.bb_instructions` by
+    (mp_tac (Q.SPEC `bb.bb_instructions` phi_prefix_length_le) >> decide_tac) >>
+  `MEM (EL a bb.bb_instructions) (fn_insts f)` by
+    (simp[unitLabelMapIdentityTheory.fn_insts_MEM] >> qexists_tac `bb` >>
+     metis_tac[lookup_block_MEM, EL_MEM]) >>
+  `EL a bb.bb_instructions = c` by metis_tac[] >>
+  `(EL a bb.bb_instructions).inst_opcode = PHI` by (irule phi_prefix_length_el_phi >> simp[]) >>
+  qpat_x_assum `EL a _ = c` SUBST_ALL_TAC >> fs[]
+QED
+
+Triviality dyn_copy_eval_agree:
+  k < LENGTH vs /\ x <> y /\
+  c.inst_opcode = ASSIGN /\ c.inst_operands = [Var y] /\ c.inst_outputs = [x] /\
+  (!i. MEM i (fn_insts f) /\ MEM x i.inst_outputs ==> i = c) /\
+  (!j. j <= k ==> ?e i t. EL j vs = (e,f,i,t) /\ MEM i (fn_insts f)) /\
+  (!m e i t ph. m <= k /\ EL m vs = (e,f,i,t) /\
+    (if ph then block_entry_visit f t /\
+       (?bb a. lookup_block t.vs_current_bb f.fn_blocks = SOME bb /\
+         a < phi_prefix_length bb.bb_instructions /\ MEM y (EL a bb.bb_instructions).inst_outputs)
+     else MEM y i.inst_outputs) ==>
+    ?h. (if ph then m <= h else m < h) /\ h < k /\ ?ev u. EL h vs = (ev,f,c,u)) ==>
+  FLOOKUP (roots_at vs k).re_vars x = FLOOKUP (roots_at vs k).re_vars y
+Proof
+  strip_tac >>
+  qabbrev_tac `same_root = \R:root_env. FLOOKUP R.re_vars x = FLOOKUP R.re_vars y` >>
+  qabbrev_tac `prior_roots = \j. FOLDL visit_step empty_roots (TAKE j vs)` >>
+  qabbrev_tac `is_copy = \j. ?e t. EL j vs = (e,f,c,t)` >>
+  qabbrev_tac `pwr = \j. ?e i t. EL j vs = (e,f,i,t) /\ block_entry_visit f t /\
+     ?bb a. lookup_block t.vs_current_bb f.fn_blocks = SOME bb /\
+       a < phi_prefix_length bb.bb_instructions /\ MEM y (EL a bb.bb_instructions).inst_outputs` >>
+  qabbrev_tac `swr = \j. ?e i t. EL j vs = (e,f,i,t) /\ MEM y i.inst_outputs` >>
+  `same_root (roots_at vs k)` suffices_by simp[Abbr`same_root`] >>
+  qspecl_then [`\j. same_root ((prior_roots:num -> root_env) j)`,
+    `\j. same_root (roots_at vs j)`, `pwr`,`swr`,`is_copy`,`k`]
+    (match_mp_tac o BETA_RULE) dyn_copy_agreement_ind >>
+  conj_tac >- simp[Abbr`same_root`, Abbr`prior_roots`, empty_roots_def] >>
+  conj_tac >-
+    (rpt strip_tac >> qpat_assum `!j. j <= k ==> _` drule >> strip_tac >>
+     `roots_at vs j = visit_roots (prior_roots j) (e,f,i,t)` by
+       simp[roots_at_def, Abbr`prior_roots`] >>
+     `FLOOKUP (roots_at vs j).re_vars x = FLOOKUP (prior_roots j).re_vars x` by
+       (asm_rewrite_tac[] >> irule dyn_copy_phi_keeps_x >> qexists_tac `c` >> simp[]) >>
+     `FLOOKUP (roots_at vs j).re_vars y = FLOOKUP (prior_roots j).re_vars y` by
+       (asm_rewrite_tac[] >> irule dyn_copy_visit_keeps >> fs[Abbr`pwr`] >> metis_tac[]) >>
+     fs[Abbr`same_root`]) >>
+  conj_tac >-
+    (rpt gen_tac >> strip_tac >> `j <= k /\ j < LENGTH vs` by decide_tac >>
+     qpat_assum `!j. j <= k ==> _` drule >> strip_tac >>
+     `prior_roots (SUC j) = gen_step i t (roots_at vs j)` by
+       simp[Abbr`prior_roots`, Once roots_at_def, TAKE_SUC, FOLDL_APPEND, visit_step_def] >>
+     simp[Abbr`same_root`] >> conj_tac
+     >- (simp[Abbr`is_copy`] >> rpt strip_tac >> `i = c` by metis_tac[pairTheory.PAIR_EQ] >>
+         simp[dyn_copy_gen_agrees]) >>
+     strip_tac >> Cases_on `i = c` >- simp[dyn_copy_gen_agrees] >>
+     `~MEM x i.inst_outputs /\ ~MEM y i.inst_outputs` by (fs[Abbr`swr`] >> metis_tac[]) >>
+     simp[dyn_copy_gen_keeps] >> fs[Abbr`same_root`]) >>
+  simp[Abbr`is_copy`, Abbr`swr`, Abbr`pwr`] >> conj_tac
+  >- (rpt strip_tac >> qpat_assum `!m e i t ph. _` (mp_tac o Q.SPECL [`j`,`e`,`i`,`t`,`T`]) >>
+      pure_rewrite_tac[COND_CLAUSES] >> disch_then irule >> simp[] >> metis_tac[]) >>
+  rpt strip_tac >> `j <= k` by decide_tac >>
+  qpat_assum `!m e i t ph. _` (mp_tac o Q.SPECL [`j`,`e`,`i`,`t`,`F`]) >>
+  pure_rewrite_tac[COND_CLAUSES] >> disch_then irule >> simp[]
+QED
+
 (* Copy elimination (AssignElim) under dyn_kept: a fixed substitution
    relation fails env_corr where the target variable is defined before the
    eliminated source copy, so the eliminated variable is free and the
@@ -327,7 +677,32 @@ Theorem dyn_copy_root_agree:
   vs = frame_visits p (trace_blocks p d n C f s0) ==>
   FLOOKUP (roots_at vs k).re_vars x = FLOOKUP (roots_at vs k).re_vars y
 Proof
-  cheat
+  strip_tac >> Cases_on `x = y` >- simp[] >>
+  qspecl_then [`n`,`d`,`s0`] mp_tac
+    (Q.INST [`fn` |-> `f`, `p` |-> `p`, `ctx` |-> `C`] le_trace_blocks_frame_path) >>
+  impl_tac >- simp[] >> strip_tac >>
+  `vs = FLAT (MAP SND rows)` by metis_tac[] >>
+  qpat_x_assum `vs = frame_visits _ _` kall_tac >>
+  `rows <> []` by (strip_tac >> gvs[]) >>
+  qabbrev_tac `labels = MAP (\r. (FST r).bb_label) rows` >>
+  `fn_entry_label f = SOME (HD labels)` by (Cases_on `rows` >> gvs[Abbr`labels`, o1PassLiftTheory.fn_entry_state_def]) >>
+  `ssa_form f /\ fn_defs_reach_uses f` by fs[venomWeakSsaDefsTheory.ssa_weak_def] >>
+  match_mp_tac (Q.INST [`c` |-> `c`,`f` |-> `f`] dyn_copy_eval_agree) >> simp[] >>
+  conj_tac
+  >- (rpt strip_tac >> irule ssa_form_output_unique >>
+      metis_tac[unitLabelMapIdentityTheory.fn_insts_MEM, MEM]) >>
+  conj_tac
+  >- (rpt strip_tac >> `j < LENGTH vs` by decide_tac >>
+      mp_tac (Q.INST [`m` |-> `j`, `off` |-> `\r. LENGTH (FLAT (MAP SND (TAKE r rows)))`,
+        `f` |-> `f`, `p` |-> `p`, `rows` |-> `rows`, `vs` |-> `vs`] dyn_copy_row_at) >>
+      impl_tac >- simp[] >> strip_tac >>
+      qexistsl_tac [`e'`,`EL a bb.bb_instructions`,`t`] >>
+      conj_tac >- metis_tac[] >>
+      metis_tac[unitLabelMapIdentityTheory.fn_insts_MEM, EL_MEM]) >>
+  rpt gen_tac >> strip_tac >>
+  match_mp_tac (Q.INST [`rows` |-> `rows`, `p` |-> `p`, `labels` |-> `labels`,
+    `e` |-> `e`, `i` |-> `i`, `s` |-> `s`, `ve` |-> `e'`, `vi` |-> `i'`, `t` |-> `t`]
+    dyn_copy_writer_followed) >> simp[Abbr`labels`] >> metis_tac[]
 QED
 
 (* ===== S4: decode windows under an instruction-wise relation ===== *)
