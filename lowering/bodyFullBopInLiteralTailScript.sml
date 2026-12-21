@@ -121,7 +121,7 @@ Proof
   simp[] >>
   conj_tac
   >- (disch_tac >> rpt gen_tac >> strip_tac >>
-      irule dalloca_no_wrap_non_dalloca >>
+      `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
       qpat_x_assum `EVERY _ (emitted_insts sm sb)` mp_tac >>
       simp[EVERY_APPEND] >> strip_tac >> gvs[]) >>
   conj_tac

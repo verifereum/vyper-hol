@@ -82,7 +82,8 @@ Theorem mem_safe_block_run_inst_seq:
                i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES) xs /\
     (ctx_has_dalloca ctx ==>
       !pre i post u. xs = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
-        dalloca_no_wrap i u) /\
+        dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound i u)) /\
     (!pre i post u. xs = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
       inst_mem_below_frontier i u) ==>
     (!u. run_inst_seq xs s = OK u ==>
@@ -134,7 +135,8 @@ Proof
   `(ctx_has_dalloca ctx ==>
     !pre i post u. xs = pre ++ i::post /\
       run_inst_seq pre (s1 with vs_inst_idx := SUC s.vs_inst_idx) = OK u ==>
-      dalloca_no_wrap i u)` by
+      dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound i u))` by
     (disch_tac >> rpt gen_tac >> strip_tac >>
      `EVERY (\i. ~is_terminator i.inst_opcode) pre` by fs[EVERY_APPEND] >>
      qpat_x_assum `run_inst_seq pre _ = OK u` mp_tac >>
@@ -145,7 +147,8 @@ Proof
      qpat_assum `ctx_has_dalloca ctx ==> !pre i post u. h::xs = _ /\ _ ==> _`
        (mp_tac o UNDISCH) >>
      disch_then (qspecl_then [`h::pre`, `i`, `post`, `v`] mp_tac) >>
-     simp[run_inst_seq_def, dalloca_no_wrap_def, eval_op_inst_idx]) >>
+     simp[run_inst_seq_def, dalloca_no_wrap_def, dalloca_size_bound_def,
+          eval_op_inst_idx]) >>
   qpat_x_assum `!s fuel ctx bb. _ ==> _`
     (qspecl_then [`s1 with vs_inst_idx := SUC s.vs_inst_idx`,
                   `fuel`, `ctx`, `bb`] mp_tac) >>
@@ -165,7 +168,8 @@ Theorem frag_exec_mem_run_inst_seq:
        (ctx_has_dalloca ctx ==>
          !pre i post u.
            emitted_insts st st' = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
-           dalloca_no_wrap i u) /\
+           dalloca_no_wrap i u /\
+           (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound i u)) /\
        (!pre i post u. emitted_insts st st' = pre ++ i::post /\
           run_inst_seq pre s = OK u ==> inst_mem_below_frontier i u) /\
        ((?s'. run_inst_seq (emitted_insts st st') s = OK s' /\

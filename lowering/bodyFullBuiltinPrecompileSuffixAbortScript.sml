@@ -69,8 +69,9 @@ Proof
     simp[mk_inst_def, is_terminator_def] >>
   `(ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre i post u. [gi;ci] = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
-      unitTransformDefs$dalloca_no_wrap i u)` by
-    (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+      unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (rpt strip_tac >> `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      `MEM i [gi;ci]` by
        (qpat_assum `[gi;ci] = _` (fn th => pure_once_rewrite_tac[th]) >> simp[]) >>
      fs[MEM] >> gvs[mk_inst_def]) >>
@@ -202,7 +203,8 @@ Proof
       step_prov PG G gi u, step_taint gi s u tn)` by
     (`gi.inst_opcode <> INVOKE /\ ~is_terminator gi.inst_opcode /\
       inst_mem_below_frontier gi s /\ inst_dload_in_section gi s /\
-      (ctx_has_dalloca ctx ==> dalloca_no_wrap gi s) /\
+      (ctx_has_dalloca ctx ==> dalloca_no_wrap gi s /\
+      (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound gi s)) /\
       ptr_inst_ok (DF H) lo 0 ctx func G tn gi s` by
        gvs[run_inst_seq_mem_ok_def, inst_seq_ptr_def, mk_inst_def,
          is_terminator_def, unitTransformDefsTheory.dalloca_no_wrap_def] >>

@@ -271,8 +271,9 @@ Proof
        simp[Abbr `i1`, Abbr `i2`, Abbr `i3`, venomInstTheory.mk_inst_def] >>
      `(ctx_has_dalloca ctx ==>
        !pre i post v. [i1;i2;i3] = pre ++ i::post /\
-         run_inst_seq pre s = OK v ==> unitTransformDefs$dalloca_no_wrap i v)` by
-       (rpt strip_tac >>
+         run_inst_seq pre s = OK v ==> unitTransformDefs$dalloca_no_wrap i v /\
+        (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i v))` by
+       (rpt disch_tac >> rpt gen_tac >> strip_tac >>
         qpat_x_assum `[i1;i2;i3] = _` (fn split =>
           qpat_x_assum `EVERY (\j. j.inst_opcode <> DALLOCA) _`
             (mp_tac o PURE_REWRITE_RULE [split])) >>
@@ -984,7 +985,8 @@ Resume typed_copy_origin_ptr_dynarray_fast_data_path[path]:
   simp[Abbr `i1`, Abbr `i2`, venomInstTheory.mk_inst_def] >>
   `(ctx_has_dalloca ctx ==>
     !pre i post v. [i1;i2] = pre ++ i::post /\
-      run_inst_seq pre s = OK v ==> unitTransformDefs$dalloca_no_wrap i v)` by
+      run_inst_seq pre s = OK v ==> unitTransformDefs$dalloca_no_wrap i v /\
+        (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i v))` by
     (rpt strip_tac >>
      qpat_x_assum `[i1;i2] = _` (fn split =>
        qpat_x_assum `EVERY (\j. j.inst_opcode <> DALLOCA) _`

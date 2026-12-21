@@ -195,8 +195,9 @@ Proof
      gvs[fresh_write_op_def]) >>
   `(ctx_has_dalloca ctx ==>
     !pre ins post u. emitted_insts st3 sb = pre ++ ins::post /\
-      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap ins u)` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap ins u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound ins u))` by
+    (rpt strip_tac >> qsuff_tac `ins.inst_opcode <> DALLOCA` >- simp[] >>
      qpat_x_assum `EVERY (\ins. ins.inst_opcode <> DALLOCA) _` mp_tac >>
      simp[EVERY_APPEND]) >>
   `eval_operand (Var len) (drop_fresh st3 s) = SOME (n2w (LENGTH bs)) /\

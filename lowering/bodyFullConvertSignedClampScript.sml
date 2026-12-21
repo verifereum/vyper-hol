@@ -140,12 +140,13 @@ Proof
        inst_dload_in_section_def]) >>
   `(ctx_has_dalloca ctx ==>
     !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-      run_inst_seq pre s = OK u ==> dalloca_no_wrap i u)` by
+      run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
     (disch_tac >> rpt gen_tac >> strip_tac >>
      `MEM i (emitted_insts sa sb)` by
        (qpat_x_assum `emitted_insts sa sb = pre ++ i::post`
           (fn th => pure_rewrite_tac[th]) >> simp[MEM_APPEND]) >>
-     irule dalloca_no_wrap_non_dalloca >>
+     `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      qpat_x_assum `emitted_insts sa sb = pre ++ i::post` kall_tac >>
      qpat_x_assum `MEM i (emitted_insts sa sb)` mp_tac >>
      simp[] >> strip_tac >> gvs[mk_inst_def]) >>

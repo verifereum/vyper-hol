@@ -61,7 +61,9 @@ Theorem step_origin_ptr_path:
   i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
   i.inst_opcode <> GAS /\
   inst_mem_below_frontier i s /\ inst_dload_in_section i s /\
-  (ctx_has_dalloca ctx ==> dalloca_no_wrap i s) /\
+  (ctx_has_dalloca ctx ==>
+    dalloca_no_wrap i s /\
+    (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound i s)) /\
   ptr_safe_step F D lo 0 ctx func PG G tn i s /\
   step_inst 0 ctx i s = OK u /\
   ghost_step F 0 ctx PG G tn i s = (G', tn') ==>
@@ -69,7 +71,7 @@ Theorem step_origin_ptr_path:
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx), G', tn')
 Proof
   strip_tac >>
-  `mem_safe_step 0 ctx i s` by simp[mem_safe_step_non_invoke] >>
+  `mem_safe_step 0 ctx i s` by fs[mem_safe_step_non_invoke] >>
   irule step_origin_ptr_path_mem_safe >> simp[] >>
   goal_assum (drule_at Any) >> simp[]
 QED
@@ -84,7 +86,9 @@ Theorem prefix_trace_origin_ptr_indexed[local]:
     run_inst_seq_mem_ok xs ((u 0) with vs_inst_idx := k) /\
     (!j. j < LENGTH xs ==>
       (ctx_has_dalloca ctx ==>
-       dalloca_no_wrap (EL j xs) (u j)) /\
+       dalloca_no_wrap (EL j xs) (u j) /\
+       (LENGTH (u j).vs_call_ctx.cc_calldata < 2 ** 64 ==>
+        dalloca_size_bound (EL j xs) (u j))) /\
       step_inst 0 ctx (EL j xs) ((u j) with vs_inst_idx := k + j) =
         OK ((u (SUC j)) with vs_inst_idx := k + j) /\
       ptr_safe_step F D lo 0 ctx func PG (g j) (q j) (EL j xs)
@@ -134,9 +138,13 @@ Proof
       qpat_x_assum `!j. j < _ ==> _` (qspec_then `SUC j` mp_tac) >>
       simp[ADD_CLAUSES]) >>
   simp[ADD_CLAUSES] >> strip_tac >>
-  `(ctx_has_dalloca ctx ==> dalloca_no_wrap h ((u 0) with vs_inst_idx := k))` by
-    (qpat_x_assum `ctx_has_dalloca ctx ==> dalloca_no_wrap h (u 0)` mp_tac >>
-     simp[dalloca_no_wrap_def, instIdxIndepTheory.eval_op_inst_idx]) >>
+  `(ctx_has_dalloca ctx ==>
+     dalloca_no_wrap h ((u 0) with vs_inst_idx := k) /\
+     (LENGTH (u 0).vs_call_ctx.cc_calldata < 2 ** 64 ==>
+      dalloca_size_bound h ((u 0) with vs_inst_idx := k)))` by
+    (qpat_x_assum `ctx_has_dalloca ctx ==> dalloca_no_wrap h (u 0) /\ _` mp_tac >>
+     simp[dalloca_no_wrap_def, dalloca_size_bound_def,
+          instIdxIndepTheory.eval_op_inst_idx]) >>
   `gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG)
      ((u 0) with vs_inst_idx := k, g 0, q 0) []
      (OK ((u 1) with vs_inst_idx := SUC k), g 1, q 1)` by
@@ -164,7 +172,9 @@ Theorem prefix_trace_origin_ptr_path:
     run_inst_seq_mem_ok xs s /\
     (!j. j < LENGTH xs ==>
       (ctx_has_dalloca ctx ==>
-       dalloca_no_wrap (EL j xs) (u j)) /\
+       dalloca_no_wrap (EL j xs) (u j) /\
+       (LENGTH (u j).vs_call_ctx.cc_calldata < 2 ** 64 ==>
+        dalloca_size_bound (EL j xs) (u j))) /\
       step_inst 0 ctx (EL j xs) ((u j) with vs_inst_idx := s.vs_inst_idx + j) =
         OK ((u (SUC j)) with vs_inst_idx := s.vs_inst_idx + j) /\
       ptr_safe_step F D lo 0 ctx func PG (g j) (q j) (EL j xs)
@@ -281,7 +291,8 @@ Theorem emitted_origin_ptr_path:
   (ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre i post u. emitted_insts st st' = pre ++ i::post /\
       run_inst_seq pre s = OK u ==>
-      unitTransformDefs$dalloca_no_wrap i u) /\
+      unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)) /\
   inst_seq_ptr retaint D lo ctx func PG G tn (emitted_insts st st') s H qt /\
   run_inst_seq (emitted_insts st st') s = OK t ==>
   gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG) (s, G, tn) []
@@ -324,8 +335,8 @@ Theorem jump_origin_ptr_path:
 Proof
   strip_tac >>
   `step_inst 0 ctx i s = OK (jump_to lbl s)` by simp[step_inst_non_invoke] >>
-  `dalloca_no_wrap i s` by
-    (simp[dalloca_no_wrap_def] >> metis_tac[is_terminator_def]) >>
+  `i.inst_opcode <> DALLOCA` by (strip_tac >> fs[is_terminator_def]) >>
+  `dalloca_no_wrap i s` by simp[dalloca_no_wrap_non_dalloca] >>
   `gas_origin_ptr_edge retaint (D, lo, explicit, ctx, func, PG) (s, G, tn) []
      (OK (jump_to lbl s), G, tn)` by
     (PURE_REWRITE_TAC[gas_origin_ptr_edge_def] >> conj_tac

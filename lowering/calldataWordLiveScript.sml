@@ -378,7 +378,7 @@ Proof
   drule calldataWordOpcodesTheory.calldata_word_checked_opcodes >>
   rewrite_tac[EVERY_MEM] >> disch_then (mk_asm "checked_opcodes") >>
   irule safeSequenceTheory.frag_exec_mem_run_inst_seq >> simp[] >> conj_tac
-  >- (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+  >- (rpt strip_tac >> simp[unitTransformDefsTheory.dalloca_no_wrap_def, memSafeRunTheory.dalloca_size_bound_def] >>
       asm "checked_opcodes" (qspec_then `i` mp_tac) >> simp[]) >>
   conj_tac
   >- (pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >>

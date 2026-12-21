@@ -357,10 +357,11 @@ Resume abi_decode_caller_guard_joint[reject]:
         d_imm := K {}; d_ret := K {} |>`] strip_assume_tac) >>
   `(ctx_has_dalloca ctx ==>
     !pre i post z. cut = pre ++ i::post /\ run_inst_seq pre u = OK z ==>
-      unitTransformDefs$dalloca_no_wrap i z)` by
+      unitTransformDefs$dalloca_no_wrap i z /\
+      (LENGTH z.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i z))` by
     (rpt strip_tac >>
      `MEM i cut` by simp[MEM_APPEND] >>
-     irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+     `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      drule_all bop_scalar_seq_outputs >>
      disch_then (assume_tac o CONJUNCT1) >> strip_tac >>
      qpat_x_assum `MEM i.inst_opcode _` mp_tac >>

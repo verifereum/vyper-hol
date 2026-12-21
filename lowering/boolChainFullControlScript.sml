@@ -104,10 +104,11 @@ Proof
     (irule below_frontier_no_ranges >> simp[Abbr `i`, mk_inst_def]) >>
   `inst_dload_in_section i u` by simp[Abbr `i`, inst_dload_in_section_def, mk_inst_def] >>
   `i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
-   i.inst_opcode <> GAS /\ dalloca_no_wrap i u` by
+   i.inst_opcode <> GAS /\ i.inst_opcode <> DALLOCA` by
     simp[Abbr `i`, dalloca_no_wrap_def, mk_inst_def, is_terminator_def] >>
   `lookup_block u.vs_current_bb func.fn_blocks = SOME bb` by simp[] >>
-  `ctx_has_dalloca ctx ==> dalloca_no_wrap i u` by simp[] >>
+  `ctx_has_dalloca ctx ==> dalloca_no_wrap i u /\
+    (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by simp[] >>
   drule_all straight_line_origin_ptr_edge >> simp[ADD1]
 QED
 

@@ -729,12 +729,13 @@ Proof
     simp[mk_inst_def] >>
   `(ctx_has_dalloca ctx ==>
     !pre i post v. emitted_insts a6 a8 = pre ++ i::post /\
-      run_inst_seq pre ss = OK v ==> dalloca_no_wrap i v)` by
+      run_inst_seq pre ss = OK v ==> dalloca_no_wrap i v /\
+      (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound i v))` by
     (rpt strip_tac >>
      qpat_assum `EVERY (\j. j.inst_opcode <> DALLOCA) _` mp_tac >>
      qpat_assum `emitted_insts a6 a8 = pre ++ i::post`
        (fn th => pure_rewrite_tac[th, EVERY_APPEND, EVERY_DEF]) >>
-     metis_tac[dalloca_no_wrap_non_dalloca]) >>
+     simp[dalloca_no_wrap_non_dalloca, dalloca_size_bound_non_dalloca]) >>
   `!n. mem_safe_run n ctx fn (u with vs_inst_idx := LENGTH a8.cs_current_insts)` by
     (first_x_assum irule >> simp[control_moves_keep_vars] >>
      irule vars_pc_only_inst_idx >> simp[]) >>
@@ -776,12 +777,13 @@ Proof
     simp[mk_inst_def] >>
   `(ctx_has_dalloca ctx ==>
     !pre i post v. emitted_insts st a3 = pre ++ i::post /\
-      run_inst_seq pre ss = OK v ==> dalloca_no_wrap i v)` by
+      run_inst_seq pre ss = OK v ==> dalloca_no_wrap i v /\
+      (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound i v))` by
     (rpt strip_tac >>
      qpat_assum `EVERY (\j. j.inst_opcode <> DALLOCA) _` mp_tac >>
      qpat_assum `emitted_insts st a3 = pre ++ i::post`
        (fn th => pure_rewrite_tac[th, EVERY_APPEND, EVERY_DEF]) >>
-     metis_tac[dalloca_no_wrap_non_dalloca]) >>
+     simp[dalloca_no_wrap_non_dalloca, dalloca_size_bound_non_dalloca]) >>
   `!n. mem_safe_run n ctx fn (u with vs_inst_idx := LENGTH a3.cs_current_insts)` by
     (first_x_assum irule >> simp[control_moves_keep_vars] >>
      irule vars_pc_only_inst_idx >> simp[]) >>

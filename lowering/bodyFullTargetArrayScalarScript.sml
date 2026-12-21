@@ -188,10 +188,12 @@ QED
 
 Theorem scalar_shape_prefix_no_wrap[local]:
   EVERY scalar_shape code /\ code = pre ++ ins::post ==>
-  dalloca_no_wrap ins u
+  dalloca_no_wrap ins u /\ memSafeRun$dalloca_size_bound ins u
 Proof
-  strip_tac >> Cases_on `ins.inst_opcode = DALLOCA` >>
-  gvs[EVERY_APPEND, scalar_shape_def, scalar_binary_def, scalar_unary_def]
+  strip_tac >>
+  `ins.inst_opcode <> DALLOCA` by
+    (strip_tac >> gvs[EVERY_APPEND, scalar_shape_def, scalar_binary_def, scalar_unary_def]) >>
+  simp[memSafeRunTheory.dalloca_no_wrap_non_dalloca]
 QED
 
 Theorem array_bounds_check_joint_ok:
@@ -213,7 +215,8 @@ Theorem array_bounds_check_joint_ok:
 Proof
   strip_tac >> drule_all array_bounds_check_ok >> strip_tac >>
   `!pre ins post u. emitted_insts sa sb = pre ++ ins::post ==>
-      dalloca_no_wrap ins u` by
+      dalloca_no_wrap ins u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound ins u)` by
     (drule array_bounds_check_shape >> metis_tac[scalar_shape_prefix_no_wrap]) >>
   `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK (ss' with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')` by
@@ -258,7 +261,8 @@ Theorem array_elem_ptr_joint:
 Proof
   strip_tac >> drule_all array_elem_ptr_run >> strip_tac >>
   `!pre ins post u. emitted_insts sa sb = pre ++ ins::post ==>
-      dalloca_no_wrap ins u` by
+      dalloca_no_wrap ins u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound ins u)` by
     (drule array_elem_ptr_shape_mem >> metis_tac[scalar_shape_prefix_no_wrap]) >>
   `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK (ss' with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')` by
@@ -281,7 +285,8 @@ Theorem array_abort_joint_run[local]:
     (ptrDiscipline$ctx_has_dalloca ctx ==>
       !pre i post u. code = pre ++ i::post /\
         run_inst_seq pre s = OK u ==>
-        unitTransformDefs$dalloca_no_wrap i u) /\
+        unitTransformDefs$dalloca_no_wrap i u /\
+          (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)) /\
     inst_seq_ptr F D lo ctx func PG G tn code s G' tn' /\
     run_inst_seq code s = Abort a t ==>
     ?j. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
@@ -311,7 +316,8 @@ Theorem array_bounds_check_joint_abort:
 Proof
   strip_tac >>
   `!pre ins post u. emitted_insts sa sb = pre ++ ins::post ==>
-      dalloca_no_wrap ins u` by
+      dalloca_no_wrap ins u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound ins u)` by
     (drule array_bounds_check_shape >> metis_tac[scalar_shape_prefix_no_wrap]) >>
   drule_all array_bounds_check_oob >> strip_tac >>
   `?j. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
@@ -710,7 +716,8 @@ Theorem array_bounds_check_nonalias_uniform:
 Proof
   strip_tac >>
   `!pre ins post u. emitted_insts sa sb = pre ++ ins::post ==>
-      dalloca_no_wrap ins u` by
+      dalloca_no_wrap ins u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound ins u)` by
     (drule array_bounds_check_shape >> metis_tac[scalar_shape_prefix_no_wrap]) >>
   drule_all array_bounds_check_nonalias_run >> strip_tac >>
   `run_inst_seq_mem_ok (emitted_insts sa sb) s` by

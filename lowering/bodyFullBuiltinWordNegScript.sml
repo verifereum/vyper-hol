@@ -213,8 +213,9 @@ Proof
      simp[mk_inst_def, is_terminator_def]) >>
   `(ctx_has_dalloca ctx ==>
     !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-      run_inst_seq pre s = OK u ==> dalloca_no_wrap i u)` by
-    (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+      run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (rpt strip_tac >> qsuff_tac `i.inst_opcode <> DALLOCA` >- simp[] >>
      qpat_x_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _` mp_tac >>
      simp[EVERY_APPEND]) >>
   drule word_neg_memory_safe >> strip_tac >>
@@ -268,7 +269,8 @@ Proof
   qexistsl [`G'`, `tn'`] >> gen_tac >>
   first_x_assum (qspec_then `D` strip_assume_tac) >>
   gvs[Once inst_seq_ptr_def] >>
-  `(ctx_has_dalloca ctx ==> dalloca_no_wrap i s)` by
+  `(ctx_has_dalloca ctx ==> dalloca_no_wrap i s /\
+      (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i s))` by
     simp[Abbr `i`, mk_inst_def] >>
   `inst_mem_below_frontier i s /\ inst_dload_in_section i s /\
    mem_safe_step 0 ctx j u` by

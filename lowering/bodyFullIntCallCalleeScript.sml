@@ -1316,14 +1316,15 @@ Proof
   `run_inst_seq_mem_ok (emitted_insts sa sb) s` by
     (irule nonreentrantEntryTheory.lock_opcodes_mem_ok >>
      Cases_on `view` >> simp[transientLockPropsTheory.transient_lock_code_def]) >>
-  `!i w. MEM i (transient_lock_code key view sa) ==>
-       unitTransformDefs$dalloca_no_wrap i w` by
+  `!i. MEM i (transient_lock_code key view sa) ==> i.inst_opcode <> DALLOCA` by
     (Cases_on `view` >> simp[transientLockPropsTheory.transient_lock_code_def] >>
      rpt strip_tac >> gvs[]) >>
   `(ctx_has_dalloca ctx ==>
       !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-        run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
-    (rpt strip_tac >> first_x_assum irule >>
+        run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (rpt strip_tac >> `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
+     first_x_assum irule >>
      qpat_assum `emitted_insts _ _ = transient_lock_code _ _ _`
        (SUBST1_TAC o SYM) >>
      qpat_assum `emitted_insts _ _ = _ ++ _` SUBST1_TAC >> simp[]) >>

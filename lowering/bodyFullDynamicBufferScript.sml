@@ -19,6 +19,7 @@ Theorem dalloca_origin_region_exact:
   inst.inst_opcode = DALLOCA /\ inst.inst_operands = [size_op] /\
   inst.inst_outputs = [out] /\ eval_operand size_op s = SOME sz /\
   w2n s.vs_fmp + venomLayout$ceil32 (w2n sz) < dimword (:256) /\
+  (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound inst s) /\
   op_taint tn size_op = {} /\ allocas_from lo s /\ allocas_below_fmp s ==>
   ?t Gh th.
     (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)

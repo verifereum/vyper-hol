@@ -341,7 +341,8 @@ Proof
      drule emitted_insts_emit_void >> strip_tac >> simp[Abbr `post`, mk_inst_def]) >>
   `(ctx_has_dalloca ctx ==>
     !px i sx u'. pre ++ (cl ++ post) = px ++ i::sx /\
-      run_inst_seq px s = OK u' ==> dalloca_no_wrap i u')` by
+      run_inst_seq px s = OK u' ==> dalloca_no_wrap i u' /\
+      (LENGTH u'.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u'))` by
     (strip_tac >> rpt gen_tac >>
      disch_then (CONJUNCTS_THEN2
        (fn eq => qpat_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _`

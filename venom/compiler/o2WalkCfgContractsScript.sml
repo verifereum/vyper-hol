@@ -37,7 +37,9 @@ Proof
   qpat_x_assum `out.fpo_function = _` (fn th => SUBST_ALL_TAC th >> assume_tac th) >>
   qpat_x_assum `MEM k [6; 12; 22; 41]`
     (REPEAT_TCL DISJ_CASES_THEN SUBST_ALL_TAC o SIMP_RULE (srw_ss()) []) >>
-  asm_rewrite_tac[] >> fs[o2_fn_row_def, Excl "isPREFIX"] >>
+  asm_rewrite_tac[] >> qpat_x_assum `o2_fn_row _ fn` mp_tac >>
+  simp[o2_fn_row_def, Excl "isPREFIX"] >> strip_tac >>
+  simp[Excl "isPREFIX"] >>
   TRY (`EVERY (\bb. no_param_insts bb.bb_instructions) (TL fn.fn_blocks)` by
     (Cases_on `fn.fn_blocks` >> fs[canonical_param_prefix_def])) >>
   rpt conj_tac >>

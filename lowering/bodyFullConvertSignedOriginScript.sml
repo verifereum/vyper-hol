@@ -243,8 +243,9 @@ Proof
      qexists_tac `a` >> simp[eval_operand_def] >> metis_tac[]) >>
   `ctx_has_dalloca ctx ==>
     !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
+    (rpt strip_tac >> `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      `MEM i (emitted_insts sa sb)` by simp[] >>
      Cases_on `i.inst_opcode = DALLOCA` >> simp[] >>
      qpat_x_assum `dynamic_writes_fresh sa (emitted_insts sa sb)` mp_tac >>

@@ -1,7 +1,7 @@
 Theory jsonToVyper
 Ancestors
   integer alist rich_list jsonAST vyperAST jsonToVyperType jsonToVyperTopLevel
-  jsonNominalSources jsonToVyperExpr
+  jsonNominalSources jsonToVyperExpr vyperContext finite_map
 Libs
   intLib
 
@@ -590,12 +590,12 @@ End
    before constructing canonical declarations. *)
 (* The expression context of a module body. *)
 Definition module_expr_ctx_def:
-  module_expr_ctx all_import_maps main_src_id nsid body toplevel_types
+  module_expr_ctx tenv all_import_maps main_src_id nsid body toplevel_types
       override_map constants =
     (main_src_id, nsid, build_import_map (collect_imports body),
      collect_consts_and_immutables body, [], toplevel_types, override_map,
      constants, all_import_maps,
-     ([] : ((num option # string) # (expr # json_expr)) list))
+     ([] : ((num option # string) # (expr # json_expr)) list), tenv)
 End
 
 (* Retired scalar-only producer: module_constants, imported_constants,
@@ -623,7 +623,7 @@ Definition imported_constants_def:
       (JImportedModule src_id _ _ _ body :: rest) =
     imported_constants all_import_maps main_src_id
       (module_constants
-        (module_expr_ctx all_import_maps main_src_id (SOME (source_id_to_module_id src_id))
+        (module_expr_ctx FEMPTY all_import_maps main_src_id (SOME (source_id_to_module_id src_id))
           body [] [] constants) body)
       rest
 End
@@ -635,7 +635,7 @@ Definition evaluated_constants_def:
   evaluated_constants (n : num) all_import_maps main_src_id toplevels imports constants =
     let constants' =
       module_constants
-        (module_expr_ctx all_import_maps main_src_id NONE toplevels [] []
+        (module_expr_ctx FEMPTY all_import_maps main_src_id NONE toplevels [] []
           (imported_constants all_import_maps main_src_id constants imports)) toplevels in
     if n = 0 ∨ LENGTH constants' = LENGTH constants then constants'
     else evaluated_constants (n - 1) all_import_maps main_src_id toplevels imports constants'
@@ -657,26 +657,6 @@ Definition scalar_origin_constants_def:
   scalar_origin_constants (_::rest) = scalar_origin_constants rest
 End
 
-(* The constant values the origin table holds: literal trees
-   (pin_literal_tree) whose leaves may also be empty(T).  Only the readers of
-   whole table entries (membership_operand, assign_value) see the trees with
-   an empty(T) leaf; folding reads literal trees alone. *)
-Definition origin_value_tree_def:
-  origin_value_tree (Literal ty l) = T /\
-  origin_value_tree (TypeBuiltin ty Empty typ []) = T /\
-  origin_value_tree (Builtin ty (MakeArray (SOME elem) bd) es) =
-    (ty = ArrayT elem bd /\
-     IS_SOME (evaluate_type FEMPTY (ArrayT elem bd)) /\
-     compatible_bound bd (LENGTH es) /\
-     EVERY (\e. expr_type e = elem) es /\ origin_value_trees es) /\
-  origin_value_tree (Builtin ty (MakeArray NONE (Fixed n)) es) =
-    (ty = TupleT (MAP expr_type es) /\ n = LENGTH es /\ origin_value_trees es) /\
-  origin_value_tree _ = F /\
-  origin_value_trees [] = T /\
-  origin_value_trees (e::es) =
-    (origin_value_tree e /\ origin_value_trees es)
-End
-
 (* A constant initialised by another constant that is no literal tree takes
    that constant's value; literal trees are translated and resolved to their
    origin as written.  A literal tree is stored with its resolved origin,
@@ -695,13 +675,13 @@ Definition module_origin_constants_def:
        let value = origin_retype declared_ty
          (case lookup_origin_entry ctx init of
           | SOME (v, _) =>
-              if pin_literal_tree v then
+              if pin_literal_tree (expr_tenv ctx) F v then
                 origin_fold_value (translate_expr_with_policy T ctx init)
               else v
           | NONE => origin_fold_value (translate_expr_with_policy T ctx init)) in
        let source =
-         if ~origin_value_tree value \/ expr_type value <> declared_ty then NONE
-         else if pin_literal_tree value then resolved_origin_expr T ctx init value
+         if ~pin_literal_tree (expr_tenv ctx) T value \/ expr_type value <> declared_ty then NONE
+         else if pin_literal_tree (expr_tenv ctx) F value then resolved_origin_expr T ctx init value
          else SOME init in
        let origins =
          case source of
@@ -713,27 +693,63 @@ Definition module_origin_constants_def:
 End
 
 Definition imported_origin_constants_def:
-  imported_origin_constants im main origins [] = origins /\
-  imported_origin_constants im main origins
+  imported_origin_constants tenv im main origins [] = origins /\
+  imported_origin_constants tenv im main origins
     (JImportedModule sid _ _ _ body::rest) =
-    imported_origin_constants im main
+    imported_origin_constants tenv im main
       (module_origin_constants
         (expr_with_origins
-          (module_expr_ctx im main (SOME (source_id_to_module_id sid))
+          (module_expr_ctx tenv im main (SOME (source_id_to_module_id sid))
             body [] [] (scalar_origin_constants origins)) origins) body) rest
 End
 
 Definition evaluated_origin_constants_def:
-  evaluated_origin_constants (fuel:num) im main tops imports origins =
+  evaluated_origin_constants tenv (fuel:num) im main tops imports origins =
     let origins' = module_origin_constants
-      (expr_with_origins (module_expr_ctx im main NONE tops [] [] (scalar_origin_constants origins))
-        (imported_origin_constants im main origins imports)) tops in
+      (expr_with_origins (module_expr_ctx tenv im main NONE tops [] [] (scalar_origin_constants origins))
+        (imported_origin_constants tenv im main origins imports)) tops in
     if fuel = 0 \/ LENGTH origins' = LENGTH origins then origins'
-    else evaluated_origin_constants (fuel-1) im main tops imports origins'
+    else evaluated_origin_constants tenv (fuel-1) im main tops imports origins'
 End
 
 
+(* Nominal field declarations can themselves refer to scalar constants. *)
+Definition folding_module_types_def:
+  folding_module_types nominal_index im main nsid body origins =
+    let ctx = expr_with_origins
+      (module_expr_ctx FEMPTY im main nsid body [] []
+        (scalar_origin_constants origins)) origins in
+    (nsid, FLAT (MAP (\top. case top of
+      | JTL_StructDef name args =>
+          [StructDecl name (MAP (translate_arg nominal_index im ctx) args)]
+      | JTL_FlagDef name members => [FlagDecl name members]
+      | _ => []) body))
+End
 
+Definition folding_inputs_def:
+  folding_inputs nominal_index im main tops imports =
+    let fuel = LENGTH tops + SUM (MAP
+      (\m. case m of JImportedModule _ _ _ _ body => LENGTH body) imports) in
+    let initial = evaluated_origin_constants FEMPTY fuel im main tops imports [] in
+    let tenv = type_env_all_modules
+      (folding_module_types nominal_index im main NONE tops initial ::
+       MAP (\m. case m of JImportedModule sid _ _ _ body =>
+         folding_module_types nominal_index im main (SOME (source_id_to_module_id sid)) body initial)
+       imports) in
+    (tenv, if FEMPTY = tenv then initial
+           else evaluated_origin_constants tenv fuel im main tops imports [])
+End
+
+(* The checker also uses kernel EVAL on annotated ASTs. Reduce the concrete
+   declaration maps and the struct lookup's removal of the current type. *)
+val () = computeLib.add_persistent_funs [
+  "finite_map.FUNION_FEMPTY_1",
+  "finite_map.FUNION_FUPDATE_1",
+  "finite_map.NOT_EQ_FEMPTY_FUPDATE",
+  "finite_map.DRESTRICT_FEMPTY",
+  "finite_map.DRESTRICT_FUPDATE",
+  "pred_set.IN_COMPL"
+];
 
 Definition arg_type_valid_def:
   arg_type_valid nominal_index all_import_maps ctx (JArg _ inferred ann) =
@@ -819,21 +835,21 @@ Definition module_decl_types_valid_def:
 End
 
 Definition imported_decl_types_valid_def:
-  imported_decl_types_valid nominal_index all_import_maps constants origins main_src_id [] = T ∧
-  imported_decl_types_valid nominal_index all_import_maps constants origins main_src_id
+  imported_decl_types_valid tenv nominal_index all_import_maps constants origins main_src_id [] = T ∧
+  imported_decl_types_valid tenv nominal_index all_import_maps constants origins main_src_id
       (JImportedModule src_id _ _ _ body :: rest) =
-    (let ctx = expr_with_origins (module_expr_ctx all_import_maps main_src_id
+    (let ctx = expr_with_origins (module_expr_ctx tenv all_import_maps main_src_id
                  (SOME (source_id_to_module_id src_id)) body [] [] (scalar_origin_constants origins)) origins in
      module_decl_types_valid nominal_index all_import_maps ctx body ∧
-     imported_decl_types_valid nominal_index all_import_maps constants origins main_src_id rest)
+     imported_decl_types_valid tenv nominal_index all_import_maps constants origins main_src_id rest)
 End
 
 Definition all_decl_types_valid_def:
-  all_decl_types_valid nominal_index all_import_maps constants origins main_src_id
+  all_decl_types_valid tenv nominal_index all_import_maps constants origins main_src_id
       toplevels imports =
-    (let ctx = expr_with_origins (module_expr_ctx all_import_maps main_src_id NONE toplevels [] [] constants) origins in
+    (let ctx = expr_with_origins (module_expr_ctx tenv all_import_maps main_src_id NONE toplevels [] [] constants) origins in
      module_decl_types_valid nominal_index all_import_maps ctx toplevels ∧
-     imported_decl_types_valid nominal_index all_import_maps constants origins main_src_id imports)
+     imported_decl_types_valid tenv nominal_index all_import_maps constants origins main_src_id imports)
 End
 
 (* Canonical top-level value types are computed before expression bodies.
@@ -856,21 +872,21 @@ Definition collect_toplevel_types_def:
 End
 
 Definition collect_imported_toplevel_types_def:
-  collect_imported_toplevel_types nominal_index all_import_maps constants origins main_src_id [] = [] ∧
-  collect_imported_toplevel_types nominal_index all_import_maps constants origins main_src_id
+  collect_imported_toplevel_types tenv nominal_index all_import_maps constants origins main_src_id [] = [] ∧
+  collect_imported_toplevel_types tenv nominal_index all_import_maps constants origins main_src_id
       (JImportedModule src_id _ _ _ body :: rest) =
-    let ctx = expr_with_origins (module_expr_ctx all_import_maps main_src_id
+    let ctx = expr_with_origins (module_expr_ctx tenv all_import_maps main_src_id
                 (SOME (source_id_to_module_id src_id)) body [] [] (scalar_origin_constants origins)) origins in
     collect_toplevel_types nominal_index all_import_maps ctx body ++
-    collect_imported_toplevel_types nominal_index all_import_maps constants origins main_src_id rest
+    collect_imported_toplevel_types tenv nominal_index all_import_maps constants origins main_src_id rest
 End
 
 Definition build_all_toplevel_types_def:
-  build_all_toplevel_types nominal_index all_import_maps constants origins main_src_id
+  build_all_toplevel_types tenv nominal_index all_import_maps constants origins main_src_id
       toplevels imports =
-    let ctx = expr_with_origins (module_expr_ctx all_import_maps main_src_id NONE toplevels [] [] constants) origins in
+    let ctx = expr_with_origins (module_expr_ctx tenv all_import_maps main_src_id NONE toplevels [] [] constants) origins in
     collect_toplevel_types nominal_index all_import_maps ctx toplevels ++
-    collect_imported_toplevel_types nominal_index all_import_maps constants origins main_src_id imports
+    collect_imported_toplevel_types tenv nominal_index all_import_maps constants origins main_src_id imports
 End
 
 Definition filter_some_def:
@@ -1296,9 +1312,9 @@ Definition order_module_constants_def:
 End
 
 Definition translate_module_def:
-  translate_module nominal_index all_import_maps all_toplevel_types override_map
+  translate_module tenv nominal_index all_import_maps all_toplevel_types override_map
       constants origins (JModule main_src_id nr_default toplevels) =
-    let expr_ctx = expr_with_origins (module_expr_ctx all_import_maps main_src_id NONE toplevels
+    let expr_ctx = expr_with_origins (module_expr_ctx tenv all_import_maps main_src_id NONE toplevels
                      all_toplevel_types override_map constants) origins in
     let type_ctx = expr_type_ctx expr_ctx in
     filter_some
@@ -1344,11 +1360,11 @@ End
    local declarations. Match its path because builtin source IDs can be
    rewritten when a unit imports several builtins. *)
 Definition translate_imported_module_def:
-  translate_imported_module nominal_index all_import_maps all_toplevel_types
+  translate_imported_module tenv nominal_index all_import_maps all_toplevel_types
       override_map constants origins main_src_id
       (JImportedModule src_id path _ nr_default body) =
     let nsid = source_id_to_module_id src_id in
-    let expr_ctx = expr_with_origins (module_expr_ctx all_import_maps main_src_id (SOME nsid) body
+    let expr_ctx = expr_with_origins (module_expr_ctx tenv all_import_maps main_src_id (SOME nsid) body
                      all_toplevel_types override_map constants) origins in
     let type_ctx = expr_type_ctx expr_ctx in
     let declaration_only = is_interface_path path in
@@ -1362,13 +1378,13 @@ Definition translate_imported_module_def:
 End
 
 Definition translate_imported_modules_def:
-  translate_imported_modules nominal_index all_import_maps all_toplevel_types
+  translate_imported_modules tenv nominal_index all_import_maps all_toplevel_types
       override_map constants origins main_src_id [] = [] ∧
-  translate_imported_modules nominal_index all_import_maps all_toplevel_types
+  translate_imported_modules tenv nominal_index all_import_maps all_toplevel_types
       override_map constants origins main_src_id (imp::imports) =
-    translate_imported_module nominal_index all_import_maps all_toplevel_types
+    translate_imported_module tenv nominal_index all_import_maps all_toplevel_types
       override_map constants origins main_src_id imp ::
-    translate_imported_modules nominal_index all_import_maps all_toplevel_types
+    translate_imported_modules tenv nominal_index all_import_maps all_toplevel_types
       override_map constants origins main_src_id imports
 End
 
@@ -1531,12 +1547,10 @@ Definition translate_annotated_ast_canonical_def:
     | SOME exports =>
     let nominal_index = build_nominal_index toplevels imports in
     let override_map = build_override_map toplevels imports in
-    let origins = evaluated_origin_constants
-      (LENGTH toplevels + SUM (MAP
-        (\m. case m of JImportedModule _ _ _ _ body => LENGTH body) imports))
-      all_import_maps main_src_id toplevels imports [] in
+    let (tenv,origins) = folding_inputs nominal_index all_import_maps main_src_id
+      toplevels imports in
     let constants = scalar_origin_constants origins in
-    if ¬all_decl_types_valid nominal_index all_import_maps constants origins main_src_id
+    if ¬all_decl_types_valid tenv nominal_index all_import_maps constants origins main_src_id
         toplevels imports ∨
        ¬abstract_overrides_valid toplevels imports override_map ∨
        ¬module_override_declarations_valid toplevels ∨
@@ -1548,12 +1562,12 @@ Definition translate_annotated_ast_canonical_def:
          | SOME imap => initializer_declarations_valid all_import_maps imports imap body)
          imports
     then NONE else
-    let all_toplevel_types = build_all_toplevel_types nominal_index
+    let all_toplevel_types = build_all_toplevel_types tenv nominal_index
       all_import_maps constants origins main_src_id toplevels imports in
     let sources =
-      (NONE, translate_module nominal_index all_import_maps all_toplevel_types
+      (NONE, translate_module tenv nominal_index all_import_maps all_toplevel_types
         override_map constants origins main) ::
-      translate_imported_modules nominal_index all_import_maps
+      translate_imported_modules tenv nominal_index all_import_maps
         all_toplevel_types override_map constants origins main_src_id imports in
     SOME (sources, exports,
           layout_import_map all_import_maps imports import_map toplevels)

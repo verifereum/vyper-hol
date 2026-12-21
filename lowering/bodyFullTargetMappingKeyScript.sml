@@ -174,7 +174,8 @@ Proof
   conj_tac
   >- (irule emitted_origin_ptr_path >> conj_tac >- simp[] >>
       qexistsl_tac [`emitted_insts sa sb`, `sa`] >> simp[] >>
-      rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+      strip_tac >> rpt gen_tac >> strip_tac >>
+      `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
       qpat_x_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _` mp_tac >>
       qpat_x_assum `emitted_insts sa sb = _`
         (fn th => pure_rewrite_tac[th, EVERY_APPEND, EVERY_DEF]) >> simp[]) >>

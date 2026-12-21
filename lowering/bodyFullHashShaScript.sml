@@ -36,11 +36,16 @@ fun sha_suffix_no_wrap_tac g = (
        APPEND_ASSOC, venomInstTheory.mk_inst_def] >>
      pure_rewrite_tac[GSYM APPEND_ASSOC, rich_listTheory.DROP_LENGTH_APPEND] >>
      simp[venomInstTheory.mk_inst_def]) >>
-  `(ctx_has_dalloca ctx ==>
-     !pre i post u. emitted_insts sm sn = pre ++ i::post /\
-       run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
-     fs[EVERY_MEM, EVERY_CONJ] >> metis_tac[MEM_APPEND, MEM])
+  `EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts sm sn)` by fs[EVERY_MEM] >>
+  `ptrDiscipline$ctx_has_dalloca ctx ==>
+    !pre i post u. (emitted_insts sm sn) = pre ++ i::post /\
+      run_inst_seq pre s = OK u ==>
+      unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==>
+        memSafeRun$dalloca_size_bound i u)` by
+    (rpt strip_tac >>
+     `MEM i (emitted_insts sm sn)` by simp[listTheory.MEM_APPEND] >>
+     drule_all memSafeRunTheory.non_dalloca_list_alloc_checks >> simp[])
 ) g;
 
 fun sha_memory_prepare_tac1 g = (
@@ -655,7 +660,9 @@ QED
 Resume sha_vv_sim_full[fixed]:
   rename1 `expr_type e = BaseT (BytesT (Fixed m))` >>
   `m <= 32` by gvs[vyperValueTheory.evaluate_type_def] >>
-  Cases_on `v'` >> fs[vyperTypingTheory.value_has_type_def] >>
+  qpat_x_assum `value_has_type (BaseTV (BytesT (Fixed m))) v'` mp_tac >>
+  Cases_on `v'` >> simp[NoAsms, vyperTypingTheory.value_has_type_def] >>
+  strip_tac >>
   rename1 `expr_store_bound _ _ (BytesV bs) _ _` >>
   `value_has_type (BaseTV (BytesT (Fixed m))) (BytesV bs)` by
     simp[vyperTypingTheory.value_has_type_def] >>

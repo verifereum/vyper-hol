@@ -95,13 +95,15 @@ Resume typed_dynarray_prefix_path_mem[path]:
     simp[mk_inst_def, is_terminator_def] >>
   qpat_x_assum `code = _` kall_tac >>
   `ctx_has_dalloca ctx ==> !pre i post u. code = pre ++ [i] ++ post /\
-      run_inst_seq pre s = OK u ==> dalloca_no_wrap i u` by
+      run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
     (rpt strip_tac >>
      `MEM i code` by
        (qpat_assum `code = pre ++ [i] ++ post` (rw o single) >> simp[]) >>
      fs[EVERY_MEM] >> metis_tac[]) >>
   `(ctx_has_dalloca ctx ==> !pre i post u. code = pre ++ [i] ++ post /\
-      run_inst_seq pre s = OK u ==> dalloca_no_wrap i u) /\
+      run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)) /\
     EVERY (\i. i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE /\
       ~is_terminator i.inst_opcode) code` by
     (conj_tac
@@ -110,7 +112,7 @@ Resume typed_dynarray_prefix_path_mem[path]:
   `gas_path_mem ctx fn s 0 (OK (q with vs_inst_idx := LENGTH sm.cs_current_insts))` by
     (irule body_decl_zero_gas_path >> simp[] >> qexists_tac `sa` >>
      simp[IS_PREFIX_APPEND, same_blocks_def] >>
-     first_x_assum ACCEPT_TAC) >>
+     first_x_assum (ACCEPT_TAC o SRULE [])) >>
   suspend "finish"
 QED
 Resume typed_dynarray_prefix_path_mem[finish]:
