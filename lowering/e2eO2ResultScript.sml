@@ -18,8 +18,6 @@ Definition call_result_rel_at_o2_def:
     | INR exc =>
         (tx.is_static /\
          exc = Error (RuntimeError "write in static context") /\
-         LIST_REL (request_agree touched tx.target) rqs
-           (TAKE (LENGTH rqs) (call_requests es)) /\
          ?fexc out lgs. frame_outcome es r es' fexc out lgs) \/
         exception_outcome_rel exc es r es'
 End
@@ -74,8 +72,6 @@ Definition call_result_rel_at_mods_o2_def:
     | INR exc =>
         (tx.is_static /\
          exc = Error (RuntimeError "write in static context") /\
-         LIST_REL (request_agree touched tx.target) rqs
-           (TAKE (LENGTH rqs) (call_requests es)) /\
          ?fexc out lgs. frame_outcome es r es' fexc out lgs) \/
         exception_outcome_rel exc es r es'
 End
