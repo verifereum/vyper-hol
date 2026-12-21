@@ -296,7 +296,7 @@ Proof
     (irule window_seq_mem_cont >> simp[] >> qexists_tac `st` >>
      `window_seq st en s t` by fs[window_pure_seq_def] >>
      simp[] >> rpt strip_tac >>
-     irule dalloca_no_wrap_non_dalloca >>
+     `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      qpat_x_assum `EVERY _ _` mp_tac >> simp[EVERY_MEM, MEM_APPEND]) >>
   qexists_tac `t with vs_inst_idx := LENGTH en.cs_current_insts` >>
   (conj_tac >- metis_tac[window_pure_seq_phase]) >>

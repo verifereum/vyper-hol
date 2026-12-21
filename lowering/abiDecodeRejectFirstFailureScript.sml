@@ -354,7 +354,8 @@ Proof
     (mp_then Any (qspec_then `s` strip_assume_tac) abiDecodeScalarRunSafetyTheory.abi_decode_scalar_run_safe) >>
   `(ctx_has_dalloca ctx ==> !pre i post u'.
       cut = pre ++ i::post /\ run_inst_seq pre s = OK u' ==>
-      unitTransformDefs$dalloca_no_wrap i u')` by
+      unitTransformDefs$dalloca_no_wrap i u' /\
+      (LENGTH u'.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u'))` by
     (rpt strip_tac >> `MEM i cut` by simp[] >>
      drule_all bodyPtrBopScalarOutcomeTheory.bop_scalar_seq_outputs >>
      disch_then (mp_tac o CONJUNCT1) >> simp[] >> strip_tac >> simp[]) >>
@@ -414,7 +415,8 @@ Proof
      metis_tac[inst_seq_ptr_ghost_unique]) >>
   `(ctx_has_dalloca ctx ==> !pre i post u.
       emitted_insts sa sb = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
-      unitTransformDefs$dalloca_no_wrap i u)` by
+      unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
     (rpt strip_tac >> `MEM i (emitted_insts sa sb)` by simp[] >>
      drule_all bodyPtrBopScalarOutcomeTheory.bop_scalar_seq_outputs >>
      disch_then (mp_tac o CONJUNCT1) >> simp[] >> strip_tac >> simp[]) >>
