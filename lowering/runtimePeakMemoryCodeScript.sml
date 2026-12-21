@@ -2977,6 +2977,94 @@ Proof
   metis_tac[allocated_names_append]
 QED
 
+Theorem peak_split_unique_opcode[local]:
+  FILTER (\i. i.inst_opcode = opc) (prefix ++ i::tail) = [i] /\
+  i.inst_opcode = opc ==>
+  SPLITP (\i. i.inst_opcode = opc) (prefix ++ i::tail) = (prefix,i::tail)
+Proof
+  simp[FILTER_APPEND_DISTRIB] >> strip_tac >>
+  `FILTER (\i. i.inst_opcode = opc) prefix = []` by
+    (Cases_on `FILTER (\i. i.inst_opcode = opc) prefix` >> fs[]) >>
+  `EVERY (\i. i.inst_opcode <> opc) prefix` by fs[FILTER_EQ_NIL, EVERY_MEM] >>
+  `~EXISTS (\i. i.inst_opcode = opc) prefix` by fs[EVERY_MEM, EXISTS_MEM] >>
+  asm_simp_tac (srw_ss()) [rich_listTheory.SPLITP_APPEND, SPLITP]
+QED
+
+Theorem peak_extend_window_bounds:
+  compile_state_ok st /\
+  value_shape_ok (not_fresh_at st) st vv /\
+  (!b. ce.ce_imm_alloca = SOME b ==> plain_operand (not_fresh_at st) st b) /\
+  compile_extend_array ce dst loc elem cap sty vv st = ((),st') /\
+  added_insts st st' = prefix ++ alloc::(inside ++ restore::suffix) /\
+  alloc.inst_opcode = DALLOCA /\ restore.inst_opcode = SETFMP ==>
+  ?before_alloc after_alloc before_restore.
+    prefix = added_insts st before_alloc /\
+    inside = added_insts after_alloc before_restore /\ suffix = [] /\
+    peak_copy_step after_alloc before_restore /\
+    alloc.inst_outputs = [STRING #"%" (toString before_alloc.cs_next_var)] /\
+    EVERY (shape_inst_names (not_fresh_at before_alloc)) prefix /\
+    (!v. MEM (Var v) alloc.inst_operands ==> not_fresh_at before_alloc v)
+Proof
+  strip_tac >> drule_all peak_extend_run_boundaries >> strip_tac >>
+  rename1 `emit_op ADD [Lit 32w; _] _ = (total_op,before_alloc)` >>
+  drule_all peak_extend_prologue_names >> strip_tac >>
+  qabbrev_tac `opener = mk_inst before_alloc.cs_next_id DALLOCA [total_op]
+    [STRING #"%" (toString before_alloc.cs_next_var)]` >>
+  qabbrev_tac `closer = mk_inst before_restore.cs_next_id SETFMP
+    [Var (STRING #"%" (toString before_alloc.cs_next_var))] []` >>
+  `opener.inst_opcode = DALLOCA /\ closer.inst_opcode = SETFMP` by
+    simp[Abbr `opener`, Abbr `closer`, mk_inst_def] >>
+  `!i. MEM i (added_insts st before_alloc ++ added_insts after_alloc before_restore) ==>
+       i.inst_opcode <> DALLOCA /\ i.inst_opcode <> SETFMP` by
+    (fs[peak_copy_step_def, EVERY_MEM, MEM_APPEND] >> metis_tac[]) >>
+  `!opc. (opc = DALLOCA \/ opc = SETFMP) ==>
+    FILTER (\i. i.inst_opcode = opc) (added_insts st before_alloc) = [] /\
+    FILTER (\i. i.inst_opcode = opc) (added_insts after_alloc before_restore) = []` by
+     (fs[FILTER_EQ_NIL, EVERY_MEM, MEM_APPEND] >> metis_tac[]) >>
+  `FILTER (\i. i.inst_opcode = DALLOCA) (added_insts st st') = [opener] /\
+    FILTER (\i. i.inst_opcode = SETFMP) (added_insts st st') = [closer]` by
+     (RULE_ASSUM_TAC (REWRITE_RULE [GSYM APPEND_ASSOC]) >>
+      qpat_x_assum `added_insts st st' = added_insts st before_alloc ++ _` SUBST1_TAC >>
+      asm_simp_tac (srw_ss()) [FILTER_APPEND_DISTRIB]) >>
+  `MEM alloc (added_insts st st') /\ MEM restore (added_insts st st')` by
+    (qpat_x_assum `added_insts st st' = prefix ++ _` SUBST1_TAC >> simp[MEM_APPEND]) >>
+  `MEM alloc (FILTER (\i. i.inst_opcode = DALLOCA) (added_insts st st')) /\
+    MEM restore (FILTER (\i. i.inst_opcode = SETFMP) (added_insts st st'))`
+    by asm_simp_tac (srw_ss()) [MEM_FILTER] >>
+  `alloc = opener /\ restore = closer` by
+    (qpat_x_assum `MEM alloc (FILTER _ _)` mp_tac >>
+     qpat_x_assum `MEM restore (FILTER _ _)` mp_tac >> asm_rewrite_tac[MEM] >> strip_tac >> asm_rewrite_tac[]) >>
+  `SPLITP (\i. i.inst_opcode = DALLOCA) (added_insts st st') =
+    (prefix,alloc::(inside ++ restore::suffix))` by
+     (qpat_assum `added_insts st st' = prefix ++ _` SUBST1_TAC >>
+      irule peak_split_unique_opcode >>
+      qpat_assum `added_insts st st' = prefix ++ _` (once_rewrite_tac o single o GSYM) >>
+      asm_rewrite_tac[]) >>
+  `SPLITP (\i. i.inst_opcode = DALLOCA) (added_insts st st') =
+    (added_insts st before_alloc,opener::(added_insts after_alloc before_restore ++ [closer]))` by
+     (RULE_ASSUM_TAC (REWRITE_RULE [GSYM APPEND_ASSOC, APPEND]) >>
+      qpat_assum `added_insts st st' = added_insts st before_alloc ++ _` SUBST1_TAC >>
+      irule peak_split_unique_opcode >>
+      qpat_assum `added_insts st st' = added_insts st before_alloc ++ _`
+        (once_rewrite_tac o single o GSYM) >> asm_rewrite_tac[]) >>
+  `prefix = added_insts st before_alloc /\
+    inside ++ closer::suffix = added_insts after_alloc before_restore ++ [closer]`
+    by metis_tac[pairTheory.PAIR_EQ, CONS_11] >>
+  `FILTER (\i. i.inst_opcode = SETFMP) (inside ++ closer::suffix) = [closer]` by
+    (qpat_assum `inside ++ closer::suffix = _` SUBST1_TAC >>
+     asm_simp_tac (srw_ss()) [FILTER_APPEND_DISTRIB]) >>
+  `SPLITP (\i. i.inst_opcode = SETFMP) (inside ++ closer::suffix) = (inside,closer::suffix)`
+    by (irule peak_split_unique_opcode >> asm_rewrite_tac[]) >>
+  `SPLITP (\i. i.inst_opcode = SETFMP) (inside ++ closer::suffix) =
+    (added_insts after_alloc before_restore,[closer])` by
+     (qpat_assum `inside ++ closer::suffix = _` SUBST1_TAC >>
+      irule (SIMP_RULE bool_ss [APPEND]
+        (Q.INST [`opc` |-> `SETFMP`, `tail` |-> `[]`] peak_split_unique_opcode)) >>
+      asm_simp_tac (srw_ss()) [FILTER_APPEND_DISTRIB]) >>
+  qexistsl_tac [`before_alloc`,`after_alloc`,`before_restore`] >>
+  gvs[Abbr `opener`, mk_inst_def]
+QED
+
 Theorem peak_extend_after_prefix[local]:
   compile_state_ok a ==>
   peak_region_step window {} a
