@@ -113,9 +113,9 @@ Proof
    isPREFIX (emitted_insts sa sb) (DROP r.vs_inst_idx bb.bb_instructions)` by simp[] >>
   `ctx_has_dalloca ctx ==> !pre i post u.
      emitted_insts sa sb = pre ++ i::post /\ run_inst_seq pre r = OK u ==>
-     dalloca_no_wrap i u` by
+     dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
     (qpat_x_assum `EVERY (\i. ~is_alloca_op i.inst_opcode /\ _) _` mp_tac >>
-     simp[EVERY_MEM] >>
-     metis_tac[MEM_APPEND, MEM, memSafeRunTheory.dalloca_no_wrap_non_dalloca]) >>
+     rpt strip_tac >> fs[EVERY_APPEND]) >>
   drule_all run_inst_seq_gas_path_mem >> simp[]
 QED

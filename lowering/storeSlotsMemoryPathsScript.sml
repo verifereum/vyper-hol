@@ -40,8 +40,8 @@ Proof
       >- (gvs[EVERY_MEM] >> metis_tac[]) >>
       rpt strip_tac >>
       `MEM i (emitted_insts sa sb)` by simp[MEM_APPEND] >>
-      irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
-      fs[EVERY_MEM] >> metis_tac[]) >>
+      `i.inst_opcode <> DALLOCA` by (fs[EVERY_MEM] >> metis_tac[]) >>
+      simp[]) >>
   simp[]
 QED
 

@@ -322,7 +322,7 @@ Resume u2s_setup_joint_transition[path]:
      qexistsl_tac [`a`, `op`, `p`] >>
      fs[u2s_setup_def, u2s_inst_def, mk_inst_def, rich_listTheory.DROP_LENGTH_APPEND] >>
      disch_tac >> map_every qx_gen_tac [`prefix`, `i`, `suffix`, `v`] >> strip_tac >>
-     irule dalloca_no_wrap_non_dalloca >>
+     `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      `EVERY (\j. j.inst_opcode <> DALLOCA) (prefix ++ [i] ++ suffix)` by
        (qpat_assum `_ = prefix ++ [i] ++ suffix` (SUBST1_TAC o SYM) >> simp[]) >>
      fs[EVERY_APPEND]) >>

@@ -192,6 +192,14 @@ Resume calldata_memory_joint_run_no_phi[allocate]:
      simp[dalloca_fmp_headroom_def, Abbr `s1`, Abbr `v`, update_var_def,
           w2n_n2w, Abbr `n`, arithmeticTheory.MAX_DEF] >>
      rw[] >> decide_tac) >>
+  `LENGTH s1.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound alloc_inst s1` by
+    (strip_tac >>
+     `LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64` by
+       fs[Abbr `s1`, Abbr `v`, Abbr `n`, update_var_def] >>
+     qspecl_then [`sa`, `dp`, `dl`, `sb`, `s`] mp_tac calldata_memory_prefix >>
+     impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+     fs[dalloca_size_bound_def, Abbr `n`] >>
+     decide_tac) >>
   drule_all (Q.INST [`s` |-> `s1`, `tn` |-> `tn1`] dalloca_origin_region_exact) >>
   disch_then (qspecl_then [`PG`,`G1`]
     (qx_choose_then `s2` (qx_choose_then `G2`

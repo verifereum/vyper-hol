@@ -536,11 +536,12 @@ QED
 Resume append_nested_storage_cont_framed[classify]:
   `ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre i post u. emitted_insts sm sb = pre ++ i::post /\
-      run_inst_seq pre t = OK u ==> unitTransformDefs$dalloca_no_wrap i u` by
+      run_inst_seq pre t = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
     (drule_then (mp_tac o CONJUNCT2 o CONJUNCT2)
        bodyMemAppendFactsTheory.append_storage_word_suffix_footprint_mem >>
      rpt (pop_assum kall_tac) >> rpt strip_tac >>
-     irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+     `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      qpat_x_assum `EVERY _ _` mp_tac >>
      qpat_x_assum `emitted_insts sm sb = _` (fn th => pure_rewrite_tac[th]) >>
      simp[EVERY_APPEND] >> rpt strip_tac >> fs[]) >>

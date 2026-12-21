@@ -84,11 +84,14 @@ Proof
   `run_inst_seq_mem_ok (emitted_insts sa sb) s` by metis_tac[bodyFullAbiDecodeClampMemoryTheory.abi_decode_scalar_seq_mem_ok] >>
   `(ctx_has_dalloca ctx ==>
     !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+         (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (rpt strip_tac >>
      `MEM i (emitted_insts sa sb)` by simp[MEM_APPEND] >>
      drule_all bop_scalar_seq_outputs >> simp[] >>
-     Cases_on `i.inst_opcode = DALLOCA` >> simp[]) >>
+     Cases_on `i.inst_opcode = DALLOCA` >>
+     simp[memSafeRunTheory.dalloca_no_wrap_non_dalloca,
+          memSafeRunTheory.dalloca_size_bound_non_dalloca]) >>
   drule_all emitted_origin_ptr_path >>
   disch_then (qspec_then `explicit` assume_tac) >>
   drule_all bop_scalar_seq_runtime_frame >> strip_tac >>

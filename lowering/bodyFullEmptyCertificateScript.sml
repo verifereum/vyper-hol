@@ -326,7 +326,7 @@ Resume empty_buffer_uniform_run_kept[path]:
   qexistsl_tac [`emitted_insts sa sb`, `sa`] >>
   gvs[EVERY_MEM, mk_inst_def] >>
   rpt strip_tac >> gvs[] >>
-  irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+  `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
   qpat_assum `_ :: emitted_insts sm sb = _ ++ _`
     (mp_tac o AP_TERM ``EVERY (\i:instruction. i.inst_opcode <> DALLOCA)``) >>
   simp[EVERY_APPEND, EVERY_MEM]

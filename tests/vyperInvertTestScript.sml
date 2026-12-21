@@ -60,7 +60,7 @@ Theorem flag_ifexp_binop_frontend_test:
 Proof
   rw[] >> simp[Once translate_expr_with_policy_def] >>
   BasicProvers.every_case_tac >> simp[expr_type_def] >>
-  qpat_x_assum `pin_fold_conditional _ _ _ _ = _`
+  qpat_x_assum `pin_fold_conditional _ _ _ _ _ = _`
     (mp_tac o AP_TERM ``expr_type``) >>
   simp[expr_type_def]
 QED

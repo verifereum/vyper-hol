@@ -371,7 +371,9 @@ Proof
   `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK v,G',tn')` by
     (`i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
        inst_mem_below_frontier i s /\ inst_dload_in_section i s /\
-       (ctx_has_dalloca ctx ==> dalloca_no_wrap i s) /\ i.inst_opcode <> GAS` by
+       (ctx_has_dalloca ctx ==> dalloca_no_wrap i s /\
+          (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i s)) /\
+       i.inst_opcode <> GAS` by
        simp[Abbr `i`, mk_inst_def, is_terminator_def,
             inst_mem_below_frontier_def, inst_dload_in_section_def,
             dalloca_no_wrap_non_dalloca,

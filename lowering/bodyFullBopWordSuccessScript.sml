@@ -55,10 +55,11 @@ Proof
      metis_tac[inst_seq_ptr_ghost_unique]) >>
   `(ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre i post u. code = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
-      unitTransformDefs$dalloca_no_wrap i u)` by
-    (rpt strip_tac >>
+      unitTransformDefs$dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (strip_tac >> rpt gen_tac >> strip_tac >>
      `MEM i code` by simp[MEM_APPEND] >>
-     irule dalloca_no_wrap_non_dalloca >>
+     `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      drule_all bop_scalar_seq_outputs >> strip_tac >> gvs[]) >>
   drule_all run_inst_seq_origin_ptr_lift >> simp[]
 QED

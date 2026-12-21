@@ -81,8 +81,9 @@ Proof
   `(ctx_has_dalloca ctx ==>
       !pre i post u. [mk_inst sc.cs_next_id MSTORE [Var oq; Lit 0w] []] =
         pre ++ i::post /\ run_inst_seq pre s = OK u ==>
-        unitTransformDefs$dalloca_no_wrap i u)` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+        unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (rpt strip_tac >> qsuff_tac `i.inst_opcode <> DALLOCA` >- simp[] >>
      qpat_x_assum `[_] = _ ++ _` (mp_tac o SYM) >>
      simp[listTheory.APPEND_EQ_SING] >> strip_tac >> simp[mk_inst_def]) >>
   `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []

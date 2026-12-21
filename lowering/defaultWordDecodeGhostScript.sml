@@ -81,6 +81,5 @@ Proof
      gvs[exprLoweringPropsTheory.emitted_insts_def, APPEND_ASSOC,
          exprLoweringPropsTheory.DROP_PREFIX, venomInstTheory.mk_inst_def,
          AllCaseEqs()]) >>
-  rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
-  fs[EVERY_APPEND]
+  rpt strip_tac >> fs[EVERY_APPEND, unitTransformDefsTheory.dalloca_no_wrap_def, memSafeRunTheory.dalloca_size_bound_def]
 QED

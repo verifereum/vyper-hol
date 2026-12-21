@@ -148,10 +148,11 @@ Proof
   `run_inst_seq [ins] s = OK t` by simp[run_inst_seq_def] >>
   `(ctx_has_dalloca ctx ==>
     !pre i post u. [ins] = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
-      unitTransformDefs$dalloca_no_wrap i u)` by
+      unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
     (strip_tac >> rpt gen_tac >> Cases_on `pre` >>
      simp[] >> strip_tac >>
-     gvs[Abbr `ins`, mk_inst_def, unitTransformDefsTheory.dalloca_no_wrap_def]) >>
+     gvs[Abbr `ins`, mk_inst_def, unitTransformDefsTheory.dalloca_no_wrap_def, memSafeRunTheory.dalloca_size_bound_def]) >>
   `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
        (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),
         step_prov PG G ins t, step_taint ins s t tn)` by

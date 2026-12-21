@@ -286,12 +286,13 @@ Proof
          `inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s H th` by metis_tac[] >>
          `ctx_has_dalloca ctx ==>
             !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-              run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u` by
+              run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+             (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
            (rpt strip_tac >>
             `MEM i (emitted_insts sa sb)` by
               (qpat_assum `emitted_insts sa sb = pre ++ i::post`
                 (fn th => pure_once_rewrite_tac[th]) >> simp[]) >>
-            irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+            `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
             qpat_assum `dynamic_writes_fresh sa (emitted_insts sa sb)`
               (fn th => mp_tac (REWRITE_RULE [dynamic_writes_fresh_def, EVERY_MEM,
                 freshWritesTheory.fresh_write_op_def] th)) >>
@@ -341,12 +342,13 @@ Proof
     i.inst_opcode <> GAS) (emitted_insts sa sb)` by (fs[EVERY_MEM] >> metis_tac[]) >>
   `ctx_has_dalloca ctx ==>
     !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u` by
+      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
     (rpt strip_tac >>
      `MEM i (emitted_insts sa sb)` by
        (qpat_assum `emitted_insts sa sb = pre ++ i::post`
          (fn th => pure_once_rewrite_tac[th]) >> simp[]) >>
-     irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+     `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      qpat_assum `dynamic_writes_fresh sa (emitted_insts sa sb)`
        (fn th => mp_tac (REWRITE_RULE [dynamic_writes_fresh_def, EVERY_MEM,
          freshWritesTheory.fresh_write_op_def] th)) >>

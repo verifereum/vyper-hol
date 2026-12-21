@@ -1189,10 +1189,10 @@ Proof
         simp[Abbr `hbb`, Abbr `ld`, Abbr `lt`, Abbr `iz`, mk_inst_def,
           is_terminator_def, isPREFIX] >>
         (impl_tac >-
-          (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+          (rpt disch_tac >> rpt gen_tac >> strip_tac >>
            qpat_assum `_ = _ ++ [_] ++ _`
              (mp_tac o AP_TERM ``EVERY (\i. i.inst_opcode <> DALLOCA)``) >>
-           simp[EVERY_APPEND])) >> simp[]) >>
+           simp[EVERY_APPEND, memSafeRunTheory.dalloca_no_wrap_non_dalloca])) >> simp[]) >>
      qabbrev_tac `hs = r3 with vs_inst_idx := 3` >>
      qabbrev_tac `target = if k < LENGTH avs then FST (SND labels)
        else SND (SND labels)` >>
@@ -2073,10 +2073,10 @@ Proof
           (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path)) >>
         fs[Abbr `ai0`, Abbr `ai1`, Abbr `ai2`, Abbr `ai3`, Abbr `ai4`, Abbr `ai5`, Abbr `ai6`, mk_inst_def, is_terminator_def] >>
         (impl_tac >-
-          (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+          (rpt disch_tac >> rpt gen_tac >> strip_tac >>
            qpat_assum `_ = _ ++ [_] ++ _`
              (mp_tac o AP_TERM ``EVERY (\i. i.inst_opcode <> DALLOCA)``) >>
-           simp[EVERY_APPEND])) >> simp[]) >>
+           simp[EVERY_APPEND, memSafeRunTheory.dalloca_no_wrap_non_dalloca])) >> simp[]) >>
      `LENGTH addressed.cs_current_insts = 7` by
        (qpat_assum `emitted_insts body_st addressed = _` mp_tac >>
         qpat_assum `body_st.cs_current_insts = []` mp_tac >>
@@ -3818,7 +3818,7 @@ Proof
         qpat_x_assum `addr_s.vs_inst_idx = _` SUBST_ALL_TAC >>
         fs[Abbr `ti1`, Abbr `ti2`, Abbr `tail_s`, mk_inst_def, is_terminator_def] >>
         (impl_tac >-
-          (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+          (rpt disch_tac >> rpt gen_tac >> strip_tac >>
            qpat_assum `_ = _ ++ [_] ++ _`
              (mp_tac o AP_TERM ``EVERY (\i. i.inst_opcode <> DALLOCA)``) >>
            simp[EVERY_APPEND])) >> metis_tac[]) >>
@@ -6136,7 +6136,7 @@ Proof
      fs[Abbr `ex1`, Abbr `ex2`, Abbr `ex3`, Abbr `scalar_s`,
        mk_inst_def, is_terminator_def] >>
      (impl_tac >-
-       (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+       (rpt disch_tac >> rpt gen_tac >> strip_tac >>
         qpat_assum `_ = _ ++ [_] ++ _`
           (mp_tac o AP_TERM ``EVERY (\i. i.inst_opcode <> DALLOCA)``) >>
         simp[EVERY_APPEND])) >> metis_tac[]) >>
@@ -6757,7 +6757,7 @@ Proof
      fs[Abbr `pf1`, Abbr `pf2`, Abbr `pf3`, Abbr `pf4`, Abbr `finish_s`,
        mk_inst_def, is_terminator_def] >>
      (impl_tac >-
-       (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+       (rpt disch_tac >> rpt gen_tac >> strip_tac >>
         qpat_assum `_ = _ ++ [_] ++ _`
           (mp_tac o AP_TERM ``EVERY (\i. i.inst_opcode <> DALLOCA)``) >>
         simp[EVERY_APPEND])) >> metis_tac[]) >>

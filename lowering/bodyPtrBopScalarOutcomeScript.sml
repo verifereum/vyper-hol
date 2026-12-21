@@ -232,13 +232,14 @@ Resume bop_scalar_suffix_outcome_ptr[abort]:
      simp[below_frontier_no_ranges, memSafeRunTheory.inst_dload_in_section_other]) >>
   `(ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre i post v. prefix ++ [mk_inst id opc [needle] []] = pre ++ i::post /\
-      run_inst_seq pre s = OK v ==> unitTransformDefs$dalloca_no_wrap i v)` by
-    (rpt strip_tac >>
+      run_inst_seq pre s = OK v ==> unitTransformDefs$dalloca_no_wrap i v /\
+        (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i v))` by
+    (strip_tac >> rpt gen_tac >> strip_tac >>
      `MEM i (prefix ++ [mk_inst id opc [needle] []])` by metis_tac[MEM_APPEND, MEM] >>
      qpat_assum `EVERY (\i. MEM i.inst_opcode _) _`
        (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
      disch_then drule >> Cases_on `i.inst_opcode` >>
-     simp[unitTransformDefsTheory.dalloca_no_wrap_def]) >>
+     simp[unitTransformDefsTheory.dalloca_no_wrap_def, memSafeRunTheory.dalloca_size_bound_def]) >>
   `allocas_from 0 s` by simp[allocas_from_def] >>
   drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_origin_ptr_abort_lift) >>
   disch_then (qspecl_then [`{}`, `PG`] (qx_choose_then `j` assume_tac)) >>
