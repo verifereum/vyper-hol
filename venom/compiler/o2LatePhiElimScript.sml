@@ -5,7 +5,7 @@ Ancestors
   pointerClosure pointerConfinedDefs ptrDiscipline venomInst o1PassContract
   list pred_set
 
-Theorem phi_var_operands_member[local]:
+Theorem phi_var_operands_member:
   !ops u. MEM u (phi_var_operands ops) ==> MEM (Var u) ops
 Proof
   recInduct phi_var_operands_ind >> simp[phi_var_operands_def] >> metis_tac[]

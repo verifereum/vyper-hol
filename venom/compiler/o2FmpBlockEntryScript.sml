@@ -335,7 +335,10 @@ Proof
        metis_tac[fmp_entry_root_label, pairTheory.PAIR]) >>
     `fmp_stage_root_at infos ctx g lbl = SOME (lbl,s1.vs_inst_idx)` by
       (`?rp. fmp_stage_root_at infos ctx g lbl = SOME (lbl,rp)` by
-        fs[fmp_stage_root_at_def, AllCaseEqs()] >>
+        (qpat_assum `fmp_stage_root_at infos ctx g lbl = SOME _` mp_tac >>
+         simp[NoAsms,fmp_stage_root_at_def,optionTheory.OPTION_MAP_EQ_SOME] >>
+         disch_then (qx_choose_then `pos` (fn hit =>
+           qexists_tac `pos` >> ACCEPT_TAC (cj 1 hit)))) >>
        drule_all fmp_entry_nonentry_root_position >> simp[]) >>
     `!l ending. FLOOKUP g.fn_bb_eom l = SOME ending ==> ending <= eom` by
       (`lookup_function g.fn_name X.ctx_functions = SOME g` by
