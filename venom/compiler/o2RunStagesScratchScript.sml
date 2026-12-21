@@ -1989,3 +1989,47 @@ Proof
     `closing` |-> `tc`, `r` |-> `r'`] restore_interior_position) >>
   impl_tac >- rpt (FIRST [first_assum ACCEPT_TAC, conj_tac]) >> ASM_REWRITE_TAC[]
 QED
+
+Theorem mssa_restore_redefined:
+  ^mssa_restore_redefined_statement
+Proof
+  rpt gen_tac >> disch_then (fn th => assume_tac (CONJUNCT1 th) >>
+    assume_tac (CONJUNCT1 (CONJUNCT2 th)) >> strip_assume_tac th) >>
+  PURE_REWRITE_TAC[inl_restore_redefined_before_use_def] >> rpt strip_tac >>
+  rename1 `RTC (inl_restore_unwritten_edge g w) (tc.bb_label,SUC r') (lbl,k)` >>
+  qpat_x_assum `get_instruction bb k = SOME inst`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [get_instruction_def,AllCaseEqs()]) >>
+  qpat_x_assum `EL k bb.bb_instructions = inst` (SUBST_ALL_TAC o SYM) >>
+  `MEM bb g.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  mp_tac (BETA_RULE mssa_restore_read_position) >>
+  impl_tac >- rpt (FIRST [first_assum ACCEPT_TAC, conj_tac]) >> strip_tac >>
+  rename1 `MEM (Var u) (EL j ob.bb_instructions).inst_operands` >>
+  mp_tac (Q.INST [`h` |-> `oa.bb_label`, `i` |-> `a`, `b` |-> `ta`, `d` |-> `oa`]
+    (BETA_RULE restore_slot_forward)) >>
+  impl_tac >- simp[wf_lookup_block,is_pseudo_def] >>
+  qpat_assum `^(nb ``a' = ^mssa_code_cursor fn prefixes (basic_block_bb_label oa) a``)`
+    (fn th => disch_then (strip_assume_tac o ONCE_REWRITE_RULE [SYM th])) >>
+  `MEM (EL a oa.bb_instructions) (fn_insts fn) /\ MEM (EL a' ta.bb_instructions) (fn_insts g)`
+    by metis_tac[EL_MEM,mem_fn_insts_intro] >>
+  mp_tac (Q.INST [`root` |-> `v`, `root'` |-> `n`, `v` |-> `u`, `n` |-> `w`,
+    `alloc` |-> `EL a oa.bb_instructions`, `alloc'` |-> `EL a' ta.bb_instructions`]
+      (BETA_RULE mssa_derived_writer_slot)) >>
+  impl_tac >- rpt (FIRST [first_assum ACCEPT_TAC, conj_tac]) >> strip_tac >>
+  `tc.bb_label = oc.bb_label /\ lbl = ob.bb_label` by metis_tac[lookup_block_label] >>
+  mp_tac (Q.INST [`c` |-> `oc.bb_label`, `close` |-> `oc`, `h` |-> `ob.bb_label`,
+    `source` |-> `ob`, `target` |-> `bb`, `j'` |-> `k`, `n` |-> `w`, `v` |-> `u`]
+      (BETA_RULE mssa_restore_unwritten_path)) >>
+  impl_tac >- (qpat_x_assum `RTC (inl_restore_unwritten_edge g w) _ _` mp_tac >>
+    simp[wf_lookup_block]) >> strip_tac >>
+  qpat_x_assum `inl_restore_redefined_before_use fn oc r _`
+    (qspecl_then [`u`,`ob.bb_label`,`j`,`ob`,`EL j ob.bb_instructions`] mp_tac o
+      REWRITE_RULE [inl_restore_redefined_before_use_def]) >>
+  simp[get_instruction_def,wf_lookup_block]
+QED
+
+Theorem make_ssa_o2_restore_discipline:
+  ^make_ssa_o2_restore_discipline_statement
+Proof
+  MATCH_ACCEPT_TAC (MATCH_MP make_ssa_restore_assembly
+    (CONJ mssa_restore_confined mssa_restore_redefined))
+QED
