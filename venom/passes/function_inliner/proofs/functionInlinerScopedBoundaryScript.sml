@@ -7,7 +7,7 @@ Ancestors
   functionInlinerScopedCountDefs
   functionInlinerScopedBoundaryReplay functionInlinerScopedBoundaryCfg
   functionInlinerSpliceHistory functionInlinerScopedFit functionInlinerScopedRoom functionInlinerScopedFitCuts
-  o2FunctionInlinerContract o2UnitShapeDefs o2UnitShapeProps o2PtrRow
+  o2FunctionInlinerContract o2UnitShapeDefs o2UnitShapeProps o2PtrRow o2PassContract[qualified,ignore_grammar]
   functionInlinerOrigin fcgReachableContext
   loweringBudgetPathDeterminism functionInlinerSiteReachSync lowerDloadPtrRetpcClean
   functionInlinerSiteScalarStep functionInlinerSiteReachOrdinaryPost functionInlinerSiteReachScalar
@@ -2673,6 +2673,32 @@ Triviality inl_boundary_source_shape:
 Proof
   ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
     (Q.INST [`shape` |-> `ShapeO1`] inl_boundary_source_shape_at))
+QED
+
+val scoped_count_reachable_ctx =
+  TRANS (SPEC_ALL fcgReachableContextTheory.reachable_ctx_def)
+    (SYM (SPEC_ALL functionInlinerContractTheory.reachable_ctx_def))
+
+Triviality inl_boundary_source_inst_shape_at:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\ inliner_shape_ok_at shape C ==>
+  frame_reachable F vs C stk PG G tn fn i s /\ active_inst fn i s /\
+  wf_function fn /\ inst_wf i /\ opaque_use_ok fn /\ retpc_shape_ok fn /\
+  ALL_DISTINCT (fn_labels fn) /\ MEM fn (reachable_ctx C).ctx_functions
+Proof
+  simp[inl_site_boundary_projected_def] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_then assume_tac occ_frame_reachable_projection >>
+  drule_all_then strip_assume_tac inl_reach_source_shape_at >>
+  `raw_reachable vs C fn i s` by
+    (drule_then strip_assume_tac inliner_shape_context_functions_at >>
+     drule_all_then ACCEPT_TAC frameRawProjectionTheory.frame_reachable_raw) >>
+  drule_then assume_tac raw_reachable_active >>
+  Cases_on `shape` >>
+  fs[scoped_count_reachable_ctx, wf_function_def,
+     o2PassContractTheory.o1_fn_shape_at_def, o1_fn_shape_def,
+     fn_shape_ok_at_components, fn_shape_ok_def]
 QED
 
 Overload inl_boundary_no_window[local] =
@@ -7199,10 +7225,6 @@ Proof
 QED
 
 (* The diagnostic overlay also imports the scratch copy of reachable_ctx. *)
-val scoped_count_reachable_ctx =
-  TRANS (SPEC_ALL fcgReachableContextTheory.reachable_ctx_def)
-    (SYM (SPEC_ALL functionInlinerContractTheory.reachable_ctx_def))
-
 Triviality inl_boundary_decoder_projection_at:
   EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\ o1_run_state_ok vs /\
@@ -10560,7 +10582,7 @@ Proof
       `sites`,`dyn`,`root`,`troot`,`source`,`marks`,`tmarks`,`links`,`snapshots`]
       (fn th => MAP_EVERY assume_tac (List.concat (map CONJUNCTS (CONJUNCTS th)))))
     (MAP_EVERY assume_tac o CONJUNCTS)) >>
-  drule_all_then strip_assume_tac inl_boundary_source_shape_at >>
+  drule_all_then strip_assume_tac inl_boundary_source_inst_shape_at >>
   drule_all_then strip_assume_tac inl_reach_source_cursor_at >>
   qhdtm_assum `inl_site_boundary_projected`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
@@ -11137,7 +11159,7 @@ Proof
   simp[dload_offset_ok_def] >> qx_genl_tac [`top`,`off`] >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `MEM j.inst_opcode [DLOAD; DLOADBYTES]` by (fs[MEM] >> metis_tac[]) >>
-  drule_all_then strip_assume_tac inl_boundary_source_shape_at >>
+  drule_all_then strip_assume_tac inl_boundary_source_inst_shape_at >>
   drule_all_then strip_assume_tac inl_reach_source_cursor_at >>
   qhdtm_assum `inl_site_boundary_projected`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
@@ -11368,7 +11390,7 @@ Proof
         `sites`,`dyn`,`root`,`troot`,`source`,`marks`,`tmarks`,`links`,`snapshots`]
       (fn th => MAP_EVERY assume_tac (List.concat (map CONJUNCTS (CONJUNCTS th))))
       o SIMP_RULE bool_ss [joint_config_case_def] o BETA_RULE) >>
-  drule_all_then strip_assume_tac inl_boundary_source_shape_at >>
+  drule_all_then strip_assume_tac inl_boundary_source_inst_shape_at >>
   drule_all_then strip_assume_tac inl_reach_source_cursor_at >>
   drule_all_then strip_assume_tac inl_reach_source_shape_at >>
   qhdtm_assum `inl_site_boundary_projected`
@@ -11680,7 +11702,7 @@ Proof
       o SIMP_RULE bool_ss [joint_config_case_def] o BETA_RULE) >>
   qpat_x_assum `?P. EVERY (inliner_code_pred shape P) C.ctx_functions`
     (qx_choose_then `P` assume_tac) >>
-  drule_all_then strip_assume_tac inl_boundary_source_shape_at >>
+  drule_all_then strip_assume_tac inl_boundary_source_inst_shape_at >>
   drule_all_then strip_assume_tac inl_reach_source_cursor_at >>
   drule_all_then strip_assume_tac inl_reach_source_shape_at >>
   qhdtm_assum `inl_site_boundary_projected`
