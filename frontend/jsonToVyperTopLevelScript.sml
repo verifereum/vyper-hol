@@ -73,7 +73,7 @@ Definition fold_constant_initializer_def:
   fold_constant_initializer ctx ty e raw fallback =
     let candidate = origin_retype ty (origin_fold_value raw) in
     if IS_SOME (resolved_origin_expr T ctx e candidate) /\
-       pin_literal_tree candidate /\ expr_type candidate = ty
+       pin_literal_tree (expr_tenv ctx) F candidate /\ expr_type candidate = ty
     then candidate else fallback
 End
 
