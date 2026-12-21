@@ -134,7 +134,10 @@ Theorem dyn_derived_root_corr:
   LIST_REL (dyn_op_rel V) i'.inst_operands i.inst_operands ==>
   gen_derived_root E i = OPTION_MAP G (gen_derived_root E' i')
 Proof
-  cheat
+  strip_tac >> irule dyn_root_operands_corr >> simp[] >>
+  irule LIST_REL_mono >> first_assum (irule_at (Pos last)) >> simp[] >>
+  fs[env_corr_def] >> rpt strip_tac >> gvs[op_root_def, AllCaseEqs()] >>
+  rename1 `!v. operand <> Var v` >> Cases_on `operand` >> gvs[]
 QED
 
 Theorem dyn_set_prov_corr:
