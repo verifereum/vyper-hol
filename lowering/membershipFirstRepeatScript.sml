@@ -150,8 +150,10 @@ Proof
      simp[EVERY_MEM]) >>
   simp[peak_emit_step_def] >>
   Cases_on `bound` >> Cases_on `0 < off` >> Cases_on `is_in` >>
-  fs[added_insts_def, state_insts_def, all_blocks_def, MAP_APPEND, FLAT_APPEND,
-     APPEND_ASSOC, DROP_APPEND, DROP_LENGTH_TOO_LONG, EVERY_APPEND] >>
+  fs[] >>
+  simp[added_insts_def, state_insts_def, all_blocks_def] >>
+  simp[MAP_APPEND, FLAT_APPEND, APPEND_ASSOC, DROP_APPEND, DROP_LENGTH_TOO_LONG,
+       EVERY_APPEND] >>
   simp[membership_drop_length, EVERY_APPEND] >>
   simp[get_successors_def, mk_inst_def, is_terminator_def, get_label_def,
        fresh_label_output_in_future]
