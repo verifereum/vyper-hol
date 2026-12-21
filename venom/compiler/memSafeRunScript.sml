@@ -81,6 +81,20 @@ Proof
   rw[inst_dload_in_section_def]
 QED
 
+Definition dalloca_size_bound_def:
+  dalloca_size_bound inst s <=>
+    !op sz.
+      inst.inst_opcode = DALLOCA /\ inst.inst_operands = [op] /\
+      eval_operand op s = SOME sz ==>
+      w2n sz <= 2 ** 255 + 2 ** 64
+End
+
+Theorem dalloca_size_bound_non_dalloca[simp]:
+  !inst s. inst.inst_opcode <> DALLOCA ==> dalloca_size_bound inst s
+Proof
+  simp[dalloca_size_bound_def]
+QED
+
 (* The memory check along the runner: mem_safe_step checks an instruction
    and, for INVOKE, the callee's run; mem_safe_block every instruction
    exec_block runs; mem_safe_blocks every block run_blocks enters.  Where
@@ -91,7 +105,9 @@ Definition mem_safe_defs:
     (inst_mem_below_frontier inst s \/
      (ctx_has_dalloca ctx /\ inst_mem_below_frontiers inst s)) /\
     inst_dload_in_section inst s /\
-    (ctx_has_dalloca ctx ==> dalloca_no_wrap inst s) /\
+    (ctx_has_dalloca ctx ==>
+     dalloca_no_wrap inst s /\
+     (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound inst s)) /\
     if inst.inst_opcode = INVOKE then
       case decode_invoke inst of
         NONE => T
@@ -212,7 +228,9 @@ Theorem mem_safe_step_non_invoke:
      (inst_mem_below_frontier inst s \/
       (ctx_has_dalloca ctx /\ inst_mem_below_frontiers inst s)) /\
      inst_dload_in_section inst s /\
-     (ctx_has_dalloca ctx ==> dalloca_no_wrap inst s))
+     (ctx_has_dalloca ctx ==>
+      dalloca_no_wrap inst s /\
+      (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound inst s)))
 Proof
   rw[Once mem_safe_step_def]
 QED
