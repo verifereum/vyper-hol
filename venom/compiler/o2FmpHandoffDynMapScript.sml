@@ -148,12 +148,8 @@ Theorem fmp_dyn_point_add_provenance:
   op_prov pt.fdp_prov x = NONE \/ op_prov pt.fdp_prov y = NONE
 Proof
   strip_tac >> drule fmp_handoff_pre_reachable >> strip_tac >>
-  qpat_x_assum `fmp_stretch_root _ _ _ _ _ _`
+  qpat_x_assum `fmp_stretch_root _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [fmp_stretch_root_def]) >>
-  `o2FmpLoweringHandoffDefs$fmp_stage_input D fr.hfr_source
-    (o2FmpLoweringHandoffDefs$fmp_src_root fr.hfr_root fr.hfr_raw_fmp (pt.fdp_prefix ++ pt.fdp_target.vs_gas_readings))` by
-    (qpat_assum `!gs. o2FmpLoweringHandoffDefs$fmp_stage_input _ _ _`
-       (qspec_then `pt.fdp_prefix ++ pt.fdp_target.vs_gas_readings` ACCEPT_TAC)) >>
   qpat_x_assum `o2FmpLoweringHandoffDefs$fmp_stage_input _ _ _`
     (strip_assume_tac o REWRITE_RULE [fmp_stage_input_def, o1_static_inv_def]) >>
   rename1 `EVERY (fn_static_ptr_ok P) fr.hfr_source.ctx_functions` >>
@@ -462,11 +458,10 @@ Proof
   `o1_fn_shape_at ShapeO2 fr.hfr_source fr.hfr_fn` by
     fs[fmp_stretch_root_def, o1_ctx_shape_at_def, EVERY_MEM] >>
   `retpc_shape_ok fr.hfr_fn` by fs[o1_fn_shape_at_def, fn_shape_ok_at_def] >>
-  qpat_x_assum `fmp_stretch_root _ _ _ _ _ _`
+  qpat_x_assum `fmp_stretch_root _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [fmp_stretch_root_def]) >>
-  qpat_x_assum `!gs. o2FmpLoweringHandoffDefs$fmp_stage_input _ _ _`
-    (qspec_then `pt.fdp_prefix ++ pt.fdp_target.vs_gas_readings`
-       (strip_assume_tac o REWRITE_RULE [fmp_stage_input_def, o1_static_inv_def])) >>
+  qpat_x_assum `o2FmpLoweringHandoffDefs$fmp_stage_input _ _ _`
+    (strip_assume_tac o REWRITE_RULE [fmp_stage_input_def, o1_static_inv_def]) >>
   `v IN FDOM pt.fdp_prov` by fs[FLOOKUP_DEF] >>
   rename1 `EVERY (fn_static_ptr_ok P) fr.hfr_source.ctx_functions` >>
   `FDOM pt.fdp_prov SUBSET fn_pv P fr.hfr_fn` by metis_tac[fmp_stage_prov_support] >>

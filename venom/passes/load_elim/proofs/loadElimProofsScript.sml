@@ -80,5 +80,5 @@ Proof
   RULE_ASSUM_TAC (BETA_RULE o PURE_REWRITE_RULE [listTheory.EVERY_MEM]) >>
   impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
     match_mp_tac le_round_name_bound_covers_fn >> first_assum ACCEPT_TAC]) >>
-  disch_then ACCEPT_TAC
+  disch_then (fn th => disj2_tac >> ACCEPT_TAC th)
 QED

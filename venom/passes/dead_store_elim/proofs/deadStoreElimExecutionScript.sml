@@ -97,6 +97,11 @@ Theorem dse_coupled_prefix_nonterminator:
     dse_pending_at (cfg_analyze fn) bp sp fn bb (SUC s.vs_inst_idx) P1 s1
 Proof
   pure_rewrite_tac[dse_coupled_prefix_def] >> strip_tac >>
+  Q.SUBGOAL_THEN `(bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s) \/
+   (sp <> AddrSp_Memory /\
+    (!v rest. inst.inst_opcode IN {SLOAD; TLOAD; SSTORE; TSTORE} /\
+       inst.inst_operands = Var v::rest ==> bp_get_ptrs bp v = []))` assume_tac
+  >- metis_tac[] >>
   drule_all dse_nonterminator_step >> strip_tac >>
   qexistsl_tac [`P1`, `t1`] >> simp[] >>
   metis_tac[dse_source_prefix_rules]

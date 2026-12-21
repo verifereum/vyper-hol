@@ -2,7 +2,7 @@ Theory o2GasEventsCausal
 Ancestors gasEvents removeUnusedGasProofs gasCount gasOracleReplay stateEquiv
   venomState venomInst venomExecSemantics list rich_list arithmetic
 
-Theorem causal_take_short[local]:
+Theorem causal_take_short:
   TAKE n xs = TAKE n ys /\ LENGTH xs < n ==> xs = ys
 Proof
   qid_spec_tac `ys` >> qid_spec_tac `xs` >> Induct_on `n` >> simp[] >>
