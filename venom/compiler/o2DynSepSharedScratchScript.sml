@@ -1324,6 +1324,42 @@ Overload dyn_visit_map_V = ``\V R0' R0 us ws St m.
     ~(case EL k us of (e,f,i,s) => dyn_alloc_site i s = NONE) ==>
     ?h. h < LENGTH ws /\ ~St h /\ m h = k)``
 
+Triviality dyn_stutter_weak_append_left:
+  j < LENGTH xs /\ dyn_stutter_weak R St1 xs j ==>
+  dyn_stutter_weak R (\k. if k < LENGTH xs then St1 k else St2 (k - LENGTH xs))
+    (xs ++ ys) j
+Proof
+  strip_tac >> qabbrev_tac `w = EL j xs` >> PairCases_on `w` >>
+  `EL j xs = ((w0,w1,w2),w3,w4,w5)` by fs[markerTheory.Abbrev_def,EQ_SYM_EQ] >>
+  fs[dyn_stutter_weak_def,EL_APPEND_EQN] >> rpt strip_tac >>
+  first_x_assum drule_all >> strip_tac >>
+  `h < LENGTH xs /\ h <= LENGTH xs /\ j <= LENGTH xs` by decide_tac >>
+  `!k. h < k /\ k < j ==> if k < LENGTH xs then St1 k else St2 (k - LENGTH xs)` by
+    (qx_gen_tac `k` >> strip_tac >> `k < LENGTH xs` by decide_tac >> simp[]) >>
+  qexistsl_tac [`h`,`e`,`f`,`inst`,`s`,`ops`,`v`] >>
+  qpat_assum `EL h xs = _` (fn th =>
+    RULE_ASSUM_TAC (REWRITE_RULE [th]) >> simp[EL_APPEND_EQN,TAKE_APPEND1,th])
+QED
+
+Triviality dyn_stutter_weak_append_right:
+  j < LENGTH ys /\ dyn_stutter_weak (FOLDL visit_step R xs) St2 ys j ==>
+  dyn_stutter_weak R (\k. if k < LENGTH xs then St1 k else St2 (k - LENGTH xs))
+    (xs ++ ys) (LENGTH xs + j)
+Proof
+  strip_tac >> qabbrev_tac `w = EL j ys` >> PairCases_on `w` >>
+  `EL j ys = ((w0,w1,w2),w3,w4,w5)` by fs[markerTheory.Abbrev_def,EQ_SYM_EQ] >>
+  fs[dyn_stutter_weak_def,EL_APPEND_EQN] >> rpt strip_tac >>
+  first_x_assum drule_all >> strip_tac >>
+  `!k. LENGTH xs + h < k /\ k < LENGTH xs + j ==>
+       if k < LENGTH xs then St1 k else St2 (k - LENGTH xs)` by
+    (qx_gen_tac `k` >> strip_tac >>
+     `~(k < LENGTH xs) /\ h < k - LENGTH xs /\ k - LENGTH xs < j` by decide_tac >>
+     simp[]) >>
+  qexistsl_tac [`LENGTH xs + h`,`e`,`f`,`inst`,`s`,`ops`,`v`] >>
+  qpat_assum `EL h ys = _` (fn th =>
+    RULE_ASSUM_TAC (REWRITE_RULE [th]) >> simp[EL_APPEND_EQN,TAKE_APPEND2,FOLDL_APPEND,th])
+QED
+
 Triviality dyn_visit_sim_roots_append:
   dyn_visit_sim_roots V R0' R0 St1 m us xs /\ dyn_visit_sim_roots V (FOLDL visit_step R0' xs) (FOLDL visit_step R0 us) St2 n vs ys /\
   (!j. j < LENGTH ys /\ ~St2 j /\ (!h. h < j ==> St2 h) /\
@@ -1370,7 +1406,14 @@ Proof
       `n k < LENGTH vs` by metis_tac[] >>
       qpat_x_assum `j = _` SUBST1_TAC >>
       simp[TAKE_APPEND2,EL_APPEND_EQN,FOLDL_APPEND] >> metis_tac[])
-  >- (rpt strip_tac >> Cases_on `j < LENGTH xs` >> fs[EL_APPEND_EQN] >> metis_tac[])
+  >- (qx_gen_tac `j` >> strip_tac >> Cases_on `j < LENGTH xs` >> fs[EL_APPEND_EQN]
+      >- (qpat_x_assum `!j. j < LENGTH xs /\ St1 j ==> _` drule_all >> strip_tac >> simp[] >>
+          disj2_tac >> irule dyn_stutter_weak_append_left >> simp[]) >>
+      `j - LENGTH xs < LENGTH ys` by decide_tac >>
+      qpat_x_assum `!j. j < LENGTH ys /\ St2 j ==> _` drule_all >> strip_tac >> simp[] >>
+      disj2_tac >> `j = LENGTH xs + (j - LENGTH xs)` by decide_tac >>
+      pop_assum (fn th => CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV [th]))) >>
+      irule dyn_stutter_weak_append_right >> simp[])
   >- (rpt strip_tac >> Cases_on `j < LENGTH xs` >> fs[]
       >- (`m j < LENGTH us` by metis_tac[] >>
           `!k. k < j ==> St1 k` by
