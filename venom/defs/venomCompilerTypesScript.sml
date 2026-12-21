@@ -50,3 +50,15 @@ Proof
   strip_tac >>
   gvs []
 QED
+
+Definition resolve_o2_policy_def:
+  resolve_o2_policy policy =
+    if target_capabilities_wf policy.cpol_target /\
+       policy.cpol_target CapMcopy
+    then SOME <|
+      rpol_target := policy.cpol_target;
+      rpol_frontend_dispatch := Linear;
+      rpol_final_assembly := FAP_Optimize
+    |>
+    else NONE
+End
