@@ -1,8 +1,9 @@
 Theory o2LoweringNamesUsersScratch
 Ancestors
   loweringShapeProps loweringShapeDefs loweringStateRelDefs compileUnit
-  functionInlinerRestoreContract pointerClosure extendRestoreGeometry
-  loweringCallBudgetHistory venomExecProofs venomWf
+  functionInlinerRestoreContract pointerClosure pointerConfinedDefs extendRestoreGeometry
+  loweringCallBudgetHistory venomExecProofs venomWf bodyFullExtendCodeCuts
+  venomInstructionPositionProps
   compileEnv context emitHelper emitHelperProps venomInst
   list rich_list pred_set relation arithmetic
 
@@ -282,7 +283,109 @@ Proof
   drule_all restore_window_incoming >> strip_tac >> gvs[MEM_MAP] >> metis_tac[]
 QED
 
-(* Unit statements to discharge after the loop case.
+Theorem typed_staging_loop_body_prefix:
+  src_ty <> elem /\
+  stage_extend_source cenv src src_ty elem st = (scratch,st') /\
+  fn_has_code st st' fn ==>
+  ?loop loop_start copy_start copy_end src_data dst_data src_elem dst_elem.
+    src_elem = Var (STRING #"%" (toString (loop_start.cs_next_var + 2))) /\
+    dst_elem = Var (STRING #"%" (toString (loop_start.cs_next_var + 3))) /\
+    copy_start.cs_current_bb = loop_start.cs_current_bb /\
+    copy_start.cs_blocks = loop_start.cs_blocks /\
+    MAP (\i. (i.inst_opcode,i.inst_operands,i.inst_outputs))
+      copy_start.cs_current_insts =
+      [(MUL,[Var (FST loop); Lit (n2w (type_memory_bytes cenv src_ty))],
+        [STRING #"%" (toString loop_start.cs_next_var)]);
+       (MUL,[Var (FST loop); Lit (n2w (type_memory_bytes cenv elem))],
+        [STRING #"%" (toString (loop_start.cs_next_var + 1))]);
+       (ADD,[src_data; Var (STRING #"%" (toString loop_start.cs_next_var))],
+        [STRING #"%" (toString (loop_start.cs_next_var + 2))]);
+       (ADD,[dst_data; Var (STRING #"%" (toString (loop_start.cs_next_var + 1)))],
+        [STRING #"%" (toString (loop_start.cs_next_var + 3))])] /\
+    compile_store_memory_typed cenv dst_elem elem src_elem src_ty copy_start =
+      ((),copy_end) /\ end_slot_loop loop copy_end = ((),st')
+Proof
+  strip_tac >> drule_all extend_stage_widened_cuts >> strip_tac >>
+  rename1 `begin_slot_loop "typed_elem_copy" loop_count before_loop = (slot_loop,loop_start)` >>
+  rename1 `compile_store_memory_typed cenv dst_elem elem src_elem src_ty copy_start = ((),copy_end)` >>
+  qexistsl_tac [`slot_loop`, `loop_start`, `copy_start`, `copy_end`,
+                `src_data`, `dst_data`, `src_elem`, `dst_elem`] >>
+  simp[] >>
+  `loop_start.cs_current_insts = []` by
+    (PairCases_on `slot_loop` >>
+     qpat_x_assum `begin_slot_loop _ _ _ = _` mp_tac >>
+     simp[begin_slot_loop_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
+          emit_op_def, emit_inst_def, emit_def, new_block_def, fresh_label_def,
+          fresh_var_def, fresh_id_def] >>
+     strip_tac >> gvs[]) >>
+  gvs[emit_op_def, emit_def, fresh_var_def, fresh_id_def, comp_bind_def, comp_return_def,
+      comp_ignore_bind_def, mk_inst_def]
+QED
+
+Theorem slot_loop_counters_excluded_from_pointer_closure:
+  begin_slot_loop prefix count_op st = ((counter,header,exit),work_start) /\
+  end_slot_loop (counter,header,exit) latch = ((),st') /\
+  not_fresh_at latch counter /\ work_start.cs_next_var <= latch.cs_next_var /\
+  shape_base_state work_start /\
+  next = STRING #"%" (toString latch.cs_next_var) /\
+  root <> counter /\ root <> next /\
+  fn_insts fn = pre ++ added_insts st work_start ++ work ++
+                added_insts latch st' ++ post /\
+  EVERY (shape_inst_names (\v. v <> counter /\ v <> next)) (pre ++ work ++ post) ==>
+  DISJOINT (pointer_derived_vars fn {root}) {counter;next}
+Proof
+  strip_tac >> irule restore_loop_counter_excluded >> simp[] >>
+  `!i. MEM i (added_insts st work_start) ==> MEM i (state_insts work_start)` by
+    metis_tac[added_insts_def, MEM_DROP_IMP] >>
+  `!i. MEM i (added_insts st work_start) ==> ~MEM next i.inst_outputs` by
+    (rpt strip_tac >>
+     `not_fresh_at work_start next` by metis_tac[shape_base_state_def] >>
+     fs[not_fresh_at_def] >> metis_tac[]) >>
+  drule slot_loop_init_counter_writer >> strip_tac >>
+  mp_tac (Q.INST [`st` |-> `latch`] slot_loop_latch_counter_writers) >>
+  impl_tac >- simp[] >> strip_tac >>
+  fs[MEM_APPEND, EVERY_MEM, shape_inst_names_def] >>
+  rpt strip_tac >> gvs[] >> metis_tac[]
+QED
+
+Theorem word_copy_loop_counters_excluded_from_pointer_closure:
+  compile_word_copy_loop_base src dst count_op LocMemory LocCode ctor imm st = (out,st') /\
+  counter = STRING #"%" (toString st.cs_next_var) /\
+  next = STRING #"%" (toString (st.cs_next_var + (if ctor /\ IS_SOME imm then 8 else 7))) /\
+  root <> counter /\ root <> next /\
+  fn_insts fn = pre ++ added_insts st st' ++ post /\
+  EVERY (shape_inst_names (\v. v <> counter /\ v <> next)) (pre ++ post) ==>
+  DISJOINT (pointer_derived_vars fn {root}) {counter;next}
+Proof
+  strip_tac >> irule restore_loop_counter_excluded >>
+  mp_tac word_copy_loop_counter_writers >> simp[] >> strip_tac >>
+  fs[MEM_APPEND, EVERY_MEM, shape_inst_names_def] >>
+  rpt strip_tac >> gvs[] >> metis_tac[]
+QED
+
+Triviality restore_window_plain_operand:
+  shape_mode_extends VP static internal LP st0 st1 /\ plain_operand VP st0 op ==>
+  plain_operand (\x. VP x /\ ~(~not_fresh_at st0 x /\ not_fresh_at st1 x)) st1 op
+Proof
+  strip_tac >> drule_all plain_operand_mono_mode >> strip_tac >>
+  Cases_on `op` >> gvs[plain_operand_def]
+QED
+
+Triviality restore_window_retpc_operand:
+  shape_mode_extends VP static internal LP st0 st1 /\ retpc_operand VP st0 op ==>
+  retpc_operand (\x. VP x /\ ~(~not_fresh_at st0 x /\ not_fresh_at st1 x)) st1 op
+Proof
+  strip_tac >> drule_all retpc_operand_mono_mode >> strip_tac >>
+  Cases_on `op` >> gvs[retpc_operand_def]
+QED
+
+Triviality restore_window_loc:
+  shape_mode_extends VP static internal LP st0 st1 /\ loc_shape_ok VP st0 loc ==>
+  loc_shape_ok (\x. VP x /\ ~(~not_fresh_at st0 x /\ not_fresh_at st1 x)) st1 loc
+Proof
+  Cases_on `loc` >> simp[loc_shape_ok_def] >> metis_tac[SIMP_RULE (srw_ss()) [] restore_window_plain_operand]
+QED
+
 Theorem window_names_excluded:
   shape_mode_extends VP static internal LP st0 st1 /\
   shape_fresh_names VP st1 /\ cenv_shape_mode_ok VP static st0 cenv ==>
@@ -291,6 +394,102 @@ Theorem window_names_excluded:
   cenv_shape_mode_ok
     (\x. VP x /\ ~(~not_fresh_at st0 x /\ not_fresh_at st1 x)) static st1 cenv
 
+Proof
+  rw[shape_fresh_names_def, cenv_shape_mode_ok_def]
+  >- metis_tac[SIMP_RULE (srw_ss()) [] restore_window_loc]
+  >- metis_tac[SIMP_RULE (srw_ss()) [] restore_window_loc]
+  >- metis_tac[SIMP_RULE (srw_ss()) [] restore_window_loc] >>
+  BasicProvers.every_case_tac >> gvs[] >>
+  metis_tac (map (SIMP_RULE (srw_ss()) [])
+    [restore_window_plain_operand, restore_window_retpc_operand])
+QED
+
+Theorem restore_window_confined_from_names:
+  fn_insts fn = pre ++ [EL a opening.bb_instructions] ++
+    inl_restore_interior opening a mids closing r ++
+    [EL r closing.bb_instructions] ++ post /\
+  (EL a opening.bb_instructions).inst_outputs = [root] /\
+  (EL a opening.bb_instructions).inst_opcode = DALLOCA /\
+  (EL r closing.bb_instructions).inst_opcode = SETFMP /\ root IN names /\
+  (!v. v IN names ==> ~MEM (Var v) (EL a opening.bb_instructions).inst_operands) /\
+  EVERY (shape_inst_names (\v. v NOTIN names)) (pre ++ post) /\
+  (!i u v. MEM i (inl_restore_interior opening a mids closing r) /\
+    MEM (Var u) i.inst_operands /\ u IN names /\
+    is_pointer_preserving_op i.inst_opcode /\ MEM v i.inst_outputs ==> v IN names) ==>
+  inl_restore_confined fn opening a mids closing r
+Proof
+  strip_tac >>
+  `pointer_derived_vars fn {root} SUBSET names` by
+    (irule ptr_derived_least >> simp[] >>
+     fs[MEM_APPEND, EVERY_MEM, shape_inst_names_def,
+        pointerConfinedDefsTheory.is_pointer_preserving_op_def] >>
+     rpt strip_tac >> gvs[pointerConfinedDefsTheory.is_pointer_preserving_op_def] >>
+     metis_tac[]) >>
+  simp[inl_restore_confined_def] >>
+  fs[MEM_APPEND, EVERY_MEM, shape_inst_names_def, SUBSET_DEF] >>
+  rpt strip_tac >> gvs[] >> metis_tac[]
+QED
+
+Theorem restore_confined_root_redefined:
+  wf_function fn /\ extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [root] /\
+  inl_restore_confined fn opening a mids closing r ==>
+  inl_restore_redefined_before_use fn closing r {root}
+Proof
+  strip_tac >> irule restore_window_root_redefined >> simp[] >>
+  qexistsl_tac [`a`, `mids`, `opening`] >> simp[] >>
+  `!(xs:instruction list) n i. MEM i (TAKE n xs) ==>
+     ?k. k < LENGTH xs /\ k < n /\ EL k xs = i` by
+    (simp[Once MEM_EL, LENGTH_TAKE_EQ] >> rpt strip_tac >>
+     qexists_tac `n'` >> Cases_on `n <= LENGTH xs` >> gvs[EL_TAKE] >> decide_tac) >>
+  `!i. MEM i (inl_restore_interior opening a mids closing r) ==>
+     ?bb k. inl_restore_inside opening a mids closing r bb k /\
+            k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = i` by
+    (Cases_on `opening = closing` >>
+     simp[inl_restore_interior_def, inl_restore_inside_def, MEM_FLAT, MEM_MAP, PULL_EXISTS]
+     >- (rpt strip_tac >> qpat_x_assum `!xs n i. MEM i (TAKE n xs) ==> _`
+           (drule_then strip_assume_tac) >>
+         `k + SUC a < LENGTH closing.bb_instructions` by (fs[LENGTH_DROP] >> decide_tac) >>
+         qexists_tac `k + SUC a` >> fs[EL_DROP] >> decide_tac) >>
+     simp[MEM_DROP, MEM_APPEND] >> rpt strip_tac
+     >- (qexistsl_tac [`opening`, `m + SUC a`] >> simp[]) >>
+     metis_tac[MEM_EL]) >>
+  rpt strip_tac >> fs[get_instruction_def] >>
+  `MEM bb fn.fn_blocks` by metis_tac[venomExecProofsTheory.lookup_block_MEM] >>
+  `MEM (EL k bb.bb_instructions) (fn_insts fn)` by
+    (simp[fn_insts_def, venomFnInstsProofsTheory.fn_insts_blocks_flat, MEM_FLAT, MEM_MAP] >>
+     metis_tac[EL_MEM]) >>
+  `root IN pointer_derived_vars fn {root}` by
+    metis_tac[pointer_derived_vars_roots, FINITE_SING, IN_SING, SUBSET_DEF] >>
+  `EL k bb.bb_instructions = EL r closing.bb_instructions \/
+   MEM (EL k bb.bb_instructions) (inl_restore_interior opening a mids closing r)` by
+    (gvs[inl_restore_confined_def] >> metis_tac[]) >>
+  `MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
+   EVERY (\b. MEM b fn.fn_blocks) mids /\ r < LENGTH closing.bb_instructions` by
+    fs[extend_restore_ok_def, LET_THM] >>
+  `fn_inst_ids_distinct fn` by fs[wf_function_def]
+  >- metis_tac[fn_inst_ids_distinct_position_unique] >>
+  qpat_x_assum `!i. MEM i (inl_restore_interior _ _ _ _ _) ==> _`
+    (drule_then strip_assume_tac) >>
+  `MEM bb' fn.fn_blocks` by
+    (Cases_on `opening = closing` >> fs[inl_restore_inside_def, EVERY_MEM] >> metis_tac[]) >>
+  metis_tac[fn_inst_ids_distinct_position_unique]
+QED
+
+Theorem restore_window_redefined_from_derived:
+  wf_function fn /\ extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [root] /\
+  inl_restore_confined fn opening a mids closing r /\
+  inl_restore_redefined_before_use fn closing r (pointer_derived_vars fn {root} DELETE root) ==>
+  inl_restore_redefined_before_use fn closing r (pointer_derived_vars fn {root})
+Proof
+  strip_tac >>
+  drule_all restore_confined_root_redefined >> strip_tac >>
+  fs[inl_restore_redefined_before_use_def] >>
+  rpt strip_tac >> Cases_on `v = root` >> gvs[] >> metis_tac[]
+QED
+
+(* Unit statement to discharge after the loop case.
 Theorem lowered_inl_restore_discipline:
   (if deploy then lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bytecode
    else lower_vyper_runtime_unit_mods mods exps rpolicy) = SOME unit ==>
