@@ -2,7 +2,7 @@ Theory o2DynSepSharedScratch
 Ancestors
   o2DynSepTransport o2DynRootsDefs o2LateRow o2PtrRow decodeAbortDefs
   loadElimDefs pointerConfinedDefs o1PassLift codegenRel contextCodegenRel venomExecSemantics
-  venomInst venomState finite_map list
+  venomInst venomState finite_map list assignElimExec
 
 (* Scratch, statements only: the shared pieces S1-S4 of rows 39-52 and the
    supplier of row 43. *)
@@ -193,6 +193,149 @@ Theorem ae_dyn_sep_guard:
   ctx_agree R X X' /\ fn_calls_within R f /\ fn_calls_within R f' /\
   dyn_sep_guard X f s ==>
   dyn_sep_guard X' f' s
+Proof
+  cheat
+QED
+
+(* Row 51's visit pairs.  The landed AssignElimination proof already has
+   the state relation (state_equiv off the copied variables) and the
+   position map (the target cursor counts retained instructions), in
+   assign_elim_exec_suffix; value agreement is
+   assign_elim_frame_subst_operand with eval_operand_equiv.  What it does
+   not have, stated here: decode windows and revert forwardings at the
+   shifted positions, and the pair at those positions. *)
+
+Theorem ae_decode_read_shift:
+  wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ fn_entry_state f s0 /\
+  f' = assign_elim_function f /\
+  lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
+  lookup_block s.vs_current_bb f'.fn_blocks = SOME tb /\
+  t.vs_current_bb = s.vs_current_bb /\
+  DROP t.vs_inst_idx tb.bb_instructions =
+    FLAT (MAP (assign_elim_inst (phi_used_vars f) (assign_elim_copies f))
+      (DROP s.vs_inst_idx bb.bb_instructions)) /\
+  get_instruction bb s.vs_inst_idx = SOME i /\ frame_reach C f s0 i s /\
+  get_instruction tb t.vs_inst_idx = SOME i' /\
+  state_equiv (FDOM (assign_elim_copy f)) s (t with vs_inst_idx := s.vs_inst_idx) /\
+  decode_read_at f i s ==>
+  decode_read_at f' i' t
+Proof
+  cheat
+QED
+
+(* Statement only: nothing reads toward a run at a revert-forward visit. *)
+Theorem ae_revert_forward_shift:
+  wf_function f /\ wf_ssa f /\ fn_inst_wf f /\
+  f' = assign_elim_function f /\
+  lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
+  lookup_block s.vs_current_bb f'.fn_blocks = SOME tb /\
+  t.vs_current_bb = s.vs_current_bb /\
+  DROP t.vs_inst_idx tb.bb_instructions =
+    FLAT (MAP (assign_elim_inst (phi_used_vars f) (assign_elim_copies f))
+      (DROP s.vs_inst_idx bb.bb_instructions)) /\
+  get_instruction bb s.vs_inst_idx = SOME i /\
+  ~is_forwardable_assign (phi_used_vars f) i /\
+  in_revert_forward f s ==>
+  in_revert_forward f' t
+Proof
+  cheat
+QED
+
+(* The pair at shifted positions, S2's analogue, at V = dyn_kept of the
+   target's variables; the copy-root facts at the source visit's roots R
+   are hypotheses (variable chain ends, and literal or label ends). *)
+Theorem ae_visit_pair_shift:
+  wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ fn_entry_state f s0 /\
+  f' = assign_elim_function f /\
+  lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
+  lookup_block s.vs_current_bb f'.fn_blocks = SOME tb /\
+  t.vs_current_bb = s.vs_current_bb /\ t.vs_prev_bb = s.vs_prev_bb /\
+  DROP t.vs_inst_idx tb.bb_instructions =
+    FLAT (MAP (assign_elim_inst (phi_used_vars f) (assign_elim_copies f))
+      (DROP s.vs_inst_idx bb.bb_instructions)) /\
+  get_instruction bb s.vs_inst_idx = SOME i /\
+  get_instruction tb t.vs_inst_idx = SOME i' /\
+  ~is_forwardable_assign (phi_used_vars f) i /\ frame_reach C f s0 i s /\
+  state_equiv (FDOM (assign_elim_copy f)) s (t with vs_inst_idx := s.vs_inst_idx) /\
+  (!x y. MEM (Var x) i.inst_operands /\
+         FLOOKUP (assign_elim_copies f) x = SOME (Var y) ==>
+         FLOOKUP R.re_vars x = FLOOKUP R.re_vars y) /\
+  (!x c. MEM (Var x) i.inst_operands /\
+         FLOOKUP (assign_elim_copies f) x = SOME c /\ (!y. c <> Var y) ==>
+         FLOOKUP R.re_vars x = NONE) ==>
+  visit_pair_roots_ok (dyn_kept (set (fn_ir_vars f'))) R' R
+    (e',f',i',t) (e,f,i,s)
+Proof
+  cheat
+QED
+
+(* ===== S1 generic in the variable relation, over the weak simulation ===== *)
+
+Overload dyn_visit_map_V = ``\V R0' R0 us ws St m.
+  dyn_visit_sim_roots V R0' R0 St m us ws /\
+  (!j. j < LENGTH ws /\ ~St j /\ visit_stutter_ok (EL (m j) us) ==>
+    visit_stutter_ok (EL j ws)) /\
+  (!k j. j < LENGTH ws /\ ~St j /\ k < m j /\ k < LENGTH us /\
+    ~(case EL k us of (e,f,i,s) => dyn_alloc_site i s = NONE) ==>
+    ?h. h < LENGTH ws /\ ~St h /\ m h = k)``
+
+Theorem dyn_visit_map_V_append:
+  dyn_visit_map_V V R0' R0 us xs St1 m /\
+  dyn_visit_map_V V (FOLDL visit_step R0' xs) (FOLDL visit_step R0 us) vs ys St2 n /\
+  xs <> [] /\ ~St1 (LENGTH xs - 1) /\
+  EVERY (\w. (!R. (visit_step R w).re_vars = R.re_vars) /\
+    (case w of (e,fn,i,z) => dyn_alloc_site i z = NONE))
+    (DROP (SUC (m (LENGTH xs - 1))) us) ==>
+  dyn_visit_map_V V R0' R0 (us ++ vs) (xs ++ ys)
+    (\j. if j < LENGTH xs then St1 j else St2 (j - LENGTH xs))
+    (\j. if j < LENGTH xs then m j else LENGTH us + n (j - LENGTH xs))
+Proof
+  cheat
+QED
+
+Theorem dyn_visit_map_V_source_append:
+  dyn_visit_map_V V R0' R0 us xs St m ==> dyn_visit_map_V V R0' R0 (us ++ vs) xs St m
+Proof
+  cheat
+QED
+
+Theorem dyn_visit_map_V_single_skip:
+  (!j. j < LENGTH xs ==>
+    (if j < cut then j else SUC j) < LENGTH us /\
+    visit_pair_roots_ok V
+      (visit_roots (FOLDL visit_step R0' (TAKE j xs)) (EL j xs))
+      (visit_roots (FOLDL visit_step R0 (TAKE (if j < cut then j else SUC j) us))
+         (EL (if j < cut then j else SUC j) us))
+      (EL j xs) (EL (if j < cut then j else SUC j) us) /\
+    (visit_stutter_ok (EL (if j < cut then j else SUC j) us) ==>
+     visit_stutter_ok (EL j xs)) /\
+    visit_gap_ok V [] (EL j xs) (if j = cut then [EL cut us] else [])
+      (EL (if j < cut then j else SUC j) us)) /\
+  (cut < LENGTH xs ==> case EL cut us of (e,f,i,s) => dyn_alloc_site i s = NONE) ==>
+  dyn_visit_map_V V R0' R0 us xs (K F) (\j. if j < cut then j else SUC j)
+Proof
+  cheat
+QED
+
+Theorem dyn_visit_run_fold_V:
+  (!n k d d' s t R0' R0. 2 * SUC n <= k /\ A R0' R0 s t ==>
+    ?us xs vs St m.
+      frame_visits p (trace_blocks p d k C f s) = us ++ vs /\
+      dyn_visit_map_V V R0' R0 us xs St m /\
+      (frame_visits p (trace_blocks p d' (SUC n) C g t) = xs \/
+       ?k' ds u v.
+         2 * n <= k' /\
+         A (FOLDL visit_step R0' xs) (FOLDL visit_step R0 us) u v /\
+         vs = frame_visits p (trace_blocks p ds k' C f u) /\
+         frame_visits p (trace_blocks p d' (SUC n) C g t) =
+           xs ++ frame_visits p (trace_blocks p (SUC d') n C g v) /\
+         xs <> [] /\ ~St (LENGTH xs - 1) /\
+         EVERY (\w. (!R. (visit_step R w).re_vars = R.re_vars) /\
+           (case w of (e,fn,i,z) => dyn_alloc_site i z = NONE))
+           (DROP (SUC (m (LENGTH xs - 1))) us))) ==>
+  !n k d d' s t R0' R0. 2 * n <= k /\ A R0' R0 s t ==>
+    ?St m. dyn_visit_map_V V R0' R0 (frame_visits p (trace_blocks p d k C f s))
+      (frame_visits p (trace_blocks p d' n C g t)) St m
 Proof
   cheat
 QED

@@ -88,6 +88,60 @@ Definition dyn_visit_sim_def:
 End
 
 
+(* visit_pair_ok with its derived-root clause and its memory clause read at
+   the pair's own root maps R' and R, the other clauses verbatim: a pass
+   that rewrites a use to the variable it copies (AssignElimination) keeps
+   the root only at the roots its run reaches, where the two agree. *)
+Definition visit_pair_roots_ok_def:
+  visit_pair_roots_ok V (R':root_env) (R:root_env)
+      ((e',f',i',u') : list_visit) ((e,f,i,u) : list_visit) <=>
+    dyn_alloc_site i' u' = dyn_alloc_site i u /\
+    (IS_SOME (dyn_alloc_site i u) ==>
+       i'.inst_id = i.inst_id /\
+       !G R1' R1.
+         env_corr V G R1'.re_vars R1.re_vars /\
+         G (i'.inst_id, SUC (option_CASE (FLOOKUP R1'.re_counts i'.inst_id) 0 I)) =
+           (i.inst_id, SUC (option_CASE (FLOOKUP R1.re_counts i.inst_id) 0 I)) ==>
+         env_corr V G (gen_step i' u' R1').re_vars (gen_step i u R1).re_vars) /\
+    (dyn_alloc_site i u = NONE ==>
+       !G. env_corr V G R'.re_vars R.re_vars ==>
+         env_corr V G
+           (set_prov R'.re_vars i'.inst_outputs (gen_derived_root R'.re_vars i'))
+           (set_prov R.re_vars i.inst_outputs (gen_derived_root R.re_vars i))) /\
+    !ops' v' r.
+      ((mem_write_ops i' = SOME ops' /\ MEM r (source_memory_write_ranges i' u')) \/
+       (mem_read_ops i' = SOME ops' /\ MEM r (source_memory_read_ranges i' u'))) /\
+      ops'.iao_ofst = Var v' /\ ~decode_read_at f' i' u' ==>
+      ?ops v. (V v' v \/ ?x. V v' x /\ FLOOKUP R.re_vars v = FLOOKUP R.re_vars x) /\
+        ~decode_read_at f i u /\
+        (in_revert_forward f u ==> in_revert_forward f' u') /\ ops.iao_ofst = Var v /\
+        ((mem_write_ops i = SOME ops /\ MEM r (source_memory_write_ranges i u)) \/
+         (mem_read_ops i = SOME ops /\ MEM r (source_memory_read_ranges i u)))
+End
+
+(* dyn_visit_sim over visit_pair_roots_ok, each pair read at the roots its
+   run reaches from a start environment (R0' target, R0 source).  From
+   empty_roots these are roots_at; the start environments let pieces
+   compose by append. *)
+Definition dyn_visit_sim_roots_def:
+  dyn_visit_sim_roots V R0' R0 St m (vs : list_visit list) (ws : list_visit list) <=>
+    (!j. j < LENGTH ws ==> m j < LENGTH vs) /\
+    (!i j. i <= j /\ j < LENGTH ws ==> m i <= m j) /\
+    (!i j. i < j /\ j < LENGTH ws /\ ~St i /\ ~St j ==> m i < m j) /\
+    (!j. j < LENGTH ws /\ ~St j ==>
+       visit_pair_roots_ok V
+         (visit_roots (FOLDL visit_step R0' (TAKE j ws)) (EL j ws))
+         (visit_roots (FOLDL visit_step R0 (TAKE (m j) vs)) (EL (m j) vs))
+         (EL j ws) (EL (m j) vs)) /\
+    (!j. j < LENGTH ws /\ St j ==> visit_stutter_ok (EL j ws)) /\
+    (!j. j < LENGTH ws /\ ~St j /\ (!k. k < j ==> St k) ==>
+       visit_gap_ok V (TAKE j ws) (EL j ws) (TAKE (m j) vs) (EL (m j) vs)) /\
+    !i j. i < j /\ j < LENGTH ws /\ ~St i /\ ~St j /\ (!k. i < k /\ k < j ==> St k) ==>
+      visit_gap_ok V (TAKE (j - SUC i) (DROP (SUC i) ws)) (EL j ws)
+        (TAKE (m j - SUC (m i)) (DROP (SUC (m i)) vs)) (EL (m j) vs)
+End
+
+
 (* Root updates for a repaired PHI read the block-entry snapshot. *)
 Triviality scfg_phi_roots_set_prov_commute:
   !ps E.
@@ -587,8 +641,15 @@ Proof
   first_x_assum (qspecl_then [`G g1`,`G g2`,`b1`,`z1`,`b2`,`z2`] mp_tac) >> simp[]
 QED
 
-Theorem dyn_sep_visit_transport:
-  dyn_visit_sim V St m vs ws /\ dyn_sep vs ==> dyn_sep ws
+(* The landed form implies the weak one at any start environments. *)
+Theorem dyn_visit_sim_roots_of:
+  dyn_visit_sim V St m vs ws ==> dyn_visit_sim_roots V R0' R0 St m vs ws
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - restated over the weak simulation (row 51); the
+   proof of the dyn_visit_sim form, kept for the re-proof:
 Proof
   strip_tac >> drule dyn_sim_generation_map >> strip_tac >>
   `!j. j < LENGTH ws /\ ~St j ==>
@@ -606,10 +667,18 @@ Proof
   >- (mp_tac dyn_sim_bounds >> impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]) >>
   mp_tac dyn_sim_separation >> impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]
 QED
+*)
+Theorem dyn_sep_visit_transport:
+  dyn_visit_sim_roots V empty_roots empty_roots St m vs ws /\ dyn_sep vs ==>
+  dyn_sep ws
+Proof
+  cheat
+QED
 
 Theorem dyn_sep_guard_transport:
   (!fuel'. ?fuel St m.
-     dyn_visit_sim V St m (frame_visits [] (trace_function fuel X f s))
+     dyn_visit_sim_roots V empty_roots empty_roots St m
+       (frame_visits [] (trace_function fuel X f s))
        (frame_visits [] (trace_function fuel' X' f' t))) /\
   dyn_sep_guard X f s ==> dyn_sep_guard X' f' t
 Proof
