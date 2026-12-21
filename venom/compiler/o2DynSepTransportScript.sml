@@ -613,24 +613,42 @@ Proof
   cheat
 QED
 
-(* TEMPORARILY CHEATED - restated for dyn_stutter_weak: a demand witnessed by
-   a stutter read is carried by the nearest earlier matched write, which may
-   come before k; then every visit from it up to k is a stutter.
+(* A stutter read has a matched representative of the same range and root. *)
+Triviality dyn_sim_access_anchor:
+  dyn_visit_sim_roots V empty_roots empty_roots St m vs ws /\
+  k < LENGTH ws /\ gen_access (roots_at ws k) (EL k ws) g r /\
+  ~visit_exempt (EL k ws) ==>
+  ?j. j <= k /\ ~St j /\ gen_access (roots_at ws j) (EL j ws) g r /\
+    ~visit_exempt (EL j ws) /\
+    (j = k \/
+     (!l. j < l /\ l <= k ==> St l) /\
+     !e f i s. EL j ws = (e,f,i,s) ==> dyn_alloc_site i s = NONE)
 Proof
-  simp[gen_demanded_def] >> rpt strip_tac >>
-  qabbrev_tac `w = EL j ws` >> PairCases_on `w` >>
-  `EL j ws = ((w0,w1,w2),w3,w4,w5)` by fs[markerTheory.Abbrev_def, EQ_SYM_EQ] >>
-  `~decode_read_at w3 w4 w5 /\ ~in_revert_forward w3 w5` by
-    (qpat_x_assum `~visit_exempt _` mp_tac >>
-     simp[visit_exempt_def,contextCodegenRelTheory.mem_check_exempt_def]) >>
-  `~St j ==> env_corr V G (roots_at ws j).re_vars (roots_at vs (m j)).re_vars` by metis_tac[] >>
-  `gen_access (roots_at ws j) (EL j ws) g r` by metis_tac[] >>
-  drule_all dyn_sim_access >> strip_tac >>
-  `~visit_exempt (EL (m j) vs)` by
-    (simp[visit_exempt_def,contextCodegenRelTheory.mem_check_exempt_def] >> metis_tac[]) >>
-  qexists_tac `j` >> simp[] >> qexists_tac `m j` >> simp[] >> metis_tac[]
+  strip_tac >> Cases_on `St k`
+  >- (qabbrev_tac `w = EL k ws` >> PairCases_on `w` >>
+      `EL k ws = ((w0,w1,w2),w3,w4,w5)` by fs[markerTheory.Abbrev_def,EQ_SYM_EQ] >>
+      `~visit_stutter_ok (EL k ws)` by
+        (strip_tac >> qpat_x_assum `visit_stutter_ok _` mp_tac >>
+         qpat_assum `EL k ws = _` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+         simp[visit_stutter_ok_def] >> metis_tac[fmp_dyn_no_gen_access]) >>
+      `dyn_stutter_weak empty_roots St ws k` by
+        (fs[dyn_visit_sim_roots_def] >> metis_tac[]) >>
+      `~decode_read_at w3 w4 w5 /\ ~in_revert_forward w3 w5` by
+        fs[visit_exempt_def,contextCodegenRelTheory.mem_check_exempt_def] >>
+      qpat_x_assum `dyn_stutter_weak _ _ _ _` mp_tac >>
+      simp[dyn_stutter_weak_def,GSYM roots_at_def] >> strip_tac >>
+      Cases_on `r` >> rename1 `gen_access _ _ _ (off,len)` >>
+      fs[gen_access_def] >>
+      qpat_x_assum `!ops' v' r. _ ==> _`
+        (qspecl_then [`ops`,`v`,`(off,len)`] mp_tac) >>
+      simp[] >> strip_tac >>
+      qexists_tac `h` >> simp[gen_access_def,visit_exempt_def,
+        contextCodegenRelTheory.mem_check_exempt_def] >>
+      rpt strip_tac >> Cases_on `l = k` >> fs[] >>
+      `l < k` by decide_tac >> metis_tac[]) >>
+  qexists_tac `k` >> simp[]
 QED
-*)
+
 Triviality dyn_sim_demanded:
   dyn_visit_sim_roots V empty_roots empty_roots St m vs ws /\
   (!j. j < LENGTH ws /\ ~St j ==>
@@ -641,7 +659,26 @@ Triviality dyn_sim_demanded:
      (!l. j < l /\ l <= k ==> St l) /\
      !e f i s. EL j ws = (e,f,i,s) ==> dyn_alloc_site i s = NONE)
 Proof
-  cheat
+  simp[gen_demanded_def] >> rpt strip_tac >>
+  drule_all dyn_sim_access_anchor >>
+  disch_then (qx_choose_then `h` (fn th => MAP_EVERY assume_tac (CONJUNCTS th))) >>
+  `h < LENGTH ws` by decide_tac >>
+  `env_corr V G (roots_at ws h).re_vars (roots_at vs (m h)).re_vars` by metis_tac[] >>
+  qabbrev_tac `w = EL h ws` >> PairCases_on `w` >>
+  `EL h ws = ((w0,w1,w2),w3,w4,w5)` by
+    (qpat_assum `Abbrev (_ = EL h ws)` (ACCEPT_TAC o SYM o REWRITE_RULE [markerTheory.Abbrev_def])) >>
+  `~decode_read_at w3 w4 w5 /\ ~in_revert_forward w3 w5` by
+    fs[visit_exempt_def,contextCodegenRelTheory.mem_check_exempt_def] >>
+  mp_tac (Q.INST [`j` |-> `h`, `e'` |-> `(w0,w1,w2)`, `f'` |-> `w3`,
+      `i'` |-> `w4`, `s'` |-> `w5`] dyn_sim_access) >> simp[] >> strip_tac >>
+  `~visit_exempt (EL (m h) vs)` by
+    (simp[visit_exempt_def,contextCodegenRelTheory.mem_check_exempt_def] >> metis_tac[]) >>
+  qexists_tac `h` >> simp[] >> conj_tac
+  >- (qexists_tac `m h` >> simp[] >> metis_tac[]) >>
+  Cases_on `k <= h` >> simp[] >>
+  `h < j` by decide_tac >>
+  qpat_x_assum `h = j \/ _` strip_assume_tac >> fs[] >>
+  metis_tac[arithmeticTheory.LESS_EQ_TRANS]
 QED
 
 (* TEMPORARILY CHEATED - dyn_sim_access now takes ~St j; a stutter read at k goes through the earlier matched write.
