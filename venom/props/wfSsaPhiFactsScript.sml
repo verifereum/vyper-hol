@@ -1,17 +1,6 @@
 Theory wfSsaPhiFacts
 Ancestors
-  venomWf venomInst list
-
-(* In SSA form every variable has at most one writer. *)
-Theorem ssa_outputs_single_def:
-  !l. ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) l)) ==>
-      LENGTH (FILTER (\i. MEM v i.inst_outputs) l) <= 1
-Proof
-  Induct >> rw[ALL_DISTINCT_APPEND] >>
-  `FILTER (\i. MEM v i.inst_outputs) l = []` suffices_by simp[] >>
-  simp[FILTER_EQ_NIL, EVERY_MEM] >> rpt strip_tac >>
-  gvs[MEM_FLAT, MEM_MAP, PULL_EXISTS] >> metis_tac[]
-QED
+  makeSsaCurrentCfg venomWf venomInst list
 
 Theorem wf_ssa_phi_input_facts:
   wf_ssa fn ==>

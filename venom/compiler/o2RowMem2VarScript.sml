@@ -2,7 +2,7 @@ Theory o2RowMem2Var
 Ancestors
   o1PassContract venomFnScheduleRunner venomInst fmpRestoreCheck venomPassDispatcher mem2varDefs o2PassContract cfgReachability
   venomWf venomWfProps venomFnInstsProofs venomExecProps cfgWf
-  wfSsaPhiFacts cfgNormSupplyProofs mem2varDefiniteAssignment
+  wfSsaPhiFacts makeSsaCurrentCfg cfgNormSupplyProofs mem2varDefiniteAssignment
   callLayoutDefs irSupply lowerDloadPtrStatic rtaSupplyProofs rich_list pair list string
 
 Triviality m2v_scan_names:
@@ -93,12 +93,14 @@ Proof
   qpat_x_assum `!v. _ ==> LENGTH _ <= LENGTH _` kall_tac >>
   drule m2v_rewrite_inst_cases >> strip_tac >>
   Cases_on `xs = []` >>
-  gvs[Excl "isPREFIX", FILTER_APPEND, LAST_CONS_cond, pre_fmp_opcode_def,
-      is_param_opcode_iff, is_terminator_def] >>
+  simp[Excl "isPREFIX", FILTER_APPEND, LAST_CONS_cond, COND_RAND, COND_RATOR] >>
+  gvs[Excl "isPREFIX", pre_fmp_opcode_def, is_param_opcode_iff] >>
+  gvs[Excl "isPREFIX", is_terminator_def] >>
   rpt strip_tac >> gvs[Excl "isPREFIX", AllCaseEqs()] >>
   Cases_on `v' = p` >> gvs[Excl "isPREFIX"] >>
-  qpat_x_assum `!i. _ ==> i.inst_opcode = DALLOCA`
-    (mp_tac o Q.SPEC `h`) >> simp[]
+  FIRST [qpat_x_assum `!i. _ ==> i.inst_opcode = DALLOCA`
+           (mp_tac o Q.SPEC `h`) >> simp[] >> NO_TAC,
+         disch_tac >> disj2_tac >> qexists_tac `h` >> simp[]]
 QED
 
 Overload m2v_row_blocks[local] = ``\b b'.
