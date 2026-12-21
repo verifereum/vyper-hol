@@ -11,7 +11,7 @@ Ancestors
   frameExecutionPrefix ptrDiscipline contextCodegenRel venomExecSemantics venomInst
   venomState venomExecProofs venomWf finite_map pred_set list words
 
-Triviality inl_first_cut_reassemble_value:
+Theorem inl_first_cut_reassemble_value:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
@@ -40,7 +40,7 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
-Triviality inl_first_cut_phis_projection:
+Theorem inl_first_cut_phis_projection:
   !is s post f G H tn discarded.
     eval_phis s is = OK post /\
     inl_frame_projection discarded f s G H tn.t_var /\

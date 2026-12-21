@@ -1423,8 +1423,40 @@ Proof
   asm_rewrite_tac[] >> qexists_tac `a.ia_fn` >> asm_rewrite_tac[]
 QED
 
-(* TEMPORARILY CHEATED - diagnostic admission retained at the next
-tactic stop after repairing the frame quotations.
+Triviality inl_first_cut_replay_branch_at:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
+  inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  EVERY (inliner_code_pred row_shape P) C.ctx_functions /\
+  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
+  taint_ok fn tn i s /\
+  (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
+  (!v j. v IN discarded owner /\ MEM j (fn_insts fn) /\ j.inst_opcode = PHI ==>
+    ~MEM (Var v) j.inst_operands) /\
+  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
+    (SOME (OriginBlock fuel sp)) q' ==>
+  ?f' a' t.
+    is_terminator i.inst_opcode /\
+    is_terminator a.ia_inst.inst_opcode /\
+    a.ia_inst.inst_opcode = i.inst_opcode /\
+    step_inst 0 C' a.ia_inst a.ia_state = OK t /\ ~t.vs_halted /\
+    enters_block a.ia_fn t a'.ia_state /\
+    a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
+    a'.ia_state.vs_params = a.ia_state.vs_params /\
+    a'.ia_state.vs_fmp = a.ia_state.vs_fmp /\
+    inl_site_boundary_projected
+      (\serial. if serial = owner then discarded owner DIFF origin_entry_writes fn sp
+                else discarded serial)
+      vs C C' lo D site q' n owner U B HP (entry_prov fn sp H)
+      f' fs a' suspended sites dyn /\
+    (!tG tt. inl_boundary_live_frames discarded sites dyn f fs a.ia_state tG tt.t_var ==>
+      inl_boundary_live_frames
+        (\serial. if serial = owner then discarded owner DIFF origin_entry_writes fn sp
+                  else discarded serial)
+        sites dyn f' fs a'.ia_state (entry_prov a.ia_fn t tG)
+        (entry_taint_vars a.ia_fn t tt).t_var)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qhdtm_x_assum `joint_transition`
@@ -1450,17 +1482,22 @@ Proof
      mp_tac (Q.INST [`omitted` |-> `discarded owner`, `t` |-> `a.ia_state`]
        (SPEC_ALL inl_first_cut_clean_control_eval_at)) >>
      fs[MEM] >> metis_tac[]) >>
+  `~s.vs_halted` by (drule_all_then ACCEPT_TAC frame_reachable_not_halted) >>
   `wf_function f.if_fn /\ MEM f.if_fn (reachable_ctx C).ctx_functions /\
    active_inst f.if_fn i f.if_state /\ ~f.if_state.vs_halted /\
    step_inst fuel C i f.if_state = OK sp /\ enters_block f.if_fn sp sn` by
-    (simp[] >> metis_tac[frame_reachable_not_halted]) >>
+    fs[fcgReachableContextTheory.reachable_ctx_def,
+       functionInlinerContractTheory.reachable_ctx_def] >>
   `a.ia_inst.inst_opcode = i.inst_opcode` by
     (`i.inst_opcode <> INVOKE /\ i.inst_opcode <> PHI /\
       ~is_param_opcode i.inst_opcode /\ i.inst_opcode <> RET /\ i.inst_opcode <> RETFMP` by
        fs[MEM, is_param_opcode_def] >>
      drule_all inl_fit_branch_fetch >> simp[]) >>
   mp_tac (Q.INST [`ids` |-> `inl_site_clone_ids site`] (SPEC_ALL inl_fit_match_branch_at)) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  impl_tac >-
+    fs[fcgReachableContextTheory.reachable_ctx_def,
+       functionInlinerContractTheory.reachable_ctx_def] >>
+  strip_tac >>
   `?bb post. lookup_block l f.if_fn.fn_blocks = SOME bb /\
      eval_phis sp bb.bb_instructions = OK post /\
      sn = post with vs_inst_idx := phi_prefix_length bb.bb_instructions` by
@@ -1640,44 +1677,6 @@ Resume inl_first_cut_replay_branch_at[entry]:
 QED
 
 Finalise inl_first_cut_replay_branch_at[local]
-*)
-Triviality inl_first_cut_replay_branch_at:
-  inl_site_boundary_projected discarded vs C C' lo D site
-    (JointConfig stk PG G tn fn i s oms om hs h)
-    n owner U B HP H f fs a suspended sites dyn /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
-  inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  EVERY (inliner_code_pred row_shape P) C.ctx_functions /\
-  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-  taint_ok fn tn i s /\
-  (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
-  (!v j. v IN discarded owner /\ MEM j (fn_insts fn) /\ j.inst_opcode = PHI ==>
-    ~MEM (Var v) j.inst_operands) /\
-  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
-    (SOME (OriginBlock fuel sp)) q' ==>
-  ?f' a' t.
-    is_terminator i.inst_opcode /\
-    is_terminator a.ia_inst.inst_opcode /\
-    a.ia_inst.inst_opcode = i.inst_opcode /\
-    step_inst 0 C' a.ia_inst a.ia_state = OK t /\ ~t.vs_halted /\
-    enters_block a.ia_fn t a'.ia_state /\
-    a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
-    a'.ia_state.vs_params = a.ia_state.vs_params /\
-    a'.ia_state.vs_fmp = a.ia_state.vs_fmp /\
-    inl_site_boundary_projected
-      (\serial. if serial = owner then discarded owner DIFF origin_entry_writes fn sp
-                else discarded serial)
-      vs C C' lo D site q' n owner U B HP (entry_prov fn sp H)
-      f' fs a' suspended sites dyn /\
-    (!tG tt. inl_boundary_live_frames discarded sites dyn f fs a.ia_state tG tt.t_var ==>
-      inl_boundary_live_frames
-        (\serial. if serial = owner then discarded owner DIFF origin_entry_writes fn sp
-                  else discarded serial)
-        sites dyn f' fs a'.ia_state (entry_prov a.ia_fn t tG)
-        (entry_taint_vars a.ia_fn t tt).t_var)
-Proof
-  cheat
-QED
 
 (* TEMPORARILY CHEATED - untested unlanded prelude support. Diagnostic only.
 Proof
