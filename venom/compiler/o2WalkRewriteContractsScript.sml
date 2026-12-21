@@ -8,7 +8,32 @@ Ancestors
   singleUseExpansionDefs mmTransformSupply
   o2ScfgOpcodeAbsenceEarly o2ScfgOpcodeAbsenceMemMerge fmpStepBridge o1MakeSsaFormats ctxLookupAgreeHelpers
   venomInst venomWf venomPassSchedule venomPassDispatcher venomFnScheduleRunnerProps
-  list pair
+  fmpStepContract fmpStepRestrictions fmpRestoreEraseProps list pair
+
+Theorem o2_fmp_lowering_row_38:
+  fn_pass_step rp (CFP_Simple VP_FmpLowering) observed s fn out /\
+  o1_fn_shape_at ShapeO2 observed.cu_context fn /\ ir_supply_inst_ok s /\
+  o2_fn_row 37 fn ==> o2_fn_row 38 out.fpo_function
+Proof
+  strip_tac >>
+  `MEM (CFP_Simple VP_FmpLowering) o2_fn_passes` by simp[o2_fn_passes_def] >>
+  drule_all_then assume_tac o2_walk_step_memtop_absent >>
+  mp_tac (Q.SPECL [`37`, `rp`, `observed`, `s`, `fn`, `out`,
+    `CFP_Simple VP_FmpLowering`] o2_walk_first_repeat_facts) >>
+  simp[o2_fn_passes_def] >> strip_tac >>
+  drule_then strip_assume_tac fmp_fn_pass_step_result >>
+  `fmp_lower_function_with_restores observed.cu_context s fn =
+    SOME (out.fpo_function,out.fpo_supply)` by
+    gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def, AllCaseEqs()] >>
+  fs[o2_fn_row_def] >>
+  drule_all_then strip_assume_tac o2_fmp_lowering_phi_input_facts >>
+  drule_all_then assume_tac o2_fmp_lowering_all_reachable >>
+  drule_then mp_tac o2_fmp_lowering_no_label_second_add >> simp[] >> strip_tac >>
+  drule_then assume_tac fmp_lower_function_canonical_param_prefix >>
+  simp[o2_fn_row_def] >> conj_tac >- first_assum ACCEPT_TAC >>
+  irule fmp_lower_function_no_alloca >>
+  goal_assum (drule_at Any) >> fs[EVERY_MEM, strip_dalloca_restores_insts, MEM_FILTER]
+QED
 
 Triviality o2_walk_make_ssa_shared:
   MEM k [1; 9; 38] ==>

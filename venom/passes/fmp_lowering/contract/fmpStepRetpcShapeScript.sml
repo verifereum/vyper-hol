@@ -20,12 +20,11 @@ Proof
 QED
 
 Theorem fmp_lower_function_cfg_edge:
-  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape ctx fn ==>
+  fmp_lower_function ctx s fn = SOME (fn',s') /\
+  wf_function fn /\ first_block_no_phi fn ==>
   fn_cfg_edge fn' = fn_cfg_edge fn
 Proof
   strip_tac >>
-  `wf_function fn /\ first_block_no_phi fn` by
-    gvs[o1_fn_shape_def] >>
   drule_all fmp_lower_function_blocks_well_formed >> strip_tac >>
   `EVERY bb_well_formed fn.fn_blocks` by gvs[wf_function_def, EVERY_MEM] >>
   drule fmp_lower_function_preserves_successors >> strip_tac >>
@@ -34,7 +33,8 @@ Proof
 QED
 
 Theorem fmp_lower_function_reachable:
-  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape ctx fn ==>
+  fmp_lower_function ctx s fn = SOME (fn',s') /\
+  wf_function fn /\ first_block_no_phi fn ==>
   fn_reachable fn' = fn_reachable fn
 Proof
   strip_tac >> drule_all fmp_lower_function_cfg_edge >> strip_tac >>
@@ -46,7 +46,9 @@ Theorem fmp_lower_function_reachable_preds:
   fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape ctx fn ==>
   reachable_preds fn' = reachable_preds fn
 Proof
-  strip_tac >> drule_all fmp_lower_function_cfg_edge >> strip_tac >>
+  strip_tac >>
+  `wf_function fn /\ first_block_no_phi fn` by fs[o1_fn_shape_def] >>
+  drule_all fmp_lower_function_cfg_edge >> strip_tac >>
   drule_all fmp_lower_function_reachable >> strip_tac >>
   drule fmp_lower_function_preserves_labels >> strip_tac >>
   gvs[fn_labels_def] >> simp[FUN_EQ_THM, reachable_preds_def]
@@ -525,7 +527,9 @@ Theorem fmp_lower_function_reachable_phi:
   (MEM inst (fn_insts (reachable_fn fn')) <=>
    MEM inst (fn_insts (reachable_fn fn)))
 Proof
-  strip_tac >> drule_all fmp_lower_function_reachable >> strip_tac >>
+  strip_tac >>
+  `wf_function fn /\ first_block_no_phi fn` by fs[o1_fn_shape_def] >>
+  drule_all fmp_lower_function_reachable >> strip_tac >>
   drule_all fmp_lower_function_reachable_inst >> strip_tac >>
   `!i lbl. i.inst_opcode = PHI ==>
     ((?bb. MEM bb fn'.fn_blocks /\ bb.bb_label = lbl /\ MEM i bb.bb_instructions) <=>
@@ -542,7 +546,9 @@ Theorem fmp_lower_function_reachable_assign:
   inst.inst_opcode = ASSIGN /\ MEM inst (fn_insts (reachable_fn fn)) ==>
   MEM inst (fn_insts (reachable_fn fn'))
 Proof
-  strip_tac >> drule_all fmp_lower_function_reachable >> strip_tac >>
+  strip_tac >>
+  `wf_function fn /\ first_block_no_phi fn` by fs[o1_fn_shape_def] >>
+  drule_all fmp_lower_function_reachable >> strip_tac >>
   gvs[MEM_reachable_fn_insts] >>
   `i.inst_opcode = ASSIGN` by metis_tac[reachable_inst_fields] >>
   gvs[reachable_inst_def] >>
@@ -557,7 +563,9 @@ Theorem fmp_lower_function_reachable_seed:
    (?i. MEM i (fn_insts (reachable_fn fn)) /\ i.inst_opcode = RETPC_PARAM /\
         i.inst_id = id /\ i.inst_outputs = outputs))
 Proof
-  strip_tac >> drule_all fmp_lower_function_reachable >> strip_tac >>
+  strip_tac >>
+  `wf_function fn /\ first_block_no_phi fn` by fs[o1_fn_shape_def] >>
+  drule_all fmp_lower_function_reachable >> strip_tac >>
   drule fmp_lower_function_seed_location >> strip_tac >>
   simp[MEM_reachable_fn_insts, PULL_EXISTS] >>
   eq_tac >> rpt strip_tac >>
@@ -576,7 +584,9 @@ Theorem fmp_lower_function_reachable_return_origin:
     LAST j.inst_operands = LAST inst.inst_operands /\
     (NULL j.inst_operands <=> NULL inst.inst_operands)
 Proof
-  strip_tac >> drule_all fmp_lower_function_reachable >> strip_tac >>
+  strip_tac >>
+  `wf_function fn /\ first_block_no_phi fn` by fs[o1_fn_shape_def] >>
+  drule_all fmp_lower_function_reachable >> strip_tac >>
   gvs[MEM_reachable_fn_insts] >>
   gvs[reachable_inst_fields, reachable_inst_def] >>
   drule_at Any fmp_lower_function_return_origin >> simp[] >>
@@ -829,7 +839,9 @@ Theorem fmp_lower_function_reachable_assign_origin:
   j.inst_opcode = ASSIGN ==>
   MEM j (fn_insts (reachable_fn fn))
 Proof
-  strip_tac >> drule_all fmp_lower_function_reachable >> strip_tac >>
+  strip_tac >>
+  `wf_function fn /\ first_block_no_phi fn` by fs[o1_fn_shape_def] >>
+  drule_all fmp_lower_function_reachable >> strip_tac >>
   `retpc_shape_ok fn` by gvs[o1_fn_shape_def, fn_shape_ok_def] >>
   drule retpc_shape_writer_opcodes >>
   disch_then (qspec_then `x` mp_tac) >> simp[] >> strip_tac >>

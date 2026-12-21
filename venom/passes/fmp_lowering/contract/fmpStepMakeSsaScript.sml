@@ -1,5 +1,5 @@
 (*
- * FmpLowering keeps make_ssa_input_ok.
+ * FmpLowering carries the MakeSSA input facts.
  *
  * Lowering keeps labels, CFG edges and every PHI where it was.  Within a
  * block it replaces each instruction by a short run whose new variables
@@ -24,7 +24,7 @@ Ancestors
   fmpStepReclaimDefined fmpStepRetpcShape fmpStepShape fmpStepLayout
   fmpStepRewrite fmpStepRewriteSupply fmpStepRewriteOrigin
   fmpLowerIndexedProps fmpLowerProps fmpLowerDefs
-  fmpAnalysisProps fmpAnalysisDefs o1PassContract cfgWf venomWf venomInst
+  fmpAnalysisProps fmpAnalysisDefs fmpWfDefs o1PassContract cfgWf venomWf venomInst
   irSupply venomFnScheduleRunner dretDesugarProofs cfgNormSupplyProofs list
   rich_list arithmetic
 
@@ -429,7 +429,9 @@ Proof
 QED
 
 Theorem fmp_lower_function_correspond[local]:
-  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape ctx fn /\
+  fmp_lower_function ctx s fn = SOME (fn',s') /\
+  wf_function fn /\ first_block_no_phi fn /\
+  (fn_is_context_entry ctx fn ==> entry_fn_no_params fn) /\
   EVERY (\i. ~fmp_opcode_publishes_fmp i.inst_opcode) (fn_insts fn) /\
   ir_supply_inst_ok s ==>
   (?x. fn' = fn with fn_fmp_signature := x) \/
@@ -502,7 +504,7 @@ Proof
   `fn_entry_label fn = SOME b0.bb_label` by
     simp[fn_entry_label_def, entry_block_def] >>
   `~MEM b0.bb_label (MAP (\b. b.bb_label) brest)` by
-    gvs[o1_fn_shape_def, wf_function_def, fn_labels_def] >>
+    gvs[wf_function_def, fn_labels_def] >>
   qexistsl [`infos`, `plan`, `runner`] >>
   simp[callLayoutDefsTheory.OPTION_TO_LIST_def, fn_insts_def,
        Excl "LIST_REL_CONS1"]
@@ -610,7 +612,7 @@ Proof
   (* The checked walk preserves the absence of parameter instructions. *)
   `EVERY (\bb. FILTER (\i. is_param_opcode i.inst_opcode)
                                bb.bb_instructions = []) (e0::erest)` by
-    (`entry_fn_no_params fn` by fs[o1_fn_shape_def, fmpWfDefsTheory.fn_is_context_entry_def] >>
+    (`entry_fn_no_params fn` by fs[] >>
      drule fmp_lower_blocks_every >>
      disch_then (qspec_then `\i. ~is_param_opcode i.inst_opcode` mp_tac) >>
      impl_tac
@@ -629,7 +631,6 @@ Proof
      simp[FILTER_EQ_NIL]) >>
   (* Every selected label belongs to the source, and a touching physical
      entry itself must be selected when root selection succeeds. *)
-  `wf_function fn` by fs[o1_fn_shape_def] >>
   `MEM b0.bb_label (cfg_analyze fn).cfg_dfs_pre` by
     (`entry_block fn = SOME b0` by simp[entry_block_def] >>
      drule cfgCorrectnessProofTheory.cfg_analyze_preorder_entry_first_proof >>
@@ -1000,15 +1001,49 @@ fun source_partner_tac bq nm =
       qx_choose_then nm strip_assume_tac
         (BETA_RULE (MATCH_MP LIST_REL_MEM_IMP (CONJ lr th)))));
 
+Triviality fmp_signature_cfg:
+  fn_cfg_edge (fn with fn_fmp_signature := x) = fn_cfg_edge fn /\
+  (!p. is_fn_path (fn with fn_fmp_signature := x) p = is_fn_path fn p) /\
+  fn_entry_label (fn with fn_fmp_signature := x) = fn_entry_label fn
+Proof
+  `fn_cfg_edge (fn with fn_fmp_signature := x) = fn_cfg_edge fn` by
+    simp[FUN_EQ_THM, fn_cfg_edge_def] >>
+  drule fmp_is_fn_path_cfg_edge >>
+  simp[fn_entry_label_def, entry_block_def]
+QED
+
 Theorem fmp_lower_function_make_ssa_input_ok:
-  fmp_lower_function ctx s fn = SOME (fn',s') /\ o1_fn_shape ctx fn /\
+  fmp_lower_function ctx s fn = SOME (fn',s') /\
+  wf_function fn /\ first_block_no_phi fn /\
+  (fn_is_context_entry ctx fn ==> entry_fn_no_params fn) /\
   ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\
   EVERY (\i. ~fmp_opcode_publishes_fmp i.inst_opcode) (fn_insts fn) /\
-  make_ssa_input_ok fn ==> make_ssa_input_ok fn'
+  all_reachable fn /\ fn_defs_reach_uses fn /\
+  fn_phi_operands_single_def fn /\ fn_phis_cover_preds fn /\
+  fn_phi_outputs_single_def fn /\
+  (!bb inst. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
+     inst.inst_opcode = PHI ==>
+     ALL_DISTINCT (MAP FST (phi_pairs inst.inst_operands)) /\
+     !l v. MEM (l,v) (phi_pairs inst.inst_operands) ==>
+       fn_cfg_edge fn l bb.bb_label) ==>
+  all_reachable fn' /\ fn_defs_reach_uses fn' /\
+  fn_phi_operands_single_def fn' /\ fn_phis_cover_preds fn' /\
+  fn_phi_outputs_single_def fn' /\
+  (fn_phis_non_degenerate fn ==> fn_phis_non_degenerate fn') /\
+  (!bb inst. MEM bb fn'.fn_blocks /\ MEM inst bb.bb_instructions /\
+     inst.inst_opcode = PHI ==>
+     ALL_DISTINCT (MAP FST (phi_pairs inst.inst_operands)) /\
+     !l v. MEM (l,v) (phi_pairs inst.inst_operands) ==>
+       fn_cfg_edge fn' l bb.bb_label)
 Proof
   strip_tac >>
   drule_all fmp_lower_function_correspond >> strip_tac
-  >- gvs[] >>
+  >- (gvs[] >>
+      fs[fmp_signature_cfg, all_reachable_def, fn_reachable_def,
+         fn_defs_reach_uses_def, def_on_all_paths_def, fn_insts_def,
+         fn_phi_operands_single_def_def, fn_phis_cover_preds_def,
+         fn_phi_outputs_single_def_def, fn_phis_non_degenerate_def] >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `fn_cfg_edge fn' = fn_cfg_edge fn` by
     (drule_all fmp_lower_function_cfg_edge >> simp[]) >>
   `!x y. fn_cfg_edge fn' x y <=> fn_cfg_edge fn x y` by simp[] >>
@@ -1020,7 +1055,7 @@ Proof
     (irule fmp_is_fn_path_cfg_edge >> first_assum ACCEPT_TAC) >>
   `wf_function fn /\ ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\
    fn_inst_ids_distinct fn` by
-    gvs[o1_fn_shape_def, wf_function_def, fn_labels_def] >>
+    gvs[wf_function_def, fn_labels_def] >>
   `!labels cfg ends r t rs u.
      fmp_make_entry_roots cfg ends r t labels = SOME (rs,u) ==>
      (!lbl. IS_SOME (FLOOKUP rs lbl) <=> MEM lbl labels) /\
@@ -1102,9 +1137,7 @@ Proof
             MEM i' b.bb_instructions /\ MEM w i'.inst_outputs` by
     (rpt strip_tac >> source_partner_tac `MEM a fn.fn_blocks` `b` >>
      metis_tac[]) >>
-  qpat_x_assum `make_ssa_input_ok fn`
-    (strip_assume_tac o REWRITE_RULE [make_ssa_input_ok_def]) >>
-  simp[make_ssa_input_ok_def] >> rpt conj_tac
+  rpt conj_tac
   >- (simp[all_reachable_def] >> rpt strip_tac >>
       partner_tac `MEM bb fn'.fn_blocks` `a` >>
       qpat_x_assum `all_reachable fn` mp_tac >>
@@ -1499,7 +1532,7 @@ Proof
         (qpat_x_assum `fn_phi_outputs_single_def fn` mp_tac >>
          simp[fn_phi_outputs_single_def_def] >> metis_tac[]) >>
       qpat_x_assum `!v. MEM v s.irs_used_vars ==> _` drule >> decide_tac)
-  >- (simp[fn_phis_non_degenerate_def] >> rpt strip_tac >>
+  >- (strip_tac >> simp[fn_phis_non_degenerate_def] >> rpt strip_tac >>
       `?bb. MEM bb fn'.fn_blocks /\ MEM inst bb.bb_instructions` by
         (qpat_x_assum `MEM inst (fn_insts fn')` mp_tac >>
          simp[fn_insts_def, fn_insts_blocks_MEM]) >>
