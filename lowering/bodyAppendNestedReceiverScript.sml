@@ -8494,7 +8494,10 @@ Resume body_append_nested_frag_full[linked_endpoint_storage_word_apply]:
   qpat_assum `mid.storage_trace = _` (fn eq => pure_once_rewrite_tac [GSYM eq]) >>
   qpat_assum `rhs_state.storage_trace = _` (fn eq => pure_once_rewrite_tac [GSYM eq]) >>
   simp[] >>
-  conj_tac >- (rpt strip_tac >> fs[]) >>
+  conj_tac >-
+    (rpt strip_tac >>
+     qpat_assum `!q. Var x = Var q \/ vop = Var q ==> not_fresh_at sr q` irule >>
+     asm_rewrite_tac[]) >>
   conj_tac >-
     (qpat_assum `ghost_kept_at lo cenv es sa G0 tn0 s0 Gm tm`
        (ACCEPT_TAC o cj 1 o REWRITE_RULE [ghost_kept_at_def])) >>
