@@ -20,7 +20,8 @@ Theorem emitted_origin_ptr_path:
     (ptrDiscipline$ctx_has_dalloca ctx ==>
       !pre i post u. code = pre ++ i::post /\
         run_inst_seq pre s = OK u ==>
-        unitTransformDefs$dalloca_no_wrap i u) /\
+        unitTransformDefs$dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)) /\
     inst_seq_ptr retaint D lo ctx func PG G tn code s G' tn' /\
     run_inst_seq code s = OK t ==>
     gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG) (s, G, tn) []
@@ -41,7 +42,7 @@ Proof
     mp_tac run_inst_seq_gas_origin_ptr_path >>
   simp[] >>
   pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >>
-  asm_rewrite_tac[]
+  fs[] >> disch_then irule >> first_assum ACCEPT_TAC
 QED
 
 Theorem emitted_alloca_history:

@@ -215,7 +215,8 @@ Proof
   Cases_on `r` >> gvs[] >>
   `(ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
+      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
     (rpt strip_tac >> gvs[EVERY_APPEND, dalloca_no_wrap_non_dalloca])
   >- (drule_all scalar_convert_uniform_ok >>
       disch_then (qspecl_then [`fn`,`PG`] strip_assume_tac) >>

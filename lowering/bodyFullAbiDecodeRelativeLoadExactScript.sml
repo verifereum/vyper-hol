@@ -111,10 +111,13 @@ Proof
     simp[mk_inst_def, is_terminator_def] >>
   `(ctx_has_dalloca ctx ==>
     !pre i post u. emitted_insts sa sc = pre ++ i::post /\
-      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (rpt strip_tac >>
      `MEM i (emitted_insts sa sc)` by simp[MEM_APPEND] >>
-     fs[MEM_APPEND, mk_inst_def] >> gvs[]) >>
+     `i.inst_opcode <> DALLOCA` by (fs[MEM_APPEND, mk_inst_def] >> gvs[]) >>
+     simp[memSafeRunTheory.dalloca_no_wrap_non_dalloca,
+          memSafeRunTheory.dalloca_size_bound_non_dalloca]) >>
   `run_inst_seq_mem_ok (emitted_insts sa sc) s` by
     (irule abi_decode_relative_load_mem_lower >>
      qexistsl_tac [`addr`, `b`, `h`, `p`, `pos`, `sb`, `src`, `v`] >>

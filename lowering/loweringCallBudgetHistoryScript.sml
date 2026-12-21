@@ -5,7 +5,7 @@
  *)
 Theory loweringCallBudgetHistory
 Ancestors
-  createSizeExit ptrDiscipline ptrSafeRun gasOutcomeFull gasEvents gasExplicitSites
+  createSizeExit ptrDiscipline ptrSafeRun memSafeRun gasOutcomeFull gasEvents gasExplicitSites
   loweringStateRelDefs compileVyper vyperCompiler
   o1PassContract fragGasOriginPtr contextRawReachable sourceUnitExecution
   vyperLoweringCorrect e2eDefs exprSimHypsDefs lowerDloadDefs
@@ -216,9 +216,8 @@ End
 
 Definition lower_history_current_size_ok_def:
   lower_history_current_size_ok q <=>
-    !i op sz. active_inst q.bp_fn i q.bp_state /\ i.inst_opcode = DALLOCA /\
-      i.inst_operands = [op] /\ eval_operand op q.bp_state = SOME sz ==>
-      w2n sz <= 2 ** 255 + 2 ** 64
+    !i. active_inst q.bp_fn i q.bp_state ==>
+      dalloca_size_bound i q.bp_state
 End
 
 (* checked=F gives the actual frame traversal, with no memory/pointer

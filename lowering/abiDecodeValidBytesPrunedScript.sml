@@ -976,7 +976,7 @@ Proof
      qexists_tac `sa` >>
      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
      simp[EVERY_CONJ] >> rpt strip_tac >>
-     irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+     `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      qpat_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
      simp[]) >>
   qexistsl_tac [`u`,`H`,`th`] >> asm_simp_tac bool_ss [] >>

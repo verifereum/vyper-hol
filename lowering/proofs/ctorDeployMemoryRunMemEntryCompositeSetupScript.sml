@@ -52,11 +52,8 @@ Theorem ctor_checked_emitted_endpoint:
   s.vs_inst_idx = LENGTH st.cs_current_insts /\
   EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
               i.inst_opcode <> ALLOCA /\ i.inst_opcode <> GAS) (emitted_insts st st') /\
+  EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts st st') /\
   run_inst_seq_mem_ok (emitted_insts st st') s /\
-  (ptrDiscipline$ctx_has_dalloca ctx ==>
-    !pre i post u. (emitted_insts st st') = pre ++ i::post /\
-      run_inst_seq pre s = OK u ==>
-      unitTransformDefs$dalloca_no_wrap i u) /\
   run_inst_seq (emitted_insts st st') s = OK t /\
   t.vs_allocas = s.vs_allocas /\ t.vs_current_bb = s.vs_current_bb /\
   alloca_history func s ==>
@@ -77,7 +74,7 @@ Proof
      simp[IS_PREFIX_APPEND] >> strip_tac >> simp[IS_PREFIX_APPEND] >>
      rewrite_tac[GSYM APPEND_ASSOC, DROP_LENGTH_APPEND] >> metis_tac[]) >>
   irule ctor_checked_sequence_endpoint >> simp[] >>
-  qexists `code` >> gvs[] >> first_assum ACCEPT_TAC
+  qexists `code` >> gvs[]
 QED
 
 Theorem ctor_checked_guard_sequence_labels[local]:
@@ -114,15 +111,8 @@ Proof
     (emitted_insts st st')` by fs[EVERY_CONJ] >>
   drule_all run_inst_seq_preserves_entry_control >> strip_tac >>
   `actual.vs_allocas = initial.vs_allocas` by fs[abi_decoder_address_frame_def] >>
-  `ptrDiscipline$ctx_has_dalloca ctx ==>
-    !pre i post u. emitted_insts st st' = pre ++ i::post /\
-      run_inst_seq pre initial = OK u ==> dalloca_no_wrap i u` by
-    (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
-     `MEM i (emitted_insts st st')` by simp[MEM_APPEND] >>
-     qpat_assum `EVERY (\e. abi_decoder_reentry_opcode e.inst_opcode) _`
-       (qspec_then `i` mp_tac o REWRITE_RULE[EVERY_MEM]) >>
-     simp[abiDecoderVarSequenceTheory.abi_decoder_reentry_opcode_def] >>
-     rpt strip_tac >> gvs[]) >>
+  `EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts st st')` by
+    (drule ctorDeployMemoryRunMemEntryCompositeEdgesTheory.ctor_decoder_non_dalloca >> simp[]) >>
   drule_all (Q.INST [`ctx` |-> `ctx`] ctor_checked_emitted_endpoint) >> strip_tac >>
   qexists `actual with vs_inst_idx := LENGTH st'.cs_current_insts` >>
   gvs[abi_decoder_address_frame_def, abi_encoder_registered_effect_def,
@@ -333,15 +323,8 @@ Proof
     (emitted_insts st st')` by fs[EVERY_CONJ] >>
   drule_all run_inst_seq_preserves_entry_control >> strip_tac >>
   `t.vs_allocas = initial.vs_allocas` by fs[abi_decoder_address_frame_def] >>
-  `ptrDiscipline$ctx_has_dalloca ctx ==>
-    !pre i post u. emitted_insts st st' = pre ++ i::post /\
-      run_inst_seq pre initial = OK u ==> dalloca_no_wrap i u` by
-    (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
-     `MEM i (emitted_insts st st')` by simp[MEM_APPEND] >>
-     qpat_assum `EVERY (\e. abi_decoder_reentry_opcode e.inst_opcode) _`
-       (qspec_then `i` mp_tac o REWRITE_RULE[EVERY_MEM]) >>
-     simp[abiDecoderVarSequenceTheory.abi_decoder_reentry_opcode_def] >>
-     rpt strip_tac >> gvs[]) >>
+  `EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts st st')` by
+    (drule ctorDeployMemoryRunMemEntryCompositeEdgesTheory.ctor_decoder_non_dalloca >> simp[]) >>
   drule_all (Q.INST [`ctx` |-> `ctx`] ctor_checked_emitted_endpoint) >> strip_tac >>
   qexists `t with vs_inst_idx := LENGTH st'.cs_current_insts` >>
   gvs[abi_decoder_address_frame_def, abi_encoder_registered_effect_def,

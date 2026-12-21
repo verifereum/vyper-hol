@@ -40,16 +40,17 @@ Proof
      metis_tac[inst_seq_ptr_ghost_unique]) >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
               i.inst_opcode <> GAS) code` by gvs[EVERY_MEM] >>
-  `(ctx_has_dalloca ctx ==>
+  `ctx_has_dalloca ctx ==>
     !pre i post u. code = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
-      unitTransformDefs$dalloca_no_wrap i u)` by
+      unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
     (rpt strip_tac >>
      gvs[augAssignPtrScalarCertificateTheory.scalar_code_append,
          augAssignPtrScalarCertificateTheory.scalar_code_def,
          augAssignPtrScalarCertificateTheory.scalar_shape_def,
          augAssignPtrScalarCertificateTheory.scalar_binary_def,
          augAssignPtrScalarCertificateTheory.scalar_unary_def,
-         unitTransformDefsTheory.dalloca_no_wrap_def]) >>
+         unitTransformDefsTheory.dalloca_no_wrap_def, memSafeRunTheory.dalloca_size_bound_def]) >>
   drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_abort_origin_ptr_uniform) >>
   disch_then (qx_choose_then `j` assume_tac) >>
   qexistsl [`j`,`G'`,`tn'`] >>

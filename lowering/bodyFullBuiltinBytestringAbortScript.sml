@@ -189,8 +189,9 @@ Proof
      disch_then (SUBST1_TAC o last o CONJUNCTS) >> simp[TAKE, mk_inst_def]) >>
   `(ctx_has_dalloca ctx ==> !pre i post u'.
      TAKE 5 (emitted_insts sa sb) = pre ++ i::post /\
-     run_inst_seq pre s = OK u' ==> dalloca_no_wrap i u')` by
-    (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+     run_inst_seq pre s = OK u' ==> dalloca_no_wrap i u' /\
+      (LENGTH u'.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u'))` by
+    (rpt strip_tac >> qsuff_tac `i.inst_opcode <> DALLOCA` >- simp[] >>
      qpat_x_assum `EVERY _ (TAKE 5 (emitted_insts sa sb))` mp_tac >>
      simp[]) >>
   `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []

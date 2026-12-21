@@ -127,10 +127,12 @@ Resume mapping_scratch_tail_full_run[memory]:
   irule mstore_mem_bytes_at_disjoint >> decide_tac
 QED
 Resume mapping_scratch_tail_full_run[path]:
-  `!i u. MEM i code ==> unitTransformDefs$dalloca_no_wrap i u` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+  `!i u. MEM i code ==> unitTransformDefs$dalloca_no_wrap i u /\
+     (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
+    (rpt gen_tac >> strip_tac >>
      gvs[mk_inst_def]) >>
-  `!pre i post u. code = pre ++ i::post ==> unitTransformDefs$dalloca_no_wrap i u` by
+  `!pre i post u. code = pre ++ i::post ==> unitTransformDefs$dalloca_no_wrap i u /\
+     (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
     (metis_tac[MEM_APPEND, MEM]) >>
   irule bodyFullUnwrapRunTheory.emitted_origin_ptr_path >>
   simp[] >> qexistsl_tac [`code`, `sa`] >> simp[] >>

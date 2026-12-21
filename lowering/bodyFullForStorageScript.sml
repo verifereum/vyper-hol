@@ -267,7 +267,8 @@ Resume for_storage_array_nil_core_frame[nil_path]:
     suspend "nil_compare_checks" >>
   `inst_mem_below_frontier i s /\ inst_dload_in_section i s /\
    i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
-   (ctx_has_dalloca ctx ==> dalloca_no_wrap i s)` by
+   (ctx_has_dalloca ctx ==> dalloca_no_wrap i s /\
+   (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i s))` by
     simp[Abbr `i`, mk_inst_def, is_terminator_def,
          inst_mem_below_frontier_def, inst_dload_in_section_def,
          source_memory_read_ranges_def, source_memory_write_ranges_def] >>
@@ -1609,7 +1610,10 @@ Proof
       ~is_terminator (mk_inst iid opc [a;b] [out]).inst_opcode /\
       inst_mem_below_frontier (mk_inst iid opc [a;b] [out]) s /\
       inst_dload_in_section (mk_inst iid opc [a;b] [out]) s /\
-      (ctx_has_dalloca ctx ==> dalloca_no_wrap (mk_inst iid opc [a;b] [out]) s)` by
+      (ctx_has_dalloca ctx ==>
+        dalloca_no_wrap (mk_inst iid opc [a;b] [out]) s /\
+        (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==>
+          memSafeRun$dalloca_size_bound (mk_inst iid opc [a;b] [out]) s))` by
        (gvs[] >> simp[mk_inst_def, is_terminator_def,
          unitTransformDefsTheory.inst_mem_below_frontier_def,
          memSafeRunTheory.inst_dload_in_section_def,
@@ -1699,7 +1703,8 @@ Proof
     (simp[Abbr `i`] >> irule iszero_ghost_update >> first_assum ACCEPT_TAC) >>
   `i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\ i.inst_opcode <> GAS /\
    inst_mem_below_frontier i s /\ inst_dload_in_section i s /\
-   (ctx_has_dalloca ctx ==> dalloca_no_wrap i s)` by
+   (ctx_has_dalloca ctx ==> dalloca_no_wrap i s /\
+   (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i s))` by
     simp[Abbr `i`, mk_inst_def, is_terminator_def,
          unitTransformDefsTheory.inst_mem_below_frontier_def,
          memSafeRunTheory.inst_dload_in_section_def,

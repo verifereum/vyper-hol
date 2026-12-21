@@ -359,7 +359,9 @@ Theorem straight_line_origin_ptr_edge:
   get_instruction bb s.vs_inst_idx = SOME i /\
   i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
   inst_mem_below_frontier i s /\ inst_dload_in_section i s /\
-  (ctx_has_dalloca ctx ==> dalloca_no_wrap i s) /\
+  (ctx_has_dalloca ctx ==>
+    dalloca_no_wrap i s /\
+    (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound i s)) /\
   ptr_inst_ok D lo 0 ctx func G tn i s /\
   step_inst_base i s = OK u ==>
   gas_origin_ptr_edge F (D, lo, explicit, ctx, func, PG) (s, G, tn)
@@ -407,7 +409,8 @@ Theorem sha_zero_origin_abort:
     (ptrDiscipline$ctx_has_dalloca ctx ==>
       !pre i post u. code = pre ++ i::post /\
         run_inst_seq pre s = OK u ==>
-        unitTransformDefs$dalloca_no_wrap i u) /\
+        unitTransformDefs$dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound i u)) /\
     inst_seq_ptr F D lo ctx fn PG G tn code s G' tn' /\
     run_inst_seq code s = Abort a t ==>
     ?j. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
@@ -423,7 +426,9 @@ Proof
       `~u.vs_halted /\ u.vs_current_bb = s.vs_current_bb` by
         metis_tac[step_preserves_halted, step_preserves_control_flow] >>
       `EVERY (\i. ~is_terminator i.inst_opcode) code` by fs[EVERY_MEM] >>
-      `(ctx_has_dalloca ctx ==> dalloca_no_wrap h s)` by
+      `(ctx_has_dalloca ctx ==>
+        dalloca_no_wrap h s /\
+        (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound h s))` by
         (disch_tac >>
          qpat_assum `ctx_has_dalloca ctx ==> !pre i post v. _` (mp_tac o UNDISCH) >>
          disch_then (qspecl_then [`[]`, `h`, `code`, `s`] mp_tac) >>
@@ -431,7 +436,8 @@ Proof
       `(ctx_has_dalloca ctx ==>
         !pre i post v. code = pre ++ i::post /\
           run_inst_seq pre (u with vs_inst_idx := SUC s.vs_inst_idx) = OK v ==>
-          dalloca_no_wrap i v)` by
+          dalloca_no_wrap i v /\
+          (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound i v))` by
         (rpt disch_tac >> rpt gen_tac >> strip_tac >>
          `EVERY (\i. ~is_terminator i.inst_opcode) pre` by fs[EVERY_APPEND] >>
          qpat_x_assum `run_inst_seq pre _ = OK v` mp_tac >>
@@ -443,7 +449,7 @@ Proof
            (mp_tac o UNDISCH) >>
          disch_then (qspecl_then [`h::pre`, `i`, `post`, `w`] mp_tac) >>
          simp[run_inst_seq_def, unitTransformDefsTheory.dalloca_no_wrap_def,
-              eval_op_inst_idx]) >>
+              dalloca_size_bound_def, eval_op_inst_idx]) >>
       first_x_assum (qspecl_then [`u with vs_inst_idx := SUC s.vs_inst_idx`,
         `t with vs_inst_idx := SUC s.vs_inst_idx`] mp_tac) >>
       simp[run_inst_seq_inst_idx, exec_result_map_def] >>
@@ -452,7 +458,9 @@ Proof
       simp[] >>
       (impl_tac >-
         (pure_once_rewrite_tac[GSYM listTheory.APPEND_ASSOC] >>
-         pure_rewrite_tac[listTheory.APPEND] >> first_assum ACCEPT_TAC)) >>
+         pure_rewrite_tac[listTheory.APPEND] >>
+         pure_once_rewrite_tac[GSYM (numLib.REDUCE_CONV (Term `(2:num) ** 64`))] >>
+         first_assum ACCEPT_TAC)) >>
       strip_tac >> qexists_tac `j` >>
       `gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
         (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
@@ -548,7 +556,8 @@ Proof
        (qspecl_then [`h::pre`, `i`, `post`, `w`] mp_tac) >>
      simp[run_inst_seq_def, mem_safe_step_non_invoke,
           unitTransformDefsTheory.inst_mem_below_frontiers_def,
-          unitTransformDefsTheory.dalloca_no_wrap_def, eval_op_inst_idx]) >>
+          unitTransformDefsTheory.dalloca_no_wrap_def, dalloca_size_bound_def,
+          eval_op_inst_idx]) >>
   qpat_assum `!s t G tn G' tn' ctx func bb. _ ==> gas_origin_ptr_path retaint _ _ _ _`
     (qspecl_then [`u with vs_inst_idx := SUC s.vs_inst_idx`,
       `t with vs_inst_idx := SUC s.vs_inst_idx`, `step_prov PG G h u`,
@@ -577,7 +586,8 @@ Theorem run_inst_seq_gas_origin_ptr_path:
     (ptrDiscipline$ctx_has_dalloca ctx ==>
       !pre i post u. code = pre ++ i::post /\
         run_inst_seq pre s = OK u ==>
-        unitTransformDefs$dalloca_no_wrap i u) /\
+        unitTransformDefs$dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound i u)) /\
     inst_seq_ptr retaint D lo ctx func PG G tn code s G' tn' /\
     run_inst_seq code s = OK t ==>
     gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG) (s, G, tn)
@@ -592,7 +602,7 @@ Proof
   qpat_x_assum `code = _`
     (SUBST_ALL_TAC o REWRITE_RULE [GSYM APPEND_ASSOC, APPEND]) >>
   drule_all run_inst_seq_mem_ok_at_prefix >>
-  simp[mem_safe_step_non_invoke] >> metis_tac[]
+  fs[mem_safe_step_non_invoke] >> metis_tac[]
 QED
 
 Theorem run_inst_seq_ptr_continuation:

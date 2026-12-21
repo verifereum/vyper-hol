@@ -338,8 +338,9 @@ Proof
      qpat_assum `!i. MEM i _ ==> _` (drule_then strip_assume_tac) >>
      gvs[is_terminator_def]) >>
   `ctx_has_dalloca ctx ==> !pre i post z. emitted_insts a b = pre ++ i::post /\
-      run_inst_seq pre s = OK z ==> unitTransformDefs$dalloca_no_wrap i z` by
-    (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+      run_inst_seq pre s = OK z ==> unitTransformDefs$dalloca_no_wrap i z /\
+      (LENGTH z.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i z)` by
+    (rpt strip_tac >> qsuff_tac `i.inst_opcode <> DALLOCA` >- simp[] >>
      qpat_assum `EVERY (\i. MEM i.inst_opcode _) _` mp_tac >> simp[EVERY_APPEND] >> strip_tac >> gvs[]) >>
   `run_inst_seq_mem_ok (emitted_insts a b) s` by
     (irule ctor_length_read_mem_ok >> qexistsl_tac [`arg`,`imm`,`Var out`,`w`] >>

@@ -1514,7 +1514,8 @@ Resume for_memory_bulk_element_joint_frame[path]:
          eval_operand_def] >>
   `inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode /\
    inst.inst_opcode <> GAS` by simp[Abbr `inst`, venomInstTheory.mk_inst_def, venomInstTheory.is_terminator_def] >>
-  `ctx_has_dalloca ctx ==> dalloca_no_wrap inst s` by
+  `ctx_has_dalloca ctx ==> dalloca_no_wrap inst s /\
+     (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound inst s)` by
     simp[Abbr `inst`, venomInstTheory.mk_inst_def] >>
   `lookup_block s.vs_current_bb func.fn_blocks = SOME bb` by simp[] >>
   `LENGTH sb.cs_current_insts = SUC s.vs_inst_idx` by simp[] >>
@@ -1707,8 +1708,9 @@ Resume for_memory_word_element_joint_frame[path]:
      (asm_rewrite_tac[] >> (metis_tac[])) >>
   `(ctx_has_dalloca ctx ==> !pre i post z.
       emitted_insts sa sb = pre ++ i::post /\ run_inst_seq pre s = OK z ==>
-      dalloca_no_wrap i z)` by
-    (rpt strip_tac >>
+      dalloca_no_wrap i z /\
+        (LENGTH z.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i z))` by
+    (strip_tac >> rpt gen_tac >> strip_tac >>
      `MEM i (emitted_insts sa sb)` by simp[MEM_APPEND] >>
      qpat_assum `emitted_insts sa sb = [ld;st]`
        (fn th => qpat_x_assum `MEM i (emitted_insts sa sb)`

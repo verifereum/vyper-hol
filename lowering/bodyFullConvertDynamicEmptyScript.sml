@@ -149,10 +149,11 @@ Resume bytes_word_empty_convert_origin_path[path]:
      qexists_tac `a` >> simp[] >> metis_tac[]) >>
   `(ctx_has_dalloca ctx ==>
       !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-        run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
+        run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
     (rpt strip_tac >>
      `MEM i (emitted_insts sa sb)` by simp[] >>
-     irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+     `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      qpat_assum `dynamic_writes_fresh sa _`
        (mp_tac o Q.SPEC `i` o REWRITE_RULE [dynamic_writes_fresh_def, EVERY_MEM]) >>
      Cases_on `i.inst_opcode = DALLOCA` >> simp[freshWritesTheory.fresh_write_op_def]) >>

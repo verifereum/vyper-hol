@@ -226,7 +226,7 @@ Proof
     (irule bodyFullUnwrapRunTheory.emitted_origin_ptr_path >>
      simp[] >> qexistsl_tac [`emitted_insts sa sb`,`sa`] >>
      simp[] >> rpt strip_tac >>
-     irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+     `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      fs[EVERY_MEM]) >>
   asm_simp_tac bool_ss [] >>
   qexistsl_tac [`raw with vs_inst_idx := LENGTH sb.cs_current_insts`,`Gf`,`tnf`] >>

@@ -93,7 +93,8 @@ Proof
           source_memory_write_ranges_def, source_memory_read_ranges_def]) >>
   `(ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
+      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
     (rpt strip_tac >>
      `MEM i (emitted_insts sa sb)` by simp[] >>
      qpat_x_assum `EVERY (\i. i.inst_opcode = EQ \/ _) _`

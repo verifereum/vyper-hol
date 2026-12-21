@@ -127,8 +127,10 @@ Proof
      (DROP s.vs_inst_idx bb.bb_instructions)` by simp[IS_PREFIX_APPEND] >>
   `(ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre i post u. emitted_insts sa sm ++ emitted_insts sm sb = pre ++ i::post /\
-      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+      run_inst_seq pre s = OK u ==>
+      unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (rpt strip_tac >>
      `MEM i (emitted_insts sa sm ++ emitted_insts sm sb)` by
        (qpat_assum `_ = pre ++ i::post` (fn th => pure_rewrite_tac[th]) >>
         simp[]) >>
@@ -187,7 +189,9 @@ Theorem frag_exec_mem_run_inst_seq_at_cursor[local]:
        run_inst_seq_mem_ok (emitted_insts st st') s /\
        (ptrDiscipline$ctx_has_dalloca ctx ==>
         !pre i post u. emitted_insts st st' = pre ++ i::post /\
-          run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u) /\
+          run_inst_seq pre s = OK u ==>
+          unitTransformDefs$dalloca_no_wrap i u /\
+          (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)) /\
        ((?t. run_inst_seq (emitted_insts st st') s = OK t /\
               Q (t with vs_inst_idx := LENGTH st'.cs_current_insts)) \/
         (?a t. run_inst_seq (emitted_insts st st') s = Abort a t /\
@@ -201,9 +205,8 @@ Proof
   `frag_exec_mem ctx st st' P' Q R` by
     (irule frag_exec_mem_run_inst_seq >> simp[Abbr `P'`] >>
      rpt strip_tac >> qpat_assum `!s. P s /\ _ ==> _` drule_all >>
-     disch_then (assume_tac o CONJUNCT1 o CONJUNCT2) >>
-     first_x_assum irule >> simp[] >>
-     qexistsl [`post`,`pre`] >> simp[]) >>
+     disch_then (mp_tac o CONJUNCT1 o CONJUNCT2) >>
+     simp[] >> metis_tac[]) >>
   fs[frag_exec_mem_def, Abbr `P'`] >>
   rpt gen_tac >> strip_tac >> first_x_assum drule >> simp[]
 QED
@@ -257,19 +260,16 @@ Theorem compile_alloc_buffer_body_frag_mem:
         alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next) R
 Proof
   rpt strip_tac >> drule_all buffer_alloc_provenance >> strip_tac >>
+  `EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts sa sm)` by
+    (drule abi_builtin_alloc_buffer_shape >> strip_tac >>
+     drule emitted_insts_emit_op >> simp[mk_inst_def]) >>
   qexistsl [`inst`,`x`] >> simp[] >>
   irule frag_exec_mem_run_inst_seq_at_cursor >> simp[] >>
-  rpt strip_tac >> gvs[]
+  rpt strip_tac >> gvs[EVERY_APPEND]
   >- (drule abi_builtin_alloc_buffer_shape >> strip_tac >>
       drule emitted_insts_emit_op >> strip_tac >>
       gvs[run_inst_seq_mem_ok_last] >>
-      irule below_frontier_no_ranges >> simp[mk_inst_def])
-  >- (irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
-      `MEM i (emitted_insts sa sm)` by
-        (qpat_assum `_ = pre ++ [i] ++ post`
-           (fn th => pure_rewrite_tac[th]) >> simp[]) >>
-      drule abi_builtin_alloc_buffer_shape >> strip_tac >>
-      drule emitted_insts_emit_op >> strip_tac >> fs[mk_inst_def]) >>
+      irule below_frontier_no_ranges >> simp[mk_inst_def]) >>
   drule_all compile_alloc_buffer_body_inst >> strip_tac >>
   drule_all literal_alloc_buffer_run >> strip_tac >>
   `!name p n. local_region ce es.scopes t name p n <=>
@@ -425,12 +425,11 @@ Proof
     (irule frag_exec_mem_run_inst_seq >>
      fs[same_blocks_def] >>
      simp[mk_inst_def, is_terminator_def, IS_PREFIX_APPEND] >>
-     rpt strip_tac
+     rpt strip_tac >>
+     TRY (qpat_assum `[_] = pre ++ [i] ++ post` (assume_tac o SYM)) >>
+     gvs[APPEND_EQ_SING]
      >- (simp[run_inst_seq_mem_ok_last] >>
-         irule below_frontier_no_ranges >> simp[mk_inst_def])
-     >- (irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
-         qpat_x_assum `[_] = pre ++ [i] ++ post` (mp_tac o SYM) >>
-         simp[APPEND_EQ_SING] >> metis_tac[]) >>
+         irule below_frontier_no_ranges >> simp[mk_inst_def]) >>
      `alloca_inv s` by fs[stmt_state_rel_def] >>
      `alloca_history func (t with vs_inst_idx := LENGTH mid.cs_current_insts)` by
        (irule body_alloc_history >> goal_assum (drule_at Any) >>

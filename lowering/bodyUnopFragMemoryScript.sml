@@ -81,7 +81,8 @@ Theorem run_inst_seq_abort_zero_path_mem:
     (ptrDiscipline$ctx_has_dalloca ctx ==>
       !pre i post u. code = pre ++ i::post /\
         run_inst_seq pre s = OK u ==>
-        unitTransformDefs$dalloca_no_wrap i u) /\
+        unitTransformDefs$dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound i u)) /\
     run_inst_seq code s = Abort a t ==>
     ?j. gas_marked_path T ctx func s 0
       (Abort a (t with vs_inst_idx := j))
@@ -89,7 +90,9 @@ Proof
   Induct_on `code` >- simp[run_inst_seq_def] >>
   rpt gen_tac >> strip_tac >>
   drule instruction_prefix_cursor >> strip_tac >>
-  `(ptrDiscipline$ctx_has_dalloca ctx ==> unitTransformDefs$dalloca_no_wrap h s)` by
+  `(ptrDiscipline$ctx_has_dalloca ctx ==>
+    unitTransformDefs$dalloca_no_wrap h s /\
+    (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound h s))` by
     (disch_tac >>
      qpat_assum `ptrDiscipline$ctx_has_dalloca ctx ==> _` (mp_tac o UNDISCH) >>
      disch_then (qspecl_then [`[]`, `h`, `code`, `s`] mp_tac) >>
@@ -104,7 +107,8 @@ Proof
       `(ptrDiscipline$ctx_has_dalloca ctx ==>
         !pre i post v. code = pre ++ i::post /\
           run_inst_seq pre (u with vs_inst_idx := SUC s.vs_inst_idx) = OK v ==>
-          unitTransformDefs$dalloca_no_wrap i v)` by
+          unitTransformDefs$dalloca_no_wrap i v /\
+          (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound i v))` by
         (disch_tac >> rpt gen_tac >> strip_tac >>
          `EVERY (\i. ~is_terminator i.inst_opcode) pre` by fs[EVERY_APPEND] >>
          qpat_x_assum `run_inst_seq pre _ = OK v` mp_tac >>
@@ -116,7 +120,7 @@ Proof
            (mp_tac o UNDISCH) >>
          disch_then (qspecl_then [`h::pre`, `i`, `post`, `w`] mp_tac) >>
          simp[run_inst_seq_def, unitTransformDefsTheory.dalloca_no_wrap_def,
-              eval_op_inst_idx]) >>
+              dalloca_size_bound_def, eval_op_inst_idx]) >>
       first_x_assum (qspecl_then [`u with vs_inst_idx := SUC s.vs_inst_idx`,
                                   `t with vs_inst_idx := SUC s.vs_inst_idx`,
                                   `a`, `ctx`, `func`, `bb`] mp_tac) >>
@@ -126,7 +130,11 @@ Proof
          simp[run_inst_seq_inst_idx, exec_result_map_def])) >>
       simp[] >> strip_tac >> qexists_tac `j` >>
       drule_at (Pat `step_inst_base _ _ = OK _`) gas_marked_path_step >>
-      simp[] >> disch_then irule >> metis_tac[]) >>
+      simp[] >> disch_then irule >> simp[] >> metis_tac[]) >>
+  `h.inst_opcode <> DALLOCA` by
+    (strip_tac >> qpat_x_assum `step_inst_base h s = Abort a t` mp_tac >>
+     pure_once_rewrite_tac[step_inst_base_def] >>
+     asm_rewrite_tac[opcode_case_def] >> simp[AllCaseEqs()]) >>
   qexists_tac `t.vs_inst_idx` >> simp[] >>
   drule gas_marked_path_abort >> simp[] >> metis_tac[]
 QED
@@ -178,7 +186,9 @@ Proof
      first_x_assum drule >> simp[fresh_write_op_def] >> rpt strip_tac >> gvs[]) >>
   `(ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-      run_inst_seq pre s0 = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
+      run_inst_seq pre s0 = OK u ==>
+      unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound i u))` by
     (rpt strip_tac >>
      `i.inst_opcode <> DALLOCA` by fs[EVERY_APPEND] >>
      simp[dalloca_no_wrap_non_dalloca]) >>

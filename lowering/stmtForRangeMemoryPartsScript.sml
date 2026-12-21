@@ -78,15 +78,14 @@ Theorem for_range_straight_line_mem_edge:
     ~s.vs_halted /\
     lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
     get_instruction bb s.vs_inst_idx = SOME i /\
-    i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
+    i.inst_opcode <> INVOKE /\ i.inst_opcode <> DALLOCA /\ ~is_terminator i.inst_opcode /\
     inst_mem_below_frontier i s /\ inst_dload_in_section i s /\
-    (ctx_has_dalloca ctx ==> dalloca_no_wrap i s) /\
     step_inst_base i s = OK u /\
     k = (if i.inst_opcode = GAS then 1 else 0) /\
     t = (u with vs_inst_idx := SUC s.vs_inst_idx) ==>
     gas_path_mem_edge ctx func s k (OK t)
 Proof
-  rpt strip_tac >> gvs[] >> irule straight_line_mem_edge >> metis_tac[]
+  rpt strip_tac >> gvs[] >> irule straight_line_mem_edge >> simp[] >> metis_tac[]
 QED
 
 Theorem for_range_jnz_zero_path_mem:
@@ -179,7 +178,7 @@ Proof
           inst_dload_in_section_def, run_inst_seq_def, mk_inst_def,
           Abbr `u`] >>
      conj_tac >-
-       (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+       (rpt strip_tac >>
         qpat_assum `_ = _ ++ _`
           (mp_tac o Q.AP_TERM `EVERY (\j. j.inst_opcode <> DALLOCA)`) >>
         simp[EVERY_APPEND]) >>
@@ -234,7 +233,7 @@ Proof
           inst_dload_in_section_def, run_inst_seq_def, mk_inst_def,
           Abbr `u`] >>
      conj_tac >-
-       (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+       (rpt strip_tac >>
         qpat_assum `_ = _ ++ _`
           (mp_tac o Q.AP_TERM `EVERY (\j. j.inst_opcode <> DALLOCA)`) >>
         simp[EVERY_APPEND]) >>

@@ -67,8 +67,9 @@ Proof
          (emitted_insts sa sb)` by fs[EVERY_MEM] >>
       `(ctx_has_dalloca ctx ==>
         !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-          run_inst_seq pre s0 = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
-        (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+          run_inst_seq pre s0 = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+          (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+        (rpt strip_tac >> qsuff_tac `i.inst_opcode <> DALLOCA` >- simp[] >>
          qpat_assum `EVERY (\i. _ /\ _ /\ _ /\
            (i.inst_opcode = NUMBER \/ i.inst_opcode = SUB \/ i.inst_opcode = BLOCKHASH) /\ _) _`
            mp_tac >> simp[EVERY_APPEND] >> rpt strip_tac >> gvs[]) >>

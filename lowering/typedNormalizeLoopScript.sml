@@ -114,11 +114,7 @@ Proof
                     ~is_terminator j.inst_opcode) code` by
         simp[mk_inst_def, is_terminator_def] >>
       irule typed_array_prefix_cont >>
-      simp[is_terminator_def] >> conj_tac
-      >- (rpt strip_tac >>
-          irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
-          rename1 `j.inst_opcode <> DALLOCA` >>
-          `MEM j code` by simp[] >> fs[EVERY_MEM]) >>
+      fs[EVERY_MEM, is_terminator_def] >>
       qpat_x_assum `code ≼ bb.bb_instructions` mp_tac >> simp[]) >>
   fs[venom_state_component_equality, eval_operand_def, lookup_var_def]
 QED

@@ -64,10 +64,7 @@ Theorem typed_bytes_child_seq_cont:
   EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
     (emitted_insts sa sb) /\
   run_inst_seq_mem_ok (emitted_insts sa sb) s /\
-  (ptrDiscipline$ctx_has_dalloca ctx ==>
-    !pre i post u. (emitted_insts sa sb) = pre ++ i::post /\
-      run_inst_seq pre s = OK u ==>
-      unitTransformDefs$dalloca_no_wrap i u) /\
+  EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts sa sb) /\
   run_inst_seq (emitted_insts sa sb) s = OK q /\
   fn_has_code sa sb fn /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\
@@ -78,7 +75,9 @@ Proof
   `frag_exec_mem ctx sa sb (\u. u = s)
      (\t. t = q with vs_inst_idx := LENGTH sb.cs_current_insts) (K F)` by
     (irule frag_exec_mem_run_inst_seq >> simp[] >>
-     qpat_x_assum `ptrDiscipline$ctx_has_dalloca _ ==> _` mp_tac >> simp[]) >>
+     rpt strip_tac >>
+     `MEM i (emitted_insts sa sb)` by simp[listTheory.MEM_APPEND] >>
+     drule_all memSafeRunTheory.non_dalloca_list_alloc_checks >> simp[]) >>
   drule mem_cont_sim_from_fragment >> simp[]
 QED
 
@@ -125,6 +124,5 @@ Proof
      (BaseT (BytesT (Dynamic 1))) sa = ((),sb)` by
     simp[compile_store_memory_def, is_word_type_def, is_bytestring_type_def] >>
   drule aggregate_store_memory_straight >>
-  gvs[same_blocks_def] >> rpt strip_tac >>
-  irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >> fs[]
+  gvs[same_blocks_def]
 QED

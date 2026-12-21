@@ -342,7 +342,8 @@ Proof
      simp[rich_listTheory.DROP_LENGTH_APPEND, mk_inst_def]) >>
   irule safeSequenceTheory.frag_exec_mem_run_inst_seq >> simp[] >>
   conj_tac
-  >- (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+  >- (rpt strip_tac >> simp[unitTransformDefsTheory.dalloca_no_wrap_def,
+                            memSafeRunTheory.dalloca_size_bound_def] >>
       qpat_x_assum `emitted_insts _ _ = _ ++ _` SUBST_ALL_TAC >> fs[]) >>
   conj_tac
   >- (rpt strip_tac >> irule instMemFrontierTheory.below_frontier_no_ranges >>

@@ -331,13 +331,15 @@ Proof
      `inst_seq_ptr F D lo ctx func PG G tn [ai;si] s Ga tf` by metis_tac[] >>
      `(ptrDiscipline$ctx_has_dalloca ctx ==>
        !pre i post u. [ai;si] = pre ++ i::post /\
-         run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
-       (rpt strip_tac >>
+         run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+           (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+       (rpt disch_tac >> rpt gen_tac >> strip_tac >>
         `MEM i [ai;si]` by metis_tac[MEM_APPEND, MEM] >>
         qpat_x_assum `MEM i [ai;si]`
           (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
-        simp[Abbr `ai`, Abbr `si`, mk_inst_def,
-             unitTransformDefsTheory.dalloca_no_wrap_def]) >>
+        `i.inst_opcode <> DALLOCA` by simp[Abbr `ai`, Abbr `si`, mk_inst_def] >>
+        asm_simp_tac bool_ss [memSafeRunTheory.dalloca_no_wrap_non_dalloca,
+                              memSafeRunTheory.dalloca_size_bound_non_dalloca]) >>
      drule_all run_inst_seq_gas_origin_ptr_path >>
      simp_tac (srw_ss()) [Abbr `ai`, Abbr `si`, mk_inst_def] >>
      asm_rewrite_tac[] >> metis_tac[]) >>
@@ -1145,13 +1147,15 @@ Proof
      `inst_seq_ptr F D lo ctx func PG G tn [ai;mi;si] s Gm tf` by metis_tac[] >>
      `(ptrDiscipline$ctx_has_dalloca ctx ==>
        !pre i post u. [ai;mi;si] = pre ++ i::post /\
-         run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
-       (rpt strip_tac >>
+         run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+           (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+       (rpt disch_tac >> rpt gen_tac >> strip_tac >>
         `MEM i [ai;mi;si]` by metis_tac[MEM_APPEND, MEM] >>
         qpat_x_assum `MEM i [ai;mi;si]`
           (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
-        simp[Abbr `ai`, Abbr `mi`, Abbr `si`, mk_inst_def,
-             unitTransformDefsTheory.dalloca_no_wrap_def]) >>
+        `i.inst_opcode <> DALLOCA` by simp[Abbr `ai`, Abbr `mi`, Abbr `si`, mk_inst_def] >>
+        asm_simp_tac bool_ss [memSafeRunTheory.dalloca_no_wrap_non_dalloca,
+                              memSafeRunTheory.dalloca_size_bound_non_dalloca]) >>
      drule_all run_inst_seq_gas_origin_ptr_path >>
      simp_tac (srw_ss()) [Abbr `ai`, Abbr `mi`, Abbr `si`, mk_inst_def] >>
      asm_rewrite_tac[] >> metis_tac[]) >>
@@ -1573,13 +1577,15 @@ Proof
      `inst_seq_ptr F D lo ctx func PG G tn [i1;i2;i3] s G3 tn3` by metis_tac[] >>
      `(ptrDiscipline$ctx_has_dalloca ctx ==>
        !pre i post u. [i1;i2;i3] = pre ++ i::post /\
-         run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
-       (rpt strip_tac >>
+         run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+           (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+       (rpt disch_tac >> rpt gen_tac >> strip_tac >>
         `MEM i [i1;i2;i3]` by metis_tac[MEM_APPEND, MEM] >>
         qpat_x_assum `MEM i [i1;i2;i3]`
           (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
-        simp[Abbr `i1`, Abbr `i2`, Abbr `i3`, mk_inst_def,
-             unitTransformDefsTheory.dalloca_no_wrap_def]) >>
+        `i.inst_opcode <> DALLOCA` by simp[Abbr `i1`, Abbr `i2`, Abbr `i3`, mk_inst_def] >>
+        asm_simp_tac bool_ss [memSafeRunTheory.dalloca_no_wrap_non_dalloca,
+                              memSafeRunTheory.dalloca_size_bound_non_dalloca]) >>
      drule_all run_inst_seq_gas_origin_ptr_path >>
      simp_tac (srw_ss()) [Abbr `i1`, Abbr `i2`, Abbr `i3`, mk_inst_def] >>
      asm_rewrite_tac[] >> metis_tac[]) >>
@@ -1914,13 +1920,15 @@ Proof
      `inst_seq_ptr F D lo ctx func PG G tn [i1;i2;i3] s G3 tn3` by metis_tac[] >>
      `(ptrDiscipline$ctx_has_dalloca ctx ==>
        !pre i post u. [i1;i2;i3] = pre ++ i::post /\
-         run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
-       (rpt strip_tac >>
+         run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+           (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+       (rpt disch_tac >> rpt gen_tac >> strip_tac >>
         `MEM i [i1;i2;i3]` by metis_tac[MEM_APPEND, MEM] >>
         qpat_x_assum `MEM i [i1;i2;i3]`
           (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
-        simp[Abbr `i1`, Abbr `i2`, Abbr `i3`, mk_inst_def,
-             unitTransformDefsTheory.dalloca_no_wrap_def]) >>
+        `i.inst_opcode <> DALLOCA` by simp[Abbr `i1`, Abbr `i2`, Abbr `i3`, mk_inst_def] >>
+        asm_simp_tac bool_ss [memSafeRunTheory.dalloca_no_wrap_non_dalloca,
+                              memSafeRunTheory.dalloca_size_bound_non_dalloca]) >>
      drule_all run_inst_seq_gas_origin_ptr_path >>
      simp_tac (srw_ss()) [Abbr `i1`, Abbr `i2`, Abbr `i3`, mk_inst_def] >>
      asm_rewrite_tac[] >> metis_tac[]) >>
@@ -2223,13 +2231,15 @@ Proof
        (first_x_assum (qspecl_then [`D`, `s.vs_inst_idx`] mp_tac) >> simp[]) >>
      `(ptrDiscipline$ctx_has_dalloca ctx ==>
        !pre i post u. [bai;bsi] = pre ++ i::post /\
-         run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
-       (rpt strip_tac >>
+         run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+           (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+       (rpt disch_tac >> rpt gen_tac >> strip_tac >>
         `MEM i [bai;bsi]` by metis_tac[MEM_APPEND, MEM] >>
         qpat_x_assum `MEM i [bai;bsi]`
           (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
-        simp[Abbr `bai`, Abbr `bsi`, mk_inst_def,
-             unitTransformDefsTheory.dalloca_no_wrap_def]) >>
+        `i.inst_opcode <> DALLOCA` by simp[Abbr `bai`, Abbr `bsi`, mk_inst_def] >>
+        asm_simp_tac bool_ss [memSafeRunTheory.dalloca_no_wrap_non_dalloca,
+                              memSafeRunTheory.dalloca_size_bound_non_dalloca]) >>
      mp_tac (Q.SPECL [`[bai;bsi]`, `s`, `br2`, `G`, `tn`,
        `bg2`, `bt2`, `ctx`, `func`, `bbb`] (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path)) >>
      fs[Abbr `back_prefix`, Abbr `bai`, Abbr `bsi`, mk_inst_def, is_terminator_def] >>

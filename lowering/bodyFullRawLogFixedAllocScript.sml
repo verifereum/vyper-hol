@@ -106,7 +106,8 @@ Resume raw_log_fixed_alloc_full[path]:
        exec_alloca_def, AllCaseEqs(), update_var_def]) >>
   `inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode /\
    inst_mem_below_frontier inst s /\ inst_dload_in_section inst s /\
-   (ctx_has_dalloca ctx ==> dalloca_no_wrap inst s)` by
+   (ctx_has_dalloca ctx ==> dalloca_no_wrap inst s /\
+     (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound inst s))` by
     simp[Abbr `inst`, mk_inst_def, is_terminator_def,
       unitTransformDefsTheory.inst_mem_below_frontier_def,
       unitTransformDefsTheory.dalloca_no_wrap_def,

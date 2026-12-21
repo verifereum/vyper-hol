@@ -211,11 +211,8 @@ Theorem ctor_checked_arg_sequence_reach:
  EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
             i.inst_opcode <> ALLOCA /\ i.inst_opcode <> GAS)
    (emitted_insts st middle) /\
+ EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts st middle) /\
  run_inst_seq_mem_ok (emitted_insts st middle) initial /\
- (ptrDiscipline$ctx_has_dalloca ctx ==>
-   !pre i post u. (emitted_insts st middle) = pre ++ i::post /\
-     run_inst_seq pre initial = OK u ==>
-     unitTransformDefs$dalloca_no_wrap i u) /\
  run_inst_seq (emitted_insts st middle) initial = OK raw /\
  raw.vs_allocas = initial.vs_allocas /\ raw.vs_current_bb = initial.vs_current_bb /\
  alloca_history func initial /\
@@ -281,12 +278,8 @@ Proof
  qmatch_asmsub_abbrev_tac `run_inst_seq _ initial = OK raw` >>
  `raw.vs_allocas = initial.vs_allocas /\ raw.vs_current_bb = initial.vs_current_bb` by
    simp[Abbr `raw`, update_var_def] >>
- `(ptrDiscipline$ctx_has_dalloca ctx ==>
-    !pre i post u. emitted_insts st middle = pre ++ i::post /\
-      run_inst_seq pre initial = OK u ==> dalloca_no_wrap i u)` by
-   (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
-    `MEM i (emitted_insts st middle)` by simp[MEM_APPEND] >>
-    drule emitted_insts_emit_op >> strip_tac >> fs[mk_inst_def]) >>
+ `EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts st middle)` by
+   (drule emitted_insts_emit_op >> simp[mk_inst_def]) >>
  drule_all (Q.INST [`ctx` |-> `ctx`] ctor_checked_arg_sequence_reach) >>
  strip_tac >>
  gvs[Abbr `raw`, eval_op_inst_idx, fresh_vars_wrt_def, update_var_def] >>
@@ -341,12 +334,8 @@ Proof
  qmatch_asmsub_abbrev_tac `run_inst_seq _ initial = OK raw` >>
  `raw.vs_allocas = initial.vs_allocas /\ raw.vs_current_bb = initial.vs_current_bb` by
    simp[Abbr `raw`, update_var_def] >>
- `(ptrDiscipline$ctx_has_dalloca ctx ==>
-    !pre i post u. emitted_insts st middle = pre ++ i::post /\
-      run_inst_seq pre initial = OK u ==> dalloca_no_wrap i u)` by
-   (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
-    `MEM i (emitted_insts st middle)` by simp[MEM_APPEND] >>
-    drule emitted_insts_emit_op >> strip_tac >> fs[mk_inst_def]) >>
+ `EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts st middle)` by
+   (drule emitted_insts_emit_op >> simp[mk_inst_def]) >>
  drule_all (Q.INST [`ctx` |-> `ctx`] ctor_checked_arg_sequence_reach) >>
  strip_tac >>
  gvs[Abbr `raw`, eval_op_inst_idx, fresh_vars_wrt_def, update_var_def] >>

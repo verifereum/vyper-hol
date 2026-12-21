@@ -295,8 +295,10 @@ Proof
     metis_tac[extend_slots_access_region] >>
   conj_tac
   >- (simp[mem_safe_step_non_invoke] >>
-      `inst_dload_in_section inst t /\ dalloca_no_wrap inst t` by
-        fs[extend_slots_opcode_def,inst_dload_in_section_def,dalloca_no_wrap_def] >>
+      `inst_dload_in_section inst t /\ dalloca_no_wrap inst t /\
+          memSafeRun$dalloca_size_bound inst t` by
+        fs[extend_slots_opcode_def,inst_dload_in_section_def,dalloca_no_wrap_def,
+            memSafeRunTheory.dalloca_size_bound_def] >>
       simp[] >> disj2_tac >>
       simp[inst_mem_below_frontiers_def,EVERY_MEM,pairTheory.FORALL_PROD] >> rpt strip_tac >>
       Cases_on `p_2 = 0` >> simp[] >>
