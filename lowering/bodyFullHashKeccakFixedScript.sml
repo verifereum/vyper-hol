@@ -251,9 +251,10 @@ Resume hash_fixed_keccak_joint_run[origin]:
   `(ctx_has_dalloca ctx ==>
     !pre i post u. emitted_insts sa sb = pre ++ i::post /\
       run_inst_seq pre s = OK u ==>
-      unitTransformDefs$dalloca_no_wrap i u)` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
-     fs[EVERY_MEM] >> metis_tac[MEM_APPEND, MEM]) >>
+      unitTransformDefs$dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (rpt disch_tac >> rpt gen_tac >> strip_tac >>
+     fs[EVERY_APPEND, memSafeRunTheory.dalloca_no_wrap_non_dalloca]) >>
   `inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tnf` by metis_tac[] >>
   qpat_x_assum `inst_seq_ptr F ARB _ _ _ _ _ _ _ _ _ _` kall_tac >>
   drule_all run_inst_seq_gas_origin_ptr_path >> simp[]

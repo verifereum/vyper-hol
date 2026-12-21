@@ -104,8 +104,9 @@ Proof
         simp[Abbr `code`, revert_reason_copy_def, mk_inst_def] >>
       `(ctx_has_dalloca ctx ==>
         !pre i post u'. code = pre ++ i::post /\ run_inst_seq pre s = OK u' ==>
-          unitTransformDefs$dalloca_no_wrap i u')` by
-        (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+          unitTransformDefs$dalloca_no_wrap i u' /\
+          (LENGTH u'.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u'))` by
+        (rpt strip_tac >> qsuff_tac `i.inst_opcode <> DALLOCA` >- simp[] >>
          qpat_x_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _` mp_tac >>
          simp[EVERY_APPEND]) >>
       drule_all run_inst_seq_gas_origin_ptr_path >>
@@ -224,8 +225,9 @@ Proof
   rename1 `inst_seq_ptr F D lo ctx func PG G tn code s Gf tnf` >>
   `(ctx_has_dalloca ctx ==>
     !front i post u'. code = front ++ i::post /\ run_inst_seq front s = OK u' ==>
-      unitTransformDefs$dalloca_no_wrap i u')` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+      unitTransformDefs$dalloca_no_wrap i u' /\
+      (LENGTH u'.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u'))` by
+    (rpt strip_tac >> qsuff_tac `i.inst_opcode <> DALLOCA` >- simp[] >>
      qpat_x_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _` mp_tac >>
      simp[EVERY_APPEND]) >>
   `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []

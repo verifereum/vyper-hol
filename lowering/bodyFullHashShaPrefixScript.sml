@@ -102,9 +102,10 @@ Proof
        simp[mk_inst_def] >>
      `(ctx_has_dalloca ctx ==>
        !pre i post u. emitted_insts sa sm = pre ++ i::post /\
-         run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
-       (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
-        fs[EVERY_MEM] >> metis_tac[MEM_APPEND, MEM]) >>
+         run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+         (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+       (rpt strip_tac >> `MEM i (emitted_insts sa sm)` by simp[MEM_APPEND] >>
+        drule_all memSafeRunTheory.non_dalloca_list_alloc_checks >> simp[]) >>
      `inst_seq_ptr F D' lo ctx fn PG G tn (emitted_insts sa sm) s G1 tn1` by simp[] >>
      drule_all (Q.INST [`D` |-> `D'`, `lo` |-> `lo`, `retaint` |-> `F`]
        run_inst_seq_gas_origin_ptr_path) >>

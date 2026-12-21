@@ -96,7 +96,8 @@ Proof
      metis_tac[DROP_LENGTH_APPEND, APPEND_ASSOC]) >>
   `(ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre i post u. code = pre ++ i::post /\
-      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
+      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
     (strip_tac >> rpt gen_tac >> strip_tac >>
      qpat_x_assum `EVERY (\i. _ /\ _ /\ _ /\ _ /\ i.inst_opcode <> DALLOCA) code` mp_tac >>
      simp[EVERY_APPEND]) >>

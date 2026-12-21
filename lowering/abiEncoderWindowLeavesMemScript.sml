@@ -132,7 +132,7 @@ Proof
     (drule emitted_insts_emit_void >> simp[mk_inst_def]) >>
   `mem_cont_sim ctx func s ((mcopy d sb sz s) with vs_inst_idx := LENGTH st'.cs_current_insts)` by
     (irule window_seq_mem_cont >> simp[] >> qexists_tac `st` >> simp[] >>
-     rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+     rpt strip_tac >> `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      fs[EVERY_APPEND]) >>
   qexists_tac `(mcopy d sb sz s) with vs_inst_idx := LENGTH st'.cs_current_insts` >>
   asm_rewrite_tac[] >>
@@ -211,8 +211,9 @@ Proof
      gvs[mk_inst_def]) >>
   `ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre i post u. emitted_insts st st' = pre ++ i::post /\
-      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
+    (rpt strip_tac >> `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      qpat_x_assum `EVERY _ (emitted_insts st st')` mp_tac >> simp[EVERY_MEM]) >>
   `mem_cont_sim ctx func s (t with vs_inst_idx := LENGTH st'.cs_current_insts)` by
     metis_tac[window_seq_mem_cont] >>

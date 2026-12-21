@@ -277,11 +277,14 @@ Proof
       simp[Abbr `j1`, Abbr `j2`, Abbr `j3`, Abbr `j4`, mk_inst_def, is_terminator_def] >>
     `(ctx_has_dalloca ctx ==>
       !pre i post u. [j1;j2;j3;j4] = pre ++ i::post /\
-        run_inst_seq pre s = OK u ==> dalloca_no_wrap i u)` by
-      (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+        run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+      (rpt strip_tac >> qsuff_tac `i.inst_opcode <> DALLOCA` >- simp[] >>
        `MEM i [j1;j2;j3;j4]` by
          (qpat_assum `[j1;j2;j3;j4] = _` (fn th => pure_once_rewrite_tac[th]) >> simp[]) >>
-       fs[MEM] >> gvs[Abbr `j1`, Abbr `j2`, Abbr `j3`, Abbr `j4`, mk_inst_def]) >>
+       qpat_x_assum `MEM i [j1;j2;j3;j4]` (mp_tac o SRULE [MEM]) >>
+       disch_then (REPEAT_TCL DISJ_CASES_THEN SUBST1_TAC) >>
+       simp[Abbr `j1`, Abbr `j2`, Abbr `j3`, Abbr `j4`, mk_inst_def]) >>
     drule_all run_inst_seq_gas_origin_ptr_path >>
     simp[Abbr `j1`, Abbr `j2`, Abbr `j3`, Abbr `j4`, mk_inst_def]) >>
  qabbrev_tac `j5 = mk_inst (sa.cs_next_id+4) ASSERT [Var good] []` >>
@@ -441,11 +444,14 @@ Proof
          contextCodegenRelTheory.source_memory_read_ranges_def, source_memory_write_ranges_def]) >>
     `(ctx_has_dalloca ctx ==>
       !pre i post u. [j1;j2;j3;j4;j5;j6] = pre ++ i::post /\
-        run_inst_seq pre s = OK u ==> dalloca_no_wrap i u)` by
-      (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+        run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+      (rpt strip_tac >> qsuff_tac `i.inst_opcode <> DALLOCA` >- simp[] >>
        `MEM i [j1;j2;j3;j4;j5;j6]` by
          (qpat_assum `[j1;j2;j3;j4;j5;j6] = _` (fn th => pure_once_rewrite_tac[th]) >> simp[]) >>
-       fs[MEM] >> simp[Abbr `j1`, Abbr `j2`, Abbr `j3`, Abbr `j4`, Abbr `j5`, Abbr `j6`, mk_inst_def]) >>
+       qpat_x_assum `MEM i [j1;j2;j3;j4;j5;j6]` (mp_tac o SRULE [MEM]) >>
+       disch_then (REPEAT_TCL DISJ_CASES_THEN SUBST1_TAC) >>
+       simp[Abbr `j1`, Abbr `j2`, Abbr `j3`, Abbr `j4`, Abbr `j5`, Abbr `j6`, mk_inst_def]) >>
     drule_all run_inst_seq_gas_origin_ptr_path >>
     simp[Abbr `j1`, Abbr `j2`, Abbr `j3`, Abbr `j4`, Abbr `j5`, Abbr `j6`, mk_inst_def]) >>
  qabbrev_tac `j7 = mk_inst (sa.cs_next_id+6) ASSERT [Var recent] []` >>
@@ -602,11 +608,14 @@ Resume blockhash_full_suffix[success]:
          contextCodegenRelTheory.source_memory_read_ranges_def, source_memory_write_ranges_def]) >>
     `(ctx_has_dalloca ctx ==>
       !pre i post u. [j7;j8] = pre ++ i::post /\
-        run_inst_seq pre v6 = OK u ==> dalloca_no_wrap i u)` by
-      (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+        run_inst_seq pre v6 = OK u ==> dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+      (rpt strip_tac >> qsuff_tac `i.inst_opcode <> DALLOCA` >- simp[] >>
        `MEM i [j7;j8]` by
          (qpat_assum `[j7;j8] = _` (fn th => pure_once_rewrite_tac[th]) >> simp[]) >>
-       fs[MEM] >> simp[Abbr `j7`, Abbr `j8`, mk_inst_def]) >>
+       qpat_x_assum `MEM i [j7;j8]` (mp_tac o SRULE [MEM]) >>
+       disch_then (REPEAT_TCL DISJ_CASES_THEN SUBST1_TAC) >>
+       simp[Abbr `j7`, Abbr `j8`, mk_inst_def]) >>
     `lookup_block v6.vs_current_bb func.fn_blocks = SOME bb` by
       metis_tac[Abbr `v6`] >>
     `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (v6,G6,tn6) [] (OK t8,G8,tn8)` by

@@ -32,13 +32,14 @@ Proof
   `sb.cs_current_bb = sa.cs_current_bb` by gvs[same_blocks_def] >>
   `(ctx_has_dalloca ctx ==>
     !pre i post u. emitted_insts sa sb = pre ++ [i] ++ post /\
-      run_inst_seq pre s = OK u ==> dalloca_no_wrap i u)` by
+      run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
     (drule literal_bytelike_emitted_non_dalloca >> rpt strip_tac >>
      gvs[EVERY_APPEND, dalloca_no_wrap_non_dalloca]) >>
   reverse conj_tac >- metis_tac[] >>
   irule emitted_origin_ptr_path >> conj_tac >- simp[] >>
   qexistsl_tac [`emitted_insts sa sb`, `sa`] >> simp[] >>
-  qpat_assum `ctx_has_dalloca ctx ==> _` ACCEPT_TAC
+  qpat_assum `ctx_has_dalloca ctx ==> _` (ACCEPT_TAC o SRULE [])
 QED
 
 Theorem literal_bytelike_full_memory:

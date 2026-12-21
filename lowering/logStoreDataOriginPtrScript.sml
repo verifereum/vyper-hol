@@ -159,7 +159,9 @@ Resume compile_copy_memory_origin_ptr_path[path]:
     (`inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode /\
        inst.inst_opcode <> GAS` by
        simp[Abbr `inst`, venomInstTheory.mk_inst_def, venomInstTheory.is_terminator_def] >>
-     `ctx_has_dalloca ctx ==> unitTransformDefs$dalloca_no_wrap inst s` by
+     `ctx_has_dalloca ctx ==>
+       unitTransformDefs$dalloca_no_wrap inst s /\
+       (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound inst s)` by
        simp[Abbr `inst`, venomInstTheory.mk_inst_def,
             unitTransformDefsTheory.dalloca_no_wrap_def] >>
      `mem_safe_step 0 ctx inst s` by simp[memSafeRunTheory.mem_safe_step_non_invoke] >>

@@ -151,10 +151,11 @@ Resume malformed_dynamic_member_offset_cut[prefix]:
     (imp_res_tac emitted_insts_emit_op >> simp[mk_inst_def]) >>
   `(ctx_has_dalloca ctx ==> !pre i post u.
      emitted_insts sa c2 = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
-     dalloca_no_wrap i u)` by
+     dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
     (rpt strip_tac >>
      `MEM i (emitted_insts sa c2)` by simp[MEM_APPEND] >>
-     irule dalloca_no_wrap_non_dalloca >>
+     `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      qpat_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _`
        (mp_tac o REWRITE_RULE [EVERY_MEM]) >> simp[]) >>
   `s.vs_inst_idx + LENGTH (emitted_insts sa c2) = stop.vs_inst_idx` by

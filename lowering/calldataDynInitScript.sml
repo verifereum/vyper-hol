@@ -78,8 +78,9 @@ fun calldata_emitter_no_dalloca pat def =
   pure_rewrite_tac[GSYM APPEND_ASSOC] >> simp[DROP_LENGTH_APPEND, mk_inst_def];
 
 val calldata_reached_no_wrap =
-  rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
-  fs[EVERY_MEM] >> metis_tac[MEM_APPEND, MEM];
+  rpt strip_tac >> fs[EVERY_MEM] >>
+  metis_tac[MEM_APPEND, MEM, dalloca_no_wrap_non_dalloca,
+            dalloca_size_bound_non_dalloca];
 
 Theorem calldata_count_guard_frag_mem:
   abi_decode_count_guard CALLDATALOAD src limit st = (count_op,st') /\

@@ -53,8 +53,9 @@ Proof
   drule source_array_setup_no_gas_or_dalloca >> strip_tac >>
   `(ctx_has_dalloca ctx ==> !pre i post u.
       emitted_insts st st' = pre ++ i::post /\ run_inst_seq pre initial = OK u ==>
-      dalloca_no_wrap i u)` by
-    (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+      dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (rpt strip_tac >> qsuff_tac `i.inst_opcode <> DALLOCA` >- simp[] >>
      qpat_x_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _` mp_tac >>
      simp[]) >>
   `st'.cs_current_insts = st.cs_current_insts ++ emitted_insts st st'` by

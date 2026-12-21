@@ -39,7 +39,8 @@ Theorem run_inst_seq_abort_origin_ptr_uniform:
     (ptrDiscipline$ctx_has_dalloca ctx ==>
       !pre i post u. code = pre ++ i::post /\
         run_inst_seq pre s = OK u ==>
-        unitTransformDefs$dalloca_no_wrap i u) /\
+        unitTransformDefs$dalloca_no_wrap i u /\
+          (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)) /\
     run_inst_seq code s = Abort a t ==>
     ?j. !D lo explicit PG G tn HG th.
       inst_seq_ptr retaint D lo ctx func PG G tn code s HG th ==>
@@ -62,7 +63,8 @@ Theorem run_inst_seq_origin_ptr_abort_lift:
   (ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre i post u. code = pre ++ i::post /\
       run_inst_seq pre s = OK u ==>
-      unitTransformDefs$dalloca_no_wrap i u) /\
+      unitTransformDefs$dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)) /\
   allocas_from lo s /\
   run_inst_seq code s = Abort a t ==>
   ?j. !D G tn G' tn'.
@@ -77,6 +79,7 @@ Proof
     mp_tac run_inst_seq_abort_origin_ptr_uniform >>
   (impl_tac >-
     (simp[] >> pure_rewrite_tac[GSYM listTheory.APPEND_ASSOC, APPEND] >>
+     pure_once_rewrite_tac[GSYM (numLib.REDUCE_CONV (Term `(2:num) ** 64`))] >>
      first_assum ACCEPT_TAC)) >>
   disch_then (qx_choose_then `j` assume_tac) >>
   qexists_tac `j` >> rpt gen_tac >> strip_tac >>
@@ -226,7 +229,8 @@ Proof
     simp[Abbr `i0`, mk_inst_def, is_terminator_def] >>
   `(ctx_has_dalloca ctx ==>
      !pre i post v. [i0] = pre ++ i::post /\
-       run_inst_seq pre s = OK v ==> dalloca_no_wrap i v)` by
+       run_inst_seq pre s = OK v ==> dalloca_no_wrap i v /\
+         (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i v))` by
     (rpt strip_tac >> Cases_on `pre` >> gvs[Abbr `i0`, mk_inst_def]) >>
   drule_all_then (qspec_then `explicit` strip_assume_tac)
     run_inst_seq_origin_ptr_lift >>
@@ -271,6 +275,11 @@ Proof
   drule_all storage_copy_header_ptr_run >>
   disch_then (qspecl_then [`D`,`PG`]
     (qx_choosel_then [`u`,`t`,`G1`,`tn1`] strip_assume_tac)) >>
+  `(ctx_has_dalloca ctx ==>
+     !pre i post v. [mk_inst id EQ [Var cv;Lit (n2w n)] [tv]] = pre ++ i::post /\
+       run_inst_seq pre s = OK v ==> dalloca_no_wrap i v /\
+       (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i v))` by
+    (rpt strip_tac >> Cases_on `pre` >> gvs[mk_inst_def]) >>
   drule_all_then (qspec_then `explicit` strip_assume_tac)
     run_inst_seq_origin_ptr_lift >>
   qpat_x_assum `t = _ with vs_inst_idx := _`
@@ -782,7 +791,8 @@ Proof
     simp[Abbr `i0`, mk_inst_def, is_terminator_def] >>
   `(ctx_has_dalloca ctx ==>
      !pre i post v. [i0] = pre ++ i::post /\
-       run_inst_seq pre s = OK v ==> dalloca_no_wrap i v)` by
+       run_inst_seq pre s = OK v ==> dalloca_no_wrap i v /\
+         (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i v))` by
     (rpt strip_tac >> Cases_on `pre` >> gvs[Abbr `i0`, mk_inst_def]) >>
   drule_all_then (qspec_then `explicit` strip_assume_tac)
     run_inst_seq_origin_ptr_lift >>
@@ -851,7 +861,8 @@ Proof
     simp[Abbr `i0`, mk_inst_def, is_terminator_def] >>
   `(ctx_has_dalloca ctx ==>
      !pre i post v. [i0] = pre ++ i::post /\
-       run_inst_seq pre s = OK v ==> dalloca_no_wrap i v)` by
+       run_inst_seq pre s = OK v ==> dalloca_no_wrap i v /\
+         (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i v))` by
     (rpt strip_tac >> Cases_on `pre` >> gvs[Abbr `i0`, mk_inst_def]) >>
   drule_all_then (qspec_then `explicit` strip_assume_tac)
     run_inst_seq_origin_ptr_lift >>
@@ -1087,8 +1098,9 @@ Proof
         simp[mk_inst_def, is_terminator_def, is_alloca_op_def]) >>
      `(ctx_has_dalloca ctx ==>
         !pre i post v. code = pre ++ i::post /\
-          run_inst_seq pre q = OK v ==> dalloca_no_wrap i v)` by
-       (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+          run_inst_seq pre q = OK v ==> dalloca_no_wrap i v /\
+            (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i v))` by
+       (rpt strip_tac >>
         qpat_x_assum `code = pre ++ i::post` SUBST_ALL_TAC >>
         fs[EVERY_APPEND]) >>
      `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (q,Gj,tj) []

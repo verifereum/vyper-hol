@@ -60,10 +60,11 @@ Proof
   `emitted_insts sa sb = is` by simp[emitted_insts_def, DROP_LENGTH_APPEND] >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> GAS /\
                ~is_terminator i.inst_opcode) (emitted_insts sa sb)` by
-    (fs[EVERY_MEM] >> rpt strip_tac >>
+    (fs[EVERY_MEM] >> strip_tac >> rpt gen_tac >> strip_tac >>
      first_x_assum drule >> strip_tac >> gvs[is_terminator_def]) >>
-  `!pre i post u. emitted_insts sa sb = pre ++ i::post ==> dalloca_no_wrap i u` by
-    (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+  `!pre i post u. emitted_insts sa sb = pre ++ i::post ==> dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
+    (rpt strip_tac >> `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      `MEM i (emitted_insts sa sb)` by
        (qpat_assum `emitted_insts sa sb = pre ++ i::post`
           (fn th => pure_rewrite_tac[th]) >> simp[MEM_APPEND]) >>

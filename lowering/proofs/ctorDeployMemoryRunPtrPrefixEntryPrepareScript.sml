@@ -21,10 +21,7 @@ Theorem prepare_sequence_checked[local]:
   EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
     i.inst_opcode <> GAS /\ i.inst_opcode <> ALLOCA) code /\
   run_inst_seq_mem_ok code s /\
-  (ptrDiscipline$ctx_has_dalloca ctx ==>
-    !pre i post u. code = pre ++ i::post /\
-      run_inst_seq pre s = OK u ==>
-      unitTransformDefs$dalloca_no_wrap i u) /\
+  EVERY (\i. i.inst_opcode <> DALLOCA) code /\
   run_inst_seq code s = OK t /\
   t.vs_allocas = s.vs_allocas /\ t.vs_current_bb = s.vs_current_bb ==>
   gas_path_mem ctx func s 0 (OK (t with vs_inst_idx := LENGTH last.cs_current_insts)) /\
@@ -40,6 +37,11 @@ Proof
   `LENGTH (FILTER (\i. i.inst_opcode = GAS) code) = 0` by
     (simp[FILTER_EQ_NIL, EVERY_MEM] >> fs[EVERY_MEM]) >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) code` by fs[EVERY_MEM] >>
+  `ctx_has_dalloca ctx ==> !pre i post u. code = pre ++ i::post /\
+    run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+    (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
+    (rpt strip_tac >> `MEM i code` by simp[listTheory.MEM_APPEND] >>
+     drule_all memSafeRunTheory.non_dalloca_list_alloc_checks >> simp[]) >>
   conj_tac
   >- (drule_all run_inst_seq_gas_path_mem >> simp[]) >>
   strip_tac >> irule ctor_sequence_history_advance >>

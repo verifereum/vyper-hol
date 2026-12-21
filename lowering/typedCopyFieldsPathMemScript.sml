@@ -46,7 +46,7 @@ Proof
         qpat_x_assum `isPREFIX _ _` mp_tac >>
         simp[rich_listTheory.IS_PREFIX_APPEND] >> strip_tac >>
         simp[emitted_insts_def, rich_listTheory.DROP_APPEND1]) >>
-      rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+      rpt strip_tac >> `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
       `MEM i (emitted_insts sa sb)` by simp[] >>
       fs[listTheory.EVERY_MEM]) >>
   drule_all normalize_byte_offset_straight >> strip_tac >>

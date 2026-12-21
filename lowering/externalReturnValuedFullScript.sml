@@ -1465,7 +1465,11 @@ Resume return_selected_valued_frag_full_core[buffered_return_pointer]:
   `!fuel. step_inst fuel ctx ret_inst rencoded=Halt ret_ss` by
     asm_simp_tac (srw_ss()) [venomExecSemanticsTheory.step_inst_non_invoke] >>
   `mem_safe_step 0 ctx ret_inst rencoded` by
-    asm_simp_tac (srw_ss()) [memSafeRunTheory.mem_safe_step_non_invoke] >>
+    (`ret_inst.inst_opcode <> INVOKE` by simp[] >>
+     asm_simp_tac bool_ss [memSafeRunTheory.mem_safe_step_non_invoke] >>
+     qpat_assum `ret_inst.inst_opcode = RETURN` (fn th =>
+       simp_tac (srw_ss()) [th, memSafeRunTheory.dalloca_no_wrap_non_dalloca,
+         memSafeRunTheory.dalloca_size_bound_non_dalloca])) >>
   suspend "buffered_return_path"
 QED
 

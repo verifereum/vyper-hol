@@ -1864,7 +1864,8 @@ Resume rest_word_membership_header_joint_indexed[edge]:
   `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
    get_instruction bb s.vs_inst_idx = SOME ins` by simp[] >>
   `(ptrDiscipline$ctx_has_dalloca ctx ==>
-    unitTransformDefs$dalloca_no_wrap ins s)` by simp[] >>
+    unitTransformDefs$dalloca_no_wrap ins s /\
+    (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound ins s))` by simp[] >>
   drule_all straight_line_origin_ptr_edge >> simp[]
 QED
 
@@ -1899,7 +1900,7 @@ Finalise rest_word_membership_header_joint_indexed
 (* Transport the opcode certificate across the selected prefix split. *)
 val membership_nowrap_tac =
   disch_tac >> map_every qx_gen_tac [`pre`, `selected`, `post`, `v`] >>
-  strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+  strip_tac >> `selected.inst_opcode <> DALLOCA` suffices_by simp[] >>
   qpat_x_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _` mp_tac >>
   qpat_x_assum `_ = pre ++ selected::post`
     (fn th => pure_once_rewrite_tac [th] >> simp[EVERY_APPEND]);
@@ -1974,7 +1975,8 @@ Proof
   `run_inst_seq [ins] s = OK u` by simp[run_inst_seq_def] >>
   `(ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre i post v. [ins] = pre ++ i::post /\ run_inst_seq pre s = OK v ==>
-      unitTransformDefs$dalloca_no_wrap i v)` by
+      unitTransformDefs$dalloca_no_wrap i v /\
+      (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i v))` by
     (`EVERY (\i. i.inst_opcode <> DALLOCA) [ins]` by
        (Cases_on `tr` >> simp[Abbr `ins`, mk_inst_def]) >>
      membership_nowrap_tac) >>
@@ -2069,7 +2071,8 @@ Proof
   `run_inst_seq [ins] s = OK u` by simp[run_inst_seq_def] >>
   `(ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre i post v. [ins] = pre ++ i::post /\ run_inst_seq pre s = OK v ==>
-      unitTransformDefs$dalloca_no_wrap i v)` by
+      unitTransformDefs$dalloca_no_wrap i v /\
+      (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i v))` by
     (`EVERY (\i. i.inst_opcode <> DALLOCA) [ins]` by
        simp[Abbr `ins`, mk_inst_def] >>
      membership_nowrap_tac) >>
@@ -2157,7 +2160,8 @@ Proof
   `run_inst_seq [ins] s = OK u` by simp[run_inst_seq_def] >>
   `(ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre i post v. [ins] = pre ++ i::post /\ run_inst_seq pre s = OK v ==>
-      unitTransformDefs$dalloca_no_wrap i v)` by
+      unitTransformDefs$dalloca_no_wrap i v /\
+      (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i v))` by
     (`EVERY (\i. i.inst_opcode <> DALLOCA) [ins]` by
        simp[Abbr `ins`, mk_inst_def] >>
      membership_nowrap_tac) >>
@@ -2244,7 +2248,8 @@ Proof
   `run_inst_seq [ins] s = OK u` by simp[run_inst_seq_def] >>
   `(ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre i post v. [ins] = pre ++ i::post /\ run_inst_seq pre s = OK v ==>
-      unitTransformDefs$dalloca_no_wrap i v)` by
+      unitTransformDefs$dalloca_no_wrap i v /\
+      (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i v))` by
     (`EVERY (\i. i.inst_opcode <> DALLOCA) [ins]` by
        (Cases_on `tr` >> simp[Abbr `ins`, mk_inst_def]) >>
      membership_nowrap_tac) >>
@@ -2338,7 +2343,8 @@ Proof
   `run_inst_seq [ins] s = OK u` by simp[run_inst_seq_def] >>
   `(ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre i post v. [ins] = pre ++ i::post /\ run_inst_seq pre s = OK v ==>
-      unitTransformDefs$dalloca_no_wrap i v)` by
+      unitTransformDefs$dalloca_no_wrap i v /\
+      (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i v))` by
     (`EVERY (\i. i.inst_opcode <> DALLOCA) [ins]` by
        simp[Abbr `ins`, mk_inst_def] >>
      membership_nowrap_tac) >>
@@ -2426,7 +2432,8 @@ Proof
   `run_inst_seq [ins] s = OK u` by simp[run_inst_seq_def] >>
   `(ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre i post v. [ins] = pre ++ i::post /\ run_inst_seq pre s = OK v ==>
-      unitTransformDefs$dalloca_no_wrap i v)` by
+      unitTransformDefs$dalloca_no_wrap i v /\
+      (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i v))` by
     (`EVERY (\i. i.inst_opcode <> DALLOCA) [ins]` by
        simp[Abbr `ins`, mk_inst_def] >>
      membership_nowrap_tac) >>
@@ -2537,7 +2544,8 @@ Proof
     (gvs[] >> Cases_on `bb.bb_instructions` >> gvs[]) >>
   `(ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre i post v. code = pre ++ i::post /\ run_inst_seq pre s = OK v ==>
-      unitTransformDefs$dalloca_no_wrap i v)` by
+      unitTransformDefs$dalloca_no_wrap i v /\
+      (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i v))` by
     (`EVERY (\i. i.inst_opcode <> DALLOCA) code` by
        (Cases_on `0 < skip` >> simp[mk_inst_def]) >>
      membership_nowrap_tac) >>
@@ -2686,9 +2694,9 @@ Resume rest_word_membership_header_joint_const[edge]:
   `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
    get_instruction bb s.vs_inst_idx = SOME ins` by simp[] >>
   `(ptrDiscipline$ctx_has_dalloca ctx ==>
-    unitTransformDefs$dalloca_no_wrap ins s)` by
-    (strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
-     Cases_on `loc` >> simp[Abbr `ins`, mk_inst_def]) >>
+    unitTransformDefs$dalloca_no_wrap ins s /\
+    (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound ins s))` by
+    (Cases_on `loc` >> simp[Abbr `ins`, mk_inst_def]) >>
   drule_all straight_line_origin_ptr_edge >> simp[]
 QED
 
@@ -2809,7 +2817,8 @@ Proof
     (gvs[] >> Cases_on `bb.bb_instructions` >> gvs[]) >>
   `(ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre i post v. code = pre ++ i::post /\ run_inst_seq pre s = OK v ==>
-      unitTransformDefs$dalloca_no_wrap i v)` by
+      unitTransformDefs$dalloca_no_wrap i v /\
+      (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i v))` by
     (`EVERY (\i. i.inst_opcode <> DALLOCA) code` by
        (Cases_on `0 < skip` >> simp[mk_inst_def]) >>
      membership_nowrap_tac) >>

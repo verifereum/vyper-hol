@@ -41,7 +41,7 @@ Proof
   simp[abi_decode_backedge_insts_def, mk_inst_def, is_terminator_def,
        DROP_LENGTH_APPEND] >>
   (impl_tac >-
-    (rpt strip_tac >> rename1 `dalloca_no_wrap inst u` >>
+    (rpt strip_tac >> rename1 `_ = _ ++ [inst] ++ _` >>
      `MEM inst [mk_inst id ADD [Var iv; Lit 1w] [nv];
                 mk_inst (id + 1) MSTORE [ip; Var nv] []]` by
        (pure_rewrite_tac[mk_inst_def] >>

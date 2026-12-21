@@ -341,8 +341,9 @@ Proof
       `lookup_block s.vs_current_bb func.fn_blocks = SOME bb` by simp[] >>
       `(ctx_has_dalloca ctx ==>
          !pre j post v. emitted_insts sm s2 = pre ++ j::post /\
-           run_inst_seq pre s = OK v ==> unitTransformDefs$dalloca_no_wrap j v)` by
-        (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+           run_inst_seq pre s = OK v ==> unitTransformDefs$dalloca_no_wrap j v /\
+           (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound j v))` by
+        (rpt strip_tac >> `j.inst_opcode <> DALLOCA` suffices_by simp[] >>
          qpat_x_assum `EVERY (\j. j.inst_opcode <> DALLOCA) _` mp_tac >>
          simp[EVERY_APPEND]) >>
       `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK q,G1,tn1)` by

@@ -251,10 +251,11 @@ Proof
   `gD = G2 /\ tnD = tn2` by metis_tac[inst_seq_ptr_ghost_unique] >>
   `(ctx_has_dalloca ctx ==>
     !pre i post reached. emitted_insts m b = pre ++ i::post /\
-      run_inst_seq pre u = OK reached ==> dalloca_no_wrap i reached)` by
+      run_inst_seq pre u = OK reached ==> dalloca_no_wrap i reached /\
+      (LENGTH reached.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i reached))` by
     (rpt strip_tac >>
      `MEM i (emitted_insts m b)` by simp[MEM_APPEND] >>
-     irule dalloca_no_wrap_non_dalloca >>
+     `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      drule_all bop_scalar_seq_outputs >> strip_tac >> gvs[]) >>
   gvs[] >> drule_all (SIMP_RULE (srw_ss()) [] run_inst_seq_origin_ptr_lift) >>
   disch_then (qspec_then `explicit` mp_tac) >>
@@ -296,11 +297,12 @@ Proof
   `(ctx_has_dalloca ctx ==>
     !pre i post reached. prefix ++ [mk_inst id opc [needle] []] =
       pre ++ i::post /\ run_inst_seq pre u = OK reached ==>
-      dalloca_no_wrap i reached)` by
+      dalloca_no_wrap i reached /\
+      (LENGTH reached.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i reached))` by
     (rpt strip_tac >>
      `MEM i (prefix ++ [mk_inst id opc [needle] []])` by
        metis_tac[MEM_APPEND, MEM] >>
-     irule dalloca_no_wrap_non_dalloca >>
+     `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      drule_all bop_scalar_seq_outputs >> strip_tac >> gvs[]) >>
   drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_origin_ptr_abort_lift) >>
   disch_then (qspecl_then [`explicit`,`PG`] (qx_choose_then `j` assume_tac)) >>
