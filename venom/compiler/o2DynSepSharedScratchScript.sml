@@ -180,6 +180,23 @@ Proof
   cheat
 QED
 
+(* ===== Row 51: AssignElimination's consumer ===== *)
+
+(* What the walk takes from position 51: AssignElimination keeps the
+   dynamic separation guard of the frame run, in the form
+   dyn_sep_guard_transport concludes.  The input row at 51 has wf_ssa;
+   ssa_weak follows from it by wf_ssa_ssa_weak. *)
+Theorem ae_dyn_sep_guard:
+  fn_pass_step rpolicy (CFP_Simple VP_AssignElimination) observed sp f out /\
+  out.fpo_function = f' /\
+  o1_fn_shape_at ShapeO2 X f /\ wf_ssa f /\ fn_entry_state f s /\
+  ctx_agree R X X' /\ fn_calls_within R f /\ fn_calls_within R f' /\
+  dyn_sep_guard X f s ==>
+  dyn_sep_guard X' f' s
+Proof
+  cheat
+QED
+
 (* ===== S4: decode windows under an instruction-wise relation ===== *)
 
 Theorem dyn_decode_read_rewrite:
