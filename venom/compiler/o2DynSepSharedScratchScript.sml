@@ -10,7 +10,7 @@ Ancestors
   o2AssignElimAnchor o2AssignElimWindow o2AssignElimCopyRun o2AssignElimStop o2AssignElimRevert
   venomInstructionLookup venomFnInstsProofs irSupply passSharedDefs stateEquiv stateEquivProps
   o2Keep2Access o2PtrRowBase o2UnitShapeDefs o1ContractSue execEquivParamProps blockPrefixEquiv
-  branchOptCorrectness
+  branchOptCorrectness branchOptProofs
 
 (* Scratch, statements only: the shared pieces S1-S4 of rows 39-52 and the
    supplier of row 43. *)
@@ -2503,6 +2503,66 @@ Proof
       simp[]) >>
   irule (BETA_RULE bo_end_map_single) >>
   simp[bo_iszero_jnz_pair,visit_stutter_ok_def,dyn_alloc_site_def,mem_read_ops_def,mem_write_ops_def]
+QED
+
+Triviality bo_empty_block_visits:
+  DROP s.vs_inst_idx b.bb_instructions = [] ==>
+  frame_visits p (trace_block p d fuel C f b s) = []
+Proof
+  strip_tac >>
+  `get_instruction b s.vs_inst_idx = NONE` by
+    (simp[get_instruction_def] >> fs[DROP_EQ_NIL]) >>
+  simp[Once dftGasFromListTraceDefsTheory.trace_defs,frame_visits_def]
+QED
+
+Theorem bo_rewrite_block_visit_map:
+  bo_block_states mask f g b c s t /\ bb_well_formed b /\
+  (!i. MEM i b.bb_instructions ==> inst_wf i /\ i.inst_opcode <> DRET /\
+    set i.inst_outputs SUBSET kept /\
+    !v. MEM (Var v) i.inst_operands ==> v IN kept /\ v NOTIN mask) /\
+  DISJOINT mask kept /\ bo_block_rewrite f mask b c /\
+  s.vs_inst_idx = phi_prefix_length b.bb_instructions ==>
+  bo_end_map (dyn_kept kept) Rt Rs (frame_visits p (trace_block p d fuel C f b s))
+    (frame_visits p (trace_block p e fuel C g c t))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS o BETA_RULE) >>
+  `s.vs_inst_idx = t.vs_inst_idx` by fs[state_equiv_def] >>
+  drule bo_rewrite_phi_prefix >> strip_tac >>
+  `TAKE (phi_prefix_length b.bb_instructions) b.bb_instructions =
+    TAKE (phi_prefix_length c.bb_instructions) c.bb_instructions` by
+    (simp[LIST_EQ_REWRITE,LENGTH_TAKE_EQ,phi_prefix_length_le,EL_TAKE] >> metis_tac[]) >>
+  Cases_on `c = b`
+  >- (gvs[] >> mp_tac (BETA_RULE (Q.INST [`xs` |-> `DROP s.vs_inst_idx b.bb_instructions`,
+        `bt` |-> `[]:instruction list`,`ct` |-> `[]:instruction list`,`c` |-> `b`, `X` |-> `C`]
+        bo_common_block_visit_map)) >>
+      impl_tac >- (asm_simp_tac bool_ss [APPEND_NIL] >> rpt gen_tac >> strip_tac >>
+        simp[bo_empty_block_visits,dyn_visit_sim_roots_def] >> metis_tac[]) >> simp[]) >>
+  qpat_x_assum `bo_block_rewrite _ _ _ _` mp_tac >> simp[bo_block_rewrite_def] >>
+  strip_tac >>
+  qabbrev_tac `pre = FRONT b.bb_instructions` >>
+  qabbrev_tac `i = LAST b.bb_instructions` >>
+  `b.bb_instructions = pre ++ [i]` by fs[Abbr `pre`,Abbr `i`,APPEND_FRONT_LAST,NULL_EQ] >>
+  `i.inst_outputs = []` by
+    (qpat_x_assum `!i. MEM i b.bb_instructions ==> _` (qspec_then `i` mp_tac) >>
+     simp[inst_wf_def]) >>
+  `phi_prefix_length b.bb_instructions <= LENGTH pre` by
+    (fs[] >> irule blockPrefixEquivTheory.phi_prefix_length_non_phi >> simp[EL_APPEND_EQN]) >>
+  qmatch_asmsub_abbrev_tac `c = b with bb_instructions := pre ++ ys` >>
+  `c.bb_instructions = pre ++ ys` by fs[] >>
+  `?j. j.inst_opcode = JNZ /\ j.inst_outputs = [] /\
+    (ys = [j] \/ ?iz tmp. ys = [iz;j] /\ iz.inst_opcode = ISZERO /\
+        iz.inst_outputs = [tmp] /\ tmp NOTIN kept)` by
+    (fs[Abbr `ys`,pred_setTheory.IN_DISJOINT] >> metis_tac[]) >>
+  `phi_prefix_length (pre ++ [i]) <= LENGTH pre` by metis_tac[] >>
+  `t.vs_inst_idx = phi_prefix_length b.bb_instructions` by metis_tac[] >>
+  mp_tac (BETA_RULE (Q.INST [`xs` |-> `DROP (phi_prefix_length b.bb_instructions) pre`,
+    `bt` |-> `[i]`,`ct` |-> `ys`,`X` |-> `C`] bo_common_block_visit_map)) >>
+  (impl_tac
+   >- (asm_simp_tac bool_ss [] >> simp[DROP_APPEND1] >> rpt conj_tac
+       >- (rpt strip_tac >> fs[] >> metis_tac[]) >>
+       rpt gen_tac >> strip_tac >> irule (BETA_RULE (SPEC_ALL bo_tail_visit_map)) >>
+       asm_simp_tac bool_ss [] >> metis_tac[]) >>
+   simp[])
 QED
 
 val bo_function_visit_map_term = ``

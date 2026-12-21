@@ -515,7 +515,7 @@ Proof
   rw[bo_block_rewrite_def] >> gvs[]
 QED
 
-Theorem bo_rewrite_phi_prefix[local]:
+Theorem bo_rewrite_phi_prefix:
   bo_block_rewrite fn vars bb bb' ==>
   phi_prefix_length bb'.bb_instructions = phi_prefix_length bb.bb_instructions /\
   (!i. i < phi_prefix_length bb.bb_instructions ==>
