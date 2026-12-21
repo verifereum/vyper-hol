@@ -3,7 +3,7 @@ Ancestors
   o2WalkMmLocalFrame o2WalkMmLocalSyntax o2WalkMmSupply o2WalkMmGeometry
   mmSupplySsaProofs mmSupplyWfProofs mmLocalStructureProofs mmLocalPrefix mmWfProofs
   o2WalkCert o2WalkRetpcFrame o1ContractMakeSsaPtrOk o1PassContract
-  copyPhiVarOrigin o2UnitShapeDefs unitShapeDefs
+  fmpStepRetpcShape o2UnitShapeDefs unitShapeDefs
   venomWf venomWfProps venomInst irSupply venomFnScheduleRunner irSupplyFreshProps
   cfgWf list pair stackPlanTypes unitLabelMapIdentity venomFnInstsProofs rtaSupplyProofs
 
@@ -67,15 +67,6 @@ Proof
                 irule EL_MEM >> simp[]) >> fs[EL_LUPDATE]
 QED
 
-Theorem mm_retpc_var_supply_member:
-  retpc_var fn v /\ ir_supply_covers_fn s fn ==> MEM v s.irs_used_vars
-Proof
-  simp[retpc_var_def] >> strip_tac >>
-  drule copy_phi_var_has_writer >> strip_tac >>
-  fs[ir_supply_covers_fn_def, fn_ir_vars_member, list_subset_def, EVERY_MEM] >>
-  metis_tac[fn_insts_MEM]
-QED
-
 Theorem mm_walk_reserved_id:
   ir_supply_inst_ok reserved /\ ir_supply_extends reserved s /\ s.irs_next_inst <= id ==>
   ~MEM id reserved.irs_used_inst_ids
@@ -109,7 +100,7 @@ Theorem mm_block_retpc[local]:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `!v. retpc_var fn v ==> MEM v s.irs_used_vars` by
-    metis_tac[mm_retpc_var_supply_member] >>
+    metis_tac[retpc_var_supply_member] >>
   `!i. mm_generated s i ==> !v. retpc_var fn v ==>
        ~MEM v i.inst_outputs /\ ~MEM (Var v) i.inst_operands` by
     (simp[inst_ir_vars_def, inst_uses_def, MEM_operand_vars_eq_Var, Excl "isPREFIX"] >>

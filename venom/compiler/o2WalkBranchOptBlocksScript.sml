@@ -3,7 +3,7 @@ Ancestors
   o2WalkCert branchOptSupplyProofs branchOptDefs dfgAnalysisProps dfgDefs
   venomWf venomInst venomState cfgNormBase venomExecProps o1PassContract o2PassContract o2UnitShapeDefs unitShapeDefs
   irSupply irSupplyFreshProps venomFnScheduleRunner copyPhiVarOrigin list rich_list pair stackPlanTypes unitLabelMapIdentity
-  fmpStepChunk fmpStepList o2WalkMmBlockCert pred_set arithmetic
+  fmpStepChunk fmpStepList fmpStepRetpcShape o2WalkMmBlockCert pred_set arithmetic
 
 Theorem bo_condition_var[local]:
   MEM i (fn_insts fn) /\ MEM (Var v) i.inst_operands /\ opaque_use_ok fn /\
@@ -114,7 +114,7 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `EVERY (walk_cert_inst ShapeO2 ctx fn reserved) b.bb_instructions` by
     (fs[EVERY_MEM, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
-  `!x. retpc_var fn x ==> MEM x s.irs_used_vars` by metis_tac[mm_retpc_var_supply_member] >>
+  `!x. retpc_var fn x ==> MEM x s.irs_used_vars` by metis_tac[retpc_var_supply_member] >>
   drule_then strip_assume_tac branch_opt_block_supply_cases
   >- gvs[ir_supply_extends_refl, Excl "isPREFIX"] >>
   (rename1 `b.bb_instructions = pre ++ [term]` >>

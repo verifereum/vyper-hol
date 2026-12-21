@@ -2,7 +2,7 @@ Theory o2WalkMmDloadCert
 Ancestors
   o2WalkMmDloadCases o2WalkMmRetpcRename o2WalkMmOperands o2WalkMmBlockCert
   o2WalkMmGeometry o2WalkRetpcFrame o2WalkCert mmDloadProofs mmTransform
-  o1ContractMakeSsaPtrOk copyPhiVarOrigin o1PassContract o2UnitShapeDefs unitShapeDefs
+  o1ContractMakeSsaPtrOk copyPhiVarOrigin fmpStepRetpcShape o1PassContract o2UnitShapeDefs unitShapeDefs
   mmWfProofs rtaSupplyProofs venomInstIdsProps venomInst venomWf cfgWf
   irSupply irSupplyFreshProps venomFnScheduleRunner list rich_list pair stackPlanTypes unitLabelMapIdentity venomFnInstsProofs
 
@@ -79,7 +79,7 @@ Proof
     metis_tac[fresh_inst_id_ir_supply_extends, fresh_ir_var_ir_supply_extends] >>
   `~retpc_var fn v` by
     (strip_tac >>
-     `MEM v s.irs_used_vars` by metis_tac[mm_retpc_var_supply_member] >>
+     `MEM v s.irs_used_vars` by metis_tac[retpc_var_supply_member] >>
      fs[ir_supply_extends_def, list_subset_def, EVERY_MEM] >> metis_tac[]) >>
   `ir_supply_extends reserved t` by metis_tac[ir_supply_extends_trans] >>
   asm_simp_tac bool_ss [IS_PREFIX_APPEND] >> qexists_tac `suffix` >> simp[]
