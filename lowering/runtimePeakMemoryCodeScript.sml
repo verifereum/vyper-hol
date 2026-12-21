@@ -2882,9 +2882,11 @@ Proof
       `STRING #"%" (toString (sa.cs_next_var + 6))`, `STRING #"%" (toString (sa.cs_next_var + 7))`,
       `STRING #"%" (toString (sa.cs_next_var + 8))`] >>
   Cases_on `salt` >>
-  gvs[compile_alloc_dynamic_def, emit_op_def, emit_void_def,
-      comp_bind_def, comp_ignore_bind_def, comp_return_def,
-      fresh_id_def, fresh_var_def, emit_def] >>
+  RULE_ASSUM_TAC (SIMP_RULE (srw_ss())
+    [compile_alloc_dynamic_def, emit_op_def, emit_void_def,
+     comp_bind_def, comp_ignore_bind_def, comp_return_def,
+     fresh_id_def, fresh_var_def, emit_def]) >>
+  gvs[] >>
   PURE_REWRITE_TAC [emitted_insts_def, GSYM APPEND_ASSOC, DROP_LENGTH_APPEND] >>
   simp[mk_inst_def, EL_APPEND_EQN, fresh_var_distinct, DROP_LENGTH_APPEND]
 QED
