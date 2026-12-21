@@ -65,11 +65,14 @@ cannot recover, such as the spelling of Hex values.
 
 1. Constants are evaluated in passes over every module, imported modules
    first (`evaluated_origin_constants`, `imported_origin_constants` and
-   `module_origin_constants`). Each pass records resolved literal values and
-   closed array literal trees (`pin_literal_tree`) together with their origins,
-   under `(module, name)` keys. It also records `empty(T)` values and closed
-   array trees with `empty(T)` leaves (`origin_value_tree`), with the
-   initializer as their origin. A constant whose initializer names such a
+   `module_origin_constants`). `folding_inputs` first resolves scalar
+   declaration bounds with an empty type environment and builds the struct
+   and flag type environment from their canonical declarations. Each
+   contextual pass records resolved literal values and array or tuple literal
+   trees (`pin_literal_tree tenv F`) together with their origins, under
+   `(module, name)` keys. It also recognizes `empty(T)` values and trees
+   with `empty(T)` leaves (`pin_literal_tree tenv T`), with the initializer
+   as their origin. A constant whose initializer names such a
    constant takes that constant's value. Only whole-entry readers
    (`lookup_origin_entry`: this alias step of `module_origin_constants`,
    `membership_operand`, `assign_value`) see these entries;
@@ -83,7 +86,9 @@ cannot recover, such as the spelling of Hex values.
    translates to its value as a literal of the type the compiler gives the reference,
    which is the type its position expects (`top_level_ref`): with
    `B: constant(Bytes[5]) = b"abc"`, the reference `B` in
-   `A: constant(Bytes[10]) = B` is a `Bytes[10]`.
+   `A: constant(Bytes[10]) = B` is a `Bytes[10]`. Array and tuple
+   literal trees are retyped at their use type by `fold_origin_at_use`,
+   including empty arrays of declared structs and flags.
 3. Each compile-time position evaluates its translated expression: annotation
    bounds (`annotation_bound`), `range` counts (`get_iter_bound`), the
    endpoints of a `range` without `bound=` (`translate_iter`), keyword
@@ -158,6 +163,8 @@ in the backport patch.
 forward constants, decimal arithmetic, literal and named-container selection,
 closed shifts, and a struct bound referring to a later imported constant.
 Its witness checks each declared bound and successful contract checking.
+`constant_empty_nominal_arrays` checks a returned constant tuple whose empty
+struct and nested flag arrays are widened at the use, and checks the contract.
 
 `frontendConstantParityTheory` is an opt-in check, outside the default build
 and run by its own CI job. Over every checked-in annotated-AST fixture, it

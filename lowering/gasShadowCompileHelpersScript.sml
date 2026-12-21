@@ -636,8 +636,10 @@ Proof
 QED
 
 Theorem gas_shadow_pin_literal_tree[local]:
-  (!e. pin_literal_tree (gas_shadow_expr e) = pin_literal_tree e) /\
-  (!es. pin_literal_trees (MAP gas_shadow_expr es) = pin_literal_trees es)
+  (!tenv allow_empty e. pin_literal_tree tenv allow_empty (gas_shadow_expr e) =
+    pin_literal_tree tenv allow_empty e) /\
+  (!tenv allow_empty es. pin_literal_trees tenv allow_empty (MAP gas_shadow_expr es) =
+    pin_literal_trees tenv allow_empty es)
 Proof
   ho_match_mp_tac pin_literal_tree_ind >>
   rw[pin_literal_tree_def, gas_shadow_expr_def, gas_shadow_builtin_def,
@@ -646,8 +648,8 @@ Proof
 QED
 
 Theorem gas_shadow_pin_fold_conditional[local]:
-  pin_fold_conditional ty (gas_shadow_expr c) (gas_shadow_expr x) (gas_shadow_expr y) =
-    gas_shadow_expr (pin_fold_conditional ty c x y)
+  pin_fold_conditional FEMPTY ty (gas_shadow_expr c) (gas_shadow_expr x) (gas_shadow_expr y) =
+    gas_shadow_expr (pin_fold_conditional FEMPTY ty c x y)
 Proof
   Cases_on `c` >> simp[pin_fold_conditional_def, gas_shadow_expr_def] >>
   BasicProvers.every_case_tac >>
