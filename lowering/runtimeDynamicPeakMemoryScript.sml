@@ -505,6 +505,50 @@ Proof
   impl_tac >- (fs[] >> metis_tac[]) >> simp[]
 QED
 
+Theorem raw_dalloca_size_from_history:
+  lowering_context_ok ctx /\ ~vs0.vs_halted /\
+  vs0.vs_fmp = vs0.vs_initial_fmp /\ w2n vs0.vs_initial_fmp < 2 ** 254 /\
+  LENGTH vs0.vs_outcomes < 2 ** 64 /\
+  LENGTH vs0.vs_call_ctx.cc_calldata < 2 ** 64 /\
+  (!entry name lbl entered root h marks q i.
+    ctx.ctx_entry = SOME name /\
+    lookup_function name ctx.ctx_functions = SOME entry /\
+    fn_entry_label entry = SOME lbl /\
+    enters_block entry
+      (vs0 with <| vs_prev_bb := NONE; vs_current_bb := lbl;
+                    vs_inst_idx := 0 |>)
+      entered /\
+    root = <| bp_stack := []; bp_params := []; bp_prov := FEMPTY;
+             bp_taint := entry_taint; bp_fn := entry; bp_state := entered|> /\
+    lower_budget_path F (D,lo,explicit,ctx) root h marks q /\
+    i.inst_opcode = DALLOCA /\ active_inst q.bp_fn i q.bp_state ==>
+    (?pair. lower_history_pairs h pair /\
+      (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==> pair a < LENGTH h) /\
+      (!a. a < LENGTH h /\ lower_event_allocates (EL a h) /\
+          lower_event_consumes (EL (pair a) h) ==>
+        ?fn ai pre op sz post. lower_alloc_record h a fn ai pre op sz post)) /\
+    (LENGTH q.bp_state.vs_call_ctx.cc_calldata < 2 ** 64 ==>
+      lower_history_current_size_ok q)) ==>
+  !fn i s op sz.
+    raw_reachable vs0 ctx fn i s /\ i.inst_opcode = DALLOCA /\
+    i.inst_operands = [op] /\ eval_operand op s = SOME sz /\
+    LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==>
+    w2n sz <= 2 ** 255 + 2 ** 64
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  qspecl_then [`vs0`, `ctx`, `fn`, `i`, `s`, `D`, `lo`, `explicit`]
+    mp_tac lower_budget_raw_history >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  qpat_x_assum `!entry name lbl entered root h marks q i. _`
+    (qspecl_then [`entry`, `name`, `lbl`, `entered`, `p`, `h`, `marks`, `q`, `i`]
+      mp_tac) >>
+  asm_rewrite_tac[lower_history_current_size_ok_def] >>
+  disch_then (mp_tac o CONJUNCT2) >>
+  disch_then (qspec_then `i` mp_tac) >>
+  simp[memSafeRunTheory.dalloca_size_bound_def] >>
+  disch_then (qspecl_then [`op`, `sz`] mp_tac) >> simp[]
+QED
+
 (* A recorder prefix can include one larger, unpaired reservation at its
    end. The current-site condition excludes one immediately before another
    DALLOCA, so only completed, outcome-charged allocations contribute there. *)
