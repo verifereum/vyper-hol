@@ -18,7 +18,7 @@ Ancestors
   list pred_set rich_list passSharedProps venomInstIdsProps o1MakeSsaStructuralShape
   allocaRemapSSA makeSsaCurrentRestore fmpRestoreEraseProps
   functionInlinerRestoreDiscipline relation makeSsaCurrentTreeTrace makeSsaCurrentProps
-  extendRestoreGeometry
+  extendRestoreGeometry fmpStepContract
 
 Definition o2_fn_row_def:
   o2_fn_row (k : num) fn <=>
@@ -1852,4 +1852,98 @@ Proof
     `B oa`,`a'`,`MAP B om`,`B oc`,`r'`,`n`,`s`,`renamed`,`s'`,`A`,`H`,`events`,`eb`,
     `blocks_have_leading_phi fn.fn_blocks`,`tok`,`orig`] (mp_tac o BETA_RULE)) >>
   impl_tac >- rpt (FIRST [first_assum ACCEPT_TAC, conj_tac, REFL_TAC]) >> disch_then ACCEPT_TAC
+QED
+Theorem restore_inside_at_rank:
+  (oa = oc <=> ta = tc) /\ (ob = oa <=> tb = ta) /\
+  (ob = oc <=> tb = tc) /\ (MEM ob om <=> MEM tb tm) /\
+  (ob = oa ==> (a < i <=> a' < j)) /\
+  (ob = oc ==> (i < r <=> j < r')) ==>
+  (inl_restore_inside oa a om oc r ob i <=> inl_restore_inside ta a' tm tc r' tb j)
+Proof
+  rw[inl_restore_inside_def] >> metis_tac[]
+QED
+
+Theorem mssa_restore_read_position:
+  ^mssa_window_pair fn g prefixes B oa a om oc r v ta a' tm tc r' n /\
+  ^mssa_window_names s fn renamed s' A H events eb enabled g tok v n /\
+  MEM bb g.fn_blocks /\ k < LENGTH bb.bb_instructions /\
+  w IN pointer_derived_vars g {n} /\ MEM (Var w) (EL k bb.bb_instructions).inst_operands ==>
+  ?ob i u t. MEM ob fn.fn_blocks /\ i < LENGTH ob.bb_instructions /\
+    MEM (Var u) (EL i ob.bb_instructions).inst_operands /\
+    u IN pointer_derived_vars fn {v} /\ MEM (t,u,w) H /\
+    ^mssa_ordinary (EL i ob.bb_instructions) /\ bb = B ob /\
+    k = ^mssa_code_cursor fn prefixes (basic_block_bb_label ob) i
+Proof
+  BETA_TAC >> strip_tac >>
+  qabbrev_tac `reader = EL k bb.bb_instructions` >>
+  `MEM reader (fn_insts g)` by (irule mem_fn_insts_intro >> qexists_tac `bb` >> simp[Abbr `reader`,EL_MEM]) >>
+  mp_tac (Q.INST [`root` |-> `v`, `root'` |-> `n`] mssa_ordered_derived_no_phi) >>
+  impl_tac >- ASM_REWRITE_TAC[] >> strip_tac >>
+  qpat_x_assum `!n. n IN pointer_derived_vars g {n'} ==> _` (qspec_then `w` mp_tac) >>
+  ASM_REWRITE_TAC[] >> strip_tac >> rename1 `MEM (time,u,w) H` >>
+  mp_tac (Q.INST [`root` |-> `v`, `v` |-> `u`, `n` |-> `w`, `j` |-> `reader`, `t` |-> `time`]
+    (BETA_RULE mssa_derived_read_slot)) >> impl_tac >- ASM_REWRITE_TAC[] >> strip_tac >>
+  qpat_x_assum `MEM src (fn_insts fn)` (strip_assume_tac o REWRITE_RULE [fn_insts_def,MEM_fn_insts_blocks_iff]) >>
+  rename1 `MEM src ob.bb_instructions` >>
+  qpat_x_assum `MEM src ob.bb_instructions` (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+  rename1 `src = EL i ob.bb_instructions` >>
+  `inst_wf src` by metis_tac[fn_inst_wf_def,EL_MEM] >>
+  `reader.inst_opcode <> PHI` by (strip_tac >>
+    qpat_assum `!j n. MEM j (fn_insts g) /\ _ ==> _` (qspecl_then [`reader`,`w`] mp_tac) >> simp[]) >>
+  `~is_pseudo src.inst_opcode` by
+    (`src.inst_opcode <> PHI` by metis_tac[] >>
+     ASM_REWRITE_TAC[is_pseudo_param_or_phi,is_param_opcode_iff] >> strip_tac >>
+     `?idx. src.inst_operands = [Lit idx]` by
+       (qpat_x_assum `inst_wf src` mp_tac >> simp[inst_wf_def] >>
+        POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >> fs[]) >>
+  qpat_assum `!b. MEM b fn.fn_blocks ==> _ /\ _`
+    (strip_assume_tac o C MATCH_MP (ASSUME ``MEM ob fn.fn_blocks``)) >>
+  mp_tac (Q.INST [`h` |-> `ob.bb_label`, `d` |-> `ob`, `b` |-> `(B:basic_block->basic_block) ob`]
+    (BETA_RULE restore_slot_forward)) >> impl_tac >-
+      (qpat_assum `src = EL i ob.bb_instructions`
+         (fn th => assume_tac (SUBS [th] (ASSUME ``~is_pseudo src.inst_opcode``))) >>
+       rpt (FIRST [first_assum ACCEPT_TAC, conj_tac])) >>
+  strip_tac >> qpat_x_assum `src = EL i ob.bb_instructions` SUBST_ALL_TAC >>
+  qexistsl_tac [`ob`,`i`,`u`,`time`] >> simp[] >>
+  `MEM (B ob) g.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  `fn_inst_ids_distinct g` by fs[wf_function_def] >>
+  mp_tac (Q.INST [`fn` |-> `g`, `cb` |-> `(B:basic_block->basic_block) ob`, `i` |-> `k`,
+    `j` |-> `^(nb ``^mssa_code_cursor fn prefixes (basic_block_bb_label ob) i``)`]
+    fn_inst_ids_distinct_position_unique) >>
+  impl_tac >- fs[Abbr `reader`] >> simp[]
+QED
+
+
+Theorem restore_confined_reader_position:
+  wf_function fn /\ MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
+  EVERY (\b. MEM b fn.fn_blocks) mids /\ r < LENGTH closing.bb_instructions /\
+  inl_restore_confined fn opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [v] /\
+  MEM bb fn.fn_blocks /\ k < LENGTH bb.bb_instructions /\
+  x IN pointer_derived_vars fn {v} /\ MEM (Var x) (EL k bb.bb_instructions).inst_operands ==>
+  (bb = closing /\ k = r) \/ inl_restore_inside opening a mids closing r bb k
+Proof
+  strip_tac >>
+  `MEM (EL k bb.bb_instructions) (fn_insts fn)` by
+    (irule mem_fn_insts_intro >> qexists_tac `bb` >> simp[EL_MEM]) >>
+  qpat_x_assum `inl_restore_confined fn opening a mids closing r`
+    (strip_assume_tac o REWRITE_RULE [inl_restore_confined_def]) >>
+  qpat_x_assum `!i w. _ ==> _` (qspecl_then [`EL k bb.bb_instructions`,`x`] mp_tac) >>
+  gvs[] >> strip_tac >- (DISJ1_TAC >>
+    metis_tac[fn_inst_ids_distinct_position_unique,wf_function_def]) >>
+  DISJ2_TAC >> metis_tac[restore_interior_position]
+QED
+
+Theorem restore_lookup_map_inj:
+  (!b. MEM b fn.fn_blocks ==> lookup_block b.bb_label fn.fn_blocks = SOME b /\
+    lookup_block b.bb_label g.fn_blocks = SOME (B b)) /\
+  MEM b fn.fn_blocks /\ MEM d fn.fn_blocks ==>
+  (B b = B d <=> b = d)
+Proof
+  strip_tac >> eq_tac >> simp[] >> strip_tac >>
+  qpat_x_assum `!b. MEM b fn.fn_blocks ==> _` (fn th =>
+    MAP_EVERY (strip_assume_tac o MATCH_MP th)
+      [ASSUME ``MEM b fn.fn_blocks``, ASSUME ``MEM d fn.fn_blocks``]) >>
+  `b.bb_label = d.bb_label` by metis_tac[lookup_block_label] >>
+  metis_tac[optionTheory.SOME_11]
 QED
