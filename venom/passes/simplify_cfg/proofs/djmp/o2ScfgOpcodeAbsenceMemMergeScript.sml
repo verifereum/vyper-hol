@@ -128,7 +128,7 @@ Proof
   fs[EVERY_MEM] >> metis_tac[dload_inst_opcode_absence, REWRITE_RULE [EVERY_MEM] dload_multi_opcode_absence]
 QED
 
-Theorem dload_step_length:
+Triviality dload_step_length:
   LENGTH (FST (mm_merge_dload fresh index acc id)).fn_blocks =
   LENGTH (FST acc).fn_blocks
 Proof

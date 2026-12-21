@@ -6,7 +6,7 @@ Ancestors
   fnScheduleRowContract o2PassContract o1PassContract o2UnitShapeDefs
   o1ContractMakeSsaPtrOk makeSsaDefs o1ContractSueStep singleUseExpansionSupplySim
   singleUseExpansionDefs mmTransformSupply
-  o2OpcodeAbsenceEarly o2OpcodeAbsenceMemMerge fmpStepBridge o1MakeSsaFormats ctxLookupAgreeHelpers
+  o2ScfgOpcodeAbsenceEarly o2ScfgOpcodeAbsenceMemMerge fmpStepBridge o1MakeSsaFormats ctxLookupAgreeHelpers
   venomInst venomWf venomPassSchedule venomPassDispatcher venomFnScheduleRunnerProps
   list pair
 
@@ -76,9 +76,9 @@ Proof
   rpt conj_tac >>
   FIRST [
     drule_all_then ACCEPT_TAC (SIMP_RULE (srw_ss()) [] (Q.INST
-      [`excluded` |-> `MEMTOP`] o2_opcode_absence_mem_merge)),
+      [`excluded` |-> `MEMTOP`] scfg_opcode_absence_mem_merge)),
     drule_all_then ACCEPT_TAC (SIMP_RULE (srw_ss()) [] (Q.INST
-      [`excluded` |-> `ALLOCA`] o2_opcode_absence_mem_merge)),
+      [`excluded` |-> `ALLOCA`] scfg_opcode_absence_mem_merge)),
     drule_all_then ACCEPT_TAC o2_mem_merge_pseudos_prefix,
     drule_all_then ACCEPT_TAC o2_mem_merge_canonical_param_prefix,
     drule_all_then ACCEPT_TAC (SIMP_RULE (srw_ss()) [] o2_mem_merge_no_label_second_add)]
@@ -114,9 +114,9 @@ Proof
   rpt conj_tac >>
   FIRST [
     drule_all_then ACCEPT_TAC (SIMP_RULE (srw_ss()) [] (Q.INST
-      [`op` |-> `MEMTOP`] o2_opcode_absence_sue)),
-    drule_all_then ACCEPT_TAC (SIMP_RULE (srw_ss()) [] (Q.INST
-      [`op` |-> `ALLOCA`] o2_opcode_absence_sue)),
+      [`op` |-> `MEMTOP`] scfg_opcode_absence_sue)),
+    drule_all_then ACCEPT_TAC (SIMP_RULE (srw_ss()) []
+      (Q.INST [`P` |-> `\opc. opc <> ALLOCA`] sue_expand_function_supply_opcodes)),
     drule_all_then ACCEPT_TAC sue_expand_function_supply_wf_ssa,
     drule_all_then ACCEPT_TAC sue_expand_function_supply_pseudos_prefix]
 QED

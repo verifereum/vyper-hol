@@ -265,12 +265,15 @@ Proof
     (Cases_on `cse_iterate cutoff fn` >> simp[cse_function_def]
      >- (qexists_tac `fn` >> simp[]) >>
      qexists_tac `x` >> simp[] >> irule cse_walk_fixpoint >> simp[] >> metis_tac[]) >>
+  rename1 `cse_function cutoff fn = clear_nops_function core` >>
+  `reachable_fn (clear_nops_function core) = clear_nops_function core` by fs[] >>
   `wf_function out.fpo_function /\ first_block_no_phi out.fpo_function /\
    retpc_shape_ok out.fpo_function /\ opaque_use_ok out.fpo_function /\
    EVERY (walk_cert_inst ShapeO2 observed.cu_context fn s) (fn_insts out.fpo_function) /\
    fn_labels out.fpo_function = fn_labels fn /\ fn_cfg_edge out.fpo_function = fn_cfg_edge fn /\
    (!v. MEM v (fn_ir_vars out.fpo_function) ==> MEM v (fn_ir_vars fn))` by
-    metis_tac[cse_walk_clear_nops] >>
+    (mp_tac (Q.INST [`g` |-> `core`, `ctx` |-> `observed.cu_context`]
+       cse_walk_clear_nops) >> fs[]) >>
   `ssa_form out.fpo_function` by fs[wf_ssa_def] >>
   qpat_x_assum `out.fpo_function = _` kall_tac >>
   simp[walk_cert_def, GSYM fn_labels_def, ssa_form_icf_outputs_single_def] >>

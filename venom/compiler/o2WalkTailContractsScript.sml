@@ -3,7 +3,7 @@ Ancestors
   o2WalkBranchOpt o2WalkAssertCombiner o2WalkFmpPrune o2WalkDft o2WalkCfgNorm
   o2WalkCert o2WalkCertIntro o2WalkStepWrappers o2FnRowCheck
   o2RowReachable o2RowPseudos o2RowLabelAdd o2ScfgDjumpSccpRow
-  o2OpcodeAbsenceCfg o2OpcodeAbsenceLocal o2OpcodeAbsenceFrame
+  o2OpcodeAbsenceCfg o2ScfgOpcodeAbsenceLocal o2OpcodeAbsenceFrame
   o2PassContract o1PassContract o2UnitShapeDefs o2UnitShapeProps fnScheduleRowContract
   venomPassSchedule venomPassDispatcher venomFnScheduleRunnerProps
   branchOptDefs branchOptCarries assertCombinerDefs acReachability fmpPruneDefs
@@ -37,7 +37,7 @@ Proof
     drule_all_then ACCEPT_TAC branch_opt_preserves_wf_ssa,
     drule_all_then ACCEPT_TAC branch_opt_preserves_all_reachable,
     drule_all_then ACCEPT_TAC (SIMP_RULE (srw_ss()) []
-      (Q.INST [`excluded` |-> `ALLOCA`] o2_opcode_absence_branch))]
+      (Q.INST [`excluded` |-> `ALLOCA`] scfg_opcode_absence_branch))]
 QED
 
 Theorem o2_walk_branch_opt_linear:
@@ -80,7 +80,7 @@ Proof
     drule_all_then (fn th => mp_tac th >> simp[] >> NO_TAC) ac_preserves_wf_ssa,
     (mp_tac (Q.INST [`su` |-> `s`] ac_preserves_all_reachable) >> simp[] >> NO_TAC),
     drule_all_then ACCEPT_TAC (SIMP_RULE (srw_ss()) []
-      (Q.INST [`excluded` |-> `ALLOCA`] o2_opcode_absence_assert_combiner))]
+      (Q.INST [`excluded` |-> `ALLOCA`] scfg_opcode_absence_assert_combiner))]
 QED
 
 Theorem o2_walk_assert_combiner_linear:

@@ -2,7 +2,7 @@ Theory o2WalkAlgebraicContracts
 Ancestors
   o2WalkFirstRepeat
   o2WalkAlgebraicStep o2WalkCert o2WalkStepWrappers o2WalkCertIntro fnScheduleRowContract
-  o2RowLabelAdd o2OpcodeAbsenceAlgebraic o2RowAlgebraicFmp o2RowPseudos o2ScfgDjumpSccpRow
+  o2RowLabelAdd o2ScfgOpcodeAbsenceAlgebraic o2RowAlgebraicFmp o2RowPseudos o2ScfgDjumpSccpRow
   o2FnRowCheck o2PassContract o1PassContract o2UnitShapeDefs venomWf venomInst
   venomPassSchedule venomPassDispatcher venomFnInstsProofs algebraicOptDefs list pair
 
@@ -30,7 +30,9 @@ Proof
   asm_rewrite_tac[] >>
   qpat_x_assum `MEM k [4;15;47]`
     (REPEAT_TCL DISJ_CASES_THEN SUBST_ALL_TAC o SIMP_RULE (srw_ss()) []) >>
-  fs[o2_fn_row_def, Excl "isPREFIX"] >>
+  qpat_x_assum `o2_fn_row _ fn`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [o2_fn_row_def, Excl "isPREFIX"]) >>
+  simp[o2_fn_row_def, Excl "isPREFIX"] >>
   `ssa_form fn` by fs[wf_ssa_def] >>
   TRY (`EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i /\
       (i.inst_opcode = ADD ==> ~?a l. i.inst_operands = [a; Label l]))
@@ -46,7 +48,7 @@ Proof
     drule_all_then ACCEPT_TAC (SPEC_ALL walk_cert_no_alloca_names),
     (drule_all o2_algebraic_opt_no_label_second_add >> simp[] >> NO_TAC),
     drule_all_then ACCEPT_TAC (SIMP_RULE (srw_ss()) [] (Q.INST
-      [`excluded` |-> `ALLOCA`] o2_opcode_absence_algebraic))]
+      [`excluded` |-> `ALLOCA`] scfg_opcode_absence_algebraic))]
 
 QED
 

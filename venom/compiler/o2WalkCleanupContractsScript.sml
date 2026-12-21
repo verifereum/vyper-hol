@@ -4,7 +4,7 @@ Ancestors
   o2WalkAffine o2WalkAssign o2WalkRemoveUnused o2WalkCse
   o2WalkStepWrappers o2WalkCertIntro o2WalkCert o2FnRowCheck
   o2RowPseudos o2RowPreFmp o2RowLabelAdd
-  o2OpcodeAbsenceEarly o2OpcodeAbsenceLocal o2DseSyntax o2ScfgOpcodeAbsenceEarly o2ScfgDjumpSccpRow
+  o2DseSyntax o2ScfgOpcodeAbsenceEarly o2ScfgDjumpSccpRow
   fnScheduleRowContract o2PassContract o1PassContract o2UnitShapeDefs o2UnitShapeProps
   venomPassSchedule venomPassDispatcher venomFnScheduleRunnerProps
   affineFoldingWfSsa affineFoldingDefs assignElimPassProofs assignElimStructure assignElimPreserve
@@ -47,7 +47,7 @@ Proof
     solve_row_from af_preserves_all_reachable,
     solve_row_from walk_cert_no_alloca_names,
     solve_row_from (SIMP_RULE (srw_ss()) []
-      (Q.INST [`op` |-> `ALLOCA`] o2_opcode_absence_affine))]
+      (Q.INST [`op` |-> `ALLOCA`] scfg_opcode_absence_affine))]
 QED
 
 Theorem o2_walk_affine_linear_steps:
@@ -202,8 +202,8 @@ Proof
     solve_row_from (SIMP_RULE (srw_ss()) [] o2_cse_no_label_second_add),
     solve_row_from (SPEC_ALL cse_preserves_wf_ssa),
     solve_row_from (SPEC_ALL cse_preserves_all_reachable),
-    solve_row_from (SIMP_RULE (srw_ss()) []
-      (Q.INST [`excluded` |-> `ALLOCA`] o2_opcode_absence_cse))]
+    (mp_tac (Q.SPECL [`ALLOCA`, `CFP_CSE 20`, `rp`, `observed`, `s`, `fn`, `out`]
+       o2_fn_pass_preserves_opcode_absence) >> simp[o2_fn_passes_def] >> NO_TAC)]
 QED
 
 Theorem o2_walk_cse_linear_steps:

@@ -4,7 +4,7 @@ Ancestors
   o2WalkPhi o2WalkSccp o2WalkCert o2WalkCertIntro o2WalkStepWrappers
   o2RowPhiElimination o2RowPseudos o2RowPreFmp o2RowLabelAdd
   o2FnRowCheck fnScheduleRowContract o2PassContract o1PassContract
-  o2ScfgDjumpSccpRow o2ScfgDjumpAbsence o2OpcodeAbsenceEarly
+  o2ScfgDjumpSccpRow o2ScfgDjumpAbsence o2ScfgOpcodeAbsenceEarly
   venomPassSchedule venomPassDispatcher o2UnitShapeDefs venomWf venomInst
   sccpDefs venomFnInstsProofs list
 
@@ -83,7 +83,7 @@ Proof
     drule_all_then ACCEPT_TAC (SPEC_ALL walk_cert_no_alloca_names),
     drule_all_then ACCEPT_TAC (SIMP_RULE (srw_ss()) [] o2_sccp_no_label_second_add),
     drule_all_then ACCEPT_TAC (SIMP_RULE (srw_ss()) [] (Q.INST
-      [`op` |-> `ALLOCA`, `excluded` |-> `ALLOCA`] o2_opcode_absence_sccp))]
+      [`op` |-> `ALLOCA`] scfg_opcode_absence_sccp))]
 QED
 
 Theorem o2_walk_sccp_table_steps:

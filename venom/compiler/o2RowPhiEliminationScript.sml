@@ -3,7 +3,7 @@ Ancestors
   o2WalkFirstRepeat
   o2FnRowCheck o2PassContract o1PassContract o2UnitShapeDefs
   venomPassSchedule venomPassDispatcher venomInst venomWf
-  o2RowPreFmp o2RowPseudos o2ScfgDjumpSccpRow
+  o2RowPreFmp o2RowPseudos o2ScfgDjumpSccpRow o2ScfgOpcodeAbsenceEarly
   phiElimCorrectness phiElimReachability phiSsa phiCopyRegion
   phiTransform phiOrigins phiDefs unitShapeDefs irSupplyFreshProps irSupply list
 
@@ -17,15 +17,6 @@ Proof
   strip_tac >> drule phi_transform_function_inst_mem >> strip_tac >> gvs[] >>
   Cases_on `phi_single_origin (dfg_build_function f) src` >>
   simp[phiTransformTheory.transform_inst_def] >> metis_tac[]
-QED
-
-Theorem o2_phi_elim_preserves_no_alloca:
-  EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts f) ==>
-  EVERY (\i. i.inst_opcode <> ALLOCA)
-    (fn_insts (phiTransform$transform_function f))
-Proof
-  simp[EVERY_MEM] >> rpt strip_tac >>
-  drule phi_output_instruction >> strip_tac >> gvs[] >> metis_tac[]
 QED
 
 Theorem o2_phi_elim_preserves_no_label_second_add:
@@ -111,7 +102,8 @@ Proof
        step o2_phi_elimination_no_late_params,
        step o2_phi_elimination_canonical_params,
        drule_all_then ACCEPT_TAC phi_elim_preserves_all_reachable,
-       drule_then ACCEPT_TAC o2_phi_elim_preserves_no_alloca,
+       drule_then ACCEPT_TAC (SIMP_RULE (srw_ss()) []
+         (Q.INST [`op` |-> `ALLOCA`] scfg_opcode_absence_phi_elim)),
        drule_then ACCEPT_TAC (SIMP_RULE (srw_ss()) [] o2_phi_elim_preserves_no_label_second_add),
        drule_all_then ACCEPT_TAC (SIMP_RULE (srw_ss()) [] phi_no_alloca_names)]
   end
