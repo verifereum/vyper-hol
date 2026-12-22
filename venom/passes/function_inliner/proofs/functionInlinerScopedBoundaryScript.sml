@@ -1,5 +1,6 @@
 Theory functionInlinerScopedBoundary
 Ancestors
+  frameCountedPrefix[qualified,ignore_grammar]
   functionInlinerSiteGuardedOffsets
   o2PtrProvenance[qualified,ignore_grammar]
   functionInlinerScopedCountReplaySupport
@@ -12196,4 +12197,66 @@ Theorem inl_scoped_site_source_fit:
 Proof
   ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1, inliner_scoped_site_inv_at_o1]
     (Q.INST [`shape` |-> `ShapeO1`] inl_scoped_site_source_fit_at))
+QED
+
+(* The count follows the active and saved activations of this cut. *)
+Theorem inl_scoped_counted_terminal_replay_at:
+  !vs C C' lo D explicit id ist ist' site shape stk PG G tn fn i s oms om hs h
+   discarded n owner U B HP H f fs a suspended sites dyn
+   root troot source target marks tmarks tq links snapshots initial active_fuel
+   saved_fuels root_fuel suffix qe r.
+  (!g b j m c ret. MEM g (functionInlinerContract$reachable_ctx C).ctx_functions ==>
+    extend_decode_window_ok g b j m c ret) /\
+  inl_site_layout C C' id ist ist' site /\ inliner_scoped_site_inv_at shape lo D C vs ist /\
+  ctx_wf C' /\ fmp_free_ctx C' /\ o1_run_state_ok vs /\ dead_wf D /\
+  inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' /\
+  mem_inv (\ctx fn i s. inl_scoped_headroom_at (inl_restore_interior_at fn s) ctx fn i s) C' vs /\
+  inl_boundary_scoped_source vs C (JointConfig stk PG G tn fn i s oms om hs h) /\
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h) n owner U B HP H f fs a suspended sites dyn /\
+  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
+  inl_boundary_discarded fn s.vs_current_bb s.vs_inst_idx (discarded owner) /\
+  inl_boundary_saved_with (inl_boundary_saved_point snapshots) discarded
+    vs C C' lo D site stk U fs a suspended sites dyn /\
+  inl_boundary_windows_with (inl_opening_room C') (inl_boundary_saved_point snapshots) discarded
+    vs C C' lo D site stk PG fn n owner U HP fs suspended sites dyn f a /\
+  lower_budget_path F (D,lo,explicit,C) root source marks
+    (inl_source_point (JointConfig stk PG G tn fn i s oms om hs h)) /\
+  lower_budget_path F (D,lo,explicit,C') troot target tmarks tq /\
+  inl_splice_recorded_path C C' site root troot source target
+    (inl_source_point (JointConfig stk PG G tn fn i s oms om hs h)) tq links /\
+  inl_boundary_root vs C root /\ inl_boundary_root vs C' troot /\
+  tq.bp_fn = a.ia_fn /\ tq.bp_state = a.ia_state /\ inl_boundary_target_stack tq suspended /\
+  inl_boundary_snapshot_stack stk fs tq snapshots /\
+  inl_boundary_active_ghosts discarded lo sites dyn f fs s a.ia_state
+    HP PG tn tq.bp_params tq.bp_prov tq.bp_taint /\
+  LENGTH suffix <= active_fuel /\
+  LIST_REL (\act (entry_fuel,residual).
+    frameCountedPrefix$counted_execution_prefix C' act.ia_fn act.ia_entry
+      act.ia_inst act.ia_state entry_fuel residual)
+    (a::MAP (\(g,gs,act). act) suspended) ((initial,active_fuel)::saved_fuels) /\
+  (!k. k < LENGTH suspended ==>
+    SND (EL k saved_fuels) = FST (EL k ((initial,active_fuel)::saved_fuels))) /\
+  FST (LAST ((initial,active_fuel)::saved_fuels)) = root_fuel /\
+  (LAST (a::MAP (\(g,gs,act). act) suspended)).ia_fn = troot.bp_fn /\
+  (?lbl. fn_entry_label troot.bp_fn = SOME lbl /\
+    (LAST (a::MAP (\(g,gs,act). act) suspended)).ia_entry =
+      (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)) /\
+  joint_segment C (JointConfig stk PG G tn fn i s oms om hs h) suffix qe /\
+  decoration_finish C r qe /\ ((?post. r = Halt post) \/ (?tag post. r = Abort tag post)) /\
+  (cut_safe_decode_stop G tn fn s \/
+   (?bb sz. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+     revert_forward_pair bb s.vs_inst_idx (s.vs_inst_idx + sz) /\ rfp_cut_safe_at fn s) \/
+   (qe = JointConfig stk PG G tn fn i s oms om hs h /\
+    (i.inst_opcode = REVERT ==> ~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s))) ==>
+  ?bb r'.
+    lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME bb /\
+    exec_block active_fuel C' bb a.ia_state = r' /\
+    ((?post. r' = Halt post) \/ (?tag post. r' = Abort tag post)) /\
+    dead_result_rel D r r' /\
+    (!src. r = Abort Revert_abort src ==>
+      ?dst. r' = Abort Revert_abort dst /\ dst.vs_returndata = src.vs_returndata) /\
+    run_context root_fuel C' vs = r'
+Proof
+  cheat
 QED
