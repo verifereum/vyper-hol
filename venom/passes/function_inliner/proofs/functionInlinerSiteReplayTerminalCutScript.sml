@@ -443,10 +443,11 @@ Proof
   drule_all inl_fit_cut_head >> metis_tac[ADD_COMM]
 QED
 
-Theorem inl_first_terminal_path:
+Theorem inl_first_terminal_path_append:
   joint_initial vs C start /\ joint_segment C start path qe /\
   EVERY wf_function C.ctx_functions ==>
-  ?pre suffix qc. joint_segment C start pre qc /\ joint_segment C qc suffix qe /\
+  ?pre suffix qc. path = pre ++ suffix /\
+    joint_segment C start pre qc /\ joint_segment C qc suffix qe /\
     (!k. k < LENGTH pre ==> case EL k (start::MAP SND pre) of
       JointConfig stk PG G tn fn i s oms om hs h =>
         ~cut_safe_decode_stop G tn fn s /\
@@ -485,6 +486,23 @@ Proof
   >- (mp_tac (Q.INST [`pre` |-> `path`, `qc` |-> `qe`] (SPEC_ALL inl_cut_prefix_safe)) >>
       simp[] >> metis_tac[LESS_IMP_LESS_OR_EQ]) >>
   Cases_on `qe` >> gvs[]
+QED
+
+Theorem inl_first_terminal_path:
+  joint_initial vs C start /\ joint_segment C start path qe /\
+  EVERY wf_function C.ctx_functions ==>
+  ?pre suffix qc. joint_segment C start pre qc /\ joint_segment C qc suffix qe /\
+    (!k. k < LENGTH pre ==> case EL k (start::MAP SND pre) of
+      JointConfig stk PG G tn fn i s oms om hs h =>
+        ~cut_safe_decode_stop G tn fn s /\
+        ~(i.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s /\ rfp_cut_safe_at fn s)) /\
+    (case qc of JointConfig stk PG G tn fn i s oms om hs h =>
+      cut_safe_decode_stop G tn fn s \/ cut_head qc \/
+      (suffix = [] /\ qc = qe /\ cut_ordinary qc /\
+       frame_reachable_while F (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+         vs C stk PG G tn fn i s /\ ~cut_safe_decode_stop G tn fn s))
+Proof
+  strip_tac >> drule_all inl_first_terminal_path_append >> metis_tac[]
 QED
 
 Triviality inl_fit_cut_prefix:
