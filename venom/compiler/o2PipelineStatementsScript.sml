@@ -1,11 +1,15 @@
 (* The O2 pipeline statements over resolve_o2_policy and o2_pipeline_spec,
    in the form of the three O1 theorems of o1StaticPipelineCorrect.
+   Two differences from O1.  At a static entry each asks that the lowered
+   run is free of static-write aborts.  The memory cases of the fuel and
+   correct forms are under the premise of disjoint_ranges_lowered_mem_ok on
+   the static end and the initial fmp, which plan success gives.
    Scratch: the proofs are cheated and owed. *)
 Theory o2PipelineStatements
 Ancestors
   o1StaticPipelineCorrect o2PassContract o2UnitShapeDefs venomPipelineDriver
   venomPassSchedule venomCompilerTypes venomPolicyTypes o2ScheduleDecomp
-  o2MiddleStretchDefs o2PolicySpec
+  o2MiddleStretchDefs o2PolicySpec o2StaticStageLift
 
 Theorem o2_pipeline_spec_wf_resolved:
   resolve_o2_policy policy = SOME rpolicy ==>
@@ -44,7 +48,9 @@ Theorem o2_run_venom_pipeline_fuel:
           ptr_discipline F lo unit.cu_context vs_in /\
           taint_within F D unit.cu_context vs_in /\
           mem_inv dload_offset_ok unit.cu_context vs_in /\
-          mem_inv dload_headroom_ok unit.cu_context vs_in ==>
+          mem_inv dload_headroom_ok unit.cu_context vs_in /\
+          (vs_out.vs_call_ctx.cc_static ==>
+           static_write_free unit.cu_context vs_in) ==>
           ctx_sim_fuel (cfg_norm_fuel out.po_unit.cu_context) D unit.cu_context
             out.po_unit.cu_context vs_in vs_out /\
           (!fuel post.
@@ -53,7 +59,10 @@ Theorem o2_run_venom_pipeline_fuel:
                run_context (cfg_norm_fuel out.po_unit.cu_context fuel)
                  out.po_unit.cu_context vs_out = Abort Revert_abort tpost /\
                tpost.vs_returndata = post.vs_returndata) /\
-          (o1_lowered_inv out.po_unit.cu_context vs_out \/
+          ((!eom.
+              max_live_eom out.po_unit.cu_context = SOME eom ==>
+              w2n vs_out.vs_initial_fmp = 0 \/ eom < w2n vs_out.vs_initial_fmp) ==>
+           o1_lowered_inv out.po_unit.cu_context vs_out \/
            ((?eom.
               max_live_eom out.po_unit.cu_context = SOME eom /\
               mem_inv
@@ -126,9 +135,14 @@ Theorem o2_run_venom_pipeline_correct:
        ptr_discipline F lo unit.cu_context vs_in /\
        taint_within F D unit.cu_context vs_in /\
        mem_inv dload_offset_ok unit.cu_context vs_in /\
-       mem_inv dload_headroom_ok unit.cu_context vs_in ==>
+       mem_inv dload_headroom_ok unit.cu_context vs_in /\
+       (vs_out.vs_call_ctx.cc_static ==>
+        static_write_free unit.cu_context vs_in) ==>
        ctx_sim D unit.cu_context out.po_unit.cu_context vs_in vs_out /\
-       (o1_lowered_inv out.po_unit.cu_context vs_out \/
+       ((!eom.
+           max_live_eom out.po_unit.cu_context = SOME eom ==>
+           w2n vs_out.vs_initial_fmp = 0 \/ eom < w2n vs_out.vs_initial_fmp) ==>
+        o1_lowered_inv out.po_unit.cu_context vs_out \/
         ((?eom.
            max_live_eom out.po_unit.cu_context = SOME eom /\
            mem_inv
@@ -201,7 +215,9 @@ Theorem o2_run_venom_pipeline_run_bounded:
           ptr_discipline F lo unit.cu_context vs_in /\
           taint_within F D unit.cu_context vs_in /\
           mem_inv dload_offset_ok unit.cu_context vs_in /\
-          mem_inv dload_headroom_ok unit.cu_context vs_in) /\
+          mem_inv dload_headroom_ok unit.cu_context vs_in /\
+          (vs_out.vs_call_ctx.cc_static ==>
+           static_write_free unit.cu_context vs_in)) /\
          terminates (run_context fuel unit.cu_context vs_in)) ==>
       venom_run_bounded fuel' M out.po_unit.cu_context vs_out
 Proof

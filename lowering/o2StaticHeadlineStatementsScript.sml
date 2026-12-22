@@ -320,3 +320,34 @@ Theorem o2_static_freed_arm_consumer_requests:
 Proof
   cheat
 QED
+
+(* ===== The gas user ===== *)
+
+(* What call gas sufficiency owes the driver at a static entry: when the
+   selected source call is not exempt from the gas claim, the lowered run does
+   not end at a static write.  No pass and no O2 constant is involved. *)
+Theorem call_gas_static_write_free_mods:
+  lower_vyper_runtime_unit_mods mods exps rpolicy = SOME unit /\
+  source_typing_ok_mods mods exps am tx /\
+  source_deployment_rel_mods mods exps am tx /\
+  initial_venom_state_rel_mods mods am tx vs0 /\
+  outcomes_accounts_typed (SOME vs0.vs_outcomes) /\
+  w2n vs0.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
+  unit_alloca_budget unit.cu_context +
+    32 * ctx_dload_count unit.cu_context <= w2n fmp /\
+  code_layout_valid vs0 /\ LENGTH tx.calldata < 2 ** 64 /\
+  (!f vals.
+     calldata_dispatch_mods mods exps tx.calldata = SOME (f,vals) ==>
+     LENGTH vs0.vs_outcomes < 2 ** 64 /\
+     (!obs. call_storage_ok am
+        (tx with <| function_name := f; args := vals |>)
+        vs0.vs_outcomes obs) /\
+     !obs. ~gas_source_exempt_mods mods
+        (tx with <| function_name := f; args := vals |>)
+        (call_external (SOME vs0.vs_outcomes) obs am
+           (tx with <| function_name := f; args := vals |>))) /\
+  raw_variant fmp vs vs0 /\ tx.is_static ==>
+  static_write_free unit.cu_context vs
+Proof
+  cheat
+QED
