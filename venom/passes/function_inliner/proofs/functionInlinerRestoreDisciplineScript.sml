@@ -6134,6 +6134,52 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
+Triviality restore_inside_block_member:
+  extend_restore_ok bbs opening j mids closing r /\
+  inl_restore_inside opening j mids closing r bb k ==> MEM bb bbs
+Proof
+  simp[inl_restore_inside_def, extend_restore_ok_def, LET_THM, EVERY_MEM] >>
+  IF_CASES_TAC >> metis_tac[]
+QED
+
+Theorem inl_restore_chain_interior_origin:
+  scfg_chain_hyp fn a b /\ EVERY no_phis fn.fn_blocks /\
+  extend_restore_ok fn.fn_blocks opening j mids closing r /\
+  MEM i (inl_restore_interior (inl_restore_chain_block a b opening)
+    (inl_restore_chain_index a b opening j) (inl_restore_chain_mids a b opening mids closing)
+    (inl_restore_chain_block a b closing) (inl_restore_chain_index a b closing r)) ==>
+  MEM i (inl_restore_interior opening j mids closing r)
+Proof
+  strip_tac >> fs[inl_restore_interior_as_positions] >>
+  `MEM bb (scfg_chain fn a b).fn_blocks` by
+    metis_tac[inl_restore_chain_window, restore_inside_block_member] >>
+  drule_all_then strip_assume_tac inl_restore_chain_point_origin >>
+  `(EL j' src.bb_instructions).inst_opcode <> PHI` by metis_tac[restore_no_phi_position] >>
+  `inl_restore_inside opening j mids closing r src j'` by metis_tac[inl_restore_chain_inside] >>
+  metis_tac[scfg_phi_image_nonphi]
+QED
+
+Theorem inl_restore_bypass_interior_origin:
+  scfg_bypass_hyp fn a b out /\ extend_restore_ok fn.fn_blocks opening j mids closing r /\
+  MEM i (inl_restore_interior (scfg_bypass_block a b opening) j
+    (MAP (scfg_bypass_block a b) (FILTER (\bb. bb.bb_label <> b.bb_label) mids))
+    (scfg_bypass_block a b closing) r) /\ MEM i.inst_opcode [NOP; MCOPY] ==>
+  MEM i (inl_restore_interior opening j mids closing r)
+Proof
+  strip_tac >> fs[inl_restore_interior_as_positions] >>
+  `MEM bb out.fn_blocks` by metis_tac[inl_restore_bypass_window, restore_inside_block_member] >>
+  drule_all (iffLR scfg_bypass_mem) >> strip_tac >> gvs[] >>
+  `k < LENGTH bb'.bb_instructions` by fs[] >>
+  `inl_restore_inside opening j mids closing r bb' k` by
+    (fs[extend_restore_ok_def, LET_THM] >>
+     metis_tac[inl_restore_bypass_inside, scfg_bypass_old_static, scfg_static_wf]) >>
+  qabbrev_tac `inst = EL k (scfg_bypass_block a b bb').bb_instructions` >>
+  `inst = scfg_bypass_image a.bb_label b.bb_label (HD (bb_succs b)) bb'.bb_label
+     (EL k bb'.bb_instructions)` by simp[Abbr `inst`, scfg_bypass_block_def, EL_MAP] >>
+  `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> PHI` by fs[Abbr `inst`, is_terminator_def] >>
+  metis_tac[scfg_bypass_image_ordinary_inv]
+QED
+
 Theorem inl_restore_chain_forward_writer:
   scfg_chain_hyp fn a b /\ MEM i (fn_insts (scfg_chain fn a b)) /\
   MEM i.inst_opcode [ASSIGN; ALLOCA] ==> MEM i (fn_insts fn)

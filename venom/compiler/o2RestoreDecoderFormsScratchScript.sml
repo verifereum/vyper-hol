@@ -136,7 +136,7 @@ Triviality restore_step_interior_origin:
   (!fn a b out. scfg_bypass_hyp fn a b out /\ EVERY no_phis fn.fn_blocks ==>
     ^bypass_interior_origin fn a b)
 Proof
-  cheat
+  BETA_TAC >> metis_tac[inl_restore_chain_interior_origin, inl_restore_bypass_interior_origin]
 QED
 
 Triviality restore_step_witnesses:
