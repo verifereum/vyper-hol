@@ -2652,29 +2652,6 @@ Proof
   drule_then assume_tac raw_reachable_active >> fs[wf_function_def]
 QED
 *)
-Triviality inl_boundary_source_shape_at:
-  inl_site_boundary_projected discarded vs C C' lo D site
-    (JointConfig stk PG G tn fn i s oms om hs h)
-    n owner U B HP H f fs a suspended sites dyn /\ inliner_shape_ok_at shape C ==>
-  frame_reachable F vs C stk PG G tn fn i s /\ active_inst fn i s /\
-  wf_function fn /\ inst_wf i /\ opaque_use_ok fn /\ canonical_param_prefix fn /\ retpc_shape_ok fn /\
-  ALL_DISTINCT (fn_labels fn) /\ MEM fn (reachable_ctx C).ctx_functions
-Proof
-  cheat
-QED
-
-Triviality inl_boundary_source_shape:
-  inl_site_boundary_projected discarded vs C C' lo D site
-    (JointConfig stk PG G tn fn i s oms om hs h)
-    n owner U B HP H f fs a suspended sites dyn /\ inliner_shape_ok C ==>
-  frame_reachable F vs C stk PG G tn fn i s /\ active_inst fn i s /\
-  wf_function fn /\ inst_wf i /\ opaque_use_ok fn /\ canonical_param_prefix fn /\ retpc_shape_ok fn /\
-  ALL_DISTINCT (fn_labels fn) /\ MEM fn (reachable_ctx C).ctx_functions
-Proof
-  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
-    (Q.INST [`shape` |-> `ShapeO1`] inl_boundary_source_shape_at))
-QED
-
 val scoped_count_reachable_ctx =
   TRANS (SPEC_ALL fcgReachableContextTheory.reachable_ctx_def)
     (SYM (SPEC_ALL functionInlinerContractTheory.reachable_ctx_def))
@@ -3331,7 +3308,7 @@ Triviality inl_boundary_saved_reads:
     ~MEM (Var v) cf.cf_inst.inst_operands
 Proof
   strip_tac >> rpt gen_tac >> strip_tac >> gvs[inl_boundary_saved_with_def] >>
-  drule_all inl_boundary_source_shape_at >> strip_tac >>
+  drule_all inl_boundary_source_inst_shape_at >> strip_tac >>
   drule_all lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> strip_tac >>
   drule_all inl_boundary_discarded_reads >> simp[]
 QED
@@ -3469,7 +3446,7 @@ Triviality inl_boundary_replay_nonrestore:
       (occurrence_step owner HP H i post) g fs na suspended sites' dyn'
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule_all inl_boundary_source_shape_at >> strip_tac >>
+  drule_all inl_boundary_source_inst_shape_at >> strip_tac >>
   `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions_at] >>
   drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
   drule_all inl_fit_ordinary_source_syntax_code_at >> strip_tac >>
@@ -3791,7 +3768,7 @@ Triviality inl_boundary_ordinary_saved:
       inl_boundary_active_params fs sites' dyn' HP PG tPG post.vs_params na.ia_state.vs_params)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule_all inl_boundary_source_shape_at >> strip_tac >>
+  drule_all inl_boundary_source_inst_shape_at >> strip_tac >>
   `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions_at] >>
   drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
   drule_all inl_fit_ordinary_source_syntax_code_at >> strip_tac >>
@@ -4942,7 +4919,7 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `f.if_owner = owner` by fs[inl_site_boundary_projected_def] >>
   Cases_on `i.inst_opcode = SETFMP`
-  >- (drule_all inl_boundary_source_shape_at >> strip_tac >>
+  >- (drule_all inl_boundary_source_inst_shape_at >> strip_tac >>
       `vs.vs_vars = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
       mp_tac (SPEC_ALL inl_boundary_pending_replay_close) >>
       impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
@@ -5058,7 +5035,7 @@ Proof
       inl_scalar_opcode i.inst_opcode``
     (assume_tac o BETA_RULE)
   >- (BETA_TAC >>
-     drule_all inl_boundary_source_shape_at >> strip_tac >>
+     drule_all inl_boundary_source_inst_shape_at >> strip_tac >>
      `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions_at] >>
      drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
      drule_all inl_fit_ordinary_source_syntax_code_at >> strip_tac >>
@@ -5149,7 +5126,7 @@ Proof
       `suspended`,`sites`,`dyn`,`root`,`troot`,`src`,`marks`,`tmarks`,`tp`,`links`,`snapshots`]
       (MAP_EVERY assume_tac o CONJUNCTS))
     (MAP_EVERY assume_tac o CONJUNCTS)) >>
-  drule_all inl_boundary_source_shape_at >> strip_tac >>
+  drule_all inl_boundary_source_inst_shape_at >> strip_tac >>
   drule_all lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> strip_tac >>
   mp_tac (INST [mk_var ("discarded", ``:string set``) |->
       ``(discarded:num -> string set) owner``]
@@ -5272,7 +5249,7 @@ Proof
       `suspended`,`sites`,`dyn`,`root`,`troot`,`src`,`marks`,`tmarks`,`tp`,`links`,`snapshots`]
       (MAP_EVERY assume_tac o CONJUNCTS))
     (MAP_EVERY assume_tac o CONJUNCTS)) >>
-  drule_all inl_boundary_source_shape_at >> strip_tac >>
+  drule_all inl_boundary_source_inst_shape_at >> strip_tac >>
   drule_all lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> strip_tac >>
   mp_tac (INST [mk_var ("discarded", ``:string set``) |->
       ``(discarded:num -> string set) owner``]
@@ -5475,7 +5452,7 @@ Proof
          `discarded` |-> `discarded'`, `n` |-> `SUC n`, `owner` |-> `n`, `U` |-> `u::U`,
          `HP` |-> `MAP (op_prov H) ops`, `H` |-> `FEMPTY`, `f` |-> `g`, `fs` |-> `fs'`,
          `a` |-> `b`, `suspended` |-> `suspended'`]
-        (SPEC_ALL inl_boundary_source_shape_at)) >> simp[Abbr `cf`] >> metis_tac[]) >>
+        (SPEC_ALL inl_boundary_source_inst_shape_at)) >> simp[Abbr `cf`] >> metis_tac[]) >>
      BETA_TAC >> qx_genl_tac [`ob`,`k`,`mids`,`cb`,`r`] >> disch_tac >>
      mp_tac (BETA_RULE (Q.INST [`fn` |-> `callee`, `s` |-> `cs`, `t` |-> `cs`,
        `b0` |-> `ob`, `a` |-> `k`, `bk` |-> `cb`] (SPEC_ALL lower_budget_extend_entry_outside))) >>
@@ -6449,7 +6426,7 @@ Proof
      disch_then ACCEPT_TAC) >>
   asm_rewrite_tac[] >>
   `!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands` by
-    (drule_all_then strip_assume_tac inl_boundary_source_shape_at >>
+    (drule_all_then strip_assume_tac inl_boundary_source_inst_shape_at >>
      drule_all loadElimOccurrenceTheory.le_active_inst_lookup >> strip_tac >>
      qabbrev_tac `omitted = discarded owner` >>
      mp_tac (BETA_RULE (Q.INST
@@ -7261,7 +7238,7 @@ Proof
   BETA_TAC >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `vs.vs_allocas = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
-  drule_all inl_boundary_source_shape_at >> strip_tac >>
+  drule_all inl_boundary_source_inst_shape_at >> strip_tac >>
   `raw_reachable vs C' a.ia_fn a.ia_inst a.ia_state /\
    inl_site_frame_position site f fs a /\ f.if_state = s /\ f.if_fn = fn` by
     (fs[inl_site_boundary_projected_def, inl_frame_projection_def, inl_at_activation_def] >>
@@ -7514,7 +7491,7 @@ Proof
       (fn th => MAP_EVERY assume_tac (List.concat (map CONJUNCTS (CONJUNCTS th)))))
     (MAP_EVERY assume_tac o CONJUNCTS)) >>
   `vs.vs_allocas = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
-  drule_all_then strip_assume_tac inl_boundary_source_shape_at >>
+  drule_all_then strip_assume_tac inl_boundary_source_inst_shape_at >>
   drule_all_then strip_assume_tac inl_reach_source_shape_at >>
   drule_all_then assume_tac inl_boundary_target_functions_at >>
   `guarded_frame_reachable vs C' point.bp_stack point.bp_params point.bp_prov
@@ -7658,7 +7635,7 @@ Proof
       `sites`,`dyn`,`root`,`troot`,`source`,`marks`,`tmarks`,`links`,`snapshots`]
       (fn th => MAP_EVERY assume_tac (List.concat (map CONJUNCTS (CONJUNCTS th)))))
     (MAP_EVERY assume_tac o CONJUNCTS)) >>
-  drule_all_then strip_assume_tac inl_boundary_source_shape_at >>
+  drule_all_then strip_assume_tac inl_boundary_source_inst_shape_at >>
   `vs.vs_vars = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
   mp_tac (SPEC_ALL inl_first_cut_mapped_value_inst_at) >>
   impl_tac >- simp[is_param_opcode_def] >> strip_tac >>
@@ -7923,7 +7900,7 @@ Triviality inl_projected_scalar_progress_at:
   ?ev dst. joint_transition C (JointConfig stk PG G tn fn i s oms om hs h) ev dst
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule_all_then strip_assume_tac inl_boundary_source_shape_at >>
+  drule_all_then strip_assume_tac inl_boundary_source_inst_shape_at >>
   drule_all_then strip_assume_tac inl_reach_source_shape_at >>
   drule_all_then strip_assume_tac inl_reach_source_cursor_at >>
   `vs.vs_vars = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
@@ -8101,7 +8078,7 @@ Proof
       `sites`,`dyn`,`root`,`troot`,`source`,`src_marks`,`tmarks`,`links`,`snapshots`]
       (fn th => MAP_EVERY assume_tac (List.concat (map CONJUNCTS (CONJUNCTS th))))
       o SIMP_RULE bool_ss [joint_config_case_def] o BETA_RULE) >>
-  drule_all_then strip_assume_tac inl_boundary_source_shape_at >>
+  drule_all_then strip_assume_tac inl_boundary_source_inst_shape_at >>
   drule_all_then strip_assume_tac inl_reach_source_shape_at >>
   drule_all_then strip_assume_tac inl_reach_source_cursor_at >>
   drule_all_then strip_assume_tac lowerDloadPtrRawReachableTheory.active_inst_block_lookup >>
@@ -8238,7 +8215,7 @@ Proof
       `sites`,`dyn`,`root`,`troot`,`source`,`src_marks`,`tmarks`,`links`,`snapshots`]
       (fn th => MAP_EVERY assume_tac (List.concat (map CONJUNCTS (CONJUNCTS th))))
       o SIMP_RULE bool_ss [joint_config_case_def] o BETA_RULE) >>
-  drule_all_then strip_assume_tac inl_boundary_source_shape_at >>
+  drule_all_then strip_assume_tac inl_boundary_source_inst_shape_at >>
   drule_all_then strip_assume_tac lowerDloadPtrRawReachableTheory.active_inst_block_lookup >>
   `!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands` by
     (mp_tac (INST [mk_var ("discarded", ``:string set``) |-> ``(discarded:num -> string set) owner``]
@@ -8360,7 +8337,7 @@ Proof
       `sites`,`dyn`,`root`,`troot`,`source`,`src_marks`,`tmarks`,`links`,`snapshots`]
       (fn th => MAP_EVERY assume_tac (List.concat (map CONJUNCTS (CONJUNCTS th))))
       o SIMP_RULE bool_ss [joint_config_case_def] o BETA_RULE) >>
-  drule_all_then strip_assume_tac inl_boundary_source_shape_at >>
+  drule_all_then strip_assume_tac inl_boundary_source_inst_shape_at >>
   drule_all_then strip_assume_tac inl_reach_source_shape_at >>
   drule_all_then strip_assume_tac inl_reach_source_cursor_at >>
   drule_all_then strip_assume_tac inl_boundary_effect_opcode_facts >>
@@ -8915,7 +8892,8 @@ Proof
               `sites`,`dyn`,`root`,`troot`,`source`,`src_marks`,`tmarks`,`links`,`snapshots`]
               (assume_tac o CONJUNCT1)
               o SIMP_RULE bool_ss [joint_config_case_def] o BETA_RULE) >>
-          drule_all_then strip_assume_tac inl_boundary_source_shape >>
+          drule_all_then strip_assume_tac (REWRITE_RULE [inliner_shape_ok_at_o1]
+           (Q.INST [`shape` |-> `ShapeO1`] inl_boundary_source_inst_shape_at)) >>
           drule_all inl_boundary_defined_progress >>
           disch_then (qspecl_then [`oms`,`om`,`hs`,`h`]
             (qx_choosel_then [`new_ev`,`new_dst`] assume_tac)) >>
@@ -8981,7 +8959,8 @@ Proof
     (qx_choosel_then [`discarded`,`n`,`owner`,`U`,`B`,`HP`,`H`,`f`,`fs`,`a`,`suspended`,
       `sites`,`dyn`,`root`,`troot`,`source`,`src_marks`,`tmarks`,`links`,`snapshots`]
       (assume_tac o CONJUNCT1) o SIMP_RULE bool_ss [joint_config_case_def] o BETA_RULE) >>
-  drule_all_then strip_assume_tac inl_boundary_source_shape >>
+  drule_all_then strip_assume_tac (REWRITE_RULE [inliner_shape_ok_at_o1]
+           (Q.INST [`shape` |-> `ShapeO1`] inl_boundary_source_inst_shape_at)) >>
   `raw_reachable vs C fn i s` by
     (drule_then assume_tac inliner_shape_context_functions >>
      irule frameRawProjectionTheory.frame_reachable_raw >> simp[] >>
@@ -9068,7 +9047,7 @@ Proof
      impl_tac >- (rpt conj_tac >> first_assum
        (ACCEPT_TAC o SIMP_RULE bool_ss [joint_config_case_def] o BETA_RULE)) >>
      simp_tac bool_ss []) >>
-  drule_all_then strip_assume_tac inl_boundary_source_shape_at >>
+  drule_all_then strip_assume_tac inl_boundary_source_inst_shape_at >>
   Cases_on `i.inst_opcode = OFFSET`
   >- (`vs.vs_vars = FEMPTY /\ ~is_param_opcode i.inst_opcode /\
         ~MEM i.inst_opcode [JMP;JNZ;PHI;INVOKE;RET;RETFMP]` by
@@ -9525,7 +9504,7 @@ Proof
   `active_inst a.ia_fn a.ia_inst a.ia_state /\ ALL_DISTINCT (fn_labels a.ia_fn)` by
     (qhdtm_assum `inl_site_boundary_projected`
       (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
-     drule_all_then strip_assume_tac inl_boundary_source_shape_at >>
+     drule_all_then strip_assume_tac inl_boundary_source_inst_shape_at >>
      qpat_assum `inl_at_activation vs C' a`
        (assume_tac o MATCH_MP execution_prefix_active o CONJUNCT2 o
          PURE_REWRITE_RULE [inl_at_activation_def]) >>
@@ -9638,7 +9617,7 @@ Proof
   qhdtm_assum `inl_site_boundary_projected`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
   `f.if_state = s` by fs[inl_frame_projection_def] >>
-  drule_all_then strip_assume_tac inl_boundary_source_shape_at >>
+  drule_all_then strip_assume_tac inl_boundary_source_inst_shape_at >>
   drule_all_then strip_assume_tac inl_reach_source_cursor_at >>
   `active_inst act.ia_fn j act.ia_state` by
     (qpat_assum `active_inst point.bp_fn j point.bp_state`
@@ -10006,7 +9985,7 @@ Proof
         `sites`,`dyn`,`root`,`troot`,`source`,`marks`,`tmarks`,`links`,`snapshots`]
       (fn th => MAP_EVERY assume_tac (CONJUNCTS th))
       o SIMP_RULE bool_ss [joint_config_case_def] o BETA_RULE) >>
-  drule_all_then strip_assume_tac inl_boundary_source_shape_at >>
+  drule_all_then strip_assume_tac inl_boundary_source_inst_shape_at >>
   drule_all_then strip_assume_tac inl_reach_source_cursor_at >>
   qhdtm_assum `inl_site_boundary_projected`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
@@ -10276,7 +10255,7 @@ Proof
       `sites`,`dyn`,`root`,`troot`,`source`,`marks`,`tmarks`,`links`,`snapshots`]
       (fn th => MAP_EVERY assume_tac (List.concat (map CONJUNCTS (CONJUNCTS th)))))
     (MAP_EVERY assume_tac o CONJUNCTS)) >>
-  drule_all_then strip_assume_tac inl_boundary_source_shape_at >>
+  drule_all_then strip_assume_tac inl_boundary_source_inst_shape_at >>
   drule_all_then strip_assume_tac inl_reach_source_cursor_at >>
   qhdtm_assum `inl_site_boundary_projected`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
@@ -10760,7 +10739,7 @@ Proof
   drule_then strip_assume_tac raw_reachable_members >>
   `wf_function fn` by fs[EVERY_MEM] >>
   Cases_on `i.inst_opcode = JMP`
-  >- (drule_all_then strip_assume_tac inliner_raw_prefix_shape_at >>
+  >- (drule_all_then strip_assume_tac inl_reach_source_shape_at >>
       `inst_shape_ok i` by
         (mp_tac (Q.INST [`shape` |-> `shape`, `inst` |-> `i`]
           (SPEC_ALL inst_shape_ok_at_regular_opcode)) >> simp[]) >>

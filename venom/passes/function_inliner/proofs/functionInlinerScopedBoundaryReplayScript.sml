@@ -2305,10 +2305,8 @@ Proof
   qhdtm_x_assum `inl_site_boundary_projected`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
   drule_all inl_fit_ret_source_pre_fmp >> strip_tac >>
-  `EVERY wf_function C.ctx_functions`by metis_tac[inliner_shape_context_functions_at] >>
-  `raw_reachable vs C fn i s`by
-    metis_tac[occ_frame_reachable_projection, frameRawProjectionTheory.frame_reachable_raw] >>
-  drule_all inliner_raw_prefix_shape_at >> strip_tac >>
+  drule_then assume_tac occ_frame_reachable_projection >>
+  drule_all_then strip_assume_tac inl_reach_source_shape_at >>
   `inst_shape_ok i` by
     (mp_tac (Q.INST [`shape` |-> `shape`, `inst` |-> `i`]
        (SPEC_ALL inst_shape_ok_at_regular_opcode)) >> simp[]) >>
