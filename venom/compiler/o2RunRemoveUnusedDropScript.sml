@@ -155,6 +155,95 @@ QED
 
 (* 2a. The ghosts through a block's PHIs.  Owner: drop half; model
    ru_phi_ghosts (o2RunRemoveUnusedKeepGas), stated for the keep ghosts. *)
+Triviality ru_drop_lookup_filter:
+  unused_alloca_drop fn fn' ==>
+  lookup_block l fn'.fn_blocks =
+    OPTION_MAP (\bb. bb with bb_instructions :=
+      FILTER (\i. MEM i (fn_insts fn')) bb.bb_instructions)
+      (lookup_block l fn.fn_blocks) /\
+  (!bb i. MEM bb fn.fn_blocks /\ MEM i bb.bb_instructions /\
+          ~MEM i (fn_insts fn') ==> i.inst_opcode = ALLOCA)
+Proof
+  strip_tac >>
+  qpat_x_assum `unused_alloca_drop _ _`
+    (strip_assume_tac o REWRITE_RULE [unused_alloca_drop_def]) >>
+  `!ins. MEM ins (fn_insts fn') <=> MEM ins (fn_insts fn) /\ ~Q ins` by
+    (gvs[fn_insts_def,fn_insts_blocks_MEM,MEM_MAP,MEM_FILTER,PULL_EXISTS] >>
+     metis_tac[]) >>
+  conj_tac >- (
+    `lookup_block l fn'.fn_blocks = OPTION_MAP
+       (\bb. bb with bb_instructions := FILTER (\i. ~Q i) bb.bb_instructions)
+       (lookup_block l fn.fn_blocks)` by
+      (qpat_assum `fn' = _` (fn th => ONCE_REWRITE_TAC [th]) >>
+       simp[passSimulationPropsTheory.lookup_block_map]) >>
+    qpat_x_assum `fn' = _` kall_tac >>
+    Cases_on `lookup_block l fn.fn_blocks` >- gvs[] >>
+    gvs[] >>
+    `MEM x fn.fn_blocks` by metis_tac[venomExecProofsTheory.lookup_block_MEM] >>
+    simp[basic_block_component_equality,rich_listTheory.FILTER_EQ] >>
+    metis_tac[MEM_fn_insts]) >>
+  metis_tac[MEM_fn_insts]
+QED
+
+Triviality ru_drop_phi_operands:
+  drop_ghosts lo fl sites target HP H PG G tn PG' G' tn' /\
+  (!v. MEM (Var v) i.inst_operands ==> MEM v (fn_ir_vars target)) ==>
+  phi_prov prev G' i = drop_site_reloc sites (phi_prov prev H i) (phi_prov prev G i) /\
+  phi_taint prev tn' i = phi_taint prev tn i
+Proof
+  strip_tac >> Cases_on `prev` >> simp[phi_prov_def,phi_taint_def,drop_site_reloc_def] >>
+  Cases_on `resolve_phi x i.inst_operands` >> simp[drop_site_reloc_def] >>
+  Cases_on `x'` >> simp[op_prov_def,op_taint_def,drop_site_reloc_def] >>
+  fs[drop_ghosts_def,FLOOKUP_DRESTRICT] >>
+  `MEM s (fn_ir_vars target)` by metis_tac[venomExecProofsTheory.resolve_phi_MEM_el] >>
+  gvs[drop_site_reloc_def]
+QED
+
+Triviality ru_drop_phi_list:
+  !xs. drop_ghosts lo fl sites target HP H PG G tn PG' G' tn' /\
+  (!i j. i < j /\ j < LENGTH xs /\ (EL j xs).inst_opcode = PHI ==>
+         (EL i xs).inst_opcode = PHI) /\
+  (!i. MEM i xs /\ i.inst_opcode = PHI ==> MEM i (fn_insts target)) ==>
+  drop_ghosts lo fl sites target HP (phis_prov prev H xs) PG (phis_prov prev G xs)
+    (tn with t_var := phis_taint prev tn xs) PG'
+    (phis_prov prev G' (FILTER (\i. MEM i (fn_insts target)) xs))
+    (tn' with t_var := phis_taint prev tn' (FILTER (\i. MEM i (fn_insts target)) xs))
+Proof
+  Induct >- simp[phis_prov_def,phis_taint_def,taint_component_equality] >>
+  rpt gen_tac >> strip_tac >> Cases_on `h.inst_opcode = PHI`
+  >- (`MEM h (fn_insts target)` by metis_tac[MEM] >>
+      `!v. MEM v h.inst_outputs \/ MEM (Var v) h.inst_operands ==>
+           MEM v (fn_ir_vars target)` by
+        (simp[irSupplyTheory.fn_ir_vars_member,inst_uses_def,MEM_operand_vars_eq_Var] >>
+         metis_tac[fn_insts_mem_block]) >>
+      `phi_prov prev G' h = drop_site_reloc sites (phi_prov prev H h) (phi_prov prev G h) /\
+       phi_taint prev tn' h = phi_taint prev tn h` by
+        (irule ru_drop_phi_operands >> metis_tac[]) >>
+      `drop_ghosts lo fl sites target HP (phis_prov prev H xs) PG (phis_prov prev G xs)
+        (tn with t_var := phis_taint prev tn xs) PG'
+        (phis_prov prev G' (FILTER (\i. MEM i (fn_insts target)) xs))
+        (tn' with t_var := phis_taint prev tn' (FILTER (\i. MEM i (fn_insts target)) xs))` by
+        (first_x_assum irule >> rpt conj_tac >> simp[]
+         >- (rpt strip_tac >> qpat_assum `!i j. _` (qspecl_then [`SUC i`,`SUC j`] mp_tac) >>
+             simp[rich_listTheory.EL_CONS]) >> metis_tac[MEM]) >>
+      pop_assum (strip_assume_tac o SIMP_RULE (srw_ss()) [drop_ghosts_def]) >>
+      simp[phis_prov_def,phis_taint_def,drop_ghosts_def] >>
+      simp[o1FrameLockstepTheory.FLOOKUP_set_prov,o2Keep2StepTheory.FLOOKUP_set_var_taint] >>
+      conj_tac >- (gen_tac >> Cases_on `MEM v h.inst_outputs` >>
+                   Cases_on `h.inst_outputs = [v]` >> gvs[drop_site_reloc_def]) >>
+      simp[FLOOKUP_EXT,FUN_EQ_THM,FLOOKUP_DRESTRICT,
+           o2Keep2StepTheory.FLOOKUP_set_var_taint] >>
+      conj_tac >- (gen_tac >> Cases_on `MEM x h.inst_outputs` >> gvs[FLOOKUP_DRESTRICT]) >>
+      asm_rewrite_tac[]) >>
+  `EVERY (\i. i.inst_opcode <> PHI) (FILTER (\i. MEM i (fn_insts target)) xs)` by
+    (simp[EVERY_FILTER,EVERY_EL] >> rpt strip_tac >>
+     qpat_assum `!i j. _` (qspecl_then [`0`,`SUC n`] mp_tac) >> simp[rich_listTheory.EL_CONS]) >>
+  Cases_on `MEM h (fn_insts target)` >>
+  simp[phis_prov_def,phis_taint_def,taint_component_equality,
+       o1ContractSimplifyCfgSrcFrameTheory.scfg_phis_prov_no_phi,
+       o1ContractSimplifyCfgSrcFrameTheory.scfg_phis_taint_no_phi]
+QED
+
 Theorem ru_drop_phi_ghosts:
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ unused_alloca_drop fn fn' /\
   s.vs_current_bb = t.vs_current_bb /\ s.vs_prev_bb = t.vs_prev_bb /\
@@ -163,7 +252,15 @@ Theorem ru_drop_phi_ghosts:
     PG (entry_prov fn s G) (entry_taint_vars fn s tn)
     PG' (entry_prov fn' t G') (entry_taint_vars fn' t tn')
 Proof
-  cheat
+  strip_tac >> drule ru_drop_lookup_filter >>
+  disch_then (qspec_then `s.vs_current_bb` strip_assume_tac) >>
+  simp[entry_prov_def,entry_taint_vars_def] >>
+  Cases_on `lookup_block s.vs_current_bb fn.fn_blocks` >> gvs[] >>
+  irule ru_drop_phi_list >> simp[] >>
+  `MEM x fn.fn_blocks` by metis_tac[venomExecProofsTheory.lookup_block_MEM] >>
+  `bb_well_formed x` by fs[wf_function_def,EVERY_MEM] >>
+  conj_tac >- (rpt strip_tac >> CCONTR_TAC >> res_tac >> gvs[]) >>
+  fs[bb_well_formed_def]
 QED
 
 (* 2b. The states through a jump and the next block's PHIs.  Owner: drop
