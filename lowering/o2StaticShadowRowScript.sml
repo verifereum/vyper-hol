@@ -388,7 +388,7 @@ Proof
   asm_simp_tac bool_ss (through_cases ``\r:exec_result. r = Error e`` @
     [pairTheory.pair_CASE_def, pairTheory.UNCURRY, exec_result_distinct,
      exec_result_11, LET_THM]) >>
-  rpt (CASE_TAC >> simp[])
+  strip_tac >> rpt (BasicProvers.TOP_CASE_TAC >> fs[])
 QED
 
 Theorem static_shadow_base_abort[local]:
@@ -461,14 +461,18 @@ Overload shadow_base_outcomes = ``\r saved next. case r of
   OK t => t.vs_outcomes = next | IntRet ir t => t.vs_outcomes = saved
   | Halt t => t.vs_outcomes = saved | Abort a t => t.vs_outcomes = saved | Error e => T``
 
+val shadow_opcode_ss = bool_ss ++ simpLib.type_ssfrag ``:opcode``
+
 Theorem static_shadow_base_outcomes[local]:
   shadow_base_outcomes (step_inst_base inst s) s.vs_outcomes
     (DROP (if MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2]
            then 1 else 0) s.vs_outcomes)
 Proof
   Cases_on `inst.inst_opcode` >>
-  with_opcode_clause (fn clauses => simp(clauses @ [Excl "consume_call_outcome_eq",
-    Excl "consume_create_outcome_eq"])) >>
+  with_opcode_clause (fn clauses =>
+    qpat_assum `inst.inst_opcode = _` (fn opcode =>
+      PURE_ONCE_REWRITE_TAC (map (fn clause => MATCH_MP clause opcode) clauses))) >>
+  simp_tac shadow_opcode_ss [listTheory.MEM, listTheory.DROP_0] >>
   PURE_REWRITE_TAC [exec_pure1_def, exec_pure2_def, exec_pure3_def,
     exec_read0_def, exec_read1_def, exec_write2_def, exec_alloca_def, exec_gas_def] >>
   asm_simp_tac bool_ss
@@ -809,27 +813,6 @@ Proof
   first_x_assum (qspecl_then [`n`, `inst'`, `reached`] mp_tac) >> simp[]
 QED
 
-(* Every frame-reachable shadow state is the shadow of a frame-reachable
-   static state, with related saved frames, the same provenance and
-   variable taint, the same outcomes consumed, and no more storage or
-   transient taint: only the
-   shadow can adopt a call's outcome, which clears those two. *)
-Theorem static_shadow_frame_reachable_converse:
-  vs.vs_call_ctx.cc_static /\ static_write_free C vs /\
-  EVERY wf_function C.ctx_functions /\
-  frame_reachable F (static_shadow vs) C stk PG G tn fn inst sh ==>
-  ?stk0 tn0 s.
-    frame_reachable F vs C stk0 PG G tn0 fn inst s /\ static_shadow_rel s sh /\
-    (?k. s.vs_outcomes = DROP k vs.vs_outcomes /\
-         sh.vs_outcomes = DROP k (static_shadow vs).vs_outcomes) /\
-    LIST_REL (\f0 f. f0 with cf_state := f.cf_state = f /\
-                     static_shadow_rel f0.cf_state f.cf_state) stk0 stk /\
-    tn0.t_mem = tn.t_mem /\ tn0.t_var = tn.t_var /\ tn0.t_imm = tn.t_imm /\
-    tn.t_stor SUBSET tn0.t_stor /\ tn.t_trans SUBSET tn0.t_trans
-Proof
-  cheat
-QED
-
 Overload shadow_reached = ``\vs s sh.
   s.vs_call_ctx.cc_static /\ static_shadow_rel s sh /\
   ?k. s.vs_outcomes = DROP k vs.vs_outcomes /\
@@ -967,6 +950,269 @@ Proof
   >- (irule raw_reachable_callee >>
       metis_tac[static_shadow_rel_eval_operands, static_shadow_active_inst]) >>
   metis_tac[]
+QED
+
+Theorem shadow_static_ok_no_store[local]:
+  s.vs_call_ctx.cc_static /\ step_inst fuel C i s = OK t ==>
+  i.inst_opcode <> SSTORE /\ i.inst_opcode <> TSTORE
+Proof
+  strip_tac >> conj_tac >> strip_tac >> fs[step_inst_non_invoke] >>
+  with_opcode_clause (fn clauses => fs(clauses @ [exec_write2_def, AllCaseEqs()])) >>
+  rpt strip_tac >> gvs[eval_operands_def, AllCaseEqs()]
+QED
+
+Theorem shadow_step_ghost[local]:
+  static_shadow_rel s sh /\ static_shadow_rel t th /\
+  i.inst_opcode <> SSTORE /\ i.inst_opcode <> TSTORE /\
+  tn.t_stor = {} /\ tn.t_trans = {} ==>
+  step_prov PG G i t = step_prov PG G i th /\
+  step_taint i s t tn = step_taint i sh th tn /\
+  (step_taint i sh th tn).t_stor = {} /\ (step_taint i sh th tn).t_trans = {}
+Proof
+  strip_tac >>
+  `!op. eval_operand op sh = eval_operand op s` by simp[static_shadow_rel_eval_operand] >>
+  `!ops. eval_operands ops sh = eval_operands ops s` by simp[static_shadow_rel_eval_operands] >>
+  `sh.vs_call_entry_fmp = s.vs_call_entry_fmp /\ sh.vs_fmp = s.vs_fmp /\
+   sh.vs_allocas = s.vs_allocas /\ th.vs_returndata = t.vs_returndata /\
+   th.vs_allocas = t.vs_allocas /\ th.vs_fmp = t.vs_fmp /\ th.vs_vars = t.vs_vars` by
+    fs[static_shadow_rel_def, static_shadow_def, venom_state_component_equality] >>
+  `source_memory_write_ranges i sh = source_memory_write_ranges i s` by
+    simp[codegenRelTheory.source_memory_write_ranges_def,
+         codegenRelTheory.fixed_source_write_range_def, codegenRelTheory.sized_source_write_range_def] >>
+  simp[step_prov_def, out_prov_def, lookup_var_def, step_taint_def, mem_taint_def,
+    step_writes_def, new_site_bytes_def, written_taint_def, out_taint_def, imm_taint_def,
+    store_taint_def, adopt_reset_def] >> rpt IF_CASES_TAC >> simp[]
+QED
+
+Theorem shadow_block_ghost[local]:
+  static_shadow_rel s sh ==>
+  entry_prov fn s G = entry_prov fn sh G /\
+  entry_taint_vars fn s tn = entry_taint_vars fn sh tn /\
+  (entry_taint_vars fn sh tn).t_stor = tn.t_stor /\
+  (entry_taint_vars fn sh tn).t_trans = tn.t_trans
+Proof
+  strip_tac >>
+  `sh.vs_current_bb = s.vs_current_bb /\ sh.vs_prev_bb = s.vs_prev_bb` by
+    fs[static_shadow_rel_def, static_shadow_def, venom_state_component_equality] >>
+  simp[entry_prov_def, entry_taint_vars_def] >> CASE_TAC >> simp[]
+QED
+
+Theorem shadow_frame_raw[local]:
+  EVERY wf_function C.ctx_functions /\ frame_reachable F vs C stk PG G tn fn i s ==>
+  raw_reachable vs C fn i s
+Proof
+  strip_tac >> drule frame_reachable_raw_certificate_labels >>
+  fs[listTheory.EVERY_MEM, wf_function_def]
+QED
+
+Theorem shadow_reached_intret[local]:
+  s.vs_call_ctx.cc_static /\ static_shadow_rel s sh /\
+  s.vs_outcomes = DROP k vs.vs_outcomes /\
+  sh.vs_outcomes = DROP k (static_shadow vs).vs_outcomes /\
+  EVERY wf_function C.ctx_functions /\ raw_reachable vs C fn i s /\
+  static_write_free C vs /\ step_inst fuel C i sh = IntRet ret th ==>
+  ?t. step_inst fuel C i s = IntRet ret t /\ shadow_reached vs t th
+Proof
+  strip_tac >> drule_all shadow_reachable_agree >>
+  disch_then (qspec_then `fuel` mp_tac) >>
+  mp_tac (Q.SPECL [`fuel`, `C`, `i`, `s`, `sh`] (cj 1 static_shadow_runs)) >>
+  Cases_on `step_inst fuel C i s` >> simp[static_shadow_result_rel_def] >>
+  rpt strip_tac >> simp[] >> qexists_tac `k' + k` >> simp[DROP_DROP_T]
+QED
+
+Theorem shadow_reached_return[local]:
+  caller.vs_call_ctx.cc_static /\ static_shadow_rel caller caller_h /\
+  t.vs_call_ctx.cc_static /\ static_shadow_rel t th /\
+  t.vs_outcomes = DROP k vs.vs_outcomes /\ th.vs_outcomes = DROP k (static_shadow vs).vs_outcomes /\
+  bind_outputs outs ret.iret_values (adopt_return_fmp ret (merge_callee_state caller_h th)) = SOME uh ==>
+  ?u. bind_outputs outs ret.iret_values (adopt_return_fmp ret (merge_callee_state caller t)) = SOME u /\
+      shadow_reached vs u uh
+Proof
+  strip_tac >>
+  qabbrev_tac `m = adopt_return_fmp ret (merge_callee_state caller t)` >>
+  qabbrev_tac `mh = adopt_return_fmp ret (merge_callee_state caller_h th)` >>
+  `static_shadow_rel m mh /\ m.vs_call_ctx.cc_static /\
+   m.vs_outcomes = t.vs_outcomes /\ mh.vs_outcomes = th.vs_outcomes` by
+    (simp[Abbr `m`, Abbr `mh`, static_shadow_rel_adopt_return, static_shadow_rel_merge_callee] >>
+     Cases_on `ret.iret_adopt_fmp` >> simp[adopt_return_fmp_def, merge_callee_state_def]) >>
+  Cases_on `bind_outputs outs ret.iret_values m`
+  >- (fs[bind_outputs_def, AllCaseEqs()]) >>
+  drule_all static_shadow_bind_outputs >> strip_tac >> gvs[] >>
+  imp_res_tac bind_outputs_oracle >> simp[] >> qexists_tac `k` >> simp[]
+QED
+
+Overload shadow_saved_frames = ``LIST_REL
+  (\f0 f. f0 with cf_state := f.cf_state = f /\
+          static_shadow_rel f0.cf_state f.cf_state /\ f0.cf_state.vs_call_ctx.cc_static)``
+
+Theorem shadow_frame_step[local]:
+  s.vs_call_ctx.cc_static /\ static_shadow_rel s sh /\
+  s.vs_outcomes = DROP k vs.vs_outcomes /\
+  sh.vs_outcomes = DROP k (static_shadow vs).vs_outcomes /\
+  EVERY wf_function C.ctx_functions /\ frame_reachable F vs C stk PG G tn fn i s /\
+  static_write_free C vs /\ step_inst fuel C i sh = OK th /\
+  tn.t_stor = {} /\ tn.t_trans = {} ==>
+  ?t. step_inst fuel C i s = OK t /\ shadow_reached vs t th /\
+      step_prov PG G i t = step_prov PG G i th /\
+      step_taint i s t tn = step_taint i sh th tn /\
+      (step_taint i sh th tn).t_stor = {} /\ (step_taint i sh th tn).t_trans = {}
+Proof
+  strip_tac >> drule_all shadow_frame_raw >> strip_tac >>
+  drule_all shadow_reached_ok >> strip_tac >>
+  drule_all shadow_static_ok_no_store >> strip_tac >>
+  mp_tac (Q.INST [`s` |-> `s`, `sh` |-> `sh`, `t` |-> `t`, `th` |-> `th`]
+    shadow_step_ghost) >> simp[] >> strip_tac >>
+  qexists_tac `k'` >> simp[]
+QED
+
+Theorem shadow_saved_frames_result[local]:
+  shadow_saved_frames stk0 stk ==>
+  LIST_REL (\f0 f. f0 with cf_state := f.cf_state = f /\
+                   static_shadow_rel f0.cf_state f.cf_state) stk0 stk
+Proof
+  qid_spec_tac `stk` >> Induct_on `stk0` >> Cases >> simp[] >> metis_tac[]
+QED
+
+Theorem shadow_guarded_frame_reachable_induction:
+  !Q sh0 C stk PG G tn fn inst sh.
+    frame_reachable_while F Q sh0 C stk PG G tn fn inst sh ==>
+    !vs. sh0 = static_shadow vs /\ vs.vs_call_ctx.cc_static /\
+         static_write_free C vs /\ EVERY wf_function C.ctx_functions /\
+         (!G tn fn i s sh. static_shadow_rel s sh ==> (Q G tn fn i s <=> Q G tn fn i sh)) ==>
+    tn.t_stor = {} /\ tn.t_trans = {} /\
+    ?stk0 s. frame_reachable_while F Q vs C stk0 PG G tn fn inst s /\
+      shadow_reached vs s sh /\ shadow_saved_frames stk0 stk
+Proof
+  ho_match_mp_tac frame_reachable_while_ind >> rpt conj_tac
+  >- suspend "entry"
+  >- suspend "next"
+  >- suspend "block"
+  >- suspend "call"
+  >> suspend "ret"
+QED
+
+Resume shadow_guarded_frame_reachable_induction[entry]:
+  rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >> gvs[entry_taint_def] >>
+  drule_all shadow_reached_entry >> strip_tac >>
+  qexists_tac `s` >> simp[GSYM entry_taint_def] >>
+  conj_tac
+  >- (irule frame_reachable_while_entry >> metis_tac[static_shadow_active_inst]) >>
+  qexists_tac `k` >> simp[]
+QED
+
+Resume shadow_guarded_frame_reachable_induction[next]:
+  rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >> gvs[] >>
+  qpat_x_assum `!vs'. _` (qspec_then `vs` mp_tac) >> simp[] >> strip_tac >>
+  imp_res_tac decodeStopReachTheory.frame_reachable_while_unrestricted >>
+  drule_all shadow_frame_step >> strip_tac >> simp[] >>
+  `sh.vs_inst_idx = s.vs_inst_idx` by metis_tac[shadow_reached_cursor] >>
+  `static_shadow_rel (t with vs_inst_idx := SUC s.vs_inst_idx)
+                     (s' with vs_inst_idx := SUC sh.vs_inst_idx)` by
+    simp[static_shadow_rel_updates] >>
+  qexistsl_tac [`stk0`, `t with vs_inst_idx := SUC s.vs_inst_idx`] >>
+  simp[] >> conj_tac
+  >- (mp_tac (Q.SPECL [`F`, `Q`, `vs`, `C`, `stk0`, `PG`, `G`, `tn`, `fn`,
+        `inst`, `inst'`, `s`, `t`, `fuel`] frame_reachable_while_next) >>
+      simp[] >> metis_tac[static_shadow_active_inst]) >>
+  qexists_tac `k'` >> simp[]
+QED
+
+Resume shadow_guarded_frame_reachable_induction[block]:
+  rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >> gvs[] >>
+  qpat_x_assum `!vs'. _` (qspec_then `vs` mp_tac) >> simp[] >> strip_tac >>
+  imp_res_tac decodeStopReachTheory.frame_reachable_while_unrestricted >>
+  drule_all shadow_frame_raw >> strip_tac >>
+  drule_all shadow_reached_ok >> strip_tac >>
+  drule_all shadow_reached_block >> strip_tac >>
+  `entry_prov fn t G = entry_prov fn s' G /\
+   entry_taint_vars fn t tn = entry_taint_vars fn s' tn /\
+   (entry_taint_vars fn s' tn).t_stor = tn.t_stor /\
+   (entry_taint_vars fn s' tn).t_trans = tn.t_trans` by metis_tac[shadow_block_ghost] >>
+  simp[] >> qexistsl_tac [`stk0`, `t'`] >> simp[] >>
+  conj_tac
+  >- (mp_tac (Q.SPECL [`F`, `Q`, `vs`, `C`, `stk0`, `PG`, `G`, `tn`, `fn`,
+        `inst`, `inst'`, `s`, `t`, `t'`, `fuel`] frame_reachable_while_block) >>
+      simp[] >> metis_tac[shadow_reached_cursor, static_shadow_active_inst]) >>
+  qexists_tac `k''` >> simp[]
+QED
+
+Resume shadow_guarded_frame_reachable_induction[call]:
+  rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >> gvs[] >>
+  qpat_x_assum `!vs'. _` (qspec_then `vs` mp_tac) >> simp[] >> strip_tac >>
+  drule_all shadow_reached_callee >> strip_tac >>
+  qexistsl_tac [`<|cf_fn := fn; cf_inst := inst; cf_state := s;
+                   cf_params := PG; cf_prov := G; cf_tvar := tn.t_var|> :: stk0`, `t`] >>
+  simp[] >> conj_tac
+  >- (mp_tac (Q.SPECL [`F`, `Q`, `vs`, `C`, `stk0`, `PG`, `G`, `tn`, `fn`,
+        `inst`, `s`, `nm`, `ops`, `fn'`, `args`, `c`, `t`, `inst'`] frame_reachable_while_call) >>
+      simp[] >> metis_tac[static_shadow_rel_eval_operands, static_shadow_active_inst]) >>
+  qexists_tac `k'` >> simp[]
+QED
+
+Resume shadow_guarded_frame_reachable_induction[ret]:
+  rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >> gvs[] >>
+  qpat_x_assum `!vs'. _` (qspec_then `vs` mp_tac) >> simp[] >> strip_tac >> gvs[] >>
+  qmatch_asmsub_rename_tac `frame_reachable_while F Q vs C (saved::rest) PG G tn fn inst s` >>
+  `saved.cf_fn = f.cf_fn /\ saved.cf_inst = f.cf_inst /\ saved.cf_params = f.cf_params /\
+   saved.cf_prov = f.cf_prov /\ saved.cf_tvar = f.cf_tvar` by
+    (qpat_assum `saved with cf_state := f.cf_state = f` mp_tac >>
+     simp[call_frame_component_equality]) >>
+  imp_res_tac decodeStopReachTheory.frame_reachable_while_unrestricted >>
+  drule_all shadow_frame_raw >> strip_tac >>
+  drule_all shadow_reached_intret >> strip_tac >>
+  rename1 `step_inst fuel C inst s = IntRet ret returned` >>
+  drule_all shadow_reached_return >> strip_tac >>
+  `f.cf_state.vs_inst_idx = saved.cf_state.vs_inst_idx` by metis_tac[shadow_reached_cursor] >>
+  `static_shadow_rel (u with vs_inst_idx := SUC saved.cf_state.vs_inst_idx)
+                     (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx)` by
+    simp[static_shadow_rel_updates] >>
+  qexistsl_tac [`rest`, `u with vs_inst_idx := SUC saved.cf_state.vs_inst_idx`] >>
+  simp[] >> conj_tac
+  >- (mp_tac (Q.SPECL [`F`, `Q`, `vs`, `C`, `saved`, `rest`, `PG`, `G`, `tn`, `fn`,
+        `inst`, `s`, `ret`, `returned`, `u`, `inst'`, `fuel`] frame_reachable_while_ret) >>
+      simp[] >> metis_tac[static_shadow_active_inst]) >>
+  qexists_tac `k''` >> simp[]
+QED
+
+Finalise shadow_guarded_frame_reachable_induction[local]
+
+Theorem shadow_frame_reachable_induction[local]:
+  !sh0 C stk PG G tn fn inst sh.
+    frame_reachable F sh0 C stk PG G tn fn inst sh ==>
+    !vs. sh0 = static_shadow vs /\ vs.vs_call_ctx.cc_static /\
+         static_write_free C vs /\ EVERY wf_function C.ctx_functions ==>
+    tn.t_stor = {} /\ tn.t_trans = {} /\
+    ?stk0 s. frame_reachable F vs C stk0 PG G tn fn inst s /\
+      shadow_reached vs s sh /\ shadow_saved_frames stk0 stk
+Proof
+  REWRITE_TAC [GSYM decodeStopReachTheory.frame_reachable_unguarded] >>
+  rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
+  drule shadow_guarded_frame_reachable_induction >>
+  disch_then (qspec_then `vs` mp_tac) >> simp[]
+QED
+
+(* Every frame-reachable shadow state is the shadow of a frame-reachable
+   static state, with related saved frames, the same provenance and
+   variable taint, the same outcomes consumed, and no more storage or
+   transient taint: only the
+   shadow can adopt a call's outcome, which clears those two. *)
+Theorem static_shadow_frame_reachable_converse:
+  vs.vs_call_ctx.cc_static /\ static_write_free C vs /\
+  EVERY wf_function C.ctx_functions /\
+  frame_reachable F (static_shadow vs) C stk PG G tn fn inst sh ==>
+  ?stk0 tn0 s.
+    frame_reachable F vs C stk0 PG G tn0 fn inst s /\ static_shadow_rel s sh /\
+    (?k. s.vs_outcomes = DROP k vs.vs_outcomes /\
+         sh.vs_outcomes = DROP k (static_shadow vs).vs_outcomes) /\
+    LIST_REL (\f0 f. f0 with cf_state := f.cf_state = f /\
+                     static_shadow_rel f0.cf_state f.cf_state) stk0 stk /\
+    tn0.t_mem = tn.t_mem /\ tn0.t_var = tn.t_var /\ tn0.t_imm = tn.t_imm /\
+    tn.t_stor SUBSET tn0.t_stor /\ tn.t_trans SUBSET tn0.t_trans
+Proof
+  strip_tac >> drule shadow_frame_reachable_induction >>
+  disch_then (qspec_then `vs` mp_tac) >> simp[] >> strip_tac >>
+  qexistsl_tac [`stk0`, `tn`, `s`] >> simp[shadow_saved_frames_result] >>
+  qexists_tac `k` >> simp[]
 QED
 
 (* The entry rows selected_raw_memory gives at a static entry hold at its
