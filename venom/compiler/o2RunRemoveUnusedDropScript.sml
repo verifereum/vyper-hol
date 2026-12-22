@@ -6,11 +6,14 @@
 Theory o2RunRemoveUnusedDrop
 Ancestors
   o2TransportDrop o2RemoveUnusedDropRelation o2RemoveUnusedDropAlloca
-  o1LowerDloadJointRelation
+  o1LowerDloadJointRelation o1LowerDloadJointArithmetic o1LowerDloadJointCompare
+  o1LowerDloadJointShift o1LowerDloadJointTernary o1LowerDloadJointResidualScalar
+  o1LowerDloadJointScalar o1LowerDloadJointAssign o1LowerDloadShared
+  o2PtrProvenance o2UnitShapeDefs unitShapeDefs contextActiveInstProps taintAgreeReadWindow
   o2PtrRunDriver o2PtrRow o2PassContract o1PassContract
   o1LowerDloadOccurrence contextCodegenRel codegenRel ptrDiscipline decodeStopReach
-  removeUnusedProofs gasEvents unitMemInv pointerConfinedDefs
-  venomInstProofs venomExecSemantics venomWf venomInst venomState
+  removeUnusedProofs gasEvents unitMemInv pointerConfinedDefs memLocDefs
+  venomInstProofs venomExecSemantics venomWf venomInst venomState opcodeClass
   list pred_set finite_map o1ContractSimplifyCfgSrcFrame[qualified]
 
 (* A source state and a target state of one frame with the same retained
@@ -326,12 +329,173 @@ QED
 
 (* 3b. Values of the operands.  Models: ld_joint_assign, arithmetic, binary,
    unary, ternary, shift, compare and residual_scalar _step. *)
+Theorem ru_drop_core_inputs[local]:
+  ^drop_input /\ ^lo_facts /\ ^core_premises ==>
+  ld_joint_core (dyn_floor Ck vs) lo D (a::MAP (\u. u.of_owner) U) B
+    H G sites fn' tn s t /\
+  ptr_state_ok lo G tn fn i s /\ frame_reachable F vs Ck stk PG G tn fn i s /\
+  active_inst fn i s /\ inst_wf i /\ opaque_use_ok fn' /\
+  MEM i (fn_insts fn') /\ LENGTH s.vs_params = LENGTH t.vs_params /\
+  (?P. EVERY (o2_ptr_ok P) Ck.ctx_functions /\
+       MEM fn Ck.ctx_functions /\ FDOM G SUBSET fn_pv P fn)
+Proof
+  strip_tac >>
+  `frame_reachable F vs Ck stk PG G tn fn i s` by
+    metis_tac[frame_reachable_while_unrestricted] >>
+  `active_inst fn i s` by metis_tac[o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active] >>
+  `ptr_state_ok lo G tn fn i s` by
+    (fs[ptr_discipline_of_def] >> metis_tac[]) >>
+  `EVERY (o1_fn_shape_at ShapeO2 C') C'.ctx_functions` by
+    (drule_all ru_drop_statics >> simp[o1_ctx_shape_at_def]) >>
+  `MEM i (fn_insts fn')` by metis_tac[contextActiveInstPropsTheory.active_inst_mem_fn_insts] >>
+  `fn_inst_wf fn' /\ opaque_use_ok fn'` by
+    (fs[EVERY_MEM, o1_fn_shape_at_def, fn_shape_ok_at_def] >>
+     metis_tac[venomInstTheory.lookup_function_MEM]) >>
+  `inst_wf i` by
+    (fs[fn_inst_wf_def, fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >> metis_tac[]) >>
+  drule_all_then strip_assume_tac drop_boundary_core >> simp[] >>
+  conj_tac
+  >- fs[drop_boundary_def, drop_frame_def, o1LowerDloadEnvironmentTheory.ld_params_agree_def] >>
+  `?P. EVERY (o2_ptr_ok P) Ck.ctx_functions` by
+    (fs[ptr_discipline_of_def, EVERY_MEM] >> metis_tac[]) >>
+  drule o2_frame_reachable_prov_support >> disch_then (qspec_then `P` mp_tac) >> simp[] >> metis_tac[]
+QED
+
+Theorem ru_drop_ptr_use[local]:
+  o2_ptr_ok P fn /\ active_inst fn i s /\ i.inst_opcode <> SETFMP ==>
+  ptr_use_o2_ok P (fn_pv P fn) i
+Proof
+  strip_tac >>
+  `MEM i (fn_insts fn)` by metis_tac[contextActiveInstPropsTheory.active_inst_mem_fn_insts] >>
+  fs[o2_ptr_ok_def] >> metis_tac[]
+QED
+
+Theorem ru_drop_scalar_provenance[local]:
+  ptr_use_o2_ok P pv i /\ FDOM G SUBSET pv /\ i.inst_opcode <> INVOKE /\
+  ~is_pointer_preserving_op i.inst_opcode /\ ~MEM i.inst_opcode [LT;GT] /\
+  mem_read_ops i = NONE /\ mem_write_ops i = NONE ==>
+  !op. MEM op i.inst_operands ==> op_prov G op = NONE
+Proof
+  strip_tac >> Cases >> simp[op_prov_def] >> rename1 `FLOOKUP G v` >> strip_tac >>
+  Cases_on `FLOOKUP G v` >> simp[] >>
+  `v IN pv` by fs[FLOOKUP_DEF, SUBSET_DEF] >>
+  gvs[ptr_use_o2_ok_def, ptr_addr_only_def, MEM] >> metis_tac[]
+QED
+
+Theorem ru_drop_compare_provenance[local]:
+  ptr_use_o2_ok P pv i /\ FDOM G SUBSET pv /\ MEM i.inst_opcode [LT;GT;EQ] ==>
+  !p q. i.inst_operands = [p;q] /\ (op_prov G p <> NONE \/ op_prov G q <> NONE) ==>
+    ?u w. p = Var u /\ q = Var w
+Proof
+  strip_tac >> Cases >> Cases >> simp[op_prov_def] >> rpt strip_tac >>
+  gvs[ptr_use_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def,
+      mem_read_ops_def, mem_write_ops_def, FLOOKUP_DEF, SUBSET_DEF, MEM] >>
+  metis_tac[]
+QED
+
+Theorem ru_drop_core_var_update[local]:
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  occurrence_env_ok fl B owners H' G' /\
+  ld_env_agree sites func H' tn' (update_var out x s) (update_var out y t) /\
+  tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
+  tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm ==>
+  ld_joint_core fl lo D owners B H' G' sites func tn'
+    (update_var out x s) (update_var out y t)
+Proof
+  simp[ld_joint_core_def, ld_joint_local_fields_def, ld_shared_agree_def,
+       update_var_def] >> rpt strip_tac >> gvs[]
+QED
+
 Theorem ru_drop_core_values:
   ^(class_step ``[ASSIGN; ADD; SUB; MUL; Div; SDIV; Mod; SMOD; Exp; ADDMOD; MULMOD;
     EQ; LT; GT; SLT; SGT; ISZERO; AND; OR; XOR; NOT; SHL; SHR; SAR;
     SIGNEXTEND; BYTE; OFFSET]``)
 Proof
-  cheat
+  rpt strip_tac >> drule_all_then strip_assume_tac ru_drop_core_inputs >>
+  `!op. MEM op i.inst_operands ==> (IS_SOME (eval_operand op s) <=> IS_SOME (eval_operand op t))` by
+    (rpt strip_tac >> irule ld_core_operand_defined >>
+     metis_tac[ld_active_operand_ir_var]) >>
+  `s.vs_call_ctx.cc_static = t.vs_call_ctx.cc_static` by
+    fs[ld_joint_core_def, ld_joint_local_fields_def] >>
+  `i.inst_opcode = DJMP ==>
+    s.vs_labels = t.vs_labels /\ !op. MEM op i.inst_operands ==> eval_operand op s = eval_operand op t` by
+    fs[MEM] >>
+  Cases_on `step_inst fuel Ck i s`
+  >~ [`step_inst fuel Ck i s = Error e`]
+  >- (drule_all step_inst_error_transfer >> disch_then (qspec_then `C'` mp_tac) >> simp[])
+  >~ [`step_inst fuel Ck i s = OK _`] >- (
+    rename1 `step_inst fuel Ck i s = OK s1` >>
+    `?out x y. s1 = update_var out x s /\ step_inst fuel C' i t = OK (update_var out y t) /\
+      ld_env_agree sites fn' (occurrence_step a HP H i s1) (step_taint i s s1 tn) s1
+        (update_var out y t)` by (
+      Cases_on `i.inst_opcode = ASSIGN`
+      >- (drule_all ld_joint_assign_step >>
+          disch_then (qspecl_then [`a`,`HP`,`C'`] mp_tac) >> metis_tac[]) >>
+      `!v. ~retpc_use_ok i v` by gvs[retpc_use_ok_def, MEM] >>
+      `!v. MEM (Var v) i.inst_operands ==> MEM v (fn_ir_vars fn') /\ ~retpc_var fn' v` by
+        metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc] >>
+      Cases_on `MEM i.inst_opcode [ADD;SUB]`
+      >- (`!p q. i.inst_operands = [p;q] ==>
+             (op_prov G p = NONE \/ op_prov G q = NONE) /\
+             (i.inst_opcode = SUB ==> op_prov G q = NONE)` by
+            (rpt strip_tac >> metis_tac[o2_frame_affine_provenance_exclusions, MEM]) >>
+          drule_all ld_joint_arithmetic_step >>
+          disch_then (qspecl_then [`a`,`HP`,`C'`] mp_tac) >> metis_tac[]) >>
+      `ptr_use_o2_ok P (fn_pv P fn) i` by
+        (`o2_ptr_ok P fn /\ i.inst_opcode <> SETFMP` by
+           (fs[EVERY_MEM] >> fs[MEM]) >> metis_tac[ru_drop_ptr_use]) >>
+      Cases_on `MEM i.inst_opcode [LT;GT;EQ]`
+      >- (`!p q. i.inst_operands = [p;q] /\ (op_prov G p <> NONE \/ op_prov G q <> NONE) ==>
+             ?u w. p = Var u /\ q = Var w` by metis_tac[ru_drop_compare_provenance] >>
+          drule_all ld_joint_compare_step >>
+          disch_then (qspecl_then [`a`,`HP`,`C'`] mp_tac) >> metis_tac[]) >>
+      `!op. MEM op i.inst_operands ==> op_prov G op = NONE` by
+        (`~is_pointer_preserving_op i.inst_opcode /\ ~MEM i.inst_opcode [LT;GT] /\
+          mem_read_ops i = NONE /\ mem_write_ops i = NONE` by
+           gvs[MEM, mem_read_ops_def, mem_write_ops_def, is_pointer_preserving_op_def] >>
+         rpt strip_tac >> drule_all ru_drop_scalar_provenance >> simp[]) >>
+      Cases_on `MEM i.inst_opcode [ISZERO; NOT]`
+      >- (drule_all ld_joint_unary_step >>
+          disch_then (qspecl_then [`a`,`HP`,`C'`] mp_tac) >> metis_tac[]) >>
+      Cases_on `MEM i.inst_opcode [MUL; Div; Mod; SDIV; SMOD; Exp; SLT; SGT; AND; OR; XOR]`
+      >- (drule_all ld_joint_binary_step >>
+          disch_then (qspecl_then [`a`,`HP`,`C'`] mp_tac) >> metis_tac[]) >>
+      Cases_on `MEM i.inst_opcode [SHL; SHR; SAR]`
+      >- (drule_all ld_joint_shift_step >>
+          disch_then (qspecl_then [`a`,`HP`,`C'`] mp_tac) >> metis_tac[]) >>
+      Cases_on `MEM i.inst_opcode [ADDMOD; MULMOD]`
+      >- (drule_all ld_joint_ternary_step >>
+          disch_then (qspecl_then [`a`,`HP`,`C'`] mp_tac) >> metis_tac[]) >>
+      `MEM i.inst_opcode [SIGNEXTEND; BYTE; OFFSET; INITIAL_FMP]` by fs[MEM] >>
+      drule_all ld_joint_residual_scalar_step >>
+      disch_then (qspecl_then [`a`,`HP`,`C'`] mp_tac) >> metis_tac[]) >>
+    simp[] >> irule ru_drop_core_var_update >> simp[] >>
+    conj_tac
+    >- (fs[drop_boundary_def] >> drule occurrence_annotation_next >>
+        disch_then (qspecl_then [`s1`,`i`,`s.vs_inst_idx`,`fuel`,`Ck`] mp_tac) >>
+        simp[occurrence_sites_step_def, occurrence_annotation_ok_def] >>
+        `~MEM i.inst_opcode [ADD; SUB] \/
+          (!p q. i.inst_operands = [p;q] ==> op_prov G p = NONE \/ op_prov G q = NONE)` by
+          metis_tac[o2_frame_affine_provenance_exclusions, MEM] >>
+        fs[MEM]) >>
+    qpat_x_assum `s1 = _` SUBST_ALL_TAC >> simp[] >>
+    qexistsl_tac [`G`,`H`,`tn`] >> qpat_x_assum `Ck = _` SUBST_ALL_TAC >> simp[] >>
+    qpat_x_assum `MEM i.inst_opcode _` mp_tac >> rpt (pop_assum kall_tac) >>
+    `new_site_bytes s (update_var out x s) = {}` by
+      (simp[new_site_bytes_def, update_var_def, FLOOKUP_DEF, EXTENSION] >> metis_tac[]) >>
+    simp[MEM] >> strip_tac >>
+    simp[step_taint_def, store_taint_def, adopt_reset_def, imm_taint_def] >>
+    simp[mem_taint_def, step_writes_def] >>
+    simp[codegenRelTheory.source_memory_write_ranges_def, range_bytes_def, written_taint_def] >>
+    namedCases_on `i.inst_operands` ["", "p tail"] >> simp[] >>
+    namedCases_on `tail` ["", "q tail2"] >> simp[] >>
+    namedCases_on `tail2` ["", "r tail3"] >> simp[] >>
+    Cases_on `tail3` >> simp[]) >>
+  qpat_x_assum `step_inst fuel Ck i s = _`
+    (assume_tac o SRULE [ASSUME ``i.inst_opcode <> INVOKE``, step_inst_non_invoke]) >>
+  FIRST [drule step_inst_base_halt_opcodes, drule step_inst_base_abort_opcodes,
+         drule step_inst_base_intret_opcodes] >>
+  fs[MEM]
 QED
 
 (* 3c. Reads of the environment and the parameters, GAS among them.  Models:
