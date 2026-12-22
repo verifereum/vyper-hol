@@ -961,9 +961,10 @@ Proof
   typed_writer_struct_ih `src_ty` `src_sz`
 QED
 
-Theorem typed_child_operand_origin:
+Triviality typed_child_operand_origin_from_allocated:
   acyclic_struct_metadata ce.ce_struct_fields /\ compile_state_ok sc /\
-  plain_operand (K T) sc dst /\ plain_operand (K T) sc src /\
+  (!x. dst = Var x ==> not_fresh_at sc x) /\
+  (!x. src = Var x ==> not_fresh_at sc x) /\
   compile_store_memory_typed ce dst dty src sty sc = ((),sc') ==>
   !i x. MEM i (added_insts sc sc') /\ MEM (Var x) i.inst_operands ==>
     not_fresh_at sc x \/ x IN ^child_outputs sc sc'
@@ -973,7 +974,7 @@ Proof
     (CONJUNCT1 decode_typed_copy_scope) >>
   impl_tac >- asm_rewrite_tac[] >>
   disch_then (qspecl_then [`sc`,`{}:string set`,`()`,`sc'`] mp_tac o BETA_RULE) >>
-  impl_tac >- fs[plain_operand_def] >>
+  impl_tac >- simp[] >>
   disch_then (qx_choose_then `A` strip_assume_tac) >>
   qspecl_then [`ce`,`dst`,`dty`,`src`,`sty`] mp_tac (CONJUNCT1 typed_copy_writes_minted) >>
   impl_tac >- asm_rewrite_tac[] >>
@@ -989,6 +990,18 @@ Proof
   qpat_assum `!n. sc.cs_next_var <= n /\ _ ==> _` (qspec_then `idx` mp_tac) >>
   impl_tac >- asm_rewrite_tac[] >>
   disch_then (assume_tac o SIMP_RULE (srw_ss ()) []) >> fs[]
+QED
+
+Theorem typed_child_operand_origin:
+  acyclic_struct_metadata ce.ce_struct_fields /\ compile_state_ok sc /\
+  plain_operand (K T) sc dst /\ plain_operand (K T) sc src /\
+  compile_store_memory_typed ce dst dty src sty sc = ((),sc') ==>
+  !i x. MEM i (added_insts sc sc') /\ MEM (Var x) i.inst_operands ==>
+    not_fresh_at sc x \/ x IN ^child_outputs sc sc'
+Proof
+  strip_tac >>
+  mp_tac typed_child_operand_origin_from_allocated >>
+  fs[plain_operand_def]
 QED
 
 val stage_range = ``
@@ -1150,6 +1163,30 @@ Proof
   `y IN pointer_derived_vars fn {root}` by
     metis_tac[pointer_derived_vars_closed, FINITE_INSERT, FINITE_EMPTY] >>
   simp[]
+QED
+
+Theorem typed_stage_fence_inside:
+  ^typed_stage_site ce src sty elem sa scratch sf fn opening a mids closing r
+    src_base off src_elem dst_elem sc sc' /\ compile_state_ok sa /\
+  acyclic_struct_metadata ce.ce_struct_fields ==>
+  !i x. MEM i (added_insts sc sc') /\ MEM (Var x) i.inst_operands ==>
+    not_fresh_at sc x \/ x IN ^child_outputs sc sc'
+Proof
+  disch_then (CONJUNCTS_THEN2 (fn th => assume_tac th >> strip_assume_tac (BETA_RULE th))
+    strip_assume_tac) >>
+  drule_all_then strip_assume_tac typed_stage_state_cuts >>
+  drule_all_then strip_assume_tac typed_stage_source_prefix_writers >>
+  qpat_assum `emit_op ADD _ _ = (dst_elem,sc)`
+    (strip_assume_tac o MATCH_MP stage_range_op) >>
+  mp_tac (Q.INST [`dst` |-> `dst_elem`, `dty` |-> `elem`, `src` |-> `src_elem`]
+    typed_child_operand_origin_from_allocated) >>
+  qpat_x_assum `dst_elem = Var _` SUBST_ALL_TAC >>
+  qpat_x_assum `src_elem = Var _` SUBST_ALL_TAC >>
+  impl_tac >-
+    (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
+      gen_tac >> DISCH_THEN (SUBST1_TAC o SYM o REWRITE_RULE [venomStateTheory.operand_11]) >>
+      first_assum ACCEPT_TAC]) >>
+  disch_then ACCEPT_TAC
 QED
 
 Theorem typed_child_full_window_fence:
