@@ -7,6 +7,7 @@ Ancestors
   readonlyInvokeCopyFwdHistoryStackAlignment readonlyInvokeCopyFwdHistoryOrigin
   readonlyInvokeCopyFwdProtection
   o1LowerDloadOccurrence venomExecSemantics venomState finite_map list pred_set
+  readonlyMemoryArgsDefs
 
 Theorem ricf_analyzed_map_origins_block:
   ricf_analyzed_map_origins vs C stk PG G tn fn inst s U B sites /\
