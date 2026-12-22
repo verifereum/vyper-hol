@@ -830,6 +830,36 @@ Proof
   simp[subst_op_map_def]
 QED
 
+Theorem decode_read_at_transport_window:
+  !f g b c s t i j.
+  lookup_block s.vs_current_bb f.fn_blocks = SOME b /\
+  lookup_block t.vs_current_bb g.fn_blocks = SOME c /\
+  get_instruction b s.vs_inst_idx = SOME i /\
+  get_instruction c t.vs_inst_idx = SOME j /\
+  MEM j.inst_opcode [MLOAD; ILOAD; SHA3] /\ j.inst_outputs = i.inst_outputs /\
+  (!m u out. read_window_anchored b.bb_instructions s.vs_inst_idx m /\
+    step_inst_base i s = OK u /\ i.inst_outputs = [out] ==>
+    ?n v. read_window_anchored c.bb_instructions t.vs_inst_idx n /\
+      step_inst_base j t = OK v /\
+      !w. pure_decode_run
+        (TAKE (m - s.vs_inst_idx) (DROP (SUC s.vs_inst_idx) b.bb_instructions))
+        (update_var out w u with vs_inst_idx := SUC s.vs_inst_idx) ==>
+      pure_decode_run
+        (TAKE (n - t.vs_inst_idx) (DROP (SUC t.vs_inst_idx) c.bb_instructions))
+        (update_var out w v with vs_inst_idx := SUC t.vs_inst_idx)) /\
+  decode_read_at f i s ==> decode_read_at g j t
+Proof
+  rpt gen_tac >> disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
+  qpat_x_assum `decode_read_at f i s` mp_tac >>
+  mp_tac (Q.INST [`fn` |-> `g`, `bb` |-> `c`, `s` |-> `t`, `inst` |-> `j`] decode_read_at_window) >>
+  impl_tac >- simp[] >> disch_then (fn th => ONCE_REWRITE_TAC [th]) >>
+  mp_tac (Q.INST [`fn` |-> `f`, `bb` |-> `b`, `s` |-> `s`, `inst` |-> `i`] decode_read_at_window) >>
+  impl_tac >- simp[] >> disch_then (fn th => ONCE_REWRITE_TAC [th]) >>
+  strip_tac >> simp[] >>
+  qpat_x_assum `!m u out. _` (qspecl_then [`m`,`u`,`out`] mp_tac) >>
+  impl_tac >- simp[] >> strip_tac >> qexistsl_tac [`n`,`v`] >> fs[]
+QED
+
 Theorem ae_decode_read_shift:
   wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ fn_entry_state f s0 /\
   f' = assign_elim_function f /\
@@ -860,7 +890,7 @@ Proof
   mp_tac (Q.INST [`fn` |-> `f`, `inst` |-> `i`, `s` |-> `s`, `bb` |-> `bb`]
     decode_read_at_window) >>
   impl_tac >- simp[] >>
-  disch_then (fn th => qpat_x_assum `decode_read_at f i s`
+  disch_then (fn th => qpat_assum `decode_read_at f i s`
     (strip_assume_tac o REWRITE_RULE [th])) >>
   `s.vs_inst_idx < LENGTH bb.bb_instructions /\ EL s.vs_inst_idx bb.bb_instructions = i /\
    t.vs_inst_idx < LENGTH tb.bb_instructions /\ EL t.vs_inst_idx tb.bb_instructions = i'` by
@@ -928,14 +958,18 @@ Proof
      >- (qexistsl_tac [`b`,`pre`,`post`] >> asm_rewrite_tac[])
      >> first_assum ACCEPT_TAC) >>
   disch_then (CHOOSE_THEN (map_every ASSUME_TAC o CONJUNCTS)) >>
-  mp_tac (Q.INST [`fn` |-> `assign_elim_function f`, `inst` |-> `i'`, `s` |-> `t`, `bb` |-> `tb`]
-    decode_read_at_window) >>
-  impl_tac >- simp[] >> disch_then (fn th => ONCE_REWRITE_TAC [th]) >>
-  conj_tac >- fs[subst_operands_map_def] >>
-  qexists_tac `m'` >>
-  asm_rewrite_tac[] >>
-  `i'.inst_outputs = [out]` by fs[subst_operands_map_def] >>
-  metis_tac[]
+  match_mp_tac (Q.SPECL [`f`,`assign_elim_function f`,`bb`,`tb`,`s`,`t`,`i`,`i'`]
+    decode_read_at_transport_window) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- metis_tac[] >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  ntac 2 (conj_tac >- fs[subst_operands_map_def]) >>
+  conj_tac >- (rpt strip_tac >> qexists_tac `m'` >>
+    qpat_assum `step_inst_base (subst_operands_map _ _) _ = OK _` (EXISTS_TAC o rand o rhs o concl) >>
+    conj_tac >- first_assum ACCEPT_TAC >>
+    qpat_assum `TAKE (m' - _) _ = _` (fn th => PURE_REWRITE_TAC [th]) >>
+    qpat_x_assum `!w. pure_decode_run (MAP _ _) _` mp_tac >> gvs[]) >>
+  first_assum ACCEPT_TAC
 QED
 
 (* Statement only: nothing reads toward a run at a revert-forward visit. *)
@@ -3114,36 +3148,6 @@ Proof
   `?q. q <= p /\ af_source_window_operand xs k m q v` by
     (unabbrev_all_tac >> drule_all af_window_operand_source >> simp[]) >>
   first_x_assum (qspecl_then [`q`,`p`,`v`] mp_tac) >> simp[] >> metis_tac[]
-QED
-
-Theorem decode_read_at_transport_window:
-  !f g b c s t i j.
-  lookup_block s.vs_current_bb f.fn_blocks = SOME b /\
-  lookup_block t.vs_current_bb g.fn_blocks = SOME c /\
-  get_instruction b s.vs_inst_idx = SOME i /\
-  get_instruction c t.vs_inst_idx = SOME j /\
-  MEM j.inst_opcode [MLOAD; ILOAD; SHA3] /\ j.inst_outputs = i.inst_outputs /\
-  (!m u out. read_window_anchored b.bb_instructions s.vs_inst_idx m /\
-    step_inst_base i s = OK u /\ i.inst_outputs = [out] ==>
-    ?n v. read_window_anchored c.bb_instructions t.vs_inst_idx n /\
-      step_inst_base j t = OK v /\
-      !w. pure_decode_run
-        (TAKE (m - s.vs_inst_idx) (DROP (SUC s.vs_inst_idx) b.bb_instructions))
-        (update_var out w u with vs_inst_idx := SUC s.vs_inst_idx) ==>
-      pure_decode_run
-        (TAKE (n - t.vs_inst_idx) (DROP (SUC t.vs_inst_idx) c.bb_instructions))
-        (update_var out w v with vs_inst_idx := SUC t.vs_inst_idx)) /\
-  decode_read_at f i s ==> decode_read_at g j t
-Proof
-  rpt gen_tac >> disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
-  qpat_x_assum `decode_read_at f i s` mp_tac >>
-  mp_tac (Q.INST [`fn` |-> `g`, `bb` |-> `c`, `s` |-> `t`, `inst` |-> `j`] decode_read_at_window) >>
-  impl_tac >- simp[] >> disch_then (fn th => ONCE_REWRITE_TAC [th]) >>
-  mp_tac (Q.INST [`fn` |-> `f`, `bb` |-> `b`, `s` |-> `s`, `inst` |-> `i`] decode_read_at_window) >>
-  impl_tac >- simp[] >> disch_then (fn th => ONCE_REWRITE_TAC [th]) >>
-  strip_tac >> simp[] >>
-  qpat_x_assum `!m u out. _` (qspecl_then [`m`,`u`,`out`] mp_tac) >>
-  impl_tac >- simp[] >> strip_tac >> qexistsl_tac [`n`,`v`] >> fs[]
 QED
 
 Triviality af_gen_access:
