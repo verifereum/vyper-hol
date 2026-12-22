@@ -1051,6 +1051,23 @@ Proof
 QED
 
 
+Theorem typed_stage_latch_writers:
+  end_slot_loop slot_loop sc' = ((),sf) ==>
+  sf.cs_next_var = SUC sc'.cs_next_var /\
+  !i x. MEM i (added_insts sc' sf) /\
+    (MEM x i.inst_outputs \/ MEM (Var x) i.inst_operands) ==>
+    x = FST slot_loop \/ x = STRING #"%" (toString sc'.cs_next_var)
+Proof
+  PairCases_on `slot_loop` >>
+  simp[end_slot_loop_def, emit_op_def, emit_inst_def, fresh_var_def, fresh_id_def,
+    comp_bind_def, comp_ignore_bind_def, comp_return_def, emit_def, new_block_def] >>
+  strip_tac >> gvs[added_insts_def, state_insts_def, all_blocks_def,
+    rich_listTheory.DROP_APPEND, DROP_LENGTH_TOO_LONG,
+    DECIDE ``!m n k:num. m + n - (m + (n + k)) = 0``, mk_inst_def,
+    arithmeticTheory.ADD1] >>
+  rpt strip_tac >> gvs[]
+QED
+
 fun stage_range_join a b c =
   mp_tac (Q.SPECL [a,b,c] (Q.GENL [`a`,`b`,`c`] (SIMP_RULE bool_ss [] stage_range_append))) >>
   impl_tac >- asm_rewrite_tac[] >> disch_tac;
