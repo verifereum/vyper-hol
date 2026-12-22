@@ -3145,3 +3145,60 @@ Proof
   qpat_x_assum `!m u out. _` (qspecl_then [`m`,`u`,`out`] mp_tac) >>
   impl_tac >- simp[] >> strip_tac >> qexistsl_tac [`n`,`v`] >> fs[]
 QED
+
+Triviality af_gen_access:
+  gen_access E (e,af_transform_function f,af_inst f i,u) g r ==> gen_access E (e,f,i,u) g r
+Proof
+  Cases_on `r` >> simp[o2FmpLoweringHandoffDefsTheory.gen_access_def,af_transform_inst_def] >>
+  rpt (IF_CASES_TAC >> simp[]) >>
+  Cases_on `af_rewrite_inst (dfg_build_function f) (af_compute_fn_var_info f) i` >> simp[] >>
+  drule af_rewrite_inst_cases >> strip_tac >> gvs[mem_read_ops_def,mem_write_ops_def]
+QED
+
+Triviality af_visit_exempt:
+  wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ af_boundary f u /\
+  lookup_block u.vs_current_bb f.fn_blocks = SOME b /\ get_instruction b u.vs_inst_idx = SOME i /\
+  visit_exempt (e,f,i,u) ==> visit_exempt (e,af_transform_function f,af_inst f i,u)
+Proof
+  simp[o2FmpLoweringHandoffDefsTheory.visit_exempt_def,mem_check_exempt_def] >> strip_tac >- metis_tac[af_revert_forward] >>
+  disj2_tac >> `MEM i.inst_opcode [MLOAD;ILOAD;SHA3]` by fs[decode_read_at_def] >>
+  `af_inst f i = i` by fs[af_decode_inst_shape] >> asm_rewrite_tac[] >>
+  match_mp_tac (Q.SPECL [`f`,`af_transform_function f`,`b`,`af_block f b`,`u`,`u`,`i`,`i`]
+    decode_read_at_transport_window) >>
+  simp[af_lookup_block,af_transform_block_def,get_instruction_map] >> rpt strip_tac >>
+  qexists_tac `m` >> conj_tac
+  >- (irule af_block_window_anchor >> metis_tac[lookup_block_MEM]) >>
+  mp_tac (Q.INST [`s` |-> `u`, `u` |-> `u'`] af_decode_slice_after_read) >> simp[]
+QED
+
+Theorem af_dyn_sep_guard:
+  fn_pass_step rpolicy (CFP_Simple VP_AffineFolding) observed sp f out /\
+  out.fpo_function = f' /\
+  o1_fn_shape_at ShapeO2 X f /\ wf_ssa f /\ fn_entry_state f s /\
+  ctx_agree R X X' /\ fn_calls_within R f /\ fn_calls_within R f' /\
+  dyn_sep_guard X f s ==>
+  dyn_sep_guard X' f' s
+Proof
+  strip_tac >> `f' = af_transform_function f` by
+    gvs[o1PassContractTheory.fn_pass_step_def,venomPassDispatcherTheory.execute_configured_fn_pass_def,
+        venomPassDispatcherTheory.fn_pass_output_def] >>
+  fs[o2PassContractTheory.o1_fn_shape_at_def,o2FmpLoweringHandoffDefsTheory.dyn_sep_guard_def] >> gen_tac >>
+  `frame_visits [] (trace_function fuel X (af_transform_function f) s) = frame_visits [] (trace_function fuel X' (af_transform_function f) s)` by
+    (irule scfg_frame_trace_ctx_agree >> qexists_tac `R` >> simp[]) >>
+  pop_assum (fn th => PURE_REWRITE_TAC [GSYM th]) >> qabbrev_tac `vs = frame_visits [] (trace_function fuel X f s)` >>
+  qabbrev_tac `ws = frame_visits [] (trace_function fuel X (af_transform_function f) s)` >>
+  `dyn_sep vs /\ LIST_REL (af_aligned_visit f) vs ws` by
+    simp[Abbr `vs`,Abbr `ws`,af_function_visits_align] >>
+  `LENGTH ws = LENGTH vs /\ !k. k < LENGTH vs ==> roots_at ws k = roots_at vs k` by
+    (irule af_fold_root_sim >> qexistsl_tac [`X`,`f`,`fuel`,`s`] >> simp[Abbr `vs`,Abbr `ws`]) >>
+  `!k g r. k < LENGTH ws /\ gen_access (roots_at ws k) (EL k ws) g r /\ ~visit_exempt (EL k ws) ==>
+    gen_access (roots_at vs k) (EL k vs) g r /\ ~visit_exempt (EL k vs)` by
+    (rpt gen_tac >> strip_tac >> `k < LENGTH vs` by decide_tac >>
+     qpat_assum `LIST_REL _ vs ws` (mp_tac o REWRITE_RULE [LIST_REL_EL_EQN]) >>
+     disch_then (qspec_then `k` mp_tac o CONJUNCT2) >> impl_tac >- first_assum ACCEPT_TAC >>
+     qabbrev_tac `a = EL k vs` >> qabbrev_tac `b = EL k ws` >>
+     PairCases_on `a` >> PairCases_on `b` >> fs[] >> metis_tac[af_gen_access,af_visit_exempt]) >>
+  `!k g. gen_demanded ws k g ==> gen_demanded vs k g` by
+    (simp[o2FmpLoweringHandoffDefsTheory.gen_demanded_def] >> metis_tac[]) >>
+  qpat_x_assum `dyn_sep vs` mp_tac >> simp[o2FmpLoweringHandoffDefsTheory.dyn_sep_def] >> metis_tac[]
+QED
