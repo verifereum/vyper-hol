@@ -3225,7 +3225,26 @@ Proof
   simp[]
 QED
 
-(* TEMPORARILY CHEATED - local block result stated for review.
+Theorem inl_site_projected_forward_result_at_row:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
+  inl_site_boundary_projected discarded vs C C' lo D site (JointConfig stk PG G tn fn inst s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  (!v. v IN discarded owner ==> ~MEM (Var v) inst.inst_operands) /\
+  (?P. EVERY (inliner_code_pred row_shape P) C.ctx_functions) /\
+  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G /\
+  taint_ok fn tn inst s /\ wf_function fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  revert_forward_pair bb s.vs_inst_idx (s.vs_inst_idx + sz) /\
+  rfp_cut_safe_at fn s /\
+  exec_block fuel C bb s = r /\
+  ((?post. r = Halt post) \/ (?tag post. r = Abort tag post)) ==>
+  inl_target_result D C' vs r /\
+  (?tb tag t'.
+    lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb /\
+    exec_block tfuel C' tb a.ia_state = Abort tag t' /\
+    dead_result_rel D r (Abort tag t') /\
+    !s'. r = Abort Revert_abort s' ==>
+      tag = Revert_abort /\ s'.vs_returndata = t'.vs_returndata)
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   qhdtm_x_assum `inl_site_boundary_projected`
@@ -3275,38 +3294,15 @@ Proof
      simp[]) >>
   qabbrev_tac `ren = f.if_var` >>
   mp_tac (Q.INST [`f` |-> `ren`, `t` |-> `a.ia_state`,
-       `j` |-> `sz`, `tfuel` |-> `0`] (SPEC_ALL inl_revert_forward_block)) >>
+       `j` |-> `sz`] (SPEC_ALL inl_revert_forward_block)) >>
   impl_tac >- simp[] >> strip_tac >>
+  (conj_tac >| [ALL_TAC, qexistsl_tac [`tb`, `tag`, `t'`] >> asm_rewrite_tac[]]) >>
   `inl_active_result C' a.ia_fn a.ia_state (Abort tag t')` by
     (irule inl_active_result_exit >> simp[finite_block_iff] >> metis_tac[]) >>
   `?fuel'. run_context fuel' C' vs = Abort tag t'` by
     (irule inl_pending_context_finish >> simp[] >>
      qexistsl_tac [`a.ia_entry`, `a.ia_fn`, `a.ia_inst`, `a.ia_state`] >> fs[inl_at_activation_def]) >>
   fs[inl_target_result_def] >> metis_tac[]
-QED
-*)
-Theorem inl_site_projected_forward_result_at_row:
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
-  inl_site_boundary_projected discarded vs C C' lo D site (JointConfig stk PG G tn fn inst s oms om hs h)
-    n owner U B HP H f fs a suspended sites dyn /\
-  (!v. v IN discarded owner ==> ~MEM (Var v) inst.inst_operands) /\
-  (?P. EVERY (inliner_code_pred row_shape P) C.ctx_functions) /\
-  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G /\
-  taint_ok fn tn inst s /\ wf_function fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  revert_forward_pair bb s.vs_inst_idx (s.vs_inst_idx + sz) /\
-  rfp_cut_safe_at fn s /\
-  exec_block fuel C bb s = r /\
-  ((?post. r = Halt post) \/ (?tag post. r = Abort tag post)) ==>
-  inl_target_result D C' vs r /\
-  (?tb tag t'.
-    lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb /\
-    exec_block tfuel C' tb a.ia_state = Abort tag t' /\
-    dead_result_rel D r (Abort tag t') /\
-    !s'. r = Abort Revert_abort s' ==>
-      tag = Revert_abort /\ s'.vs_returndata = t'.vs_returndata)
-Proof
-  cheat
 QED
 
 Theorem inl_reach_range_backward_at:
