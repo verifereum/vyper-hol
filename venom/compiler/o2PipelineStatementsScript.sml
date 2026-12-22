@@ -16,7 +16,10 @@
      deploy_typing_ok_mods for a deployment, which the top theorems carry;
    - the calldata bound: raw_variant_opt_entry_calldata_bound_own_mods for a
      call, raw_variant_deploy_entry_calldata_bound_own_mods for a deployment
-     (both o2DriverOwedRows, admitted).
+     (both o2DriverOwedRows, admitted);
+   - unit_data_layout of the output unit at the entry: its sections from
+     o2_entry_sections_laid_out_reloc_o2; its DJMP targets hold at once when
+     the output has no DJMP, and have no supplier otherwise.
    Scratch: the proofs are cheated and owed. *)
 Theory o2PipelineStatements
 Ancestors
@@ -24,7 +27,7 @@ Ancestors
   functionInlinerContract functionInlinerFuel venomPipelineRunner o2CompileEntry
   o1StaticPipelineCorrect o2PassContract o2UnitShapeDefs venomPipelineDriver
   venomPassSchedule venomCompilerTypes venomPolicyTypes o2ScheduleDecomp
-  o2MiddleStretchDefs o2PolicySpec o2StaticStageLift
+  o2MiddleStretchDefs o2PolicySpec o2StaticStageLift o2DataLayout
 
 Theorem o2_pipeline_spec_wf_resolved:
   resolve_o2_policy policy = SOME rpolicy ==>
@@ -66,6 +69,7 @@ Theorem o2_run_venom_pipeline_fuel:
     unit_fmp_unsealed unit /\ o1_initial_state_ok vs_out /\
     LENGTH vs_out.vs_call_ctx.cc_calldata < dimword (:256) /\
     vs_out.vs_fmp = vs_out.vs_initial_fmp /\ code_layout_valid vs_out /\
+    unit_data_layout out.po_unit vs_out /\
     (vs_out.vs_call_ctx.cc_static ==>
      !fn inst.
        MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
@@ -174,6 +178,7 @@ Theorem o2_run_venom_pipeline_correct:
     unit_fmp_unsealed unit /\ o1_initial_state_ok vs_out /\
     LENGTH vs_out.vs_call_ctx.cc_calldata < dimword (:256) /\
     vs_out.vs_fmp = vs_out.vs_initial_fmp /\ code_layout_valid vs_out /\
+    unit_data_layout out.po_unit vs_out /\
     (vs_out.vs_call_ctx.cc_static ==>
      !fn inst.
        MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
@@ -269,7 +274,7 @@ Theorem o2_run_venom_pipeline_run_bounded:
        o1_initial_state_ok vs_out /\
        LENGTH vs_out.vs_call_ctx.cc_calldata < dimword (:256) /\
        vs_out.vs_fmp = vs_out.vs_initial_fmp /\
-       code_layout_valid vs_out /\
+       code_layout_valid vs_out /\ unit_data_layout out.po_unit vs_out /\
        (vs_out.vs_call_ctx.cc_static ==>
         !fn inst.
           MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>

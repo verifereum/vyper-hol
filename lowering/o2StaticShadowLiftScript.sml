@@ -27,7 +27,11 @@ QED
    taint, with the states and the saved frames related.  A fact of every
    state the shadow reaches is so one of every state the static run
    reaches.  It assumes nothing of static-write aborts.  A stop condition
-   has to pass from a static state to its shadow. *)
+   has to pass from a static state to its shadow.  With no stop condition
+   it covers frame_reachable (frame_reachable_unguarded).
+   The taint is the same one: in a static run only storage and transient
+   taint stay empty (static_frame_no_store_taint), while memory, variable
+   and immutable taint can be nonempty and are equal. *)
 Theorem static_shadow_frame_reachable_while:
   vs.vs_call_ctx.cc_static /\
   (!G tn fn inst s sh.
@@ -41,14 +45,6 @@ Theorem static_shadow_frame_reachable_while:
     LIST_REL (\f f'. f with cf_state := f'.cf_state = f' /\
                      f.cf_state.vs_call_ctx.cc_static /\
                      static_shadow_rel f.cf_state f'.cf_state) stk stk'
-Proof
-  cheat
-QED
-
-(* So the transport covers frame_reachable too. *)
-Theorem frame_reachable_while_true:
-  frame_reachable_while retaint (\G tn fn inst s. T) vs C stk PG G tn fn inst s <=>
-  frame_reachable retaint vs C stk PG G tn fn inst s
 Proof
   cheat
 QED

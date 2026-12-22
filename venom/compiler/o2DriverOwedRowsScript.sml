@@ -5,6 +5,7 @@
  *
  *   1  o2_dft_stage                        position 59, with a halting CREATE
  *      o2_dft_stage_static_shadow          the same at a static entry's shadow
+ *      o2_unit_codecopy_labels_bound       its CODECOPY label premise
  *   2  o2_pipeline_static_write_free       static entry, whole pipeline
  *   3  function_inliner_fuel_terminates    the use of the inliner's fuel map
  *   4  o2_stage_no_djmp                    no DJMP at any walk form (proved)
@@ -80,8 +81,9 @@ QED
    the stage runs, and for the static state itself, whose simulation gives
    the static-write carry (static_shadow_carry_of_static_sim).  The label
    premises are ctx_labels_bound, which leaves CODECOPY out, and the CODECOPY
-   premise of dft_ctx_replay_gas_wave_witness; both are owed to the unit's
-   data references and the entry's data layout. *)
+   premise of dft_ctx_replay_gas_wave_witness, which
+   o2_unit_codecopy_labels_bound gives.  The driver has both from the unit's
+   data references, code_layout_valid and unit_data_layout at the entry. *)
 Theorem o2_dft_stage_static_shadow:
   ctx_pass_stage rpolicy (CFP_Simple VP_DFT) view C C' /\
   o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_no_djmp 58) C.ctx_functions /\
@@ -93,6 +95,17 @@ Theorem o2_dft_stage_static_shadow:
   ?rds.
     ^(dft_stage_at ``static_shadow vs``) /\
     !D. dead_wf D ==> ctx_sim_fuel I D C C' (vs with vs_gas_readings := rds) vs
+Proof
+  cheat
+QED
+
+(* A CODECOPY reads only section labels and "code_end". *)
+Theorem o2_unit_codecopy_labels_bound:
+  unit_data_refs_ok unit /\ "code_end" IN FDOM L /\
+  (!ds. MEM ds unit.cu_data_segment ==> ds.ds_label IN FDOM L) ==>
+  !fn inst l. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) /\
+    inst.inst_opcode = CODECOPY /\ MEM (Label l) inst.inst_operands ==>
+    l IN FDOM L
 Proof
   cheat
 QED
@@ -115,7 +128,8 @@ val inliner_hyps = ``
    under the antecedents its owner states it with, and who gives them at the
    shadow chain:
      LoadElimination at 16 and 25: the function row and the source invariant
-       of the walk, the stale row; the sites clause has no typed supplier.
+       of the walk, the stale row; the sites clause, the gas chain's le_run,
+       has no typed supplier.
      LoadElimination at 43, after FmpLowering, where src_inv_of is gone:
        wf_ssa and no MEMTOP from o2_fn_row at 43; o2_late_ptr_row has no typed
        supplier over the context; the sites clause has only
@@ -123,23 +137,25 @@ val inliner_hyps = ``
      DeadStoreElimination at 28, 29 and 30: wf_ssa and no DLOAD from o2_fn_row
        there, the rest from the previous stage.
      The inliner: inliner_hyps. *)
-val frame_sites_ok = ``\C vs.
-  !fn i s. raw_reachable vs C fn i s /\ fn_entry_state fn s ==>
-           le_sites_ok C fn s``;
-
 val own_carries = ``
   (!j view D. MEM j [16; 25] ==>
      static_shadow_pass_carry rpolicy (CFP_Simple VP_LoadElimination) view
        (\C C'. T)
        (\C vs. dead_wf D /\ src_inv_of F o2_ptr_ok D C vs /\
                EVERY (o2_fn_row_djmp_inv j) C.ctx_functions /\
-               o2_stale_run_ok C vs /\ ^frame_sites_ok C vs)) /\
+               o2_stale_run_ok C vs /\
+               !stk PG G tn fn inst u.
+                 frame_reachable_while F (\G tn fn inst u. T)
+                   vs C stk PG G tn fn inst u /\
+                 fn_entry_state fn u ==> le_sites_ok C fn u)) /\
   (!view. static_shadow_pass_carry rpolicy (CFP_Simple VP_LoadElimination) view
      (\C C'. T)
      (\C vs. EVERY wf_ssa C.ctx_functions /\
              EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
                C.ctx_functions /\
-             o2_late_ptr_row C /\ ^frame_sites_ok C vs)) /\
+             o2_late_ptr_row C /\
+             !fn i s. raw_reachable vs C fn i s /\ fn_entry_state fn s ==>
+                      le_sites_ok C fn s)) /\
   (!sp view D. MEM sp [AddrSp_Memory; AddrSp_Storage; AddrSp_Transient] ==>
      static_shadow_pass_carry rpolicy (CFP_DeadStoreElimination sp) view
        (\C C'. T)
