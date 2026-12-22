@@ -853,6 +853,111 @@ Proof
   cheat
 QED
 
+val dense_frame = ``\s. (state_insts s, s.cs_next_var)``
+
+Triviality dense_data_emit_frame:
+  ^dense_frame (SND (emit_data_item item st)) = ^dense_frame st /\
+  ^dense_frame (SND (emit_data_section lbl st)) = ^dense_frame st
+Proof
+  Cases_on `st.cs_data_sections` >>
+  simp[compileEnvTheory.emit_data_item_def, compileEnvTheory.emit_data_section_def,
+       loweringShapeDefsTheory.state_insts_def, loweringShapeDefsTheory.all_blocks_def]
+QED
+
+Triviality dense_fold_frame:
+  !xs k m st.
+    (!acc x s. ^dense_frame (SND (k acc x s)) = ^dense_frame (SND (acc s))) ==>
+    ^dense_frame (SND (FOLDL k m xs st)) = ^dense_frame (SND (m st))
+Proof
+  Induct >> gs[] >> metis_tac[]
+QED
+
+Triviality dense_data_sections_frame:
+  !buckets sz info st.
+    ^dense_frame (SND (emit_dense_data_sections buckets sz info st)) = ^dense_frame st
+Proof
+  Induct >> simp[moduleLoweringTheory.emit_dense_data_sections_def, compileEnvTheory.comp_return_def] >>
+  rpt gen_tac >> simp[compileEnvTheory.comp_ignore_bind_def, compileEnvTheory.comp_bind_def,
+    pairTheory.ELIM_UNCURRY, LET_THM] >>
+  gvs[] >>
+  qmatch_goalsub_abbrev_tac `FOLDL fold_body (comp_return ()) mids fold_start` >>
+  qspecl_then [`mids`,`fold_body`,`comp_return ()`,`fold_start`] mp_tac dense_fold_frame >>
+  impl_tac
+  >- simp[Abbr `fold_body`, compileEnvTheory.comp_bind_def, pairTheory.ELIM_UNCURRY, LET_THM,
+          SIMP_RULE (srw_ss()) [] dense_data_emit_frame] >>
+  simp[Abbr `fold_start`, compileEnvTheory.comp_return_def,
+       SIMP_RULE (srw_ss()) [] dense_data_emit_frame]
+QED
+
+
+val dense_eq_frame = ``\initial H WK st. H WK /\
+  EVERY (\i. i.inst_opcode = EQ ==>
+    !u w. i.inst_operands = [Var u; Var w] ==>
+      MEM i initial \/ u IN WK \/ w IN WK) (state_insts st)``
+
+Triviality dense_eq_keep:
+  (!WK. word_kind_keep Q WK (K T) m (K (K T))) /\
+  (!WK st. ^dense_eq_frame initial H WK st ==>
+            ^dense_eq_frame initial H WK (SND (m st))) ==>
+  word_kind_step Q (^dense_eq_frame initial H) m (K (^dense_eq_frame initial H))
+Proof
+  simp[word_kind_step_def, word_kind_keep_def, combinTheory.K_DEF] >>
+  rpt strip_tac >> qexists_tac `WK` >> first_x_assum (drule_all_then strip_assume_tac) >>
+  simp[] >> metis_tac[pairTheory.SND]
+QED
+
+Triviality dense_eq_track_shr:
+  word_kind_step Q (^dense_eq_frame initial (K T)) (emit_op SHR ops)
+    (\op. ^dense_eq_frame initial (\WK. word_kind_operand WK op))
+Proof
+  mp_tac (Q.INST [`opc` |-> `SHR`, `A` |-> `^dense_eq_frame initial (K T)`]
+    word_kind_step_emit_word) >>
+  simp[is_pointer_preserving_op_def, word_kind_step_def] >> rpt strip_tac >>
+  first_x_assum (drule_all_then strip_assume_tac) >> qexists_tac `WK'` >> simp[] >>
+  `SND (emit_op SHR ops cs) = cs'` by simp[] >>
+  pop_assum (SUBST1_TAC o SYM) >>
+  irule ctorCallFreeRulesTheory.every_state_insts_emit_op >>
+  fs[mk_inst_def, EVERY_MEM, word_kind_extension_def, SUBSET_DEF] >> metis_tac[]
+QED
+
+fun dense_eq_atom_tac h =
+  simp[combinTheory.K_DEF] >>
+  irule (SIMP_RULE (srw_ss()) [combinTheory.K_DEF] (Q.INST [`H` |-> h] dense_eq_keep)) >> conj_tac
+  >~ [`!WK. word_kind_keep _ WK _ _ _`] >-
+  simp (map (SIMP_RULE (srw_ss()) [combinTheory.K_DEF])
+    [word_kind_keep_emit_op, word_kind_keep_emit_void, word_kind_keep_emit_inst_empty,
+     word_kind_keep_new_block, word_kind_keep_fresh_label]) >>
+  rpt strip_tac >> simp[] >>
+  FIRST [irule ctorCallFreeRulesTheory.every_state_insts_emit_op,
+         irule ctorCallFreeRulesTheory.every_state_insts_emit_void,
+         irule ctorCallFreeRulesTheory.every_state_insts_emit_inst,
+         irule ctorCallFreeRulesTheory.every_state_insts_new_block,
+         irule ctorCallFreeRulesTheory.every_state_insts_fresh_label] >>
+  fs[mk_inst_def, word_kind_operand_def] >> metis_tac[]
+
+fun dense_eq_bind_tac h = irule word_kind_step_bind_plain >>
+  reverse conj_tac >- dense_eq_atom_tac h >> gen_tac >> BETA_TAC
+
+Triviality dense_eq_data:
+  (!acc x s. ^dense_frame (SND (k acc x s)) = ^dense_frame (SND (acc s))) ==>
+  word_kind_step Q (^dense_eq_frame initial H)
+    (comp_ignore_bind (emit_data_section lbl)
+      (comp_ignore_bind (FOLDL k (comp_return ()) xs)
+        (emit_dense_data_sections buckets sz info)))
+    (\r. ^dense_eq_frame initial (K T))
+Proof
+  simp[word_kind_step_def] >> rpt strip_tac >>
+  qspecl_then [`xs`, `k`, `comp_return ()`, `SND (emit_data_section lbl cs)`]
+    mp_tac dense_fold_frame >>
+  simp[compileEnvTheory.comp_return_def, SIMP_RULE (srw_ss()) [] dense_data_emit_frame] >> strip_tac >>
+  gs[compileEnvTheory.comp_ignore_bind_def, compileEnvTheory.comp_bind_def, pairTheory.ELIM_UNCURRY] >>
+  qmatch_asmsub_abbrev_tac `emit_dense_data_sections buckets sz info mid` >>
+  qspecl_then [`buckets`, `sz`, `info`, `mid`] mp_tac dense_data_sections_frame >>
+  simp[] >> fs[Abbr `mid`] >> strip_tac >>
+  qexists_tac `WK` >> fs[word_kind_extension_def, loweringStateRelDefsTheory.not_fresh_at_def] >>
+  first_assum ACCEPT_TAC
+QED
+
 (* Line 15: the dense dispatcher compares two SHR outputs. *)
 Theorem compile_selector_dispatch_dense_word_kind_eq:
   !selectors bucket_count md_bytes buckets entry_info labels fallback_lbl cs r
@@ -861,7 +966,28 @@ Theorem compile_selector_dispatch_dense_word_kind_eq:
       entry_info labels fallback_lbl cs = (r, cs') /\ ^frame_pre ==>
     ?WK'. word_kind_extension Q cs WK cs' WK' /\ ^eq_clause
 Proof
-  cheat
+  rpt strip_tac >>
+  `word_kind_step Q (^dense_eq_frame (state_insts cs) (K T))
+      (compile_selector_dispatch_dense selectors bucket_count md_bytes buckets
+        entry_info labels fallback_lbl)
+      (\r. ^dense_eq_frame (state_insts cs) (K T))` by
+    (simp_tac std_ss [moduleLoweringTheory.compile_selector_dispatch_dense_def, LET_THM] >>
+     simp_tac std_ss [compileEnvTheory.comp_ignore_bind_def] >>
+     NTAC 7 (dense_eq_bind_tac `K T`) >>
+     irule word_kind_step_bind >> qexists_tac
+       `\op. ^dense_eq_frame (state_insts cs) (\WK. word_kind_operand WK op)` >>
+     simp[combinTheory.K_DEF, SIMP_RULE (srw_ss()) [combinTheory.K_DEF] dense_eq_track_shr] >>
+     qx_gen_tac `method_id` >> BETA_TAC >>
+     NTAC 18 (dense_eq_bind_tac `\WK. word_kind_operand WK method_id`) >>
+     NTAC 19 (dense_eq_bind_tac `\WK. word_kind_operand WK method_id`) >>
+     irule (SIMP_RULE (srw_ss()) [combinTheory.K_DEF, compileEnvTheory.comp_ignore_bind_def]
+       (Q.INST [`H` |-> `\WK. word_kind_operand WK method_id`] dense_eq_data)) >>
+     simp[compileEnvTheory.comp_bind_def, pairTheory.ELIM_UNCURRY, LET_THM,
+          SIMP_RULE (srw_ss()) [] dense_data_emit_frame]) >>
+  drule_all word_kind_extension_refl >> strip_tac >>
+  fs[word_kind_step_def] >>
+  qpat_x_assum `!cs1 cs2 W. _ ==> ?W'. _` (qspecl_then [`cs`, `cs'`, `WK`] mp_tac) >>
+  simp[EVERY_MEM] >> metis_tac[]
 QED
 
 (* ----- From the claims to the unit ----- *)
