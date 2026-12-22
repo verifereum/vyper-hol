@@ -1873,6 +1873,65 @@ Proof
   simp[]
 QED
 
+Theorem runtime_ordinary_after_dispatch_scoped:
+  compile_state_ok s /\ shape_state s /\ plain_operand s mid /\
+  ALL_DISTINCT (k::MAP SND sels) /\ set (k::MAP SND sels) SUBSET a /\
+  (!l. MEM l (k::MAP SND sels) ==> label_external s l) /\ jump_label_ok k /\
+  EVERY (\(sel,l). isPREFIX "fn_" l) sels /\ EVERY (external_fn_shape_mode_ok F) exts /\
+  EVERY (\(l,ce,args,cds,pay,nr,key,tr,vw,fss,rt).
+    !t. compile_state_ok t ==> peak_region_with_scoped_extend_runs w {} {} t
+      (SND (compile_external_function_body ce args nr key tr vw fss rt t))) exts /\
+  fallback_shape_mode_ok F fb /\
+  (case fb of NONE => T | SOME (ce,pay,nr,key,tr,vw,fss,rt) =>
+    !t. compile_state_ok t ==> peak_region_with_scoped_extend_runs w {} {} t
+      (SND (compile_fallback_body ce pay nr key tr vw fss rt t))) ==>
+  peak_region_with_scoped_extend_runs w a (k INSERT set (MAP SND sels)) s
+    (SND ((do compile_linear_fn_checks mid sels exts; emit_inst JMP [Label k] [];
+              new_block k; (^runtime_fallback_action fb) od) s))
+Proof
+  simp_tac bool_ss [] >> strip_tac >> fs[] >>
+  qabbrev_tac `m = compile_linear_fn_checks mid sels exts` >>
+  qabbrev_tac `j = emit_inst JMP [Label k] []` >>
+  Cases_on `m s` >> rename1 `m s = (u,b)` >>
+  Cases_on `j b` >> rename1 `j b = (v,c)` >>
+  mp_tac (Q.INST [`m` |-> `comp_ignore_bind m j`,`p` |-> `set (MAP SND (sels:(num # string) list))`]
+    (INST_TYPE [alpha |-> oneSyntax.one_ty] runtime_region_fallback_after_scoped)) >>
+  simp[comp_ignore_bind_def, comp_bind_def, pairTheory.UNCURRY] >>
+  impl_tac >- (
+  `peak_region_with_scoped_extend_runs w a (set (MAP SND sels)) s b` by
+    (qspecl_then [`sels`,`a`,`s`] mp_tac runtime_region_linear_fn_checks_scoped >>
+     simp[GSYM markerTheory.Abbrev_def]) >>
+  `shape_state b /\ s.cs_next_var <= b.cs_next_var` by
+    (qspecl_then [`sels`,`mid`,`exts`] mp_tac (Q.INST [`VP` |-> `K T`, `static` |-> `F`] compile_linear_fn_checks_shape_mode) >>
+     simp[GSYM markerTheory.Abbrev_def, shape_mode_step_def] >>
+     disch_then (qspecl_then [`s`,`b`] mp_tac) >> simp[shape_mode_extends_def]) >>
+  `added_insts b c = [mk_inst b.cs_next_id JMP [Label k] []] /\ b.cs_next_var <= c.cs_next_var` by
+    (qunabbrev_tac `j` >> drule compilerInstructionSuffixTheory.added_insts_emit_inst >> simp[ci_mono_def]) >>
+  `shape_state c` by
+    (qunabbrev_tac `j` >>
+     mp_tac (Q.SPECL [`F`,`jump_label_ok`,`b`,`c`,`mk_inst b.cs_next_id JMP [Label k] []`]
+       (Q.INST [`static` |-> `F`,`VP` |-> `K T`] loweringShapeRulesTheory.shape_append_inst_mode)) >>
+     gvs[loweringShapeRulesTheory.emit_inst_eq, mk_inst_def, shape_inst_names_def, lowered_inst_mode_ok_def,
+       unitShapeDefsTheory.raw_opcode_ok_def, unitShapeDefsTheory.inst_shape_ok_def,
+       unitShapeDefsTheory.label_positions_ok_def, inst_jump_labels_ok_def,
+       unitShapeDefsTheory.is_read0_opcode_def, is_param_opcode_def]) >>
+  `compile_state_ok b` by fs[peak_target_region_step_def, peak_target_emit_step_def] >>
+  `peak_region_with_scoped_extend_runs w a (set (MAP SND sels)) b c` by
+    (mp_tac (Q.INST [`scope` |-> `T`, `s` |-> `b`, `opc` |-> `JMP`,
+       `ops` |-> `[Label k]`, `outs` |-> `[]`] runtime_entry_emit_scope) >>
+     impl_tac >- simp[peak_extend_window_targets_mk_inst] >>
+     disch_then (mp_tac o CONJUNCT2 o SIMP_RULE bool_ss []) >>
+     asm_simp_tac bool_ss [GSYM markerTheory.Abbrev_def, pairTheory.SND] >>
+     mp_tac (Q.SPECL [`a`,`a`,`{}`,`set (MAP SND (sels:(num # string) list))`,`b`,`c`]
+       (Q.GENL [`allowed`,`more`,`binds`,`pending`,`a`,`b`] peak_target_region_mono_scoped_runs)) >>
+     simp_tac bool_ss [EMPTY_SUBSET, SUBSET_REFL]) >>
+  `s.cs_next_var <= c.cs_next_var` by decide_tac >>
+  mp_tac (Q.SPECL [`a`,`set (MAP SND (sels:(num # string) list))`,`s`,`b`,`c`]
+    (Q.GENL [`t`,`p`,`a`,`b`,`c`] peak_target_region_step_compose_scoped_extend_runs)) >>
+  RULE_ASSUM_TAC (SIMP_RULE bool_ss []) >>
+  simp[shape_inst_names_def, mk_inst_def]) >> simp[]
+QED
+
 Theorem runtime_region_ordinary_prefix[local]:
   compile_state_ok s /\
   ALL_DISTINCT (MAP FST exts) /\ set (MAP FST exts) SUBSET a /\
