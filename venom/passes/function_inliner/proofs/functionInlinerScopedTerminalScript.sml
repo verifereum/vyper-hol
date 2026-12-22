@@ -73,6 +73,7 @@ Proof
 QED
 
 Theorem inl_scoped_splice_result_at:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   run_context fuel C vs = r /\ terminates r /\
   inl_site_layout C C' id ist ist' site /\ inliner_scoped_site_inv_at shape lo D C vs ist /\
   ctx_wf C' /\ fmp_free_ctx C' /\ dead_wf D /\ o1_run_state_ok vs /\

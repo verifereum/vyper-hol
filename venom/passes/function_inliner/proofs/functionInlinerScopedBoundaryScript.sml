@@ -7185,6 +7185,7 @@ QED
 
 (* The diagnostic overlay also imports the scratch copy of reachable_ctx. *)
 Triviality inl_boundary_decoder_projection_at:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\ o1_run_state_ok vs /\
   inl_site_boundary_projected discarded vs C C' lo D site
@@ -7262,6 +7263,7 @@ Proof
 QED
 
 Triviality inl_boundary_decoder_projection:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\ o1_run_state_ok vs /\
   inl_site_boundary_projected discarded vs C C' lo D site
@@ -7312,6 +7314,7 @@ Proof
 QED
 
 Theorem inl_projected_prefix_decoder:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   joint_initial vs C start /\ joint_segment C start pre
     (JointConfig stk PG G tn fn i s oms om hs h) /\
   (!k. k < LENGTH pre ==> case EL k (start::MAP SND pre) of
@@ -7449,6 +7452,7 @@ QED
 Theorem inl_projected_actual_decode_cut_at_shape:
   inl_boundary_actual_row opening_ok vs C C' lo D explicit site pre
     (JointConfig stk PG G tn fn i s oms om hs h) target point /\
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\ ctx_wf C' /\
   inliner_site_fresh C ist /\ o1_run_state_ok vs /\
   EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
@@ -7554,6 +7558,7 @@ QED
 Theorem inl_projected_actual_decode_cut_at:
   inl_boundary_actual_row opening_ok vs C C' lo D explicit site pre
     (JointConfig stk PG G tn fn i s oms om hs h) target point /\
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\ ctx_wf C' /\
   inliner_site_fresh C ist /\ o1_run_state_ok vs /\
   EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
@@ -7578,6 +7583,7 @@ QED
 Theorem inl_projected_actual_decode_cut:
   inl_boundary_actual_row opening_ok vs C C' lo D explicit site pre
     (JointConfig stk PG G tn fn i s oms om hs h) target point /\
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\ ctx_wf C' /\
   inliner_site_fresh C ist /\ o1_run_state_ok vs /\ ptr_discipline F lo C vs /\
   EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
@@ -8692,6 +8698,7 @@ Proof
 QED
 
 Triviality inl_projected_cut_window_at:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\ ctx_wf C' /\
   inliner_site_fresh C ist /\ o1_run_state_ok vs /\ fmp_free_ctx C' /\
   EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
@@ -8762,6 +8769,7 @@ Proof
 QED
 
 Triviality inl_projected_cut_window:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\ ctx_wf C' /\
   inliner_site_fresh C ist /\ o1_run_state_ok vs /\ fmp_free_ctx C' /\
   EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
@@ -8790,6 +8798,7 @@ Proof
 QED
 
 Theorem inl_projected_reverse_boundary:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   joint_initial vs C start /\
   lower_budget_entry_point vs C' actual_root /\
   lower_budget_path F (D,lo,explicit,C') actual_root actual actual_marks point /\
@@ -8906,6 +8915,7 @@ Proof
 QED
 
 Theorem inl_projected_guarded_reverse_boundary:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   joint_initial vs C start /\
   lower_budget_entry_point vs C' actual_root /\
   lower_budget_path F (D,lo,explicit,C') actual_root actual actual_marks point /\
@@ -9100,6 +9110,7 @@ Proof
 QED
 
 Theorem inl_projected_scoped_reverse_boundary_at_row:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   joint_initial vs C start /\
   lower_budget_entry_point vs C' actual_root /\
   lower_budget_path F (D,lo,explicit,C') actual_root actual actual_marks point /\
@@ -9145,6 +9156,7 @@ Proof
 QED
 
 Theorem inl_projected_scoped_reverse_boundary_at:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   joint_initial vs C start /\
   lower_budget_entry_point vs C' actual_root /\
   lower_budget_path F (D,lo,explicit,C') actual_root actual actual_marks point /\
@@ -9173,6 +9185,7 @@ Proof
 QED
 
 Theorem inl_projected_scoped_reverse_boundary:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   joint_initial vs C start /\
   lower_budget_entry_point vs C' actual_root /\
   lower_budget_path F (D,lo,explicit,C') actual_root actual actual_marks point /\
@@ -9289,6 +9302,7 @@ Proof
 QED
 
 Triviality inl_boundary_guarded_frame:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   inl_reverse_frame_room vs C' stk PG G tn fn i s /\
   inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
   ctx_wf C' /\ o1_run_state_ok vs /\ dead_wf D /\
@@ -9424,6 +9438,7 @@ Proof
 QED
 
 Triviality inl_boundary_scoped_frame_at:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   inl_scoped_checked_reachable inl_restore_interior_at vs C' stk PG G tn fn i s /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\ ctx_wf C' /\
   inliner_site_fresh C ist /\
@@ -9730,6 +9745,7 @@ Proof
 QED
 
 Triviality inl_projected_source_not_stop_at:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   inl_boundary_actual_row (inl_opening_room C') vs C C' lo D explicit site (pre:(origin_event option # joint_config) list)
     (JointConfig stk PG G tn fn i s oms om hs h) target point /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\ ctx_wf C' /\
@@ -9759,6 +9775,7 @@ Proof
 QED
 
 Triviality inl_projected_source_not_stop:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   inl_boundary_actual_row (inl_opening_room C') vs C C' lo D explicit site (pre:(origin_event option # joint_config) list)
     (JointConfig stk PG G tn fn i s oms om hs h) target point /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\ ctx_wf C' /\
@@ -9776,6 +9793,7 @@ Proof
 QED
 
 Triviality inl_projected_ptr_source:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   inl_boundary_actual_row (inl_opening_room C') vs C C' lo D explicit site (pre:(origin_event option # joint_config) list)
     (JointConfig stk PG G tn fn i s oms om hs h) target point /\
   inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
@@ -9807,6 +9825,7 @@ Proof
 QED
 
 Triviality inl_projected_scoped_source_checks_at:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   inl_boundary_actual_row (inl_opening_room C') vs C C' lo D explicit site (pre:(origin_event option # joint_config) list)
     (JointConfig stk PG G tn fn i s oms om hs h) target point /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\ ctx_wf C' /\
@@ -9843,6 +9862,7 @@ Proof
 QED
 
 Triviality inl_scoped_site_cursor_at:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   inl_scoped_checked_reachable inl_restore_interior_at vs C' stk PG G tn fn i s /\
   inl_scoped_headroom_at (inl_restore_interior_at fn s) C' fn i s /\
   ~cut_safe_decode_stop G tn fn s /\
@@ -9889,6 +9909,7 @@ Proof
 QED
 
 Triviality inl_scoped_site_matched_at:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   inl_scoped_checked_reachable inl_restore_interior_at vs C' stk PG G tn fn i s /\
   inl_scoped_headroom_at (inl_restore_interior_at fn s) C' fn i s /\
   ~cut_safe_decode_stop G tn fn s /\
@@ -10007,6 +10028,7 @@ Proof
 QED
 
 Triviality inl_projected_range_source:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   inl_boundary_actual_row (inl_opening_room C') vs C C' lo D explicit site (pre:(origin_event option # joint_config) list)
     (JointConfig stk PG G tn fn i s oms om hs h) target point /\
   inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
@@ -10059,6 +10081,7 @@ Proof
 QED
 
 Triviality inl_scoped_site_range:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   inl_reverse_frame_room vs C' stk PG G tn fn i s /\
   inl_scoped_headroom_at (inl_restore_interior_at fn s) C' fn i s /\
   inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
@@ -10132,6 +10155,7 @@ Proof
 QED
 
 Triviality inl_scoped_site_checked_range_at:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   inl_scoped_checked_reachable inl_restore_interior_at vs C' stk PG G tn fn i s /\
   inl_scoped_headroom_at (inl_restore_interior_at fn s) C' fn i s /\
   inl_site_layout C C' id ist ist' site /\ inliner_scoped_site_inv_at shape lo D C vs ist /\
@@ -10398,6 +10422,7 @@ Proof
 QED
 
 Triviality inl_scoped_site_comparison:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   inl_reverse_frame_room vs C' stk PG G tn fn i s /\
   inl_scoped_headroom_at (inl_restore_interior_at fn s) C' fn i s /\
   inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
@@ -10484,6 +10509,7 @@ Proof
 QED
 
 Triviality inl_scoped_site_checked_comparison_at:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   inl_scoped_checked_reachable inl_restore_interior_at vs C' stk PG G tn fn i s /\
   inl_scoped_headroom_at (inl_restore_interior_at fn s) C' fn i s /\
   ~cut_safe_decode_stop G tn fn s /\
@@ -10637,6 +10663,7 @@ Proof
 QED
 
 Triviality inl_scoped_site_operand_taint:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   inl_reverse_frame_room vs C' stk PG G tn fn i s /\
   inl_scoped_headroom_at (inl_restore_interior_at fn s) C' fn i s /\
   inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
@@ -10697,6 +10724,7 @@ Proof
 QED
 
 Triviality inl_scoped_site_checked_operand_taint_at:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   inl_scoped_checked_reachable inl_restore_interior_at vs C' stk PG G tn fn i s /\
   inl_scoped_headroom_at (inl_restore_interior_at fn s) C' fn i s /\
   ~cut_safe_decode_stop G tn fn s /\ ~inliner_cut_safe_window fn s /\
@@ -10755,6 +10783,7 @@ Proof
 QED
 
 Triviality inl_scoped_site_state:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   frame_reachable_while F Q vs C' stk PG G tn fn i s /\
   (!stk PG G tn fn i s. frame_reachable_while F Q vs C' stk PG G tn fn i s ==>
     inl_reverse_frame_room vs C' stk PG G tn fn i s) /\
@@ -10868,6 +10897,7 @@ Proof
 QED
 
 Theorem inl_scoped_site_prefix_state_at:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   inl_scoped_checked_reachable inl_restore_interior_at vs C' stk PG G tn fn i s /\
   inl_scoped_headroom_at (inl_restore_interior_at fn s) C' fn i s /\
   ~cut_safe_decode_stop G tn fn s /\
@@ -10973,6 +11003,7 @@ Proof
 QED
 
 Theorem inl_scoped_site_prefix_state:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   inl_scoped_checked_reachable inl_restore_interior_at vs C' stk PG G tn fn i s /\
   inl_scoped_headroom_at (inl_restore_interior_at fn s) C' fn i s /\
   ~cut_safe_decode_stop G tn fn s /\
@@ -10987,6 +11018,7 @@ Proof
 QED
 
 Theorem inl_scoped_site_checked_state:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   frame_reachable_while F (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
     vs C' stk PG G tn fn i s /\
   inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
@@ -11027,6 +11059,7 @@ Proof
 QED
 
 Theorem inl_scoped_site_state_from_checked_prefix:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   inl_scoped_checked_reachable inl_restore_interior_at vs C' stk PG G tn fn i s /\
   inl_scoped_headroom_at (inl_restore_interior_at fn s) C' fn i s /\
   inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
@@ -11221,6 +11254,7 @@ Proof
 QED
 
 Theorem inl_scoped_site_dload_offset:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   frame_reachable_while F (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
     vs C' stk PG G tn fn i s /\
   inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
@@ -11268,6 +11302,7 @@ Proof
 QED
 
 Theorem inl_scoped_site_checked_dload_at:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   inl_scoped_checked_reachable inl_restore_interior_at vs C' stk PG G tn fn i s /\
   inl_scoped_headroom_at (inl_restore_interior_at fn s) C' fn i s /\
   ~cut_safe_decode_stop G tn fn s /\
@@ -11305,6 +11340,7 @@ Proof
 QED
 
 Theorem inl_scoped_site_checked_dload:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   inl_scoped_checked_reachable inl_restore_interior_at vs C' stk PG G tn fn i s /\
   inl_scoped_headroom_at (inl_restore_interior_at fn s) C' fn i s /\
   ~cut_safe_decode_stop G tn fn s /\
@@ -11452,6 +11488,7 @@ Proof
 QED
 
 Theorem inl_scoped_site_request:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   frame_reachable_while F (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
     vs C' stk PG G tn fn i s /\
   inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
@@ -11511,6 +11548,7 @@ Proof
 QED
 
 Theorem inl_scoped_site_checked_request_at:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   inl_scoped_checked_reachable inl_restore_interior_at vs C' stk PG G tn fn i s /\
   inl_scoped_headroom_at (inl_restore_interior_at fn s) C' fn i s /\
   ~cut_safe_decode_stop G tn fn s /\
@@ -11569,6 +11607,7 @@ Proof
 QED
 
 Theorem inl_scoped_site_checked_request:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   inl_scoped_checked_reachable inl_restore_interior_at vs C' stk PG G tn fn i s /\
   inl_scoped_headroom_at (inl_restore_interior_at fn s) C' fn i s /\
   ~cut_safe_decode_stop G tn fn s /\
@@ -11789,6 +11828,7 @@ Proof
 QED
 
 Theorem inl_scoped_site_final:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   frame_reachable_while F (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
     vs C' stk PG G tn fn i s /\
   inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
@@ -11845,6 +11885,7 @@ Proof
 QED
 
 Theorem inl_scoped_site_checked_final_at:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   inl_scoped_checked_reachable inl_restore_interior_at vs C' stk PG G tn fn i s /\
   inl_scoped_headroom_at (inl_restore_interior_at fn s) C' fn i s /\
   ~cut_safe_decode_stop G tn fn s /\
@@ -11907,6 +11948,7 @@ Proof
 QED
 
 Theorem inl_scoped_site_checked_final:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   inl_scoped_checked_reachable inl_restore_interior_at vs C' stk PG G tn fn i s /\
   inl_scoped_headroom_at (inl_restore_interior_at fn s) C' fn i s /\
   ~cut_safe_decode_stop G tn fn s /\
@@ -12033,6 +12075,7 @@ Proof
 QED
 
 Theorem inl_scoped_terminal_prefix_at:
+  (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
   joint_initial vs C start /\ joint_segment C start pre
     (JointConfig stk PG G tn fn i s oms om hs h) /\
   (!k. k < LENGTH pre ==> case EL k (start::MAP SND pre) of
