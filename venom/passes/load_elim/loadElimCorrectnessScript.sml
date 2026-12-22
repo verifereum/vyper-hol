@@ -29,7 +29,6 @@ Theorem load_elim_function_correct:
     non_ptr_store_ok fn R /\
     fn_entry_state fn s /\ ~s.vs_call_ctx.cc_static /\
     le_sites_ok X fn s ==>
-    (?e. run_blocks fuel X fn s = Error e) \/
     lift_result (le_state_equiv (le_new_vars su fn)) (le_exec_equiv (le_new_vars su fn))
       (le_exec_equiv UNIV)
       (run_blocks fuel X fn s)
@@ -57,7 +56,6 @@ Theorem load_elim_function_correct_census:
     non_ptr_store_ok fn R /\
     fn_entry_state fn s /\ ~s.vs_call_ctx.cc_static /\
     le_sites_ok X fn s ==>
-    (?e. run_blocks fuel X fn s = Error e) \/
     lift_result (le_state_equiv (le_new_vars (load_elim_census_supply fn) fn))
       (le_exec_equiv (le_new_vars (load_elim_census_supply fn) fn))
       (le_exec_equiv UNIV)
