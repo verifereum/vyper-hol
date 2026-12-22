@@ -1496,7 +1496,40 @@ Proof
     (Q.INST [`row_shape` |-> `ShapeO1`] inl_first_cut_clean_control_eval_at))
 QED
 
-(* TEMPORARILY CHEATED - diagnostic replay, original tactic failed.
+Theorem inl_first_cut_replay_dalloca_at:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
+  inliner_site_fresh C ist /\ fmp_free_ctx C /\ vs.vs_vars = FEMPTY /\
+  EVERY (inliner_code_pred row_shape P) C.ctx_functions /\
+  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
+  taint_ok fn tn i s /\ allocas_below_fmp s /\ dalloca_no_wrap a.ia_inst a.ia_state /\
+  (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
+  i.inst_opcode = DALLOCA /\
+  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
+    (SOME (OriginOrdinary fuel post)) q' ==>
+  ?f' a' tp dyn' sz.
+    a.ia_inst.inst_opcode = i.inst_opcode /\
+    inl_effect_outputs f fs i a.ia_inst /\
+    dalloca_no_wrap a.ia_inst a.ia_state /\
+    w2n post.vs_fmp = w2n s.vs_fmp + venomLayout$ceil32 (w2n sz) /\
+    w2n tp.vs_fmp = w2n a.ia_state.vs_fmp + venomLayout$ceil32 (w2n sz) /\
+    eval_operands i.inst_operands s = SOME [sz] /\
+    eval_operands a.ia_inst.inst_operands a.ia_state = SOME [sz] /\
+    dyn' = (if venomLayout$ceil32 (w2n sz) = 0 then dyn else
+       dyn |+ ((w2n s.vs_fmp,venomLayout$ceil32 (w2n sz)),w2n a.ia_state.vs_fmp)) /\
+    (venomLayout$ceil32 (w2n sz) <> 0 ==>
+      FLOOKUP dyn (w2n s.vs_fmp,venomLayout$ceil32 (w2n sz)) = NONE) /\
+    dyn SUBMAP dyn' /\
+    w2n s.vs_fmp <= w2n post.vs_fmp /\ w2n a.ia_state.vs_fmp <= w2n tp.vs_fmp /\
+    step_inst 0 C' a.ia_inst a.ia_state = OK tp /\
+    a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
+    a'.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx /\
+    inl_site_boundary_projected
+      (\serial. if serial = owner then discarded owner DIFF set i.inst_outputs else discarded serial)
+      vs C C' lo D site q' n owner U B HP (occurrence_step owner HP H i post)
+      f' fs a' suspended sites dyn'
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qhdtm_assum `joint_transition`
@@ -1505,7 +1538,7 @@ Proof
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
   `f.if_state = s` by fs[inl_frame_projection_def] >>
   `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions_at] >>
-  `frame_reachable vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
+  `frame_reachable F vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
   drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
   `i.inst_opcode <> SETFMP` by simp[] >>
   drule_all inl_fit_ordinary_source_syntax_code_at >> strip_tac >>
@@ -1572,44 +1605,6 @@ Proof
   qpat_x_assum `q' = _` SUBST_ALL_TAC >>
   qexistsl_tac [`f'`,`na`,`tp`,`dyn'`,`sz`] >>
   gvs[eval_operands_def, Abbr `dyn'`, Abbr `z`, occurrence_sites_step_def] >> decide_tac
-QED
-*)
-Theorem inl_first_cut_replay_dalloca_at:
-  inl_site_boundary_projected discarded vs C C' lo D site
-    (JointConfig stk PG G tn fn i s oms om hs h)
-    n owner U B HP H f fs a suspended sites dyn /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
-  inliner_site_fresh C ist /\ fmp_free_ctx C /\ vs.vs_vars = FEMPTY /\
-  EVERY (inliner_code_pred row_shape P) C.ctx_functions /\
-  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-  taint_ok fn tn i s /\ allocas_below_fmp s /\ dalloca_no_wrap a.ia_inst a.ia_state /\
-  (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
-  i.inst_opcode = DALLOCA /\
-  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
-    (SOME (OriginOrdinary fuel post)) q' ==>
-  ?f' a' tp dyn' sz.
-    a.ia_inst.inst_opcode = i.inst_opcode /\
-    inl_effect_outputs f fs i a.ia_inst /\
-    dalloca_no_wrap a.ia_inst a.ia_state /\
-    w2n post.vs_fmp = w2n s.vs_fmp + venomLayout$ceil32 (w2n sz) /\
-    w2n tp.vs_fmp = w2n a.ia_state.vs_fmp + venomLayout$ceil32 (w2n sz) /\
-    eval_operands i.inst_operands s = SOME [sz] /\
-    eval_operands a.ia_inst.inst_operands a.ia_state = SOME [sz] /\
-    dyn' = (if venomLayout$ceil32 (w2n sz) = 0 then dyn else
-       dyn |+ ((w2n s.vs_fmp,venomLayout$ceil32 (w2n sz)),w2n a.ia_state.vs_fmp)) /\
-    (venomLayout$ceil32 (w2n sz) <> 0 ==>
-      FLOOKUP dyn (w2n s.vs_fmp,venomLayout$ceil32 (w2n sz)) = NONE) /\
-    dyn SUBMAP dyn' /\
-    w2n s.vs_fmp <= w2n post.vs_fmp /\ w2n a.ia_state.vs_fmp <= w2n tp.vs_fmp /\
-    step_inst 0 C' a.ia_inst a.ia_state = OK tp /\
-    a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
-    a'.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx /\
-    inl_site_boundary_projected
-      (\serial. if serial = owner then discarded owner DIFF set i.inst_outputs else discarded serial)
-      vs C C' lo D site q' n owner U B HP (occurrence_step owner HP H i post)
-      f' fs a' suspended sites dyn'
-Proof
-  cheat
 QED
 
 Theorem inl_first_cut_branch_alloc_eval:
