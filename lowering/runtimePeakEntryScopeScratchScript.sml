@@ -742,3 +742,38 @@ Proof
     metis_tac[compilerInstructionSuffixTheory.added_insts_append, APPEND_ASSOC, APPEND_NIL, cs_extends_trans] >>
   simp[EVERY_APPEND, shape_inst_names_def, mk_inst_def] >> decide_tac
 QED
+
+Theorem runtime_grouped_single_prefix_scoped:
+  compile_state_ok first /\ shape_state first /\ plain_operand (K T) first mid /\
+  external_group_shape_mode_ok F (ExternalSingle (sel,k,tz) pkg) /\
+  k IN allowed /\ label_external first k /\
+  ^scoped_grouped_job mods w (ExternalLegacyJob pkg) (FST pkg) /\
+  compile_external_groups mid [ExternalSingle (sel,k,tz) pkg] first = ([],done) ==>
+  peak_region_with_scoped_extend_runs mods w allowed {k} first done /\
+  shape_mode_extends (K T) F F jump_label_ok first done /\ shape_state done
+Proof
+  simp_tac bool_ss [] >> strip_tac >>
+  `shape_mode_extends (K T) F F jump_label_ok first done /\ shape_state done` by
+    (mp_tac (Q.SPECL [`[ExternalSingle (sel,k,tz) pkg]`,`mid`]
+       (Q.INST [`VP` |-> `K T`,`static` |-> `F`] compile_external_groups_shape_mode)) >>
+     asm_simp_tac bool_ss [EVERY_DEF, shape_mode_step_def] >>
+     disch_then (qspecl_then [`first`,`[]:external_job list`,`done`] mp_tac) >>
+     asm_simp_tac bool_ss [shape_fresh_names_unrestricted]) >>
+  asm_simp_tac bool_ss [] >> PairCases_on `pkg` >>
+  `done = SND (compile_selector_case mid sel k
+    (compile_external_fn_body (pkg1,pkg2,pkg3,pkg4,pkg5,pkg6,pkg7,pkg8,pkg9,pkg10)) first)` by
+    (qpat_x_assum `compile_external_groups _ _ _ = _` mp_tac >>
+     simp_tac bool_ss [compile_external_groups_def, comp_bind_def, comp_ignore_bind_def,
+       comp_return_def, LET_THM, pairTheory.ELIM_UNCURRY, pairTheory.PAIR_EQ] >> metis_tac[]) >>
+  pop_assum SUBST1_TAC >> MATCH_MP_TAC (SIMP_RULE bool_ss [] runtime_region_selector_case_scoped) >>
+  qpat_x_assum `external_group_shape_mode_ok F _`
+    (strip_assume_tac o REWRITE_RULE [external_group_shape_mode_ok_def]) >>
+  asm_simp_tac bool_ss [] >> conj_tac
+  >- (gen_tac >> strip_tac >> MATCH_MP_TAC (SIMP_RULE bool_ss [] runtime_selector_package_scoped) >>
+      fs[] >> metis_tac[]) >>
+  simp[compile_external_fn_body_def] >>
+  REWRITE_TAC [GSYM abiDecoderCountersTheory.abi_decoder_vars_mono_def] >>
+  MATCH_MP_TAC abiDecoderCountersTheory.abi_decoder_vars_mono_ignore_bind >>
+  simp[externalEntryChecksTheory.compile_entry_checks_vars_mono,
+       externalEntryChecksTheory.compile_external_function_body_vars_mono]
+QED

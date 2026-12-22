@@ -1488,7 +1488,7 @@ Proof
   simp[SUBSET_DEF, DISJ_IMP_THM, FORALL_AND_THM]
 QED
 
-Triviality runtime_region_selector_case_scoped:
+Theorem runtime_region_selector_case_scoped:
   compile_state_ok s /\ shape_state s /\ plain_operand s method /\
   isPREFIX "fn_" k /\ k IN a /\ label_external s k /\
   (!t. compile_state_ok t /\ shape_state t ==> peak_region_with_scoped_extend_runs mods w {} {} t (SND (body_code t))) /\
