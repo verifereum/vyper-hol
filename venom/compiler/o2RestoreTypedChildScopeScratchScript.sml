@@ -1108,7 +1108,14 @@ Theorem typed_child_surrounding_writer_closure:
     MEM y i.inst_outputs ==>
     y IN A UNION (pointer_derived_vars fn {root} DIFF ^child_outputs sc sc')
 Proof
-  cheat
+  rpt strip_tac >>
+  `x NOTIN ^child_outputs sc sc' /\ y NOTIN ^child_outputs sc sc'` by
+    metis_tac[] >>
+  `x IN pointer_derived_vars fn {root}` by
+    (gvs[IN_UNION, IN_DIFF, SUBSET_DEF] >> metis_tac[]) >>
+  `y IN pointer_derived_vars fn {root}` by
+    metis_tac[pointer_derived_vars_closed, FINITE_INSERT, FINITE_EMPTY] >>
+  simp[]
 QED
 
 Theorem typed_child_full_window_fence:
