@@ -17,9 +17,9 @@
    - the calldata bound: raw_variant_opt_entry_calldata_bound_own_mods for a
      call, raw_variant_deploy_entry_calldata_bound_own_mods for a deployment
      (both o2DriverOwedRows, admitted);
-   - unit_data_layout of the output unit at the entry: its sections from
-     o2_entry_sections_laid_out_reloc_o2; its DJMP targets hold at once when
-     the output has no DJMP, and have no supplier otherwise.
+   - unit_data_layout of the output unit at the entry:
+     o2_call_entry_data_layout_mods and o2_deploy_entry_data_layout_mods
+     (both o2DriverOwedRows, admitted).
    Scratch: the proofs are cheated and owed. *)
 Theory o2PipelineStatements
 Ancestors

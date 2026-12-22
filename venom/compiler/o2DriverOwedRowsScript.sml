@@ -18,13 +18,15 @@
  *                                          the driver's calldata bound, deploy side
  *  10  raw_variant_opt_entry_calldata_bound_own_mods
  *                                          the driver's calldata bound, call side
+ *  11  o2_call_entry_data_layout_mods, o2_deploy_entry_data_layout_mods
+ *                                          the driver's data layout at the entry
  *)
 Theory o2DriverOwedRows
 Ancestors
   e2eDeployModsDefs[qualified,ignore_grammar] e2eEntry[qualified,ignore_grammar]
   e2eModsDefs[qualified,ignore_grammar] immSectionDead o2PipelineStatements o2PolicySpec o2FnRowCheck o2PassContract o1PassContract
   o2UnitShapeDefs unitShapeDefs fnScheduleRowContract functionInlinerFuel
-  functionInlinerContract o2FunctionInlinerContract functionInlinerDefs
+  functionInlinerContract functionInlinerScopedGuard o2FunctionInlinerContract functionInlinerDefs
   o2ScfgDjumpSccpRow o2RunAssignElim o2DseStale o2StaticStageLift staticShadowDefs dftWaveStaticGasContract
   o2PtrRow o2LateRow loadElimSites ptrDiscipline contextRawReachable venomWf
   unitTransformDefs unitMemInv venomPipelineRunner venomPipelineDriver
@@ -110,10 +112,11 @@ Proof
   cheat
 QED
 
-(* The antecedents of function_inliner_pass_correct_stmt_at at ShapeO2. *)
+(* The antecedents of function_inliner_pass_correct_stmt_at at ShapeO2, with
+   inliner_scoped_input_guard for the input guard. *)
 val inliner_hyps = ``
   o1_run_state_ok vs /\ dead_wf D /\
-  inliner_stage_inv_at ShapeO2 D C vs /\ inliner_input_guard C /\
+  inliner_stage_inv_at ShapeO2 D C vs /\ inliner_scoped_input_guard C /\
   inlined_allocas_fit vs (function_inliner_ctx threshold C) /\
   inlined_dallocas_fit vs (function_inliner_ctx threshold C) /\
   inliner_input_memory_ok C vs /\
@@ -345,6 +348,39 @@ Theorem raw_variant_opt_entry_calldata_bound_own_mods:
   e2eModsDefs$call_state_rel_mods mods exps bc am tx es /\
   raw_variant fmp vs (e2eEntry$opt_entry_state_own prog prog' cplan es) ==>
   LENGTH vs.vs_call_ctx.cc_calldata < 2 ** 64
+Proof
+  cheat
+QED
+
+(* ===== 11. The data layout at the entry ===== *)
+
+(* u is the unit codegen reads.  Its sections sit in the installed code by
+   o2_entry_sections_laid_out_reloc_o2.  No data item of u names a label
+   (run_venom_pipeline_refs_empty with lower_vyper_runtime_unit_data_empty_mods),
+   so by unit_data_refs_ok no DJMP lists one. *)
+Theorem o2_call_entry_data_layout_mods:
+  fin IN asmOptimizer$accepted_finalizers /\
+  unit_labels_wf u /\ unit_data_refs_ok u /\ unit_data_label_refs u = [] /\
+  codegen$codegen_assembly rpolicy u = SOME prog /\ fin rpolicy prog = SOME prog' /\
+  e2eModsDefs$call_state_rel_mods mods exps (symbolResolve$assemble prog') am tx es ==>
+  unit_data_layout u
+    (e2eEntry$entry_venom_state prog' cplan es with
+       vs_labels := n2w o_f codegenSymO2Mode$lo_reloc_o2 prog prog')
+Proof
+  cheat
+QED
+
+(* The same at a deployment, whose one section holds the runtime code
+   (lower_vyper_deploy_unit_runtime_data_mods). *)
+Theorem o2_deploy_entry_data_layout_mods:
+  fin IN asmOptimizer$accepted_finalizers /\
+  unit_labels_wf u /\ unit_data_refs_ok u /\ unit_data_label_refs u = [] /\
+  codegen$codegen_assembly rpolicy u = SOME prog /\ fin rpolicy prog = SOME prog' /\
+  e2eDeployModsDefs$deploy_state_rel_mods mods exps (symbolResolve$assemble prog') am tx es ==>
+  unit_data_layout u
+    (e2eEntry$entry_venom_state prog' cplan es with
+       <| vs_labels := n2w o_f codegenSymO2Mode$lo_reloc_o2 prog prog';
+          vs_alloca_next := imm_len_mods mods |>)
 Proof
   cheat
 QED
