@@ -114,7 +114,7 @@ Proof
   simp[ld_memory_agree_def, ld_dyn_agree_def] >> rpt strip_tac >> res_tac >> simp[]
 QED
 
-Triviality drop_copy_input_not_written:
+Theorem drop_copy_input_not_written:
   wf_ssa func /\ wf_function func /\ MEM bb func.fn_blocks /\
   b < k /\ k < LENGTH bb.bb_instructions /\
   (EL b bb.bb_instructions).inst_opcode = RETURNDATACOPY /\

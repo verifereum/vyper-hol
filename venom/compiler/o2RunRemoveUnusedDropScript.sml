@@ -8,7 +8,7 @@ Ancestors
   o2TransportDrop o2RemoveUnusedDropRelation o2RemoveUnusedDropAlloca
   o2PtrRunDriver o2PtrRow o2PassContract o1PassContract
   o1LowerDloadOccurrence contextCodegenRel codegenRel ptrDiscipline decodeStopReach
-  removeUnusedProofs gasEvents unitMemInv
+  removeUnusedProofs gasEvents unitMemInv pointerConfinedDefs
   venomInstProofs venomExecSemantics venomWf venomInst venomState
   list pred_set finite_map o1ContractSimplifyCfgSrcFrame[qualified]
 
@@ -110,6 +110,26 @@ val (entry_case, next_case, block_case, call_case, return_case) =
     [a, b, c, d, e] => (a, b, c, d, e)
   | _ => raise Fail "pullback_cases: five conjuncts expected";
 
+(* 1a. The pointer row of a function that lost ALLOCAs nothing uses.  The
+   landed ru_ptr_filter asks equal alloca_roots and ptr_roots, which fails
+   here.  Owner: drop half, for ru_drop_statics, at fn and at reachable_fn.
+   Exports owed by o2RunRemoveUnusedKeep, all [local] there: ru_fn_shape,
+   ru_stage_functions, ru_pre_fmp_filter, ru_pointer_subset, ru_pointer_used,
+   ru_obs_subset, ru_ptr_use_filter. *)
+Theorem ru_ptr_filter_shrink:
+  o2_ptr_ok P f /\ sublist (fn_insts g) (fn_insts f) /\
+  alloca_roots g SUBSET alloca_roots f /\
+  ptr_roots P g DIFF alloca_roots g = ptr_roots P f DIFF alloca_roots f /\
+  (!v i. v IN alloca_roots f /\ v NOTIN alloca_roots g /\ MEM i (fn_insts f) ==>
+         ~MEM (Var v) i.inst_operands) /\
+  g.fn_forced_alloc_positions = f.fn_forced_alloc_positions /\
+  (!i j v. MEM i (fn_insts g) /\ MEM (Var v) i.inst_operands /\
+    MEM j (fn_insts f) /\ MEM v j.inst_outputs ==> MEM j (fn_insts g)) ==>
+  o2_ptr_ok P g
+Proof
+  cheat
+QED
+
 (* 1. The output context's static facts. *)
 Theorem ru_drop_statics:
   ^drop_input /\ ^lo_facts ==>
@@ -125,6 +145,76 @@ Theorem ru_drop_statics:
            unused_alloca_drop fn fn' /\ fn_entry_label fn' = fn_entry_label fn) /\
   (!name fn'. lookup_function name C'.ctx_functions = SOME fn' ==>
      ?fn. lookup_function name Ck.ctx_functions = SOME fn)
+Proof
+  cheat
+QED
+
+(* 2a. The ghosts through a block's PHIs.  Owner: drop half; model
+   ru_phi_ghosts (o2RunRemoveUnusedKeepGas), stated for the keep ghosts. *)
+Theorem ru_drop_phi_ghosts:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ unused_alloca_drop fn fn' /\
+  s.vs_current_bb = t.vs_current_bb /\ s.vs_prev_bb = t.vs_prev_bb /\
+  drop_ghosts lo fl sites fn' HP H PG G tn PG' G' tn' ==>
+  drop_ghosts lo fl sites fn' HP (entry_prov fn s H)
+    PG (entry_prov fn s G) (entry_taint_vars fn s tn)
+    PG' (entry_prov fn' t G') (entry_taint_vars fn' t tn')
+Proof
+  cheat
+QED
+
+(* 2b. The states through a jump and the next block's PHIs.  Owner: drop
+   half; models ld_env_eval_phis and ld_joint_branch_entry, the latter over
+   ld_joint_boundary. *)
+Theorem ru_drop_branch_entry:
+  ^drop_input /\ ^lo_facts ==>
+  !stk PG G tn fn i s fn' t n a U B HP H sites ts fuel s' t' s1 next.
+    ^guarded_source /\ is_terminator i.inst_opcode /\
+    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\ active_inst fn' i t /\
+    drop_boundary vs Ck C' lo D stk PG G tn fn i s t n a U B HP H sites ts /\
+    step_inst fuel Ck i s = OK s' /\ step_inst fuel C' i t = OK t' /\
+    s'.vs_current_bb = t'.vs_current_bb /\ s'.vs_prev_bb = t'.vs_prev_bb /\
+    ~s'.vs_halted /\ enters_block fn s' s1 /\ active_inst fn next s1 ==>
+    ?t1. enters_block fn' t' t1 /\
+      drop_boundary vs Ck C' lo D stk PG (entry_prov fn s' G)
+        (entry_taint_vars fn s' tn) fn next s1 t1
+        n a U B HP (entry_prov fn s' H) sites ts
+Proof
+  cheat
+QED
+
+(* 2c. One deleted ALLOCA.  Owner: drop half; cites drop_alloca_skip_next,
+   and decode_stop_head_opcode for no decode stop at an ALLOCA. *)
+Theorem ru_drop_alloca_skip:
+  ^drop_input /\ ^lo_facts ==>
+  !stk PG G tn fn i s stk' PG' G' tn' fn' t.
+    frame_reachable_while F ^not_stopped vs Ck stk PG G tn fn i s /\ active_inst fn i s /\
+    drop_aligned vs Ck C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' t /\
+    ~^source_after /\ ~MEM i (fn_insts fn') ==>
+    ?G1 tn1 i1 s1.
+      frame_reachable_while F ^not_stopped vs Ck stk PG G1 tn1 fn i1 s1 /\
+      active_inst fn i1 s1 /\
+      s1.vs_current_bb = s.vs_current_bb /\ s1.vs_inst_idx = SUC s.vs_inst_idx /\
+      drop_aligned vs Ck C' lo D stk PG G1 tn1 fn i1 s1 stk' PG' G' tn' fn' t /\
+      ~^(after_copy ``fn:ir_function`` ``s1:venom_state``)
+Proof
+  cheat
+QED
+
+(* 2d. The walk over deleted ALLOCAs to the target's instruction, by
+   induction on what is left of the block.  Owner: drop half. *)
+Theorem ru_drop_alloca_walk:
+  ^drop_input /\ ^lo_facts ==>
+  !m stk PG G tn fn i s stk' PG' G' tn' fn' j t bb.
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    LENGTH bb.bb_instructions - s.vs_inst_idx = m /\
+    frame_reachable_while F ^not_stopped vs Ck stk PG G tn fn i s /\ active_inst fn i s /\
+    drop_aligned vs Ck C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' t /\
+    ~^source_after /\ active_inst fn' j t ==>
+    ?G1 tn1 s1.
+      frame_reachable_while F ^not_stopped vs Ck stk PG G1 tn1 fn j s1 /\
+      active_inst fn j s1 /\
+      drop_aligned vs Ck C' lo D stk PG G1 tn1 fn j s1 stk' PG' G' tn' fn' t /\
+      ~^(after_copy ``fn:ir_function`` ``s1:venom_state``)
 Proof
   cheat
 QED
@@ -161,9 +251,184 @@ Proof
   cheat
 QED
 
-(* 3. One retained instruction outside every revert forwarding: both sides
-   end the same way, and a step that goes on keeps the boundary, with at
-   most this instruction's site added. *)
+(* 3. One retained instruction outside every revert forwarding.  The step
+   lemmas of LowerDload are over ld_joint_boundary, whose target keeps
+   every instruction; these are over ld_joint_core, which drop_boundary
+   carries. *)
+val core_premises = ``
+  ^guarded_source /\ ~^source_after /\ ~in_revert_forward fn s /\
+  i.inst_opcode <> INVOKE /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\ active_inst fn' i t /\
+  drop_boundary vs Ck C' lo D stk PG G tn fn i s t n a U B HP H sites ts``;
+
+(* The step's results in pairs, with ok as the claim on two OK states. *)
+fun paired_steps ok = ``
+  case (step_inst fuel Ck i s, step_inst fuel C' i t) of
+    (OK s', OK t') => ^ok s' t'
+  | (Halt s', Halt t') => dead_result_rel D (Halt s') (Halt t')
+  | (Abort ab s', Abort ab' t') =>
+      ab' = ab /\ (ab = Revert_abort ==> t'.vs_returndata = s'.vs_returndata)
+  | (IntRet r s', IntRet r' t') => T
+  | (Error e, Error e') => T
+  | _ => F``;
+
+fun core_step guard ok = (rhs o concl o DEPTH_CONV BETA_CONV) ``
+  ^drop_input /\ ^lo_facts ==>
+  !stk PG G tn fn i s fn' t n a U B HP H sites ts fuel.
+    ^core_premises /\ ^guard ==> ^(paired_steps ok)``;
+
+val core_kept = ``\s' t'.
+  ld_joint_core (dyn_floor Ck vs) lo D (a::MAP (\u. u.of_owner) U) B
+    (occurrence_step a HP H i s') (step_prov PG G i s') sites fn'
+    (step_taint i s s' tn) s' t'``;
+
+val boundary_kept = ``\s' t'.
+  ?next sites'.
+    active_inst fn next (s' with vs_inst_idx := SUC s.vs_inst_idx) /\
+    sites SUBMAP sites' /\ FDOM sites' SUBSET (a,i.inst_id) INSERT FDOM sites /\
+    drop_boundary vs Ck C' lo D stk PG (step_prov PG G i s') (step_taint i s s' tn)
+      fn next (s' with vs_inst_idx := SUC s.vs_inst_idx)
+      (t' with vs_inst_idx := SUC t.vs_inst_idx) n a U
+      (occurrence_sites_step a B i s') HP (occurrence_step a HP H i s') sites' ts``;
+
+fun class_step ops = core_step ``MEM i.inst_opcode ^ops`` core_kept;
+
+(* 3a. Opcodes the O2 shape, the pointer row and the PHI prefix rule out. *)
+Theorem ru_drop_core_excluded:
+  ^drop_input /\ ^lo_facts ==>
+  !stk PG G tn fn i s.
+    ^guarded_source /\ active_inst fn i s ==>
+    ~MEM i.inst_opcode [PHI; BUMP; MEMTOP; GETFMP; FMP_PARAM; DRET; RETFMP]
+Proof
+  cheat
+QED
+
+(* 3b. Values of the operands.  Models: ld_joint_assign, arithmetic, binary,
+   unary, ternary, shift, compare and residual_scalar _step. *)
+Theorem ru_drop_core_values:
+  ^(class_step ``[ASSIGN; ADD; SUB; MUL; Div; SDIV; Mod; SMOD; Exp; ADDMOD; MULMOD;
+    EQ; LT; GT; SLT; SGT; ISZERO; AND; OR; XOR; NOT; SHL; SHR; SAR;
+    SIGNEXTEND; BYTE; OFFSET]``)
+Proof
+  cheat
+QED
+
+(* 3c. Reads of the environment and the parameters, GAS among them.  Models:
+   ld_joint_gas_step, ld_joint_retpc_step, ld_joint_param_next,
+   ld_joint_residual_scalar_step. *)
+Theorem ru_drop_core_environment:
+  ^(class_step ``[CALLER; ADDRESS; CALLVALUE; ORIGIN; GASPRICE; GAS; GASLIMIT; COINBASE;
+    TIMESTAMP; NUMBER; PREVRANDAO; CHAINID; SELFBALANCE; BALANCE; BLOCKHASH;
+    BASEFEE; CALLDATALOAD; CALLDATASIZE; CODESIZE; EXTCODESIZE; EXTCODEHASH;
+    RETURNDATASIZE; BLOBHASH; BLOBBASEFEE; PARAM; RETPC_PARAM; INITIAL_FMP]``)
+Proof
+  cheat
+QED
+
+(* 3d. No effect on a normal exit.  Models: ld_joint_identity_step,
+   ld_joint_assert_abort. *)
+Theorem ru_drop_core_asserts:
+  ^(class_step ``[NOP; ASSERT; ASSERT_UNREACHABLE]``)
+Proof
+  cheat
+QED
+
+(* 3e. Reads of memory and storage.  Models: ld_joint_mload_step,
+   ld_joint_iload_step, ld_joint_range_read_next, ld_joint_storage_load_step. *)
+Theorem ru_drop_core_reads:
+  ^(class_step ``[MLOAD; ILOAD; SHA3; SLOAD; TLOAD]``)
+Proof
+  cheat
+QED
+
+(* 3f. Writes of memory.  Models: ld_joint_mstore_step, ld_joint_mcopy_step,
+   ld_joint_clean_write_step, ld_joint_copy_abort. *)
+Theorem ru_drop_core_memory_writes:
+  ^(class_step ``[MSTORE; MSTORE8; MCOPY; CALLDATACOPY; CODECOPY; EXTCODECOPY; RETURNDATACOPY]``)
+Proof
+  cheat
+QED
+
+(* 3g. The data section.  No model: LowerDload replaces both. *)
+Theorem ru_drop_core_data:
+  ^(class_step ``[DLOAD; DLOADBYTES]``)
+Proof
+  cheat
+QED
+
+(* 3h. Storage, immutables and logs.  Models: ld_joint_storage_store_step,
+   ld_joint_istore_step, ld_joint_log_step, ld_joint_static_abort. *)
+Theorem ru_drop_core_effects:
+  ^(class_step ``[SSTORE; TSTORE; ISTORE; LOG]``)
+Proof
+  cheat
+QED
+
+(* 3i. External calls and creations.  Models: ld_joint_call_next,
+   ld_joint_delegatecall_next, ld_joint_create_next, ld_joint_create_abort,
+   ld_joint_static_abort. *)
+Theorem ru_drop_core_external:
+  ^(class_step ``[CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2]``)
+Proof
+  cheat
+QED
+
+(* 3j. The frame pointer.  Models: ld_joint_dalloca_next_static,
+   ld_joint_restore_next. *)
+Theorem ru_drop_core_frame_pointer:
+  ^(class_step ``[DALLOCA; SETFMP]``)
+Proof
+  cheat
+QED
+
+(* 3k. The general step over ld_joint_core: every instruction that neither
+   ends a block, calls nor allocates.  From 3a to 3j by cases. *)
+Theorem ru_drop_core_next:
+  ^(core_step ``~is_terminator i.inst_opcode /\ i.inst_opcode <> ALLOCA`` core_kept)
+Proof
+  cheat
+QED
+
+(* 3l. A retained ALLOCA, fresh or repeated.  Cites
+   drop_retained_alloca_lookup, drop_alloca_repeated_step,
+   drop_alloca_fresh_step and drop_extend_geometry. *)
+Theorem ru_drop_core_alloca:
+  ^(core_step ``i.inst_opcode = ALLOCA`` boundary_kept)
+Proof
+  cheat
+QED
+
+(* 3m. Block ends.  Models: ld_joint_branch_step, ld_joint_ret_step,
+   ld_joint_halt_result, ld_joint_static_abort. *)
+Theorem ru_drop_core_terminator:
+  ^(core_step ``is_terminator i.inst_opcode``
+     ``\s':venom_state t':venom_state.
+         s'.vs_current_bb = t'.vs_current_bb /\ s'.vs_prev_bb = t'.vs_prev_bb /\
+         s'.vs_halted = t'.vs_halted``)
+Proof
+  cheat
+QED
+
+(* 3n. From the core back to the boundary: control, frame and saved frames
+   of a step that allocates nothing. *)
+Theorem ru_drop_boundary_next:
+  ^drop_input /\ ^lo_facts ==>
+  !stk PG G tn fn i s fn' t n a U B HP H sites ts fuel s' t'.
+    ^core_premises /\ ~is_terminator i.inst_opcode /\ i.inst_opcode <> ALLOCA /\
+    step_inst fuel Ck i s = OK s' /\ step_inst fuel C' i t = OK t' /\
+    ^(beta_conv (mk_comb (beta_conv (mk_comb (core_kept, ``s':venom_state``)),
+                          ``t':venom_state``))) ==>
+    ?next. active_inst fn next (s' with vs_inst_idx := SUC s.vs_inst_idx) /\
+      drop_boundary vs Ck C' lo D stk PG (step_prov PG G i s') (step_taint i s s' tn)
+        fn next (s' with vs_inst_idx := SUC s.vs_inst_idx)
+        (t' with vs_inst_idx := SUC t.vs_inst_idx)
+        n a U B HP (occurrence_step a HP H i s') sites ts
+Proof
+  cheat
+QED
+
+(* 3. Both sides end the same way, and a step that goes on keeps the
+   boundary, with at most this instruction's site added.  From 3k to 3n. *)
 Theorem ru_drop_core_step:
   ^drop_input /\ ^lo_facts ==>
   !stk PG G tn fn i s fn' t n a U B HP H sites ts fuel.
@@ -296,6 +561,33 @@ Proof
   cheat
 QED
 
+(* 8a. One window around a position.  ru_drop_window_filter and this give 8b.
+   Export owed: inl_revert_forward_unique_start, [local] in
+   functionInlinerSiteAccessWindow, is the case of equal ends. *)
+Theorem ru_drop_window_unique:
+  revert_forward_pair bb b e /\ b < k /\ k <= e /\
+  revert_forward_pair bb b' e' /\ b' < k /\ k <= e' ==>
+  b' = b /\ e' = e
+Proof
+  cheat
+QED
+
+(* 8b. The source window of ru_drop_inv's second arm and the target window
+   of drop_revert_tail open with the same copy. *)
+Theorem ru_drop_window_tie:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ unused_alloca_drop fn fn' /\
+  drop_control fn fn' s t /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  revert_forward_pair bb b e /\ b < s.vs_inst_idx /\ s.vs_inst_idx <= e /\
+  lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+  revert_forward_pair bb' b' e' /\ b' < t.vs_inst_idx /\ t.vs_inst_idx <= e' ==>
+  b' = LENGTH (FILTER (\i. MEM i (fn_insts fn')) (TAKE b bb.bb_instructions)) /\
+  e' = LENGTH (FILTER (\i. MEM i (fn_insts fn')) (TAKE e bb.bb_instructions)) /\
+  EL b' bb'.bb_instructions = EL b bb.bb_instructions
+Proof
+  cheat
+QED
+
 (* 9. No case but the copy's step enters a window: an ordinary step, a
    block entry, the caller's next instruction after a return. *)
 Theorem ru_drop_pair_stays:
@@ -328,6 +620,31 @@ Theorem ru_drop_copy_step:
              stk' PG' (step_prov PG' G' i t') (step_taint i t t' tn') fn' next
              (t' with vs_inst_idx := SUC t.vs_inst_idx))
     | (Abort ab s', Abort ab' t') => ab' = ab /\ ab <> Revert_abort
+    | (Error e, Error e') => T
+    | _ => F
+Proof
+  cheat
+QED
+
+(* 11a. An ASSIGN inside a window keeps the pair; ru_drop_core_step excludes
+   windows.  Item 11 takes it at the target with the copied range put back
+   and returns by drop_assign_frame; drop_copy_input_not_written gives the
+   copy's operands the same values after it.  Models: ld_joint_assign_step,
+   ld_joint_assign_next. *)
+Theorem ru_drop_window_assign:
+  ^drop_input /\ ^lo_facts ==>
+  !stk PG G tn fn i s stk' PG' G' tn' fn' t fuel.
+    ^guarded_source /\ ^source_after /\ i.inst_opcode = ASSIGN /\
+    drop_pair vs Ck C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' i t ==>
+    case (step_inst fuel Ck i s, step_inst fuel C' i t) of
+      (OK s', OK t') =>
+        (!next. active_inst fn' next (t' with vs_inst_idx := SUC t.vs_inst_idx) ==>
+           active_inst fn next (s' with vs_inst_idx := SUC s.vs_inst_idx) /\
+           drop_pair vs Ck C' lo D
+             stk PG (step_prov PG G i s') (step_taint i s s' tn) fn next
+             (s' with vs_inst_idx := SUC s.vs_inst_idx)
+             stk' PG' (step_prov PG' G' i t') (step_taint i t t' tn') fn' next
+             (t' with vs_inst_idx := SUC t.vs_inst_idx))
     | (Error e, Error e') => T
     | _ => F
 Proof
@@ -406,6 +723,61 @@ val run_conclusion = ``
          (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>) ++
        extra)``;
 
+(* 15a. The induction for the runner's gas events alone, at equal fuel: one
+   block, then a run of blocks.  A normal exit hands back its last pair, so
+   the caller continues by ru_drop_entry or ru_drop_call_return.  Halts and
+   reverts are not in it: the simulation and the revert payload have no
+   induction statement yet.  Models: ru_keep_sim_mutual, the LowerDload
+   runner. *)
+fun last_pair fuel source target = ``
+  frame_reachable_while F ^not_stopped vs Ck stk PG G1 tn1 fn i1 s1 /\
+  ~decode_stop G1 tn1 fn s1 /\
+  ru_drop_inv vs Ck C' lo D stk PG G1 tn1 fn i1 s1 stk' PG' G1' tn1' fn' i1 t1 /\
+  step_inst ^fuel Ck i1 s1 = ^source /\ step_inst ^fuel C' i1 t1 = ^target``;
+
+val aligned_start = ``
+  active_inst fn i s /\ ~^source_after /\
+  drop_aligned vs Ck C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' t /\
+  active_inst fn' j t /\ frame_reachable F vs C' stk' PG' G' tn' fn' j t``;
+
+Theorem ru_drop_events_mutual:
+  ^drop_input /\ ^lo_facts /\ ^drop_stop_clause ==>
+  (!fuel stk PG G tn fn i s stk' PG' G' tn' fn' j t bb bb'.
+     frame_reachable_while F ^not_stopped vs Ck stk PG G tn fn i s /\
+     (ru_drop_inv vs Ck C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' j t \/
+      ^aligned_start) /\
+     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+     lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' ==>
+     isPREFIX (gas_events_block fuel Ck fn.fn_name bb s)
+       (gas_events_block fuel C' fn'.fn_name bb' t) /\
+     (!s'. exec_block fuel Ck bb s = OK s' ==>
+        ?t' G1 tn1 i1 s1 G1' tn1' t1.
+          exec_block fuel C' bb' t = OK t' /\
+          gas_events_block fuel C' fn'.fn_name bb' t =
+            gas_events_block fuel Ck fn.fn_name bb s /\
+          is_terminator i1.inst_opcode /\
+          ^(last_pair ``fuel:num`` ``OK s' : exec_result`` ``OK t' : exec_result``)) /\
+     (!ret s_end. exec_block fuel Ck bb s = IntRet ret s_end ==>
+        ?ret' t_end G1 tn1 i1 s1 G1' tn1' t1.
+          exec_block fuel C' bb' t = IntRet ret' t_end /\
+          gas_events_block fuel C' fn'.fn_name bb' t =
+            gas_events_block fuel Ck fn.fn_name bb s /\
+          ^(last_pair ``fuel:num`` ``IntRet ret s_end : exec_result``
+              ``IntRet ret' t_end : exec_result``))) /\
+  (!fuel stk PG G tn fn i s stk' PG' G' tn' fn' j t s0 t0.
+     frame_reachable_while F ^not_stopped vs Ck stk PG G tn fn i s /\
+     ^aligned_start /\ enters_block fn s0 s /\ enters_block fn' t0 t ==>
+     isPREFIX (gas_events_blocks fuel Ck fn s0) (gas_events_blocks fuel C' fn' t0) /\
+     (!ret s_end. run_blocks fuel Ck fn s0 = IntRet ret s_end ==>
+        ?ret' t_end fuel1 G1 tn1 i1 s1 G1' tn1' t1.
+          run_blocks fuel C' fn' t0 = IntRet ret' t_end /\
+          gas_events_blocks fuel C' fn' t0 = gas_events_blocks fuel Ck fn s0 /\
+          ^(last_pair ``fuel1:num`` ``IntRet ret s_end : exec_result``
+              ``IntRet ret' t_end : exec_result``)))
+Proof
+  cheat
+QED
+
 (* 15. The big-step run: simulation, revert payload and gas events. *)
 Theorem ru_drop_runner:
   ^drop_input /\ ^lo_facts /\ ^drop_stop_clause /\ ^drop_revert_clause ==>
@@ -414,7 +786,9 @@ Proof
   cheat
 QED
 
-(* The stage. *)
+(* The stage.  It cites the two admitted held statements,
+   o2_drop_stop_transfer and o2_drop_revert_forward_returndata; both count
+   among its admissions. *)
 val source_next = SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_while_next);
 val target_next = SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_next);
 
@@ -489,10 +863,11 @@ Proof
 QED
 
 Theorem ru_drop_stage:
-  ^drop_input /\ ^drop_stop_clause ==>
+  ^drop_input ==>
   src_inv_of F o2_ptr_ok D C' vs /\ ^run_conclusion
 Proof
   strip_tac >>
+  mp_tac o2_drop_stop_transfer >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
   `?lo. ^lo_facts` by
     (qpat_assum `src_inv_of _ _ _ _ _` mp_tac >> rewrite_tac[src_inv_of_def] >> metis_tac[]) >>
   mp_tac ru_drop_statics >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
