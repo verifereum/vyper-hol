@@ -12342,7 +12342,77 @@ Theorem inl_scoped_counted_terminal_replay_at:
       ?dst. r' = Abort Revert_abort dst /\ dst.vs_returndata = src.vs_returndata) /\
     run_context root_fuel C' vs = r'
 Proof
-  cheat
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_assum `inliner_scoped_site_inv_at _ _ _ _ _ _`
+    (MAP_EVERY assume_tac o CONJUNCTS o PURE_REWRITE_RULE [inliner_scoped_site_inv_at_def]) >>
+  sg `ALL_DISTINCT (fn_labels a.ia_fn) /\ ?bb out.
+    lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME bb /\
+    exec_block active_fuel C' bb a.ia_state = out /\ inl_exit_pair D r out`
+  >- (Cases_on `cut_safe_decode_stop G tn fn s` >- cheat >>
+      qpat_x_assum `cut_safe_decode_stop G tn fn s \/ _` mp_tac >>
+      asm_rewrite_tac[] >> disch_then (DISJ_CASES_THEN assume_tac) >- cheat >>
+      drule_all_then strip_assume_tac inl_boundary_source_inst_shape_at >>
+      `~vs.vs_halted` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+      drule_all_then assume_tac frame_reachable_not_halted >>
+      `!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands` by
+        (drule_all loadElimOccurrenceTheory.le_active_inst_lookup >> strip_tac >>
+         qabbrev_tac `omitted = discarded owner` >>
+         mp_tac (BETA_RULE (Q.INST [`lbl` |-> `s.vs_current_bb`, `k` |-> `s.vs_inst_idx`,
+           `discarded` |-> `omitted`] (SPEC_ALL inl_boundary_discarded_reads))) >>
+         simp[Abbr `omitted`, get_instruction_def]) >>
+      `occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G`
+        by fs[occurrence_annotation_ok_def] >>
+      `inl_scoped_headroom_at (inl_restore_interior_at a.ia_fn a.ia_state)
+        C' a.ia_fn a.ia_inst a.ia_state` by
+        (drule_then assume_tac inl_projected_target_raw >> fs[unitMemInvTheory.mem_inv_raw_reachable]) >>
+      `inl_scoped_headroom_at (inl_restore_interior_at fn s) C fn i s` by
+        (mp_tac (Q.INST [`q` |-> `inl_source_point (JointConfig stk PG G tn fn i s oms om hs h)`]
+           (SPEC_ALL inl_projected_boundary_scoped_headroom_at)) >>
+         asm_simp_tac (srw_ss()) []) >>
+      qpat_assum `inl_boundary_scoped_source vs C _`
+        (assume_tac o SIMP_RULE bool_ss [joint_config_case_def] o BETA_RULE) >>
+      qpat_assum `inl_boundary_scoped_access vs C lo D`
+        (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`] mp_tac o BETA_RULE) >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+      `i.inst_opcode <> INVOKE /\ step_inst_base i s = r` by
+        (qpat_assum `qe = _ /\ _` (assume_tac o CONJUNCT1) >>
+         qpat_x_assum `qe = _` SUBST_ALL_TAC >> drule_all_then ACCEPT_TAC inl_decoration_base_exit) >>
+      `inl_halt_taint_at D tn i s` by
+        (qpat_assum `!stk PG G tn fn i s. _ ==> dload_offset_ok _ _ _ _ /\ _`
+           (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`] mp_tac) >> simp[]) >>
+      `?access_fn. (i.inst_opcode = RETURN \/ i.inst_opcode = REVERT) ==>
+          access_ok lo G access_fn i s /\ ~in_revert_forward access_fn s` by
+        (Cases_on `rfp_cut_safe_at fn s`
+         >- (qexists_tac `fn` >> strip_tac >> fs[] >> metis_tac[inl_replay_return_not_forward]) >>
+         qexists_tac `fn with fn_blocks := []` >> simp[in_revert_forward_def, lookup_block_def, FIND_thm]) >>
+      drule_then (qx_choosel_then [`pol`,`foot`] strip_assume_tac) inliner_ptr_row_at_code_pred >>
+      mp_tac (Q.INST [`row_shape` |-> `shape`] (SPEC_ALL inl_site_replay_projected_exit_pair_at_shape_row)) >>
+      impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> fs[EVERY_MEM] >> metis_tac[]) >>
+      disch_then (CONJUNCTS_THEN2 assume_tac (qx_choose_then `j` strip_assume_tac)) >>
+      mp_tac (Q.INST [`fn` |-> `a.ia_fn`, `inst` |-> `j`, `s` |-> `a.ia_state`]
+        (SPEC_ALL active_inst_block_lookup)) >> asm_rewrite_tac[] >>
+      disch_then (qx_choose_then `tb` strip_assume_tac) >>
+      qexistsl_tac [`tb`,`step_inst_base j a.ia_state`] >>
+      asm_rewrite_tac[] >>
+      qpat_assum `inl_exit_pair D r _` (strip_assume_tac o CONJUNCT1 o REWRITE_RULE [inl_exit_pair_def]) >>
+      simp[Once exec_block_def, Once step_inst_def]) >>
+  qpat_x_assum `LIST_REL _ (a::_) _`
+    (MAP_EVERY assume_tac o CONJUNCTS o SIMP_RULE (srw_ss()) [LIST_REL_MAP1, combinTheory.o_DEF, pairTheory.ELIM_UNCURRY]) >>
+  qpat_x_assum `inl_exit_pair D r _` (MAP_EVERY assume_tac o CONJUNCTS o REWRITE_RULE [inl_exit_pair_def]) >>
+  drule_all_then assume_tac frameCountedSuffixTheory.counted_execution_prefix_terminal >>
+  mp_tac (SIMP_RULE (srw_ss()) [pairTheory.ELIM_UNCURRY] (Q.INST
+    [`row_ok` |-> `inl_boundary_saved_point snapshots`, `r` |-> `out`]
+    (Q.SPECL [`stk`,`U`,`fs`,`a`,`suspended`,`sites`,`dyn`,`initial`,`active_fuel`,`saved_fuels`]
+      inl_boundary_counted_saved_exit))) >> impl_tac >- asm_rewrite_tac[] >> disch_tac >>
+  qpat_x_assum `?lbl. fn_entry_label troot.bp_fn = SOME lbl /\ _` (qx_choose_then `lbl` strip_assume_tac) >>
+  qexistsl_tac [`bb`,`out`] >> asm_rewrite_tac[] >>
+  irule inl_counted_root_result >> qexistsl_tac [`lbl`,`troot`] >> asm_rewrite_tac[] >>
+  qpat_assum `run_blocks (FST (LAST _)) _ _ _ = out` mp_tac >>
+  qpat_assum `FST (LAST _) = root_fuel` mp_tac >>
+  qpat_assum `(LAST _).ia_fn = troot.bp_fn` mp_tac >>
+  qpat_assum `(LAST _).ia_entry = _` mp_tac >>
+  POP_ASSUM_LIST (K ALL_TAC) >> simp[pairTheory.ELIM_UNCURRY] >> metis_tac[]
 QED
 
 (* The path accounting uses the same source and target records as scoped replay. *)
