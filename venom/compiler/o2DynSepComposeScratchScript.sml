@@ -10,7 +10,7 @@
  *)
 Theory o2DynSepComposeScratch
 Ancestors
-  o2DynSepGuards o2DynSepTransport o2FmpLoweringHandoffDefs
+  o1SafeUpto dftGasFromListTraceDefs o2DynRootsDefs o2DynSepGuards o2DynSepTransport o2FmpLoweringHandoffDefs
   o2MiddleStretchDefs o2ScfgDjumpInvariantDefs o1PassContract o1PassLift
   o2UnitShapeDefs o2FnRowCheck venomWeakSsaDefs ctxLookupAgree fcgDefs dftRunRel gasEventPadding gasEvents
   venomPassSchedule venomWf venomInst venomState list
@@ -106,6 +106,19 @@ Theorem ru_dyn_sep_guard:
             (gas_events_blocks fuel X f s) s.vs_gas_readings rs) /\
   dyn_sep_guard X f s ==>
   dyn_sep_guard X' f' (s with vs_gas_readings := rs)
+Proof
+  cheat
+QED
+
+(* ===== The guard on a cut prefix ===== *)
+
+(* The visits of fn's own frame inside the cut.  The reference state vs is
+   free, so a cut counted from an outer run's entry is covered. *)
+Theorem dyn_sep_guard_cut_prefix:
+  dyn_sep_guard X fn s ==>
+  !n vs fuel.
+    dyn_sep (FILTER (\(e,f,inst,t). gas_cut n vs t)
+               (o2DynRootsDefs$frame_visits [] (dftGasFromListTraceDefs$trace_function fuel X fn s)))
 Proof
   cheat
 QED
