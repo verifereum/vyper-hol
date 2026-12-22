@@ -12,6 +12,7 @@ Ancestors
   o1LowerDloadJointExternal o1LowerDloadExceptional o1LowerDloadExternalEffects
   o1LowerDloadJointMemoryWrite o1LowerDloadJointRangeCopy o1LowerDloadJointCleanWrite o1LowerDloadEnvironment
   o1LowerDloadBranchExec o1LowerDloadJointReturn o1LowerDloadHaltResult o1LowerDloadAbortResult
+  o1LowerDloadJointMemoryRead o1LowerDloadJointRangeRead o1LowerDloadJointStorageRead
   o1LowerDloadOpaque venomExecProofs
   deadStoreElimCopySteps deadStoreElimStoreSteps
   o1SafeUpto lowerDloadExternalEffects lowerDloadExternalMemory venomCallOracleDefs
@@ -529,7 +530,65 @@ QED
 Theorem ru_drop_core_reads:
   ^(class_step ``[MLOAD; ILOAD; SHA3; SLOAD; TLOAD]``)
 Proof
-  cheat
+  rpt strip_tac >> drule_all_then strip_assume_tac ru_drop_core_inputs >>
+  `!v. ~retpc_use_ok i v` by gvs[MEM, retpc_use_ok_def] >>
+  `!v. MEM (Var v) i.inst_operands ==> MEM v (fn_ir_vars fn') /\ ~retpc_var fn' v` by
+    metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc] >>
+  `o2_ptr_ok P fn /\ i.inst_opcode <> SETFMP` by fs[EVERY_MEM, MEM] >>
+  drule_all_then assume_tac ru_drop_ptr_use >>
+  Cases_on `step_inst fuel Ck i s`
+  >~ [`step_inst fuel Ck i s = Error _`]
+  >- (`!op. MEM op i.inst_operands ==>
+         (IS_SOME (eval_operand op s) <=> IS_SOME (eval_operand op t))` by
+        (rpt strip_tac >> irule ld_core_operand_defined >> metis_tac[]) >>
+      `s.vs_call_ctx.cc_static = t.vs_call_ctx.cc_static` by
+        fs[ld_joint_core_def, ld_joint_local_fields_def] >>
+      `i.inst_opcode = DJMP ==>
+        s.vs_labels = t.vs_labels /\ !op. MEM op i.inst_operands ==> eval_operand op s = eval_operand op t` by fs[MEM] >>
+      drule_all step_inst_error_transfer >> disch_then (qspec_then `C'` mp_tac) >> simp[])
+  >~ [`step_inst fuel Ck i s = OK _`]
+  >- (rename1 `step_inst fuel Ck i s = OK s1` >>
+      `?out x y. s1 = update_var out x s /\ step_inst fuel C' i t = OK (update_var out y t) /\
+        ld_env_agree sites fn' (occurrence_step a HP H i s1) (step_taint i s s1 tn) s1
+          (update_var out y t)` by (
+        Cases_on `i.inst_opcode = MLOAD`
+        >- (drule_all ld_joint_mload_step >>
+            disch_then (qspecl_then [`a`,`HP`,`C'`] ACCEPT_TAC)) >>
+        Cases_on `i.inst_opcode = ILOAD`
+        >- (drule_all ld_joint_iload_step >>
+            disch_then (qspecl_then [`a`,`HP`,`C'`] ACCEPT_TAC)) >>
+        Cases_on `i.inst_opcode = SHA3`
+        >- (`!v. MEM (Var v) i.inst_operands /\ v IN FDOM G ==> ptr_addr_only v i` by
+              gvs[ptr_use_o2_ok_def, is_pointer_preserving_op_def, SUBSET_DEF, MEM] >>
+            drule_all ld_joint_sha3_step >>
+            disch_then (qspecl_then [`a`,`HP`,`C'`] ACCEPT_TAC)) >>
+        `MEM i.inst_opcode [SLOAD;TLOAD]` by fs[MEM] >>
+        `!op. MEM op i.inst_operands ==> op_prov G op = NONE` by
+          (drule ru_drop_scalar_provenance >>
+           gvs[MEM, is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def]) >>
+        drule_all ld_joint_storage_load_step >>
+        disch_then (qspecl_then [`a`,`HP`,`C'`] ACCEPT_TAC)) >>
+      simp[] >> irule ru_drop_core_var_update >> simp[] >>
+      conj_tac
+      >- (fs[drop_boundary_def] >> drule occurrence_annotation_next >>
+          disch_then (qspecl_then [`s1`,`i`,`s.vs_inst_idx`,`fuel`,`Ck`] mp_tac) >>
+          simp[occurrence_sites_step_def, occurrence_annotation_ok_def] >> fs[MEM]) >>
+      qpat_x_assum `s1 = _` SUBST_ALL_TAC >> simp[] >>
+      qexistsl_tac [`G`,`H`,`tn`] >> qpat_x_assum `Ck = _` SUBST_ALL_TAC >> simp[] >>
+      `new_site_bytes s (update_var out x s) = {}` by
+        (simp[new_site_bytes_def, update_var_def, FLOOKUP_DEF, EXTENSION] >> metis_tac[]) >>
+      gvs[MEM, step_taint_def, store_taint_def, adopt_reset_def, imm_taint_def,
+          mem_taint_def, step_writes_def, codegenRelTheory.source_memory_write_ranges_def,
+          range_bytes_def] >>
+      namedCases_on `i.inst_operands` ["", "p rest"] >> simp[written_taint_def] >>
+      namedCases_on `rest` ["", "q rest2"] >> simp[] >>
+      namedCases_on `rest2` ["", "r rest3"] >> simp[] >>
+      Cases_on `rest3` >> simp[]) >>
+  qpat_x_assum `step_inst fuel Ck i s = _`
+    (assume_tac o SRULE [ASSUME ``i.inst_opcode <> INVOKE``, step_inst_non_invoke]) >>
+  FIRST [drule step_inst_base_halt_opcodes, drule step_inst_base_abort_opcodes,
+         drule step_inst_base_intret_opcodes] >>
+  fs[MEM]
 QED
 
 (* 3f. Writes of memory.  Models: ld_joint_mstore_step, ld_joint_mcopy_step,
