@@ -958,7 +958,16 @@ Theorem closed_word_group_not_fn_pv:
     word_kind_closed (P fn.fn_name) (fn_insts fn) WK /\ v IN WK ==>
     v NOTIN fn_pv P fn
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `!w. w IN fn_pv P fn ==> w NOTIN WK` suffices_by metis_tac[] >>
+  simp[fn_pv_def] >>
+  match_mp_tac (BETA_RULE (Q.INST [`X` |-> `\w. w NOTIN WK`]
+    lowerDloadPtrClosureTheory.pointer_derived_vars_induction)) >>
+  simp[lowerDloadPtrStaticTheory.FINITE_ptr_roots] >>
+  fs[word_kind_closed_def] >>
+  reverse conj_tac >- metis_tac[] >>
+  simp[ptr_roots_def, pointerConfinedDefsTheory.alloca_roots_def] >>
+  metis_tac[basePtrConvergenceOrbitTheory.inst_output_member]
 QED
 
 
