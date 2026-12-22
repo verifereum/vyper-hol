@@ -16,7 +16,7 @@ Ancestors
   relation ssaBoundaryState readWindowTransport execEquivParamProps
   blockPrefixEquiv branchOptCorrectness branchOptProofs branchOptBoundary
 
-Triviality dyn_root_operands_corr:
+Theorem dyn_root_operands_corr:
   i'.inst_opcode = i.inst_opcode /\
   LIST_REL (\op' op. op_root E op = OPTION_MAP G (op_root E' op'))
     i'.inst_operands i.inst_operands ==>
@@ -26,7 +26,7 @@ Proof
   rpt (CASE_TAC >> fs[]) >> gvs[]
 QED
 
-Theorem dyn_set_prov_corr[local]:
+Theorem dyn_set_prov_corr:
   env_corr V G E' E /\ LENGTH outs' = LENGTH outs /\
   (!v u. V v u ==> (MEM v outs' <=> MEM u outs)) /\ r = OPTION_MAP G r' ==>
   env_corr V G (set_prov E' outs' r') (set_prov E outs r)
@@ -2977,7 +2977,7 @@ Proof
   metis_tac[]
 QED
 
-Triviality bo_empty_gap:
+Theorem bo_empty_gap:
   lookup_block s.vs_current_bb f.fn_blocks = SOME b /\
   lookup_block t.vs_current_bb g.fn_blocks = SOME c /\
   s.vs_inst_idx = t.vs_inst_idx /\ s.vs_prev_bb = t.vs_prev_bb /\

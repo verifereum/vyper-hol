@@ -1,12 +1,12 @@
 Theory o2LateSccp
 Ancestors
-  o2DynRootsDefs o2DynSepTransport
+  o2DynRootsDefs o2DynSepTransport o2DynSepGuards
   o2LateRow o2LateRowShared sccpWeakSsa sccpCorrectnessProofs sccpDefs
   cfgDefs dfAnalyzeDefs pointerClosure pointerConfinedDefs ptrDiscipline
   sccpProofsBase sccpConvergence venomExecProofs venomExecSemantics venomWfProps finite_map
   o2FmpHandoffDynTrace dftGasFromListTraceDefs venomInstProps cfgAnalysisProps
   o1PassLift venomState venomExecProps
-  o2Keep2Access unitMemInv o2RunAssignElimCarry codegenRel contextCodegenRel
+  o2Keep2Access unitMemInv o2RunAssignElimCarry codegenRel contextCodegenRel irSupply memLocDefs
   venomInst venomWf venomFnInstsProofs passSharedDefs o1PassContract list rich_list indexedLists pred_set
 Libs
   BasicProvers
@@ -880,4 +880,181 @@ Proof
   strip_tac >> gvs[sccp_lattice_agrees_def] >> conj_tac
   >- (irule sccp_inst_ranges_eq >> simp[]) >>
   rpt strip_tac >> metis_tac[sccp_inst_invoke_args]
+QED
+
+Triviality sccp_block_input_in_scope:
+  lookup_block lbl src.fn_blocks = SOME bb /\ MEM i bb.bb_instructions /\
+  MEM (Var v) i.inst_operands ==> MEM v (fn_ir_vars src)
+Proof
+  strip_tac >> simp[fn_ir_vars_member] >> qexistsl_tac [`bb`,`i`] >>
+  simp[] >> metis_tac[operand_var_in_inst_uses,lookup_block_MEM]
+QED
+
+Triviality sccp_inst_map_or_control:
+  sccp_inst vals i = i with inst_operands := MAP (const_subst_op vals) i.inst_operands \/
+  MEM (sccp_inst vals i).inst_opcode [PHI; JMP; NOP]
+Proof
+  simp[sccp_inst_def] >> BasicProvers.EVERY_CASE_TAC >> simp[mk_nop_inst_def]
+QED
+
+(* Two admitted statements for the SCCP late visit map (position 41), typed by
+   the road by hand.  Held family: cite them by name as fixed statements; do
+   not open, restate, weaken, strengthen or prove them, and do not reason
+   about either visit kind beyond citing.  A consumer that needs more than
+   these two give: one line to the road, nothing typed around it. *)
+Theorem sccp_revert_forward_transfer:
+  wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ sccp_function f = SOME g /\
+  lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME i /\
+  sccp_lattice_agrees
+    (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label s.vs_inst_idx) s /\
+  inst_wf i /\
+  (i.inst_opcode <> PHI ==>
+     !x. MEM (Var x) i.inst_operands ==> x IN FDOM s.vs_vars) /\
+  in_revert_forward f s ==>
+  in_revert_forward g s
+Proof
+  cheat
+QED
+
+Theorem sccp_decode_read_transfer:
+  wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ sccp_function f = SOME g /\
+  lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME i /\
+  sccp_lattice_agrees
+    (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label s.vs_inst_idx) s /\
+  inst_wf i /\
+  (i.inst_opcode <> PHI ==>
+     !x. MEM (Var x) i.inst_operands ==> x IN FDOM s.vs_vars) /\
+  decode_read_at f i s ==>
+  decode_read_at g
+    (sccp_inst
+       (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label s.vs_inst_idx).sl_vals
+       i) s
+Proof
+  cheat
+QED
+
+Theorem sccp_aligned_visit_memory:
+  sccp_aligned_visit src (e,g,i,s) (d,h,j,t) /\ i.inst_opcode <> DRET /\
+  a.iao_ofst = Var u /\
+  ((mem_write_ops j = SOME a /\ MEM r (source_memory_write_ranges j t)) \/
+   (mem_read_ops j = SOME a /\ MEM r (source_memory_read_ranges j t))) ==>
+  MEM u (fn_ir_vars src) /\
+  ?b. b.iao_ofst = Var u /\
+    ((mem_write_ops i = SOME b /\ MEM r (source_memory_write_ranges i s)) \/
+     (mem_read_ops i = SOME b /\ MEM r (source_memory_read_ranges i s)))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >> gvs[sccp_lattice_agrees_def] >>
+  rename1 `sccp_values_agree (sccp_trace_at src bb st.vs_inst_idx).sl_vals st` >>
+  qabbrev_tac `lat = sccp_trace_at src bb st.vs_inst_idx` >>
+  qabbrev_tac `opmap = const_subst_op lat.sl_vals` >>
+  `sccp_inst lat.sl_vals i = i with inst_operands := MAP opmap i.inst_operands \/
+    MEM (sccp_inst lat.sl_vals i).inst_opcode [PHI; JMP; NOP]` by
+    simp[Abbr `opmap`,sccp_inst_map_or_control] >>
+  `i.inst_opcode <> PHI /\ sccp_inst lat.sl_vals i = i with inst_operands := MAP opmap i.inst_operands` by
+    (Cases_on `i.inst_opcode = PHI` >- fs[sccp_inst_def,mem_read_ops_def,mem_write_ops_def] >>
+     fs[] >> rpt strip_tac >> fs[mem_read_ops_def,mem_write_ops_def]) >>
+  `!op. MEM op i.inst_operands /\ opmap op = Var u ==> op = Var u /\ MEM u (fn_ir_vars src)` by
+    (Cases >> simp[Abbr `opmap`,const_subst_op_def,AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+     fs[get_instruction_def,AllCaseEqs()] >>
+     metis_tac[sccp_block_input_in_scope,EL_MEM]) >>
+  `!v. opmap (Var v) = Var u ==> v = u` by
+    (simp[Abbr `opmap`,const_subst_op_def,AllCaseEqs()] >> rpt strip_tac >> gvs[]) >>
+  mp_tac (Q.INST [`f` |-> `opmap`,`V` |-> `\x y. x = y /\ MEM y (fn_ir_vars src)`,
+    `s` |-> `st`,`t` |-> `st`,`j` |-> `sccp_inst lat.sl_vals i`]
+    keep2_visit_memory_map) >>
+  (simp[] >> impl_tac
+   >- (simp[Abbr `opmap`,const_subst_op_def] >> conj_tac
+       >- (rpt strip_tac >> irule sccp_subst_eval >> metis_tac[]) >>
+       metis_tac[]) >>
+   simp[] >> strip_tac >>
+   qpat_x_assum `!v. opmap (Var v) = Var u ==> v = u` imp_res_tac >>
+   first_x_assum SUBST_ALL_TAC >>
+   simp[] >> rename1 `b.iao_ofst = Var _` >> qexists_tac `b` >> simp[])
+QED
+
+Theorem sccp_aligned_visit_gap:
+  sccp_aligned_visit src (e,g,i,s) (d,h,j,t) ==>
+  visit_gap_ok (\v u. v = u /\ u IN set (fn_ir_vars src)) [] (d,h,j,t) [] (e,g,i,s)
+Proof
+  strip_tac >> gvs[] >>
+  rename1 `lookup_block s.vs_current_bb src.fn_blocks = SOME bb` >>
+  `!i v. MEM i bb.bb_instructions /\ MEM (Var v) i.inst_operands ==>
+    MEM v (fn_ir_vars src)` by
+    metis_tac[sccp_block_input_in_scope] >>
+  drule lookup_block_sccp_fn_some >> Cases_on `sccp_function src` >> simp[] >> strip_tac
+  >- (irule (BETA_RULE bo_empty_gap) >> simp[] >> first_assum ACCEPT_TAC) >>
+  `phi_prefix_length (sccp_transform_block src bb).bb_instructions =
+    phi_prefix_length bb.bb_instructions` by
+    simp[sccp_transform_block_def,sccp_analysis_block_phi_prefix_length] >>
+  irule (BETA_RULE bo_empty_gap) >> simp[] >> metis_tac[sccp_phi_prefix]
+QED
+
+Triviality sccp_inst_alloc_site:
+  sccp_values_agree vals s /\
+  (!v. MEM (Var v) i.inst_operands ==> v IN FDOM s.vs_vars) ==>
+  dyn_alloc_site (sccp_inst vals i) s = dyn_alloc_site i s
+Proof
+  strip_tac >>
+  `!op. MEM op i.inst_operands ==> eval_operand (const_subst_op vals op) s = eval_operand op s` by
+    (rpt strip_tac >> irule sccp_subst_eval >> metis_tac[]) >>
+  Cases_on `i.inst_opcode = BUMP \/ i.inst_opcode = DALLOCA`
+  >- (gvs[sccp_inst_def,dyn_alloc_site_def] >>
+      Cases_on `i.inst_operands` >> simp[] >> Cases_on `t` >> simp[] >>
+      Cases_on `t'` >> fs[]) >>
+  mp_tac sccp_inst_map_or_control >>
+  simp[] >> strip_tac >> gvs[dyn_alloc_site_def]
+QED
+
+Theorem sccp_aligned_visit_alloc:
+  sccp_aligned_visit src (e,g,i,s) (d,h,j,t) ==>
+  dyn_alloc_site j t = dyn_alloc_site i s /\
+  (IS_SOME (dyn_alloc_site i s) ==>
+     j.inst_id = i.inst_id /\
+     !G A B. env_corr (\v u. v = u /\ u IN set (fn_ir_vars src)) G A.re_vars B.re_vars /\
+       G (j.inst_id,SUC (option_CASE (FLOOKUP A.re_counts j.inst_id) 0 I)) =
+         (i.inst_id,SUC (option_CASE (FLOOKUP B.re_counts i.inst_id) 0 I)) ==>
+       env_corr (\v u. v = u /\ u IN set (fn_ir_vars src)) G
+         (gen_step j t A).re_vars (gen_step i s B).re_vars)
+Proof
+  strip_tac >> gvs[sccp_lattice_agrees_def] >>
+  rename1 `lookup_block s.vs_current_bb src.fn_blocks = SOME bb` >>
+  `dyn_alloc_site (sccp_inst (sccp_trace_at src bb s.vs_inst_idx).sl_vals i) s =
+    dyn_alloc_site i s` by
+    (Cases_on `i.inst_opcode = PHI` >- simp[sccp_inst_def] >>
+     irule sccp_inst_alloc_site >> simp[]) >>
+  simp[sccp_trace_inst_id] >> strip_tac >>
+  `i.inst_opcode = BUMP \/ i.inst_opcode = DALLOCA` by
+    (CCONTR_TAC >> fs[dyn_alloc_site_def]) >>
+  `(sccp_inst (sccp_trace_at src bb s.vs_inst_idx).sl_vals i).inst_outputs =
+     i.inst_outputs` by simp[sccp_inst_def] >>
+  Cases_on `dyn_alloc_site i s` >>
+  fs[gen_step_def,env_corr_def,sccp_trace_inst_id] >> rpt strip_tac >> gvs[] >>
+  Cases_on `i.inst_outputs` >> gvs[FLOOKUP_DRESTRICT,FLOOKUP_UPDATE] >>
+  rw[FLOOKUP_DRESTRICT,FLOOKUP_UPDATE] >> gvs[] >> rpt (IF_CASES_TAC >> simp[])
+QED
+
+Theorem sccp_aligned_visit_derived:
+  sccp_aligned_visit fn (e,g,i,s) (d,h,j,t) /\
+  ^(rooted_bottom ``R.re_vars`` (sccp_at ``s.vs_current_bb`` ``s.vs_inst_idx``)) /\
+  dyn_alloc_site i s = NONE ==>
+  !G. env_corr (\v u. v = u /\ u IN set (fn_ir_vars fn)) G R.re_vars R.re_vars ==>
+    env_corr (\v u. v = u /\ u IN set (fn_ir_vars fn)) G
+      (set_prov R.re_vars j.inst_outputs (gen_derived_root R.re_vars j))
+      (set_prov R.re_vars i.inst_outputs (gen_derived_root R.re_vars i))
+Proof
+  strip_tac >>
+  drule sccp_aligned_visit_alloc >> strip_tac >>
+  gvs[sccp_lattice_agrees_def] >>
+  rename1 `lookup_block s.vs_current_bb src.fn_blocks = SOME bb` >>
+  `gen_step (sccp_inst (sccp_trace_at src bb s.vs_inst_idx).sl_vals i) s R =
+    gen_step i s R` by (irule sccp_gen_step_agree >> metis_tac[lookup_block_label]) >>
+  qpat_x_assum `gen_step _ _ _ = gen_step _ _ _`
+    (mp_tac o AP_TERM ``root_env_re_vars``) >>
+  simp[gen_step_def] >> strip_tac >> simp[] >> rpt strip_tac >>
+  irule dyn_set_prov_corr >> simp[] >> irule dyn_root_operands_corr >> simp[] >>
+  irule LIST_REL_refl >> Cases >> simp[op_root_def] >>
+  strip_tac >> fs[env_corr_def] >> first_x_assum irule >>
+  fs[get_instruction_def,AllCaseEqs()] >> metis_tac[sccp_block_input_in_scope,EL_MEM]
 QED

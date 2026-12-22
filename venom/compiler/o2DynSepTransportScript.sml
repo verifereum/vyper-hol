@@ -980,6 +980,23 @@ Proof
       gvs[] >> metis_tac[])
 QED
 
+Theorem dyn_visit_sim_roots_no_stutter:
+  LENGTH vs = LENGTH ws /\
+  (!j. j < LENGTH ws ==>
+    visit_pair_roots_ok V (roots_at ws j) (roots_at vs j) (EL j ws) (EL j vs) /\
+    visit_gap_ok V [] (EL j ws) [] (EL j vs)) ==>
+  dyn_visit_sim_roots V empty_roots empty_roots (K F) I vs ws
+Proof
+  simp[dyn_visit_sim_roots_def,GSYM roots_at_def] >> strip_tac >> rpt conj_tac
+  >- (rpt strip_tac >>
+      `j = 0` by (qpat_x_assum `!k. _` (qspec_then `0` mp_tac) >> simp[]) >>
+      qpat_x_assum `!n. n < _ ==> _` (qspec_then `0` mp_tac) >> gvs[]) >>
+  rpt strip_tac >>
+  `j = SUC i` by
+    (CCONTR_TAC >> `i < SUC i /\ SUC i < j` by decide_tac >> metis_tac[]) >>
+  gvs[] >> metis_tac[]
+QED
+
 Triviality scfg_restricted_visit:
   wf_function f /\ fn_reachable f s.vs_current_bb /\
   lookup_block s.vs_current_bb f.fn_blocks = SOME b ==>
