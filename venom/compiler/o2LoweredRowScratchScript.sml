@@ -15,7 +15,7 @@ Ancestors
   gasEventPadding gasEvents contextRawReachable contextCodegenRel unitMemInv
   o2DynRootsDefs o2DynSepTransport dftGasFromListTraceDefs ctxLookupAgree
   stackPlanGen passSimulationDefs memLocDefs
-  venomPassSchedule venomWf venomInst venomState list
+  dfAnalyzeDefs sccpDefs venomPassSchedule venomWf venomInst venomState list
 
 (* ===== The rows, spelt over landed definitions ===== *)
 
@@ -237,26 +237,46 @@ fun visit_map V pair = ``
         EL (m j) ^(visits ``fuel:num`` ``X:venom_context`` ``f:ir_function`` s) =
           (d,f,k,v) /\ ^pair``;
 
-val ac_step = ``
-  fn_pass_step rpolicy (CFP_Simple VP_AssertCombiner) observed sp f out /\
+(* One step of a pass that keeps every reading, and f's own variables. *)
+fun pass_step pass = ``
+  fn_pass_step rpolicy (CFP_Simple ^pass) observed sp f out /\
   out.fpo_function = f' /\
   o1_fn_shape_at ShapeO2 X f /\ wf_ssa f /\ fn_entry_state f ^s /\
   ctx_agree R X X' /\ fn_calls_within R f /\ fn_calls_within R f'``;
 
-val ac_vars = ``\v u. v = u /\ u IN set (fn_ir_vars f)``;
+val own_vars = ``\v u. v = u /\ u IN set (fn_ir_vars f)``;
 
-(* Position 49, AssertCombiner.  The visits of a run that fails the first of
-   two merged asserts are target-only up to the merged one.  First conjunct:
-   ac_dyn_sep_guard.  Second: mid_lowered_row at 49. *)
-Theorem ac_lowered_visit_map:
-  ^ac_step ==> ^(visit_map ac_vars same_access)
+(* The two maps.  First conjunct: the pass's dyn_sep_guard step.  Second:
+   mid_lowered_row at the position. *)
+
+(* A variable the guard's tracker roots at a visit is at the lattice's bottom
+   there. *)
+Theorem sccp_rooted_bottom:
+  wf_function f /\ fn_inst_wf f /\ wf_ssa f /\ fn_entry_state f s ==>
+  !fuel n d inst v x r.
+    n < LENGTH ^(visits ``fuel:num`` ``X:venom_context`` ``f:ir_function`` s) /\
+    EL n ^(visits ``fuel:num`` ``X:venom_context`` ``f:ir_function`` s) =
+      (d,f,inst,v) /\
+    FLOOKUP (roots_at ^(visits ``fuel:num`` ``X:venom_context``
+                          ``f:ir_function`` s) n).re_vars x = SOME r ==>
+    const_lookup
+      (df_at sccp_bottom (sccp_df_analyze f) v.vs_current_bb
+         v.vs_inst_idx).sl_vals x = CL_Bottom
 Proof
   cheat
 QED
 
-(* The pass keeps every instruction that touches memory or calls. *)
-Theorem ac_lowered_visit_map_same_inst:
-  ^ac_step ==> ^(visit_map ac_vars ``k = i /\ ^same_access``)
+(* Position 41, SCCP. *)
+Theorem sccp_lowered_visit_map:
+  ^(pass_step ``VP_SCCP``) ==> ^(visit_map own_vars same_access)
+Proof
+  cheat
+QED
+
+(* Position 49, AssertCombiner.  The visits of a run that fails the first of
+   two merged asserts are target-only up to the merged one. *)
+Theorem ac_lowered_visit_map:
+  ^(pass_step ``VP_AssertCombiner``) ==> ^(visit_map own_vars same_access)
 Proof
   cheat
 QED
