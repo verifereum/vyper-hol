@@ -2500,7 +2500,7 @@ Triviality peak_if_trailer:
   compile_state_ok a /\ exit IN t /\
   (!l. open_lbl = SOME l ==> l IN t /\ l IN p /\ label_external a l) /\
   compile_if_trailer exit open_lbl a = (res,c) ==>
-  peak_region_with_scoped_extend_runs w t p a c
+  peak_region_with_scoped_extend_runs mods w t p a c
 Proof
   simp_tac bool_ss [] >> strip_tac >>
   qabbrev_tac `q = case open_lbl of NONE => {} | SOME l => {l}` >>
@@ -2512,7 +2512,7 @@ Proof
      (conj_tac
       >- peak_stmt_stage_tac [peak_stmt_stage_jmp_live]
       >- peak_stage_tac [emit_jmp_if_not_terminated_def])) >>
-  `peak_region_with_scoped_extend_runs w t q a c` by
+  `peak_region_with_scoped_extend_runs mods w t q a c` by
     (qpat_assum `peak_stmt_stage _ _ _ _`
        (mp_tac o Q.SPEC `a` o REWRITE_RULE [peak_stmt_stage_def]) >>
      qpat_assum `peak_expr_stage _ _ _`
@@ -2609,11 +2609,11 @@ Theorem peak_if_policy_with_scoped_runs:
   (!ss mid fin. (ss = yes \/ ss = no) /\
     compile_state_ok mid /\ shape_state mid /\ cenv_shape_mode_ok (K T) F mid ce /\
     compile_stmts ce lc ty ss mid = ((),fin) ==>
-    peak_region_with_scoped_extend_runs w (peak_stmt_targets ce lc) {} mid fin) /\
+    peak_region_with_scoped_extend_runs mods w (peak_stmt_targets ce lc) {} mid fin) /\
   compile_state_ok a /\ shape_state a /\ cenv_shape_mode_ok (K T) F a ce /\
   loop_ctx_shape_ok lc /\ compile_stmt ce lc ty (If cond yes no) a = (res,c) /\
   peak_target_region_step w (peak_stmt_targets ce lc) {} a c ==>
-  peak_region_with_scoped_extend_runs w (peak_stmt_targets ce lc) {} a c
+  peak_region_with_scoped_extend_runs mods w (peak_stmt_targets ce lc) {} a c
 Proof
   simp_tac bool_ss [] >> strip_tac >>
   drule (fst (EQ_IMP_RULE compile_if_cut)) >> strip_tac >>
@@ -2630,13 +2630,13 @@ Proof
   `shape_mode_extends (K T) F (IS_SOME ce.ce_return_pc) compiler_label s b /\
    shape_state b /\ cenv_shape_mode_ok (K T) F b ce` by
     metis_tac[peak_if_body_shape, shape_fresh_names_unrestricted] >>
-  `peak_region_with_scoped_extend_runs w t {} s b` by
+  `peak_region_with_scoped_extend_runs mods w t {} s b` by
     (qpat_assum `!ss mid fin. _` (qspecl_then [`yes`, `s`, `b`] mp_tac) >>
      impl_tac >- asm_rewrite_tac [] >>
      simp_tac bool_ss []) >>
   `compile_state_ok b /\ label_external b el /\ label_external b ex` by
     metis_tac[peak_stmt_step_ok, peak_stmt_step_external, pred_setTheory.NOT_IN_EMPTY] >>
-  `peak_region_with_scoped_extend_runs w more p b m` by
+  `peak_region_with_scoped_extend_runs mods w more p b m` by
     (simp_tac bool_ss [] >> irule (SIMP_RULE bool_ss [] peak_if_trailer) >>
      conj_tac >- first_assum ACCEPT_TAC >> qexistsl_tac [`ex`, `SOME el`, `()`] >> simp[Abbr `p`, Abbr `more`]) >>
   `compile_state_ok m /\ label_external m ex` by
@@ -2653,14 +2653,14 @@ Proof
     (mp_tac (SIMP_RULE (srw_ss()) [shape_mode_stable_def]
        (Q.SPEC `ce` (Q.INST [`VP` |-> `K T`, `static` |-> `F`] cenv_shape_ok_stable_mode))) >>
      metis_tac[shape_fresh_names_unrestricted]) >>
-  `peak_region_with_scoped_extend_runs w t {} m d` by
+  `peak_region_with_scoped_extend_runs mods w t {} m d` by
     (qpat_assum `!ss mid fin. _` (qspecl_then [`no`, `m`, `d`] mp_tac) >>
      impl_tac >- asm_rewrite_tac [] >>
      simp_tac bool_ss []) >>
   `compile_state_ok d /\ label_external d ex` by
     metis_tac[peak_stmt_step_ok, peak_stmt_step_external, pred_setTheory.NOT_IN_EMPTY] >>
   qabbrev_tac `tail = if ~block_is_terminated b \/ ~block_is_terminated d then SOME ex else NONE` >>
-  `peak_region_with_scoped_extend_runs w more p d c` by
+  `peak_region_with_scoped_extend_runs mods w more p d c` by
     (simp_tac bool_ss [] >> irule (SIMP_RULE bool_ss [] peak_if_trailer) >>
      conj_tac >- first_assum ACCEPT_TAC >> qexistsl_tac [`ex`,`tail`,`res`] >> simp[Abbr `tail`, Abbr `p`, Abbr `more`] >>
      IF_CASES_TAC >> simp[]) >>
@@ -2697,21 +2697,21 @@ Proof
         (added_insts d c)` by
     (rpt strip_tac >> irule peak_scope_trailer_names >>
      conj_tac >- (qexists_tac `IS_SOME ce.ce_return_pc` >> simp[]) >> simp[]) >>
-  `peak_region_with_scoped_extend_runs w more p s b /\
-    peak_region_with_scoped_extend_runs w more p m d` by
+  `peak_region_with_scoped_extend_runs mods w more p s b /\
+    peak_region_with_scoped_extend_runs mods w more p m d` by
     (simp_tac bool_ss [] >> conj_tac >> irule (SIMP_RULE bool_ss [] peak_target_region_mono_scoped_runs) >>
      qexistsl_tac [`t`,`{}`] >> simp[Abbr `more`, pred_setTheory.SUBSET_DEF]) >>
   `s.cs_next_var <= m.cs_next_var` by
     (irule LESS_EQ_TRANS >> qexists_tac `b.cs_next_var` >> simp[]) >>
   `s.cs_next_var <= d.cs_next_var` by
     (irule LESS_EQ_TRANS >> qexists_tac `m.cs_next_var` >> simp[]) >>
-  `peak_region_with_scoped_extend_runs w more p s m` by
+  `peak_region_with_scoped_extend_runs mods w more p s m` by
     (simp_tac bool_ss [] >> irule (SIMP_RULE bool_ss [] peak_target_region_step_compose_scoped_extend_runs) >>
      qexists_tac `b` >> RULE_ASSUM_TAC (SIMP_RULE bool_ss []) >> asm_simp_tac bool_ss []) >>
-  `peak_region_with_scoped_extend_runs w more p s d` by
+  `peak_region_with_scoped_extend_runs mods w more p s d` by
     (simp_tac bool_ss [] >> irule (SIMP_RULE bool_ss [] peak_target_region_step_compose_scoped_extend_runs) >>
      qexists_tac `m` >> RULE_ASSUM_TAC (SIMP_RULE bool_ss []) >> asm_simp_tac bool_ss []) >>
-  `peak_region_with_scoped_extend_runs w more p s c` by
+  `peak_region_with_scoped_extend_runs mods w more p s c` by
     (simp_tac bool_ss [] >> irule (SIMP_RULE bool_ss [] peak_target_region_step_compose_scoped_extend_runs) >>
      qexists_tac `d` >> RULE_ASSUM_TAC (SIMP_RULE bool_ss []) >> asm_simp_tac bool_ss []) >>
   mp_tac (Q.INST [`t` |-> `t`, `p` |-> `{}`, `b` |-> `s`,
@@ -2948,7 +2948,7 @@ Proof
 QED
 
 Theorem peak_range_tail_with_scoped_runs:
-  peak_region_with_scoped_extend_runs w t {incr;exit} a b /\
+  peak_region_with_scoped_extend_runs mods w t {incr;exit} a b /\
   incr IN t /\ exit IN t /\ cond IN t /\ incr <> exit /\
   compile_state_ok c /\
   EVERY (\l. l NOTIN compiler_labels_future b.cs_next_label) [incr;exit] /\
@@ -2956,7 +2956,7 @@ Theorem peak_range_tail_with_scoped_runs:
   (!es es'. a.cs_next_var <= es.cs_next_var /\ es'.cs_next_var <= b.cs_next_var ==>
     EVERY (shape_inst_names (\v. not_fresh_at es v \/ ~not_fresh_at es' v)) (added_insts b c)) /\
   compile_for_loop_tail exit incr cond counter b = (result,c) ==>
-  peak_region_with_scoped_extend_runs w t {incr;exit} a c
+  peak_region_with_scoped_extend_runs mods w t {incr;exit} a c
 Proof
   simp_tac bool_ss [] >> strip_tac >>
   `!l. l IN {incr;exit} ==> label_external b l` by
@@ -2995,7 +2995,7 @@ Triviality peak_loop_policy_scope_cut:
     compile_state_ok mid /\ shape_state mid /\
     cenv_shape_mode_ok (K T) F mid env /\ loop_ctx_shape_ok (InLoop brk incr) /\
     SND (compile_stmts env (InLoop brk incr) ty ss mid) = finish ==>
-    peak_region_with_scoped_extend_runs w (peak_stmt_targets env (InLoop brk incr)) {} mid finish) /\
+    peak_region_with_scoped_extend_runs mods w (peak_stmt_targets env (InLoop brk incr)) {} mid finish) /\
   env.ce_func_defaults = ce.ce_func_defaults /\
   env.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
   shape_state mid /\ cenv_shape_mode_ok (K T) F mid env /\
@@ -3011,7 +3011,7 @@ Triviality peak_loop_policy_scope_cut:
   peak_target_emit_step (peak_stmt_targets ce lc) a mid /\
   EVERY (\i. i.inst_opcode <> SETFMP) (added_insts a mid) /\
   peak_target_region_step w (peak_stmt_targets ce lc) {} a c ==>
-  peak_region_with_scoped_extend_runs w (peak_stmt_targets ce lc) {} a c
+  peak_region_with_scoped_extend_runs mods w (peak_stmt_targets ce lc) {} a c
 Proof
   simp_tac bool_ss [] >> strip_tac >>
   `compile_state_ok mid /\ compile_state_ok c` by
@@ -3021,14 +3021,14 @@ Proof
   impl_tac >- simp[] >>
   asm_simp_tac bool_ss [] >> strip_tac >>
   qabbrev_tac `more = incr_lbl INSERT exit_lbl INSERT cond_lbl INSERT peak_stmt_targets ce lc` >>
-  `peak_region_with_scoped_extend_runs w more {incr_lbl;exit_lbl} mid after_body` by
+  `peak_region_with_scoped_extend_runs mods w more {incr_lbl;exit_lbl} mid after_body` by
     (simp_tac bool_ss [] >> irule (SIMP_RULE bool_ss [] peak_target_region_mono_scoped_runs) >>
      qexistsl_tac [`peak_stmt_targets env (InLoop exit_lbl incr_lbl)`, `{}`] >>
      asm_simp_tac bool_ss [] >> simp[Abbr `more`, pred_setTheory.SUBSET_DEF, peak_stmt_targets_def] >>
      metis_tac[]) >>
   `EVERY (\l. l NOTIN compiler_labels_future after_body.cs_next_label) [incr_lbl;exit_lbl]` by
     (fs[peak_target_region_step_def, peak_target_emit_step_def] >> metis_tac[emitHelperPropsTheory.compiler_labels_future_antimono, pred_setTheory.SUBSET_DEF]) >>
-  `peak_region_with_scoped_extend_runs w more {incr_lbl;exit_lbl} mid c` by
+  `peak_region_with_scoped_extend_runs mods w more {incr_lbl;exit_lbl} mid c` by
     (simp_tac bool_ss [] >> irule (SIMP_RULE bool_ss [] peak_range_tail_with_scoped_runs) >>
      RULE_ASSUM_TAC (SIMP_RULE bool_ss []) >>
      asm_simp_tac (srw_ss()) [Abbr `more`] >>
@@ -3056,11 +3056,11 @@ Theorem peak_range_policy_with_scoped_runs:
     compile_state_ok mid /\ shape_state mid /\
     cenv_shape_mode_ok (K T) F mid env /\ loop_ctx_shape_ok (InLoop brk incr) /\
     SND (compile_stmts env (InLoop brk incr) ty ss mid) = finish ==>
-    peak_region_with_scoped_extend_runs w (peak_stmt_targets env (InLoop brk incr)) {} mid finish) /\
+    peak_region_with_scoped_extend_runs mods w (peak_stmt_targets env (InLoop brk incr)) {} mid finish) /\
   shape_state a /\ cenv_shape_mode_ok (K T) F a ce /\ loop_ctx_shape_ok lc /\
   compile_stmt ce lc ty (For id fty (Range lo hi) bound ss) a = (result,c) /\
   peak_target_region_step w (peak_stmt_targets ce lc) {} a c /\ compile_state_ok a ==>
-  peak_region_with_scoped_extend_runs w (peak_stmt_targets ce lc) {} a c
+  peak_region_with_scoped_extend_runs mods w (peak_stmt_targets ce lc) {} a c
 Proof
   simp_tac bool_ss [] >> strip_tac >>
   mp_tac (Q.INST [`VP` |-> `K T`, `cenv` |-> `ce`, `lctx` |-> `lc`,
@@ -3276,11 +3276,11 @@ Theorem peak_array_policy_with_scoped_runs:
     compile_state_ok mid /\ shape_state mid /\
     cenv_shape_mode_ok (K T) F mid env /\ loop_ctx_shape_ok (InLoop brk incr) /\
     SND (compile_stmts env (InLoop brk incr) ty ss mid) = finish ==>
-    peak_region_with_scoped_extend_runs w (peak_stmt_targets env (InLoop brk incr)) {} mid finish) /\
+    peak_region_with_scoped_extend_runs mods w (peak_stmt_targets env (InLoop brk incr)) {} mid finish) /\
   shape_state a /\ cenv_shape_mode_ok (K T) F a ce /\ loop_ctx_shape_ok lc /\
   compile_stmt ce lc ty (For id fty (Array arr) bound ss) a = (result,c) /\
   peak_target_region_step w (peak_stmt_targets ce lc) {} a c /\ compile_state_ok a ==>
-  peak_region_with_scoped_extend_runs w (peak_stmt_targets ce lc) {} a c
+  peak_region_with_scoped_extend_runs mods w (peak_stmt_targets ce lc) {} a c
 Proof
   simp_tac bool_ss [] >> strip_tac >>
   mp_tac (Q.INST [`VP` |-> `K T`, `cenv` |-> `ce`, `lctx` |-> `lc`,

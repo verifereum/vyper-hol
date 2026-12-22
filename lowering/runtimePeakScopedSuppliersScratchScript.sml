@@ -14,7 +14,7 @@ Theorem linked_runtime_external_body_regions_scoped:
   EVERY (external_fn_shape_mode_ok F) exts ==>
   EVERY (\(k,ce,args,cds,pay,nr,key,trans,view,ss,rt).
     !st. compile_state_ok st /\ shape_state st ==>
-      peak_region_with_scoped_extend_runs window {} {} st
+      peak_region_with_scoped_extend_runs mods window {} {} st
         (SND (compile_external_function_body ce args nr key trans view ss rt st)) /\
       shape_state
         (SND (compile_external_function_body ce args nr key trans view ss rt st))) exts
@@ -30,7 +30,7 @@ Theorem linked_runtime_fallback_body_regions_scoped:
   fallback_shape_mode_ok F fb ==>
   case fb of NONE => T | SOME (ce,pay,nr,key,trans,view,ss,rt) =>
     !st. compile_state_ok st /\ shape_state st ==>
-      peak_region_with_scoped_extend_runs window {} {} st
+      peak_region_with_scoped_extend_runs mods window {} {} st
         (SND (compile_fallback_body ce pay nr key trans view ss rt st)) /\
       shape_state (SND (compile_fallback_body ce pay nr key trans view ss rt st))
 Proof
@@ -49,7 +49,7 @@ Theorem linked_runtime_group_regions_scoped:
       (!env ty st. env.ce_func_defaults = ce.ce_func_defaults /\
         env.ce_ctor_exit_label = NONE /\ compile_state_ok st /\ shape_state st /\
         cenv_shape_mode_ok (K T) F st env ==>
-        peak_region_with_scoped_extend_runs window {} {} st
+        peak_region_with_scoped_extend_runs mods window {} {} st
           (SND (compile_stmts env NoLoop ty ss st)) /\
           shape_state (SND (compile_stmts env NoLoop ty ss st)))
   | ExternalDefaults common entries specs offset =>
@@ -57,13 +57,13 @@ Theorem linked_runtime_group_regions_scoped:
       (!env ty st. env.ce_func_defaults = common.ec_env.ce_func_defaults /\
         env.ce_ctor_exit_label = NONE /\ compile_state_ok st /\ shape_state st /\
         cenv_shape_mode_ok (K T) F st env ==>
-        peak_region_with_scoped_extend_runs window {} {} st
+        peak_region_with_scoped_extend_runs mods window {} {} st
           (SND (compile_stmts env NoLoop ty common.ec_body st)) /\
           shape_state (SND (compile_stmts env NoLoop ty common.ec_body st))) /\
       (!e ct st. MEM e (MAP (\(_,_,d). d) specs) /\
         compile_state_ok st /\ shape_state st /\
         cenv_shape_mode_ok (K T) F st common.ec_env ==>
-        peak_region_with_scoped_extend_runs window {} {} st
+        peak_region_with_scoped_extend_runs mods window {} {} st
           (SND (compile_expr common.ec_env ct e st)))) groups
 Proof
   cheat
@@ -74,11 +74,11 @@ Theorem runtime_common_body_region_scoped:
   (!env ty st. env.ce_func_defaults = common.ec_env.ce_func_defaults /\
     env.ce_ctor_exit_label = NONE /\ compile_state_ok st /\ shape_state st /\
     cenv_shape_mode_ok (K T) F st env ==>
-    peak_region_with_scoped_extend_runs window {} {} st
+    peak_region_with_scoped_extend_runs mods window {} {} st
       (SND (compile_stmts env NoLoop ty common.ec_body st)) /\
       shape_state (SND (compile_stmts env NoLoop ty common.ec_body st))) /\
   compile_state_ok st /\ shape_state st /\ kwarg_vars_shape_mode (K T) F st vars ==>
-  peak_region_with_scoped_extend_runs window {} {} st
+  peak_region_with_scoped_extend_runs mods window {} {} st
     (SND (compile_common_function_body common.ec_env common.ec_pos_args vars
       common.ec_nonreentrant common.ec_nkey common.ec_transient common.ec_view
       common.ec_body common.ec_return st)) /\
@@ -98,7 +98,7 @@ Theorem linked_internal_package_regions_scoped:
   EVERY (internal_fn_shape_mode_ok F) packages ==>
   EVERY (\(k,ce,ps,buf,nr,key,tr,vw,ctor,im,ss,rt).
     !st. compile_state_ok st /\ shape_state st /\ internal_label_ok st.cs_current_bb ==>
-      peak_region_with_scoped_extend_runs window {} {} st
+      peak_region_with_scoped_extend_runs mods window {} {} st
         (SND (compile_internal_function ce ps buf nr key tr vw ctor im ss rt st))) packages
 Proof
   cheat
@@ -108,11 +108,11 @@ Theorem deploy_constructor_entry_region_scoped:
   cenv_static_mode_ok F ce /\ ce.ce_return_pc = NONE /\
   (!env st. env.ce_func_defaults = ce.ce_func_defaults /\ env.ce_return_pc = NONE /\
     compile_state_ok st /\ shape_state st /\ cenv_shape_mode_ok (K T) F st env ==>
-    peak_region_with_scoped_extend_runs window (peak_stmt_targets env NoLoop) {} st
+    peak_region_with_scoped_extend_runs mods window (peak_stmt_targets env NoLoop) {} st
       (SND (compile_stmts env NoLoop NoneT fbody st)) /\
       shape_state (SND (compile_stmts env NoLoop NoneT fbody st))) /\
   compile_state_ok s /\ shape_state s ==>
-  peak_region_with_scoped_extend_runs window {} {} s
+  peak_region_with_scoped_extend_runs mods window {} {} s
     (SND (compile_generate_deploy T runtime_size cap args data_size [] ce fbody pay nr key tr s))
 Proof
   cheat
@@ -125,7 +125,7 @@ Theorem run_deploy_lowering_without_constructor_scoped:
   !bk r. MEM bk fn.fn_blocks /\ r < LENGTH bk.bb_instructions /\
     (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
     ?b0 i mids start finish. extend_restore_ok fn.fn_blocks b0 i mids bk r /\
-      peak_scoped_extend_run start finish (EL i b0.bb_instructions) (EL r bk.bb_instructions) /\
+      peak_scoped_extend_run mods start finish (EL i b0.bb_instructions) (EL r bk.bb_instructions) /\
       (ALL_DISTINCT (fn_labels fn) ==> fn_has_code start finish fn)
 Proof
   cheat
