@@ -65,6 +65,42 @@ Proof
   metis_tac[opaque_use_ok_retpc_use]
 QED
 
+Theorem ld_core_nonaddress_no_provenance:
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  op_prov G op = NONE ==> op_prov H op = NONE
+Proof
+  strip_tac >>
+  `occurrence_env_ok fl B owners H G` by fs[ld_joint_core_def] >>
+  drule occurrence_op_erasure >> disch_then (qspec_then `op` mp_tac) >>
+  Cases_on `op_prov H op` >> simp[occurrence_param_ok_def]
+QED
+
+Theorem ld_joint_nonaddress_source_clean[local]:
+  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
+    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
+  active_inst fn inst s /\ MEM op inst.inst_operands /\
+  inst.inst_opcode <> INVOKE /\ ~is_pointer_preserving_op inst.inst_opcode /\
+  ~MEM inst.inst_opcode [LT;GT;EQ;SETFMP] /\
+  (FILTER ($= op) inst.inst_operands = [op] ==>
+    !ops. mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops ==>
+      ops.iao_ofst <> op) ==>
+  op_prov G op = NONE
+Proof
+  strip_tac >>
+  `frame_reachable F vs C stk PG G tn fn inst s` by
+    metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
+  `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by metis_tac[ptr_discipline_upto_fn_ptr_ok] >>
+  `MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn` by
+    metis_tac[frame_reachable_prov_support] >>
+  `ptr_use_ok P (fn_pv P fn) inst` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >>
+     fs[EVERY_MEM, MEM] >> metis_tac[contextActiveInstPropsTheory.active_inst_mem_fn_insts]) >>
+  Cases_on `op` >> simp[op_prov_def] >> rename1 `FLOOKUP G vv` >>
+  Cases_on `FLOOKUP G vv` >> simp[] >>
+  `vv IN fn_pv P fn` by (fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
+  gvs[ptr_use_ok_def] >> metis_tac[]
+QED
+
 Theorem ld_joint_nonaddress_no_provenance:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
@@ -76,24 +112,19 @@ Theorem ld_joint_nonaddress_no_provenance:
       ops.iao_ofst <> op) ==>
   op_prov H op = NONE
 Proof
-  strip_tac >>
-  `frame_reachable F vs C stk PG G tn fn inst s` by
-    metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
-  `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by metis_tac[ptr_discipline_upto_fn_ptr_ok] >>
-  `MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn` by
-    metis_tac[frame_reachable_prov_support] >>
-  `ptr_use_ok P (fn_pv P fn) inst` by
-    (irule (cj 8 fn_ptr_ok_non_setfmp) >>
-     fs[EVERY_MEM, MEM] >> metis_tac[contextActiveInstPropsTheory.active_inst_mem_fn_insts]) >>
-  `op_prov G op = NONE` by
-    (Cases_on `op` >> simp[op_prov_def] >> rename1 `FLOOKUP G vv` >>
-     Cases_on `FLOOKUP G vv` >> simp[] >>
-     `vv IN fn_pv P fn` by (fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
-     gvs[ptr_use_ok_def] >> metis_tac[]) >>
-  `occurrence_env_ok (dyn_floor C vs) B (a::MAP (\u. u.of_owner) U) H G` by
-    fs[ld_joint_boundary_def, occurrence_annotation_ok_def] >>
-  drule occurrence_op_erasure >> disch_then (qspec_then `op` mp_tac) >>
-  Cases_on `op_prov H op` >> simp[occurrence_param_ok_def]
+  strip_tac >> drule ld_joint_boundary_core >> strip_tac >>
+  `op_prov G op = NONE` by metis_tac[ld_joint_nonaddress_source_clean] >>
+  metis_tac[ld_core_nonaddress_no_provenance]
+QED
+
+Theorem ld_core_nonaddress_operand:
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  (!v. op = Var v ==> MEM v (fn_ir_vars func) /\ ~retpc_var func v) /\
+  op_prov G op = NONE /\ op_taint tn op = {} ==>
+  eval_operand op s = eval_operand op t
+Proof
+  strip_tac >> drule ld_core_operand_clean >> disch_then irule >>
+  metis_tac[ld_core_nonaddress_no_provenance]
 QED
 
 Theorem ld_joint_nonaddress_operand:
@@ -109,10 +140,32 @@ Theorem ld_joint_nonaddress_operand:
   eval_operand op s = eval_operand op t
 Proof
   strip_tac >>
-  `op_prov H op = NONE` by
-    (irule ld_joint_nonaddress_no_provenance >> metis_tac[]) >>
-  irule ld_joint_operand_clean >>
+  `op_prov G op = NONE` by metis_tac[ld_joint_nonaddress_source_clean] >>
+  drule ld_joint_boundary_core >> strip_tac >>
+  drule ld_core_nonaddress_operand >> disch_then irule >>
   metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc]
+QED
+
+Theorem ld_core_scalar_no_provenance:
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  (!op. MEM op inst.inst_operands ==> op_prov G op = NONE) ==>
+  !op. MEM op inst.inst_operands ==> op_prov H op = NONE
+Proof
+  metis_tac[ld_core_nonaddress_no_provenance]
+QED
+
+Theorem ld_joint_scalar_source_clean[local]:
+  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
+    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
+  active_inst fn inst s /\ ~is_pointer_preserving_op inst.inst_opcode /\
+  ~MEM inst.inst_opcode [LT; GT; EQ; INVOKE; SETFMP] /\
+  mem_read_ops inst = NONE /\ mem_write_ops inst = NONE ==>
+  !op. MEM op inst.inst_operands ==> op_prov G op = NONE
+Proof
+  rpt strip_tac >> irule ld_joint_nonaddress_source_clean >>
+  qexistsl_tac [`B`, `C`, `C'`, `D`, `H`, `HP`, `PG`, `U`, `X`, `a`,
+                `fn`, `inst`, `lo`, `n`, `ncut`, `s`, `sites`, `stk`,
+                `t`, `tn`, `ts`, `vs`] >> fs[MEM]
 QED
 
 Theorem ld_joint_scalar_no_provenance:
@@ -123,26 +176,10 @@ Theorem ld_joint_scalar_no_provenance:
   mem_read_ops inst = NONE /\ mem_write_ops inst = NONE ==>
   !op. MEM op inst.inst_operands ==> op_prov H op = NONE
 Proof
-  strip_tac >>
-  `frame_reachable F vs C stk PG G tn fn inst s` by
-    metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
-  qpat_x_assum `ptr_discipline_upto F _ _ _ _`
-    (strip_assume_tac o MATCH_MP ptr_discipline_upto_fn_ptr_ok) >>
-  drule frame_reachable_prov_support >>
-  disch_then (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
-  `MEM inst (fn_insts fn)` by
-    (fs[active_inst_def, fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >>
-     metis_tac[MEM_EL]) >>
-  `ptr_use_ok P (fn_pv P fn) inst` by
-    (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[EVERY_MEM, MEM]) >>
-  `occurrence_env_ok (dyn_floor C vs) B (a::MAP (\u. u.of_owner) U) H G` by
-    fs[ld_joint_boundary_def, occurrence_annotation_ok_def] >>
-  rpt strip_tac >>
-  `op_prov G op = NONE` by
-    (irule ld_scalar_no_provenance >>
-     qexistsl_tac [`P`,`inst`,`fn_pv P fn`] >> fs[MEM]) >>
-  drule occurrence_op_erasure >> disch_then (qspec_then `op` mp_tac) >>
-  simp[occurrence_param_ok_def]
+  strip_tac >> drule ld_joint_boundary_core >> strip_tac >>
+  drule ld_joint_scalar_source_clean >>
+  disch_then (qspec_then `ncut` mp_tac) >> simp[] >> strip_tac >>
+  metis_tac[ld_core_scalar_no_provenance]
 QED
 
 Theorem ld_joint_nonwindow_before_decode:
@@ -161,6 +198,25 @@ Proof
   simp[]
 QED
 
+Theorem ld_core_scalar_operands_clean:
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  ptr_state_ok lo G tn fn inst s /\
+  (!op. MEM op inst.inst_operands ==> op_prov G op = NONE) /\
+  (!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars func) /\ ~retpc_var func v) /\
+  (!tn s op. taint_ok fn tn inst s /\ MEM op inst.inst_operands ==>
+    op_taint tn op = {}) ==>
+  !op. MEM op inst.inst_operands ==>
+    op_prov H op = NONE /\ op_taint tn op = {} /\
+    eval_operand op s = eval_operand op t
+Proof
+  strip_tac >>
+  `!op. MEM op inst.inst_operands ==> op_prov H op = NONE` by
+    metis_tac[ld_core_scalar_no_provenance] >>
+  fs[ptr_state_ok_def] >> rpt strip_tac >>
+  `op_prov H op = NONE /\ op_taint tn op = {}` by metis_tac[] >>
+  simp[] >> drule ld_core_operand_clean >> disch_then irule >> metis_tac[]
+QED
+
 Theorem ld_joint_scalar_operands_clean:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
@@ -177,14 +233,12 @@ Theorem ld_joint_scalar_operands_clean:
     op_prov H op = NONE /\ op_taint tn op = {} /\
     eval_operand op s = eval_operand op t
 Proof
-  strip_tac >>
-  `!op. MEM op inst.inst_operands ==> op_prov H op = NONE` by
-    metis_tac[ld_joint_scalar_no_provenance] >>
-  `taint_ok fn tn inst s` by
-    (fs[ptr_discipline_upto_def, ptr_state_ok_def] >> metis_tac[]) >>
-  rpt strip_tac >>
-  `op_prov H op = NONE /\ op_taint tn op = {}` by metis_tac[] >>
-  simp[] >> irule ld_joint_operand_clean >>
+  strip_tac >> drule ld_joint_boundary_core >> strip_tac >>
+  drule ld_joint_scalar_source_clean >>
+  disch_then (qspec_then `ncut` mp_tac) >> simp[] >> strip_tac >>
+  `ptr_state_ok lo G tn fn inst s` by (fs[ptr_discipline_upto_def] >> metis_tac[]) >>
+  drule ld_core_scalar_operands_clean >>
+  disch_then (qspecl_then [`inst`, `fn`] mp_tac) >> simp[] >>
   metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc]
 QED
 

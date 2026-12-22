@@ -93,9 +93,7 @@ Theorem ld_core_external_scalar_clean:
 Proof
   strip_tac >> conj_tac
   >- (`op_prov G op = NONE` by (Cases_on `op` >> gvs[op_prov_def, FLOOKUP_DEF]) >>
-      `occurrence_env_ok fl B owners H G` by fs[ld_joint_core_def] >>
-      drule occurrence_op_erasure >> disch_then (qspec_then `op` mp_tac) >>
-      Cases_on `op_prov H op` >> simp[occurrence_param_ok_def]) >>
+      metis_tac[ld_core_nonaddress_no_provenance]) >>
   fs[ptr_state_ok_def] >>
   qpat_x_assum `taint_ok _ _ _ _` mp_tac >> gvs[taint_ok_def] >> metis_tac[]
 QED
