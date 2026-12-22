@@ -5,7 +5,7 @@ Ancestors
   simplifyCfgStaticInterface simplifyCfgDefs venomWf cfgTransform
   simplifyCfgMergePaths simplifyCfgBypassClosure
   venomPipelineRunner venomPassSchedule dretDesugarDefs irSupply
-  venomInst list pred_set o1PassContract venomCompilerWf extendRestoreGeometry
+  venomInst list pred_set o1PassContract venomCompilerWf extendRestoreGeometry loweringCallBudgetHistory
 
 val universal_windows = ``
   \fn. !opening a mids closing r. extend_decode_window_ok fn opening a mids closing r
@@ -139,6 +139,9 @@ Proof
   BETA_TAC >> metis_tac[inl_restore_chain_interior_origin, inl_restore_bypass_interior_origin]
 QED
 
+val forward_safe_image_for = Q.GENL [`fn`, `opening`, `a`, `mids`, `closing`, `r`,
+    `out`, `op'`, `a'`, `mids'`, `cl'`, `r'`] (BETA_RULE forward_safe_window_image);
+
 Triviality restore_step_witnesses:
   (!fn a b. scfg_chain_hyp fn a b /\ EVERY no_phis fn.fn_blocks ==>
     ^chain_writer_origin fn a b) /\
@@ -151,7 +154,47 @@ Triviality restore_step_witnesses:
    (!fn a b out. scfg_bypass_hyp fn a b out /\ EVERY no_phis fn.fn_blocks /\ ^witness_windows fn ==>
      ^witness_windows out))
 Proof
-  cheat
+  BETA_TAC >> strip_tac >> conj_tac >> rpt strip_tac
+  >- (drule_all_then strip_assume_tac inl_restore_chain_point_origin >>
+      `(EL j src.bb_instructions).inst_opcode = SETFMP` by metis_tac[scfg_phi_image_opcode] >>
+      qpat_assum `!closing r. _ ==> ?opening a mids v. _` (qspecl_then [`src`, `j`] mp_tac) >>
+      impl_tac >- simp[] >> strip_tac >>
+      rename1 `extend_restore_ok fn.fn_blocks opening alloc mids src j` >>
+      drule_all_then strip_assume_tac inl_restore_chain_decode_image >>
+      qexistsl_tac [`inl_restore_chain_block a b opening`, `inl_restore_chain_index a b opening alloc`,
+        `inl_restore_chain_mids a b opening mids src`, `v`] >>
+      qpat_x_assum `closing = _` SUBST_ALL_TAC >> qpat_x_assum `r = _` SUBST_ALL_TAC >>
+      asm_rewrite_tac[] >>
+      mp_tac (Q.SPECL [`fn`, `opening`, `alloc`, `mids`, `src`, `j`,
+        `scfg_chain fn a b`, `inl_restore_chain_block a b opening`, `inl_restore_chain_index a b opening alloc`,
+        `inl_restore_chain_mids a b opening mids src`, `inl_restore_chain_block a b src`,
+        `inl_restore_chain_index a b src j`] forward_safe_image_for) >> asm_rewrite_tac[] >> impl_tac >- (
+        conj_tac >- metis_tac[inl_restore_chain_interior_origin] >>
+        metis_tac[inl_restore_chain_forward_writer]) >> simp[]) >>
+  drule_all_then strip_assume_tac inl_restore_bypass_setfmp_origin >>
+  qpat_assum `!closing r. _ ==> ?opening a mids v. _` (qspecl_then [`src`, `r`] mp_tac) >>
+  impl_tac >- simp[] >> strip_tac >>
+  rename1 `extend_restore_ok fn.fn_blocks opening j mids src r` >>
+  qexistsl_tac [`scfg_bypass_block a b opening`, `j`,
+    `MAP (scfg_bypass_block a b) (FILTER (\bb. bb.bb_label <> b.bb_label) mids)`, `v`] >>
+  qpat_x_assum `closing = _` SUBST_ALL_TAC >>
+  rpt conj_tac
+  >- metis_tac[inl_restore_bypass_window]
+  >- metis_tac[inl_restore_bypass_confined]
+  >- (`j < LENGTH opening.bb_instructions /\ MEM opening fn.fn_blocks /\
+      (EL j opening.bb_instructions).inst_opcode = DALLOCA` by
+      (qpat_assum `extend_restore_ok fn.fn_blocks opening j mids src r` mp_tac >>
+       simp_tac bool_ss [extend_restore_ok_def, LET_THM] >> rpt strip_tac >> first_assum ACCEPT_TAC) >>
+      metis_tac[inl_restore_bypass_anchors, MEM])
+  >- metis_tac[inl_restore_bypass_redefined, inl_restore_bypass_derived]
+  >- metis_tac[restore_decode_slices_bypass] >>
+  mp_tac (Q.SPECL [`fn`, `opening`, `j`, `mids`, `src`, `r`,
+    `out`, `scfg_bypass_block a b opening`, `j`,
+    `MAP (scfg_bypass_block a b) (FILTER (\bb. bb.bb_label <> b.bb_label) mids)`,
+    `scfg_bypass_block a b src`, `r`] forward_safe_image_for) >>
+  asm_rewrite_tac[] >> impl_tac >- (
+    conj_tac >- metis_tac[inl_restore_bypass_interior_origin] >>
+    metis_tac[inl_restore_bypass_forward_writer]) >> simp[]
 QED
 
 Theorem witness_decode_windows_simplify_cfg:

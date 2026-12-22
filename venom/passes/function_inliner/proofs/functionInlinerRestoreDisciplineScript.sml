@@ -4705,7 +4705,7 @@ Proof
   Cases_on `opening = closing` >> fs[EVERY_MEM] >> metis_tac[]
 QED
 
-Theorem inl_restore_bypass_anchors[local]:
+Theorem inl_restore_bypass_anchors:
   scfg_bypass_hyp fn a b out /\ MEM bb fn.fn_blocks /\
   k < LENGTH bb.bb_instructions /\
   MEM (EL k bb.bb_instructions).inst_opcode [DALLOCA; SETFMP] ==>
@@ -4767,7 +4767,7 @@ Proof
 QED
 
 
-Theorem inl_restore_bypass_window[local]:
+Theorem inl_restore_bypass_window:
   scfg_bypass_hyp fn a b out /\ extend_restore_ok fn.fn_blocks opening j mids closing r ==>
   extend_restore_ok out.fn_blocks (scfg_bypass_block a b opening) j
     (MAP (scfg_bypass_block a b) (FILTER (\bb. bb.bb_label <> b.bb_label) mids))
@@ -4831,7 +4831,7 @@ Proof
 QED
 
 
-Theorem inl_restore_bypass_derived[local]:
+Theorem inl_restore_bypass_derived:
   scfg_bypass_hyp fn a b out ==>
   pointer_derived_vars out {v} SUBSET pointer_derived_vars fn {v}
 Proof
@@ -4855,7 +4855,7 @@ Proof
   metis_tac[scfg_bypass_image_var]
 QED
 
-Theorem inl_restore_bypass_redefined[local]:
+Theorem inl_restore_bypass_redefined:
   scfg_bypass_hyp fn a b out /\
   inl_restore_redefined_before_use fn closing r roots /\ kept_roots SUBSET roots ==>
   inl_restore_redefined_before_use out (scfg_bypass_block a b closing) r kept_roots
@@ -4870,7 +4870,7 @@ Proof
   metis_tac[scfg_bypass_image_var]
 QED
 
-Theorem inl_restore_bypass_confined[local]:
+Theorem inl_restore_bypass_confined:
   scfg_bypass_hyp fn a b out /\ extend_restore_ok fn.fn_blocks opening j mids closing r /\
   inl_restore_confined fn opening j mids closing r /\
   (EL j opening.bb_instructions).inst_outputs = [v] ==>
@@ -5131,7 +5131,7 @@ Proof
      inl_restore_chain_label_def, EL_APPEND_EQN, EL_MAP, EL_FRONT, GSYM NULL_EQ]
 QED
 
-Theorem inl_restore_chain_point_origin[local]:
+Theorem inl_restore_chain_point_origin:
   scfg_chain_hyp fn a b /\ MEM bb (scfg_chain fn a b).fn_blocks /\
   k < LENGTH bb.bb_instructions ==>
   ?src j. MEM src fn.fn_blocks /\ j < LENGTH src.bb_instructions /\
@@ -6068,7 +6068,7 @@ Proof
   simp[scfg_bypass_image_ordinary]
 QED
 
-Triviality restore_decode_slices_bypass:
+Theorem restore_decode_slices_bypass:
   scfg_bypass_hyp fn a b out /\ EVERY no_phis fn.fn_blocks /\
   extend_restore_ok fn.fn_blocks opening j mids closing r /\
   extend_decode_window_ok fn opening j mids closing r ==>
@@ -6201,6 +6201,55 @@ Proof
     fs[is_terminator_def] >>
   `writer = i` by metis_tac[scfg_bypass_image_ordinary_inv] >>
   metis_tac[fn_insts_def, MEM_fn_insts_blocks_iff]
+QED
+
+Theorem inl_restore_chain_decode_image:
+  scfg_chain_hyp fn a b /\ EVERY no_phis fn.fn_blocks /\
+  extend_restore_ok fn.fn_blocks opening j mids closing r /\
+  inl_restore_confined fn opening j mids closing r /\
+  (EL j opening.bb_instructions).inst_outputs = [v] /\
+  inl_restore_redefined_before_use fn closing r (pointer_derived_vars fn {v}) /\
+  extend_decode_window_ok fn opening j mids closing r ==>
+  extend_restore_ok (scfg_chain fn a b).fn_blocks (inl_restore_chain_block a b opening)
+    (inl_restore_chain_index a b opening j) (inl_restore_chain_mids a b opening mids closing)
+    (inl_restore_chain_block a b closing) (inl_restore_chain_index a b closing r) /\
+  inl_restore_confined (scfg_chain fn a b) (inl_restore_chain_block a b opening)
+    (inl_restore_chain_index a b opening j) (inl_restore_chain_mids a b opening mids closing)
+    (inl_restore_chain_block a b closing) (inl_restore_chain_index a b closing r) /\
+  (EL (inl_restore_chain_index a b opening j)
+      (inl_restore_chain_block a b opening).bb_instructions).inst_outputs = [v] /\
+  inl_restore_redefined_before_use (scfg_chain fn a b)
+    (inl_restore_chain_block a b closing) (inl_restore_chain_index a b closing r)
+    (pointer_derived_vars (scfg_chain fn a b) {v}) /\
+  extend_decode_window_ok (scfg_chain fn a b) (inl_restore_chain_block a b opening)
+    (inl_restore_chain_index a b opening j) (inl_restore_chain_mids a b opening mids closing)
+    (inl_restore_chain_block a b closing) (inl_restore_chain_index a b closing r)
+Proof
+  strip_tac >> rpt conj_tac
+  >- metis_tac[inl_restore_chain_window]
+  >- metis_tac[inl_restore_chain_confined]
+  >- (`MEM opening fn.fn_blocks /\ j < LENGTH opening.bb_instructions` by fs[extend_restore_ok_def, LET_THM] >>
+      `opening = a ==> j < LENGTH (FRONT a.bb_instructions)` by
+        (drule_all inl_restore_chain_window_roles >> metis_tac[]) >>
+      mp_tac (Q.INST [`bb` |-> `opening:basic_block`, `k` |-> `j:num`] inl_restore_chain_point) >> simp[])
+  >- (drule_all_then strip_assume_tac inl_restore_chain_window_roles >>
+      `MEM closing fn.fn_blocks` by fs[extend_restore_ok_def, LET_THM] >>
+      metis_tac[inl_restore_chain_redefined, inl_restore_chain_derived]) >>
+  metis_tac[restore_decode_windows_chain]
+QED
+
+Theorem inl_restore_bypass_setfmp_origin:
+  scfg_bypass_hyp fn a b out /\ MEM closing out.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+  (EL r closing.bb_instructions).inst_opcode = SETFMP ==>
+  ?src. MEM src fn.fn_blocks /\ r < LENGTH src.bb_instructions /\
+    (EL r src.bb_instructions).inst_opcode = SETFMP /\ closing = scfg_bypass_block a b src
+Proof
+  strip_tac >> drule_all (iffLR scfg_bypass_mem) >> strip_tac >> gvs[] >>
+  qexists_tac `bb` >> fs[scfg_bypass_block_def] >>
+  qpat_x_assum `(EL r (MAP _ _)).inst_opcode = SETFMP` mp_tac >> simp[EL_MAP] >>
+  mp_tac (Q.INST [`A` |-> `a.bb_label`, `B` |-> `b.bb_label`,
+    `target` |-> `HD (bb_succs b)`, `l` |-> `bb.bb_label`, `i` |-> `EL r bb.bb_instructions`]
+    scfg_bypass_image_opcode) >> strip_tac >> fs[]
 QED
 
 Theorem inl_restore_discipline_chain:
