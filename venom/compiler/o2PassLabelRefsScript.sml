@@ -998,6 +998,12 @@ Proof
   qexists_tac `i` >> simp[] >> first_x_assum drule_all >> simp[]
 QED
 
+Theorem make_ssa_pass_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_MakeSSA)
+Proof
+  rewrite_tac[pass_data_refs_ok_def, make_ssa_data_refs_ok]
+QED
+
 (* AlgebraicOptimization's value part, the operand-origin fact:
    ao_handle_offset_inst moves the label of ADD [Label l; Lit d] into
    OFFSET [Lit d; Label l], a value operand under the same name. *)
