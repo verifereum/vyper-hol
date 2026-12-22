@@ -167,8 +167,9 @@ fun visits fuel X f st = ``
   o2DynRootsDefs$frame_visits []
     (dftGasFromListTraceDefs$trace_function ^fuel ^X ^f ^st)``;
 
-(* No pass in the next three.  A state the row covers is reached in f's own
-   frame, or behind a call that frame reaches. *)
+(* No pass in the next two.  A state the row covers is reached in f's own
+   frame, or behind a call that frame reaches.  A state the frame reaches is a
+   visit: frame_reach_trace_function_visit (o2HistoryTraceBridge). *)
 Theorem frag_reachable_own_or_call:
   enters_block f s s1 /\ frag_reachable X f s1 fn inst v ==>
   fn = f /\ frame_reach X f s inst v \/
@@ -178,16 +179,6 @@ Theorem frag_reachable_own_or_call:
     lookup_function nm X.ctx_functions = SOME h /\
     eval_operands ops u = SOME args /\ setup_callee h args u = SOME cs /\
     enters_block h cs s2 /\ frag_reachable X h s2 fn inst v
-Proof
-  cheat
-QED
-
-(* The converse of trace_function_frame_reach, one adapter for every visit
-   map. *)
-Theorem frame_reach_trace_function:
-  wf_function f /\ fn_entry_state f s /\ frame_reach X f s inst v ==>
-  ?fuel d. MEM (([],d,inst.inst_id),f,inst,v)
-             ^(visits ``fuel:num`` ``X:venom_context`` ``f:ir_function`` s)
 Proof
   cheat
 QED
