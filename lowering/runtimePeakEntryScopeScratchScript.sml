@@ -204,6 +204,120 @@ Proof
   simp_tac bool_ss []
 QED
 
+Triviality grouped_job_shape_mono:
+  shape_mode_extends (K T) F F jump_label_ok s t /\ (!v. P v ==> Q v) /\
+  external_job_shape_mode_ok P F s job ==>
+  external_job_shape_mode_ok Q F t job
+Proof
+  Cases_on `job` >>
+  simp[external_job_shape_mode_ok_def, kwarg_vars_shape_mode_def,
+       EVERY_MEM, pairTheory.FORALL_PROD] >>
+  rpt strip_tac >> first_x_assum drule >> strip_tac >>
+  rename1 `MEM (_,ptr_op:operand,_,_) _` >>
+  `loweringShapeDefs$plain_operand (K T) s ptr_op` by fs[plain_operand_def] >>
+  `loweringShapeDefs$plain_operand (K T) t ptr_op` by metis_tac[plain_operand_mono_mode] >>
+  fs[plain_operand_def] >> metis_tac[]
+QED
+
+Triviality grouped_jobs_shape:
+  shape_state s /\ shape_fresh_names VP s /\
+  EVERY (external_job_shape_mode_ok VP F s) jobs ==>
+  shape_mode_extends VP F F jump_label_ok s (SND (compile_external_jobs jobs s)) /\
+  shape_state (SND (compile_external_jobs jobs s))
+Proof
+  strip_tac >>
+  mp_tac (Q.SPEC `jobs` (Q.INST [`static` |-> `F`] compile_external_jobs_shape_mode)) >>
+  simp_tac bool_ss [shape_mode_step_def] >>
+  Cases_on `compile_external_jobs jobs s` >> rename1 `_ = (u,fin)` >>
+  disch_then (qspecl_then [`s`,`u`,`fin`] mp_tac) >> asm_simp_tac bool_ss [pairTheory.SND]
+QED
+
+Theorem runtime_deferred_jobs_scoped:
+  !jobs ls s.
+    compile_state_ok s /\ shape_state s /\ origin.cs_next_var <= s.cs_next_var /\
+    ALL_DISTINCT ls /\ set ls SUBSET allowed /\
+    (!k. MEM k ls ==> label_external s k) /\
+    EVERY (external_job_shape_mode_ok (not_fresh_at origin) F s) jobs /\
+    LIST_REL (^scoped_grouped_job w) jobs ls ==>
+    peak_region_with_scoped_extend_runs w allowed (set ls) s
+      (SND (compile_external_jobs jobs s))
+Proof
+  simp_tac bool_ss [] >> Induct
+  >- (Cases >> simp_tac (srw_ss()) [compile_external_jobs_def, comp_return_def] >>
+      strip_tac >> mp_tac (Q.INST [`scope` |-> `T`, `t` |-> `s`,
+        `p` |-> `{}:string set`, `a` |-> `allowed`] runtime_entry_plain_scope) >>
+      simp[peak_target_region_step_rules, added_insts_def,
+        rich_listTheory.DROP_LENGTH_NIL]) >>
+  gen_tac >> Cases >> simp_tac (srw_ss()) [INSERT_SUBSET] >> rpt gen_tac >> strip_tac >>
+  rename1 `LIST_REL _ jobs ls` >>
+  rename1 `external_job_shape_mode_ok (not_fresh_at origin) F s job` >>
+  rename1 `k NOTIN set ls` >>
+  qabbrev_tac `next = SND (compile_external_jobs [job] s)` >>
+  `external_job_shape_mode_ok (K T) F s job` by
+    (qpat_assum `external_job_shape_mode_ok (not_fresh_at origin) F s job` mp_tac >>
+     Cases_on `job` >> simp_tac (srw_ss()) [external_job_shape_mode_ok_def,
+       kwarg_vars_shape_mode_def, EVERY_MEM, pairTheory.FORALL_PROD, plain_operand_def] >>
+     rpt strip_tac >> first_x_assum drule >> simp[]) >>
+  `peak_region_with_scoped_extend_runs w allowed {k} s next` by
+    (mp_tac (Q.INST [`a` |-> `allowed`] runtime_deferred_job_scoped) >>
+     simp_tac bool_ss [Abbr `next`] >> impl_tac
+     >- (asm_simp_tac bool_ss [] >> simp[]) >> disch_then ACCEPT_TAC) >>
+  `compile_state_ok next` by fs[peak_target_region_step_def, peak_target_emit_step_def] >>
+  `shape_state next /\ shape_mode_extends (K T) F F jump_label_ok s next` by
+    (mp_tac (Q.SPEC `[job]` (Q.INST [`VP` |-> `K T`, `static` |-> `F`]
+       compile_external_jobs_shape_mode)) >>
+     simp_tac bool_ss [shape_mode_step_def, EVERY_DEF] >>
+     disch_then (qspecl_then [`s`,`()`,`next`] mp_tac) >>
+     Cases_on `compile_external_jobs [job] s` >> rename1 `_ = (u,fin)` >> Cases_on `u` >>
+     simp[Abbr `next`]) >>
+  `origin.cs_next_var <= next.cs_next_var` by
+    (fs[shape_mode_extends_def] >> decide_tac) >>
+  `!l. MEM l ls ==> label_external next l` by
+    (rpt strip_tac >> `label_external s l /\ l <> k` by metis_tac[MEM] >>
+     fs[peak_target_region_step_def, peak_target_emit_step_def] >>
+     `~MEM l (added_labels s next)` by
+       (qpat_assum `EVERY _ (added_labels s next)` (fn th =>
+          mp_tac (Q.SPEC `l` (SIMP_RULE (srw_ss()) [EVERY_MEM] th))) >>
+        fs[label_external_def]) >>
+     imp_res_tac peak_bound_labels_append >>
+     mp_tac (Q.SPECL [`l`,`s`,`next`] emitHelperPropsTheory.label_external_mono) >>
+     fs[SUBSET_DEF, label_external_def]) >>
+  `EVERY (external_job_shape_mode_ok (not_fresh_at origin) F next) jobs` by
+    (fs[EVERY_MEM] >> metis_tac[grouped_job_shape_mono]) >>
+  qabbrev_tac `fin = SND (compile_external_jobs jobs next)` >>
+  `peak_region_with_scoped_extend_runs w allowed (set ls) next fin` by
+    (qpat_assum `!ls s. _ ==> _` (qspecl_then [`ls`,`next`] mp_tac) >>
+     impl_tac >- asm_simp_tac (srw_ss()) [] >>
+     simp_tac bool_ss [Abbr `fin`]) >>
+  `!es es'. s.cs_next_var <= es.cs_next_var /\ es'.cs_next_var <= next.cs_next_var ==>
+      next.cs_next_var <= fin.cs_next_var /\
+      EVERY (shape_inst_names (^outside es es')) (added_insts next fin)` by
+    (rpt strip_tac >>
+     `shape_fresh_names (^outside es es') next` by
+       (simp[shape_fresh_names_def] >> metis_tac[not_fresh_at_mono]) >>
+     `EVERY (external_job_shape_mode_ok (^outside es es') F next) jobs` by
+       (fs[EVERY_MEM] >> rpt strip_tac >> irule grouped_job_shape_mono >>
+        qexistsl_tac [`not_fresh_at origin`,`s`] >>
+        fs[] >> rpt strip_tac >> disj1_tac >> irule not_fresh_at_mono >>
+        qexists_tac `origin` >> fs[] >> decide_tac) >>
+     mp_tac (Q.INST [`s` |-> `next`,`VP` |-> `^outside es es'`] grouped_jobs_shape) >>
+     fs[Abbr `fin`, shape_mode_extends_def]) >>
+  `SND (compile_external_jobs (job::jobs) s) = fin` by
+    (Cases_on `job` >> simp[Abbr `fin`, Abbr `next`, compile_external_jobs_def,
+       comp_bind_def, comp_ignore_bind_def, comp_return_def, pairTheory.ELIM_UNCURRY]) >>
+  `peak_region_with_scoped_extend_runs w allowed (k INSERT set ls) s next` by
+    (irule peak_target_region_mono_scoped_runs >>
+     qexistsl_tac [`allowed`,`{k}`] >> fs[]) >>
+  `peak_region_with_scoped_extend_runs w allowed (k INSERT set ls) next fin` by
+    (irule peak_target_region_mono_scoped_runs >>
+     qexistsl_tac [`allowed`,`set ls`] >> fs[SUBSET_DEF]) >>
+  asm_rewrite_tac[] >>
+  irule (SIMP_RULE bool_ss [] peak_target_region_step_compose_scoped_extend_runs) >>
+  qexists_tac `next` >>
+  `next.cs_next_var <= fin.cs_next_var` by (first_x_assum (qspecl_then [`s`,`next`] mp_tac) >> simp[]) >>
+  fs[shape_mode_extends_def]
+QED
+
 (* Induct after the dispatch prefix, then attach that prefix with prev empty. *)
 Theorem runtime_grouped_entry_scoped_tail:
   compile_state_ok first /\ shape_state first /\ plain_operand (K T) first mid /\
