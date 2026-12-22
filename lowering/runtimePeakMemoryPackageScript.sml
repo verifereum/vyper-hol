@@ -2233,6 +2233,42 @@ Proof
   end
 QED
 
+Theorem runtime_grouped_closing_jump:
+  compile_state_ok s /\ shape_state s /\ k IN a /\ emit_inst JMP [Label k] [] s = (u,t) ==>
+  peak_target_region_step w a {} s t /\ shape_state t /\ t.cs_next_var = s.cs_next_var /\
+  (!l. label_external s l ==> label_external t l) /\
+  EVERY (shape_inst_names VP) (added_insts s t)
+Proof
+  strip_tac >>
+  `peak_target_region_step w a {} s t` by
+    (mp_tac (Q.INST [`opc` |-> `JMP`, `ops` |-> `[Label k]`, `outs` |-> `[]`]
+      (Q.INST [`st` |-> `s`, `allowed` |-> `a`, `binds` |-> `{}:string set`,
+         `window` |-> `w`] runtime_step_emit)) >> simp[peak_extend_window_targets_mk_inst]) >>
+  drule compilerInstructionSuffixTheory.added_insts_emit_inst >> strip_tac >>
+  `t.cs_next_var = s.cs_next_var /\ t.cs_next_label = s.cs_next_label /\
+    t.cs_blocks = s.cs_blocks /\ t.cs_current_bb = s.cs_current_bb /\
+    all_blocks t = REVERSE s.cs_blocks ++
+      [<|bb_label := s.cs_current_bb; bb_instructions :=
+           s.cs_current_insts ++ [mk_inst s.cs_next_id JMP [Label k] []]|>]` by
+    gvs[loweringShapeRulesTheory.emit_inst_eq, all_blocks_def] >>
+  `state_insts t = state_insts s ++ [mk_inst s.cs_next_id JMP [Label k] []]` by
+    fs[state_insts_def, all_blocks_def] >>
+  `shape_state t` by
+   (fs[shape_state_def] >> REWRITE_TAC [shape_base_state_def] >>
+    asm_rewrite_tac[] >>
+  conj_tac
+  >- (match_mp_tac (Q.SPECL [`s`,`t`] loweringShapeRulesTheory.opaque_insts_ok_snoc) >>
+      fs[shape_base_state_def, mk_inst_def] >> first_assum ACCEPT_TAC) >>
+  conj_tac
+  >- (mp_tac (Q.SPECL [`REVERSE s.cs_blocks`,
+         `<|bb_label := s.cs_current_bb; bb_instructions := s.cs_current_insts|>`,
+         `mk_inst s.cs_next_id JMP [Label k] []`] loweringShapeRulesTheory.rets_scoped_append_inst) >>
+      fs[shape_base_state_def, all_blocks_def, mk_inst_def]) >>
+  fs[shape_base_state_def, loweringShapeRulesTheory.opaque_out_snoc, mk_inst_def, not_fresh_at_def] >>
+    rpt strip_tac >> gvs[] >> metis_tac[]) >>
+  simp[label_external_def, bound_labels_def, shape_inst_names_def, mk_inst_def]
+QED
+
 Theorem runtime_region_compile_jobs[local]:
   !jobs ls a s.
     compile_state_ok s /\ ALL_DISTINCT ls /\ set ls SUBSET a /\
