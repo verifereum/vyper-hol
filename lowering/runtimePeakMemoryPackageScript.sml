@@ -1772,6 +1772,49 @@ Proof
     runtime_region_fallback_case) >> simp[]
 QED
 
+val runtime_fallback_action = ``
+  \fb. case fb of NONE => compile_empty_revert
+    | SOME (ce,pay,nr,key,tr,vw,fss,rt) => compile_fallback_body ce pay nr key tr vw fss rt
+``;
+
+Triviality runtime_fallback_action_shape:
+  fallback_shape_mode_ok F fb ==>
+  shape_mode_step VP F F compiler_label (\st. T) (^runtime_fallback_action fb) (\u st. T)
+Proof
+  Cases_on `fb` >> simp_tac bool_ss [optionTheory.option_case_def] >> strip_tac
+  >- (PURE_REWRITE_TAC [stmtLoweringTheory.compile_empty_revert_def] >>
+      irule loweringShapeRulesTheory.shape_step_bind_mode >>
+      qexists_tac `\buf st. loweringShapeDefs$plain_operand VP st buf.buf_operand` >>
+      reverse conj_tac >- simp_tac bool_ss [compile_alloc_buffer_shape_mode] >>
+      gen_tac >> BETA_TAC >>
+      PURE_REWRITE_TAC [emitHelperTheory.emit_inst_def, GSYM emitHelperTheory.emit_void_def] >>
+      irule shape_step_emit_void_pre_mode >>
+      simp[label_or_plain_def, lowered_inst_mode_ok_def, unitShapeDefsTheory.raw_opcode_ok_def,
+        unitShapeDefsTheory.inst_shape_ok_def, unitShapeDefsTheory.label_positions_ok_def, inst_jump_labels_ok_def, mk_inst_def,
+        unitShapeDefsTheory.is_read0_opcode_def, is_param_opcode_def] >>
+      Cases_on `x.buf_operand` >> simp[plain_operand_def, stackPlanTypesTheory.is_label_operand_def]) >>
+  PairCases_on `x` >> simp[compile_fallback_body_shape_mode]
+QED
+
+Triviality runtime_region_fallback_case_scoped:
+  compile_state_ok s /\
+  (case fb of NONE => T | SOME (ce,pay,nr,key,tr,vw,fss,rt) =>
+    !t. compile_state_ok t ==> peak_region_with_scoped_extend_runs w {} {} t
+      (SND (compile_fallback_body ce pay nr key tr vw fss rt t))) ==>
+  peak_region_with_scoped_extend_runs w a {} s (SND ((^runtime_fallback_action fb) s))
+Proof
+  Cases_on `fb` >> simp_tac bool_ss [optionTheory.option_case_def] >> strip_tac
+  >- (mp_tac (Q.INST [`scope` |-> `T`, `p` |-> `{}:string set`,
+        `t` |-> `SND (compile_empty_revert s)`] runtime_entry_plain_scope) >>
+      impl_tac >- (simp[peak_runtime_entry_scaffold_no_setfmp, stmtLoweringTheory.compile_empty_revert_def] >>
+        runtime_region_tac [runtime_region_alloc_buffer]) >>
+      simp_tac bool_ss []) >>
+  PairCases_on `x` >>
+  mp_tac (Q.SPECL [`{}`,`a`,`{}`,`{}`,`s`,
+    `SND (compile_fallback_body x0 x1 x2 x3 x4 x5 x6 x7 s)`]
+    (Q.GENL [`allowed`,`more`,`binds`,`pending`,`a`,`b`] peak_target_region_mono_scoped_runs)) >> fs[]
+QED
+
 Theorem runtime_region_ordinary_prefix[local]:
   compile_state_ok s /\
   ALL_DISTINCT (MAP FST exts) /\ set (MAP FST exts) SUBSET a /\
