@@ -2544,17 +2544,13 @@ Proof
   end
 QED
 
-Theorem runtime_grouped_closing_jump:
-  compile_state_ok s /\ shape_state s /\ k IN a /\ emit_inst JMP [Label k] [] s = (u,t) ==>
-  peak_target_region_step w a {} s t /\ shape_state t /\ t.cs_next_var = s.cs_next_var /\
+Theorem runtime_grouped_closing_jump_shape:
+  shape_state s /\ emit_inst JMP [Label k] [] s = (u,t) ==>
+  shape_state t /\ t.cs_next_var = s.cs_next_var /\
   (!l. label_external s l ==> label_external t l) /\
   EVERY (shape_inst_names VP) (added_insts s t)
 Proof
   strip_tac >>
-  `peak_target_region_step w a {} s t` by
-    (mp_tac (Q.INST [`opc` |-> `JMP`, `ops` |-> `[Label k]`, `outs` |-> `[]`]
-      (Q.INST [`st` |-> `s`, `allowed` |-> `a`, `binds` |-> `{}:string set`,
-         `window` |-> `w`] runtime_step_emit)) >> simp[peak_extend_window_targets_mk_inst]) >>
   drule compilerInstructionSuffixTheory.added_insts_emit_inst >> strip_tac >>
   `t.cs_next_var = s.cs_next_var /\ t.cs_next_label = s.cs_next_label /\
     t.cs_blocks = s.cs_blocks /\ t.cs_current_bb = s.cs_current_bb /\
@@ -2578,6 +2574,19 @@ Proof
   fs[shape_base_state_def, loweringShapeRulesTheory.opaque_out_snoc, mk_inst_def, not_fresh_at_def] >>
     rpt strip_tac >> gvs[] >> metis_tac[]) >>
   simp[label_external_def, bound_labels_def, shape_inst_names_def, mk_inst_def]
+QED
+
+Theorem runtime_grouped_closing_jump:
+  compile_state_ok s /\ shape_state s /\ k IN a /\ emit_inst JMP [Label k] [] s = (u,t) ==>
+  peak_target_region_step w a {} s t /\ shape_state t /\ t.cs_next_var = s.cs_next_var /\
+  (!l. label_external s l ==> label_external t l) /\
+  EVERY (shape_inst_names VP) (added_insts s t)
+Proof
+  strip_tac >> conj_tac >-
+    (mp_tac (Q.INST [`opc` |-> `JMP`, `ops` |-> `[Label k]`, `outs` |-> `[]`]
+      (Q.INST [`st` |-> `s`, `allowed` |-> `a`, `binds` |-> `{}:string set`,
+        `window` |-> `w`] runtime_step_emit)) >> simp[peak_extend_window_targets_mk_inst]) >>
+  metis_tac[runtime_grouped_closing_jump_shape]
 QED
 
 Theorem runtime_scoped_open_block:
