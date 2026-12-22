@@ -115,21 +115,17 @@ Proof
 QED
 
 Theorem ld_joint_external_scalar_operand:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  ptr_state_ok lo G tn fn inst s /\
   MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
-  MEM op inst.inst_operands /\
-  (!ops. mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops ==>
-    ops.iao_ofst <> op) ==>
+  MEM op inst.inst_operands /\ (!v. op = Var v ==> v NOTIN FDOM G) /\
+  (!v. op = Var v ==> MEM v (fn_ir_vars func) /\ ~retpc_var func v) ==>
   eval_operand op s = eval_operand op t
 Proof
   strip_tac >>
   `op_prov H op = NONE /\ op_taint tn op = {}` by
-    (irule ld_joint_external_scalar_clean >> metis_tac[]) >>
-  irule ld_joint_operand_clean >>
-  `!v. ~retpc_use_ok inst v` by gvs[retpc_use_ok_def] >>
-  metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc]
+    metis_tac[ld_core_external_scalar_clean] >>
+  metis_tac[ld_core_operand_clean]
 QED
 
 Theorem ld_joint_external_input_slice:

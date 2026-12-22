@@ -139,6 +139,20 @@ Proof
   metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc]
 QED
 
+Theorem ld_core_copy_scalar_operand:
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  ptr_state_ok lo G tn fn inst s /\
+  MEM inst.inst_opcode [MCOPY; CALLDATACOPY; CODECOPY; RETURNDATACOPY] /\
+  MEM op inst.inst_operands /\ op_prov G op = NONE /\
+  (!v. op = Var v ==> MEM v (fn_ir_vars func) /\ ~retpc_var func v) ==>
+  eval_operand op s = eval_operand op t
+Proof
+  strip_tac >> drule ld_core_nonaddress_operand >> disch_then irule >>
+  fs[ptr_state_ok_def] >>
+  qpat_x_assum `taint_ok _ _ _ _`
+    (mp_tac o SPEC ``op:operand`` o cj 1 o REWRITE_RULE [taint_ok_def]) >> simp[]
+QED
+
 Theorem ld_joint_copy_scalar_operand:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
@@ -167,23 +181,19 @@ Proof
          mem_read_ops_def] >> qexists_tac `vv` >>
      Cases_on `dst = Var vv` >> Cases_on `src = Var vv` >>
      Cases_on `sz = Var vv` >> simp[] >> rpt strip_tac >> gvs[]) >>
-  `op_prov H op = NONE` by
-    (`occurrence_env_ok (dyn_floor C vs) B (a::MAP (\u. u.of_owner) U) H G` by
-       fs[ld_joint_boundary_def, occurrence_annotation_ok_def] >>
-     drule occurrence_op_erasure >> disch_then (qspec_then `op` mp_tac) >>
-     Cases_on `op_prov H op` >> simp[occurrence_param_ok_def]) >>
-  `taint_ok fn tn inst s` by (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+  `ptr_state_ok lo G tn fn inst s` by
+    (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
       ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
       inst.inst_opcode <> NOP` by
        simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >>
-     metis_tac[ptr_discipline_upto_nonwindow]) >>
-  `op_taint tn op = {}` by
-    (qpat_x_assum `taint_ok _ _ _ _` mp_tac >> gvs[taint_ok_def] >> metis_tac[]) >>
-  irule ld_joint_operand_clean >>
+     drule_all o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+     simp[ptr_state_ok_def]) >>
   `MEM op inst.inst_operands /\ (!v. ~retpc_use_ok inst v)` by
     gvs[retpc_use_ok_def] >>
-  metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc]
+  drule ld_joint_boundary_core >> strip_tac >>
+  drule ld_core_copy_scalar_operand >> disch_then irule >>
+  fs[MEM] >> metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc]
 QED
 
 Theorem ld_joint_mcopy_operands:
