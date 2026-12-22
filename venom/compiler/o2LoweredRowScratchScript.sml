@@ -14,7 +14,7 @@ Ancestors
   o1PassContract o1PassLift o2UnitShapeDefs o2FnRowCheck fcgDefs dftRunRel
   gasEventPadding gasEvents contextRawReachable contextCodegenRel unitMemInv
   o2DynRootsDefs o2DynSepTransport dftGasFromListTraceDefs ctxLookupAgree
-  stackPlanGen passSimulationDefs memLocDefs o1SafeUpto
+  stackPlanGen passSimulationDefs memLocDefs o1SafeUpto loadElimSites paramLayout
   venomPassSchedule venomWf venomInst venomState list
 
 (* ===== The rows, spelt over landed definitions ===== *)
@@ -157,16 +157,33 @@ val removed_at = ``
 val events_in = ``
   gas_events_blocks fuel (stretch_ctx C ^form (p - 1) g) (^form (p - 1) g) s``;
 
+(* fn's own-frame visits at one fuel. *)
+fun visits fuel X f st = ``
+  o2DynRootsDefs$frame_visits []
+    (dftGasFromListTraceDefs$trace_function ^fuel ^X ^f ^st)``;
+
+(* le_sites_ok on the visits inside the cut, an initial part of the list. *)
+fun le_sites_upto n X f st = ``
+  !fuel vs.
+    vs = FILTER (\(e,fn,inst,v). gas_cut ^n ^st v)
+           ^(visits ``fuel:num`` X f st) ==>
+    dyn_sep vs /\
+    (!k. k < LENGTH vs ==> le_static_sites_ok ^f vs k) /\
+    EVERY (\(e,fn,inst,v). le_static_access_ok ^f inst v) vs``;
+
 (* mid_lowered_row with the row known only before the input's n-th reading.
    It holds before the output's k-th: k is the number of the first n events
    the pass keeps, so k = n where it deletes no GAS.  A run that never makes n
    events leaves k free, and every state is inside.
-   Not 44 and 53: their site premise speaks of the whole run.
+   44 and 53 read le_sites_ok on the visits inside the cut only.  Its
+   supplier is the filter step from the whole-run le_sites_ok:
+   dyn_sep_guard_cut_prefix for dyn_sep, restriction for the other two parts.
+   Where only the cut run is known, that fact has no supplier.
    Generalises mid_lowered_row, and on main
    post_fmp_stages_cut_lowered_memory (gasFocusPostFmpCutLoweredMemory:8).
    Read by the callees' premise of fmp_lowering_lowered_row_cut. *)
 Theorem mid_lowered_row_cut:
-  39 <= p /\ p <= 55 /\ ~MEM p [44; 53] /\ ^(forms ``p - 1n`` ``p:num``) /\
+  39 <= p /\ p <= 55 /\ ^(forms ``p - 1n`` ``p:num``) /\
   fn_entry_state (form (p - 1) g) s /\
   LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) /\
   ctx_labels_bound (stretch_ctx C form (p - 1) g) s.vs_labels /\
@@ -174,6 +191,10 @@ Theorem mid_lowered_row_cut:
      EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
        (fn_insts (form 42 g)) /\
      (^(spill_gap s))) /\
+  (p = 44 ==> ~s.vs_call_ctx.cc_static) /\
+  (MEM p [44; 53] ==>
+     ^(le_sites_upto ``n:num`` ``stretch_ctx C ^form (p - 1) g``
+         ``^form (p - 1) g`` s)) /\
   (!fuel. gas_event_pad ^removed_at (TAKE n ^events_in) s.vs_gas_readings rs) /\
   (!fuel. n <= LENGTH ^events_in ==>
      k = LENGTH (FILTER (\e. ~^removed_at e) (TAKE n ^events_in)) /\
@@ -185,11 +206,6 @@ Proof
 QED
 
 (* ===== The row from a pass's visit map ===== *)
-
-(* fn's own-frame visits at one fuel. *)
-fun visits fuel X f st = ``
-  o2DynRootsDefs$frame_visits []
-    (dftGasFromListTraceDefs$trace_function ^fuel ^X ^f ^st)``;
 
 (* No pass in the next two.  A state the row covers is reached in f's own
    frame, or behind a call that frame reaches.  A state the frame reaches is a
@@ -251,6 +267,25 @@ fun visit_map V pair = ``
       ?d k v.
         EL (m j) ^(visits ``fuel:num`` ``X:venom_context`` ``f:ir_function`` s) =
           (d,f,k,v) /\ ^pair``;
+
+(* Which visits of a map lie inside a cut.  ws and vs are the target's and the
+   source's visits, m the map, P the target visits it relates and pair how.
+   The first premise is the pass's own: a source visit has at least as many
+   readings left as its target visit.  RemoveUnused's pairs do not meet it. *)
+Theorem visit_pair_gas_cut:
+  (!e f i u d g k v.
+     pair (e,f,i,u) (d,g,k,v) ==>
+     LENGTH u.vs_gas_readings <= LENGTH v.vs_gas_readings) /\
+  (!j. P j ==> pair (EL j ws) (EL (m j) vs)) ==>
+  !j n st e f i u d g k v.
+    P j /\ EL j ws = (e,f,i,u) /\ EL (m j) vs = (d,g,k,v) /\
+    gas_cut n st u ==>
+    gas_cut n st v
+Proof
+  rpt strip_tac >>
+  `pair (e,f,i,u) (d,g,k,v)` by metis_tac[] >>
+  qpat_x_assum `!e f i u d g k v. _` drule >> fs[gas_cut_def]
+QED
 
 (* One step of a pass that keeps every reading, and f's own variables. *)
 fun pass_step pass = ``

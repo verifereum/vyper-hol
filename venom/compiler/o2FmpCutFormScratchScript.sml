@@ -8,10 +8,11 @@
  *)
 Theory o2FmpCutFormScratch
 Ancestors
-  o2FmpCallScalarScratch o2FmpBlockEntry o2FmpLoweringHandoffDefs o2MiddleStretchDefs
+  o2LoweredRowScratch o2FmpCallScalarScratch o2FmpBlockEntry
+  o2FmpLoweringHandoffDefs o2MiddleStretchDefs
   o2PassContract o1PassContract o1SafeUpto o1PassLift fmpStageRel
   gasEventPadding gasCount gasEvents contextRawReachable contextCodegenRel
-  o2FnRowCheck paramLayout callLayoutDefs fcgDefs
+  o2FnRowCheck paramLayout callLayoutDefs fcgDefs loadElimSites
   unitMemInv ptrDiscipline passSimulationDefs o1LowerDloadRelocationKernel
   venomPassSchedule venomExecSemantics venomWf venomInst venomState list
 
@@ -99,21 +100,26 @@ fun fn_rel_cut del X X' g g' = ``
         gas_events_blocks fuel' ^X' ^g' t =
           FILTER (\e. ~^del e) (TAKE k (gas_events_blocks fuel ^X ^g s)) ++ extra``;
 
+(* A state v of the target run inside its cut.  If the source run reaches the
+   cut, the target's cut is the number of events kept before it; else every
+   state is inside. *)
+fun inside_cut del X g v = ``
+  !fuel. n <= LENGTH (p:bytes32 list) + LENGTH (gas_events_blocks fuel ^X ^g s) ==>
+    LENGTH (FILTER (\e. ~^del e)
+      (TAKE (n - LENGTH p) (gas_events_blocks fuel ^X ^g s))) <=
+      LENGTH t.vs_gas_readings /\
+    gas_cut (LENGTH (FILTER (\e. ~^del e)
+      (TAKE (n - LENGTH p) (gas_events_blocks fuel ^X ^g s)))) t ^v``;
+
 (* The lowered memory fact at every state reached inside the target's cut,
-   callees included.  If the source run reaches the cut, the target's cut
-   is the number of events kept before it; else every state is inside. *)
+   callees included. *)
 fun row_cut del X X' g g' = ``
   !D gs sm lo stk PG G tn p fl ei s t.
     ^(list_mk_comb (entry_cut, [del, X, X', g, g']))
       D gs sm lo stk PG G tn p fl ei s t ==>
     !s1 fn inst v.
       enters_block ^g' t s1 /\ frag_reachable ^X' ^g' s1 fn inst v /\
-      (!fuel. n <= LENGTH p + LENGTH (gas_events_blocks fuel ^X ^g s) ==>
-         LENGTH (FILTER (\e. ~^del e)
-           (TAKE (n - LENGTH p) (gas_events_blocks fuel ^X ^g s))) <=
-           LENGTH t.vs_gas_readings /\
-         gas_cut (LENGTH (FILTER (\e. ~^del e)
-           (TAKE (n - LENGTH p) (gas_events_blocks fuel ^X ^g s)))) t v) ==>
+      (^(inside_cut del X g ``v:venom_state``)) ==>
       lowered_mem_fact eom ^X' fn inst v``;
 
 (* ===== A visit inside the cut ===== *)
@@ -215,6 +221,48 @@ Theorem fmp_prune_lowered_row_cut:
        LENGTH (fn_user_param_insts (form 37 g))) /\
   ^(row_cut removed_gas X ``stretch_ctx C ^form 55 g`` ``^form 37 g`` ``^form 55 g``) ==>
   ^(row_cut removed_gas X ``stretch_ctx C ^form 56 g`` ``^form 37 g`` ``^form 56 g``)
+Proof
+  cheat
+QED
+
+(* ===== The stretch's conclusion ===== *)
+
+(* The premises of o2_stretch_lowered_row, read off that text, without its
+   last one, the site fact on whole runs. *)
+val (stretch, gap) =
+  dest_conj (#1 (dest_imp (concl (SPEC_ALL o2_stretch_lowered_row))));
+val static_stretch = list_mk_conj (#1 (front_last (strip_conj stretch)));
+
+(* removed_gas with g's own readings counted at form q. *)
+val removed_upto = ``
+  \e:string # num.
+     if FST e = g then ~?i. MEM i (fn_insts (^form q g)) /\ i.inst_id = SND e
+     else ^removed_gas e``;
+
+(* o2_stretch_lowered_row at a cut.  The site fact at LoadElimination's and
+   CSE's inputs is asked on the visits inside the cut, from the entries related
+   at that cut; its supplier is the filter step from the whole-run fact, as in
+   mid_lowered_row_cut. *)
+Theorem o2_stretch_lowered_row_cut:
+  ^static_stretch /\ ^gap /\
+  (!q g. MEM q [43; 52] /\ MEM g (ctx_fn_names C) ==>
+     !D gs sm lo stk PG G tn p fl ei s t.
+       ^(list_mk_comb (entry_cut,
+           [removed_upto, X, ``stretch_ctx C ^form q g``,
+            ``^form 37 g``, ``^form q g``]))
+         D gs sm lo stk PG G tn p fl ei s t ==>
+       !fuel vs.
+         vs = FILTER (\(e,fn,inst,v).
+                        ^(inside_cut removed_upto X ``^form 37 g`` ``v:venom_state``))
+                (o2DynRootsDefs$frame_visits []
+                   (dftGasFromListTraceDefs$trace_function fuel
+                      (stretch_ctx C form q g) (form q g) t)) ==>
+         dyn_sep vs /\
+         (!k. k < LENGTH vs ==> le_static_sites_ok (form q g) vs k) /\
+         EVERY (\(e,fn,inst,v). le_static_access_ok (form q g) inst v) vs) ==>
+  !g. MEM g (ctx_fn_names C) ==>
+      ^(row_cut removed_gas X ``stretch_ctx C ^form 56 g``
+          ``^form 37 g`` ``^form 56 g``)
 Proof
   cheat
 QED
