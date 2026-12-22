@@ -7,7 +7,9 @@ Ancestors
   fmpStepOpaque fmpStepRewriteSupply fmpReclaimProps fmpAliasProps
   irSupply venomFnScheduleRunner lowerDloadPtrStatic pointerClosure
   pointerConfinedDefs ptrDiscipline o1PassContract venomInst callLayoutDefs
-  venomWf venomFnInstsProofs pred_set finite_map list rich_list
+  pred_set finite_map list rich_list
+  venomWf venomFnInstsProofs o2PassContract fmpStepMakeSsa fmpStepBridge passSimulationProofs makeSsaCurrentCfg
+  readonlyMemoryArgsOrigin invokeCopyFwdCommonDefs venomFnScheduleRunnerProps
 
 Theorem fmp_late_inst_image[local]:
   pre_fmp_opcode i.inst_opcode /\
@@ -89,7 +91,6 @@ Proof
   drule_all fmp_make_entry_roots_bound >> disch_then (qspec_then `0` strip_assume_tac) >> simp[])
 QED
 
-
 val runner_operand_ok = ``\runner i.
   MEM (Var runner) i.inst_operands ==>
   (i.inst_opcode = BUMP /\
@@ -158,8 +159,7 @@ Proof
 QED
 
 Triviality fmp_runner_restore_vars:
-  !infos ctx fn plan restore_point base_var.
-  analyze_fmp_reclaims infos ctx fn = SOME plan /\
+  !infos ctx fn plan restore_point base_var. analyze_fmp_reclaims infos ctx fn = SOME plan /\
   MEM (restore_point,base_var) (fmp_plan_to_alist fn plan) ==> MEM base_var (fn_ir_vars fn)
 Proof
   rpt gen_tac >> simp[fmpLowerPropsTheory.MEM_fmp_plan_to_alist] >> strip_tac >>
@@ -215,13 +215,7 @@ Proof
      gvs[AllCaseEqs()] >> drule fmp_entry_roots_var_supply >> simp[]) >>
   `EVERY (^runner_operand_ok runner) (fn_insts_blocks blocks)` by
     (drule (BETA_RULE fmp_blocks_runner_use) >> simp[EVERY_MEM] >>
-     impl_tac
-     >- (conj_tac
-         >- (rpt strip_tac >>
-             rename1 `MEM (restore_point,runner) (fmp_plan_to_alist fn plan)` >>
-             mp_tac (Q.SPECL [`infos`,`ctx`,`fn`,`plan`,`restore_point`,`runner`]
-               fmp_runner_restore_vars) >> simp[]) >>
-         fs[EVERY_MEM]) >>
+     impl_tac >- (conj_tac >- metis_tac[fmp_runner_restore_vars] >> fs[EVERY_MEM]) >>
      simp[]) >>
   (drule fmp_entry_install_origin >> strip_tac
    >- (drule_all fmp_install_root_origin >> strip_tac
@@ -410,8 +404,52 @@ Proof
        drule fmp_layout_output_origin >> simp[] >> strip_tac >> fs[fn_insts_def] >> res_tac >> gvs[]) >>
    Cases_on `fn_is_context_entry ctx fn /\ info.fi_needs_fmp` >>
    gvs[AllCaseEqs(), FLOOKUP_EMPTY] >>
-   drule_all fmp_make_entry_roots_bound >>
-   disch_then (qspec_then `0` strip_assume_tac) >> gvs[])
+   drule_all fmp_make_entry_roots_bound >> disch_then (qspec_then `0` strip_assume_tac) >> gvs[])
+QED
+
+Triviality fmp_output_occurrences:
+  !code. EVERY (\i. LENGTH (FILTER ($= v) i.inst_outputs) <= 1) code ==>
+  LENGTH (FLAT (MAP (\i. MAP (K i) (FILTER ($= v) i.inst_outputs)) code)) =
+  LENGTH (FILTER (\i. MEM v i.inst_outputs) code)
+Proof
+  Induct >> simp[] >> rpt strip_tac >>
+  `FILTER ($= v) h.inst_outputs = [] <=> ~MEM v h.inst_outputs` by (simp[FILTER_EQ_NIL, EVERY_MEM] >> metis_tac[]) >>
+  Cases_on `FILTER ($= v) h.inst_outputs` >> gvs[] >> decide_tac
+QED
+
+Theorem o2_fmp_lowering_frame_pointer:
+  fn_pass_step rp (CFP_Simple VP_FmpLowering) unit s fn out /\
+  o1_fn_shape_at ShapeO2 unit.cu_context fn /\ ir_supply_inst_ok s /\
+  pre_fmp_syntax_ok fn /\ ssa_form fn ==>
+  ?runner. DISJOINT (COMPL {runner}) (icf_multi_defined_vars out.fpo_function) /\
+    !i. MEM i (fn_insts out.fpo_function) /\ MEM (Var runner) i.inst_operands ==>
+      (i.inst_opcode = BUMP /\ ?size. i.inst_operands = [Var runner;size] /\ size <> Var runner) \/
+      (i.inst_opcode = INVOKE /\ ?front. i.inst_operands = front ++ [Var runner] /\ ~MEM (Var runner) front)
+Proof
+  strip_tac >> drule_then (assume_tac o cj 1) fmp_fn_pass_step_result >>
+  `ir_supply_covers_fn s (strip_dalloca_restores fn)` by
+    (irule fmp_strip_supply_covers >> irule ir_supply_covers_unit_member >>
+     qexists `unit` >> fs[fn_pass_step_def] >> metis_tac[lookup_unique_function_member]) >>
+  qabbrev_tac `f = strip_dalloca_restores fn` >>
+  `ssa_form f /\ wf_function f /\ first_block_no_phi f` by
+    (fs[o1_fn_shape_at_def, Abbr `f`, fmp_strip_wf_function, fmp_strip_first_block_no_phi] >>
+     irule ssa_form_sublist >> qexists `fn` >> simp[strip_dalloca_restores_insts, FILTER_sublist]) >>
+  `EVERY (\i. pre_fmp_opcode i.inst_opcode) (fn_insts f)` by
+    (fs[Abbr `f`, pre_fmp_syntax_ok_def, strip_dalloca_restores_insts, EVERY_MEM, MEM_FILTER] >> metis_tac[]) >>
+  qexists `FST (fresh_ir_var s)` >> conj_tac >| [ALL_TAC, metis_tac[fmp_lower_function_runner_use]] >>
+  simp[DISJOINT_DEF, EXTENSION, icf_multi_defined_vars_def, PULL_EXISTS] >> rpt strip_tac >>
+  Cases_on `x = FST (fresh_ir_var s)` >> gvs[arithmeticTheory.NOT_LESS] >>
+  `EVERY (\i. LENGTH (FILTER ($= x) i.inst_outputs) <= 1) (fn_insts out.fpo_function)` by
+    (simp[EVERY_MEM] >> metis_tac[fmp_lower_function_outputs_once]) >>
+  drule fmp_output_occurrences >> fs[GSYM fn_var_defs_producers] >> strip_tac >>
+  Cases_on `MEM x s.irs_used_vars` >| [ALL_TAC, metis_tac[fmp_lower_function_fresh_output_count]] >>
+  `fn_is_context_entry (strip_ctx_dalloca_restores unit.cu_context) f ==> entry_fn_no_params f` by
+    (fs[Abbr `f`, o1_fn_shape_at_def, fmpWfDefsTheory.fn_is_context_entry_def,
+        fmpRestoreEraseEntryTheory.fmp_strip_context_entry, entry_fn_no_params_def, strip_dalloca_restores_insts, EVERY_MEM, MEM_FILTER] >> metis_tac[]) >>
+  `EVERY (\i. ~fmp_opcode_publishes_fmp i.inst_opcode) (fn_insts f)` by
+    fs[EVERY_MEM, pre_fmp_opcode_def, fmpAnalysisDefsTheory.fmp_opcode_publishes_fmp_def] >>
+  drule_all fmp_lower_function_correspond >> strip_tac >> gvs[fn_insts_def] >>
+  fs[ssa_form_def, fn_insts_def] >> imp_res_tac ssa_outputs_single_def >> metis_tac[arithmeticTheory.LE_TRANS]
 QED
 
 Theorem fmp_late_restores_image[local]:
