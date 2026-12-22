@@ -1815,6 +1815,64 @@ Proof
     (Q.GENL [`allowed`,`more`,`binds`,`pending`,`a`,`b`] peak_target_region_mono_scoped_runs)) >> fs[]
 QED
 
+Triviality runtime_region_fallback_after_scoped:
+  k IN a /\ k NOTIN p /\ label_external s k /\
+  peak_region_with_scoped_extend_runs w a p s (SND (m s)) /\
+  shape_state (SND (m s)) /\ s.cs_next_var <= (SND (m s)).cs_next_var /\
+  fallback_shape_mode_ok F fb /\
+  (case fb of NONE => T | SOME (ce,pay,nr,key,tr,vw,fss,rt) =>
+    !t. compile_state_ok t ==> peak_region_with_scoped_extend_runs w {} {} t
+      (SND (compile_fallback_body ce pay nr key tr vw fss rt t))) ==>
+  peak_region_with_scoped_extend_runs w a (k INSERT p) s
+    (SND (comp_ignore_bind m (comp_ignore_bind (new_block k) (^runtime_fallback_action fb)) s))
+Proof
+  simp_tac bool_ss [] >> strip_tac >>
+  Cases_on `m s` >> rename1 `m s = (u,b)` >>
+  Cases_on `new_block k b` >> rename1 `new_block k b = (old,t)` >>
+  qabbrev_tac `f = ^runtime_fallback_action fb` >>
+  Cases_on `f t` >> rename1 `f t = (v,c)` >> Cases_on `v` >>
+  `t.cs_next_var = b.cs_next_var /\ shape_state t /\ ci_mono b t /\ added_insts b t = []` by
+    metis_tac[shape_state_new_block, placeMemoryCodeLayoutTheory.new_block_next_var,
+      ci_mono_new_block, compilerInstructionSuffixTheory.added_insts_new_block, pairTheory.SND] >>
+  `!es es'. es'.cs_next_var <= b.cs_next_var ==> b.cs_next_var <= c.cs_next_var /\
+     EVERY (shape_inst_names (\v. not_fresh_at es v \/ ~not_fresh_at es' v)) (added_insts b c)` by
+    (rpt gen_tac >> strip_tac >>
+     mp_tac (Q.INST [`VP` |-> `\v. not_fresh_at es v \/ ~not_fresh_at es' v`]
+       runtime_fallback_action_shape) >>
+     simp[GSYM markerTheory.Abbrev_def, shape_mode_step_def] >>
+     disch_then (qspecl_then [`t`,`c`] mp_tac) >>
+     `shape_fresh_names (\v. not_fresh_at es v \/ ~not_fresh_at es' v) t`
+       by (simp[shape_fresh_names_def] >> metis_tac[not_fresh_at_mono]) >>
+     simp[shape_mode_extends_def] >> strip_tac >> fs[ci_mono_def] >>
+     drule_all compilerInstructionSuffixTheory.added_insts_append >> simp[]) >>
+  `b.cs_next_var <= c.cs_next_var` by (first_x_assum (qspecl_then [`s`,`b`] mp_tac) >> simp[]) >>
+  `k INSERT p = p UNION {k}` by simp[EXTENSION, DISJ_COMM] >>
+  pop_assum SUBST1_TAC >> once_rewrite_tac[comp_ignore_bind_def] >>
+  irule (SIMP_RULE bool_ss [] (Q.INST [`scope` |-> `T`,`track` |-> `F`] runtime_region_partition_bind_scope)) >>
+  fs[DISJOINT_ALT, comp_ignore_bind_def, comp_bind_def] >>
+  strip_tac >>
+  `!t'. compile_state_ok t' ==>
+      peak_region_with_scoped_extend_runs w a {} t' (SND (f t'))` by
+    (simp_tac bool_ss [] >> rpt strip_tac >>
+     mp_tac (Q.INST [`s` |-> `t'`] runtime_region_fallback_case_scoped) >>
+     simp[GSYM markerTheory.Abbrev_def]) >>
+  `peak_target_region_step w a {k} b t` by metis_tac[runtime_step_block, IN_SING] >>
+  `peak_target_emit_step a b t /\ compile_state_ok t` by
+    fs[peak_target_region_step_def, peak_target_emit_step_def] >>
+  `peak_target_region_step w a {k} b c` by
+    (mp_tac (Q.INST [`s` |-> `b`, `p` |-> `{k}`, `l` |-> `k`, `n` |-> `f`]
+       (INST_TYPE [alpha |-> oneSyntax.one_ty] runtime_step_open_block)) >>
+     simp[comp_ignore_bind_def, comp_bind_def]) >>
+  `peak_region_with_scoped_extend_runs w a {} t c` by
+    (qpat_assum `!t'. compile_state_ok t' ==> peak_region_with_scoped_extend_runs _ _ _ _ _`
+       (qspec_then `t` mp_tac) >>
+     qpat_assum `f t = ((),c)` (fn th => ONCE_REWRITE_TAC [th]) >>
+     simp_tac bool_ss [pairTheory.SND] >> disch_then (drule_then ACCEPT_TAC)) >>
+  mp_tac (Q.SPECL [`a`,`{k}`,`b`,`t`,`c`,`a`,`{}`]
+    (Q.GENL [`t`,`p`,`a`,`b`,`c`,`more`,`binds`] peak_target_scoped_runs_after_plain_prefix)) >>
+  simp[]
+QED
+
 Theorem runtime_region_ordinary_prefix[local]:
   compile_state_ok s /\
   ALL_DISTINCT (MAP FST exts) /\ set (MAP FST exts) SUBSET a /\
