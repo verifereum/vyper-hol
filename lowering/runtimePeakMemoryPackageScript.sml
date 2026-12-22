@@ -1932,6 +1932,64 @@ Proof
   simp[shape_inst_names_def, mk_inst_def]) >> simp[]
 QED
 
+Triviality runtime_plain_region_label_external:
+  peak_target_region_step w a {} s t /\ label_external s l ==> label_external t l
+Proof
+  simp_tac bool_ss [peak_target_region_step_def, peak_target_emit_step_def] >> strip_tac >>
+  drule block_labels_cs_extends >> disch_then (mp_tac o AP_TERM ``MEM (l:string)``) >>
+  drule emitHelperPropsTheory.compiler_labels_future_antimono >>
+  fs[label_external_def, bound_labels_def, all_blocks_def, MAP_APPEND, MAP_REVERSE, EVERY_MEM, SUBSET_DEF] >>
+  metis_tac[]
+QED
+
+Theorem runtime_ordinary_reserved_entry_scoped:
+  compile_state_ok s /\ shape_state s /\ ALL_DISTINCT (k::MAP SND sels) /\
+  set (k::MAP SND sels) SUBSET a /\ (!l. MEM l (k::MAP SND sels) ==> label_external s l) /\
+  jump_label_ok k /\ ~label_sfx "dispatch" k /\
+  EVERY (\(sel,l). isPREFIX "fn_" l) sels /\ EVERY (external_fn_shape_mode_ok F) exts /\
+  EVERY (\(l,ce,args,cds,pay,nr,key,tr,vw,fss,rt).
+    !t. compile_state_ok t ==> peak_region_with_scoped_extend_runs w {} {} t
+      (SND (compile_external_function_body ce args nr key tr vw fss rt t))) exts /\
+  fallback_shape_mode_ok F fb /\
+  (case fb of NONE => T | SOME (ce,pay,nr,key,tr,vw,fss,rt) =>
+    !t. compile_state_ok t ==> peak_region_with_scoped_extend_runs w {} {} t
+      (SND (compile_fallback_body ce pay nr key tr vw fss rt t))) ==>
+  peak_region_with_scoped_extend_runs w a (k INSERT set (MAP SND sels)) s
+    (SND ((do mid <- compile_linear_dispatch_prefix k; compile_linear_fn_checks mid sels exts;
+              emit_inst JMP [Label k] []; new_block k; (^runtime_fallback_action fb) od) s))
+Proof
+  simp_tac bool_ss [] >> strip_tac >> fs[] >>
+  `peak_target_region_step w a {} s (SND (compile_linear_dispatch_prefix k s))` by
+    (simp[compile_linear_dispatch_prefix_def] >>
+     runtime_region_tac [DELETE_NON_ELEMENT_RWT, SUBSET_DEF] >> metis_tac[]) >>
+  Cases_on `compile_linear_dispatch_prefix k s` >>
+  rename1 `compile_linear_dispatch_prefix k s = (mid,b)` >>
+  `shape_state b /\ plain_operand b mid /\ s.cs_next_var <= b.cs_next_var` by
+    (qspec_then `k` mp_tac (Q.INST [`static` |-> `F`, `VP` |-> `K T`] compile_linear_dispatch_prefix_shape_mode) >>
+     simp[shape_mode_step_def] >> disch_then (qspecl_then [`s`,`mid`,`b`] mp_tac) >> simp[shape_mode_extends_def]) >>
+  `peak_target_region_step w a {} s b` by fs[] >>
+  `!l. MEM l (k::MAP SND sels) ==> label_external b l` by
+    (rpt strip_tac >> irule runtime_plain_region_label_external >>
+     qexistsl_tac [`a`,`s`,`w`] >> fs[]) >>
+  qabbrev_tac `fin = SND ((do compile_linear_fn_checks mid sels exts; emit_inst JMP [Label k] [];
+                            new_block k; (^runtime_fallback_action fb) od) b)` >>
+  `compile_state_ok b /\ peak_target_emit_step a s b` by fs[peak_target_region_step_def, peak_target_emit_step_def] >>
+  `peak_region_with_scoped_extend_runs w a (k INSERT set (MAP SND sels)) b fin` by
+    (mp_tac (Q.INST [`s` |-> `b`] runtime_ordinary_after_dispatch_scoped) >> simp[Abbr `fin`]) >>
+  `peak_target_region_step w a (k INSERT set (MAP SND sels)) s fin` by
+    (irule peak_target_region_step_compose >> qexists_tac `b` >> fs[] >>
+     irule runtime_step_mono >> qexistsl_tac [`a`,`{}`] >> simp[]) >>
+  `EVERY (\i. i.inst_opcode <> SETFMP) (added_insts s b)` by
+    (qpat_assum `compile_linear_dispatch_prefix k s = _`
+       (fn eq => mp_tac (SIMP_RULE bool_ss [eq, pairTheory.SND]
+          (Q.INST [`st` |-> `s`] (List.last (CONJUNCTS peak_runtime_entry_scaffold_no_setfmp))))) >> simp[]) >>
+  `peak_region_with_scoped_extend_runs w a (k INSERT set (MAP SND sels)) s fin` by
+    (irule peak_target_scoped_runs_after_plain_prefix >> conj_tac >- simp[] >>
+     qexistsl_tac [`b`,`k INSERT set (MAP SND (sels:(num # string) list))`,`a`] >>
+     simp[]) >>
+  fs[Abbr `fin`, comp_bind_def, comp_ignore_bind_def]
+QED
+
 Theorem runtime_region_ordinary_prefix[local]:
   compile_state_ok s /\
   ALL_DISTINCT (MAP FST exts) /\ set (MAP FST exts) SUBSET a /\
