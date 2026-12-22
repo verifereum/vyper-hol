@@ -297,7 +297,10 @@ Theorem o2_static_freed_arm_consumer_untied:
   frame_outcome es r es' fexc out lgs ==>
   call_result_rel_at_mods_o2_untied gobs mods exps am tx es r es'
 Proof
-  cheat
+  Cases_on `call_external (SOME (MAP SND (call_trace es))) gobs am tx` >>
+  rename1 `call_external _ _ _ _ = (res, tail)` >> Cases_on `tail` >>
+  Cases_on `inst_create_size_ok inst reached` >>
+  gvs[call_result_rel_at_mods_o2_untied_def] >> metis_tac[]
 QED
 
 (* The signed relation from the tie: the source requests agree with the

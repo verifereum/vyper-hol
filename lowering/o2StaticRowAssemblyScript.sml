@@ -17,7 +17,8 @@ Theorem mem_inv_nonstatic_static_abort_prefix:
     C vs ==>
   mem_inv M C vs
 Proof
-  cheat
+  simp[mem_inv_raw_reachable, in_static_abort_prefix_def] >>
+  metis_tac[dftGasInvOracleFrameTheory.raw_reachable_call_ctx]
 QED
 
 (* ===== The row's memory arm at the static entries ===== *)
