@@ -5703,6 +5703,161 @@ Proof
   metis_tac[scfg_phi_image_var]
 QED
 
+val restore_decode_slice = ``
+  \P root (at : num -> instruction) lo hi.
+    let reads = \j. ?x. x IN P /\ MEM (Var x) (at j).inst_operands in
+    (!j. lo <= j /\ j < hi /\ (at j).inst_opcode = ASSERT ==>
+      ?b. lo <= b /\ b < j /\ ~inl_decode_suffix_opcode (at b) /\
+        !p. b < p /\ p <= j ==> ~reads p) /\
+    (!k j. lo <= k /\ k < j /\ j < hi /\
+      MEM (at k).inst_opcode [MLOAD; ILOAD; SHA3] /\ reads k /\
+      (at j).inst_opcode = ASSERT /\
+      (!p. k < p /\ p < j ==> inl_decode_suffix_opcode (at p)) ==>
+      ?len other total fits w.
+        j = k + 3 /\
+        (at k).inst_opcode = MLOAD /\
+        (at k).inst_operands = [Var root] /\
+        (at k).inst_outputs = [len] /\
+        (at (k + 1)).inst_opcode = ADD /\
+        (at (k + 1)).inst_operands = [other; Var len] /\
+        (at (k + 1)).inst_outputs = [total] /\
+        (at (k + 2)).inst_opcode = LT /\
+        (at (k + 2)).inst_operands = [Var total; Lit w] /\
+        (at (k + 2)).inst_outputs = [fits] /\
+        (at j).inst_operands = [Var fits] /\ (at j).inst_outputs = [])
+``;
+
+Triviality restore_decode_slice_append:
+  lo <= cut /\ cut <= hi /\
+  ^restore_decode_slice P root at lo cut /\
+  ^restore_decode_slice P root at cut hi ==>
+  ^restore_decode_slice P root at lo hi
+Proof
+  simp_tac bool_ss [LET_THM] >> strip_tac >> conj_tac
+  >- (rpt strip_tac >> Cases_on `j < cut`
+      >- metis_tac[] >>
+      `cut <= j` by decide_tac >>
+      qpat_assum `!j. cut <= j /\ _ ==> _` (qspec_then `j` mp_tac) >>
+      impl_tac >- asm_rewrite_tac[] >> strip_tac >> qexists_tac `b` >>
+      asm_rewrite_tac[] >> decide_tac) >>
+  rpt strip_tac >> Cases_on `j < cut` >- metis_tac[] >>
+  Cases_on `cut <= k` >- metis_tac[] >>
+  `cut <= j` by decide_tac >>
+  qpat_assum `!j. cut <= j /\ _ ==> _` (qspec_then `j` mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  qpat_assum `!p. k < p /\ p < j ==> _` (qspec_then `b` mp_tac) >>
+  `k < b` by decide_tac >> simp[]
+QED
+
+Triviality restore_decode_slice_restrict:
+  ^restore_decode_slice P root at lo hi /\ end_idx <= hi ==>
+  ^restore_decode_slice P root at lo end_idx
+Proof
+  simp_tac bool_ss [LET_THM] >> strip_tac >> conj_tac >> rpt strip_tac >>
+  `j < hi` by decide_tac >> metis_tac[]
+QED
+
+Triviality restore_decode_slice_shift:
+  ^restore_decode_slice P root (\k. at (k + d)) lo hi <=>
+  ^restore_decode_slice P root at (lo + d) (hi + d)
+Proof
+  simp_tac bool_ss [LET_THM] >> eq_tac >> strip_tac >> conj_tac >> rpt strip_tac
+  >- (qpat_assum `!j. _ /\ _ /\ _ ==> ?b. _` (qspec_then `j - d` mp_tac) >>
+      `j - d + d = j /\ lo <= j - d /\ j - d < hi` by decide_tac >>
+      impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+      qexists_tac `b + d` >> `lo + d <= b + d /\ b + d < j` by decide_tac >>
+      asm_rewrite_tac[] >> rpt strip_tac >>
+      `p - d + d = p /\ b < p - d /\ p - d <= j - d` by decide_tac >>
+      qpat_assum `!p. b < p /\ p <= j - d ==> _` (qspec_then `p - d` mp_tac) >>
+      asm_rewrite_tac[] >> metis_tac[])
+  >- (qpat_assum `!k j. _ ==> ?len other total fits w. _`
+        (qspecl_then [`k - d`,`j - d`] mp_tac) >>
+      `k - d + d = k /\ j - d + d = j /\ lo <= k - d /\ k - d < j - d /\ j - d < hi`
+        by decide_tac >>
+      impl_tac
+      >- (asm_rewrite_tac[] >> conj_tac >- metis_tac[] >> rpt strip_tac >>
+          first_x_assum (qspec_then `p + d` mp_tac) >> simp[]) >>
+      strip_tac >>
+      `k - d + 1 + d = k + 1 /\ k - d + 2 + d = k + 2 /\ j = k + 3` by decide_tac >>
+      asm_rewrite_tac[] >> metis_tac[])
+  >- (qpat_assum `!j. _ /\ _ /\ _ ==> ?b. _` (qspec_then `j + d` mp_tac) >>
+      impl_tac >- asm_simp_tac (srw_ss()) [] >> strip_tac >>
+      qexists_tac `b - d` >> `b - d + d = b /\ lo <= b - d /\ b - d < j` by decide_tac >>
+      asm_rewrite_tac[] >> rpt strip_tac >>
+      first_x_assum (qspec_then `p + d` mp_tac) >>
+      `b < p + d /\ p + d <= j + d` by decide_tac >> asm_rewrite_tac[] >> metis_tac[]) >>
+  qpat_assum `!k j. _ ==> ?len other total fits w. _` (qspecl_then [`k + d`,`j + d`] mp_tac) >>
+  impl_tac
+  >- (asm_simp_tac (srw_ss()) [] >> conj_tac >- metis_tac[] >> rpt strip_tac >>
+      first_x_assum (qspec_then `p - d` mp_tac) >>
+      `p - d + d = p /\ k < p - d /\ p - d < j` by decide_tac >> asm_rewrite_tac[]) >>
+  strip_tac >>
+  `k + d + 1 = k + 1 + d /\ k + d + 2 = k + 2 + d /\ j = k + 3` by decide_tac >>
+  asm_rewrite_tac[] >> metis_tac[]
+QED
+
+Triviality restore_decode_slice_image:
+  ^restore_decode_slice P root old lo hi /\ Q SUBSET P /\
+  (!p. lo <= p /\ p < hi ==>
+    (inl_decode_suffix_opcode (new p) <=> inl_decode_suffix_opcode (old p)) /\
+    (!x. MEM (Var x) (new p).inst_operands ==> MEM (Var x) (old p).inst_operands) /\
+    ((MEM (old p).inst_opcode [MLOAD; ILOAD; SHA3; ADD; LT; ASSERT] \/
+      MEM (new p).inst_opcode [MLOAD; ILOAD; SHA3; ADD; LT; ASSERT]) ==> new p = old p)) ==>
+  ^restore_decode_slice Q root new lo hi
+Proof
+  simp_tac bool_ss [LET_THM] >> strip_tac >>
+  `!p. lo <= p /\ p < hi /\ (new p).inst_opcode = ASSERT ==>
+       new p = old p /\ (old p).inst_opcode = ASSERT` by
+    (gen_tac >> strip_tac >> qpat_assum `!p. lo <= p /\ p < hi ==> _`
+       (qspec_then `p` mp_tac) >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+     `new p = old p` by (first_assum irule >> simp[]) >> metis_tac[]) >>
+  qpat_x_assum `Q SUBSET P` (assume_tac o REWRITE_RULE [SUBSET_DEF]) >> conj_tac
+  >- (rpt strip_tac >> `new j = old j /\ (old j).inst_opcode = ASSERT` by metis_tac[] >>
+      qpat_assum `!j. lo <= j /\ j < hi /\ _ ==> ?b. _` (qspec_then `j` mp_tac) >>
+      impl_tac >- asm_rewrite_tac[] >> strip_tac >> qexists_tac `b` >>
+      `b < hi` by decide_tac >> asm_rewrite_tac[] >> conj_tac >- metis_tac[] >>
+      rpt strip_tac >> `lo <= p /\ p < hi` by decide_tac >> metis_tac[]) >>
+  rpt strip_tac >> `lo <= j /\ lo <= k /\ k < hi` by decide_tac >>
+  `new j = old j /\ (old j).inst_opcode = ASSERT` by metis_tac[] >>
+  `new k = old k` by
+    (qpat_assum `!p. lo <= p /\ p < hi ==> _` (qspec_then `k` mp_tac) >>
+     impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+     first_assum irule >> RULE_ASSUM_TAC (REWRITE_RULE [MEM]) >> REWRITE_TAC[MEM] >> metis_tac[]) >>
+  qpat_assum `!k j. _ ==> ?len other total fits w. _` (qspecl_then [`k`,`j`] mp_tac) >>
+  impl_tac
+  >- (asm_rewrite_tac[] >> rpt conj_tac
+      >- metis_tac[]
+      >- metis_tac[] >>
+      rpt strip_tac >> `lo <= p /\ p < hi` by decide_tac >> metis_tac[]) >>
+  strip_tac >>
+  `lo <= k + 1 /\ k + 1 < hi /\ lo <= k + 2 /\ k + 2 < hi` by decide_tac >>
+  `new (k + 1) = old (k + 1) /\ new (k + 2) = old (k + 2)` by
+    (conj_tac >> qmatch_abbrev_tac `new pos = old pos` >>
+     qpat_assum `!p. lo <= p /\ p < hi ==> _` (qspec_then `pos` mp_tac) >>
+     impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+     first_assum irule >> disj1_tac >> REWRITE_TAC[MEM] >> metis_tac[]) >>
+  qexistsl_tac [`len`,`other`,`total'`,`fits`,`w`] >>
+  rpt conj_tac >> metis_tac[]
+QED
+
+val restore_decode_slices = ``
+  \opening a mids closing r.
+    if opening = closing then [(opening,SUC a,r)]
+    else (opening,SUC a,LENGTH opening.bb_instructions)::
+      MAP (\bb. (bb,0,LENGTH bb.bb_instructions)) mids ++ [(closing,0,r)]
+``;
+
+Triviality restore_decode_windows_slices:
+  extend_decode_window_ok fn opening a mids closing r <=>
+  (extend_restore_ok fn.fn_blocks opening a mids closing r ==>
+    !root. (EL a opening.bb_instructions).inst_outputs = [root] ==>
+      EVERY (\(bb,lo,hi). ^restore_decode_slice
+        (pointer_derived_vars fn {root}) root (\k. EL k bb.bb_instructions) lo hi)
+        (^restore_decode_slices opening a mids closing r))
+Proof
+  simp_tac bool_ss [extend_decode_window_ok_def, inl_decode_suffix_opcode_def, LET_THM]
+QED
+
 Theorem inl_restore_discipline_chain:
   scfg_chain_hyp fn a b /\ inl_restore_discipline fn ==>
   inl_restore_discipline (scfg_chain fn a b)
