@@ -403,17 +403,41 @@ Proof
   CONV_TAC (DEPTH_CONV BETA_CONV) >> ACCEPT_TAC (BETA_RULE decode_copy_memory)
 QED
 
+fun decode_copy_finish opc args =
+  CONV_TAC (RATOR_CONV (RAND_CONV (DEPTH_CONV BETA_CONV))) >>
+  irule decode_copy_conseq >>
+  qexistsl_tac [`\(u:unit) st R. T`, `\st R. ^decode_allocated st ^args /\
+    ((is_pointer_preserving_op ^opc /\ ([]:string list) <> [] \/ ^decode_sensitive ^opc) ==>
+      ~^decode_reads ^args R)`] >>
+  conj_tac >- simp_tac bool_ss [] >>
+  conj_tac >- (simp_tac decode_step_ss [] >> metis_tac[]) >>
+  irule decode_copy_emit_inst;
+
 Triviality decode_copy_word_arm:
   ^decode_store_action dst src
     (do value <- emit_op MLOAD [src]; emit_void MSTORE [dst;value] od)
 Proof
-  cheat
+  decode_store_unfold >> PURE_REWRITE_TAC [decode_emit_void] >>
+  decode_step (decode_emit `MLOAD` `[src]` true) >>
+  qx_gen_tac `copied` >> decode_copy_finish ``MSTORE`` ``[dst;copied]:operand list``
 QED
 
 Triviality decode_copy_bytestring_arm:
   ^decode_store_action dst src (compile_store_bytestring src dst)
 Proof
-  cheat
+  decode_store_unfold >>
+  PURE_REWRITE_TAC [compile_store_bytestring_def, compile_bytestring_copy_len_def, decode_emit_void] >>
+  CONV_TAC (RATOR_CONV (RAND_CONV (REDEPTH_CONV (BETA_CONV ORELSEC REWR_CONV comp_bind_assoc)))) >>
+  decode_step (decode_emit `MLOAD` `[src]` true) >>
+  qx_gen_tac `len` >> decode_keep `[dst]` `[src;len]` >>
+  decode_step (decode_emit `NOT` `[Lit 31w]` true) >>
+  qx_gen_tac `mask` >> decode_keep `[dst]` `[src;len;mask]` >>
+  decode_step (decode_emit `ADD` `[len;Lit 31w]` true) >>
+  qx_gen_tac `padded` >> decode_keep `[dst]` `[src;padded;mask]` >>
+  decode_step (decode_emit `AND` `[padded;mask]` true) >>
+  qx_gen_tac `rounded` >> decode_keep `[dst]` `[src;rounded]` >>
+  decode_step (decode_emit `ADD` `[rounded;Lit 32w]` true) >>
+  qx_gen_tac `copy_sz` >> decode_copy_finish ``MCOPY`` ``[dst;src;copy_sz]:operand list``
 QED
 
 Triviality decode_copy_field_offset:
