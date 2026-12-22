@@ -281,7 +281,6 @@ Proof
   drule_all canonical_param_prefix_pseudos >> strip_tac >>
   `pre_fmp_syntax_ok fn /\ make_ssa_input_ok fn /\ wf_function fn` by
     fs[o1_fn_row_def, o1_fn_shape_def] >>
-  drule_all fmp_strip_make_ssa_input_ok >> strip_tac >>
   `EVERY (\i. ~fmp_opcode_publishes_fmp i.inst_opcode)
       (fn_insts (strip_dalloca_restores fn))` by
     (simp[EVERY_MEM, strip_dalloca_restores_insts, MEM_FILTER] >>
@@ -289,7 +288,16 @@ Proof
      qpat_x_assum `!i. MEM i (fn_insts fn) ==> _` drule >> strip_tac >>
      gvs[pre_fmp_opcode_def, fmp_opcode_publishes_fmp_def]) >>
   `make_ssa_input_ok out.fpo_function` by
-    metis_tac[fmp_lower_function_make_ssa_input_ok] >>
+    (`wf_function (strip_dalloca_restores fn) /\
+      first_block_no_phi (strip_dalloca_restores fn) /\
+      (fn_is_context_entry (strip_ctx_dalloca_restores observed.cu_context)
+         (strip_dalloca_restores fn) ==> entry_fn_no_params (strip_dalloca_restores fn))` by
+       fs[o1_fn_shape_def, fn_is_context_entry_def] >>
+     qpat_x_assum `make_ssa_input_ok fn`
+       (strip_assume_tac o REWRITE_RULE [make_ssa_input_ok_def]) >>
+     drule_all fmp_strip_make_ssa_input_ok >> strip_tac >>
+     drule_all fmp_lower_function_make_ssa_input_ok >> strip_tac >>
+     simp[make_ssa_input_ok_def] >> first_assum ACCEPT_TAC) >>
   `EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts (strip_dalloca_restores fn))` by
     (fs[o1_fn_row_def, EVERY_MEM, strip_dalloca_restores_insts, MEM_FILTER] >> metis_tac[]) >>
   fs[o1_fn_row_def] >> metis_tac[fmp_lower_function_no_alloca]
