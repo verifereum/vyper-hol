@@ -1297,6 +1297,258 @@ Proof
   rpt gen_tac >> Cases_on `x = out` >> fs[const_lookup_def,sccp_value_agrees_def]
 QED
 
+Overload sccp_keeps_var[local] = ``\lat v. sccp_rf_op lat (Var v) = Var v``
+
+Triviality sccp_window_operands:
+  inst_wf i /\
+  (pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) ==>
+  ((sccp_rf_inst lat i).inst_opcode = i.inst_opcode \/
+   (i.inst_opcode = ASSERT /\ (sccp_rf_inst lat i).inst_opcode = NOP /\
+    (sccp_rf_inst lat i).inst_operands = [])) /\
+  (!v. MEM (Var v) (sccp_rf_inst lat i).inst_operands <=>
+       MEM (Var v) i.inst_operands /\ sccp_keeps_var lat v)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >> Cases_on `lat.sl_executable` >> simp[] >>
+  `i.inst_opcode <> PHI /\ i.inst_opcode <> JNZ /\ i.inst_opcode <> ASSERT_UNREACHABLE` by
+    (qpat_assum `pure_decode_opcode _ \/ _` strip_assume_tac >>
+     fs[decodeAbortDefsTheory.pure_decode_opcode_def,decodeAbortDefsTheory.operand_only_opcode_def,MEM]) >>
+  Cases_on `i.inst_opcode = ASSERT`
+  >- (fs[inst_wf_def,LENGTH_EQ_NUM_compute] >>
+      rename1 `i.inst_operands = [a]` >>
+      qabbrev_tac `b = const_subst_op lat.sl_vals a` >>
+      `!v. Var v = b <=>
+        Var v = a /\ !w. const_lookup lat.sl_vals v <> CL_Const w` by
+        (simp[Abbr `b`] >> metis_tac[const_subst_var_preimage]) >>
+      `sccp_inst lat.sl_vals i =
+        case b of Lit w => if w = 0w then i with inst_operands := [b]
+                            else mk_nop_inst i
+                | _ => i with inst_operands := [b]` by
+        (simp[sccp_inst_def,Abbr `b`] >>
+         Cases_on `const_subst_op lat.sl_vals a` >> simp[mk_nop_inst_def] >>
+         IF_CASES_TAC >> gvs[]) >>
+      simp[const_subst_var_preimage] >> Cases_on `b` >> fs[]
+      >- (IF_CASES_TAC >> fs[mk_nop_inst_def]) >>
+      metis_tac[]) >>
+  simp[sccp_inst_def,MEM_MAP,const_subst_var_preimage,CONJ_COMM]
+QED
+
+Triviality sccp_window_outputs:
+  fn_inst_wf f /\ lookup_block bb.bb_label f.fn_blocks = SOME bb ==>
+  !p. p < LENGTH bb.bb_instructions ==>
+    (EL p (sccp_rf_image f bb)).inst_outputs = (EL p bb.bb_instructions).inst_outputs
+Proof
+  rpt strip_tac >>
+  mp_tac (Q.INST [`fn` |-> `f`, `idx` |-> `p`, `inst` |-> `EL p bb.bb_instructions`]
+    sccp_rewrite_form) >>
+  impl_tac >- metis_tac[MEM_fn_insts,lookup_block_MEM,EL_MEM] >> simp[]
+QED
+
+Triviality sccp_window_writes:
+  fn_inst_wf f /\ lookup_block bb.bb_label f.fn_blocks = SOME bb ==>
+  (writes_between (sccp_rf_image f bb) v a b <=> writes_between bb.bb_instructions v a b)
+Proof
+  simp[decodeAbortDefsTheory.writes_between_def] >> metis_tac[sccp_window_outputs]
+QED
+
+Triviality sccp_window_keeps_between:
+  wf_function f /\ lookup_block bb.bb_label f.fn_blocks = SOME bb ==>
+  !b a. a <= b /\ b <= LENGTH bb.bb_instructions /\
+    ~writes_between bb.bb_instructions v a b ==>
+    (sccp_keeps_var (sccp_trace_at f bb a) v <=> sccp_keeps_var (sccp_trace_at f bb b) v)
+Proof
+  strip_tac >> Induct >> simp[] >> rpt strip_tac >>
+  Cases_on `a = SUC b` >> simp[] >>
+  `a <= b /\ b < LENGTH bb.bb_instructions` by decide_tac >>
+  `~writes_between bb.bb_instructions v a b /\
+   ~MEM v (EL b bb.bb_instructions).inst_outputs` by
+    (fs[decodeAbortDefsTheory.writes_between_def] >>
+     metis_tac[DECIDE ``x < y ==> x < SUC y``,DECIDE ``x < SUC x``]) >>
+  drule_all sccp_rf_trace_step >> disch_then SUBST1_TAC >>
+  simp[sccp_transfer_executable,sccp_transfer_non_output_flookup,const_subst_op_def,const_lookup_def] >>
+  metis_tac[const_subst_op_def,const_lookup_def]
+QED
+
+Triviality sccp_eval_ops_nonconstant:
+  !ops. MEM (Var v) ops /\ (!w. const_lookup vals v <> CL_Const w) ==>
+    !ws. const_eval_ops vals ops <> EvalConsts ws
+Proof
+  Induct >> simp[] >> rpt strip_tac >>
+  qpat_x_assum `const_eval_ops vals (h::ops) = _` mp_tac >>
+  simp[Once const_eval_ops_def] >> Cases_on `const_eval_operand vals h` >> simp[] >>
+  Cases_on `const_eval_ops vals ops` >> simp[] >>
+  gvs[const_eval_operand_def] >> metis_tac[]
+QED
+
+Triviality sccp_pure_keeps_output:
+  inst_wf i /\ pure_decode_opcode i.inst_opcode /\ MEM (Var v) i.inst_operands /\
+  MEM w i.inst_outputs /\ sccp_keeps_var lat v ==>
+  sccp_keeps_var (sccp_transfer_inst f i lat) w
+Proof
+  strip_tac >> Cases_on `lat.sl_executable` >> simp[sccp_transfer_executable] >>
+  `~is_terminator i.inst_opcode /\ i.inst_opcode <> PHI` by
+    (mp_tac (Q.INST [`op` |-> `i.inst_opcode`] decodeAbortDefsTheory.read_window_opcode_facts) >>
+     simp[]) >>
+  `i.inst_outputs = [w]` by
+    (Cases_on `i.inst_opcode` >>
+     fs[inst_wf_def,LENGTH_EQ_NUM_compute,MEM,decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >> gvs[MEM]) >>
+  Cases_on `i.inst_opcode = ASSIGN`
+  >- (gvs[inst_wf_def,LENGTH_EQ_NUM_compute,MEM] >>
+      fs[sccp_transfer_inst_def,const_eval_operand_def,const_subst_var_preimage,const_lookup_def,FLOOKUP_UPDATE]) >>
+  `!c. const_lookup lat.sl_vals v <> CL_Const c` by fs[const_subst_var_preimage] >>
+  Cases_on `is_sccp_foldable i.inst_opcode` >>
+  simp[sccp_transfer_inst_def,const_subst_op_def,const_lookup_def,FLOOKUP_UPDATE] >>
+  Cases_on `const_eval_ops lat.sl_vals i.inst_operands` >>
+  fs[const_try_fold_def] >> metis_tac[sccp_eval_ops_nonconstant]
+QED
+
+Triviality sccp_window_point:
+  fn_inst_wf f /\ lookup_block bb.bb_label f.fn_blocks = SOME bb /\
+  p < LENGTH bb.bb_instructions /\ i = EL p bb.bb_instructions /\
+  j = EL p (sccp_rf_image f bb) /\
+  (pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) ==>
+  (j.inst_opcode = i.inst_opcode \/
+   (i.inst_opcode = ASSERT /\ j.inst_opcode = NOP /\ j.inst_operands = [])) /\
+  (!v. MEM (Var v) j.inst_operands <=>
+       MEM (Var v) i.inst_operands /\ sccp_keeps_var (sccp_trace_at f bb p) v)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `j = EL p _` SUBST_ALL_TAC >>
+  qpat_x_assum `i = EL p _` SUBST_ALL_TAC >>
+  `inst_wf (EL p bb.bb_instructions)` by metis_tac[fn_inst_wf_def,lookup_block_MEM,EL_MEM] >>
+  mp_tac (Q.INST [`lat` |-> `sccp_trace_at f bb p`, `i` |-> `EL p bb.bb_instructions`]
+    sccp_window_operands) >>
+  simp[]
+QED
+
+Triviality sccp_window_chain:
+  wf_function f /\ fn_inst_wf f /\ lookup_block bb.bb_label f.fn_blocks = SOME bb ==>
+  !j u. RTC (pure_dda_step bb.bb_instructions) j u ==>
+    j < LENGTH bb.bb_instructions /\
+    (pure_decode_opcode (EL j bb.bb_instructions).inst_opcode \/
+     MEM (EL j bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) /\
+    (?v. MEM (Var v) (EL u bb.bb_instructions).inst_operands /\
+         sccp_keeps_var (sccp_trace_at f bb u) v) ==>
+    RTC (pure_dda_step (sccp_rf_image f bb)) j u /\
+    ?v. MEM (Var v) (EL j bb.bb_instructions).inst_operands /\
+        sccp_keeps_var (sccp_trace_at f bb j) v
+Proof
+  strip_tac >> ho_match_mp_tac relationTheory.RTC_INDUCT >> conj_tac >- simp[] >>
+  rpt gen_tac >> strip_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  rename1 `pure_dda_step bb.bb_instructions j d` >>
+  qpat_x_assum `pure_dda_step _ _ _`
+    (strip_assume_tac o REWRITE_RULE [decodeAbortDefsTheory.pure_dda_step_def]) >>
+  `d < LENGTH bb.bb_instructions` by decide_tac >>
+  qpat_x_assum `_ ==> RTC _ d _ /\ _` mp_tac >>
+  impl_tac >- (simp[] >> metis_tac[]) >> strip_tac >>
+  rename1 `MEM w (EL d bb.bb_instructions).inst_outputs` >>
+  `inst_wf (EL d bb.bb_instructions)` by
+    metis_tac[fn_inst_wf_def,EL_MEM,lookup_block_MEM] >>
+  `sccp_keeps_var (sccp_trace_at f bb (SUC d)) w` by
+    (mp_tac (Q.INST [`fn` |-> `f`, `n` |-> `d`] sccp_rf_trace_step) >> impl_tac >- simp[] >>
+     disch_then SUBST1_TAC >> irule sccp_pure_keeps_output >> metis_tac[]) >>
+  `sccp_keeps_var (sccp_trace_at f bb j) w` by
+    (mp_tac (Q.INST [`v` |-> `w`] sccp_window_keeps_between) >> simp[] >>
+     disch_then (qspecl_then [`j`,`SUC d`] mp_tac) >> simp[] >> decide_tac) >>
+  `MEM (Var w) (EL j (sccp_rf_image f bb)).inst_operands` by
+    metis_tac[sccp_window_point] >>
+  `pure_decode_opcode (EL d (sccp_rf_image f bb)).inst_opcode` by
+    (`d < LENGTH bb.bb_instructions` by decide_tac >>
+     `~pure_decode_opcode ASSERT` by
+       simp[decodeAbortDefsTheory.pure_decode_opcode_def,decodeAbortDefsTheory.operand_only_opcode_def,MEM] >>
+     metis_tac[sccp_window_point]) >>
+  `(EL d (sccp_rf_image f bb)).inst_outputs = (EL d bb.bb_instructions).inst_outputs` by
+    (mp_tac sccp_window_outputs >> simp[] >> disch_then (qspec_then `d` mp_tac) >> simp[]) >>
+  `j < LENGTH (sccp_rf_image f bb)` by simp[] >>
+  conj_tac >- (irule (CONJUNCT2 (SPEC_ALL relationTheory.RTC_RULES)) >> qexists_tac `d` >>
+    asm_rewrite_tac[] >> PURE_REWRITE_TAC[decodeAbortDefsTheory.pure_dda_step_def] >>
+    asm_rewrite_tac[] >> qexists_tac `w` >> asm_rewrite_tac[] >> metis_tac[sccp_window_writes]) >>
+  qexists_tac `w` >> simp[]
+QED
+
+Triviality sccp_anchored_before:
+  wf_function f /\ fn_inst_wf f /\ lookup_block bb.bb_label f.fn_blocks = SOME bb /\
+  k < LENGTH bb.bb_instructions /\ p < LENGTH bb.bb_instructions /\
+  MEM (EL k bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3] /\
+  sccp_keeps_var (sccp_trace_at f bb p) v /\ anchored_before bb.bb_instructions k p v ==>
+  anchored_before (sccp_rf_image f bb) k p v
+Proof
+  strip_tac >>
+  mp_tac (BETA_RULE (Q.INST [`xs` |-> `bb.bb_instructions`, `ys` |-> `sccp_rf_image f bb`,
+    `pos` |-> `\i:num. i`, `names` |-> `\i:num (v:string). v`,
+    `ready` |-> `\k p v. k < LENGTH bb.bb_instructions /\ p < LENGTH bb.bb_instructions /\
+      MEM (EL k bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3] /\
+      sccp_keeps_var (sccp_trace_at f bb p) v`]
+    readWindowTransportTheory.map_renamed_window_anchors)) >>
+  impl_tac >- (conj_tac
+    >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+        rename1 `RTC (pure_dda_step bb.bb_instructions) j u` >>
+        rename1 `j <= h` >>
+        rename1 `~writes_between bb.bb_instructions a (MIN u q) (MAX u q)` >>
+        `u < LENGTH bb.bb_instructions /\ j < LENGTH bb.bb_instructions` by decide_tac >>
+        `sccp_keeps_var (sccp_trace_at f bb u) a` by
+          (mp_tac (Q.INST [`v` |-> `a`] sccp_window_keeps_between) >> simp[] >>
+           disch_then (qspecl_then [`MAX u q`,`MIN u q`] mp_tac) >>
+           impl_tac >- (simp[] >> Cases_on `u < q` >>
+                        simp[arithmeticTheory.MIN_DEF,arithmeticTheory.MAX_DEF] >> decide_tac) >>
+           Cases_on `u < q` >> simp[arithmeticTheory.MIN_DEF,arithmeticTheory.MAX_DEF]) >>
+        `RTC (pure_dda_step (sccp_rf_image f bb)) j u /\
+         ?w. MEM (Var w) (EL j bb.bb_instructions).inst_operands /\
+             sccp_keeps_var (sccp_trace_at f bb j) w` by
+          (mp_tac sccp_window_chain >> simp[] >>
+           disch_then (qspecl_then [`j`,`u`] mp_tac) >>
+           simp[] >> impl_tac
+           >- (conj_tac >- (Cases_on `j = h` >> gvs[MEM]) >>
+               qexists_tac `a` >> simp[]) >>
+           simp[]) >>
+        pop_assum strip_assume_tac >>
+        `pure_decode_opcode (EL u bb.bb_instructions).inst_opcode \/ u = j` by
+          metis_tac[relationTheory.RTC_CASES2,decodeAbortDefsTheory.pure_dda_step_def] >>
+        qexistsl_tac [`j`,`u`] >> asm_rewrite_tac[] >>
+        metis_tac[sccp_window_point,sccp_window_writes,MEM,NOT_NIL_CONS]) >>
+    rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+    rename1 `d < MIN _ q` >>
+    `d < LENGTH bb.bb_instructions` by fs[arithmeticTheory.MIN_DEF] >>
+    `~pure_decode_opcode ASSERT` by simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+      decodeAbortDefsTheory.operand_only_opcode_def,MEM] >>
+    asm_rewrite_tac[] >>
+    metis_tac[sccp_window_point,sccp_window_writes,sccp_window_outputs]) >>
+  disch_then (qspecl_then [`k`,`p`,`v`] mp_tac) >> simp[]
+QED
+
+Triviality sccp_read_window_anchored:
+  wf_function f /\ fn_inst_wf f /\ lookup_block bb.bb_label f.fn_blocks = SOME bb /\
+  read_window_anchored bb.bb_instructions k m /\ k < p /\ p <= m /\
+  (EL p (sccp_rf_image f bb)).inst_opcode = ASSERT ==>
+  read_window_anchored (sccp_rf_image f bb) k p
+Proof
+  strip_tac >>
+  qpat_x_assum `read_window_anchored bb.bb_instructions k m`
+    (map_every assume_tac o CONJUNCTS o REWRITE_RULE [decodeAbortDefsTheory.read_window_anchored_def]) >>
+  PURE_REWRITE_TAC[decodeAbortDefsTheory.read_window_anchored_def] >>
+  `k < LENGTH bb.bb_instructions /\ p < LENGTH bb.bb_instructions` by decide_tac >>
+  `MEM (EL k (sccp_rf_image f bb)).inst_opcode [MLOAD; ILOAD; SHA3]` by
+    (qpat_assum `MEM (EL k bb.bb_instructions).inst_opcode _`
+       (strip_assume_tac o REWRITE_RULE [MEM]) >>
+     Cases_on `(sccp_trace_at f bb k).sl_executable` >> simp[sccp_inst_def]) >>
+  asm_rewrite_tac[LENGTH_MAPi] >>
+  gen_tac >> strip_tac >> rename1 `k < q` >>
+  `q < LENGTH bb.bb_instructions /\ q <= m` by decide_tac >>
+  qpat_assum `!p. k < p /\ p <= m ==> _` (qspec_then `q` mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  conj_tac
+  >- (`MEM (EL q bb.bb_instructions) (fn_insts f)` by metis_tac[MEM_fn_insts,lookup_block_MEM,EL_MEM] >>
+      mp_tac (Q.INST [`p` |-> `q`, `i` |-> `EL q bb.bb_instructions`] sccp_decode_window_inst_shape) >> simp[] >> metis_tac[]) >>
+  gen_tac >> disch_tac >>
+  `(pure_decode_opcode (EL q bb.bb_instructions).inst_opcode \/
+    MEM (EL q bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP])` by fs[MEM] >>
+  `MEM (Var v) (EL q bb.bb_instructions).inst_operands /\
+   sccp_keeps_var (sccp_trace_at f bb q) v` by metis_tac[sccp_window_point] >>
+  `!i. i < q ==> (EL i (sccp_rf_image f bb)).inst_outputs = (EL i bb.bb_instructions).inst_outputs` by
+    (rpt strip_tac >> `i < LENGTH bb.bb_instructions` by decide_tac >> metis_tac[sccp_window_outputs]) >>
+  metis_tac[sccp_anchored_before]
+QED
+
 Theorem sccp_decode_read_transfer:
   wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ sccp_function f = SOME g /\
   lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
