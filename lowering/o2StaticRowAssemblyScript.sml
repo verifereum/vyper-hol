@@ -1,12 +1,12 @@
 (*
  * Scratch statements around the O2 static row
  * (o2_run_venom_pipeline_static_row, o2StaticHeadlineStatements): the
- * readings of its arms at the static entries and the compiled run in the
- * freed arm.  Every Theorem whose proof is `cheat` is a statement only.
+ * readings of its arms at the static entries.  Every Theorem whose proof
+ * is `cheat` is a statement only.
  *)
 Theory o2StaticRowAssembly
 Ancestors
-  o2PolicySpec o2StaticShadowRow o2StaticStageLift staticShadowDefs
+  o2StaticShadowRow o2StaticStageLift staticShadowDefs
   staticAbortDefs unitMemInv e2eO2Result e2eO2StaticExit callTrace frameOutcome codegenStaticAbort
   createHaltDefs frameJointTrace
 
@@ -60,85 +60,6 @@ Theorem o2_static_row_free_at_entry:
            mem_inv (lowered_mem_fact eom) C' vs_out) /\
     !fuel. terminates (run_context fuel C vs_in) ==>
            ?u. run_context fuel C vs_in = Abort ExHalt_abort u))
-Proof
-  cheat
-QED
-
-(* ===== The compiled run in arm A ===== *)
-
-(* F1: the compiled run ends in a frame outcome or starves, nested frames
-   included. *)
-Theorem o2_static_abort_frame_outcome:
-  resolve_o2_policy policy = SOME rpolicy /\
-  run_venom_pipeline (K T) (K T) (K T) rpolicy o2_pipeline_spec unit =
-    SOME out /\ o1_source_unit_ok unit /\
-  unit_entry_no_params unit /\ unit_defs_reach_uses unit /\
-  unit_fmp_unsealed unit /\ o1_initial_state_ok vs_out /\
-  vs_out.vs_fmp = vs_out.vs_initial_fmp /\ code_layout_valid vs_out /\
-  vs_out.vs_call_ctx.cc_static /\
-  reserved_intervals_wf unit.cu_context.ctx_global_reserved /\
-  EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
-  fixed_region_reserved 0 unit.cu_context /\ dead_wf D /\
-  fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out /\
-  generate_context_plan out.po_unit.cu_context = SOME plan /\
-  codegen_assembly rpolicy out.po_unit = SOME prog /\
-  (!fn inst l.
-     MEM fn out.po_unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) /\
-     inst.inst_opcode <> PHI /\ MEM (Label l) (compute_operands inst) ==>
-     IS_SOME (FLOOKUP (SND (compute_label_offsets prog)) l)) /\
-  initial_ctx_rel plan prog out.po_unit.cu_context vs_out es /\
-  raw_variant fmp vs_in vs_out /\
-  raw_unit_memory_ok unit.cu_context vs_in /\
-  ptr_discipline F 0 unit.cu_context vs_in /\
-  taint_within F D unit.cu_context vs_in /\
-  mem_inv dload_offset_ok unit.cu_context vs_in /\
-  mem_inv dload_headroom_ok unit.cu_context vs_in /\
-  mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
-    s.vs_code = vs_in.vs_code /\
-    s.vs_data_section = vs_in.vs_data_section) unit.cu_context vs_in /\
-  static_write_abort_at unit.cu_context (run_context fuel unit.cu_context vs_in)
-    inst reached ==>
-  ?r es'. run_call es = SOME (r,es') /\
-    (frame_resource_starved es r es' \/
-     ?fexc out lgs. frame_outcome es r es' fexc out lgs)
-Proof
-  cheat
-QED
-
-(* F1 with one witness: frame_resource_starved is a frame_outcome with a
-   failure. *)
-Theorem o2_static_abort_frame_witness:
-  resolve_o2_policy policy = SOME rpolicy /\
-  run_venom_pipeline (K T) (K T) (K T) rpolicy o2_pipeline_spec unit =
-    SOME out /\ o1_source_unit_ok unit /\
-  unit_entry_no_params unit /\ unit_defs_reach_uses unit /\
-  unit_fmp_unsealed unit /\ o1_initial_state_ok vs_out /\
-  vs_out.vs_fmp = vs_out.vs_initial_fmp /\ code_layout_valid vs_out /\
-  vs_out.vs_call_ctx.cc_static /\
-  reserved_intervals_wf unit.cu_context.ctx_global_reserved /\
-  EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
-  fixed_region_reserved 0 unit.cu_context /\ dead_wf D /\
-  fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out /\
-  generate_context_plan out.po_unit.cu_context = SOME plan /\
-  codegen_assembly rpolicy out.po_unit = SOME prog /\
-  (!fn inst l.
-     MEM fn out.po_unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) /\
-     inst.inst_opcode <> PHI /\ MEM (Label l) (compute_operands inst) ==>
-     IS_SOME (FLOOKUP (SND (compute_label_offsets prog)) l)) /\
-  initial_ctx_rel plan prog out.po_unit.cu_context vs_out es /\
-  raw_variant fmp vs_in vs_out /\
-  raw_unit_memory_ok unit.cu_context vs_in /\
-  ptr_discipline F 0 unit.cu_context vs_in /\
-  taint_within F D unit.cu_context vs_in /\
-  mem_inv dload_offset_ok unit.cu_context vs_in /\
-  mem_inv dload_headroom_ok unit.cu_context vs_in /\
-  mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
-    s.vs_code = vs_in.vs_code /\
-    s.vs_data_section = vs_in.vs_data_section) unit.cu_context vs_in /\
-  static_write_abort_at unit.cu_context (run_context fuel unit.cu_context vs_in)
-    inst reached ==>
-  ?r es' fexc fout lgs. run_call es = SOME (r,es') /\
-    frame_outcome es r es' fexc fout lgs
 Proof
   cheat
 QED

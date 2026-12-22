@@ -213,6 +213,28 @@ Proof
   cheat
 QED
 
+(* The compiled run in the freed arm, for every accepted finalizer: when the
+   lowered run from an entry state of the row ends at a static-write abort,
+   the compiled run ends in a frame outcome. *)
+Theorem o2_static_abort_frame_witness:
+  ^link_premises /\
+  raw_variant fmp vs vs0 /\
+  dead_wf D /\
+  raw_unit_memory_ok unit.cu_context vs /\
+  ptr_discipline F 0 unit.cu_context vs /\
+  taint_within F D unit.cu_context vs /\
+  mem_inv dload_offset_ok unit.cu_context vs /\
+  mem_inv dload_headroom_ok unit.cu_context vs /\
+  mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
+    s.vs_code = vs.vs_code /\
+    s.vs_data_section = vs.vs_data_section) unit.cu_context vs /\
+  static_write_abort_at unit.cu_context (run_context fuel unit.cu_context vs)
+    inst reached ==>
+  ?fexc fout lgs. frame_outcome es r es' fexc fout lgs
+Proof
+  cheat
+QED
+
 (* What the assembled link gives at a filling: the entry state vs is chosen
    inside the filling, and request_clause speaks of that vs.  Without a
    static-write abort the O1 relation holds. *)
