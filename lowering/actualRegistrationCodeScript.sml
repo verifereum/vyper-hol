@@ -68,8 +68,8 @@ Proof
   qpat_x_assum `compile_external_function_body _ _ _ _ _ _ _ _ _ = _` mp_tac >>
   simp[compile_external_function_body_def, comp_bind_def] >>
   pairarg_tac >> simp[] >> strip_tac >>
-  `cenv_shape_ok st cenv` by metis_tac[cenv_static_ok_shape_ok] >>
-  mp_tac compile_register_positional_args_shape >>
+  `cenv_shape_ok (K T) st cenv` by metis_tac[cenv_static_ok_shape_ok] >>
+  mp_tac (Q.INST [`VP` |-> `K T`] compile_register_positional_args_shape) >>
   simp[shape_step_def] >> disch_then drule >> simp[] >> strip_tac >>
   `expr_shape_root_mode F = (\e. F)` by simp[FUN_EQ_THM, expr_shape_root_mode_def] >>
   `~supported_stmts_expr_exists (expr_shape_root_mode F) ss` by
@@ -77,11 +77,11 @@ Proof
        (CONJUNCT2 supported_stmt_expr_exists_disj) >>
      simp[ETA_AX]) >>
   rename1 `compile_register_positional_args cenv args 4 st = (ce,registered)` >>
-  `cenv_shape_mode_ok F registered ce` by
+  `cenv_shape_mode_ok (K T) F registered ce` by
     (fs[cenv_shape_ok_def, cenv_shape_mode_ok_def, EVERY_MEM, supported_exists_false] >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   mp_tac (Q.SPECL [`ce`, `nr`, `nkey`, `transient`, `view`, `ss`, `ret_type`]
-    (Q.INST [`static` |-> `F`] compile_guarded_body_env_shape_mode)) >>
+    (Q.INST [`static` |-> `F`, `VP` |-> `K T`] compile_guarded_body_env_shape_mode)) >>
   simp[shape_mode_step_def, shape_mode_extends_def] >>
   disch_then (qspecl_then [`registered`, `stf`] mp_tac) >> simp[]
 QED
@@ -91,7 +91,7 @@ Theorem external_bodies_run_shape:
   compile_external_fn_bodies fns st = ((),stf) ==>
   shape_state stf /\ cs_extends st stf
 Proof
-  strip_tac >> drule compile_external_fn_bodies_shape >>
+  strip_tac >> drule (Q.INST [`VP` |-> `K T`] compile_external_fn_bodies_shape) >>
   simp[shape_step_def, shape_extends_def] >> disch_then drule >> simp[]
 QED
 
@@ -131,7 +131,7 @@ Proof
   strip_tac >>
   drule_all shape_state_new_block >> strip_tac >>
   drule cs_extends_new_block >> strip_tac >>
-  drule runtime_fallback_shape >> simp[shape_step_def] >>
+  drule (Q.INST [`VP` |-> `K T`] runtime_fallback_shape) >> simp[shape_step_def] >>
   disch_then drule >> simp[] >> strip_tac >>
   gvs[shape_extends_def] >> metis_tac[cs_extends_trans]
 QED
@@ -155,7 +155,7 @@ Proof
   `jump_label_ok fallback_lbl` by simp[jump_label_ok_def] >>
   `~label_sfx "dispatch" fallback_lbl` by
     (`"fallback" <> "dispatch"` by simp[] >> metis_tac[label_sfx_distinct]) >>
-  drule_all compile_selector_dispatch_linear_shape >>
+  drule_all (Q.INST [`VP` |-> `K T`] compile_selector_dispatch_linear_shape) >>
   simp[shape_step_def] >> disch_then drule >> simp[] >> strip_tac >>
   gvs[shape_extends_def] >> metis_tac[cs_extends_trans]
 QED

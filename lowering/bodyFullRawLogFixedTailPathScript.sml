@@ -115,8 +115,10 @@ Proof
     (drule_at (Pat `step_inst _ _ j _ = _`) step_preserves_control_flow >> simp[]) >>
   `i.inst_opcode <> INVOKE /\ j.inst_opcode <> INVOKE` by
     simp[Abbr `i`, Abbr `j`, mk_inst_def] >>
-  `(ctx_has_dalloca ctx ==> dalloca_no_wrap i s) /\
-   (ctx_has_dalloca ctx ==> dalloca_no_wrap j (t with vs_inst_idx := SUC s.vs_inst_idx))` by
+  `(ctx_has_dalloca ctx ==> dalloca_no_wrap i s /\
+    (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i s)) /\
+   (ctx_has_dalloca ctx ==> dalloca_no_wrap j (t with vs_inst_idx := SUC s.vs_inst_idx) /\
+     (LENGTH (t with vs_inst_idx := SUC s.vs_inst_idx).vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound j (t with vs_inst_idx := SUC s.vs_inst_idx)))` by
     simp[Abbr `i`, Abbr `j`, mk_inst_def, memSafeRunTheory.dalloca_no_wrap_non_dalloca] >>
   `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK (t with vs_inst_idx := SUC s.vs_inst_idx),step_prov PG G i t,step_taint i s t tn)` by
@@ -442,7 +444,8 @@ Proof
    t1.vs_inst_idx = SUC s.vs_inst_idx` by
     simp[Abbr `t1`, Abbr `t`, mstore_def] >>
   `i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
-   (ctx_has_dalloca ctx ==> dalloca_no_wrap i s)` by
+   (ctx_has_dalloca ctx ==> dalloca_no_wrap i s /\
+     (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i s))` by
     simp[Abbr `i`, mk_inst_def, is_terminator_def, memSafeRunTheory.dalloca_no_wrap_non_dalloca] >>
   `gas_origin_ptr_edge F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK t1,step_prov PG G i t,tf)` by

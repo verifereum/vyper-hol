@@ -43,7 +43,8 @@ Theorem scalar_edge_mem[local]:
     (OK (t with vs_inst_idx := SUC s.vs_inst_idx))
 Proof
   strip_tac >>
-  `(ctx_has_dalloca ctx ==> dalloca_no_wrap inst s)` by
+  `(ctx_has_dalloca ctx ==> dalloca_no_wrap inst s /\
+    (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound inst s))` by
     simp[dalloca_no_wrap_non_dalloca] >>
   drule_all straight_line_mem_edge >> simp[]
 QED

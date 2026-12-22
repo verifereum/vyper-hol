@@ -26,7 +26,7 @@ Proof
   disch_then drule >> simp[]
 QED
 
-Theorem remove_unused_function_preserves_inst_property[local]:
+Theorem remove_unused_function_preserves_inst_property:
   EVERY property (fn_insts fn) ==>
   EVERY property (fn_insts (remove_unused_function fn))
 Proof

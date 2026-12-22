@@ -118,6 +118,6 @@ Proof
      pure_rewrite_tac [GSYM APPEND_ASSOC] >>
      simp_tac bool_ss [rich_listTheory.DROP_LENGTH_APPEND, APPEND] >> simp[]) >>
   rpt strip_tac >>
-  irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
-  fs[EVERY_APPEND]
+  fs[EVERY_APPEND, memSafeRunTheory.dalloca_no_wrap_non_dalloca,
+     memSafeRunTheory.dalloca_size_bound_non_dalloca]
 QED

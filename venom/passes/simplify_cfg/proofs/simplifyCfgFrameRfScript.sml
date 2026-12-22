@@ -258,21 +258,27 @@ Proof
   goal_assum (drule_at Any) >> simp[]
 QED
 
-Theorem scfg_chain_left_not_revert_forward:
-  scfg_chain_hyp fn a b ==> ~revert_forward_at a k
+Triviality scfg_left_no_revert:
+  bb_well_formed a /\ (LAST a.bb_instructions).inst_opcode <> REVERT ==>
+  ~revert_forward_at a k
 Proof
   strip_tac >>
-  `bb_well_formed a` by
-    (drule scfg_chain_old_wf >>
-     metis_tac[scfg_chain_hyp_def, lookup_block_MEM, wf_function_bb_well_formed]) >>
-  `~((LAST a.bb_instructions).inst_opcode = REVERT)` by
-    (drule scfg_chain_transfer_shape >> strip_tac >> simp[]) >>
   strip_tac >> fs[revert_forward_at_def, revert_forward_pair_def] >>
   `MEM inst2 a.bb_instructions` by
     (fs[get_instruction_def] >> metis_tac[EL_MEM]) >>
   `inst2 = LAST a.bb_instructions` by
     (irule bb_well_formed_terminator_last >> simp[is_terminator_def]) >>
   gvs[]
+QED
+
+Theorem scfg_chain_left_not_revert_forward:
+  scfg_chain_hyp fn a b ==> ~revert_forward_at a k
+Proof
+  strip_tac >> irule scfg_left_no_revert >>
+  conj_tac
+  >- metis_tac[scfg_chain_hyp_def, scfg_chain_old_wf, lookup_block_MEM,
+    wf_function_bb_well_formed] >>
+  drule scfg_chain_transfer_shape >> strip_tac >> simp[]
 QED
 
 Theorem scfg_phi_image_revert_forward_at:
@@ -286,26 +292,31 @@ Proof
   goal_assum (drule_at Any) >> qexistsl_tac [`a`, `b`, `l`] >> simp[]
 QED
 
-Theorem scfg_chain_segment_revert_forward:
-  scfg_chain_hyp fn a b /\ scfg_chain_segment a b s t /\
+Theorem scfg_chain_segment_revert_forward_core:
+  wf_function fn /\ can_merge_blocks fn a b /\
+  (LAST a.bb_instructions).inst_opcode <> REVERT /\
+  lookup_block a.bb_label fn.fn_blocks = SOME a /\
+  lookup_block b.bb_label fn.fn_blocks = SOME b /\
+  scfg_chain_segment a b s t /\
   in_revert_forward fn s ==> in_revert_forward (scfg_chain fn a b) t
 Proof
   strip_tac >>
-  `a.bb_label <> b.bb_label` by
-    metis_tac[scfg_chain_hyp_def, can_merge_blocks_distinct] >>
+  `a.bb_label <> b.bb_label` by metis_tac[can_merge_blocks_distinct] >>
+  `bb_well_formed a /\ bb_well_formed b` by
+    metis_tac[lookup_block_MEM,wf_function_bb_well_formed] >>
+  `b.bb_instructions <> []` by fs[bb_well_formed_def] >>
   fs[in_revert_forward_def] >>
   `bb.bb_label = s.vs_current_bb` by metis_tac[lookup_block_member_label] >>
   Cases_on `s.vs_current_bb = a.bb_label`
-  >- (`bb = a` by metis_tac[scfg_chain_hyp_def, optionTheory.SOME_11] >>
-      metis_tac[scfg_chain_left_not_revert_forward]) >>
+  >- (`bb = a` by metis_tac[optionTheory.SOME_11] >>
+      metis_tac[scfg_left_no_revert]) >>
   Cases_on `s.vs_current_bb = b.bb_label`
-  >- (`bb = b` by metis_tac[scfg_chain_hyp_def, optionTheory.SOME_11] >> gvs[] >>
+  >- (`bb = b` by metis_tac[optionTheory.SOME_11] >> gvs[] >>
       `t.vs_current_bb = a.bb_label /\
        t.vs_inst_idx = LENGTH (FRONT a.bb_instructions) + s.vs_inst_idx` by
         fs[scfg_chain_segment_def] >>
       qexists_tac `scfg_chain_block a b a` >>
-      `lookup_block a.bb_label fn.fn_blocks = SOME a` by fs[scfg_chain_hyp_def] >>
-      simp[scfg_chain_lookup_eq] >>
+      simp[o2ScfgDjumpMergeEntryTheory.scfg_djmp_chain_lookup] >>
       irule scfg_phi_image_revert_forward_at >>
       qexistsl_tac [`a`, `b`, `merge_blocks a b`, `a.bb_label`] >>
       simp[scfg_chain_block_def, merge_blocks_def] >>
@@ -314,10 +325,20 @@ Proof
   `t.vs_current_bb = s.vs_current_bb /\ t.vs_inst_idx = s.vs_inst_idx` by
     fs[scfg_chain_segment_def] >>
   qexists_tac `scfg_chain_block a b bb` >>
-  simp[scfg_chain_lookup_eq] >>
+  simp[o2ScfgDjumpMergeEntryTheory.scfg_djmp_chain_lookup] >>
   irule scfg_phi_image_revert_forward_at >>
   goal_assum (drule_at Any) >> simp[scfg_chain_block_def] >>
   qexistsl_tac [`a`, `b`, `s.vs_current_bb`] >> simp[]
+QED
+
+Theorem scfg_chain_segment_revert_forward:
+  scfg_chain_hyp fn a b /\ scfg_chain_segment a b s t /\
+  in_revert_forward fn s ==> in_revert_forward (scfg_chain fn a b) t
+Proof
+  strip_tac >>
+  `(LAST a.bb_instructions).inst_opcode <> REVERT` by
+    (drule scfg_chain_transfer_shape >> strip_tac >> simp[]) >>
+  metis_tac[scfg_chain_segment_revert_forward_core,scfg_chain_hyp_def,scfg_chain_old_wf]
 QED
 
 Theorem scfg_bypass_image_revert:
@@ -336,8 +357,9 @@ Proof
     update_phi_bypass_def]
 QED
 
-Theorem scfg_bypass_block_revert_forward_pair:
-  EVERY scfg_label_positions bb.bb_instructions /\ revert_forward_pair bb i j ==>
+Triviality scfg_bypass_block_rf_pair_core:
+  (!x. MEM x bb.bb_instructions /\ x.inst_opcode = REVERT ==> scfg_label_positions x) /\
+  revert_forward_pair bb i j ==>
   revert_forward_pair (scfg_bypass_block a b bb) i j
 Proof
   strip_tac >> irule scfg_revert_forward_pair_image_endpoints >>
@@ -346,23 +368,60 @@ Proof
   simp[scfg_bypass_block_def] >> conj_tac
   >- (rpt strip_tac >> irule scfg_bypass_image_ordinary >> simp[is_terminator_def]) >>
   CONV_TAC (DEPTH_CONV ETA_CONV) >> simp[] >> gen_tac >> disch_tac >>
-  `scfg_label_positions x` by
-    (fs[EVERY_MEM] >> first_x_assum irule >>
-     fs[get_instruction_def] >> metis_tac[EL_MEM]) >>
   Cases_on `x.inst_opcode = REVERT`
-  >- (irule scfg_bypass_image_revert >> simp[]) >>
+  >- (irule scfg_bypass_image_revert >> simp[] >>
+      first_x_assum irule >> simp[] >>
+      fs[get_instruction_def] >> metis_tac[EL_MEM]) >>
   `x.inst_opcode = RETURNDATACOPY` by
     (gvs[revert_forward_pair_def] >> metis_tac[optionTheory.SOME_11]) >>
   irule scfg_bypass_image_ordinary >> simp[is_terminator_def]
+QED
+
+Theorem scfg_bypass_block_revert_forward_pair:
+  EVERY scfg_label_positions bb.bb_instructions /\ revert_forward_pair bb i j ==>
+  revert_forward_pair (scfg_bypass_block a b bb) i j
+Proof
+  simp[EVERY_MEM] >> metis_tac[scfg_bypass_block_rf_pair_core]
+QED
+
+Triviality scfg_bypass_block_rf_core:
+  (!x. MEM x bb.bb_instructions /\ x.inst_opcode = REVERT ==> scfg_label_positions x) /\
+  revert_forward_at bb k ==>
+  revert_forward_at (scfg_bypass_block a b bb) k
+Proof
+  rewrite_tac[revert_forward_at_def] >> strip_tac >> qexists_tac `j`
+  >- (disj1_tac >> irule scfg_bypass_block_rf_pair_core >> simp[]) >>
+  disj2_tac >> irule scfg_bypass_block_rf_pair_core >> simp[]
 QED
 
 Theorem scfg_bypass_block_revert_forward_at:
   EVERY scfg_label_positions bb.bb_instructions /\ revert_forward_at bb k ==>
   revert_forward_at (scfg_bypass_block a b bb) k
 Proof
-  rewrite_tac[revert_forward_at_def] >> strip_tac >> qexists_tac `j`
-  >- (disj1_tac >> irule scfg_bypass_block_revert_forward_pair >> simp[]) >>
-  disj2_tac >> irule scfg_bypass_block_revert_forward_pair >> simp[]
+  simp[EVERY_MEM] >> metis_tac[scfg_bypass_block_rf_core]
+QED
+
+Theorem scfg_bypass_aligned_revert_forward_core:
+  lookup_block a.bb_label fn.fn_blocks = SOME a /\
+  lookup_block b.bb_label fn.fn_blocks = SOME b /\
+  can_bypass_jump fn a b /\ do_merge_jump fn a b lm = SOME (fn',lm') /\
+  (!x. MEM x (fn_insts fn) /\ x.inst_opcode = REVERT ==> scfg_label_positions x) /\
+  scfg_bypass_aligned a b s t /\
+  in_revert_forward fn s ==> in_revert_forward fn' t
+Proof
+  strip_tac >>
+  fs[in_revert_forward_def] >>
+  `MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb` by
+    metis_tac[lookup_block_member_label] >>
+  `t.vs_current_bb = s.vs_current_bb /\ t.vs_inst_idx = s.vs_inst_idx /\
+   s.vs_current_bb <> b.bb_label` by
+    fs[scfg_bypass_aligned_def, scfg_ctrl_def] >>
+  qexists_tac `scfg_bypass_block a b bb` >>
+  conj_tac
+  >- (drule_all o2ScfgDjumpBypassEntryTheory.scfg_djmp_bypass_lookup >>
+      disch_then (qspec_then `s.vs_current_bb` mp_tac) >> simp[]) >>
+  simp[] >> irule scfg_bypass_block_rf_core >> simp[] >>
+  metis_tac[unitLabelMapIdentityTheory.fn_insts_MEM]
 QED
 
 Theorem scfg_bypass_aligned_revert_forward:
@@ -371,20 +430,9 @@ Theorem scfg_bypass_aligned_revert_forward:
 Proof
   strip_tac >>
   `scfg_shape fn` by metis_tac[scfg_bypass_old_static, scfg_static_shape] >>
-  fs[in_revert_forward_def] >>
-  `MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb` by
-    metis_tac[lookup_block_member_label] >>
-  `EVERY scfg_label_positions bb.bb_instructions` by
-    (fs[scfg_shape_def, scfg_inst_shape_def, EVERY_MEM] >>
-     metis_tac[unitLabelMapIdentityTheory.fn_insts_MEM]) >>
-  `t.vs_current_bb = s.vs_current_bb /\ t.vs_inst_idx = s.vs_inst_idx /\
-   s.vs_current_bb <> b.bb_label` by
-    fs[scfg_bypass_aligned_def, scfg_ctrl_def] >>
-  qexists_tac `scfg_bypass_block a b bb` >>
-  conj_tac
-  >- (drule scfg_bypass_lookup_eq >>
-      disch_then (qspec_then `s.vs_current_bb` mp_tac) >> simp[]) >>
-  simp[] >> irule scfg_bypass_block_revert_forward_at >> simp[]
+  `!x. MEM x (fn_insts fn) /\ x.inst_opcode = REVERT ==> scfg_label_positions x` by
+    fs[scfg_shape_def,scfg_inst_shape_def,EVERY_MEM] >>
+  fs[scfg_bypass_hyp_def] >> metis_tac[scfg_bypass_aligned_revert_forward_core]
 QED
 
 Theorem scfg_step_back_nonassign:

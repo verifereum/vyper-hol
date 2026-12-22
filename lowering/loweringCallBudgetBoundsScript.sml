@@ -544,7 +544,8 @@ Proof
     (qpat_x_assum `!i. active_inst q.bp_fn i q.bp_state /\ _ ==> _`
        (qspec_then `i` mp_tac) >> simp[]) >>
   `w2n sz <= 32 * (2 ** 250 + 2 ** 59)` by
-    (fs[lower_history_current_size_ok_def] >> metis_tac[]) >>
+    (fs[lower_history_current_size_ok_def, memSafeRunTheory.dalloca_size_bound_def] >>
+     metis_tac[]) >>
   drule ceil32_le_multiple >>
   simp[contractABITheory.ceil32_def,
        fmpAlignmentTheory.ceil32_div_mul, MULT_COMM] >>

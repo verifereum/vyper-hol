@@ -333,7 +333,8 @@ Proof
   `shape_state (initial_compile_state "__entry")` by
     simp[loweringShapePropsTheory.shape_state_initial_compile_state] >>
   mp_tac (Q.SPECL [`F`, `jump_label_ok`, `\st. T`, `"fallback"`]
-    loweringShapeRulesTheory.shape_step_fresh_label_sfx) >>
+    (Q.INST [`VP` |-> `combin$K T`]
+      loweringShapeRulesTheory.shape_step_fresh_label_sfx)) >>
   simp[loweringShapeDefsTheory.shape_stable_def,
        loweringShapeDefsTheory.shape_step_def] >>
   disch_then drule_all >> strip_tac >>
@@ -341,8 +342,10 @@ Proof
   `~label_sfx "dispatch" fallback` by
     (`"fallback" <> "dispatch"` by simp[] >>
      metis_tac[loweringShapeRulesTheory.label_sfx_distinct]) >>
-  drule_all loweringShapePropsTheory.compile_selector_dispatch_linear_shape >>
-  rewrite_tac[loweringShapeDefsTheory.shape_step_def] >>
+  drule_all (Q.INST [`VP` |-> `combin$K T`]
+    loweringShapePropsTheory.compile_selector_dispatch_linear_shape) >>
+  simp_tac bool_ss [loweringShapeDefsTheory.shape_step_def,
+    loweringShapeDefsTheory.shape_fresh_names_unrestricted] >>
   disch_then drule_all >>
   simp[loweringShapeDefsTheory.shape_extends_def]
 QED
@@ -365,23 +368,31 @@ Proof
    ~supported_stmts_expr_exists expr_shape_root fbody /\ ~EXISTS stmt_has_extend fbody` by
     gvs[EVERY_APPEND, loweringShapePropsTheory.external_fn_shape_ok_def] >>
   `shape_state sa` by
-    (qspec_then `pre` mp_tac loweringShapePropsTheory.compile_external_fn_bodies_shape >>
+    (qspec_then `pre` mp_tac (Q.INST [`VP` |-> `combin$K T`]
+       loweringShapePropsTheory.compile_external_fn_bodies_shape) >>
      (impl_tac >- simp[]) >>
-     rewrite_tac[loweringShapeDefsTheory.shape_step_def] >>
+     simp_tac bool_ss [loweringShapeDefsTheory.shape_step_def,
+       loweringShapeDefsTheory.shape_fresh_names_unrestricted] >>
      disch_then drule_all >> simp[]) >>
   `shape_state st` by
     (drule_all loweringShapePropsTheory.shape_state_new_block >> simp[]) >>
   `shape_state st'` by
-    (mp_tac loweringShapePropsTheory.compile_entry_checks_shape >>
-     rewrite_tac[loweringShapeDefsTheory.shape_step_def] >>
+    (mp_tac (Q.INST [`VP` |-> `combin$K T`]
+       loweringShapePropsTheory.compile_entry_checks_shape) >>
+     simp_tac bool_ss [loweringShapeDefsTheory.shape_step_def,
+       loweringShapeDefsTheory.shape_fresh_names_unrestricted] >>
      disch_then drule_all >> simp[]) >>
   `shape_state sb /\ cs_extends st' sb` by
-    (drule_all loweringShapePropsTheory.compile_external_function_body_shape >>
-     rewrite_tac[loweringShapeDefsTheory.shape_step_def] >>
+    (drule_all (Q.INST [`VP` |-> `combin$K T`]
+       loweringShapePropsTheory.compile_external_function_body_shape) >>
+     simp_tac bool_ss [loweringShapeDefsTheory.shape_step_def,
+       loweringShapeDefsTheory.shape_fresh_names_unrestricted] >>
      disch_then drule_all >> simp[loweringShapeDefsTheory.shape_extends_def]) >>
   `cs_extends sb sx` by
-    (drule_all loweringShapePropsTheory.compile_external_fn_bodies_shape >>
-     rewrite_tac[loweringShapeDefsTheory.shape_step_def] >>
+    (drule_all (Q.INST [`VP` |-> `combin$K T`]
+       loweringShapePropsTheory.compile_external_fn_bodies_shape) >>
+     simp_tac bool_ss [loweringShapeDefsTheory.shape_step_def,
+       loweringShapeDefsTheory.shape_fresh_names_unrestricted] >>
      disch_then drule_all >> simp[loweringShapeDefsTheory.shape_extends_def]) >>
   irule cs_extends_trans >> goal_assum (drule_at Any) >> simp[]
 QED
@@ -426,13 +437,16 @@ Proof
     (qpat_x_assum `_ (initial_compile_state "__entry") = ((),se)` mp_tac >>
      simp[comp_bind_def, comp_ignore_bind_def]) >>
   `shape_state sx /\ cs_extends sd sx` by
-    (drule_all loweringShapePropsTheory.compile_external_fn_bodies_shape >>
-     rewrite_tac[loweringShapeDefsTheory.shape_step_def] >>
+    (drule_all (Q.INST [`VP` |-> `combin$K T`]
+       loweringShapePropsTheory.compile_external_fn_bodies_shape) >>
+     simp_tac bool_ss [loweringShapeDefsTheory.shape_step_def,
+       loweringShapeDefsTheory.shape_fresh_names_unrestricted] >>
      disch_then drule_all >>
      simp[loweringShapeDefsTheory.shape_extends_def]) >>
   `cs_extends sx se` by
     (drule_all externalEntryShapeTheory.runtime_fallback_suffix_shape >>
-     rewrite_tac[loweringShapeDefsTheory.shape_step_def] >>
+     simp_tac bool_ss [loweringShapeDefsTheory.shape_step_def,
+       loweringShapeDefsTheory.shape_fresh_names_unrestricted] >>
      disch_then drule_all >>
      simp[loweringShapeDefsTheory.shape_extends_def]) >>
   `cs_extends sd se` by (irule cs_extends_trans >> goal_assum (drule_at Any) >> simp[]) >>

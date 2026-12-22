@@ -76,9 +76,10 @@ Proof
       `ptrDiscipline$ctx_has_dalloca ctx ==>
        !pre i post v.
          [mk_inst sa.cs_next_id ADD [ov;Lit 32w] [out]] = pre ++ i::post /\
-         run_inst_seq pre s = OK v ==> unitTransformDefs$dalloca_no_wrap i v` by
+         run_inst_seq pre s = OK v ==> unitTransformDefs$dalloca_no_wrap i v /\
+          (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i v)` by
         (disch_tac >> Cases_on `pre` >>
-         simp[mk_inst_def, unitTransformDefsTheory.dalloca_no_wrap_def]) >>
+         simp[mk_inst_def, unitTransformDefsTheory.dalloca_no_wrap_def, memSafeRunTheory.dalloca_size_bound_def]) >>
       drule_all (Q.INST [`retaint` |-> `F`]
         bodyFullUnwrapRunTheory.emitted_origin_ptr_path) >> simp[]) >>
   `sb.cs_current_bb = sa.cs_current_bb /\ sa.cs_next_var <= sb.cs_next_var` by

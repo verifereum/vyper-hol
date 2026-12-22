@@ -200,7 +200,7 @@ Proof
      `G'` |-> `H`, `tn'` |-> `u`] (Q.INST [`retaint` |-> `F`] run_inst_seq_origin_ptr_lift)) >>
   impl_tac
   >- (simp[mk_inst_def, is_terminator_def, IS_PREFIX_APPEND] >> rpt strip_tac >>
-      irule dalloca_no_wrap_non_dalloca >> Cases_on `pre` >> gvs[]) >>
+      `i.inst_opcode <> DALLOCA` suffices_by simp[] >> Cases_on `pre` >> gvs[]) >>
   simp[]
 QED
 
@@ -819,9 +819,10 @@ Proof
           i.inst_opcode <> ALLOCA /\ i.inst_opcode <> GAS) (emitted_insts sa sb)` by
     (fs[EVERY_MEM] >> rpt strip_tac >>
      qpat_assum `!i. MEM i _ ==> i.inst_opcode = GT \/ _` drule >> simp[]) >>
-  `(ctx_has_dalloca ctx ==> !pre i post v. emitted_insts sa sb = pre ++ [i] ++ post /\
-      run_inst_seq pre s = OK v ==> unitTransformDefs$dalloca_no_wrap i v)` by
-    (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+  `(ctx_has_dalloca ctx ==> !pre i post v. emitted_insts sa sb = pre ++ i::post /\
+      run_inst_seq pre s = OK v ==> unitTransformDefs$dalloca_no_wrap i v /\
+      (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i v))` by
+    (rpt strip_tac >> `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      `MEM i (emitted_insts sa sb)` by fs[MEM_APPEND] >>
      qpat_assum `EVERY (\i. i.inst_opcode = GT \/ _) _`
        (qspec_then `i` mp_tac o REWRITE_RULE [EVERY_MEM]) >> simp[] >> strip_tac >> gvs[]) >>
@@ -829,7 +830,8 @@ Proof
     (fs[IS_PREFIX_APPEND] >> simp[emitted_insts_def, DROP_LENGTH_APPEND]) >>
   mp_tac (Q.INST [`code` |-> `emitted_insts sa sb`, `bb` |-> `bb`,
     `G'` |-> `H`, `tn'` |-> `u`] (Q.INST [`retaint` |-> `F`] run_inst_seq_origin_ptr_lift)) >>
-  impl_tac >- (simp[IS_PREFIX_APPEND] >> metis_tac[APPEND_ASSOC, APPEND]) >>
+  impl_tac >- (simp[IS_PREFIX_APPEND] >> rpt conj_tac >>
+    first_assum (ACCEPT_TAC o SRULE [])) >>
   simp[]
 QED
 

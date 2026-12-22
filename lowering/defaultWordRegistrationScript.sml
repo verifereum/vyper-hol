@@ -173,13 +173,11 @@ Resume default_word_registration_step_footprint[execution_frame]:
        (drule_then mp_tac o REWRITE_RULE[EVERY_MEM]) >>
      simp[abiDecoderWordOutcomeTheory.abi_word_opcode_def] >>
      strip_tac >> gvs[is_terminator_def]) >>
-  `ctx_has_dalloca ctx ==>
-    !pre i post mid. emitted_insts first decoded = pre ++ i::post /\
-      run_inst_seq pre ready = OK mid ==> unitTransformDefs$dalloca_no_wrap i mid` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
-     qpat_assum `EVERY (\i. abi_word_opcode i.inst_opcode) _` mp_tac >>
-     simp[EVERY_APPEND] >>
-     strip_tac >> gvs[abiDecoderWordOutcomeTheory.abi_word_opcode_def]) >>
+  `EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts first decoded)` by
+    (simp[EVERY_MEM] >> rpt strip_tac >>
+     qpat_assum `EVERY (\i. abi_word_opcode _) _`
+       (drule_then mp_tac o REWRITE_RULE[EVERY_MEM]) >>
+     simp[abiDecoderWordOutcomeTheory.abi_word_opcode_def] >> strip_tac >> gvs[]) >>
   drule_all ctorDeployMemoryRunMemEntryCompositeSetupTheory.ctor_checked_emitted_endpoint >>
   strip_tac >>
   conj_tac >- suspend "alloca_inv" >>

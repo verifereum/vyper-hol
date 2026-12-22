@@ -294,12 +294,13 @@ Proof
     (fn th => pure_once_rewrite_tac[th]) >>
   `ctx_has_dalloca ctx ==> !pre i post u.
     emitted_insts st0 st3 = pre ++ [i] ++ post /\ run_inst_seq pre s = OK u ==>
-    unitTransformDefs$dalloca_no_wrap i u` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+    unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
+    (rpt strip_tac >> qsuff_tac `i.inst_opcode <> DALLOCA` >- simp[] >>
      `MEM i (emitted_insts st0 st3)` by simp[] >> fs[EVERY_MEM]) >>
   irule (cj 1 run_inst_seq_origin_ptr_lift) >> simp[] >>
   conj_tac
-  >- first_assum ACCEPT_TAC >>
+  >- first_assum (ACCEPT_TAC o SRULE []) >>
   gvs[]
 QED
 
@@ -356,8 +357,9 @@ Proof
     i.inst_opcode <> GAS) (emitted_insts st0 st3)` by fs[EVERY_MEM] >>
   `ctx_has_dalloca ctx ==> !pre i post u.
     emitted_insts st0 st3 = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
-    unitTransformDefs$dalloca_no_wrap i u` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+    unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
+    (rpt strip_tac >> qsuff_tac `i.inst_opcode <> DALLOCA` >- simp[] >>
      `MEM i (emitted_insts st0 st3)` by simp[] >> fs[EVERY_MEM]) >>
   drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_abort_origin_ptr_uniform) >> strip_tac >>
   qexistsl_tac [`t`,`j`,`Gf`,`tf`] >> reverse conj_tac

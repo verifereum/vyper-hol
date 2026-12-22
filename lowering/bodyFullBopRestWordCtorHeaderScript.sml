@@ -153,7 +153,8 @@ Resume rest_word_membership_ctor_header_full_joint[none]:
         (metis_tac[]) >>
       `(ctx_has_dalloca ctx ==>
         !pre i post v. code = pre ++ i::post /\ run_inst_seq pre s = OK v ==>
-          unitTransformDefs$dalloca_no_wrap i v)` by
+          unitTransformDefs$dalloca_no_wrap i v /\
+          (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i v))` by
         simp[] >>
       drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >> simp[]) >>
   suspend "none_post"
@@ -250,7 +251,8 @@ Resume rest_word_membership_ctor_header_full_joint[some_finish]:
        isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions)` by metis_tac[] >>
       `(ctx_has_dalloca ctx ==>
         !pre i post v. code = pre ++ i::post /\ run_inst_seq pre s = OK v ==>
-          unitTransformDefs$dalloca_no_wrap i v)` by
+          unitTransformDefs$dalloca_no_wrap i v /\
+          (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i v))` by
         simp[] >>
       drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >> simp[]) >>
   suspend "some_post"
@@ -398,10 +400,11 @@ Resume rest_word_membership_ctor_header_const_full_joint[none]:
        isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions)` by metis_tac[] >>
       `(ctx_has_dalloca ctx ==>
         !pre i post v. code = pre ++ i::post /\ run_inst_seq pre s = OK v ==>
-          unitTransformDefs$dalloca_no_wrap i v)` by
+          unitTransformDefs$dalloca_no_wrap i v /\
+          (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i v))` by
         (strip_tac >> rpt strip_tac >>
          `MEM i code` by simp[] >>
-         irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+         `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
          qpat_x_assum `MEM i code` mp_tac >>
          qpat_assum `code = [ins]` (fn th => pure_rewrite_tac[th, MEM]) >>
          strip_tac >> simp[Abbr `ins`, mk_inst_def]) >>
@@ -495,10 +498,11 @@ Resume rest_word_membership_ctor_header_const_full_joint[some_finish]:
        isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions)` by metis_tac[] >>
       `(ctx_has_dalloca ctx ==>
         !pre i post v. code = pre ++ i::post /\ run_inst_seq pre s = OK v ==>
-          unitTransformDefs$dalloca_no_wrap i v)` by
+          unitTransformDefs$dalloca_no_wrap i v /\
+          (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i v))` by
         (strip_tac >> rpt strip_tac >>
          `MEM i code` by simp[] >>
-         irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+         `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
          qpat_x_assum `MEM i code` mp_tac >>
          qpat_assum `code = [ai;li]` (fn th => pure_rewrite_tac[th, MEM]) >>
          strip_tac >> simp[Abbr `ai`, Abbr `li`, mk_inst_def]) >>

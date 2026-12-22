@@ -68,10 +68,11 @@ Proof
     (first_x_assum (qspec_then `s.vs_inst_idx` mp_tac) >> simp[]) >>
   `(ctx_has_dalloca ctx ==>
      !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-       run_inst_seq pre s = OK u ==> dalloca_no_wrap i u)` by
-    (rpt strip_tac >>
+       run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+         (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (rpt disch_tac >> rpt gen_tac >> strip_tac >>
      `MEM i (emitted_insts sa sb)` by simp[] >>
-     irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+     simp[memSafeRunTheory.dalloca_no_wrap_non_dalloca] >>
      qpat_x_assum `EVERY (\i. i.inst_opcode = ADD \/ i.inst_opcode = ISTORE) _`
        (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
      disch_then drule >> Cases_on `i.inst_opcode` >> simp[]) >>

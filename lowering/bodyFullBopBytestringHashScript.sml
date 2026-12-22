@@ -296,7 +296,7 @@ Proof
   disch_then (qspecl_then [`HG`, `un`, `HGf`, `unf`] mp_tac) >>
   simp[] >> disch_then irule >> simp[] >>
   (conj_tac >-
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+    (rpt strip_tac >> `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      `EVERY (\j. j.inst_opcode <> DALLOCA) ((pre ++ [i]) ++ post)` by
        (qpat_assum `_ = (pre ++ [i]) ++ post`
           (fn th => pure_once_rewrite_tac[GSYM th]) >> simp[mk_inst_def]) >>

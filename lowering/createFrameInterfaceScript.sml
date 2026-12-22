@@ -134,7 +134,7 @@ Theorem create_check_stop_step:
 Proof
   strip_tac >>
   simp[Once exec_block_def, get_instruction_def, mk_inst_def,
-       step_inst_def, step_inst_base_def, is_terminator_def, halt_state_def,
+       step_inst_def, step_inst_base_opcode_eqs, is_terminator_def, halt_state_def,
        set_returndata_def]
 QED
 

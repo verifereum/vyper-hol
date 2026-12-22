@@ -445,7 +445,7 @@ Proof
        `<|bb_label := u2s_label a 2; bb_instructions := u2s_body a (Var p) n|>`] mp_tac) >>
      simp[u2s_body_def, u2s_inst_def, mk_inst_def, is_terminator_def] >>
      impl_tac
-     >- (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+     >- (rpt strip_tac >> `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
          qpat_x_assum `_ = pre ++ [i] ++ post`
            (mp_tac o Q.AP_TERM `EVERY (\j. j.inst_opcode <> DALLOCA)`) >>
          simp[EVERY_APPEND]) >>
@@ -737,7 +737,7 @@ Proof
        `<|bb_label := u2s_label a 3; bb_instructions := u2s_zero a (Var p) n|>`] mp_tac) >>
      simp[u2s_zero_def, u2s_inst_def, mk_inst_def, is_terminator_def] >>
      impl_tac
-     >- (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+     >- (rpt strip_tac >> `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
          qpat_x_assum `_ = pre ++ [i] ++ post`
            (mp_tac o Q.AP_TERM `EVERY (\j. j.inst_opcode <> DALLOCA)`) >>
          simp[EVERY_APPEND]) >>
@@ -926,7 +926,7 @@ Proof
        `<|bb_label := u2s_label a 4; bb_instructions := u2s_final a (Var p) n|>`] mp_tac) >>
      simp[u2s_final_def, u2s_inst_def, mk_inst_def, is_terminator_def] >>
      impl_tac
-     >- (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+     >- (rpt strip_tac >> `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
          qpat_x_assum `_ = pre ++ [i] ++ post`
            (mp_tac o Q.AP_TERM `EVERY (\j. j.inst_opcode <> DALLOCA)`) >>
          simp[EVERY_APPEND]) >>

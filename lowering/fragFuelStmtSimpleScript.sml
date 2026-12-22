@@ -547,7 +547,7 @@ Proof
   >- simp[fuel_ok_append_target_reference] >>
   qx_gen_tac `r` >> BETA_TAC >> Cases_on `r` >>
   simp_tac std_ss [LET_THM, pairTheory.UNCURRY, comp_bind_return] >>
-  fuel_auto [fuel_ok_lower_value_compile_expr, fuel_ok_append_recheck_target,
+  fuel_auto [fuel_ok_compile_expr_cb, fuel_ok_unwrap_value, fuel_ok_append_recheck_target,
              fuel_ok_compile_alloc_buffer, fuel_ok_compile_store_memory,
              fuel_ok_compile_dynarray_append]
 QED

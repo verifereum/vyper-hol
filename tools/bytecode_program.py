@@ -670,8 +670,7 @@ class Program:
                     if rng.random() < 0.3:
                         out.append(f"{pad}{d}.pop()")
                     else:
-                        argument = (self.literal(element) if is_aggregate(element) else
-                                    self.target_rhs(Target(d, element, dynamic.literal_index), env))
+                        argument = self.target_rhs(Target(d, element, dynamic.literal_index), env)
                         out.append(f"{pad}{d}.append({argument})")
             elif choice == 8:
                 tuples = [f for f in self.internals if len(f.returns) == 2
@@ -751,8 +750,7 @@ class Program:
         result = f"({', '.join(returns)})" if len(returns) == 2 else returns[0]
         self.lines += ["", "@internal", f"def {fname}({signature}) -> {result}:"]
         env = {arg.name: arg.ty for arg in args}
-        value = (self.literal(write.value_type) if write.append and is_aggregate(write.value_type)
-                 else self.target_rhs(Target(write.target, write.value_type), env))
+        value = self.target_rhs(Target(write.target, write.value_type), env)
         statement = f"{write.target}.append({value})" if write.append else f"{write.target} = {value}"
         body = [f"    {statement}"]
         if previous is not None and len(previous.returns) == 1:

@@ -1240,7 +1240,7 @@ Resume le_occ_memory_retained_geometry[demand]:
           simp[] >> metis_tac[gen_demanded_def]) >>
       metis_tac[]) >>
   Cases_on `allocation_is_dynamic ctx.lctx_dfg (Allocation bid)` >>
-  gvs[] >> metis_tac[gen_demanded_def, LESS_EQ_REFL]
+  gvs[] >> metis_tac[gen_demanded_def, visit_exempt_def, LESS_EQ_REFL]
 QED
 Finalise le_occ_memory_retained_geometry
 

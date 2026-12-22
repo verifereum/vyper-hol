@@ -33,7 +33,7 @@ Proof
      gvs[external_fn_shape_ok_def, jump_label_ok_def]) >>
   pop_assum mp_tac >> simp[shape_step_def] >> disch_then drule >>
   simp[] >> strip_tac >>
-  mp_tac compile_entry_checks_shape >> simp[shape_step_def] >>
+  mp_tac (Q.INST [`VP` |-> `K T`] compile_entry_checks_shape) >> simp[shape_step_def] >>
   disch_then drule >> simp[] >> strip_tac >>
   drule cs_extends_new_block >> strip_tac >>
   fs[external_fn_shape_ok_def] >>

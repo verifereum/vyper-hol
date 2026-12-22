@@ -13,7 +13,9 @@ Theorem gas_marked_path_step:
     get_instruction bb s.vs_inst_idx = SOME i /\
     i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
     (memory ==> inst_mem_below_frontier i s /\ inst_dload_in_section i s /\
-      (ctx_has_dalloca ctx ==> dalloca_no_wrap i s)) /\
+      (ctx_has_dalloca ctx ==>
+        dalloca_no_wrap i s /\
+        (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound i s))) /\
     step_inst_base i s = OK u /\
     gas_marked_path memory ctx func
       (u with vs_inst_idx := SUC s.vs_inst_idx) n r ==>
@@ -23,7 +25,7 @@ Proof
   Cases_on `memory` >> simp[gas_marked_path_def] >> rpt strip_tac
   >- (`gas_path_mem_edge ctx func s (if i.inst_opcode = GAS then 1 else 0)
          (OK (u with vs_inst_idx := SUC s.vs_inst_idx))` by
-        (irule straight_line_mem_edge >> metis_tac[]) >>
+        (irule straight_line_mem_edge >> simp[] >> metis_tac[]) >>
       drule (cj 2 gas_path_mem_rules) >> disch_then drule >> simp[]) >>
   `gas_path_edge ctx func s (if i.inst_opcode = GAS then 1 else 0)
      (OK (u with vs_inst_idx := SUC s.vs_inst_idx))` by
@@ -38,7 +40,7 @@ Theorem gas_marked_path_abort:
     get_instruction bb s.vs_inst_idx = SOME i /\
     i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
     (memory ==> inst_mem_below_frontier i s /\ inst_dload_in_section i s /\
-      (ctx_has_dalloca ctx ==> dalloca_no_wrap i s)) /\
+      i.inst_opcode <> DALLOCA) /\
     step_inst_base i s = Abort a t ==>
     gas_marked_path memory ctx func s
       (if i.inst_opcode = GAS then 1 else 0) (Abort a t)
@@ -126,7 +128,9 @@ Theorem run_inst_seq_abort_gas_path:
     EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) code /\
     (memory ==> run_inst_seq_mem_ok code s /\
       (ctx_has_dalloca ctx ==> !pre i post u. code = pre ++ i::post /\
-        run_inst_seq pre s = OK u ==> dalloca_no_wrap i u)) /\
+        run_inst_seq pre s = OK u ==>
+        dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound i u))) /\
     run_inst_seq code s = Abort a t ==>
     ?n j. gas_marked_path memory ctx func s n
       (Abort a (t with vs_inst_idx := j))
@@ -134,7 +138,9 @@ Proof
   Induct_on `code` >- simp[run_inst_seq_def] >>
   rpt gen_tac >> strip_tac >>
   drule instruction_prefix_cursor >> strip_tac >>
-  `(memory ==> ctx_has_dalloca ctx ==> dalloca_no_wrap h s)` by
+  `(memory ==> ctx_has_dalloca ctx ==>
+    dalloca_no_wrap h s /\
+    (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound h s))` by
     (rpt disch_tac >>
      qpat_assum `memory ==> run_inst_seq_mem_ok _ _ /\ _`
        (mp_tac o UNDISCH o CONJUNCT2 o UNDISCH) >>
@@ -154,7 +160,8 @@ Resume run_inst_seq_abort_gas_path[continue]:
   `(memory ==> ctx_has_dalloca ctx ==>
     !pre i post v. code = pre ++ i::post /\
       run_inst_seq pre (u with vs_inst_idx := SUC s.vs_inst_idx) = OK v ==>
-      dalloca_no_wrap i v)` by
+      dalloca_no_wrap i v /\
+      (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound i v))` by
     (rpt disch_tac >> rpt gen_tac >> strip_tac >>
      `EVERY (\i. ~is_terminator i.inst_opcode) pre` by fs[EVERY_APPEND] >>
      qpat_x_assum `run_inst_seq pre _ = OK v` mp_tac >>
@@ -165,7 +172,8 @@ Resume run_inst_seq_abort_gas_path[continue]:
      qpat_assum `memory ==> _ /\ (ctx_has_dalloca ctx ==> !pre i post v. _)`
        (mp_tac o UNDISCH o CONJUNCT2 o UNDISCH) >>
      disch_then (qspecl_then [`h::pre`, `i`, `post`, `w`] mp_tac) >>
-     simp[run_inst_seq_def, dalloca_no_wrap_def, eval_op_inst_idx]) >>
+     simp[run_inst_seq_def, dalloca_no_wrap_def, dalloca_size_bound_def,
+          eval_op_inst_idx]) >>
   first_x_assum (qspec_then `memory` mp_tac) >>
   disch_then (qspec_then `u with vs_inst_idx := SUC s.vs_inst_idx` mp_tac) >>
   disch_then (qspec_then `t with vs_inst_idx := SUC s.vs_inst_idx` mp_tac) >>
@@ -174,14 +182,20 @@ Resume run_inst_seq_abort_gas_path[continue]:
   simp[] >>
   (impl_tac >-
     (pure_once_rewrite_tac[GSYM listTheory.APPEND_ASSOC] >>
-     pure_rewrite_tac[listTheory.APPEND] >> first_assum ACCEPT_TAC)) >>
+     pure_rewrite_tac[listTheory.APPEND] >>
+     pure_once_rewrite_tac[GSYM (numLib.REDUCE_CONV (Term `(2:num) ** 64`))] >>
+     first_assum ACCEPT_TAC)) >>
   strip_tac >>
   qexistsl [`(if h.inst_opcode = GAS then 1 else 0) + n`, `j`] >>
-  irule gas_marked_path_step >> metis_tac[]
+  irule gas_marked_path_step >> simp[] >> metis_tac[]
 QED
 Resume run_inst_seq_abort_gas_path[abort]:
+  `h.inst_opcode <> DALLOCA` by
+    (strip_tac >> qpat_x_assum `step_inst_base h s = Abort a t` mp_tac >>
+     pure_once_rewrite_tac[step_inst_base_def] >>
+     asm_rewrite_tac[opcode_case_def] >> simp[AllCaseEqs()]) >>
   qexistsl [`if h.inst_opcode = GAS then 1 else 0`, `t.vs_inst_idx`] >>
-  simp[] >> irule gas_marked_path_abort >> metis_tac[]
+  simp[] >> irule gas_marked_path_abort >> simp[] >> metis_tac[]
 QED
 Finalise run_inst_seq_abort_gas_path
 

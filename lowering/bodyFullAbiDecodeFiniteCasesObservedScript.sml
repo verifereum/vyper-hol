@@ -584,7 +584,7 @@ Resume abi_decode_bytes_case_observed_conditional[tail_effect]:
           (PURE_ONCE_REWRITE_TAC o single) >>
         MATCH_MP_TAC (Q.INST [`st` |-> `sc`,`st'` |-> `fin`] emitted_origin_ptr_path) >>
         fs[same_blocks_def, EVERY_CONJ] >>
-        rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+        rpt strip_tac >> `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
         qpat_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _`
           (mp_tac o REWRITE_RULE [EVERY_MEM]) >> simp[]) >>
      gen_tac >> qunabbrev_tac `D0` >>

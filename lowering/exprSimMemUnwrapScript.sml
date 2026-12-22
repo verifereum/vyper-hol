@@ -399,7 +399,8 @@ Theorem straight_path_mem:
   (ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre i post u. (emitted_insts sa sb) = pre ++ i::post /\
       run_inst_seq pre s = OK u ==>
-      unitTransformDefs$dalloca_no_wrap i u) /\
+      unitTransformDefs$dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)) /\
   run_inst_seq (emitted_insts sa sb) s = OK t ==>
   gas_path_mem ctx func s 0
     (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts)) /\
@@ -638,12 +639,13 @@ Proof
      rw[mk_inst_def, is_terminator_def]) >>
   `(ptrDiscipline$ctx_has_dalloca ctx ==>
       !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-        run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
-    (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+        run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+          (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (rpt strip_tac >>
      `MEM i (emitted_insts sa sb)` by
        (qpat_x_assum `emitted_insts sa sb = pre ++ i::post` SUBST1_TAC >>
         simp[MEM_APPEND]) >>
-     gvs[mk_inst_def] >> rw[]) >>
+     gvs[mk_inst_def, dalloca_no_wrap_non_dalloca] >> rw[]) >>
   qspecl_then [`sa`, `sb`, `func`, `s`, `t`, `ctx`] mp_tac
     (Q.GENL [`sa`, `sb`, `func`, `s`, `t`, `ctx`] straight_path_mem) >>
   impl_tac >- (gvs[] >> first_assum ACCEPT_TAC) >> strip_tac >>
@@ -1043,8 +1045,9 @@ Proof
      first_x_assum drule >> strip_tac >> gvs[is_terminator_def]) >>
   `(ptrDiscipline$ctx_has_dalloca ctx ==>
       !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-        run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
-    (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+        run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+          (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (rpt strip_tac >>
      `MEM i is` by
        (qpat_x_assum `emitted_insts sa sb = is` (SUBST1_TAC o SYM) >>
         qpat_x_assum `emitted_insts sa sb = pre ++ i::post` SUBST1_TAC >>
@@ -1232,7 +1235,7 @@ Proof
   qspecl_then [`sa`, `sb`, `func`, `s`, `zz`, `ctx`] mp_tac
     (Q.GENL [`sa`, `sb`, `func`, `s`, `t`, `ctx`] straight_path_mem) >>
   impl_tac
-  >- (simp[] >> rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+  >- (simp[] >> rpt strip_tac >>
       qpat_x_assum `EVERY (\i. MEM i.inst_opcode [ADD; ILOAD; MSTORE]) _` mp_tac >>
       simp[EVERY_APPEND] >> strip_tac >> gvs[]) >>
   strip_tac >>

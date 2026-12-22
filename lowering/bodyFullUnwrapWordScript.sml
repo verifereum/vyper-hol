@@ -489,8 +489,11 @@ Proof
     mp_tac (Q.INST [`D` |-> D0_Q, `retaint` |-> `F`] emitted_origin_ptr_path) >>
   impl_tac
   >- (simp[Abbr `inst`, mk_inst_def] >> Cases_on `tr` >>
-      simp[is_terminator_def] >> rpt strip_tac >> Cases_on `pre` >>
-      gvs[mk_inst_def, dalloca_no_wrap_non_dalloca]) >>
+      simp[is_terminator_def] >> rpt strip_tac >>
+      qpat_x_assum `[_] = _ ++ _` (mp_tac o SYM) >>
+      simp[listTheory.APPEND_EQ_SING] >> strip_tac >>
+      simp[mk_inst_def, dalloca_no_wrap_non_dalloca,
+        dalloca_size_bound_non_dalloca]) >>
   strip_tac >>
   `alloca_inv s` by
     (qpat_assum `vv_post H0 _ _ _ _ _ _ _ _ _ _ _ _ _`
@@ -757,7 +760,8 @@ Proof
                `Gf`, `tnf`] mp_tac
     (Q.INST [`D` |-> D0_Q, `retaint` |-> `F`] emitted_origin_ptr_path) >>
   impl_tac
-  >- (fs[] >> rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+  >- (fs[] >> strip_tac >> rpt gen_tac >> strip_tac >>
+      `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
       qpat_x_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _` mp_tac >>
       simp[EVERY_APPEND]) >>
   strip_tac >>
@@ -954,7 +958,8 @@ val WORD_PIECE_TAC = fn th =>
   mp_tac th >>
   impl_tac
   >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[] >> NO_TAC) >>
-  simp[];
+  disch_then (qx_choosel_then [`v`, `z`, `G'`, `tn'`] strip_assume_tac) >>
+  qexistsl [`v`, `z`, `G'`, `tn'`] >> simp[];
 
 Theorem unwrap_word_value_origin_ptr_lo_frame:
   is_word_type (post_value_type cenv e) /\

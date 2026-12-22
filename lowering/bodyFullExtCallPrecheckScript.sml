@@ -43,7 +43,8 @@ Proof
   `step_inst_base i s = OK u` by simp[Abbr `i`, Abbr `u`, slice_extcodesize_step] >>
   `i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
    inst_mem_below_frontier i s /\ inst_dload_in_section i s /\
-   (ctx_has_dalloca ctx ==> dalloca_no_wrap i s) /\
+   (ctx_has_dalloca ctx ==> dalloca_no_wrap i s /\
+     (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i s)) /\
    ptr_inst_ok D lo 0 ctx func G tn i s` by
     simp[Abbr `i`, mk_inst_def, is_terminator_def, inst_mem_below_frontier_def,
          inst_dload_in_section_def, ptr_inst_ok_def, step_inst_non_invoke,
@@ -74,7 +75,8 @@ Proof
   strip_tac >> qabbrev_tac `i = mk_inst id ASSERT [op] []` >>
   `i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
    inst_mem_below_frontier i s /\ inst_dload_in_section i s /\
-   (ctx_has_dalloca ctx ==> dalloca_no_wrap i s)` by
+   (ctx_has_dalloca ctx ==> dalloca_no_wrap i s /\
+     (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i s))` by
     simp[Abbr `i`, mk_inst_def, is_terminator_def, inst_mem_below_frontier_def,
          inst_dload_in_section_def, source_memory_read_ranges_def, source_memory_write_ranges_def] >>
   Cases_on `w = 0w` >> gvs[]
@@ -98,7 +100,12 @@ Proof
          source_memory_write_ranges_def] >>
   `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
        (OK (s with vs_inst_idx := SUC s.vs_inst_idx),G,tn)` by
-    (drule_all straight_line_origin_ptr_edge >> simp[Abbr `i`, mk_inst_def, bop_assert_ghost]) >>
+    (mp_tac (Q.INST [`i` |-> `i`, `u` |-> `s`, `bb` |-> `bb`,
+        `ctx` |-> `ctx`, `func` |-> `func`, `D` |-> `D`, `lo` |-> `lo`,
+        `explicit` |-> `explicit`, `PG` |-> `PG`, `G` |-> `G`, `tn` |-> `tn`]
+         straight_line_origin_ptr_edge) >>
+     impl_tac >- fs[Abbr `i`, mk_inst_def] >>
+     simp[Abbr `i`, mk_inst_def, bop_assert_ghost]) >>
   drule (cj 2 gas_origin_ptr_path_rules) >> disch_then (qspec_then `[]` mp_tac) >>
   simp[] >> disch_then irule >> irule (cj 1 gas_origin_ptr_path_rules) >> simp[]
 QED

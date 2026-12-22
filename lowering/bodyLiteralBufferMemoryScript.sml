@@ -288,7 +288,9 @@ Proof
     simp[IS_PREFIX_APPEND3] >>
   `(ctx_has_dalloca ctx ==>
     !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-      run_inst_seq pre s = OK u ==> dalloca_no_wrap i u)` by
+      run_inst_seq pre s = OK u ==>
+      dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound i u))` by
     (drule literal_bytelike_emitted_non_dalloca >> rpt strip_tac >>
      gvs[EVERY_APPEND, dalloca_no_wrap_non_dalloca]) >>
   drule_all run_inst_seq_gas_path_mem >> gvs[]

@@ -394,7 +394,10 @@ Proof
   `inst_mem_below_frontier inst s` by
     (fs[inst_mem_below_frontier_def, w2n_eq_0]) >>
   `mem_safe_step 0 ctx inst s` by
-    (Cases_on `call_ty` >> simp[mem_safe_step_non_invoke, mk_inst_def]) >>
+    (drule_then (fn th => PURE_REWRITE_TAC [th]) mem_safe_step_non_invoke >>
+     `inst.inst_opcode <> DALLOCA` by (Cases_on `call_ty` >> simp[mk_inst_def]) >>
+     asm_simp_tac bool_ss [dalloca_no_wrap_non_dalloca,
+       dalloca_size_bound_non_dalloca]) >>
   mp_tac raw_call_actual_call_mem_safe_full >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then ACCEPT_TAC

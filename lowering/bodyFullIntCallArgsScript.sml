@@ -2536,7 +2536,6 @@ Proof
       `expr_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
          cenv cx (expr_type e) e esi` by
         (`body_expr_full_ok_mods mods exps cx e` by fs[Once bodyFullPredsModsTheory.body_exprs_full_ok_mods_def] >>
-         `expr_body_pre_mods mods cenv cx tenv e esi` by fs[] >>
          qpat_x_assum `body_expr_full_ok_mods mods exps cx e`
            (mp_tac o CONJUNCT1 o
              ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
@@ -6025,8 +6024,9 @@ Proof
                             transientLockPropsTheory.transient_lock_code_execution]) >>
   `(ctx_has_dalloca ctx ==>
     !pre i post u. code = (pre ++ [i]) ++ post /\ run_inst_seq pre s = OK u ==>
-      unitTransformDefs$dalloca_no_wrap i u)` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+      unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (rpt strip_tac >> `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      `MEM i code` by
        (qpat_assum `code = _ ++ _` (fn th => pure_once_rewrite_tac[th]) >> simp[]) >>
      Cases_on `view` >>

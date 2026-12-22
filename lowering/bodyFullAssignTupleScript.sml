@@ -3975,8 +3975,9 @@ Proof
   `(ctx_has_dalloca ctx ==> !pre i post u.
       emitted_insts sa sb = pre ++ i::post /\
       run_inst_seq pre s = OK u ==>
-      unitTransformDefs$dalloca_no_wrap i u)` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+      unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (rpt strip_tac >> qsuff_tac `i.inst_opcode <> DALLOCA` >- simp[] >>
      qpat_x_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _` mp_tac >>
      simp[EVERY_APPEND]) >>
   qexistsl_tac [`u`,`Gf`,`tf`] >> simp[] >>
@@ -8228,7 +8229,8 @@ Proof
   HEADGOAL (
     qpat_assum `m.vs_current_bb = target_cs.cs_current_bb` (fn pc => PURE_REWRITE_TAC[pc]) >>
     first_assum ACCEPT_TAC) >>>
-  HEADGOAL (sg `ctx_has_dalloca ctx ==> dalloca_no_wrap store_ins m`) >>>
+  HEADGOAL (sg `ctx_has_dalloca ctx ==> dalloca_no_wrap store_ins m /\
+    (LENGTH m.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound store_ins m)`) >>>
   HEADGOAL (simp[Abbr `store_ins`,mk_inst_def,
     memSafeRunTheory.dalloca_no_wrap_non_dalloca]) >>>
   HEADGOAL (sg `gas_origin_ptr_edge F (store_dead,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
@@ -8247,7 +8249,7 @@ Proof
        qpat_assum `~is_terminator store_ins.inst_opcode` (fn h5 =>
        qpat_assum `inst_mem_below_frontier store_ins m` (fn h6 =>
        qpat_assum `inst_dload_in_section store_ins m` (fn h7 =>
-       qpat_assum `ctx_has_dalloca ctx ==> dalloca_no_wrap store_ins m` (fn h8 =>
+       qpat_assum `ctx_has_dalloca ctx ==> dalloca_no_wrap store_ins m /\ _` (fn h8 =>
        qpat_assum `ptr_inst_ok store_dead lo 0 ctx func Gmid tmid store_ins m` (fn h9 =>
        qpat_assum `step_inst_base store_ins m = OK written` (fn h10 =>
          ACCEPT_TAC (LIST_CONJ [h1,h2,h3,h4,h5,h6,h7,h8,h9,h10])))))))))))) >>
@@ -17713,15 +17715,15 @@ Resume tuple_widened_nested_write_kept[normalized]:
       rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
       qpat_assum `ci_mono place_cs norm_cs`
         (mp_tac o REWRITE_RULE [ci_mono_def]) >> simp[NoAsms])) >>
-   rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-   >~ [`sp.vs_alloca_next <= q.vs_alloca_next (* g *)`] >- decide_tac
-   >~ [`!aid entry. FLOOKUP sp.vs_allocas aid = SOME entry ==>
-                 FLOOKUP q.vs_allocas aid = SOME entry (* g *)`] >-
+   `!aid entry. FLOOKUP sp.vs_allocas aid = SOME entry ==>
+                FLOOKUP q.vs_allocas aid = SOME entry` by
      (qx_genl_tac [`aid`,`entry`] >> disch_tac >>
       qpat_assum `!aid entry. FLOOKUP sp.vs_allocas aid = SOME entry ==> _`
         (drule_then assume_tac) >>
       qpat_assum `!aid entry. FLOOKUP norm_state.vs_allocas aid = SOME entry ==> _`
-        (drule_then ACCEPT_TAC))
+        (drule_then ACCEPT_TAC)) >>
+   rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+   >~ [`sp.vs_alloca_next <= q.vs_alloca_next (* g *)`] >- decide_tac
    >~ [`!x. not_fresh_at place_cs x ==> lookup_var x q = lookup_var x sp /\
                  FLOOKUP Gq x = FLOOKUP Gp x /\ op_taint tq (Var x) = op_taint tp (Var x) (* g *)`] >-
      (qx_gen_tac `old_var` >> disch_tac >>
@@ -17755,7 +17757,8 @@ Resume tuple_widened_nested_write_kept[normalized]:
      (qx_genl_tac [`aid`,`a`,`cap`,`byte`] >> disch_then (map_every assume_tac o CONJUNCTS) >>
    `aid < norm_cs.cs_next_id` by
      (qpat_assum `ci_mono place_cs norm_cs` (mp_tac o REWRITE_RULE [ci_mono_def]) >> decide_tac) >>
-   qpat_assum `!aid entry. FLOOKUP sp.vs_allocas aid = SOME entry ==> _`
+   qpat_assum `!aid entry. FLOOKUP sp.vs_allocas aid = SOME entry ==>
+                           FLOOKUP norm_state.vs_allocas aid = SOME entry`
      (drule_then assume_tac) >>
    qpat_assum `!aid a cap i. aid < norm_cs.cs_next_id /\ _ ==> i IN tt.t_mem`
      (qspecl_then [`aid`,`a`,`cap`,`byte`] (drule_all_then assume_tac)) >>

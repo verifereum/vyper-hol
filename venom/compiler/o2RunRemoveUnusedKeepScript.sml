@@ -143,7 +143,7 @@ Proof
     keep2_state_lookup,keep2_ghosts_def] >> metis_tac[]
 QED
 
-Theorem ru_step_state[local]:
+Theorem ru_step_state:
   Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
   o1_ctx_shape_at ShapeO2 C /\
   frame_reachable F vs C stk PG G tn fn i s /\
@@ -249,7 +249,7 @@ Proof
   conj_tac >- simp[] >> strip_tac >> irule sue_frame_defined_block >> metis_tac[]
 QED
 
-Theorem ru_frame_defined[local]:
+Theorem ru_frame_defined:
   o1_ctx_shape_at ShapeO2 C /\ EVERY (\f. wf_ssa f) C.ctx_functions /\
   frame_reachable F vs C stk PG G tn fn i s ==>
   sue_frame_defined fn s
@@ -352,7 +352,9 @@ Proof
     (simp[new_site_bytes_def,EXTENSION,FLOOKUP_DEF] >> metis_tac[]) >>
   `source_memory_write_ranges i s = [] /\
     ~MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2;MSTORE;MCOPY;ISTORE;SSTORE;TSTORE]` by
-    (Cases_on `i.inst_opcode` >> fs[is_effect_free_op_def,source_memory_write_ranges_def]) >>
+    (qpat_assum `is_effect_free_op i.inst_opcode \/ i.inst_opcode = GAS` mp_tac >>
+     PURE_REWRITE_TAC [source_memory_write_ranges_def] >>
+     Cases_on `i.inst_opcode` >> simp[NoAsms,is_effect_free_op_def]) >>
   `written_taint tn i s = {}` by
     (fs[] >> simp[written_taint_def] >> BasicProvers.EVERY_CASE_TAC >> fs[]) >>
   `(step_taint i s u tn) with t_var := FEMPTY = tn with t_var := FEMPTY` by

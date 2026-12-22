@@ -484,8 +484,11 @@ Resume compile_stmts_label_checks[append]:
   BETA_TAC >> reverse conj_tac
   >- (irule rb_compile_target_reference_for >> gvs[rb_expr_contract_for_def]) >>
   PairCases >> simp[pairTheory.UNCURRY, LET_THM] >> strip_tac >>
+  irule rb_step_bind_for >> qexists_tac `(rb_value_ok_for source_checks)` >> BETA_TAC >>
+  reverse conj_tac >- gvs[rb_expr_contract_for_def] >>
+  gen_tac >> strip_tac >>
   irule rb_step_bind_for >> qexists_tac `(rb_operand_ok_for source_checks)` >> BETA_TAC >>
-  reverse conj_tac >- (irule rb_lower_value_for >> gvs[rb_expr_contract_for_def]) >>
+  reverse conj_tac >- simp[rb_unwrap_value_for] >>
   gen_tac >> strip_tac >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac
   >- (IF_CASES_TAC >> simp[rb_step_return_for, rb_compile_recheck_target_for]) >>
@@ -495,7 +498,11 @@ Resume compile_stmts_label_checks[append]:
       irule rb_step_bind_for >> qexists_tac `(rb_buffer_ok_for source_checks)` >> BETA_TAC >>
       reverse conj_tac >- simp[rb_compile_alloc_buffer_for] >>
       gen_tac >> simp[rb_buffer_ok_for_def] >> strip_tac >>
-      irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> simp[rb_compile_store_memory_for, rb_step_return_for]) >>
+      irule rb_step_bind_for >> qexists_tac `(rb_operand_ok_for source_checks)` >> BETA_TAC >>
+      reverse conj_tac >- simp[rb_unwrap_value_for] >>
+      gen_tac >> strip_tac >>
+      irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >>
+      simp[rb_compile_store_memory_for, rb_step_return_for]) >>
   gen_tac >> strip_tac >> irule rb_bind_return_for >> BETA_TAC >>
   irule rb_compile_dynarray_append_for >> gvs[rb_env_ok_for_def]
 QED

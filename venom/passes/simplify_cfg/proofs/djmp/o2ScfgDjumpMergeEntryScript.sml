@@ -25,7 +25,7 @@ Proof
   Cases_on `MEM l (bb_succs b)` >> simp[]
 QED
 
-Triviality chain_phi_resolve:
+Theorem chain_phi_resolve:
   wf_function f /\ MEM a f.fn_blocks /\ MEM b f.fn_blocks /\
   bb_succs a = [b.bb_label] /\ bb.bb_label <> b.bb_label /\
   fn_cfg_edge f p bb.bb_label /\ phi_well_formed i.inst_operands /\

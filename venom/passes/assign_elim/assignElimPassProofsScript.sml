@@ -92,7 +92,7 @@ Proof
   simp[is_label_operand_def]
 QED
 
-Triviality pin_copy_no_label:
+Theorem pin_copy_no_label:
   EVERY (inst_shape_ok_at ShapeO2) (fn_insts fn) ==>
   !v l. FLOOKUP (assign_elim_copy fn) v <> SOME (Label l)
 Proof
