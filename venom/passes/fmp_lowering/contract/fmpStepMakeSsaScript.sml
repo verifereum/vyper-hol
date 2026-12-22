@@ -428,7 +428,7 @@ Proof
   simp[MEM_fmp_plan_to_alist]
 QED
 
-Theorem fmp_lower_function_correspond[local]:
+Theorem fmp_lower_function_correspond:
   fmp_lower_function ctx s fn = SOME (fn',s') /\
   wf_function fn /\ first_block_no_phi fn /\
   (fn_is_context_entry ctx fn ==> entry_fn_no_params fn) /\
