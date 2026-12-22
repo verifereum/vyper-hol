@@ -233,6 +233,14 @@ Proof
 QED
 
 
+Theorem phis_roots_take_prefix:
+  !ps. phis_roots prev E ps = phis_roots prev E (TAKE (phi_prefix_length ps) ps)
+Proof
+  Induct >- simp[phi_prefix_length_def] >> gen_tac >>
+  Cases_on `h.inst_opcode = PHI` >>
+  simp[phi_prefix_length_def,phis_roots_def,TAKE_def]
+QED
+
 Triviality scfg_phi_roots_append:
   !ps. EVERY (\i. i.inst_opcode <> PHI) rest ==>
     phis_roots prev E (ps ++ rest) = phis_roots prev E ps

@@ -16,6 +16,8 @@ Ancestors
   o2DynRootsDefs o2DynSepTransport dftGasFromListTraceDefs ctxLookupAgree
   stackPlanGen passSimulationDefs memLocDefs
   venomPassSchedule venomWf venomInst venomState list
+  o2LateSccp sccpDefs o2PassContract venomExecProps venomExecSemantics dretDesugarDefs
+  venomPassDispatcher venomFnInstsProofs
 
 (* ===== The rows, spelt over landed definitions ===== *)
 
@@ -248,6 +250,38 @@ val own_vars = ``\v u. v = u /\ u IN set (fn_ir_vars f)``;
 
 (* The two maps.  First conjunct: the pass's dyn_sep_guard step.  Second:
    mid_lowered_row at the position. *)
+
+Theorem sccp_lowered_visit_accesses:
+  ^(pass_step ``VP_SCCP``) ==>
+  !fuel j e i u.
+    j < LENGTH ^(visits ``fuel:num`` ``X':venom_context`` ``f':ir_function`` s) /\
+    EL j ^(visits ``fuel:num`` ``X':venom_context`` ``f':ir_function`` s) = (e,f',i,u) ==>
+    roots_at ^(visits ``fuel:num`` ``X':venom_context`` ``f':ir_function`` s) j =
+      roots_at ^(visits ``fuel:num`` ``X:venom_context`` ``f:ir_function`` s) j /\
+    ?d k v. EL j ^(visits ``fuel:num`` ``X:venom_context`` ``f:ir_function`` s) = (d,f,k,v) /\
+      ^same_access
+Proof
+  strip_tac >>
+  `sccp_function f = SOME f'` by
+    gvs[fn_pass_step_def,execute_configured_fn_pass_def,fn_pass_output_def,AllCaseEqs()] >>
+  `wf_function f /\ fn_inst_wf f /\ no_dret f` by fs[o1_fn_shape_at_def] >>
+  rpt gen_tac >>
+  `^(visits ``fuel:num`` ``X':venom_context`` ``f':ir_function`` s) =
+    ^(visits ``fuel:num`` ``X:venom_context`` ``f':ir_function`` s)` by
+    metis_tac[scfg_frame_trace_ctx_agree] >>
+  simp[] >> strip_tac >>
+  mp_tac (Q.INST [`g` |-> `f'`,`fuel` |-> `fuel`] sccp_function_visits_align) >>
+  simp[LIST_REL_EL_EQN] >> strip_tac >> conj_tac
+  >- (sym_tac >> irule sccp_function_visits_roots_eq >> simp[]) >>
+  first_x_assum (qspec_then `j` mp_tac) >> simp[] >>
+  qabbrev_tac `x = EL j ^(visits ``fuel:num`` ``X:venom_context`` ``f:ir_function`` s)` >>
+  PairCases_on `x` >> strip_tac >> qexistsl_tac [`e`,`x4`,`u`] >>
+  simp[] >>
+  `x4.inst_opcode <> DRET` by
+    (fs[no_dret_def,EVERY_MEM,get_instruction_def,AllCaseEqs()] >>
+     metis_tac[MEM_fn_insts,lookup_block_MEM,EL_MEM]) >>
+  drule_all sccp_aligned_access >> gvs[] >> metis_tac[]
+QED
 
 (* Position 41, SCCP. *)
 Theorem sccp_lowered_visit_map:

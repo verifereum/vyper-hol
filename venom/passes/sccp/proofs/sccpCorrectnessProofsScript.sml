@@ -542,7 +542,7 @@ Proof
   BasicProvers.EVERY_CASE_TAC >> gvs[mk_nop_inst_def]
 QED
 
-Triviality sccp_analysis_block_phi_prefix_length[local]:
+Theorem sccp_analysis_block_phi_prefix_length:
   !f bb.
     phi_prefix_length
       (analysis_block_transform sccp_bottom (sccp_df_analyze f)
@@ -554,7 +554,7 @@ Proof
   simp[sccp_bt_el] >> IF_CASES_TAC >> simp[sccp_inst_phi_iff]
 QED
 
-Triviality sccp_analysis_block_eval_phis[local]:
+Theorem sccp_analysis_block_eval_phis:
   !s f bb.
     eval_phis s
       (analysis_block_transform sccp_bottom (sccp_df_analyze f)
@@ -571,7 +571,7 @@ Proof
   simp[sccp_bt_el, sccp_inst_phi_identity]
 QED
 
-Triviality strict_dom_vars_defined_eval_phis[local]:
+Theorem strict_dom_vars_defined_eval_phis:
   !f s bb s_phi.
     strict_dom_vars_defined f s /\
     eval_phis s bb.bb_instructions = OK s_phi ==>
@@ -583,7 +583,7 @@ Proof
   metis_tac[pred_setTheory.SUBSET_DEF]
 QED
 
-Triviality sccp_phi_prefix_df_eq[local]:
+Theorem sccp_phi_prefix_df_eq:
   !idx f bb.
     wf_function f /\ MEM bb f.fn_blocks /\
     MEM bb.bb_label (cfg_analyze f).cfg_dfs_pre /\
@@ -624,7 +624,7 @@ Proof
   simp[]
 QED
 
-Triviality sccp_phi_prefix_outputs_in_fdom_post[local]:
+Theorem sccp_phi_prefix_outputs_in_fdom_post:
   !idx f bb s s_phi.
     eval_phis s bb.bb_instructions = OK s_phi /\
     idx <= phi_prefix_length bb.bb_instructions ==>
@@ -638,7 +638,7 @@ Proof
   gvs[]
 QED
 
-Triviality sccp_exec_block_eq_after_eval_phis[local]:
+Theorem sccp_exec_block_eq_after_eval_phis:
   !fuel ctx f bb s s_phi.
     wf_function f /\ wf_ssa f /\ fn_inst_wf f /\
     MEM bb f.fn_blocks /\ bb.bb_label = s.vs_current_bb /\
@@ -789,7 +789,7 @@ Proof
   rw[] >> gvs[sccp_value_agrees_def]
 QED
 
-Triviality sccp_agree_cond_const[local]:
+Theorem sccp_agree_cond_const:
   !vals s. sccp_values_agree vals s ==> cond_const_sound vals s
 Proof
   rw[sccp_values_agree_def, cond_const_sound_def] >>
@@ -878,7 +878,7 @@ Proof
   drule_all sccp_operand_agrees >> simp[sccp_value_agrees_def]
 QED
 
-Triviality sccp_transfer_values_agree[local]:
+Theorem sccp_transfer_values_agree:
   !f inst lat fuel ctx s v.
     inst_wf inst /\ lat.sl_executable /\ sccp_values_agree lat.sl_vals s /\
     step_inst fuel ctx inst s = OK v ==>
@@ -917,7 +917,7 @@ Proof
   simp[sccp_values_agree_def]
 QED
 
-Triviality sccp_term_successor[local]:
+Theorem sccp_term_successor:
   !f lat inst fuel ctx s v.
     inst_wf inst /\ is_terminator inst.inst_opcode /\
     lat.sl_executable /\ sccp_values_agree lat.sl_vals s /\
@@ -1172,7 +1172,7 @@ Definition sccp_state_agrees_def:
       sccp_lattice_agrees (df_at sccp_bottom (sccp_df_analyze f) s.vs_current_bb 0) u
 End
 
-Triviality sccp_state_agrees_entry[local]:
+Theorem sccp_state_agrees_entry:
   !f s.
     wf_function f /\ fn_inst_wf f /\ fn_entry_label f = SOME s.vs_current_bb /\
     FDOM s.vs_vars = {} ==> sccp_state_agrees f s
@@ -1195,7 +1195,7 @@ Proof
        flookup_thm]
 QED
 
-Triviality sccp_state_agrees_step[local]:
+Theorem sccp_state_agrees_step:
   !f ctx s t bb fuel.
     wf_function f /\ wf_ssa f /\ fn_inst_wf f /\
     lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
@@ -1328,7 +1328,7 @@ Proof
     simp[])
 QED
 
-Triviality strict_dom_vars_defined_preserved_run_block[local]:
+Theorem strict_dom_vars_defined_preserved_run_block:
   !f bb s s' fuel ctx.
     wf_function f /\ ssa_form f /\
     MEM bb f.fn_blocks /\
