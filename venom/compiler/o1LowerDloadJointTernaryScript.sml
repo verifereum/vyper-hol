@@ -8,32 +8,33 @@ Ancestors
   memLocDefs pointerConfinedDefs o1LowerDloadOpaque o1PassContract unitShapeDefs
 
 Theorem ld_joint_ternary_operands_clean:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
-  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  ptr_state_ok lo G tn fn inst s /\
+  (!op. MEM op inst.inst_operands ==> op_prov G op = NONE) /\
+  (!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars func) /\ ~retpc_var func v) /\
   MEM inst.inst_opcode [ADDMOD; MULMOD] ==>
   !op. MEM op inst.inst_operands ==>
     op_prov H op = NONE /\ op_taint tn op = {} /\
     eval_operand op s = eval_operand op t
 Proof
-  strip_tac >> drule ld_joint_scalar_operands_clean >>
-  gvs[is_pointer_preserving_op_def, mem_read_ops_def,
-    mem_write_ops_def, retpc_use_ok_def, taint_ok_def] >> metis_tac[]
+  strip_tac >>
+  `!tn s op. taint_ok fn tn inst s /\ MEM op inst.inst_operands ==> op_taint tn op = {}` by
+    (rpt strip_tac >> qpat_x_assum `taint_ok _ _ _ _`
+       (mp_tac o SPEC ``op:operand`` o cj 1 o REWRITE_RULE [taint_ok_def]) >> fs[MEM]) >>
+  drule ld_core_scalar_operands_clean >>
+  disch_then (qspecl_then [`inst`,`fn`] mp_tac) >> metis_tac[]
 QED
 
 Theorem ld_joint_ternary_step:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
-  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  ptr_state_ok lo G tn fn inst s /\
+  (!op. MEM op inst.inst_operands ==> op_prov G op = NONE) /\
+  (!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars func) /\ ~retpc_var func v) /\
   MEM inst.inst_opcode [ADDMOD; MULMOD] /\
   step_inst fuel C inst s = OK s1 ==>
   ?out x. s1 = update_var out x s /\
     step_inst fuel C' inst t = OK (update_var out x t) /\
-    ld_env_agree sites fn (occurrence_step a HP H inst s1)
+    ld_env_agree sites func (occurrence_step a HP H inst s1)
       (step_taint inst s s1 tn) s1 (update_var out x t)
 Proof
   strip_tac >>
@@ -51,7 +52,7 @@ Proof
   irule ld_env_clean_update >> simp[] >>
   conj_tac >- simp[out_taint_def] >>
   conj_tac >- simp[occurrence_out_def, out_prov_def] >>
-  metis_tac[ld_joint_environment])
+  fs[ld_joint_core_def])
 QED
 
 Theorem ld_joint_ternary_next:
@@ -72,7 +73,12 @@ Theorem ld_joint_ternary_next:
       (t1 with vs_inst_idx := SUC t.vs_inst_idx)
       n a U B HP (occurrence_step a HP H inst s1) sites X ts
 Proof
-  strip_tac >> drule_all ld_joint_ternary_step >> strip_tac >>
+  strip_tac >> drule ld_joint_scalar_operand_premises >>
+  disch_then (qspec_then `ncut` mp_tac) >>
+  impl_tac >- gvs[MEM, is_pointer_preserving_op_def, mem_read_ops_def,
+                   mem_write_ops_def, retpc_use_ok_def] >> strip_tac >>
+  drule_all ld_joint_ternary_step >>
+  disch_then (qspecl_then [`a`,`HP`,`C'`] strip_assume_tac) >>
   `occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H` by
     metis_tac[ld_joint_source] >>
   `occurrence_annotation_ok (dyn_floor C vs) n a U B HP H stk PG G s` by

@@ -8,11 +8,10 @@ Ancestors
   venomInst venomExecSemantics o1LowerDloadJointAssign
 
 Theorem ld_joint_shift_operands:
-  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  ptr_state_ok lo G tn fn inst s /\
+  (!op. MEM op inst.inst_operands ==> op_prov G op = NONE) /\
+  (!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars func) /\ ~retpc_var func v) /\
   MEM inst.inst_opcode [SHL; SHR; SAR] /\ inst.inst_operands = [amount; data] /\
   eval_operand amount s = SOME k /\ eval_operand data s = SOME x ==>
   ?y. eval_operand amount t = SOME k /\ eval_operand data t = SOME y /\
@@ -20,37 +19,28 @@ Theorem ld_joint_shift_operands:
 Proof
   strip_tac >>
   `!op. MEM op inst.inst_operands ==> op_prov H op = NONE` by
-    (drule ld_joint_scalar_no_provenance >> disch_then (qspec_then `ncut` mp_tac) >>
-     gvs[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def]) >>
-  `frame_reachable F vs C stk PG G tn fn inst s` by
-    metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
-  `taint_ok fn tn inst s` by (fs[ptr_discipline_upto_def, ptr_state_ok_def] >> metis_tac[]) >>
+    metis_tac[ld_core_scalar_no_provenance] >>
+  `taint_ok fn tn inst s` by fs[ptr_state_ok_def] >>
   `op_taint tn amount = {}` by
     (qpat_x_assum `taint_ok _ _ _ _` mp_tac >>
      gvs[taint_ok_def] >> metis_tac[]) >>
-  `!op v. MEM op inst.inst_operands /\ op = Var v ==> MEM v (fn_ir_vars fn)` by
-    metis_tac[ld_active_operand_ir_var] >>
-  `!v. ~retpc_use_ok inst v` by gvs[retpc_use_ok_def] >>
-  `!op v. MEM op inst.inst_operands /\ op = Var v ==> ~retpc_var fn v` by
-    metis_tac[ld_active_operand_non_retpc] >>
   `eval_operand amount s = eval_operand amount t` by
-    (irule ld_joint_operand_clean >> metis_tac[MEM]) >>
+    (drule ld_core_operand_clean >> disch_then irule >> metis_tac[MEM]) >>
   `?y. eval_operand data t = SOME y /\
     ld_value_agree sites (op_prov H data) (op_taint tn data) x y` by
-    (irule ld_joint_operand_value >> metis_tac[MEM]) >>
+    (drule ld_core_operand_value >> disch_then irule >> metis_tac[MEM]) >>
   qexists_tac `y` >> gvs[ld_value_agree_scalar]
 QED
 
 Theorem ld_joint_shift_step:
-  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  ptr_state_ok lo G tn fn inst s /\
+  (!op. MEM op inst.inst_operands ==> op_prov G op = NONE) /\
+  (!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars func) /\ ~retpc_var func v) /\
   MEM inst.inst_opcode [SHL; SHR; SAR] /\ step_inst fuel C inst s = OK s1 ==>
   ?out x y. s1 = update_var out x s /\
     step_inst fuel C' inst t = OK (update_var out y t) /\
-    ld_env_agree sites fn (occurrence_step a HP H inst s1)
+    ld_env_agree sites func (occurrence_step a HP H inst s1)
       (step_taint inst s s1 tn) s1 (update_var out y t)
 Proof
   strip_tac >>
@@ -77,7 +67,7 @@ Proof
   conj_tac
   >- (simp[out_taint_def, Abbr `value`] >>
       metis_tac[word_agree_except_shl, word_agree_except_shr, word_agree_except_sar]) >>
-  metis_tac[ld_joint_environment])
+  fs[ld_joint_core_def])
 QED
 
 Theorem ld_joint_shift_next:
@@ -98,7 +88,12 @@ Theorem ld_joint_shift_next:
       (t1 with vs_inst_idx := SUC t.vs_inst_idx)
       n a U B HP (occurrence_step a HP H inst s1) sites X ts
 Proof
-  strip_tac >> drule_all ld_joint_shift_step >> strip_tac >>
+  strip_tac >> drule ld_joint_scalar_operand_premises >>
+  disch_then (qspec_then `ncut` mp_tac) >>
+  impl_tac >- gvs[MEM, is_pointer_preserving_op_def, mem_read_ops_def,
+                   mem_write_ops_def, retpc_use_ok_def] >> strip_tac >>
+  drule_all ld_joint_shift_step >>
+  disch_then (qspecl_then [`a`,`HP`,`C'`] strip_assume_tac) >>
   `occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H` by
     metis_tac[ld_joint_source] >>
   `occurrence_annotation_ok (dyn_floor C vs) n a U B HP H stk PG G s` by
