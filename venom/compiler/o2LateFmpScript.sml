@@ -4,6 +4,7 @@ Ancestors
   o2LateRow o2LateRowShared fmpLowerDefs fmpLowerProps fmpStepRewriteOrigin
   fmpStepPredicateTransport fmpStepLayout fmpEntryRootPhase
   fmpRestoreEraseProps fmpRestoreEraseShape fmpRestoreCheck venomPassDispatcher
+  fmpStepOpaque fmpStepRewriteSupply fmpReclaimProps fmpAliasProps
   irSupply venomFnScheduleRunner lowerDloadPtrStatic pointerClosure
   pointerConfinedDefs ptrDiscipline o1PassContract venomInst callLayoutDefs
   pred_set finite_map list rich_list
@@ -86,6 +87,155 @@ Proof
   Cases_on `fn_is_context_entry ctx fn /\ info.fi_needs_fmp` >>
   gvs[AllCaseEqs(), FLOOKUP_EMPTY] >>
   drule_all fmp_make_entry_roots_bound >> disch_then (qspec_then `0` strip_assume_tac) >> simp[])
+QED
+
+
+val runner_operand_ok = ``\runner i.
+  MEM (Var runner) i.inst_operands ==>
+  (i.inst_opcode = BUMP /\
+   ?size. i.inst_operands = [Var runner; size] /\ size <> Var runner) \/
+  (i.inst_opcode = INVOKE /\
+   ?front. i.inst_operands = front ++ [Var runner] /\ ~MEM (Var runner) front)``
+
+Triviality fmp_runner_inst_use:
+  fmp_lower_inst infos ctx runner s inst = SOME (out,s') /\
+  pre_fmp_opcode inst.inst_opcode /\ MEM runner s.irs_used_vars /\
+  ~MEM (Var runner) inst.inst_operands /\ MEM i out ==>
+  ^runner_operand_ok runner i
+Proof
+  Cases_on `inst.inst_opcode = DALLOCA`
+  >- (rpt strip_tac >> gvs[fmp_lower_inst_def, mk_inst_def, AllCaseEqs()] >>
+      imp_res_tac fresh_ir_var_contract >> gvs[] >> metis_tac[]) >>
+  Cases_on `inst.inst_opcode = INVOKE`
+  >- (rpt strip_tac >> gvs[fmp_lower_inst_def, AllCaseEqs()] >>
+      drule fmp_resolve_invoke_some >> strip_tac >>
+      Cases_on `(fmp_info_of_signature sig).fi_needs_fmp` >>
+      gvs[MEM_APPEND] >> metis_tac[APPEND]) >>
+  rpt strip_tac >> gvs[pre_fmp_opcode_def, fmp_lower_inst_def, AllCaseEqs()]
+QED
+
+Triviality fmp_indexed_runner_use:
+  fmp_lower_indexed infos ctx runner lbl k s restores insts = SOME (out,left,s') /\
+  ir_supply_inst_ok s /\ MEM runner s.irs_used_vars /\
+  (!p. ~MEM (p,runner) restores) /\
+  EVERY (\i. pre_fmp_opcode i.inst_opcode /\ ~MEM (Var runner) i.inst_operands) insts ==>
+  EVERY (^runner_operand_ok runner) out
+Proof
+  map_every qid_spec_tac [`s'`, `left`, `out`, `restores`, `s`, `k`] >>
+  Induct_on `insts` >- simp[fmp_lower_indexed_def] >>
+  simp[fmpLowerIndexedPropsTheory.fmp_lower_indexed_cons, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[EVERY_APPEND] >>
+  drule_all fmp_emit_restores_supply >> strip_tac >>
+  drule_all fmp_lower_inst_supply >> strip_tac >>
+  drule fmpLowerIndexedPropsTheory.fmp_select_point_restores_once >> strip_tac >>
+  fs[dretDesugarProofsTheory.dret_supply_extends_def] >>
+  rpt conj_tac
+  >- (simp[EVERY_MEM] >> rpt strip_tac >>
+      drule fmp_emit_restores_assign_origin >> disch_then drule >>
+      strip_tac >> gvs[mk_inst_def] >> metis_tac[])
+  >- (simp[EVERY_MEM] >> rpt strip_tac >>
+      `MEM runner s0.irs_used_vars` by simp[MEM_APPEND] >>
+      drule_all (BETA_RULE fmp_runner_inst_use) >> simp[]) >>
+  first_x_assum irule >> metis_tac[MEM_APPEND]
+QED
+
+Triviality fmp_blocks_runner_use:
+  fmp_lower_blocks infos ctx runner s restores bbs = SOME (FmpBlocksResult out left s') /\
+  ir_supply_inst_ok s /\ MEM runner s.irs_used_vars /\
+  (!p. ~MEM (p,runner) restores) /\
+  EVERY (\i. pre_fmp_opcode i.inst_opcode /\ ~MEM (Var runner) i.inst_operands)
+    (fn_insts_blocks bbs) ==>
+  EVERY (^runner_operand_ok runner) (fn_insts_blocks out)
+Proof
+  map_every qid_spec_tac [`s'`, `left`, `out`, `restores`, `s`] >>
+  Induct_on `bbs` >- simp[fmp_lower_blocks_def, fn_insts_blocks_def] >>
+  simp[fmp_lower_blocks_def, fn_insts_blocks_def, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[fn_insts_blocks_def, EVERY_APPEND] >>
+  drule_all fmp_lower_indexed_supply >> strip_tac >>
+  fs[dretDesugarProofsTheory.dret_supply_extends_def] >>
+  conj_tac >- (drule_all (BETA_RULE fmp_indexed_runner_use) >> simp[]) >>
+  first_x_assum irule >> metis_tac[MEM_APPEND, fmpLowerIndexedPropsTheory.fmp_lower_indexed_leftover]
+QED
+
+Triviality fmp_runner_restore_vars:
+  !infos ctx fn plan restore_point base_var.
+  analyze_fmp_reclaims infos ctx fn = SOME plan /\
+  MEM (restore_point,base_var) (fmp_plan_to_alist fn plan) ==> MEM base_var (fn_ir_vars fn)
+Proof
+  rpt gen_tac >> simp[fmpLowerPropsTheory.MEM_fmp_plan_to_alist] >> strip_tac >>
+  drule_all analyze_fmp_reclaims_target_checked >> strip_tac >>
+  Cases_on `fmp_dalloca_query (fn_insts fn) env base_var` >>
+  gvs[fmpReclaimDefsTheory.fmp_restore_target_ok_def, fmpReclaimDefsTheory.fmp_mark_dead_def,
+      fmp_dalloca_query_exact] >>
+  `?i. MEM i (fn_insts fn) /\ fmp_base_output i = SOME base_var` by metis_tac[fmp_base_analyze_origin, MEM] >>
+  gvs[fn_ir_vars_def, block_ir_vars_def, inst_ir_vars_def,
+      fn_insts_def, fn_insts_blocks_MEM, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  metis_tac[fmp_base_output_member]
+QED
+
+Triviality fmp_entry_roots_var_supply:
+  fmp_make_entry_roots cfg ends runner s labels = SOME (roots,t) ==>
+  t.irs_used_vars = s.irs_used_vars /\ (ir_supply_inst_ok s ==> ir_supply_inst_ok t)
+Proof
+  map_every qid_spec_tac [`t`, `roots`, `s`] >>
+  Induct_on `labels` >> simp[fmp_make_entry_roots_def, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[] >> first_x_assum drule >> strip_tac >>
+  imp_res_tac fresh_inst_id_contract >> gvs[fresh_inst_id_def]
+QED
+
+Theorem fmp_lower_function_runner_use:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\
+  ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\
+  EVERY (\i. pre_fmp_opcode i.inst_opcode) (fn_insts fn) /\
+  runner = FST (fresh_ir_var s) ==>
+  !i. MEM i (fn_insts fn') /\ MEM (Var runner) i.inst_operands ==>
+      (i.inst_opcode = BUMP /\
+       ?size. i.inst_operands = [Var runner; size] /\ size <> Var runner) \/
+      (i.inst_opcode = INVOKE /\
+       ?front. i.inst_operands = front ++ [Var runner] /\
+               ~MEM (Var runner) front)
+Proof
+  strip_tac >> Cases_on `fresh_ir_var s` >> gvs[] >>
+  rename1 `fresh_ir_var s = (runner,start)` >>
+  drule_all dretDesugarProofsTheory.fresh_var_extends_ok >> strip_tac >>
+  `~MEM runner (fn_ir_vars fn) /\ MEM runner start.irs_used_vars` by
+    (drule fresh_ir_var_contract >>
+     fs[ir_supply_covers_fn_def, list_subset_def, EVERY_MEM] >> metis_tac[]) >>
+  `!i. MEM i (fn_insts fn) ==> ~MEM (Var runner) i.inst_operands` by metis_tac[fn_ir_vars_operand] >>
+  qpat_x_assum `fmp_lower_function _ _ _ = _` mp_tac >>
+  simp[NoAsms, fmp_lower_function_def, fmp_lower_function_with_info_def, AllCaseEqs()] >>
+  strip_tac >> gvs[] >>
+  imp_res_tac fmp_checked_seal_some >> gvs[fmp_seal_def, fn_insts_def] >>
+  rpt strip_tac >> res_tac >> gvs[] >>
+  drule fmp_make_root_layout_used_vars >> strip_tac >>
+  drule_all fmp_make_root_layout_inst_ok >> strip_tac >>
+  rename1 `fmp_lower_blocks infos ctx runner walk _ _ = SOME _` >>
+  `MEM runner walk.irs_used_vars /\ ir_supply_inst_ok walk` by
+    (Cases_on `fn_is_context_entry ctx fn /\ info.fi_needs_fmp` >>
+     gvs[AllCaseEqs()] >> drule fmp_entry_roots_var_supply >> simp[]) >>
+  `EVERY (^runner_operand_ok runner) (fn_insts_blocks blocks)` by
+    (drule (BETA_RULE fmp_blocks_runner_use) >> simp[EVERY_MEM] >>
+     impl_tac
+     >- (conj_tac
+         >- (rpt strip_tac >>
+             rename1 `MEM (restore_point,runner) (fmp_plan_to_alist fn plan)` >>
+             mp_tac (Q.SPECL [`infos`,`ctx`,`fn`,`plan`,`restore_point`,`runner`]
+               fmp_runner_restore_vars) >> simp[]) >>
+         fs[EVERY_MEM]) >>
+     simp[]) >>
+  (drule fmp_entry_install_origin >> strip_tac
+   >- (drule_all fmp_install_root_origin >> strip_tac
+       >- (fs[EVERY_MEM] >> res_tac) >>
+       `?users oldpc suffix. split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix)` by
+         (qpat_x_assum `fmp_make_root_layout _ _ _ _ _ = _` mp_tac >>
+          Cases_on `split_fmp_entry fn` >> simp[fmp_make_root_layout_def] >>
+          Cases_on `x` >> simp[]) >>
+       `MEM i (OPTION_TO_LIST oldpc)` by metis_tac[fmp_make_root_layout_operand_origin] >>
+       Cases_on `oldpc` >> gvs[OPTION_TO_LIST_def] >>
+       drule fmpStepRestrictionClosureTheory.split_fmp_entry_retpc_operands >> strip_tac >> gvs[]) >>
+   Cases_on `fn_is_context_entry ctx fn /\ info.fi_needs_fmp` >>
+   gvs[AllCaseEqs(), FLOOKUP_EMPTY] >>
+   drule_all fmp_make_entry_roots_bound >> disch_then (qspec_then `0` strip_assume_tac) >> gvs[])
 QED
 
 Theorem fmp_late_restores_image[local]:
