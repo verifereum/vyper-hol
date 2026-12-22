@@ -1185,6 +1185,118 @@ Proof
   qexists_tac `m` >> simp[TAKE_TAKE_T]
 QED
 
+Triviality sccp_decode_base_correct:
+  inst_wf i /\ i.inst_opcode <> INVOKE /\ sccp_values_agree vals s /\
+  (!v. MEM (Var v) i.inst_operands ==> v IN FDOM s.vs_vars) ==>
+  step_inst_base (sccp_inst vals i) s = step_inst_base i s
+Proof
+  strip_tac >>
+  `(sccp_inst vals i).inst_opcode <> INVOKE` by
+    (mp_tac (Q.INST [`vals` |-> `vals`, `i` |-> `i`] sccp_inst_map_or_control) >>
+     simp[MEM] >> strip_tac >> fs[]) >>
+  mp_tac (Q.SPECL [`vals`, `0`, `C:venom_context`, `i`, `s`] sccp_inst_step_correct_cond) >>
+  impl_tac >- (simp[] >> metis_tac[sccp_agree_cond_const]) >>
+  simp[step_inst_non_invoke]
+QED
+
+Triviality sccp_decode_fault_preserved:
+  sccp_values_agree lat.sl_vals s /\ decode_fault_at i s ==>
+  decode_fault_at (sccp_rf_inst lat i) s
+Proof
+  Cases_on `lat.sl_executable` >> simp[] >>
+  simp[decodeAbortDefsTheory.decode_fault_at_def] >> strip_tac >>
+  rename1 `i.inst_operands = [c]` >>
+  `eval_operand (const_subst_op lat.sl_vals c) s = SOME 0w` by
+    (`eval_operand (const_subst_op lat.sl_vals c) s = eval_operand c s` suffices_by simp[] >>
+     irule sccp_subst_eval >> rpt strip_tac >> gvs[eval_operand_def,lookup_var_def,flookup_thm]) >>
+  Cases_on `const_subst_op lat.sl_vals c` >>
+  gvs[sccp_inst_def,decodeAbortDefsTheory.decode_fault_at_def,eval_operand_def]
+QED
+
+Triviality sccp_decode_step_vars_defined:
+  inst_wf i /\ step_inst_base i s = OK u /\
+  (pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
+   (i.inst_opcode = NOP /\ i.inst_operands = [])) ==>
+  !v. MEM (Var v) i.inst_operands ==> v IN FDOM s.vs_vars
+Proof
+  rpt strip_tac >> gvs[] >>
+  irule step_inst_base_nonerr_var_fdom >> qexists_tac `i` >>
+  simp[MEM] >>
+  fs[decodeAbortDefsTheory.pure_decode_opcode_def,decodeAbortDefsTheory.operand_only_opcode_def,MEM]
+QED
+
+Theorem sccp_decode_suffix:
+  !n k s.
+    wf_function f /\ fn_inst_wf f /\ lookup_block bb.bb_label f.fn_blocks = SOME bb /\
+    k + n <= LENGTH bb.bb_instructions /\
+    sccp_lattice_agrees (sccp_trace_at f bb k) s /\
+    pure_decode_run (TAKE n (DROP k bb.bb_instructions)) s ==>
+    pure_decode_run (TAKE n (DROP k (sccp_rf_image f bb))) s
+Proof
+  Induct >> simp[decodeAbortDefsTheory.pure_decode_run_def] >>
+  rpt gen_tac >> strip_tac >>
+  `k < LENGTH bb.bb_instructions` by decide_tac >>
+  qabbrev_tac `i = EL k bb.bb_instructions` >>
+  qabbrev_tac `lat = sccp_trace_at f bb k` >>
+  qabbrev_tac `j = sccp_rf_inst lat i` >>
+  `DROP k bb.bb_instructions = i :: DROP (SUC k) bb.bb_instructions /\
+   DROP k (sccp_rf_image f bb) = j :: DROP (SUC k) (sccp_rf_image f bb)` by
+    (simp[Once DROP_CONS_EL,Abbr `i`] >>
+     simp[Once DROP_CONS_EL,Abbr `j`,Abbr `lat`]) >>
+  qpat_x_assum `pure_decode_run _ _` mp_tac >>
+  simp[TAKE_def,decodeAbortDefsTheory.pure_decode_run_def] >> strip_tac
+  >- metis_tac[sccp_decode_fault_preserved,sccp_lattice_agrees_def] >>
+  rename1 `step_inst_base i s = OK s'` >>
+  `MEM i (fn_insts f)` by (simp[Abbr `i`] >> metis_tac[MEM_fn_insts,lookup_block_MEM,EL_MEM]) >>
+  `inst_wf i` by metis_tac[fn_inst_wf_def,fn_insts_mem_block] >>
+  `i.inst_opcode <> INVOKE` by
+    (mp_tac (Q.INST [`op` |-> `i.inst_opcode`] decodeAbortDefsTheory.read_window_opcode_facts) >>
+     simp[MEM]) >>
+  `(!v. MEM (Var v) i.inst_operands ==> v IN FDOM s.vs_vars)` by
+    metis_tac[sccp_decode_step_vars_defined] >>
+  `step_inst_base j s = OK s'` by
+    (fs[Abbr `j`,sccp_lattice_agrees_def] >> metis_tac[sccp_decode_base_correct]) >>
+  `sccp_trace_at f bb (SUC k) = sccp_transfer_inst f i lat` by
+    (simp[Abbr `lat`,Abbr `i`] >> irule sccp_rf_trace_step >> simp[]) >>
+  `sccp_values_agree (sccp_transfer_inst f i lat).sl_vals s'` by
+    (mp_tac (Q.SPECL [`f`, `i`, `lat`, `0`, `C:venom_context`, `s`, `s'`]
+       sccp_transfer_values_agree) >> fs[sccp_lattice_agrees_def,step_inst_non_invoke]) >>
+  `pure_decode_run (TAKE n (DROP (SUC k) (sccp_rf_image f bb)))
+      (s' with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (first_x_assum irule >> fs[sccp_lattice_agrees_def,sccp_transfer_executable,
+       sccp_values_agree_def] >> decide_tac) >>
+  simp[] >> disj2_tac >>
+  mp_tac (Q.INST [`p` |-> `k`] sccp_decode_window_inst_shape) >>
+  simp[Abbr `lat`,Abbr `j`]
+QED
+
+Theorem sccp_decode_read_successor_agrees:
+  wf_function f /\ lookup_block bb.bb_label f.fn_blocks = SOME bb /\
+  k < LENGTH bb.bb_instructions /\ i = EL k bb.bb_instructions /\
+  MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\ inst_wf i /\ i.inst_outputs = [out] /\
+  sccp_lattice_agrees (sccp_trace_at f bb k) s /\ step_inst_base i s = OK u ==>
+  !v. sccp_lattice_agrees (sccp_trace_at f bb (SUC k))
+    (update_var out v u with vs_inst_idx := SUC k)
+Proof
+  rpt strip_tac >>
+  qabbrev_tac `lat = sccp_trace_at f bb k` >>
+  `sccp_trace_at f bb (SUC k) = sccp_transfer_inst f i lat` by
+    (simp[Abbr `lat`] >> irule sccp_rf_trace_step >> simp[]) >>
+  `~is_terminator i.inst_opcode /\ i.inst_opcode <> PHI /\ i.inst_opcode <> ASSIGN /\
+   i.inst_opcode <> INVOKE /\ ~is_sccp_foldable i.inst_opcode` by
+    (qpat_assum `MEM i.inst_opcode _` (strip_assume_tac o REWRITE_RULE [MEM]) >>
+     simp[is_terminator_def,is_sccp_foldable_def]) >>
+  `sccp_values_agree (sccp_transfer_inst f i lat).sl_vals u` by
+    (mp_tac (Q.SPECL [`f`, `i`, `lat`, `0`, `C:venom_context`, `s`, `u`]
+       sccp_transfer_values_agree) >> fs[sccp_lattice_agrees_def,step_inst_non_invoke]) >>
+  `FLOOKUP (sccp_transfer_inst f i lat).sl_vals out = SOME CL_Bottom` by
+    (irule sccp_transfer_nonfoldable_bottom >> fs[sccp_lattice_agrees_def]) >>
+  qpat_x_assum `i = EL k bb.bb_instructions` SUBST_ALL_TAC >>
+  fs[sccp_lattice_agrees_def,sccp_transfer_executable,sccp_values_agree_def,
+     update_var_def,FLOOKUP_UPDATE] >>
+  rpt gen_tac >> Cases_on `x = out` >> fs[const_lookup_def,sccp_value_agrees_def]
+QED
+
 Theorem sccp_decode_read_transfer:
   wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ sccp_function f = SOME g /\
   lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
