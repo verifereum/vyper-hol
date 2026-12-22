@@ -15,7 +15,7 @@ Ancestors
   gasEventPadding gasEvents contextRawReachable contextCodegenRel unitMemInv
   o2DynRootsDefs o2DynSepTransport dftGasFromListTraceDefs ctxLookupAgree
   stackPlanGen passSimulationDefs memLocDefs
-  dfAnalyzeDefs sccpDefs venomPassSchedule venomWf venomInst venomState list
+  venomPassSchedule venomWf venomInst venomState list
 
 (* ===== The rows, spelt over landed definitions ===== *)
 
@@ -248,23 +248,6 @@ val own_vars = ``\v u. v = u /\ u IN set (fn_ir_vars f)``;
 
 (* The two maps.  First conjunct: the pass's dyn_sep_guard step.  Second:
    mid_lowered_row at the position. *)
-
-(* A variable the guard's tracker roots at a visit is at the lattice's bottom
-   there. *)
-Theorem sccp_rooted_bottom:
-  wf_function f /\ fn_inst_wf f /\ wf_ssa f /\ fn_entry_state f s ==>
-  !fuel n d inst v x r.
-    n < LENGTH ^(visits ``fuel:num`` ``X:venom_context`` ``f:ir_function`` s) /\
-    EL n ^(visits ``fuel:num`` ``X:venom_context`` ``f:ir_function`` s) =
-      (d,f,inst,v) /\
-    FLOOKUP (roots_at ^(visits ``fuel:num`` ``X:venom_context``
-                          ``f:ir_function`` s) n).re_vars x = SOME r ==>
-    const_lookup
-      (df_at sccp_bottom (sccp_df_analyze f) v.vs_current_bb
-         v.vs_inst_idx).sl_vals x = CL_Bottom
-Proof
-  cheat
-QED
 
 (* Position 41, SCCP. *)
 Theorem sccp_lowered_visit_map:

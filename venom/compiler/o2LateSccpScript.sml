@@ -2,7 +2,7 @@ Theory o2LateSccp
 Ancestors
   o2DynRootsDefs
   o2LateRow o2LateRowShared sccpWeakSsa sccpCorrectnessProofs sccpDefs
-  dfAnalyzeDefs pointerClosure pointerConfinedDefs ptrDiscipline
+  cfgDefs dfAnalyzeDefs pointerClosure pointerConfinedDefs ptrDiscipline
   venomInst venomWf venomFnInstsProofs passSharedDefs o1PassContract list rich_list indexedLists pred_set
 
 Theorem sccp_late_inst_origins[local]:
@@ -56,4 +56,41 @@ Proof
      rpt strip_tac >> first_x_assum drule >> strip_tac >> gvs[le_nonmemory_opcodes_def] >>
      qexists_tac `i` >> simp[LIST_REL_refl, LIST_REL_MAP2] >>
      irule LIST_REL_refl >> simp[const_subst_var_preimage]) >> simp[]
+QED
+
+(* SCCP's lattice state at an index of a block. *)
+fun sccp_at lbl idx = ``
+  df_at sccp_bottom (sccp_df_analyze fn) ^lbl ^idx``;
+
+(* Every variable with a root in G is at bottom in lat. *)
+fun rooted_bottom G lat = ``
+  !v r. FLOOKUP ^G v = SOME (r : num # num) ==>
+        const_lookup ^lat.sl_vals v = CL_Bottom``;
+
+(* A rooted variable is at the lattice's bottom: kept across an instruction,
+   from its index to the next, and across an edge, from the exit of src to the
+   entry of lbl. *)
+Theorem sccp_rooted_bottom:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+  MEM lbl (cfg_analyze fn).cfg_dfs_pre /\
+  lookup_block lbl fn.fn_blocks = SOME bb ==>
+  (!idx fuel ctx s s' R.
+     idx < LENGTH bb.bb_instructions /\
+     step_inst fuel ctx (EL idx bb.bb_instructions) s = OK s' /\
+     sccp_lattice_agrees ^(sccp_at ``lbl:string`` ``idx:num``) s /\
+     ^(rooted_bottom ``R.re_vars`` (sccp_at ``lbl:string`` ``idx:num``)) ==>
+     ^(rooted_bottom ``(gen_step (EL idx bb.bb_instructions) s R).re_vars``
+         (sccp_at ``lbl:string`` ``SUC idx``))) /\
+  (!src pb G.
+     MEM src (cfg_analyze fn).cfg_dfs_pre /\
+     lookup_block src fn.fn_blocks = SOME pb /\
+     MEM src (cfg_preds_of (cfg_analyze fn) lbl) /\
+     lbl IN FDOM ^(sccp_at ``src:string``
+                     ``LENGTH pb.bb_instructions``).sl_targets /\
+     ^(rooted_bottom ``G : string |-> num # num``
+         (sccp_at ``src:string`` ``LENGTH pb.bb_instructions``)) ==>
+     ^(rooted_bottom ``phis_roots (SOME src) (G : string |-> num # num) bb.bb_instructions``
+         (sccp_at ``lbl:string`` ``0n``)))
+Proof
+  cheat
 QED
