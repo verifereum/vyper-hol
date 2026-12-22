@@ -20,29 +20,9 @@ Proof
   cheat
 QED
 
-(* ===== Consumers of the row ===== *)
+(* ===== The row's memory arm at the static entries ===== *)
 
-(* Arm A: the freed arm of the O2 result relation.  The last two
-   hypotheses are facts of the compiled run that the row does not give. *)
-Theorem o2_static_freed_arm_consumer:
-  tx.is_static /\
-  ALL_DISTINCT (FLAT (MAP fn_labels unit.cu_context.ctx_functions)) /\
-  static_write_exit_ok marks am tx unit vs /\
-  static_write_exit_requests_ok marks am tx unit vs /\
-  static_write_abort_at unit.cu_context (run_context fuel unit.cu_context vs)
-    inst reached /\
-  vs.vs_outcomes = MAP SND (call_trace es) /\
-  call_storage_ok am tx vs.vs_outcomes
-    (gas_explicit marks vs.vs_gas_readings ++ tail) /\
-  (?fexc out lgs. frame_outcome es r es' fexc out lgs) /\
-  isPREFIX reached.vs_requests (call_requests es) ==>
-  call_result_rel_at_o2 (gas_explicit marks vs.vs_gas_readings ++ tail)
-    tops am tx es r es'
-Proof
-  cheat
-QED
-
-(* Arm B: the driver's conclusion at the static entries themselves, the
+(* The driver's conclusion at the static entries themselves, the
    memory disjunct without the static-abort prefix; from here the static
    case is consumed as a non-static entry's.  The output's run may end at a
    static-write abort where the input's halts exceptionally. *)
@@ -67,38 +47,7 @@ Proof
   cheat
 QED
 
-(* Consumer candidate: the source result split by the create size, as
-   static_write_exit_ok gives it; a failed compiled frame is taken by
-   exception_outcome_rel, a successful one needs the request tie. *)
-Theorem o2_static_freed_arm_consumer_success_only:
-  tx.is_static /\
-  vs.vs_outcomes = MAP SND (call_trace es) /\
-  gobs = gas_explicit marks vs.vs_gas_readings ++ tail /\
-  call_storage_ok am tx vs.vs_outcomes gobs /\
-  FST (call_external (SOME vs.vs_outcomes) gobs am tx) =
-    INR (Error (RuntimeError
-      (if inst_create_size_ok inst reached then "write in static context"
-       else "create initcode too large"))) /\
-  LIST_REL (request_agree
-      (storage_trace_horizon (source_storage_trace am tx vs.vs_outcomes gobs))
-      tx.target)
-    (SND (SND (call_external (SOME vs.vs_outcomes) gobs am tx)))
-    reached.vs_requests /\
-  frame_outcome es r es' fexc out lgs /\
-  (fexc = NONE ==>
-   LENGTH reached.vs_requests <= LENGTH (call_requests es) /\
-   !k. k < LENGTH reached.vs_requests ==>
-     request_agree_except
-       (external_call_dead
-          (storage_trace_horizon (source_storage_trace am tx vs.vs_outcomes gobs))
-          tx (call_external (SOME vs.vs_outcomes) gobs am tx))
-       (EL k reached.vs_requests) (EL k (call_requests es))) ==>
-  call_result_rel_at_o2 gobs tops am tx es r es'
-Proof
-  cheat
-QED
-
-(* Arm B's third disjunct.  create_halt_exempt needs a non-static state, so
+(* The memory arm's third disjunct.  create_halt_exempt needs a non-static state, so
    at the static entry the shadow's exempt halt is read as the static
    abort prefix of the old memory disjunct. *)
 Theorem static_shadow_joint_arm_abort_prefix:

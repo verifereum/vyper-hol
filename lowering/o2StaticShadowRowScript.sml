@@ -970,19 +970,27 @@ Proof
 QED
 
 (* The entry rows selected_raw_memory gives at a static entry hold at its
-   shadow, where the cleared chain starts. *)
+   shadow, where the cleared chain starts.  lo is 0 at a call and the
+   immutables' length at a deployment. *)
 Theorem static_shadow_entry_rows:
   vs.vs_call_ctx.cc_static /\ static_write_free C vs /\
   EVERY wf_function C.ctx_functions /\
-  raw_unit_memory_ok C vs /\ ptr_discipline F 0 C vs /\ taint_within F D C vs /\
-  mem_inv dload_offset_ok C vs /\ mem_inv dload_headroom_ok C vs /\
-  mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
-    s.vs_code = vs.vs_code /\ s.vs_data_section = vs.vs_data_section) C vs ==>
+  raw_unit_memory_ok C vs /\ ptr_discipline F lo C vs /\ taint_within F D C vs /\
+  mem_inv dload_offset_ok C vs /\ mem_inv dload_headroom_ok C vs ==>
   raw_unit_memory_ok C (static_shadow vs) /\
-  ptr_discipline F 0 C (static_shadow vs) /\
+  ptr_discipline F lo C (static_shadow vs) /\
   taint_within F D C (static_shadow vs) /\
   mem_inv dload_offset_ok C (static_shadow vs) /\
-  mem_inv dload_headroom_ok C (static_shadow vs) /\
+  mem_inv dload_headroom_ok C (static_shadow vs)
+Proof
+  cheat
+QED
+
+Theorem static_shadow_dload_in_section:
+  vs.vs_call_ctx.cc_static /\ static_write_free C vs /\
+  EVERY wf_function C.ctx_functions /\
+  mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
+    s.vs_code = vs.vs_code /\ s.vs_data_section = vs.vs_data_section) C vs ==>
   mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
     s.vs_code = vs.vs_code /\ s.vs_data_section = vs.vs_data_section)
     C (static_shadow vs)

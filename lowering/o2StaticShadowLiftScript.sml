@@ -9,7 +9,7 @@ Ancestors
   ptrDiscipline decodeAbortDefs unitMemInv unitTransformDefs lowerDloadDefs
   gasEventPadding dftGasOracleDefs dftContractGas o1PassContract
   venomPassSchedule contextRawReachable passSimulationDefs venomWf
-  loadElimSites o1PassLift
+  o1PassLift
   venomExecSemantics venomState
   staticShadowRun staticShadowReachable staticShadowEntry staticShadowFrame
   contextCodegenRel codegenRel calleeTransport list
@@ -553,17 +553,6 @@ QED
    masked. *)
 Theorem static_shadow_rel_fn_entry_state:
   static_shadow_rel s sh ==> (fn_entry_state fn sh <=> fn_entry_state fn s)
-Proof
-  cheat
-QED
-
-(* The LoadElimination site facts, from the shadow to the static state.  Both
-   are read along a trace, and a trace steps instructions, which read the
-   flag, so this goes one way only. *)
-Theorem static_shadow_le_sites_ok:
-  s.vs_call_ctx.cc_static /\ static_shadow_rel s sh /\ MEM fn C.ctx_functions /\
-  le_sites_ok C fn sh ==>
-  le_sites_ok C fn s
 Proof
   cheat
 QED

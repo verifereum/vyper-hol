@@ -14,12 +14,15 @@
  *   7  o2_context_stage_37_56              positions 38 to 56, whole context
  *   8  o2_forwarding_pair_run_stage        named here only: held, no text.
  *      Its consumer is o2_run_venom_pipeline_fuel.
- *   9  raw_variant_deploy_entry_calldata_bound_own_mods
+ *   9  raw_variant_deploy_entry_calldata_bound_mods
  *                                          the driver's calldata bound, deploy side
- *  10  raw_variant_opt_entry_calldata_bound_own_mods
+ *  10  raw_variant_call_entry_calldata_bound_mods
  *                                          the driver's calldata bound, call side
  *  11  o2_call_entry_data_layout_mods, o2_deploy_entry_data_layout_mods
  *                                          the driver's data layout at the entry
+ *  12  o2_call_entry_code_layout_valid_mods,
+ *      o2_deploy_entry_code_layout_valid_mods
+ *                                          the driver's code layout at the entry
  *)
 Theory o2DriverOwedRows
 Ancestors
@@ -281,7 +284,7 @@ QED
 
 (* The antecedents on the walk's input are facts of the pruned pre-walk
    output, which the walk-input text concludes. *)
-Theorem o2_output_shape:
+val output_hyps = ``
   resolve_o2_policy policy = SOME rpolicy /\
   run_venom_pipeline (K T) (K T) (K T) rpolicy o2_pipeline_spec unit = SOME out /\
   run_pipeline_stages rpolicy o2_pipeline_spec.ps_pre_walk_stages unit
@@ -289,8 +292,17 @@ Theorem o2_output_shape:
   walk = prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context) /\
   o1_ctx_shape_at ShapeO2 walk.cu_context /\
   unit_labels_wf walk /\ unit_data_refs_ok walk /\ ir_supply_inst_ok supply /\
-  EVERY (o2_fn_row_no_djmp 0) walk.cu_context.ctx_functions ==>
-  o1_ctx_shape_at ShapeO2 out.po_unit.cu_context
+  EVERY (o2_fn_row_no_djmp 0) walk.cu_context.ctx_functions``;
+
+Theorem o2_output_shape:
+  ^output_hyps ==> o1_ctx_shape_at ShapeO2 out.po_unit.cu_context
+Proof
+  cheat
+QED
+
+(* What the layout of the output's data at the entry (section 11) asks of it. *)
+Theorem o2_output_data_refs_ok:
+  ^output_hyps ==> unit_labels_wf out.po_unit /\ unit_data_refs_ok out.po_unit
 Proof
   cheat
 QED
@@ -328,14 +340,14 @@ QED
 
 (* ===== 9. The calldata bound at a deployment ===== *)
 
-(* The deploy counterpart of raw_variant_opt_entry_calldata_bound_own.  A
-   deployment's call data is empty by deploy_state_rel_mods, the entry state
-   copies it, and raw_variant keeps the call context. *)
-Theorem raw_variant_deploy_entry_calldata_bound_own_mods:
+(* A deployment's call data is empty by deploy_state_rel_mods, the entry state
+   copies it, and raw_variant keeps the call context.  Any label map L will
+   do: lo_reloc makes it O1's entry state, lo_reloc_o2 O2's. *)
+Theorem raw_variant_deploy_entry_calldata_bound_mods:
   e2eDeployModsDefs$deploy_state_rel_mods mods exps deploy_bc am tx es /\
   raw_variant fmp vs
-    (e2eEntry$opt_entry_state_own prog prog' cplan es with
-       vs_alloca_next := imm_len_mods mods) ==>
+    (e2eEntry$entry_venom_state prog' cplan es with
+       <| vs_labels := L; vs_alloca_next := imm_len_mods mods |>) ==>
   LENGTH vs.vs_call_ctx.cc_calldata < dimword (:256)
 Proof
   cheat
@@ -343,10 +355,12 @@ QED
 
 (* ===== 10. The calldata bound at a call ===== *)
 
-(* raw_variant_opt_entry_calldata_bound_own over a module list. *)
-Theorem raw_variant_opt_entry_calldata_bound_own_mods:
+(* raw_variant_opt_entry_calldata_bound_own over a module list and any label
+   map. *)
+Theorem raw_variant_call_entry_calldata_bound_mods:
   e2eModsDefs$call_state_rel_mods mods exps bc am tx es /\
-  raw_variant fmp vs (e2eEntry$opt_entry_state_own prog prog' cplan es) ==>
+  raw_variant fmp vs
+    (e2eEntry$entry_venom_state prog' cplan es with vs_labels := L) ==>
   LENGTH vs.vs_call_ctx.cc_calldata < 2 ** 64
 Proof
   cheat
@@ -378,6 +392,38 @@ Theorem o2_deploy_entry_data_layout_mods:
   codegen$codegen_assembly rpolicy u = SOME prog /\ fin rpolicy prog = SOME prog' /\
   e2eDeployModsDefs$deploy_state_rel_mods mods exps (symbolResolve$assemble prog') am tx es ==>
   unit_data_layout u
+    (e2eEntry$entry_venom_state prog' cplan es with
+       <| vs_labels := n2w o_f codegenSymO2Mode$lo_reloc_o2 prog prog';
+          vs_alloca_next := imm_len_mods mods |>)
+Proof
+  cheat
+QED
+
+(* ===== 12. The code layout at the entry ===== *)
+
+(* opt_entry_code_layout_valid_own_mods at O2's shape and label map. *)
+Theorem o2_call_entry_code_layout_valid_mods:
+  fin IN asmOptimizer$accepted_finalizers /\
+  codegen$codegen_assembly rpolicy u = SOME prog /\ unit_shape_ok_at ShapeO2 u /\
+  fin rpolicy prog = SOME prog' /\
+  e2eModsDefs$call_state_rel_mods mods exps (symbolResolve$assemble prog') am tx es ==>
+  code_layout_valid
+    (e2eEntry$entry_venom_state prog' cplan es with
+       vs_labels := n2w o_f codegenSymO2Mode$lo_reloc_o2 prog prog')
+Proof
+  cheat
+QED
+
+(* deploy_entry_code_layout_mods at O2's label map; the bounds on the
+   constructor's arguments and on the code are its own hypotheses. *)
+Theorem o2_deploy_entry_code_layout_valid_mods:
+  fin IN asmOptimizer$accepted_finalizers /\
+  codegen$codegen_assembly rpolicy u = SOME prog /\ unit_shape_ok_at ShapeO2 u /\
+  fin rpolicy prog = SOME prog' /\
+  e2eDeployModsDefs$deploy_state_rel_mods mods exps (symbolResolve$assemble prog') am tx es /\
+  (!bs. e2eDeployModsDefs$constructor_args_encode_mods mods tx bs ==> LENGTH bs < 2 ** 128) /\
+  LENGTH (symbolResolve$assemble prog') < 65536 ==>
+  code_layout_valid
     (e2eEntry$entry_venom_state prog' cplan es with
        <| vs_labels := n2w o_f codegenSymO2Mode$lo_reloc_o2 prog prog';
           vs_alloca_next := imm_len_mods mods |>)

@@ -14,9 +14,12 @@
    - the run to `mid`: success of the pre-walk run;
    - check_contract and exports_ok: source_typing_ok_mods for a call,
      deploy_typing_ok_mods for a deployment, which the top theorems carry;
-   - the calldata bound: raw_variant_opt_entry_calldata_bound_own_mods for a
-     call, raw_variant_deploy_entry_calldata_bound_own_mods for a deployment
+   - the calldata bound: raw_variant_call_entry_calldata_bound_mods for a
+     call, raw_variant_deploy_entry_calldata_bound_mods for a deployment
      (both o2DriverOwedRows, admitted);
+   - code_layout_valid at O2's label map: o2_call_entry_code_layout_valid_mods
+     and o2_deploy_entry_code_layout_valid_mods (both o2DriverOwedRows,
+     admitted);
    - unit_data_layout of the output unit at the entry:
      o2_call_entry_data_layout_mods and o2_deploy_entry_data_layout_mods
      (both o2DriverOwedRows, admitted).
