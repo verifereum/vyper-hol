@@ -13603,6 +13603,11 @@ val loop_tail = ``\exit_lbl incr_lbl cond_lbl counter.
      comp_return ()
   od``
 
+Overload compile_for_range_prefix =
+  ``\cenv id fty start_e end_e bound. ^range_prefix``
+
+Overload compile_for_loop_tail = loop_tail
+
 Triviality range_loop_split:
   ^range_loop = comp_bind ^range_prefix (\(env, exit_lbl, incr_lbl, cond_lbl, counter).
     comp_ignore_bind (compile_stmts env (InLoop exit_lbl incr_lbl) ty loop_body)
@@ -14148,7 +14153,7 @@ Proof
   FIRST (map (MATCH_MP_TAC o BETA_RULE) [array_loop_prefix_shape, range_loop_prefix_shape]) >> simp[]
 QED
 
-Theorem compile_for_range_shape_mode[local]:
+Theorem compile_for_range_shape_mode:
   !cenv lctx ty id fty start_e end_e bound body.
     ~supported_expr_exists (expr_shape_root_mode static) start_e /\
     ~supported_expr_exists (expr_shape_root_mode static) end_e /\
@@ -14606,6 +14611,88 @@ Resume compile_stmt_shape_mode[expr]:
   irule shape_step_return_mode >> simp[]
 QED
 Finalise compile_stmt_shape_mode
+
+(* The held counter was allocated before the body. The tail uses that
+   counter and names minted after the body. *)
+Theorem compile_for_range_shape_scope_cut:
+  ~supported_expr_exists (expr_shape_root_mode F) start_e /\
+  ~supported_expr_exists (expr_shape_root_mode F) end_e /\
+  ~supported_stmts_expr_exists (expr_shape_root_mode F) loop_body /\
+  shape_state st /\ cenv_shape_mode_ok VP F st cenv /\
+  shape_fresh_names VP st /\ loop_ctx_shape_ok lctx /\
+  ^range_loop st = (result,out_st) ==>
+  shape_state out_st /\
+  ?env exit_lbl incr_lbl cond_lbl counter mid after_body.
+    ^range_prefix st = ((env,exit_lbl,incr_lbl,cond_lbl,counter),mid) /\
+    shape_state mid /\ cenv_shape_mode_ok VP F mid env /\
+    shape_fresh_names VP mid /\ loop_ctx_shape_ok (InLoop exit_lbl incr_lbl) /\
+    SND (compile_stmts env (InLoop exit_lbl incr_lbl) ty loop_body mid) = after_body /\
+    compile_for_loop_tail exit_lbl incr_lbl cond_lbl counter after_body = (result,out_st) /\
+    cs_extends st mid /\ st.cs_next_var <= mid.cs_next_var /\
+    mid.cs_next_var <= after_body.cs_next_var /\
+    cs_extends after_body out_st /\ after_body.cs_next_var <= out_st.cs_next_var /\
+    (!es es'. mid.cs_next_var <= es.cs_next_var /\
+      es'.cs_next_var <= after_body.cs_next_var ==>
+      EVERY (shape_inst_names (\v. not_fresh_at es v \/ ~not_fresh_at es' v))
+        (added_insts after_body out_st))
+Proof
+  strip_tac >>
+  conj_tac
+  >- (mp_tac (Q.SPECL [`cenv`, `lctx`, `ty`, `id`, `fty`, `start_e`, `end_e`,
+        `bound`, `loop_body`] (Q.INST [`static` |-> `F`] compile_for_range_shape_mode)) >>
+      impl_tac >- asm_simp_tac bool_ss [cj 2 compile_stmt_shape_mode] >>
+      simp_tac bool_ss [shape_mode_step_def] >>
+      disch_then (qspecl_then [`st`, `result`, `out_st`] mp_tac) >> simp[]) >>
+  Cases_on `^range_prefix st` >> rename1 `^range_prefix st = (parts,mid)` >>
+  PairCases_on `parts` >>
+  rename1 `^range_prefix st = ((env,brk,incr,cond,counter),mid)` >>
+  mp_tac (SIMP_RULE (srw_ss()) [shape_mode_step_def] (BETA_RULE (Q.INST
+    [`static` |-> `F`, `internal` |-> `IS_SOME cenv.ce_return_pc`] range_loop_prefix_shape))) >>
+  simp[] >> disch_then (qspecl_then [`st`, `(env,brk,incr,cond,counter)`, `mid`] mp_tac) >>
+  simp[] >> strip_tac >>
+  `loop_ctx_shape_ok (InLoop brk incr) /\ shape_fresh_names VP mid` by
+    (simp[loop_ctx_shape_ok_def, jump_label_ok_def] >> metis_tac[shape_fresh_names_mono]) >>
+  Cases_on `compile_stmts env (InLoop brk incr) ty loop_body mid` >>
+  rename1 `compile_stmts env (InLoop brk incr) ty loop_body mid = (body_result,after_body)` >>
+  mp_tac (BETA_RULE (PURE_REWRITE_RULE [shape_mode_step_def] (Q.SPECL
+    [`env`, `InLoop brk incr`, `ty`, `loop_body`]
+    (Q.INST [`static` |-> `F`] (cj 2 compile_stmt_shape_mode))))) >>
+  impl_tac >- simp[] >> disch_then (qspecl_then [`mid`, `body_result`, `after_body`] mp_tac) >>
+  simp[] >> strip_tac >>
+  `(^loop_tail brk incr cond counter) after_body = (result,out_st)` by
+    (qpat_assum `compile_stmt _ _ _ (For _ _ (Range _ _) _ _) st = _` mp_tac >>
+     PURE_ONCE_REWRITE_TAC [range_loop_split] >>
+     CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [comp_bind_def])) >>
+     asm_simp_tac bool_ss [LET_THM, pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND] >>
+     CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [comp_ignore_bind_def])) >>
+     CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [comp_bind_def])) >>
+     asm_simp_tac bool_ss [LET_THM, pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND]) >>
+  pop_assum (assume_tac o BETA_RULE) >>
+  `plain_operand VP after_body (Var counter)` by metis_tac[plain_operand_mono_mode] >>
+  simp[] >>
+  NTAC 3 (conj_tac >- fs[shape_mode_extends_def]) >>
+  `!P. plain_operand P after_body (Var counter) /\ shape_fresh_names P after_body ==>
+    shape_mode_extends P F (IS_SOME cenv.ce_return_pc) compiler_label after_body out_st` by
+    (gen_tac >>
+     mp_tac (BETA_RULE (REWRITE_RULE [shape_mode_step_def] (Q.INST
+       [`VP` |-> `P`, `static` |-> `F`, `internal` |-> `IS_SOME cenv.ce_return_pc`,
+        `exit_lbl` |-> `brk`, `incr_lbl` |-> `incr`, `cond_lbl` |-> `cond`] loop_tail_shape))) >>
+     impl_tac >- simp[] >>
+     disch_then (qspecl_then [`after_body`, `result`, `out_st`] mp_tac) >> simp[]) >>
+  `cs_extends after_body out_st /\ after_body.cs_next_var <= out_st.cs_next_var` by
+    (`shape_fresh_names VP after_body` by metis_tac[shape_fresh_names_mono] >>
+     qpat_assum `!P. _ ==> shape_mode_extends P F _ _ _ _` (qspec_then `VP` mp_tac) >>
+     disch_then (drule_all_then (mp_tac o REWRITE_RULE [shape_mode_extends_def])) >> simp[]) >>
+  simp[] >>
+  rpt strip_tac >>
+  qabbrev_tac `scope = \v. not_fresh_at es v \/ ~not_fresh_at es' v` >>
+  `shape_fresh_names scope after_body` by
+    (simp[Abbr `scope`, shape_fresh_names_def] >> metis_tac[loweringShapeDefsTheory.not_fresh_at_mono]) >>
+  `plain_operand scope after_body (Var counter)` by
+    (fs[Abbr `scope`, plain_operand_def] >> metis_tac[loweringShapeDefsTheory.not_fresh_at_mono]) >>
+  qpat_assum `!P. _ ==> shape_mode_extends P F _ _ _ _` (qspec_then `scope` mp_tac) >>
+  disch_then (drule_all_then (mp_tac o REWRITE_RULE [shape_mode_extends_def])) >> simp[Abbr `scope`]
+QED
 
 (* ===== Module lowering ===== *)
 

@@ -4586,6 +4586,101 @@ Overload peak_region_with_extend_runs =
     peak_target_region_step window allowed binds st st' /\
     ^target_restore_witnesses (^compile_extend_run st st') allowed st st'``
 
+Overload peak_scoped_extend_run =
+  ``\first last ai ri.
+    ?ce dst loc elem cap src_ty src_vv es es'.
+      cs_extends first es /\ cs_extends es es' /\ cs_extends es' last /\
+      first.cs_next_var <= es.cs_next_var /\ es'.cs_next_var <= last.cs_next_var /\
+      compile_state_ok es /\ shape_state es /\ cenv_shape_mode_ok (K T) F es ce /\
+      compile_extend_array ce dst loc elem cap src_ty src_vv es = ((),es') /\
+      MEM ai (added_insts es es') /\ MEM ri (added_insts es es') /\
+      EVERY (shape_inst_names (\v. not_fresh_at es v \/ ~not_fresh_at es' v))
+        (added_insts es' last)``
+
+Theorem peak_scoped_extend_run_weaken_start:
+  cs_extends a b /\ a.cs_next_var <= b.cs_next_var /\
+  peak_scoped_extend_run b c ai ri ==> peak_scoped_extend_run a c ai ri
+Proof
+  simp_tac bool_ss [] >> strip_tac >>
+  rename1 `compile_extend_array ce dst loc elem cap src_ty src_vv es = ((),es')` >>
+  qexistsl_tac [`ce`, `dst`, `loc`, `elem`, `cap`, `src_ty`, `src_vv`, `es`, `es'`] >>
+  asm_simp_tac bool_ss [] >> metis_tac[cs_extends_trans, LESS_EQ_TRANS]
+QED
+
+Theorem peak_scoped_extend_run_append:
+  cs_extends b c /\ b.cs_next_var <= c.cs_next_var /\
+  (!es es'. a.cs_next_var <= es.cs_next_var /\ es'.cs_next_var <= b.cs_next_var ==>
+    EVERY (shape_inst_names (\v. not_fresh_at es v \/ ~not_fresh_at es' v))
+      (added_insts b c)) /\
+  peak_scoped_extend_run a b ai ri ==> peak_scoped_extend_run a c ai ri
+Proof
+  simp_tac bool_ss [] >> strip_tac >>
+  rename1 `compile_extend_array ce dst loc elem cap src_ty src_vv es = ((),es')` >>
+  qexistsl_tac [`ce`, `dst`, `loc`, `elem`, `cap`, `src_ty`, `src_vv`, `es`, `es'`] >>
+  drule_all_then SUBST1_TAC compilerInstructionSuffixTheory.added_insts_append >>
+  asm_simp_tac bool_ss [EVERY_APPEND] >> metis_tac[cs_extends_trans, LESS_EQ_TRANS]
+QED
+
+Overload peak_region_with_scoped_extend_runs =
+  ``\window allowed binds st st'.
+    peak_target_region_step window allowed binds st st' /\
+    ^target_restore_witnesses (peak_scoped_extend_run st st') allowed st st'``
+
+Theorem peak_target_region_step_compose_scoped_extend_runs:
+  peak_region_with_scoped_extend_runs w t p a b /\
+  peak_region_with_scoped_extend_runs w t p b c /\
+  a.cs_next_var <= b.cs_next_var /\ b.cs_next_var <= c.cs_next_var /\
+  (!es es'. a.cs_next_var <= es.cs_next_var /\ es'.cs_next_var <= b.cs_next_var ==>
+    EVERY (shape_inst_names (\v. not_fresh_at es v \/ ~not_fresh_at es' v))
+      (added_insts b c)) ==>
+  peak_region_with_scoped_extend_runs w t p a c
+Proof
+  simp_tac bool_ss [] >> strip_tac >>
+  `cs_extends a b /\ cs_extends b c` by
+    fs[peak_target_region_step_def, peak_target_emit_step_def] >>
+  irule (SIMP_RULE bool_ss [] (Q.INST [`witness` |-> `peak_scoped_extend_run`]
+    peak_target_region_step_compose_with_restore)) >>
+  qexists_tac `b` >> asm_simp_tac bool_ss [] >>
+  rpt gen_tac >> disch_then (DISJ_CASES_THEN assume_tac)
+  >- (irule (SIMP_RULE bool_ss [] peak_scoped_extend_run_append) >>
+      qexists_tac `b` >> asm_simp_tac bool_ss []) >>
+  irule (SIMP_RULE bool_ss [] peak_scoped_extend_run_weaken_start) >>
+  qexists_tac `b` >> asm_simp_tac bool_ss []
+QED
+
+Theorem peak_target_scoped_runs_after_plain_prefix:
+  peak_target_region_step w t p a c /\
+  peak_target_emit_step t a b /\
+  EVERY (\i. i.inst_opcode <> SETFMP) (added_insts a b) /\
+  a.cs_next_var <= b.cs_next_var /\
+  peak_region_with_scoped_extend_runs w more binds b c /\
+  (!lbl. lbl IN more /\ lbl NOTIN t ==>
+      lbl NOTIN compiler_labels_future b.cs_next_label) ==>
+  peak_region_with_scoped_extend_runs w t p a c
+Proof
+  simp_tac bool_ss [] >> rpt strip_tac >>
+  `cs_extends a b /\ cs_extends b c /\ compile_state_ok b /\ compile_state_ok c /\
+   a.cs_next_label <= b.cs_next_label` by
+    fs[peak_target_region_step_def, peak_target_emit_step_def] >>
+  drule_all peak_target_guard >> simp_tac bool_ss [] >> strip_tac >>
+  `(!lbl. lbl IN more ==> lbl NOTIN compiler_labels_future b.cs_next_label)` by
+    metis_tac[] >>
+  `peak_new_position b c bk r` by
+    (CCONTR_TAC >> drule_all peak_new_position_split >> strip_tac >>
+     drule_all_then assume_tac peak_new_position_added >>
+     fs[EVERY_MEM] >> metis_tac[]) >>
+  qpat_x_assum `_ ==> !bk r. peak_new_position b c bk r /\ _ ==> _`
+    mp_tac >> impl_tac >- asm_simp_tac bool_ss [] >>
+  disch_then drule_all >>
+  disch_then (qx_choose_then `b0` (qx_choose_then `i` (qx_choose_then `mids`
+    (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac assume_tac))))) >>
+  qexistsl_tac [`b0`, `i`, `mids`] >>
+  conj_tac >- metis_tac[peak_restore_region_weaken_input] >>
+  conj_tac >- metis_tac[peak_new_position_lift_later] >>
+  irule (SIMP_RULE bool_ss [] peak_scoped_extend_run_weaken_start) >>
+  qexists_tac `b` >> asm_simp_tac bool_ss []
+QED
+
 Theorem peak_target_region_step_compose_extend_runs:
   peak_target_region_step window allowed binds a b /\
   peak_target_region_step window allowed binds b c /\
@@ -4606,10 +4701,10 @@ Proof
   simp[] >> irule cs_extends_trans >> goal_assum drule >> simp[]
 QED
 
-Theorem peak_target_region_step_no_restore_runs:
+Theorem peak_target_region_step_no_restore_with_witness:
   peak_target_region_step window allowed binds st st' /\
   EVERY (\i. i.inst_opcode <> SETFMP) (added_insts st st') ==>
-  ^target_restore_witnesses (^compile_extend_run st st') allowed st st'
+  ^target_restore_witnesses witness allowed st st'
 Proof
   simp_tac bool_ss [] >> rpt strip_tac >>
   `cs_extends st st' /\ compile_state_ok st'` by
@@ -4618,6 +4713,15 @@ Proof
   qpat_x_assum `EVERY _ (added_insts _ _)` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
   disch_then drule >> simp[]
 QED
+
+Theorem peak_target_region_step_no_restore_runs =
+  BETA_RULE (Q.INST [`witness` |-> `^compile_extend_run st st'`]
+    peak_target_region_step_no_restore_with_witness)
+
+Theorem peak_target_region_step_no_restore_scoped_runs =
+  BETA_RULE (Q.INST [`witness` |-> `peak_scoped_extend_run st st'`]
+    peak_target_region_step_no_restore_with_witness)
+
 
 (* The concrete extend call attaches its run before generic composition
    enlarges the enclosing statement's instruction slice. *)
@@ -4760,6 +4864,16 @@ Theorem peak_target_region_mono[local]:
 Proof
   rw[peak_target_region_step_def] >> fs[EVERY_MEM, SUBSET_DEF] >>
   metis_tac[peak_target_emit_mono, SUBSET_DEF]
+QED
+
+Theorem peak_target_region_mono_scoped_runs:
+  allowed SUBSET more /\ binds SUBSET pending /\
+  peak_region_with_scoped_extend_runs w allowed binds a b ==>
+  peak_region_with_scoped_extend_runs w more pending a b
+Proof
+  simp_tac bool_ss [] >> strip_tac >> conj_tac
+  >- metis_tac[peak_target_region_mono] >>
+  rpt strip_tac >> first_x_assum irule >> fs[SUBSET_DEF] >> metis_tac[]
 QED
 
 Theorem peak_target_region_mono_extend_runs:

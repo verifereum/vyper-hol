@@ -2625,6 +2625,10 @@ Overload function_dalloca_windows_with_extend_runs =
         MEM (EL i b0.bb_instructions) (added_insts st st') /\
         MEM (EL r bk.bb_instructions) (added_insts st st')``
 
+Theorem runtime_finish_region_package_with_scoped_code =
+  BETA_RULE (Q.INST [`slice_witness` |-> `peak_scoped_extend_run`]
+    runtime_finish_region_package_with_code)
+
 Theorem runtime_finish_region_package_with_extend_runs:
   (lbl = "__entry" \/ lbl = "__deploy") /\
   peak_region_with_extend_runs w a p (initial_compile_state lbl) mid /\
