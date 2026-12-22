@@ -318,6 +318,79 @@ Proof
   fs[shape_mode_extends_def]
 QED
 
+Theorem runtime_grouped_entry_scoped_empty:
+  compile_state_ok s /\ shape_state s /\ ALL_DISTINCT (k::ls) /\
+  set (k::ls) SUBSET allowed /\ (!l. MEM l (k::ls) ==> label_external s l) /\
+  EVERY (external_job_shape_mode_ok (not_fresh_at s) F s) jobs /\
+  LIST_REL (^scoped_grouped_job w) jobs ls /\ fallback_shape_mode_ok F fb /\
+  (case fb of NONE => T | SOME (ce,pay,nr,key,tr,vw,fbody,rt) =>
+    !t. compile_state_ok t ==> peak_region_with_scoped_extend_runs w {} {} t
+      (SND (compile_fallback_body ce pay nr key tr vw fbody rt t))) /\
+  emit_inst JMP [Label k] [] s = (u,cut) /\
+  compile_external_jobs jobs cut = ((),jobs_end) /\ new_block k jobs_end = (v,fb_start) /\
+  (case fb of NONE => compile_empty_revert | SOME (ce,pay,nr,key,tr,vw,fbody,rt) =>
+    compile_fallback_body ce pay nr key tr vw fbody rt) fb_start = ((),last) ==>
+  peak_region_with_scoped_extend_runs w allowed (set (k::ls)) s last
+Proof
+  simp_tac bool_ss [MEM, LIST_TO_SET, INSERT_SUBSET, ALL_DISTINCT, DISJ_IMP_THM,
+    FORALL_AND_THM] >> strip_tac >>
+  drule_all_then (strip_assume_tac o Q.SPEC `w`)
+    (Q.INST [`VP` |-> `K T`] runtime_grouped_closing_jump) >>
+  `compile_state_ok cut /\ cs_extends s cut` by fs[peak_target_region_step_def, peak_target_emit_step_def] >>
+  drule compilerInstructionSuffixTheory.added_insts_emit_inst >> strip_tac >>
+  `!P. (!x. not_fresh_at s x ==> P x) ==> EVERY (external_job_shape_mode_ok P F cut) jobs` by
+    (fs[EVERY_MEM] >> rpt strip_tac >> rename1 `MEM job jobs` >>
+     `external_job_shape_mode_ok (not_fresh_at s) F s job` by res_tac >>
+     Cases_on `job` >> fs[external_job_shape_mode_ok_def, kwarg_vars_shape_mode_def,
+       EVERY_MEM, pairTheory.FORALL_PROD, plain_operand_def] >>
+     qpat_x_assum `emit_inst JMP _ _ _ = _`
+       (strip_assume_tac o SIMP_RULE bool_ss [loweringShapeRulesTheory.emit_inst_eq, pairTheory.PAIR_EQ]) >>
+     gvs[state_insts_def, all_blocks_def, opaque_out_def, mk_inst_def, not_fresh_at_def] >>
+     rpt gen_tac >> strip_tac >> first_x_assum drule >>
+     rpt strip_tac >> gvs[] >>
+     qmatch_goalsub_abbrev_tac `inst = jmp` >> Cases_on `inst = jmp` >>
+     fs[Abbr `jmp`] >> metis_tac[]) >>
+  `peak_region_with_scoped_extend_runs w allowed (set ls) cut jobs_end` by
+    (mp_tac (Q.SPECL [`jobs`,`ls`,`cut`] (Q.INST [`origin` |-> `s`] runtime_deferred_jobs_scoped)) >>
+     impl_tac >- fs[] >> fs[]) >>
+  `shape_state jobs_end /\ cut.cs_next_var <= jobs_end.cs_next_var` by
+    (mp_tac (Q.INST [`s` |-> `cut`,`VP` |-> `K T`] grouped_jobs_shape) >>
+     asm_simp_tac (srw_ss()) [shape_mode_extends_def]) >>
+  `peak_region_with_scoped_extend_runs w allowed (k INSERT set ls) cut last` by
+    (mp_tac (Q.INST [`s` |-> `cut`,`p` |-> `set ls`,`a` |-> `allowed`,
+        `m` |-> `compile_external_jobs jobs`]
+        (INST_TYPE [alpha |-> oneSyntax.one_ty] runtime_region_fallback_after_scoped)) >>
+     impl_tac >-
+       (`label_external cut k` by metis_tac[] >>
+        `k NOTIN set ls` by simp[] >>
+        qpat_x_assum `cut.cs_next_var = s.cs_next_var` (assume_tac o SYM) >>
+        RULE_ASSUM_TAC (CONV_RULE (REDEPTH_CONV BETA_CONV)) >>
+        CONV_TAC (REDEPTH_CONV BETA_CONV) >>
+        asm_simp_tac bool_ss [pairTheory.SND] >> first_assum ACCEPT_TAC) >>
+     fs[comp_ignore_bind_def, comp_bind_def]) >>
+  `EVERY (\i. i.inst_opcode <> SETFMP) (added_insts s cut)` by simp[mk_inst_def] >>
+  `s.cs_next_var <= cut.cs_next_var` by simp[] >>
+  qpat_x_assum `cut.cs_next_var = s.cs_next_var` kall_tac >>
+  `peak_region_with_scoped_extend_runs w allowed {} s cut` by
+    (mp_tac (Q.INST [`window` |-> `w`, `allowed` |-> `allowed`,
+       `binds` |-> `{}:string set`, `st` |-> `s`, `st'` |-> `cut`]
+       peak_target_region_step_no_restore_scoped_runs) >>
+     RULE_ASSUM_TAC (SIMP_RULE bool_ss []) >> asm_simp_tac bool_ss []) >>
+  `peak_region_with_scoped_extend_runs w allowed (k INSERT set ls) s cut` by
+    (mp_tac (Q.INST [`binds` |-> `{}:string set`, `pending` |-> `k INSERT set ls`,
+       `allowed` |-> `allowed`, `more` |-> `allowed`, `a` |-> `s`, `b` |-> `cut`]
+       peak_target_region_mono_scoped_runs) >>
+     RULE_ASSUM_TAC (CONV_RULE (REDEPTH_CONV BETA_CONV)) >>
+     asm_simp_tac bool_ss [EMPTY_SUBSET, SUBSET_REFL] >> strip_tac >> first_assum ACCEPT_TAC) >>
+  `peak_target_region_step w allowed (k INSERT set ls) s last` by
+    (irule peak_target_region_step_compose >> qexists_tac `cut` >> fs[]) >>
+  `peak_target_emit_step allowed s cut` by fs[peak_target_region_step_def] >>
+  mp_tac (Q.SPECL [`allowed`,`k INSERT set ls`,`s`,`cut`,`last`,`allowed`,`k INSERT set ls`]
+    (Q.GENL [`t`,`p`,`a`,`b`,`c`,`more`,`binds`] peak_target_scoped_runs_after_plain_prefix)) >>
+  RULE_ASSUM_TAC (CONV_RULE (REDEPTH_CONV BETA_CONV)) >>
+  asm_simp_tac bool_ss []
+QED
+
 (* Induct after the dispatch prefix, then attach that prefix with prev empty. *)
 Theorem runtime_grouped_entry_scoped_tail:
   compile_state_ok first /\ shape_state first /\ plain_operand (K T) first mid /\
