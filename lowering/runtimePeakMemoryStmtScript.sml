@@ -1981,7 +1981,8 @@ Theorem peak_stmt_declaration_fields[local]:
        (FST (declare_local ce id ty a)).ce_ctor_exit_label = ce.ce_ctor_exit_label /\
        (FST (declare_local ce id ty a)).ce_struct_fields = ce.ce_struct_fields) /\
   (!a. (FST (declare_stmt_local ce s a)).ce_func_defaults = ce.ce_func_defaults /\
-       (FST (declare_stmt_local ce s a)).ce_ctor_exit_label = ce.ce_ctor_exit_label)
+       (FST (declare_stmt_local ce s a)).ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+       (FST (declare_stmt_local ce s a)).ce_struct_fields = ce.ce_struct_fields)
 Proof
   simp[declare_local_defaults, declare_stmt_local_defaults] >> conj_tac
   >- (Cases_on `ce.ce_alloca_locals` >>
