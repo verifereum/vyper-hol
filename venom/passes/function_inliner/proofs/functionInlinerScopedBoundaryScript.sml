@@ -5995,7 +5995,9 @@ Overload inl_boundary_covers[local] =
          inl_boundary_prefix opening_ok vs C C' lo D explicit site prefix q cut) \/
       (k < LENGTH dst /\ inl_return_copy_event (EL k dst))``
 
-(* TEMPORARILY CHEATED - untested unlanded prelude support. Diagnostic only.
+Triviality inl_boundary_decoder_not_setfmp:
+  wf_function fn /\ active_inst fn i s /\ inl_room_decoder_position fn s ==>
+  i.inst_opcode <> SETFMP
 Proof
   strip_tac >> drule_all loadElimOccurrenceTheory.le_active_inst_lookup >> strip_tac >>
   fs[inl_room_decoder_position_def] >> gvs[] >>
@@ -6005,13 +6007,6 @@ Proof
     (qspec_then `s.vs_inst_idx` mp_tac) >>
   Cases_on `(EL s.vs_inst_idx bb.bb_instructions).inst_opcode = SETFMP` >>
   simp[pure_decode_opcode_def, operand_only_opcode_def]
-QED
-*)
-Triviality inl_boundary_decoder_not_setfmp:
-  wf_function fn /\ active_inst fn i s /\ inl_room_decoder_position fn s ==>
-  i.inst_opcode <> SETFMP
-Proof
-  cheat
 QED
 
 (* TEMPORARILY CHEATED - untested unlanded prelude support. Diagnostic only.
