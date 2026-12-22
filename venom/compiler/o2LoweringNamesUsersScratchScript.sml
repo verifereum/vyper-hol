@@ -4,7 +4,7 @@ Ancestors
   functionInlinerRestoreContract pointerClosure pointerConfinedDefs extendRestoreGeometry
   lowerDloadPtrClosure
   loweringCallBudgetHistory venomExecProofs venomWf bodyFullExtendCodeCuts
-  runtimePeakMemoryCode linkedDeployDallocaWindows cfgTransform slotLoopFirstRepeat wordCopyFirstRepeat
+  runtimePeakMemoryCode runtimePeakMemoryPackage loweringOutputFreshness linkedDeployDallocaWindows cfgTransform slotLoopFirstRepeat wordCopyFirstRepeat
   exprLoweringProps stmtLoweringMono
   venomInstructionPositionProps stmtLowering fragExec
   compileEnv context emitHelper emitHelperProps venomInst
@@ -1257,7 +1257,8 @@ QED
 
 Triviality restore_extend_run_label_path:
   compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') /\
-  ^restore_extend_cut fn opening a closing r st st' /\ wf_function fn /\
+  compile_state_ok st /\ fn_has_code st st' fn /\ wf_function fn /\
+  MEM (EL a opening.bb_instructions) (added_insts st st') /\ MEM (EL r closing.bb_instructions) (added_insts st st') /\
   extend_restore_ok fn.fn_blocks opening a mids closing r ==>
   RTC (fn_succ fn) opening.bb_label closing.bb_label
 Proof
@@ -1286,37 +1287,35 @@ Proof
   drule_all restore_extend_run_exit_path >> simp[]
 QED
 
-Theorem lowered_unit_setfmp_matched_opening:
+Theorem lowered_unit_setfmp_extend_run:
   (if deploy then lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bytecode
    else lower_vyper_runtime_unit_mods mods exps rpolicy) = SOME unit /\
   MEM fn unit.cu_context.ctx_functions /\
   MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
   (EL r closing.bb_instructions).inst_opcode = SETFMP ==>
-  ?opening a mids. extend_restore_ok fn.fn_blocks opening a mids closing r
+  ?opening a mids ce dst loc elem cap sty vv st st'.
+    extend_restore_ok fn.fn_blocks opening a mids closing r /\
+    compile_state_ok st /\ fn_has_code st st' fn /\
+    compile_extend_array ce dst loc elem cap sty vv st = ((),st') /\
+    MEM (EL a opening.bb_instructions) (added_insts st st') /\
+    MEM (EL r closing.bb_instructions) (added_insts st st')
 Proof
   strip_tac >>
-  `function_dalloca_windows (K (K T)) fn` by
+  `function_dalloca_windows_with_extend_runs (K (K T)) fn` by
     (Cases_on `deploy` >> gvs[]
-     >- (irule (Q.INST [`window` |-> `K (K T)`]
-           linkedDeployDallocaWindowsTheory.lower_vyper_deploy_unit_dalloca_windows_mods) >>
+     >- (irule (SIMP_RULE bool_ss [] (Q.INST [`window` |-> `K (K T)`, `track` |-> `T`]
+           linkedDeployDallocaWindowsTheory.lower_vyper_deploy_unit_dalloca_windows_mods_with_runs)) >>
          simp[] >> metis_tac[])
-     >- (irule (Q.INST [`window` |-> `K (K T)`]
-           linkedRuntimeDallocaWindowsTheory.lower_vyper_runtime_unit_dalloca_windows_mods) >>
+     >- (irule (SIMP_RULE bool_ss [] (Q.INST [`window` |-> `K (K T)`, `track` |-> `T`]
+           linkedRuntimeDallocaWindowsTheory.lower_vyper_runtime_unit_dalloca_windows_mods_with_runs)) >>
          simp[] >> metis_tac[])) >>
-  fs[function_dalloca_windows_def]
+  fs[] >> metis_tac[]
 QED
 
 Theorem lowered_unit_restore_extend_opening_path:
   (if deploy then lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bytecode
    else lower_vyper_runtime_unit_mods mods exps rpolicy) = SOME unit /\
-  (!fn. MEM fn unit.cu_context.ctx_functions ==> wf_function fn) /\
-  (!fn. MEM fn unit.cu_context.ctx_functions ==>
-    !closing r. MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
-      (EL r closing.bb_instructions).inst_opcode = SETFMP ==>
-      ?opening a mids cenv dst loc elem cap src_ty src_vv st st'.
-        extend_restore_ok fn.fn_blocks opening a mids closing r /\
-        compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') /\
-        ^restore_extend_cut fn opening a closing r st st') ==>
+  (!fn. MEM fn unit.cu_context.ctx_functions ==> wf_function fn) ==>
   !fn. MEM fn unit.cu_context.ctx_functions ==>
     !opening a mids closing r. extend_restore_ok fn.fn_blocks opening a mids closing r ==>
       RTC (fn_succ fn) opening.bb_label closing.bb_label
@@ -1326,15 +1325,24 @@ Proof
   `MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
    (EL r closing.bb_instructions).inst_opcode = SETFMP` by
     fs[extend_restore_ok_def, LET_THM] >>
-  qpat_x_assum `!fn. _ ==> !closing r. _`
-    (drule_then (qspecl_then [`closing`,`r`] mp_tac)) >>
-  asm_rewrite_tac[] >> strip_tac >>
+  drule_all_then strip_assume_tac lowered_unit_setfmp_extend_run >>
   rename1 `extend_restore_ok fn.fn_blocks run_open run_a run_mids closing r` >>
   `opening = run_open` by
-    (mp_tac (Q.INST [`opening` |-> `run_open`, `a` |-> `run_a`,
-                        `other` |-> `opening`, `b` |-> `a`,
-                        `mids` |-> `run_mids`, `extra` |-> `mids`]
-      restore_extend_opening_unique) >> asm_rewrite_tac[] >> strip_tac >> first_assum ACCEPT_TAC) >>
+    (fs[extend_restore_ok_def, LET_THM, wf_function_def] >>
+     `?v. (EL a opening.bb_instructions).inst_outputs = [v] /\
+          (EL run_a run_open.bb_instructions).inst_outputs = [v]` by
+       metis_tac[CONS_11, venomStateTheory.operand_11] >>
+     pop_assum strip_assume_tac >>
+     `MEM (EL a opening.bb_instructions) (fn_insts fn) /\
+      MEM (EL run_a run_open.bb_instructions) (fn_insts fn)` by
+       metis_tac[venomFnInstsProofsTheory.MEM_fn_insts, EL_MEM] >>
+     `FILTER (\i. MEM v i.inst_outputs) (fn_insts fn) = [EL a opening.bb_instructions]` by
+       (Cases_on `deploy` >> fs[] >>
+        FIRST (map (drule o BETA_RULE)
+          [lowering_runtime_unique_nonassign_outputs, lowering_deploy_unique_nonassign_outputs]) >>
+        disch_then (qspecl_then [`fn`, `EL a opening.bb_instructions`, `v`] mp_tac) >> simp[]) >>
+     qpat_x_assum `FILTER _ _ = _` (mp_tac o Q.AP_TERM `MEM (EL run_a run_open.bb_instructions)`) >>
+     gvs[MEM_FILTER] >> metis_tac[fn_inst_ids_distinct_position_unique]) >>
   asm_rewrite_tac[] >> drule_all restore_extend_run_label_path >> simp[]
 QED
 

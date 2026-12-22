@@ -365,30 +365,65 @@ Proof
   strip_tac >> irule (SIMP_RULE (srw_ss()) [] deploy_region_constructor_exit) >> fs[]
 QED
 
-Theorem deploy_constructor_entry_region:
+fun deploy_no_restore th =
+  SIMP_RULE (srw_ss()) [DISJ_IMP_THM, FORALL_AND_THM,
+    ctorCallFreeRulesTheory.state_inst_suffix_def]
+    (Q.INST [`P` |-> `\opc. opc <> SETFMP`] th);
+
+fun deploy_scaffold rules =
+  W (fn (_, goal) =>
+    let val geometry = find_term (can (match_term ``peak_target_region_step _ _ _ _ _``))
+    in mp_tac (PART_MATCH geometry runtime_entry_plain (geometry goal)) end) >>
+  simp rules >> impl_tac
+  >- (PURE_REWRITE_TAC [added_insts_def, GSYM ctorCallFreeRulesTheory.state_inst_suffix_def] >>
+      rpt (FIRST [COND_CASES_TAC, gen_tac, disch_tac,
+        ho_match_mp_tac ctorCallFreeRulesTheory.every_state_insts_bind_suffix >> conj_tac,
+        ho_match_mp_tac ctorCallFreeRulesTheory.every_state_insts_ignore_bind_suffix >> conj_tac,
+        CHANGED_TAC (simp ([comp_bind_def, comp_return_def, pairTheory.UNCURRY,
+          ctorCallFreeRulesTheory.state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL] @
+          map deploy_no_restore
+            [outcomes_free_fixed_region, outcomes_free_register_constructor_args,
+             outcomes_free_constructor_epilogue_suffix, cj 1 outcomes_free_nonreentrant,
+             cj 2 outcomes_free_nonreentrant, ctorCallFreeRulesTheory.opcode_every_emit_op_suffix,
+             ctorCallFreeRulesTheory.opcode_every_emit_void_suffix]))])) >>
+  simp[];
+
+fun deploy_ignore allowed =
+  irule (SIMP_RULE (srw_ss()) []
+    (Q.INST [`a` |-> allowed, `q` |-> `{}:string set`] runtime_entry_ignore)) >> reverse conj_tac;
+val deploy_unbound_bind =
+  SIMP_RULE (srw_ss()) [] (Q.INST [`a` |-> `{}:string set`, `q` |-> `{}:string set`] runtime_entry_bind);
+
+Theorem deploy_constructor_entry_region_with_runs:
   (!env st. env.ce_func_defaults = ce.ce_func_defaults /\ compile_state_ok st ==>
-    peak_target_region_step window (peak_stmt_targets env NoLoop) {} st
+    ^deploy_region track window (peak_stmt_targets env NoLoop) {} st
       (SND (compile_stmts env NoLoop NoneT body st))) /\ compile_state_ok s ==>
-  peak_target_region_step window {} {} s
+  ^deploy_region track window {} {} s
     (SND (compile_generate_deploy T runtime_size cap args data_size [] ce body pay nr key tr s))
 Proof
-  strip_tac >>
+  simp_tac bool_ss [] >> strip_tac >>
   `?x y z view. ce.ce_nonreentrant = (x,y,z,view)` by metis_tac[pairTheory.ABS_PAIR_THM] >>
   simp[compile_generate_deploy_def, compile_internal_fn_bodies_def] >>
-  irule deploy_region_ignore >> simp[deploy_region_payable] >>
-  rpt strip_tac >> irule deploy_region_bind >> simp[deploy_region_immutable_base] >>
-  rpt strip_tac >> irule runtime_step_bind_result >>
-  simp[deploy_region_register_constructor_args] >> strip_tac >>
-  Cases_on `nr` >> simp[] >>
-  irule deploy_region_ignore >> simp[deploy_region_return, runtime_region_locking] >>
-  rpt strip_tac >> irule (SIMP_RULE bool_ss []
-    (Q.INST [`track` |-> `F`] deploy_region_constructor_scope)) >>
+  deploy_ignore `{}:string set`
+  >- deploy_scaffold [deploy_region_payable] >>
+  strip_tac >> simp_tac bool_ss [] >> irule deploy_unbound_bind >> reverse conj_tac
+  >- deploy_scaffold [deploy_region_immutable_base] >>
+  rpt strip_tac >> simp_tac bool_ss [] >> irule deploy_unbound_bind >> reverse conj_tac
+  >- deploy_scaffold [deploy_region_register_constructor_args] >>
+  strip_tac >> simp_tac bool_ss [] >> deploy_ignore `{}:string set`
+  >- (Cases_on `nr` >> simp[] >> deploy_scaffold [deploy_region_return, runtime_region_locking]) >>
+  rpt strip_tac >> irule (SIMP_RULE (srw_ss()) [] deploy_region_constructor_scope) >>
   simp[register_constructor_args_defaults] >>
-  rpt strip_tac >> irule deploy_region_ignore >>
-  simp[deploy_region_return, runtime_region_locking] >>
-  rpt strip_tac >> irule deploy_region_ignore >>
-  simp[deploy_region_epilogue, deploy_region_return]
+  qx_gen_tac `exit_label` >> rpt strip_tac >>
+  deploy_ignore `{exit_label:string}`
+  >- (Cases_on `nr` >> simp[] >> deploy_scaffold [deploy_region_return, runtime_region_locking]) >>
+  strip_tac >> deploy_ignore `{exit_label:string}`
+  >- deploy_scaffold [deploy_region_epilogue] >>
+  strip_tac >> deploy_scaffold [deploy_region_return]
 QED
+
+Theorem deploy_constructor_entry_region =
+  SIMP_RULE bool_ss [] (Q.INST [`track` |-> `F`] deploy_constructor_entry_region_with_runs)
 
 Theorem deploy_internal_body_regions[local]:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\

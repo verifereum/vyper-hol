@@ -568,7 +568,7 @@ QED
 
 fun runtime_geometry th = SIMP_RULE bool_ss [] (Q.INST [`track` |-> `F`] th);
 
-Triviality runtime_entry_plain:
+Theorem runtime_entry_plain:
   peak_target_region_step w a p s t /\ EVERY (\i. i.inst_opcode <> SETFMP) (added_insts s t) ==>
   ^runtime_entry_region track w a p s t
 Proof
@@ -1270,7 +1270,7 @@ Proof
      MAP_REVERSE, EVERY_MEM, SUBSET_DEF, DISJOINT_ALT] >> metis_tac[]
 QED
 
-val runtime_entry_bind = SIMP_RULE (srw_ss()) []
+Theorem runtime_entry_bind = SIMP_RULE (srw_ss()) []
   (Q.INST [`p` |-> `{}:string set`] runtime_region_partition_bind);
 Theorem runtime_entry_ignore = REWRITE_RULE [GSYM comp_ignore_bind_def]
   (Q.INST [`f` |-> `\x. k`] runtime_entry_bind);
