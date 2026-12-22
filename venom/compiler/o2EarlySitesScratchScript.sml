@@ -11,10 +11,11 @@ Ancestors
 
 (* Suppliers, all at the pass input.  Pointer run, raw memory and o2_ptr_ok:
    src_inv_of F o2_ptr_ok.  Stale run: the early stale row.  wf_ssa: row
-   o2_fn_row at 16 and 25.  o1_run_state_ok: the run state, which at the
-   shadow is non-static by construction. *)
+   o2_fn_row at 16 and 25.  The three clauses on vs: o1_run_state_ok, of
+   which only ~cc_static is left out. *)
 Theorem o2_early_le_sites_ok:
-  o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
+  o1_ctx_shape_at ShapeO2 C /\ o1_initial_state_ok vs /\
+  vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
   ptr_run_ok F lo C vs /\ mem_inv raw_mem_ok C vs /\
   EVERY (o2_ptr_ok P) C.ctx_functions /\ o2_stale_run_ok C vs /\
   EVERY wf_ssa C.ctx_functions /\

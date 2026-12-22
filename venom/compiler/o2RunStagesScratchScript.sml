@@ -1,0 +1,2227 @@
+(*
+ * Scratch statements of the O2 per-pass run stages before FmpLowering,
+ * one per pass, each over the row index j of its input, and the
+ * per-position family they compose to.  Every Theorem whose proof is
+ * `cheat` is a statement only, not a result.
+ *
+ * A stage is the same-state simulation of one pass at the O2 shape, with
+ * the source invariant over the O2 pointer row carried from the pass's
+ * input context C to its output C', and the entry events of C' extending
+ * those of C.  The stale-pointer slot is named and empty.
+ *
+ * Suppliers of the antecedents every stage shares:
+ * - ctx_pass_stage: the schedule's chain (the consumer's antecedent);
+ * - o1_ctx_shape_at ShapeO2 C and EVERY (o2_fn_row_djmp_inv j): the
+ *   walk's shape and row family at j (the consumer's antecedents);
+ * - dead_wf D, o1_run_state_ok vs: the top's antecedents; a stage_any_static
+ *   stage takes o1_run_state_ok without its last conjunct, ~cc_static;
+ * - src_inv_of F o2_ptr_ok D C vs: the previous stage's output.
+ * The row at the output is not a stage's conclusion: the walk gives the
+ * row at every position (the consumer's antecedent).
+ *)
+Theory o2RunStagesScratch
+Ancestors
+  o2FnRowCheck o2PtrRow o2PassContract o1PassContract o2MiddleStretchDefs
+  loadElimSites ctxLookupAgree fcgDefs o2FmpLoweringHandoffDefs
+  o2DseStale o2DataLabelRefs makeSsaCurrentPlacementDefs ptrDiscipline
+  mem2varDefs o2ScfgDjumpInvariantDefs venomPassSchedule venomExecSemantics
+  functionInlinerRestoreContract functionInlinerContract functionInlinerDefs
+  o2FunctionInlinerContract venomPipelineRunner simplifyCfgStaticInterface
+  cfgTransform compileUnit gasEvents irSupply o1PassLift passSimulationDefs
+  o2StaleRunCarry o2PtrRunDriver o2RunAssignElimCarry makeSsaCurrentLockstep
+  o1FrameLockstep o2PassDataRefs sccpCorrectnessProofs o2DsePair basePtrDefs
+  functionInlinerSiteInv taintAgreeReadWindow invokeCopyFwdCommonDefs
+  dfgDefs cfgDefs venomInst list midAc49Context option
+
+(* ===== Clause templates ===== *)
+
+(* A revert of the run in X is a revert in Y, at the same state and fuel,
+   with the same payload. *)
+fun revert_in X Y = ``
+  !fuel u. run_context fuel ^X vs = Abort Revert_abort u ==>
+    ?u'. run_context fuel ^Y vs = Abort Revert_abort u' /\
+         u'.vs_returndata = u.vs_returndata``;
+
+fun entry lbl =
+  ``vs with <|vs_prev_bb := NONE; vs_current_bb := ^lbl; vs_inst_idx := 0|>``;
+
+(* For every fuel, errored and out-of-fuel runs included, the entry events
+   of the run in Y from vs extend those in X: o2_prefix_mid's event
+   prefix with nothing deleted.  No stage's simulation gives it; each
+   stage proves it through prefix_in_of_fn_events.  AssignElimination
+   (drops copies) and RevertToAssert (one terminator becomes two or three
+   instructions) get its per-function premise through the drop-cursor
+   lemmas of the AssertCombiner chain at 49, not gas_events_block_aligned. *)
+fun prefix_in X Y = ``
+  !name fn fn' lbl lbl' fuel.
+    ^X.ctx_entry = SOME name /\
+    lookup_function name ^X.ctx_functions = SOME fn /\
+    fn_entry_label fn = SOME lbl /\
+    lookup_function name ^Y.ctx_functions = SOME fn' /\
+    fn_entry_label fn' = SOME lbl' ==>
+    ?fuel' extra.
+      gas_events_blocks fuel' ^Y fn' ^(entry ``lbl':string``) =
+      gas_events_blocks fuel ^X fn ^(entry ``lbl:string``) ++ extra``;
+
+(* Each step of pass from C to C' runs from a supply whose used ids are
+   below its counter. *)
+fun ok_supply_steps pass X Y = ``
+  LIST_REL (\fn fn'. ?observed s out.
+      fn_pass_step rpolicy ^pass observed s fn out /\ ir_supply_inst_ok s /\
+      out.fpo_function = fn')
+    ^X.ctx_functions ^Y.ctx_functions``;
+
+(* The run stage of pass at the input rows js, under its own antecedents
+   hyps, giving the invariant out at its output. *)
+fun stage_in run_state out pass js hyps = ``
+  MEM j ^js /\
+  ctx_pass_stage rpolicy ^pass view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv j) C.ctx_functions /\
+  dead_wf D /\ ^run_state /\ src_inv_of F o2_ptr_ok D C vs /\
+  ^hyps ==>
+  ctx_sim_fuel I D C C' vs vs /\
+  ^out /\
+  ^(revert_in ``C:venom_context`` ``C':venom_context``) /\
+  ^(prefix_in ``C:venom_context`` ``C':venom_context``)
+  (* slot 2: the stale-pointer fact, deleted if it is carried as a code
+     fact *)``;
+
+val stage_to = stage_in ``o1_run_state_ok vs``;
+
+val src_inv_out = ``src_inv_of F o2_ptr_ok D C' vs``;
+
+fun stage pass = stage_to src_inv_out pass;
+
+(* The stage at static and non-static entries alike. *)
+fun stage_any_static pass = stage_in
+  ``o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
+    code_layout_valid vs`` src_inv_out pass;
+
+(* ===== The generalized run lift ===== *)
+
+(* Frame results related by the state relation Q: the same kind, the same
+   return value or abort, Q on the states. *)
+fun res_rel r r' = ``
+  case (^r, ^r') of
+    (IntRet v x1, IntRet v' x2) => v' = v /\ Q x1 x2
+  | (Halt x1, Halt x2) => Q x1 x2
+  | (Abort a x1, Abort a' x2) => a' = a /\ Q x1 x2
+  | _ => F``;
+
+(* The lift's antecedents, with fn_rel the per-function relation at an
+   entry s and source fuel, both functions run in the transformed C'.
+   - the per-function relation: the pass's function-level theorem, at the
+     entries E admits;
+   - the callee-entry fact: E admits the entry state run_context hands
+     the entry function and every setup state an INVOKE of the source run
+     hands its callee; supplier per pass;
+   - Q's congruence: the functions of C and C' run from Q-related states
+     with the same variables and position give Q-related results;
+   - Q ignores the four fields execution_frame blanks, is kept by
+     setup_callee and by the return (merge_callee_state, adopt_return_fmp,
+     bind_outputs), is transitive, and gives dead_result_rel at Halt. *)
+fun nb tm = rhs (concl (QCONV (REDEPTH_CONV BETA_CONV) tm));
+
+fun lift_cover e = ``
+  (!name fn lbl.
+     C.ctx_entry = SOME name /\ lookup_function name C.ctx_functions = SOME fn /\
+     fn_entry_label fn = SOME lbl ==>
+     ^e fn (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl;
+                      vs_inst_idx := 0|>)) /\
+  (!stk PG G tn caller inv s nm ops callee args cs.
+     frame_reachable_while F (\G tn fn inst u. T) vs C stk PG G tn caller inv s /\
+     active_inst caller inv s /\ inv.inst_opcode = INVOKE /\
+     decode_invoke inv = SOME (nm, ops) /\
+     lookup_function nm C.ctx_functions = SOME callee /\
+     eval_operands ops s = SOME args /\ setup_callee callee args s = SOME cs ==>
+     ^e callee cs)``;
+
+fun lift_hyps fn_rel = ``
+  LIST_REL (\fn fn'.
+      fn'.fn_name = fn.fn_name /\ fn_entry_label fn' = fn_entry_label fn /\
+      !s fuel. E fn s /\ fn_entry_state fn s /\
+               terminates (run_blocks fuel C' fn s) ==> ^fn_rel)
+    C.ctx_functions C'.ctx_functions /\
+  ^(lift_cover ``E:ir_function -> venom_state -> bool``) /\
+  (!fn t t' fuel.
+     (MEM fn C.ctx_functions \/ MEM fn C'.ctx_functions) /\ Q t t' /\
+     t'.vs_vars = t.vs_vars /\ t'.vs_current_bb = t.vs_current_bb /\
+     t'.vs_inst_idx = t.vs_inst_idx /\ t'.vs_prev_bb = t.vs_prev_bb /\
+     terminates (run_blocks fuel C' fn t) ==>
+     ^(res_rel ``run_blocks fuel C' fn t`` ``run_blocks fuel C' fn t'``)) /\
+  (!s s' x b i p. Q s s' ==>
+     Q (s with <|vs_vars := x; vs_current_bb := b; vs_inst_idx := i;
+                 vs_prev_bb := p|>)
+       (s' with <|vs_vars := x; vs_current_bb := b; vs_inst_idx := i;
+                  vs_prev_bb := p|>)) /\
+  (!fn args t t' u u'.
+     Q t t' /\ setup_callee fn args t = SOME u /\
+     setup_callee fn args t' = SOME u' ==>
+     Q u u') /\
+  (!outs ret t t' e e' r r'.
+     Q t t' /\ t'.vs_vars = t.vs_vars /\ t'.vs_current_bb = t.vs_current_bb /\
+     t'.vs_inst_idx = t.vs_inst_idx /\ t'.vs_prev_bb = t.vs_prev_bb /\
+     Q e e' /\
+     bind_outputs outs ret.iret_values
+       (adopt_return_fmp ret (merge_callee_state t e)) = SOME r /\
+     bind_outputs outs ret.iret_values
+       (adopt_return_fmp ret (merge_callee_state t' e')) = SOME r' ==>
+     Q r r') /\
+  (!s1 s2 s3. Q s1 s2 /\ Q s2 s3 ==> Q s1 s3) /\
+  (!s s'. Q s s' ==> dead_result_rel D (Halt s) (Halt s')) /\
+  C'.ctx_entry = C.ctx_entry /\
+  (!fuel v t. run_context fuel C vs <> IntRet v t) /\
+  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  terminates (run_context fuel C vs)``;
+
+(* The lift at a fuel map fm.  The landed fn_bisim_fuel_run_context is the
+   instance Q = (\s s'. execution_frame s' = execution_frame s),
+   E = (\fn s. T): fn_bisim_fuel fm at ctx := C' is the per-function
+   relation (res_rel at that Q is frame_result_rel_def); the coverage is
+   trivial; equal frames with equal variables and position are equal
+   states, which gives the congruence, the update and transitivity;
+   setup_callee and the return merge keep equal frames, the return taking
+   from the callee's end state only fields the frame keeps; and
+   dead_result_rel holds at equal Halt frames. *)
+Theorem run_context_lift_general:
+  ^(lift_hyps (res_rel ``run_blocks fuel C' fn s`` ``run_blocks (fm (fuel:num)) C' fn' s``)) /\
+  (!n. n <= fm n) ==>
+  dead_result_rel D (run_context fuel C vs)
+    (run_context (lift_fuel fm fuel) C' vs)
+Proof
+  cheat
+QED
+
+(* The lift with the target fuel existential per function and per run. *)
+Theorem run_context_lift_general_exists:
+  ^(lift_hyps ``?fuel'. ^(res_rel ``run_blocks fuel C' fn s``
+                                  ``run_blocks fuel' C' fn' s``)``) ==>
+  ?fuel'. dead_result_rel D (run_context fuel C vs) (run_context fuel' C' vs)
+Proof
+  cheat
+QED
+
+(* The entry history as an instance of E: every frame the source run
+   enters has its own singleton history.  Both coverage conjuncts of the
+   lift hold at this E, so a stage whose per-function relation reads the
+   entered frame's history conjoins it to its own E.  Supplier: the entry
+   rule of frame_history; at an INVOKE, frame_reachable_has_history from
+   the while form, then the call rule. *)
+Theorem lift_entry_history:
+  ^(nb (lift_cover ``\fn s. !inst s1.
+      enters_block fn s s1 /\ active_inst fn inst s1 ==>
+      ?stk PG G tn hs. frame_history vs C stk PG G tn fn inst s1 hs [(inst,s1)]``))
+Proof
+  cheat
+QED
+
+(* ===== The gas-event prefix clause ===== *)
+
+(* The run of g in ctx from t has the events of f's run from s and then
+   extra; a run of f that halts or returns ends g's run the same way with
+   nothing extra, its end states related by Rf at a halt and by Rr, which
+   sees the returned values, at an internal return.  Abort, error and
+   out-of-fuel runs of f constrain only the prefix. *)
+fun ev_ends rr rf src tgt = ``
+  case ^src of
+    Halt u => (extra:(string # num) list) = [] /\ ?v. ^tgt = Halt v /\ ^rf u v
+  | IntRet a u => extra = [] /\ ?v. ^tgt = IntRet a v /\ ^rr a u v
+  | _ => T``;
+
+val frames_eq = ``\u v. execution_frame v = execution_frame u``;
+
+(* The stage wrapper: function pairs whose events extend in every context
+   at every fuel from every entry state, with equal frames on ending runs,
+   give prefix_in.  Supplier: completeInduct on fuel over the callee
+   events of gas_events_step, as gas_events_blocks_context_normal (49);
+   the antecedents on vs make the entry state an fn_entry_state.  Each
+   stage proves prefix_in through this in its own lane, after its
+   simulation. *)
+Theorem prefix_in_of_fn_events:
+  LIST_REL (\fn fn'.
+      fn'.fn_name = fn.fn_name /\ fn_entry_label fn' = fn_entry_label fn /\
+      !ctx n s. fn_entry_state fn s ==>
+        ?extra.
+          gas_events_blocks n ctx fn' s = gas_events_blocks n ctx fn s ++ extra /\
+          ^(nb (ev_ends ``\(a:internal_return). ^frames_eq`` frames_eq ``run_blocks n ctx fn s`` ``run_blocks n ctx fn' s``)))
+    C.ctx_functions C'.ctx_functions /\
+  C'.ctx_entry = C.ctx_entry /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted ==>
+  ^(prefix_in ``C:venom_context`` ``C':venom_context``)
+Proof
+  strip_tac >>
+  qpat_assum `LIST_REL R _ _` (fn th =>
+    qabbrev_tac `R = ^(rand (rator (rator (concl th))))`) >>
+  `!nm. OPTREL R (lookup_function nm C.ctx_functions)
+                   (lookup_function nm C'.ctx_functions)` by
+    (irule list_rel_lookup_function >> fs[Abbr`R`] >> metis_tac[]) >>
+  `!nm. OPTREL (\f g. fn_entry_label g = fn_entry_label f)
+       (lookup_function nm C.ctx_functions) (lookup_function nm C'.ctx_functions)` by
+    (gen_tac >> qpat_x_assum `!nm. OPTREL R _ _` (qspec_then `nm` mp_tac) >>
+     Cases_on `lookup_function nm C.ctx_functions` >>
+     Cases_on `lookup_function nm C'.ctx_functions` >> simp[Abbr`R`,OPTREL_def]) >>
+  `!n f g st. R f g /\ fn_entry_state f st ==>
+      ?extra. gas_events_blocks n C' g st = gas_events_blocks n C f st ++ extra /\
+        (case run_blocks n C f st of
+           Halt u => extra = [] /\ ?v. run_blocks n C' g st = Halt v /\ execution_frame u = execution_frame v
+         | IntRet a u => extra = [] /\ ?v. run_blocks n C' g st = IntRet a v /\ execution_frame u = execution_frame v
+         | _ => T)` by
+    (completeInduct_on `n` >> rpt gen_tac >> strip_tac >>
+     `?extra. gas_events_blocks n C' f st = gas_events_blocks n C f st ++ extra /\
+       (case run_blocks n C f st of
+          Halt u => extra = [] /\ ?v. run_blocks n C' f st = Halt v /\ execution_frame u = execution_frame v
+        | IntRet a u => extra = [] /\ ?v. run_blocks n C' f st = IntRet a v /\ execution_frame u = execution_frame v
+        | _ => T)` by
+       (irule gas_events_blocks_context_normal >> simp[] >>
+        rpt strip_tac >> qpat_x_assum `!m. m < n ==> _` drule >>
+        disch_then (qspecl_then [`f'`,`g'`,`cs`] mp_tac) >>
+        qpat_x_assum `!nm. OPTREL R _ _` (qspec_then `nm` mp_tac) >> simp[OPTREL_def]) >>
+     qpat_x_assum `R f g` mp_tac >> simp[Abbr`R`] >> strip_tac >>
+     qpat_x_assum `!ctx n s. _` (qspecl_then [`C'`,`n`,`st`] mp_tac) >> simp[] >> strip_tac >>
+     qexists_tac `extra ++ extra'` >> simp[APPEND_ASSOC] >>
+     Cases_on `run_blocks n C f st` >> gvs[] >> metis_tac[]) >>
+  rpt strip_tac >>
+  `R fn fn'` by (qpat_x_assum `!nm. OPTREL R _ _` (qspec_then `name` mp_tac) >> simp[OPTREL_def]) >>
+  `lbl' = lbl` by fs[Abbr`R`] >>
+  qpat_x_assum `!n f g st. _` (qspecl_then [`fuel`,`fn`,`fn'`,
+    `vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>`] mp_tac) >>
+  simp[context_fn_entry_state] >> strip_tac >> qexistsl_tac [`fuel`,`extra`] >> simp[]
+QED
+
+(* Block events from s in bb under c and t in bb' under c': prefix and
+   ending as ev_ends, with an OK end related by re. *)
+fun blk_events_in c c' re bb bb' s t = ``
+  ?extra.
+    gas_events_block fuel ^c' owner ^bb' ^t =
+      gas_events_block fuel ^c owner ^bb ^s ++ extra /\
+    case exec_block fuel ^c ^bb ^s of
+      OK se => extra = [] /\ ?te. exec_block fuel ^c' ^bb' ^t = OK te /\ ^re se te
+    | Halt se => extra = [] /\ ?te. exec_block fuel ^c' ^bb' ^t = Halt te /\ Rf se te
+    | IntRet a se =>
+        extra = [] /\ ?te. exec_block fuel ^c' ^bb' ^t = IntRet a te /\ Rr a se te
+    | _ => T``;
+
+fun blk_events bb bb' s t =
+  blk_events_in ``ctx:venom_context`` ``ctx:venom_context``
+    ``Rs:venom_state -> venom_state -> bool`` bb bb' s t;
+
+(* Aligned blocks: a pass that rewrites bb in place, instruction for
+   instruction (A pairs them), keeps the block's events when each aligned
+   step keeps them, from states Rs relates at the same position.  For the
+   in-place passes only: SCCP, AffineFolding, CSE (named, not read here).
+   Not AlgebraicOptimization: its comparison flip inserts an ISZERO.
+   Supplier: induction on the instructions left, as ac_block_event_prefix
+   (49) without its merge. *)
+Theorem gas_events_block_aligned:
+  LIST_REL A bb.bb_instructions bb'.bb_instructions /\
+  (!i i' u v. A i i' /\ Rs u v ==>
+     (is_terminator i'.inst_opcode <=> is_terminator i.inst_opcode) /\
+     ?extra.
+       gas_events_step fuel ctx owner i' v =
+         gas_events_step fuel ctx owner i u ++ extra /\
+       case step_inst fuel ctx i u of
+         OK u' => extra = [] /\ ?v'. step_inst fuel ctx i' v = OK v' /\ Rs u' v'
+       | Halt u' => extra = [] /\ ?v'. step_inst fuel ctx i' v = Halt v' /\ Rf u' v'
+       | IntRet a u' =>
+           extra = [] /\ ?v'. step_inst fuel ctx i' v = IntRet a v' /\ Rr a u' v'
+       | _ => T) /\
+  (!u v. Rs u v ==> v.vs_inst_idx = u.vs_inst_idx) /\
+  (!u v k. Rs u v ==> Rs (u with vs_inst_idx := k) (v with vs_inst_idx := k)) /\
+  (!u v. Rs u v /\ u.vs_halted ==> v.vs_halted /\ Rf u v) ==>
+  !s t. Rs s t ==> ^(blk_events ``bb:basic_block`` ``bb':basic_block`` ``s:venom_state`` ``t:venom_state``)
+Proof
+  cheat
+QED
+
+(* Blocks to the function, the source fn run under ctx and the target fn'
+   under ctx': blocks paired by BR under the same labels, whose PHIs take
+   the block-start relation Rb to the in-block relation Rs and whose events
+   replay from Rs with an OK end in Rb, keep the function's events.  Block
+   rows are asked only at the block the source state runs, and only below
+   the fuel n: an INVOKE in a block run at fuel runs its callee at that same
+   fuel, so a stage's strong induction on n supplies them.  Supplier:
+   induction on n through run_blocks_def and gas_events_blocks_def;
+   exec_block_OK_not_halted for OK ends.  At ctx = C, ctx' = C' and the
+   entry functions, its conclusion is prefix_in's at the same fuel. *)
+Theorem gas_events_blocks_aligned:
+  fn'.fn_name = fn.fn_name /\
+  (!lbl bb. lookup_block lbl fn.fn_blocks = SOME bb ==>
+     ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\ BR bb bb') /\
+  (!u v. Rb u v ==> v.vs_current_bb = u.vs_current_bb) /\
+  (!bb bb' u v p.
+     BR bb bb' /\ lookup_block u.vs_current_bb fn.fn_blocks = SOME bb /\
+     Rb u v /\ eval_phis u bb.bb_instructions = OK p ==>
+     ?q. eval_phis v bb'.bb_instructions = OK q /\
+         Rs (p with vs_inst_idx := phi_prefix_length bb.bb_instructions)
+            (q with vs_inst_idx := phi_prefix_length bb'.bb_instructions)) /\
+  (!bb bb' s1 t1 fuel.
+     fuel < n /\ BR bb bb' /\
+     lookup_block s1.vs_current_bb fn.fn_blocks = SOME bb /\ Rs s1 t1 ==>
+     ^(subst [``owner:string`` |-> ``fn.fn_name``]
+         (blk_events_in ``ctx:venom_context`` ``ctx':venom_context``
+            ``Rb:venom_state -> venom_state -> bool``
+            ``bb:basic_block`` ``bb':basic_block`` ``s1:venom_state`` ``t1:venom_state``))) ==>
+  !s t. Rb s t ==>
+    ?extra.
+      gas_events_blocks n ctx' fn' t = gas_events_blocks n ctx fn s ++ extra /\
+      ^(ev_ends ``Rr:internal_return -> venom_state -> venom_state -> bool``
+          ``Rf:venom_state -> venom_state -> bool``
+          ``run_blocks n ctx fn s`` ``run_blocks n ctx' fn' t``)
+Proof
+  cheat
+QED
+
+(* A held visit ends its frame: from a state in a decode-abort prefix or at
+   a revert forwarding, the rest of the block emits no gas event and its run
+   ends in Abort or Error: not OK, Halt or IntRet.  Source-side and by
+   opcode: the windows hold no GAS, INVOKE or terminator but the REVERT
+   (decode_window_opcode_facts for the reads and ASSERT,
+   decode_opcode_silent for the rest) and end at a failing ASSERT
+   (pure_decode_run_def) or at the REVERT. *)
+Theorem held_visit_silent_block:
+  decode_abort_prefix_at bb s \/ revert_forward_at bb s.vs_inst_idx ==>
+  gas_events_block fuel ctx owner bb s = [] /\
+  (!u. exec_block fuel ctx bb s <> OK u /\ exec_block fuel ctx bb s <> Halt u) /\
+  !a u. exec_block fuel ctx bb s <> IntRet a u
+Proof
+  cheat
+QED
+
+(* The same at the function's current block: held_visit_silent_block with
+   in_decode_abort_prefix_def and in_revert_forward_def. *)
+Theorem held_visit_silent:
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  (in_decode_abort_prefix fn s \/ in_revert_forward fn s) ==>
+  gas_events_block fuel ctx fn.fn_name bb s = [] /\
+  (!u. exec_block fuel ctx bb s <> OK u /\ exec_block fuel ctx bb s <> Halt u) /\
+  !a u. exec_block fuel ctx bb s <> IntRet a u
+Proof
+  cheat
+QED
+
+(* The block's events replayed up to the source's first held visit, the
+   source bb run under ctx and the target bb' under ctx'.  Each step row is
+   asked only at the cursor's instruction pair, at a source state that is
+   not held, and gives the relation at the next cursor; an OK end of the
+   block is related by the block-start relation Rb.  The terminator x is
+   paired with x' behind the silent insert ins (Mem2Var's MSTORE before a
+   promoted RETURN, else []).  At a held visit held_visit_silent_block
+   leaves nothing to replay.  Supplier: induction on the instructions
+   left. *)
+Theorem gas_events_block_held_prefix:
+  bb.bb_instructions = xs ++ [x] /\ bb'.bb_instructions = xs' ++ ins ++ [x'] /\
+  LIST_REL A xs xs' /\
+  (!i i' u v. A i i' /\ Rs u v /\ u.vs_inst_idx < LENGTH xs /\
+     get_instruction bb u.vs_inst_idx = SOME i /\
+     get_instruction bb' v.vs_inst_idx = SOME i' /\
+     ~decode_abort_prefix_at bb u /\ ~revert_forward_at bb u.vs_inst_idx ==>
+     ~is_terminator i'.inst_opcode /\ ~is_terminator i.inst_opcode /\
+     ?extra.
+       gas_events_step fuel ctx' owner i' v =
+         gas_events_step fuel ctx owner i u ++ extra /\
+       case step_inst fuel ctx i u of
+         OK u' => extra = [] /\ ?v'. step_inst fuel ctx' i' v = OK v' /\
+           Rs (u' with vs_inst_idx := SUC u.vs_inst_idx)
+              (v' with vs_inst_idx := SUC v.vs_inst_idx)
+       | Halt u' => extra = [] /\ ?v'. step_inst fuel ctx' i' v = Halt v' /\ Rf u' v'
+       | IntRet a u' =>
+           extra = [] /\ ?v'. step_inst fuel ctx' i' v = IntRet a v' /\ Rr a u' v'
+       | _ => T) /\
+  (!u v. Rs u v /\ u.vs_inst_idx = LENGTH xs /\
+     ~decode_abort_prefix_at bb u /\ ~revert_forward_at bb u.vs_inst_idx ==>
+     ^(blk_events_in ``ctx:venom_context`` ``ctx':venom_context``
+         ``Rb:venom_state -> venom_state -> bool``
+         ``bb:basic_block`` ``bb':basic_block`` ``u:venom_state`` ``v:venom_state``)) /\
+  (!u v. Rs u v ==> v.vs_inst_idx = u.vs_inst_idx) ==>
+  !s t. Rs s t /\ s.vs_inst_idx <= LENGTH xs ==>
+    ^(blk_events_in ``ctx:venom_context`` ``ctx':venom_context``
+         ``Rb:venom_state -> venom_state -> bool``
+        ``bb:basic_block`` ``bb':basic_block`` ``s:venom_state`` ``t:venom_state``)
+Proof
+  cheat
+QED
+
+(* ===== Run stages ===== *)
+
+(* SimplifyCFG at positions 7, 13, 23, PHIs admitted.
+   - simplify_cfg_fn_ok: scfg_fn_ok_weak_ssa from R9 (ssa_weak at 6, 12,
+     22) and the shape's first_block_no_phi;
+   - scfg_djmp_inv (j <= 16): the input row instance (j <= 41). *)
+Theorem scfg_run_stage:
+  ^(stage ``CFP_Simple VP_SimplifyCFG`` ``[6; 12; 22]`` ``T``)
+Proof
+  cheat
+QED
+
+(* SCCP at positions 6, 12, 20.
+   - wf_ssa: R8 at 5, 11 and 19;
+   - run guard: no antecedent; the pointer run fact at the output rests on
+     the read windows admitting SCCP's empty NOP, on main since #2174.
+     FLAGGED: the guard read is open. *)
+Theorem sccp_run_stage:
+  ^(stage ``CFP_Simple VP_SCCP`` ``[5; 11; 19]`` ``T``)
+Proof
+  cheat
+QED
+
+(* Mem2Var at position 9, every function, INVOKE included.
+   - wf_ssa: R8 at 8; fresh names: R14 (the names it mints start with
+     alloca_); promotion sizes: the stage's own successful step;
+   - m2v_promotable_wf (a store before each load on every path): owed,
+     the store-line row conjunct (plan session's store line);
+   - m2v_return_size_bounded: owed, the Mem2Var-input row line (2026-12-19
+     walk row ruling, item 5).
+   To be folded from run_context_lift_general as a placeholder. *)
+Theorem m2v_run_stage:
+  ^(stage_any_static ``CFP_Simple VP_Mem2Var`` ``[8]``
+     ``EVERY m2v_promotable_wf C.ctx_functions /\
+       EVERY m2v_return_size_bounded C.ctx_functions``)
+Proof
+  cheat
+QED
+
+(* RevertToAssert at position 22, every function, INVOKE included.
+   - fresh names: the stage step's supply (the dispatcher runs the
+     supply-threaded rta_transform_insts_supply);
+   - ssa_weak at 21: R9.
+   To be folded from run_context_lift_general at the identity fuel map as
+   a placeholder.  Owed row for its lane: the per-function slot at equal
+   fuel, that the target terminates at the source's fuel.  The landed
+   rta_pass_correct is not its supplier as it stands: it is pass_correct
+   (some common terminating fuel), for a context with no INVOKE, and for
+   the name-based transform_context, not the supply-threaded step. *)
+Theorem rta_run_stage:
+  ^(stage_any_static ``CFP_Simple VP_RevertToAssert`` ``[21]`` ``T``)
+Proof
+  cheat
+QED
+
+(* AlgebraicOptimization at positions 5, 16.
+   - wf_ssa: R8 at 4 and 15; o2_label_positions_ok: the shape;
+   - ir_supply_covers_fn: the step's ir_supply_covers_unit;
+   - ir_supply_inst_ok of each step's supply: owed by the walk member's
+     supply part (2026-12-19 walk step ruling), which threads
+     ir_supply_inst_ok from the initial supply through every step;
+   - outputs unset at entry: every frame starts with no variables. *)
+Theorem ao_run_stage:
+  ^(stage_any_static ``CFP_Simple VP_AlgebraicOptimization`` ``[4; 15]``
+     (ok_supply_steps ``CFP_Simple VP_AlgebraicOptimization``
+        ``C:venom_context`` ``C':venom_context``))
+Proof
+  cheat
+QED
+
+(* MakeSSA at positions 2, 10.
+   - make_ssa_precondition: R7, R5, R6 at 9; at 1, R7, R5 and R2 (no PHI)
+     make its PHI conjuncts vacuous;
+   - ctx_invoke_param_arity_ok: the consumer's antecedent, owed by the
+     driver;
+   - make_ssa_retained_phis_non_degenerate at 9: owed, MakeSSA's
+     non-degeneracy row (2026-12-19 walk row ruling, item 7); at 1 it
+     follows from R2. *)
+Theorem make_ssa_run_stage:
+  ^(stage ``CFP_Simple VP_MakeSSA`` ``[1; 9]``
+     ``ctx_invoke_param_arity_ok C /\
+       (j = 9 ==> EVERY make_ssa_retained_phis_non_degenerate C.ctx_functions)``)
+Proof
+  cheat
+QED
+
+(* LowerDload at position 27.
+   - callee_first at row 26: the consumer's antecedent, owed (O1's
+     walk_callee_first carried along the O2 walk), as at 36. *)
+Theorem lower_dload_run_stage:
+  ^(stage ``CFP_Simple VP_LowerDload`` ``[26]``
+     ``?names. callee_first names C.ctx_functions``)
+Proof
+  cheat
+QED
+
+(* Memory dead-store elimination at position 29, from the rounds of
+   dse_one_round.
+   - wf_ssa: R8 at 28; round selection: the stage step's own;
+   - o2_stale_run_ok: slot 2 at the input; under the code form, derived
+     by o2_stale_run_ok_from_restore from the restore discipline row
+     (owed), which the stage then takes instead;
+   - no DLOAD or DLOADBYTES: a row conjunct (27 <= k <= 30) in the newer
+     row text, blob db993626, and leaves with it;
+   - labels of value operands bound: the top's ctx_labels_bound at 28,
+     except CODECOPY's data label, owed. *)
+Theorem dse_memory_run_stage:
+  ^(stage ``CFP_DeadStoreElimination AddrSp_Memory`` ``[28]``
+     ``o2_stale_run_ok C vs /\
+       (!fn i. MEM fn C.ctx_functions /\ MEM i (fn_insts fn) ==>
+          i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES) /\
+       (!fn i l. MEM fn C.ctx_functions /\ MEM i (fn_insts fn) /\
+          MEM (Label l) (inst_value_operands i) ==>
+          IS_SOME (FLOOKUP vs.vs_labels l))``)
+Proof
+  cheat
+QED
+
+(* ConcretizeMemLoc at position 37, in o2_prefix_last's form: the static
+   row the stretch stage's root takes.
+   - the walk view, callee_first and the room for the static layout: the
+     consumer's antecedents;
+   - pre_fmp_syntax_ok: R4; ssa_form: R8; all_reachable: R7; ids
+     distinct: the shape; fn_eom, the memory and pointer facts: the input
+     invariant. *)
+Theorem cml_run_stage:
+  ^(stage_to ``o1_static_inv D C' vs`` ``CFP_Simple VP_ConcretizeMemLoc`` ``[36]``
+     ``view = walk_view_at ShapeO2 o2_fn_row_djmp_inv rpolicy 37 (DROP 37 o2_fn_passes) /\
+       (?names. callee_first names C.ctx_functions) /\
+       fmp_variant_room NONE C' vs``)
+Proof
+  cheat
+QED
+
+(* PhiElimination at positions 3, 11, 18.
+   - wf_ssa: R8; fn_pseudos_prefix: R10 at 2, 10, 17; the rest: the
+     shape. *)
+Theorem phi_elim_run_stage:
+  ^(stage ``CFP_Simple VP_PhiElimination`` ``[2; 10; 17]`` ``T``)
+Proof
+  cheat
+QED
+
+(* AffineFolding at positions 4, 15.
+   - wf_ssa: R8 at 3 and 14; the rest: the shape. *)
+Theorem af_run_stage:
+  ^(stage_any_static ``CFP_Simple VP_AffineFolding`` ``[3; 14]`` ``T``)
+Proof
+  cheat
+QED
+
+(* AssignElimination at positions 8, 14, 19, 21, 32, 35, same state.  Not
+   a corollary of the landed gas-form ae_run_stage, which picks the
+   source state existentially; it follows from the lemmas under it:
+   ae_stage_functions, assign_elim_pin_fn_bisim_fuel,
+   fn_bisim_fuel_run_context, and the ae_keep2 pointer, taint and memory
+   carries.
+   - o2_src_pre: ssa_form and fn_defs_reach_uses from R8 (R9 at 20), the
+     rest from the input invariant. *)
+Theorem ae_run_stage_same:
+  ^(stage ``CFP_Simple VP_AssignElimination`` ``[7; 13; 18; 20; 31; 34]`` ``T``)
+Proof
+  cheat
+QED
+
+(* LoadElimination at positions 17, 26.  The row at the input and nothing
+   else from outside.
+   - le_sites_ok: derived inside the stage in the run induction from the
+     row at the input and the run's history; supplier: the early adapter;
+   - o2_stale_run_ok: slot 2 at the input, as at 29; the adapter's;
+   - no MEMTOP: R1; wf_ssa: R8; the pointer roots and address facts: the
+     input row's o2_ptr_ok; the name bound: the stage step's supply.
+   Owed inside the proof:
+   - every entered frame is reached without passing a decode stop: the
+     bridge the adapter needs;
+   - a padded variant of the lift: frame_result_rel compares memory
+     exactly, le_exec_equiv only up to trailing zeros, which
+     dead_result_rel does not read;
+   - callee entries under C': the lift's callee-entry fact, at
+     E = (\fn s. ~s.vs_call_ctx.cc_static /\ le_sites_ok C' fn s), at the
+     entry state and at every INVOKE's setup state; ~cc_static from
+     o1_run_state_ok at the start and setup_callee keeping vs_call_ctx;
+     le_sites_ok owed, the early adapter over C' with the walk's row at
+     SUC j; the congruence for le_exec_equiv UNIV: ru45_padded_run, under
+     R1's no MEMTOP in C and C'; le_exec_equiv kept by setup_callee and
+     by the return merge: owed.
+   To be folded from run_context_lift_general as a placeholder. *)
+Theorem le_run_stage:
+  ^(stage ``CFP_Simple VP_LoadElimination`` ``[16; 25]``
+     ``o2_stale_run_ok C vs``)
+Proof
+  cheat
+QED
+
+(* CSE at position 34.
+   - wf_ssa: R8 at 33; the separation fact: derived inside, supplier the
+     early adapter;
+   - o2_stale_run_ok: the adapter's; its supplier at 33 is owed;
+   - the landed theorem's no-ALLOCA, no-DALLOCA premises are not facts at
+     33 (R11 starts at 37; the shape admits DALLOCA): not taken.
+   To be folded from run_context_lift_general as a placeholder. *)
+Theorem cse_run_stage:
+  ^(stage_any_static ``CFP_CSE 6`` ``[33]`` ``o2_stale_run_ok C vs``)
+Proof
+  cheat
+QED
+
+(* FmpLowering at 37, reflection: fmp_handoff's per-function antecedents
+   and fmp_stretch_fn_rel's per-entry ones (the gas pads included), and an
+   output run that is not an Error gives an input run that is not, at some
+   fuel.  Supplier: the landed fmp_handoff (o2FmpHandoffProof), whose
+   runs_rel has this as its second half. *)
+Theorem fmp_handoff_reflects:
+  MEM g (ctx_fn_names C) /\
+  lookup_function (form 37 g).fn_name (all_at C form 37).ctx_functions =
+    SOME (form 37 g) /\
+  lookup_function (form 37 g).fn_name (stretch_ctx C form 38 g).ctx_functions =
+    SOME (form 38 g) /\
+  fn_pass_step rpolicy (CFP_Simple VP_FmpLowering) observed sp (form 37 g) out /\
+  out.fpo_function = form 38 g /\
+  fmp_lowering_view (stretch_ctx C form 38 g) (form 37 g) observed /\
+  fmp_stretch_callees Del (all_at C form 37) (stretch_ctx C form 38 g) vs' fmp eom
+    (form 37 g) /\
+  fmp_stretch_root D (all_at C form 37) (stretch_ctx C form 38 g) vs' fmp eom gs /\
+  fmp_stretch_entry D (all_at C form 37) (fmp_src_root vs' fmp gs) vs' fmp eom
+    sm lo stk PG G tn p fl (form 37 g) (form 38 g) ei s t /\
+  (!fuel. gas_event_pad (\e. FST e <> (form 37 g).fn_name /\ Del e)
+     (gas_events_blocks fuel (all_at C form 37) (form 37 g) s)
+     s.vs_gas_readings t.vs_gas_readings) /\
+  (!fuel.
+     ((?ir u. run_blocks fuel (all_at C form 37) (form 37 g) s = IntRet ir u) \/
+      (?u. run_blocks fuel (all_at C form 37) (form 37 g) s = Halt u)) ==>
+     DROP (gas_count_blocks fuel (all_at C form 37) (form 37 g) s) s.vs_gas_readings =
+     DROP (LENGTH (FILTER (\e. ~(FST e <> (form 37 g).fn_name /\ Del e))
+             (gas_events_blocks fuel (all_at C form 37) (form 37 g) s)))
+       t.vs_gas_readings) ==>
+  !k. terminates (run_blocks k (stretch_ctx C form 38 g) (form 38 g) t) ==>
+      ?j. terminates (run_blocks j (all_at C form 37) (form 37 g) s)
+Proof
+  cheat
+QED
+
+(* CSE at stretch position 53 (EL 52 of o2_fn_passes), in
+   mid_ru45_fixed_filling's form.
+   - wf_function, fn_inst_wf: the shape; wf_ssa: R8 at 52; no ALLOCA: R11;
+   - the landed no-DALLOCA, no-BUMP premise is replaced by the shared site
+     premise at the input, which the separation guard carried from
+     FmpLowering's output gives (separation route of 2026-12-20). *)
+Theorem cse_late_run_stage:
+  MEM g (ctx_fn_names C0) /\
+  lookup_function g (stretch_ctx C0 form 52 g).ctx_functions = SOME (form 52 g) /\
+  lookup_function g (stretch_ctx C0 form 53 g).ctx_functions = SOME (form 53 g) /\
+  fn_pass_step rpolicy (CFP_CSE 20) observed sp (form 52 g) out /\
+  out.fpo_function = form 53 g /\
+  o1_fn_shape_at ShapeO2 (stretch_ctx C0 form 52 g) (form 52 g) /\
+  wf_ssa (form 52 g) /\
+  EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts (form 52 g)) /\
+  fn_calls_within (\h. list_precedes h g names) (form 52 g) /\
+  callee_first names (MAP (form 56) (ctx_fn_names C0)) /\
+  (!s. Guard (stretch_ctx C0 form 52 g) (form 52 g) s ==>
+       le_sites_ok (stretch_ctx C0 form 52 g) (form 52 g) s) ==>
+  mid_fn_rel Guard
+    (\e. FST e = g /\ ~?i. MEM i (fn_insts (form 53 g)) /\ i.inst_id = SND e)
+    (stretch_ctx C0 form 52 g) (stretch_ctx C0 form 53 g) (form 52 g) (form 53 g)
+Proof
+  cheat
+QED
+
+(* The late positions without a stage of their own.  53 is
+   cse_late_run_stage's, so it is left out here. *)
+Theorem mid_keep_all_fixed_filling:
+  39 <= p /\ p <= 55 /\ ~MEM p [43; 44; 45; 48; 49; 50; 53; 55] /\
+  MEM g (ctx_fn_names C) /\
+  lookup_function g (stretch_ctx C form (p - 1) g).ctx_functions =
+    SOME (form (p - 1) g) /\
+  lookup_function g (stretch_ctx C form p g).ctx_functions = SOME (form p g) /\
+  fn_pass_step rpolicy (EL (p - 1) o2_fn_passes) observed sp (form (p - 1) g) out /\
+  out.fpo_function = form p g /\
+  o1_fn_shape_at ShapeO2 (stretch_ctx C form (p - 1) g) (form (p - 1) g) /\
+  o2_fn_row_djmp_inv (p - 1) (form (p - 1) g) /\
+  fn_calls_within (\h. list_precedes h g names) (form (p - 1) g) /\
+  callee_first names (MAP (form 56) (ctx_fn_names C)) /\
+  EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
+    (stretch_ctx C form (p - 1) g).ctx_functions /\
+  (!s. Guard (stretch_ctx C form (p - 1) g) (form (p - 1) g) s ==>
+       ctx_labels_bound (stretch_ctx C form (p - 1) g) s.vs_labels) ==>
+  mid_fn_rel Guard (\e. F) (stretch_ctx C form (p - 1) g) (stretch_ctx C form p g)
+    (form (p - 1) g) (form p g)
+Proof
+  cheat
+QED
+
+(* ===== The per-position family ===== *)
+
+fun at a = ``all_at C form ^a``;
+val k = ``k:num``;
+val k1 = ``k - 1:num``;
+
+(* At each position of o2_prefix_mid's domain whose pass is stated above,
+   the step: exactly the stage of EL (k - 1) o2_fn_passes at j = k - 1.
+   Its antecedents are o2_prefix_mid's over the row instance, without
+   LoadElimination's run sites, and the stages' own antecedents guarded
+   by position, each to be mirrored by the consumer: 5 and 16
+   (AlgebraicOptimization's supplies), 2 and 10 (MakeSSA's supplies,
+   for its label-reference instance), 9 (Mem2Var), 10 (MakeSSA), 17 and
+   26 (LoadElimination's stale fact), 29 (dead stores), 34 (CSE's stale
+   fact).  callee_first at row 26 is o2_prefix_mid's own antecedent. *)
+Theorem o2_run_stage_family:
+  2 <= k /\ k <= 36 /\ ~MEM k [24; 25; 28; 30; 31; 33; 36] /\
+  ctx_pass_stage rpolicy (EL (k - 1) o2_fn_passes) view ^(at k1) ^(at k) /\
+  o1_ctx_shape_at ShapeO2 ^(at k1) /\
+  EVERY (o2_fn_row_djmp_inv (k - 1)) ^(at k1).ctx_functions /\
+  dead_wf D /\
+  (MEM (k - 1) [1; 9] ==> ctx_invoke_param_arity_ok ^(at k1)) /\
+  o1_run_state_ok vs /\ src_inv_of F o2_ptr_ok D ^(at k1) vs /\
+  (MEM k [2; 5; 10; 16] ==>
+     ^(ok_supply_steps ``EL (k - 1) o2_fn_passes`` (at k1) (at k))) /\
+  (k = 9 ==>
+     EVERY m2v_promotable_wf ^(at k1).ctx_functions /\
+     EVERY m2v_return_size_bounded ^(at k1).ctx_functions) /\
+  (k = 10 ==>
+     EVERY make_ssa_retained_phis_non_degenerate ^(at k1).ctx_functions) /\
+  (k = 27 ==> ?names. callee_first names ^(at k1).ctx_functions) /\
+  (MEM k [17; 26; 34] ==> o2_stale_run_ok ^(at k1) vs) /\
+  (k = 29 ==>
+     o2_stale_run_ok ^(at k1) vs /\
+     (* a row conjunct (27 <= k <= 30) in the newer row text, blob
+        db993626; leaves with it *)
+     (!fn i. MEM fn ^(at k1).ctx_functions /\ MEM i (fn_insts fn) ==>
+        i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES) /\
+     (!fn i l. MEM fn ^(at k1).ctx_functions /\ MEM i (fn_insts fn) /\
+        MEM (Label l) (inst_value_operands i) ==>
+        IS_SOME (FLOOKUP vs.vs_labels l))) ==>
+  ctx_sim_fuel I D ^(at k1) ^(at k) vs vs /\
+  src_inv_of F o2_ptr_ok D ^(at k) vs /\
+  ^(revert_in (at k1) (at k)) /\
+  ^(prefix_in (at k1) (at k))
+  (* slot 2: the stale-pointer fact *)
+Proof
+  cheat
+QED
+
+(* The same positions, reflection: under the family's antecedents an
+   output run that is not an Error gives an input run that is not, at some
+   fuel.  The Error cases a pass can drop are closed by the antecedents
+   (the stop-pass table). *)
+val family_hyps = fst (dest_imp (concl o2_run_stage_family));
+
+Theorem o2_run_stage_family_reflects:
+  ^family_hyps ==>
+  !n. terminates (run_context n ^(at k) vs) ==>
+      ?m. terminates (run_context m ^(at k1) vs)
+Proof
+  cheat
+QED
+
+(* ===== Trial 1: the threaded history walk ===== *)
+
+val no_stop = ``\G tn fn (i:instruction) s. ~decode_stop G tn fn s``;
+
+(* A target point with its history is paired by P with a source point the
+   source run reaches under Q, with that point's own frame_history.  New
+   proof-side definition: the induction below threads the source history
+   along the target's frame_history; no second notion of history. *)
+Definition hist_thread_def:
+  hist_thread Q vs C P stk' PG' G' tn' fn' j t
+    (hs':(instruction # venom_state) list list)
+    (h':(instruction # venom_state) list) <=>
+    ?stk PG G tn fn i s hs h.
+      frame_history vs C stk PG G tn fn i s hs h /\
+      frame_reachable_while F Q vs C stk PG G tn fn i s /\
+      P stk PG G tn fn i s hs h stk' PG' G' tn' fn' j t hs' h'
+End
+
+(* The walk invariant at a target history point: the escape Ex, or the
+   point is reached under Qtgt and threaded. *)
+val hinv = ``\stk PG G tn fn j t (hs:(instruction # venom_state) list list)
+  (h:(instruction # venom_state) list).
+  Ex stk PG G tn fn j t hs h \/
+  frame_reachable_while F Qtgt vs' C' stk PG G tn fn j t /\
+  hist_thread Qsrc vs C P stk PG G tn fn j t hs h``;
+
+(* What the lockstep form gives at the arrived point. *)
+val harr = ``\stk PG G tn fn j t.
+  frame_reachable_while F Qtgt vs' C' stk PG G tn fn j t ==>
+  pullback_at F Qsrc vs C B stk PG G tn fn j t \/ X G tn fn j t``;
+
+(* The step obligations, one per rule of frame_history on the target:
+   entry, next, block, call, return. *)
+val hist_obls = nb ``
+  (!name fn lbl inst s1.
+     C'.ctx_entry = SOME name /\ lookup_function name C'.ctx_functions = SOME fn /\
+     fn_entry_label fn = SOME lbl /\
+     enters_block fn
+       (vs' with <| vs_prev_bb := NONE; vs_current_bb := lbl;
+                    vs_inst_idx := 0 |>) s1 /\
+     active_inst fn inst s1 /\ ^harr [] [] FEMPTY entry_taint fn inst s1 ==>
+     ^hinv [] [] FEMPTY entry_taint fn inst s1 [] [(inst,s1)]) /\
+  (!stk PG G tn fn inst inst' s s' fuel hs h.
+     ^hinv stk PG G tn fn inst s hs h /\
+     frame_history vs' C' stk PG G tn fn inst s hs h /\ active_inst fn inst s /\
+     ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
+     step_inst fuel C' inst s = OK s' /\
+     active_inst fn inst' (s' with vs_inst_idx := SUC s.vs_inst_idx) /\
+     ^harr stk PG (step_prov PG G inst s') (step_taint inst s s' tn) fn inst'
+       (s' with vs_inst_idx := SUC s.vs_inst_idx) ==>
+     ^hinv stk PG (step_prov PG G inst s') (step_taint inst s s' tn) fn inst'
+       (s' with vs_inst_idx := SUC s.vs_inst_idx) hs
+       (h ++ [(inst',s' with vs_inst_idx := SUC s.vs_inst_idx)])) /\
+  (!stk PG G tn fn inst inst' s s' s1 fuel hs h.
+     ^hinv stk PG G tn fn inst s hs h /\
+     frame_history vs' C' stk PG G tn fn inst s hs h /\ active_inst fn inst s /\
+     is_terminator inst.inst_opcode /\ step_inst fuel C' inst s = OK s' /\
+     ~s'.vs_halted /\ enters_block fn s' s1 /\ active_inst fn inst' s1 /\
+     ^harr stk PG (entry_prov fn s' G) (entry_taint_vars fn s' tn) fn inst' s1 ==>
+     ^hinv stk PG (entry_prov fn s' G) (entry_taint_vars fn s' tn) fn inst' s1 hs
+       (h ++ [(inst',s1)])) /\
+  (!stk PG G tn caller inv s nm ops callee args cs s1 inst hs h.
+     ^hinv stk PG G tn caller inv s hs h /\
+     frame_history vs' C' stk PG G tn caller inv s hs h /\
+     active_inst caller inv s /\
+     inv.inst_opcode = INVOKE /\ decode_invoke inv = SOME (nm, ops) /\
+     lookup_function nm C'.ctx_functions = SOME callee /\
+     eval_operands ops s = SOME args /\ setup_callee callee args s = SOME cs /\
+     enters_block callee cs s1 /\ active_inst callee inst s1 /\
+     ^harr (<| cf_fn := caller; cf_inst := inv; cf_state := s;
+               cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |> :: stk)
+       (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) callee inst s1 ==>
+     ^hinv (<| cf_fn := caller; cf_inst := inv; cf_state := s;
+               cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |> :: stk)
+       (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) callee inst s1
+       (h::hs) [(inst,s1)]) /\
+  (!f stk PG G tn fn rinst s ret s_end s' inst' fuel hs h caller_h.
+     ^hinv (f::stk) PG G tn fn rinst s (caller_h::hs) h /\
+     frame_history vs' C' (f::stk) PG G tn fn rinst s (caller_h::hs) h /\
+     active_inst fn rinst s /\
+     step_inst fuel C' rinst s = IntRet ret s_end /\
+     bind_outputs f.cf_inst.inst_outputs ret.iret_values
+       (adopt_return_fmp ret (merge_callee_state f.cf_state s_end)) = SOME s' /\
+     active_inst f.cf_fn inst'
+       (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx) /\
+     ^harr stk f.cf_params
+       (DRESTRICT f.cf_prov (COMPL (set f.cf_inst.inst_outputs)))
+       (tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs)))
+       f.cf_fn inst' (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx) ==>
+     ^hinv stk f.cf_params
+       (DRESTRICT f.cf_prov (COMPL (set f.cf_inst.inst_outputs)))
+       (tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs)))
+       f.cf_fn inst' (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx) hs
+       (caller_h ++ [(inst',s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx)]))``;
+
+(* The lockstep form: every target point reached under Qtgt has a source
+   point reached under Qsrc, paired by B, or is an X point. *)
+val hist_h1 = ``
+  !stk PG G tn fn j t.
+    frame_reachable_while F Qtgt vs' C' stk PG G tn fn j t ==>
+    pullback_at F Qsrc vs C B stk PG G tn fn j t \/ X G tn fn j t``;
+
+(* The one induction: every target history point satisfies the walk
+   invariant.  hist_pulls_back follows at Qsrc = Qtgt = the no-stop guard,
+   from an Ex that gives no stale access at a no-stop-reached point, with
+   H the frame view of P. *)
+Theorem hist_thread_walk:
+  ^hist_h1 /\ ^hist_obls ==>
+  !stk PG G tn fn j t hs h.
+    frame_history vs' C' stk PG G tn fn j t hs h ==>
+    ^(nb ``^hinv stk PG G tn fn j t hs h``)
+Proof
+  cheat
+QED
+
+(* An instance of the obligations: the named variables replaced. *)
+fun hist_inst pairs =
+  let
+    val tm = mk_conj (hist_h1, hist_obls)
+    val fvs = free_vars tm
+    fun bind (n, r) =
+      map (fn v => v |-> Term.inst (match_type (type_of r) (type_of v)) r)
+        (filter (fn v => fst (dest_var v) = n) fvs)
+  in
+    nb (subst (List.concat (map bind pairs)) tm)
+  end;
+
+val prior_stop = ``\stk PG G tn fn j t hs (h:(instruction # venom_state) list).
+  ?k. SUC k < LENGTH h /\ in_decode_abort_prefix fn (SND (EL k h))``;
+
+(* "Stale variables have provenance", stated once beside o2_stale_run_ok:
+   at every frame_history point of any run, in the frame and at every
+   saved caller.  No context or pass hypothesis, so one statement supplies
+   every position:
+     positions 1-28 (all, SimplifyCFG to RemoveUnusedVariables): this
+     theorem at the point's own history; nothing carried per pass.
+   A stale mark is set only where the variable gets an entry: DALLOCA on a
+   variable that has one, ADD/SUB/ASSIGN through first_prov's operand, a
+   PHI through phi_prov's; every removal from G removes the output from
+   the stale set too. *)
+Theorem dse_stale_vars_have_prov:
+  frame_history vs C stk PG G tn fn inst s hs h ==>
+  dse_stale_vars fn PG h SUBSET FDOM G /\
+  LIST_REL (\f h0. dse_stale_vars f.cf_fn f.cf_params h0 SUBSET FDOM f.cf_prov)
+    stk hs
+Proof
+  cheat
+QED
+
+(* (a) Dead-store memory round: the obligations at the landed
+   dse_hist_walk's pair (o2DsePair, dse_hist_pair), Ex its first disjunct,
+   X = T (its case split builds the source point itself), so its five
+   resumed cases (entry, next with its deleted sub-case, block, call,
+   return) are the five obligations; dse_hist_pair is the walk invariant
+   with the conjuncts reordered.  Premises: dse_round_hist_premises,
+   verbatim. *)
+val dse_pair_P = ``\stk PG G tn fn inst s hs h stk' PG' G' tg fn' j t hs' h'.
+  PG' = PG /\ G' = G /\
+  ?Pd Fr.
+    fn' = dse_single_pass (ids fn) AddrSp_Memory fn /\
+    j = dse_inst (ids fn) AddrSp_Memory inst /\
+    LIST_REL (\f g.
+      g.cf_fn = dse_single_pass (ids f.cf_fn) AddrSp_Memory f.cf_fn /\
+      g.cf_inst = f.cf_inst /\ g.cf_params = f.cf_params /\ g.cf_prov = f.cf_prov /\
+      ?saved saved_tg.
+        taint_agree (ctx_has_dalloca C) D {} saved f.cf_state g.cf_state /\
+        taint_below_free {} saved_tg saved /\
+        saved.t_var = f.cf_tvar /\ saved_tg.t_var = g.cf_tvar) stk stk' /\
+    taint_agree (ctx_has_dalloca C) D Fr tn s t /\ taint_below_free Fr tg tn /\
+    dse_pending_hist (cfg_analyze fn) (bp_analyze (cfg_analyze fn) fn) (ids fn)
+      fn h s Pd /\
+    EVERY (\(_,(_,z)). 0 < z) Pd /\ dse_free_fresh fn (ids fn) h s Pd Fr /\
+    dse_stale_vars fn' PG h' = dse_stale_vars fn PG h /\
+    LIST_REL (\(f',h0') (f,h0).
+        dse_stale_vars f'.cf_fn f'.cf_params h0' =
+        dse_stale_vars f.cf_fn f.cf_params h0)
+      (ZIP (stk',hs')) (ZIP (stk,hs))``;
+
+Theorem dse_hist_thread_steps:
+  C' = C with ctx_functions :=
+    MAP (\fn. dse_single_pass (ids fn) AddrSp_Memory fn) C.ctx_functions /\
+  o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
+  src_inv_of F o2_ptr_ok D C vs /\ dead_wf D /\ EVERY wf_ssa C.ctx_functions /\
+  o2_stale_run_ok C vs /\
+  (!fn i. MEM fn C.ctx_functions /\ MEM i (fn_insts fn) ==>
+     i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES) /\
+  (!fn i l. MEM fn C.ctx_functions /\ MEM i (fn_insts fn) /\
+     MEM (Label l) (inst_value_operands i) ==> IS_SOME (FLOOKUP vs.vs_labels l)) /\
+  (!fn bb idx inst.
+     MEM fn C.ctx_functions /\ MEM bb fn.fn_blocks /\
+     idx < LENGTH bb.bb_instructions /\ EL idx bb.bb_instructions = inst /\
+     inst.inst_id IN ids fn ==>
+     is_memory_def_opcode AddrSp_Memory inst.inst_opcode /\
+     effects_in_space AddrSp_Memory inst /\
+     (ml_is_fixed (bp_get_write_location (dfg_build_function fn)
+                     (bp_analyze (cfg_analyze fn) fn) inst AddrSp_Memory) \/
+      IS_SOME (bp_get_write_location (dfg_build_function fn)
+                 (bp_analyze (cfg_analyze fn) fn) inst AddrSp_Memory).ml_alloca) /\
+     ~dse_mem_def_live_with_rerun (cfg_analyze fn) FEMPTY (bp_analyze (cfg_analyze fn) fn)
+       (bp_get_write_location (dfg_build_function fn) (bp_analyze (cfg_analyze fn) fn)
+         inst AddrSp_Memory) AddrSp_Memory fn bb idx) ==>
+  ^(hist_inst [("Qsrc", no_stop), ("Qtgt", no_stop), ("vs'", ``vs:venom_state``),
+               ("X", ``\G tn fn (j:instruction) (t:venom_state). T``),
+               ("Ex", prior_stop), ("P", dse_pair_P)])
+Proof
+  cheat
+QED
+
+(* (b) AssignElimination.  The pullback with the stopped-target arm in
+   place of pullback_or_stopped's: a target at a decode stop with no stale
+   access needs no source partner.  ae_keep2_pullback_cases' cases with
+   that arm. *)
+val ae_stop_arm = ``\G tn fn (j:instruction) t.
+  decode_stop G tn fn t /\ !stale. dse_stale_access_ok stale j t``;
+
+Theorem ae_keep2_stale_through_stop:
+  ctx_pass_stage rpolicy (CFP_Simple VP_AssignElimination) view C C' /\
+  o2_src_pre D lo C vs ==>
+  pullback_cases F ^no_stop vs C'
+    (\stk' PG' G' tn' fn' j t.
+       pullback_at F ^no_stop vs C (ae_keep2_pair C') stk' PG' G' tn' fn' j t \/
+       ^ae_stop_arm G' tn' fn' j t)
+Proof
+  cheat
+QED
+
+(* The AssignElimination pair with histories: ae_keep2_pair, the target's
+   stale set within the source's in the frame and at every saved caller,
+   and the stale access carried at the pair.  Ex: an earlier decode-abort
+   point, or the stop arm at the point. *)
+val ae_pair_P = ``\stk PG G tn fn i s hs h stk' PG' G' tn' fn' j t hs' h'.
+  ae_keep2_pair C' stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
+  dse_stale_vars fn' PG' h' SUBSET dse_stale_vars fn PG h /\
+  (dse_stale_access_ok (dse_stale_vars fn PG h) i s ==>
+   dse_stale_access_ok (dse_stale_vars fn' PG' h') j t) /\
+  LIST_REL (\(f,h0) (f',h0').
+      dse_stale_vars f'.cf_fn f'.cf_params h0' SUBSET
+      dse_stale_vars f.cf_fn f.cf_params h0)
+    (ZIP (stk,hs)) (ZIP (stk',hs'))``;
+
+val ae_escape = ``\stk PG G tn fn j t hs (h:(instruction # venom_state) list).
+  (?k. SUC k < LENGTH h /\ in_decode_abort_prefix fn (SND (EL k h))) \/
+  ^ae_stop_arm G tn fn j t``;
+
+(* The first conjunct is ae_keep2_stale_through_stop through
+   frame_pullback_rel; the step cases are owed.  Deleted copies: the
+   source takes them by frame_history's next rule inside a case, from the
+   old source history.
+   - wf_function of C': refutes a stop at a terminator or INVOKE at call
+     and return, as dse_hist_prior_stop does; supplied by the walk's shape
+     at the output position (o1_ctx_shape_at ShapeO2, o2_schedule_stages'
+     shape conjunct at stage k). *)
+Theorem ae_hist_thread_steps:
+  ctx_pass_stage rpolicy (CFP_Simple VP_AssignElimination) view C C' /\
+  o2_src_pre D lo C vs /\ EVERY wf_function C'.ctx_functions ==>
+  ^(hist_inst [("Qsrc", no_stop), ("Qtgt", no_stop), ("vs'", ``vs:venom_state``),
+               ("B", ``ae_keep2_pair C'``), ("X", ae_stop_arm),
+               ("Ex", ae_escape), ("P", ae_pair_P)])
+Proof
+  cheat
+QED
+
+(* ===== Trial 2: MakeSSA's renaming keeps stale membership ===== *)
+
+(* Stale membership agrees across the names sg pairs (target to source). *)
+fun stale_agree sg S S' =
+  ``!x' x. FLOOKUP ^sg x' = SOME x ==> (x' IN ^S' <=> x IN ^S)``;
+
+(* A paired step (the lockstep's R T case): the outputs pair by
+   out_rename_ok, the operands by inst_pair, the provenance by
+   vars_ghost_rel, the fmp fields by state_rel. *)
+Theorem make_ssa_stale_step_pair:
+  current_lockstep_rel fn fn' A renamed H events T (inst,s) sg (inst',s') /\
+  inst_pair sg inst inst' /\ state_rel sg s s' /\
+  out_rename_ok sg inst.inst_outputs inst'.inst_outputs sg1 /\
+  vars_ghost_rel sg G tv G' tv' /\
+  ^(stale_agree ``sg:(string,string) fmap`` ``stale:string set`` ``stale':string set``) ==>
+  ^(stale_agree ``sg1:(string,string) fmap`` ``dse_stale_step G stale inst s``
+      ``dse_stale_step G' stale' inst' s'``)
+Proof
+  cheat
+QED
+
+(* An unpaired output copy (the lockstep's R F case, the cleanup tail):
+   the source stays; the copy's output pairs with its source's pairing or
+   an input alias, whose stale membership agrees after the PHIs.  A stale
+   target variable has an entry in G' (dse_stale_vars_have_prov at the
+   target point), so the copy marks its output when its operand is
+   stale. *)
+Theorem make_ssa_stale_step_copy:
+  current_lockstep_rel fn fn' A renamed H events F (inst,s) sg (inst',s') /\
+  copy_rename_ok fn s sg inst' sg1 /\
+  vars_ghost_rel sg G tv G' tv' /\
+  (!v. v IN stale' ==> v IN FDOM G') /\
+  (!x y. phi_alias fn s x y ==> (x IN stale <=> y IN stale)) /\
+  ^(stale_agree ``sg:(string,string) fmap`` ``stale:string set`` ``stale':string set``) ==>
+  ^(stale_agree ``sg1:(string,string) fmap`` ``stale:string set``
+      ``dse_stale_step G' stale' inst' s'``)
+Proof
+  cheat
+QED
+
+(* Entering a block: the PHI batches read through phis_rename_ok, and
+   after the source's batch the input aliases agree on membership. *)
+Theorem make_ssa_stale_phis:
+  phis_rename_ok prev sg insts insts' sg1 /\
+  ^(stale_agree ``sg:(string,string) fmap`` ``stale:string set`` ``stale':string set``) ==>
+  ^(stale_agree ``sg1:(string,string) fmap`` ``dse_stale_phis prev stale insts``
+      ``dse_stale_phis prev stale' insts'``) /\
+  (!x y. phi_eff prev x insts = SOME (Var y) /\ phi_eff prev y insts = SOME (Var y) ==>
+     (x IN dse_stale_phis prev stale insts <=> y IN dse_stale_phis prev stale insts))
+Proof
+  cheat
+QED
+
+(* The parameter sort after the renaming: over PARAMs the stale step only
+   drops outputs, so a batch's result does not depend on its order. *)
+Theorem dse_stale_params_order:
+  EVERY (\i. i.inst_opcode = PARAM) ps ==>
+  FOLDL (\S i. dse_stale_step G S i s) stale ps =
+  stale DIFF set (FLAT (MAP (\i. i.inst_outputs) ps))
+Proof
+  cheat
+QED
+
+(* (c) MakeSSA at positions 2, 10: the obligations at the certified
+   lockstep's pair (frame_reachable_while_lockstep_certified), with the
+   stale sets agreeing across the point's renaming sg in the frame and at
+   every saved caller.  X = F: the lockstep gives every no-stop target
+   point a source point.  The step cases use make_ssa_stale_step_pair,
+   make_ssa_stale_step_copy (its provenance hypothesis from
+   dse_stale_vars_have_prov at the target point), make_ssa_stale_phis and
+   dse_stale_params_order per step.  The certificate is the one the O1
+   proof builds (o1MakeSsaPresortPtr), owed at the current MakeSSA.
+   - the phi-alias conjunct at an unpaired point (~p): carried as in the
+     landed frame_reachable_while_lockstep_alias, with stale membership
+     added in P; step_ghost_copy and make_ssa_stale_step_copy read it;
+   - wf_function of C': as for AssignElimination. *)
+val ms_pair_B = ``\stk PG G tn fn i s stk' PG' G' tn' fn' j t.
+  PG' = PG /\
+  ?p sg pos R.
+    (!l k. pos l (SUC k) = SUC (pos l k)) /\
+    lockstep_sim vs.vs_labels C C' fn fn' pos R /\ cert fn fn' pos R /\
+    R p (i,s) sg (j,t) /\ ghost_rel sg G tn G' tn' /\
+    (~p ==> !x y. phi_alias fn s x y ==>
+       FLOOKUP G x = FLOOKUP G y /\ var_taint tn.t_var x = var_taint tn.t_var y) /\
+    LIST_REL (code_end_certified_frame cert vs.vs_labels C C') stk stk'``;
+
+val ms_pair_P = ``\stk PG G tn fn i s hs h stk' PG' G' tn' fn' j t hs' h'.
+  PG' = PG /\
+  (?p sg pos R.
+    (!l k. pos l (SUC k) = SUC (pos l k)) /\
+    lockstep_sim vs.vs_labels C C' fn fn' pos R /\ cert fn fn' pos R /\
+    R p (i,s) sg (j,t) /\ ghost_rel sg G tn G' tn' /\
+    (~p ==> !x y. phi_alias fn s x y ==>
+       FLOOKUP G x = FLOOKUP G y /\ var_taint tn.t_var x = var_taint tn.t_var y /\
+       (x IN dse_stale_vars fn PG h <=> y IN dse_stale_vars fn PG h)) /\
+    ^(stale_agree ``sg:(string,string) fmap`` ``dse_stale_vars fn PG h``
+        ``dse_stale_vars fn' PG' h'``)) /\
+  LIST_REL (\(f,h0) (f',h0').
+      f'.cf_params = f.cf_params /\ f'.cf_inst.inst_opcode = INVOKE /\
+      ?pos R sg.
+        (!l k. pos l (SUC k) = SUC (pos l k)) /\
+        lockstep_sim vs.vs_labels C C' f.cf_fn f'.cf_fn pos R /\
+        cert f.cf_fn f'.cf_fn pos R /\
+        R T (f.cf_inst,f.cf_state) sg (f'.cf_inst,f'.cf_state) /\
+        vars_ghost_rel sg f.cf_prov f.cf_tvar f'.cf_prov f'.cf_tvar /\
+        ^(stale_agree ``sg:(string,string) fmap``
+            ``dse_stale_vars f.cf_fn f.cf_params h0``
+            ``dse_stale_vars f'.cf_fn f'.cf_params h0'``))
+    (ZIP (stk,hs)) (ZIP (stk',hs'))``;
+
+Theorem make_ssa_hist_thread_steps:
+  MEM j [1; 9] /\
+  ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv j) C.ctx_functions /\
+  dead_wf D /\ o1_run_state_ok vs /\ src_inv_of F o2_ptr_ok D C vs /\
+  ctx_invoke_param_arity_ok C /\
+  (j = 9 ==> EVERY make_ssa_retained_phis_non_degenerate C.ctx_functions) /\
+  EVERY wf_function C'.ctx_functions ==>
+  ?cert.
+    code_end_certified_ctx cert vs.vs_labels C C' /\
+    (!f g pos R. cert f g pos R ==>
+       pos = make_ssa_pos f g /\
+       ?A renamed H events. R = current_lockstep_rel f g A renamed H events) /\
+    ^(hist_inst [("Qsrc", no_stop), ("Qtgt", no_stop), ("vs'", ``vs:venom_state``),
+                 ("B", ms_pair_B),
+                 ("X", ``\G tn fn (j:instruction) (t:venom_state). F``),
+                 ("Ex", prior_stop), ("P", ms_pair_P)])
+Proof
+  cheat
+QED
+
+(* ===== The pointwise class: one lemma for every one-for-one pass ===== *)
+
+(* A pass whose per-point pair Pr takes each target step to exactly one
+   source step by the same frame_history rule (entry, next, block, call,
+   return) threads the history pointwise: the histories are paired entry
+   by entry by Ah.  The index-keeping passes are where such a Pr exists;
+   the lemma asks only the one-for-one step facts, not equal indices.  The
+   stale sets follow from a simulation Sa of dse_stale_observe's fold
+   state over Ah, at frame pairs Fs.  The rest of the section is the
+   lemma's antecedent, one conjunct group per rule and then the stale
+   facts. *)
+val aligned_steps = ``
+  (!name fn' lbl' j t.
+     C'.ctx_entry = SOME name /\ lookup_function name C'.ctx_functions = SOME fn' /\
+     fn_entry_label fn' = SOME lbl' /\
+     enters_block fn' ^(entry ``lbl':string``) t /\ active_inst fn' j t ==>
+     ?fn lbl i s.
+       C.ctx_entry = SOME name /\ lookup_function name C.ctx_functions = SOME fn /\
+       fn_entry_label fn = SOME lbl /\ enters_block fn ^(entry ``lbl:string``) s /\
+       active_inst fn i s /\
+       Pr [] [] FEMPTY entry_taint fn i s [] [] FEMPTY entry_taint fn' j t) /\
+  (!stk PG G tn fn i s stk' PG' G' tn' fn' j t j2 t2 fuel.
+     Pr stk PG G tn fn i s stk' PG' G' tn' fn' j t /\ active_inst fn' j t /\
+     ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
+     step_inst fuel C' j t = OK t2 /\
+     active_inst fn' j2 (t2 with vs_inst_idx := SUC t.vs_inst_idx) ==>
+     ?fuel0 i2 s2.
+       active_inst fn i s /\ ~is_terminator i.inst_opcode /\
+       i.inst_opcode <> INVOKE /\ step_inst fuel0 C i s = OK s2 /\
+       active_inst fn i2 (s2 with vs_inst_idx := SUC s.vs_inst_idx) /\
+       Pr stk PG (step_prov PG G i s2) (step_taint i s s2 tn) fn i2
+         (s2 with vs_inst_idx := SUC s.vs_inst_idx)
+         stk' PG' (step_prov PG' G' j t2) (step_taint j t t2 tn') fn' j2
+         (t2 with vs_inst_idx := SUC t.vs_inst_idx)) /\
+  (!stk PG G tn fn i s stk' PG' G' tn' fn' j t j2 t2 t3 fuel.
+     Pr stk PG G tn fn i s stk' PG' G' tn' fn' j t /\ active_inst fn' j t /\
+     is_terminator j.inst_opcode /\ step_inst fuel C' j t = OK t2 /\
+     ~t2.vs_halted /\ enters_block fn' t2 t3 /\ active_inst fn' j2 t3 ==>
+     ?fuel0 i2 s2 s3.
+       active_inst fn i s /\ is_terminator i.inst_opcode /\
+       step_inst fuel0 C i s = OK s2 /\ ~s2.vs_halted /\
+       enters_block fn s2 s3 /\ active_inst fn i2 s3 /\
+       Pr stk PG (entry_prov fn s2 G) (entry_taint_vars fn s2 tn) fn i2 s3
+         stk' PG' (entry_prov fn' t2 G') (entry_taint_vars fn' t2 tn') fn' j2 t3) /\
+  (!stk PG G tn fn i s stk' PG' G' tn' fn' j t nm' ops' callee' args' cs' j1 t1.
+     Pr stk PG G tn fn i s stk' PG' G' tn' fn' j t /\ active_inst fn' j t /\
+     j.inst_opcode = INVOKE /\ decode_invoke j = SOME (nm', ops') /\
+     lookup_function nm' C'.ctx_functions = SOME callee' /\
+     eval_operands ops' t = SOME args' /\ setup_callee callee' args' t = SOME cs' /\
+     enters_block callee' cs' t1 /\ active_inst callee' j1 t1 ==>
+     ?nm ops callee args cs i1 s1.
+       active_inst fn i s /\ i.inst_opcode = INVOKE /\
+       decode_invoke i = SOME (nm, ops) /\
+       lookup_function nm C.ctx_functions = SOME callee /\
+       eval_operands ops s = SOME args /\ setup_callee callee args s = SOME cs /\
+       enters_block callee cs s1 /\ active_inst callee i1 s1 /\
+       Pr (<| cf_fn := fn; cf_inst := i; cf_state := s; cf_params := PG;
+              cf_prov := G; cf_tvar := tn.t_var |> :: stk)
+         (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) callee i1 s1
+         (<| cf_fn := fn'; cf_inst := j; cf_state := t; cf_params := PG';
+             cf_prov := G'; cf_tvar := tn'.t_var |> :: stk')
+         (MAP (op_prov G') ops') FEMPTY (tn' with t_var := FEMPTY) callee' j1 t1) /\
+  (!f stk PG G tn fn i s f' stk' PG' G' tn' fn' j t ret' t_end t' j2 fuel.
+     Pr (f::stk) PG G tn fn i s (f'::stk') PG' G' tn' fn' j t /\
+     active_inst fn' j t /\ step_inst fuel C' j t = IntRet ret' t_end /\
+     bind_outputs f'.cf_inst.inst_outputs ret'.iret_values
+       (adopt_return_fmp ret' (merge_callee_state f'.cf_state t_end)) = SOME t' /\
+     active_inst f'.cf_fn j2 (t' with vs_inst_idx := SUC f'.cf_state.vs_inst_idx) ==>
+     ?fuel0 ret s_end s' i2.
+       active_inst fn i s /\ step_inst fuel0 C i s = IntRet ret s_end /\
+       bind_outputs f.cf_inst.inst_outputs ret.iret_values
+         (adopt_return_fmp ret (merge_callee_state f.cf_state s_end)) = SOME s' /\
+       active_inst f.cf_fn i2 (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx) /\
+       Pr stk f.cf_params (DRESTRICT f.cf_prov (COMPL (set f.cf_inst.inst_outputs)))
+         (tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs)))
+         f.cf_fn i2 (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx)
+         stk' f'.cf_params
+         (DRESTRICT f'.cf_prov (COMPL (set f'.cf_inst.inst_outputs)))
+         (tn' with t_var := DRESTRICT f'.cf_tvar (COMPL (set f'.cf_inst.inst_outputs)))
+         f'.cf_fn j2 (t' with vs_inst_idx := SUC f'.cf_state.vs_inst_idx)) /\
+  (!stk PG G tn fn i s stk' PG' G' tn' fn' j t.
+     Pr stk PG G tn fn i s stk' PG' G' tn' fn' j t ==>
+     Ah (i,s) (j,t) /\ Fs fn PG fn' PG' /\
+     LIST_REL (\f f'. Fs f.cf_fn f.cf_params f'.cf_fn f'.cf_params) stk stk' /\
+     (~decode_stop G' tn' fn' t ==> ~decode_stop G tn fn s)) /\
+  Sa (NONE,FEMPTY,EMPTY) (NONE,FEMPTY,EMPTY) /\
+  (!fn PG fn' PG' a a' e e'.
+     Fs fn PG fn' PG' /\ Sa a a' /\ Ah e e' ==>
+     Sa (dse_stale_observe fn PG a e) (dse_stale_observe fn' PG' a' e')) /\
+  (!a a'. Sa a a' ==> SND (SND a') SUBSET SND (SND a)) /\
+  (!S S' i s j t.
+     Ah (i,s) (j,t) /\ S' SUBSET S /\ dse_stale_access_ok S i s ==>
+     dse_stale_access_ok S' j t)``;
+
+fun free_named n tm = hd (filter (fn v => fst (dest_var v) = n) (free_vars tm));
+
+val aligned_P = ``\stk PG G tn fn i s hs h stk' PG' G' tn' fn' j t hs' h'.
+  ^(free_named "Pr" aligned_steps) stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
+  LIST_REL ^(free_named "Ah" aligned_steps) h h' /\
+  dse_stale_vars fn' PG' h' SUBSET dse_stale_vars fn PG h /\
+  (dse_stale_access_ok (dse_stale_vars fn PG h) i s ==>
+   dse_stale_access_ok (dse_stale_vars fn' PG' h') j t) /\
+  LIST_REL (\(f,h0) (f',h0').
+      LIST_REL ^(free_named "Ah" aligned_steps) h0 h0' /\
+      dse_stale_vars f'.cf_fn f'.cf_params h0' SUBSET
+      dse_stale_vars f.cf_fn f.cf_params h0)
+    (ZIP (stk,hs)) (ZIP (stk',hs'))``;
+
+Theorem hist_thread_steps_aligned:
+  ^aligned_steps ==>
+  ^(hist_inst [("Qsrc", no_stop), ("Qtgt", no_stop), ("vs'", ``vs:venom_state``),
+               ("B", free_named "Pr" aligned_steps),
+               ("X", ``\G tn fn (j:instruction) (t:venom_state). F``),
+               ("Ex", prior_stop), ("P", aligned_P)])
+Proof
+  cheat
+QED
+
+(* ===== The inliner's restore discipline ===== *)
+
+(* (L) The lowering's functions satisfy the restore discipline, for every
+   unit it compiles.  Supplier: owed, priced after the running read. *)
+Theorem lowered_inl_restore_discipline:
+  (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
+   else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit ==>
+  EVERY inl_restore_discipline unit.cu_context.ctx_functions
+Proof
+  cheat
+QED
+
+(* (P) Each pre-walk stage form other than inlining keeps the discipline.
+   - SimplifyCFG: inl_restore_discipline_simplify_cfg_no_phis, which asks
+     scfg_static and no PHI of every function: the lowering emits no PHI;
+     scfg_static is owed by the pre-walk input invariant;
+   - the forwarding pair and DretDesugar: owed, no landed lemma;
+   - discarding analyses keeps the unit. *)
+Theorem prewalk_inl_restore_discipline:
+  MEM stage [PS_MapFunctions [CFP_Simple VP_SimplifyCFG];
+             PS_MapFunctions [CFP_Simple VP_InternalReturnCopyForwarding;
+                              CFP_Simple VP_ReadonlyInvokeArgCopyForwarding];
+             PS_MapFunctions [CFP_Simple VP_DretDesugar];
+             PS_DiscardAnalyses] /\
+  run_pipeline_stage rp stage unit supply = SOME (unit', supply') /\
+  EVERY inl_restore_discipline unit.cu_context.ctx_functions /\
+  (stage = PS_MapFunctions [CFP_Simple VP_SimplifyCFG] ==>
+   EVERY (\fn. scfg_static fn /\ EVERY no_phis fn.fn_blocks)
+     unit.cu_context.ctx_functions) ==>
+  EVERY inl_restore_discipline unit'.cu_context.ctx_functions
+Proof
+  cheat
+QED
+
+(* (I) The inliner's whole output keeps the discipline, from the landed
+   per-step lemmas: inl_restore_discipline_inline_one_site per site,
+   inl_restore_discipline_clone, _remove_unreachable, _fix_all_phis and
+   the SimplifyCFG lemmas per round.
+   - inliner_shape_ok_at ShapeO2: the walk-input invariant's inliner
+     clause, owed.  The per-site lemmas (inline_one_site and its siblings
+     in functionInlinerRestoreDiscipline) are stated at the O1 shape,
+     inliner_shape_ok: to be generalized in place over the shape. *)
+Theorem inliner_inl_restore_discipline:
+  inliner_shape_ok_at ShapeO2 C /\ EVERY inl_restore_discipline C.ctx_functions ==>
+  EVERY inl_restore_discipline (function_inliner_ctx threshold C).ctx_functions
+Proof
+  cheat
+QED
+
+(* ===== The stale-pointer carry in code form ===== *)
+
+(* ===== The restore geometry with PHIs ===== *)
+
+(* The landed window (extend_restore_ok) forbids any PHI between the
+   DALLOCA and its SETFMP.  MakeSSA (2, 10) puts a PHI at the head of a
+   window block for each loop counter the window reassigns.  The geometry
+   below is the landed window's static facts (the lowering's
+   extend_static_quote, read through extend_static_region) with one
+   change: a cursor in the window may hold a PHI whose output is not the
+   window's pointer v and whose operands are not derived from v.  ML
+   templates, no new constant. *)
+val phi_region = ``\(b0:basic_block) a mids bk r b j.
+  if b0 = bk then b = b0 /\ a < j /\ j <= r
+  else (b = b0 /\ a < j) \/ MEM b mids \/ (b = bk /\ j <= r)``;
+
+val phi_clean = ``\fn v (i:instruction).
+  ~MEM v i.inst_outputs /\
+  ~MEM i.inst_opcode
+    [DALLOCA; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2;
+     INVOKE; RET; DRET; RETFMP; SETFMP; GETFMP; MEMTOP] /\
+  (i.inst_opcode = PHI ==>
+   !w. w IN pointer_derived_vars fn {v} ==> ~MEM (Var w) i.inst_operands)``;
+
+val phi_window = nb ``\fn b0 a mids bk r v.
+  MEM b0 fn.fn_blocks /\ MEM bk fn.fn_blocks /\ EVERY (\b. MEM b fn.fn_blocks) mids /\
+  a < LENGTH b0.bb_instructions /\ r < LENGTH bk.bb_instructions /\
+  (EL a b0.bb_instructions).inst_opcode = DALLOCA /\
+  (EL a b0.bb_instructions).inst_outputs = [v] /\
+  (EL r bk.bb_instructions).inst_opcode = SETFMP /\
+  (EL r bk.bb_instructions).inst_operands = [Var v] /\
+  ~MEM bk mids /\ ~MEM b0 mids /\
+  (b0 = bk ==> a < r) /\
+  (!b j. j < LENGTH b.bb_instructions /\
+     ^phi_region b0 a mids bk r b j /\ ~(b = bk /\ j = r) ==>
+     ^phi_clean fn v (EL j b.bb_instructions)) /\
+  (!b j. j < LENGTH b.bb_instructions /\
+     ^phi_region b0 a mids bk r b j /\ (b0 = bk \/ b = bk) ==>
+     ~MEM (EL j b.bb_instructions).inst_opcode [JMP; JNZ; DJMP]) /\
+  (b0 <> bk ==>
+    ~MEM (HD fn.fn_blocks) (bk::mids) /\
+    !b j lbl. MEM b fn.fn_blocks /\ j < LENGTH b.bb_instructions /\
+      MEM (EL j b.bb_instructions).inst_opcode [JMP; JNZ; DJMP] /\
+      MEM lbl (extend_window_targets (EL j b.bb_instructions)) ==>
+      (lbl IN (bk.bb_label INSERT set (MAP (\b. b.bb_label) mids)) <=>
+       ^phi_region b0 a mids bk r b j))``;
+
+val phi_at = ``\fn (b:basic_block) (j:num) s.
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME b /\ s.vs_inst_idx = j``;
+
+val phi_protected = nb ``\fn b0 a mids bk r s.
+  ?b. lookup_block s.vs_current_bb fn.fn_blocks = SOME b /\
+      ^phi_region b0 a mids bk r b s.vs_inst_idx``;
+
+(* The restore discipline over phi_window: inl_restore_discipline with
+   extend_restore_ok replaced; confinement and redefinition unchanged. *)
+val o2_restore_discipline = nb ``\fn.
+  !closing r. MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+      (EL r closing.bb_instructions).inst_opcode = SETFMP ==>
+    ?opening a mids v.
+      ^phi_window fn opening a mids closing r v /\
+      inl_restore_confined fn opening a mids closing r /\
+      inl_restore_redefined_before_use fn closing r (pointer_derived_vars fn {v})``;
+
+(* The landed window implies the new one: phi_clean is weaker than the
+   landed clean (which excludes PHI).  Supplier: extend_static_region's
+   argument ([local] in the lowering, so restated). *)
+Theorem phi_window_of_restore_ok:
+  extend_restore_ok fn.fn_blocks b0 a mids bk r ==>
+  ?v. ^(nb ``^phi_window fn b0 a mids bk r v``)
+Proof
+  cheat
+QED
+
+Theorem o2_restore_discipline_of_inl:
+  inl_restore_discipline fn ==> ^(nb ``^o2_restore_discipline fn``)
+Proof
+  cheat
+QED
+
+(* The owed analogues of the lowering's window lemmas, each the landed
+   statement over phi_window.  Changed conclusions: block control keeps
+   every variable but the entered block's PHI outputs (the landed
+   t.vs_vars = u.vs_vars), and the cursor's clean fact is phi_clean. *)
+Theorem phi_window_next_control:
+  ^(nb ``^phi_window fn b0 a mids bk r v``) /\
+  ALL_DISTINCT (fn_labels fn) /\ active_inst fn i s /\
+  ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
+  step_inst fuel ctx i s = OK u /\ t = u with vs_inst_idx := SUC s.vs_inst_idx ==>
+  (^(nb ``^phi_protected fn b0 a mids bk r t``) <=>
+    ^(nb ``^phi_at fn b0 a s``) \/
+    (^(nb ``^phi_protected fn b0 a mids bk r s``) /\ ~^(nb ``^phi_at fn bk r s``))) /\
+  (^(nb ``^phi_protected fn b0 a mids bk r s``) /\ ~^(nb ``^phi_at fn bk r s``) ==>
+    ^(nb ``^phi_clean fn v i``) /\ lookup_var v t = lookup_var v s)
+Proof
+  cheat
+QED
+
+Theorem phi_window_block_control:
+  ^(nb ``^phi_window fn b0 a mids bk r v``) /\
+  ALL_DISTINCT (fn_labels fn) /\ active_inst fn i s /\
+  is_terminator i.inst_opcode /\ step_inst fuel ctx i s = OK u /\
+  ~u.vs_halted /\ enters_block fn u t ==>
+  (^(nb ``^phi_protected fn b0 a mids bk r s``) <=>
+    ^(nb ``^phi_protected fn b0 a mids bk r t``)) /\
+  (^(nb ``^phi_protected fn b0 a mids bk r t``) ==>
+    ?dst. lookup_block u.vs_current_bb fn.fn_blocks = SOME dst /\
+      b0 <> bk /\ (MEM dst mids \/ dst = bk) /\
+      !x. lookup_var x t <> lookup_var x u ==>
+        ?p. MEM p dst.bb_instructions /\ p.inst_opcode = PHI /\
+            MEM x p.inst_outputs)
+Proof
+  cheat
+QED
+
+Theorem phi_window_entry_outside:
+  ^(nb ``^phi_window fn b0 a mids bk r v``) /\
+  ALL_DISTINCT (fn_labels fn) /\ fn_entry_label fn = SOME s.vs_current_bb /\
+  enters_block fn s t ==>
+  ~^(nb ``^phi_protected fn b0 a mids bk r t``)
+Proof
+  cheat
+QED
+
+Theorem phi_window_call_resume_outside:
+  ^(nb ``^phi_window fn b0 a mids bk r v``) /\
+  ALL_DISTINCT (fn_labels fn) /\ active_inst fn call_inst s /\
+  call_inst.inst_opcode = INVOKE /\
+  t.vs_current_bb = s.vs_current_bb /\ t.vs_inst_idx = SUC s.vs_inst_idx ==>
+  ~^(nb ``^phi_protected fn b0 a mids bk r t``)
+Proof
+  cheat
+QED
+
+Theorem phi_window_cursor_opcodes:
+  ^(nb ``^phi_window fn b0 a mids bk r v``) /\
+  ALL_DISTINCT (fn_labels fn) /\ active_inst fn i s ==>
+  (^(nb ``^phi_at fn b0 a s``) ==> i.inst_opcode = DALLOCA /\ i.inst_outputs = [v]) /\
+  (^(nb ``^phi_at fn bk r s``) ==>
+    i.inst_opcode = SETFMP /\ i.inst_operands = [Var v] /\
+    ^(nb ``^phi_protected fn b0 a mids bk r s``)) /\
+  (^(nb ``^phi_protected fn b0 a mids bk r s``) /\ ~^(nb ``^phi_at fn bk r s``) ==>
+    ^(nb ``^phi_clean fn v i``))
+Proof
+  cheat
+QED
+
+(* The owed analogues of the inliner's two PHI lemmas.  The landed
+   branch-source lemma says a window block has no PHI
+   (phi_prefix_length = 0); here its PHIs are clean. *)
+Theorem o2_restore_window_phi_no_read:
+  ^(nb ``^phi_window fn opening j mids closing r v``) /\
+  inl_restore_confined fn opening j mids closing r /\
+  w IN pointer_derived_vars fn {v} /\ MEM i (fn_insts fn) /\ i.inst_opcode = PHI ==>
+  ~MEM (Var w) i.inst_operands
+Proof
+  cheat
+QED
+
+Theorem o2_restore_branch_source_phi:
+  ^(nb ``^phi_window fn opening a mids closing r v``) /\
+  opening <> closing /\ (MEM dst mids \/ dst = closing) /\
+  MEM p (TAKE (phi_prefix_length dst.bb_instructions) dst.bb_instructions) ==>
+  ^(nb ``^phi_clean fn v p``)
+Proof
+  cheat
+QED
+
+(* The supplier's cut over phi_window: dse_restore_discarded,
+   dse_restore_protected and dse_restore_cut ([local] overloads of
+   o2DseStaleSupplier) with extend_restore_ok replaced. *)
+val o2_restore_discarded = nb ``\fn s v.
+  ?opening a mids closing r root.
+    ^phi_window fn opening a mids closing r root /\
+    inl_restore_confined fn opening a mids closing r /\
+    v IN pointer_derived_vars fn {root} /\
+    inl_restore_redefined_before_use fn closing r (pointer_derived_vars fn {root}) /\
+    RTC (inl_restore_unwritten_edge fn v)
+      (closing.bb_label,SUC r) (s.vs_current_bb,s.vs_inst_idx)``;
+
+val o2_restore_cut = nb ``\C fn PG G s h.
+  (!v. v IN dse_stale_vars fn PG h \/
+       (ctx_has_dalloca C /\
+        ?b z. FLOOKUP G v = SOME (b,z) /\ z <> 0 /\ w2n s.vs_fmp < b + z) ==>
+       ^o2_restore_discarded fn s v) /\
+  (ctx_has_dalloca C ==>
+     !b z. MEM (SOME (b,z)) PG /\ z <> 0 ==> b + z <= w2n s.vs_fmp) /\
+  (!opening a mids closing r root.
+     ^phi_window fn opening a mids closing r root /\
+     ^phi_protected fn opening a mids closing r s ==>
+     ?base.
+       lookup_var root s = SOME base /\ w2n s.vs_initial_fmp <= w2n base /\
+       w2n base <= w2n s.vs_fmp /\
+       (!b z. MEM (SOME (b,z)) PG /\ z <> 0 ==> b + z <= w2n base) /\
+       (!v b z. FLOOKUP G v = SOME (b,z) /\ z <> 0 /\ w2n base < b + z /\
+                ~^o2_restore_discarded fn s v ==>
+                v IN pointer_derived_vars fn {root}))``;
+
+val o2_restore_hyps = ``
+  EVERY ^o2_restore_discipline C.ctx_functions /\
+  o1_ctx_shape_at ShapeO2 C /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  ptr_discipline_of F o2_ptr_ok lo C vs /\ mem_inv raw_mem_ok C vs``;
+
+Theorem o2_restore_discarded_no_read:
+  ^(nb ``^o2_restore_discarded fn s v``) ==>
+  (!inst. ALL_DISTINCT (fn_labels fn) /\ active_inst fn inst s ==>
+          ~MEM (Var v) inst.inst_operands) /\
+  (!i. MEM i (fn_insts fn) /\ i.inst_opcode = PHI ==> ~MEM (Var v) i.inst_operands)
+Proof
+  cheat
+QED
+
+Theorem o2_restore_discarded_advance:
+  ^(nb ``^o2_restore_discarded fn s v``) /\
+  RTC (inl_restore_unwritten_edge fn v)
+    (s.vs_current_bb,s.vs_inst_idx) (t.vs_current_bb,t.vs_inst_idx) ==>
+  ^(nb ``^o2_restore_discarded fn t v``)
+Proof
+  cheat
+QED
+
+Theorem o2_frame_restore_cuts:
+  frame_history vs C stk PG G tn fn inst s hs h /\ ^o2_restore_hyps ==>
+  ^(nb ``^o2_restore_cut C fn PG G s h``) /\
+  LIST_REL (\f h0. ^(nb ``^o2_restore_cut C f.cf_fn f.cf_params f.cf_prov f.cf_state h0``))
+    stk hs
+Proof
+  cheat
+QED
+
+(* The supplier from the new geometry: o2_stale_run_ok_from_restore's
+   statement with the discipline replaced. *)
+Theorem o2_stale_run_ok_from_o2_restore:
+  ^o2_restore_hyps ==> o2_stale_run_ok C vs
+Proof
+  cheat
+QED
+
+Theorem o2_setfmp_run_ok_from_o2_restore:
+  ^o2_restore_hyps ==> o2_setfmp_run_ok C vs
+Proof
+  cheat
+QED
+
+(* A per-pass carry of the restore discipline at the input rows js: the
+   walk's row and shape at the input, the pass's own antecedents hyps. *)
+fun restore_carry pass js hyps = ``
+  MEM j ^js /\
+  ctx_pass_stage rpolicy ^pass view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv j) C.ctx_functions /\
+  ^hyps /\
+  EVERY ^o2_restore_discipline C.ctx_functions ==>
+  EVERY ^o2_restore_discipline C'.ctx_functions``;
+
+(* Each variable derived from a window's pointer has one defining
+   instruction, not a PHI: the form current_single_nonphi_def_not_inserted
+   takes. *)
+fun window_single_def X = ``
+  !fn b0 a mids bk r v w.
+    MEM fn ^X.ctx_functions /\ ^phi_window fn b0 a mids bk r v /\
+    w IN pointer_derived_vars fn {v} ==>
+    (?di. MEM di (fn_insts fn) /\ di.inst_opcode <> PHI /\
+          MEM w di.inst_outputs) /\
+    LENGTH (FILTER (\i. MEM w i.inst_outputs) (fn_insts fn)) <= 1``;
+
+(* MakeSSA at positions 2 and 10.  Its PHIs in a window are the counters'
+   (loops start them at Lit 0w and step them by ADD [Var counter; Lit 1w]).
+   The single-definition hypothesis is this carry's only, so MakeSSA
+   inserts no PHI for a derived variable. *)
+Theorem make_ssa_o2_restore_discipline:
+  ^(restore_carry ``CFP_Simple VP_MakeSSA`` ``[1; 9]`` ``
+    EVERY make_ssa_precondition C.ctx_functions /\
+    ^(window_single_def ``C:venom_context``)``)
+Proof
+  cheat
+QED
+
+(* Row 1's supplier, at the lowering: a window's derived variables are
+   defined once each by an ADD minted through emit_op and fresh_var; the
+   copy and slot loop counters are not derived.  Owed after it, to reach
+   row 1: the carries over the pre-walk stages, the inliner and the
+   SimplifyCFG at position 1. *)
+Theorem lowered_window_single_def:
+  (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
+   else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit ==>
+  ^(window_single_def ``unit.cu_context``)
+Proof
+  cheat
+QED
+
+(* Row 9's supplier, across Mem2Var at position 9.  At row 8 the function
+   is SSA (R8), and no PHI reads a derived variable: confinement puts every
+   use in the window, where phi_clean bars it.  So each derived variable's
+   one definition is not a PHI.  Mem2Var rewrites only instructions that
+   read a promoted alloca, and o2_ptr_ok's ptr_use_o2_ok (address
+   positions only) keeps a window's derived variable out of the stored
+   value of such an MSTORE, so the derived variables and their definitions
+   are unchanged.  The windows at row 9 are the Mem2Var restore carry's. *)
+Theorem m2v_window_single_def:
+  ctx_pass_stage rpolicy (CFP_Simple VP_Mem2Var) view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 8) C.ctx_functions /\
+  (?P. EVERY (o2_ptr_ok P) C.ctx_functions) /\
+  EVERY ^o2_restore_discipline C.ctx_functions /\
+  EVERY ^o2_restore_discipline C'.ctx_functions ==>
+  ^(window_single_def ``C':venom_context``)
+Proof
+  cheat
+QED
+
+(* AssignElimination at positions 8, 14, 19, 21 and 32.  R8 (R9 at 20)
+   gives SSA: the DALLOCA output v is no ASSIGN's output, so v is outside
+   the copy map and SETFMP [Var v] stays; dropped ASSIGNs are no window
+   opcode and output no v; a use rewritten through the map is derived iff
+   the use it replaces was, PHI operands included. *)
+Theorem ae_o2_restore_discipline:
+  ^(restore_carry ``CFP_Simple VP_AssignElimination`` ``[7; 13; 18; 20; 31]`` ``T``)
+Proof
+  cheat
+QED
+
+(* The dead stores at positions 29, 30 and 31, any space: a removed store
+   becomes a NOP in place, no index moves; nothing is deleted. *)
+Theorem dse_o2_restore_discipline:
+  ^(restore_carry ``CFP_DeadStoreElimination sp`` ``[28; 29; 30]`` ``T``)
+Proof
+  cheat
+QED
+
+(* RemoveUnusedVariables at positions 28 and 33: dead removable
+   instructions become NOPs, then every NOP is deleted, so indices move;
+   DALLOCA and SETFMP are kept. *)
+Theorem ru_o2_restore_discipline:
+  ^(restore_carry ``CFP_Simple VP_RemoveUnusedVariables`` ``[27; 32]`` ``T``)
+Proof
+  cheat
+QED
+
+(* The forwarding lane's per-root definitions (ricfDallocaSingletonTrial),
+   verbatim; that lane's text is the one that lands. *)
+Definition dalloca_root_isolated_def:
+  dalloca_root_isolated P fn da <=>
+    (!rd r v.
+       inst_output da = SOME rd /\ r IN ptr_roots P fn /\ r <> rd /\
+       v IN pointer_derived_vars fn {rd} ==>
+       v NOTIN pointer_derived_vars fn {r}) /\
+    (!call_inst nm args k v rd.
+       MEM call_inst (fn_insts fn) /\ call_inst.inst_opcode = INVOKE /\
+       decode_invoke call_inst = SOME (nm,args) /\ k < LENGTH args /\ k IN P nm /\
+       EL k args = Var v /\ inst_output da = SOME rd ==>
+       v NOTIN pointer_derived_vars fn {rd})
+End
+
+Definition dalloca_roots_isolated_def:
+  dalloca_roots_isolated P fn <=>
+    !da. MEM da (fn_insts fn) /\ da.inst_opcode = DALLOCA ==> dalloca_root_isolated P fn da
+End
+
+(* At the forwarding pass's input, the base-pointer analysis gives each
+   variable derived from a DALLOCA output that DALLOCA's base alone; the
+   offset is existential since normalization merges two offsets of one
+   base.  Cited by the keep at 25 and the forwarding pass's site lemma. *)
+Theorem dalloca_derived_bp_singleton:
+  dalloca_root_isolated P fn da /\ o2_ptr_ok P fn /\
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ fn_inst_ids_distinct fn /\
+  all_reachable fn /\
+  MEM da (fn_insts fn) /\ da.inst_opcode = DALLOCA /\ inst_output da = SOME rd /\
+  w IN pointer_derived_vars fn {rd} ==>
+  (?off. bp_get_ptrs (bp_analyze (cfg_analyze fn) fn) w =
+         [Ptr (Allocation da.inst_id) off]) /\
+  dfg_get_inst_by_id (dfg_build_function fn) da.inst_id = SOME da
+Proof
+  cheat
+QED
+
+(* The window's root is isolated: its derived variables are used only
+   inside the window or at the closing SETFMP (inl_restore_confined),
+   where phi_clean bars INVOKE and PHI uses; affine_pointer_ops bars ADD
+   and SUB of two pointer-derived operands; SSA keeps the roots apart. *)
+Theorem window_root_isolated:
+  o2_ptr_ok P fn /\ wf_ssa fn /\
+  ^(nb ``^phi_window fn opening a mids closing r v``) /\
+  inl_restore_confined fn opening a mids closing r ==>
+  dalloca_root_isolated P fn (EL a opening.bb_instructions)
+Proof
+  cheat
+QED
+
+(* The keep at 25 cites window_root_isolated for the window's root, whose
+   window the kept discipline supplies, then dalloca_derived_bp_singleton
+   at each forward site: a copy source derived from that root has one
+   dynamic base and ricf_dynamic_source refuses the copy.  The pass
+   changes only INVOKE operands and NOPs copies, so later rounds keep the
+   derived sets, the DALLOCA and its id. *)
+Theorem ricf_o2_restore_discipline:
+  ^(restore_carry ``CFP_Simple VP_ReadonlyInvokeArgCopyForwarding`` ``[24]``
+      ``?P. EVERY (o2_ptr_ok P) C.ctx_functions``)
+Proof
+  cheat
+QED
+
+(* ===== The joint isolation fact J under the called-function guard ===== *)
+
+(* The forwarding lane's definition (ricfRev4rPreflight), verbatim. *)
+Definition untracked_copy_dst_isolated_def:
+  untracked_copy_dst_isolated P fn <=>
+    !inst d src sz r.
+      MEM inst (fn_insts fn) /\ inst.inst_opcode = MCOPY /\
+      inst.inst_operands = [Var d; src; sz] /\
+      ~(?s. src = Var s /\ s IN fn_pv P fn) /\
+      r IN ptr_roots P fn /\ d IN pointer_derived_vars fn {r} ==>
+      r IN alloca_roots fn /\
+      (!u ci. u IN pointer_derived_vars fn {r} /\ MEM ci (fn_insts fn) /\
+              ci.inst_opcode = INVOKE ==>
+              ~MEM (Var u) ci.inst_operands) /\
+      (!u ci d2 s2 z2. u IN pointer_derived_vars fn {r} /\ MEM ci (fn_insts fn) /\
+              ci.inst_opcode = MCOPY /\ ci.inst_operands = [d2; s2; z2] ==>
+              s2 <> Var u /\
+              (d2 = Var u ==> ~(?s. s2 = Var s /\ s IN fn_pv P fn)))
+End
+
+(* The called-function guard: the context's entry, or named by an INVOKE
+   in some function of the context.  ML terms, no definition. *)
+val ctx_named = ``\C (fn:ir_function).
+  C.ctx_entry = SOME fn.fn_name \/
+  ?g i nm ops. MEM g C.ctx_functions /\ MEM i (fn_insts g) /\
+    i.inst_opcode = INVOKE /\ decode_invoke i = SOME (nm,ops) /\ nm = fn.fn_name``
+
+val roots_J = ``\P C fn. ^ctx_named C fn ==>
+  dalloca_roots_isolated P fn /\ untracked_copy_dst_isolated P fn``
+
+(* The inliner keeps J at one pointer map P.  The walk's pointer row is at
+   the named lowered map on both sides of the inliner (o2_pre_walk_stage_code
+   and o2_inline_fn_ptr_ok, o2WalkSrcInv at ab08c6a667), so the existential
+   witness of inliner_stage_inv_at drops out and J's row is fixed-P.  The
+   whole pass takes o2_inline_fn_ptr_ok's static hypotheses, the guard
+   included (text under replacement there, replaced here with it); the
+   conclusion is static and no lemma it cites reads the run state, so of
+   inliner_stage_inv_at only its shape conjunct is taken.  fmp_free_ctx and
+   the entry-size bound are the per-site pointer lemma's at ShapeO2
+   (inline_at_site_ptr_ok_at); the entry's instruction-count check supplies
+   the bound. *)
+Theorem o2_inline_roots_J:
+  ^(nb ``run_pipeline_stage rp (PS_InlineFunctions threshold) u sp = SOME (u',sp') /\
+    inliner_shape_ok_at ShapeO2 u.cu_context /\
+    inliner_input_guard u.cu_context /\ fmp_free_ctx u.cu_context /\
+    EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
+      (reachable_ctx u.cu_context).ctx_functions /\
+    (!nm. Wp nm SUBSET P nm) /\
+    EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
+      u.cu_context.ctx_functions /\
+    inline_ptr_ok P Wp (reachable_ctx u.cu_context) /\
+    EVERY (^roots_J P u.cu_context) u.cu_context.ctx_functions ==>
+    EVERY (^roots_J P u'.cu_context) u'.cu_context.ctx_functions``)
+Proof
+  cheat
+QED
+
+(* One round, the step of o2_inline_roots_J's induction on
+   function_inliner_loop.  Each site is the landed splice
+   inline_one_site_ptr_closure (functionInlinerSitePtr:936) at A = {r},
+   root by root, with the roots of inline_ptr_out_root_union (:804); the
+   callee's J holds since its call site names it; inline_ptr_ok makes an
+   actual at a pointer position tracked.  The round's hypotheses at C are
+   carried per round by the inliner lanes' round lemmas, freshness
+   included. *)
+Theorem inliner_round_roots_J:
+  ^(nb ``function_inliner_round C walk threshold ist = SOME (C',walk',ist') /\
+    EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) walk /\
+    inliner_shape_ok_at ShapeO2 C /\ inliner_site_fresh C ist /\ fmp_free_ctx C /\
+    EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
+      (reachable_ctx C).ctx_functions /\
+    (!nm. Wp nm SUBSET P nm) /\
+    EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn)) C.ctx_functions /\
+    inline_ptr_ok P Wp (reachable_ctx C) /\
+    EVERY (^roots_J P C) C.ctx_functions ==>
+    EVERY (^roots_J P C') C'.ctx_functions``)
+Proof
+  cheat
+QED
+
+(* The lift of a per-function keep of J to a stage under the guard; a
+   pass step keeps names and adds no INVOKE target (fn_pass_step), so the
+   guard carries. *)
+Theorem roots_isolated_ctx_lift:
+  ^(nb ``ctx_pass_stage rpolicy pass view C C' /\
+    (!observed s fn out. fn_pass_step rpolicy pass observed s fn out /\
+       MEM fn C.ctx_functions /\ ^ctx_named C fn /\ H C fn /\
+       dalloca_roots_isolated P fn /\ untracked_copy_dst_isolated P fn ==>
+       dalloca_roots_isolated P out.fpo_function /\
+       untracked_copy_dst_isolated P out.fpo_function) /\
+    EVERY (H C) C.ctx_functions /\
+    EVERY (^roots_J P C) C.ctx_functions ==>
+    EVERY (^roots_J P C') C'.ctx_functions``)
+Proof
+  cheat
+QED
+
+(* The consumers' J hypotheses at one function, closed from the
+   stage-level J: the function is in the context and named by it. *)
+Theorem roots_J_named:
+  ^(nb ``EVERY (^roots_J P C) C.ctx_functions /\ MEM fn C.ctx_functions /\
+    ^ctx_named C fn ==>
+    dalloca_roots_isolated P fn /\ untracked_copy_dst_isolated P fn``)
+Proof
+  cheat
+QED
+
+(* A reachable frame's function and every suspended caller's are in the
+   context and named by it: the entry rule looks up the entry's name, the
+   call rule the INVOKE's target. *)
+Theorem frame_reachable_ctx_named:
+  ^(nb ``frame_reachable F vs C stk PG G tn fn inst s ==>
+    MEM fn C.ctx_functions /\ ^ctx_named C fn /\
+    EVERY (\f. MEM f.cf_fn C.ctx_functions /\ ^ctx_named C f.cf_fn) stk``)
+Proof
+  cheat
+QED
+
+(* J's keep at a walk stage, with J under the guard on both sides.  Each
+   keep's inclusion half is the trial-1 lane's ptr_derived_edge_map at the
+   origin map named in its comment (I unless named). *)
+fun roots_J_carry pass js hyps = nb ``
+  MEM j ^js /\
+  ctx_pass_stage rpolicy ^pass view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv j) C.ctx_functions /\
+  ^hyps /\
+  EVERY (o2_ptr_ok P) C.ctx_functions /\
+  EVERY (^roots_J P C) C.ctx_functions ==>
+  EVERY (^roots_J P C') C'.ctx_functions``;
+
+(* SCCP: a tracked copy source never becomes a literal, since a pointer
+   variable an MCOPY reads is observed (fn_obs's operand rule) and is never
+   a constant of the analysis (sccp_observed_pointer_not_constant,
+   o2SccpPtr), whose ptr_defs_ok follows from SSA
+   (ssa_form_implies_ptr_defs_ok there, R8 at 5, 11 and 19). *)
+Theorem sccp_roots_J:
+  ^(roots_J_carry ``CFP_Simple VP_SCCP`` ``[5; 11; 19]`` ``T``)
+Proof
+  cheat
+QED
+
+(* Mem2Var: a promoted MLOAD becomes an ASSIGN of the promoted variable,
+   which holds only MSTORE values; o2_ptr_ok's address-only clause
+   (ptr_use_o2_ok, ptr_addr_only) bars a pointer variable as an MSTORE
+   value, so no derived set grows. *)
+Theorem m2v_roots_J:
+  ^(roots_J_carry ``CFP_Simple VP_Mem2Var`` ``[8]`` ``T``)
+Proof
+  cheat
+QED
+
+(* LoadElimination: an eliminated MLOAD becomes an ASSIGN of a stored
+   value, not a pointer variable by the same address-only clause. *)
+Theorem le_roots_J:
+  ^(roots_J_carry ``CFP_Simple VP_LoadElimination`` ``[16]`` ``T``)
+Proof
+  cheat
+QED
+
+Theorem scfg_roots_J:
+  ^(roots_J_carry ``CFP_Simple VP_SimplifyCFG`` ``[0; 6; 12; 22]`` ``T``)
+Proof
+  cheat
+QED
+
+(* MakeSSA: edge_map at the SSA origin map, which sends each version to
+   the variable it renames. *)
+Theorem make_ssa_roots_J:
+  ^(roots_J_carry ``CFP_Simple VP_MakeSSA`` ``[1; 9]`` ``T``)
+Proof
+  cheat
+QED
+
+Theorem phi_elim_roots_J:
+  ^(roots_J_carry ``CFP_Simple VP_PhiElimination`` ``[2; 10; 17]`` ``T``)
+Proof
+  cheat
+QED
+
+Theorem af_roots_J:
+  ^(roots_J_carry ``CFP_Simple VP_AffineFolding`` ``[3; 14]`` ``T``)
+Proof
+  cheat
+QED
+
+(* AlgebraicOptimization: per function, the lane's roots_isolated_ao_step. *)
+Theorem ao_roots_J:
+  ^(roots_J_carry ``CFP_Simple VP_AlgebraicOptimization`` ``[4; 15]`` ``T``)
+Proof
+  cheat
+QED
+
+(* AssignElimination: edge_map with ptr_derived_trans for the substituted
+   copies. *)
+Theorem ae_roots_J:
+  ^(roots_J_carry ``CFP_Simple VP_AssignElimination`` ``[7; 13; 18; 20]`` ``T``)
+Proof
+  cheat
+QED
+
+Theorem rta_roots_J:
+  ^(roots_J_carry ``CFP_Simple VP_RevertToAssert`` ``[21]`` ``T``)
+Proof
+  cheat
+QED
+
+(* InternalReturnCopyForwarding: per function, the lane's proved
+   roots_isolated_ircf_step. *)
+Theorem ircf_roots_J:
+  ^(roots_J_carry ``CFP_Simple VP_InternalReturnCopyForwarding`` ``[23]`` ``T``)
+Proof
+  cheat
+QED
+
+(* The trial-1 lane's shared inclusion lemmas (pointerClosureInclusion
+   scratch), verbatim, cited by the keeps above. *)
+Theorem ptr_derived_edge_map:
+  !fn fn' roots roots' orig.
+    FINITE roots' /\
+    (!r. r IN roots' ==> orig r IN pointer_derived_vars fn roots) /\
+    (!inst u v.
+       MEM inst (fn_insts fn') /\ is_pointer_preserving_op inst.inst_opcode /\
+       MEM (Var u) inst.inst_operands /\ MEM v inst.inst_outputs /\
+       orig u IN pointer_derived_vars fn roots ==>
+       orig v IN pointer_derived_vars fn roots) ==>
+    !v. v IN pointer_derived_vars fn' roots' ==>
+        orig v IN pointer_derived_vars fn roots
+Proof
+  cheat
+QED
+
+Theorem ptr_derived_trans:
+  FINITE roots /\ u IN pointer_derived_vars fn roots ==>
+  pointer_derived_vars fn {u} SUBSET pointer_derived_vars fn roots
+Proof
+  cheat
+QED
+
+(* The run fact at a consumer's input from the kept discipline, through
+   the landed o2_stale_run_ok_from_restore: mem_inv raw_mem_ok and the
+   pointer discipline from src_inv_of, the empty variables and the
+   unhalted state from o1_run_state_ok. *)
+Theorem o2_stale_run_ok_at_input:
+  src_inv_of F o2_ptr_ok D C vs /\ o1_ctx_shape_at ShapeO2 C /\
+  o1_run_state_ok vs /\ EVERY inl_restore_discipline C.ctx_functions ==>
+  o2_stale_run_ok C vs
+Proof
+  cheat
+QED
+
+(* ===== The label-reference fact per pass ===== *)
+
+(* A pass that makes no new block label, hands on no relabel, and takes
+   every DJMP target and every label read as a value from its input keeps
+   pass_data_refs_ok: the four parts are its four clauses with the
+   relabels empty (clause 1 by part 3, clause 4 vacuous by part 1). *)
+Theorem pass_data_refs_ok_class:
+  (!observed s fn out.
+     fn_pass_step rpolicy pass observed s fn out /\
+     o1_ctx_shape_at ShapeO2 observed.cu_context ==>
+     out.fpo_label_map = [] /\ out.fpo_data_relabels = [] /\
+     (!l. MEM l (fn_labels out.fpo_function) ==> MEM l (fn_labels fn)) /\
+     (!inst sel ops l.
+        MEM inst (fn_insts out.fpo_function) /\ inst.inst_opcode = DJMP /\
+        inst.inst_operands = sel :: ops /\ MEM (Label l) ops ==>
+        ?inst0 sel0 ops0.
+          MEM inst0 (fn_insts fn) /\ inst0.inst_opcode = DJMP /\
+          inst0.inst_operands = sel0 :: ops0 /\ MEM (Label l) ops0) /\
+     (!inst l.
+        MEM inst (fn_insts out.fpo_function) /\
+        MEM (Label l) (inst_value_operands inst) ==>
+        ?inst0. MEM inst0 (fn_insts fn) /\
+                MEM (Label l) (inst_value_operands inst0))) ==>
+  pass_data_refs_ok rpolicy pass
+Proof
+  cheat
+QED
+
+(* The class members: each from pass_data_refs_ok_class and its four
+   parts for that pass.  AssignElimination's value part uses that the O2
+   shape has no label-valued ASSIGN. *)
+Theorem make_ssa_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_MakeSSA)
+Proof
+  cheat
+QED
+
+Theorem phi_elim_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_PhiElimination)
+Proof
+  cheat
+QED
+
+Theorem af_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_AffineFolding)
+Proof
+  cheat
+QED
+
+Theorem sccp_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_SCCP)
+Proof
+  cheat
+QED
+
+Theorem ae_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_AssignElimination)
+Proof
+  cheat
+QED
+
+Theorem m2v_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_Mem2Var)
+Proof
+  cheat
+QED
+
+Theorem le_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_LoadElimination)
+Proof
+  cheat
+QED
+
+Theorem rta_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_RevertToAssert)
+Proof
+  cheat
+QED
+
+Theorem ircf_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_InternalReturnCopyForwarding)
+Proof
+  cheat
+QED
+
+Theorem riacf_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_ReadonlyInvokeArgCopyForwarding)
+Proof
+  cheat
+QED
+
+Theorem ru_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_RemoveUnusedVariables)
+Proof
+  cheat
+QED
+
+(* AlgebraicOptimization's value part, the operand-origin fact:
+   ao_handle_offset_inst moves the label of ADD [Label l; Lit d] into
+   OFFSET [Lit d; Label l], a value operand under the same name. *)
+Theorem ao_value_labels_from_input:
+  fn_pass_step rpolicy (CFP_Simple VP_AlgebraicOptimization) observed s fn out /\
+  o1_ctx_shape_at ShapeO2 observed.cu_context /\
+  MEM inst (fn_insts out.fpo_function) /\
+  MEM (Label l) (inst_value_operands inst) ==>
+  ?inst0. MEM inst0 (fn_insts fn) /\ MEM (Label l) (inst_value_operands inst0)
+Proof
+  cheat
+QED
+
+(* From pass_data_refs_ok_class, its other three parts for the pass and
+   ao_value_labels_from_input. *)
+Theorem ao_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_AlgebraicOptimization)
+Proof
+  cheat
+QED
+
+(* LowerDload: its one new value label is "code_end", the definition's
+   named exception; it reserves the name in the supply. *)
+Theorem lower_dload_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_LowerDload)
+Proof
+  cheat
+QED
+
+(* pass_data_refs_ok's body at SimplifyCFG with the input fact hyp on fn. *)
+fun scfg_data_refs hyp = ``
+  !observed s fn out resolved.
+    fn_pass_step rpolicy (CFP_Simple VP_SimplifyCFG) observed s fn out /\
+    o1_ctx_shape_at ShapeO2 observed.cu_context /\ ^hyp /\
+    resolve_label_map out.fpo_label_map = SOME resolved ==>
+    (!l. MEM l (fn_labels out.fpo_function) /\ ~MEM l (fn_labels fn) ==>
+         ~MEM l s.irs_used_labels /\ ~reserved_label l) /\
+    (!inst l. MEM inst (fn_insts out.fpo_function) /\
+              MEM (Label l) (inst_value_operands inst) ==>
+       l = "code_end" \/
+       ?inst0. MEM inst0 (fn_insts fn) /\
+               MEM (Label l) (inst_value_operands inst0)) /\
+    (!inst sel ops l.
+       MEM inst (fn_insts out.fpo_function) /\ inst.inst_opcode = DJMP /\
+       inst.inst_operands = sel :: ops /\ MEM (Label l) ops ==>
+       ?inst0 sel0 ops0 l0.
+         MEM inst0 (fn_insts fn) /\ inst0.inst_opcode = DJMP /\
+         inst0.inst_operands = sel0 :: ops0 /\ MEM (Label l0) ops0 /\
+         l = relabel_label (resolved ++ out.fpo_data_relabels) l0) /\
+    EVERY (\e. MEM (FST e) (fn_labels fn) /\ FST e <> fn.fn_name)
+      (resolved ++ out.fpo_data_relabels)``;
+
+(* SimplifyCFG, the table case: owed row of the unstaffed DJMP-table arm.
+   It rewrites jump targets and PHI source labels, and hands on a label
+   map; its relabel sources are labels of the input that leave it
+   (simplify_cfg_resolved_relabel_sources, which takes wf_function from
+   the O2 shape), and its DJMP targets are the input's under the resolved
+   map.  scfg_djmp_inv is the input row's conjunct at 7, 13 and 23. *)
+Theorem scfg_data_refs_ok_djmp_inv:
+  ^(scfg_data_refs ``scfg_djmp_inv local fn``)
+Proof
+  cheat
+QED
+
+(* SimplifyCFG on an input with no DJMP: a corollary of
+   scfg_data_refs_ok_djmp_inv through the landed scfg_djmp_inv_of_no_djmp.
+   Once the table arm is staffed its direct proof is replaced by that one
+   line.  The absence antecedent sits on this lemma only. *)
+Theorem scfg_data_refs_ok_no_djmp:
+  ^(scfg_data_refs ``!bb. MEM bb fn.fn_blocks /\ bb.bb_instructions <> [] ==>
+                         (LAST bb.bb_instructions).inst_opcode <> DJMP``)
+Proof
+  cheat
+QED
+
+(* ===== SCCP: what the run tracks is at bottom ===== *)
+
+(* At the visit of fn at s with tracker map G: the block is one the
+   analysis reaches, the analysis' state there agrees with s, and every
+   variable G holds is at bottom. *)
+fun sccp_point f s G = ``
+  MEM ^s.vs_current_bb (cfg_analyze ^f).cfg_dfs_pre /\
+  sccp_lattice_agrees
+    (df_at sccp_bottom (sccp_df_analyze ^f) ^s.vs_current_bb ^s.vs_inst_idx)
+    ^s /\
+  !v. v IN FDOM ^G ==>
+      const_lookup
+        (df_at sccp_bottom (sccp_df_analyze ^f) ^s.vs_current_bb
+           ^s.vs_inst_idx).sl_vals v = CL_Bottom``;
+
+(* At every executed visit and at every saved caller frame's INVOKE, a
+   variable the run tracker holds is at bottom.  By rule induction on
+   frame_reachable; the frame clause is what the return rule needs.
+   Suppliers: vs_vars = FEMPTY from o1_run_state_ok; wf_function and
+   fn_inst_wf from the O2 shape; wf_ssa from the row (R8). *)
+Theorem sccp_tracked_bottom:
+  !vs C stk PG G tn fn inst s.
+    frame_reachable F vs C stk PG G tn fn inst s /\
+    vs.vs_vars = FEMPTY /\
+    EVERY (\f. wf_function f /\ wf_ssa f /\ fn_inst_wf f) C.ctx_functions ==>
+    ^(sccp_point ``fn:ir_function`` ``s:venom_state``
+        ``G:(string, num # num) fmap``) /\
+    EVERY (\f. ^(sccp_point ``f.cf_fn`` ``f.cf_state`` ``f.cf_prov``)) stk
+Proof
+  cheat
+QED
+
+(* The SCCP stage's antecedents give sccp_tracked_bottom's: vs_vars from
+   o1_run_state_ok (o1_initial_state_ok); wf_function and fn_inst_wf from
+   o1_fn_shape_at ShapeO2 of each function; wf_ssa from R8 of the row at
+   5, 11 and 19. *)
+Theorem sccp_stage_tracked_bottom:
+  MEM j [5; 11; 19] /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv j) C.ctx_functions /\
+  o1_run_state_ok vs /\
+  frame_reachable F vs C stk PG G tn fn inst s ==>
+  ^(sccp_point ``fn:ir_function`` ``s:venom_state``
+      ``G:(string, num # num) fmap``) /\
+  EVERY (\f. ^(sccp_point ``f.cf_fn`` ``f.cf_state`` ``f.cf_prov``)) stk
+Proof
+  cheat
+QED

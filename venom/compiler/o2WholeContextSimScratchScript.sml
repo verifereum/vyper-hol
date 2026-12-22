@@ -7,7 +7,7 @@
  * each names the state facts its proof uses, so one statement serves the
  * pass's run stage and the static chain.
  *
- * Suppliers of the premises all nine share:
+ * Suppliers of the premises all eight share:
  * - ctx_pass_stage: the consumer's own antecedent;
  * - entry_fn_no_return, wf_function, fn_inst_wf: o1_ctx_shape_at ShapeO2 C;
  * - no variables, not halted: o1_initial_state_ok.
@@ -15,8 +15,8 @@
 Theory o2WholeContextSimScratch
 Ancestors
   o2FnRowCheck o2PtrRow o2PassContract o1PassContract o1PassLift
-  unitTransformDefs taintAgreeReadWindow loadElimSites ptrDiscipline
-  dftRunRel mem2varDefs o2UnitShapeDefs fmpWfDefs irSupply
+  loadElimSites ptrDiscipline
+  dftRunRel o2UnitShapeDefs fmpWfDefs irSupply
   venomPassSchedule venomPassDispatcher passSimulationDefs
   venomExecSemantics venomState venomInst venomWf list
 
@@ -139,25 +139,6 @@ Theorem fmp_prune_whole_context_sim:
   ^(sim ``CFP_Simple VP_FmpPrune``
      [``o1_fn_shape_at ShapeO2 C fn``, ssa, ``canonical_param_prefix fn``]
      [``ctx_invoke_param_arity_ok C``] [])
-Proof
-  cheat
-QED
-
-(* m2v_transform_function_correct is for the entry function alone, without
-   INVOKE; here every function is rewritten.
-   - wf_ssa: R8 at the input 8; m2v_fresh_names_disjoint: the row's
-     conjunct that no name starts with alloca_;
-   - m2v_promotable_wf, m2v_return_size_bounded: the two rows owed at 8;
-   - empty memory, no allocations: o1_initial_state_ok;
-   - raw_unit_memory_ok, ptr_discipline_of: src_inv_of F o2_ptr_ok D C vs.
-   These last two read the static flag, by the steps of the run and by the
-   taint step. *)
-Theorem m2v_whole_context_sim:
-  ^(sim ``CFP_Simple VP_Mem2Var``
-     [ssa, ``m2v_fresh_names_disjoint fn``, ``m2v_promotable_wf fn``,
-      ``m2v_return_size_bounded fn``] []
-     [``vs.vs_memory = []``, ``vs.vs_allocas = FEMPTY``,
-      ``raw_unit_memory_ok C vs``, ``?lo. ptr_discipline_of F o2_ptr_ok lo C vs``])
 Proof
   cheat
 QED

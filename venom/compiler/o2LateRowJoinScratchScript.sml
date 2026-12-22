@@ -24,6 +24,19 @@ fun supplied_steps pass C C' = ``
        out.fpo_function = fn')
     (^C).ctx_functions (^C').ctx_functions``;
 
+(* supplied_steps from the per-index steps and the equal names that
+   o2_schedule_stages_supply gives at each k. *)
+Theorem supplied_steps_of_indexed:
+  ctx_fn_names C' = ctx_fn_names C /\
+  (!i. i < LENGTH C.ctx_functions ==>
+     ?observed s out.
+       fn_pass_step rp pass observed s (EL i C.ctx_functions) out /\
+       ir_supply_inst_ok s /\ out.fpo_function = EL i C'.ctx_functions) ==>
+  ^(supplied_steps ``pass:configured_fn_pass`` ``C:venom_context`` ``C':venom_context``)
+Proof
+  cheat
+QED
+
 Theorem concretize_late_ptr_entry:
   ctx_pass_stage rp (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
   EVERY (o2_ptr_ok P) C.ctx_functions ==>

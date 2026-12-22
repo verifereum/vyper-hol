@@ -10,8 +10,8 @@ Ancestors
   icfOutputsSingle simplifyCfgDefs internalReturnCopyFwdDefs
   readonlyInvokeCopyFwdDefs dretDesugarDefs unitLabelMap irSupply
   venomPassDispatcher venomPipelineRunner venomCompilerWf compileUnit
-  loweringCallBudgetHistory extendRestoreGeometry simplifyCfgStaticInterface
-  cfgTransform cfgWf
+  loweringCallBudgetHistory extendRestoreGeometry o2UnitShapeDefs
+  o2PassContract o1PassContract unitShapeDefs cfgTransform cfgWf
   venomInst venomWf list
 
 Definition writer_origin_def:
@@ -124,8 +124,31 @@ val window_input = ``
   EVERY (\bb. extend_window_targets (LAST bb.bb_instructions) =
               get_successors (LAST bb.bb_instructions)) fn.fn_blocks``;
 
+(* window_input's last clause at the O2 shape, whose fn_shape_ok_at gives
+   o2_label_positions_ok of every instruction. *)
+Theorem o2_label_positions_extend_window_targets:
+  o2_label_positions_ok i ==> extend_window_targets i = get_successors i
+Proof
+  cheat
+QED
+
+(* One DALLOCA output, one window.  The middle blocks agree as a set: their
+   order is free, and the interior is only read through MEM. *)
+Theorem extend_restore_window_unique:
+  ^window_input /\
+  extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [v] /\
+  extend_restore_ok fn.fn_blocks opening' a' mids' closing' r' /\
+  (EL a' opening'.bb_instructions).inst_outputs = [v] ==>
+  opening' = opening /\ a' = a /\ closing' = closing /\ r' = r /\
+  set mids' = set mids
+Proof
+  cheat
+QED
+
+(* The O2 shape allows DJMP and OFFSET, so no clause reads the dispatch. *)
 Theorem simplify_cfg_window_mcopy_origin:
-  scfg_static fn /\ EVERY no_phis fn.fn_blocks /\
+  o1_fn_shape_at ShapeO2 ctx fn /\ EVERY no_phis fn.fn_blocks /\
   icf_outputs_single_def {DALLOCA} fn /\
   simplify_cfg_fn_with_labels fn = (fn',labels) ==>
   ^window_mcopy_origin
