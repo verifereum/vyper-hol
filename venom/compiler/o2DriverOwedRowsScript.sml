@@ -38,7 +38,8 @@ Ancestors
   unitTransformDefs unitMemInv venomPipelineRunner venomPipelineDriver
   venomPassSchedule venomCompilerWf o2DataLayout irSupply callLayoutDefs fcgDefs
   codegenRel stackPlanGen passSimulationDefs venomExecSemantics venomInst
-  venomState list
+  venomState list o2FinalDataLabelResolve[qualified] asmOptO2Output[qualified]
+  immutableCodeLayout[qualified] ctorDeployInitcodeAsm[qualified] codegenAsmStaticWf[qualified]
 
 (* The driver's own antecedents, read off its fuel text. *)
 val driver_hyps =
@@ -413,6 +414,28 @@ QED
 (* opt_entry_code_layout_valid_own_mods at O2's label map, with no shape
    premise: the assembly checks and data discipline ask none, and
    asm_opt_finalizer_end_offset_o2 is the end offset at this map. *)
+Triviality finalized_o2_code_end:
+  fin IN asmOptimizer$accepted_finalizers /\ codegen$codegen_assembly rp u = SOME p /\
+  fin rp p = SOME q ==>
+  FLOOKUP (codegenSymO2Mode$lo_reloc_o2 p q) "code_end" = SOME (LENGTH (symbolResolve$assemble q)) /\
+  LENGTH (symbolResolve$assemble q) < 65536
+Proof
+  strip_tac >> drule_then strip_assume_tac o2FinalDataLabelResolveTheory.codegen_assembly_checks >>
+  drule_then strip_assume_tac codegenAsmStaticWfTheory.codegen_assembly_data_discipline >>
+  `asmWf$asm_encoding_wf p /\ asmWf$asm_encoding_wf q` by
+    metis_tac[o2FinalDataLabelResolveTheory.asm_checks_static_wf_tbl,
+      asmOptO2OutputTheory.accepted_finalizer_assembly_facts, asmSymTableTheory.asm_static_wf_tbl_def] >>
+  `LENGTH (symbolResolve$assemble q) < 65536` by
+    (drule_all asmOptO2OutputTheory.accepted_finalizer_size_le >>
+     fs[ctorDeployInitcodeAsmTheory.deploy_encoding_total_length, codegenTheory.asm_symbols_ok_def] >> decide_tac) >>
+  `?head. q = head ++ [asmIR$AsmDataHeader "code_end"]` by
+    (Cases_on `fin = K SOME` >- gvs[APPEND_ASSOC] >>
+     `fin = asmOptimizer$asm_opt_finalizer` by fs[asmOptimizerTheory.accepted_finalizers_def] >>
+     metis_tac[asmOptO2OutputTheory.asm_opt_finalizer_end_offset_o2, APPEND_ASSOC]) >>
+  drule_all immutableCodeLayoutTheory.immutable_code_end_length >>
+  simp[codegenSymO2ModeTheory.lo_reloc_o2_def, finite_mapTheory.FLOOKUP_FUNION]
+QED
+
 Theorem o2_call_entry_code_layout_valid_mods:
   fin IN asmOptimizer$accepted_finalizers /\
   codegen$codegen_assembly rpolicy u = SOME prog /\
@@ -422,7 +445,12 @@ Theorem o2_call_entry_code_layout_valid_mods:
     (e2eEntry$entry_venom_state prog' cplan es with
        vs_labels := n2w o_f codegenSymO2Mode$lo_reloc_o2 prog prog')
 Proof
-  cheat
+  strip_tac >> drule_all finalized_o2_code_end >> strip_tac >>
+  fs[e2eModsDefsTheory.call_state_rel_mods_def, e2eModsLayoutDefsTheory.installed_code_rel_mods_def] >>
+  simp[lowerDloadDefsTheory.code_layout_valid_def, e2eEntryTheory.entry_venom_state_frame_fields,
+       finite_mapTheory.FLOOKUP_o_f, rich_listTheory.DROP_LENGTH_APPEND, wordsTheory.dimword_def,
+       fcpLib.INDEX_CONV ``dimindex(:256)``] >>
+  qpat_x_assum `LENGTH ctxt.msgParams.code <= 24576` mp_tac >> asm_rewrite_tac[LENGTH_APPEND] >> decide_tac
 QED
 
 (* deploy_entry_code_layout_mods at O2's label map.  The bound on the
@@ -440,7 +468,14 @@ Theorem o2_deploy_entry_code_layout_valid_mods:
        <| vs_labels := n2w o_f codegenSymO2Mode$lo_reloc_o2 prog prog';
           vs_alloca_next := imm_len_mods mods |>)
 Proof
-  cheat
+  strip_tac >> drule_all finalized_o2_code_end >> strip_tac >>
+  fs[e2eDeployModsDefsTheory.deploy_state_rel_mods_def] >>
+  `LENGTH args_bytes < 2 ** 128` by (simp[] >> metis_tac[]) >>
+  simp[lowerDloadDefsTheory.code_layout_valid_def, e2eEntryTheory.entry_venom_state_frame_fields,
+       finite_mapTheory.FLOOKUP_o_f, rich_listTheory.DROP_LENGTH_APPEND, wordsTheory.dimword_def,
+       fcpLib.INDEX_CONV ``dimindex(:256)``] >>
+  qpat_assum `LENGTH args_bytes < 2 ** 128` (mp_tac o REWRITE_RULE [EVAL ``2 ** 128 : num``]) >>
+  decide_tac
 QED
 
 (* ===== 13. The function row at the walk's input ===== *)
