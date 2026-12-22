@@ -285,6 +285,7 @@ Theorem run_configured_fn_pass_fold_chain_at[local]:
       (!j. j < LENGTH passes ==>
          ?sj out resolved.
            fn_pass_step rpolicy (EL j passes) (EL j obs) sj (EL j fs) out /\
+           ir_supply_inst_ok sj /\
            out.fpo_function = EL (SUC j) fs /\
            resolve_label_map out.fpo_label_map = SOME resolved /\
            EL j rs = resolved ++ out.fpo_data_relabels) /\
@@ -510,6 +511,7 @@ Theorem scheduled_data_steps[local]:
   (!j. j < LENGTH passes ==>
      ?sj out resolved.
        fn_pass_step rp (EL j passes) (EL j obs) sj (EL j fs) out /\
+       ir_supply_inst_ok sj /\
        out.fpo_function = EL (SUC j) fs /\
        resolve_label_map out.fpo_label_map = SOME resolved /\
        EL j rs = resolved ++ out.fpo_data_relabels) ==>
