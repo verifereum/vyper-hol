@@ -77,6 +77,37 @@ Proof
   cheat
 QED
 
+(* ----- The input facts of the window texts, over the two forwarding passes.
+   No-DRET is not restated: ircf_opcode_origin and ricf_opcode_origin. ----- *)
+
+Theorem ircf_preserves_wf_function:
+  wf_function fn ==>
+  wf_function (ircf_transform_function fn_meta ctx_fns rma fn)
+Proof
+  cheat
+QED
+
+Theorem ricf_preserves_wf_function:
+  wf_function fn ==>
+  wf_function (ricf_transform_function fn_meta ctx_fns rma fn)
+Proof
+  cheat
+QED
+
+Theorem ircf_preserves_all_reachable:
+  wf_function fn /\ all_reachable fn ==>
+  all_reachable (ircf_transform_function fn_meta ctx_fns rma fn)
+Proof
+  cheat
+QED
+
+Theorem ricf_preserves_all_reachable:
+  wf_function fn /\ all_reachable fn ==>
+  all_reachable (ricf_transform_function fn_meta ctx_fns rma fn)
+Proof
+  cheat
+QED
+
 (* ----- Single writers ----- *)
 
 Theorem writer_origin_outputs_single_def:
@@ -107,17 +138,22 @@ QED
 
 (* Windows match when their DALLOCAs have the same output: that DALLOCA is
    the only writer, and in reachable code its close is unique. *)
+val window_mcopy_pair = ``
+  extend_restore_ok fn'.fn_blocks opening' a' mids' closing' r' /\
+  (EL a' opening'.bb_instructions).inst_outputs = [v] /\
+  extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [v] /\
+  MEM new (inl_restore_interior opening' a' mids' closing' r') /\
+  new.inst_opcode = MCOPY /\ new.inst_operands = [Var dst; src; sz]``;
+
+val window_mcopy_kept = ``
+  ?old src0 size0.
+    MEM old (inl_restore_interior opening a mids closing r) /\
+    old.inst_opcode = MCOPY /\ old.inst_operands = [Var dst; src0; size0]``;
+
 val window_mcopy_origin = ``
-  !opening' a' mids' closing' r' opening a mids closing r v new dst src size.
-    extend_restore_ok fn'.fn_blocks opening' a' mids' closing' r' /\
-    (EL a' opening'.bb_instructions).inst_outputs = [v] /\
-    extend_restore_ok fn.fn_blocks opening a mids closing r /\
-    (EL a opening.bb_instructions).inst_outputs = [v] /\
-    MEM new (inl_restore_interior opening' a' mids' closing' r') /\
-    new.inst_opcode = MCOPY /\ new.inst_operands = [Var dst; src; size] ==>
-    ?old src0 size0.
-      MEM old (inl_restore_interior opening a mids closing r) /\
-      old.inst_opcode = MCOPY /\ old.inst_operands = [Var dst; src0; size0]``;
+  !opening' a' mids' closing' r' opening a mids closing r v new dst src sz.
+    ^window_mcopy_pair ==> ^window_mcopy_kept``;
 
 val window_input = ``
   wf_function fn /\ all_reachable fn /\ icf_outputs_single_def {DALLOCA} fn /\
@@ -152,6 +188,27 @@ Theorem simplify_cfg_window_mcopy_origin:
   icf_outputs_single_def {DALLOCA} fn /\
   simplify_cfg_fn_with_labels fn = (fn',labels) ==>
   ^window_mcopy_origin
+Proof
+  cheat
+QED
+
+(* The restore lane's term, from its scratch theory, at these variables. *)
+val forward_safe_window = ``
+  EVERY (\i. i.inst_opcode <> NOP /\
+    (i.inst_opcode = MCOPY ==>
+      !dst src size. i.inst_operands = [Var dst;src;size] ==>
+        !writer. MEM writer (fn_insts fn) /\ MEM dst writer.inst_outputs ==>
+          writer.inst_opcode <> ASSIGN /\ writer.inst_opcode <> ALLOCA))
+    (inl_restore_interior opening a mids closing r)``;
+
+(* The premise is asked at the matching input window only, so the one window
+   per closing SETFMP that the restore lane supplies is enough. *)
+Theorem ircf_window_mcopy_origin:
+  ^window_input /\
+  ircf_transform_function fn_meta ctx_fns rma fn = fn' /\
+  ^window_mcopy_pair /\
+  ^forward_safe_window ==>
+  ^window_mcopy_kept
 Proof
   cheat
 QED

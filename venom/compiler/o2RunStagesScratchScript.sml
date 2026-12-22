@@ -687,7 +687,8 @@ QED
    - wf_function, fn_inst_wf: the shape; wf_ssa: R8 at 52; no ALLOCA: R11;
    - the landed no-DALLOCA, no-BUMP premise is replaced by the shared site
      premise at the input, which the separation guard carried from
-     FmpLowering's output gives (separation route of 2026-12-20). *)
+     FmpLowering's output gives (separation route of 2026-12-20);
+   - no gas event is deleted: CSE leaves every GAS instruction as it is. *)
 Theorem cse_late_run_stage:
   MEM g (ctx_fn_names C0) /\
   lookup_function g (stretch_ctx C0 form 52 g).ctx_functions = SOME (form 52 g) /\
@@ -701,8 +702,7 @@ Theorem cse_late_run_stage:
   callee_first names (MAP (form 56) (ctx_fn_names C0)) /\
   (!s. Guard (stretch_ctx C0 form 52 g) (form 52 g) s ==>
        le_sites_ok (stretch_ctx C0 form 52 g) (form 52 g) s) ==>
-  mid_fn_rel Guard
-    (\e. FST e = g /\ ~?i. MEM i (fn_insts (form 53 g)) /\ i.inst_id = SND e)
+  mid_fn_rel Guard (\e. F)
     (stretch_ctx C0 form 52 g) (stretch_ctx C0 form 53 g) (form 52 g) (form 53 g)
 Proof
   cheat
