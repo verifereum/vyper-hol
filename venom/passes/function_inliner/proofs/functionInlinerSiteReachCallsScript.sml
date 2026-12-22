@@ -1,5 +1,10 @@
 Theory functionInlinerSiteReachCalls
 Ancestors
+  o2FunctionInlinerContract o2PassContract o2UnitShapeDefs o2UnitShapeProps o1LowerDloadJointInternalEffects
+  frameJointTransition ctxLookupAgreeHelpers frameOriginHistory
+  fmpStageOpBase functionInlinerSiteReplayReturnFrames venomInstProofs
+  o1LowerDloadReadiness o1LowerDloadJointRestore frameOriginReachable
+  callLayoutDefs fnBlockBodyHelpers functionInlinerDefs
   functionInlinerSiteReplayReturnBind contextActiveInstProps
   functionInlinerSiteShape
   functionInlinerSiteReachSync functionInlinerSiteReachOperands
@@ -1118,4 +1123,144 @@ Proof
   simp[EVERY_MEM] >> strip_tac >> Cases >> simp[eval_operand_def] >>
   strip_tac >> qpat_assum `!op. MEM op ops ==> ~is_label_operand op` drule >>
   simp[stackPlanTypesTheory.is_label_operand_def]
+QED
+
+Triviality inl_reach_source_call_entry_at:
+  o1_fn_shape_at shape (reachable_ctx C) fn ==>
+  ?cs i. setup_callee fn args s = SOME cs /\
+        enters_block fn cs cs /\ active_inst fn i cs
+Proof
+  Cases_on `shape` >> strip_tac >>
+  fs[o1_fn_shape_at_def, o1_fn_shape_def, fn_shape_ok_def, fn_shape_ok_at_components] >>
+  `?cs. setup_callee fn args s = SOME cs` by
+    (Cases_on `fn.fn_blocks` >> fs[fn_entry_label_def, entry_block_def, setup_callee_def]) >>
+  `enters_block fn cs cs` by metis_tac[dload_setup_no_phi_entry] >>
+  `?i. active_inst fn i cs` by metis_tac[ld_wf_enters_block_fetch] >>
+  metis_tac[]
+QED
+
+Theorem inl_reach_invoke_progress_at:
+  inliner_shape_ok_at shape C /\ o1_run_state_ok vs /\
+  frame_reachable F vs C stk PG G tn fn i s /\ i.inst_opcode = INVOKE ==>
+  ?dst. joint_transition C (JointConfig stk PG G tn fn i s oms om hs h) NONE dst
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all_then strip_assume_tac inl_reach_source_shape_at >>
+  drule_all_then strip_assume_tac inl_reach_source_cursor_at >>
+  drule_then assume_tac scfg_frame_reachable_active >>
+  drule_all_then strip_assume_tac inliner_root_invoke_at >>
+  `MEM callee C.ctx_functions` by fs[reachable_ctx_def, MEM_FILTER] >>
+  `lookup_function callee.fn_name C.ctx_functions = SOME callee` by
+    metis_tac[inliner_shape_ctx_wf_at, ctx_wf_lookup_function_self] >>
+  `o1_fn_shape_at shape (reachable_ctx C) callee` by
+    metis_tac[inliner_reachable_fn_shape_at] >>
+  `EVERY (\op. ~is_label_operand op) args` by
+    metis_tac[inst_shape_ok_at_invoke_args] >>
+  `EVERY (\op. IS_SOME (eval_operand op s)) args` by
+    (irule inl_reach_plain_operands >> simp[]) >>
+  `?vals. eval_operands args s = SOME vals` by
+    fs[GSYM ld_eval_operands_defined, optionTheory.IS_SOME_EXISTS] >>
+  `?cs j. setup_callee callee vals s = SOME cs /\
+          enters_block callee cs cs /\ active_inst callee j cs` by
+    metis_tac[inl_reach_source_call_entry_at] >>
+  simp[joint_transition_call_iff] >>
+  qexistsl_tac [`callee.fn_name`,`args`,`callee`,`vals`,`cs`,`cs`,`j`] >>
+  simp[decode_invoke_def]
+QED
+
+Triviality inl_reach_prefix_parameters:
+  !C fn entry i s. execution_prefix C fn entry i s ==> s.vs_params = entry.vs_params
+Proof
+  ho_match_mp_tac execution_prefix_ind >> simp[] >>
+  metis_tac[inl_replay_enter_fields, inl_replay_term_fields, step_preserves_params]
+QED
+
+Theorem inl_reach_source_call_layout_at:
+  inliner_shape_ok_at shape C /\
+  frame_reachable F vs C (f::stk) PG G tn fn i s ==>
+  active_inst f.cf_fn f.cf_inst f.cf_state /\ f.cf_inst.inst_opcode = INVOKE /\
+  wf_function f.cf_fn /\
+  IS_SOME (fn_retpc_param fn) /\
+  SUC (LENGTH s.vs_params) = LENGTH (FILTER (\j. is_param_opcode j.inst_opcode) (fn_entry_insts fn)) /\
+  EVERY (\r. raw_return_user_arity r = SOME (LENGTH f.cf_inst.inst_outputs))
+    (fn_return_insts fn)
+Proof
+  strip_tac >>
+  drule_all_then strip_assume_tac inl_reach_source_shape_at >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions_at] >>
+  drule_all frame_reachable_prefix_stack >>
+  simp[matched_prefix_stack_def] >> strip_tac >>
+  `MEM f.cf_fn (reachable_ctx C).ctx_functions` by
+    metis_tac[raw_prefix_in_reachable_ctx, inliner_shape_ctx_wf_at] >>
+  `MEM f.cf_inst (fn_insts f.cf_fn)` by metis_tac[active_inst_mem_fn_insts] >>
+  `f.cf_inst.inst_operands = Label fn.fn_name :: ops` by
+    (drule_then assume_tac lookup_function_selected_name >>
+     gvs[decode_invoke_def, AllCaseEqs()]) >>
+  `s.vs_params = args` by
+    metis_tac[inl_reach_prefix_parameters, setup_callee_frame] >>
+  `LENGTH args = LENGTH ops` by metis_tac[eval_operands_some_length] >>
+  Cases_on `shape` >>
+  qpat_x_assum `inliner_shape_ok_at _ C` mp_tac >>
+  simp[inliner_shape_ok_at_def, inliner_shape_ok_def, LET_THM] >> strip_tac >>
+  qpat_assum `!caller inst callee args. _ ==> IS_SOME (fn_retpc_param callee) /\ _`
+    (qspecl_then [`f.cf_fn`,`f.cf_inst`,`fn`,`ops`] mp_tac) >>
+  simp[rotate_invoke_ops_def]
+QED
+
+Theorem inl_reach_return_progress_at:
+  inliner_shape_ok_at shape C /\ o1_run_state_ok vs /\
+  joint_config_reachable vs C (JointConfig stk PG G tn fn i s oms om hs h) /\
+  MEM i.inst_opcode [RET; RETFMP] ==>
+  ?ev dst. joint_transition C (JointConfig stk PG G tn fn i s oms om hs h) ev dst
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_x_assum `joint_config_reachable _ _ _`
+    (assume_tac o REWRITE_RULE [joint_config_reachable_def]) >>
+  `frame_reachable F vs C stk PG G tn fn i s` by
+    metis_tac[joint_origin_history_erasure, origin_frame_erasure] >>
+  drule_all_then strip_assume_tac inl_reach_source_shape_at >>
+  Cases_on `stk`
+  >- (drule_then strip_assume_tac frame_reachable_entry_frame >>
+      imp_res_tac lookup_function_selected_name >>
+      `(reachable_ctx C).ctx_entry = SOME fn.fn_name` by fs[reachable_ctx_def] >>
+      Cases_on `shape` >> fs[o1_fn_shape_at_def, o1_fn_shape_def, entry_fn_no_return_def, EVERY_MEM] >>
+      qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> ~MEM inst.inst_opcode _`
+        (qspec_then `i` mp_tac) >> simp[MEM] >> fs[MEM]) >>
+  rename1 `frame_reachable F _ _ (f::stk) _ _ _ _ _ _` >>
+  drule_all_then strip_assume_tac inl_reach_source_call_layout_at >>
+  `MEM i (fn_return_insts fn)` by
+    fs[fn_return_insts_def, fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
+       MEM_FILTER, is_raw_return_opcode_def] >>
+  `raw_return_user_arity i = SOME (LENGTH f.cf_inst.inst_outputs)` by
+    fs[EVERY_MEM] >>
+  `~NULL i.inst_operands /\ LENGTH i.inst_operands - 1 = LENGTH f.cf_inst.inst_outputs` by
+    gvs[MEM, raw_return_user_arity_def, AllCaseEqs()] >>
+  drule_all_then strip_assume_tac inl_reach_source_cursor_at >>
+  `label_positions_ok i` by
+    (mp_tac (Q.INST [`shape` |-> `shape`, `inst` |-> `i`]
+       (SPEC_ALL inst_shape_ok_at_regular_opcode)) >>
+     fs[MEM, inst_shape_ok_def]) >>
+  `EVERY (\op. ~is_label_operand op) i.inst_operands` by
+    (irule label_positions_ok_other >> fs[MEM]) >>
+  `EVERY (\op. IS_SOME (eval_operand op s)) i.inst_operands` by
+    (irule inl_reach_plain_operands >> simp[]) >>
+  `?vals. eval_operands i.inst_operands s = SOME vals` by
+    fs[GSYM ld_eval_operands_defined, optionTheory.IS_SOME_EXISTS] >>
+  `LENGTH vals = LENGTH i.inst_operands` by metis_tac[eval_operands_some_length] >>
+  `vals <> []` by (Cases_on `vals` >> gvs[]) >>
+  `?ret. step_inst 0 C i s = IntRet ret s /\ ret.iret_values = FRONT vals` by
+    (Cases_on `vals` >> gvs[step_inst_non_invoke, step_inst_base_opcode_eqs, MEM]) >>
+  `?post. bind_outputs f.cf_inst.inst_outputs ret.iret_values
+     (adopt_return_fmp ret (merge_callee_state f.cf_state s)) = SOME post` by
+    simp[bind_outputs_def, rich_listTheory.LENGTH_FRONT] >>
+  `post.vs_current_bb = f.cf_state.vs_current_bb` by
+    (drule ld_bind_outputs_vars_only >> disch_then (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+     Cases_on `ret.iret_adopt_fmp` >> simp[adopt_return_fmp_def, merge_callee_state_def]) >>
+  `?j. active_inst f.cf_fn j (post with vs_inst_idx := SUC f.cf_state.vs_inst_idx)` by
+    (irule ld_nonterminator_successor >> simp[] >>
+     qexists_tac `f.cf_inst` >> simp[is_terminator_def]) >>
+  drule_then strip_assume_tac joint_origin_history_endpoints >>
+  Cases_on `oms` >> Cases_on `hs` >> gvs[] >>
+  qexists_tac `SOME (OriginResume 0 fn i s ret s post)` >>
+  simp[joint_transition_return] >> metis_tac[scfg_frame_reachable_active]
 QED

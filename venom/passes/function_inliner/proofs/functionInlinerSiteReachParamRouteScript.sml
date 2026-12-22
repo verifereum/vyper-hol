@@ -1,5 +1,8 @@
 Theory functionInlinerSiteReachParamRoute
 Ancestors
+  functionInlinerSiteReachCalls functionInlinerSiteReachSync fmpStageOpBase
+  o2FunctionInlinerContract o2PassContract o1PassContract o1ContractSimplifyCfgSrcFrame
+  contextRawReachable ctxLookupAgreeHelpers
   callLayoutDefs paramLayout fnPlanLineageDemand fnFrameBoundaryEntryParams contextActiveInstProps
   contextCodegenRel venomInst venomWf venomExecSemantics venomExecProofs stackPlanGen
   functionInlinerDefs functionInlinerSiteRun functionInlinerSiteGuard
@@ -257,4 +260,38 @@ Proof
   `inliner_shape_ok C /\ LENGTH (fn_entry_insts site.site_callee) < dimword (:256)` by
     fs[inliner_guarded_site_inv_def, EVERY_MEM] >>
   mp_tac (SPEC_ALL inl_reach_param_layout_fetch_shape) >> simp[]
+QED
+
+Theorem inl_reach_param_source_step_at:
+  inliner_shape_ok_at shape C /\ frame_reachable F vs C stk PG G tn fn i s /\
+  i.inst_opcode = PARAM ==>
+  ?post. step_inst_base i s = OK post
+Proof
+  strip_tac >> drule_all_then strip_assume_tac inl_reach_source_shape_at >>
+  Cases_on `stk`
+  >- (drule_then strip_assume_tac frame_reachable_entry_frame >>
+      imp_res_tac lookup_function_selected_name >>
+      `(reachable_ctx C).ctx_entry = SOME fn.fn_name` by fs[reachable_ctx_def] >>
+      Cases_on `shape` >> fs[o1_fn_shape_at_def, o1_fn_shape_def, entry_fn_no_params_def, EVERY_MEM] >>
+      qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> ~is_param_opcode inst.inst_opcode`
+        (qspec_then `i` mp_tac) >> simp[is_param_opcode_def]) >>
+  drule_all_then strip_assume_tac inl_reach_source_call_layout_at >>
+  `param_layout_ok fn` by
+    (Cases_on `shape` >> fs[inliner_shape_ok_at_def, inliner_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
+  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+  drule_then assume_tac scfg_frame_reachable_active >>
+  drule_all_then strip_assume_tac lowerDloadPtrRawReachableTheory.active_inst_block_lookup >>
+  `is_param_opcode i.inst_opcode` by simp[is_param_opcode_def] >>
+  qabbrev_tac `n = LENGTH (FILTER (\j. is_param_opcode j.inst_opcode)
+    (TAKE s.vs_inst_idx bb.bb_instructions))` >>
+  mp_tac (Q.INST [`lbl` |-> `s.vs_current_bb`, `k` |-> `s.vs_inst_idx`,
+      `m` |-> `SUC (LENGTH s.vs_params)`] (SPEC_ALL inl_reach_param_source_fetch)) >>
+  impl_tac >- fs[Abbr `n`] >> strip_tac >>
+  `n < LENGTH s.vs_params` by
+    (qpat_assum `i.inst_opcode = PARAM ==> _` mp_tac >>
+     Cases_on `fn_retpc_param fn` >> fs[arithmeticTheory.LESS_MONO_EQ]) >>
+  `w2n ((n2w n):256 word) < LENGTH s.vs_params` by
+    (simp[w2n_n2w] >> irule LESS_EQ_LESS_TRANS >>
+     qexists_tac `n` >> simp[MOD_LESS_EQ]) >>
+  simp[step_inst_base_opcode_eqs, LET_THM]
 QED

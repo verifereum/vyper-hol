@@ -138,45 +138,6 @@ Proof
   cheat
 QED
 
-Theorem inl_fit_match_branch_at:
-  inl_site_layout C C' id ist ist' site /\
-  inl_at_activation vs C' a /\ inl_site_frame_position site f fs a /\
-  inliner_shape_ok_at shape C /\ MEM f.if_fn (reachable_ctx C).ctx_functions /\
-  wf_function f.if_fn /\ active_inst f.if_fn i f.if_state /\
-  inst_shape_ok_at shape i /\ is_terminator i.inst_opcode /\ ~f.if_state.vs_halted /\
-  step_inst fuel C i f.if_state = OK sp /\ enters_block f.if_fn sp sn /\
-  (!op x. MEM op i.inst_operands /\ eval_operand op f.if_state = SOME x ==>
-     eval_operand (inl_map_operand f.if_var op) a.ia_state = SOME x) /\
-  inl_R lo D tn sites dyn ids (f::fs) a.ia_state ==>
-  ?l t. sp = jump_to l f.if_state /\ MEM l (get_successors i) /\
-     t = jump_to (if fs = [] then l else STRCAT site.site_prefix l) a.ia_state /\
-     is_terminator a.ia_inst.inst_opcode /\ t.vs_halted = sp.vs_halted /\
-     step_inst 0 C' a.ia_inst a.ia_state = OK t /\
-     inl_R lo D tn sites dyn ids ((f with if_state := sp)::fs) t
-Proof
-  cheat
-QED
-
-Theorem inl_fit_match_retained_djmp_selector:
-  inl_site_layout C C' id ist ist' site /\
-  inl_at_activation vs C' a /\ inl_site_frame_position site f [] a /\
-  wf_function f.if_fn /\ active_inst f.if_fn i f.if_state /\
-  i.inst_opcode = DJMP /\ ~f.if_state.vs_halted /\
-  (!sc labels. i.inst_operands = sc::labels ==>
-    eval_operand sc f.if_state = eval_operand sc a.ia_state) /\
-  ((?sp. step_inst fuel C i f.if_state = OK sp) \/
-   (?tp. step_inst 0 C' a.ia_inst a.ia_state = OK tp)) /\
-  inl_R lo D tn sites dyn ids [f] a.ia_state ==>
-  ?l. MEM l (get_successors i) /\
-    step_inst 0 C i f.if_state = OK (jump_to l f.if_state) /\
-    a.ia_inst = i /\ ~(jump_to l a.ia_state).vs_halted /\
-    step_inst 0 C' a.ia_inst a.ia_state = OK (jump_to l a.ia_state) /\
-    inl_R lo D tn sites dyn ids [f with if_state := jump_to l f.if_state]
-      (jump_to l a.ia_state)
-Proof
-  cheat
-QED
-
 Theorem inl_projected_alloca_taints:
   i.inst_opcode = ALLOCA /\ j.inst_opcode = ALLOCA /\
   i.inst_operands = [Lit sz] /\ j.inst_operands = [Lit sz] /\
@@ -276,24 +237,6 @@ Proof
   cheat
 QED
 
-Theorem inl_reach_branch_progress_at:
-  inliner_shape_ok_at shape C /\ o1_run_state_ok vs /\
-  frame_reachable F vs C stk PG G tn fn i s /\
-  MEM i.inst_opcode [JMP;JNZ] ==>
-  ?ev dst. joint_transition C (JointConfig stk PG G tn fn i s oms om hs h) ev dst
-Proof
-  cheat
-QED
-
-Theorem inl_reach_branch_progress_from_step:
-  inliner_shape_ok_at shape C /\ o1_run_state_ok vs /\
-  frame_reachable F vs C stk PG G tn fn i s /\
-  is_terminator i.inst_opcode /\ step_inst_base i s = OK (jump_to l s) ==>
-  ?ev dst. joint_transition C (JointConfig stk PG G tn fn i s oms om hs h) ev dst
-Proof
-  cheat
-QED
-
 Theorem inl_reach_byte_inputs_from_values_addr_only:
   MEM i.inst_opcode [MLOAD;MSTORE;MSTORE8;MCOPY;CALLDATACOPY;CODECOPY;
                      RETURNDATACOPY;DLOADBYTES;EXTCODECOPY] /\
@@ -363,14 +306,6 @@ Theorem inl_reach_entered_live_ghost:
   inl_reach_zero_offsets (inl_reach_phi_frame f sb.bb_instructions sn) (entry_prov tf t tG) tn /\
   EVERY (\g. inl_reach_live_ghost (saved_discarded g) sites dyn g (entry_prov tf t tG)
     (entry_taint_vars tf t tt).t_var /\ inl_reach_zero_offsets g (entry_prov tf t tG) tn) fs
-Proof
-  cheat
-QED
-
-Theorem inl_reach_invoke_progress_at:
-  inliner_shape_ok_at shape C /\ o1_run_state_ok vs /\
-  frame_reachable F vs C stk PG G tn fn i s /\ i.inst_opcode = INVOKE ==>
-  ?dst. joint_transition C (JointConfig stk PG G tn fn i s oms om hs h) NONE dst
 Proof
   cheat
 QED
@@ -484,15 +419,6 @@ Proof
   cheat
 QED
 
-Theorem inl_reach_no_phi_block:
-  lookup_block p.vs_current_bb fn.fn_blocks = SOME bb /\
-  phi_prefix_length bb.bb_instructions = 0 /\ p.vs_inst_idx = 0 ==>
-  (enters_block fn p u <=> u = p) /\
-  entry_prov fn p G = G /\ entry_taint_vars fn p tn = tn
-Proof
-  cheat
-QED
-
 Theorem inl_reach_param_ghost_saved:
   inl_reach_param_ghost sites dyn HP PG tPG /\
   saved SUBMAP dyn /\ LENGTH PG <= LENGTH src /\
@@ -510,48 +436,9 @@ Proof
   cheat
 QED
 
-Theorem inl_reach_param_source_step_at:
-  inliner_shape_ok_at shape C /\ frame_reachable F vs C stk PG G tn fn i s /\
-  i.inst_opcode = PARAM ==>
-  ?post. step_inst_base i s = OK post
-Proof
-  cheat
-QED
-
 Theorem inl_reach_phis_taint_var:
   !instrs. phis_taint prev (tn with t_var := tv) instrs =
       phis_taint prev (entry_taint with t_var := tv) instrs
-Proof
-  cheat
-QED
-
-Theorem inl_reach_return_copy_count:
-  inl_reach_copy_steps C k first t /\
-  lookup_block first.rc_state.vs_current_bb first.rc_fn.fn_blocks = SOME bb /\
-  ALL_DISTINCT (fn_labels first.rc_fn) /\ ~first.rc_state.vs_halted /\
-  MEM i.inst_opcode [RET; RETFMP] /\ i.inst_operands = ops ++ [pc] /\
-  EVERY (\a. ~is_label_op a) ops /\
-  MAP inline_inst_fields (DROP first.rc_state.vs_inst_idx bb.bb_instructions) =
-    MAP inline_inst_fields (FST (rewrite_inline_inst args outs r i n)) /\
-  inl_reach_active t /\ t.rc_inst.inst_opcode = JMP ==>
-  k = LENGTH ops
-Proof
-  cheat
-QED
-
-Theorem inl_reach_return_progress_at:
-  inliner_shape_ok_at shape C /\ o1_run_state_ok vs /\
-  joint_config_reachable vs C (JointConfig stk PG G tn fn i s oms om hs h) /\
-  MEM i.inst_opcode [RET; RETFMP] ==>
-  ?ev dst. joint_transition C (JointConfig stk PG G tn fn i s oms om hs h) ev dst
-Proof
-  cheat
-QED
-
-Theorem inl_reach_root_source_at:
-  inliner_shape_ok_at shape C /\ C.ctx_entry = SOME name /\
-  lookup_function name C.ctx_functions = SOME fn /\ fn_entry_label fn = SOME lbl ==>
-  wf_function fn /\ enters_block fn (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) /\ ?i. active_inst fn i (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)
 Proof
   cheat
 QED
@@ -705,15 +592,6 @@ Theorem inliner_ptr_row_at_code_pred:
         EVERY (\f. inliner_code_pred shape P f /\ inliner_code_pred shape P (reachable_fn f))
           C.ctx_functions /\
         inline_ptr_ok P W (reachable_ctx C)
-Proof
-  cheat
-QED
-
-Theorem inliner_reachable_call_target_external_at:
-  inliner_shape_ok_at shape ctx /\ MEM fn (reachable_ctx ctx).ctx_functions /\
-  MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
-  inst.inst_operands = Label target::args ==>
-  ~MEM target (fn_labels fn)
 Proof
   cheat
 QED

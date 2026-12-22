@@ -1,5 +1,6 @@
 Theory functionInlinerSiteFitBlock
 Ancestors
+  functionInlinerSiteReachBranch frameCfgBoundary o2UnitShapeProps
   functionInlinerSiteReplayReturnFrames contextActiveInstProps
   lowerDloadPtrPhi[qualified,ignore_grammar] venomInstProps[qualified,ignore_grammar]
   functionInlinerSiteFitBoundary functionInlinerSiteFitDynamic functionInlinerSiteFitHistory
@@ -644,4 +645,83 @@ Proof
   irule inl_fit_block_reclose >>
   gvs[] >>
   qexistsl_tac [`a`,`f`,`fuel`,`h`,`i`,`om`,`f.if_state`] >> simp[]
+QED
+
+Theorem inl_fit_match_retained_djmp_selector:
+  inl_site_layout C C' id ist ist' site /\
+  inl_at_activation vs C' a /\ inl_site_frame_position site f [] a /\
+  wf_function f.if_fn /\ active_inst f.if_fn i f.if_state /\
+  i.inst_opcode = DJMP /\ ~f.if_state.vs_halted /\
+  (!sc labels. i.inst_operands = sc::labels ==>
+    eval_operand sc f.if_state = eval_operand sc a.ia_state) /\
+  ((?sp. step_inst fuel C i f.if_state = OK sp) \/
+   (?tp. step_inst 0 C' a.ia_inst a.ia_state = OK tp)) /\
+  inl_R lo D tn sites dyn ids [f] a.ia_state ==>
+  ?l. MEM l (get_successors i) /\
+    step_inst 0 C i f.if_state = OK (jump_to l f.if_state) /\
+    a.ia_inst = i /\ ~(jump_to l a.ia_state).vs_halted /\
+    step_inst 0 C' a.ia_inst a.ia_state = OK (jump_to l a.ia_state) /\
+    inl_R lo D tn sites dyn ids [f with if_state := jump_to l f.if_state]
+      (jump_to l a.ia_state)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `i.inst_opcode <> INVOKE` by simp[] >>
+  `a.ia_inst = i` by (irule inl_site_replay_retained_code >> simp[] >> metis_tac[]) >>
+  qpat_x_assum `(?sp. step_inst _ _ _ _ = _) \/ (?tp. step_inst _ _ _ _ = _)`
+    (assume_tac o SIMP_RULE (srw_ss()) [ASSUME ``a.ia_inst = i``,
+       ASSUME ``i.inst_opcode <> INVOKE``, step_inst_non_invoke]) >>
+  `?selector targets. i.inst_operands = selector::targets` by
+    (Cases_on `i.inst_operands` >> gvs[step_inst_base_opcode_eqs]) >>
+  mp_tac (Q.INST [`j` |-> `i`, `t` |-> `a.ia_state`, `fs` |-> `[]`,
+      `sc` |-> `selector`, `tc` |-> `selector`, `label_ops` |-> `targets`]
+    (SPEC_ALL inl_reach_djmp_edge)) >>
+  impl_tac >- (simp[] >> metis_tac[MEM]) >>
+  disch_then (qx_choose_then `l` strip_assume_tac) >>
+  `~(jump_to l f.if_state).vs_halted` by simp[jump_to_def] >>
+  `~(jump_to l a.ia_state).vs_halted` by fs[inl_R_def, LET_THM, jump_to_def] >>
+  `is_terminator i.inst_opcode` by simp[is_terminator_def] >>
+  drule_all_then assume_tac successful_terminator_successor >>
+  qexists_tac `l` >>
+  fs[step_inst_non_invoke, jump_to_def]
+QED
+
+Theorem inl_fit_match_branch_at:
+  inl_site_layout C C' id ist ist' site /\
+  inl_at_activation vs C' a /\ inl_site_frame_position site f fs a /\
+  inliner_shape_ok_at shape C /\ MEM f.if_fn (reachable_ctx C).ctx_functions /\
+  wf_function f.if_fn /\ active_inst f.if_fn i f.if_state /\
+  inst_shape_ok_at shape i /\ is_terminator i.inst_opcode /\ ~f.if_state.vs_halted /\
+  step_inst fuel C i f.if_state = OK sp /\ enters_block f.if_fn sp sn /\
+  (!op x. MEM op i.inst_operands /\ eval_operand op f.if_state = SOME x ==>
+     eval_operand (inl_map_operand f.if_var op) a.ia_state = SOME x) /\
+  inl_R lo D tn sites dyn ids (f::fs) a.ia_state ==>
+  ?l t. sp = jump_to l f.if_state /\ MEM l (get_successors i) /\
+     t = jump_to (if fs = [] then l else STRCAT site.site_prefix l) a.ia_state /\
+     is_terminator a.ia_inst.inst_opcode /\ t.vs_halted = sp.vs_halted /\
+     step_inst 0 C' a.ia_inst a.ia_state = OK t /\
+     inl_R lo D tn sites dyn ids ((f with if_state := sp)::fs) t
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  Cases_on `i.inst_opcode = DJMP`
+  >- (`MEM i (fn_insts f.if_fn)` by metis_tac[active_inst_mem_fn_insts] >>
+      drule_all inl_site_djmp_retained >> strip_tac >> gvs[] >>
+      `f.if_var = I` by fs[inl_site_frame_position_def] >>
+      `!sc labels. i.inst_operands = sc::labels ==>
+          eval_operand sc f.if_state = eval_operand sc a.ia_state` by
+        (rpt gen_tac >> strip_tac >>
+         `?x. eval_operand sc f.if_state = SOME x` by
+           fs[step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs(), LET_THM] >>
+         first_x_assum (qspecl_then [`sc`,`x`] mp_tac) >>
+         simp[inl_map_operand_id]) >>
+      mp_tac (SPEC_ALL inl_fit_match_retained_djmp_selector) >>
+      impl_tac >- (simp[] >> metis_tac[]) >>
+      disch_then (qx_choose_then `l` strip_assume_tac) >>
+      `i.inst_opcode <> INVOKE` by simp[] >>
+      `sp = jump_to l f.if_state` by metis_tac[step_inst_non_invoke, exec_result_11] >>
+      qexists_tac `l` >>
+      fs[is_terminator_def, jump_to_def]) >>
+  `i.inst_opcode = JMP \/ i.inst_opcode = JNZ` by
+    (drule_all step_inst_ok_terminator_jump >> simp[]) >>
+  `inst_shape_ok i` by fs[inst_shape_ok_at_regular_opcode, MEM] >>
+  irule inl_fit_match_jump >> simp[] >> metis_tac[]
 QED

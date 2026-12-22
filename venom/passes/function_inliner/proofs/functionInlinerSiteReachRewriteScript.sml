@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReachRewrite
 Ancestors
+  functionInlinerSiteReachReturnRoute
   functionInlinerSiteFitAllocNext
   lowerDloadPtrOrdinary oracleExecProps
   functionInlinerSiteReachSync functionInlinerSiteStep functionInlinerSiteCall
@@ -1038,4 +1039,53 @@ Proof
   simp[LET_THM] >> irule inl_reach_clone_snapshot_push >>
   simp[inl_reach_clone_entry_def, inl_reach_clone_entry_witness_def,
        inl_reach_call_frame_def, inl_reach_call_occ_def]
+QED
+
+Theorem inl_reach_return_copy_count:
+  inl_reach_copy_steps C k first t /\
+  lookup_block first.rc_state.vs_current_bb first.rc_fn.fn_blocks = SOME bb /\
+  ALL_DISTINCT (fn_labels first.rc_fn) /\ ~first.rc_state.vs_halted /\
+  MEM i.inst_opcode [RET; RETFMP] /\ i.inst_operands = ops ++ [pc] /\
+  EVERY (\a. ~is_label_op a) ops /\
+  MAP inline_inst_fields (DROP first.rc_state.vs_inst_idx bb.bb_instructions) =
+    MAP inline_inst_fields (FST (rewrite_inline_inst args outs r i n)) /\
+  inl_reach_active t /\ t.rc_inst.inst_opcode = JMP ==>
+  k = LENGTH ops
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all inl_reach_return_copy_exec >>
+  disch_then (qspec_then `0` strip_assume_tac) >>
+  `get_instruction bb (first.rc_state.vs_inst_idx + k) = SOME t.rc_inst` by
+    (`active_inst t.rc_fn t.rc_inst t.rc_state` by fs[inl_reach_active_def] >>
+     `ALL_DISTINCT (fn_labels t.rc_fn)` by metis_tac[] >>
+     drule_all active_inst_block_lookup >> strip_tac >> metis_tac[optionTheory.SOME_11]) >>
+  `first.rc_state.vs_inst_idx + k < LENGTH bb.bb_instructions` by
+    fs[get_instruction_def, AllCaseEqs()] >>
+  `LENGTH (DROP first.rc_state.vs_inst_idx bb.bb_instructions) = SUC (LENGTH ops)` by
+    (`FILTER (\a. ~is_label_op a) ops = ops` by simp[FILTER_EQ_ID] >>
+     qpat_assum `MAP inline_inst_fields _ = _`
+       (mp_tac o AP_TERM ``LENGTH: (opcode # operand list # string list) list -> num``) >>
+     `~is_param_opcode i.inst_opcode` by fs[is_param_opcode_def] >>
+     fs[rewrite_inline_inst_def, LET_THM, TAKE_LENGTH_APPEND, indexedListsTheory.LENGTH_MAPi] >>
+     decide_tac) >>
+  `k <= LENGTH ops` by (fs[LENGTH_DROP] >> decide_tac) >>
+  drule_all inl_reach_return_suffix_fetch >>
+  Cases_on `k < LENGTH ops` >> simp[] >> decide_tac
+QED
+
+Theorem inl_reach_no_phi_block:
+  lookup_block p.vs_current_bb fn.fn_blocks = SOME bb /\
+  phi_prefix_length bb.bb_instructions = 0 /\ p.vs_inst_idx = 0 ==>
+  (enters_block fn p u <=> u = p) /\
+  entry_prov fn p G = G /\ entry_taint_vars fn p tn = tn
+Proof
+  strip_tac >>
+  `eval_phis p bb.bb_instructions = OK p /\
+   phis_prov p.vs_prev_bb G bb.bb_instructions = G /\
+   phis_taint p.vs_prev_bb tn bb.bb_instructions = tn.t_var` by
+    (Cases_on `bb.bb_instructions` >>
+     gvs[phi_prefix_length_def, AllCaseEqs(), eval_phis_def, phis_prov_def, phis_taint_def]) >>
+  `p with vs_inst_idx := 0 = p` by simp[venom_state_component_equality] >>
+  simp[enters_block_def, entry_prov_def, entry_taint_vars_def] >>
+  simp[taint_component_equality]
 QED

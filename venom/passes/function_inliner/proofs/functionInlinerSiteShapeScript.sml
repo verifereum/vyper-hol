@@ -5756,3 +5756,19 @@ Proof
   simp[fn_pv_def] >> irule reachable_pointer_derived_subset >>
   simp[FINITE_ptr_roots, reachable_ptr_root_subsets]
 QED
+
+Theorem inliner_reachable_call_target_external_at:
+  inliner_shape_ok_at shape ctx /\ MEM fn (reachable_ctx ctx).ctx_functions /\
+  MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
+  inst.inst_operands = Label target::args ==>
+  ~MEM target (fn_labels fn)
+Proof
+  rpt strip_tac >>
+  drule_all inliner_root_invoke_at >> strip_tac >>
+  `ctx_wf (reachable_ctx ctx)` by
+    (Cases_on `shape` >> fs[inliner_shape_ok_at_def, inliner_shape_ok_def, o1_ctx_shape_def, o1_ctx_shape_at_def]) >>
+  drule_all fcgAnalysisPropsTheory.invoke_direct_call >> strip_tac >>
+  `target <> fn.fn_name` by
+    (strip_tac >> Cases_on `shape` >> fs[inliner_shape_ok_at_def, inliner_shape_ok_def] >> metis_tac[prim_recTheory.LESS_REFL]) >>
+  Cases_on `shape` >> gvs[inliner_shape_ok_at_def, inliner_shape_ok_def] >> metis_tac[]
+QED
