@@ -15,7 +15,7 @@ Ancestors
   functionInlinerContract unitTransformDefs unitShapeDefs ptrDiscipline
   fcgDefs cfgNormDefs gasEventPadding gasEvents venomPassSchedule
   venomPipelineRunner venomExecSemantics compileUnit irSupply o1ContractCfgNorm
-  venomWf venomInst venomState list
+  venomWf venomInst venomState stackPlanGen list
 
 fun entry vs lbl =
   ``^vs with <|vs_prev_bb := NONE; vs_current_bb := ^lbl; vs_inst_idx := 0|>``;
@@ -125,6 +125,16 @@ Theorem sue_tail_stage:
   ^(revert_in ``I:num -> num`` ``C:venom_context`` ``C':venom_context`` ``vs:venom_state``) /\
   ^(prefix_in ``(\e:string # num. F)`` ``C:venom_context`` ``C':venom_context`` ``vs:venom_state``) /\
   (o1_lowered_inv C vs ==> o1_lowered_inv C' vs)
+Proof
+  cheat
+QED
+
+(* The static end across position 60's step, no premise beyond it: every
+   fn_eom by cfg_norm_function_supply_metadata, the reserved list by
+   cfg_norm_stage_step_def, joined by collect_fn_eoms_rel. *)
+Theorem cfg_norm_stage_step_max_live_eom:
+  cfg_norm_stage_step unit relss ctx ==>
+  max_live_eom ctx = max_live_eom unit.cu_context
 Proof
   cheat
 QED
