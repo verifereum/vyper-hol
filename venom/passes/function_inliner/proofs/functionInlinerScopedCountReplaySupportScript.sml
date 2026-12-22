@@ -14,6 +14,8 @@ Ancestors
   functionInlinerSiteReachCallOrigin
   functionInlinerSiteReachCalls
   functionInlinerSiteReachCloneGhost
+  functionInlinerSiteReachEffects
+  functionInlinerSiteReachMemoryStep
   functionInlinerSiteReachParamRoute
   functionInlinerSiteReachSync
   functionInlinerSiteRun

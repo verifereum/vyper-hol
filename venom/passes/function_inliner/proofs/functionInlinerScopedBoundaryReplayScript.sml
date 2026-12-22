@@ -824,7 +824,29 @@ Proof
   impl_tac >- (fs[occurrence_annotation_ok_def] >> qexists_tac `P` >> simp[]) >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - diagnostic replay, original tactic failed.
+Theorem inl_first_cut_memory_effect_at:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
+  (?P. EVERY (inliner_code_pred row_shape P) C.ctx_functions) /\
+  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
+  inl_effect_request_scope D tn s (OK post) /\ active_inst fn i s /\ opaque_use_ok fn /\
+  inst_wf i /\ step_inst_base i s = OK post /\
+  access_ok lo f.if_prov (fn with fn_blocks := []) i f.if_state /\
+  taint_ok fn (tn with t_var := f.if_tvar) i f.if_state /\
+  a.ia_inst.inst_opcode = i.inst_opcode /\
+  inl_operands_mapped f.if_var i a.ia_inst /\ inl_effect_outputs f fs i a.ia_inst /\
+  MEM i.inst_opcode [MLOAD;MSTORE;MCOPY;MSTORE8;CALLDATACOPY;CODECOPY;
+    RETURNDATACOPY;DLOADBYTES;EXTCODECOPY;SLOAD;SSTORE;TLOAD;TSTORE;ILOAD;ISTORE;
+    SHA3;LOG;CREATE;CREATE2;CALL;STATICCALL;DELEGATECALL] ==>
+  inl_effect_result lo D (tn with t_var := f.if_tvar) sites dyn
+    (inl_site_clone_ids site) f fs HP PG i (OK post)
+    (step_inst_base a.ia_inst a.ia_state) /\
+  (MEM i.inst_opcode [SHA3;LOG] ==>
+    inl_reach_memory_inputs (inl_memory_demand sites dyn lo {}) tn i s a.ia_inst a.ia_state) /\
+  (MEM i.inst_opcode [CREATE;CREATE2;CALL;STATICCALL;DELEGATECALL] ==>
+    inl_reach_effect_inputs lo sites dyn i s a.ia_inst a.ia_state (OK post))
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qhdtm_x_assum `inl_site_boundary_projected`
@@ -899,7 +921,8 @@ Proof
        ASSUME ``f.if_owner = owner``] >>
      impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
        simp[Abbr `owners`, inl_fit_geometry_empty_cache, inl_fit_floor_empty_cache]) >>
-     disch_then ACCEPT_TAC) >>
+     disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
   strip_tac >>
   qpat_assum `MEM i.inst_opcode [SHA3;LOG]`
@@ -907,33 +930,6 @@ Proof
       qpat_assum `MEM i.inst_opcode [SHA3;LOG] ==> inl_reach_memory_inputs _ _ _ _ _ _`
         (mp_tac o (fn th => MATCH_MP th (ASSUME ``MEM i.inst_opcode [SHA3;LOG]``))) >>
       simp_tac (srw_ss()) [inl_reach_memory_inputs_def, opcode]) o REWRITE_RULE [MEM])
-QED
-*)
-Theorem inl_first_cut_memory_effect_at:
-  inl_site_boundary_projected discarded vs C C' lo D site
-    (JointConfig stk PG G tn fn i s oms om hs h)
-    n owner U B HP H f fs a suspended sites dyn /\
-  (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
-  (?P. EVERY (inliner_code_pred row_shape P) C.ctx_functions) /\
-  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-  inl_effect_request_scope D tn s (OK post) /\ active_inst fn i s /\ opaque_use_ok fn /\
-  inst_wf i /\ step_inst_base i s = OK post /\
-  access_ok lo f.if_prov (fn with fn_blocks := []) i f.if_state /\
-  taint_ok fn (tn with t_var := f.if_tvar) i f.if_state /\
-  a.ia_inst.inst_opcode = i.inst_opcode /\
-  inl_operands_mapped f.if_var i a.ia_inst /\ inl_effect_outputs f fs i a.ia_inst /\
-  MEM i.inst_opcode [MLOAD;MSTORE;MCOPY;MSTORE8;CALLDATACOPY;CODECOPY;
-    RETURNDATACOPY;DLOADBYTES;EXTCODECOPY;SLOAD;SSTORE;TLOAD;TSTORE;ILOAD;ISTORE;
-    SHA3;LOG;CREATE;CREATE2;CALL;STATICCALL;DELEGATECALL] ==>
-  inl_effect_result lo D (tn with t_var := f.if_tvar) sites dyn
-    (inl_site_clone_ids site) f fs HP PG i (OK post)
-    (step_inst_base a.ia_inst a.ia_state) /\
-  (MEM i.inst_opcode [SHA3;LOG] ==>
-    inl_reach_memory_inputs (inl_memory_demand sites dyn lo {}) tn i s a.ia_inst a.ia_state) /\
-  (MEM i.inst_opcode [CREATE;CREATE2;CALL;STATICCALL;DELEGATECALL] ==>
-    inl_reach_effect_inputs lo sites dyn i s a.ia_inst a.ia_state (OK post))
-Proof
-  cheat
 QED
 
 Theorem inl_first_cut_memory_effect:
