@@ -535,7 +535,7 @@ Proof
   asm_rewrite_tac[]
 QED
 
-Triviality inl_restore_window_closing_live_values_layout_at:
+Theorem inl_restore_window_closing_live_values_layout_at:
   inl_site_layout C C' id ist ist' site /\
   inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
   inl_R lo D tn sites saved (inl_site_clone_ids site) (f0::fs) t0 /\

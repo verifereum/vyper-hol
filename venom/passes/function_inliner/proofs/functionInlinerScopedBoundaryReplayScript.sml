@@ -617,7 +617,7 @@ Triviality inl_boundary_close_restore:
   EVERY (\g. inl_available g.if_var g.if_state a.ia_state) (f::fs) /\
   inl_available f.if_var s a.ia_state /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
-  inliner_site_fresh C ist /\ wf_function fn /\ canonical_param_prefix fn /\
+  inliner_site_fresh C ist /\ wf_function fn /\ param_layout_ok fn /\
   extend_restore_ok fn.fn_blocks ob k mids cb r /\
   (EL k ob.bb_instructions).inst_outputs = [v] /\
   removed = pointer_derived_vars fn {v} /\
@@ -648,7 +648,7 @@ Triviality inl_boundary_close_restore:
     inl_R lo D tn sites saved (inl_site_clone_ids site) (g::fs) na.ia_state
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule_all inl_restore_window_closing_live_values_at >>
+  drule_all inl_restore_window_closing_live_values_layout_at >>
   qpat_assum `opn.ia_state.vs_fmp = c` (fn eq =>
     disch_then (strip_assume_tac o REWRITE_RULE [eq, inl_boundary_scratch_tvar])) >>
   mp_tac (Q.INST [`v` |-> `restore`]
@@ -3021,7 +3021,7 @@ Triviality inl_first_cut_close_projected_frame:
   inl_R lo D tn sites dyn (inl_site_clone_ids site) (f::fs) a.ia_state /\
   EVERY (\g. inl_available g.if_var g.if_state a.ia_state) (f::fs) /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
-  inliner_site_fresh C ist /\ wf_function fn /\ canonical_param_prefix fn /\
+  inliner_site_fresh C ist /\ wf_function fn /\ param_layout_ok fn /\
   extend_restore_ok fn.fn_blocks ob k mids cb r /\
   (EL k ob.bb_instructions).inst_outputs = [v] /\
   removed = pointer_derived_vars fn {v} /\
@@ -3092,7 +3092,7 @@ Theorem inl_first_cut_replay_restore:
     (JointConfig stk PG G0 tn0 fn i0 s0 oms0 om0 hs0 h0)
     n owner U B0 HP H0 f0 fs opn suspended sites0 saved /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
-  vs.vs_vars = FEMPTY /\ wf_function fn /\ canonical_param_prefix fn /\
+  vs.vs_vars = FEMPTY /\ wf_function fn /\ param_layout_ok fn /\
   inst_wf i /\ extend_restore_ok fn.fn_blocks ob k mids cb r /\
   (EL k ob.bb_instructions).inst_outputs = [v] /\
   removed = pointer_derived_vars fn {v} /\

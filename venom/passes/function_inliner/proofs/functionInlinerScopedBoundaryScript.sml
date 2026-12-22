@@ -3113,11 +3113,54 @@ Proof
   cheat
 QED
 
-(* TEMPORARILY CHEATED - diagnostic replay, original tactic failed.
+Triviality inl_boundary_pending_replay_close:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  inl_boundary_windows_with opening_ok row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs
+    suspended sites dyn f a /\ inl_boundary_discarded fn s.vs_current_bb s.vs_inst_idx (discarded owner) /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
+  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
+  vs.vs_vars = FEMPTY /\ retpc_shape_ok fn /\
+  i.inst_opcode = SETFMP /\
+  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
+    (SOME (OriginOrdinary fuel post)) q' ==>
+  ?g na saved tp discarded'.
+    step_inst 0 C' a.ia_inst a.ia_state = OK tp /\ a.ia_inst.inst_opcode = i.inst_opcode /\
+    na.ia_fn = a.ia_fn /\ na.ia_entry = a.ia_entry /\
+    na.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx /\
+    inl_site_boundary_projected discarded' vs C C' lo D site q'
+      n owner U B HP H g fs na suspended sites saved /\
+    inl_boundary_saved_with row_ok discarded' vs C C' lo D site stk U fs na suspended sites saved /\
+    inl_boundary_discarded fn post.vs_current_bb (SUC s.vs_inst_idx) (discarded' owner) /\
+    inl_boundary_no_window fn (post with vs_inst_idx := SUC s.vs_inst_idx) /\
+    a.ia_inst.inst_outputs = [] /\
+    step_taint i s post tn = tn /\ (!tt. step_taint a.ia_inst a.ia_state tp tt = tt) /\
+    saved SUBMAP dyn /\
+    (!tG. EVERY (\cf. inl_reach_zero_offsets cf tG a.ia_state) (f::fs) ==>
+      EVERY (\cf. inl_reach_zero_offsets cf tG na.ia_state) (g::fs)) /\
+    (!tG ttv. inl_reach_live_ghost (discarded owner) sites dyn f tG ttv ==>
+      inl_reach_live_ghost (discarded' owner) sites saved g tG ttv) /\
+    (!tG ttv.
+      EVERY (\cf. inl_reach_live_ghost (discarded cf.if_owner) sites dyn cf tG ttv) fs ==>
+      EVERY (\cf. inl_reach_live_ghost (discarded' cf.if_owner) sites saved cf tG ttv) fs)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule_all inl_boundary_source_shape_at >> strip_tac >>
+  drule_all_then strip_assume_tac inl_boundary_source_inst_shape_at >>
   `inl_restore_discipline fn` by fs[EVERY_MEM] >>
+  `!g. MEM g (functionInlinerContract$reachable_ctx C).ctx_functions ==>
+     param_layout_ok g /\ retpc_shape_ok g` by
+    (Cases_on `shape` >>
+     qpat_assum `inliner_shape_ok_at _ C`
+       (MAP_EVERY assume_tac o CONJUNCTS o BETA_RULE o
+        PURE_REWRITE_RULE [inliner_shape_ok_at_def, inliner_shape_ok_def,
+                           LET_THM, EVERY_MEM, scoped_count_reachable_ctx]) >>
+     qx_gen_tac `g` >>
+     disch_then (fn member =>
+       qpat_assum `!f. MEM f _ ==> param_layout_ok f /\ _`
+         (strip_assume_tac o (fn row => MP (Q.SPEC `g` row) member))) >>
+     simp[]) >>
+  `param_layout_ok fn` by fs[scoped_count_reachable_ctx] >>
   `i.inst_outputs = []` by
     (qpat_assum `inst_wf i` (mp_tac o PURE_REWRITE_RULE [inst_wf_def]) >> simp[]) >>
   qpat_assum `joint_transition _ _ _ _`
@@ -3149,8 +3192,7 @@ Proof
   qpat_assum `inl_boundary_windows_with opening_ok row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs suspended sites dyn f a`
     (mp_tac o BETA_RULE) >>
   disch_then (qspecl_then [`ob`,`k`,`mids`,`cb`,`r`] mp_tac) >>
-  impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> qexists_tac `bb` >>
-    asm_rewrite_tac []) >>
+  impl_tac >- (Cases_on `ob = cb` >> fs[Abbr `r`]) >>
   disch_then (qx_choosel_then [`discarded0`,`G0`,`tn0`,`i0`,`s0`,`oms0`,`om0`,`hs0`,`h0`,
     `B0`,`H0`,`f0`,`opn`,`sites0`,`saved`,`v`,`live_tv`]
     (MAP_EVERY assume_tac o CONJUNCTS)) >>
@@ -3194,12 +3236,10 @@ Proof
     (`f.if_fn = fn` by fs[inl_site_boundary_projected_def] >>
      `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions_at] >>
      `!g j z. raw_reachable vs C g j z ==> retpc_shape_ok g` by
-       (rpt strip_tac >> drule_all inliner_raw_prefix_shape_at >> simp[]) >>
-     mp_tac (MATCH_MP (MATCH_MP (SPEC_ALL dload_frame_retpc_prov_clean)
-         (ASSUME ``frame_reachable vs C stk PG G tn fn i s``))
-       (CONJ (ASSUME ``EVERY wf_function C.ctx_functions``)
-         (ASSUME ``!g j z. raw_reachable vs C g j z ==> retpc_shape_ok g``))) >>
-     simp[]) >>
+       (rpt strip_tac >> drule raw_prefix_in_reachable_ctx >>
+        impl_tac >- metis_tac[inliner_shape_ctx_wf_at] >>
+        fs[scoped_count_reachable_ctx]) >>
+     drule_all dload_frame_retpc_prov_clean >> simp[]) >>
   `!cf. MEM cf fs ==>
     cf.if_owner <> owner /\ !v. retpc_var cf.if_fn v ==> FLOOKUP cf.if_prov v = NONE` by
     (mp_tac (SPEC_ALL inl_boundary_coframe_retpc_clean) >>
@@ -3248,41 +3288,6 @@ Proof
     `cb` |-> `closing`, `r` |-> `endidx`, `sp` |-> `post`] (SPEC_ALL inl_boundary_closing_outside))) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   fs[Abbr `r`]
-QED
-*)
-Triviality inl_boundary_pending_replay_close:
-  inl_site_boundary_projected discarded vs C C' lo D site
-    (JointConfig stk PG G tn fn i s oms om hs h)
-    n owner U B HP H f fs a suspended sites dyn /\
-  inl_boundary_windows_with opening_ok row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs
-    suspended sites dyn f a /\ inl_boundary_discarded fn s.vs_current_bb s.vs_inst_idx (discarded owner) /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
-  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
-  vs.vs_vars = FEMPTY /\ retpc_shape_ok fn /\
-  i.inst_opcode = SETFMP /\
-  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
-    (SOME (OriginOrdinary fuel post)) q' ==>
-  ?g na saved tp discarded'.
-    step_inst 0 C' a.ia_inst a.ia_state = OK tp /\ a.ia_inst.inst_opcode = i.inst_opcode /\
-    na.ia_fn = a.ia_fn /\ na.ia_entry = a.ia_entry /\
-    na.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx /\
-    inl_site_boundary_projected discarded' vs C C' lo D site q'
-      n owner U B HP H g fs na suspended sites saved /\
-    inl_boundary_saved_with row_ok discarded' vs C C' lo D site stk U fs na suspended sites saved /\
-    inl_boundary_discarded fn post.vs_current_bb (SUC s.vs_inst_idx) (discarded' owner) /\
-    inl_boundary_no_window fn (post with vs_inst_idx := SUC s.vs_inst_idx) /\
-    a.ia_inst.inst_outputs = [] /\
-    step_taint i s post tn = tn /\ (!tt. step_taint a.ia_inst a.ia_state tp tt = tt) /\
-    saved SUBMAP dyn /\
-    (!tG. EVERY (\cf. inl_reach_zero_offsets cf tG a.ia_state) (f::fs) ==>
-      EVERY (\cf. inl_reach_zero_offsets cf tG na.ia_state) (g::fs)) /\
-    (!tG ttv. inl_reach_live_ghost (discarded owner) sites dyn f tG ttv ==>
-      inl_reach_live_ghost (discarded' owner) sites saved g tG ttv) /\
-    (!tG ttv.
-      EVERY (\cf. inl_reach_live_ghost (discarded cf.if_owner) sites dyn cf tG ttv) fs ==>
-      EVERY (\cf. inl_reach_live_ghost (discarded' cf.if_owner) sites saved cf tG ttv) fs)
-Proof
-  cheat
 QED
 
 Triviality inl_boundary_saved_reads:
