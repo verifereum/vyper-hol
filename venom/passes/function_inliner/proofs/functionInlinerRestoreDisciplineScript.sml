@@ -6187,9 +6187,39 @@ Proof
   disch_then (qspecl_then [`fn`, `lm`, `visited`, `lbl`] mp_tac) >> simp[]
 QED
 
-Theorem inl_restore_discipline_round_no_phis[local]:
-  scfg_static fn /\ EVERY no_phis fn.fn_blocks /\ inl_restore_discipline fn ==>
-  inl_restore_discipline (FST (simplify_cfg_round_with_labels fn))
+Triviality scfg_collapse_preserves_no_phis:
+  (!fn a b. scfg_chain_hyp fn a b /\ EVERY no_phis fn.fn_blocks /\ P fn ==>
+    P (scfg_chain fn a b)) /\
+  (!fn a b out. scfg_bypass_hyp fn a b out /\ EVERY no_phis fn.fn_blocks /\ P fn ==> P out) ==>
+  !fn lm visited lbl. scfg_normalized fn /\ EVERY no_phis fn.fn_blocks /\ P fn ==>
+    P (FST (collapse_dfs fn lm visited lbl))
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`R` |-> `\f g. scfg_normalized g /\
+    (EVERY no_phis f.fn_blocks /\ P f ==> EVERY no_phis g.fn_blocks /\ P g)`]
+    scfg_collapse_joint_relation) >>
+  BETA_TAC >> impl_tac
+  >- (simp[] >> conj_tac
+      >- (rpt strip_tac
+          >- metis_tac[scfg_chain_normalized]
+          >- (simp[scfg_chain_def] >> irule chain_merge_no_phi >> fs[scfg_chain_hyp_def]) >>
+          metis_tac[])
+      >> rpt strip_tac
+      >- (drule_all scfg_try_bypass_choice >> strip_tac >> metis_tac[scfg_bypass_normalized])
+      >- metis_tac[try_bypass_no_phi, lookup_block_member_label, EVERY_MEM] >>
+      drule_all scfg_try_bypass_choice >> strip_tac >> metis_tac[]) >>
+  disch_then (mp_tac o CONJUNCT1) >> metis_tac[]
+QED
+
+Triviality scfg_round_preserves_no_phi_property:
+  (!fn. wf_function fn /\
+    EVERY (\bb. bb_well_formed bb /\ extend_window_targets (LAST bb.bb_instructions) =
+      get_successors (LAST bb.bb_instructions)) fn.fn_blocks /\ P fn ==>
+    P (remove_unreachable_blocks fn)) /\
+  (!fn lm visited lbl. scfg_normalized fn /\ EVERY no_phis fn.fn_blocks /\ P fn ==>
+    P (FST (collapse_dfs fn lm visited lbl))) /\
+  scfg_static fn /\ EVERY no_phis fn.fn_blocks /\ P fn ==>
+  P (FST (simplify_cfg_round_with_labels fn))
 Proof
   strip_tac >> Cases_on `fn_entry_label fn`
   >- simp[simplify_cfg_round_with_labels_def] >>
@@ -6197,14 +6227,13 @@ Proof
   `EVERY no_phis clean.fn_blocks` by
     (simp[Abbr `clean`, remove_unreachable_blocks_def] >> fs[EVERY_MEM, MEM_FILTER]) >>
   `fix_all_phis clean = clean` by simp[fix_all_phis_no_phi_identity] >>
-  `scfg_normalized clean /\ inl_restore_discipline clean` by
+  `scfg_normalized clean /\ P clean` by
     (`wf_function fn` by metis_tac[scfg_static_wf] >>
      `EVERY (\bb. bb_well_formed bb /\ extend_window_targets (LAST bb.bb_instructions) =
        get_successors (LAST bb.bb_instructions)) fn.fn_blocks` by simp[inl_restore_scfg_block_shape] >>
-     metis_tac[Abbr `clean`, scfg_normalized_cleanup, inl_restore_discipline_remove_unreachable]) >>
+     metis_tac[Abbr `clean`, scfg_normalized_cleanup]) >>
   Cases_on `collapse_dfs clean [] [] x` >> PairCases_on `r` >>
-  `scfg_normalized q /\ inl_restore_discipline q` by
-    metis_tac[scfg_collapse_normalized, inl_restore_collapse_dfs, pairTheory.FST] >>
+  `scfg_normalized q /\ P q` by metis_tac[scfg_collapse_normalized, pairTheory.FST] >>
   `EVERY no_phis q.fn_blocks` by metis_tac[collapse_dfs_no_phi, pairTheory.FST] >>
   `ALL_DISTINCT (fn_labels clean)` by metis_tac[scfg_normalized_static, scfg_static_wf, wf_function_def] >>
   `subst_block_labels_fn r0 q = q` by metis_tac[scfg_collapse_subst_identity] >>
@@ -6229,17 +6258,34 @@ Proof
   metis_tac[pairTheory.FST]
 QED
 
+Theorem scfg_preserves_no_phi_property:
+  (!fn. wf_function fn /\
+    EVERY (\bb. bb_well_formed bb /\ extend_window_targets (LAST bb.bb_instructions) =
+      get_successors (LAST bb.bb_instructions)) fn.fn_blocks /\ P fn ==>
+    P (remove_unreachable_blocks fn)) /\
+  (!fn a b. scfg_chain_hyp fn a b /\ EVERY no_phis fn.fn_blocks /\ P fn ==>
+    P (scfg_chain fn a b)) /\
+  (!fn a b out. scfg_bypass_hyp fn a b out /\ EVERY no_phis fn.fn_blocks /\ P fn ==> P out) /\
+  scfg_static fn /\ EVERY no_phis fn.fn_blocks /\ P fn ==>
+  P (simplify_cfg_fn fn)
+Proof
+  strip_tac >>
+  `!fn lm visited lbl. scfg_normalized fn /\ EVERY no_phis fn.fn_blocks /\ P fn ==>
+    P (FST (collapse_dfs fn lm visited lbl))` by metis_tac[scfg_collapse_preserves_no_phis] >>
+  mp_tac (Q.INST [`P` |-> `\f. EVERY no_phis f.fn_blocks /\ P f`]
+    inl_restore_iter_from_round) >>
+  BETA_TAC >> impl_tac
+  >- metis_tac[scfg_round_preserves_no_phi_property, simplify_cfg_round_no_phi] >>
+  disch_then (qspecl_then [`LENGTH fn.fn_blocks`, `fn`] mp_tac) >>
+  simp[simplify_cfg_fn_def, simplify_cfg_fn_with_labels_def]
+QED
+
 Theorem inl_restore_discipline_simplify_cfg_no_phis:
   scfg_static fn /\ EVERY no_phis fn.fn_blocks /\ inl_restore_discipline fn ==>
   inl_restore_discipline (simplify_cfg_fn fn)
 Proof
-  strip_tac >>
-  mp_tac (Q.INST [`P` |-> `\f. EVERY no_phis f.fn_blocks /\ inl_restore_discipline f`]
-    inl_restore_iter_from_round) >>
-  BETA_TAC >> impl_tac
-  >- metis_tac[inl_restore_discipline_round_no_phis, simplify_cfg_round_no_phi] >>
-  disch_then (qspecl_then [`LENGTH fn.fn_blocks`, `fn`] mp_tac) >>
-  simp[simplify_cfg_fn_def, simplify_cfg_fn_with_labels_def]
+  metis_tac[scfg_preserves_no_phi_property, inl_restore_discipline_remove_unreachable,
+            inl_restore_discipline_chain, inl_restore_discipline_bypass]
 QED
 
 Definition inl_restore_fix_block_def:

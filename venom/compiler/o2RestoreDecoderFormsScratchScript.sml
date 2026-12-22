@@ -3,6 +3,7 @@ Ancestors
   compileVyper compileUnit vyperTypeContract functionInlinerRestoreDiscipline
   o2LoweringNamesUsersScratch o2RestoreTypedChildScopeScratch
   simplifyCfgStaticInterface simplifyCfgDefs venomWf cfgTransform
+  simplifyCfgMergePaths simplifyCfgBypassClosure
   venomPipelineRunner venomPassSchedule dretDesugarDefs irSupply
   venomInst list pred_set o1PassContract venomCompilerWf extendRestoreGeometry
 
@@ -94,11 +95,78 @@ Proof
   cheat
 QED
 
+val chain_writer_origin = ``
+  \fn a b. !i. MEM i (fn_insts (scfg_chain fn a b)) /\ MEM i.inst_opcode [ASSIGN; ALLOCA] ==>
+    MEM i (fn_insts fn)
+``;
+
+val interior_origin = ``
+  \opening j mids closing r op' j' mids' cl' r' i.
+    MEM i (inl_restore_interior op' j' mids' cl' r') /\ MEM i.inst_opcode [NOP; MCOPY] ==>
+    MEM i (inl_restore_interior opening j mids closing r)
+``;
+
+val chain_interior_origin = ``
+  \fn a b. !opening j mids closing r i.
+    extend_restore_ok fn.fn_blocks opening j mids closing r ==>
+    ^interior_origin opening j mids closing r
+      (inl_restore_chain_block a b opening) (inl_restore_chain_index a b opening j)
+      (inl_restore_chain_mids a b opening mids closing)
+      (inl_restore_chain_block a b closing) (inl_restore_chain_index a b closing r) i
+``;
+
+val bypass_interior_origin = ``
+  \fn a b. !opening j mids closing r i.
+    extend_restore_ok fn.fn_blocks opening j mids closing r ==>
+    ^interior_origin opening j mids closing r (scfg_bypass_block a b opening) j
+      (MAP (scfg_bypass_block a b) (FILTER (\bb. bb.bb_label <> b.bb_label) mids))
+      (scfg_bypass_block a b closing) r i
+``;
+
+Triviality restore_chain_writer_origin:
+  !fn a b. scfg_chain_hyp fn a b /\ EVERY no_phis fn.fn_blocks ==>
+    ^chain_writer_origin fn a b
+Proof
+  cheat
+QED
+
+Triviality restore_step_interior_origin:
+  (!fn a b. scfg_chain_hyp fn a b /\ EVERY no_phis fn.fn_blocks ==>
+    ^chain_interior_origin fn a b) /\
+  (!fn a b out. scfg_bypass_hyp fn a b out /\ EVERY no_phis fn.fn_blocks ==>
+    ^bypass_interior_origin fn a b)
+Proof
+  cheat
+QED
+
+Triviality restore_step_witnesses:
+  (!fn a b. scfg_chain_hyp fn a b /\ EVERY no_phis fn.fn_blocks ==>
+    ^chain_writer_origin fn a b) /\
+  ((!fn a b. scfg_chain_hyp fn a b /\ EVERY no_phis fn.fn_blocks ==>
+     ^chain_interior_origin fn a b) /\
+   (!fn a b out. scfg_bypass_hyp fn a b out /\ EVERY no_phis fn.fn_blocks ==>
+     ^bypass_interior_origin fn a b)) ==>
+  ((!fn a b. scfg_chain_hyp fn a b /\ EVERY no_phis fn.fn_blocks /\ ^witness_windows fn ==>
+     ^witness_windows (scfg_chain fn a b)) /\
+   (!fn a b out. scfg_bypass_hyp fn a b out /\ EVERY no_phis fn.fn_blocks /\ ^witness_windows fn ==>
+     ^witness_windows out))
+Proof
+  cheat
+QED
+
 Theorem witness_decode_windows_simplify_cfg:
   scfg_static fn /\ EVERY no_phis fn.fn_blocks /\ ^witness_windows fn ==>
   ^witness_windows (simplify_cfg_fn fn)
 Proof
-  cheat
+  BETA_TAC >> strip_tac >>
+  mp_tac (Q.INST [`P` |-> `^witness_windows`] scfg_preserves_no_phi_property) >>
+  BETA_TAC >> impl_tac
+  >- (conj_tac
+      >- (rpt strip_tac >> irule (BETA_RULE witness_decode_windows_prune) >> simp[]) >>
+      strip_assume_tac (BETA_RULE
+        (MATCH_MP restore_step_witnesses (CONJ restore_chain_writer_origin restore_step_interior_origin))) >>
+      asm_rewrite_tac[]) >>
+  simp_tac bool_ss []
 QED
 
 Theorem witness_decode_windows_internal_return_copy_forwarding:
