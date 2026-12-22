@@ -6134,6 +6134,18 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
+Theorem inl_restore_bypass_forward_writer:
+  scfg_bypass_hyp fn a b out /\ MEM writer (fn_insts out) /\
+  MEM writer.inst_opcode [ASSIGN; ALLOCA] ==>
+  MEM writer (fn_insts fn)
+Proof
+  strip_tac >> drule_all_then strip_assume_tac scfg_bypass_inst_image >>
+  `~is_terminator writer.inst_opcode /\ writer.inst_opcode <> PHI` by
+    fs[is_terminator_def] >>
+  `writer = i` by metis_tac[scfg_bypass_image_ordinary_inv] >>
+  metis_tac[fn_insts_def, MEM_fn_insts_blocks_iff]
+QED
+
 Theorem inl_restore_discipline_chain:
   scfg_chain_hyp fn a b /\ inl_restore_discipline fn ==>
   inl_restore_discipline (scfg_chain fn a b)

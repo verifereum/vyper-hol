@@ -36,6 +36,25 @@ val witness_windows = ``
       ^forward_safe_window fn opening a mids closing r
 ``;
 
+Theorem forward_safe_window_image:
+  ^forward_safe_window fn opening a mids closing r /\
+  (!i. MEM i (inl_restore_interior op' a' mids' cl' r') /\
+       MEM i.inst_opcode [NOP; MCOPY] ==>
+       MEM i (inl_restore_interior opening a mids closing r)) /\
+  (!writer. MEM writer (fn_insts out) /\
+            MEM writer.inst_opcode [ASSIGN; ALLOCA] ==>
+            MEM writer (fn_insts fn)) ==>
+  ^forward_safe_window out op' a' mids' cl' r'
+Proof
+  simp_tac bool_ss [EVERY_MEM] >> strip_tac >> gen_tac >> strip_tac >>
+  conj_tac
+  >- (strip_tac >> `MEM i (inl_restore_interior opening a mids closing r)` by metis_tac[MEM] >>
+      metis_tac[]) >>
+  rpt strip_tac >>
+  `MEM i (inl_restore_interior opening a mids closing r)` by metis_tac[MEM] >>
+  metis_tac[MEM]
+QED
+
 val prune_input = ``
   \fn. wf_function fn /\
     EVERY (\bb. bb_well_formed bb /\
