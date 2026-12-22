@@ -15,8 +15,8 @@
    - check_contract and exports_ok: source_typing_ok_mods for a call,
      deploy_typing_ok_mods for a deployment, which the top theorems carry;
    - the calldata bound: raw_variant_opt_entry_calldata_bound_own for a call;
-     for a deployment the empty call data of deploy_state_rel_mods, carried
-     by raw_variant_call_ctx, a plain lemma still to be stated.
+     raw_variant_deploy_entry_calldata_bound_own_mods (o2DriverOwedRows,
+     admitted) for a deployment.
    Scratch: the proofs are cheated and owed. *)
 Theory o2PipelineStatements
 Ancestors

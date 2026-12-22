@@ -12,9 +12,12 @@
  *   7  o2_context_stage_37_56              positions 38 to 56, whole context
  *   8  o2_forwarding_pair_run_stage        named here only: held, no text.
  *      Its consumer is o2_run_venom_pipeline_fuel.
+ *   9  raw_variant_deploy_entry_calldata_bound_own_mods
+ *                                          the driver's calldata bound, deploy side
  *)
 Theory o2DriverOwedRows
 Ancestors
+  e2eDeployModsDefs[qualified,ignore_grammar] e2eEntry[qualified,ignore_grammar]
   immSectionDead o2PipelineStatements o2PolicySpec o2FnRowCheck o2PassContract o1PassContract
   o2UnitShapeDefs unitShapeDefs fnScheduleRowContract functionInlinerFuel
   functionInlinerContract o2FunctionInlinerContract functionInlinerDefs
@@ -221,6 +224,21 @@ Theorem o2_context_stage_37_56:
         ((!eom. max_live_eom (stage 56) = SOME eom ==>
             w2n w.vs_initial_fmp = 0 \/ eom < w2n w.vs_initial_fmp) ==>
          o1_lowered_inv (stage 56) w)
+Proof
+  cheat
+QED
+
+(* ===== 9. The calldata bound at a deployment ===== *)
+
+(* The deploy counterpart of raw_variant_opt_entry_calldata_bound_own.  A
+   deployment's call data is empty by deploy_state_rel_mods, the entry state
+   copies it, and raw_variant keeps the call context. *)
+Theorem raw_variant_deploy_entry_calldata_bound_own_mods:
+  e2eDeployModsDefs$deploy_state_rel_mods mods exps deploy_bc am tx es /\
+  raw_variant fmp vs
+    (e2eEntry$opt_entry_state_own prog prog' cplan es with
+       vs_alloca_next := imm_len_mods mods) ==>
+  LENGTH vs.vs_call_ctx.cc_calldata < dimword (:256)
 Proof
   cheat
 QED
