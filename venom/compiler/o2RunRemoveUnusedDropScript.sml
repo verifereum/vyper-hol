@@ -11,6 +11,10 @@ Ancestors
   removeUnusedProofs gasEvents unitMemInv pointerConfinedDefs
   venomInstProofs venomExecSemantics venomWf venomInst venomState
   list pred_set finite_map o1ContractSimplifyCfgSrcFrame[qualified]
+  o2PtrProvenance lowerDloadPtrForward o1LowerDloadJointScalar
+  dftGasFromListLookup deadStoreElimReturnDataCopySteps venomMemProps passSharedProps
+  memLocDefs o1LowerDloadEnvironment unitShapeDefs o1LowerDloadJointRelation
+  venomFnInstsProofs contextActiveInstProps ptrSafeRun taintAgreeReadWindow instIdxIndep
 
 (* A source state and a target state of one frame with the same retained
    instruction next: drop_pair before it asks the source to stand on that
@@ -604,6 +608,40 @@ Proof
   cheat
 QED
 
+Triviality ru_drop_copy_operand:
+  i.inst_opcode = RETURNDATACOPY /\ i.inst_operands = [p; q; r] /\
+  active_inst fn i s /\ opaque_use_ok fn' /\ active_inst fn' i t /\
+  o2_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\ taint_ok fn tn i s /\
+  occurrence_env_ok fl B owners H G /\ ld_env_agree sites fn' H tn s t /\
+  s.vs_labels = t.vs_labels /\ (op = q \/ op = r) ==>
+  eval_operand op s = eval_operand op t
+Proof
+  strip_tac >>
+  `MEM i (fn_insts fn)` by metis_tac[contextActiveInstPropsTheory.active_inst_mem_fn_insts] >>
+  `op_prov G op = NONE` by
+    (Cases_on `op` >> simp[op_prov_def] >> rename1 `FLOOKUP G v` >>
+     Cases_on `FLOOKUP G v` >> simp[] >>
+     `v IN fn_pv P fn` by fs[SUBSET_DEF,FLOOKUP_DEF] >>
+     `ptr_use_o2_ok P (fn_pv P fn) i` by
+       (qpat_assum `o2_ptr_ok P fn`
+          (mp_tac o Q.SPEC `i` o cj 2 o PURE_REWRITE_RULE [o2_ptr_ok_def]) >> simp[]) >>
+     pop_assum mp_tac >>
+     simp[ptr_use_o2_ok_def,ptr_addr_only_def,is_pointer_preserving_op_def,
+       mem_read_ops_def,mem_write_ops_def] >>
+     qexists_tac `v` >> Cases_on `Var v = p` >> Cases_on `Var v = q` >>
+     Cases_on `Var v = r` >> fs[] >> rw[]) >>
+  `op_prov H op = NONE` by
+    (drule occurrence_op_erasure >> disch_then (qspec_then `op` mp_tac) >>
+     Cases_on `op_prov H op` >> simp[occurrence_param_ok_def]) >>
+  irule ld_env_operand_clean >>
+  `MEM op i.inst_operands /\ (!v. ~retpc_use_ok i v)` by fs[retpc_use_ok_def] >>
+  `op_taint tn op = {}` by
+    (CCONTR_TAC >> qpat_assum `taint_ok fn tn i s`
+      (mp_tac o Q.SPEC `op` o CONJUNCT1 o REWRITE_RULE [taint_ok_def]) >> simp[]) >>
+  simp[] >> qexistsl_tac [`H`,`fn'`,`sites`,`tn`] >> simp[] >>
+  metis_tac[ld_active_operand_ir_var,ld_active_operand_non_retpc]
+QED
+
 (* 10. The step of a copy that opens a window: pair arm to tail arm. *)
 Theorem ru_drop_copy_step:
   ^drop_input /\ ^lo_facts ==>
@@ -623,7 +661,111 @@ Theorem ru_drop_copy_step:
     | (Error e, Error e') => T
     | _ => F
 Proof
-  cheat
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  `drop_pair vs Ck C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' i t /\
+   frame_reachable F vs C' stk' PG' G' tn' fn' i t` by (fs[ru_drop_inv_def] >> metis_tac[]) >>
+  `frame_reachable F vs Ck stk PG G tn fn i s /\ active_inst fn i s` by
+    metis_tac[frame_reachable_while_unrestricted,o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active] >>
+  `MEM fn Ck.ctx_functions /\ MEM fn' C'.ctx_functions` by metis_tac[frame_reachable_functions_member] >>
+  `wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ opaque_use_ok fn' /\ wf_function fn'` by
+    (drule_all ru_drop_statics >> strip_tac >>
+     fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,o2UnitShapeDefsTheory.fn_shape_ok_at_def,EVERY_MEM]) >>
+  qpat_assum `drop_pair vs Ck C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' i t`
+    (strip_assume_tac o REWRITE_RULE [drop_pair_def,drop_boundary_def]) >>
+  `target = fn'` by metis_tac[optionTheory.SOME_11] >>
+  pop_assum SUBST_ALL_TAC >> fs[drop_frame_def,drop_control_def] >>
+  `?j. revert_forward_pair bb s.vs_inst_idx j` by
+    (qpat_assum `in_revert_forward fn s`
+      (strip_assume_tac o PURE_REWRITE_RULE [in_revert_forward_def,revert_forward_at_def]) >>
+     metis_tac[revert_forward_pair_def,optionTheory.SOME_11,DECIDE ``a <= a``]) >>
+  rename1 `revert_forward_pair bb s.vs_inst_idx j` >>
+  `i = EL s.vs_inst_idx bb.bb_instructions` by
+    (mp_tac (Q.INST [`inst` |-> `i`] wf_active_lookup) >>
+     simp[] >> strip_tac >> fs[get_instruction_def] >> metis_tac[optionTheory.SOME_11]) >>
+  `i.inst_opcode = RETURNDATACOPY /\ ?p q r. i.inst_operands = [p;q;r]` by
+    (qpat_assum `revert_forward_pair bb s.vs_inst_idx j`
+       (strip_assume_tac o PURE_REWRITE_RULE [revert_forward_pair_def]) >>
+     fs[get_instruction_def,AllCaseEqs()] >> metis_tac[]) >>
+  `MEM i (fn_insts fn') /\ MEM bb fn.fn_blocks` by
+    metis_tac[contextActiveInstPropsTheory.active_inst_mem_fn_insts,venomExecPropsTheory.lookup_block_MEM] >>
+  `i.inst_outputs = []` by
+    (`inst_wf i` by metis_tac[fn_inst_wf_def,fn_insts_mem_block,contextActiveInstPropsTheory.active_inst_mem_fn_insts] >>
+     qpat_assum `inst_wf i` (mp_tac o PURE_REWRITE_RULE [inst_wf_def]) >> simp[]) >>
+  qabbrev_tac `keep = \x. MEM x (fn_insts fn')` >> qabbrev_tac `bt = bb with bb_instructions := FILTER keep bb.bb_instructions` >>
+  `revert_forward_pair bt t.vs_inst_idx (LENGTH (FILTER keep (TAKE j bb.bb_instructions))) /\
+   EL t.vs_inst_idx bt.bb_instructions = i` by
+    (mp_tac (Q.INST [`b` |-> `s.vs_inst_idx`, `e` |-> `j`] ru_drop_window_filter) >>
+     fs[Abbr `bt`,Abbr `keep`]) >>
+  `SUC s.vs_inst_idx < LENGTH bb.bb_instructions /\ SUC s.vs_inst_idx <= j` by
+    (qpat_assum `revert_forward_pair bb s.vs_inst_idx j`
+       (strip_assume_tac o PURE_REWRITE_RULE [revert_forward_pair_def]) >>
+     fs[get_instruction_def,AllCaseEqs()] >> decide_tac) >>
+  `keep (EL (SUC s.vs_inst_idx) bb.bb_instructions)` by
+    (mp_tac (Q.INST [`b` |-> `s.vs_inst_idx`, `e` |-> `j`,
+       `k` |-> `SUC s.vs_inst_idx`] ru_drop_window_no_alloca) >>
+     `s.vs_inst_idx < SUC s.vs_inst_idx` by decide_tac >>
+     simp[get_instruction_def,AllCaseEqs(),Abbr `keep`] >> strip_tac >>
+     qpat_assum `unused_alloca_drop fn fn'`
+       (strip_assume_tac o PURE_REWRITE_RULE [unused_alloca_drop_def]) >>
+     simp[fn_insts_def,fn_insts_blocks_MEM,MEM_MAP,MEM_FILTER,PULL_EXISTS] >>
+     qexists_tac `bb` >> simp[EL_MEM] >>
+     CCONTR_TAC >> qpat_assum `!b i. MEM b fn.fn_blocks /\ _ ==> _`
+       (qspecl_then [`bb`,`EL (SUC s.vs_inst_idx) bb.bb_instructions`] mp_tac) >> fs[EL_MEM]) >>
+  `SUC t.vs_inst_idx = LENGTH (FILTER keep (TAKE (SUC s.vs_inst_idx) bb.bb_instructions))` by
+    (mp_tac (Q.ISPECL [`bb.bb_instructions`,`keep:instruction -> bool`,`s.vs_inst_idx`] filter_take_keep) >>
+     qpat_assum `i = EL _ _` SUBST_ALL_TAC >> simp[Abbr `keep`]) >>
+  `EL (SUC t.vs_inst_idx) bt.bb_instructions = EL (SUC s.vs_inst_idx) bb.bb_instructions` by
+    (mp_tac (Q.ISPECL [`bb.bb_instructions`,`keep:instruction -> bool`,`SUC s.vs_inst_idx`] filter_take_el) >>
+     simp[Abbr `bt`,Abbr `keep`]) >>
+  qpat_assum `ptr_discipline_of F o2_ptr_ok lo Ck vs` (strip_assume_tac o REWRITE_RULE [ptr_discipline_of_def]) >>
+  `EVERY (o2_ptr_ok pmap) Ck.ctx_functions /\ o2_ptr_ok pmap fn` by fs[EVERY_MEM] >>
+  `taint_ok fn tn i s` by
+    (qpat_assum `!stk PG G tn fn i s. frame_reachable_while _ _ _ _ _ _ _ _ _ _ _ ==> _`
+       (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`] mp_tac) >> simp[ptr_state_ok_def]) >>
+  `FDOM G SUBSET fn_pv pmap fn` by
+    (drule o2_frame_reachable_prov_support >> disch_then (qspec_then `pmap` mp_tac) >> simp[]) >>
+  qpat_assum `ld_joint_core _ _ _ _ _ _ _ _ _ _ s t`
+    (strip_assume_tac o REWRITE_RULE [ld_joint_core_def,ld_joint_local_fields_def]) >>
+  `eval_operand q s = eval_operand q t /\ eval_operand r s = eval_operand r t` by metis_tac[ru_drop_copy_operand] >>
+  `IS_SOME (eval_operand p s) <=> IS_SOME (eval_operand p t)` by
+    (irule ld_env_operand_defined >>
+     `!v. p = Var v ==> MEM v (fn_ir_vars fn')` by metis_tac[ld_active_operand_ir_var,MEM] >>
+     metis_tac[]) >>
+  qpat_assum `i.inst_opcode = RETURNDATACOPY` (fn th => PURE_REWRITE_TAC [MATCH_MP dse_returndatacopy_step th]) >>
+  Cases_on `eval_operand p s` >> Cases_on `eval_operand p t` >>
+  Cases_on `eval_operand q t` >> Cases_on `eval_operand r t` >>
+  qpat_x_assum `IS_SOME _ <=> IS_SOME _` (strip_assume_tac o SIMP_RULE (srw_ss()) [optionTheory.IS_SOME_DEF]) >> simp[] >>
+  rename1 `eval_operand p s = SOME x` >> rename1 `eval_operand p t = SOME y` >>
+  rename1 `eval_operand q t = SOME off` >> rename1 `eval_operand r t = SOME len` >>
+  IF_CASES_TAC >> simp[] >>
+  qabbrev_tac `bytes = TAKE (w2n len) (DROP (w2n off) t.vs_returndata)` >>
+  qabbrev_tac `s1 = write_memory_with_expansion (w2n x) bytes s` >>
+  qabbrev_tac `t1 = write_memory_with_expansion (w2n y) bytes t` >>
+  `LENGTH bytes = w2n len` by (simp[Abbr `bytes`,LENGTH_TAKE_EQ] >> decide_tac) >>
+  `read_memory (w2n x) (w2n len) s1 = read_memory (w2n y) (w2n len) t1` by
+    (qpat_x_assum `LENGTH bytes = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+     simp[Abbr `s1`,Abbr `t1`,read_memory_def,TAKE_APPEND1,LENGTH_DROP,
+          LENGTH_write_memory_with_expansion,arithmeticTheory.MAX_DEF,write_memory_with_expansion_read_self]) >>
+  gen_tac >> disch_tac >>
+  `active_inst fn next (s1 with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (mp_tac (Q.INST [`fn` |-> `fn'`, `inst` |-> `next`,
+       `s` |-> `t1 with vs_inst_idx := SUC t.vs_inst_idx`] wf_active_lookup) >>
+     impl_tac >- (qpat_assum `SUC t.vs_inst_idx = _` (fn th => gvs[Abbr `t1`,GSYM th])) >> strip_tac >>
+     fs[get_instruction_def,active_inst_def,Abbr `s1`,Abbr `t1`,AllCaseEqs(),
+       write_memory_with_expansion_def,write_memory_def,expand_memory_def] >>
+     qexists_tac `bb` >> fs[] >> metis_tac[venomExecPropsTheory.lookup_block_label,optionTheory.SOME_11]) >>
+  `step_inst fuel Ck i s = OK s1 /\ step_inst fuel C' i t = OK t1` by
+    (qpat_assum `i.inst_opcode = RETURNDATACOPY` (fn th => simp[MATCH_MP dse_returndatacopy_step th,Abbr `s1`,Abbr `t1`,Abbr `bytes`])) >>
+  asm_rewrite_tac[ru_drop_inv_def] >> conj_tac
+  >- (disj2_tac >> conj_tac >- metis_tac[drop_copy_tail] >>
+      qexistsl_tac [`bb`,`s.vs_inst_idx`,`j`,`p`,`q`,`r`,`x`,`y`,`len`] >>
+      qpat_assum `i = EL _ _` SUBST_ALL_TAC >>
+      fs[Abbr `s1`,Abbr `t1`,eval_op_inst_idx,DECIDE ``n < SUC n``,read_memory_def,
+         write_memory_with_expansion_def,write_memory_def,expand_memory_def] >>
+      metis_tac[read_memory_def]) >>
+  mp_tac (Q.SPECL [`F`,`vs`,`C'`,`stk'`,`PG'`,`G'`,`tn'`,`fn'`,`i`,`next`,`t`,`t1`,`fuel`]
+    (cj 2 frame_reachable_rules)) >>
+  qpat_x_assum `SUC t.vs_inst_idx = _` kall_tac >> simp[is_terminator_def]
 QED
 
 (* 11a. An ASSIGN inside a window keeps the pair; ru_drop_core_step excludes
