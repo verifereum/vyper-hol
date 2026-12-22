@@ -225,6 +225,14 @@ Proof
   metis_tac[shadow_frame_forward]
 QED
 
+val static_shadow_decode_prefix_step_statement = Term `
+  !i s t cc os rs.
+    (pure_decode_opcode i.inst_opcode \/
+     MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) /\
+    step_inst_base i s = OK t ==>
+    step_inst_base i (s with <|vs_call_ctx := cc; vs_outcomes := os; vs_requests := rs|>) =
+      OK (t with <|vs_call_ctx := cc; vs_outcomes := os; vs_requests := rs|>)`
+
 (* The two decode conditions do not read the flag, nor what a shadow masks. *)
 Theorem static_shadow_rel_decode:
   static_shadow_rel s sh ==>
