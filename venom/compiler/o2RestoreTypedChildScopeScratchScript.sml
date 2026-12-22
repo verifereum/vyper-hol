@@ -385,6 +385,162 @@ Proof
   irule decode_copy_emit_inst
 QED
 
+val decode_store_action = ``
+  \dst src m. ^decode_copy_unit_action
+    (\st R. ^decode_allocated st [dst] /\ ^decode_safe st R [src]) m (\u st R. T)
+``;
+
+val decode_store_unfold =
+  CONV_TAC (RATOR_CONV (RATOR_CONV BETA_CONV) THENC RATOR_CONV BETA_CONV THENC BETA_CONV);
+
+Triviality decode_store_raw:
+  ^decode_store_action dst src (compile_copy_memory dst src n)
+Proof
+  decode_store_unfold >> irule decode_copy_conseq >>
+  qexistsl_tac [`\(u:unit) st R. T`, `\st R. ^decode_allocated st [dst;src]`] >>
+  conj_tac >- simp_tac bool_ss [] >>
+  conj_tac >- (simp_tac (srw_ss ()) [] >> metis_tac[]) >>
+  CONV_TAC (DEPTH_CONV BETA_CONV) >> ACCEPT_TAC (BETA_RULE decode_copy_memory)
+QED
+
+Triviality decode_copy_word_arm:
+  ^decode_store_action dst src
+    (do value <- emit_op MLOAD [src]; emit_void MSTORE [dst;value] od)
+Proof
+  cheat
+QED
+
+Triviality decode_copy_bytestring_arm:
+  ^decode_store_action dst src (compile_store_bytestring src dst)
+Proof
+  cheat
+QED
+
+Triviality decode_copy_fields_cons:
+  (!dp sp. ^decode_store_action dp sp
+    (compile_store_memory_typed ce dp dt sp st)) /\
+  ^decode_store_action dst src
+    (compile_typed_copy_fields ce dst src dts sts
+      (d + type_memory_bytes ce dt) (s + type_memory_bytes ce st)) ==>
+  ^decode_store_action dst src
+    (compile_typed_copy_fields ce dst src (dt::dts) (st::sts) d s)
+Proof
+  cheat
+QED
+
+Triviality decode_copy_fixed_array_arm:
+  ((!dp sp. ^decode_store_action dp sp
+    (compile_store_memory_typed ce dp dt sp st)) ==>
+    ^decode_store_action dst src (compile_copy_sarray_typed ce dst dt src st n))
+  /\
+  ((type_memory_bytes ce dt = type_memory_bytes ce st /\
+    ~is_abi_dynamic ce.ce_struct_fields dt) ==>
+    ^decode_store_action dst src (compile_copy_sarray_typed ce dst dt src st n))
+Proof
+  cheat
+QED
+
+Triviality decode_copy_dynamic_array_arm:
+  ((!dp sp. ^decode_store_action dp sp
+    (compile_store_memory_typed ce dp dt sp st)) ==>
+    ^decode_store_action dst src (compile_copy_dynarray_typed ce dst dt cap src st))
+  /\
+  (dt = st ==>
+    ^decode_store_action dst src (compile_copy_dynarray_typed ce dst dt cap src st))
+Proof
+  cheat
+QED
+
+Triviality decode_copy_struct_cons:
+  (case ALOOKUP sfs name of SOME pair => pair | NONE => (dt,sz)) = (st,ssz) /\
+  (!dp sp. ^decode_store_action dp sp
+    (compile_store_memory_typed ce dp dt sp st)) /\
+  ^decode_store_action dst src (compile_struct_typed_copy ce dst src dfs sfs (d + sz) (s + ssz)) ==>
+  ^decode_store_action dst src
+    (compile_struct_typed_copy ce dst src ((name,dt,sz)::dfs) sfs d s)
+Proof
+  cheat
+QED
+
+val decode_copy_nil =
+  rpt gen_tac >> disch_tac >>
+  PURE_REWRITE_TAC [compile_store_memory_typed_def] >>
+  decode_store_unfold >> irule decode_copy_conseq >>
+  qexistsl_tac [`\(u:unit) st R. u = ()`, `\st R. T`] >>
+  simp_tac bool_ss [decode_copy_return];
+
+val decode_copy_array_ih =
+  qpat_assum `!ds ss dp sp. _`
+    (qspecl_then [`type_memory_bytes ce dt`,`type_memory_bytes ce st`] mp_tac) >>
+  rpt gen_tac >> impl_tac >- asm_rewrite_tac[] >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then ACCEPT_TAC;
+
+Triviality decode_typed_copy_scope:
+  (!ce dst dty src sty. acyclic_struct_metadata ce.ce_struct_fields ==>
+    ^decode_store_action dst src (compile_store_memory_typed ce dst dty src sty)) /\
+  (!ce dst src dtys stys d s. acyclic_struct_metadata ce.ce_struct_fields ==>
+    ^decode_store_action dst src (compile_typed_copy_fields ce dst src dtys stys d s)) /\
+  (!ce dst dt src st n. acyclic_struct_metadata ce.ce_struct_fields ==>
+    ^decode_store_action dst src (compile_copy_sarray_typed ce dst dt src st n)) /\
+  (!ce dst dt cap src st. acyclic_struct_metadata ce.ce_struct_fields ==>
+    ^decode_store_action dst src (compile_copy_dynarray_typed ce dst dt cap src st)) /\
+  (!ce dst src dfs sfs d s. acyclic_struct_metadata ce.ce_struct_fields ==>
+    ^decode_store_action dst src (compile_struct_typed_copy ce dst src dfs sfs d s))
+Proof
+  ho_match_mp_tac compile_store_memory_typed_ind >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >> disch_tac >>
+       asm_simp_tac bool_ss [Once compile_store_memory_typed_def] >>
+       IF_CASES_TAC >- ACCEPT_TAC (SIMP_RULE bool_ss [] decode_copy_word_arm) >>
+       IF_CASES_TAC >- ACCEPT_TAC (SIMP_RULE bool_ss [] decode_copy_bytestring_arm) >>
+       Cases_on `dty` >> Cases_on `sty` >>
+       simp_tac (srw_ss ()) [] >>
+       fs[] >>
+       FIRST [MATCH_ACCEPT_TAC (SIMP_RULE (srw_ss ()) [] decode_store_raw),
+         first_assum ACCEPT_TAC,
+         qmatch_goalsub_rename_tac `bound_CASE src_len _ _` >>
+         Cases_on `src_len` >> fs[] >>
+         qmatch_goalsub_rename_tac `bound_CASE dst_len _ _` >>
+         Cases_on `dst_len` >> fs[] >>
+         FIRST [first_assum ACCEPT_TAC, MATCH_ACCEPT_TAC (SIMP_RULE (srw_ss ()) [] decode_store_raw)]]) >>
+  conj_tac >- decode_copy_nil >>
+  conj_tac >- decode_copy_nil >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >> disch_tac >>
+       irule decode_copy_fields_cons >>
+       conj_tac
+       >- (qpat_assum `!ds ss dp sp. _`
+             (qspecl_then [`type_memory_bytes ce dty`,`type_memory_bytes ce sty`] mp_tac) >>
+           asm_simp_tac bool_ss []) >>
+       qpat_assum `!ds ss. _`
+         (qspecl_then [`type_memory_bytes ce dty`,`type_memory_bytes ce sty`] mp_tac) >>
+       asm_simp_tac bool_ss []) >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >> disch_tac >>
+       rename1 `compile_copy_sarray_typed ce dst dt src st n` >>
+       Cases_on `type_memory_bytes ce dt = type_memory_bytes ce st /\
+         ~is_abi_dynamic ce.ce_struct_fields dt`
+       >- (irule (CONJUNCT2 decode_copy_fixed_array_arm) >> asm_rewrite_tac[]) >>
+       irule (CONJUNCT1 decode_copy_fixed_array_arm) >>
+       decode_copy_array_ih) >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >> disch_tac >>
+       rename1 `compile_copy_dynarray_typed ce dst dt cap src st` >>
+       Cases_on `dt = st`
+       >- (irule (CONJUNCT2 decode_copy_dynamic_array_arm) >> asm_rewrite_tac[]) >>
+       irule (CONJUNCT1 decode_copy_dynamic_array_arm) >>
+       decode_copy_array_ih) >>
+  conj_tac >- decode_copy_nil >>
+  rpt gen_tac >> strip_tac >> disch_tac >>
+  Cases_on `case ALOOKUP sfs name of NONE => (dty,dst_sz) | SOME p => p` >>
+  rename1 `(case ALOOKUP sfs name of NONE => (dty,dst_sz) | SOME p => p) = (src_ty,src_sz)` >>
+  irule decode_copy_struct_cons >>
+  qexistsl_tac [`src_sz`,`src_ty`] >>
+  Cases_on `ALOOKUP sfs name` >> fs[] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
 (* Candidate statement, by read. Here R is the set of incoming derived names.
    The conclusion is a closed superset for the child plane of the proof. *)
 Theorem typed_child_decode_scope:
@@ -405,7 +561,14 @@ Theorem typed_child_decode_scope:
       MEM (Var x) i.inst_operands ==> x NOTIN A)
 
 Proof
-  cheat
+  strip_tac >>
+  qspecl_then [`ce`,`dst`,`dty`,`src`,`sty`] mp_tac
+    (CONJUNCT1 decode_typed_copy_scope) >>
+  simp[plain_operand_def] >>
+  disch_then (qspecl_then [`sc`,`R`,`sc'`] mp_tac) >>
+  impl_tac >- (fs[plain_operand_def] >> metis_tac[]) >>
+  disch_then (qx_choose_then `A` strip_assume_tac) >>
+  qexists_tac `A` >> asm_rewrite_tac[] >> metis_tac[]
 QED
 
 val typed_stage_site = ``
