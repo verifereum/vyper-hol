@@ -3,7 +3,7 @@ Ancestors
   runtimePeakMemoryPackage runtimePeakMemoryStmt runtimePeakMemoryCode
   loweringShapeDefs loweringShapeProps moduleLowering stmtLowering
   compileEnv emitHelper venomInst list pred_set supportedExprTraverse
-  loweringStateRelDefs
+  loweringStateRelDefs vyperCompiler
 
 val outside = ``\es es' v. not_fresh_at es v \/ ~not_fresh_at es' v``
 
@@ -557,4 +557,120 @@ Proof
     peak_target_scoped_runs_after_plain_prefix)) >>
   RULE_ASSUM_TAC (CONV_RULE (REDEPTH_CONV BETA_CONV)) >>
   asm_simp_tac bool_ss [] >> simp[Abbr `binds`]
+QED
+
+Theorem runtime_grouped_package_cut_scoped:
+  (!allowed fb_label cut jobs_end v fb_start last mid dispatch_end u.
+    ^grouped_tail_contract groups) /\
+  EVERY (external_group_shape_mode_ok F) groups /\ fallback_shape_mode_ok F fb /\
+  ^grouped_rows groups rows /\ ^grouped_bodies mods w groups /\ ^grouped_fallback mods w fb /\
+  labels = FLAT (MAP FST rows) ++ FLAT (MAP SND rows) /\
+  ALL_DISTINCT labels /\ EVERY (isPREFIX "fn_") labels /\
+  compile_generate_grouped_runtime groups ints fb (initial_compile_state "__entry") = ((),fin) ==>
+  ?last r. peak_region_with_scoped_extend_runs mods w (set labels) (set labels)
+             (initial_compile_state "__entry") last /\
+           shape_state last /\ compile_internal_fn_bodies ints last = (r,fin)
+Proof
+  CONV_TAC (REDEPTH_CONV BETA_CONV) >> strip_tac >>
+  qabbrev_tac `start = initial_compile_state "__entry"` >>
+  `compile_state_ok start` by
+    (simp[Abbr `start`, compile_state_ok_def, initial_compile_state_def, bound_labels_def, DISJOINT_ALT] >>
+     strip_tac >> drule runtime_future_label_prefix >> simp[]) >>
+  Cases_on `fresh_label "fallback" start` >>
+  rename1 `fresh_label "fallback" start = (fb_label,b)` >>
+  Cases_on `compile_group_dispatch_linear groups fb_label b` >>
+  rename1 `compile_group_dispatch_linear groups fb_label b = (jobs,cut)` >>
+  Cases_on `compile_external_jobs jobs cut` >>
+  rename1 `compile_external_jobs jobs cut = (x,jobs_end)` >> Cases_on `x` >>
+  Cases_on `new_block fb_label jobs_end` >>
+  rename1 `new_block fb_label jobs_end = (v,fb_start)` >>
+  qabbrev_tac `action = case fb of NONE => compile_empty_revert
+    | SOME (ce,pay,nr,key,tr,vw,fbody,rt) => compile_fallback_body ce pay nr key tr vw fbody rt` >>
+  Cases_on `action fb_start` >> rename1 `action fb_start = (x,last)` >> Cases_on `x` >>
+  Cases_on `compile_internal_fn_bodies ints last` >>
+  rename1 `compile_internal_fn_bodies ints last = (outcome,tail)` >>
+  `tail = fin` by
+    (qpat_x_assum `compile_generate_grouped_runtime _ _ _ _ = _` mp_tac >>
+     simp[compile_generate_grouped_runtime_def, comp_bind_def, comp_ignore_bind_def,
+       comp_return_def, LET_THM, pairTheory.ELIM_UNCURRY, Abbr `action`]) >>
+  `compile_state_ok b /\ label_external b fb_label /\ peak_target_emit_step (set labels) start b /\
+    fb_label IN compiler_labels_future start.cs_next_label` by
+    (drule_all (Q.INST [`allowed` |-> `set labels`]
+       (el 14 (CONJUNCTS peak_target_emit_step_rules))) >>
+     disch_then (qspec_then `labels` mp_tac) >>
+     simp[IN_DIFF, peak_target_emit_step_def]) >>
+  drule_then (assume_tac o CONJUNCT1) compilerInstructionSuffixTheory.added_insts_fresh_label >>
+  `shape_state b /\ start.cs_next_var = b.cs_next_var` by
+    (qpat_x_assum `fresh_label "fallback" start = _`
+       (strip_assume_tac o SIMP_RULE bool_ss [fresh_label_def, LET_THM, pairTheory.PAIR_EQ]) >>
+     qpat_assum `(start with cs_next_label := _) = b` (SUBST1_TAC o SYM) >>
+     conj_tac >- (irule loweringShapeRulesTheory.shape_state_same_code >> qexists_tac `start` >>
+                   simp[Abbr `start`, shape_state_initial_compile_state]) >> simp[]) >>
+  `jump_label_ok fb_label /\ ~label_sfx "dispatch" fb_label` by
+    (drule_all emitHelperPropsTheory.fresh_label_produces_external >> strip_tac >>
+     simp[jump_label_ok_def, compiler_label_def, emitHelperPropsTheory.fresh_label_output_in_future,
+       label_sfx_def] >> rpt strip_tac >> drule emitHelperPropsTheory.fresh_label_output_inj >> simp[]) >>
+  `!l. MEM l labels ==> label_external start l` by
+    (rpt strip_tac >> simp_tac bool_ss [Abbr `start`] >> irule runtime_initial_external >>
+     disj1_tac >> qpat_assum `EVERY _ labels`
+       (match_mp_tac o REWRITE_RULE [EVERY_MEM]) >> first_assum ACCEPT_TAC) >>
+  `!l. MEM l labels ==> label_external b l /\ l <> fb_label` by
+    (drule_all_then strip_assume_tac emitHelperPropsTheory.fresh_label_produces_external >>
+     `compiler_labels_future b.cs_next_label SUBSET compiler_labels_future start.cs_next_label` by
+       (irule emitHelperPropsTheory.compiler_labels_future_antimono >> simp[]) >>
+     gen_tac >> strip_tac >> qpat_assum `!l. MEM l labels ==> label_external start l`
+       (qspec_then `l` (strip_assume_tac o REWRITE_RULE [label_external_def] o UNDISCH)) >>
+     conj_tac >-
+       (qpat_assum `bound_labels b = _` (fn th => asm_simp_tac bool_ss [label_external_def, th]) >>
+        strip_tac >> qpat_assum `compiler_labels_future b.cs_next_label SUBSET _`
+          (mp_tac o Q.SPEC `l` o REWRITE_RULE [SUBSET_DEF]) >> asm_simp_tac bool_ss []) >>
+     strip_tac >> qpat_assum `l = fb_label` SUBST_ALL_TAC >>
+     qpat_assum `fb_label IN compiler_labels_future start.cs_next_label` mp_tac >>
+     asm_simp_tac bool_ss []) >>
+  `peak_region_with_scoped_extend_runs mods w (fb_label INSERT set labels)
+     (fb_label INSERT set labels) b last /\ shape_state last` by
+    (qpat_x_assum `!allowed fb_label cut jobs_end v fb_start last. _`
+       (qspecl_then [`fb_label INSERT set labels`,`fb_label`,`cut`,`jobs_end`,`v`,`fb_start`,`last`] assume_tac) >>
+     mp_tac (CONV_RULE (REDEPTH_CONV BETA_CONV) (Q.INST
+       [`s` |-> `b`,`allowed` |-> `fb_label INSERT set labels`,`labels` |-> `fb_label::labels`]
+       runtime_grouped_reserved_entry_scoped)) >>
+     impl_tac >-
+       (conj_tac >-
+          (qpat_assum `Abbrev (action = _)` (fn eq =>
+             qpat_assum `!mid dispatch_end first prev prior_labels rows jobs. _`
+               (ACCEPT_TAC o REWRITE_RULE [REWRITE_RULE [markerTheory.Abbrev_def] eq]))) >>
+        asm_simp_tac bool_ss [Abbr `action`, ALL_DISTINCT, MEM, LIST_TO_SET, INSERT_SUBSET,
+          SUBSET_DEF, IN_INSERT] >>
+        `fb_label NOTIN set labels` by
+          (strip_tac >> qpat_assum `!l. MEM l labels ==> label_external b l /\ l <> fb_label`
+             (qspec_then `fb_label` (mp_tac o CONJUNCT2 o UNDISCH)) >>
+           REWRITE_TAC [REFL_CLAUSE, NOT_CLAUSES, IMP_CLAUSES]) >>
+        qpat_assum `labels = _` (SUBST1_TAC o SYM) >> conj_tac >- first_assum ACCEPT_TAC >>
+        gen_tac >> strip_tac >- (gvs[]) >>
+        qpat_assum `!l. MEM l labels ==> label_external b l /\ l <> fb_label`
+          (qspec_then `l` (ACCEPT_TAC o CONJUNCT1 o UNDISCH))) >>
+     simp_tac bool_ss [LIST_TO_SET]) >>
+  `peak_target_region_step w (set labels) (set labels) start last` by
+    (irule peak_target_region_step_fresh_label_scope >> conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl_tac [`fb_label`,`b`,`"fallback"`] >> simp[]) >>
+  `peak_region_with_scoped_extend_runs mods w (set labels) (set labels) start last` by
+    (CONV_TAC (REDEPTH_CONV BETA_CONV) >>
+     mp_tac (SIMP_RULE bool_ss [] (Q.INST [`a` |-> `start`,`b` |-> `b`,`c` |-> `last`,
+      `t` |-> `set labels`,`p` |-> `set labels`,`more` |-> `fb_label INSERT set labels`,
+      `binds` |-> `fb_label INSERT set labels`] peak_target_scoped_runs_after_plain_prefix)) >>
+     impl_tac >-
+       (conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
+        conj_tac >- simp[] >> conj_tac >- simp[] >>
+        conj_tac >- (conj_tac >> first_assum (ACCEPT_TAC o CONV_RULE (REDEPTH_CONV BETA_CONV))) >>
+        gen_tac >> Cases_on `lbl = fb_label` >>
+        asm_simp_tac bool_ss [IN_INSERT] >> strip_tac >>
+        qpat_assum `label_external b fb_label`
+          (ACCEPT_TAC o CONJUNCT2 o REWRITE_RULE [label_external_def])) >>
+     strip_tac >> conj_tac >> first_assum ACCEPT_TAC) >>
+  qexistsl_tac [`last`,`outcome`] >>
+  conj_tac >- (CONV_TAC (REDEPTH_CONV BETA_CONV) >>
+    conj_tac >- asm_simp_tac bool_ss [] >>
+    first_assum (ACCEPT_TAC o CONV_RULE (REDEPTH_CONV BETA_CONV))) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_assum `tail = fin` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC
 QED
