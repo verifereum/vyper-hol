@@ -1086,14 +1086,20 @@ Proof
   fs[IN_DELETE] >> metis_tac[]
 QED
 
+Overload restore_extend_instruction_scope =
+``
+  \fn st st'.
+    (!i. MEM i (added_insts st st') ==> MEM i (fn_insts fn)) /\
+    (!i. MEM i (fn_insts fn) /\ ~MEM i (added_insts st st') ==>
+      shape_inst_names (\v. not_fresh_at st v \/ ~not_fresh_at st' v) i)
+``
+
 val restore_extend_cut = ``
   \fn opening a closing r st st'.
     compile_state_ok st /\ fn_has_code st st' fn /\
     MEM (EL a opening.bb_instructions) (added_insts st st') /\
     MEM (EL r closing.bb_instructions) (added_insts st st') /\
-    (!i. MEM i (added_insts st st') ==> MEM i (fn_insts fn)) /\
-    (!i. MEM i (fn_insts fn) /\ ~MEM i (added_insts st st') ==>
-      shape_inst_names (\v. not_fresh_at st v \/ ~not_fresh_at st' v) i)
+    restore_extend_instruction_scope fn st st'
 ``;
 
 Triviality restore_extend_run_critical_unique:

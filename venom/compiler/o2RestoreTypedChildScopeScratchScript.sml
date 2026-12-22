@@ -720,9 +720,7 @@ val typed_child_in_extend = ``
     (EL a opening.bb_instructions).inst_outputs = [root] /\
     MEM (EL r closing.bb_instructions) (added_insts st st') /\
     fn_has_code st st' fn /\
-    (?pre post. fn_insts fn = pre ++ added_insts st st' ++ post /\
-       EVERY (shape_inst_names (\v. not_fresh_at st v \/ ~not_fresh_at st' v))
-         (pre ++ post)) /\
+    restore_extend_instruction_scope fn st st' /\
     ?src sa sf.
       unwrap_value ce vv st = (src,sa) /\
       ^typed_stage_site ce src sty elem sa (Var root) sf fn opening a mids closing r
