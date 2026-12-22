@@ -5486,7 +5486,17 @@ Proof
   simp[LENGTH_APPEND]
 QED
 
-(* TEMPORARILY CHEATED - diagnostic replay, original tactic failed.
+Triviality inl_boundary_prefix_return:
+  inl_boundary_prefix opening_ok vs C C' lo D explicit site pre
+    (JointConfig stk PG G tn fn i s oms om hs h) dst /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
+  inliner_site_fresh C ist /\ o1_run_state_ok vs /\ fmp_free_ctx C /\
+  (?P. EVERY (inliner_code_pred row_shape P) C.ctx_functions) /\ taint_ok fn tn i s /\
+  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
+    (SOME (OriginResume fuel fn i s ret send post)) q' ==>
+  ?tail. tail <> [] /\ EVERY inl_return_copy_event (TL tail) /\
+    inl_boundary_prefix opening_ok vs C C' lo D explicit site
+      (pre ++ [(SOME (OriginResume fuel fn i s ret send post),q')]) q' (dst ++ tail)
 Proof
   BETA_TAC >> simp_tac (srw_ss()) [] >>
   disch_then (CONJUNCTS_THEN2
@@ -5537,7 +5547,7 @@ Proof
     then discarded serial DIFF set outs else discarded serial` >>
   `frame_reachable F vs C (cf::rest) PG G tn fn i s /\ ALL_DISTINCT (fn_labels fn)` by
     (mp_tac (Q.INST [`stk` |-> `cf::rest`, `U` |-> `u::U`]
-       (SPEC_ALL inl_boundary_source_shape_at)) >> simp[Abbr `current`]) >>
+       (SPEC_ALL inl_boundary_source_inst_shape_at)) >> simp[Abbr `current`]) >>
   drule_all lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> strip_tac >>
   `!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands` by
     (mp_tac (INST [mk_var ("discarded", ``:string set``) |->
@@ -5572,10 +5582,10 @@ Proof
       `n` |-> `n0`, `owner` |-> `u.of_owner`, `B` |-> `B0`, `HP` |-> `u.of_params`,
       `H` |-> `u.of_prov`, `f` |-> `g`, `fs` |-> `gs`, `a` |-> `a0`,
       `suspended` |-> `saved`, `sites` |-> `sites0`, `dyn` |-> `dyn0`]
-       (SPEC_ALL inl_boundary_source_shape_at)) >> simp[] >> strip_tac >> simp[] >>
+       (SPEC_ALL inl_boundary_source_inst_shape_at)) >> simp[] >> strip_tac >> simp[] >>
      `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions_at] >>
-     qpat_assum `frame_reachable _ _ (cf::rest) _ _ _ _ _ _`
-       (mp_then Any (drule_all_then mp_tac) frame_reachable_prefix_stack) >>
+     qpat_assum `frame_reachable F vs C (cf::rest) PG G tn fn i s`
+       (fn reach => mp_tac (MATCH_MP frame_reachable_prefix_stack reach)) >>
      simp[matched_prefix_stack_def] >> rpt strip_tac >> first_assum ACCEPT_TAC) >>
   `res.vs_current_bb = cf.cf_state.vs_current_bb /\
     res.vs_inst_idx = SUC cf.cf_state.vs_inst_idx` by
@@ -5864,21 +5874,6 @@ Resume inl_boundary_prefix_return[return_finish]:
 QED
 
 Finalise inl_boundary_prefix_return[local]
-*)
-Triviality inl_boundary_prefix_return:
-  inl_boundary_prefix opening_ok vs C C' lo D explicit site pre
-    (JointConfig stk PG G tn fn i s oms om hs h) dst /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
-  inliner_site_fresh C ist /\ o1_run_state_ok vs /\ fmp_free_ctx C /\
-  (?P. EVERY (inliner_code_pred row_shape P) C.ctx_functions) /\ taint_ok fn tn i s /\
-  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
-    (SOME (OriginResume fuel fn i s ret send post)) q' ==>
-  ?tail. tail <> [] /\ EVERY inl_return_copy_event (TL tail) /\
-    inl_boundary_prefix opening_ok vs C C' lo D explicit site
-      (pre ++ [(SOME (OriginResume fuel fn i s ret send post),q')]) q' (dst ++ tail)
-Proof
-  cheat
-QED
 
 Overload inl_before_first_cut[local] =
   ``\cfg. case cfg of JointConfig stk PG G tn fn i s oms om hs h =>
