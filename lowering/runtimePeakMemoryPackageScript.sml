@@ -1488,6 +1488,94 @@ Proof
   simp[SUBSET_DEF, DISJ_IMP_THM, FORALL_AND_THM]
 QED
 
+Triviality runtime_region_selector_case_scoped:
+  compile_state_ok s /\ k IN a /\ label_external s k /\
+  (!t. compile_state_ok t ==> peak_region_with_scoped_extend_runs w {} {} t (SND (body_code t))) /\
+  (!t. t.cs_next_var <= (SND (body_code t)).cs_next_var) ==>
+  peak_region_with_scoped_extend_runs w a {k} s (SND (compile_selector_case method sel k body_code s))
+Proof
+  strip_tac >>
+  qmatch_goalsub_abbrev_tac `peak_region_with_scoped_extend_runs w a {k} s fin` >>
+  `peak_target_region_step w a {k} s fin` by
+    (simp[Abbr `fin`] >> irule (runtime_geometry runtime_region_selector_case) >>
+     asm_simp_tac bool_ss [] >> rpt strip_tac >>
+     irule runtime_region_no_reserved >> fs[]) >>
+  qabbrev_tac `prefix = comp_bind (emit_op EQ [method; Lit (n2w sel)])
+    (\op. comp_bind (fresh_label "next") (\next.
+      comp_ignore_bind (emit_inst JNZ [op; Label k; Label next] [])
+        (comp_ignore_bind (new_block k) (comp_return next))))` >>
+  Cases_on `prefix s` >> rename1 `prefix s = (next,start)` >>
+  qabbrev_tac `done = SND (body_code start)` >>
+  `fin = SND (new_block next done)` by
+    (fs[Abbr `fin`, Abbr `prefix`, Abbr `done`, compile_selector_case_def,
+        comp_bind_def, comp_ignore_bind_def, comp_return_def, pairTheory.UNCURRY] >>
+     rpt (pairarg_tac >> fs[]) >> gvs[]) >>
+  `peak_target_region_step w a {k} s start` by
+    (`peak_target_region_step w a {k} s (SND (prefix s))` by
+       (qpat_x_assum `prefix s = _` kall_tac >> simp[Abbr `prefix`] >>
+        runtime_region_tac [] >> fs[SUBSET_DEF]) >>
+     qpat_x_assum `peak_target_region_step w a {k} s (SND (prefix s))` mp_tac >>
+     asm_rewrite_tac[pairTheory.SND]) >>
+  `compile_state_ok start` by fs[peak_target_region_step_def, peak_target_emit_step_def] >>
+  `peak_region_with_scoped_extend_runs w {} {} start done` by
+    (qpat_assum `!t. compile_state_ok t ==> _` (qspec_then `start` mp_tac) >>
+     asm_simp_tac bool_ss [Abbr `done`]) >>
+  `label_external start next /\ next <> k /\
+    s.cs_next_var <= start.cs_next_var /\
+    EVERY (\i. i.inst_opcode <> SETFMP) (added_insts s start)` by
+    (`fresh_label_output "next" s.cs_next_label IN compiler_labels_future s.cs_next_label` by
+       simp[emitHelperPropsTheory.fresh_label_output_in_future] >>
+     fs[Abbr `prefix`, comp_bind_def, comp_ignore_bind_def, comp_return_def, pairTheory.UNCURRY,
+        fresh_label_def, emitHelperTheory.emit_inst_def, emitHelperTheory.emit_op_def,
+        new_block_def, fresh_var_def, fresh_id_def, emit_def] >>
+     gvs[label_external_def, compile_state_ok_def, bound_labels_def, all_blocks_def,
+         added_insts_def, state_insts_def, mk_inst_def, DROP_APPEND, DISJOINT_ALT,
+         emitHelperPropsTheory.fresh_label_output_in_future] >>
+     `fresh_label_output "next" s.cs_next_label <> k` by
+       (disch_then (SUBST_ALL_TAC o SYM) >> fs[emitHelperPropsTheory.fresh_label_output_in_future]) >>
+     qpat_x_assum `!x. _ ==> x NOTIN compiler_labels_future s.cs_next_label`
+       (qspec_then `fresh_label_output "next" s.cs_next_label` mp_tac) >>
+     asm_rewrite_tac[] >>
+     simp_tac (srw_ss()) [emitHelperPropsTheory.fresh_label_output_in_future,
+       DROP_LENGTH_TOO_LONG, arithmeticTheory.ADD_ASSOC,
+       DECIDE ``!x y:num. x + y - (x + (y + 1)) = 0``]) >>
+  `label_external done next /\ compile_state_ok done` by
+    (qpat_assum `label_external start next` mp_tac >>
+     qpat_assum `peak_target_region_step w {} {} start done` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[peak_target_region_step_def, peak_target_emit_step_def] >> strip_tac >>
+     drule block_labels_cs_extends >> disch_then (mp_tac o AP_TERM ``MEM (next:string)``) >>
+     drule emitHelperPropsTheory.compiler_labels_future_antimono >>
+     fs[label_external_def, bound_labels_def, all_blocks_def, MAP_APPEND,
+        MAP_REVERSE, EVERY_MEM, SUBSET_DEF] >> metis_tac[]) >>
+  `peak_region_with_scoped_extend_runs w (next INSERT a) {next} start done` by
+    (simp_tac bool_ss [] >> irule (SIMP_RULE bool_ss [] peak_target_region_mono_scoped_runs) >>
+     qexistsl_tac [`{}`,`{}`] >> RULE_ASSUM_TAC (SIMP_RULE bool_ss []) >>
+     asm_simp_tac bool_ss [EMPTY_SUBSET]) >>
+  `added_insts done fin = [] /\ fin.cs_next_var = done.cs_next_var` by
+    (Cases_on `new_block next done` >> fs[] >> drule compilerInstructionSuffixTheory.added_insts_new_block >>
+     drule placeMemoryCodeLayoutTheory.new_block_next_var >> simp[]) >>
+  `peak_region_with_scoped_extend_runs w (next INSERT a) {next} done fin` by
+    (`peak_target_region_step w (next INSERT a) {next} done fin` by
+       (Cases_on `new_block next done` >> fs[] >>
+        metis_tac[runtime_step_block, IN_INSERT]) >>
+     mp_tac (Q.INST [`window` |-> `w`, `allowed` |-> `next INSERT a`, `binds` |-> `{next}`,
+       `st` |-> `done`, `st'` |-> `fin`] peak_target_region_step_no_restore_scoped_runs) >>
+     asm_simp_tac bool_ss [EVERY_DEF]) >>
+  `peak_region_with_scoped_extend_runs w (next INSERT a) {next} start fin` by
+    (simp_tac bool_ss [] >> irule (SIMP_RULE bool_ss [] peak_target_region_step_compose_scoped_extend_runs) >>
+     qexists_tac `done` >> RULE_ASSUM_TAC (SIMP_RULE bool_ss []) >>
+     qpat_assum `!t. t.cs_next_var <= _` (qspec_then `start` mp_tac) >>
+     asm_simp_tac bool_ss [Abbr `done`, EVERY_DEF, LESS_EQ_REFL]) >>
+  `peak_target_emit_step a s start` by fs[peak_target_region_step_def] >>
+  `!lbl. lbl IN next INSERT a /\ lbl NOTIN a ==> lbl NOTIN compiler_labels_future start.cs_next_label`
+    by (fs[label_external_def] >> metis_tac[]) >>
+  qpat_x_assum `fin = _` kall_tac >> qpat_x_assum `fin.cs_next_var = _` kall_tac >>
+  mp_tac (Q.SPECL [`a`,`{k}`,`s`,`start`,`fin`,`next INSERT a`,`{next}`]
+    (Q.GENL [`t`,`p`,`a`,`b`,`c`,`more`,`binds`] peak_target_scoped_runs_after_plain_prefix)) >>
+  RULE_ASSUM_TAC (SIMP_RULE bool_ss []) >> asm_simp_tac bool_ss []
+QED
+
 Theorem runtime_region_linear_fn_checks[local]:
   !sels a s. compile_state_ok s /\
     ALL_DISTINCT (MAP SND sels) /\ set (MAP SND sels) SUBSET a /\
