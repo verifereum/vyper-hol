@@ -2362,7 +2362,24 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
-(* TEMPORARILY CHEATED - untested unlanded prelude support. Diagnostic only.
+Triviality inl_boundary_prefix_cuts:
+  row [] start [] /\
+  (!pre q ev q' target.
+    joint_segment C start pre q /\
+    (!k. k < LENGTH pre ==> guard (EL k (start::MAP SND pre))) /\
+    ~limit target /\ guard q /\ joint_transition C q ev q' /\ row pre q target ==>
+    ?tail. tail <> [] /\ EVERY internal (TL tail) /\
+      row (pre ++ [(ev,q')]) q' (target ++ tail)) ==>
+  !pre stop.
+    joint_segment C start pre stop /\
+    (!k. k < LENGTH pre ==> guard (EL k (start::MAP SND pre))) ==>
+    ?prior point target.
+      IS_PREFIX pre prior /\ joint_segment C start prior point /\
+      ((prior = pre /\ point = stop) \/ limit target) /\ row prior point target /\
+      !k. k <= LENGTH target ==>
+        (?prefix q cut. IS_PREFIX prior prefix /\ IS_PREFIX target cut /\
+          LENGTH cut = k /\ joint_segment C start prefix q /\ row prefix q cut) \/
+        (k < LENGTH target /\ internal (EL k target))
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   mp_tac (BETA_RULE (Q.INST [`P` |-> `\pre stop.
@@ -2408,28 +2425,6 @@ Proof
       Cases_on `tail` >> fs[EL_APPEND_EQN, EL_CONS, EVERY_EL, LENGTH_APPEND] >>
       first_x_assum irule >> decide_tac) >>
   disch_then ACCEPT_TAC
-QED
-*)
-Triviality inl_boundary_prefix_cuts:
-  row [] start [] /\
-  (!pre q ev q' target.
-    joint_segment C start pre q /\
-    (!k. k < LENGTH pre ==> guard (EL k (start::MAP SND pre))) /\
-    ~limit target /\ guard q /\ joint_transition C q ev q' /\ row pre q target ==>
-    ?tail. tail <> [] /\ EVERY internal (TL tail) /\
-      row (pre ++ [(ev,q')]) q' (target ++ tail)) ==>
-  !pre stop.
-    joint_segment C start pre stop /\
-    (!k. k < LENGTH pre ==> guard (EL k (start::MAP SND pre))) ==>
-    ?prior point target.
-      IS_PREFIX pre prior /\ joint_segment C start prior point /\
-      ((prior = pre /\ point = stop) \/ limit target) /\ row prior point target /\
-      !k. k <= LENGTH target ==>
-        (?prefix q cut. IS_PREFIX prior prefix /\ IS_PREFIX target cut /\
-          LENGTH cut = k /\ joint_segment C start prefix q /\ row prefix q cut) \/
-        (k < LENGTH target /\ internal (EL k target))
-Proof
-  cheat
 QED
 
 (* A bounded request for a prefix also works for runs with no terminal
@@ -6437,45 +6432,6 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
-(* TEMPORARILY CHEATED - diagnostic replay, original tactic failed.
-Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule_then (qx_choosel_then [`pol`,`foot`] (MAP_EVERY assume_tac o CONJUNCTS))
-    inliner_ptr_row_at_code_pred >>
-  `EVERY (inliner_code_pred row_shape pol) C.ctx_functions` by fs[EVERY_MEM] >>
-  `LENGTH (fn_entry_insts site.site_callee) < dimword (:256)` by
-    (qpat_assum `inl_site_layout C C' id ist ist' site`
-       (strip_assume_tac o SIMP_RULE bool_ss [inl_site_layout_def, LET_THM]) >>
-     fs[EVERY_MEM]) >>
-  mp_tac (BETA_RULE (Q.INST
-    [`row` |-> `\prefix q dst.
-       source_ok q /\ inl_boundary_prefix opening_ok vs C C' lo D explicit site prefix q dst`,
-     `guard` |-> `inl_before_first_cut`, `internal` |-> `inl_return_copy_event`]
-      (INST_TYPE [alpha |-> ``:lower_budget_event``] inl_boundary_prefix_cuts))) >>
-  impl_tac >-
-    (conj_tac
-     >- (mp_tac (BETA_RULE (SPEC_ALL inl_boundary_prefix_entry)) >> simp[]) >>
-     qx_genl_tac [`prefix`,`q`,`ev`,`q'`,`dst`] >>
-     disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-     `inl_boundary_source_checks lo D C q /\ source_ok q'` by
-       (qpat_assum `!pre q dst ev q'. _ ==> inl_boundary_source_checks lo D C q /\ source_ok q'`
-          (qspecl_then [`prefix`,`q`,`dst`,`ev`,`q'`] mp_tac) >> BETA_TAC >>
-        impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC) >>
-     mp_tac (BETA_RULE (Q.INST [`pre` |-> `prefix`, `P` |-> `pol`] (SPEC_ALL inl_boundary_prefix_step))) >>
-     impl_tac >-
-       (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-        qx_genl_tac [`root`,`marks`,`point`,`j`] >>
-        qpat_assum `!history root marks point j. _ ==> opening_ok j point.bp_state /\ _`
-          (qspecl_then [`dst`,`root`,`marks`,`point`,`j`] mp_tac) >> simp[]) >>
-     disch_then (qx_choose_then `tail` (MAP_EVERY assume_tac o CONJUNCTS)) >>
-     qexists_tac `tail` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_then (qspecl_then [`pre`,`JointConfig stk PG G tn fn i s oms om hs h`] mp_tac) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  BETA_TAC >>
-  disch_then (qx_choosel_then [`prior`,`q`,`dst`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
-  qexistsl_tac [`prior`,`q`,`dst`] >> asm_rewrite_tac[]
-QED
-*)
 Triviality inl_boundary_prefix_until_row:
   joint_initial vs C start /\ joint_segment C start pre
     (JointConfig stk PG G tn fn i s oms om hs h) /\
@@ -6515,7 +6471,43 @@ Triviality inl_boundary_prefix_until_row:
     source_ok q /\ inl_boundary_prefix opening_ok vs C C' lo D explicit site prior q dst /\
     inl_boundary_covers source_ok opening_ok vs C C' lo D explicit site start prior dst
 Proof
-  cheat
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_then (qx_choosel_then [`pol`,`foot`] (MAP_EVERY assume_tac o CONJUNCTS))
+    inliner_ptr_row_at_code_pred >>
+  `EVERY (inliner_code_pred row_shape pol) C.ctx_functions` by fs[EVERY_MEM] >>
+  `LENGTH (fn_entry_insts site.site_callee) < dimword (:256)` by
+    (qpat_assum `inl_site_layout C C' id ist ist' site`
+       (strip_assume_tac o SIMP_RULE bool_ss [inl_site_layout_def, LET_THM]) >>
+     fs[EVERY_MEM, scoped_count_reachable_ctx] >>
+     qpat_assum `!g. MEM g _ ==> LENGTH (fn_entry_insts g) < dimword (:256)`
+       (drule_then ACCEPT_TAC)) >>
+  mp_tac (BETA_RULE (Q.INST
+    [`row` |-> `\prefix q dst.
+       source_ok q /\ inl_boundary_prefix opening_ok vs C C' lo D explicit site prefix q dst`,
+     `guard` |-> `inl_before_first_cut`, `internal` |-> `inl_return_copy_event`]
+      (INST_TYPE [alpha |-> ``:lower_budget_event``] inl_boundary_prefix_cuts))) >>
+  impl_tac >-
+    (conj_tac
+     >- (mp_tac (BETA_RULE (SPEC_ALL inl_boundary_prefix_entry)) >> simp[]) >>
+     qx_genl_tac [`prefix`,`q`,`ev`,`q'`,`dst`] >>
+     disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+     `inl_boundary_source_checks lo D C q /\ source_ok q'` by
+       (qpat_assum `!pre q dst ev q'. _ ==> inl_boundary_source_checks lo D C q /\ source_ok q'`
+          (qspecl_then [`prefix`,`q`,`dst`,`ev`,`q'`] mp_tac) >> BETA_TAC >>
+        impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC) >>
+     mp_tac (BETA_RULE (Q.INST [`pre` |-> `prefix`, `P` |-> `pol`] (SPEC_ALL inl_boundary_prefix_step))) >>
+     impl_tac >-
+       (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+        qx_genl_tac [`root`,`marks`,`point`,`j`] >>
+        qpat_assum `!history root marks point j. _ ==> opening_ok j point.bp_state /\ _`
+          (qspecl_then [`dst`,`root`,`marks`,`point`,`j`] mp_tac) >> simp[]) >>
+     disch_then (qx_choose_then `tail` (MAP_EVERY assume_tac o CONJUNCTS)) >>
+     qexists_tac `tail` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qspecl_then [`pre`,`JointConfig stk PG G tn fn i s oms om hs h`] mp_tac) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  BETA_TAC >>
+  disch_then (qx_choosel_then [`prior`,`q`,`dst`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  qexistsl_tac [`prior`,`q`,`dst`] >> asm_rewrite_tac[]
 QED
 
 (* TEMPORARILY CHEATED - diagnostic replay, original tactic failed.
