@@ -2696,6 +2696,12 @@ Proof
   gvs[ASCIInumbersTheory.toString_inj] >> decide_tac
 QED
 
+Theorem peak_unwrap_copy_step:
+  compile_state_ok st /\ unwrap_value ce vv st = (src,sa) ==> peak_copy_step st sa
+Proof
+  metis_tac[peak_unwrap_copy_action, peak_copy_action_result]
+QED
+
 Theorem peak_extend_stage_boundary_steps:
   compile_state_ok st /\ compile_state_ok sf /\ fn_has_code st st' fn /\
   compile_extend_array ce dst loc elem cap sty vv st = ((),st') /\

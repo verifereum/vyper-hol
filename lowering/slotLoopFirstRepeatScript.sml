@@ -393,7 +393,7 @@ Proof
   rpt strip_tac >> res_tac >> fs[]
 QED
 
-Triviality slot_loop_body_state_ok:
+Theorem slot_loop_body_state_ok:
   compile_state_ok a /\
   begin_slot_loop name count_op a = ((ctr,head,exit_label),start) /\
   b.cs_blocks = start.cs_blocks /\ b.cs_current_bb = start.cs_current_bb /\

@@ -3,7 +3,7 @@ Ancestors
   o2LoweringNamesUsersScratch loweringShapeDefs bodyFullExtendCodeCuts
   typedCopyDomain pointerConfinedDefs pointerClosure functionInlinerRestoreContract
   loweringCallBudgetHistory loweringStateRelDefs compilerInstructionSuffix
-  runtimePeakMemoryCode stmtLowering compileEnv context fragExec venomInst
+  runtimePeakMemoryCode slotLoopFirstRepeat stmtLowering compileEnv context fragExec venomInst
   loweringShapeRules emitHelper exprLoweringProps
   pred_set list
 
@@ -1046,6 +1046,20 @@ fun stage_suffix_split a b c =
   mp_tac (Q.SPECL [a,b,c] (Q.GENL [`a`,`b`,`c`] added_insts_append)) >>
   impl_tac >- asm_rewrite_tac[] >> disch_tac;
 
+val stage_prefix_ranges_tac =
+  fs[compile_alloc_dynamic_def] >>
+  imp_res_tac stage_range_op >> imp_res_tac stage_range_void >>
+  drule_then assume_tac stage_range_loop_entry >>
+  RULE_ASSUM_TAC (SIMP_RULE bool_ss []) >>
+  EVERY (map (fn (b,c) => stage_range_join `sa` b c)
+    [(`after_load`,`after_mul`),(`after_mul`,`before_alloc`),(`before_alloc`,`after_alloc`),
+     (`after_alloc`,`after_read`),(`after_read`,`after_store`)]) >>
+  stage_range_join `after_src_base` `before_loop` `loop_body` >>
+  EVERY (map (fn (a,b) => stage_range_join a b `sc`)
+    [(`after_dst_off`,`after_src_elem`),(`after_off`,`after_dst_off`),(`loop_body`,`after_off`),
+     (`after_src_base`,`loop_body`),(`after_store`,`after_src_base`)]) >>
+  stage_range_join `sa` `after_store` `sc`;
+
 Theorem typed_stage_source_prefix_writers:
   ^typed_stage_site ce src sty elem sa scratch sf fn opening a mids closing r
     src_base off src_elem dst_elem sc sc' /\ compile_state_ok sa ==>
@@ -1066,17 +1080,7 @@ Theorem typed_stage_source_prefix_writers:
       (MEM elem_name i.inst_outputs ==> i = i_elem))
 Proof
   simp_tac bool_ss [] >> strip_tac >>
-  fs[compile_alloc_dynamic_def] >>
-  imp_res_tac stage_range_op >> imp_res_tac stage_range_void >>
-  drule_then assume_tac stage_range_loop_entry >>
-  RULE_ASSUM_TAC (SIMP_RULE bool_ss []) >>
-  EVERY (map (fn (b,c) => stage_range_join `sa` b c)
-    [(`after_load`,`after_mul`),(`after_mul`,`before_alloc`),(`before_alloc`,`after_alloc`),
-     (`after_alloc`,`after_read`),(`after_read`,`after_store`)]) >>
-  stage_range_join `after_src_base` `before_loop` `loop_body` >>
-  EVERY (map (fn (a,b) => stage_range_join a b `sc`)
-    [(`after_dst_off`,`after_src_elem`),(`after_off`,`after_dst_off`),(`loop_body`,`after_off`),
-     (`after_src_base`,`loop_body`),(`after_store`,`after_src_base`)]) >>
+  stage_prefix_ranges_tac >>
   rpt (qpat_x_assum `cs_extends _ _ /\ _` strip_assume_tac) >>
   qmatch_asmsub_rename_tac `src_base = Var base_name` >>
   qmatch_asmsub_rename_tac `off = Var off_name` >>
@@ -1094,6 +1098,36 @@ Proof
      (`loop_body`,`after_off`),(`after_off`,`after_dst_off`),(`after_dst_off`,`after_src_elem`)]) >>
   simp[Abbr `ib`, Abbr `io`, Abbr `ie`, mk_inst_def] >>
   metis_tac[added_insts_append, not_fresh_at_mono, MEM_APPEND, MEM, mk_inst_def]
+QED
+
+Theorem typed_stage_state_cuts:
+  ^typed_stage_site ce src sty elem sa scratch sf fn opening a mids closing r
+    src_base off src_elem dst_elem sc sc' /\ compile_state_ok sa ==>
+  compile_state_ok sc /\ compile_state_ok sf /\ peak_copy_step sc sc' /\
+  ^stage_range sa sc /\ ci_mono sc' sf
+Proof
+  simp_tac bool_ss [] >> strip_tac >> stage_prefix_ranges_tac >>
+  rename1 `begin_slot_loop "typed_elem_copy" count_op before_loop = (slot_loop,loop_body)` >>
+  PairCases_on `slot_loop` >> fs[compile_alloc_dynamic_def] >>
+  EVERY (map (fn pt => pt by
+    metis_tac[emitHelperPropsTheory.compile_state_ok_emit_op,
+      emitHelperPropsTheory.compile_state_ok_emit_void])
+    [`compile_state_ok after_load`,`compile_state_ok after_mul`,`compile_state_ok before_alloc`,`compile_state_ok after_alloc`,`compile_state_ok after_read`,
+     `compile_state_ok after_store`,`compile_state_ok after_src_base`,`compile_state_ok before_loop`]) >>
+  `compile_state_ok loop_body` by metis_tac[slot_loop_body_state_ok] >>
+  EVERY (map (fn pt => pt by
+    metis_tac[emitHelperPropsTheory.compile_state_ok_emit_op])
+    [`compile_state_ok after_off`,`compile_state_ok after_dst_off`,`compile_state_ok after_src_elem`,`compile_state_ok sc`]) >>
+  `peak_copy_step before_loop sf` by
+    (mp_tac (Q.INST [`st` |-> `before_loop`,`st'` |-> `sf`,
+       `slot_loop` |-> `(slot_loop0,slot_loop1,slot_loop2)`, `len` |-> `count_op`,
+       `body_st` |-> `loop_body`, `after_src_off` |-> `after_off`, `src_off` |-> `off`,
+       `src_data` |-> `src_base`, `dst_data` |-> `dst_base`,
+       `before_copy` |-> `sc`, `after_copy` |-> `sc'`] peak_extend_widened_loop_step) >> simp[]) >>
+  `ci_mono sc' sf` by metis_tac[stmtLoweringMonoTheory.ci_mono_slot_loops, pairTheory.SND] >>
+  `compile_state_ok sf` by fs[peak_copy_step_def, peak_emit_step_def] >>
+  `peak_copy_step sc sc'` by metis_tac[peak_typed_copy_step] >>
+  asm_simp_tac bool_ss [] >> first_assum ACCEPT_TAC
 QED
 
 Theorem typed_child_surrounding_writer_closure:
