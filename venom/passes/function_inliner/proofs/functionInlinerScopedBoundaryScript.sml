@@ -4366,10 +4366,39 @@ Proof
   cheat
 QED
 
-(* TEMPORARILY CHEATED - untested unlanded prelude support. Diagnostic only.
+Triviality inl_boundary_block_saved_at:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  inl_boundary_saved_with row_ok discarded vs C C' lo D site stk U fs a suspended sites dyn /\
+  inl_boundary_windows_with opening_ok row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs
+    suspended sites dyn f a /\
+  inl_boundary_discarded fn s.vs_current_bb s.vs_inst_idx (discarded owner) /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
+  inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  EVERY (inliner_code_pred row_shape P) C.ctx_functions /\
+  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
+  taint_ok fn tn i s /\
+  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
+    (SOME (OriginBlock fuel sp)) q' ==>
+  ?g na tp discarded'.
+    a.ia_inst.inst_opcode = i.inst_opcode /\
+    step_inst 0 C' a.ia_inst a.ia_state = OK tp /\ ~tp.vs_halted /\
+    enters_block a.ia_fn tp na.ia_state /\ na.ia_fn = a.ia_fn /\
+    inl_site_boundary_projected discarded' vs C C' lo D site q'
+      n owner U B HP (entry_prov fn sp H) g fs na suspended sites dyn /\
+    inl_boundary_saved_with row_ok discarded' vs C C' lo D site stk U fs na suspended sites dyn /\
+    inl_boundary_windows_with opening_ok row_ok discarded' vs C C' lo D site stk PG fn n owner U HP fs
+      suspended sites dyn g na /\
+    inl_boundary_discarded fn g.if_state.vs_current_bb g.if_state.vs_inst_idx (discarded' owner) /\
+    (!tPG tG tt.
+      inl_boundary_active_ghosts discarded lo sites dyn f fs s a.ia_state HP PG tn tPG tG tt ==>
+      inl_boundary_active_ghosts discarded' lo sites dyn g fs g.if_state na.ia_state
+        HP PG (entry_taint_vars fn sp tn) tPG (entry_prov a.ia_fn tp tG)
+        (entry_taint_vars a.ia_fn tp tt))
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule_all inl_boundary_source_shape_at >> strip_tac >>
+  drule_all inl_boundary_source_inst_shape_at >> strip_tac >>
   drule_all lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> strip_tac >>
   mp_tac (INST [mk_var ("discarded", ``:string set``) |->
       ``(discarded:num -> string set) owner``]
@@ -4465,40 +4494,6 @@ Proof
   Cases_on `lookup_block tp.vs_current_bb a.ia_fn.fn_blocks` >>
   simp[inl_reach_shared_taint_def, inl_reach_mem_taint_def, entry_taint_vars_def] >>
   rpt strip_tac >> first_x_assum drule_all >> simp[]
-QED
-*)
-Triviality inl_boundary_block_saved_at:
-  inl_site_boundary_projected discarded vs C C' lo D site
-    (JointConfig stk PG G tn fn i s oms om hs h)
-    n owner U B HP H f fs a suspended sites dyn /\
-  inl_boundary_saved_with row_ok discarded vs C C' lo D site stk U fs a suspended sites dyn /\
-  inl_boundary_windows_with opening_ok row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs
-    suspended sites dyn f a /\
-  inl_boundary_discarded fn s.vs_current_bb s.vs_inst_idx (discarded owner) /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
-  inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  EVERY (inliner_code_pred row_shape P) C.ctx_functions /\
-  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-  taint_ok fn tn i s /\
-  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
-    (SOME (OriginBlock fuel sp)) q' ==>
-  ?g na tp discarded'.
-    a.ia_inst.inst_opcode = i.inst_opcode /\
-    step_inst 0 C' a.ia_inst a.ia_state = OK tp /\ ~tp.vs_halted /\
-    enters_block a.ia_fn tp na.ia_state /\ na.ia_fn = a.ia_fn /\
-    inl_site_boundary_projected discarded' vs C C' lo D site q'
-      n owner U B HP (entry_prov fn sp H) g fs na suspended sites dyn /\
-    inl_boundary_saved_with row_ok discarded' vs C C' lo D site stk U fs na suspended sites dyn /\
-    inl_boundary_windows_with opening_ok row_ok discarded' vs C C' lo D site stk PG fn n owner U HP fs
-      suspended sites dyn g na /\
-    inl_boundary_discarded fn g.if_state.vs_current_bb g.if_state.vs_inst_idx (discarded' owner) /\
-    (!tPG tG tt.
-      inl_boundary_active_ghosts discarded lo sites dyn f fs s a.ia_state HP PG tn tPG tG tt ==>
-      inl_boundary_active_ghosts discarded' lo sites dyn g fs g.if_state na.ia_state
-        HP PG (entry_taint_vars fn sp tn) tPG (entry_prov a.ia_fn tp tG)
-        (entry_taint_vars a.ia_fn tp tt))
-Proof
-  cheat
 QED
 
 Overload inl_boundary_root[local] =
