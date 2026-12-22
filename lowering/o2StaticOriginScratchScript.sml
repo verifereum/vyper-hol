@@ -69,10 +69,14 @@ QED
 
 (* ===== LoadElimination, positions 17 and 26 ===== *)
 
-(* The rows of the typed run stage at 17 and 26. *)
+(* The rows of the typed run stage at 17 and 26.  The last clause is le_run of
+   the gas chain (o2PrefixStageFold, scratch), so one supplier serves both. *)
 val le_early_inv = ``\C vs.
   dead_wf D /\ src_inv_of F o2_ptr_ok D C vs /\
-  EVERY (o2_fn_row_djmp_inv j) C.ctx_functions /\ o2_stale_run_ok C vs``
+  EVERY (o2_fn_row_djmp_inv j) C.ctx_functions /\ o2_stale_run_ok C vs /\
+  !stk PG G tn fn inst u.
+    frame_reachable_while F (\G tn fn inst u. T) vs C stk PG G tn fn inst u /\
+    fn_entry_state fn u ==> le_sites_ok C fn u``
 
 Theorem le_early_state_write_origin:
   MEM j [16; 25] /\
