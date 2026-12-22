@@ -178,7 +178,21 @@ Proof
   cheat
 QED
 
-(* Owed support. Diagnostic only. *)
+Theorem inl_raw_reachable_inst_shape_at:
+  inliner_shape_ok_at shape C /\ raw_reachable vs C fn i s ==>
+  wf_function fn /\ inst_wf i /\ inst_shape_ok_at shape i /\
+  opaque_use_ok fn /\ retpc_shape_ok fn
+Proof
+  strip_tac >>
+  drule_then assume_tac inliner_shape_ctx_wf_at >>
+  drule_all_then assume_tac raw_prefix_in_reachable_ctx >>
+  drule_then strip_assume_tac contextRawReachableTheory.raw_reachable_members >>
+  drule_all_then strip_assume_tac inliner_reachable_fn_shape_at >>
+  Cases_on `shape` >>
+  fs[o1_fn_shape_at_def, o1_fn_shape_def, fn_shape_ok_def,
+     fn_shape_ok_at_components, fmpStepStructuralTheory.fn_inst_wf_fn_insts, EVERY_MEM]
+QED
+
 Theorem inl_fit_ordinary_source_syntax_code_at:
   inliner_shape_ok_at shape C /\ fmp_free_ctx C /\ EVERY (inliner_code_pred row_shape P) C.ctx_functions /\
   raw_reachable vs C fn i s /\ i.inst_opcode <> SETFMP /\
@@ -190,7 +204,16 @@ Theorem inl_fit_ordinary_source_syntax_code_at:
   pre_fmp_opcode i.inst_opcode /\ i.inst_opcode <> MEMTOP /\ i.inst_opcode <> PHI /\
   step_inst_base i s = OK post
 Proof
-  cheat
+  simp[frameJointTransitionTheory.joint_transition_ordinary] >> strip_tac >>
+  drule_then strip_assume_tac contextRawReachableTheory.raw_reachable_members >>
+  drule_all_then strip_assume_tac inl_raw_reachable_inst_shape_at >>
+  `step_inst_base i s = OK post` by metis_tac[step_inst_non_invoke] >>
+  `pre_fmp_syntax_ok fn` by fs[fmp_free_ctx_def, EVERY_MEM] >>
+  `pre_fmp_opcode i.inst_opcode` by
+    metis_tac[fmpRestoreErasePropsTheory.pre_fmp_syntax_ok_opcode] >>
+  `inliner_code_pred row_shape P fn` by fs[EVERY_MEM] >>
+  drule_all_then assume_tac (cj 1 inliner_code_pred_inst) >>
+  simp[] >> metis_tac[venomExecProofsTheory.step_inst_base_phi_error, exec_result_distinct]
 QED
 
 (* Owed support. Diagnostic only. *)
