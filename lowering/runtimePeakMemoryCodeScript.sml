@@ -1,7 +1,7 @@
 (* Block-local allocation windows in the runtime compiler's emitted code. *)
 Theory runtimePeakMemoryCode
 Ancestors
-  loweringShapeDefs loweringStateRelDefs stmtLowering
+  loweringShapeDefs loweringStateRelDefs stmtLowering bodyFullExtendCodeCuts
   runtimePeakMemorySourceGate compileEnv context venomInst exprLoweringProps
   compilerInstructionSuffix exprSafeOperand loweringShapeProps fragExec
   builtinSystem builtinCreate builtinSimple dallocaCalldata dallocaCreateCopy
@@ -2694,6 +2694,23 @@ Proof
   `?n. st.cs_next_var <= n /\ n < st'.cs_next_var /\ v = STRING #"%" (toString n)`
     by metis_tac[] >>
   gvs[ASCIInumbersTheory.toString_inj] >> decide_tac
+QED
+
+Theorem peak_extend_stage_boundary_steps:
+  compile_state_ok st /\ compile_state_ok sf /\ fn_has_code st st' fn /\
+  compile_extend_array ce dst loc elem cap sty vv st = ((),st') /\
+  unwrap_value ce vv st = (src,sa) /\ stage_extend_source ce src sty elem sa = (scratch,sf) ==>
+  ?before_restore. peak_copy_step st sa /\ peak_copy_step sf before_restore /\
+    emit_void SETFMP [scratch] before_restore = ((),st')
+Proof
+  strip_tac >>
+  drule_all_then strip_assume_tac extend_array_code_cuts >> gvs[] >>
+  rename1 `compile_ptr_load _ _ loc dst staged_end = (dst_len,after_dst_len)` >>
+  `peak_extend_finish_copy ce dst loc elem cap scratch staged_end = ((),after_store)` by
+    (Cases_on `loc` >> gvs[peak_extend_finish_copy_def, comp_bind_def,
+      comp_ignore_bind_def, LET_THM, pairTheory.UNCURRY]) >>
+  qexists_tac `after_store` >>
+  metis_tac[peak_unwrap_copy_action, peak_extend_finish_copy_action, peak_copy_action_result]
 QED
 
 Triviality peak_single_append_has_code:
