@@ -270,8 +270,8 @@ Proof
   MATCH_ACCEPT_TAC (Q.INST [`discarded` |-> `\serial. {}`] (SPEC_ALL inl_fit_boundary_suspended_cache_floor_projected))
 QED
 
-Theorem inl_fit_live_site_frontier:
-  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+Theorem inl_fit_live_site_frontier_projected:
+  inl_site_boundary_projected discarded vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
   occurrence_annotation_ok fl n owner U B HP H stk PG G s /\
   vs.vs_allocas = FEMPTY /\
@@ -280,13 +280,26 @@ Theorem inl_fit_live_site_frontier:
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `raw_reachable vs C' a.ia_fn a.ia_inst a.ia_state` by
-    (fs[inl_site_boundary_def, inl_at_activation_def] >>
+    (fs[inl_site_boundary_projected_def, inl_at_activation_def] >>
      drule inl_pending_context_reachable >> metis_tac[]) >>
-  drule_all inl_fit_live_site_target >> strip_tac
+  drule_all inl_fit_live_site_target_projected >> strip_tac
   >- (`alloca_inv a.ia_state` by metis_tac[ld_raw_reachable_alloca_inv, alloca_inv_empty] >>
       metis_tac[alloca_inv_def, alloca_next_valid_def]) >>
-  drule_all inl_fit_boundary_suspended_cache_floor >> strip_tac >>
+  drule_all inl_fit_boundary_suspended_cache_floor_projected >> strip_tac >>
   decide_tac
+QED
+
+Theorem inl_fit_live_site_frontier:
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  occurrence_annotation_ok fl n owner U B HP H stk PG G s /\
+  vs.vs_allocas = FEMPTY /\
+  FLOOKUP sites (owner',aid) = SOME (b,c,z) ==>
+  c+z <= a.ia_state.vs_alloca_next
+Proof
+  once_rewrite_tac[GSYM inl_fit_empty_boundary] >>
+  MATCH_ACCEPT_TAC
+    (Q.INST [`discarded` |-> `\serial. {}`] (SPEC_ALL inl_fit_live_site_frontier_projected))
 QED
 
 Theorem inl_fit_live_site_headroom:

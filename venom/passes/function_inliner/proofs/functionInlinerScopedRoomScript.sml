@@ -1,5 +1,6 @@
 Theory functionInlinerScopedRoom
 Ancestors
+  o2FunctionInlinerContract
   functionInlinerSiteFitHistory functionInlinerSiteFitStatic
   functionInlinerSiteReachSync functionInlinerSiteRun functionInlinerSiteRel
   functionInlinerSiteInv functionInlinerRestoreDiscipline functionInlinerSiteShape
@@ -277,8 +278,8 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-Theorem inl_room_decoder_position_splice:
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+Theorem inl_room_decoder_position_splice_at:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
   inl_room_decoder_position f.if_fn f.if_state ==>
   inl_room_decoder_position a.ia_fn a.ia_state
@@ -295,7 +296,7 @@ Proof
      `k < m` by decide_tac >>
      qpat_x_assum `!k. _ ==> _` (qspec_then `k` mp_tac) >>
      simp[] >> metis_tac[]) >>
-  drule_all inl_site_decode_window_layout >> strip_tac >>
+  drule_all inl_site_decode_window_layout_at >> strip_tac >>
   qexistsl_tac [`tb`, `m - cut`] >>
   `m - cut < LENGTH tb.bb_instructions /\
     (EL (m - cut) tb.bb_instructions).inst_opcode = ASSERT` by
@@ -320,6 +321,16 @@ Proof
   `cut <= j /\ j <= m` by decide_tac >>
   simp[] >> fs[] >>
   rpt strip_tac >> gvs[inl_operands_mapped_def] >> metis_tac[]
+QED
+
+Theorem inl_room_decoder_position_splice:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
+  inl_room_decoder_position f.if_fn f.if_state ==>
+  inl_room_decoder_position a.ia_fn a.ia_state
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_room_decoder_position_splice_at))
 QED
 
 Triviality inl_scoped_headroom_monotone:

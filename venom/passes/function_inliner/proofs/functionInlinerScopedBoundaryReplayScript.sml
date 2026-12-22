@@ -9,6 +9,7 @@ Ancestors
   functionInlinerSiteScalarStep functionInlinerSiteReachOrdinaryPost functionInlinerSiteReachScalar
   functionInlinerSiteReachScalarInputs functionInlinerSiteReachOperands functionInlinerSiteReachRanges
   lowerDloadPtrBackward[qualified,ignore_grammar] lowerDloadPtrBytesTransport[qualified,ignore_grammar]
+  lowerDloadSafetyValues[qualified,ignore_grammar]
   lowerDloadDefs unitMemInv[qualified,ignore_grammar] o1LowerDloadGhost[qualified,ignore_grammar]
   functionInlinerSiteReachMemoryStep functionInlinerSiteReachMemoryBytes
   functionInlinerSiteReachMemorySharedInputs functionInlinerSiteReachEffects
@@ -3324,4 +3325,60 @@ Proof
     (irule inl_pending_context_finish >> simp[] >>
      qexistsl_tac [`a.ia_entry`, `a.ia_fn`, `a.ia_inst`, `a.ia_state`] >> fs[inl_at_activation_def]) >>
   fs[inl_target_result_def] >> metis_tac[]
+QED
+
+Theorem inl_reach_range_backward_at:
+  occ_frame_reachable vs C stk PG G tn fn i s n a U B HP H /\
+  (?P. EVERY (inliner_code_pred row_shape P) C.ctx_functions) /\
+  occurrence_env_ok (dyn_floor C vs) B (a::MAP (\u. u.of_owner) U) H G /\
+  s.vs_labels = t.vs_labels /\
+  (!op. MEM op i.inst_operands /\ op_prov G op = NONE /\ op_taint tn op = {} /\
+        (!v. op = Var v ==> ~retpc_var fn v) ==>
+        eval_operand (inl_map_operand ren op) t = eval_operand op s) /\
+  (!op x. MEM op i.inst_operands /\ (!v. op = Var v ==> ~retpc_var fn v) /\
+    eval_operand op s = SOME x ==>
+    ?y. eval_operand (inl_map_operand ren op) t = SOME y /\
+      inl_value_agree sites dyn (op_prov H op) (op_prov G op) (op_taint tn op) x y) /\
+  inst_wf i /\ active_inst fn i s /\ opaque_use_ok fn /\ taint_ok fn tn i s /\
+  (!v. MEM (Var v) i.inst_operands ==> IS_SOME (lookup_var v s)) /\
+  ti.inst_opcode = i.inst_opcode /\ ti.inst_operands = MAP (inl_map_operand ren) i.inst_operands /\
+  (if writing then mem_write_ops ti else mem_read_ops ti) = SOME target_ops /\
+  MEM (off,len) ((if writing then source_memory_write_ranges else source_memory_read_ranges) ti t) ==>
+  ?ops x y. (if writing then mem_write_ops i else mem_read_ops i) = SOME ops /\
+    target_ops.iao_ofst = inl_map_operand ren ops.iao_ofst /\ MEM ops.iao_ofst i.inst_operands /\
+    eval_operand ops.iao_ofst s = SOME x /\ eval_operand target_ops.iao_ofst t = SOME y /\ off = w2n y /\
+    MEM (w2n x,len) ((if writing then source_memory_write_ranges else source_memory_read_ranges) i s) /\
+    inl_value_agree sites dyn (op_prov H ops.iao_ofst) (op_prov G ops.iao_ofst) {} x y
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `~MEM i.inst_opcode [ASSIGN; JMP; PHI; JNZ; DJMP; INVOKE; RET; RETFMP; DRET; LT; GT; EQ] /\
+   ~is_pointer_preserving_op i.inst_opcode` by metis_tac[inl_reach_range_opcode] >>
+  `~MEM i.inst_opcode [ASSIGN; MUL; SHL; SHR; SAR; SSTORE; TSTORE]` by
+    metis_tac[inl_reach_range_opcode] >>
+  `!v. ~retpc_use_ok i v` by fs[retpc_use_ok_def] >>
+  `!v. MEM (Var v) i.inst_operands ==> ~retpc_var fn v` by
+    metis_tac[ld_active_operand_non_retpc] >>
+  `!op. MEM op i.inst_operands /\ IS_SOME (eval_operand (inl_map_operand ren op) t) ==>
+        IS_SOME (eval_operand op s)` by
+    metis_tac[inl_mapped_eval_defined_back] >>
+  `!op. MEM op i.inst_operands /\ ~MEM i.inst_opcode [MSTORE; ISTORE] /\
+        (!v. op = Var v ==> ~ptr_addr_only v i) ==>
+        eval_operand (inl_map_operand ren op) t = eval_operand op s` by
+    (rpt strip_tac >>
+     `~MEM i.inst_opcode [INVOKE;LT;GT;EQ;SETFMP]` by
+       (qpat_assum `(if writing then mem_write_ops ti else mem_read_ops ti) = SOME target_ops`
+         (mp_tac o MATCH_MP inl_reach_range_family) >> simp[MEM] >> strip_tac >> simp[]) >>
+     `op_prov G op = NONE /\ op_prov H op = NONE` by
+       (drule_all (Q.INST [`shape` |-> `row_shape`] inl_scalar_operand_provenance_at) >> simp[]) >>
+     `op_taint tn op = {}` by
+       (`~MEM i.inst_opcode [ASSIGN; MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE]` by fs[] >>
+        drule_all lowerDloadSafetyValuesTheory.ld_numeric_operand_untainted >> simp[]) >>
+     metis_tac[]) >>
+  drule_all inl_reach_range_eval_back >> strip_tac >>
+  qexistsl_tac [`ops`, `x`, `y`] >> simp[] >>
+  `op_taint tn ops.iao_ofst = {}` by metis_tac[inl_reach_range_untainted] >>
+  qpat_assum `!op x. MEM op i.inst_operands /\ _ ==> _`
+    (qspecl_then [`ops.iao_ofst`,`x`] mp_tac) >>
+  impl_tac >- metis_tac[] >>
+  simp[] >> metis_tac[optionTheory.SOME_11]
 QED

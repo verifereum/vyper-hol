@@ -85,43 +85,6 @@ Proof
   cheat
 QED
 
-Theorem inl_advance_mload_ranges:
-  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
-  inl_operands_mapped f.if_var i j /\ inst_wf i /\ i.inst_opcode = MLOAD /\
-  active_inst f.if_fn i f.if_state /\ opaque_use_ok f.if_fn /\
-  access_ok lo f.if_prov (f.if_fn with fn_blocks := []) i f.if_state /\
-  taint_ok f.if_fn tn i f.if_state /\ occurrence_env_ok fl B owners f.if_occ f.if_prov /\
-  ld_joint_erasure sites B /\ ld_joint_geometry sites FEMPTY lo owners /\
-  inl_dynamic_geometry fl dyn f.if_state t /\ step_inst_base i f.if_state = OK post ==>
-  ?op v x y.
-    i.inst_operands = [op] /\ i.inst_outputs = [v] /\
-    j.inst_operands = [inl_map_operand f.if_var op] /\
-    eval_operand op f.if_state = SOME x /\
-    eval_operand (inl_map_operand f.if_var op) t = SOME y /\
-    !k mask. k < 32 /\ w2n x + k NOTIN mask ==>
-      inl_memory_demand sites dyn lo mask (w2n x + k) (w2n y + k)
-Proof
-  cheat
-QED
-
-Theorem inl_decode_forward_room_from_opening:
-  inl_scratch_live_values {} saved dyn f t opening_fmp /\
-  (!id b c z. FLOOKUP sites id = SOME (b,c,z) ==> c+z < 2 ** 254) /\
-  (!b z c. FLOOKUP saved (b,z) = SOME c ==> c+z <= w2n opening_fmp) /\
-  (!b c. FLOOKUP dyn (b,0) <> SOME c) /\
-  w2n opening_fmp < 2 ** 254 ==>
-  inl_decode_forward_room sites dyn f t
-Proof
-  cheat
-QED
-
-Theorem inl_decode_no_stale_reads_union:
-  inl_decode_no_stale_reads left code /\ inl_decode_no_stale_reads right code ==>
-  inl_decode_no_stale_reads (left UNION right) code
-Proof
-  cheat
-QED
-
 Theorem inl_fit_affine_inputs:
   inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
   MEM i.inst_opcode [ADD;SUB] /\
@@ -151,17 +114,6 @@ Theorem inl_fit_block_shape_at:
      (j.inst_opcode = PHI ==>
       EVERY (\op. !l. op = Label l ==> MEM l (fn_labels fn)) j.inst_operands))
     (fn_insts fn)
-Proof
-  cheat
-QED
-
-Theorem inl_fit_live_site_frontier_projected:
-  inl_site_boundary_projected discarded vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
-    n owner U B HP H f fs a suspended sites dyn /\
-  occurrence_annotation_ok fl n owner U B HP H stk PG G s /\
-  vs.vs_allocas = FEMPTY /\
-  FLOOKUP sites (owner',aid) = SOME (b,c,z) ==>
-  c+z <= a.ia_state.vs_alloca_next
 Proof
   cheat
 QED
@@ -283,18 +235,6 @@ Theorem inl_projected_dalloca_taints:
     (if venomLayout$ceil32 (w2n sz) = 0 then dyn else
        dyn |+ ((w2n s.vs_fmp,venomLayout$ceil32 (w2n sz)),w2n t.vs_fmp))
     (step_taint i s sp tn) (step_taint j t tp tt)
-Proof
-  cheat
-QED
-
-Theorem inl_projected_decode_room_from_headroom:
-  inl_site_boundary_projected discarded vs C C' lo D site
-    (JointConfig stk PG G tn fn i s oms om hs h)
-    n owner U B HP H f fs a suspended sites dyn /\
-  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-  vs.vs_allocas = FEMPTY /\ a.ia_state.vs_alloca_next < 2 ** 254 /\
-  (ctx_has_dalloca C ==> w2n a.ia_state.vs_fmp < 2 ** 254) ==>
-  inl_decode_forward_room sites dyn f a.ia_state
 Proof
   cheat
 QED
@@ -423,29 +363,6 @@ Theorem inl_reach_entered_live_ghost:
   inl_reach_zero_offsets (inl_reach_phi_frame f sb.bb_instructions sn) (entry_prov tf t tG) tn /\
   EVERY (\g. inl_reach_live_ghost (saved_discarded g) sites dyn g (entry_prov tf t tG)
     (entry_taint_vars tf t tt).t_var /\ inl_reach_zero_offsets g (entry_prov tf t tG) tn) fs
-Proof
-  cheat
-QED
-
-Theorem inl_reach_forward_access_guard_at:
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
-  inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
-  in_revert_forward f.if_fn f.if_state /\ rfp_cut_safe_at f.if_fn f.if_state ==>
-  in_revert_forward a.ia_fn a.ia_state /\ rfp_cut_safe_at a.ia_fn a.ia_state
-Proof
-  cheat
-QED
-
-Theorem inl_reach_forward_enter_at:
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
-  inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
-  lookup_block f.if_state.vs_current_bb f.if_fn.fn_blocks = SOME bb /\
-  revert_forward_pair bb f.if_state.vs_inst_idx j /\
-  rfp_cut_safe_at f.if_fn f.if_state /\
-  t.rc_fn = a.ia_fn /\ t.rc_state = a.ia_state /\ inl_reach_active t /\
-  step_inst fuel C' t.rc_inst t.rc_state = OK post /\
-  u.rc_fn = t.rc_fn /\ u.rc_state = post with vs_inst_idx := SUC t.rc_state.vs_inst_idx ==>
-  inliner_cut_safe_window u.rc_fn u.rc_state
 Proof
   cheat
 QED
@@ -635,59 +552,6 @@ Proof
   cheat
 QED
 
-Theorem inl_reach_range_backward_at:
-  occ_frame_reachable vs C stk PG G tn fn i s n a U B HP H /\
-  (?P. EVERY (inliner_code_pred row_shape P) C.ctx_functions) /\
-  occurrence_env_ok (dyn_floor C vs) B (a::MAP (\u. u.of_owner) U) H G /\
-  s.vs_labels = t.vs_labels /\
-  (!op. MEM op i.inst_operands /\ op_prov G op = NONE /\ op_taint tn op = {} /\
-        (!v. op = Var v ==> ~retpc_var fn v) ==>
-        eval_operand (inl_map_operand ren op) t = eval_operand op s) /\
-  (!op x. MEM op i.inst_operands /\ (!v. op = Var v ==> ~retpc_var fn v) /\
-    eval_operand op s = SOME x ==>
-    ?y. eval_operand (inl_map_operand ren op) t = SOME y /\
-      inl_value_agree sites dyn (op_prov H op) (op_prov G op) (op_taint tn op) x y) /\
-  inst_wf i /\ active_inst fn i s /\ opaque_use_ok fn /\ taint_ok fn tn i s /\
-  (!v. MEM (Var v) i.inst_operands ==> IS_SOME (lookup_var v s)) /\
-  ti.inst_opcode = i.inst_opcode /\ ti.inst_operands = MAP (inl_map_operand ren) i.inst_operands /\
-  (if writing then mem_write_ops ti else mem_read_ops ti) = SOME (target_ops:inst_access_ops) /\
-  MEM (off,len) ((if writing then source_memory_write_ranges else source_memory_read_ranges) ti t) ==>
-  ?ops x y. (if writing then mem_write_ops i else mem_read_ops i) = SOME ops /\
-    target_ops.iao_ofst = inl_map_operand ren ops.iao_ofst /\ MEM ops.iao_ofst i.inst_operands /\
-    eval_operand ops.iao_ofst s = SOME x /\ eval_operand target_ops.iao_ofst t = SOME y /\ off = w2n y /\
-    MEM (w2n x,len) ((if writing then source_memory_write_ranges else source_memory_read_ranges) i s) /\
-    inl_value_agree sites dyn (op_prov H ops.iao_ofst) (op_prov G ops.iao_ofst) {} x y
-Proof
-  cheat
-QED
-
-Theorem inl_reach_range_offsets:
-  inl_value_agree sites dyn h g {} x y /\
-  inl_reach_prov sites dyn h g tg /\
-  occurrence_param_ok fl B owners h g /\
-  ld_joint_erasure sites B /\ ld_joint_geometry sites FEMPTY lo owners /\
-  (!b c z. FLOOKUP dyn (b,z) = SOME c ==>
-            b+z < dimword (:256) /\ c+z < dimword (:256)) /\
-  (g = NONE ==> w2n x + len <= lo) /\
-  (!b z. g = SOME (b,z) ==> b <= w2n x /\ w2n x + len <= b+z) /\
-  0 < len /\ inl_reach_mem_taint lo sites dyn tn tt ==>
-  (!j. j < len /\ w2n y+j IN tt.t_mem ==> w2n x+j IN tn.t_mem) /\
-  case g of
-    NONE => tg = NONE /\ w2n y = w2n x
-  | SOME (b,z) => ?c. tg = SOME (c,z) /\ w2n y+b = w2n x+c
-Proof
-  cheat
-QED
-
-Theorem inl_reach_range_opcode:
-  (if writing then mem_write_ops i else mem_read_ops i) = SOME ops ==>
-  ~MEM i.inst_opcode [ASSIGN; JMP; PHI; JNZ; DJMP; INVOKE; RET; RETFMP; DRET; LT; GT; EQ] /\
-  ~is_pointer_preserving_op i.inst_opcode /\
-  ~MEM i.inst_opcode [ASSIGN; MUL; SHL; SHR; SAR; SSTORE; TSTORE]
-Proof
-  cheat
-QED
-
 Theorem inl_reach_return_copy_count:
   inl_reach_copy_steps C k first t /\
   lookup_block first.rc_state.vs_current_bb first.rc_fn.fn_blocks = SOME bb /\
@@ -758,15 +622,6 @@ Theorem inl_restore_window_prefix_live_values_at:
        if_tvar := q|>, next_inst tp) (f,t) ==>
   inl_scratch_live_values (pointer_derived_vars f0.if_fn {v}) saved dyn f t t0.vs_fmp /\
   EVERY (\g. inl_scratch_live_values {} saved dyn g t t0.vs_fmp) fs
-Proof
-  cheat
-QED
-
-Theorem inl_room_decoder_position_splice_at:
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
-  inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
-  inl_room_decoder_position f.if_fn f.if_state ==>
-  inl_room_decoder_position a.ia_fn a.ia_state
 Proof
   cheat
 QED
