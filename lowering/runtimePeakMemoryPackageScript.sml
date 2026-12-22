@@ -576,6 +576,20 @@ val runtime_entry_suffix_names = ``
         (added_insts b c)
 ``;
 
+Triviality runtime_entry_suffix_shape:
+  shape_state b /\ m b = (x,c) /\ es'.cs_next_var <= b.cs_next_var /\
+  P b /\ shape_mode_step (\v. not_fresh_at es v \/ ~not_fresh_at es' v)
+    F internal LP P m Q ==>
+  b.cs_next_var <= c.cs_next_var /\ shape_state c /\ Q x c /\
+  EVERY (shape_inst_names (\v. not_fresh_at es v \/ ~not_fresh_at es' v)) (added_insts b c)
+Proof
+  strip_tac >>
+  `shape_fresh_names (\v. not_fresh_at es v \/ ~not_fresh_at es' v) b` by
+    (simp[shape_fresh_names_def] >> metis_tac[loweringShapeDefsTheory.not_fresh_at_mono]) >>
+  fs[shape_mode_step_def] >> first_x_assum drule_all >>
+  simp[shape_mode_extends_def]
+QED
+
 Triviality runtime_entry_region_compose_scope:
   ^runtime_entry_region_with_scope scope track window allowed binds a b /\
   ^runtime_entry_region_with_scope scope track window allowed binds b c /\
