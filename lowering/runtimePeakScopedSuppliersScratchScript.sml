@@ -3,6 +3,7 @@ Ancestors
   runtimePeakMemoryPackage linkedRuntimeDallocaWindows deployPeakMemoryBound
   loweringShapeProps loweringShapeDefs compileUnit compileVyper moduleLowering
   stmtLowering compileEnv venomInst list pair pred_set runtimeUnitShapeMods
+  loweringStateRelDefs externalEntryChecks defaultDispatchModsRun fragFuelRuntime vyperCompiler
 
 (* Supplier lane. Obtain the scoped witness at the always-true window
    and the bare linked region at the actual window. *)
@@ -163,7 +164,65 @@ Theorem linked_runtime_ordinary_package_cut_scoped:
     shape_state mid /\ compile_internal_fn_bodies ints mid = (r,fin) /\
     (!k. k IN set (MAP FST exts) ==> isPREFIX "fn_" k)
 Proof
-  cheat
+  strip_tac >>
+  `MAP (FST o SND) sels = MAP FST exts /\ EVERY (\p. isPREFIX "fn_" (FST p)) exts` by
+    asm_simp_tac bool_ss [linked_runtime_selector_labels] >>
+  `EVERY (\(sel,k,z). isPREFIX "fn_" k) sels` by asm_simp_tac bool_ss [build_selectors_fn_labels] >>
+  `ALL_DISTINCT (MAP FST exts)` by
+    (irule runtime_ordinary_package_labels_distinct >>
+     fs[internal_label_ok_def] >> metis_tac[]) >>
+  `EVERY (external_fn_shape_mode_ok F) exts /\ fallback_shape_mode_ok F fb` by
+    simp[EVERY_MAP, combinTheory.o_DEF, package_external_fn_unit_shape_dynamic,
+      package_fallback_fn_unit_shape_dynamic] >>
+  drule_all_then assume_tac linked_runtime_external_body_regions_scoped >>
+  drule_all_then assume_tac linked_runtime_fallback_body_regions_scoped >>
+  qabbrev_tac `lsels = MAP (\(sel,k,z). (sel,k)) sels` >>
+  `MAP SND lsels = MAP FST exts` by
+    (qpat_assum `MAP (FST o SND) sels = _` (SUBST1_TAC o SYM) >>
+     simp_tac bool_ss [Abbr `lsels`, MAP_MAP_o] >>
+     irule MAP_CONG >> simp[pairTheory.FORALL_PROD, combinTheory.o_DEF]) >>
+  `compile_state_ok (initial_compile_state "__entry")` by
+    (simp[compile_state_ok_def, initial_compile_state_def, bound_labels_def, DISJOINT_ALT] >>
+     strip_tac >> drule runtime_future_label_prefix >> simp[]) >>
+  `EVERY (\(sel,k). isPREFIX "fn_" k) lsels` by
+    (qpat_assum `EVERY (\p. isPREFIX "fn_" (FST p)) exts` mp_tac >>
+     qpat_assum `MAP SND lsels = _`
+       (mp_tac o AP_TERM ``EVERY (isPREFIX "fn_")``) >>
+     simp[EVERY_MAP, combinTheory.o_DEF, LAMBDA_PROD]) >>
+  `!k. MEM k (MAP FST exts) ==> label_external (initial_compile_state "__entry") k` by
+    (rpt strip_tac >> irule runtime_initial_external >> fs[EVERY_MEM, MEM_MAP]) >>
+  qpat_x_assum `exts = _` kall_tac >> qpat_x_assum `fb = _` kall_tac >>
+  qpat_x_assum `sels = _` kall_tac >>
+  qpat_x_assum `compile_generate_runtime _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+  simp_tac bool_ss [compile_generate_runtime_linear_split] >>
+  once_rewrite_tac[comp_ignore_bind_def] >> once_rewrite_tac[comp_bind_def] >>
+  simp_tac bool_ss [LET_THM, pairTheory.UNCURRY] >> strip_tac >>
+  qmatch_asmsub_abbrev_tac `comp_bind _ _ mid` >>
+  Cases_on `compile_internal_fn_bodies ints mid` >>
+  rename1 `compile_internal_fn_bodies ints mid = (res,final)` >>
+  `final = fin` by fs[comp_bind_def, comp_return_def] >>
+  qexistsl_tac [`mid`, `res`] >>
+  conj_tac
+  >- (mp_tac (Q.INST [`s` |-> `initial_compile_state "__entry"`, `sels` |-> `lsels`,
+        `a` |-> `set (MAP FST exts)`, `w` |-> `window`] runtime_ordinary_fresh_entry_scoped) >>
+      impl_tac >- asm_simp_tac bool_ss [SUBSET_REFL, shape_state_initial_compile_state] >>
+      simp_tac bool_ss [Abbr `mid`, comp_bind_def, comp_ignore_bind_def,
+        LET_THM, pairTheory.UNCURRY] >>
+      qpat_assum `Abbrev (lsels = _)` (fn ab =>
+        REWRITE_TAC [GSYM (SIMP_RULE bool_ss [markerTheory.Abbrev_def] ab)]) >>
+      asm_simp_tac bool_ss []) >>
+  conj_tac
+  >- (mp_tac (Q.SPECL [`sels`,`exts`,`fb`,`0`,`0`,`[]`,`info`]
+        (Q.INST [`VP` |-> `K T`,`static` |-> `F`] compile_linear_runtime_entry_shape_mode)) >>
+      asm_simp_tac bool_ss [shape_mode_step_def] >>
+      disch_then (qspecl_then [`initial_compile_state "__entry"`,`()`,`mid`] mp_tac) >>
+      simp[shape_fresh_names_def, shape_state_initial_compile_state,
+        compile_generate_runtime_linear_split, compile_internal_fn_bodies_def, comp_bind_def,
+        comp_ignore_bind_def, comp_return_def, Abbr `mid`, Abbr `lsels`, pairTheory.UNCURRY]) >>
+  asm_rewrite_tac[] >> simp_tac bool_ss [MEM_MAP, PULL_EXISTS] >> rpt strip_tac >>
+  qpat_assum `EVERY (\p. isPREFIX "fn_" (FST p)) exts`
+    (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+  disch_then (qspec_then `y` mp_tac) >> simp[]
 QED
 
 Theorem linked_runtime_grouped_package_cut_scoped:
