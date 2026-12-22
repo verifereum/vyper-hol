@@ -540,26 +540,34 @@ val runtime_entry_region = ``
     else peak_target_region_step w a p s t
 ``;
 
-Triviality runtime_entry_region_geometry:
-  ^runtime_entry_region track w a p s t ==> peak_target_region_step w a p s t
-Proof
-  Cases_on `track` >> simp[]
-QED
-
-Triviality runtime_entry_region_mono:
-  a SUBSET a' /\ p SUBSET p' /\ ^runtime_entry_region track w a p s t ==>
-  ^runtime_entry_region track w a' p' s t
-Proof
-  Cases_on `track` >> simp_tac bool_ss []
-  >- MATCH_ACCEPT_TAC (SIMP_RULE bool_ss [] peak_target_region_mono_extend_runs) >>
-  MATCH_ACCEPT_TAC runtime_step_mono
-QED
-
 val runtime_entry_region_with_scope = ``
   \scope track w a p s t.
     if scope then peak_region_with_scoped_extend_runs w a p s t
     else ^runtime_entry_region track w a p s t
 ``;
+
+Triviality runtime_entry_region_geometry_scope:
+  ^runtime_entry_region_with_scope scope track w a p s t ==> peak_target_region_step w a p s t
+Proof
+  Cases_on `scope` >> Cases_on `track` >> simp[]
+QED
+
+val runtime_entry_region_geometry =
+  SIMP_RULE bool_ss [] (Q.INST [`scope` |-> `F`] runtime_entry_region_geometry_scope);
+
+Triviality runtime_entry_region_mono_scope:
+  a SUBSET a' /\ p SUBSET p' /\ ^runtime_entry_region_with_scope scope track w a p s t ==>
+  ^runtime_entry_region_with_scope scope track w a' p' s t
+Proof
+  Cases_on `scope` >> simp_tac bool_ss []
+  >- MATCH_ACCEPT_TAC (SIMP_RULE bool_ss [] peak_target_region_mono_scoped_runs) >>
+  Cases_on `track` >> simp_tac bool_ss []
+  >- MATCH_ACCEPT_TAC (SIMP_RULE bool_ss [] peak_target_region_mono_extend_runs) >>
+  MATCH_ACCEPT_TAC runtime_step_mono
+QED
+
+val runtime_entry_region_mono =
+  SIMP_RULE bool_ss [] (Q.INST [`scope` |-> `F`] runtime_entry_region_mono_scope);
 
 val runtime_entry_suffix_names = ``
   \a b c.
@@ -605,6 +613,71 @@ QED
 
 Theorem runtime_entry_plain =
   SIMP_RULE bool_ss [] (Q.INST [`scope` |-> `F`] runtime_entry_plain_scope)
+
+Triviality runtime_entry_void_names:
+  opc <> SETFMP /\ EVERY (\op. !v. op = Var v ==> P v) ops ==>
+  ci_mono b (SND (emit_inst opc ops [] b)) /\
+  EVERY (\i. i.inst_opcode <> SETFMP /\ shape_inst_names P i)
+    (added_insts b (SND (emit_inst opc ops [] b)))
+Proof
+  strip_tac >> Cases_on `emit_inst opc ops [] b` >> simp[] >>
+  drule compilerInstructionSuffixTheory.added_insts_emit_inst >>
+  fs[shape_inst_names_def, mk_inst_def, EVERY_MEM]
+QED
+
+Triviality runtime_entry_guarded_suffix_names:
+  EVERY (\i. i.inst_opcode <> SETFMP /\ shape_inst_names P i)
+    (added_insts b (SND
+      ((if block_is_terminated b then comp_return ()
+        else comp_ignore_bind
+          (if nr then compile_nonreentrant_unlock key transient view else comp_return ())
+          (emit_inst (case ret_ty of NONE => STOP | SOME _ => INVALID) [] [])) b)))
+Proof
+  Cases_on `block_is_terminated b` >>
+  simp[compilerInstructionSuffixTheory.added_insts_return_every] >>
+  mp_tac (Q.ISPECL [`if nr then compile_nonreentrant_unlock key transient view
+      else comp_return ()`,
+    `emit_inst (case ret_ty of NONE => STOP | SOME _ => INVALID) [] []`,
+    `\i. i.inst_opcode <> SETFMP /\ shape_inst_names P i`]
+    (Q.GENL [`m`, `k`, `P`] compilerInstructionSuffixTheory.added_insts_ignore_every)) >>
+  impl_tac >-
+    (`!opc ops. emit_void opc ops = emit_inst opc ops []` by
+       simp[emitHelperTheory.emit_void_def, emitHelperTheory.emit_inst_def] >>
+     reverse conj_tac >- (Cases_on `ret_ty` >> simp[runtime_entry_void_names]) >>
+     Cases_on `nr` >> Cases_on `view` >> Cases_on `transient` >>
+     simp[compile_nonreentrant_unlock_def,
+          compilerInstructionSuffixTheory.added_insts_return_every, runtime_entry_void_names]) >>
+  simp[]
+QED
+
+Theorem runtime_entry_guarded_scope_cut:
+  peak_region_with_scoped_extend_runs w targets p a b /\
+  peak_target_region_step w targets p b c /\
+  c = SND ((if block_is_terminated b then comp_return ()
+    else comp_ignore_bind
+      (if nr then compile_nonreentrant_unlock key transient view else comp_return ())
+      (emit_inst (case ret_ty of NONE => STOP | SOME _ => INVALID) [] [])) b) /\
+  a.cs_next_var <= b.cs_next_var /\ b.cs_next_var <= c.cs_next_var ==>
+  peak_region_with_scoped_extend_runs w targets p a c
+Proof
+  simp_tac bool_ss [] >> strip_tac >>
+  `EVERY (\i. i.inst_opcode <> SETFMP) (added_insts b c)` by
+    (qpat_x_assum `c = _` SUBST1_TAC >>
+     mp_tac (Q.INST [`P` |-> `K T`] runtime_entry_guarded_suffix_names) >>
+     simp[EVERY_MEM]) >>
+  mp_tac (Q.INST [`scope` |-> `T`, `track` |-> `F`, `window` |-> `w`,
+    `allowed` |-> `targets`, `binds` |-> `p`] runtime_entry_region_compose_scope) >>
+  RULE_ASSUM_TAC (SIMP_RULE bool_ss []) >> simp_tac bool_ss [] >>
+  impl_tac >-
+    (asm_simp_tac bool_ss [] >> conj_tac
+     >- (mp_tac (Q.INST [`scope` |-> `T`, `track` |-> `F`, `w` |-> `w`,
+          `a` |-> `targets`, `p` |-> `p`, `s` |-> `b`, `t` |-> `c`] runtime_entry_plain_scope) >>
+         asm_simp_tac bool_ss []) >>
+     rpt strip_tac >> qpat_x_assum `c = _` SUBST1_TAC >>
+     mp_tac (Q.INST [`P` |-> `\v. not_fresh_at es v \/ ~not_fresh_at es' v`]
+       runtime_entry_guarded_suffix_names) >> simp[EVERY_MEM]) >>
+  asm_simp_tac bool_ss []
+QED
 
 Theorem runtime_entry_fresh_bind:
   compile_state_ok s /\ (!l. l IN p ==> label_external s l) /\
@@ -1267,29 +1340,42 @@ QED
 
 (* The two phases consume disjoint binding sets. Jumps may use any of
    the reserved labels in either phase. *)
-Theorem runtime_region_partition[local]:
-  ^runtime_entry_region track w a p s t /\ ^runtime_entry_region track w a q t u ==>
-  ^runtime_entry_region track w a (p UNION q) s u
+Triviality runtime_region_partition_scope:
+  ^runtime_entry_region_with_scope scope track w a p s t /\
+  ^runtime_entry_region_with_scope scope track w a q t u /\
+  (scope ==> s.cs_next_var <= t.cs_next_var /\ t.cs_next_var <= u.cs_next_var /\
+    ^runtime_entry_suffix_names s t u) ==>
+  ^runtime_entry_region_with_scope scope track w a (p UNION q) s u
 Proof
   simp_tac bool_ss [] >> strip_tac >>
-  irule (SIMP_RULE bool_ss [] runtime_entry_region_compose) >> qexists_tac `t` >>
-  conj_tac >- (irule (SIMP_RULE bool_ss [] runtime_entry_region_mono) >> qexistsl_tac [`a`,`p`] >> simp[SUBSET_DEF]) >>
-  irule (SIMP_RULE bool_ss [] runtime_entry_region_mono) >> qexistsl_tac [`a`,`q`] >> simp[SUBSET_DEF]
+  irule (SIMP_RULE bool_ss [] runtime_entry_region_compose_scope) >>
+  qexists_tac `t` >> asm_rewrite_tac[] >>
+  conj_tac >> irule (SIMP_RULE bool_ss [] runtime_entry_region_mono_scope)
+  >- (qexistsl_tac [`a`,`p`] >> simp[SUBSET_DEF]) >>
+  qexistsl_tac [`a`,`q`] >> simp[SUBSET_DEF]
 QED
 
-Theorem runtime_region_partition_bind[local]:
-  ^runtime_entry_region track w a p s (SND (m s)) /\ DISJOINT p q /\
+val runtime_region_partition =
+  SIMP_RULE bool_ss [] (Q.INST [`scope` |-> `F`] runtime_region_partition_scope);
+
+Triviality runtime_region_partition_bind_scope:
+  ^runtime_entry_region_with_scope scope track w a p s (SND (m s)) /\ DISJOINT p q /\
   (!l. l IN q ==> label_external s l) /\
   (compile_state_ok (SND (m s)) /\ (!l. l IN q ==> label_external (SND (m s)) l) ==>
-   ^runtime_entry_region track w a q (SND (m s))
-     (SND (f (FST (m s)) (SND (m s))))) ==>
-  ^runtime_entry_region track w a (p UNION q) s (SND (comp_bind m f s))
+   ^runtime_entry_region_with_scope scope track w a q (SND (m s))
+     (SND (f (FST (m s)) (SND (m s))))) /\
+  (scope ==> s.cs_next_var <= (SND (m s)).cs_next_var /\
+    (SND (m s)).cs_next_var <= (SND (comp_bind m f s)).cs_next_var /\
+    ^runtime_entry_suffix_names s (SND (m s)) (SND (comp_bind m f s))) ==>
+  ^runtime_entry_region_with_scope scope track w a (p UNION q) s (SND (comp_bind m f s))
 Proof
-  simp_tac bool_ss [] >> strip_tac >> simp[comp_bind_def, pairTheory.UNCURRY] >>
-  irule (SIMP_RULE bool_ss [] runtime_region_partition) >> qexists_tac `SND (m s)` >>
-  conj_tac >- first_assum ACCEPT_TAC >> first_x_assum match_mp_tac >>
+  simp_tac bool_ss [] >> strip_tac >> simp_tac bool_ss [comp_bind_def, LET_THM, pairTheory.UNCURRY] >>
+  irule (SIMP_RULE bool_ss [] runtime_region_partition_scope) >> qexists_tac `SND (m s)` >>
+  RULE_ASSUM_TAC (SIMP_RULE bool_ss [comp_bind_def, LET_THM, pairTheory.UNCURRY]) >>
+  asm_rewrite_tac[] >>
+  qpat_assum `compile_state_ok _ /\ _ ==> _` match_mp_tac >>
   qmatch_goalsub_abbrev_tac `compile_state_ok t` >>
-  drule (SIMP_RULE bool_ss [] runtime_entry_region_geometry) >> strip_tac >>
+  drule (SIMP_RULE bool_ss [] runtime_entry_region_geometry_scope) >> strip_tac >>
   fs[peak_target_region_step_def, peak_target_emit_step_def] >>
   rpt strip_tac >>
   drule block_labels_cs_extends >> disch_then (mp_tac o AP_TERM ``MEM (l:string)``) >>
@@ -1297,6 +1383,9 @@ Proof
   fs[label_external_def, bound_labels_def, all_blocks_def, MAP_APPEND,
      MAP_REVERSE, EVERY_MEM, SUBSET_DEF, DISJOINT_ALT] >> metis_tac[]
 QED
+
+val runtime_region_partition_bind =
+  SIMP_RULE bool_ss [] (Q.INST [`scope` |-> `F`] runtime_region_partition_bind_scope);
 
 Theorem runtime_entry_bind = SIMP_RULE (srw_ss()) []
   (Q.INST [`p` |-> `{}:string set`] runtime_region_partition_bind);
@@ -1325,15 +1414,33 @@ fun runtime_entry_unreserve g =
      `s` |-> `entry_start`, `t` |-> `entry_end`] runtime_entry_region_mono) >>
    fs[Abbr `entry_start`, Abbr `entry_end`]) g;
 
-Theorem runtime_entry_emit:
+Theorem runtime_entry_emit_scope:
   compile_state_ok s /\ opc <> DALLOCA /\ opc <> SETFMP /\
   EVERY (\l. l IN a) (extend_window_targets (mk_inst 0 opc ops [])) ==>
-  ^runtime_entry_region track w a {} s (SND (emit_op opc ops s)) /\
-  ^runtime_entry_region track w a {} s (SND (emit_inst opc ops outs s))
+  ^runtime_entry_region_with_scope scope track w a {} s (SND (emit_op opc ops s)) /\
+  ^runtime_entry_region_with_scope scope track w a {} s (SND (emit_inst opc ops outs s))
 Proof
+  Cases_on `scope` >> simp_tac bool_ss []
+  >- (strip_tac >>
+      mp_tac (Q.INST [`window` |-> `w`, `allowed` |-> `a`, `binds` |-> `{}`, `st` |-> `s`]
+        runtime_step_emit) >> impl_tac >- asm_rewrite_tac[] >>
+      strip_tac >> conj_tac
+      >- (Cases_on `emit_op opc ops s` >>
+          rename1 `emit_op opc ops s = (out,fin)` >>
+          drule compilerInstructionSuffixTheory.added_insts_emit_op >> strip_tac >>
+          mp_tac (Q.INST [`scope` |-> `T`, `p` |-> `{}`, `t` |-> `fin`] runtime_entry_plain_scope) >>
+          fs[mk_inst_def]) >>
+      Cases_on `emit_inst opc ops outs s` >>
+      rename1 `emit_inst opc ops outs s = (out,fin)` >>
+      drule compilerInstructionSuffixTheory.added_insts_emit_inst >> strip_tac >>
+      mp_tac (Q.INST [`scope` |-> `T`, `p` |-> `{}`, `t` |-> `fin`] runtime_entry_plain_scope) >>
+      fs[mk_inst_def]) >>
   Cases_on `track` >> simp[runtime_step_emit] >> strip_tac >>
   drule_all runtime_region_emit_runs >> simp[]
 QED
+
+Theorem runtime_entry_emit =
+  SIMP_RULE bool_ss [] (Q.INST [`scope` |-> `F`] runtime_entry_emit_scope)
 
 fun runtime_selector_rule th =
   SIMP_RULE (srw_ss()) [DISJ_IMP_THM, FORALL_AND_THM]
