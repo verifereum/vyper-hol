@@ -13,7 +13,8 @@
 Theory o2PrefixStageFold
 Ancestors
   o2FnRowCheck o2MiddleStretchDefs o2FmpLoweringHandoffDefs o2PtrRow
-  o2PtrRunDriver o2DseStale o2RunKeepBoundary removeUnusedProofs o2PassContract
+  o2PtrRunDriver o2DseStale o2RunKeepBoundary o2TransportDrop
+  removeUnusedProofs o2PassContract
   o1PassContract o1PassLift ptrDiscipline o2DataLabelRefs mem2varDefs
   makeSsaCurrentPlacementDefs gasEventPadding gasEvents
   dftRunRel venomPassSchedule venomWf venomExecSemantics venomInst list
@@ -215,6 +216,85 @@ Proof
 QED
 
 (* The drop half: from the keep context to the pass output, one state. *)
+(* Split of o2_prefix_drop, typed by the road by hand.  Place: in
+   venom/compiler/o2PrefixStageFoldScript.sml directly BEFORE
+   `Theorem o2_prefix_drop`, whose own text stays byte for byte as it is
+   (its proof is owed from the three statements below; o2_prefix_ru keeps
+   citing it).  Add o2TransportDrop to Ancestors if drop_rel is not in scope.
+
+   The pair is main's drop_rel (venom/compiler/o2TransportDropScript.sml:68),
+   source side the keep context, target side the pass output.
+
+   o2_drop_stop_transfer and o2_drop_revert_forward_returndata are a held
+   family: admitted, names only.  Nobody opens, restates, weakens,
+   strengthens or proves them, and nobody reasons about either visit kind
+   beyond citing them.  o2_prefix_drop_from_held is the remainder: the old
+   statement with the two clauses as hypotheses.  It is a changed statement
+   and goes to no prover before the road's reader has read it.
+
+   Why these are not the clauses already typed for other passes
+   (m2v_forward_kept_revert_returndata, phi_stop_transfer and the two PhiElim
+   halves): same kinds of fact, but each is over its own pass's pair
+   relation, and drop_rel moves allocation sites and has its own arm for the
+   revert window, so neither follows from the others by shape. *)
+
+val drop_hyps = ``
+  MEM k [28; 33; 36] /\
+  ctx_pass_stage rpolicy (EL (k - 1) o2_fn_passes) view
+    (all_at C form (k - 1)) (all_at C form k) /\
+  o1_ctx_shape_at ShapeO2 (all_at C form (k - 1)) /\ ^(bare_rows k1) /\ dead_wf D /\
+  o1_run_state_ok vs /\ src_inv_of F o2_ptr_ok D ^keep_ctx vs``;
+
+val drop_stop_clause = ``
+  !lo stk PG G tn fn i s stk' PG' G' tn' fn' j t.
+    fixed_region_reserved lo ^keep_ctx /\
+    ptr_discipline_of F o2_ptr_ok lo ^keep_ctx vs /\
+    frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs ^keep_ctx
+      stk PG G tn fn i s /\
+    drop_rel vs ^keep_ctx (all_at C form k) lo D
+      stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
+    decode_stop G tn fn s ==>
+    decode_stop G' tn' fn' t``;
+
+val drop_revert_clause = ``
+  !lo stk PG G tn fn i s stk' PG' G' tn' fn' j t u.
+    fixed_region_reserved lo ^keep_ctx /\
+    ptr_discipline_of F o2_ptr_ok lo ^keep_ctx vs /\
+    frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs ^keep_ctx
+      stk PG G tn fn i s /\
+    drop_rel vs ^keep_ctx (all_at C form k) lo D
+      stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
+    in_revert_forward fn s /\ i.inst_opcode = REVERT /\
+    step_inst_base i s = Abort Revert_abort u ==>
+    ?u'. step_inst_base j t = Abort Revert_abort u' /\
+         u'.vs_returndata = u.vs_returndata``;
+
+(* Held family, admitted: a decode stop of the keep context's run is one of
+   the output's. *)
+Theorem o2_drop_stop_transfer:
+  ^drop_hyps ==> ^drop_stop_clause
+Proof
+  cheat
+QED
+
+(* Held family, admitted: the REVERT of a revert forwarding returns the same
+   bytes on both sides. *)
+Theorem o2_drop_revert_forward_returndata:
+  ^drop_hyps ==> ^drop_revert_clause
+Proof
+  cheat
+QED
+
+(* The remainder of the drop half, over the two clauses. *)
+Theorem o2_prefix_drop_from_held:
+  ^drop_hyps /\ ^drop_stop_clause /\ ^drop_revert_clause ==>
+  ctx_sim_fuel I D ^keep_ctx (all_at C form k) vs vs /\
+  src_inv_of F o2_ptr_ok D (all_at C form k) vs /\
+  ^(revert_in keep_ctx (at k) vs vs) /\ ^(prefix_in keep_ctx (at k) same vs vs)
+Proof
+  cheat
+QED
+
 Theorem o2_prefix_drop:
   MEM k [28; 33; 36] /\
   ctx_pass_stage rpolicy (EL (k - 1) o2_fn_passes) view
