@@ -11,6 +11,8 @@ Ancestors
   o1LowerDloadJointScalar o1LowerDloadJointAssign o1LowerDloadShared
   o1LowerDloadJointExternal o1LowerDloadExceptional o1LowerDloadExternalEffects
   o1LowerDloadJointMemoryWrite o1LowerDloadJointRangeCopy o1LowerDloadJointCleanWrite o1LowerDloadEnvironment
+  o1LowerDloadBranchExec o1LowerDloadJointReturn o1LowerDloadHaltResult o1LowerDloadAbortResult
+  o1LowerDloadOpaque venomExecProofs
   deadStoreElimCopySteps deadStoreElimStoreSteps
   o1SafeUpto lowerDloadExternalEffects lowerDloadExternalMemory venomCallOracleDefs
   o2PtrProvenance o2UnitShapeDefs unitShapeDefs contextActiveInstProps taintAgreeReadWindow
@@ -843,7 +845,104 @@ Theorem ru_drop_core_terminator:
          s'.vs_current_bb = t'.vs_current_bb /\ s'.vs_prev_bb = t'.vs_prev_bb /\
          s'.vs_halted = t'.vs_halted``)
 Proof
-  cheat
+  rpt strip_tac >> drule_all_then strip_assume_tac ru_drop_core_inputs >>
+  `o2_ptr_ok P fn /\ i.inst_opcode <> SETFMP` by
+    (fs[EVERY_MEM] >> metis_tac[is_terminator_def]) >>
+  drule_all_then assume_tac ru_drop_ptr_use >>
+  `MEM i (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
+  `i.inst_opcode <> DRET /\ i.inst_opcode <> RETFMP` by
+    (qpat_assum `o2_ptr_ok P fn` (mp_tac o SRULE[o2_ptr_ok_def]) >> metis_tac[]) >>
+  `ld_joint_local_fields s t /\ s.vs_current_bb = t.vs_current_bb` by
+    fs[ld_joint_core_def, drop_boundary_def, drop_frame_def, drop_control_def] >>
+  `!v. MEM (Var v) i.inst_operands ==> MEM v (fn_ir_vars fn')` by
+    metis_tac[ld_active_operand_ir_var] >>
+  `i.inst_opcode <> ASSIGN /\ i.inst_opcode <> PHI` by metis_tac[is_terminator_def] >>
+  `i.inst_opcode <> RET ==>
+    !v. MEM (Var v) i.inst_operands ==> MEM v (fn_ir_vars fn') /\ ~retpc_var fn' v` by
+    (`i.inst_opcode <> RET ==> !v. ~retpc_use_ok i v` by gvs[retpc_use_ok_def] >>
+     metis_tac[ld_active_operand_non_retpc]) >>
+  `MEM i.inst_opcode [JMP;JNZ;DJMP;RET;SELFDESTRUCT] ==>
+    !op. MEM op i.inst_operands ==> op_prov G op = NONE` by
+    (strip_tac >> drule ru_drop_scalar_provenance >>
+     gvs[MEM, is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def] >>
+     metis_tac[]) >>
+  `MEM i.inst_opcode [JMP;JNZ;DJMP] ==>
+    !op. MEM op i.inst_operands ==> eval_operand op s = eval_operand op t` by
+    (strip_tac >>
+     `i.inst_opcode <> RET /\ MEM i.inst_opcode [JMP;JNZ;DJMP;RET;SELFDESTRUCT]` by
+       (qpat_assum `MEM i.inst_opcode [JMP;JNZ;DJMP]`
+          (strip_assume_tac o REWRITE_RULE [MEM]) >> simp[MEM]) >>
+     `!op. MEM op i.inst_operands ==> op_prov G op = NONE` by metis_tac[] >>
+     `!v. MEM (Var v) i.inst_operands ==> MEM v (fn_ir_vars fn') /\ ~retpc_var fn' v` by
+       metis_tac[] >>
+     drule ld_joint_branch_operands_clean >>
+     disch_then (drule_at (Pat `ptr_state_ok _ _ _ _ _ _`)) >>
+     disch_then (drule_at (Pat `MEM i.inst_opcode [JMP;JNZ;DJMP]`)) >>
+     simp[] >> metis_tac[]) >>
+  `!op. MEM op i.inst_operands ==> (IS_SOME (eval_operand op s) <=> IS_SOME (eval_operand op t))` by
+    (rpt strip_tac >> irule ld_core_operand_defined >> metis_tac[]) >>
+  `i.inst_opcode = DJMP ==>
+    s.vs_labels = t.vs_labels /\ !op. MEM op i.inst_operands ==> eval_operand op s = eval_operand op t` by
+    fs[ld_joint_local_fields_def, MEM] >>
+  `taint_within_upto F D (SUC (LENGTH vs.vs_gas_readings)) Ck vs /\
+    gas_cut (SUC (LENGTH vs.vs_gas_readings)) vs s` by
+    fs[src_inv_of_def, taint_within_upto_whole, gas_cut_whole] >>
+  `(i.inst_opcode = RETURN \/ i.inst_opcode = REVERT) ==>
+    !v. MEM (Var v) i.inst_operands /\ v IN FDOM G ==> ptr_addr_only v i` by
+    (strip_tac >>
+     gvs[ptr_use_o2_ok_def, is_pointer_preserving_op_def, SUBSET_DEF, MEM]) >>
+  Cases_on `step_inst fuel Ck i s`
+  >~ [`step_inst fuel Ck i s = Error _`]
+  >- (`s.vs_call_ctx.cc_static = t.vs_call_ctx.cc_static` by fs[ld_joint_local_fields_def] >>
+      drule_all step_inst_error_transfer >>
+      disch_then (qspec_then `C'` mp_tac) >> simp[])
+  >~ [`step_inst fuel Ck i s = OK _`]
+  >- (`MEM i.inst_opcode [JMP;JNZ;DJMP]` by
+        metis_tac[step_inst_ok_terminator_jump, MEM] >>
+      `!op. MEM op i.inst_operands ==> eval_operand op s = eval_operand op t` by metis_tac[] >>
+      drule_all ld_core_branch_step >>
+      disch_then (qspecl_then [`fuel`,`C'`] strip_assume_tac) >>
+      fs[ld_joint_local_fields_def])
+  >~ [`step_inst fuel Ck i s = Halt _`]
+  >- (rename1 `step_inst fuel Ck i s = Halt s1` >>
+      `?t1. step_inst fuel C' i t = Halt t1 /\
+            dead_result_rel D (Halt s1) (Halt t1)` by
+        (drule step_inst_halt_opcodes >> strip_tac
+         >- (irule ld_joint_stop_sink_result >> metis_tac[])
+         >- (irule ld_joint_return_result >> gvs[] >> metis_tac[gas_cut_whole])
+         >- (irule ld_joint_stop_sink_result >> metis_tac[])
+         >- (irule ld_joint_selfdestruct_result >> gvs[MEM] >> metis_tac[gas_cut_whole])
+         >> fs[]) >>
+      simp[])
+  >~ [`step_inst fuel Ck i s = Abort _ _`]
+  >- (`i.inst_opcode = REVERT \/ i.inst_opcode = INVALID \/ i.inst_opcode = SELFDESTRUCT` by
+        (drule step_inst_abort_opcodes >> strip_tac >> gvs[is_terminator_def])
+      >- (drule ld_core_revert_payload >>
+          disch_then (drule_at (Pat `ptr_state_ok _ _ _ _ _ _`)) >>
+          disch_then (drule_at (Pat `step_inst fuel Ck i s = _`)) >>
+          disch_then (qspec_then `C'` mp_tac) >>
+          (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >> simp[])
+      >- (qpat_x_assum `step_inst fuel Ck i s = Abort _ _` mp_tac >>
+          simp[step_inst_non_invoke] >>
+          asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs] >>
+          simp[])
+      >- (drule ld_core_static_abort >>
+          disch_then (drule_at (Pat `step_inst fuel Ck i s = _`)) >>
+          disch_then (qspecl_then [`fn`,`C'`] mp_tac) >>
+          (impl_tac >- (simp[MEM] >> metis_tac[])) >> strip_tac >> simp[]))
+  >~ [`step_inst fuel Ck i s = IntRet _ _`]
+  >- (`i.inst_opcode = RET` by
+        metis_tac[o1ContractSimplifyCfgSrcFrameTheory.step_inst_intret_opcodes, MEM] >>
+      `!op. MEM op i.inst_operands ==> op_prov H op = NONE` by
+        metis_tac[ld_core_scalar_no_provenance, MEM] >>
+      `i.inst_operands <> []` by
+        (strip_tac >> qpat_x_assum `step_inst fuel Ck i s = IntRet _ _` mp_tac >>
+         simp[step_inst_non_invoke, step_inst_base_opcode_eqs, eval_operands_def]) >>
+      drule ld_core_ret_step >>
+      disch_then (drule_at (Pat `ptr_state_ok _ _ _ _ _ _`)) >>
+      disch_then (drule_at (Pat `step_inst fuel Ck i s = _`)) >>
+      disch_then (qspec_then `C'` mp_tac) >>
+      (impl_tac >- (simp[] >> metis_tac[ret_front_non_retpc])) >> strip_tac >> simp[])
 QED
 
 (* 3n. From the core back to the boundary: control, frame and saved frames
