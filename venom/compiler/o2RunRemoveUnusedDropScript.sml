@@ -6,6 +6,7 @@
 Theory o2RunRemoveUnusedDrop
 Ancestors
   o2TransportDrop o2RemoveUnusedDropRelation o2RemoveUnusedDropAlloca
+  o1LowerDloadJointRelation
   o2PtrRunDriver o2PtrRow o2PassContract o1PassContract
   o1LowerDloadOccurrence contextCodegenRel codegenRel ptrDiscipline decodeStopReach
   removeUnusedProofs gasEvents unitMemInv pointerConfinedDefs

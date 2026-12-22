@@ -3,7 +3,7 @@
 Theory o1LowerDloadJointRelation
 Ancestors
   o1LowerDloadOccurrence o1LowerDloadEnvironment o1LowerDloadShared
-  o1LowerDloadMapEvolution lowerDloadDefs irSupply
+  o1LowerDloadMapEvolution lowerDloadDefs irSupply unitShapeDefs
   ptrDiscipline venomExecSemantics finite_map words list pred_set
 
 Definition ld_joint_erasure_def:
@@ -143,6 +143,20 @@ Definition ld_joint_boundary_def:
     s.vs_returndata = t.vs_returndata
 End
 
+Definition ld_joint_core_def:
+  ld_joint_core fl lo D owners B H G sites func tn s t <=>
+    occurrence_env_ok fl B owners H G /\
+    (!id b c z. FLOOKUP sites id = SOME (b,c,z) ==> FLOOKUP B id = SOME (b,z)) /\
+    ld_joint_geometry sites (FEMPTY : (num # num) |-> (num # num)) lo owners /\
+    ld_dyn_floor_ok fl lo sites (FEMPTY : (num # num) |-> (num # num)) /\
+    ld_env_agree sites func H tn s t /\
+    ld_joint_local_fields s t /\
+    ld_memory_agree sites lo tn.t_mem s.vs_memory t.vs_memory /\
+    ld_dyn_agree fl tn.t_mem s.vs_memory t.vs_memory /\
+    ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
+    s.vs_returndata = t.vs_returndata
+End
+
 Theorem ld_joint_source:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts ==>
@@ -226,6 +240,18 @@ Proof
   rpt strip_tac >> gvs[ld_env_agree_def, op_taint_def]
 QED
 
+Theorem ld_joint_boundary_core:
+  ld_joint_boundary vs C C' lo D stk PG G tn func inst s t n a U B HP H sites X ts ==>
+  ld_joint_core (dyn_floor C vs) lo D (a::MAP (\u. u.of_owner) U) B H G sites func tn s t
+Proof
+  strip_tac >>
+  drule ld_joint_environment >> strip_tac >>
+  fs[ld_joint_boundary_def, occurrence_annotation_ok_def,
+     ld_joint_frame_def, ld_joint_core_def, ld_joint_erasure_def] >>
+  conj_tac >- (fs[ld_joint_geometry_def] >> metis_tac[]) >>
+  fs[ld_dyn_floor_ok_def] >> metis_tac[]
+QED
+
 Theorem ld_joint_labels:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts ==> s.vs_labels = t.vs_labels
@@ -297,4 +323,16 @@ Theorem ld_joint_operand_clean:
 Proof
   strip_tac >> irule ld_env_operand_clean >>
   metis_tac[ld_joint_environment, ld_joint_labels]
+QED
+
+Theorem ld_core_operand_value:
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  (!v. op = Var v ==> MEM v (fn_ir_vars func)) /\
+  (!v. op = Var v ==> ~retpc_var func v) /\ eval_operand op s = SOME x ==>
+  ?y. eval_operand op t = SOME y /\
+      ld_value_agree sites (op_prov H op) (op_taint tn op) x y
+Proof
+  strip_tac >>
+  fs[ld_joint_core_def, ld_joint_local_fields_def] >>
+  irule ld_env_operand_value >> metis_tac[]
 QED
