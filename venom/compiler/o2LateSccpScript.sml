@@ -1116,7 +1116,7 @@ Proof
   `i + SUC (j - SUC i) = j` by decide_tac >> simp[Abbr `ms`,LENGTH_DROP]
 QED
 
-Triviality sccp_rf_function:
+Theorem sccp_revert_forward_transfer:
   wf_function f /\ fn_inst_wf f /\ sccp_function f = SOME g /\ in_revert_forward f s ==>
   in_revert_forward g s
 Proof
@@ -1129,21 +1129,6 @@ Proof
   fs[revert_forward_at_def] >> qexists_tac `j`
   >- (disj1_tac >> irule sccp_rf_pair >> qexistsl_tac [`bb`,`f`] >> simp[]) >>
   disj2_tac >> irule sccp_rf_pair >> qexistsl_tac [`bb`,`f`] >> simp[]
-QED
-
-Theorem sccp_revert_forward_transfer:
-  wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ sccp_function f = SOME g /\
-  lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
-  get_instruction bb s.vs_inst_idx = SOME i /\
-  sccp_lattice_agrees
-    (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label s.vs_inst_idx) s /\
-  inst_wf i /\
-  (i.inst_opcode <> PHI ==>
-     !x. MEM (Var x) i.inst_operands ==> x IN FDOM s.vs_vars) /\
-  in_revert_forward f s ==>
-  in_revert_forward g s
-Proof
-  metis_tac[sccp_rf_function]
 QED
 
 Theorem sccp_decode_read_transfer:
@@ -1312,7 +1297,7 @@ Proof
   (conj_tac
    >- (CCONTR_TAC >> qpat_x_assum `¬decode_read_at _ _ _` mp_tac >>
        simp[] >> irule sccp_decode_read_transfer >> simp[] >> metis_tac[]) >>
-   strip_tac >> irule sccp_revert_forward_transfer >> simp[] >> metis_tac[])
+   strip_tac >> irule sccp_revert_forward_transfer >> qexists_tac `fn` >> simp[])
 QED
 
 Theorem sccp_function_visits_sim:
