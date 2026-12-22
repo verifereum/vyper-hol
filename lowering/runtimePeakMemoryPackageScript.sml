@@ -1630,6 +1630,76 @@ Proof
   simp[Abbr `c`, compile_external_fn_body_def, comp_ignore_bind_def, comp_bind_def]
 QED
 
+Triviality runtime_region_linear_fn_checks_scoped:
+  !sels a s. compile_state_ok s /\ shape_state s /\ plain_operand s mid /\
+    ALL_DISTINCT (MAP SND sels) /\ set (MAP SND sels) SUBSET a /\
+    (!k. MEM k (MAP SND sels) ==> label_external s k) /\
+    EVERY (\(sel,k). isPREFIX "fn_" k) sels /\ EVERY (external_fn_shape_mode_ok F) exts /\
+    EVERY (\(k,ce,args,cds,pay,nr,key,tr,vw,fss,rt).
+      !t. compile_state_ok t ==> peak_region_with_scoped_extend_runs w {} {} t
+        (SND (compile_external_function_body ce args nr key tr vw fss rt t))) exts ==>
+    peak_region_with_scoped_extend_runs w a (set (MAP SND sels)) s
+      (SND (compile_linear_fn_checks mid sels exts s))
+Proof
+  simp_tac bool_ss [] >> Induct
+  >- (rpt gen_tac >> disch_tac >> fs[] >> mp_tac (Q.INST [`scope` |-> `T`, `t` |-> `s`, `p` |-> `{}:string set`]
+       runtime_entry_plain_scope) >> simp[compile_linear_fn_checks_def, comp_return_def,
+         runtime_step_refl, added_insts_def, rich_listTheory.DROP_LENGTH_NIL]) >>
+  gen_tac >> PairCases_on `h` >> simp[compile_linear_fn_checks_def, INSERT_SUBSET] >>
+  rpt gen_tac >> disch_then strip_assume_tac >> Cases_on `ALOOKUP exts h1` >> fs[]
+  >- (simp[comp_ignore_bind_def, comp_bind_def, comp_return_def] >>
+      mp_tac (Q.SPECL [`a`,`a`,`set (MAP SND (sels:(num # string) list))`,
+        `h1 INSERT set (MAP SND (sels:(num # string) list))`,
+        `s`,`SND (compile_linear_fn_checks mid sels exts s)`]
+        (Q.GENL [`allowed`,`more`,`binds`,`pending`,`a`,`b`] peak_target_region_mono_scoped_runs)) >>
+      first_x_assum (qspecl_then [`a`,`s`] mp_tac) >> simp[SUBSET_DEF]) >>
+  rename1 `ALOOKUP exts k = SOME pkg` >>
+  qabbrev_tac `m = compile_selector_case mid h0 k (compile_external_fn_body pkg)` >>
+  Cases_on `m s` >> rename1 `m s = (u,b)` >>
+  `shape_mode_step F F jump_label_ok (\st. plain_operand st mid)
+    m (\u st. T)` by
+    (mp_tac (Q.SPECL [`[(h0,k)]`,`mid`,`exts`] (Q.INST [`VP` |-> `K T`,`static` |-> `F`] compile_linear_fn_checks_shape_mode)) >>
+     simp[Abbr `m`, compile_linear_fn_checks_def, loweringFunctionOpcodesTheory.comp_ignore_bind_return_unit]) >>
+  `shape_state b /\ s.cs_next_var <= b.cs_next_var /\ plain_operand b mid` by
+    (fs[shape_mode_step_def, shape_fresh_names_def] >> first_x_assum drule >> simp[] >>
+     metis_tac[shape_mode_extends_def, plain_operand_mono_mode]) >>
+  `peak_region_with_scoped_extend_runs w a {k} s (SND (m s))` by
+    (qunabbrev_tac `m` >> simp_tac bool_ss [] >>
+     MATCH_MP_TAC (SIMP_RULE bool_ss [] runtime_region_selector_case_scoped) >>
+     simp[] >> drule alistTheory.ALOOKUP_MEM >> strip_tac >> PairCases_on `pkg` >>
+     conj_tac
+     >- (gen_tac >> strip_tac >> MATCH_MP_TAC (SIMP_RULE (srw_ss ()) [] runtime_selector_package_scoped) >>
+         simp[] >> qpat_assum `EVERY (\(_,_,_,_,_,_,_,_,_,_,_). !t. _) exts`
+           (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+         disch_then drule >> POP_ASSUM_LIST (K ALL_TAC) >>
+         simp_tac (srw_ss ()) [EVERY_MEM] >> metis_tac[]) >>
+     simp[compile_external_fn_body_def] >> REWRITE_TAC [GSYM abiDecoderCountersTheory.abi_decoder_vars_mono_def] >>
+     MATCH_MP_TAC abiDecoderCountersTheory.abi_decoder_vars_mono_ignore_bind >>
+     simp[
+       externalEntryChecksTheory.compile_entry_checks_vars_mono,
+       externalEntryChecksTheory.compile_external_function_body_vars_mono]) >>
+  qabbrev_tac `tail = compile_linear_fn_checks mid sels exts` >>
+  Cases_on `tail b` >> rename1 `tail b = (v,c)` >>
+  `!es es'. s.cs_next_var <= es.cs_next_var /\ es'.cs_next_var <= b.cs_next_var ==>
+      b.cs_next_var <= c.cs_next_var /\
+      EVERY (shape_inst_names (\v. not_fresh_at es v \/ ~not_fresh_at es' v)) (added_insts b c)` by
+    (rpt gen_tac >> strip_tac >>
+     mp_tac (Q.INST [`P` |-> `\t. loweringShapeDefs$plain_operand
+       (\v. not_fresh_at es v \/ ~not_fresh_at es' v) t mid`,
+       `m` |-> `tail`, `x` |-> `v`, `Q` |-> `\(u:unit) (t:compile_state). T`,
+       `internal` |-> `F`, `LP` |-> `jump_label_ok`] (INST_TYPE [alpha |-> oneSyntax.one_ty] runtime_entry_suffix_shape)) >>
+     impl_tac
+     >- (simp[] >> conj_tac
+         >- (fs[plain_operand_def] >> metis_tac[not_fresh_at_mono]) >>
+         simp[Abbr `tail`] >> irule compile_linear_fn_checks_shape_mode >> simp[]) >>
+     simp[]) >>
+  `b.cs_next_var <= c.cs_next_var` by (first_x_assum (qspecl_then [`s`,`b`] mp_tac) >> simp[]) >>
+  once_rewrite_tac[comp_ignore_bind_def, INSERT_SING_UNION] >>
+  irule (SIMP_RULE bool_ss [] (Q.INST [`scope` |-> `T`,`track` |-> `F`] runtime_region_partition_bind_scope)) >>
+  fs[DISJOINT_ALT, comp_bind_def, GSYM markerTheory.Abbrev_def] >>
+  rpt strip_tac >> first_x_assum (qspecl_then [`a`,`b`] mp_tac) >> simp[]
+QED
+
 Theorem runtime_region_external_entries[local]:
   !exts a s. compile_state_ok s /\
     ALL_DISTINCT (MAP FST exts) /\ set (MAP FST exts) SUBSET a /\
