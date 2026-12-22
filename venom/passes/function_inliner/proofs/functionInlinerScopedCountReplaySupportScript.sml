@@ -153,23 +153,6 @@ Proof
   cheat
 QED
 
-(* Owed support. Diagnostic only. *)
-Theorem inl_fit_ordinary_scalar_operand_at:
-  occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
-  (?P. EVERY (inliner_code_pred shape P) C.ctx_functions) /\
-  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-  taint_ok fn tn i s /\ opaque_use_ok fn /\ active_inst fn i s /\
-  MEM op i.inst_operands /\
-  ~MEM i.inst_opcode [INVOKE;LT;GT;EQ;ASSIGN;PHI;RET;RETFMP;DRET;SETFMP] /\
-  ~is_pointer_preserving_op i.inst_opcode /\
-  (!v. op = Var v ==> ~ptr_addr_only v i) /\
-  ~MEM i.inst_opcode [MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE] ==>
-  op_prov G op = NONE /\ op_prov H op = NONE /\ op_taint tn op = {} /\
-  (!v. op = Var v ==> ~retpc_var fn v)
-Proof
-  cheat
-QED
-
 Theorem inl_raw_reachable_inst_shape_at:
   inliner_shape_ok_at shape C /\ raw_reachable vs C fn i s ==>
   wf_function fn /\ inst_wf i /\ inst_shape_ok_at shape i /\
@@ -509,6 +492,32 @@ Proof
      asm_rewrite_tac[] >> simp[ptr_use_o2_ok_def] >> metis_tac[]) >>
   drule occurrence_op_erasure >> disch_then (qspec_then `op` mp_tac) >>
   Cases_on `op_prov H op` >> simp[occurrence_param_ok_def]
+QED
+
+Theorem inl_fit_ordinary_scalar_operand_at:
+  occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
+  (?P. EVERY (inliner_code_pred shape P) C.ctx_functions) /\
+  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
+  taint_ok fn tn i s /\ opaque_use_ok fn /\ active_inst fn i s /\
+  MEM op i.inst_operands /\
+  ~MEM i.inst_opcode [INVOKE;LT;GT;EQ;ASSIGN;PHI;RET;RETFMP;DRET;SETFMP] /\
+  ~is_pointer_preserving_op i.inst_opcode /\
+  (!v. op = Var v ==> ~ptr_addr_only v i) /\
+  ~MEM i.inst_opcode [MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE] ==>
+  op_prov G op = NONE /\ op_prov H op = NONE /\ op_taint tn op = {} /\
+  (!v. op = Var v ==> ~retpc_var fn v)
+Proof
+  strip_tac >>
+  `occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G` by
+    fs[occurrence_annotation_ok_def] >>
+  `~MEM i.inst_opcode [INVOKE;LT;GT;EQ;SETFMP]` by fs[MEM] >>
+  mp_tac (Q.INST [`inst` |-> `i`, `a` |-> `owner`] inl_scalar_operand_provenance_at) >>
+  impl_tac >- (asm_rewrite_tac[] >> qexists_tac `P` >> simp[]) >> strip_tac >>
+  `~MEM i.inst_opcode [ASSIGN;MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by fs[MEM] >>
+  drule_all frameRelocationCleanOperandsTheory.taint_ok_operand_exclusion >> strip_tac >>
+  simp[] >> gen_tac >> disch_tac >>
+  irule o1LowerDloadJointScalarTheory.ld_active_operand_non_retpc >>
+  simp[] >> qexistsl_tac [`i`,`s`] >> fs[retpc_use_ok_def, MEM]
 QED
 
 (* Owed support. Diagnostic only. *)
