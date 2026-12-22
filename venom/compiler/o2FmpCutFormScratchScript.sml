@@ -8,7 +8,7 @@
  *)
 Theory o2FmpCutFormScratch
 Ancestors
-  o2FmpCallScalarScratch o2FmpLoweringHandoffDefs o2MiddleStretchDefs
+  o2FmpCallScalarScratch o2FmpBlockEntry o2FmpLoweringHandoffDefs o2MiddleStretchDefs
   o2PassContract o1PassContract o1SafeUpto o1PassLift fmpStageRel
   gasEventPadding gasCount gasEvents contextRawReachable contextCodegenRel
   unitMemInv ptrDiscipline passSimulationDefs o1LowerDloadRelocationKernel
@@ -114,6 +114,34 @@ fun row_cut del X X' g g' = ``
          gas_cut (LENGTH (FILTER (\e. ~^del e)
            (TAKE (n - LENGTH p) (gas_events_blocks fuel ^X ^g s)))) t v) ==>
       lowered_mem_fact eom ^X' fn inst v``;
+
+(* ===== A visit inside the cut ===== *)
+
+(* p is what the source run has read before the visit and zs0 what is left of
+   the filling gf there, as in fmp_handoff_reach_fixed. *)
+Theorem fmp_cut_variant_visit:
+  (gf = p ++ zs0 \/ zs0 = [] /\ isPREFIX gf p) /\ LENGTH p < n ==>
+  gas_cut n (fmp_src_root vs' fmp gf) (s with vs_gas_readings := zs0)
+Proof
+  cheat
+QED
+
+(* fmp_stretch_jump_operands over root_cut, at a visit inside the cut. *)
+Theorem fmp_stretch_jump_operands_cut:
+  ^root_cut D X X' gf /\
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn g bi sb /\
+  (?stk1. stack_gas_variant stk stk1 /\
+     frame_reachable F (fmp_src_root vs' fmp gf) X stk1 PG G tn
+       g bi (sb with vs_gas_readings := zs0)) /\
+  gas_cut n (fmp_src_root vs' fmp gf) (sb with vs_gas_readings := zs0) /\
+  active_inst g bi sb /\ MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
+  fmp_frame_rel_at infos ctx runner seed sm (w2n vs'.vs_initial_fmp)
+    (w2n fmp) (fmp_frame_base (w2n fmp) stk) elo lo restored g g' PG G tn.t_var sb tb /\
+  MEM op bi.inst_operands /\ eval_operand op sb = SOME x ==>
+  eval_operand op tb = SOME x
+Proof
+  cheat
+QED
 
 (* ===== Position 38 ===== *)
 
