@@ -25,6 +25,8 @@
  *                                          the driver's code layout at the entry
  *  13  o2_pin_walk_input_row               the function row at the walk's input
  *  14  o2_prune_sim                        the prune before the walk
+ *  15  o2_pipeline_code_end_offset_ok_static
+ *                                          the label pointer bounds at a CODECOPY
  *)
 Theory o2DriverOwedRows
 Ancestors
@@ -38,7 +40,7 @@ Ancestors
   unitTransformDefs unitMemInv venomPipelineRunner venomPipelineDriver
   venomPassSchedule venomCompilerWf o2DataLayout irSupply callLayoutDefs fcgDefs
   codegenRel stackPlanGen passSimulationDefs venomExecSemantics venomInst callRawVariant
-  venomState list o2FinalDataLabelResolve[qualified] asmOptO2Output[qualified]
+  venomState list codegenSymO2Rel staticAbortDefs dftGasOracleDefs o2FinalDataLabelResolve[qualified] asmOptO2Output[qualified]
   immutableCodeLayout[qualified] ctorDeployInitcodeAsm[qualified] codegenAsmStaticWf[qualified]
 
 (* The driver's own antecedents, read off its fuel text. *)
@@ -52,6 +54,27 @@ val shadow_memory_arm =
   |> strip_imp |> snd |> strip_conj |> last
   |> subst [``vs_in:venom_state`` |-> ``static_shadow vs_in``,
             ``vs_out:venom_state`` |-> ``static_shadow vs_out``];
+
+(* The two label pointer bounds of o2_run_venom_pipeline_static_row, at the
+   source entry vs and the target entry vs_out. *)
+val code_end_concl = ``\vs.
+    code_end_offset_ok_at ShapeO2
+      (\ctx fn inst s. raw_reachable vs_out ctx fn inst s /\
+                       ~in_static_abort_prefix fn s) out.po_unit.cu_context /\
+    (code_end_offset_ok_at ShapeO2 (raw_reachable vs_out) out.po_unit.cu_context \/
+     !fuel.
+       terminates (run_context fuel unit.cu_context (static_shadow vs)) ==>
+       ?u. run_context fuel unit.cu_context (static_shadow vs) =
+           Abort ExHalt_abort u)``;
+
+(* What they need of the entries besides the memory rows. *)
+val code_end_hyps = ``\vs.
+    LENGTH vs_out.vs_data_section < dimword (:256) DIV 2 /\
+    mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
+      s.vs_code = vs.vs_code /\
+      s.vs_data_section = vs.vs_data_section) unit.cu_context vs``;
+
+fun at_state tm vs = BETA_CONV (mk_comb (tm, vs)) |> concl |> rhs;
 
 (* ===== 1. DFT at position 59 ===== *)
 
@@ -78,7 +101,7 @@ val dft_stage_concl = ``\vs.
             ?u. run_context fuel C (vs with vs_gas_readings := rds) =
                 Abort ExHalt_abort u)``;
 
-fun dft_stage_at vs = BETA_CONV (mk_comb (dft_stage_concl, vs)) |> concl |> rhs;
+val dft_stage_at = at_state dft_stage_concl;
 
 (* The source reads the target's gas words in its own order, so it runs from
    vs with some other reading stream, fixed before D and the fuel.  Where a
@@ -193,8 +216,9 @@ val own_carries = ``
    the carry of static-write freedom: the output's shadow executes no
    static-write instruction unless the input's does or the input's run
    halts exceptionally.  Both are given at one vs_in, with the driver's
-   memory arm at the shadows: a second, separately chosen vs_in would not
-   serve the static row.  The carry is one per pass, by
+   memory arm at the shadows and the label pointer bounds of
+   o2_pipeline_code_end_offset_ok_static: a second, separately chosen vs_in
+   would not serve the static row.  The carry is one per pass, by
    own_carries or by static_shadow_carry_of_static_sim at the shadow with the
    flag set, joined by static_shadow_carry_trans. *)
 Theorem o2_pipeline_static_write_free:
@@ -223,7 +247,9 @@ Theorem o2_pipeline_static_write_free:
                   out.po_unit.cu_context (static_shadow vs_out) =
                   Abort Revert_abort u' /\
                 u'.vs_returndata = u.vs_returndata) /\
-        ^shadow_memory_arm
+        ^shadow_memory_arm /\
+        (^(at_state code_end_hyps ``vs_in:venom_state``) ==>
+         ^(at_state code_end_concl ``vs_in:venom_state``))
 Proof
   cheat
 QED
@@ -293,7 +319,7 @@ QED
 (* All 60 row contracts as one, the antecedent of o2_schedule_stages.  Main
    has them one by one except at k = 0, 8, 23, 24 and 37. *)
 Theorem o2_walk_rows_linear:
-  resolve_o2_policy policy = SOME rpolicy ==>
+  resolve_o1_policy policy = SOME rpolicy ==>
   rows_step_contracts_from_with_shape ShapeO2 o2_fn_row_no_djmp rpolicy 0 o2_fn_passes
 Proof
   cheat
@@ -302,7 +328,7 @@ QED
 (* The antecedents on the walk's input are facts of the pruned pre-walk
    output, which the walk-input text concludes. *)
 val output_hyps = ``
-  resolve_o2_policy policy = SOME rpolicy /\
+  resolve_o1_policy policy = SOME rpolicy /\
   run_venom_pipeline (K T) (K T) (K T) rpolicy o2_pipeline_spec unit = SOME out /\
   run_pipeline_stages rpolicy o2_pipeline_spec.ps_pre_walk_stages unit
     (init_ir_supply unit) = SOME (pre,supply) /\
@@ -497,10 +523,10 @@ QED
 
 (* ===== 13. The function row at the walk's input ===== *)
 
-(* The premises are o2_pin_walk_input's and linear dispatch, which
-   resolve_o2_policy sets: a table dispatch would give the entry a DJMP. *)
+(* The premises are o2_pin_walk_input's.  A successful lowering has linear
+   dispatch (lowering_policy_ok_def); a table dispatch would give the entry a
+   DJMP. *)
 Theorem o2_pin_walk_input_row:
-  rp.rpol_frontend_dispatch = Linear /\
   (if deploy then compileUnit$lower_vyper_deploy_unit_mods mods exps rp runtime_bc
    else compileUnit$lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
   vyperTypeContract$check_contract deploy layouts addr mods = SOME art /\
@@ -523,10 +549,14 @@ QED
 
 (* ===== 14. The prune between the pre-walk and the walk ===== *)
 
-(* o1_prune_sim with the shape replaced by what its proof uses of it. *)
+(* o1_prune_sim with the shape replaced by two facts of the reachable part,
+   which is the pruned context.  The inliner's whole output can keep an INVOKE
+   of a removed function in a dead caller
+   (inliner_retains_dead_caller_with_removed_target). *)
 Theorem o2_prune_sim:
   fcg = fcg_analyze unit.cu_context /\
-  ctx_wf unit.cu_context /\ wf_invoke_targets unit.cu_context /\
+  ctx_wf (reachable_ctx unit.cu_context) /\
+  wf_invoke_targets (reachable_ctx unit.cu_context) /\
   unit.cu_context.ctx_entry = SOME entry /\
   (!fn inst s. M unit.cu_context fn inst s ==>
                M (prune_unit_fcg_unreachable unit fcg).cu_context fn inst s) ==>
@@ -534,6 +564,49 @@ Theorem o2_prune_sim:
              run_context fuel (prune_unit_fcg_unreachable unit fcg).cu_context vs) /\
   !vs. mem_inv M unit.cu_context vs ==>
        mem_inv M (prune_unit_fcg_unreachable unit fcg).cu_context vs
+Proof
+  cheat
+QED
+
+(* ===== 15. The label pointer bounds of the output ===== *)
+
+(* o1_pipeline_code_end_offset_ok_static_abort_fixed at the O2 pipeline, for a
+   static entry and pointers to any label.  The walk's stages and the readings
+   rds of DFT's input are given, so that the source entry vs is the one
+   o2_pipeline_static_write_free gives; the three facts of orc and rds are
+   those of dft_gas_replay_witness_static_shadow. *)
+Theorem o2_pipeline_code_end_offset_ok_static:
+  ^driver_hyps /\ vs_out.vs_call_ctx.cc_static /\
+  walk_pre.cu_context.ctx_entry = SOME entry /\
+  stage 0 = (prune_unit_fcg_unreachable walk_pre
+               (fcg_analyze walk_pre.cu_context)).cu_context /\
+  stage (LENGTH o2_fn_passes) = out.po_unit.cu_context /\
+  (!k. k < LENGTH o2_fn_passes ==>
+       ctx_pass_stage rpolicy (EL k o2_fn_passes)
+         (walk_view_at ShapeO2 o2_fn_row_no_djmp rpolicy (SUC k)
+            (DROP (SUC k) o2_fn_passes)) (stage k) (stage (SUC k))) /\
+  (!k. k <= LENGTH o2_fn_passes ==> o1_ctx_shape_at ShapeO2 (stage k)) /\
+  (!k. k <= LENGTH o2_fn_passes ==>
+       EVERY (o2_fn_row_no_djmp k) (stage k).ctx_functions) /\
+  vs = vs_out with <|vs_gas_readings := rds; vs_fmp := fmp; vs_initial_fmp := fmp|> /\
+  (!fuel. gas_res_rel
+     (run_context fuel (stage 58) (vs_out with vs_gas_readings := rds))
+     (ev_context orc fuel (stage 58) vs_out)) /\
+  (!p d fn inst t. ev_reachable orc vs_out (stage 58) p d fn inst t ==>
+     ?ws. raw_reachable (vs_out with vs_gas_readings := rds) (stage 58) fn inst
+            (t with vs_gas_readings := ws)) /\
+  (!fn inst t. raw_reachable vs_out (stage 59) fn inst t ==>
+     ?p d. ev_reachable orc vs_out (stage 59) p d fn inst
+             (t with vs_gas_readings := vs_out.vs_gas_readings)) /\
+  dead_wf D /\
+  raw_unit_memory_ok unit.cu_context vs /\
+  ptr_discipline F (if deploy then imm_len_mods mods else 0) unit.cu_context vs /\
+  taint_within F D unit.cu_context vs /\
+  mem_inv dload_offset_ok unit.cu_context vs /\
+  mem_inv dload_headroom_ok unit.cu_context vs /\
+  static_write_free unit.cu_context vs /\
+  ^(at_state code_end_hyps ``vs:venom_state``) ==>
+  ^(at_state code_end_concl ``vs:venom_state``)
 Proof
   cheat
 QED

@@ -1,4 +1,4 @@
-(* The O2 pipeline statements over resolve_o2_policy and o2_pipeline_spec,
+(* The O2 pipeline statements over resolve_o1_policy and o2_pipeline_spec,
    in the form of the three O1 theorems of o1StaticPipelineCorrect.
    Differences from O1:
    - At a static entry each asks that the lowered run is free of
@@ -33,10 +33,10 @@ Ancestors
   o2MiddleStretchDefs o2PolicySpec o2StaticStageLift o2DataLayout
 
 Theorem o2_pipeline_spec_wf_resolved:
-  resolve_o2_policy policy = SOME rpolicy ==>
+  resolve_o1_policy policy = SOME rpolicy ==>
   pipeline_spec_wf rpolicy o2_pipeline_spec
 Proof
-  simp [resolve_o2_policy_def, pipeline_spec_wf_def,
+  simp [resolve_o1_policy_def, pipeline_spec_wf_def,
         pipeline_stage_wf_def, pipeline_spec_tags_def,
         pipeline_stage_tags_def, o2_pipeline_spec_def,
         o2_fn_passes_def, fn_pass_tag_def, configured_fn_pass_wf_def,
@@ -50,7 +50,7 @@ QED
 Theorem o2_run_venom_pipeline_fuel:
   !deploy mods exps runtime_bc layouts addr art walk_pre walk_supply mid mid_supply
    policy rpolicy unit out vs_out fmp.
-    resolve_o2_policy policy = SOME rpolicy /\
+    resolve_o1_policy policy = SOME rpolicy /\
     run_venom_pipeline (K T) (K T) (K T) rpolicy o2_pipeline_spec unit = SOME out /\
     (if deploy then lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bc
      else lower_vyper_runtime_unit_mods mods exps rpolicy) = SOME unit /\
@@ -161,7 +161,7 @@ QED
 Theorem o2_run_venom_pipeline_correct:
   !D deploy mods exps runtime_bc layouts addr art walk_pre walk_supply
    policy rpolicy unit out vs_out fmp.
-    resolve_o2_policy policy = SOME rpolicy /\
+    resolve_o1_policy policy = SOME rpolicy /\
     run_venom_pipeline (K T) (K T) (K T) rpolicy o2_pipeline_spec unit = SOME out /\
     (if deploy then lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bc
      else lower_vyper_runtime_unit_mods mods exps rpolicy) = SOME unit /\
@@ -256,7 +256,7 @@ QED
 Theorem o2_run_venom_pipeline_run_bounded:
   !deploy mods exps runtime_bc layouts addr art walk_pre walk_supply
    policy rpolicy unit out fuel.
-    resolve_o2_policy policy = SOME rpolicy /\
+    resolve_o1_policy policy = SOME rpolicy /\
     run_venom_pipeline (K T) (K T) (K T) rpolicy o2_pipeline_spec unit = SOME out /\
     (if deploy then lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bc
      else lower_vyper_runtime_unit_mods mods exps rpolicy) = SOME unit /\
