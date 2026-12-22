@@ -190,7 +190,9 @@ Proof
   `origin.cs_next_var <= next.cs_next_var` by
     (fs[shape_mode_extends_def] >> decide_tac) >>
   `!l. MEM l ls ==> label_external next l` by
-    (rpt strip_tac >> `label_external s l /\ l <> k` by metis_tac[MEM] >>
+    (rpt strip_tac >> `label_external s l /\ l <> k` by
+       (conj_tac >- (qpat_assum `!x. _ ==> label_external s x` (qspec_then `l` mp_tac) >> simp[]) >>
+        CCONTR_TAC >> gvs[]) >>
      fs[peak_target_region_step_def, peak_target_emit_step_def] >>
      `~MEM l (added_labels s next)` by
        (qpat_assum `EVERY _ (added_labels s next)` (fn th =>
@@ -349,4 +351,125 @@ Theorem runtime_grouped_entry_scoped_tail:
   shape_state last
 Proof
   cheat
+QED
+
+Triviality grouped_cut_shape:
+  shape_state first /\ plain_operand (K T) first mid /\
+  EVERY (external_group_shape_mode_ok F) groups /\
+  EVERY (external_job_shape_mode_ok (not_fresh_at first) F first) prev /\
+  compile_external_groups mid groups first = (jobs,done) ==>
+  shape_state done /\ plain_operand (K T) done mid /\
+  EVERY (external_job_shape_mode_ok (not_fresh_at done) F done) (prev ++ jobs)
+Proof
+  strip_tac >>
+  `shape_mode_extends (K T) F F jump_label_ok first done /\ shape_state done /\
+   EVERY (external_job_shape_mode_ok (K T) F done) jobs` by
+    (mp_tac (Q.SPECL [`groups`,`mid`] (Q.INST [`VP` |-> `K T`,`static` |-> `F`]
+       compile_external_groups_shape_mode)) >>
+     asm_simp_tac bool_ss [shape_mode_step_def] >>
+     disch_then (qspecl_then [`first`,`jobs`,`done`] mp_tac) >>
+     asm_simp_tac bool_ss [shape_fresh_names_unrestricted]) >>
+  `first.cs_next_var <= done.cs_next_var` by fs[shape_mode_extends_def] >>
+  simp[EVERY_APPEND] >> rpt conj_tac
+  >- metis_tac[plain_operand_mono_mode]
+  >- (fs[EVERY_MEM] >> metis_tac[grouped_job_shape_mono, not_fresh_at_mono]) >>
+  qpat_x_assum `EVERY (external_job_shape_mode_ok (K T) F done) jobs` mp_tac >>
+  simp[EVERY_MEM] >> rpt strip_tac >> rename1 `MEM job jobs` >>
+  first_x_assum drule >> Cases_on `job` >>
+  simp[external_job_shape_mode_ok_def, kwarg_vars_shape_mode_def,
+       EVERY_MEM, pairTheory.FORALL_PROD, plain_operand_def] >> metis_tac[]
+QED
+
+val grouped_tail_contract =
+  let val tm = concl runtime_grouped_entry_scoped_tail
+      fun var name = valOf (List.find (fn v => fst (dest_var v) = name) (free_vars tm))
+  in mk_abs (var "groups", list_mk_forall
+      (map var ["first", "prev", "prior_labels", "rows", "labels", "jobs"], tm)) end
+
+Theorem runtime_grouped_defaults_scoped_arm:
+  ^grouped_tail_contract groups ==>
+  ^grouped_tail_contract (ExternalDefaults common entries specs off::groups)
+Proof
+  simp_tac bool_ss [] >> strip_tac >> rpt gen_tac >> strip_tac >>
+  Cases_on `rows` >> gvs[] >> rename1 `LIST_REL _ groups rows` >>
+  RULE_ASSUM_TAC (CONV_RULE (REDEPTH_CONV ETA_CONV)) >>
+  qabbrev_tac `selectors = MAP (\(_,k,_,_). k) entries` >>
+  qmatch_goalsub_abbrev_tac `peak_target_region_step w allowed binds first last` >>
+  Cases_on `compile_create_kwarg_allocas common.ec_env specs first` >>
+  rename1 `compile_create_kwarg_allocas _ _ _ = (vars,kw)` >>
+  Cases_on `compile_group_entries mid entries common vars off kw` >>
+  rename1 `compile_group_entries _ _ _ _ _ _ = (u',done)` >> Cases_on `u'` >>
+  Cases_on `compile_external_groups mid groups done` >>
+  rename1 `compile_external_groups mid groups done = (later,dispatch_end')` >>
+  `compile_external_groups mid [ExternalDefaults common entries specs off] first =
+     ([ExternalCommonJob common vars],done)` by
+    asm_simp_tac (srw_ss()) [compile_external_groups_def, comp_bind_def,
+       comp_ignore_bind_def, comp_return_def, LET_THM, pairTheory.ELIM_UNCURRY] >>
+  `jobs = ExternalCommonJob common vars::later /\ dispatch_end = dispatch_end'` by
+    fs[compile_external_groups_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
+       LET_THM, pairTheory.ELIM_UNCURRY] >>
+  `peak_target_region_step w allowed (set selectors) first done /\
+   EVERY (\i. i.inst_opcode <> SETFMP) (added_insts first done) /\
+   first.cs_next_var <= done.cs_next_var /\
+   (!k. label_external first k /\ ~MEM k selectors ==> label_external done k)` by
+    (irule (Q.INST [`common` |-> `common`,`entries` |-> `entries`,`mid` |-> `mid`,
+       `off` |-> `off`,`specs` |-> `specs`,`cut` |-> `kw`,`vars` |-> `vars`]
+       (INST_TYPE [alpha |-> stringSyntax.string_ty] runtime_grouped_defaults_prefix)) >>
+     fs[LIST_TO_SET_APPEND, UNION_SUBSET, ALL_DISTINCT_APPEND, MEM_APPEND, Abbr `selectors`] >>
+     metis_tac[]) >>
+  `compile_state_ok done` by fs[peak_target_region_step_def, peak_target_emit_step_def] >>
+  `shape_state done /\ plain_operand (K T) done mid /\
+   EVERY (external_job_shape_mode_ok (not_fresh_at done) F done)
+     (prev ++ [ExternalCommonJob common vars])` by
+    (mp_tac (Q.INST [`first` |-> `first`,`mid` |-> `mid`,`done` |-> `done`,`prev` |-> `prev`,
+       `groups` |-> `[ExternalDefaults common entries specs off]`,
+       `jobs` |-> `[ExternalCommonJob common vars]`] grouped_cut_shape) >>
+     asm_simp_tac bool_ss [EVERY_DEF]) >>
+  qabbrev_tac `pending = fb_label ::
+    (FLAT (MAP FST rows) ++ (prior_labels ++ [common.ec_common_label]) ++ FLAT (MAP SND rows))` >>
+  `ALL_DISTINCT pending /\ set pending SUBSET allowed /\
+   (!k. MEM k pending ==> label_external done k) /\ set selectors UNION set pending = binds` by
+    (fs[Abbr `pending`, Abbr `binds`, ALL_DISTINCT_APPEND, LIST_TO_SET_APPEND, UNION_SUBSET,
+       MEM_APPEND, EXTENSION] >> conj_tac
+     >- (gen_tac >> qpat_assum `!e. _ ==> e <> common.ec_common_label /\ _`
+          (qspec_then `e` mp_tac) >> Cases_on `e = common.ec_common_label` >> fs[] >>
+         tautLib.TAUT_TAC) >>
+     conj_tac
+     >- (gen_tac >> disch_tac >>
+         qpat_assum `!k. label_external first k /\ _ ==> label_external done k` match_mp_tac >>
+         qpat_assum `!k. _ ==> label_external first k` (qspec_then `k` mp_tac) >>
+         qpat_assum `!e. _ ==> e <> common.ec_common_label /\ _` (qspec_then `k` mp_tac) >>
+         qpat_assum `!e. MEM e selectors ==> ~MEM e (FLAT (MAP FST rows))` (qspec_then `k` mp_tac) >>
+         qpat_assum `!e. _ ==> ~MEM e prior_labels` (qspec_then `k` mp_tac) >>
+         Cases_on `k = fb_label` >> fs[] >> tautLib.TAUT_TAC) >>
+     gen_tac >> tautLib.TAUT_TAC) >>
+  `peak_region_with_scoped_extend_runs mods w allowed (set pending) done last /\ shape_state last` by
+    (qpat_assum `!first prev prior_labels rows jobs. _`
+       (qspecl_then [`done`,`prev ++ [ExternalCommonJob common vars]`,
+        `prior_labels ++ [common.ec_common_label]`,`rows`,`later`] mp_tac) >>
+     impl_tac
+     >- (qpat_assum `ALL_DISTINCT pending` mp_tac >>
+         qpat_assum `set pending SUBSET allowed` mp_tac >>
+         qpat_assum `!k. MEM k pending ==> _` mp_tac >>
+         asm_simp_tac bool_ss [Abbr `pending`, MEM, MEM_APPEND, ALL_DISTINCT,
+           LIST_TO_SET, LIST_TO_SET_APPEND, INSERT_SUBSET, UNION_SUBSET, EMPTY_SUBSET,
+           GSYM APPEND_ASSOC, APPEND] >>
+         conj_tac >- (irule LIST_REL_APPEND_suff >> simp[]) >>
+         conj_tac >- (qpat_assum `ALL_DISTINCT (fb_label::_)` mp_tac >>
+                      simp_tac bool_ss [ALL_DISTINCT, GSYM APPEND_ASSOC, APPEND]) >>
+         qpat_assum `jobs = _` (fn th =>
+           qpat_assum `compile_external_jobs (prev ++ jobs) cut = _` (ACCEPT_TAC o SUBS [th]))) >>
+     simp[Abbr `pending`, LIST_TO_SET_APPEND]) >>
+  `peak_target_region_step w allowed binds first last` by
+    (qpat_assum `set selectors UNION _ = binds` (SUBST1_TAC o SYM) >>
+     irule peak_target_region_step_compose >> qexists_tac `done` >> conj_tac >>
+     irule (el 4 (CONJUNCTS peak_target_region_step_rules))
+     >- (qexistsl_tac [`allowed`,`set selectors`] >> simp[SUBSET_DEF]) >>
+     qexistsl_tac [`allowed`,`set pending`] >> simp[SUBSET_DEF]) >>
+  `peak_target_emit_step allowed first done` by fs[peak_target_region_step_def] >>
+  asm_rewrite_tac[] >>
+  mp_tac (SIMP_RULE bool_ss [] (Q.INST [`a` |-> `first`,`b` |-> `done`,`c` |-> `last`,
+    `t` |-> `allowed`,`more` |-> `allowed`,`p` |-> `binds`,`binds` |-> `set pending`]
+    peak_target_scoped_runs_after_plain_prefix)) >>
+  RULE_ASSUM_TAC (CONV_RULE (REDEPTH_CONV BETA_CONV)) >> asm_simp_tac bool_ss []
 QED
