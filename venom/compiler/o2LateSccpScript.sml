@@ -1564,7 +1564,56 @@ Theorem sccp_decode_read_transfer:
        (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label s.vs_inst_idx).sl_vals
        i) s
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all decodeAbortDefsTheory.decode_read_at_window >>
+  disch_then (fn th => qpat_x_assum `decode_read_at f i s` (strip_assume_tac o REWRITE_RULE [th])) >>
+  rename1 `read_window_anchored bb.bb_instructions s.vs_inst_idx m` >>
+  rename1 `step_inst_base i s = OK u` >>
+  qabbrev_tac `k = s.vs_inst_idx` >>
+  qabbrev_tac `bi = sccp_rf_image f bb` >>
+  qabbrev_tac `j = sccp_inst (sccp_trace_at f bb k).sl_vals i` >>
+  `lookup_block bb.bb_label f.fn_blocks = SOME bb` by metis_tac[lookup_block_label] >>
+  `sccp_lattice_agrees (sccp_trace_at f bb k) s` by simp[Abbr `k`] >>
+  `k < m /\ m < LENGTH bb.bb_instructions` by fs[decodeAbortDefsTheory.read_window_anchored_def] >>
+  `k < LENGTH bb.bb_instructions /\ i = EL k bb.bb_instructions` by fs[get_instruction_def] >>
+  `(sccp_trace_at f bb k).sl_executable` by fs[sccp_lattice_agrees_def] >>
+  drule_all (Q.INST [`lbl` |-> `s.vs_current_bb`] sccp_decode_read_window_image) >>
+  strip_tac >> rename1 `lookup_block s.vs_current_bb g.fn_blocks = SOME bb'` >>
+  `lookup_block s.vs_current_bb g.fn_blocks = SOME (bb with bb_instructions := bi)` by
+    (drule sccp_block_image >> disch_then SUBST1_TAC >> simp[lookup_block_map,Abbr `bi`]) >>
+  `bb' = bb with bb_instructions := bi` by metis_tac[optionTheory.SOME_11] >>
+  `i.inst_opcode <> PHI /\ i.inst_opcode <> INVOKE` by fs[MEM] >>
+  `step_inst_base j s = OK u` by
+    (fs[Abbr `j`,sccp_lattice_agrees_def] >> metis_tac[sccp_decode_base_correct]) >>
+  qabbrev_tac `start = \v. update_var out v u with vs_inst_idx := SUC k` >>
+  `!v. pure_decode_run (TAKE (m - k) (DROP (SUC k) bi)) (start v)` by
+    (simp[Abbr `bi`] >> gen_tac >> irule sccp_decode_suffix >> simp[Abbr `start`] >>
+     `SUC k + (m - k) <= LENGTH bb.bb_instructions` by decide_tac >> simp[] >>
+     metis_tac[sccp_decode_read_successor_agrees]) >>
+  mp_tac (Q.INST [`bi` |-> `bi`, `k` |-> `k`, `start` |-> `start`]
+    (INST_TYPE [alpha |-> ``:256 word``]
+       dftReadWindowFaultTheory.read_window_uniform_faulting_prefix)) >>
+  impl_tac
+  >- (gen_tac >> qpat_assum `!v. pure_decode_run _ (start v)` (qspec_then `v`
+        (strip_assume_tac o MATCH_MP (SPEC_ALL decodeAbortDefsTheory.pure_decode_run_first_fault_prefix))) >>
+      rename1 `h < LENGTH (TAKE _ _)` >>
+      `h + SUC k <= m /\ h < m - k` by (fs[LENGTH_TAKE_EQ] >> decide_tac) >>
+      `h + SUC k < LENGTH bi` by (fs[Abbr `bi`] >> decide_tac) >>
+      `EL h (TAKE (m - k) (DROP (SUC k) bi)) = EL (h + SUC k) bi` by
+        asm_simp_tac std_ss [EL_TAKE,EL_DROP] >>
+      `(EL (h + SUC k) bi).inst_opcode = ASSERT` by
+        (qpat_assum `EL h (TAKE _ _) = _` (fn eq =>
+           qpat_assum `decode_fault_at _ _`
+             (ACCEPT_TAC o CONJUNCT1 o PURE_REWRITE_RULE [eq,decodeAbortDefsTheory.decode_fault_at_def]))) >>
+      qexists_tac `h + SUC k` >> conj_tac
+      >- (fs[Abbr `bi`] >> irule sccp_read_window_anchored >> simp[] >> qexists_tac `m` >> simp[]) >>
+      `h + SUC k - k = SUC h` by decide_tac >>
+      pop_assum SUBST1_TAC >> fs[TAKE_TAKE_T]) >>
+  strip_tac >>
+  mp_tac (Q.INST [`fn` |-> `g`, `inst` |-> `j`, `bb` |-> `bb'`] decodeAbortDefsTheory.decode_read_at_window) >>
+  impl_tac >- fs[Abbr `j`,Abbr `k`] >>
+  disch_then (fn th => ONCE_REWRITE_TAC [th]) >>
+  fs[Abbr `j`,Abbr `k`,Abbr `start`] >> qexists_tac `m'` >> simp[]
 QED
 
 Theorem sccp_aligned_visit_memory:
