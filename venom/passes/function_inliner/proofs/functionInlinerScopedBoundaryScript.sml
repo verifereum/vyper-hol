@@ -2174,7 +2174,11 @@ Proof
   strip_tac >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - untested unlanded prelude support. Diagnostic only.
+Triviality inl_boundary_discarded_suffix:
+  !code k omitted.
+    lookup_block lbl fn.fn_blocks = SOME bb /\ DROP k bb.bb_instructions = code /\
+    inl_boundary_discarded fn lbl k omitted ==>
+    inl_decode_suffix_no_stale_reads omitted code
 Proof
   Induct >> simp[inl_decode_suffix_no_stale_reads_def] >>
   rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
@@ -2198,17 +2202,11 @@ Proof
   first_x_assum (qspecl_then [`SUC k`, `omitted DIFF set h.inst_outputs`] mp_tac) >>
   simp[]
 QED
-*)
-Triviality inl_boundary_discarded_suffix:
-  !code k omitted.
-    lookup_block lbl fn.fn_blocks = SOME bb /\ DROP k bb.bb_instructions = code /\
-    inl_boundary_discarded fn lbl k omitted ==>
-    inl_decode_suffix_no_stale_reads omitted code
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - untested unlanded prelude support. Diagnostic only.
+Triviality inl_boundary_discarded_decode:
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  inl_boundary_discarded fn lbl k omitted ==>
+  inl_decode_no_stale_reads omitted (DROP k bb.bb_instructions)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   Cases_on `k < LENGTH bb.bb_instructions` >| [
@@ -2227,14 +2225,6 @@ Proof
       qexistsl_tac [`bb`, `fn`, `SUC k`, `lbl`] >> simp[]) >>
   irule inl_boundary_discarded_suffix >>
   qexistsl_tac [`bb`, `fn`, `k`, `lbl`] >> simp[]
-QED
-*)
-Triviality inl_boundary_discarded_decode:
-  lookup_block lbl fn.fn_blocks = SOME bb /\
-  inl_boundary_discarded fn lbl k omitted ==>
-  inl_decode_no_stale_reads omitted (DROP k bb.bb_instructions)
-Proof
-  cheat
 QED
 
 Overload inl_boundary_window_walk[local] =
@@ -2282,7 +2272,17 @@ Proof
   fs[contractABITheory.ceil32_def, fmpAlignmentTheory.ceil32_div_mul, arithmeticTheory.MULT_COMM]
 QED
 
-(* TEMPORARILY CHEATED - untested unlanded prelude support. Diagnostic only.
+Triviality inl_boundary_window_live_values:
+  inliner_shape_ok_at shape C /\ param_layout_ok f0.if_fn /\
+  extend_restore_ok f0.if_fn.fn_blocks ob k mids cb r /\
+  (EL k ob.bb_instructions).inst_outputs = [v] /\
+  inl_R lo D tn0 sites0 saved (inl_site_clone_ids site) (f0::fs) opn.ia_state /\
+  saved SUBMAP dyn /\
+  inl_boundary_window_walk C C' site PG HP ob k mids cb r fs f0 opn i0 saved
+    (f with if_tvar := live_tv) a dyn ==>
+  inl_scratch_live_values (pointer_derived_vars f0.if_fn {v}) saved dyn
+    f a.ia_state opn.ia_state.vs_fmp /\
+  EVERY (\g. inl_scratch_live_values {} saved dyn g a.ia_state opn.ia_state.vs_fmp) fs
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qpat_x_assum `inl_boundary_window_walk C C' site PG HP ob k mids cb r fs f0 opn i0 saved
@@ -2298,24 +2298,9 @@ Proof
     `sites` |-> `sites0`, `ids` |-> `inl_site_clone_ids site`, `opening` |-> `ob`,
     `closing` |-> `cb`,
     `q` |-> `(step_taint i0 f0.if_state sp (entry_taint with t_var := f0.if_tvar)).t_var`]
-    (Q.INST [`a` |-> `k`] (SPEC_ALL inl_restore_window_prefix_live_values_at))) >>
+    (Q.INST [`a` |-> `k`] (SPEC_ALL inl_restore_window_prefix_live_values_layout_at))) >>
   impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE fs[])) >>
   simp[inl_boundary_scratch_tvar]
-QED
-*)
-Triviality inl_boundary_window_live_values:
-  inliner_shape_ok_at shape C /\ canonical_param_prefix f0.if_fn /\
-  extend_restore_ok f0.if_fn.fn_blocks ob k mids cb r /\
-  (EL k ob.bb_instructions).inst_outputs = [v] /\
-  inl_R lo D tn0 sites0 saved (inl_site_clone_ids site) (f0::fs) opn.ia_state /\
-  saved SUBMAP dyn /\
-  inl_boundary_window_walk C C' site PG HP ob k mids cb r fs f0 opn i0 saved
-    (f with if_tvar := live_tv) a dyn ==>
-  inl_scratch_live_values (pointer_derived_vars f0.if_fn {v}) saved dyn
-    f a.ia_state opn.ia_state.vs_fmp /\
-  EVERY (\g. inl_scratch_live_values {} saved dyn g a.ia_state opn.ia_state.vs_fmp) fs
-Proof
-  cheat
 QED
 
 Triviality inl_boundary_window_open_step:
@@ -2942,7 +2927,33 @@ Overload inl_boundary_windows_with[local] =
       inl_boundary_pending_with opening_ok row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs
         suspended sites dyn f a ob k mids cb r``
 
-(* TEMPORARILY CHEATED - untested unlanded prelude support. Diagnostic only.
+Triviality inl_boundary_window_decoder_at:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
+  inl_boundary_windows_with opening_ok row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs
+    suspended sites dyn f a /\
+  inl_boundary_discarded fn s.vs_current_bb s.vs_inst_idx (discarded owner) /\
+  inliner_shape_ok_at shape C /\ vs.vs_allocas = FEMPTY /\
+  (!fn inst st. raw_reachable vs C' fn inst st /\ inst.inst_opcode = DALLOCA /\
+    opening_ok inst st ==> w2n st.vs_fmp < 2 ** 254) /\
+  a.ia_state.vs_alloca_next < 2 ** 254 /\
+  extend_restore_ok fn.fn_blocks ob k mids cb r /\
+  extend_decode_window_ok fn ob k mids cb r /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  inl_restore_inside ob k mids cb r bb s.vs_inst_idx /\
+  s.vs_inst_idx < LENGTH bb.bb_instructions ==>
+  ?discard' g.
+    inl_site_boundary_projected discard' vs C C' lo D site
+      (JointConfig stk PG G tn fn i s oms om hs h)
+      n owner U B HP H g fs a suspended sites dyn /\
+    discarded owner SUBSET discard' owner /\
+    g.if_fn = f.if_fn /\ g.if_var = f.if_var /\
+    inl_decode_forward_room sites dyn g a.ia_state /\
+    (!v. v IN discard' owner ==> ~retpc_var fn v) /\
+    (!b. lookup_block s.vs_current_bb fn.fn_blocks = SOME b ==>
+      inl_decode_no_stale_reads (discard' owner) (DROP s.vs_inst_idx b.bb_instructions))
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `f.if_state = s /\ f.if_fn = fn /\ inl_at_activation vs C' a /\
@@ -2963,8 +2974,18 @@ Proof
   `f0.if_fn = fn /\ inl_R lo D tn0 sites0 saved (inl_site_clone_ids site) (f0::fs) opn.ia_state /\
    inl_dynamic_geometry (dyn_floor C vs) saved s0 opn.ia_state /\ inl_at_activation vs C' opn` by
     fs[inl_site_boundary_projected_def] >>
-  `canonical_param_prefix f0.if_fn /\ retpc_shape_ok fn` by
-    (drule_all inl_boundary_source_shape_at >> simp[]) >>
+  drule_all_then strip_assume_tac inl_boundary_source_inst_shape_at >>
+  `param_layout_ok f0.if_fn` by
+    (asm_rewrite_tac[] >> Cases_on `shape` >>
+     qpat_x_assum `inliner_shape_ok_at _ C`
+       (MAP_EVERY assume_tac o CONJUNCTS o BETA_RULE o
+        PURE_REWRITE_RULE [inliner_shape_ok_at_def, inliner_shape_ok_def,
+                           LET_THM, EVERY_MEM, scoped_count_reachable_ctx]) >>
+     qpat_assum `!g. MEM g _ ==> param_layout_ok g /\ _`
+       (fn row =>
+         qpat_assum `MEM fn (reachable_ctx C).ctx_functions`
+           (ACCEPT_TAC o CONJUNCT1 o MP (Q.SPEC `fn` row) o
+            PURE_REWRITE_RULE [scoped_count_reachable_ctx]))) >>
   `inl_scratch_live_values (pointer_derived_vars fn {v}) saved dyn f a.ia_state opn.ia_state.vs_fmp` by
     (mp_tac (SPEC_ALL inl_boundary_window_live_values) >> gvs[]) >>
   `i0 = EL k ob.bb_instructions` by
@@ -3032,37 +3053,6 @@ Proof
   irule inl_extend_window_decode_walk >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`k`, `cb`, `fn`, `mids`, `ob`, `r`, `v`] >> simp[]
-QED
-*)
-Triviality inl_boundary_window_decoder_at:
-  inl_site_boundary_projected discarded vs C C' lo D site
-    (JointConfig stk PG G tn fn i s oms om hs h)
-    n owner U B HP H f fs a suspended sites dyn /\
-  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-  inl_boundary_windows_with opening_ok row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs
-    suspended sites dyn f a /\
-  inl_boundary_discarded fn s.vs_current_bb s.vs_inst_idx (discarded owner) /\
-  inliner_shape_ok_at shape C /\ vs.vs_allocas = FEMPTY /\
-  (!fn inst st. raw_reachable vs C' fn inst st /\ inst.inst_opcode = DALLOCA /\
-    opening_ok inst st ==> w2n st.vs_fmp < 2 ** 254) /\
-  a.ia_state.vs_alloca_next < 2 ** 254 /\
-  extend_restore_ok fn.fn_blocks ob k mids cb r /\
-  extend_decode_window_ok fn ob k mids cb r /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  inl_restore_inside ob k mids cb r bb s.vs_inst_idx /\
-  s.vs_inst_idx < LENGTH bb.bb_instructions ==>
-  ?discard' g.
-    inl_site_boundary_projected discard' vs C C' lo D site
-      (JointConfig stk PG G tn fn i s oms om hs h)
-      n owner U B HP H g fs a suspended sites dyn /\
-    discarded owner SUBSET discard' owner /\
-    g.if_fn = f.if_fn /\ g.if_var = f.if_var /\
-    inl_decode_forward_room sites dyn g a.ia_state /\
-    (!v. v IN discard' owner ==> ~retpc_var fn v) /\
-    (!b. lookup_block s.vs_current_bb fn.fn_blocks = SOME b ==>
-      inl_decode_no_stale_reads (discard' owner) (DROP s.vs_inst_idx b.bb_instructions))
-Proof
-  cheat
 QED
 
 (* TEMPORARILY CHEATED - untested unlanded prelude support. Diagnostic only.
