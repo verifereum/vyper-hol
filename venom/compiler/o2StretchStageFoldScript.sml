@@ -1053,7 +1053,7 @@ Proof
     (qpat_assum `h = FST _` (fn th => PURE_REWRITE_TAC [th]) >> simp[ac_transform_entry_label]) >>
   `fn_entry_state f t` by fs[fn_entry_state_def] >>
   `le_padded_control {} (s with vs_gas_readings := t.vs_gas_readings) t` by
-    metis_tac[mid_ac49_entry_control] >>
+    metis_tac[mid_frame_same_function_control] >>
   `s.vs_labels = t.vs_labels` by
     fs[le_padded_control_def,padded_exec_equiv_def,execution_frame_def,venom_state_component_equality] >>
   `ctx_labels_bound X t.vs_labels` by metis_tac[] >>
