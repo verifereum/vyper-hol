@@ -2546,7 +2546,18 @@ Proof
   qexistsl_tac [`a`,`discarded`,`dyn`,`sites`] >> simp[SUBMAP_REFL]
 QED
 
-(* TEMPORARILY CHEATED - untested unlanded prelude support. Diagnostic only.
+Triviality inl_boundary_project_more:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  discard' owner = discarded owner UNION extra /\
+  (!u. MEM u U ==> discard' u.of_owner = discarded u.of_owner) ==>
+  ?g. inl_site_boundary_projected discard' vs C C' lo D site
+        (JointConfig stk PG G tn fn i s oms om hs h)
+        n owner U B HP H g fs a suspended sites dyn /\
+      g.if_fn = f.if_fn /\ g.if_state = f.if_state /\ g.if_var = f.if_var /\
+      g.if_prov = DRESTRICT f.if_prov (COMPL extra) /\
+      g.if_occ = DRESTRICT f.if_occ (COMPL extra)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qhdtm_assum `inl_site_boundary_projected`
@@ -2596,22 +2607,6 @@ Proof
      impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE fs[Abbr `g`])) >>
      disch_then ACCEPT_TAC) >>
   qexists_tac `g` >> asm_rewrite_tac[] >> simp[Abbr `g`]
-QED
-*)
-Triviality inl_boundary_project_more:
-  inl_site_boundary_projected discarded vs C C' lo D site
-    (JointConfig stk PG G tn fn i s oms om hs h)
-    n owner U B HP H f fs a suspended sites dyn /\
-  discard' owner = discarded owner UNION extra /\
-  (!u. MEM u U ==> discard' u.of_owner = discarded u.of_owner) ==>
-  ?g. inl_site_boundary_projected discard' vs C C' lo D site
-        (JointConfig stk PG G tn fn i s oms om hs h)
-        n owner U B HP H g fs a suspended sites dyn /\
-      g.if_fn = f.if_fn /\ g.if_state = f.if_state /\ g.if_var = f.if_var /\
-      g.if_prov = DRESTRICT f.if_prov (COMPL extra) /\
-      g.if_occ = DRESTRICT f.if_occ (COMPL extra)
-Proof
-  cheat
 QED
 
 (* TEMPORARILY CHEATED - untested unlanded prelude support. Diagnostic only.
