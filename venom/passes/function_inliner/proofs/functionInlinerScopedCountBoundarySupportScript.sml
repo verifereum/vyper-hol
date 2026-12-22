@@ -195,38 +195,6 @@ Proof
   cheat
 QED
 
-Theorem inl_reach_byte_inputs_from_values_addr_only:
-  MEM i.inst_opcode [MLOAD;MSTORE;MSTORE8;MCOPY;CALLDATACOPY;CODECOPY;
-                     RETURNDATACOPY;DLOADBYTES;EXTCODECOPY] /\
-  inst_wf i /\ j.inst_opcode = i.inst_opcode /\ j.inst_operands = MAP M i.inst_operands /\
-  taint_ok (fn : ir_function) tn i ss /\
-  (!a. MEM a i.inst_operands ==> ?x y.
-     eval_operand a ss = SOME x /\ eval_operand (M a) ts = SOME y) /\
-  (!a. MEM a i.inst_operands /\
-       (!v. a = Var v ==> ~ptr_addr_only v i) ==>
-       !x y. eval_operand a ss = SOME x /\ eval_operand (M a) ts = SOME y ==>
-         word_agree_except (op_taint tn a) x y) /\
-  (!writing n io x y k.
-    (if writing then mem_write_ops i else mem_read_ops i) = SOME io /\
-    eval_operand io.iao_ofst ss = SOME x /\ eval_operand (M io.iao_ofst) ts = SOME y /\
-    op_taint tn io.iao_ofst = {} /\
-    MEM (w2n x,n) ((if writing then source_memory_write_ranges else source_memory_read_ranges) i ss) /\
-    k < n ==> R (w2n x+k) (w2n y+k)) ==>
-  inl_reach_memory_inputs R tn i ss j ts
-Proof
-  cheat
-QED
-
-Theorem inl_reach_byte_step_operands_defined:
-  MEM i.inst_opcode [MLOAD;MSTORE;MSTORE8;MCOPY;CALLDATACOPY;CODECOPY;
-                     RETURNDATACOPY;DLOADBYTES;EXTCODECOPY] /\
-  LENGTH j.inst_operands = LENGTH i.inst_operands /\ inst_wf i /\
-  j.inst_opcode = i.inst_opcode /\ step_inst fuel C j t = OK tp ==>
-  !a. MEM a j.inst_operands ==> IS_SOME (eval_operand a t)
-Proof
-  cheat
-QED
-
 Theorem inl_reach_effect_taint_step:
   inl_reach_shared_taint tn tt /\ inl_reach_mem_taint lo sites dyn tn tt /\
   inl_reach_effect_inputs lo sites dyn i s j t (OK sp) /\

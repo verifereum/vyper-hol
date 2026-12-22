@@ -1,7 +1,7 @@
 Theory functionInlinerSiteReachMemoryBytes
 Ancestors
   functionInlinerSiteReachMemoryStep functionInlinerSiteReachSync
-  functionInlinerSiteRel lowerDloadSafetyValues ptrDiscipline memLocDefs
+  functionInlinerSiteRel lowerDloadSafetyValues ptrDiscipline memLocDefs o2PtrRow
   contextCodegenRel codegenRel venomExecSemantics venomState venomWf venomInst
   list words option pred_set arithmetic
 Libs
@@ -9,7 +9,7 @@ Libs
 
 (* Even zero-length copies evaluate every operand. Only the RETURNDATACOPY
    bounds check can reject a fully evaluated list in this family. *)
-Theorem byte_step_operands_defined[local]:
+Theorem inl_reach_byte_step_operands_defined:
   MEM i.inst_opcode [MLOAD;MSTORE;MSTORE8;MCOPY;CALLDATACOPY;CODECOPY;
                      RETURNDATACOPY;DLOADBYTES;EXTCODECOPY] /\
   LENGTH j.inst_operands = LENGTH i.inst_operands /\ inst_wf i /\
@@ -33,10 +33,12 @@ QED
 fun byte_scalar_tac a =
   qpat_assum `!a. MEM a i.inst_operands /\ _ ==> !x y. _`
     (qspec_then a mp_tac) >>
-  (impl_tac >- (simp[Excl "FILTER", mem_read_ops_def, mem_write_ops_def] >>
-     rpt strip_tac >> gvs[Excl "FILTER"] >>
-     qpat_x_assum `FILTER _ _ = _` mp_tac >>
-     simp[FILTER] >> rpt IF_CASES_TAC >> simp[])) >>
+  (impl_tac >- (
+     simp[Excl "FILTER", ptr_addr_only_def, mem_read_ops_def, mem_write_ops_def] >>
+     rpt strip_tac >> gvs[Excl "FILTER", AllCaseEqs()] >>
+     FIRST [qpat_x_assum `FILTER _ _ = _` mp_tac,
+            qpat_x_assum `LENGTH _ = _` mp_tac] >>
+     simp[FILTER] >> rpt IF_CASES_TAC >> gvs[])) >>
   simp[ld_word_agree_empty]
 
 fun byte_values_tac a =
@@ -64,7 +66,7 @@ val byte_copy_arguments_tac =
   (`op_taint tn b = {}` by byte_clean_tac `b`) >>
   (`n = m` by byte_scalar_tac `b`)
 
-Theorem byte_inputs_from_values[local]:
+Triviality byte_inputs_from_scalar_values:
   MEM i.inst_opcode [MLOAD;MSTORE;MSTORE8;MCOPY;CALLDATACOPY;CODECOPY;
                      RETURNDATACOPY;DLOADBYTES;EXTCODECOPY] /\
   inst_wf i /\ j.inst_opcode = i.inst_opcode /\ j.inst_operands = MAP M i.inst_operands /\
@@ -73,7 +75,8 @@ Theorem byte_inputs_from_values[local]:
      eval_operand a ss = SOME x /\ eval_operand (M a) ts = SOME y) /\
   (!a. MEM a i.inst_operands /\
        (FILTER ($= a) i.inst_operands = [a] ==>
-        !io. mem_read_ops i = SOME io \/ mem_write_ops i = SOME io ==> io.iao_ofst <> a) ==>
+        !io. mem_read_ops i = SOME io \/ mem_write_ops i = SOME io ==> io.iao_ofst <> a) /\
+       (!v. a = Var v ==> ~ptr_addr_only v i) ==>
        !x y. eval_operand a ss = SOME x /\ eval_operand (M a) ts = SOME y ==>
          word_agree_except (op_taint tn a) x y) /\
   (!writing n io x y k.
@@ -143,6 +146,31 @@ Proof
   gvs[inl_reach_memory_inputs_def,eval_operands_def]
 QED
 
+Theorem inl_reach_byte_inputs_from_values_addr_only:
+  MEM i.inst_opcode [MLOAD;MSTORE;MSTORE8;MCOPY;CALLDATACOPY;CODECOPY;
+                     RETURNDATACOPY;DLOADBYTES;EXTCODECOPY] /\
+  inst_wf i /\ j.inst_opcode = i.inst_opcode /\ j.inst_operands = MAP M i.inst_operands /\
+  taint_ok (fn : ir_function) tn i ss /\
+  (!a. MEM a i.inst_operands ==> ?x y.
+     eval_operand a ss = SOME x /\ eval_operand (M a) ts = SOME y) /\
+  (!a. MEM a i.inst_operands /\
+       (!v. a = Var v ==> ~ptr_addr_only v i) ==>
+       !x y. eval_operand a ss = SOME x /\ eval_operand (M a) ts = SOME y ==>
+         word_agree_except (op_taint tn a) x y) /\
+  (!writing n io x y k.
+    (if writing then mem_write_ops i else mem_read_ops i) = SOME io /\
+    eval_operand io.iao_ofst ss = SOME x /\ eval_operand (M io.iao_ofst) ts = SOME y /\
+    op_taint tn io.iao_ofst = {} /\
+    MEM (w2n x,n) ((if writing then source_memory_write_ranges else source_memory_read_ranges) i ss) /\
+    k < n ==> R (w2n x+k) (w2n y+k)) ==>
+  inl_reach_memory_inputs R tn i ss j ts
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  mp_tac (SPEC_ALL byte_inputs_from_scalar_values) >>
+  impl_tac >- (asm_rewrite_tac[] >> metis_tac[]) >>
+  simp[]
+QED
+
 Theorem inl_reach_memory_inputs_bytes:
   MEM s.rc_inst.inst_opcode [MLOAD;MSTORE;MSTORE8;MCOPY;CALLDATACOPY;CODECOPY;
                        RETURNDATACOPY;DLOADBYTES;EXTCODECOPY] /\
@@ -170,8 +198,8 @@ Proof
   simp_tac bool_ss [LET_THM] >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `LENGTH t.rc_inst.inst_operands = LENGTH s.rc_inst.inst_operands` by simp[] >>
   `!a. MEM a t.rc_inst.inst_operands ==> IS_SOME (eval_operand a t.rc_state)` by
-    metis_tac[byte_step_operands_defined] >>
-  irule byte_inputs_from_values >> asm_simp_tac bool_ss [] >>
+    metis_tac[inl_reach_byte_step_operands_defined] >>
+  irule byte_inputs_from_scalar_values >> asm_simp_tac bool_ss [] >>
   reverse conj_tac >- (qexists_tac `s.rc_fn` >> simp[]) >>
   qexists_tac `inl_map_operand w.rw_frame.if_var` >> asm_simp_tac bool_ss [] >>
   conj_tac >- metis_tac[NOT_IN_EMPTY] >>
