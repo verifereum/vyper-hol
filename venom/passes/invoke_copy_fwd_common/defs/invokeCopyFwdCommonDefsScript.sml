@@ -183,33 +183,34 @@ End
 
 (* ===== Invoke Helpers ===== *)
 
-(* Get the callee function name from an INVOKE instruction.
-   Matches Python _get_invoke_callee. *)
-Definition icf_get_callee_name_def:
-  icf_get_callee_name (inst : instruction) =
-    case inst.inst_operands of
-      (Label lbl :: _) => SOME lbl
-    | _ => NONE
-End
-
 (* Check if invoke has a return buffer using the user operand count. *)
 Definition icf_invoke_has_ret_buf_def:
   icf_invoke_has_ret_buf (fn_meta : (string, invoke_fn_meta) fmap)
                          (functions : ir_function list)
                          (inst : instruction) =
-    case icf_get_callee_name inst of
+    case icf_invoke_layout functions inst of
       NONE => F
-    | SOME name =>
-        case FIND (\fn. fn.fn_name = name) functions of
+    | SOME (name, hidden_pos) =>
+        case FLOOKUP fn_meta name of
           NONE => F
-        | SOME callee =>
-            case FLOOKUP fn_meta name of
-              NONE => F
-            | SOME meta =>
-                let user_arg_count = LENGTH inst.inst_operands -
-                  (if IS_SOME (fn_hidden_fmp_param callee) then 2 else 1) in
-                if user_arg_count <> meta.ifm_invoke_param_count then F
-                else meta.ifm_has_memory_return_buffer
+        | SOME meta =>
+            let user_arg_count =
+              (case hidden_pos of
+                 NONE => LENGTH inst.inst_operands
+               | SOME k => k) - 1 in
+            if user_arg_count <> meta.ifm_invoke_param_count then F
+            else meta.ifm_has_memory_return_buffer
+End
+
+Definition icf_is_readonly_user_op_def:
+  icf_is_readonly_user_op functions (rma : (string, bool list) fmap)
+                          (inst : instruction) (pos : num) =
+    case icf_invoke_layout functions inst of
+      NONE => F
+    | SOME (name, hidden_pos) =>
+        pos <> 0 /\
+        (case hidden_pos of NONE => T | SOME k => pos < k) /\
+        rma_is_readonly rma name (pos - 1)
 End
 
 (* Check if an invoke operand at position pos is readonly.
