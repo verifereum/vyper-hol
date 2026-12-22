@@ -808,7 +808,7 @@ Proof
   strip_tac >> fs[sccp_value_agrees_def]
 QED
 
-Triviality sccp_operand_agrees[local]:
+Theorem sccp_operand_agrees:
   !vals s op w.
     sccp_values_agree vals s /\ eval_operand op s = SOME w ==>
     sccp_value_agrees (const_eval_operand vals op) s.vs_labels w
@@ -991,7 +991,7 @@ Proof
   simp[sccp_transfer_executable] >> decide_tac
 QED
 
-Triviality sccp_phi_pairs_resolve[local]:
+Theorem sccp_phi_pairs_resolve:
   !pred ops.
     resolve_phi pred ops =
       OPTION_MAP SND (FIND (\(lbl, op). lbl = pred) (sccp_phi_pairs ops))
