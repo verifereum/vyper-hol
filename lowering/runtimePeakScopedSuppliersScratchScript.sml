@@ -17,19 +17,41 @@ Theorem linked_runtime_group_regions_scoped:
         env.ce_ctor_exit_label = NONE /\ compile_state_ok st /\ shape_state st /\
         cenv_shape_mode_ok (K T) F st env ==>
         peak_region_with_scoped_extend_runs window {} {} st
-          (SND (compile_stmts env NoLoop ty ss st)))
+          (SND (compile_stmts env NoLoop ty ss st)) /\
+          shape_state (SND (compile_stmts env NoLoop ty ss st)))
   | ExternalDefaults common entries specs offset =>
       common.ec_env.ce_ctor_exit_label = NONE /\
       (!env ty st. env.ce_func_defaults = common.ec_env.ce_func_defaults /\
         env.ce_ctor_exit_label = NONE /\ compile_state_ok st /\ shape_state st /\
         cenv_shape_mode_ok (K T) F st env ==>
         peak_region_with_scoped_extend_runs window {} {} st
-          (SND (compile_stmts env NoLoop ty common.ec_body st))) /\
+          (SND (compile_stmts env NoLoop ty common.ec_body st)) /\
+          shape_state (SND (compile_stmts env NoLoop ty common.ec_body st))) /\
       (!e ct st. MEM e (MAP (\(_,_,d). d) specs) /\
         compile_state_ok st /\ shape_state st /\
         cenv_shape_mode_ok (K T) F st common.ec_env ==>
         peak_region_with_scoped_extend_runs window {} {} st
           (SND (compile_expr common.ec_env ct e st)))) groups
+Proof
+  cheat
+QED
+
+Theorem runtime_common_body_region_scoped:
+  external_common_shape_mode_ok F common /\ common.ec_env.ce_ctor_exit_label = NONE /\
+  (!env ty st. env.ce_func_defaults = common.ec_env.ce_func_defaults /\
+    env.ce_ctor_exit_label = NONE /\ compile_state_ok st /\ shape_state st /\
+    cenv_shape_mode_ok (K T) F st env ==>
+    peak_region_with_scoped_extend_runs window {} {} st
+      (SND (compile_stmts env NoLoop ty common.ec_body st)) /\
+      shape_state (SND (compile_stmts env NoLoop ty common.ec_body st))) /\
+  compile_state_ok st /\ shape_state st /\ kwarg_vars_shape_mode (K T) F st vars ==>
+  peak_region_with_scoped_extend_runs window {} {} st
+    (SND (compile_common_function_body common.ec_env common.ec_pos_args vars
+      common.ec_nonreentrant common.ec_nkey common.ec_transient common.ec_view
+      common.ec_body common.ec_return st)) /\
+  shape_state (SND (compile_common_function_body common.ec_env common.ec_pos_args vars
+    common.ec_nonreentrant common.ec_nkey common.ec_transient common.ec_view
+    common.ec_body common.ec_return st))
 Proof
   cheat
 QED
@@ -54,7 +76,8 @@ Theorem deploy_constructor_entry_region_scoped:
   (!env st. env.ce_func_defaults = ce.ce_func_defaults /\ env.ce_return_pc = NONE /\
     compile_state_ok st /\ shape_state st /\ cenv_shape_mode_ok (K T) F st env ==>
     peak_region_with_scoped_extend_runs window (peak_stmt_targets env NoLoop) {} st
-      (SND (compile_stmts env NoLoop NoneT fbody st))) /\
+      (SND (compile_stmts env NoLoop NoneT fbody st)) /\
+      shape_state (SND (compile_stmts env NoLoop NoneT fbody st))) /\
   compile_state_ok s /\ shape_state s ==>
   peak_region_with_scoped_extend_runs window {} {} s
     (SND (compile_generate_deploy T runtime_size cap args data_size [] ce fbody pay nr key tr s))
@@ -91,6 +114,7 @@ fun print_statement_inventory (name, tm) =
   end;
 
 val _ = List.app print_statement_inventory [
+  ("runtime_common_body_region_scoped", concl runtime_common_body_region_scoped),
   ("linked_runtime_group_regions_scoped", concl linked_runtime_group_regions_scoped),
   ("linked_internal_package_regions_scoped", concl linked_internal_package_regions_scoped),
   ("deploy_constructor_entry_region_scoped", concl deploy_constructor_entry_region_scoped),

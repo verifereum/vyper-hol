@@ -7,7 +7,7 @@ Ancestors
   runtimePeakMemoryCode runtimePeakMemoryPackage loweringOutputFreshness linkedDeployDallocaWindows cfgTransform slotLoopFirstRepeat wordCopyFirstRepeat
   exprLoweringProps stmtLoweringMono
   venomInstructionPositionProps stmtLowering fragExec
-  compileEnv context emitHelper emitHelperProps venomInst
+  compileEnv context emitHelper emitHelperProps venomInst typedCopyDomain vyperTypeContract
   list rich_list pred_set relation arithmetic
 
 Theorem restore_loop_counter_excluded:
@@ -1651,6 +1651,8 @@ QED
    to one of the two concrete copy runs that supplies its own result. *)
 Theorem restore_extend_positions:
   compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') /\
+  shape_state st /\ cenv_shape_mode_ok (K T) F st cenv /\
+  acyclic_struct_metadata cenv.ce_struct_fields /\
   plain_operand (not_fresh_at st) st dst /\
   value_shape_ok (not_fresh_at st) st src_vv /\
   (!b. cenv.ce_imm_alloca = SOME b ==> plain_operand (not_fresh_at st) st b) /\
@@ -1681,6 +1683,8 @@ QED
 
 Theorem restore_extend_cut_discipline:
   compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') /\
+  shape_state st /\ cenv_shape_mode_ok (K T) F st cenv /\
+  acyclic_struct_metadata cenv.ce_struct_fields /\
   plain_operand (not_fresh_at st) st dst /\
   value_shape_ok (not_fresh_at st) st src_vv /\
   (!b. cenv.ce_imm_alloca = SOME b ==> plain_operand (not_fresh_at st) st b) /\
@@ -1718,6 +1722,8 @@ Theorem lowered_inl_restore_discipline_from_cuts:
       ?opening a mids cenv dst loc elem cap src_ty src_vv st st'.
         extend_restore_ok fn.fn_blocks opening a mids closing r /\
         compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') /\
+        shape_state st /\ cenv_shape_mode_ok (K T) F st cenv /\
+        acyclic_struct_metadata cenv.ce_struct_fields /\
         plain_operand (not_fresh_at st) st dst /\
         value_shape_ok (not_fresh_at st) st src_vv /\
         (!b. cenv.ce_imm_alloca = SOME b ==> plain_operand (not_fresh_at st) st b) /\
@@ -1737,12 +1743,15 @@ QED
 Theorem lowered_unit_setfmp_extend_anchored_cut:
   (if deploy then lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bytecode
    else lower_vyper_runtime_unit_mods mods exps rpolicy) = SOME unit /\
+  check_contract deploy layouts addr mods = SOME art /\
   MEM fn unit.cu_context.ctx_functions /\ wf_function fn /\
   MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
   (EL r closing.bb_instructions).inst_opcode = SETFMP ==>
   ?opening a mids cenv dst loc elem cap src_ty src_vv st st'.
     extend_restore_ok fn.fn_blocks opening a mids closing r /\
     compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') /\
+    shape_state st /\ cenv_shape_mode_ok (K T) F st cenv /\
+    acyclic_struct_metadata cenv.ce_struct_fields /\
     plain_operand (not_fresh_at st) st dst /\
     value_shape_ok (not_fresh_at st) st src_vv /\
     (!b. cenv.ce_imm_alloca = SOME b ==> plain_operand (not_fresh_at st) st b) /\
@@ -1755,6 +1764,7 @@ QED
 Theorem lowered_inl_restore_discipline_from_anchored_unit:
   (if deploy then lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bytecode
    else lower_vyper_runtime_unit_mods mods exps rpolicy) = SOME unit /\
+  check_contract deploy layouts addr mods = SOME art /\
   EVERY wf_function unit.cu_context.ctx_functions ==>
   EVERY inl_restore_discipline unit.cu_context.ctx_functions
 Proof

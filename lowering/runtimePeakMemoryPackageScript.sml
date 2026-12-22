@@ -1489,17 +1489,14 @@ Proof
 QED
 
 Triviality runtime_region_selector_case_scoped:
-  compile_state_ok s /\ k IN a /\ label_external s k /\
-  (!t. compile_state_ok t ==> peak_region_with_scoped_extend_runs w {} {} t (SND (body_code t))) /\
+  compile_state_ok s /\ shape_state s /\ plain_operand s method /\
+  isPREFIX "fn_" k /\ k IN a /\ label_external s k /\
+  (!t. compile_state_ok t /\ shape_state t ==> peak_region_with_scoped_extend_runs w {} {} t (SND (body_code t))) /\
   (!t. t.cs_next_var <= (SND (body_code t)).cs_next_var) ==>
   peak_region_with_scoped_extend_runs w a {k} s (SND (compile_selector_case method sel k body_code s))
 Proof
   strip_tac >>
   qmatch_goalsub_abbrev_tac `peak_region_with_scoped_extend_runs w a {k} s fin` >>
-  `peak_target_region_step w a {k} s fin` by
-    (simp[Abbr `fin`] >> irule (runtime_geometry runtime_region_selector_case) >>
-     asm_simp_tac bool_ss [] >> rpt strip_tac >>
-     irule runtime_region_no_reserved >> fs[]) >>
   qabbrev_tac `prefix = comp_bind (emit_op EQ [method; Lit (n2w sel)])
     (\op. comp_bind (fresh_label "next") (\next.
       comp_ignore_bind (emit_inst JNZ [op; Label k; Label next] [])
@@ -1516,10 +1513,72 @@ Proof
         runtime_region_tac [] >> fs[SUBSET_DEF]) >>
      qpat_x_assum `peak_target_region_step w a {k} s (SND (prefix s))` mp_tac >>
      asm_rewrite_tac[pairTheory.SND]) >>
+  `~is_label_operand method` by fs[plain_operand_def] >>
+  `shape_mode_step (K T) F F jump_label_ok (\st. plain_operand st method)
+      prefix (\u st. T)` by
+    (simp[Abbr `prefix`, comp_ignore_bind_def] >>
+     irule loweringShapeRulesTheory.shape_step_bind_mode >>
+     qexists_tac `\op st. plain_operand st method /\ plain_operand st op` >>
+     reverse conj_tac
+     >- (ho_match_mp_tac shape_step_emit_op_under_mode >>
+         mp_tac (Q.INST [`static` |-> `F`, `VP` |-> `K T`]
+           (Q.SPEC `[method]` loweringShapeRulesTheory.shape_stable_plain_operands_mode)) >>
+         simp[lowered_inst_mode_ok_def, unitShapeDefsTheory.raw_opcode_ok_def,
+           unitShapeDefsTheory.inst_shape_ok_def, unitShapeDefsTheory.label_positions_ok_def,
+           unitShapeDefsTheory.is_read0_opcode_def, mk_inst_def, is_terminator_def,
+           is_param_opcode_def, inst_jump_labels_ok_def, label_or_plain_def,
+           plain_operand_def, stackPlanTypesTheory.is_label_operand_def, unitShapeDefsTheory.operand_case_not_label]) >>
+     qx_gen_tac `op` >> BETA_TAC >>
+     irule loweringShapeRulesTheory.shape_step_bind_mode >>
+     qexists_tac `\lbl st. (plain_operand st method /\ plain_operand st op) /\
+       compiler_label lbl /\ label_sfx "next" lbl` >>
+     reverse conj_tac
+     >- (ho_match_mp_tac loweringShapeRulesTheory.shape_step_fresh_label_sfx_mode >>
+         mp_tac (Q.INST [`static` |-> `F`, `VP` |-> `K T`]
+           (Q.SPEC `[method;op]` loweringShapeRulesTheory.shape_stable_plain_operands_mode)) >> simp[]) >>
+     qx_gen_tac `nl` >> BETA_TAC >>
+     irule shape_step_pre_fact_mode >>
+     qexists_tac `~is_label_operand op /\ compiler_label nl /\ label_sfx "next" nl` >>
+     conj_tac >- simp[plain_operand_def] >> strip_tac >>
+     `k <> nl` by (Cases_on `k` >> fs[label_sfx_def, fresh_label_output_def]) >>
+     irule loweringShapeRulesTheory.shape_step_bind_mode >>
+     qexists_tac `\u st. (plain_operand st method /\ plain_operand st op) /\
+       compiler_label nl /\ label_sfx "next" nl` >>
+     reverse conj_tac
+     >- (ho_match_mp_tac shape_step_emit_inst_under_mode >>
+         mp_tac (Q.INST [`static` |-> `F`, `VP` |-> `K T`]
+           (Q.SPEC `[method;op]` loweringShapeRulesTheory.shape_stable_plain_operands_mode)) >>
+         simp[lowered_inst_mode_ok_def, unitShapeDefsTheory.raw_opcode_ok_def,
+           unitShapeDefsTheory.inst_shape_ok_def, unitShapeDefsTheory.label_positions_ok_def,
+           unitShapeDefsTheory.is_read0_opcode_def, mk_inst_def, is_terminator_def,
+           is_param_opcode_def, inst_jump_labels_ok_def, label_or_plain_def,
+           unitShapeDefsTheory.operand_case_not_label, jump_label_ok_def, stackPlanTypesTheory.is_label_operand_def] >>
+         rpt strip_tac >> gvs[stackPlanTypesTheory.is_label_operand_def, jump_label_ok_def]) >>
+     gen_tac >> BETA_TAC >>
+     irule loweringShapeRulesTheory.shape_step_conseq_mode >>
+     qexistsl_tac [`jump_label_ok`,`\st. T`,`\u st. T`] >>
+     simp[] >> irule loweringShapeRulesTheory.shape_step_bind_mode >>
+     qexists_tac `\u st. T` >> simp[loweringShapeRulesTheory.shape_step_return_mode] >>
+     ho_match_mp_tac loweringShapeRulesTheory.shape_step_new_block_mode >>
+     simp[shape_mode_stable_def, jump_label_ok_def, internal_label_ok_def] >>
+     Cases_on `k` >> fs[]) >>
   `compile_state_ok start` by fs[peak_target_region_step_def, peak_target_emit_step_def] >>
+  `shape_state start` by
+    (qpat_assum `shape_mode_step _ _ _ _ prefix _`
+       (mp_tac o REWRITE_RULE [shape_mode_step_def]) >> disch_then drule >> simp[]) >>
   `peak_region_with_scoped_extend_runs w {} {} start done` by
-    (qpat_assum `!t. compile_state_ok t ==> _` (qspec_then `start` mp_tac) >>
+    (qpat_assum `!t. compile_state_ok t /\ shape_state t ==> _` (qspec_then `start` mp_tac) >>
      asm_simp_tac bool_ss [Abbr `done`]) >>
+  `peak_target_region_step w a {k} s fin` by
+    (qabbrev_tac `action = \t. if t = start then body_code t else (FST (body_code start),t)` >>
+     `fin = SND (compile_selector_case method sel k action s)` by
+       (fs[Abbr `fin`, Abbr `prefix`, Abbr `done`, Abbr `action`,
+           compile_selector_case_def, comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
+        rpt (pairarg_tac >> fs[]) >> gvs[]) >>
+     pop_assum SUBST1_TAC >> irule (runtime_geometry runtime_region_selector_case) >>
+     asm_simp_tac bool_ss [] >> rpt strip_tac >>
+     irule runtime_region_no_reserved >> simp[Abbr `action`] >>
+     Cases_on `t = start` >> fs[Abbr `done`, runtime_step_refl]) >>
   `label_external start next /\ next <> k /\
     s.cs_next_var <= start.cs_next_var /\
     EVERY (\i. i.inst_opcode <> SETFMP) (added_insts s start)` by
@@ -1604,9 +1663,10 @@ Proof
 QED
 
 Theorem runtime_selector_package_scoped:
-  compile_state_ok s /\
-  (!t. compile_state_ok t ==> peak_region_with_scoped_extend_runs w {} {} t
-    (SND (compile_external_function_body ce args nr key tr vw fss rt t))) ==>
+  compile_state_ok s /\ shape_state s /\
+  (!t. compile_state_ok t /\ shape_state t ==> peak_region_with_scoped_extend_runs w {} {} t
+    (SND (compile_external_function_body ce args nr key tr vw fss rt t)) /\
+    shape_state (SND (compile_external_function_body ce args nr key tr vw fss rt t))) ==>
   peak_region_with_scoped_extend_runs w {} {} s
     (SND (compile_external_fn_body (ce,args,cds,pay,nr,key,tr,vw,fss,rt) s))
 Proof
@@ -1619,8 +1679,12 @@ Proof
   qabbrev_tac `c = SND (compile_external_function_body ce args nr key tr vw fss rt b)` >>
   `compile_state_ok b /\ peak_target_emit_step {} s b` by
     fs[peak_target_region_step_def, peak_target_emit_step_def] >>
+  `shape_state b` by
+    (mp_tac (Q.SPECL [`cds`,`pay`]
+      (Q.INST [`VP` |-> `K T`, `static` |-> `F`] compile_entry_checks_shape_mode)) >>
+     simp[shape_mode_step_def] >> disch_then drule >> simp[]) >>
   `peak_region_with_scoped_extend_runs w {} {} b c` by
-    (simp[Abbr `c`] >> first_x_assum drule >> simp[]) >>
+    (simp[Abbr `c`] >> first_x_assum (qspec_then `b` mp_tac) >> simp[]) >>
   `peak_target_region_step w {} {} s c` by
     (irule peak_target_region_step_compose >> qexists_tac `b` >> fs[]) >>
   mp_tac (Q.SPECL [`{}`,`{}`,`s`,`b`,`c`,`{}`,`{}`]
@@ -1636,8 +1700,9 @@ Triviality runtime_region_linear_fn_checks_scoped:
     (!k. MEM k (MAP SND sels) ==> label_external s k) /\
     EVERY (\(sel,k). isPREFIX "fn_" k) sels /\ EVERY (external_fn_shape_mode_ok F) exts /\
     EVERY (\(k,ce,args,cds,pay,nr,key,tr,vw,fss,rt).
-      !t. compile_state_ok t ==> peak_region_with_scoped_extend_runs w {} {} t
-        (SND (compile_external_function_body ce args nr key tr vw fss rt t))) exts ==>
+      !t. compile_state_ok t /\ shape_state t ==> peak_region_with_scoped_extend_runs w {} {} t
+        (SND (compile_external_function_body ce args nr key tr vw fss rt t)) /\
+        shape_state (SND (compile_external_function_body ce args nr key tr vw fss rt t))) exts ==>
     peak_region_with_scoped_extend_runs w a (set (MAP SND sels)) s
       (SND (compile_linear_fn_checks mid sels exts s))
 Proof
@@ -1797,10 +1862,11 @@ Proof
 QED
 
 Triviality runtime_region_fallback_case_scoped:
-  compile_state_ok s /\
+  compile_state_ok s /\ shape_state s /\
   (case fb of NONE => T | SOME (ce,pay,nr,key,tr,vw,fss,rt) =>
-    !t. compile_state_ok t ==> peak_region_with_scoped_extend_runs w {} {} t
-      (SND (compile_fallback_body ce pay nr key tr vw fss rt t))) ==>
+    !t. compile_state_ok t /\ shape_state t ==> peak_region_with_scoped_extend_runs w {} {} t
+      (SND (compile_fallback_body ce pay nr key tr vw fss rt t)) /\
+      shape_state (SND (compile_fallback_body ce pay nr key tr vw fss rt t))) ==>
   peak_region_with_scoped_extend_runs w a {} s (SND ((^runtime_fallback_action fb) s))
 Proof
   Cases_on `fb` >> simp_tac bool_ss [optionTheory.option_case_def] >> strip_tac
@@ -1821,8 +1887,9 @@ Theorem runtime_region_fallback_after_scoped:
   shape_state (SND (m s)) /\ s.cs_next_var <= (SND (m s)).cs_next_var /\
   fallback_shape_mode_ok F fb /\
   (case fb of NONE => T | SOME (ce,pay,nr,key,tr,vw,fss,rt) =>
-    !t. compile_state_ok t ==> peak_region_with_scoped_extend_runs w {} {} t
-      (SND (compile_fallback_body ce pay nr key tr vw fss rt t))) ==>
+    !t. compile_state_ok t /\ shape_state t ==> peak_region_with_scoped_extend_runs w {} {} t
+      (SND (compile_fallback_body ce pay nr key tr vw fss rt t)) /\
+      shape_state (SND (compile_fallback_body ce pay nr key tr vw fss rt t))) ==>
   peak_region_with_scoped_extend_runs w a (k INSERT p) s
     (SND (comp_ignore_bind m (comp_ignore_bind (new_block k) (^runtime_fallback_action fb)) s))
 Proof
@@ -1851,7 +1918,7 @@ Proof
   irule (SIMP_RULE bool_ss [] (Q.INST [`scope` |-> `T`,`track` |-> `F`] runtime_region_partition_bind_scope)) >>
   fs[DISJOINT_ALT, comp_ignore_bind_def, comp_bind_def] >>
   strip_tac >>
-  `!t'. compile_state_ok t' ==>
+  `!t'. compile_state_ok t' /\ shape_state t' ==>
       peak_region_with_scoped_extend_runs w a {} t' (SND (f t'))` by
     (simp_tac bool_ss [] >> rpt strip_tac >>
      mp_tac (Q.INST [`s` |-> `t'`] runtime_region_fallback_case_scoped) >>
@@ -1859,15 +1926,15 @@ Proof
   `peak_target_region_step w a {k} b t` by metis_tac[runtime_step_block, IN_SING] >>
   `peak_target_emit_step a b t /\ compile_state_ok t` by
     fs[peak_target_region_step_def, peak_target_emit_step_def] >>
-  `peak_target_region_step w a {k} b c` by
-    (mp_tac (Q.INST [`s` |-> `b`, `p` |-> `{k}`, `l` |-> `k`, `n` |-> `f`]
-       (INST_TYPE [alpha |-> oneSyntax.one_ty] runtime_step_open_block)) >>
-     simp[comp_ignore_bind_def, comp_bind_def]) >>
   `peak_region_with_scoped_extend_runs w a {} t c` by
-    (qpat_assum `!t'. compile_state_ok t' ==> peak_region_with_scoped_extend_runs _ _ _ _ _`
+    (qpat_assum `!t'. compile_state_ok t' /\ shape_state t' ==> peak_region_with_scoped_extend_runs _ _ _ _ _`
        (qspec_then `t` mp_tac) >>
      qpat_assum `f t = ((),c)` (fn th => ONCE_REWRITE_TAC [th]) >>
-     simp_tac bool_ss [pairTheory.SND] >> disch_then (drule_then ACCEPT_TAC)) >>
+     simp_tac bool_ss [pairTheory.SND] >> disch_then (drule_all_then ACCEPT_TAC)) >>
+  `peak_target_region_step w a {k} t c` by
+    (irule runtime_step_mono >> qexistsl_tac [`a`,`{}:string set`] >> simp[]) >>
+  `peak_target_region_step w a {k} b c` by
+    (irule peak_target_region_step_compose >> qexists_tac `t` >> simp[]) >>
   mp_tac (Q.SPECL [`a`,`{k}`,`b`,`t`,`c`,`a`,`{}`]
     (Q.GENL [`t`,`p`,`a`,`b`,`c`,`more`,`binds`] peak_target_scoped_runs_after_plain_prefix)) >>
   simp[]
@@ -1879,12 +1946,14 @@ Theorem runtime_ordinary_after_dispatch_scoped:
   (!l. MEM l (k::MAP SND sels) ==> label_external s l) /\ jump_label_ok k /\
   EVERY (\(sel,l). isPREFIX "fn_" l) sels /\ EVERY (external_fn_shape_mode_ok F) exts /\
   EVERY (\(l,ce,args,cds,pay,nr,key,tr,vw,fss,rt).
-    !t. compile_state_ok t ==> peak_region_with_scoped_extend_runs w {} {} t
-      (SND (compile_external_function_body ce args nr key tr vw fss rt t))) exts /\
+    !t. compile_state_ok t /\ shape_state t ==> peak_region_with_scoped_extend_runs w {} {} t
+      (SND (compile_external_function_body ce args nr key tr vw fss rt t)) /\
+      shape_state (SND (compile_external_function_body ce args nr key tr vw fss rt t))) exts /\
   fallback_shape_mode_ok F fb /\
   (case fb of NONE => T | SOME (ce,pay,nr,key,tr,vw,fss,rt) =>
-    !t. compile_state_ok t ==> peak_region_with_scoped_extend_runs w {} {} t
-      (SND (compile_fallback_body ce pay nr key tr vw fss rt t))) ==>
+    !t. compile_state_ok t /\ shape_state t ==> peak_region_with_scoped_extend_runs w {} {} t
+      (SND (compile_fallback_body ce pay nr key tr vw fss rt t)) /\
+      shape_state (SND (compile_fallback_body ce pay nr key tr vw fss rt t))) ==>
   peak_region_with_scoped_extend_runs w a (k INSERT set (MAP SND sels)) s
     (SND ((do compile_linear_fn_checks mid sels exts; emit_inst JMP [Label k] [];
               new_block k; (^runtime_fallback_action fb) od) s))
@@ -1948,12 +2017,14 @@ Theorem runtime_ordinary_reserved_entry_scoped:
   jump_label_ok k /\ ~label_sfx "dispatch" k /\
   EVERY (\(sel,l). isPREFIX "fn_" l) sels /\ EVERY (external_fn_shape_mode_ok F) exts /\
   EVERY (\(l,ce,args,cds,pay,nr,key,tr,vw,fss,rt).
-    !t. compile_state_ok t ==> peak_region_with_scoped_extend_runs w {} {} t
-      (SND (compile_external_function_body ce args nr key tr vw fss rt t))) exts /\
+    !t. compile_state_ok t /\ shape_state t ==> peak_region_with_scoped_extend_runs w {} {} t
+      (SND (compile_external_function_body ce args nr key tr vw fss rt t)) /\
+      shape_state (SND (compile_external_function_body ce args nr key tr vw fss rt t))) exts /\
   fallback_shape_mode_ok F fb /\
   (case fb of NONE => T | SOME (ce,pay,nr,key,tr,vw,fss,rt) =>
-    !t. compile_state_ok t ==> peak_region_with_scoped_extend_runs w {} {} t
-      (SND (compile_fallback_body ce pay nr key tr vw fss rt t))) ==>
+    !t. compile_state_ok t /\ shape_state t ==> peak_region_with_scoped_extend_runs w {} {} t
+      (SND (compile_fallback_body ce pay nr key tr vw fss rt t)) /\
+      shape_state (SND (compile_fallback_body ce pay nr key tr vw fss rt t))) ==>
   peak_region_with_scoped_extend_runs w a (k INSERT set (MAP SND sels)) s
     (SND ((do mid <- compile_linear_dispatch_prefix k; compile_linear_fn_checks mid sels exts;
               emit_inst JMP [Label k] []; new_block k; (^runtime_fallback_action fb) od) s))
@@ -1995,12 +2066,14 @@ Theorem runtime_ordinary_fresh_entry_scoped:
   set (MAP SND sels) SUBSET a /\ (!l. MEM l (MAP SND sels) ==> label_external s l) /\
   EVERY (\(sel,l). isPREFIX "fn_" l) sels /\ EVERY (external_fn_shape_mode_ok F) exts /\
   EVERY (\(l,ce,args,cds,pay,nr,key,tr,vw,fss,rt).
-    !t. compile_state_ok t ==> peak_region_with_scoped_extend_runs w {} {} t
-      (SND (compile_external_function_body ce args nr key tr vw fss rt t))) exts /\
+    !t. compile_state_ok t /\ shape_state t ==> peak_region_with_scoped_extend_runs w {} {} t
+      (SND (compile_external_function_body ce args nr key tr vw fss rt t)) /\
+      shape_state (SND (compile_external_function_body ce args nr key tr vw fss rt t))) exts /\
   fallback_shape_mode_ok F fb /\
   (case fb of NONE => T | SOME (ce,pay,nr,key,tr,vw,fss,rt) =>
-    !t. compile_state_ok t ==> peak_region_with_scoped_extend_runs w {} {} t
-      (SND (compile_fallback_body ce pay nr key tr vw fss rt t))) ==>
+    !t. compile_state_ok t /\ shape_state t ==> peak_region_with_scoped_extend_runs w {} {} t
+      (SND (compile_fallback_body ce pay nr key tr vw fss rt t)) /\
+      shape_state (SND (compile_fallback_body ce pay nr key tr vw fss rt t))) ==>
   peak_region_with_scoped_extend_runs w a (set (MAP SND sels)) s
     (SND ((do k <- fresh_label "fallback"; mid <- compile_linear_dispatch_prefix k;
               compile_linear_fn_checks mid sels exts; emit_inst JMP [Label k] [];
@@ -2820,15 +2893,14 @@ Theorem runtime_internal_region_segment_with_restore[local]:
   EVERY (\i. EVERY (\k. k NOTIN compiler_labels_future mid.cs_next_label)
           (extend_window_targets i)) (state_insts mid) /\
   new_block lbl mid = (old,start) /\
-  (!s. compile_state_ok s ==> peak_target_region_step window {} {} s (SND (m s))) /\
+  peak_target_region_step window {} {} start fin /\
   (EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future start.cs_next_label)
     (extend_window_targets i)) (state_insts start) ==>
    !bk r. peak_new_position start fin bk r /\
     (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
     ?b0 i mids. peak_restore_region start fin b0 i mids bk r /\
       peak_new_position start fin b0 i /\
-      witness (EL i b0.bb_instructions) (EL r bk.bb_instructions)) /\
-  m start = (r,fin) ==>
+      witness (EL i b0.bb_instructions) (EL r bk.bb_instructions)) ==>
   compile_state_ok fin /\
   EVERY (\i. EVERY (\k. k NOTIN compiler_labels_future fin.cs_next_label)
           (extend_window_targets i)) (state_insts fin) /\
@@ -2844,7 +2916,6 @@ Theorem runtime_internal_region_segment_with_restore[local]:
 Proof
   strip_tac >>
   drule_all emitHelperPropsTheory.compile_state_ok_new_block >> strip_tac >>
-  `peak_target_region_step window {} {} start fin` by metis_tac[pairTheory.SND] >>
   `compile_state_ok fin` by fs[peak_target_region_step_def, peak_target_emit_step_def] >>
   `state_insts start = state_insts mid /\ start.cs_next_label = mid.cs_next_label` by
     gvs[new_block_def, state_insts_def, all_blocks_def, MAP_APPEND] >>
@@ -2889,19 +2960,23 @@ Proof
     runtime_region_step_slice_windows_with_restore) >> simp[] >> metis_tac[]
 QED
 
-Theorem runtime_internal_region_segments_with_code:
+Triviality runtime_internal_region_segments_with_code_ready:
   !ints mid r fin.
     compile_internal_fn_bodies ints mid = (r,fin) /\
-    compile_state_ok mid /\
+    compile_state_ok mid /\ entry_ok mid /\
     EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future mid.cs_next_label)
             (extend_window_targets i)) (state_insts mid) /\
     ALL_DISTINCT (MAP FST (internal_fn_descriptors ints)) /\
     EVERY (\d. label_external mid (FST d)) (internal_fn_descriptors ints) /\
     EVERY (\(lbl,ce,ps,buf,nr,key,tr,vw,ctor,im,fbody,rt).
-      (!s. compile_state_ok s ==>
+      (!s. entry_ok s ==> body_ok (SND (new_block lbl s))) /\
+      (!s t r. body_ok s /\
+         compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s = (r,t) ==>
+         entry_ok t) /\
+      (!s. compile_state_ok s /\ body_ok s ==>
           peak_target_region_step window {} {} s
             (SND (compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s))) /\
-      !s t r bk j. compile_state_ok s /\
+      !s t r bk j. compile_state_ok s /\ body_ok s /\
         EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future s.cs_next_label)
           (extend_window_targets i)) (state_insts s) /\
         compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s = (r,t) /\
@@ -2935,18 +3010,18 @@ Proof
   drule_all emitHelperPropsTheory.compile_state_ok_new_block >> strip_tac >>
   `state_insts start = state_insts mid` by
     gvs[new_block_def, state_insts_def, all_blocks_def, MAP_APPEND] >>
-  mp_tac (Q.INST [`m` |->
-    `compile_internal_function pkg1 pkg2 pkg3 pkg4 pkg5 pkg6 pkg7 pkg8 pkg9 pkg10 pkg11`,
-    `mid` |-> `mid`, `lbl` |-> `pkg0`, `old` |-> `old`,
-    `start` |-> `start`, `fin` |-> `cut`, `r` |-> `()`,
+  `body_ok start /\ entry_ok cut` by
+    metis_tac[pairTheory.SND] >>
+  `peak_target_region_step window {} {} start cut` by metis_tac[pairTheory.SND] >>
+  mp_tac (Q.INST [`mid` |-> `mid`, `lbl` |-> `pkg0`, `old` |-> `old`,
+    `start` |-> `start`, `fin` |-> `cut`,
     `witness` |-> `slice_witness (start:compile_state) (cut:compile_state)`]
-    (INST_TYPE [alpha |-> oneSyntax.one_ty] runtime_internal_region_segment_with_restore)) >>
+    runtime_internal_region_segment_with_restore) >>
   simp[] >> strip_tac >>
   qpat_x_assum `!s t. compile_internal_fn_bodies ints s = ((),t) /\ _ ==> _`
     (qspecl_then [`cut`, `fin`] mp_tac) >>
   simp[] >>
   (impl_tac >- (fs[EVERY_MEM, MEM_MAP] >> metis_tac[])) >> strip_tac >>
-  `peak_target_region_step window {} {} start cut` by metis_tac[pairTheory.SND] >>
   `cs_extends start cut` by fs[peak_target_region_step_def, peak_target_emit_step_def] >>
   `REVERSE start.cs_blocks = all_blocks mid` by gvs[new_block_def, all_blocks_def] >>
   `!func. func.fn_blocks = seg /\ ALL_DISTINCT (fn_labels func) ==>
@@ -2954,6 +3029,10 @@ Proof
   qexists_tac `seg::segs` >> fs[APPEND_ASSOC] >>
   rpt strip_tac >> first_x_assum drule >> metis_tac[]
 QED
+
+Theorem runtime_internal_region_segments_with_code =
+  SIMP_RULE bool_ss [] (Q.INST [`entry_ok` |-> `K T`, `body_ok` |-> `K T`]
+    runtime_internal_region_segments_with_code_ready)
 
 Theorem runtime_internal_region_segments_with_restore:
   !ints mid r fin.
@@ -3149,7 +3228,7 @@ Proof
   metis_tac[bodyFullShadowInternalCodeTheory.fn_has_code_ordered_blocks, fn_labels_def]
 QED
 
-Theorem runtime_finish_region_package_with_code:
+Triviality runtime_finish_region_package_with_code_ready:
   (lbl = "__entry" \/ lbl = "__deploy") /\
   peak_target_region_step w a p (initial_compile_state lbl) mid /\
   (!bk r. peak_new_position (initial_compile_state lbl) mid bk r /\
@@ -3160,13 +3239,17 @@ Theorem runtime_finish_region_package_with_code:
         (EL i b0.bb_instructions) (EL r bk.bb_instructions)) /\
   (!k. k IN a ==> isPREFIX "fn_" k) /\
   (!k. k IN p ==> isPREFIX "fn_" k) /\
-  compile_internal_fn_bodies ints mid = (r,fin) /\
+  compile_internal_fn_bodies ints mid = (r,fin) /\ entry_ok mid /\
   EVERY (\d. isPREFIX "internal " (FST d)) (internal_fn_descriptors ints) /\
     EVERY (\(lbl,ce,ps,buf,nr,key,tr,vw,ctor,im,fbody,rt).
-    (!s. compile_state_ok s ==>
+    (!s. entry_ok s ==> body_ok (SND (new_block lbl s))) /\
+    (!s t r. body_ok s /\
+       compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s = (r,t) ==>
+       entry_ok t) /\
+    (!s. compile_state_ok s /\ body_ok s ==>
         peak_target_region_step w {} {} s
           (SND (compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s))) /\
-    !s t r bk j. compile_state_ok s /\
+    !s t r bk j. compile_state_ok s /\ body_ok s /\
       EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future s.cs_next_label)
         (extend_window_targets i)) (state_insts s) /\
       compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s = (r,t) /\
@@ -3227,7 +3310,7 @@ Proof
      fs[label_external_def, bound_labels_def, all_blocks_def,
           initial_compile_state_def, MAP_APPEND, MAP_REVERSE] >> metis_tac[]) >>
   `compile_state_ok mid` by fs[peak_target_region_step_def, peak_target_emit_step_def] >>
-  drule_all runtime_internal_region_segments_with_code >> strip_tac >>
+  drule_all runtime_internal_region_segments_with_code_ready >> strip_tac >>
   `EVERY (\d. ~isPREFIX "@" (FST d) /\
        ~MEM (FST d) (MAP (\bb. bb.bb_label) (all_blocks mid))) (internal_fn_descriptors ints)` by
     (simp_tac bool_ss [EVERY_MEM] >> rpt strip_tac
@@ -3275,6 +3358,10 @@ Proof
   simp[] >> metis_tac[]
 QED
 
+Theorem runtime_finish_region_package_with_code =
+  SIMP_RULE bool_ss [] (Q.INST [`entry_ok` |-> `K T`, `body_ok` |-> `K T`]
+    runtime_finish_region_package_with_code_ready)
+
 Overload function_dalloca_windows_with_extend_runs =
   ``\w fn. function_dalloca_windows w fn /\
     !bk r. MEM bk fn.fn_blocks /\ r < LENGTH bk.bb_instructions /\
@@ -3287,9 +3374,79 @@ Overload function_dalloca_windows_with_extend_runs =
         MEM (EL i b0.bb_instructions) (added_insts st st') /\
         MEM (EL r bk.bb_instructions) (added_insts st st')``
 
-Theorem runtime_finish_region_package_with_scoped_code =
-  BETA_RULE (Q.INST [`slice_witness` |-> `peak_scoped_extend_run`]
-    runtime_finish_region_package_with_code)
+Theorem runtime_finish_region_package_with_scoped_code:
+  (lbl = "__entry" \/ lbl = "__deploy") /\
+  peak_region_with_scoped_extend_runs w a p (initial_compile_state lbl) mid /\
+  (!k. k IN a ==> isPREFIX "fn_" k) /\
+  (!k. k IN p ==> isPREFIX "fn_" k) /\
+  compile_internal_fn_bodies ints mid = (r,fin) /\ shape_state mid /\
+  EVERY (internal_fn_shape_mode_ok F) ints /\
+  EVERY (\d. isPREFIX "internal " (FST d)) (internal_fn_descriptors ints) /\
+  EVERY (\(lbl,ce,ps,buf,nr,key,tr,vw,ctor,im,fbody,rt).
+    !st. compile_state_ok st /\ shape_state st /\ internal_label_ok st.cs_current_bb ==>
+      peak_region_with_scoped_extend_runs w {} {} st
+        (SND (compile_internal_function ce ps buf nr key tr vw ctor im fbody rt st))) ints /\
+  extract_context_with_internals lbl ints fin = SOME (ctx,data) /\
+  ALL_DISTINCT (ctx_fn_names ctx) /\
+  EVERY (\fn. ALL_DISTINCT (fn_labels fn)) ctx.ctx_functions ==>
+  !fn. MEM fn ctx.ctx_functions ==> function_dalloca_windows w fn /\
+    !bk j. MEM bk fn.fn_blocks /\ j < LENGTH bk.bb_instructions /\
+      (EL j bk.bb_instructions).inst_opcode = SETFMP ==>
+      ?b0 i mids start finish. extend_restore_ok fn.fn_blocks b0 i mids bk j /\
+        peak_scoped_extend_run start finish (EL i b0.bb_instructions) (EL j bk.bb_instructions) /\
+        (ALL_DISTINCT (fn_labels fn) ==> fn_has_code start finish fn)
+Proof
+  disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
+  mp_tac (Q.INST [`entry_ok` |-> `shape_state`,
+    `body_ok` |-> `\st. shape_state st /\ internal_label_ok st.cs_current_bb`,
+    `slice_witness` |-> `peak_scoped_extend_run`]
+    runtime_finish_region_package_with_code_ready) >>
+  RULE_ASSUM_TAC (CONV_RULE (REDEPTH_CONV BETA_CONV)) >>
+  simp_tac bool_ss [] >> impl_tac
+  >- (asm_simp_tac bool_ss [] >> conj_tac
+      >- (qpat_x_assum `EVERY _ (state_insts _) /\ _ ==> _` mp_tac >>
+          simp[initial_compile_state_def,state_insts_def,all_blocks_def] >>
+          metis_tac[runtime_entry_label_namespaces,runtime_future_label_prefix]) >>
+      qpat_x_assum `lbl = "__entry" \/ lbl = "__deploy"` kall_tac >>
+      `EVERY (\pkg. isPREFIX "internal " (FST pkg)) ints` by
+        (qpat_assum `EVERY _ (internal_fn_descriptors ints)` mp_tac >>
+         PURE_REWRITE_TAC [bodyFullShadowInternalCodeTheory.internal_fn_descriptors_map, EVERY_MAP] >>
+         simp[EVERY_MEM, pairTheory.FORALL_PROD]) >>
+      FULL_SIMP_TAC bool_ss [EVERY_MEM, pairTheory.FORALL_PROD, pairTheory.ELIM_UNCURRY,
+         pairTheory.FST, pairTheory.SND, internal_fn_shape_mode_ok_def] >>
+      rpt gen_tac >> disch_tac >>
+      conj_tac
+      >- (gen_tac >> disch_tac >>
+          rename1 `MEM (name,_,_,_,_,_,_,_,_,_,_,_) ints` >>
+          `isPREFIX "internal " name` by
+            qpat_assum `!n a b c d e f g h i j k.
+               MEM (n,a,b,c,d,e,f,g,h,i,j,k) ints ==> isPREFIX "internal " n`
+              (drule_then ACCEPT_TAC) >>
+          conj_tac
+          >- (mp_tac (Q.SPECL [`name`,`s`,`FST (new_block name s)`,`SND (new_block name s)`]
+                 shape_state_new_block) >> simp[pairTheory.PAIR]) >>
+          `(SND (new_block name s)).cs_current_bb = name` by simp[new_block_def] >>
+          asm_simp_tac bool_ss [internal_label_ok_def]) >>
+      conj_tac
+      >- (rpt strip_tac >>
+          qpat_assum `!n a b c d e f g h i j k.
+              MEM (n,a,b,c,d,e,f,g,h,i,j,k) ints ==> cenv_static_mode_ok F a /\ _`
+            (drule_then strip_assume_tac) >>
+          drule_all (SRULE [] (Q.INST [`VP` |-> `K T`,`static` |-> `F`]
+            compile_internal_function_shape_mode)) >>
+          rewrite_tac[shape_mode_step_def] >> disch_then drule >> simp[]) >>
+      qpat_assum `!n a b c d e f g h i j k.
+          MEM (n,a,b,c,d,e,f,g,h,i,j,k) ints ==> !st. _ ==> _`
+        (drule_then assume_tac) >>
+      conj_tac
+      >- (gen_tac >> disch_tac >>
+          first_x_assum (qspec_then `s` mp_tac) >> asm_simp_tac bool_ss []) >>
+      rpt gen_tac >> strip_tac >>
+      qpat_assum `!st. compile_state_ok st /\ _ ==> _` (qspec_then `s` mp_tac) >>
+      asm_simp_tac bool_ss [pairTheory.SND,NOT_IN_EMPTY] >>
+      disch_then (drule_then (qspecl_then [`bk`,`j`] mp_tac)) >> asm_simp_tac bool_ss []) >>
+  simp[]
+QED
 
 Theorem runtime_finish_region_package_with_extend_runs:
   (lbl = "__entry" \/ lbl = "__deploy") /\
@@ -3456,8 +3613,9 @@ Theorem runtime_external_body_regions_scoped:
   (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
     runtime_blueprint_free source_tops) ==>
   EVERY (\(k,ce,args,cds,pay,nr,key,tr,vw,fbody,rt).
-    !t. compile_state_ok t ==> peak_region_with_scoped_extend_runs window {} {} t
-      (SND (compile_external_function_body ce args nr key tr vw fbody rt t)))
+    !t. compile_state_ok t /\ shape_state t ==> peak_region_with_scoped_extend_runs window {} {} t
+      (SND (compile_external_function_body ce args nr key tr vw fbody rt t)) /\
+      shape_state (SND (compile_external_function_body ce args nr key tr vw fbody rt t)))
     (MAP (set_external_package_target target o package_external_fn source_tops tr keys)
       (FST (classify_functions source_tops)))
 Proof
@@ -3477,8 +3635,9 @@ Theorem runtime_fallback_body_regions_scoped:
      (package_fallback_fn source_tops tr keys (FST (SND (SND (classify_functions source_tops))))) of
      NONE => T
    | SOME (ce,pay,nr,key,tr,vw,fbody,rt) =>
-       !t. compile_state_ok t ==> peak_region_with_scoped_extend_runs window {} {} t
-         (SND (compile_fallback_body ce pay nr key tr vw fbody rt t)))
+       !t. compile_state_ok t /\ shape_state t ==> peak_region_with_scoped_extend_runs window {} {} t
+         (SND (compile_fallback_body ce pay nr key tr vw fbody rt t)) /\
+         shape_state (SND (compile_fallback_body ce pay nr key tr vw fbody rt t)))
 Proof
   cheat
 QED
@@ -3536,11 +3695,13 @@ Theorem runtime_ordinary_package_cut_scoped:
   fb = set_fallback_package_target target
      (package_fallback_fn source_tops tr keys (FST (SND (SND (classify_functions source_tops))))) /\
   EVERY (\(k,ce,args,cds,pay,nr,key,tr,vw,fbody,rt).
-    !t. compile_state_ok t ==> peak_region_with_scoped_extend_runs w {} {} t
-      (SND (compile_external_function_body ce args nr key tr vw fbody rt t))) exts /\
+    !t. compile_state_ok t /\ shape_state t ==> peak_region_with_scoped_extend_runs w {} {} t
+      (SND (compile_external_function_body ce args nr key tr vw fbody rt t)) /\
+      shape_state (SND (compile_external_function_body ce args nr key tr vw fbody rt t))) exts /\
   (case fb of NONE => T | SOME (ce,pay,nr,key,tr,vw,fbody,rt) =>
-    !t. compile_state_ok t ==> peak_region_with_scoped_extend_runs w {} {} t
-      (SND (compile_fallback_body ce pay nr key tr vw fbody rt t))) /\
+    !t. compile_state_ok t /\ shape_state t ==> peak_region_with_scoped_extend_runs w {} {} t
+      (SND (compile_fallback_body ce pay nr key tr vw fbody rt t)) /\
+      shape_state (SND (compile_fallback_body ce pay nr key tr vw fbody rt t))) /\
   compile_generate_runtime sels exts ints fb Linear 0 0 [] info
     (initial_compile_state "__entry") = ((),fin) ==>
   ?mid r. peak_region_with_scoped_extend_runs w (set (MAP FST exts))

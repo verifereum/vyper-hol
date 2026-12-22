@@ -15,10 +15,6 @@ val region = ``\track window allowed binds first last.
   if track then peak_region_with_scoped_extend_runs window allowed binds first last
   else peak_target_region_step window allowed binds first last``
 
-val body_seam = ``\w targets start body_end.
-  shape_state body_end /\ start.cs_next_var <= body_end.cs_next_var /\
-  peak_region_with_scoped_extend_runs w targets {} start body_end``
-
 Theorem runtime_entry_region_compose_scope_text:
   ^region track w t p a b /\ ^region track w t p b c /\
   (* Only use this name premise at a run-bearing cut. Attach a kwarg
@@ -33,89 +29,6 @@ QED
 Theorem runtime_entry_plain_scope_text:
   peak_target_region_step w t p b c /\ EVERY (\i. i.inst_opcode <> SETFMP) (added_insts b c) ==>
   ^region track w t p b c
-Proof
-  cheat
-QED
-
-Theorem runtime_entry_case_seam_text:
-  (case stmt of
-     For id fty (Array arr) bound ss => T
-   | For id fty (Range lo hi) bound ss => T
-   | If cond yes no => T
-   | _ => F) /\
-  compile_stmt ce lc ty stmt a = (u,b) /\
-  ^body_seam w targets a b /\
-  ^region T w targets {} b c /\ b.cs_next_var <= c.cs_next_var /\ ^outside_code a b c ==>
-  ^region T w targets {} a c
-Proof
-  cheat
-QED
-
-Theorem runtime_entry_operands_scope_text:
-  es'.cs_next_var <= b.cs_next_var /\
-  shape_state b /\
-  cenv_shape_mode_ok (^outside es es') F b ce /\
-  EVERY (plain_operand (^outside es es') b) carried ==>
-  shape_fresh_names (^outside es es') b /\
-  cenv_shape_mode_ok (^outside es es') F b ce /\
-  EVERY (plain_operand (^outside es es') b) carried
-Proof
-  cheat
-QED
-
-Theorem runtime_entry_epilogue_scope_text:
-  shape_state b /\ es'.cs_next_var <= b.cs_next_var /\
-  EVERY (plain_operand (^outside es es') b) carried /\
-  shape_mode_step (^outside es es') F F compiler_label
-    (\st. EVERY (plain_operand (^outside es es') st) carried) epilogue (\u st. T) /\
-  epilogue b = (u,c) ==>
-  b.cs_next_var <= c.cs_next_var /\
-  EVERY (shape_inst_names (^outside es es')) (added_insts b c)
-Proof
-  cheat
-QED
-
-Theorem runtime_entry_control_suffix_scope_text:
-  shape_state b /\ es'.cs_next_var <= b.cs_next_var /\
-  plain_operand (^outside es es') b ret_pc /\ jump_label_ok target ==>
-  EVERY (shape_inst_names (^outside es es'))
-    (added_insts b (SND (emit_inst RET [ret_pc] [] b))) /\
-  EVERY (shape_inst_names (^outside es es'))
-    (added_insts b (SND (emit_jmp_if_not_terminated target b))) /\
-  EVERY (shape_inst_names (^outside es es'))
-    (added_insts b (SND
-      ((if block_is_terminated b then comp_return ()
-        else comp_ignore_bind
-          (if nr then compile_nonreentrant_unlock key transient view else comp_return ())
-          (emit_inst (case ret_ty of NONE => STOP | SOME _ => INVALID) [] [])) b)))
-Proof
-  cheat
-QED
-
-val job_seam = ``\es es' st job lbl.
-  external_job_shape_mode_ok (^outside es es') F st job /\
-  (case job of
-     ExternalLegacyJob (k,ce,args,cds,pay,nr,key,trans,view,fbody,rt) => k = lbl
-   | ExternalCommonJob common vars => common.ec_common_label = lbl)``
-
-Theorem runtime_entry_deferred_job_scope_text:
-  es'.cs_next_var <= st.cs_next_var /\
-  LIST_REL (^job_seam es es' st) jobs labels /\
-  MEM (ExternalCommonJob common vars) jobs ==>
-  shape_fresh_names (^outside es es') st /\
-  kwarg_vars_shape_mode (^outside es es') F st vars
-Proof
-  cheat
-QED
-
-Theorem runtime_entry_deferred_list_scope_text:
-  e.cs_next_var <= cut.cs_next_var /\
-  cs_extends e cut /\ ^outside_code a e cut /\
-  LIST_REL (\job lbl. !es es'. a.cs_next_var <= es.cs_next_var /\
-    es'.cs_next_var <= e.cs_next_var ==> ^job_seam es es' cut job lbl) jobs labels /\
-  compile_external_jobs jobs cut = (u,fin) /\
-  shape_state cut /\ compile_state_ok cut ==>
-  cut.cs_next_var <= fin.cs_next_var /\ ^outside_code a e fin
 Proof
   cheat
 QED
@@ -144,25 +57,29 @@ QED
 
 val scoped_grouped_job = ``\w job lbl. case job of
     ExternalLegacyJob (k,ce,args,cds,pay,nr,key,trans,view,fbody,rt) =>
-      k = lbl /\ (!st. compile_state_ok st ==>
+      k = lbl /\ (!st. compile_state_ok st /\ shape_state st ==>
         peak_region_with_scoped_extend_runs w {} {} st
-          (SND (compile_external_function_body ce args nr key trans view fbody rt st)))
+          (SND (compile_external_function_body ce args nr key trans view fbody rt st)) /\
+          shape_state (SND (compile_external_function_body ce args nr key trans view fbody rt st)))
   | ExternalCommonJob c vars =>
       c.ec_common_label = lbl /\
-      (!st. compile_state_ok st /\ kwarg_vars_shape_mode (K T) F st vars ==>
+      (!st. compile_state_ok st /\ shape_state st /\ kwarg_vars_shape_mode (K T) F st vars ==>
         peak_region_with_scoped_extend_runs w {} {} st
           (SND (compile_common_function_body c.ec_env c.ec_pos_args vars
-            c.ec_nonreentrant c.ec_nkey c.ec_transient c.ec_view c.ec_body c.ec_return st)))``
+            c.ec_nonreentrant c.ec_nkey c.ec_transient c.ec_view c.ec_body c.ec_return st)) /\
+        shape_state (SND (compile_common_function_body c.ec_env c.ec_pos_args vars
+          c.ec_nonreentrant c.ec_nkey c.ec_transient c.ec_view c.ec_body c.ec_return st)))``
 
 Triviality grouped_open_job:
-  compile_state_ok s /\ k IN a /\ label_external s k /\
-  (!t. compile_state_ok t /\ t = SND (new_block k s) ==>
+  compile_state_ok s /\ shape_state s /\ k IN a /\ label_external s k /\
+  (!t. compile_state_ok t /\ shape_state t /\ t = SND (new_block k s) ==>
     peak_region_with_scoped_extend_runs w {} {} t (SND (action t))) ==>
   peak_region_with_scoped_extend_runs w a {k} s
     (SND (action (SND (new_block k s))))
 Proof
   strip_tac >> Cases_on `new_block k s` >> rename1 `new_block k s = (old,t)` >>
-  `compile_state_ok t` by metis_tac[emitHelperPropsTheory.compile_state_ok_new_block, pairTheory.SND] >>
+  `compile_state_ok t /\ shape_state t` by
+    metis_tac[emitHelperPropsTheory.compile_state_ok_new_block, shape_state_new_block, pairTheory.SND] >>
   `peak_region_with_scoped_extend_runs w {} {} t (SND (action t))` by
     (qpat_assum `!t. compile_state_ok t /\ _ ==> _` (qspec_then `t` mp_tac) >>
      asm_simp_tac bool_ss [pairTheory.SND]) >>
@@ -171,7 +88,7 @@ Proof
 QED
 
 Theorem runtime_deferred_job_scoped:
-  compile_state_ok s /\ k IN a /\ label_external s k /\
+  compile_state_ok s /\ shape_state s /\ k IN a /\ label_external s k /\
   external_job_shape_mode_ok (K T) F s job /\ ^scoped_grouped_job w job k ==>
   peak_region_with_scoped_extend_runs w a {k} s (SND (compile_external_jobs [job] s))
 Proof
@@ -197,7 +114,7 @@ Proof
     (INST_TYPE [alpha |-> oneSyntax.one_ty] grouped_open_job)) >>
   impl_tac >-
     (asm_simp_tac bool_ss [] >> rpt strip_tac >>
-     qpat_assum `!st. compile_state_ok st /\ kwarg_vars_shape_mode _ _ _ _ ==> _`
+     qpat_assum `!st. compile_state_ok st /\ shape_state st /\ kwarg_vars_shape_mode _ _ _ _ ==> _`
        (qspec_then `SND (new_block c.ec_common_label s)` mp_tac) >>
      fs[kwarg_vars_shape_mode_def, pairTheory.FORALL_PROD, plain_operand_def,
        new_block_def, state_insts_def, all_blocks_def, not_fresh_at_def]) >>
@@ -324,8 +241,9 @@ Theorem runtime_grouped_entry_scoped_empty:
   EVERY (external_job_shape_mode_ok (not_fresh_at s) F s) jobs /\
   LIST_REL (^scoped_grouped_job w) jobs ls /\ fallback_shape_mode_ok F fb /\
   (case fb of NONE => T | SOME (ce,pay,nr,key,tr,vw,fbody,rt) =>
-    !t. compile_state_ok t ==> peak_region_with_scoped_extend_runs w {} {} t
-      (SND (compile_fallback_body ce pay nr key tr vw fbody rt t))) /\
+    !t. compile_state_ok t /\ shape_state t ==> peak_region_with_scoped_extend_runs w {} {} t
+      (SND (compile_fallback_body ce pay nr key tr vw fbody rt t)) /\
+      shape_state (SND (compile_fallback_body ce pay nr key tr vw fbody rt t))) /\
   emit_inst JMP [Label k] [] s = (u,cut) /\
   compile_external_jobs jobs cut = ((),jobs_end) /\ new_block k jobs_end = (v,fb_start) /\
   (case fb of NONE => compile_empty_revert | SOME (ce,pay,nr,key,tr,vw,fbody,rt) =>
@@ -411,8 +329,9 @@ Theorem runtime_grouped_entry_scoped_tail:
         (!e ct st. MEM e (MAP (\(_,_,d). d) specs) /\ compile_state_ok st ==>
           peak_target_region_step w {} {} st (SND (compile_expr c.ec_env ct e st)))) groups /\
   (case fb of NONE => T | SOME (ce,pay,nr,key,trans,view,fbody,rt) =>
-    !st. compile_state_ok st ==> peak_region_with_scoped_extend_runs w {} {} st
-      (SND (compile_fallback_body ce pay nr key trans view fbody rt st))) /\
+    !st. compile_state_ok st /\ shape_state st ==> peak_region_with_scoped_extend_runs w {} {} st
+      (SND (compile_fallback_body ce pay nr key trans view fbody rt st)) /\
+      shape_state (SND (compile_fallback_body ce pay nr key trans view fbody rt st))) /\
   compile_external_groups mid groups first = (jobs,dispatch_end) /\
   emit_inst JMP [Label fb_label] [] dispatch_end = (u,cut) /\
   compile_external_jobs (prev ++ jobs) cut = ((),jobs_end) /\
