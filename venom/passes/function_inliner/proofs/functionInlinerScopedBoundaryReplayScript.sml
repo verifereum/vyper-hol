@@ -1960,7 +1960,53 @@ Proof
   qexistsl_tac [`a`, `discarded`, `dyn`, `sites`] >> simp[] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - diagnostic replay, original tactic failed.
+Theorem inl_first_cut_replay_call:
+  inl_site_boundary_projected omitted_frames vs C C' lo D site
+    (JointConfig stk PG G tn fn ci s oms om hs h) n owner U B HP H
+    f fs a suspended sites dyn /\
+  joint_transition C (JointConfig stk PG G tn fn ci s oms om hs h) NONE q' /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
+  o1_run_state_ok vs /\ taint_ok fn tn ci s /\
+  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
+  (!v. v IN omitted_frames owner ==> ~MEM (Var v) ci.inst_operands) ==>
+  ?ops callee i cs g fs' b suspended'.
+    q' = JointConfig ((<|cf_fn := fn; cf_inst := ci; cf_state := s; cf_params := PG; cf_prov := G;
+      cf_tvar := tn.t_var|>)::stk) (MAP (op_prov G) ops) FEMPTY
+           (tn with t_var := FEMPTY) callee i cs (om::oms) FEMPTY (h::hs)
+           [OriginCallee cs; OriginObserve
+             (OriginSnapshot callee (MAP (op_prov G) ops) FEMPTY FEMPTY i cs)] /\
+    inl_site_boundary_projected (\serial. if serial = n then {} else omitted_frames serial)
+      vs C C' lo D site q' (SUC n) n ((<|of_owner := owner; of_prov := H; of_params :=
+      HP|>)::U) B (MAP (op_prov H) ops)
+      FEMPTY g fs' b suspended' sites dyn /\
+    occurrence_annotation_ok (dyn_floor C vs) (SUC n) n
+      (<|of_owner := owner; of_prov := H; of_params := HP|> ::U) B
+      (MAP (op_prov H) ops) (FEMPTY : string |-> num # num)
+      (<|cf_fn := fn; cf_inst := ci; cf_state := s; cf_params := PG; cf_prov := G;
+         cf_tvar := tn.t_var|> ::stk) (MAP (op_prov G) ops) FEMPTY cs /\
+    ((fs = [] /\ fs' = [f] /\ suspended' = suspended /\ b.ia_fn = a.ia_fn /\
+      b.ia_entry = a.ia_entry /\ b.ia_state.vs_params = a.ia_state.vs_params /\
+      b.ia_state.vs_fmp = a.ia_state.vs_fmp /\
+      a.ia_inst.inst_opcode = JMP /\ step_inst 0 C' a.ia_inst a.ia_state = OK b.ia_state /\
+      enters_block a.ia_fn b.ia_state b.ia_state /\ ~b.ia_state.vs_halted /\
+      (!tPG tG tt.
+        inl_boundary_active_ghosts omitted_frames lo sites dyn f fs s a.ia_state HP PG tn tPG tG tt ==>
+        inl_boundary_active_ghosts (\serial. if serial = n then {} else omitted_frames serial)
+          lo sites dyn g fs' cs b.ia_state (MAP (op_prov H) ops) (MAP (op_prov G) ops)
+          (tn with t_var := FEMPTY) tPG tG tt)) \/
+     (fs' = [] /\ suspended' = (f,fs,a)::suspended /\ inl_target_call C' a b /\
+      a.ia_inst.inst_outputs = MAP f.if_var ci.inst_outputs /\
+      enters_block b.ia_fn b.ia_entry b.ia_state /\ b.ia_state = b.ia_entry /\
+      ~(fs = [] /\ f.if_fn = site.site_caller /\
+        f.if_state.vs_current_bb = site.site_block.bb_label /\
+        f.if_state.vs_inst_idx = site.site_index) /\
+      (?nm. decode_invoke a.ia_inst = SOME (nm,MAP (inl_map_operand f.if_var) ops)) /\
+      (!tPG tG tt.
+        inl_boundary_active_ghosts omitted_frames lo sites dyn f fs s a.ia_state HP PG tn tPG tG tt ==>
+        inl_boundary_active_ghosts (\serial. if serial = n then {} else omitted_frames serial)
+          lo sites dyn g [] cs b.ia_state (MAP (op_prov H) ops) (MAP (op_prov G) ops)
+          (tn with t_var := FEMPTY) (MAP (op_prov tG) (MAP (inl_map_operand f.if_var) ops))
+          FEMPTY (tt with t_var := FEMPTY))))
 Proof
   PURE_REWRITE_TAC [joint_transition_call_iff, LET_THM] >>
   BETA_TAC >> rpt strip_tac >>
@@ -2000,11 +2046,13 @@ Resume inl_first_cut_replay_call[splice]:
   qpat_x_assum `fs = [] /\ _` strip_assume_tac >>
   `callee = site.site_callee` by
     (qpat_assum `inl_site_layout _ _ _ _ _ _`
-       (strip_assume_tac o PURE_REWRITE_RULE [inl_site_layout_def, LET_THM]) >>
+       (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_site_layout_def, LET_THM]) >>
      `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
      drule_all active_inst_block_lookup >> strip_tac >>
      `lookup_function site.site_callee.fn_name C.ctx_functions = SOME site.site_callee` by
-       metis_tac[inl_boundary_reachable_lookup_at] >>
+       (irule ctx_wf_lookup_function_self >>
+        fs[functionInlinerContractTheory.reachable_ctx_def,
+           fcgReachableContextTheory.reachable_ctx_def, MEM_FILTER]) >>
      gvs[] >> metis_tac[optionTheory.SOME_11, CONS_11]) >>
   qpat_x_assum `callee = _` SUBST_ALL_TAC >>
   `~a.ia_state.vs_halted` by
@@ -2190,57 +2238,6 @@ Resume inl_first_cut_replay_call[retain]:
 QED
 
 Finalise inl_first_cut_replay_call
-*)
-Theorem inl_first_cut_replay_call:
-  inl_site_boundary_projected omitted_frames vs C C' lo D site
-    (JointConfig stk PG G tn fn ci s oms om hs h) n owner U B HP H
-    f fs a suspended sites dyn /\
-  joint_transition C (JointConfig stk PG G tn fn ci s oms om hs h) NONE q' /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
-  o1_run_state_ok vs /\ taint_ok fn tn ci s /\
-  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-  (!v. v IN omitted_frames owner ==> ~MEM (Var v) ci.inst_operands) ==>
-  ?ops callee i cs g fs' b suspended'.
-    q' = JointConfig ((<|cf_fn := fn; cf_inst := ci; cf_state := s; cf_params := PG; cf_prov := G;
-      cf_tvar := tn.t_var|>)::stk) (MAP (op_prov G) ops) FEMPTY
-           (tn with t_var := FEMPTY) callee i cs (om::oms) FEMPTY (h::hs)
-           [OriginCallee cs; OriginObserve
-             (OriginSnapshot callee (MAP (op_prov G) ops) FEMPTY FEMPTY i cs)] /\
-    inl_site_boundary_projected (\serial. if serial = n then {} else omitted_frames serial)
-      vs C C' lo D site q' (SUC n) n ((<|of_owner := owner; of_prov := H; of_params :=
-      HP|>)::U) B (MAP (op_prov H) ops)
-      FEMPTY g fs' b suspended' sites dyn /\
-    occurrence_annotation_ok (dyn_floor C vs) (SUC n) n
-      (<|of_owner := owner; of_prov := H; of_params := HP|> ::U) B
-      (MAP (op_prov H) ops) (FEMPTY : string |-> num # num)
-      (<|cf_fn := fn; cf_inst := ci; cf_state := s; cf_params := PG; cf_prov := G;
-         cf_tvar := tn.t_var|> ::stk) (MAP (op_prov G) ops) FEMPTY cs /\
-    ((fs = [] /\ fs' = [f] /\ suspended' = suspended /\ b.ia_fn = a.ia_fn /\
-      b.ia_entry = a.ia_entry /\ b.ia_state.vs_params = a.ia_state.vs_params /\
-      b.ia_state.vs_fmp = a.ia_state.vs_fmp /\
-      a.ia_inst.inst_opcode = JMP /\ step_inst 0 C' a.ia_inst a.ia_state = OK b.ia_state /\
-      enters_block a.ia_fn b.ia_state b.ia_state /\ ~b.ia_state.vs_halted /\
-      (!tPG tG tt.
-        inl_boundary_active_ghosts omitted_frames lo sites dyn f fs s a.ia_state HP PG tn tPG tG tt ==>
-        inl_boundary_active_ghosts (\serial. if serial = n then {} else omitted_frames serial)
-          lo sites dyn g fs' cs b.ia_state (MAP (op_prov H) ops) (MAP (op_prov G) ops)
-          (tn with t_var := FEMPTY) tPG tG tt)) \/
-     (fs' = [] /\ suspended' = (f,fs,a)::suspended /\ inl_target_call C' a b /\
-      a.ia_inst.inst_outputs = MAP f.if_var ci.inst_outputs /\
-      enters_block b.ia_fn b.ia_entry b.ia_state /\ b.ia_state = b.ia_entry /\
-      ~(fs = [] /\ f.if_fn = site.site_caller /\
-        f.if_state.vs_current_bb = site.site_block.bb_label /\
-        f.if_state.vs_inst_idx = site.site_index) /\
-      (?nm. decode_invoke a.ia_inst = SOME (nm,MAP (inl_map_operand f.if_var) ops)) /\
-      (!tPG tG tt.
-        inl_boundary_active_ghosts omitted_frames lo sites dyn f fs s a.ia_state HP PG tn tPG tG tt ==>
-        inl_boundary_active_ghosts (\serial. if serial = n then {} else omitted_frames serial)
-          lo sites dyn g [] cs b.ia_state (MAP (op_prov H) ops) (MAP (op_prov G) ops)
-          (tn with t_var := FEMPTY) (MAP (op_prov tG) (MAP (inl_map_operand f.if_var) ops))
-          FEMPTY (tt with t_var := FEMPTY))))
-Proof
-  cheat
-QED
 
 Triviality inl_first_cut_return_projection:
   inl_frame_projection discarded f s G H tv /\
