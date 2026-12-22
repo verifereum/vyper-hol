@@ -293,6 +293,26 @@ val boundary_kept = ``\s' t'.
 
 fun class_step ops = core_step ``MEM i.inst_opcode ^ops`` core_kept;
 
+(* The Error arm of paired_steps, for every opcode but INVOKE.  Whether an
+   instruction's own step is an Error, and which, depends on the state only
+   through which operands have a value, the number of parameters and, for
+   DJMP, the selector and the label addresses.  Models: the landed
+   ricf_*_error lemmas, over the same operand hypothesis. *)
+Theorem step_inst_error_transfer:
+  inst_wf inst /\ inst.inst_opcode <> INVOKE /\
+  (!op. MEM op inst.inst_operands ==>
+     (IS_SOME (eval_operand op s) <=> IS_SOME (eval_operand op t))) /\
+  LENGTH s.vs_params = LENGTH t.vs_params /\
+  s.vs_call_ctx.cc_static = t.vs_call_ctx.cc_static /\
+  (inst.inst_opcode = DJMP ==>
+     s.vs_labels = t.vs_labels /\
+     !op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t) /\
+  step_inst fuel ctx inst s = Error e ==>
+  step_inst fuel ctx' inst t = Error e
+Proof
+  cheat
+QED
+
 (* 3a. Opcodes the O2 shape, the pointer row and the PHI prefix rule out. *)
 Theorem ru_drop_core_excluded:
   ^drop_input /\ ^lo_facts ==>
