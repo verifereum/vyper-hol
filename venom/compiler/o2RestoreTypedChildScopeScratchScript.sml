@@ -390,8 +390,8 @@ val decode_store_action = ``
     (\st R. ^decode_allocated st [dst] /\ ^decode_safe st R [src]) m (\u st R. T)
 ``;
 
-val decode_store_unfold =
-  CONV_TAC (RATOR_CONV (RATOR_CONV BETA_CONV) THENC RATOR_CONV BETA_CONV THENC BETA_CONV);
+val decode_store_conv = RATOR_CONV (RATOR_CONV BETA_CONV) THENC RATOR_CONV BETA_CONV THENC BETA_CONV;
+val decode_store_unfold = CONV_TAC decode_store_conv;
 
 Triviality decode_store_raw:
   ^decode_store_action dst src (compile_copy_memory dst src n)
@@ -416,6 +416,41 @@ Proof
   cheat
 QED
 
+Triviality decode_copy_field_offset:
+  ^decode_copy_operand_action
+    (\st R. ^decode_allocated st [offset_base] /\ (clean ==> ~^decode_reads [offset_base] R))
+    (compile_with_byte_offset offset_base off)
+    (\out st R. ^decode_allocated st [out] /\ (clean ==> ~^decode_reads [out] R))
+Proof
+  Cases_on `off` >> PURE_REWRITE_TAC [compile_with_byte_offset_clauses]
+  >- (simp_tac bool_ss [comp_return_def, pairTheory.PAIR_EQ] >> rpt strip_tac >> gvs[] >>
+      qexists_tac `R` >> simp[added_insts_def, cs_extends_refl]) >>
+  irule decode_copy_conseq >>
+  qexistsl_tac
+    [`\out st R. ^decode_allocated st [out] /\ (clean ==> ~^decode_reads [out] R)`,
+     `\st R. ^decode_allocated st [offset_base;Lit (n2w (SUC n))] /\
+      ((^decode_sensitive ADD \/ clean /\ is_pointer_preserving_op ADD) ==>
+       ~^decode_reads [offset_base;Lit (n2w (SUC n))] R)`] >>
+  conj_tac >- simp_tac bool_ss [] >>
+  conj_tac >- simp_tac decode_step_ss [] >>
+  irule decode_copy_emit_op
+QED
+
+fun decode_field_offset operand off clean =
+  decode_step (Q.INST [`offset_base` |-> operand, `off` |-> off,
+    `clean` |-> (if clean then `T` else `F`)] decode_copy_field_offset);
+
+fun decode_field_cons g =
+  (decode_store_unfold >> PURE_REWRITE_TAC [comp_ignore_bind_def] >>
+   decode_field_offset `dst` `d` false >>
+   qx_gen_tac `dp` >> decode_keep `[dst;dp]` `[src]` >>
+   decode_field_offset `src` `s` true >>
+   qx_gen_tac `sp` >> decode_keep `[dst;dp]` `[src;sp]` >>
+   first_assum (decode_step o CONV_RULE decode_store_conv o Q.SPECL [`dp`,`sp`]) >>
+   gen_tac >> CONV_TAC (RATOR_CONV (RAND_CONV (DEPTH_CONV BETA_CONV))) >>
+   decode_keep `[dst]` `[src]` >>
+   first_assum (ACCEPT_TAC o CONV_RULE decode_store_conv)) g;
+
 Triviality decode_copy_fields_cons:
   (!dp sp. ^decode_store_action dp sp
     (compile_store_memory_typed ce dp dt sp st)) /\
@@ -425,7 +460,8 @@ Triviality decode_copy_fields_cons:
   ^decode_store_action dst src
     (compile_typed_copy_fields ce dst src (dt::dts) (st::sts) d s)
 Proof
-  cheat
+  strip_tac >> PURE_ONCE_REWRITE_TAC [compile_store_memory_typed_def] >>
+  PURE_REWRITE_TAC [LET_THM] >> decode_field_cons
 QED
 
 Triviality decode_copy_fixed_array_arm:
@@ -459,7 +495,11 @@ Triviality decode_copy_struct_cons:
   ^decode_store_action dst src
     (compile_struct_typed_copy ce dst src ((name,dt,sz)::dfs) sfs d s)
 Proof
-  cheat
+  strip_tac >>
+  `(case ALOOKUP sfs name of SOME (ft,n) => (ft,n) | NONE => (dt,sz)) = (st,ssz)` by
+    (Cases_on `ALOOKUP sfs name` >> fs[] >> Cases_on `x` >> fs[]) >>
+  PURE_ONCE_REWRITE_TAC [compile_store_memory_typed_def] >>
+  asm_rewrite_tac [LET_THM, pairTheory.UNCURRY] >> decode_field_cons
 QED
 
 val decode_copy_nil =
