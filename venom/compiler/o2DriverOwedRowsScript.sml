@@ -23,10 +23,13 @@
  *  12  o2_call_entry_code_layout_valid_mods,
  *      o2_deploy_entry_code_layout_valid_mods
  *                                          the driver's code layout at the entry
+ *  13  o2_pin_walk_input_row               the function row at the walk's input
+ *  14  o2_prune_sim                        the prune before the walk
  *)
 Theory o2DriverOwedRows
 Ancestors
   e2eDeployModsDefs[qualified,ignore_grammar] e2eEntry[qualified,ignore_grammar]
+  compileUnit[qualified,ignore_grammar] vyperTypeContract[qualified,ignore_grammar]
   e2eModsDefs[qualified,ignore_grammar] immSectionDead o2PipelineStatements o2PolicySpec o2FnRowCheck o2PassContract o1PassContract
   o2UnitShapeDefs unitShapeDefs fnScheduleRowContract functionInlinerFuel
   functionInlinerContract functionInlinerScopedGuard o2FunctionInlinerContract functionInlinerDefs
@@ -217,7 +220,10 @@ QED
 (* ===== 3 and 6. The whole function inliner ===== *)
 
 (* The mapped fuel is enough for the output.  With the pass's simulation at
-   some fuel, and one result per terminating run, this fixes that fuel. *)
+   some fuel, and one result per terminating run, this fixes that fuel.  Per
+   site it is the guard lane's inline_site_fuel_bound_at at ShapeO2, over
+   inliner_scoped_site_inv_at; the landed inline_site_fuel_bound asks for no
+   SETFMP, which inliner_scoped_input_guard does not give. *)
 Theorem function_inliner_fuel_terminates:
   ^inliner_hyps /\ terminates (run_context fuel C vs) ==>
   terminates (run_context (function_inliner_fuel threshold C fuel)
@@ -300,7 +306,10 @@ Proof
   cheat
 QED
 
-(* What the layout of the output's data at the entry (section 11) asks of it. *)
+(* What the layout of the output's data at the entry (section 11) asks of it.
+   The second half also rests on o2_walk_rows_linear and on
+   pass_data_refs_ok for every pass of o2_fn_passes; that the postorder
+   names are distinct and are the walk's comes from the successful run. *)
 Theorem o2_output_data_refs_ok:
   ^output_hyps ==> unit_labels_wf out.po_unit /\ unit_data_refs_ok out.po_unit
 Proof
@@ -401,10 +410,12 @@ QED
 
 (* ===== 12. The code layout at the entry ===== *)
 
-(* opt_entry_code_layout_valid_own_mods at O2's shape and label map. *)
+(* opt_entry_code_layout_valid_own_mods at O2's label map, with no shape
+   premise: the assembly checks and data discipline ask none, and
+   asm_opt_finalizer_end_offset_o2 is the end offset at this map. *)
 Theorem o2_call_entry_code_layout_valid_mods:
   fin IN asmOptimizer$accepted_finalizers /\
-  codegen$codegen_assembly rpolicy u = SOME prog /\ unit_shape_ok_at ShapeO2 u /\
+  codegen$codegen_assembly rpolicy u = SOME prog /\
   fin rpolicy prog = SOME prog' /\
   e2eModsDefs$call_state_rel_mods mods exps (symbolResolve$assemble prog') am tx es ==>
   code_layout_valid
@@ -414,19 +425,63 @@ Proof
   cheat
 QED
 
-(* deploy_entry_code_layout_mods at O2's label map; the bounds on the
-   constructor's arguments and on the code are its own hypotheses. *)
+(* deploy_entry_code_layout_mods at O2's label map.  The bound on the
+   constructor's arguments is that theorem's own hypothesis
+   (constructor_args_size_bounded_mods); its bound on the code follows from
+   the finalizer's checks. *)
 Theorem o2_deploy_entry_code_layout_valid_mods:
   fin IN asmOptimizer$accepted_finalizers /\
-  codegen$codegen_assembly rpolicy u = SOME prog /\ unit_shape_ok_at ShapeO2 u /\
+  codegen$codegen_assembly rpolicy u = SOME prog /\
   fin rpolicy prog = SOME prog' /\
   e2eDeployModsDefs$deploy_state_rel_mods mods exps (symbolResolve$assemble prog') am tx es /\
-  (!bs. e2eDeployModsDefs$constructor_args_encode_mods mods tx bs ==> LENGTH bs < 2 ** 128) /\
-  LENGTH (symbolResolve$assemble prog') < 65536 ==>
+  (!bs. e2eDeployModsDefs$constructor_args_encode_mods mods tx bs ==> LENGTH bs < 2 ** 128) ==>
   code_layout_valid
     (e2eEntry$entry_venom_state prog' cplan es with
        <| vs_labels := n2w o_f codegenSymO2Mode$lo_reloc_o2 prog prog';
           vs_alloca_next := imm_len_mods mods |>)
+Proof
+  cheat
+QED
+
+(* ===== 13. The function row at the walk's input ===== *)
+
+(* The premises are o2_pin_walk_input's and linear dispatch, which
+   resolve_o2_policy sets: a table dispatch would give the entry a DJMP. *)
+Theorem o2_pin_walk_input_row:
+  rp.rpol_frontend_dispatch = Linear /\
+  (if deploy then compileUnit$lower_vyper_deploy_unit_mods mods exps rp runtime_bc
+   else compileUnit$lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
+  vyperTypeContract$check_contract deploy layouts addr mods = SOME art /\
+  vyperTypeContract$exports_ok layouts addr mods exps /\ unit_wf unit /\
+  run_pipeline_stages rp
+    [PS_MapFunctions [CFP_Simple VP_SimplifyCFG];
+     PS_MapFunctions [CFP_Simple VP_InternalReturnCopyForwarding;
+                      CFP_Simple VP_ReadonlyInvokeArgCopyForwarding];
+     PS_MapFunctions [CFP_Simple VP_DretDesugar];
+     PS_InlineFunctions threshold; PS_DiscardAnalyses]
+    unit (init_ir_supply unit) = SOME (pre,supply) /\
+  pre.cu_context.ctx_entry = SOME entry /\
+  reachable_fcg_acyclic pre.cu_context (fcg_analyze pre.cu_context) ==>
+  EVERY (o2_fn_row_no_djmp 0)
+    (prune_unit_fcg_unreachable pre
+       (fcg_analyze pre.cu_context)).cu_context.ctx_functions
+Proof
+  cheat
+QED
+
+(* ===== 14. The prune between the pre-walk and the walk ===== *)
+
+(* o1_prune_sim with the shape replaced by what its proof uses of it. *)
+Theorem o2_prune_sim:
+  fcg = fcg_analyze unit.cu_context /\
+  ctx_wf unit.cu_context /\ wf_invoke_targets unit.cu_context /\
+  unit.cu_context.ctx_entry = SOME entry /\
+  (!fn inst s. M unit.cu_context fn inst s ==>
+               M (prune_unit_fcg_unreachable unit fcg).cu_context fn inst s) ==>
+  (!fuel vs. run_context fuel unit.cu_context vs =
+             run_context fuel (prune_unit_fcg_unreachable unit fcg).cu_context vs) /\
+  !vs. mem_inv M unit.cu_context vs ==>
+       mem_inv M (prune_unit_fcg_unreachable unit fcg).cu_context vs
 Proof
   cheat
 QED
