@@ -446,26 +446,6 @@ Proof
   cheat
 QED
 
-Theorem inl_splice_target_interior_has_certified_source_at:
-  inl_site_layout C C' id ist ist' site /\ site.site_callee <> site.site_caller /\
-  inliner_shape_ok_at shape C /\
-  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
-  MEM q.bp_fn (reachable_ctx C).ctx_functions /\ pre_fmp_syntax_ok tq.bp_fn /\
-  lower_budget_path F (D,lo,explicit,C) root h marks q /\ root.bp_stack = [] /\
-  lower_budget_path F (D,lo,explicit,C') troot th tmarks tq /\
-  inl_splice_recorded_path C C' site root troot h th q tq links /\
-  active_inst q.bp_fn i q.bp_state /\ i.inst_opcode <> SETFMP /\
-  inl_restore_interior_at tq.bp_fn tq.bp_state ==>
-  ?ob a mids cb r bb.
-    extend_restore_ok q.bp_fn.fn_blocks ob a mids cb r /\
-    extend_decode_window_ok q.bp_fn ob a mids cb r /\
-    lookup_block q.bp_state.vs_current_bb q.bp_fn.fn_blocks = SOME bb /\
-    q.bp_state.vs_inst_idx < LENGTH bb.bb_instructions /\
-    inl_restore_inside ob a mids cb r bb q.bp_state.vs_inst_idx
-Proof
-  cheat
-QED
-
 Theorem lower_budget_entry_point_members:
   lower_budget_entry_point vs C p ==>
   p.bp_stack = [] /\ MEM p.bp_fn C.ctx_functions
