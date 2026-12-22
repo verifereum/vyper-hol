@@ -1506,8 +1506,8 @@ Theorem restore_extend_emitted_mcopy_writers:
   EVERY (\i. i.inst_opcode <> NOP /\
     (i.inst_opcode = MCOPY ==>
       !to from size. i.inst_operands = [Var to;from;size] ==>
-        !w. MEM w (added_insts st st') /\ MEM to w.inst_outputs ==>
-          w.inst_opcode = ADD \/ w.inst_opcode = DALLOCA)) (added_insts st st')
+        ?w. MEM w (added_insts st st') /\ MEM to w.inst_outputs /\
+          (w.inst_opcode = ADD \/ w.inst_opcode = DALLOCA))) (added_insts st st')
 Proof
   cheat
 QED
