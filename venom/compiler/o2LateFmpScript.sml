@@ -238,6 +238,143 @@ Proof
    drule_all fmp_make_entry_roots_bound >> disch_then (qspec_then `0` strip_assume_tac) >> gvs[])
 QED
 
+Triviality fmp_inst_fresh_output_count:
+  fmp_lower_inst infos ctx runner s i = SOME (out,t) /\
+  ~MEM v i.inst_outputs /\ v <> runner ==>
+  LENGTH (FILTER (\j. MEM v j.inst_outputs) out) <=
+    if ~MEM v s.irs_used_vars /\ MEM v t.irs_used_vars then 1 else 0
+Proof
+  Cases_on `i.inst_opcode = DALLOCA`
+  >- (rpt strip_tac >> gvs[fmp_lower_inst_def, AllCaseEqs(), mk_inst_def] >>
+      rpt (dxrule fresh_ir_var_contract >> strip_tac) >>
+      gvs[fresh_inst_id_def] >> rw[] >> gvs[]) >>
+  rpt strip_tac >> gvs[fmp_lower_inst_def, AllCaseEqs(), MEM_APPEND] >> rw[] >> gvs[]
+QED
+
+Triviality fmp_indexed_fresh_output_count:
+  fmp_lower_indexed infos ctx runner lbl k s restores code = SOME (out,left,t) /\
+  ir_supply_inst_ok s /\ v <> runner /\ EVERY (\i. ~MEM v i.inst_outputs) code ==>
+  LENGTH (FILTER (\i. MEM v i.inst_outputs) out) <=
+    if ~MEM v s.irs_used_vars /\ MEM v t.irs_used_vars then 1 else 0
+Proof
+  map_every qid_spec_tac [`t`,`left`,`out`,`restores`,`s`,`k`] >>
+  Induct_on `code` >- simp[fmp_lower_indexed_def] >>
+  simp[fmpLowerIndexedPropsTheory.fmp_lower_indexed_cons, FILTER_APPEND] >>
+  rpt strip_tac >> gvs[FILTER_APPEND] >>
+  drule_all fmp_emit_restores_supply >> strip_tac >>
+  drule_all fmp_lower_inst_supply >> strip_tac >>
+  drule_all fmp_lower_indexed_supply >> strip_tac >>
+  `FILTER (\i. MEM v i.inst_outputs) prefix = []` by
+    (simp[FILTER_EQ_NIL, EVERY_MEM] >> rpt strip_tac >>
+     drule fmp_emit_restores_assign_origin >> disch_then drule >> strip_tac >> gvs[mk_inst_def]) >>
+  drule_all fmp_inst_fresh_output_count >> strip_tac >>
+  first_x_assum drule_all >> strip_tac >>
+  Cases_on `MEM v s.irs_used_vars` >> Cases_on `MEM v s0.irs_used_vars` >>
+  Cases_on `MEM v s1.irs_used_vars` >> Cases_on `MEM v t.irs_used_vars` >>
+  gvs[dretDesugarProofsTheory.dret_supply_extends_def, MEM_APPEND] >> decide_tac
+QED
+
+Triviality fmp_blocks_fresh_output_count:
+  fmp_lower_blocks infos ctx runner s restores bbs = SOME (FmpBlocksResult out left t) /\
+  ir_supply_inst_ok s /\ v <> runner /\
+  EVERY (\i. ~MEM v i.inst_outputs) (fn_insts_blocks bbs) ==>
+  LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts_blocks out)) <=
+    if ~MEM v s.irs_used_vars /\ MEM v t.irs_used_vars then 1 else 0
+Proof
+  map_every qid_spec_tac [`t`,`left`,`out`,`restores`,`s`] >>
+  Induct_on `bbs` >- simp[fmp_lower_blocks_def, fn_insts_blocks_def] >>
+  simp[fmp_lower_blocks_def, AllCaseEqs(), fn_insts_blocks_def] >>
+  rpt strip_tac >> gvs[fn_insts_blocks_def, FILTER_APPEND, EVERY_APPEND] >>
+  drule_all fmp_lower_indexed_supply >> strip_tac >>
+  drule_all fmp_lower_blocks_supply >> strip_tac >>
+  drule_all fmp_indexed_fresh_output_count >> strip_tac >>
+  first_x_assum drule_all >> strip_tac >>
+  rename1 `fmp_lower_blocks infos ctx runner next_supply later bbs = _` >>
+  Cases_on `MEM v s.irs_used_vars` >> Cases_on `MEM v next_supply.irs_used_vars` >>
+  Cases_on `MEM v t.irs_used_vars` >>
+  gvs[dretDesugarProofsTheory.dret_supply_extends_def, MEM_APPEND] >> decide_tac
+QED
+
+Triviality fmp_layout_output_origin:
+  fmp_make_root_layout ctx fn info runner s = SOME (FmpRootLayout n root pc t) /\
+  (MEM j (OPTION_TO_LIST root) \/ MEM j (OPTION_TO_LIST pc)) ==>
+  j.inst_outputs = [runner] \/
+  ?i. MEM i (fn_insts fn) /\ j.inst_outputs = i.inst_outputs
+Proof
+  Cases_on `split_fmp_entry fn` >> simp[fmp_make_root_layout_def] >>
+  Cases_on `x` >> rename1 `split_fmp_entry fn = SOME (FmpEntryLayout users oldpc tail)` >>
+  drule split_fmp_entry_reconstruct >> strip_tac >>
+  Cases_on `oldpc` >>
+  gvs[fmp_make_root_layout_def, AllCaseEqs(), OPTION_TO_LIST_def, mk_inst_def,
+      set_param_index_def, fn_insts_def, fn_insts_blocks_def, MEM_APPEND] >>
+  rpt strip_tac >> gvs[OPTION_TO_LIST_def, mk_inst_def, set_param_index_def] >> metis_tac[]
+QED
+
+Triviality fmp_root_filter_count:
+  fmp_install_root ctx fn (FmpRootLayout n root pc s) blocks = SOME (out,t) /\
+  EVERY (\i. ~MEM v i.inst_outputs) (OPTION_TO_LIST root ++ OPTION_TO_LIST pc) ==>
+  LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts_blocks out)) <= LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts_blocks blocks))
+Proof
+  Cases_on `blocks` >> simp[fmp_install_root_def] >>
+  Cases_on `fn_is_context_entry ctx fn` >>
+  rpt strip_tac >> gvs[fn_insts_blocks_def, FILTER_APPEND, GSYM FILTER_EQ_NIL] >>
+  qabbrev_tac `xs = h.bb_instructions` >>
+  qabbrev_tac `cut = if pc = NONE then 0 else 1` >>
+  `DROP (n + cut) xs = DROP cut (DROP n xs)` by
+    simp[DROP_DROP_T, arithmeticTheory.ADD_COMM] >>
+  `TAKE cut (DROP n xs) ++ DROP cut (DROP n xs) = (DROP n xs:instruction list)` by simp[] >>
+  `TAKE n xs ++ DROP n xs = (xs:instruction list)` by simp[] >>
+  rpt (qpat_x_assum `TAKE _ _ ++ DROP _ _ = _`
+     (mp_tac o Q.AP_TERM `\(ys:instruction list). LENGTH (FILTER (\i. MEM v i.inst_outputs) ys)`)) >>
+  simp[FILTER_APPEND] >> decide_tac
+QED
+
+Triviality fmp_entry_roots_filter:
+  (!l i. FLOOKUP roots l = SOME i ==> ~MEM v i.inst_outputs) ==>
+  !entry blocks.
+  FILTER (\i. MEM v i.inst_outputs) (fn_insts_blocks (fmp_install_entry_roots entry roots blocks)) =
+  FILTER (\i. MEM v i.inst_outputs) (fn_insts_blocks blocks)
+Proof
+  strip_tac >> gen_tac >> Induct_on `blocks` >> simp[fmp_install_entry_roots_def, fn_insts_blocks_def] >>
+  rpt strip_tac >> Cases_on `FLOOKUP roots h.bb_label` >>
+  gvs[fn_insts_blocks_def, fmp_install_entry_roots_def, FILTER_APPEND] >>
+  res_tac >> gvs[GSYM FILTER_APPEND, TAKE_DROP]
+QED
+
+Theorem fmp_lower_function_fresh_output_count:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\
+  ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\
+  ~MEM v s.irs_used_vars /\ v <> FST (fresh_ir_var s) ==>
+  LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts fn')) <= 1
+Proof
+  strip_tac >>
+  `EVERY (\i. ~MEM v i.inst_outputs) (fn_insts fn)` by
+    (fs[ir_supply_covers_fn_def, list_subset_def, EVERY_MEM, fn_ir_vars_member,
+        fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
+  qpat_x_assum `fmp_lower_function _ _ _ = _` mp_tac >>
+  simp[NoAsms, fmp_lower_function_def, fmp_lower_function_with_info_def, AllCaseEqs()] >>
+  strip_tac >> gvs[] >> imp_res_tac fmp_checked_seal_some >>
+  gvs[fmp_seal_def, fn_insts_def, GSYM FILTER_EQ_NIL] >>
+  rpt strip_tac >> res_tac >> gvs[] >>
+  drule_all dretDesugarProofsTheory.fresh_var_extends_ok >>
+  strip_tac >> drule_all fmp_make_root_layout_inst_ok >> strip_tac >>
+  rename1 `fmp_lower_blocks infos ctx runner walk _ _ = SOME _` >>
+  `ir_supply_inst_ok walk` by
+    (Cases_on `fn_is_context_entry ctx fn /\ info.fi_needs_fmp` >>
+     gvs[AllCaseEqs()] >> drule fmp_entry_roots_var_supply >> simp[]) >>
+  fs[FILTER_EQ_NIL] >> drule_all fmp_blocks_fresh_output_count >> strip_tac >>
+  qmatch_goalsub_abbrev_tac `fmp_install_entry_roots _ roots_map _` >>
+  `!l:string i. FLOOKUP roots_map l = SOME i ==> ~MEM v i.inst_outputs` by
+    (rpt strip_tac >> Cases_on `fn_is_context_entry ctx fn /\ info.fi_needs_fmp` >>
+     gvs[Abbr `roots_map`, AllCaseEqs(), FLOOKUP_EMPTY] >> drule_all fmp_make_entry_roots_bound >>
+     disch_then (qspec_then `0` strip_assume_tac) >> gvs[]) >>
+  `EVERY (\i. ~MEM v i.inst_outputs) (OPTION_TO_LIST root ++ OPTION_TO_LIST retpc)` by
+    (fs[EVERY_MEM, MEM_APPEND] >> metis_tac[fmp_layout_output_origin, fn_insts_def, MEM]) >>
+  drule fmp_entry_roots_filter >> simp[] >>
+  drule_all fmp_root_filter_count >> strip_tac >>
+  Cases_on `~MEM v walk.irs_used_vars /\ MEM v s4.irs_used_vars` >> gvs[] >> decide_tac
+QED
+
 Theorem fmp_late_restores_image[local]:
   pre_fmp_syntax_ok fn /\
   fmp_lower_function_with_restores ctx s fn = SOME (fn',s') /\
