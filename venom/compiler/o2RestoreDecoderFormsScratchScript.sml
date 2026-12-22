@@ -127,7 +127,7 @@ Triviality restore_chain_writer_origin:
   !fn a b. scfg_chain_hyp fn a b /\ EVERY no_phis fn.fn_blocks ==>
     ^chain_writer_origin fn a b
 Proof
-  cheat
+  BETA_TAC >> metis_tac[inl_restore_chain_forward_writer]
 QED
 
 Triviality restore_step_interior_origin:

@@ -6134,6 +6134,17 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
+Theorem inl_restore_chain_forward_writer:
+  scfg_chain_hyp fn a b /\ MEM i (fn_insts (scfg_chain fn a b)) /\
+  MEM i.inst_opcode [ASSIGN; ALLOCA] ==> MEM i (fn_insts fn)
+Proof
+  strip_tac >> fs[fn_insts_def, MEM_fn_insts_blocks_iff] >>
+  qpat_assum `MEM i bb.bb_instructions` (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+  drule_all_then strip_assume_tac inl_restore_chain_point_origin >>
+  `(EL j src.bb_instructions).inst_opcode <> PHI` by fs[] >>
+  metis_tac[scfg_phi_image_nonphi, EL_MEM]
+QED
+
 Theorem inl_restore_bypass_forward_writer:
   scfg_bypass_hyp fn a b out /\ MEM writer (fn_insts out) /\
   MEM writer.inst_opcode [ASSIGN; ALLOCA] ==>
