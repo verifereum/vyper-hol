@@ -1131,6 +1131,51 @@ Proof
   disj2_tac >> irule sccp_rf_pair >> qexistsl_tac [`bb`,`f`] >> simp[]
 QED
 
+Theorem sccp_decode_read_window_image:
+  sccp_function f = SOME g /\ fn_inst_wf f /\
+  lookup_block lbl f.fn_blocks = SOME bb /\
+  k < m /\ m < LENGTH bb.bb_instructions /\
+  get_instruction bb k = SOME i /\ MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\
+  (sccp_trace_at f bb k).sl_executable ==>
+  ?bb'. lookup_block lbl g.fn_blocks = SOME bb' /\ bb'.bb_label = bb.bb_label /\
+    LENGTH bb'.bb_instructions = LENGTH bb.bb_instructions /\
+    k < m /\ m < LENGTH bb'.bb_instructions /\
+    (!p. p < LENGTH bb.bb_instructions ==>
+      EL p bb'.bb_instructions = sccp_rf_inst (sccp_trace_at f bb p) (EL p bb.bb_instructions)) /\
+    get_instruction bb' k = SOME (sccp_inst (sccp_trace_at f bb k).sl_vals i) /\
+    (sccp_inst (sccp_trace_at f bb k).sl_vals i).inst_opcode = i.inst_opcode /\
+    (sccp_inst (sccp_trace_at f bb k).sl_vals i).inst_outputs = i.inst_outputs
+Proof
+  strip_tac >>
+  `k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = i` by fs[get_instruction_def] >>
+  `MEM i (fn_insts f)` by metis_tac[MEM_fn_insts,lookup_block_MEM,EL_MEM] >>
+  qexists_tac `bb with bb_instructions := sccp_rf_image f bb` >>
+  conj_tac
+  >- (drule sccp_block_image >> disch_then SUBST1_TAC >> simp[lookup_block_map]) >>
+  simp[get_instruction_def] >>
+  mp_tac (Q.INST [`fn` |-> `f`, `idx` |-> `k`, `inst` |-> `i`] sccp_rewrite_form) >>
+  simp[] >> strip_tac >> gvs[MEM,mk_nop_inst_def]
+QED
+
+Theorem sccp_decode_window_inst_shape:
+  fn_inst_wf f /\ MEM i (fn_insts f) /\
+  (pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
+   (i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = [])) ==>
+  (sccp_rf_inst (sccp_trace_at f bb p) i).inst_outputs = i.inst_outputs /\
+  (pure_decode_opcode (sccp_rf_inst (sccp_trace_at f bb p) i).inst_opcode \/
+   (sccp_rf_inst (sccp_trace_at f bb p) i).inst_opcode = ASSERT \/
+   ((sccp_rf_inst (sccp_trace_at f bb p) i).inst_opcode = NOP /\
+    (sccp_rf_inst (sccp_trace_at f bb p) i).inst_operands = [] /\
+    (sccp_rf_inst (sccp_trace_at f bb p) i).inst_outputs = []))
+Proof
+  strip_tac >>
+  `~is_terminator i.inst_opcode` by
+    (mp_tac (Q.INST [`op` |-> `i.inst_opcode`] decodeAbortDefsTheory.read_window_opcode_facts) >>
+     simp[MEM]) >>
+  mp_tac (Q.INST [`fn` |-> `f`, `idx` |-> `p`, `inst` |-> `i`] sccp_rewrite_form) >>
+  simp[] >> strip_tac >> gvs[is_terminator_def,mk_nop_inst_def]
+QED
+
 Theorem sccp_decode_read_transfer:
   wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ sccp_function f = SOME g /\
   lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
