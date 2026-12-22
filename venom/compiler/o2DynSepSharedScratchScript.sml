@@ -2670,6 +2670,43 @@ Proof
   first_assum ACCEPT_TAC
 QED
 
+Theorem bo_dyn_sep_guard:
+  fn_pass_step rpolicy (CFP_Simple VP_BranchOptimization) observed sp f out /\
+  out.fpo_function = f' /\
+  o1_fn_shape_at ShapeO2 X f /\ wf_ssa f /\ fn_entry_state f s /\
+  ctx_agree R X X' /\ fn_calls_within R f /\ fn_calls_within R f' /\
+  dyn_sep_guard X f s ==>
+  dyn_sep_guard X' f' s
+Proof
+  strip_tac >> drule lowerDloadPtrStaticTheory.fn_pass_step_input_covers_fn >> strip_tac >>
+  qpat_x_assum `fn_pass_step _ _ _ _ _ _` (mp_tac o cj 2 o REWRITE_RULE [o1PassContractTheory.fn_pass_step_def]) >>
+  simp[venomPassDispatcherTheory.execute_configured_fn_pass_def,
+    branchOptDefsTheory.branch_opt_function_supply_def,AllCaseEqs()] >> strip_tac >>
+  drule bo_supply_blocks_rewrite >> strip_tac >>
+  qabbrev_tac `mask = set out.fpo_supply.irs_used_vars DIFF set sp.irs_used_vars` >>
+  `DISJOINT mask (set (fn_ir_vars f))` by
+    (fs[Abbr `mask`,pred_setTheory.IN_DISJOINT,venomFnScheduleRunnerTheory.ir_supply_covers_fn_def,
+        venomFnScheduleRunnerTheory.list_subset_def,EVERY_MEM] >>
+     gen_tac >> Cases_on `MEM x (fn_ir_vars f)` >> simp[] >> res_tac) >>
+  `LIST_REL (bo_block_rewrite f mask) f.fn_blocks f'.fn_blocks` by
+    gvs[Abbr `mask`,venomPassDispatcherTheory.fn_pass_output_def] >>
+  `fn_entry_label f' = fn_entry_label f` by
+    (Cases_on `f.fn_blocks` >> Cases_on `f'.fn_blocks` >>
+     gvs[fn_entry_label_def,entry_block_def] >> metis_tac[bo_block_rewrite_label]) >>
+  match_mp_tac (Q.INST [`V` |-> `dyn_kept (set (fn_ir_vars f))`,`X` |-> `X`,
+    `f` |-> `f`,`s` |-> `s`] dyn_sep_guard_transport) >>
+  conj_tac >| [ALL_TAC, first_assum ACCEPT_TAC] >> gen_tac >>
+  `frame_visits [] (trace_function fuel' X f' s) = frame_visits [] (trace_function fuel' X' f' s)` by
+    (irule scfg_frame_trace_ctx_agree >> qexists_tac `R` >> simp[]) >>
+  pop_assum (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+  drule boundary_state_entry >> disch_then (qspec_then `bo_iszero_fact f` assume_tac) >>
+  fs[o2PassContractTheory.o1_fn_shape_at_def,dretDesugarDefsTheory.no_dret_def,fn_entry_state_def] >>
+  simp[dftGasFromListTraceDefsTheory.trace_function_def,venom_state_component_equality] >>
+  mp_tac (Q.SPECL [`fuel'`,`X`,`f`,`f'`,`s`,`s`,`mask`,`empty_roots`,`empty_roots`,
+    `[]`,`0`,`0`] bo_function_visit_map) >>
+  simp[state_equiv_refl,EVERY_MEM] >> strip_tac >> qexistsl_tac [`fuel'`,`St`,`m`] >> first_assum ACCEPT_TAC
+QED
+
 val _ = List.app
   (fn (name, tm) =>
      if null (free_vars tm) andalso type_of tm = Type.bool then
