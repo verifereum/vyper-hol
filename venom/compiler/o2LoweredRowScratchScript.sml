@@ -31,17 +31,10 @@ fun lowered X f st = ``
     enters_block ^f ^st s1 /\ frag_reachable ^X ^f s1 fn inst v ==>
     lowered_mem_fact eom ^X fn inst v``;
 
-(* Every access of f's own frame at a literal address ends at or below the
-   static end. *)
-fun literal X f st = ``
-  !inst v ops w off len.
-    frame_reach ^X ^f ^st inst v /\ ~mem_check_exempt ^f inst v /\ len <> 0 /\
-    ops.iao_ofst = Lit w /\
-    (mem_write_ops inst = SOME ops /\
-     MEM (off,len) (source_memory_write_ranges inst v) \/
-     mem_read_ops inst = SOME ops /\
-     MEM (off,len) (source_memory_read_ranges inst v)) ==>
-    off + len <= eom``;
+(* The premise of disjoint_ranges_lowered_mem_ok on the static end and st's
+   initial fmp.  Plan success gives it: generate_context_plan_spill_coverage. *)
+fun spill_gap st = ``
+  w2n ^st.vs_initial_fmp = 0 \/ eom < w2n ^st.vs_initial_fmp``;
 
 (* g at form q, in its stretch context. *)
 fun at_form row q = row ``stretch_ctx C form ^q g`` ``^form ^q g``;
@@ -113,26 +106,13 @@ Proof
   cheat
 QED
 
-(* The bound on literal addresses, read at MemMerge's input: a merged copy
-   covers the union of the ranges it replaces, and two ranges that keep the
-   lowered fact can meet at eom.  Not a carry per pass: SCCP makes a computed
-   address a literal, so the bound comes from form 37's access facts. *)
-Theorem stretch_literal_row_38_42:
-  ^lowering_step /\ ^(forms ``38n`` ``42n``) /\
-  LENGTH t.vs_call_ctx.cc_calldata < dimword (:256) ==>
-  !p. 38 <= p /\ p <= 42 ==> ^(at_form literal ``p:num`` t)
-Proof
-  cheat
-QED
-
 (* ===== Positions 39 to 55, one state ===== *)
 
 (* One pass.  The readings are those of mid_fn_rel: the ones of deleted GAS
    instructions are taken out, and only RemoveUnused deletes one.
    - bound labels: a deleted instruction with an unbound label stops only the
      input's run;
-   - 43, MemMerge: no DLOAD (o2_no_dload_memmerge_input) and the bound on
-     literal addresses;
+   - 43, MemMerge: no DLOAD (o2_no_dload_memmerge_input) and spill_gap;
    - 44, LoadElimination: the fold's premises, supplied by
      stretch_entry_le_sites;
    - 53, CSE: cse_late_run_stage's site premise. *)
@@ -144,7 +124,7 @@ Theorem mid_lowered_row:
   (p = 43 ==>
      EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
        (fn_insts (form 42 g)) /\
-     ^(at_form literal ``42n`` s)) /\
+     (^(spill_gap s))) /\
   (p = 44 ==> ~s.vs_call_ctx.cc_static) /\
   (MEM p [44; 53] ==>
      le_sites_ok (stretch_ctx C form (p - 1) g) (form (p - 1) g) s) /\
@@ -318,9 +298,10 @@ val stretch = ``
                  else ^removed_gas e``) ==>
        le_sites_ok (stretch_ctx C form q g) (form q g) t)``;
 
-(* Every function's row at form 56, by callee_first. *)
+(* Every function's row at form 56, by callee_first.  An entry related to
+   vs' has its initial fmp, so spill_gap is one fact for the stretch. *)
 Theorem o2_stretch_lowered_row:
-  ^stretch ==>
+  ^stretch /\ (^(spill_gap ``vs':venom_state``)) ==>
   !g. MEM g (ctx_fn_names C) ==>
       ^(row_56 ``stretch_ctx C form 56 g`` g removed_gas)
 Proof
@@ -329,7 +310,8 @@ QED
 
 (* o1_lowered_inv at form 56, read at the entry function.  gs is the source
    filling the run relation is read at.  The max_live_eom conjunct is part of
-   fmp_stretch_root. *)
+   fmp_stretch_root.  spill_gap is in the conclusion, for a caller with the
+   plan to close. *)
 Theorem o2_lowered_inv_56:
   ^stretch /\ C.ctx_entry = SOME entry /\
   lookup_function entry (all_at C form 37).ctx_functions = SOME (form 37 entry) /\
@@ -340,6 +322,7 @@ Theorem o2_lowered_inv_56:
                (fmp_src_root vs' fmp gs with
                   <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>))
             gs vs'.vs_gas_readings) ==>
+  (^(spill_gap ``vs':venom_state``)) ==>
   o1_lowered_inv (all_at C form 56) vs'
 Proof
   cheat
