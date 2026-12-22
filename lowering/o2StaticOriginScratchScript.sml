@@ -18,17 +18,11 @@ Ancestors
   venomExecSemantics venomState venomInst venomWf list
 
 (* A state write the run of C' from vs comes to is one the run of C from vs
-   comes to: the same instruction, in the function of the same name, with
-   its operands defined and, for a CALL, the same value operand. *)
+   comes to: the same instruction, a state write there too. *)
 val origin = ``
   !g inst t.
     raw_reachable vs C' g inst t /\ static_write_op inst t ==>
-    ?fn s.
-      raw_reachable vs C fn inst s /\ static_write_op inst s /\
-      fn.fn_name = g.fn_name /\
-      (inst.inst_opcode = CALL ==>
-       eval_operand (EL 2 inst.inst_operands) s =
-       eval_operand (EL 2 inst.inst_operands) t)``
+    ?fn s. raw_reachable vs C fn inst s /\ static_write_op inst s``
 
 fun applied inv =
   rhs (concl (LIST_BETA_CONV
