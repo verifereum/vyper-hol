@@ -14,11 +14,13 @@
  *      Its consumer is o2_run_venom_pipeline_fuel.
  *   9  raw_variant_deploy_entry_calldata_bound_own_mods
  *                                          the driver's calldata bound, deploy side
+ *  10  raw_variant_opt_entry_calldata_bound_own_mods
+ *                                          the driver's calldata bound, call side
  *)
 Theory o2DriverOwedRows
 Ancestors
   e2eDeployModsDefs[qualified,ignore_grammar] e2eEntry[qualified,ignore_grammar]
-  immSectionDead o2PipelineStatements o2PolicySpec o2FnRowCheck o2PassContract o1PassContract
+  e2eModsDefs[qualified,ignore_grammar] immSectionDead o2PipelineStatements o2PolicySpec o2FnRowCheck o2PassContract o1PassContract
   o2UnitShapeDefs unitShapeDefs fnScheduleRowContract functionInlinerFuel
   functionInlinerContract o2FunctionInlinerContract functionInlinerDefs
   o2ScfgDjumpSccpRow o2StaticStageLift staticShadowDefs dftWaveStaticGasContract
@@ -239,6 +241,17 @@ Theorem raw_variant_deploy_entry_calldata_bound_own_mods:
     (e2eEntry$opt_entry_state_own prog prog' cplan es with
        vs_alloca_next := imm_len_mods mods) ==>
   LENGTH vs.vs_call_ctx.cc_calldata < dimword (:256)
+Proof
+  cheat
+QED
+
+(* ===== 10. The calldata bound at a call ===== *)
+
+(* raw_variant_opt_entry_calldata_bound_own over a module list. *)
+Theorem raw_variant_opt_entry_calldata_bound_own_mods:
+  e2eModsDefs$call_state_rel_mods mods exps bc am tx es /\
+  raw_variant fmp vs (e2eEntry$opt_entry_state_own prog prog' cplan es) ==>
+  LENGTH vs.vs_call_ctx.cc_calldata < 2 ** 64
 Proof
   cheat
 QED

@@ -14,9 +14,9 @@
    - the run to `mid`: success of the pre-walk run;
    - check_contract and exports_ok: source_typing_ok_mods for a call,
      deploy_typing_ok_mods for a deployment, which the top theorems carry;
-   - the calldata bound: raw_variant_opt_entry_calldata_bound_own for a call;
-     raw_variant_deploy_entry_calldata_bound_own_mods (o2DriverOwedRows,
-     admitted) for a deployment.
+   - the calldata bound: raw_variant_opt_entry_calldata_bound_own_mods for a
+     call, raw_variant_deploy_entry_calldata_bound_own_mods for a deployment
+     (both o2DriverOwedRows, admitted).
    Scratch: the proofs are cheated and owed. *)
 Theory o2PipelineStatements
 Ancestors
