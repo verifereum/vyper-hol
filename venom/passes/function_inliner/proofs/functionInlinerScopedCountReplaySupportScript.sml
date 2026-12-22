@@ -21,6 +21,8 @@ Ancestors
   functionInlinerSiteStep
   o2FunctionInlinerContract o2UnitShapeProps o2PassContract o1PassContract
   unitShapeDefs venomWf venomInst venomExecSemantics venomState codegenRel
+  o2PtrRow o2PtrProvenance[qualified,ignore_grammar] o1LowerDloadGhost[qualified,ignore_grammar]
+  finite_map pred_set
   functionInlinerSiteRel o1LowerDloadOccurrence ptrDiscipline list
   functionInlinerSiteReplayAdvanceCode functionInlinerSiteLayout
   functionInlinerDefs frameExecutionPrefix lowerDloadPtrRawReachable contextActiveInstProps
@@ -445,7 +447,18 @@ Proof
   cheat
 QED
 
-(* Owed support. Diagnostic only. *)
+Theorem inl_frame_prov_support_at:
+  frame_reachable F vs C stk PG G tn fn inst s /\
+  EVERY (inliner_code_pred shape P) C.ctx_functions ==>
+  MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn
+Proof
+  Cases_on `shape` >> simp[inliner_code_pred_def] >> strip_tac
+  >- (drule o1LowerDloadGhostTheory.frame_reachable_prov_support >>
+      disch_then (qspec_then `P` mp_tac) >> simp[]) >>
+  drule o2PtrProvenanceTheory.o2_frame_reachable_prov_support >>
+  disch_then (qspec_then `P` mp_tac) >> simp[]
+QED
+
 Theorem inl_scalar_operand_provenance_at:
   occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H /\
   (?P. EVERY (inliner_code_pred shape P) C.ctx_functions) /\
@@ -456,7 +469,27 @@ Theorem inl_scalar_operand_provenance_at:
   (!v. op = Var v ==> ~ptr_addr_only v inst) ==>
   op_prov G op = NONE /\ op_prov H op = NONE
 Proof
-  cheat
+  strip_tac >>
+  drule_then assume_tac occ_frame_reachable_projection >>
+  drule_all_then strip_assume_tac inl_frame_prov_support_at >>
+  `inliner_code_pred shape P fn` by fs[EVERY_MEM] >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
+  `inst.inst_opcode <> SETFMP` by fs[MEM] >>
+  `op_prov G op = NONE` by
+    (Cases_on `op` >> simp[op_prov_def] >> rename1 `FLOOKUP G v = NONE` >>
+     Cases_on `FLOOKUP G v` >> simp[] >>
+     `v IN fn_pv P fn` by fs[SUBSET_DEF, FLOOKUP_DEF] >>
+     `ptr_addr_only v inst` suffices_by metis_tac[] >>
+     Cases_on `shape` >> gvs[inliner_code_pred_def, MEM]
+     >- (drule_all fn_ptr_ok_non_setfmp >> strip_tac >>
+         fs[ptr_use_ok_def, ptr_addr_only_def] >> metis_tac[]) >>
+     qpat_assum `o2_ptr_ok P fn`
+       (strip_assume_tac o PURE_REWRITE_RULE [o2_ptr_ok_def]) >>
+     qpat_x_assum `!i. MEM i (fn_insts fn) ==> _`
+       (qspec_then `inst` mp_tac) >>
+     asm_rewrite_tac[] >> simp[ptr_use_o2_ok_def] >> metis_tac[]) >>
+  drule occurrence_op_erasure >> disch_then (qspec_then `op` mp_tac) >>
+  Cases_on `op_prov H op` >> simp[occurrence_param_ok_def]
 QED
 
 (* Owed support. Diagnostic only. *)

@@ -11094,18 +11094,6 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
-Triviality inl_frame_prov_support_at:
-  frame_reachable F vs C stk PG G tn fn inst s /\
-  EVERY (inliner_code_pred shape P) C.ctx_functions ==>
-  MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn
-Proof
-  Cases_on `shape` >> simp[inliner_code_pred_def] >> strip_tac
-  >- (drule o1LowerDloadGhostTheory.frame_reachable_prov_support >>
-      disch_then (qspec_then `P` mp_tac) >> simp[]) >>
-  drule o2PtrProvenanceTheory.o2_frame_reachable_prov_support >>
-  disch_then (qspec_then `P` mp_tac) >> simp[]
-QED
-
 Triviality inl_dload_offset_clean:
   i.inst_opcode = DLOAD /\ i.inst_operands = [off] /\
   (!v. off = Var v /\ v IN fn_pv P fn ==> ptr_addr_only v i) /\
