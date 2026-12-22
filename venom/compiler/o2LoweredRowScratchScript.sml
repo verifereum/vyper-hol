@@ -14,7 +14,7 @@ Ancestors
   o1PassContract o1PassLift o2UnitShapeDefs o2FnRowCheck fcgDefs dftRunRel
   gasEventPadding gasEvents contextRawReachable contextCodegenRel unitMemInv
   o2DynRootsDefs o2DynSepTransport dftGasFromListTraceDefs ctxLookupAgree
-  stackPlanGen passSimulationDefs memLocDefs
+  stackPlanGen passSimulationDefs memLocDefs o1SafeUpto
   venomPassSchedule venomWf venomInst venomState list
 
 (* ===== The rows, spelt over landed definitions ===== *)
@@ -136,6 +136,50 @@ Theorem mid_lowered_row:
             s.vs_gas_readings rs) /\
   ^(at_form lowered ``p - 1n`` s) ==>
   ^(at_form lowered ``p:num`` ``s with vs_gas_readings := rs``)
+Proof
+  cheat
+QED
+
+(* ===== Positions 39 to 55 at a cut ===== *)
+
+(* lowered, asked only at states whose run from st has read fewer than n of
+   st's gas readings: the filter of post_fmp_stages_cut_lowered_memory. *)
+fun lowered_upto n X f st = ``
+  !s1 fn inst v.
+    enters_block ^f ^st s1 /\ frag_reachable ^X ^f s1 fn inst v /\
+    gas_cut ^n ^st v ==>
+    lowered_mem_fact eom ^X fn inst v``;
+
+val removed_at = ``
+  \e:string # num.
+     FST e = g /\ ~?i. MEM i (fn_insts (^form p g)) /\ i.inst_id = SND e``;
+
+val events_in = ``
+  gas_events_blocks fuel (stretch_ctx C ^form (p - 1) g) (^form (p - 1) g) s``;
+
+(* mid_lowered_row with the row known only before the input's n-th reading.
+   It holds before the output's k-th: k is the number of the first n events
+   the pass keeps, so k = n where it deletes no GAS.  A run that never makes n
+   events leaves k free, and every state is inside.
+   Not 44 and 53: their site premise speaks of the whole run.
+   Generalises mid_lowered_row, and on main
+   post_fmp_stages_cut_lowered_memory (gasFocusPostFmpCutLoweredMemory:8).
+   Read by the callees' premise of fmp_lowering_lowered_row_cut. *)
+Theorem mid_lowered_row_cut:
+  39 <= p /\ p <= 55 /\ ~MEM p [44; 53] /\ ^(forms ``p - 1n`` ``p:num``) /\
+  fn_entry_state (form (p - 1) g) s /\
+  LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) /\
+  ctx_labels_bound (stretch_ctx C form (p - 1) g) s.vs_labels /\
+  (p = 43 ==>
+     EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
+       (fn_insts (form 42 g)) /\
+     (^(spill_gap s))) /\
+  (!fuel. gas_event_pad ^removed_at (TAKE n ^events_in) s.vs_gas_readings rs) /\
+  (!fuel. n <= LENGTH ^events_in ==>
+     k = LENGTH (FILTER (\e. ~^removed_at e) (TAKE n ^events_in)) /\
+     k <= LENGTH rs) /\
+  ^(at_form (lowered_upto ``n:num``) ``p - 1n`` s) ==>
+  ^(at_form (lowered_upto ``k:num``) ``p:num`` ``s with vs_gas_readings := rs``)
 Proof
   cheat
 QED

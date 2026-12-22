@@ -11,6 +11,7 @@ Ancestors
   o2FmpCallScalarScratch o2FmpBlockEntry o2FmpLoweringHandoffDefs o2MiddleStretchDefs
   o2PassContract o1PassContract o1SafeUpto o1PassLift fmpStageRel
   gasEventPadding gasCount gasEvents contextRawReachable contextCodegenRel
+  o2FnRowCheck paramLayout callLayoutDefs fcgDefs
   unitMemInv ptrDiscipline passSimulationDefs o1LowerDloadRelocationKernel
   venomPassSchedule venomExecSemantics venomWf venomInst venomState list
 
@@ -180,6 +181,40 @@ Theorem fmp_lowering_lowered_row_cut:
              lookup_function nm ^X'.ctx_functions = SOME h' ==>
      ^(row_cut del X X' ``h:ir_function`` ``h':ir_function``)) ==>
   ^(row_cut own X X' ``^form 37 g`` ``^form 38 g``)
+Proof
+  cheat
+QED
+
+(* ===== Position 56 ===== *)
+
+(* The deletion set of o2_stretch_stage, as in o2LoweredRowScratch. *)
+val removed_gas = ``
+  \e:string # num.
+     ?p. MEM p [45n; 50; 55] /\
+         ~?i. MEM i (fn_insts (^form p (FST e))) /\ i.inst_id = SND e``;
+
+(* fmp_prune_lowered_row over row_cut, at the same n: FmpPrune deletes no
+   GAS, so both sides keep the same events.  Generalises that text, which is
+   not on main.  Read by the callees' premise of fmp_lowering_lowered_row_cut,
+   whose callees are at form 56. *)
+Theorem fmp_prune_lowered_row_cut:
+  MEM g (ctx_fn_names C) /\
+  (!q h. 37 <= q /\ q <= 56 /\ MEM h (ctx_fn_names C) ==>
+     (form q h).fn_name = h) /\
+  (!q. 37 <= q /\ q <= 56 ==>
+     callee_first names (MAP (form q) (ctx_fn_names C))) /\
+  fn_pass_step rpolicy (EL 55 o2_fn_passes) observed sp (form 55 g) out /\
+  out.fpo_function = form 56 g /\
+  (!q. 55 <= q /\ q <= 56 ==>
+     o1_fn_shape_at ShapeO2 (stretch_ctx C form q g) (form q g) /\
+     o2_fn_row_djmp_inv q (form q g)) /\
+  (!h. MEM h (ctx_fn_names C) ==> o2_fn_row_djmp_inv 56 (form 56 h)) /\
+  param_layout_ok (form 55 g) /\
+  (!nm. MEM nm (ctx_fn_names C) /\ MEM g (fn_invoke_targets (form 37 nm)) ==>
+     LENGTH (fn_user_param_insts (form 56 g)) =
+       LENGTH (fn_user_param_insts (form 37 g))) /\
+  ^(row_cut removed_gas X ``stretch_ctx C ^form 55 g`` ``^form 37 g`` ``^form 55 g``) ==>
+  ^(row_cut removed_gas X ``stretch_ctx C ^form 56 g`` ``^form 37 g`` ``^form 56 g``)
 Proof
   cheat
 QED
