@@ -912,13 +912,6 @@ QED
 
 Finalise stack_events_rest_unfold
 
-Theorem gas_event_pad_empty_readings[local]:
-  !es. gas_event_pad del es [] []
-Proof
-  Induct >> simp[gas_event_pad_def] >> gen_tac >>
-  Cases_on `del h` >> simp[gas_event_pad_def]
-QED
-
 Theorem gas_event_pad_deleted_prefix[local]:
   !es rs rs' rest. EVERY del es ==>
     (gas_event_pad del (es ++ rest) rs rs' <=>

@@ -73,12 +73,6 @@ Proof
   Induct >> simp[gas_event_pad_def]
 QED
 
-Triviality stretch_pad_empty:
-  !es. gas_event_pad del es [] []
-Proof
-  Induct >> simp[gas_event_pad_def]
-QED
-
 Triviality stretch_prefix_compare:
   (!i j. i <= j ==> isPREFIX (E i) (E j)) /\ isPREFIX es (E f) ==>
   !k. isPREFIX (E k) es \/ isPREFIX es (E k)
@@ -121,7 +115,7 @@ Proof
         (irule stretch_prefix_compare >> simp[] >> metis_tac[]) >>
       pop_assum strip_assume_tac >- metis_tac[gas_event_pad_prefix] >>
       fs[IS_PREFIX_APPEND] >>
-      simp[gas_event_pad_append,stretch_pad_empty,DROP_LENGTH_TOO_LONG]) >>
+      simp[gas_event_pad_append,gas_event_pad_empty_readings,DROP_LENGTH_TOO_LONG]) >>
   Cases_on `?fuel extra. E pre fuel = es ++ extra /\ ~EVERY d extra`
   >- (fs[NOT_EVERY_EXISTS_FIRST] >>
       qabbrev_tac `ds = TAKE i extra` >>
@@ -251,7 +245,7 @@ Proof
     (gen_tac >> `isPREFIX (E k) (E f) \/ isPREFIX (E f) (E k)` by
        (irule stretch_prefix_compare >> simp[] >> qexists_tac `f` >> simp[]) >>
      pop_assum strip_assume_tac >- metis_tac[gas_event_pad_prefix] >>
-     fs[IS_PREFIX_APPEND] >> simp[gas_event_pad_append,DROP_LENGTH_TOO_LONG,stretch_pad_empty]) >>
+     fs[IS_PREFIX_APPEND] >> simp[gas_event_pad_append,DROP_LENGTH_TOO_LONG,gas_event_pad_empty_readings]) >>
   qexists_tac `pre` >> simp[] >> gen_tac >>
   `?k. LENGTH (M pre fuel) <= LENGTH (FILTER (\e. ~del e) (E k))` by
     (fs[] >> qpat_assum `!n. ?k. _` (qspec_then `LENGTH (M pre fuel)` strip_assume_tac) >>
@@ -902,7 +896,12 @@ Proof
     (terminates (run_blocks fuel X1 g1 u) ==> mid_res (run_blocks fuel X1 g1 u) (run_blocks fuel X2 g2 t)) /\
     (((?ir v. run_blocks fuel X1 g1 u = IntRet ir v) \/ (?v. run_blocks fuel X1 g1 u = Halt v)) <=>
      ((?ir v. run_blocks fuel X2 g2 t = IntRet ir v) \/ (?v. run_blocks fuel X2 g2 t = Halt v)))` by
-    metis_tac[fmp_prune_fn_sim,run_defs_ctx_agree,stretch_prune_run_result] >>
+    (gen_tac >>
+     `run_blocks fuel X2 g2 t = run_blocks fuel X1 g2 t` by
+       metis_tac[cj 3 run_defs_ctx_agree] >>
+     pop_assum SUBST1_TAC >> match_mp_tac stretch_prune_run_result >>
+     match_mp_tac (Q.INST [`shape` |-> `ShapeO2`] fmp_prune_fn_sim_at) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `runs_rel mid_res (\fuel. run_blocks fuel X1 g1 u) (\fuel. run_blocks fuel X2 g2 t)` by
     (simp[runs_rel_def] >> metis_tac[]) >>
   qpat_x_assum `fmp_stretch_fn_rel del X X1 _ _ _ _ _`
@@ -917,11 +916,14 @@ Proof
   conj_tac >-
     (rpt gen_tac >> DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
      qpat_x_assum `!fuel fuel'. _ ==> _` (qspecl_then [`fuel`,`fuel'`] mp_tac) >>
-     qpat_assum `!fuel. (terminates _ <=> _) /\ _` (qspec_then `fuel'` strip_assume_tac) >>
-     `gas_events_blocks fuel' X1 g1 u = gas_events_blocks fuel' X2 g2 t` by simp[] >>
-     metis_tac[]) >>
+     qpat_assum `!fuel. gas_events_blocks fuel X1 g1 u = _` (fn th => rewrite_tac [th]) >>
+     disch_then match_mp_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+     qpat_assum `!fuel. (terminates _ <=> _) /\ _` (fn th => rewrite_tac [cj 3 th]) >>
+     first_assum ACCEPT_TAC) >>
   gen_tac >> qpat_x_assum `!fuel. ?fuel' extra. _` (qspec_then `fuel` strip_assume_tac) >>
-  qexistsl_tac [`fuel'`,`extra`] >> metis_tac[]
+  qexistsl_tac [`fuel'`,`extra`] >>
+  qpat_assum `!fuel. gas_events_blocks fuel X1 g1 u = _` (fn th => rewrite_tac [GSYM th]) >>
+  first_assum ACCEPT_TAC
 QED
 
 (* PLACEHOLDER: every stretch context has the eom of the all-56 context. *)
@@ -1261,15 +1263,6 @@ Proof
   Induct >> rw[lookup_function_def, FIND_thm] >> gvs[lookup_function_def]
 QED
 
-Theorem lookup_stretch_other[local]:
-  (form p g).fn_name = g /\ h <> g ==>
-  lookup_function h (stretch_ctx C form p g).ctx_functions =
-  lookup_function h (all_at C form 56).ctx_functions
-Proof
-  simp[stretch_ctx_def, ctx_with_fn_def] >>
-  metis_tac[replace_fn_lookup_other]
-QED
-
 Theorem lookup_stretch_self[local]:
   (!k. MEM k (ctx_fn_names C) ==> (form 56 k).fn_name = k) /\
   MEM g (ctx_fn_names C) /\ (form p g).fn_name = g ==>
@@ -1300,7 +1293,7 @@ Proof
     (irule ld_list_precedes_trans >> qexists_tac `nm` >> simp[]) >>
   `k <> nm /\ k <> g` by
     (rpt strip_tac >> gvs[ld_list_precedes_irrefl]) >>
-  simp[lookup_stretch_other, lookup_all_at] >>
+  simp[stretch_lookup_other, lookup_all_at] >>
   rw[] >>
   `fn_calls_within (\h. list_precedes h k names) (form 56 k)` by
     (irule stretch_function_callee_scope >> simp[] >> qexists_tac `C` >> simp[]) >>
@@ -1479,7 +1472,7 @@ Theorem o2_stretch_stage:
            (i.inst_opcode = INVOKE /\
             ?front. i.inst_operands = front ++ [Var runner] /\
                     ~MEM (Var runner) front)) /\
-  (!p g L. 38 <= p /\ p < 56 /\ MEM g (ctx_fn_names C) /\
+  (!p g (L:string |-> bytes32). 38 <= p /\ p < 56 /\ MEM g (ctx_fn_names C) /\
      "code_end" IN FDOM L /\
      (!ds. MEM ds (sections:data_section list) ==> ds.ds_label IN FDOM L) ==>
      ctx_labels_bound (stretch_ctx C form p g) L) ==>
@@ -1550,7 +1543,7 @@ Proof
         max_live_eom (stretch_ctx C form 56 nm)` by simp[] >>
      qexists_tac `form 56 nm` >> rewrite_tac [fmp_callee_summary_def] >>
      rpt conj_tac
-     >- simp[lookup_stretch_other, lookup_all_at]
+     >- simp[stretch_lookup_other, lookup_all_at]
      >- metis_tac[]
      >- metis_tac[] >>
      irule fmp_stretch_callee_transfer >> simp[stretch_ctx_entry] >>
@@ -1624,10 +1617,8 @@ Proof
        (irule_at Any) >>
      qpat_x_assum `mid_fn_rel _ _ _ _ _ _` (irule_at Any) >>
      `ctx_labels_bound (stretch_ctx C form p f) vs'.vs_labels` by
-       (* the premise's label map has a free range type: use one of the same domain *)
-       (first_assum (qspecl_then [`p`, `f`, `FUN_FMAP (\l. ARB) (FDOM vs'.vs_labels)`] mp_tac) >>
-        impl_tac >- simp[FUN_FMAP_DEF] >>
-        rewrite_tac [ctx_labels_bound_def] >> simp[FUN_FMAP_DEF]) >>
+       (first_assum (qspecl_then [`p`, `f`, `vs'.vs_labels`] mp_tac) >>
+        impl_tac >- simp[] >> disch_then ACCEPT_TAC) >>
      rpt conj_tac >|
      [simp[stretch_ctx_entry],
       simp[],

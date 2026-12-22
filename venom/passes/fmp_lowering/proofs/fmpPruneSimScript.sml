@@ -115,7 +115,7 @@ Proof
   Cases_on `shape` >> simp[o1_fn_shape_at_def, o1_fn_shape_def]
 QED
 
-Theorem fmp_prune_ready_phis:
+Theorem fmp_prune_ready_phis_at:
   o1_fn_shape_at shape ctx fn /\ wf_ssa fn /\ fmp_prune_raw_ready fn s /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME b ==>
   ?u. eval_phis s b.bb_instructions = OK u
@@ -131,6 +131,15 @@ Proof
   irule makeSsaCurrentPhiBatchRuntimeTheory.current_phi_batch_success_all >>
   rpt strip_tac >> simp[optionTheory.IS_SOME_EXISTS, pairTheory.EXISTS_PROD] >>
   irule fmp_prune_eval_ready_phi >> metis_tac[]
+QED
+
+Theorem fmp_prune_ready_phis:
+  o1_fn_shape ctx fn /\ wf_ssa fn /\ fmp_prune_raw_ready fn s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME b ==>
+  ?u. eval_phis s b.bb_instructions = OK u
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [cj 1 o1_fn_shape_at_def]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_prune_ready_phis_at))
 QED
 
 Definition fmp_prune_normalize_def:
@@ -386,7 +395,7 @@ Proof
   irule fmp_prune_take_agree >> goal_assum (drule_at Any) >> decide_tac
 QED
 
-Theorem fmp_prune_function_layout:
+Theorem fmp_prune_function_layout_at:
   fmp_prune_function fn = SOME fn' /\ wf_function fn /\ param_layout_ok fn ==>
   ?D keep edit.
     fmp_prune_layout fn fn' D keep edit /\ wf_function fn' /\
@@ -426,6 +435,35 @@ Proof
   simp[] >> conj_tac >- (irule fmp_prune_delete_layout >> metis_tac[]) >>
   mp_tac (Q.INST [`keep` |-> `\q. fmp_prune_keep (q = 0) param removed`]
     fmp_prune_data_slots) >> simp[fmp_prune_keep_def]
+QED
+
+Theorem fmp_prune_function_layout:
+  fmp_prune_function fn = SOME fn' /\ wf_function fn /\ canonical_param_prefix fn ==>
+  ?D keep edit.
+    fmp_prune_layout fn fn' D keep edit /\ wf_function fn' /\
+    fn_entry_label fn' = fn_entry_label fn /\
+    ((fn' = fn /\ D = {} /\ keep = (\q i. T) /\ edit = (\q. I)) \/
+     ?param root removed.
+       fn_hidden_fmp_param fn = SOME param /\
+       param.inst_opcode = FMP_PARAM /\ param.inst_outputs = [root] /\
+       fmp_prune_dead_chain fn root = SOME removed /\
+       D = set (fmp_prune_chain_vars fn root) /\
+       keep = (\q. fmp_prune_keep (q = 0) param removed) /\
+       edit = (\q. fmp_prune_kept_inst (q = 0) (LENGTH (fn_user_param_insts fn))) /\
+       (!q. q < LENGTH fn.fn_blocks ==>
+         EL q fn'.fn_blocks =
+           fmp_prune_kept_block (q = 0) (LENGTH (fn_user_param_insts fn))
+             param removed (EL q fn.fn_blocks))) /\
+    (!q i idx s t.
+       q < LENGTH fn.fn_blocks /\ MEM i (EL q fn.fn_blocks).bb_instructions /\
+       MEM i.inst_opcode [PARAM; FMP_PARAM] /\ i.inst_operands = [Lit idx] /\
+       fmp_prune_params_rel fn fn' s t ==>
+       w2n idx < LENGTH s.vs_params /\
+       (keep q i ==> w2n idx < LENGTH t.vs_params /\
+                     EL (w2n idx) s.vs_params = EL (w2n idx) t.vs_params))
+Proof
+  strip_tac >> drule_then assume_tac canonical_param_prefix_param_layout_ok >>
+  mp_tac fmp_prune_function_layout_at >> asm_rewrite_tac[]
 QED
 
 Triviality fmp_prune_rfp_keep_endpoints:
@@ -689,7 +727,7 @@ Proof
        lookup_var_def, finite_mapTheory.FLOOKUP_UPDATE] >> metis_tac[]
 QED
 
-Theorem fmp_prune_skip_step:
+Theorem fmp_prune_skip_step_at:
   fn_shape_ok_at shape fn /\ fmp_prune_dead_chain fn root = SOME removed /\
   param.inst_opcode = FMP_PARAM /\ param.inst_outputs = [root] /\
   MEM i (fn_insts fn) /\ inst_wf i /\
@@ -735,6 +773,24 @@ Proof
   simp[step_inst_non_invoke, step_inst_base_def, is_terminator_def,
        eval_operand_def, update_var_def] >>
   fs[update_var_def]
+QED
+
+Theorem fmp_prune_skip_step:
+  fn_shape_ok fn /\ fmp_prune_dead_chain fn root = SOME removed /\
+  param.inst_opcode = FMP_PARAM /\ param.inst_outputs = [root] /\
+  MEM i (fn_insts fn) /\ inst_wf i /\
+  ~fmp_prune_keep first param removed i /\ i.inst_opcode <> PHI /\
+  (!v. MEM (Var v) i.inst_operands ==> lookup_var v s <> NONE) /\
+  (!idx. i.inst_opcode = FMP_PARAM /\ i.inst_operands = [Lit idx] ==>
+         w2n idx < LENGTH s.vs_params) /\
+  fmp_prune_step_rel fn (set (fmp_prune_chain_vars fn root)) s t ==>
+  ~is_terminator i.inst_opcode /\
+  ?s'. step_inst fuel ctx i s = OK s' /\
+       s'.vs_params = s.vs_params /\
+       fmp_prune_step_rel fn (set (fmp_prune_chain_vars fn root)) s' t
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [cj 1 o2UnitShapeDefsTheory.fn_shape_ok_at_def]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_prune_skip_step_at))
 QED
 
 Triviality fmp_prune_step_fields:
@@ -811,7 +867,7 @@ Proof
   gvs[GSYM SNOC_APPEND, FRONT_SNOC]
 QED
 
-Theorem fmp_prune_kept_special:
+Theorem fmp_prune_kept_special_at:
   fn_shape_ok_at shape fn /\ MEM i (fn_insts fn) /\ inst_wf i /\
   i.inst_opcode <> PHI /\ i.inst_opcode <> DRET /\
   MEM i.inst_opcode [ASSIGN; PARAM; FMP_PARAM; RETPC_PARAM; RET; RETFMP] /\
@@ -872,6 +928,30 @@ Proof
   simp[step_inst_non_invoke, step_inst_base_opcode_eqs, lift_result_def] >>
   Cases_on `xs` >> Cases_on `ys` >>
   gvs[FRONT_DEF, lift_result_def, fmp_prune_step_rel_def]
+QED
+
+Theorem fmp_prune_kept_special:
+  fn_shape_ok fn /\ MEM i (fn_insts fn) /\ inst_wf i /\
+  i.inst_opcode <> PHI /\ i.inst_opcode <> DRET /\
+  MEM i.inst_opcode [ASSIGN; PARAM; FMP_PARAM; RETPC_PARAM; RET; RETFMP] /\
+  (!v. MEM (Var v) i.inst_operands ==> v NOTIN ignored) /\
+  (!idx. MEM i.inst_opcode [PARAM; FMP_PARAM] /\
+         i.inst_operands = [Lit idx] ==>
+         w2n idx < LENGTH s.vs_params /\ w2n idx < LENGTH t.vs_params /\
+         EL (w2n idx) s.vs_params = EL (w2n idx) t.vs_params) /\
+  fmp_prune_step_rel fn ignored s t ==>
+  lift_result
+    (\s' t'. fmp_prune_step_rel fn ignored s' t' /\
+             s'.vs_params = s.vs_params /\ t'.vs_params = t.vs_params)
+    (\s' t'. execution_frame (fmp_prune_normalize s') =
+             execution_frame (fmp_prune_normalize t'))
+    (\s' t'. execution_frame (fmp_prune_normalize s') =
+             execution_frame (fmp_prune_normalize t'))
+    (step_inst fuel ctx i s)
+    (step_inst fuel ctx (fmp_prune_kept_inst first n i) t)
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [cj 1 o2UnitShapeDefsTheory.fn_shape_ok_at_def]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_prune_kept_special_at))
 QED
 
 Triviality fmp_prune_invoke_restore:
@@ -937,7 +1017,7 @@ Proof
   rpt strip_tac >> metis_tac[fmp_prune_observed_operand]
 QED
 
-Theorem fmp_prune_kept_invoke:
+Theorem fmp_prune_kept_invoke_at:
   fn_shape_ok_at shape fn /\ MEM i (fn_insts fn) /\ inst_wf i /\
   i.inst_opcode <> PHI /\ i.inst_opcode <> DRET /\ i.inst_opcode = INVOKE /\
   (!v. MEM (Var v) i.inst_operands ==> v NOTIN ignored) /\
@@ -981,6 +1061,29 @@ Proof
   simp[bind_outputs_def] >> IF_CASES_TAC >> simp[lift_result_def] >>
   drule_then strip_assume_tac fmp_prune_invoke_bind_fold >>
   simp[]
+QED
+
+Theorem fmp_prune_kept_invoke:
+  fn_shape_ok fn /\ MEM i (fn_insts fn) /\ inst_wf i /\
+  i.inst_opcode <> PHI /\ i.inst_opcode <> DRET /\ i.inst_opcode = INVOKE /\
+  (!v. MEM (Var v) i.inst_operands ==> v NOTIN ignored) /\
+  (!idx. MEM i.inst_opcode [PARAM; FMP_PARAM] /\
+         i.inst_operands = [Lit idx] ==>
+         w2n idx < LENGTH s.vs_params /\ w2n idx < LENGTH t.vs_params /\
+         EL (w2n idx) s.vs_params = EL (w2n idx) t.vs_params) /\
+  fmp_prune_step_rel fn ignored s t ==>
+  lift_result
+    (\s' t'. fmp_prune_step_rel fn ignored s' t' /\
+             s'.vs_params = s.vs_params /\ t'.vs_params = t.vs_params)
+    (\s' t'. execution_frame (fmp_prune_normalize s') =
+             execution_frame (fmp_prune_normalize t'))
+    (\s' t'. execution_frame (fmp_prune_normalize s') =
+             execution_frame (fmp_prune_normalize t'))
+    (step_inst fuel ctx i s)
+    (step_inst fuel ctx (fmp_prune_kept_inst first n i) t)
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [cj 1 o2UnitShapeDefsTheory.fn_shape_ok_at_def]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_prune_kept_invoke_at))
 QED
 
 (* A projection can remove non-PHIs too, but may not expose a late PHI. *)
@@ -1497,7 +1600,7 @@ Proof
   conj_tac >> irule fmp_prune_base_ok_params >> qexists_tac `i` >> simp[]
 QED
 
-Theorem fmp_prune_kept_step:
+Theorem fmp_prune_kept_step_at:
   fn_shape_ok_at shape fn /\ MEM i (fn_insts fn) /\ inst_wf i /\
   i.inst_opcode <> PHI /\ i.inst_opcode <> DRET /\
   (!v. MEM (Var v) i.inst_operands ==> v NOTIN ignored) /\
@@ -1518,17 +1621,40 @@ Theorem fmp_prune_kept_step:
 Proof
   strip_tac >>
   Cases_on `MEM i.inst_opcode [ASSIGN; PARAM; FMP_PARAM; RETPC_PARAM; RET; RETFMP]`
-  >- (irule fmp_prune_kept_special >> simp[] >> metis_tac[]) >>
+  >- (irule fmp_prune_kept_special_at >> simp[] >> metis_tac[]) >>
   Cases_on `i.inst_opcode = INVOKE`
-  >- (irule fmp_prune_kept_invoke >> simp[] >> metis_tac[]) >>
+  >- (irule fmp_prune_kept_invoke_at >> simp[] >> metis_tac[]) >>
   `i.inst_opcode <> RETPC_PARAM` by fs[] >>
   asm_simp_tac std_ss [fmp_prune_kept_inst_def, step_inst_non_invoke] >>
   irule fmp_prune_kept_base >> fs[] >> metis_tac[]
 QED
 
+Theorem fmp_prune_kept_step:
+  fn_shape_ok fn /\ MEM i (fn_insts fn) /\ inst_wf i /\
+  i.inst_opcode <> PHI /\ i.inst_opcode <> DRET /\
+  (!v. MEM (Var v) i.inst_operands ==> v NOTIN ignored) /\
+  (!idx. MEM i.inst_opcode [PARAM; FMP_PARAM] /\
+         i.inst_operands = [Lit idx] ==>
+         w2n idx < LENGTH s.vs_params /\ w2n idx < LENGTH t.vs_params /\
+         EL (w2n idx) s.vs_params = EL (w2n idx) t.vs_params) /\
+  fmp_prune_step_rel fn ignored s t ==>
+  lift_result
+    (\s' t'. fmp_prune_step_rel fn ignored s' t' /\
+             s'.vs_params = s.vs_params /\ t'.vs_params = t.vs_params)
+    (\s' t'. execution_frame (fmp_prune_normalize s') =
+             execution_frame (fmp_prune_normalize t'))
+    (\s' t'. execution_frame (fmp_prune_normalize s') =
+             execution_frame (fmp_prune_normalize t'))
+    (step_inst fuel ctx i s)
+    (step_inst fuel ctx (fmp_prune_kept_inst first n i) t)
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [cj 1 o2UnitShapeDefsTheory.fn_shape_ok_at_def]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_prune_kept_step_at))
+QED
+
 (* Read both slot bounds at one source cursor. For an omitted FMP_PARAM
    only the source bound is needed. *)
-Theorem fmp_prune_layout_steps:
+Theorem fmp_prune_layout_steps_at:
   o1_fn_shape_at shape ctx0 fn /\ wf_ssa fn /\ fmp_prune_layout fn fn' D keep edit /\
   ((fn' = fn /\ D = {} /\ keep = (\q i. T) /\ edit = (\q. I)) \/
    ?param root removed.
@@ -1579,10 +1705,10 @@ Proof
   qpat_x_assum `_ \/ (?param root removed. _)` strip_assume_tac
   >- (FULL_SIMP_TAC bool_ss [combinTheory.I_THM, NOT_IN_EMPTY] >>
       irule (SIMP_RULE bool_ss [fmp_prune_kept_inst_def]
-        (Q.INST [`first` |-> `F`] fmp_prune_kept_step)) >> simp[] >> metis_tac[]) >>
+        (Q.INST [`first` |-> `F`] fmp_prune_kept_step_at)) >> simp[] >> metis_tac[]) >>
   Cases_on `keep q i` >> FULL_SIMP_TAC bool_ss []
-  >- (irule fmp_prune_kept_step >> simp[] >> metis_tac[]) >>
-  irule fmp_prune_skip_step >> simp[] >> conj_tac
+  >- (irule fmp_prune_kept_step_at >> simp[] >> metis_tac[]) >>
+  irule fmp_prune_skip_step_at >> simp[] >> conj_tac
   >- (rpt gen_tac >> disch_tac >> simp[lookup_var_def, finite_mapTheory.FLOOKUP_DEF] >>
       irule sue_boundary_operand_defined >> qexistsl_tac [`b`, `fn`, `j`] >>
       fs[Abbr `i`]) >>
@@ -1592,9 +1718,36 @@ Proof
   metis_tac[]
 QED
 
+Theorem fmp_prune_layout_steps:
+  o1_fn_shape ctx0 fn /\ wf_ssa fn /\ fmp_prune_layout fn fn' D keep edit /\
+  ((fn' = fn /\ D = {} /\ keep = (\q i. T) /\ edit = (\q. I)) \/
+   ?param root removed.
+     fn_hidden_fmp_param fn = SOME param /\
+     param.inst_opcode = FMP_PARAM /\ param.inst_outputs = [root] /\
+     fmp_prune_dead_chain fn root = SOME removed /\
+     D = set (fmp_prune_chain_vars fn root) /\
+     keep = (\q. fmp_prune_keep (q = 0) param removed) /\
+     edit = (\q. fmp_prune_kept_inst (q = 0) (LENGTH (fn_user_param_insts fn))) /\
+     (!q. q < LENGTH fn.fn_blocks ==>
+       EL q fn'.fn_blocks =
+         fmp_prune_kept_block (q = 0) (LENGTH (fn_user_param_insts fn))
+           param removed (EL q fn.fn_blocks))) /\
+  (!q i idx s t.
+     q < LENGTH fn.fn_blocks /\ MEM i (EL q fn.fn_blocks).bb_instructions /\
+     MEM i.inst_opcode [PARAM; FMP_PARAM] /\ i.inst_operands = [Lit idx] /\
+     fmp_prune_params_rel fn fn' s t ==>
+     w2n idx < LENGTH s.vs_params /\
+     (keep q i ==> w2n idx < LENGTH t.vs_params /\
+                   EL (w2n idx) s.vs_params = EL (w2n idx) t.vs_params)) ==>
+  fmp_prune_block_steps fn fn' D keep edit
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [cj 1 o1_fn_shape_at_def]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_prune_layout_steps_at))
+QED
+
 (* At a raw block entry the source predecessor supplies all PHI reads;
    only the retained PHIs have counterparts in the target. *)
-Theorem fmp_prune_pair_enter:
+Theorem fmp_prune_pair_enter_at:
   o1_fn_shape_at shape ctx fn /\ wf_ssa fn /\ wf_function fn' /\
   fmp_prune_layout fn fn' D keep edit /\
   q < LENGTH fn.fn_blocks /\ b = EL q fn.fn_blocks /\ b' = EL q fn'.fn_blocks /\
@@ -1634,7 +1787,7 @@ Proof
          (EL i b.bb_instructions).inst_opcode = PHI` by
     (qpat_assum `bb_well_formed b`
        (ACCEPT_TAC o cj 4 o REWRITE_RULE [bb_well_formed_def])) >>
-  drule_all_then (qx_choose_then `s_phi` assume_tac) fmp_prune_ready_phis >>
+  drule_all_then (qx_choose_then `s_phi` assume_tac) fmp_prune_ready_phis_at >>
   `?t_phi. eval_phis t b'.bb_instructions = OK t_phi /\
            fmp_prune_step_rel fn D s_phi t_phi /\
            s_phi.vs_params = s.vs_params /\ t_phi.vs_params = t.vs_params` by
@@ -1667,6 +1820,34 @@ Proof
   fs[fmp_prune_params_rel_def]
 QED
 
+Theorem fmp_prune_pair_enter:
+  o1_fn_shape ctx fn /\ wf_ssa fn /\ wf_function fn' /\
+  fmp_prune_layout fn fn' D keep edit /\
+  q < LENGTH fn.fn_blocks /\ b = EL q fn.fn_blocks /\ b' = EL q fn'.fn_blocks /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME b /\
+  fmp_prune_raw_ready fn s /\
+  fmp_prune_params_rel fn fn' s t /\ fmp_prune_step_rel fn D s t ==>
+  ?s_phi t_phi u v.
+    lookup_block t.vs_current_bb fn'.fn_blocks = SOME b' /\
+    eval_phis s b.bb_instructions = OK s_phi /\
+    eval_phis t b'.bb_instructions = OK t_phi /\
+    u = s_phi with vs_inst_idx := phi_prefix_length b.bb_instructions /\
+    v = t_phi with vs_inst_idx := phi_prefix_length b'.bb_instructions /\
+    enters_block fn s u /\ enters_block fn' t v /\
+    u.vs_inst_idx = phi_prefix_length b.bb_instructions /\
+    v.vs_inst_idx = phi_prefix_length b'.bb_instructions /\
+    v.vs_inst_idx = LENGTH (FILTER (keep q) (TAKE u.vs_inst_idx b.bb_instructions)) /\
+    u.vs_inst_idx < LENGTH b.bb_instructions /\
+    v.vs_inst_idx < LENGTH b'.bb_instructions /\
+    b.bb_label = u.vs_current_bb /\ b'.bb_label = v.vs_current_bb /\
+    fn_reachable fn u.vs_current_bb /\ sue_boundary_defined fn b u.vs_inst_idx u /\
+    u.vs_params = s.vs_params /\ v.vs_params = t.vs_params /\
+    fmp_prune_params_rel fn fn' u v /\ fmp_prune_step_rel fn D u v
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [cj 1 o1_fn_shape_at_def]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_prune_pair_enter_at))
+QED
+
 (* Compose parallel PHI entry with execution of the non-PHI suffix. *)
 Triviality fmp_prune_run_block_pair:
   o1_fn_shape_at shape ctx fn /\ wf_ssa fn /\ wf_function fn' /\
@@ -1686,7 +1867,7 @@ Triviality fmp_prune_run_block_pair:
     (run_block fuel ctx b s) (run_block fuel ctx b' t)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all_then strip_assume_tac fmp_prune_pair_enter >>
+  drule_all_then strip_assume_tac fmp_prune_pair_enter_at >>
   `wf_function fn /\ fn_inst_wf fn` by metis_tac[fmp_prune_shape_fields] >>
   `run_block fuel ctx b s = exec_block fuel ctx b u /\
    run_block fuel ctx b' t = exec_block fuel ctx b' v` by simp[run_block_def] >>
@@ -1738,7 +1919,7 @@ Proof
 QED
 
 (* Select the identity or deletion layout and instantiate its step rules. *)
-Theorem fmp_prune_function_steps:
+Theorem fmp_prune_function_steps_at:
   fmp_prune_function fn = SOME fn' /\ o1_fn_shape_at shape ctx fn /\
   param_layout_ok fn /\ wf_ssa fn ==>
   ?D keep edit. fmp_prune_layout fn fn' D keep edit /\
@@ -1747,12 +1928,24 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `wf_function fn` by metis_tac[fmp_prune_shape_fields] >>
   drule_all_then (qx_choose_then `D` (qx_choose_then `keep` (qx_choose_then `edit`
-    (map_every assume_tac o CONJUNCTS)))) fmp_prune_function_layout >>
-  drule_all_then assume_tac fmp_prune_layout_steps >>
+    (map_every assume_tac o CONJUNCTS)))) fmp_prune_function_layout_at >>
+  drule_all_then assume_tac fmp_prune_layout_steps_at >>
   qexistsl_tac [`D`, `keep`, `edit`] >> simp[]
 QED
 
-Theorem fmp_prune_fn_sim:
+Theorem fmp_prune_function_steps:
+  fmp_prune_function fn = SOME fn' /\ o1_fn_shape ctx fn /\
+  canonical_param_prefix fn /\ wf_ssa fn ==>
+  ?D keep edit. fmp_prune_layout fn fn' D keep edit /\
+                fmp_prune_block_steps fn fn' D keep edit /\ wf_function fn'
+Proof
+  strip_tac >> drule_then assume_tac canonical_param_prefix_param_layout_ok >>
+  mp_tac (PURE_REWRITE_RULE [cj 1 o1_fn_shape_at_def]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_prune_function_steps_at)) >>
+  asm_rewrite_tac[]
+QED
+
+Theorem fmp_prune_fn_sim_at:
   fmp_prune_function fn = SOME fn' /\ o1_fn_shape_at shape ctx fn /\
   param_layout_ok fn /\ wf_ssa fn /\
   fn_entry_state fn s /\ fn_entry_state fn' t /\
@@ -1763,12 +1956,28 @@ Theorem fmp_prune_fn_sim:
     (exec_result_map fmp_prune_normalize (run_blocks fuel ctx fn s))
     (exec_result_map fmp_prune_normalize (run_blocks fuel ctx fn' t)))
 Proof
-  strip_tac >> drule_all_then strip_assume_tac fmp_prune_function_steps >>
+  strip_tac >> drule_all_then strip_assume_tac fmp_prune_function_steps_at >>
   `fmp_prune_raw_ready fn s` by
     (irule fmp_prune_raw_ready_entry >> metis_tac[fmp_prune_shape_fields]) >>
   `fmp_prune_step_rel fn D s t` by fs[fmp_prune_step_rel_def] >>
   irule fmp_prune_run_blocks_pair >> simp[] >>
   conj_tac >- metis_tac[] >> qexistsl_tac [`D`, `edit`, `keep`] >> simp[]
+QED
+
+Theorem fmp_prune_fn_sim:
+  fmp_prune_function fn = SOME fn' /\ o1_fn_shape ctx fn /\
+  canonical_param_prefix fn /\ wf_ssa fn /\
+  fn_entry_state fn s /\ fn_entry_state fn' t /\
+  fmp_prune_params_rel fn fn' s t /\ fmp_prune_step_rel fn {} s t /\
+  terminates (run_blocks fuel ctx fn s) ==>
+  frame_result_rel
+    (exec_result_map fmp_prune_normalize (run_blocks fuel ctx fn s))
+    (exec_result_map fmp_prune_normalize (run_blocks fuel ctx fn' t))
+Proof
+  strip_tac >> drule_then assume_tac canonical_param_prefix_param_layout_ok >>
+  mp_tac (PURE_REWRITE_RULE [cj 1 o1_fn_shape_at_def]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_prune_fn_sim_at)) >>
+  asm_rewrite_tac[] >> strip_tac >> fs[terminates_def]
 QED
 
 Triviality fmp_prune_kept_mem_obs:
@@ -1803,7 +2012,7 @@ QED
 
 (* Layout may rewrite the literal index of a retained RETPC_PARAM. That
    instruction observes neither memory nor an internal call. *)
-Theorem fmp_prune_kept_observations:
+Theorem fmp_prune_kept_observations_at:
   fn_shape_ok_at shape fn /\ MEM i (fn_insts fn) /\ inst_wf i /\
   i.inst_opcode <> PHI /\ i.inst_opcode <> DRET /\
   (!v. MEM (Var v) i.inst_operands ==> v NOTIN ignored) /\
@@ -1823,6 +2032,19 @@ Proof
       sym_tac >> irule fmp_prune_observed_operands >>
       qexistsl_tac [`fn`, `i`, `ignored`] >> fs[] >> metis_tac[]) >>
   simp[call_corr_def]
+QED
+
+Theorem fmp_prune_kept_observations:
+  fn_shape_ok fn /\ MEM i (fn_insts fn) /\ inst_wf i /\
+  i.inst_opcode <> PHI /\ i.inst_opcode <> DRET /\
+  (!v. MEM (Var v) i.inst_operands ==> v NOTIN ignored) /\
+  j.inst_opcode = i.inst_opcode /\ (i.inst_opcode <> RETPC_PARAM ==> j = i) /\
+  fmp_prune_step_rel fn ignored s t ==>
+  mem_corr i s j t /\
+  call_corr i (fmp_prune_normalize s) j (fmp_prune_normalize t)
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [cj 1 o2UnitShapeDefsTheory.fn_shape_ok_at_def]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_prune_kept_observations_at))
 QED
 
 (* Backward replay retains a source cursor at the kept target instruction. *)
@@ -1893,7 +2115,7 @@ Proof
   `b = EL q fn.fn_blocks` by simp[Abbr `b`] >>
   `lookup_block s.vs_current_bb fn.fn_blocks = SOME b` by fs[Abbr `b`] >>
   drule_all_then (qx_choose_then `s_phi` (qx_choose_then `t_phi`
-    (qx_choose_then `u` (qx_choose_then `paired` strip_assume_tac)))) fmp_prune_pair_enter >>
+    (qx_choose_then `u` (qx_choose_then `paired` strip_assume_tac)))) fmp_prune_pair_enter_at >>
   `v = paired` by
     (qpat_x_assum `enters_block fn' t v`
        (qx_choose_then `entered_bb` (qx_choose_then `entered_phi` strip_assume_tac) o
@@ -2030,7 +2252,7 @@ Proof
   irule fmp_prune_replay_block >> metis_tac[]
 QED
 
-Theorem fmp_prune_frame_sim:
+Theorem fmp_prune_frame_sim_at:
   fmp_prune_function fn = SOME fn' /\ o1_fn_shape_at shape ctx fn /\
   param_layout_ok fn /\ wf_ssa fn /\ fn_pseudos_prefix fn /\
   fn_entry_state fn s0 /\ fn_entry_state fn' t0 /\
@@ -2045,8 +2267,8 @@ Proof
   strip_tac >> `wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok_at shape fn /\ no_dret fn` by
     metis_tac[fmp_prune_shape_fields] >>
   drule_all_then (qx_choose_then `D` (qx_choose_then `keep` (qx_choose_then `edit`
-    (map_every assume_tac o CONJUNCTS)))) fmp_prune_function_layout >>
-  drule_all_then assume_tac fmp_prune_layout_steps >>
+    (map_every assume_tac o CONJUNCTS)))) fmp_prune_function_layout_at >>
+  drule_all_then assume_tac fmp_prune_layout_steps_at >>
   `fmp_prune_step_rel fn D s0 t0` by fs[fmp_prune_step_rel_def] >>
   drule_then (qspecl_then [`shape`, `fn`, `s0`, `D`, `keep`, `edit`] mp_tac) fmp_prune_replay_target >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
@@ -2068,7 +2290,25 @@ Proof
   >- (mp_tac fmp_prune_layout_revert_forward >>
       (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> metis_tac[])) >>
       disch_then ACCEPT_TAC) >>
-  drule_all_then strip_assume_tac fmp_prune_kept_observations >> first_assum ACCEPT_TAC
+  drule_all_then strip_assume_tac fmp_prune_kept_observations_at >> first_assum ACCEPT_TAC
+QED
+
+Theorem fmp_prune_frame_sim:
+  fmp_prune_function fn = SOME fn' /\ o1_fn_shape ctx fn /\
+  canonical_param_prefix fn /\ wf_ssa fn /\ fn_pseudos_prefix fn /\
+  fn_entry_state fn s0 /\ fn_entry_state fn' t0 /\
+  fmp_prune_params_rel fn fn' s0 t0 /\ fmp_prune_step_rel fn {} s0 t0 /\
+  frame_reach ctx fn' t0 i' t ==>
+  ?i s. frame_reach ctx fn s0 i s /\
+        i'.inst_id = i.inst_id /\ i'.inst_opcode = i.inst_opcode /\
+        (in_revert_forward fn s <=> in_revert_forward fn' t) /\
+        mem_corr i s i' t /\
+        call_corr i (fmp_prune_normalize s) i' (fmp_prune_normalize t)
+Proof
+  strip_tac >> drule_then assume_tac canonical_param_prefix_param_layout_ok >>
+  mp_tac (PURE_REWRITE_RULE [cj 1 o1_fn_shape_at_def]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_prune_frame_sim_at)) >>
+  asm_rewrite_tac[]
 QED
 
 (* Retained instructions have the same event, including the callee trace. *)
@@ -2176,8 +2416,8 @@ Proof
     (drule fmp_prune_function_cases >> strip_tac >> gvs[] >>
      Cases_on `fn.fn_blocks` >> simp[fmpPruneDefsTheory.fmp_prune_delete_def]) >>
   drule_all_then (qx_choose_then `D` (qx_choose_then `keep` (qx_choose_then `edit`
-    (map_every assume_tac o CONJUNCTS)))) fmp_prune_function_layout >>
-  drule_all_then assume_tac fmp_prune_layout_steps >>
+    (map_every assume_tac o CONJUNCTS)))) fmp_prune_function_layout_at >>
+  drule_all_then assume_tac fmp_prune_layout_steps_at >>
   `!q i. q < LENGTH fn.fn_blocks /\ MEM i (EL q fn.fn_blocks).bb_instructions /\
      ~keep q i ==> i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE` by
     (rpt gen_tac >>
@@ -2201,7 +2441,7 @@ Proof
      `b' = EL q fn'.fn_blocks` by simp[Abbr `b'`] >>
      drule_all_then (qx_choose_then `s_phi` (qx_choose_then `t_phi`
        (qx_choose_then `u` (qx_choose_then `v` (map_every assume_tac o CONJUNCTS)))))
-       fmp_prune_pair_enter >>
+       fmp_prune_pair_enter_at >>
      disj2_tac >> qexistsl_tac [`b`,`b'`] >>
      rpt conj_tac >- first_assum ACCEPT_TAC >- first_assum ACCEPT_TAC >-
        (qpat_x_assum `eval_phis source _ = _` (pure_once_rewrite_tac o single) >>

@@ -1,6 +1,6 @@
 Theory gasFocusMakeSsaOrder
 Ancestors
-  gasEvents makeSsaOrder makeSsaOrderExec makeSsaOrderCtx o1MakeSsaParams
+  gasEvents gasEventsBlockLockstep makeSsaOrder makeSsaOrderExec makeSsaOrderCtx o1MakeSsaParams
   dftIndexedExec dftCommutation dftRunRel dftScheduleOrder dftSsaPreserve dftWf fmpStepContract o1PassLift
   venomExecSemantics venomExecProofs venomInst venomWf venomState
   instIdxIndep runInstsProps stateFrame list rich_list passSimulationProps passSimulationDefs venomFnInstsProofs
@@ -288,26 +288,6 @@ Proof
     (gen_tac >> irule setup_callee_entry_label >> simp[]) >>
   simp[] >> Cases_on `setup_callee callee x s` >> simp[] >>
   metis_tac[make_ssa_params_in_range_callee, lookup_function_MEM]
-QED
-
-Triviality gas_events_blocks_run_block:
-  gas_events_blocks (SUC fuel) C fn s =
-    case lookup_block s.vs_current_bb fn.fn_blocks of
-      NONE => []
-    | SOME bb =>
-        (case eval_phis s bb.bb_instructions of
-           OK u => gas_events_block fuel C fn.fn_name bb
-                     (u with vs_inst_idx := phi_prefix_length bb.bb_instructions)
-         | _ => []) ++
-        (case run_block fuel C bb s of
-           OK t => if t.vs_halted then [] else gas_events_blocks fuel C fn t
-         | _ => [])
-Proof
-  simp[Once gas_events_blocks_def] >>
-  Cases_on `lookup_block s.vs_current_bb fn.fn_blocks` >> simp[] >>
-  simp[run_block_def] >>
-  qspecl_then [`s`, `x.bb_instructions`] strip_assume_tac eval_phis_ok_or_error_defs >>
-  simp[]
 QED
 
 Triviality gas_events_continue:

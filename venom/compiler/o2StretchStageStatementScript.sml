@@ -109,7 +109,7 @@ val o2_stretch_stage = ``
              (i.inst_opcode = INVOKE /\
               ?front. i.inst_operands = front ++ [Var runner] /\
                       ~MEM (Var runner) front)) /\
-    (!p g L. 38 <= p /\ p < 56 /\ MEM g (ctx_fn_names C) /\
+    (!p g (L:string |-> bytes32). 38 <= p /\ p < 56 /\ MEM g (ctx_fn_names C) /\
        "code_end" IN FDOM L /\
        (!ds. MEM ds (sections:data_section list) ==> ds.ds_label IN FDOM L) ==>
        ctx_labels_bound (stretch_ctx C form p g) L) ==>

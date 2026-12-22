@@ -3,7 +3,7 @@
 Theory gasEventsBlockLockstep
 Ancestors gasEvents venomExecSemantics venomState venomInst list
 
-Triviality gas_events_blocks_run_block:
+Theorem gas_events_blocks_run_block:
   gas_events_blocks (SUC n) X f s =
   case lookup_block s.vs_current_bb f.fn_blocks of
     NONE => []
