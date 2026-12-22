@@ -1358,3 +1358,103 @@ Proof
   conj_tac >> rpt strip_tac >>
   first_x_assum drule >> strip_tac >> metis_tac[]
 QED
+
+(* ===== Placeholder leaves: the passes with no instance yet =====
+   Beside each, the landed origin lemma for the Label-operand clause. *)
+
+(* fmpStepLayout.fmp_lower_function_preserves_labels gives the labels.
+   Labels in operands: fmp_inst_all_label_origin (o1LabelReadinessFmp, local),
+   per instruction and over all operands; the function walk is owed. *)
+Theorem fmp_lower_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_FmpLowering)
+Proof
+  cheat
+QED
+
+(* o2WalkSimplifyCfg.o2_simplify_cfg_structural gives the labels and the
+   relabel sources.  Listed targets: o2ScfgDjumpWitnessFrame.merge_djmp_origin
+   and bypass_djmp_origin, one collapse step each.  Value labels: none. *)
+Theorem scfg_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_SimplifyCFG)
+Proof
+  cheat
+QED
+
+(* venomPassDispatcherProps.mm_transform_function_supply_label_origin, over all
+   operands; value position and the DJMP opcode are owed. *)
+Theorem mm_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_MemMerge memory_abstract)
+Proof
+  cheat
+QED
+
+(* branchOptSupplyProofs.branch_opt_function_supply_label_origin, over all
+   operands and under label_positions_ok, which a DJMP fails. *)
+Theorem branch_opt_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_BranchOptimization)
+Proof
+  cheat
+QED
+
+(* ac_label_origin (o1LabelReadiness, local), over all operands. *)
+Theorem ac_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_AssertCombiner)
+Proof
+  cheat
+QED
+
+(* venomPassDispatcherProps.cse_function_operand_origin: such an instruction
+   is an input instruction. *)
+Theorem cse_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_CSE gas_heuristic)
+Proof
+  cheat
+QED
+
+(* venomPassDispatcherProps.fmp_prune_operand_origin: such an instruction is
+   an input instruction. *)
+Theorem fmp_prune_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_FmpPrune)
+Proof
+  cheat
+QED
+
+(* deadStoreElimRefProps.dse_ref_function_space_inst_origin: every
+   instruction but a NOP is an input instruction. *)
+Theorem dse_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_DeadStoreElimination space)
+Proof
+  cheat
+QED
+
+(* concretizeStepShape.concretize_positions_other_opcode: every instruction
+   but an ASSIGN or a NOP is unchanged; both replacements are label-free. *)
+Theorem concretize_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+Proof
+  cheat
+QED
+
+(* sue_expand_function_supply_label_origin, over all operands. *)
+Theorem sue_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_SingleUseExpansion)
+Proof
+  cheat
+QED
+
+(* o1DftStep.dft_shape_instruction_source_at: an input instruction, or one
+   with its two operands flipped. *)
+Theorem dft_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_DFT)
+Proof
+  cheat
+QED
+
+(* o2CfgNormShape.cfg_norm_function_supply_djmp_trace gives the listed targets
+   under the relabels and needs ir_supply_inst_ok.  Value labels:
+   insert_split_supply_label_reads (o2CfgNormShape, local), one split. *)
+Theorem cfg_norm_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_CFGNormalization)
+Proof
+  cheat
+QED
