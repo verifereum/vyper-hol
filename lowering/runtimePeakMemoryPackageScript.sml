@@ -2001,7 +2001,7 @@ Proof
   simp[shape_inst_names_def, mk_inst_def]) >> simp[]
 QED
 
-Triviality runtime_plain_region_label_external:
+Theorem runtime_plain_region_label_external:
   peak_target_region_step w a {} s t /\ label_external s l ==> label_external t l
 Proof
   simp_tac bool_ss [peak_target_region_step_def, peak_target_emit_step_def] >> strip_tac >>
@@ -2009,6 +2009,14 @@ Proof
   drule emitHelperPropsTheory.compiler_labels_future_antimono >>
   fs[label_external_def, bound_labels_def, all_blocks_def, MAP_APPEND, MAP_REVERSE, EVERY_MEM, SUBSET_DEF] >>
   metis_tac[]
+QED
+
+Theorem runtime_linear_dispatch_prefix_region:
+  compile_state_ok s /\ k IN a ==>
+  peak_target_region_step w a {} s (SND (compile_linear_dispatch_prefix k s))
+Proof
+  simp[compile_linear_dispatch_prefix_def] >> strip_tac >>
+  runtime_region_tac [DELETE_NON_ELEMENT_RWT, SUBSET_DEF] >> metis_tac[]
 QED
 
 Theorem runtime_ordinary_reserved_entry_scoped:
@@ -2031,8 +2039,7 @@ Theorem runtime_ordinary_reserved_entry_scoped:
 Proof
   simp_tac bool_ss [] >> strip_tac >> fs[] >>
   `peak_target_region_step w a {} s (SND (compile_linear_dispatch_prefix k s))` by
-    (simp[compile_linear_dispatch_prefix_def] >>
-     runtime_region_tac [DELETE_NON_ELEMENT_RWT, SUBSET_DEF] >> metis_tac[]) >>
+    simp[runtime_linear_dispatch_prefix_region] >>
   Cases_on `compile_linear_dispatch_prefix k s` >>
   rename1 `compile_linear_dispatch_prefix k s = (mid,b)` >>
   `shape_state b /\ plain_operand b mid /\ s.cs_next_var <= b.cs_next_var` by
@@ -2518,8 +2525,7 @@ Proof
   asm_simp_tac bool_ss [] >>
   reverse conj_tac
   >- (`peak_target_region_step w a {} s (SND (compile_linear_dispatch_prefix fb s))` by
-        (simp[compile_linear_dispatch_prefix_def] >>
-         runtime_region_tac [DELETE_NON_ELEMENT_RWT, SUBSET_DEF] >> metis_tac[]) >>
+        simp[runtime_linear_dispatch_prefix_region] >>
       mp_tac (Q.INST [`p` |-> `{}:string set`,
         `t` |-> `SND (compile_linear_dispatch_prefix fb s)`] runtime_entry_plain) >>
       simp[peak_runtime_entry_scaffold_no_setfmp]) >>
@@ -3464,9 +3470,11 @@ Proof
   RULE_ASSUM_TAC (CONV_RULE (REDEPTH_CONV BETA_CONV)) >>
   simp_tac bool_ss [] >> impl_tac
   >- (asm_simp_tac bool_ss [] >> conj_tac
-      >- (qpat_x_assum `EVERY _ (state_insts _) /\ _ ==> _` mp_tac >>
-          simp[initial_compile_state_def,state_insts_def,all_blocks_def] >>
-          metis_tac[runtime_entry_label_namespaces,runtime_future_label_prefix]) >>
+      >- (`!k. k IN a ==> k NOTIN compiler_labels_future 0` by
+            (rpt strip_tac >> drule runtime_future_label_prefix >>
+             qpat_assum `!k. k IN a ==> _` drule >> simp[runtime_entry_label_namespaces]) >>
+          qpat_x_assum `EVERY _ (state_insts _) /\ _ ==> _` mp_tac >>
+          simp[initial_compile_state_def, state_insts_def, all_blocks_def]) >>
       qpat_x_assum `lbl = "__entry" \/ lbl = "__deploy"` kall_tac >>
       `EVERY (\pkg. isPREFIX "internal " (FST pkg)) ints` by
         (qpat_assum `EVERY _ (internal_fn_descriptors ints)` mp_tac >>
