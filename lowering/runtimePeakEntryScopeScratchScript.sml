@@ -813,3 +813,20 @@ Proof
   >- (qexistsl_tac [`allowed`,`{k}`] >> simp[]) >>
   qexistsl_tac [`allowed`,`pending`] >> simp[SUBSET_DEF]
 QED
+
+Triviality grouped_single_scope_compose_at_labels:
+  peak_region_with_scoped_extend_runs mods w allowed {k} first cut /\
+  peak_region_with_scoped_extend_runs mods w allowed (set (fb_label::rest)) cut last /\
+  first.cs_next_var <= cut.cs_next_var /\ cut.cs_next_var <= last.cs_next_var /\
+  (!es es'. first.cs_next_var <= es.cs_next_var /\ es'.cs_next_var <= cut.cs_next_var ==>
+    EVERY (shape_inst_names (\v. not_fresh_at es v \/ ~not_fresh_at es' v))
+      (added_insts cut last)) ==>
+  peak_region_with_scoped_extend_runs mods w allowed (set (fb_label::k::rest)) first last
+Proof
+  BETA_TAC >> strip_tac >>
+  `k INSERT set (fb_label::rest) = set (fb_label::k::rest)` by
+    (simp_tac bool_ss [LIST_TO_SET] >> MATCH_ACCEPT_TAC INSERT_COMM) >>
+  mp_tac (Q.INST [`done` |-> `cut`, `pending` |-> `set (fb_label::rest)`]
+    (BETA_RULE grouped_single_scope_compose)) >>
+  asm_rewrite_tac[]
+QED
