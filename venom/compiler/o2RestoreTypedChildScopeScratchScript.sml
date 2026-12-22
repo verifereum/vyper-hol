@@ -228,6 +228,163 @@ Proof
   irule decode_copy_frame >> first_assum ACCEPT_TAC
 QED
 
+val decode_step_ss = srw_ss () ++ rewrites
+  [is_pointer_preserving_op_def, NOT_EXISTS_THM, DE_MORGAN_THM];
+
+fun decode_emit opc args clean = Q.INST [`opc` |-> opc, `ops` |-> args,
+  `clean` |-> (if clean then `T` else `F`)] decode_copy_emit_op;
+
+fun decode_step th =
+  CONV_TAC (RATOR_CONV (RAND_CONV (DEPTH_CONV BETA_CONV))) >>
+  irule (MATCH_MP (ONCE_REWRITE_RULE [GSYM AND_IMP_INTRO] decode_copy_next) th) >>
+  conj_tac >- (simp_tac decode_step_ss [] >> metis_tac[]);
+
+fun decode_keep allocated excluded =
+  let
+    val ops = Parse.Term (allocated @ [QUOTE ":operand list"])
+    val safe = Parse.Term (excluded @ [QUOTE ":operand list"])
+  in
+    irule decode_copy_conseq >>
+    qexistsl_tac [`\u st R. T`, `\st R. ^decode_allocated st ^ops /\ ^decode_safe st R ^safe`] >>
+    conj_tac >- simp_tac bool_ss [] >>
+    conj_tac >- (simp_tac decode_step_ss [] >> metis_tac[])
+  end;
+
+Triviality decode_emit_void:
+  emit_void opc ops = emit_inst opc ops []
+Proof
+  simp[FUN_EQ_THM, emitHelperTheory.emit_void_def, emitHelperTheory.emit_inst_def]
+QED
+
+Triviality decode_copy_dyn_prefix:
+  (!length. ^decode_copy_unit_action (\st R.
+    ^decode_allocated st [dst] /\ ^decode_safe st R [src;length])
+    (k length) (\u st R. T)) ==>
+  ^decode_copy_unit_action (\st R. ^decode_allocated st [dst] /\ ^decode_safe st R [src])
+    (do length <- emit_op MLOAD [src];
+        too_long <- emit_op GT [length; Lit (n2w capacity)];
+        ok <- emit_op ISZERO [too_long];
+        emit_void ASSERT [ok];
+        emit_void MSTORE [dst;length];
+        k length
+     od) (\u st R. T)
+Proof
+  strip_tac >> PURE_REWRITE_TAC [decode_emit_void, comp_ignore_bind_def] >>
+  decode_step (decode_emit `MLOAD` `[src]` true) >>
+  qx_gen_tac `length` >> decode_keep `[dst]` `[src;length]` >>
+  decode_step (decode_emit `GT` `[length;Lit (n2w capacity)]` true) >>
+  qx_gen_tac `too_long` >> decode_keep `[dst]` `[src;length;too_long]` >>
+  decode_step (decode_emit `ISZERO` `[too_long]` true) >>
+  qx_gen_tac `ok` >> decode_keep `[dst]` `[src;length;ok]` >>
+  decode_step (Q.INST [`opc` |-> `ASSERT`, `ops` |-> `[ok]`, `outs` |-> `[]`]
+    decode_copy_emit_inst) >>
+  gen_tac >> decode_keep `[dst]` `[src;length]` >>
+  decode_step (Q.INST [`opc` |-> `MSTORE`, `ops` |-> `[dst;length]`, `outs` |-> `[]`]
+    decode_copy_emit_inst) >>
+  gen_tac >> CONV_TAC (RATOR_CONV (RAND_CONV (DEPTH_CONV BETA_CONV))) >>
+  decode_keep `[dst]` `[src;length]` >>
+  first_assum (fn th => ACCEPT_TAC (Q.SPEC `length` th))
+QED
+
+fun decode_inst opc args outs =
+  decode_step (Q.INST [`opc` |-> opc, `ops` |-> args, `outs` |-> outs]
+    decode_copy_emit_inst);
+
+fun decode_label th tag = decode_step (Q.SPEC tag (CONJUNCT1 th));
+fun decode_block th lbl = decode_step (Q.SPEC lbl (CONJUNCT2 th));
+
+Triviality decode_copy_array_loop:
+  (!dp sp. ^decode_copy_unit_action
+    (\st R. ^decode_allocated st [dp] /\ ^decode_safe st R [sp])
+    (child dp sp) (\u st R. T)) ==>
+  ^decode_copy_unit_action (\st R. ^decode_allocated st [dst] /\ ^decode_safe st R [src;length])
+    (do cond_lbl <- fresh_label cond_tag;
+        body_lbl <- fresh_label body_tag;
+        exit_lbl <- fresh_label exit_tag;
+        counter <- fresh_var;
+        emit_inst ASSIGN [Lit 0w] [counter];
+        emit_inst JMP [Label cond_lbl] [];
+        new_block cond_lbl;
+        lt_op <- emit_op LT [Var counter;length];
+        done_op <- emit_op ISZERO [lt_op];
+        emit_inst JNZ [done_op; Label exit_lbl; Label body_lbl] [];
+        new_block body_lbl;
+        src_off <- emit_op MUL [Var counter; Lit (n2w src_sz)];
+        dst_off <- emit_op MUL [Var counter; Lit (n2w dst_sz)];
+        sp <- emit_op ADD [src;src_off];
+        dp <- emit_op ADD [dst;dst_off];
+        child dp sp;
+        new_ctr <- emit_op ADD [Var counter; Lit 1w];
+        emit_inst ASSIGN [new_ctr] [counter];
+        emit_inst JMP [Label cond_lbl] [];
+        new_block exit_lbl;
+        return ()
+     od) (\u st R. T)
+Proof
+  strip_tac >> PURE_REWRITE_TAC [comp_ignore_bind_def] >>
+  decode_label decode_copy_labels `cond_tag` >>
+  qx_gen_tac `cond_lbl` >> decode_keep `[dst]` `[src;length]` >>
+  decode_label decode_copy_labels `body_tag` >>
+  qx_gen_tac `body_lbl` >> decode_keep `[dst]` `[src;length]` >>
+  decode_label decode_copy_labels `exit_tag` >>
+  qx_gen_tac `exit_lbl` >> decode_keep `[dst]` `[src;length]` >>
+  decode_step decode_copy_fresh_var >>
+  qx_gen_tac `counter` >> decode_keep `[dst]` `[src;length;Var counter]` >>
+  decode_inst `ASSIGN` `[Lit 0w]` `[counter]` >>
+  gen_tac >> decode_keep `[dst]` `[src;length;Var counter]` >>
+  decode_inst `JMP` `[Label cond_lbl]` `[]` >>
+  gen_tac >> decode_keep `[dst]` `[src;length;Var counter]` >>
+  decode_block decode_copy_labels `cond_lbl` >>
+  gen_tac >> decode_keep `[dst]` `[src;length;Var counter]` >>
+  decode_step (decode_emit `LT` `[Var counter;length]` true) >>
+  qx_gen_tac `lt_op` >> decode_keep `[dst]` `[src;Var counter;lt_op]` >>
+  decode_step (decode_emit `ISZERO` `[lt_op]` true) >>
+  qx_gen_tac `done_op` >> decode_keep `[dst;done_op]` `[src;Var counter]` >>
+  decode_inst `JNZ` `[done_op;Label exit_lbl;Label body_lbl]` `[]` >>
+  gen_tac >> decode_keep `[dst]` `[src;Var counter]` >>
+  decode_block decode_copy_labels `body_lbl` >>
+  gen_tac >> decode_keep `[dst]` `[src;Var counter]` >>
+  decode_step (decode_emit `MUL` `[Var counter;Lit (n2w src_sz)]` true) >>
+  qx_gen_tac `src_off` >> decode_keep `[dst]` `[src;Var counter;src_off]` >>
+  decode_step (decode_emit `MUL` `[Var counter;Lit (n2w dst_sz)]` true) >>
+  qx_gen_tac `dst_off` >> decode_keep `[dst;dst_off]` `[src;Var counter;src_off]` >>
+  decode_step (decode_emit `ADD` `[src;src_off]` true) >>
+  qx_gen_tac `sp` >> decode_keep `[dst;dst_off]` `[sp;Var counter]` >>
+  decode_step (decode_emit `ADD` `[dst;dst_off]` false) >>
+  qx_gen_tac `dp` >> decode_keep `[dp]` `[sp;Var counter]` >>
+  first_assum (decode_step o Q.SPECL [`dp`,`sp`]) >>
+  gen_tac >> decode_keep `[]` `[Var counter]` >>
+  decode_step (decode_emit `ADD` `[Var counter; Lit 1w]` true) >>
+  qx_gen_tac `new_ctr` >> decode_keep `[]` `[new_ctr]` >>
+  decode_inst `ASSIGN` `[new_ctr]` `[counter]` >>
+  gen_tac >> decode_keep `[]` `[]` >>
+  decode_inst `JMP` `[Label cond_lbl]` `[]` >>
+  gen_tac >> decode_keep `[]` `[]` >>
+  decode_block decode_copy_labels `exit_lbl` >>
+  gen_tac >> CONV_TAC (RATOR_CONV (RAND_CONV (DEPTH_CONV BETA_CONV))) >>
+  irule decode_copy_conseq >>
+  qexistsl_tac [`\(u:unit) st R. u = ()`, `\st R. T`] >>
+  simp_tac bool_ss [decode_copy_return]
+QED
+
+Triviality decode_copy_memory:
+  ^decode_copy_unit_action
+    (\st R. ^decode_allocated st [dst;src]) (compile_copy_memory dst src n)
+    (\u st R. T)
+Proof
+  Cases_on `n` >> PURE_REWRITE_TAC [compile_copy_memory_def, decode_emit_void] >>
+  irule decode_copy_conseq
+  >- (qexistsl_tac [`\(u:unit) st R. u = ()`, `\st R. T`] >>
+      simp_tac bool_ss [decode_copy_return]) >>
+  qexistsl_tac [`\(u:unit) st R. T`,
+    `\st R. ^decode_allocated st [dst;src;Lit (n2w (SUC n'))] /\
+       ((is_pointer_preserving_op MCOPY /\ ([]:string list) <> [] \/ ^decode_sensitive MCOPY) ==>
+         ~^decode_reads [dst;src;Lit (n2w (SUC n'))] R)`] >>
+  conj_tac >- simp_tac bool_ss [] >>
+  conj_tac >- simp_tac decode_step_ss [] >>
+  irule decode_copy_emit_inst
+QED
+
 (* Candidate statement, by read. Here R is the set of incoming derived names.
    The conclusion is a closed superset for the child plane of the proof. *)
 Theorem typed_child_decode_scope:
