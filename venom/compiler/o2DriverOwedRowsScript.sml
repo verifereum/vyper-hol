@@ -37,7 +37,7 @@ Ancestors
   o2PtrRow o2LateRow loadElimSites ptrDiscipline contextRawReachable venomWf
   unitTransformDefs unitMemInv venomPipelineRunner venomPipelineDriver
   venomPassSchedule venomCompilerWf o2DataLayout irSupply callLayoutDefs fcgDefs
-  codegenRel stackPlanGen passSimulationDefs venomExecSemantics venomInst
+  codegenRel stackPlanGen passSimulationDefs venomExecSemantics venomInst callRawVariant
   venomState list o2FinalDataLabelResolve[qualified] asmOptO2Output[qualified]
   immutableCodeLayout[qualified] ctorDeployInitcodeAsm[qualified] codegenAsmStaticWf[qualified]
 
@@ -370,7 +370,10 @@ Theorem raw_variant_deploy_entry_calldata_bound_mods:
        <| vs_labels := L; vs_alloca_next := imm_len_mods mods |>) ==>
   LENGTH vs.vs_call_ctx.cc_calldata < dimword (:256)
 Proof
-  cheat
+  strip_tac >>
+  drule raw_variant_call_ctx >> strip_tac >>
+  gvs[e2eDeployModsDefsTheory.deploy_state_rel_mods_def, e2eEntryTheory.entry_venom_state_def,
+      wordsTheory.dimword_def]
 QED
 
 (* ===== 10. The calldata bound at a call ===== *)
@@ -383,7 +386,11 @@ Theorem raw_variant_call_entry_calldata_bound_mods:
     (e2eEntry$entry_venom_state prog' cplan es with vs_labels := L) ==>
   LENGTH vs.vs_call_ctx.cc_calldata < 2 ** 64
 Proof
-  cheat
+  strip_tac >>
+  drule raw_variant_call_ctx >> strip_tac >>
+  gvs[e2eModsDefsTheory.call_state_rel_mods_def, e2eEntryTheory.entry_venom_state_def,
+      e2eDefsTheory.evm_state_ok_def, vfmCalldataBoundTheory.calldata_bounded_def,
+      vfmBufferTheory.LENGTH_buffer_to_list]
 QED
 
 (* ===== 11. The data layout at the entry ===== *)
