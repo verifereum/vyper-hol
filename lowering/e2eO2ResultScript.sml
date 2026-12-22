@@ -17,7 +17,8 @@ Definition call_result_rel_at_o2_def:
                            effects_agree touched tx (am', rqs) es es'
     | INR exc =>
         (tx.is_static /\
-         exc = Error (RuntimeError "write in static context") /\
+         (exc = Error (RuntimeError "write in static context") \/
+          exc = Error (RuntimeError "create initcode too large")) /\
          LIST_REL (request_agree touched tx.target) rqs
            (TAKE (LENGTH rqs) (call_requests es)) /\
          ?fexc out lgs. frame_outcome es r es' fexc out lgs) \/
@@ -73,7 +74,8 @@ Definition call_result_rel_at_mods_o2_def:
                            effects_agree touched tx (am', rqs) es es'
     | INR exc =>
         (tx.is_static /\
-         exc = Error (RuntimeError "write in static context") /\
+         (exc = Error (RuntimeError "write in static context") \/
+          exc = Error (RuntimeError "create initcode too large")) /\
          LIST_REL (request_agree touched tx.target) rqs
            (TAKE (LENGTH rqs) (call_requests es)) /\
          ?fexc out lgs. frame_outcome es r es' fexc out lgs) \/
