@@ -1,5 +1,6 @@
 Theory functionInlinerScopedCountDefs
 Ancestors
+  ptrDiscipline list
   functionInlinerRestoreContract functionInlinerSiteReachSync
   functionInlinerSiteInv o2FunctionInlinerContract o2PtrRow o2PtrRowBase
   functionInlinerScopedRoom taintAgreeReadWindow loweringCallBudgetHistory contextCodegenRel
@@ -84,3 +85,39 @@ Definition inliner_site_inv_at_def:
       (reachable_ctx C).ctx_functions /\
     inliner_site_fresh C ist
 End
+
+Theorem inliner_ptr_row_at_code_pred:
+  inliner_ptr_row_at shape C ==>
+  ?P W. (!nm. W nm SUBSET P nm) /\
+        EVERY (\f. inliner_code_pred shape P f /\ inliner_code_pred shape P (reachable_fn f))
+          C.ctx_functions /\
+        inline_ptr_ok P W (reachable_ctx C)
+Proof
+  Cases_on `shape` >>
+  simp[inliner_ptr_row_at_def, inliner_fn_row_def, inliner_code_pred_def, EVERY_MEM] >>
+  metis_tac[]
+QED
+
+Theorem inliner_code_pred_inst:
+  inliner_code_pred shape P fn /\ MEM inst (fn_insts fn) /\ inst.inst_opcode <> SETFMP ==>
+  inst.inst_opcode <> MEMTOP /\ inst.inst_opcode <> DRET /\ inst.inst_opcode <> GETFMP /\
+  inst.inst_opcode <> RETFMP /\ inst.inst_opcode <> FMP_PARAM /\
+  ((inst.inst_opcode = ISTORE \/ inst.inst_opcode = ILOAD) ==>
+   !v. MEM (Var v) inst.inst_operands ==> v NOTIN fn_pv P fn) /\
+  (inst.inst_opcode = INVOKE ==>
+   ?nm args. decode_invoke inst = SOME (nm,args) /\
+     !k v. k < LENGTH args /\ EL k args = Var v /\ v IN fn_pv P fn ==> k IN P nm) /\
+  (!v. MEM (Var v) inst.inst_operands /\ v IN fn_pv P fn /\
+       inst.inst_opcode <> INVOKE /\ ~is_pointer_preserving_op inst.inst_opcode /\
+       ~((inst.inst_opcode = LT \/ inst.inst_opcode = GT \/ inst.inst_opcode = EQ) /\
+         ?u w. inst.inst_operands = [Var u; Var w] /\ u IN fn_pv P fn /\ w IN fn_pv P fn) ==>
+       ptr_addr_only v inst)
+Proof
+  Cases_on `shape` >> simp[inliner_code_pred_def] >> strip_tac
+  >- (drule_all fn_ptr_ok_non_setfmp >>
+      simp[ptr_use_ok_def, ptr_addr_only_def] >> metis_tac[])
+  >- (fs[o2_ptr_ok_def] >>
+      qpat_x_assum `!i. MEM i (fn_insts fn) ==> _`
+        (qspec_then `inst` mp_tac) >>
+      simp[ptr_use_o2_ok_def] >> metis_tac[])
+QED

@@ -42,36 +42,6 @@ Ancestors
 
 (* Diagnostic only. Original exported statements from the scoped line. *)
 
-Theorem aligned_clean_operand:
-  inl_R lo D tn sites dyn clone_ids (f::fs) t /\
-  occurrence_env_ok fl B owners f.if_occ f.if_prov /\ f.if_tvar = tn.t_var /\
-  (!v. op = Var v ==> v IN FDOM f.if_state.vs_vars /\ ~retpc_var f.if_fn v) /\
-  op_prov f.if_prov op = NONE /\ op_taint tn op = {} ==>
-  eval_operand (inl_map_operand f.if_var op) t = eval_operand op f.if_state
-Proof
-  cheat
-QED
-
-Theorem aligned_position_fields_at:
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
-  inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
-  active_inst f.if_fn i f.if_state /\ i.inst_opcode <> PHI /\
-  active_inst a.ia_fn j a.ia_state ==>
-  aligned_inst_fields f.if_var i j
-Proof
-  cheat
-QED
-
-Theorem branch_operand_untainted:
-  taint_ok fn tn inst s ==> inst.inst_opcode = ti.inst_opcode ==>
-  MEM ti.inst_opcode [JNZ; DJMP] /\
-  (!u. MEM (Var u) ti.inst_operands ==>
-       ?v. MEM (Var v) inst.inst_operands /\ op_taint ttn (Var u) SUBSET op_taint tn (Var v)) /\
-  MEM top ti.inst_operands ==> op_taint ttn top = {}
-Proof
-  cheat
-QED
-
 Theorem dload_frame_retpc_prov_clean:
   !vs C stk PG G tn fn inst s.
     frame_reachable F vs C stk PG G tn fn inst s ==>
@@ -102,18 +72,6 @@ Theorem inl_fit_affine_inputs:
     inl_value_agree_bounded sites dyn (w2n t.vs_fmp) (op_prov f.if_occ b) (op_prov f.if_prov b) {} z w /\
     (op_prov f.if_occ b = NONE /\ op_prov f.if_prov b = NONE \/
      i.inst_opcode = ADD /\ op_prov f.if_occ a = NONE /\ op_prov f.if_prov a = NONE)
-Proof
-  cheat
-QED
-
-Theorem inl_fit_block_shape_at:
-  inliner_shape_ok_at shape C /\ raw_reachable vs C fn i s ==>
-  wf_function fn /\ opaque_use_ok fn /\ fn_inst_wf fn /\ fn_defs_reach_uses fn /\
-  MEM fn (reachable_ctx C).ctx_functions /\
-  EVERY (\j. inst_shape_ok_at shape j /\ inst_wf j /\
-     (j.inst_opcode = PHI ==>
-      EVERY (\op. !l. op = Label l ==> MEM l (fn_labels fn)) j.inst_operands))
-    (fn_insts fn)
 Proof
   cheat
 QED
@@ -412,13 +370,6 @@ Proof
   cheat
 QED
 
-Theorem inl_reach_memory_source_operands_defined:
-  inl_reach_memory_inputs R tn i s j t ==>
-  IS_SOME (eval_operands i.inst_operands s)
-Proof
-  cheat
-QED
-
 Theorem inl_reach_param_ghost_saved:
   inl_reach_param_ghost sites dyn HP PG tPG /\
   saved SUBMAP dyn /\ LENGTH PG <= LENGTH src /\
@@ -439,30 +390,6 @@ QED
 Theorem inl_reach_phis_taint_var:
   !instrs. phis_taint prev (tn with t_var := tv) instrs =
       phis_taint prev (entry_taint with t_var := tv) instrs
-Proof
-  cheat
-QED
-
-Theorem inl_reach_shared_step_operands_defined:
-  MEM j.inst_opcode [SLOAD;TLOAD;ILOAD;SSTORE;TSTORE;ISTORE] /\
-  step_inst fuel C' j ts = OK tp ==>
-  IS_SOME (eval_operands j.inst_operands ts)
-Proof
-  cheat
-QED
-
-Theorem inl_reach_zero_param_output:
-  i.inst_opcode = PARAM /\ j.inst_opcode = PARAM /\
-  inst_wf i /\
-  i.inst_outputs = [out] /\ j.inst_outputs = [f.if_var out] /\
-  j.inst_operands = MAP (inl_map_operand f.if_var) i.inst_operands /\
-  LENGTH HP = LENGTH PG /\
-  inl_reach_zero_param_offsets HP PG tPG f.if_state.vs_params target.vs_params /\
-  occurrence_out f.if_owner HP f.if_occ i sp = NONE /\
-  out_prov PG f.if_prov i sp = SOME (b,0) /\ out_prov tPG tG j tp = SOME (c,0) /\
-  step_inst_base i f.if_state = OK sp /\ step_inst_base j target = OK tp /\
-  lookup_var out sp = SOME x ==>
-  ?y. lookup_var (f.if_var out) tp = SOME y /\ x - n2w b = y - n2w c
 Proof
   cheat
 QED
@@ -494,16 +421,6 @@ Proof
                   `checked` |-> `F`] (SPEC_ALL lower_budget_path_next)) >>
   impl_tac >- simp[Abbr `q`] >>
   disch_tac >> goal_assum drule >> simp[Abbr `q`]
-QED
-
-Theorem inl_scalar_label_defined_at:
-  inl_scalar_opcode i.inst_opcode /\ j.inst_opcode = i.inst_opcode /\
-  j.inst_operands = MAP (inl_map_operand ren) i.inst_operands /\
-  inst_shape_ok_at shape i /\ s.vs_labels = t.vs_labels /\
-  step_inst_base j t = OK tp /\ MEM (Label l) i.inst_operands ==>
-  IS_SOME (eval_operand (Label l) s)
-Proof
-  cheat
 QED
 
 Theorem inl_scalar_zero_output:
@@ -545,34 +462,6 @@ Theorem inl_splice_target_interior_has_certified_source_at:
     lookup_block q.bp_state.vs_current_bb q.bp_fn.fn_blocks = SOME bb /\
     q.bp_state.vs_inst_idx < LENGTH bb.bb_instructions /\
     inl_restore_inside ob a mids cb r bb q.bp_state.vs_inst_idx
-Proof
-  cheat
-QED
-
-Theorem inliner_code_pred_inst:
-  inliner_code_pred shape P fn /\ MEM inst (fn_insts fn) /\ inst.inst_opcode <> SETFMP ==>
-  inst.inst_opcode <> MEMTOP /\ inst.inst_opcode <> DRET /\ inst.inst_opcode <> GETFMP /\
-  inst.inst_opcode <> RETFMP /\ inst.inst_opcode <> FMP_PARAM /\
-  ((inst.inst_opcode = ISTORE \/ inst.inst_opcode = ILOAD) ==>
-   !v. MEM (Var v) inst.inst_operands ==> v NOTIN fn_pv P fn) /\
-  (inst.inst_opcode = INVOKE ==>
-   ?nm args. decode_invoke inst = SOME (nm,args) /\
-     !k v. k < LENGTH args /\ EL k args = Var v /\ v IN fn_pv P fn ==> k IN P nm) /\
-  (!v. MEM (Var v) inst.inst_operands /\ v IN fn_pv P fn /\
-       inst.inst_opcode <> INVOKE /\ ~is_pointer_preserving_op inst.inst_opcode /\
-       ~((inst.inst_opcode = LT \/ inst.inst_opcode = GT \/ inst.inst_opcode = EQ) /\
-         ?u w. inst.inst_operands = [Var u; Var w] /\ u IN fn_pv P fn /\ w IN fn_pv P fn) ==>
-       ptr_addr_only v inst)
-Proof
-  cheat
-QED
-
-Theorem inliner_ptr_row_at_code_pred:
-  inliner_ptr_row_at shape C ==>
-  ?P W. (!nm. W nm SUBSET P nm) /\
-        EVERY (\f. inliner_code_pred shape P f /\ inliner_code_pred shape P (reachable_fn f))
-          C.ctx_functions /\
-        inline_ptr_ok P W (reachable_ctx C)
 Proof
   cheat
 QED
@@ -959,12 +848,6 @@ Theorem mapped_operand_taint_ok:
   ((ti.inst_opcode = MSTORE \/ ti.inst_opcode = SSTORE \/
     ti.inst_opcode = TSTORE \/ ti.inst_opcode = ISTORE) /\
    ?a. ti.inst_operands = [a; top] /\ op_taint ttn a = {})
-Proof
-  cheat
-QED
-
-Theorem raw_prefix_non_phi:
-  wf_function fn /\ raw_reachable vs C fn inst s ==> inst.inst_opcode <> PHI
 Proof
   cheat
 QED

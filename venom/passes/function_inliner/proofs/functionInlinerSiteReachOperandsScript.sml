@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReachOperands
 Ancestors
+  o2PassContract o2FunctionInlinerContract o2UnitShapeDefs o2UnitShapeProps
   words contextActiveInstProps
   lowerDloadSafetyValues o1LowerDloadJointScalar
   functionInlinerSiteReachSync simplifyCfgAvailability simplifyCfgFramePrefixes
@@ -43,7 +44,7 @@ Proof
   Cases_on `v IN FDOM s.vs_vars` >> gvs[lookup_var_def, FLOOKUP_DEF]
 QED
 
-Theorem aligned_clean_operand[local]:
+Theorem aligned_clean_operand:
   inl_R lo D tn sites dyn clone_ids (f::fs) t /\
   occurrence_env_ok fl B owners f.if_occ f.if_prov /\ f.if_tvar = tn.t_var /\
   (!v. op = Var v ==> v IN FDOM f.if_state.vs_vars /\ ~retpc_var f.if_fn v) /\
@@ -115,27 +116,6 @@ Proof
        inl_operands_mapped_def] >> strip_tac >> simp[inline_da_clone_operand_var] >> metis_tac[]
 QED
 
-Theorem aligned_fields_cloned_invoke[local]:
-  inliner_shape_ok C /\ MEM fn (reachable_ctx C).ctx_functions /\
-  active_inst fn i s /\ i.inst_opcode = INVOKE ==>
-  MAP (clone_operand p (fn_labels fn)) i.inst_operands =
-  MAP (inl_map_operand (STRCAT p)) i.inst_operands
-Proof
-  strip_tac >> `MEM i (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
-  drule_all inliner_root_invoke >> strip_tac >>
-  drule_all inliner_reachable_clone_call_signature >>
-  disch_then (qspec_then `p` mp_tac) >>
-  simp[clone_instruction_def] >> strip_tac >>
-  `label_positions_ok i` by
-    (fs[inliner_shape_ok_def, LET_THM, EVERY_MEM] >>
-     qpat_assum `!fn. MEM fn (reachable_ctx C).ctx_functions ==> param_layout_ok fn /\ _`
-       (qspec_then `fn` mp_tac) >> simp[] >> metis_tac[]) >>
-  qpat_x_assum `label_positions_ok i` mp_tac >>
-  simp[label_positions_ok_def, inl_map_operand_def] >>
-  strip_tac >> irule inl_clone_unrenamed_label_operands >>
-  fs[EVERY_MEM] >> metis_tac[is_label_operand_def]
-QED
-
 Theorem aligned_caller_fields[local]:
   inl_site_layout C C' id ist ist' site /\ fn_entry_label site.site_callee = SOME lbl /\
   active_inst site.site_caller i s /\ i.inst_opcode <> PHI /\
@@ -202,51 +182,6 @@ Proof
   qexistsl_tac [`ix`, `call`] >> unabbrev_all_tac >> simp[]
 QED
 
-Theorem aligned_clone_kept[local]:
-  inliner_shape_ok C /\ MEM fn (reachable_ctx C).ctx_functions /\
-  active_inst fn i s /\
-  inline_inst_fields (clone_instruction p (fn_labels fn) i) = inline_inst_fields j ==>
-  aligned_inst_fields (STRCAT p) i j
-Proof
-  strip_tac >> irule aligned_fields_cloned >> qexists_tac `fn_labels fn` >>
-  simp[] >> strip_tac >> Cases_on `i.inst_opcode = INVOKE`
-  >- (irule aligned_fields_cloned_invoke >> metis_tac[]) >>
-  simp[inl_map_operand_fn] >> irule inl_clone_value_operands >>
-  fs[inliner_shape_ok_def, o1_ctx_shape_def, o1_fn_shape_def, LET_THM, EVERY_MEM] >>
-  metis_tac[]
-QED
-
-Theorem aligned_clone_fields[local]:
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
-  active_inst site.site_callee i s /\ i.inst_opcode <> PHI /\
-  inl_clone_pc site.site_prefix s t /\ active_inst site.site_target j t ==>
-  aligned_inst_fields (STRCAT site.site_prefix) i j
-Proof
-  strip_tac >>
-  `wf_function site.site_callee /\ MEM site.site_callee (reachable_ctx C).ctx_functions` by
-    fs[inl_site_layout_def, LET_THM] >>
-  `ALL_DISTINCT (fn_labels site.site_callee)` by fs[wf_function_def] >>
-  drule_all active_inst_block_lookup >> strip_tac >>
-  drule_all aligned_clone_head >> strip_tac >>
-  `!p labs. (clone_instruction p labs i).inst_opcode = i.inst_opcode` by
-    simp[clone_instruction_def] >>
-  qpat_x_assum `MAP inline_inst_fields (FST _) = _` mp_tac >>
-  simp[rewrite_inline_inst_def, LET_THM] >>
-  Cases_on `is_param_opcode i.inst_opcode` >> simp[]
-  >- (COND_CASES_TAC >> simp[]
-      >- (simp[inline_inst_fields_def, aligned_inst_fields_def] >>
-          simp[clone_instruction_def]) >>
-      strip_tac >> metis_tac[aligned_clone_kept])
-  >> Cases_on `i.inst_opcode = RET \/ i.inst_opcode = RETFMP` >> simp[]
-  >- (Cases_on `FILTER (\op. ~is_label_op op)
-        (TAKE (LENGTH (clone_instruction site.site_prefix (fn_labels site.site_callee) i).inst_operands - 1)
-          (clone_instruction site.site_prefix (fn_labels site.site_callee) i).inst_operands)` >>
-      simp[inline_inst_fields_def, aligned_inst_fields_def, indexedListsTheory.MAPi_def,
-           clone_instruction_def] >> strip_tac >>
-      qpat_x_assum `[Label _] = j.inst_operands` (simp o single o SYM)) >>
-  strip_tac >> metis_tac[aligned_clone_kept]
-QED
-
 Theorem inl_reach_position_cases:
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   inl_site_frame_position site f fs a /\
@@ -268,6 +203,110 @@ Proof
   metis_tac[active_inst_block_lookup, optionTheory.SOME_11]
 QED
 
+Triviality aligned_fields_cloned_invoke_at:
+  inliner_shape_ok_at shape C /\ MEM fn (reachable_ctx C).ctx_functions /\
+  active_inst fn i s /\ i.inst_opcode = INVOKE ==>
+  MAP (clone_operand p (fn_labels fn)) i.inst_operands =
+  MAP (inl_map_operand (STRCAT p)) i.inst_operands
+Proof
+  strip_tac >> `MEM i (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
+  drule_all inliner_root_invoke_at >> strip_tac >>
+  `inst_shape_ok_at shape i` by
+    (mp_tac (Q.INST [`fn` |-> `fn`] (SPEC_ALL inliner_reachable_fn_shape_at)) >>
+     impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+     Cases_on `shape` >>
+     fs[o1_fn_shape_def, o1_fn_shape_at_def, fn_shape_ok_def, fn_shape_ok_at_components, EVERY_MEM]) >>
+  drule_all inst_shape_ok_at_invoke_args >> strip_tac >>
+  `~MEM callee.fn_name (fn_labels fn)` by
+    (drule_all_then ACCEPT_TAC inliner_reachable_call_target_external_at) >>
+  irule inl_clone_unrenamed_label_operands >> fs[EVERY_MEM, MEM] >>
+  metis_tac[is_label_operand_def]
+QED
+
+Triviality aligned_clone_kept_at:
+  inliner_shape_ok_at shape C /\ MEM fn (reachable_ctx C).ctx_functions /\
+  active_inst fn i s /\
+  inline_inst_fields (clone_instruction p (fn_labels fn) i) = inline_inst_fields j ==>
+  aligned_inst_fields (STRCAT p) i j
+Proof
+  strip_tac >> irule aligned_fields_cloned >> qexists_tac `fn_labels fn` >>
+  simp[] >> strip_tac >> Cases_on `i.inst_opcode = INVOKE`
+  >- (irule aligned_fields_cloned_invoke_at >> metis_tac[]) >>
+  irule inl_clone_unrenamed_label_operands >> rpt strip_tac >>
+  `MEM i (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
+  `~MEM i.inst_opcode [DJMP;JMP;JNZ;PHI;INVOKE]` by simp[MEM] >>
+  drule_all inline_source_value_label_at >> simp[]
+QED
+
+Triviality aligned_clone_fields_at:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
+  active_inst site.site_callee i s /\ i.inst_opcode <> PHI /\
+  inl_clone_pc site.site_prefix s t /\ active_inst site.site_target j t ==>
+  aligned_inst_fields (STRCAT site.site_prefix) i j
+Proof
+  strip_tac >>
+  `wf_function site.site_callee /\ MEM site.site_callee (reachable_ctx C).ctx_functions` by
+    fs[inl_site_layout_def, LET_THM] >>
+  `ALL_DISTINCT (fn_labels site.site_callee)` by fs[wf_function_def] >>
+  drule_all active_inst_block_lookup >> strip_tac >>
+  drule_all aligned_clone_head >> strip_tac >>
+  `!p labs. (clone_instruction p labs i).inst_opcode = i.inst_opcode` by
+    simp[clone_instruction_def] >>
+  qpat_x_assum `MAP inline_inst_fields (FST _) = _` mp_tac >>
+  simp[rewrite_inline_inst_def, LET_THM] >>
+  Cases_on `is_param_opcode i.inst_opcode` >> simp[]
+  >- (COND_CASES_TAC >> simp[]
+      >- (simp[inline_inst_fields_def, aligned_inst_fields_def] >>
+          simp[clone_instruction_def]) >>
+      strip_tac >> metis_tac[aligned_clone_kept_at])
+  >> Cases_on `i.inst_opcode = RET \/ i.inst_opcode = RETFMP` >> simp[]
+  >- (Cases_on `FILTER (\op. ~is_label_op op)
+        (TAKE (LENGTH (clone_instruction site.site_prefix (fn_labels site.site_callee) i).inst_operands - 1)
+          (clone_instruction site.site_prefix (fn_labels site.site_callee) i).inst_operands)` >>
+      simp[inline_inst_fields_def, aligned_inst_fields_def, indexedListsTheory.MAPi_def,
+           clone_instruction_def] >> strip_tac >>
+      qpat_x_assum `[Label _] = j.inst_operands` (simp o single o SYM)) >>
+  strip_tac >> metis_tac[aligned_clone_kept_at]
+QED
+
+Theorem inl_reach_position_cases_at:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
+  inl_site_frame_position site f fs a /\
+  wf_function f.if_fn /\ active_inst f.if_fn i f.if_state /\
+  active_inst a.ia_fn j a.ia_state ==>
+  (fs = [] /\ f.if_fn = site.site_caller /\ f.if_var = I /\
+   fn_entry_label site.site_callee = SOME site.site_callee.fn_name /\
+   inl_caller_pc site.site_block.bb_label site.site_index site.site_return
+     f.if_state a.ia_state /\ active_inst site.site_target j a.ia_state) \/
+  (fs = [] /\ f.if_fn <> site.site_caller /\ f.if_var = I /\ i = j) \/
+  (fs <> [] /\ f.if_fn = site.site_callee /\ f.if_var = STRCAT site.site_prefix /\
+   inl_clone_pc site.site_prefix f.if_state a.ia_state /\
+   active_inst site.site_target j a.ia_state)
+Proof
+  strip_tac >> Cases_on `fs` >> gvs[inl_site_frame_position_def] >>
+  Cases_on `f.if_fn = site.site_caller` >> gvs[]
+  >- (`MEM site.site_callee (reachable_ctx C).ctx_functions` by
+        fs[inl_site_layout_def, LET_THM] >>
+      drule_all inliner_reachable_fn_shape_at >>
+      Cases_on `shape` >>
+      simp[o1_fn_shape_def, o1_fn_shape_at_def, fn_shape_ok_def, fn_shape_ok_at_components]) >>
+  `ALL_DISTINCT (fn_labels f.if_fn)` by fs[wf_function_def] >>
+  metis_tac[active_inst_block_lookup, optionTheory.SOME_11]
+QED
+
+Theorem aligned_position_fields_at:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
+  inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
+  active_inst f.if_fn i f.if_state /\ i.inst_opcode <> PHI /\
+  active_inst a.ia_fn j a.ia_state ==>
+  aligned_inst_fields f.if_var i j
+Proof
+  strip_tac >> drule_all inl_reach_position_cases_at >> strip_tac >> gvs[]
+  >- metis_tac[aligned_caller_fields]
+  >- simp[aligned_fields_id]
+  >> metis_tac[aligned_clone_fields_at]
+QED
+
 Theorem aligned_position_fields[local]:
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
@@ -275,10 +314,8 @@ Theorem aligned_position_fields[local]:
   active_inst a.ia_fn j a.ia_state ==>
   aligned_inst_fields f.if_var i j
 Proof
-  strip_tac >> drule_all inl_reach_position_cases >> strip_tac >> gvs[]
-  >- metis_tac[aligned_caller_fields]
-  >- simp[aligned_fields_id]
-  >> metis_tac[aligned_clone_fields]
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] aligned_position_fields_at))
 QED
 
 Theorem inl_reach_aligned_operands:
@@ -480,4 +517,21 @@ Proof
    ~MEM i.inst_opcode [ASSIGN;MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by
     fs[is_pointer_preserving_op_def, retpc_use_ok_def] >>
   drule inl_reach_source_clean_operand >> simp[] >> metis_tac[]
+QED
+
+Theorem branch_operand_untainted:
+  taint_ok fn tn inst s ==> inst.inst_opcode = ti.inst_opcode ==>
+  MEM ti.inst_opcode [JNZ; DJMP] /\
+  (!u. MEM (Var u) ti.inst_operands ==>
+       ?v. MEM (Var v) inst.inst_operands /\ op_taint ttn (Var u) SUBSET op_taint tn (Var v)) /\
+  MEM top ti.inst_operands ==> op_taint ttn top = {}
+Proof
+  ntac 2 disch_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `top` >> simp[op_taint_def] >>
+  rename1 `MEM (Var u) ti.inst_operands` >>
+  qpat_assum `!u. MEM (Var u) ti.inst_operands ==> _` drule >> strip_tac >>
+  `op_taint tn (Var v) = {}` by
+    (qpat_x_assum `taint_ok fn tn inst s` mp_tac >>
+     Cases_on `ti.inst_opcode = JNZ` >> fs[taint_ok_def, MEM] >> metis_tac[]) >>
+  fs[SUBSET_EMPTY, op_taint_def]
 QED

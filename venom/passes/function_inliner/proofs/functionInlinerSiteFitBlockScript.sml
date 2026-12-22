@@ -1,5 +1,6 @@
 Theory functionInlinerSiteFitBlock
 Ancestors
+  o2PassContract o2FunctionInlinerContract functionInlinerSiteShape fmpStepStructural[qualified,ignore_grammar]
   functionInlinerSiteReachBranch frameCfgBoundary o2UnitShapeProps
   functionInlinerSiteReplayReturnFrames contextActiveInstProps
   lowerDloadPtrPhi[qualified,ignore_grammar] venomInstProps[qualified,ignore_grammar]
@@ -724,4 +725,24 @@ Proof
     (drule_all step_inst_ok_terminator_jump >> simp[]) >>
   `inst_shape_ok i` by fs[inst_shape_ok_at_regular_opcode, MEM] >>
   irule inl_fit_match_jump >> simp[] >> metis_tac[]
+QED
+
+Theorem inl_fit_block_shape_at:
+  inliner_shape_ok_at shape C /\ raw_reachable vs C fn i s ==>
+  wf_function fn /\ opaque_use_ok fn /\ fn_inst_wf fn /\ fn_defs_reach_uses fn /\
+  MEM fn (reachable_ctx C).ctx_functions /\
+  EVERY (\j. inst_shape_ok_at shape j /\ inst_wf j /\
+     (j.inst_opcode = PHI ==>
+      EVERY (\op. !l. op = Label l ==> MEM l (fn_labels fn)) j.inst_operands))
+    (fn_insts fn)
+Proof
+  strip_tac >>
+  `ctx_wf C` by metis_tac[inliner_shape_ctx_wf_at] >>
+  drule_all raw_prefix_in_reachable_ctx >> strip_tac >>
+  drule_all inliner_reachable_fn_shape_at >> strip_tac >>
+  `wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok_at shape fn` by
+    (Cases_on `shape` >> fs[o1_fn_shape_at_def, o1_fn_shape_def]) >>
+  fs[fn_shape_ok_at_components, fmpStepStructuralTheory.fn_inst_wf_fn_insts,
+     inliner_phi_labels_closed_def, EVERY_MEM] >>
+  metis_tac[]
 QED
