@@ -1,0 +1,88 @@
+(*
+ * Scratch statements closing the O2 gas stages at context level: the
+ * live-memory end from 37 to 56 and the chain from the walk input
+ * to position 56.  Both are placeholders (`cheat`).
+ *)
+Theory o2GasChain
+Ancestors
+  o2PrefixStageFold o2StretchStageFold o2FmpLoweringHandoffDefs
+  o2MiddleStretchDefs gasEventPadding gasEvents o1PassContract
+  venomExecSemantics words list
+
+(* The live-memory end is the same at 37 and 56: FmpLowering and every
+   stretch pass keep each function's fn_eom.  The steps are the schedule's
+   (o2_chain_form), as in stretch_max_live_eom. *)
+Theorem o2_max_live_eom_37_56:
+  (!p g. 38 <= p /\ p <= 56 /\ MEM g (ctx_fn_names C) ==>
+     ?observed sp out.
+       fn_pass_step rpolicy (EL (p - 1) o2_fn_passes) observed sp
+         (form (p - 1) g) out /\
+       out.fpo_function = form p g) ==>
+  max_live_eom (all_at C form 56) = max_live_eom (all_at C form 37)
+Proof
+  cheat
+QED
+
+val prefix_hyps =
+  fst (dest_imp (concl o2PrefixStageFoldTheory.o2_prefix_stage));
+val stretch_hyps =
+  fst (dest_imp (concl o2StretchStageFoldTheory.o2_stretch_stage));
+
+(* Main's stage form from the walk input to position 56.  No consumer is
+   stated yet: the stages at 57 to 60 will take an input row at 56, and
+   whether the top needs exact events on normal exits is open, so the
+   chain carries neither.  The entry label at 56 is owed by the walk's
+   row step at 56. *)
+Theorem o2_gas_chain:
+  ^prefix_hyps /\ ^stretch_hyps /\
+  (!name. C.ctx_entry = SOME name ==> ?lbl. fn_entry_label (form 56 name) = SOME lbl) ==>
+  !w. o1_run_state_ok w /\
+      (!k. k <= 37 ==> ctx_labels_bound (all_at C form k) w.vs_labels) /\
+      "code_end" IN FDOM w.vs_labels /\
+      (!ds. MEM ds sections ==> ds.ds_label IN FDOM w.vs_labels) /\
+      (!fn i l. MEM fn (all_at C form 28).ctx_functions /\ MEM i (fn_insts fn) /\
+         MEM (Label l) (inst_value_operands i) ==> IS_SOME (FLOOKUP w.vs_labels l)) /\
+      LENGTH w.vs_call_ctx.cc_calldata < dimword (:256) ==>
+      ?vs.
+        fmp_variant (SOME fmp) vs w /\
+        (src_inv_of F o2_ptr_ok D (all_at C form 0) vs /\
+         (!k. MEM k [16; 25] ==>
+            (!stk PG G tn fn inst u.
+               frame_reachable_while F (\G tn fn inst u. T) vs (all_at C form k)
+                 stk PG G tn fn inst u /\
+               fn_entry_state fn u ==> le_sites_ok (all_at C form k) fn u) /\
+            o2_stale_run_ok (all_at C form k) vs) /\
+         fmp_variant_room (SOME fmp) (all_at C form 56) w ==>
+         ctx_sim_fuel I D (all_at C form 0) (all_at C form 56) vs w /\
+         (!fuel u.
+            run_context fuel (all_at C form 0) vs = Abort Revert_abort u ==>
+            ?u'. run_context fuel (all_at C form 56) w = Abort Revert_abort u' /\
+                 u'.vs_returndata = u.vs_returndata) /\
+         (!name fn lbl fuel.
+            (all_at C form 0).ctx_entry = SOME name /\
+            lookup_function name (all_at C form 0).ctx_functions = SOME fn /\
+            fn_entry_label fn = SOME lbl ==>
+            gas_event_pad
+              (\e. ?p. MEM p [28; 33; 36; 45; 50; 55] /\
+                       ~?i. MEM i (fn_insts (form p (FST e))) /\ i.inst_id = SND e)
+              (gas_events_blocks fuel (all_at C form 0) fn
+                 (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>))
+              vs.vs_gas_readings w.vs_gas_readings) /\
+         (!name fn fn' lbl lbl' fuel.
+            (all_at C form 0).ctx_entry = SOME name /\
+            lookup_function name (all_at C form 0).ctx_functions = SOME fn /\
+            fn_entry_label fn = SOME lbl /\
+            lookup_function name (all_at C form 56).ctx_functions = SOME fn' /\
+            fn_entry_label fn' = SOME lbl' ==>
+            ?fuel' extra.
+              gas_events_blocks fuel' (all_at C form 56) fn'
+                (w with <|vs_prev_bb := NONE; vs_current_bb := lbl'; vs_inst_idx := 0|>) =
+              FILTER
+                (\e. ~?p. MEM p [28; 33; 36; 45; 50; 55] /\
+                          ~?i. MEM i (fn_insts (form p (FST e))) /\ i.inst_id = SND e)
+                (gas_events_blocks fuel (all_at C form 0) fn
+                   (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)) ++
+              extra))
+Proof
+  cheat
+QED

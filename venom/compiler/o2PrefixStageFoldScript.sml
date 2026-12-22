@@ -1,0 +1,494 @@
+(*
+ * Scratch fold of the O2 gas stage before FmpLowering (positions 1 to
+ * 37) over placeholder leaves.  Every Theorem whose proof is `cheat`
+ * below is a placeholder for an open leaf, not a result.
+ *
+ * Rows: the source invariant over the O2 code predicate at 0 to 36, and
+ * at 37 the static row the stretch stage's root takes.  Static inputs
+ * come from the walk's function row instance `o2_fn_row_djmp_inv` at
+ * each position; the RemoveUnused leaves read only the bare `o2_fn_row`
+ * it contains.  RemoveUnused at 28, 33 and 36 deletes GAS; every other
+ * position keeps the state.
+ *)
+Theory o2PrefixStageFold
+Ancestors
+  o2FnRowCheck o2MiddleStretchDefs o2FmpLoweringHandoffDefs o2PtrRow
+  o2PtrRunDriver o2DseStale o2RunKeepBoundary removeUnusedProofs o2PassContract
+  o1PassContract o1PassLift ptrDiscipline o2DataLabelRefs mem2varDefs
+  makeSsaCurrentPlacementDefs gasEventPadding gasEvents
+  dftRunRel venomPassSchedule venomWf venomExecSemantics venomInst list
+
+(* ===== Clause templates ===== *)
+
+fun at a = ``all_at C form ^a``;
+
+fun entry s lbl =
+  ``^s with <|vs_prev_bb := NONE; vs_current_bb := ^lbl; vs_inst_idx := 0|>``;
+
+(* A revert of the run in X is a revert in Y with the same payload. *)
+fun revert_in X Y s t = ``
+  !fuel u. run_context fuel ^X ^s = Abort Revert_abort u ==>
+    ?u'. run_context fuel ^Y ^t = Abort Revert_abort u' /\
+         u'.vs_returndata = u.vs_returndata``;
+
+(* For every fuel, errored and out-of-fuel runs included, the entry
+   events in Y extend the kept entry events in X. *)
+fun prefix_in X Y kept s t = ``
+  !name fn fn' lbl lbl' fuel.
+    ^X.ctx_entry = SOME name /\
+    lookup_function name ^X.ctx_functions = SOME fn /\
+    fn_entry_label fn = SOME lbl /\
+    lookup_function name ^Y.ctx_functions = SOME fn' /\
+    fn_entry_label fn' = SOME lbl' ==>
+    ?fuel' extra.
+      gas_events_blocks fuel' ^Y fn' ^(entry t ``lbl':string``) =
+      ^(kept ``gas_events_blocks fuel ^X fn ^(entry s ``lbl:string``)``) ++
+      extra``;
+
+(* The readings at s pad those at t along the entry events in X. *)
+fun pad_in X del s t = ``
+  !name fn lbl fuel.
+    ^X.ctx_entry = SOME name /\
+    lookup_function name ^X.ctx_functions = SOME fn /\
+    fn_entry_label fn = SOME lbl ==>
+    gas_event_pad ^del
+      (gas_events_blocks fuel ^X fn ^(entry s ``lbl:string``))
+      ^s.vs_gas_readings ^t.vs_gas_readings``;
+
+fun revert a b = revert_in (at a) (at b);
+fun prefix a b = prefix_in (at a) (at b);
+fun pad a = pad_in (at a);
+
+fun same xs = xs;
+fun filtered del xs =
+  let val (e, body) = dest_abs del
+      val kept = if is_neg body then dest_neg body else mk_neg body
+  in ``FILTER ^(mk_abs (e, kept)) ^xs`` end;
+
+(* RemoveUnused at k deletes an event whose id is gone from its owner. *)
+fun ru_del k = ``\e:string # num.
+  ~?i. MEM i (fn_insts (form ^k (FST e))) /\ i.inst_id = SND e``;
+
+val stage_del = ``\e:string # num. ?p. MEM p [28; 33; 36] /\
+  ~?i. MEM i (fn_insts (form p (FST e))) /\ i.inst_id = SND e``;
+
+(* The keep half's context at k and its deleted set over the source. *)
+val keep_ctx =
+  ``remove_unused_context_with remove_unused_keep_alloca_op (all_at C form (k - 1))``;
+val keep_del = ``\e:string # num.
+  ?fn i. lookup_function (FST e) (all_at C form (k - 1)).ctx_functions = SOME fn /\
+         MEM i (fn_insts fn) /\ i.inst_id = SND e /\ keep_deleted ^keep_ctx fn i``;
+
+(* The walk's function row R at position j; the stage takes the
+   jump-table instance. *)
+fun rows_at R j = ``EVERY (^R ^j) (all_at C form ^j).ctx_functions``;
+fun rows j = rows_at ``o2_fn_row_djmp_inv`` j;
+fun bare_rows j = rows_at ``o2_fn_row`` j;
+
+(* LoadElimination's run-level site facts over every frame entry the run
+   in X from s reaches.  Supplier under ruling. *)
+fun le_run X s = ``
+  !stk PG G tn fn inst u.
+    frame_reachable_while F (\G tn fn inst u. T) ^s ^X stk PG G tn fn inst u /\
+    fn_entry_state fn u ==> le_sites_ok ^X fn u``;
+
+(* Every label a value operand of X's code names is bound in L. *)
+fun value_labels X L = ``
+  !fn i l. MEM fn ^X.ctx_functions /\ MEM i (fn_insts fn) /\
+    MEM (Label l) (inst_value_operands i) ==> IS_SOME (FLOOKUP ^L l)``;
+
+(* Each step of pass from X to Y runs from a supply whose used ids are
+   below its counter. *)
+fun ok_supply_steps pass X Y = ``
+  LIST_REL (\fn fn'. ?observed s out.
+      fn_pass_step rpolicy ^pass observed s fn out /\ ir_supply_inst_ok s /\
+      out.fpo_function = fn')
+    ^X.ctx_functions ^Y.ctx_functions``;
+
+(* The walk view at the output of the step at index j. *)
+fun walk_view j = ``walk_view_at ShapeO2 o2_fn_row_djmp_inv rpolicy ^j (DROP ^j o2_fn_passes)``;
+
+val names_kept =
+  ``!j g. j <= 37 /\ MEM g (ctx_fn_names C) ==> (form j g).fn_name = g``;
+
+val vs = ``vs:venom_state``;
+val vs' = ``vs':venom_state``;
+val k = ``k:num``;
+val k1 = ``k - 1``;
+
+(* ===== Placeholder leaves ===== *)
+
+(* SimplifyCFG at 1 keeps the O2 source row. *)
+Theorem o2_prefix_first:
+  ctx_pass_stage rpolicy (EL 0 o2_fn_passes) view
+    (all_at C form 0) (all_at C form 1) /\
+  o1_ctx_shape_at ShapeO2 (all_at C form 0) /\ ^(rows ``0``) /\ dead_wf D /\
+  o1_run_state_ok vs /\ src_inv_of F o2_ptr_ok D (all_at C form 0) vs ==>
+  ctx_sim_fuel I D (all_at C form 0) (all_at C form 1) vs vs /\
+  src_inv_of F o2_ptr_ok D (all_at C form 1) vs /\
+  ^(revert ``0`` ``1`` vs vs) /\ ^(prefix ``0`` ``1`` same vs vs)
+Proof
+  cheat
+QED
+
+(* The same-state positions the per-pass run stages supply, with their
+   guarded antecedents: AlgebraicOptimization at 5 and 16 reads its step
+   supplies, MakeSSA at 2 and 10 the invoke arity,
+   Mem2Var at 9 and MakeSSA at 10 their input rows, LowerDload at 27
+   callee_first, LoadElimination at 17 and 26 its run sites and the
+   stale-pointer fact at its input, and memory
+   dead-store elimination at 29 the value-operand labels.  No DLOAD or
+   DLOADBYTES at 29 is the row's own conjunct (27 <= k <= 30). *)
+Theorem o2_prefix_mid:
+  2 <= k /\ k <= 36 /\ ~MEM k [24; 25; 28; 30; 31; 33; 36] /\
+  ctx_pass_stage rpolicy (EL (k - 1) o2_fn_passes) view
+    (all_at C form (k - 1)) (all_at C form k) /\
+  o1_ctx_shape_at ShapeO2 (all_at C form (k - 1)) /\ ^(rows k1) /\ dead_wf D /\
+  (MEM (k - 1) [1; 9] ==> ctx_invoke_param_arity_ok (all_at C form (k - 1))) /\
+  (k - 1 = 26 ==> ?names. callee_first names (all_at C form 26).ctx_functions) /\
+  (MEM k [5; 16] ==>
+     ^(ok_supply_steps ``EL (k - 1) o2_fn_passes`` (at k1) (at k))) /\
+  (k = 9 ==>
+     EVERY m2v_promotable_wf (all_at C form (k - 1)).ctx_functions /\
+     EVERY m2v_return_size_bounded (all_at C form (k - 1)).ctx_functions) /\
+  (k = 10 ==>
+     EVERY make_ssa_retained_phis_non_degenerate (all_at C form (k - 1)).ctx_functions) /\
+  (k = 29 ==> ^(value_labels (at k1) ``vs.vs_labels``)) /\
+  (* slot: the stale-pointer fact at 29, under review *)
+  o1_run_state_ok vs /\ src_inv_of F o2_ptr_ok D (all_at C form (k - 1)) vs /\
+  (MEM (k - 1) [16; 25] ==>
+     ^(le_run (at k1) vs) /\ o2_stale_run_ok (all_at C form (k - 1)) vs) ==>
+  ctx_sim_fuel I D (all_at C form (k - 1)) (all_at C form k) vs vs /\
+  src_inv_of F o2_ptr_ok D (all_at C form k) vs /\
+  ^(revert k1 k vs vs) /\ ^(prefix k1 k same vs vs)
+Proof
+  cheat
+QED
+
+(* The forwarding closure at 24 and 25 over the walk view.  Held. *)
+Theorem o2_prefix_forwarding:
+  MEM k [24; 25] /\
+  ctx_pass_stage rpolicy (EL (k - 1) o2_fn_passes) view
+    (all_at C form (k - 1)) (all_at C form k) /\
+  view = ^(walk_view k) /\
+  o1_ctx_shape_at ShapeO2 (all_at C form (k - 1)) /\ ^(rows k1) /\ dead_wf D /\
+  o1_run_state_ok vs /\ src_inv_of F o2_ptr_ok D (all_at C form (k - 1)) vs ==>
+  ctx_sim_fuel I D (all_at C form (k - 1)) (all_at C form k) vs vs /\
+  src_inv_of F o2_ptr_ok D (all_at C form k) vs /\
+  ^(revert k1 k vs vs) /\ ^(prefix k1 k same vs vs)
+Proof
+  cheat
+QED
+
+(* Storage and transient dead-store elimination at 30 and 31. *)
+Theorem o2_prefix_dse_store:
+  MEM k [30; 31] /\
+  ctx_pass_stage rpolicy (EL (k - 1) o2_fn_passes) view
+    (all_at C form (k - 1)) (all_at C form k) /\
+  o1_ctx_shape_at ShapeO2 (all_at C form (k - 1)) /\ ^(rows k1) /\ dead_wf D /\
+  o1_run_state_ok vs /\ src_inv_of F o2_ptr_ok D (all_at C form (k - 1)) vs ==>
+  ctx_sim_fuel I D (all_at C form (k - 1)) (all_at C form k) vs vs /\
+  src_inv_of F o2_ptr_ok D (all_at C form k) vs /\
+  ^(revert k1 k vs vs) /\ ^(prefix k1 k same vs vs)
+Proof
+  cheat
+QED
+
+(* The ask of the RemoveUnused keep half at 28, 33 and 36: from the
+   source to the keep context, over every padding of the target along
+   the keep half's own deleted set. *)
+Theorem o2_prefix_keep:
+  MEM k [28; 33; 36] /\
+  ctx_pass_stage rpolicy (EL (k - 1) o2_fn_passes) view
+    (all_at C form (k - 1)) (all_at C form k) /\
+  o1_ctx_shape_at ShapeO2 (all_at C form (k - 1)) /\ ^(bare_rows k1) /\ dead_wf D /\
+  o1_run_state_ok vs' /\ gas_variant vs vs' /\
+  ^(pad_in (at k1) keep_del vs vs') /\
+  ctx_labels_bound (all_at C form (k - 1)) vs.vs_labels /\
+  src_inv_of F o2_ptr_ok D (all_at C form (k - 1)) vs ==>
+  ctx_sim_fuel I D (all_at C form (k - 1)) ^keep_ctx vs vs' /\
+  src_inv_of F o2_ptr_ok D ^keep_ctx vs' /\
+  ^(revert_in (at k1) keep_ctx vs vs') /\
+  ^(prefix_in (at k1) keep_ctx (filtered keep_del) vs vs')
+Proof
+  cheat
+QED
+
+(* The drop half: from the keep context to the pass output, one state. *)
+Theorem o2_prefix_drop:
+  MEM k [28; 33; 36] /\
+  ctx_pass_stage rpolicy (EL (k - 1) o2_fn_passes) view
+    (all_at C form (k - 1)) (all_at C form k) /\
+  o1_ctx_shape_at ShapeO2 (all_at C form (k - 1)) /\ ^(bare_rows k1) /\ dead_wf D /\
+  o1_run_state_ok vs /\ src_inv_of F o2_ptr_ok D ^keep_ctx vs ==>
+  ctx_sim_fuel I D ^keep_ctx (all_at C form k) vs vs /\
+  src_inv_of F o2_ptr_ok D (all_at C form k) vs /\
+  ^(revert_in keep_ctx (at k) vs vs) /\ ^(prefix_in keep_ctx (at k) same vs vs)
+Proof
+  cheat
+QED
+
+(* On every event the source emits, the keep half's deleted set and the
+   stage's agree. *)
+Theorem o2_ru_deleted_bridge:
+  MEM k [28; 33; 36] /\
+  ctx_pass_stage rpolicy (EL (k - 1) o2_fn_passes) view
+    (all_at C form (k - 1)) (all_at C form k) /\
+  o1_ctx_shape_at ShapeO2 (all_at C form (k - 1)) /\ ^(bare_rows k1) /\ ^names_kept /\
+  (all_at C form (k - 1)).ctx_entry = SOME name /\
+  lookup_function name (all_at C form (k - 1)).ctx_functions = SOME fn /\
+  fn_entry_label fn = SOME lbl /\
+  MEM e (gas_events_blocks fuel (all_at C form (k - 1)) fn ^(entry vs ``lbl:string``)) ==>
+  (^keep_del e <=> ^(ru_del k) e)
+Proof
+  cheat
+QED
+
+Theorem gas_event_pad_cong:
+  !es src tgt.
+    (!e. MEM e es ==> (d1 e <=> d2 e)) ==>
+    (gas_event_pad d1 es src tgt <=> gas_event_pad d2 es src tgt)
+Proof
+  Induct >> rw[gas_event_pad_def]
+QED
+
+(* RemoveUnused at 28, 33 and 36 over the stage's deleted set: owed from
+   o2_prefix_keep, o2_prefix_drop, o2_ru_deleted_bridge,
+   gas_event_pad_cong and ctx_sim_fuel_trans. *)
+Theorem o2_prefix_ru:
+  MEM k [28; 33; 36] /\
+  ctx_pass_stage rpolicy (EL (k - 1) o2_fn_passes) view
+    (all_at C form (k - 1)) (all_at C form k) /\
+  o1_ctx_shape_at ShapeO2 (all_at C form (k - 1)) /\ ^(bare_rows k1) /\ ^names_kept /\
+  dead_wf D /\ o1_run_state_ok vs' /\ gas_variant vs vs' /\
+  ^(pad k1 (ru_del k) vs vs') /\
+  ctx_labels_bound (all_at C form (k - 1)) vs.vs_labels /\
+  src_inv_of F o2_ptr_ok D (all_at C form (k - 1)) vs ==>
+  ctx_sim_fuel I D (all_at C form (k - 1)) (all_at C form k) vs vs' /\
+  src_inv_of F o2_ptr_ok D (all_at C form k) vs' /\
+  ^(revert k1 k vs vs') /\ ^(prefix k1 k (filtered (ru_del k)) vs vs')
+Proof
+  cheat
+QED
+
+(* ConcretizeMemLoc at 37 gives the static row the stretch root takes. *)
+Theorem o2_prefix_last:
+  ctx_pass_stage rpolicy (EL 36 o2_fn_passes) ^(walk_view ``37``)
+    (all_at C form 36) (all_at C form 37) /\
+  o1_ctx_shape_at ShapeO2 (all_at C form 36) /\ ^(rows ``36``) /\
+  (?names. callee_first names (all_at C form 36).ctx_functions) /\ dead_wf D /\
+  o1_run_state_ok vs /\ src_inv_of F o2_ptr_ok D (all_at C form 36) vs /\
+  fmp_variant_room NONE (all_at C form 37) vs ==>
+  ctx_sim_fuel I D (all_at C form 36) (all_at C form 37) vs vs /\
+  o1_static_inv D (all_at C form 37) vs /\
+  ^(revert ``36`` ``37`` vs vs) /\ ^(prefix ``36`` ``37`` same vs vs)
+Proof
+  cheat
+QED
+
+(* Source readings that pad the target's for every fuel and, on every
+   normal exit, leave exactly the target's unread tail. *)
+Theorem o2_gas_fill:
+  !del X g s rt. ?rs.
+    (!fuel. gas_event_pad del
+              (gas_events_blocks fuel X g (s with vs_gas_readings := rs)) rs rt) /\
+    (!fuel.
+       ((?ir u. run_blocks fuel X g (s with vs_gas_readings := rs) = IntRet ir u) \/
+        (?u. run_blocks fuel X g (s with vs_gas_readings := rs) = Halt u)) ==>
+       DROP (gas_count_blocks fuel X g (s with vs_gas_readings := rs)) rs =
+       DROP (LENGTH (FILTER (\e. ~del e)
+               (gas_events_blocks fuel X g (s with vs_gas_readings := rs)))) rt)
+Proof
+  cheat
+QED
+
+(* The composition step over any row family: same-state positions at
+   one state, RemoveUnused over every padding, the paddings chosen
+   backwards from the target by o2_gas_fill.  Run facts are read before
+   the first RemoveUnused, where the state is the source's; label facts
+   at every position, where each state has the target's labels. *)
+Theorem o2_prefix_compose:
+  (!k vs. 1 <= k /\ k <= 37 /\ ~MEM k [28; 33; 36] /\
+     o1_run_state_ok vs /\ Row (k - 1) (all_at C form (k - 1)) vs /\
+     (k - 1 < 27 ==> Run (k - 1) (all_at C form (k - 1)) vs) /\
+     Lbl (k - 1) (all_at C form (k - 1)) vs.vs_labels /\
+     (k = 37 ==> fmp_variant_room NONE (all_at C form 37) vs) ==>
+     ctx_sim_fuel I D (all_at C form (k - 1)) (all_at C form k) vs vs /\
+     Row k (all_at C form k) vs /\
+     ^(revert k1 k vs vs) /\ ^(prefix k1 k same vs vs)) /\
+  (!k vs vs'. MEM k [28; 33; 36] /\
+     o1_run_state_ok vs' /\ gas_variant vs vs' /\
+     ^(pad k1 (ru_del k) vs vs') /\
+     ctx_labels_bound (all_at C form (k - 1)) vs.vs_labels /\
+     Row (k - 1) (all_at C form (k - 1)) vs ==>
+     ctx_sim_fuel I D (all_at C form (k - 1)) (all_at C form k) vs vs' /\
+     Row k (all_at C form k) vs' /\
+     ^(revert k1 k vs vs') /\ ^(prefix k1 k (filtered (ru_del k)) vs vs')) /\
+  (!k. k <= 37 ==> o1_ctx_shape_at ShapeO2 (all_at C form k)) /\
+  dead_wf D ==>
+  !w. o1_run_state_ok w /\
+      (!k. k <= 37 ==> ctx_labels_bound (all_at C form k) w.vs_labels) /\
+      (!k. k <= 37 ==> Lbl k (all_at C form k) w.vs_labels) ==>
+      ?vs. gas_variant vs w /\
+           (Row 0 (all_at C form 0) vs /\ (!k. Run k (all_at C form k) vs) /\
+            fmp_variant_room NONE (all_at C form 37) w ==>
+            ctx_sim_fuel I D (all_at C form 0) (all_at C form 37) vs w /\
+            Row 37 (all_at C form 37) w /\
+            ^(revert ``0`` ``37`` vs ``w:venom_state``) /\
+            ^(pad ``0`` stage_del vs ``w:venom_state``) /\
+            ^(prefix ``0`` ``37`` (filtered stage_del) vs ``w:venom_state``))
+Proof
+  cheat
+QED
+
+(* ===== The stage ===== *)
+
+fun position_facts (g as (asl, _)) =
+  (qpat_assum `!k. k < 37 ==> ?view. _` (qspec_then `k - 1` mp_tac) >>
+   impl_tac >- decide_tac >>
+   `SUC (k - 1) = k` by decide_tac >> pop_assum SUBST1_TAC >> strip_tac) g;
+
+fun static_facts (g as (asl, _)) =
+  (`o1_ctx_shape_at ShapeO2 (all_at C form (k - 1)) /\
+    EVERY (o2_fn_row_djmp_inv (k - 1)) (all_at C form (k - 1)).ctx_functions` by
+     (conj_tac
+      >- (qpat_assum `!k. k <= 37 ==> o1_ctx_shape_at _ _` irule >> decide_tac) >>
+      qpat_assum `!k. k <= 37 ==> EVERY (o2_fn_row_djmp_inv k) _` irule >>
+      decide_tac)) g;
+
+fun rewrite_with facts =
+  RULE_ASSUM_TAC (REWRITE_RULE (COND_CLAUSES :: facts)) >>
+  REWRITE_TAC (COND_CLAUSES :: facts);
+
+(* Main's stage form from the walk input to position 37.  No equality of
+   remaining readings at the exit: a context run's normal exit is a halt,
+   nothing reads after it and dead_result_rel ignores readings; the
+   stretch stage's entry equality is met where its state at 37 is chosen.
+   The padding sits under the input row, beside the event prefix that
+   composes it.
+   Suppliers of the antecedents, owed: the row family at every k is the
+   walk's row step contracts with row 0 at the walk input (the step
+   contracts are stated for the o2_fn_row_djmp_inv instance, from which
+   fn_steps_from_mono lifted to the stage starts; row 0's instance comes
+   from no DJMP at the walk input in the linear arm, the table arm is
+   owed); shape and the steps come from the
+   schedule's chains (o2_chain_form); the invoke arity at 1 and 9 is owed
+   by the driver; AlgebraicOptimization's step supplies at 5 and 16 are
+   owed by the walk member's supply part; Mem2Var's promotion and return-size rows at 8 and
+   MakeSSA's non-degeneracy row at 9 are owed row lines; the
+   value-operand labels at 28 are the top's ctx_labels_bound there except
+   CODECOPY's data label, owed; callee_first at 26 and 36 is owed (O1's
+   walk_callee_first carried along the O2 walk); LoadElimination's run sites
+   at 16 and 25 have their supplier under ruling. *)
+Theorem o2_prefix_stage:
+  (!k. k < 37 ==>
+     ?view. ctx_pass_stage rpolicy (EL k o2_fn_passes) view
+              (all_at C form k) (all_at C form (SUC k)) /\
+            (MEM k [23; 24; 36] ==> view = ^(walk_view ``SUC k``))) /\
+  (!k. k <= 37 ==> o1_ctx_shape_at ShapeO2 (all_at C form k)) /\
+  (!k. k <= 37 ==> EVERY (o2_fn_row_djmp_inv k) (all_at C form k).ctx_functions) /\
+  (!j g. j <= 37 /\ MEM g (ctx_fn_names C) ==> (form j g).fn_name = g) /\
+  (!k. MEM k [1; 9] ==> ctx_invoke_param_arity_ok (all_at C form k)) /\
+  (!k. MEM k [26; 36] ==> ?names. callee_first names (all_at C form k).ctx_functions) /\
+  (!k. MEM k [5; 16] ==>
+     ^(ok_supply_steps ``EL (k - 1) o2_fn_passes`` (at k1) (at k))) /\
+  EVERY m2v_promotable_wf (all_at C form 8).ctx_functions /\
+  EVERY m2v_return_size_bounded (all_at C form 8).ctx_functions /\
+  EVERY make_ssa_retained_phis_non_degenerate (all_at C form 9).ctx_functions /\
+  dead_wf D ==>
+  !w. o1_run_state_ok w /\
+      (!k. k <= 37 ==> ctx_labels_bound (all_at C form k) w.vs_labels) /\
+      ^(value_labels (at ``28``) ``w.vs_labels``) ==>
+      ?vs.
+        gas_variant vs w /\
+        (src_inv_of F o2_ptr_ok D (all_at C form 0) vs /\
+         (!k. MEM k [16; 25] ==>
+              ^(le_run (at k) vs) /\ o2_stale_run_ok (all_at C form k) vs) /\
+         fmp_variant_room NONE (all_at C form 37) w ==>
+         ctx_sim_fuel I D (all_at C form 0) (all_at C form 37) vs w /\
+         o1_static_inv D (all_at C form 37) w /\
+         (!fuel u.
+            run_context fuel (all_at C form 0) vs = Abort Revert_abort u ==>
+            ?u'. run_context fuel (all_at C form 37) w = Abort Revert_abort u' /\
+                 u'.vs_returndata = u.vs_returndata) /\
+         (!name fn lbl fuel.
+            (all_at C form 0).ctx_entry = SOME name /\
+            lookup_function name (all_at C form 0).ctx_functions = SOME fn /\
+            fn_entry_label fn = SOME lbl ==>
+            gas_event_pad
+              (\e. ?p. MEM p [28; 33; 36] /\
+                       ~?i. MEM i (fn_insts (form p (FST e))) /\ i.inst_id = SND e)
+              (gas_events_blocks fuel (all_at C form 0) fn
+                 (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>))
+              vs.vs_gas_readings w.vs_gas_readings) /\
+         (!name fn fn' lbl lbl' fuel.
+            (all_at C form 0).ctx_entry = SOME name /\
+            lookup_function name (all_at C form 0).ctx_functions = SOME fn /\
+            fn_entry_label fn = SOME lbl /\
+            lookup_function name (all_at C form 37).ctx_functions = SOME fn' /\
+            fn_entry_label fn' = SOME lbl' ==>
+            ?fuel' extra.
+              gas_events_blocks fuel' (all_at C form 37) fn'
+                (w with <|vs_prev_bb := NONE; vs_current_bb := lbl'; vs_inst_idx := 0|>) =
+              FILTER
+                (\e. ~?p. MEM p [28; 33; 36] /\
+                          ~?i. MEM i (fn_insts (form p (FST e))) /\ i.inst_id = SND e)
+                (gas_events_blocks fuel (all_at C form 0) fn
+                   (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)) ++
+              extra))
+Proof
+  strip_tac >>
+  mp_tac (BETA_RULE (Q.SPECL [`\k. if k = 37 then o1_static_inv D
+                                    else src_inv_of F o2_ptr_ok D`,
+                                `\j X s. MEM j [16; 25] ==> ^(le_run ``X:venom_context`` ``s:venom_state``) /\
+                                         o2_stale_run_ok X s`,
+                                `\j X L. j = 28 ==> ^(value_labels ``X:venom_context`` (mk_var ("L", type_of ``(s:venom_state).vs_labels``)))`]
+                       (Q.GENL [`Row`, `Run`, `Lbl`] o2_prefix_compose))) >>
+  impl_tac
+  >- (rpt conj_tac
+      >- (rpt gen_tac >> strip_tac >> static_facts >>
+          Cases_on `k = 37`
+          >- (pop_assum SUBST_ALL_TAC >>
+              rewrite_with [DECIDE ``37 - 1 = 36 /\ (36 = 37 <=> F)``] >>
+              qpat_assum `!k. k < 37 ==> ?view. _` (qspec_then `36` mp_tac) >>
+              impl_tac >- decide_tac >> strip_tac >>
+              qpat_x_assum `MEM 36 _ ==> _` mp_tac >> impl_tac >- simp[] >>
+              disch_then SUBST_ALL_TAC >>
+              RULE_ASSUM_TAC (REWRITE_RULE [DECIDE ``SUC 36 = 37``]) >>
+              `MEM 36 [26; 36]` by simp[] >>
+              irule o2_prefix_last >> metis_tac[]) >>
+          position_facts >>
+          Cases_on `k = 1`
+          >- (pop_assum SUBST_ALL_TAC >>
+              rewrite_with [DECIDE ``1 - 1 = 0 /\ (1 = 37 <=> F) /\ (0 = 37 <=> F)``] >>
+              irule o2_prefix_first >> metis_tac[]) >>
+          `2 <= k /\ k <= 36` by decide_tac >>
+          Q.SUBGOAL_THEN `(k - 1 = 37 <=> F) /\ (k = 37 <=> F)`
+            (fn th => rewrite_with [th]) >- decide_tac >>
+          Cases_on `MEM k [24; 25]`
+          >- (`MEM (k - 1) [23; 24; 36]` by (gvs[] >> simp[]) >>
+              irule o2_prefix_forwarding >> metis_tac[]) >>
+          Cases_on `MEM k [30; 31]`
+          >- (irule o2_prefix_dse_store >> metis_tac[]) >>
+          `(MEM (k - 1) [16; 25] ==> k - 1 < 27) /\
+           (k - 1 = 26 ==> MEM 26 [26; 36]) /\
+           (k = 9 ==> k - 1 = 8) /\ (k = 10 ==> k - 1 = 9) /\
+           (k = 29 ==> k - 1 = 28)` by (rw[] >> simp[]) >>
+          `~MEM k [24; 25; 28; 30; 31; 33; 36]` by fs[] >>
+          irule o2_prefix_mid >> metis_tac[])
+      >- (rpt gen_tac >> strip_tac >>
+          `1 <= k /\ k <= 36` by gvs[] >>
+          static_facts >> position_facts >>
+          Q.SUBGOAL_THEN `(k - 1 = 37 <=> F) /\ (k = 37 <=> F)`
+            (fn th => rewrite_with [th]) >- gvs[] >>
+          `EVERY (o2_fn_row (k - 1)) (all_at C form (k - 1)).ctx_functions` by
+            metis_tac[EVERY_MONOTONIC, o2_fn_row_djmp_inv_def] >>
+          irule o2_prefix_ru >> metis_tac[])
+      >- first_assum ACCEPT_TAC >>
+      first_assum ACCEPT_TAC) >>
+  rewrite_with [DECIDE ``0 = 37 <=> F``] >>
+  strip_tac >> gen_tac >> strip_tac >>
+  first_x_assum (qspec_then `w` mp_tac) >>
+  impl_tac >- (rw[] >> metis_tac[]) >>
+  disch_then ACCEPT_TAC
+QED
