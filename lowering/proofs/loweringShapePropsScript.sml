@@ -14340,7 +14340,7 @@ Proof
   irule shape_step_return_mode >> simp[]
 QED
 
-Theorem stage_extend_source_ready_shape[local]:
+Theorem stage_extend_source_ready_shape:
   shape_mode_step F internal compiler_label (\st. plain_operand st src)
     (stage_extend_source cenv src src_ty elem_ty)
     (\scratch st. plain_operand st scratch /\

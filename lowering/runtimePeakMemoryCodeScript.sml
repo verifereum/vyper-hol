@@ -2702,11 +2702,10 @@ Proof
   metis_tac[peak_unwrap_copy_action, peak_copy_action_result]
 QED
 
-Theorem peak_extend_stage_boundary_steps:
-  compile_state_ok st /\ compile_state_ok sf /\ fn_has_code st st' fn /\
-  compile_extend_array ce dst loc elem cap sty vv st = ((),st') /\
+Triviality peak_extend_finish_slice:
+  fn_has_code st st' fn /\ compile_extend_array ce dst loc elem cap sty vv st = ((),st') /\
   unwrap_value ce vv st = (src,sa) /\ stage_extend_source ce src sty elem sa = (scratch,sf) ==>
-  ?before_restore. peak_copy_step st sa /\ peak_copy_step sf before_restore /\
+  ?before_restore. peak_extend_finish_copy ce dst loc elem cap scratch sf = ((),before_restore) /\
     emit_void SETFMP [scratch] before_restore = ((),st')
 Proof
   strip_tac >>
@@ -2715,8 +2714,38 @@ Proof
   `peak_extend_finish_copy ce dst loc elem cap scratch staged_end = ((),after_store)` by
     (Cases_on `loc` >> gvs[peak_extend_finish_copy_def, comp_bind_def,
       comp_ignore_bind_def, LET_THM, pairTheory.UNCURRY]) >>
-  qexists_tac `after_store` >>
-  metis_tac[peak_unwrap_copy_action, peak_extend_finish_copy_action, peak_copy_action_result]
+  qexists_tac `after_store` >> asm_rewrite_tac[]
+QED
+
+Theorem peak_extend_stage_boundary_steps:
+  compile_state_ok st /\ compile_state_ok sf /\ fn_has_code st st' fn /\
+  compile_extend_array ce dst loc elem cap sty vv st = ((),st') /\
+  unwrap_value ce vv st = (src,sa) /\ stage_extend_source ce src sty elem sa = (scratch,sf) ==>
+  ?before_restore. peak_copy_step st sa /\ peak_copy_step sf before_restore /\
+    emit_void SETFMP [scratch] before_restore = ((),st')
+Proof
+  strip_tac >> drule_all_then strip_assume_tac peak_extend_finish_slice >>
+  metis_tac[peak_unwrap_copy_step, peak_extend_finish_copy_action, peak_copy_action_result]
+QED
+
+Theorem peak_extend_finisher_names:
+  fn_has_code st st' fn /\ compile_extend_array ce dst loc elem cap sty vv st = ((),st') /\
+  unwrap_value ce vv st = (src,sa) /\ stage_extend_source ce src sty elem sa = (scratch,sf) /\
+  shape_state sf /\ shape_fresh_names VP sf /\ cenv_shape_mode_ok VP F sf ce /\
+  plain_operand VP sf dst /\ plain_operand VP sf scratch ==>
+  cs_extends sf st' /\ sf.cs_next_var <= st'.cs_next_var /\
+  EVERY (shape_inst_names VP) (added_insts sf st')
+Proof
+  strip_tac >> drule_all_then strip_assume_tac peak_extend_finish_slice >>
+  rename1 `emit_void SETFMP [scratch] before_restore = ((),st')` >>
+  mp_tac (Q.INST [`st'` |-> `before_restore`,`st` |-> `sf`,`x` |-> `()`,
+       `staged` |-> `scratch`] (SPEC_ALL (REWRITE_RULE [shape_mode_step_def] extend_finish_shape_mode))) >>
+  asm_simp_tac bool_ss [GSYM (SIMP_RULE bool_ss [LET_THM] peak_extend_finish_copy_def),
+    shape_mode_extends_def] >>
+  strip_tac >> drule compilerInstructionSuffixTheory.added_insts_emit_void >> strip_tac >>
+  fs[ci_mono_def] >> drule_all compilerInstructionSuffixTheory.added_insts_append >>
+  strip_tac >> simp[EVERY_APPEND, shape_inst_names_def, mk_inst_def] >>
+  Cases_on `scratch` >> fs[plain_operand_def] >> metis_tac[cs_extends_trans, LESS_EQ_TRANS]
 QED
 
 Triviality peak_single_append_has_code:
