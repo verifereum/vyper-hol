@@ -1,5 +1,6 @@
 Theory functionInlinerScopedBoundary
 Ancestors
+  frameCountedSuffix[qualified,ignore_grammar]
   frameCountedPrefix[qualified,ignore_grammar]
   frameJointTrace concretizeLayoutStageSimulation functionInlinerSiteFuelMap
   functionInlinerSiteReplayTerminalCut
@@ -12201,6 +12202,86 @@ Theorem inl_scoped_site_source_fit:
 Proof
   ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1, inliner_scoped_site_inv_at_o1]
     (Q.INST [`shape` |-> `ShapeO1`] inl_scoped_site_source_fit_at))
+QED
+
+Triviality inl_boundary_counted_saved_exit:
+  !stk U fs a suspended sites dyn initial residual saved_fuels.
+    inl_boundary_saved_with row_ok discarded vs C C' lo D site
+      stk U fs a suspended sites dyn /\
+    inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
+    LIST_REL (\(g,gs,act) (entry_fuel,child_fuel).
+      frameCountedPrefix$counted_execution_prefix C' act.ia_fn act.ia_entry
+        act.ia_inst act.ia_state entry_fuel child_fuel) suspended saved_fuels /\
+    (!k. k < LENGTH suspended ==>
+      SND (EL k saved_fuels) = FST (EL k ((initial,residual)::saved_fuels))) /\
+    run_blocks initial C' a.ia_fn a.ia_entry = r /\
+    ((?post. r = Halt post) \/ (?tag post. r = Abort tag post)) ==>
+    run_blocks (FST (LAST ((initial,residual)::saved_fuels))) C'
+      (LAST (a::MAP (\(g,gs,act). act) suspended)).ia_fn
+      (LAST (a::MAP (\(g,gs,act). act) suspended)).ia_entry = r
+Proof
+  Induct_on `stk`
+  >- (simp[inl_boundary_saved_with_def] >> metis_tac[LIST_REL_NIL]) >>
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_x_assum `inl_boundary_saved_with _ _ _ _ _ _ _ _ (_::stk) _ _ _ _ _ _`
+    (qx_choosel_then [`u`,`U'`,`g`,`gs`,`a0`,`saved`,`sites0`,`dyn0`,
+      `prior`,`n0`,`B0`,`oms`,`om`,`hs`,`hist`]
+      (MAP_EVERY assume_tac o CONJUNCTS) o
+     PURE_REWRITE_RULE [inl_boundary_saved_with_def]) >>
+  Cases_on `fs = []` >>
+  qpat_x_assum `if fs = [] then _ else _`
+    mp_tac >>
+  asm_rewrite_tac[] >> disch_then (MAP_EVERY assume_tac o CONJUNCTS)
+  >- (qpat_x_assum `suspended = _` SUBST_ALL_TAC >>
+      Cases_on `saved_fuels` >- fs[] >>
+      rename1 `LIST_REL _ ((g,gs,a0)::saved) (fuel_pair::fuels)` >>
+      PairCases_on `fuel_pair` >>
+      qpat_x_assum `LIST_REL _ ((g,gs,a0)::saved) _`
+        (MAP_EVERY assume_tac o CONJUNCTS o SIMP_RULE (srw_ss()) []) >>
+      `fuel_pair1 = initial` by
+        (qpat_assum `!k. k < LENGTH ((g,gs,a0)::saved) ==> _`
+           (qspec_then `0:num` mp_tac) >> simp[NoAsms, EL, HD, LENGTH]) >>
+      `ALL_DISTINCT (fn_labels a0.ia_fn)` by
+        (drule_all inl_boundary_source_inst_shape_at >> strip_tac >>
+         qpat_assum `inl_site_boundary_projected discarded vs C C' lo D site
+           _ _ _ _ _ _ _ g gs a0 saved _ _`
+           (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
+         `wf_function g.if_fn` by simp[] >>
+         drule_all_then (assume_tac o CONJUNCT1) inl_site_position_wf >>
+         fs[wf_function_def]) >>
+      `run_blocks fuel_pair0 C' a0.ia_fn a0.ia_entry = r` by
+        (qpat_assum `inl_target_call C' a0 a`
+           (strip_assume_tac o PURE_REWRITE_RULE [inl_target_call_def]) >>
+         qpat_assum `fuel_pair1 = initial` (fn eq =>
+           qpat_assum `run_blocks initial C' a.ia_fn a.ia_entry = r`
+             (assume_tac o SUBS [SYM eq])) >>
+         drule_all_then ACCEPT_TAC frameCountedSuffixTheory.counted_execution_prefix_invoke_terminal) >>
+      first_x_assum (qspecl_then
+        [`U'`,`gs`,`a0`,`saved`,`sites0`,`dyn0`,`fuel_pair0`,`fuel_pair1`,`fuels`] mp_tac) >>
+      impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+        rpt strip_tac >> qpat_assum `!k. _ ==> SND (EL k _) = _`
+          (qspec_then `SUC k` mp_tac) >> simp[NoAsms, EL, LENGTH] >>
+        asm_rewrite_tac[]) >>
+      Cases_on `saved` >> fs[LAST_CONS_cond]) >>
+  qpat_x_assum `suspended = saved` SUBST_ALL_TAC >>
+  qpat_assum `a.ia_fn = a0.ia_fn` (fn fn_eq =>
+    qpat_assum `a.ia_entry = a0.ia_entry` (fn entry_eq =>
+      qpat_assum `run_blocks initial C' a.ia_fn a.ia_entry = r`
+        (assume_tac o SUBS [fn_eq,entry_eq]))) >>
+  first_x_assum (qspecl_then [`U'`,`gs`,`a0`,`saved`,`sites0`,`dyn0`,
+    `initial`,`residual`,`saved_fuels`] mp_tac) >>
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> asm_rewrite_tac[]) >>
+  Cases_on `saved` >> asm_simp_tac (srw_ss()) [LAST_CONS_cond]
+QED
+
+Triviality inl_counted_root_result:
+  lower_budget_entry_point vs C root /\ fn_entry_label root.bp_fn = SOME lbl /\
+  run_blocks fuel C root.bp_fn
+    (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) = r ==>
+  run_context fuel C vs = r
+Proof
+  simp[lower_budget_entry_point_def] >> rpt strip_tac >>
+  gvs[run_context_def, run_function_def]
 QED
 
 (* The count follows the active and saved activations of this cut. *)
