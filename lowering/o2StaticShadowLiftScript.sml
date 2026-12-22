@@ -17,7 +17,20 @@ Libs
   stepInstBaseLib
 
 (* The carry from a simulation between the two static runs themselves, for
-   any two static entries and any dead set. *)
+   any two static entries and any dead set.  The simulation is asked only when
+   the source's static run does not halt exceptionally: when it does, the
+   carry's conclusion holds by static_shadow_identification. *)
+Theorem static_shadow_carry_of_static_sim_cond:
+  vs.vs_call_ctx.cc_static /\ vs'.vs_call_ctx.cc_static /\
+  EVERY wf_function C'.ctx_functions /\
+  ((!fuel u. run_context fuel C vs <> Abort ExHalt_abort u) ==>
+   ctx_sim D C C' vs vs') ==>
+  static_shadow_carry C (static_shadow vs) C' (static_shadow vs')
+Proof
+  cheat
+QED
+
+(* Corollary of static_shadow_carry_of_static_sim_cond. *)
 Theorem static_shadow_carry_of_static_sim:
   vs.vs_call_ctx.cc_static /\ vs'.vs_call_ctx.cc_static /\
   EVERY wf_function C'.ctx_functions /\ ctx_sim D C C' vs vs' ==>

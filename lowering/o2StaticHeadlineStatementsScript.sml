@@ -7,7 +7,7 @@
 Theory o2StaticHeadlineStatements
 Ancestors
   o2UntiedResult e2eO2Result o2CompileEntry e2eModsDefs e2eDefs
-  e2eCorrectness[qualified] e2eEntry codegenSymO2Mode compileUnit compileVyper
+  e2eCorrectness[qualified] e2eEntry codegenSymO2Mode codegenSymO2Rel compileUnit compileVyper
   staticWriteExit sourceUnitExecutionMods gasSummary ptrDiscipline
   o1PassContract vyperLoweringCorrect loweringStateRelDefs lowerDloadDefs
   vyperCompiler asmOptimizer codegenCorrectness stackPlanGen venomState
@@ -151,12 +151,12 @@ Theorem o2_run_venom_pipeline_static_row:
                 Abort Revert_abort tpost ==>
               tpost.vs_returndata = post.vs_returndata) /\
            (fin = asm_opt_finalizer ==>
-              code_end_offset_ok
+              code_end_offset_ok_at ShapeO2
                 (\ctx fn inst s. raw_reachable vs0 ctx fn inst s /\
                    ~in_static_abort_prefix fn s) out.po_unit.cu_context) /\
            ((o1_lowered_inv out.po_unit.cu_context (static_shadow vs0) /\
              (fin = asm_opt_finalizer ==>
-                code_end_offset_ok (raw_reachable vs0)
+                code_end_offset_ok_at ShapeO2 (raw_reachable vs0)
                   out.po_unit.cu_context)) \/
             ((?eom.
                 max_live_eom out.po_unit.cu_context = SOME eom /\
@@ -216,23 +216,11 @@ Proof
   cheat
 QED
 
-(* The compiled run in the freed arm, for every accepted finalizer: when the
-   lowered run from an entry state of the row ends at a static-write abort,
-   the compiled run ends in a frame outcome. *)
-Theorem o2_static_abort_frame_witness:
-  ^link_premises /\
-  raw_variant fmp vs vs0 /\
-  dead_wf D /\
-  raw_unit_memory_ok unit.cu_context vs /\
-  ptr_discipline F 0 unit.cu_context vs /\
-  taint_within F D unit.cu_context vs /\
-  mem_inv dload_offset_ok unit.cu_context vs /\
-  mem_inv dload_headroom_ok unit.cu_context vs /\
-  mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
-    s.vs_code = vs.vs_code /\
-    s.vs_data_section = vs.vs_data_section) unit.cu_context vs /\
-  static_write_abort_at unit.cu_context (run_context fuel unit.cu_context vs)
-    inst reached ==>
+(* A call from a related state ends in some frame outcome, whatever the
+   compiled run does.  Of call_state_rel_mods this needs wf_state, the
+   collecting msdomain, the empty log and the output to memory. *)
+Theorem call_state_frame_outcome:
+  call_state_rel_mods mods exps bc am tx es /\ run_call es = SOME (r, es') ==>
   ?fexc fout lgs. frame_outcome es r es' fexc fout lgs
 Proof
   cheat

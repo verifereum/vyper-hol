@@ -44,6 +44,14 @@ Ancestors
 val driver_hyps =
   o2_run_venom_pipeline_fuel |> concl |> strip_forall |> snd |> dest_imp |> fst;
 
+(* The driver's memory arm at the two shadows, read off the same text. *)
+val shadow_memory_arm =
+  o2_run_venom_pipeline_fuel |> concl |> strip_forall |> snd |> dest_imp |> snd
+  |> dest_exists |> snd |> strip_conj |> last |> strip_forall |> snd
+  |> strip_imp |> snd |> strip_conj |> last
+  |> subst [``vs_in:venom_state`` |-> ``static_shadow vs_in``,
+            ``vs_out:venom_state`` |-> ``static_shadow vs_out``];
+
 (* ===== 1. DFT at position 59 ===== *)
 
 (* What a run of DFT's input at readings rds gives at the target state vs. *)
@@ -183,8 +191,9 @@ val own_carries = ``
 (* At a static entry the stages run from the non-static shadow, and so does
    the carry of static-write freedom: the output's shadow executes no
    static-write instruction unless the input's does or the input's run
-   halts exceptionally.  Both are given at one vs_in: a second, separately
-   chosen vs_in would not serve the driver.  The carry is one per pass, by
+   halts exceptionally.  Both are given at one vs_in, with the driver's
+   memory arm at the shadows: a second, separately chosen vs_in would not
+   serve the static row.  The carry is one per pass, by
    own_carries or by static_shadow_carry_of_static_sim at the shadow with the
    flag set, joined by static_shadow_carry_trans. *)
 Theorem o2_pipeline_static_write_free:
@@ -204,15 +213,16 @@ Theorem o2_pipeline_static_write_free:
           (cfg_norm_fuel out.po_unit.cu_context o function_inliner_fuel 15 mid.cu_context)
           D unit.cu_context out.po_unit.cu_context
           (static_shadow vs_in) (static_shadow vs_out) /\
-        !fuel u.
-          run_context fuel unit.cu_context (static_shadow vs_in) =
-            Abort Revert_abort u ==>
-          ?u'. run_context
-                 (cfg_norm_fuel out.po_unit.cu_context
-                    (function_inliner_fuel 15 mid.cu_context fuel))
-                 out.po_unit.cu_context (static_shadow vs_out) =
-                 Abort Revert_abort u' /\
-               u'.vs_returndata = u.vs_returndata
+        (!fuel u.
+           run_context fuel unit.cu_context (static_shadow vs_in) =
+             Abort Revert_abort u ==>
+           ?u'. run_context
+                  (cfg_norm_fuel out.po_unit.cu_context
+                     (function_inliner_fuel 15 mid.cu_context fuel))
+                  out.po_unit.cu_context (static_shadow vs_out) =
+                  Abort Revert_abort u' /\
+                u'.vs_returndata = u.vs_returndata) /\
+        ^shadow_memory_arm
 Proof
   cheat
 QED
