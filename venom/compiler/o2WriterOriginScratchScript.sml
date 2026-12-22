@@ -10,6 +10,8 @@ Ancestors
   icfOutputsSingle simplifyCfgDefs internalReturnCopyFwdDefs
   readonlyInvokeCopyFwdDefs dretDesugarDefs unitLabelMap irSupply
   venomPassDispatcher venomPipelineRunner venomCompilerWf compileUnit
+  loweringCallBudgetHistory extendRestoreGeometry simplifyCfgStaticInterface
+  cfgTransform cfgWf
   venomInst venomWf list
 
 Definition writer_origin_def:
@@ -97,6 +99,52 @@ Theorem o2_pre_inline_dalloca_single_writers:
     unit (init_ir_supply unit) = SOME (pre,supply) ==>
   EVERY (\fn. fn_inst_ids_distinct fn /\ icf_outputs_single_def {DALLOCA} fn)
     pre.cu_context.ctx_functions
+Proof
+  cheat
+QED
+
+(* ----- MCOPY destinations inside a restore window ----- *)
+
+(* Windows match when their DALLOCAs have the same output: that DALLOCA is
+   the only writer, and in reachable code its close is unique. *)
+val window_mcopy_origin = ``
+  !opening' a' mids' closing' r' opening a mids closing r v new dst src size.
+    extend_restore_ok fn'.fn_blocks opening' a' mids' closing' r' /\
+    (EL a' opening'.bb_instructions).inst_outputs = [v] /\
+    extend_restore_ok fn.fn_blocks opening a mids closing r /\
+    (EL a opening.bb_instructions).inst_outputs = [v] /\
+    MEM new (inl_restore_interior opening' a' mids' closing' r') /\
+    new.inst_opcode = MCOPY /\ new.inst_operands = [Var dst; src; size] ==>
+    ?old src0 size0.
+      MEM old (inl_restore_interior opening a mids closing r) /\
+      old.inst_opcode = MCOPY /\ old.inst_operands = [Var dst; src0; size0]``;
+
+val window_input = ``
+  wf_function fn /\ all_reachable fn /\ icf_outputs_single_def {DALLOCA} fn /\
+  EVERY (\bb. extend_window_targets (LAST bb.bb_instructions) =
+              get_successors (LAST bb.bb_instructions)) fn.fn_blocks``;
+
+Theorem simplify_cfg_window_mcopy_origin:
+  scfg_static fn /\ EVERY no_phis fn.fn_blocks /\
+  icf_outputs_single_def {DALLOCA} fn /\
+  simplify_cfg_fn_with_labels fn = (fn',labels) ==>
+  ^window_mcopy_origin
+Proof
+  cheat
+QED
+
+Theorem ricf_window_mcopy_origin:
+  ^window_input /\
+  ricf_transform_function fn_meta ctx_fns rma fn = fn' ==>
+  ^window_mcopy_origin
+Proof
+  cheat
+QED
+
+Theorem dret_desugar_window_mcopy_origin:
+  ^window_input /\ no_dret fn /\
+  dret_desugar_function target s fn = SOME (fn',s') ==>
+  ^window_mcopy_origin
 Proof
   cheat
 QED
