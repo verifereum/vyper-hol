@@ -991,7 +991,61 @@ Proof
   disch_then (assume_tac o SIMP_RULE (srw_ss ()) []) >> fs[]
 QED
 
-(* Statement-only census of the three relevant staging-prefix writers. *)
+val stage_range = ``
+  \a b. cs_extends a b /\ a.cs_next_var <= b.cs_next_var /\
+    !i v. MEM i (added_insts a b) /\ MEM v i.inst_outputs ==>
+      ~not_fresh_at a v /\ not_fresh_at b v
+``;
+
+Triviality stage_range_append:
+  ^stage_range a b /\ ^stage_range b c ==> ^stage_range a c
+Proof
+  simp_tac bool_ss [] >> strip_tac >> drule_all added_insts_append >> simp[MEM_APPEND] >>
+  metis_tac[cs_extends_trans, arithmeticTheory.LESS_EQ_TRANS, not_fresh_at_mono]
+QED
+
+Triviality stage_range_op:
+  emit_op opc ops a = (out,b) ==>
+  ^stage_range a b /\ ?n. out = Var n /\
+    added_insts a b = [mk_inst a.cs_next_id opc ops [n]] /\
+    ~not_fresh_at a n /\ not_fresh_at b n
+Proof
+  strip_tac >> drule added_insts_emit_op >> drule emit_op_facts >>
+  simp[] >> rpt strip_tac >> gvs[mk_inst_def, ci_mono_def]
+QED
+
+Triviality stage_range_void:
+  emit_void opc ops a = (out,b) ==> ^stage_range a b
+Proof
+  strip_tac >> drule added_insts_emit_void >> simp[] >>
+  rpt strip_tac >> gvs[emit_void_eq, mk_inst_def, ci_mono_def]
+QED
+
+Triviality stage_range_loop_entry:
+  begin_slot_loop tag count_op a = (slot_loop,b) ==> ^stage_range a b
+Proof
+  simp[begin_slot_loop_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
+    emit_inst_def, emit_op_def, emit_def, new_block_def, fresh_label_def,
+    fresh_var_def, fresh_id_def] >> strip_tac >> gvs[] >>
+  conj_tac
+  >- (simp[cs_extends_def] >> qexists_tac `[HD b.cs_blocks; HD (TL b.cs_blocks)]` >>
+      simp[rich_listTheory.IS_PREFIX_APPEND]) >>
+  simp[added_insts_def, state_insts_def, all_blocks_def] >>
+  simp[rich_listTheory.DROP_APPEND, DROP_LENGTH_TOO_LONG,
+    DECIDE ``!x y n:num. x + y - (x + (y + n)) = 0``] >>
+  gvs[mk_inst_def, not_fresh_at_def, ASCIInumbersTheory.toString_inj] >>
+  rpt strip_tac >> gvs[ASCIInumbersTheory.toString_inj] >> decide_tac
+QED
+
+
+fun stage_range_join a b c =
+  mp_tac (Q.SPECL [a,b,c] (Q.GENL [`a`,`b`,`c`] (SIMP_RULE bool_ss [] stage_range_append))) >>
+  impl_tac >- asm_rewrite_tac[] >> disch_tac;
+
+fun stage_suffix_split a b c =
+  mp_tac (Q.SPECL [a,b,c] (Q.GENL [`a`,`b`,`c`] added_insts_append)) >>
+  impl_tac >- asm_rewrite_tac[] >> disch_tac;
+
 Theorem typed_stage_source_prefix_writers:
   ^typed_stage_site ce src sty elem sa scratch sf fn opening a mids closing r
     src_base off src_elem dst_elem sc sc' /\ compile_state_ok sa ==>
@@ -1011,7 +1065,35 @@ Theorem typed_stage_source_prefix_writers:
       (MEM off_name i.inst_outputs ==> i = i_off) /\
       (MEM elem_name i.inst_outputs ==> i = i_elem))
 Proof
-  cheat
+  simp_tac bool_ss [] >> strip_tac >>
+  fs[compile_alloc_dynamic_def] >>
+  imp_res_tac stage_range_op >> imp_res_tac stage_range_void >>
+  drule_then assume_tac stage_range_loop_entry >>
+  RULE_ASSUM_TAC (SIMP_RULE bool_ss []) >>
+  EVERY (map (fn (b,c) => stage_range_join `sa` b c)
+    [(`after_load`,`after_mul`),(`after_mul`,`before_alloc`),(`before_alloc`,`after_alloc`),
+     (`after_alloc`,`after_read`),(`after_read`,`after_store`)]) >>
+  stage_range_join `after_src_base` `before_loop` `loop_body` >>
+  EVERY (map (fn (a,b) => stage_range_join a b `sc`)
+    [(`after_dst_off`,`after_src_elem`),(`after_off`,`after_dst_off`),(`loop_body`,`after_off`),
+     (`after_src_base`,`loop_body`),(`after_store`,`after_src_base`)]) >>
+  rpt (qpat_x_assum `cs_extends _ _ /\ _` strip_assume_tac) >>
+  qmatch_asmsub_rename_tac `src_base = Var base_name` >>
+  qmatch_asmsub_rename_tac `off = Var off_name` >>
+  qmatch_asmsub_rename_tac `src_elem = Var elem_name` >>
+  rename1 `begin_slot_loop "typed_elem_copy" _ before_loop = (slot_loop,loop_body)` >>
+  qabbrev_tac `ib = mk_inst after_store.cs_next_id ADD [src;Lit 32w] [base_name]` >>
+  qabbrev_tac `io = mk_inst loop_body.cs_next_id MUL
+    [Var (FST slot_loop);Lit (n2w (type_memory_bytes ce sty))] [off_name]` >>
+  qabbrev_tac `ie = mk_inst after_dst_off.cs_next_id ADD [src_base;off] [elem_name]` >>
+  qexistsl_tac [`base_name`,`off_name`,`elem_name`,`FST slot_loop`,`ib`,`io`,`ie`,
+    `added_insts sa after_store`,`added_insts after_src_base loop_body`,
+    `added_insts after_off after_dst_off`,`added_insts after_src_elem sc`] >>
+  EVERY (map (fn (a,b) => stage_suffix_split a b `sc`)
+    [(`sa`,`after_store`),(`after_store`,`after_src_base`),(`after_src_base`,`loop_body`),
+     (`loop_body`,`after_off`),(`after_off`,`after_dst_off`),(`after_dst_off`,`after_src_elem`)]) >>
+  simp[Abbr `ib`, Abbr `io`, Abbr `ie`, mk_inst_def] >>
+  metis_tac[added_insts_append, not_fresh_at_mono, MEM_APPEND, MEM, mk_inst_def]
 QED
 
 Theorem typed_child_surrounding_writer_closure:
