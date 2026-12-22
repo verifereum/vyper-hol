@@ -900,7 +900,7 @@ Proof
         ~MEM i.inst_opcode [CREATE;CREATE2;CALL;STATICCALL;DELEGATECALL]` by fs[MEM] >>
       simp_tac bool_ss [ASSUME ``~MEM i.inst_opcode [SHA3;LOG]``,
         ASSUME ``~MEM i.inst_opcode [CREATE;CREATE2;CALL;STATICCALL;DELEGATECALL]``] >>
-      irule inl_fit_memory_write_effect_operands_addr_only >> simp[] >>
+      irule functionInlinerSiteFitMemoryWritesTheory.inl_fit_memory_write_effect_operands_addr_only >> simp[] >>
       qexistsl_tac [`B`,`C`,`U`,`vs`] >>
       simp[Abbr`owners`, inl_fit_geometry_empty_cache, inl_fit_floor_empty_cache]) >>
   `MEM i.inst_opcode [SHA3;LOG;CREATE;CREATE2;CALL;STATICCALL;DELEGATECALL]` by
@@ -916,7 +916,7 @@ Proof
       inl_reach_effect_inputs lo sites dyn i s a.ia_inst a.ia_state (OK post))` by
     (mp_tac (Q.INST [`j` |-> `a.ia_inst`, `t` |-> `a.ia_state`, `rest` |-> `fs`,
         `tn` |-> `tn with t_var := f.if_tvar`, `clone_ids` |-> `inl_site_clone_ids site`]
-        (SPEC_ALL inl_fit_observed_request_inputs_addr_only)) >>
+        (SPEC_ALL functionInlinerSiteFitObservedEffectsTheory.inl_fit_observed_request_inputs_addr_only)) >>
      PURE_REWRITE_TAC [ASSUME ``f.if_state = s``, ASSUME ``f.if_fn = fn``,
        ASSUME ``f.if_owner = owner``] >>
      impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>

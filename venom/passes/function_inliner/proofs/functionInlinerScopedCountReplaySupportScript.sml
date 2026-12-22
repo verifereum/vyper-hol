@@ -101,58 +101,6 @@ Proof
   cheat
 QED
 
-(* Owed support. Diagnostic only. *)
-Theorem inl_fit_memory_write_effect_operands_addr_only:
-  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
-  inl_operands_mapped f.if_var i j /\ j.inst_opcode = i.inst_opcode /\ inst_wf i /\
-  MEM i.inst_opcode [MSTORE;MCOPY;MSTORE8;CALLDATACOPY;CODECOPY;
-                     RETURNDATACOPY;DLOADBYTES;EXTCODECOPY] /\
-  active_inst f.if_fn i f.if_state /\ opaque_use_ok f.if_fn /\
-  access_ok lo f.if_prov (f.if_fn with fn_blocks := []) i f.if_state /\
-  taint_ok f.if_fn tn i f.if_state /\
-  (!op. MEM op i.inst_operands /\
-    (!v. op = Var v ==> ~ptr_addr_only v i) ==>
-    op_prov f.if_prov op = NONE /\ op_prov f.if_occ op = NONE) /\
-  occurrence_env_ok (dyn_floor C vs) B (f.if_owner::MAP (\u. u.of_owner) U)
-    f.if_occ f.if_prov /\ ld_joint_erasure sites B /\
-  ld_joint_geometry sites FEMPTY lo (f.if_owner::MAP (\u. u.of_owner) U) /\
-  (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites FEMPTY) /\
-  inl_dynamic_geometry (dyn_floor C vs) dyn f.if_state t /\
-  step_inst_base i f.if_state = OK post ==>
-  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i
-    (OK post) (step_inst_base j t)
-Proof
-  cheat
-QED
-
-(* Owed support. Diagnostic only. *)
-Theorem inl_fit_observed_request_inputs_addr_only:
-  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
-  inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
-  inl_operands_mapped f.if_var i j /\ inst_wf i /\
-  MEM i.inst_opcode [SHA3; LOG; CREATE; CREATE2; CALL; STATICCALL; DELEGATECALL] /\
-  active_inst f.if_fn i f.if_state /\ opaque_use_ok f.if_fn /\
-  access_ok lo f.if_prov (f.if_fn with fn_blocks := []) i f.if_state /\
-  taint_ok f.if_fn tn i f.if_state /\
-  inl_effect_request_scope D tn f.if_state (OK post) /\
-  (!op. MEM op i.inst_operands /\
-    (!v. op = Var v ==> ~ptr_addr_only v i) ==>
-    op_prov f.if_prov op = NONE /\ op_prov f.if_occ op = NONE) /\
-  occurrence_env_ok (dyn_floor C vs) B (f.if_owner::MAP (\u. u.of_owner) U)
-    f.if_occ f.if_prov /\ ld_joint_erasure sites B /\
-  ld_joint_geometry sites FEMPTY lo (f.if_owner::MAP (\u. u.of_owner) U) /\
-  (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites FEMPTY) /\
-  inl_dynamic_geometry (dyn_floor C vs) dyn f.if_state t /\
-  step_inst_base i f.if_state = OK post ==>
-  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i (OK post) (step_inst_base j t) /\
-  (MEM i.inst_opcode [SHA3;LOG] ==>
-    inl_reach_memory_inputs (inl_memory_demand sites dyn lo {}) tn i f.if_state j t) /\
-  (MEM i.inst_opcode [CREATE;CREATE2;CALL;STATICCALL;DELEGATECALL] ==>
-    inl_reach_effect_inputs lo sites dyn i f.if_state j t (OK post))
-Proof
-  cheat
-QED
-
 Theorem inl_raw_reachable_inst_shape_at:
   inliner_shape_ok_at shape C /\ raw_reachable vs C fn i s ==>
   wf_function fn /\ inst_wf i /\ inst_shape_ok_at shape i /\
