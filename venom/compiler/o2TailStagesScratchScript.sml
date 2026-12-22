@@ -6,7 +6,7 @@
  *
  * The output row of 57, 58 and 60 is o1_lowered_inv, which the O2 driver
  * statement concludes at the final context.  Each stage carries it from its
- * own input; no statement gives it at form 56.
+ * own input; o2_lowered_inv_56 (o2LoweredRowScratch) states it at form 56.
  *)
 Theory o2TailStagesScratch
 Ancestors

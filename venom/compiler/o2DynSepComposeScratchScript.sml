@@ -6,10 +6,7 @@
  *
  * The guard is read at the inputs of positions 44 (LoadElimination) and 53
  * (CSE).  The composition is three segments, 38 to 43, 44 to 47 and 48 to 52.
- * The two passes between them, LoadElimination at 44 and
- * AlgebraicOptimization at 48, have no carry here: each can turn a value
- * into a copy of a pointer, and each needs a fact on where pointers occur in
- * its input that has no supplier after ConcretizeMemLoc.
+ * LoadElimination at 44 and AlgebraicOptimization at 48 have no carry here.
  *)
 Theory o2DynSepComposeScratch
 Ancestors
