@@ -658,7 +658,25 @@ Theorem ru_drop_pair_stays:
      u.vs_current_bb = s.vs_current_bb ==>
      ~^(after_copy ``fn:ir_function`` ``u with vs_inst_idx := SUC s.vs_inst_idx``))
 Proof
-  cheat
+  rpt conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      `s'.vs_current_bb = s.vs_current_bb` by metis_tac[step_preserves_control_flow] >>
+      CCONTR_TAC >> fs[] >>
+      `(?b e. revert_forward_pair bb b e /\ b < s.vs_inst_idx /\ s.vs_inst_idx <= e) \/
+       (?e. revert_forward_pair bb s.vs_inst_idx e)` by metis_tac[ru_drop_window_position] >>
+      fs[in_revert_forward_def,revert_forward_at_def] >> metis_tac[])
+  >- (rpt gen_tac >> strip_tac >>
+      qpat_assum `enters_block fn s s1` (strip_assume_tac o PURE_REWRITE_RULE [enters_block_def]) >>
+      `s_phi.vs_current_bb = s.vs_current_bb` by
+        metis_tac[venomExecProofsTheory.eval_phis_preserves_current_bb] >>
+      CCONTR_TAC >> gvs[] >>
+      `(EL b bb.bb_instructions).inst_opcode = PHI` by simp[venomExecProofsTheory.phi_prefix_length_el_phi] >>
+      fs[revert_forward_pair_def,get_instruction_def,AllCaseEqs()]) >>
+  rpt gen_tac >> strip_tac >> CCONTR_TAC >> fs[] >>
+  `get_instruction bb s.vs_inst_idx = SOME i` by metis_tac[wf_active_lookup,optionTheory.SOME_11] >>
+  `b <= s.vs_inst_idx /\ s.vs_inst_idx <= e` by decide_tac >>
+  mp_tac (Q.SPECL [`bb`,`b:num`,`e:num`,`s.vs_inst_idx`,`i:instruction`]
+    revert_forward_pair_interval_opcode) >> simp[]
 QED
 
 Triviality ru_drop_copy_operand:
