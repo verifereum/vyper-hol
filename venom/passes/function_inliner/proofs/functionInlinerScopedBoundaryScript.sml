@@ -4747,7 +4747,17 @@ Proof
       in CONTR_TAC (MP (NOT_ELIM impossible) (ASSUME (rand (concl impossible)))) end))
 QED
 
-(* TEMPORARILY CHEATED - untested unlanded prelude support. Diagnostic only.
+Triviality inl_boundary_prefix_block_at:
+  inl_boundary_prefix opening_ok vs C C' lo D explicit site pre
+    (JointConfig stk PG G tn fn i s oms om hs h) dst /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
+  inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  EVERY (inliner_code_pred row_shape P) C.ctx_functions /\ taint_ok fn tn i s /\
+  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
+    (SOME (OriginBlock fuel sp)) q' ==>
+  ?tail. tail <> [] /\ EVERY inl_return_copy_event (TL tail) /\
+    inl_boundary_prefix opening_ok vs C C' lo D explicit site
+      (pre ++ [(SOME (OriginBlock fuel sp),q')]) q' (dst ++ tail)
 Proof
   BETA_TAC >> simp_tac (srw_ss()) [] >>
   disch_then (CONJUNCTS_THEN2
@@ -4824,21 +4834,6 @@ Proof
     qpat_assum `inl_boundary_active_params fs sites dyn HP PG tq.bp_params _ _`
       (fn th => let val t = SUBS [state,params] (MP (BETA_RULE th) flat)
                 in ACCEPT_TAC (CONJ (CONJUNCT1 t) (CONJUNCT2 (CONJUNCT2 t))) end))))
-QED
-*)
-Triviality inl_boundary_prefix_block_at:
-  inl_boundary_prefix opening_ok vs C C' lo D explicit site pre
-    (JointConfig stk PG G tn fn i s oms om hs h) dst /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
-  inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  EVERY (inliner_code_pred row_shape P) C.ctx_functions /\ taint_ok fn tn i s /\
-  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
-    (SOME (OriginBlock fuel sp)) q' ==>
-  ?tail. tail <> [] /\ EVERY inl_return_copy_event (TL tail) /\
-    inl_boundary_prefix opening_ok vs C C' lo D explicit site
-      (pre ++ [(SOME (OriginBlock fuel sp),q')]) q' (dst ++ tail)
-Proof
-  cheat
 QED
 
 Triviality inl_boundary_windows_outside:
