@@ -128,7 +128,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem ae_rf_resolve_step[local]:
+Theorem ae_rf_resolve_step:
   inst_wf i /\ i.inst_opcode = ASSIGN ==>
   ?a. step_back_assign i op = SOME a /\
       !xs. resolve_block_assigns (i::xs) op = resolve_block_assigns xs a

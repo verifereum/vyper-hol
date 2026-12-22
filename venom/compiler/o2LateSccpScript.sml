@@ -2,10 +2,10 @@ Theory o2LateSccp
 Ancestors
   o2DynRootsDefs o2DynSepTransport o2DynSepGuards
   o2LateRow o2LateRowShared sccpWeakSsa sccpCorrectnessProofs sccpDefs
-  cfgDefs dfAnalyzeDefs pointerClosure pointerConfinedDefs ptrDiscipline
+  cfgDefs dfAnalyzeDefs dfAnalyzeProofs pointerClosure pointerConfinedDefs ptrDiscipline passSimulationProps
   sccpProofsBase sccpConvergence venomExecProofs venomExecSemantics venomWfProps finite_map
   o2FmpHandoffDynTrace dftGasFromListTraceDefs venomInstProps cfgAnalysisProps
-  o1PassLift venomState venomExecProps dretDesugarDefs
+  o1PassLift venomState venomExecProps dretDesugarDefs o2AssignElimRevert lowerDloadConfiguredOrigins
   o2Keep2Access unitMemInv o2RunAssignElimCarry codegenRel contextCodegenRel irSupply memLocDefs
   venomInst venomWf venomFnInstsProofs passSharedDefs o1PassContract list rich_list indexedLists pred_set
 Libs
@@ -902,6 +902,235 @@ QED
    not open, restate, weaken, strengthen or prove them, and do not reason
    about either visit kind beyond citing.  A consumer that needs more than
    these two give: one line to the road, nothing typed around it. *)
+Overload sccp_rf_op[local] = ``\lat op.
+  if lat.sl_executable then const_subst_op lat.sl_vals op else op``
+
+Overload sccp_rf_inst[local] = ``\lat i.
+  if lat.sl_executable then sccp_inst lat.sl_vals i else i``
+
+Triviality sccp_rf_step:
+  (sccp_rf_inst lat i).inst_outputs = i.inst_outputs /\
+  step_back_assign i op = SOME src ==>
+  step_back_assign (sccp_rf_inst lat i) (sccp_rf_op (sccp_transfer_inst fn i lat) op) =
+    SOME (sccp_rf_op lat src)
+Proof
+  strip_tac >> Cases_on `lat.sl_executable` >> fs[sccp_transfer_executable] >>
+  Cases_on `op` >> gvs[step_back_assign_def,const_subst_op_def] >>
+  rename1 `const_lookup (sccp_transfer_inst fn i lat).sl_vals v` >>
+  Cases_on `MEM v i.inst_outputs`
+  >- (gvs[AllCaseEqs(),LENGTH_EQ_NUM_compute] >>
+      simp[sccp_transfer_inst_def,is_terminator_def,sccp_inst_def,const_lookup_def,FLOOKUP_UPDATE] >>
+      rename1 `i.inst_operands = [arg]` >> Cases_on `arg` >>
+      simp[const_eval_operand_def,const_subst_op_def,step_back_assign_def] >>
+      BasicProvers.EVERY_CASE_TAC >> gvs[step_back_assign_def,const_subst_op_def]) >>
+  `const_lookup (sccp_transfer_inst fn i lat).sl_vals v = const_lookup lat.sl_vals v` by
+    simp[const_lookup_def,sccp_transfer_non_output_flookup] >>
+  fs[] >> BasicProvers.EVERY_CASE_TAC >> gvs[step_back_assign_def,const_subst_op_def]
+QED
+
+Triviality sccp_rf_trace_step:
+  wf_function fn /\ lookup_block bb.bb_label fn.fn_blocks = SOME bb /\
+  n < LENGTH bb.bb_instructions ==>
+  sccp_trace_at fn bb (SUC n) =
+    sccp_transfer_inst fn (EL n bb.bb_instructions) (sccp_trace_at fn bb n)
+Proof
+  strip_tac >>
+  qabbrev_tac `fold = df_fold_block Forward (sccp_transfer_inst fn) bb.bb_label
+    bb.bb_instructions (sccp_joined fn (sccp_df_analyze fn) bb.bb_label)` >>
+  PairCases_on `fold` >>
+  drule_all sccp_analysis_fold_submap >>
+  qpat_assum `Abbrev ((_,_) = _)`
+    (fn th => PURE_REWRITE_TAC[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th),pairTheory.SND]) >>
+  strip_tac >> qpat_x_assum `Abbrev ((_,_) = _)`
+    (mp_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  PURE_REWRITE_TAC[df_fold_block_def,direction_case_def] >>
+  disch_then (strip_assume_tac o SIMP_RULE (srw_ss()) [] o MATCH_MP df_fold_forward_at o SYM) >>
+  `!k. k <= LENGTH bb.bb_instructions ==>
+    sccp_trace_at fn bb k = THE (FLOOKUP fold1 (bb.bb_label,k))` by
+    (Cases >> strip_tac
+     >- (fs[df_at_def,SUBMAP_FLOOKUP_EQN] >> res_tac >> fs[]) >>
+     rename1 `SUC k <= LENGTH bb.bb_instructions` >>
+     qpat_x_assum `!i. i < _ ==> FLOOKUP _ _ = _` (qspec_then `k` mp_tac) >>
+     simp[] >> strip_tac >> fs[df_at_def,SUBMAP_FLOOKUP_EQN] >> res_tac >> fs[]) >>
+  fs[] >> metis_tac[DECIDE ``n < m ==> SUC n <= m /\ n <= m``]
+QED
+
+Overload sccp_rf_image[local] = ``\fn bb.
+  MAPi (\n. sccp_rf_inst (sccp_trace_at fn bb n)) bb.bb_instructions``
+
+Triviality sccp_rf_step_at:
+  wf_function fn /\ fn_inst_wf fn /\ lookup_block bb.bb_label fn.fn_blocks = SOME bb /\
+  n < LENGTH bb.bb_instructions /\ step_back_assign (EL n bb.bb_instructions) op = SOME src ==>
+  step_back_assign (EL n (sccp_rf_image fn bb)) (sccp_rf_op (sccp_trace_at fn bb (SUC n)) op) =
+    SOME (sccp_rf_op (sccp_trace_at fn bb n) src)
+Proof
+  strip_tac >> drule_all sccp_rf_trace_step >> disch_then SUBST1_TAC >> simp[] >>
+  irule sccp_rf_step >> simp[] >> mp_tac
+    (Q.INST [`inst` |-> `EL n bb.bb_instructions`,`idx` |-> `n`] sccp_rewrite_form) >>
+  impl_tac >- metis_tac[MEM_fn_insts,lookup_block_MEM,EL_MEM] >> simp[]
+QED
+
+Triviality sccp_rf_same_after:
+  wf_function fn /\ fn_inst_wf fn /\ lookup_block bb.bb_label fn.fn_blocks = SOME bb ==>
+  !n p q. n <= LENGTH bb.bb_instructions /\
+    same_after_assigns (REVERSE (TAKE n bb.bb_instructions)) p q ==>
+    same_after_assigns (REVERSE (TAKE n (sccp_rf_image fn bb)))
+      (sccp_rf_op (sccp_trace_at fn bb n) p) (sccp_rf_op (sccp_trace_at fn bb n) q)
+Proof
+  strip_tac >> Induct >- simp[same_after_assigns_def] >> rpt gen_tac >> strip_tac >>
+  `n < LENGTH bb.bb_instructions` by decide_tac >>
+  qpat_x_assum `same_after_assigns _ _ _` mp_tac >>
+  simp[SIMP_RULE std_ss [GSYM arithmeticTheory.ADD1] TAKE_EL_SNOC,
+    SNOC_APPEND,REVERSE_APPEND,same_after_assigns_def] >>
+  Cases_on `p = q` >> simp[] >>
+  Cases_on `step_back_assign (EL n bb.bb_instructions) p` >>
+  Cases_on `step_back_assign (EL n bb.bb_instructions) q` >> simp[] >> strip_tac >>
+  rename1 `step_back_assign (EL n bb.bb_instructions) p = SOME a` >>
+  rename1 `step_back_assign (EL n bb.bb_instructions) q = SOME b` >>
+  `step_back_assign (EL n (sccp_rf_image fn bb))
+     (sccp_rf_op (sccp_trace_at fn bb (SUC n)) p) = SOME (sccp_rf_op (sccp_trace_at fn bb n) a) /\
+   step_back_assign (EL n (sccp_rf_image fn bb))
+     (sccp_rf_op (sccp_trace_at fn bb (SUC n)) q) = SOME (sccp_rf_op (sccp_trace_at fn bb n) b)` by
+    (conj_tac >> irule sccp_rf_step_at >> simp[]) >>
+  `EL n (sccp_rf_image fn bb) = sccp_rf_inst (sccp_trace_at fn bb n) (EL n bb.bb_instructions)` by simp[] >>
+  fs[] >> metis_tac[]
+QED
+
+Triviality sccp_rf_resolve:
+  wf_function fn /\ fn_inst_wf fn /\ lookup_block bb.bb_label fn.fn_blocks = SOME bb ==>
+  !n l op. l <= n /\ n <= LENGTH bb.bb_instructions /\
+    EVERY (\i. i.inst_opcode = ASSIGN) (DROP l (TAKE n bb.bb_instructions)) ==>
+  resolve_block_assigns (REVERSE (DROP l (TAKE n (sccp_rf_image fn bb))))
+    (sccp_rf_op (sccp_trace_at fn bb n) op) =
+  sccp_rf_op (sccp_trace_at fn bb l)
+    (resolve_block_assigns (REVERSE (DROP l (TAKE n bb.bb_instructions))) op)
+Proof
+  strip_tac >> Induct >- simp[resolve_block_assigns_def] >> rpt gen_tac >> strip_tac >>
+  Cases_on `l = SUC n` >- simp[DROP_TAKE,resolve_block_assigns_def] >>
+  `l <= n /\ n < LENGTH bb.bb_instructions` by decide_tac >>
+  `!xs:instruction list. n < LENGTH xs ==>
+    DROP l (TAKE (SUC n) xs) = DROP l (TAKE n xs) ++ [EL n xs]` by
+    simp[SIMP_RULE std_ss [GSYM arithmeticTheory.ADD1] TAKE_EL_SNOC,
+      SNOC_APPEND,DROP_APPEND1,LENGTH_TAKE] >>
+  qabbrev_tac `i = EL n bb.bb_instructions` >>
+  qabbrev_tac `j = EL n (sccp_rf_image fn bb)` >>
+  `DROP l (TAKE (SUC n) bb.bb_instructions) = DROP l (TAKE n bb.bb_instructions) ++ [i] /\
+   DROP l (TAKE (SUC n) (sccp_rf_image fn bb)) = DROP l (TAKE n (sccp_rf_image fn bb)) ++ [j]` by
+    (qpat_x_assum `!xs:instruction list. _ ==> DROP _ _ = _` (fn th =>
+      mp_tac (Q.SPEC `bb.bb_instructions` th) >> mp_tac (Q.SPEC `sccp_rf_image fn bb` th)) >>
+     simp[Abbr `i`,Abbr `j`]) >>
+  `i.inst_opcode = ASSIGN /\ inst_wf i` by
+    (fs[EVERY_APPEND,Abbr `i`] >> metis_tac[fn_inst_wf_every_bb,lookup_block_MEM,EVERY_EL]) >>
+  `j = sccp_rf_inst (sccp_trace_at fn bb n) i` by simp[Abbr `i`,Abbr `j`] >>
+  `j.inst_opcode = ASSIGN /\ inst_wf j` by
+    (qpat_x_assum `j = _` SUBST1_TAC >> qpat_x_assum `inst_wf i` mp_tac >>
+     Cases_on `(sccp_trace_at fn bb n).sl_executable` >> simp[sccp_inst_def,inst_wf_def]) >>
+  mp_tac ae_rf_resolve_step >> impl_tac >- simp[] >> strip_tac >>
+  mp_tac (Q.INST [`i` |-> `j`,`op` |-> `sccp_rf_op (sccp_trace_at fn bb (SUC n)) op`]
+    ae_rf_resolve_step) >> impl_tac >- simp[] >> strip_tac >>
+  `step_back_assign j (sccp_rf_op (sccp_trace_at fn bb (SUC n)) op) =
+    SOME (sccp_rf_op (sccp_trace_at fn bb n) a)` by
+    (qunabbrev_tac `j` >> irule sccp_rf_step_at >> fs[Abbr `i`]) >>
+  qpat_x_assum `j = sccp_rf_inst _ _` (fn th => fs[GSYM th,REVERSE_APPEND,EVERY_APPEND]) >>
+  metis_tac[]
+QED
+
+Triviality sccp_rf_operand_map:
+  MEM i.inst_opcode [ASSIGN; RETURNDATACOPY; REVERT] ==>
+  sccp_rf_inst lat i = i with inst_operands := MAP (sccp_rf_op lat) i.inst_operands
+Proof
+  simp[] >> Cases_on `lat.sl_executable` >> strip_tac >> simp[sccp_inst_def] >>
+  CONV_TAC (DEPTH_CONV ETA_CONV) >> simp[]
+QED
+
+Triviality sccp_rf_pair:
+  wf_function fn /\ fn_inst_wf fn /\ lookup_block bb.bb_label fn.fn_blocks = SOME bb /\
+  bb'.bb_instructions = sccp_rf_image fn bb /\ revert_forward_pair bb i j ==>
+  revert_forward_pair bb' i j
+Proof
+  strip_tac >> drule revert_forward_pair_split >> strip_tac >>
+  `i < j /\ j < LENGTH bb.bb_instructions /\ EL i bb.bb_instructions = a /\
+   EL j bb.bb_instructions = b /\ TAKE i bb.bb_instructions = pre /\
+   DROP (SUC i) (TAKE j bb.bb_instructions) = mid` by
+    (simp[EL_APPEND,TAKE_APPEND,TAKE_LENGTH_TOO_LONG,DROP_APPEND] >>
+     `LENGTH pre + SUC (LENGTH mid) - LENGTH pre = SUC (LENGTH mid)` by decide_tac >>
+     simp[TAKE_LENGTH_TOO_LONG,DROP_LENGTH_TOO_LONG]) >>
+  qabbrev_tac `ys = sccp_rf_image fn bb` >>
+  qabbrev_tac `ms = DROP (SUC i) (TAKE j ys)` >>
+  `j < LENGTH ys /\ i < LENGTH (TAKE j ys)` by fs[Abbr `ys`] >>
+  `EL i ys = a with inst_operands := MAP (sccp_rf_op (sccp_trace_at fn bb i)) a.inst_operands /\
+   EL j ys = b with inst_operands := MAP (sccp_rf_op (sccp_trace_at fn bb j)) b.inst_operands` by
+    simp[Abbr `ys`,sccp_rf_operand_map] >>
+  `EVERY (\k. k.inst_opcode = ASSIGN) ms` by
+    (qpat_x_assum `bb.bb_instructions = _ ++ _` (K ALL_TAC) >>
+     qpat_x_assum `i = LENGTH pre` (K ALL_TAC) >> qpat_x_assum `j = LENGTH pre + _` (K ALL_TAC) >>
+     qunabbrev_tac `ms` >> simp[EVERY_EL,EL_DROP,EL_TAKE,LENGTH_DROP] >> rpt strip_tac >>
+     rename1 `(EL (n + SUC _) ys).inst_opcode` >>
+     `n + SUC i < j /\ n + SUC i < LENGTH bb.bb_instructions` by
+       (fs[LENGTH_TAKE_EQ] >> decide_tac) >>
+     `n < LENGTH mid /\ EL n mid = EL (n + SUC i) bb.bb_instructions` by
+       (qpat_x_assum `DROP (SUC i) (TAKE j _) = mid` (fn th => REWRITE_TAC [GSYM th]) >>
+        simp[EL_DROP,EL_TAKE,LENGTH_DROP,LENGTH_TAKE] >> decide_tac) >>
+     `(EL (n + SUC i) bb.bb_instructions).inst_opcode = ASSIGN` by
+       (qpat_x_assum `EVERY _ mid` (qspec_then `n` mp_tac o REWRITE_RULE [EVERY_EL]) >> simp[]) >>
+     simp[Abbr `ys`,EL_DROP,EL_TAKE,sccp_rf_operand_map]) >>
+  `a.inst_outputs = []` by
+    (`inst_wf a` by metis_tac[fn_inst_wf_every_bb,lookup_block_MEM,EVERY_EL,DECIDE ``i < j /\ j < n ==> i < n``] >>
+     qpat_x_assum `inst_wf a` mp_tac >> simp[inst_wf_def]) >>
+  `!op. sccp_rf_op (sccp_trace_at fn bb (SUC i)) op = sccp_rf_op (sccp_trace_at fn bb i) op` by
+    (gen_tac >> mp_tac (Q.INST [`n` |-> `i`,`src` |-> `op`] sccp_rf_step_at) >>
+     simp[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] (ASSUME ``Abbrev (ys = sccp_rf_image fn bb)``))] >>
+     `!k op. k.inst_outputs = [] ==> step_back_assign k op = SOME op` by
+       (gen_tac >> Cases >> simp[step_back_assign_def]) >>
+     simp[sccp_rf_operand_map] >> decide_tac) >>
+  `!op. resolve_block_assigns (REVERSE ms) (sccp_rf_op (sccp_trace_at fn bb j) op) =
+    sccp_rf_op (sccp_trace_at fn bb i) (resolve_block_assigns (REVERSE mid) op)` by
+    (mp_tac sccp_rf_resolve >> impl_tac >- simp[] >>
+     disch_then (qspecl_then [`j`,`SUC i`] mp_tac) >>
+     simp[Abbr `ms`,Abbr `ys`] >> fs[] >> decide_tac) >>
+  `ys = TAKE i ys ++ EL i ys :: ms ++ EL j ys :: DROP (SUC j) ys` by
+    (qpat_x_assum `i = LENGTH pre` (K ALL_TAC) >> qpat_x_assum `j = LENGTH pre + _` (K ALL_TAC) >>
+     `i <= j` by decide_tac >>
+     qpat_assum `j < LENGTH ys` (fn th =>
+       GEN_REWRITE_TAC LAND_CONV empty_rewrites [GSYM (MATCH_MP TAKE_DROP_SUC th)]) >>
+     qpat_assum `i < LENGTH (TAKE j ys)` (fn th => PURE_ONCE_REWRITE_TAC[GSYM (MATCH_MP TAKE_DROP_SUC th)]) >>
+     simp[EL_TAKE,TAKE_TAKE_T,Abbr `ms`,APPEND_ASSOC]) >>
+  mp_tac (Q.INST [`bb` |-> `bb'`,`pre` |-> `TAKE i ys`,`mid` |-> `ms`,
+    `post` |-> `DROP (SUC j) ys`,`a` |-> `EL i ys`,`b` |-> `EL j ys`,
+    `p` |-> `sccp_rf_op (sccp_trace_at fn bb i) p`,`src` |-> `sccp_rf_op (sccp_trace_at fn bb i) src`,
+    `rds` |-> `sccp_rf_op (sccp_trace_at fn bb i) rds`,`p'` |-> `sccp_rf_op (sccp_trace_at fn bb j) p'`,
+    `rds'` |-> `sccp_rf_op (sccp_trace_at fn bb j) rds'`] revert_forward_pair_segment) >>
+  impl_tac >-
+    (conj_tac >- (PURE_REWRITE_TAC[ASSUME ``bb'.bb_instructions = ys``] >> first_assum ACCEPT_TAC) >>
+     qpat_x_assum `bb.bb_instructions = _ ++ _` (K ALL_TAC) >>
+     qpat_x_assum `i = LENGTH pre` (K ALL_TAC) >> qpat_x_assum `j = LENGTH pre + _` (K ALL_TAC) >>
+     `i <= LENGTH bb.bb_instructions` by decide_tac >>
+     fs[] >> mp_tac sccp_rf_same_after >> impl_tac >- simp[] >>
+     disch_then (fn th =>
+       mp_tac (Q.SPECL [`i`,`src`,`Lit 0w`] th) >>
+       mp_tac (Q.SPECL [`i`,`p`,`resolve_block_assigns (REVERSE mid) p'`] th) >>
+       mp_tac (Q.SPECL [`i`,`rds`,`resolve_block_assigns (REVERSE mid) rds'`] th)) >>
+     simp[Abbr `ys`,const_subst_op_def]) >>
+  qpat_x_assum `i = LENGTH pre` (K ALL_TAC) >> qpat_x_assum `j = LENGTH pre + _` (K ALL_TAC) >>
+  `i <= LENGTH ys /\ j <= LENGTH ys` by decide_tac >>
+  `i + SUC (j - SUC i) = j` by decide_tac >> simp[Abbr `ms`,LENGTH_DROP]
+QED
+
+Triviality sccp_rf_function:
+  wf_function f /\ fn_inst_wf f /\ sccp_function f = SOME g /\ in_revert_forward f s ==>
+  in_revert_forward g s
+Proof
+  simp[in_revert_forward_def] >> strip_tac >>
+  `lookup_block s.vs_current_bb g.fn_blocks =
+    SOME (bb with bb_instructions := sccp_rf_image f bb)` by
+    (drule sccp_block_image >> disch_then SUBST1_TAC >> simp[lookup_block_map]) >>
+  simp[revert_forward_at_def] >>
+  `lookup_block bb.bb_label f.fn_blocks = SOME bb` by metis_tac[lookup_block_label] >>
+  fs[revert_forward_at_def] >> qexists_tac `j`
+  >- (disj1_tac >> irule sccp_rf_pair >> qexistsl_tac [`bb`,`f`] >> simp[]) >>
+  disj2_tac >> irule sccp_rf_pair >> qexistsl_tac [`bb`,`f`] >> simp[]
+QED
+
 Theorem sccp_revert_forward_transfer:
   wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ sccp_function f = SOME g /\
   lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
@@ -914,7 +1143,7 @@ Theorem sccp_revert_forward_transfer:
   in_revert_forward f s ==>
   in_revert_forward g s
 Proof
-  cheat
+  metis_tac[sccp_rf_function]
 QED
 
 Theorem sccp_decode_read_transfer:
