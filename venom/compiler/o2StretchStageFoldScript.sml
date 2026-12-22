@@ -783,7 +783,7 @@ Proof
 QED
 
 Triviality stretch_prune_caller:
-  frame_reachable root X stk PG G tn g ei s /\
+  frame_reachable F root X stk PG G tn g ei s /\
   EVERY wf_function X.ctx_functions /\ ~fn_is_context_entry X g ==>
   ?caller. MEM caller X.ctx_functions /\ MEM g.fn_name (fn_invoke_targets caller)
 Proof
@@ -1624,8 +1624,10 @@ Proof
        (irule_at Any) >>
      qpat_x_assum `mid_fn_rel _ _ _ _ _ _` (irule_at Any) >>
      `ctx_labels_bound (stretch_ctx C form p f) vs'.vs_labels` by
-       (qpat_x_assum `!p g L. _` (qspecl_then [`p`, `f`, `vs'.vs_labels`] mp_tac) >>
-        impl_tac >- simp[] >> simp[]) >>
+       (* the premise's label map has a free range type: use one of the same domain *)
+       (first_assum (qspecl_then [`p`, `f`, `FUN_FMAP (\l. ARB) (FDOM vs'.vs_labels)`] mp_tac) >>
+        impl_tac >- simp[FUN_FMAP_DEF] >>
+        rewrite_tac [ctx_labels_bound_def] >> simp[FUN_FMAP_DEF]) >>
      rpt conj_tac >|
      [simp[stretch_ctx_entry],
       simp[],
@@ -1641,12 +1643,15 @@ Proof
        (\e. FST e <> f /\ Del e)` by
         (simp[FUN_EQ_THM] >> gen_tac >> eq_tac >> rw[] >> gvs[]) >>
       pop_assum (fn th => fs[th]) >>
+      qpat_assum `!g. MEM g (ctx_fn_names C) ==> ?runner:string. _`
+        (qspec_then `f` mp_tac) >>
+      impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
       irule_at Any stretch_entry_le_sites >>
       qpat_x_assum `fmp_stretch_entry _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
         (irule_at Any) >>
       qpat_x_assum `fmp_stretch_root _ _ _ _ _ _ _` (irule_at Any) >>
       qpat_x_assum `fmp_stretch_callees _ _ _ _ _ _ _` (irule_at Any) >>
-      qexists_tac `rpolicy` >> simp[] >> qexists_tac `names` >> simp[],
+      qexistsl_tac [`runner`, `rpolicy`, `names`] >> simp[],
       BETA_TAC >> gen_tac >>
       qspecl_then [`e`, `f`, `Del`,
                    `\q. ~?i. MEM i (fn_insts (form q f)) /\ i.inst_id = SND e`, `p`]
