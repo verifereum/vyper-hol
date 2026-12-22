@@ -90,7 +90,7 @@ QED
 
 Theorem rma_origin_pointer_preserving:
   !fn_meta fn inst u v k.
-    ssa_form fn /\ MEM inst (fn_insts fn) /\ inst_wf inst /\
+    MEM inst (fn_insts fn) /\ inst_wf inst /\
     is_pointer_preserving_op inst.inst_opcode /\
     MEM (Var u) inst.inst_operands /\ MEM v inst.inst_outputs /\
     rma_origin (fn_var_defs fn)
