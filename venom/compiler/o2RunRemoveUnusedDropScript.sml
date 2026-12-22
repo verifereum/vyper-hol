@@ -576,6 +576,24 @@ Proof
   cheat
 QED
 
+Triviality ru_drop_keeps_nonalloca:
+  unused_alloca_drop fn fn' /\ MEM bb fn.fn_blocks /\
+  MEM i bb.bb_instructions /\ i.inst_opcode <> ALLOCA ==>
+  MEM i (fn_insts fn')
+Proof
+  simp[unused_alloca_drop_def] >> strip_tac >>
+  simp[fn_insts_def,fn_insts_blocks_MEM,MEM_MAP,MEM_FILTER,PULL_EXISTS] >>
+  qexists_tac `bb` >> simp[] >> metis_tac[]
+QED
+
+Triviality ru_drop_filter_prefix_mono:
+  !xs (keep:instruction -> bool) m n.
+    m <= n ==> LENGTH (FILTER keep (TAKE m xs)) <= LENGTH (FILTER keep (TAKE n xs))
+Proof
+  Induct >> simp[] >> rpt gen_tac >>
+  Cases_on `m` >> Cases_on `n` >> Cases_on `keep h` >> simp[]
+QED
+
 (* 8b. The source window of ru_drop_inv's second arm and the target window
    of drop_revert_tail open with the same copy. *)
 Theorem ru_drop_window_tie:
@@ -589,7 +607,42 @@ Theorem ru_drop_window_tie:
   e' = LENGTH (FILTER (\i. MEM i (fn_insts fn')) (TAKE e bb.bb_instructions)) /\
   EL b' bb'.bb_instructions = EL b bb.bb_instructions
 Proof
-  cheat
+  strip_tac >>
+  `MEM bb fn.fn_blocks` by metis_tac[venomExecPropsTheory.lookup_block_MEM] >>
+  qpat_assum `drop_control fn fn' s t` (strip_assume_tac o PURE_REWRITE_RULE [drop_control_def]) >>
+  rename1 `t.vs_inst_idx = LENGTH (FILTER _ (TAKE s.vs_inst_idx ctrl_bb.bb_instructions))` >>
+  `ctrl_bb = bb` by metis_tac[optionTheory.SOME_11] >>
+  pop_assum SUBST_ALL_TAC >>
+  `bb' = bb with bb_instructions := FILTER (\i. MEM i (fn_insts fn')) bb.bb_instructions` by
+    metis_tac[optionTheory.SOME_11] >>
+  qabbrev_tac `keep = \i. MEM i (fn_insts fn')` >>
+  qabbrev_tac `b1 = LENGTH (FILTER keep (TAKE b bb.bb_instructions))` >>
+  qabbrev_tac `e1 = LENGTH (FILTER keep (TAKE e bb.bb_instructions))` >>
+  `revert_forward_pair bb' b1 e1` by
+    (mp_tac ru_drop_window_filter >> simp[Abbr `keep`,Abbr `b1`,Abbr `e1`]) >>
+  `b < LENGTH bb.bb_instructions /\ (EL b bb.bb_instructions).inst_opcode = RETURNDATACOPY` by
+    (qpat_assum `revert_forward_pair bb b e`
+      (strip_assume_tac o PURE_REWRITE_RULE [revert_forward_pair_def]) >>
+     fs[get_instruction_def,AllCaseEqs()]) >>
+  `keep (EL b bb.bb_instructions)` by
+    (simp[Abbr `keep`] >> irule ru_drop_keeps_nonalloca >>
+     `(EL b bb.bb_instructions).inst_opcode <> ALLOCA` by simp[] >>
+     metis_tac[EL_MEM]) >>
+  `SUC b1 = LENGTH (FILTER keep (TAKE (SUC b) bb.bb_instructions))` by
+    (mp_tac (Q.ISPECL [`bb.bb_instructions`,`keep:instruction -> bool`,`b:num`] filter_take_keep) >>
+     simp[Abbr `b1`]) >>
+  `b1 < t.vs_inst_idx /\ t.vs_inst_idx <= e1` by
+    (`SUC b <= s.vs_inst_idx` by decide_tac >>
+     `SUC b1 <= t.vs_inst_idx /\ t.vs_inst_idx <= e1` suffices_by decide_tac >>
+     conj_tac
+     >- (qpat_assum `SUC b1 = _` (fn th => PURE_REWRITE_TAC [th]) >>
+         simp[Abbr `keep`,ru_drop_filter_prefix_mono])
+     >> simp[Abbr `keep`,Abbr `e1`,ru_drop_filter_prefix_mono]) >>
+  `b' = b1 /\ e' = e1` by
+    metis_tac[Q.INST [`bb` |-> `bb'`,`k` |-> `t.vs_inst_idx`,
+                      `b` |-> `b1`,`e` |-> `e1`] ru_drop_window_unique] >>
+  mp_tac (Q.ISPECL [`bb.bb_instructions`,`keep:instruction -> bool`,`b:num`] filter_take_el) >>
+  simp[Abbr `keep`,Abbr `b1`,Abbr `e1`]
 QED
 
 (* 9. No case but the copy's step enters a window: an ordinary step, a
