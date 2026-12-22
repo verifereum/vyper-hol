@@ -179,7 +179,7 @@ Proof
 QED
 
 Theorem drop_assign_frame:
-  wf_ssa func /\ wf_function func /\ make_ssa_input_ok func /\ MEM bb func.fn_blocks /\
+  wf_ssa func /\ wf_function func /\ MEM bb func.fn_blocks /\
   b < t.vs_inst_idx /\ t.vs_inst_idx < LENGTH bb.bb_instructions /\
   (EL b bb.bb_instructions).inst_opcode = RETURNDATACOPY /\
   (EL b bb.bb_instructions).inst_operands = [p; src; rds] /\
