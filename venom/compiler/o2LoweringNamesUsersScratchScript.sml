@@ -719,6 +719,8 @@ Theorem restore_typed_store_positions:
   compile_store_memory_typed cenv dst elem src src_ty st = ((),st') /\
   (!x. dst = Var x ==> not_fresh_at st x) /\
   (!x. src = Var x ==> not_fresh_at st x) /\
+  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+  compile_state_ok st' /\
   ^restore_copy_cut fn closing r v st st' ==>
   inl_restore_redefined_before_use fn closing r {v}
 Proof
@@ -731,6 +733,8 @@ Theorem restore_slot_copy_positions:
   (!x. dst = Var x ==> not_fresh_at st x) /\
   (!x. src = Var x ==> not_fresh_at st x) /\
   (!x. count_op = Var x ==> not_fresh_at st x) /\
+  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+  compile_state_ok st' /\
   ^restore_copy_cut fn closing r v st st' ==>
   inl_restore_redefined_before_use fn closing r {v}
 Proof
@@ -1647,6 +1651,10 @@ QED
    to one of the two concrete copy runs that supplies its own result. *)
 Theorem restore_extend_positions:
   compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') /\
+  plain_operand (not_fresh_at st) st dst /\
+  value_shape_ok (not_fresh_at st) st src_vv /\
+  (!b. cenv.ce_imm_alloca = SOME b ==> plain_operand (not_fresh_at st) st b) /\
+  ^restore_extend_window_cut fn opening a mids closing r st st' /\
   ^restore_extend_cut fn opening a closing r st st' /\
   wf_function fn /\ extend_restore_ok fn.fn_blocks opening a mids closing r /\
   (EL a opening.bb_instructions).inst_outputs = [root] ==>
@@ -1657,6 +1665,7 @@ Theorem restore_extend_positions:
       compile_store_memory_typed cenv dst_elem elem src_elem src_ty sc = ((),sc') /\
       (!x. dst_elem = Var x ==> not_fresh_at sc x) /\
       (!x. src_elem = Var x ==> not_fresh_at sc x) /\
+      compile_state_ok sc' /\
       ^restore_copy_cut fn closing r v sc sc') \/
     (?src_data dst_slot count_op transient sc sc'.
       compile_copy_elements_to_slots cenv src_data dst_slot elem count_op transient sc =
@@ -1664,6 +1673,7 @@ Theorem restore_extend_positions:
       (!x. dst_slot = Var x ==> not_fresh_at sc x) /\
       (!x. src_data = Var x ==> not_fresh_at sc x) /\
       (!x. count_op = Var x ==> not_fresh_at sc x) /\
+      compile_state_ok sc' /\
       ^restore_copy_cut fn closing r v sc sc')
 Proof
   cheat
@@ -1671,8 +1681,13 @@ QED
 
 Theorem restore_extend_cut_discipline:
   compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') /\
+  plain_operand (not_fresh_at st) st dst /\
+  value_shape_ok (not_fresh_at st) st src_vv /\
+  (!b. cenv.ce_imm_alloca = SOME b ==> plain_operand (not_fresh_at st) st b) /\
+  ^restore_extend_window_cut fn opening a mids closing r st st' /\
   ^restore_extend_cut fn opening a closing r st st' /\
   wf_function fn /\ extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
   (EL a opening.bb_instructions).inst_outputs = [root] ==>
   inl_restore_confined fn opening a mids closing r /\
   inl_restore_redefined_before_use fn closing r (pointer_derived_vars fn {root})
@@ -1703,6 +1718,10 @@ Theorem lowered_inl_restore_discipline_from_cuts:
       ?opening a mids cenv dst loc elem cap src_ty src_vv st st'.
         extend_restore_ok fn.fn_blocks opening a mids closing r /\
         compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') /\
+        plain_operand (not_fresh_at st) st dst /\
+        value_shape_ok (not_fresh_at st) st src_vv /\
+        (!b. cenv.ce_imm_alloca = SOME b ==> plain_operand (not_fresh_at st) st b) /\
+        ^restore_extend_window_cut fn opening a mids closing r st st' /\
         ^restore_extend_cut fn opening a closing r st st') ==>
   EVERY inl_restore_discipline unit.cu_context.ctx_functions
 Proof
@@ -1724,6 +1743,10 @@ Theorem lowered_unit_setfmp_extend_anchored_cut:
   ?opening a mids cenv dst loc elem cap src_ty src_vv st st'.
     extend_restore_ok fn.fn_blocks opening a mids closing r /\
     compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') /\
+    plain_operand (not_fresh_at st) st dst /\
+    value_shape_ok (not_fresh_at st) st src_vv /\
+    (!b. cenv.ce_imm_alloca = SOME b ==> plain_operand (not_fresh_at st) st b) /\
+    ^restore_extend_window_cut fn opening a mids closing r st st' /\
     ^restore_extend_cut fn opening a closing r st st'
 Proof
   cheat
