@@ -341,7 +341,7 @@ Proof
 QED
 
 (* Induct after the dispatch prefix, then attach that prefix with prev empty. *)
-Theorem runtime_grouped_entry_scoped_tail:
+val grouped_tail_statement = ``
   compile_state_ok first /\ shape_state first /\ plain_operand (K T) first mid /\
   EVERY (external_group_shape_mode_ok F) groups /\ fallback_shape_mode_ok F fb /\
   EVERY (external_job_shape_mode_ok (\v. not_fresh_at first v) F first) prev /\
@@ -370,10 +370,7 @@ Theorem runtime_grouped_entry_scoped_tail:
   (case fb of NONE => compile_empty_revert | SOME (ce,pay,nr,key,trans,view,fbody,rt) =>
     compile_fallback_body ce pay nr key trans view fbody rt) fb_start = ((),last) ==>
   peak_region_with_scoped_extend_runs mods w allowed (set labels) first last /\
-  shape_state last
-Proof
-  cheat
-QED
+  shape_state last``
 
 Triviality grouped_cut_shape:
   shape_state first /\ plain_operand (K T) first mid /\
@@ -403,7 +400,7 @@ Proof
 QED
 
 val grouped_tail_contract =
-  let val tm = concl runtime_grouped_entry_scoped_tail
+  let val tm = grouped_tail_statement
       fun var name = valOf (List.find (fn v => fst (dest_var v) = name) (free_vars tm))
   in mk_abs (var "groups", list_mk_forall
       (map var ["first", "prev", "prior_labels", "rows", "labels", "jobs"], tm)) end
@@ -776,4 +773,43 @@ Proof
   MATCH_MP_TAC abiDecoderCountersTheory.abi_decoder_vars_mono_ignore_bind >>
   simp[externalEntryChecksTheory.compile_entry_checks_vars_mono,
        externalEntryChecksTheory.compile_external_function_body_vars_mono]
+QED
+
+Triviality grouped_tail_with_single:
+  (!sel pkg gs. ^grouped_tail_contract gs ==> ^grouped_tail_contract (ExternalSingle sel pkg::gs)) ==>
+  ^grouped_tail_contract groups
+Proof
+  BETA_TAC >> strip_tac >> Induct_on `groups`
+  >- (qpat_x_assum `!sel pkg gs. _` kall_tac >> rpt gen_tac >> Cases_on `rows` >>
+      simp_tac bool_ss [compile_external_groups_def, comp_return_def, LIST_REL_def,
+        EVERY_DEF, pairTheory.PAIR_EQ, MAP, FLAT, APPEND, APPEND_NIL] >> strip_tac >>
+      qpat_assum `labels = _` SUBST_ALL_TAC >>
+      qpat_assum `first = dispatch_end` (SUBST_ALL_TAC o SYM) >>
+      qpat_assum `[] = jobs` (SUBST_ALL_TAC o SYM) >>
+      match_mp_tac (SIMP_RULE bool_ss [] (Q.INST [`jobs` |-> `prev`,
+        `k` |-> `fb_label`, `ls` |-> `prior_labels`] runtime_grouped_entry_scoped_empty)) >>
+      RULE_ASSUM_TAC (CONV_RULE (REDEPTH_CONV ETA_CONV)) >> fs[MEM] >>
+      conj_tac
+      >- (gen_tac >> strip_tac >> qpat_assum `!lbl. _ ==> label_external first lbl` (qspec_then `l` mp_tac) >> fs[]) >>
+      Cases_on `fb` >> fs[] >> PairCases_on `x` >> fs[]) >>
+  Cases >> BETA_TAC
+  >- (qpat_assum `!sel pkg gs. _` (qspecl_then [`p`,`p0`,`groups`] mp_tac) >>
+      impl_tac >- first_assum ACCEPT_TAC >> disch_then (ACCEPT_TAC o CONV_RULE (REDEPTH_CONV BETA_CONV))) >>
+  match_mp_tac (CONV_RULE (REDEPTH_CONV BETA_CONV) runtime_grouped_defaults_scoped_arm) >>
+  first_assum (ACCEPT_TAC o CONV_RULE (REDEPTH_CONV BETA_CONV))
+QED
+
+Triviality grouped_single_scope_compose:
+  peak_region_with_scoped_extend_runs mods w allowed {k} first done /\
+  peak_region_with_scoped_extend_runs mods w allowed pending done last /\
+  first.cs_next_var <= done.cs_next_var /\ done.cs_next_var <= last.cs_next_var /\
+  ^outside_code first done last ==>
+  peak_region_with_scoped_extend_runs mods w allowed (k INSERT pending) first last
+Proof
+  simp_tac bool_ss [] >> strip_tac >>
+  irule (SIMP_RULE bool_ss [] peak_target_region_step_compose_scoped_extend_runs) >>
+  qexists_tac `done` >> asm_rewrite_tac[] >> conj_tac >>
+  irule (el 4 (CONJUNCTS peak_target_region_step_rules))
+  >- (qexistsl_tac [`allowed`,`{k}`] >> simp[]) >>
+  qexistsl_tac [`allowed`,`pending`] >> simp[SUBSET_DEF]
 QED
