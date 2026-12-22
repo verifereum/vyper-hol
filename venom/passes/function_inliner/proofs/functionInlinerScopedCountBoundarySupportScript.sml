@@ -34,8 +34,10 @@ Ancestors
   functionInlinerSiteScalarStep
   functionInlinerSiteShape
   functionInlinerSpliceHistory
-  lowerDloadPtrRetpcClean
-  loweringBudgetPathDeterminism
+  lowerDloadPtrRetpcClean lowerDloadPtrRawReachable
+  loweringBudgetPathDeterminism loweringBudgetStoreRecorder
+  loweringCallBudgetHistory ptrDiscipline venomInst contextCodegenRel
+  list rich_list
   o2FunctionInlinerContract
 
 (* Diagnostic only. Original exported statements from the scoped line. *)
@@ -98,58 +100,6 @@ Theorem inl_advance_mload_ranges:
     eval_operand (inl_map_operand f.if_var op) t = SOME y /\
     !k mask. k < 32 /\ w2n x + k NOTIN mask ==>
       inl_memory_demand sites dyn lo mask (w2n x + k) (w2n y + k)
-Proof
-  cheat
-QED
-
-Theorem inl_boundary_segment_reachable:
-  !pre q qe. joint_segment C q pre qe /\ joint_config_reachable vs C q ==>
-    joint_config_reachable vs C qe
-Proof
-  cheat
-QED
-
-Theorem inl_budget_replay_alloca_reach:
-  lower_budget_entry_point vs C root /\
-  (!f. MEM f C.ctx_functions ==> ALL_DISTINCT (fn_labels f)) /\
-  lower_budget_path F (D,lo,explicit,C) root actual amarks last_point /\
-  lower_budget_path F (D,lo,explicit,C) root replay rmarks point /\
-  LENGTH replay <= LENGTH actual /\
-  vs.vs_alloca_next < dimword (:256) /\
-  (ctx_has_dalloca C ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
-  EVERY (lower_event_obeys (\G tn fn i s. inliner_allocation_fits vs C i s)) actual /\
-  active_inst point.bp_fn i point.bp_state ==>
-  guarded_frame_reachable vs C point.bp_stack point.bp_params
-    point.bp_prov point.bp_taint point.bp_fn i point.bp_state
-Proof
-  cheat
-QED
-
-Theorem inl_budget_replay_allocation_fit:
-  lower_budget_entry_point vs C root /\
-  (!f. MEM f C.ctx_functions ==> ALL_DISTINCT (fn_labels f)) /\
-  lower_budget_path F (D,lo,explicit,C) root actual amarks last_point /\
-  lower_budget_path F (D,lo,explicit,C) root replay rmarks point /\
-  LENGTH replay < LENGTH actual /\
-  EVERY (lower_event_obeys (\G tn fn i s. inliner_allocation_fits vs C i s)) actual /\
-  vs.vs_alloca_next < dimword (:256) /\
-  (ctx_has_dalloca C ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
-  active_inst point.bp_fn i point.bp_state ==>
-  inliner_allocation_fits vs C i point.bp_state /\
-  point.bp_state.vs_alloca_next < dimword (:256) /\
-  (ctx_has_dalloca C ==> point.bp_state.vs_alloca_next <= w2n vs.vs_initial_fmp)
-Proof
-  cheat
-QED
-
-Theorem inl_budget_replay_guard:
-  lower_budget_entry_point vs C root /\
-  (!f. MEM f C.ctx_functions ==> ALL_DISTINCT (fn_labels f)) /\
-  lower_budget_path F (D,lo,explicit,C) root actual amarks last_point /\
-  lower_budget_path F (D,lo,explicit,C) root replay rmarks point /\
-  LENGTH replay < LENGTH actual /\ EVERY (lower_event_obeys Q) actual /\
-  active_inst point.bp_fn i point.bp_state ==>
-  Q point.bp_prov point.bp_taint point.bp_fn i point.bp_state
 Proof
   cheat
 QED
@@ -271,16 +221,6 @@ Theorem inl_fit_match_retained_djmp_selector:
     step_inst 0 C' a.ia_inst a.ia_state = OK (jump_to l a.ia_state) /\
     inl_R lo D tn sites dyn ids [f with if_state := jump_to l f.if_state]
       (jump_to l a.ia_state)
-Proof
-  cheat
-QED
-
-Theorem inl_frame_reachable_while_guarded:
-  !Q vs C stk PG G tn fn i s. frame_reachable_while F Q vs C stk PG G tn fn i s ==>
-    vs.vs_alloca_next < dimword (:256) /\
-    (ctx_has_dalloca C ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
-    (!G tn fn i s. Q G tn fn i s ==> inliner_allocation_fits vs C i s) ==>
-    guarded_frame_reachable vs C stk PG G tn fn i s
 Proof
   cheat
 QED
@@ -846,7 +786,18 @@ Theorem inl_room_record_value_ghosts:
     q.bp_prov = step_prov p.bp_params p.bp_prov i post /\
     q.bp_taint = step_taint i p.bp_state post p.bp_taint
 Proof
-  cheat
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qabbrev_tac `q = p with <|
+    bp_state := post with vs_inst_idx := SUC p.bp_state.vs_inst_idx;
+    bp_prov := step_prov p.bp_params p.bp_prov i post;
+    bp_taint := step_taint i p.bp_state post p.bp_taint |>` >>
+  `q.bp_fn = p.bp_fn /\ q.bp_stack = p.bp_stack /\
+   q.bp_state = post with vs_inst_idx := SUC p.bp_state.vs_inst_idx` by
+    simp[Abbr `q`] >>
+  mp_tac (Q.INST [`j` |-> `next`, `t` |-> `post`, `ctx` |-> `C`,
+                  `checked` |-> `F`] (SPEC_ALL lower_budget_path_next)) >>
+  impl_tac >- simp[Abbr `q`] >>
+  disch_tac >> goal_assum drule >> simp[Abbr `q`]
 QED
 
 Theorem inl_scalar_label_defined_at:
@@ -897,38 +848,6 @@ Theorem inl_site_replay_projected_exit_pair_at_shape_row:
   ALL_DISTINCT (fn_labels a.ia_fn) /\
   ?j. active_inst a.ia_fn j a.ia_state /\ j.inst_opcode = i.inst_opcode /\
       inl_exit_pair D r (step_inst_base j a.ia_state)
-Proof
-  cheat
-QED
-
-Theorem inl_splice_recorded_copy_cut:
-  lower_budget_path F (D,lo,explicit,C') troot th tmarks tq /\
-  lower_budget_path F (D',lo',explicit',C') troot actual amarks u /\
-  troot.bp_stack = [] /\ MEM troot.bp_fn C'.ctx_functions /\
-  (!f. MEM f C'.ctx_functions ==> ALL_DISTINCT (fn_labels f)) /\
-  LENGTH actual < LENGTH th /\ active_inst u.bp_fn i u.bp_state /\
-  EL (LENGTH actual) th = BudgetStep m v j fuel res w /\
-  MEM j.inst_opcode [ASSIGN; JMP] ==>
-  MEM i.inst_opcode [ASSIGN; JMP]
-Proof
-  cheat
-QED
-
-Theorem inl_splice_recorded_last_suffix:
-  inl_splice_recorded_path C C' site root troot (h ++ [e]) (th ++ tail)
-    q tq (links ++ [(LENGTH h,LENGTH th)]) ==>
-  tail <> [] /\
-  EVERY (\event. case event of
-    BudgetStep k pre j fuel res post => MEM j.inst_opcode [ASSIGN; JMP]
-  | _ => F) (TL tail)
-Proof
-  cheat
-QED
-
-Theorem inl_splice_recorded_length:
-  !C C' site root troot h th q tq links.
-    inl_splice_recorded_path C C' site root troot h th q tq links ==>
-    LENGTH h <= LENGTH th
 Proof
   cheat
 QED
@@ -994,33 +913,27 @@ Theorem lower_budget_entry_point_members:
   lower_budget_entry_point vs C p ==>
   p.bp_stack = [] /\ MEM p.bp_fn C.ctx_functions
 Proof
-  cheat
+  simp[lower_budget_entry_point_def] >> metis_tac[lookup_function_MEM]
 QED
 
 Theorem lower_budget_entry_point_reachable_while:
   lower_budget_entry_point vs C p /\ active_inst p.bp_fn i p.bp_state ==>
   frame_reachable_while F Q vs C p.bp_stack p.bp_params p.bp_prov p.bp_taint p.bp_fn i p.bp_state
 Proof
-  cheat
+  simp[lower_budget_entry_point_def] >>
+  metis_tac[frame_reachable_while_entry]
 QED
 
 Theorem lower_budget_entry_point_unique:
   lower_budget_entry_point vs C p /\ lower_budget_entry_point vs C q ==> p = q
 Proof
-  cheat
-QED
-
-Theorem lower_budget_path_cursor_sync:
-  !checked1 checked2 D1 lo1 explicit1 D2 lo2 explicit2 ctx p
-    h1 marks1 q1 h2 marks2 q2.
-    p.bp_stack = [] /\ MEM p.bp_fn ctx.ctx_functions /\
-    (!fn. MEM fn ctx.ctx_functions ==> ALL_DISTINCT (fn_labels fn)) /\
-    lower_budget_path checked1 (D1,lo1,explicit1,ctx) p h1 marks1 q1 /\
-    lower_budget_path checked2 (D2,lo2,explicit2,ctx) p h2 marks2 q2 /\
-    LENGTH h1 = LENGTH h2 ==>
-    q1 = q2 /\ MAP lower_event_consumes h1 = MAP lower_event_consumes h2
-Proof
-  cheat
+  simp [lower_budget_entry_point_def] >> rpt strip_tac >>
+  rename1 `fn_entry_label p.bp_fn = SOME a` >>
+  rename1 `fn_entry_label q.bp_fn = SOME b` >>
+  `p.bp_fn = q.bp_fn` by metis_tac[optionTheory.SOME_11] >>
+  `a = b` by metis_tac[optionTheory.SOME_11] >>
+  `p.bp_state = q.bp_state` by (fs[enters_block_def] >> gvs[]) >>
+  simp[lower_budget_point_component_equality]
 QED
 
 Theorem lower_budget_path_reachable_while:
@@ -1036,8 +949,188 @@ Theorem lower_budget_path_reachable_while:
         frame_reachable_while F Q vs C q.bp_stack q.bp_params
           q.bp_prov q.bp_taint q.bp_fn i q.bp_state
 Proof
-  cheat
+  ho_match_mp_tac lower_budget_path_ind >> rpt conj_tac >>
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  gvs[EVERY_APPEND, lower_event_obeys_def] >>
+  rpt strip_tac >> first_x_assum (qspecl_then [`Q`, `vs`] mp_tac) >> simp[] >>
+  disch_then (drule_then assume_tac)
+  >- metis_tac[SRULE [mode_step_taint_false]
+      (Q.SPEC `F` frame_reachable_while_next)]
+  >- metis_tac[frame_reachable_while_block]
+  >- metis_tac[SRULE [callee_entry_taint_false]
+      (Q.SPEC `F` frame_reachable_while_call)]
+  >- metis_tac[frame_reachable_while_ret]
 QED
+
+Theorem lower_budget_frame_history_while[local]:
+  !Q vs ctx stk PG G tn fn inst s.
+    frame_reachable_while F Q vs ctx stk PG G tn fn inst s ==>
+    !D lo explicit. ~vs.vs_halted ==>
+    ?name entry lbl entered h marks.
+      ctx.ctx_entry = SOME name /\
+      lookup_function name ctx.ctx_functions = SOME entry /\
+      fn_entry_label entry = SOME lbl /\
+      enters_block entry
+        (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl;
+                    vs_inst_idx := 0 |>) entered /\
+      lower_budget_path F (D,lo,explicit,ctx)
+        <| bp_stack := []; bp_params := []; bp_prov := FEMPTY;
+           bp_taint := entry_taint; bp_fn := entry; bp_state := entered |>
+        h marks
+        <| bp_stack := stk; bp_params := PG; bp_prov := G;
+           bp_taint := tn; bp_fn := fn; bp_state := s |> /\
+      EVERY (lower_event_obeys Q) h
+Proof
+  ho_match_mp_tac (SRULE [mode_step_taint_false, callee_entry_taint_false]
+    (Q.SPEC `F` frame_reachable_while_ind)) >> rpt conj_tac >>
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac
+  >- suspend "entry"
+  >- suspend "next"
+  >- suspend "block"
+  >- suspend "call"
+  >- suspend "ret"
+QED
+
+Resume lower_budget_frame_history_while[entry]:
+  (rename1 `ctx.ctx_entry = SOME entry_name` >>
+      rename1 `fn_entry_label entry_fn = SOME entry_label` >>
+      rename1 `enters_block entry_fn _ entry_state` >>
+      qexistsl_tac [`entry_name`, `entry_fn`, `entry_label`,
+                    `entry_state`, `[]`, `[]`] >>
+      simp[] >> irule lower_budget_path_entry >>
+      simp[] >> conj_tac
+      >- (fs[contextCodegenRelTheory.enters_block_def] >>
+          drule venomExecProofsTheory.eval_phis_preserves_halted >> simp[]) >>
+      metis_tac[])
+QED
+
+Resume lower_budget_frame_history_while[next]:
+  (first_x_assum (qspecl_then [`D`, `lo`, `explicit`] mp_tac) >>
+      simp[] >> strip_tac >>
+      rename1 `lower_budget_path F (_,_,_,ctx0) _ history0 marks0
+        <| bp_stack := stk0; bp_params := PG0; bp_prov := G0;
+           bp_taint := tn0; bp_fn := fn0; bp_state := pre0 |>` >>
+      rename1 `step_inst fuel0 ctx0 i0 pre0 = OK post0` >>
+      qexistsl_tac [`name`, `entry`, `lbl`, `entered`] >>
+      asm_rewrite_tac[] >>
+      mp_tac (SIMP_RULE (srw_ss()) []
+        (Q.INST [`checked` |-> `F`, `D` |-> `D`, `lo` |-> `lo`,
+          `ctx` |-> `ctx0`, `explicit` |-> `explicit`, `root` |-> `<|bp_stack := []; bp_params := []; bp_prov := FEMPTY;
+                        bp_taint := entry_taint; bp_fn := entry; bp_state := entered|>`,
+          `h` |-> `history0`, `marks` |-> `marks0`,
+          `i` |-> `i0`, `j` |-> `inst'`, `fuel` |-> `fuel0`, `t` |-> `post0`,
+          `p` |-> `<| bp_stack := stk0; bp_params := PG0; bp_prov := G0;
+                      bp_taint := tn0; bp_fn := fn0; bp_state := pre0 |>`,
+          `q` |-> `<| bp_stack := stk0; bp_params := PG0;
+                      bp_prov := step_prov PG0 G0 i0 post0;
+                      bp_taint := step_taint i0 pre0 post0 tn0;
+                      bp_fn := fn0;
+                      bp_state := post0 with vs_inst_idx := SUC pre0.vs_inst_idx |>`]
+          (SPEC_ALL lower_budget_path_next))) >>
+      impl_tac >- asm_rewrite_tac[] >>
+      disch_then assume_tac >> goal_assum (drule_at Any) >>
+      simp[EVERY_APPEND, lower_event_obeys_def])
+QED
+
+Resume lower_budget_frame_history_while[block]:
+  (first_x_assum (qspecl_then [`D`, `lo`, `explicit`] mp_tac) >>
+      simp[] >> strip_tac >>
+      rename1 `lower_budget_path F (_,_,_,ctx0) _ history0 marks0
+        <| bp_stack := stk0; bp_params := PG0; bp_prov := G0;
+           bp_taint := tn0; bp_fn := fn0; bp_state := pre0 |>` >>
+      rename1 `step_inst fuel0 ctx0 i0 pre0 = OK post0` >>
+      rename1 `enters_block fn0 post0 entered0` >>
+      qexistsl_tac [`name`, `entry`, `lbl`, `entered`] >>
+      asm_rewrite_tac[] >>
+      mp_tac (SIMP_RULE (srw_ss()) []
+        (Q.INST [`checked` |-> `F`, `D` |-> `D`, `lo` |-> `lo`,
+          `ctx` |-> `ctx0`, `explicit` |-> `explicit`, `root` |-> `<|bp_stack := []; bp_params := []; bp_prov := FEMPTY;
+                        bp_taint := entry_taint; bp_fn := entry; bp_state := entered|>`,
+          `h` |-> `history0`, `marks` |-> `marks0`,
+          `i` |-> `i0`, `j` |-> `inst'`, `fuel` |-> `fuel0`, `t` |-> `post0`,
+          `entered` |-> `entered0`,
+          `p` |-> `<| bp_stack := stk0; bp_params := PG0; bp_prov := G0;
+                      bp_taint := tn0; bp_fn := fn0; bp_state := pre0 |>`,
+          `q` |-> `<| bp_stack := stk0; bp_params := PG0;
+                      bp_prov := entry_prov fn0 post0 G0;
+                      bp_taint := entry_taint_vars fn0 post0 tn0;
+                      bp_fn := fn0; bp_state := entered0 |>`]
+          (SPEC_ALL lower_budget_path_block))) >>
+      impl_tac >- asm_rewrite_tac[] >>
+      disch_then assume_tac >> goal_assum (drule_at Any) >>
+      simp[EVERY_APPEND, lower_event_obeys_def])
+QED
+
+Resume lower_budget_frame_history_while[call]:
+  (first_x_assum (qspecl_then [`D`, `lo`, `explicit`] mp_tac) >>
+      simp[] >> strip_tac >>
+      rename1 `lower_budget_path F (_,_,_,ctx0) _ history0 marks0
+        <| bp_stack := stk0; bp_params := PG0; bp_prov := G0;
+           bp_taint := tn0; bp_fn := fn0; bp_state := pre0 |>` >>
+      rename1 `setup_callee callee0 args0 pre0 = SOME cs0` >>
+      rename1 `eval_operands ops0 pre0 = SOME args0` >>
+      rename1 `active_inst fn0 inv0 pre0` >>
+      rename1 `enters_block callee0 cs0 entered0` >>
+      rename1 `decode_invoke inv0 = SOME (nm0,ops0)` >>
+      qexistsl_tac [`name`, `entry`, `lbl`, `entered`] >>
+      asm_rewrite_tac[] >>
+      mp_tac (SIMP_RULE (srw_ss()) []
+        (Q.INST [`checked` |-> `F`, `D` |-> `D`, `lo` |-> `lo`,
+          `ctx` |-> `ctx0`, `explicit` |-> `explicit`, `root` |-> `<|bp_stack := []; bp_params := []; bp_prov := FEMPTY;
+                        bp_taint := entry_taint; bp_fn := entry; bp_state := entered|>`,
+          `h` |-> `history0`, `marks` |-> `marks0`,
+          `nm` |-> `nm0`, `j` |-> `inst'`, `callee` |-> `callee0`,
+          `cs` |-> `cs0`, `args` |-> `args0`, `ops` |-> `ops0`,
+          `entered` |-> `entered0`,
+          `p` |-> `<| bp_stack := stk0; bp_params := PG0; bp_prov := G0;
+                      bp_taint := tn0; bp_fn := fn0; bp_state := pre0 |>`,
+          `q` |-> `<| bp_stack := <| cf_fn := fn0; cf_inst := inv0;
+                        cf_state := pre0; cf_params := PG0; cf_prov := G0;
+                        cf_tvar := tn0.t_var |> :: stk0;
+                      bp_params := MAP (op_prov G0) ops0;
+                      bp_prov := FEMPTY; bp_taint := tn0 with t_var := FEMPTY;
+                      bp_fn := callee0; bp_state := entered0 |>`]
+          (INST [mk_var ("inv", ``:instruction``) |-> ``inv0:instruction``]
+            (SPEC_ALL lower_budget_path_call)))) >>
+      impl_tac >- asm_rewrite_tac[] >>
+      disch_then assume_tac >> goal_assum (drule_at Any) >>
+      simp[EVERY_APPEND, lower_event_obeys_def])
+QED
+
+Resume lower_budget_frame_history_while[ret]:
+  (first_x_assum (qspecl_then [`D`, `lo`, `explicit`] mp_tac) >>
+      simp[] >> strip_tac >>
+      rename1 `lower_budget_path F (_,_,_,ctx0) _ history0 marks0
+        <| bp_stack := frame0::stk0; bp_params := PG0; bp_prov := G0;
+           bp_taint := tn0; bp_fn := fn0; bp_state := pre0 |>` >>
+      rename1 `bind_outputs _ _ _ = SOME post0` >>
+      rename1 `step_inst fuel ctx0 inst pre0 = IntRet ret s_end` >>
+      qexistsl_tac [`name`, `entry`, `lbl`, `entered`] >>
+      asm_rewrite_tac[] >>
+      mp_tac (SIMP_RULE (srw_ss()) []
+        (Q.INST [`checked` |-> `F`, `D` |-> `D`, `lo` |-> `lo`,
+          `ctx` |-> `ctx0`, `explicit` |-> `explicit`, `root` |-> `<|bp_stack := []; bp_params := []; bp_prov := FEMPTY;
+                        bp_taint := entry_taint; bp_fn := entry; bp_state := entered|>`,
+          `h` |-> `history0`, `marks` |-> `marks0`,
+          `i` |-> `inst`, `j` |-> `inst'`, `fuel` |-> `fuel`, `f` |-> `frame0`,
+          `stk` |-> `stk0`, `s'` |-> `post0`, `s_end` |-> `s_end`, `ret` |-> `ret`,
+          `p` |-> `<| bp_stack := frame0::stk0; bp_params := PG0; bp_prov := G0;
+                      bp_taint := tn0; bp_fn := fn0; bp_state := pre0 |>`,
+          `q` |-> `<| bp_stack := stk0; bp_params := frame0.cf_params;
+                      bp_prov := DRESTRICT frame0.cf_prov
+                        (COMPL (set frame0.cf_inst.inst_outputs));
+                      bp_taint := tn0 with t_var := DRESTRICT frame0.cf_tvar
+                        (COMPL (set frame0.cf_inst.inst_outputs));
+                      bp_fn := frame0.cf_fn;
+                      bp_state := post0 with vs_inst_idx :=
+                        SUC frame0.cf_state.vs_inst_idx |>`]
+          (SPEC_ALL lower_budget_path_ret))) >>
+      impl_tac >- asm_rewrite_tac[] >>
+      disch_then assume_tac >> goal_assum (drule_at Any) >>
+      simp[EVERY_APPEND, lower_event_obeys_def])
+QED
+Finalise lower_budget_frame_history_while
 
 Theorem lower_budget_reachable_while_recorded:
   frame_reachable_while F Q vs C stk PG G tn fn i s /\ ~vs.vs_halted ==>
@@ -1048,7 +1141,14 @@ Theorem lower_budget_reachable_while_recorded:
         bp_taint := tn; bp_fn := fn; bp_state := s|> /\
     EVERY (lower_event_obeys Q) history
 Proof
-  cheat
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule lower_budget_frame_history_while >>
+  disch_then (qspecl_then [`D`, `lo`, `explicit`] mp_tac) >> simp[] >>
+  disch_then (qx_choosel_then [`name`,`entry`,`lbl`,`entered`,`history`,`marks`]
+    (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  qexistsl_tac [`<|bp_stack := []; bp_params := []; bp_prov := FEMPTY;
+     bp_taint := entry_taint; bp_fn := entry; bp_state := entered|>`, `history`, `marks`] >>
+  simp[lower_budget_entry_point_def] >> metis_tac[]
 QED
 
 Theorem lower_budget_replay_next:
@@ -1062,7 +1162,115 @@ Theorem lower_budget_replay_next:
     lower_budget_path F (D,lo,explicit,C) root (replay ++ [ev]) marks next /\
     active_inst q.bp_fn i q.bp_state /\ Q q.bp_prov q.bp_taint q.bp_fn i q.bp_state
 Proof
-  cheat
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_then strip_assume_tac lower_budget_entry_point_members >>
+  qabbrev_tac `n = LENGTH (replay:lower_budget_event list)` >>
+  qpat_assum `lower_budget_path F _ root actual _ _`
+    (mp_tac o MATCH_MP (SPEC_ALL lower_budget_path_take)) >>
+  disch_then (qspec_then `SUC n` mp_tac) >>
+  impl_tac >- decide_tac >>
+  disch_then (qx_choosel_then [`at_cut`, `marks`]
+    (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  `TAKE (SUC n) actual = TAKE n actual ++ [EL n actual]` by
+    simp[TAKE_SUC_BY_TAKE, SNOC_APPEND] >>
+  `lower_event_obeys Q (EL n actual)` by fs[EVERY_EL] >>
+  qpat_x_assum `lower_budget_path F _ root (TAKE (SUC n) actual) marks at_cut`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [pairTheory.PAIR_EQ,
+      GSYM SNOC_APPEND, SNOC_11, NOT_SNOC_NIL] o
+     ONCE_REWRITE_RULE [lower_budget_path_cases] o
+     PURE_ONCE_REWRITE_RULE [ASSUME ``TAKE (SUC n) actual = TAKE n actual ++ [EL n actual]``]) >>
+  gvs[SNOC_APPEND, lower_event_obeys_def] >>
+  `LENGTH (TAKE n actual) = LENGTH (replay:lower_budget_event list)` by
+    simp[LENGTH_TAKE, Abbr `n`] >>
+  drule_all_then (assume_tac o CONJUNCT1) lower_budget_path_cursor_sync >>
+  gvs[] >>
+  qpat_assum `_ = EL n actual` (fn eq =>
+    qpat_assum `lower_budget_event_CASE (EL n actual) _ _ _`
+      (assume_tac o SIMP_RULE (srw_ss()) [] o PURE_ONCE_REWRITE_RULE [GSYM eq])) >>
+  qexists_tac `EL n actual` >>
+  qpat_assum `_ = EL n actual` (fn th => PURE_ONCE_REWRITE_TAC [GSYM th]) >>
+  qpat_assum `Abbrev (n = _)`
+    (fn th => PURE_ONCE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] th])
+  >- (irule_at (Pos hd) lower_budget_path_next >> simp[] >> metis_tac[])
+  >- (irule_at (Pos hd) lower_budget_path_block >> simp[] >> metis_tac[])
+  >- (irule_at (Pos hd) lower_budget_path_call >> simp[] >> metis_tac[])
+  >- (irule_at (Pos hd) lower_budget_path_ret >> simp[] >> metis_tac[])
+QED
+
+Theorem inl_budget_replay_guard:
+  lower_budget_entry_point vs C root /\
+  (!f. MEM f C.ctx_functions ==> ALL_DISTINCT (fn_labels f)) /\
+  lower_budget_path F (D,lo,explicit,C) root actual amarks last_point /\
+  lower_budget_path F (D,lo,explicit,C) root replay rmarks point /\
+  LENGTH replay < LENGTH actual /\ EVERY (lower_event_obeys Q) actual /\
+  active_inst point.bp_fn i point.bp_state ==>
+  Q point.bp_prov point.bp_taint point.bp_fn i point.bp_state
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_then strip_assume_tac lower_budget_entry_point_members >>
+  `MEM point.bp_fn C.ctx_functions` by metis_tac[lower_budget_path_current_fn_mem] >>
+  drule_all lower_budget_replay_next >> strip_tac >>
+  metis_tac[active_inst_block_lookup,optionTheory.SOME_11]
+QED
+
+Theorem inl_budget_replay_alloca_reach:
+  lower_budget_entry_point vs C root /\
+  (!f. MEM f C.ctx_functions ==> ALL_DISTINCT (fn_labels f)) /\
+  lower_budget_path F (D,lo,explicit,C) root actual amarks last_point /\
+  lower_budget_path F (D,lo,explicit,C) root replay rmarks point /\
+  LENGTH replay <= LENGTH actual /\
+  vs.vs_alloca_next < dimword (:256) /\
+  (ctx_has_dalloca C ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
+  EVERY (lower_event_obeys (\G tn fn i s. inliner_allocation_fits vs C i s)) actual /\
+  active_inst point.bp_fn i point.bp_state ==>
+  guarded_frame_reachable vs C point.bp_stack point.bp_params
+    point.bp_prov point.bp_taint point.bp_fn i point.bp_state
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_then strip_assume_tac lower_budget_entry_point_members >>
+  qpat_assum `lower_budget_path F _ root actual _ _`
+    (mp_tac o MATCH_MP (SPEC_ALL lower_budget_path_take)) >>
+  disch_then (qspec_then `LENGTH (replay:lower_budget_event list)` mp_tac) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (qx_choosel_then [`prefix_point`, `marks`] strip_assume_tac) >>
+  `prefix_point = point` by
+    (irule (cj 1 lower_budget_path_cursor_sync) >>
+     qexistsl_tac [`D`,`D`,`F`,`F`,`C`,`explicit`,`explicit`,
+       `TAKE (LENGTH (replay:lower_budget_event list)) actual`,`replay`,
+       `lo`,`lo`,`marks`,`rmarks`,`root`] >>
+     simp[LENGTH_TAKE]) >>
+  qpat_x_assum `prefix_point = point` SUBST_ALL_TAC >>
+  irule inl_frame_reachable_while_guarded >> simp[] >>
+  qexists_tac `\G tn fn i s. inliner_allocation_fits vs C i s` >> simp[] >>
+  qpat_assum `lower_budget_path F _ root (TAKE _ actual) marks point`
+    (mp_tac o MATCH_MP (SPEC_ALL lower_budget_path_reachable_while)) >>
+  disch_then (qspecl_then [`D`,`lo`,`explicit`,`C`,
+    `\G tn fn i s. inliner_allocation_fits vs C i s`,`vs`] mp_tac) >>
+  simp[EVERY_TAKE] >> metis_tac[lower_budget_entry_point_reachable_while]
+QED
+
+Theorem inl_budget_replay_allocation_fit:
+  lower_budget_entry_point vs C root /\
+  (!f. MEM f C.ctx_functions ==> ALL_DISTINCT (fn_labels f)) /\
+  lower_budget_path F (D,lo,explicit,C) root actual amarks last_point /\
+  lower_budget_path F (D,lo,explicit,C) root replay rmarks point /\
+  LENGTH replay < LENGTH actual /\
+  EVERY (lower_event_obeys (\G tn fn i s. inliner_allocation_fits vs C i s)) actual /\
+  vs.vs_alloca_next < dimword (:256) /\
+  (ctx_has_dalloca C ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
+  active_inst point.bp_fn i point.bp_state ==>
+  inliner_allocation_fits vs C i point.bp_state /\
+  point.bp_state.vs_alloca_next < dimword (:256) /\
+  (ctx_has_dalloca C ==> point.bp_state.vs_alloca_next <= w2n vs.vs_initial_fmp)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `LENGTH (replay:lower_budget_event list) <= LENGTH actual` by decide_tac >>
+  drule_all_then assume_tac inl_budget_replay_alloca_reach >>
+  drule_then strip_assume_tac inl_reach_guarded_frontier >> simp[] >>
+  mp_tac (BETA_RULE (Q.INST
+    [`Q` |-> `\G tn fn i s. inliner_allocation_fits vs C i s`]
+    (SPEC_ALL inl_budget_replay_guard))) >>
+  asm_rewrite_tac[]
 QED
 
 Theorem mapped_operand_taint_ok:

@@ -47,10 +47,7 @@ Theorem budget_path_sync[local]:
     !D lo explicit ctx checked2 D2 lo2 explicit2 h2 marks2 q2.
       cfg = (D,lo,explicit,ctx) /\
       root.bp_stack = [] /\ MEM root.bp_fn ctx.ctx_functions /\
-      (!fn. MEM fn ctx.ctx_functions ==>
-        ALL_DISTINCT (fn_labels fn) /\
-        !bb. MEM bb fn.fn_blocks ==>
-          phi_prefix_length bb.bb_instructions = 0) /\
+      (!fn. MEM fn ctx.ctx_functions ==> ALL_DISTINCT (fn_labels fn)) /\
       lower_budget_path checked2 (D2,lo2,explicit2,ctx) root h2 marks2 q2 /\
       LENGTH h = LENGTH h2 ==>
       q = q2 /\ MAP lower_event_consumes h = MAP lower_event_consumes h2
@@ -79,6 +76,19 @@ Proof
   qpat_assum `!op. is_terminator op ==> _` imp_res_tac >>
   gvs[step_inst_non_invoke, lower_event_consumes_def] >>
   metis_tac[budget_enters_unique]
+QED
+
+Theorem lower_budget_path_cursor_sync:
+  !checked1 checked2 D1 lo1 explicit1 D2 lo2 explicit2 ctx p
+    h1 marks1 q1 h2 marks2 q2.
+    p.bp_stack = [] /\ MEM p.bp_fn ctx.ctx_functions /\
+    (!fn. MEM fn ctx.ctx_functions ==> ALL_DISTINCT (fn_labels fn)) /\
+    lower_budget_path checked1 (D1,lo1,explicit1,ctx) p h1 marks1 q1 /\
+    lower_budget_path checked2 (D2,lo2,explicit2,ctx) p h2 marks2 q2 /\
+    LENGTH h1 = LENGTH h2 ==>
+    q1 = q2 /\ MAP lower_event_consumes h1 = MAP lower_event_consumes h2
+Proof
+  metis_tac[budget_path_sync]
 QED
 
 Theorem lower_budget_path_equal_length_sync:
