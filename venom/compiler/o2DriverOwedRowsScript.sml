@@ -4,6 +4,7 @@
  * still to be supplied, not a result.
  *
  *   1  o2_dft_stage                        position 59, with a halting CREATE
+ *      o2_dft_stage_static_shadow          the same at a static entry's shadow
  *   2  o2_pipeline_static_write_free       static entry, whole pipeline
  *   3  function_inliner_fuel_terminates    the use of the inliner's fuel map
  *   4  o2_stage_no_djmp                    no DJMP at any walk form (proved)
@@ -24,6 +25,7 @@ Ancestors
   o2UnitShapeDefs unitShapeDefs fnScheduleRowContract functionInlinerFuel
   functionInlinerContract o2FunctionInlinerContract functionInlinerDefs
   o2ScfgDjumpSccpRow o2RunAssignElim o2DseStale o2StaticStageLift staticShadowDefs dftWaveStaticGasContract
+  o2PtrRow o2LateRow loadElimSites ptrDiscipline contextRawReachable venomWf
   unitTransformDefs unitMemInv venomPipelineRunner venomPipelineDriver
   venomPassSchedule venomCompilerWf o2DataLayout irSupply callLayoutDefs fcgDefs
   codegenRel stackPlanGen passSimulationDefs venomExecSemantics venomInst
@@ -35,15 +37,8 @@ val driver_hyps =
 
 (* ===== 1. DFT at position 59 ===== *)
 
-(* The source reads the target's gas words in its own order, so it runs from
-   vs with some other reading stream, fixed before D and the fuel.  Where a
-   target state breaks the memory row, the source has already stopped in an
-   oversized CREATE and every terminating source run halts exceptionally. *)
-Theorem o2_dft_stage:
-  ctx_pass_stage rpolicy (CFP_Simple VP_DFT) view C C' /\
-  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_no_djmp 58) C.ctx_functions /\
-  ctx_labels_bound C vs.vs_labels /\ o1_run_state_ok vs ==>
-  ?rds.
+(* What a run of DFT's input at readings rds gives at the target state vs. *)
+val dft_stage_concl = ``\vs.
     (!D. dead_wf D ==> ctx_sim_fuel I D C C' (vs with vs_gas_readings := rds) vs) /\
     (!fuel u.
        run_context fuel C (vs with vs_gas_readings := rds) = Abort Revert_abort u ==>
@@ -63,7 +58,41 @@ Theorem o2_dft_stage:
           lowered_mem_fact eom ctx fn inst s) C' vs) /\
      !fuel. terminates (run_context fuel C (vs with vs_gas_readings := rds)) ==>
             ?u. run_context fuel C (vs with vs_gas_readings := rds) =
-                Abort ExHalt_abort u)
+                Abort ExHalt_abort u)``;
+
+fun dft_stage_at vs = BETA_CONV (mk_comb (dft_stage_concl, vs)) |> concl |> rhs;
+
+(* The source reads the target's gas words in its own order, so it runs from
+   vs with some other reading stream, fixed before D and the fuel.  Where a
+   target state breaks the memory row, the source has already stopped in an
+   oversized CREATE and every terminating source run halts exceptionally. *)
+Theorem o2_dft_stage:
+  ctx_pass_stage rpolicy (CFP_Simple VP_DFT) view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_no_djmp 58) C.ctx_functions /\
+  ctx_labels_bound C vs.vs_labels /\ o1_run_state_ok vs ==>
+  ?rds.
+    ^(dft_stage_at ``vs:venom_state``)
+Proof
+  cheat
+QED
+
+(* At a static entry DFT owes one choice of readings for the shadow, where
+   the stage runs, and for the static state itself, whose simulation gives
+   the static-write carry (static_shadow_carry_of_static_sim).  The label
+   premises are ctx_labels_bound, which leaves CODECOPY out, and the CODECOPY
+   premise of dft_ctx_replay_gas_wave_witness; both are owed to the unit's
+   data references and the entry's data layout. *)
+Theorem o2_dft_stage_static_shadow:
+  ctx_pass_stage rpolicy (CFP_Simple VP_DFT) view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_no_djmp 58) C.ctx_functions /\
+  ctx_labels_bound C vs.vs_labels /\
+  (!fn inst l. MEM fn C.ctx_functions /\ MEM inst (fn_insts fn) /\
+     inst.inst_opcode = CODECOPY /\ MEM (Label l) inst.inst_operands ==>
+     l IN FDOM vs.vs_labels) /\
+  o1_run_state_ok (static_shadow vs) /\ vs.vs_call_ctx.cc_static ==>
+  ?rds.
+    ^(dft_stage_at ``static_shadow vs``) /\
+    !D. dead_wf D ==> ctx_sim_fuel I D C C' (vs with vs_gas_readings := rds) vs
 Proof
   cheat
 QED
@@ -82,34 +111,46 @@ val inliner_hyps = ``
 
 (* ===== 2. Static-write freedom over the whole pipeline ===== *)
 
-(* The carries of the passes whose simulation reads the static flag, proved
-   elsewhere.  Each has the antecedents of that pass's own simulation:
-   dse_one_round and dse_store_stage_run for DSE; o2_src_pre for
-   LoadElimination before position 37, o2_context_stage_37_56's row and
-   invariant after it; inliner_hyps for the inliner. *)
-val no_dload = ``\C (C':venom_context).
-  !fn i. MEM fn C.ctx_functions /\ MEM i (fn_insts fn) ==>
-         i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES``;
-
-val value_labels_bound = ``\C vs.
-  !fn i l. MEM fn C.ctx_functions /\ MEM i (fn_insts fn) /\
-           MEM (Label l) (inst_value_operands i) ==>
-           IS_SOME (FLOOKUP vs.vs_labels l)``;
+(* The carries of the passes whose simulation reads the static flag, each
+   under the antecedents its owner states it with, and who gives them at the
+   shadow chain:
+     LoadElimination at 16 and 25: the function row and the source invariant
+       of the walk, the stale row; the sites clause has no typed supplier.
+     LoadElimination at 43, after FmpLowering, where src_inv_of is gone:
+       wf_ssa and no MEMTOP from o2_fn_row at 43; o2_late_ptr_row has no typed
+       supplier over the context; the sites clause has only
+       stretch_entry_le_sites, admitted and for the whole run.
+     DeadStoreElimination at 28, 29 and 30: wf_ssa and no DLOAD from o2_fn_row
+       there, the rest from the previous stage.
+     The inliner: inliner_hyps. *)
+val frame_sites_ok = ``\C vs.
+  !fn i s. raw_reachable vs C fn i s /\ fn_entry_state fn s ==>
+           le_sites_ok C fn s``;
 
 val own_carries = ``
-  (!view D lo. static_shadow_pass_carry rpolicy (CFP_Simple VP_LoadElimination)
-     view no_pre (o2_src_pre D lo)) /\
-  (!view D. static_shadow_pass_carry rpolicy (CFP_Simple VP_LoadElimination)
-     view (\C C'. EVERY (o2_fn_row_no_djmp 43) C.ctx_functions)
-     (o1_static_inv D)) /\
-  (!view D lo. static_shadow_pass_carry rpolicy
-     (CFP_DeadStoreElimination AddrSp_Memory) view ^no_dload
-     (\C vs. o2_src_pre D lo C vs /\ o2_stale_run_ok C vs /\
-             ^value_labels_bound C vs)) /\
-  (!sp view D lo. MEM sp [AddrSp_Storage; AddrSp_Transient] ==>
+  (!j view D. MEM j [16; 25] ==>
+     static_shadow_pass_carry rpolicy (CFP_Simple VP_LoadElimination) view
+       (\C C'. T)
+       (\C vs. dead_wf D /\ src_inv_of F o2_ptr_ok D C vs /\
+               EVERY (o2_fn_row_djmp_inv j) C.ctx_functions /\
+               o2_stale_run_ok C vs /\ ^frame_sites_ok C vs)) /\
+  (!view. static_shadow_pass_carry rpolicy (CFP_Simple VP_LoadElimination) view
+     (\C C'. T)
+     (\C vs. EVERY wf_ssa C.ctx_functions /\
+             EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
+               C.ctx_functions /\
+             o2_late_ptr_row C /\ ^frame_sites_ok C vs)) /\
+  (!sp view D. MEM sp [AddrSp_Memory; AddrSp_Storage; AddrSp_Transient] ==>
      static_shadow_pass_carry rpolicy (CFP_DeadStoreElimination sp) view
-       ^no_dload
-       (\C vs. o2_src_pre D lo C vs /\ ^value_labels_bound C vs)) /\
+       (\C C'. T)
+       (\C vs. dead_wf D /\ src_inv_of F o2_ptr_ok D C vs /\
+               EVERY wf_ssa C.ctx_functions /\
+               (!fn i. MEM fn C.ctx_functions /\ MEM i (fn_insts fn) ==>
+                  i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES) /\
+               (!fn i l. MEM fn C.ctx_functions /\ MEM i (fn_insts fn) /\
+                  MEM (Label l) (inst_value_operands i) ==>
+                  IS_SOME (FLOOKUP vs.vs_labels l)) /\
+               (sp = AddrSp_Memory ==> o2_stale_run_ok C vs))) /\
   (!threshold D C v vs. vs = static_shadow v /\ ^inliner_hyps ==>
      static_shadow_carry C vs (function_inliner_ctx threshold C) vs)``
   |> rhs o concl o QCONV (DEPTH_CONV BETA_CONV);

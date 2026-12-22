@@ -49,7 +49,6 @@ QED
 Theorem o2_static_row_free_at_entry:
   vs_out.vs_call_ctx.cc_static /\ raw_variant fmp vs_in vs_out /\
   EVERY wf_function C.ctx_functions /\
-  (?fuel. terminates (run_context fuel C vs_in)) /\
   static_write_free C vs_in /\
   static_shadow_carry C (static_shadow vs_in) C' (static_shadow vs_out) /\
   ctx_sim D C C' (static_shadow vs_in) (static_shadow vs_out) /\
