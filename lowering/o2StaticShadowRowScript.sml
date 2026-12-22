@@ -62,8 +62,15 @@ Overload static_shadow_visit_prefix = ``\(vs:list_visit list) vs'.
 (* ===== Step 4: the dichotomy ===== *)
 
 (* Before a block can continue, it needs the whole preceding visit list. *)
-Overload static_shadow_execution = ``\C s sh r rh vs vh.
-  ((?i t. static_write_abort_at C r i t) /\ static_shadow_visit_prefix vs vh) \/
+Overload static_shadow_abort = ``\located C r.
+  ?i t. r = Abort ExHalt_abort (halt_state (set_returndata [] t)) /\
+        static_write_instruction i t /\
+        (located ==> ?f bb. MEM f C.ctx_functions /\
+           lookup_block t.vs_current_bb f.fn_blocks = SOME bb /\
+           get_instruction bb t.vs_inst_idx = SOME i)``
+
+Overload static_shadow_execution = ``\located C s sh r rh vs vh.
+  (static_shadow_abort located C r /\ static_shadow_visit_prefix vs vh) \/
   (static_shadow_run_agree s sh r rh /\ static_shadow_visits_equal vs vh)``
 
 Theorem static_shadow_bind_outcomes[local]:
@@ -106,27 +113,24 @@ Theorem static_shadow_invoke_execution[local]:
   eval_operands ops s = SOME args /\ eval_operands ops sh = SOME args /\
   setup_callee callee args s = SOME c /\ setup_callee callee args sh = SOME ch /\
   s.vs_call_ctx.cc_static /\ static_shadow_rel s sh /\
-  static_shadow_execution C c ch (run_blocks fuel C callee c) (run_blocks fuel C callee ch)
+  static_shadow_execution located C c ch (run_blocks fuel C callee c) (run_blocks fuel C callee ch)
     (trace_blocks ((d,inst.inst_id)::p) d fuel C callee c)
     (trace_blocks ((d,inst.inst_id)::p) d fuel C callee ch) ==>
-  static_shadow_execution C s sh (step_inst fuel C inst s) (step_inst fuel C inst sh)
+  static_shadow_execution located C s sh (step_inst fuel C inst s) (step_inst fuel C inst sh)
     (trace_step p d fuel C fn inst s) (trace_step p d fuel C fn inst sh)
 Proof
   strip_tac
-  >- (qpat_assum `static_write_abort_at _ _ _ _`
-        (strip_assume_tac o REWRITE_RULE [static_write_abort_at_def]) >>
-      once_rewrite_tac[step_inst_def] >> simp[cj 1 trace_defs] >>
+  >- (once_rewrite_tac[step_inst_def] >> simp[cj 1 trace_defs] >>
       disj1_tac >> conj_tac
-      >- (qexistsl_tac [`i`, `t`] >> simp[static_write_abort_at_def] >>
-          qexistsl_tac [`func`, `bb`] >> simp[]) >>
+      >- (qexistsl_tac [`i`, `t`] >> simp[]) >>
       qexistsl_tac [`pre`, `rest`] >> simp[]) >>
   `c.vs_outcomes = s.vs_outcomes /\ ch.vs_outcomes = sh.vs_outcomes` by
     (Cases_on `NULL callee.fn_blocks` >> gvs[setup_callee_def]) >>
   once_rewrite_tac[step_inst_def] >> simp[cj 1 trace_defs] >>
-  Cases_on `run_blocks fuel C callee c` >> fs[] >>
-  disj2_tac >> simp[]
+  Cases_on `run_blocks fuel C callee c` >> fs[]
   >- (qexists_tac `k` >> simp[])
-  >- (qexists_tac `k` >> simp[]) >>
+  >- (disj2_tac >> qexists_tac `k` >> simp[]) >>
+  disj2_tac >> simp[] >>
   irule static_shadow_invoke_return_agree >> simp[] >> qexists_tac `k` >> simp[]
 QED
 
@@ -145,35 +149,34 @@ Overload shadow_continue = ``\r f. case r of
 Overload shadow_visit_continue = ``\r f. case r of OK v => f v | _ => []``
 
 Theorem static_shadow_sequence[local]:
-  static_shadow_execution C s sh r rh vs vh /\
+  static_shadow_execution located C s sh r rh vs vh /\
   (!t th. r = OK t /\ rh = OK th /\ static_shadow_rel t th ==>
-    static_shadow_execution C t th (next t) (next_h th) (visits t) (visits_h th)) ==>
-  static_shadow_execution C s sh (shadow_continue r next) (shadow_continue rh next_h)
+    static_shadow_execution located C t th (next t) (next_h th) (visits t) (visits_h th)) ==>
+  static_shadow_execution located C s sh (shadow_continue r next) (shadow_continue rh next_h)
     (vs ++ shadow_visit_continue r visits) (vh ++ shadow_visit_continue rh visits_h)
 Proof
   strip_tac
-  >- (qpat_assum `static_write_abort_at _ _ _ _`
-        (strip_assume_tac o REWRITE_RULE [static_write_abort_at_def]) >>
-      qpat_x_assum `r = Abort _ _` SUBST_ALL_TAC >>
+  >- (qpat_x_assum `r = Abort _ _` SUBST_ALL_TAC >>
       simp[] >> disj1_tac >> conj_tac
       >- (qexistsl_tac [`i`, `t`] >> simp[]) >>
       qexistsl_tac [`pre`, `rest ++ shadow_visit_continue rh visits_h`] >> simp[]) >>
   Cases_on `r` >> fs[]
   >- (rename1 `rh = OK th` >> rename1 `static_shadow_rel t th` >>
       qpat_x_assum `!th. _` (qspec_then `th` mp_tac) >> simp[] >> strip_tac
-      >- (rename1 `static_write_abort_at C (next t) i reached` >>
-          disj1_tac >> conj_tac >- (qexistsl_tac [`i`, `reached`] >> simp[]) >>
+      >- (disj1_tac >> conj_tac >- metis_tac[] >>
           qexistsl_tac [`vh ++ pre`, `rest`] >> simp[listTheory.LIST_REL_APPEND_suff]) >>
       disj2_tac >> conj_tac
       >- (irule static_shadow_agree_chain >> qexistsl_tac [`t`, `th`] >>
           simp[] >> qexists_tac `k` >> simp[]) >>
-      irule listTheory.LIST_REL_APPEND_suff >> simp[]) >>
-  disj2_tac >> simp[] >> qexists_tac `k` >> simp[]
+      irule listTheory.LIST_REL_APPEND_suff >> simp[])
+  >- (qexists_tac `k` >> simp[])
+  >- (disj2_tac >> simp[] >> qexists_tac `k` >> simp[]) >>
+  qexists_tac `k` >> simp[]
 QED
 
 Theorem static_shadow_visit_cons[local]:
-  static_shadow_rel s sh /\ static_shadow_execution C t th r rh vs vh ==>
-  static_shadow_execution C t th r rh ((e,fn,i,s)::vs) ((e,fn,i,sh)::vh)
+  static_shadow_rel s sh /\ static_shadow_execution located C t th r rh vs vh ==>
+  static_shadow_execution located C t th r rh ((e,fn,i,s)::vs) ((e,fn,i,sh)::vh)
 Proof
   strip_tac >> simp[] >> disj1_tac >> conj_tac >- metis_tac[] >>
   qexistsl_tac [`(e,fn,i,sh)::pre`, `rest`] >> simp[]
@@ -197,23 +200,25 @@ QED
 Theorem static_shadow_execution_mutual[local]:
   (!C fuel inst s sh.
     inst.inst_opcode <> INVOKE /\ s.vs_call_ctx.cc_static /\ static_shadow_rel s sh /\
-    (?f bb. MEM f C.ctx_functions /\ lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
+    (located ==> ?f bb. MEM f C.ctx_functions /\
+       lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
        get_instruction bb s.vs_inst_idx = SOME inst) ==>
-    static_shadow_execution C s sh (step_inst fuel C inst s) (step_inst fuel C inst sh) [] []) ==>
+    static_shadow_execution located C s sh (step_inst fuel C inst s) (step_inst fuel C inst sh) [] []) ==>
   (!p d fuel C fn inst s sh.
     s.vs_call_ctx.cc_static /\ static_shadow_rel s sh /\
-    (?f bb. MEM f C.ctx_functions /\ lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
+    (located ==> ?f bb. MEM f C.ctx_functions /\
+       lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
        get_instruction bb s.vs_inst_idx = SOME inst) ==>
-    static_shadow_execution C s sh (step_inst fuel C inst s) (step_inst fuel C inst sh)
+    static_shadow_execution located C s sh (step_inst fuel C inst s) (step_inst fuel C inst sh)
       (trace_step p d fuel C fn inst s) (trace_step p d fuel C fn inst sh)) /\
   (!p d fuel C fn bb s sh.
     s.vs_call_ctx.cc_static /\ static_shadow_rel s sh /\
-    (?f. MEM f C.ctx_functions /\ lookup_block s.vs_current_bb f.fn_blocks = SOME bb) ==>
-    static_shadow_execution C s sh (exec_block fuel C bb s) (exec_block fuel C bb sh)
+    (located ==> ?f. MEM f C.ctx_functions /\ lookup_block s.vs_current_bb f.fn_blocks = SOME bb) ==>
+    static_shadow_execution located C s sh (exec_block fuel C bb s) (exec_block fuel C bb sh)
       (trace_block p d fuel C fn bb s) (trace_block p d fuel C fn bb sh)) /\
   (!p d fuel C fn s sh.
-    s.vs_call_ctx.cc_static /\ static_shadow_rel s sh /\ MEM fn C.ctx_functions ==>
-    static_shadow_execution C s sh (run_blocks fuel C fn s) (run_blocks fuel C fn sh)
+    s.vs_call_ctx.cc_static /\ static_shadow_rel s sh /\ (located ==> MEM fn C.ctx_functions) ==>
+    static_shadow_execution located C s sh (run_blocks fuel C fn s) (run_blocks fuel C fn sh)
       (trace_blocks p d fuel C fn s) (trace_blocks p d fuel C fn sh))
 Proof
   strip_tac >> ho_match_mp_tac trace_defs_ind >> rpt conj_tac
@@ -225,9 +230,10 @@ QED
 Resume static_shadow_execution_mutual[step]:
   rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
   Cases_on `inst.inst_opcode <> INVOKE`
-  >- (qpat_assum `!C fuel inst s sh. _` (qspecl_then [`C`, `fuel`, `inst`, `s`, `sh`] mp_tac) >>
-      simp[trace_step_noninvoke] >> impl_tac >- (qexistsl_tac [`f`, `bb`] >> simp[]) >>
-      disch_then ACCEPT_TAC) >>
+  >- (asm_simp_tac bool_ss [trace_step_noninvoke] >>
+      qpat_assum `!C fuel inst s sh. _`
+        (qspecl_then [`C`, `fuel`, `inst`, `s`, `sh`] MATCH_MP_TAC) >>
+      asm_rewrite_tac[]) >>
   `inst.inst_opcode = INVOKE` by fs[] >>
   Cases_on `decode_invoke inst` >- (once_rewrite_tac[step_inst_def] >> simp[cj 1 trace_defs]) >>
   rename1 `decode_invoke inst = SOME callee_args` >> PairCases_on `callee_args` >>
@@ -276,7 +282,9 @@ Resume static_shadow_execution_mutual[block]:
     (conj_tac
      >- (qpat_x_assum `!inst. _`
            (qspec_then `i` mp_tac) >> simp[] >> disch_then (qspec_then `sh` mp_tac) >>
-         simp[] >> metis_tac[]) >>
+         simp[] >> impl_tac
+         >- (Cases_on `located` >> fs[] >> qexistsl_tac [`f`, `bb`] >> simp[]) >>
+         disch_then ACCEPT_TAC) >>
      rpt gen_tac >> strip_tac >>
      `th.vs_halted = t.vs_halted` by
        fs[static_shadow_rel_def, static_shadow_def, venom_state_component_equality] >>
@@ -292,7 +300,6 @@ Resume static_shadow_execution_mutual[block]:
      qpat_x_assum `!inst t. _` (qspecl_then [`i`, `t`] mp_tac) >> simp[] >>
      disch_then (qspec_then `th with vs_inst_idx := SUC s.vs_inst_idx` mp_tac) >>
      simp[static_shadow_rel_updates, Abbr `next_block`, Abbr `next_visits`] >>
-     impl_tac >- (qexists_tac `f` >> simp[]) >>
      disch_then ACCEPT_TAC) >>
   Cases_on `step_inst fuel C i s` >> Cases_on `step_inst fuel C i sh` >> simp[]
 QED
@@ -332,7 +339,9 @@ Resume static_shadow_execution_mutual[run]:
         (conj_tac
          >- (qpat_x_assum `!n bb sp. _` (qspecl_then [`n`, `bb`, `sp`] mp_tac) >>
              simp[] >> disch_then (qspec_then `bh` mp_tac) >>
-             fs[Abbr `bs`] >> metis_tac[]) >>
+             fs[Abbr `bs`] >> impl_tac
+             >- (strip_tac >> qexists_tac `fn` >> fs[]) >>
+             disch_then ACCEPT_TAC) >>
          rpt gen_tac >> strip_tac >>
          `th.vs_halted = t.vs_halted` by
            fs[static_shadow_rel_def, static_shadow_def, venom_state_component_equality] >>
@@ -493,24 +502,26 @@ QED
 Theorem static_shadow_primitive_execution[local]:
   !C fuel inst s sh.
     inst.inst_opcode <> INVOKE /\ s.vs_call_ctx.cc_static /\ static_shadow_rel s sh /\
-    (?f bb. MEM f C.ctx_functions /\ lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
+    (located ==> ?f bb. MEM f C.ctx_functions /\
+       lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
        get_instruction bb s.vs_inst_idx = SOME inst) ==>
-    static_shadow_execution C s sh (step_inst fuel C inst s) (step_inst fuel C inst sh) [] []
+    static_shadow_execution located C s sh (step_inst fuel C inst s) (step_inst fuel C inst sh) [] []
 Proof
   rpt gen_tac >> strip_tac >> simp[step_inst_non_invoke] >>
   mp_tac (Q.INST [`inst` |-> `inst`] static_shadow_base_kind) >> simp[] >> strip_tac
-  >- (disj1_tac >> qexistsl_tac [`inst`, `s`] >> simp[static_write_abort_at_def] >>
-      qexistsl_tac [`f`, `bb`] >> simp[]) >>
+  >- (disj1_tac >> qexistsl_tac [`inst`, `s`] >> simp[]) >>
   disj2_tac >> irule static_shadow_base_run_agree >> simp[]
 QED
 
 Theorem static_shadow_execution_prefix[local]:
-  static_shadow_execution C s sh r rh vs vh ==>
+  static_shadow_execution T C s sh r rh vs vh ==>
   ((?i t. static_write_abort_at C r i t) \/ static_shadow_run_agree s sh r rh) /\
   static_shadow_visit_prefix vs vh
 Proof
   strip_tac
-  >- (conj_tac >- (disj1_tac >> qexistsl_tac [`i`, `t`] >> simp[]) >>
+  >- (conj_tac
+      >- (disj1_tac >> qexistsl_tac [`i`, `t`] >> fs[static_write_abort_at_def] >>
+          qexistsl_tac [`f`, `bb`] >> simp[]) >>
       qexistsl_tac [`pre`, `rest`] >> simp[]) >>
   simp[] >> qexistsl_tac [`vh`, `[]`] >> simp[]
 QED
@@ -552,7 +563,8 @@ Theorem static_shadow_dichotomy:
      static_shadow_visit_prefix (trace_blocks p d fuel C fn s)
                                 (trace_blocks p d fuel C fn sh))
 Proof
-  let val execution = MATCH_MP static_shadow_execution_mutual static_shadow_primitive_execution in
+  let val execution = MATCH_MP (Q.INST [`located` |-> `T`] static_shadow_execution_mutual)
+                               (Q.INST [`located` |-> `T`] static_shadow_primitive_execution) in
     rpt conj_tac >> rpt gen_tac >> strip_tac >> irule static_shadow_execution_prefix
     >- (irule (cj 1 execution) >> simp[] >> qexistsl_tac [`f`, `bb`] >> simp[])
     >- (irule (cj 2 execution) >> simp[] >> qexists_tac `f` >> simp[])
@@ -585,6 +597,26 @@ Proof
   simp[Once gas_events_defs, Once trace_defs] >>
   BasicProvers.every_case_tac >>
   gvs[listTheory.FILTER_APPEND_DISTRIB, listTheory.MAP_APPEND]
+QED
+
+Theorem static_shadow_trace_function_prefix:
+  s.vs_call_ctx.cc_static /\ static_shadow_rel s sh ==>
+  static_shadow_visit_prefix (trace_function fuel C fn s)
+                             (trace_function fuel C fn sh)
+Proof
+  strip_tac >> Cases_on `fn_entry_label fn` >> simp[trace_function_def] >>
+  let val execution =
+    MATCH_MP (Q.INST [`located` |-> `F`] static_shadow_execution_mutual)
+             (Q.INST [`located` |-> `F`] static_shadow_primitive_execution)
+  in
+    mp_tac (Q.SPECL [`[]`, `0`, `fuel`, `C`, `fn`,
+      `s with <|vs_current_bb := x; vs_inst_idx := 0|>`,
+      `sh with <|vs_current_bb := x; vs_inst_idx := 0|>`] (cj 3 execution)) >>
+    simp[static_shadow_rel_updates] >> strip_tac
+    >- (qexistsl_tac [`pre`, `rest`] >> simp[]) >>
+    qexistsl_tac [`trace_blocks [] 0 fuel C fn
+       (sh with <|vs_current_bb := x; vs_inst_idx := 0|>)`, `[]`] >> simp[]
+  end
 QED
 
 (* A function's GAS events are its traced GAS visits, by owner and id. *)

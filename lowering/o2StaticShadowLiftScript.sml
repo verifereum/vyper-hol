@@ -13,6 +13,7 @@ Ancestors
   staticShadowRun staticShadowReachable staticShadowEntry staticShadowFrame
   contextCodegenRel codegenRel calleeTransport list
   readWindowTransport[qualified]
+  loadElimSites o2DynRootsDefs o2FmpLoweringHandoffDefs rich_list
 Libs
   stepInstBaseLib
 
@@ -353,6 +354,125 @@ Proof
   strip_tac >> conj_tac >- metis_tac[shadow_decode_stop_frame] >>
   fs[static_shadow_rel_normal_form] >>
   simp[decode_read_at_def, static_shadow_def, venom_state_fupdcanon, shadow_decode_prefix_eq]
+QED
+
+Theorem shadow_site_ranges[local]:
+  static_shadow_rel s sh ==>
+  source_memory_read_ranges inst s = source_memory_read_ranges inst sh /\
+  source_memory_write_ranges inst s = source_memory_write_ranges inst sh
+Proof
+  strip_tac >>
+  `!op. eval_operand op sh = eval_operand op s` by simp[static_shadow_rel_eval_operand] >>
+  `!ops. eval_operands ops sh = eval_operands ops s` by simp[static_shadow_rel_eval_operands] >>
+  `sh.vs_call_entry_fmp = s.vs_call_entry_fmp` by
+    fs[static_shadow_rel_normal_form, static_shadow_def] >>
+  simp[source_memory_read_ranges_def, memory_range_of_operands_def, dret_memory_read_ranges_def,
+       source_memory_write_ranges_def, fixed_source_write_range_def, sized_source_write_range_def]
+QED
+
+Theorem shadow_site_exempt[local]:
+  static_shadow_rel s sh ==> (mem_check_exempt fn inst s <=> mem_check_exempt fn inst sh)
+Proof
+  strip_tac >> drule static_shadow_rel_decode >> strip_tac >>
+  fs[mem_check_exempt_def, in_revert_forward_def, static_shadow_rel_normal_form, static_shadow_def]
+QED
+
+Theorem shadow_site_roots[local]:
+  static_shadow_rel s sh ==>
+  visit_roots R (e,f,i,s) = visit_roots R (e,f,i,sh) /\
+  visit_step R (e,f,i,s) = visit_step R (e,f,i,sh)
+Proof
+  strip_tac >>
+  `!op. eval_operand op sh = eval_operand op s` by simp[static_shadow_rel_eval_operand] >>
+  fs[visit_roots_def, visit_step_def, entry_roots_def, block_entry_visit_def,
+     gen_step_def, dyn_alloc_site_def, static_shadow_rel_normal_form, static_shadow_def]
+QED
+
+Theorem shadow_site_fold[local]:
+  !vs pre R. static_shadow_visits_equal vs pre ==>
+    FOLDL visit_step R vs = FOLDL visit_step R pre
+Proof
+  Induct >> simp[] >> namedCases_on `pre` ["", "w ws"] >> simp[] >>
+  rpt gen_tac >> PairCases_on `h` >> PairCases_on `w` >> simp[] >>
+  rpt strip_tac >> gvs[] >> metis_tac[shadow_site_roots]
+QED
+
+Theorem shadow_site_filter[local]:
+  !vs pre. static_shadow_visits_equal vs pre ==>
+    static_shadow_visits_equal (frame_visits [] vs) (frame_visits [] pre)
+Proof
+  Induct >> simp[frame_visits_def] >> namedCases_on `pre` ["", "w ws"] >> simp[] >>
+  gen_tac >> PairCases_on `h` >> PairCases_on `w` >> simp[] >>
+  strip_tac >> gvs[] >> rw[] >> fs[frame_visits_def]
+QED
+
+Theorem shadow_site_index[local]:
+  static_shadow_visits_equal vs pre /\ k < LENGTH vs ==>
+  k < LENGTH (pre ++ rest) /\ roots_at vs k = roots_at (pre ++ rest) k /\
+  (!g range. gen_access (roots_at vs k) (EL k vs) g range <=>
+              gen_access (roots_at (pre ++ rest) k) (EL k (pre ++ rest)) g range) /\
+  (visit_exempt (EL k vs) <=> visit_exempt (EL k (pre ++ rest))) /\
+  (le_static_sites_ok fn vs k <=> le_static_sites_ok fn (pre ++ rest) k) /\
+  ((\(e,f,i,s). le_static_access_ok fn i s) (EL k vs) <=>
+   (\(e,f,i,s). le_static_access_ok fn i s) (EL k (pre ++ rest)))
+Proof
+  strip_tac >>
+  `LENGTH pre = LENGTH vs` by fs[LIST_REL_EL_EQN] >>
+  `FOLDL visit_step empty_roots (TAKE k vs) =
+   FOLDL visit_step empty_roots (TAKE k pre)` by
+    metis_tac[LIST_REL_TAKE, shadow_site_fold] >>
+  `static_shadow_visits_equal [EL k vs] [EL k pre]` by fs[LIST_REL_EL_EQN] >>
+  qabbrev_tac `v = EL k vs` >> qabbrev_tac `w = EL k pre` >>
+  PairCases_on `v` >> PairCases_on `w` >> gvs[] >>
+  `roots_at vs k = roots_at (pre ++ rest) k` by
+    (simp[roots_at_def, EL_APPEND1, TAKE_APPEND1] >> metis_tac[shadow_site_roots]) >>
+  drule shadow_site_ranges >> disch_then (qspec_then `v4` strip_assume_tac) >>
+  `!f. mem_check_exempt f v4 v5 <=> mem_check_exempt f v4 w5` by
+    metis_tac[shadow_site_exempt] >>
+  `w5.vs_allocas = v5.vs_allocas` by fs[static_shadow_rel_normal_form, static_shadow_def] >>
+  simp[EL_APPEND1, visit_exempt_def, le_static_sites_ok_def, le_static_access_ok_def] >>
+  gen_tac >> Cases >> simp[gen_access_def]
+QED
+
+Theorem shadow_site_list[local]:
+  static_shadow_visits_equal vs pre /\ dyn_sep (pre ++ rest) /\
+  (!k. k < LENGTH (pre ++ rest) ==> le_static_sites_ok fn (pre ++ rest) k) /\
+  EVERY (\(e,f,i,s). le_static_access_ok fn i s) (pre ++ rest) ==>
+  dyn_sep vs /\ (!k. k < LENGTH vs ==> le_static_sites_ok fn vs k) /\
+  EVERY (\(e,f,i,s). le_static_access_ok fn i s) vs
+Proof
+  strip_tac >>
+  `!k g. k < LENGTH vs ==> gen_demanded vs k g ==> gen_demanded (pre ++ rest) k g` by
+    (simp[gen_demanded_def] >> rpt strip_tac >> qexistsl_tac [`j`, `r`] >>
+     mp_tac (Q.INST [`k` |-> `j`, `rest` |-> `rest`] shadow_site_index) >>
+     simp[] >> strip_tac >> fs[]) >>
+  fs[dyn_sep_def, EVERY_EL] >> rpt conj_tac >> rpt strip_tac >>
+  rename1 `k < LENGTH vs` >>
+  mp_tac shadow_site_index >> simp[] >> strip_tac
+  >- (qpat_x_assum `!j. _ ==> (!g off len. _) /\ _` (qspec_then `k` mp_tac) >>
+      impl_tac >- simp[] >>
+      disch_then (mp_tac o Q.SPECL [`g`, `off`, `len`] o CONJUNCT1) >> fs[])
+  >- (qpat_x_assum `!j. _ ==> (!g off len. _) /\ _` (qspec_then `k` mp_tac) >>
+      impl_tac >- simp[] >>
+      disch_then (mp_tac o Q.SPECL [`g1`, `g2`, `b1`, `z1`, `b2`, `z2`] o CONJUNCT2) >>
+      fs[]) >>
+  `LENGTH vs = LENGTH pre` by fs[LIST_REL_EL_EQN] >>
+  fs[EL_APPEND1]
+QED
+
+Theorem static_shadow_le_sites_ok:
+  s.vs_call_ctx.cc_static /\ static_shadow_rel s sh /\ le_sites_ok C fn sh ==>
+  le_sites_ok C fn s
+Proof
+  strip_tac >> simp[le_sites_ok_def] >> gen_tac >>
+  mp_tac (Q.INST [`fuel` |-> `fuel`, `C` |-> `C`, `fn` |-> `fn`]
+    static_shadow_trace_function_prefix) >> simp[] >> strip_tac >>
+  fs[le_sites_ok_def, frame_visits_def, FILTER_APPEND_DISTRIB] >>
+  irule shadow_site_list >> simp[GSYM frame_visits_def, shadow_site_filter] >>
+  first_x_assum (qspec_then `fuel` mp_tac) >>
+  simp[frame_visits_def, FILTER_APPEND_DISTRIB] >> strip_tac >>
+  qexistsl_tac [`frame_visits [] pre`, `frame_visits [] rest`] >>
+  drule shadow_site_filter >> simp[frame_visits_def]
 QED
 
 (* ===== The readings ===== *)
