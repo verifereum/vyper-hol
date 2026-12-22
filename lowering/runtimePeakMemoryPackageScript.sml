@@ -1603,6 +1603,33 @@ Proof
   rpt strip_tac >> runtime_entry_unreserve >> simp[EVERY_MEM]
 QED
 
+Triviality runtime_selector_package_scoped:
+  compile_state_ok s /\
+  (!t. compile_state_ok t ==> peak_region_with_scoped_extend_runs w {} {} t
+    (SND (compile_external_function_body ce args nr key tr vw fss rt t))) ==>
+  peak_region_with_scoped_extend_runs w {} {} s
+    (SND (compile_external_fn_body (ce,args,cds,pay,nr,key,tr,vw,fss,rt) s))
+Proof
+  strip_tac >> Cases_on `compile_entry_checks cds pay s` >>
+  rename1 `compile_entry_checks cds pay s = (u,b)` >> Cases_on `u` >>
+  drule externalEntryChecksTheory.compile_entry_checks_next_var >> strip_tac >>
+  `peak_target_region_step w {} {} s b` by
+    (mp_tac (Q.INST [`a` |-> `{}:string set`]
+       (cj 2 (runtime_geometry runtime_entry_scaffold))) >> simp[]) >>
+  qabbrev_tac `c = SND (compile_external_function_body ce args nr key tr vw fss rt b)` >>
+  `compile_state_ok b /\ peak_target_emit_step {} s b` by
+    fs[peak_target_region_step_def, peak_target_emit_step_def] >>
+  `peak_region_with_scoped_extend_runs w {} {} b c` by
+    (simp[Abbr `c`] >> first_x_assum drule >> simp[]) >>
+  `peak_target_region_step w {} {} s c` by
+    (irule peak_target_region_step_compose >> qexists_tac `b` >> fs[]) >>
+  mp_tac (Q.SPECL [`{}`,`{}`,`s`,`b`,`c`,`{}`,`{}`]
+    (Q.GENL [`t`,`p`,`a`,`b`,`c`,`more`,`binds`] peak_target_scoped_runs_after_plain_prefix)) >>
+  `EVERY (\i. i.inst_opcode <> SETFMP) (added_insts s b)` by
+    (mp_tac (Q.INST [`st` |-> `s`] peak_runtime_entry_scaffold_no_setfmp) >> simp[]) >>
+  simp[Abbr `c`, compile_external_fn_body_def, comp_ignore_bind_def, comp_bind_def]
+QED
+
 Theorem runtime_region_external_entries[local]:
   !exts a s. compile_state_ok s /\
     ALL_DISTINCT (MAP FST exts) /\ set (MAP FST exts) SUBSET a /\
