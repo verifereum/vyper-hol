@@ -313,6 +313,17 @@ Proof
   rpt strip_tac >> simp[]
 QED
 
+Theorem ld_core_operand_clean:
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  (!v. op = Var v ==> MEM v (fn_ir_vars func)) /\
+  (!v. op = Var v ==> ~retpc_var func v) /\
+  op_prov H op = NONE /\ op_taint tn op = {} ==>
+  eval_operand op s = eval_operand op t
+Proof
+  strip_tac >> irule ld_env_operand_clean >>
+  fs[ld_joint_core_def, ld_joint_local_fields_def] >> metis_tac[]
+QED
+
 Theorem ld_joint_operand_clean:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\
@@ -321,8 +332,8 @@ Theorem ld_joint_operand_clean:
   op_prov H op = NONE /\ op_taint tn op = {} ==>
   eval_operand op s = eval_operand op t
 Proof
-  strip_tac >> irule ld_env_operand_clean >>
-  metis_tac[ld_joint_environment, ld_joint_labels]
+  strip_tac >> drule ld_joint_boundary_core >> strip_tac >>
+  metis_tac[ld_core_operand_clean]
 QED
 
 Theorem ld_core_operand_value:

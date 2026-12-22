@@ -7,6 +7,7 @@ Ancestors
   o1LowerDloadJointRangeRead o1LowerDloadJointRangeCopy
   o1LowerDloadJointRelation o1LowerDloadShared o1PassContract venomCallOracleProps
   o1LowerDloadOccurrence o1LowerDloadJointScalar o1LowerDloadOpaque
+  o1LowerDloadPtrDiscipline o1LowerDloadGhost
   o1LowerDloadEnvironment o1LowerDloadRelocationKernel pointerConfinedDefs finite_map memLocDefs
   lowerDloadPtrCreateInterfaces
   ptrDiscipline venomExecSemantics venomCallOracleDefs extCallOracle
@@ -26,10 +27,47 @@ Proof
        call_request_component_equality]
 QED
 
-Theorem ld_joint_call_shared_observation:
+Theorem ld_joint_external_operand_premises[local]:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ taint_within_upto F D ncut C vs /\
-  gas_cut ncut vs s /\
+    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\
+  gas_cut ncut vs s /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] ==>
+  ld_joint_core (dyn_floor C vs) lo D (a::MAP (\u. u.of_owner) U) B H G sites fn tn s t /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ ptr_state_ok lo G tn fn inst s /\
+  (!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars fn) /\ ~retpc_var fn v) /\
+  (!v. MEM (Var v) inst.inst_operands /\ v IN FDOM G ==>
+    FILTER ($= (Var v)) inst.inst_operands = [Var v] /\
+    ?ops. (mem_write_ops inst = SOME ops \/ mem_read_ops inst = SOME ops) /\
+          ops.iao_ofst = Var v)
+Proof
+  strip_tac >>
+  `frame_reachable F vs C stk PG G tn fn inst s` by
+    metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
+  drule ld_joint_boundary_core >> strip_tac >>
+  `ptr_state_ok lo G tn fn inst s` by
+    (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+      inst.inst_opcode <> NOP` by
+       fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all_then strip_assume_tac o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+     simp[ptr_state_ok_def]) >>
+  simp[] >> conj_tac
+  >- (`!v. ~retpc_use_ok inst v` by gvs[retpc_use_ok_def] >>
+      metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc]) >>
+  `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by metis_tac[ptr_discipline_upto_fn_ptr_ok] >>
+  `MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn` by
+    metis_tac[frame_reachable_prov_support] >>
+  `ptr_use_ok P (fn_pv P fn) inst` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >>
+     fs[EVERY_MEM, MEM] >> metis_tac[contextActiveInstPropsTheory.active_inst_mem_fn_insts]) >>
+  gvs[ptr_use_ok_def, is_pointer_preserving_op_def, SUBSET_DEF] >> metis_tac[]
+QED
+
+Theorem ld_joint_call_shared_observation:
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
+  taint_within_upto F D ncut C vs /\ gas_cut ncut vs s /\
   active_inst fn inst s /\ inst.inst_opcode <> INVOKE /\
   step_inst fuel C inst s = OK s1 /\
   LENGTH s.vs_requests < LENGTH s1.vs_requests ==>
@@ -37,20 +75,31 @@ Theorem ld_joint_call_shared_observation:
   transient_agree_except D s.vs_transient t.vs_transient
 Proof
   strip_tac >>
-  `frame_reachable F vs C stk PG G tn fn inst s` by
-    metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
   `tn.t_stor SUBSET D.d_stor s.vs_call_ctx.cc_address
       (s.vs_accounts s.vs_call_ctx.cc_address).storage /\
    tn.t_trans SUBSET D.d_trans s.vs_call_ctx.cc_address
       (s.vs_transient s.vs_call_ctx.cc_address)` by
     (fs[taint_within_upto_def] >> metis_tac[]) >>
-  `ld_shared_agree D s.vs_call_ctx.cc_address tn s t` by
-    fs[ld_joint_boundary_def] >>
+  fs[ld_joint_core_def] >>
   metis_tac[ld_shared_accounts_observe, ld_shared_transient_observe]
 QED
 
-(* Pointer operands have exactly one occurrence, at an address position.
-   A scalar alias at another position therefore cannot carry provenance. *)
+Theorem ld_core_external_scalar_clean:
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  ptr_state_ok lo G tn fn inst s /\
+  MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
+  MEM op inst.inst_operands /\ (!v. op = Var v ==> v NOTIN FDOM G) ==>
+  op_prov H op = NONE /\ op_taint tn op = {}
+Proof
+  strip_tac >> conj_tac
+  >- (`op_prov G op = NONE` by (Cases_on `op` >> gvs[op_prov_def, FLOOKUP_DEF]) >>
+      `occurrence_env_ok fl B owners H G` by fs[ld_joint_core_def] >>
+      drule occurrence_op_erasure >> disch_then (qspec_then `op` mp_tac) >>
+      Cases_on `op_prov H op` >> simp[occurrence_param_ok_def]) >>
+  fs[ptr_state_ok_def] >>
+  qpat_x_assum `taint_ok _ _ _ _` mp_tac >> gvs[taint_ok_def] >> metis_tac[]
+QED
+
 Theorem ld_joint_external_scalar_clean:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
@@ -63,22 +112,8 @@ Theorem ld_joint_external_scalar_clean:
   op_prov H op = NONE /\ op_taint tn op = {}
 Proof
   strip_tac >>
-  `frame_reachable F vs C stk PG G tn fn inst s` by
-    metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
-  `op_prov H op = NONE` by
-    (drule ld_joint_nonaddress_no_provenance >> disch_then (drule_at (Pat `gas_cut _ _ _`)) >> disch_then irule >>
-     gvs[is_pointer_preserving_op_def] >> metis_tac[]) >>
-  `taint_ok fn tn inst s` by
-    (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
-      inst.inst_opcode <> NOP` by
-       fs[decodeAbortDefsTheory.pure_decode_opcode_def,
-          decodeAbortDefsTheory.operand_only_opcode_def] >>
-     drule_all_then strip_assume_tac o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
-     simp[]) >>
-  `op_taint tn op = {}` by
-    (qpat_x_assum `taint_ok _ _ _ _` mp_tac >> gvs[taint_ok_def] >> metis_tac[]) >>
-  simp[]
+  drule_all_then strip_assume_tac ld_joint_external_operand_premises >>
+  drule ld_core_external_scalar_clean >> disch_then irule >> metis_tac[]
 QED
 
 Theorem ld_joint_external_scalar_operand:
@@ -100,9 +135,9 @@ Proof
 QED
 
 Theorem ld_joint_external_input_slice:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  ptr_state_ok lo G tn fn inst s /\ ~in_revert_forward fn s /\
+  (!v. op = Var v ==> MEM v (fn_ir_vars func) /\ ~retpc_var func v) /\
   MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
   mem_read_ops inst = SOME ops /\ ops.iao_ofst = op /\
   MEM op inst.inst_operands /\ eval_operand op s = SOME x /\
@@ -111,33 +146,15 @@ Theorem ld_joint_external_input_slice:
     read_memory (w2n x) len s = read_memory (w2n y) len t
 Proof
   strip_tac >>
-  `frame_reachable F vs C stk PG G tn fn inst s` by
-    metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
-  `~decode_stop G tn fn s` by
-    (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
-      inst.inst_opcode <> NOP` by
-       fs[decodeAbortDefsTheory.pure_decode_opcode_def,
-          decodeAbortDefsTheory.operand_only_opcode_def] >>
-     drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
-     simp[]) >>
-  `taint_ok fn tn inst s` by
-    (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
-      inst.inst_opcode <> NOP` by
-       fs[decodeAbortDefsTheory.pure_decode_opcode_def,
-          decodeAbortDefsTheory.operand_only_opcode_def] >>
-     drule_all_then strip_assume_tac o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
-     simp[]) >>
+  `taint_ok fn tn inst s` by fs[ptr_state_ok_def] >>
   `op_taint tn op = {}` by
     (qpat_assum `taint_ok _ _ _ _` mp_tac >> gvs[taint_ok_def] >> metis_tac[]) >>
-  `!v. ~retpc_use_ok inst v` by gvs[retpc_use_ok_def] >>
   `?y. eval_operand op t = SOME y /\
     (len=0 \/ (w2n x=w2n y /\ (w2n x+len<=lo \/
-       dyn_floor C vs<=w2n x /\ w2n x+len<=dimword (:256))) \/
+       fl<=w2n x /\ w2n x+len<=dimword (:256))) \/
      (?id b c z j. FLOOKUP sites id = SOME (b,c,z) /\ j+len<=z /\
                     w2n x=b+j /\ w2n y=c+j))` by
-    (drule ld_joint_read_operand_range >> disch_then (drule_at (Pat `gas_cut _ _ _`)) >> disch_then irule >> metis_tac[]) >>
+    (drule ld_core_read_operand_range >> disch_then irule >> metis_tac[]) >>
   `!k. k<len ==> w2n x+k NOTIN tn.t_mem` by
     (rpt strip_tac >>
      `w2n x <= w2n x+k /\ w2n x+k < w2n x+len` by decide_tac >>
@@ -146,8 +163,8 @@ Proof
      rpt disch_tac >> disj2_tac >> qexistsl_tac [`w2n x`,`len`,`w2n x+k`] >>
      simp[arithmeticTheory.ADD_COMM]) >>
   `ld_memory_agree sites lo tn.t_mem s.vs_memory t.vs_memory /\
-   ld_dyn_agree (dyn_floor C vs) tn.t_mem s.vs_memory t.vs_memory` by
-    fs[ld_joint_boundary_def] >>
+   ld_dyn_agree fl tn.t_mem s.vs_memory t.vs_memory` by
+    fs[ld_joint_core_def] >>
   qexists_tac `y` >> simp[] >> irule ld_memory_agree_clean_slice >>
   metis_tac[arithmeticTheory.ADD_COMM]
 QED
@@ -188,9 +205,12 @@ Proof
   `?off'. eval_operand offop t = SOME off' /\
      read_memory (w2n off) (w2n sz) s =
        read_memory (w2n off') (w2n sz) t` by
-    (drule ld_joint_external_input_slice >> disch_then (drule_at (Pat `gas_cut _ _ _`)) >> disch_then irule >>
+    (`MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]` by simp[] >>
+     drule_all_then strip_assume_tac ld_joint_external_operand_premises >>
+     drule ld_joint_external_input_slice >>
+     disch_then (drule_at (Pat `ptr_state_ok _ _ _ _ _ _`)) >> disch_then irule >>
      simp[mem_read_ops_def, source_memory_read_ranges_def,
-          memory_range_of_operands_def]) >>
+          memory_range_of_operands_def] >> metis_tac[MEM]) >>
   `frame_reachable F vs C stk PG G tn fn inst s` by
     metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
   `taint_ok fn tn inst s` by
@@ -533,9 +553,12 @@ Proof
   >- (rpt strip_tac >> irule ld_joint_operand_clean >>
       `!v. ~retpc_use_ok inst v` by gvs[retpc_use_ok_def] >>
       metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc, MEM]) >>
-  drule ld_joint_external_input_slice >> disch_then (drule_at (Pat `gas_cut _ _ _`)) >> disch_then irule >>
+  `MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]` by fs[MEM] >>
+  drule_all_then strip_assume_tac ld_joint_external_operand_premises >>
+  drule ld_joint_external_input_slice >>
+  disch_then (drule_at (Pat `ptr_state_ok _ _ _ _ _ _`)) >> disch_then irule >>
   gvs[mem_read_ops_def, source_memory_read_ranges_def,
-      memory_range_of_operands_def])
+      memory_range_of_operands_def] >> metis_tac[MEM])
 QED
 
 Theorem ld_joint_create_execute:
@@ -589,6 +612,9 @@ Proof
   `LENGTH s.vs_requests < LENGTH s1.vs_requests` by
     (drule_all ld_create_step_request_growth >> simp[]) >>
   `inst.inst_opcode <> INVOKE` by fs[MEM] >>
+  drule ld_joint_boundary_core >> strip_tac >>
+  `frame_reachable F vs C stk PG G tn fn inst s` by
+    metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
   drule_all ld_joint_call_shared_observation >> strip_tac >>
   `s.vs_outcomes = t.vs_outcomes /\ s.vs_logs = t.vs_logs /\
    s.vs_pending_deletions = t.vs_pending_deletions` by
@@ -721,10 +747,20 @@ QED
 
 Finalise ld_joint_create_next
 
+val call_pointer_premises = ``
+  ptr_state_ok lo G tn fn inst s /\
+  (!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars func) /\ ~retpc_var func v) /\
+  (!v. MEM (Var v) inst.inst_operands /\ v IN FDOM G ==>
+    (FILTER ($= (Var v)) inst.inst_operands = [Var v] /\
+     ?ops. (mem_write_ops inst = SOME ops \/ mem_read_ops inst = SOME ops) /\
+           ops.iao_ofst = Var v) \/
+    (?w r. mem_write_ops inst = SOME w /\ mem_read_ops inst = SOME r /\
+           w.iao_ofst = Var v /\ r.iao_ofst = Var v /\
+           LENGTH (FILTER ($= (Var v)) inst.inst_operands) = 2))``;
+
 Theorem ld_joint_call_operands[local]:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  ^call_pointer_premises /\ ~in_revert_forward fn s /\
   ((inst.inst_opcode = CALL /\ prefix = [gop;adop;vop]) \/
    (inst.inst_opcode = STATICCALL /\ prefix = [gop;adop])) /\
   inst.inst_operands = prefix ++ [offop;szop;rop;rsop] /\
@@ -735,7 +771,7 @@ Theorem ld_joint_call_operands[local]:
   ?off' ro'. eval_operand offop t = SOME off' /\ eval_operand rop t = SOME ro' /\
     read_memory (w2n off) (w2n sz) s = read_memory (w2n off') (w2n sz) t /\
     (w2n rs=0 \/ (w2n ro=w2n ro' /\ (w2n ro+w2n rs<=lo \/
-       dyn_floor C vs<=w2n ro /\ w2n ro+w2n rs<=dimword (:256))) \/
+       fl<=w2n ro /\ w2n ro+w2n rs<=dimword (:256))) \/
      (?id b c z j. FLOOKUP sites id = SOME (b,c,z) /\ j+w2n rs<=z /\
                     w2n ro=b+j /\ w2n ro'=c+j))
 Proof
@@ -743,19 +779,22 @@ Proof
   `!op. MEM op (prefix ++ [szop;rsop]) ==>
      op_prov H op = NONE /\ op_taint tn op = {}` by
     (gen_tac >> disch_tac >>
-     drule ld_joint_external_scalar_clean >> disch_then (drule_at (Pat `gas_cut _ _ _`)) >> disch_then irule >>
+     drule ld_core_external_scalar_clean >>
+     disch_then (drule_at (Pat `ptr_state_ok _ _ _ _ _ _`)) >> disch_then irule >>
      gvs[Excl "FILTER", MEM, mem_read_ops_def, mem_write_ops_def] >>
-     rpt strip_tac >> gvs[Excl "FILTER"] >>
-     qpat_x_assum `FILTER _ _ = _` mp_tac >>
-     simp_tac (srw_ss()) [FILTER] >>
-     rpt IF_CASES_TAC >> simp[]) >>
+     rpt strip_tac >>
+     qpat_x_assum `!v. _ /\ v IN FDOM G ==> _` (qspec_then `v` mp_tac) >>
+     gvs[Excl "FILTER"] >> rpt strip_tac >> gvs[Excl "FILTER"] >>
+     FIRST [qpat_x_assum `FILTER _ _ = [_]` (mp_tac o AP_TERM ``LENGTH:operand list -> num``),
+            qpat_x_assum `LENGTH (FILTER _ _) = 2` mp_tac] >>
+     simp[FILTER, ISPEC ``LENGTH:operand list -> num`` COND_RAND] >> rpt (COND_CASES_TAC >> simp[])) >>
   conj_tac
-  >- (rpt strip_tac >> irule ld_joint_operand_clean >>
-      `!v. ~retpc_use_ok inst v` by gvs[retpc_use_ok_def] >>
-      metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc, MEM, MEM_APPEND]) >>
+  >- (rpt strip_tac >> drule ld_core_operand_clean >> disch_then irule >>
+      metis_tac[MEM, MEM_APPEND]) >>
   `?off'. eval_operand offop t = SOME off' /\
      read_memory (w2n off) (w2n sz) s = read_memory (w2n off') (w2n sz) t` by
-    (drule ld_joint_external_input_slice >> disch_then (drule_at (Pat `gas_cut _ _ _`)) >> disch_then irule >>
+    (drule ld_joint_external_input_slice >>
+     disch_then (drule_at (Pat `ptr_state_ok _ _ _ _ _ _`)) >> disch_then irule >>
      gvs[mem_read_ops_def, source_memory_read_ranges_def,
          memory_range_of_operands_def] >>
      `(?w. eval_operand gop s = SOME w) /\
@@ -763,25 +802,17 @@ Proof
      simp[] >>
      qpat_x_assum `!op. _ ==> ?w. eval_operand op s = SOME w`
        (qspec_then `vop` mp_tac) >> simp[] >> strip_tac >> simp[]) >>
-  `frame_reachable F vs C stk PG G tn fn inst s` by
-    metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
-  `taint_ok fn tn inst s` by
-    (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
-      inst.inst_opcode <> NOP` by
-       fs[decodeAbortDefsTheory.pure_decode_opcode_def,
-          decodeAbortDefsTheory.operand_only_opcode_def] >>
-     drule_all_then strip_assume_tac o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
-     simp[]) >>
+  `taint_ok fn tn inst s` by fs[ptr_state_ok_def] >>
   `op_taint tn rop = {}` by
     (qpat_x_assum `taint_ok _ _ _ _` mp_tac >>
      gvs[taint_ok_def] >> metis_tac[MEM]) >>
   `?ro'. eval_operand rop t = SOME ro' /\
     (w2n rs=0 \/ (w2n ro=w2n ro' /\ (w2n ro+w2n rs<=lo \/
-       dyn_floor C vs<=w2n ro /\ w2n ro+w2n rs<=dimword (:256))) \/
+       fl<=w2n ro /\ w2n ro+w2n rs<=dimword (:256))) \/
      (?id b c z j. FLOOKUP sites id = SOME (b,c,z) /\ j+w2n rs<=z /\
                     w2n ro=b+j /\ w2n ro'=c+j))` by
-    (drule ld_joint_write_operand_range >> disch_then (drule_at (Pat `gas_cut _ _ _`)) >> disch_then irule >>
+    (drule ld_core_write_operand_range >>
+     disch_then (drule_at (Pat `ptr_state_ok _ _ _ _ _ _`)) >> disch_then irule >>
      gvs[mem_write_ops_def, source_memory_write_ranges_def,
          fixed_source_write_range_def, retpc_use_ok_def] >>
      `(?w. eval_operand gop s = SOME w) /\
@@ -819,9 +850,10 @@ Proof
 QED
 
 Theorem ld_joint_call_execute_effects[local]:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ taint_within_upto F D ncut C vs /\
-  ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
+  taint_within_upto F D ncut C vs /\ gas_cut ncut vs s /\ active_inst fn inst s /\
+  ^call_pointer_premises /\
   ~in_revert_forward fn s /\ MEM inst.inst_opcode [CALL;STATICCALL] /\
   step_inst fuel C inst s = OK s1 ==>
   ?out w r1 r2 rq1 rq2 (ro:bytes32) (rs:bytes32) (ro':bytes32).
@@ -836,7 +868,7 @@ Theorem ld_joint_call_execute_effects[local]:
       r1 r2 /\
     source_memory_write_ranges inst s = [(w2n ro,w2n rs)] /\
     (w2n rs=0 \/ (w2n ro=w2n ro' /\ (w2n ro+w2n rs<=lo \/
-       dyn_floor C vs<=w2n ro /\ w2n ro+w2n rs<=dimword (:256))) \/
+       fl<=w2n ro /\ w2n ro+w2n rs<=dimword (:256))) \/
      (?id b c z j. FLOOKUP sites id = SOME (b,c,z) /\ j+w2n rs<=z /\
                     w2n ro=b+j /\ w2n ro'=c+j)) /\
     ld_shared_agree D s.vs_call_ctx.cc_address (step_taint inst s s1 tn)
@@ -857,7 +889,7 @@ Proof
      asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs] >>
      simp[AllCaseEqs()] >> metis_tac[]) >>
   `s.vs_outcomes = t.vs_outcomes` by
-    fs[ld_joint_boundary_def, ld_shared_agree_def] >>
+    fs[ld_joint_core_def, ld_shared_agree_def] >>
   `s.vs_outcomes <> []` by
     (CCONTR_TAC >> gvs[exec_ext_call_def, AllCaseEqs()]) >>
   `t.vs_outcomes <> []` by metis_tac[] >>
@@ -872,12 +904,14 @@ Proof
    ?off' ro'. eval_operand offop t = SOME off' /\ eval_operand rop t = SOME ro' /\
     read_memory (w2n off) (w2n sz) s = read_memory (w2n off') (w2n sz) t /\
     (w2n rs=0 \/ (w2n ro=w2n ro' /\ (w2n ro+w2n rs<=lo \/
-       dyn_floor C vs<=w2n ro /\ w2n ro+w2n rs<=dimword (:256))) \/
+       fl<=w2n ro /\ w2n ro+w2n rs<=dimword (:256))) \/
      (?id b c z j. FLOOKUP sites id = SOME (b,c,z) /\ j+w2n rs<=z /\
                     w2n ro=b+j /\ w2n ro'=c+j))` by
-    (drule ld_joint_call_operands >> disch_then (drule_at (Pat `gas_cut _ _ _`)) >> disch_then irule >> gvs[MEM] >> metis_tac[]) >>
+    (drule ld_joint_call_operands >>
+     disch_then (drule_at (Pat `ptr_state_ok _ _ _ _ _ _`)) >> disch_then irule >>
+     gvs[MEM, Excl "FILTER"] >> metis_tac[]) >>
   `s.vs_call_ctx = t.vs_call_ctx` by
-    fs[ld_joint_boundary_def, ld_joint_frame_def, ld_joint_local_fields_def] >>
+    fs[ld_joint_core_def, ld_joint_local_fields_def] >>
   qabbrev_tac `rq1 = venom_call_request s addr value off sz static with cr_gas := SOME (w2n gas)` >>
   qabbrev_tac `rq2 = venom_call_request t addr value off' sz static with cr_gas := SOME (w2n gas)` >>
   `rq1.cr_accounts = s.vs_accounts /\ rq2.cr_accounts = t.vs_accounts /\
@@ -893,7 +927,7 @@ Proof
   (Cases_on `consume_call_outcome rq2 (w2n ro') (w2n rs) t` >>
    rename1 `consume_call_outcome rq2 _ _ t = (w2,r2)` >>
    `ld_shared_agree D s.vs_call_ctx.cc_address tn s t` by
-     fs[ld_joint_boundary_def] >>
+     fs[ld_joint_core_def] >>
    SUBGOAL_THEN
      ``request_agree_except D rq1 rq2`` assume_tac
    >- (
@@ -903,10 +937,8 @@ Proof
          gvs[update_var_def, record_request_def]) >>
       `accounts_agree_except D s.vs_accounts t.vs_accounts /\
        transient_agree_except D s.vs_transient t.vs_transient` by
-        (drule ld_joint_call_shared_observation >> disch_then (drule_at (Pat `gas_cut _ _ _`)) >> disch_then irule >>
-         gvs[Excl "consume_call_outcome_eq", MEM] >>
-         qexistsl_tac [`fuel`,`update_var out w1 r1`] >>
-         simp[Excl "consume_call_outcome_eq", update_var_def]) >>
+        (`inst.inst_opcode <> INVOKE` by fs[MEM] >>
+         drule_all ld_joint_call_shared_observation >> simp[]) >>
       simp[Abbr `rq1`, Abbr `rq2`] >>
       simp[request_agree_except_def, venom_call_request_def]) >>
    drule_all ld_call_outcome_effects >> strip_tac >>
@@ -931,9 +963,10 @@ QED
 
 
 Theorem ld_joint_call_execute:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ taint_within_upto F D ncut C vs /\
-  ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
+  taint_within_upto F D ncut C vs /\ gas_cut ncut vs s /\ active_inst fn inst s /\
+  ^call_pointer_premises /\
   ~in_revert_forward fn s /\ MEM inst.inst_opcode [CALL;STATICCALL] /\
   step_inst fuel C inst s = OK s1 ==>
   ?out w r1 r2 rq1 rq2 (ro:bytes32) (rs:bytes32) (ro':bytes32).
@@ -948,12 +981,13 @@ Theorem ld_joint_call_execute:
       r1 r2 /\
     source_memory_write_ranges inst s = [(w2n ro,w2n rs)] /\
     (w2n rs=0 \/ (w2n ro=w2n ro' /\ (w2n ro+w2n rs<=lo \/
-       dyn_floor C vs<=w2n ro /\ w2n ro+w2n rs<=dimword (:256))) \/
+       fl<=w2n ro /\ w2n ro+w2n rs<=dimword (:256))) \/
      (?id b c z j. FLOOKUP sites id = SOME (b,c,z) /\ j+w2n rs<=z /\
                     w2n ro=b+j /\ w2n ro'=c+j))
 Proof
-  strip_tac >> drule_all ld_joint_call_execute_effects >>
-  metis_tac[]
+  strip_tac >> drule_all_then (qspec_then `C'` strip_assume_tac) ld_joint_call_execute_effects >>
+  qexistsl_tac [`out`,`w`,`r1`,`r2`,`rq1`,`rq2`,`ro`,`rs`,`ro'`] >>
+  gvs[Excl "consume_call_outcome_eq"] >> metis_tac[]
 QED
 
 Theorem ld_consume_call_shape[local]:
@@ -985,7 +1019,13 @@ Theorem ld_joint_call_next:
       (t1 with vs_inst_idx := SUC t.vs_inst_idx)
       n a U B HP (occurrence_step a HP H inst s1) sites X ts
 Proof
-  strip_tac >> drule_all ld_joint_call_execute_effects >>
+  strip_tac >>
+  `MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]` by fs[MEM] >>
+  drule_all_then strip_assume_tac ld_joint_external_operand_premises >>
+  drule ld_joint_call_execute_effects >>
+  disch_then (drule_at (Pat `taint_within_upto _ _ _ _ _`)) >>
+  disch_then (qspecl_then [`stk`,`s1`,`inst`,`fuel`,`fn`,`PG`,`C'`] mp_tac) >>
+  impl_tac >- metis_tac[] >>
   disch_then (qx_choose_then `out` (qx_choose_then `w`
     (qx_choose_then `r1` (qx_choose_then `r2` (qx_choose_then `rq1`
       (qx_choose_then `rq2` (qx_choose_then `ro` (qx_choose_then `rs`
