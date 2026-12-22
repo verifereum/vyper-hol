@@ -2009,7 +2009,14 @@ Proof
           metis_tac[] >>
         `SUC (j-1) < LENGTH ws /\ EL (SUC (j-1)) ws = (et,assign_elim_function f,tj,t)` by
           metis_tac[] >>
-        metis_tac[ae_gap_next]) >>
+        mp_tac (Q.SPECL [`f`,`vs`,`s`,`m (j-1)`,`es`,`ea`,`ip`,`ia`,`up`,`sa`]
+          (Q.GENL [`f`,`vs`,`s0`,`k`,`e`,`e'`,`i`,`j`,`s`,`t`] ae_gap_next)) >>
+        impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+        disch_then (assume_tac o CONJUNCT1) >>
+        mp_tac (Q.SPECL [`assign_elim_function f`,`ws`,`s`,`j-1`,`ep`,`et`,`jp`,`tj`,`tp`,`t`]
+          (Q.GENL [`f`,`vs`,`s0`,`k`,`e`,`e'`,`i`,`j`,`s`,`t`] ae_gap_next)) >>
+        impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+        disch_then (assume_tac o CONJUNCT1) >> simp[]) >>
      qpat_assum `EL j ws = _` (fn w => qpat_assum `EL (m j) vs = _` (fn v => PURE_REWRITE_TAC [w,v])) >>
      irule ae_gap_roots >> rpt (FIRST [CONJ_TAC, first_assum ACCEPT_TAC])
      >- (rpt strip_tac >> qpat_assum `!j k. _ ==> ~P (EL k vs)`
