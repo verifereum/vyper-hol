@@ -1,6 +1,6 @@
 Theory o2RestoreDecoderFormsScratch
 Ancestors
-  compileVyper compileUnit functionInlinerRestoreDiscipline
+  compileVyper compileUnit vyperTypeContract functionInlinerRestoreDiscipline
   simplifyCfgStaticInterface simplifyCfgDefs venomWf cfgTransform
   venomPipelineRunner venomPassSchedule dretDesugarDefs irSupply
   venomInst list pred_set o1PassContract venomCompilerWf extendRestoreGeometry
@@ -64,39 +64,11 @@ val pre_inliner_runs = ``
       copied st2 = SOME (src,st3)
 ``;
 
-val same_window_endpoints = ``
-  \opening a mids closing r opening' a' mids' closing' r'.
-    (EL a opening.bb_instructions).inst_id = (EL a' opening'.bb_instructions).inst_id /\
-    (EL r closing.bb_instructions).inst_id = (EL r' closing'.bb_instructions).inst_id /\
-    set (MAP (\bb. bb.bb_label) mids) = set (MAP (\bb. bb.bb_label) mids')
-``;
-
-Theorem forwarding_decode_window_origin:
-  run_pipeline_stage rp ^forwarding_pair unit supply = SOME (out,supply') /\
-  EVERY wf_function unit.cu_context.ctx_functions /\
-  MEM fn' out.cu_context.ctx_functions /\
-  extend_restore_ok fn'.fn_blocks opening' a' mids' closing' r' ==>
-  ?fn opening a mids closing r.
-    MEM fn unit.cu_context.ctx_functions /\ fn.fn_name = fn'.fn_name /\
-    extend_restore_ok fn.fn_blocks opening a mids closing r /\
-    ^same_window_endpoints opening a mids closing r opening' a' mids' closing' r'
-Proof
-  cheat
-QED
-
-Theorem dret_decode_window_origin:
-  ^dret_input fn supply /\ dret_desugar_function target supply fn = SOME (fn',supply') /\
-  extend_restore_ok fn'.fn_blocks opening' a' mids' closing' r' ==>
-  ?opening a mids closing r.
-    extend_restore_ok fn.fn_blocks opening a mids closing r /\
-    ^same_window_endpoints opening a mids closing r opening' a' mids' closing' r'
-Proof
-  cheat
-QED
-
 Theorem lowered_unit_witness_decode_windows:
   (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
-   else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit ==>
+   else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
+  check_contract deploy layouts addr mods = SOME art /\
+  EVERY wf_function unit.cu_context.ctx_functions ==>
   EVERY ^witness_windows unit.cu_context.ctx_functions
 Proof
   cheat
@@ -129,15 +101,6 @@ QED
 Theorem witness_decode_windows_readonly_invoke_arg_copy_forwarding:
   run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_ReadonlyInvokeArgCopyForwarding])
     unit supply = SOME (out,supply') /\
-  EVERY wf_function unit.cu_context.ctx_functions /\
-  EVERY ^witness_windows unit.cu_context.ctx_functions ==>
-  EVERY ^witness_windows out.cu_context.ctx_functions
-Proof
-  cheat
-QED
-
-Theorem witness_decode_windows_forwarding:
-  run_pipeline_stage rp ^forwarding_pair unit supply = SOME (out,supply') /\
   EVERY wf_function unit.cu_context.ctx_functions /\
   EVERY ^witness_windows unit.cu_context.ctx_functions ==>
   EVERY ^witness_windows out.cu_context.ctx_functions
@@ -209,6 +172,25 @@ Theorem witness_decode_windows_pre_inliner:
   EVERY wf_function cfg.cu_context.ctx_functions /\
   EVERY no_dret copied.cu_context.ctx_functions /\
   EVERY ^witness_windows raw.cu_context.ctx_functions /\
+  EVERY ^reachable_restore_geometry src.cu_context.ctx_functions ==>
+  EVERY ^universal_windows src.cu_context.ctx_functions
+Proof
+  cheat
+QED
+
+(* Restore lane. Apply the raw witness supplier, then the generic fold. *)
+Theorem lowered_unit_witness_decode_windows_pre_inliner:
+  (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
+   else lower_vyper_runtime_unit_mods mods exps rp) = SOME raw /\
+  check_contract deploy layouts addr mods = SOME art /\
+  EVERY wf_function raw.cu_context.ctx_functions /\
+  ^pre_inliner_runs rp raw st cfg st1 copied st2 src st3 /\
+  o1_ctx_shape raw.cu_context /\ ALL_DISTINCT (unit_label_namespace raw) /\
+  ir_supply_inst_ok st /\
+  EVERY (\fn. scfg_static fn /\ EVERY no_phis fn.fn_blocks)
+    raw.cu_context.ctx_functions /\
+  EVERY wf_function cfg.cu_context.ctx_functions /\
+  EVERY no_dret copied.cu_context.ctx_functions /\
   EVERY ^reachable_restore_geometry src.cu_context.ctx_functions ==>
   EVERY ^universal_windows src.cu_context.ctx_functions
 Proof

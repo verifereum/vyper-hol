@@ -4,6 +4,39 @@ Ancestors
   loweringShapeProps loweringShapeDefs compileUnit compileVyper moduleLowering
   stmtLowering compileEnv venomInst list pair pred_set
 
+(* Supplier lane. Obtain the scoped witness at the always-true window
+   and the bare linked region at the actual window. *)
+Theorem linked_runtime_external_body_regions_scoped:
+  (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
+  (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
+  (!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) /\
+  exts = MAP (set_external_package_target target o package_external_fn_unit mods tr keys) fs /\
+  EVERY (external_fn_shape_mode_ok F) exts ==>
+  EVERY (\(k,ce,args,cds,pay,nr,key,trans,view,ss,rt).
+    !st. compile_state_ok st /\ shape_state st ==>
+      peak_region_with_scoped_extend_runs window {} {} st
+        (SND (compile_external_function_body ce args nr key trans view ss rt st)) /\
+      shape_state
+        (SND (compile_external_function_body ce args nr key trans view ss rt st))) exts
+Proof
+  cheat
+QED
+
+Theorem linked_runtime_fallback_body_regions_scoped:
+  (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
+  (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
+  (!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) /\
+  fb = set_fallback_package_target target (package_fallback_fn_unit mods tr keys fallback) /\
+  fallback_shape_mode_ok F fb ==>
+  case fb of NONE => T | SOME (ce,pay,nr,key,trans,view,ss,rt) =>
+    !st. compile_state_ok st /\ shape_state st ==>
+      peak_region_with_scoped_extend_runs window {} {} st
+        (SND (compile_fallback_body ce pay nr key trans view ss rt st)) /\
+      shape_state (SND (compile_fallback_body ce pay nr key trans view ss rt st))
+Proof
+  cheat
+QED
+
 Theorem linked_runtime_group_regions_scoped:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\

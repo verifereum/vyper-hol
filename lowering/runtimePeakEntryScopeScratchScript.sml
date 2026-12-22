@@ -248,7 +248,8 @@ Theorem runtime_grouped_entry_scoped_empty:
   compile_external_jobs jobs cut = ((),jobs_end) /\ new_block k jobs_end = (v,fb_start) /\
   (case fb of NONE => compile_empty_revert | SOME (ce,pay,nr,key,tr,vw,fbody,rt) =>
     compile_fallback_body ce pay nr key tr vw fbody rt) fb_start = ((),last) ==>
-  peak_region_with_scoped_extend_runs w allowed (set (k::ls)) s last
+  peak_region_with_scoped_extend_runs w allowed (set (k::ls)) s last /\
+  shape_state last
 Proof
   simp_tac bool_ss [MEM, LIST_TO_SET, INSERT_SUBSET, ALL_DISTINCT, DISJ_IMP_THM,
     FORALL_AND_THM] >> strip_tac >>
@@ -274,6 +275,12 @@ Proof
   `shape_state jobs_end /\ cut.cs_next_var <= jobs_end.cs_next_var` by
     (mp_tac (Q.INST [`s` |-> `cut`,`VP` |-> `K T`] grouped_jobs_shape) >>
      asm_simp_tac (srw_ss()) [shape_mode_extends_def]) >>
+  `shape_state fb_start` by metis_tac[shape_state_new_block, pairTheory.SND] >>
+  `shape_state last` by
+    (mp_tac (Q.INST [`VP` |-> `K T`] runtime_fallback_action_shape) >>
+     asm_simp_tac bool_ss [shape_mode_step_def] >>
+     disch_then (qspecl_then [`fb_start`,`()`,`last`] mp_tac) >>
+     asm_simp_tac bool_ss [shape_fresh_names_unrestricted]) >>
   `peak_region_with_scoped_extend_runs w allowed (k INSERT set ls) cut last` by
     (mp_tac (Q.INST [`s` |-> `cut`,`p` |-> `set ls`,`a` |-> `allowed`,
         `m` |-> `compile_external_jobs jobs`]
@@ -338,7 +345,8 @@ Theorem runtime_grouped_entry_scoped_tail:
   new_block fb_label jobs_end = (v,fb_start) /\
   (case fb of NONE => compile_empty_revert | SOME (ce,pay,nr,key,trans,view,fbody,rt) =>
     compile_fallback_body ce pay nr key trans view fbody rt) fb_start = ((),last) ==>
-  peak_region_with_scoped_extend_runs w allowed (set labels) first last
+  peak_region_with_scoped_extend_runs w allowed (set labels) first last /\
+  shape_state last
 Proof
   cheat
 QED

@@ -1842,7 +1842,7 @@ val runtime_fallback_action = ``
     | SOME (ce,pay,nr,key,tr,vw,fss,rt) => compile_fallback_body ce pay nr key tr vw fss rt
 ``;
 
-Triviality runtime_fallback_action_shape:
+Theorem runtime_fallback_action_shape:
   fallback_shape_mode_ok F fb ==>
   shape_mode_step VP F F compiler_label (\st. T) (^runtime_fallback_action fb) (\u st. T)
 Proof
@@ -3706,6 +3706,7 @@ Theorem runtime_ordinary_package_cut_scoped:
     (initial_compile_state "__entry") = ((),fin) ==>
   ?mid r. peak_region_with_scoped_extend_runs w (set (MAP FST exts))
               (set (MAP FST exts)) (initial_compile_state "__entry") mid /\
+          shape_state mid /\
           compile_internal_fn_bodies ints mid = (r,fin) /\
           (!k. k IN set (MAP FST exts) ==> isPREFIX "fn_" k)
 Proof
@@ -3760,6 +3761,23 @@ Proof
       qpat_assum `Abbrev (lsels = _)` (fn ab =>
         REWRITE_TAC [GSYM (SIMP_RULE bool_ss [markerTheory.Abbrev_def] ab)]) >>
       asm_simp_tac bool_ss []) >>
+  conj_tac
+  >- (`EVERY (\(sel,k,z). isPREFIX "fn_" k) sels` by
+        (`EVERY (\k. isPREFIX "fn_" k) (MAP (FST o SND) sels)` by
+           asm_rewrite_tac[] >>
+         simp_tac bool_ss [EVERY_MEM, pairTheory.FORALL_PROD] >>
+         rpt strip_tac >> rename1 `MEM (sel,k,flag) sels` >>
+         qpat_assum `EVERY _ (MAP (FST o SND) sels)`
+           (mp_tac o SIMP_RULE bool_ss [EVERY_MAP, EVERY_MEM, combinTheory.o_DEF]) >>
+         disch_then (qspec_then `(sel,k,flag)` mp_tac) >> simp[]) >>
+      mp_tac (Q.SPECL [`sels`,`exts`,`fb`,`0`,`0`,`[]`,`info`]
+        (Q.INST [`VP` |-> `K T`,`static` |-> `F`] compile_linear_runtime_entry_shape_mode)) >>
+      asm_simp_tac bool_ss [shape_mode_step_def] >>
+      disch_then (qspecl_then [`initial_compile_state "__entry"`,`()`,`mid`] mp_tac) >>
+      simp[shape_fresh_names_def, shape_state_initial_compile_state,
+        fragFuelRuntimeTheory.compile_generate_runtime_linear_split,
+        compile_internal_fn_bodies_def, comp_bind_def, comp_ignore_bind_def,
+        comp_return_def, Abbr `mid`, Abbr `lsels`, pairTheory.UNCURRY]) >>
   fs[EVERY_MEM]
 QED
 
