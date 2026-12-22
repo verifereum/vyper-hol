@@ -2,19 +2,21 @@
 Theory o1LowerDloadExceptional
 Ancestors
   o1SafeUpto
-  o1LowerDloadJointRangeCopy o1LowerDloadJointExternal
+  o1LowerDloadJointRangeCopy o1LowerDloadJointExternal o1LowerDloadJointCleanWrite
+  o1LowerDloadJointMemoryWrite pointerConfinedDefs
   o1LowerDloadJointInternalEffects
   o1LowerDloadJointScalar o1LowerDloadJointRelation
   venomExecSemantics venomExecProps venomInst memLocDefs
-  ptrDiscipline o1PassContract o1LowerDloadOpaque unitShapeDefs list finite_map
+  ptrDiscipline o1PassContract o1LowerDloadOpaque unitShapeDefs list finite_map o2PtrRow
 
 Theorem ld_joint_copy_abort:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  ptr_state_ok lo G tn fn inst s /\
+  (!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars func) /\ ~retpc_var func v) /\
+  (!v. MEM (Var v) inst.inst_operands /\ v IN FDOM G ==> ptr_addr_only v inst) /\
   inst.inst_opcode = RETURNDATACOPY /\
   step_inst fuel C inst s = Abort reason s1 ==>
-  ?t1. step_inst fuel C' inst t = Abort reason t1
+  ?t1. step_inst fuel C' inst t = Abort reason t1 /\ reason <> Revert_abort
 Proof
   strip_tac >>
   qpat_x_assum `step_inst fuel C inst s = _` mp_tac >>
@@ -23,15 +25,16 @@ Proof
   simp[AllCaseEqs()] >> strip_tac >>
   gvs[] >>
   `eval_operand op_offset s = eval_operand op_offset t` by
-    (drule ld_joint_copy_scalar_operand >> disch_then (drule_at (Pat `gas_cut _ _ _`)) >> disch_then irule >> simp[]) >>
+    (drule ld_joint_clean_write_scalar >> disch_then (drule_at (Pat `ptr_state_ok _ _ _ _ _ _`)) >>
+     disch_then irule >> simp[] >> conj_tac >> first_assum ACCEPT_TAC) >>
   `eval_operand op_size s = eval_operand op_size t` by
-    (drule ld_joint_copy_scalar_operand >> disch_then (drule_at (Pat `gas_cut _ _ _`)) >> disch_then irule >> simp[]) >>
+    (drule ld_joint_clean_write_scalar >> disch_then (drule_at (Pat `ptr_state_ok _ _ _ _ _ _`)) >>
+     disch_then irule >> simp[] >> conj_tac >> first_assum ACCEPT_TAC) >>
   `IS_SOME (eval_operand op_destOffset s) <=>
    IS_SOME (eval_operand op_destOffset t)` by
-    (drule ld_joint_operand_defined >> disch_then irule >>
-     metis_tac[ld_active_operand_ir_var, MEM]) >>
+    (drule ld_core_operand_defined >> disch_then irule >> metis_tac[]) >>
   `s.vs_returndata = t.vs_returndata` by
-    fs[ld_joint_boundary_def] >>
+    fs[ld_joint_core_def] >>
   Cases_on `eval_operand op_destOffset t` >> gvs[] >> metis_tac[]
 QED
 
@@ -108,7 +111,12 @@ Theorem ld_joint_ordinary_abort:
   ?t1. step_inst fuel C' inst t = Abort reason t1
 Proof
   strip_tac >> Cases_on `inst.inst_opcode = RETURNDATACOPY`
-  >- (drule ld_joint_copy_abort >> disch_then (drule_at (Pat `gas_cut _ _ _`)) >> disch_then irule >> simp[]) >>
+  >- (drule ld_joint_address_operand_premises >>
+      disch_then (drule_at (Pat `ptr_discipline_upto _ _ _ _ _`)) >>
+      (impl_tac >- gvs[retpc_use_ok_def, decodeAbortDefsTheory.pure_decode_opcode_def,
+                       decodeAbortDefsTheory.operand_only_opcode_def, is_pointer_preserving_op_def]) >>
+      strip_tac >> drule_all ld_joint_copy_abort >>
+      disch_then (qspec_then `C'` strip_assume_tac) >> metis_tac[]) >>
   `MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]` by fs[MEM] >>
   drule_all_then strip_assume_tac ld_joint_external_operand_premises >>
   drule ld_joint_create_abort >> disch_then (drule_at (Pat `ptr_state_ok _ _ _ _ _ _`)) >>

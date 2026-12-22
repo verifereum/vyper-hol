@@ -10,6 +10,8 @@ Ancestors
   o1LowerDloadJointShift o1LowerDloadJointTernary o1LowerDloadJointResidualScalar
   o1LowerDloadJointScalar o1LowerDloadJointAssign o1LowerDloadShared
   o1LowerDloadJointExternal o1LowerDloadExceptional o1LowerDloadExternalEffects
+  o1LowerDloadJointMemoryWrite o1LowerDloadJointRangeCopy o1LowerDloadJointCleanWrite o1LowerDloadEnvironment
+  deadStoreElimCopySteps deadStoreElimStoreSteps
   o1SafeUpto lowerDloadExternalEffects lowerDloadExternalMemory venomCallOracleDefs
   o2PtrProvenance o2UnitShapeDefs unitShapeDefs contextActiveInstProps taintAgreeReadWindow
   o2PtrRunDriver o2PtrRow o2PassContract o1PassContract
@@ -533,7 +535,72 @@ QED
 Theorem ru_drop_core_memory_writes:
   ^(class_step ``[MSTORE; MSTORE8; MCOPY; CALLDATACOPY; CODECOPY; EXTCODECOPY; RETURNDATACOPY]``)
 Proof
-  cheat
+  rpt strip_tac >> drule_all_then strip_assume_tac ru_drop_core_inputs >>
+  `!op. MEM op i.inst_operands ==> (IS_SOME (eval_operand op s) <=> IS_SOME (eval_operand op t))` by
+    (rpt strip_tac >> irule ld_core_operand_defined >> metis_tac[ld_active_operand_ir_var]) >>
+  `s.vs_call_ctx.cc_static = t.vs_call_ctx.cc_static` by
+    fs[ld_joint_core_def, ld_joint_local_fields_def] >>
+  `i.inst_opcode = DJMP ==>
+    s.vs_labels = t.vs_labels /\ !op. MEM op i.inst_operands ==> eval_operand op s = eval_operand op t` by
+    fs[MEM] >>
+  `!v. ~retpc_use_ok i v` by gvs[MEM, retpc_use_ok_def] >>
+  `!v. MEM (Var v) i.inst_operands ==> MEM v (fn_ir_vars fn') /\ ~retpc_var fn' v` by
+    metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc] >>
+  `!v. MEM (Var v) i.inst_operands /\ v IN FDOM G ==> ptr_addr_only v i` by
+    (`o2_ptr_ok P fn /\ i.inst_opcode <> SETFMP` by fs[EVERY_MEM, MEM] >>
+     drule_all_then assume_tac ru_drop_ptr_use >>
+     gvs[MEM, ptr_use_o2_ok_def, is_pointer_preserving_op_def, SUBSET_DEF]) >>
+  Cases_on `step_inst fuel Ck i s`
+  >~ [`step_inst fuel Ck i s = Error e`]
+  >- (drule_all step_inst_error_transfer >> disch_then (qspec_then `C'` mp_tac) >> simp[])
+  >~ [`step_inst fuel Ck i s = Abort _ _`]
+  >- (rename1 `step_inst fuel Ck i s = Abort reason s1` >>
+      Cases_on `i.inst_opcode = RETURNDATACOPY`
+      >- (drule_all ld_joint_copy_abort >> disch_then (qspec_then `C'` strip_assume_tac) >> simp[]) >>
+      qpat_x_assum `step_inst fuel Ck i s = _` mp_tac >>
+      gvs[MEM, step_inst_non_invoke] >>
+      asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs] >>
+      simp[exec_write2_def, AllCaseEqs()])
+  >~ [`step_inst fuel Ck i s = OK _`]
+  >- (rename1 `step_inst fuel Ck i s = OK s1` >>
+      `?t1. step_inst fuel C' i t = OK t1 /\
+        ld_memory_agree sites lo (mem_taint tn i s s1) s1.vs_memory t1.vs_memory /\
+        ld_dyn_agree (dyn_floor Ck vs) (mem_taint tn i s s1) s1.vs_memory t1.vs_memory /\
+        (?ms mt. s1 = s with vs_memory := ms /\ t1 = t with vs_memory := mt)` by (
+        Cases_on `i.inst_opcode = MSTORE`
+        >- (drule_all ld_joint_mstore_step >> disch_then (qspec_then `C'` strip_assume_tac) >>
+            qexists_tac `t1` >> simp[] >> gvs[] >>
+            `i.inst_opcode IN {MSTORE;MSTORE8}` by simp[] >>
+            qpat_assum `i.inst_opcode IN {MSTORE;MSTORE8}` (fn opth =>
+              map_every (fn q => qpat_assum q
+                (strip_assume_tac o MATCH_MP dse_mstore_ok_shape o CONJ opth))
+                [`step_inst fuel Ck i s = OK s1`,`step_inst fuel C' i t = OK t1`]) >>
+            qexistsl_tac [`s1.vs_memory`,`t1.vs_memory`] >>
+            map_every (fn q => qpat_assum q (fn th => once_rewrite_tac[th]))
+              [`s1 = write_memory_with_expansion _ _ s`,`t1 = write_memory_with_expansion _ _ t`] >>
+            simp[write_memory_with_expansion_def]) >>
+        Cases_on `i.inst_opcode = MCOPY`
+        >- (drule_all ld_joint_mcopy_step >> disch_then (qspec_then `C'` strip_assume_tac) >>
+            qexists_tac `t1` >> simp[] >>
+            qpat_assum `i.inst_opcode = MCOPY` (fn opth =>
+              map_every (fn q => qpat_assum q
+                (strip_assume_tac o MATCH_MP dse_mcopy_ok_shape o CONJ opth))
+                [`step_inst fuel Ck i s = OK s1`,`step_inst fuel C' i t = OK t1`]) >>
+            qexistsl_tac [`s1.vs_memory`,`t1.vs_memory`] >>
+            map_every (fn q => qpat_assum q (fn th => once_rewrite_tac[th]))
+              [`s1 = write_memory_with_expansion _ _ s`,`t1 = write_memory_with_expansion _ _ t`] >>
+            simp[write_memory_with_expansion_def]) >>
+        `MEM i.inst_opcode [MSTORE8;CALLDATACOPY;CODECOPY;RETURNDATACOPY;EXTCODECOPY]` by fs[MEM] >>
+        drule_all ld_joint_clean_write_step >> disch_then (qspec_then `C'` mp_tac) >> simp[]) >>
+      qpat_x_assum `step_inst fuel C' i t = OK t1` (fn th => simp[th]) >>
+      `i.inst_outputs = []` by gvs[MEM, inst_wf_def] >>
+      gvs[MEM, ld_joint_core_def, step_prov_def, occurrence_step_def, set_prov_def, DRESTRICT_UNIV,
+          ld_joint_local_fields_def, ld_env_agree_def, ld_shared_agree_def, step_taint_def,
+          adopt_reset_def, store_taint_def, imm_taint_def, set_var_taint_def, op_taint_def]) >>
+  qpat_x_assum `step_inst fuel Ck i s = _` mp_tac >>
+  gvs[MEM, step_inst_non_invoke] >>
+  asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs] >>
+  simp[exec_write2_def, AllCaseEqs()]
 QED
 
 (* 3g. The data section.  No model: LowerDload replaces both. *)
