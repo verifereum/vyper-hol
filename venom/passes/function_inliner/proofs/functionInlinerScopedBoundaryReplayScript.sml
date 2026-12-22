@@ -2347,7 +2347,57 @@ Proof
   metis_tac[FLOOKUP_SUBMAP]
 QED
 
-(* TEMPORARILY CHEATED - diagnostic replay, original tactic failed.
+Theorem inl_first_cut_replay_retained_return_at:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig (cf::stk) PG G tn fn i s oms om hs h)
+    n owner (u::U) B HP H f [] a ((g,gs,a0)::saved) sites dyn /\
+  occurrence_annotation_ok (dyn_floor C vs) n owner (u::U) B HP H (cf::stk) PG G s /\
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk cf.cf_params cf.cf_prov before cf.cf_fn cf.cf_inst cf.cf_state cos co chs ch)
+    n0 u.of_owner U B0 u.of_params u.of_prov g gs a0 saved sites0 dyn0 /\
+  before.t_var = cf.cf_tvar /\
+  sites0 = DRESTRICT sites {key | FST key <> owner} /\ dyn0 SUBMAP dyn /\
+  inl_target_call C' a0 a /\ a0.ia_inst.inst_outputs = MAP g.if_var cf.cf_inst.inst_outputs /\
+  ~(gs = [] /\ g.if_fn = site.site_caller /\
+    g.if_state.vs_current_bb = site.site_block.bb_label /\ g.if_state.vs_inst_idx = site.site_index) /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
+  vs.vs_vars = FEMPTY /\ fmp_free_ctx C /\ (?P. EVERY (inliner_code_pred row_shape P) C.ctx_functions) /\
+  taint_ok fn tn i s /\ (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
+  active_inst fn i s /\ step_inst fuel C i s = IntRet ret send /\
+  bind_outputs cf.cf_inst.inst_outputs ret.iret_values
+    (adopt_return_fmp ret (merge_callee_state cf.cf_state send)) = SOME post /\
+  active_inst cf.cf_fn j (post with vs_inst_idx := SUC cf.cf_state.vs_inst_idx) ==>
+  ?b tpost g'.
+    (!k. step_inst k C' a.ia_inst a.ia_state = IntRet ret a.ia_state) /\
+    ret.iret_adopt_fmp = NONE /\
+    bind_outputs a0.ia_inst.inst_outputs ret.iret_values
+      (adopt_return_fmp ret (merge_callee_state a0.ia_state a.ia_state)) = SOME tpost /\
+    b.ia_fn = a0.ia_fn /\ b.ia_entry = a0.ia_entry /\
+    b.ia_state.vs_params = a0.ia_state.vs_params /\ b.ia_state.vs_fmp = a0.ia_state.vs_fmp /\
+    b.ia_state = tpost with vs_inst_idx := SUC a0.ia_state.vs_inst_idx /\
+    (!tG tt.
+      inl_boundary_live_frames discarded sites0 dyn0 g gs a0.ia_state tG tt.t_var ==>
+      inl_reach_live_ghost (discarded u.of_owner DIFF set cf.cf_inst.inst_outputs)
+        sites0 dyn0 g' (DRESTRICT tG (COMPL (set a0.ia_inst.inst_outputs)))
+        (DRESTRICT tt.t_var (COMPL (set a0.ia_inst.inst_outputs))) /\
+      inl_reach_zero_offsets g' (DRESTRICT tG (COMPL (set a0.ia_inst.inst_outputs))) b.ia_state /\
+      EVERY (\w. inl_reach_live_ghost (discarded w.if_owner) sites0 dyn0 w
+        (DRESTRICT tG (COMPL (set a0.ia_inst.inst_outputs)))
+        (DRESTRICT tt.t_var (COMPL (set a0.ia_inst.inst_outputs))) /\
+        inl_reach_zero_offsets w (DRESTRICT tG (COMPL (set a0.ia_inst.inst_outputs))) b.ia_state) gs) /\
+    inl_site_boundary_projected
+      (\serial. if serial = u.of_owner then discarded serial DIFF set cf.cf_inst.inst_outputs
+                else discarded serial)
+      vs C C' lo D site
+      (JointConfig stk cf.cf_params (DRESTRICT cf.cf_prov (COMPL (set cf.cf_inst.inst_outputs)))
+        (tn with t_var := DRESTRICT cf.cf_tvar (COMPL (set cf.cf_inst.inst_outputs)))
+        cf.cf_fn j (post with vs_inst_idx := SUC cf.cf_state.vs_inst_idx) ros ro rhs rh)
+      n u.of_owner U (DRESTRICT B {key | FST key <> owner}) u.of_params
+      (DRESTRICT u.of_prov (COMPL (set cf.cf_inst.inst_outputs))) g' gs b saved sites0 dyn0 /\
+    occurrence_annotation_ok (dyn_floor C vs) n u.of_owner U (DRESTRICT B {key | FST key <> owner})
+      u.of_params (DRESTRICT u.of_prov (COMPL (set cf.cf_inst.inst_outputs)))
+      stk cf.cf_params (DRESTRICT cf.cf_prov (COMPL (set cf.cf_inst.inst_outputs)))
+      (post with vs_inst_idx := SUC cf.cf_state.vs_inst_idx)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule_all inl_first_cut_return_operands_at >> strip_tac >>
@@ -2367,9 +2417,9 @@ Proof
     (`raw_reachable vs C fn i s /\ raw_reachable vs C cf.cf_fn cf.cf_inst cf.cf_state` by
        metis_tac[occ_frame_reachable_projection, frameRawProjectionTheory.frame_reachable_raw] >>
      qpat_assum `raw_reachable vs C cf.cf_fn cf.cf_inst cf.cf_state`
-       (mp_then Any (drule_all_then strip_assume_tac) inliner_raw_prefix_shape_at) >>
+       (mp_then Any (drule_all_then strip_assume_tac) inl_raw_reachable_inst_shape_at) >>
      qpat_assum `raw_reachable vs C fn i s`
-       (mp_then Any (drule_all_then strip_assume_tac) inliner_raw_prefix_shape_at) >>
+       (mp_then Any (drule_all_then strip_assume_tac) inl_raw_reachable_inst_shape_at) >>
     `MEM cf.cf_inst (fn_insts cf.cf_fn)` by
        metis_tac[raw_reachable_active, active_inst_mem_fn_insts] >>
      `cf.cf_inst.inst_opcode = INVOKE` by
@@ -2378,7 +2428,7 @@ Proof
         qpat_assum `frame_reachable F _ _ (cf::stk) _ _ _ _ _ _`
           (mp_then Any (drule_all_then mp_tac) frame_reachable_prefix_stack) >>
         simp[matched_prefix_stack_def] >> rpt strip_tac >> first_assum ACCEPT_TAC) >>
-     `MEM cf.cf_fn (reachable_ctx C).ctx_functions` by
+     `MEM cf.cf_fn (functionInlinerContract$reachable_ctx C).ctx_functions` by
        metis_tac[raw_prefix_in_reachable_ctx, inliner_shape_ctx_wf_at] >>
      `ALL_DISTINCT cf.cf_inst.inst_outputs` by metis_tac[inl_fit_invoke_outputs_at] >>
      `wf_function f.if_fn /\ wf_function g.if_fn` by simp[] >>
@@ -2519,61 +2569,6 @@ Resume inl_first_cut_replay_retained_return_at[resume]:
 QED
 
 Finalise inl_first_cut_replay_retained_return_at
-*)
-Theorem inl_first_cut_replay_retained_return_at:
-  inl_site_boundary_projected discarded vs C C' lo D site
-    (JointConfig (cf::stk) PG G tn fn i s oms om hs h)
-    n owner (u::U) B HP H f [] a ((g,gs,a0)::saved) sites dyn /\
-  occurrence_annotation_ok (dyn_floor C vs) n owner (u::U) B HP H (cf::stk) PG G s /\
-  inl_site_boundary_projected discarded vs C C' lo D site
-    (JointConfig stk cf.cf_params cf.cf_prov before cf.cf_fn cf.cf_inst cf.cf_state cos co chs ch)
-    n0 u.of_owner U B0 u.of_params u.of_prov g gs a0 saved sites0 dyn0 /\
-  before.t_var = cf.cf_tvar /\
-  sites0 = DRESTRICT sites {key | FST key <> owner} /\ dyn0 SUBMAP dyn /\
-  inl_target_call C' a0 a /\ a0.ia_inst.inst_outputs = MAP g.if_var cf.cf_inst.inst_outputs /\
-  ~(gs = [] /\ g.if_fn = site.site_caller /\
-    g.if_state.vs_current_bb = site.site_block.bb_label /\ g.if_state.vs_inst_idx = site.site_index) /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
-  vs.vs_vars = FEMPTY /\ fmp_free_ctx C /\ (?P. EVERY (inliner_code_pred row_shape P) C.ctx_functions) /\
-  taint_ok fn tn i s /\ (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
-  active_inst fn i s /\ step_inst fuel C i s = IntRet ret send /\
-  bind_outputs cf.cf_inst.inst_outputs ret.iret_values
-    (adopt_return_fmp ret (merge_callee_state cf.cf_state send)) = SOME post /\
-  active_inst cf.cf_fn j (post with vs_inst_idx := SUC cf.cf_state.vs_inst_idx) ==>
-  ?b tpost g'.
-    (!k. step_inst k C' a.ia_inst a.ia_state = IntRet ret a.ia_state) /\
-    ret.iret_adopt_fmp = NONE /\
-    bind_outputs a0.ia_inst.inst_outputs ret.iret_values
-      (adopt_return_fmp ret (merge_callee_state a0.ia_state a.ia_state)) = SOME tpost /\
-    b.ia_fn = a0.ia_fn /\ b.ia_entry = a0.ia_entry /\
-    b.ia_state.vs_params = a0.ia_state.vs_params /\ b.ia_state.vs_fmp = a0.ia_state.vs_fmp /\
-    b.ia_state = tpost with vs_inst_idx := SUC a0.ia_state.vs_inst_idx /\
-    (!tG tt.
-      inl_boundary_live_frames discarded sites0 dyn0 g gs a0.ia_state tG tt.t_var ==>
-      inl_reach_live_ghost (discarded u.of_owner DIFF set cf.cf_inst.inst_outputs)
-        sites0 dyn0 g' (DRESTRICT tG (COMPL (set a0.ia_inst.inst_outputs)))
-        (DRESTRICT tt.t_var (COMPL (set a0.ia_inst.inst_outputs))) /\
-      inl_reach_zero_offsets g' (DRESTRICT tG (COMPL (set a0.ia_inst.inst_outputs))) b.ia_state /\
-      EVERY (\w. inl_reach_live_ghost (discarded w.if_owner) sites0 dyn0 w
-        (DRESTRICT tG (COMPL (set a0.ia_inst.inst_outputs)))
-        (DRESTRICT tt.t_var (COMPL (set a0.ia_inst.inst_outputs))) /\
-        inl_reach_zero_offsets w (DRESTRICT tG (COMPL (set a0.ia_inst.inst_outputs))) b.ia_state) gs) /\
-    inl_site_boundary_projected
-      (\serial. if serial = u.of_owner then discarded serial DIFF set cf.cf_inst.inst_outputs
-                else discarded serial)
-      vs C C' lo D site
-      (JointConfig stk cf.cf_params (DRESTRICT cf.cf_prov (COMPL (set cf.cf_inst.inst_outputs)))
-        (tn with t_var := DRESTRICT cf.cf_tvar (COMPL (set cf.cf_inst.inst_outputs)))
-        cf.cf_fn j (post with vs_inst_idx := SUC cf.cf_state.vs_inst_idx) ros ro rhs rh)
-      n u.of_owner U (DRESTRICT B {key | FST key <> owner}) u.of_params
-      (DRESTRICT u.of_prov (COMPL (set cf.cf_inst.inst_outputs))) g' gs b saved sites0 dyn0 /\
-    occurrence_annotation_ok (dyn_floor C vs) n u.of_owner U (DRESTRICT B {key | FST key <> owner})
-      u.of_params (DRESTRICT u.of_prov (COMPL (set cf.cf_inst.inst_outputs)))
-      stk cf.cf_params (DRESTRICT cf.cf_prov (COMPL (set cf.cf_inst.inst_outputs)))
-      (post with vs_inst_idx := SUC cf.cf_state.vs_inst_idx)
-Proof
-  cheat
-QED
 
 Theorem inl_first_cut_replay_retained_return:
   inl_site_boundary_projected discarded vs C C' lo D site
