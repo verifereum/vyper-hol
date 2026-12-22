@@ -2,6 +2,7 @@ Theory o2LoweringNamesUsersScratch
 Ancestors
   loweringShapeProps loweringShapeDefs loweringStateRelDefs compileUnit
   functionInlinerRestoreContract pointerClosure pointerConfinedDefs extendRestoreGeometry
+  linkedStructFields linkedEntryStructAcyclic functionInlinerRestoreDiscipline
   lowerDloadPtrClosure
   loweringCallBudgetHistory venomExecProofs venomWf bodyFullExtendCodeCuts
   runtimePeakMemoryCode runtimePeakMemoryPackage loweringOutputFreshness linkedDeployDallocaWindows cfgTransform slotLoopFirstRepeat wordCopyFirstRepeat
@@ -1486,6 +1487,45 @@ val restore_extend_window_cut = ``
     (!i. MEM i (fn_insts fn) /\ ~MEM i (added_insts st st') ==>
       shape_inst_names (\v. not_fresh_at st v \/ ~not_fresh_at st' v) i)
 ``;
+
+Theorem restore_extend_assert_positions:
+  compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') /\
+  shape_state st /\ cenv_shape_mode_ok (K T) F st cenv /\
+  acyclic_struct_metadata cenv.ce_struct_fields /\
+  plain_operand (not_fresh_at st) st dst /\
+  value_shape_ok (not_fresh_at st) st src_vv /\
+  (!b. cenv.ce_imm_alloca = SOME b ==> plain_operand (not_fresh_at st) st b) /\
+  ^restore_extend_window_cut fn opening a mids closing r st st' /\
+  wf_function fn /\ extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [root] ==>
+  extend_decode_window_ok fn opening a mids closing r
+Proof
+  cheat
+QED
+
+Theorem restore_typed_store_emitted_mcopy_destinations:
+  compile_state_ok st /\ acyclic_struct_metadata cenv.ce_struct_fields /\
+  compile_store_memory_typed cenv dst dty src sty st = ((),st') ==>
+  !i to from size.
+    MEM i (added_insts st st') /\ i.inst_opcode = MCOPY /\
+    i.inst_operands = [Var to;from;size] ==>
+    Var to = dst \/
+    ?w. MEM w (added_insts st st') /\ MEM to w.inst_outputs /\ w.inst_opcode = ADD
+Proof
+  cheat
+QED
+
+Theorem restore_extend_emitted_mcopy_writers:
+  compile_state_ok st /\ acyclic_struct_metadata cenv.ce_struct_fields /\
+  compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') ==>
+  EVERY (\i. i.inst_opcode <> NOP /\
+    (i.inst_opcode = MCOPY ==>
+      !to from size. i.inst_operands = [Var to;from;size] ==>
+        ?w. MEM w (added_insts st st') /\ MEM to w.inst_outputs /\
+          (w.inst_opcode = ADD \/ w.inst_opcode = DALLOCA))) (added_insts st st')
+Proof
+  cheat
+QED
 
 Theorem restore_extend_confined_by_names:
   compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') /\

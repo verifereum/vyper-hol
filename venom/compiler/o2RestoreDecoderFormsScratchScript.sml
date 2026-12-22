@@ -43,13 +43,6 @@ val prune_input = ``
         get_successors (LAST bb.bb_instructions)) fn.fn_blocks
 ``;
 
-val dret_input = ``
-  \fn supply.
-    wf_function fn /\ ir_supply_inst_ok supply /\
-    set (fn_ir_inst_ids fn) SUBSET set supply.irs_used_inst_ids /\
-    set (fn_ir_vars fn) SUBSET set supply.irs_used_vars
-``;
-
 val forwarding_pair = ``
   PS_MapFunctions [CFP_Simple VP_InternalReturnCopyForwarding;
                    CFP_Simple VP_ReadonlyInvokeArgCopyForwarding]

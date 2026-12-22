@@ -1978,7 +1978,8 @@ QED
 
 Theorem peak_stmt_declaration_fields[local]:
   (!a. (FST (declare_local ce id ty a)).ce_func_defaults = ce.ce_func_defaults /\
-       (FST (declare_local ce id ty a)).ce_ctor_exit_label = ce.ce_ctor_exit_label) /\
+       (FST (declare_local ce id ty a)).ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+       (FST (declare_local ce id ty a)).ce_struct_fields = ce.ce_struct_fields) /\
   (!a. (FST (declare_stmt_local ce s a)).ce_func_defaults = ce.ce_func_defaults /\
        (FST (declare_stmt_local ce s a)).ce_ctor_exit_label = ce.ce_ctor_exit_label)
 Proof
@@ -2894,6 +2895,7 @@ QED
 Triviality peak_range_prefix_scope_fields:
   compile_for_range_prefix ce id fty lo hi bound a = ((env,exit,incr,cond,counter),b) ==>
   env.ce_func_defaults = ce.ce_func_defaults /\ env.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+  env.ce_struct_fields = ce.ce_struct_fields /\
   incr <> exit /\
   EVERY (\l. l NOTIN compiler_labels_future b.cs_next_label) [incr;exit;cond]
 Proof
@@ -2992,12 +2994,14 @@ Triviality peak_loop_policy_scope_cut:
   (!env brk incr mid finish.
     env.ce_func_defaults = ce.ce_func_defaults /\
     env.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+    env.ce_struct_fields = ce.ce_struct_fields /\
     compile_state_ok mid /\ shape_state mid /\
     cenv_shape_mode_ok (K T) F mid env /\ loop_ctx_shape_ok (InLoop brk incr) /\
     SND (compile_stmts env (InLoop brk incr) ty ss mid) = finish ==>
     peak_region_with_scoped_extend_runs mods w (peak_stmt_targets env (InLoop brk incr)) {} mid finish) /\
   env.ce_func_defaults = ce.ce_func_defaults /\
   env.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+  env.ce_struct_fields = ce.ce_struct_fields /\
   shape_state mid /\ cenv_shape_mode_ok (K T) F mid env /\
   loop_ctx_shape_ok (InLoop exit_lbl incr_lbl) /\
   SND (compile_stmts env (InLoop exit_lbl incr_lbl) ty ss mid) = after_body /\
@@ -3053,6 +3057,7 @@ Theorem peak_range_policy_with_scoped_runs:
   (!env brk incr mid finish.
     env.ce_func_defaults = ce.ce_func_defaults /\
     env.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+    env.ce_struct_fields = ce.ce_struct_fields /\
     compile_state_ok mid /\ shape_state mid /\
     cenv_shape_mode_ok (K T) F mid env /\ loop_ctx_shape_ok (InLoop brk incr) /\
     SND (compile_stmts env (InLoop brk incr) ty ss mid) = finish ==>
@@ -3168,6 +3173,7 @@ QED
 Triviality peak_array_label_reservations:
   ^array_copy_cut a = ((copy,env,exit,incr,cond,counter),before_copy) ==>
   env.ce_func_defaults = ce.ce_func_defaults /\ env.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+  env.ce_struct_fields = ce.ce_struct_fields /\
   incr <> exit /\
   EVERY (\l. l NOTIN compiler_labels_future before_copy.cs_next_label) [incr;exit;cond]
 Proof
@@ -3202,6 +3208,7 @@ Triviality peak_array_prefix_scope_fields:
   peak_expr_stage {} {} (compile_expr ce (expr_type arr) arr) /\ compile_state_ok a /\
   ^array_run_prefix a = ((env,exit,incr,cond,counter),mid) ==>
   env.ce_func_defaults = ce.ce_func_defaults /\ env.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+  env.ce_struct_fields = ce.ce_struct_fields /\
   incr <> exit /\
   EVERY (\l. l NOTIN compiler_labels_future mid.cs_next_label) [incr;exit;cond]
 Proof
@@ -3273,6 +3280,7 @@ Theorem peak_array_policy_with_scoped_runs:
   (!env brk incr mid finish.
     env.ce_func_defaults = ce.ce_func_defaults /\
     env.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+    env.ce_struct_fields = ce.ce_struct_fields /\
     compile_state_ok mid /\ shape_state mid /\
     cenv_shape_mode_ok (K T) F mid env /\ loop_ctx_shape_ok (InLoop brk incr) /\
     SND (compile_stmts env (InLoop brk incr) ty ss mid) = finish ==>

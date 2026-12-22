@@ -2,7 +2,7 @@ Theory runtimePeakScopedSuppliersScratch
 Ancestors
   runtimePeakMemoryPackage linkedRuntimeDallocaWindows deployPeakMemoryBound
   loweringShapeProps loweringShapeDefs compileUnit compileVyper moduleLowering
-  stmtLowering compileEnv venomInst list pair pred_set
+  stmtLowering compileEnv venomInst list pair pred_set runtimeUnitShapeMods
 
 (* Supplier lane. Obtain the scoped witness at the always-true window
    and the bare linked region at the actual window. *)
@@ -47,6 +47,7 @@ Theorem linked_runtime_group_regions_scoped:
     ExternalSingle sel (k,ce,args,cds,pay,nr,key,trans,view,ss,rt) =>
       ce.ce_ctor_exit_label = NONE /\
       (!env ty st. env.ce_func_defaults = ce.ce_func_defaults /\
+        env.ce_struct_fields = make_struct_fields_map_mods mods /\
         env.ce_ctor_exit_label = NONE /\ compile_state_ok st /\ shape_state st /\
         cenv_shape_mode_ok (K T) F st env ==>
         peak_region_with_scoped_extend_runs mods window {} {} st
@@ -55,6 +56,7 @@ Theorem linked_runtime_group_regions_scoped:
   | ExternalDefaults common entries specs offset =>
       common.ec_env.ce_ctor_exit_label = NONE /\
       (!env ty st. env.ce_func_defaults = common.ec_env.ce_func_defaults /\
+        env.ce_struct_fields = make_struct_fields_map_mods mods /\
         env.ce_ctor_exit_label = NONE /\ compile_state_ok st /\ shape_state st /\
         cenv_shape_mode_ok (K T) F st env ==>
         peak_region_with_scoped_extend_runs mods window {} {} st
@@ -71,7 +73,9 @@ QED
 
 Theorem runtime_common_body_region_scoped:
   external_common_shape_mode_ok F common /\ common.ec_env.ce_ctor_exit_label = NONE /\
+  common.ec_env.ce_struct_fields = make_struct_fields_map_mods mods /\
   (!env ty st. env.ce_func_defaults = common.ec_env.ce_func_defaults /\
+    env.ce_struct_fields = make_struct_fields_map_mods mods /\
     env.ce_ctor_exit_label = NONE /\ compile_state_ok st /\ shape_state st /\
     cenv_shape_mode_ok (K T) F st env ==>
     peak_region_with_scoped_extend_runs mods window {} {} st
@@ -106,7 +110,9 @@ QED
 
 Theorem deploy_constructor_entry_region_scoped:
   cenv_static_mode_ok F ce /\ ce.ce_return_pc = NONE /\
+  ce.ce_struct_fields = make_struct_fields_map_mods mods /\
   (!env st. env.ce_func_defaults = ce.ce_func_defaults /\ env.ce_return_pc = NONE /\
+    env.ce_struct_fields = make_struct_fields_map_mods mods /\
     compile_state_ok st /\ shape_state st /\ cenv_shape_mode_ok (K T) F st env ==>
     peak_region_with_scoped_extend_runs mods window (peak_stmt_targets env NoLoop) {} st
       (SND (compile_stmts env NoLoop NoneT fbody st)) /\
@@ -131,6 +137,74 @@ Proof
   cheat
 QED
 
+Theorem package_fallback_fn_unit_shape_dynamic:
+  fallback_shape_mode_ok F
+    (set_fallback_package_target target (package_fallback_fn_unit mods tr keys fallback))
+Proof
+  cheat
+QED
+
+Theorem linked_runtime_ordinary_package_cut_scoped:
+  (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
+  (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
+  (!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) /\
+  check_contract F layouts addr mods = SOME art /\
+  classify_functions_unit mods exps = (fs,internal_src,fallback,ctor,imports) /\
+  sels = build_selectors (type_env_all_modules mods) (MAP SND fs) /\
+  exts = MAP (set_external_package_target target o package_external_fn_unit mods tr keys) fs /\
+  fb = set_fallback_package_target target (package_fallback_fn_unit mods tr keys fallback) /\
+  compile_generate_runtime sels exts ints fb Linear 0 0 [] info
+    (initial_compile_state "__entry") = ((),fin) ==>
+  ?mid r.
+    peak_region_with_scoped_extend_runs mods window (set (MAP FST exts)) (set (MAP FST exts))
+      (initial_compile_state "__entry") mid /\
+    shape_state mid /\ compile_internal_fn_bodies ints mid = (r,fin) /\
+    (!k. k IN set (MAP FST exts) ==> isPREFIX "fn_" k)
+Proof
+  cheat
+QED
+
+Theorem linked_runtime_grouped_package_cut_scoped:
+  (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
+  (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
+  (!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) /\
+  check_contract F layouts addr mods = SOME art /\
+  classify_functions_unit mods exps = (fs,internal_src,fallback,ctor,imports) /\
+  groups = MAP (package_external_group_unit mods target tr keys) fs /\
+  fb = set_fallback_package_target target (package_fallback_fn_unit mods tr keys fallback) /\
+  EVERY (\d. isPREFIX "internal " (FST d)) (internal_fn_descriptors ints) /\
+  run_grouped_lowering groups ints fb policy "__entry" = SOME unit /\
+  compile_generate_grouped_runtime groups ints fb (initial_compile_state "__entry") = ((),fin) ==>
+  ?mid r allowed pending.
+    peak_region_with_scoped_extend_runs mods window allowed pending
+      (initial_compile_state "__entry") mid /\
+    shape_state mid /\ compile_internal_fn_bodies ints mid = (r,fin) /\
+    (!k. k IN allowed ==> isPREFIX "fn_" k) /\
+    (!k. k IN pending ==> isPREFIX "fn_" k)
+Proof
+  cheat
+QED
+
+Theorem linked_deploy_constructor_package_cut_scoped:
+  (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
+  (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
+  (!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) /\
+  check_contract T layouts addr mods = SOME art /\
+  classify_functions_unit mods exps = (fs,internal_src,fallback,SOME cf,imports) /\
+  set_constructor_package_target target (package_constructor_unit mods tr keys cf) =
+    (ce,args,pay,nr,key,tr,fbody,ret) /\
+  compile_generate_deploy T runtime_size cap args data_size ints ce fbody pay nr key tr
+    (initial_compile_state "__deploy") = ((),fin) ==>
+  ?mid r.
+    peak_region_with_scoped_extend_runs mods window {} {}
+      (initial_compile_state "__deploy") mid /\
+    mid = SND (compile_generate_deploy T runtime_size cap args data_size [] ce fbody pay nr key tr
+      (initial_compile_state "__deploy")) /\
+    compile_internal_fn_bodies ints mid = (r,fin)
+Proof
+  cheat
+QED
+
 fun print_statement_inventory (name, tm) =
   let
     fun print_free v = print ("  " ^ term_to_string v ^ " : " ^
@@ -151,4 +225,8 @@ val _ = List.app print_statement_inventory [
   ("linked_runtime_group_regions_scoped", concl linked_runtime_group_regions_scoped),
   ("linked_internal_package_regions_scoped", concl linked_internal_package_regions_scoped),
   ("deploy_constructor_entry_region_scoped", concl deploy_constructor_entry_region_scoped),
+  ("linked_runtime_ordinary_package_cut_scoped", concl linked_runtime_ordinary_package_cut_scoped),
+  ("linked_runtime_grouped_package_cut_scoped", concl linked_runtime_grouped_package_cut_scoped),
+  ("linked_deploy_constructor_package_cut_scoped", concl linked_deploy_constructor_package_cut_scoped),
+  ("package_fallback_fn_unit_shape_dynamic", concl package_fallback_fn_unit_shape_dynamic),
   ("run_deploy_lowering_without_constructor_scoped", concl run_deploy_lowering_without_constructor_scoped)];
