@@ -16077,7 +16077,7 @@ Resume materialize_internal_params_shape_mode[store_rule]:
 QED
 Finalise materialize_internal_params_shape_mode[local]
 
-Theorem compile_alloc_buffer_shape_triv_mode[local]:
+Theorem compile_alloc_buffer_shape_triv_mode:
   !size. shape_mode_step static T compiler_label (\st. T)
     (compile_alloc_buffer size) (\x st. T)
 Proof
@@ -16206,7 +16206,7 @@ Proof
   simp[cenv_shape_mode_ok_def] >> metis_tac[]
 QED
 
-Theorem compile_internal_imm_alloc_shape_mode[local]:
+Theorem compile_internal_imm_alloc_shape_mode:
   !is_ctor imm_len. shape_mode_step static T compiler_label (\st. T)
     (if is_ctor /\ imm_len > 0 then
        do alloc_result <- compile_fixed_region_with_id imm_len;
@@ -16277,7 +16277,7 @@ Resume internal_installed_body_suffix_shape_mode[return_buffer]:
 QED
 Finalise internal_installed_body_suffix_shape_mode[local]
 
-Theorem shape_step_keep_bb_mode[local]:
+Theorem shape_step_keep_bb_mode:
   !internal LP P m Q R.
     shape_mode_step static internal LP P m Q /\
     (!st x st'. m st = (x, st') ==> st'.cs_current_bb = st.cs_current_bb) ==>
@@ -16287,7 +16287,7 @@ Proof
   rw[shape_mode_step_def] >> metis_tac[]
 QED
 
-Theorem emit_op_keep_bb[local]:
+Theorem emit_op_keep_bb:
   !opc ops st x st'.
     emit_op opc ops st = (x, st') ==> st'.cs_current_bb = st.cs_current_bb
 Proof
@@ -16331,7 +16331,7 @@ Proof
   first_x_assum (drule_at (Pat `materialize_internal_params _ _ _ = _`)) >> simp[]
 QED
 
-Triviality compile_internal_prologue_args_shape_mode:
+Theorem compile_internal_prologue_args_shape_mode:
   !params cenv idx.
     shape_mode_step static T compiler_label
       (\st. cenv_shape_mode_ok static st
@@ -16360,7 +16360,7 @@ Proof
   simp[materialize_prologue_arg_shape_mode]
 QED
 
-Triviality compile_internal_prologue_args_keep_bb:
+Theorem compile_internal_prologue_args_keep_bb:
   !params cenv idx st res st'.
     compile_internal_prologue_args cenv params idx st = (res,st') ==>
     st'.cs_current_bb = st.cs_current_bb
