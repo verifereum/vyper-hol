@@ -246,7 +246,7 @@ Proof
   `active_inst fn i s /\ ~s.vs_halted` by
     metis_tac[frameRawProjectionTheory.frame_reachable_raw, raw_reachable_active,
               frame_reachable_not_halted] >>
-  irule inl_site_replay_decode_exit >>
+  irule (DISCH_ALL (CONJUNCT1 (UNDISCH inl_site_replay_decode_exit))) >>
   goal_assum (drule_at Any) >> conj_tac
   >- (qexists_tac `a` >> fs[wf_function_def]) >>
   qexistsl_tac [`C`, `G`, `PG`, `fn`, `h`, `hs`, `i`, `om`, `oms`,
@@ -374,7 +374,7 @@ Proof
           `active_inst fn i s /\ ~s.vs_halted` by
             metis_tac[frameRawProjectionTheory.frame_reachable_raw, raw_reachable_active,
                       frame_reachable_not_halted] >>
-          irule inl_site_replay_decode_exit >>
+          irule (DISCH_ALL (CONJUNCT1 (UNDISCH inl_site_replay_decode_exit))) >>
           goal_assum (drule_at Any) >> conj_tac
           >- (qexists_tac `a` >> fs[wf_function_def]) >>
           qexistsl_tac [`C`, `G`, `PG`, `fn`, `h`, `hs`, `i`, `om`, `oms`,

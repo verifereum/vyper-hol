@@ -12140,7 +12140,8 @@ Proof
          impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
          disch_then ACCEPT_TAC) >>
       mp_tac (Q.INST [`inst` |-> `i`, `fuel` |-> `0`]
-        (Q.INST [`row_shape` |-> `shape`] (SPEC_ALL inl_site_projected_forward_result_at_row))) >>
+        (Q.INST [`row_shape` |-> `shape`]
+          (DISCH_ALL (CONJUNCT1 (UNDISCH (SPEC_ALL inl_site_projected_forward_result_at_row)))))) >>
       simp[] >> disch_then irule >> qexists_tac `pol` >> fs[EVERY_MEM]) >>
   `i.inst_opcode <> INVOKE /\ step_inst_base i s = r` by
     (qpat_x_assum `qe = _` SUBST_ALL_TAC >>
