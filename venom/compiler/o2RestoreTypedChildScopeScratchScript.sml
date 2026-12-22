@@ -727,16 +727,6 @@ val typed_child_in_extend = ``
         src_base off src_elem dst_elem sc sc'
 ``;
 
-Theorem typed_child_source_add_and_offset_excluded:
-  ^typed_child_in_extend ce dst loc elem cap sty vv st st' fn opening a mids closing r root
-    src_base off src_elem dst_elem sc sc' /\
-  inl_restore_confined fn opening a mids closing r ==>
-  !v. (src_elem = Var v \/ off = Var v) ==>
-    not_fresh_at sc v /\ v NOTIN pointer_derived_vars fn {root}
-Proof
-  cheat
-QED
-
 val child_outputs = ``
   \sc sc'. {v | ?i. MEM i (added_insts sc sc') /\ MEM v i.inst_outputs}
 ``;
@@ -1156,6 +1146,178 @@ Proof
   `compile_state_ok sf` by fs[peak_copy_step_def, peak_emit_step_def] >>
   `peak_copy_step sc sc'` by metis_tac[peak_typed_copy_step] >>
   asm_simp_tac bool_ss [] >> first_assum ACCEPT_TAC
+QED
+
+Theorem typed_child_source_add_and_offset_excluded:
+  ^typed_child_in_extend ce dst loc elem cap sty vv st st' fn opening a mids closing r root
+    src_base off src_elem dst_elem sc sc' /\
+  inl_restore_confined fn opening a mids closing r ==>
+  !v. (src_elem = Var v \/ off = Var v) ==>
+    not_fresh_at sc v /\ v NOTIN pointer_derived_vars fn {root}
+Proof
+  simp_tac bool_ss [] >> strip_tac >>
+  `peak_copy_step st sa` by metis_tac[peak_unwrap_copy_step] >>
+  `compile_state_ok sa` by fs[peak_copy_step_def, peak_emit_step_def] >>
+  rename1 `begin_slot_loop "typed_elem_copy" count_op before_loop = (slot_loop,loop_body)` >>
+  `^typed_stage_site ce src sty elem sa (Var root) sf fn opening a mids closing r
+     src_base off src_elem dst_elem sc sc'` by
+    (simp_tac bool_ss [] >> asm_rewrite_tac[] >>
+     qexistsl_tac [`len`,`payload`,`bytes`,`count_op`,`dst_base`,`dst_off`,
+       `after_load`,`after_mul`,`before_alloc`,`after_alloc`,`after_read`,`after_store`,
+       `after_src_base`,`before_loop`,`slot_loop`,`loop_body`,`after_off`,`after_dst_off`,
+       `after_src_elem`] >> asm_rewrite_tac[]) >>
+  drule_all_then strip_assume_tac typed_stage_source_prefix_writers >>
+  drule_all_then strip_assume_tac typed_stage_state_cuts >>
+  qpat_assum `^stage_range sa sc` (strip_assume_tac o BETA_RULE) >>
+  drule_all_then strip_assume_tac peak_extend_stage_boundary_steps >>
+  rename1 `emit_void SETFMP [Var root] before_restore = ((),st')` >>
+  `shape_state sa /\ plain_operand (K T) sa src` by
+    (qspecl_then [`ce`,`vv`,`F`] mp_tac
+       (Q.INST [`static` |-> `F`,`VP` |-> `K T`] loweringShapePropsTheory.unwrap_value_shape_mode) >>
+     simp_tac bool_ss [shape_mode_step_def] >>
+     disch_then (qspecl_then [`st`,`src`,`sa`] mp_tac) >>
+     `value_shape_ok (K T) st vv` by
+       (qpat_x_assum `value_shape_ok (not_fresh_at st) st vv` mp_tac >>
+        POP_ASSUM_LIST (K ALL_TAC) >> Cases_on `vv` >>
+        simp[loweringShapePropsTheory.value_shape_ok_def, plain_operand_def, EVERY_MEM] >> metis_tac[]) >>
+     asm_simp_tac bool_ss [shape_fresh_names_unrestricted]) >>
+  `ci_mono before_restore st' /\ added_insts before_restore st' =
+      [mk_inst before_restore.cs_next_id SETFMP [Var root] []]` by
+    (drule compilerInstructionSuffixTheory.added_insts_emit_void >> asm_simp_tac bool_ss []) >>
+  `cs_extends st sa /\ cs_extends sa sc /\ cs_extends sc sc' /\ cs_extends sc' sf /\
+    cs_extends sf before_restore /\ cs_extends before_restore st' /\
+    st.cs_next_var <= sa.cs_next_var /\ sa.cs_next_var <= sc.cs_next_var /\
+    sc.cs_next_var <= sc'.cs_next_var /\ sc'.cs_next_var <= sf.cs_next_var /\
+    sf.cs_next_var <= before_restore.cs_next_var /\ before_restore.cs_next_var <= st'.cs_next_var` by
+    (RULE_ASSUM_TAC (SIMP_RULE bool_ss [peak_copy_step_def, peak_emit_step_def, ci_mono_def]) >>
+     rpt (qpat_x_assum `_ /\ _` strip_assume_tac) >> asm_rewrite_tac[]) >>
+  `added_insts st st' = added_insts st sa ++ added_insts sa sc ++
+    added_insts sc sc' ++ added_insts sc' sf ++ added_insts sf before_restore ++
+    [mk_inst before_restore.cs_next_id SETFMP [Var root] []]` by
+    (EVERY (map (fn (p,q) =>
+       mp_tac (Q.SPECL [p,q,`st'`] cs_extends_trans) >>
+       impl_tac >- asm_rewrite_tac[] >> disch_tac)
+       [(`sf`,`before_restore`),(`sc'`,`sf`),(`sc`,`sc'`),(`sa`,`sc`)]) >>
+     EVERY (map (fn (p,q) => stage_suffix_split p q `st'`)
+       [(`st`,`sa`),(`sa`,`sc`),(`sc`,`sc'`),(`sc'`,`sf`),(`sf`,`before_restore`)]) >> asm_simp_tac bool_ss [GSYM APPEND_ASSOC]) >>
+  `FST slot_loop = STRING #"%" (toString before_loop.cs_next_var) /\
+    before_loop.cs_next_var < loop_body.cs_next_var` by
+    (qpat_assum `begin_slot_loop _ _ before_loop = _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[begin_slot_loop_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
+       emit_inst_def, emit_op_def, emit_def, new_block_def, fresh_label_def,
+       fresh_var_def, fresh_id_def] >> strip_tac >> gvs[]) >>
+  `~not_fresh_at sa root /\ not_fresh_at st' root /\
+    root <> base_name /\ root <> off_name /\ root <> elem_name /\
+    ~not_fresh_at sa (FST slot_loop) /\ not_fresh_at st' (FST slot_loop) /\
+    FST slot_loop <> base_name /\ FST slot_loop <> off_name /\ FST slot_loop <> elem_name` by
+    (POP_ASSUM_LIST (map_every assume_tac o List.filter (fn th =>
+       let val tm = concl th in can numSyntax.dest_leq tm orelse can numSyntax.dest_less tm orelse
+         (is_eq tm andalso List.exists (same_const (fst (strip_comb (lhs tm))))
+           [Term `emit_op`, Term `compile_alloc_dynamic`, Term `emit_void`]) orelse
+         List.exists (fn q => can (match_term (Term q)) tm) [`src_base = Var base_name`, `off = Var off_name`,
+           `src_elem = Var elem_name`, `FST slot_loop = STRING #"%" (toString before_loop.cs_next_var)`] end)) >>
+     `after_store.cs_next_var = after_read.cs_next_var` by
+       (qpat_assum `emit_void MSTORE _ after_read = _`
+          (mp_tac o SIMP_RULE (srw_ss()) [emit_void_eq]) >> disch_then (SUBST1_TAC o SYM) >> simp[]) >>
+     drule_then strip_assume_tac compile_alloc_dynamic_result >>
+     imp_res_tac placeMemoryCodeLayoutTheory.emit_op_next_var >>
+     RULE_ASSUM_TAC (SIMP_RULE bool_ss [venomStateTheory.operand_11, stringTheory.STRCAT]) >>
+     POP_ASSUM_LIST (map_every assume_tac o List.filter (fn th =>
+       let val tm = concl th in can numSyntax.dest_leq tm orelse can numSyntax.dest_less tm orelse
+         (is_eq tm andalso (type_of (lhs tm) = numSyntax.num orelse type_of (lhs tm) = stringSyntax.string_ty)) orelse
+         List.exists (fn q => can (match_term (Term q)) tm)
+           [`x = Var name`] end)) >>
+     gvs[not_fresh_at_def, ASCIInumbersTheory.toString_inj] >> decide_tac) >>
+  drule_then strip_assume_tac typed_stage_latch_writers >>
+  qabbrev_tac `keep = {v | ~not_fresh_at sa v /\ not_fresh_at st' v} DIFF
+    {base_name;off_name;elem_name}` >>
+  `pointer_derived_vars fn {root} SUBSET keep` suffices_by
+    (qpat_assum `Abbrev (keep = _)` (fn ab =>
+       simp_tac (srw_ss()) [SUBSET_DEF, REWRITE_RULE [markerTheory.Abbrev_def] ab]) >>
+     map_every (fn q => qpat_assum q mp_tac)
+       [`off = _`,`src_elem = _`,`not_fresh_at sc off_name`,`not_fresh_at sc elem_name`] >>
+     POP_ASSUM_LIST (K ALL_TAC) >> simp[] >> metis_tac[]) >>
+  irule ptr_derived_least >>
+  simp_tac (srw_ss()) [Abbr `keep`, IN_DIFF] >> conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      `~not_fresh_at st v` by
+        (strip_tac >> mp_tac (Q.SPECL [`st`,`sa`,`v`] not_fresh_at_mono) >> asm_rewrite_tac[]) >>
+      `MEM inst (added_insts st st')` by
+        (CCONTR_TAC >> qpat_assum `!i. MEM i (fn_insts fn) /\ ~MEM i _ ==> _`
+           (qspec_then `inst` mp_tac) >>
+         impl_tac >- asm_rewrite_tac[] >>
+         disch_then (qspec_then `v` mp_tac o CONJUNCT1 o REWRITE_RULE [shape_inst_names_def]) >> asm_simp_tac bool_ss []) >>
+      `~MEM inst (added_insts st sa)` by
+        (strip_tac >>
+         `MEM inst (state_insts sa)` by
+           (qpat_assum `MEM inst (added_insts st sa)` mp_tac >>
+            rewrite_tac[added_insts_def] >> MATCH_ACCEPT_TAC (SPEC_ALL rich_listTheory.MEM_DROP_IMP)) >>
+         qpat_assum `shape_state sa` (mp_tac o CONJUNCT1 o CONJUNCT2 o CONJUNCT2 o
+           REWRITE_RULE [shape_state_def, shape_base_state_def]) >>
+         disch_then (qspecl_then [`inst`,`v`] mp_tac) >> asm_simp_tac bool_ss []) >>
+      `MEM inst (added_insts sa sc) ==> out <> base_name /\ out <> off_name /\ out <> elem_name` by
+        (strip_tac >> rpt conj_tac >> strip_tac >>
+         qpat_assum `!i. MEM i (added_insts sa sc) ==> _` (fn th =>
+           qpat_assum `MEM inst (added_insts sa sc)` (mp_tac o MATCH_MP (Q.SPEC `inst` th))) >>
+         map_every (fn q => qpat_assum q mp_tac)
+           [`out = _`, `MEM out inst.inst_outputs`, `is_pointer_preserving_op inst.inst_opcode`,
+            `MEM (Var v) inst.inst_operands`, `~not_fresh_at sa v`, `v <> base_name`, `v <> off_name`,
+            `i_base.inst_operands = _`, `i_off.inst_opcode = _`, `i_elem.inst_operands = _`,
+            `src_base = _`, `off = _`, `plain_operand (K T) sa src`] >>
+         POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
+         gvs[is_pointer_preserving_op_def, MEM, plain_operand_def]) >>
+      `(!x. not_fresh_at sc x ==> not_fresh_at sc' x /\ not_fresh_at sf x /\
+        not_fresh_at before_restore x /\ not_fresh_at st' x)` by
+        (map_every (fn q => qpat_assum q mp_tac)
+           [`sc.cs_next_var <= sc'.cs_next_var`, `sc'.cs_next_var <= sf.cs_next_var`,
+            `sf.cs_next_var <= before_restore.cs_next_var`, `before_restore.cs_next_var <= st'.cs_next_var`] >>
+         POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[not_fresh_at_mono, arithmeticTheory.LESS_EQ_TRANS]) >>
+      `MEM inst (added_insts sa sc) ==> ~not_fresh_at sa out /\ not_fresh_at st' out` by
+        (strip_tac >> qpat_assum `!i v. MEM i (added_insts sa sc) /\ _ ==> _`
+           (qspecl_then [`inst`,`out`] mp_tac) >> asm_simp_tac bool_ss [] >>
+         strip_tac >> asm_simp_tac bool_ss []) >>
+      `(!x y. peak_copy_step x y /\
+          (!z. not_fresh_at sc z ==> not_fresh_at x z) /\
+          y.cs_next_var <= st'.cs_next_var /\ MEM inst (added_insts x y) ==>
+        (~not_fresh_at sa out /\ not_fresh_at st' out) /\
+        out <> base_name /\ out <> off_name /\ out <> elem_name)` by
+        (`!z. not_fresh_at sa z ==> not_fresh_at sc z` by
+            (gen_tac >> mp_tac (Q.SPECL [`sa`,`sc`,`z`] not_fresh_at_mono) >> asm_rewrite_tac[]) >>
+         map_every (fn q => qpat_assum q mp_tac)
+           [`MEM out inst.inst_outputs`, `not_fresh_at sc base_name`, `not_fresh_at sc off_name`,
+            `not_fresh_at sc elem_name`, `!z. not_fresh_at sa z ==> not_fresh_at sc z`] >>
+         POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[peak_copy_output_interval, not_fresh_at_mono]) >>
+      `sc'.cs_next_var <= st'.cs_next_var` by decide_tac >>
+      qpat_assum `added_insts st st' = _` (fn eq =>
+        qpat_x_assum `MEM inst (added_insts st st')` (mp_tac o REWRITE_RULE [eq, MEM_APPEND, MEM])) >>
+      qpat_assum `~MEM inst (added_insts st sa)` (fn th => simp_tac bool_ss [th]) >> strip_tac >>
+      FIRST [
+        (qpat_assum `MEM inst (added_insts sa sc)` (fn mem =>
+           map_every (fn q => qpat_assum q (mp_tac o (fn th => MATCH_MP th mem)))
+             [`MEM inst (added_insts sa sc) ==> ~not_fresh_at sa out /\ _`,
+              `MEM inst (added_insts sa sc) ==> out <> _ /\ _`]) >> asm_simp_tac bool_ss []),
+        (qpat_assum `MEM inst (added_insts sc sc')` (K ALL_TAC) >>
+         qpat_assum `!x y. peak_copy_step x y /\ _ ==> _` (qspecl_then [`sc`,`sc'`] mp_tac) >>
+         asm_simp_tac bool_ss []),
+        (qpat_assum `MEM inst (added_insts sf before_restore)` (K ALL_TAC) >>
+         qpat_assum `!x y. peak_copy_step x y /\ _ ==> _` (qspecl_then [`sf`,`before_restore`] mp_tac) >>
+         asm_simp_tac bool_ss []),
+        (qpat_assum `MEM inst (added_insts sc' sf)` (K ALL_TAC) >>
+         qpat_assum `!i x. MEM i (added_insts sc' sf) /\ _ ==> _`
+           (qspecl_then [`inst`,`out`] mp_tac) >>
+         impl_tac >- asm_rewrite_tac[] >> disch_then (DISJ_CASES_THEN SUBST1_TAC) >> asm_rewrite_tac[] >>
+         map_every (fn q => qpat_assum q mp_tac)
+           [`not_fresh_at sc base_name`,`not_fresh_at sc off_name`,`not_fresh_at sc elem_name`,
+            `sf.cs_next_var = _`,`sa.cs_next_var <= sc.cs_next_var`,`sc.cs_next_var <= sc'.cs_next_var`,
+            `sf.cs_next_var <= before_restore.cs_next_var`,`before_restore.cs_next_var <= st'.cs_next_var`] >>
+         POP_ASSUM_LIST (K ALL_TAC) >> simp[not_fresh_at_def, ASCIInumbersTheory.toString_inj] >>
+         rpt strip_tac >> FIRST [decide_tac,
+           first_assum (fn th => qspec_then `sc'.cs_next_var` mp_tac th >> simp[] >> decide_tac)]),
+        (qpat_assum `inst = mk_inst _ SETFMP _ _` (fn th =>
+           qpat_assum `MEM out inst.inst_outputs` (mp_tac o REWRITE_RULE [th])) >>
+         simp_tac (srw_ss()) [mk_inst_def])])
+  >- asm_rewrite_tac[]
 QED
 
 Theorem typed_child_surrounding_writer_closure:
