@@ -2390,7 +2390,7 @@ QED
 
 Theorem runtime_entry_label_namespaces[local]:
   (isPREFIX "fn_" k ==> k <> "__entry" /\ ~isPREFIX "@" k /\ ~isPREFIX "internal " k) /\
-  (isPREFIX "internal " k ==> k <> "__entry" /\ ~isPREFIX "@" k)
+  (isPREFIX "internal " k ==> k <> "__entry" /\ k <> "__deploy" /\ ~isPREFIX "@" k)
 Proof
   Cases_on `k` >> simp[] >> Cases_on `t` >> simp[]
 QED
@@ -2488,12 +2488,13 @@ Proof
 QED
 
 Theorem runtime_finish_region_package_with_code:
-  peak_target_region_step w a p (initial_compile_state "__entry") mid /\
-  (!bk r. peak_new_position (initial_compile_state "__entry") mid bk r /\
+  (lbl = "__entry" \/ lbl = "__deploy") /\
+  peak_target_region_step w a p (initial_compile_state lbl) mid /\
+  (!bk r. peak_new_position (initial_compile_state lbl) mid bk r /\
     (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
-    ?b0 i mids. peak_restore_region (initial_compile_state "__entry") mid b0 i mids bk r /\
-      peak_new_position (initial_compile_state "__entry") mid b0 i /\
-      slice_witness (initial_compile_state "__entry") mid
+    ?b0 i mids. peak_restore_region (initial_compile_state lbl) mid b0 i mids bk r /\
+      peak_new_position (initial_compile_state lbl) mid b0 i /\
+      slice_witness (initial_compile_state lbl) mid
         (EL i b0.bb_instructions) (EL r bk.bb_instructions)) /\
   (!k. k IN a ==> isPREFIX "fn_" k) /\
   (!k. k IN p ==> isPREFIX "fn_" k) /\
@@ -2511,7 +2512,7 @@ Theorem runtime_finish_region_package_with_code:
       ?b0 i mids. peak_restore_region s t b0 i mids bk j /\
         peak_new_position s t b0 i /\
         slice_witness s t (EL i b0.bb_instructions) (EL j bk.bb_instructions)) ints /\
-  extract_context_with_internals "__entry" ints fin = SOME (ctx,data) /\
+  extract_context_with_internals lbl ints fin = SOME (ctx,data) /\
   lowering_context_ok ctx ==>
   !fn. MEM fn ctx.ctx_functions ==> function_dalloca_windows w fn /\
     !bk r. MEM bk fn.fn_blocks /\ r < LENGTH bk.bb_instructions /\
@@ -2520,7 +2521,7 @@ Theorem runtime_finish_region_package_with_code:
         slice_witness start finish (EL i b0.bb_instructions) (EL r bk.bb_instructions) /\
         (ALL_DISTINCT (fn_labels fn) ==> fn_has_code start finish fn)
 Proof
-  strip_tac >>
+  disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
   `ALL_DISTINCT (MAP FST (internal_fn_descriptors ints))` by
     (drule lowering_context_ok_integrity >> strip_tac >>
      fs[venomWfTheory.ctx_distinct_fn_names_def, ctx_fn_names_def] >>
@@ -2536,31 +2537,33 @@ Proof
         Cases_on `EL x (internal_fn_descriptors ints)` >>
         rename1 `EL x (internal_fn_descriptors ints) = d` >> PairCases_on `d` >>
         fs[internal_fn_matches_descriptor_def]) >> simp[]) >>
-  `!k. k IN a ==> k NOTIN compiler_labels_future (initial_compile_state "__entry").cs_next_label` by
+  `!k. k IN a ==> k NOTIN compiler_labels_future (initial_compile_state lbl).cs_next_label` by
     metis_tac[runtime_entry_label_namespaces, runtime_future_label_prefix] >>
   `EVERY (\i. EVERY (\k. k NOTIN compiler_labels_future mid.cs_next_label)
       (extend_window_targets i)) (state_insts mid)` by
     (qpat_assum `peak_target_region_step w a p _ mid`
        (strip_assume_tac o REWRITE_RULE [peak_target_region_step_def, peak_target_emit_step_def]) >>
-     `state_insts (initial_compile_state "__entry") = []` by
+     `state_insts (initial_compile_state lbl) = []` by
        simp[state_insts_def, all_blocks_def, initial_compile_state_def] >>
      drule state_insts_cs_extends >> disch_then SUBST1_TAC >> simp[] >>
      drule emitHelperPropsTheory.compiler_labels_future_antimono >>
      fs[SUBSET_DEF, EVERY_MEM] >> metis_tac[]) >>
+  `lbl NOTIN compiler_labels_future 0` by
+    (strip_tac >> qpat_x_assum `lbl = _ \/ _` strip_assume_tac >> drule runtime_future_label_prefix >> fs[]) >>
   `EVERY (\d. label_external mid (FST d)) (internal_fn_descriptors ints)` by
     (simp_tac bool_ss [EVERY_MEM] >> rpt strip_tac >>
      `isPREFIX "internal " (FST d)` by fs[EVERY_MEM] >>
      qmatch_goalsub_abbrev_tac `label_external mid k` >>
-     `k <> "__entry" /\ k NOTIN p /\ !n. k NOTIN compiler_labels_future n` by
+     `k <> lbl /\ k NOTIN p /\ !n. k NOTIN compiler_labels_future n` by
        metis_tac[runtime_entry_label_namespaces, runtime_future_label_prefix] >>
      qpat_assum `peak_target_region_step _ _ _ _ _`
        (strip_assume_tac o REWRITE_RULE [peak_target_region_step_def, peak_target_emit_step_def]) >>
-     `~MEM k (added_labels (initial_compile_state "__entry") mid)` by
+     `~MEM k (added_labels (initial_compile_state lbl) mid)` by
        (qpat_assum `EVERY _ (added_labels _ _)` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
         simp[] >> metis_tac[]) >>
      drule block_labels_cs_extends >> disch_then (mp_tac o AP_TERM ``MEM (k:string)``) >>
-     simp[label_external_def, bound_labels_def, all_blocks_def,
-          initial_compile_state_def, MAP_APPEND, MAP_REVERSE]) >>
+     fs[label_external_def, bound_labels_def, all_blocks_def,
+          initial_compile_state_def, MAP_APPEND, MAP_REVERSE] >> metis_tac[]) >>
   `compile_state_ok mid` by fs[peak_target_region_step_def, peak_target_emit_step_def] >>
   drule_all runtime_internal_region_segments_with_code >> strip_tac >>
   `EVERY (\d. ~isPREFIX "@" (FST d) /\
@@ -2581,26 +2584,27 @@ Proof
   qpat_assum `!fn. MEM fn ctx.ctx_functions ==> _` drule >> strip_tac
   >- (irule runtime_order_region_with_code >>
       qexists_tac `all_blocks mid` >> simp[] >>
-      `cs_extends (initial_compile_state "__entry") mid` by
+      `cs_extends (initial_compile_state lbl) mid` by
         fs[peak_target_region_step_def, peak_target_emit_step_def] >>
       `!func. func.fn_blocks = all_blocks mid /\ ALL_DISTINCT (fn_labels func) ==>
-        fn_has_code (initial_compile_state "__entry") mid func` by
+        fn_has_code (initial_compile_state lbl) mid func` by
         (rpt strip_tac >> irule runtime_region_slice_has_code >> simp[initial_compile_state_def]) >>
       drule cs_extends_block_stream >> strip_tac >>
-      mp_tac (Q.SPECL [`initial_compile_state "__entry"`, `mid`, `a`, `p`,
+      mp_tac (Q.SPECL [`initial_compile_state lbl`, `mid`, `a`, `p`,
         `all_blocks mid`, `w`] (Q.GENL [`a`, `b`, `allowed`, `binds`, `seg`, `window`]
-          (Q.INST [`witness` |-> `slice_witness (initial_compile_state "__entry") (mid:compile_state)`]
+          (Q.INST [`witness` |-> `slice_witness (initial_compile_state lbl) (mid:compile_state)`]
             runtime_region_step_slice_windows_with_restore))) >>
       fs[initial_compile_state_def, compile_state_ok_def, bound_labels_def,
-         DISJOINT_ALT, state_insts_def, all_blocks_def, runtime_initial_entry_fresh] >>
+         DISJOINT_ALT, state_insts_def, all_blocks_def] >>
+      (impl_tac >- gvs[]) >>
       disch_then (qspec_then
-        `fn with fn_blocks := <|bb_label := "__entry"; bb_instructions := insts|> :: tail` mp_tac) >>
+        `fn with fn_blocks := <|bb_label := lbl; bb_instructions := insts|> :: tail` mp_tac) >>
       simp[] >> strip_tac >> rpt strip_tac >>
       rename1 `(EL j bk.bb_instructions).inst_opcode = SETFMP` >>
       qpat_x_assum `!bb k. _ ==> ?b0 i mids. extend_restore_ok _ b0 i mids bb k /\ _`
         (qspecl_then [`bk`, `j`] mp_tac) >>
       (impl_tac >- simp[]) >> strip_tac >>
-      qexistsl_tac [`b0`, `i`, `mids`, `initial_compile_state "__entry"`, `mid`] >>
+      qexistsl_tac [`b0`, `i`, `mids`, `initial_compile_state lbl`, `mid`] >>
       gvs[initial_compile_state_def]) >>
   irule runtime_order_region_with_code >>
   qexists_tac `seg` >> simp[] >>
@@ -2609,19 +2613,8 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-Theorem runtime_finish_region_package_with_extend_runs:
-  peak_region_with_extend_runs w a p (initial_compile_state "__entry") mid /\
-  (!k. k IN a ==> isPREFIX "fn_" k) /\
-  (!k. k IN p ==> isPREFIX "fn_" k) /\
-  compile_internal_fn_bodies ints mid = (r,fin) /\
-  EVERY (\d. isPREFIX "internal " (FST d)) (internal_fn_descriptors ints) /\
-  EVERY (\(lbl,ce,ps,buf,nr,key,tr,vw,ctor,im,fbody,rt).
-    !s. compile_state_ok s ==>
-        peak_region_with_extend_runs w {} {} s
-          (SND (compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s))) ints /\
-  extract_context_with_internals "__entry" ints fin = SOME (ctx,data) /\
-  lowering_context_ok ctx ==>
-  !fn. MEM fn ctx.ctx_functions ==> function_dalloca_windows w fn /\
+Overload function_dalloca_windows_with_extend_runs =
+  ``\w fn. function_dalloca_windows w fn /\
     !bk r. MEM bk fn.fn_blocks /\ r < LENGTH bk.bb_instructions /\
       (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
       ?b0 i mids ce dst loc elem cap sty vv st st'.
@@ -2630,9 +2623,24 @@ Theorem runtime_finish_region_package_with_extend_runs:
         compile_extend_array ce dst loc elem cap sty vv st = ((),st') /\
         fn_has_code st st' fn /\
         MEM (EL i b0.bb_instructions) (added_insts st st') /\
-        MEM (EL r bk.bb_instructions) (added_insts st st')
+        MEM (EL r bk.bb_instructions) (added_insts st st')``
+
+Theorem runtime_finish_region_package_with_extend_runs:
+  (lbl = "__entry" \/ lbl = "__deploy") /\
+  peak_region_with_extend_runs w a p (initial_compile_state lbl) mid /\
+  (!k. k IN a ==> isPREFIX "fn_" k) /\
+  (!k. k IN p ==> isPREFIX "fn_" k) /\
+  compile_internal_fn_bodies ints mid = (r,fin) /\
+  EVERY (\d. isPREFIX "internal " (FST d)) (internal_fn_descriptors ints) /\
+  EVERY (\(lbl,ce,ps,buf,nr,key,tr,vw,ctor,im,fbody,rt).
+    !s. compile_state_ok s ==>
+        peak_region_with_extend_runs w {} {} s
+          (SND (compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s))) ints /\
+  extract_context_with_internals lbl ints fin = SOME (ctx,data) /\
+  lowering_context_ok ctx ==>
+  !fn. MEM fn ctx.ctx_functions ==> function_dalloca_windows_with_extend_runs w fn
 Proof
-  simp_tac bool_ss [] >> strip_tac >>
+  simp_tac bool_ss [] >> disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
   mp_tac (Q.INST [`slice_witness` |-> `\s t ai ri.
     ?ce dst loc elem cap sty vv st st'.
       cs_extends s st /\ cs_extends st st' /\ cs_extends st' t /\ compile_state_ok st /\
@@ -2654,8 +2662,8 @@ Proof
       qpat_x_assum `_ ==> !bk r. peak_new_position s t _ _ /\ _ ==> _` mp_tac >>
       (impl_tac >- first_assum ACCEPT_TAC) >>
       disch_then drule_all >> simp[]) >>
-  disch_then (fn th => gen_tac >> disch_then (fn hm =>
-    assume_tac hm >> strip_assume_tac (MATCH_MP th hm))) >>
+  disch_tac >> gen_tac >> disch_tac >>
+  qpat_x_assum `!fn. MEM fn ctx.ctx_functions ==> _` drule >> strip_tac >>
   simp[] >> rpt strip_tac >> first_x_assum drule_all >> strip_tac >>
   drule lowering_context_ok_bridge >>
   simp[EVERY_MEM] >> strip_tac >>
@@ -2696,7 +2704,7 @@ Theorem runtime_finish_region_package_with_restore:
       ?b0 i mids. extend_restore_ok fn.fn_blocks b0 i mids bk r /\
         witness (EL i b0.bb_instructions) (EL r bk.bb_instructions)
 Proof
-  strip_tac >> mp_tac (Q.INST [`slice_witness` |-> `\_ _. witness`] runtime_finish_region_package_with_code) >>
+  strip_tac >> mp_tac (Q.INST [`lbl` |-> `"__entry"`, `slice_witness` |-> `\_ _. witness`] runtime_finish_region_package_with_code) >>
   simp_tac bool_ss [] >> (impl_tac >- asm_simp_tac bool_ss []) >>
   strip_tac >> rpt strip_tac >> first_x_assum drule >> metis_tac[]
 QED
@@ -3199,23 +3207,25 @@ Theorem runtime_grouped_package_region_windows:
       ce.ce_ctor_exit_label = NONE /\
       (!env ty st. env.ce_func_defaults = ce.ce_func_defaults /\
         env.ce_ctor_exit_label = NONE /\ compile_state_ok st ==>
-        peak_target_region_step window {} {} st (SND (compile_stmts env NoLoop ty ss st)))
+        ^runtime_entry_region track window {} {} st (SND (compile_stmts env NoLoop ty ss st)))
   | ExternalDefaults common entries specs offset =>
       common.ec_env.ce_ctor_exit_label = NONE /\
       (!env ty st. env.ce_func_defaults = common.ec_env.ce_func_defaults /\
         env.ce_ctor_exit_label = NONE /\ compile_state_ok st ==>
-        peak_target_region_step window {} {} st (SND (compile_stmts env NoLoop ty common.ec_body st))) /\
+        ^runtime_entry_region track window {} {} st (SND (compile_stmts env NoLoop ty common.ec_body st))) /\
       (!e ct st. MEM e (MAP (\(_,_,d). d) specs) /\ compile_state_ok st ==>
         peak_target_region_step window {} {} st (SND (compile_expr common.ec_env ct e st)))) groups /\
   (case fb of NONE => T | SOME (ce,pay,nr,key,tr,vw,ss,rt) =>
-    !st. compile_state_ok st ==> peak_target_region_step window {} {} st
+    !st. compile_state_ok st ==> ^runtime_entry_region track window {} {} st
       (SND (compile_fallback_body ce pay nr key tr vw ss rt st))) /\
   EVERY (\(k,ce,ps,buf,nr,key,tr,vw,ctor,im,ss,rt).
-    !st. compile_state_ok st ==> peak_target_region_step window {} {} st
+    !st. compile_state_ok st ==> ^runtime_entry_region track window {} {} st
       (SND (compile_internal_function ce ps buf nr key tr vw ctor im ss rt st))) ints ==>
-  !fn. MEM fn unit.cu_context.ctx_functions ==> function_dalloca_windows window fn
+  !fn. MEM fn unit.cu_context.ctx_functions ==>
+    if track then function_dalloca_windows_with_extend_runs window fn
+    else function_dalloca_windows window fn
 Proof
-  strip_tac >>
+  simp_tac bool_ss [] >> strip_tac >>
   `EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors ints)` by
     fs[internal_label_ok_def] >>
   drule_all runtime_group_phase_rows >> strip_tac >>
@@ -3225,19 +3235,26 @@ Proof
   `!k. k IN labels ==> isPREFIX "fn_" k` by
     (qpat_assum `EVERY (isPREFIX "fn_") _` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
      simp[Abbr `labels`]) >>
-  `?mid r. peak_target_region_step window labels labels (initial_compile_state "__entry") mid /\
+  `?mid r. ^runtime_entry_region track window labels labels (initial_compile_state "__entry") mid /\
             compile_internal_fn_bodies ints mid = (r,fin)` by
-    (drule (runtime_geometry runtime_grouped_entry_region_cut) >>
-     disch_then (qspecl_then [`window`,`phases`,`labels`] mp_tac) >>
+    (drule (SIMP_RULE bool_ss [] runtime_grouped_entry_region_cut) >>
+     disch_then (fn th => mp_tac
+       (Q.INST [`w` |-> `window`, `rows` |-> `phases`, `a` |-> `labels`, `track` |-> `track`]
+         (SPEC_ALL th))) >>
      `set (FLAT (MAP FST phases) ++ FLAT (MAP SND phases)) = labels` by simp[Abbr `labels`] >>
-     simp[runtime_initial_entry_fresh, SUBSET_REFL] >>
+     asm_simp_tac bool_ss [runtime_initial_entry_fresh, SUBSET_REFL] >>
      impl_tac >-
        (rpt strip_tac >> irule runtime_initial_external >> fs[EVERY_MEM, Abbr `labels`]) >>
      simp[]) >>
-  rpt strip_tac >> irule runtime_finish_region_package >>
-  goal_assum (drule_at (Pat `peak_target_region_step _ _ _ _ _`)) >>
-  asm_simp_tac bool_ss [] >>
-  qexistsl_tac [`unit.cu_context`,`data`,`fin`,`ints`] >> Cases_on `r` >> gvs[]
+  gen_tac >> disch_tac >>
+  let
+    fun finish th = mp_tac (Q.INST [`w` |-> `window`, `a` |-> `labels`,
+       `p` |-> `labels`, `ctx` |-> `unit.cu_context`] th) >> gvs[]
+  in
+    Cases_on `track` >> fs[]
+    >- finish (Q.INST [`lbl` |-> `"__entry"`] runtime_finish_region_package_with_extend_runs) >>
+    finish runtime_finish_region_package
+  end
 QED
 
 Theorem runtime_ordinary_run_result[local]:
@@ -3258,17 +3275,19 @@ Theorem runtime_ordinary_package_region_windows:
   EVERY (\p. isPREFIX "fn_" (FST p)) exts /\
   EVERY (\d. isPREFIX "internal " (FST d)) (internal_fn_descriptors ints) /\
   EVERY (\(k,ce,args,cds,pay,nr,key,tr,vw,ss,rt).
-    !st. compile_state_ok st ==> peak_target_region_step window {} {} st
+    !st. compile_state_ok st ==> ^runtime_entry_region track window {} {} st
       (SND (compile_external_function_body ce args nr key tr vw ss rt st))) exts /\
   (case fb of NONE => T | SOME (ce,pay,nr,key,tr,vw,ss,rt) =>
-    !st. compile_state_ok st ==> peak_target_region_step window {} {} st
+    !st. compile_state_ok st ==> ^runtime_entry_region track window {} {} st
       (SND (compile_fallback_body ce pay nr key tr vw ss rt st))) /\
   EVERY (\(k,ce,ps,buf,nr,key,tr,vw,ctor,im,ss,rt).
-    !st. compile_state_ok st ==> peak_target_region_step window {} {} st
+    !st. compile_state_ok st ==> ^runtime_entry_region track window {} {} st
       (SND (compile_internal_function ce ps buf nr key tr vw ctor im ss rt st))) ints ==>
-  !fn. MEM fn unit.cu_context.ctx_functions ==> function_dalloca_windows window fn
+  !fn. MEM fn unit.cu_context.ctx_functions ==>
+    if track then function_dalloca_windows_with_extend_runs window fn
+    else function_dalloca_windows window fn
 Proof
-  strip_tac >>
+  simp_tac bool_ss [] >> strip_tac >>
   `EVERY (\(sel,k,z). isPREFIX "fn_" k) sels` by
     (qpat_assum `MAP _ sels = MAP _ exts` (mp_tac o AP_TERM ``EVERY (isPREFIX "fn_")``) >>
      simp[EVERY_MAP, combinTheory.o_DEF, pairTheory.LAMBDA_PROD]) >>
@@ -3279,20 +3298,26 @@ Proof
   qabbrev_tac `labels = set (MAP FST exts)` >>
   `!k. k IN labels ==> isPREFIX "fn_" k` by
     (simp[Abbr `labels`, MEM_MAP] >> fs[EVERY_MEM] >> metis_tac[]) >>
-  `?mid r. peak_target_region_step window labels labels (initial_compile_state "__entry") mid /\
+  `?mid r. ^runtime_entry_region track window labels labels (initial_compile_state "__entry") mid /\
             compile_internal_fn_bodies ints mid = (r,fin)` by
-    (drule (runtime_geometry runtime_ordinary_entry_region_cut) >>
-     disch_then (qspecl_then [`window`,`labels`] mp_tac) >>
+    (drule (SIMP_RULE bool_ss [] runtime_ordinary_entry_region_cut) >>
+     disch_then (fn th => mp_tac
+       (Q.INST [`w` |-> `window`, `a` |-> `labels`, `track` |-> `track`] (SPEC_ALL th))) >>
      `set (MAP FST exts) = labels` by simp[Abbr `labels`] >>
-     simp[runtime_initial_entry_fresh, SUBSET_REFL] >>
+     asm_simp_tac bool_ss [runtime_initial_entry_fresh, SUBSET_REFL] >>
      impl_tac >-
        (rpt strip_tac >> irule runtime_initial_external >>
         fs[Abbr `labels`, EVERY_MEM, MEM_MAP] >> metis_tac[]) >>
      simp[]) >>
-  rpt strip_tac >> irule runtime_finish_region_package >>
-  goal_assum (drule_at (Pat `peak_target_region_step _ _ _ _ _`)) >>
-  asm_simp_tac bool_ss [] >>
-  qexistsl_tac [`unit.cu_context`,`data`,`fin`,`ints`] >> Cases_on `r` >> gvs[]
+  gen_tac >> disch_tac >>
+  let
+    fun finish th = mp_tac (Q.INST [`w` |-> `window`, `a` |-> `labels`,
+       `p` |-> `labels`, `ctx` |-> `unit.cu_context`] th) >> gvs[]
+  in
+    Cases_on `track` >> fs[]
+    >- finish (Q.INST [`lbl` |-> `"__entry"`] runtime_finish_region_package_with_extend_runs) >>
+    finish runtime_finish_region_package
+  end
 QED
 
 (* Invert the selected runner before using the shared internal-tail and
