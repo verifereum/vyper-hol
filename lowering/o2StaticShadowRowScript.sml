@@ -133,6 +133,22 @@ Proof
   cheat
 QED
 
+(* The identification, both ends of the pipeline at once.  The input: a
+   static run free of static-write aborts has a shadow that executes no
+   static-write instruction (distinct labels let the abort name it).  The
+   output: a static run whose shadow executes none is that shadow's run,
+   kind for kind. *)
+Theorem static_shadow_identification:
+  vs.vs_call_ctx.cc_static ==>
+  (EVERY wf_function C.ctx_functions /\ static_write_free C vs ==>
+   ~static_write_executed C (static_shadow vs)) /\
+  (~static_write_executed C (static_shadow vs) ==>
+   !fuel. static_shadow_run_agree vs (static_shadow vs) (run_context fuel C vs)
+            (run_context fuel C (static_shadow vs)))
+Proof
+  cheat
+QED
+
 (* ===== Step 3: the entry converse ===== *)
 
 (* Every frame-reachable shadow state is the shadow of a frame-reachable

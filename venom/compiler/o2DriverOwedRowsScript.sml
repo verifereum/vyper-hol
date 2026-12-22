@@ -70,10 +70,13 @@ QED
 
 (* ===== 2. Static-write freedom over the whole pipeline ===== *)
 
-(* At a static entry the stages run from the non-static shadow.  Static-write
-   freedom is carried stage by stage from the same source state the shadow
-   simulation uses, so the text gives both at one vs_in: a second,
-   separately chosen vs_in would not serve the driver. *)
+(* At a static entry the stages run from the non-static shadow, and so does
+   the carry of static-write freedom: the output's shadow executes no
+   static-write instruction unless the input's does or the input's run
+   halts exceptionally.  Both are given at one vs_in: a second, separately
+   chosen vs_in would not serve the driver.  static_shadow_identification
+   reads them back at the static runs, static_shadow_dichotomy when the input
+   halts exceptionally. *)
 Theorem o2_pipeline_static_write_free:
   ^driver_hyps /\ vs_out.vs_call_ctx.cc_static ==>
   ?vs_in.
@@ -85,7 +88,8 @@ Theorem o2_pipeline_static_write_free:
         mem_inv dload_offset_ok unit.cu_context vs_in /\
         mem_inv dload_headroom_ok unit.cu_context vs_in /\
         static_write_free unit.cu_context vs_in ==>
-        static_write_free out.po_unit.cu_context vs_out /\
+        static_shadow_carry unit.cu_context (static_shadow vs_in)
+          out.po_unit.cu_context (static_shadow vs_out) /\
         ctx_sim_fuel
           (cfg_norm_fuel out.po_unit.cu_context o function_inliner_fuel 15 mid.cu_context)
           D unit.cu_context out.po_unit.cu_context
