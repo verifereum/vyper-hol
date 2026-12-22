@@ -431,22 +431,6 @@ Proof
 QED
 
 (* Owed support. Diagnostic only. *)
-Theorem inl_restore_window_closing_live_values_at:
-  inl_site_layout C C' id ist ist' site /\
-  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
-  inl_R lo D tn sites saved (inl_site_clone_ids site) (f0::fs) t0 /\
-  f0.if_fn = fn /\ wf_function fn /\ canonical_param_prefix fn /\
-  extend_restore_ok fn.fn_blocks opening a mids closing r /\
-  (EL a opening.bb_instructions).inst_outputs = [v] /\
-  removed = pointer_derived_vars fn {v} /\
-  inl_restore_live_execution C C' site PG HP opening a mids closing r
-    fs (f0,t0,saved) (f,t,dyn) ==>
-  inl_scratch_live_values removed saved dyn f t t0.vs_fmp /\
-  EVERY (\g. inl_scratch_live_values {} saved dyn g t t0.vs_fmp) fs
-Proof
-  cheat
-QED
-
 Theorem inl_frame_prov_support_at:
   frame_reachable F vs C stk PG G tn fn inst s /\
   EVERY (inliner_code_pred shape P) C.ctx_functions ==>

@@ -525,33 +525,6 @@ Proof
   cheat
 QED
 
-Theorem inl_reach_projected_live_decode_cut_annotated_at:
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
-  inliner_site_fresh C ist /\
-  EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
-    (reachable_ctx C).ctx_functions /\
-  inl_site_boundary_projected discarded vs C C' lo D site
-    (JointConfig stk PG G tn fn i s oms om hs h)
-    n owner U B HP H f fs a suspended sites dyn /\
-  a.ia_fn = t.rc_fn /\ a.ia_state = t.rc_state /\ inl_reach_active t /\
-  (!v. v IN FDOM s.vs_vars /\ v NOTIN discarded owner ==>
-    inl_reach_prov sites dyn (FLOOKUP f.if_occ v) (FLOOKUP f.if_prov v)
-      (FLOOKUP t.rc_prov (f.if_var v)) /\
-    op_taint t.rc_taint (Var (f.if_var v)) SUBSET
-    op_taint (entry_taint with t_var := f.if_tvar) (Var v)) /\
-  inl_reach_zero_offsets f t.rc_prov t.rc_state /\
-  inl_decode_paired_room f t.rc_prov /\
-  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-  vs.vs_allocas = FEMPTY /\
-  wf_function fn /\ fn_inst_wf fn /\ cut_safe_decode_stop G tn fn s /\
-  (!v. v IN discarded owner ==> ~retpc_var fn v) /\
-  (!bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
-    inl_decode_no_stale_reads (discarded owner) (DROP s.vs_inst_idx bb.bb_instructions)) ==>
-  cut_safe_decode_stop t.rc_prov t.rc_taint t.rc_fn t.rc_state
-Proof
-  cheat
-QED
-
 Theorem inl_reach_return_copy_count:
   inl_reach_copy_steps C k first t /\
   lookup_block first.rc_state.vs_current_bb first.rc_fn.fn_blocks = SOME bb /\
@@ -603,25 +576,6 @@ Theorem inl_reach_zero_param_output:
   step_inst_base i f.if_state = OK sp /\ step_inst_base j target = OK tp /\
   lookup_var out sp = SOME x ==>
   ?y. lookup_var (f.if_var out) tp = SOME y /\ x - n2w b = y - n2w c
-Proof
-  cheat
-QED
-
-Theorem inl_restore_window_prefix_live_values_at:
-  inliner_shape_ok_at shape C /\ canonical_param_prefix f0.if_fn /\
-  extend_restore_ok f0.if_fn.fn_blocks opening a mids closing r /\
-  inl_R lo D tn sites saved ids (f0::fs) t0 /\
-  i.inst_opcode = DALLOCA /\ i.inst_outputs = [v] /\ j.inst_opcode = DALLOCA /\
-  inl_effect_outputs f0 fs i j /\
-  step_inst_base i f0.if_state = OK sp /\ step_inst_base j t0 = OK tp /\
-  saved SUBMAP dyn /\
-  RTC (inl_restore_live_step C C' site PG HP opening a mids closing r fs)
-    (f0 with <|if_state := next_inst sp;
-       if_prov := step_prov PG f0.if_prov i sp;
-       if_occ := occurrence_step f0.if_owner HP f0.if_occ i sp;
-       if_tvar := q|>, next_inst tp) (f,t) ==>
-  inl_scratch_live_values (pointer_derived_vars f0.if_fn {v}) saved dyn f t t0.vs_fmp /\
-  EVERY (\g. inl_scratch_live_values {} saved dyn g t t0.vs_fmp) fs
 Proof
   cheat
 QED
