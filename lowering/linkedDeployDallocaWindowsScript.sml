@@ -20,7 +20,8 @@ Proof
   Cases_on `classify_functions_unit mods exps` >> PairCases_on `r` >>
   Cases_on `r2` >> simp[lower_vyper_deploy_unit_mods_def, AllCaseEqs()]
   >- (simp[set_constructor_package_target_def] >>
-      rpt strip_tac >> irule run_deploy_lowering_without_constructor_windows >>
+      rpt strip_tac >> irule (SIMP_RULE bool_ss []
+        (Q.INST [`track` |-> `F`] run_deploy_lowering_without_constructor_windows)) >>
       rpt (goal_assum (drule_at Any))) >>
   pairarg_tac >> simp[] >>
   rpt strip_tac >> irule run_deploy_lowering_region_windows >>

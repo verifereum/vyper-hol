@@ -88,19 +88,6 @@ Proof
   strip_tac >> first_assum ACCEPT_TAC
 QED
 
-Theorem linked_runtime_external_regions[local]:
-  (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
-  (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
-  (!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
-  EVERY (\(k,ce,args,cds,pay,nr,key,tr,vw,ss,rt).
-    !st. compile_state_ok st ==> peak_target_region_step window {} {} st
-      (SND (compile_external_function_body ce args nr key tr vw ss rt st)))
-    (MAP (set_external_package_target target o package_external_fn_unit mods tr keys) fs)
-Proof
-  mp_tac linked_runtime_external_regions_with_runs >>
-  simp[EVERY_MEM, pairTheory.FORALL_PROD] >> metis_tac[]
-QED
-
 Theorem linked_internal_package_regions_with_runs:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
@@ -174,21 +161,6 @@ Proof
   strip_tac >> first_assum ACCEPT_TAC
 QED
 
-Theorem linked_runtime_fallback_regions[local]:
-  (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
-  (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
-  (!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
-  case set_fallback_package_target target (package_fallback_fn_unit mods tr keys fb) of
-    NONE => T
-  | SOME (ce,pay,nr,key,tr,vw,ss,rt) =>
-    !st. compile_state_ok st ==> peak_target_region_step window {} {} st
-      (SND (compile_fallback_body ce pay nr key tr vw ss rt st))
-Proof
-  strip_tac >> mp_tac linked_runtime_fallback_regions_with_runs >> simp[] >>
-  Cases_on `set_fallback_package_target target (package_fallback_fn_unit mods tr keys fb)` >>
-  simp[] >> PairCases_on `x` >> simp[]
-QED
-
 Theorem linked_runtime_group_regions_with_runs:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
@@ -219,63 +191,59 @@ Proof
        update_cenv_ret_abi_def, linked_compile_env_exit]
 QED
 
-Theorem linked_runtime_group_regions[local]:
-  (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
-  (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
-  (!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
-  EVERY (\g. case g of
-    ExternalSingle sel (k,ce,args,cds,pay,nr,key,trans,view,ss,rt) =>
-      ce.ce_ctor_exit_label = NONE /\
-      (!env ty st. env.ce_func_defaults = ce.ce_func_defaults /\
-        env.ce_ctor_exit_label = NONE /\ compile_state_ok st ==>
-        peak_target_region_step window {} {} st (SND (compile_stmts env NoLoop ty ss st)))
-  | ExternalDefaults common entries specs offset =>
-      common.ec_env.ce_ctor_exit_label = NONE /\
-      (!env ty st. env.ce_func_defaults = common.ec_env.ce_func_defaults /\
-        env.ce_ctor_exit_label = NONE /\ compile_state_ok st ==>
-        peak_target_region_step window {} {} st (SND (compile_stmts env NoLoop ty common.ec_body st))) /\
-      (!e ct st. MEM e (MAP (\(_,_,d). d) specs) /\ compile_state_ok st ==>
-        peak_target_region_step window {} {} st (SND (compile_expr common.ec_env ct e st))))
-    (MAP (package_external_group_unit mods target tr keys) fs)
-Proof
-  strip_tac >> mp_tac linked_runtime_group_regions_with_runs >>
-  simp[EVERY_MEM] >> strip_tac >> gen_tac >> disch_tac >>
-  first_x_assum drule >> Cases_on `g` >> simp[]
-  >- (PairCases_on `p0` >> simp[] >> metis_tac[]) >>
-  metis_tac[]
-QED
+fun linked_fallback_regions_tac (_, goal) =
+  let val package = find_term (can (match_term ``set_fallback_package_target _ _``))
+  in mp_tac (PART_MATCH package linked_runtime_fallback_regions_with_runs (package goal)) end
 
-Theorem lower_vyper_runtime_unit_dalloca_windows_mods:
+Theorem lower_vyper_runtime_unit_dalloca_windows_mods_with_runs:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
   (!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) /\
   lower_vyper_runtime_unit_mods mods exps rp = SOME unit ==>
   !fn. MEM fn unit.cu_context.ctx_functions ==>
-    function_dalloca_windows window fn
+    if track then function_dalloca_windows_with_extend_runs window fn
+    else function_dalloca_windows window fn
 Proof
   strip_tac >>
   qpat_x_assum `lower_vyper_runtime_unit_mods _ _ _ = _` mp_tac >>
   Cases_on `classify_functions_unit mods exps` >> PairCases_on `r` >>
   simp[lower_vyper_runtime_unit_mods_def, AllCaseEqs()] >>
-  strip_tac >> gen_tac >> disch_tac
+  strip_tac >> gen_tac >> disch_tac >>
+  `function_dalloca_windows_with_extend_runs window fn` suffices_by
+    (simp_tac bool_ss [] >> Cases_on `track` >> simp[]) >>
+  simp_tac bool_ss []
   >~ [`run_grouped_lowering _ _ _ _ _ = SOME _`] >-
-    (irule runtime_grouped_package_region_windows >>
+    (irule (SIMP_RULE bool_ss [] (Q.INST [`track` |-> `T`] runtime_grouped_package_region_windows)) >>
      goal_assum (drule_at (Pat `run_grouped_lowering _ _ _ _ _ = SOME _`)) >>
      goal_assum (drule_at (Pat `MEM _ _`)) >>
      simp[EVERY_MAP, groupedInternalLabelsTheory.package_external_group_unit_labels,
           runtime_linked_internal_descriptor_labels] >>
-     drule_all linked_runtime_group_regions >> strip_tac >>
      mp_tac (Q.INST [`target` |-> `rp.rpol_target`, `tr` |-> `T`,
        `keys` |-> `K global_nonreentrant_slot`, `linked_fs` |-> `q`]
        runtime_group_unit_package_rows) >>
      strip_tac >> qexists_tac `rows` >> fs[EVERY_MAP] >>
-     conj_tac
-     >- (irule (SIMP_RULE (srw_ss()) [EVERY_MAP] linked_internal_package_regions) >> simp[]) >>
-     irule linked_runtime_fallback_regions >> simp[]) >>
-  irule runtime_ordinary_package_region_windows >>
+     rpt conj_tac
+     >- (mp_tac (Q.INST [`target` |-> `rp.rpol_target`, `tr` |-> `T`,
+          `keys` |-> `K global_nonreentrant_slot`, `fs` |-> `q`, `window` |-> `window`]
+          linked_runtime_group_regions_with_runs) >>
+         simp[EVERY_MAP, EVERY_MEM] >> strip_tac >> gen_tac >> disch_tac >>
+         first_x_assum drule >>
+         Cases_on `package_external_group_unit mods rp.rpol_target T
+           (K global_nonreentrant_slot) x` >> simp[IMP_CONJ_THM, FORALL_AND_THM] >> strip_tac >> simp[])
+     >- (irule (SIMP_RULE (srw_ss()) [EVERY_MAP] linked_internal_package_regions_with_runs) >> simp[]) >>
+     W linked_fallback_regions_tac >>
+     simp[EVERY_MEM]) >>
+  irule (SIMP_RULE bool_ss [] (Q.INST [`track` |-> `T`] runtime_ordinary_package_region_windows)) >>
   goal_assum (drule_at (Pat `run_lowering _ _ _ _ _ _ _ _ _ _ = SOME _`)) >>
   goal_assum (drule_at (Pat `MEM _ _`)) >>
-  simp[linked_runtime_selector_labels, runtime_linked_internal_descriptor_labels] >>
-  metis_tac[linked_runtime_external_regions, linked_internal_package_regions,
-            linked_runtime_fallback_regions]
+  simp[EVERY_MAP, linked_runtime_selector_labels, runtime_linked_internal_descriptor_labels] >>
+  rpt conj_tac >>
+  FIRST [
+    irule (SIMP_RULE (srw_ss()) [EVERY_MAP] linked_runtime_external_regions_with_runs),
+    irule (SIMP_RULE (srw_ss()) [EVERY_MAP] linked_internal_package_regions_with_runs),
+    W linked_fallback_regions_tac] >> simp[EVERY_MEM]
 QED
+
+Theorem lower_vyper_runtime_unit_dalloca_windows_mods =
+  SIMP_RULE bool_ss [] (Q.INST [`track` |-> `F`]
+    lower_vyper_runtime_unit_dalloca_windows_mods_with_runs)

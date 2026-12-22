@@ -578,7 +578,7 @@ Proof
   asm_simp_tac bool_ss []
 QED
 
-Triviality runtime_entry_fresh_bind:
+Theorem runtime_entry_fresh_bind:
   compile_state_ok s /\ (!l. l IN p ==> label_external s l) /\
   (!k t. compile_state_ok t /\ k NOTIN p /\
         (!l. l IN k INSERT p ==> label_external t l) ==>
@@ -608,7 +608,7 @@ Proof
   simp[] >> qexistsl_tac [`k`, `t`, `suffix`] >> metis_tac[]
 QED
 
-Triviality runtime_entry_open_block:
+Theorem runtime_entry_open_block:
   compile_state_ok s /\ l IN a /\ l IN p /\
   (!k. k IN p ==> label_external s k) /\
   (!t. compile_state_ok t /\ (!k. k IN p DELETE l ==> label_external t k) ==>
@@ -1272,10 +1272,10 @@ QED
 
 val runtime_entry_bind = SIMP_RULE (srw_ss()) []
   (Q.INST [`p` |-> `{}:string set`] runtime_region_partition_bind);
-val runtime_entry_ignore = REWRITE_RULE [GSYM comp_ignore_bind_def]
+Theorem runtime_entry_ignore = REWRITE_RULE [GSYM comp_ignore_bind_def]
   (Q.INST [`f` |-> `\x. k`] runtime_entry_bind);
 
-Triviality runtime_entry_scaffold:
+Theorem runtime_entry_scaffold:
   (compile_state_ok s ==> ^runtime_entry_region track w a p s (SND (comp_return x s))) /\
   (compile_state_ok s ==> ^runtime_entry_region track w a {} s (SND (compile_entry_checks cds pay s)))
 Proof
@@ -1297,7 +1297,7 @@ fun runtime_entry_unreserve g =
      `s` |-> `entry_start`, `t` |-> `entry_end`] runtime_entry_region_mono) >>
    fs[Abbr `entry_start`, Abbr `entry_end`]) g;
 
-Triviality runtime_entry_emit:
+Theorem runtime_entry_emit:
   compile_state_ok s /\ opc <> DALLOCA /\ opc <> SETFMP /\
   EVERY (\l. l IN a) (extend_window_targets (mk_inst 0 opc ops [])) ==>
   ^runtime_entry_region track w a {} s (SND (emit_op opc ops s)) /\
@@ -2513,7 +2513,8 @@ Theorem runtime_finish_region_package_with_code:
         peak_new_position s t b0 i /\
         slice_witness s t (EL i b0.bb_instructions) (EL j bk.bb_instructions)) ints /\
   extract_context_with_internals lbl ints fin = SOME (ctx,data) /\
-  lowering_context_ok ctx ==>
+  ALL_DISTINCT (ctx_fn_names ctx) /\
+  EVERY (\fn. ALL_DISTINCT (fn_labels fn)) ctx.ctx_functions ==>
   !fn. MEM fn ctx.ctx_functions ==> function_dalloca_windows w fn /\
     !bk r. MEM bk fn.fn_blocks /\ r < LENGTH bk.bb_instructions /\
       (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
@@ -2523,8 +2524,7 @@ Theorem runtime_finish_region_package_with_code:
 Proof
   disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
   `ALL_DISTINCT (MAP FST (internal_fn_descriptors ints))` by
-    (drule lowering_context_ok_integrity >> strip_tac >>
-     fs[venomWfTheory.ctx_distinct_fn_names_def, ctx_fn_names_def] >>
+    (fs[ctx_fn_names_def] >>
      qpat_x_assum `extract_context_with_internals _ _ _ = _` mp_tac >>
      simp[extract_context_with_internals_def, AllCaseEqs()] >>
      strip_tac >> gvs[mk_venom_context_def, mk_raw_function_def, MAP_MAP_o, combinTheory.o_DEF] >>
@@ -2637,7 +2637,8 @@ Theorem runtime_finish_region_package_with_extend_runs:
         peak_region_with_extend_runs w {} {} s
           (SND (compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s))) ints /\
   extract_context_with_internals lbl ints fin = SOME (ctx,data) /\
-  lowering_context_ok ctx ==>
+  ALL_DISTINCT (ctx_fn_names ctx) /\
+  EVERY (\fn. ALL_DISTINCT (fn_labels fn)) ctx.ctx_functions ==>
   !fn. MEM fn ctx.ctx_functions ==> function_dalloca_windows_with_extend_runs w fn
 Proof
   simp_tac bool_ss [] >> disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
@@ -2665,7 +2666,7 @@ Proof
   disch_tac >> gen_tac >> disch_tac >>
   qpat_x_assum `!fn. MEM fn ctx.ctx_functions ==> _` drule >> strip_tac >>
   simp[] >> rpt strip_tac >> first_x_assum drule_all >> strip_tac >>
-  drule lowering_context_ok_bridge >>
+  qpat_x_assum `EVERY (\fn. ALL_DISTINCT (fn_labels fn)) _` mp_tac >>
   simp[EVERY_MEM] >> strip_tac >>
   qexistsl_tac [`b0`, `i`, `mids`, `ce`, `dst`, `loc`, `elem`, `cap`,
     `sty`, `vv`, `st`, `st'`] >>
@@ -2705,7 +2706,7 @@ Theorem runtime_finish_region_package_with_restore:
         witness (EL i b0.bb_instructions) (EL r bk.bb_instructions)
 Proof
   strip_tac >> mp_tac (Q.INST [`lbl` |-> `"__entry"`, `slice_witness` |-> `\_ _. witness`] runtime_finish_region_package_with_code) >>
-  simp_tac bool_ss [] >> (impl_tac >- asm_simp_tac bool_ss []) >>
+  simp_tac bool_ss [] >> (impl_tac >- fs[lowering_context_ok_def, EVERY_MEM]) >>
   strip_tac >> rpt strip_tac >> first_x_assum drule >> metis_tac[]
 QED
 
@@ -3249,7 +3250,8 @@ Proof
   gen_tac >> disch_tac >>
   let
     fun finish th = mp_tac (Q.INST [`w` |-> `window`, `a` |-> `labels`,
-       `p` |-> `labels`, `ctx` |-> `unit.cu_context`] th) >> gvs[]
+       `p` |-> `labels`, `ctx` |-> `unit.cu_context`] th) >>
+      gvs[] >> fs[lowering_context_ok_def, EVERY_MEM]
   in
     Cases_on `track` >> fs[]
     >- finish (Q.INST [`lbl` |-> `"__entry"`] runtime_finish_region_package_with_extend_runs) >>
@@ -3312,7 +3314,8 @@ Proof
   gen_tac >> disch_tac >>
   let
     fun finish th = mp_tac (Q.INST [`w` |-> `window`, `a` |-> `labels`,
-       `p` |-> `labels`, `ctx` |-> `unit.cu_context`] th) >> gvs[]
+       `p` |-> `labels`, `ctx` |-> `unit.cu_context`] th) >>
+      gvs[] >> fs[lowering_context_ok_def, EVERY_MEM]
   in
     Cases_on `track` >> fs[]
     >- finish (Q.INST [`lbl` |-> `"__entry"`] runtime_finish_region_package_with_extend_runs) >>
