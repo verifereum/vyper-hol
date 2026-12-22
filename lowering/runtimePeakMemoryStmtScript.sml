@@ -2730,6 +2730,60 @@ Proof
   asm_simp_tac bool_ss []
 QED
 
+Triviality peak_loop_policy_scope_cut:
+  (!env brk incr mid finish.
+    env.ce_func_defaults = ce.ce_func_defaults /\
+    env.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+    compile_state_ok mid /\ shape_state mid /\
+    cenv_shape_mode_ok (K T) F mid env /\ loop_ctx_shape_ok (InLoop brk incr) /\
+    SND (compile_stmts env (InLoop brk incr) ty ss mid) = finish ==>
+    peak_region_with_scoped_extend_runs w (peak_stmt_targets env (InLoop brk incr)) {} mid finish) /\
+  env.ce_func_defaults = ce.ce_func_defaults /\
+  env.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+  shape_state mid /\ cenv_shape_mode_ok (K T) F mid env /\
+  loop_ctx_shape_ok (InLoop exit_lbl incr_lbl) /\
+  SND (compile_stmts env (InLoop exit_lbl incr_lbl) ty ss mid) = after_body /\
+  a.cs_next_var <= mid.cs_next_var /\ mid.cs_next_var <= after_body.cs_next_var /\
+  after_body.cs_next_var <= c.cs_next_var /\
+  (!es es'. mid.cs_next_var <= es.cs_next_var /\ es'.cs_next_var <= after_body.cs_next_var ==>
+    EVERY (shape_inst_names (\v. not_fresh_at es v \/ ~not_fresh_at es' v)) (added_insts after_body c)) /\
+  compile_for_loop_tail exit_lbl incr_lbl cond_lbl counter after_body = (result,c) /\
+  incr_lbl <> exit_lbl /\
+  EVERY (\l. l NOTIN compiler_labels_future mid.cs_next_label) [incr_lbl;exit_lbl;cond_lbl] /\
+  peak_target_emit_step (peak_stmt_targets ce lc) a mid /\
+  EVERY (\i. i.inst_opcode <> SETFMP) (added_insts a mid) /\
+  peak_target_region_step w (peak_stmt_targets ce lc) {} a c ==>
+  peak_region_with_scoped_extend_runs w (peak_stmt_targets ce lc) {} a c
+Proof
+  simp_tac bool_ss [] >> strip_tac >>
+  `compile_state_ok mid /\ compile_state_ok c` by
+    fs[peak_target_region_step_def, peak_target_emit_step_def] >>
+  qpat_x_assum `!env brk incr mid. _ ==> _`
+    (qspecl_then [`env`, `exit_lbl`, `incr_lbl`, `mid`] mp_tac) >>
+  impl_tac >- simp[] >>
+  asm_simp_tac bool_ss [] >> strip_tac >>
+  qabbrev_tac `more = incr_lbl INSERT exit_lbl INSERT cond_lbl INSERT peak_stmt_targets ce lc` >>
+  `peak_region_with_scoped_extend_runs w more {incr_lbl;exit_lbl} mid after_body` by
+    (simp_tac bool_ss [] >> irule (SIMP_RULE bool_ss [] peak_target_region_mono_scoped_runs) >>
+     qexistsl_tac [`peak_stmt_targets env (InLoop exit_lbl incr_lbl)`, `{}`] >>
+     asm_simp_tac bool_ss [] >> simp[Abbr `more`, pred_setTheory.SUBSET_DEF, peak_stmt_targets_def] >>
+     metis_tac[]) >>
+  `EVERY (\l. l NOTIN compiler_labels_future after_body.cs_next_label) [incr_lbl;exit_lbl]` by
+    (fs[peak_target_region_step_def, peak_target_emit_step_def] >> metis_tac[emitHelperPropsTheory.compiler_labels_future_antimono, pred_setTheory.SUBSET_DEF]) >>
+  `peak_region_with_scoped_extend_runs w more {incr_lbl;exit_lbl} mid c` by
+    (simp_tac bool_ss [] >> irule (SIMP_RULE bool_ss [] peak_range_tail_with_scoped_runs) >>
+     RULE_ASSUM_TAC (SIMP_RULE bool_ss []) >>
+     asm_simp_tac (srw_ss()) [Abbr `more`] >>
+     qexistsl_tac [`after_body`, `cond_lbl`, `counter`] >>
+     RULE_ASSUM_TAC (SIMP_RULE (srw_ss()) []) >>
+     asm_simp_tac (srw_ss()) [] >> metis_tac[]) >>
+  mp_tac (Q.INST [`t` |-> `peak_stmt_targets ce lc`, `p` |-> `{}`,
+    `b` |-> `mid`, `binds` |-> `{incr_lbl;exit_lbl}`, `more` |-> `more`]
+    peak_target_scoped_runs_after_plain_prefix) >>
+  impl_tac >-
+    (fs[Abbr `more`] >> metis_tac[]) >>
+  simp_tac bool_ss []
+QED
 Theorem peak_range_policy_with_scoped_runs:
   peak_stmt_stage w {} {} (lower_value compile_expr ce fty lo) /\
   peak_stmt_stage w {} {} (lower_value compile_expr ce fty hi) /\
@@ -2758,33 +2812,10 @@ Proof
   drule peak_range_prefix_scope_fields >> simp[] >> strip_tac >>
   drule_all_then strip_assume_tac
     (Q.INST [`t` |-> `peak_stmt_targets ce lc`] peak_range_prefix_with_scoped_runs) >>
-  `compile_state_ok mid /\ compile_state_ok c` by
-    fs[peak_target_region_step_def, peak_target_emit_step_def] >>
-  qpat_x_assum `!env brk incr mid. _ ==> _`
-    (qspecl_then [`env`, `exit_lbl`, `incr_lbl`, `mid`] mp_tac) >>
-  impl_tac >- simp[] >>
-  asm_simp_tac bool_ss [] >> strip_tac >>
-  qabbrev_tac `more = incr_lbl INSERT exit_lbl INSERT cond_lbl INSERT peak_stmt_targets ce lc` >>
-  `peak_region_with_scoped_extend_runs w more {incr_lbl;exit_lbl} mid after_body` by
-    (simp_tac bool_ss [] >> irule (SIMP_RULE bool_ss [] peak_target_region_mono_scoped_runs) >>
-     qexistsl_tac [`peak_stmt_targets env (InLoop exit_lbl incr_lbl)`, `{}`] >>
-     asm_simp_tac bool_ss [] >> simp[Abbr `more`, pred_setTheory.SUBSET_DEF, peak_stmt_targets_def] >>
-     metis_tac[]) >>
-  `EVERY (\l. l NOTIN compiler_labels_future after_body.cs_next_label) [incr_lbl;exit_lbl]` by
-    (fs[peak_target_region_step_def, peak_target_emit_step_def] >> metis_tac[emitHelperPropsTheory.compiler_labels_future_antimono, pred_setTheory.SUBSET_DEF]) >>
-  `peak_region_with_scoped_extend_runs w more {incr_lbl;exit_lbl} mid c` by
-    (simp_tac bool_ss [] >> irule (SIMP_RULE bool_ss [] peak_range_tail_with_scoped_runs) >>
-     RULE_ASSUM_TAC (SIMP_RULE bool_ss []) >>
-     asm_simp_tac (srw_ss()) [Abbr `more`] >>
-     qexistsl_tac [`after_body`, `cond_lbl`, `counter`] >>
-     RULE_ASSUM_TAC (SIMP_RULE (srw_ss()) []) >>
-     asm_simp_tac (srw_ss()) [] >> metis_tac[]) >>
-  mp_tac (Q.INST [`t` |-> `peak_stmt_targets ce lc`, `p` |-> `{}`,
-    `b` |-> `mid`, `binds` |-> `{incr_lbl;exit_lbl}`, `more` |-> `more`]
-    peak_target_scoped_runs_after_plain_prefix) >>
-  impl_tac >-
-    (fs[Abbr `more`] >> metis_tac[]) >>
-  simp_tac bool_ss []
+  mp_tac (Q.INST [`env` |-> `env`, `exit_lbl` |-> `exit_lbl`,
+    `incr_lbl` |-> `incr_lbl`, `cond_lbl` |-> `cond_lbl`, `counter` |-> `counter`,
+    `mid` |-> `mid`, `after_body` |-> `after_body`] peak_loop_policy_scope_cut) >>
+  asm_simp_tac bool_ss [EVERY_DEF]
 QED
 
 Theorem peak_stmt_array_primitives_with_runs[local]:
@@ -2823,6 +2854,188 @@ Proof
     peak_stmt_run_ignore (cj 4 peak_stmt_array_primitives_with_runs) >>
       MATCH_ACCEPT_TAC (SIMP_RULE bool_ss [] (cj 3 peak_stmt_array_primitives_with_runs)),
     peak_stmt_run_prefix (cj 2 peak_stmt_stage_emit_with_runs)]
+QED
+
+val array_run_prefix = ``compile_for_array_prefix ce id fty arr bound ss``
+
+(* Cut just before the element copy. Its result carries the copy compiler and
+   the same tuple as the full prefix. *)
+fun array_before_copy action =
+  let
+    val (head, args) = strip_comb action
+  in
+    case args of
+      [step, next] =>
+        if same_const head ``comp_bind`` then
+          let val (v, rest) = dest_abs next in
+            boolSyntax.list_mk_icomb (``comp_bind``,
+              [step, mk_abs (v, array_before_copy rest)])
+          end
+        else if same_const head ``comp_ignore_bind`` then
+          if same_const (fst (strip_comb next)) ``comp_return`` then
+            mk_icomb (``comp_return``, pairSyntax.mk_pair (step, rand next))
+          else boolSyntax.list_mk_icomb (``comp_ignore_bind``,
+            [step, array_before_copy next])
+        else raise Fail "Unexpected array prefix action"
+    | _ => raise Fail "Missing array element copy"
+  end
+
+val array_copy_cut = array_before_copy array_run_prefix
+
+Triviality peak_array_prefix_split:
+  ^array_run_prefix =
+    comp_bind ^array_copy_cut (\(copy,parts). comp_ignore_bind copy (comp_return parts))
+Proof
+  simp_tac bool_ss [FUN_EQ_THM, comp_bind_def, comp_ignore_bind_def, comp_return_def, LET_THM] >>
+  gen_tac >> rpt (pairarg_tac >> simp[LET_THM, comp_bind_def, comp_ignore_bind_def, comp_return_def])
+QED
+
+Triviality peak_array_before_copy_step:
+  peak_expr_stage {} {} (compile_expr ce (expr_type arr) arr) ==>
+  peak_expr_stage t {} ^array_copy_cut
+Proof
+  BETA_TAC >> strip_tac >>
+  peak_stage_tac [declare_local_def, emit_local_alloca_def]
+QED
+
+Triviality peak_ptr_load_label_counter:
+  (SND (compile_ptr_load ctor imm loc opnd st)).cs_next_label = st.cs_next_label
+Proof
+  Cases_on `loc` >> Cases_on `ctor` >> Cases_on `imm` >>
+  simp[compile_ptr_load_def, compile_imm_load_word_def, compile_lit_byte_offset_def,
+    comp_bind_def, comp_ignore_bind_def, comp_return_def, emit_op_def,
+    fresh_id_def, fresh_var_def, emit_def]
+QED
+
+Triviality peak_array_label_reservations:
+  ^array_copy_cut a = ((copy,env,exit,incr,cond,counter),before_copy) ==>
+  env.ce_func_defaults = ce.ce_func_defaults /\ env.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+  incr <> exit /\
+  EVERY (\l. l NOTIN compiler_labels_future before_copy.cs_next_label) [incr;exit;cond]
+Proof
+  simp_tac bool_ss [comp_bind_def, comp_ignore_bind_def, comp_return_def, LET_THM,
+    fresh_label_def, new_block_def, emit_inst_def, emit_op_def, emit_def, fresh_var_def,
+    fresh_id_def] >>
+  rpt (pairarg_tac >> fs[]) >> strip_tac >>
+  rename1 `declare_local ce id fty sr = (env0,sd)` >>
+  mp_tac (Q.SPEC `sr` (Q.INST [`ty` |-> `fty`] (cj 1 peak_stmt_declaration_fields))) >>
+  asm_simp_tac bool_ss [pairTheory.FST] >> strip_tac >>
+  gvs[] >>
+  conj_tac >- (strip_tac >> drule emitHelperPropsTheory.fresh_label_output_inj >> simp[]) >>
+  qpat_x_assum `(if _ then _ else comp_return ()) check_start = ((),checked)`
+    (mp_tac o AP_TERM ``\r:unit # compile_state. (SND r).cs_next_label``) >>
+  qpat_x_assum `(if _ /\ _ /\ stmts_contain_writeable_call _ _ then _ else _) reload_start = (done_op,reloaded)`
+    (mp_tac o AP_TERM ``\r:operand # compile_state. (SND r).cs_next_label``) >>
+  qpat_x_assum `(if _ > 0 then _ else _) offset_start = (total_offset,offset_end)`
+    (mp_tac o AP_TERM ``\r:operand # compile_state. (SND r).cs_next_label``) >>
+  BETA_TAC >> simp_tac bool_ss [pairTheory.SND] >>
+  rpt (IF_CASES_TAC >> asm_simp_tac (srw_ss())
+    [comp_bind_def, comp_ignore_bind_def, comp_return_def, emit_op_def, emit_void_def,
+     fresh_id_def, fresh_var_def, emit_def]) >>
+  simp[LET_THM] >>
+  rpt (qmatch_goalsub_abbrev_tac `compile_ptr_load ctor imm loc src load_start` >>
+       Cases_on `compile_ptr_load ctor imm loc src load_start` >>
+       mp_tac (Q.INST [`st` |-> `load_start`, `opnd` |-> `src`] peak_ptr_load_label_counter) >>
+       asm_simp_tac (srw_ss()) [Abbr `load_start`, LET_THM]) >>
+  simp[emitHelperPropsTheory.fresh_label_output_in_future] >> decide_tac
+QED
+
+Triviality peak_array_prefix_scope_fields:
+  peak_expr_stage {} {} (compile_expr ce (expr_type arr) arr) /\ compile_state_ok a /\
+  ^array_run_prefix a = ((env,exit,incr,cond,counter),mid) ==>
+  env.ce_func_defaults = ce.ce_func_defaults /\ env.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+  incr <> exit /\
+  EVERY (\l. l NOTIN compiler_labels_future mid.cs_next_label) [incr;exit;cond]
+Proof
+  strip_tac >>
+  Cases_on `^array_copy_cut a` >> rename1 `^array_copy_cut a = (pair,before_copy)` >>
+  PairCases_on `pair` >>
+  rename1 `^array_copy_cut a = ((elem_copy,_,_,_,_,_),before_copy)` >>
+  qpat_x_assum `^array_run_prefix a = _` mp_tac >>
+  simp_tac bool_ss [peak_array_prefix_split] >>
+  CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [comp_bind_def])) >>
+  asm_simp_tac bool_ss [LET_THM, pairTheory.UNCURRY] >>
+  CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [comp_ignore_bind_def, comp_bind_def])) >>
+  simp_tac bool_ss [pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND,
+    LET_THM, comp_return_def] >>
+  strip_tac >>
+  Cases_on `elem_copy before_copy` >>
+  qpat_x_assum `comp_bind elem_copy _ before_copy = _` mp_tac >>
+  asm_simp_tac (srw_ss()) [comp_ignore_bind_def, comp_bind_def, comp_return_def, LET_THM] >>
+  strip_tac >> gvs[] >>
+  drule peak_array_label_reservations >> strip_tac >>
+  `peak_expr_stage {} {} ^array_copy_cut` by metis_tac[peak_array_before_copy_step] >>
+  `compile_state_ok before_copy` by
+    (qpat_assum `peak_expr_stage {} {} ^array_copy_cut`
+       (mp_tac o Q.SPEC `a` o REWRITE_RULE [peak_expr_stage_def]) >>
+     asm_simp_tac (srw_ss()) [peak_expr_step_def, peak_target_emit_step_def]) >>
+  `peak_expr_stage {} {} elem_copy` by
+    (qpat_assum `^array_copy_cut a = _` mp_tac >>
+     simp_tac bool_ss [comp_bind_def, comp_ignore_bind_def, comp_return_def, LET_THM] >>
+     rpt (pairarg_tac >> fs[]) >> strip_tac >> gvs[] >>
+     peak_stage_tac [compile_iter_elem_copy_def, compile_slot_to_memory_def,
+       compile_word_copy_loop_def, compile_word_copy_loop_op_def]) >>
+  `before_copy.cs_next_label <= mid.cs_next_label` by
+    (qpat_assum `peak_expr_stage {} {} elem_copy`
+       (mp_tac o Q.SPEC `before_copy` o REWRITE_RULE [peak_expr_stage_def]) >>
+     asm_simp_tac (srw_ss()) [peak_expr_step_def, peak_target_emit_step_def]) >>
+  drule emitHelperPropsTheory.compiler_labels_future_antimono >>
+  fs[pred_setTheory.SUBSET_DEF] >> metis_tac[]
+QED
+
+Triviality peak_array_prefix_with_scoped_runs:
+  peak_stmt_stage w {} {} (compile_expr ce (expr_type arr) arr) /\
+  peak_expr_stage {} {} (compile_expr ce (expr_type arr) arr) /\
+  compile_state_ok a /\
+  compile_for_array_prefix ce id fty arr bound ss a = (parts,b) ==>
+  peak_target_emit_step t a b /\
+  EVERY (\i. i.inst_opcode <> SETFMP) (added_insts a b)
+Proof
+  simp_tac bool_ss [] >> strip_tac >>
+  `peak_stmt_stage w t {} (compile_for_array_prefix ce id fty arr bound ss)` by
+    (BETA_TAC >> peak_stmt_loop_tac []) >>
+  `peak_expr_stage t {} (compile_for_array_prefix ce id fty arr bound ss)` by
+    (BETA_TAC >> peak_stage_tac [declare_local_def, emit_local_alloca_def,
+      compile_iter_elem_copy_def, compile_slot_to_memory_def,
+      compile_word_copy_loop_def, compile_word_copy_loop_op_def]) >>
+  `peak_target_region_step w t {} a b /\ EVERY (\i. i.inst_opcode <> SETFMP) (added_insts a b)` by
+    (qpat_x_assum `peak_stmt_stage w t {} _`
+       (mp_tac o Q.SPEC `a` o REWRITE_RULE [peak_stmt_stage_def]) >>
+     qpat_x_assum `peak_expr_stage t {} _`
+       (mp_tac o Q.SPEC `a` o REWRITE_RULE [peak_expr_stage_def]) >>
+     asm_simp_tac (srw_ss()) [peak_expr_step_def]) >>
+  fs[peak_target_region_step_def]
+QED
+
+Theorem peak_array_policy_with_scoped_runs:
+  peak_stmt_stage w {} {} (compile_expr ce (expr_type arr) arr) /\
+  peak_expr_stage {} {} (compile_expr ce (expr_type arr) arr) /\
+  ~supported_expr_exists (expr_shape_root_mode F) arr /\
+  ~supported_stmts_expr_exists (expr_shape_root_mode F) ss /\
+  (!env brk incr mid finish.
+    env.ce_func_defaults = ce.ce_func_defaults /\
+    env.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+    compile_state_ok mid /\ shape_state mid /\
+    cenv_shape_mode_ok (K T) F mid env /\ loop_ctx_shape_ok (InLoop brk incr) /\
+    SND (compile_stmts env (InLoop brk incr) ty ss mid) = finish ==>
+    peak_region_with_scoped_extend_runs w (peak_stmt_targets env (InLoop brk incr)) {} mid finish) /\
+  shape_state a /\ cenv_shape_mode_ok (K T) F a ce /\ loop_ctx_shape_ok lc /\
+  compile_stmt ce lc ty (For id fty (Array arr) bound ss) a = (result,c) /\
+  peak_target_region_step w (peak_stmt_targets ce lc) {} a c /\ compile_state_ok a ==>
+  peak_region_with_scoped_extend_runs w (peak_stmt_targets ce lc) {} a c
+Proof
+  simp_tac bool_ss [] >> strip_tac >>
+  mp_tac (Q.INST [`VP` |-> `K T`, `cenv` |-> `ce`, `lctx` |-> `lc`,
+    `arr_e` |-> `arr`, `loop_body` |-> `ss`, `st` |-> `a`, `out_st` |-> `c`]
+    compile_for_array_shape_scope_cut) >>
+  impl_tac >- simp[] >> strip_tac >>
+  drule_all peak_array_prefix_scope_fields >> strip_tac >>
+  drule_all_then strip_assume_tac
+    (Q.INST [`t` |-> `peak_stmt_targets ce lc`] peak_array_prefix_with_scoped_runs) >>
+  mp_tac (Q.INST [`env` |-> `env`, `exit_lbl` |-> `exit_lbl`,
+    `incr_lbl` |-> `incr_lbl`, `cond_lbl` |-> `cond_lbl`, `counter` |-> `counter`,
+    `mid` |-> `mid`, `after_body` |-> `after_body`] peak_loop_policy_scope_cut) >>
+  asm_simp_tac bool_ss [EVERY_DEF]
 QED
 
 Theorem peak_stmt_array_with_runs[local]:
