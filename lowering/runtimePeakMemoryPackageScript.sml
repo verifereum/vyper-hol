@@ -1990,6 +1990,61 @@ Proof
   fs[Abbr `fin`, comp_bind_def, comp_ignore_bind_def]
 QED
 
+Theorem runtime_ordinary_fresh_entry_scoped:
+  compile_state_ok s /\ shape_state s /\ ALL_DISTINCT (MAP SND sels) /\
+  set (MAP SND sels) SUBSET a /\ (!l. MEM l (MAP SND sels) ==> label_external s l) /\
+  EVERY (\(sel,l). isPREFIX "fn_" l) sels /\ EVERY (external_fn_shape_mode_ok F) exts /\
+  EVERY (\(l,ce,args,cds,pay,nr,key,tr,vw,fss,rt).
+    !t. compile_state_ok t ==> peak_region_with_scoped_extend_runs w {} {} t
+      (SND (compile_external_function_body ce args nr key tr vw fss rt t))) exts /\
+  fallback_shape_mode_ok F fb /\
+  (case fb of NONE => T | SOME (ce,pay,nr,key,tr,vw,fss,rt) =>
+    !t. compile_state_ok t ==> peak_region_with_scoped_extend_runs w {} {} t
+      (SND (compile_fallback_body ce pay nr key tr vw fss rt t))) ==>
+  peak_region_with_scoped_extend_runs w a (set (MAP SND sels)) s
+    (SND ((do k <- fresh_label "fallback"; mid <- compile_linear_dispatch_prefix k;
+              compile_linear_fn_checks mid sels exts; emit_inst JMP [Label k] [];
+              new_block k; (^runtime_fallback_action fb) od) s))
+Proof
+  simp_tac bool_ss [] >> strip_tac >> Cases_on `fresh_label "fallback" s` >>
+  rename1 `fresh_label "fallback" s = (k,b)` >>
+  drule_all_then strip_assume_tac emitHelperPropsTheory.fresh_label_produces_external >>
+  `peak_target_emit_step a s b /\ k IN compiler_labels_future s.cs_next_label` by
+    (mp_tac (Q.INST [`st` |-> `s`, `mid` |-> `b`, `lbl` |-> `k`, `suffix` |-> `"fallback"`,
+       `allowed` |-> `a`, `window` |-> `w`, `binds` |-> `{}:string set`] runtime_step_fresh) >>
+     fs[peak_target_region_step_def]) >>
+  `!l. MEM l (MAP SND sels) ==> label_external b l /\ l <> k` by
+    (`compiler_labels_future b.cs_next_label SUBSET compiler_labels_future s.cs_next_label` by
+       (irule emitHelperPropsTheory.compiler_labels_future_antimono >> simp[]) >>
+     rpt strip_tac >> qpat_assum `!l. MEM l (MAP SND sels) ==> _` (drule_then mp_tac) >>
+     fs[label_external_def, SUBSET_DEF] >> metis_tac[]) >>
+  `shape_state b /\ s.cs_next_var = b.cs_next_var /\ added_insts s b = []` by
+    (drule compilerInstructionSuffixTheory.added_insts_fresh_label >> simp[] >> strip_tac >>
+     conj_tac >- (irule loweringShapeRulesTheory.shape_state_same_code >> qexists_tac `s` >> gvs[fresh_label_def]) >>
+     gvs[fresh_label_def]) >>
+  `jump_label_ok k /\ ~label_sfx "dispatch" k` by
+    (simp[jump_label_ok_def, compiler_label_def, emitHelperPropsTheory.fresh_label_output_in_future] >>
+     simp[label_sfx_def] >> rpt strip_tac >> drule emitHelperPropsTheory.fresh_label_output_inj >> simp[]) >>
+  qabbrev_tac `fin = SND ((do mid <- compile_linear_dispatch_prefix k;
+    compile_linear_fn_checks mid sels exts; emit_inst JMP [Label k] [];
+    new_block k; (^runtime_fallback_action fb) od) b)` >>
+  `peak_region_with_scoped_extend_runs w (k INSERT a) (k INSERT set (MAP SND sels)) b fin` by
+    (mp_tac (Q.INST [`s` |-> `b`,`a` |-> `k INSERT a`] runtime_ordinary_reserved_entry_scoped) >>
+     simp_tac bool_ss [Abbr `fin`] >> impl_tac
+     >- (asm_simp_tac bool_ss [ALL_DISTINCT, LIST_TO_SET, INSERT_SUBSET, MEM] >>
+         fs[SUBSET_DEF] >> rpt strip_tac >> res_tac >> fs[]) >>
+     disch_then ACCEPT_TAC) >>
+  `peak_target_region_step w a (set (MAP SND sels)) s fin` by
+    (irule peak_target_region_step_fresh_label_scope >> conj_tac >- simp[] >> qexistsl_tac [`k`,`b`,`"fallback"`] >> fs[]) >>
+  mp_tac (Q.SPECL [`a`,`set (MAP SND (sels:(num # string) list))`,`s`,`b`,`fin`,
+    `k INSERT a`,`k INSERT set (MAP SND (sels:(num # string) list))`]
+    (Q.GENL [`t`,`p`,`a`,`b`,`c`,`more`,`binds`] peak_target_scoped_runs_after_plain_prefix)) >>
+  impl_tac >- (asm_simp_tac bool_ss [EVERY_DEF] >> fs[label_external_def] >> metis_tac[]) >>
+  disch_then (fn th => ONCE_REWRITE_TAC [comp_bind_def] >>
+    qpat_assum `fresh_label "fallback" s = _` (fn eq => simp_tac bool_ss [eq, LET_THM, pairTheory.UNCURRY]) >>
+    qpat_assum `Abbrev (fin = _)` (fn ab => REWRITE_TAC [GSYM (SIMP_RULE bool_ss [markerTheory.Abbrev_def] ab)]) >> MATCH_ACCEPT_TAC (SIMP_RULE bool_ss [] th))
+QED
+
 Theorem runtime_region_ordinary_prefix[local]:
   compile_state_ok s /\
   ALL_DISTINCT (MAP FST exts) /\ set (MAP FST exts) SUBSET a /\
