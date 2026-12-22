@@ -13,7 +13,10 @@
      two room checks: success of o2_unit_pipeline (o2CompileEntry);
    - the run to `mid`: success of the pre-walk run;
    - check_contract and exports_ok: source_typing_ok_mods for a call,
-     deploy_typing_ok_mods for a deployment, which the top theorems carry.
+     deploy_typing_ok_mods for a deployment, which the top theorems carry;
+   - the calldata bound: raw_variant_opt_entry_calldata_bound_own for a call;
+     for a deployment the empty call data of deploy_state_rel_mods, carried
+     by raw_variant_call_ctx, a plain lemma still to be stated.
    Scratch: the proofs are cheated and owed. *)
 Theory o2PipelineStatements
 Ancestors
@@ -61,6 +64,7 @@ Theorem o2_run_venom_pipeline_fuel:
     o1_source_unit_ok unit /\
     unit_entry_no_params unit /\ unit_defs_reach_uses unit /\
     unit_fmp_unsealed unit /\ o1_initial_state_ok vs_out /\
+    LENGTH vs_out.vs_call_ctx.cc_calldata < dimword (:256) /\
     vs_out.vs_fmp = vs_out.vs_initial_fmp /\ code_layout_valid vs_out /\
     (vs_out.vs_call_ctx.cc_static ==>
      !fn inst.
@@ -168,6 +172,7 @@ Theorem o2_run_venom_pipeline_correct:
     o1_source_unit_ok unit /\
     unit_entry_no_params unit /\ unit_defs_reach_uses unit /\
     unit_fmp_unsealed unit /\ o1_initial_state_ok vs_out /\
+    LENGTH vs_out.vs_call_ctx.cc_calldata < dimword (:256) /\
     vs_out.vs_fmp = vs_out.vs_initial_fmp /\ code_layout_valid vs_out /\
     (vs_out.vs_call_ctx.cc_static ==>
      !fn inst.
@@ -261,7 +266,9 @@ Theorem o2_run_venom_pipeline_run_bounded:
     ?fuel' M. !D vs_out fmp.
       (o1_source_unit_ok unit /\ unit_entry_no_params unit /\
        unit_defs_reach_uses unit /\ unit_fmp_unsealed unit /\
-       o1_initial_state_ok vs_out /\ vs_out.vs_fmp = vs_out.vs_initial_fmp /\
+       o1_initial_state_ok vs_out /\
+       LENGTH vs_out.vs_call_ctx.cc_calldata < dimword (:256) /\
+       vs_out.vs_fmp = vs_out.vs_initial_fmp /\
        code_layout_valid vs_out /\
        (vs_out.vs_call_ctx.cc_static ==>
         !fn inst.
