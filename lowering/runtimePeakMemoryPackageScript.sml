@@ -4215,7 +4215,7 @@ Proof
   end
 QED
 
-Theorem runtime_ordinary_run_result[local]:
+Theorem runtime_ordinary_run_result:
   run_lowering sels exts ints fb policy 0 0 [] info "__entry" = SOME unit ==>
   ?fin data.
     compile_generate_runtime sels exts ints fb Linear 0 0 [] info

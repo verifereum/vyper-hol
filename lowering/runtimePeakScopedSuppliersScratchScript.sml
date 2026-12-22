@@ -153,6 +153,8 @@ Theorem linked_runtime_ordinary_package_cut_scoped:
   sels = build_selectors (type_env_all_modules mods) (MAP SND fs) /\
   exts = MAP (set_external_package_target target o package_external_fn_unit mods tr keys) fs /\
   fb = set_fallback_package_target target (package_fallback_fn_unit mods tr keys fallback) /\
+  EVERY (\d. isPREFIX "internal " (FST d)) (internal_fn_descriptors ints) /\
+  run_lowering sels exts ints fb policy 0 0 [] info "__entry" = SOME unit /\
   compile_generate_runtime sels exts ints fb Linear 0 0 [] info
     (initial_compile_state "__entry") = ((),fin) ==>
   ?mid r.
@@ -200,7 +202,7 @@ Theorem linked_deploy_constructor_package_cut_scoped:
       (initial_compile_state "__deploy") mid /\
     mid = SND (compile_generate_deploy T runtime_size cap args data_size [] ce fbody pay nr key tr
       (initial_compile_state "__deploy")) /\
-    compile_internal_fn_bodies ints mid = (r,fin)
+    shape_state mid /\ compile_internal_fn_bodies ints mid = (r,fin)
 Proof
   cheat
 QED

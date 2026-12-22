@@ -1,6 +1,7 @@
 Theory o2RestoreDecoderFormsScratch
 Ancestors
   compileVyper compileUnit vyperTypeContract functionInlinerRestoreDiscipline
+  o2LoweringNamesUsersScratch o2RestoreTypedChildScopeScratch
   simplifyCfgStaticInterface simplifyCfgDefs venomWf cfgTransform
   venomPipelineRunner venomPassSchedule dretDesugarDefs irSupply
   venomInst list pred_set o1PassContract venomCompilerWf extendRestoreGeometry

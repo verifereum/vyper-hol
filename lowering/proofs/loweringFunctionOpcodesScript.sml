@@ -225,6 +225,14 @@ Proof
   rpt (pairarg_tac >> simp[]) >> strip_tac >> gvs[]
 QED
 
+Theorem register_constructor_args_struct_fields:
+  !args cenv off sz st.
+    (FST (compile_register_constructor_args cenv args off sz st)).ce_struct_fields =
+    cenv.ce_struct_fields
+Proof
+  cheat
+QED
+
 Theorem every_state_insts_constructor_args_bind[local]:
   (!st. EVERY P (state_inst_suffix prefix_len st) ==>
     EVERY P (state_inst_suffix prefix_len
