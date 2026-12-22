@@ -12,6 +12,7 @@ Ancestors
   venomExecSemantics venomState
   staticShadowRun staticShadowReachable staticShadowEntry staticShadowFrame
   contextCodegenRel codegenRel calleeTransport list
+  readWindowTransport[qualified]
 Libs
   stepInstBaseLib
 
@@ -225,13 +226,123 @@ Proof
   metis_tac[shadow_frame_forward]
 QED
 
-val static_shadow_decode_prefix_step_statement = Term `
-  !i s t cc os rs.
-    (pure_decode_opcode i.inst_opcode \/
-     MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) /\
-    step_inst_base i s = OK t ==>
-    step_inst_base i (s with <|vs_call_ctx := cc; vs_outcomes := os; vs_requests := rs|>) =
-      OK (t with <|vs_call_ctx := cc; vs_outcomes := os; vs_requests := rs|>)`
+Theorem shadow_decode_step_frame[local]:
+  (pure_decode_opcode i.inst_opcode \/
+   MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) /\
+  step_inst_base i s = OK t ==>
+  step_inst_base i (s with <|vs_call_ctx := cc; vs_outcomes := os; vs_requests := rs|>) =
+    OK (t with <|vs_call_ctx := cc; vs_outcomes := os; vs_requests := rs|>)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >> Cases_on `i.inst_opcode = NOP`
+  >- with_opcode_clause fs >>
+  `!op. eval_operand op
+    (s with <|vs_call_ctx := cc; vs_outcomes := os; vs_requests := rs|>) =
+    eval_operand op s` by (Cases >> simp[eval_operand_def, lookup_var_def]) >>
+  mp_tac (Q.INST [`i'` |-> `i`, `u` |-> `s`, `u1` |-> `t`,
+    `t` |-> `s with <|vs_call_ctx := cc; vs_outcomes := os; vs_requests := rs|>`]
+    readWindowTransportTheory.decode_window_step_operand_values) >>
+  simp[listTheory.LIST_REL_EL_EQN, eval_operand_def, lookup_var_def] >>
+  fs[] >> strip_tac >> gvs[update_var_def, venom_state_fupdcanon]
+QED
+
+Theorem shadow_pure_decode_frame[local]:
+  pure_decode_run xs s ==>
+  pure_decode_run xs (s with <|vs_call_ctx := cc; vs_outcomes := os; vs_requests := rs|>)
+Proof
+  qid_spec_tac `s` >> Induct_on `xs` >> simp[decodeAbortDefsTheory.pure_decode_run_def] >>
+  rpt gen_tac >> disch_then DISJ_CASES_TAC
+  >- (disj1_tac >> fs[decodeAbortDefsTheory.decode_fault_at_def] >>
+      Cases_on `c` >> fs[eval_operand_def, lookup_var_def]) >>
+  pop_assum (CONJUNCTS_THEN2 assume_tac (qx_choose_then `u` strip_assume_tac)) >>
+  disj2_tac >> asm_rewrite_tac[] >>
+  qexists_tac `u with <|vs_call_ctx := cc; vs_outcomes := os; vs_requests := rs|>` >>
+  conj_tac >- metis_tac[shadow_decode_step_frame, listTheory.MEM] >>
+  first_x_assum (qspec_then `u with vs_inst_idx := SUC s.vs_inst_idx` mp_tac) >>
+  simp[venom_state_fupdcanon]
+QED
+
+Theorem shadow_decode_prefix_frame[local]:
+  decode_abort_prefix_at bb s ==>
+  decode_abort_prefix_at bb
+    (s with <|vs_call_ctx := cc; vs_outcomes := os; vs_requests := rs|>)
+Proof
+  simp[decodeAbortDefsTheory.decode_abort_prefix_at_def] >> IF_CASES_TAC >> simp[] >>
+  strip_tac >- (
+    qexistsl_tac [`m`,
+      `s' with <|vs_call_ctx := cc; vs_outcomes := os; vs_requests := rs|>`, `out`] >>
+    asm_rewrite_tac[] >>
+    conj_tac >- metis_tac[shadow_decode_step_frame, listTheory.MEM] >>
+    gen_tac >> first_x_assum (qspec_then `v` mp_tac) >>
+    disch_then (mp_tac o MATCH_MP shadow_pure_decode_frame) >>
+    simp[update_var_def, venom_state_fupdcanon]) >>
+  metis_tac[shadow_pure_decode_frame]
+QED
+
+Theorem shadow_decode_reloc_frame[local]:
+  decode_prefix_reloc_ok G tn fn s ==>
+  decode_prefix_reloc_ok G tn fn
+    (s with <|vs_call_ctx := cc; vs_outcomes := os; vs_requests := rs|>)
+Proof
+  simp[decode_prefix_reloc_ok_def] >> strip_tac >> qexists_tac `bb` >> simp[] >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `t.vs_call_ctx = cc` (SUBST_ALL_TAC o SYM) >>
+  qpat_assum `!reloc t. _`
+    (qspecl_then [`reloc`, `t with vs_call_ctx := s.vs_call_ctx`] mp_tac) >>
+  simp[lookup_var_def] >>
+  impl_tac >- (fs[lookup_var_def] >> metis_tac[]) >>
+  IF_CASES_TAC >> simp[] >> strip_tac
+  >- (qexistsl_tac [`m`, `t' with <|vs_call_ctx := t.vs_call_ctx;
+        vs_outcomes := t.vs_outcomes; vs_requests := t.vs_requests|>`, `out`] >>
+      asm_rewrite_tac[] >> conj_tac
+      >- (mp_tac (Q.INST [`i` |-> `EL s.vs_inst_idx bb.bb_instructions`,
+            `s` |-> `t with vs_call_ctx := s.vs_call_ctx`, `t` |-> `t'`,
+            `cc` |-> `t.vs_call_ctx`, `os` |-> `t.vs_outcomes`,
+            `rs` |-> `t.vs_requests`] shadow_decode_step_frame) >>
+          simp[venom_state_fupdcanon] >> metis_tac[]) >>
+      gen_tac >> mp_tac (Q.INST
+        [`s` |-> `update_var out v t' with vs_inst_idx := SUC t.vs_inst_idx`,
+         `xs` |-> `TAKE (m - s.vs_inst_idx) (DROP (SUC s.vs_inst_idx) bb.bb_instructions)`,
+         `cc` |-> `t.vs_call_ctx`, `os` |-> `t.vs_outcomes`, `rs` |-> `t.vs_requests`]
+        shadow_pure_decode_frame) >>
+      simp[update_var_def, venom_state_fupdcanon] >>
+      fs[update_var_def]) >>
+  mp_tac (Q.INST [`s` |-> `t with vs_call_ctx := s.vs_call_ctx`,
+    `xs` |-> `DROP s.vs_inst_idx bb.bb_instructions`,
+    `cc` |-> `t.vs_call_ctx`, `os` |-> `t.vs_outcomes`, `rs` |-> `t.vs_requests`]
+    shadow_pure_decode_frame) >>
+  simp[venom_state_fupdcanon]
+QED
+
+Theorem shadow_decode_prefix_eq[local]:
+  decode_abort_prefix_at bb (s with <|vs_call_ctx := cc; vs_outcomes := os; vs_requests := rs|>) <=>
+  decode_abort_prefix_at bb s
+Proof
+  eq_tac >- (
+    mp_tac (Q.INST [`s` |-> `s with <|vs_call_ctx := cc; vs_outcomes := os; vs_requests := rs|>`,
+      `cc` |-> `s.vs_call_ctx`, `os` |-> `s.vs_outcomes`, `rs` |-> `s.vs_requests`]
+      shadow_decode_prefix_frame) >> simp[venom_state_fupdcanon]) >>
+  metis_tac[shadow_decode_prefix_frame]
+QED
+
+Theorem shadow_decode_reloc_eq[local]:
+  decode_prefix_reloc_ok G tn fn (s with <|vs_call_ctx := cc; vs_outcomes := os; vs_requests := rs|>) <=>
+  decode_prefix_reloc_ok G tn fn s
+Proof
+  eq_tac >- (
+    mp_tac (Q.INST [`s` |-> `s with <|vs_call_ctx := cc; vs_outcomes := os; vs_requests := rs|>`,
+      `cc` |-> `s.vs_call_ctx`, `os` |-> `s.vs_outcomes`, `rs` |-> `s.vs_requests`]
+      shadow_decode_reloc_frame) >> simp[venom_state_fupdcanon]) >>
+  metis_tac[shadow_decode_reloc_frame]
+QED
+
+Theorem shadow_decode_stop_frame[local]:
+  static_shadow_rel s sh ==> (decode_stop G tn fn s <=> decode_stop G tn fn sh)
+Proof
+  simp[static_shadow_rel_normal_form] >> strip_tac >>
+  simp[decode_stop_def, static_shadow_def, venom_state_fupdcanon,
+       decodeAbortDefsTheory.in_decode_abort_prefix_def,
+       shadow_decode_prefix_eq, shadow_decode_reloc_eq]
+QED
 
 (* The two decode conditions do not read the flag, nor what a shadow masks. *)
 Theorem static_shadow_rel_decode:
@@ -239,7 +350,9 @@ Theorem static_shadow_rel_decode:
   (decode_stop G tn fn sh <=> decode_stop G tn fn s) /\
   (decode_read_at fn inst sh <=> decode_read_at fn inst s)
 Proof
-  cheat
+  strip_tac >> conj_tac >- metis_tac[shadow_decode_stop_frame] >>
+  fs[static_shadow_rel_normal_form] >>
+  simp[decode_read_at_def, static_shadow_def, venom_state_fupdcanon, shadow_decode_prefix_eq]
 QED
 
 (* ===== The readings ===== *)
