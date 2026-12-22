@@ -337,7 +337,37 @@ Theorem inl_reach_live_ghost_step:
   inl_reach_live_ghost (discarded DIFF set i.inst_outputs) sites dyn g
     (step_prov tPG tG j tp) (step_taint j t tp tt).t_var
 Proof
-  cheat
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  pure_rewrite_tac [inl_reach_live_ghost_def] >>
+  qx_gen_tac `v` >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `v IN FDOM post.vs_vars` by gvs[inl_frame_projection_def] >>
+  `FLOOKUP g.if_occ v = FLOOKUP (occurrence_step f.if_owner HP H i sp) v /\
+   FLOOKUP g.if_prov v = FLOOKUP (step_prov PG G i sp) v /\
+   FLOOKUP g.if_tvar v = FLOOKUP (step_taint i s sp tn).t_var v` by
+    (qpat_assum `inl_frame_projection (discarded DIFF set i.inst_outputs) g _ _ _ _`
+       (strip_assume_tac o PURE_REWRITE_RULE [inl_frame_projection_def]) >>
+     asm_simp_tac bool_ss [finite_mapTheory.FLOOKUP_DRESTRICT,
+       inl_decode_mask_tvar_unmasked, pred_setTheory.IN_COMPL]) >>
+  asm_simp_tac (srw_ss()) [o1LowerDloadOccurrenceTheory.occurrence_step_def, step_prov_def, step_taint_def,
+    op_taint_def] >>
+  Cases_on `MEM v i.inst_outputs`
+  >- (`i.inst_outputs = [v] /\ j.inst_outputs = [f.if_var v]` by
+        (fs[functionInlinerSiteStepTheory.inl_effect_outputs_def] >> metis_tac[MEM]) >>
+      Cases_on `occurrence_out f.if_owner HP H i sp` >>
+      Cases_on `out_prov PG G i sp` >> Cases_on `out_prov tPG tG j tp` >>
+      gvs[set_prov_def, set_var_taint_def, finite_mapTheory.FLOOKUP_UPDATE, finite_mapTheory.FLOOKUP_DRESTRICT]) >>
+  `~MEM (f.if_var v) j.inst_outputs` by
+    (gvs[functionInlinerSiteStepTheory.inl_effect_outputs_def, pred_setTheory.INJ_DEF, MEM_MAP, MEM] >> metis_tac[]) >>
+  `v IN FDOM s.vs_vars /\ v NOTIN discarded` by
+    (qpat_assum `_ SUBSET _ UNION _`
+       (qspec_then `v` mp_tac o REWRITE_RULE [pred_setTheory.SUBSET_DEF, pred_setTheory.IN_UNION]) >>
+     fs[]) >>
+  qpat_assum `inl_reach_live_ghost discarded sites dyn f tG tt.t_var`
+    (qspec_then `v` mp_tac o PURE_REWRITE_RULE [inl_reach_live_ghost_def]) >>
+  impl_tac >- fs[inl_frame_projection_def] >>
+  simp[runtimeProvenanceSourcesTheory.set_prov_non_output, ptrTaintCleanTheory.set_var_taint_lookup] >>
+  fs[inl_frame_projection_def, finite_mapTheory.FLOOKUP_DRESTRICT, inl_decode_mask_tvar_unmasked,
+    op_taint_def]
 QED
 
 Theorem inl_reach_live_ghost_submaps:
