@@ -14520,6 +14520,72 @@ QED
 
 Finalise extend_finish_shape_mode
 
+Theorem compile_extend_prefix_shape_mode:
+  shape_state first /\ cenv_shape_mode_ok (K T) F first ce /\
+  compile_target_reference compile_expr ce bt first =
+    (((dst,SOME loc,SOME (ValPT (ArrayT elem (Dynamic cap)))),ancestors),after_target) /\
+  lowered_value_type ce e = ArrayT sty dims /\
+  compile_expr ce (expr_type e) e after_target = (src_vv,after_source) /\
+  (if target_argument_overlap ce.ce_modules bt e then
+     compile_recheck_target ce ancestors else comp_return ()) after_source = ((),es) /\
+  compile_extend_array ce dst loc elem cap sty src_vv es = ((),last) ==>
+  shape_mode_extends (K T) F internal compiler_label first es /\ shape_state es /\
+  cenv_shape_mode_ok (K T) F es ce /\
+  plain_operand (K T) es dst /\ value_shape_ok (K T) es src_vv
+Proof
+  strip_tac >>
+  `expr_shape_root_mode F = (\e. F)` by
+    simp[FUN_EQ_THM, expr_shape_root_mode_def] >>
+  qabbrev_tac `ops = FLAT (MAP (\(base,idx,_). [base;idx]) ancestors)` >>
+  `shape_mode_extends (K T) F internal compiler_label first after_target /\
+    shape_state after_target /\ plain_operand (K T) after_target dst /\
+    EVERY (plain_operand (K T) after_target) ops` by
+    (mp_tac (Q.SPECL [`bt`,`ce`] (Q.INST [`static` |-> `F`,`VP` |-> `K T`,
+       `cfn` |-> `compile_expr`] compile_target_reference_cfn_shape_mode)) >>
+     simp[cj 1 compile_expr_shape_mode, supported_exists_false, shape_mode_step_def] >>
+     disch_then drule >> simp[Abbr `ops`]) >>
+  `cenv_shape_mode_ok (K T) F after_target ce` by
+    (mp_tac (Q.SPECL [`internal`,`compiler_label`,`first`,`after_target`]
+      (REWRITE_RULE [shape_mode_stable_def]
+        (Q.SPEC `ce` (Q.INST [`VP` |-> `K T`,`static` |-> `F`] cenv_shape_ok_stable_mode)))) >>
+     simp[]) >>
+  `shape_mode_extends (K T) F internal compiler_label after_target after_source /\
+    shape_state after_source /\ value_shape_ok (K T) after_source src_vv` by
+    (mp_tac (Q.SPECL [`ce`,`expr_type e`,`e`,`internal`]
+       (Q.INST [`static` |-> `F`,`VP` |-> `K T`] (cj 1 compile_expr_shape_mode))) >>
+     simp[supported_exists_false, shape_mode_step_def] >> disch_then drule >> simp[]) >>
+  qabbrev_tac `P = \st. cenv_shape_mode_ok (K T) F st ce /\
+    plain_operand (K T) st dst /\ value_shape_ok (K T) st src_vv` >>
+  `shape_mode_stable (K T) F P` by
+    (mp_tac (Q.INST [`static` |-> `F`,`VP` |-> `K T`]
+       (Q.SPEC `[dst]` shape_stable_plain_operands_mode)) >>
+     simp[Abbr `P`, shape_stable_conj_mode, cenv_shape_ok_stable_mode, value_shape_ok_stable_mode]) >>
+  `P after_source /\ EVERY (plain_operand (K T) after_source) ops` by
+    (mp_tac (Q.SPECL [`internal`,`compiler_label`,`after_target`,`after_source`]
+      (REWRITE_RULE [shape_mode_stable_def]
+        (Q.SPEC `ce` (Q.INST [`VP` |-> `K T`,`static` |-> `F`] cenv_shape_ok_stable_mode)))) >>
+     asm_simp_tac bool_ss [] >> strip_tac >>
+     map_every (fn tm => qpat_assum tm mp_tac)
+       [`EVERY _ ops`, `plain_operand _ after_target dst`,
+        `cenv_shape_mode_ok _ _ after_source ce`, `value_shape_ok _ after_source src_vv`,
+        `shape_mode_extends _ _ _ _ after_target after_source`] >>
+     PURE_REWRITE_TAC [markerTheory.Abbrev_def, EVERY_MEM] >>
+     qpat_assum `Abbrev (P = _)` mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >>
+     simp_tac bool_ss [markerTheory.Abbrev_def] >> metis_tac[plain_operand_mono_mode]) >>
+  `shape_mode_extends (K T) F internal compiler_label first after_source` by
+    metis_tac[shape_extends_trans_mode] >>
+  Cases_on `target_argument_overlap ce.ce_modules bt e`
+  >- (mp_tac (Q.SPEC `ancestors` (Q.INST [`R` |-> `P`,`static` |-> `F`,`VP` |-> `K T`,
+         `cenv` |-> `ce`] compile_recheck_target_shape_mode)) >>
+      impl_tac >- first_assum ACCEPT_TAC >>
+      rewrite_tac[shape_mode_step_def] >>
+      disch_then (qspecl_then [`after_source`,`()`,`es`] mp_tac) >>
+      impl_tac >- fs[Abbr `ops`, Abbr `P`] >>
+      simp[Abbr `P`] >> strip_tac >>
+      irule shape_extends_trans_mode >> qexists_tac `after_source` >> simp[]) >>
+  gvs[comp_return_def, Abbr `P`]
+QED
+
 Theorem compile_extend_shape:
   !bt e cenv lctx ty internal.
     shape_mode_step F internal compiler_label (\st. cenv_shape_mode_ok F st cenv)
