@@ -13,6 +13,7 @@ Ancestors
   o2FmpLoweringHandoffDefs o2MiddleStretchDefs o2ScfgDjumpInvariantDefs
   o1PassContract o1PassLift o2UnitShapeDefs o2FnRowCheck fcgDefs dftRunRel
   gasEventPadding gasEvents contextRawReachable contextCodegenRel unitMemInv
+  o2DynRootsDefs o2DynSepTransport dftGasFromListTraceDefs ctxLookupAgree
   stackPlanGen passSimulationDefs memLocDefs
   venomPassSchedule venomWf venomInst venomState list
 
@@ -155,6 +156,85 @@ Theorem mid_lowered_row:
             s.vs_gas_readings rs) /\
   ^(at_form lowered ``p - 1n`` s) ==>
   ^(at_form lowered ``p:num`` ``s with vs_gas_readings := rs``)
+Proof
+  cheat
+QED
+
+(* ===== The row from a pass's visit map ===== *)
+
+(* fn's own-frame visits at one fuel. *)
+fun visits fuel X f st = ``
+  o2DynRootsDefs$frame_visits []
+    (dftGasFromListTraceDefs$trace_function ^fuel ^X ^f ^st)``;
+
+(* No pass in the next three.  A state the row covers is reached in f's own
+   frame, or behind a call that frame reaches. *)
+Theorem frag_reachable_own_or_call:
+  enters_block f s s1 /\ frag_reachable X f s1 fn inst v ==>
+  fn = f /\ frame_reach X f s inst v \/
+  ?i u nm ops h args cs s2.
+    frame_reach X f s i u /\ i.inst_opcode = INVOKE /\
+    decode_invoke i = SOME (nm,ops) /\
+    lookup_function nm X.ctx_functions = SOME h /\
+    eval_operands ops u = SOME args /\ setup_callee h args u = SOME cs /\
+    enters_block h cs s2 /\ frag_reachable X h s2 fn inst v
+Proof
+  cheat
+QED
+
+(* The converse of trace_function_frame_reach, one adapter for every visit
+   map. *)
+Theorem frame_reach_trace_function:
+  wf_function f /\ fn_entry_state f s /\ frame_reach X f s inst v ==>
+  ?fuel d. MEM (([],d,inst.inst_id),f,inst,v)
+             ^(visits ``fuel:num`` ``X:venom_context`` ``f:ir_function`` s)
+Proof
+  cheat
+QED
+
+(* Readings that agree at every event of f's run keep the row, so the map of a
+   pass that deletes no GAS instruction is stated at one state. *)
+Theorem lowered_row_same_readings:
+  (!fuel. gas_event_pad (\e. F) (gas_events_blocks fuel X f s)
+            s.vs_gas_readings rs) /\
+  ^(lowered ``X:venom_context`` ``f:ir_function`` s) ==>
+  ^(lowered ``X:venom_context`` ``f:ir_function``
+      ``s with vs_gas_readings := rs``)
+Proof
+  cheat
+QED
+
+(* Position 49, AssertCombiner: every target fuel has a source fuel.  The
+   visits of a run that fails the first of two merged asserts are target-only
+   up to the merged one.  First conjunct: ac_dyn_sep_guard.  Second:
+   mid_lowered_row at 49, in the frame by the ranges and behind a call by the
+   callee's entry state. *)
+Theorem ac_lowered_visit_map:
+  fn_pass_step rpolicy (CFP_Simple VP_AssertCombiner) observed sp f out /\
+  out.fpo_function = f' /\
+  o1_fn_shape_at ShapeO2 X f /\ wf_ssa f /\ fn_entry_state f s /\
+  ctx_agree R X X' /\ fn_calls_within R f /\ fn_calls_within R f' ==>
+  !fuel'. ?fuel St m.
+    dyn_visit_sim_roots (\v u. v = u /\ u IN set (fn_ir_vars f))
+      empty_roots empty_roots St m
+      ^(visits ``fuel:num`` ``X:venom_context`` ``f:ir_function`` s)
+      ^(visits ``fuel':num`` ``X':venom_context`` ``f':ir_function`` s) /\
+    !j e i u.
+      j < LENGTH ^(visits ``fuel':num`` ``X':venom_context``
+                     ``f':ir_function`` s) /\
+      EL j ^(visits ``fuel':num`` ``X':venom_context`` ``f':ir_function`` s) =
+        (e,f',i,u) /\
+      (inst_mem_ranges i u <> [] \/ i.inst_opcode = INVOKE) ==>
+      ~St j /\
+      ?d v.
+        EL (m j) ^(visits ``fuel:num`` ``X:venom_context`` ``f:ir_function`` s) =
+          (d,f,i,v) /\
+        inst_mem_ranges i u = inst_mem_ranges i v /\
+        u.vs_initial_fmp = v.vs_initial_fmp /\
+        (i.inst_opcode = INVOKE ==>
+           (!nm ops. decode_invoke i = SOME (nm,ops) ==>
+              eval_operands ops u = eval_operands ops v) /\
+           !h args. setup_callee h args u = setup_callee h args v)
 Proof
   cheat
 QED
