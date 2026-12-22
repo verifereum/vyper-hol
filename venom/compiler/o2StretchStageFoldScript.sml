@@ -1448,7 +1448,8 @@ Theorem o2_stretch_stage:
          (form (p - 1) g) out /\
        out.fpo_function = form p g /\
        (p = 38 ==>
-        fmp_lowering_view (stretch_ctx C form 38 g) (form 37 g) observed)) /\
+        fmp_lowering_view (stretch_ctx C form 38 g) (form 37 g) observed) /\
+       (p = 39 ==> ir_supply_inst_ok sp)) /\
   (!p. 37 <= p /\ p <= 56 ==>
      callee_first names (MAP (form p) (ctx_fn_names C))) /\
   (!p g. 38 <= p /\ p < 56 /\ MEM g (ctx_fn_names C) ==>
@@ -1642,7 +1643,7 @@ Proof
         (irule_at Any) >>
       qpat_x_assum `fmp_stretch_root _ _ _ _ _ _ _` (irule_at Any) >>
       qpat_x_assum `fmp_stretch_callees _ _ _ _ _ _ _` (irule_at Any) >>
-      qexistsl_tac [`runner`, `rpolicy`, `names`] >> simp[],
+      qexistsl_tac [`runner`, `rpolicy`, `names`] >> simp[] >> metis_tac[],
       BETA_TAC >> gen_tac >>
       qspecl_then [`e`, `f`, `Del`,
                    `\q. ~?i. MEM i (fn_insts (form q f)) /\ i.inst_id = SND e`, `p`]
