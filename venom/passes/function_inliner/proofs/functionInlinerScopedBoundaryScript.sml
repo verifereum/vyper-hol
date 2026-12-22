@@ -3113,6 +3113,24 @@ Proof
   cheat
 QED
 
+Triviality inl_boundary_reachable_call_layout:
+  inliner_shape_ok_at shape C ==>
+  !g. MEM g (functionInlinerContract$reachable_ctx C).ctx_functions ==>
+      param_layout_ok g /\ retpc_shape_ok g
+Proof
+  disch_tac >>
+  Cases_on `shape` >>
+  qpat_assum `inliner_shape_ok_at _ C`
+    (MAP_EVERY assume_tac o CONJUNCTS o BETA_RULE o
+     PURE_REWRITE_RULE [inliner_shape_ok_at_def, inliner_shape_ok_def,
+                        LET_THM, EVERY_MEM, scoped_count_reachable_ctx]) >>
+  qx_gen_tac `g` >>
+  disch_then (fn member =>
+    qpat_assum `!f. MEM f _ ==> param_layout_ok f /\ _`
+      (strip_assume_tac o (fn row => MP (Q.SPEC `g` row) member))) >>
+  simp[]
+QED
+
 Triviality inl_boundary_pending_replay_close:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
@@ -3148,18 +3166,7 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule_all_then strip_assume_tac inl_boundary_source_inst_shape_at >>
   `inl_restore_discipline fn` by fs[EVERY_MEM] >>
-  `!g. MEM g (functionInlinerContract$reachable_ctx C).ctx_functions ==>
-     param_layout_ok g /\ retpc_shape_ok g` by
-    (Cases_on `shape` >>
-     qpat_assum `inliner_shape_ok_at _ C`
-       (MAP_EVERY assume_tac o CONJUNCTS o BETA_RULE o
-        PURE_REWRITE_RULE [inliner_shape_ok_at_def, inliner_shape_ok_def,
-                           LET_THM, EVERY_MEM, scoped_count_reachable_ctx]) >>
-     qx_gen_tac `g` >>
-     disch_then (fn member =>
-       qpat_assum `!f. MEM f _ ==> param_layout_ok f /\ _`
-         (strip_assume_tac o (fn row => MP (Q.SPEC `g` row) member))) >>
-     simp[]) >>
+  drule_then assume_tac inl_boundary_reachable_call_layout >>
   `param_layout_ok fn` by fs[scoped_count_reachable_ctx] >>
   `i.inst_outputs = []` by
     (qpat_assum `inst_wf i` (mp_tac o PURE_REWRITE_RULE [inst_wf_def]) >> simp[]) >>
@@ -3529,10 +3536,51 @@ Proof
   asm_rewrite_tac[]
 QED
 
-(* TEMPORARILY CHEATED - diagnostic replay, original tactic failed.
+Triviality inl_boundary_windows_next:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  inl_boundary_saved_with row_ok discarded vs C C' lo D site stk U fs a suspended sites dyn /\
+  inl_boundary_windows_with opening_ok row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs
+    suspended sites dyn f a /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
+  inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\ EVERY (inliner_code_pred row_shape P) C.ctx_functions /\
+  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
+  taint_ok fn tn i s /\
+  i.inst_opcode <> SETFMP /\ i.inst_opcode <> PHI /\ i.inst_opcode <> DRET /\
+  ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
+  step_inst fuel C i s = OK post /\ step_inst_base i s = OK post /\
+  opening_ok a.ia_inst a.ia_state /\
+  step_inst_base a.ia_inst a.ia_state = OK tp /\
+  (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
+  (!u. MEM u U ==> discarded' u.of_owner = discarded u.of_owner) /\
+  g.if_state = next_inst post /\ na.ia_state = next_inst tp /\
+  w2n a.ia_state.vs_fmp <= w2n tp.vs_fmp /\
+  na.ia_fn = a.ia_fn /\ na.ia_entry = a.ia_entry /\
+  inl_site_frame_position site g fs na /\
+  (!tv. g with if_tvar := tv = f with <|if_state := next_inst post;
+      if_prov := step_prov PG f.if_prov i post;
+      if_occ := occurrence_step owner HP f.if_occ i post; if_tvar := tv|>) /\
+  sites SUBMAP sites' /\ dyn SUBMAP dyn' /\
+  DRESTRICT sites' {key | MEM (FST key) (MAP (\u. u.of_owner) U)} =
+    DRESTRICT sites {key | MEM (FST key) (MAP (\u. u.of_owner) U)} /\
+  (i.inst_opcode <> ALLOCA ==> sites' = sites) /\
+  (i.inst_opcode <> DALLOCA ==> dyn' = dyn) /\
+  (i.inst_opcode = DALLOCA ==> ?sz.
+      eval_operands i.inst_operands s = SOME [sz] /\
+      eval_operands a.ia_inst.inst_operands a.ia_state = SOME [sz] /\
+      dyn' = (if venomLayout$ceil32 (w2n sz) = 0 then dyn else
+        dyn |+ ((w2n s.vs_fmp,venomLayout$ceil32 (w2n sz)),w2n a.ia_state.vs_fmp)) /\
+      (venomLayout$ceil32 (w2n sz) <> 0 ==>
+        FLOOKUP dyn (w2n s.vs_fmp,venomLayout$ceil32 (w2n sz)) = NONE) /\
+      w2n s.vs_fmp <= w2n post.vs_fmp) ==>
+  inl_boundary_windows_with opening_ok row_ok discarded' vs C C' lo D site stk PG fn n owner U HP fs
+    suspended sites' dyn' g na
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule_all inl_boundary_source_shape_at >> strip_tac >>
+  drule_all_then strip_assume_tac inl_boundary_source_inst_shape_at >>
+  drule_then assume_tac inl_boundary_reachable_call_layout >>
+  `param_layout_ok fn` by fs[scoped_count_reachable_ctx] >>
   qpat_assum `inl_site_boundary_projected _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
   `f.if_state = s` by fs[inl_frame_projection_def] >>
@@ -3645,50 +3693,6 @@ Proof
     qpat_assum `lookup_var (f.if_var v) (next_inst tp) = _` (mp_tac o REWRITE_RULE [next_inst_def]) >>
     simp[lookup_var_def]) >>
   disch_then ACCEPT_TAC
-QED
-*)
-Triviality inl_boundary_windows_next:
-  inl_site_boundary_projected discarded vs C C' lo D site
-    (JointConfig stk PG G tn fn i s oms om hs h)
-    n owner U B HP H f fs a suspended sites dyn /\
-  inl_boundary_saved_with row_ok discarded vs C C' lo D site stk U fs a suspended sites dyn /\
-  inl_boundary_windows_with opening_ok row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs
-    suspended sites dyn f a /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
-  inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\ EVERY (inliner_code_pred row_shape P) C.ctx_functions /\
-  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-  taint_ok fn tn i s /\
-  i.inst_opcode <> SETFMP /\ i.inst_opcode <> PHI /\ i.inst_opcode <> DRET /\
-  ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
-  step_inst fuel C i s = OK post /\ step_inst_base i s = OK post /\
-  opening_ok a.ia_inst a.ia_state /\
-  step_inst_base a.ia_inst a.ia_state = OK tp /\
-  (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
-  (!u. MEM u U ==> discarded' u.of_owner = discarded u.of_owner) /\
-  g.if_state = next_inst post /\ na.ia_state = next_inst tp /\
-  w2n a.ia_state.vs_fmp <= w2n tp.vs_fmp /\
-  na.ia_fn = a.ia_fn /\ na.ia_entry = a.ia_entry /\
-  inl_site_frame_position site g fs na /\
-  (!tv. g with if_tvar := tv = f with <|if_state := next_inst post;
-      if_prov := step_prov PG f.if_prov i post;
-      if_occ := occurrence_step owner HP f.if_occ i post; if_tvar := tv|>) /\
-  sites SUBMAP sites' /\ dyn SUBMAP dyn' /\
-  DRESTRICT sites' {key | MEM (FST key) (MAP (\u. u.of_owner) U)} =
-    DRESTRICT sites {key | MEM (FST key) (MAP (\u. u.of_owner) U)} /\
-  (i.inst_opcode <> ALLOCA ==> sites' = sites) /\
-  (i.inst_opcode <> DALLOCA ==> dyn' = dyn) /\
-  (i.inst_opcode = DALLOCA ==> ?sz.
-      eval_operands i.inst_operands s = SOME [sz] /\
-      eval_operands a.ia_inst.inst_operands a.ia_state = SOME [sz] /\
-      dyn' = (if venomLayout$ceil32 (w2n sz) = 0 then dyn else
-        dyn |+ ((w2n s.vs_fmp,venomLayout$ceil32 (w2n sz)),w2n a.ia_state.vs_fmp)) /\
-      (venomLayout$ceil32 (w2n sz) <> 0 ==>
-        FLOOKUP dyn (w2n s.vs_fmp,venomLayout$ceil32 (w2n sz)) = NONE) /\
-      w2n s.vs_fmp <= w2n post.vs_fmp) ==>
-  inl_boundary_windows_with opening_ok row_ok discarded' vs C C' lo D site stk PG fn n owner U HP fs
-    suspended sites' dyn' g na
-Proof
-  cheat
 QED
 
 Triviality inl_boundary_ordinary_saved:
