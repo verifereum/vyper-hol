@@ -15,7 +15,7 @@
  *)
 Theory o2DriverOwedRows
 Ancestors
-  o2PipelineStatements o2PolicySpec o2FnRowCheck o2PassContract o1PassContract
+  immSectionDead o2PipelineStatements o2PolicySpec o2FnRowCheck o2PassContract o1PassContract
   o2UnitShapeDefs unitShapeDefs fnScheduleRowContract functionInlinerFuel
   functionInlinerContract o2FunctionInlinerContract functionInlinerDefs
   o2ScfgDjumpSccpRow o2StaticStageLift staticShadowDefs dftWaveStaticGasContract
@@ -70,14 +70,12 @@ QED
    simulation uses, so the text gives both at one vs_in: a second,
    separately chosen vs_in would not serve the driver. *)
 Theorem o2_pipeline_static_write_free:
-  ^driver_hyps /\ vs_out.vs_call_ctx.cc_static /\
-  run_pipeline_stages rpolicy (TAKE 3 o2_pipeline_spec.ps_pre_walk_stages) unit
-    (init_ir_supply unit) = SOME (mid,mid_supply) ==>
+  ^driver_hyps /\ vs_out.vs_call_ctx.cc_static ==>
   ?vs_in.
     raw_variant fmp vs_in vs_out /\
     !D. dead_wf D /\
         raw_unit_memory_ok unit.cu_context vs_in /\
-        ptr_discipline F lo unit.cu_context vs_in /\
+        ptr_discipline F (if deploy then imm_len_mods mods else 0) unit.cu_context vs_in /\
         taint_within F D unit.cu_context vs_in /\
         mem_inv dload_offset_ok unit.cu_context vs_in /\
         mem_inv dload_headroom_ok unit.cu_context vs_in /\

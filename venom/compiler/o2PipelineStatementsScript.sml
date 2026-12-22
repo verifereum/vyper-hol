@@ -1,12 +1,24 @@
 (* The O2 pipeline statements over resolve_o2_policy and o2_pipeline_spec,
    in the form of the three O1 theorems of o1StaticPipelineCorrect.
-   Two differences from O1.  At a static entry each asks that the lowered
-   run is free of static-write aborts.  The memory cases of the fuel and
-   correct forms are under the premise of disjoint_ranges_lowered_mem_ok on
-   the static end and the initial fmp, which plan success gives.
+   Differences from O1:
+   - At a static entry each asks that the lowered run is free of
+     static-write aborts.
+   - The memory cases of the fuel and correct forms are under the premise of
+     disjoint_ranges_lowered_mem_ok on the static end and the initial fmp,
+     which plan success gives.
+   - The unit is a lowered one, and the target fuel of the fuel form goes
+     through the inliner's fuel map on the context `mid` it is given.
+   Suppliers of the antecedents O1 does not have:
+   - lowering, the pre-walk run to `walk_pre`, the instruction count and the
+     two room checks: success of o2_unit_pipeline (o2CompileEntry);
+   - the run to `mid`: success of the pre-walk run;
+   - check_contract and exports_ok: source_typing_ok_mods for a call,
+     deploy_typing_ok_mods for a deployment, which the top theorems carry.
    Scratch: the proofs are cheated and owed. *)
 Theory o2PipelineStatements
 Ancestors
+  vyperTypeContract compileUnit vyperCompiler immSectionDead irSupply
+  functionInlinerContract functionInlinerFuel venomPipelineRunner o2CompileEntry
   o1StaticPipelineCorrect o2PassContract o2UnitShapeDefs venomPipelineDriver
   venomPassSchedule venomCompilerTypes venomPolicyTypes o2ScheduleDecomp
   o2MiddleStretchDefs o2PolicySpec o2StaticStageLift
@@ -27,9 +39,26 @@ Proof
 QED
 
 Theorem o2_run_venom_pipeline_fuel:
-  !lo policy rpolicy unit out vs_out fmp.
+  !deploy mods exps runtime_bc layouts addr art walk_pre walk_supply mid mid_supply
+   policy rpolicy unit out vs_out fmp.
     resolve_o2_policy policy = SOME rpolicy /\
-    run_venom_pipeline (K T) (K T) (K T) rpolicy o2_pipeline_spec unit = SOME out /\ o1_source_unit_ok unit /\
+    run_venom_pipeline (K T) (K T) (K T) rpolicy o2_pipeline_spec unit = SOME out /\
+    (if deploy then lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bc
+     else lower_vyper_runtime_unit_mods mods exps rpolicy) = SOME unit /\
+    check_contract deploy layouts addr mods = SOME art /\
+    exports_ok layouts addr mods exps /\
+    (!fn. MEM fn unit.cu_context.ctx_functions ==>
+          LENGTH (fn_insts fn) < dimword (:256)) /\
+    o2_fmp_room_check (2 ** 128) (unit_alloca_budget unit.cu_context)
+      unit.cu_context /\
+    run_pipeline_stages rpolicy o2_pipeline_spec.ps_pre_walk_stages unit
+      (init_ir_supply unit) = SOME (walk_pre,walk_supply) /\
+    o2_fmp_room_check o2_dynamic_fmp_reserve
+      (unit_alloca_budget (reachable_ctx walk_pre.cu_context))
+      walk_pre.cu_context /\
+    run_pipeline_stages rpolicy (TAKE 3 o2_pipeline_spec.ps_pre_walk_stages) unit
+      (init_ir_supply unit) = SOME (mid,mid_supply) /\
+    o1_source_unit_ok unit /\
     unit_entry_no_params unit /\ unit_defs_reach_uses unit /\
     unit_fmp_unsealed unit /\ o1_initial_state_ok vs_out /\
     vs_out.vs_fmp = vs_out.vs_initial_fmp /\ code_layout_valid vs_out /\
@@ -39,24 +68,28 @@ Theorem o2_run_venom_pipeline_fuel:
        ~MEM (Label "runtime_begin") inst.inst_operands) /\
     reserved_intervals_wf unit.cu_context.ctx_global_reserved /\
     EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
-    fixed_region_reserved lo unit.cu_context /\
+    fixed_region_reserved (if deploy then imm_len_mods mods else 0) unit.cu_context /\
     fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out ==>
     ?vs_in.
       raw_variant fmp vs_in vs_out /\
       !D. dead_wf D ==>
           raw_unit_memory_ok unit.cu_context vs_in /\
-          ptr_discipline F lo unit.cu_context vs_in /\
+          ptr_discipline F (if deploy then imm_len_mods mods else 0) unit.cu_context vs_in /\
           taint_within F D unit.cu_context vs_in /\
           mem_inv dload_offset_ok unit.cu_context vs_in /\
           mem_inv dload_headroom_ok unit.cu_context vs_in /\
           (vs_out.vs_call_ctx.cc_static ==>
            static_write_free unit.cu_context vs_in) ==>
-          ctx_sim_fuel (cfg_norm_fuel out.po_unit.cu_context) D unit.cu_context
+          ctx_sim_fuel
+            (cfg_norm_fuel out.po_unit.cu_context o
+             function_inliner_fuel 15 mid.cu_context) D unit.cu_context
             out.po_unit.cu_context vs_in vs_out /\
           (!fuel post.
              run_context fuel unit.cu_context vs_in = Abort Revert_abort post ==>
              ?tpost.
-               run_context (cfg_norm_fuel out.po_unit.cu_context fuel)
+               run_context
+                 (cfg_norm_fuel out.po_unit.cu_context
+                    (function_inliner_fuel 15 mid.cu_context fuel))
                  out.po_unit.cu_context vs_out = Abort Revert_abort tpost /\
                tpost.vs_returndata = post.vs_returndata) /\
           ((!eom.
@@ -115,9 +148,24 @@ Proof
 QED
 
 Theorem o2_run_venom_pipeline_correct:
-  !D lo policy rpolicy unit out vs_out fmp.
+  !D deploy mods exps runtime_bc layouts addr art walk_pre walk_supply
+   policy rpolicy unit out vs_out fmp.
     resolve_o2_policy policy = SOME rpolicy /\
-    run_venom_pipeline (K T) (K T) (K T) rpolicy o2_pipeline_spec unit = SOME out /\ o1_source_unit_ok unit /\
+    run_venom_pipeline (K T) (K T) (K T) rpolicy o2_pipeline_spec unit = SOME out /\
+    (if deploy then lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bc
+     else lower_vyper_runtime_unit_mods mods exps rpolicy) = SOME unit /\
+    check_contract deploy layouts addr mods = SOME art /\
+    exports_ok layouts addr mods exps /\
+    (!fn. MEM fn unit.cu_context.ctx_functions ==>
+          LENGTH (fn_insts fn) < dimword (:256)) /\
+    o2_fmp_room_check (2 ** 128) (unit_alloca_budget unit.cu_context)
+      unit.cu_context /\
+    run_pipeline_stages rpolicy o2_pipeline_spec.ps_pre_walk_stages unit
+      (init_ir_supply unit) = SOME (walk_pre,walk_supply) /\
+    o2_fmp_room_check o2_dynamic_fmp_reserve
+      (unit_alloca_budget (reachable_ctx walk_pre.cu_context))
+      walk_pre.cu_context /\
+    o1_source_unit_ok unit /\
     unit_entry_no_params unit /\ unit_defs_reach_uses unit /\
     unit_fmp_unsealed unit /\ o1_initial_state_ok vs_out /\
     vs_out.vs_fmp = vs_out.vs_initial_fmp /\ code_layout_valid vs_out /\
@@ -127,12 +175,12 @@ Theorem o2_run_venom_pipeline_correct:
        ~MEM (Label "runtime_begin") inst.inst_operands) /\
     reserved_intervals_wf unit.cu_context.ctx_global_reserved /\
     EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
-    fixed_region_reserved lo unit.cu_context /\ dead_wf D /\
+    fixed_region_reserved (if deploy then imm_len_mods mods else 0) unit.cu_context /\ dead_wf D /\
     fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out ==>
     ?vs_in.
       raw_variant fmp vs_in vs_out /\
       (raw_unit_memory_ok unit.cu_context vs_in /\
-       ptr_discipline F lo unit.cu_context vs_in /\
+       ptr_discipline F (if deploy then imm_len_mods mods else 0) unit.cu_context vs_in /\
        taint_within F D unit.cu_context vs_in /\
        mem_inv dload_offset_ok unit.cu_context vs_in /\
        mem_inv dload_headroom_ok unit.cu_context vs_in /\
@@ -193,9 +241,23 @@ Proof
 QED
 
 Theorem o2_run_venom_pipeline_run_bounded:
-  !lo policy rpolicy unit out fuel.
+  !deploy mods exps runtime_bc layouts addr art walk_pre walk_supply
+   policy rpolicy unit out fuel.
     resolve_o2_policy policy = SOME rpolicy /\
-    run_venom_pipeline (K T) (K T) (K T) rpolicy o2_pipeline_spec unit = SOME out ==>
+    run_venom_pipeline (K T) (K T) (K T) rpolicy o2_pipeline_spec unit = SOME out /\
+    (if deploy then lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bc
+     else lower_vyper_runtime_unit_mods mods exps rpolicy) = SOME unit /\
+    check_contract deploy layouts addr mods = SOME art /\
+    exports_ok layouts addr mods exps /\
+    (!fn. MEM fn unit.cu_context.ctx_functions ==>
+          LENGTH (fn_insts fn) < dimword (:256)) /\
+    o2_fmp_room_check (2 ** 128) (unit_alloca_budget unit.cu_context)
+      unit.cu_context /\
+    run_pipeline_stages rpolicy o2_pipeline_spec.ps_pre_walk_stages unit
+      (init_ir_supply unit) = SOME (walk_pre,walk_supply) /\
+    o2_fmp_room_check o2_dynamic_fmp_reserve
+      (unit_alloca_budget (reachable_ctx walk_pre.cu_context))
+      walk_pre.cu_context ==>
     ?fuel' M. !D vs_out fmp.
       (o1_source_unit_ok unit /\ unit_entry_no_params unit /\
        unit_defs_reach_uses unit /\ unit_fmp_unsealed unit /\
@@ -207,12 +269,12 @@ Theorem o2_run_venom_pipeline_run_bounded:
           ~MEM (Label "runtime_begin") inst.inst_operands) /\
        reserved_intervals_wf unit.cu_context.ctx_global_reserved /\
        EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
-       fixed_region_reserved lo unit.cu_context /\ dead_wf D /\
+       fixed_region_reserved (if deploy then imm_len_mods mods else 0) unit.cu_context /\ dead_wf D /\
        fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out) /\
       (!vs_in.
          raw_variant fmp vs_in vs_out ==>
          (raw_unit_memory_ok unit.cu_context vs_in /\
-          ptr_discipline F lo unit.cu_context vs_in /\
+          ptr_discipline F (if deploy then imm_len_mods mods else 0) unit.cu_context vs_in /\
           taint_within F D unit.cu_context vs_in /\
           mem_inv dload_offset_ok unit.cu_context vs_in /\
           mem_inv dload_headroom_ok unit.cu_context vs_in /\
