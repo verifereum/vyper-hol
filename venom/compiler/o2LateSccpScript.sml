@@ -8,6 +8,7 @@ Ancestors
   o1PassLift venomState venomExecProps dretDesugarDefs o2AssignElimRevert lowerDloadConfiguredOrigins
   o2Keep2Access unitMemInv o2RunAssignElimCarry codegenRel contextCodegenRel irSupply memLocDefs
   venomInst venomWf venomFnInstsProofs passSharedDefs o1PassContract list rich_list indexedLists pred_set
+  dftReadWindowFault[qualified]
 Libs
   BasicProvers
 
@@ -1174,6 +1175,14 @@ Proof
      simp[MEM]) >>
   mp_tac (Q.INST [`fn` |-> `f`, `idx` |-> `p`, `inst` |-> `i`] sccp_rewrite_form) >>
   simp[] >> strip_tac >> gvs[is_terminator_def,mk_nop_inst_def]
+QED
+
+(* Place beside decodeAbortDefsTheory.pure_decode_run_first_fault_prefix on integration. *)
+Theorem pure_decode_run_take_mono:
+  !xs m n s. pure_decode_run (TAKE m xs) s /\ m <= n ==> pure_decode_run (TAKE n xs) s
+Proof
+  rpt strip_tac >> irule decodeAbortDefsTheory.pure_decode_take_prefix >>
+  qexists_tac `m` >> simp[TAKE_TAKE_T]
 QED
 
 Theorem sccp_decode_read_transfer:
