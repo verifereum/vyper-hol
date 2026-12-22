@@ -9,6 +9,8 @@ Ancestors
   o1LowerDloadJointRelation o1LowerDloadJointArithmetic o1LowerDloadJointCompare
   o1LowerDloadJointShift o1LowerDloadJointTernary o1LowerDloadJointResidualScalar
   o1LowerDloadJointScalar o1LowerDloadJointAssign o1LowerDloadShared
+  o1LowerDloadJointExternal o1LowerDloadExceptional o1LowerDloadExternalEffects
+  o1SafeUpto lowerDloadExternalEffects lowerDloadExternalMemory venomCallOracleDefs
   o2PtrProvenance o2UnitShapeDefs unitShapeDefs contextActiveInstProps taintAgreeReadWindow
   o2PtrRunDriver o2PtrRow o2PassContract o1PassContract
   o1LowerDloadOccurrence contextCodegenRel codegenRel ptrDiscipline decodeStopReach
@@ -552,10 +554,193 @@ QED
 (* 3i. External calls and creations.  Models: ld_joint_call_next,
    ld_joint_delegatecall_next, ld_joint_create_next, ld_joint_create_abort,
    ld_joint_static_abort. *)
+Theorem ru_drop_external_return_memory[local]:
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL] /\
+  source_memory_write_ranges i s = [(ro,rs)] /\
+  s1.vs_allocas = s.vs_allocas /\ s1.vs_fmp = s.vs_fmp /\
+  s1.vs_memory = (write_memory_with_expansion ro (TAKE rs s1.vs_returndata) s).vs_memory /\
+  t1.vs_memory = (write_memory_with_expansion ro' (TAKE rs s1.vs_returndata) t).vs_memory /\
+  (rs = 0 \/ (ro = ro' /\ (ro+rs <= lo \/ fl <= ro)) \/
+   (?id b c z j. FLOOKUP sites id = SOME (b,c,z) /\ j+rs <= z /\
+                 ro = b+j /\ ro' = c+j)) ==>
+  ld_memory_agree sites lo (step_taint i s s1 tn).t_mem s1.vs_memory t1.vs_memory /\
+  ld_dyn_agree fl (step_taint i s s1 tn).t_mem s1.vs_memory t1.vs_memory
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `(step_taint i s s1 tn).t_mem =
+     tn.t_mem DIFF {a | ro <= a /\ a < ro + LENGTH (TAKE rs s1.vs_returndata)}` by
+    (irule ld_external_return_mem_taint >> simp[]) >>
+  qpat_x_assum `ld_joint_core _ _ _ _ _ _ _ _ _ _ _ _`
+    (map_every assume_tac o CONJUNCTS o SRULE[ld_joint_core_def]) >>
+  `LENGTH (TAKE rs s1.vs_returndata) = MIN rs (LENGTH s1.vs_returndata)` by
+    (Cases_on `rs <= LENGTH s1.vs_returndata` >> gvs[LENGTH_TAKE_EQ, arithmeticTheory.MIN_DEF]) >>
+  simp[] >>
+  conj_tac
+  >- (drule_at (Pat `ld_joint_geometry _ _ _ _`) ld_memory_agree_return_buffer >>
+      disch_then (qspecl_then [`t`,`s`,`rs`,`ro'`,`ro`,`tn.t_mem`,
+                              `MIN rs (LENGTH s1.vs_returndata)`,`fl`,`s1.vs_returndata`] mp_tac) >>
+      simp[] >> impl_tac
+      >- (qpat_x_assum `rs = 0 \/ _` strip_assume_tac
+          >- simp[]
+          >- (disj2_tac >> disj1_tac >> simp[arithmeticTheory.MIN_DEF] >> rw[] >> decide_tac)
+          >- gvs[] >>
+          disj2_tac >> disj2_tac >> disj1_tac >>
+          qexistsl_tac [`id`,`b`,`c`,`z`,`j`] >>
+          simp[arithmeticTheory.MIN_DEF] >> rw[] >> decide_tac) >>
+      simp[]) >>
+  irule ld_dyn_agree_return_buffer >> simp[] >>
+  rpt (qpat_x_assum `_ \/ _` strip_assume_tac) >>
+  gvs[] >> fs[ld_dyn_floor_ok_def] >>
+  `b+z <= fl /\ c+z <= fl` by metis_tac[] >>
+  rpt disj2_tac >> simp[arithmeticTheory.MIN_DEF] >> rw[] >> decide_tac
+QED
+
+Theorem ru_drop_external_update[local]:
+  ld_joint_core (dyn_floor C vs) lo D (a::MAP (\u. u.of_owner) U) B H G sites func tn s t /\
+  occurrence_annotation_ok (dyn_floor C vs) n a U B HP H stk PG G s /\
+  MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
+  step_inst fuel C i s = OK s1 /\ i.inst_outputs = [out] /\
+  s1.vs_vars = s.vs_vars |+ (out,w) /\ t1.vs_vars = t.vs_vars |+ (out,w) /\
+  ld_joint_local_fields s1 t1 /\ s1.vs_returndata = t1.vs_returndata /\
+  ld_shared_agree D s1.vs_call_ctx.cc_address (step_taint i s s1 tn) s1 t1 /\
+  ld_memory_agree sites lo (step_taint i s s1 tn).t_mem s1.vs_memory t1.vs_memory /\
+  ld_dyn_agree (dyn_floor C vs) (step_taint i s s1 tn).t_mem s1.vs_memory t1.vs_memory ==>
+  ld_joint_core (dyn_floor C vs) lo D (a::MAP (\u. u.of_owner) U) B
+    (occurrence_step a HP H i s1) (step_prov PG G i s1) sites func
+    (step_taint i s s1 tn) s1 t1
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `ld_joint_core _ _ _ _ _ _ _ _ _ _ _ _`
+    (map_every assume_tac o CONJUNCTS o SRULE[ld_joint_core_def]) >>
+  simp[ld_joint_core_def] >>
+  conj_tac
+  >- (drule occurrence_annotation_next >>
+      disch_then (qspecl_then [`s1`,`i`,`s.vs_inst_idx`,`fuel`,`C`] mp_tac) >>
+      gvs[MEM, occurrence_sites_step_def, occurrence_annotation_ok_def]) >>
+  `occurrence_out a HP H i s1 = NONE` by gvs[MEM, occurrence_out_def, out_prov_def] >>
+  `out_taint tn i s = {}` by metis_tac[ld_external_clean_output, MEM] >>
+  drule_all ld_env_external_clean_update >> simp[]
+QED
+
 Theorem ru_drop_core_external:
   ^(class_step ``[CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2]``)
 Proof
-  cheat
+  rpt strip_tac >> drule_all_then strip_assume_tac ru_drop_core_inputs >>
+  `s.vs_call_ctx = t.vs_call_ctx /\ ld_joint_local_fields s t` by
+    fs[ld_joint_core_def, ld_joint_local_fields_def] >>
+  `s.vs_call_ctx.cc_static = t.vs_call_ctx.cc_static` by simp[] >>
+  `!v. ~retpc_use_ok i v` by gvs[MEM, retpc_use_ok_def] >>
+  `!v. MEM (Var v) i.inst_operands ==> MEM v (fn_ir_vars fn') /\ ~retpc_var fn' v` by
+    metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc] >>
+  `!op. MEM op i.inst_operands ==> (IS_SOME (eval_operand op s) <=> IS_SOME (eval_operand op t))` by
+    (rpt strip_tac >> irule ld_core_operand_defined >> metis_tac[]) >>
+  `i.inst_opcode = DJMP ==>
+    s.vs_labels = t.vs_labels /\ !op. MEM op i.inst_operands ==> eval_operand op s = eval_operand op t` by
+    fs[MEM] >>
+  `taint_within_upto F D (SUC (LENGTH vs.vs_gas_readings)) Ck vs /\
+    gas_cut (SUC (LENGTH vs.vs_gas_readings)) vs s` by
+    fs[src_inv_of_def, taint_within_upto_whole, gas_cut_whole] >>
+  `!v. MEM (Var v) i.inst_operands /\ v IN FDOM G ==> ptr_addr_only v i` by
+    (`o2_ptr_ok P fn /\ i.inst_opcode <> SETFMP` by fs[EVERY_MEM, MEM] >>
+     drule_all_then assume_tac ru_drop_ptr_use >>
+     gvs[MEM, ptr_use_o2_ok_def, is_pointer_preserving_op_def, SUBSET_DEF]) >>
+  qpat_x_assum `!v. _ ==> ptr_addr_only v i` (assume_tac o SRULE[ptr_addr_only_def]) >>
+  Cases_on `step_inst fuel Ck i s`
+  >~ [`step_inst fuel Ck i s = Error e`]
+  >- (drule_all step_inst_error_transfer >> disch_then (qspec_then `C'` mp_tac) >> simp[ld_joint_local_fields_def])
+  >~ [`step_inst fuel Ck i s = Abort _ _`]
+  >- (rename1 `step_inst fuel Ck i s = Abort reason s1` >>
+      Cases_on `MEM i.inst_opcode [CREATE;CREATE2]`
+      >- (`!v. MEM (Var v) i.inst_operands /\ v IN FDOM G ==>
+               FILTER ($= (Var v)) i.inst_operands = [Var v] /\
+               ?ops. mem_read_ops i = SOME ops /\ ops.iao_ofst = Var v` by
+            (gvs[Excl "FILTER", MEM, mem_write_ops_def] >> metis_tac[]) >>
+          drule_all ld_joint_create_abort >> disch_then (qspec_then `C'` mp_tac) >> strip_tac >> simp[]) >>
+      `MEM i.inst_opcode [SSTORE;TSTORE;LOG;SELFDESTRUCT;CALL;STATICCALL;DELEGATECALL]` by fs[MEM] >>
+      drule ld_core_static_abort >>
+      disch_then (qspecl_then [`s1`,`reason`,`i`,`fuel`,`fn`,`C'`,`Ck`] mp_tac) >>
+      impl_tac >- metis_tac[] >> strip_tac >> simp[])
+  >~ [`step_inst fuel Ck i s = OK _`]
+  >- (rename1 `step_inst fuel Ck i s = OK s1` >>
+      `occurrence_annotation_ok (dyn_floor Ck vs) n a U B HP H stk PG G s` by fs[drop_boundary_def] >>
+      Cases_on `MEM i.inst_opcode [CREATE;CREATE2]`
+      >- (drule_all ld_joint_create_execute >>
+          disch_then (qspec_then `C'` mp_tac) >> strip_tac >>
+          qpat_x_assum `step_inst fuel C' i t = OK target` (fn th => simp[th]) >>
+          `s1.vs_vars = s.vs_vars |+ (out,w) /\ target.vs_vars = t.vs_vars |+ (out,w) /\
+            s1.vs_memory = s.vs_memory /\ target.vs_memory = t.vs_memory /\
+            s1.vs_returndata = target.vs_returndata /\ ld_joint_local_fields s1 target /\
+            s1.vs_call_ctx = s.vs_call_ctx /\ s1.vs_allocas = s.vs_allocas /\ s1.vs_fmp = s.vs_fmp` by
+            (simp[update_var_def, ld_joint_local_fields_def] >>
+             qpat_x_assum `r = _` (fn th => once_rewrite_tac[th]) >>
+             fs[ld_joint_local_fields_def]) >>
+          `(step_taint i s s1 tn).t_mem = tn.t_mem` by
+            (irule ld_create_mem_taint >> simp[]) >>
+          `ld_memory_agree sites lo (step_taint i s s1 tn).t_mem s1.vs_memory target.vs_memory /\
+            ld_dyn_agree (dyn_floor Ck vs) (step_taint i s s1 tn).t_mem s1.vs_memory target.vs_memory /\
+            ld_shared_agree D s1.vs_call_ctx.cc_address (step_taint i s s1 tn) s1 target` by
+            (qpat_assum `ld_joint_core _ _ _ _ _ _ _ _ _ _ s t`
+               (map_every assume_tac o CONJUNCTS o SRULE[ld_joint_core_def]) >>
+             map_every (fn q => qpat_assum q (fn th => rewrite_tac[th]))
+               [`(step_taint i s s1 tn).t_mem = tn.t_mem`, `s1.vs_memory = s.vs_memory`,
+                `target.vs_memory = t.vs_memory`, `s1.vs_call_ctx = s.vs_call_ctx`] >>
+             rpt conj_tac >> first_assum ACCEPT_TAC) >>
+          drule_all ru_drop_external_update >> simp[]) >>
+      `MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL]` by fs[MEM] >>
+      `?out w s' t' ro ro' rs.
+          i.inst_outputs = [out] /\ s1 = update_var out w s' /\
+          step_inst fuel C' i t = OK (update_var out w t') /\
+          ld_shared_agree D s.vs_call_ctx.cc_address (step_taint i s s1 tn)
+            s1 (update_var out w t') /\
+          source_memory_write_ranges i s = [(ro,rs)] /\
+          (rs = 0 \/ (ro = ro' /\ (ro+rs <= lo \/ dyn_floor Ck vs <= ro)) \/
+            (?id b c z j. FLOOKUP sites id = SOME (b,c,z) /\ j+rs <= z /\
+                          ro = b+j /\ ro' = c+j)) /\
+          s'.vs_allocas = s.vs_allocas /\ s'.vs_fmp = s.vs_fmp /\
+          ld_joint_local_fields s' t' /\
+          s'.vs_vars = s.vs_vars /\ t'.vs_vars = t.vs_vars /\
+          s'.vs_returndata = t'.vs_returndata /\
+          s'.vs_call_ctx = s.vs_call_ctx /\
+          s'.vs_memory = (write_memory_with_expansion ro (TAKE rs s'.vs_returndata) s).vs_memory /\
+          t'.vs_memory = (write_memory_with_expansion ro' (TAKE rs s'.vs_returndata) t).vs_memory` by (
+        Cases_on `i.inst_opcode = DELEGATECALL`
+        >- (drule_all ld_joint_delegatecall_execute >>
+            disch_then (qspec_then `C'` mp_tac) >> strip_tac >>
+            qexistsl_tac [`out`,`w`,`r1`,`r2`,`ro`,`ro'`,`rs`] >> simp[] >>
+            map_every (fn q => qpat_x_assum q (fn th => once_rewrite_tac[th]))
+              [`r2 = _`,`r1 = _`] >>
+            fs[ld_joint_local_fields_def] >>
+            rpt disj2_tac >> qexistsl_tac [`id`,`b`,`c`,`z`,`j`] >> simp[]) >>
+        `MEM i.inst_opcode [CALL;STATICCALL]` by fs[MEM] >>
+        drule_all ld_joint_call_execute >>
+        disch_then (qspec_then `C'` mp_tac) >> strip_tac >>
+        qpat_assum `consume_call_outcome _ _ _ s = _` (strip_assume_tac o MATCH_MP ld_consume_call_shape) >>
+        qpat_assum `consume_call_outcome _ _ _ t = _` (strip_assume_tac o MATCH_MP ld_consume_call_shape) >>
+        qexistsl_tac [`out`,`w`,`r1`,`r2`,`w2n ro`,`w2n ro'`,`w2n rs`] >> simp[] >>
+        map_every (fn q => qpat_x_assum q (fn th => once_rewrite_tac[th]))
+          [`r2 = _`,`r1 = _`] >>
+        fs[ld_joint_local_fields_def] >>
+        rpt disj2_tac >> qexistsl_tac [`id`,`b`,`c`,`z`,`j`] >> simp[]) >>
+      qpat_x_assum `step_inst fuel C' i t = OK _` (fn th => simp[th]) >>
+      `ld_memory_agree sites lo (step_taint i s s1 tn).t_mem s1.vs_memory
+          (update_var out w t').vs_memory /\
+        ld_dyn_agree (dyn_floor Ck vs) (step_taint i s s1 tn).t_mem s1.vs_memory
+          (update_var out w t').vs_memory` by
+        (irule ru_drop_external_return_memory >> simp[update_var_def] >> metis_tac[update_var_def]) >>
+      `s1.vs_vars = s.vs_vars |+ (out,w) /\
+        (update_var out w t').vs_vars = t.vs_vars |+ (out,w) /\
+        ld_joint_local_fields s1 (update_var out w t') /\
+        s1.vs_returndata = (update_var out w t').vs_returndata /\
+        s1.vs_call_ctx = s.vs_call_ctx /\ s1.vs_allocas = s.vs_allocas /\ s1.vs_fmp = s.vs_fmp` by
+        fs[update_var_def, ld_joint_local_fields_def] >>
+      `ld_shared_agree D s1.vs_call_ctx.cc_address (step_taint i s s1 tn) s1 (update_var out w t')` by
+        metis_tac[] >>
+      drule_all ru_drop_external_update >> simp[]) >>
+  qpat_x_assum `step_inst fuel Ck i s = _` mp_tac >>
+  gvs[MEM, step_inst_non_invoke, Excl "FILTER"] >>
+  asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs] >>
+  simp[exec_ext_call_def, exec_delegatecall_def, exec_create_def, AllCaseEqs()]
 QED
 
 (* 3j. The frame pointer.  Models: ld_joint_dalloca_next_static,
