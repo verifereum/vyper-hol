@@ -476,6 +476,36 @@ Proof
   cheat
 QED
 
+fun decode_dynamic_array g =
+  (decode_store_unfold >>
+   PURE_ONCE_REWRITE_TAC [compile_store_memory_typed_def] >>
+   PURE_REWRITE_TAC [LET_THM] >>
+   CONV_TAC (RATOR_CONV (RAND_CONV (DEPTH_CONV BETA_CONV))) >>
+   ho_match_mp_tac decode_copy_dyn_prefix >>
+   qx_gen_tac `length` >> decode_keep `[dst]` `[src;length]` >>
+   decode_step (decode_emit `ADD` `[src;Lit 32w]` true) >>
+   qx_gen_tac `src_data` >> decode_keep `[dst]` `[src_data;length]` >>
+   decode_step (decode_emit `ADD` `[dst;Lit 32w]` false) >>
+   qx_gen_tac `dst_data` >>
+   CONV_TAC (RATOR_CONV (RAND_CONV (DEPTH_CONV BETA_CONV))) >>
+   ASM_REWRITE_TAC [] >>
+   decode_keep `[dst_data]` `[src_data;length]`) g;
+
+val decode_dynamic_raw =
+  PURE_REWRITE_TAC [compile_copy_memory_dynamic_def, decode_emit_void] >>
+  qmatch_goalsub_rename_tac `emit_op MUL [length;Lit (n2w (type_memory_bytes ce elem_ty))]` >>
+  decode_step (decode_emit `MUL` `[length;Lit (n2w (type_memory_bytes ce elem_ty))]` true) >>
+  qx_gen_tac `data_sz` >> decode_keep `[dst_data]` `[src_data;data_sz]` >>
+  CONV_TAC (RATOR_CONV (RAND_CONV (DEPTH_CONV BETA_CONV))) >>
+  irule decode_copy_conseq >>
+  qexistsl_tac [`\(u:unit) st R. T`, `\st R.
+    ^decode_allocated st [dst_data;src_data;data_sz] /\
+    ((is_pointer_preserving_op MCOPY /\ ([]:string list) <> [] \/ ^decode_sensitive MCOPY) ==>
+      ~^decode_reads [dst_data;src_data;data_sz] R)`] >>
+  conj_tac >- simp_tac bool_ss [] >>
+  conj_tac >- (simp_tac decode_step_ss [] >> metis_tac[]) >>
+  irule decode_copy_emit_inst;
+
 Triviality decode_copy_dynamic_array_arm:
   ((!dp sp. ^decode_store_action dp sp
     (compile_store_memory_typed ce dp dt sp st)) ==>
@@ -484,7 +514,13 @@ Triviality decode_copy_dynamic_array_arm:
   (dt = st ==>
     ^decode_store_action dst src (compile_copy_dynarray_typed ce dst dt cap src st))
 Proof
-  cheat
+  conj_tac
+  >- (strip_tac >> Cases_on `dt = st`
+      >- (qpat_x_assum `dt = st` SUBST_ALL_TAC >> decode_dynamic_array >> decode_dynamic_raw) >>
+      decode_dynamic_array >> PURE_REWRITE_TAC [comp_ignore_bind_def] >>
+      ho_match_mp_tac (REWRITE_RULE [comp_ignore_bind_def] decode_copy_array_loop) >>
+      qx_genl_tac [`dp`,`sp`] >> first_assum (ACCEPT_TAC o CONV_RULE decode_store_conv o Q.SPECL [`dp`,`sp`])) >>
+  disch_then SUBST_ALL_TAC >> decode_dynamic_array >> decode_dynamic_raw
 QED
 
 Triviality decode_copy_struct_cons:
