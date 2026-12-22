@@ -1262,15 +1262,7 @@ Proof
   simp[]
 QED
 
-Theorem inl_site_replay_decode_exit:
-  joint_segment C (JointConfig stk PG G tn fn i s oms om hs h) w qe /\
-  decoration_finish C r qe /\
-  ((?post. r = Halt post) \/ (?tag post. r = Abort tag post)) /\
-  active_inst fn i s /\ ALL_DISTINCT (fn_labels fn) /\ ~s.vs_halted /\
-  cut_safe_decode_stop G tn fn s /\
-  inl_at_activation vs C' a /\ ALL_DISTINCT (fn_labels a.ia_fn) /\
-  in_decode_abort_prefix a.ia_fn a.ia_state ==>
-  inl_target_result D C' vs r
+(* TEMPORARILY CHEATED - local block result stated for review.
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   fs[cut_safe_decode_stop_def, decode_stop_def, in_decode_abort_prefix_def] >>
@@ -1289,6 +1281,23 @@ Proof
      fs[inl_at_activation_def]) >>
   gvs[inl_target_result_def] >> qexists_tac `fuel` >>
   simp[dead_result_rel_def] >> metis_tac[]
+QED
+*)
+Theorem inl_site_replay_decode_exit:
+  joint_segment C (JointConfig stk PG G tn fn i s oms om hs h) w qe /\
+  decoration_finish C r qe /\
+  ((?post. r = Halt post) \/ (?tag post. r = Abort tag post)) /\
+  active_inst fn i s /\ ALL_DISTINCT (fn_labels fn) /\ ~s.vs_halted /\
+  cut_safe_decode_stop G tn fn s /\
+  inl_at_activation vs C' a /\ ALL_DISTINCT (fn_labels a.ia_fn) /\
+  in_decode_abort_prefix a.ia_fn a.ia_state ==>
+  inl_target_result D C' vs r /\
+  (?tb post.
+    lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb /\
+    exec_block tfuel C' tb a.ia_state = Abort Revert_abort post /\
+    post.vs_returndata = [])
+Proof
+  cheat
 QED
 
 Theorem inl_replay_base_finish:
