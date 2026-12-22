@@ -3473,6 +3473,80 @@ Proof
   qexistsl_tac [`mid`,`r`,`set (MAP FST exts)`,`set (MAP FST exts)`] >> fs[EVERY_MEM]
 QED
 
+Theorem runtime_ordinary_package_cut_scoped:
+  source_typing_ok source_tops am tx /\
+  exts = MAP (set_external_package_target target o package_external_fn source_tops tr keys)
+      (FST (classify_functions source_tops)) /\
+  sels = build_selectors (type_env source_tops) (FST (classify_functions source_tops)) /\
+  fb = set_fallback_package_target target
+     (package_fallback_fn source_tops tr keys (FST (SND (SND (classify_functions source_tops))))) /\
+  EVERY (\(k,ce,args,cds,pay,nr,key,tr,vw,fbody,rt).
+    !t. compile_state_ok t ==> peak_region_with_scoped_extend_runs w {} {} t
+      (SND (compile_external_function_body ce args nr key tr vw fbody rt t))) exts /\
+  (case fb of NONE => T | SOME (ce,pay,nr,key,tr,vw,fbody,rt) =>
+    !t. compile_state_ok t ==> peak_region_with_scoped_extend_runs w {} {} t
+      (SND (compile_fallback_body ce pay nr key tr vw fbody rt t))) /\
+  compile_generate_runtime sels exts ints fb Linear 0 0 [] info
+    (initial_compile_state "__entry") = ((),fin) ==>
+  ?mid r. peak_region_with_scoped_extend_runs w (set (MAP FST exts))
+              (set (MAP FST exts)) (initial_compile_state "__entry") mid /\
+          compile_internal_fn_bodies ints mid = (r,fin) /\
+          (!k. k IN set (MAP FST exts) ==> isPREFIX "fn_" k)
+Proof
+  strip_tac >>
+  `EVERY (\k. isPREFIX "fn_" k) (MAP FST exts) /\
+   ALL_DISTINCT (MAP FST exts) /\
+   MAP (FST o SND) sels = MAP FST exts` by
+    (qpat_assum `exts = _` SUBST1_TAC >> qpat_assum `sels = _` SUBST1_TAC >>
+     simp_tac bool_ss [externalEntryChecksTheory.runtime_external_selector_labels] >> conj_tac
+     >- simp[EVERY_MAP, EVERY_MEM, pairTheory.FORALL_PROD, combinTheory.o_DEF] >>
+     irule externalEntryChecksTheory.classified_external_labels_distinct >>
+     fs[source_typing_ok_def] >> drule check_contract_external_names_distinct >>
+     simp[contract_keys_def]) >>
+  `runtime_bodies_shape_mode_ok F source_tops` by
+    (fs[source_typing_ok_def] >>
+     metis_tac[check_contract_runtime_bodies_shape_ok_mode, dynamic_raw_shape_free_program]) >>
+  `EVERY (external_fn_shape_mode_ok F) exts /\ fallback_shape_mode_ok F fb` by
+    (qpat_assum `exts = _` SUBST1_TAC >> qpat_assum `fb = _` SUBST1_TAC >>
+     simp[EVERY_MAP, EVERY_MEM, combinTheory.o_DEF] >>
+     metis_tac[package_external_fn_shape_ok_mode, package_fallback_fn_shape_ok_mode]) >>
+  qabbrev_tac `lsels = MAP (\(sel,k,z). (sel,k)) sels` >>
+  `MAP SND lsels = MAP FST exts` by
+    (qpat_assum `MAP (FST o SND) sels = _` (SUBST1_TAC o SYM) >>
+     simp_tac bool_ss [Abbr `lsels`, MAP_MAP_o] >>
+     irule MAP_CONG >> simp[pairTheory.FORALL_PROD, combinTheory.o_DEF]) >>
+  `compile_state_ok (initial_compile_state "__entry")` by
+    simp[compile_state_ok_def, initial_compile_state_def, bound_labels_def,
+         DISJOINT_ALT, runtime_initial_entry_fresh] >>
+  `EVERY (\(sel,k). isPREFIX "fn_" k) lsels` by
+    (qpat_assum `EVERY _ (MAP FST exts)` mp_tac >>
+     qpat_assum `MAP SND lsels = _` (SUBST1_TAC o SYM) >>
+     simp[EVERY_MAP, pairTheory.LAMBDA_PROD]) >>
+  `!k. MEM k (MAP FST exts) ==> label_external (initial_compile_state "__entry") k` by
+    (rpt strip_tac >> irule runtime_initial_external >> fs[EVERY_MEM]) >>
+  qpat_x_assum `exts = _` (K ALL_TAC) >> qpat_x_assum `fb = _` (K ALL_TAC) >>
+  qpat_x_assum `sels = _` (K ALL_TAC) >>
+  qpat_x_assum `compile_generate_runtime _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+  simp_tac bool_ss [fragFuelRuntimeTheory.compile_generate_runtime_linear_split] >>
+  once_rewrite_tac[comp_ignore_bind_def] >> once_rewrite_tac[comp_bind_def] >>
+  simp_tac bool_ss [LET_THM, pairTheory.UNCURRY] >> strip_tac >>
+  qmatch_asmsub_abbrev_tac `comp_bind _ _ mid` >>
+  Cases_on `compile_internal_fn_bodies ints mid` >>
+  rename1 `compile_internal_fn_bodies ints mid = (res,final)` >>
+  `final = fin` by fs[comp_bind_def, comp_return_def] >>
+  qexistsl_tac [`mid`,`res`] >>
+  conj_tac
+  >- (mp_tac (Q.INST [`s` |-> `initial_compile_state "__entry"`, `sels` |-> `lsels`,
+        `a` |-> `set (MAP FST exts)`] runtime_ordinary_fresh_entry_scoped) >>
+      impl_tac >- asm_simp_tac bool_ss [SUBSET_REFL, shape_state_initial_compile_state] >>
+      simp_tac bool_ss [Abbr `mid`, comp_bind_def, comp_ignore_bind_def,
+        LET_THM, pairTheory.UNCURRY] >>
+      qpat_assum `Abbrev (lsels = _)` (fn ab =>
+        REWRITE_TAC [GSYM (SIMP_RULE bool_ss [markerTheory.Abbrev_def] ab)]) >>
+      asm_simp_tac bool_ss []) >>
+  fs[EVERY_MEM]
+QED
+
 (* These occurrences are counted in compiler order, even when two source
    names would collide with a generated adapter name. Success rules out such
    collisions by checking the actual entry function's block labels. *)
