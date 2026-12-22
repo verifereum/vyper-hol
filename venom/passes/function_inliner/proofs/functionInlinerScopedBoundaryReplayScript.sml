@@ -311,20 +311,6 @@ Proof
   first_x_assum irule >> fs[SUBSET_DEF]
 QED
 
-(* TEMPORARILY CHEATED - diagnostic replay, original tactic failed.
-Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  qhdtm_x_assum `inl_site_boundary_projected`
-    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
-  `frame_reachable vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
-  Cases_on `fs` >- fs[inl_site_frame_position_def, INJ_I] >>
-  fs[inl_site_frame_position_def, INJ_DEF, stringTheory.STRCAT_11] >>
-  drule_all frame_reachable_saved_raw >> strip_tac >>
-  gvs[inl_saved_frame_projected_def, inl_frame_projection_def] >>
-  drule_all inl_fit_raw_var_support >> simp[SUBSET_DEF] >>
-  metis_tac[inl_fit_caller_namespace]
-QED
-*)
 Theorem inl_first_cut_projected_names_wf:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
@@ -334,7 +320,16 @@ Theorem inl_first_cut_projected_names_wf:
   INJ f.if_var UNIV UNIV /\
   (!g u v. MEM g fs /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v)
 Proof
-  cheat
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qhdtm_x_assum `inl_site_boundary_projected`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
+  `frame_reachable F vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
+  Cases_on `fs` >- fs[inl_site_frame_position_def, INJ_I] >>
+  fs[inl_site_frame_position_def, INJ_DEF, stringTheory.STRCAT_11] >>
+  drule_all frame_reachable_saved_raw >> strip_tac >>
+  gvs[inl_saved_frame_projected_def, inl_frame_projection_def] >>
+  drule_all inl_fit_raw_var_support >> simp[SUBSET_DEF] >>
+  metis_tac[inl_fit_caller_namespace]
 QED
 
 Theorem inl_first_cut_projected_outputs_wf:

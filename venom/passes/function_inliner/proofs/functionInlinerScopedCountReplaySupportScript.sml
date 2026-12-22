@@ -167,17 +167,6 @@ Proof
 QED
 
 (* Owed support. Diagnostic only. *)
-Theorem inl_fit_storage_operand_prov_at:
-  occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
-  (?P. EVERY (inliner_code_pred row_shape P) C.ctx_functions) /\
-  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G /\
-  active_inst fn i s /\ MEM op i.inst_operands /\
-  MEM i.inst_opcode [SLOAD;SSTORE;TLOAD;TSTORE;ILOAD;ISTORE] ==>
-  op_prov G op = NONE /\ op_prov H op = NONE
-Proof
-  cheat
-QED
-
 Theorem inl_offset_source_label:
   inliner_shape_ok_at shape C /\ MEM fn (reachable_ctx C).ctx_functions /\
   MEM i (fn_insts fn) /\ i.inst_opcode = OFFSET /\ inst_wf i /\
@@ -440,6 +429,39 @@ Proof
      asm_rewrite_tac[] >> simp[ptr_use_o2_ok_def] >> metis_tac[]) >>
   drule occurrence_op_erasure >> disch_then (qspec_then `op` mp_tac) >>
   Cases_on `op_prov H op` >> simp[occurrence_param_ok_def]
+QED
+
+Theorem inl_fit_storage_operand_prov_at:
+  occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
+  (?P. EVERY (inliner_code_pred row_shape P) C.ctx_functions) /\
+  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G /\
+  active_inst fn i s /\ MEM op i.inst_operands /\
+  MEM i.inst_opcode [SLOAD;SSTORE;TLOAD;TSTORE;ILOAD;ISTORE] ==>
+  op_prov G op = NONE /\ op_prov H op = NONE
+Proof
+  strip_tac >> Cases_on `MEM i.inst_opcode [ILOAD;ISTORE]`
+  >- (drule_then assume_tac occ_frame_reachable_projection >>
+      drule_all_then strip_assume_tac inl_frame_prov_support_at >>
+      `inliner_code_pred row_shape P fn` by fs[EVERY_MEM] >>
+      `MEM i (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
+      `i.inst_opcode <> SETFMP` by fs[MEM] >>
+      `!v. MEM (Var v) i.inst_operands ==> v NOTIN fn_pv P fn` by
+        (mp_tac (Q.INST [`shape` |-> `row_shape`, `inst` |-> `i`]
+          (cj 6 inliner_code_pred_inst)) >> simp[] >> fs[MEM]) >>
+      `op_prov G op = NONE` by
+        (Cases_on `op` >> gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF] >>
+         metis_tac[]) >>
+      drule occurrence_op_erasure >> disch_then (qspec_then `op` mp_tac) >>
+      Cases_on `op_prov H op` >> simp[occurrence_param_ok_def]) >>
+  `~MEM i.inst_opcode [INVOKE;LT;GT;EQ;SETFMP] /\
+   ~is_pointer_preserving_op i.inst_opcode /\
+   (!v. op = Var v ==> ~ptr_addr_only v i)` by
+    (fs[MEM] >> simp[pointerConfinedDefsTheory.is_pointer_preserving_op_def,
+      ptr_addr_only_def, memLocDefsTheory.mem_read_ops_def, memLocDefsTheory.mem_write_ops_def]) >>
+  mp_tac (Q.INST [`inst` |-> `i`, `a` |-> `owner`, `shape` |-> `row_shape`]
+    inl_scalar_operand_provenance_at) >>
+  impl_tac >- (asm_rewrite_tac[] >> qexists_tac `P` >> simp[]) >>
+  simp[]
 QED
 
 Theorem inl_fit_ordinary_scalar_operand_at:
