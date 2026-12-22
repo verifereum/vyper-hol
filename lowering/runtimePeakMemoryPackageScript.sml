@@ -555,28 +555,56 @@ Proof
   MATCH_ACCEPT_TAC runtime_step_mono
 QED
 
-Triviality runtime_entry_region_compose:
-  ^runtime_entry_region track window allowed binds a b /\
-  ^runtime_entry_region track window allowed binds b c ==>
-  ^runtime_entry_region track window allowed binds a c
+val runtime_entry_region_with_scope = ``
+  \scope track w a p s t.
+    if scope then peak_region_with_scoped_extend_runs w a p s t
+    else ^runtime_entry_region track w a p s t
+``;
+
+val runtime_entry_suffix_names = ``
+  \a b c.
+    !es es'. a.cs_next_var <= es.cs_next_var /\ es'.cs_next_var <= b.cs_next_var ==>
+      EVERY (shape_inst_names (\v. not_fresh_at es v \/ ~not_fresh_at es' v))
+        (added_insts b c)
+``;
+
+Triviality runtime_entry_region_compose_scope:
+  ^runtime_entry_region_with_scope scope track window allowed binds a b /\
+  ^runtime_entry_region_with_scope scope track window allowed binds b c /\
+  (scope ==> a.cs_next_var <= b.cs_next_var /\ b.cs_next_var <= c.cs_next_var /\
+    ^runtime_entry_suffix_names a b c) ==>
+  ^runtime_entry_region_with_scope scope track window allowed binds a c
 Proof
+  Cases_on `scope` >> simp_tac bool_ss []
+  >- MATCH_ACCEPT_TAC (SIMP_RULE bool_ss [] peak_target_region_step_compose_scoped_extend_runs) >>
   Cases_on `track` >> simp_tac bool_ss []
   >- (strip_tac >> mp_tac (SIMP_RULE bool_ss [] peak_target_region_step_compose_extend_runs) >>
       asm_simp_tac bool_ss []) >>
   MATCH_ACCEPT_TAC peak_target_region_step_compose
 QED
 
+val runtime_entry_region_compose =
+  SIMP_RULE bool_ss [] (Q.INST [`scope` |-> `F`] runtime_entry_region_compose_scope);
+
 fun runtime_geometry th = SIMP_RULE bool_ss [] (Q.INST [`track` |-> `F`] th);
 
-Theorem runtime_entry_plain:
+Theorem runtime_entry_plain_scope:
   peak_target_region_step w a p s t /\ EVERY (\i. i.inst_opcode <> SETFMP) (added_insts s t) ==>
-  ^runtime_entry_region track w a p s t
+  ^runtime_entry_region_with_scope scope track w a p s t
 Proof
+  Cases_on `scope` >> simp_tac bool_ss []
+  >- (strip_tac >> asm_rewrite_tac[] >>
+      mp_tac (Q.INST [`window` |-> `w`, `allowed` |-> `a`, `binds` |-> `p`,
+        `st` |-> `s`, `st'` |-> `t`] peak_target_region_step_no_restore_scoped_runs) >>
+      asm_simp_tac bool_ss []) >>
   Cases_on `track` >> simp_tac bool_ss [] >> strip_tac >> asm_rewrite_tac[] >>
   mp_tac (Q.INST [`window` |-> `w`, `allowed` |-> `a`, `binds` |-> `p`,
     `st` |-> `s`, `st'` |-> `t`] peak_target_region_step_no_restore_runs) >>
   asm_simp_tac bool_ss []
 QED
+
+Theorem runtime_entry_plain =
+  SIMP_RULE bool_ss [] (Q.INST [`scope` |-> `F`] runtime_entry_plain_scope)
 
 Theorem runtime_entry_fresh_bind:
   compile_state_ok s /\ (!l. l IN p ==> label_external s l) /\
