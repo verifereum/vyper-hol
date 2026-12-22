@@ -266,6 +266,89 @@ QED
 (* 2b. The states through a jump and the next block's PHIs.  Owner: drop
    half; models ld_env_eval_phis and ld_joint_branch_entry, the latter over
    ld_joint_boundary. *)
+Triviality ru_drop_phi_prefix:
+  !xs. (!i j. i < j /\ j < LENGTH xs /\ (EL j xs).inst_opcode = PHI ==>
+             (EL i xs).inst_opcode = PHI) /\
+       (!i. MEM i xs /\ i.inst_opcode = PHI ==> P i) ==>
+    phi_prefix_length (FILTER P xs) = phi_prefix_length xs /\
+    TAKE (phi_prefix_length xs) (FILTER P xs) = TAKE (phi_prefix_length xs) xs /\
+    FILTER P (TAKE (phi_prefix_length xs) xs) = TAKE (phi_prefix_length xs) xs
+Proof
+  Induct >- simp[phi_prefix_length_def] >> rpt gen_tac >> strip_tac >>
+  Cases_on `h.inst_opcode = PHI`
+  >- (`P h` by metis_tac[MEM] >>
+      qpat_x_assum `(_ /\ _) ==> _` mp_tac >> impl_tac
+      >- (conj_tac >- (rpt strip_tac >> qpat_assum `!i j. _`
+           (qspecl_then [`SUC i`,`SUC j`] mp_tac) >> simp[rich_listTheory.EL_CONS]) >>
+          metis_tac[MEM]) >> simp[phi_prefix_length_def]) >>
+  `EVERY (\i. i.inst_opcode <> PHI) (FILTER P xs)` by
+    (simp[EVERY_FILTER,EVERY_EL] >> rpt strip_tac >>
+     qpat_assum `!i j. _` (qspecl_then [`0`,`SUC n`] mp_tac) >> simp[rich_listTheory.EL_CONS]) >>
+  Cases_on `P h` >> simp[phi_prefix_length_def,venomExecProofsTheory.no_phis_phi_prefix_length_zero]
+QED
+
+Triviality ru_drop_enter_fields:
+  enters_block fn s s1 ==>
+  s1 = s with <|vs_vars := s1.vs_vars; vs_inst_idx := s1.vs_inst_idx|>
+Proof
+  simp[enters_block_def] >> strip_tac >> gvs[] >>
+  drule venomExecProofsTheory.eval_phis_only_updates_vs_vars >>
+  disch_then (fn th => once_rewrite_tac[th]) >> simp[]
+QED
+
+Triviality ru_drop_enter_block:
+  wf_function fn /\ unused_alloca_drop fn fn' /\
+  ld_env_agree sites fn' H tn s t /\ s.vs_labels = t.vs_labels /\
+  s.vs_current_bb = t.vs_current_bb /\ s.vs_prev_bb = t.vs_prev_bb /\
+  enters_block fn s s1 /\ active_inst fn next s1 ==>
+  ?t1. enters_block fn' t t1 /\ drop_control fn fn' s1 t1 /\
+       ld_env_agree sites fn' (entry_prov fn s H) (entry_taint_vars fn s tn) s1 t1
+Proof
+  strip_tac >> drule ru_drop_lookup_filter >>
+  disch_then (qspec_then `s.vs_current_bb` strip_assume_tac) >>
+  qpat_x_assum `enters_block fn s s1` (strip_assume_tac o REWRITE_RULE [enters_block_def]) >>
+  `MEM bb fn.fn_blocks` by metis_tac[venomExecProofsTheory.lookup_block_MEM] >>
+  `bb_well_formed bb` by fs[wf_function_def,EVERY_MEM] >>
+  `!i. MEM i bb.bb_instructions /\ i.inst_opcode = PHI ==> MEM i (fn_insts fn')` by
+    (rpt strip_tac >> CCONTR_TAC >> res_tac >> gvs[]) >>
+  qabbrev_tac `ys = FILTER (\i. MEM i (fn_insts fn')) bb.bb_instructions` >>
+  `lookup_block t.vs_current_bb fn'.fn_blocks = SOME (bb with bb_instructions := ys)` by
+    (qpat_assum `s.vs_current_bb = t.vs_current_bb` (fn th => once_rewrite_tac[GSYM th]) >>
+     simp[Abbr `ys`]) >>
+  `phi_prefix_length ys = phi_prefix_length bb.bb_instructions /\
+   TAKE (phi_prefix_length bb.bb_instructions) ys =
+     TAKE (phi_prefix_length bb.bb_instructions) bb.bb_instructions /\
+   FILTER (\i. MEM i (fn_insts fn')) (TAKE (phi_prefix_length bb.bb_instructions)
+         bb.bb_instructions) = TAKE (phi_prefix_length bb.bb_instructions) bb.bb_instructions` by
+    (simp[Abbr `ys`] >> irule ru_drop_phi_prefix >> fs[bb_well_formed_def] >>
+     first_assum ACCEPT_TAC) >>
+  `!k. k < phi_prefix_length bb.bb_instructions ==> EL k ys = EL k bb.bb_instructions` by
+    (rpt strip_tac >> qpat_assum `TAKE _ ys = _` (mp_tac o Q.AP_TERM `EL k`) >>
+     simp[rich_listTheory.EL_TAKE]) >>
+  `eval_phis s ys = OK s_phi` by
+    (`eval_phis s ys = eval_phis s bb.bb_instructions` by
+       (irule venomExecProofsTheory.eval_phis_same_phi_prefix >> metis_tac[]) >> simp[]) >>
+  `phis_prov s.vs_prev_bb H ys = phis_prov s.vs_prev_bb H bb.bb_instructions /\
+   phis_taint s.vs_prev_bb tn ys = phis_taint s.vs_prev_bb tn bb.bb_instructions` by
+    (once_rewrite_tac[ptrPhiUpdateTheory.phis_prov_prefix,ptrPhiUpdateTheory.phis_taint_prefix] >> simp[]) >>
+  `EVERY (\i. MEM i (fn_insts fn')) ys` by simp[Abbr `ys`,EVERY_FILTER,EVERY_MEM] >>
+  drule_all o1LowerDloadPhiTheory.ld_env_eval_phis >> strip_tac >>
+  rename1 `eval_phis t ys = OK tp` >>
+  qexists_tac `tp with vs_inst_idx := phi_prefix_length ys` >>
+  `s_phi = s with vs_vars := s_phi.vs_vars /\ tp = t with vs_vars := tp.vs_vars` by
+    metis_tac[venomExecProofsTheory.eval_phis_only_updates_vs_vars] >>
+  conj_tac >- (simp[enters_block_def] >> qexistsl_tac [`bb with bb_instructions := ys`,`tp`] >>
+               simp[Abbr `ys`]) >>
+  conj_tac
+  >- (simp[drop_control_def] >>
+      qpat_assum `s_phi = _` (fn th => once_rewrite_tac[th]) >>
+      qpat_assum `tp = _` (fn th => once_rewrite_tac[th]) >>
+      simp[] >> qexists_tac `bb` >>
+      simp[Abbr `ys`,venomExecProofsTheory.phi_prefix_length_le,listTheory.LENGTH_TAKE_EQ] >>
+      metis_tac[venomExecProofsTheory.phi_prefix_length_lt_wf]) >>
+  gvs[entry_prov_def,entry_taint_vars_def,ld_env_agree_def]
+QED
+
 Theorem ru_drop_branch_entry:
   ^drop_input /\ ^lo_facts ==>
   !stk PG G tn fn i s fn' t n a U B HP H sites ts fuel s' t' s1 next.
@@ -280,7 +363,70 @@ Theorem ru_drop_branch_entry:
         (entry_taint_vars fn s' tn) fn next s1 t1
         n a U B HP (entry_prov fn s' H) sites ts
 Proof
-  cheat
+  strip_tac >>
+  `o1_ctx_shape_at ShapeO2 Ck` by metis_tac[ru_drop_statics] >>
+  rpt gen_tac >> strip_tac >>
+  `MEM i.inst_opcode [JMP; JNZ; DJMP]` by
+    metis_tac[o1LowerDloadRunnerBoundaryTheory.ld_terminator_ok_branch] >>
+  qhdtm_assum `drop_boundary`
+    (strip_assume_tac o REWRITE_RULE [drop_boundary_def]) >>
+  `target = fn'` by metis_tac[optionTheory.SOME_11] >> pop_assum SUBST_ALL_TAC >>
+  `frame_reachable F vs Ck stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
+  `active_inst fn i s` by
+    metis_tac[o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active] >>
+  `MEM fn Ck.ctx_functions` by metis_tac[frame_reachable_functions_member] >>
+  `wf_function fn` by fs[o1_ctx_shape_at_def,EVERY_MEM,o1_fn_shape_at_def] >>
+  `occ_frame_reachable vs Ck stk PG (entry_prov fn s' G)
+     (entry_taint_vars fn s' tn) fn next s1 n a U B HP (entry_prov fn s' H)` by
+    (irule occ_frame_reachable_block >> metis_tac[]) >>
+  `occurrence_annotation_ok (dyn_floor Ck vs) n a U B HP (entry_prov fn s' H)
+     stk PG (entry_prov fn s' G) s1` by
+    (irule occurrence_annotation_block >> metis_tac[]) >>
+  qhdtm_assum `ld_joint_core`
+    (strip_assume_tac o REWRITE_RULE [ld_joint_core_def]) >>
+  `ld_env_agree sites fn' H tn s' t'` by
+    (irule o1LowerDloadPhiEntryTheory.ld_env_branch_transport >> metis_tac[]) >>
+  `s' = s with <|vs_current_bb := s'.vs_current_bb; vs_prev_bb := s'.vs_prev_bb;
+                vs_inst_idx := s'.vs_inst_idx|> /\
+   t' = t with <|vs_current_bb := t'.vs_current_bb; vs_prev_bb := t'.vs_prev_bb;
+                vs_inst_idx := t'.vs_inst_idx|>` by
+    metis_tac[o1LowerDloadPhiEntryTheory.ld_branch_noncontrol] >>
+  `s'.vs_labels = t'.vs_labels` by
+    (qpat_assum `s' = _` (fn th => once_rewrite_tac[th]) >>
+     qpat_assum `t' = _` (fn th => once_rewrite_tac[th]) >> fs[ld_joint_local_fields_def]) >>
+  drule_all ru_drop_enter_block >> strip_tac >>
+  qpat_x_assum `Ck = _` SUBST_ALL_TAC >>
+  qexists_tac `t1` >> simp[] >>
+  `s1 = s' with <|vs_vars := s1.vs_vars; vs_inst_idx := s1.vs_inst_idx|> /\
+   t1 = t' with <|vs_vars := t1.vs_vars; vs_inst_idx := t1.vs_inst_idx|>` by
+     metis_tac[ru_drop_enter_fields] >>
+  `drop_frame sites lo a fn fn' HP s1 t1` by
+     (simp[drop_frame_def] >>
+          qpat_assum `s1 = _` (fn th => once_rewrite_tac[th]) >>
+          qpat_assum `t1 = _` (fn th => once_rewrite_tac[th]) >>
+          qpat_assum `s' = _` (fn th => once_rewrite_tac[th]) >>
+          qpat_assum `t' = _` (fn th => once_rewrite_tac[th]) >>
+          fs[drop_frame_def,ld_params_agree_def,ld_joint_allocas_def] >>
+          rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `ld_joint_core (dyn_floor (remove_unused_context_with remove_unused_keep_alloca_op C) vs)
+     lo D (a::MAP (\u. u.of_owner) U) B (entry_prov fn s' H) (entry_prov fn s' G)
+     sites fn' (entry_taint_vars fn s' tn) s1 t1` by
+     (simp[ld_joint_core_def] >>
+      conj_tac >- fs[occurrence_annotation_ok_def] >>
+      qpat_assum `s1 = _` (fn th => once_rewrite_tac[th]) >>
+      qpat_assum `t1 = _` (fn th => once_rewrite_tac[th]) >>
+      qpat_assum `s' = _` (fn th => once_rewrite_tac[th]) >>
+      qpat_assum `t' = _` (fn th => once_rewrite_tac[th]) >>
+      simp[ld_joint_local_fields_def,o1LowerDloadSharedTheory.ld_shared_agree_def,entry_taint_vars_def] >>
+      Cases_on `lookup_block t'.vs_current_bb fn.fn_blocks` >>
+      fs[ld_joint_local_fields_def,o1LowerDloadSharedTheory.ld_shared_agree_def] >>
+      rpt conj_tac >>
+      qpat_assum `s.vs_call_ctx = t.vs_call_ctx` (fn th => once_rewrite_tac[GSYM th]) >>
+      first_assum ACCEPT_TAC) >>
+  simp[drop_boundary_def] >>
+  qpat_assum `t1 = _` (fn th => once_rewrite_tac[th]) >>
+  qpat_assum `t' = _` (fn th => once_rewrite_tac[th]) >>
+  Cases_on `ts` >> fs[sortingTheory.SORTED_DEF]
 QED
 
 (* 2c. One deleted ALLOCA.  Owner: drop half; cites drop_alloca_skip_next,
