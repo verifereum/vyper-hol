@@ -7,7 +7,7 @@ Ancestors
   fmpStepOpaque fmpStepRewriteSupply fmpReclaimProps fmpAliasProps
   irSupply venomFnScheduleRunner lowerDloadPtrStatic pointerClosure
   pointerConfinedDefs ptrDiscipline o1PassContract venomInst callLayoutDefs
-  pred_set finite_map list rich_list
+  venomWf venomFnInstsProofs pred_set finite_map list rich_list
 
 Theorem fmp_late_inst_image[local]:
   pre_fmp_opcode i.inst_opcode /\
@@ -373,6 +373,45 @@ Proof
   drule fmp_entry_roots_filter >> simp[] >>
   drule_all fmp_root_filter_count >> strip_tac >>
   Cases_on `~MEM v walk.irs_used_vars /\ MEM v s4.irs_used_vars` >> gvs[] >> decide_tac
+QED
+
+Triviality fmp_inst_outputs_once:
+  fmp_lower_inst infos ctx runner s i = SOME (out,t) /\ MEM j out /\
+  v <> runner /\ LENGTH (FILTER ($= v) i.inst_outputs) <= 1 ==>
+  LENGTH (FILTER ($= v) j.inst_outputs) <= 1
+Proof
+  rpt strip_tac >> gvs[fmp_lower_inst_def, AllCaseEqs(), mk_inst_def] >>
+  rw[FILTER_APPEND] >> gvs[]
+QED
+
+Theorem fmp_lower_function_outputs_once:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\ ssa_form fn /\
+  MEM i (fn_insts fn') /\ v <> FST (fresh_ir_var s) ==>
+  LENGTH (FILTER ($= v) i.inst_outputs) <= 1
+Proof
+  strip_tac >>
+  `!j. MEM j (fn_insts fn) ==> LENGTH (FILTER ($= v) j.inst_outputs) <= 1` by
+    (fs[ssa_form_def] >> rpt strip_tac >>
+     `ALL_DISTINCT j.inst_outputs` by
+       (irule all_distinct_flat_mem >> qexists `MAP (\i. i.inst_outputs) (fn_insts fn)` >>
+        simp[MEM_MAP] >> metis_tac[]) >>
+     Cases_on `MEM v j.inst_outputs`
+     >- (fs[ALL_DISTINCT_FILTER] >> res_tac >> simp[]) >>
+     `FILTER ($= v) j.inst_outputs = []` by fs[FILTER_EQ_NIL, EVERY_MEM] >> simp[]) >>
+  qpat_x_assum `fmp_lower_function _ _ _ = _` mp_tac >>
+  simp[NoAsms, fmp_lower_function_def, fmp_lower_function_with_info_def, AllCaseEqs()] >>
+  strip_tac >> gvs[] >> imp_res_tac fmp_checked_seal_some >>
+  gvs[fmp_seal_def, fn_insts_def] >> rpt strip_tac >> res_tac >> gvs[] >>
+  (drule fmp_entry_install_origin >> strip_tac
+   >- (drule_all fmp_install_root_origin >> strip_tac
+       >- (fs[fn_insts_blocks_MEM] >> drule_all fmp_lower_blocks_origin >> strip_tac
+           >- (res_tac >> drule_all fmp_inst_outputs_once >> simp[]) >>
+           gvs[mk_inst_def, SimpLHS]) >>
+       drule fmp_layout_output_origin >> simp[] >> strip_tac >> fs[fn_insts_def] >> res_tac >> gvs[]) >>
+   Cases_on `fn_is_context_entry ctx fn /\ info.fi_needs_fmp` >>
+   gvs[AllCaseEqs(), FLOOKUP_EMPTY] >>
+   drule_all fmp_make_entry_roots_bound >>
+   disch_then (qspec_then `0` strip_assume_tac) >> gvs[])
 QED
 
 Theorem fmp_late_restores_image[local]:
