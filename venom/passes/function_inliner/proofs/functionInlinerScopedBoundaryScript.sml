@@ -4240,10 +4240,30 @@ Proof
   rpt conj_tac >> (REFL_TAC ORELSE first_assum ACCEPT_TAC)
 QED
 
-(* TEMPORARILY CHEATED - untested unlanded prelude support. Diagnostic only.
+Triviality inl_boundary_windows_block_at:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  inl_site_boundary_projected discarded' vs C C' lo D site
+    (JointConfig stk PG (entry_prov fn sp G) (entry_taint_vars fn sp tn) fn j sn ros ro rhs rh)
+    n owner U B HP (entry_prov fn sp H) g fs na suspended sites dyn /\
+  inl_boundary_windows_with opening_ok row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs
+    suspended sites dyn f a /\
+  inl_site_layout C C' id ist ist' site /\ inliner_site_fresh C ist /\
+  vs.vs_vars = FEMPTY /\ inliner_shape_ok_at shape C /\ is_terminator i.inst_opcode /\ MEM i.inst_opcode [JMP;JNZ;DJMP] /\
+  step_inst fuel C i s = OK sp /\ step_inst 0 C' a.ia_inst a.ia_state = OK tp /\
+  a.ia_inst.inst_opcode = i.inst_opcode /\ ~sp.vs_halted /\ ~tp.vs_halted /\
+  enters_block fn sp sn /\ enters_block a.ia_fn tp na.ia_state /\
+  a.ia_fn = na.ia_fn /\ a.ia_entry = na.ia_entry /\
+  sn.vs_fmp = s.vs_fmp /\ sn.vs_params = s.vs_params /\
+  na.ia_state.vs_params = a.ia_state.vs_params /\ na.ia_state.vs_fmp = a.ia_state.vs_fmp /\
+  discarded' owner = discarded owner DIFF origin_entry_writes fn sp /\
+  (!u. MEM u U ==> discarded' u.of_owner = discarded u.of_owner) ==>
+  inl_boundary_windows_with opening_ok row_ok discarded' vs C C' lo D site stk PG fn n owner U HP fs
+    suspended sites dyn g na
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  mp_tac (SPEC_ALL inl_boundary_source_shape_at) >> impl_tac
+  mp_tac (SPEC_ALL inl_boundary_source_inst_shape_at) >> impl_tac
   >- (conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
   qpat_assum `inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h) n owner U B HP H f fs a suspended sites dyn`
@@ -4334,31 +4354,6 @@ Proof
       qpat_assum `f.if_state = s` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
     disch_then (mp_tac o BETA_RULE) >> simp[]) >>
   disch_then ACCEPT_TAC
-QED
-*)
-Triviality inl_boundary_windows_block_at:
-  inl_site_boundary_projected discarded vs C C' lo D site
-    (JointConfig stk PG G tn fn i s oms om hs h)
-    n owner U B HP H f fs a suspended sites dyn /\
-  inl_site_boundary_projected discarded' vs C C' lo D site
-    (JointConfig stk PG (entry_prov fn sp G) (entry_taint_vars fn sp tn) fn j sn ros ro rhs rh)
-    n owner U B HP (entry_prov fn sp H) g fs na suspended sites dyn /\
-  inl_boundary_windows_with opening_ok row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs
-    suspended sites dyn f a /\
-  inl_site_layout C C' id ist ist' site /\ inliner_site_fresh C ist /\
-  vs.vs_vars = FEMPTY /\ inliner_shape_ok_at shape C /\ is_terminator i.inst_opcode /\ MEM i.inst_opcode [JMP;JNZ;DJMP] /\
-  step_inst fuel C i s = OK sp /\ step_inst 0 C' a.ia_inst a.ia_state = OK tp /\
-  a.ia_inst.inst_opcode = i.inst_opcode /\ ~sp.vs_halted /\ ~tp.vs_halted /\
-  enters_block fn sp sn /\ enters_block a.ia_fn tp na.ia_state /\
-  a.ia_fn = na.ia_fn /\ a.ia_entry = na.ia_entry /\
-  sn.vs_fmp = s.vs_fmp /\ sn.vs_params = s.vs_params /\
-  na.ia_state.vs_params = a.ia_state.vs_params /\ na.ia_state.vs_fmp = a.ia_state.vs_fmp /\
-  discarded' owner = discarded owner DIFF origin_entry_writes fn sp /\
-  (!u. MEM u U ==> discarded' u.of_owner = discarded u.of_owner) ==>
-  inl_boundary_windows_with opening_ok row_ok discarded' vs C C' lo D site stk PG fn n owner U HP fs
-    suspended sites dyn g na
-Proof
-  cheat
 QED
 
 Triviality inl_boundary_block_saved_at:
