@@ -1,0 +1,513 @@
+(*
+ * Scratch: the run stage of RemoveUnused's drop half, from the context
+ * that keeps every ALLOCA to the pass output.  Admitted pieces and the
+ * stage closed over them.
+ *)
+Theory o2RunRemoveUnusedDrop
+Ancestors
+  o2TransportDrop o2RemoveUnusedDropRelation o2RemoveUnusedDropAlloca
+  o2PtrRunDriver o2PtrRow o2PassContract o1PassContract
+  o1LowerDloadOccurrence contextCodegenRel codegenRel ptrDiscipline decodeStopReach
+  removeUnusedProofs gasEvents unitMemInv
+  venomInstProofs venomExecSemantics venomWf venomInst venomState
+  list pred_set finite_map o1ContractSimplifyCfgSrcFrame[qualified]
+
+(* A source state and a target state of one frame with the same retained
+   instruction next: drop_pair before it asks the source to stand on that
+   instruction. *)
+Definition drop_aligned_def:
+  drop_aligned vs C C' lo D stk PG G tn func inst s stk' PG' G' tn' target t <=>
+    lookup_function func.fn_name C'.ctx_functions = SOME target /\
+    ?n a U B HP H sites.
+      drop_boundary vs C C' lo D stk PG G tn func inst s t
+        n a U B HP H sites (MAP (\f. f.cf_state) stk') /\
+      drop_ghosts lo (dyn_floor C vs) sites target HP H PG G tn PG' G' tn' /\
+      drop_saved_frames C' lo (dyn_floor C vs) sites U stk stk'
+End
+
+(* The relation the drop half's induction carries: drop_rel's two arms and
+   the target state reachable.  The pair arm holds away from the states
+   after a revert forwarding's copy; the tail arm holds there, with the
+   copied range, read through the copy's own operands, equal on both sides. *)
+Definition ru_drop_inv_def:
+  ru_drop_inv vs C C' lo D stk PG G tn func inst s stk' PG' G' tn' target j t <=>
+    ((drop_pair vs C C' lo D stk PG G tn func inst s stk' PG' G' tn' target j t /\
+      ~?bb b e. lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+                revert_forward_pair bb b e /\ b < s.vs_inst_idx /\ s.vs_inst_idx <= e) \/
+     (drop_revert_tail vs C C' lo D stk PG G tn func inst s stk' PG' G' tn' target j t /\
+      ?bb b e p src rds x y len.
+        lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+        revert_forward_pair bb b e /\ b < s.vs_inst_idx /\ s.vs_inst_idx <= e /\
+        (EL b bb.bb_instructions).inst_operands = [p; src; rds] /\
+        eval_operand p s = SOME x /\ eval_operand p t = SOME y /\
+        eval_operand rds s = SOME len /\ eval_operand rds t = SOME len /\
+        read_memory (w2n x) (w2n len) s = read_memory (w2n y) (w2n len) t)) /\
+    frame_reachable F vs C' stk' PG' G' tn' target j t
+End
+
+Theorem ru_drop_inv_drop_rel:
+  ru_drop_inv vs C C' lo D stk PG G tn func inst s stk' PG' G' tn' target j t ==>
+  drop_rel vs C C' lo D stk PG G tn func inst s stk' PG' G' tn' target j t
+Proof
+  rewrite_tac[ru_drop_inv_def, drop_rel_def] >> strip_tac >> asm_rewrite_tac[]
+QED
+
+val not_stopped = ``\G tn fn (i:instruction) s. ~decode_stop G tn fn s``;
+
+val drop_input = ``
+  ctx_pass_stage rpolicy (CFP_Simple VP_RemoveUnusedVariables) view C C' /\
+  Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (\fn. wf_ssa fn) C.ctx_functions /\
+  dead_wf D /\ o1_run_state_ok vs /\ src_inv_of F o2_ptr_ok D Ck vs``;
+
+val drop_stop_clause = ``
+  !lo stk PG G tn fn i s stk' PG' G' tn' fn' j t.
+    fixed_region_reserved lo Ck /\
+    ptr_discipline_of F o2_ptr_ok lo Ck vs /\
+    frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs Ck
+      stk PG G tn fn i s /\
+    ru_drop_inv vs Ck C' lo D
+      stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
+    decode_stop G tn fn s ==>
+    decode_stop G' tn' fn' t``;
+
+val drop_revert_clause = ``
+  !lo stk PG G tn fn i s stk' PG' G' tn' fn' j t u.
+    fixed_region_reserved lo Ck /\
+    ptr_discipline_of F o2_ptr_ok lo Ck vs /\
+    frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs Ck
+      stk PG G tn fn i s /\
+    ru_drop_inv vs Ck C' lo D
+      stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
+    in_revert_forward fn s /\ i.inst_opcode = REVERT /\
+    step_inst_base i s = Abort Revert_abort u ==>
+    ?u'. step_inst_base j t = Abort Revert_abort u' /\
+         u'.vs_returndata = u.vs_returndata``;
+
+val lo_facts = ``
+  fixed_region_reserved lo Ck /\ ptr_discipline_of F o2_ptr_ok lo Ck vs``;
+
+val block_start = ``vs with <| vs_prev_bb := NONE; vs_current_bb := lbl;
+                               vs_inst_idx := 0 |>``;
+
+(* The state s of f is after a revert forwarding's copy, up to its REVERT. *)
+fun after_copy f s = ``?bb b e. lookup_block (^s).vs_current_bb (^f).fn_blocks = SOME bb /\
+                                revert_forward_pair bb b e /\
+                                b < (^s).vs_inst_idx /\ (^s).vs_inst_idx <= e``;
+val source_after = after_copy ``fn:ir_function`` ``s:venom_state``;
+
+val guarded_source = ``
+  frame_reachable_while F ^not_stopped vs Ck stk PG G tn fn i s /\
+  ~decode_stop G tn fn s``;
+
+(* The five closure rules of target reachability, at the pull-back of the
+   induction's relation. *)
+val pulled = ``pullback_at F ^not_stopped vs Ck (ru_drop_inv vs Ck C' lo D)``;
+val (entry_case, next_case, block_case, call_case, return_case) =
+  case pullback_cases_def
+       |> ISPECL [``F``, not_stopped, ``vs:venom_state``, ``C':venom_context``, pulled]
+       |> BETA_RULE |> concl |> rhs |> strip_conj of
+    [a, b, c, d, e] => (a, b, c, d, e)
+  | _ => raise Fail "pullback_cases: five conjuncts expected";
+
+(* 1. The output context's static facts. *)
+Theorem ru_drop_statics:
+  ^drop_input /\ ^lo_facts ==>
+  o1_ctx_shape_at ShapeO2 Ck /\ EVERY (\fn. wf_ssa fn) Ck.ctx_functions /\
+  o1_ctx_shape_at ShapeO2 C' /\ EVERY (\fn. wf_ssa fn) C'.ctx_functions /\
+  C'.ctx_entry = Ck.ctx_entry /\
+  reserved_intervals_wf C'.ctx_global_reserved /\ fixed_region_reserved lo C' /\
+  EVERY (\fn. fn.fn_eom = NONE) C'.ctx_functions /\ fmp_free_ctx C' /\
+  (ctx_has_dalloca C' ==> ctx_has_dalloca Ck) /\
+  (?P. EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn)) C'.ctx_functions) /\
+  (!name fn. lookup_function name Ck.ctx_functions = SOME fn ==>
+     ?fn'. lookup_function name C'.ctx_functions = SOME fn' /\
+           unused_alloca_drop fn fn' /\ fn_entry_label fn' = fn_entry_label fn) /\
+  (!name fn'. lookup_function name C'.ctx_functions = SOME fn' ==>
+     ?fn. lookup_function name Ck.ctx_functions = SOME fn)
+Proof
+  cheat
+QED
+
+(* 2. The run's entry and block entry, both ways, and the walk over
+   deleted ALLOCAs to the next retained instruction. *)
+Theorem ru_drop_entry:
+  ^drop_input /\ ^lo_facts ==>
+  (!name fn fn' lbl i s.
+     Ck.ctx_entry = SOME name /\ lookup_function name Ck.ctx_functions = SOME fn /\
+     lookup_function name C'.ctx_functions = SOME fn' /\ fn_entry_label fn = SOME lbl /\
+     enters_block fn (^block_start) s /\ active_inst fn i s ==>
+     ?t. enters_block fn' (^block_start) t /\
+         drop_aligned vs Ck C' lo D [] [] FEMPTY entry_taint fn i s
+           [] [] FEMPTY entry_taint fn' t) /\
+  ^entry_case /\
+  (!stk PG G tn fn i s stk' PG' G' tn' fn' t s' s1 i1 fuel.
+     ^guarded_source /\
+     ru_drop_inv vs Ck C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' i t /\
+     is_terminator i.inst_opcode /\ step_inst fuel Ck i s = OK s' /\ ~s'.vs_halted /\
+     enters_block fn s' s1 /\ active_inst fn i1 s1 ==>
+     ?t' t1. step_inst fuel C' i t = OK t' /\ ~t'.vs_halted /\ enters_block fn' t' t1 /\
+       drop_aligned vs Ck C' lo D
+         stk PG (entry_prov fn s' G) (entry_taint_vars fn s' tn) fn i1 s1
+         stk' PG' (entry_prov fn' t' G') (entry_taint_vars fn' t' tn') fn' t1) /\
+  ^block_case /\
+  (!stk PG G tn fn i s stk' PG' G' tn' fn' j t.
+     frame_reachable_while F ^not_stopped vs Ck stk PG G tn fn i s /\ active_inst fn i s /\
+     drop_aligned vs Ck C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' t /\
+     ~^source_after /\
+     active_inst fn' j t /\ frame_reachable F vs C' stk' PG' G' tn' fn' j t ==>
+     ^pulled stk' PG' G' tn' fn' j t)
+Proof
+  cheat
+QED
+
+(* 3. One retained instruction outside every revert forwarding: both sides
+   end the same way, and a step that goes on keeps the boundary, with at
+   most this instruction's site added. *)
+Theorem ru_drop_core_step:
+  ^drop_input /\ ^lo_facts ==>
+  !stk PG G tn fn i s fn' t n a U B HP H sites ts fuel.
+    ^guarded_source /\ ~^source_after /\ ~in_revert_forward fn s /\
+    i.inst_opcode <> INVOKE /\
+    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\ active_inst fn' i t /\
+    drop_boundary vs Ck C' lo D stk PG G tn fn i s t n a U B HP H sites ts ==>
+    case (step_inst fuel Ck i s, step_inst fuel C' i t) of
+      (OK s', OK t') =>
+        (~is_terminator i.inst_opcode ==>
+         ?next sites'.
+           active_inst fn next (s' with vs_inst_idx := SUC s.vs_inst_idx) /\
+           sites SUBMAP sites' /\ FDOM sites' SUBSET (a,i.inst_id) INSERT FDOM sites /\
+           drop_boundary vs Ck C' lo D stk PG (step_prov PG G i s') (step_taint i s s' tn)
+             fn next (s' with vs_inst_idx := SUC s.vs_inst_idx)
+             (t' with vs_inst_idx := SUC t.vs_inst_idx) n a U
+             (occurrence_sites_step a B i s') HP (occurrence_step a HP H i s') sites' ts)
+    | (Halt s', Halt t') => dead_result_rel D (Halt s') (Halt t')
+    | (Abort ab s', Abort ab' t') =>
+        ab' = ab /\ (ab = Revert_abort ==> t'.vs_returndata = s'.vs_returndata)
+    | (IntRet r s', IntRet r' t') => T
+    | (Error e, Error e') => T
+    | _ => F
+Proof
+  cheat
+QED
+
+(* 4. The provenance, taint and saved frames of such a step. *)
+Theorem ru_drop_ghost_step:
+  ^drop_input /\ ^lo_facts ==>
+  !stk PG G tn fn i s stk' PG' G' tn' fn' t n a U B HP H sites fuel s' t' next sites'.
+    ^guarded_source /\ ~^source_after /\ ~in_revert_forward fn s /\
+    i.inst_opcode <> INVOKE /\
+    ~is_terminator i.inst_opcode /\
+    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\ active_inst fn' i t /\
+    drop_boundary vs Ck C' lo D stk PG G tn fn i s t n a U B HP H sites
+      (MAP (\f. f.cf_state) stk') /\
+    drop_ghosts lo (dyn_floor Ck vs) sites fn' HP H PG G tn PG' G' tn' /\
+    drop_saved_frames C' lo (dyn_floor Ck vs) sites U stk stk' /\
+    step_inst fuel Ck i s = OK s' /\ step_inst fuel C' i t = OK t' /\
+    sites SUBMAP sites' /\ FDOM sites' SUBSET (a,i.inst_id) INSERT FDOM sites /\
+    drop_boundary vs Ck C' lo D stk PG (step_prov PG G i s') (step_taint i s s' tn)
+      fn next (s' with vs_inst_idx := SUC s.vs_inst_idx)
+      (t' with vs_inst_idx := SUC t.vs_inst_idx) n a U
+      (occurrence_sites_step a B i s') HP (occurrence_step a HP H i s') sites'
+      (MAP (\f. f.cf_state) stk') ==>
+    drop_ghosts lo (dyn_floor Ck vs) sites' fn' HP (occurrence_step a HP H i s')
+      PG (step_prov PG G i s') (step_taint i s s' tn)
+      PG' (step_prov PG' G' i t') (step_taint i t t' tn') /\
+    drop_saved_frames C' lo (dyn_floor Ck vs) sites' U stk stk'
+Proof
+  cheat
+QED
+
+(* 5. Call and return, both ways. *)
+Theorem ru_drop_call_return:
+  ^drop_input /\ ^lo_facts ==>
+  (!stk PG G tn fn i s stk' PG' G' tn' fn' t nm ops callee args cs s1 i1.
+     ^guarded_source /\
+     ru_drop_inv vs Ck C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' i t /\
+     i.inst_opcode = INVOKE /\ decode_invoke i = SOME (nm,ops) /\
+     lookup_function nm Ck.ctx_functions = SOME callee /\
+     eval_operands ops s = SOME args /\ setup_callee callee args s = SOME cs /\
+     enters_block callee cs s1 /\ active_inst callee i1 s1 ==>
+     ?callee' args' ct t1.
+       lookup_function nm C'.ctx_functions = SOME callee' /\
+       eval_operands ops t = SOME args' /\ setup_callee callee' args' t = SOME ct /\
+       enters_block callee' ct t1 /\
+       drop_aligned vs Ck C' lo D
+         (<| cf_fn := fn; cf_inst := i; cf_state := s;
+             cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |> :: stk)
+         (MAP (op_prov G) ops) FEMPTY (callee_entry_taint F G tn callee i) callee i1 s1
+         (<| cf_fn := fn'; cf_inst := i; cf_state := t;
+             cf_params := PG'; cf_prov := G'; cf_tvar := tn'.t_var |> :: stk')
+         (MAP (op_prov G') ops) FEMPTY (callee_entry_taint F G' tn' callee' i) callee' t1) /\
+  ^call_case /\
+  (!f stk PG G tn fn i s f' stk' PG' G' tn' fn' t ret s_end s1 i1 fuel.
+     frame_reachable_while F ^not_stopped vs Ck (f::stk) PG G tn fn i s /\
+     ~decode_stop G tn fn s /\
+     ru_drop_inv vs Ck C' lo D (f::stk) PG G tn fn i s (f'::stk') PG' G' tn' fn' i t /\
+     step_inst fuel Ck i s = IntRet ret s_end /\
+     bind_outputs f.cf_inst.inst_outputs ret.iret_values
+       (adopt_return_fmp ret (merge_callee_state f.cf_state s_end)) = SOME s1 /\
+     active_inst f.cf_fn i1 (s1 with vs_inst_idx := SUC f.cf_state.vs_inst_idx) ==>
+     ?ret' t_end t1.
+       step_inst fuel C' i t = IntRet ret' t_end /\
+       bind_outputs f'.cf_inst.inst_outputs ret'.iret_values
+         (adopt_return_fmp ret' (merge_callee_state f'.cf_state t_end)) = SOME t1 /\
+       drop_aligned vs Ck C' lo D
+         stk f.cf_params (DRESTRICT f.cf_prov (COMPL (set f.cf_inst.inst_outputs)))
+         (tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs)))
+         f.cf_fn i1 (s1 with vs_inst_idx := SUC f.cf_state.vs_inst_idx)
+         stk' f'.cf_params (DRESTRICT f'.cf_prov (COMPL (set f'.cf_inst.inst_outputs)))
+         (tn' with t_var := DRESTRICT f'.cf_tvar (COMPL (set f'.cf_inst.inst_outputs)))
+         f'.cf_fn (t1 with vs_inst_idx := SUC f'.cf_state.vs_inst_idx)) /\
+  ^return_case
+Proof
+  cheat
+QED
+
+(* 6. A window's position facts.  One step further is in a window only if
+   this position is, or is a copy. *)
+Theorem ru_drop_window_position:
+  (?b e. revert_forward_pair bb b e /\ b < SUC k /\ SUC k <= e) ==>
+  (?b e. revert_forward_pair bb b e /\ b < k /\ k <= e) \/
+  ?e. revert_forward_pair bb k e
+Proof
+  cheat
+QED
+
+(* 7. No position after a copy holds an ALLOCA, so none is skipped there. *)
+Theorem ru_drop_window_no_alloca:
+  revert_forward_pair bb b e /\ b < k /\ k <= e ==>
+  ?i. get_instruction bb k = SOME i /\ (i.inst_opcode = ASSIGN \/ i.inst_opcode = REVERT)
+Proof
+  cheat
+QED
+
+(* 8. Dropping unused ALLOCAs keeps every window, with the same copy. *)
+Theorem ru_drop_window_filter:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ unused_alloca_drop fn fn' /\
+  MEM bb fn.fn_blocks /\ revert_forward_pair bb b e ==>
+  revert_forward_pair
+    (bb with bb_instructions := FILTER (\i. MEM i (fn_insts fn')) bb.bb_instructions)
+    (LENGTH (FILTER (\i. MEM i (fn_insts fn')) (TAKE b bb.bb_instructions)))
+    (LENGTH (FILTER (\i. MEM i (fn_insts fn')) (TAKE e bb.bb_instructions))) /\
+  EL (LENGTH (FILTER (\i. MEM i (fn_insts fn')) (TAKE b bb.bb_instructions)))
+    (FILTER (\i. MEM i (fn_insts fn')) bb.bb_instructions) = EL b bb.bb_instructions
+Proof
+  cheat
+QED
+
+(* 9. No case but the copy's step enters a window: an ordinary step, a
+   block entry, the caller's next instruction after a return. *)
+Theorem ru_drop_pair_stays:
+  (!fuel ctx fn i s s'.
+     step_inst fuel ctx i s = OK s' /\ ~is_terminator i.inst_opcode /\
+     ~^source_after /\ ~in_revert_forward fn s ==>
+     ~^(after_copy ``fn:ir_function`` ``s' with vs_inst_idx := SUC s.vs_inst_idx``)) /\
+  (!fn s s1. enters_block fn s s1 ==> ~^(after_copy ``fn:ir_function`` ``s1:venom_state``)) /\
+  (!fn i s u.
+     wf_function fn /\ active_inst fn i s /\ i.inst_opcode = INVOKE /\
+     u.vs_current_bb = s.vs_current_bb ==>
+     ~^(after_copy ``fn:ir_function`` ``u with vs_inst_idx := SUC s.vs_inst_idx``))
+Proof
+  cheat
+QED
+
+(* 10. The step of a copy that opens a window: pair arm to tail arm. *)
+Theorem ru_drop_copy_step:
+  ^drop_input /\ ^lo_facts ==>
+  !stk PG G tn fn i s stk' PG' G' tn' fn' t fuel.
+    ^guarded_source /\ in_revert_forward fn s /\ ~^source_after /\
+    ru_drop_inv vs Ck C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' i t ==>
+    case (step_inst fuel Ck i s, step_inst fuel C' i t) of
+      (OK s', OK t') =>
+        (!next. active_inst fn' next (t' with vs_inst_idx := SUC t.vs_inst_idx) ==>
+           active_inst fn next (s' with vs_inst_idx := SUC s.vs_inst_idx) /\
+           ru_drop_inv vs Ck C' lo D
+             stk PG (step_prov PG G i s') (step_taint i s s' tn) fn next
+             (s' with vs_inst_idx := SUC s.vs_inst_idx)
+             stk' PG' (step_prov PG' G' i t') (step_taint i t t' tn') fn' next
+             (t' with vs_inst_idx := SUC t.vs_inst_idx))
+    | (Abort ab s', Abort ab' t') => ab' = ab /\ ab <> Revert_abort
+    | (Error e, Error e') => T
+    | _ => F
+Proof
+  cheat
+QED
+
+(* 11. The step of an ASSIGN inside a window: tail arm to tail arm. *)
+Theorem ru_drop_assign_step:
+  ^drop_input /\ ^lo_facts ==>
+  !stk PG G tn fn i s stk' PG' G' tn' fn' t fuel.
+    ^guarded_source /\ ^source_after /\ i.inst_opcode <> REVERT /\
+    ru_drop_inv vs Ck C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' i t ==>
+    case (step_inst fuel Ck i s, step_inst fuel C' i t) of
+      (OK s', OK t') =>
+        (!next. active_inst fn' next (t' with vs_inst_idx := SUC t.vs_inst_idx) ==>
+           active_inst fn next (s' with vs_inst_idx := SUC s.vs_inst_idx) /\
+           ru_drop_inv vs Ck C' lo D
+             stk PG (step_prov PG G i s') (step_taint i s s' tn) fn next
+             (s' with vs_inst_idx := SUC s.vs_inst_idx)
+             stk' PG' (step_prov PG' G' i t') (step_taint i t t' tn') fn' next
+             (t' with vs_inst_idx := SUC t.vs_inst_idx))
+    | (Error e, Error e') => T
+    | _ => F
+Proof
+  cheat
+QED
+
+(* 12. The final use at the window's REVERT, from the tail arm's equal
+   bytes. *)
+Theorem o2_drop_revert_forward_returndata:
+  ^drop_input ==> ^drop_revert_clause
+Proof
+  cheat
+QED
+
+(* Held, admitted. *)
+Theorem o2_drop_stop_transfer:
+  ^drop_input ==> ^drop_stop_clause
+Proof
+  cheat
+QED
+
+(* 13. Pointer safety of the pair, and the driver's pointer run. *)
+Theorem ru_drop_ptr_run:
+  ^drop_input /\ ^lo_facts /\ ^drop_stop_clause ==>
+  boundary_union_ok F lo vs Ck (ru_drop_inv vs Ck C' lo D) /\
+  (pulls_back_plain F vs vs Ck C' (ru_drop_inv vs Ck C' lo D) ==> ptr_run_ok F lo C' vs)
+Proof
+  cheat
+QED
+
+(* 14. The output's taint bound and memory rows. *)
+Theorem ru_drop_taint_mem:
+  ^drop_input /\ ^lo_facts /\ ^drop_stop_clause /\
+  boundary_union_ok F lo vs Ck (ru_drop_inv vs Ck C' lo D) /\
+  pulls_back_plain F vs vs Ck C' (ru_drop_inv vs Ck C' lo D) ==>
+  taint_within F D C' vs /\ mem_inv raw_mem_ok C' vs /\
+  mem_inv dload_offset_ok C' vs /\ mem_inv dload_headroom_ok C' vs
+Proof
+  cheat
+QED
+
+val run_conclusion = ``
+  ctx_sim_fuel I D Ck C' vs vs /\
+  (!fuel u. run_context fuel Ck vs = Abort Revert_abort u ==>
+     ?u'. run_context fuel C' vs = Abort Revert_abort u' /\
+          u'.vs_returndata = u.vs_returndata) /\
+  (!name fn fn' lbl lbl' fuel.
+     Ck.ctx_entry = SOME name /\ lookup_function name Ck.ctx_functions = SOME fn /\
+     fn_entry_label fn = SOME lbl /\
+     lookup_function name C'.ctx_functions = SOME fn' /\ fn_entry_label fn' = SOME lbl' ==>
+     ?fuel' extra.
+       gas_events_blocks fuel' C' fn'
+         (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl'; vs_inst_idx := 0 |>) =
+       gas_events_blocks fuel Ck fn
+         (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>) ++
+       extra)``;
+
+(* 15. The big-step run: simulation, revert payload and gas events. *)
+Theorem ru_drop_runner:
+  ^drop_input /\ ^lo_facts /\ ^drop_stop_clause /\ ^drop_revert_clause ==>
+  ^run_conclusion
+Proof
+  cheat
+QED
+
+(* The stage. *)
+val source_next = SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_while_next);
+val target_next = SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_next);
+
+val func_after = after_copy ``func:ir_function`` ``s:venom_state``;
+val step_cases_tac =
+  Cases_on `step_inst fuel Ck j s` >>
+  qpat_assum `step_inst fuel C' j t = _` (fn th => simp_tac (srw_ss()) [th]);
+val window_next_tac =
+  step_cases_tac >>
+  disch_then drule >> strip_tac >>
+  rewrite_tac[pullback_at_def] >> goal_assum (first_assum o mp_then Any mp_tac) >>
+  irule source_next >> BETA_TAC >> metis_tac[];
+
+Theorem ru_drop_next[local]:
+  ^drop_input /\ ^lo_facts /\ ^drop_stop_clause ==> ^next_case
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  rename1 `step_inst fuel C' j t = OK t'` >>
+  rename1 `active_inst target next (t' with vs_inst_idx := _)` >>
+  rewrite_tac[mode_step_taint_false] >>
+  qpat_x_assum `pullback_at _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  rewrite_tac[Once pullback_at_def] >>
+  disch_then (qx_choosel_then [`stk0`,`PG0`,`G0`,`tn0`,`func`,`i`,`s`] strip_assume_tac) >>
+  imp_res_tac ru_drop_inv_drop_rel >>
+  `~decode_stop G0 tn0 func s` by metis_tac[] >>
+  `i = j` by fs[drop_rel_def, drop_pair_def, drop_revert_tail_def] >>
+  pop_assum SUBST_ALL_TAC >>
+  `active_inst func j s` by
+    metis_tac[frame_reachable_while_unrestricted,
+              o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active] >>
+  Cases_on `^func_after`
+  >- (
+    mp_tac ru_drop_assign_step >> impl_tac >- asm_rewrite_tac[] >>
+    disch_then (qspecl_then [`stk0`,`PG0`,`G0`,`tn0`,`func`,`j`,`s`,
+      `stk`,`PG`,`G`,`tn`,`target`,`t`,`fuel`] mp_tac) >>
+    impl_tac >- (asm_rewrite_tac[] >> strip_tac >> fs[is_terminator_def]) >>
+    window_next_tac) >>
+  Cases_on `in_revert_forward func s`
+  >- (
+    mp_tac ru_drop_copy_step >> impl_tac >- asm_rewrite_tac[] >>
+    disch_then (qspecl_then [`stk0`,`PG0`,`G0`,`tn0`,`func`,`j`,`s`,
+      `stk`,`PG`,`G`,`tn`,`target`,`t`,`fuel`] mp_tac) >>
+    impl_tac >- asm_rewrite_tac[] >>
+    window_next_tac) >>
+  `drop_pair vs Ck C' lo D stk0 PG0 G0 tn0 func j s stk PG G tn target j t /\
+   frame_reachable F vs C' stk PG G tn target j t` by
+    (qpat_x_assum `ru_drop_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+     rewrite_tac[ru_drop_inv_def] >> metis_tac[]) >>
+  qpat_x_assum `drop_pair _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  rewrite_tac[drop_pair_def] >> strip_tac >>
+  mp_tac ru_drop_core_step >> impl_tac >- asm_rewrite_tac[] >>
+  disch_then (qspecl_then [`stk0`,`PG0`,`G0`,`tn0`,`func`,`j`,`s`,`target`,`t`,
+    `n`,`a`,`U`,`B`,`HP`,`H`,`sites`,`MAP (\f. f.cf_state) stk`,`fuel`] mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  step_cases_tac >>
+  rename1 `step_inst fuel Ck j s = OK s'` >>
+  disch_then (fn th => first_assum (strip_assume_tac o MATCH_MP th)) >>
+  rename1 `active_inst func after (s' with vs_inst_idx := _)` >>
+  mp_tac ru_drop_ghost_step >> impl_tac >- asm_rewrite_tac[] >>
+  disch_then (qspecl_then [`stk0`,`PG0`,`G0`,`tn0`,`func`,`j`,`s`,`stk`,`PG`,`G`,`tn`,
+    `target`,`t`,`n`,`a`,`U`,`B`,`HP`,`H`,`sites`,`fuel`,`s'`,`t'`,`after`,`sites'`] mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  mp_tac ru_drop_entry >> impl_tac >- asm_rewrite_tac[] >>
+  disch_then (match_mp_tac o last o CONJUNCTS) >>
+  qexistsl_tac [`stk0`,`PG0`,`step_prov PG0 G0 j s'`,`step_taint j s s' tn0`,`func`,
+    `after`,`s' with vs_inst_idx := SUC s.vs_inst_idx`] >>
+  asm_rewrite_tac[] >> rpt conj_tac
+  >- (irule source_next >> BETA_TAC >> metis_tac[])
+  >- (rewrite_tac[drop_aligned_def] >> asm_rewrite_tac[] >> metis_tac[])
+  >- (irule (cj 1 ru_drop_pair_stays) >> metis_tac[]) >>
+  irule target_next >> metis_tac[]
+QED
+
+Theorem ru_drop_stage:
+  ^drop_input /\ ^drop_stop_clause ==>
+  src_inv_of F o2_ptr_ok D C' vs /\ ^run_conclusion
+Proof
+  strip_tac >>
+  `?lo. ^lo_facts` by
+    (qpat_assum `src_inv_of _ _ _ _ _` mp_tac >> rewrite_tac[src_inv_of_def] >> metis_tac[]) >>
+  mp_tac ru_drop_statics >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  mp_tac ru_drop_ptr_run >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  `pulls_back_plain F vs vs Ck C' (ru_drop_inv vs Ck C' lo D)` by (
+    rewrite_tac[pulls_back_plain_def] >>
+    match_mp_tac frame_pullback_from_cases >>
+    rewrite_tac[pullback_cases_def] >> BETA_TAC >>
+    mp_tac ru_drop_entry >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+    mp_tac ru_drop_next >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+    mp_tac ru_drop_call_return >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+    rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  mp_tac ru_drop_taint_mem >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  mp_tac o2_drop_revert_forward_returndata >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  mp_tac ru_drop_runner >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  rewrite_tac[src_inv_of_def, ptr_discipline_of_run_ok] >>
+  metis_tac[]
+QED
