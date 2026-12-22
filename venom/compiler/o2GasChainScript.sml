@@ -23,10 +23,8 @@ Proof
   cheat
 QED
 
-(* The prefix's hypotheses without dead_wf D, which the chain takes inside. *)
 val prefix_hyps =
-  list_mk_conj (filter (not o same_const ``dead_wf`` o fst o strip_comb)
-    (strip_conj (fst (dest_imp (concl o2PrefixStageFoldTheory.o2_prefix_stage)))));
+  fst (dest_imp (concl o2PrefixStageFoldTheory.o2_prefix_stage));
 val stretch_hyps =
   fst (dest_imp (concl o2StretchStageFoldTheory.o2_stretch_stage));
 

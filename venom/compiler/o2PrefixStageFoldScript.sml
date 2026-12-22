@@ -16,7 +16,7 @@ Ancestors
   o2PtrRunDriver o2DseStale o2RunKeepBoundary o2TransportDrop
   removeUnusedProofs o2PassContract
   o1PassContract o1PassLift ptrDiscipline o2DataLabelRefs mem2varDefs
-  makeSsaCurrentPlacementDefs gasEventPadding gasEvents
+  makeSsaCurrentPlacementDefs loadElimSites gasEventPadding gasEvents
   dftRunRel venomPassSchedule venomWf venomExecSemantics venomInst list
 
 (* ===== Clause templates ===== *)
@@ -386,34 +386,36 @@ QED
    one state, RemoveUnused over every padding, the paddings chosen
    backwards from the target by o2_gas_fill.  Run facts are read before
    the first RemoveUnused, where the state is the source's; label facts
-   at every position, where each state has the target's labels. *)
+   at every position, where each state has the target's labels.  One source
+   state serves every D. *)
 Theorem o2_prefix_compose:
-  (!k vs. 1 <= k /\ k <= 37 /\ ~MEM k [28; 33; 36] /\
-     o1_run_state_ok vs /\ Row (k - 1) (all_at C form (k - 1)) vs /\
+  (!D k vs. dead_wf D /\ 1 <= k /\ k <= 37 /\ ~MEM k [28; 33; 36] /\
+     o1_run_state_ok vs /\ Row D (k - 1) (all_at C form (k - 1)) vs /\
      (k - 1 < 27 ==> Run (k - 1) (all_at C form (k - 1)) vs) /\
      Lbl (k - 1) (all_at C form (k - 1)) vs.vs_labels /\
      (k = 37 ==> fmp_variant_room NONE (all_at C form 37) vs) ==>
      ctx_sim_fuel I D (all_at C form (k - 1)) (all_at C form k) vs vs /\
-     Row k (all_at C form k) vs /\
+     Row D k (all_at C form k) vs /\
      ^(revert k1 k vs vs) /\ ^(prefix k1 k same vs vs)) /\
-  (!k vs vs'. MEM k [28; 33; 36] /\
+  (!D k vs vs'. dead_wf D /\ MEM k [28; 33; 36] /\
      o1_run_state_ok vs' /\ gas_variant vs vs' /\
      ^(pad k1 (ru_del k) vs vs') /\
      ctx_labels_bound (all_at C form (k - 1)) vs.vs_labels /\
-     Row (k - 1) (all_at C form (k - 1)) vs ==>
+     Row D (k - 1) (all_at C form (k - 1)) vs ==>
      ctx_sim_fuel I D (all_at C form (k - 1)) (all_at C form k) vs vs' /\
-     Row k (all_at C form k) vs' /\
+     Row D k (all_at C form k) vs' /\
      ^(revert k1 k vs vs') /\ ^(prefix k1 k (filtered (ru_del k)) vs vs')) /\
-  (!k. k <= 37 ==> o1_ctx_shape_at ShapeO2 (all_at C form k)) /\
-  dead_wf D ==>
+  (!k. k <= 37 ==> o1_ctx_shape_at ShapeO2 (all_at C form k)) ==>
   !w. o1_run_state_ok w /\
       (!k. k <= 37 ==> ctx_labels_bound (all_at C form k) w.vs_labels) /\
       (!k. k <= 37 ==> Lbl k (all_at C form k) w.vs_labels) ==>
       ?vs. gas_variant vs w /\
-           (Row 0 (all_at C form 0) vs /\ (!k. Run k (all_at C form k) vs) /\
+           (!D.
+            dead_wf D /\ Row D 0 (all_at C form 0) vs /\
+            (!k. Run k (all_at C form k) vs) /\
             fmp_variant_room NONE (all_at C form 37) w ==>
             ctx_sim_fuel I D (all_at C form 0) (all_at C form 37) vs w /\
-            Row 37 (all_at C form 37) w /\
+            Row D 37 (all_at C form 37) w /\
             ^(revert ``0`` ``37`` vs ``w:venom_state``) /\
             ^(pad ``0`` stage_del vs ``w:venom_state``) /\
             ^(prefix ``0`` ``37`` (filtered stage_del) vs ``w:venom_state``))
@@ -474,14 +476,14 @@ Theorem o2_prefix_stage:
      ^(ok_supply_steps ``EL (k - 1) o2_fn_passes`` (at k1) (at k))) /\
   EVERY m2v_promotable_wf (all_at C form 8).ctx_functions /\
   EVERY m2v_return_size_bounded (all_at C form 8).ctx_functions /\
-  EVERY make_ssa_retained_phis_non_degenerate (all_at C form 9).ctx_functions /\
-  dead_wf D ==>
+  EVERY make_ssa_retained_phis_non_degenerate (all_at C form 9).ctx_functions ==>
   !w. o1_run_state_ok w /\
       (!k. k <= 37 ==> ctx_labels_bound (all_at C form k) w.vs_labels) /\
       ^(value_labels (at ``28``) ``w.vs_labels``) ==>
       ?vs.
         gas_variant vs w /\
-        (src_inv_of F o2_ptr_ok D (all_at C form 0) vs /\
+        (!D.
+         dead_wf D /\ src_inv_of F o2_ptr_ok D (all_at C form 0) vs /\
          (!k. MEM k [16; 25] ==>
               ^(le_run (at k) vs) /\ o2_stale_run_ok (all_at C form k) vs) /\
          fmp_variant_room NONE (all_at C form 37) w ==>
@@ -518,7 +520,7 @@ Theorem o2_prefix_stage:
               extra))
 Proof
   strip_tac >>
-  mp_tac (BETA_RULE (Q.SPECL [`\k. if k = 37 then o1_static_inv D
+  mp_tac (BETA_RULE (Q.SPECL [`\D k. if k = 37 then o1_static_inv D
                                     else src_inv_of F o2_ptr_ok D`,
                                 `\j X s. MEM j [16; 25] ==> ^(le_run ``X:venom_context`` ``s:venom_state``) /\
                                          o2_stale_run_ok X s`,
