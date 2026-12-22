@@ -5,6 +5,8 @@ Ancestors
   stmtLowering compileEnv venomInst list pair pred_set runtimeUnitShapeMods
   runtimePeakMemoryStmtAll runtimePeakMemoryStmt runtimePeakMemoryExprAll
   runtimePeakMemoryExpr supportedStmtTraverseFalse supportedTraverseFalse
+  ctorGeneratorShape ctorRegisterShape loweringShapeRules loweringFunctionOpcodes
+  context emitHelper
 
 (* Supplier lane. Obtain the scoped witness at the always-true window
    and the bare linked region at the actual window. *)
@@ -108,6 +110,69 @@ Theorem linked_internal_package_regions_scoped:
         (SND (compile_internal_function ce ps buf nr key tr vw ctor im ss rt st))) packages
 Proof
   cheat
+QED
+
+Triviality ctor_scoped_prefix_shape:
+  cenv_static_mode_ok F ce /\ ce.ce_return_pc = NONE ==>
+  shape_mode_step (K T) F F compiler_label (\st. T)
+    (do compile_entry_checks 0 pay;
+        imm <- (if cap > 0 then do p <- compile_fixed_region_with_id cap;
+                   return (SND p).buf_operand od else return (Lit 0w));
+        env <- compile_register_constructor_args
+          (ce with ce_imm_alloca := (if cap > 0 then SOME imm else NONE)) args 0 data_size;
+        (if nr then compile_nonreentrant_lock key tr vw else return ());
+        lbl <- fresh_label "ctor_exit";
+        return (imm,env with ce_ctor_exit_label := SOME lbl,lbl) od)
+    (\(imm,env,lbl) st. cenv_shape_mode_ok (K T) F st env /\ plain_operand (K T) st imm /\
+       env.ce_func_defaults = ce.ce_func_defaults /\ env.ce_struct_fields = ce.ce_struct_fields /\
+       env.ce_return_pc = NONE /\ env.ce_ctor_exit_label = SOME lbl /\ compiler_label lbl)
+Proof
+  strip_tac >> irule shape_step_ignore_bind_mode >> qexists_tac `\u st. T` >>
+  reverse conj_tac >- simp[compile_entry_checks_shape_mode] >> gen_tac >> BETA_TAC >>
+  irule shape_step_bind_mode >> qexists_tac `\imm st. plain_operand (K T) st imm` >>
+  reverse conj_tac
+  >- (IF_CASES_TAC
+      >- (irule shape_step_bind_mode >> qexists_tac `\p st. plain_operand (K T) st (SND p).buf_operand` >>
+          reverse conj_tac >- irule deploy_fixed_region_plain_mode >>
+          gen_tac >> BETA_TAC >> irule shape_step_return_mode >> simp[]) >>
+      irule shape_step_return_mode >> simp[plain_operand_def,stackPlanTypesTheory.is_label_operand_def]) >>
+  qx_gen_tac `imm` >> BETA_TAC >> irule shape_step_bind_mode >>
+  qexists_tac `\env st. cenv_shape_mode_ok (K T) F st env /\ plain_operand (K T) st imm /\
+    env.ce_func_defaults = ce.ce_func_defaults /\ env.ce_struct_fields = ce.ce_struct_fields /\
+    env.ce_return_pc = NONE` >>
+  reverse conj_tac >-
+    (qmatch_goalsub_abbrev_tac `compile_register_constructor_args ce0 args 0 data_size` >>
+     `!st. plain_operand (K T) st imm ==> cenv_shape_mode_ok (K T) F st ce0` by
+       (rpt strip_tac >> simp[Abbr `ce0`] >> irule cenv_shape_ok_install_imm_alloca_mode >>
+        simp[] >> metis_tac[cenv_static_ok_shape_ok_mode]) >>
+     `ce0.ce_return_pc = NONE /\ ce0.ce_func_defaults = ce.ce_func_defaults /\
+       ce0.ce_struct_fields = ce.ce_struct_fields` by simp[Abbr `ce0`] >>
+     mp_tac (Q.SPECL [`args`,`ce0`,`0`,`data_size`]
+       (Q.INST [`VP` |-> `K T`,`static` |-> `F`] compile_register_constructor_args_shape_mode)) >>
+     simp[shape_mode_step_def] >> rpt strip_tac >> first_x_assum drule_all >> strip_tac >>
+     metis_tac[plain_operand_mono_mode, register_constructor_args_defaults,
+       register_constructor_args_struct_fields, pairTheory.FST]) >>
+  qx_gen_tac `env` >> BETA_TAC >> irule shape_step_ignore_bind_mode >>
+  qexists_tac `\u st. cenv_shape_mode_ok (K T) F st env /\ plain_operand (K T) st imm /\
+    env.ce_func_defaults = ce.ce_func_defaults /\ env.ce_struct_fields = ce.ce_struct_fields /\
+    env.ce_return_pc = NONE` >>
+  reverse conj_tac >-
+    (Cases_on `nr` >> simp[shape_step_return_mode] >>
+     mp_tac (Q.SPECL [`F`,`compiler_label`,`key`,`tr`,`vw`]
+       (Q.INST [`VP` |-> `K T`,`static` |-> `F`] compile_nonreentrant_lock_shape_mode)) >>
+     simp[shape_mode_step_def] >> rpt strip_tac >> first_x_assum drule_all >> strip_tac >>
+     metis_tac[plain_operand_mono_mode, SIMP_RULE bool_ss [shape_mode_stable_def]
+       (Q.SPEC `env` (Q.INST [`VP` |-> `K T`,`static` |-> `F`] cenv_shape_ok_stable_mode))]) >>
+  gen_tac >> BETA_TAC >> irule shape_step_bind_mode >>
+  qexists_tac `\lbl st. (cenv_shape_mode_ok (K T) F st env /\ plain_operand (K T) st imm /\
+    env.ce_func_defaults = ce.ce_func_defaults /\ env.ce_struct_fields = ce.ce_struct_fields /\
+    env.ce_return_pc = NONE) /\ compiler_label lbl` >>
+  reverse conj_tac >-
+    (ho_match_mp_tac shape_step_fresh_label_mode >> simp[shape_mode_stable_def] >>
+     metis_tac[plain_operand_mono_mode, SIMP_RULE bool_ss [shape_mode_stable_def]
+       (Q.SPEC `env` (Q.INST [`VP` |-> `K T`,`static` |-> `F`] cenv_shape_ok_stable_mode))]) >>
+  qx_gen_tac `lbl` >> BETA_TAC >> irule shape_step_return_mode >>
+  simp[cenv_shape_mode_ok_def,jump_label_ok_def] >> metis_tac[]
 QED
 
 Theorem deploy_constructor_entry_region_scoped:
