@@ -69,7 +69,7 @@ Theorem word_return_reached_suffix[local]:
     (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
     t.vs_current_bb = sm.cs_current_bb /\
     t.vs_inst_idx = LENGTH sm.cs_current_insts) ==>
-  gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG)
+  gas_outcome_full_mods retaint (DF, lo, explicit, ctx, func, PG)
     cenv.ce_modules cx st0 (raise (ReturnException v)) (mid,t,G1,tn1) Q
     (\H res ee gt r.
       (!tail. stmt_exit_ptr
@@ -104,7 +104,7 @@ Proof
      simp[call_ctx_rel_def]) >>
   drule_all return_word_suffix_origin_ptr_taint >>
   disch_then (qx_choosel_then [`Gf`, `tf`] strip_assume_tac o Q.INST [`tn` |-> `tn1`, `G` |-> `G1`] o SPEC_ALL) >>
-  irule gas_outcome_full_mods_exit >> simp[] >>
+  irule gasOutcomeFullComposeTheory.gas_outcome_full_mods_exit >> simp[] >>
   qexistsl_tac [`Gf`, `mid`,
     `IntRet <|iret_values := [typed_val_to_w256 tv v]; iret_adopt_fmp := NONE|>
       (return_unlock_state cenv t)`, `INR (ReturnException v)`, `tf`] >>
@@ -183,8 +183,8 @@ Theorem selected_word_return_frag_mods:
     ~cx.txn.is_static /\ FST (SND (SND cenv.ce_nonreentrant))) /\
   is_word_type ty /\ evaluate_type (get_tenv cx) ty = SOME tv /\
   IS_SOME (type_stmt env ty (Return (SOME e))) /\
-  expr_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es ==>
-  stmt_frag_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx
+  expr_sim_full_mods retaint (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es ==>
+  stmt_frag_full_mods retaint (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx
     (\H v ee gt r. intret_q H func cenv cx tv v ee r /\
       !ir u. r = IntRet ir u ==>
         immutable_frame_mods func cenv cx (ee with scopes := []) u /\

@@ -14,7 +14,7 @@ fun lower_equality literal_kind expected_shape = let
      \ \"right\":{\"ast_type\":\"" ^ literal_kind ^ "\",\"value\":\"0x61\",\
      \          \"type\":{\"name\":\"Bytes\",\"length\":1}}}")
   val comparison = rhs (concl (EVAL ``translate_expr
-    (module_expr_ctx [] (0:int) NONE [] [] [] []) ^source``))
+    (module_expr_ctx FEMPTY [] (0:int) NONE [] [] [] []) ^source``))
   val env = ``build_compile_env [] External Nonpayable "check"
     [("data", BaseT (BytesT (Dynamic 1)))] (BaseT BoolT) [] F``
   val lowered = EVAL ``

@@ -66,7 +66,7 @@ Theorem rest_word_membership_ctor_header_full_joint:
       (elem_size_in_location cenv LocCode ety) (word_scale LocCode)
       (compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca LocCode) (SOME cap) is_in sm = (op,sb) /\
     (!H. guard H ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G H,TF H) [] (OK t,GF H,TFF H) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G H,TF H) [] (OK t,GF H,TFF H) /\
       membership_loop_frame sa (G H) (TF H) s (GF H) (TFF H) t /\
       eval_operand len t = SOME (n2w n) /\ op_prov (GF H) len = NONE /\ op_taint (TFF H) len = {} /\
       ~t.vs_halted /\ allocas_from lo t /\ t.vs_current_bb = sm.cs_current_bb /\
@@ -141,7 +141,7 @@ Resume rest_word_membership_ctor_header_full_joint[none]:
   `ptr_inst_ok (DF H) lo 0 ctx fn (G H) (TF H) ins s` by
     suspend "none_check" >>
   qexistsl_tac [`g`, `tn`] >> conj_tac
-  >- (`inst_seq_ptr (DF H) lo ctx fn PG (G H) (TF H) code s g tn` by
+  >- (`inst_seq_ptr F (DF H) lo ctx fn PG (G H) (TF H) code s g tn` by
         (`step_inst_base ins s = OK u` by
           simp[Abbr `ins`, mk_inst_def, step_inst_base_opcode_eqs, exec_read1_def] >>
          pure_asm_rewrite_tac[inst_seq_ptr_def] >> simp[] >> metis_tac[]) >>
@@ -153,9 +153,10 @@ Resume rest_word_membership_ctor_header_full_joint[none]:
         (metis_tac[]) >>
       `(ctx_has_dalloca ctx ==>
         !pre i post v. code = pre ++ i::post /\ run_inst_seq pre s = OK v ==>
-          unitTransformDefs$dalloca_no_wrap i v)` by
+          unitTransformDefs$dalloca_no_wrap i v /\
+          (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i v))` by
         simp[] >>
-      drule_all run_inst_seq_gas_origin_ptr_path >> simp[]) >>
+      drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >> simp[]) >>
   suspend "none_post"
 QED
 
@@ -241,7 +242,7 @@ Resume rest_word_membership_ctor_header_full_joint[some_finish]:
     simp[instIdxIndepTheory.step_inst_inst_idx_indep,
       instIdxIndepTheory.exec_result_map_def, Abbr `li`, mk_inst_def, is_terminator_def] >>
   qexistsl_tac [`g`, `tn`] >> conj_tac
-  >- (`inst_seq_ptr (DF H) lo ctx fn PG (G H) (TF H) code s g tn` by
+  >- (`inst_seq_ptr F (DF H) lo ctx fn PG (G H) (TF H) code s g tn` by
         (pure_asm_rewrite_tac[inst_seq_ptr_def] >> simp[] >> metis_tac[]) >>
       `EVERY (\ins. ins.inst_opcode <> INVOKE /\ ~is_terminator ins.inst_opcode) code /\
        FILTER (\ins. ins.inst_opcode = GAS) code = []` by
@@ -250,9 +251,10 @@ Resume rest_word_membership_ctor_header_full_joint[some_finish]:
        isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions)` by metis_tac[] >>
       `(ctx_has_dalloca ctx ==>
         !pre i post v. code = pre ++ i::post /\ run_inst_seq pre s = OK v ==>
-          unitTransformDefs$dalloca_no_wrap i v)` by
+          unitTransformDefs$dalloca_no_wrap i v /\
+          (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i v))` by
         simp[] >>
-      drule_all run_inst_seq_gas_origin_ptr_path >> simp[]) >>
+      drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >> simp[]) >>
   suspend "some_post"
 QED
 
@@ -319,7 +321,7 @@ Theorem rest_word_membership_ctor_header_const_full_joint:
       (elem_size_in_location cenv LocCode ety) (word_scale LocCode)
       (compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca LocCode) (SOME cap) is_in sm = (op,sb) /\
     (!H:'h. guard H ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,TF) [] (OK t,GF,TFF) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,TF) [] (OK t,GF,TFF) /\
       membership_loop_frame sa G TF s GF TFF t /\
       eval_operand len t = SOME (n2w n) /\ op_prov GF len = NONE /\ op_taint TFF len = {} /\
       ~t.vs_halted /\ allocas_from lo t /\ t.vs_current_bb = sm.cs_current_bb /\
@@ -387,7 +389,7 @@ Resume rest_word_membership_ctor_header_const_full_joint[none]:
   `step_prov PG G ins u = g /\ step_taint ins s u TF = tn` by suspend "none_ghost" >>
   `ptr_inst_ok (DF H) lo 0 ctx fn G TF ins s` by suspend "none_check" >>
   conj_tac
-  >- (`inst_seq_ptr (DF H) lo ctx fn PG G TF code s g tn` by
+  >- (`inst_seq_ptr F (DF H) lo ctx fn PG G TF code s g tn` by
         (`step_inst_base ins s = OK u` by
           simp[Abbr `ins`, mk_inst_def, step_inst_base_opcode_eqs, exec_read1_def] >>
          pure_asm_rewrite_tac[inst_seq_ptr_def] >> simp[] >> metis_tac[]) >>
@@ -398,14 +400,15 @@ Resume rest_word_membership_ctor_header_const_full_joint[none]:
        isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions)` by metis_tac[] >>
       `(ctx_has_dalloca ctx ==>
         !pre i post v. code = pre ++ i::post /\ run_inst_seq pre s = OK v ==>
-          unitTransformDefs$dalloca_no_wrap i v)` by
+          unitTransformDefs$dalloca_no_wrap i v /\
+          (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i v))` by
         (strip_tac >> rpt strip_tac >>
          `MEM i code` by simp[] >>
-         irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+         `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
          qpat_x_assum `MEM i code` mp_tac >>
          qpat_assum `code = [ins]` (fn th => pure_rewrite_tac[th, MEM]) >>
          strip_tac >> simp[Abbr `ins`, mk_inst_def]) >>
-      drule_all run_inst_seq_gas_origin_ptr_path >> simp[]) >>
+      drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >> simp[]) >>
   suspend "none_post"
 QED
 
@@ -486,7 +489,7 @@ Resume rest_word_membership_ctor_header_const_full_joint[some_finish]:
     simp[instIdxIndepTheory.step_inst_inst_idx_indep,
       instIdxIndepTheory.exec_result_map_def, Abbr `li`, mk_inst_def, is_terminator_def] >>
   conj_tac
-  >- (`inst_seq_ptr (DF H) lo ctx fn PG G TF code s g tn` by
+  >- (`inst_seq_ptr F (DF H) lo ctx fn PG G TF code s g tn` by
         (pure_asm_rewrite_tac[inst_seq_ptr_def] >> simp[] >> metis_tac[]) >>
       `EVERY (\ins. ins.inst_opcode <> INVOKE /\ ~is_terminator ins.inst_opcode) code /\
        FILTER (\ins. ins.inst_opcode = GAS) code = []` by
@@ -495,14 +498,15 @@ Resume rest_word_membership_ctor_header_const_full_joint[some_finish]:
        isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions)` by metis_tac[] >>
       `(ctx_has_dalloca ctx ==>
         !pre i post v. code = pre ++ i::post /\ run_inst_seq pre s = OK v ==>
-          unitTransformDefs$dalloca_no_wrap i v)` by
+          unitTransformDefs$dalloca_no_wrap i v /\
+          (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i v))` by
         (strip_tac >> rpt strip_tac >>
          `MEM i code` by simp[] >>
-         irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+         `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
          qpat_x_assum `MEM i code` mp_tac >>
          qpat_assum `code = [ai;li]` (fn th => pure_rewrite_tac[th, MEM]) >>
          strip_tac >> simp[Abbr `ai`, Abbr `li`, mk_inst_def]) >>
-      drule_all run_inst_seq_gas_origin_ptr_path >> simp[]) >>
+      drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >> simp[]) >>
   suspend "some_post"
 QED
 

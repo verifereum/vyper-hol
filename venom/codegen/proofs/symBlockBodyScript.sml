@@ -14,7 +14,7 @@ Ancestors
   decodeReadGuard
   symFrameBoundary symFrameControl symFrameInvoke symFrameInst symFnSimSpec
   symBodyCanonicalSelected symBodyCanonicalSuccessor
-  codegenSymRel fnBlockBody fnBlockBodySteps fnSimSpec asmSymBridge
+  codegenSymRel codegenSymO2Mode o2UnitShapeDefs fnBlockBody fnBlockBodySteps fnSimSpec asmSymBridge
   asmSymSem frameRel contextCodegenRel codegenRel unitShapeDefs
   venomExecSemantics venomState venomInst fnPlanLineageEntryProduction symBodyAlgebra symBlockBodyOwnCore symBodyCanonicalClient symBodyStaticFacts symBodyOrdinaryOwn symBodyTerminalOwn symBodyInvokeCanonical symBodyJumpOwn symFrameBoundaryPairing asmSymOwnStep symBodyJumpPointwise
 
@@ -55,7 +55,51 @@ Definition sym_body_result_def:
 End
 
 (* Symbolic execution at supplied label offsets and own-code bytes. *)
-Definition sym_body_result_own_def:
+Definition sym_body_result_own_at_def:
+  sym_body_result_own_at sh allow_own lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0
+      as ss res <=>
+    (!vs'. res = Halt vs' ==>
+       ?n as'. asm_steps lo o2pc prog n as = AsmHalt as' /\
+               venom_asm_terminal_rel vs' as' /\
+               sym_terminal (sym_steps_mode_at sh allow_own prog env own n ss)) /\
+    (!a vs'. res = Abort a vs' ==>
+       ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as') \/
+                (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as')) /\
+               venom_asm_terminal_rel vs' as' /\
+               (sym_terminal (sym_steps_mode_at sh allow_own prog env own n ss) \/
+                sym_decode_abort_at sh allow_own lo o2pc prog env own ctx as ss a vs')) /\
+    (!rv vs'. res = IntRet rv vs' ==>
+       ?n as' ss'. asm_steps lo o2pc prog n as = AsmOK as' /\
+               as'.as_pc = pc_ret /\
+               as'.as_stack = REVERSE rv.iret_values ++ rest /\
+               context_memory_rel cpl vs'.vs_memory as'.as_memory /\
+               (!b. context_spill_byte cpl b /\
+                    ~closure_spill_byte ctx cpl fn.fn_name b ==>
+                    read_byte b as'.as_memory = read_byte b mem0) /\
+               shared_state_rel vs' as' /\
+               sym_steps_mode_at sh allow_own prog env own n ss = SymOK ss' /\
+               asm_sym_rel_own_at sh lo prog env own as' ss' /\
+               ss'.sym_stack = MAP Val (REVERSE rv.iret_values) ++ srest /\
+               (!b. context_spill_byte cpl b /\
+                    ~closure_spill_byte ctx cpl fn.fn_name b ==>
+                    FLOOKUP ss'.sym_mem_labels b = FLOOKUP labs0 b) /\
+               (!b. b IN FDOM ss'.sym_mem_labels ==> context_spill_byte cpl b))
+End
+
+Definition sym_body_result_own_o1_def:
+  sym_body_result_own allow_own lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0 as ss res <=>
+    sym_body_result_own_at ShapeO1 allow_own lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0 as ss res
+End
+
+Theorem sym_body_result_own_at_o1[simp]:
+  sym_body_result_own_at ShapeO1 = sym_body_result_own
+Proof
+  simp[FUN_EQ_THM, sym_body_result_own_o1_def]
+QED
+
+Theorem sym_body_result_own_def:
+  !allow_own lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0 as ss
+    res.
   sym_body_result_own allow_own lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0
       as ss res <=>
     (!vs'. res = Halt vs' ==>
@@ -84,7 +128,10 @@ Definition sym_body_result_own_def:
                     ~closure_spill_byte ctx cpl fn.fn_name b ==>
                     FLOOKUP ss'.sym_mem_labels b = FLOOKUP labs0 b) /\
                (!b. b IN FDOM ss'.sym_mem_labels ==> context_spill_byte cpl b))
-End
+Proof
+  rpt gen_tac >>
+  simp[sym_body_result_own_o1_def, sym_body_result_own_at_def, sym_steps_mode_at_o1]
+QED
 
 Theorem sym_body_result_error:
   !lo o2pc prog env cp ctx fn mem0 pc_ret rest srest labs0 as ss e.
@@ -324,16 +371,6 @@ Proof
   simp[sym_body_result_def, asm_sym_rel_own_canonical] >> metis_tac[]
 QED
 
-Theorem body_inv_rest_placed:
-  body_inv rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
-    growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
-    block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs as Inv
-    ra pc_ret rest mem0 ==>
-  asm_block_at prog as.as_pc (execute_plan cpl.cp_initial_fmp rest_ops)
-Proof
-  simp[body_inv_reloc_specialize] >> metis_tac[body_inv_rest_placed_reloc_kernel]
-QED
-
 Theorem sym_body_revert_abort:
   body_inv rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
     growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
@@ -379,90 +416,6 @@ Proof
   disch_then (qspecl_then [`fuel`, `ctx`] mp_tac) >> strip_tac
   >- (simp[] >> drule_all sym_body_revert_abort >> simp[]) >>
   simp[sym_body_result_error]
-QED
-
-Theorem body_step_entry_inv:
-  body_inv rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
-    growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
-    block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs as Inv
-    ra pc_ret rest mem0 /\
-  k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
-  is_terminator inst.inst_opcode /\ step_inst fuel ctx inst vs = OK vs1 /\
-  ~vs1.vs_halted ==>
-  fn_entry_inv Inv ctx fn vs1
-Proof
-  simp[body_inv_reloc_specialize] >> metis_tac[body_step_entry_inv_reloc_kernel]
-QED
-
-Theorem body_jump_entry_lineage:
-  body_inv rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
-    growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
-    block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs as Inv
-    ra pc_ret rest mem0 /\
-  MEM t (cfg_succs_of cfg bb.bb_label) /\
-  dfs_block_state liveness dfg cfg fn
-    (init_cleanup_plan_state ch growth spill_base lbl_ctr) t ps_tdfs ==>
-  lineage_entry liveness dfg cfg fn
-    (init_cleanup_plan_state ch growth spill_base lbl_ctr) bb.bb_label t
-    (ps_tdfs with <| ps_stack := ps_after.ps_stack;
-                     ps_spilled := ps_after.ps_spilled |>)
-Proof
-  simp[body_inv_reloc_specialize] >> metis_tac[body_jump_entry_lineage_reloc_kernel]
-QED
-
-Theorem body_jump_entry_frame:
-  body_inv rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
-    growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
-    block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs as Inv
-    ra pc_ret rest mem0 /\
-  ps_tdfs.ps_alloc.sa_spill_base = spill_base /\
-  ps_tdfs.ps_alloc.sa_next_offset <= ps_end.ps_alloc.sa_next_offset /\
-  fn_frame_inv ctx cpl lo fn ra rest mem0 ps_after vs1 as1 ==>
-  fn_frame_inv ctx cpl lo fn ra rest mem0
-    (ps_tdfs with <| ps_stack := ps_after.ps_stack;
-                     ps_spilled := ps_after.ps_spilled |>) vs1 as1
-Proof
-  simp[body_inv_reloc_specialize] >> metis_tac[body_jump_entry_frame_reloc_kernel]
-QED
-
-Theorem body_jump_entry:
-  body_inv rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
-    growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
-    block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs as Inv
-    ra pc_ret rest mem0 /\
-  k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
-  is_terminator inst.inst_opcode /\
-  step_inst fuel ctx inst vs = OK vs1 /\ vs1 = jump_to t vs /\
-  MEM t (get_successors inst) /\
-  fn_frame_inv ctx cpl lo fn ra rest mem0 ps_after vs1 as1 /\
-  (!at. MEM at ps_after.ps_stack \/ at IN FDOM ps_after.ps_spilled ==>
-    operand_val (frame_view fn ra vs1) lo at =
-    operand_val (frame_view fn ra vs1) lo (normalize_operand dfg [] at)) /\
-  FLOOKUP lo t = SOME off /\ FLOOKUP o2pc off = SOME as1.as_pc ==>
-  ?tbb ps_tdfs tops tafter pe.
-    pe = ps_tdfs with <| ps_stack := ps_after.ps_stack;
-                         ps_spilled := ps_after.ps_spilled |> /\
-    ~vs1.vs_halted /\ vs1.vs_labels = vs.vs_labels /\
-    vs1.vs_call_ctx = vs.vs_call_ctx /\ vs1.vs_current_bb = t /\
-    vs1.vs_prev_bb = SOME bb.bb_label /\ tbb.bb_label = t /\
-    lookup_block vs1.vs_current_bb fn.fn_blocks = SOME tbb /\
-    tbb <> HD fn.fn_blocks /\ fn_reachable fn tbb.bb_label /\
-    lineage_entry liveness dfg cfg fn
-      (init_cleanup_plan_state ch growth spill_base lbl_ctr)
-      bb.bb_label tbb.bb_label pe /\
-    dfs_block_state liveness dfg cfg fn
-      (init_cleanup_plan_state ch growth spill_base lbl_ctr)
-      vs1.vs_current_bb ps_tdfs /\
-    generate_block_plan liveness dfg cfg fn tbb ps_tdfs = SOME (tops,tafter) /\
-    asm_block_at prog as1.as_pc (execute_plan cpl.cp_initial_fmp tops) /\
-    fn_frame_inv ctx cpl lo fn ra rest mem0 pe vs1 as1 /\
-    fn_entry_inv Inv ctx fn vs1 /\
-    (!at. MEM at pe.ps_stack \/ at IN FDOM pe.ps_spilled ==>
-      operand_val (frame_view fn ra vs1) lo at =
-      operand_val (frame_view fn ra vs1) lo (normalize_operand dfg [] at))
-Proof
-  rewrite_tac[body_inv_reloc_specialize] >> strip_tac >>
-  drule_all body_jump_entry_reloc_kernel >> simp[]
 QED
 
 Theorem sym_body_jump_continue:

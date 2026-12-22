@@ -402,7 +402,7 @@ QED
 Theorem fmp_stage_restore:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts ==>
   ?n t1 lo'.
@@ -667,7 +667,7 @@ QED
 Theorem fmp_stage_invoke_call:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn ivk s /\ active_inst fn ivk s /\
+  frame_reachable F vs C stk PG G tn fn ivk s /\ active_inst fn ivk s /\
   ~s.vs_halted /\ ivk.inst_opcode = INVOKE /\
   decode_invoke ivk = SOME (nm,ops) /\ C.ctx_entry <> SOME nm /\
   lookup_function nm C.ctx_functions = SOME callee /\
@@ -697,7 +697,7 @@ QED
 
 Theorem fmp_return_saved_restrict[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   fmp_saved_rel C' sm fmp0 raw0 stk ts /\
   EVERY (\f. w2n f.cf_state.vs_fmp <= cut) stk ==>
   fmp_saved_rel C' (DRESTRICT sm {key | FST key < cut}) fmp0 raw0 stk ts
@@ -717,7 +717,7 @@ QED
 Theorem fmp_stage_invoke_return:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C (f::stk) PG G tn fn rinst s /\
+  frame_reachable F vs C (f::stk) PG G tn fn rinst s /\
   active_inst fn rinst s /\ ~s.vs_halted /\
   fmp_stage_rel D C' sm fmp0 raw0 eom T (f::stk) PG G tn fn s lo t
     ((tc,lc)::ts) /\
@@ -750,7 +750,7 @@ Proof
     (drule ptr_reachable_stack_call_ctx >> simp[]) >>
   drule_all fmp_stage_ret_exec >> strip_tac >> gvs[] >>
   `?tn0. tn0.t_var = f.cf_tvar /\
-    frame_reachable vs C stk f.cf_params f.cf_prov tn0
+    frame_reachable F vs C stk f.cf_params f.cf_prov tn0
       f.cf_fn f.cf_inst f.cf_state /\
     active_inst f.cf_fn f.cf_inst f.cf_state /\
     f.cf_inst.inst_opcode = INVOKE /\

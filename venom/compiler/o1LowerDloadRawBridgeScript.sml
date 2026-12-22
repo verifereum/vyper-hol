@@ -122,12 +122,12 @@ QED
 
 Theorem ld_frame_raw_stack:
   !vs C stk PG G tn fn inst s.
-    frame_reachable vs C stk PG G tn fn inst s ==>
+    frame_reachable F vs C stk PG G tn fn inst s ==>
     (!name f. lookup_function name C.ctx_functions = SOME f ==> wf_function f) ==>
     wf_function fn /\ ld_raw_stack vs C stk fn s
 Proof
   `!vs C stk PG G tn fn inst s.
-    frame_reachable vs C stk PG G tn fn inst s ==>
+    frame_reachable F vs C stk PG G tn fn inst s ==>
     (!name f. lookup_function name C.ctx_functions = SOME f ==> wf_function f) ==>
     wf_function fn /\ EVERY (\f. wf_function f.cf_fn) stk /\
       ld_raw_stack vs C stk fn s` suffices_by metis_tac[] >>
@@ -201,13 +201,13 @@ Finalise ld_frame_raw_stack
 
 Theorem ld_frame_raw_reachable:
   (!name f. lookup_function name C.ctx_functions = SOME f ==> wf_function f) /\
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   raw_reachable vs C fn inst s
 Proof
   strip_tac >> drule_all ld_frame_raw_stack >> strip_tac >>
   irule ld_raw_stack_active >>
   conj_tac
-  >- (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+  >- (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
       simp[Once frame_reachable_cases] >> metis_tac[]) >>
   metis_tac[]
 QED

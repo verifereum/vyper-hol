@@ -24,7 +24,7 @@ Theorem ricf_execution_current_support_read_provenance:
   EVERY wf_function C.ctx_functions /\ EVERY wf_ssa C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\
+  ptr_discipline F lo C vs /\ active_inst fn inst s /\
   mem_read_ops inst = SOME ops /\
   id IN E /\ FST id = a /\ FLOOKUP B id = SOME (db,sz) /\ 0 < sz ==>
   op_prov G ops.iao_ofst <> SOME (db,sz)
@@ -93,10 +93,10 @@ Theorem ricf_execution_unmapped_support_read_exclusion:
   EVERY wf_function C.ctx_functions /\ EVERY wf_ssa C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\
   ~decode_stop G tn fn s /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  ptr_discipline F lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
   mem_read_ops inst = SOME ops /\ ops.iao_ofst = addr /\
   op_prov G addr = SOME (db,sz) /\ FLOOKUP sites (db,sz) = NONE /\
   MEM (off,len) (source_memory_read_ranges inst s) ==>
@@ -135,10 +135,10 @@ Theorem ricf_execution_unmapped_read:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\
   ~decode_stop G tn fn s /\
-  ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
+  ptr_discipline F lo C vs /\ ~in_revert_forward fn s /\
   mem_read_ops inst = SOME ops /\ ops.iao_ofst = addr /\
   (!name. addr = Var name ==> ~retpc_var fn name) /\
   op_taint tn addr = {} /\ eval_operand addr s = SOME x /\
@@ -155,7 +155,7 @@ Proof
      sites (ricf_complete_params PG s.vs_params) G tn s t /\
    ricf_support_agree B E tn s t` by
     fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     metis_tac[occ_frame_reachable_projection] >>
   `access_ok lo G fn inst s /\ lo <= vs.vs_alloca_next` by
     metis_tac[ptr_discipline_def, ptr_state_ok_def] >>
@@ -194,9 +194,9 @@ Theorem ricf_execution_read_bytes:
   EVERY wf_function C.ctx_functions /\ EVERY wf_ssa C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
   ~decode_stop G tn fn s /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  ptr_discipline F lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
   mem_read_ops inst = SOME ops /\ ops.iao_ofst = addr /\
   (!name. addr = Var name ==> ~retpc_var fn name) /\
   op_taint tn addr = {} /\ eval_operand addr s = SOME x /\
@@ -252,10 +252,10 @@ Theorem ricf_execution_observer_read:
   EVERY wf_function C.ctx_functions /\ EVERY wf_ssa C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\
   ~decode_stop G tn fn s /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  ptr_discipline F lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
   MEM inst.inst_opcode [SHA3;LOG;CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
   mem_read_ops inst = SOME ops /\ ops.iao_ofst = addr /\
   (!name. addr = Var name ==> ~retpc_var fn name) /\
@@ -265,7 +265,7 @@ Theorem ricf_execution_observer_read:
     read_memory (w2n x) len s = read_memory (w2n y) len t
 Proof
   strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def, ptr_state_ok_def] >>

@@ -22,11 +22,11 @@ QED
 Theorem ptr_paired_endpoint_cut_safety:
   ptr_paired_prefix R lp positions lo vs C Ct
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  ptr_discipline_upto lo n C vs /\ gas_cut n vs at.po_state ==>
-  frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
+  ptr_discipline_upto F lo n C vs /\ gas_cut n vs at.po_state ==>
+  frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
     a.po_fn a.po_inst a.po_state /\
   gas_cut n vs a.po_state /\
-  (frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C
+  (frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C
       a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
    ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state ==>
    access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\

@@ -60,7 +60,7 @@ Theorem unwrap_alloc_counted_edge:
   ?out u. buf.buf_operand = Var out /\ buf.buf_size = nb /\
     u = update_var out (n2w (buffer_allocation_base s sm.cs_next_id))
           (buffer_allocation_fields s sm.cs_next_id nb) /\
-    gas_path_ptr D lo ctx func PG G tn s 0
+    gas_path_ptr F D lo ctx func PG G tn s 0
       (step_prov PG G (mk_inst sm.cs_next_id ALLOCA [Lit (n2w nb)] [out]) u)
       (step_taint (mk_inst sm.cs_next_id ALLOCA [Lit (n2w nb)] [out]) s u tn)
       (OK (u with vs_inst_idx := SUC s.vs_inst_idx))
@@ -80,10 +80,10 @@ Proof
   drule instruction_prefix_cursor >> strip_tac >>
   `inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode /\
    inst.inst_opcode <> GAS` by simp[Abbr `inst`, mk_inst_def, is_terminator_def] >>
-  `gas_path_ptr_edge D lo ctx func PG G tn s 0
+  `gas_path_ptr_edge F D lo ctx func PG G tn s 0
      (step_prov PG G inst u) (step_taint inst s u tn)
      (OK (u with vs_inst_idx := SUC s.vs_inst_idx))` by
-    (drule_all straight_line_ptr_edge >>
+    (drule_all (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) >>
      simp[Abbr `inst`, mk_inst_def, is_terminator_def]) >>
   `~(u with vs_inst_idx := SUC s.vs_inst_idx).vs_halted` by
     (simp[Abbr `u`, update_var_def, buffer_allocation_fields_def] >>

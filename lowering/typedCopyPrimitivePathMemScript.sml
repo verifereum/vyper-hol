@@ -40,9 +40,10 @@ Proof
             emitted_insts_def, DROP_APPEND1, mk_inst_def] >>
       `(ctx_has_dalloca ctx ==>
         !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-          run_inst_seq pre s = OK u ==> dalloca_no_wrap i u)` by
+          run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+          (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
         (rpt strip_tac >>
-         irule dalloca_no_wrap_non_dalloca >>
+         `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
          `MEM i (emitted_insts sa sb)` by simp[] >>
          fs[EVERY_MEM]) >>
       irule body_decl_zero_gas_path >> simp[] >> qexists_tac `sa` >> simp[] >>
@@ -104,7 +105,7 @@ Proof
      gvs[emitted_insts_def, DROP_APPEND1, mk_inst_def, is_terminator_def]) >>
   irule body_decl_zero_gas_path >> simp[] >> qexists_tac `sa` >> simp[] >>
   rpt strip_tac >>
-  irule dalloca_no_wrap_non_dalloca >>
+  `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
   `MEM i (emitted_insts sa sb)` by
     (qpat_assum `emitted_insts sa sb = _`
        (fn th => pure_once_rewrite_tac[th]) >> simp[]) >>
@@ -149,7 +150,7 @@ Proof
            comp_bind_def, comp_ignore_bind_def, comp_return_def] >> strip_tac >>
       gvs[same_blocks_def, emitted_insts_def, DROP_APPEND1,
           mk_inst_def, is_terminator_def] >>
-      rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+      rpt strip_tac >> `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
       qpat_x_assum `[_] = _` (mp_tac o Q.AP_TERM `MEM i`) >>
       simp[MEM_APPEND] >> strip_tac >> gvs[]) >>
   conj_tac >- (irule buffer_mcopy_encoding >> simp[]) >>

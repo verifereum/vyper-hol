@@ -5,7 +5,7 @@
  * slots.  Kinds only: no Venom state, no concrete assembly state.
  *
  * TOP-LEVEL:
- *   sym_selected_prefix_sim_marked
+ *   sym_selected_prefix_sim_marked_at
  *)
 Theory symPlannerSim
 Ancestors
@@ -17,7 +17,7 @@ Ancestors
 (* Input emission then reorder, from planner state ps to arranged, keeps
    the kinds of the frame's values; spills and restores stay inside the
    function's spill region r, so label bytes outside it are unchanged. *)
-Theorem sym_selected_prefix_sim_marked:
+Theorem sym_selected_prefix_sim_marked_at:
   opc <> INVOKE /\
   (!op. MEM op operands /\ is_var_operand op ==>
     MEM op ps.ps_stack \/ op IN FDOM ps.ps_spilled) /\
@@ -31,14 +31,14 @@ Theorem sym_selected_prefix_sim_marked:
     !at. operand_equiv dfg op at ==> at <> dead_stack_marker) operands /\
   EVERY (\s. case s of SOSpill off => off < dimword(:256)
     | SORestore off => off < dimword(:256) | _ => T) (iops ++ rops) /\
-  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok fn /\
+  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok_at sh fn /\
   MEM r cplan.cp_regions /\ r.sr_spill_base <= ps.ps_alloc.sa_spill_base /\
   arranged.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp (iops ++ rops)) ==>
   ?ss'. sym_steps p env (LENGTH (execute_plan initial_fmp (iops ++ rops))) ss =
           SymOK ss' /\
-        sym_kinds_ok cplan fn ret srest arranged ss' /\
+        sym_kinds_ok_at sh cplan fn ret srest arranged ss' /\
         ss'.sym_base.as_pc =
           ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp (iops ++ rops)) /\
         (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>

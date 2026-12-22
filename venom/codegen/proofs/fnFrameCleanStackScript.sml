@@ -171,7 +171,6 @@ QED
 Theorem clean_stack_plan_frame_sim_reloc:
   !ctx cp lo o2pc prog liveness cfg fn bb base ps vs as clean_ops ps2
    r ra rest mem0.
-    o2pc = build_offset_to_pc prog /\
     generated_plan_state_wf_marked base ps /\
     fn_frame_inv ctx cp lo fn ra rest mem0 ps vs as /\
     clean_stack_plan liveness cfg fn bb ps = (clean_ops, ps2) /\

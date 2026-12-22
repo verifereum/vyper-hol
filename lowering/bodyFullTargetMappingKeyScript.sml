@@ -63,7 +63,7 @@ Theorem mapping_key_prefix_checked[local]:
     (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s) /\
     run_inst_seq_mem_ok (emitted_insts sa sb) s /\
     (!D lo. allocas_from lo s ==>
-      inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s HG tm) /\
+      inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s HG tm) /\
     op_taint tm hashed = {} /\ op_prov HG hashed = NONE /\
     tm.t_mem = tn.t_mem /\ tm.t_stor = tn.t_stor /\
     tm.t_trans = tn.t_trans /\ tm.t_imm = tn.t_imm /\
@@ -137,7 +137,7 @@ Theorem mapping_key_prefix_full_run:
     ghost_kept_at lo cenv es sa G tn s HG tm /\
     (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx HG t) /\
     (!H. P H ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,tm) /\
       stmt_state_rel H ctx func cenv cx es
         (t with vs_inst_idx := LENGTH sb.cs_current_insts) /\
@@ -174,7 +174,8 @@ Proof
   conj_tac
   >- (irule emitted_origin_ptr_path >> conj_tac >- simp[] >>
       qexistsl_tac [`emitted_insts sa sb`, `sa`] >> simp[] >>
-      rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+      strip_tac >> rpt gen_tac >> strip_tac >>
+      `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
       qpat_x_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _` mp_tac >>
       qpat_x_assum `emitted_insts sa sb = _`
         (fn th => pure_rewrite_tac[th, EVERY_APPEND, EVERY_DEF]) >> simp[]) >>

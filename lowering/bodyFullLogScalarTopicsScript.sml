@@ -50,7 +50,7 @@ Theorem compile_log_saved_topic_hash_kept:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x) ==>
   ?t Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf)) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       stmt_state_rel H ctx func cenv cx es t /\ storage_well_formed_on cx es (FST H) /\
       ghost_inv_at (DF H) lo d cenv cx es Gf tf t) /\
@@ -81,7 +81,7 @@ Proof
       (mp_tac o Q.AP_TERM `\z. z.vs_alloca_next`) >> simp[]) >>
   `alloca_history func t` by
     (`alloca_inv s` by fs[stmt_state_rel_def] >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (OK t,Gf,tf)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] (OK t,Gf,tf)`
        (qspec_then `DF hz` (mp_then Any irule body_full_path_alloca_history)) >>
      simp[]) >>
   `t.vs_memory = s.vs_memory` by
@@ -120,7 +120,7 @@ Theorem compile_log_saved_topic_hash:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x) ==>
   ?t Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf)) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       stmt_state_rel H ctx func cenv cx es t /\ storage_well_formed_on cx es (FST H) /\
       ghost_inv_at (DF H) lo d cenv cx es Gf tf t) /\

@@ -25,7 +25,7 @@ Theorem method_id_selector_ghosts[local]:
     (!x. not_fresh_at sa x ==> FLOOKUP G' x = FLOOKUP G x /\
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
     (!D lo. ghost_inv_at D lo d cenv cx ee G tn s ==>
-      inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
+      inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
       ghost_inv_at D lo d cenv cx ee G' tn'
         (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)))
 Proof
@@ -133,7 +133,7 @@ Theorem method_id_selector_full_run:
     op_taint tn' op = {} /\ op_prov G' op = NONE /\
     (!x. op = Var x ==> not_fresh_at sb x) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn') /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn') /\
       stmt_state_rel H ctx func cenv cx ee t /\
       storage_well_formed_on cx ee (FST H) /\
       ghost_inv_at (DF H) lo d cenv cx ee G' tn' t)
@@ -191,15 +191,16 @@ Resume method_id_selector_full_run[exterior]:
   simp[venom_state_component_equality]
 QED
 Resume method_id_selector_full_run[path]:
-  `inst_seq_ptr (DF H) lo ctx func PG G tn (emitted_insts sa sb) s G' tn'` by metis_tac[] >>
+  `inst_seq_ptr F (DF H) lo ctx func PG G tn (emitted_insts sa sb) s G' tn'` by metis_tac[] >>
   `isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions)` by
     simp[IS_PREFIX_APPEND] >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) (emitted_insts sa sb)` by
     (fs[EVERY_MEM] >> metis_tac[]) >>
   `(ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
-    (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (rpt strip_tac >> qsuff_tac `i.inst_opcode <> DALLOCA` >- simp[] >>
      qpat_x_assum `EVERY (\i. _ /\ _ /\ _ /\ i.inst_opcode <> DALLOCA) _` mp_tac >>
      simp[EVERY_APPEND]) >>
   drule_all run_inst_seq_gas_origin_ptr_path >>

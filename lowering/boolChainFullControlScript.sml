@@ -24,7 +24,7 @@ Theorem bool_word_selected_entry_full:
   (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
   storage_trace_domain cx st0 ee.storage_trace /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
       (s0,G0,tn0) marks (OK u,G,tn) /\
     expr_post H ctx func cenv cx e es sa sb s0 ee v op u /\
     ghost_inv_at (DF H) lo d cenv cx ee G tn u) ==>
@@ -36,7 +36,7 @@ Theorem bool_word_selected_entry_full:
     ~z.vs_halted /\ z.vs_current_bb = se.cs_current_bb /\
     z.vs_inst_idx = LENGTH se.cs_current_insts /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (u,G,tn) [] (OK z,G,tn) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (u,G,tn) [] (OK z,G,tn) /\
       stmt_state_rel H ctx func cenv cx ee z /\
       storage_well_formed_on cx ee (FST H) /\ ghost_inv_at (DF H) lo d cenv cx ee G tn z)
 Proof
@@ -47,7 +47,7 @@ Proof
     (qspec_then `h` mp_tac) >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   `allocas_from lo u` by fs[ghost_inv_at_def] >>
   qabbrev_tac `z = jump_to (if b then lt else lf) u` >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,G,tn) [] (OK z,G,tn)` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,G,tn) [] (OK z,G,tn)` by
     (gen_tac >> simp[Abbr `z`] >> irule emit_jnz_origin_ptr >> simp[] >>
      qexistsl_tac [`op`,`sm`,`sn`] >> simp[]) >>
   `~z.vs_halted /\ z.vs_current_bb = se.cs_current_bb /\ z.vs_inst_idx = 0 /\
@@ -61,11 +61,11 @@ Proof
   conj_tac
   >- (irule alloca_history_jump >> simp[] >> qexists_tac `u` >> simp[]) >>
   conj_tac
-  >- (`gas_origin_ptr_path (DF h,lo,explicit,ctx,func,PG)
+  >- (`gas_origin_ptr_path F (DF h,lo,explicit,ctx,func,PG)
           (s0,G0,tn0) marks (OK z,G,tn)` by
-        (qpat_assum `gas_origin_ptr_path _ _ marks _`
+        (qpat_assum `gas_origin_ptr_path F _ _ marks _`
           (mp_then Any (qspecl_then [`u`,`G`,`tn`,`[]`] mp_tac) gas_origin_ptr_path_append) >> simp[]) >>
-      qpat_assum `gas_origin_ptr_path _ _ marks (OK z,_,_)`
+      qpat_assum `gas_origin_ptr_path F _ _ marks (OK z,_,_)`
         (mp_then Any mp_tac gas_origin_ptr_path_dalloca_fmp_headroom) >>
       simp[] >> metis_tac[]) >>
   gen_tac >> strip_tac >>
@@ -80,7 +80,7 @@ Theorem emitted_assign_origin_ptr_edge[local]:
   u.vs_current_bb = sd.cs_current_bb /\ u.vs_inst_idx = LENGTH sd.cs_current_insts /\
   ~u.vs_halted /\ eval_operand src u = SOME w /\ allocas_from lo u /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp u) ==>
-  gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (u,G,tn) []
+  gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (u,G,tn) []
     (OK (update_var rv w u with vs_inst_idx := LENGTH sy.cs_current_insts),
      step_prov PG G (mk_inst sd.cs_next_id ASSIGN [src] [rv]) (update_var rv w u),
      step_taint (mk_inst sd.cs_next_id ASSIGN [src] [rv]) u (update_var rv w u) tn)
@@ -104,10 +104,11 @@ Proof
     (irule below_frontier_no_ranges >> simp[Abbr `i`, mk_inst_def]) >>
   `inst_dload_in_section i u` by simp[Abbr `i`, inst_dload_in_section_def, mk_inst_def] >>
   `i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
-   i.inst_opcode <> GAS /\ dalloca_no_wrap i u` by
+   i.inst_opcode <> GAS /\ i.inst_opcode <> DALLOCA` by
     simp[Abbr `i`, dalloca_no_wrap_def, mk_inst_def, is_terminator_def] >>
   `lookup_block u.vs_current_bb func.fn_blocks = SOME bb` by simp[] >>
-  `ctx_has_dalloca ctx ==> dalloca_no_wrap i u` by simp[] >>
+  `ctx_has_dalloca ctx ==> dalloca_no_wrap i u /\
+    (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by simp[] >>
   drule_all straight_line_origin_ptr_edge >> simp[ADD1]
 QED
 
@@ -131,7 +132,7 @@ Theorem bool_word_assign_exit_full:
     z.vs_alloca_next = u.vs_alloca_next /\
     ptr_val_ok cx ty v (Var rv) Gz tf z /\ ghost_kept_at lo cenv es sa G0 tn0 s0 Gz tf /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (u,G,tn) [] (OK z,Gz,tf) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (u,G,tn) [] (OK z,Gz,tf) /\
       ghost_inv_at (DF H) lo d cenv cx ee Gz tf z)
 Proof
   strip_tac >>
@@ -159,7 +160,7 @@ Proof
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   `allocas_from lo u` by fs[ghost_inv_at_def] >>
   conj_tac
-  >- (`gas_origin_ptr_edge (DF H,lo,explicit,ctx,func,PG) (u,G,tn) []
+  >- (`gas_origin_ptr_edge F (DF H,lo,explicit,ctx,func,PG) (u,G,tn) []
           (OK (u1 with vs_inst_idx := LENGTH sy.cs_current_insts),Gz,tf)` by
         (simp[Abbr `Gz`, Abbr `tf`, Abbr `i`, Abbr `u1`] >>
          irule emitted_assign_origin_ptr_edge >> simp[]) >>

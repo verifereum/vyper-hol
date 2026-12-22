@@ -12,7 +12,7 @@ Theorem inl_scoped_terminal_decode_replay:
   decoration_finish C r qe /\
   ((?post. r = Halt post) \/ (?tag post. r = Abort tag post)) /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
-  ptr_discipline lo C vs /\ wf_function fn /\ fn_inst_wf fn /\
+  ptr_discipline F lo C vs /\ wf_function fn /\ fn_inst_wf fn /\
   o1_run_state_ok vs /\ cut_safe_decode_stop G tn fn s /\
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
@@ -46,7 +46,7 @@ Theorem inl_scoped_terminal_restore_history_replay:
   decoration_finish C r qe /\
   ((?post. r = Halt post) \/ (?tag post. r = Abort tag post)) /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
-  ptr_discipline lo C vs /\ wf_function fn /\ fn_inst_wf fn /\
+  ptr_discipline F lo C vs /\ wf_function fn /\ fn_inst_wf fn /\
   o1_run_state_ok vs /\ cut_safe_decode_stop G tn fn s /\
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)

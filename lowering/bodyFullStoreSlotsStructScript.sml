@@ -34,7 +34,7 @@ val struct_child = ``
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t ks Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK t,Gf,tnf)) /\
     store_copy_normalize s t =
       FOLDL (\q j. (if tr then tstore else sstore) (dw+n2w j)
@@ -85,7 +85,7 @@ Theorem compile_store_slots_struct_origin_ptr_path:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t ks Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK t,Gf,tnf)) /\
     store_copy_normalize s t =
       FOLDL (\q j. (if tr then tstore else sstore) (dw+n2w j)

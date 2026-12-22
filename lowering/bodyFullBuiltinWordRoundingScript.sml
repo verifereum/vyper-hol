@@ -190,7 +190,7 @@ Theorem rounding_suffix_success_full:
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' z) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK z,G',tn') /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK z,G',tn') /\
       ghost_inv_at (DF H) lo d cenv cx es' G' tn' z)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -206,11 +206,11 @@ Proof
     t.vs_immutables = s.vs_immutables /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
-    (!D. inst_seq_ptr D lo ctx fn PG G tn
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn
       (emitted_insts sa sb) s G' tn')` by suspend "ghosts" >>
   `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' t` by
     (disch_tac >>
-     qpat_assum `!D. inst_seq_ptr D _ _ _ _ _ _ _ _ _ _`
+     qpat_assum `!D. inst_seq_ptr F D _ _ _ _ _ _ _ _ _ _`
        (qspec_then `DF (storage_trace_horizon es.storage_trace)`
          (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
            gasOriginGhostSitePlacementTheory.inst_seq_ptr_ghost_sites_placed))) >>
@@ -239,13 +239,14 @@ Proof
          fs[EVERY_MAP, EVERY_MEM, FILTER_EQ_NIL] >> metis_tac[]) >>
       `(ctx_has_dalloca ctx ==> !pre i post u.
           emitted_insts sa sb = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
-          unitTransformDefs$dalloca_no_wrap i u)` by
-        (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+          unitTransformDefs$dalloca_no_wrap i u /\
+          (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+        (rpt strip_tac >> qsuff_tac `i.inst_opcode <> DALLOCA` >- simp[] >>
          qpat_x_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _`
            (mp_tac o REWRITE_RULE [EVERY_MEM]) >> simp[MEM_APPEND]) >>
       `run_inst_seq_mem_ok (emitted_insts sa sb) s` by
         metis_tac[rounding_suffix_mem_ok] >>
-      `inst_seq_ptr (DF H) lo ctx fn PG G tn (emitted_insts sa sb) s G' tn'` by simp[] >>
+      `inst_seq_ptr F (DF H) lo ctx fn PG G tn (emitted_insts sa sb) s G' tn'` by simp[] >>
       drule_all run_inst_seq_gas_origin_ptr_path >> simp[]) >>
   irule ghost_inv_at_exterior_frame >>
   qexistsl_tac [`G`, `es`, `s`, `sa`, `tn`] >>

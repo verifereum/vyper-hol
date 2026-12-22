@@ -411,7 +411,7 @@ Theorem call_gas_raw_variant_facts:
           (call_external (SOME vs.vs_outcomes) obs am
              (tx with <| function_name := f; args := vals |>)))) ==>
     raw_unit_memory_ok unit.cu_context vi /\
-    ptr_discipline 0 unit.cu_context vi /\
+    ptr_discipline F 0 unit.cu_context vi /\
     mem_inv dload_offset_ok unit.cu_context vi /\
     mem_inv dload_headroom_ok unit.cu_context vi /\
     mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
@@ -511,7 +511,7 @@ Proof
      qpat_assum `ctx_has_dalloca unit.cu_context ==> _ <= w2n fmp /\ w2n fmp < 2 ** 254`
        (ACCEPT_TAC o ONCE_REWRITE_RULE [arithmeticTheory.ADD_COMM] o
         CONJUNCT1 o UNDISCH)) >>
-  `raw_unit_memory_ok unit.cu_context vi /\ ptr_discipline 0 unit.cu_context vi` by
+  `raw_unit_memory_ok unit.cu_context vi /\ ptr_discipline F 0 unit.cu_context vi` by
     (mp_tac (Q.INST [`rp` |-> `rpolicy`, `vs` |-> `vi`, `tx` |-> `td`,
           `fn` |-> `func`,
           `D` |-> `cx_dead (H : (bool # bytes32 # type_value) list # num list)
@@ -1128,6 +1128,16 @@ Proof
      add_frame_gas_fields, relationTheory.RTC_REFL]
 QED
 
+Theorem ctx_sim_fuel_target_terminates:
+  ctx_sim_fuel fuel_map D C C' s s' ==>
+  !fuel. terminates (run_context fuel C s) ==>
+    terminates (run_context (fuel_map fuel) C' s')
+Proof
+  simp_tac bool_ss [ctx_sim_fuel_def] >> rpt strip_tac >>
+  first_x_assum drule >>
+  disch_then (ACCEPT_TAC o CONJUNCT2 o MATCH_MP dead_result_rel_terminates)
+QED
+
 Theorem call_gas_sufficient_from_phases:
   !fin tops rpolicy unit out prog prog' cplan am tx es.
     fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
@@ -1318,8 +1328,8 @@ Proof
   `w2n vs.vs_initial_fmp <= w2n fmp` by fs[fmp_variant_room_def] >>
   `!vi. raw_variant fmp vi vs ==>
       raw_unit_memory_ok unit.cu_context vi /\
-      ptr_discipline 0 unit.cu_context vi /\
-      taint_within D unit.cu_context vi /\
+      ptr_discipline F 0 unit.cu_context vi /\
+      taint_within F D unit.cu_context vi /\
       mem_inv dload_offset_ok unit.cu_context vi /\
       mem_inv dload_headroom_ok unit.cu_context vi /\
       mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
@@ -1367,6 +1377,11 @@ Proof
   impl_tac >- first_assum ACCEPT_TAC >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  `terminates (run_context vfuel out.po_unit.cu_context vs)` by
+    (qpat_assum `ctx_sim_fuel _ D unit.cu_context _ vi vs`
+       (mp_tac o Q.SPEC `fuel` o MATCH_MP ctx_sim_fuel_target_terminates) >>
+     simp_tac bool_ss [Abbr `vfuel`] >>
+     disch_then (drule_then ACCEPT_TAC)) >>
   qpat_x_assum `o1_lowered_inv _ _ \/ _`
     (DISJ_CASES_THEN2 assume_tac (map_every assume_tac o CONJUNCTS) o
      ONCE_REWRITE_RULE [DISJ_ASSOC]) >-
@@ -1382,11 +1397,6 @@ Proof
         metis_tac[dftGasInvOracleFrameTheory.raw_reachable_call_ctx]) >>
      drule_all o1_pipeline_memory_obligations_raw >> strip_tac >>
      drule_all o1_pipeline_codegen_obligations >> strip_tac >>
-     `terminates (run_context vfuel out.po_unit.cu_context vs)` by
-       (qpat_assum `ctx_sim_fuel _ D unit.cu_context _ vi vs`
-          (mp_tac o Q.SPEC `fuel` o REWRITE_RULE [ctx_sim_fuel_def]) >>
-        simp_tac bool_ss [Abbr`vfuel`] >>
-        disch_then (drule_then (ACCEPT_TAC o CONJUNCT2 o MATCH_MP dead_result_rel_terminates))) >>
      `venom_run_bounded vfuel M out.po_unit.cu_context vs` by
        (simp_tac bool_ss [Abbr`M`] >> irule venom_run_bounded_word_ceiling >>
         conj_tac >- first_assum ACCEPT_TAC >> qexists_tac `raw_reachable vs` >> first_assum ACCEPT_TAC) >>
@@ -1417,11 +1427,6 @@ Proof
            qpat_assum `code_end_offset_ok (raw_reachable vs) _` mp_tac >>
            simp_tac bool_ss [Abbr`vs`, Abbr`eg`]]) >>
      simp_tac bool_ss [Abbr`eg`]) >>
-  `terminates (run_context vfuel out.po_unit.cu_context vs)` by
-    (qpat_assum `ctx_sim_fuel _ D unit.cu_context _ vi vs`
-       (mp_tac o Q.SPEC `fuel` o REWRITE_RULE [ctx_sim_fuel_def]) >>
-     simp_tac bool_ss [Abbr`vfuel`] >>
-     disch_then (drule_then (ACCEPT_TAC o CONJUNCT2 o MATCH_MP dead_result_rel_terminates))) >>
   qpat_x_assum `?eom q0 evs qs qlast j0 _ _ _ _ _ _ _ _ _ _ _. _`
     (qx_choosel_then [`eom`, `q0`, `evs`, `qs`, `qlast`, `j0`, `stk0`, `PG0`,
                       `G0`, `tn0`, `fn0`, `inst0`, `s0`, `oms0`, `om0`, `hs0`, `h0`]
@@ -1538,8 +1543,8 @@ Theorem deploy_gas_raw_variant_facts:
     ==>
       ?(H : (bool # bytes32 # type_value) list # num list) obs efuel.
         raw_unit_memory_ok dunit.cu_context vi /\
-        ptr_discipline (imm_len tops) dunit.cu_context vi /\
-        taint_within (deploy_dead H tops runtime_bc am tx) dunit.cu_context vi /\
+        ptr_discipline F (imm_len tops) dunit.cu_context vi /\
+        taint_within F (deploy_dead H tops runtime_bc am tx) dunit.cu_context vi /\
         mem_inv dload_offset_ok dunit.cu_context vi /\
         mem_inv dload_headroom_ok dunit.cu_context vi /\
         mem_inv (\c f inst s. inst_dload_in_section inst s /\
@@ -1585,7 +1590,7 @@ Proof
   strip_tac >>
   rename1 `deploy_venom_result_rel _ _ _ _ _ (run_context vf _ vi)` >>
   `?(H : (bool # bytes32 # type_value) list # num list).
-      (!fuel. ptr_safe_blocks (deploy_dead H tops runtime_bc am tx)
+      (!fuel. ptr_safe_blocks F (deploy_dead H tops runtime_bc am tx)
          (imm_len tops) fuel dunit.cu_context func [] FEMPTY entry_taint
          (vi with <|vs_prev_bb := NONE; vs_current_bb := "__deploy"; vs_inst_idx := 0|>)) /\
       deploy_venom_result_rel H tops runtime_bc tx
@@ -1596,8 +1601,8 @@ Proof
      conj_tac >> first_assum ACCEPT_TAC) >>
   `w2n vi.vs_initial_fmp <= w2n vi.vs_fmp` by simp[] >>
   `raw_unit_memory_ok dunit.cu_context vi /\
-   ptr_discipline (imm_len tops) dunit.cu_context vi /\
-   taint_within (deploy_dead
+   ptr_discipline F (imm_len tops) dunit.cu_context vi /\
+   taint_within F (deploy_dead
      (H : (bool # bytes32 # type_value) list # num list) tops runtime_bc am tx)
      dunit.cu_context vi /\
    mem_inv dload_offset_ok dunit.cu_context vi /\
@@ -1642,8 +1647,8 @@ Theorem deploy_gas_optimized_result:
     (!vi. raw_variant fmp vi vs ==>
       ?(H : (bool # bytes32 # type_value) list # num list) obs efuel.
         raw_unit_memory_ok dunit.cu_context vi /\
-        ptr_discipline (imm_len tops) dunit.cu_context vi /\
-        taint_within (deploy_dead H tops runtime_bc am tx) dunit.cu_context vi /\
+        ptr_discipline F (imm_len tops) dunit.cu_context vi /\
+        taint_within F (deploy_dead H tops runtime_bc am tx) dunit.cu_context vi /\
         mem_inv dload_offset_ok dunit.cu_context vi /\
         mem_inv dload_headroom_ok dunit.cu_context vi /\
         deploy_venom_result_rel H tops runtime_bc tx
@@ -1754,8 +1759,7 @@ Proof
   disj2_tac >> rpt (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
   rpt strip_tac >>
   qpat_assum `ctx_sim_fuel _ _ _ _ vs_in vs`
-    (qspec_then `fuel` (drule_then (ACCEPT_TAC o CONJUNCT2 o MATCH_MP dead_result_rel_terminates)) o
-     REWRITE_RULE [ctx_sim_fuel_def])
+    (qspec_then `fuel` (drule_then ACCEPT_TAC) o MATCH_MP ctx_sim_fuel_target_terminates)
 QED
 
 (* Use the selected raw execution to rule out the oversized CREATE exit,
@@ -2158,8 +2162,8 @@ Theorem deploy_excuse_gas_bounded_output:
       fmp_variant_room (SOME fmp) dout.po_unit.cu_context vs /\
       (!vi. raw_variant fmp vi vs ==>
         raw_unit_memory_ok dunit.cu_context vi /\
-        ptr_discipline lo dunit.cu_context vi /\
-        taint_within D dunit.cu_context vi /\
+        ptr_discipline F lo dunit.cu_context vi /\
+        taint_within F D dunit.cu_context vi /\
         mem_inv dload_offset_ok dunit.cu_context vi /\
         mem_inv dload_headroom_ok dunit.cu_context vi /\
         mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
@@ -2392,8 +2396,8 @@ Proof
   `!vi. raw_variant fmp vi vs ==>
       ?(H : (bool # bytes32 # type_value) list # num list) obs efuel.
         raw_unit_memory_ok dunit.cu_context vi /\
-        ptr_discipline (imm_len tops) dunit.cu_context vi /\
-        taint_within (deploy_dead H tops runtime_bc am tx) dunit.cu_context vi /\
+        ptr_discipline F (imm_len tops) dunit.cu_context vi /\
+        taint_within F (deploy_dead H tops runtime_bc am tx) dunit.cu_context vi /\
         mem_inv dload_offset_ok dunit.cu_context vi /\
         mem_inv dload_headroom_ok dunit.cu_context vi /\
         mem_inv (\c f inst s. inst_dload_in_section inst s /\

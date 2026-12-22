@@ -21,7 +21,7 @@ Theorem copy_mcopy_path[local]:
   allocas_from lo s /\ lo <= s.vs_alloca_next /\
   w2n b+k <= s.vs_alloca_next /\ w2n a+k <= s.vs_alloca_next ==>
   run_inst_seq (emitted_insts sa sb) s = OK (mcopy (w2n b) (w2n a) k s) /\
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK ((mcopy (w2n b) (w2n a) k s) with vs_inst_idx := LENGTH sb.cs_current_insts),
      step_prov PG G (mk_inst sa.cs_next_id MCOPY [Var dst;Var src;Lit (n2w k)] [])
        (mcopy (w2n b) (w2n a) k s),
@@ -44,7 +44,7 @@ Proof
   rewrite_tac[GSYM mk_inst_def] >>
   simp[inst_seq_ptr_def] >>
   conj_tac >-
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+    (rpt strip_tac >> `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      Cases_on `pre` >> gvs[mk_inst_def]) >>
   conj_tac
   >- (irule ptr_inst_ok_lower_bound_transport >> simp[] >> qexists_tac `0` >>
@@ -65,7 +65,7 @@ Theorem convert_widen_copy_origin_ptr_path:
   ?u q Gf tnf dst dw z Ga tna sc buf r.
     op = Var dst /\ q = u with vs_inst_idx := LENGTH sb.cs_current_insts /\
     run_inst_seq (emitted_insts sm sb) s = OK u /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK q,Gf,tnf)) /\
     q.vs_current_bb = sb.cs_current_bb /\ q.vs_inst_idx = LENGTH sb.cs_current_insts /\
     alloca_history func q /\ s.vs_alloca_next <= q.vs_alloca_next /\
@@ -87,7 +87,7 @@ Theorem convert_widen_copy_origin_ptr_path:
     z = r with vs_inst_idx := LENGTH sc.cs_current_insts /\
     Ga = step_prov PG G (mk_inst sm.cs_next_id ALLOCA [Lit (n2w d)] [dst]) r /\
     tna = step_taint (mk_inst sm.cs_next_id ALLOCA [Lit (n2w d)] [dst]) s r tn /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,Ga,tna)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,Ga,tna)) /\
     z.vs_current_bb = sc.cs_current_bb /\ z.vs_inst_idx = LENGTH sc.cs_current_insts /\
     z with <|vs_vars := s.vs_vars; vs_allocas := s.vs_allocas;
              vs_alloca_next := s.vs_alloca_next; vs_inst_idx := s.vs_inst_idx|> = s /\
@@ -114,7 +114,8 @@ Proof
   drule_all literal_alloc_buffer_run >> strip_tac >>
   qpat_assum `stmt_state_rel _ _ _ _ _ _ s`
     (assume_tac o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp) >>
-  drule_all bodyFullAllocaFreshTheory.alloc_buffer_origin_ptr_path_with_raw_endpoint >>
+  drule_all (REWRITE_RULE [ptrDisciplineTheory.mode_step_taint_false]
+      (Q.INST [`retaint` |-> `F`] bodyFullAllocaFreshTheory.alloc_buffer_origin_ptr_path_with_raw_endpoint)) >>
   disch_then (qspecl_then [`tn`, `explicit`, `PG`, `G`]
     (qx_choosel_then [`dst`, `w'`, `z`, `Ga`, `tna`, `r`] strip_assume_tac)) >>
   `r = t` by

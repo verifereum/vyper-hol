@@ -29,7 +29,7 @@ Theorem bytes_origin_frame[local]:
   run_inst_seq (emitted_insts sa sb) s = OK t ==>
   ?Gf tnf.
     (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)),Gf,tnf)) /\
     op_taint tnf op = {} /\ op_prov Gf op = NONE /\
     tnf.t_mem = tn.t_mem /\ tnf.t_stor = tn.t_stor /\
@@ -42,10 +42,10 @@ Proof
   qexistsl_tac [`G'`, `tn'`] >> simp[] >>
   drule hash_keccak_bytes_shape >> strip_tac >> conj_tac
   >- (disch_tac >> irule inst_seq_ptr_ghost_sites_placed >>
-      qpat_assum `inst_seq_ptr _ _ ctx fn PG G tn _ s G' tn'` (irule_at Any) >>
+      qpat_assum `inst_seq_ptr F _ _ ctx fn PG G tn _ s G' tn'` (irule_at Any) >>
       simp[mk_inst_def, is_terminator_def]) >>
   gen_tac >>
-  `inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn'` by
+  `inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn'` by
     (drule_all hash_keccak_bytes_inst_seq >>
      disch_then (qspecl_then [`D`, `fn`, `PG`] strip_assume_tac) >>
      `G' = G'' /\ tn' = tn''` by metis_tac[inst_seq_ptr_ghost_unique] >>
@@ -59,10 +59,11 @@ Proof
     simp[mk_inst_def] >>
   `(ctx_has_dalloca ctx ==>
      !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-       run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
-     qpat_x_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _` mp_tac >>
-     simp[EVERY_APPEND]) >>
+       run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (rpt strip_tac >> qpat_x_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _` mp_tac >>
+     simp[EVERY_APPEND, memSafeRunTheory.dalloca_no_wrap_non_dalloca,
+          memSafeRunTheory.dalloca_size_bound_non_dalloca]) >>
   drule_all run_inst_seq_gas_origin_ptr_path >> simp[]
 QED
 
@@ -90,7 +91,7 @@ Theorem hash_bytes_keccak_joint_run:
       t.vs_current_bb = s.vs_current_bb /\
       eval_operand op t = SOME (word_of_bytes T (0w:bytes32) (Keccak_256_w64 bs)) /\
       op_taint tnf op = {} /\ op_prov Gf op = NONE /\
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)),Gf,tnf)) /\
       (!z. not_fresh_at sa z ==> lookup_var z t = lookup_var z s) /\
       t.vs_alloca_next = s.vs_alloca_next /\

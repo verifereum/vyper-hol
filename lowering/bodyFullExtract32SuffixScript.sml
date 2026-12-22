@@ -131,7 +131,7 @@ Theorem extract32_suffix_full:
       pure_frame cenv func es sa s0 s) /\
     ghost_inv_at (DF H) lo d cenv cx ee G tn s /\
     ghost_kept_at lo cenv es sa G0 tn0 s0 G tn) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
     (bind (lift_sum (evaluate_type_builtin cx Extract32 (BaseT bt)
       [expr_type src;expr_type off] [BytesV bs;IntV i]))
       (\v. return (Value v)))
@@ -195,8 +195,9 @@ Proof
      gvs[fresh_write_op_def]) >>
   `(ctx_has_dalloca ctx ==>
     !pre ins post u. emitted_insts st3 sb = pre ++ ins::post /\
-      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap ins u)` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap ins u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound ins u))` by
+    (rpt strip_tac >> qsuff_tac `ins.inst_opcode <> DALLOCA` >- simp[] >>
      qpat_x_assum `EVERY (\ins. ins.inst_opcode <> DALLOCA) _` mp_tac >>
      simp[EVERY_APPEND]) >>
   `eval_operand (Var len) (drop_fresh st3 s) = SOME (n2w (LENGTH bs)) /\
@@ -247,7 +248,7 @@ Resume extract32_suffix_full[success]:
   `ghost_sites_placed ctx HG t` by
     (drule_all extract32_tail_straight_noext >> strip_tac >>
      irule inst_seq_ptr_ghost_sites_placed >>
-     qpat_assum `!D. inst_seq_ptr D lo ctx func PG G tn _ s HG th`
+     qpat_assum `!D. inst_seq_ptr F D lo ctx func PG G tn _ s HG th`
        (qspec_then `DF H` (irule_at Any)) >>
      gvs[EVERY_MEM, EVERY_APPEND] >> rpt strip_tac >> res_tac) >>
   `t.vs_memory = s.vs_memory` by
@@ -270,7 +271,7 @@ Resume extract32_suffix_full[abort]:
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\ i.inst_opcode <> GAS)
      (emitted_insts st3 st4 ++ emitted_insts st4 sb)` by simp[EVERY_APPEND] >>
   qspecl_then [`emitted_insts st3 sb`,`s`,`Revert_abort`,`t`,`ctx`,`func`,`bb`]
-    mp_tac run_inst_seq_abort_origin_ptr_uniform >>
+    mp_tac (Q.INST [`retaint` |-> `F`] run_inst_seq_abort_origin_ptr_uniform) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >>
   disch_then (qx_choose_then `j` assume_tac) >>
   irule gas_outcome_full_exit >> simp[] >>

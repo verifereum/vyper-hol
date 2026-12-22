@@ -12,7 +12,7 @@ Theorem storage_tainted_singleton[local]:
   ~s.vs_call_ctx.cc_static ==>
   run_inst_seq [mk_inst id (if tr then TSTORE else SSTORE) [addr;op] []] s =
     OK (if tr then tstore slot w s else sstore slot w s) /\
-  inst_seq_ptr D 0 ctx func PG G tn
+  inst_seq_ptr F D 0 ctx func PG G tn
     [mk_inst id (if tr then TSTORE else SSTORE) [addr;op] []] s G
     (if tr then tn with t_trans := key_update tn.t_trans slot (op_taint tn op)
      else tn with t_stor := key_update tn.t_stor slot (op_taint tn op))
@@ -45,7 +45,7 @@ Theorem storage_tainted_word_store_origin_ptr:
   ~s.vs_call_ctx.cc_static /\ allocas_from lo s /\
   eval_operand addr s = SOME slot /\ eval_operand op s = SOME w /\
   op_taint tn addr = {} ==>
-  !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
    (OK ((if tr then tstore slot w s else sstore slot w s)
         with vs_inst_idx := LENGTH sb.cs_current_insts), G,
     if tr then tn with t_trans := key_update tn.t_trans slot (op_taint tn op)
@@ -77,8 +77,9 @@ Proof
     !pre i post u.
       [mk_inst sa.cs_next_id (if tr then TSTORE else SSTORE) [addr;op] []] =
         pre ++ i::post /\ run_inst_seq pre s = OK u ==>
-      unitTransformDefs$dalloca_no_wrap i u)` by
-    (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+      unitTransformDefs$dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (strip_tac >> rpt gen_tac >> strip_tac >> `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      `MEM i [mk_inst sa.cs_next_id (if tr then TSTORE else SSTORE) [addr;op] []]` by
        metis_tac[listTheory.MEM_APPEND, listTheory.MEM] >>
      Cases_on `tr` >> gvs[mk_inst_def]) >>

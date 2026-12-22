@@ -63,7 +63,7 @@ Theorem abi_decode_owned_mcopy_joint:
   EVERY (\(aid,p,base,k,bytes). base+k <= b \/ b+n <= base) live /\
   EVERY (\(base,bytes). base+LENGTH bytes <= b \/ b+n <= base) protected ==>
   ?t Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\

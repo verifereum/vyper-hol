@@ -35,7 +35,7 @@ Theorem bytes_word_empty_convert_origin_path:
     ?dtv t Gf tnf.
       evaluate_type (get_tenv cx) dst = SOME dtv /\ value_has_type dtv vout /\
       eval_operand out t = SOME (typed_val_to_w256 dtv vout) /\
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK t,Gf,tnf)) /\
       state_frame t = state_frame (s with vs_inst_idx := t.vs_inst_idx) /\
       t.vs_current_bb = sb.cs_current_bb /\
@@ -47,7 +47,7 @@ Theorem bytes_word_empty_convert_origin_path:
       op_prov Gf out = NONE /\ op_taint tnf out = {}) /\
    (!exc. convert_result cx src dst v = INR exc ==>
     (?msg. exc = Error (RuntimeError msg)) /\
-    ?t Gf tnf. !D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    ?t Gf tnf. !D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (Abort Revert_abort t,Gf,tnf)))
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
@@ -128,14 +128,14 @@ QED
 Resume bytes_word_empty_convert_origin_path[path]:
   `EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa sm)` by
     (drule dynamic_writes_fresh_path_opcodes >> simp[EVERY_APPEND, EVERY_MEM] >> metis_tac[]) >>
-  `!D q. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+  `!D q. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
     (s with vs_inst_idx := q) H th` by
     (gen_tac >> qpat_assum `emitted_insts sa sb = _ ++ _` (fn eq => once_rewrite_tac[eq]) >>
      irule inst_seq_ptr_uniform_append >> reverse conj_tac >- simp[] >>
      qexistsl_tac [`G1`,`u`,`tn1`] >> simp[]) >>
-  `!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s H th` by
+  `!D. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s H th` by
     (gen_tac >> irule inst_seq_ptr_zero_to_lo >> simp[] >> qexists_tac `D` >>
-     simp[] >> qpat_x_assum `!D q. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) _ H th`
+     simp[] >> qpat_x_assum `!D q. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) _ H th`
        (qspecl_then [`D`,`s.vs_inst_idx`] mp_tac) >> simp[]) >>
   drule dynamic_writes_fresh_path_opcodes >> strip_tac >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
@@ -149,17 +149,18 @@ Resume bytes_word_empty_convert_origin_path[path]:
      qexists_tac `a` >> simp[] >> metis_tac[]) >>
   `(ctx_has_dalloca ctx ==>
       !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-        run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
+        run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
     (rpt strip_tac >>
      `MEM i (emitted_insts sa sb)` by simp[] >>
-     irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+     `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      qpat_assum `dynamic_writes_fresh sa _`
        (mp_tac o Q.SPEC `i` o REWRITE_RULE [dynamic_writes_fresh_def, EVERY_MEM]) >>
      Cases_on `i.inst_opcode = DALLOCA` >> simp[freshWritesTheory.fresh_write_op_def]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (sf with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)),H,th)` by
     (gen_tac >>
-     `inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s H th` by metis_tac[] >>
+     `inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s H th` by metis_tac[] >>
      drule_all run_inst_seq_gas_origin_ptr_path >> simp[]) >>
   qexistsl_tac [`sf with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)`,`H`,`th`] >>
   simp[eval_operand_def, lookup_var_def] >>

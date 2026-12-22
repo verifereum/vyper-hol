@@ -321,7 +321,7 @@ Theorem convert_bytes_vv_sim_full:
   body_const_cells_agree mods cx env es /\
   expr_body_pre_mods mods cenv cx env (TypeBuiltin ann Convert dst [e]) es /\
   body_expr_full_ok_mods mods exps cx e /\ is_bytestring_type dst ==>
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (TypeBuiltin ann Convert dst [e]) es
 Proof
   strip_tac >>
@@ -394,7 +394,7 @@ Proof
   `fn_has_code sa sm func /\ fn_has_code shadow_sa shadow_sm shadow_func` by
     metis_tac[fragExecTheory.fn_has_code_split] >>
   `post_value_type cenv e = expr_type e` by simp[] >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e es` by
     (drule_all_then (fn th => rewrite_tac [GSYM th])
        bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
@@ -422,7 +422,7 @@ Proof
     [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`x`,`s0`,`G0`,`tn0`,`src_vv`,`raw_sm`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >>
   strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   `eval_expr cx (TypeBuiltin ann Convert ann [e]) =
     bind (bind (eval_expr cx e) (read_result cx))
       (\v ee. (sum_CASE (convert_result cx (expr_type e) ann v)
@@ -561,7 +561,7 @@ Resume convert_bytes_vv_sim_full[cast]:
   `i < dimword(:256) /\ n < dimword(:256)` by
     metis_tac[bytestring_alloc_capacity_bound] >>
   `allocas_from lo t /\ lo <= t.vs_alloca_next` by
-    (qpat_assum `!H. valid_horizon _ _ _ _ ==> _ /\ ghost_inv_at _ _ _ _ _ _ _ _ _`
+    (qpat_assum `!H. valid_horizon _ _ _ _ ==> expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
       (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
      simp[bodyPtrDefsTheory.ghost_inv_at_def, NoAsms] >>
      (impl_tac >- simp[]) >> rpt strip_tac >> simp[]) >>
@@ -600,7 +600,7 @@ Resume convert_bytes_vv_sim_full[cast_success]:
   `ghost_sites_placed ctx H t'` by
     (qpat_assum `compile_type_convert (Var src) (ConvBytestringCast n i) sm = (out,sb)`
        (assume_tac o MATCH_MP type_convert_no_param) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK t',H,th)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] (OK t',H,th)`
        (qspec_then `DF (storage_trace_horizon mid.storage_trace)` (fn path =>
           let
             val rule = REWRITE_RULE [GSYM AND_IMP_INTRO]
@@ -710,7 +710,7 @@ Resume convert_bytes_vv_sim_full[widen]:
   `fn_has_code sm sb func` by metis_tac[fragExecTheory.fn_has_code_split] >>
   `local_ptrs_reserved cenv sm` by metis_tac[local_ptrs_reserved_next_var, compile_expr_grows] >>
   `allocas_from lo t /\ lo <= t.vs_alloca_next` by
-    (qpat_assum `!H. valid_horizon _ _ _ _ ==> _ /\ ghost_inv_at _ _ _ _ _ _ _ _ _`
+    (qpat_assum `!H. valid_horizon _ _ _ _ ==> expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
       (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
      simp[bodyPtrDefsTheory.ghost_inv_at_def, NoAsms] >>
      (impl_tac >- simp[]) >> rpt strip_tac >> simp[]) >>
@@ -739,7 +739,7 @@ Resume convert_bytes_vv_sim_full[widen]:
         `cs_extends sm sc /\ cs_extends sc sb` by fs[ci_mono_def] >>
         drule_all compilerInstructionSuffixTheory.added_insts_append >>
         disch_then SUBST1_TAC >> simp[venomInstTheory.mk_inst_def]) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK q,Gf,tnf)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] (OK q,Gf,tnf)`
        (qspec_then `DF (storage_trace_horizon mid.storage_trace)` (fn path =>
           let
             val rule = REWRITE_RULE [GSYM AND_IMP_INTRO]

@@ -202,7 +202,7 @@ Theorem for_storage_iterator_length_instruction:
     t = (update_var tmp (n2w len) s with vs_inst_idx := SUC s.vs_inst_idx) /\
     G1 = DRESTRICT G (COMPL {tmp}) /\
     tn1 = (tn with t_var := tn.t_var |+ (tmp,{})) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1)) /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1)) /\
     ~t.vs_halted /\ eval_operand (Var tmp) t = SOME (n2w len) /\
     op_taint tn1 (Var tmp) = {} /\ op_prov G1 (Var tmp) = NONE /\
     tn1.t_mem = tn.t_mem /\ tn1.t_stor = tn.t_stor /\
@@ -228,18 +228,19 @@ Proof
      simp[Abbr `i`, mk_inst_def, is_terminator_def, inst_mem_below_frontier_def,
           inst_dload_in_section_def, source_memory_read_ranges_def,
           source_memory_write_ranges_def]) >>
-  `ctx_has_dalloca ctx ==> dalloca_no_wrap i s` by
+  `ctx_has_dalloca ctx ==> dalloca_no_wrap i s /\
+    (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i s)` by
     (Cases_on `tr` >> simp[Abbr `i`, mk_inst_def, dalloca_no_wrap_non_dalloca]) >>
-  `!D explicit. gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1)` by
+  `!D explicit. gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1)` by
     (rpt gen_tac >>
      qpat_assum `!D. ptr_inst_ok D _ _ _ _ _ _ _ _` (qspec_then `D` assume_tac) >>
      drule_all straight_line_origin_ptr_edge >>
      disch_then (qspecl_then [`explicit`,`PG`] mp_tac) >>
      simp[Abbr `t`, Abbr `G1`, Abbr `tn1`]) >>
   `~t.vs_halted` by simp[Abbr `t`, Abbr `u`, update_var_def] >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1)` by
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1)` by
     (rpt gen_tac >>
-     qpat_assum `!D explicit. gas_origin_ptr_edge _ _ _ _`
+     qpat_assum `!D explicit. gas_origin_ptr_edge F _ _ _ _`
        (qspecl_then [`D`,`explicit`] assume_tac) >>
      drule (cj 2 gas_origin_ptr_path_rules) >>
      disch_then (qspecl_then [`[]`, `OK t`, `G1`, `tn1`] mp_tac) >>
@@ -274,7 +275,7 @@ Theorem for_storage_iterator_dynamic_length_run_uniform:
   ?out t G1 tn1.
     len_op = Var out /\
     t = (update_var out (n2w len) s with vs_inst_idx := SUC s.vs_inst_idx) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1)) /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     ~t.vs_halted /\ eval_operand len_op t = SOME (n2w len) /\
     op_taint tn1 len_op = {} /\ op_prov G1 len_op = NONE /\

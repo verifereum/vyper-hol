@@ -8,9 +8,9 @@ Ancestors
 
 Theorem runtime_default_expr_post_mods:
   runtime_constant_expr mods e /\ expr_body_pre_mods mods ce cx env e es /\
-  gas_outcome_full_mods (DF,lo,explicit,ctx,fn,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,fn,PG) mods cx st0
     (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn) Q R ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,fn,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,fn,PG) mods cx st0
     (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
     (\H res ee G' tn' u.
       Q H res ee G' tn' u /\ ~u.vs_halted /\ ee.scopes = es.scopes /\

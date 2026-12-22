@@ -16,7 +16,7 @@ Theorem compile_entry_size_reject_joint[local]:
   LENGTH s.vs_call_ctx.cc_calldata < m /\
   LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) ==>
   ?z H u. z.vs_returndata = [] /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (Abort Revert_abort z,H,u)
 Proof
   strip_tac >> drule_all compile_entry_checks_size_layout >> strip_tac >>
@@ -62,7 +62,7 @@ Theorem assert_revert_origin_ptr:
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id ASSERT [op] []) /\
   ~s.vs_halted /\ eval_operand op s = SOME 0w /\
   op_taint tn op = {} /\ allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (Abort Revert_abort (revert_state (set_returndata [] s)),G,tn)
 Proof
   strip_tac >> rpt gen_tac >> irule (cj 3 gas_origin_ptr_path_rules) >>
@@ -98,7 +98,7 @@ Resume compile_entry_size_reject_joint[iszero]:
   rename1 `op_taint tn3 (Var (STRING #"%" (toString (st.cs_next_var + 2)))) = {}` >>
   qpat_x_assum `s3 = _` kall_tac >> qpat_x_assum `G3 = _` kall_tac >>
   qpat_x_assum `tn3 = _` kall_tac >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s3,G3,tn3) []
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s3,G3,tn3) []
     (Abort Revert_abort (revert_state (set_returndata [] s3)),G3,tn3)` by
     (irule assert_revert_origin_ptr >> simp[] >>
      qexistsl_tac [`st.cs_next_id + 3`,
@@ -120,7 +120,7 @@ Theorem compile_entry_value_reject_joint[local]:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   s.vs_call_ctx.cc_callvalue <> 0w ==>
   ?z H u. z.vs_returndata = [] /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (Abort Revert_abort z,H,u)
 Proof
   strip_tac >> drule_all compile_entry_checks_value_layout >> strip_tac >>
@@ -151,7 +151,7 @@ Proof
   rename1 `op_taint tn2 (Var (STRING #"%" (toString (st.cs_next_var + 1)))) = {}` >>
   qpat_x_assum `s2 = _` kall_tac >> qpat_x_assum `G2 = _` kall_tac >>
   qpat_x_assum `tn2 = _` kall_tac >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s2,G2,tn2) []
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s2,G2,tn2) []
     (Abort Revert_abort (revert_state (set_returndata [] s2)),G2,tn2)` by
     (irule assert_revert_origin_ptr >> simp[] >>
      qexistsl_tac [`st.cs_next_id + 2`,
@@ -172,7 +172,7 @@ Theorem compile_entry_checks_reject_joint:
   ((~pay /\ s.vs_call_ctx.cc_callvalue <> 0w) \/
    (4 < m /\ LENGTH s.vs_call_ctx.cc_calldata < m)) ==>
   ?z H u. z.vs_returndata = [] /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (Abort Revert_abort z,H,u)
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -190,10 +190,10 @@ Proof
       (impl_tac >- simp[]) >> strip_tac >>
       rename1 `vars_pc_only s s1` >>
       rename1 `tn1.t_mem = tn.t_mem` >>
-      rename1 `ptr_safe_run _ _ _ _ _ _ G1 tn1 s1` >>
+      rename1 `ptr_safe_run F _ _ _ _ _ _ G1 tn1 s1` >>
       `s1.vs_call_ctx = s.vs_call_ctx` by metis_tac[vars_pc_only_fields] >>
       `?z H u. z.vs_returndata = [] /\
-        !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s1,G1,tn1) []
+        !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s1,G1,tn1) []
           (Abort Revert_abort z,H,u)` by
         (irule compile_entry_size_reject_joint >>
          simp[] >> qexistsl_tac [`last`, `m`, `mid`] >> simp[]) >>

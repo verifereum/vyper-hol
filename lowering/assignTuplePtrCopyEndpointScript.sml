@@ -95,7 +95,7 @@ Theorem emit_allocated_mcopy_endpoint_ptr:
   (!m. mem_agree_outside tn.t_mem s.vs_memory m ==>
        val_in_memory tv v (w2n a) m) ==>
   ?u G' tn'.
-    gas_path_ptr D 0 ctx func PG G tn s 0 G' tn' (OK u) /\
+    gas_path_ptr F D 0 ctx func PG G tn s 0 G' tn' (OK u) /\
     ghost_inv H d cenv cx es G' tn' u /\
     stmt_state_rel H ctx func cenv cx es u /\
     (!m. mem_agree_outside tn'.t_mem u.vs_memory m ==> val_in_memory tv v b m) /\
@@ -141,7 +141,7 @@ Resume emit_allocated_mcopy_endpoint_ptr[endpoint]:
   simp[] >> disch_tac >>
   drule_all stmt_state_rel_mcopy_alloca >>
   disch_then (qspec_then `w2n a` assume_tac) >>
-  qmatch_asmsub_abbrev_tac `gas_path_ptr D 0 ctx func PG G tn s 0 Gf tf _` >>
+  qmatch_asmsub_abbrev_tac `gas_path_ptr F D 0 ctx func PG G tn s 0 Gf tf _` >>
   qexistsl_tac [`Gf`, `tf`] >>
   simp[ghost_inv_inst_idx, stmt_state_rel_inst_idx] >>
   suspend "frames"

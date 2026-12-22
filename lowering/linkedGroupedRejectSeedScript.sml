@@ -62,7 +62,7 @@ Theorem row22_omitted_seed_path_mods:
   no_sha256_exprs (MAP (\(_,_,_,e). e) vars) /\
   storage_trace_domain cx st0 es.storage_trace ==>
   ?D explicit marks r J tz.
-    gas_origin_ptr_path (D,0,explicit,ctx,fn,[]) (s,G,tn) marks (r,J,tz) /\
+    gas_origin_ptr_path F (D,0,explicit,ctx,fn,[]) (s,G,tn) marks (r,J,tz) /\
     (!w. r = OK w ==> at_point sb w)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS o BETA_RULE) >>
@@ -110,7 +110,7 @@ Proof
     `gas_explicit_sites ctx shadow_ctx`, `marks`, `r`, `J`, `tz`] >>
   rpt strip_tac >> gvs[at_point_def, exit_result_def, pairTheory.UNCURRY] >>
   qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==>
-        gas_origin_ptr_path _ _ _ _ /\ _`
+        gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `storage_trace_horizon es.storage_trace` mp_tac) >>
   impl_tac >- FIRST_ASSUM ACCEPT_TAC >>
   rpt strip_tac >> FIRST_ASSUM ACCEPT_TAC

@@ -41,8 +41,8 @@ Theorem concretize_stage_sim:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
+  dead_wf D /\ taint_within F D C vs /\ EVERY ssa_form C.ctx_functions /\
   (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
@@ -68,8 +68,8 @@ Theorem concretize_stage_sim_fuel_headroom_static:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
+  dead_wf D /\ taint_within F D C vs /\ EVERY ssa_form C.ctx_functions /\
   (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
@@ -92,8 +92,8 @@ Theorem concretize_stage_revert_payload:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
+  dead_wf D /\ taint_within F D C vs /\ EVERY ssa_form C.ctx_functions /\
   (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\

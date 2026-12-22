@@ -12,7 +12,8 @@ Theory fnBlockBodyHelpers
 Ancestors
   fnBlockPlanStatic fnLineageStatic fnPlanPrefix fnPlanLineage
   fnPlanPlaceDfsBlock fnPlanPlaceFnRegion fnPlanCover allocMono
-  planSpillBounds contextPlanLayoutProps unitShapeDefs contextCodegenRel
+  planSpillBounds contextPlanLayoutProps unitShapeDefs o2UnitShapeDefs o2UnitShapeProps
+  contextCodegenRel
   codegenRel frameRel fnSimSpec venomExecProofs venomExecProps
   venomInstProps stackOpSim blockSimHelpers genBlockSim callLayoutDefs
   stackPlanGen stackPlanTypes stackModel planExec asmSem
@@ -243,6 +244,21 @@ Proof
 QED
 
 (* ===== The function's static shape ===== *)
+
+Theorem body_fn_shape_at:
+  !sh ctx unit Inv cpl i fn.
+    ctx = unit.cu_context /\ unit_shape_ok_at sh unit /\
+    codegen_context_obligations Inv ctx cpl /\
+    i < LENGTH ctx.ctx_functions /\ EL i ctx.ctx_functions = fn ==>
+    codegen_ready_fn fn /\ retpc_shape_ok fn /\ opaque_use_ok fn /\
+    fn_entry_label fn = SOME fn.fn_name /\
+    EVERY (inst_shape_ok_at sh) (fn_insts fn)
+Proof
+  Cases_on `sh` >>
+  simp[unit_shape_ok_at_def, unit_shape_ok_def, codegen_context_obligations_def,
+       codegen_ready_def, EVERY_EL, fn_shape_ok_at_components, fn_shape_ok_def] >>
+  metis_tac[]
+QED
 
 Theorem body_fn_shape:
   !ctx unit Inv cpl i fn.
@@ -537,9 +553,9 @@ Proof
   Cases_on `inst.inst_opcode` >> simp[]
 QED
 
-Theorem label_eval_error:
+Theorem label_eval_error_at:
   !inst s op.
-    (inst.inst_opcode = ADD \/ inst.inst_opcode = CODECOPY) /\
+    MEM inst.inst_opcode [ADD; CODECOPY; OFFSET] /\
     MEM op inst.inst_operands /\ eval_operand op s = NONE ==>
     ?e. step_inst_base inst s = Error e
 Proof
@@ -547,24 +563,33 @@ Proof
   BasicProvers.every_case_tac >> gvs[]
 QED
 
-(* label_positions_ok leaves label operands to ADD and CODECOPY outside
-   jumps, calls and PHIs, and both evaluate every operand. *)
-Theorem step_label_operands_resolve:
-  !inst s l.
-    label_positions_ok inst /\ inst.inst_opcode <> PHI /\
+Theorem label_eval_error:
+  !inst s op.
+    (inst.inst_opcode = ADD \/ inst.inst_opcode = CODECOPY) /\
+    MEM op inst.inst_operands /\ eval_operand op s = NONE ==>
+    ?e. step_inst_base inst s = Error e
+Proof
+  metis_tac[label_eval_error_at, MEM]
+QED
+
+(* Outside jumps, calls and PHIs, label operands are confined to
+   instructions that evaluate all their operands. *)
+Theorem step_label_operands_resolve_at:
+  !sh inst s l.
+    inst_shape_ok_at sh inst /\ inst.inst_opcode <> PHI /\
     MEM (Label l) (compute_operands inst) /\
     (!e. step_inst_base inst s <> Error e) ==>
     IS_SOME (FLOOKUP s.vs_labels l)
 Proof
   rpt gen_tac >> strip_tac >>
   drule compute_operands_labels >> strip_tac >>
-  Cases_on `inst.inst_opcode = ADD \/ inst.inst_opcode = CODECOPY`
+  Cases_on `MEM inst.inst_opcode [ADD; CODECOPY; OFFSET]`
   >- (CCONTR_TAC >>
       `eval_operand (Label l) s = NONE` by
         (Cases_on `FLOOKUP s.vs_labels l` >> fs[eval_operand_def]) >>
-      drule_all label_eval_error >> metis_tac[]) >>
+      drule_all label_eval_error_at >> metis_tac[]) >>
   `EVERY (\op. ~is_label_operand op) inst.inst_operands` by
-    (irule label_positions_ok_other >> fs[]) >>
+    (irule label_positions_ok_other >> fs[inst_shape_ok_at_regular_opcode, inst_shape_ok_def]) >>
   fs[EVERY_MEM] >> res_tac >> fs[is_label_operand_def]
 QED
 

@@ -21,7 +21,7 @@ Ancestors
 val worlds = ``\s t. t.vs_accounts = s.vs_accounts /\ t.vs_transient = s.vs_transient /\
   t.vs_call_ctx = s.vs_call_ctx /\ t.vs_immutables = s.vs_immutables``;
 val path = ``\s G tn out H z. !D explicit.
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (out,H,z)``;
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (out,H,z)``;
 val abort = ``\s G tn. ?u H z. (^worlds) s u /\ (^path) s G tn (Abort Revert_abort u) H z``;
 val pc = ``\st s. fresh_vars_wrt ceiling s /\ ~s.vs_halted /\
   s.vs_current_bb = st.cs_current_bb /\ s.vs_inst_idx = LENGTH st.cs_current_insts``;
@@ -162,9 +162,9 @@ Proof
         (BETA_TAC >> disch_then (qx_choosel_then [`u`,`Hf`,`zf`] strip_assume_tac) >>
          qexistsl_tac [`u`,`Hf`,`zf`] >> conj_tac >- asm_rewrite_tac[] >>
          rpt gen_tac >>
-         qpat_assum `!D explicit. gas_origin_ptr_path _ (r,H,z) [] _`
+         qpat_assum `!D explicit. gas_origin_ptr_path F _ (r,H,z) [] _`
            (qspecl_then [`D`,`explicit`] mp_tac) >>
-         qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] (OK r,H,z)`
+         qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] (OK r,H,z)`
            (qspecl_then [`D`,`explicit`] mp_tac) >>
          POP_ASSUM_LIST (K all_tac) >>
          metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>

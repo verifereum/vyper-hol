@@ -21,7 +21,7 @@ Theorem augassign_mstore_endpoint_path:
     ptr_inst_ok (DF H) lo 0 ctx func G tn i s)
   ==>
   (!H. valid_horizon cx st0 H es'.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK u,G',tn')) /\
   ~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\
   u.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -41,14 +41,16 @@ Proof
     (gvs[] >> irule step_MSTORE >> simp[]) >>
   `i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE /\
    ~is_terminator i.inst_opcode /\ inst_mem_below_frontier i s /\
-   inst_dload_in_section i s /\ (ctx_has_dalloca ctx ==> dalloca_no_wrap i s)` by
+   inst_dload_in_section i s /\ (ctx_has_dalloca ctx ==>
+     dalloca_no_wrap i s /\
+     (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound i s))` by
     simp[mk_inst_def, inst_mem_below_frontier_def, dalloca_no_wrap_def,
          inst_dload_in_section_def, source_memory_read_ranges_def,
          source_memory_write_ranges_def, fixed_source_write_range_def,
          is_terminator_def] >>
   `ptr_inst_ok (DF H) lo 0 ctx func G tn i s` by metis_tac[] >>
   `lookup_block s.vs_current_bb func.fn_blocks = SOME bb` by simp[] >>
-  `gas_origin_ptr_edge (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_edge F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK (mstore (w2n a) w s with vs_inst_idx := SUC s.vs_inst_idx),G',tn')` by
     (drule_all straight_line_origin_ptr_edge >> simp[]) >>
   `~(mstore (w2n a) w s with vs_inst_idx := SUC s.vs_inst_idx).vs_halted` by

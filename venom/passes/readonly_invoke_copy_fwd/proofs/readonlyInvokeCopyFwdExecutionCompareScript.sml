@@ -17,10 +17,10 @@ Theorem ricf_execution_comparison_values[local]:
   ssa_form fn /\ opaque_use_ok fn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
   EVERY wf_function C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\
   ~decode_stop G tn fn s /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\
+  ptr_discipline F lo C vs /\ active_inst fn inst s /\
   MEM inst.inst_opcode [LT;GT;EQ] /\ inst.inst_operands = [p;q] /\
   eval_operand p s = SOME x /\ eval_operand q s = SOME y ==>
   ?x' y'. eval_operand p t = SOME x' /\ eval_operand q t = SOME y' /\
@@ -28,7 +28,7 @@ Theorem ricf_execution_comparison_values[local]:
     (w2n y < w2n x <=> w2n y' < w2n x') /\ (x = y <=> x' = y')
 Proof
   strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `access_ok lo G fn inst s /\ taint_ok fn tn inst s` by
@@ -105,10 +105,10 @@ Theorem ricf_execution_comparison_next:
   ssa_form fn /\ opaque_use_ok fn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
   EVERY wf_function C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\
   ~decode_stop G tn fn s /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\
+  ptr_discipline F lo C vs /\ active_inst fn inst s /\
   MEM inst.inst_opcode [LT;GT;EQ] /\
   step_inst fuel C inst s = OK u /\
   active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) ==>

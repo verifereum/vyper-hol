@@ -56,7 +56,7 @@ Theorem compile_abi_encode_to_buf_window_joint:
         FLOOKUP t.vs_allocas id = SOME (b,sz) ==> i < b \/ b + sz <= i) ==>
       (i IN tn'.t_mem <=> i IN tn.t_mem)) /\
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')
 Proof
   (qsuff_tac `(!ei. abi_encoder_admissible ei ==>
@@ -105,7 +105,7 @@ Proof
         FLOOKUP t.vs_allocas id = SOME (b,sz) ==> i < b \/ b + sz <= i) ==>
       (i IN tn'.t_mem <=> i IN tn.t_mem)) /\
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
 (!infos. abi_encoder_members_admissible infos ==>
  EVERY (\(ei,_,_,_).
@@ -154,7 +154,7 @@ Proof
         FLOOKUP t.vs_allocas id = SOME (b,sz) ==> i < b \/ b + sz <= i) ==>
       (i IN tn'.t_mem <=> i IN tn.t_mem)) /\
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')) infos)`
    >- (strip_tac >> strip_tac >>
        qpat_x_assum `!ei. abi_encoder_admissible ei ==> _`
@@ -308,9 +308,16 @@ Proof
        venomInstTheory.opcode_EQ_opcode, venomInstTheory.opcode2num_thm]) >>
   `ctx_has_dalloca ctx ==>
     !pre i post u. emitted_insts st en = pre ++ i::post /\
-      run_inst_seq pre s = OK u ==> dalloca_no_wrap i u` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
-     qpat_x_assum `EVERY _ _` mp_tac >> simp[EVERY_MEM, MEM_APPEND]) >>
+      run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
+    (strip_tac >> rpt gen_tac >> strip_tac >>
+     `MEM i (emitted_insts st en)` by
+       (qpat_assum `emitted_insts st en = pre ++ i::post` (rewrite_tac o single) >>
+        simp[MEM_APPEND]) >>
+     qpat_assum `EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts st en)`
+       (qspec_then `i` mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+     asm_simp_tac bool_ss [memSafeRunTheory.dalloca_no_wrap_non_dalloca,
+                          memSafeRunTheory.dalloca_size_bound_non_dalloca]) >>
   `s.vs_inst_idx + LENGTH (emitted_insts st en) = LENGTH en.cs_current_insts` by
     (qpat_assum `en.cs_current_insts = st.cs_current_insts ++ _` mp_tac >>
      qpat_assum `s.vs_inst_idx = LENGTH st.cs_current_insts` mp_tac >>
@@ -326,14 +333,14 @@ Proof
      simp_tac bool_ss [fn_has_code_def, same_blocks_def, IS_PREFIX_APPEND] >>
      rpt strip_tac >> qexists_tac `bb` >>
      asm_rewrite_tac[] >> metis_tac[GSYM APPEND_ASSOC, DROP_LENGTH_APPEND]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) []
     (OK (raw with vs_inst_idx := LENGTH en.cs_current_insts),G',tn')` by
     (gen_tac >>
-     qpat_assum `!D. inst_seq_ptr D _ _ _ _ _ _ _ _ _ _`
+     qpat_assum `!D. inst_seq_ptr F D _ _ _ _ _ _ _ _ _ _`
        (qspec_then `D` assume_tac) >>
      mp_tac (Q.SPECL [`emitted_insts st en`, `s`, `raw`, `G`, `tn`,
-       `G'`, `tn'`, `ctx`, `func`, `bb`] run_inst_seq_gas_origin_ptr_path) >>
+       `G'`, `tn'`, `ctx`, `func`, `bb`] (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path)) >>
      (impl_tac >- asm_rewrite_tac[]) >>
      qpat_assum `FILTER _ (emitted_insts st en) = []` mp_tac >>
      qpat_assum `s.vs_inst_idx + LENGTH (emitted_insts st en) = _` mp_tac >>

@@ -182,7 +182,7 @@ Theorem abi_decode_dynarray_memory_prefix_revert_observed:
   p+32+max_count*stride < dimword (:256) /\
   (max_count < w2n (mload p s) \/ h < p+32+w2n (mload p s)*stride) /\
   fn_has_code sa sb func /\
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (Abort Revert_abort post,H,z) ==>
   !obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (Abort Revert_abort post)
 Proof
@@ -366,7 +366,7 @@ Theorem malformed_dynarray_short_head_outcome:
   ?post H z.
     post.vs_accounts = s.vs_accounts /\ post.vs_transient = s.vs_transient /\
     post.vs_call_ctx = s.vs_call_ctx /\ post.vs_immutables = s.vs_immutables /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (Abort Revert_abort post,H,z))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -403,8 +403,8 @@ Proof
     decode_abort_prefix_block_replay) >> simp[] >>
   disch_then (qx_choose_then `post` strip_assume_tac) >>
   drule_all decode_abort_prefix_gas_path >> strip_tac >>
-  Cases_on `ghost_run 0 ctx func PG G tn s` >>
-  rename1 `ghost_run 0 ctx func PG G tn s = (H,z)` >>
+  Cases_on `ghost_run F 0 ctx func PG G tn s` >>
+  rename1 `ghost_run F 0 ctx func PG G tn s = (H,z)` >>
   `post.vs_accounts = s.vs_accounts /\ post.vs_transient = s.vs_transient /\
    post.vs_call_ctx = s.vs_call_ctx /\ post.vs_immutables = s.vs_immutables` by
     (qpat_assum `post = revert_state _` (once_rewrite_tac o single) >>
@@ -516,7 +516,7 @@ Theorem malformed_dynarray_readable_head_revert:
   ?post H z.
     post.vs_accounts = s.vs_accounts /\ post.vs_transient = s.vs_transient /\
     post.vs_call_ctx = s.vs_call_ctx /\ post.vs_immutables = s.vs_immutables /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (Abort Revert_abort post,H,z))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -562,10 +562,10 @@ Proof
   disch_then (qspecl_then [`ARB`, `cx`, `ctx`, `PG`, `ARB`]
     (qx_choosel_then [`H0`, `tn0`] (map_every assume_tac o CONJUNCTS))) >>
   qabbrev_tac `t = u with vs_inst_idx := LENGTH sl.cs_current_insts` >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,H0,tn0)` by
     (rpt gen_tac >> simp[Abbr `t`, NoAsms] >>
-     qpat_assum `!D lower explicit ctx' func. _ ==> gas_origin_ptr_path _ _ _ _`
+     qpat_assum `!D lower explicit ctx' func. _ ==> gas_origin_ptr_path F _ _ _ _`
        (qspecl_then [`D`, `lo`, `explicit`, `ctx`, `func`] mp_tac) >>
      simp[w2n_n2w, LESS_MOD]) >>
   suspend "after_load"
@@ -625,13 +625,13 @@ Resume malformed_dynarray_readable_head_revert[after_load]:
     decode_abort_prefix_block_replay) >> simp[] >>
   disch_then (qx_choose_then `post` strip_assume_tac) >>
   drule_all decode_abort_prefix_gas_path >> strip_tac >>
-  Cases_on `ghost_run 0 ctx func PG H0 tn0 t` >>
-  rename1 `ghost_run 0 ctx func PG H0 tn0 t = (H,z)` >>
+  Cases_on `ghost_run F 0 ctx func PG H0 tn0 t` >>
+  rename1 `ghost_run F 0 ctx func PG H0 tn0 t = (H,z)` >>
   `post.vs_accounts = t.vs_accounts /\ post.vs_transient = t.vs_transient /\
    post.vs_call_ctx = t.vs_call_ctx /\ post.vs_immutables = t.vs_immutables` by
     (qpat_assum `post = revert_state _` (once_rewrite_tac o single) >>
      simp[revert_state_def, set_returndata_def]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
      (t,H0,tn0) [] (Abort Revert_abort post,H,z)` by
     (rpt gen_tac >> irule (cj 4 gas_origin_ptr_path_rules) >> simp[run_from_def] >>
      qexists_tac `0` >> simp[]) >>
@@ -661,7 +661,7 @@ Theorem malformed_dynarray_head_load_outcome:
   (?post H z.
     post.vs_accounts = s.vs_accounts /\ post.vs_transient = s.vs_transient /\
     post.vs_call_ctx = s.vs_call_ctx /\ post.vs_immutables = s.vs_immutables /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (Abort Revert_abort post,H,z))) \/
   (src_off+32 <= hi_off /\ n <= max_count /\ src_off+32+n*stride <= hi_off)
 Proof

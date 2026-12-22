@@ -38,7 +38,7 @@ Theorem augassign_immutable_route_join_mods:
   compile_imm_store_word cenv.ce_imm_alloca (FST r) result s3 = ((),sf) /\
   eval_operand (FST r) w = SOME (n2w (off+k)) /\ op_taint tnw (FST r) = {} /\
   op_prov Gw (FST r) = NONE ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
     (write_place cx (ImmutablePlace owner id path) value) (ee,w,Gw,tnw)
     (\H res fin G tn t. ?ce.
       stmt_lands lctx sf res t /\ ~t.vs_halted /\
@@ -67,7 +67,7 @@ Proof
   qpat_x_assum `ghost_kept_at _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [ghost_kept_at_def]) >>
   irule gas_outcome_full_mods_post_source >>
-  irule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`) immutable_word_writeback_mods >>
+  irule_at (Pat `gas_outcome_full_mods F _ _ _ _ _ _ _ _`) immutable_word_writeback_mods >>
   qpat_assum `contract_inv _ _ _ _ _` (irule_at Any) >>
   qpat_assum `expr_sim_inv_mods _ _ _ _ _` (irule_at Any) >>
   qpat_assum `write_place _ _ _ _ = _` (irule_at Any) >>

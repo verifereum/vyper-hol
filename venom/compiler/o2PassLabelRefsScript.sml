@@ -1,0 +1,1486 @@
+(* Preservation of block labels, jump targets and data-label references
+   by O2 function passes. *)
+Theory o2PassLabelRefs
+Ancestors
+  o2PassContract o1PassContract o2DataLabelRefs o2PassDataRefs
+  mem2varDefs cfgTransform irSupply phiOrigins venomInst list
+  loadElimRoundWf loadElimRoundStructure loadElimAllBlockPopulation
+  loadElimConvergence loadElimKeyShapeInvariant loadElimTransferProvenance
+  loadElimDefs loadElimSupportHelpers loadElimOverwriteProofs
+  dfAnalyzeProofs dfAnalyzeDefs o2UnitShapeDefs
+  dfOverwriteProofs unitShapeDefs loadElimOriginHelpers
+  internalReturnCopyFwdDefs internalReturnCopyFwdSim
+  readonlyInvokeCopyFwdDefs readonlyInvokeCopyFwdPlan
+  o2RemoveUnusedKeepOrder assignElimStructure assignElimPreserve assignElimMap
+  affineFoldingDefs rtaSupplyProofs rtaDefs
+  makeSsaCurrentOrigin makeSsaOriginCleanup makeSsaOriginInvariant
+  makeSsaOriginInsert makeSsaCurrentProps makeSsaOrder o1MakeSsaFormats
+  fmpStepBridge venomWf
+
+Theorem pass_data_refs_ok_class:
+  (!observed s fn out.
+     fn_pass_step rpolicy pass observed s fn out /\
+     o1_ctx_shape_at ShapeO2 observed.cu_context ==>
+     out.fpo_label_map = [] /\ out.fpo_data_relabels = [] /\
+     (!l. MEM l (fn_labels out.fpo_function) ==> MEM l (fn_labels fn)) /\
+     (!inst sel ops l.
+        MEM inst (fn_insts out.fpo_function) /\ inst.inst_opcode = DJMP /\
+        inst.inst_operands = sel :: ops /\ MEM (Label l) ops ==>
+        ?inst0 sel0 ops0.
+          MEM inst0 (fn_insts fn) /\ inst0.inst_opcode = DJMP /\
+          inst0.inst_operands = sel0 :: ops0 /\ MEM (Label l) ops0) /\
+     (!inst l.
+        MEM inst (fn_insts out.fpo_function) /\
+        MEM (Label l) (inst_value_operands inst) ==>
+        ?inst0. MEM inst0 (fn_insts fn) /\
+                MEM (Label l) (inst_value_operands inst0))) ==>
+  pass_data_refs_ok rpolicy pass
+Proof
+  strip_tac >>
+  simp[pass_data_refs_ok_def] >>
+  rpt gen_tac >> strip_tac >>
+  first_x_assum (qspecl_then [`observed`, `s`, `fn`, `out`] mp_tac) >>
+  impl_tac >- simp[] >>
+  strip_tac >>
+  gvs[unitLabelMapTheory.resolve_label_map_def,
+      unitLabelMapTheory.resolve_label_entries_def, relabel_label_nil] >>
+  rpt strip_tac >> metis_tac[]
+QED
+
+Overload inst_label_refs_from[local] = ``\extra i j.
+  (!l. MEM (Label l) (inst_value_operands j) ==>
+       extra l \/ MEM (Label l) (inst_value_operands i)) /\
+  (!sel ops l. j.inst_opcode = DJMP /\ j.inst_operands = sel :: ops /\
+       MEM (Label l) ops ==>
+       i.inst_opcode = DJMP /\
+       ?sel0 ops0. i.inst_operands = sel0 :: ops0 /\ MEM (Label l) ops0)``
+
+Overload label_refs_from[local] = ``\extra xs ys.
+  !j. MEM j ys ==> ?i. MEM i xs /\ inst_label_refs_from extra i j``
+
+Triviality label_refs_refl:
+  label_refs_from extra xs xs
+Proof
+  metis_tac[]
+QED
+
+Triviality label_refs_trans:
+  label_refs_from extra xs ys /\ label_refs_from extra ys zs ==>
+  label_refs_from extra xs zs
+Proof
+  rpt strip_tac >>
+  first_x_assum (drule_then (qx_choose_then `mid` strip_assume_tac)) >>
+  qpat_assum `label_refs_from extra xs ys`
+    (drule_then (qx_choose_then `src` strip_assume_tac)) >>
+  qexists_tac `src` >> simp[] >> conj_tac
+  >- (rpt strip_tac >>
+      qpat_assum `!l. MEM (Label l) (inst_value_operands j) ==> _` drule >>
+      strip_tac >> simp[] >> first_x_assum drule >> simp[]) >>
+  rpt strip_tac >>
+  qpat_assum `!sel ops l. j.inst_opcode = DJMP /\ _ ==> _` drule_all >>
+  strip_tac >> first_x_assum drule_all >> simp[]
+QED
+
+Triviality label_refs_from_append:
+  label_refs_from extra xs ys /\ label_refs_from extra us vs ==>
+  label_refs_from extra (xs ++ us) (ys ++ vs)
+Proof
+  simp[MEM_APPEND] >> rpt strip_tac >>
+  first_x_assum (drule_then (qx_choose_then `src` strip_assume_tac)) >>
+  qexists_tac `src` >> simp[] >> rpt strip_tac >>
+  first_x_assum drule_all >> simp[]
+QED
+
+Triviality label_refs_map:
+  (!i. MEM i xs ==> inst_label_refs_from extra i (f i)) ==>
+  label_refs_from extra xs (MAP f xs)
+Proof
+  simp[MEM_MAP] >> rpt strip_tac >> gvs[] >>
+  rename1 `MEM src xs` >>
+  first_x_assum drule >> strip_tac >>
+  qexists_tac `src` >> simp[] >> rpt strip_tac >>
+  first_x_assum drule_all >> simp[]
+QED
+
+val label_refs_trans_no_new =
+  REWRITE_RULE [combinTheory.K_THM, OR_CLAUSES]
+    (Q.INST [`extra` |-> `K F`] label_refs_trans)
+
+Triviality pass_data_refs_from_insts:
+  (!observed s fn out.
+    fn_pass_step rpolicy pass observed s fn out /\
+    o1_ctx_shape_at ShapeO2 observed.cu_context ==>
+    out.fpo_label_map = [] /\ out.fpo_data_relabels = [] /\
+    fn_labels out.fpo_function = fn_labels fn /\
+    label_refs_from (K F) (fn_insts fn) (fn_insts out.fpo_function)) ==>
+  pass_data_refs_ok rpolicy pass
+Proof
+  strip_tac >> irule pass_data_refs_ok_class >>
+  rpt gen_tac >> strip_tac >> first_x_assum drule_all >>
+  simp[] >> strip_tac >> rpt strip_tac >>
+  first_x_assum (drule_then (qx_choose_then `src` strip_assume_tac)) >>
+  qexists_tac `src` >> simp[] >> metis_tac[]
+QED
+
+Triviality fn_map_label_refs:
+  (!bb. MEM bb fn.fn_blocks ==> (f bb).bb_label = bb.bb_label /\
+    label_refs_from extra bb.bb_instructions (f bb).bb_instructions) ==>
+  fn_labels (fn with fn_blocks := MAP f fn.fn_blocks) = fn_labels fn /\
+  label_refs_from extra (fn_insts fn)
+    (fn_insts (fn with fn_blocks := MAP f fn.fn_blocks))
+Proof
+  strip_tac >> conj_tac
+  >- (simp[fn_labels_def, MAP_MAP_o, combinTheory.o_DEF] >>
+      irule MAP_CONG >> simp[] >> metis_tac[]) >>
+  simp[fn_insts_def, MEM_fn_insts_blocks_iff, MEM_MAP, PULL_EXISTS] >>
+  rpt strip_tac >> first_x_assum drule >> strip_tac >>
+  first_x_assum drule >> strip_tac >> qexists_tac `i` >>
+  simp[] >> metis_tac[]
+QED
+
+val fn_map_label_refs_no_new =
+  REWRITE_RULE [combinTheory.K_THM, OR_CLAUSES]
+    (Q.INST [`extra` |-> `K F`] fn_map_label_refs)
+
+Triviality label_ref_input_shape:
+  fn_pass_step rpolicy pass observed s fn out /\
+  o1_ctx_shape_at ShapeO2 observed.cu_context ==>
+  MEM fn observed.cu_context.ctx_functions /\
+  wf_function fn /\ fn_inst_wf fn /\
+  EVERY o2_label_positions_ok (fn_insts fn) /\
+  EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn)
+Proof
+  simp[fn_pass_step_def, o1_ctx_shape_at_def] >> strip_tac >>
+  drule venomFnScheduleRunnerPropsTheory.lookup_unique_function_member >>
+  strip_tac >>
+  qpat_x_assum `EVERY _ observed.cu_context.ctx_functions` mp_tac >>
+  simp[EVERY_MEM] >> disch_then drule >>
+  simp[o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def,
+       o2UnitShapeDefsTheory.inst_shape_ok_at_def, EVERY_MEM] >> strip_tac >>
+  simp[EVERY_MEM] >> rpt strip_tac >>
+  qpat_x_assum `ir_supply_covers_unit s observed` mp_tac >>
+  simp[venomFnScheduleRunnerTheory.ir_supply_covers_unit_def, EVERY_MEM,
+       irSupplyTheory.MEM_unit_ir_inst_ids] >>
+  metis_tac[venomFnInstsProofsTheory.fn_insts_mem_block]
+QED
+
+Triviality label_mem_map:
+  (!op. get_label (f op) = get_label op) ==>
+  (MEM (Label l) (MAP f ops) <=> MEM (Label l) ops)
+Proof
+  strip_tac >> simp[MEM_MAP] >>
+  `!op. get_label op = SOME l <=> op = Label l` by
+    (Cases >> simp[venomStateTheory.get_label_def]) >>
+  metis_tac[]
+QED
+
+Triviality phi_value_operands_map:
+  (!op. get_label (f op) = get_label op) ==>
+  !ops. phi_value_operands (MAP f ops) = MAP f (phi_value_operands ops)
+Proof
+  strip_tac >> ho_match_mp_tac phi_value_operands_ind >>
+  simp[phi_value_operands_def] >> rpt conj_tac >> rpt gen_tac >>
+  rpt disch_tac >>
+  qmatch_goalsub_abbrev_tac `phi_value_operands (f orig :: _)` >>
+  first_x_assum (qspec_then `orig` mp_tac) >>
+  Cases_on `f orig` >>
+  gvs[phi_value_operands_def, venomStateTheory.get_label_def, Abbr `orig`]
+QED
+
+Triviality label_refs_map_operands:
+  (!op. get_label (f op) = get_label op) ==>
+  inst_label_refs_from extra i (i with inst_operands := MAP f i.inst_operands)
+Proof
+  strip_tac >> conj_tac
+  >- (Cases_on `i.inst_opcode` >>
+      simp[inst_value_operands_def, phi_value_operands_map, label_mem_map] >>
+      Cases_on `i.inst_operands` >>
+      gvs[label_mem_map] >>
+      first_x_assum (qspec_then `h` mp_tac) >>
+      Cases_on `f h` >> Cases_on `h` >>
+      simp[venomStateTheory.get_label_def]) >>
+  Cases_on `i.inst_operands` >> simp[label_mem_map]
+QED
+
+(* The class members: each from pass_data_refs_ok_class and its four
+   parts for that pass.  AssignElimination's value part uses that the O2
+   shape has no label-valued ASSIGN. *)
+Triviality phi_partition_mem:
+  MEM j (phiTransform$phi_partition_insts xs) <=> MEM j xs
+Proof
+  metis_tac[phiTransformTheory.phi_partition_insts_perm, sortingTheory.PERM_MEM_EQ]
+QED
+
+Theorem phi_elim_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_PhiElimination)
+Proof
+  irule pass_data_refs_from_insts >> rpt gen_tac >> strip_tac >>
+  fs[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_def,
+     venomPassDispatcherTheory.fn_pass_output_def] >>
+  gvs[phiTransformTheory.transform_function_def] >> irule fn_map_label_refs_no_new >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `cfg_reachable_of (cfg_analyze fn) bb.bb_label` >>
+  simp[phiTransformTheory.transform_block_def, phiTransformTheory.transform_insts_def,
+       phi_partition_mem, MEM_MAP, PULL_EXISTS] >>
+  rpt strip_tac >> gvs[]
+  >- (qexists_tac `y` >> simp[] >>
+      Cases_on `phi_single_origin (dfg_build_function fn) y` >>
+      simp[phiTransformTheory.transform_inst_def, inst_value_operands_def]) >>
+  qexists_tac `j` >> simp[]
+QED
+
+Triviality af_inst_label_refs:
+  inst_label_refs_from (K F) i (af_transform_inst dfg vi i)
+Proof
+  simp[af_transform_inst_def] >> IF_CASES_TAC >> simp[] >>
+  IF_CASES_TAC >> simp[] >>
+  Cases_on `af_rewrite_inst dfg vi i` >> simp[] >>
+  pop_assum mp_tac >>
+  simp[af_rewrite_inst_def, AllCaseEqs(), PULL_EXISTS] >>
+  rpt strip_tac >> gvs[inst_value_operands_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[])
+QED
+
+Theorem af_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_AffineFolding)
+Proof
+  irule pass_data_refs_from_insts >> rpt gen_tac >> strip_tac >>
+  fs[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_def,
+     venomPassDispatcherTheory.fn_pass_output_def] >>
+  gvs[af_transform_function_def] >> irule fn_map_label_refs_no_new >>
+  simp[af_transform_block_def, MEM_MAP, PULL_EXISTS, af_inst_label_refs] >>
+  rpt strip_tac >> qexists_tac `y` >> simp[] >>
+  mp_tac (Q.INST [`dfg` |-> `dfg_build_function fn`,
+    `vi` |-> `af_compute_fn_var_info fn`, `i` |-> `y`] af_inst_label_refs) >>
+  simp[] >> rpt strip_tac >> first_x_assum drule_all >> simp[]
+QED
+
+Triviality sccp_inst_label_refs:
+  inst_label_refs_from (K F) i (sccpDefs$sccp_inst vals i)
+Proof
+  `inst_label_refs_from (K F) i
+      (i with inst_operands := MAP (sccpDefs$const_subst_op vals) i.inst_operands)` by
+    (irule label_refs_map_operands >> Cases >>
+     simp[sccpDefsTheory.const_subst_op_def, venomStateTheory.get_label_def] >>
+     rename1 `const_lookup vals v` >> Cases_on `const_lookup vals v` >>
+     simp[venomStateTheory.get_label_def]) >>
+  Cases_on `i.inst_opcode = PHI` >> simp[sccpDefsTheory.sccp_inst_def] >>
+  Cases_on `i.inst_opcode = JNZ` >> simp[]
+  >- (rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >> gvs[inst_value_operands_def]) >>
+  Cases_on `i.inst_opcode = ASSERT \/ i.inst_opcode = ASSERT_UNREACHABLE` >> simp[] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+  gvs[passSharedDefsTheory.mk_nop_inst_def, inst_value_operands_def]
+QED
+
+Theorem sccp_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_SCCP)
+Proof
+  irule pass_data_refs_from_insts >> rpt gen_tac >> strip_tac >>
+  fs[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_def,
+     venomPassDispatcherTheory.fn_pass_output_def, sccpDefsTheory.sccp_function_def,
+     AllCaseEqs()] >>
+  gvs[passTransformTheory.analysis_function_transform_def,
+      passTransformTheory.function_map_transform_def] >>
+  irule fn_map_label_refs_no_new >>
+  simp[passTransformTheory.analysis_block_transform_def, MEM_FLAT,
+       indexedListsTheory.MEM_MAPi, PULL_EXISTS] >>
+  rpt strip_tac >> gvs[] >>
+  qexists_tac `EL idx bb.bb_instructions` >> simp[EL_MEM] >>
+  IF_CASES_TAC >> simp[] >>
+  mp_tac (Q.INST [`i` |-> `EL idx bb.bb_instructions`,
+    `vals` |-> `(df_at sccp_bottom (sccp_df_analyze fn) bb.bb_label idx).sl_vals`]
+    sccp_inst_label_refs) >>
+  simp[] >> rpt strip_tac >> first_x_assum drule_all >> simp[]
+QED
+
+Theorem ae_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_AssignElimination)
+Proof
+  irule pass_data_refs_from_insts >> rpt gen_tac >> strip_tac >>
+  drule_all label_ref_input_shape >> strip_tac >>
+  `!v l. FLOOKUP (assignElimDefs$assign_elim_copy fn) v <> SOME (Label l)` by
+    (rpt strip_tac >> drule assign_elim_copy_lookup >> strip_tac >>
+     drule assign_elim_forwardable_shape >> strip_tac >>
+     `MEM i (fn_insts fn)` by metis_tac[venomFnInstsProofsTheory.MEM_fn_insts] >>
+     gvs[EVERY_MEM] >>
+     qpat_assum `!e. MEM e (fn_insts fn) ==> o2_label_positions_ok e`
+       (qspec_then `i` (mp_tac o C MATCH_MP (ASSUME ``MEM i (fn_insts fn)``))) >>
+     simp[NoAsms, Once o2_label_positions_ok_def, ASSUME ``i.inst_opcode = ASSIGN``] >>
+     simp[NoAsms, Once label_positions_ok_def, ASSUME ``i.inst_opcode = ASSIGN``,
+          ASSUME ``i.inst_operands = [Label l]``, stackPlanTypesTheory.is_label_operand_def]) >>
+  `!v l. FLOOKUP (assignElimDefs$assign_elim_copies fn) v <> SOME (Label l)` by
+    (simp[assignElimDefsTheory.assign_elim_copies_def, finite_mapTheory.FLOOKUP_o_f] >>
+     gen_tac >> Cases_on `FLOOKUP (assignElimDefs$assign_elim_copy fn) v` >> simp[] >>
+     metis_tac[assignElimResolvePropsTheory.assign_elim_resolve_label_origin]) >>
+  fs[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_def,
+     venomPassDispatcherTheory.fn_pass_output_def] >> gvs[pin_labels] >>
+  rpt strip_tac >> drule assign_elim_output_inst >> strip_tac >>
+  qexists_tac `i` >> simp[] >> Cases_on `i.inst_opcode = PHI` >>
+  gvs[passSharedDefsTheory.subst_operands_map_def] >>
+  mp_tac (Q.INST [`extra` |-> `K F`, `i` |-> `i`,
+    `f` |-> `passSharedDefs$subst_op_map (assignElimDefs$assign_elim_copies fn)`]
+    label_refs_map_operands) >>
+  impl_tac
+  >- (Cases >> simp[passSharedDefsTheory.subst_op_map_def, venomStateTheory.get_label_def] >>
+      rename1 `FLOOKUP (assignElimDefs$assign_elim_copies fn) v` >>
+      Cases_on `FLOOKUP (assignElimDefs$assign_elim_copies fn) v` >>
+      simp[venomStateTheory.get_label_def] >> Cases_on `x` >> gvs[venomStateTheory.get_label_def]) >>
+  simp[] >> rpt strip_tac >> first_x_assum drule_all >> simp[]
+QED
+
+Triviality m2v_inst_label_refs:
+  MEM j (FST (m2v_rewrite_inst_supply promos s i)) ==>
+  inst_label_refs_from (K F) i j
+Proof
+  simp[m2v_rewrite_inst_supply_def] >> CASE_TAC >> simp[] >>
+  rename1 `FIND _ promos = SOME promotion` >> PairCases_on `promotion` >>
+  simp[m2v_promote_inst_supply_def, m2v_promote_inst_def] >>
+  rpt (CASE_TAC >> gvs[]) >>
+  rw[] >> gvs[inst_value_operands_def]
+QED
+
+Triviality m2v_insts_label_refs:
+  !xs s ys t. m2v_rewrite_insts_supply promos s xs = (ys,t) ==>
+  label_refs_from (K F) xs ys
+Proof
+  Induct >> simp[m2v_rewrite_insts_supply_def, CaseEq "prod"] >>
+  rpt strip_tac >> gvs[]
+  >- (qexists_tac `h` >> simp[] >>
+      mp_tac (Q.INST [`i` |-> `h`, `j` |-> `j`, `promos` |-> `promos`,
+         `s` |-> `s`] m2v_inst_label_refs) >>
+      simp[] >> rpt strip_tac >> first_x_assum drule_all >> simp[]) >>
+  first_x_assum drule >> disch_then (qspec_then `j` mp_tac) >> simp[] >>
+  strip_tac >> qexists_tac `i` >> simp[] >> metis_tac[]
+QED
+
+Triviality m2v_blocks_label_refs:
+  !bbs s bbs' t. m2v_rewrite_blocks_supply promos s bbs = (bbs',t) ==>
+  MAP (\bb. bb.bb_label) bbs' = MAP (\bb. bb.bb_label) bbs /\
+  label_refs_from (K F) (fn_insts_blocks bbs) (fn_insts_blocks bbs')
+Proof
+  Induct >> simp[m2v_rewrite_blocks_supply_def, fn_insts_blocks_def, CaseEq "prod"] >>
+  rpt gen_tac >> strip_tac >> gvs[] >> first_x_assum drule >> simp[] >>
+  strip_tac >>
+  mp_tac (Q.INST [`extra` |-> `K F`, `xs` |-> `h.bb_instructions`,
+    `ys` |-> `insts`, `us` |-> `fn_insts_blocks bbs`,
+    `vs` |-> `fn_insts_blocks bbs''`] label_refs_from_append) >>
+  simp[fn_insts_blocks_def] >> impl_tac
+  >- (drule m2v_insts_label_refs >> simp[]) >> simp[]
+QED
+
+Theorem m2v_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_Mem2Var)
+Proof
+  irule pass_data_refs_from_insts >> rpt gen_tac >> strip_tac >>
+  fs[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_def,
+     venomPassDispatcherTheory.fn_pass_output_def, AllCaseEqs(),
+     m2v_transform_function_supply_def, m2v_transform_function_supply_checked_def,
+     m2v_transform_function_supply_raw_def] >>
+  gvs[fn_labels_def, fn_insts_def] >>
+  drule m2v_blocks_label_refs >> simp[]
+QED
+
+Overload le_label_free_lattice[local] = ``\ll.
+  le_lattice_supported UNIV {op | ~is_label_operand op} ll``
+
+Triviality le_label_free_transfer:
+  le_configured_context ctx /\ o2_label_positions_ok i /\
+  le_label_free_lattice ll ==> le_label_free_lattice (load_transfer ctx i ll)
+Proof
+  rw[le_lattice_supported_def] >>
+  drule le_transfer_lookup_origin >> strip_tac >>
+  TRY (qpat_assum `FLOOKUP (unwrap_load_lattice ll) k = SOME vs`
+    (fn th => first_x_assum (strip_assume_tac o C MATCH_MP th)) >> simp[]) >>
+  gvs[le_transfer_generates_def, stackPlanTypesTheory.is_label_operand_def] >>
+  qpat_x_assum `le_configured_context ctx` mp_tac >>
+  simp[le_configured_context_def, memory_config_def, storage_config_def,
+       transient_config_def, dload_config_def, calldataload_config_def] >>
+  strip_tac >> gvs[] >>
+  qpat_x_assum `o2_label_positions_ok i` mp_tac >>
+  simp[Once o2_label_positions_ok_def] >>
+  simp[Once label_positions_ok_def]
+QED
+
+Triviality le_label_free_fold:
+  !insts ll. le_configured_context ctx /\ EVERY o2_label_positions_ok insts /\
+    le_label_free_lattice ll ==>
+    le_label_free_lattice (FOLDL (\a i. load_transfer ctx i a) ll insts)
+Proof
+  Induct >> simp[] >> rpt strip_tac >>
+  first_x_assum irule >> simp[] >>
+  irule le_label_free_transfer >> simp[]
+QED
+
+Triviality le_label_free_join:
+  (!k. le_label_free_lattice (df_boundary NONE st k)) ==>
+  le_label_free_lattice (SOME (le_input_map fn st lbl))
+Proof
+  strip_tac >> PURE_REWRITE_TAC [GSYM le_joined_with_entry] >>
+  irule df_joined_val_with_P >>
+  simp[load_edge_transfer_def, le_join_supported] >>
+  reverse conj_tac >- (Cases_on `fn_entry_label fn` >> simp[]) >>
+  rpt strip_tac >> first_x_assum (qspec_then `k` mp_tac) >>
+  simp[df_boundary_def]
+QED
+
+Triviality le_label_free_boundary:
+  wf_function fn /\ EVERY o2_label_positions_ok (fn_insts fn) /\
+  le_configured_context ctx ==>
+  le_label_free_lattice (df_boundary NONE (load_analyze ctx fn) lbl)
+Proof
+  strip_tac >> simp[le_analyze_boundary_result] >>
+  (qmatch_goalsub_abbrev_tac `df_boundary NONE result lbl`) >>
+  `!l. le_label_free_lattice (df_boundary NONE result l)` suffices_by simp[] >>
+  qunabbrev_tac `result` >>
+  match_mp_tac (BETA_RULE (Q.INST
+    [`P` |-> `\st. !l. le_label_free_lattice (df_boundary NONE st l)`]
+    le_overwrite_result_invariant)) >>
+  simp[df_init_boundary] >>
+  rpt strip_tac >> simp[le_overwrite_boundary] >>
+  Cases_on `l = lbl` >> gvs[] >>
+  irule le_label_free_fold >> simp[] >> conj_tac
+  >- (rename1 `lookup_block active fn.fn_blocks` >>
+      Cases_on `lookup_block active fn.fn_blocks` >> simp[EVERY_MEM] >>
+      rpt strip_tac >>
+      fs[EVERY_MEM, fn_insts_def, MEM_fn_insts_blocks_iff] >>
+      metis_tac[venomExecPropsTheory.lookup_block_MEM]) >>
+  irule le_label_free_join >> simp[]
+QED
+
+Triviality le_label_free_point:
+  wf_function fn /\ EVERY o2_label_positions_ok (fn_insts fn) /\
+  le_configured_context ctx /\ lookup_block lbl fn.fn_blocks = SOME bb /\
+  n <= LENGTH bb.bb_instructions ==>
+  le_label_free_lattice (df_at NONE (load_analyze ctx fn) lbl n)
+Proof
+  strip_tac >> drule_all le_analyze_all_block_prefix >>
+  disch_then (qspec_then `ctx` SUBST1_TAC) >>
+  irule le_label_free_fold >> simp[] >> conj_tac
+  >- (simp[EVERY_MEM] >> rpt strip_tac >>
+      fs[EVERY_MEM, fn_insts_def, MEM_fn_insts_blocks_iff] >>
+      metis_tac[rich_listTheory.MEM_TAKE, venomExecPropsTheory.lookup_block_MEM]) >>
+  irule le_label_free_join >> metis_tac[le_label_free_boundary]
+QED
+
+Overload label_free_inst[local] = ``\i.
+  i.inst_opcode <> DJMP /\ !l. ~MEM (Label l) (inst_value_operands i)``
+
+Triviality le_rewrite_label_origin:
+  le_label_free_lattice ll ==>
+  load_elim_inst ctx actions ll i = i \/
+  label_free_inst (load_elim_inst ctx actions ll i)
+Proof
+  strip_tac >> Cases_on `load_elim_inst ctx actions ll i = i` >> simp[] >>
+  drule_at (Pat `transformed <> inst`) load_elim_inst_changed >>
+  disch_then (qspecl_then [`ll`, `ctx`, `actions`] mp_tac) >>
+  simp[] >> strip_tac >>
+  gvs[passSharedDefsTheory.mk_assign_inst_def, passSharedDefsTheory.mk_nop_inst_def,
+      inst_value_operands_def] >>
+  fs[le_lattice_supported_def] >> first_x_assum drule >>
+  Cases_on `v` >> simp[stackPlanTypesTheory.is_label_operand_def]
+QED
+
+Triviality phi_well_formed_value_no_label:
+  !ops. phi_well_formed ops ==> !l. ~MEM (Label l) (phi_value_operands ops)
+Proof
+  ho_match_mp_tac phi_value_operands_ind >>
+  simp[phi_value_operands_def, venomWfTheory.phi_well_formed_def] >>
+  conj_tac
+  >- (rpt gen_tac >> Cases_on `ops` >> simp[venomWfTheory.phi_well_formed_def]) >>
+  rpt conj_tac >> rpt gen_tac >> Cases_on `v3` >>
+  simp[venomWfTheory.phi_well_formed_def]
+QED
+
+Triviality le_round_label_origin:
+  wf_function original /\ EVERY o2_label_positions_ok (fn_insts original) /\
+  le_configured_context snapshot /\ fn_labels cur = fn_labels original /\
+  MEM i (fn_insts (FST (load_elim_one su ctx (cfg_analyze original)
+    (load_analyze snapshot original) original cur))) ==>
+  MEM i (fn_insts cur) \/ label_free_inst i
+Proof
+  strip_tac >>
+  qabbrev_tac `result = load_analyze snapshot original` >>
+  qabbrev_tac `round_id = MAX (fn_max_inst_id cur) (PRE su.irs_next_inst)` >>
+  qabbrev_tac `collected =
+    collect_phi_actions su round_id ctx (cfg_analyze original) result original cur` >>
+  PairCases_on `collected` >> gvs[markerTheory.Abbrev_def] >>
+  qpat_assum `_ = collect_phi_actions _ _ _ _ _ _ _`
+    (assume_tac o MATCH_MP le_collected_block_bodies o SYM) >>
+  qpat_x_assum `MEM i (fn_insts (FST (load_elim_one _ _ _ _ _ _)))` mp_tac >>
+  qho_match_abbrev_tac `MEM i (fn_insts (FST round)) ==> _` >>
+  `round = (function_map_transform (load_elim_block collected0)
+     (cur with fn_blocks := collected2),collected1)` by
+    (unabbrev_all_tac >>
+     qpat_assum `_ = collect_phi_actions _ _ _ _ _ _ _`
+       (fn th => simp[NoAsms, load_elim_one_def, SYM th])) >>
+  gvs[fn_insts_def, MEM_fn_insts_blocks_iff, passTransformTheory.function_map_transform_def,
+      MEM_MAP, PULL_EXISTS, load_elim_block_def, load_phi_prepend_def] >>
+  rpt strip_tac >> drule_all LIST_REL_MEM_IMP_R >> strip_tac >>
+  gvs[MEM_APPEND]
+  >- (disj2_tac >>
+      drule phis_for_block_member >> strip_tac >>
+      `phi_well_formed pa.pa_phi_ops` suffices_by
+        gvs[inst_value_operands_def, phi_well_formed_value_no_label] >>
+      mp_tac (Q.INST [`m` |-> `MAX (fn_max_inst_id cur) (PRE su.irs_next_inst)`,
+         `fn` |-> `cur`, `g` |-> `cfg_analyze original`,
+         `r` |-> `load_analyze snapshot original`] le_collected_phi_inst_wf) >>
+      qpat_assum `_ = collect_phi_actions _ _ _ _ _ _ _`
+        (fn th => simp[NoAsms, SYM th]) >>
+      simp[venomWfTheory.inst_wf_def])
+  >- (disj1_tac >> drule rich_listTheory.MEM_TAKE >> metis_tac[]) >>
+  drule_all LIST_REL_MEM_IMP_R >> strip_tac >>
+  rename1 `MEM item (MAPi _ _)` >> PairCases_on `item` >>
+  gvs[indexedListsTheory.MEM_MAPi] >>
+  rename1 `MEM cur_bb cur.fn_blocks` >>
+  drule_all le_round_current_label_lookup >> strip_tac >> fs[] >>
+  rename1 `df_at NONE (load_analyze snapshot original) cur_bb.bb_label n` >>
+  `n <= LENGTH orig.bb_instructions` by (fs[LENGTH_DROP] >> decide_tac) >>
+  drule_all (REWRITE_RULE [fn_insts_def] le_label_free_point) >> strip_tac >>
+  qabbrev_tac `suffix = DROP (LENGTH cur_bb.bb_instructions - LENGTH orig.bb_instructions)
+                            cur_bb.bb_instructions` >>
+  drule_then (qspecl_then [`EL n suffix`, `ctx with lctx_dfg := graph`, `selected`]
+    strip_assume_tac) le_rewrite_label_origin >>
+  gvs[] >> disj1_tac >> qexists_tac `cur_bb` >> simp[] >>
+  qunabbrev_tac `suffix` >> irule rich_listTheory.MEM_DROP_IMP >>
+  qexists_tac `LENGTH cur_bb.bb_instructions - LENGTH orig.bb_instructions` >>
+  irule EL_MEM >> simp[]
+QED
+
+Triviality le_round_label_origin_nonempty:
+  MEM i (fn_insts (FST (load_elim_one su ctx (cfg_analyze original)
+    (load_analyze snapshot original) original cur))) ==>
+  wf_function original /\ EVERY o2_label_positions_ok (fn_insts original) /\
+  le_configured_context snapshot /\ fn_labels cur = fn_labels original /\
+  ~label_free_inst i ==>
+  MEM i (fn_insts cur)
+Proof
+  disch_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all le_round_label_origin >> metis_tac[]
+QED
+
+Triviality le_supplied_label_origin:
+  wf_function fn /\ EVERY o2_label_positions_ok (fn_insts fn) /\
+  MEM i (fn_insts (FST (load_elim_function_supplied su fn))) /\ ~label_free_inst i ==>
+  MEM i (fn_insts fn)
+Proof
+  simp[load_elim_function_supplied_def] >>
+  pairarg_tac >> simp[] >>
+  pairarg_tac >> simp[] >>
+  pairarg_tac >> simp[] >>
+  pairarg_tac >> simp[] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  map_every (fn name =>
+    qpat_assum [QUOTE ("load_elim_one _ _ _ _ _ _ = (" ^ name ^ ",_)")]
+      (assume_tac o SIMP_RULE bool_ss [combinTheory.o_DEF, pairTheory.FST, le_round_labels] o
+        AP_TERM ``fn_labels o (FST : ir_function # ir_supply -> ir_function)``)) ["fn1","fn2","fn3","fn4"] >>
+  qpat_x_assum `MEM i (fn_insts (FST _))`
+    (mp_tac o MATCH_MP le_round_label_origin_nonempty) >>
+  simp[le_mk_load_context_configured] >> disch_then assume_tac >>
+  map_every (fn name =>
+    qpat_x_assum [QUOTE ("MEM i (fn_insts " ^ name ^ ")")] (fn mem =>
+      qpat_assum [QUOTE ("load_elim_one _ _ _ _ _ _ = (" ^ name ^ ",_)")] (fn eq =>
+        let
+          val unfold = GSYM (REWRITE_RULE [pairTheory.FST] (AP_TERM ``FST : ir_function # ir_supply -> ir_function`` eq))
+        in
+          mp_tac (MATCH_MP le_round_label_origin_nonempty
+            (PURE_REWRITE_RULE [Once unfold] mem))
+        end)) >>
+    simp[le_mk_load_context_configured] >> disch_then assume_tac)
+    ["fn4","fn3","fn2","fn1"] >>
+  first_assum ACCEPT_TAC
+QED
+
+Theorem le_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_LoadElimination)
+Proof
+  irule pass_data_refs_ok_class >> rpt gen_tac >> strip_tac >>
+  drule_all label_ref_input_shape >> strip_tac >>
+  fs[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_def,
+     pairTheory.pair_case_eq] >>
+  gvs[venomPassDispatcherTheory.fn_pass_output_def] >>
+  `FST (load_elim_function_supplied s fn) = fn'` by metis_tac[pairTheory.FST] >>
+  `fn_labels (FST (load_elim_function_supplied s fn)) = fn_labels fn` by
+    (PURE_REWRITE_TAC [load_elim_function_supplied_def, LET_THM, pairTheory.UNCURRY] >>
+     BETA_TAC >> simp[]) >>
+  `fn_labels fn' = fn_labels fn` by metis_tac[] >>
+  simp[] >> rpt strip_tac >>
+  `~label_free_inst inst` by metis_tac[] >>
+  `MEM inst (fn_insts fn)` by
+    (match_mp_tac (Q.INST [`su` |-> `s`] le_supplied_label_origin) >>
+     metis_tac[]) >>
+  metis_tac[]
+QED
+
+Triviality rta_blocks_keep_labels:
+  MAP (\bb. bb.bb_label) (FST (rta_transform_blocks_supply fn s bbs)) =
+  MAP (\bb. bb.bb_label) bbs
+Proof
+  Cases_on `FILTER is_simple_revert_block fn.fn_blocks` >>
+  simp[rta_transform_blocks_supply_def, Excl "FOLDL"] >>
+  qmatch_goalsub_abbrev_tac `FOLDL outer (bbs,s) (h::t)` >>
+  qspecl_then [`\acc. MAP (\b. b.bb_label) (FST acc) = MAP (\b. b.bb_label) bbs`,
+    `outer`, `outer`, `h::t`, `(bbs,s)`] mp_tac rich_listTheory.FOLDL_CONG_invariant >>
+  simp[] >> disch_then irule >> simp[Abbr `outer`] >>
+  rpt strip_tac >> PairCases_on `a` >> gvs[] >>
+  qmatch_goalsub_abbrev_tac `FOLDL inner (a0,a1) pred_list` >>
+  qspecl_then [`\acc. MAP (\b. b.bb_label) (FST acc) = MAP (\b. b.bb_label) bbs`,
+    `inner`, `inner`, `pred_list`, `(a0,a1)`] mp_tac rich_listTheory.FOLDL_CONG_invariant >>
+  simp[] >> disch_then irule >> simp[Abbr `inner`] >>
+  rpt strip_tac >> PairCases_on `a` >> gvs[] >>
+  BasicProvers.TOP_CASE_TAC >> gvs[] >> pairarg_tac >> gvs[] >>
+  IF_CASES_TAC >> gvs[] >>
+  drule venomExecPropsTheory.lookup_block_label >> strip_tac >>
+  simp[replace_block_def, MAP_MAP_o, combinTheory.o_DEF] >>
+  irule MAP_CONG >> simp[]
+QED
+
+Triviality rta_inst_label_refs:
+  rta_transform_inst_supply label s i = (out,t) /\ MEM j out ==>
+  inst_label_refs_from (K F) i j
+Proof
+  simp[rta_transform_inst_supply_def, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[mk_iszero_inst_def, mk_assert_inst_def,
+                      mk_jmp_inst_def, inst_value_operands_def]
+QED
+
+Theorem rta_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_RevertToAssert)
+Proof
+  irule pass_data_refs_ok_class >> rpt gen_tac >> strip_tac >>
+  fs[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_def,
+     venomPassDispatcherTheory.fn_pass_output_def, rta_transform_function_supply_def,
+     AllCaseEqs()] >>
+  gvs[fn_labels_def, fn_insts_def, MEM_fn_insts_blocks_iff] >>
+  `MAP (\bb. bb.bb_label) bbs = MAP (\bb. bb.bb_label) fn.fn_blocks` by
+    (mp_tac (Q.INST [`bbs` |-> `fn.fn_blocks`] rta_blocks_keep_labels) >> simp[]) >>
+  simp[] >> rpt strip_tac
+  >- (mp_tac (Q.INST [`Q` |-> `\i. i.inst_opcode = DJMP /\
+            ?sel ops. i.inst_operands = sel :: ops /\ MEM (Label l) ops`,
+          `bbs` |-> `fn.fn_blocks`, `bbs'` |-> `bbs`, `s'` |-> `s''`,
+          `bb` |-> `bb`, `j` |-> `inst`] rta_transform_blocks_supply_property_origin) >>
+      simp[PULL_EXISTS] >> impl_tac
+      >- (rpt strip_tac >> drule_all rta_inst_label_refs >> simp[] >> metis_tac[]) >>
+      strip_tac >> qexistsl_tac [`inst'`, `sel'`, `ops'`] >> simp[] >>
+      qexists_tac `source` >> simp[]) >>
+  mp_tac (Q.INST [`Q` |-> `\i. MEM (Label l) (inst_value_operands i)`,
+    `bbs` |-> `fn.fn_blocks`, `bbs'` |-> `bbs`, `s'` |-> `s''`,
+    `bb` |-> `bb`, `j` |-> `inst`] rta_transform_blocks_supply_property_origin) >>
+  simp[] >> impl_tac
+  >- (rpt strip_tac >> drule_all rta_inst_label_refs >> simp[] >> metis_tac[]) >>
+  strip_tac >> qexists_tac `inst'` >> simp[] >> qexists_tac `source` >> simp[]
+QED
+
+Triviality ircf_forward_label_refs:
+  ircf_try_forward ctx bb k = SOME insts ==>
+  label_refs_from (K F) bb.bb_instructions insts
+Proof
+  strip_tac >> drule ircf_try_forward_update >> strip_tac >> gvs[] >>
+  simp[indexedListsTheory.MEM_MAPi] >> rpt strip_tac >>
+  qexists_tac `EL i bb.bb_instructions` >>
+  qpat_x_assum `j = _` SUBST1_TAC >> simp[EL_MEM] >>
+  IF_CASES_TAC >- simp[passSharedDefsTheory.mk_nop_inst_def, inst_value_operands_def] >>
+  IF_CASES_TAC >- (match_mp_tac (REWRITE_RULE [combinTheory.K_THM, OR_CLAUSES]
+    (Q.INST [`extra` |-> `K F`] label_refs_map_operands)) >>
+    Cases >> simp[venomStateTheory.get_label_def] >> rw[] >>
+    simp[venomStateTheory.get_label_def]) >>
+  simp[]
+QED
+
+val label_refs_refl_no_new =
+  REWRITE_RULE [combinTheory.K_THM, OR_CLAUSES]
+    (Q.INST [`extra` |-> `K F`] label_refs_refl)
+
+Overload block_label_refs_from[local] = ``\P (old : basic_block) (new : basic_block).
+  new.bb_label = old.bb_label /\
+  (EVERY P old.bb_instructions ==>
+   label_refs_from (K F) old.bb_instructions new.bb_instructions /\
+   EVERY P new.bb_instructions)``
+
+Triviality block_label_refs_trans:
+  block_label_refs_from P a b /\ block_label_refs_from P b c ==>
+  block_label_refs_from P a c
+Proof
+  rpt strip_tac >> fs[] >>
+  mp_tac (Q.INST [`xs` |-> `a.bb_instructions`, `ys` |-> `b.bb_instructions`,
+    `zs` |-> `c.bb_instructions`] label_refs_trans_no_new) >> fs[]
+QED
+
+Triviality block_fold_label_refs:
+  (!state i. block_label_refs_from P (SND (SND state))
+                                    (SND (SND (advance state i)))) ==>
+  block_label_refs_from P (SND (SND start))
+                          (SND (SND (FOLDL advance start indices)))
+Proof
+  strip_tac >> qid_spec_tac `start` >> qid_spec_tac `indices` >>
+  Induct >- simp[label_refs_refl_no_new] >>
+  rpt gen_tac >> PURE_REWRITE_TAC[FOLDL] >>
+  qmatch_goalsub_abbrev_tac `FOLDL advance next indices` >>
+  mp_tac (Q.INST [`a` |-> `SND (SND (start : 'a # 'b # basic_block))`,
+    `b` |-> `SND (SND (next : 'a # 'b # basic_block))`,
+    `c` |-> `SND (SND (FOLDL advance (next : 'a # 'b # basic_block) indices))`] block_label_refs_trans) >>
+  impl_tac
+  >- (conj_tac
+      >- (qpat_assum `!state i. _` (qspecl_then [`start`, `h`] mp_tac) >>
+          simp[Abbr `next`]) >>
+      first_x_assum (qspec_then `next` mp_tac) >> simp[]) >>
+  simp[]
+QED
+
+Triviality function_fold_label_refs:
+  !rewrite orig_block indices changed ctx old acc.
+    (!ctx acc i. block_label_refs_from P (orig_block i)
+                   (SND (SND (rewrite ctx acc i)))) ==>
+    LIST_REL (block_label_refs_from P) old acc ==>
+    LIST_REL (block_label_refs_from P) (old ++ MAP orig_block indices)
+      (SND (SND (FOLDL (\(changed,ctx,acc) i.
+        (\(changed',ctx',bb'). (changed \/ changed',ctx',acc ++ [bb']))
+          (rewrite ctx acc i)) (changed,ctx,acc) indices)))
+Proof
+  rpt gen_tac >> disch_tac >>
+  qid_spec_tac `acc` >> qid_spec_tac `old` >> qid_spec_tac `ctx` >>
+  qid_spec_tac `changed` >> qid_spec_tac `indices` >>
+  Induct >> simp[] >> rpt gen_tac >> strip_tac >>
+  qabbrev_tac `result = rewrite ctx acc h` >> PairCases_on `result` >> simp[] >>
+  `block_label_refs_from P (orig_block h) result2` by
+    (qpat_assum `!ctx acc i. _` (qspecl_then [`ctx`, `acc`, `h`] mp_tac) >>
+     qpat_assum `Abbrev _` (SUBST1_TAC o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     simp[]) >>
+  first_x_assum
+    (qspecl_then [`changed \/ result0`, `result1`, `old ++ [orig_block h]`, `acc ++ [result2]`] mp_tac) >>
+  fs[rich_listTheory.APPEND_ASSOC_CONS]
+QED
+
+val genlist_indexed =
+  SIMP_RULE (srw_ss()) []
+    (Q.SPECL [`ls`, `\k. EL k ls`, `LENGTH ls`] GENLIST_EL)
+
+Triviality related_block_label_refs:
+  !old new. LIST_REL (block_label_refs_from P) old new ==>
+  MAP (\bb. bb.bb_label) new = MAP (\bb. bb.bb_label) old /\
+  (EVERY P (fn_insts_blocks old) ==>
+   label_refs_from (K F) (fn_insts_blocks old) (fn_insts_blocks new) /\
+   EVERY P (fn_insts_blocks new))
+Proof
+  Induct >> Cases_on `new` >> simp[fn_insts_blocks_def] >>
+  rpt gen_tac >> strip_tac >>
+  rename1 `new_bb.bb_label = old_bb.bb_label` >>
+  rename1 `LIST_REL _ old tail` >>
+  first_x_assum (qspec_then `tail` mp_tac) >> simp[] >> strip_tac >>
+  simp[] >> strip_tac >>
+  mp_tac (Q.INST [`extra` |-> `K F`,
+    `xs` |-> `old_bb.bb_instructions`, `ys` |-> `new_bb.bb_instructions`,
+    `us` |-> `fn_insts_blocks old`, `vs` |-> `fn_insts_blocks tail`]
+    label_refs_from_append) >> fs[]
+QED
+
+Triviality ircf_block_label_refs:
+  block_label_refs_from (K T) bb (SND (SND (ircf_transform_block ctx fn pre post bb)))
+Proof
+  PURE_REWRITE_TAC[ircf_transform_block_def, LET_THM] >> BETA_TAC >>
+  qmatch_goalsub_abbrev_tac `FOLDL advance (F,ctx,bb) indices` >>
+  mp_tac (block_fold_label_refs
+    |> INST_TYPE [alpha |-> ``:bool``, beta |-> ``:icf_ctx``, gamma |-> ``:num``]
+    |> Q.INST [`start` |-> `(F, ctx : icf_ctx, bb : basic_block)`,
+      `advance` |-> `advance : bool # icf_ctx # basic_block -> num -> bool # icf_ctx # basic_block`,
+      `indices` |-> `indices : num list`, `P` |-> `K T`]) >>
+  impl_tac
+  >- (rpt gen_tac >> PairCases_on `state` >> simp[Abbr `advance`] >>
+      IF_CASES_TAC >- simp[label_refs_refl_no_new] >>
+      IF_CASES_TAC >- simp[label_refs_refl_no_new] >>
+      Cases_on `ircf_try_forward state1 state2 i` >>
+      simp[label_refs_refl_no_new] >>
+      drule ircf_forward_label_refs >> simp[EVERY_MEM]) >>
+  simp[]
+QED
+
+Triviality ircf_function_label_refs:
+  fn_labels (ircf_transform_function meta fns rma fn) = fn_labels fn /\
+  label_refs_from (K F) (fn_insts fn) (fn_insts (ircf_transform_function meta fns rma fn))
+Proof
+  simp[ircf_transform_function_def] >> pairarg_tac >> simp[] >>
+  mp_tac (Q.SPECL [
+    `\ctx pre k. ircf_transform_block ctx fn pre
+      (DROP (k + 1) fn.fn_blocks) (EL k fn.fn_blocks)`,
+    `\k. EL k fn.fn_blocks`, `COUNT_LIST (LENGTH fn.fn_blocks)`,
+    `F`, `icf_build_ctx meta fns rma fn`, `[] : basic_block list`, `[] : basic_block list`]
+    (INST_TYPE [alpha |-> ``:icf_ctx``, beta |-> ``:num``]
+      (Q.INST [`P` |-> `K T`] function_fold_label_refs))) >>
+  simp[rich_listTheory.MAP_COUNT_LIST, genlist_indexed] >> impl_tac
+  >- (rpt gen_tac >>
+      mp_tac (Q.INST [`bb` |-> `EL i fn.fn_blocks`, `pre` |-> `acc : basic_block list`,
+        `post` |-> `DROP (i + 1) fn.fn_blocks`] ircf_block_label_refs) >>
+      simp[EVERY_MEM]) >>
+  disch_tac >> mp_tac (Q.SPECL [`fn.fn_blocks`, `new_blocks`]
+    (Q.INST [`P` |-> `K T`] related_block_label_refs)) >>
+  fs[fn_labels_def, fn_insts_def, EVERY_MEM]
+QED
+
+Theorem ircf_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_InternalReturnCopyForwarding)
+Proof
+  irule pass_data_refs_from_insts >>
+  simp[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_def,
+       venomPassDispatcherTheory.fn_pass_output_def] >>
+  rpt gen_tac >> strip_tac >> gvs[] >>
+  mp_tac (Q.INST [`meta` |-> `icf_fn_meta_of observed.cu_context`,
+    `fns` |-> `observed.cu_context.ctx_functions`,
+    `rma` |-> `readonly_mem_analyze observed.cu_context`] ircf_function_label_refs) >>
+  simp[]
+QED
+
+Overload label_ops_from[local] = ``LIST_REL
+  (\old new. !l. new = Label l ==> old = Label l)``
+
+Triviality label_ops_from_mem:
+  !xs ys. label_ops_from xs ys ==> !l. MEM (Label l) ys ==> MEM (Label l) xs
+Proof
+  Induct >> Cases_on `ys` >> simp[] >> metis_tac[]
+QED
+
+Triviality label_ops_from_phi:
+  !xs ys. label_ops_from xs ys ==>
+    !l. MEM (Label l) (phi_value_operands ys) ==> MEM (Label l) (phi_value_operands xs)
+Proof
+  `!ys xs. label_ops_from xs ys ==>
+     !l. MEM (Label l) (phi_value_operands ys) ==> MEM (Label l) (phi_value_operands xs)`
+    suffices_by metis_tac[] >>
+  ho_match_mp_tac phi_value_operands_ind >> simp[phi_value_operands_def] >>
+  rpt conj_tac >> rpt gen_tac >> rpt strip_tac >> gvs[phi_value_operands_def] >>
+  rename1 `MEM (Label l) (phi_value_operands (first::_::_))` >>
+  Cases_on `first` >> gvs[phi_value_operands_def] >> metis_tac[]
+QED
+
+Triviality label_refs_same_opcode:
+  j.inst_opcode = i.inst_opcode /\ label_ops_from i.inst_operands j.inst_operands ==>
+  inst_label_refs_from (K F) i j
+Proof
+  strip_tac >> Cases_on `i.inst_opcode` >> gvs[inst_value_operands_def]
+  >~ [`phi_value_operands`] >- metis_tac[label_ops_from_phi] >>
+  TRY (MATCH_MP_TAC label_ops_from_mem >> first_assum ACCEPT_TAC) >>
+  Cases_on `i.inst_operands` >> Cases_on `j.inst_operands` >>
+  gvs[] >> metis_tac[label_ops_from_mem]
+QED
+
+Overload mcopy_label_free[local] = ``\xs. EVERY (\i. i.inst_opcode = MCOPY ==>
+  !l. ~MEM (Label l) i.inst_operands) xs``
+
+Triviality label_ops_from_conditional_replacement:
+  (!l. src <> Label l) ==>
+  label_ops_from ops (MAPi (\j op. if P j op then src else op) ops)
+Proof
+  simp[LIST_REL_EL_EQN, indexedListsTheory.EL_MAPi] >>
+  rpt strip_tac >> gvs[AllCaseEqs()]
+QED
+
+Triviality ricf_apply_label_refs:
+  (!l. src <> Label l) /\ mcopy_label_free xs ==>
+  label_refs_from (K F) xs (ricf_apply_forward xs k src sites) /\
+  mcopy_label_free (ricf_apply_forward xs k src sites)
+Proof
+  strip_tac >>
+  simp[ricf_apply_forward_def, indexedListsTheory.MEM_MAPi, EVERY_MEM, PULL_EXISTS] >>
+  conj_tac
+  >- (rpt strip_tac >> qexists_tac `EL i xs` >> simp[EL_MEM] >>
+      IF_CASES_TAC >- simp[passSharedDefsTheory.mk_nop_inst_def, inst_value_operands_def] >>
+      IF_CASES_TAC >- simp[] >>
+      rename1 `idx < LENGTH xs` >>
+      qmatch_goalsub_abbrev_tac `inst_value_operands edited_inst` >>
+      mp_tac (Q.INST [`i` |-> `EL idx (xs:instruction list)`, `j` |-> `edited_inst:instruction`] label_refs_same_opcode) >>
+      simp[Abbr `edited_inst`, label_ops_from_conditional_replacement]) >>
+  rpt strip_tac >> rename1 `idx < LENGTH xs` >>
+  qpat_assum `mcopy_label_free xs`
+    (mp_tac o Q.SPEC `EL idx xs` o REWRITE_RULE [EVERY_MEM]) >>
+  simp[EL_MEM] >> Cases_on `idx = k` >- gvs[passSharedDefsTheory.mk_nop_inst_def] >>
+  Cases_on `NULL (FILTER (\(ri,pos). ri.inst_id = (EL idx xs).inst_id) sites)`
+  >- (gvs[] >> qexists_tac `l` >> simp[]) >> gvs[] >>
+  qpat_x_assum `MEM (Label l) (MAPi _ _)` mp_tac >>
+  simp[indexedListsTheory.MEM_MAPi, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  qexists_tac `l` >> simp[MEM_EL] >> qexists_tac `j` >> simp[]
+QED
+
+Triviality ricf_trace_label_refs:
+  !bb es last. ricf_block_trace bb es last ==>
+    mcopy_label_free bb.bb_instructions ==>
+    label_refs_from (K F) bb.bb_instructions last.bb_instructions /\
+    mcopy_label_free last.bb_instructions
+Proof
+  ho_match_mp_tac ricf_block_trace_ind >>
+  conj_tac >- simp[REWRITE_RULE [combinTheory.K_THM, OR_CLAUSES]
+      (Q.INST [`extra` |-> `K F`] label_refs_refl)] >>
+  rpt gen_tac >> strip_tac >> disch_tac >>
+  drule ricf_event_copy_shape >> simp[ricf_event_copy_def] >> strip_tac >>
+  `!l. ricf_event_source e bb <> Label l` by
+    (simp[ricf_event_source_def] >> Cases_on `e.rfe_source` >> simp[] >>
+     fs[EVERY_MEM] >> first_x_assum (qspec_then `EL e.rfe_index bb.bb_instructions` mp_tac) >>
+     simp[EL_MEM]) >>
+  drule_all ricf_apply_label_refs >>
+  disch_then (qspecl_then [`e.rfe_sites`, `e.rfe_index`] strip_assume_tac) >>
+  gvs[ricf_event_apply_def] >> match_mp_tac
+    (Q.INST [`ys` |-> `ricf_apply_forward bb.bb_instructions e.rfe_index
+      (ricf_event_source e bb) e.rfe_sites`] label_refs_trans_no_new) >>
+  fs[]
+QED
+
+Triviality ricf_event_label_refs:
+  ricf_event_ok e bb ==>
+  block_label_refs_from (\i. i.inst_opcode = MCOPY ==> !l. ~MEM (Label l) i.inst_operands)
+    bb (ricf_event_apply e bb)
+Proof
+  strip_tac >>
+  `ricf_block_trace bb [e] (ricf_event_apply e bb)` by
+    metis_tac[ricf_block_trace_rules] >>
+  drule ricf_trace_label_refs >>
+  simp[ricf_event_apply_def]
+QED
+
+Triviality ricf_block_label_refs:
+  block_label_refs_from (\i. i.inst_opcode = MCOPY ==> !l. ~MEM (Label l) i.inst_operands)
+    bb (SND (SND (ricf_pass_block rule ctx fn pre post bb)))
+Proof
+  PURE_REWRITE_TAC[ricf_pass_block_def, LET_THM] >> BETA_TAC >>
+  qmatch_goalsub_abbrev_tac `FOLDL advance (F,ctx,bb) indices` >>
+  mp_tac (block_fold_label_refs
+    |> INST_TYPE [alpha |-> ``:bool``, beta |-> ``:icf_ctx``, gamma |-> ``:num``]
+    |> Q.INST [`start` |-> `(F, ctx : icf_ctx, bb : basic_block)`,
+      `advance` |-> `advance : bool # icf_ctx # basic_block -> num -> bool # icf_ctx # basic_block`,
+      `indices` |-> `indices : num list`, `P` |-> `\i. i.inst_opcode = MCOPY ==> !l. ~MEM (Label l) i.inst_operands`]) >>
+  impl_tac
+  >- (rpt gen_tac >> PairCases_on `state` >> simp[Abbr `advance`] >>
+      IF_CASES_TAC >- simp[label_refs_refl_no_new] >>
+      IF_CASES_TAC >- simp[label_refs_refl_no_new] >>
+      Cases_on `ricf_try_forward rule state1
+        (fn with fn_blocks := pre ++ [state2] ++ post) state2 i`
+      >- simp[label_refs_refl_no_new] >>
+      PairCases_on `x` >> simp[] >>
+      mp_tac (ricf_event_label_refs |> Q.INST [`bb` |-> `state2`, `e` |->
+        `<| rfe_ctx := state1; rfe_rule := rule;
+            rfe_live_fn := fn with fn_blocks := pre ++ [state2] ++ post;
+            rfe_index := i; rfe_source := x0; rfe_sites := x1 |>`]) >>
+      simp[ricf_event_ok_def, ricf_event_apply_def, ricf_event_source_def]) >>
+  simp[]
+QED
+
+Triviality ricf_round_label_refs:
+  mcopy_label_free (fn_insts fn) ==>
+  fn_labels (SND (SND (ricf_function_step rule ctx fn))) = fn_labels fn /\
+  label_refs_from (K F) (fn_insts fn) (fn_insts (SND (SND (ricf_function_step rule ctx fn)))) /\
+  mcopy_label_free (fn_insts (SND (SND (ricf_function_step rule ctx fn))))
+Proof
+  strip_tac >> simp[ricf_function_step_def] >> pairarg_tac >> simp[] >>
+  mp_tac (Q.SPECL [
+    `\ctx pre k. ricf_pass_block rule ctx fn pre
+      (DROP (k + 1) fn.fn_blocks) (EL k fn.fn_blocks)`,
+    `\k. EL k fn.fn_blocks`, `COUNT_LIST (LENGTH fn.fn_blocks)`,
+    `F`, `ctx : icf_ctx`, `[] : basic_block list`, `[] : basic_block list`]
+    (INST_TYPE [alpha |-> ``:icf_ctx``, beta |-> ``:num``]
+      (Q.INST [`P` |-> `\i. i.inst_opcode = MCOPY ==> !l. ~MEM (Label l) i.inst_operands`]
+        function_fold_label_refs))) >>
+  simp[rich_listTheory.MAP_COUNT_LIST, genlist_indexed] >> impl_tac
+  >- (rpt gen_tac >>
+      qmatch_goalsub_rename_tac `ricf_pass_block rule live_ctx fn acc
+        (DROP (i + 1) fn.fn_blocks) (EL i fn.fn_blocks)` >>
+      mp_tac (Q.INST [`ctx` |-> `live_ctx : icf_ctx`,
+        `bb` |-> `EL i fn.fn_blocks`, `pre` |-> `acc : basic_block list`,
+        `post` |-> `DROP (i + 1) fn.fn_blocks`] ricf_block_label_refs) >> simp[]) >>
+  disch_tac >> mp_tac (Q.SPECL [`fn.fn_blocks`, `new_blocks`]
+    (Q.INST [`P` |-> `\i. i.inst_opcode = MCOPY ==> !l. ~MEM (Label l) i.inst_operands`]
+      related_block_label_refs)) >>
+  fs[fn_labels_def, fn_insts_def]
+QED
+
+Triviality ricf_transform_label_refs:
+  mcopy_label_free (fn_insts fn) ==>
+  fn_labels (ricf_transform_function rule meta fns rma fn) = fn_labels fn /\
+  label_refs_from (K F) (fn_insts fn) (fn_insts (ricf_transform_function rule meta fns rma fn))
+Proof
+  strip_tac >> simp[ricf_transform_function_def] >>
+  qmatch_goalsub_abbrev_tac `OWHILE G step_fn (T, ctx0, fn)` >>
+  Cases_on `OWHILE G step_fn (T, ctx0, fn)` >> simp[label_refs_refl_no_new] >>
+  PairCases_on `x` >> simp[] >>
+  mp_tac (WhileTheory.OWHILE_INV_IND
+    |> INST_TYPE [alpha |-> ``:bool # icf_ctx # ir_function``]
+    |> Q.INST [`P` |-> `\(c,ctx,cur). mcopy_label_free (fn_insts cur) /\
+         fn_labels cur = fn_labels fn /\
+         label_refs_from (K F) (fn_insts fn) (fn_insts cur)`]
+    |> Q.SPECL [`G`,`step_fn`,`(T,ctx0,fn)`]) >>
+  impl_tac
+  >- (simp[label_refs_refl_no_new] >> rpt strip_tac >> PairCases_on `x` >>
+      fs[Abbr `step_fn`, pairTheory.UNCURRY] >>
+      qmatch_goalsub_rename_tac `ricf_function_step rule step_ctx step_input` >>
+      mp_tac (Q.INST [`ctx` |-> `step_ctx`, `fn` |-> `step_input`] ricf_round_label_refs) >>
+      simp[] >> strip_tac >>
+      mp_tac (Q.INST [`xs` |-> `fn_insts fn`, `ys` |-> `fn_insts step_input`,
+        `zs` |-> `fn_insts (SND (SND (ricf_function_step rule step_ctx step_input)))`]
+        label_refs_trans_no_new) >> fs[]) >>
+  disch_then (qspec_then `(x0,x1,x2)` mp_tac) >> simp[]
+QED
+
+Theorem riacf_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_ReadonlyInvokeArgCopyForwarding)
+Proof
+  irule pass_data_refs_from_insts >> rpt gen_tac >> strip_tac >>
+  drule_all label_ref_input_shape >> strip_tac >>
+  fs[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_def,
+     venomPassDispatcherTheory.fn_pass_output_def] >> gvs[] >>
+  match_mp_tac (REWRITE_RULE [combinTheory.K_THM, OR_CLAUSES] ricf_transform_label_refs) >>
+  fs[EVERY_MEM] >> rpt strip_tac >>
+  qpat_assum `!e. MEM e (fn_insts fn) ==> o2_label_positions_ok e`
+    (qspec_then `i` (fn th => assume_tac (MATCH_MP th (ASSUME ``MEM i (fn_insts fn)``)))) >>
+  qpat_x_assum `o2_label_positions_ok i` mp_tac >>
+  simp[NoAsms, Once o2_label_positions_ok_def, ASSUME ``i.inst_opcode = MCOPY``] >>
+  simp[NoAsms, Once label_positions_ok_def, ASSUME ``i.inst_opcode = MCOPY``] >>
+  simp[EXISTS_MEM, combinTheory.o_DEF] >>
+  qexists_tac `Label l` >> simp[stackPlanTypesTheory.is_label_operand_def]
+QED
+
+Theorem ru_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_RemoveUnusedVariables)
+Proof
+  irule pass_data_refs_from_insts >> rpt gen_tac >> strip_tac >>
+  fs[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_def,
+     venomPassDispatcherTheory.fn_pass_output_def] >>
+  gvs[removeUnusedProofsTheory.remove_unused_function_instance, ru_function_labels] >>
+  rpt strip_tac >> qexists_tac `j` >> simp[] >>
+  metis_tac[ru_function_insts_sublist, rich_listTheory.sublist_mem]
+QED
+
+Triviality make_ssa_output_origin:
+  wf_function fn /\ fn_inst_wf fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  make_ssa_current_fn s fn = (fn',s') ==>
+  ?orig. !i. MEM i (fn_insts fn') ==> origin_after_cleanup fn orig i
+Proof
+  strip_tac >> qpat_x_assum `make_ssa_current_fn _ _ = _` mp_tac >>
+  simp[makeSsaDefsTheory.make_ssa_current_fn_def] >> Cases_on `fn_entry_label fn` >> simp[]
+  >- (strip_tac >> gvs[] >> qexists_tac `I` >> rpt strip_tac >>
+      irule origin_before_after >> irule origin_input_identity >> simp[]) >>
+  pairarg_tac >> gvs[] >> pairarg_tac >> gvs[] >> strip_tac >> gvs[] >>
+  drule_all make_ssa_current_rename_origins >> strip_tac >>
+  drule origin_cleanup_blocks >>
+  disch_then (qspec_then `blocks_have_leading_phi fn.fn_blocks` mp_tac) >>
+  strip_tac >> qexists_tac `orig` >>
+  simp[fn_insts_def, make_ssa_order_blocks_insts_mem] >>
+  fs[EVERY_MEM, fn_insts_blocks_MEM] >> metis_tac[]
+QED
+
+Triviality make_ssa_fn_label_refs:
+  wf_function fn /\ fn_inst_wf fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  make_ssa_current_fn s fn = (fn',s') ==>
+  label_refs_from (K F) (fn_insts fn) (fn_insts fn')
+Proof
+  strip_tac >> drule_all make_ssa_output_origin >> strip_tac >>
+  drule_all make_ssa_current_fn_inst_wf >> strip_tac >>
+  rpt strip_tac >>
+  `inst_wf j` by metis_tac[fn_inst_wf_def, venomFnInstsProofsTheory.fn_insts_mem_block] >>
+  first_x_assum drule >>
+  simp[origin_after_cleanup_def, origin_ordinary_def, origin_phi_def] >>
+  strip_tac
+  >- (qexists_tac `inst` >> simp[] >>
+      mp_tac (Q.INST [`i` |-> `inst`, `j` |-> `j`] label_refs_same_opcode) >>
+      simp[] >> impl_tac
+      >- (qpat_assum `MAP _ j.inst_operands = inst.inst_operands` (SUBST1_TAC o SYM) >>
+          simp[LIST_REL_MAP1, combinTheory.o_DEF] >>
+          irule LIST_REL_refl >> Cases >> simp[]) >>
+      rpt strip_tac >> first_x_assum drule_all >> simp[])
+  >- (`?i. MEM i (fn_insts fn)` by
+        (Cases_on `fn.fn_blocks` >> fs[wf_function_def, fn_has_entry_def] >>
+         `bb_well_formed h` by metis_tac[] >>
+         Cases_on `h.bb_instructions` >> fs[bb_well_formed_def] >>
+         qexists_tac `h'` >> simp[fn_insts_def, fn_insts_blocks_def]) >>
+      qexists_tac `i` >> simp[inst_value_operands_def]) >>
+  qexists_tac `inst` >>
+  gvs[inst_value_operands_def, inst_wf_def, phi_well_formed_value_no_label]
+QED
+
+(* The walk member supplies ir_supply_inst_ok at positions 2 and 10.
+   Position 39 uses the later consumer's incoming supply. *)
+Theorem make_ssa_data_refs_ok:
+  !observed s fn out resolved.
+    fn_pass_step rpolicy (CFP_Simple VP_MakeSSA) observed s fn out /\
+    o1_ctx_shape_at ShapeO2 observed.cu_context /\ ir_supply_inst_ok s /\
+    resolve_label_map out.fpo_label_map = SOME resolved ==>
+    (!l. MEM l (fn_labels out.fpo_function) /\ ~MEM l (fn_labels fn) ==>
+         ~MEM l s.irs_used_labels /\ ~reserved_label l) /\
+    (!inst l. MEM inst (fn_insts out.fpo_function) /\
+              MEM (Label l) (inst_value_operands inst) ==>
+       l = "code_end" \/
+       ?inst0. MEM inst0 (fn_insts fn) /\
+               MEM (Label l) (inst_value_operands inst0)) /\
+    (!inst sel ops l.
+       MEM inst (fn_insts out.fpo_function) /\ inst.inst_opcode = DJMP /\
+       inst.inst_operands = sel :: ops /\ MEM (Label l) ops ==>
+       ?inst0 sel0 ops0 l0.
+         MEM inst0 (fn_insts fn) /\ inst0.inst_opcode = DJMP /\
+         inst0.inst_operands = sel0 :: ops0 /\ MEM (Label l0) ops0 /\
+         l = relabel_label (resolved ++ out.fpo_data_relabels) l0) /\
+    EVERY (\e. MEM (FST e) (fn_labels fn) /\ FST e <> fn.fn_name)
+      (resolved ++ out.fpo_data_relabels)
+Proof
+  rpt gen_tac >> strip_tac >> drule_all label_ref_input_shape >> strip_tac >>
+  fs[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_def,
+     pairTheory.pair_case_eq] >>
+  gvs[unitLabelMapTheory.resolve_label_map_def, unitLabelMapTheory.resolve_label_entries_def,
+      relabel_label_nil] >>
+  `ir_supply_covers_fn s fn` by
+    (mp_tac (Q.INST [`s` |-> `s`, `unit` |-> `observed`] ir_supply_covers_unit_member) >> simp[]) >>
+  drule make_ssa_current_fn_labels >> simp[GSYM fn_labels_def] >> strip_tac >>
+  mp_tac (Q.INST [`fn` |-> `fn`, `fn'` |-> `fn'`,
+    `s` |-> `s`, `s'` |-> `s''`] make_ssa_fn_label_refs) >> simp[] >> strip_tac >>
+  rpt strip_tac >> first_x_assum drule >> strip_tac
+  >- (DISJ2_TAC >> qexists_tac `i` >> simp[]) >>
+  qexists_tac `i` >> simp[] >> first_x_assum drule_all >> simp[]
+QED
+
+(* AlgebraicOptimization's value part, the operand-origin fact:
+   ao_handle_offset_inst moves the label of ADD [Label l; Lit d] into
+   OFFSET [Lit d; Label l], a value operand under the same name. *)
+Triviality ao_offset_label_refs:
+  inst_label_refs_from (K F) i (algebraicOptDefs$ao_handle_offset_inst i)
+Proof
+  Cases_on `i.inst_opcode = ADD` >>
+  simp[algebraicOptDefsTheory.ao_handle_offset_inst_def] >>
+  Cases_on `i.inst_operands` >> simp[] >>
+  Cases_on `h` >> simp[] >> Cases_on `t` >> simp[] >>
+  Cases_on `h` >> simp[] >> Cases_on `t'` >>
+  simp[inst_value_operands_def, DISJ_COMM]
+QED
+
+Triviality ao_main_inst_label_refs:
+  (!v chain op. ALOOKUP targets v = SOME chain /\ MEM op chain ==>
+     ~stackPlanTypes$is_label_operand op) /\
+  MEM j (algebraicOptDefs$ao_transform_inst dfg ra lbl idx targets fr i) ==>
+  inst_label_refs_from (K F) i j
+Proof
+  strip_tac >>
+  Cases_on `MEM i.inst_opcode [JMP; JNZ; DJMP; PHI; INVOKE]`
+  >- (`j = algebraicOptDefs$ao_resolve_iszero_inst targets i` by
+        (qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >> strip_tac >>
+         fs[algebraicOptShapeProofsTheory.ao_transform_inst_residual_singleton]) >>
+      qpat_x_assum `j = _` SUBST1_TAC >>
+      pure_rewrite_tac [algebraicOptDefsTheory.ao_resolve_iszero_inst_def] >>
+      irule label_refs_map_operands >>
+      metis_tac[algebraicOptShapeProofsTheory.ao_resolve_iszero_op_label]) >>
+  fs[MEM] >> simp[] >> conj_tac
+  >- (rpt strip_tac >>
+      drule_all algebraicOptShapeProofsTheory.ao_transform_inst_labels >>
+      simp[pred_setTheory.SUBSET_DEF, irSupplyTheory.inst_ir_labels_def,
+           irSupplyTheory.MEM_operand_ir_labels] >>
+      disch_then (qspec_then `l` mp_tac) >>
+      `MEM (Label l) j.inst_operands` by
+        metis_tac[o2CfgNormShapeTheory.value_operands_subset] >>
+      Cases_on `i.inst_opcode` >> gvs[inst_value_operands_def]) >>
+  `!k. is_terminator k.inst_opcode ==>
+      algebraicOptDefs$ao_transform_inst dfg ra lbl idx targets fr k =
+      [algebraicOptDefs$ao_resolve_iszero_inst targets k]` by
+    metis_tac[algebraicOptShapeProofsTheory.ao_transform_inst_control_owner] >>
+  Cases_on `is_terminator i.inst_opcode`
+  >- gvs[algebraicOptShapeProofsTheory.ao_resolve_iszero_inst_fields] >>
+  drule_all (Q.INST [`inst` |-> `i`]
+    algebraicOptShapeProofsTheory.ao_transform_inst_noncontrol) >>
+  disch_then (qspecl_then [`targets`, `ra`, `lbl`, `idx`, `fr`, `dfg`]
+    (mp_tac o CONJUNCT2)) >>
+  simp[EVERY_MEM] >> disch_then drule >>
+  rpt strip_tac >> gvs[is_terminator_def]
+QED
+
+Triviality ao_main_insts_label_refs:
+  !xs s idx ys s1.
+    (!v chain op. ALOOKUP targets v = SOME chain /\ MEM op chain ==>
+       ~stackPlanTypes$is_label_operand op) /\
+    algebraicOptDefs$ao_transform_insts_supply dfg ra lbl targets s idx xs =
+    (ys,s1) ==> label_refs_from (K F) xs ys
+Proof
+  Induct
+  >- simp[algebraicOptDefsTheory.ao_transform_insts_supply_def] >>
+  rpt gen_tac >>
+  pure_rewrite_tac [Once algebraicOptDefsTheory.ao_transform_insts_supply_def,
+                    pairTheory.pair_case_eq] >>
+  strip_tac >> gvs[pairTheory.pair_case_eq, MEM_APPEND] >>
+  rpt strip_tac
+  >- (drule_all ao_main_inst_label_refs >> strip_tac >>
+      qexists_tac `h` >> simp[] >> rpt strip_tac >>
+      first_x_assum drule_all >> simp[]) >>
+  first_x_assum (drule_all_then (qx_choose_then `src` strip_assume_tac)) >>
+  qexists_tac `src` >> simp[] >> rpt strip_tac >>
+  first_x_assum drule_all >> simp[]
+QED
+
+Triviality ao_main_blocks_label_refs:
+  !bbs s bbs' s1.
+    (!v chain op. ALOOKUP targets v = SOME chain /\ MEM op chain ==>
+       ~stackPlanTypes$is_label_operand op) /\
+    algebraicOptDefs$ao_transform_blocks_supply dfg ra targets s bbs =
+      (bbs',s1) ==>
+    label_refs_from (K F) (fn_insts_blocks bbs) (fn_insts_blocks bbs')
+Proof
+  Induct >>
+  simp[Once algebraicOptDefsTheory.ao_transform_blocks_supply_def,
+       fn_insts_blocks_def, algebraicOptDefsTheory.ao_transform_block_supply_def,
+       pairTheory.pair_case_eq] >>
+  rpt gen_tac >> strip_tac >> gvs[fn_insts_blocks_def, Excl "MEM_APPEND"] >>
+  rename1 `ao_transform_insts_supply _ _ _ _ _ _ _ = (insts,mid)` >>
+  rename1 `ao_transform_blocks_supply _ _ _ mid _ = (tail,s1)` >>
+  mp_tac (Q.INST [`xs` |-> `h.bb_instructions`, `ys` |-> `insts`,
+    `us` |-> `fn_insts_blocks bbs`, `vs` |-> `fn_insts_blocks tail`,
+    `extra` |-> `K F`] label_refs_from_append) >>
+  impl_tac
+  >- (conj_tac
+      >- (mp_tac (Q.SPECL [`h.bb_instructions`, `s`, `0`, `insts`, `mid`]
+            (Q.INST [`targets` |-> `targets`, `dfg` |-> `dfg`, `ra` |-> `ra`,
+                     `lbl` |-> `h.bb_label`] ao_main_insts_label_refs)) >>
+          impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >> simp[]) >>
+      first_x_assum (qspecl_then [`mid`, `tail`, `s1`] mp_tac) >>
+      impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >> simp[]) >>
+  simp[]
+QED
+
+Triviality ao_cmp_inst_label_refs:
+  fn_inst_ids_distinct fn /\ MEM i (fn_insts fn) /\
+  algebraicOptDefs$ao_cmp_flip_scan (dfgDefs$dfg_build_function fn)
+    (fn_insts fn) = (flips,removes,inserts) /\
+  MEM j (algebraicOptDefs$ao_cmp_flip_apply_inst flips removes named i) ==>
+  inst_label_refs_from (K F) i j
+Proof
+  strip_tac >>
+  Cases_on `ALOOKUP flips i.inst_id`
+  >- (Cases_on `MEM i.inst_id removes`
+      >- (`i.inst_opcode = ISZERO` by
+            (drule_all algebraicOptWfProofsTheory.ao_cmp_flip_scan_lookup_safety >>
+             metis_tac[]) >>
+          gvs[algebraicOptDefsTheory.ao_cmp_flip_apply_inst_def,
+              inst_value_operands_def]) >>
+      Cases_on `ALOOKUP named i.inst_id` >>
+      gvs[algebraicOptDefsTheory.ao_cmp_flip_apply_inst_def] >>
+      PairCases_on `x` >> gvs[algebraicOptDefsTheory.ao_cmp_flip_apply_inst_def] >>
+      Cases_on `i.inst_opcode` >> simp[inst_value_operands_def, phi_value_operands_def]) >>
+  PairCases_on `x` >>
+  imp_res_tac alistTheory.ALOOKUP_MEM >>
+  drule_all algebraicOptCmpScanProofsTheory.ao_cmp_flip_scan_flip_origin >>
+  strip_tac >> rename1 `src.inst_id = i.inst_id` >>
+  `src = i` by metis_tac[algebraicOptSupplyProofsTheory.ao_fn_inst_id_injective] >>
+  gvs[algebraicOptDefsTheory.ao_cmp_flip_apply_inst_def, passSharedDefsTheory.is_comparator_def] >>
+  gvs[passSharedDefsTheory.flip_comparison_opcode_def, inst_value_operands_def]
+QED
+
+Triviality ao_cmp_function_label_refs:
+  fn_inst_ids_distinct fn /\
+  algebraicOptDefs$ao_cmp_flip_function_supply
+    (dfgDefs$dfg_build_function fn) s fn = (fn',s') ==>
+  fn_labels fn' = fn_labels fn /\
+  label_refs_from (K F) (fn_insts fn) (fn_insts fn')
+Proof
+  Cases_on `algebraicOptDefs$ao_cmp_flip_scan (dfgDefs$dfg_build_function fn) (fn_insts fn)` >>
+  PairCases_on `r` >>
+  rename1 `algebraicOptDefs$ao_cmp_flip_scan _ _ = (flips,removes,inserts)` >>
+  Cases_on `NULL flips` >>
+  simp[algebraicOptDefsTheory.ao_cmp_flip_function_supply_def,
+       pairTheory.pair_case_eq] >> strip_tac
+  >- (gvs[] >> rpt strip_tac >> qexists_tac `j` >> simp[]) >>
+  gvs[algebraicOptDefsTheory.ao_cmp_flip_apply_fn_def, fn_labels_def,
+      MAP_MAP_o, combinTheory.o_DEF, label_refs_refl] >>
+  simp[fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks_iff, MEM_FLAT, MEM_MAP] >>
+  rpt strip_tac >> gvs[MEM_FLAT, MEM_MAP] >>
+  rename1 `MEM j (algebraicOptDefs$ao_cmp_flip_apply_inst _ _ _ src)` >>
+  rename1 `MEM src src_bb.bb_instructions` >>
+  `MEM src (fn_insts fn)` by
+    (simp[fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks_iff] >>
+     qexists_tac `src_bb` >> simp[]) >>
+  drule_all ao_cmp_inst_label_refs >> strip_tac >>
+  qexists_tac `src` >>
+  conj_tac >- (qexists_tac `src_bb` >> simp[]) >>
+  simp[] >> rpt strip_tac >> first_x_assum drule_all >> simp[]
+QED
+
+Triviality ao_post_flip_label_refs:
+  inst_label_refs_from (K F) i (algebraicOptDefs$ao_post_flip_cmp_inst i)
+Proof
+  Cases_on `i.inst_operands` >> simp[algebraicOptDefsTheory.ao_post_flip_cmp_inst_def] >>
+  Cases_on `t` >> simp[algebraicOptDefsTheory.ao_post_flip_cmp_inst_def] >>
+  Cases_on `t'` >> simp[algebraicOptDefsTheory.ao_post_flip_cmp_inst_def] >>
+  IF_CASES_TAC >> gvs[passSharedDefsTheory.is_comparator_def,
+                     passSharedDefsTheory.flip_comparison_opcode_def] >>
+  simp[inst_value_operands_def, DISJ_COMM]
+QED
+
+Triviality ao_function_label_refs:
+  wf_function fn /\ EVERY o2_label_positions_ok (fn_insts fn) /\
+  EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn) /\
+  algebraicOptDefs$ao_transform_function_supply s fn = (fn',s') ==>
+  fn_labels fn' = fn_labels fn /\ label_refs_from (K F) (fn_insts fn) (fn_insts fn')
+Proof
+  strip_tac >>
+  qabbrev_tac `fn0 = fn with fn_blocks :=
+    MAP (\bb. bb with bb_instructions :=
+      MAP algebraicOptDefs$ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks` >>
+  qabbrev_tac `targets = algebraicOptDefs$ao_compute_fn_iszero_targets fn0` >>
+  `fn_insts fn0 = MAP algebraicOptDefs$ao_handle_offset_inst (fn_insts fn)`
+    by metis_tac[algebraicOptMainShapeProofsTheory.ao_offset_function_insts] >>
+  `label_refs_from (K F) (fn_insts fn) (fn_insts fn0)` by
+    (qpat_assum `fn_insts fn0 = _` SUBST1_TAC >>
+     match_mp_tac label_refs_map >> gen_tac >> disch_tac >>
+     MATCH_ACCEPT_TAC ao_offset_label_refs) >>
+  `!v chain op. ALOOKUP targets v = SOME chain /\ MEM op chain ==>
+     ~stackPlanTypes$is_label_operand op` by
+    (simp[Abbr `targets`, algebraicOptDefsTheory.ao_compute_fn_iszero_targets_def] >>
+     match_mp_tac algebraicOptMainShapeProofsTheory.ao_compute_iszero_targets_no_labels >>
+     fs[EVERY_MAP, EVERY_MEM] >> rpt strip_tac >>
+     irule algebraicOptMainShapeProofsTheory.ao_handle_offset_label_positions >>
+     first_x_assum drule >> simp[]) >>
+  qpat_x_assum `algebraicOptDefs$ao_transform_function_supply _ _ = _` mp_tac >>
+  pure_rewrite_tac [algebraicOptDefsTheory.ao_transform_function_supply_def, LET_THM] >>
+  qpat_assum `Abbrev (fn0 = _)`
+    (fn th => pure_rewrite_tac [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+  qpat_assum `Abbrev (targets = _)`
+    (fn th => pure_rewrite_tac [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+  simp[pairTheory.pair_case_eq] >> strip_tac >>
+  rename1 `algebraicOptDefs$ao_transform_blocks_supply _ _ _ s _ = (bbs,s1)` >>
+  rename1 `algebraicOptDefs$ao_cmp_flip_function_supply _ s1 _ = (fn2,s')` >>
+  qabbrev_tac `mid = fn0 with fn_blocks := bbs` >>
+  `fn_inst_ids_distinct mid` by
+    (simp[algebraicOptSupplyProofsTheory.ao_fn_inst_ids_distinct_alt,
+          Abbr `mid`, fn_insts_def] >>
+     irule algebraicOptWfProofsTheory.ao_transform_blocks_supply_distinct_ids >>
+     qexistsl_tac [`fn0.fn_blocks`, `dfgDefs$dfg_build_function fn0`,
+                   `rangeAnalysisDefs$range_analyze fn0`, `s`, `s1`, `targets`] >>
+     simp[GSYM fn_insts_def, EVERY_MAP, MAP_MAP_o, combinTheory.o_DEF,
+          algebraicOptShapeProofsTheory.ao_handle_offset_inst_shape] >>
+     fs[venomWfTheory.wf_function_def,
+        algebraicOptSupplyProofsTheory.ao_fn_inst_ids_distinct_alt]) >>
+  drule_all ao_cmp_function_label_refs >> strip_tac >>
+  `fn_labels mid = fn_labels fn` by
+    (drule algebraicOptMainShapeProofsTheory.ao_transform_blocks_supply_labels >>
+     simp[Abbr `mid`, Abbr `fn0`, fn_labels_def, MAP_MAP_o, combinTheory.o_DEF]) >>
+  conj_tac
+  >- (qpat_x_assum `algebraicOptDefs$ao_post_flip_cmp_function _ = fn'`
+        (SUBST1_TAC o SYM) >>
+      fs[algebraicOptDefsTheory.ao_post_flip_cmp_function_def, fn_labels_def,
+         MAP_MAP_o, combinTheory.o_DEF]) >>
+  match_mp_tac (Q.INST [`ys` |-> `fn_insts fn0`] label_refs_trans_no_new) >>
+  conj_tac >- fs[] >>
+  match_mp_tac (Q.INST [`ys` |-> `fn_insts mid`] label_refs_trans_no_new) >>
+  conj_tac
+  >- (`fn_insts mid = fn_insts_blocks bbs` by simp[Abbr `mid`, fn_insts_def] >>
+      mp_tac (Q.SPECL [`fn0.fn_blocks`, `s`, `bbs`, `s1`]
+        (Q.INST [`targets` |-> `targets`, `dfg` |-> `dfgDefs$dfg_build_function fn0`,
+                 `ra` |-> `rangeAnalysisDefs$range_analyze fn0`] ao_main_blocks_label_refs)) >>
+      impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+      simp[GSYM fn_insts_def]) >>
+  match_mp_tac (Q.INST [`ys` |-> `fn_insts fn2`] label_refs_trans_no_new) >>
+  conj_tac >- fs[] >>
+  `fn_insts fn' = MAP algebraicOptDefs$ao_post_flip_cmp_inst (fn_insts fn2)` by
+    (qpat_x_assum `algebraicOptDefs$ao_post_flip_cmp_function _ = fn'` (SUBST1_TAC o SYM) >>
+     simp[algebraicOptDefsTheory.ao_post_flip_cmp_function_def,
+          fn_insts_def, venomFnInstsProofsTheory.fn_insts_blocks_flat,
+          MAP_FLAT, MAP_MAP_o, combinTheory.o_DEF]) >>
+  qpat_assum `fn_insts fn' = _` SUBST1_TAC >>
+  match_mp_tac (REWRITE_RULE [combinTheory.K_THM, OR_CLAUSES]
+    (Q.INST [`extra` |-> `K F`] label_refs_map)) >> gen_tac >> disch_tac >>
+  MATCH_ACCEPT_TAC (REWRITE_RULE [combinTheory.K_THM, OR_CLAUSES] ao_post_flip_label_refs)
+QED
+
+Triviality ao_pass_label_refs:
+  fn_pass_step rpolicy (CFP_Simple VP_AlgebraicOptimization) observed s fn out /\
+  o1_ctx_shape_at ShapeO2 observed.cu_context ==>
+  out.fpo_label_map = [] /\ out.fpo_data_relabels = [] /\
+  fn_labels out.fpo_function = fn_labels fn /\
+  label_refs_from (K F) (fn_insts fn) (fn_insts out.fpo_function)
+Proof
+  strip_tac >> drule_all label_ref_input_shape >> strip_tac >>
+  fs[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_def,
+     pairTheory.pair_case_eq] >>
+  gvs[venomPassDispatcherTheory.fn_pass_output_def] >>
+  drule_all ao_function_label_refs >> simp[]
+QED
+
+Theorem ao_value_labels_from_input:
+  fn_pass_step rpolicy (CFP_Simple VP_AlgebraicOptimization) observed s fn out /\
+  o1_ctx_shape_at ShapeO2 observed.cu_context /\
+  MEM inst (fn_insts out.fpo_function) /\
+  MEM (Label l) (inst_value_operands inst) ==>
+  ?inst0. MEM inst0 (fn_insts fn) /\ MEM (Label l) (inst_value_operands inst0)
+Proof
+  strip_tac >> drule_all ao_pass_label_refs >> strip_tac >>
+  first_x_assum drule >> simp[] >> metis_tac[]
+QED
+
+(* From pass_data_refs_ok_class, its other three parts for the pass and
+   ao_value_labels_from_input. *)
+Theorem ao_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_AlgebraicOptimization)
+Proof
+  irule pass_data_refs_ok_class >> rpt gen_tac >> strip_tac >>
+  drule_all ao_pass_label_refs >> strip_tac >> simp[] >>
+  conj_tac
+  >- (rpt strip_tac >> first_x_assum drule >> strip_tac >> metis_tac[]) >>
+  metis_tac[ao_value_labels_from_input]
+QED
+
+(* LowerDload: its one new value label is "code_end", the definition's
+   named exception; it reserves the name in the supply. *)
+Triviality ld_inst_label_refs:
+  lowerDloadDefs$lower_dload_inst_supply s i = (js,s') ==>
+  label_refs_from ($= "code_end") [i] js
+Proof
+  Cases_on `i.inst_opcode = DLOAD`
+  >- (simp[lowerDloadDefsTheory.lower_dload_inst_supply_def, AllCaseEqs()] >>
+      rpt strip_tac >> gvs[inst_value_operands_def] >> metis_tac[]) >>
+  Cases_on `i.inst_opcode = DLOADBYTES` >>
+  simp[lowerDloadDefsTheory.lower_dload_inst_supply_def, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[inst_value_operands_def] >> metis_tac[]
+QED
+
+Triviality ld_insts_label_refs:
+  !xs s ys s'.
+    lowerDloadDefs$lower_dload_insts_supply s xs = (ys,s') ==>
+    label_refs_from ($= "code_end") xs ys
+Proof
+  Induct >> simp[Once lowerDloadDefsTheory.lower_dload_insts_supply_def,
+                 pairTheory.pair_case_eq] >>
+  rpt strip_tac >> gvs[]
+  >- (drule_all ld_inst_label_refs >> simp[] >> strip_tac >>
+      qexists_tac `h` >> simp[] >> rpt strip_tac >>
+      first_x_assum drule_all >> simp[]) >>
+  first_x_assum (drule_all_then (qx_choose_then `src` strip_assume_tac)) >>
+  qexists_tac `src` >> simp[] >> rpt strip_tac >>
+  first_x_assum drule_all >> simp[]
+QED
+
+Triviality ld_blocks_label_refs:
+  !bbs s bbs' s'.
+    lowerDloadDefs$lower_dload_blocks_supply s bbs = (bbs',s') ==>
+    label_refs_from ($= "code_end") (fn_insts_blocks bbs) (fn_insts_blocks bbs')
+Proof
+  Induct >> simp[Once lowerDloadDefsTheory.lower_dload_blocks_supply_def,
+                 lowerDloadDefsTheory.lower_dload_block_supply_def,
+                 pairTheory.pair_case_eq, fn_insts_blocks_def] >>
+  rpt gen_tac >> strip_tac >> gvs[fn_insts_blocks_def, Excl "MEM_APPEND"] >>
+  rename1 `lowerDloadDefs$lower_dload_insts_supply s _ = (insts,mid)` >>
+  rename1 `lowerDloadDefs$lower_dload_blocks_supply mid _ = (tail,s')` >>
+  mp_tac (Q.INST [`xs` |-> `h.bb_instructions`, `ys` |-> `insts`,
+    `us` |-> `fn_insts_blocks bbs`, `vs` |-> `fn_insts_blocks tail`,
+    `extra` |-> `$= "code_end"`] label_refs_from_append) >>
+  impl_tac
+  >- (conj_tac
+      >- (mp_tac (Q.SPECL [`h.bb_instructions`, `s`, `insts`, `mid`]
+            ld_insts_label_refs) >> simp[]) >>
+      first_x_assum (qspecl_then [`mid`, `tail`, `s'`] mp_tac) >> simp[]) >>
+  simp[]
+QED
+
+Theorem lower_dload_data_refs_ok:
+  pass_data_refs_ok rpolicy (CFP_Simple VP_LowerDload)
+Proof
+  simp[pass_data_refs_ok_def, fn_pass_step_def] >>
+  rpt gen_tac >> strip_tac >>
+  fs[venomPassDispatcherTheory.execute_configured_fn_pass_def,
+     pairTheory.pair_case_eq] >>
+  gvs[unitLabelMapTheory.resolve_label_map_def,
+      unitLabelMapTheory.resolve_label_entries_def] >>
+  drule o1ContractLowerDloadTheory.lower_dload_function_supply_labels >>
+  strip_tac >> simp[] >>
+  qpat_x_assum `lowerDloadDefs$lower_dload_function_supply _ _ = _` mp_tac >>
+  simp[lowerDloadDefsTheory.lower_dload_function_supply_def, pairTheory.pair_case_eq] >>
+  strip_tac >> gvs[] >>
+  drule ld_blocks_label_refs >> simp[fn_insts_def] >> strip_tac >>
+  conj_tac >> rpt strip_tac >>
+  first_x_assum drule >> strip_tac >> metis_tac[]
+QED

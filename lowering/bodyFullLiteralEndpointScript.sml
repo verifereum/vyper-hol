@@ -14,8 +14,8 @@ Theorem literal_bytelike_full_path:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   run_inst_seq (emitted_insts sa sb) s = OK t /\
-  inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s G' tn' ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s G' tn' ==>
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn') /\
   alloca_history func (t with vs_inst_idx := LENGTH sb.cs_current_insts) /\
   s.vs_alloca_next <= t.vs_alloca_next /\ t.vs_current_bb = sb.cs_current_bb
@@ -32,13 +32,14 @@ Proof
   `sb.cs_current_bb = sa.cs_current_bb` by gvs[same_blocks_def] >>
   `(ctx_has_dalloca ctx ==>
     !pre i post u. emitted_insts sa sb = pre ++ [i] ++ post /\
-      run_inst_seq pre s = OK u ==> dalloca_no_wrap i u)` by
+      run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
     (drule literal_bytelike_emitted_non_dalloca >> rpt strip_tac >>
      gvs[EVERY_APPEND, dalloca_no_wrap_non_dalloca]) >>
   reverse conj_tac >- metis_tac[] >>
   irule emitted_origin_ptr_path >> conj_tac >- simp[] >>
   qexistsl_tac [`emitted_insts sa sb`, `sa`] >> simp[] >>
-  qpat_assum `ctx_has_dalloca ctx ==> _` ACCEPT_TAC
+  qpat_assum `ctx_has_dalloca ctx ==> _` (ACCEPT_TAC o SRULE [])
 QED
 
 Theorem literal_bytelike_full_memory:
@@ -94,9 +95,9 @@ Theorem literal_bytelike_full_endpoint:
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s /\
     storage_well_formed_on cx es (FST H) /\
-    inst_seq_ptr (DF H) lo ctx func PG G tn (emitted_insts sa sb) s G' tn') ==>
+    inst_seq_ptr F (DF H) lo ctx func PG G tn (emitted_insts sa sb) s G' tn') ==>
   !H. valid_horizon cx st0 H es.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn') /\
     vv_post H ctx func cenv cx (Literal ann l) es sa sb s es (Value v)
       (LocatedValue ann (base_ptr buf))

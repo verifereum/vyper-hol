@@ -64,7 +64,7 @@ Theorem slice_memory_tail_full_mods:
     ((if i+k <= LENGTH bs then INL (Value result)
       else INR (Error (RuntimeError "evaluate_slice range"))),
      es with gas_obs := tail)) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0 source
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0 source
     (es,s,G,tn)
     (\H res ee HG tm t.
       res = INL (Value result) /\
@@ -418,7 +418,7 @@ Resume slice_memory_tail_full_mods[source_offset]:
      simp[NoAsms,Abbr `zc`,ptrDisciplineTheory.allocas_below_fmp_def,
        venomExecSemanticsTheory.mcopy_def,venomStateTheory.write_memory_with_expansion_def] >>
      POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
-  `!D. inst_seq_ptr D 0 ctx func PG G3 tn3 [copy_inst] za G3 tn4 /\
+  `!D. inst_seq_ptr F D 0 ctx func PG G3 tn3 [copy_inst] za G3 tn4 /\
     run_inst_seq [copy_inst] za = OK zc` by
     (gen_tac >>
      mp_tac (Q.SPECL [`D`,`ctx`,`func`,`PG`,`G3`,`tn3`,`za`,`se.cs_next_id`,
@@ -498,7 +498,7 @@ Resume slice_memory_tail_full_mods[mcopy_checked]:
   `op_taint tn2 (Var src) = {}` by
     (qpat_assum `ptr_covers G2 tn2 src v (LENGTH bs)`
        (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE[bodyPtrDefsTheory.ptr_covers_def])) >>
-  `!D. inst_seq_ptr D 0 ctx func PG G2 tn2
+  `!D. inst_seq_ptr F D 0 ctx func PG G2 tn2
       [offset_inst;copy_inst;store_inst] v G3 tm` by
     (gen_tac >> simp[fragGasSeqPtrTheory.inst_seq_ptr_def,
        instIdxIndepTheory.step_inst_inst_idx_indep,
@@ -511,7 +511,7 @@ Resume slice_memory_tail_full_mods[mcopy_checked]:
         simp[]) >>
      simp[Abbr `store_inst`] >> irule fragExecPtrTheory.ptr_inst_ok_mstore >> simp[]) >>
   `lo <= v.vs_alloca_next` by decide_tac >>
-  `!D. inst_seq_ptr D lo ctx func PG G2 tn2
+  `!D. inst_seq_ptr F D lo ctx func PG G2 tn2
       [offset_inst;copy_inst;store_inst] v G3 tm` by
     (gen_tac >> irule instSeqPtrLoTheory.inst_seq_ptr_zero_to_lo >> simp[] >>
      qexists_tac `D` >> simp[]) >>
@@ -561,7 +561,7 @@ Resume slice_memory_tail_full_mods[mcopy_checked]:
   `fn_has_code sd sb func` by
     metis_tac[fragExecTheory.fn_has_code_split,compileEnvTheory.cs_extends_trans] >>
   qabbrev_tac `target = zt with vs_inst_idx := LENGTH sb.cs_current_insts` >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (v,G2,tn2) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (v,G2,tn2) []
       (OK target,G3,tm)` by
     (gen_tac >> simp[Abbr `target`,NoAsms] >>
      irule bodyFullUnwrapRunTheory.emitted_origin_ptr_path >>
@@ -570,17 +570,17 @@ Resume slice_memory_tail_full_mods[mcopy_checked]:
      simp[] >>
      simp[Abbr `offset_inst`,Abbr `copy_inst`,Abbr `store_inst`,
        venomInstTheory.mk_inst_def,venomInstTheory.is_terminator_def] >>
-     rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
-     rename1 `ins.inst_opcode <> DALLOCA` >>
+     rpt strip_tac >> rename1 `_ = _ ++ [ins] ++ _` >>
+     `ins.inst_opcode <> DALLOCA` suffices_by simp[] >>
      qpat_assum `_ = _ ++ [ins] ++ _`
        (mp_tac o Q.AP_TERM `\code. MEM ins code`) >>
      simp[] >> disch_then (REPEAT_TCL DISJ_CASES_THEN SUBST1_TAC) >> simp[]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK target,G3,tm)` by
     (gen_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _` (qspec_then `D` mp_tac) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (zb,G1,tn1) _ _` (qspec_then `D` mp_tac) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (v,G2,tn2) _ _` (qspec_then `D` mp_tac) >>
+     qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _` (qspec_then `D` mp_tac) >>
+     qpat_assum `!D. gas_origin_ptr_path F _ (zb,G1,tn1) _ _` (qspec_then `D` mp_tac) >>
+     qpat_assum `!D. gas_origin_ptr_path F _ (v,G2,tn2) _ _` (qspec_then `D` mp_tac) >>
      rpt (pop_assum kall_tac) >>
      metis_tac[fragGasOriginPtrTheory.gas_origin_ptr_path_append,listTheory.APPEND_NIL]) >>
   suspend "joint_path"
@@ -1124,7 +1124,7 @@ Resume slice_memory_tail_full_mods[normal_post]:
           `len` |-> `cnt`, `out_size` |-> `N`]
           ctorCallFreeMemoryTheory.opcode_every_slice_data) >>
         simp[ctorCallFreeRulesTheory.state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL]) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (OK target,G3,tm)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] (OK target,G3,tm)`
        (qspec_then `DF (storage_trace_horizon es.storage_trace)` (fn path =>
          qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
            mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
@@ -1136,7 +1136,7 @@ Resume slice_memory_tail_full_mods[normal_post]:
   qpat_assum `!tail. source _ = _` mp_tac >>
   qpat_assum `i+k <= LENGTH bs` mp_tac >>
   qpat_assum `es with gas_obs := [] = es` mp_tac >>
-  qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (OK target,G3,tm)` mp_tac >>
+  qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] (OK target,G3,tm)` mp_tac >>
   qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> vv_post H _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
   qpat_assum `vv_store_bound cx a a es (Value result) (LocatedValue a (mk_ptr (Var root) LocMemory)) target` mp_tac >>
   qpat_assum `target.vs_current_bb = sb.cs_current_bb` mp_tac >>

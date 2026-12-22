@@ -135,7 +135,7 @@ Proof
     SUBSET_DEF, IN_DISJOINT] >> metis_tac[]
 QED
 
-Triviality le_round_closure_step:
+Theorem le_round_closure_step:
   wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
   le_round_closure original fn su /\
   le_configured_context snapshot /\ le_configured_context visit /\
@@ -265,7 +265,6 @@ Proof
 QED
 
 Overload "le_round_result"[local] = “\C fuel original fn s H.
-  (?e. run_blocks fuel C original s = Error e) \/
   lift_result (le_padded_control H) (padded_exec_equiv H) (padded_exec_equiv UNIV)
     (run_blocks fuel C original s) (run_blocks fuel C fn s)”
 
@@ -365,8 +364,12 @@ Proof
      qpat_assum `EVERY _ (fn_insts fn)` (ACCEPT_TAC o SIMP_RULE bool_ss [EVERY_MEM])) >>
   disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  irule le_padded_result_abort_or_error_trans >> qexists `run_blocks fuel C fn s` >>
-  conj_tac >> metis_tac[le_padded_result_abort_widen, SUBSET_UNION]
+  `lift_result (le_padded_control (H UNION G)) (padded_exec_equiv (H UNION G))
+     (padded_exec_equiv UNIV) (run_blocks fuel C original s) (run_blocks fuel C fn s) /\
+    lift_result (le_padded_control (H UNION G)) (padded_exec_equiv (H UNION G))
+     (padded_exec_equiv UNIV) (run_blocks fuel C fn s) (run_blocks fuel C out s)` by
+    metis_tac[le_padded_result_abort_widen,SUBSET_UNION] >>
+  irule passSimulationProofsTheory.lift_result_trans_proof >> metis_tac[le_padded_control_trans,padded_exec_equiv_trans]
 QED
 
 Overload "le_snapshot_context"[local] = “\original ctx.

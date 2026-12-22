@@ -29,7 +29,7 @@ QED
 
 Theorem ptr_owned_affine_conditions_at_step:
   ptr_source_ownership vs0 C h a tokens registry births PT TG saved /\
-  ptr_discipline lo C vs0 /\
+  ptr_discipline F lo C vs0 /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions /\
   taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
@@ -40,7 +40,7 @@ Theorem ptr_owned_affine_conditions_at_step:
   (a.po_inst.inst_opcode = SUB ==> op_prov TG y = NONE)
 Proof
   strip_tac >>
-  `frame_reachable vs0 C a.po_stack a.po_params a.po_prov a.po_taint
+  `frame_reachable F vs0 C a.po_stack a.po_params a.po_prov a.po_taint
     a.po_fn a.po_inst a.po_state` by
     (drule ptr_gap_ownership_history >> strip_tac >>
      drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def]) >>
@@ -52,7 +52,7 @@ Proof
   drule_all ptr_frame_current_static >> strip_tac >>
   `fn_ptr_ok P a.po_fn` by gvs[EVERY_MEM] >>
   `!vs0 ctx stk PG G tn fn inst s.
-    frame_reachable vs0 ctx stk PG G tn fn inst s ==> active_inst fn inst s` by
+    frame_reachable F vs0 ctx stk PG G tn fn inst s ==> active_inst fn inst s` by
     (ho_match_mp_tac frame_reachable_ind >> simp[]) >>
   `active_inst a.po_fn a.po_inst a.po_state` by metis_tac[] >>
   gvs[active_inst_def] >>
@@ -63,10 +63,10 @@ QED
 
 Theorem ptr_owned_affine_conditions:
   ptr_source_ownership vs0 C h a tokens registry births PT TG saved /\
-  ptr_discipline lo C vs0 /\
+  ptr_discipline F lo C vs0 /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions /\
-  (!stk PG G tn fn inst s. frame_reachable vs0 C stk PG G tn fn inst s ==>
+  (!stk PG G tn fn inst s. frame_reachable F vs0 C stk PG G tn fn inst s ==>
     taint_ok fn tn inst s) /\
   a.po_inst.inst_operands = [x;y] /\
   (a.po_inst.inst_opcode = ADD \/ a.po_inst.inst_opcode = SUB) ==>
@@ -75,7 +75,7 @@ Theorem ptr_owned_affine_conditions:
   (a.po_inst.inst_opcode = SUB ==> op_prov TG y = NONE)
 Proof
   strip_tac >>
-  `frame_reachable vs0 C a.po_stack a.po_params a.po_prov a.po_taint
+  `frame_reachable F vs0 C a.po_stack a.po_params a.po_prov a.po_taint
     a.po_fn a.po_inst a.po_state` by
     (drule ptr_gap_ownership_history >> strip_tac >>
      drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def]) >>
@@ -126,10 +126,10 @@ QED
 
 Theorem ptr_arithmetic_prefix_back_next[local]:
   ptr_source_ownership vs0 C h a tokens registry births PT TG saved /\
-  ptr_discipline lo C vs0 /\
+  ptr_discipline F lo C vs0 /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions /\
-  (!stk PG G tn fn inst s. frame_reachable vs0 C stk PG G tn fn inst s ==>
+  (!stk PG G tn fn inst s. frame_reachable F vs0 C stk PG G tn fn inst s ==>
     taint_ok fn tn inst s) /\
   MEM bb a.po_fn.fn_blocks /\ bb.bb_label = a.po_state.vs_current_bb /\
   a.po_inst = EL a.po_state.vs_inst_idx bb.bb_instructions /\
@@ -181,10 +181,10 @@ QED
 
 Theorem ptr_affine_prefix_back_next:
   ptr_source_ownership vs0 C h a tokens registry births PT TG saved /\
-  ptr_discipline lo C vs0 /\
+  ptr_discipline F lo C vs0 /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions /\
-  (!stk PG G tn fn inst s. frame_reachable vs0 C stk PG G tn fn inst s ==>
+  (!stk PG G tn fn inst s. frame_reachable F vs0 C stk PG G tn fn inst s ==>
     taint_ok fn tn inst s) /\
   MEM bb a.po_fn.fn_blocks /\ bb.bb_label = a.po_state.vs_current_bb /\
   a.po_inst = EL a.po_state.vs_inst_idx bb.bb_instructions /\
@@ -213,10 +213,10 @@ QED
 
 Theorem ptr_affine_prefix_aligned_next:
   ptr_source_ownership vs0 C h a tokens registry births PT TG saved /\
-  ptr_discipline lo C vs0 /\
+  ptr_discipline F lo C vs0 /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions /\
-  (!stk PG G tn fn inst s. frame_reachable vs0 C stk PG G tn fn inst s ==>
+  (!stk PG G tn fn inst s. frame_reachable F vs0 C stk PG G tn fn inst s ==>
     taint_ok fn tn inst s) /\
   fn_inst_wf a.po_fn /\ MEM sb a.po_fn.fn_blocks /\
   sb.bb_label = a.po_state.vs_current_bb /\
@@ -287,10 +287,10 @@ QED
 Theorem ptr_affine_owned_prefix:
   !n a h TG j t u.
   ptr_source_ownership vs0 C h a tokens registry births PT TG saved /\
-  ptr_discipline lo C vs0 /\
+  ptr_discipline F lo C vs0 /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions /\
-  (!stk PG G tn fn inst s. frame_reachable vs0 C stk PG G tn fn inst s ==>
+  (!stk PG G tn fn inst s. frame_reachable F vs0 C stk PG G tn fn inst s ==>
     taint_ok fn tn inst s) /\
   fn_inst_wf a.po_fn /\ MEM sb a.po_fn.fn_blocks /\
   sb.bb_label = a.po_state.vs_current_bb /\

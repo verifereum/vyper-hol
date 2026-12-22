@@ -40,7 +40,7 @@ Theorem blobhash_full_suffix:
  expr_val_rel cx (BaseT (BytesT (Fixed 32))) (evaluate_blob_hash cx.txn (Num i)) op t /\
  op_taint tn' op = {} /\ op_prov G' op = NONE /\
  (!H. valid_horizon cx st0 H mid.storage_trace ==>
- gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn') /\
+ gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn') /\
  stmt_state_rel H ctx func cenv cx mid t /\ storage_well_formed_on cx mid (FST H) /\
  ghost_inv_at (DF H) lo d cenv cx mid G' tn' t)
 Proof
@@ -127,7 +127,7 @@ Proof
      irule stmt_state_rel_update_var >> simp[] >>
      irule exprSimOperandsTheory.fresh_not_local_ptr >>
      qexists_tac `sa` >> metis_tac[]) >>
- `gas_origin_ptr_edge (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+ `gas_origin_ptr_edge F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
    (OK (u with vs_inst_idx := SUC s.vs_inst_idx), step_prov PG G inst u,
     step_taint inst s u tn)` by
    (`inst_mem_below_frontier inst s /\ inst_dload_in_section inst s` by
@@ -152,7 +152,8 @@ Proof
     `inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode /\
      inst.inst_opcode <> GAS` by
        simp[Abbr `inst`, mk_inst_def, is_terminator_def] >>
-    `ctx_has_dalloca ctx ==> dalloca_no_wrap inst s` by
+    `ctx_has_dalloca ctx ==> dalloca_no_wrap inst s /\
+      (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound inst s)` by
       simp[unitTransformDefsTheory.dalloca_no_wrap_def, Abbr `inst`, mk_inst_def] >>
     drule_all straight_line_origin_ptr_edge >> simp[]) >>
  drule (cj 2 gas_origin_ptr_path_rules) >>

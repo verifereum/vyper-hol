@@ -9,6 +9,7 @@ Ancestors
   assignElimCorrectness[qualified,ignore_grammar]
   loadElimLabelOrigin[qualified,ignore_grammar]
   venomPassDispatcherProps[qualified,ignore_grammar]
+  deadStoreElimRefProps[qualified,ignore_grammar]
   algebraicOptMainShapeProofs[qualified,ignore_grammar]
   acSupplyProofs[qualified,ignore_grammar] assertCombinerDefs
   branchOptSupplyProofs[qualified,ignore_grammar]
@@ -362,9 +363,22 @@ Proof
                venomWfPropsTheory.fn_insts_blocks_flat]
   >~ [`readonlyInvokeCopyFwdDefs$ricf_transform_function _ _ _ _ _`]
   >- metis_tac[ricf_preserves_labels, instruction_label_origin_of_subset, fn_insts_def,
-               venomWfPropsTheory.fn_insts_blocks_flat] >>
+               venomWfPropsTheory.fn_insts_blocks_flat]
+  >~ [`deadStoreElimRefDefs$dse_ref_function_space _ _`]
+  >- (rename1 `deadStoreElimRefDefs$dse_ref_function_space space fn` >>
+      qspecl_then [`space`, `fn`] assume_tac
+        deadStoreElimRefPropsTheory.dse_ref_function_space_block_origin >>
+      qpat_x_assum `MEM inst (FLAT _)`
+        (strip_assume_tac o SIMP_RULE (srw_ss()) [MEM_FLAT, MEM_MAP]) >>
+      gvs[] >>
+      drule_all LIST_REL_MEM_IMP >> strip_tac >> gvs[] >>
+      qpat_x_assum `LIST_REL _ _ fn.fn_blocks` kall_tac >>
+      drule_all LIST_REL_MEM_IMP >> strip_tac >> gvs[passSharedDefsTheory.mk_nop_inst_def] >>
+      qpat_x_assum `!src. MEM src (FLAT _) ==> _` (qspec_then `inst` mp_tac) >>
+      simp[MEM_FLAT, MEM_MAP] >> metis_tac[]) >>
   imp_res_tac (SIMP_RULE (srw_ss())
     [venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
     venomPassDispatcherPropsTheory.cse_function_operand_origin) >>
-  metis_tac[]
+  qpat_x_assum `!src. MEM src (FLAT _) ==> _` (qspec_then `inst` mp_tac) >>
+  simp[]
 QED

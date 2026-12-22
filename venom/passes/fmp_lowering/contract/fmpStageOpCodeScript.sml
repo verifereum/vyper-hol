@@ -9,7 +9,7 @@ Ancestors
 (* Why: the row-3 facts the step proofs use about the active instruction. *)
 Theorem fmp_stage_active_facts:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s ==>
   (pre_fmp_opcode inst.inst_opcode \/ (inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn)) /\
   inst.inst_opcode <> ALLOCA /\
   inst.inst_opcode <> MEMTOP /\
@@ -193,7 +193,7 @@ QED
 
 Theorem fmp_stage_target_inst:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~MEM inst.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM; SETFMP] /\
   (~restored ==> ~is_terminator inst.inst_opcode) /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
@@ -219,7 +219,7 @@ QED
 Theorem fmp_stage_jump_step:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\ MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
   fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\

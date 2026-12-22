@@ -110,8 +110,8 @@ Proof
 QED
 
 Theorem dload_positive_prefix_scratch_budget:
-  frame_reachable vs C cs PG G tn f i s /\
-  frame_reachable vs C' ds PH H un g j t /\
+  frame_reachable F vs C cs PG G tn f i s /\
+  frame_reachable F vs C' ds PH H un g j t /\
   vs.vs_allocas = FEMPTY /\ callee_first names C.ctx_functions /\
   LENGTH (r::rs) = LENGTH (f::MAP (\c. c.cf_fn) cs) /\
   LENGTH (f::MAP (\c. c.cf_fn) cs) = LENGTH (g::MAP (\d. d.cf_fn) ds) /\
@@ -138,10 +138,10 @@ Proof
        (irule_at (Pat `dload_prefix_match`)) >> simp[]) >>
   irule dload_joint_runtime_scratch_budget >>
   conj_tac >- metis_tac[] >>
-  qpat_assum `frame_reachable vs C _ _ _ _ _ _ _`
-    (irule_at (Pat `frame_reachable`)) >>
-  qpat_assum `frame_reachable vs C' _ _ _ _ _ _ _`
-    (irule_at (Pat `frame_reachable`)) >> simp[] >>
+  qpat_assum `frame_reachable F vs C _ _ _ _ _ _ _`
+    (irule_at (Pat `frame_reachable F`)) >>
+  qpat_assum `frame_reachable F vs C' _ _ _ _ _ _ _`
+    (irule_at (Pat `frame_reachable F`)) >> simp[] >>
   reverse conj_tac >- gvs[] >>
   gen_tac >> strip_tac >> Cases_on `k` >> fs[]
   >- (qpat_x_assum `!k. k < SUC (LENGTH rs) ==> _`
@@ -153,8 +153,8 @@ Proof
 QED
 
 Theorem dload_positive_prefix_fresh_reserve:
-  frame_reachable vs C cs PG G tn f i s /\
-  frame_reachable vs C' ds PH H un g j t /\
+  frame_reachable F vs C cs PG G tn f i s /\
+  frame_reachable F vs C' ds PH H un g j t /\
   vs.vs_allocas = FEMPTY /\ callee_first names C.ctx_functions /\
   LENGTH (r::rs) = LENGTH (f::MAP (\c. c.cf_fn) cs) /\
   LENGTH (f::MAP (\c. c.cf_fn) cs) = LENGTH (g::MAP (\d. d.cf_fn) ds) /\
@@ -182,10 +182,10 @@ Proof
        ctx_dload_count C` by
     (irule dload_positive_prefix_scratch_budget >>
      conj_tac >- metis_tac[] >>
-     qpat_assum `frame_reachable vs C _ _ _ _ _ _ _`
-       (irule_at (Pat `frame_reachable`)) >>
-     qpat_assum `frame_reachable vs C' _ _ _ _ _ _ _`
-       (irule_at (Pat `frame_reachable`)) >>
+     qpat_assum `frame_reachable F vs C _ _ _ _ _ _ _`
+       (irule_at (Pat `frame_reachable F`)) >>
+     qpat_assum `frame_reachable F vs C' _ _ _ _ _ _ _`
+       (irule_at (Pat `frame_reachable F`)) >>
      qpat_assum `dload_prefix_match _ _ _ _ _ _ _ _ _ _ _`
        (irule_at (Pat `dload_prefix_match`)) >> simp[] >> metis_tac[]) >>
   `r.dr_scratch = FDOM t0.vs_allocas DIFF {ci.inst_id | MEM ci (fn_insts f)}` by

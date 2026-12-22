@@ -17,9 +17,9 @@ Theorem augassign_scalar_abort_uniform:
   run_inst_seq_mem_ok code s /\
   run_inst_seq code s = Abort a t ==>
   ?j G' tn'.
-    (!D. inst_seq_ptr D 0 ctx func PG G tn code s G' tn') /\
+    (!D. inst_seq_ptr F D 0 ctx func PG G tn code s G' tn') /\
     (!D lo explicit. allocas_from lo s ==>
-      gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (Abort a (t with vs_inst_idx := j),G',tn')) /\
     (!v. ~MEM v (FLAT (MAP (\i. i.inst_outputs) code)) ==>
       FLOOKUP G' v = FLOOKUP G v /\
@@ -29,28 +29,29 @@ Theorem augassign_scalar_abort_uniform:
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm
 Proof
   strip_tac >>
-  `?G' tn'. inst_seq_ptr ARB 0 ctx func PG G tn code s G' tn'` by
+  `?G' tn'. inst_seq_ptr F ARB 0 ctx func PG G tn code s G' tn'` by
     (irule scalar_code_inst_seq_ptr_lo >>
      simp[allocas_from_def] >> qexists `A` >> simp[]) >>
-  `!D. inst_seq_ptr D 0 ctx func PG G tn code s G' tn'` by
+  `!D. inst_seq_ptr F D 0 ctx func PG G tn code s G' tn'` by
     (gen_tac >>
-     `?H tm. inst_seq_ptr D 0 ctx func PG G tn code s H tm` by
+     `?H tm. inst_seq_ptr F D 0 ctx func PG G tn code s H tm` by
        (irule scalar_code_inst_seq_ptr_lo >>
         simp[allocas_from_def] >> qexists `A` >> simp[]) >>
      metis_tac[inst_seq_ptr_ghost_unique]) >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
               i.inst_opcode <> GAS) code` by gvs[EVERY_MEM] >>
-  `(ctx_has_dalloca ctx ==>
+  `ctx_has_dalloca ctx ==>
     !pre i post u. code = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
-      unitTransformDefs$dalloca_no_wrap i u)` by
+      unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
     (rpt strip_tac >>
      gvs[augAssignPtrScalarCertificateTheory.scalar_code_append,
          augAssignPtrScalarCertificateTheory.scalar_code_def,
          augAssignPtrScalarCertificateTheory.scalar_shape_def,
          augAssignPtrScalarCertificateTheory.scalar_binary_def,
          augAssignPtrScalarCertificateTheory.scalar_unary_def,
-         unitTransformDefsTheory.dalloca_no_wrap_def]) >>
-  drule_all run_inst_seq_abort_origin_ptr_uniform >>
+         unitTransformDefsTheory.dalloca_no_wrap_def, memSafeRunTheory.dalloca_size_bound_def]) >>
+  drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_abort_origin_ptr_uniform) >>
   disch_then (qx_choose_then `j` assume_tac) >>
   qexistsl [`j`,`G'`,`tn'`] >>
   conj_tac >- simp[] >>

@@ -25,7 +25,7 @@ Theorem reason_literal_entry_source_family:
     run_inst_seq (emitted_insts sa sb) s = OK t /\
     buf.buf_operand = Var p /\
     !H. valid_horizon cx st0 H es.storage_trace ==>
-      inst_seq_ptr (DF H) lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf /\
+      inst_seq_ptr F (DF H) lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf /\
       expr_post H ctx func cenv cx (Literal (BaseT (StringT ml)) (StringL str))
         es sa sb s es (StringV str) (Var p)
         (t with vs_inst_idx := LENGTH sb.cs_current_insts) /\
@@ -148,7 +148,7 @@ Theorem reason_literal_message_full_entry:
     ptr_val_ok cx (BaseT (StringT ml)) (StringV str) (Var p) Gf tnf t /\
     ptr_buf_ok cenv (Literal (BaseT (StringT ml)) (StringL str)) (Var p) Gf t /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf) /\
       expr_post H ctx func cenv cx (Literal (BaseT (StringT ml)) (StringL str))
         es sa sb s es (StringV str) (Var p) t /\
       ghost_inv_at (DF H) lo d cenv cx es Gf tnf t)
@@ -197,9 +197,9 @@ Proof
   qpat_x_assum `t' = t` SUBST_ALL_TAC >>
   `G' = Gf /\ tn' = tnf` by
     (irule inst_seq_ptr_ghost_unique >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H _ ==> inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _ /\ _`
        (drule_then strip_assume_tac) >>
-     `inst_seq_ptr (DF (storage_trace_horizon es.storage_trace)) lo ctx func PG G tn
+     `inst_seq_ptr F (DF (storage_trace_horizon es.storage_trace)) lo ctx func PG G tn
        (emitted_insts sa sb) s G' tn'` by
        (irule inst_seq_ptr_zero_to_lo >>
         qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel _ _ _ _ _ _ _ /\ _`
@@ -284,7 +284,7 @@ Proof
   conj_tac >- suspend "annotatedptr" >>
   conj_tac >- suspend "buf" >>
   gen_tac >> strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (drule_then strip_assume_tac) >>
   conj_tac >- suspend "path" >>
   conj_tac >- first_assum ACCEPT_TAC >> suspend "inv"
@@ -376,7 +376,7 @@ Resume reason_literal_message_full_entry[actualptr]:
 QED
 
 Resume reason_literal_message_full_entry[annotatedptr]:
-  qpat_assum `!H. valid_horizon _ _ H _ ==> inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC
 QED
 
@@ -401,8 +401,9 @@ Resume reason_literal_message_full_entry[path]:
     gvs[] >>
   `(ptrDiscipline$ctx_has_dalloca ctx ==>
      !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-       run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+       run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (rpt strip_tac >> qsuff_tac `i.inst_opcode <> DALLOCA` >- simp[] >>
      `MEM i (emitted_insts sa sb)` by
        (qpat_assum `emitted_insts sa sb = pre ++ i::post` (once_rewrite_tac o single) >>
         simp[MEM_APPEND]) >>

@@ -143,7 +143,7 @@ Theorem extcall_request_packing_ready:
         evaluate_type (get_tenv cx) dt = SOME tv /\
         FLOOKUP t.vs_allocas aid = SOME (w2n w,type_memory_size tv) /\
         aid < sp.cs_next_id) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     alloca_history func t /\ allocas_from lo t /\
     lo <= t.vs_alloca_next /\ s0.vs_alloca_next <= t.vs_alloca_next /\
@@ -411,7 +411,7 @@ Resume extcall_request_packing_ready[nonempty]:
     abi_encode_saved_state_arith) >>
   impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> metis_tac[]) >>
   disch_then (strip_assume_tac o REWRITE_RULE [abi_encode_saved_state_def]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf)` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf)` by
     metis_tac[gas_origin_ptr_path_trans] >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H ctx func cenv cx ee t` by
     (gen_tac >> disch_tac >> first_assum (drule_then (ACCEPT_TAC o cj 1))) >>

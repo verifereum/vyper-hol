@@ -43,7 +43,7 @@ Theorem row22_reject_from_dispatch_callback:
       ?fn z H tn marks.
         venomInst$lookup_function "__entry" unit.cu_context.ctx_functions = SOME fn /\
         z.vs_returndata = [] /\
-        !D. gas_origin_ptr_path (D,0,EMPTY,unit.cu_context,fn,[])
+        !D. gas_origin_ptr_path F (D,0,EMPTY,unit.cu_context,fn,[])
           (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>,
            FEMPTY,entry_taint) marks (Abort Revert_abort z,H,tn)) ==>
     ?func s G' tn' marks.
@@ -57,7 +57,7 @@ Theorem row22_reject_from_dispatch_callback:
       entry_taint_vars func
         (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry";
                     vs_inst_idx := 0|>) entry_taint = entry_taint /\
-      (!D. gas_origin_ptr_path (D,0,EMPTY,unit.cu_context,func,[])
+      (!D. gas_origin_ptr_path F (D,0,EMPTY,unit.cu_context,func,[])
         (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry";
                     vs_inst_idx := 0|>,FEMPTY,entry_taint)
         marks (Abort Revert_abort s,G',tn'))
@@ -144,9 +144,9 @@ Theorem row22_dispatch_callback_if_seed:
       off k (Lit 0w) shadow_si = ((),shadow_cut) /\
     fn_has_code shadow_si shadow_cut shadow_fn /\ gas_shadow_state si shadow_si /\
     selected_registration_resources unit.cu_context fn ARB 0 checks v /\
-    (!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+    (!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
       (v,Gv,tnv) [] (OK a,Ga,ta)) /\
-    (!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+    (!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
       (start,FEMPTY,entry_taint) [] (OK v,Gv,tnv)) /\
     selected_registration_resources unit.cu_context fn ARB 0 si a /\
     selected_registration_frame start entry_taint a ta /\ a.vs_memory = start.vs_memory /\
@@ -158,7 +158,7 @@ Theorem row22_dispatch_callback_if_seed:
         ptr_covers Ga ta q a (type_memory_bytes common.ec_env ty)) /\
     (ctx_has_dalloca unit.cu_context ==> allocas_below_fmp a /\
       a.vs_alloca_next + pending_alloca_size fn a <= w2n a.vs_initial_fmp) /\
-    (!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+    (!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
       (start,FEMPTY,entry_taint) [] (OK a,Ga,ta)) /\
     fn_inst_ids_distinct fn /\ unit_alloca_budget unit.cu_context < dimword (:256) /\
     (!lbl bb. lookup_block lbl fn.fn_blocks = SOME bb ==> phi_prefix_length bb.bb_instructions = 0) /\
@@ -185,14 +185,14 @@ Theorem row22_dispatch_callback_if_seed:
     MAP (\(_,_,_,tv). tv) slots = DROP (LENGTH args - LENGTH defaults) all_tvs /\
     MAP (\(_,_,_,e). e) (DROP k vars) = DROP k defaults /\
     selected_registration_frame a ta u tn /\ tn.t_mem SUBSET ta.t_mem /\
-    (!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[]) (a,Ga,ta) [] (OK u,G,tn)) ==>
+    (!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[]) (a,Ga,ta) [] (OK u,G,tn)) ==>
     ?D explicit marks r H tz.
-      gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[]) (u with vs_outcomes := [],G,tn)
+      gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[]) (u with vs_outcomes := [],G,tn)
         marks (r,H,tz) /\ (!t. r = OK t ==> at_point cut t)) ==>
   ?fn z H tn marks.
     lookup_function "__entry" unit.cu_context.ctx_functions = SOME fn /\
     z.vs_returndata = [] /\
-    !D. gas_origin_ptr_path (D,0,EMPTY,unit.cu_context,fn,[])
+    !D. gas_origin_ptr_path F (D,0,EMPTY,unit.cu_context,fn,[])
       (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>,FEMPTY,entry_taint)
       marks (Abort Revert_abort z,H,tn)
 Proof
@@ -261,22 +261,22 @@ Proof
     (simp_tac bool_ss [] >>
      rpt (first_assum (ACCEPT_TAC o BETA_RULE) ORELSE conj_tac))) >>
   disch_then assume_tac >>
-  `!D. gas_origin_ptr_path (D,0,EMPTY,unit.cu_context,fn,[]) (a,Ga,ta) [] (OK u,G,tn)` by
+  `!D. gas_origin_ptr_path F (D,0,EMPTY,unit.cu_context,fn,[]) (a,Ga,ta) [] (OK u,G,tn)` by
     (gen_tac >> first_assum (qspecl_then [`D`,`EMPTY`] ACCEPT_TAC)) >>
   drule_all row22_replay_initializer >>
   disch_then (DISJ_CASES_THEN
     (qx_choosel_then [`w`,`Jw`,`tw`,`marks`] (map_every assume_tac o CONJUNCTS)))
   >- (qexistsl_tac [`fn`,`w`,`Jw`,`tw`,`marks`] >> asm_rewrite_tac[] >>
       qpat_assum `start = _` (SUBST1_TAC o SYM) >> gen_tac >>
-      qpat_assum `!D explicit. gas_origin_ptr_path _ (start,_,_) [] (OK a,Ga,ta)`
+      qpat_assum `!D explicit. gas_origin_ptr_path F _ (start,_,_) [] (OK a,Ga,ta)`
         (qspecl_then [`D`,`EMPTY`]
            (irule o REWRITE_RULE [APPEND] o MATCH_MP gas_origin_ptr_path_append)) >>
       simp[NoAsms] >> first_assum (qspec_then `D` ACCEPT_TAC)) >>
   (* The normal replay endpoint is the first certified cut. *)
-  `!D. gas_origin_ptr_path (D,0,EMPTY,unit.cu_context,fn,[])
+  `!D. gas_origin_ptr_path F (D,0,EMPTY,unit.cu_context,fn,[])
     (start,FEMPTY,entry_taint) marks (OK w,Jw,tw)` by
     (gen_tac >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (start,_,_) [] (OK a,Ga,ta)`
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (start,_,_) [] (OK a,Ga,ta)`
        (qspecl_then [`D`,`EMPTY`]
           (irule o REWRITE_RULE [APPEND] o MATCH_MP gas_origin_ptr_path_append)) >>
      simp[NoAsms] >> first_assum (qspec_then `D` ACCEPT_TAC)) >>
@@ -284,9 +284,9 @@ Proof
     (qpat_assum `w.vs_call_ctx = a.vs_call_ctx` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
   `emit_inst JMP [Label entry.cs_current_bb] [] cut = ((),last)` by
     (qpat_assum `entry.cs_current_bb = _` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
-  qpat_assum `!D. gas_origin_ptr_path _ (start,_,_) marks (OK w,Jw,tw)`
+  qpat_assum `!D. gas_origin_ptr_path F _ (start,_,_) marks (OK w,Jw,tw)`
     (qspec_then `ARB` assume_tac) >>
-  `gas_origin_ptr_path (ARB,0,EMPTY,unit.cu_context,fn,[])
+  `gas_origin_ptr_path F (ARB,0,EMPTY,unit.cu_context,fn,[])
      (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>,FEMPTY,entry_taint)
      marks (OK w,Jw,tw)` by
     (qpat_assum `start = _` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
@@ -294,7 +294,7 @@ Proof
   disch_then (qx_choosel_then [`z`,`Jz`,`tz`] (map_every assume_tac o CONJUNCTS)) >>
   qexistsl_tac [`fn`,`z`,`Jz`,`tz`,`marks`] >> asm_rewrite_tac[] >>
   qpat_assum `start = _` (SUBST1_TAC o SYM) >> gen_tac >>
-  qpat_assum `!D. gas_origin_ptr_path _ (start,_,_) marks (OK w,Jw,tw)`
+  qpat_assum `!D. gas_origin_ptr_path F _ (start,_,_) marks (OK w,Jw,tw)`
     (qspec_then `D` (irule o REWRITE_RULE [APPEND_NIL] o
       Q.INST [`right` |-> `[]`] o SPEC_ALL o MATCH_MP gas_origin_ptr_path_append)) >>
   simp[]

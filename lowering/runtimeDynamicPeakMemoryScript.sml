@@ -7,7 +7,7 @@ Ancestors
   compileVyper vyperCompiler vyperLoweringCorrect o1PassContract
   contextRawReachable ctxLookupAgreeHelpers venomExecProofs ptrDiscipline unitTransformDefs
   fmpRestoreCheck venomInstIdsProps venomFnInstsProofs venomWf indexedLists
-  stepWriteFootprintBase dallocaBounds
+  stepWriteFootprintBase dallocaBounds memSafeRun dftGasToListReachBoundary
   compileEnv arithmetic list rich_list words finite_map
 
 Theorem raw_reachable_at_active_inst[local]:
@@ -224,7 +224,8 @@ Proof
      strip_tac >> gvs[]) >>
   drule lower_budget_step_fmp_interval >>
   disch_then (qspecl_then [`p.bp_state.vs_initial_fmp`, `c`, `U`, `0`] mp_tac) >>
-  gvs[lower_event_sets_fmp_def, lower_event_allocates_def]
+  gvs[lower_event_sets_fmp_def, lower_event_allocates_def,
+      contractABITheory.ceil32_def, fmpAlignmentTheory.ceil32_div_mul, MULT_COMM]
 QED
 
 Theorem completed_peak_return[local]:
@@ -389,7 +390,8 @@ Proof
      qpat_x_assum `!a. _ ==> ?fn ai pre op sz post. _`
        (qspec_then `a` mp_tac) >> simp[] >> strip_tac >>
      `pair a < LENGTH h /\ lower_event_consumes (EL (pair a) h)` by gvs[] >>
-     drule_all lower_budget_completed_allocation_charge_bound >> simp[]) >>
+     drule_all lower_budget_completed_allocation_charge_bound >>
+     simp[contractABITheory.ceil32_def, fmpAlignmentTheory.ceil32_div_mul, MULT_COMM]) >>
   qabbrev_tac `allocs = FILTER charged (GENLIST I (LENGTH h))` >>
   `LENGTH allocs <= lower_history_count h` by
     (gvs[Abbr `allocs`] >> irule lower_budget_paired_alloc_count >> simp[]) >>
@@ -503,6 +505,75 @@ Proof
   impl_tac >- (fs[] >> metis_tac[]) >> simp[]
 QED
 
+Theorem mem_safe_blocks_raw_dalloca_size:
+  ctx.ctx_entry = SOME name /\
+  lookup_function name ctx.ctx_functions = SOME entry /\
+  fn_entry_label entry = SOME lbl /\
+  EVERY (\fn. ALL_DISTINCT (fn_labels fn)) ctx.ctx_functions /\
+  (!fuel. mem_safe_blocks fuel ctx entry
+    (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>)) /\
+  ctx_has_dalloca ctx /\ raw_reachable vs ctx fn inst s /\
+  inst.inst_opcode = DALLOCA /\ LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==>
+  dalloca_size_bound inst s
+Proof
+  strip_tac >>
+  `codegen_reachability_package mem_safe_point ctx vs` by
+    (simp[codegen_reachability_package_def, mem_safe_point_closed] >>
+     irule mem_safe_point_entry >> simp[] >>
+     drule lookup_function_MEM >> fs[EVERY_MEM]) >>
+  drule_all raw_reachable_least >> simp[mem_safe_point_def] >> strip_tac >>
+  drule_all dftGasToListReachBoundaryTheory.active_inst_lookup_distinct >>
+  strip_tac >>
+  qspecl_then [`0`, `ctx`, `fn`, `s`, `bb`, `inst`] mp_tac mem_safe_run_head >>
+  simp[] >> strip_tac
+  >- (drule_all revert_forward_at_opcode >> simp[]) >>
+  fs[Once mem_safe_step_def]
+QED
+
+Theorem raw_dalloca_size_from_history:
+  lowering_context_ok ctx /\ ~vs0.vs_halted /\
+  vs0.vs_fmp = vs0.vs_initial_fmp /\ w2n vs0.vs_initial_fmp < 2 ** 254 /\
+  LENGTH vs0.vs_outcomes < 2 ** 64 /\
+  LENGTH vs0.vs_call_ctx.cc_calldata < 2 ** 64 /\
+  (!entry name lbl entered root h marks q i.
+    ctx.ctx_entry = SOME name /\
+    lookup_function name ctx.ctx_functions = SOME entry /\
+    fn_entry_label entry = SOME lbl /\
+    enters_block entry
+      (vs0 with <| vs_prev_bb := NONE; vs_current_bb := lbl;
+                    vs_inst_idx := 0 |>)
+      entered /\
+    root = <| bp_stack := []; bp_params := []; bp_prov := FEMPTY;
+             bp_taint := entry_taint; bp_fn := entry; bp_state := entered|> /\
+    lower_budget_path F (D,lo,explicit,ctx) root h marks q /\
+    i.inst_opcode = DALLOCA /\ active_inst q.bp_fn i q.bp_state ==>
+    (?pair. lower_history_pairs h pair /\
+      (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==> pair a < LENGTH h) /\
+      (!a. a < LENGTH h /\ lower_event_allocates (EL a h) /\
+          lower_event_consumes (EL (pair a) h) ==>
+        ?fn ai pre op sz post. lower_alloc_record h a fn ai pre op sz post)) /\
+    (LENGTH q.bp_state.vs_call_ctx.cc_calldata < 2 ** 64 ==>
+      lower_history_current_size_ok q)) ==>
+  !fn i s op sz.
+    raw_reachable vs0 ctx fn i s /\ i.inst_opcode = DALLOCA /\
+    i.inst_operands = [op] /\ eval_operand op s = SOME sz /\
+    LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==>
+    w2n sz <= 2 ** 255 + 2 ** 64
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  qspecl_then [`vs0`, `ctx`, `fn`, `i`, `s`, `D`, `lo`, `explicit`]
+    mp_tac lower_budget_raw_history >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  qpat_x_assum `!entry name lbl entered root h marks q i. _`
+    (qspecl_then [`entry`, `name`, `lbl`, `entered`, `p`, `h`, `marks`, `q`, `i`]
+      mp_tac) >>
+  asm_rewrite_tac[lower_history_current_size_ok_def] >>
+  disch_then (mp_tac o CONJUNCT2) >>
+  disch_then (qspec_then `i` mp_tac) >>
+  simp[memSafeRunTheory.dalloca_size_bound_def] >>
+  disch_then (qspecl_then [`op`, `sz`] mp_tac) >> simp[]
+QED
+
 (* A recorder prefix can include one larger, unpaired reservation at its
    end. The current-site condition excludes one immediately before another
    DALLOCA, so only completed, outcome-charged allocations contribute there. *)
@@ -549,6 +620,11 @@ Proof
     n < LENGTH h /\ EL n h = BudgetStep n p i fuel (OK t) r ==>
     i.inst_opcode <> SETFMP` by
     (fs[EVERY_EL] >> metis_tac[lower_event_sets_fmp_def]) >>
+  `!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
+    ?fn ai pre op sz post.
+      lower_alloc_record h a fn ai pre op sz post /\
+      charge a = contractABI$ceil32 (w2n sz)` by
+    fs[contractABITheory.ceil32_def, fmpAlignmentTheory.ceil32_div_mul, MULT_COMM] >>
   drule_all lower_budget_history_allocation_charge_bound >> strip_tac >>
   `w2n root.bp_state.vs_initial_fmp +
      SUM (MAP charge (FILTER (\a. lower_event_allocates (EL a h))

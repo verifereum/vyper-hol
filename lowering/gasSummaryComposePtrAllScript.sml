@@ -38,7 +38,7 @@ Theorem gas_outcome_ptr_bind_all:
      gas_marked_exec F (ctx, func) source (es, s0) left (INL v) mid (OK t) /\
      (?H. valid_horizon cx st0 H mid.storage_trace) /\
      (!H. valid_horizon cx st0 H mid.storage_trace ==>
-          gas_path_ptr (D H) 0 ctx func PG G0 tn0 s0 (LENGTH left) G tn
+          gas_path_ptr F (D H) 0 ctx func PG G0 tn0 s0 (LENGTH left) G tn
             (OK t) /\
           P H (INL v) (mid with gas_obs := []) G tn t) ==>
      gas_outcome_ptr D tops (ctx, func) PG cx st0 (next v)

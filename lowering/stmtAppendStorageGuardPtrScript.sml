@@ -15,7 +15,7 @@ Theorem emit_append_lt_uniform_ptr:
   t.vs_allocas = s.vs_allocas /\ t.vs_fmp = s.vs_fmp /\
   t.vs_requests = s.vs_requests /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   !D fn PG G. ?G' tn'.
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts st st')
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts st st')
             (s with vs_inst_idx := k) G' tn') /\
     op_taint tn' rop = {} /\ tn'.t_mem = tn.t_mem /\
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\
@@ -39,7 +39,7 @@ Theorem append_storage_check_ptr:
   key_taint (if tr then tn.t_trans else tn.t_stor) slot = {} /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?G2 tn2.
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts st0 st2)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts st0 st2)
            (s with vs_inst_idx := k) G2 tn2) /\
     op_taint tn2 valid = {} /\ op_taint tn2 lop = {} /\
     tn2.t_mem = tn.t_mem /\ tn2.t_stor = tn.t_stor /\
@@ -109,7 +109,7 @@ Theorem append_storage_guard_ptr:
   key_taint (if tr then tn.t_trans else tn.t_stor) slot = {} /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?G2 tn2.
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts st0 st3)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts st0 st3)
            (s with vs_inst_idx := k) G2 tn2) /\
     op_taint tn2 lop = {} /\
     tn2.t_mem = tn.t_mem /\ tn2.t_stor = tn.t_stor /\
@@ -127,7 +127,7 @@ Proof
   `ctx_has_dalloca ctx ==> allocas_below_fmp s2` by
     (`state_frame s2 = state_frame s` by metis_tac[] >>
      drule append_state_frame_allocas >> simp[]) >>
-  `!k. inst_seq_ptr D 0 ctx fn PG G2 tn2 (emitted_insts st2 st3)
+  `!k. inst_seq_ptr F D 0 ctx fn PG G2 tn2 (emitted_insts st2 st3)
           (s2 with vs_inst_idx := k) G2 tn2` by
     (irule emit_append_assert_uniform_ptr >> simp[] >> metis_tac[]) >>
   imp_res_tac inst_extends_emit_op >> imp_res_tac inst_extends_emit_void >>
@@ -155,7 +155,7 @@ Theorem append_storage_guard_abort_ptr:
   key_taint (if tr then tn.t_trans else tn.t_stor) slot = {} /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?G2 tn2.
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts st0 st3)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts st0 st3)
            (s with vs_inst_idx := k) G2 tn2) /\
     op_taint tn2 lop = {} /\
     tn2.t_mem = tn.t_mem /\ tn2.t_stor = tn.t_stor /\
@@ -169,7 +169,7 @@ Proof
   `ctx_has_dalloca ctx ==> allocas_below_fmp s2` by
     (`state_frame s2 = state_frame s` by metis_tac[] >>
      drule append_state_frame_allocas >> simp[]) >>
-  `!k. inst_seq_ptr D 0 ctx fn PG G2 tn2 (emitted_insts st2 st3)
+  `!k. inst_seq_ptr F D 0 ctx fn PG G2 tn2 (emitted_insts st2 st3)
           (s2 with vs_inst_idx := k) G2 tn2` by
     (irule emit_append_assert_abort_uniform_ptr >> simp[] >> metis_tac[]) >>
   imp_res_tac inst_extends_emit_op >> imp_res_tac inst_extends_emit_void >>

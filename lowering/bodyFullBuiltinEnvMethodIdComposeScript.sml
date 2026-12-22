@@ -53,7 +53,7 @@ Theorem method_id_literal_dynamic_sim_full_from_endpoint:
     (!x. not_fresh_at sa x ==> FLOOKUP G' x = FLOOKUP G0 x /\
        FLOOKUP tn'.t_var x = FLOOKUP tn0.t_var x) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
-       inst_seq_ptr (DF H) lo ctx func PG G0 tn0 (emitted_insts sa sb) s0 G' tn' /\
+       inst_seq_ptr F (DF H) lo ctx func PG G0 tn0 (emitted_insts sa sb) s0 G' tn' /\
        stmt_state_rel H ctx func cenv cx es u) ==>
     !H. valid_horizon cx st0 H es.storage_trace ==>
       vv_post H ctx func cenv cx
@@ -72,9 +72,9 @@ Theorem method_id_literal_dynamic_sim_full_from_endpoint:
       ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn') ==>
   !DF lo d ctx shadow_ctx PG func shadow_func cenv cx ty la l bs es.
     method_id_literal (Literal la l) = SOME bs ==>
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
       (Builtin (BaseT (BytesT (Dynamic 4))) MethodId [Literal la l]) es /\
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
       (Builtin (BaseT (BytesT (Dynamic 4))) MethodId [Literal la l]) es
 Proof
   disch_then (mk_asm "endpoint" o SIMP_RULE (srw_ss())
@@ -135,7 +135,8 @@ Proof
      drule_then ACCEPT_TAC literalBufferOpcodeShapeTheory.literal_bytelike_emitted_non_dalloca) >>
   `(ctx_has_dalloca ctx ==>
     !pre i post u. emitted_insts sa cs' = pre ++ i::post /\
-      run_inst_seq pre s0 = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
+      run_inst_seq pre s0 = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
     (rpt strip_tac >> gvs[EVERY_APPEND, memSafeRunTheory.dalloca_no_wrap_non_dalloca]) >>
   drule_all literal_bytelike_counted_shape >> strip_tac >>
   drule_all bytelike_literal_shape >> strip_tac >>
@@ -159,18 +160,18 @@ Proof
           vfmConstantsTheory.word_size_def, dimword_def] >>
      disch_then drule_all >> simp[]) >>
   (conj_tac
-   >- (`inst_seq_ptr (DF H) lo ctx func PG G0 tn0
+   >- (`inst_seq_ptr F (DF H) lo ctx func PG G0 tn0
          (emitted_insts sa cs') s0 G' tn'` by
-        (qpat_assum `!H. valid_horizon _ _ H _ ==> inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ /\ _`
+        (qpat_assum `!H. valid_horizon _ _ H _ ==> inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _ /\ _`
            (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
-      drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
-        run_inst_seq_gas_origin_ptr_path >>
+      drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)
+        (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
       disch_then (qspec_then `gas_explicit_sites ctx shadow_ctx` mp_tac) >>
       simp[] >> disch_then irule >> simp[] >>
       qpat_assum `ctx_has_dalloca ctx ==> !pre i post u. _` mp_tac >> simp[])) >>
   `ghost_sites_placed ctx G' t` by
-    (`inst_seq_ptr (DF H) lo ctx func PG G0 tn0 (emitted_insts sa cs') s0 G' tn'` by
-       (qpat_assum `!H. valid_horizon _ _ H _ ==> inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ /\ _`
+    (`inst_seq_ptr F (DF H) lo ctx func PG G0 tn0 (emitted_insts sa cs') s0 G' tn'` by
+       (qpat_assum `!H. valid_horizon _ _ H _ ==> inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _ /\ _`
           (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
      `alloca_inv s0` by metis_tac[stateRelProjTheory.stmt_state_rel_local_ptrs_alloca] >>
      `EVERY (\i. i.inst_opcode <> PARAM) (emitted_insts sa cs')` by
@@ -184,7 +185,7 @@ Proof
           ctorCallFreeValuesTheory.opcode_every_bytelike_literal) >>
         simp[state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL]) >>
      irule inst_seq_ptr_ghost_sites_placed >>
-     qpat_assum `inst_seq_ptr (DF H) lo ctx func PG G0 tn0 (emitted_insts sa cs') s0 G' tn'`
+     qpat_assum `inst_seq_ptr F (DF H) lo ctx func PG G0 tn0 (emitted_insts sa cs') s0 G' tn'`
        (irule_at Any) >>
      simp[] >> fs[EVERY_MEM] >> rpt strip_tac >>
      first_x_assum drule >> simp[]) >>

@@ -46,8 +46,8 @@ Proof
   conj_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
   qpat_x_assum `r = OK t` SUBST_ALL_TAC >>
   qpat_assum `?H. V H` (qx_choose_then `h` assume_tac) >>
-  `gas_origin_ptr_path (DF h,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,Gf,tnf)` by
-    (qpat_assum `!H. V H ==> gas_origin_ptr_path _ _ _ _`
+  `gas_origin_ptr_path F (DF h,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,Gf,tnf)` by
+    (qpat_assum `!H. V H ==> gas_origin_ptr_path F _ _ _ _`
        (qspec_then `h` mp_tac) >> simp[]) >>
   drule (cj 2 gas_origin_ptr_path_projections) >> strip_tac >>
   `!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>

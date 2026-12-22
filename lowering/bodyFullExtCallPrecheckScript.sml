@@ -32,7 +32,7 @@ Theorem precheck_codesize_edge[local]:
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id EXTCODESIZE [addr] [out]) /\
   eval_operand addr s = SOME aw /\ op_taint tn addr = {} /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (update_var out (n2w (LENGTH (lookup_account (w2w aw) s.vs_accounts).code)) s
       with vs_inst_idx := SUC s.vs_inst_idx),
      G \\ out, tn with t_var := tn.t_var |+ (out,{}))
@@ -43,7 +43,8 @@ Proof
   `step_inst_base i s = OK u` by simp[Abbr `i`, Abbr `u`, slice_extcodesize_step] >>
   `i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
    inst_mem_below_frontier i s /\ inst_dload_in_section i s /\
-   (ctx_has_dalloca ctx ==> dalloca_no_wrap i s) /\
+   (ctx_has_dalloca ctx ==> dalloca_no_wrap i s /\
+     (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i s)) /\
    ptr_inst_ok D lo 0 ctx func G tn i s` by
     simp[Abbr `i`, mk_inst_def, is_terminator_def, inst_mem_below_frontier_def,
          inst_dload_in_section_def, ptr_inst_ok_def, step_inst_non_invoke,
@@ -67,14 +68,15 @@ Theorem precheck_assert_path[local]:
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id ASSERT [op] []) /\
   eval_operand op s = SOME w /\ op_taint tn op = {} /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (if w = 0w then Abort Revert_abort (revert_state (set_returndata [] s))
      else OK (s with vs_inst_idx := SUC s.vs_inst_idx),G,tn)
 Proof
   strip_tac >> qabbrev_tac `i = mk_inst id ASSERT [op] []` >>
   `i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
    inst_mem_below_frontier i s /\ inst_dload_in_section i s /\
-   (ctx_has_dalloca ctx ==> dalloca_no_wrap i s)` by
+   (ctx_has_dalloca ctx ==> dalloca_no_wrap i s /\
+     (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i s))` by
     simp[Abbr `i`, mk_inst_def, is_terminator_def, inst_mem_below_frontier_def,
          inst_dload_in_section_def, source_memory_read_ranges_def, source_memory_write_ranges_def] >>
   Cases_on `w = 0w` >> gvs[]
@@ -96,9 +98,14 @@ Proof
     simp[ptr_inst_ok_def, step_inst_non_invoke, Abbr `i`, mk_inst_def,
          step_ASSERT_ok, access_ok_def, taint_ok_def, source_memory_read_ranges_def,
          source_memory_write_ranges_def] >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
        (OK (s with vs_inst_idx := SUC s.vs_inst_idx),G,tn)` by
-    (drule_all straight_line_origin_ptr_edge >> simp[Abbr `i`, mk_inst_def, bop_assert_ghost]) >>
+    (mp_tac (Q.INST [`i` |-> `i`, `u` |-> `s`, `bb` |-> `bb`,
+        `ctx` |-> `ctx`, `func` |-> `func`, `D` |-> `D`, `lo` |-> `lo`,
+        `explicit` |-> `explicit`, `PG` |-> `PG`, `G` |-> `G`, `tn` |-> `tn`]
+         straight_line_origin_ptr_edge) >>
+     impl_tac >- fs[Abbr `i`, mk_inst_def] >>
+     simp[Abbr `i`, mk_inst_def, bop_assert_ghost]) >>
   drule (cj 2 gas_origin_ptr_path_rules) >> disch_then (qspec_then `[]` mp_tac) >>
   simp[] >> disch_then irule >> irule (cj 1 gas_origin_ptr_path_rules) >> simp[]
 QED
@@ -110,7 +117,7 @@ Theorem extcall_codesize_checked_path:
   s.vs_inst_idx = LENGTH a.cs_current_insts /\
   eval_operand addr s = SOME aw /\ op_taint tn addr = {} /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (if (n2w (LENGTH (lookup_account (w2w aw) s.vs_accounts).code) : bytes32) = 0w
      then Abort Revert_abort (revert_state (set_returndata []
        (update_var (STRING #"%" (toString a.cs_next_var))
@@ -131,7 +138,7 @@ Proof
   qmatch_goalsub_abbrev_tac `update_var out w s` >>
   qabbrev_tac `u = update_var out w s with vs_inst_idx := SUC s.vs_inst_idx` >>
   qabbrev_tac `tm = tn with t_var := tn.t_var |+ (out,{})` >>
-  `!D. gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
            (OK u,G \\ out,tm)` by
     (simp[NoAsms, Abbr `u`, Abbr `tm`, Abbr `w`] >> gen_tac >>
      irule precheck_codesize_edge >> metis_tac[]) >>
@@ -146,7 +153,7 @@ Proof
      qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s`
        (ACCEPT_TAC o SRULE[allocas_below_fmp_def])) >>
   gen_tac >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,G \\ out,tm) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,G \\ out,tm) []
      (if w = 0w then Abort Revert_abort (revert_state (set_returndata [] u))
       else OK (u with vs_inst_idx := LENGTH b.cs_current_insts),G \\ out,tm)` by
     (`SUC u.vs_inst_idx = LENGTH b.cs_current_insts` by
@@ -155,7 +162,7 @@ Proof
      irule precheck_assert_path >> metis_tac[]) >>
   `update_var out w s with vs_inst_idx := SUC s.vs_inst_idx = u` by simp[Abbr `u`] >>
   qpat_x_assum `update_var _ _ _ with vs_inst_idx := _ = u` SUBST1_TAC >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
            (OK u,G \\ out,tm)` by metis_tac[] >>
   drule (cj 2 gas_origin_ptr_path_rules) >> disch_then (qspec_then `[]` mp_tac) >>
   simp[Abbr `tm`]
@@ -192,7 +199,7 @@ Theorem extcall_optional_precheck_path[local]:
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
     stmt_state_rel H ctx func cenv cx ee s /\ allocas_from lo s) ==>
   !H. valid_horizon cx st0 H ee.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
       (if ext_call_precheck_ok skip ret_type target ee.accounts then
          OK (if ret_type = NoneT /\ ~skip then
                update_var (STRING #"%" (toString a.cs_next_var))
@@ -333,7 +340,7 @@ Theorem extcall_precheck_to_call:
   (!H. valid_horizon cx st0 H ee.storage_trace ==> stor_taint_ok_at (DF H) tn s) ==>
   ?r G1 tn1.
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (r,G1,tn1)) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (r,G1,tn1)) /\
     if ext_call_precheck_ok skip ret_type target ee.accounts then
       ?t out bb. r = OK t /\ success = Var out /\ ~not_fresh_at sb out /\
         lookup_block t.vs_current_bb func.fn_blocks = SOME bb /\
@@ -390,11 +397,11 @@ Proof
       fs[exit_result_def,exprSimDefsTheory.expr_exit_def] >>
       qexists_tac `aw` >> simp[Abbr `chk_out`, Abbr `w`]) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t0,Gc,tc)` by fs[] >>
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t0,Gc,tc)` by fs[] >>
   `alloca_history func t0` by
     (`stmt_state_rel H ctx func cenv cx ee s` by metis_tac[] >>
      drule stmt_state_rel_local_ptrs_alloca >> strip_tac >>
-     `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t0,Gc,tc)` by simp[] >>
+     `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t0,Gc,tc)` by simp[] >>
      drule_all body_full_path_alloca_history >> simp[]) >>
   `~not_fresh_at sp chk_out` by simp[Abbr `chk_out`,not_fresh_at_def] >>
   qpat_x_assum `stat <=> value_opt = NONE` kall_tac >>

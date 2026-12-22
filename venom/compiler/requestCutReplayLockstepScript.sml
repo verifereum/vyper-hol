@@ -8,11 +8,11 @@ Ancestors
   o1ContractMakeSsaPtrPos lowerDloadRequestObservation
 
 Theorem lockstep_cut_halt[local]:
-  frame_reachable vs C' stk' PG G' tn' fn' inst' s' /\ request_cut k s' /\
+  frame_reachable F vs C' stk' PG G' tn' fn' inst' s' /\ request_cut k s' /\
   inst'.inst_opcode <> INVOKE /\ step_inst fuel C' inst' s' = Halt h' /\
   lockstep_ctx Q vs.vs_labels C C' /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted ==>
   ?stk G tn fn inst s h.
-    frame_reachable vs C stk PG G tn fn inst s /\ request_cut k s /\
+    frame_reachable F vs C stk PG G tn fn inst s /\ request_cut k s /\
     active_inst fn inst s /\ inst.inst_opcode <> INVOKE /\
     step_inst fuel C inst s = Halt h /\ execution_frame h' = execution_frame h /\
     (step_taint inst' s' h' tn').t_stor = (step_taint inst s h tn).t_stor /\
@@ -44,7 +44,7 @@ Theorem lockstep_taint_within_rq_upto:
 Proof
   rewrite_tac[taint_within_rq_upto_def] >> strip_tac >> conj_tac
   >- (rpt gen_tac >> strip_tac >> drule_all lockstep_req_step >> strip_tac >>
-      rename1 `frame_reachable vs C _ _ _ _ _ _ source` >>
+      rename1 `frame_reachable F vs C _ _ _ _ _ _ source` >>
       imp_res_tac execution_frame_fields >>
       `request_cut k source` by fs[request_cut_def] >>
       first_x_assum drule_all >> metis_tac[]) >>
@@ -55,12 +55,12 @@ QED
 
 (* Both SSA passes preserve the recorded snapshot at a matched visit. *)
 Theorem lockstep_recording_pair:
-  frame_reachable vs C' stk' PG G' tn' fn' i' t /\
+  frame_reachable F vs C' stk' PG G' tn' fn' i' t /\
   i'.inst_opcode <> INVOKE /\ step_inst fuel C' i' t = OK t' /\
   LENGTH t.vs_requests < LENGTH t'.vs_requests /\
   lockstep_ctx Q vs.vs_labels C C' /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted ==>
   ?stk G tn fn i s s'.
-    frame_reachable vs C stk PG G tn fn i s /\ active_inst fn i s /\
+    frame_reachable F vs C stk PG G tn fn i s /\ active_inst fn i s /\
     i.inst_opcode = i'.inst_opcode /\ step_inst fuel C i s = OK s' /\
     s.vs_requests = t.vs_requests /\ s.vs_outcomes = t.vs_outcomes /\
     s'.vs_requests = t'.vs_requests /\ tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans

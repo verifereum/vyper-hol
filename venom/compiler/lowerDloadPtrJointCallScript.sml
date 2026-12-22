@@ -23,11 +23,11 @@ val dload_joint_call_closed_header = ``
   ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
   dead_wf D /\ o1_ctx_shape C /\ o1_run_state_ok vs /\
   o1_src_inv D C vs /\ callee_first names C.ctx_functions /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   ((?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
-    frame_reachable vs C cs PG G tn f i s /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
+    frame_reachable F vs C cs PG G tn f i s /\
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
     dload_boundary_core fl lo fs
       (set (fn_ir_vars f) DIFF {v | retpc_var f v})
       (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
@@ -70,8 +70,8 @@ val dload_joint_call_closed_header = ``
   eval_operands ops t = SOME args /\ setup_callee gc args t = SOME u /\
   enters_block gc u t1 /\ active_inst gc j t1 ==>
   (?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
-    frame_reachable vs C cs PG G tn f i s /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
+    frame_reachable F vs C cs PG G tn f i s /\
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
     dload_boundary_core fl lo fs
       (set (fn_ir_vars f) DIFF {v | retpc_var f v})
       (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
@@ -197,7 +197,7 @@ Resume dload_joint_call_closed_static[push]:
   disch_then (qspec_then `P` mp_tac) >> simp[] >>
   strip_tac >>
   `~decode_stop G tn f s` by
-    (qpat_assum `frame_reachable vs C cs PG G tn f callinst s`
+    (qpat_assum `frame_reachable F vs C cs PG G tn f callinst s`
        (mp_then Any mp_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop) >>
      fs[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def]) >>
   disj1_tac >>
@@ -207,11 +207,11 @@ Resume dload_joint_call_closed_static[push]:
     `callee`, `i`, `u'`, `q''`, `emitted`, `0`, `0`, `t1`, `FEMPTY`,
     `un0 with t_var := FEMPTY`,
     `<|dr_source := FEMPTY; dr_target := FEMPTY; dr_scratch := {}|> :: fs`] >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C
       (<|cf_fn := f; cf_inst := callinst; cf_state := s;
          cf_params := PG; cf_prov := G; cf_tvar := tn.t_var|> :: cs)
       (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) callee i u'` by
-    (irule frame_reachable_while_call >> simp[] >>
+    (irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_call)) >> simp[] >>
      rpt (first_assum (irule_at Any)) >> simp[] >> metis_tac[dload_control_match_boundary]) >>
   simp[dload_prefix_zero] >> gnvs[] >> metis_tac[]
 QED
@@ -219,9 +219,9 @@ QED
 Finalise dload_joint_call_closed_static
 
 Theorem dload_joint_call_closed:
-  ^dload_joint_call_closed_header
+  ^(rhs (concl (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)
+    dload_joint_call_closed_header)))
 Proof
-  CONV_TAC (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)) >>
   disch_tac >> match_mp_tac dload_joint_call_closed_static >>
   rule_assum_tac (REWRITE_RULE [o1_run_state_ok_def]) >>
   asm_simp_tac bool_ss []

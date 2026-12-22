@@ -94,7 +94,7 @@ Theorem reason_mcopy_path_ptr:
   eval_operand (Var src) s = SOME a /\
   eval_operand count_op s = SOME n /\ op_taint tn count_op = {} /\
   ptr_covers G tn dst s (w2n n) /\ ptr_covers G tn src s (w2n n) ==>
-  gas_path_ptr D 0 ctx func PG G tn s 0
+  gas_path_ptr F D 0 ctx func PG G tn s 0
     (step_prov PG G (mk_inst sa.cs_next_id MCOPY [Var dst;Var src;count_op] [])
       (mcopy (w2n b) (w2n a) (w2n n) s))
     (step_taint (mk_inst sa.cs_next_id MCOPY [Var dst;Var src;count_op] []) s
@@ -119,7 +119,7 @@ Theorem reason_copy_binop_path_ptr:
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\ ~s.vs_halted /\
   eval_operand left s = SOME a /\ eval_operand right s = SOME b /\
   op_taint tn left = {} /\ op_taint tn right = {} ==>
-  gas_path_ptr D 0 ctx func PG G tn s 0
+  gas_path_ptr F D 0 ctx func PG G tn s 0
     (step_prov PG G (mk_inst sa.cs_next_id opc [left;right] [out])
       (update_var out (f a b) s))
     (step_taint (mk_inst sa.cs_next_id opc [left;right] [out]) s
@@ -140,7 +140,7 @@ Theorem reason_copy_mload_path_ptr:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\ ~s.vs_halted /\
   lookup_var src s = SOME a /\ ptr_covers G tn src s 32 ==>
-  gas_path_ptr D 0 ctx func PG G tn s 0
+  gas_path_ptr F D 0 ctx func PG G tn s 0
     (step_prov PG G (mk_inst sa.cs_next_id MLOAD [Var src] [out])
       (update_var out (mload (w2n a) s) s))
     (step_taint (mk_inst sa.cs_next_id MLOAD [Var src] [out]) s
@@ -165,7 +165,7 @@ Theorem reason_copy_binop_resources_ptr:
   eval_operand left s = SOME a /\ eval_operand right s = SOME b /\
   op_taint tn left = {} /\ op_taint tn right = {} ==>
   ?Gf tnf sf.
-    gas_path_ptr D 0 ctx func PG G tn s 0 Gf tnf (OK sf) /\
+    gas_path_ptr F D 0 ctx func PG G tn s 0 Gf tnf (OK sf) /\
     sf.vs_current_bb = sb.cs_current_bb /\
     sf.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~sf.vs_halted /\
     lookup_var out sf = SOME (f a b) /\ op_taint tnf (Var out) = {} /\
@@ -207,7 +207,7 @@ Theorem reason_copy_mload_resources_ptr:
   lookup_var src s = SOME a /\ ptr_covers G tn src s 32 /\
   (!i. w2n a <= i /\ i < w2n a + 32 ==> i NOTIN tn.t_mem) ==>
   ?Gf tnf sf.
-    gas_path_ptr D 0 ctx func PG G tn s 0 Gf tnf (OK sf) /\
+    gas_path_ptr F D 0 ctx func PG G tn s 0 Gf tnf (OK sf) /\
     sf.vs_current_bb = sb.cs_current_bb /\
     sf.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~sf.vs_halted /\
     lookup_var out sf = SOME (mload (w2n a) s) /\
@@ -253,7 +253,7 @@ Theorem reason_copy_not_resources_ptr:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\ ~s.vs_halted ==>
   ?Gf tnf sf.
-    gas_path_ptr D 0 ctx func PG G tn s 0 Gf tnf (OK sf) /\
+    gas_path_ptr F D 0 ctx func PG G tn s 0 Gf tnf (OK sf) /\
     sf.vs_current_bb = sb.cs_current_bb /\
     sf.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~sf.vs_halted /\
     lookup_var out sf = SOME (~31w) /\ op_taint tnf (Var out) = {} /\
@@ -312,7 +312,7 @@ Theorem reason_round_mask_ptr:
   lookup_var len s = SOME n /\ op_taint tn (Var len) = {} /\
   len <> mask /\ tmp <> mask ==>
   ?Gf tnf sf.
-    gas_path_ptr D 0 ctx func PG G tn s 0 Gf tnf (OK sf) /\
+    gas_path_ptr F D 0 ctx func PG G tn s 0 Gf tnf (OK sf) /\
     sf.vs_current_bb = sb.cs_current_bb /\
     sf.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~sf.vs_halted /\
     lookup_var rounded sf = SOME ((n + 31w) && i2w (-32)) /\
@@ -385,7 +385,7 @@ Theorem reason_round_scalar_ptr:
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\ ~s.vs_halted /\
   lookup_var len s = SOME n /\ op_taint tn (Var len) = {} ==>
   ?Gf tnf sf.
-    gas_path_ptr D 0 ctx func PG G tn s 0 Gf tnf (OK sf) /\
+    gas_path_ptr F D 0 ctx func PG G tn s 0 Gf tnf (OK sf) /\
     sf.vs_current_bb = sb.cs_current_bb /\
     sf.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~sf.vs_halted /\
     lookup_var rounded sf = SOME ((n + 31w) && i2w (-32)) /\
@@ -443,7 +443,7 @@ Theorem reason_load_round_ptr:
   (!i. w2n a <= i /\ i < w2n a + 32 ==> i NOTIN tn.t_mem) /\
   len <> tmp /\ len <> rounded ==>
   ?Gf tnf sf.
-    gas_path_ptr D 0 ctx func PG G tn s 0 Gf tnf (OK sf) /\
+    gas_path_ptr F D 0 ctx func PG G tn s 0 Gf tnf (OK sf) /\
     sf.vs_current_bb = sb.cs_current_bb /\
     sf.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~sf.vs_halted /\
     lookup_var len sf = SOME (mload (w2n a) s) /\
@@ -497,7 +497,7 @@ Theorem reason_copy_round_prefix_ptr:
   (!i. w2n a <= i /\ i < w2n a + 32 ==> i NOTIN tn.t_mem) /\
   v1 <> vm /\ v2 <> vm ==>
   ?Gf tnf sf.
-    gas_path_ptr D 0 ctx func PG G tn s 0 Gf tnf (OK sf) /\
+    gas_path_ptr F D 0 ctx func PG G tn s 0 Gf tnf (OK sf) /\
     sf.vs_current_bb = sb.cs_current_bb /\
     sf.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~sf.vs_halted /\
     lookup_var v4 sf = SOME (32w + (mload (w2n a) s + 31w && i2w (-32))) /\
@@ -584,7 +584,7 @@ Theorem reason_tuple_copy_path_ptr:
   (!p. p = src \/ p = dst ==> p <> v1 /\ p <> vm /\ p <> v2 /\ p <> v3 /\ p <> v4) /\
   v1 <> vm /\ v2 <> vm ==>
   ?Gf tnf sf.
-    gas_path_ptr D 0 ctx func PG G tn s 0 Gf tnf (OK sf) /\
+    gas_path_ptr F D 0 ctx func PG G tn s 0 Gf tnf (OK sf) /\
     sf.vs_current_bb = sb.cs_current_bb /\
     sf.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~sf.vs_halted /\
     sf = (s with <|vs_vars := sf.vs_vars; vs_memory := sf.vs_memory;
@@ -636,7 +636,7 @@ Proof
 QED
 
 Resume reason_tuple_copy_path_ptr[path]:
-  `gas_path_ptr D 0 ctx func PG G4 tn4 s4 0 Gf tnf
+  `gas_path_ptr F D 0 ctx func PG G4 tn4 s4 0 Gf tnf
     (OK (t with vs_inst_idx := SUC s4.vs_inst_idx))` by
     (unabbrev_all_tac >>
      `eval_operand (Var src) s4 = SOME a /\

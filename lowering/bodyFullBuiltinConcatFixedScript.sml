@@ -75,7 +75,7 @@ Theorem concat_fixed_arm_full_run:
       (mstore (B+32+k) (word_of_bytes_be (PAD_RIGHT 0w 32 bs)) s) with
       <|vs_vars := V; vs_inst_idx := LENGTH sb.cs_current_insts|>) /\
     (!z. not_fresh_at sa z ==> FLOOKUP V z = FLOOKUP s.vs_vars z) /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G',tn') /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G',tn') /\
     (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' u) /\
     alloca_history func u /\ u.vs_current_bb = sb.cs_current_bb /\
     ~u.vs_halted /\ u.vs_allocas = s.vs_allocas /\
@@ -91,7 +91,7 @@ Proof
   `B+32 < dimword (:256) /\ k < dimword (:256) /\ ob < dimword (:256) /\
    B+32+k < dimword (:256)` by decide_tac >>
   `?Gf tnf.
-    inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s Gf tnf /\
+    inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s Gf tnf /\
     tnf.t_mem SUBSET tn.t_mem /\ tnf.t_stor = tn.t_stor /\
     tnf.t_trans = tn.t_trans /\ tnf.t_imm = tn.t_imm /\
     (!z. not_fresh_at sa z ==>
@@ -101,7 +101,7 @@ Proof
       i NOTIN tnf.t_mem)` by
     (irule concat_fixed_seq_ptr >> simp[] >>
      qexistsl_tac [`bsz`,`dp`,`m`,`oq`,`word_of_bytes_be (PAD_RIGHT 0w 32 bs)`,`x`] >> simp[]) >>
-  `inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf` by
+  `inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf` by
     (irule inst_seq_ptr_zero_to_lo >> simp[] >> qexists_tac `D` >> simp[]) >>
   drule concat_fixed_step_run >> disch_then (qspec_then `s` mp_tac) >>
   simp[eval_operand_def] >> strip_tac >>
@@ -119,8 +119,9 @@ Proof
     (drule concat_fixed_shape >> disch_then SUBST1_TAC >> simp[mk_inst_def]) >>
   `(ctx_has_dalloca ctx ==> !pre i post u.
       emitted_insts sa sb = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
-      unitTransformDefs$dalloca_no_wrap i u)` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+      unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (rpt strip_tac >> qsuff_tac `i.inst_opcode <> DALLOCA` >- simp[] >>
      qpat_x_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _` mp_tac >>
      simp[EVERY_APPEND]) >>
   `run_inst_seq_mem_ok (emitted_insts sa sb) s` by
@@ -128,7 +129,8 @@ Proof
   qexistsl_tac [`V`,`Gf`,`tnf`] >>
   conj_tac >- simp[] >>
   conj_tac
-  >- (drule_all bodyFullUnwrapRunTheory.emitted_origin_ptr_path >> simp[]) >>
+  >- (drule_all (Q.INST [`retaint` |-> `F`]
+        bodyFullUnwrapRunTheory.emitted_origin_ptr_path) >> simp[]) >>
   conj_tac
   >- (strip_tac >>
       `ghost_sites_placed ctx Gf

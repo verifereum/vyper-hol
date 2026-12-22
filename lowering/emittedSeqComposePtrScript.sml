@@ -8,11 +8,11 @@ Theorem emitted_inst_seq_ptr_uniform_compose:
   inst_extends a b /\ inst_extends b c /\
   EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts a b) /\
   run_inst_seq (emitted_insts a b) s = OK t /\
-  (!k. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts a b)
+  (!k. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts a b)
          (s with vs_inst_idx := k) G1 tn1) /\
-  (!k. inst_seq_ptr D lo ctx fn PG G1 tn1 (emitted_insts b c)
+  (!k. inst_seq_ptr F D lo ctx fn PG G1 tn1 (emitted_insts b c)
          (t with vs_inst_idx := k) G2 tn2) ==>
-  !k. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts a c)
+  !k. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts a c)
          (s with vs_inst_idx := k) G2 tn2
 Proof
   strip_tac >>
@@ -26,9 +26,9 @@ Theorem emitted_inst_seq_ptr_uniform_abort_extend:
   inst_extends a b /\ inst_extends b c /\
   EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts a b) /\
   run_inst_seq (emitted_insts a b) s = Abort ex t /\
-  (!k. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts a b)
+  (!k. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts a b)
          (s with vs_inst_idx := k) G1 tn1) ==>
-  !k. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts a c)
+  !k. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts a c)
          (s with vs_inst_idx := k) G1 tn1
 Proof
   strip_tac >>

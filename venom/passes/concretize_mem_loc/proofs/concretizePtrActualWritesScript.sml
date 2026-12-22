@@ -207,7 +207,7 @@ Theorem ptr_stage_owner_actual_interval_no_kill_static:
   EVERY (fn_ptr_ok P) C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
-  wf_function fn /\ all_reachable fn /\ pre_fmp_syntax_ok fn /\ ptr_discipline lo C vs /\
+  wf_function fn /\ all_reachable fn /\ pre_fmp_syntax_ok fn /\ ptr_discipline F lo C vs /\
   ptr_bp_origins fn (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) ==>
   !k. i <= k /\ k < j ==>
   ~ptr_ml_can_kill (Allocation aid)
@@ -259,7 +259,7 @@ Theorem ptr_stage_owner_actual_interval_no_kill:
   EVERY (fn_ptr_ok P) C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
-  wf_function fn /\ all_reachable fn /\ pre_fmp_syntax_ok fn /\ ptr_discipline lo C vs /\
+  wf_function fn /\ all_reachable fn /\ pre_fmp_syntax_ok fn /\ ptr_discipline F lo C vs /\
   ptr_bp_origins fn (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) ==>
   !k. i <= k /\ k < j ==>
   ~ptr_ml_can_kill (Allocation aid)

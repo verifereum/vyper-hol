@@ -104,7 +104,7 @@ QED
 Theorem ld_joint_forward_abort_requests:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ o1_ctx_shape C /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  ptr_discipline F lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
   inst.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   exec_block fuel C bb s = Abort reason s1 ==>
@@ -114,7 +114,7 @@ Theorem ld_joint_forward_abort_requests:
     LIST_REL (request_agree_except D) s1.vs_requests t1.vs_requests
 Proof
   strip_tac >>
-  `ptr_discipline_upto lo (SUC (LENGTH vs.vs_gas_readings)) C vs` by
+  `ptr_discipline_upto F lo (SUC (LENGTH vs.vs_gas_readings)) C vs` by
     simp[ptr_discipline_upto_whole] >>
   `gas_cut (SUC (LENGTH vs.vs_gas_readings)) vs s` by
     simp[gas_cut_whole] >>
@@ -140,7 +140,7 @@ QED
 Theorem ld_runner_forward_endpoint_requests:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ o1_ctx_shape C /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  ptr_discipline F lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
   inst.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   exec_block fuel C bb s = r /\ terminates r ==>

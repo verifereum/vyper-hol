@@ -115,7 +115,7 @@ Theorem grouped_positional_state_frame:
   selected_registration_frame s tn t tz /\
   selected_registration_resources ctx fn site lo st t /\
   local_ptrs_rel fn ce [envb] t /\ fn_inst_ids_distinct fn /\
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,J,tz) ==>
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,J,tz) ==>
   stmt_state_rel H ctx fn ce cx (es with scopes := [envb]) t
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -144,7 +144,7 @@ Theorem grouped_empty_scope_decoder_frame:
   ghost_inv_at D 0 NONE (ce with ce_vars := FEMPTY) cx es G tn s /\
   selected_registration_frame s tn t tz /\
   selected_registration_resources ctx fn site 0 st t /\ fn_inst_ids_distinct fn /\
-  gas_origin_ptr_path (D,0,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,J,tz) ==>
+  gas_origin_ptr_path F (D,0,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,J,tz) ==>
   stmt_state_rel H ctx fn (ce with ce_vars := FEMPTY) cx es t /\
   ghost_inv_at D 0 NONE (ce with ce_vars := FEMPTY) cx es J tz t
 Proof

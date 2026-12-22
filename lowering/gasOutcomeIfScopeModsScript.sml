@@ -50,11 +50,11 @@ Proof
 QED
 
 Theorem gas_outcome_full_mods_scope_cleanup:
-  gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0
+  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0
     (eval_stmts cx ss)
     (es with scopes := FEMPTY :: es.scopes, s0, G0, tn0) Q R /\
   es.gas_obs = [] /\ ~s0.vs_halted ==>
-  gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0
+  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0
     (ignore_bind push_scope (finally (eval_stmts cx ss) pop_scope))
     (es, s0, G0, tn0)
     (\H res ee G tn t. ?sc.
@@ -63,7 +63,7 @@ Theorem gas_outcome_full_mods_scope_cleanup:
     (\H res ee gt r. ?sc. R H res (ee with scopes := sc :: ee.scopes) gt r)
 Proof
   strip_tac >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _`
     (strip_assume_tac o ONCE_REWRITE_RULE [gas_outcome_full_mods_def])
   >~ [`gas_bad_storage_at _ _ _ _ _ _`]
   >- (rewrite_tac[gas_outcome_full_mods_def] >> qexists_tac `marks` >>

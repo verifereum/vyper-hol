@@ -5,6 +5,14 @@ Ancestors
   fnPlanLineageInventory deepResidualSim fnPlanPrefix
   symGeneratedAssignOwn symGeneratedZeroOwn
 
+fun o1_plain_steps th =
+  PURE_REWRITE_RULE
+    [codegenSymRelTheory.sym_kinds_ok_at_o1,
+     codegenSymO2RelTheory.label_flow_own_ok_at_o1,
+     codegenSymO2ModeTheory.sym_steps_mode_at_o1,
+     o2UnitShapeDefsTheory.fn_shape_ok_at_o1, sym_steps_mode_def]
+    (Q.INST [`sh` |-> `ShapeO1`, `allow_own` |-> `F`] th)
+
 Theorem sym_generated_phi_sim:
   inst.inst_opcode = PHI /\ inst_wf inst /\
   codegen_ready_fn fn /\ fn_shape_ok fn /\ label_flow_ok ctx /\
@@ -28,8 +36,7 @@ Proof
   drule codegenSymOwnRelTheory.label_flow_ok_imp_label_flow_own_ok >> strip_tac >>
   `sym_kinds_ok cplan fn ret srest ps ss /\ ss.sym_base.as_pc = as.as_pc` by
     (fs[sym_frame_inv_def] >> metis_tac[asmSymBridgeTheory.asm_sym_rel_pc]) >>
-  drule_all (REWRITE_RULE [sym_steps_mode_def] (Q.INST
-    [`allow_own` |-> `F`] symGeneratedZeroOwnTheory.sym_generated_phi_sim_mode)) >> simp[]
+  drule_all (o1_plain_steps symGeneratedZeroOwnTheory.sym_generated_phi_sim_mode_at) >> simp[]
 QED
 
 Theorem sym_generated_nop_sim:
@@ -45,8 +52,7 @@ Proof
   strip_tac >>
   `sym_kinds_ok cplan fn ret srest ps ss /\ ss.sym_base.as_pc = as.as_pc` by
     (fs[sym_frame_inv_def] >> metis_tac[asmSymBridgeTheory.asm_sym_rel_pc]) >>
-  drule_all (REWRITE_RULE [sym_steps_mode_def] (Q.INST
-    [`allow_own` |-> `F`] symGeneratedZeroOwnTheory.sym_generated_nop_sim_mode)) >> simp[]
+  drule_all (o1_plain_steps symGeneratedZeroOwnTheory.sym_generated_nop_sim_mode_at) >> simp[]
 QED
 
 Theorem sym_generated_assign_sim:
@@ -78,6 +84,5 @@ Proof
   strip_tac >>
   `sym_kinds_ok cplan fn ret srest ps ss /\ ss.sym_base.as_pc = as.as_pc` by
     (fs[sym_frame_inv_def] >> metis_tac[asmSymBridgeTheory.asm_sym_rel_pc]) >>
-  drule_all (REWRITE_RULE [sym_steps_mode_def] (Q.INST
-    [`allow_own` |-> `F`] symGeneratedAssignOwnTheory.sym_generated_assign_sim_mode)) >> simp[]
+  drule_all (o1_plain_steps symGeneratedAssignOwnTheory.sym_generated_assign_sim_mode_at) >> simp[]
 QED

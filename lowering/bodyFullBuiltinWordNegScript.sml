@@ -84,7 +84,7 @@ Theorem word_neg_inst_seq_ptr:
   compile_neg x ty sa = (op,sb) /\
   op_taint tn x = {} /\ allocas_from lo s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  ?G' tn'. !D. inst_seq_ptr D lo ctx fn PG G tn
+  ?G' tn'. !D. inst_seq_ptr F D lo ctx fn PG G tn
     (emitted_insts sa sb) s G' tn'
 Proof
   strip_tac >> drule word_neg_emission >> strip_tac >>
@@ -99,7 +99,7 @@ Proof
   Cases_on `eval_operand x s` >>
   simp[exec_pure2_def, eval_operand_def] >>
   qmatch_goalsub_abbrev_tac `?G' tn'. !D.
-    inst_seq_ptr D lo ctx fn PG G1 tn1 code s1 G' tn'` >>
+    inst_seq_ptr F D lo ctx fn PG G1 tn1 code s1 G' tn'` >>
   `op_taint tn1 x = {} /\
    op_taint tn1 (Var (STRING #"%" (toString sa.cs_next_var))) = {}` by
     (simp[Abbr `tn1`, step_taint_def, op_taint_def, set_var_taint_def,
@@ -121,7 +121,7 @@ Proof
   namedCases_on `eval_operand (Var (STRING #"%" (toString sa.cs_next_var))) s1`
     ["", "cond"] >> simp[] >> Cases_on `cond = 0w` >> simp[] >>
   qmatch_goalsub_abbrev_tac `?G' tn'. !D.
-    inst_seq_ptr D lo ctx fn PG G2 tn2 code2 s2 G' tn'` >>
+    inst_seq_ptr F D lo ctx fn PG G2 tn2 code2 s2 G' tn'` >>
   `op_taint tn2 x = {}` by
     (Cases_on `x` >>
      gvs[Abbr `tn2`, step_taint_def, op_taint_def, set_var_taint_def,
@@ -196,8 +196,8 @@ Theorem word_neg_success_origin:
   ?t G' tn'.
     run_inst_seq (emitted_insts sa sb) s = OK t /\
     eval_operand op t = SOME (0w - w) /\
-    !D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
-      gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    !D. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
+      gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)),
          G',tn')
 Proof
@@ -213,12 +213,13 @@ Proof
      simp[mk_inst_def, is_terminator_def]) >>
   `(ctx_has_dalloca ctx ==>
     !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-      run_inst_seq pre s = OK u ==> dalloca_no_wrap i u)` by
-    (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+      run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (rpt strip_tac >> qsuff_tac `i.inst_opcode <> DALLOCA` >- simp[] >>
      qpat_x_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _` mp_tac >>
      simp[EVERY_APPEND]) >>
   drule word_neg_memory_safe >> strip_tac >>
-  `inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s G' tn'` by simp[] >>
+  `inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s G' tn'` by simp[] >>
   `run_inst_seq_mem_ok (emitted_insts sa sb) s` by simp[] >>
   drule_all run_inst_seq_gas_origin_ptr_path >> simp[]
 QED
@@ -232,7 +233,7 @@ Theorem word_neg_abort_origin:
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) /\
   run_inst_seq (emitted_insts sa sb) s = Abort a t ==>
   ?G' tn'. !D.
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (Abort a (t with vs_inst_idx := SUC s.vs_inst_idx),G',tn')
 Proof
   strip_tac >> drule_all word_neg_inst_seq_ptr >>
@@ -268,14 +269,15 @@ Proof
   qexistsl [`G'`, `tn'`] >> gen_tac >>
   first_x_assum (qspec_then `D` strip_assume_tac) >>
   gvs[Once inst_seq_ptr_def] >>
-  `(ctx_has_dalloca ctx ==> dalloca_no_wrap i s)` by
+  `(ctx_has_dalloca ctx ==> dalloca_no_wrap i s /\
+      (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i s))` by
     simp[Abbr `i`, mk_inst_def] >>
   `inst_mem_below_frontier i s /\ inst_dload_in_section i s /\
    mem_safe_step 0 ctx j u` by
     simp[Abbr `i`, Abbr `j`, mem_safe_step_non_invoke,
       inst_mem_below_frontier_def, inst_dload_in_section_def,
       source_memory_read_ranges_def, source_memory_write_ranges_def, mk_inst_def] >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK u,step_prov PG G i v,step_taint i s v tn)` by
     (drule_all straight_line_origin_ptr_edge >>
      simp[Abbr `i`, Abbr `u`, mk_inst_def]) >>
@@ -295,7 +297,7 @@ QED
 
 Theorem word_neg_ghost_register_frame:
   compile_neg x ty sa = (op,sb) /\
-  inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn' ==>
+  inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn' ==>
   !z. not_fresh_at sa z ==>
     FLOOKUP G' z = FLOOKUP G z /\
     op_taint tn' (Var z) = op_taint tn (Var z)
@@ -339,7 +341,7 @@ QED
 
 Theorem word_neg_taint_exterior:
   compile_neg x ty sa = (op,sb) /\
-  inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn' ==>
+  inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn' ==>
   tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
   tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm
 Proof
@@ -415,7 +417,7 @@ QED
 Theorem word_neg_ghost_frame:
   compile_neg x ty sa = (op,sb) /\
   run_inst_seq (emitted_insts sa sb) s = OK t /\
-  inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
+  inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
   ghost_inv_at D lo d cenv cx es G tn s /\ local_ptrs_reserved cenv sa /\
   (!z sz. cenv.ce_return_buf = SOME (PtrVar (Var z) sz) ==>
           not_fresh_at sa z) /\
@@ -439,7 +441,7 @@ QED
 Theorem word_neg_result_clean:
   compile_neg x ty sa = (op,sb) /\ op_prov G x = NONE /\
   run_inst_seq (emitted_insts sa sb) s = OK t /\
-  inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn' ==>
+  inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn' ==>
   op_taint tn' op = {} /\ op_prov G' op = NONE
 Proof
   strip_tac >> drule word_neg_emission >> strip_tac >>
@@ -491,7 +493,7 @@ Theorem word_neg_success_ghost_origin:
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' t) /\
     !H. valid_horizon cx st0 H trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)),
          G',tn') /\
       ghost_inv_at (DF H) lo d cenv cx es' G' tn'
@@ -499,7 +501,7 @@ Theorem word_neg_success_ghost_origin:
 Proof
   strip_tac >> drule_all word_neg_success_origin >>
   disch_then (qspecl_then [`explicit`, `PG`, `G`] strip_assume_tac) >>
-  `inst_seq_ptr (DF (storage_trace_horizon trace)) lo ctx func PG G tn
+  `inst_seq_ptr F (DF (storage_trace_horizon trace)) lo ctx func PG G tn
      (emitted_insts sa sb) s G' tn'` by simp[] >>
   drule_all word_neg_result_clean >> strip_tac >>
   drule_all word_neg_runtime_frame >> strip_tac >>
@@ -510,7 +512,7 @@ Proof
     metis_tac[word_neg_ghost_register_frame] >>
   `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' t` by
     (disch_tac >>
-     qpat_assum `inst_seq_ptr (DF (storage_trace_horizon trace)) _ _ _ _ _ _ _ _ _ _`
+     qpat_assum `inst_seq_ptr F (DF (storage_trace_horizon trace)) _ _ _ _ _ _ _ _ _ _`
        (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
          gasOriginGhostSitePlacementTheory.inst_seq_ptr_ghost_sites_placed)) >>
      drule word_neg_emission >> strip_tac >>
@@ -551,7 +553,7 @@ Theorem word_neg_continuation_kept[local]:
   (keep_ctor ==> ctor_immutable_kept lo (expr_accesses cenv.ce_modules e)
     cenv cx s0 tn0 t tn1) ==>
   ?v. res = INL v /\
-    gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+    gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
       (\es. (unop_result cx (expr_type e) Neg [expr_type e] v es,es))
       (mid,t,G1,tn1)
       (\H res ee G tn t.
@@ -637,7 +639,7 @@ Proof
         (qspec_then `H` mp_tac) >>
       (impl_tac >- asm_rewrite_tac[]) >> strip_tac >>
       qpat_x_assum `INL v = INL _` (SUBST_ALL_TAC o SYM o SRULE [sumTheory.INL_11]) >>
-      qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+      qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
         (qspec_then `H` mp_tac) >>
       (impl_tac >- asm_rewrite_tac[]) >> strip_tac >>
       simp[vyperASTTheory.expr_type_def] >>
@@ -753,7 +755,7 @@ Theorem word_neg_continuation_full:
        ptr_val_ok cx (expr_type e) v x G1 tn1 t /\
        ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1 /\ ~t.vs_halted) ==>
   ?v. res = INL v /\
-    gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+    gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
       (\es. (unop_result cx (expr_type e) Neg [expr_type e] v es,es))
       (mid,t,G1,tn1)
       (\H res ee G tn t.
@@ -782,11 +784,11 @@ Theorem word_neg_sim_full:
        (~is_word_type (expr_type e) ==>
         !tvt. evaluate_type (get_tenv cx) (lowered_value_type cenv e) =
                 SOME tvt ==> type_memory_size tvt = 0) /\
-       expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+       expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
          cenv cx ty e es /\
        (!sa. ?t op sb. compile_expr cenv ty e sa = (StackValue t op,sb)) /\
        (!s tv s'. eval_expr cx e s = (INL tv,s') ==> ?v. tv = Value v) ==>
-       expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+       expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
          cenv cx ty e es) /\
     bt = Neg /\
     (builtin_args_length_ok bt (LENGTH args) ==> body_exprs_full_ok_mods mods exps cx args) /\
@@ -795,9 +797,9 @@ Theorem word_neg_sim_full:
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Builtin a bt args) es ==>
-    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin a bt args) es /\
-    expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin a bt args) es
 Proof
   rpt gen_tac >> strip_tac >> gvs[] >>
@@ -822,7 +824,7 @@ Proof
          well_typed_expr_def, well_typed_builtin_app_def]) >>
   `body_expr_full_ok_mods mods exps cx e` by
     fs[builtin_args_length_ok_def, bodyFullPredsModsTheory.body_exprs_full_ok_mods_def] >>
-  `expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  `expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx (expr_type e) e es` by
     (irule (iffLR bodyFullPostsModsTheory.expr_sim_full_mods_widened) >>
      irule (cj 1 bodyFullExprModsProjectionTheory.body_expr_full_ok_mods_simulations) >>
@@ -877,7 +879,7 @@ Resume word_neg_sim_full[operand]:
      qexistsl [`expr_type e`, `Neg`] >>
      simp[builtin_args_length_ok_def, vyperInterpreterTheory.precompile_builtin_def,
           vyperContextTheory.is_self_codesize_def]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ e _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sa`, `s1`, `shadow_sa`, `shadow_s1`,
                            `x`, `s0`, `G0`, `tn0`] mp_tac) >>
@@ -886,7 +888,7 @@ Resume word_neg_sim_full[operand]:
 QED
 
 Resume word_neg_sim_full[bind]:
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   rewrite_tac[Q.INST [`bi` |-> `Neg`] eval_expr_unop_action |> SIMP_RULE (srw_ss()) []] >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all >>
   BETA_TAC >> rpt conj_tac

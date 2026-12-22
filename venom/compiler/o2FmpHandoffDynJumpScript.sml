@@ -3,7 +3,7 @@ Ancestors
   o2FmpHandoffDynWalk o2FmpHandoffDynBlock o2FmpHandoffDynTransfer
   o2FmpHandoffDynTrace o2FmpHandoffDynPhi o2FmpHandoffDynRoots o2FmpHandoffDynSep
   o2FmpHandoffFrame o2FmpHandoffOrdinary o2FmpSourceSites
-  o2FmpLoweringHandoffDefs
+  o2FmpLoweringHandoffDefs dftGasToListReplay
   fmpStageFmpStepsLive fmpStageFocus fmpStageRel fmpRestoreCheck
   contextCodegenRel ctxLookupAgreeHelpers ptrDiscipline decodeAbortDefs memLocDefs analysisSimDefs
   venomInst venomState venomWf venomExecSemantics venomExecProps runInstsProps
@@ -26,6 +26,8 @@ Proof
   `TAKE 1 (DROP pt.fdp_target.vs_inst_idx bb.bb_instructions) =
     [mk_inst id ASSIGN [Var v] [fr.hfr_runner]]` by
     gvs[get_instruction_def, TAKE1_DROP] >>
+  qpat_assum `frame_gas_link _ _ _ _ _ _ _`
+    (assume_tac o CONJUNCT1 o REWRITE_RULE [o2FrameRunnerStatementTheory.frame_gas_link_def]) >>
   simp[fmp_dyn_visit_def] >>
   disj2_tac >> disj1_tac >>
   qexists_tac `[mk_inst id ASSIGN [Var v] [fr.hfr_runner]]` >>
@@ -211,13 +213,31 @@ Proof
   drule_all fmp_dyn_jump_roots >> strip_tac >>
   qpat_assum `fmp_dyn_block_point fr D bb1 next`
     (strip_assume_tac o REWRITE_RULE [fmp_dyn_block_point_def, fmp_handoff_point_def]) >>
+  qabbrev_tac `aligned = next with fdp_source :=
+    next.fdp_source with vs_gas_readings := jump.fdp_target.vs_gas_readings` >>
+  `enters_block fr.hfr_fn (jump_to lbl (fmp_handoff_align jump.fdp_source jump.fdp_target))
+       aligned.fdp_source` by
+    (mp_tac (Q.INST [`ws` |-> `jump.fdp_target.vs_gas_readings`]
+       (MATCH_MP enters_block_gas_update
+         (ASSUME ``enters_block fr.hfr_fn (jump_to lbl pt.fdp_source) next.fdp_source``))) >>
+     simp[Abbr `aligned`,fmp_handoff_align_def,jump_to_def]) >>
+  `fmp_handoff_align aligned.fdp_source aligned.fdp_target =
+    fmp_handoff_align next.fdp_source next.fdp_target` by
+    simp[Abbr `aligned`,fmp_handoff_align_def] >>
+  `next.fdp_prov = entry_prov fr.hfr_fn
+     (jump_to lbl (fmp_handoff_align jump.fdp_source jump.fdp_target)) jump.fdp_prov` by
+    (mp_tac (ASSUME ``next.fdp_prov = entry_prov fr.hfr_fn (jump_to lbl pt.fdp_source) pt.fdp_prov``) >>
+     simp[entry_prov_def,fmp_handoff_align_def,jump_to_def]) >>
   `fmp_dyn_generation_map fr next (o2DynRootsDefs$roots_at vs (SUC term_idx)) rmap /\
    !gen. fmp_dyn_live_generation fr next (o2DynRootsDefs$roots_at vs (SUC term_idx)) gen ==>
          fmp_dyn_live_generation fr jump (o2DynRootsDefs$roots_at vs term_idx) gen` by
-    (mp_tac (Q.INST [`k` |-> `0`, `pt` |-> `jump`, `next` |-> `next`, `tphi` |-> `tphi`,
+    (mp_tac (Q.INST [`k` |-> `0`, `pt` |-> `jump`, `next` |-> `aligned`, `tphi` |-> `tphi`, `lbl` |-> `lbl`,
       `a` |-> `fmp_handoff_align jump.fdp_source jump.fdp_target`,
       `R` |-> `o2DynRootsDefs$roots_at vs term_idx`, `R'` |-> `o2DynRootsDefs$roots_at vs (SUC term_idx)`]
-      fmp_dyn_generation_map_jump) >> gvs[]) >>
+      fmp_dyn_generation_map_jump) >>
+     impl_tac >- (gvs[Abbr `aligned`] >> metis_tac[]) >>
+     simp[fmp_dyn_generation_map_def,fmp_dyn_live_generation_def,fmp_dyn_live_def,Abbr `aligned`] >>
+     strip_tac >> simp[]) >>
   `fmp_dyn_mapped_suffix fr D vs (SUC term_idx) next rmap` by
     (qpat_assum `!j w tphi bb1 next mapp. _`
        (qspecl_then [`SUC term_idx`,`w`,`tphi`,`bb1`,`next`,`rmap`] mp_tac) >> simp[]) >>

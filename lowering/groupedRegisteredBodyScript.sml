@@ -42,14 +42,14 @@ Theorem grouped_register_body_arguments:
     return_buf_frame NONE cf last t /\
     (!H:(bool # bytes32 # type_value) list # num list. stmt_state_rel H ctx fn cf cx (es with scopes := [envb]) t /\
       ghost_inv_at (cx_dead H cx) 0 NONE cf cx (es with scopes := [envb]) J tz t) /\
-    !D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,J,tz)
+    !D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,J,tz)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   mp_tac (Q.INST [`lo` |-> `0`] (SPEC_ALL grouped_register_positional_suffix)) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`t`,`J`,`tz`] (map_every assume_tac o CONJUNCTS)) >>
   `stmt_state_rel ([],[]) ctx fn cf cx (es with scopes := [envb]) t` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ _ [] (OK t,J,tz)`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ _ [] (OK t,J,tz)`
        (qspecl_then [`cx_dead ([],[]) cx`,`K F`] assume_tac) >>
      drule_all_then ACCEPT_TAC grouped_positional_state_frame) >>
   `at_point last t /\ alloca_inv t /\ t.vs_alloca_next < dimword (:256)` by

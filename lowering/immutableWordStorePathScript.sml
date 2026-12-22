@@ -20,7 +20,7 @@ Theorem immutable_word_store_path_with_execution[local]:
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?u Gf tf.
     run_inst_seq (emitted_insts sa sb) s = OK u /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tf) /\
     (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf u) /\
     same_blocks sa sb /\
@@ -50,7 +50,7 @@ Proof
   gvs[immutable_execution_frame_def, Excl "GSYM"] >>
   rename1 `run_inst_seq (emitted_insts sa sb) s = OK u` >>
   rename1 `tf.t_stor = tn.t_stor` >>
-  rename1 `inst_seq_ptr D lo ctx fn PG G tn _ _ Gf tf` >>
+  rename1 `inst_seq_ptr F D lo ctx fn PG G tn _ _ Gf tf` >>
   `w2n a + 32 <= s.vs_alloca_next` by decide_tac >>
   drule_all bodyImmutableStoreMemoryTheory.immutable_store_word_mem_ok >> strip_tac >>
   `sb.cs_current_bb = sa.cs_current_bb` by fs[same_blocks_def] >>
@@ -64,20 +64,21 @@ Proof
     (fs[FILTER_EQ_NIL, EVERY_MEM] >> gen_tac >> disch_tac >>
      qpat_assum `!i. MEM i _ ==> i.inst_opcode = ADD \/ _`
        (drule_then strip_assume_tac) >> simp[]) >>
-  `inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tf` by
+  `inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tf` by
     (first_x_assum (qspec_then `s.vs_inst_idx` mp_tac) >> simp[]) >>
   `(ctx_has_dalloca ctx ==>
      !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-       run_inst_seq pre s = OK u ==> dalloca_no_wrap i u)` by
-    (rpt strip_tac >>
+       run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+         (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (rpt disch_tac >> rpt gen_tac >> strip_tac >>
      `MEM i (emitted_insts sa sb)` by simp[] >>
-     irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+     simp[memSafeRunTheory.dalloca_no_wrap_non_dalloca] >>
      qpat_x_assum `EVERY (\i. i.inst_opcode = ADD \/ i.inst_opcode = ISTORE) _`
        (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
      disch_then drule >> Cases_on `i.inst_opcode` >> simp[]) >>
   `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf u` by
     (strip_tac >> irule inst_seq_ptr_ghost_sites_placed >>
-     qpat_assum `inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tf`
+     qpat_assum `inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tf`
        (irule_at Any) >>
      simp[] >> fs[EVERY_MEM] >>
      conj_tac >- (rpt strip_tac >> res_tac >> gvs[]) >>
@@ -99,7 +100,7 @@ Theorem immutable_word_store_path:
   fn_has_code sa sb fn /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?u Gf tf.
-    gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tf) /\
     same_blocks sa sb /\
     (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s) /\
@@ -139,7 +140,7 @@ Theorem immutable_word_store_path_clean:
   EVERY (\i. i.inst_opcode <> ALLOCA) (emitted_insts sa sb) /\
   ?Gf tf u.
     run_inst_seq (emitted_insts sa sb) s = OK u /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tf)) /\
     (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s) /\
     (u with <|vs_vars := s.vs_vars; vs_memory := s.vs_memory;

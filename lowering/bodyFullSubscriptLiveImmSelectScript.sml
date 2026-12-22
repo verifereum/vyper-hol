@@ -652,7 +652,7 @@ Theorem live_ctor_header_origin[local]:
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?Gf tnf t.
     copy_runtime_frame sa s sb t /\ t.vs_memory = s.vs_memory /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
        (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tnf)) /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_prev_bb = s.vs_prev_bb /\
     ~t.vs_halted /\
@@ -694,19 +694,20 @@ Proof
    ~t.vs_halted` by
     (drule run_inst_seq_preserves_entry_control >>
      (impl_tac >- fs[listTheory.EVERY_MEM]) >> simp[]) >>
-  `inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf` by
-    (qpat_x_assum `!k. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+  `inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf` by
+    (qpat_x_assum `!k. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
        (qspec_then `s.vs_inst_idx` mp_tac) >> simp[]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tnf)` by
     (irule emitted_origin_ptr_path >> simp[] >>
      qexistsl [`emitted_insts sa sb`,`sa`] >> simp[] >>
-     rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+     strip_tac >> rpt gen_tac >> strip_tac >>
+      `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      drule copy_ctor_load_shape >> simp[listTheory.EVERY_APPEND] >>
      strip_tac >> gvs[]) >>
   `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t` by
     (strip_tac >> irule inst_seq_ptr_ghost_sites_placed >>
-     qexistsl [`D`,`G`,`PG`,`emitted_insts sa sb`,`func`,`lo`,`s`,`tn`,`tnf`] >>
+     qexistsl [`D`,`G`,`PG`,`emitted_insts sa sb`,`func`,`lo`,`F`,`s`,`tn`,`tnf`] >>
      drule copy_ctor_load_shape >> simp[listTheory.EVERY_MEM] >>
      strip_tac >> conj_tac
      >- (rpt strip_tac >> res_tac >> gvs[venomInstTheory.is_terminator_def]) >>
@@ -731,7 +732,7 @@ Theorem live_code_length_joint[local]:
          copy_old_operand sa region /\ op_taint tn region = {} /\ op_prov G region = NONE)) /\
     (~ctor ==> w2n a <= LENGTH s.vs_data_section)) ==>
   ?Gf tnf t.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~t.vs_halted /\
     eval_operand len t = SOME (n2w cnt) /\ op_taint tnf len = {} /\ op_prov Gf len = NONE /\
     copy_old_operand sb len /\ (!l. len <> Label l) /\
@@ -805,7 +806,7 @@ Theorem live_code_element_joint[local]:
   eval_operand idx s = SOME (n2w i) /\ op_taint tn idx = {} /\ op_prov G idx = NONE ==>
   ?Gf tnf sf.
     (!D lo explicit. allocas_from lo s ==>
-      gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK sf,Gf,tnf)) /\
+      gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK sf,Gf,tnf)) /\
     sf.vs_current_bb = sb.cs_current_bb /\ sf.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~sf.vs_halted /\
     eval_operand dst sf = SOME (a + n2w ((if dyn then 32 else 0) + i * esz)) /\
     op_taint tnf dst = {} /\ op_prov Gf dst = NONE /\
@@ -921,7 +922,7 @@ Theorem live_code_select_joint:
          copy_old_operand sa region /\ op_taint tn region = {} /\ op_prov G region = NONE)) /\
     (~ctor ==> w2n a <= LENGTH s.vs_data_section)) ==>
   ?Gf tnf q.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       ((if idx_in_range sgn (n2w i) (n2w cnt) then OK q else Abort Revert_abort q),Gf,tnf)) /\
     q.vs_immutables = s.vs_immutables /\ q.vs_memory = s.vs_memory /\
     q.vs_allocas = s.vs_allocas /\ q.vs_alloca_next = s.vs_alloca_next /\
@@ -1185,7 +1186,7 @@ Theorem subscript_live_immutable_select_full:
       (PlaceR (ImmutablePlace src id path)) (LocatedValue (ArrayT et bd) p) u /\
     expr_post H ctx func cenv cx idx (mid with gas_obs := gs) sm sn u fin key iop s /\
     ghost_inv_at (DF H) lo d cenv cx fin Gi tni s) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
     (select_result cx (ArrayT et bd) (PlaceR (ImmutablePlace src id path)) (ValueSubscript key))
     (fin,s,Gi,tni)
     (\H res ee Gz tnz z. ?r. res = INL r /\
@@ -1403,7 +1404,7 @@ Resume subscript_live_immutable_select_full[valid_index]:
     (Cases_on `bd` >> fs[Abbr `dyn`, IgnAsm `i = _`]) >>
   drule_all live_immutable_selected_facts >> strip_tac >>
   qpat_assum `idx_in_range _ _ _` (fn ok =>
-    qpat_x_assum `!D. gas_origin_ptr_path _ _ _ _` (assume_tac o REWRITE_RULE [ok])) >>
+    qpat_x_assum `!D. gas_origin_ptr_path F _ _ _ _` (assume_tac o REWRITE_RULE [ok])) >>
   qpat_x_assum `i = if _ then _ else _` kall_tac >>
   qpat_x_assum `key = IntV i` SUBST_ALL_TAC >>
   qabbrev_tac `rsel = PlaceR (ImmutablePlace src id (path ++ [ValueSubscript (IntV i)]))` >>
@@ -1442,7 +1443,7 @@ Resume subscript_live_immutable_select_full[valid_index]:
   conj_tac
   >- (`alloca_inv s` by
          metis_tac[stateRelProjTheory.stmt_state_rel_local_ptrs_alloca] >>
-      qpat_assum `!D. gas_origin_ptr_path _ _ _ _` (qspec_then `DF H` assume_tac) >>
+      qpat_assum `!D. gas_origin_ptr_path F _ _ _ _` (qspec_then `DF H` assume_tac) >>
       drule_all body_full_path_alloca_history >> simp[]) >>
   `ghost_inv_at (DF H) lo d cenv cx fin Gf tnf q` by
     (irule ghost_inv_at_exterior_frame >>
@@ -1486,6 +1487,6 @@ Resume subscript_live_immutable_select_full[invalid_index]:
          (ValueSubscript (IntV i)) fin) = fin` by simp[] >>
       drule_all select_result_nonstorage_gas_obs >> simp[]) >>
   rpt strip_tac >>
-  qpat_assum `!D. gas_origin_ptr_path _ _ _ _` (assume_tac o Q.SPEC `DF H`) >> gvs[]
+  qpat_assum `!D. gas_origin_ptr_path F _ _ _ _` (assume_tac o Q.SPEC `DF H`) >> gvs[]
 QED
 Finalise subscript_live_immutable_select_full

@@ -22,8 +22,8 @@ Theorem prefix_register_alloc_pair:
       q = tn with <|t_var := tn.t_var |+ (x,{});
         t_mem := tn.t_mem UNION {j | s.vs_alloca_next <= j /\ j < s.vs_alloca_next+n}|>
   in step_inst_base i s = OK a /\
-     ghost_step fuel ctx PG G tn i s = (H,q) /\
-     ptr_safe_step D lo fuel ctx fn PG G tn i s /\
+     ghost_step F fuel ctx PG G tn i s = (H,q) /\
+     ptr_safe_step F D lo fuel ctx fn PG G tn i s /\
      allocas_from lo a /\ lo <= a.vs_alloca_next /\
      (!v. v <> x ==> FLOOKUP H v = FLOOKUP G v /\
        eval_operand (Var v) a = eval_operand (Var v) s /\
@@ -65,8 +65,8 @@ Theorem prefix_register_alloc_block:
       H = G |+ (x,(s.vs_alloca_next,n));
       q = tn with <|t_var := tn.t_var |+ (x,{});
         t_mem := tn.t_mem UNION {j | s.vs_alloca_next <= j /\ j < s.vs_alloca_next+n}|>
-  in ptr_safe_block D lo fuel ctx fn PG H q bb (a with vs_inst_idx := SUC s.vs_inst_idx) ==>
-     ptr_safe_block D lo fuel ctx fn PG G tn bb s
+  in ptr_safe_block F D lo fuel ctx fn PG H q bb (a with vs_inst_idx := SUC s.vs_inst_idx) ==>
+     ptr_safe_block F D lo fuel ctx fn PG G tn bb s
 Proof
   strip_tac >>
   drule_all prefix_register_alloc_pair >>
@@ -119,18 +119,18 @@ Theorem prefix_register_alloc_run_continuation:
       H = G |+ (x,(s.vs_alloca_next,n));
       q = tn with <|t_var := tn.t_var |+ (x,{});
         t_mem := tn.t_mem UNION {j | s.vs_alloca_next <= j /\ j < s.vs_alloca_next+n}|>
-  in ((!fuel. ptr_safe_run D lo fuel ctx fn PG H q a) ==>
-       !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+  in ((!fuel. ptr_safe_run F D lo fuel ctx fn PG H q a) ==>
+       !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
   drule_all prefix_register_alloc_layout >> strip_tac >>
   strip_tac >> gen_tac >>
-  `ptr_safe_block D lo fuel ctx fn PG G tn bb s` suffices_by
+  `ptr_safe_block F D lo fuel ctx fn PG G tn bb s` suffices_by
     simp[ptr_safe_run_def] >>
   irule (SRULE [LET_THM] prefix_register_alloc_block) >>
   asm_rewrite_tac[] >> qexistsl_tac [`st.cs_next_id`,`n`,`STRING #"%" (toString st.cs_next_var)`] >>
   asm_rewrite_tac[] >>
-  qpat_x_assum `!fuel. ptr_safe_run _ _ _ _ _ _ _ _ _` (qspec_then `fuel` mp_tac) >>
+  qpat_x_assum `!fuel. ptr_safe_run F _ _ _ _ _ _ _ _ _` (qspec_then `fuel` mp_tac) >>
   `lookup_block st.cs_current_bb fn.fn_blocks = SOME bb` by metis_tac[] >>
   simp[ptr_safe_run_def, update_var_def]
 QED
@@ -161,8 +161,8 @@ Theorem prefix_register_alloc_actual:
     ~a.vs_halted /\ a.vs_current_bb = sa.cs_current_bb /\
     a.vs_inst_idx = LENGTH sa.cs_current_insts /\
     abi_decode_sim ctx func initial a /\
-    ((!fuel. ptr_safe_run D lo fuel ctx func PG H q a) ==>
-      !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial)
+    ((!fuel. ptr_safe_run F D lo fuel ctx func PG H q a) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial)
 Proof
   strip_tac >> drule_all ctor_alloc_buffer_run >> strip_tac >>
   qexists_tac `a` >> simp[] >>

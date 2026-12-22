@@ -11,7 +11,7 @@ Theorem code_copy_source_add_segment:
   run_inst_seq [mk_inst id ADD [src; Lit (n2w off)] [out]] s = OK t /\
   (!p. P p ==> p <> out) ==>
   ?Gf tnf.
-    (!k. inst_seq_ptr D lo ctx fn PG G tn
+    (!k. inst_seq_ptr F D lo ctx fn PG G tn
       [mk_inst id ADD [src; Lit (n2w off)] [out]]
         (s with vs_inst_idx := k) Gf tnf) /\
     op_taint tnf (Var out) = {} /\
@@ -66,7 +66,7 @@ Theorem code_copy_load_segment:
   run_inst_seq [mk_inst id DLOAD [arg] [out]] s = OK t /\
   (!p. P p ==> p <> out) ==>
   ?Gf tnf.
-    (!k. inst_seq_ptr D lo ctx fn PG G tn [mk_inst id DLOAD [arg] [out]]
+    (!k. inst_seq_ptr F D lo ctx fn PG G tn [mk_inst id DLOAD [arg] [out]]
       (s with vs_inst_idx := k) Gf tnf) /\
     op_taint tnf (Var out) = {} /\ op_prov Gf (Var out) = NONE /\
     tnf.t_mem = tn.t_mem /\ tnf.t_stor = tn.t_stor /\

@@ -55,9 +55,9 @@ Theorem run_inst_seq_abort_zero_path_ptr:
     isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions) /\
     EVERY (\i. i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE /\
                ~is_terminator i.inst_opcode) code /\
-    inst_seq_ptr D lo ctx fn PG G tn code s G' tn' /\
+    inst_seq_ptr F D lo ctx fn PG G tn code s G' tn' /\
     run_inst_seq code s = Abort a t ==>
-    ?j. gas_path_ptr D lo ctx fn PG G tn s 0 G' tn'
+    ?j. gas_path_ptr F D lo ctx fn PG G tn s 0 G' tn'
           (Abort a (t with vs_inst_idx := j))
 Proof
   Induct >- simp[run_inst_seq_def] >>
@@ -75,7 +75,7 @@ Proof
         `step_taint h s u tn`, `G'`, `tn'`, `ctx`, `fn`, `bb`] mp_tac) >>
       simp[run_inst_seq_inst_idx, exec_result_map_def] >> strip_tac >>
       qexists_tac `j` >>
-      drule_at (Pat `gas_path_ptr _ _ _ _ _ _ _ _ _ _ _ _`) gas_path_ptr_step >>
+      drule_at (Pat `gas_path_ptr F _ _ _ _ _ _ _ _ _ _ _ _`) gas_path_ptr_step >>
       simp[]) >>
   qexists_tac `t.vs_inst_idx` >> simp[] >>
   drule_all gas_path_ptr_abort >> simp[]
@@ -91,7 +91,7 @@ Theorem append_storage_word_abort_path_ptr:
   cap <= w2n (if tr then tload slot s else sload slot s) /\
   key_taint (if tr then tn.t_trans else tn.t_stor) slot = {} /\
   op_taint tn op = {} /\ ~ctx_has_dalloca ctx ==>
-  ?t G' tn'. gas_path_ptr D 0 ctx func PG G tn s 0 G' tn' (Abort Revert_abort t) /\
+  ?t G' tn'. gas_path_ptr F D 0 ctx func PG G tn s 0 G' tn' (Abort Revert_abort t) /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!x. not_fresh_at sb x ==>
@@ -120,7 +120,7 @@ Proof
        (irule emitted_insts_append >> fs[inst_extends_def]) >>
      simp[run_inst_seq_append_err]) >>
   drule_all emitted_inst_seq_ptr_uniform_abort_extend >> strip_tac >>
-  `inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sb sf) s G' tn'` by
+  `inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sb sf) s G' tn'` by
     (first_x_assum (qspec_then `s.vs_inst_idx` mp_tac) >> simp[]) >>
   `EVERY (\i. i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE /\
       ~is_terminator i.inst_opcode) (emitted_insts sb sf)` by fs[EVERY_MEM] >>
@@ -139,7 +139,7 @@ Theorem append_storage_word_success_path_ptr:
   key_taint (if tr then tn.t_trans else tn.t_stor) slot = {} /\
   op_taint tn op = {} /\ ~ctx_has_dalloca ctx ==>
   ?t G' tn'.
-    gas_path_ptr D 0 ctx func PG G tn s 0 G' tn'
+    gas_path_ptr F D 0 ctx func PG G tn s 0 G' tn'
       (OK (t with vs_inst_idx := LENGTH sf.cs_current_insts)) /\
     state_frame t = state_frame
       (if tr then tstore slot (n2w len+1w) (tstore (slot+1w+n2w len) w s)
@@ -215,7 +215,7 @@ Resume append_storage_word_success_path_ptr[compose]:
   `run_inst_seq (emitted_insts sb sf) s = OK t'` by
     (irule run_inst_seq_compose_ok >> qexistsl_tac [`t`, `s3`] >> simp[]) >>
   drule_all emitted_inst_seq_ptr_uniform_compose >> strip_tac >>
-  `inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sb sf) s G9 tn9` by
+  `inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sb sf) s G9 tn9` by
     (first_x_assum (qspec_then `s.vs_inst_idx` mp_tac) >> simp[]) >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
      (emitted_insts sb sf)` by fs[EVERY_MEM] >>
@@ -224,7 +224,7 @@ Resume append_storage_word_success_path_ptr[compose]:
     (simp[LENGTH_NIL, FILTER_EQ_NIL] >> fs[EVERY_MEM]) >>
   qexistsl_tac [`t'`, `G9`, `tn9`] >>
   conj_tac
-  >- (qpat_x_assum `gas_path_ptr _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  >- (qpat_x_assum `gas_path_ptr F _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
       simp[ADD_COMM]) >>
   suspend "post"
 QED

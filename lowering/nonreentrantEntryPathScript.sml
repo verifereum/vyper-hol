@@ -134,22 +134,22 @@ Theorem nonreentrant_lock_paths:
   (!b. ~((n2w nkey,b) IN tn.t_trans)) ==>
   ?u G' tn'.
     run_inst_seq (transient_lock_code nkey iv sa) s = OK u /\
-    (!D. inst_seq_ptr D 0 ctx func [] G tn
+    (!D. inst_seq_ptr F D 0 ctx func [] G tn
       (transient_lock_code nkey iv sa) s G' tn') /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!x. not_fresh_at sa x ==>
       FLOOKUP G' x = FLOOKUP G x /\
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
-    (!D explicit. gas_origin_ptr_path (D,0,explicit,ctx,func,[])
+    (!D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,func,[])
       (s,G,tn) []
       (OK (u with vs_inst_idx :=
         s.vs_inst_idx + LENGTH (transient_lock_code nkey iv sa)),G',tn')) /\
     (!D fuel.
-      ptr_safe_run D 0 fuel ctx func [] G' tn'
+      ptr_safe_run F D 0 fuel ctx func [] G' tn'
         (u with vs_inst_idx :=
           s.vs_inst_idx + LENGTH (transient_lock_code nkey iv sa)) ==>
-      ptr_safe_run D 0 fuel ctx func [] G tn s)
+      ptr_safe_run F D 0 fuel ctx func [] G tn s)
 Proof
   strip_tac >>
   `?u. run_inst_seq (transient_lock_code nkey iv sa) s = OK u` by
@@ -157,7 +157,7 @@ Proof
   mp_tac (Q.INST [`D` |-> `ARB:dead`, `PG` |-> `[]`,
     `ss` |-> `s`, `st` |-> `sa`]
     (SPEC_ALL transient_lock_code_ptr_frame)) >> simp[] >> strip_tac >>
-  `!D. inst_seq_ptr D 0 ctx func [] G tn
+  `!D. inst_seq_ptr F D 0 ctx func [] G tn
     (transient_lock_code nkey iv sa) s G' tn'` by
     (gen_tac >>
      mp_tac (Q.INST [`PG` |-> `[]`, `ss` |-> `s`, `st` |-> `sa`]
@@ -178,16 +178,18 @@ Proof
           source_memory_read_ranges_def, source_memory_write_ranges_def]) >>
   `(ctx_has_dalloca ctx ==> !pre i post u.
       transient_lock_code nkey iv sa = (pre ++ [i]) ++ post /\
-      run_inst_seq pre s = OK u ==> dalloca_no_wrap i u)` by
+      run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
     (`EVERY (\i. i.inst_opcode <> DALLOCA) (transient_lock_code nkey iv sa)` by
        (Cases_on `iv` >> simp[transient_lock_code_def, mk_inst_def]) >>
-     fs[EVERY_MEM] >> metis_tac[MEM_APPEND, MEM, dalloca_no_wrap_non_dalloca]) >>
+     fs[EVERY_MEM] >> metis_tac[MEM_APPEND, MEM, dalloca_no_wrap_non_dalloca,
+       memSafeRunTheory.dalloca_size_bound_non_dalloca]) >>
   qexistsl_tac [`G'`, `tn'`] >> simp[] >> conj_tac
   >- (rpt gen_tac >>
       mp_tac (Q.INST [`lo` |-> `0`, `PG` |-> `[]`]
         (Q.SPECL [`transient_lock_code nkey iv sa`, `s`, `u`,
         `G`, `tn`, `G'`, `tn'`, `ctx`, `func`, `bb`]
-        run_inst_seq_gas_origin_ptr_path)) >>
+        (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path))) >>
       (impl_tac >- (qpat_assum `ctx_has_dalloca ctx ==> !pre i post u. _` mp_tac >>
                     simp[])) >>
       `FILTER (\i. i.inst_opcode = GAS) (transient_lock_code nkey iv sa) = []` by
@@ -326,11 +328,11 @@ Theorem nonreentrant_entry_success_joint_with_view:
     gas_path ctx func s_reg 0 (OK s_lock) /\
     gas_path_mem ctx func s_reg 0 (OK s_lock) /\
     (!D explicit.
-       gas_origin_ptr_path (D, 0, explicit, ctx, func, [])
+       gas_origin_ptr_path F (D, 0, explicit, ctx, func, [])
          (s_reg, G_reg, tn_reg) [] (OK s_lock, G_lock, tn_lock)) /\
-    (!D. (!fuel. ptr_safe_run D 0 fuel ctx func []
+    (!D. (!fuel. ptr_safe_run F D 0 fuel ctx func []
                     G_lock tn_lock s_lock) ==>
-         !fuel. ptr_safe_run D 0 fuel ctx func []
+         !fuel. ptr_safe_run F D 0 fuel ctx func []
                     G_reg tn_reg s_reg) /\
     alloca_history func s_lock /\
     return_buf_frame NONE cenv body_sa s_lock /\
@@ -398,10 +400,10 @@ Proof
   `gas_origin_path T {} ctx func s_reg []
      (OK (u with vs_inst_idx := s_reg.vs_inst_idx +
        LENGTH (transient_lock_code nkey (mut = View) sa))) /\
-   gas_path_ptr (ARB:dead) 0 ctx func [] G_reg tn_reg s_reg 0 G' tn'
+   gas_path_ptr F (ARB:dead) 0 ctx func [] G_reg tn_reg s_reg 0 G' tn'
      (OK (u with vs_inst_idx := s_reg.vs_inst_idx +
        LENGTH (transient_lock_code nkey (mut = View) sa)))` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ _ _ _`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ _ _ _`
        (qspecl_then [`ARB:dead`, `{}`] mp_tac) >>
      strip_tac >> drule gas_origin_ptr_path_projections >> simp[]) >>
   `gas_path ctx func s_reg 0
@@ -477,11 +479,11 @@ Theorem nonreentrant_entry_success_joint:
     gas_path ctx func s_reg 0 (OK s_lock) /\
     gas_path_mem ctx func s_reg 0 (OK s_lock) /\
     (!D explicit.
-       gas_origin_ptr_path (D, 0, explicit, ctx, func, [])
+       gas_origin_ptr_path F (D, 0, explicit, ctx, func, [])
          (s_reg, G_reg, tn_reg) [] (OK s_lock, G_lock, tn_lock)) /\
-    (!D. (!fuel. ptr_safe_run D 0 fuel ctx func []
+    (!D. (!fuel. ptr_safe_run F D 0 fuel ctx func []
                     G_lock tn_lock s_lock) ==>
-         !fuel. ptr_safe_run D 0 fuel ctx func []
+         !fuel. ptr_safe_run F D 0 fuel ctx func []
                     G_reg tn_reg s_reg) /\
     alloca_history func s_lock /\
     return_buf_frame NONE cenv body_sa s_lock /\
@@ -533,7 +535,7 @@ Theorem nonreentrant_entry_abort_joint_with_view:
     gas_path ctx func s_reg 0 (Abort a s_abort) /\
     gas_path_mem ctx func s_reg 0 (Abort a s_abort) /\
     (!D explicit.
-       gas_origin_ptr_path (D, 0, explicit, ctx, func, [])
+       gas_origin_ptr_path F (D, 0, explicit, ctx, func, [])
          (s_reg, G_reg, tn_reg) [] (Abort a s_abort, G_abort, tn_abort)) /\
     expr_exit (INR exc : unit + exception) (Abort a s_abort) /\
     static_write_result_ok ctx (INR exc : unit + exception) (Abort a s_abort) /\
@@ -604,7 +606,7 @@ Proof
     (SPEC_ALL transient_lock_abort_ptr_ghost)) >>
   (impl_tac >- fs[]) >>
   disch_then (qx_choose_then `G'` (qx_choose_then `tn'` assume_tac)) >>
-  `!D. inst_seq_ptr D 0 ctx func [] G_reg tn_reg
+  `!D. inst_seq_ptr F D 0 ctx func [] G_reg tn_reg
     (transient_lock_code nkey (mut = View) sa) s_reg G' tn'` by
     (gen_tac >>
      mp_tac (Q.INST [`PG` |-> `[]`, `ss` |-> `s_reg`, `st` |-> `sa`,
@@ -629,23 +631,25 @@ Proof
        source_memory_read_ranges_def, source_memory_write_ranges_def]) >>
   `(ctx_has_dalloca ctx ==> !pre i post u.
       transient_lock_code nkey (mut = View) sa = (pre ++ [i]) ++ post /\
-      run_inst_seq pre s_reg = OK u ==> dalloca_no_wrap i u)` by
+      run_inst_seq pre s_reg = OK u ==> dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
     (`EVERY (\i. i.inst_opcode <> DALLOCA)
         (transient_lock_code nkey (mut = View) sa)` by
        (Cases_on `mut = View` >> simp[transient_lock_code_def, mk_inst_def]) >>
-     fs[EVERY_MEM] >> metis_tac[MEM_APPEND, MEM, dalloca_no_wrap_non_dalloca]) >>
+     fs[EVERY_MEM] >> metis_tac[MEM_APPEND, MEM, dalloca_no_wrap_non_dalloca,
+       memSafeRunTheory.dalloca_size_bound_non_dalloca]) >>
   mp_tac (Q.SPECL [`transient_lock_code nkey (mut = View) sa`, `s_reg`, `a`,
-    `t`, `ctx`, `func`, `bb`] run_inst_seq_abort_origin_ptr_cursor) >>
+    `t`, `ctx`, `func`, `bb`] (Q.INST [`retaint` |-> `F`] run_inst_seq_abort_origin_ptr_cursor)) >>
   (impl_tac >- (qpat_assum `ctx_has_dalloca ctx ==> !pre i post u. _` mp_tac >>
                 simp[])) >>
   disch_then (qx_choose_then `j` strip_assume_tac) >>
-  `!D explicit. gas_origin_ptr_path (D,0,explicit,ctx,func,[])
+  `!D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,func,[])
     (s_reg,G_reg,tn_reg) [] (Abort a (t with vs_inst_idx := j),G',tn')` by
     (rpt gen_tac >> first_x_assum irule >> simp[]) >>
   `gas_origin_path T {} ctx func s_reg [] (Abort a (t with vs_inst_idx := j)) /\
-   gas_path_ptr (ARB:dead) 0 ctx func [] G_reg tn_reg s_reg 0 G' tn'
+   gas_path_ptr F (ARB:dead) 0 ctx func [] G_reg tn_reg s_reg 0 G' tn'
      (Abort a (t with vs_inst_idx := j))` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ _ _ _`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ _ _ _`
        (qspecl_then [`ARB:dead`, `{}`] mp_tac) >>
      strip_tac >> drule gas_origin_ptr_path_projections >> simp[]) >>
   `gas_path ctx func s_reg 0 (Abort a (t with vs_inst_idx := j))` by
@@ -699,7 +703,7 @@ Theorem nonreentrant_entry_abort_joint:
     gas_path ctx func s_reg 0 (Abort a s_abort) /\
     gas_path_mem ctx func s_reg 0 (Abort a s_abort) /\
     (!D explicit.
-       gas_origin_ptr_path (D, 0, explicit, ctx, func, [])
+       gas_origin_ptr_path F (D, 0, explicit, ctx, func, [])
          (s_reg, G_reg, tn_reg) [] (Abort a s_abort, G_abort, tn_abort)) /\
     expr_exit (INR exc : unit + exception) (Abort a s_abort) /\
     ((tload (n2w nkey) s_reg = 1w /\ a = Revert_abort /\

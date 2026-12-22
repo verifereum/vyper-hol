@@ -26,7 +26,7 @@ Theorem abi_valid_allocated_bytes_joint_observations:
       d (type_memory_bytes ce ty) s t /\
     t.vs_accounts = s.vs_accounts /\ t.vs_transient = s.vs_transient /\
     t.vs_call_ctx = s.vs_call_ctx /\ t.vs_immutables = s.vs_immutables /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
     ptr_covers G' tn' output t (type_memory_bytes ce ty) /\
     abi_decode_ptr_window G' tn' t source (n2w (B+p)) (L-p) /\
@@ -119,7 +119,7 @@ Proof
      (emitted_insts st en)` by fs[EVERY_MEM] >>
   qabbrev_tac `empty_dead = <|d_stor := K (K {}); d_trans := K (K {});
                              d_imm := K {}; d_ret := K {}|>` >>
-  `inst_seq_ptr empty_dead 0 ctx func PG G tn (emitted_insts st en) s Gf tf` by
+  `inst_seq_ptr F empty_dead 0 ctx func PG G tn (emitted_insts st en) s Gf tf` by
     (irule abi_decode_ptr_sequence_reentry_result >> metis_tac[]) >>
   drule_all abi_valid_allocated_bytes_run_post >> simp_tac bool_ss [LET_THM] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -141,19 +141,20 @@ Proof
     isPREFIX (emitted_insts st en) (DROP s.vs_inst_idx bb.bb_instructions)` by simp[] >>
   `(ctx_has_dalloca ctx ==> !pre i post u.
       emitted_insts st en = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
-      unitTransformDefs$dalloca_no_wrap i u)` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+      unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (rpt strip_tac >> `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      disch_tac >>
      qpat_assum `EVERY (\i. abi_decoder_reentry_opcode _) _`
        (qspec_then `i` mp_tac o REWRITE_RULE [EVERY_MEM]) >>
      simp[abi_decoder_reentry_opcode_def, MEM_APPEND]) >>
-  `!explicit. gas_origin_ptr_path (empty_dead,lo,explicit,ctx,func,PG)
+  `!explicit. gas_origin_ptr_path F (empty_dead,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,Gf,tf)` by
     (gen_tac >> drule_all run_inst_seq_origin_ptr_lift >> simp[Abbr `t`]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,Gf,tf)` by
     (rpt gen_tac >> irule fragGasOriginPtrDeadTheory.gas_origin_ptr_path_from_no_dead >>
-     qpat_assum `!explicit. gas_origin_ptr_path (empty_dead,_,_,_,_,_) _ [] _`
+     qpat_assum `!explicit. gas_origin_ptr_path F (empty_dead,_,_,_,_,_) _ [] _`
        (qspec_then `explicit` mp_tac) >> simp[Abbr `empty_dead`]) >>
   `alloca_history func t` by
     (irule body_full_path_alloca_history >> simp[] >> metis_tac[]) >>

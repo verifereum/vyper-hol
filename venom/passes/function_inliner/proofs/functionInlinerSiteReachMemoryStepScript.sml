@@ -5,7 +5,7 @@ Ancestors
   functionInlinerSiteReachSync functionInlinerSiteStep
   frameRelocationCopyTaint frameRelocationTaintBounds lowerDloadMaskedStorage
   oracleExecProps venomInstProofs1 venomMemProps stepTaintVarFrame
-  ptrDiscipline pred_set arithmetic list words finite_map
+  ptrDiscipline ptrDisciplineTaintProps pred_set arithmetic list words finite_map
   venomState venomInst venomWf venomExecSemantics codegenRel
   functionInlinerSiteRun functionInlinerSiteGuard functionInlinerSiteRel o1LowerDloadOccurrence
   frameExecutionPrefix venomExecProofs unitTransformDefs
@@ -43,12 +43,6 @@ Proof
   drule_all inl_reach_write_lane >> strip_tac >>
   fs[demand_taint_def, SUBSET_DEF] >>
   gvs[] >> metis_tac[ADD_SUB2, ADD_COMM]
-QED
-
-Theorem inl_reach_key_taint_mono[local]:
-  Y SUBSET X ==> key_taint Y key SUBSET key_taint X key
-Proof
-  simp[key_taint_def, SUBSET_DEF] >> metis_tac[]
 QED
 
 (* Local decoded operands and range facts. R is the unmasked byte pairing;
@@ -293,7 +287,7 @@ Theorem inl_reach_memory_taint_shared[local]:
 Proof
   reach_memory_taint_cases_tac >>
   simp[step_taint_def, store_taint_def, adopt_reset_def, imm_taint_def] >>
-  irule ld_key_update_mono >> simp[]
+  irule key_update_mono >> simp[]
 QED
 
 Theorem inl_reach_memory_taint_out[local]:
@@ -304,7 +298,7 @@ Proof
   reach_memory_taint_cases_tac >>
   simp[out_taint_def] >>
   FIRST [irule frameRelocationTaintOrderTheory.mem_word_taint_subset >> qexists_tac `R` >> simp[],
-         irule inl_reach_key_taint_mono >> simp[],
+         irule key_taint_mono >> simp[],
          Cases_on `ops` >> Cases_on `ops'` >>
          gvs[LIST_REL_NIL, LIST_REL_CONS2] >>
          rpt (CASE_TAC >> gvs[eval_operand_def])]

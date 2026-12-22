@@ -31,7 +31,7 @@ Theorem raw_call_outbuf_alloc_joint:
                b + sz <= s.vs_alloca_next) ==>
   ?G1 tn1 q b.
     buf.buf_operand = Var q /\ not_fresh_at sb q /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK t,G1,tn1)) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -152,20 +152,18 @@ Resume raw_call_outbuf_alloc_joint[path]:
     (simp[run_inst_seq_mem_ok_last] >> conj_tac
      >- (irule below_frontier_no_ranges >> simp[Abbr `ins`, mk_inst_def]) >>
      simp[Abbr `ins`, mk_inst_def, memSafeRunTheory.inst_dload_in_section_def]) >>
-  `inst_seq_ptr D lo ctx func PG G tn [ins] s G1 tn1` by
+  `inst_seq_ptr F D lo ctx func PG G tn [ins] s G1 tn1` by
     (simp[inst_seq_ptr_def, Abbr `G1`, Abbr `tn1`] >>
      irule ptr_inst_ok_lower_bound_transport >> simp[] >>
      qexists_tac `0` >> simp[Abbr `ins`, ptr_inst_ok_alloca]) >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> GAS /\
               ~is_terminator i.inst_opcode) [ins]` by
     simp[Abbr `ins`, mk_inst_def, is_terminator_def] >>
-  `!pre i post v. [ins] = pre ++ i::post /\ run_inst_seq pre s = OK v ==>
-       unitTransformDefs$dalloca_no_wrap i v` by
-    (Cases_on `pre` >> simp[] >> rpt strip_tac >> gvs[Abbr `ins`, mk_inst_def,
-      memSafeRunTheory.dalloca_no_wrap_non_dalloca]) >>
   qspecl_then [`[ins]`, `sa`, `sb`, `s`, `u`, `G`, `tn`, `G1`, `tn1`]
-    mp_tac emitted_origin_ptr_path >> simp[] >>
-  pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >> asm_rewrite_tac[]
+    mp_tac (Q.INST [`retaint` |-> `F`] emitted_origin_ptr_path) >> simp[] >>
+  pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >>
+  disch_then irule >> strip_tac >> rpt gen_tac >> Cases_on `pre` >>
+  simp[] >> rpt strip_tac >> gvs[Abbr `ins`, mk_inst_def]
 QED
 
 Resume raw_call_outbuf_alloc_joint[record]:

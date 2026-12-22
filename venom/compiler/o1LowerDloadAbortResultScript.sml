@@ -9,7 +9,7 @@ Ancestors
 Theorem ld_joint_forward_abort_result:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ o1_ctx_shape C /\
-  ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\ opaque_use_ok fn /\ active_inst fn inst s /\
   inst.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   exec_block fuel C bb s = Abort reason s1 ==>
@@ -26,14 +26,14 @@ QED
 
 Theorem ld_joint_revert_payload:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline lo C vs /\
+    n a U B HP H sites X ts /\ ptr_discipline F lo C vs /\
   opaque_use_ok fn /\ active_inst fn inst s /\
   inst.inst_opcode = REVERT /\ ~in_revert_forward fn s /\
   step_inst fuel C inst s = Abort reason s1 ==>
   ?t1. step_inst fuel C' inst t = Abort reason t1 /\ t1.vs_returndata = s1.vs_returndata
 Proof
   strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     metis_tac[ld_joint_source,
       o1LowerDloadOccurrenceTheory.occ_frame_reachable_projection] >>
   `taint_ok fn tn inst s` by
@@ -48,7 +48,7 @@ Proof
   rename1 `inst.inst_operands = [off_op; sz_op]` >>
   rename1 `eval_operand off_op s = SOME off` >>
   rename1 `eval_operand sz_op s = SOME sz` >>
-  `ptr_discipline_upto lo (SUC (LENGTH vs.vs_gas_readings)) C vs` by
+  `ptr_discipline_upto F lo (SUC (LENGTH vs.vs_gas_readings)) C vs` by
     metis_tac[ptr_discipline_upto_whole] >>
   `gas_cut (SUC (LENGTH vs.vs_gas_readings)) vs s` by simp[gas_cut_whole] >>
   `?y. eval_operand off_op t = SOME y /\ eval_operand sz_op t = SOME sz /\

@@ -429,13 +429,13 @@ Definition frag_exec_ptr_at_def:
          s'.vs_inst_idx = LENGTH st'.cs_current_insts /\
          !fuel r. run_from fuel ctx fn s' = r /\ (!e. r <> Error e) ==>
            ?fuel'. run_from fuel' ctx fn s = r /\
-             ghost_run fuel' ctx fn PG G tn s =
-               ghost_run fuel ctx fn PG G' tn' s' /\
-             (ptr_safe_run D lo fuel ctx fn PG G' tn' s' ==>
-              ptr_safe_run D lo fuel' ctx fn PG G tn s)) \/
+             ghost_run F fuel' ctx fn PG G tn s =
+               ghost_run F fuel ctx fn PG G' tn' s' /\
+             (ptr_safe_run F D lo fuel ctx fn PG G' tn' s' ==>
+              ptr_safe_run F D lo fuel' ctx fn PG G tn s)) \/
       (?fuel r. run_from fuel ctx fn s = r /\ exit_result r /\
-                R (ghost_run fuel ctx fn PG G tn s) r /\
-                ptr_safe_run D lo fuel ctx fn PG G tn s)
+                R (ghost_run F fuel ctx fn PG G tn s) r /\
+                ptr_safe_run F D lo fuel ctx fn PG G tn s)
 End
 
 Definition frag_exec_ptr_cx_dead:
@@ -456,13 +456,13 @@ Theorem frag_exec_ptr_def:
          s'.vs_inst_idx = LENGTH st'.cs_current_insts /\
          !fuel r. run_from fuel ctx fn s' = r /\ (!e. r <> Error e) ==>
            ?fuel'. run_from fuel' ctx fn s = r /\
-             ghost_run fuel' ctx fn PG G tn s =
-               ghost_run fuel ctx fn PG G' tn' s' /\
-             (ptr_safe_run (cx_dead H cx) 0 fuel ctx fn PG G' tn' s' ==>
-              ptr_safe_run (cx_dead H cx) 0 fuel' ctx fn PG G tn s)) \/
+             ghost_run F fuel' ctx fn PG G tn s =
+               ghost_run F fuel ctx fn PG G' tn' s' /\
+             (ptr_safe_run F (cx_dead H cx) 0 fuel ctx fn PG G' tn' s' ==>
+              ptr_safe_run F (cx_dead H cx) 0 fuel' ctx fn PG G tn s)) \/
       (?fuel r. run_from fuel ctx fn s = r /\ exit_result r /\
-                R (ghost_run fuel ctx fn PG G tn s) r /\
-                ptr_safe_run (cx_dead H cx) 0 fuel ctx fn PG G tn s)
+                R (ghost_run F fuel ctx fn PG G tn s) r /\
+                ptr_safe_run F (cx_dead H cx) 0 fuel ctx fn PG G tn s)
 Proof
   simp[frag_exec_ptr_cx_dead, frag_exec_ptr_at_def]
 QED

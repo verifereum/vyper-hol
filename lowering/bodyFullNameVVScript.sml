@@ -12,7 +12,7 @@ Ancestors
 
 Theorem name_vv_full:
   expr_body_pre_mods mods cenv cx env (Name ann id) es ==>
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (Name ann id) es
 Proof
   strip_tac >>

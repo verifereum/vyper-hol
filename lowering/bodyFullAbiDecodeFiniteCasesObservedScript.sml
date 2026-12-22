@@ -38,7 +38,7 @@ val input_origin = ``\s.
 
 val guarded_observed_post = ``\live protected start finish s G tn tv d.
   ?r G' tn'.
-    (!H. V H ==> gas_origin_ptr_path
+    (!H. V H ==> gas_origin_ptr_path F
       (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (r,G',tn')) /\
     (!obs. fn_has_code start finish obs ==> gas_path ctx obs s 0 r) /\
     ((?t. r = OK t /\ ~t.vs_halted /\
@@ -219,7 +219,7 @@ Resume abi_decode_bytes_case_observed_conditional[short]:
   qexistsl [`Abort Revert_abort stop_post`,`Gz`,`Tz`] >>
   conj_tac >- (gen_tac >> disch_tac >> first_assum MATCH_ACCEPT_TAC) >>
   conj_tac
-  >- (qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (Abort Revert_abort stop_post,Gz,Tz)`
+  >- (qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] (Abort Revert_abort stop_post,Gz,Tz)`
         (qspec_then `ARB` assume_tac) >>
       Q.SUBGOAL_THEN `n < w2n (mload a s) \/ e < a+32+w2n (mload a s)`
         assume_tac >- decide_tac >>
@@ -534,7 +534,7 @@ Resume abi_decode_bytes_case_observed_conditional[tail_effect]:
   `inst_extends sc fin /\ EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sc fin) /\
    run_inst_seq (emitted_insts sc fin) result = OK (done with vs_inst_idx := result.vs_inst_idx) /\
    run_inst_seq_mem_ok (emitted_insts sc fin) result /\
-   inst_seq_ptr D0 0 ctx fn PG Gr Tr (emitted_insts sc fin) result Gf Tf` by
+   inst_seq_ptr F D0 0 ctx fn PG Gr Tr (emitted_insts sc fin) result Gf Tf` by
     (MATCH_MP_TAC (Q.INST [`H` |-> `Gg`,`sm` |-> `sg`,`t` |-> `guarded`,`th` |-> `Tg`]
        abiDecodeValidBytesPrunedTheory.allocated_bytes_prefix_append) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
@@ -569,22 +569,22 @@ Resume abi_decode_bytes_case_observed_conditional[tail_effect]:
      POP_ASSUM_LIST (K ALL_TAC) >>
      simp[abiDecoderVarSequenceTheory.abi_decoder_reentry_opcode_def] >>
      rpt strip_tac >> gvs[is_alloca_op_def]) >>
-  `inst_seq_ptr D0 lo ctx fn PG Gr Tr (emitted_insts sc fin) result Gf Tf` by
+  `inst_seq_ptr F D0 lo ctx fn PG Gr Tr (emitted_insts sc fin) result Gf Tf` by
     (irule (fragGasCopySeqLiftPropsTheory.inst_seq_ptr_lower_bound_transport
        |> Q.INST [`lo0` |-> `0`]) >>
      fs[EVERY_CONJ]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
      (result,Gr,Tr) [] (OK done,Gf,Tf)` by
     (`done = (done with vs_inst_idx := result.vs_inst_idx) with
        vs_inst_idx := LENGTH fin.cs_current_insts` by
        simp[venom_state_component_equality] >>
-     `gas_origin_ptr_path (D0,lo,explicit,ctx,fn,PG)
+     `gas_origin_ptr_path F (D0,lo,explicit,ctx,fn,PG)
        (result,Gr,Tr) [] (OK done,Gf,Tf)` by
        (qpat_assum `done = _ with vs_inst_idx := LENGTH fin.cs_current_insts`
           (PURE_ONCE_REWRITE_TAC o single) >>
         MATCH_MP_TAC (Q.INST [`st` |-> `sc`,`st'` |-> `fin`] emitted_origin_ptr_path) >>
         fs[same_blocks_def, EVERY_CONJ] >>
-        rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+        rpt strip_tac >> `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
         qpat_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _`
           (mp_tac o REWRITE_RULE [EVERY_MEM]) >> simp[]) >>
      gen_tac >> qunabbrev_tac `D0` >>
@@ -1116,7 +1116,7 @@ Resume abi_decode_bytes_case_observed_conditional[success_post]:
 QED
 
 Resume abi_decode_bytes_case_observed_conditional[compose]:
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK result,Gr,Tr)` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK result,Gr,Tr)` by
     (gen_tac >>
      MATCH_MP_TAC (Q.INST [`s1` |-> `loaded`,`G1` |-> `Gl`,`tn1` |-> `Tl`]
        gas_origin_ptr_path_trans) >>
@@ -1208,7 +1208,7 @@ Resume abi_decode_bytes_case_observed_conditional[end_revert]:
      gas_origin_ptr_path_decode_stop) >>
   disch_then (qspecl_then [`explicit`,`PG`]
     (qx_choosel_then [`stop_post`,`Gz`,`Tz`] (map_every assume_tac o CONJUNCTS))) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (Abort Revert_abort stop_post,Gz,Tz)` by
     (gen_tac >>
      MATCH_MP_TAC (Q.INST [`s1` |-> `loaded`, `G1` |-> `Gl`, `tn1` |-> `Tl`]
@@ -1217,7 +1217,7 @@ Resume abi_decode_bytes_case_observed_conditional[end_revert]:
   qexistsl [`Abort Revert_abort stop_post`,`Gz`,`Tz`] >>
   conj_tac >- (gen_tac >> disch_tac >> first_assum MATCH_ACCEPT_TAC) >>
   conj_tac
-  >- (qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (Abort Revert_abort stop_post,Gz,Tz)`
+  >- (qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] (Abort Revert_abort stop_post,Gz,Tz)`
         (qspec_then `ARB` assume_tac) >>
       Q.SUBGOAL_THEN `n < w2n (mload a s) \/ e < a+32+w2n (mload a s)`
         assume_tac >- (disj2_tac >> qpat_assum `Abbrev (c = _)`

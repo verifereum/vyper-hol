@@ -85,7 +85,7 @@ End
 Theorem layout_ordinary_entry_cut:
   layout_cut_safe D lo n vs0 C q /\
   layout_ordinary_entry D' lo' vs0 C C' q0 es qs q g s t /\ ~g.lop_pending ==>
-  gas_cut n vs0 s /\ ptr_discipline_upto lo n C vs0
+  gas_cut n vs0 s /\ ptr_discipline_upto F lo n C vs0
 Proof
   strip_tac >> reverse conj_tac >- fs[layout_cut_safe_def] >>
   fs[layout_ordinary_entry_def, layout_ordinary_trace_def,

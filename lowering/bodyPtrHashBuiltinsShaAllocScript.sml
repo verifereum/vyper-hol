@@ -84,8 +84,8 @@ Theorem hash_alloc_sha256_abort_from_input:
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) /\
   ~(?outcome rest. s.vs_outcomes = outcome::rest /\ outcome.co_success) ==>
   ?t j Gf tf. run_inst_seq (emitted_insts sa sb) s = Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort) t /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tf /\
-    gas_path_ptr D 0 ctx fn PG G tn s 1 Gf tf
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tf /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 1 Gf tf
       (Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort) (t with vs_inst_idx := j))
 Proof
   strip_tac >>
@@ -101,15 +101,15 @@ Proof
         (DROP s.vs_inst_idx bb.bb_instructions)` by metis_tac[] >>
      drule hash_code_prefix_split >> simp[ADD1]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by simp[] >>
-  `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sn) s G1 tn1 /\
-   gas_path_ptr D 0 ctx fn PG G tn s 0 G1 tn1
+  `inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sn) s G1 tn1 /\
+   gas_path_ptr F D 0 ctx fn PG G tn s 0 G1 tn1
     (OK (a with vs_inst_idx := SUC s.vs_inst_idx))` by
     (drule_all hash_literal_alloc_counted_path >> simp[]) >>
   `?t j Gf tf. run_inst_seq (emitted_insts sn sb)
       (a with vs_inst_idx := SUC s.vs_inst_idx) = Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort) t /\
-    inst_seq_ptr D 0 ctx fn PG G1 tn1 (emitted_insts sn sb)
+    inst_seq_ptr F D 0 ctx fn PG G1 tn1 (emitted_insts sn sb)
       (a with vs_inst_idx := SUC s.vs_inst_idx) Gf tf /\
-    gas_path_ptr D 0 ctx fn PG G1 tn1
+    gas_path_ptr F D 0 ctx fn PG G1 tn1
       (a with vs_inst_idx := SUC s.vs_inst_idx) 1 Gf tf
       (Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort) (t with vs_inst_idx := j))` by
     (qpat_assum `a.vs_outcomes = s.vs_outcomes` (fn outcomes =>
@@ -124,7 +124,7 @@ Proof
        comp_ignore_bind_def, comp_return_def, fresh_var_def, fresh_id_def, emit_def] >>
      rpt strip_tac >> gvs[emitted_insts_def, DROP_LENGTH_APPEND, mk_inst_def,
        is_terminator_def]) >>
-  `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tf` by
+  `inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tf` by
     (qpat_assum `emitted_insts sa sb = _` SUBST1_TAC >>
      irule inst_seq_ptr_append_ok >> simp[] >>
      qexistsl_tac [`G1`, `tn1`] >> gvs[ADD1]) >>
@@ -174,8 +174,8 @@ Theorem hash_alloc_sha256_abort_path:
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) /\
   ~(?outcome rest. s.vs_outcomes = outcome::rest /\ outcome.co_success) ==>
   ?t j Gf tf. run_inst_seq (emitted_insts sa sb) s = Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort) t /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tf /\
-    gas_path_ptr D 0 ctx fn PG G tn s 1 Gf tf
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tf /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 1 Gf tf
       (Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort) (t with vs_inst_idx := j))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -213,9 +213,9 @@ Theorem hash_alloc_sha256_success_from_input:
   mem_bytes_at (w2n w) (w2n n) a.vs_memory = bs /\
   s.vs_outcomes = outcome::rest /\ outcome.co_success ==>
   ?t Gf tf. run_inst_seq (emitted_insts sa sb) s = OK t /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tf /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tf /\
     run_inst_seq (emitted_insts sn sb) a = OK t /\
-    gas_path_ptr D 0 ctx fn PG G tn s 1 Gf tf
+    gas_path_ptr F D 0 ctx fn PG G tn s 1 Gf tf
       (OK (t with vs_inst_idx := s.vs_inst_idx+5)) /\
     eval_operand op t = SOME (SHA_256_bytes bs) /\
     Gf = DRESTRICT G1 (COMPL {STRING #"%" (toString sn.cs_next_var);
@@ -239,15 +239,15 @@ Proof
         (DROP s.vs_inst_idx bb.bb_instructions)` by metis_tac[] >>
      drule hash_code_prefix_split >> simp[ADD1]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by simp[] >>
-  `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sn) s G1 tn1 /\
-   gas_path_ptr D 0 ctx fn PG G tn s 0 G1 tn1
+  `inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sn) s G1 tn1 /\
+   gas_path_ptr F D 0 ctx fn PG G tn s 0 G1 tn1
     (OK (a with vs_inst_idx := SUC s.vs_inst_idx))` by
     (drule_all hash_literal_alloc_counted_path >> simp[]) >>
   `?t Gf tf. run_inst_seq (emitted_insts sn sb)
       (a with vs_inst_idx := SUC s.vs_inst_idx) = OK t /\
-    inst_seq_ptr D 0 ctx fn PG G1 tn1 (emitted_insts sn sb)
+    inst_seq_ptr F D 0 ctx fn PG G1 tn1 (emitted_insts sn sb)
       (a with vs_inst_idx := SUC s.vs_inst_idx) Gf tf /\
-    gas_path_ptr D 0 ctx fn PG G1 tn1
+    gas_path_ptr F D 0 ctx fn PG G1 tn1
       (a with vs_inst_idx := SUC s.vs_inst_idx) 1 Gf tf
       (OK (t with vs_inst_idx := (a with vs_inst_idx := SUC s.vs_inst_idx).vs_inst_idx+4)) /\
     eval_operand op t = SOME (SHA_256_bytes bs) /\
@@ -267,7 +267,7 @@ Proof
        comp_ignore_bind_def, comp_return_def, fresh_var_def, fresh_id_def, emit_def] >>
      rpt strip_tac >> gvs[emitted_insts_def, DROP_LENGTH_APPEND, mk_inst_def,
        is_terminator_def]) >>
-  `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tf` by
+  `inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tf` by
     (qpat_assum `emitted_insts sa sb = _` SUBST1_TAC >>
      irule inst_seq_ptr_append_ok >> simp[] >>
      qexistsl_tac [`G1`, `tn1`] >> gvs[ADD1]) >>
@@ -321,8 +321,8 @@ Theorem hash_alloc_sha256_success_path:
   mem_bytes_at (w2n w) (w2n n) s.vs_memory = bs /\
   s.vs_outcomes = outcome::rest /\ outcome.co_success ==>
   ?t Gf tf. run_inst_seq (emitted_insts sa sb) s = OK t /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tf /\
-    gas_path_ptr D 0 ctx fn PG G tn s 1 Gf tf
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tf /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 1 Gf tf
       (OK (t with vs_inst_idx := s.vs_inst_idx+5)) /\
     eval_operand op t = SOME (SHA_256_bytes bs) /\
     ghost_inv H d cenv cx (es with outcomes := SOME rest) Gf tf

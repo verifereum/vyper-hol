@@ -99,7 +99,7 @@ Theorem snapshot_length_mods:
   u.vs_inst_idx = LENGTH se.cs_current_insts /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp u) ==>
   ?t G' tn'.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK t,G',tn')) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK t,G',tn')) /\
     (ghost_sites_placed ctx Gu u ==> ghost_sites_placed ctx G' t) /\
     eval_operand len_op t = SOME (n2w (LENGTH vs)) /\
     op_taint tn' len_op = {} /\ op_prov G' len_op = NONE /\

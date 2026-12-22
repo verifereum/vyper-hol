@@ -87,7 +87,7 @@ Theorem compile_for_nonslot_array_frag_full:
        (INL tyv,t) /\ eval_iterator cx (Array e) s'3' = (INL (src,vs),t') /\
        check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' =
        (INL x,t'') ==>
-       body_for_full_ok_mods mods exps cx tyv id body vs) /\
+       body_for_full_ok_mods F mods exps cx tyv id body vs) /\
     (!tenv s'' tyv t.
        tenv = get_tenv cx /\
        lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' =
@@ -114,9 +114,9 @@ Theorem compile_for_nonslot_array_frag_full:
      !tgt nid. loop_iterator_place e = SOME tgt ==> target_root tgt <> TopLevelNameTarget nid) /\
     stmt_loop_calls_ok mods (For id typ (Array e) n body) /\
     call_evaluation_safe cx (int_calls_stmt (For id typ (Array e) n body)) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [For id typ (Array e) n body]) (stmt_env cenv lctx ret_ty (For id typ (Array e) n body))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (For id typ (Array e) n body)))
@@ -173,9 +173,9 @@ Resume compile_for_nonslot_array_frag_full[read]:
   `check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" = return ()` by
     simp[Abbr `vs`,compatible_bound_def,check_def,FUN_EQ_THM,vyperStateTheory.assert_def,
          return_def] >>
-  `body_for_full_ok_mods mods exps cx tyv id body' vs /\
+  `body_for_full_ok_mods F mods exps cx tyv id body' vs /\
    gas_admissible (eval_for cx tyv id body' NONE vs) (stmt_res_ok lctx) em` by
-    (qpat_assum `!vs. _ ==> body_for_full_ok_mods _ _ _ _ _ _ _ /\ _`
+    (qpat_assum `!vs. _ ==> body_for_full_ok_mods F _ _ _ _ _ _ _ /\ _`
        (qspec_then `vs` mp_tac) >>
      impl_tac >-
        (conj_tac >- (simp[NoAsms,Abbr `vs`] >> first_assum ACCEPT_TAC) >>
@@ -200,7 +200,7 @@ Resume compile_for_nonslot_array_frag_full[length]:
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     (rpt strip_tac >> drule_all_then ACCEPT_TAC body_inv_no_phi_mods) >>
   `!fn inst t. frag_reachable ctx func tL fn inst t ==> dalloca_fmp_headroom inst t` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (u,Gu,tu) [] (OK tL,GL,tnL)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (u,Gu,tu) [] (OK tL,GL,tnL)`
        (qspec_then `DF (storage_trace_horizon em.storage_trace)` assume_tac) >>
      rpt strip_tac >> drule_all_then ACCEPT_TAC gas_origin_ptr_path_dalloca_fmp_headroom) >>
   qpat_assum `read_result cx rv em = (INL (ArrayV av),em)` (fn eq =>
@@ -270,7 +270,7 @@ Resume compile_for_nonslot_array_frag_full[assemble]:
      drule_all for_nonslot_array_loop_kept >>
      disch_then (MATCH_ACCEPT_TAC o SPEC_ALL)) >>
   `!H. valid_horizon cx st0 H em.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (u,Gu,tu) [] (OK tL,GL,tnL)` by
     (rpt strip_tac >> first_assum MATCH_ACCEPT_TAC) >>
   `!H ee G1 tn1 t. Done H ee G1 tn1 t ==>
@@ -294,7 +294,7 @@ Resume compile_for_nonslot_array_frag_full[assemble]:
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac
   >- (rpt gen_tac >> disch_then (fn pre =>
-        qpat_assum `!a rs src z J tz. _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _`
+        qpat_assum `!a rs src z J tz. _ ==> gas_outcome_full_mods F _ _ _ _ _ _ _ _`
           (fn round => assume_tac (MATCH_MP round pre))) >>
       irule gas_outcome_full_mods_post_mono >> pop_assum (irule_at Any) >>
       simp[NoAsms,for_array_loop_exit_def,exprSimDefsTheory.halt_exit_def] >>

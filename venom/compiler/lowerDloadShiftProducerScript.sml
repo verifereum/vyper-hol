@@ -1,7 +1,7 @@
 Theory lowerDloadShiftProducer
 Ancestors
   lowerDloadOrdinaryExecution lowerDloadProvenanceSupport
-  lowerDloadReachableDiscipline lowerDloadOperand ptrDiscipline
+  lowerDloadReachableDiscipline lowerDloadOperand ptrDiscipline ptrDisciplineTaintProps
   words pred_set list venomInst venomExecSemantics venomState
   lowerDloadPairedBoundary lowerDloadOwnership lowerDloadReachableScalarExecution
   pointerConfinedDefs contextCodegenRel o1PassContract
@@ -9,14 +9,6 @@ Ancestors
   lowerDloadOpaqueExecution lowerDloadTargetGeometry lowerDloadAllocation
   memLocDefs finite_map codegenRel
 
-
-Theorem ld_shift_taint_mono:
-  mt SUBSET ms ==> shift_taint opc k mt SUBSET shift_taint opc k ms
-Proof
-  Cases_on `opc = SHL` >> simp[shift_taint_def, SUBSET_DEF] >>
-  rpt strip_tac >> Cases_on `opc = SAR` >>
-  Cases_on `0 IN mt` >> Cases_on `0 IN ms` >> gvs[] >> metis_tac[]
-QED
 
 Theorem ld_mask_word_shift:
   ld_mask_word ms mt x (y:bytes32) ==>
@@ -29,11 +21,11 @@ Theorem ld_mask_word_shift:
 Proof
   simp[ld_mask_word_def, GSYM word_agree_except_def] >>
   strip_tac >> rpt conj_tac
-  >- (irule ld_shift_taint_mono >> simp[])
+  >- (irule shift_taint_mono >> simp[])
   >- (irule word_agree_except_shl >> simp[])
-  >- (irule ld_shift_taint_mono >> simp[])
+  >- (irule shift_taint_mono >> simp[])
   >- (irule word_agree_except_shr >> simp[])
-  >- (irule ld_shift_taint_mono >> simp[]) >>
+  >- (irule shift_taint_mono >> simp[]) >>
   irule word_agree_except_sar >> simp[]
 QED
 
@@ -100,9 +92,9 @@ QED
 
 Theorem ld_annotated_shift_backward:
   (!f. MEM f ctx.ctx_functions ==> fn_ptr_ok P f) /\
-  ptr_discipline lo ctx vs0 /\
+  ptr_discipline F lo ctx vs0 /\
   ld_annotated_reachable vs0 ctx astk k L AP AG tn fn i s /\
-  (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  (?stk PG G. frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 ctx stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
     (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
     (!v. FLOOKUP (ld_erase AG) v = NONE ==>

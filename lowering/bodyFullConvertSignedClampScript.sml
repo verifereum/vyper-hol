@@ -94,9 +94,9 @@ Theorem convert_signed_decimal_suffix_origin_path:
   run_inst_seq (emitted_insts sa sb) s = r /\
   ((?u. r = OK u) \/ (?err u. r = Abort err u)) ==>
   ?t Gf tnf.
-    (!D q. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb)
+    (!D q. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := q) Gf tnf) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (exec_result_map (\u. t) r,Gf,tnf)) /\
     (!u. r = OK u ==>
       t = u with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)) /\
@@ -116,7 +116,7 @@ Theorem convert_signed_decimal_suffix_origin_path:
     tnf.t_trans = tn.t_trans /\ tnf.t_imm = tn.t_imm
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `?H th. (!D q. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+  `?H th. (!D q. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
     (s with vs_inst_idx := q) H th) /\
     op_prov H x = NONE /\ op_taint th x = {} /\
     (!p. ~MEM p [a;b;c;d;e] ==> FLOOKUP H p = FLOOKUP G p /\
@@ -127,7 +127,7 @@ Proof
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
       i.inst_opcode <> GAS) (emitted_insts sa sb)` by
     simp[mk_inst_def, is_terminator_def] >>
-  `!D q. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb)
+  `!D q. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := q) H th` by
     (rpt gen_tac >> irule bodyFullAllocGenericTheory.inst_seq_ptr_lower_bound_from_alloca_next >>
      simp[allocas_from_def] >>
@@ -140,12 +140,13 @@ Proof
        inst_dload_in_section_def]) >>
   `(ctx_has_dalloca ctx ==>
     !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-      run_inst_seq pre s = OK u ==> dalloca_no_wrap i u)` by
+      run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
     (disch_tac >> rpt gen_tac >> strip_tac >>
      `MEM i (emitted_insts sa sb)` by
        (qpat_x_assum `emitted_insts sa sb = pre ++ i::post`
           (fn th => pure_rewrite_tac[th]) >> simp[MEM_APPEND]) >>
-     irule dalloca_no_wrap_non_dalloca >>
+     `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      qpat_x_assum `emitted_insts sa sb = pre ++ i::post` kall_tac >>
      qpat_x_assum `MEM i (emitted_insts sa sb)` mp_tac >>
      simp[] >> strip_tac >> gvs[mk_inst_def]) >>
@@ -167,11 +168,11 @@ Proof
       (!p. ~MEM p [a;b;c;d;e] ==> lookup_var p u = lookup_var p s) /\
       eval_operand x u = eval_operand x s)` by
     (irule double_check_runtime_endpoint >> simp[] >> metis_tac[]) >>
-  `!u D. r = OK u ==> gas_origin_ptr_path
+  `!u D. r = OK u ==> gas_origin_ptr_path F
       (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK (u with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)),H,th)` by
     (rpt gen_tac >> disch_tac >>
-     `inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s H th` by
+     `inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s H th` by
        (first_x_assum (qspecl_then [`D`,`s.vs_inst_idx`] mp_tac) >>
         simp[venomStateTheory.venom_state_component_equality]) >>
      `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
@@ -179,14 +180,14 @@ Proof
      `run_inst_seq (emitted_insts sa sb) s = OK u` by metis_tac[] >>
      drule_all run_inst_seq_gas_origin_ptr_path >> simp[mk_inst_def]) >>
   `!err u. r = Abort err u ==> ?j. !D.
-      gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
         (Abort err (u with vs_inst_idx := j),H,th)` by
     (rpt gen_tac >> disch_tac >>
-     `!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s H th` by
+     `!D. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s H th` by
        (gen_tac >> first_x_assum (qspecl_then [`D`,`s.vs_inst_idx`] mp_tac) >>
         simp[venomStateTheory.venom_state_component_equality]) >>
      `run_inst_seq (emitted_insts sa sb) s = Abort err u` by metis_tac[] >>
-     drule_all run_inst_seq_abort_origin_ptr_uniform >>
+     drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_abort_origin_ptr_uniform) >>
      disch_then (qx_choose_then `j` assume_tac) >>
      qexists `j` >> gen_tac >> first_x_assum irule >> simp[]) >>
   Cases_on `r` >> gvs[exec_result_map_def]
@@ -208,9 +209,9 @@ Theorem convert_signed_clamp_origin_path:
   run_inst_seq (emitted_insts sa sb) s = r /\
   ((?u. r = OK u) \/ (?err u. r = Abort err u)) ==>
   ?t Gf tnf.
-    (!D q. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb)
+    (!D q. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := q) Gf tnf) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (exec_result_map (\u. t) r,Gf,tnf)) /\
     (!u. r = OK u ==>
       t = u with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)) /\

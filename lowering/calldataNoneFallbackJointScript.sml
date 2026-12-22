@@ -36,7 +36,7 @@ Theorem none_fallback_entry_joint:
       unit.cu_context.ctx_entry = SOME "__entry" /\
       venomInst$lookup_function "__entry" unit.cu_context.ctx_functions = SOME func /\
       fn_entry_label func = SOME "__entry" /\ s.vs_returndata = [] /\
-      (!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,func,[])
+      (!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,func,[])
         (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry";
                    vs_inst_idx := 0|>,FEMPTY,entry_taint) []
         (Abort Revert_abort s,G',tn')) /\

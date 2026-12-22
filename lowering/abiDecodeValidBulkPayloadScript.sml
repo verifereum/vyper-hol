@@ -21,7 +21,7 @@ Theorem bulk_payload_copy_endpoint[local]:
   d+k <= s.vs_alloca_next /\ b+k <= s.vs_alloca_next /\
   (!i. b <= i /\ i < b+k ==> i NOTIN tn.t_mem) ==>
   ?tf.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
        (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),G,tf)) /\
     t = mcopy d b k s /\ tf.t_var = tn.t_var /\
     tf.t_mem = tn.t_mem DIFF {i | d <= i /\ i < d+k} /\
@@ -55,7 +55,7 @@ Proof
   `{d+i | i < k /\ b+i IN tn.t_mem} = {}` by
     (simp[EXTENSION, GSYM IMP_DISJ_THM] >> rpt strip_tac >>
      first_x_assum irule >> decide_tac) >>
-  `!D. inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s G tf` by
+  `!D. inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s G tf` by
     (simp[inst_seq_ptr_def, Abbr `tf`] >>
      irule fragExecPtrTheory.ptr_inst_ok_mcopy_operand >>
      simp[SF SFY_ss, w2n_n2w]) >>
@@ -68,14 +68,15 @@ Proof
     simp[mk_inst_def, is_terminator_def] >>
   `(ctx_has_dalloca ctx ==>
      !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-       run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
+       run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
     (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-     irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+     qsuff_tac `i.inst_opcode <> DALLOCA` >- simp[] >>
      `MEM i [mk_inst sa.cs_next_id MCOPY [Var dst;Var src;lenop] []]` by
        (qpat_assum `emitted_insts sa sb = [mk_inst _ _ _ _]` (SUBST1_TAC o SYM) >>
         qpat_assum `emitted_insts sa sb = pre ++ i::post` SUBST1_TAC >> simp[]) >>
      fs[mk_inst_def]) >>
-  `inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s G tf` by simp[] >>
+  `inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s G tf` by simp[] >>
   drule_all (cj 1 run_inst_seq_origin_ptr_lift) >> simp[]
 QED
 
@@ -121,7 +122,7 @@ Theorem bulk_payload_scalar_cuts[local]:
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   eval_operand cnt s = SOME (n2w n) /\ op_taint tn cnt = {} /\ op_prov G cnt = NONE ==>
   ?G2 tn2.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
        (OK (s2 with vs_inst_idx := LENGTH c2.cs_current_insts),G2,tn2)) /\
     eval_operand sz s2 = SOME (n2w (n*mem_sz)) /\ op_taint tn2 sz = {} /\
     (!x. not_fresh_at sa x ==> lookup_var x s2 = lookup_var x s /\
@@ -170,7 +171,7 @@ Theorem bulk_payload_address_cuts[local]:
     src = Var x /\ data = Var y /\
     lookup_var x s4 = SOME (n2w (B+p+32)) /\ ptr_covers G4 tn4 x s4 k /\
     lookup_var y s4 = SOME (n2w (d+32)) /\ ptr_covers G4 tn4 y s4 k /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s2 with vs_inst_idx := LENGTH c2.cs_current_insts,G2,tn2) []
        (OK (s4 with vs_inst_idx := LENGTH c4.cs_current_insts),G4,tn4)) /\
     (!x. not_fresh_at c2 x ==> lookup_var x s4 = lookup_var x s2 /\
@@ -304,7 +305,7 @@ Theorem abi_decode_bulk_payload_success_joint:
   p+32+n*mem_sz <= L /\ 32+n*mem_sz <= cap /\
   (B+L <= d \/ d+cap <= B) ==>
   ?Gf tf.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
        (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tf)) /\
     abi_decode_ptr_window Gf tf t base_v (n2w (B+p)) (L-p) /\ ptr_covers Gf tf dst t cap /\
     (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\

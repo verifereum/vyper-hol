@@ -32,7 +32,7 @@ Theorem slice_dynamic_capture_start_entry:
   (!fn inst z. frag_reachable ctx func t fn inst z ==> dalloca_fmp_headroom inst z) /\
   eval_operand src_op t = SOME p /\
   run_inst_seq (emitted_insts st1 sc) t = OK captured /\
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t,G1,tn1) []
+  (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (t,G1,tn1) []
     (OK (captured with vs_inst_idx := LENGTH sc.cs_current_insts),Gu,tu)) /\
   captured = t with vs_vars := captured.vs_vars /\
   tn1.t_mem = tu.t_mem /\ tn1.t_stor = tu.t_stor /\
@@ -42,7 +42,7 @@ Theorem slice_dynamic_capture_start_entry:
     op_taint tu (Var x) = op_taint tn1 (Var x)) ==>
   ?u. u = captured with vs_inst_idx := LENGTH sc.cs_current_insts /\
     (!H. valid_horizon cx st0 H mid.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (t,G1,tn1) [] (OK u,Gu,tu) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (t,G1,tn1) [] (OK u,Gu,tu) /\
       stmt_state_rel H ctx func cenv cx mid u /\
       storage_well_formed_on cx mid (FST H) /\
       ghost_inv_at (DF H) lo d cenv cx mid Gu tu u) /\
@@ -135,7 +135,7 @@ Theorem slice_dynamic_capture_source_post_from_run:
     s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
     ?u G' tn'.
       run_inst_seq (emitted_insts sa sb) s = OK u /\
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
          (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')) /\
       eval_operand len u = SOME (n2w (LENGTH bs)) /\
       eval_operand data u = SOME (p+32w) /\
@@ -174,7 +174,7 @@ Theorem slice_dynamic_capture_source_post_from_run:
     (v = BytesV bs \/ (?str. v = StringV str /\ bs = MAP (n2w o ORD) str)) /\
     val_footprint vt v = 32 + LENGTH bs /\
     run_inst_seq (emitted_insts sm sc) s = OK u /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
        (OK (u with vs_inst_idx := LENGTH sc.cs_current_insts),G',tn')) /\
     eval_operand len u = SOME (n2w (LENGTH bs)) /\
     eval_operand data u = SOME (p+32w) /\
@@ -286,7 +286,7 @@ Theorem slice_dynamic_capture_typed_start_entry:
     s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
     ?u G' tn'.
       run_inst_seq (emitted_insts sa sb) s = OK u /\
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
          (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')) /\
       eval_operand len u = SOME (n2w (LENGTH bs)) /\
       eval_operand data u = SOME (p+32w) /\
@@ -330,7 +330,7 @@ Theorem slice_dynamic_capture_typed_start_entry:
     val_footprint vt v = 32 + LENGTH bs /\
     run_inst_seq (emitted_insts st1 sc) t = OK captured /\
     u = captured with vs_inst_idx := LENGTH sc.cs_current_insts /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t,G1,tn1) [] (OK u,Gu,tu)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (t,G1,tn1) [] (OK u,Gu,tu)) /\
     eval_operand src_len u = SOME (n2w (LENGTH bs)) /\
     eval_operand src_data u = SOME (p+32w) /\
     eval_operand src_op u = SOME p /\
@@ -349,7 +349,7 @@ Theorem slice_dynamic_capture_typed_start_entry:
     (?lp dp. src_len = Var lp /\ src_data = Var dp /\
        not_fresh_at sc lp /\ not_fresh_at sc dp) /\
     (!H. valid_horizon cx st0 H mid.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (t,G1,tn1) [] (OK u,Gu,tu) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (t,G1,tn1) [] (OK u,Gu,tu) /\
       stmt_state_rel H ctx func cenv cx mid u /\
       storage_well_formed_on cx mid (FST H) /\
       ghost_inv_at (DF H) lo d cenv cx mid Gu tu u) /\
@@ -375,7 +375,7 @@ Proof
   disch_then (qx_choosel_then [`captured`,`Gu`,`tu`,`srcvar`,`p`,`bs`]
     (map_every assume_tac o CONJUNCTS)) >>
   asm_x "capture" kall_tac >>
-  qpat_assum `!D. gas_origin_ptr_path _ _ [] (OK _,Gu,tu)`
+  qpat_assum `!D. gas_origin_ptr_path F _ _ [] (OK _,Gu,tu)`
     (mp_then Any (fn with_path =>
       qpat_assum `!H. valid_horizon _ _ H _ ==> expr_post H _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
         (mp_then Any (fn with_post =>

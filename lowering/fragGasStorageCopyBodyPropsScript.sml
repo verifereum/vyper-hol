@@ -24,7 +24,7 @@ Theorem storage_copy_body_ptr_run:
        mk_inst (id+6) ASSIGN [Var nv] [cv]] ==>
   !func PG D. ?r Gf tnf.
     run_inst_seq code s = OK r /\
-    inst_seq_ptr D 0 ctx func PG G tn code s Gf tnf /\
+    inst_seq_ptr F D 0 ctx func PG G tn code s Gf tnf /\
     run_inst_seq_mem_ok code s /\
     EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
               i.inst_opcode <> ALLOCA /\ i.inst_opcode <> GAS) code /\
@@ -99,7 +99,7 @@ Theorem storage_copy_body_origin_path:
        mk_inst (id+6) ASSIGN [Var nv] [cv];
        mk_inst (id+7) JMP [Label hdr] []]|> ==>
   !D explicit PG. ?r G1 tn1.
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK r,G1,tn1) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK r,G1,tn1) /\
     (toplevel_copy_inv cv ds dst src loc a b n s0 G0 tn0 (k+1) G1 tn1 r /\
      allocas_from lo r /\ (ctx_has_dalloca ctx ==> allocas_below_fmp r)) /\
     ~r.vs_halted /\ r.vs_current_bb = hdr /\ r.vs_inst_idx = 0 /\
@@ -132,7 +132,14 @@ Proof
   `lookup_block s.vs_current_bb func.fn_blocks = SOME bb` by
     (simp[Abbr `bb`] >> fs[]) >>
   `isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions)` by simp[Abbr `bb`] >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `(ctx_has_dalloca ctx ==>
+     !pre i post u. code = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
+       dalloca_no_wrap i u /\
+       (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (`EVERY (\i. i.inst_opcode <> DALLOCA) code` by (Cases_on `loc = LocStorage` >> fs[mk_inst_def]) >>
+     rpt disch_tac >> rpt gen_tac >> strip_tac >>
+     fs[EVERY_APPEND, memSafeRunTheory.dalloca_no_wrap_non_dalloca]) >>
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK (r with vs_inst_idx := s.vs_inst_idx + LENGTH code),Gf,tnf) /\
    allocas_from lo r` by
     (irule run_inst_seq_origin_ptr_lift >>
@@ -158,7 +165,7 @@ Proof
   conj_tac >- simp[jump_to_def] >>
   conj_tac >-
     (simp[Abbr `t`] >> strip_tac >>
-     qpat_assum `inst_seq_ptr _ _ ctx func PG G tn code s Gf tnf`
+     qpat_assum `inst_seq_ptr F _ _ ctx func PG G tn code s Gf tnf`
        (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
          inst_seq_ptr_ghost_sites_placed)) >>
      simp[] >> qpat_x_assum `code = _` SUBST1_TAC >>

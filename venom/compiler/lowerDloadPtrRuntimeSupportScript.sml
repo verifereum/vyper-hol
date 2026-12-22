@@ -51,7 +51,7 @@ QED
 
 Theorem dload_frame_alloca_support:
   !vs ctx stk PG G tn fn inst s.
-  frame_reachable vs ctx stk PG G tn fn inst s ==>
+  frame_reachable F vs ctx stk PG G tn fn inst s ==>
   vs.vs_allocas = FEMPTY ==>
   FDOM s.vs_allocas SUBSET set (MAP (\i. i.inst_id)
     (FILTER (\i. i.inst_opcode = ALLOCA) (fn_insts fn))) /\
@@ -103,7 +103,7 @@ QED
 Finalise dload_frame_alloca_support
 
 Theorem dload_frame_alloca_outside_subset:
-  vs.vs_allocas = FEMPTY /\ frame_reachable vs ctx stk PG G tn fn inst s ==>
+  vs.vs_allocas = FEMPTY /\ frame_reachable F vs ctx stk PG G tn fn inst s ==>
   FDOM s.vs_allocas DIFF A SUBSET set (MAP (\i. i.inst_id)
     (FILTER (\i. i.inst_opcode = ALLOCA /\ i.inst_id NOTIN A) (fn_insts fn)))
 Proof
@@ -112,7 +112,7 @@ Proof
 QED
 
 Theorem dload_frame_scratch_budget:
-  vs.vs_allocas = FEMPTY /\ frame_reachable vs ctx stk PG G tn gn inst t /\
+  vs.vs_allocas = FEMPTY /\ frame_reachable F vs ctx stk PG G tn gn inst t /\
   lower_dload_function_supply q fn = (gn,q') /\
   (!i. MEM i (fn_insts fn) ==> i.inst_id IN A) ==>
   FINITE (FDOM t.vs_allocas DIFF A) /\

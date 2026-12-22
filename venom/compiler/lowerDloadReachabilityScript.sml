@@ -258,10 +258,10 @@ Proof
   disch_then irule >> metis_tac[]
 QED
 
-Theorem ld_frame_reachable_prefix:
+Theorem ld_frame_reachable_prefix_distinct:
   !vs C stk PG G tn fn inst s.
-  frame_reachable vs C stk PG G tn fn inst s ==>
-  o1_ctx_shape C ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
+  EVERY (\fn. ALL_DISTINCT (MAP (\bb. bb.bb_label) fn.fn_blocks)) C.ctx_functions ==>
   ?s0. ld_stack_origin vs C stk fn s0 /\ frame_reach C fn s0 inst s
 Proof
   ho_match_mp_tac frame_reachable_ind >> rpt conj_tac >> rpt strip_tac
@@ -280,7 +280,7 @@ Proof
   >> first_x_assum drule >> strip_tac >>
   `MEM fn C.ctx_functions` by metis_tac[ld_stack_origin_member] >>
   `ALL_DISTINCT (MAP (\bb. bb.bb_label) fn.fn_blocks)` by
-    (drule o1_ctx_shape_distinct_block_labels >> simp[EVERY_MEM]) >>
+    fs[EVERY_MEM] >>
   drule_all ld_frame_return_complete >> strip_tac >>
   fs[ld_stack_origin_cons] >>
   drule_all completed_callee_invoke_ok >> strip_tac >>
@@ -289,8 +289,17 @@ Proof
   simp[is_terminator_def]
 QED
 
+Theorem ld_frame_reachable_prefix:
+  !vs C stk PG G tn fn inst s.
+  frame_reachable F vs C stk PG G tn fn inst s ==>
+  o1_ctx_shape C ==>
+  ?s0. ld_stack_origin vs C stk fn s0 /\ frame_reach C fn s0 inst s
+Proof
+  metis_tac[ld_frame_reachable_prefix_distinct, o1_ctx_shape_distinct_block_labels]
+QED
+
 Theorem ld_frame_reachable_raw:
-  o1_ctx_shape C /\ frame_reachable vs C stk PG G tn fn inst s ==>
+  o1_ctx_shape C /\ frame_reachable F vs C stk PG G tn fn inst s ==>
   raw_reachable vs C fn inst s
 Proof
   strip_tac >> drule_all ld_frame_reachable_prefix >> strip_tac >>

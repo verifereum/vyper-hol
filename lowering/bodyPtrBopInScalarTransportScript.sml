@@ -110,8 +110,8 @@ Theorem scalar_sequence_check_vars_ext:
     LENGTH i.inst_outputs = 1) code /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ vars_ext s s1 /\
   (?u. run_inst_seq code s = OK u) /\
-  inst_seq_ptr D 0 ctx fn PG G tn code s G' tn' ==>
-  inst_seq_ptr D 0 ctx fn PG G tn code s1 G' tn'
+  inst_seq_ptr F D 0 ctx fn PG G tn code s G' tn' ==>
+  inst_seq_ptr F D 0 ctx fn PG G tn code s1 G' tn'
 Proof
   Induct >- simp[inst_seq_ptr_def] >>
   rpt gen_tac >>
@@ -125,7 +125,7 @@ Proof
      gvs[is_terminator_def, is_ext_call_op_def]) >>
   qpat_x_assum `vars_ext_result _ _` mp_tac >>
   asm_rewrite_tac[] >> rewrite_tac[vars_ext_result_def] >> strip_tac >>
-  qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ (_::_) _ _ _` mp_tac >>
+  qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ (_::_) _ _ _` mp_tac >>
   pure_rewrite_tac [inst_seq_ptr_def] >> asm_rewrite_tac[] >> strip_tac >>
   `ptr_inst_ok D 0 0 ctx fn G tn h s1 /\
    step_prov PG G h v = step_prov PG G h t' /\
@@ -159,12 +159,12 @@ Theorem scalar_inst_seq_ptr_vars_ext:
     LENGTH i.inst_outputs = 1) code /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ vars_ext s s1 /\
   run_inst_seq code s = OK u /\
-  inst_seq_ptr D 0 ctx fn PG G tn code s G' tn' ==>
+  inst_seq_ptr F D 0 ctx fn PG G tn code s G' tn' ==>
   ?u1. run_inst_seq code s1 = OK u1 /\ vars_ext u u1 /\
-       inst_seq_ptr D 0 ctx fn PG G tn code s1 G' tn'
+       inst_seq_ptr F D 0 ctx fn PG G tn code s1 G' tn'
 Proof
   strip_tac >>
-  `inst_seq_ptr D 0 ctx fn PG G tn code s1 G' tn'` by
+  `inst_seq_ptr F D 0 ctx fn PG G tn code s1 G' tn'` by
     (irule scalar_sequence_check_vars_ext >> asm_rewrite_tac[] >> metis_tac[]) >>
   `EVERY (\i. ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
                ~is_ext_call_op i.inst_opcode) code` by

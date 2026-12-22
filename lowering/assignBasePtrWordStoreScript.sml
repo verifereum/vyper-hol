@@ -13,7 +13,7 @@ Theorem assign_base_mstore_edge_ptr:
     ptr_covers G tn dst s 32 /\ op_taint tn src = {} /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
     step_inst_base (mk_inst id MSTORE [Var dst; src] []) s = OK u ==>
-    gas_path_ptr_edge D 0 ctx fn PG G tn s 0
+    gas_path_ptr_edge F D 0 ctx fn PG G tn s 0
       (step_prov PG G (mk_inst id MSTORE [Var dst; src] []) u)
       (step_taint (mk_inst id MSTORE [Var dst; src] []) s u tn)
       (OK (u with vs_inst_idx := SUC s.vs_inst_idx))
@@ -24,7 +24,7 @@ Proof
     (irule ptr_inst_ok_mstore >> simp[]) >>
   mp_tac (Q.INST
     [`i` |-> `mk_inst id MSTORE [Var dst; src] []`,
-     `lo` |-> `0`] straight_line_ptr_edge) >>
+     `lo` |-> `0`] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >>
   simp[mk_inst_def, is_terminator_def]
 QED
 
@@ -56,7 +56,7 @@ Theorem assign_base_storage_word_edge_ptr:
     op_taint tn addr = {} /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
     step_inst_base (mk_inst id opc [addr; src] []) s = OK u ==>
-    gas_path_ptr_edge D 0 ctx fn PG G tn s 0
+    gas_path_ptr_edge F D 0 ctx fn PG G tn s 0
       (step_prov PG G (mk_inst id opc [addr; src] []) u)
       (step_taint (mk_inst id opc [addr; src] []) s u tn)
       (OK (u with vs_inst_idx := SUC s.vs_inst_idx))
@@ -67,7 +67,7 @@ Proof
     (irule assign_base_ptr_inst_ok_storage_word >> simp[]) >>
   mp_tac (Q.INST
     [`i` |-> `mk_inst id opc [addr; src] []`,
-     `lo` |-> `0`] straight_line_ptr_edge) >>
+     `lo` |-> `0`] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >>
   gvs[mk_inst_def, is_terminator_def]
 QED
 

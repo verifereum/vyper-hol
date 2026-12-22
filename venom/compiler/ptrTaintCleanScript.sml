@@ -90,7 +90,7 @@ QED
 
 Theorem frame_reachable_alloca_taint_clean:
   !vs C stk PG G tn fn inst s.
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   EVERY ssa_form C.ctx_functions ==>
   ssa_form fn /\ alloca_taint_clean fn tn.t_var /\
   EVERY (\f. ssa_form f.cf_fn /\ alloca_taint_clean f.cf_fn f.cf_tvar) stk
@@ -124,7 +124,7 @@ QED
 
 Theorem frame_reachable_alloca_root_clean:
   EVERY ssa_form C.ctx_functions /\
-  frame_reachable vs C stk PG G tn fn inst s /\ MEM ai (fn_insts fn) /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ MEM ai (fn_insts fn) /\
   ai.inst_opcode = ALLOCA /\ ai.inst_outputs = [root] ==>
   op_taint tn (Var root) = {}
 Proof
@@ -133,7 +133,7 @@ QED
 
 Theorem frame_reachable_saved_alloca_root_clean:
   EVERY ssa_form C.ctx_functions /\
-  frame_reachable vs C stk PG G tn fn inst s /\ MEM f stk /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ MEM f stk /\
   MEM ai (fn_insts f.cf_fn) /\ ai.inst_opcode = ALLOCA /\
   ai.inst_outputs = [root] ==>
   (case FLOOKUP f.cf_tvar root of NONE => {} | SOME m => m) = {}

@@ -17,7 +17,7 @@ Theorem bytestring_slice_bounds_prefix_check[local]:
     (!z. op = Var z ==> not_fresh_at sa z)) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   names = GENLIST (\j. STRING #"%" (toString (sa.cs_next_var+j))) 5 ==>
-  inst_seq_ptr D 0 ctx func PG G tn
+  inst_seq_ptr F D 0 ctx func PG G tn
     (TAKE 5 (emitted_insts sa sb)) s
     (FOLDL (\g x. DRESTRICT g (COMPL {x})) G names)
     (tn with t_var := tn.t_var |++ MAP (\x. (x,{})) names)
@@ -95,7 +95,7 @@ Theorem bytestring_slice_bounds_full_abort:
   run_inst_seq (emitted_insts sa sb) s = Abort ab u ==>
   ab = Revert_abort /\
   ?G' tn'. !D.
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (Abort Revert_abort (u with vs_inst_idx := s.vs_inst_idx+5),G',tn')
 Proof
   strip_tac >>
@@ -118,7 +118,7 @@ Proof
   qabbrev_tac `names = GENLIST (\j. STRING #"%" (toString (sa.cs_next_var+j))) 5` >>
   qabbrev_tac `G' = FOLDL (\g x. DRESTRICT g (COMPL {x})) G names` >>
   qabbrev_tac `tn' = tn with t_var := tn.t_var |++ MAP (\x. (x,{})) names` >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn
+  `!D. inst_seq_ptr F D lo ctx func PG G tn
       (TAKE 5 (emitted_insts sa sb)) s G' tn'` by
     (gen_tac >> irule inst_seq_ptr_zero_to_lo >> simp[] >>
      qexists_tac `D` >> simp[] >>
@@ -189,19 +189,20 @@ Proof
      disch_then (SUBST1_TAC o last o CONJUNCTS) >> simp[TAKE, mk_inst_def]) >>
   `(ctx_has_dalloca ctx ==> !pre i post u'.
      TAKE 5 (emitted_insts sa sb) = pre ++ i::post /\
-     run_inst_seq pre s = OK u' ==> dalloca_no_wrap i u')` by
-    (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+     run_inst_seq pre s = OK u' ==> dalloca_no_wrap i u' /\
+      (LENGTH u'.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u'))` by
+    (rpt strip_tac >> qsuff_tac `i.inst_opcode <> DALLOCA` >- simp[] >>
      qpat_x_assum `EVERY _ (TAKE 5 (emitted_insts sa sb))` mp_tac >>
      simp[]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK v,G',tn')` by
     (simp[Abbr `v`] >>
      qspecl_then [`TAKE 5 (emitted_insts sa sb)`, `s`, `p`, `G`, `tn`,
                   `G'`, `tn'`, `ctx`, `func`, `bb`]
-       mp_tac run_inst_seq_gas_origin_ptr_path >>
+       mp_tac (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
      (impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[]))) >>
      simp[]) >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (v,G',tn') []
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (v,G',tn') []
       (Abort Revert_abort (u with vs_inst_idx := s.vs_inst_idx+5),G',tn')` by
     (qabbrev_tac `i = EL 5 (emitted_insts sa sb)` >>
      `i = mk_inst (sa.cs_next_id+5) ASSERT
@@ -223,7 +224,7 @@ Proof
       qexists_tac `0` >>
      gvs[gas_count_step_def, ptr_safe_step_def, mk_inst_def,
           is_terminator_def, exit_result_def]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (v,G',tn') []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (v,G',tn') []
       (Abort Revert_abort (u with vs_inst_idx := s.vs_inst_idx+5),G',tn')` by
     metis_tac[cj 3 gas_origin_ptr_path_rules, exit_result_def] >>
   metis_tac[gas_origin_ptr_path_append, APPEND_NIL]

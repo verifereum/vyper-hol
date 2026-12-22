@@ -6,28 +6,28 @@ Ancestors
   exprLoweringProps
 
 Theorem ctor_code_fixed_region_plain[local]:
-  !sz. shape_step F compiler_label (\st. T)
+  !sz. loweringShapeDefs$shape_step VP F compiler_label (\st. T)
     (compile_fixed_region_with_id sz)
-    (\p st. plain_operand st (SND p).buf_operand)
+    (\p st. loweringShapeDefs$plain_operand VP st (SND p).buf_operand)
 Proof
   gen_tac >> simp[compile_fixed_region_with_id_def] >>
   irule shape_step_bind >> qexists_tac `\id st. T` >> reverse conj_tac
   >- (ho_match_mp_tac shape_step_fresh_id >> simp[shape_stable_def]) >>
   qx_gen_tac `id` >> BETA_TAC >>
   irule shape_step_bind >>
-  qexists_tac `\out st. plain_operand st (Var out)` >> reverse conj_tac
+  qexists_tac `\out st. loweringShapeDefs$plain_operand VP st (Var out)` >> reverse conj_tac
   >- (mp_tac (Q.SPECL [`F`, `compiler_label`, `\st. T`]
         shape_step_fresh_var) >> simp[shape_stable_def]) >>
   qx_gen_tac `out` >> BETA_TAC >>
   irule shape_step_ignore_bind >>
-  qexists_tac `\u st. plain_operand st (Var out)` >> conj_tac
+  qexists_tac `\u st. loweringShapeDefs$plain_operand VP st (Var out)` >> conj_tac
   >- (gen_tac >> BETA_TAC >> irule shape_step_return >> simp[]) >>
-  `shape_stable (\st. plain_operand st (Var out))` by
+  `loweringShapeDefs$shape_stable VP (\st. loweringShapeDefs$plain_operand VP st (Var out))` by
     (rw[shape_stable_def] >> metis_tac[plain_operand_mono]) >>
   mp_tac (Q.SPECL [`F`, `compiler_label`,
-    `\st. plain_operand st (Var out)`,
+    `\st. loweringShapeDefs$plain_operand VP st (Var out)`,
     `mk_inst id ASSIGN [Lit 0w] [out]`] shape_step_emit) >>
-  simp[label_or_plain_def, plain_operand_def,
+  simp[label_or_plain_def, plain_operand_def, shape_inst_names_def,
     stackPlanTypesTheory.is_label_operand_def, lowered_inst_ok_def,
     mk_inst_def, raw_opcode_ok_def, inst_shape_ok_def, inst_jump_labels_ok_def,
     is_read0_opcode_def, label_positions_ok_def, operand_case_not_label,
@@ -35,8 +35,8 @@ Proof
 QED
 
 Theorem ctor_code_cenv_exit_shape[local]:
-  cenv_shape_ok st cenv /\ cenv.ce_return_pc = NONE /\ jump_label_ok lbl ==>
-  cenv_shape_ok st (cenv with ce_ctor_exit_label := SOME lbl)
+  cenv_shape_ok VP st cenv /\ cenv.ce_return_pc = NONE /\ jump_label_ok lbl ==>
+  cenv_shape_ok VP st (cenv with ce_ctor_exit_label := SOME lbl)
 Proof
   strip_tac >> gvs[cenv_shape_ok_def] >> metis_tac[]
 QED
@@ -46,8 +46,8 @@ Theorem ctor_code_tail_shape:
     cenv.ce_return_pc = NONE /\
     ~supported_stmts_expr_exists expr_shape_root body /\
     ~EXISTS stmt_has_extend body ==>
-    shape_step F compiler_label
-      (\st. cenv_shape_ok st cenv /\ plain_operand st imm)
+    loweringShapeDefs$shape_step VP F compiler_label
+      (\st. cenv_shape_ok VP st cenv /\ loweringShapeDefs$plain_operand VP st imm)
       (do (if nr then compile_nonreentrant_lock key trans F else return ());
           exit_lbl <- fresh_label "ctor_exit";
           compile_stmts (cenv with ce_ctor_exit_label := SOME exit_lbl)
@@ -62,17 +62,17 @@ Theorem ctor_code_tail_shape:
 Proof
   rpt gen_tac >> strip_tac >>
   irule shape_step_ignore_bind >>
-  qexists_tac `\u st. cenv_shape_ok st cenv /\ plain_operand st imm` >>
+  qexists_tac `\u st. cenv_shape_ok VP st cenv /\ loweringShapeDefs$plain_operand VP st imm` >>
   reverse conj_tac >- suspend "lock" >>
   gen_tac >> BETA_TAC >> irule shape_step_bind >>
-  qexists_tac `\lbl st. (cenv_shape_ok st cenv /\ plain_operand st imm) /\
+  qexists_tac `\lbl st. (cenv_shape_ok VP st cenv /\ loweringShapeDefs$plain_operand VP st imm) /\
     compiler_label lbl` >> reverse conj_tac
-  >- (ho_match_mp_tac shape_step_fresh_label >> ho_match_mp_tac shape_stable_conj >>
+  >- (ho_match_mp_tac shape_step_fresh_label >> ho_match_mp_tac shape_stable_conj_names >>
       simp[cenv_shape_ok_stable] >> rw[shape_stable_def] >>
       metis_tac[plain_operand_mono]) >>
   qx_gen_tac `lbl` >> BETA_TAC >>
   irule shape_step_ignore_bind >>
-  qexists_tac `\u st. plain_operand st imm /\ compiler_label lbl` >>
+  qexists_tac `\u st. loweringShapeDefs$plain_operand VP st imm /\ compiler_label lbl` >>
   reverse conj_tac >- suspend "body" >>
   gen_tac >> BETA_TAC >> suspend "finish"
 QED
@@ -83,7 +83,7 @@ Resume ctor_code_tail_shape[lock]:
         compile_nonreentrant_lock_shape) >>
       simp[shape_step_def] >> rpt strip_tac >>
       first_x_assum drule_all >> strip_tac >>
-      `cenv_shape_ok st' cenv` by
+      `cenv_shape_ok VP st' cenv` by
         (mp_tac (Q.SPEC `cenv` cenv_shape_ok_stable) >>
          rw[shape_stable_def] >> metis_tac[]) >>
       metis_tac[plain_operand_mono]) >>
@@ -97,7 +97,7 @@ Resume ctor_code_tail_shape[body]:
   impl_tac >- asm_rewrite_tac[] >>
   simp[shape_step_def, loop_ctx_shape_ok_def] >>
   rpt strip_tac >>
-  `cenv_shape_ok st (cenv with ce_ctor_exit_label := SOME lbl)` by
+  `cenv_shape_ok VP st (cenv with ce_ctor_exit_label := SOME lbl)` by
     (irule ctor_code_cenv_exit_shape >> simp[] >>
      gvs[jump_label_ok_def]) >>
   first_x_assum drule_all >> strip_tac >>
@@ -106,16 +106,16 @@ QED
 
 Resume ctor_code_tail_shape[finish]:
   irule shape_step_bind >>
-  qexists_tac `\cs st. plain_operand st imm /\ compiler_label lbl` >>
+  qexists_tac `\cs st. loweringShapeDefs$plain_operand VP st imm /\ compiler_label lbl` >>
   reverse conj_tac
   >- simp[shape_step_def, comp_get_def, shape_extends_refl] >>
   gen_tac >> BETA_TAC >>
   irule shape_step_ignore_bind >>
-  qexists_tac `\u st. plain_operand st imm /\ compiler_label lbl` >>
+  qexists_tac `\u st. loweringShapeDefs$plain_operand VP st imm /\ compiler_label lbl` >>
   reverse conj_tac
   >- (IF_CASES_TAC >- (irule shape_step_return >> simp[]) >>
       irule shape_step_conseq >> irule_at Any shape_step_emit_inst_guarded >>
-      qexists_tac `\st. plain_operand st imm /\ compiler_label lbl` >>
+      qexists_tac `\st. loweringShapeDefs$plain_operand VP st imm /\ compiler_label lbl` >>
       qexists_tac `compiler_label` >> simp[] >> conj_tac
       >- (rw[shape_stable_def] >> metis_tac[plain_operand_mono]) >>
       simp[label_or_plain_def, lowered_inst_ok_def, mk_inst_def,
@@ -124,17 +124,17 @@ Resume ctor_code_tail_shape[finish]:
         is_read0_opcode_def, operand_case_not_label, is_param_opcode_def,
         stackPlanTypesTheory.is_label_operand_def]) >>
   gen_tac >> BETA_TAC >> irule shape_step_ignore_bind >>
-  qexists_tac `\u st. plain_operand st imm` >>
+  qexists_tac `\u st. loweringShapeDefs$plain_operand VP st imm` >>
   reverse conj_tac
-  >- (`shape_stable (\st. plain_operand st imm)` by
+  >- (`loweringShapeDefs$shape_stable VP (\st. loweringShapeDefs$plain_operand VP st imm)` by
         (rw[shape_stable_def] >> metis_tac[plain_operand_mono]) >>
-      mp_tac (Q.SPECL [`F`, `compiler_label`, `\st. plain_operand st imm`, `lbl`]
+      mp_tac (Q.SPECL [`F`, `compiler_label`, `\st. loweringShapeDefs$plain_operand VP st imm`, `lbl`]
         shape_step_new_block) >>
       simp[shape_step_def] >> rpt strip_tac >> gvs[] >>
       first_x_assum drule_all >> simp[] >> strip_tac >>
       metis_tac[plain_operand_mono, shape_stable_def]) >>
   gen_tac >> BETA_TAC >> irule shape_step_ignore_bind >>
-  qexists_tac `\u st. plain_operand st imm` >> reverse conj_tac
+  qexists_tac `\u st. loweringShapeDefs$plain_operand VP st imm` >> reverse conj_tac
   >- (Cases_on `nr` >> simp[]
       >- (mp_tac (Q.SPECL [`F`, `compiler_label`, `key`, `trans`, `F`]
             compile_nonreentrant_unlock_shape) >>
@@ -151,7 +151,7 @@ Theorem ctor_code_prefix_shape:
     cenv_static_ok cenv /\ cenv.ce_return_pc = NONE /\
     ~supported_stmts_expr_exists expr_shape_root body /\
     ~EXISTS stmt_has_extend body ==>
-    shape_step F compiler_label (\st. T)
+    loweringShapeDefs$shape_step VP F compiler_label (\st. T)
       (do (if ~pay then
              do cv <- emit_op CALLVALUE [];
                 no_val <- emit_op ISZERO [cv]; emit_void ASSERT [no_val] od
@@ -176,16 +176,16 @@ Proof
   ntac 10 gen_tac >> strip_tac >> irule shape_step_ignore_bind >>
   qexists_tac `\u st. T` >> reverse conj_tac >- suspend "pay" >>
   gen_tac >> BETA_TAC >> irule shape_step_bind >>
-  qexists_tac `\imm st. plain_operand st imm` >> reverse conj_tac
+  qexists_tac `\imm st. loweringShapeDefs$plain_operand VP st imm` >> reverse conj_tac
   >- suspend "allocate" >>
   qx_gen_tac `imm` >> BETA_TAC >> irule shape_step_bind >>
-  qexists_tac `\ce st. cenv_shape_ok st ce /\ plain_operand st imm /\
+  qexists_tac `\ce st. cenv_shape_ok VP st ce /\ loweringShapeDefs$plain_operand VP st imm /\
     ce.ce_return_pc = NONE` >> reverse conj_tac >- suspend "register" >>
   qx_gen_tac `ce` >> BETA_TAC >>
   irule shape_step_conseq >> irule_at Any extbodies_assume >>
   qexists_tac `ce.ce_return_pc = NONE` >>
   qexists_tac `\u st. T` >>
-  qexists_tac `\st. cenv_shape_ok st ce /\ plain_operand st imm` >>
+  qexists_tac `\st. cenv_shape_ok VP st ce /\ loweringShapeDefs$plain_operand VP st imm` >>
   qexists_tac `compiler_label` >> simp[] >>
   strip_tac >> irule ctor_code_tail_shape >> gvs[]
 QED
@@ -193,7 +193,7 @@ QED
 Resume ctor_code_prefix_shape[pay]:
   Cases_on `pay` >> simp[]
   >- (irule shape_step_return >> simp[]) >>
-  irule shape_step_bind >> qexists_tac `\cv st. plain_operand st cv` >>
+  irule shape_step_bind >> qexists_tac `\cv st. loweringShapeDefs$plain_operand VP st cv` >>
   reverse conj_tac
   >- (mp_tac (Q.SPECL [`F`, `compiler_label`, `\st. T`, `CALLVALUE`, `[]`]
         shape_step_emit_op) >>
@@ -202,9 +202,9 @@ Resume ctor_code_prefix_shape[pay]:
         label_positions_ok_def, is_terminator_def, is_read0_opcode_def,
         is_param_opcode_def]) >>
   qx_gen_tac `cv` >> BETA_TAC >> irule shape_step_bind >>
-  qexists_tac `\v st. plain_operand st v` >> reverse conj_tac
+  qexists_tac `\v st. loweringShapeDefs$plain_operand VP st v` >> reverse conj_tac
   >- (irule shape_step_conseq >> irule_at Any shape_step_emit_op_guarded >>
-      qexists_tac `\st. plain_operand st cv` >>
+      qexists_tac `\st. loweringShapeDefs$plain_operand VP st cv` >>
       qexists_tac `compiler_label` >> simp[] >> conj_tac
       >- (rw[shape_stable_def] >> metis_tac[plain_operand_mono]) >>
       simp[label_or_plain_def, lowered_inst_ok_def, mk_inst_def,
@@ -215,7 +215,7 @@ Resume ctor_code_prefix_shape[pay]:
   qx_gen_tac `v` >> BETA_TAC >>
   rewrite_tac[extbodies_emit_inst_void |> GSYM] >>
   irule shape_step_conseq >> irule_at Any shape_step_emit_inst_guarded >>
-  qexists_tac `\st. plain_operand st v` >> qexists_tac `compiler_label` >>
+  qexists_tac `\st. loweringShapeDefs$plain_operand VP st v` >> qexists_tac `compiler_label` >>
   simp[] >> conj_tac
   >- (rw[shape_stable_def] >> metis_tac[plain_operand_mono]) >>
   simp[label_or_plain_def, lowered_inst_ok_def, mk_inst_def,
@@ -228,7 +228,7 @@ QED
 Resume ctor_code_prefix_shape[allocate]:
   IF_CASES_TAC
   >- (irule shape_step_bind >>
-      qexists_tac `\p st. plain_operand st (SND p).buf_operand` >>
+      qexists_tac `\p st. loweringShapeDefs$plain_operand VP st (SND p).buf_operand` >>
       reverse conj_tac >- irule ctor_code_fixed_region_plain >>
       gen_tac >> BETA_TAC >> irule shape_step_return >> simp[]) >>
   irule shape_step_return >> simp[plain_operand_def,
@@ -237,7 +237,7 @@ QED
 
 Resume ctor_code_prefix_shape[register]:
   qmatch_goalsub_abbrev_tac `compile_register_constructor_args ce0 args 0 data_size` >>
-  `!st. plain_operand st imm ==> cenv_shape_ok st ce0` by
+  `!st. loweringShapeDefs$plain_operand VP st imm ==> cenv_shape_ok VP st ce0` by
     (rpt strip_tac >> simp[Abbr `ce0`] >>
      irule cenv_shape_ok_install_imm_alloca >> simp[] >>
      metis_tac[cenv_static_ok_shape_ok]) >>
@@ -284,8 +284,8 @@ Theorem ctor_code_prefix_certificates:
     EVERY (\bb. EVERY (lowered_inst_ok F) bb.bb_instructions) (all_blocks st_final)
 Proof
   rpt gen_tac >> strip_tac >>
-  drule_all ctor_code_prefix_shape >>
-  rewrite_tac[shape_step_def] >> disch_then drule >>
+  drule_all (Q.INST [`VP` |-> `K T`] ctor_code_prefix_shape) >>
+  simp[shape_step_def] >> disch_then drule >>
   simp[shape_state_initial_compile_state] >> strip_tac >>
   `shape_extends F jump_label_ok (initial_compile_state "__deploy") st_final` by
     (irule shape_extends_LP_mono >> qexists_tac `compiler_label` >>

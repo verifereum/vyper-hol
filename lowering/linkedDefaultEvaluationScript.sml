@@ -3,7 +3,7 @@ Ancestors
   gasOutcomeFullMods gasStorage gasSummary fragGasOriginPtr fragGasOrigin fragGasMode gasOutcomeFull gasSummaryCompose gasOutcomeFullMapMods gasOutcomeFullPostMods gasOutcomeFullBindMods gasExemptCertMods exprSimWordArgs vyperInterpreter vyperStorageFootprint vyperStorageTrace vyperState sum pair list
 
 Theorem grouped_default_exprs_cons_outcome_mods:
-  gas_outcome_full_mods (DF,lo,explicit,ctx,fn,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,fn,PG) mods cx st0
     (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
     (\H res ee G' tn' t. ?v. res = INL v /\ P H v ee G' tn' t)
     (\H res ee gt r. ?ex. res = INR ex /\ R H ex ee gt r) /\
@@ -14,13 +14,13 @@ Theorem grouped_default_exprs_cons_outcome_mods:
      storage_trace_domain cx st0 mid.storage_trace /\
      (!H. valid_horizon cx st0 H mid.storage_trace ==>
        P H v mid G1 tn1 t /\
-       gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+       gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
          (s,G,tn) marks (OK t,G1,tn1)) ==>
-     gas_outcome_full_mods (DF,lo,explicit,ctx,fn,PG) mods cx st0
+     gas_outcome_full_mods F (DF,lo,explicit,ctx,fn,PG) mods cx st0
        (eval_exprs cx xs) (mid,t,G1,tn1)
        (\H res ee G' tn' u. ?vs. res = INL vs /\ Q H (v::vs) ee G' tn' u)
        (\H res ee gt r. ?ex. res = INR ex /\ R H ex ee gt r)) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,fn,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,fn,PG) mods cx st0
     (eval_exprs cx (e::xs)) (es,s,G,tn)
     (\H res ee G' tn' t. ?vs. res = INL vs /\ Q H vs ee G' tn' t)
     (\H res ee gt r. ?ex. res = INR ex /\ R H ex ee gt r)
@@ -41,10 +41,10 @@ Proof
           storage_trace_frame_return] >>
   qexists_tac `\H res ee G' tn' t. ?v. res = INL v /\ P H v ee G' tn' t` >>
   conj_tac
-  >~ [`gas_origin_ptr_path _ _ _ _`]
+  >~ [`gas_origin_ptr_path F _ _ _ _`]
   >- suspend "tail" >>
   BETA_TAC >> irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ (bind (eval_expr _ _) _) _ _ _`
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ (bind (eval_expr _ _) _) _ _ _`
     (irule_at Any) >> simp[] >> metis_tac[sumTheory.INR_11]
 QED
 
@@ -57,7 +57,7 @@ Resume grouped_default_exprs_cons_outcome_mods[tail]:
     (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then strip_assume_tac)) >>
   qpat_x_assum `res = INL v` SUBST_ALL_TAC >>
   disj1_tac >> qexists_tac `v` >> simp[] >>
-  `gas_outcome_full_mods (DF,lo,explicit,ctx,fn,PG) mods cx st0 (eval_exprs cx xs)
+  `gas_outcome_full_mods F (DF,lo,explicit,ctx,fn,PG) mods cx st0 (eval_exprs cx xs)
     (mid,t,G1,tn1)
     (\H res ee G' tn' u. ?vs. res = INL vs /\ Q H (v::vs) ee G' tn' u)
     (\H res ee gt r. ?ex. res = INR ex /\ R H ex ee gt r)` by
@@ -69,7 +69,7 @@ Resume grouped_default_exprs_cons_outcome_mods[tail]:
     (gen_tac >> Cases_on `eval_exprs cx xs src` >>
      rename1 `eval_exprs cx xs src = (rs,ee)` >>
      Cases_on `rs` >> simp[bind_def, return_def, sumTheory.SUM_MAP_def]) >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ (eval_exprs cx xs) _ _ _`
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ (eval_exprs cx xs) _ _ _`
     (mp_then (Pos last)
        (mp_tac o BETA_RULE o Q.ISPECL
          [`bind (eval_exprs cx xs) (\vs. return ((v:value)::vs))`,
@@ -77,7 +77,7 @@ Resume grouped_default_exprs_cons_outcome_mods[tail]:
        gas_outcome_full_mods_source_map) >>
   impl_tac >- simp[sumTheory.SUM_MAP_def] >>
   disch_tac >> irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ (bind (eval_exprs cx xs) _) _ _ _`
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ (bind (eval_exprs cx xs) _) _ _ _`
     (irule_at Any) >>
   simp[PULL_EXISTS, sumTheory.SUM_MAP_def] >>
   metis_tac[]

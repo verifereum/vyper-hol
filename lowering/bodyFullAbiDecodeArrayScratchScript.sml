@@ -157,7 +157,7 @@ Theorem abi_decode_array_scratch_loop_entry_horizon_joint:
   EVERY (\(a,bytes). output_base <= a /\
     a+LENGTH bytes <= output_base+output_cap) protected ==>
   ?t Gf tnf counter cell srcbase.
-    (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    (!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (OK t,Gf,tnf)) /\
     (!obs. fn_has_code sa loop_st obs ==> gas_path ctx obs s 0 (OK t)) /\
     ~t.vs_halted /\ t.vs_current_bb = loop_st.cs_current_bb /\
@@ -369,7 +369,7 @@ Resume abi_decode_array_scratch_loop_entry_horizon_joint[alloc_frame]:
   `ctx_has_dalloca ctx ==>
     allocas_below_fmp (u with vs_inst_idx := SUC s.vs_inst_idx)` by
     simp[ptrDisciplineTheory.allocas_below_fmp_def] >>
-  `!D. inst_seq_ptr D lo ctx fn PG G tn [al;st] s Gf tnf` by
+  `!D. inst_seq_ptr F D lo ctx fn PG G tn [al;st] s Gf tnf` by
     (gen_tac >>
      `ptr_inst_ok D lo 0 ctx fn G tn al s` by
        (irule (Q.INST [`lo0` |-> `0`] ptrSafetyTransportTheory.ptr_inst_ok_lower_bound_transport) >>
@@ -398,7 +398,7 @@ Resume abi_decode_array_scratch_loop_entry_horizon_joint[alloc_frame]:
          ~is_terminator i.inst_opcode) [al;st]` by
     simp[Abbr `al`, Abbr `st`, venomInstTheory.mk_inst_def,
          venomInstTheory.is_terminator_def] >>
-  `!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+  `!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (OK t,Gf,tnf)` by
     (qx_gen_tac `H` >> disch_tac >> simp[NoAsms, Abbr `t`] >>
      irule bodyFullUnwrapRunTheory.emitted_origin_ptr_path >> simp[] >>
@@ -407,7 +407,7 @@ Resume abi_decode_array_scratch_loop_entry_horizon_joint[alloc_frame]:
      `MEM i [al;st]` by
        (pure_asm_rewrite_tac[] >> simp[MEM_APPEND]) >>
      qpat_x_assum `MEM i [al;st]` (strip_assume_tac o REWRITE_RULE [MEM]) >>
-     irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+     `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      asm_rewrite_tac [] >> simp[NoAsms, Abbr `al`, Abbr `st`, venomInstTheory.mk_inst_def]) >>
   `alloca_inv s` by metis_tac[stmt_state_rel_local_ptrs_alloca] >>
   `alloca_history fn t` by
@@ -651,7 +651,7 @@ Theorem abi_decode_array_scratch_loop_entry_joint:
   EVERY (\(a,bytes). output_base <= a /\
     a+LENGTH bytes <= output_base+output_cap) protected ==>
   ?t Gf tnf counter cell srcbase.
-    (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    (!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (OK t,Gf,tnf)) /\
     (!obs. fn_has_code sa loop_st obs ==> gas_path ctx obs s 0 (OK t)) /\
     ~t.vs_halted /\ t.vs_current_bb = loop_st.cs_current_bb /\

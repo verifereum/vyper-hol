@@ -56,7 +56,7 @@ Proof
   `(?preabort. vars_pc_only ss preabort /\
      !explicit. gas_origin_path T explicit unit.cu_context fn ss []
        (Abort Revert_abort (revert_state (set_returndata [] preabort)))) /\
-   !D PG G tn fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn PG G tn ss` by
+   !D PG G tn fuel. ptr_safe_blocks F D 0 fuel unit.cu_context fn PG G tn ss` by
     (irule installed_linear_value_reject >> simp[] >> conj_tac
      >- first_assum ACCEPT_TAC >>
      qexistsl_tac [`checked`, `de`, `fl`, `fallback_open`, `mid`, `mc`,

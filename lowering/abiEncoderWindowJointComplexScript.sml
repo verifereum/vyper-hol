@@ -72,7 +72,7 @@ Theorem compile_abi_encode_to_buf_complex_window_joint:
         tn'.t_stor = tn.t_stor /\
         tn'.t_trans = tn.t_trans /\
         tn'.t_imm = tn.t_imm /\
-        !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+        !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
           (s,G,tn) [] (OK t,G',tn')) ==>
   !dst src st out en ctx func s at av sb cap d G tn lo explicit PG.
     compile_abi_encode_to_buf dst src (AbiComplex infos) st = (out,en) /\
@@ -126,7 +126,7 @@ Theorem compile_abi_encode_to_buf_complex_window_joint:
       tn'.t_stor = tn.t_stor /\
       tn'.t_trans = tn.t_trans /\
       tn'.t_imm = tn.t_imm /\
-      !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,G',tn')
 Proof
   strip_tac >> rpt gen_tac >> strip_tac >>
@@ -305,7 +305,7 @@ Resume compile_abi_encode_to_buf_complex_window_joint[member_induction]:
         (!id b sz. id IN sites /\ FLOOKUP t.vs_allocas id = SOME (b,sz) ==>
           i < b \/ b+sz <= i) ==> (i IN tf.t_mem <=> i IN tu.t_mem)) /\
       tf.t_stor = tu.t_stor /\ tf.t_trans = tu.t_trans /\ tf.t_imm = tu.t_imm /\
-      !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (u,Gu,tu) [] (OK t,Gf,tf)` by
     (Induct >> rpt gen_tac >> strip_tac
      >- suspend "members_done" >>
@@ -351,7 +351,7 @@ Resume compile_abi_encode_to_buf_complex_window_joint[members_done]:
      asm_rewrite_tac[] >> decide_tac) >>
   `window_phase ctx func end_st end_st sites [(d,encoded_size)] u u` by
     (irule window_phase_refl >> asm_rewrite_tac[]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (u,Gu,tu) [] (OK u,Gu,tu)` by
     (gen_tac >> irule (cj 1 gas_origin_ptr_path_rules) >> first_assum ACCEPT_TAC) >>
   map_every (fn pat => qpat_assum pat mp_tac)
@@ -362,7 +362,7 @@ Resume compile_abi_encode_to_buf_complex_window_joint[members_done]:
      `!id b sz. id IN sites /\ FLOOKUP u.vs_allocas id = SOME (b,sz) ==> _`,
      `EXISTS (\(_,_,_,dyn). dyn) infos ==> _`,
      `window_member_tail infos ats avs (LENGTH infos) = encoded_size`,
-     `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK u,Gu,tu)`] >>
+     `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK u,Gu,tu)`] >>
   POP_ASSUM_LIST (K ALL_TAC) >> rpt disch_tac >>
   qexistsl_tac [`u`, `Gu`, `tu`] >>
   asm_simp_tac bool_ss [abi_encode_exec_frame_refl] >> first_assum ACCEPT_TAC
@@ -481,7 +481,7 @@ Resume compile_abi_encode_to_buf_complex_window_joint[member_source_path]:
      irule append_scalar_inst_check >>
      asm_simp_tac (srw_ss()) [update_var_def] >>
      rpt strip_tac >> gvs[op_taint_def]) >>
-  `!D. inst_seq_ptr D lo ctx func PG Gu tu [source_inst] u Gs ts` by
+  `!D. inst_seq_ptr F D lo ctx func PG Gu tu [source_inst] u Gs ts` by
     (gen_tac >> pure_rewrite_tac[inst_seq_ptr_def] >>
      qpat_assum `step_inst_base source_inst u = OK source_raw`
        (fn th => pure_rewrite_tac[th]) >>
@@ -505,7 +505,7 @@ Resume compile_abi_encode_to_buf_complex_window_joint[member_source_path]:
      POP_ASSUM_LIST (K ALL_TAC) >> rw[fn_has_code_def, IS_PREFIX_APPEND] >>
      qexists_tac `bb` >> qpat_x_assum `bb.bb_instructions = _` SUBST1_TAC >>
      asm_rewrite_tac[GSYM APPEND_ASSOC, DROP_LENGTH_APPEND] >> simp[]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (u,Gu,tu) []
     (OK (source_raw with vs_inst_idx := LENGTH prepared.cs_current_insts),Gs,ts)` by
     (gen_tac >>
@@ -528,21 +528,22 @@ Resume compile_abi_encode_to_buf_complex_window_joint[member_source_path]:
      `run_inst_seq [source_inst] u = OK source_raw` by
        (qpat_assum `step_inst_base source_inst u = OK source_raw`
           (fn th => simp[NoAsms, run_inst_seq_def, th])) >>
-     `inst_seq_ptr D lo ctx func PG Gu tu [source_inst] u Gs ts` by metis_tac[] >>
+     `inst_seq_ptr F D lo ctx func PG Gu tu [source_inst] u Gs ts` by metis_tac[] >>
      map_every (fn pat => qpat_assum pat mp_tac)
        [`~u.vs_halted`, `lookup_block u.vs_current_bb func.fn_blocks = SOME bb`,
         `isPREFIX [source_inst] (DROP u.vs_inst_idx bb.bb_instructions)`,
         `EVERY _ [source_inst]`, `run_inst_seq_mem_ok [source_inst] u`,
-        `inst_seq_ptr D lo ctx func PG Gu tu [source_inst] u Gs ts`,
+        `inst_seq_ptr F D lo ctx func PG Gu tu [source_inst] u Gs ts`,
         `run_inst_seq [source_inst] u = OK source_raw`,
         `u.vs_inst_idx + 1 = LENGTH prepared.cs_current_insts`,
         `Abbrev (source_inst = _)`] >>
      POP_ASSUM_LIST (K ALL_TAC) >> rpt disch_tac >>
      `(ctx_has_dalloca ctx ==>
         !pre i post v. [source_inst] = pre ++ i::post /\
-          run_inst_seq pre u = OK v ==> dalloca_no_wrap i v)` by
+          run_inst_seq pre u = OK v ==> dalloca_no_wrap i v /\
+            (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i v))` by
        simp[NoAsms, Once EQ_SYM_EQ, APPEND_EQ_SING, Abbr `source_inst`, mk_inst_def] >>
-     drule_all run_inst_seq_gas_origin_ptr_path >>
+     drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
      simp_tac (srw_ss()) [Abbr `source_inst`, mk_inst_def] >>
      asm_rewrite_tac[] >> metis_tac[]) >>
   `window_phase ctx func current prepared sites [(d,encoded_size)] u
@@ -768,7 +769,7 @@ Resume compile_abi_encode_to_buf_complex_window_joint[member_head_path]:
      irule append_scalar_inst_check >>
      asm_simp_tac (srw_ss()) [update_var_def] >>
      rpt strip_tac >> gvs[op_taint_def]) >>
-  `!D. inst_seq_ptr D lo ctx func PG Gs ts [head_inst] us Gh th` by
+  `!D. inst_seq_ptr F D lo ctx func PG Gs ts [head_inst] us Gh th` by
     (gen_tac >> pure_rewrite_tac[inst_seq_ptr_def] >>
      qpat_assum `step_inst_base head_inst us = OK head_raw`
        (fn th => pure_rewrite_tac[th]) >>
@@ -793,7 +794,7 @@ Resume compile_abi_encode_to_buf_complex_window_joint[member_head_path]:
      rename1 `lookup_block _ _ = SOME head_bb` >>
      qexists_tac `head_bb` >> qpat_x_assum `head_bb.bb_instructions = _` SUBST1_TAC >>
      asm_rewrite_tac[GSYM APPEND_ASSOC, DROP_LENGTH_APPEND] >> simp[]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (us,Gs,ts) []
     (OK (head_raw with vs_inst_idx := LENGTH ready.cs_current_insts),Gh,th)` by
     (gen_tac >>
@@ -816,21 +817,22 @@ Resume compile_abi_encode_to_buf_complex_window_joint[member_head_path]:
      `run_inst_seq [head_inst] us = OK head_raw` by
        (qpat_assum `step_inst_base head_inst us = OK head_raw`
           (fn th => simp[NoAsms, run_inst_seq_def, th])) >>
-     `inst_seq_ptr D lo ctx func PG Gs ts [head_inst] us Gh th` by metis_tac[] >>
+     `inst_seq_ptr F D lo ctx func PG Gs ts [head_inst] us Gh th` by metis_tac[] >>
      map_every (fn pat => qpat_assum pat mp_tac)
        [`~us.vs_halted`, `lookup_block us.vs_current_bb func.fn_blocks = SOME head_bb`,
         `isPREFIX [head_inst] (DROP us.vs_inst_idx head_bb.bb_instructions)`,
         `EVERY _ [head_inst]`, `run_inst_seq_mem_ok [head_inst] us`,
-        `inst_seq_ptr D lo ctx func PG Gs ts [head_inst] us Gh th`,
+        `inst_seq_ptr F D lo ctx func PG Gs ts [head_inst] us Gh th`,
         `run_inst_seq [head_inst] us = OK head_raw`,
         `us.vs_inst_idx + 1 = LENGTH ready.cs_current_insts`,
         `Abbrev (head_inst = _)`] >>
      POP_ASSUM_LIST (K ALL_TAC) >> rpt disch_tac >>
      `(ctx_has_dalloca ctx ==>
         !pre i post v. [head_inst] = pre ++ i::post /\
-          run_inst_seq pre us = OK v ==> dalloca_no_wrap i v)` by
+          run_inst_seq pre us = OK v ==> dalloca_no_wrap i v /\
+            (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i v))` by
        simp[NoAsms, Once EQ_SYM_EQ, APPEND_EQ_SING, Abbr `head_inst`, mk_inst_def] >>
-     drule_all run_inst_seq_gas_origin_ptr_path >>
+     drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
      simp_tac (srw_ss()) [Abbr `head_inst`, mk_inst_def] >>
      asm_rewrite_tac[] >> metis_tac[]) >>
   `window_phase ctx func prepared ready sites [(d,encoded_size)] us
@@ -2039,29 +2041,29 @@ Resume compile_abi_encode_to_buf_complex_window_joint[member_static_tail]:
         `tf.t_imm=tc.t_imm`,`tc.t_imm=th.t_imm`,`th.t_imm=ts.t_imm`,
         `ts.t_imm=tu.t_imm`] >>
      POP_ASSUM_LIST (K ALL_TAC) >> simp_tac bool_ss []) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (u,Gu,tu) [] (OK tail_actual,Gf,tf)` by
     (gen_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (u,Gu,tu) [] (OK us,Gs,ts)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (u,Gu,tu) [] (OK us,Gs,ts)`
        (qspec_then `D` mp_tac) >>
      disch_then (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
      disch_then (qspecl_then [`us`,`Gs`,`ts`,`[]`,`OK uh`,`Gh`,`th`] mp_tac) >>
      (impl_tac >- (conj_tac >- REFL_TAC >>
-       qpat_assum `!D. gas_origin_ptr_path _ (us,Gs,ts) [] (OK uh,Gh,th)`
+       qpat_assum `!D. gas_origin_ptr_path F _ (us,Gs,ts) [] (OK uh,Gh,th)`
          (qspec_then `D` ACCEPT_TAC))) >>
      simp_tac bool_ss [APPEND] >>
      disch_then (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
      disch_then (qspecl_then
        [`uh`,`Gh`,`th`,`[]`,`OK child_actual`,`Gc`,`tc`] mp_tac) >>
      (impl_tac >- (conj_tac >- REFL_TAC >>
-       qpat_assum `!D. gas_origin_ptr_path _ (uh,Gh,th) [] (OK child_actual,Gc,tc)`
+       qpat_assum `!D. gas_origin_ptr_path F _ (uh,Gh,th) [] (OK child_actual,Gc,tc)`
          (qspec_then `D` ACCEPT_TAC))) >>
      simp_tac bool_ss [APPEND] >>
      disch_then (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
      disch_then (qspecl_then
        [`child_actual`,`Gc`,`tc`,`[]`,`OK tail_actual`,`Gf`,`tf`] mp_tac) >>
      (impl_tac >- (conj_tac >- REFL_TAC >>
-       qpat_assum `!D. gas_origin_ptr_path _ (child_actual,Gc,tc) []
+       qpat_assum `!D. gas_origin_ptr_path F _ (child_actual,Gc,tc) []
          (OK tail_actual,Gf,tf)` (qspec_then `D` ACCEPT_TAC))) >>
      simp_tac bool_ss [APPEND]) >>
   qexistsl_tac [`tail_actual`,`Gf`,`tf`] >>
@@ -2193,7 +2195,7 @@ Resume compile_abi_encode_to_buf_complex_window_joint[parent_assembly]:
      `!i. (i < d \/ d+encoded_size <= i) /\ _ ==>
        (i IN tf.t_mem <=> i IN tn.t_mem)`,
      `tf.t_stor = tn.t_stor`, `tf.t_trans = tn.t_trans`, `tf.t_imm = tn.t_imm`,
-     `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+     `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK t,Gf,tf)`, `out = Lit _`] >>
   POP_ASSUM_LIST (K ALL_TAC) >> rpt disch_tac >>
   asm_rewrite_tac[] >>
@@ -3605,27 +3607,27 @@ Resume compile_abi_encode_to_buf_complex_window_joint[member_dynamic_tail]:
         `~(d+head_offset<=i /\ i<d+head_offset+32)`,
         `~(slot<=i /\ i<slot+32)`] >>
      POP_ASSUM_LIST (K ALL_TAC) >> tautLib.TAUT_TAC) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (u,Gu,tu) [] (OK child_actual,Gc,tc)` by
     (gen_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (u,Gu,tu) [] (OK us,Gs,ts)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (u,Gu,tu) [] (OK us,Gs,ts)`
        (qspec_then `D` mp_tac) >>
      disch_then (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
      disch_then (qspecl_then [`us`,`Gs`,`ts`,`[]`,`OK dyn_actual`,`Gp`,`tp`] mp_tac) >>
      (impl_tac >- (conj_tac >- REFL_TAC >>
-       qpat_assum `!D. gas_origin_ptr_path _ (us,Gs,ts) [] (OK dyn_actual,Gp,tp)`
+       qpat_assum `!D. gas_origin_ptr_path F _ (us,Gs,ts) [] (OK dyn_actual,Gp,tp)`
          (qspec_then `D` ACCEPT_TAC))) >> simp_tac bool_ss [APPEND] >>
      disch_then (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
      disch_then (qspecl_then
        [`dyn_actual`,`Gp`,`tp`,`[]`,`OK body_actual`,`Gb`,`tb`] mp_tac) >>
      (impl_tac >- (conj_tac >- REFL_TAC >>
-       qpat_assum `!D. gas_origin_ptr_path _ (dyn_actual,Gp,tp) [] (OK body_actual,Gb,tb)`
+       qpat_assum `!D. gas_origin_ptr_path F _ (dyn_actual,Gp,tp) [] (OK body_actual,Gb,tb)`
          (qspec_then `D` ACCEPT_TAC))) >> simp_tac bool_ss [APPEND] >>
      disch_then (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
      disch_then (qspecl_then
        [`body_actual`,`Gb`,`tb`,`[]`,`OK child_actual`,`Gc`,`tc`] mp_tac) >>
      (impl_tac >- (conj_tac >- REFL_TAC >>
-       qpat_assum `!D. gas_origin_ptr_path _ (body_actual,Gb,tb) [] (OK child_actual,Gc,tc)`
+       qpat_assum `!D. gas_origin_ptr_path F _ (body_actual,Gb,tb) [] (OK child_actual,Gc,tc)`
          (qspec_then `D` ACCEPT_TAC))) >> simp_tac bool_ss [APPEND]) >>
   `tc.t_stor=tu.t_stor /\ tc.t_trans=tu.t_trans /\ tc.t_imm=tu.t_imm` by
     (map_every (fn pat => qpat_assum pat mp_tac)
@@ -3719,15 +3721,15 @@ Resume compile_abi_encode_to_buf_complex_window_joint[member_dynamic_tail]:
         `tf.t_trans=tc.t_trans`,`tc.t_trans=tu.t_trans`,
         `tf.t_imm=tc.t_imm`,`tc.t_imm=tu.t_imm`] >>
      POP_ASSUM_LIST (K ALL_TAC) >> simp_tac bool_ss []) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (u,Gu,tu) [] (OK tail_actual,Gf,tf)` by
-    (gen_tac >> qpat_assum `!D. gas_origin_ptr_path _ (u,Gu,tu) [] (OK child_actual,Gc,tc)`
+    (gen_tac >> qpat_assum `!D. gas_origin_ptr_path F _ (u,Gu,tu) [] (OK child_actual,Gc,tc)`
        (qspec_then `D` mp_tac) >>
      disch_then (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
      disch_then (qspecl_then
        [`child_actual`,`Gc`,`tc`,`[]`,`OK tail_actual`,`Gf`,`tf`] mp_tac) >>
      (impl_tac >- (conj_tac >- REFL_TAC >>
-       qpat_assum `!D. gas_origin_ptr_path _ (child_actual,Gc,tc) [] (OK tail_actual,Gf,tf)`
+       qpat_assum `!D. gas_origin_ptr_path F _ (child_actual,Gc,tc) [] (OK tail_actual,Gf,tf)`
          (qspec_then `D` ACCEPT_TAC))) >> simp_tac bool_ss [APPEND]) >>
   qexistsl_tac [`tail_actual`,`Gf`,`tf`] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
@@ -4250,7 +4252,7 @@ Resume compile_abi_encode_to_buf_complex_window_joint[parent_dynamic]:
        [`en.cs_current_insts = _`,`Abbrev (ld = _)`,`Abbrev (q = _)`] >>
      POP_ASSUM_LIST (K ALL_TAC) >> rpt disch_tac >>
      asm_simp_tac (srw_ss()) [Abbr `ld`,Abbr `q`]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (v,Gv,tv) [] (OK t,Gload,tt)` by
     (gen_tac >>
      `?bb. lookup_block v.vs_current_bb func.fn_blocks=SOME bb /\
@@ -4273,7 +4275,7 @@ Resume compile_abi_encode_to_buf_complex_window_joint[parent_dynamic]:
         irule wordLoadStorePtrTheory.ptr_inst_ok_mload >>
         conj_tac >- (first_assum ACCEPT_TAC) >>
         first_assum ACCEPT_TAC) >>
-     `inst_seq_ptr D lo ctx func PG Gv tv [ld] v Gload tt` by
+     `inst_seq_ptr F D lo ctx func PG Gv tv [ld] v Gload tt` by
        (`step_inst_base ld v=OK raw_load` by
           (qpat_assum `raw_load=update_var q (mload slot v) v`
              (fn th => pure_rewrite_tac [th]) >> first_assum ACCEPT_TAC) >>
@@ -4309,10 +4311,11 @@ Resume compile_abi_encode_to_buf_complex_window_joint[parent_dynamic]:
        simp_tac (srw_ss()) [NoAsms,EVERY_DEF,Abbr `ld`,mk_inst_def,is_terminator_def] >>
      `(ctx_has_dalloca ctx ==>
         !pre i post u. [ld] = pre ++ i::post /\
-          run_inst_seq pre v = OK u ==> dalloca_no_wrap i u)` by
+          run_inst_seq pre v = OK u ==> dalloca_no_wrap i u /\
+            (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
        simp[NoAsms, Once EQ_SYM_EQ, APPEND_EQ_SING, Abbr `ld`, mk_inst_def] >>
      mp_tac (Q.SPECL [`[ld]`,`v`,`raw_load`,`Gv`,`tv`,`Gload`,`tt`,`ctx`,`func`,`bb`]
-       run_inst_seq_gas_origin_ptr_path) >>
+       (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path)) >>
      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
      qpat_assum `v.vs_inst_idx+1=LENGTH en.cs_current_insts`
        (fn ix => qpat_assum `Abbrev (t = _)` (fn endpoint =>
@@ -4431,10 +4434,10 @@ Resume compile_abi_encode_to_buf_complex_window_joint[parent_dynamic]:
         `tt.t_trans=tv.t_trans`,`tv.t_trans=tu.t_trans`,`tu.t_trans=tn.t_trans`,
         `tt.t_imm=tv.t_imm`,`tv.t_imm=tu.t_imm`,`tu.t_imm=tn.t_imm`] >>
      POP_ASSUM_LIST (K ALL_TAC) >> simp_tac bool_ss []) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK t,Gload,tt)` by
     (gen_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (OK u,Gu,tu)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] (OK u,Gu,tu)`
        (qspec_then `D` mp_tac) >>
      disch_then (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
      disch_then (qspecl_then [`u`,`Gu`,`tu`,`[]`,`OK v`,`Gv`,`tv`] mp_tac) >>
@@ -4462,7 +4465,7 @@ Resume compile_abi_encode_to_buf_complex_window_joint[parent_dynamic]:
      `!x. not_fresh_at st x ==> FLOOKUP Gload x=_ /\ _`,
      `!i. (i<d \/ d+encoded_size<=i) /\ _ ==> (i IN tt.t_mem <=> i IN tn.t_mem)`,
      `tt.t_stor=tn.t_stor`,`tt.t_trans=tn.t_trans`,`tt.t_imm=tn.t_imm`,
-     `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gload,tt)`] >>
+     `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gload,tt)`] >>
   POP_ASSUM_LIST (K ALL_TAC) >> rpt disch_tac >>
   asm_rewrite_tac[] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED

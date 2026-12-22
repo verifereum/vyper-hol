@@ -11,7 +11,7 @@ Theorem array_length_static_joint:
   comp_return (Lit (n2w cnt)) sa = (p,sb) /\
   ~s.vs_halted ==>
   sb = sa /\ eval_operand p s = SOME (n2w cnt) /\
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK s,G,tn)
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK s,G,tn)
 Proof
   simp[comp_return_def] >> strip_tac >> gvs[eval_operand_def] >>
   irule (cj 1 gas_origin_ptr_path_rules) >> simp[]
@@ -38,12 +38,12 @@ Theorem array_length_emit_joint:
            (update_var out w s) /\
     tn' = step_taint (mk_inst sa.cs_next_id opc [bop] [out]) s
             (update_var out w s) tn /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn') /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn') /\
     eval_operand p t = SOME w /\
     ((t with vs_inst_idx := s.vs_inst_idx) with vs_vars := s.vs_vars) = s /\
     (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s)
 Proof
-  strip_tac >> drule_all typed_copy_origin_ptr_emit_op_path >>
+  strip_tac >> drule_all (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_emit_op_path) >>
   disch_then (qspecl_then [`0`, `0`, `explicit`, `PG`] strip_assume_tac) >>
   qexistsl_tac [`out`, `t`, `G'`, `tn'`] >>
   gvs[typed_copy_state_frame_def, update_var_def,
@@ -94,7 +94,7 @@ Theorem array_length_emit_concrete[local]:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   inst_mem_below_frontier (mk_inst sa.cs_next_id opc args [out]) s /\
   inst_dload_in_section (mk_inst sa.cs_next_id opc args [out]) s ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (update_var out w s with vs_inst_idx := LENGTH sb.cs_current_insts),
      step_prov PG G (mk_inst sa.cs_next_id opc args [out]) (update_var out w s),
      step_taint (mk_inst sa.cs_next_id opc args [out]) s (update_var out w s) tn)
@@ -113,7 +113,7 @@ Proof
   `get_instruction bb s.vs_inst_idx =
     SOME (mk_inst sa.cs_next_id opc args [out])` by
     (first_x_assum (qspec_then `0` mp_tac) >> gvs[]) >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (update_var out w s with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G (mk_inst sa.cs_next_id opc args [out]) (update_var out w s),
      step_taint (mk_inst sa.cs_next_id opc args [out]) s (update_var out w s) tn)` by
@@ -162,7 +162,7 @@ Theorem array_length_step_joint[local]:
   fn_has_code sa sb func /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (update_var out w s with vs_inst_idx := LENGTH sb.cs_current_insts),
      step_prov PG G (mk_inst sa.cs_next_id opc args [out]) (update_var out w s),
      step_taint (mk_inst sa.cs_next_id opc args [out]) s (update_var out w s) tn) /\
@@ -293,7 +293,7 @@ Theorem array_length_loader_joint[local]:
   fn_has_code sa sb func /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn') /\
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn') /\
   eval_operand p t = SOME w /\ ~t.vs_halted /\
   t.vs_current_bb = sb.cs_current_bb /\
   t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -349,7 +349,7 @@ Theorem array_length_joint:
     array_length_loader_ok ctor imm loc bop w sa p sb lo ctx func PG
       s G tn t G' tn') ==>
   ?t G' tn'.
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn') /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn') /\
     eval_operand p t = SOME (if dyn then w else n2w cnt) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\

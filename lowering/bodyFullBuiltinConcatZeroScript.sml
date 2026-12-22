@@ -16,7 +16,7 @@ Theorem concat_offset_zero_full:
   s.vs_inst_idx = LENGTH sc.cs_current_insts /\
   alloca_history func s /\ alloca_inv s /\ allocas_from lo s ==>
   ?t tn'.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G,tn')) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G,tn')) /\
     t = (mstore (w2n ow) 0w s with vs_inst_idx := LENGTH sc'.cs_current_insts) /\
     t.vs_current_bb = sc'.cs_current_bb /\
     t.vs_inst_idx = LENGTH sc'.cs_current_insts /\ ~t.vs_halted /\
@@ -71,7 +71,7 @@ Proof
      simp_tac bool_ss [ifexp_materialize_mstore_ghost]) >>
   `tn' = step_taint (mk_inst sc.cs_next_id MSTORE [Var oq; Lit 0w] []) s raw tn` by
     (qpat_assum `Abbrev (tn' = _)` (ACCEPT_TAC o REWRITE_RULE [markerTheory.Abbrev_def])) >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn
+  `!D. inst_seq_ptr F D lo ctx func PG G tn
       [mk_inst sc.cs_next_id MSTORE [Var oq; Lit 0w] []] s G tn'` by
     (gen_tac >> pure_rewrite_tac[inst_seq_ptr_def] >>
      asm_rewrite_tac[] >> simp_tac (srw_ss()) [Once inst_seq_ptr_def, ifexp_materialize_mstore_ghost]) >>
@@ -81,11 +81,12 @@ Proof
   `(ctx_has_dalloca ctx ==>
       !pre i post u. [mk_inst sc.cs_next_id MSTORE [Var oq; Lit 0w] []] =
         pre ++ i::post /\ run_inst_seq pre s = OK u ==>
-        unitTransformDefs$dalloca_no_wrap i u)` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+        unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (rpt strip_tac >> qsuff_tac `i.inst_opcode <> DALLOCA` >- simp[] >>
      qpat_x_assum `[_] = _ ++ _` (mp_tac o SYM) >>
      simp[listTheory.APPEND_EQ_SING] >> strip_tac >> simp[mk_inst_def]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (raw with vs_inst_idx := LENGTH sc'.cs_current_insts),G,tn')` by
     (gen_tac >> irule emitted_origin_ptr_path >>
      conj_tac >- first_assum ACCEPT_TAC >>

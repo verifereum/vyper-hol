@@ -21,7 +21,7 @@ Theorem scalar_op_fixed_ok[local]:
   compile_type_convert x tc sa = (out,sb) /\
   op_prov G x = NONE /\ op_taint tn x = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   run_inst_seq (emitted_insts sa sb) s = OK t ==>
-  ?H th. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
+  ?H th. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
     op_prov H out = NONE /\ op_taint th out = {} /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
       op_taint th (Var p) = op_taint tn (Var p)) /\
@@ -53,7 +53,7 @@ Theorem scalar_op_fixed_abort[local]:
   compile_type_convert x tc sa = (out,sb) /\
   op_prov G x = NONE /\ op_taint tn x = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   run_inst_seq (emitted_insts sa sb) s = Abort err t ==>
-  ?H th. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
+  ?H th. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
       op_taint th (Var p) = op_taint tn (Var p)) /\
     th.t_mem = tn.t_mem /\ th.t_stor = tn.t_stor /\
@@ -106,7 +106,7 @@ Theorem scalar_convert_uniform_ok[local]:
     | _ => mk_convert_op src dst) sa = (out,sb) /\
   op_prov G x = NONE /\ op_taint tn x = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   run_inst_seq (emitted_insts sa sb) s = OK t ==>
-  ?H th. (!D. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th) /\
+  ?H th. (!D. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H th) /\
     op_prov H out = NONE /\ op_taint th out = {} /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
       op_taint th (Var p) = op_taint tn (Var p)) /\
@@ -130,7 +130,7 @@ Theorem scalar_convert_uniform_abort[local]:
     | _ => mk_convert_op src dst) sa = (out,sb) /\
   op_prov G x = NONE /\ op_taint tn x = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   run_inst_seq (emitted_insts sa sb) s = Abort err t ==>
-  ?H th. (!D. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th) /\
+  ?H th. (!D. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H th) /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
       op_taint th (Var p) = op_taint tn (Var p)) /\
     th.t_mem = tn.t_mem /\ th.t_stor = tn.t_stor /\
@@ -186,7 +186,7 @@ Theorem scalar_convert_run_origin:
   run_inst_seq (emitted_insts sa sb) s = r /\
   ((?t. r = OK t) \/ (?a t. r = Abort a t)) ==>
   ?H th j.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (exec_result_map (\t. t with vs_inst_idx := j) r,H,th)) /\
     (!a t. r = Abort a t /\ MEM fn ctx.ctx_functions ==>
       (ALL_DISTINCT (FLAT (MAP fn_labels ctx.ctx_functions)) ==>
@@ -215,13 +215,14 @@ Proof
   Cases_on `r` >> gvs[] >>
   `(ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
+      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
     (rpt strip_tac >> gvs[EVERY_APPEND, dalloca_no_wrap_non_dalloca])
   >- (drule_all scalar_convert_uniform_ok >>
       disch_then (qspecl_then [`fn`,`PG`] strip_assume_tac) >>
       qexistsl [`H`,`th`] >>
       simp[exec_result_map_def] >> gen_tac >>
-      `inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s H th` by
+      `inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s H th` by
         (irule bodyFullAllocGenericTheory.inst_seq_ptr_lower_bound_from_alloca_next >> simp[] >> qexists `0` >> simp[]) >>
       `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
         (emitted_insts sa sb)` by fs[EVERY_MEM] >>
@@ -232,11 +233,11 @@ Proof
       drule_all run_inst_seq_gas_origin_ptr_path >> simp[]) >>
   drule_all scalar_convert_uniform_abort >>
   disch_then (qspecl_then [`fn`,`PG`] strip_assume_tac) >>
-  `!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s H th` by
+  `!D. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s H th` by
     (gen_tac >> irule bodyFullAllocGenericTheory.inst_seq_ptr_lower_bound_from_alloca_next >> simp[] >> qexists `0` >> simp[]) >>
   `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by simp[] >>
   `isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions)` by simp[] >>
-  drule_all run_inst_seq_abort_origin_ptr_cursor >> strip_tac >>
+  drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_abort_origin_ptr_cursor) >> strip_tac >>
   `writes_fresh sa (emitted_insts sa sb)` by metis_tac[straight_fresh_def] >>
   qexistsl [`H`,`th`,`j`] >> simp[exec_result_map_def] >>
   strip_tac >> drule_all fetched_fresh_write_abort_exit_facts >> simp[]

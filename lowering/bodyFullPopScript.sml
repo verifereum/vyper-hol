@@ -111,8 +111,8 @@ Theorem pop_full_ghost_cursor_unique[local]:
   !code s t G tn H tm H' tm' k.
     EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) code /\
     run_inst_seq code s = OK t /\
-    inst_seq_ptr D1 lo ctx fn PG G tn code s H tm /\
-    inst_seq_ptr D2 lo ctx fn PG G tn code (s with vs_inst_idx := k) H' tm' ==>
+    inst_seq_ptr F D1 lo ctx fn PG G tn code s H tm /\
+    inst_seq_ptr F D2 lo ctx fn PG G tn code (s with vs_inst_idx := k) H' tm' ==>
     H' = H /\ tm' = tm
 Proof
   Induct >> simp[run_inst_seq_def, inst_seq_ptr_def] >>
@@ -179,7 +179,7 @@ Theorem pop_full_memory_load[local]:
   ?u G' tn'.
     u = update_var out (mload (w2n w) s) s /\
     step_inst_base (mk_inst id MLOAD [Var p] [out]) s = OK u /\
-    (!D. inst_seq_ptr D lo ctx fn PG G tn
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn
       [mk_inst id MLOAD [Var p] [out]] s G' tn') /\
     op_taint tn' (Var out) = {} /\ op_prov G' (Var out) = NONE /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
@@ -211,8 +211,8 @@ Theorem pop_full_memory_load_uniform[local]:
   ptr_covers G tn p s 32 /\ lookup_var p s = SOME w /\
   mem_word_taint tn.t_mem (w2n w) = {} /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-  inst_seq_ptr D0 lo ctx fn PG G tn [mk_inst id MLOAD [Var p] [out]] s H tm ==>
-  !D k. inst_seq_ptr D lo ctx fn PG G tn
+  inst_seq_ptr F D0 lo ctx fn PG G tn [mk_inst id MLOAD [Var p] [out]] s H tm ==>
+  !D k. inst_seq_ptr F D lo ctx fn PG G tn
     [mk_inst id MLOAD [Var p] [out]] (s with vs_inst_idx := k) H tm
 Proof
   rpt strip_tac >>
@@ -238,7 +238,7 @@ Theorem pop_full_bool_pair[local]:
   run_inst_seq [mk_inst id ISZERO [x] [a];
     mk_inst (id+1) ISZERO [Var a] [b]] s = OK t ==>
   ?G' tn'.
-    (!D. inst_seq_ptr D lo ctx fn PG G tn
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn
       [mk_inst id ISZERO [x] [a]; mk_inst (id+1) ISZERO [Var a] [b]] s G' tn') /\
     op_prov G' (Var b) = NONE /\ op_taint tn' (Var b) = {} /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
@@ -306,7 +306,7 @@ Theorem pop_full_memory_prefix[local]:
     mk_inst (id+1) ISZERO [Var x0] [x1];
     mk_inst (id+2) ISZERO [Var x1] [x2]] s = OK v ==>
   ?G' tn'.
-    (!D. inst_seq_ptr D lo ctx fn PG G tn
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn
       [mk_inst id MLOAD [Var p] [x0];
        mk_inst (id+1) ISZERO [Var x0] [x1];
        mk_inst (id+2) ISZERO [Var x1] [x2]] s G' tn') /\
@@ -373,7 +373,7 @@ Theorem pop_full_scalar_step[local]:
   step_inst_base (mk_inst id opc ops [out]) s = OK u /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?G' tn'.
-    (!D. inst_seq_ptr D lo ctx fn PG G tn [mk_inst id opc ops [out]] s G' tn') /\
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn [mk_inst id opc ops [out]] s G' tn') /\
     op_prov G' (Var out) = NONE /\ op_taint tn' (Var out) = {} /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
@@ -407,7 +407,7 @@ Theorem pop_full_scalar_sequence[local]:
   (!op. op IN A ==> op_prov G op = NONE /\ op_taint tn op = {}) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\ run_inst_seq code s = OK t ==>
   ?G' tn'.
-    (!D. inst_seq_ptr D lo ctx fn PG G tn code s G' tn') /\
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn code s G' tn') /\
     (!op. op IN B ==> op_prov G' op = NONE /\ op_taint tn' op = {}) /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
@@ -415,7 +415,7 @@ Theorem pop_full_scalar_sequence[local]:
       op_taint tn' (Var x) = op_taint tn (Var x))
 Proof
   strip_tac >>
-  `!D. ?H tm. inst_seq_ptr D 0 ctx fn PG G tn code s H tm /\
+  `!D. ?H tm. inst_seq_ptr F D 0 ctx fn PG G tn code s H tm /\
     (!op. op IN B ==> op_prov H op = NONE /\ op_taint tm op = {}) /\
     tm.t_mem = tn.t_mem /\ tm.t_stor = tn.t_stor /\
     tm.t_trans = tn.t_trans /\ tm.t_imm = tn.t_imm /\
@@ -443,7 +443,7 @@ Theorem pop_full_memory_scalar_chunk[local]:
       mk_inst (id+1) ISZERO [Var x1] [x2];
       mk_inst (id+2) ASSERT [Var x2] [];
       mk_inst (id+3) SUB [Var x0; Lit 1w] [x3]] s = OK u /\
-    (!D. inst_seq_ptr D lo ctx fn PG G tn
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn
       [mk_inst id ISZERO [Var x0] [x1];
        mk_inst (id+1) ISZERO [Var x1] [x2];
        mk_inst (id+2) ASSERT [Var x2] [];
@@ -487,12 +487,12 @@ Theorem pop_full_memory_scalar_chunk_uniform[local]:
   lookup_var x0 s = SOME n /\ n <> 0w /\
   op_prov G (Var x0) = NONE /\ op_taint tn (Var x0) = {} /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-  inst_seq_ptr D0 lo ctx fn PG G tn
+  inst_seq_ptr F D0 lo ctx fn PG G tn
     [mk_inst id ISZERO [Var x0] [x1];
      mk_inst (id+1) ISZERO [Var x1] [x2];
      mk_inst (id+2) ASSERT [Var x2] [];
      mk_inst (id+3) SUB [Var x0; Lit 1w] [x3]] s H tm ==>
-  !D k. inst_seq_ptr D lo ctx fn PG G tn
+  !D k. inst_seq_ptr F D lo ctx fn PG G tn
     [mk_inst id ISZERO [Var x0] [x1];
      mk_inst (id+1) ISZERO [Var x1] [x2];
      mk_inst (id+2) ASSERT [Var x2] [];
@@ -523,7 +523,7 @@ Theorem pop_full_add_step[local]:
   ?u G' tn'.
     u = update_var out (a+b) s /\
     step_inst_base (mk_inst id ADD [left;right] [out]) s = OK u /\
-    (!D. inst_seq_ptr D lo ctx fn PG G tn
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn
       [mk_inst id ADD [left;right] [out]] s G' tn') /\
     op_prov G' (Var out) = first_prov G [left;right] /\
     op_taint tn' (Var out) = {} /\
@@ -556,8 +556,8 @@ Theorem pop_full_add_step_uniform[local]:
   op_taint tn left = {} /\ op_taint tn right = {} /\
   eval_operand left s = SOME a /\ eval_operand right s = SOME b /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-  inst_seq_ptr D0 lo ctx fn PG G tn [mk_inst id ADD [left;right] [out]] s H tm ==>
-  !D k. inst_seq_ptr D lo ctx fn PG G tn
+  inst_seq_ptr F D0 lo ctx fn PG G tn [mk_inst id ADD [left;right] [out]] s H tm ==>
+  !D k. inst_seq_ptr F D lo ctx fn PG G tn
     [mk_inst id ADD [left;right] [out]] (s with vs_inst_idx := k) H tm
 Proof
   rpt strip_tac >>
@@ -582,8 +582,8 @@ Theorem pop_full_scalar_step_uniform[local]:
   EVERY (\op. op_taint tn op = {} /\ op_prov G op = NONE) ops /\
   step_inst_base (mk_inst id opc ops [out]) s = OK u /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-  inst_seq_ptr D0 lo ctx fn PG G tn [mk_inst id opc ops [out]] s H tm ==>
-  !D k. inst_seq_ptr D lo ctx fn PG G tn
+  inst_seq_ptr F D0 lo ctx fn PG G tn [mk_inst id opc ops [out]] s H tm ==>
+  !D k. inst_seq_ptr F D lo ctx fn PG G tn
     [mk_inst id opc ops [out]] (s with vs_inst_idx := k) H tm
 Proof
   rpt strip_tac >>
@@ -661,7 +661,7 @@ Theorem pop_full_memory_store[local]:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   step_inst_base (mk_inst id MSTORE [Var p; value] []) s =
     OK (mstore (w2n a) w s) /\
-  (!D. inst_seq_ptr D lo ctx fn PG G tn
+  (!D. inst_seq_ptr F D lo ctx fn PG G tn
     [mk_inst id MSTORE [Var p; value] []] s G tn)
 Proof
   strip_tac >>
@@ -681,7 +681,7 @@ Theorem pop_full_memory_store_uniform[local]:
   eval_operand value s = SOME w /\ op_taint tn value = {} /\
   mem_word_taint tn.t_mem (w2n a) = {} /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  !D k. inst_seq_ptr D lo ctx fn PG G tn
+  !D k. inst_seq_ptr F D lo ctx fn PG G tn
     [mk_inst id MSTORE [Var p; value] []] (s with vs_inst_idx := k) G tn
 Proof
   rpt strip_tac >>
@@ -703,7 +703,7 @@ Theorem pop_full_memory_address_tail[local]:
     run_inst_seq [mk_inst j ADD [Var p;Lit 32w] [x4];
       mk_inst (j+1) MUL [Var x3;Lit (n2w esz)] [x5];
       mk_inst (j+2) ADD [Var x4;Var x5] [x6]] s = OK u /\
-    (!D k. inst_seq_ptr D lo ctx fn PG G tn
+    (!D k. inst_seq_ptr F D lo ctx fn PG G tn
       [mk_inst j ADD [Var p;Lit 32w] [x4];
        mk_inst (j+1) MUL [Var x3;Lit (n2w esz)] [x5];
        mk_inst (j+2) ADD [Var x4;Var x5] [x6]]
@@ -754,15 +754,15 @@ Proof
   (impl_tac >- simp[]) >> strip_tac >>
   rename1 `op_prov H (Var x6) = first_prov G'' [Var x4;Var x5]` >>
   rename1 `op_taint tm (Var x6) = {}` >>
-  `!D k. inst_seq_ptr D lo ctx fn PG G tn
+  `!D k. inst_seq_ptr F D lo ctx fn PG G tn
     [mk_inst j ADD [Var p;Lit 32w] [x4]] (s with vs_inst_idx := k) G' tn'` by
     (rpt gen_tac >> irule pop_full_add_step_uniform >>
      simp[eval_operand_def, op_taint_def]) >>
-  `!D k. inst_seq_ptr D lo ctx fn PG G' tn'
+  `!D k. inst_seq_ptr F D lo ctx fn PG G' tn'
     [mk_inst (j+1) MUL [Var x3;Lit (n2w esz)] [x5]]
     (s1 with vs_inst_idx := k) G'' tn''` by
     (metis_tac[pop_full_scalar_step_uniform]) >>
-  `!D k. inst_seq_ptr D lo ctx fn PG G'' tn''
+  `!D k. inst_seq_ptr F D lo ctx fn PG G'' tn''
     [mk_inst (j+2) ADD [Var x4;Var x5] [x6]]
     (s2 with vs_inst_idx := k) H tm` by
     (metis_tac[pop_full_add_step_uniform]) >>
@@ -804,7 +804,7 @@ Theorem pop_full_memory_checked_run[local]:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?u G' tn'.
     run_inst_seq (memory_pop_insts (Var p) id esz x0 x1 x2 x3 x4 x5 x6) s = OK u /\
-    (!D. inst_seq_ptr D lo ctx fn PG G tn
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn
       (memory_pop_insts (Var p) id esz x0 x1 x2 x3 x4 x5 x6) s G' tn') /\
     op_prov G' (Var x6) = op_prov G (Var p) /\ op_taint tn' (Var x6) = {} /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
@@ -864,17 +864,17 @@ Proof
   disch_then (qspecl_then [`id+6`, `fn`, `esz`, `PG`] strip_assume_tac) >>
   rename1 `op_prov H (Var x6) = op_prov G'' (Var p)` >>
   rename1 `op_taint tm (Var x6) = {}` >>
-  `!D k. inst_seq_ptr D lo ctx fn PG G tn
+  `!D k. inst_seq_ptr F D lo ctx fn PG G tn
     [mk_inst id MLOAD [Var p] [x0]] (s with vs_inst_idx := k) G' tn'` by
     metis_tac[pop_full_memory_load_uniform] >>
-  `!D k. inst_seq_ptr D lo ctx fn PG G' tn'
+  `!D k. inst_seq_ptr F D lo ctx fn PG G' tn'
     [mk_inst (id+1) ISZERO [Var x0] [x1];
      mk_inst (id+1+1) ISZERO [Var x1] [x2];
      mk_inst (id+1+2) ASSERT [Var x2] [];
      mk_inst (id+1+3) SUB [Var x0;Lit 1w] [x3]]
     (s1 with vs_inst_idx := k) G'' tn''` by
     metis_tac[pop_full_memory_scalar_chunk_uniform] >>
-  `!D k. inst_seq_ptr D lo ctx fn PG G'' tn''
+  `!D k. inst_seq_ptr F D lo ctx fn PG G'' tn''
     [mk_inst (id+5) MSTORE [Var p;Var x3] []]
     (u with vs_inst_idx := k) G'' tn''` by
     metis_tac[pop_full_memory_store_uniform] >>
@@ -891,11 +891,11 @@ Proof
    EVERY (\i. ~is_terminator i.inst_opcode) chunk /\
    EVERY (\i. ~is_terminator i.inst_opcode) store` by
     simp[Abbr `load`, Abbr `chunk`, Abbr `store`, mk_inst_def, is_terminator_def] >>
-  `!D k. inst_seq_ptr D lo ctx fn PG G'' tn'' (store ++ tail)
+  `!D k. inst_seq_ptr F D lo ctx fn PG G'' tn'' (store ++ tail)
     (u with vs_inst_idx := k) H tm` by metis_tac[inst_seq_ptr_uniform_append] >>
-  `!D k. inst_seq_ptr D lo ctx fn PG G' tn' (chunk ++ (store ++ tail))
+  `!D k. inst_seq_ptr F D lo ctx fn PG G' tn' (chunk ++ (store ++ tail))
     (s1 with vs_inst_idx := k) H tm` by metis_tac[inst_seq_ptr_uniform_append] >>
-  `!D k. inst_seq_ptr D lo ctx fn PG G tn
+  `!D k. inst_seq_ptr F D lo ctx fn PG G tn
     (load ++ (chunk ++ (store ++ tail))) (s with vs_inst_idx := k) H tm` by
     metis_tac[inst_seq_ptr_uniform_append] >>
   qexistsl_tac [`u'`, `H`, `tm`] >>
@@ -926,7 +926,7 @@ Theorem pop_full_memory_empty_path[local]:
   get_instruction bb (s.vs_inst_idx + 3) =
     SOME (mk_inst (id+3) ASSERT [Var x2] []) ==>
   ?v G' tn'. !D.
-    gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (Abort Revert_abort v,G',tn')
 Proof
   strip_tac >>
@@ -938,7 +938,7 @@ Proof
   qexistsl_tac [`revert_state (set_returndata []
     (t with vs_inst_idx := s.vs_inst_idx + 3))`, `G'`, `tn'`] >>
   gen_tac >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
      (OK (t with vs_inst_idx := s.vs_inst_idx + 3),G',tn')` by
     (`run_inst_seq_mem_ok [mk_inst id MLOAD [Var p] [x0];
        mk_inst (id+1) ISZERO [Var x0] [x1];
@@ -953,12 +953,13 @@ Proof
          [mk_inst id MLOAD [Var p] [x0];
           mk_inst (id+1) ISZERO [Var x0] [x1];
           mk_inst (id+2) ISZERO [Var x1] [x2]] = pre ++ i::post /\
-         run_inst_seq pre s = OK u ==> dalloca_no_wrap i u)` by
+         run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+         (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
        (rpt strip_tac >>
         qpat_x_assum `_ = _ ++ i::_` (mp_tac o Q.AP_TERM `MEM i`) >>
         simp[] >> disch_then (REPEAT_TCL DISJ_CASES_THEN SUBST1_TAC) >>
-        simp[dalloca_no_wrap_def,mk_inst_def]) >>
-     qpat_assum `!D. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+        simp[dalloca_no_wrap_def,memSafeRunTheory.dalloca_size_bound_def,mk_inst_def]) >>
+     qpat_assum `!D. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
        (qspec_then `D` assume_tac) >>
      drule_all run_inst_seq_gas_origin_ptr_path >>
      simp[mk_inst_def]) >>
@@ -998,7 +999,7 @@ Theorem pop_full_storage_load[local]:
   ?u G' tn'.
     u = update_var out (if tr then tload slot s else sload slot s) s /\
     step_inst_base (mk_inst id (if tr then TLOAD else SLOAD) [hdr] [out]) s = OK u /\
-    (!D k. inst_seq_ptr D lo ctx fn PG G tn
+    (!D k. inst_seq_ptr F D lo ctx fn PG G tn
       [mk_inst id (if tr then TLOAD else SLOAD) [hdr] [out]]
       (s with vs_inst_idx := k) G' tn') /\
     op_prov G' (Var out) = NONE /\ op_taint tn' (Var out) = {} /\
@@ -1041,7 +1042,7 @@ Theorem pop_full_storage_store[local]:
   eval_operand hdr s = SOME slot /\ lookup_var x s = SOME w /\
   op_taint tn hdr = {} /\ op_taint tn (Var x) = {} /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_call_ctx.cc_static ==>
-  !D k. inst_seq_ptr D lo ctx fn PG G tn
+  !D k. inst_seq_ptr F D lo ctx fn PG G tn
     [mk_inst id (if tr then TSTORE else SSTORE) [hdr;Var x] []]
     (s with vs_inst_idx := k) G
     (if tr then tn with t_trans := key_update tn.t_trans slot {}
@@ -1083,7 +1084,7 @@ Theorem pop_full_storage_address_tail[local]:
     run_inst_seq [mk_inst id ADD [hdr;Lit 1w] [x4];
       mk_inst (id+1) MUL [Var x3;Lit (n2w esz)] [x5];
       mk_inst (id+2) ADD [Var x4;Var x5] [x6]] s = OK u /\
-    (!D k. inst_seq_ptr D lo ctx fn PG G tn
+    (!D k. inst_seq_ptr F D lo ctx fn PG G tn
       [mk_inst id ADD [hdr;Lit 1w] [x4];
        mk_inst (id+1) MUL [Var x3;Lit (n2w esz)] [x5];
        mk_inst (id+2) ADD [Var x4;Var x5] [x6]]
@@ -1112,7 +1113,7 @@ Proof
     simp[Abbr `code`,mk_inst_def] >>
   drule_all pop_full_scalar_sequence >>
   disch_then (qspecl_then [`fn`,`PG`] strip_assume_tac) >>
-  `!D k. inst_seq_ptr D lo ctx fn PG G tn code
+  `!D k. inst_seq_ptr F D lo ctx fn PG G tn code
       (s with vs_inst_idx := k) G' tn'` by
     (rpt gen_tac >>
      `run_inst_seq code (s with vs_inst_idx := k) =
@@ -1149,7 +1150,7 @@ Theorem pop_full_storage_checked_run[local]:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_call_ctx.cc_static ==>
   ?u G' tn'.
     run_inst_seq (nested_pop_suffix hdr tr id esz x0 x1 x2 x3 x4 x5 x6) s = OK u /\
-    (!D. inst_seq_ptr D lo ctx fn PG G tn
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn
       (nested_pop_suffix hdr tr id esz x0 x1 x2 x3 x4 x5 x6) s G' tn') /\
     op_prov G' (Var x6) = NONE /\ op_taint tn' (Var x6) = {} /\
     tn'.t_mem = tn.t_mem /\
@@ -1202,7 +1203,7 @@ Proof
     else tn2 with t_stor := key_update tn2.t_stor slot {}` >>
   `step_inst_base (mk_inst (id+5) (if tr then TSTORE else SSTORE) [hdr;Var x3] [])
     s2 = OK s3` by simp[nested_pop_step_store,Abbr `s3`] >>
-  `!D k. inst_seq_ptr D lo ctx fn PG G2 tn2
+  `!D k. inst_seq_ptr F D lo ctx fn PG G2 tn2
     [mk_inst (id+5) (if tr then TSTORE else SSTORE) [hdr;Var x3] []]
     (s2 with vs_inst_idx := k) G2 tm` by
     (qunabbrev_tac `tm` >> irule pop_full_storage_store >> simp[]) >>
@@ -1223,7 +1224,7 @@ Proof
     (SPEC_ALL pop_full_storage_address_tail)) >>
   (impl_tac >- (simp[] >> fs[] >> metis_tac[])) >>
   disch_then (qx_choosel_then [`u`,`G3`,`tn3`] strip_assume_tac) >>
-  `!D k. inst_seq_ptr D lo ctx fn PG G1 tn1
+  `!D k. inst_seq_ptr F D lo ctx fn PG G1 tn1
     [mk_inst (id+1) ISZERO [Var x0] [x1];
      mk_inst (id+1+1) ISZERO [Var x1] [x2];
      mk_inst (id+1+2) ASSERT [Var x2] [];
@@ -1249,11 +1250,11 @@ Proof
      load ++ (chunk ++ (store ++ tail))` by
     simp[nested_pop_suffix_def,Abbr `load`,Abbr `chunk`,Abbr `store`,Abbr `tail`,
       arithmeticTheory.ADD_ASSOC] >>
-  `!D k. inst_seq_ptr D lo ctx fn PG G2 tn2 (store ++ tail)
+  `!D k. inst_seq_ptr F D lo ctx fn PG G2 tn2 (store ++ tail)
      (s2 with vs_inst_idx := k) G3 tn3` by metis_tac[inst_seq_ptr_uniform_append] >>
-  `!D k. inst_seq_ptr D lo ctx fn PG G1 tn1 (chunk ++ (store ++ tail))
+  `!D k. inst_seq_ptr F D lo ctx fn PG G1 tn1 (chunk ++ (store ++ tail))
      (s1 with vs_inst_idx := k) G3 tn3` by metis_tac[inst_seq_ptr_uniform_append] >>
-  `!D k. inst_seq_ptr D lo ctx fn PG G tn (load ++ (chunk ++ (store ++ tail)))
+  `!D k. inst_seq_ptr F D lo ctx fn PG G tn (load ++ (chunk ++ (store ++ tail)))
      (s with vs_inst_idx := k) G3 tn3` by metis_tac[inst_seq_ptr_uniform_append] >>
   qexistsl_tac [`u`,`G3`,`tn3`] >>
   conj_tac >- metis_tac[run_inst_seq_append] >>
@@ -1264,7 +1265,7 @@ Proof
       simp[venom_state_component_equality] >>
     qpat_assum `(s with vs_inst_idx := s.vs_inst_idx) = s`
       (fn cursor_eq =>
-        qpat_assum `!D k. inst_seq_ptr D lo ctx fn PG G tn
+        qpat_assum `!D k. inst_seq_ptr F D lo ctx fn PG G tn
           (load ++ (chunk ++ (store ++ tail))) _ G3 tn3`
           (qspecl_then [`D`,`s.vs_inst_idx`]
             (ACCEPT_TAC o REWRITE_RULE [cursor_eq])))) >>
@@ -1284,7 +1285,7 @@ Theorem pop_full_storage_empty_path[local]:
   get_instruction bb (s.vs_inst_idx+3) =
     SOME (mk_inst (id+3) ASSERT [Var x2] []) ==>
   ?v G' tn'. !D.
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (Abort Revert_abort v,G',tn')
 Proof
   strip_tac >>
@@ -1328,7 +1329,7 @@ Proof
     (simp[Abbr `prefix`,Once run_inst_seq_def] >>
      qpat_assum `u = update_var x0 0w s` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
      first_assum ACCEPT_TAC) >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn prefix s G2 tn2` by
+  `!D. inst_seq_ptr F D lo ctx func PG G tn prefix s G2 tn2` by
     (gen_tac >>
      `prefix = [mk_inst id (if tr then TLOAD else SLOAD) [hdr] [x0]] ++
        [mk_inst (id+1) ISZERO [Var x0] [x1];
@@ -1339,15 +1340,15 @@ Proof
      simp[run_inst_seq_def] >>
      qpat_assum `u = update_var x0 0w s` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
      conj_tac
-     >- (qpat_assum `!D k. inst_seq_ptr D lo ctx func PG G tn _ _ G1 tn1`
+     >- (qpat_assum `!D k. inst_seq_ptr F D lo ctx func PG G tn _ _ G1 tn1`
            (qspecl_then [`D`,`s.vs_inst_idx`]
              (ACCEPT_TAC o SIMP_RULE (srw_ss()) []))) >>
-     qpat_assum `!D. inst_seq_ptr D lo ctx func PG G1 tn1 _ _ G2 tn2`
+     qpat_assum `!D. inst_seq_ptr F D lo ctx func PG G1 tn1 _ _ G2 tn2`
        (qspec_then `D` (ACCEPT_TAC o REWRITE_RULE [arithmeticTheory.ADD1]))) >>
   qexistsl_tac [`revert_state (set_returndata []
     (v with vs_inst_idx := s.vs_inst_idx+3))`,`G2`,`tn2`] >>
   gen_tac >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (v with vs_inst_idx := s.vs_inst_idx+3),G2,tn2)` by
     (`run_inst_seq_mem_ok prefix s` by
        (irule run_inst_seq_mem_ok_every >>
@@ -1358,13 +1359,14 @@ Proof
        (Cases_on `tr` >> simp[Abbr `prefix`,mk_inst_def,is_terminator_def]) >>
      `(ctx_has_dalloca ctx ==> !pre i post u.
          prefix = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
-         dalloca_no_wrap i u)` by
+         dalloca_no_wrap i u /\
+         (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
        (rpt strip_tac >>
         qpat_x_assum `_ = _ ++ i::_` (mp_tac o Q.AP_TERM `MEM i`) >>
         Cases_on `tr` >> simp[Abbr `prefix`] >>
         disch_then (REPEAT_TCL DISJ_CASES_THEN SUBST1_TAC) >>
-        simp[dalloca_no_wrap_def,mk_inst_def]) >>
-     qpat_assum `!D. inst_seq_ptr _ _ _ _ _ _ _ prefix _ _ _`
+        simp[dalloca_no_wrap_def,memSafeRunTheory.dalloca_size_bound_def,mk_inst_def]) >>
+     qpat_assum `!D. inst_seq_ptr F _ _ _ _ _ _ _ prefix _ _ _`
        (qspec_then `D` assume_tac) >>
      drule_all run_inst_seq_gas_origin_ptr_path >>
      Cases_on `tr` >> simp[Abbr `prefix`,mk_inst_def]) >>
@@ -1426,7 +1428,7 @@ Theorem pop_vv_full_of_target[local]:
     expr_body_pre_mods mods cenv cx env (Pop ann bt) es /\
     assign_target_place_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx env bt es ==>
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Pop ann bt) es
 Proof
   rpt gen_tac >> strip_tac >>
@@ -1490,7 +1492,7 @@ Proof
   disch_then (qspecl_then [`st0`, `ArrayT ann (Dynamic n)`, `sa`, `sm`,
      `shadow_sa`, `shadow_sm`, `(rb0,rb1,rb2)`, `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ baseQ baseR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ baseQ baseR` >>
   `eval_expr cx (Pop ann bt) = bind (eval_target_place cx bt) (pop_place cx)` by
     simp[FUN_EQ_THM, Once evaluate_def, bind_def] >>
   asm_rewrite_tac[] >> irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all >>
@@ -1515,7 +1517,7 @@ Proof
   >~ [`storage_trace_domain _ _ _`]
   >- suspend "pop_suffix" >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac >- simp[Abbr `baseR`] >>
   simp[Abbr `baseQ`, Abbr `baseR`] >>
   rpt gen_tac >> Cases_on `res` >> simp[] >>
@@ -1568,7 +1570,7 @@ Theorem pop_scalar_segment[local]:
   ~s.vs_halted /\ s.vs_current_bb = a.cs_current_bb /\
   s.vs_inst_idx = LENGTH a.cs_current_insts ==>
   ?G' tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (u with vs_inst_idx := LENGTH b.cs_current_insts),G',tf)) /\
     u = s with vs_vars := u.vs_vars /\
     (!op. op IN B ==> op_prov G' op = NONE /\ op_taint tf op = {}) /\
@@ -1595,7 +1597,7 @@ Proof
   drule_all_then strip_assume_tac bop_scalar_seq_runtime_frame >>
   qexistsl_tac [`G'`,`tf'`] >> simp[lookup_var_def] >>
   gen_tac >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK (u with vs_inst_idx := LENGTH b.cs_current_insts),G',tf')`
     suffices_by simp[arithmeticTheory.ADD_COMM] >>
   irule emitted_origin_ptr_path >> simp[] >>
@@ -1612,7 +1614,7 @@ Theorem pop_emit_scalar[local]:
   ~s.vs_halted /\ s.vs_current_bb = a.cs_current_bb /\
   s.vs_inst_idx = LENGTH a.cs_current_insts ==>
   ?t G' tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tf)) /\
     t = s with <|vs_vars := t.vs_vars; vs_inst_idx := LENGTH b.cs_current_insts|> /\
     ~t.vs_halted /\ t.vs_inst_idx = LENGTH b.cs_current_insts /\
     t.vs_current_bb = b.cs_current_bb /\ t.vs_labels = s.vs_labels /\
@@ -1656,7 +1658,7 @@ Theorem pop_assert_nonempty[local]:
   ~s.vs_halted /\ s.vs_current_bb = a.cs_current_bb /\
   s.vs_inst_idx = LENGTH a.cs_current_insts ==>
   b.cs_current_bb = a.cs_current_bb /\
-  !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (s with vs_inst_idx := LENGTH b.cs_current_insts),G,tn)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -1988,7 +1990,7 @@ Resume pop_vv_full_of_target[immutable_suffix]:
     `bool_to_word ((n2w (LENGTH (vs:value list)):bytes32) = 0w)` `zero_s` `Gz` `tz` >>
   pop_scalar_at `ISZERO` `[nz]` `sn` `sc` `valid` `zero_s` `Gz` `tz`
     `bool_to_word ((n2w (LENGTH (vs:value list)):bytes32) <> 0w)` `test_s` `Gc` `tc` >>
-  `!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (t,G1,tn1) [] (OK test_s,Gc,tc)` by
     (gen_tac >> irule gas_origin_ptr_path_trans >>
      qexistsl_tac [`Gz`,`zero_s`,`tz`] >> simp[] >>
@@ -1997,7 +1999,7 @@ Resume pop_vv_full_of_target[immutable_suffix]:
   Cases_on `vs = []`
   >- (drule_all_then strip_assume_tac emit_void_fetch_boundary >>
       `eval_operand valid test_s = SOME 0w` by simp[bool_to_word_def] >>
-      `!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      `!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (t,G1,tn1) [] (Abort Revert_abort (revert_state (set_returndata [] test_s)),Gc,tc)` by
         (gen_tac >> irule gas_origin_ptr_path_trans >>
          qexistsl_tac [`Gc`,`test_s`,`tc`] >> simp[] >>
@@ -2153,7 +2155,7 @@ Resume pop_vv_full_of_target[immutable_suffix]:
     `(n2w (off+k):bytes32) + 32w +
      n2w (LENGTH (vs:value list) - 1) * n2w (type_memory_bytes cenv ann)`
     `out_s` `Ge` `te` >>
-  `!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (t,G1,tn1) [] (OK out_s,Ge,te)` by
     (gen_tac >>
      irule gas_origin_ptr_path_trans >> qexistsl_tac [`Go`,`offset_s`,`to`] >> simp[] >>
@@ -2279,7 +2281,7 @@ Resume pop_vv_full_of_target[immutable_suffix]:
        (qpat_assum `stmt_state_rel _ ctx func cenv cx mid t`
           (ACCEPT_TAC o cj 2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca)) >>
      `cs_extends sm sb` by fs[ci_mono_def] >>
-     qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK out_s,Ge,te)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] (OK out_s,Ge,te)`
        (qspec_then `DF H0` (fn path =>
           let
             val rule = REWRITE_RULE [GSYM AND_IMP_INTRO]
@@ -2292,7 +2294,7 @@ Resume pop_vv_full_of_target[immutable_suffix]:
      disch_then (match_mp_tac o REWRITE_RULE [AND_IMP_INTRO]) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `gas_path_mem ctx func t 0 (OK out_s)` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK out_s,Ge,te)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] (OK out_s,Ge,te)`
        (qspec_then `DF H0` mp_tac) >>
      POP_ASSUM_LIST (K all_tac) >> strip_tac >>
      drule fragGasOriginPtrTheory.gas_origin_ptr_path_projections >> strip_tac >>
@@ -2401,7 +2403,7 @@ Resume pop_vv_full_of_target[immutable_finish]:
   `(fin with gas_obs := []) = fin` by
     (qpat_assum `fin.gas_obs = []` (SUBST1_TAC o SYM) >> simp[]) >>
   pop_assum (fn th => PURE_REWRITE_TAC [th]) >>
-  conj_tac >- (qpat_assum `!D. gas_origin_ptr_path _ _ _ _` (qspec_then `DF H` ACCEPT_TAC)) >>
+  conj_tac >- (qpat_assum `!D. gas_origin_ptr_path F _ _ _ _` (qspec_then `DF H` ACCEPT_TAC)) >>
   `valid_horizon cx st0 H mid.storage_trace` by
     (qpat_assum `fin.storage_trace = mid.storage_trace` (fn th =>
        qpat_assum `valid_horizon cx st0 H fin.storage_trace`
@@ -2627,7 +2629,7 @@ Resume pop_vv_full_of_target[memory_suffix]:
        (type_memory_bytes cenv ann) x0 x1 x2 x3 x4 x5 x6) t` by
     (irule pop_full_memory_mem_ok >> simp[] >>
      metis_tac[arithmeticTheory.ADD_COMM]) >>
-  `!D. gas_origin_ptr_path
+  `!D. gas_origin_ptr_path F
      (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (t,G1,tn1) []
      (OK (u with vs_inst_idx := t.vs_inst_idx + 9),G',tn')` by
     (gen_tac >>
@@ -2642,13 +2644,14 @@ Resume pop_vv_full_of_target[memory_suffix]:
      `(ctx_has_dalloca ctx ==> !pre i post u.
          memory_pop_insts (Var hdr_var) sm.cs_next_id
            (type_memory_bytes cenv ann) x0 x1 x2 x3 x4 x5 x6 = pre ++ i::post /\
-         run_inst_seq pre t = OK u ==> dalloca_no_wrap i u)` by
+         run_inst_seq pre t = OK u ==> dalloca_no_wrap i u /\
+         (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
        (rpt strip_tac >>
         qpat_x_assum `_ = _ ++ i::_` (mp_tac o Q.AP_TERM `MEM i`) >>
         simp[memory_pop_insts_def] >>
         disch_then (REPEAT_TCL DISJ_CASES_THEN SUBST1_TAC) >>
-        simp[dalloca_no_wrap_def,mk_inst_def]) >>
-     qpat_assum `!D. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+        simp[dalloca_no_wrap_def,memSafeRunTheory.dalloca_size_bound_def,mk_inst_def]) >>
+     qpat_assum `!D. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
        (qspec_then `D` assume_tac) >>
      drule_all run_inst_seq_gas_origin_ptr_path >>
      simp[memory_pop_insts_def, mk_inst_def]) >>
@@ -2827,7 +2830,7 @@ Resume pop_vv_full_of_target[memory_suffix]:
   qpat_assum `(fin with gas_obs := []) = fin`
     (fn th => PURE_REWRITE_TAC [th]) >>
   conj_tac
-  >- (qpat_assum `!D. gas_origin_ptr_path _ _ _ _`
+  >- (qpat_assum `!D. gas_origin_ptr_path F _ _ _ _`
         (qspec_then `DF H` ACCEPT_TAC)) >>
   `valid_horizon cx st0 H mid.storage_trace` by
     (qpat_assum `fin.storage_trace = mid.storage_trace`
@@ -2907,7 +2910,7 @@ Resume pop_vv_full_of_target[memory_suffix]:
       `u.vs_current_bb = sm.cs_current_bb` by
         (qpat_assum `u = t with <|vs_vars := _; vs_memory := _|>`
            (fn th => PURE_ONCE_REWRITE_TAC [th]) >> simp[]) >>
-      qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK (u with vs_inst_idx := _),G',tn')`
+      qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] (OK (u with vs_inst_idx := _),G',tn')`
         (qspec_then `DF H` (fn path =>
            let
              val rule = REWRITE_RULE [GSYM AND_IMP_INTRO]
@@ -3161,7 +3164,7 @@ Theorem pop_full_storage_static_path[local]:
      static_write_result_ok ctx
        (INR (Error (RuntimeError "write in static context")) : eval_result + exception)
        (Abort ExHalt_abort v)) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (Abort ExHalt_abort v,G',tn'))
 Proof
   strip_tac >>
@@ -3184,7 +3187,7 @@ Proof
   (impl_tac >- (simp[Abbr `lenw`] >> fs[])) >>
 
   disch_then (qx_choosel_then [`s2`,`G2`,`tn2`] strip_assume_tac) >>
-  `!D k. inst_seq_ptr D lo ctx func PG G1 tn1
+  `!D k. inst_seq_ptr F D lo ctx func PG G1 tn1
     [mk_inst (id+1) ISZERO [Var x0] [x1];
      mk_inst (id+1+1) ISZERO [Var x1] [x2];
      mk_inst (id+1+2) ASSERT [Var x2] [];
@@ -3208,13 +3211,13 @@ Resume pop_full_storage_static_path[prefix]:
     (Cases_on `tr` >> simp[Abbr `load`,Abbr `chunk`,mk_inst_def,is_terminator_def]) >>
   `run_inst_seq prefix s = OK s2` by
     metis_tac[run_inst_seq_append] >>
-  `!D k. inst_seq_ptr D lo ctx func PG G tn prefix
+  `!D k. inst_seq_ptr F D lo ctx func PG G tn prefix
     (s with vs_inst_idx := k) G2 tn2` by
     (simp[Abbr `prefix`] >> metis_tac[inst_seq_ptr_uniform_append]) >>
   `prefix = TAKE 5 (nested_pop_suffix hdr tr id esz x0 x1 x2 x3 x4 x5 x6)` by
     simp[Abbr `prefix`,Abbr `load`,Abbr `chunk`,nested_pop_suffix_def,
       arithmeticTheory.ADD_ASSOC] >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (s2 with vs_inst_idx := s.vs_inst_idx+5),G2,tn2)` by
     (gen_tac >>
      `run_inst_seq_mem_ok prefix s` by
@@ -3223,22 +3226,23 @@ Resume pop_full_storage_static_path[prefix]:
         rpt conj_tac >> irule below_frontier_no_ranges >> simp[mk_inst_def]) >>
      `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) prefix` by
        (Cases_on `tr` >> simp[Abbr `prefix`,Abbr `load`,Abbr `chunk`,mk_inst_def,is_terminator_def]) >>
-     `inst_seq_ptr D lo ctx func PG G tn prefix s G2 tn2` by
+     `inst_seq_ptr F D lo ctx func PG G tn prefix s G2 tn2` by
        (`(s with vs_inst_idx := s.vs_inst_idx) = s` by
           simp[venom_state_component_equality] >>
         qpat_assum `(s with vs_inst_idx := s.vs_inst_idx) = s`
-          (fn eq => qpat_assum `!D k. inst_seq_ptr _ _ _ _ _ G tn prefix _ _ _`
+          (fn eq => qpat_assum `!D k. inst_seq_ptr F _ _ _ _ _ G tn prefix _ _ _`
             (qspecl_then [`D`,`s.vs_inst_idx`]
               (ACCEPT_TAC o REWRITE_RULE [eq])))) >>
      `isPREFIX prefix (DROP s.vs_inst_idx bb.bb_instructions)` by metis_tac[] >>
      `(ctx_has_dalloca ctx ==> !pre i post u.
          prefix = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
-         dalloca_no_wrap i u)` by
+         dalloca_no_wrap i u /\
+         (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
        (rpt strip_tac >>
         qpat_x_assum `_ = _ ++ i::_` (mp_tac o Q.AP_TERM `MEM i`) >>
         Cases_on `tr` >> simp[Abbr `prefix`,Abbr `load`,Abbr `chunk`] >>
         disch_then (REPEAT_TCL DISJ_CASES_THEN SUBST1_TAC) >>
-        simp[dalloca_no_wrap_def,mk_inst_def]) >>
+        simp[dalloca_no_wrap_def,memSafeRunTheory.dalloca_size_bound_def,mk_inst_def]) >>
      drule_all run_inst_seq_gas_origin_ptr_path >>
      Cases_on `tr` >> simp[Abbr `prefix`,Abbr `load`,Abbr `chunk`,mk_inst_def,
        nested_pop_suffix_def]) >>
@@ -3257,7 +3261,7 @@ Resume pop_full_storage_static_path[prefix]:
         `mk_inst (id+5) (if tr then TSTORE else SSTORE) [hdr;Var x3] []`,`tr`] >>
       simp[mk_inst_def]) >>
   gen_tac >>
-  qpat_assum `!D. gas_origin_ptr_path _ _ [] _` (qspec_then `D` assume_tac) >>
+  qpat_assum `!D. gas_origin_ptr_path F _ _ [] _` (qspec_then `D` assume_tac) >>
   irule gas_origin_ptr_path_trans >> goal_assum (drule_at Any) >>
   suspend "exit"
 QED
@@ -3612,7 +3616,7 @@ Resume pop_vv_full_of_target[storage_positive]:
        (fn th => PURE_REWRITE_TAC [th]) >>
      simp[Abbr `last_slot`,GSYM wordsTheory.n2w_sub,
        wordsTheory.word_mul_n2w,GSYM wordsTheory.word_add_n2w,wordsTheory.WORD_ADD_ASSOC]) >>
-  `!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     (t,G1,tn1) [] (OK (u with vs_inst_idx := t.vs_inst_idx+9),G',tn')` by
     (gen_tac >> drule_all fn_has_code_code >> strip_tac >>
      `lookup_block t.vs_current_bb func.fn_blocks = SOME bb /\
@@ -3631,13 +3635,14 @@ Resume pop_vv_full_of_target[storage_positive]:
      `(ctx_has_dalloca ctx ==> !pre i post u.
          nested_pop_suffix rb0 tr sm.cs_next_id (type_slot_size etv)
            x0 x1 x2 x3 x4 x5 x6 = pre ++ i::post /\
-         run_inst_seq pre t = OK u ==> dalloca_no_wrap i u)` by
+         run_inst_seq pre t = OK u ==> dalloca_no_wrap i u /\
+         (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
        (rpt strip_tac >>
         qpat_x_assum `_ = _ ++ i::_` (mp_tac o Q.AP_TERM `MEM i`) >>
         Cases_on `tr` >> simp[nested_pop_suffix_def] >>
         disch_then (REPEAT_TCL DISJ_CASES_THEN SUBST1_TAC) >>
-        simp[dalloca_no_wrap_def,mk_inst_def]) >>
-     qpat_assum `!D. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+        simp[dalloca_no_wrap_def,memSafeRunTheory.dalloca_size_bound_def,mk_inst_def]) >>
+     qpat_assum `!D. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
        (qspec_then `D` assume_tac) >>
      drule_all run_inst_seq_gas_origin_ptr_path >>
      Cases_on `tr` >> simp[nested_pop_suffix_def,mk_inst_def]) >>
@@ -3647,7 +3652,7 @@ Resume pop_vv_full_of_target[storage_positive]:
   simp[NoAsms] >> conj_tac >- first_assum ACCEPT_TAC >>
   qx_gen_tac `H` >> strip_tac >>
   qpat_assum `(fin with gas_obs := []) = fin` (fn th => PURE_REWRITE_TAC [th]) >>
-  conj_tac >- (qpat_assum `!D. gas_origin_ptr_path _ _ _ _` (qspec_then `DF H` ACCEPT_TAC)) >>
+  conj_tac >- (qpat_assum `!D. gas_origin_ptr_path F _ _ _ _` (qspec_then `DF H` ACCEPT_TAC)) >>
   `valid_horizon cx st0 H mid.storage_trace` by
     (qpat_assum `valid_horizon cx st0 H fin.storage_trace` mp_tac >>
      qpat_assum `fin.storage_trace = mid.storage_trace`
@@ -3682,7 +3687,7 @@ Resume pop_vv_full_of_target[storage_positive]:
       Cases_on `tr` >> simp[NoAsms, sstore_def, tstore_def, allocas_below_fmp_def] >>
       metis_tac[]) >>
   conj_tac
-  >- (qpat_assum `!D. inst_seq_ptr _ _ _ _ _ G1 tn1 (nested_pop_suffix _ _ _ _ _ _ _ _ _ _ _) t G' tn'`
+  >- (qpat_assum `!D. inst_seq_ptr F _ _ _ _ _ G1 tn1 (nested_pop_suffix _ _ _ _ _ _ _ _ _ _ _) t G' tn'`
         (qspec_then `DF H` (irule o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
           gasOriginGhostSitePlacementTheory.inst_seq_ptr_ghost_sites_placed))) >>
       Cases_on `tr` >> simp[nested_pop_suffix_def,mk_inst_def,is_terminator_def]) >>
@@ -3995,7 +4000,7 @@ Proof
          simp[] >> qexistsl_tac [`exps`,`mods`,`tops`] >> simp[]) >>
      drule_all_then strip_assume_tac target_pre_of_pop_mods >>
      irule body_target_place_sim_full >> qexistsl_tac [`exps`,`mods`,`tops`] >> simp[]) >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ty (Pop v10 bt) es` by
     (irule pop_vv_full_of_target >> metis_tac[]) >>
   reverse conj_tac

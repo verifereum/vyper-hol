@@ -65,7 +65,7 @@ QED
 
 Theorem ld_frame_reachable_frontier_floor:
   !vs0 C stk PG G tn fn i s.
-    frame_reachable vs0 C stk PG G tn fn i s ==>
+    frame_reachable F vs0 C stk PG G tn fn i s ==>
     !lo. lo <= vs0.vs_alloca_next ==>
       lo <= s.vs_alloca_next /\
       EVERY (\f. lo <= f.cf_state.vs_alloca_next) stk
@@ -113,8 +113,8 @@ QED
 Finalise ld_frame_reachable_frontier_floor
 
 Theorem ld_ptr_reachable_frontier_floor:
-  ptr_discipline lo C vs0 /\
-  frame_reachable vs0 C stk PG G tn fn i s ==>
+  ptr_discipline F lo C vs0 /\
+  frame_reachable F vs0 C stk PG G tn fn i s ==>
   lo <= s.vs_alloca_next
 Proof
   strip_tac >> drule ld_frame_reachable_frontier_floor >>
@@ -124,7 +124,7 @@ QED
 
 Theorem ld_frame_reachable_allocas_floor:
   !vs0 C stk PG G tn fn i s.
-    frame_reachable vs0 C stk PG G tn fn i s ==>
+    frame_reachable F vs0 C stk PG G tn fn i s ==>
     !lo. allocas_from lo vs0 /\ lo <= vs0.vs_alloca_next ==>
       allocas_from lo s /\ EVERY (\f. allocas_from lo f.cf_state) stk
 Proof
@@ -191,19 +191,19 @@ Proof
 QED
 
 Theorem ld_ptr_discipline_raise_floor:
-  ptr_discipline l C vs0 /\ l <= L /\ L <= vs0.vs_alloca_next /\
-  allocas_from L vs0 ==> ptr_discipline L C vs0
+  ptr_discipline F l C vs0 /\ l <= L /\ L <= vs0.vs_alloca_next /\
+  allocas_from L vs0 ==> ptr_discipline F L C vs0
 Proof
   simp[ptr_discipline_def] >> strip_tac >>
   qexists_tac `P` >> simp[] >> rpt gen_tac >> strip_tac >>
   `!Q vs C stk PG G tn fn inst s.
-    frame_reachable_while Q vs C stk PG G tn fn inst s ==>
-    frame_reachable vs C stk PG G tn fn inst s` by
+    frame_reachable_while F Q vs C stk PG G tn fn inst s ==>
+    frame_reachable F vs C stk PG G tn fn inst s` by
     (ho_match_mp_tac frame_reachable_while_ind >>
      rpt strip_tac >> metis_tac[frame_reachable_rules]) >>
   first_x_assum (drule_then assume_tac) >>
   drule_all ld_frame_reachable_allocas_floor >> strip_tac >>
-  first_x_assum (drule_at (Pat `frame_reachable_while`)) >> strip_tac >>
+  first_x_assum (drule_at (Pat `frame_reachable_while F`)) >> strip_tac >>
   metis_tac[ptr_state_ok_def, ld_access_ok_raise_floor]
 QED
 
@@ -211,7 +211,7 @@ Theorem ld_o1_src_inv_frontier_discipline_static:
   unitTransformDefs$o1_initial_state_ok vs0 /\
   vs0.vs_fmp = vs0.vs_initial_fmp /\ lowerDloadDefs$code_layout_valid vs0 /\
   o1PassContract$o1_src_inv D C vs0 ==>
-  ptr_discipline vs0.vs_alloca_next C vs0
+  ptr_discipline F vs0.vs_alloca_next C vs0
 Proof
   strip_tac >>
   `allocas_from vs0.vs_alloca_next vs0` by
@@ -226,7 +226,7 @@ QED
 
 Theorem ld_o1_src_inv_frontier_discipline:
   o1PassContract$o1_run_state_ok vs0 /\ o1PassContract$o1_src_inv D C vs0 ==>
-  ptr_discipline vs0.vs_alloca_next C vs0
+  ptr_discipline F vs0.vs_alloca_next C vs0
 Proof
   simp[o1PassContractTheory.o1_run_state_ok_def] >>
   metis_tac[ld_o1_src_inv_frontier_discipline_static]

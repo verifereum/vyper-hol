@@ -148,7 +148,7 @@ Definition ptr_discipline_rq_upto_def:
     (?P. EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
            ctx.ctx_functions) /\
     !stk PG G tn fn inst s.
-      frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
         vs ctx stk PG G tn fn inst s /\ request_cut k s ==>
       (ptr_state_ok lo G tn fn inst s \/ decode_stop G tn fn s) /\
       allocas_from lo s /\
@@ -161,7 +161,7 @@ End
 Definition taint_within_rq_upto_def:
   taint_within_rq_upto D k ctx vs <=>
     (!stk PG G tn fn inst s fuel s'.
-       frame_reachable vs ctx stk PG G tn fn inst s /\ request_cut k s /\
+       frame_reachable F vs ctx stk PG G tn fn inst s /\ request_cut k s /\
        active_inst fn inst s /\ inst.inst_opcode <> INVOKE /\
        step_inst fuel ctx inst s = OK s' /\
        LENGTH s.vs_requests < LENGTH s'.vs_requests ==>
@@ -172,7 +172,7 @@ Definition taint_within_rq_upto_def:
          D.d_trans s.vs_call_ctx.cc_address
            (s.vs_transient s.vs_call_ctx.cc_address)) /\
     (!stk PG G tn fn inst s fuel s_h.
-       frame_reachable vs ctx stk PG G tn fn inst s /\ request_cut k s /\
+       frame_reachable F vs ctx stk PG G tn fn inst s /\ request_cut k s /\
        active_inst fn inst s /\ inst.inst_opcode <> INVOKE /\
        step_inst fuel ctx inst s = Halt s_h ==>
        (step_taint inst s s_h tn).t_stor SUBSET
@@ -383,8 +383,8 @@ Definition call_guard_gas_link_stmt_def:
            (!H':(bool # bytes32 # type_value) list # num list.
               (?fr. terminates (run_context fr unit.cu_context vs)) /\
               raw_unit_memory_ok unit.cu_context vs /\
-              ptr_discipline 0 unit.cu_context vs /\
-              taint_within
+              ptr_discipline F 0 unit.cu_context vs /\
+              taint_within F
                 (cx_dead H' (initial_evaluation_context am.sources am.layouts (tx with code := (opt_entry_state_own prog prog' cp es).vs_code) NONE))
                 unit.cu_context vs /\
               mem_inv dload_offset_ok unit.cu_context vs /\

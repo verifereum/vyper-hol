@@ -26,7 +26,9 @@ Proof
   Cases_on `memory` >> gvs[gas_marked_path_def]
   >- (`ctx_has_dalloca ctx ==>
         !pre i post u. code = pre ++ i::post /\
-          run_inst_seq pre s = OK u ==> dalloca_no_wrap i u` by
+          run_inst_seq pre s = OK u ==>
+          dalloca_no_wrap i u /\
+          (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound i u)` by
         (rpt strip_tac >> fs[EVERY_APPEND]) >>
       drule_all run_inst_seq_gas_path_mem >> simp[]) >>
   drule_all tuple_run_inst_seq_gas_path >> simp[]

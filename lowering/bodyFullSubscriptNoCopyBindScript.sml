@@ -134,7 +134,7 @@ Theorem subscript_nocopy_bind_full:
         ghost_inv_at (DF H) lo d cenv cx mid G1 tn1 s /\
         expr_post H ctx func cenv cx e2 mid sm st2 s fin key iop it /\
         ghost_inv_at (DF H) lo d cenv cx fin Gi tni it) ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
         (select_result cx (ArrayT et bd) raw (ValueSubscript key)) (fin,it,Gi,tni)
         (\H res ee G tn t. ?tv. res = INL tv /\
@@ -189,14 +189,14 @@ Theorem subscript_nocopy_bind_full:
             cenv cx s0 tn0 t tn)
         (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
            (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))) ==>
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Subscript ann e1 e2) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all_then strip_assume_tac linked_array_subscript_base_typed >>
   drule_all_then assume_tac linked_array_subscript_base_admissible >>
   (* Slot bases do not need a separate allocation bound. *)
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ty e1 es` by
     (Cases_on `array_slot_base cenv e1`
      >- (irule toplevel_slot_base_vv_full >>
@@ -237,12 +237,12 @@ Proof
     suspend "shadow_extends" >>
   `fn_has_code shadow_sa shadow_sm shadow_func` by
     (drule_all fn_has_code_split >> simp[]) >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ e1 _`
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ e1 _`
     (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
                          `bvv`, `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> gvs[])) >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ baseQ baseR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ baseQ baseR` >>
   suspend "bind_base"
 QED
 
@@ -286,7 +286,7 @@ Resume subscript_nocopy_bind_full[bind_base]:
   qexists_tac `\H res ee G tn t. baseQ H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []` >>
   conj_tac >~ [`storage_trace_domain _ _ _`] >- suspend "after_base" >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac >- simp[Abbr `baseR`] >>
   simp[Abbr `baseQ`, Abbr `baseR`] >> metis_tac[]
 QED
@@ -296,7 +296,7 @@ Resume subscript_nocopy_bind_full[after_base]:
   strip_tac >> fs[] >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
     gvs[storage_trace_domain_def] >>
-  qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+  qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
     (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then assume_tac)) >>
   `baseQ (storage_trace_horizon mid.storage_trace) res mid G1 tn1 s` by
     (qpat_assum `!H. valid_horizon _ _ H _ ==> baseQ H _ _ _ _ _ /\ _`
@@ -317,7 +317,7 @@ Resume subscript_nocopy_bind_full[after_base]:
      goal_assum (drule_at (Pat `eval_expr _ _ _ = _`)) >>
      goal_assum (drule_at (Pat `expr_body_pre_mods _ _ _ _ _ _`)) >> simp[]) >>
   `body_expr_full_ok_mods mods exps cx e2` by metis_tac[] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e2 mid` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e2 mid` by
     (rewrite_tac[GSYM bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
      irule (cj 1 body_expr_full_ok_mods_simulations) >>
      qpat_assum `module_body_inv _ _ _ _ _` (irule_at Any) >>
@@ -356,7 +356,7 @@ Resume subscript_nocopy_bind_full[after_base]:
   `(!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x) /\
    (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x)` by
     metis_tac[freshWritesTheory.not_fresh_at_mono] >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e2 _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ e2 _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sm`, `st2`, `shadow_sm`, `shadow_st2`,
                          `iop`, `s`, `G1`, `tn1`] mp_tac) >>
@@ -366,7 +366,7 @@ Resume subscript_nocopy_bind_full[after_base]:
      >~ [`gas_admissible _ _ _`] >- metis_tac[expr_body_pre_mods_gas_admissible]
      >- (`!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
            metis_tac[body_inv_no_phi_mods] >>
-         qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) marks (OK s,G1,tn1)` (fn path =>
+         qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) marks (OK s,G1,tn1)` (fn path =>
            qpat_assum `!bb. MEM bb func.fn_blocks ==> phi_prefix_length _ = _` (fn no_phi =>
            qpat_assum `!fn i v. frag_reachable ctx func s0 fn i v ==> _`
              (ACCEPT_TAC o MATCH_MP gas_origin_ptr_path_dalloca_fmp_headroom o
@@ -375,7 +375,7 @@ Resume subscript_nocopy_bind_full[after_base]:
      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
        (drule_then strip_assume_tac) >> fs[vv_post_def])) >>
   strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ indexQ indexR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ indexQ indexR` >>
   irule gas_outcome_full_mods_bind_all_path >> simp[] >> rpt conj_tac
   >~ [`storage_trace_frame (bind _ _)`]
   >- simp[storage_trace_frame_bind_all, (cj 5 evaluate_storage_trace_frame), storage_trace_frame_read_result]
@@ -389,7 +389,7 @@ Resume subscript_nocopy_bind_full[after_base]:
   qexists_tac `\H res ee G tn t. indexQ H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []` >>
   conj_tac >- suspend "selection" >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ indexQ indexR` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ indexQ indexR` (irule_at Any) >>
   conj_tac >- simp[Abbr `indexR`, Abbr `baseR`] >>
   simp[Abbr `indexQ`, Abbr `indexR`, Abbr `baseR`] >>
   rpt gen_tac >> Cases_on `res` >> simp[exprSimDefsTheory.expr_exit_def] >>
@@ -431,7 +431,7 @@ Resume subscript_nocopy_bind_full[selection]:
     suspend "horizon" >>
   qpat_assum `!H. valid_horizon _ _ H fin.storage_trace ==> stmt_state_rel _ _ _ _ _ _ _ /\ _`
     (qspec_then `storage_trace_horizon fin.storage_trace` (drule_then strip_assume_tac)) >>
-  qpat_x_assum `!H. valid_horizon _ _ H fin.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+  qpat_x_assum `!H. valid_horizon _ _ H fin.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
     (qspec_then `storage_trace_horizon fin.storage_trace` (drule_then assume_tac)) >>
     suspend "other_selection"
 QED
@@ -461,7 +461,7 @@ Resume subscript_nocopy_bind_full[other_selection]:
      refine that post along the same selector run. *)
   irule gas_outcome_full_mods_post_path >>
   qpat_assum `!st0' sa' sm' st2' sb' bvv' iop' dst' s0' G0' tn0' mid' raw s' G1' tn1' gs1 fin' key it' Gi' tni' gs2.
-      _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+      _ ==> gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   qexistsl_tac [`tn1`, `tn0`, `st2`, `sm`, `sb`, `sa`, `s0`, `s`, `mid`, `iop`,
     `gas_explicit imarks s.vs_gas_readings`, `gas_explicit marks s0.vs_gas_readings`,
     `dst`, `bvv`, `G1`, `G0`] >>
@@ -476,13 +476,13 @@ Resume subscript_nocopy_bind_full[other_selection]:
         qpat_assum `loc = LocMemory` mp_tac >> simp[Abbr `loc`]) >>
      `EVERY (\op. IS_SOME (eval_operand op it)) (vv_refs bvv)` by
        (irule gas_origin_ptr_path_defined_operands >>
-        qpat_assum `gas_origin_ptr_path _ (s,G1,tn1) _ (OK it,Gi,tni)` (irule_at Any) >>
+        qpat_assum `gas_origin_ptr_path F _ (s,G1,tn1) _ (OK it,Gi,tni)` (irule_at Any) >>
         simp[]) >>
      Cases_on `bd` >> simp[Abbr `refs`, listTheory.EVERY_APPEND, eval_operand_def] >>
      conj_tac
      >- (`EVERY (\op. IS_SOME (eval_operand op it)) [vv_operand bvv]` suffices_by simp[] >>
          irule gas_origin_ptr_path_defined_operands >>
-         qpat_assum `gas_origin_ptr_path _ (s,G1,tn1) _ (OK it,Gi,tni)` (irule_at Any) >>
+         qpat_assum `gas_origin_ptr_path F _ (s,G1,tn1) _ (OK it,Gi,tni)` (irule_at Any) >>
          simp[] >>
          qpat_assum `vv_post _ _ _ _ _ e1 _ _ _ _ _ _ _ s`
            (mp_then Any ACCEPT_TAC subscript_base_operand_defined)) >>
@@ -490,7 +490,7 @@ Resume subscript_nocopy_bind_full[other_selection]:
        (mp_then Any ACCEPT_TAC subscript_index_operand_defined)) >>
   `loc = LocMemory ==> EVERY (\op. IS_SOME (eval_operand op out)) refs` by
     (strip_tac >> irule gas_origin_ptr_path_defined_operands >>
-     qpat_assum `gas_origin_ptr_path _ (it,Gi,tni) smarks _` (irule_at Any) >> simp[]) >>
+     qpat_assum `gas_origin_ptr_path F _ (it,Gi,tni) smarks _` (irule_at Any) >> simp[]) >>
   rename1 `res = INL selected` >> qexists_tac `selected` >>
   simp[subscript_select_ptr_refs, contextTheory.vv_location_def, contextTheory.vv_operand_def] >>
   conj_tac >- (irule vv_post_mk_ptr_refs >> simp[]) >>

@@ -72,10 +72,10 @@ Theorem default_word_registration_step_footprint:
       vs_allocas := out.vs_allocas; vs_alloca_next := out.vs_alloca_next;
       vs_inst_idx := LENGTH decoded.cs_current_insts|>) /\
     gas_path_mem ctx fn s 0 (OK out) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (OK out,H,u)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u out) ==>
-       !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u out) ==>
+       !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (!v. v IN FDOM out.vs_vars ==>
       v IN FDOM s.vs_vars \/ not_fresh_at decoded v)
 Proof
@@ -100,7 +100,7 @@ Proof
      qpat_assum `ctx_has_dalloca ctx ==> _ /\ _` (drule_then strip_assume_tac) >>
      `ready.vs_fmp = s.vs_fmp` by
        (qpat_assum `ready = _` (fn th => once_rewrite_tac [th]) >> simp[]) >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] (OK ready,H,u)`
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] (OK ready,H,u)`
        (qspecl_then [`D`, `explicit`] assume_tac) >>
      drule_all decoderOriginAllocationFrameTheory.decoder_origin_path_allocas_below_fmp >>
      simp[]) >>
@@ -173,13 +173,11 @@ Resume default_word_registration_step_footprint[execution_frame]:
        (drule_then mp_tac o REWRITE_RULE[EVERY_MEM]) >>
      simp[abiDecoderWordOutcomeTheory.abi_word_opcode_def] >>
      strip_tac >> gvs[is_terminator_def]) >>
-  `ctx_has_dalloca ctx ==>
-    !pre i post mid. emitted_insts first decoded = pre ++ i::post /\
-      run_inst_seq pre ready = OK mid ==> unitTransformDefs$dalloca_no_wrap i mid` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
-     qpat_assum `EVERY (\i. abi_word_opcode i.inst_opcode) _` mp_tac >>
-     simp[EVERY_APPEND] >>
-     strip_tac >> gvs[abiDecoderWordOutcomeTheory.abi_word_opcode_def]) >>
+  `EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts first decoded)` by
+    (simp[EVERY_MEM] >> rpt strip_tac >>
+     qpat_assum `EVERY (\i. abi_word_opcode _) _`
+       (drule_then mp_tac o REWRITE_RULE[EVERY_MEM]) >>
+     simp[abiDecoderWordOutcomeTheory.abi_word_opcode_def] >> strip_tac >> gvs[]) >>
   drule_all ctorDeployMemoryRunMemEntryCompositeSetupTheory.ctor_checked_emitted_endpoint >>
   strip_tac >>
   conj_tac >- suspend "alloca_inv" >>
@@ -189,7 +187,7 @@ Resume default_word_registration_step_footprint[execution_frame]:
   conj_tac >- suspend "record_frame" >>
   conj_tac >- (metis_tac[fragGasPathMemTheory.gas_path_mem_then, arithmeticTheory.ADD]) >>
   rpt gen_tac >>
-  qpat_x_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) _ _`
+  qpat_x_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) _ _`
     (qspecl_then [`D`,`explicit`] mp_tac) >>
   disch_then (mp_then Any mp_tac fragGasOriginPtrTheory.gas_origin_ptr_path_append) >>
   simp[NoAsms] >> metis_tac[]
@@ -259,10 +257,10 @@ Theorem default_word_registration_step:
       vs_allocas := out.vs_allocas; vs_alloca_next := out.vs_alloca_next;
       vs_inst_idx := LENGTH decoded.cs_current_insts|>) /\
     gas_path_mem ctx fn s 0 (OK out) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (OK out,H,u)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u out) ==>
-       !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u out) ==>
+       !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s /\

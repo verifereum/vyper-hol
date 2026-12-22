@@ -49,7 +49,7 @@ Theorem bop_bytes_hash_compile_ptr:
   lookup_var p s = SOME w /\ LENGTH bs < dimword(:256) /\
   run_inst_seq (emitted_insts sc sd) s = OK t ==>
   ?G' tn'.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
       (OK (t with vs_inst_idx := s.vs_inst_idx + 3)) /\
     op_prov G' op = NONE /\ op_taint tn' op = {} /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\
@@ -83,7 +83,7 @@ Theorem bop_string_hash_compile_ptr:
   lookup_var p s = SOME w /\ LENGTH str < dimword(:256) /\
   run_inst_seq (emitted_insts sc sd) s = OK t ==>
   ?G' tn'.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
       (OK (t with vs_inst_idx := s.vs_inst_idx + 3)) /\
     op_prov G' op = NONE /\ op_taint tn' op = {} /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\
@@ -120,7 +120,7 @@ Theorem bop_hash_compile_ptr:
    (?str. v = StringV str /\ LENGTH str < dimword(:256))) /\
   run_inst_seq (emitted_insts sc sd) s = OK t ==>
   ?G' tn'.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
       (OK (t with vs_inst_idx := s.vs_inst_idx + 3)) /\
     op_prov G' op = NONE /\ op_taint tn' op = {} /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\

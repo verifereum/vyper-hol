@@ -279,14 +279,17 @@ Proof
   qx_gen_tac `target_ref` >> PairCases_on `target_ref` >>
   simp[comp_ignore_bind_def, gas_shadow_target_argument_overlap] >>
   ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
-  >- simp[gas_shadow_stmt_lower_value_env] >> gen_tac >>
+  >- simp[gas_shadow_stmt_compile_expr_env] >> gen_tac >>
+  ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
+  >- simp[gas_shadow_compiles_unwrap_value] >> gen_tac >>
   ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
   >- (IF_CASES_TAC >>
       simp[gas_shadow_compiles_recheck_target, gas_shadow_compiles_return]) >> gen_tac >>
   ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
   >- (IF_CASES_TAC >> simp[gas_shadow_compiles_return] >>
       rpt (ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
-           >- simp[gas_shadow_compiles_alloc_buffer, gas_shadow_compiles_store_memory] >>
+           >- simp[gas_shadow_compiles_alloc_buffer, gas_shadow_compiles_unwrap_value,
+                   gas_shadow_compiles_store_memory] >>
            gen_tac) >> simp[gas_shadow_compiles_return]) >> gen_tac >>
   ho_match_mp_tac gas_shadow_compiles_bind >>
   simp[gas_shadow_compiles_return, gas_shadow_compiles_dynarray_append]

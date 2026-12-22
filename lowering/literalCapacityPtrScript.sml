@@ -18,7 +18,7 @@ Theorem literal_capacity_header_chunks_ptr:
   ?t Gf tnf.
     run_inst_seq (mk_inst id MSTORE [Var p; Lit (n2w (LENGTH bs))] [] ::
       emitted_insts sh sb) s = OK t /\
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       (mk_inst id MSTORE [Var p; Lit (n2w (LENGTH bs))] [] ::
        emitted_insts sh sb) s Gf tnf /\
     tnf.t_mem = tn.t_mem DIFF {i | b <= i /\ i < b+32+32*word_size (LENGTH bs)} /\
@@ -45,7 +45,7 @@ Proof
      qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s`
        (ACCEPT_TAC o SRULE [allocas_below_fmp_def])) >>
   `?t Gf tnf. run_inst_seq (emitted_insts sh sb) uh = OK t /\
-    inst_seq_ptr D 0 ctx fn PG G th (emitted_insts sh sb) uh Gf tnf /\
+    inst_seq_ptr F D 0 ctx fn PG G th (emitted_insts sh sb) uh Gf tnf /\
     tnf.t_mem = th.t_mem DIFF {i | b+32 <= i /\ i < b+32+32*word_size (LENGTH bs)} /\
     tnf.t_stor = th.t_stor /\ tnf.t_trans = th.t_trans /\ tnf.t_imm = th.t_imm /\
     (!v. not_fresh_at sh v ==> lookup_var v t = lookup_var v uh /\
@@ -104,7 +104,7 @@ Theorem literal_capacity_bytelike_ptr_run:
     buf.buf_operand = Var p /\ not_fresh_at sh p /\
     (!x. not_fresh_at sa x ==> not_fresh_at sh x) /\
     run_inst_seq (emitted_insts sa sb) s = OK t /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
     stmt_state_rel H ctx fn cenv cx es u /\ u.vs_memory = s.vs_memory /\
     FLOOKUP u.vs_allocas sa.cs_next_id = SOME (b,32+32*word_size mx) /\
     (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
@@ -166,7 +166,7 @@ Resume literal_capacity_bytelike_ptr_run[payload]:
   `ctx_has_dalloca ctx ==> allocas_below_fmp uh` by simp[] >>
   drule_all literal_chunks_then_header_ptr >>
   disch_then (qspecl_then [`sh.cs_next_id`,`fn`,`PG`,`D`] strip_assume_tac) >>
-  rename1 `inst_seq_ptr D 0 ctx fn PG Ga ta _ uh Gf tnf` >>
+  rename1 `inst_seq_ptr F D 0 ctx fn PG Ga ta _ uh Gf tnf` >>
   `EVERY (\i. ~is_terminator i.inst_opcode)
     (emitted_insts sm sh ++
       [mk_inst sh.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] []])` by

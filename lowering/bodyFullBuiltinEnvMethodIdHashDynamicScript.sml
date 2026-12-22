@@ -52,7 +52,7 @@ Theorem method_id_hash_dynamic_full_run:
      EL i u.vs_memory = EL i s.vs_memory)) /\
  locals_kept cenv mid mid s u /\ pure_frame cenv func mid sm s u /\
  (!H. valid_horizon cx st0 H mid.storage_trace ==>
-   gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+   gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
      (s,G,tn) [] (OK u,Gh,tnh) /\
    stmt_state_rel H ctx func cenv cx mid u /\
    storage_well_formed_on cx mid (FST H) /\
@@ -98,7 +98,7 @@ Proof
    (qpat_assum `!H. valid_horizon _ _ H _ ==> _`
       (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
     (impl_tac >- simp[]) >> strip_tac >> fs[ghost_inv_at_def]) >>
- `!D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sm sh) s
+ `!D. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sm sh) s
     (DRESTRICT (DRESTRICT (G |+ (dst,(base',cap))) (COMPL {len})) (COMPL {out}))
     (tn with t_var := tn.t_var |+ (dst,{}) |+ (len,{}) |+ (out,{}))` by suspend "pointer" >>
  suspend "endpoint"
@@ -171,13 +171,13 @@ Resume method_id_hash_dynamic_full_run[endpoint]:
     irule emitted_alloca_history >> simp[] >>
     qexistsl [`emitted_insts sm sh`, `s`, `sm`] >>
     fs[same_blocks_def, mk_inst_def, is_terminator_def]) >>
- `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+ `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK u,Gh,tnh)` by
    (gen_tac >> simp[NoAsms, Abbr `u`] >>
     irule bodyFullUnwrapRunTheory.emitted_origin_ptr_path >> simp[] >>
     qexistsl [`emitted_insts sm sh`, `sm`] >>
     fs[same_blocks_def, mk_inst_def, is_terminator_def] >>
-    rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+    rpt strip_tac >> `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
     `MEM i (emitted_insts sm sh)` by
       (qpat_assum `emitted_insts sm sh = _` (pure_once_rewrite_tac o single) >>
        qpat_assum `[_;_;_] = _` (pure_once_rewrite_tac o single) >> simp[]) >>

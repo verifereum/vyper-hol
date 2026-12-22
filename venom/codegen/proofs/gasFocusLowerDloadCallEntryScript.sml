@@ -66,7 +66,7 @@ Proof
     lf_Q := MAP (op_prov f.lf_H) ops; lf_E := {}; lf_tv := FEMPTY|>` >>
   qabbrev_tac `saved = <|cf_fn := fn; cf_inst := inst; cf_state := s;
     cf_params := PG; cf_prov := G; cf_tvar := tn.t_var|>` >>
-  `frame_reachable vs0 C (saved::stk) (MAP (op_prov G) ops) FEMPTY
+  `frame_reachable F vs0 C (saved::stk) (MAP (op_prov G) ops) FEMPTY
     (tn with t_var := FEMPTY) callee i cs` by suspend "reach" >>
   `ld_sync lo P C vs0 (saved::stk) (MAP (op_prov G) ops) FEMPTY
     (tn with t_var := FEMPTY) callee i cs ct A (fc::f::fs) (SUC N)` by
@@ -79,7 +79,8 @@ Proof
 QED
 
 Resume ld_focus_invoke_active_entry[reach]:
-  simp[Abbr `saved`] >> irule frame_reachable_call >>
+  simp[Abbr `saved`] >>
+  irule (SRULE [callee_entry_taint_false] (Q.SPEC `F` frame_reachable_call)) >>
   goal_assum (drule_at Any) >> simp[] >>
   metis_tac[ld_sync_source, ld_sync_ghosts]
 QED

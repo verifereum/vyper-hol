@@ -85,7 +85,7 @@ Theorem abi_decode_loop_destination_joint_exact:
   ?u Gu tnu child.
     child_dst = Var child /\
     (!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (OK u)) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,Gu,tnu)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,Gu,tnu)) /\
     ~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\
     u.vs_inst_idx = LENGTH sb.cs_current_insts /\
     (^owned_decoder_state) sb u Gu tnu /\
@@ -165,7 +165,7 @@ Proof
      strip_tac >>
      simp[Abbr `s1`, Abbr `u1`, update_var_def, allocas_from_def]) >>
   `lo <= s.vs_alloca_next` by fs[] >>
-  `!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa c1) s G1 tn1` by
+  `!D. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa c1) s G1 tn1` by
     (gen_tac >> irule inst_seq_ptr_zero_to_lo >>
      simp[] >> qexists_tac `D` >>
      drule_all (abiDecodePtrBytesTailTheory.abi_decode_ptr_output_address |>
@@ -173,7 +173,7 @@ Proof
          `D` |-> `D`, `PG` |-> `PG`]) >>
      disch_then (qspecl_then [`fn`, `PG`, `D`] mp_tac) >>
      simp[LET_THM, Abbr `G1`, Abbr `tn1`, Abbr `u1`]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s,G,tn) [] (OK s1,G1,tn1)` by
     (gen_tac >>
      `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
@@ -184,19 +184,20 @@ Proof
         simp[mk_inst_def, is_terminator_def, run_inst_seq_mem_ok_def,
           instMemFrontierTheory.below_frontier_no_ranges] >>
         BasicProvers.TOP_CASE_TAC >> simp[]) >>
-     qpat_assum `!D. inst_seq_ptr D lo _ _ _ _ _ _ _ _ _`
+     qpat_assum `!D. inst_seq_ptr F D lo _ _ _ _ _ _ _ _ _`
        (qspec_then `D` assume_tac) >>
      `c1.cs_current_bb = sa.cs_current_bb` by
        (qpat_assum `emit_op ADD _ sa = _` (mp_tac o MATCH_MP emit_op_facts) >>
         strip_tac >> asm_rewrite_tac[]) >>
      `ctx_has_dalloca ctx ==> !pre i post u.
         emitted_insts sa c1 = pre ++ i::post /\
-        run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u` by
+        run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
        (rpt strip_tac >>
         `MEM i (emitted_insts sa c1)` by simp[MEM_APPEND] >>
         qpat_assum `emit_op ADD _ sa = _`
           (strip_assume_tac o MATCH_MP emitted_insts_emit_op) >>
-        fs[mk_inst_def, unitTransformDefsTheory.dalloca_no_wrap_def]) >>
+        fs[mk_inst_def, unitTransformDefsTheory.dalloca_no_wrap_def, memSafeRunTheory.dalloca_size_bound_def]) >>
      drule_all emitted_origin_ptr_path >>
      disch_then (qspec_then `explicit` mp_tac) >>
      simp[Abbr `s1`]) >>
@@ -235,7 +236,7 @@ Proof
    allocas_from lo s2` by
     (qpat_assum `emit_op MUL _ _ = _` (mp_tac o MATCH_MP emit_op_facts) >>
      strip_tac >> simp[Abbr `s2`, Abbr `u2`, update_var_def, allocas_from_def]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s1,G1,tn1) [] (OK s2,G2,tn2)` by
     (gen_tac >> simp[Abbr `s2`]) >>
   `not_fresh_at c1 q` by
@@ -285,7 +286,7 @@ Proof
     (qpat_assum `emit_op ADD _ c2 = _` (mp_tac o MATCH_MP emit_op_facts) >>
      strip_tac >> simp[Abbr `s3`, Abbr `u3`, update_var_def, allocas_from_def]) >>
   `lo <= s2.vs_alloca_next` by simp[] >>
-  `!D. inst_seq_ptr D lo ctx fn PG G2 tn2 (emitted_insts c2 sb) s2 G3 tn3` by
+  `!D. inst_seq_ptr F D lo ctx fn PG G2 tn2 (emitted_insts c2 sb) s2 G3 tn3` by
     (gen_tac >> irule inst_seq_ptr_zero_to_lo >>
      simp[] >> qexists_tac `D` >>
      drule_all (abiDecodePtrBytesTailTheory.abi_decode_ptr_output_address |>
@@ -293,7 +294,7 @@ Proof
          `D` |-> `D`, `PG` |-> `PG`]) >>
      disch_then (qspecl_then [`fn`, `PG`, `D`] mp_tac) >>
      simp[LET_THM, Abbr `G3`, Abbr `tn3`, Abbr `u3`]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s2,G2,tn2) [] (OK s3,G3,tn3)` by
     (gen_tac >>
      `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
@@ -304,23 +305,24 @@ Proof
         simp[mk_inst_def, is_terminator_def, run_inst_seq_mem_ok_def,
           instMemFrontierTheory.below_frontier_no_ranges] >>
         BasicProvers.TOP_CASE_TAC >> simp[]) >>
-     qpat_assum `!D. inst_seq_ptr D lo _ _ _ G2 _ _ _ _ _`
+     qpat_assum `!D. inst_seq_ptr F D lo _ _ _ G2 _ _ _ _ _`
        (qspec_then `D` assume_tac) >>
      `sb.cs_current_bb = c2.cs_current_bb` by
        (qpat_assum `emit_op ADD _ c2 = _` (mp_tac o MATCH_MP emit_op_facts) >>
         strip_tac >> asm_rewrite_tac[]) >>
      `ctx_has_dalloca ctx ==> !pre i post u.
         emitted_insts c2 sb = pre ++ i::post /\
-        run_inst_seq pre s2 = OK u ==> unitTransformDefs$dalloca_no_wrap i u` by
+        run_inst_seq pre s2 = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
        (rpt strip_tac >>
         `MEM i (emitted_insts c2 sb)` by simp[MEM_APPEND] >>
         qpat_assum `emit_op ADD _ c2 = _`
           (strip_assume_tac o MATCH_MP emitted_insts_emit_op) >>
-        fs[mk_inst_def, unitTransformDefsTheory.dalloca_no_wrap_def]) >>
+        fs[mk_inst_def, unitTransformDefsTheory.dalloca_no_wrap_def, memSafeRunTheory.dalloca_size_bound_def]) >>
      drule_all emitted_origin_ptr_path >>
      disch_then (qspec_then `explicit` mp_tac) >>
      simp[Abbr `s3`]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s,G,tn) [] (OK s3,G3,tn3)` by
     (gen_tac >> irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
      qexistsl_tac [`G1`, `s1`, `tn1`] >> simp[] >>

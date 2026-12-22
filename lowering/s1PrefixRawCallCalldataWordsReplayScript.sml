@@ -50,7 +50,7 @@ Theorem raw_call_calldata_words_prefix_replay_by:
       (INL vs,esK with gas_obs := tail)) /\
     storage_trace_domain cx st0 esK.storage_trace /\
     (!H. valid_horizon cx st0 H esK.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (s0,G0,tn0) marksK (OK tk,GK,tnK) /\
       typed_args_post H ctx func cenv cx es sa s0 esK (a::kws) (addr::xs) vs tk /\
       tk.vs_current_bb = s2.cs_current_bb /\
@@ -88,7 +88,7 @@ Proof
     drule_then ACCEPT_TAC bodyInvSplitTheory.contract_inv_immutable_section_layout >>
   `!ee. expr_sim_inv_mods [(NONE,tops)] cenv cx env ee <=> expr_sim_inv cenv cx env ee` by
     simp[bodyFullPostsModsTheory.expr_sim_inv_mods_singleton] >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (eval_exprs cx (a::kws)) (es,s0,G0,tn0)
      (\H rr mid G tn t. ?vs. rr = INL vs /\
        typed_args_post H ctx func cenv cx es sa s0 mid (a::kws) (addr::xs) vs t /\
@@ -122,11 +122,11 @@ Proof
      (impl_tac >- simp[]) >> strip_tac >> simp[] >>
      drule_all_then assume_tac exprBodyPrePropsTheory.body_inv_expr_body_pre_mods >>
      gvs[]) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ wordQ wordR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ wordQ wordR` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (eval_exprs cx (a::kws)) (es,s0,G0,tn0)
      (\H rr mid G tn t. wordQ H rr mid G tn t /\ ~t.vs_halted /\ mid.gas_obs = []) wordR` by
-    (qpat_assum `gas_outcome_full _ _ _ _ _ _ wordQ wordR`
+    (qpat_assum `gas_outcome_full F _ _ _ _ _ _ wordQ wordR`
        (mp_then Any irule gas_outcome_full_post_source) >> simp[]) >>
   pop_assum (mp_then Any irule gas_prefix_full_bind_replay) >>
   simp[evaluate_storage_trace_frame, evaluate_requests_outcomes_frame] >>

@@ -20,7 +20,7 @@ Theorem layout_completed_conditional_jump:
   ?tpost. layout_completed_jump D lo vs0 C C' q0 es qs q a inst inst s t post tpost
 Proof
   strip_tac >>
-  `gas_cut ncut vs0 s /\ ptr_discipline_upto lo ncut C vs0` by
+  `gas_cut ncut vs0 s /\ ptr_discipline_upto F lo ncut C vs0` by
     (drule_all layout_ordinary_entry_cut >> simp[]) >>
   drule_all layout_ordinary_entry_nonhalting >> strip_tac >>
   `layout_ordinary_trace vs0 C q0 es qs q a s /\
@@ -30,7 +30,7 @@ Proof
   simp[layout_ordinary_state_def, layout_phase_normalize_def] >> strip_tac >>
   qpat_x_assum `layout_ordinary_trace _ _ _ _ _ _ _ _` mp_tac >>
   simp[layout_ordinary_trace_def] >> strip_tac >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
+  `frame_reachable F vs0 C stk PG G tn fn inst s` by
     (drule joint_trace_prefix_reachable >> rewrite_tac[EVERY_EL] >>
      disch_then (qspec_then `a.lop_cursor` mp_tac) >>
      simp[joint_config_reachable_def] >> strip_tac >>

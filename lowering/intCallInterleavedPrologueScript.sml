@@ -90,7 +90,7 @@ Theorem intcall_interleaved_prologue:
     (!i. i < s.vs_alloca_next ==> (i IN tn'.t_mem <=> i IN tn.t_mem)) /\
     (!D. D IN Ds ==> ghost_inv_at D lo NONE
        (ce2 with ce_imm_alloca := imm) cx es G' tn' t) /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn')
+    !D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn')
 Proof
   strip_tac >>
   (* Select the boundary before scratch; run only the three certified stages. *)
@@ -103,7 +103,7 @@ Proof
   disch_then (qspec_then `func` strip_assume_tac) >>
   `(has_rb ==> 0 < LENGTH s.vs_params)` by (strip_tac >> fs[] >> decide_tac) >>
   drule_all interleaved_prologue_head >>
-  disch_then (qspec_then `explicit` (qx_choose_then `u` (qx_choose_then `Gh`
+  disch_then (qspecl_then [`retaint`, `explicit`] (qx_choose_then `u` (qx_choose_then `Gh`
     (qx_choose_then `th` strip_assume_tac)))) >>
   `u.vs_params = s.vs_params /\ u.vs_memory = s.vs_memory /\
    u.vs_alloca_next = s.vs_alloca_next /\
@@ -117,7 +117,7 @@ Proof
       qpat_assum `u.vs_alloca_next = _` (fn ha =>
         qpat_assum `th.t_mem = _` (fn ht =>
           drule_all (PURE_REWRITE_RULE [hp, hm, ha, ht] interleaved_prologue_args))))) >>
-  disch_then (qspec_then `explicit` (qx_choose_then `v` (qx_choose_then `Ga`
+  disch_then (qspecl_then [`retaint`, `explicit`] (qx_choose_then `v` (qx_choose_then `Ga`
     (qx_choose_then `ta` strip_assume_tac)))) >>
   `!x. not_fresh_at rb_end x ==>
      not_fresh_at args_end x /\ lookup_var x v = lookup_var x u /\
@@ -129,7 +129,7 @@ Proof
      Cases_on `ctor /\ ilen > 0` >> simp[] >>
      disch_then strip_assume_tac >> simp[]) >>
   drule_all interleaved_prologue_retpc >>
-  disch_then (qspecl_then [`explicit`, `PG`] (qx_choose_then `t`
+  disch_then (qspecl_then [`retaint`, `explicit`, `PG`] (qx_choose_then `t`
     (qx_choose_then `G'` (qx_choose_then `tn'` (MAP_EVERY ASSUME_TAC o CONJUNCTS))))) >>
   suspend "join"
 QED

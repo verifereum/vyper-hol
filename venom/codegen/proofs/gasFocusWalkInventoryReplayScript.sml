@@ -2755,7 +2755,8 @@ Resume focus_native_open_child_step[call_eval]:
      `lookup_function nm C7.ctx_functions = SOME csf`,
      `eval_operands ops caller = SOME args`, `setup_callee csf args caller = SOME cv`] >>
   POP_ASSUM_LIST (K all_tac) >> rpt disch_tac >>
-  gvs[Abbr `trunc`, Abbr `start`, Abbr `phi`]
+  map_every qunabbrev_tac [`trunc`, `start`, `phi`] >>
+  asm_simp_tac (srw_ss()) []
 QED
 Resume focus_native_open_child_step[trace]:
   `LENGTH z = LENGTH ps - phi + q` by simp[Abbr `z`,LENGTH_TAKE,MIN_DEF] >>
@@ -8003,7 +8004,9 @@ Resume focus_stopped_filling_replay_for[memory_at_visit]:
      qpat_assum `fn8 = dft_fn sf` SUBST_ALL_TAC >>
      drule_all dftGasInvForwardActiveTheory.inv_forward_active >> simp[]) >>
   `inst8.inst_opcode <> DRET` by
-    (`MEM bb sf.fn_blocks` by metis_tac[venomExecProofsTheory.lookup_block_MEM] >>
+    (`MEM bb sf.fn_blocks` by
+       (qpat_assum `lookup_block bb.bb_label sf.fn_blocks = SOME bb`
+          (ACCEPT_TAC o MATCH_MP venomExecProofsTheory.lookup_block_MEM)) >>
      `MEM inst8 (fn_insts sf)` by
        (simp[fn_insts_def, fn_insts_blocks_MEM] >>
         qexists_tac `bb` >> asm_rewrite_tac[]) >>

@@ -53,9 +53,9 @@ Theorem reason_tail_copy_origin_ptr_path:
   run_inst_seq (TAKE 6 (reason_tail j u v (Var src))) s = OK t /\
   allocas_from lo s /\ lo <= s.vs_alloca_next ==>
   ?Gf tnf.
-    (!D. inst_seq_ptr D lo ctx func PG G tn
+    (!D. inst_seq_ptr F D lo ctx func PG G tn
       (TAKE 6 (reason_tail j u v (Var src))) s Gf tnf /\
-      gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := s.vs_inst_idx+6),Gf,tnf)) /\
     mload (w2n b) t = n2w L /\
     (!i. w2n b <= i /\ i < w2n b+32 ==> i NOTIN tnf.t_mem) /\
@@ -74,7 +74,7 @@ Proof
     revert_reason_copy j u (Var ("%" ++ toString (v+2))) (Var src)` by
     simp[reason_tail_def, revert_reason_copy_def] >>
   fs[] >>
-  `!D. ?Gf tnf. inst_seq_ptr D 0 ctx func PG G tn
+  `!D. ?Gf tnf. inst_seq_ptr F D 0 ctx func PG G tn
     (revert_reason_copy j u (Var ("%" ++ toString (v+2))) (Var src)) s Gf tnf /\
     (!i. w2n b <= i /\ i < w2n b+32 ==> i NOTIN tnf.t_mem) /\
     tnf.t_mem =
@@ -82,13 +82,13 @@ Proof
       {w2n b+d | d < 32+contractABI$ceil32 L /\ w2n a+d IN tn.t_mem}` by
     (gen_tac >> irule revert_reason_copy_checks >> simp[ADD_COMM]) >>
   first_assum (qspec_then `ARB` strip_assume_tac) >>
-  `!D. inst_seq_ptr D 0 ctx func PG G tn
+  `!D. inst_seq_ptr F D 0 ctx func PG G tn
     (revert_reason_copy j u (Var ("%" ++ toString (v+2))) (Var src)) s Gf tnf` by
     (gen_tac >>
      qpat_x_assum `!D. ?Gf tnf. _` (qspec_then `D` strip_assume_tac) >>
      metis_tac[inst_seq_ptr_ghost_unique]) >>
   qpat_x_assum `!D. ?Gf tnf. _` kall_tac >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn
+  `!D. inst_seq_ptr F D lo ctx func PG G tn
     (revert_reason_copy j u (Var ("%" ++ toString (v+2))) (Var src)) s Gf tnf` by
     (gen_tac >> irule inst_seq_ptr_zero_to_lo >> simp[] >>
      qexists_tac `D` >> simp[]) >>
@@ -104,8 +104,9 @@ Proof
         simp[Abbr `code`, revert_reason_copy_def, mk_inst_def] >>
       `(ctx_has_dalloca ctx ==>
         !pre i post u'. code = pre ++ i::post /\ run_inst_seq pre s = OK u' ==>
-          unitTransformDefs$dalloca_no_wrap i u')` by
-        (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+          unitTransformDefs$dalloca_no_wrap i u' /\
+          (LENGTH u'.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u'))` by
+        (rpt strip_tac >> qsuff_tac `i.inst_opcode <> DALLOCA` >- simp[] >>
          qpat_x_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _` mp_tac >>
          simp[EVERY_APPEND]) >>
       drule_all run_inst_seq_gas_origin_ptr_path >>
@@ -123,7 +124,7 @@ Proof
   >- (simp[pred_setTheory.IN_DIFF] >> rpt strip_tac >> gvs[] >> decide_tac) >>
   drule revert_reason_copy_allocation_frame >> strip_tac >> simp[] >>
   rpt strip_tac >> fs[] >>
-  qpat_assum `!D. inst_seq_ptr D lo _ _ _ _ _ _ _ _ _`
+  qpat_assum `!D. inst_seq_ptr F D lo _ _ _ _ _ _ _ _ _`
     (qspec_then `ARB` assume_tac) >>
   drule_all (SRULE [ADD_COMM] revert_reason_copy_live_pointer_frame) >>
   simp[lookup_var_def, ptr_covers_def, eval_operand_def] >>
@@ -180,8 +181,8 @@ Theorem reason_tail_checked_origin_ptr_path:
   run_inst_seq (TAKE 29 (reason_tail j u v op)) s = OK t /\
   step_inst_base (EL 29 (reason_tail j u v op)) t = Abort Revert_abort z /\
   run_inst_seq_mem_ok (reason_tail j u v op) s /\
-  (!D. inst_seq_ptr D lo ctx func PG G tn (reason_tail j u v op) s Gf tnf) ==>
-  ?z'. !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  (!D. inst_seq_ptr F D lo ctx func PG G tn (reason_tail j u v op) s Gf tnf) ==>
+  ?z'. !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (Abort Revert_abort z',Gf,tnf)
 Proof
   strip_tac >>
@@ -213,22 +214,23 @@ Proof
   disch_then (qspec_then `s.vs_inst_idx+29` strip_assume_tac) >>
   qexists_tac `z with vs_inst_idx := k` >> gen_tac >>
   `EVERY (\i. ~is_terminator i.inst_opcode) pre` by fs[EVERY_MEM] >>
-  `?G1 tn1. inst_seq_ptr D lo ctx func PG G tn pre s G1 tn1 /\
-    inst_seq_ptr D lo ctx func PG G1 tn1 [last]
+  `?G1 tn1. inst_seq_ptr F D lo ctx func PG G tn pre s G1 tn1 /\
+    inst_seq_ptr F D lo ctx func PG G1 tn1 [last]
       (t with vs_inst_idx := s.vs_inst_idx+29) Gf tnf` by
     (drule_all bodyPtrPrecompileBuiltinsSeqTheory.inst_seq_ptr_append >>
      simp[] >> metis_tac[]) >>
-  qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ [last] _ _ _` mp_tac >>
+  qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ [last] _ _ _` mp_tac >>
   simp[inst_seq_ptr_def] >> strip_tac >> gvs[] >>
   qmatch_asmsub_abbrev_tac `TAKE 29 (_ ++ [_])` >>
-  rename1 `inst_seq_ptr D lo ctx func PG G tn code s Gf tnf` >>
+  rename1 `inst_seq_ptr F D lo ctx func PG G tn code s Gf tnf` >>
   `(ctx_has_dalloca ctx ==>
     !front i post u'. code = front ++ i::post /\ run_inst_seq front s = OK u' ==>
-      unitTransformDefs$dalloca_no_wrap i u')` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+      unitTransformDefs$dalloca_no_wrap i u' /\
+      (LENGTH u'.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u'))` by
+    (rpt strip_tac >> qsuff_tac `i.inst_opcode <> DALLOCA` >- simp[] >>
      qpat_x_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _` mp_tac >>
      simp[EVERY_APPEND]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (t with vs_inst_idx := s.vs_inst_idx+29),Gf,tnf)` by
     (drule_all run_inst_seq_gas_origin_ptr_path >>
      `FILTER (\i. i.inst_opcode = GAS) code = []` by
@@ -269,7 +271,7 @@ Theorem reason_tail_suffix_primitive_checks:
   (!a sz. FLOOKUP r.vs_allocas (j+6) = SOME (a,sz) ==>
     sz=32 /\ a+32 <= r.vs_alloca_next /\ (a+32 <= TP \/ TP+32 <= a)) /\
   run_inst_seq (TAKE 23 (DROP 6 (reason_tail j u v (Var src)))) r = OK t ==>
-  ?gf tf. !D. inst_seq_ptr D 0 ctx func PG G tn
+  ?gf tf. !D. inst_seq_ptr F D 0 ctx func PG G tn
     (DROP 6 (reason_tail j u v (Var src))) r gf tf
 Proof
   strip_tac >>
@@ -323,7 +325,7 @@ Proof
     revert_reason_suffix (j+1) (u+1) (Var ("%" ++ toString v))
       (Var ("%" ++ toString (v+1))) (Var ("%" ++ toString (v+2)))` by
     simp[NoAsms, reason_tail_def, revert_reason_suffix_def, ADD_ASSOC] >>
-  `!D. ?gf tf. inst_seq_ptr D 0 ctx func PG G tn
+  `!D. ?gf tf. inst_seq_ptr F D 0 ctx func PG G tn
     (DROP 6 (reason_tail j u v (Var src))) r gf tf` by
     (gen_tac >> pure_asm_rewrite_tac[] >>
      irule revert_reason_suffix_checks >>
@@ -349,7 +351,7 @@ Proof
          pure_rewrite_tac[EVAL ``dimword(:256)``] >> decide_tac) >>
      qpat_assum `step_inst_base (mk_inst _ ALLOCA _ _) r = OK sa` mp_tac >>
      simp[NoAsms]) >>
-  qpat_assum `!D. ?gf tf. inst_seq_ptr D 0 _ _ _ _ _ _ _ _ _`
+  qpat_assum `!D. ?gf tf. inst_seq_ptr F D 0 _ _ _ _ _ _ _ _ _`
     (qspec_then `ARB` strip_assume_tac) >>
   qexistsl_tac [`gf`,`tf`] >> metis_tac[inst_seq_ptr_ghost_unique]
 QED
@@ -385,7 +387,7 @@ Theorem reason_tail_origin_ptr_path:
   lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   isPREFIX (reason_tail j u v (Var src)) (DROP s.vs_inst_idx bb.bb_instructions) /\
   allocas_from lo s /\ lo <= s.vs_alloca_next ==>
-  ?z Gf tnf. !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  ?z Gf tnf. !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (Abort Revert_abort z,Gf,tnf)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -486,7 +488,7 @@ Resume reason_tail_origin_ptr_path[suffix]:
          pure_asm_rewrite_tac[] >> simp[NoAsms]) >>
      qpat_assum `w2n (n2w TP : bytes32) = TP` (rewrite_tac o single) >>
      qpat_assum `B+64+M <= TP \/ TP+M <= B` mp_tac >> decide_tac) >>
-  `?gf tf. !D. inst_seq_ptr D 0 ctx func PG Gf tnf
+  `?gf tf. !D. inst_seq_ptr F D 0 ctx func PG Gf tnf
     (DROP 6 (reason_tail j u v (Var src)))
     (s6 with vs_inst_idx := s.vs_inst_idx+6) gf tf` by
     (irule reason_tail_suffix_primitive_checks >>
@@ -512,7 +514,7 @@ Resume reason_tail_origin_ptr_path[suffix]:
     (pure_asm_rewrite_tac[ptrDisciplineTheory.allocas_from_def] >>
      qpat_x_assum `allocas_from lo s` mp_tac >>
      pure_rewrite_tac[ptrDisciplineTheory.allocas_from_def] >> metis_tac[]) >>
-  `!D. inst_seq_ptr D lo ctx func PG Gf tnf
+  `!D. inst_seq_ptr F D lo ctx func PG Gf tnf
     (DROP 6 (reason_tail j u v (Var src)))
     (s6 with vs_inst_idx := s.vs_inst_idx+6) gf tf` by
     (gen_tac >> irule (instSeqPtrLoTheory.inst_seq_ptr_zero_to_lo |> Q.SPEC `DROP 6 (reason_tail j u v (Var src))` |> Q.SPEC `D`) >>
@@ -523,7 +525,7 @@ Resume reason_tail_origin_ptr_path[suffix]:
     (TAKE 6 (reason_tail j u v (Var src))) /\
     LENGTH (TAKE 6 (reason_tail j u v (Var src))) = 6` by
     simp[NoAsms, reason_tail_def, is_terminator_def, mk_inst_def] >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn
+  `!D. inst_seq_ptr F D lo ctx func PG G tn
     (reason_tail j u v (Var src)) s gf tf` by
     (gen_tac >>
      GEN_REWRITE_TAC (funpow 3 RATOR_CONV o RAND_CONV) empty_rewrites

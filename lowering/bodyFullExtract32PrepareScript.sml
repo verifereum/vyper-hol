@@ -22,7 +22,7 @@ Theorem extract32_prepare_checks[local]:
     run_inst_seq [mk_inst id MLOAD [Var src] [len];
       mk_inst (id+1) ADD [Var src; Lit 32w] [data]] s = OK u /\
     (!D lo. allocas_from lo s ==>
-      inst_seq_ptr D lo ctx func PG G tn
+      inst_seq_ptr F D lo ctx func PG G tn
         [mk_inst id MLOAD [Var src] [len];
          mk_inst (id+1) ADD [Var src; Lit 32w] [data]] s G2 tn2) /\
     lookup_var len u = SOME (mload (w2n a) s) /\
@@ -141,7 +141,7 @@ Theorem extract32_prepare_full:
     u.vs_current_bb = sn.cs_current_bb /\
     u.vs_inst_idx = LENGTH sn.cs_current_insts /\ alloca_history func u /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK u,G2,tn2) /\
       expr_post H ctx func cenv cx src es sa sn s0 ee (BytesV bs) (Var sv) u /\
       expr_store_bound cx (expr_type src) (BytesV bs) (Var sv) u /\
@@ -205,7 +205,8 @@ Resume extract32_prepare_full[posts]:
   conj_tac
   >- (`ctx_has_dalloca ctx ==>
         !pre i post q. emitted_insts sm sn = pre ++ i::post /\
-          run_inst_seq pre s = OK q ==> unitTransformDefs$dalloca_no_wrap i q` by
+          run_inst_seq pre s = OK q ==> unitTransformDefs$dalloca_no_wrap i q /\
+          (LENGTH q.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i q)` by
         (rpt strip_tac >>
          `MEM i (emitted_insts sm sn)` by
            (qpat_assum `_ = pre ++ i::post` (fn th => simp[th, MEM_APPEND])) >>
@@ -213,7 +214,8 @@ Resume extract32_prepare_full[posts]:
          qpat_assum `emitted_insts sm sn = [_;_]`
            (fn th => pure_rewrite_tac[th]) >>
          simp[] >> strip_tac >>
-         simp[mk_inst_def, unitTransformDefsTheory.dalloca_no_wrap_def]) >>
+         simp[mk_inst_def, unitTransformDefsTheory.dalloca_no_wrap_def,
+              memSafeRunTheory.dalloca_size_bound_def]) >>
       qpat_assum `LENGTH sn.cs_current_insts = _` (fn th => rewrite_tac[GSYM th]) >>
       irule bodyFullUnwrapRunTheory.emitted_origin_ptr_path >>
       simp[NoAsms] >> conj_tac >- simp[] >>

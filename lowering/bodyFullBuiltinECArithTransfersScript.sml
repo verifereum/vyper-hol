@@ -20,7 +20,7 @@ Theorem ec_scalar_store_origin_ptr_path:
   ~s.vs_halted /\ lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?t G' tn'.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
     t.vs_memory = (mstore (w2n bw + pd) sw s).vs_memory /\
     tn'.t_mem = tn.t_mem DIFF {i | w2n bw + pd <= i /\ i < w2n bw + pd + 32} /\
@@ -100,18 +100,19 @@ Proof
      OK (v with vs_inst_idx := SUC s.vs_inst_idx)` by
     simp[Abbr `i2`, Abbr `v`, step_inst_base_opcode_eqs,
          exec_write2_def, eval_operand_def, lookup_var_def, mstore_def] >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn [i1;i2] s Gu tv` by
+  `!D. inst_seq_ptr F D lo ctx func PG G tn [i1;i2] s Gu tv` by
     (gen_tac >> simp[inst_seq_ptr_def, Abbr `tv`]) >>
   qexistsl_tac [`t with vs_inst_idx := s.vs_inst_idx + 2`, `Gu`, `tv`] >>
   conj_tac
   >- (gen_tac >>
       `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
         (emitted_insts sa sb)` by simp[Abbr `i1`, Abbr `i2`, mk_inst_def, is_terminator_def] >>
-      `inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s Gu tv` by simp[] >>
+      `inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s Gu tv` by simp[] >>
       `(ctx_has_dalloca ctx ==>
         !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-          run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
-        (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+          run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+            (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+        (rpt disch_tac >> rpt gen_tac >> strip_tac >>
          `MEM i (emitted_insts sa sb)` by
            (qpat_assum `emitted_insts sa sb = pre ++ i::post`
               (fn th => pure_once_rewrite_tac[th]) >> simp[listTheory.MEM_APPEND]) >>
@@ -142,7 +143,7 @@ Theorem ec_point_word_load_origin_ptr_path:
   ~s.vs_halted /\ lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts sa sm) (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?u Gu tu.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK u,Gu,tu)) /\
     eval_operand value u = SOME (mem_word_at (w2n pw + ps) s.vs_memory) /\
     op_taint tu value = {} /\
@@ -217,7 +218,7 @@ Proof
     simp[Abbr `i2`, Abbr `w`, Abbr `v`, step_inst_base_opcode_eqs,
          exec_read1_def, bind_outputs_def, eval_operand_def, lookup_var_def,
          update_var_def, FLOOKUP_UPDATE, mload_def] >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn [i1;i2] s Gw tw` by
+  `!D. inst_seq_ptr F D lo ctx func PG G tn [i1;i2] s Gw tw` by
     (gen_tac >> simp[inst_seq_ptr_def, Abbr `tw`, Abbr `Gw`]) >>
   `run_inst_seq [i1;i2] s = OK w` by simp[run_inst_seq_def] >>
   `run_inst_seq_mem_ok [i1;i2] s` by
@@ -234,14 +235,15 @@ Proof
   >- (gen_tac >>
       `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
         (emitted_insts sa sm)` by simp[Abbr `i1`, Abbr `i2`, mk_inst_def, is_terminator_def] >>
-      `inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sm) s Gw tw /\
+      `inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sm) s Gw tw /\
        run_inst_seq_mem_ok (emitted_insts sa sm) s /\
        run_inst_seq (emitted_insts sa sm) s = OK w /\
        isPREFIX (emitted_insts sa sm) (DROP s.vs_inst_idx bb.bb_instructions)` by simp[] >>
       `(ctx_has_dalloca ctx ==>
         !pre i post u. emitted_insts sa sm = pre ++ i::post /\
-          run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
-        (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+          run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+            (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+        (rpt disch_tac >> rpt gen_tac >> strip_tac >>
          `MEM i (emitted_insts sa sm)` by
            (qpat_assum `emitted_insts sa sm = pre ++ i::post`
               (fn th => pure_once_rewrite_tac[th]) >> simp[listTheory.MEM_APPEND]) >>
@@ -286,7 +288,7 @@ Theorem ec_point_word_transfer_origin_ptr_path:
   ~s.vs_halted /\ lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?t G' tn'.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
     t.vs_memory = (mstore (w2n bw+pd)
       (mem_word_at (w2n pw+ps) s.vs_memory) s).vs_memory /\
@@ -352,7 +354,7 @@ Proof
   qexistsl [`t`,`G'`,`tn'`] >>
   conj_tac >-
     (gen_tac >>
-     `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) ([] ++ []) (OK t,G',tn')` by
+     `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) ([] ++ []) (OK t,G',tn')` by
        metis_tac[fragGasOriginPtrTheory.gas_origin_ptr_path_append] >> fs[]) >>
   `!x. not_fresh_at sa x ==> not_fresh_at sm x` by
     (fs[not_fresh_at_def] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>

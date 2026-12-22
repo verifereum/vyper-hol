@@ -100,7 +100,7 @@ Theorem hash_noninvoke_failed_ghost:
   !fuel ctx PG G tn inst s.
     inst.inst_opcode <> INVOKE /\
     (!s'. step_inst fuel ctx inst s <> OK s') ==>
-    ghost_step fuel ctx PG G tn inst s = (G,tn)
+    ghost_step F fuel ctx PG G tn inst s = (G,tn)
 Proof
   rpt strip_tac >> simp[ghost_step_def] >>
   Cases_on `step_inst fuel ctx inst s` >> gvs[]

@@ -88,9 +88,9 @@ Proof
 QED
 
 Theorem structlit_value_read_full:
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
+  expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
     (StructLit (StructT nsid) nsid fields) es ==>
-  expr_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
+  expr_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
     (StructLit (StructT nsid) nsid fields) es
 Proof
   rewrite_tac[expr_sim_full_mods_widened, expr_sim_full_def, expr_vv_sim_full_def] >>
@@ -114,8 +114,8 @@ Proof
     [`st0`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,
      `LocatedValue (StructT nsid) (base_ptr ba)`,`s0`,`G0`,`tn0`] mp_tac) >>
   simp[] >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ src _ Q R` >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ src _ Q R` >>
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cenv.ce_modules cx st0 src (es,s0,G0,tn0)
      (\H res ee G tn t. (?v. res = INL (Value v)) /\ Q H res ee G tn t) R` by
     (irule gas_outcome_full_mods_post_source >>
@@ -124,11 +124,11 @@ Proof
      Cases_on `res` >> simp[Abbr `src`]
      >- (strip_tac >> drule structlit_eval_value >> simp[]) >>
      fs[Abbr `Q`]) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ src _ Q R` kall_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ src _ Q R` kall_tac >>
   qabbrev_tac `f = (\res : eval_result + exception. case res of
     INL v => INL (case v of Value a => a | _ => StructV [])
     | INR exc => INR exc)` >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cenv.ce_modules cx st0 (bind src (read_result cx)) (es,s0,G0,tn0)
      (\H raw ee G tn t. ?res. raw = f res /\ (?v. res = INL (Value v)) /\ Q H res ee G tn t)
      (\H raw ee gt r. ?res. raw = f res /\ R H res ee gt r)` by

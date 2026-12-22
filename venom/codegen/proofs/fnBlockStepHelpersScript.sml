@@ -12,9 +12,9 @@
 
 Theory fnBlockStepHelpers
 Ancestors
-  fnBlockBody fnBlockPlanStatic fnFrameSinglePred fnFrameSteps fnLineageStatic fnPlanPrefix
+  fnBlockBody fnBlockBodyHelpers fnBlockPlanStatic fnFrameSinglePred fnFrameSteps fnLineageStatic fnPlanPrefix
   fnPlanLineage fnPlanLineageBlockReplay fnPlanPlaceDfsBlock fnPlanPlaceFnRegion allocMono
-  planSpillBounds contextPlanLayoutProps unitShapeDefs contextCodegenRel
+  planSpillBounds contextPlanLayoutProps o2UnitShapeDefs o2UnitShapeProps unitShapeDefs contextCodegenRel
   codegenRel frameRel fnSimSpec venomExecProofs venomExecProps stackOpSim
   blockSimHelpers genBlockSim callLayoutDefs stackPlanGen stackPlanTypes
   planExec asmSem venomExecSemantics venomState venomInst
@@ -227,9 +227,7 @@ Theorem step_fn_shape:
     i < LENGTH ctx.ctx_functions /\ EL i ctx.ctx_functions = fn ==>
     codegen_ready_fn fn /\ retpc_shape_ok fn /\ opaque_use_ok fn
 Proof
-  simp[unit_shape_ok_def, codegen_context_obligations_def, codegen_ready_def,
-       EVERY_EL, fn_shape_ok_def] >>
-  metis_tac[]
+  metis_tac[Q.SPEC `ShapeO1` body_fn_shape_at |> SIMP_RULE (srw_ss()) []]
 QED
 
 
@@ -322,7 +320,6 @@ QED
 Theorem block_prefix_step_reloc:
   !ctx cpl lo o2pc prog liveness dfg cfg ch growth spill_base lbl_ctr fn bb
    pred ps_l h promised vs as s_phi clean_ops ps2 ops ps3 r ra rest mem0.
-    o2pc = build_offset_to_pc prog /\
     liveness = liveness_analyze fn /\ dfg = dfg_build_function fn /\
     cfg = cfg_analyze fn /\
     codegen_ready_fn fn /\ retpc_shape_ok fn /\ opaque_use_ok fn /\
@@ -521,13 +518,12 @@ QED
    has no parameters), with the cleanup fields lineage_state_block_plan
    picks. *)
 Theorem block_step_prefix_reloc:
-  !unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch growth spill_base
+  !sh unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch growth spill_base
    lbl_ctr fn_ops ps_end bb pred ps ps_dfs block_ops ps_dfs_after vs as Inv
    ra rest mem0 s_phi.
     ctx = unit.cu_context /\
-    o2pc = build_offset_to_pc prog /\
     generate_context_plan ctx = SOME cpl /\
-    unit_shape_ok unit /\
+    unit_shape_ok_at sh unit /\
     i < LENGTH ctx.ctx_functions /\
     EL i ctx.ctx_functions = fn /\ EL i cpl.cp_regions = r /\
     codegen_context_obligations Inv ctx cpl /\
@@ -601,7 +597,7 @@ Proof
      bb.bb_label ps_dfs` by
     (qpat_x_assum `bb.bb_label = _` (fn th => REWRITE_TAC [th]) >>
      conj_tac >> first_assum ACCEPT_TAC) >>
-  drule_all step_fn_shape >> strip_tac >>
+  drule_all body_fn_shape_at >> strip_tac >>
   `canonical_param_prefix fn` by fs[codegen_ready_fn_def] >>
   drule_all nonentry_block_no_params >> strip_tac >>
   drule codegen_ready_fn_no_marker >> strip_tac >>
@@ -647,7 +643,7 @@ Proof
     [asm_state_accfupds, combinTheory.K_THM, fn_frame_inv_pc]
     (Q.INST [`as` |-> `as with as_pc := as.as_pc + 1`]
        (SPEC_ALL block_prefix_step_reloc)))) >>
-  strip_tac >>
+  disch_then (qspec_then `o2pc` strip_assume_tac) >>
   `EL as.as_pc prog = AsmLabel bb.bb_label` by
     (qpat_x_assum `block_ops = _` (fn eq =>
        qpat_assum `asm_block_at _ as.as_pc (execute_plan _ block_ops)`
@@ -760,7 +756,10 @@ Theorem block_step_prefix:
            (normalize_operand dfg [] at)) /\
       create_safe_prefix lo o2pc prog n as
 Proof
-  rpt gen_tac >> strip_tac >> drule_all block_step_prefix_reloc >> simp[]
+  rpt gen_tac >> strip_tac >>
+  drule_all (PURE_REWRITE_RULE [unit_shape_ok_at_o1]
+    (Q.SPEC `ShapeO1` block_step_prefix_reloc)) >>
+  disch_then (qspec_then `o2pc` ACCEPT_TAC)
 QED
 
 (* A revert forwarding starts at a RETURNDATACOPY, not a PHI, so it lies

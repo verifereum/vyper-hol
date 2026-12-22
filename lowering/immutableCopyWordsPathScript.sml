@@ -144,8 +144,8 @@ Theorem immutable_direct_sequence_ptr:
   !code s t G tn Gf tnf.
     EVERY (\i. MEM i.inst_opcode [ADD; MLOAD; ISTORE]) code /\
     vars_ext s t /\ (?u. run_inst_seq code s = OK u) /\
-    inst_seq_ptr D lo ctx fn PG G tn code s Gf tnf ==>
-    inst_seq_ptr D lo ctx fn PG G tn code t Gf tnf
+    inst_seq_ptr F D lo ctx fn PG G tn code s Gf tnf ==>
+    inst_seq_ptr F D lo ctx fn PG G tn code t Gf tnf
 Proof
   Induct >- simp[inst_seq_ptr_def] >>
   rpt gen_tac >> pure_rewrite_tac[EVERY_DEF, BETA_THM] >> strip_tac >>
@@ -155,7 +155,7 @@ Proof
   rename1 `step_inst_base h s = OK v` >>
   qpat_x_assum `(\i. _) h` (assume_tac o BETA_RULE) >>
   drule_all immutable_direct_step_ext >> strip_tac >>
-  qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ (_::_) _ _ _` mp_tac >>
+  qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ (_::_) _ _ _` mp_tac >>
   pure_rewrite_tac[inst_seq_ptr_def] >> asm_rewrite_tac[] >> strip_tac >>
   drule_all immutable_direct_ptr_step >> strip_tac >>
   drule_all immutable_direct_step_ghosts >> strip_tac >>
@@ -240,7 +240,7 @@ Theorem immutable_copy_words_path:
   fn_has_code sa sb func /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?u Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tf)) /\
     run_inst_seq (emitted_insts sa sb) s = OK u /\
     sb.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sb /\
@@ -295,7 +295,7 @@ Proof
                        allocas_below_fmp_def,venom_state_accfupds] >> metis_tac[]) >>
   `fresh_vars_wrt sa (drop_fresh sa s)` by simp[varsExtTheory.fresh_vars_wrt_drop_fresh] >>
   `!D. ?Gf tf.
-     inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s Gf tf /\
+     inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s Gf tf /\
      EVERY (\i. MEM i.inst_opcode [ADD; MLOAD; ISTORE]) (emitted_insts sa sb) /\
      (!x. x IN tf.t_mem <=>
         if off <= x /\ x < off+32*n then a+(x-off) IN tn.t_mem else x IN tn.t_mem) /\
@@ -303,7 +303,7 @@ Proof
      (!p. not_fresh_at sa p ==> FLOOKUP Gf p = FLOOKUP G p /\
           op_taint tf (Var p) = op_taint tn (Var p))` by suspend "ghosts" >>
   qpat_assum `!D. ?Gf tf. _` (qspec_then `ARB:dead` strip_assume_tac) >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s Gf tf` by
+  `!D. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s Gf tf` by
     (gen_tac >> qpat_assum `!D. ?Gf tf. _` (qspec_then `D` strip_assume_tac) >>
      `Gf' = Gf /\ tf' = tf` by
        (MATCH_MP_TAC (Q.INST [`D1` |-> `D`,`D2` |-> `ARB:dead`,
@@ -326,22 +326,23 @@ Proof
      gvs[is_terminator_def]) >>
   `(ctx_has_dalloca ctx ==>
     !pre i post v. emitted_insts sa sb = pre ++ i::post /\
-      run_inst_seq pre s = OK v ==> unitTransformDefs$dalloca_no_wrap i v)` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+      run_inst_seq pre s = OK v ==> unitTransformDefs$dalloca_no_wrap i v /\
+        (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i v))` by
+    (rpt disch_tac >> rpt gen_tac >> strip_tac >>
      `MEM i (emitted_insts sa sb)` by simp[MEM_APPEND] >>
      qpat_assum `EVERY (\i. MEM i.inst_opcode [ADD; MLOAD; ISTORE]) _`
        (drule_then mp_tac o REWRITE_RULE [EVERY_MEM]) >>
-     simp[] >> strip_tac >> simp[]) >>
+     simp[] >> strip_tac >> simp[memSafeRunTheory.dalloca_no_wrap_non_dalloca]) >>
   qexistsl [`u`,`Gf`,`tf`] >> simp[] >>
   reverse conj_tac
   >- metis_tac[ADD_COMM] >>
   gen_tac >>
-  qpat_assum `!D. inst_seq_ptr D lo ctx func PG G tn _ _ _ _`
+  qpat_assum `!D. inst_seq_ptr F D lo ctx func PG G tn _ _ _ _`
     (qspec_then `D` assume_tac) >>
   mp_tac (Q.INST [`D` |-> `D`,`lo` |-> `lo`,`PG` |-> `PG`,
      `explicit` |-> `explicit`]
     (Q.SPECL [`emitted_insts sa sb`,`s`,`u`,`G`,`tn`,`Gf`,`tf`,`ctx`,`func`,`bb`]
-      run_inst_seq_gas_origin_ptr_path)) >>
+      (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path))) >>
   simp[] >> disch_then irule >>
   qpat_assum `ctx_has_dalloca ctx ==> !pre i post v. _` mp_tac >> simp[]
 QED
@@ -360,7 +361,7 @@ Resume immutable_copy_words_path[ghosts]:
   conj_tac >- fs[immutable_execution_frame_def] >>
   `(drop_fresh sa s with vs_inst_idx := (drop_fresh sa s).vs_inst_idx) =
     drop_fresh sa s` by simp[venom_state_component_equality] >>
-  qpat_assum `!pc. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+  qpat_assum `!pc. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
     (qspec_then `(drop_fresh sa s).vs_inst_idx` mp_tac) >>
   pop_assum (fn th => rewrite_tac[th])
 QED

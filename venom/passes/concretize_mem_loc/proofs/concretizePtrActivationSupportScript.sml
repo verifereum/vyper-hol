@@ -86,8 +86,8 @@ QED
 
 Theorem ptr_frame_table_support_invariant:
   !vs0 ctx stk PG G tn fn inst s.
-    frame_reachable vs0 ctx stk PG G tn fn inst s ==>
-    ptr_discipline lo ctx vs0 ==>
+    frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
+    ptr_discipline F lo ctx vs0 ==>
     MEM fn ctx.ctx_functions /\
     (!site. ptr_site_supported
       (pointer_derived_vars fn (ptr_frame_site_roots (dyn_floor ctx vs0) fn s.vs_allocas PG site)) G site) /\
@@ -99,7 +99,7 @@ Proof
   ho_match_mp_tac frame_reachable_strongind >> rpt conj_tac
   >- (rpt strip_tac >> simp[ptr_site_supported_def] >> metis_tac[lookup_function_MEM])
   >- (rpt gen_tac >> strip_tac >> strip_tac >>
-      qpat_x_assum `ptr_discipline _ _ _ ==> _` (drule_then strip_assume_tac) >>
+      qpat_x_assum `ptr_discipline F _ _ _ ==> _` (drule_then strip_assume_tac) >>
       `MEM inst (fn_insts fn)` by
         (gvs[contextCodegenRelTheory.active_inst_def, fn_insts_def,
           venomWfPropsTheory.fn_insts_blocks_flat, MEM_FLAT, MEM_MAP] >>
@@ -115,32 +115,32 @@ Proof
       simp[] >> gen_tac >> irule ptr_frame_current_table_step >>
       fs[EVERY_MEM] >> metis_tac[])
   >- (rpt gen_tac >> strip_tac >> strip_tac >>
-      qpat_x_assum `ptr_discipline _ _ _ ==> _` (drule_then strip_assume_tac) >>
+      qpat_x_assum `ptr_discipline F _ _ _ ==> _` (drule_then strip_assume_tac) >>
       `~is_alloca_op inst.inst_opcode /\ inst.inst_opcode <> INVOKE` by
         (Cases_on `inst.inst_opcode` >> gvs[is_terminator_def, is_alloca_op_def]) >>
       `s'.vs_allocas = s.vs_allocas` by
         metis_tac[step_inst_non_alloca_preserves_allocas] >>
       simp[] >> gen_tac >> irule ptr_frame_current_table_entry >> simp[])
   >- (rpt gen_tac >> strip_tac >> strip_tac >>
-      qpat_x_assum `ptr_discipline _ _ _ ==> _` (drule_then strip_assume_tac) >>
+      qpat_x_assum `ptr_discipline F _ _ _ ==> _` (drule_then strip_assume_tac) >>
       fs[ptr_site_supported_def] >> metis_tac[lookup_function_MEM])
   >> rpt gen_tac >> strip_tac >> strip_tac >>
-  qpat_x_assum `ptr_discipline _ _ _ ==> _` (drule_then strip_assume_tac) >>
+  qpat_x_assum `ptr_discipline F _ _ _ ==> _` (drule_then strip_assume_tac) >>
   `s'.vs_allocas = f.cf_state.vs_allocas` by metis_tac[ptr_return_allocas] >>
   fs[] >> metis_tac[ptr_site_support_restrict]
 QED
 
 Theorem ptr_frame_current_table_support:
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\
-  ptr_discipline lo ctx vs0 ==>
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\
+  ptr_discipline F lo ctx vs0 ==>
   !site. ptr_site_supported
     (pointer_derived_vars fn (ptr_frame_site_roots (dyn_floor ctx vs0) fn s.vs_allocas PG site)) G site
 Proof metis_tac[ptr_frame_table_support_invariant]
 QED
 
 Theorem ptr_frame_saved_table_support:
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\
-  ptr_discipline lo ctx vs0 /\
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\
+  ptr_discipline F lo ctx vs0 /\
   n < LENGTH stk ==>
   !site. ptr_site_supported
     (pointer_derived_vars (EL n stk).cf_fn

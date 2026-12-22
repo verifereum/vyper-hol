@@ -72,11 +72,11 @@ Definition block_reach_def:
   block_reach vs C stk PG G tn fn s <=>
     !s1 inst.
       enters_block fn s s1 /\ active_inst fn inst s1 ==>
-      frame_reachable vs C stk PG G tn fn inst s1
+      frame_reachable F vs C stk PG G tn fn inst s1
 End
 
 Theorem frame_reachable_block_reach:
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   active_inst fn inst s /\ is_terminator inst.inst_opcode /\
   step_inst fuel C inst s = OK s' /\ ~s'.vs_halted ==>
   block_reach vs C stk PG (entry_prov fn s' G)
@@ -87,7 +87,7 @@ Proof
 QED
 
 Theorem frame_reachable_call_block_reach:
-  frame_reachable vs C stk PG G tn caller callinst s /\
+  frame_reachable F vs C stk PG G tn caller callinst s /\
   active_inst caller callinst s /\ callinst.inst_opcode = INVOKE /\
   decode_invoke callinst = SOME (nm, ops) /\
   lookup_function nm C.ctx_functions = SOME callee /\
@@ -97,7 +97,8 @@ Theorem frame_reachable_call_block_reach:
         cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |> :: stk)
     (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) callee cs
 Proof
-  rw[block_reach_def] >> irule frame_reachable_call >>
+  rw[block_reach_def] >>
+  irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_call)) >>
   goal_assum (drule_at Any) >> simp[] >> metis_tac[]
 QED
 
@@ -149,15 +150,15 @@ End
    Pass proofs use it to know their INVOKE sites and block ends reachable. *)
 Theorem frame_reachable_walk_mutual:
   (!fuel C inst s vs stk PG G tn fn s'.
-     frame_reachable vs C stk PG G tn fn inst s /\
+     frame_reachable F vs C stk PG G tn fn inst s /\
      active_inst fn inst s /\ ~is_terminator inst.inst_opcode /\
      step_inst fuel C inst s = OK s' ==>
      ?G' tn'. !inst'.
        active_inst fn inst' (s' with vs_inst_idx := SUC s.vs_inst_idx) ==>
-       frame_reachable vs C stk PG G' tn' fn inst'
+       frame_reachable F vs C stk PG G' tn' fn inst'
          (s' with vs_inst_idx := SUC s.vs_inst_idx)) /\
   (!fuel C bb s vs stk PG G tn fn r.
-     frame_reachable vs C stk PG G tn fn
+     frame_reachable F vs C stk PG G tn fn
        (EL s.vs_inst_idx bb.bb_instructions) s /\
      MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb /\
      s.vs_inst_idx < LENGTH bb.bb_instructions /\
@@ -165,14 +166,14 @@ Theorem frame_reachable_walk_mutual:
      (!s'. r = OK s' ==> ?G' tn'. block_reach vs C stk PG G' tn' fn s') /\
      (!v se. r = IntRet v se ==>
         ?G' tn' rinst sr fuel'.
-          frame_reachable vs C stk PG G' tn' fn rinst sr /\
+          frame_reachable F vs C stk PG G' tn' fn rinst sr /\
           active_inst fn rinst sr /\
           step_inst fuel' C rinst sr = IntRet v se)) /\
   (!fuel C fn s vs stk PG G tn v se.
      block_reach vs C stk PG G tn fn s /\
      run_blocks fuel C fn s = IntRet v se ==>
      ?G' tn' rinst sr fuel'.
-       frame_reachable vs C stk PG G' tn' fn rinst sr /\
+       frame_reachable F vs C stk PG G' tn' fn rinst sr /\
        active_inst fn rinst sr /\
        step_inst fuel' C rinst sr = IntRet v se)
 Proof
@@ -197,7 +198,7 @@ Resume frame_reachable_walk_mutual[step]:
       disch_then irule >> goal_assum (drule_at Any) >> simp[] >>
       metis_tac[])
   >> qexistsl [`step_prov PG G inst s'`, `step_taint inst s s' tn`] >>
-  rpt strip_tac >> irule frame_reachable_next >>
+  rpt strip_tac >> irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >>
   goal_assum (drule_at Any) >> simp[] >> metis_tac[]
 QED
 
@@ -245,7 +246,7 @@ Resume frame_reachable_walk_mutual[run]:
   (`active_inst fn (EL (phi_prefix_length bb.bb_instructions) bb.bb_instructions)
           (sphi with vs_inst_idx := phi_prefix_length bb.bb_instructions)` by
         (simp[active_inst_def] >> metis_tac[]) >>
-      `frame_reachable vs C stk PG G tn fn
+      `frame_reachable F vs C stk PG G tn fn
          (EL (phi_prefix_length bb.bb_instructions) bb.bb_instructions)
          (sphi with vs_inst_idx := phi_prefix_length bb.bb_instructions)` by
         (gvs[block_reach_def] >> first_x_assum irule >>
@@ -257,7 +258,7 @@ Finalise frame_reachable_walk_mutual
 
 Theorem frame_reachable_walk:
   (!fuel C bb s vs stk PG G tn fn r.
-     frame_reachable vs C stk PG G tn fn
+     frame_reachable F vs C stk PG G tn fn
        (EL s.vs_inst_idx bb.bb_instructions) s /\
      MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb /\
      s.vs_inst_idx < LENGTH bb.bb_instructions /\
@@ -265,14 +266,14 @@ Theorem frame_reachable_walk:
      (!s'. r = OK s' ==> ?G' tn'. block_reach vs C stk PG G' tn' fn s') /\
      (!v se. r = IntRet v se ==>
         ?G' tn' rinst sr fuel'.
-          frame_reachable vs C stk PG G' tn' fn rinst sr /\
+          frame_reachable F vs C stk PG G' tn' fn rinst sr /\
           active_inst fn rinst sr /\
           step_inst fuel' C rinst sr = IntRet v se)) /\
   (!fuel C fn s vs stk PG G tn v se.
      block_reach vs C stk PG G tn fn s /\
      run_blocks fuel C fn s = IntRet v se ==>
      ?G' tn' rinst sr fuel'.
-       frame_reachable vs C stk PG G' tn' fn rinst sr /\
+       frame_reachable F vs C stk PG G' tn' fn rinst sr /\
        active_inst fn rinst sr /\
        step_inst fuel' C rinst sr = IntRet v se)
 Proof
@@ -470,7 +471,7 @@ QED
 
 Theorem frame_reachable_assign_prefix:
   !d seq s G tn ri.
-  frame_reachable vs C stk PG G tn fn
+  frame_reachable F vs C stk PG G tn fn
     (EL s.vs_inst_idx bb.bb_instructions) s /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   seq 0 = s /\
@@ -481,7 +482,7 @@ Theorem frame_reachable_assign_prefix:
     seq (SUC j) = (u with vs_inst_idx := SUC (seq j).vs_inst_idx)) /\
   get_instruction bb (s.vs_inst_idx + d) = SOME ri ==>
   lookup_block (seq d).vs_current_bb fn.fn_blocks = SOME bb /\
-  ?Gd tnd. frame_reachable vs C stk PG Gd tnd fn ri (seq d)
+  ?Gd tnd. frame_reachable F vs C stk PG Gd tnd fn ri (seq d)
 Proof
   Induct_on `d`
   >- (rpt gen_tac >> strip_tac >> gvs[get_instruction_def] >> metis_tac[]) >>
@@ -491,7 +492,7 @@ Proof
     seq (SUC d) = (u with vs_inst_idx := SUC (seq d).vs_inst_idx)` by
     (first_x_assum (qspec_then `d` mp_tac) >> simp[]) >>
   `lookup_block (seq d).vs_current_bb fn.fn_blocks = SOME bb /\
-   ?Gd tnd. frame_reachable vs C stk PG Gd tnd fn ii (seq d)` by
+   ?Gd tnd. frame_reachable F vs C stk PG Gd tnd fn ii (seq d)` by
     (first_x_assum irule >> qexistsl_tac [`G`, `s`, `tn`] >> simp[] >>
      metis_tac[arithmeticTheory.LESS_EQ_TRANS, arithmeticTheory.LESS_EQ_SUC_REFL,
                arithmeticTheory.LESS_TRANS]) >>
@@ -511,7 +512,7 @@ Proof
     (conj_tac >> simp[active_inst_def] >> qexists_tac `bb` >>
      gvs[get_instruction_def, arithmeticTheory.ADD_CLAUSES] >>
      metis_tac[lookup_block_MEM, lookup_block_label]) >>
-  metis_tac[frame_reachable_next]
+  metis_tac[(SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next))]
 QED
 
 Theorem fn_run_rel_mono:

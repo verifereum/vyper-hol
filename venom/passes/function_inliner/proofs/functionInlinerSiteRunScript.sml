@@ -1211,7 +1211,7 @@ Proof
 QED
 
 Theorem inl_fit_immutable_operand_prov:
-  frame_reachable vs C stk PG G tn fn i s /\
+  frame_reachable F vs C stk PG G tn fn i s /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\ active_inst fn i s /\
   MEM i.inst_opcode [ILOAD;ISTORE] ==>
   !op. MEM op i.inst_operands ==> op_prov G op = NONE
@@ -1849,12 +1849,12 @@ Definition inl_halt_taint_at_def:
 End
 
 Theorem inl_halt_taint:
-  taint_within D C vs /\ frame_reachable vs C stk PG G tn fn i s /\
+  taint_within F D C vs /\ frame_reachable F vs C stk PG G tn fn i s /\
   active_inst fn i s /\ i.inst_opcode <> INVOKE ==>
   inl_halt_taint_at D tn i s
 Proof
   simp[inl_halt_taint_at_def] >> rpt strip_tac >>
-  `final_taint vs C post (step_taint i s post tn) (ret_taint tn i s)` by
+  `final_taint F vs C post (step_taint i s post tn) (ret_taint tn i s)` by
     (simp[final_taint_def] >>
      qexistsl_tac [`stk`, `PG`, `G`, `tn`, `fn`, `i`, `s`, `0`] >>
      simp[step_inst_non_invoke]) >>
@@ -3300,7 +3300,7 @@ QED
 
 Theorem inl_occurrence_env_of_reachable:
   occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
-  vs.vs_allocas = FEMPTY /\ ptr_discipline lo C vs ==>
+  vs.vs_allocas = FEMPTY /\ ptr_discipline F lo C vs ==>
   occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G
 Proof
   strip_tac >> drule occ_frame_reachable_annotation >>

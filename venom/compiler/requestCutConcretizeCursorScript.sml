@@ -18,7 +18,7 @@ Theorem request_cut_concretize_cursor:
   code_layout_valid clip0 /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C clip0 /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C clip0 /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C clip0 /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
@@ -27,7 +27,7 @@ Theorem request_cut_concretize_cursor:
   (ctx_has_dalloca C ==> !eom. max_live_eom CT = SOME eom ==>
     eom <= w2n clip0.vs_initial_fmp) /\
   max_live_eom CT = SOME eom /\ eom < 2 ** 254 /\
-  frame_reachable clip0 CT stk PG G un gn i t /\
+  frame_reachable F clip0 CT stk PG G un gn i t /\
   MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] ==>
   ?R lp positions h a ht done tokens registry births PT TG saved entries H calls ws.
     ptr_stage_placements CT positions /\
@@ -37,7 +37,7 @@ Theorem request_cut_concretize_cursor:
     EVERY (\n. ~in_revert_forward (EL n h).po_fn (EL n h).po_state) done /\
     EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
                            (EL n h).po_fn (EL n h).po_state) done /\
-    frame_reachable clip0 C a.po_stack a.po_params a.po_prov a.po_taint
+    frame_reachable F clip0 C a.po_stack a.po_params a.po_prov a.po_taint
       a.po_fn i a.po_state /\
     a.po_inst = i /\ active_inst a.po_fn i a.po_state /\
     ~in_revert_forward a.po_fn a.po_state /\
@@ -51,7 +51,7 @@ Proof
     ptr_dalloca_stage_frame_coverage_safe_static) >>
   (impl_tac >- (rpt conj_tac >> metis_tac[])) >>
   disch_then (qx_choosel_then [`R`,`lp`,`positions`] strip_assume_tac) >>
-  `frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+  `frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
      clip0 CT stk PG G un gn i t` by
     (drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
      fs[decodeAbortDefsTheory.pure_decode_opcode_def,
@@ -63,7 +63,7 @@ Proof
       (qpat_assum `i = concretize_inst_with_positions _ _` (fn th =>
          once_rewrite_tac[th] >> irule concretize_positions_other_opcode >>
          rewrite_tac[GSYM th] >> first_assum ACCEPT_TAC)) >>
-    `frame_reachable clip0 C a.po_stack a.po_params a.po_prov a.po_taint
+    `frame_reachable F clip0 C a.po_stack a.po_params a.po_prov a.po_taint
          a.po_fn i a.po_state` by fs[ptr_observation_reachable_def] >>
     `active_inst a.po_fn i a.po_state` by
       metis_tac[scfg_frame_reachable_active] >>

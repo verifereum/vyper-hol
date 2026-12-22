@@ -60,7 +60,7 @@ Theorem abi_decode_loop_counter_load_exact:
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) ==>
   ?t Gf tnf.
     (!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (OK t)) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (OK t,Gf,tnf)) /\
     eval_operand (Var out) t = SOME (mload (w2n a) s) /\
     op_prov Gf (Var out) = NONE /\ op_taint tnf (Var out) = {} /\
@@ -125,10 +125,10 @@ Proof
   `run_inst_seq_mem_ok [mk_inst sa.cs_next_id MLOAD [Var counter] [out]] s` by
     (drule emit_mload_mem_ok >>
      disch_then (qspec_then `s` mp_tac) >> simp[eval_operand_def]) >>
-  `inst_seq_ptr <|d_stor := K (K {}); d_trans := K (K {});
+  `inst_seq_ptr F <|d_stor := K (K {}); d_trans := K (K {});
       d_imm := K {}; d_ret := K {}|> 0 ctx fn PG G tn
       [mk_inst sa.cs_next_id MLOAD [Var counter] [out]] s G' tn'` by
-    (qpat_x_assum `!k. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+    (qpat_x_assum `!k. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
       (qspec_then `s.vs_inst_idx` mp_tac) >> simp[]) >>
   qexistsl_tac [`t`, `G'`, `tn'`] >>
   conj_tac >- asm_rewrite_tac[] >>
@@ -144,8 +144,9 @@ Proof
     simp[mk_inst_def, is_terminator_def] >>
   `(ctx_has_dalloca ctx ==> !pre i post u.
       [mk_inst sa.cs_next_id MLOAD [Var counter] [out]] = pre ++ i::post /\
-      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (rpt strip_tac >> `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      `MEM i [mk_inst sa.cs_next_id MLOAD [Var counter] [out]]` by
        (qpat_assum `[_] = pre ++ i::post` SUBST1_TAC >> simp[MEM_APPEND]) >>
      fs[mk_inst_def]) >>
@@ -249,7 +250,7 @@ Theorem abi_decode_loop_owned_branch_exact:
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) ==>
   ?t Gf tnf.
     (!obs. fn_has_code sa sd obs ==> gas_path ctx obs s 0 (OK t)) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     (^owned_decoder_state) sd t Gf tnf /\
     ~t.vs_halted /\ t.vs_inst_idx = 0 /\
@@ -262,12 +263,12 @@ Theorem abi_decode_loop_owned_branch_exact:
       op_taint tnf (Var p) = op_taint tn (Var p))
 Proof
   strip_tac >>
-  drule_all (typed_copy_origin_ptr_header_branch_path |> Q.GEN `D`) >>
+  drule_all ((Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_header_branch_path) |> Q.GEN `D`) >>
   disch_then assume_tac >>
   first_assum (qspecl_then [`explicit`, `PG`,
     `<|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>`]
     strip_assume_tac) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (OK t,Gf,tnf)` by
     (gen_tac >> first_x_assum (qspecl_then [`explicit`,`PG`,`D`] mp_tac) >>
      rpt strip_tac >> gvs[]) >>
@@ -341,7 +342,7 @@ Theorem abi_decode_loop_header_joint_exact:
   j <= n /\ n < dimword (:256) ==>
   ?t Gf tnf.
     (!obs. fn_has_code sa sg obs ==> gas_path ctx obs s 0 (OK t)) /\
-    (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    (!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     (^owned_decoder_state) sg t Gf tnf /\
     ~t.vs_halted /\ t.vs_inst_idx = 0 /\

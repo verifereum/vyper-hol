@@ -21,10 +21,7 @@ Theorem prepare_sequence_checked[local]:
   EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
     i.inst_opcode <> GAS /\ i.inst_opcode <> ALLOCA) code /\
   run_inst_seq_mem_ok code s /\
-  (ptrDiscipline$ctx_has_dalloca ctx ==>
-    !pre i post u. code = pre ++ i::post /\
-      run_inst_seq pre s = OK u ==>
-      unitTransformDefs$dalloca_no_wrap i u) /\
+  EVERY (\i. i.inst_opcode <> DALLOCA) code /\
   run_inst_seq code s = OK t /\
   t.vs_allocas = s.vs_allocas /\ t.vs_current_bb = s.vs_current_bb ==>
   gas_path_mem ctx func s 0 (OK (t with vs_inst_idx := LENGTH last.cs_current_insts)) /\
@@ -40,6 +37,11 @@ Proof
   `LENGTH (FILTER (\i. i.inst_opcode = GAS) code) = 0` by
     (simp[FILTER_EQ_NIL, EVERY_MEM] >> fs[EVERY_MEM]) >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) code` by fs[EVERY_MEM] >>
+  `ctx_has_dalloca ctx ==> !pre i post u. code = pre ++ i::post /\
+    run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+    (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
+    (rpt strip_tac >> `MEM i code` by simp[listTheory.MEM_APPEND] >>
+     drule_all memSafeRunTheory.non_dalloca_list_alloc_checks >> simp[]) >>
   conj_tac
   >- (drule_all run_inst_seq_gas_path_mem >> simp[]) >>
   strip_tac >> irule ctor_sequence_history_advance >>
@@ -54,7 +56,7 @@ Theorem prepare_assert_origin[local]:
   fn_has_code st last func /\
   ~initial.vs_halted /\ initial.vs_current_bb = st.cs_current_bb /\
   initial.vs_inst_idx = LENGTH st.cs_current_insts ==>
-  gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) []
+  gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (initial, G, tn) []
     (OK (initial with vs_inst_idx := LENGTH last.cs_current_insts), G, tn)
 Proof
   strip_tac >>
@@ -69,7 +71,7 @@ Proof
     (gvs[IS_PREFIX_APPEND] >> simp[get_instruction_def, EL_APPEND_EQN]) >>
   `step_inst 0 ctx (mk_inst st.cs_next_id ASSERT [a] []) initial = OK initial` by
     simp[step_inst_non_invoke, step_inst_base_def, mk_inst_def] >>
-  `ghost_step 0 ctx PG G tn (mk_inst st.cs_next_id ASSERT [a] []) initial = (G, tn)` by
+  `ghost_step F 0 ctx PG G tn (mk_inst st.cs_next_id ASSERT [a] []) initial = (G, tn)` by
     (irule prefix_assert_ghost_step >> simp[]) >>
   `LENGTH last.cs_current_insts = SUC initial.vs_inst_idx` by simp[ADD1] >>
   pop_assum SUBST1_TAC >>
@@ -112,9 +114,9 @@ val PrepareEmit = ``\checked.
     ~t.vs_halted /\ t.vs_current_bb = last.cs_current_bb /\
     t.vs_inst_idx = LENGTH last.cs_current_insts /\
     abi_decode_sim ctx func initial t /\
-    ((!fuel. ptr_safe_run D lo fuel ctx func PG H qt t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial) /\
-    (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK t, H, qt)) /\
+    ((!fuel. ptr_safe_run F D lo fuel ctx func PG H qt t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial) /\
+    (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK t, H, qt)) /\
     (checked ==> gas_path_mem ctx func initial 0 (OK t) /\
       (alloca_history func initial ==> alloca_history func t))``;
 
@@ -150,7 +152,7 @@ Proof
      gvs[APPEND_EQ_CONS, mk_inst_def, is_terminator_def, update_var_def,
          dalloca_no_wrap_def]) >>
   `!D' explicit.
-     gas_origin_ptr_path (D', lo, explicit, ctx, func, PG) (initial, G, tn) []
+     gas_origin_ptr_path F (D', lo, explicit, ctx, func, PG) (initial, G, tn) []
        (OK ((update_var (STRING #"%" (toString st.cs_next_var)) w initial)
             with vs_inst_idx := LENGTH last.cs_current_insts),
         DRESTRICT G (COMPL {STRING #"%" (toString st.cs_next_var)}),
@@ -208,9 +210,9 @@ val PrepareRegion = ``\checked.
     ~t.vs_halted /\ t.vs_current_bb = last.cs_current_bb /\
     t.vs_inst_idx = LENGTH last.cs_current_insts /\
     abi_decode_sim ctx func initial t /\
-    ((!fuel. ptr_safe_run D lo fuel ctx func PG H qt t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial) /\
-    (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK t, H, qt)) /\
+    ((!fuel. ptr_safe_run F D lo fuel ctx func PG H qt t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial) /\
+    (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK t, H, qt)) /\
     (checked ==> gas_path_mem ctx func initial 0 (OK t) /\
       (alloca_history func initial ==> alloca_history func t))``;
 
@@ -259,9 +261,9 @@ Theorem prefix_entry_prepare_paycheck_actual_checked:
     ~t.vs_halted /\ t.vs_current_bb = last.cs_current_bb /\
     t.vs_inst_idx = LENGTH last.cs_current_insts /\
     abi_decode_sim ctx func initial t /\
-    ((!fuel. ptr_safe_run D lo fuel ctx func PG H qt t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial) /\
-    (!D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK t, H, qt)) /\
+    ((!fuel. ptr_safe_run F D lo fuel ctx func PG H qt t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial) /\
+    (!D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK t, H, qt)) /\
     gas_path_mem ctx func initial 0 (OK t) /\
     (alloca_history func initial ==> alloca_history func t)
 Proof
@@ -310,7 +312,7 @@ Proof
      strip_tac >> simp[not_fresh_at_def] >> rpt strip_tac >>
      first_x_assum irule >> decide_tac) >>
   `!D' explicit.
-     gas_origin_ptr_path (D', lo, explicit, ctx, func, PG) (initial, G, tn) []
+     gas_origin_ptr_path F (D', lo, explicit, ctx, func, PG) (initial, G, tn) []
        (OK (s2 with vs_inst_idx := LENGTH last.cs_current_insts), G2, tn2)` by
     (drule_all prepare_assert_origin >> strip_tac >>
      metis_tac[gas_origin_ptr_path_trans]) >>
@@ -353,9 +355,9 @@ Theorem prefix_entry_prepare_payable_actual_checked:
     ~t.vs_halted /\ t.vs_current_bb = last.cs_current_bb /\
     t.vs_inst_idx = LENGTH last.cs_current_insts /\
     abi_decode_sim ctx func initial t /\
-    ((!fuel. ptr_safe_run D lo fuel ctx func PG H qt t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial) /\
-    (!D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK t, H, qt)) /\
+    ((!fuel. ptr_safe_run F D lo fuel ctx func PG H qt t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial) /\
+    (!D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK t, H, qt)) /\
     gas_path_mem ctx func initial 0 (OK t) /\
     (alloca_history func initial ==> alloca_history func t)
 Proof
@@ -415,9 +417,9 @@ Theorem prefix_entry_prepare_actual_checked:
     ~t.vs_halted /\ t.vs_current_bb = last.cs_current_bb /\
     t.vs_inst_idx = LENGTH last.cs_current_insts /\
     abi_decode_sim ctx func initial t /\
-    ((!fuel. ptr_safe_run D lo fuel ctx func PG H qt t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial) /\
-    (!D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK t, H, qt)) /\
+    ((!fuel. ptr_safe_run F D lo fuel ctx func PG H qt t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial) /\
+    (!D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK t, H, qt)) /\
     gas_path_mem ctx func initial 0 (OK t) /\
     (alloca_history func initial ==> alloca_history func t)
 Proof
@@ -439,7 +441,7 @@ Proof
   `!y. not_fresh_at st y ==> not_fresh_at pay y` by
     (simp[not_fresh_at_def] >> rpt strip_tac >> first_x_assum irule >> decide_tac) >>
   `!D' explicit.
-     gas_origin_ptr_path (D', lo, explicit, ctx, func, PG) (initial, G, tn) []
+     gas_origin_ptr_path F (D', lo, explicit, ctx, func, PG) (initial, G, tn) []
        (OK s2, G2, tn2)` by metis_tac[gas_origin_ptr_path_trans] >>
   qexistsl [`s2`,`G2`,`tn2`] >> simp[] >>
   conj_tac >- (rpt strip_tac >> gvs[op_prov_def]) >>

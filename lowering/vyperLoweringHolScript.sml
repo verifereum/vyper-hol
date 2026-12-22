@@ -47,6 +47,7 @@ Ancestors
   fragGasOrigin fragGasOriginPtrSafeUpto
   varsExt exprSimNameWord exprSimLiteralWord exprSimEnv
   exprBopLowering
+  exprEnvAgree
   exprSimOps exprSimOperands exprSimCompare exprSimArith intBits freshWrites
   exprSimBuiltins exprSimExtCallCase bodyIntCallSeams bodySimFullMain bodyFullStructLit externalReturnValuedFull ctorReturnFrame stmtSimZero stmtSimPass stmtSimProps stmtSimExpr
   stmtSimBreak stmtSimContinue stmtSimFor stmtSimReturn stmtSimDecl
@@ -72,6 +73,7 @@ Ancestors
   o2LoweringShape[qualified,ignore_grammar]
   loweringShapeProps
   runtimeUnitShapeMods ctorDeployShapeMods
+  firstRepeatLinkedRuntime firstRepeatLinkedDeploy loweringOutputFreshness
   ctorShapeProps ctorUnitShape
   packagedInternalLiveness
   intCallStep extCallOracleStep intCallLookup intCallCallee intCallResult intCallReturnMem intCallFrame intCallReturn valueCopy
@@ -109,6 +111,7 @@ Ancestors
   e2eOutcomesProducer requestCutSelectedReplay
   (* providers awaiting their consumers *)
   bodyPtrTypeBuiltinsBytesUintSemantics
+  bodyFullCustomErrorTailMods
   internalReturnMemoryMem bodyFullIntCallByteFrame
   bodyFullIntCall bodyFullIntCallCallee[qualified,ignore_grammar]
   bodyFullIntCallArgs[qualified,ignore_grammar] compileExprAllocaFresh

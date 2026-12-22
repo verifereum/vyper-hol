@@ -61,7 +61,7 @@ Theorem augassign_memory_writeback_mods:
       (!n b sz'. local_region c0 es0.scopes s0 n b sz' ==>
         off + sz <= b \/ b + sz' <= off) /\
       off <= i /\ i < off + sz /\ i IN tn.t_mem ==> i IN tn0.t_mem)) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
     (write_place cx (MemoryPlace id path) v) (es,s,G,tn)
     (\H r ee G' tn' t.
       r = INL () /\ t = u /\ G' = G /\ tn' = un /\
@@ -550,7 +550,7 @@ Theorem augassign_memory_writeback_mods_kept:
       (!n b sz'. local_region c0 es0.scopes s0 n b sz' ==>
         off + sz <= b \/ b + sz' <= off) /\
       off <= i /\ i < off + sz /\ i IN tn.t_mem ==> i IN tn0.t_mem)) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
     (write_place cx (MemoryPlace id path) v) (es,s,G,tn)
     (\H r ee G' tn' t.
       r = INL () /\ t = u /\ G' = G /\ tn' = un /\

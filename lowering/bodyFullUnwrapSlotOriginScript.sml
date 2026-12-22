@@ -32,8 +32,8 @@ Theorem unwrap_ensure_slot_origin_loop:
     tn0 = step_taint (mk_inst sa.cs_next_id ALLOCA [Lit (n2w nb)] [root]) s u tn /\
     op = Var root /\ d = n2w (buffer_allocation_base s sa.cs_next_id) /\
     compile_alloc_buffer nb sa = (buf,sm) /\ buf.buf_operand = Var root /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK a,G0,tn0) /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (a,G0,tn0) [] (OK t,Gf,tnf) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK a,G0,tn0) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (a,G0,tn0) [] (OK t,Gf,tnf) /\
     toplevel_copy_inv cv ds root src loc p (w2n d) n a G0 tn0 n Gf tnf t /\
     (!x. not_fresh_at sm x ==> ~MEM x ds) /\ ~t.vs_halted /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -102,7 +102,7 @@ Proof
   `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t` by metis_tac[] >>
   qexistsl [`root`, `d`, `a`, `G0`, `tn0`, `Gf`, `tnf`, `t`, `sm`, `buf`, `u`, `cv`, `ds`] >>
   asm_rewrite_tac[] >>
-  qpat_x_assum `gas_origin_ptr_path _ (s,G,tn) _ _` mp_tac >> simp[]
+  qpat_x_assum `gas_origin_ptr_path F _ (s,G,tn) _ _` mp_tac >> simp[]
 QED
 
 Theorem unwrap_single_slot_origin_execution:
@@ -117,7 +117,7 @@ Theorem unwrap_single_slot_origin_execution:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?Gf tnf t.
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf) /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     t = (mstore (w2n addr) (slot_copy_word load s key)
       (update_var out (slot_copy_word load s key) s)
@@ -158,16 +158,17 @@ Proof
      simp[mk_inst_def, is_terminator_def]) >>
   `ctx_has_dalloca ctx ==> !pre i post u.
     [mk_inst id load [src] [out]; mk_inst (id+1) MSTORE [Var root;Var out] []] =
-      pre ++ i::post /\ run_inst_seq pre s = OK u ==> dalloca_no_wrap i u` by
-    (rpt strip_tac >>
+      pre ++ i::post /\ run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
+    (strip_tac >> rpt gen_tac >> strip_tac >>
      `MEM i [mk_inst id load [src] [out]; mk_inst (id+1) MSTORE [Var root;Var out] []]` by
        (qpat_assum `_ = pre ++ i::post` (fn th => pure_once_rewrite_tac[th]) >>
         simp[listTheory.MEM_APPEND]) >>
-     irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+     `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      qpat_x_assum `MEM i _` mp_tac >> simp[] >> strip_tac >>
      qpat_x_assum `load = SLOAD \/ load = TLOAD` strip_assume_tac >>
      gvs[mk_inst_def]) >>
-  drule_all emitted_origin_ptr_path >>
+  drule_all (Q.INST [`retaint` |-> `F`] emitted_origin_ptr_path) >>
   disch_then (qspec_then `explicit` assume_tac) >>
   `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t` by
     (strip_tac >>
@@ -196,8 +197,8 @@ Theorem unwrap_ensure_slot_origin_single:
     tn0 = step_taint (mk_inst sa.cs_next_id ALLOCA [Lit (n2w nb)] [root]) s u tn /\
     op = Var root /\ d = n2w (buffer_allocation_base s sa.cs_next_id) /\
     compile_alloc_buffer nb sa = (buf,sm) /\ buf.buf_operand = Var root /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK a,G0,tn0) /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (a,G0,tn0) [] (OK t,Gf,tnf) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK a,G0,tn0) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (a,G0,tn0) [] (OK t,Gf,tnf) /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     t = (mstore (w2n d) (slot_copy_word (if loc=LocStorage then SLOAD else TLOAD) a p)
       (update_var (STRING #"%" (toString sm.cs_next_var))
@@ -294,9 +295,9 @@ Theorem unwrap_ensure_slot_origin_execution:
     tn0 = step_taint (mk_inst sa.cs_next_id ALLOCA [Lit (n2w nb)] [root]) s u tn /\
     op = Var root /\ d = n2w (buffer_allocation_base s sa.cs_next_id) /\
     compile_alloc_buffer nb sa = (buf,sm) /\ buf.buf_operand = Var root /\
-    gas_origin_ptr_path (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK a,G0,tn0) /\
-    gas_origin_ptr_path (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,lo,explicit,ctx,func,PG) (a,G0,tn0) [] (OK t,Gf,tnf) /\
-    gas_origin_ptr_path (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf) /\
+    gas_origin_ptr_path F (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK a,G0,tn0) /\
+    gas_origin_ptr_path F (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,lo,explicit,ctx,func,PG) (a,G0,tn0) [] (OK t,Gf,tnf) /\
+    gas_origin_ptr_path F (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf) /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     alloca_history func t /\ s.vs_alloca_next <= t.vs_alloca_next /\
     (n <> 1 ==> ?cv ds.
@@ -320,8 +321,8 @@ Proof
       `32 <= nb` by fs[] >> drule_all unwrap_ensure_slot_origin_single >>
       disch_then (qspecl_then [`explicit`, `PG`, `G`, `<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>`] strip_assume_tac) >>
       `alloca_history func a` by (drule_all unwrap_alloc_origin_history >> simp[]) >>
-      `gas_origin_ptr_path (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)` by
-        (qpat_assum `gas_origin_ptr_path _ (s,G,tn) _ _`
+      `gas_origin_ptr_path F (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)` by
+        (qpat_assum `gas_origin_ptr_path F _ (s,G,tn) _ _`
           (mp_then Any mp_tac gas_origin_ptr_path_append) >>
          gvs[]) >>
       `alloca_history func t` by suspend "single_history" >>
@@ -331,8 +332,8 @@ Proof
   drule_all unwrap_ensure_slot_origin_loop >>
   disch_then (qspecl_then [`explicit`, `PG`, `G`, `<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>`] strip_assume_tac) >>
   `alloca_history func a` by (drule_all unwrap_alloc_origin_history >> simp[]) >>
-  `gas_origin_ptr_path (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)` by
-    (qpat_assum `gas_origin_ptr_path _ (s,G,tn) _ _`
+  `gas_origin_ptr_path F (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)` by
+    (qpat_assum `gas_origin_ptr_path F _ (s,G,tn) _ _`
           (mp_then Any mp_tac gas_origin_ptr_path_append) >>
          gvs[]) >>
   `alloca_history func t` by suspend "loop_history" >>

@@ -4,6 +4,8 @@ Ancestors arithmetic[qualified,ignore_grammar] option[qualified,ignore_grammar]
   codegenSymRel asmSymOwnStep fnPlanPlaceRevertPostamble
   asmSymForwardOwn asmSymBridge asmSymSem asmSem asmWf
   symbolResolve list finite_map words asmOptimizer asmSymRelocLabelsOwn asmSymModeOwn
+  codegenSymStaticAt
+  codegenSymO2Mode symShuffleSim asmSymTable
 
 Theorem sym_frame_inv_canonical_own:
   !p env own ctx cp fn ret srest labs0 ps cs ss.
@@ -46,8 +48,12 @@ Theorem asm_sym_legacy_step_own:
 Proof
   rpt strip_tac >>
   `MEM (EL cs.as_pc p) p` by simp[EL_MEM] >>
-  drule_all (Q.INST [`allow_own` |-> `F`, `ai` |-> `EL cs.as_pc p`]
-    asm_sym_inst_step_mode) >>
+  `asm_static_wf_tbl p` by fs[asm_static_wf_iff_tbl] >>
+  `code_jump_map_ok p lo (build_offset_to_pc p)` by
+    (irule code_jump_map_ok_at_static_wf >> fs[code_labels_agree_def]) >>
+  drule_all (SIMP_RULE (srw_ss()) []
+    (Q.INST [`sh` |-> `ShapeO1`, `allow_own` |-> `F`, `ai` |-> `EL cs.as_pc p`,
+             `o2pc` |-> `build_offset_to_pc p`] asm_sym_inst_step_mode_at)) >>
   simp[]
 QED
 
@@ -65,6 +71,25 @@ Proof
   simp[]
 QED
 
+Theorem sym_frame_inv_same_count_own_at:
+  !sh lo o2pc prog env own ctx cp fn ret srest labs0 ps cs ss n cs' ss' ps'.
+  code_jump_map_ok prog lo o2pc /\ asm_static_wf_tbl prog /\
+  sym_frame_inv_own_at sh lo prog env own ctx cp fn ret srest labs0 ps cs ss /\
+  asm_steps lo o2pc prog n cs = AsmOK cs' /\
+  sym_steps prog env n ss = SymOK ss' /\
+  sym_kinds_ok_at sh cp fn ret srest ps' ss' /\
+  (!b. context_spill_byte cp b /\ ~closure_spill_byte ctx cp fn.fn_name b ==>
+     FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b) ==>
+  sym_frame_inv_own_at sh lo prog env own ctx cp fn ret srest labs0 ps' cs' ss'
+Proof
+  rpt gen_tac >> strip_tac >>
+  `asm_sym_rel_own_at sh lo prog env own cs ss` by fs[sym_frame_inv_own_at_def] >>
+  `sym_steps_mode_at sh F prog env own n ss = SymOK ss'` by
+    metis_tac[sym_steps_at_from_canonical] >>
+  drule_all asm_sym_steps_mode_sim_at >> strip_tac >>
+  gvs[sym_frame_inv_own_at_def]
+QED
+
 Theorem sym_frame_inv_same_count_own:
   !lo o2pc prog env own ctx cp fn ret srest labs0 ps cs ss n cs' ss' ps'.
   code_labels_agree prog lo /\
@@ -77,7 +102,10 @@ Theorem sym_frame_inv_same_count_own:
      FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b) ==>
   sym_frame_inv_own lo prog env own ctx cp fn ret srest labs0 ps' cs' ss'
 Proof
-  rpt strip_tac >>
-  `asm_sym_rel_own lo prog env own cs ss` by fs[sym_frame_inv_own_def] >>
-  drule_all asm_sym_legacy_steps_own >> (gvs[codegenSymRelTheory.sym_frame_inv_own_def])
+  rpt gen_tac >> strip_tac >>
+  `code_jump_map_ok prog lo o2pc` by
+    (gvs[] >> irule code_jump_map_ok_at_static_wf >> fs[code_labels_agree_def]) >>
+  `asm_static_wf_tbl prog` by fs[asm_static_wf_iff_tbl] >>
+  drule_all (SIMP_RULE bool_ss [GSYM sym_frame_inv_own_o1_def, sym_kinds_ok_at_o1]
+    (Q.SPEC `ShapeO1` sym_frame_inv_same_count_own_at)) >> simp[]
 QED

@@ -69,7 +69,7 @@ Theorem slot_load_counted_edge:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id load [a] [out]) ==>
-  gas_path_ptr_edge D lo ctx fn PG G tn s 0
+  gas_path_ptr_edge F D lo ctx fn PG G tn s 0
     (step_prov PG G (mk_inst id load [a] [out])
       (update_var out (slot_copy_word load s key) s))
     (step_taint (mk_inst id load [a] [out]) s
@@ -80,7 +80,8 @@ Proof
   strip_tac >>
   `ptr_inst_ok D lo 0 ctx fn G tn (mk_inst id load [a] [out]) s` by
     (irule ptr_inst_ok_slot_load >> simp[]) >>
-  drule_at (Pat `ptr_inst_ok _ _ _ _ _ _ _ _ _`) straight_line_ptr_edge >>
+  drule_at (Pat `ptr_inst_ok _ _ _ _ _ _ _ _ _`)
+    (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) >>
   gvs[mk_inst_def, is_terminator_def, step_inst_base_opcode_eqs,
       exec_read1_def, slot_copy_word_def]
 QED
@@ -130,7 +131,7 @@ Theorem copy_jnz_counted_edge:
   eval_operand op s = SOME (if b then 1w else 0w) /\
   op_taint tn op = {} /\ allocas_from lo s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  gas_path_ptr_edge D lo ctx fn PG G tn s 0 G tn
+  gas_path_ptr_edge F D lo ctx fn PG G tn s 0 G tn
     (OK (jump_to (if b then yes else no) s))
 Proof
   strip_tac >>
@@ -140,7 +141,7 @@ Proof
      drule step_jnz_behavior >>
      disch_then (qspecl_then [`yes`, `no`, `id`] mp_tac) >>
      simp[mk_inst_def] >> Cases_on `b` >> simp[]) >>
-  `ptr_safe_step D lo 0 ctx fn PG G tn
+  `ptr_safe_step F D lo 0 ctx fn PG G tn
      (mk_inst id JNZ [op; Label yes; Label no] []) s` by
     (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
           source_memory_write_ranges_def, source_memory_read_ranges_def] >>
@@ -159,7 +160,7 @@ Theorem copy_eq_counted_edge:
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx =
     SOME (mk_inst id EQ [Var ctr; Lit n] [out]) ==>
-  gas_path_ptr_edge D lo ctx fn PG G tn s 0
+  gas_path_ptr_edge F D lo ctx fn PG G tn s 0
     (step_prov PG G (mk_inst id EQ [Var ctr; Lit n] [out])
       (update_var out (bool_to_word (x = n)) s))
     (step_taint (mk_inst id EQ [Var ctr; Lit n] [out]) s
@@ -180,6 +181,7 @@ Proof
         Cases_on `op` >> gvs[]) >>
      simp[GSYM mk_inst_def, step_inst_non_invoke] >>
      asm_rewrite_tac[update_var_def]) >>
-  drule_at (Pat `ptr_inst_ok _ _ _ _ _ _ _ _ _`) straight_line_ptr_edge >>
+  drule_at (Pat `ptr_inst_ok _ _ _ _ _ _ _ _ _`)
+    (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) >>
   simp[mk_inst_def, is_terminator_def]
 QED

@@ -2,6 +2,7 @@ Theory o2FmpLoweringHandoffDefs
 Ancestors
   o2DynRootsDefs
   o2MiddleStretchDefs o2PassContract o1PassContract fmpStageRel
+  gasEventPadding gasCount gasEvents
   fmpLowerSequenceExec o1LowerDloadRelocationKernel o1LowerDloadShared
   ptrDiscipline contextCodegenRel codegenRel dftGasFromListTraceDefs
   o1PassLift venomExecSemantics venomInst
@@ -31,11 +32,11 @@ End
 
 (* Source and target context conditions and the initial states' FMP bounds. *)
 Definition fmp_stretch_root_def:
-  fmp_stretch_root D X X' vs' fmp eom <=>
+  fmp_stretch_root D X X' vs' fmp eom gs <=>
     dead_wf D /\ o1_ctx_shape_at ShapeO2 X /\ X'.ctx_entry = X.ctx_entry /\
     o1_initial_state_ok vs' /\ vs'.vs_fmp = vs'.vs_initial_fmp /\
     code_layout_valid vs' /\
-    (!gs. fmp_stage_input D X (fmp_src_root vs' fmp gs)) /\
+    fmp_stage_input D X (fmp_src_root vs' fmp gs) /\
     fmp_variant_room (SOME fmp) X' vs' /\
     max_live_eom X = SOME eom /\ max_live_eom X' = SOME eom
 End
@@ -74,7 +75,7 @@ Definition fmp_stretch_entry_def:
        s.vs_gas_readings = [] /\ isPREFIX vs.vs_gas_readings p /\
        EVERY ($= 0w) (DROP (LENGTH vs.vs_gas_readings) p)) /\
       (!gs. ?stk_gs. stack_gas_variant stk stk_gs /\
-             frame_reachable (vs with vs_gas_readings := p ++ gs) X stk_gs
+             frame_reachable F (vs with vs_gas_readings := p ++ gs) X stk_gs
                PG G tn g ei (s with vs_gas_readings := gs)) /\
       active_inst g ei s /\
       fn_entry_state g s /\ fn_entry_state g' t /\
@@ -112,7 +113,7 @@ Definition fmp_stretch_res_def:
         ?ri stk1 PG1 G1 tn1.
           ri.inst_opcode = RET /\ active_inst g ri se /\
           stack_gas_variant stk stk1 /\
-          frame_reachable vr X stk1 PG1 G1 tn1 g ri se /\
+          frame_reachable F vr X stk1 PG1 G1 tn1 g ri se /\
           jr.iret_values = ir.iret_values /\
           ir.iret_adopt_fmp = NONE /\ jr.iret_adopt_fmp = NONE /\
           ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom fl)
@@ -126,36 +127,48 @@ Definition fmp_stretch_res_def:
     | _ => F
 End
 
-(* Choose one source reading list for all dead-request masks at a related entry. *)
+(* Relate runs at a padded pair of gas fillings. *)
 Definition fmp_stretch_fn_rel_def:
-  fmp_stretch_fn_rel X X' vs' fmp eom g g' <=>
-    !gs sm lo stk PG G tn p fl ei s t.
-      ?rs. (t.vs_gas_readings = [] ==> rs = []) /\
-        !D. fmp_stretch_root D X X' vs' fmp eom /\
-            fmp_stretch_entry D X (fmp_src_root vs' fmp gs) vs' fmp eom
-              sm lo stk PG G tn p fl g g' ei s t ==>
-           runs_rel
-             (fmp_stretch_res D X (fmp_src_root vs' fmp (p ++ rs)) eom sm fl
-                stk g)
-             (\fuel. run_blocks fuel X g (s with vs_gas_readings := rs))
-             (\fuel. run_blocks fuel X' g' t)
+  fmp_stretch_fn_rel del X X' vs' fmp eom g g' <=>
+    let N = (\r. (?ir u. r = IntRet ir u) \/ (?u. r = Halt u)) in
+    !gs sm lo stk PG G tn p fl ei s t D.
+      fmp_stretch_root D X X' vs' fmp eom gs /\
+      fmp_stretch_entry D X (fmp_src_root vs' fmp gs) vs' fmp eom
+        sm lo stk PG G tn p fl g g' ei s t /\
+      (!fuel. gas_event_pad del (gas_events_blocks fuel X g s)
+                s.vs_gas_readings t.vs_gas_readings) /\
+      (!fuel. N (run_blocks fuel X g s) ==>
+         DROP (gas_count_blocks fuel X g s) s.vs_gas_readings =
+         DROP (LENGTH (FILTER (\e. ~del e) (gas_events_blocks fuel X g s)))
+           t.vs_gas_readings) ==>
+      runs_rel
+        (fmp_stretch_res D X (fmp_src_root vs' fmp (p ++ s.vs_gas_readings))
+           eom sm fl stk g)
+        (\fuel. run_blocks fuel X g s)
+        (\fuel. run_blocks fuel X' g' t) /\
+      (!fuel fuel'. N (run_blocks fuel X g s) /\ N (run_blocks fuel' X' g' t) ==>
+         gas_events_blocks fuel' X' g' t =
+           FILTER (\e. ~del e) (gas_events_blocks fuel X g s)) /\
+      (!fuel. ?fuel' extra.
+         gas_events_blocks fuel' X' g' t =
+           FILTER (\e. ~del e) (gas_events_blocks fuel X g s) ++ extra)
 End
 
 (* Relate the user arity, target signature and runs of a callee. *)
 Definition fmp_callee_summary_def:
-  fmp_callee_summary X X' vs' fmp eom g g' <=>
+  fmp_callee_summary del X X' vs' fmp eom g g' <=>
     LENGTH (fn_user_param_insts g') = LENGTH (fn_user_param_insts g) /\
     (?sig. g'.fn_fmp_signature = SOME sig /\ ~sig.fms_publishes) /\
-    fmp_stretch_fn_rel X X' vs' fmp eom g g'
+    fmp_stretch_fn_rel del X X' vs' fmp eom g g'
 End
 
 (* Give a summary for each source call target with a source function. *)
 Definition fmp_stretch_callees_def:
-  fmp_stretch_callees X X' vs' fmp eom fn <=>
+  fmp_stretch_callees del X X' vs' fmp eom fn <=>
     !nm g. MEM nm (fn_invoke_targets fn) /\
            lookup_function nm X.ctx_functions = SOME g ==>
       ?g'. lookup_function nm X'.ctx_functions = SOME g' /\
-           fmp_callee_summary X X' vs' fmp eom g g'
+           fmp_callee_summary del X X' vs' fmp eom g g'
 End
 
 (* Relate the observation's entry and callee conventions to the target context. *)
@@ -176,7 +189,7 @@ Definition fmp_lowering_view_def:
 End
 
 Definition fmp_handoff_def:
-  fmp_handoff rpolicy C form fmp eom <=>
+  fmp_handoff rpolicy C form Del fmp eom <=>
     !g. MEM g (ctx_fn_names C) ==>
       let X = all_at C form 37 in
       let X' = stretch_ctx C form 38 g in
@@ -187,8 +200,9 @@ Definition fmp_handoff_def:
           observed sp (form 37 g) out /\
         out.fpo_function = form 38 g /\
         fmp_lowering_view X' (form 37 g) observed /\
-        fmp_stretch_callees X X' vs' fmp eom (form 37 g) ==>
-        fmp_stretch_fn_rel X X' vs' fmp eom (form 37 g) (form 38 g)
+        fmp_stretch_callees Del X X' vs' fmp eom (form 37 g) ==>
+        fmp_stretch_fn_rel (\e. FST e <> (form 37 g).fn_name /\ Del e) X X' vs' fmp eom
+          (form 37 g) (form 38 g)
 End
 
 Definition gen_access_def:
@@ -208,7 +222,8 @@ End
 
 Definition gen_demanded_def:
   gen_demanded vs k g <=>
-    ?j r. k <= j /\ j < LENGTH vs /\ gen_access (roots_at vs j) (EL j vs) g r
+    ?j r. k <= j /\ j < LENGTH vs /\ gen_access (roots_at vs j) (EL j vs) g r /\
+          ~visit_exempt (EL j vs)
 End
 
 Definition dyn_sep_def:
@@ -233,7 +248,7 @@ Definition dyn_sep_guard_def:
 End
 
 Definition fmp_handoff_dyn_sep_def:
-  fmp_handoff_dyn_sep rpolicy C form fmp eom <=>
+  fmp_handoff_dyn_sep rpolicy C form Del fmp eom <=>
     !g. MEM g (ctx_fn_names C) ==>
       let X = all_at C form 37 in
       let X' = stretch_ctx C form 38 g in
@@ -244,9 +259,12 @@ Definition fmp_handoff_dyn_sep_def:
           observed sp (form 37 g) out /\
         out.fpo_function = form 38 g /\
         fmp_lowering_view X' (form 37 g) observed /\
-        fmp_stretch_callees X X' vs' fmp eom (form 37 g) /\
-        fmp_stretch_root D X X' vs' fmp eom /\
+        fmp_stretch_callees Del X X' vs' fmp eom (form 37 g) /\
+        fmp_stretch_root D X X' vs' fmp eom gs0 /\
         fmp_stretch_entry D X (fmp_src_root vs' fmp gs0) vs' fmp eom
-          sm lo stk PG G tn p fl (form 37 g) (form 38 g) ei s t ==>
-        !gs. dyn_sep_guard X' (form 38 g) (t with vs_gas_readings := gs)
+          sm lo stk PG G tn p fl (form 37 g) (form 38 g) ei s t /\
+        (!fuel. gas_event_pad (\e. FST e <> (form 37 g).fn_name /\ Del e)
+                  (gas_events_blocks fuel X (form 37 g) s)
+                  s.vs_gas_readings t.vs_gas_readings) ==>
+        dyn_sep_guard X' (form 38 g) t
 End

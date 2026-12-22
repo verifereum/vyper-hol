@@ -271,11 +271,11 @@ Theorem extend_slots_replay_guards[local]:
   extend_slots_replay_state L entry frontier s t /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
-  ptr_safe_step D lo fuel ctx fn PG (extend_slots_narrow (rlo,len) b n G) tn inst s /\
+  ptr_safe_step F D lo fuel ctx fn PG (extend_slots_narrow (rlo,len) b n G) tn inst s /\
   step_inst_base inst t = OK u /\ lo <= frontier /\
   ctx_has_dalloca ctx /\ w2n s.vs_initial_fmp <= b /\ b+n <= w2n s.vs_fmp /\
   (rlo:num) <= b /\ b+n <= rlo+len ==>
-  mem_safe_step fuel ctx inst t /\ ptr_safe_step D lo fuel ctx f PG G tn inst t
+  mem_safe_step fuel ctx inst t /\ ptr_safe_step F D lo fuel ctx f PG G tn inst t
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `inst.inst_opcode <> INVOKE` by fs[extend_slots_opcode_def] >>
@@ -295,8 +295,10 @@ Proof
     metis_tac[extend_slots_access_region] >>
   conj_tac
   >- (simp[mem_safe_step_non_invoke] >>
-      `inst_dload_in_section inst t /\ dalloca_no_wrap inst t` by
-        fs[extend_slots_opcode_def,inst_dload_in_section_def,dalloca_no_wrap_def] >>
+      `inst_dload_in_section inst t /\ dalloca_no_wrap inst t /\
+          memSafeRun$dalloca_size_bound inst t` by
+        fs[extend_slots_opcode_def,inst_dload_in_section_def,dalloca_no_wrap_def,
+            memSafeRunTheory.dalloca_size_bound_def] >>
       simp[] >> disj2_tac >>
       simp[inst_mem_below_frontiers_def,EVERY_MEM,pairTheory.FORALL_PROD] >> rpt strip_tac >>
       Cases_on `p_2 = 0` >> simp[] >>
@@ -359,13 +361,13 @@ Theorem extend_slots_replay_edge_intro[local]:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
   step_inst_base inst s = OK middle /\
-  mem_safe_step fuel ctx inst s /\ ptr_safe_step D lo fuel ctx fn PG G tn inst s /\
+  mem_safe_step fuel ctx inst s /\ ptr_safe_step F D lo fuel ctx fn PG G tn inst s /\
   ((~is_terminator inst.inst_opcode /\ ~middle.vs_halted /\
     out = (OK (middle with vs_inst_idx := SUC s.vs_inst_idx),
            step_prov PG G inst middle,step_taint inst s middle tn)) \/
    (?lbl. is_terminator inst.inst_opcode /\ middle = jump_to lbl s /\
      out = (OK middle,G,tn))) ==>
-  gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] out
+  gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] out
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS` by fs[extend_slots_opcode_def] >>
@@ -375,7 +377,7 @@ Proof
   qpat_x_assum `_ \/ (?lbl. _)` strip_assume_tac >>
   gvs[gas_origin_ptr_edge_def,gas_origin_edge_def,gas_path_ptr_edge_def] >>
   conj_tac >> qexists_tac `fuel` >>
-  simp[ghost_step_non_invoke] >> metis_tac[]
+  simp[(SIMP_RULE (srw_ss()) [] (Q.INST [`retaint` |-> `F`] ghost_step_non_invoke))] >> metis_tac[]
 QED
 
 Theorem extend_slots_replay_offcut[local]:
@@ -413,10 +415,10 @@ Theorem extend_slots_replay_edge[local]:
   lo <= frontier /\ ctx_has_dalloca ctx /\
   w2n s.vs_initial_fmp <= b /\ b+n <= w2n s.vs_fmp /\
   (rlo:num) <= b /\ b+n <= rlo+len /\
-  gas_origin_ptr_edge (D,lo,explicit,ctx,frag_relabel_observer sa sb L ids fn id,PG)
+  gas_origin_ptr_edge F (D,lo,explicit,ctx,frag_relabel_observer sa sb L ids fn id,PG)
     (s,extend_slots_narrow (rlo,len) b n G,tn) [] (OK u,H,un) ==>
   ?v J.
-    gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (t,G,tn) [] (OK v,J,un) /\
+    gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG) (t,G,tn) [] (OK v,J,un) /\
     extend_slots_replay_state L sa.cs_current_bb frontier u v /\
     H = extend_slots_narrow (rlo,len) b n J /\
     u.vs_initial_fmp = s.vs_initial_fmp /\ u.vs_fmp = s.vs_fmp /\
@@ -493,7 +495,7 @@ Resume extend_slots_replay_edge[ordinary]:
   `?m. step_inst_base inst t = OK m /\ ~m.vs_halted /\
       extend_slots_replay_state L sa.cs_current_bb frontier mid m` by
      (fs[extend_slots_replay_state_def] >> qexists_tac `prev` >> simp[]) >>
-  `mem_safe_step fuel ctx inst t /\ ptr_safe_step D lo fuel ctx fn PG G tn inst t` by
+  `mem_safe_step fuel ctx inst t /\ ptr_safe_step F D lo fuel ctx fn PG G tn inst t` by
     metis_tac[extend_slots_replay_guards,ADD_COMM] >>
   `step_prov PG (extend_slots_narrow (rlo,len) b n G) inst mid =
     extend_slots_narrow (rlo,len) b n (step_prov PG G inst m) /\
@@ -507,7 +509,7 @@ Resume extend_slots_replay_edge[ordinary]:
    s.vs_inst_idx = t.vs_inst_idx` by fs[extend_slots_replay_state_def] >>
   `H = extend_slots_narrow (rlo,len) b n (step_prov PG G inst m) /\
    un = step_taint inst t m tn` by
-    metis_tac[ghost_step_non_invoke,pairTheory.PAIR_EQ] >>
+    metis_tac[(SIMP_RULE (srw_ss()) [] (Q.INST [`retaint` |-> `F`] ghost_step_non_invoke)),pairTheory.PAIR_EQ] >>
   simp[] >>
   conj_tac >- (irule extend_slots_replay_edge_intro >> simp[] >> metis_tac[]) >>
   conj_tac >-
@@ -523,8 +525,8 @@ Triviality extend_slots_readonly_or_store:
   extend_slots_opcode i.inst_opcode /\
   lookup_block t.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb t.vs_inst_idx = SOME i /\
-  gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (t,G,tn) [] (OK u,J,un) ==>
-  (!D'. gas_origin_ptr_edge (D',lo,explicit,ctx,fn,PG)
+  gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG) (t,G,tn) [] (OK u,J,un) ==>
+  (!D'. gas_origin_ptr_edge F (D',lo,explicit,ctx,fn,PG)
       (t with vs_call_ctx := (t.vs_call_ctx with cc_static := T),G,tn) []
       (OK (u with vs_call_ctx := (u.vs_call_ctx with cc_static := T)),J,un)) \/
   (?bad Gb tb. bad.vs_call_ctx.cc_static /\
@@ -532,7 +534,7 @@ Triviality extend_slots_readonly_or_store:
    (MEM fn ctx.ctx_functions ==>
      static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")) : unit + exception)
        (Abort ExHalt_abort bad)) /\
-        !D'. gas_origin_ptr_path (D',lo,explicit,ctx,fn,PG)
+        !D'. gas_origin_ptr_path F (D',lo,explicit,ctx,fn,PG)
       (t with vs_call_ctx := (t.vs_call_ctx with cc_static := T),G,tn) []
       (Abort ExHalt_abort bad,Gb,tb))
 Proof
@@ -566,19 +568,19 @@ QED
 Theorem extend_slots_replay_path[local]:
   extend_slots_replay_code sa sb L ids fn /\
   lo <= frontier /\ ctx_has_dalloca ctx /\ (rlo:num) <= b /\ b+n <= rlo+len ==>
-  !cx st marks out. gas_origin_ptr_path cx st marks out ==>
+  !cx st marks out. gas_origin_ptr_path F cx st marks out ==>
    !s t G tn u H un.
     cx = (D,lo,explicit,ctx,frag_relabel_observer sa sb L ids fn id,PG) /\
     st = (s,extend_slots_narrow (rlo,len) b n G,tn) /\ marks = [] /\ out = (OK u,H,un) /\
     (s.vs_current_bb = L ==> LENGTH sa.cs_current_insts <= s.vs_inst_idx) /\
     extend_slots_replay_state L sa.cs_current_bb frontier s t /\
     w2n s.vs_initial_fmp <= b /\ b+n <= w2n s.vs_fmp ==>
-    ?v J. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (t,G,tn) [] (OK v,J,un) /\
+    ?v J. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (t,G,tn) [] (OK v,J,un) /\
      extend_slots_replay_state L sa.cs_current_bb frontier u v /\
      H = extend_slots_narrow (rlo,len) b n J /\
      (!x. (!inst. MEM inst (frag_code sa sb) ==> ~MEM x inst.inst_outputs) ==>
        FLOOKUP J x = FLOOKUP G x) /\
-     ((!D'. gas_origin_ptr_path (D',lo,explicit,ctx,fn,PG)
+     ((!D'. gas_origin_ptr_path F (D',lo,explicit,ctx,fn,PG)
         (t with vs_call_ctx := (t.vs_call_ctx with cc_static := T),G,tn) []
         (OK (v with vs_call_ctx := (v.vs_call_ctx with cc_static := T)),J,un)) \/
       (?bad Gb tb. bad.vs_call_ctx.cc_static /\
@@ -586,7 +588,7 @@ Theorem extend_slots_replay_path[local]:
        (MEM fn ctx.ctx_functions ==>
          static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")) : unit + exception)
            (Abort ExHalt_abort bad)) /\
-        !D'. gas_origin_ptr_path (D',lo,explicit,ctx,fn,PG)
+        !D'. gas_origin_ptr_path F (D',lo,explicit,ctx,fn,PG)
         (t with vs_call_ctx := (t.vs_call_ctx with cc_static := T),G,tn) []
         (Abort ExHalt_abort bad,Gb,tb)))
 Proof
@@ -597,8 +599,8 @@ Proof
       (conj_tac >- (irule (cj 1 gas_origin_ptr_path_rules) >> fs[extend_slots_replay_state_def])) >>
       disj1_tac >> gen_tac >> irule (cj 1 gas_origin_ptr_path_rules) >>
       fs[extend_slots_replay_state_def]) >>
-  rename1 `gas_origin_ptr_edge _ (s,extend_slots_narrow _ _ _ orig,_) [] _` >>
-  rename1 `gas_origin_ptr_edge _ _ [] (OK mid,_,middle_taint)` >>
+  rename1 `gas_origin_ptr_edge F _ (s,extend_slots_narrow _ _ _ orig,_) [] _` >>
+  rename1 `gas_origin_ptr_edge F _ _ [] (OK mid,_,middle_taint)` >>
   `b+n <= rlo+len` by decide_tac >>
   drule_all extend_slots_replay_edge >>
   disch_then (qx_choose_then `m` (qx_choose_then `Jmid` strip_assume_tac)) >>
@@ -607,7 +609,7 @@ Proof
   qexistsl [`v`,`J`] >> simp[] >>
   conj_tac >- metis_tac[cj 2 gas_origin_ptr_path_rules,APPEND] >>
   drule_all extend_slots_readonly_or_store >> strip_tac
-  >- (qpat_x_assum `(!D'. gas_origin_ptr_path _ (m with vs_call_ctx := _,_,_) [] _) \/ _`
+  >- (qpat_x_assum `(!D'. gas_origin_ptr_path F _ (m with vs_call_ctx := _,_,_) [] _) \/ _`
         strip_assume_tac
       >- (disj1_tac >> gen_tac >> metis_tac[cj 2 gas_origin_ptr_path_rules,APPEND]) >>
       disj2_tac >> qexistsl_tac [`bad`,`Gb`,`tb`] >>
@@ -619,17 +621,17 @@ QED
 Theorem extend_slots_replay_success[local]:
   extend_slots_replay_code sa sb L ids fn /\
   lo <= frontier /\ ctx_has_dalloca ctx /\ (rlo:num) <= b /\ b+n <= rlo+len /\
-  gas_origin_ptr_path (D,lo,explicit,ctx,frag_relabel_observer sa sb L ids fn id,PG)
+  gas_origin_ptr_path F (D,lo,explicit,ctx,frag_relabel_observer sa sb L ids fn id,PG)
     (s,extend_slots_narrow (rlo,len) b n G,tn) [] (OK u,H,un) /\
   (s.vs_current_bb = L ==> LENGTH sa.cs_current_insts <= s.vs_inst_idx) /\
   extend_slots_replay_state L sa.cs_current_bb frontier s t /\
   w2n s.vs_initial_fmp <= b /\ b+n <= w2n s.vs_fmp ==>
-  ?v J. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (t,G,tn) [] (OK v,J,un) /\
+  ?v J. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (t,G,tn) [] (OK v,J,un) /\
     extend_slots_replay_state L sa.cs_current_bb frontier u v /\
     H = extend_slots_narrow (rlo,len) b n J /\
     (!x. (!inst. MEM inst (frag_code sa sb) ==> ~MEM x inst.inst_outputs) ==>
       FLOOKUP J x = FLOOKUP G x) /\
-     ((!D'. gas_origin_ptr_path (D',lo,explicit,ctx,fn,PG)
+     ((!D'. gas_origin_ptr_path F (D',lo,explicit,ctx,fn,PG)
         (t with vs_call_ctx := (t.vs_call_ctx with cc_static := T),G,tn) []
         (OK (v with vs_call_ctx := (v.vs_call_ctx with cc_static := T)),J,un)) \/
       (?bad Gb tb. bad.vs_call_ctx.cc_static /\
@@ -637,7 +639,7 @@ Theorem extend_slots_replay_success[local]:
        (MEM fn ctx.ctx_functions ==>
          static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")) : unit + exception)
            (Abort ExHalt_abort bad)) /\
-        !D'. gas_origin_ptr_path (D',lo,explicit,ctx,fn,PG)
+        !D'. gas_origin_ptr_path F (D',lo,explicit,ctx,fn,PG)
         (t with vs_call_ctx := (t.vs_call_ctx with cc_static := T),G,tn) []
         (Abort ExHalt_abort bad,Gb,tb)))
 Proof
@@ -784,7 +786,7 @@ Theorem extend_slots_elements_live_path:
     s.vs_current_bb = sa.cs_current_bb /\
     s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
     ?t ks Gf tnf.
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,Gf,tnf)) /\
       store_copy_normalize s t =
         FOLDL (\q j. (if tr then tstore else sstore) (dw+n2w j)
@@ -807,7 +809,7 @@ Theorem extend_slots_elements_live_path:
       t.vs_labels = s.vs_labels /\ t.vs_call_ctx = s.vs_call_ctx /\
       ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
       t.vs_inst_idx = LENGTH sb.cs_current_insts /\
-      ((!D'. gas_origin_ptr_path (D',lo,explicit,ctx,func,PG)
+      ((!D'. gas_origin_ptr_path F (D',lo,explicit,ctx,func,PG)
          (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T),G,tn) []
          (OK (t with vs_call_ctx := (t.vs_call_ctx with cc_static := T)),Gf,tnf)) \/
        (?bad Gb tb. bad.vs_call_ctx.cc_static /\
@@ -815,7 +817,7 @@ Theorem extend_slots_elements_live_path:
         (MEM func ctx.ctx_functions ==>
           static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")) : unit + exception)
             (Abort ExHalt_abort bad)) /\
-        !D'. gas_origin_ptr_path (D',lo,explicit,ctx,func,PG)
+        !D'. gas_origin_ptr_path F (D',lo,explicit,ctx,func,PG)
          (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T),G,tn) []
          (Abort ExHalt_abort bad,Gb,tb)))
 Proof
@@ -829,7 +831,7 @@ Proof
   qabbrev_tac `G0 = extend_slots_narrow (rlo,len) (w2n sw) (N*type_memory_size etv) G` >>
   qabbrev_tac `observer = frag_relabel_observer sa sb L ids func id` >>
   `?u ks H un.
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,observer,PG) (s0,G0,tn) [] (OK u,H,un)) /\
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,observer,PG) (s0,G0,tn) [] (OK u,H,un)) /\
       store_copy_normalize s0 u =
         FOLDL (\q j. (if tr then tstore else sstore) (dw+n2w j) (mload (w2n sw+32*j) s0) q) s0 ks /\
       (!k. MEM k ks <=> ?i writes j. i < N /\ encode_value etv (el i) = SOME writes /\
@@ -860,15 +862,15 @@ Proof
     (simp[Abbr `s0`,extend_slots_replay_state_def] >> qexists_tac `s.vs_prev_bb` >>
      simp[venom_state_component_equality]) >>
   qabbrev_tac `d0 = <|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>` >>
-  qpat_assum `!D. gas_origin_ptr_path (D,_,_,_,_,_) _ [] _`
+  qpat_assum `!D. gas_origin_ptr_path F (D,_,_,_,_,_) _ [] _`
     (qspec_then `d0` assume_tac) >>
   qsuff_tac
-    `?t J. gas_origin_ptr_path (d0,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,J,un) /\
+    `?t J. gas_origin_ptr_path F (d0,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,J,un) /\
      extend_slots_replay_state L sa.cs_current_bb s.vs_alloca_next u t /\
      H = extend_slots_narrow (rlo,len) (w2n sw) (N*type_memory_size etv) J /\
      (!x. (!inst. MEM inst (frag_code sa sb) ==> ~MEM x inst.inst_outputs) ==>
        FLOOKUP J x = FLOOKUP G x) /\
-      ((!D'. gas_origin_ptr_path (D',lo,explicit,ctx,func,PG)
+      ((!D'. gas_origin_ptr_path F (D',lo,explicit,ctx,func,PG)
          (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T),G,tn) []
          (OK (t with vs_call_ctx := (t.vs_call_ctx with cc_static := T)),J,un)) \/
        (?bad Gb tb. bad.vs_call_ctx.cc_static /\
@@ -876,7 +878,7 @@ Proof
         (MEM func ctx.ctx_functions ==>
           static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")) : unit + exception)
             (Abort ExHalt_abort bad)) /\
-        !D'. gas_origin_ptr_path (D',lo,explicit,ctx,func,PG)
+        !D'. gas_origin_ptr_path F (D',lo,explicit,ctx,func,PG)
          (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T),G,tn) []
          (Abort ExHalt_abort bad,Gb,tb)))`
   >- (disch_then (qx_choosel_then [`t`,`J`] (map_every assume_tac o CONJUNCTS)) >>
@@ -893,7 +895,7 @@ Proof
          drule_all extend_slots_elements_writes_frame >> simp[]) >>
       drule_all start_swap_fields >> strip_tac >>
       fs[Abbr `s0`,extend_slots_replay_state_def]) >>
-  (qpat_x_assum `!D. gas_origin_ptr_path (D,_,_,_,_,_) _ [] _` kall_tac >>
+  (qpat_x_assum `!D. gas_origin_ptr_path F (D,_,_,_,_,_) _ [] _` kall_tac >>
      fs[Abbr `observer`,Abbr `G0`] >>
      irule extend_slots_replay_success >> simp[AC ADD_ASSOC ADD_COMM] >>
      qexistsl [`id`,`ids`,`s0`] >> simp[] >> simp[Abbr `s0`])

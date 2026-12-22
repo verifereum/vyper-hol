@@ -96,9 +96,9 @@ val CshiftModeWithFmp = ``\frame_fmp checked ty tv.
  qt.t_stor = tn.t_stor /\ qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
  (!x. not_fresh_at st x ==> FLOOKUP H x = FLOOKUP G x /\
                            op_taint qt (Var x) = op_taint tn (Var x)) /\
- ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt actual) ==>
-   !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn initial) /\
- (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK actual, H, qt)) /\
+ ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt actual) ==>
+   !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn initial) /\
+ (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK actual, H, qt)) /\
  (checked ==> gas_path_mem ctx func initial 0 (OK actual) /\
     alloca_history func actual)``;
 val CshiftMode = rhs (concl ((BETA_CONV THENC PURE_REWRITE_CONV [tautLib.TAUT `((F ==> p) /\ q) <=> q`])
@@ -206,7 +206,7 @@ Resume prefix_bulk_complete_mode_contract_fmp[finish]:
      disch_then (qspec_then `ctx` strip_assume_tac) >>
      `t.vs_current_bb = initial.vs_current_bb` by simp[] >>
      drule_all ctor_bulk_sequence_history >> simp[]) >>
-  `checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
+  `checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG)
      (initial, G, tn) []
      (OK (t with vs_inst_idx := LENGTH st'.cs_current_insts), H, qt)` by
     (strip_tac >> rpt gen_tac >>
@@ -224,8 +224,9 @@ Resume prefix_bulk_complete_mode_contract_fmp[finish]:
      `ctx_has_dalloca ctx ==>
         !pre i post u. emitted_insts st st' = pre ++ i::post /\
           run_inst_seq pre initial = OK u ==>
-          unitTransformDefs$dalloca_no_wrap i u` by
-       (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+          unitTransformDefs$dalloca_no_wrap i u /\
+         (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
+       (rpt strip_tac >> qsuff_tac `i.inst_opcode <> DALLOCA` >- simp[] >>
         `MEM i (emitted_insts st st')` by simp[MEM_APPEND] >>
         qpat_assum `EVERY (\i. abi_decoder_reentry_opcode i.inst_opcode) _`
           (mp_tac o REWRITE_RULE [EVERY_MEM]) >>

@@ -13,8 +13,8 @@ Ancestors
   venomState opcodeClass finite_map pred_set list words
 
 Theorem cut_call_request_containment[local]:
-  taint_within_upto D n C vs /\
-  frame_reachable vs C stk PG G tn fn inst s /\ gas_cut n vs s /\
+  taint_within_upto F D n C vs /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ gas_cut n vs s /\
   active_inst fn inst s /\ inst.inst_opcode <> INVOKE /\
   step_inst_base inst s = OK (update_var out w r) /\
   consume_call_outcome rq ro rs s = (w,r) ==>
@@ -35,8 +35,8 @@ Proof
 QED
 
 Theorem cut_call_shared[local]:
-  taint_within_upto D n C vs /\
-  frame_reachable vs C stk PG G tn fn inst s /\ gas_cut n vs s /\
+  taint_within_upto F D n C vs /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ gas_cut n vs s /\
   active_inst fn inst s /\ inst.inst_opcode <> INVOKE /\
   step_inst_base inst s = OK (update_var out w1 r1) /\
   ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\ s.vs_call_ctx = t.vs_call_ctx /\
@@ -180,8 +180,8 @@ QED
 
 val external_point = ``
   wf_function fn /\ make_ssa_input_ok fn /\ opaque_use_ok fn /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  gas_cut ncut vs s /\ taint_within_upto D ncut C vs /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  gas_cut ncut vs s /\ taint_within_upto F D ncut C vs /\
   ~s.vs_halted /\ ~in_revert_forward fn s /\
   ptr_use_static_ok P (fn_pv P fn) inst /\ FDOM G SUBSET fn_pv P fn /\
   taint_ok fn tn inst s /\

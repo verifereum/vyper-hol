@@ -45,9 +45,9 @@ Theorem compile_assert_reason_frag_full_from_raise:
     ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
       (Raise (RaiseReason e)) /\
     call_evaluation_safe cx (int_calls_stmt (Raise (RaiseReason e))) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Raise (RaiseReason e)]) (stmt_env cenv lctx ret_ty (Raise (RaiseReason e)))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Raise (RaiseReason e))))
@@ -72,9 +72,9 @@ Theorem compile_assert_reason_frag_full_from_raise:
     ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
       (Assert e (AssertReason se)) /\
     call_evaluation_safe cx (int_calls_stmt (Assert e (AssertReason se))) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assert e (AssertReason se)]) (stmt_env cenv lctx ret_ty (Assert e (AssertReason se)))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assert e (AssertReason se))))
@@ -88,7 +88,7 @@ Proof
      fs[supportedStmtTraverseTheory.supported_stmt_expr_exists_def] >>
      first_assum ACCEPT_TAC) >>
   `expr_type e = BaseT BoolT` by fs[type_stmt_assert_reason] >>
-  `expr_sim_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  `expr_sim_full_mods F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cenv cx (BaseT BoolT) e es` by
     (qpat_x_assum `body_expr_full_ok_mods _ _ _ e` mp_tac >>
      simp[Once bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
@@ -99,7 +99,7 @@ Proof
          `ctx`,`shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`BaseT BoolT`,`es`] mp_tac) >>
      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
      simp[] >> metis_tac[]) >>
-  `expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  `expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cenv cx (BaseT BoolT) e es` by
     metis_tac[bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
   rewrite_tac[stmt_frag_full_def] >> rpt gen_tac >> strip_tac >>
@@ -109,7 +109,7 @@ Proof
     metis_tac[assert_reason_expr_admissible] >>
   `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==>
     not_fresh_at sa x` by metis_tac[ret_pc_ok_def] >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`, `sa`, `s1`, `shadow_sa`, `t1`, `op`, `s0`,
     `G0`, `tn0`] mp_tac) >>
@@ -120,7 +120,7 @@ Proof
         mp_tac (MATCH_MP gas_outcome_full_mods_return_buf_allocas
           (LIST_CONJ [outcome,frame,sep]))))) >>
   strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ condQ condR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ condQ condR` >>
   rewrite_tac[eval_assert_reason_bind] >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all_path >> rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _`]
@@ -141,7 +141,7 @@ Proof
   >~ [`storage_trace_domain _ _ _`]
   >- suspend "selected" >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac >- simp[] >>
   simp[Abbr `condR`] >> rpt strip_tac >>
   Cases_on `res` >- fs[expr_exit_def] >>
@@ -173,7 +173,7 @@ Resume compile_assert_reason_frag_full_from_raise[selected]:
     (drule_all if_condition_operand >> simp[val_to_w256_def]) >>
   `op_taint tn1 op = {} /\ allocas_from lo t` by
     metis_tac[ptr_val_ok_def, ghost_inv_at_def] >>
-  `!H. gas_origin_ptr_path
+  `!H. gas_origin_ptr_path F
       (DF H, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
       (t, G1, tn1) []
       (OK (jump_to (if b then sb.cs_current_bb else entry.cs_current_bb) t), G1, tn1)` by
@@ -257,7 +257,7 @@ Resume compile_assert_reason_frag_full_from_raise[true]:
 QED
 
 Resume compile_assert_reason_frag_full_from_raise[false]:
-  qpat_assum `!H. gas_origin_ptr_path _ _ _ _`
+  qpat_assum `!H. gas_origin_ptr_path F _ _ _ _`
     (irule o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
                                   gasOutcomeFullZeroPrefixModsTheory.gas_outcome_full_mods_zero_prefix)) >>
   drule_all assert_reason_false_source_ready >> strip_tac >>
@@ -283,13 +283,13 @@ Resume compile_assert_reason_frag_full_from_raise[false]:
        (qspec_then `[]` assume_tac) >>
      irule body_const_cells_agree_expr_read >>
      goal_assum (drule_at (Pat `bind (eval_expr _ _) _ _ = _`)) >> simp[]) >>
-  `stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  `stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
      cx lctx RetQ cenv (stmts_accesses cenv.ce_modules [Raise (RaiseReason se)])
      (stmt_env cenv lctx ret_ty (Raise (RaiseReason se)))
      (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Raise (RaiseReason se))))
      (eval_stmt cx (Raise (RaiseReason se))) (mid with gas_obs := [])` by
     (asm "producer" irule >> metis_tac[]) >>
-  qpat_x_assum `stmt_frag_full _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `stmt_frag_full F _ _ _ _ _ _ _ _ _ _` mp_tac >>
   rewrite_tac[stmt_frag_full_def] >>
   disch_then (qspecl_then [`st0`, `entry`, `last`, `sentry`, `slast`,
     `jump_to entry.cs_current_bb t`, `G1`, `tn1`, `cenv`] mp_tac) >>
@@ -297,7 +297,7 @@ Resume compile_assert_reason_frag_full_from_raise[false]:
   `mid with gas_obs := [] = mid` by simp[evaluation_state_component_equality] >>
   pop_assum (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [th])) >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac >- suspend "post" >> simp[] >> suspend "exit"
 QED
 
@@ -307,18 +307,18 @@ Resume compile_assert_reason_frag_full_from_raise[entry]:
        qpat_assum `MEM func ctx.ctx_functions`
          (ACCEPT_TAC o MATCH_MP bodyFullIfExpReachTheory.body_inv_no_phi_mods o CONJ inv))) >>
   qabbrev_tac `H0 = storage_trace_horizon mid.storage_trace` >>
-  `gas_origin_ptr_path (DF H0,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_origin_ptr_path F (DF H0,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (s0,G0,tn0) marks (OK t,G1,tn1)` by
-    (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+    (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
        (qspec_then `H0` mp_tac) >> simp[Abbr `H0`]) >>
-  `gas_origin_ptr_path (DF H0,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_origin_ptr_path F (DF H0,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (s0,G0,tn0) marks (OK (jump_to entry.cs_current_bb t),G1,tn1)` by
-    (qpat_assum `!H. gas_origin_ptr_path _ (t,G1,tn1) [] _`
+    (qpat_assum `!H. gas_origin_ptr_path F _ (t,G1,tn1) [] _`
        (qspec_then `H0` assume_tac) >>
      metis_tac[fragGasOriginPtrTheory.gas_origin_ptr_path_append, APPEND_NIL]) >>
   `!fn inst s. frag_reachable ctx func (jump_to entry.cs_current_bb t) fn inst s ==>
       dalloca_fmp_headroom inst s` by
-    (qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) marks (OK (jump_to _ t),G1,tn1)`
+    (qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) marks (OK (jump_to _ t),G1,tn1)`
        (fn path =>
        qpat_assum `!bb. MEM bb func.fn_blocks ==> _` (fn no_phi =>
        qpat_assum `!fn inst s. frag_reachable ctx func s0 fn inst s ==> _`
@@ -438,9 +438,9 @@ Theorem compile_assert_reason_frag_full:
     ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
       (Assert e (AssertReason se)) /\
     call_evaluation_safe cx (int_calls_stmt (Assert e (AssertReason se))) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assert e (AssertReason se)]) (stmt_env cenv lctx ret_ty (Assert e (AssertReason se)))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assert e (AssertReason se))))

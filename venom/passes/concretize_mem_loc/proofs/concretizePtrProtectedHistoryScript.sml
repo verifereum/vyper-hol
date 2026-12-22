@@ -9,7 +9,7 @@ Ancestors venomWfProps concretizePtrEndpointOrigin concretizePtrOwnerSeeds
 Theorem ptr_endpoint_actual_protected_history:
   ptr_chrono_history vs C h endpoint /\ vs.vs_allocas = FEMPTY /\
   o1_ctx_shape C /\
-  ptr_discipline lo C vs /\
+  ptr_discipline F lo C vs /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\ EVERY wf_function C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\

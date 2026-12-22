@@ -32,7 +32,7 @@ Theorem code_copy_ctor_range_origin_ptr:
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?Gf tnf t.
     copy_runtime_frame sa s sb t /\
-    gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+    gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts), Gf, tnf) /\
     t.vs_current_bb = sb.cs_current_bb /\ ~t.vs_halted /\
     (!x. x IN tnf.t_mem <=>
@@ -60,10 +60,11 @@ Proof
   `emitted_insts sa sb = is` by simp[emitted_insts_def, DROP_LENGTH_APPEND] >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> GAS /\
                ~is_terminator i.inst_opcode) (emitted_insts sa sb)` by
-    (fs[EVERY_MEM] >> rpt strip_tac >>
+    (fs[EVERY_MEM] >> strip_tac >> rpt gen_tac >> strip_tac >>
      first_x_assum drule >> strip_tac >> gvs[is_terminator_def]) >>
-  `!pre i post u. emitted_insts sa sb = pre ++ i::post ==> dalloca_no_wrap i u` by
-    (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+  `!pre i post u. emitted_insts sa sb = pre ++ i::post ==> dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
+    (rpt strip_tac >> `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      `MEM i (emitted_insts sa sb)` by
        (qpat_assum `emitted_insts sa sb = pre ++ i::post`
           (fn th => pure_rewrite_tac[th]) >> simp[MEM_APPEND]) >>
@@ -77,10 +78,10 @@ Proof
   `t.vs_current_bb = sb.cs_current_bb /\ ~t.vs_halted` by
     (drule run_inst_seq_preserves_entry_control >>
      impl_tac >- fs[EVERY_MEM] >> simp[]) >>
-  `inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf` by
-    (qpat_x_assum `!k. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+  `inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf` by
+    (qpat_x_assum `!k. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
        (qspec_then `s.vs_inst_idx` mp_tac) >> simp[]) >>
-  `gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+  `gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) []
      (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts), Gf, tnf)` by
     (irule emitted_origin_ptr_path >> metis_tac[]) >>
   `EVERY (\i. ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
@@ -92,7 +93,7 @@ Proof
      first_x_assum drule >> strip_tac >> gvs[is_terminator_def]) >>
   qexistsl [`Gf`, `tnf`, `t`] >> simp[] >>
   strip_tac >>
-  qpat_assum `inst_seq_ptr _ lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf`
+  qpat_assum `inst_seq_ptr F _ lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf`
     (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
       inst_seq_ptr_ghost_sites_placed)) >> simp[]
 QED
@@ -123,7 +124,7 @@ Theorem ctor_code_copy_origin_execution:
     (d:bytes32) = n2w (buffer_allocation_base s sb.cs_next_id) /\
     w2n d + nb < dimword(:256) /\ lookup_var root a = SOME d /\
     copy_runtime_frame mid a sc z /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (z with vs_inst_idx := LENGTH sc.cs_current_insts),HG,tf) /\
     z.vs_current_bb = sc.cs_current_bb /\ ~z.vs_halted /\
     ptr_covers HG tf root z nb /\
@@ -203,7 +204,7 @@ Proof
   `u.vs_requests = s.vs_requests` by
     (simp[buffer_allocation_fields_def, update_var_def] >>
      Cases_on `FLOOKUP s.vs_allocas sb.cs_next_id` >> simp[]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK a,Gf,tnf)` by
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK a,Gf,tnf)` by
     (drule_all runtime_code_alloc_origin >> simp[] >> metis_tac[]) >>
   `!region. imm = SOME region ==> eval_operand region a = SOME 0w /\
      copy_old_operand mid region /\ op_taint tnf region = {} /\ op_prov Gf region = NONE` by
@@ -238,9 +239,9 @@ Proof
    (ctx_has_dalloca ctx ==> allocas_below_fmp a)` by gvs[update_var_def] >>
   drule_all code_copy_ctor_range_origin_ptr >>
   disch_then (qspecl_then [`explicit`, `PG`, `D`] strip_assume_tac) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (t with vs_inst_idx := LENGTH sc.cs_current_insts),Gf',tnf')` by
-    (qpat_assum `gas_origin_ptr_path _ (s,G,tn) [] _`
+    (qpat_assum `gas_origin_ptr_path F _ (s,G,tn) [] _`
        (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
      disch_then (qspecl_then [`a`, `Gf`, `tnf`, `[]`] mp_tac) >>
      simp[] >> metis_tac[]) >>

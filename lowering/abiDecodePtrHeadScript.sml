@@ -58,7 +58,7 @@ Theorem abi_decode_same_site_compare_pass:
   op_taint tn (Var left) = {} /\ op_taint tn (Var right) = {} /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?t G' tn'. run_inst_seq (emitted_insts sa sb) s = OK t /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
     t = update_var out 0w s /\ op_prov G' (Var out) = NONE /\ op_taint tn' (Var out) = {} /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!z. z <> out ==> lookup_var z t = lookup_var z s /\
@@ -118,7 +118,7 @@ Theorem abi_decode_ptr_bound_pass_ptr:
   not_fresh_at sa child /\ not_fresh_at sa parent /\ not_fresh_at sa hi /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   run_inst_seq (emitted_insts sa sb) s = OK u ==>
-  ?G' tn'. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
+  ?G' tn'. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
     w2n p <= w2n q /\ w2n q <= w2n h /\
     (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s /\
       FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
@@ -169,7 +169,7 @@ Resume abi_decode_ptr_bound_pass_ptr[compares]:
   drule_all (SRULE [] (Q.INST [`opc` |-> `LT`] abi_decode_same_site_compare_pass)) >>
   disch_then (qspecl_then [`fn`, `PG`, `D`] strip_assume_tac) >>
   rename1 `run_inst_seq (emitted_insts sa c1) s = OK s1` >>
-  rename1 `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa c1) s G1 tn1` >>
+  rename1 `inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa c1) s G1 tn1` >>
   `lookup_var child s1 = SOME q /\ lookup_var hi s1 = SOME h /\
    FLOOKUP G1 child = SOME (b,sz) /\ FLOOKUP G1 hi = SOME (b,sz) /\
    op_taint tn1 (Var child) = {} /\ op_taint tn1 (Var hi) = {}` by metis_tac[] >>
@@ -183,7 +183,7 @@ Resume abi_decode_ptr_bound_pass_ptr[compares]:
   drule_all (SRULE [] (Q.INST [`opc` |-> `GT`, `s` |-> `s1`, `G` |-> `G1`, `tn` |-> `tn1`] abi_decode_same_site_compare_pass)) >>
   disch_then (qspecl_then [`fn`, `PG`, `D`] strip_assume_tac) >>
   rename1 `run_inst_seq (emitted_insts c1 c2) s1 = OK s2` >>
-  rename1 `inst_seq_ptr D 0 ctx fn PG G1 tn1 (emitted_insts c1 c2) s1 G2 tn2` >>
+  rename1 `inst_seq_ptr F D 0 ctx fn PG G1 tn1 (emitted_insts c1 c2) s1 G2 tn2` >>
   `s2 = update_var above 0w s1` by
     (qpat_x_assum `s1 = update_var _ _ _` kall_tac >>
      qpat_x_assum `run_inst_seq (emitted_insts c1 c2) s1 = _` mp_tac >>
@@ -224,7 +224,7 @@ Resume abi_decode_ptr_bound_pass_ptr[scalar_tail]:
     metis_tac[bop_scalar_seq_append] >>
   `!op. op IN avail ==> op_prov G2 op = NONE /\ op_taint tn2 op = {}` by
     (simp[Abbr `avail`] >> metis_tac[]) >>
-  qsuff_tac `!k. ?G' tn'. inst_seq_ptr D 0 ctx fn PG G2 tn2 (emitted_insts c2 sb)
+  qsuff_tac `!k. ?G' tn'. inst_seq_ptr F D 0 ctx fn PG G2 tn2 (emitted_insts c2 sb)
     (s2 with vs_inst_idx := k) G' tn' /\
     tn'.t_mem = tn2.t_mem /\ tn'.t_stor = tn2.t_stor /\ tn'.t_trans = tn2.t_trans /\ tn'.t_imm = tn2.t_imm /\
     (!x. x IN reserved ==> FLOOKUP G' x = FLOOKUP G2 x /\ op_taint tn' (Var x) = op_taint tn2 (Var x))`
@@ -246,9 +246,9 @@ Resume abi_decode_ptr_bound_pass_ptr[compose]:
   qpat_x_assum `!k. ?G' tn'. _` (qspec_then `s.vs_inst_idx + 2` strip_assume_tac) >>
   `s1.vs_inst_idx = s.vs_inst_idx /\ s2.vs_inst_idx = s.vs_inst_idx` by
     simp[update_var_def] >>
-  `inst_seq_ptr D 0 ctx fn PG G1 tn1 (emitted_insts c1 c2)
+  `inst_seq_ptr F D 0 ctx fn PG G1 tn1 (emitted_insts c1 c2)
     (s1 with vs_inst_idx := s.vs_inst_idx + 1) G2 tn2` by
-    (qpat_x_assum `inst_seq_ptr D 0 ctx fn PG G1 tn1 _ s1 G2 tn2` mp_tac >>
+    (qpat_x_assum `inst_seq_ptr F D 0 ctx fn PG G1 tn1 _ s1 G2 tn2` mp_tac >>
      qpat_x_assum `s1 = update_var _ _ _` kall_tac >>
      qpat_x_assum `s2 = update_var _ _ _` kall_tac >>
      simp[inst_seq_ptr_def, step_inst_base_opcode_eqs, mk_inst_def,
@@ -267,7 +267,7 @@ Resume abi_decode_ptr_bound_pass_ptr[compose]:
          (run_inst_seq (emitted_insts c1 c2) s1)` >>
      conj_tac >- (irule run_inst_seq_inst_idx >> simp[mk_inst_def, is_terminator_def]) >>
      simp[exec_result_map_def]) >>
-  `inst_seq_ptr D 0 ctx fn PG G1 tn1
+  `inst_seq_ptr F D 0 ctx fn PG G1 tn1
     (emitted_insts c1 c2 ++ emitted_insts c2 sb)
     (s1 with vs_inst_idx := s.vs_inst_idx + 1) G' tn'` by
     (irule inst_seq_ptr_append_run >> conj_tac >- simp[mk_inst_def, is_terminator_def] >>
@@ -275,7 +275,7 @@ Resume abi_decode_ptr_bound_pass_ptr[compose]:
      `LENGTH (emitted_insts c1 c2) = 1` by simp[] >>
      pop_assum (fn th => rewrite_tac[th]) >>
      simp[NoAsms, ADD_ASSOC] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn'` by
+  `inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn'` by
     (qpat_assum `emitted_insts sa sb = _` (fn th => pure_once_rewrite_tac[th]) >>
      irule inst_seq_ptr_append_run >> conj_tac >- simp[mk_inst_def, is_terminator_def] >>
      qexistsl_tac [`G1`, `s1`, `tn1`] >>
@@ -341,8 +341,8 @@ Theorem abi_decode_getelemptr_success_ptr:
   off+32 <= w2n h - w2n p /\
   run_inst_seq (emitted_insts sa sb) s = OK u ==>
   ?out G' tn'. v = Var out /\ not_fresh_at sb out /\
-    inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
-    gas_path_ptr D 0 ctx func PG G tn s 0 G' tn'
+    inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
+    gas_path_ptr F D 0 ctx func PG G tn s 0 G' tn'
       (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts)) /\
     lookup_var out u = SOME (p + mload (w2n p+off) s) /\
     w2n p <= w2n (p + mload (w2n p+off) s) /\
@@ -378,7 +378,7 @@ Proof
   drule_all abi_decode_ptr_relative_load >>
   disch_then (qspecl_then [`PG`, `D`] strip_assume_tac) >>
   rename1 `run_inst_seq (emitted_insts sa c2) s = OK (r with vs_inst_idx := s.vs_inst_idx)` >>
-  rename1 `inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa c2) s G1 tn1` >>
+  rename1 `inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa c2) s G1 tn1` >>
   rename1 `rel = Var rel_var` >>
   suspend "addition"
 QED
@@ -412,7 +412,7 @@ Resume abi_decode_getelemptr_success_ptr[bound]:
   rename1 `run_inst_seq (emitted_insts c2 mid) r =
     OK (m with vs_inst_idx := LENGTH c2.cs_current_insts)` >>
   `run_inst_seq (emitted_insts c2 mid) r = OK (m with vs_inst_idx := r.vs_inst_idx)` by simp[] >>
-  rename1 `inst_seq_ptr D 0 ctx func PG G1 tn1 (emitted_insts c2 mid) r G2 tn2` >>
+  rename1 `inst_seq_ptr F D 0 ctx func PG G1 tn1 (emitted_insts c2 mid) r G2 tn2` >>
   `!x. not_fresh_at sa x ==> not_fresh_at c2 x /\ not_fresh_at mid x /\ not_fresh_at sb x` by
     metis_tac[not_fresh_at_mono, LESS_EQ_TRANS] >>
   `not_fresh_at c2 parent` by metis_tac[] >>
@@ -446,7 +446,7 @@ Resume abi_decode_getelemptr_success_ptr[bound]:
     EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts mid sb)` by
     fs[EVERY_CONJ] >>
   drule_all inst_seq_ptr_append_normalized >> strip_tac >>
-  `inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa mid) s G2 tn2 /\
+  `inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa mid) s G2 tn2 /\
    run_inst_seq (emitted_insts sa mid) s = OK (m with vs_inst_idx := s.vs_inst_idx)` by
     metis_tac[] >>
   `run_inst_seq (emitted_insts mid sb) (m with vs_inst_idx := s.vs_inst_idx) =
@@ -486,10 +486,10 @@ Resume abi_decode_getelemptr_success_ptr[bound]:
 QED
 
 Resume abi_decode_getelemptr_success_ptr[finish]:
-  rename1 `inst_seq_ptr D 0 ctx func PG G2 tn2 (emitted_insts mid sb) m G3 tn3` >>
+  rename1 `inst_seq_ptr F D 0 ctx func PG G2 tn2 (emitted_insts mid sb) m G3 tn3` >>
   `(u with vs_inst_idx := LENGTH sb.cs_current_insts).vs_inst_idx =
     m.vs_inst_idx + LENGTH (emitted_insts mid sb)` by (fs[inst_extends_def] >> decide_tac) >>
-  `inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s G3 tn3` by
+  `inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s G3 tn3` by
     (qpat_assum `emitted_insts sa sb = _` (fn th => pure_once_rewrite_tac[th]) >>
      irule inst_seq_ptr_append_run >>
      conj_tac
@@ -552,7 +552,7 @@ Resume abi_decode_getelemptr_success_ptr[finish]:
      qpat_x_assum `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\ i.inst_opcode <> GAS)
        (emitted_insts mid sb)` mp_tac >>
      simp[EVERY_APPEND, EVERY_CONJ, FILTER_EQ_NIL, GSYM EVERY_MEM]) >>
-  `gas_path_ptr D 0 ctx func PG G tn s 0 G3 tn3
+  `gas_path_ptr F D 0 ctx func PG G tn s 0 G3 tn3
     (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts))` by
     (drule_all run_inst_seq_gas_path_ptr >>
      qpat_assum `FILTER (\i. i.inst_opcode = GAS) (emitted_insts sa sb) = []` (fn th => pure_rewrite_tac[th]) >>
@@ -581,7 +581,7 @@ Theorem abi_decode_getelemptr_success_origin:
   off+32 <= w2n h - w2n p /\ w2n p+off+32 <= s.vs_alloca_next /\
   allocas_from lo s /\ run_inst_seq (emitted_insts sa sb) s = OK t ==>
   ?out H tm. v = Var out /\ not_fresh_at sb out /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,tm)) /\
     lookup_var out t = SOME (p + mload (w2n p+off) s) /\
     w2n p <= w2n (p + mload (w2n p+off) s) /\
@@ -643,17 +643,18 @@ Proof
      irule run_inst_seq_mem_ok_append >> simp[]) >>
   `ctx_has_dalloca ctx ==> !pre i post u.
      emitted_insts sa sb = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
-     unitTransformDefs$dalloca_no_wrap i u` by
+     unitTransformDefs$dalloca_no_wrap i u /\
+     (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
     (fs[EVERY_MEM] >> rpt strip_tac >>
      `MEM i (emitted_insts sa sb)` by fs[MEM_APPEND] >>
-     simp[dalloca_no_wrap_non_dalloca]) >>
+     simp[dalloca_no_wrap_non_dalloca, memSafeRunTheory.dalloca_size_bound_non_dalloca]) >>
   suspend "origin"
 QED
 
 Resume abi_decode_getelemptr_success_origin[origin]:
   drule_all abi_decode_getelemptr_success_ptr >>
   disch_then (qspecl_then [`PG`,`ARB:dead`] strip_assume_tac) >>
-  rename1 `inst_seq_ptr ARB 0 ctx func PG G tn (emitted_insts sa sb) s H tm` >>
+  rename1 `inst_seq_ptr F ARB 0 ctx func PG G tn (emitted_insts sa sb) s H tm` >>
   `allocas_from lo t` by
     (pure_rewrite_tac [allocas_from_def] >>
      qpat_assum `t.vs_allocas = s.vs_allocas` SUBST1_TAC >>
@@ -662,7 +663,7 @@ Resume abi_decode_getelemptr_success_origin[origin]:
     (qpat_assum `state_frame t = state_frame s`
        (mp_tac o REWRITE_RULE [state_frame_def]) >>
      simp[venom_state_component_equality]) >>
-  `!D. inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s H tm` by
+  `!D. inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s H tm` by
     (gen_tac >> drule_all abi_decode_getelemptr_success_ptr >>
      disch_then (qspecl_then [`PG`,`D`] strip_assume_tac) >>
      metis_tac[inst_seq_ptr_ghost_unique]) >>
@@ -670,12 +671,12 @@ Resume abi_decode_getelemptr_success_origin[origin]:
       i.inst_opcode <> ALLOCA /\ i.inst_opcode <> GAS) (emitted_insts sa sb)` by
     (qpat_assum `EVERY (\i. _ /\ _ /\ _ /\ _ /\ _) (emitted_insts sa sb)` mp_tac >>
      simp_tac bool_ss [EVERY_CONJ]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,tm)` by
     (rpt gen_tac >>
      qpat_assum `LENGTH sb.cs_current_insts = _` SUBST1_TAC >>
-     qpat_assum `!D. inst_seq_ptr D 0 _ _ _ _ _ _ _ _ _` (qspec_then `D` assume_tac) >>
-     mp_tac (Q.INST [`code` |-> `emitted_insts sa sb`, `G'` |-> `H`, `tn'` |-> `tm`]
+     qpat_assum `!D. inst_seq_ptr F D 0 _ _ _ _ _ _ _ _ _` (qspec_then `D` assume_tac) >>
+     mp_tac (Q.INST [`code` |-> `emitted_insts sa sb`, `G'` |-> `H`, `tn'` |-> `tm`, `retaint` |-> `F`]
        run_inst_seq_origin_ptr_lift) >>
      impl_tac
      >- (qpat_assum `s.vs_current_bb = _` SUBST1_TAC >>

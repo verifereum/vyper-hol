@@ -42,7 +42,7 @@ Proof
   metis_tac[param_insts_literals]
 QED
 
-Theorem list_rel_carry[local]:
+Theorem list_rel_carry:
   !xs ys. LIST_REL ^inst_carry xs ys ==> ^list_carry xs ys
 Proof
   BETA_TAC >> Induct_on `xs` >> Cases_on `ys` >> simp[] >> rpt gen_tac >>
@@ -172,6 +172,32 @@ Proof
   `^param_lits bb.bb_instructions` by
     fs[EVERY_MEM, FILTER_EQ_NIL] >>
   fs[EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem layout_map_blocks:
+  (!bb. MEM bb f.fn_blocks /\ ^param_lits bb.bb_instructions ==>
+      ^list_carry bb.bb_instructions (edit bb).bb_instructions) /\
+  param_layout_ok f ==>
+  param_layout_ok (f with fn_blocks := MAP edit f.fn_blocks)
+Proof
+  Cases_on `f.fn_blocks` >> simp[param_layout_ok_def] >> strip_tac >>
+  `^param_lits h.bb_instructions` by metis_tac[BETA_RULE canonical_filter_literals] >>
+  `^list_carry h.bb_instructions (edit h).bb_instructions` by metis_tac[] >>
+  simp[] >> fs[] >>
+  fs[EVERY_MAP] >>
+  fs[EVERY_MEM, no_param_insts_def, FILTER_EQ_NIL] >>
+  simp[MEM_MAP, PULL_EXISTS] >> rpt gen_tac >> strip_tac >>
+  rename1 `MEM bb t` >>
+  `!i. MEM i bb.bb_instructions ==> ~is_param_opcode i.inst_opcode` by
+    (qpat_assum `!bb. MEM bb t ==> _` drule >> simp[]) >>
+  `^param_lits bb.bb_instructions` by simp[EVERY_MEM] >>
+  `^param_filter (edit bb).bb_instructions = ^param_filter bb.bb_instructions` by
+    (qpat_assum `!bb. _ /\ _ ==> _` (qspec_then `bb` mp_tac) >>
+     fs[EVERY_MEM]) >>
+  rpt strip_tac >>
+  `MEM inst (^param_filter (edit bb).bb_instructions)` by simp[MEM_FILTER] >>
+  `MEM inst (^param_filter bb.bb_instructions)` by metis_tac[] >>
+  fs[MEM_FILTER] >> metis_tac[]
 QED
 
 Theorem layout_related_blocks[local]:

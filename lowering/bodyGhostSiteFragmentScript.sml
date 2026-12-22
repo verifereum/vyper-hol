@@ -5,7 +5,7 @@ Ancestors
   ctorCallFreeValues ctorCallFreeRules exprLowering loweringParamPrefix callLayoutDefs
 
 Theorem ghost_sites_placed_path_at_body_opcode:
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK t,G',tn') /\
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK t,G',tn') /\
   contract_inv mods exps ctx cenv cx /\ MEM func ctx.ctx_functions /\
   alloca_inv s /\ ghost_sites_placed ctx G s /\
   lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
@@ -34,7 +34,7 @@ Proof
 QED
 
 Theorem ghost_sites_placed_compiled_fragment:
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,H,u) /\
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,H,u) /\
   contract_inv mods exps ctx ce cx /\ MEM fn ctx.ctx_functions /\
   alloca_inv s /\ ghost_sites_placed ctx G s /\
   cs_extends sa sb /\ fn_has_code sa sb fn /\

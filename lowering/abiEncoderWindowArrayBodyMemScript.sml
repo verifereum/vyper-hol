@@ -53,8 +53,9 @@ Proof
   drule_all window_array_tail_seq_mem >> strip_tac >>
   `ctx_has_dalloca ctx ==>
    !pre i post u. emitted_insts st en = pre ++ i::post /\
-     run_inst_seq pre s = OK u ==> dalloca_no_wrap i u` by
-    (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+     run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+     (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
+    (rpt strip_tac >> `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      qpat_x_assum `EVERY _ _` mp_tac >> simp[EVERY_APPEND]) >>
   `mem_cont_sim ctx func s (t with vs_inst_idx := LENGTH en.cs_current_insts)` by
     metis_tac[window_seq_mem_cont, window_pure_seq_def] >>
@@ -119,8 +120,9 @@ Proof
   drule_all window_array_addresses_seq_mem >> strip_tac >>
   `ctx_has_dalloca ctx ==>
    !pre i post u. emitted_insts st en = pre ++ i::post /\
-     run_inst_seq pre s = OK u ==> dalloca_no_wrap i u` by
-    (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+     run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+     (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
+    (rpt strip_tac >> `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      qpat_x_assum `EVERY _ _` mp_tac >> simp[EVERY_APPEND]) >>
   `mem_cont_sim ctx func s (t with vs_inst_idx := LENGTH en.cs_current_insts)` by
     metis_tac[window_seq_mem_cont, window_pure_seq_def] >>

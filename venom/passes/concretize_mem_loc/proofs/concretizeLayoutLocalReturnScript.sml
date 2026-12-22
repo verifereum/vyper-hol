@@ -66,8 +66,8 @@ Theorem concretize_return_observation:
     codegenRel$read_byte (w2n off+i) s.vs_memory =
     codegenRel$read_byte (w2n offT+i) t.vs_memory) /\
   concretize_local_obs s t /\ concretize_supplement D tn s t /\
-  taint_within_upto D ncut C vs0 /\ gas_cut ncut vs0 s /\
-  frame_reachable vs0 C stk PG G tn fn inst s /\ active_inst fn inst s ==>
+  taint_within_upto F D ncut C vs0 /\ gas_cut ncut vs0 s /\
+  frame_reachable F vs0 C stk PG G tn fn inst s /\ active_inst fn inst s ==>
   ?post'. step_inst_base inst t = Halt post' /\
     dead_result_rel D (Halt post) (Halt post')
 Proof
@@ -156,10 +156,10 @@ Proof
   `joint_config_reachable vs0 C (JointConfig stk PG G tn fn inst s oms om hs h)` by
     (drule joint_trace_prefix_reachable >> rewrite_tac[EVERY_EL] >>
      disch_then (qspec_then `c` mp_tac) >> simp[]) >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
+  `frame_reachable F vs0 C stk PG G tn fn inst s` by
     (fs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >> gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >>

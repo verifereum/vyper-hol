@@ -89,7 +89,7 @@ Theorem ctor_base_add_segment:
   run_inst_seq [mk_inst id ADD [src; region] [out]] s = OK t /\
   (!p. P p ==> p <> out) ==>
   ?Gf tnf.
-    (!k. inst_seq_ptr D lo ctx fn PG G tn
+    (!k. inst_seq_ptr F D lo ctx fn PG G tn
       [mk_inst id ADD [src; region] [out]]
         (s with vs_inst_idx := k) Gf tnf) /\
     op_taint tnf (Var out) = {} /\ op_prov Gf (Var out) = NONE /\
@@ -133,7 +133,7 @@ Theorem ctor_imm_load_segment:
   run_inst_seq [mk_inst id ILOAD [arg] [out]] s = OK t /\
   (!p. P p ==> p <> out) ==>
   ?Gf tnf.
-    (!k. inst_seq_ptr D lo ctx fn PG G tn [mk_inst id ILOAD [arg] [out]]
+    (!k. inst_seq_ptr F D lo ctx fn PG G tn [mk_inst id ILOAD [arg] [out]]
       (s with vs_inst_idx := k) Gf tnf) /\
     op_taint tnf (Var out) = mem_word_taint tn.t_mem (w2n a) /\
     op_prov Gf (Var out) = NONE /\
@@ -180,7 +180,7 @@ Theorem ctor_word_load_seq:
                 mk_inst (id + 1) ILOAD [Var tmp] [out]] s = OK t /\
   (!p. P p ==> p <> tmp /\ p <> out) ==>
   ?Gf tnf.
-    (!k. inst_seq_ptr D lo ctx fn PG G tn
+    (!k. inst_seq_ptr F D lo ctx fn PG G tn
       [mk_inst id ADD [arg; region] [tmp];
        mk_inst (id + 1) ILOAD [Var tmp] [out]]
       (s with vs_inst_idx := k) Gf tnf) /\
@@ -205,7 +205,7 @@ Proof
   `!p. P p ==> p <> tmp` by metis_tac[] >>
   `!p. P p ==> p <> out` by metis_tac[] >>
   `?G1 tn1.
-     (!k. inst_seq_ptr D lo ctx fn PG G tn [mk_inst id ADD [arg; region] [tmp]]
+     (!k. inst_seq_ptr F D lo ctx fn PG G tn [mk_inst id ADD [arg; region] [tmp]]
         (s with vs_inst_idx := k) G1 tn1) /\
      op_taint tn1 (Var tmp) = {} /\ op_prov G1 (Var tmp) = NONE /\
      tn1.t_mem = tn.t_mem /\ tn1.t_stor = tn.t_stor /\
@@ -220,7 +220,7 @@ Proof
   `eval_operand (Var tmp) (update_var tmp a s) = SOME a` by
     simp[eval_operand_def, update_var_def, lookup_var_def, FLOOKUP_UPDATE] >>
   `?Gf tnf.
-     (!k. inst_seq_ptr D lo ctx fn PG G1 tn1
+     (!k. inst_seq_ptr F D lo ctx fn PG G1 tn1
         [mk_inst (id + 1) ILOAD [Var tmp] [out]]
         (update_var tmp a s with vs_inst_idx := k) Gf tnf) /\
      op_taint tnf (Var out) = mem_word_taint tn1.t_mem (w2n a) /\
@@ -268,7 +268,7 @@ Theorem code_copy_ctor_load:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf t.
     copy_runtime_frame sa s sb t /\
-    (!k. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) Gf tnf) /\
     eval_operand op t = SOME (immutable_copy_read T a s) /\
     op_taint tnf op = mem_word_taint tn.t_mem (w2n a) /\
@@ -347,7 +347,7 @@ Theorem code_copy_ctor_source_offset:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf t.
     copy_runtime_frame sa s sb t /\
-    (!k. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) Gf tnf) /\
     eval_operand op t = SOME (a + n2w off) /\ op_taint tnf op = {} /\
     op_prov Gf op = NONE /\ copy_old_operand sb op /\
@@ -394,7 +394,7 @@ Theorem code_copy_ctor_read_prefix:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf t.
     copy_runtime_frame sa s sb t /\
-    (!k. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) Gf tnf) /\
     EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa sb) /\
     op_taint tnf op = mem_word_taint tn.t_mem (w2n (a + n2w off)) /\
@@ -444,7 +444,7 @@ Theorem code_copy_ctor_store:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf t.
     copy_runtime_frame sa s sb t /\
-    (!k. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) Gf tnf) /\
     tnf.t_mem =
       (tn.t_mem DIFF {j | w2n addr <= j /\ j < w2n addr + 32}) UNION
@@ -481,7 +481,7 @@ Theorem code_copy_ctor_write_suffix:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf t.
     copy_runtime_frame sa s sb t /\
-    (!k. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) Gf tnf) /\
     tnf.t_mem =
       (tn.t_mem DIFF
@@ -500,8 +500,8 @@ Proof
     simp[copy_old_operand_def, eval_operand_def] >>
   drule_all code_copy_source_offset >>
   disch_then (qspecl_then [`fn`, `PG`, `G`, `D`] strip_assume_tac) >>
-  `inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sm) s Gf tnf` by
-    (qpat_x_assum `!k. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+  `inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sm) s Gf tnf` by
+    (qpat_x_assum `!k. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
       (qspec_then `s.vs_inst_idx` mp_tac) >> simp[]) >>
   drule_all code_copy_destination_coverage >> strip_tac >> gvs[] >>
   `copy_old_operand sm v` by
@@ -546,7 +546,7 @@ Theorem code_copy_ctor_one_ptr:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf t.
     copy_runtime_frame sa s sb t /\
-    (!k. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) Gf tnf) /\
     (!x. x IN tnf.t_mem <=>
        if w2n (b + n2w off) <= x /\ x < w2n (b + n2w off) + 32
@@ -576,8 +576,8 @@ Proof
     code_copy_source_offset) >>
   disch_then (qspecl_then [`fn`, `PG`, `G1`, `D`]
     (qx_choose_then `G2` (qx_choose_then `tn2` (qx_choose_then `t2` strip_assume_tac)))) >>
-  `inst_seq_ptr D lo ctx fn PG G1 tn1 (emitted_insts s1 s2) t1 G2 tn2` by
-    (qpat_x_assum `!k. inst_seq_ptr _ _ _ _ _ G1 tn1 _ _ _ _`
+  `inst_seq_ptr F D lo ctx fn PG G1 tn1 (emitted_insts s1 s2) t1 G2 tn2` by
+    (qpat_x_assum `!k. inst_seq_ptr F _ _ _ _ _ G1 tn1 _ _ _ _`
       (qspec_then `t1.vs_inst_idx` mp_tac) >> simp[]) >>
   `w2n b + off < dimword (:256)` by decide_tac >>
   drule_all (Q.INST [`n` |-> `32`] code_copy_destination_coverage) >>
@@ -633,13 +633,13 @@ Resume code_copy_ctor_one_ptr[compose]:
     EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts x y)` by
     (rpt strip_tac >> drule code_offset_insts >>
      simp[EVERY_MEM] >> metis_tac[is_terminator_def]) >>
-  `!k. inst_seq_ptr D lo ctx fn PG G2 tn2 (emitted_insts s2 sb)
+  `!k. inst_seq_ptr F D lo ctx fn PG G2 tn2 (emitted_insts s2 sb)
       (t2 with vs_inst_idx := k) G4 tn4` by
     (irule emitted_inst_seq_ptr_uniform_compose >>
      qexistsl [`G3`, `s3`, `t3`, `tn3`] >>
      fs[copy_runtime_frame_def, inst_extends_def]) >>
   `copy_runtime_frame s2 t2 sb t4` by metis_tac[copy_runtime_frame_trans] >>
-  `!k. inst_seq_ptr D lo ctx fn PG G1 tn1 (emitted_insts s1 sb)
+  `!k. inst_seq_ptr F D lo ctx fn PG G1 tn1 (emitted_insts s1 sb)
       (t1 with vs_inst_idx := k) G4 tn4` by
     (irule emitted_inst_seq_ptr_uniform_compose >>
      qexistsl [`G2`, `s2`, `t2`, `tn2`] >>
@@ -711,7 +711,7 @@ Theorem code_copy_ctor_range_ptr:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf t.
     copy_runtime_frame sa s sb t /\
-    (!k. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) Gf tnf) /\
     (!x. x IN tnf.t_mem <=>
        if w2n b + off <= x /\ x < w2n b + off + 32 * n
@@ -788,9 +788,9 @@ Theorem code_copy_ctor_range_counted:
   copy_runtime_frame sa s sb t /\ ~s.vs_halted /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) /\
-  (!k. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb)
+  (!k. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb)
     (s with vs_inst_idx := k) Gf tnf) ==>
-  gas_path_ptr D lo ctx fn PG G tn s 0 Gf tnf
+  gas_path_ptr F D lo ctx fn PG G tn s 0 Gf tnf
     (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)))
 Proof
   strip_tac >> drule code_ctor_copy_insts >> strip_tac >>
@@ -805,8 +805,8 @@ Proof
      qpat_x_assum `EVERY (\i. MEM i.inst_opcode _) _`
        (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
      disch_then drule >> strip_tac >> gvs[]) >>
-  `inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tnf` by
-    (qpat_x_assum `!k. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+  `inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tnf` by
+    (qpat_x_assum `!k. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
       (qspec_then `s.vs_inst_idx` mp_tac) >> simp[]) >>
   fs[copy_runtime_frame_def] >> drule_all run_inst_seq_gas_path_ptr >> simp[]
 QED
@@ -816,9 +816,9 @@ Theorem code_copy_ctor_range_code_cursor:
   fn_has_code sa sb fn /\ copy_runtime_frame sa s sb t /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-  (!k. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb)
+  (!k. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb)
     (s with vs_inst_idx := k) Gf tnf) ==>
-  gas_path_ptr D lo ctx fn PG G tn s 0 Gf tnf
+  gas_path_ptr F D lo ctx fn PG G tn s 0 Gf tnf
     (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts)) /\
   t.vs_current_bb = sb.cs_current_bb /\ ~t.vs_halted
 Proof

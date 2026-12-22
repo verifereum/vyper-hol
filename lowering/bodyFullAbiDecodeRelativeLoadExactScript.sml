@@ -62,9 +62,9 @@ Theorem abi_decode_relative_load_joint_lower:
     v = Var out /\ not_fresh_at sc out /\
     run_inst_seq (emitted_insts sa sc) s =
       OK (t with vs_inst_idx := s.vs_inst_idx) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (OK t,Gf,tnf)) /\
-    (!D. inst_seq_ptr D lo ctx fn PG G tn
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn
        (emitted_insts sa sc) s Gf tnf) /\
     lookup_var out t = SOME (mload (w2n b+p) s) /\
     op_prov Gf v = NONE /\ op_taint tnf v = {} /\
@@ -84,14 +84,14 @@ Proof
   disch_then (qspec_then `PG` strip_assume_tac) >>
   qexistsl_tac [`out`, `t`, `G'`, `tn'`] >>
   asm_rewrite_tac[] >>
-  `!D. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sc) s G' tn'` by
+  `!D. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sc) s G' tn'` by
     (gen_tac >>
      drule_all (abi_decode_ptr_relative_load |> Q.INST [`D` |-> `D`, `PG` |-> `PG`]) >>
      disch_then (qspecl_then [`PG`, `D`] strip_assume_tac) >>
-     qpat_assum `inst_seq_ptr ARB _ _ _ _ _ _ _ _ _ _`
+     qpat_assum `inst_seq_ptr F ARB _ _ _ _ _ _ _ _ _ _`
        (mp_then Any mp_tac inst_seq_ptr_ghost_unique) >>
      disch_then drule >> simp[] >> strip_tac >> gvs[]) >>
-  `!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sc) s G' tn'` by
+  `!D. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sc) s G' tn'` by
     (gen_tac >> irule inst_seq_ptr_zero_to_lo >>
      simp[] >> qexists_tac `D` >> simp[]) >>
   `emit_op ADD [Var src;pos] sa = (addr,sb)` by
@@ -111,18 +111,21 @@ Proof
     simp[mk_inst_def, is_terminator_def] >>
   `(ctx_has_dalloca ctx ==>
     !pre i post u. emitted_insts sa sc = pre ++ i::post /\
-      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (rpt strip_tac >>
      `MEM i (emitted_insts sa sc)` by simp[MEM_APPEND] >>
-     fs[MEM_APPEND, mk_inst_def] >> gvs[]) >>
+     `i.inst_opcode <> DALLOCA` by (fs[MEM_APPEND, mk_inst_def] >> gvs[]) >>
+     simp[memSafeRunTheory.dalloca_no_wrap_non_dalloca,
+          memSafeRunTheory.dalloca_size_bound_non_dalloca]) >>
   `run_inst_seq_mem_ok (emitted_insts sa sc) s` by
     (irule abi_decode_relative_load_mem_lower >>
      qexistsl_tac [`addr`, `b`, `h`, `p`, `pos`, `sb`, `src`, `v`] >>
      simp[] >> gvs[abiDecodePtrMemberFrameTheory.abi_decode_ptr_window_def]) >>
   simp[] >> gen_tac >>
-  qpat_x_assum `inst_seq_ptr ARB _ _ _ _ _ _ _ _ _ _` kall_tac >>
-  qpat_x_assum `!D. inst_seq_ptr D 0 _ _ _ _ _ _ _ _ _` kall_tac >>
-  qpat_x_assum `!D. inst_seq_ptr D lo _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `inst_seq_ptr F ARB _ _ _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `!D. inst_seq_ptr F D 0 _ _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `!D. inst_seq_ptr F D lo _ _ _ _ _ _ _ _ _`
     (qspec_then `D` assume_tac) >>
   drule_all emitted_origin_ptr_path >>
   disch_then (qspec_then `explicit` mp_tac) >>
@@ -308,7 +311,7 @@ Theorem abi_decode_owned_relative_load_exact:
     v = Var out /\ not_fresh_at sc out /\
     (?u. run_inst_seq (emitted_insts sa sc) s = OK u /\
          t = u with vs_inst_idx := LENGTH sc.cs_current_insts) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (OK t,Gf,tnf)) /\
     eval_operand v t = SOME (mload (w2n input_word+p) s) /\
     op_prov Gf v = NONE /\ op_taint tnf v = {} /\

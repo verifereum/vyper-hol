@@ -82,8 +82,8 @@ Theorem malformed_dynamic_member_offset_cut:
   h < p + w2n (mload (b+p+off) s) ==>
   ?stop H tn1 post J tn2.
     decode_stop H tn1 func stop /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK stop,H,tn1)) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK stop,H,tn1)) /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (Abort Revert_abort post,J,tn2)) /\
     post.vs_accounts = s.vs_accounts /\ post.vs_transient = s.vs_transient /\
     post.vs_call_ctx = s.vs_call_ctx /\ post.vs_immutables = s.vs_immutables
@@ -151,31 +151,32 @@ Resume malformed_dynamic_member_offset_cut[prefix]:
     (imp_res_tac emitted_insts_emit_op >> simp[mk_inst_def]) >>
   `(ctx_has_dalloca ctx ==> !pre i post u.
      emitted_insts sa c2 = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
-     dalloca_no_wrap i u)` by
+     dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
     (rpt strip_tac >>
      `MEM i (emitted_insts sa c2)` by simp[MEM_APPEND] >>
-     irule dalloca_no_wrap_non_dalloca >>
+     `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      qpat_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _`
        (mp_tac o REWRITE_RULE [EVERY_MEM]) >> simp[]) >>
   `s.vs_inst_idx + LENGTH (emitted_insts sa c2) = stop.vs_inst_idx` by
     (qpat_assum `c2.cs_current_insts = sa.cs_current_insts ++ _`
        (assume_tac o Q.AP_TERM `LENGTH`) >> fs[LENGTH_APPEND]) >>
-  `!explicit. gas_origin_ptr_path (empty_dead,lo,explicit,ctx,func,PG)
+  `!explicit. gas_origin_ptr_path F (empty_dead,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK stop,H,tn1)` by
     (gen_tac >>
      mp_tac (Q.INST [`D` |-> `empty_dead`, `explicit` |-> `explicit`,
        `code` |-> `emitted_insts sa c2`, `t` |-> `stop with vs_inst_idx := s.vs_inst_idx`,
-       `G'` |-> `H`, `tn'` |-> `tn1`, `bb` |-> `bb`]
+       `G'` |-> `H`, `tn'` |-> `tn1`, `bb` |-> `bb`, `retaint` |-> `F`]
        (SPEC_ALL run_inst_seq_origin_ptr_lift)) >>
      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
      disch_then (mp_tac o CONJUNCT1) >>
      qpat_assum `s.vs_inst_idx + LENGTH (emitted_insts sa c2) = stop.vs_inst_idx`
        (fn th => simp_tac (srw_ss()) [th, venom_state_fupdfupds,
           combinTheory.o_DEF, venom_state_fupdselfid])) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK stop,H,tn1)` by
     (rpt gen_tac >> irule gas_origin_ptr_path_from_no_dead >>
-     qpat_assum `!explicit. gas_origin_ptr_path (empty_dead,_,_,_,_,_) _ [] _`
+     qpat_assum `!explicit. gas_origin_ptr_path F (empty_dead,_,_,_,_,_) _ [] _`
        (qspec_then `explicit` mp_tac) >> simp[Abbr `empty_dead`]) >>
   `allocas_from lo stop` by
     (pure_rewrite_tac [allocas_from_def] >>
@@ -242,9 +243,9 @@ Resume malformed_dynamic_member_offset_cut[exit]:
     decode_abort_prefix_block_replay) >> simp[] >>
   disch_then (qx_choose_then `post` strip_assume_tac) >>
   drule_all decode_abort_prefix_gas_path >> strip_tac >>
-  Cases_on `ghost_run 0 ctx func PG H tn1 stop` >>
-  rename1 `ghost_run 0 ctx func PG H tn1 stop = (J,tn2)` >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  Cases_on `ghost_run F 0 ctx func PG H tn1 stop` >>
+  rename1 `ghost_run F 0 ctx func PG H tn1 stop = (J,tn2)` >>
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (stop,H,tn1) [] (Abort Revert_abort post,J,tn2)` by
     (rpt gen_tac >> irule (cj 4 gas_origin_ptr_path_rules) >> simp[run_from_def] >>
      qexists_tac `0` >> simp[]) >>
@@ -282,7 +283,7 @@ Theorem malformed_dynamic_member_offset_pass[local]:
     z.t_mem = tn.t_mem /\ z.t_stor = tn.t_stor /\ z.t_trans = tn.t_trans /\ z.t_imm = tn.t_imm /\
     (!x. not_fresh_at sa x ==> lookup_var x r = lookup_var x s /\
        FLOOKUP H x = FLOOKUP G x /\ op_taint z (Var x) = op_taint tn (Var x)) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK r,H,z))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -352,7 +353,7 @@ Theorem malformed_dynamic_member_offset_window:
   fresh_vars_wrt ceiling s /\ sb.cs_next_var <= ceiling.cs_next_var ==>
   (?r H z. r.vs_accounts = s.vs_accounts /\ r.vs_transient = s.vs_transient /\
     r.vs_immutables = s.vs_immutables /\ r.vs_call_ctx = s.vs_call_ctx /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (Abort Revert_abort r,H,z)) \/
   (p + w2n (mload (p+off) s) <= h /\
     ?r H z y. out = Var y /\
@@ -364,7 +365,7 @@ Theorem malformed_dynamic_member_offset_window:
       z.t_mem = tn.t_mem /\ z.t_stor = tn.t_stor /\ z.t_trans = tn.t_trans /\ z.t_imm = tn.t_imm /\
       (!x. not_fresh_at sa x ==> lookup_var x r = lookup_var x s /\
         FLOOKUP H x = FLOOKUP G x /\ op_taint z (Var x) = op_taint tn (Var x)) /\
-      !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK r,H,z))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>

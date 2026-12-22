@@ -40,7 +40,7 @@ Theorem raw_call_header_joint:
       FLOOKUP G x = SOME (base,cap) /\
       base <= b /\ b+32+LENGTH bs <= base+cap /\
       run_inst_seq_mem_ok (emitted_insts s2 s4) s /\
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK t4,G4,tn4)) /\
       eval_operand len t4 = SOME (n2w (LENGTH bs)) /\
       eval_operand ptr t4 = SOME (n2w (b+32)) /\
@@ -126,7 +126,7 @@ Resume raw_call_header_joint[assemble]:
           FLOOKUP_UPDATE, FLOOKUP_DRESTRICT, op_taint_def] >>
      metis_tac[lookup_var_def]) >>
   `run_inst_seq_mem_ok (emitted_insts s2 s4) s` by suspend "memory" >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
      (s,G,tn) [] (OK t4,G4,tn4)` by suspend "path" >>
   qexistsl_tac [`l`, `p`] >>
   simp[Abbr `G4`, Abbr `tn4`, Abbr `t4`, op_taint_def, op_prov_def,
@@ -155,14 +155,14 @@ Resume raw_call_header_joint[path]:
     (gen_tac >> strip_tac >>
      qpat_x_assum `!i. _ ==> i NOTIN tn.t_mem` irule >> decide_tac) >>
   gen_tac >>
-  `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts s2 s4) s G4 tn4` by
+  `inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts s2 s4) s G4 tn4` by
     (simp[Abbr `G4`, Abbr `tn4`] >>
      irule (SIMP_RULE bool_ss [] (Q.SPEC `F`
        bodyPtrHashBuiltinsShaPrefixTheory.hash_bytes_prepare_inst_seq)) >>
      simp[] >> qexistsl_tac [`b`, `LENGTH bs`] >> simp[] >> decide_tac) >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> ALLOCA)
       (emitted_insts s2 s4)` by simp[mk_inst_def] >>
-  `inst_seq_ptr D lo ctx fn PG G tn (emitted_insts s2 s4) s G4 tn4` by
+  `inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts s2 s4) s G4 tn4` by
     (irule fragGasCopySeqLiftPropsTheory.inst_seq_ptr_lower_bound_transport >>
      conj_tac >- first_assum ACCEPT_TAC >>
      conj_tac >- first_assum ACCEPT_TAC >>
@@ -173,11 +173,13 @@ Resume raw_call_header_joint[path]:
     simp[mk_inst_def, is_terminator_def] >>
   `(ptrDiscipline$ctx_has_dalloca ctx ==>
       !pre i post u. emitted_insts s2 s4 = pre ++ i::post /\
-        run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
+        run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
     (`EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts s2 s4)` by
        simp[mk_inst_def] >>
      fs[EVERY_MEM] >> rpt strip_tac >>
-     irule dalloca_no_wrap_non_dalloca >> metis_tac[MEM_APPEND, MEM]) >>
+     metis_tac[MEM_APPEND, MEM, dalloca_no_wrap_non_dalloca,
+       memSafeRunTheory.dalloca_size_bound_non_dalloca]) >>
   drule_all run_inst_seq_gas_origin_ptr_path >>
   simp[Abbr `t4`]
 QED

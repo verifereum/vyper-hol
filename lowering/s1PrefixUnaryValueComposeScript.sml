@@ -6,7 +6,7 @@ Ancestors
   vyperStorageFootprint vyperStorageTrace sum
 
 Theorem gas_outcome_prefix_unary_value:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
     (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn) childQ childR /\
   gas_prefix_full (DF,lo,explicit,ctx,func,PG)
       cx st0 (bind (eval_expr cx e) (read_result cx))
@@ -23,7 +23,7 @@ Theorem gas_outcome_prefix_unary_value:
     storage_trace_domain cx st0 mid.storage_trace /\
     ~t.vs_halted /\ mid.gas_obs = [] /\
     (!H. valid_horizon cx st0 H mid.storage_trace ==> childQ H res mid HG tm t) ==>
-    gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+    gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
       (next v) (mid,t,HG,tm) Q R) /\
   (!marks res mid HG tm t v.
     res = INL v /\
@@ -44,12 +44,12 @@ Proof
   qpat_abbrev_tac `source = bind (eval_expr cx e) (read_result cx)` >>
   qabbrev_tac `post = \H res ee HG tm t.
     childQ H res ee HG tm t /\ ~t.vs_halted /\ ee.gas_obs = []` >>
-  `gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+  `gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
      source (es,s,G,tn) post childR` by
     (irule gas_outcome_full_post_source >>
-     qpat_assum `gas_outcome_full _ _ _ _ source _ childQ childR` (irule_at Any) >>
+     qpat_assum `gas_outcome_full F _ _ _ _ source _ childQ childR` (irule_at Any) >>
      simp[Abbr `post`]) >>
-  qpat_assum `gas_outcome_full _ _ _ _ source _ post childR`
+  qpat_assum `gas_outcome_full F _ _ _ _ source _ post childR`
     (mp_then Any irule gas_prefix_full_bind) >>
   simp[] >> rpt conj_tac
   >- (qx_genl_tac [`marks`,`v`,`mid`,`G1`,`tn1`,`t`] >> strip_tac >>

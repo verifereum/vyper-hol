@@ -11,7 +11,7 @@ Theorem gas_outcome_full_mods_intro:
        (res, ee with gas_obs := tail)) /\
   storage_trace_domain cx st0 ee.storage_trace /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
-     gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+     gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
        (s, G, tn) marks (r, G', tn') /\
      ((?t. r = OK t /\ Q H res (ee with gas_obs := []) G' tn' t) \/
       (exit_result r /\ create_size_exit_ok ctx res r /\
@@ -19,7 +19,7 @@ Theorem gas_outcome_full_mods_intro:
         static_write_result_ok ctx res r /\
         static_write_request_agreement H cx.txn.target ctx ee.requests r) /\
        R H res (ee with gas_obs := []) (G', tn') r))) ==>
-  gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s, G, tn) Q R
 Proof
   strip_tac >> rewrite_tac[gas_outcome_full_mods_def] >>

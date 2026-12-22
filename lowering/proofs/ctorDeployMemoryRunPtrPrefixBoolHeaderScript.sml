@@ -61,9 +61,9 @@ Theorem prefix_bool_header_closed:
   in
     lookup_block hdr fn.fn_blocks = SOME bb ==>
     (!f. exec_block f ctx bb s = OK t) /\
-    (!f. ptr_safe_blocks D lo f ctx fn PG
+    (!f. ptr_safe_blocks F D lo f ctx fn PG
        (entry_prov fn t Gh) (entry_taint_vars fn t th) t ==>
-       ptr_safe_blocks D lo (SUC f) ctx fn PG G tn s) /\
+       ptr_safe_blocks F D lo (SUC f) ctx fn PG G tn s) /\
     t.vs_memory = s.vs_memory /\ t.vs_data_section = s.vs_data_section /\
     t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next /\
     th.t_mem = tn.t_mem /\ th.t_stor = tn.t_stor /\
@@ -239,7 +239,7 @@ QED
 
 Resume prefix_bool_header_closed[branch]:
   gvs[abi_decode_header_insts_def] >>
-  qpat_x_assum `ptr_safe_blocks _ _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `ptr_safe_blocks F _ _ _ _ _ _ _ _ _` kall_tac >>
   qpat_x_assum `update_var done _ u3 = _` kall_tac >>
   simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def,
        taint_ok_def, step_inst_non_invoke, source_memory_read_ranges_def,

@@ -7,8 +7,8 @@ Ancestors
 (* The outgoing content uses the actual source poststate and the target
    observation after its cursor update, which leaves requests unchanged. *)
 Theorem ptr_dalloca_actual_request_observation:
-  dead_wf D /\ taint_within D CS vs /\
-  frame_reachable vs CS stk PG G tn fn inst s /\ active_inst fn inst s /\
+  dead_wf D /\ taint_within F D CS vs /\
+  frame_reachable F vs CS stk PG G tn fn inst s /\ active_inst fn inst s /\
   inst.inst_opcode <> INVOKE /\ step_inst fuel CS inst s = OK post /\
   ptr_history_content tn s t /\ ptr_history_content nextn post nextt /\
   LENGTH t.vs_requests < LENGTH nextt.vs_requests /\
@@ -28,7 +28,7 @@ Proof
       (s.vs_accounts s.vs_call_ctx.cc_address).storage /\
    tn.t_trans SUBSET D.d_trans s.vs_call_ctx.cc_address
       (s.vs_transient s.vs_call_ctx.cc_address)` by
-    (qpat_assum `taint_within D CS vs`
+    (qpat_assum `taint_within F D CS vs`
        (mp_tac o CONJUNCT1 o REWRITE_RULE [taint_within_def]) >>
      disch_then (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`inst`,`s`,`fuel`,`post`]
        mp_tac) >> simp[]) >>
@@ -47,10 +47,10 @@ QED
 (* Persistent masks at a terminal event are transported only after the
    actual source final_taint witness and both successful Halt steps exist. *)
 Theorem ptr_dalloca_actual_final_observation:
-  dead_wf D /\ taint_within D CS vs /\
+  dead_wf D /\ taint_within F D CS vs /\
   inst.inst_opcode <> INVOKE /\ step_inst fuel CS inst s = Halt sh /\
   it.inst_opcode <> INVOKE /\ step_inst fuelt CT it t = Halt th /\
-  final_taint vs CS sh (step_taint inst s sh tn) (ret_taint tn inst s) /\
+  final_taint F vs CS sh (step_taint inst s sh tn) (ret_taint tn inst s) /\
   ptr_history_content tn s t /\
   un.t_stor SUBSET tn.t_stor /\ un.t_trans SUBSET tn.t_trans /\
   un.t_imm SUBSET tn.t_imm /\
@@ -66,7 +66,7 @@ Theorem ptr_dalloca_actual_final_observation:
   ret_taint un it t SUBSET D.d_ret th.vs_returndata
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  qpat_assum `taint_within D CS vs`
+  qpat_assum `taint_within F D CS vs`
     (mp_tac o CONJUNCT2 o REWRITE_RULE [taint_within_def]) >>
   disch_then (qspecl_then [`sh`,`step_taint inst s sh tn`,`ret_taint tn inst s`]
     mp_tac) >>

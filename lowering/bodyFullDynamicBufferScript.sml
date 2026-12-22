@@ -19,9 +19,10 @@ Theorem dalloca_origin_region_exact:
   inst.inst_opcode = DALLOCA /\ inst.inst_operands = [size_op] /\
   inst.inst_outputs = [out] /\ eval_operand size_op s = SOME sz /\
   w2n s.vs_fmp + venomLayout$ceil32 (w2n sz) < dimword (:256) /\
+  (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound inst s) /\
   op_taint tn size_op = {} /\ allocas_from lo s /\ allocas_below_fmp s ==>
   ?t Gh th.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK t,Gh,th)) /\
     lookup_var out t = SOME s.vs_fmp /\ op_taint th (Var out) = {} /\
     FLOOKUP Gh out = SOME (w2n s.vs_fmp,venomLayout$ceil32 (w2n sz)) /\
@@ -83,7 +84,7 @@ Proof
       `ptr_inst_ok D lo 0 ctx func G tn inst s` by
         simp[ptr_inst_ok_def, access_ok_def, taint_ok_def, Abbr `u`, update_var_def,
              source_memory_read_ranges_def, source_memory_write_ranges_def] >>
-      `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
          (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
           step_prov PG G inst u,step_taint inst s u tn)` by
         (drule_at (Pat `step_inst_base _ _ = _`) straight_line_origin_ptr_edge >>
@@ -114,7 +115,7 @@ Theorem restore_fmp_origin_path:
   op_taint tn (Var v) = {} /\ allocas_from lo s /\ allocas_below_fmp s /\
   w2n s.vs_initial_fmp <= w2n old /\ w2n old <= w2n s.vs_fmp ==>
   allocas_below_fmp (s with vs_fmp := old) /\
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (s with <|vs_fmp := old; vs_inst_idx := SUC s.vs_inst_idx|>),G,tn)
 Proof
   strip_tac >>
@@ -127,7 +128,7 @@ Proof
   `{b | w2n s.vs_fmp <= b /\ b < w2n old} = {}` by
     (simp[EXTENSION] >> decide_tac) >>
   drule_all_then assume_tac fmpRestoreRuntimeTheory.setfmp_var_taint >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK (s with <|vs_fmp := old; vs_inst_idx := SUC s.vs_inst_idx|>),G,tn)` by
     (drule_at (Pat `step_inst_base _ _ = _`) straight_line_origin_ptr_edge >>
      simp[is_terminator_def, inst_mem_below_frontier_def, inst_dload_in_section_def,

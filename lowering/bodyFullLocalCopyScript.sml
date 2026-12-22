@@ -8,7 +8,7 @@ Ancestors
   codegenRel ptrDiscipline
 
 Theorem body_full_local_copy_post:
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK t,Gf,tf) /\
   typed_copy_state_frame sa (w2n dst) (type_memory_size entry.type) s t /\
   ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\

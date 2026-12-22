@@ -41,7 +41,7 @@ Theorem storage_field_address_full_kept:
     dst = Var out /\ not_fresh_at sn out /\
     q = (update_var out (root + n2w off) s
            with vs_inst_idx := SUC s.vs_inst_idx) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
            (s,G,tn) [] (OK q,HG,tf)) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
        vv_post H ctx func cenv cx e es sa sm s0 ee raw vv q /\
@@ -88,14 +88,14 @@ Proof
      tf = step_taint
        (mk_inst sm.cs_next_id ADD [Lit root;Lit (n2w off)] [out]) s
        (update_var out (root + n2w off) s) tn /\
-     gas_origin_ptr_path
+     gas_origin_ptr_path F
        (<|d_stor := K (K {}); d_trans := K (K {});
           d_imm := K {}; d_ret := K {}|>,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK q,HG,tf) /\
      eval_operand dst q = SOME (root + n2w off) /\
      ~q.vs_halted /\ q.vs_current_bb = sn.cs_current_bb /\
      q.vs_inst_idx = LENGTH sn.cs_current_insts` by
-    (mp_tac (typed_copy_origin_ptr_binop_path |> Q.INST
+    (mp_tac ((Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_binop_path) |> Q.INST
        [`opc` |-> `ADD`, `left` |-> `Lit root`, `right` |-> `Lit (n2w off)`,
         `a` |-> `sm`, `b` |-> `sn`, `op` |-> `dst`,
         `x` |-> `root`, `y` |-> `n2w off`, `w` |-> `root + n2w off`,
@@ -178,7 +178,7 @@ Proof
      (impl_tac >-
        simp[mk_inst_def, is_terminator_def, run_inst_seq_def,
             step_inst_base_def, exec_pure2_def, eval_operand_def]) >> simp[ADD1]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK q,HG,tf)` by
     (gen_tac >> irule gas_origin_ptr_path_from_no_dead >> first_assum ACCEPT_TAC) >>
   `cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
@@ -233,7 +233,7 @@ Theorem storage_field_address_full:
     dst = Var out /\ not_fresh_at sn out /\
     q = (update_var out (root + n2w off) s
            with vs_inst_idx := SUC s.vs_inst_idx) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
            (s,G,tn) [] (OK q,HG,tf)) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
        vv_post H ctx func cenv cx e es sa sm s0 ee raw vv q /\

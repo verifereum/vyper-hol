@@ -33,7 +33,7 @@ Theorem blockhash_full_suffix:
    ghost_inv_at (DF H) lo d cenv cx mid G tn s) ==>
  ?r G' tn'.
  (!H. valid_horizon cx st0 H mid.storage_trace ==>
-   gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (r,G',tn') /\
+   gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (r,G',tn') /\
    case unop_result cx (BaseT (BytesT (Fixed 32))) BlockHash
           [BaseT (UintT 256)] (IntV i) mid of
    | INL v => ?t. r = OK t /\
@@ -238,7 +238,7 @@ Proof
       update_var_def, allocas_from_def] >>
     fs[allocas_from_def] >> metis_tac[]) >>
  `!D lo. allocas_from lo s ==>
-    inst_seq_ptr D lo ctx func PG G tn [j1;j2;j3;j4] s G4 tn4` by
+    inst_seq_ptr F D lo ctx func PG G tn [j1;j2;j3;j4] s G4 tn4` by
    (map_every qx_gen_tac [`D0`,`lo0`] >> strip_tac >>
     `ptr_inst_ok D0 lo0 0 ctx func G tn j1 s` by metis_tac[] >>
     `~is_terminator j2.inst_opcode /\ ~is_terminator j3.inst_opcode /\
@@ -264,24 +264,27 @@ Proof
       contextCodegenRelTheory.source_memory_read_ranges_def,
       source_memory_write_ranges_def]) >>
  `!H. valid_horizon cx st0 H mid.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (u4 with vs_inst_idx := s.vs_inst_idx + 4),G4,tn4)` by
    (gen_tac >> strip_tac >>
     `allocas_from lo s` by
       (qpat_x_assum `!H. valid_horizon _ _ _ _ ==> _` drule >>
        simp[ghost_inv_at_def]) >>
-    `inst_seq_ptr (DF H) lo ctx func PG G tn [j1;j2;j3;j4] s G4 tn4` by metis_tac[] >>
+    `inst_seq_ptr F (DF H) lo ctx func PG G tn [j1;j2;j3;j4] s G4 tn4` by metis_tac[] >>
     `isPREFIX [j1;j2;j3;j4] (DROP s.vs_inst_idx bb.bb_instructions)` by
       simp[IS_PREFIX_APPEND] >>
     `EVERY (\j. j.inst_opcode <> INVOKE /\ ~is_terminator j.inst_opcode) [j1;j2;j3;j4]` by
       simp[Abbr `j1`, Abbr `j2`, Abbr `j3`, Abbr `j4`, mk_inst_def, is_terminator_def] >>
     `(ctx_has_dalloca ctx ==>
       !pre i post u. [j1;j2;j3;j4] = pre ++ i::post /\
-        run_inst_seq pre s = OK u ==> dalloca_no_wrap i u)` by
-      (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+        run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+      (rpt strip_tac >> qsuff_tac `i.inst_opcode <> DALLOCA` >- simp[] >>
        `MEM i [j1;j2;j3;j4]` by
          (qpat_assum `[j1;j2;j3;j4] = _` (fn th => pure_once_rewrite_tac[th]) >> simp[]) >>
-       fs[MEM] >> gvs[Abbr `j1`, Abbr `j2`, Abbr `j3`, Abbr `j4`, mk_inst_def]) >>
+       qpat_x_assum `MEM i [j1;j2;j3;j4]` (mp_tac o SRULE [MEM]) >>
+       disch_then (REPEAT_TCL DISJ_CASES_THEN SUBST1_TAC) >>
+       simp[Abbr `j1`, Abbr `j2`, Abbr `j3`, Abbr `j4`, mk_inst_def]) >>
     drule_all run_inst_seq_gas_origin_ptr_path >>
     simp[Abbr `j1`, Abbr `j2`, Abbr `j3`, Abbr `j4`, mk_inst_def]) >>
  qabbrev_tac `j5 = mk_inst (sa.cs_next_id+4) ASSERT [Var good] []` >>
@@ -310,13 +313,13 @@ Proof
     IF_CASES_TAC >> simp[] >> fs[allocas_from_def]) >>
  `word_lt (n2w n:bytes32) (n2w cx.txn.block_number - 256w) ==>
    !H. valid_horizon cx st0 H mid.storage_trace ==>
-     gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+     gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
        (Abort Revert_abort (revert_state (set_returndata [] v4)),G4,tn4)` by
    (strip_tac >> gen_tac >> strip_tac >>
     `allocas_from lo s` by
       (qpat_x_assum `!H. valid_horizon _ _ _ _ ==> _ /\ _ /\ _` drule >>
        simp[ghost_inv_at_def]) >>
-    `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (v4,G4,tn4) []
+    `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (v4,G4,tn4) []
        (Abort Revert_abort (revert_state (set_returndata [] v4)),G4,tn4)` by
       (irule exit_inst_origin_ptr >>
        simp[exit_result_def] >> qexistsl [`bb`,`j5`] >>
@@ -326,7 +329,7 @@ Proof
          memSafeRunTheory.inst_dload_in_section_def,
          source_memory_write_ranges_def, contextCodegenRelTheory.source_memory_read_ranges_def,
          gasEventsTheory.gas_events_step_def, gasCountTheory.gas_count_step_def] >> metis_tac[]) >>
-    qpat_x_assum `!H. valid_horizon _ _ _ _ ==> gas_origin_ptr_path _ _ _ _` drule >>
+    qpat_x_assum `!H. valid_horizon _ _ _ _ ==> gas_origin_ptr_path F _ _ _ _` drule >>
     strip_tac >>
     drule fragGasOriginPtrTheory.gas_origin_ptr_path_append >>
     simp[]) >>
@@ -406,7 +409,7 @@ Proof
     simp[exec_result_map_def]) >>
  `~word_lt (n2w n:bytes32) (n2w cx.txn.block_number - 256w) ==>
    !D lo. allocas_from lo s ==>
-    inst_seq_ptr D lo ctx func PG G tn [j1;j2;j3;j4;j5;j6] s G6 tn6` by
+    inst_seq_ptr F D lo ctx func PG G tn [j1;j2;j3;j4;j5;j6] s G6 tn6` by
    (strip_tac >> map_every qx_gen_tac [`D0`,`lo0`] >> strip_tac >>
     `ptr_inst_ok D0 lo0 0 ctx func G tn j1 s` by metis_tac[] >>
     `~is_terminator j2.inst_opcode /\ ~is_terminator j3.inst_opcode /\
@@ -420,13 +423,13 @@ Proof
     metis_tac[]) >>
  `~word_lt (n2w n:bytes32) (n2w cx.txn.block_number - 256w) ==>
    !H. valid_horizon cx st0 H mid.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (u6 with vs_inst_idx := s.vs_inst_idx + 6),G6,tn6)` by
    (strip_tac >> gen_tac >> strip_tac >>
     `allocas_from lo s` by
       (qpat_x_assum `!H. valid_horizon _ _ _ _ ==> _ /\ _ /\ _` drule >>
        simp[ghost_inv_at_def]) >>
-    `inst_seq_ptr (DF H) lo ctx func PG G tn [j1;j2;j3;j4;j5;j6] s G6 tn6` by metis_tac[] >>
+    `inst_seq_ptr F (DF H) lo ctx func PG G tn [j1;j2;j3;j4;j5;j6] s G6 tn6` by metis_tac[] >>
     `isPREFIX [j1;j2;j3;j4;j5;j6] (DROP s.vs_inst_idx bb.bb_instructions)` by
       simp[IS_PREFIX_APPEND] >>
     `EVERY (\j. j.inst_opcode <> INVOKE /\ ~is_terminator j.inst_opcode) [j1;j2;j3;j4;j5;j6]` by
@@ -441,11 +444,14 @@ Proof
          contextCodegenRelTheory.source_memory_read_ranges_def, source_memory_write_ranges_def]) >>
     `(ctx_has_dalloca ctx ==>
       !pre i post u. [j1;j2;j3;j4;j5;j6] = pre ++ i::post /\
-        run_inst_seq pre s = OK u ==> dalloca_no_wrap i u)` by
-      (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+        run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+      (rpt strip_tac >> qsuff_tac `i.inst_opcode <> DALLOCA` >- simp[] >>
        `MEM i [j1;j2;j3;j4;j5;j6]` by
          (qpat_assum `[j1;j2;j3;j4;j5;j6] = _` (fn th => pure_once_rewrite_tac[th]) >> simp[]) >>
-       fs[MEM] >> simp[Abbr `j1`, Abbr `j2`, Abbr `j3`, Abbr `j4`, Abbr `j5`, Abbr `j6`, mk_inst_def]) >>
+       qpat_x_assum `MEM i [j1;j2;j3;j4;j5;j6]` (mp_tac o SRULE [MEM]) >>
+       disch_then (REPEAT_TCL DISJ_CASES_THEN SUBST1_TAC) >>
+       simp[Abbr `j1`, Abbr `j2`, Abbr `j3`, Abbr `j4`, Abbr `j5`, Abbr `j6`, mk_inst_def]) >>
     drule_all run_inst_seq_gas_origin_ptr_path >>
     simp[Abbr `j1`, Abbr `j2`, Abbr `j3`, Abbr `j4`, Abbr `j5`, Abbr `j6`, mk_inst_def]) >>
  qabbrev_tac `j7 = mk_inst (sa.cs_next_id+6) ASSERT [Var recent] []` >>
@@ -479,13 +485,13 @@ Proof
  `~word_lt (n2w n:bytes32) (n2w cx.txn.block_number - 256w) /\
   ~(n < cx.txn.block_number) ==>
    !H. valid_horizon cx st0 H mid.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
       (Abort Revert_abort (revert_state (set_returndata [] v6)),G6,tn6)` by
    (strip_tac >> gen_tac >> strip_tac >>
     `allocas_from lo s` by
       (qpat_x_assum `!H. valid_horizon _ _ _ _ ==> _ /\ _ /\ _` drule >>
        simp[ghost_inv_at_def]) >>
-    `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (v6,G6,tn6) []
+    `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (v6,G6,tn6) []
        (Abort Revert_abort (revert_state (set_returndata [] v6)),G6,tn6)` by
       (irule exit_inst_origin_ptr >> simp[exit_result_def] >> qexistsl [`bb`,`j7`] >>
        simp[Abbr `j7`, mk_inst_def, step_inst_def, step_inst_base_def,
@@ -494,7 +500,7 @@ Proof
          memSafeRunTheory.inst_dload_in_section_def,
          source_memory_write_ranges_def, contextCodegenRelTheory.source_memory_read_ranges_def,
          gasEventsTheory.gas_events_step_def, gasCountTheory.gas_count_step_def] >> metis_tac[]) >>
-    `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK v6,G6,tn6)` by metis_tac[] >>
+    `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK v6,G6,tn6)` by metis_tac[] >>
     drule fragGasOriginPtrTheory.gas_origin_ptr_path_append >> simp[]) >>
  drule_all compile_blockhash_run >>
  `cx.txn.block_number < 2 ** 256` by fs[] >>
@@ -569,7 +575,7 @@ Resume blockhash_full_suffix[success]:
       exec_result_map_def] >>
     simp[access_ok_def, taint_ok_def, Abbr `j8`, mk_inst_def,
       contextCodegenRelTheory.source_memory_read_ranges_def, source_memory_write_ranges_def]) >>
- `!D lo1. allocas_from lo1 s ==> inst_seq_ptr D lo1 ctx func PG G6 tn6
+ `!D lo1. allocas_from lo1 s ==> inst_seq_ptr F D lo1 ctx func PG G6 tn6
     [j7;j8] v6 G8 tn8` by
    (rpt gen_tac >> strip_tac >>
     `ptr_inst_ok D lo1 0 ctx func G6 tn6 j7 v6 /\
@@ -578,12 +584,12 @@ Resume blockhash_full_suffix[success]:
     simp[inst_seq_ptr_def, step_inst_inst_idx_indep, exec_result_map_def,
       Abbr `G8`, Abbr `tn8`] >> metis_tac[]) >>
  `!H. valid_horizon cx st0 H mid.storage_trace ==>
-   gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t8,G8,tn8)` by
+   gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t8,G8,tn8)` by
    (gen_tac >> strip_tac >>
     `allocas_from lo s` by
       (qpat_x_assum `!H. valid_horizon _ _ _ _ ==> _ /\ _ /\ _` drule >>
        simp[ghost_inv_at_def]) >>
-    `inst_seq_ptr (DF H) lo ctx func PG G6 tn6 [j7;j8] v6 G8 tn8` by metis_tac[] >>
+    `inst_seq_ptr F (DF H) lo ctx func PG G6 tn6 [j7;j8] v6 G8 tn8` by metis_tac[] >>
     `isPREFIX [j7;j8] (DROP v6.vs_inst_idx bb.bb_instructions)` by
       (qspecl_then [`6`,`s.vs_inst_idx`,`bb.bb_instructions`] mp_tac DROP_DROP_T >>
        simp[] >> strip_tac >>
@@ -602,17 +608,20 @@ Resume blockhash_full_suffix[success]:
          contextCodegenRelTheory.source_memory_read_ranges_def, source_memory_write_ranges_def]) >>
     `(ctx_has_dalloca ctx ==>
       !pre i post u. [j7;j8] = pre ++ i::post /\
-        run_inst_seq pre v6 = OK u ==> dalloca_no_wrap i u)` by
-      (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+        run_inst_seq pre v6 = OK u ==> dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+      (rpt strip_tac >> qsuff_tac `i.inst_opcode <> DALLOCA` >- simp[] >>
        `MEM i [j7;j8]` by
          (qpat_assum `[j7;j8] = _` (fn th => pure_once_rewrite_tac[th]) >> simp[]) >>
-       fs[MEM] >> simp[Abbr `j7`, Abbr `j8`, mk_inst_def]) >>
+       qpat_x_assum `MEM i [j7;j8]` (mp_tac o SRULE [MEM]) >>
+       disch_then (REPEAT_TCL DISJ_CASES_THEN SUBST1_TAC) >>
+       simp[Abbr `j7`, Abbr `j8`, mk_inst_def]) >>
     `lookup_block v6.vs_current_bb func.fn_blocks = SOME bb` by
       metis_tac[Abbr `v6`] >>
-    `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (v6,G6,tn6) [] (OK t8,G8,tn8)` by
+    `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (v6,G6,tn6) [] (OK t8,G8,tn8)` by
       (drule_all run_inst_seq_gas_origin_ptr_path >>
        simp[Abbr `j7`, Abbr `j8`, mk_inst_def, Abbr `t8`, Abbr `v6`]) >>
-    `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK v6,G6,tn6)` by metis_tac[] >>
+    `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK v6,G6,tn6)` by metis_tac[] >>
     drule fragGasOriginPtrTheory.gas_origin_ptr_path_append >> simp[]) >>
  `!p. not_fresh_at sa p ==> lookup_var p t8 = lookup_var p s /\
    FLOOKUP G8 p = FLOOKUP G p /\ op_taint tn8 (Var p) = op_taint tn (Var p)` by

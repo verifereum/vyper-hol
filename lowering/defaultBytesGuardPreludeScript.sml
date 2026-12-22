@@ -83,7 +83,7 @@ Theorem default_bytes_guard_uniform_sequence:
   eval_operand src s = SOME w /\ 4 <= w2n w /\
   op_prov G src = NONE /\ op_taint tn src = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?H u.
-    (!D. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H u) /\
+    (!D. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H u) /\
     op_prov H src = NONE /\ op_taint u src = {} /\
     u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
@@ -121,10 +121,10 @@ Theorem scalar_inst_seq_ptr_pullback:
     (!j. j < LENGTH code ==>
       get_instruction bb (s.vs_inst_idx+j) = SOME (EL j code)) /\
     run_inst_seq code s = OK raw /\
-    inst_seq_ptr D lo ctx fn PG G tn code s H u /\
-    (!fuel. ptr_safe_run D lo fuel ctx fn PG H u
+    inst_seq_ptr F D lo ctx fn PG G tn code s H u /\
+    (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u
       (raw with vs_inst_idx := s.vs_inst_idx + LENGTH code)) ==>
-    !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s
+    !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s
 Proof
   Induct
   >- (simp[run_inst_seq_def, inst_seq_ptr_def] >> rpt strip_tac >>
@@ -138,7 +138,7 @@ Proof
   `run_inst_seq code (t with vs_inst_idx := SUC s.vs_inst_idx) =
     OK (raw with vs_inst_idx := SUC s.vs_inst_idx)` by
     simp[fragExecTheory.run_inst_seq_inst_idx, exec_result_map_def] >>
-  `!fuel. ptr_safe_run D lo fuel ctx fn PG (step_prov PG G h t)
+  `!fuel. ptr_safe_run F D lo fuel ctx fn PG (step_prov PG G h t)
     (step_taint h s t tn) (t with vs_inst_idx := SUC s.vs_inst_idx)` by
     (first_x_assum irule >>
      `t.vs_current_bb = s.vs_current_bb` by metis_tac[] >> simp[] >>
@@ -182,10 +182,10 @@ Theorem default_bytes_guard_prelude:
     allocas_from lo ready /\ alloca_history fn ready /\
     sa.cs_next_id < sb.cs_next_id /\ sa.cs_next_var <= sb.cs_next_var /\
     gas_path_mem ctx fn s 0 (OK ready) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK ready,H,u)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u ready) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u ready) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   drule_all default_bytes_guard_exec >> strip_tac >>
@@ -203,15 +203,8 @@ Proof
     (irule ctor_arithmetic_tail_mem_ok >> simp[mk_inst_def]) >>
   `raw.vs_allocas = s.vs_allocas /\ raw.vs_current_bb = s.vs_current_bb` by
     simp[Abbr `raw`, update_var_def] >>
-  `(ctx_has_dalloca ctx ==>
-    !pre i post z. emitted_insts sa sb = pre ++ i::post /\
-      run_inst_seq pre s = OK z ==> unitTransformDefs$dalloca_no_wrap i z)` by
-    (`EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts sa sb)` by
-       simp[mk_inst_def] >>
-     rpt strip_tac >>
-     `MEM i (emitted_insts sa sb)` by metis_tac[MEM_SPLIT] >>
-     irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
-     fs[EVERY_MEM]) >>
+  `EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts sa sb)` by
+      simp[mk_inst_def] >>
   drule_all (Q.INST [`ctx` |-> `ctx`] ctor_checked_arg_sequence_reach) >>
   strip_tac >>
   qexistsl [`raw with vs_inst_idx := LENGTH sb.cs_current_insts`,`H`,`u`] >>
@@ -239,10 +232,19 @@ Resume default_bytes_guard_prelude[origin]:
   rpt gen_tac >> irule emitted_origin_ptr_path >>
   simp[] >> qexists `sa` >> simp[EVERY_CONJ, is_terminator_def] >>
   conj_tac
-  >- (qpat_assum `ctx_has_dalloca ctx ==> !pre i post z. _` mp_tac >> simp[]) >>
+  >- (rpt strip_tac >>
+      `MEM i (emitted_insts sa sb)` by
+        (qpat_assum `emitted_insts sa sb = _` SUBST1_TAC >>
+         qpat_assum `(_:instruction list) = _ ++ _`
+           (mp_tac o Q.AP_TERM `MEM (i:instruction)`) >> simp[MEM_APPEND]) >>
+      `i.inst_opcode <> DALLOCA` by
+        (qpat_assum `EVERY (\j. j.inst_opcode <> DALLOCA) (emitted_insts sa sb)`
+           (qspec_then `i` mp_tac o REWRITE_RULE[EVERY_MEM]) >> simp[]) >>
+      simp[memSafeRunTheory.dalloca_no_wrap_non_dalloca,
+           memSafeRunTheory.dalloca_size_bound_non_dalloca]) >>
   irule inst_seq_ptr_lower_bound_transport >>
   simp[mk_inst_def] >> qexists `0` >>
-  qpat_x_assum `!D. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _` (qspec_then `D` mp_tac) >>
+  qpat_x_assum `!D. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _` (qspec_then `D` mp_tac) >>
   simp[mk_inst_def]
 QED
 Resume default_bytes_guard_prelude[pullback]:
@@ -270,7 +272,7 @@ Resume default_bytes_guard_prelude[pullback]:
       metis_tac[bodyPtrBopAssertTheory.bop_assert_success_state]) >>
   irule inst_seq_ptr_lower_bound_transport >> simp[mk_inst_def] >>
   qexists `0` >>
-  qpat_x_assum `!D. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `!D. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
     (qspec_then `D` mp_tac) >> simp[mk_inst_def]
 QED
 Finalise default_bytes_guard_prelude

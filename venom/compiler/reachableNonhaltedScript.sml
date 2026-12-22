@@ -6,7 +6,7 @@ Ancestors
 
 Theorem frame_reachable_nonhalted_stack:
   !vs C stk PG G tn fn inst s.
-    frame_reachable vs C stk PG G tn fn inst s ==>
+    frame_reachable F vs C stk PG G tn fn inst s ==>
     (~vs.vs_halted ==>
       ~s.vs_halted /\ EVERY (\f. ~f.cf_state.vs_halted) stk)
 Proof
@@ -25,7 +25,7 @@ Proof
 QED
 
 Theorem frame_reachable_not_halted:
-  frame_reachable vs C stk PG G tn fn inst s /\ ~vs.vs_halted ==>
+  frame_reachable F vs C stk PG G tn fn inst s /\ ~vs.vs_halted ==>
   ~s.vs_halted
 Proof
   metis_tac[frame_reachable_nonhalted_stack]

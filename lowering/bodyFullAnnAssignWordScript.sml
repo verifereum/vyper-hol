@@ -352,7 +352,7 @@ Theorem annassign_word_full_runtime_preparation[local]:
   evaluate_type (get_tenv cx) (expr_type e) = SOME tyv /\
   cenv.ce_alloca_locals /\ FLOOKUP cenv.ce_vars id = NONE /\
   lookup_scopes id es.scopes = NONE /\ expr_body_pre_mods mods cenv' cx env e es /\
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv' cx (expr_type e) e es /\
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv' cx (expr_type e) e es /\
   gas_shadow_state sa shadow_sa /\ gas_shadow_context ctx shadow_ctx /\
   ctx_inst_ids_distinct ctx /\ gas_shadow_function func shadow_func /\
   MEM func ctx.ctx_functions /\ MEM shadow_func shadow_ctx.ctx_functions /\
@@ -389,7 +389,7 @@ Theorem annassign_word_full_runtime_preparation[local]:
     cs_extends sa a /\ cs_extends a b /\ cs_extends b sf /\
     MEM (mk_inst sa.cs_next_id ALLOCA [Lit 32w] [p]) (fn_insts func) /\
     local_ptrs_reserved cenv' a /\ not_fresh_at a p /\
-    (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (s0,G0,tn0) [] (OK t,Ga,tna)) /\
     ghost_sites_placed ctx Ga t /\
     s0.vs_alloca_next <= t.vs_alloca_next /\ lookup_var p t = SOME w /\
@@ -406,7 +406,7 @@ Theorem annassign_word_full_runtime_preparation[local]:
     ctor_immutable_kept lo [] cenv cx s0 tn0 t tna /\
     cenv'.ce_return_buf = cenv.ce_return_buf /\ cenv'.ce_return_pc = cenv.ce_return_pc /\
     sa.cs_next_var <= a.cs_next_var /\
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv'.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx)) (es,t,Ga,tna)
       (\H res ee Gf tnf u. ?v. res = INL v /\
         expr_post H ctx func cenv' cx e es a b t ee v op u /\
@@ -497,7 +497,7 @@ Resume annassign_word_full_runtime_preparation[linked_rhs]:
     (Cases_on `ctx_has_dalloca ctx`
      >- (qpat_assum `ctx_has_dalloca ctx ==> (!bb. _) /\ (!fn inst s. _)`
            (drule_then strip_assume_tac) >>
-         qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK t,Ga,tna)`
+         qpat_assum `!D. gas_origin_ptr_path F _ (s0,G0,tn0) [] (OK t,Ga,tna)`
            (qspec_then `ARB` (fn path =>
            qpat_assum `!bb. MEM bb func.fn_blocks ==> _` (fn phi =>
            qpat_assum `!fn inst s. frag_reachable ctx func s0 fn inst s ==> _` (fn safe =>
@@ -520,13 +520,13 @@ Resume annassign_word_full_runtime_preparation[linked_rhs]:
     (drule annassign_admissible_rhs >> simp[]) >>
   qexistsl_tac [`w`, `t`, `Ga`, `tna`] >> simp[] >>
   conj_tac >- (qexists_tac `storage_trace_horizon es.storage_trace` >> simp[]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`,`a`,`b`,`shadow_a`,`shadow_b`,`op`,`t`,`Ga`,`tna`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   simp[post_value_type_word] >> disch_tac >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
-  goal_assum (drule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`)) >> simp[] >>
+  goal_assum (drule_at (Pat `gas_outcome_full_mods F _ _ _ _ _ _ _ _`)) >> simp[] >>
   rpt strip_tac >> qexists_tac `v` >> simp[]
 QED
 
@@ -585,7 +585,7 @@ Theorem annassign_word_full_source_action[local]:
   cenv'.ce_return_buf = cenv.ce_return_buf /\ cenv'.ce_return_pc = cenv.ce_return_pc /\
   sa.cs_next_var <= sa'.cs_next_var ==>
   (?v. res = INL v /\
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
       (new_variable id tyv v) (mid,u,G1,tn1)
       (\H res ee G tn t'. ?ce.
         stmt_lands lctx sf res t' /\ ~t'.vs_halted /\
@@ -725,7 +725,7 @@ Theorem annassign_word_full_execution_sep_kept:
   cenv.ce_alloca_locals /\ FLOOKUP cenv.ce_vars id = NONE /\
   lookup_scopes id es.scopes = NONE /\
   expr_sim_inv_mods mods cenv cx env es /\ expr_body_pre_mods mods cenv' cx env e es /\
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv' cx (expr_type e) e es /\
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv' cx (expr_type e) e es /\
   gas_shadow_state sa shadow_sa /\ gas_shadow_state sf shadow_sf /\
   gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
   gas_shadow_function func shadow_func /\ MEM func ctx.ctx_functions /\
@@ -752,7 +752,7 @@ Theorem annassign_word_full_execution_sep_kept:
   compile_stmt cenv' lctx ret_ty (AnnAssign id (expr_type e) e) r = ((),sf) /\
   compile_stmt (gas_shadow_env T cenv') lctx ret_ty
     (AnnAssign id (expr_type e) (gas_shadow_expr e)) r' = ((),shadow_sf) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
     (eval_stmt cx (AnnAssign id (expr_type e) e)) (es,s0,G0,tn0)
     (\H res ee G tn t. ?ce.
       stmt_lands lctx sf res t /\ ~t.vs_halted /\
@@ -804,7 +804,7 @@ Proof
   qexistsl_tac [`Ga`, `t`, `tna`] >> conj_tac >- simp[] >>
   drule eval_annassign_action >>
   disch_then (qspecl_then [`id`, `e`] SUBST1_TAC) >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   irule gas_outcome_full_mods_bind_all >> BETA_TAC >> rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
   >- (rpt strip_tac >> irule gas_exempt_cert_mods_bind_value >>
@@ -858,7 +858,7 @@ Theorem annassign_word_full_execution_sep:
   cenv.ce_alloca_locals /\ FLOOKUP cenv.ce_vars id = NONE /\
   lookup_scopes id es.scopes = NONE /\
   expr_sim_inv_mods mods cenv cx env es /\ expr_body_pre_mods mods cenv' cx env e es /\
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv' cx (expr_type e) e es /\
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv' cx (expr_type e) e es /\
   gas_shadow_state sa shadow_sa /\ gas_shadow_state sf shadow_sf /\
   gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
   gas_shadow_function func shadow_func /\ MEM func ctx.ctx_functions /\
@@ -885,7 +885,7 @@ Theorem annassign_word_full_execution_sep:
   compile_stmt cenv' lctx ret_ty (AnnAssign id (expr_type e) e) r = ((),sf) /\
   compile_stmt (gas_shadow_env T cenv') lctx ret_ty
     (AnnAssign id (expr_type e) (gas_shadow_expr e)) r' = ((),shadow_sf) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
     (eval_stmt cx (AnnAssign id (expr_type e) e)) (es,s0,G0,tn0)
     (\H res ee G tn t. ?ce.
       stmt_lands lctx sf res t /\ ~t.vs_halted /\
@@ -917,6 +917,6 @@ Theorem annassign_word_full_execution_sep:
 Proof
   strip_tac >> mp_tac annassign_word_full_execution_sep_kept >> asm_rewrite_tac[] >>
   strip_tac >> irule gas_outcome_full_mods_post_mono >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   simp[] >> rpt strip_tac >> qexists_tac `ce` >> asm_rewrite_tac[]
 QED
