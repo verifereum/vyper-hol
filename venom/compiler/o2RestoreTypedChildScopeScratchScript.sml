@@ -4,7 +4,229 @@ Ancestors
   typedCopyDomain pointerConfinedDefs pointerClosure functionInlinerRestoreContract
   loweringCallBudgetHistory loweringStateRelDefs compilerInstructionSuffix
   runtimePeakMemoryCode stmtLowering compileEnv context fragExec venomInst
+  loweringShapeRules emitHelper exprLoweringProps
   pred_set list
+
+val decode_copy_scope = ``
+  \first last R A.
+    cs_extends first last /\ first.cs_next_var <= last.cs_next_var /\ R SUBSET A /\
+    (!v. v IN A ==> not_fresh_at last v) /\
+    (!v. v IN A DIFF R ==> ~not_fresh_at first v /\
+      ?i. MEM i (added_insts first last) /\ MEM v i.inst_outputs) /\
+    (!i x. MEM i (added_insts first last) /\ MEM (Var x) i.inst_operands ==>
+      not_fresh_at last x) /\
+    (!i x y. MEM i (added_insts first last) /\
+      is_pointer_preserving_op i.inst_opcode /\ MEM (Var x) i.inst_operands /\
+      x IN A /\ MEM y i.inst_outputs ==> y IN A) /\
+    (!i x. MEM i (added_insts first last) /\
+      MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT] /\
+      MEM (Var x) i.inst_operands ==> x NOTIN A)
+``;
+
+Triviality decode_copy_scope_unchanged:
+  cs_extends first last /\ first.cs_next_var <= last.cs_next_var /\
+  added_insts first last = [] /\ (!v. v IN R ==> not_fresh_at first v) ==>
+  ^decode_copy_scope first last R R
+Proof
+  simp[SUBSET_REFL] >> metis_tac[loweringShapeDefsTheory.not_fresh_at_mono]
+QED
+
+Triviality decode_copy_scope_trans:
+  ^decode_copy_scope first mid R A /\ ^decode_copy_scope mid last A B ==>
+  ^decode_copy_scope first last R B
+Proof
+  simp_tac bool_ss [] >> strip_tac >>
+  drule_all_then SUBST1_TAC compilerInstructionSuffixTheory.added_insts_append >>
+  `!v. v IN B /\ not_fresh_at mid v ==> v IN A` by
+    (rpt strip_tac >> CCONTR_TAC >> gvs[IN_DIFF]) >>
+  simp_tac bool_ss [MEM_APPEND] >>
+  rpt conj_tac
+  >- metis_tac[cs_extends_trans]
+  >- metis_tac[arithmeticTheory.LESS_EQ_TRANS]
+  >- metis_tac[SUBSET_TRANS]
+  >- (gen_tac >> disch_tac >> Cases_on `v IN A`
+      >- (gvs[IN_DIFF] >> metis_tac[]) >>
+      `~not_fresh_at mid v /\ ?i. MEM i (added_insts mid last) /\ MEM v i.inst_outputs`
+        by (qpat_assum `!v. v IN B DIFF A ==> _` irule >> fs[IN_DIFF]) >>
+      metis_tac[loweringShapeDefsTheory.not_fresh_at_mono])
+  >- (rpt strip_tac >> metis_tac[loweringShapeDefsTheory.not_fresh_at_mono]) >>
+  rpt strip_tac >> metis_tac[SUBSET_DEF]
+QED
+
+val decode_copy_action = ``
+  \pre (f:compile_state -> 'a # compile_state) post.
+    !st R u st'. (!v. v IN R ==> not_fresh_at st v) /\ pre st R /\
+      f st = (u,st') ==>
+    ?A. ^decode_copy_scope st st' R A /\ post u st' A
+``;
+
+val decode_copy_result_action = inst [alpha |-> beta] decode_copy_action;
+val decode_copy_operand_action = inst [alpha |-> ``:operand``] decode_copy_action;
+val decode_copy_string_action = inst [alpha |-> ``:string``] decode_copy_action;
+val decode_copy_unit_action = inst [alpha |-> ``:unit``] decode_copy_action;
+
+Triviality decode_copy_bind:
+  ^decode_copy_action pre f mid /\
+  (!x. ^decode_copy_result_action (mid x) (g x) post) ==>
+  ^decode_copy_result_action pre (comp_bind f g) post
+Proof
+  simp_tac bool_ss [] >> strip_tac >> rpt gen_tac >>
+  simp_tac bool_ss [comp_bind_def, LET_THM, pairTheory.UNCURRY] >>
+  Cases_on `f st` >> simp_tac bool_ss [pairTheory.FST, pairTheory.SND] >> strip_tac >>
+  rename1 `f st = (x,b)` >>
+  qpat_x_assum `!st R u st'. _ ==> _` (qspecl_then [`st`,`R`,`x`,`b`] mp_tac) >>
+  asm_simp_tac bool_ss [] >> disch_then (qx_choose_then `A` strip_assume_tac) >>
+  qpat_x_assum `!x st R v st'. _ ==> _` (qspecl_then [`x`,`b`,`A`,`u`,`st'`] mp_tac) >>
+  asm_simp_tac bool_ss [] >> disch_then (qx_choose_then `B` strip_assume_tac) >>
+  qexists_tac `B` >> asm_simp_tac bool_ss [] >>
+  mp_tac (BETA_RULE (Q.INST [`first` |-> `st`, `mid` |-> `b`, `last` |-> `st'`]
+    decode_copy_scope_trans)) >>
+  asm_rewrite_tac[]
+QED
+
+val decode_reads = ``\ops R. ?v. MEM (Var v) ops /\ v IN R``;
+val decode_sensitive = ``\opc. MEM opc [MLOAD; ILOAD; SHA3; ASSERT]``;
+val decode_allocated = ``\st ops. !v. MEM (Var v) ops ==> not_fresh_at st v``;
+
+Triviality decode_copy_emit_op:
+  ^decode_copy_operand_action
+    (\st R. ^decode_allocated st ops /\
+      ((^decode_sensitive opc \/ clean /\ is_pointer_preserving_op opc) ==> ~^decode_reads ops R))
+    (emit_op opc ops)
+    (\out st A. ^decode_allocated st [out] /\
+      (clean ==> ~^decode_reads [out] A))
+Proof
+  simp_tac bool_ss [] >> rpt strip_tac >>
+  drule_then strip_assume_tac loweringShapeRulesTheory.emit_op_facts >>
+  drule_then strip_assume_tac added_insts_emit_op >>
+  `cs_extends st st'` by fs[ci_mono_def] >>
+  gvs[] >> rename1 `~not_fresh_at st out` >>
+  Cases_on `is_pointer_preserving_op opc /\ ^decode_reads ops R`
+  >- (qexists_tac `out INSERT R` >>
+      `~MEM (Var out) ops` by metis_tac[] >>
+      fs[mk_inst_def, SUBSET_DEF, IN_DIFF] >>
+      metis_tac[loweringShapeDefsTheory.not_fresh_at_mono, arithmeticTheory.LESS_EQ_ADD]) >>
+  qexists_tac `R` >>
+  fs[mk_inst_def, SUBSET_DEF, IN_DIFF] >>
+  metis_tac[loweringShapeDefsTheory.not_fresh_at_mono, arithmeticTheory.LESS_EQ_ADD]
+QED
+
+Triviality decode_copy_emit_inst:
+  ^decode_copy_unit_action
+    (\st R. ^decode_allocated st ops /\
+      ((is_pointer_preserving_op opc /\ outs <> [] \/ ^decode_sensitive opc) ==>
+        ~^decode_reads ops R))
+    (emit_inst opc ops outs) (\u st A. T)
+Proof
+  simp_tac bool_ss [] >> rpt strip_tac >>
+  drule_then strip_assume_tac added_insts_emit_inst >>
+  `st'.cs_next_var = st.cs_next_var` by
+    (gvs[loweringShapeRulesTheory.emit_inst_eq]) >>
+  qexists_tac `R` >> fs[ci_mono_def, mk_inst_def, SUBSET_DEF, IN_DIFF] >>
+  Cases_on `outs` >> fs[not_fresh_at_def] >>
+  rpt strip_tac >> metis_tac[]
+QED
+
+Triviality decode_copy_keeps_allocated:
+  ^decode_copy_scope a b R A /\ ^decode_allocated a ops ==>
+  ^decode_allocated b ops /\ (~^decode_reads ops R ==> ~^decode_reads ops A)
+Proof
+  simp_tac bool_ss [] >> rpt strip_tac >>
+  metis_tac[IN_DIFF, loweringShapeDefsTheory.not_fresh_at_mono]
+QED
+
+val decode_safe = ``\st R ops. ^decode_allocated st ops /\ ~^decode_reads ops R``;
+
+Triviality decode_copy_conseq:
+  ^decode_copy_action pre f post /\ (!st R. pre' st R ==> pre st R) /\
+  (!u st R. post u st R ==> post' u st R) ==>
+  ^decode_copy_action pre' f post'
+Proof
+  simp_tac bool_ss [] >> rpt strip_tac >>
+  `pre st R` by (first_assum irule >> asm_rewrite_tac[]) >>
+  qpat_x_assum `!st R u st'. _` (qspecl_then [`st`,`R`,`u`,`st'`] mp_tac) >>
+  asm_simp_tac bool_ss [] >>
+  disch_then (qx_choose_then `A` strip_assume_tac) >>
+  `post' u st' A` by (qpat_assum `!u st R. post u st R ==> _` irule >> asm_rewrite_tac[]) >>
+  qexists_tac `A` >> rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Triviality decode_copy_frame:
+  ^decode_copy_action pre f post ==>
+  ^decode_copy_action
+    (\st R. pre st R /\ ^decode_allocated st ops /\ ^decode_safe st R safe)
+    f (\u st A. post u st A /\ ^decode_allocated st ops /\ ^decode_safe st A safe)
+Proof
+  simp_tac bool_ss [] >> rpt strip_tac >>
+  qpat_x_assum `!st R u st'. _` (qspecl_then [`st`,`R`,`u`,`st'`] mp_tac) >>
+  asm_simp_tac bool_ss [] >>
+  disch_then (qx_choose_then `A` strip_assume_tac) >>
+  map_every (fn operands =>
+    mp_tac (BETA_RULE (Q.INST [`a` |-> `st`, `b` |-> `st'`, `ops` |-> operands]
+      decode_copy_keeps_allocated)) >>
+    (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+    strip_tac) [`safe`,`ops`] >>
+  qexists_tac `A` >> rpt conj_tac >>
+  FIRST [first_assum ACCEPT_TAC,
+    qpat_assum `~(?v. MEM (Var v) safe /\ v IN R) ==> _` mp_tac >>
+    asm_simp_tac bool_ss [NOT_EXISTS_THM, DE_MORGAN_THM]]
+QED
+
+Triviality decode_copy_return:
+  ^decode_copy_action (\st R. T) (return v) (\out st R. out = v)
+Proof
+  simp_tac bool_ss [comp_return_def, pairTheory.PAIR_EQ] >> rpt strip_tac >> gvs[] >>
+  qexists_tac `R` >> simp[added_insts_def, cs_extends_refl]
+QED
+
+Triviality decode_copy_labels:
+  (!tag. ^decode_copy_string_action
+        (\st R. T) (fresh_label tag) (\u st R. T)) /\
+  (!lbl. ^decode_copy_string_action (\st R. T) (new_block lbl) (\u st R. T))
+Proof
+  simp_tac bool_ss [] >> rpt strip_tac >> qexists_tac `R` >>
+  mp_tac (BETA_RULE (Q.INST [`first` |-> `st`, `last` |-> `st'`]
+    decode_copy_scope_unchanged))
+  >- (drule added_insts_fresh_label >> fs[ci_mono_def] >> gvs[fresh_label_def]) >>
+  drule added_insts_new_block >> fs[ci_mono_def] >> gvs[new_block_def]
+QED
+
+Triviality decode_copy_fresh_var:
+  ^decode_copy_string_action
+    (\st R. T) fresh_var (\v st R. ^decode_safe st R [Var v])
+Proof
+  simp_tac bool_ss [] >> rpt strip_tac >>
+  mp_tac (Q.SPEC `st` ci_mono_fresh_var) >> asm_simp_tac bool_ss [pairTheory.SND, ci_mono_def] >>
+  strip_tac >>
+  `added_insts st st' = []` by
+    (gvs[fresh_var_def, added_insts_def, state_insts_def, all_blocks_def] >>
+     rewrite_tac[GSYM LENGTH_APPEND, DROP_LENGTH_NIL]) >>
+  qexists_tac `R` >> conj_tac
+  >- (mp_tac (BETA_RULE (Q.INST [`first` |-> `st`, `last` |-> `st'`]
+        decode_copy_scope_unchanged)) >> gvs[]) >>
+  gvs[fresh_var_def, not_fresh_at_def, ASCIInumbersTheory.toString_inj] >>
+  strip_tac >> first_x_assum drule >>
+  disch_then (qspec_then `st.cs_next_var` mp_tac) >> simp[]
+QED
+
+Triviality decode_copy_next:
+  ^decode_copy_action req f out /\
+  (!st R. ^decode_allocated st ops /\ ^decode_safe st R safe ==> req st R) /\
+  (!x. ^decode_copy_result_action
+    (\st R. out x st R /\ ^decode_allocated st ops /\ ^decode_safe st R safe) (g x) post) ==>
+  ^decode_copy_result_action
+    (\st R. ^decode_allocated st ops /\ ^decode_safe st R safe) (comp_bind f g) post
+Proof
+  rule_assum_tac BETA_RULE >> strip_tac >> irule decode_copy_bind >>
+  qexists_tac `\x st R. out x st R /\ ^decode_allocated st ops /\ ^decode_safe st R safe` >>
+  conj_tac >- (rule_assum_tac (SIMP_RULE bool_ss []) >> simp_tac bool_ss [] >> first_assum ACCEPT_TAC) >>
+  irule decode_copy_conseq >>
+  qexistsl_tac [`\x st R. out x st R /\ ^decode_allocated st ops /\ ^decode_safe st R safe`,
+               `\st R. req st R /\ ^decode_allocated st ops /\ ^decode_safe st R safe`] >>
+  conj_tac >- simp_tac bool_ss [] >>
+  conj_tac >- (simp_tac bool_ss [] >> metis_tac[]) >>
+  irule decode_copy_frame >> first_assum ACCEPT_TAC
+QED
 
 (* Candidate statement, by read. Here R is the set of incoming derived names.
    The conclusion is a closed superset for the child plane of the proof. *)
