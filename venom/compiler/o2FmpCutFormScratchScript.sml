@@ -1,0 +1,157 @@
+(*
+ * Scratch, statements only: FmpLowering at position 38 with the static
+ * invariant known only until the source run has read n gas readings.  Every
+ * Theorem whose proof is `cheat` is a statement, not a result.
+ *
+ * The texts follow fmp_stretch_fn_rel, per function with the callees at
+ * form 56.  The pointer clause is the weaker one of o2FmpCallScalarScratch.
+ *)
+Theory o2FmpCutFormScratch
+Ancestors
+  o2FmpCallScalarScratch o2FmpLoweringHandoffDefs o2MiddleStretchDefs
+  o2PassContract o1PassContract o1SafeUpto o1PassLift fmpStageRel
+  gasEventPadding gasCount gasEvents contextRawReachable contextCodegenRel
+  unitMemInv ptrDiscipline passSimulationDefs o1LowerDloadRelocationKernel
+  venomPassSchedule venomExecSemantics venomWf venomInst venomState list
+
+val form = ``form : num -> string -> ir_function``;
+
+(* ===== The premises ===== *)
+
+(* fmp_stage_input with each run fact asked only inside the cut, and with
+   the weaker pointer clause. *)
+val input_cut = ``
+  \D (X:venom_context) (vs:venom_state).
+    EVERY (\fn. EVERY (\inst. inst.inst_opcode <> ALLOCA) (fn_insts fn) /\
+                all_reachable fn /\ fn_defs_reach_uses fn /\
+                fn_phis_cover_preds fn /\ ssa_form fn) X.ctx_functions /\
+    fmp_free_ctx X /\ (?names. callee_first names X.ctx_functions) /\
+    taint_within_upto F D n X vs /\
+    mem_inv (\ctx fn inst s. gas_cut n vs s ==> static_mem_ok eom ctx fn inst s)
+      X vs /\
+    (!entry out.
+       X.ctx_entry = SOME entry /\ lookup_function entry X.ctx_functions = SOME out ==>
+       (!lbl bound. FLOOKUP out.fn_bb_eom lbl = SOME bound ==> bound <= eom) /\
+       (!stk PG G tn fn inst s bound.
+          frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+            vs X stk PG G tn fn inst s /\ gas_cut n vs s /\
+          FLOOKUP out.fn_bb_eom
+            (if stk = [] then s.vs_current_bb else (LAST stk).cf_state.vs_current_bb) =
+            SOME bound ==>
+          decode_stop G tn fn s \/ access_ok bound G fn inst s)) /\
+    ?P. EVERY (fn_static_o2_ptr_ok P) X.ctx_functions /\
+        !stk PG G tn fn inst s.
+          frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+            vs X stk PG G tn fn inst s /\ gas_cut n vs s ==>
+          ptr_state_ok eom G tn fn inst s \/ decode_stop G tn fn s``;
+
+(* fmp_stretch_root over input_cut. *)
+val root_cut = ``
+  \D (X:venom_context) (X':venom_context) gs.
+    dead_wf D /\ o1_ctx_shape_at ShapeO2 X /\ X'.ctx_entry = X.ctx_entry /\
+    o1_initial_state_ok vs' /\ vs'.vs_fmp = vs'.vs_initial_fmp /\
+    code_layout_valid vs' /\
+    ^input_cut D X (fmp_src_root vs' fmp gs) /\
+    fmp_variant_room (SOME fmp) X' vs' /\
+    max_live_eom X = SOME eom /\ max_live_eom X' = SOME eom``;
+
+(* A source and a target entry of g, related as the stretch relates them.
+   The two fillings agree on the readings inside the cut: p was read before
+   the entry. *)
+val entry_cut = ``
+  \del X X' g g' D gs sm lo stk PG G tn p fl ei s t.
+    ^root_cut D X X' gs /\
+    fmp_stretch_entry D X (fmp_src_root vs' fmp gs) vs' fmp eom
+      sm lo stk PG G tn p fl g g' ei s t /\
+    (!fuel. gas_event_pad del (TAKE (n - LENGTH p) (gas_events_blocks fuel X g s))
+              s.vs_gas_readings t.vs_gas_readings)``;
+
+(* ===== The two conclusions, for one function ===== *)
+
+(* A run that never reaches the cut is related as in fmp_stretch_fn_rel.
+   Up to the cut, the target's gas events are the source's without the
+   deleted ones. *)
+fun fn_rel_cut del X X' g g' = ``
+  !D gs sm lo stk PG G tn p fl ei s t.
+    ^(list_mk_comb (entry_cut, [del, X, X', g, g']))
+      D gs sm lo stk PG G tn p fl ei s t ==>
+    ((!fuel. LENGTH p + LENGTH (gas_events_blocks fuel ^X ^g s) < n) /\
+     (!fuel. (?ir u. run_blocks fuel ^X ^g s = IntRet ir u) \/
+             (?u. run_blocks fuel ^X ^g s = Halt u) ==>
+        DROP (gas_count_blocks fuel ^X ^g s) s.vs_gas_readings =
+        DROP (LENGTH (FILTER (\e. ~^del e) (gas_events_blocks fuel ^X ^g s)))
+          t.vs_gas_readings) ==>
+     runs_rel
+       (fmp_stretch_res D ^X (fmp_src_root vs' fmp (p ++ s.vs_gas_readings))
+          eom sm fl stk ^g)
+       (\fuel. run_blocks fuel ^X ^g s) (\fuel. run_blocks fuel ^X' ^g' t) /\
+     !fuel fuel'.
+       ((?ir u. run_blocks fuel ^X ^g s = IntRet ir u) \/
+        (?u. run_blocks fuel ^X ^g s = Halt u)) /\
+       ((?ir u. run_blocks fuel' ^X' ^g' t = IntRet ir u) \/
+        (?u. run_blocks fuel' ^X' ^g' t = Halt u)) ==>
+       gas_events_blocks fuel' ^X' ^g' t =
+         FILTER (\e. ~^del e) (gas_events_blocks fuel ^X ^g s)) /\
+    !fuel k.
+      k <= LENGTH (gas_events_blocks fuel ^X ^g s) /\ LENGTH p + k <= n ==>
+      ?fuel' extra.
+        gas_events_blocks fuel' ^X' ^g' t =
+          FILTER (\e. ~^del e) (TAKE k (gas_events_blocks fuel ^X ^g s)) ++ extra``;
+
+(* The lowered memory fact at every state reached inside the target's cut,
+   callees included.  If the source run reaches the cut, the target's cut
+   is the number of events kept before it; else every state is inside. *)
+fun row_cut del X X' g g' = ``
+  !D gs sm lo stk PG G tn p fl ei s t.
+    ^(list_mk_comb (entry_cut, [del, X, X', g, g']))
+      D gs sm lo stk PG G tn p fl ei s t ==>
+    !s1 fn inst v.
+      enters_block ^g' t s1 /\ frag_reachable ^X' ^g' s1 fn inst v /\
+      (!fuel. n <= LENGTH p + LENGTH (gas_events_blocks fuel ^X ^g s) ==>
+         LENGTH (FILTER (\e. ~^del e)
+           (TAKE (n - LENGTH p) (gas_events_blocks fuel ^X ^g s))) <=
+           LENGTH t.vs_gas_readings /\
+         gas_cut (LENGTH (FILTER (\e. ~^del e)
+           (TAKE (n - LENGTH p) (gas_events_blocks fuel ^X ^g s)))) t v) ==>
+      lowered_mem_fact eom ^X' fn inst v``;
+
+(* ===== Position 38 ===== *)
+
+val del = ``del : string # num -> bool``;
+val own = ``\e:string # num. FST e <> g /\ ^del e``;
+val X = ``all_at C ^form 37``;
+val X' = ``stretch_ctx C ^form 38 g``;
+
+(* The FmpLowering step of g, as in fmp_handoff, with the callees' summaries
+   at the same cut. *)
+val step_cut = ``
+  MEM g (ctx_fn_names C) /\
+  (form 37 g).fn_name = g /\ (form 38 g).fn_name = g /\
+  lookup_function g ^X.ctx_functions = SOME (form 37 g) /\
+  lookup_function g ^X'.ctx_functions = SOME (form 38 g) /\
+  fn_pass_step rpolicy (CFP_Simple VP_FmpLowering) observed sp (form 37 g) out /\
+  out.fpo_function = form 38 g /\
+  fmp_lowering_view ^X' (form 37 g) observed /\
+  (!nm h. MEM nm (fn_invoke_targets (form 37 g)) /\
+          lookup_function nm ^X.ctx_functions = SOME h ==>
+     ?h'. lookup_function nm ^X'.ctx_functions = SOME h' /\
+          LENGTH (fn_user_param_insts h') = LENGTH (fn_user_param_insts h) /\
+          (?sig. h'.fn_fmp_signature = SOME sig /\ ~sig.fms_publishes) /\
+          ^(fn_rel_cut del X X' ``h:ir_function`` ``h':ir_function``))``;
+
+Theorem fmp_handoff_cut:
+  ^step_cut ==> ^(fn_rel_cut own X X' ``^form 37 g`` ``^form 38 g``)
+Proof
+  cheat
+QED
+
+Theorem fmp_lowering_lowered_row_cut:
+  ^step_cut /\
+  (!nm h h'. MEM nm (fn_invoke_targets (form 37 g)) /\
+             lookup_function nm ^X.ctx_functions = SOME h /\
+             lookup_function nm ^X'.ctx_functions = SOME h' ==>
+     ^(row_cut del X X' ``h:ir_function`` ``h':ir_function``)) ==>
+  ^(row_cut own X X' ``^form 37 g`` ``^form 38 g``)
+Proof
+  cheat
+QED
