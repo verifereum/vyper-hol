@@ -849,7 +849,20 @@ Overload inl_boundary_memory_opcode[local] =
 Overload inl_boundary_effect_opcode[local] =
   ``\op. MEM op [CREATE;CREATE2;CALL;STATICCALL;DELEGATECALL]``
 
-(* TEMPORARILY CHEATED - untested unlanded prelude support. Diagnostic only.
+Triviality inl_first_cut_memory_inputs:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
+  (?P. EVERY (inliner_code_pred row_shape P) C.ctx_functions) /\
+  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
+  active_inst fn i s /\ opaque_use_ok fn /\ inst_wf i /\
+  step_inst fuel C i s = OK post /\ taint_ok fn tn i s /\
+  access_ok lo f.if_prov (fn with fn_blocks := []) i f.if_state /\
+  a.ia_inst.inst_opcode = i.inst_opcode /\ inl_operands_mapped f.if_var i a.ia_inst /\
+  step_inst tfuel C' a.ia_inst a.ia_state = OK tp /\
+  inl_boundary_memory_opcode i.inst_opcode /\ ~MEM i.inst_opcode [SHA3;LOG] ==>
+  inl_reach_memory_inputs (inl_memory_demand sites dyn lo {}) tn i s a.ia_inst a.ia_state
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qhdtm_x_assum `inl_site_boundary_projected`
@@ -946,25 +959,7 @@ Proof
   conj_tac >- simp[] >>
   qexistsl_tac [`B`,`f.if_prov`,`f.if_occ`,`dyn_floor C vs`,`fn`,`i`,`io`,`len`,
     `io.iao_ofst`,`owner::MAP (\u. u.of_owner) U`,`s`,`a.ia_state`] >>
-  Cases_on `writing` >> fs[inl_fit_geometry_empty_cache]
-QED
-*)
-Triviality inl_first_cut_memory_inputs:
-  inl_site_boundary_projected discarded vs C C' lo D site
-    (JointConfig stk PG G tn fn i s oms om hs h)
-    n owner U B HP H f fs a suspended sites dyn /\
-  (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
-  (?P. EVERY (inliner_code_pred row_shape P) C.ctx_functions) /\
-  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-  active_inst fn i s /\ opaque_use_ok fn /\ inst_wf i /\
-  step_inst fuel C i s = OK post /\ taint_ok fn tn i s /\
-  access_ok lo f.if_prov (fn with fn_blocks := []) i f.if_state /\
-  a.ia_inst.inst_opcode = i.inst_opcode /\ inl_operands_mapped f.if_var i a.ia_inst /\
-  step_inst tfuel C' a.ia_inst a.ia_state = OK tp /\
-  inl_boundary_memory_opcode i.inst_opcode /\ ~MEM i.inst_opcode [SHA3;LOG] ==>
-  inl_reach_memory_inputs (inl_memory_demand sites dyn lo {}) tn i s a.ia_inst a.ia_state
-Proof
-  cheat
+  Cases_on `writing` >> fs[functionInlinerSiteFitOrdinaryNextTheory.inl_fit_geometry_empty_cache]
 QED
 
 (* TEMPORARILY CHEATED - untested unlanded prelude support. Diagnostic only.
