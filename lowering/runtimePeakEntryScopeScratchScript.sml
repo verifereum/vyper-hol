@@ -473,3 +473,88 @@ Proof
     peak_target_scoped_runs_after_plain_prefix)) >>
   RULE_ASSUM_TAC (CONV_RULE (REDEPTH_CONV BETA_CONV)) >> asm_simp_tac bool_ss []
 QED
+
+val grouped_rows = ``\groups rows.
+  LIST_REL (\g row. case g of
+      ExternalSingle (_,k,_) pkg => row = ([k],[])
+    | ExternalDefaults common entries specs off =>
+        row = (MAP (\(_,k,_,_). k) entries,[common.ec_common_label])) groups rows``
+
+val grouped_bodies = ``\mods w groups.
+  EVERY (\g. case g of
+      ExternalSingle sel pkg => ^scoped_grouped_job mods w (ExternalLegacyJob pkg) (FST pkg)
+    | ExternalDefaults c entries specs off =>
+        (!vars. ^scoped_grouped_job mods w (ExternalCommonJob c vars) c.ec_common_label) /\
+        (!e ct st. MEM e (MAP (\(_,_,d). d) specs) /\ compile_state_ok st ==>
+          peak_target_region_step w {} {} st (SND (compile_expr c.ec_env ct e st)))) groups``
+
+val grouped_fallback = ``\mods w fb. case fb of
+    NONE => T
+  | SOME (ce,pay,nr,key,trans,view,fbody,rt) =>
+    !st. compile_state_ok st /\ shape_state st ==>
+      peak_region_with_scoped_extend_runs mods w {} {} st
+        (SND (compile_fallback_body ce pay nr key trans view fbody rt st)) /\
+      shape_state (SND (compile_fallback_body ce pay nr key trans view fbody rt st))``
+
+Theorem runtime_grouped_reserved_entry_scoped:
+  (!mid dispatch_end u. ^grouped_tail_contract groups) /\
+  compile_state_ok s /\ shape_state s /\
+  EVERY (external_group_shape_mode_ok F) groups /\ fallback_shape_mode_ok F fb /\
+  ^grouped_rows groups rows /\ ^grouped_bodies mods w groups /\ ^grouped_fallback mods w fb /\
+  labels = fb_label :: (FLAT (MAP FST rows) ++ FLAT (MAP SND rows)) /\
+  ALL_DISTINCT labels /\ set labels SUBSET allowed /\
+  (!l. MEM l labels ==> label_external s l) /\
+  jump_label_ok fb_label /\ ~label_sfx "dispatch" fb_label /\
+  compile_group_dispatch_linear groups fb_label s = (jobs,cut) /\
+  compile_external_jobs jobs cut = ((),jobs_end) /\ new_block fb_label jobs_end = (v,fb_start) /\
+  (case fb of NONE => compile_empty_revert | SOME (ce,pay,nr,key,trans,view,fbody,rt) =>
+    compile_fallback_body ce pay nr key trans view fbody rt) fb_start = ((),last) ==>
+  peak_region_with_scoped_extend_runs mods w allowed (set labels) s last /\ shape_state last
+Proof
+  simp_tac bool_ss [] >> strip_tac >> gvs[] >>
+  `fb_label IN allowed` by (fs[SUBSET_DEF] >> metis_tac[MEM]) >>
+  Cases_on `compile_linear_dispatch_prefix fb_label s` >>
+  rename1 `compile_linear_dispatch_prefix fb_label s = (mid,b)` >>
+  Cases_on `compile_external_groups mid groups b` >>
+  rename1 `compile_external_groups mid groups b = (js,dispatch_end)` >>
+  Cases_on `emit_inst JMP [Label fb_label] [] dispatch_end` >>
+  rename1 `emit_inst JMP _ _ _ = (u',dcut)` >> Cases_on `u'` >>
+  qpat_x_assum `compile_group_dispatch_linear _ _ _ = _` mp_tac >>
+  asm_simp_tac bool_ss [compile_group_dispatch_linear_def, comp_bind_def,
+    comp_ignore_bind_def, comp_return_def, LET_THM, pairTheory.ELIM_UNCURRY,
+    pairTheory.FST, pairTheory.SND, pairTheory.PAIR_EQ] >> strip_tac >>
+  `peak_target_region_step w allowed {} s b /\
+   EVERY (\i. i.inst_opcode <> SETFMP) (added_insts s b)` by
+    (qpat_assum `compile_linear_dispatch_prefix fb_label s = _` (fn th =>
+       once_rewrite_tac [GSYM (REWRITE_CONV [th,pairTheory.SND]
+         (pairSyntax.mk_snd (lhs (concl th))))]) >>
+     simp[runtime_linear_dispatch_prefix_region, peak_runtime_entry_scaffold_no_setfmp]) >>
+  `shape_state b /\ plain_operand (K T) b mid /\ s.cs_next_var <= b.cs_next_var` by
+    (mp_tac (Q.SPEC `fb_label` (Q.INST [`static` |-> `F`,`VP` |-> `K T`]
+         compile_linear_dispatch_prefix_shape_mode)) >>
+     asm_simp_tac bool_ss [shape_mode_step_def] >>
+     disch_then (qspecl_then [`s`,`mid`,`b`] mp_tac) >>
+     asm_simp_tac bool_ss [shape_fresh_names_unrestricted, shape_mode_extends_def]) >>
+  `compile_state_ok b /\ peak_target_emit_step allowed s b` by
+    fs[peak_target_region_step_def, peak_target_emit_step_def] >>
+  `!l. label_external s l ==> label_external b l` by
+    metis_tac[runtime_plain_region_label_external] >>
+  qmatch_goalsub_abbrev_tac `peak_target_region_step w allowed binds s last` >>
+  `peak_region_with_scoped_extend_runs mods w allowed binds b last /\ shape_state last` by
+    (qpat_assum `!mid dispatch_end first prev prior_labels rows jobs. _`
+       (qspecl_then [`mid`,`dispatch_end`,`b`,`[]`,`[]`,`rows`,`jobs`] mp_tac) >>
+     simp[Abbr `binds`, LIST_TO_SET] >> impl_tac >-
+       (gen_tac >> disch_tac >>
+        qpat_assum `!l. label_external s l ==> _` match_mp_tac >>
+        qpat_assum `!l. _ ==> label_external s l` match_mp_tac >> simp[]) >>
+     simp[]) >>
+  `peak_target_region_step w allowed binds s last` by
+    (irule peak_target_region_step_compose >> qexists_tac `b` >> simp[] >>
+     irule (el 4 (CONJUNCTS peak_target_region_step_rules)) >>
+     qexistsl_tac [`allowed`,`{}:string set`] >> simp[]) >>
+  mp_tac (SIMP_RULE bool_ss [] (Q.INST [`a` |-> `s`,`b` |-> `b`,`c` |-> `last`,
+    `t` |-> `allowed`,`more` |-> `allowed`,`p` |-> `binds`,`binds` |-> `binds`]
+    peak_target_scoped_runs_after_plain_prefix)) >>
+  RULE_ASSUM_TAC (CONV_RULE (REDEPTH_CONV BETA_CONV)) >>
+  asm_simp_tac bool_ss [] >> simp[Abbr `binds`]
+QED
