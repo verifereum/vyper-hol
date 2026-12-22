@@ -42,6 +42,21 @@ Proof
   cheat
 QED
 
+Triviality grouped_job_shape_mono:
+  shape_mode_extends (K T) F F jump_label_ok s t /\ (!v. P v ==> Q v) /\
+  external_job_shape_mode_ok P F s job ==>
+  external_job_shape_mode_ok Q F t job
+Proof
+  Cases_on `job` >>
+  simp[external_job_shape_mode_ok_def, kwarg_vars_shape_mode_def,
+       EVERY_MEM, pairTheory.FORALL_PROD] >>
+  rpt strip_tac >> first_x_assum drule >> strip_tac >>
+  rename1 `MEM (_,ptr_op:operand,_,_) _` >>
+  `loweringShapeDefs$plain_operand (K T) s ptr_op` by fs[plain_operand_def] >>
+  `loweringShapeDefs$plain_operand (K T) t ptr_op` by metis_tac[plain_operand_mono_mode] >>
+  fs[plain_operand_def] >> metis_tac[]
+QED
+
 Theorem external_groups_scope_after_piece:
   compile_external_groups mid groups q = (jobs,cut) /\
   EVERY (external_group_shape_mode_ok F) groups /\ shape_state q /\
@@ -52,7 +67,29 @@ Theorem external_groups_scope_after_piece:
   !es es'. p.cs_next_var <= es.cs_next_var /\ es'.cs_next_var <= q.cs_next_var ==>
     EVERY (external_job_shape_mode_ok (^outside es es') F cut) (prev ++ jobs)
 Proof
-  cheat
+  simp_tac bool_ss [] >> strip_tac >>
+  `!VP. shape_fresh_names VP q /\ plain_operand VP q mid ==>
+     shape_mode_extends VP F F jump_label_ok q cut /\ shape_state cut /\
+     EVERY (external_job_shape_mode_ok VP F cut) jobs` by
+    (gen_tac >> strip_tac >>
+     mp_tac (Q.SPECL [`groups`,`mid`] (Q.INST [`static` |-> `F`] compile_external_groups_shape_mode)) >>
+     asm_simp_tac bool_ss [shape_mode_step_def] >>
+     disch_then (qspecl_then [`q`,`jobs`,`cut`] mp_tac) >> asm_simp_tac bool_ss []) >>
+  `shape_mode_extends (K T) F F jump_label_ok q cut /\ shape_state cut` by
+    (first_x_assum (qspec_then `K T` mp_tac) >>
+     fs[shape_fresh_names_unrestricted, plain_operand_def]) >>
+  `!es es'. p.cs_next_var <= es.cs_next_var /\ es'.cs_next_var <= q.cs_next_var ==>
+      shape_mode_extends (^outside es es') F F jump_label_ok q cut /\
+      EVERY (external_job_shape_mode_ok (^outside es es') F cut) (prev ++ jobs)` by
+    (rpt gen_tac >> strip_tac >>
+     qpat_assum `!VP. shape_fresh_names VP q /\ _ ==> _`
+       (qspec_then `^outside es es'` mp_tac) >>
+     impl_tac >- (fs[shape_fresh_names_def, plain_operand_def] >> metis_tac[not_fresh_at_mono]) >>
+     simp_tac bool_ss [EVERY_APPEND] >> strip_tac >> asm_rewrite_tac[] >>
+     fs[EVERY_MEM] >> rpt strip_tac >> irule grouped_job_shape_mono >>
+     qexistsl_tac [`not_fresh_at p`,`q`] >> asm_rewrite_tac[] >>
+     metis_tac[not_fresh_at_mono]) >>
+  fs[shape_mode_extends_def] >> metis_tac[]
 QED
 
 val scoped_grouped_job = ``\mods w job lbl. case job of
@@ -119,21 +156,6 @@ Proof
      fs[kwarg_vars_shape_mode_def, pairTheory.FORALL_PROD, plain_operand_def,
        new_block_def, state_insts_def, all_blocks_def, not_fresh_at_def]) >>
   simp_tac bool_ss []
-QED
-
-Triviality grouped_job_shape_mono:
-  shape_mode_extends (K T) F F jump_label_ok s t /\ (!v. P v ==> Q v) /\
-  external_job_shape_mode_ok P F s job ==>
-  external_job_shape_mode_ok Q F t job
-Proof
-  Cases_on `job` >>
-  simp[external_job_shape_mode_ok_def, kwarg_vars_shape_mode_def,
-       EVERY_MEM, pairTheory.FORALL_PROD] >>
-  rpt strip_tac >> first_x_assum drule >> strip_tac >>
-  rename1 `MEM (_,ptr_op:operand,_,_) _` >>
-  `loweringShapeDefs$plain_operand (K T) s ptr_op` by fs[plain_operand_def] >>
-  `loweringShapeDefs$plain_operand (K T) t ptr_op` by metis_tac[plain_operand_mono_mode] >>
-  fs[plain_operand_def] >> metis_tac[]
 QED
 
 Triviality grouped_jobs_shape:
