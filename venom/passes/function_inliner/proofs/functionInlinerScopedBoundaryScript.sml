@@ -11626,43 +11626,6 @@ Proof
     (Q.INST [`shape` |-> `ShapeO1`] inl_scoped_site_checked_request_at))
 QED
 
-Triviality inl_replay_halt_args_at:
-  MEM i.inst_opcode [STOP;RETURN;SINK;SELFDESTRUCT] /\ opaque_use_ok fn /\
-  active_inst fn i s /\ taint_ok fn tn i s /\
-  occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
-  (?P. EVERY (inliner_code_pred shape P) C.ctx_functions) /\
-  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G /\
-  f.if_fn = fn /\ f.if_state = s /\ inl_frame_projection omitted f s G H tn.t_var /\
-  (!v. v IN omitted ==> ~MEM (Var v) i.inst_operands) /\
-  inl_R lo D tn sites dyn clone_ids (f::rest) t ==>
-  inl_exit_args sites dyn f i t
-Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  `inl_exit_opcode i.inst_opcode` by fs[inl_exit_opcode_def, MEM] >>
-  simp[inl_exit_args_def] >> rpt strip_tac >>
-  `~MEM i.inst_opcode [ASSIGN;MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by
-    (fs[inl_exit_opcode_def, MEM] >> metis_tac[]) >>
-  `op_taint tn op = {}` by
-    (drule_all taint_ok_operand_exclusion >> simp[]) >>
-  `op_prov f.if_prov op = op_prov G op /\ op_prov f.if_occ op = op_prov H op /\
-   op_taint (tn with t_var := f.if_tvar) op = {}` by
-    (mp_tac (Q.INST [`tv` |-> `tn.t_var`, `discarded` |-> `omitted`]
-       (SPEC_ALL inl_first_cut_projected_operands)) >> simp[] >>
-     disch_then (drule_then strip_assume_tac) >> Cases_on `op` >> fs[op_taint_def]) >>
-  mp_tac (Q.INST [`tn` |-> `tn with t_var := f.if_tvar`] (SPEC_ALL inl_replay_exit_operand)) >>
-  impl_tac >- simp[inl_R_var_taint] >> strip_tac >>
-  `inl_value_agree sites dyn (op_prov H op) (op_prov G op) {} x y` by metis_tac[] >>
-  qexists_tac `y` >> simp[] >>
-  simp[inl_exit_scalar_use_def] >> rpt strip_tac >>
-  `~MEM i.inst_opcode [INVOKE;LT;GT;EQ;SETFMP] /\ ~is_pointer_preserving_op i.inst_opcode` by
-    fs[inl_exit_opcode_def, MEM, is_pointer_preserving_op_def] >>
-  `!v. op = Var v ==> ~ptr_addr_only v i` by
-    (rpt strip_tac >> gvs[ptr_addr_only_def, inl_exit_opcode_def, MEM,
-       mem_read_ops_def, mem_write_ops_def] >> metis_tac[]) >>
-  drule_all inl_scalar_operand_provenance_at >> strip_tac >>
-  fs[inl_value_agree_def, word_agree_except_empty]
-QED
-
 Triviality inl_projected_final_at_shape:
   inl_boundary_actual_row (inl_opening_room C') vs C C' lo D explicit site (pre:(origin_event option # joint_config) list)
     (JointConfig stk PG G tn fn i s oms om hs h) target point /\

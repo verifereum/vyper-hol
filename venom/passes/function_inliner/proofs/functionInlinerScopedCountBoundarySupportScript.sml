@@ -529,25 +529,6 @@ Proof
   cheat
 QED
 
-Theorem inl_site_replay_projected_exit_pair_at_shape_row:
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
-  o1_run_state_ok vs /\ (?P. EVERY (inliner_code_pred row_shape P) C.ctx_functions) /\
-  inl_site_boundary_projected discarded vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
-    n owner U B HP H f fs a suspended sites dyn /\
-  (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
-  step_inst_base i s = r /\
-  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G /\
-  taint_ok fn tn i s /\ inl_halt_taint_at D tn i s /\
-  (?access_fn. (i.inst_opcode = RETURN \/ i.inst_opcode = REVERT) ==>
-    access_ok lo G access_fn i s /\ ~in_revert_forward access_fn s) /\
-  ((?post. r = Halt post) \/ (?tag post. r = Abort tag post)) ==>
-  ALL_DISTINCT (fn_labels a.ia_fn) /\
-  ?j. active_inst a.ia_fn j a.ia_state /\ j.inst_opcode = i.inst_opcode /\
-      inl_exit_pair D r (step_inst_base j a.ia_state)
-Proof
-  cheat
-QED
-
 Theorem inl_splice_target_interior_has_certified_source_at:
   inl_site_layout C C' id ist ist' site /\ site.site_callee <> site.site_caller /\
   inliner_shape_ok_at shape C /\

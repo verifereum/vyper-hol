@@ -1409,7 +1409,7 @@ Definition inl_exit_opcode_def:
             CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2]
 End
 
-Triviality inl_replay_exit_opcode:
+Theorem inl_replay_exit_opcode:
   ~s.vs_call_ctx.cc_static /\ step_inst_base i s = r /\
   ((?post. r = Halt post) \/ (?tag post. r = Abort tag post)) ==>
   inl_exit_opcode i.inst_opcode
@@ -1726,7 +1726,8 @@ QED
 Triviality inl_replay_external_exit:
   MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL] /\ j.inst_opcode = i.inst_opcode /\
   inl_operands_mapped f.if_var i j /\ j.inst_outputs = MAP f.if_var i.inst_outputs /\
-  inl_exit_args sites dyn f i t /\ f.if_state.vs_outcomes = t.vs_outcomes /\
+  (IS_SOME (eval_operands i.inst_operands f.if_state) ==>
+    IS_SOME (eval_operands j.inst_operands t)) /\ f.if_state.vs_outcomes = t.vs_outcomes /\
   ~f.if_state.vs_call_ctx.cc_static /\ ~t.vs_call_ctx.cc_static /\
   step_inst_base i f.if_state = Abort tag post ==>
   inl_exit_pair D (Abort tag post) (step_inst_base j t)
@@ -1735,7 +1736,7 @@ Proof
   `MEM j.inst_opcode [CALL;STATICCALL;DELEGATECALL]` by fs[] >>
   qpat_x_assum `step_inst_base _ _ = Abort _ _` mp_tac >>
   simp[inl_replay_external_abort_iff] >> strip_tac >>
-  drule_all inl_replay_mapped_eval_defined >> strip_tac >>
+  res_tac >>
   `step_inst_base j t = Abort ExHalt_abort (halt_state (set_returndata [] t))` by
     gvs[inl_replay_external_abort_iff, inl_operands_mapped_def] >>
   simp[inl_exit_exception]
@@ -1784,6 +1785,50 @@ Proof
   simp[step_inst_base_opcode_eqs, exec_create_def, LET_THM, inl_exit_exception]
 QED
 
+Theorem inl_replay_value_exit_at:
+  step_inst_base i f.if_state = r /\
+  ((?post. r = Halt post) \/ (?tag post. r = Abort tag post)) /\
+  j.inst_opcode = i.inst_opcode /\ inl_operands_mapped f.if_var i j /\
+  j.inst_outputs = MAP f.if_var i.inst_outputs /\
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ inl_halt_taint_at D tn i f.if_state /\
+  taint_ok f.if_fn tn i f.if_state /\
+  (if MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL] then
+     (IS_SOME (eval_operands i.inst_operands f.if_state) ==>
+      IS_SOME (eval_operands j.inst_operands t))
+   else inl_exit_args sites dyn f i t) /\
+  ((i.inst_opcode = RETURN \/ i.inst_opcode = REVERT) ==>
+    access_ok lo f.if_prov access_fn i f.if_state /\ ~in_revert_forward access_fn f.if_state) /\
+  occurrence_env_ok fl B owners f.if_occ f.if_prov /\ ld_joint_erasure sites B /\
+  ld_joint_geometry sites (FEMPTY : (num # num) |-> (num # num)) lo owners /\ inl_dynamic_geometry fl dyn f.if_state t /\
+  ~f.if_state.vs_call_ctx.cc_static ==>
+  inl_exit_pair D r (step_inst_base j t)
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `~t.vs_call_ctx.cc_static` by (fs[inl_R_def, LET_THM] >> metis_tac[]) >>
+  `f.if_state.vs_returndata = t.vs_returndata /\ f.if_state.vs_outcomes = t.vs_outcomes` by
+    fs[inl_R_def, LET_THM, ld_shared_agree_def] >>
+  Cases_on `MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL]`
+  >- (qpat_x_assum `(?post. r = Halt post) \/ _` strip_assume_tac
+      >- (gvs[] >> drule step_inst_base_halt_opcodes >> fs[MEM]) >>
+      gvs[] >> irule inl_replay_external_exit >> simp[] >> metis_tac[]) >>
+  `inl_exit_args sites dyn f i t` by fs[] >>
+  Cases_on `i.inst_opcode = RETURN \/ i.inst_opcode = REVERT`
+  >- (res_tac >> irule inl_replay_memory_exit >> metis_tac[]) >>
+  Cases_on `MEM i.inst_opcode [STOP;SINK;INVALID]`
+  >- (irule inl_replay_stop_sink_invalid >> metis_tac[]) >>
+  qpat_x_assum `(?post. r = Halt post) \/ _` strip_assume_tac
+  >- (gvs[] >> drule step_inst_base_halt_opcodes >> strip_tac >> fs[] >>
+      irule inl_replay_selfdestruct_exit >> metis_tac[]) >>
+  gvs[] >>
+  Cases_on `i.inst_opcode = ASSERT \/ i.inst_opcode = ASSERT_UNREACHABLE`
+  >- (irule inl_replay_assert_exit >> metis_tac[]) >>
+  Cases_on `i.inst_opcode = RETURNDATACOPY`
+  >- (irule inl_replay_copy_exit >> metis_tac[]) >>
+  `i.inst_opcode = CREATE \/ i.inst_opcode = CREATE2` by
+    (drule step_inst_base_abort_opcodes >> fs[] >> metis_tac[]) >>
+  irule inl_replay_create_exit >> metis_tac[]
+QED
+
 Triviality inl_replay_value_exit:
   step_inst_base i f.if_state = r /\
   ((?post. r = Halt post) \/ (?tag post. r = Abort tag post)) /\
@@ -1798,27 +1843,10 @@ Triviality inl_replay_value_exit:
   ~f.if_state.vs_call_ctx.cc_static ==>
   inl_exit_pair D r (step_inst_base j t)
 Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  `~t.vs_call_ctx.cc_static` by (fs[inl_R_def, LET_THM] >> metis_tac[]) >>
-  `f.if_state.vs_returndata = t.vs_returndata /\ f.if_state.vs_outcomes = t.vs_outcomes` by
-    fs[inl_R_def, LET_THM, ld_shared_agree_def] >>
-  Cases_on `i.inst_opcode = RETURN \/ i.inst_opcode = REVERT`
-  >- (res_tac >> irule inl_replay_memory_exit >> metis_tac[]) >>
-  Cases_on `MEM i.inst_opcode [STOP;SINK;INVALID]`
-  >- (irule inl_replay_stop_sink_invalid >> metis_tac[]) >>
-  qpat_x_assum `(?post. r = Halt post) \/ _` strip_assume_tac
-  >- (gvs[] >> drule step_inst_base_halt_opcodes >> strip_tac >> fs[] >>
-      irule inl_replay_selfdestruct_exit >> metis_tac[]) >>
-  gvs[] >>
-  Cases_on `i.inst_opcode = ASSERT \/ i.inst_opcode = ASSERT_UNREACHABLE`
-  >- (irule inl_replay_assert_exit >> metis_tac[]) >>
-  Cases_on `i.inst_opcode = RETURNDATACOPY`
-  >- (irule inl_replay_copy_exit >> metis_tac[]) >>
-  Cases_on `MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL]`
-  >- (irule inl_replay_external_exit >> fs[MEM] >> metis_tac[]) >>
-  `i.inst_opcode = CREATE \/ i.inst_opcode = CREATE2` by
-    (drule step_inst_base_abort_opcodes >> fs[] >> metis_tac[]) >>
-  irule inl_replay_create_exit >> metis_tac[]
+  strip_tac >>
+  irule inl_replay_value_exit_at >>
+  Cases_on `MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL]` >> fs[] >>
+  metis_tac[inl_replay_mapped_eval_defined]
 QED
 
 Triviality inl_replay_access_exit:
