@@ -696,3 +696,49 @@ Proof
   conj_tac >- first_assum ACCEPT_TAC >>
   qpat_assum `tail = fin` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC
 QED
+
+Theorem runtime_grouped_jobs_exit_names:
+  compile_state_ok s /\ shape_state s /\ k IN allowed /\
+  es'.cs_next_var <= s.cs_next_var /\
+  EVERY (external_job_shape_mode_ok (^outside es es') F s) jobs /\
+  fallback_shape_mode_ok F fb /\
+  emit_inst JMP [Label k] [] s = (u,cut) /\
+  compile_external_jobs jobs cut = ((),jobs_end) /\ new_block k jobs_end = (v,fb_start) /\
+  (case fb of NONE => compile_empty_revert | SOME (ce,pay,nr,key,tr,vw,fbody,rt) =>
+    compile_fallback_body ce pay nr key tr vw fbody rt) fb_start = ((),last) ==>
+  s.cs_next_var <= last.cs_next_var /\
+  EVERY (shape_inst_names (^outside es es')) (added_insts s last)
+Proof
+  simp_tac bool_ss [] >> strip_tac >>
+  mp_tac (Q.INST [`a` |-> `allowed`,`t` |-> `cut`,`VP` |-> `^outside es es'`]
+    runtime_grouped_closing_jump) >> asm_simp_tac bool_ss [] >> strip_tac >>
+  drule compilerInstructionSuffixTheory.added_insts_emit_inst >> strip_tac >>
+  `cs_extends s cut` by fs[exprLoweringPropsTheory.ci_mono_def] >>
+  `state_insts cut = state_insts s ++ [mk_inst s.cs_next_id JMP [Label k] []]` by
+    metis_tac[state_insts_cs_extends] >>
+  `EVERY (external_job_shape_mode_ok (^outside es es') F cut) jobs` by
+    (qpat_assum `EVERY (external_job_shape_mode_ok _ F s) jobs` mp_tac >>
+     simp_tac bool_ss [EVERY_MEM] >> strip_tac >> gen_tac >> strip_tac >>
+     rename1 `MEM job jobs` >> first_x_assum drule >>
+     Cases_on `job` >> simp[external_job_shape_mode_ok_def, kwarg_vars_shape_mode_def,
+       EVERY_MEM, pairTheory.FORALL_PROD, plain_operand_def, not_fresh_at_def,
+       loweringShapeRulesTheory.opaque_out_snoc, mk_inst_def] >> tautLib.TAUT_TAC) >>
+  `shape_fresh_names (^outside es es') cut` by
+    (simp[shape_fresh_names_def] >> metis_tac[not_fresh_at_mono]) >>
+  mp_tac (Q.INST [`s` |-> `cut`,`VP` |-> `^outside es es'`] grouped_jobs_shape) >>
+  asm_simp_tac bool_ss [pairTheory.SND, shape_mode_extends_def] >> strip_tac >>
+  `fb_start.cs_next_var = jobs_end.cs_next_var /\ shape_state fb_start /\
+   cs_extends jobs_end fb_start /\ added_insts jobs_end fb_start = []` by
+    metis_tac[shape_state_new_block, placeMemoryCodeLayoutTheory.new_block_next_var,
+      exprLoweringPropsTheory.ci_mono_new_block, exprLoweringPropsTheory.ci_mono_def, compilerInstructionSuffixTheory.added_insts_new_block, pairTheory.SND] >>
+  `shape_fresh_names (\v. not_fresh_at es v \/ ~not_fresh_at es' v) fb_start` by
+    (simp[shape_fresh_names_def] >> metis_tac[not_fresh_at_mono, arithmeticTheory.LESS_EQ_TRANS]) >>
+  mp_tac (SIMP_RULE bool_ss [shape_mode_step_def]
+     (Q.INST [`VP` |-> `^outside es es'`] runtime_fallback_action_shape)) >>
+  asm_simp_tac bool_ss [] >> disch_then (qspecl_then [`fb_start`,`()`,`last`] mp_tac) >>
+  asm_simp_tac bool_ss [shape_mode_extends_def] >> strip_tac >>
+  `cs_extends cut fb_start /\ cs_extends fb_start last` by metis_tac[cs_extends_trans] >>
+  `added_insts s last = added_insts s cut ++ added_insts cut jobs_end ++ added_insts fb_start last` by
+    metis_tac[compilerInstructionSuffixTheory.added_insts_append, APPEND_ASSOC, APPEND_NIL, cs_extends_trans] >>
+  simp[EVERY_APPEND, shape_inst_names_def, mk_inst_def] >> decide_tac
+QED
