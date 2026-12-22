@@ -154,6 +154,56 @@ val scoped_grouped_job = ``\w job lbl. case job of
           (SND (compile_common_function_body c.ec_env c.ec_pos_args vars
             c.ec_nonreentrant c.ec_nkey c.ec_transient c.ec_view c.ec_body c.ec_return st)))``
 
+Triviality grouped_open_job:
+  compile_state_ok s /\ k IN a /\ label_external s k /\
+  (!t. compile_state_ok t /\ t = SND (new_block k s) ==>
+    peak_region_with_scoped_extend_runs w {} {} t (SND (action t))) ==>
+  peak_region_with_scoped_extend_runs w a {k} s
+    (SND (action (SND (new_block k s))))
+Proof
+  strip_tac >> Cases_on `new_block k s` >> rename1 `new_block k s = (old,t)` >>
+  `compile_state_ok t` by metis_tac[emitHelperPropsTheory.compile_state_ok_new_block, pairTheory.SND] >>
+  `peak_region_with_scoped_extend_runs w {} {} t (SND (action t))` by
+    (qpat_assum `!t. compile_state_ok t /\ _ ==> _` (qspec_then `t` mp_tac) >>
+     asm_simp_tac bool_ss [pairTheory.SND]) >>
+  mp_tac (Q.INST [`u` |-> `old`, `fin` |-> `SND (action t)`] runtime_scoped_open_block) >>
+  asm_simp_tac bool_ss [pairTheory.SND]
+QED
+
+Theorem runtime_deferred_job_scoped:
+  compile_state_ok s /\ k IN a /\ label_external s k /\
+  external_job_shape_mode_ok (K T) F s job /\ ^scoped_grouped_job w job k ==>
+  peak_region_with_scoped_extend_runs w a {k} s (SND (compile_external_jobs [job] s))
+Proof
+  Cases_on `job` >> simp_tac bool_ss [external_job_shape_mode_ok_def]
+  >- (rename1 `ExternalLegacyJob pkg` >> PairCases_on `pkg` >>
+      simp_tac (srw_ss()) [compile_external_jobs_def, compile_external_fn_bodies_def,
+        comp_ignore_bind_def, comp_bind_def, comp_return_def, LET_THM, pairTheory.ELIM_UNCURRY] >>
+      strip_tac >> qpat_x_assum `pkg0 = k` SUBST_ALL_TAC >>
+      mp_tac (Q.INST [`action` |-> `compile_external_fn_body
+        (pkg1,pkg2,pkg3,pkg4,pkg5,pkg6,pkg7,pkg8,pkg9,pkg10)`] (INST_TYPE [alpha |-> oneSyntax.one_ty] grouped_open_job)) >>
+      impl_tac >- (asm_simp_tac bool_ss [] >> rpt strip_tac >>
+        mp_tac (Q.INST [`s` |-> `SND (new_block k s)`, `ce` |-> `pkg1`, `args` |-> `pkg2`,
+          `cds` |-> `pkg3`, `pay` |-> `pkg4`, `nr` |-> `pkg5`, `key` |-> `pkg6`,
+          `tr` |-> `pkg7`, `vw` |-> `pkg8`, `fss` |-> `pkg9`, `rt` |-> `pkg10`] runtime_selector_package_scoped) >>
+        asm_simp_tac bool_ss []) >> simp_tac bool_ss []) >>
+  rename1 `ExternalCommonJob c vars` >>
+  simp_tac (srw_ss()) [compile_external_jobs_def, comp_ignore_bind_def, comp_bind_def,
+    comp_return_def, LET_THM, pairTheory.ELIM_UNCURRY] >>
+  strip_tac >> qpat_x_assum `c.ec_common_label = k` (SUBST_ALL_TAC o SYM) >>
+  mp_tac (Q.INST [`k` |-> `c.ec_common_label`,
+    `action` |-> `compile_common_function_body c.ec_env c.ec_pos_args (vars:(string # operand # type # expr) list)
+      c.ec_nonreentrant c.ec_nkey c.ec_transient c.ec_view c.ec_body c.ec_return`]
+    (INST_TYPE [alpha |-> oneSyntax.one_ty] grouped_open_job)) >>
+  impl_tac >-
+    (asm_simp_tac bool_ss [] >> rpt strip_tac >>
+     qpat_assum `!st. compile_state_ok st /\ kwarg_vars_shape_mode _ _ _ _ ==> _`
+       (qspec_then `SND (new_block c.ec_common_label s)` mp_tac) >>
+     fs[kwarg_vars_shape_mode_def, pairTheory.FORALL_PROD, plain_operand_def,
+       new_block_def, state_insts_def, all_blocks_def, not_fresh_at_def]) >>
+  simp_tac bool_ss []
+QED
+
 (* Induct after the dispatch prefix, then attach that prefix with prev empty. *)
 Theorem runtime_grouped_entry_scoped_tail:
   compile_state_ok first /\ shape_state first /\ plain_operand (K T) first mid /\

@@ -1603,7 +1603,7 @@ Proof
   rpt strip_tac >> runtime_entry_unreserve >> simp[EVERY_MEM]
 QED
 
-Triviality runtime_selector_package_scoped:
+Theorem runtime_selector_package_scoped:
   compile_state_ok s /\
   (!t. compile_state_ok t ==> peak_region_with_scoped_extend_runs w {} {} t
     (SND (compile_external_function_body ce args nr key tr vw fss rt t))) ==>
@@ -1815,7 +1815,7 @@ Proof
     (Q.GENL [`allowed`,`more`,`binds`,`pending`,`a`,`b`] peak_target_region_mono_scoped_runs)) >> fs[]
 QED
 
-Triviality runtime_region_fallback_after_scoped:
+Theorem runtime_region_fallback_after_scoped:
   k IN a /\ k NOTIN p /\ label_external s k /\
   peak_region_with_scoped_extend_runs w a p s (SND (m s)) /\
   shape_state (SND (m s)) /\ s.cs_next_var <= (SND (m s)).cs_next_var /\
@@ -2267,6 +2267,25 @@ Proof
   fs[shape_base_state_def, loweringShapeRulesTheory.opaque_out_snoc, mk_inst_def, not_fresh_at_def] >>
     rpt strip_tac >> gvs[] >> metis_tac[]) >>
   simp[label_external_def, bound_labels_def, shape_inst_names_def, mk_inst_def]
+QED
+
+Theorem runtime_scoped_open_block:
+  compile_state_ok s /\ k IN a /\ label_external s k /\
+  new_block k s = (u,t) /\ peak_region_with_scoped_extend_runs w {} {} t fin ==>
+  peak_region_with_scoped_extend_runs w a {k} s fin
+Proof
+  strip_tac >>
+  `peak_target_region_step w a {k} s t` by metis_tac[runtime_step_block, IN_SING] >>
+  `peak_target_region_step w a {k} t fin` by
+    (irule runtime_step_mono >> qexistsl_tac [`{}`,`{}`] >> simp[]) >>
+  `peak_target_region_step w a {k} s fin` by metis_tac[peak_target_region_step_compose] >>
+  `compile_state_ok t /\ peak_target_emit_step a s t` by fs[peak_target_region_step_def, peak_target_emit_step_def] >>
+  `added_insts s t = [] /\ t.cs_next_var = s.cs_next_var` by
+    metis_tac[compilerInstructionSuffixTheory.added_insts_new_block, pairTheory.SND,
+      placeMemoryCodeLayoutTheory.new_block_next_var] >>
+  mp_tac (Q.SPECL [`a`,`{k}`,`s`,`t`,`fin`,`{}`,`{}`]
+    (Q.GENL [`t`,`p`,`a`,`b`,`c`,`more`,`binds`] peak_target_scoped_runs_after_plain_prefix)) >>
+  simp[]
 QED
 
 Theorem runtime_region_compile_jobs[local]:
