@@ -497,7 +497,15 @@ Triviality decode_copy_fixed_array_arm:
     ~is_abi_dynamic ce.ce_struct_fields dt) ==>
     ^decode_store_action dst src (compile_copy_sarray_typed ce dst dt src st n))
 Proof
-  cheat
+  conj_tac >> strip_tac >> decode_store_unfold >>
+  PURE_ONCE_REWRITE_TAC [compile_store_memory_typed_def] >> PURE_REWRITE_TAC [LET_THM] >>
+  CONV_TAC (RATOR_CONV (RAND_CONV (DEPTH_CONV BETA_CONV))) >>
+  ASM_REWRITE_TAC [comp_ignore_bind_def] >> REPEAT IF_CASES_TAC >>
+  FIRST [MATCH_ACCEPT_TAC (CONV_RULE decode_store_conv decode_store_raw),
+    decode_keep `[dst]` `[src;Lit (n2w n)]` >>
+    ho_match_mp_tac (REWRITE_RULE [comp_ignore_bind_def] decode_copy_array_loop) >>
+    qx_genl_tac [`dp`,`sp`] >>
+    first_assum (ACCEPT_TAC o CONV_RULE decode_store_conv o Q.SPECL [`dp`,`sp`])]
 QED
 
 fun decode_dynamic_array g =
