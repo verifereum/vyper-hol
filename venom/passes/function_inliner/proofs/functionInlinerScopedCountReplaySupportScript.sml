@@ -498,20 +498,6 @@ Proof
   cheat
 QED
 
-(* Owed support. Diagnostic only. *)
-Theorem inline_one_site_syntax_from_context_at:
-  inline_one_site caller callee site ist = SOME (out,ist') /\
-  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
-  MEM caller (reachable_ctx C).ctx_functions /\ MEM callee (reachable_ctx C).ctx_functions ==>
-  wf_function out /\ fn_inst_wf out /\ EVERY (inst_shape_ok_at shape) (fn_insts out) /\
-  fn_entry_label out = SOME out.fn_name /\ fn_label_refs_ok_at shape out /\ no_dret out /\
-  inliner_phi_labels_closed out /\ EVERY (\bb. ~reserved_label bb.bb_label) out.fn_blocks /\
-  (!i. MEM i (fn_insts out) /\ i.inst_opcode = INVOKE ==>
-       ALL_DISTINCT i.inst_outputs /\ (!v. MEM (Var v) (TL i.inst_operands) ==> ~MEM v i.inst_outputs))
-Proof
-  cheat
-QED
-
 (* Owed export. Diagnostic only. *)
 Theorem scalar_param_ghost:
   inl_reach_param_ghost sites dyn HP PG tPG ==>
