@@ -23,15 +23,18 @@ Proof
   cheat
 QED
 
+(* The prefix's hypotheses without dead_wf D, which the chain takes inside. *)
 val prefix_hyps =
-  fst (dest_imp (concl o2PrefixStageFoldTheory.o2_prefix_stage));
+  list_mk_conj (filter (not o same_const ``dead_wf`` o fst o strip_comb)
+    (strip_conj (fst (dest_imp (concl o2PrefixStageFoldTheory.o2_prefix_stage)))));
 val stretch_hyps =
   fst (dest_imp (concl o2StretchStageFoldTheory.o2_stretch_stage));
 
 (* Main's stage form from the walk input to position 56.  No consumer is
    stated yet: the stages at 57 to 60 will take an input row at 56, and
    whether the top needs exact events on normal exits is open, so the
-   chain carries neither.  The entry label at 56 is owed by the walk's
+   chain carries neither.  One source state serves every D: the driver's
+   context stage needs that.  The entry label at 56 is owed by the walk's
    row step at 56. *)
 Theorem o2_gas_chain:
   ^prefix_hyps /\ ^stretch_hyps /\
@@ -45,7 +48,8 @@ Theorem o2_gas_chain:
       LENGTH w.vs_call_ctx.cc_calldata < dimword (:256) ==>
       ?vs.
         fmp_variant (SOME fmp) vs w /\
-        (src_inv_of F o2_ptr_ok D (all_at C form 0) vs /\
+        (!D.
+         dead_wf D /\ src_inv_of F o2_ptr_ok D (all_at C form 0) vs /\
          (!k. MEM k [16; 25] ==>
             (!stk PG G tn fn inst u.
                frame_reachable_while F (\G tn fn inst u. T) vs (all_at C form k)
