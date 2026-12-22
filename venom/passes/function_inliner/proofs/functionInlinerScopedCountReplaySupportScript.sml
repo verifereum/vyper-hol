@@ -43,16 +43,6 @@ Proof
 QED
 
 (* Owed support. Diagnostic only. *)
-Theorem inl_fit_affine_prov_at:
-  frame_reachable F vs C stk PG G tn fn i s /\
-  EVERY (inliner_code_pred row_shape P) C.ctx_functions /\ active_inst fn i s /\
-  MEM i.inst_opcode [ADD; SUB] /\ i.inst_operands = [a; b] ==>
-  op_prov G b = NONE \/ i.inst_opcode = ADD /\ op_prov G a = NONE
-Proof
-  cheat
-QED
-
-(* Owed support. Diagnostic only. *)
 Theorem inl_fit_call_syntax_at:
   inliner_shape_ok_at shape C /\ ctx_wf C /\ taint_ok fn tn ci s /\
   occ_frame_reachable vs C stk PG G tn fn ci s n owner U B HP H /\
@@ -466,6 +456,26 @@ Proof
       disch_then (qspec_then `P` mp_tac) >> simp[]) >>
   drule o2PtrProvenanceTheory.o2_frame_reachable_prov_support >>
   disch_then (qspec_then `P` mp_tac) >> simp[]
+QED
+
+Theorem inl_fit_affine_prov_at:
+  frame_reachable F vs C stk PG G tn fn i s /\
+  EVERY (inliner_code_pred row_shape P) C.ctx_functions /\ active_inst fn i s /\
+  MEM i.inst_opcode [ADD; SUB] /\ i.inst_operands = [a; b] ==>
+  op_prov G b = NONE \/ i.inst_opcode = ADD /\ op_prov G a = NONE
+Proof
+  strip_tac >>
+  drule_all_then strip_assume_tac inl_frame_prov_support_at >>
+  `inliner_code_pred row_shape P fn` by fs[EVERY_MEM] >>
+  `affine_pointer_ops fn (ptr_roots P fn)` by
+    (Cases_on `row_shape` >> gvs[inliner_code_pred_def, fn_ptr_ok_def, o2_ptr_ok_def]) >>
+  `?bb. MEM bb fn.fn_blocks /\ MEM i bb.bb_instructions` by
+    (fs[contextCodegenRelTheory.active_inst_def] >> metis_tac[MEM_EL]) >>
+  qpat_x_assum `affine_pointer_ops _ _`
+    (mp_tac o SRULE [pointerConfinedDefsTheory.affine_pointer_ops_def, LET_THM]) >>
+  disch_then (qspecl_then [`bb`, `i`, `a`, `b`] mp_tac) >>
+  simp[] >> strip_tac >> Cases_on `a` >> Cases_on `b` >>
+  gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF, fn_pv_def] >> metis_tac[]
 QED
 
 Theorem inl_scalar_operand_provenance_at:
