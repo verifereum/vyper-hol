@@ -5,7 +5,7 @@ Ancestors
   cfgDefs dfAnalyzeDefs pointerClosure pointerConfinedDefs ptrDiscipline
   sccpProofsBase sccpConvergence venomExecProofs venomExecSemantics venomWfProps finite_map
   o2FmpHandoffDynTrace dftGasFromListTraceDefs venomInstProps cfgAnalysisProps
-  o1PassLift venomState venomExecProps
+  o1PassLift venomState venomExecProps dretDesugarDefs
   o2Keep2Access unitMemInv o2RunAssignElimCarry codegenRel contextCodegenRel irSupply memLocDefs
   venomInst venomWf venomFnInstsProofs passSharedDefs o1PassContract list rich_list indexedLists pred_set
 Libs
@@ -1057,4 +1057,76 @@ Proof
   irule LIST_REL_refl >> Cases >> simp[op_root_def] >>
   strip_tac >> fs[env_corr_def] >> first_x_assum irule >>
   fs[get_instruction_def,AllCaseEqs()] >> metis_tac[sccp_block_input_in_scope,EL_MEM]
+QED
+
+Triviality sccp_aligned_visit_pair:
+  wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\
+  sccp_aligned_visit fn (e,g,i,s) (d,h,j,t) /\
+  sccp_function fn = SOME h /\ i.inst_opcode <> DRET /\
+  ^(rooted_bottom ``R.re_vars`` (sccp_at ``s.vs_current_bb`` ``s.vs_inst_idx``)) ==>
+  visit_pair_roots_ok (\v u. v = u /\ u IN set (fn_ir_vars fn)) R R (d,h,j,t) (e,g,i,s)
+Proof
+  strip_tac >> drule sccp_aligned_visit_alloc >> strip_tac >>
+  PURE_REWRITE_TAC[visit_pair_roots_ok_def] >> rpt conj_tac
+  >- first_assum ACCEPT_TAC
+  >- first_assum ACCEPT_TAC
+  >- (rpt strip_tac >> irule sccp_aligned_visit_derived >> simp[] >>
+      qexists_tac `s` >> gvs[] >> metis_tac[]) >>
+  rpt strip_tac >> rename1 `a.iao_ofst = Var v` >>
+  `MEM v (fn_ir_vars fn) /\
+    ?b. b.iao_ofst = Var v /\
+      ((mem_write_ops i = SOME b /\ MEM r (source_memory_write_ranges i s)) \/
+       (mem_read_ops i = SOME b /\ MEM r (source_memory_read_ranges i s)))` by
+    (irule sccp_aligned_visit_memory >> simp[] >> qexistsl_tac [`a`,`j`] >>
+     gvs[] >> metis_tac[]) >>
+  qexistsl_tac [`b`,`v`] >> gvs[sccp_fn_def] >>
+  (conj_tac
+   >- (CCONTR_TAC >> qpat_x_assum `¬decode_read_at _ _ _` mp_tac >>
+       simp[] >> irule sccp_decode_read_transfer >> simp[] >> metis_tac[]) >>
+   strip_tac >> irule sccp_revert_forward_transfer >> simp[] >> metis_tac[])
+QED
+
+Theorem sccp_function_visits_sim:
+  wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\ no_dret fn /\
+  sccp_function fn = SOME g /\ fn_entry_state fn s ==>
+  dyn_visit_sim_roots (\v u. v = u /\ u IN set (fn_ir_vars fn))
+    empty_roots empty_roots (K F) I
+    (frame_visits [] (trace_function fuel X fn s))
+    (frame_visits [] (trace_function fuel X g s))
+Proof
+  strip_tac >> mp_tac (Q.INST [`f` |-> `fn`] sccp_function_visits_align) >>
+  simp[LIST_REL_EL_EQN] >> strip_tac >>
+  irule dyn_visit_sim_roots_no_stutter >> simp[] >> rpt gen_tac >> strip_tac >>
+  qabbrev_tac `vs = frame_visits [] (trace_function fuel X fn s)` >>
+  qabbrev_tac `ws = frame_visits [] (trace_function fuel X g s)` >>
+  `j < LENGTH vs` by metis_tac[] >>
+  `roots_at vs j = roots_at ws j` by
+    (qunabbrev_tac `vs` >> qunabbrev_tac `ws` >>
+     irule sccp_function_visits_roots_eq >> simp[]) >>
+  `sccp_visits_bottom fn empty_roots vs` by
+    (qunabbrev_tac `vs` >> mp_tac sccp_function_visits_rooted >>
+     impl_tac >- simp[] >> disch_then ACCEPT_TAC) >>
+  `sccp_aligned_visit fn (EL j vs) (EL j ws)` by
+    (qpat_x_assum `!n. n < _ ==> sccp_aligned_visit _ _ _` (qspec_then `j` mp_tac) >> simp[]) >>
+  qabbrev_tac `x = EL j vs` >> qabbrev_tac `y = EL j ws` >>
+  `sccp_aligned_visit fn x y` by
+    (qunabbrev_tac `x` >> qunabbrev_tac `y` >> first_assum ACCEPT_TAC) >>
+  PairCases_on `x` >> PairCases_on `y` >>
+  `x4.inst_opcode <> DRET` by
+    (fs[no_dret_def,EVERY_MEM,get_instruction_def,AllCaseEqs()] >>
+     metis_tac[MEM_fn_insts,lookup_block_MEM,EL_MEM]) >>
+  `y3 = g` by fs[sccp_fn_def] >>
+  RULE_ASSUM_TAC (REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  PURE_REWRITE_TAC (map (GSYM o ASSUME)
+    [``vs = frame_visits [] (trace_function fuel X fn s)``,
+     ``ws = frame_visits [] (trace_function fuel X g s)``,
+     ``roots_at vs j = roots_at ws j``,
+     ``((x0,x1,x2),x3,x4,x5) = EL j vs``,
+     ``((y0,y1,y2),y3,y4,y5) = EL j ws``]) >>
+  conj_tac >-
+    (irule sccp_aligned_visit_pair >> simp[] >>
+     qpat_x_assum `sccp_visits_bottom _ _ _`
+       (qspecl_then [`j`,`(x0,x1,x2)`,`x3`,`x4`,`x5`] mp_tac) >>
+     fs[roots_at_def] >> metis_tac[]) >>
+  metis_tac[sccp_aligned_visit_gap]
 QED

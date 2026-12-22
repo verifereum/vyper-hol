@@ -287,7 +287,16 @@ QED
 Theorem sccp_lowered_visit_map:
   ^(pass_step ``VP_SCCP``) ==> ^(visit_map own_vars same_access)
 Proof
-  cheat
+  strip_tac >> gen_tac >>
+  qexistsl_tac [`fuel'`,`K F`,`I`] >> simp[] >> conj_tac
+  >- (`sccp_function f = SOME f'` by
+        gvs[fn_pass_step_def,execute_configured_fn_pass_def,fn_pass_output_def,AllCaseEqs()] >>
+      `^(visits ``fuel':num`` ``X':venom_context`` ``f':ir_function`` s) =
+        ^(visits ``fuel':num`` ``X:venom_context`` ``f':ir_function`` s)` by
+        metis_tac[scfg_frame_trace_ctx_agree] >>
+      simp[] >> irule sccp_function_visits_sim >> fs[o1_fn_shape_at_def]) >>
+  rpt strip_tac >> mp_tac sccp_lowered_visit_accesses >> simp[] >>
+  disch_then (qspecl_then [`fuel'`,`j`,`e`,`i`,`u`] mp_tac) >> simp[]
 QED
 
 (* Position 49, AssertCombiner.  The visits of a run that fails the first of
