@@ -15,10 +15,38 @@ Theory o2DynSepComposeScratch
 Ancestors
   o2DynSepGuards o2DynSepTransport o2FmpLoweringHandoffDefs
   o2MiddleStretchDefs o2ScfgDjumpInvariantDefs o1PassContract o1PassLift
-  o2UnitShapeDefs ctxLookupAgree fcgDefs dftRunRel gasEventPadding gasEvents
+  o2UnitShapeDefs o2FnRowCheck venomWeakSsaDefs ctxLookupAgree fcgDefs dftRunRel gasEventPadding gasEvents
   venomPassSchedule venomWf venomInst venomState list
 
 (* ===== One carry per pass, in ae_dyn_sep_guard's form ===== *)
+
+(* Position 39.  FmpLowering's output is not SSA; the walk's row 38 is
+   MakeSSA's input. *)
+Theorem make_ssa_dyn_sep_guard:
+  fn_pass_step rpolicy (CFP_Simple VP_MakeSSA) observed sp f out /\
+  out.fpo_function = f' /\
+  o1_fn_shape_at ShapeO2 X f /\ o2_fn_row 38 f /\ fn_entry_state f s /\
+  ctx_agree R X X' /\ fn_calls_within R f /\ fn_calls_within R f' /\
+  dyn_sep_guard X f s ==>
+  dyn_sep_guard X' f' s
+Proof
+  cheat
+QED
+
+(* Position 42.  SCCP's output is weak SSA only (row 41): it keeps the
+   blocks it cuts off.  From scfg_dyn_visit_sim and dyn_sep_guard_transport,
+   both proved. *)
+Theorem scfg_dyn_sep_guard:
+  fn_pass_step rpolicy (CFP_Simple VP_SimplifyCFG) observed sp f out /\
+  out.fpo_function = f' /\
+  o1_fn_shape_at ShapeO2 X f /\ ssa_weak f /\ scfg_djmp_inv F f /\
+  fn_entry_state f s /\
+  ctx_agree R X X' /\ fn_calls_within R f /\ fn_calls_within R f' /\
+  dyn_sep_guard X f s ==>
+  dyn_sep_guard X' f' s
+Proof
+  cheat
+QED
 
 (* Positions 40 and 51. *)
 Theorem phi_elim_dyn_sep_guard:
@@ -87,8 +115,9 @@ QED
 
 (* ===== The composition ===== *)
 
-(* What the walk gives of g's forms between positions a and b, in
-   o2_stretch_stage's words. *)
+(* What the walk gives of g's forms between positions a and b.  The SSA fact
+   is the walk's row at each form, not wf_ssa: forms 38 and 41 do not have
+   wf_ssa.  The rows at 56 are the callees'. *)
 fun forms a b = ``
   MEM g (ctx_fn_names C) /\
   (!q h. 38 <= q /\ q <= 56 /\ MEM h (ctx_fn_names C) ==>
@@ -102,14 +131,12 @@ fun forms a b = ``
        out.fpo_function = form q g) /\
   (!q. ^a <= q /\ q <= ^b ==>
      o1_fn_shape_at ShapeO2 (stretch_ctx C form q g) (form q g) /\
-     wf_ssa (form q g))``;
+     o2_fn_row_djmp_inv q (form q g)) /\
+  (!h. MEM h (ctx_fn_names C) ==> o2_fn_row_djmp_inv 56 (form 56 h))``;
 
 (* The filling after RemoveUnused has taken form q to form q', with the
-   premises of its carry at form q. *)
+   label premise of its carry at form q; the rows give the opcode ones. *)
 fun removed q q' = ``
-  EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts (form ^q g)) /\
-  EVERY (\h. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts h))
-    (stretch_ctx C form ^q g).ctx_functions /\
   ctx_labels_bound (stretch_ctx C form ^q g) s.vs_labels /\
   (!fuel. gas_event_pad
             (\e. FST e = g /\
@@ -118,11 +145,10 @@ fun removed q q' = ``
             s.vs_gas_readings rs)``;
 
 (* FmpLowering's output to LoadElimination's input, one state.  Rows cited:
-   39 mid_dyn_sep_carry, 40 phi_elim, 41 sccp, 42 mid_dyn_sep_carry_42,
-   43 mm_dyn_sep_guard.  No DLOAD at 42: o2_no_dload_memmerge_input. *)
+   39 make_ssa, 40 phi_elim, 41 sccp, 42 scfg, 43 mm_dyn_sep_guard.
+   No DLOAD at 42: o2_no_dload_memmerge_input. *)
 Theorem o2_dyn_sep_guard_38_43:
   ^(forms ``38n`` ``43n``) /\
-  scfg_djmp_inv F (form 41 g) /\
   EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
     (fn_insts (form 42 g)) /\
   fn_entry_state (form 38 g) s /\
