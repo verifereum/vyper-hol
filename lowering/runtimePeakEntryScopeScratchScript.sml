@@ -1,0 +1,188 @@
+Theory runtimePeakEntryScopeScratch
+Ancestors
+  runtimePeakMemoryPackage runtimePeakMemoryStmt runtimePeakMemoryCode
+  loweringShapeDefs loweringShapeProps moduleLowering stmtLowering
+  compileEnv emitHelper venomInst list pred_set supportedExprTraverse
+  loweringStateRelDefs
+
+val outside = ``\es es' v. not_fresh_at es v \/ ~not_fresh_at es' v``
+
+val outside_code = ``\start cut finish.
+  !es es'. start.cs_next_var <= es.cs_next_var /\ es'.cs_next_var <= cut.cs_next_var ==>
+    EVERY (shape_inst_names (^outside es es')) (added_insts cut finish)``
+
+val region = ``\track window allowed binds first last.
+  if track then peak_region_with_scoped_extend_runs window allowed binds first last
+  else peak_target_region_step window allowed binds first last``
+
+val body_seam = ``\w targets start body_end.
+  shape_state body_end /\ start.cs_next_var <= body_end.cs_next_var /\
+  peak_region_with_scoped_extend_runs w targets {} start body_end``
+
+Theorem runtime_entry_region_compose_scope_text:
+  ^region track w t p a b /\ ^region track w t p b c /\
+  (* Only use this name premise at a run-bearing cut. Attach a kwarg
+     bind or dispatch prefix with peak_target_scoped_runs_after_plain_prefix. *)
+  (track ==> a.cs_next_var <= b.cs_next_var /\ b.cs_next_var <= c.cs_next_var /\
+    ^outside_code a b c) ==>
+  ^region track w t p a c
+Proof
+  cheat
+QED
+
+Theorem runtime_entry_plain_scope_text:
+  peak_target_region_step w t p b c /\ EVERY (\i. i.inst_opcode <> SETFMP) (added_insts b c) ==>
+  ^region track w t p b c
+Proof
+  cheat
+QED
+
+Theorem runtime_entry_case_seam_text:
+  (case stmt of
+     For id fty (Array arr) bound ss => T
+   | For id fty (Range lo hi) bound ss => T
+   | If cond yes no => T
+   | _ => F) /\
+  compile_stmt ce lc ty stmt a = (u,b) /\
+  ^body_seam w targets a b /\
+  ^region T w targets {} b c /\ b.cs_next_var <= c.cs_next_var /\ ^outside_code a b c ==>
+  ^region T w targets {} a c
+Proof
+  cheat
+QED
+
+Theorem runtime_entry_operands_scope_text:
+  es'.cs_next_var <= b.cs_next_var /\
+  shape_state b /\
+  cenv_shape_mode_ok (^outside es es') F b ce /\
+  EVERY (plain_operand (^outside es es') b) carried ==>
+  shape_fresh_names (^outside es es') b /\
+  cenv_shape_mode_ok (^outside es es') F b ce /\
+  EVERY (plain_operand (^outside es es') b) carried
+Proof
+  cheat
+QED
+
+Theorem runtime_entry_epilogue_scope_text:
+  shape_state b /\ es'.cs_next_var <= b.cs_next_var /\
+  EVERY (plain_operand (^outside es es') b) carried /\
+  shape_mode_step (^outside es es') F F compiler_label
+    (\st. EVERY (plain_operand (^outside es es') st) carried) epilogue (\u st. T) /\
+  epilogue b = (u,c) ==>
+  b.cs_next_var <= c.cs_next_var /\
+  EVERY (shape_inst_names (^outside es es')) (added_insts b c)
+Proof
+  cheat
+QED
+
+Theorem runtime_entry_control_suffix_scope_text:
+  shape_state b /\ es'.cs_next_var <= b.cs_next_var /\
+  plain_operand (^outside es es') b ret_pc /\ jump_label_ok target ==>
+  EVERY (shape_inst_names (^outside es es'))
+    (added_insts b (SND (emit_inst RET [ret_pc] [] b))) /\
+  EVERY (shape_inst_names (^outside es es'))
+    (added_insts b (SND (emit_jmp_if_not_terminated target b))) /\
+  EVERY (shape_inst_names (^outside es es'))
+    (added_insts b (SND
+      ((if block_is_terminated b then comp_return ()
+        else comp_ignore_bind
+          (if nr then compile_nonreentrant_unlock key transient view else comp_return ())
+          (emit_inst (case ret_ty of NONE => STOP | SOME _ => INVALID) [] [])) b)))
+Proof
+  cheat
+QED
+
+val job_seam = ``\es es' st job lbl.
+  external_job_shape_mode_ok (^outside es es') F st job /\
+  (case job of
+     ExternalLegacyJob (k,ce,args,cds,pay,nr,key,trans,view,fbody,rt) => k = lbl
+   | ExternalCommonJob common vars => common.ec_common_label = lbl)``
+
+Theorem runtime_entry_deferred_job_scope_text:
+  es'.cs_next_var <= st.cs_next_var /\
+  LIST_REL (^job_seam es es' st) jobs labels /\
+  MEM (ExternalCommonJob common vars) jobs ==>
+  shape_fresh_names (^outside es es') st /\
+  kwarg_vars_shape_mode (^outside es es') F st vars
+Proof
+  cheat
+QED
+
+Theorem runtime_entry_deferred_list_scope_text:
+  e.cs_next_var <= cut.cs_next_var /\
+  cs_extends e cut /\ ^outside_code a e cut /\
+  LIST_REL (\job lbl. !es es'. a.cs_next_var <= es.cs_next_var /\
+    es'.cs_next_var <= e.cs_next_var ==> ^job_seam es es' cut job lbl) jobs labels /\
+  compile_external_jobs jobs cut = (u,fin) /\
+  shape_state cut /\ compile_state_ok cut ==>
+  cut.cs_next_var <= fin.cs_next_var /\ ^outside_code a e fin
+Proof
+  cheat
+QED
+
+Theorem kwarg_capture_counter_slice:
+  EVERY (\(name,ty,e). ~supported_expr_exists (expr_shape_root_mode F) e) specs /\
+  shape_state g /\ compile_create_kwarg_allocas ce specs g = (vars,k) ==>
+  g.cs_next_var <= k.cs_next_var /\ shape_state k /\
+  kwarg_vars_shape_mode (\v. ~not_fresh_at g v) F k vars
+Proof
+  cheat
+QED
+
+Theorem external_groups_scope_after_piece:
+  compile_external_groups mid groups q = (jobs,cut) /\
+  EVERY (external_group_shape_mode_ok F) groups /\ shape_state q /\
+  plain_operand (\v. not_fresh_at p v) q mid /\
+  EVERY (external_job_shape_mode_ok (\v. not_fresh_at p v) F q) prev ==>
+  cs_extends q cut /\ q.cs_next_var <= cut.cs_next_var /\ shape_state cut /\
+  ^outside_code p q cut /\
+  !es es'. p.cs_next_var <= es.cs_next_var /\ es'.cs_next_var <= q.cs_next_var ==>
+    EVERY (external_job_shape_mode_ok (^outside es es') F cut) (prev ++ jobs)
+Proof
+  cheat
+QED
+
+val scoped_grouped_job = ``\w job lbl. case job of
+    ExternalLegacyJob (k,ce,args,cds,pay,nr,key,trans,view,fbody,rt) =>
+      k = lbl /\ (!st. compile_state_ok st ==>
+        peak_region_with_scoped_extend_runs w {} {} st
+          (SND (compile_external_function_body ce args nr key trans view fbody rt st)))
+  | ExternalCommonJob c vars =>
+      c.ec_common_label = lbl /\
+      (!st. compile_state_ok st /\ kwarg_vars_shape_mode (K T) F st vars ==>
+        peak_region_with_scoped_extend_runs w {} {} st
+          (SND (compile_common_function_body c.ec_env c.ec_pos_args vars
+            c.ec_nonreentrant c.ec_nkey c.ec_transient c.ec_view c.ec_body c.ec_return st)))``
+
+(* Induct after the dispatch prefix, then attach that prefix with prev empty. *)
+Theorem runtime_grouped_entry_scoped_tail:
+  compile_state_ok first /\ shape_state first /\ plain_operand (K T) first mid /\
+  EVERY (external_group_shape_mode_ok F) groups /\ fallback_shape_mode_ok F fb /\
+  EVERY (external_job_shape_mode_ok (\v. not_fresh_at first v) F first) prev /\
+  LIST_REL (^scoped_grouped_job w) prev prior_labels /\
+  LIST_REL (\g row. case g of
+      ExternalSingle (_,k,_) pkg => row = ([k],[])
+    | ExternalDefaults common entries specs off =>
+        row = (MAP (\(_,k,_,_). k) entries,[common.ec_common_label])) groups rows /\
+  labels = fb_label :: (FLAT (MAP FST rows) ++ prior_labels ++ FLAT (MAP SND rows)) /\
+  ALL_DISTINCT labels /\ set labels SUBSET allowed /\
+  (!lbl. MEM lbl labels ==> label_external first lbl) /\
+  EVERY (\g. case g of
+      ExternalSingle sel pkg => ^scoped_grouped_job w (ExternalLegacyJob pkg) (FST pkg)
+    | ExternalDefaults c entries specs off =>
+        (!vars. ^scoped_grouped_job w (ExternalCommonJob c vars) c.ec_common_label) /\
+        (!e ct st. MEM e (MAP (\(_,_,d). d) specs) /\ compile_state_ok st ==>
+          peak_target_region_step w {} {} st (SND (compile_expr c.ec_env ct e st)))) groups /\
+  (case fb of NONE => T | SOME (ce,pay,nr,key,trans,view,fbody,rt) =>
+    !st. compile_state_ok st ==> peak_region_with_scoped_extend_runs w {} {} st
+      (SND (compile_fallback_body ce pay nr key trans view fbody rt st))) /\
+  compile_external_groups mid groups first = (jobs,dispatch_end) /\
+  emit_inst JMP [Label fb_label] [] dispatch_end = (u,cut) /\
+  compile_external_jobs (prev ++ jobs) cut = ((),jobs_end) /\
+  new_block fb_label jobs_end = (v,fb_start) /\
+  (case fb of NONE => compile_empty_revert | SOME (ce,pay,nr,key,trans,view,fbody,rt) =>
+    compile_fallback_body ce pay nr key trans view fbody rt) fb_start = ((),last) ==>
+  peak_region_with_scoped_extend_runs w allowed (set labels) first last
+Proof
+  cheat
+QED
