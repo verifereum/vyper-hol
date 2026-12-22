@@ -14443,6 +14443,83 @@ QED
 
 Finalise compile_extend_array_shape[local]
 
+Theorem extend_finish_shape_mode:
+  shape_mode_step F F compiler_label
+    (\st. cenv_shape_mode_ok F st ce /\ plain_operand st dst /\ plain_operand st staged)
+    (do dst_len <- compile_ptr_load ce.ce_is_ctor ce.ce_imm_alloca loc dst;
+        src_len <- emit_op MLOAD [staged];
+        total <- emit_op ADD [dst_len;src_len];
+        fits <- emit_op LT [total;Lit (n2w (SUC cap))];
+        emit_void ASSERT [fits];
+        src_data <- emit_op ADD [staged;Lit 32w];
+        dst_data <- emit_op ADD [dst;Lit (n2w (word_scale loc))];
+        off <- emit_op MUL [dst_len;Lit (n2w (elem_size_in_location ce loc elem))];
+        dst_start <- emit_op ADD [dst_data;off];
+        (case loc of
+           LocStorage => compile_copy_elements_to_slots ce src_data dst_start elem src_len F
+         | LocTransient => compile_copy_elements_to_slots ce src_data dst_start elem src_len T
+         | LocMemory => do bytes <- emit_op MUL [src_len;Lit (n2w (elem_size_in_location ce loc elem))];
+                           compile_copy_memory_dynamic dst_start src_data bytes od
+         | LocCode => do words <- emit_op MUL [src_len;Lit (n2w (elem_size_in_location ce loc elem DIV 32))];
+                         compile_word_copy_loop_base src_data dst_start words LocMemory LocCode
+                           ce.ce_is_ctor ce.ce_imm_alloca;
+                         comp_return () od
+         | LocCalldata => emit_void INVALID []);
+        compile_ptr_store ce.ce_is_ctor ce.ce_imm_alloca loc dst total od) (\u st. T)
+Proof
+  qabbrev_tac `inputs = \st. cenv_shape_mode_ok F st ce /\ plain_operand st dst /\ plain_operand st staged` >>
+  `shape_mode_stable F inputs` by
+    simp[Abbr `inputs`, shape_stable_conj_mode, cenv_shape_ok_stable_mode, stmt_shape_stable_plain_mode] >>
+  stmt_bind `\x st. plain_operand st x /\ inputs st` `dst_len`
+    (append_framed `\st. plain_operand st dst /\ plain_operand st staged`
+       compile_ptr_load_cenv_shape_mode >> simp[Abbr `inputs`]) >>
+  stmt_bind `\x st. plain_operand st x /\ plain_operand st dst_len /\ inputs st` `src_len`
+    (simp[Abbr `inputs`] >> append_emit) >>
+  qabbrev_tac `len_inputs = \st. plain_operand st src_len /\ plain_operand st dst_len /\ inputs st` >>
+  stmt_bind `\x st. plain_operand st x /\ len_inputs st` `total_op`
+    (simp[Abbr `len_inputs`, Abbr `inputs`] >> append_emit) >>
+  qabbrev_tac `live = \st. plain_operand st total_op /\ len_inputs st` >>
+  stmt_bind `\x st. plain_operand st x /\ live st` `fits` (simp[Abbr `live`, Abbr `len_inputs`, Abbr `inputs`] >> append_emit) >>
+  stmt_sequence `\u st. live st` (simp[Abbr `live`, Abbr `len_inputs`, Abbr `inputs`] >> append_void) >>
+  stmt_bind `\p st. plain_operand st p /\ live st` `src_data`
+    (simp[Abbr `live`, Abbr `len_inputs`, Abbr `inputs`] >> append_emit) >>
+  stmt_bind `\p st. plain_operand st p /\ plain_operand st src_data /\ live st` `dst_data`
+    (simp[Abbr `live`, Abbr `len_inputs`, Abbr `inputs`] >> append_emit) >>
+  stmt_bind `\off st. plain_operand st off /\ plain_operand st dst_data /\ plain_operand st src_data /\ live st` `off`
+    (simp[Abbr `live`, Abbr `len_inputs`, Abbr `inputs`] >> append_emit) >>
+  stmt_bind `\p st. plain_operand st p /\ plain_operand st src_data /\ live st` `dst_start`
+    (simp[Abbr `live`, Abbr `len_inputs`, Abbr `inputs`] >> append_emit) >>
+  stmt_sequence `\u st. cenv_shape_mode_ok F st ce /\ plain_operand st dst /\ plain_operand st total_op`
+    (simp[Abbr `live`, Abbr `len_inputs`, Abbr `inputs`] >> suspend "copy") >>
+  irule shape_step_conseq_mode >> irule_at Any compile_ptr_store_cenv_shape_mode >> simp[]
+QED
+
+Resume extend_finish_shape_mode[copy]:
+  qabbrev_tac `tail = \st. cenv_shape_mode_ok F st ce /\ plain_operand st dst /\ plain_operand st total_op` >>
+  `shape_mode_stable F tail` by
+    simp[Abbr `tail`, shape_stable_conj_mode, cenv_shape_ok_stable_mode, stmt_shape_stable_plain_mode] >>
+  Cases_on `loc` >> simp[]
+  >~ [`compile_copy_memory_dynamic _ _ _`] >-
+    (stmt_bind `\n st. plain_operand st n /\ plain_operand st dst_start /\ plain_operand st src_data /\
+       tail st` `bytes_op` (simp[Abbr `tail`] >> append_emit) >>
+     append_framed `\st. tail st` compile_copy_memory_dynamic_shape_mode >> simp[Abbr `tail`, shape_stable_conj_mode, cenv_shape_ok_stable_mode, stmt_shape_stable_plain_mode])
+  >~ [`compile_word_copy_loop_base _ _ _ _ _ _ _`] >-
+    (stmt_bind `\n st. plain_operand st n /\ plain_operand st dst_start /\ plain_operand st src_data /\
+       tail st` `words_op` (simp[Abbr `tail`] >> append_emit) >>
+     stmt_sequence `\u st. tail st` (suspend "word") >>
+     irule shape_step_return_mode >> simp[])
+  >~ [`emit_void INVALID []`] >- (simp[Abbr `tail`] >> append_void) >>
+  append_framed `\st. tail st` (cj 3 compile_store_slots_shape_mode) >>
+  simp[Abbr `tail`, shape_stable_conj_mode, cenv_shape_ok_stable_mode, stmt_shape_stable_plain_mode]
+QED
+
+Resume extend_finish_shape_mode[word]:
+  append_framed `\st. tail st` compile_word_copy_loop_base_shape_mode >>
+  simp[Abbr `tail`, shape_stable_conj_mode, cenv_shape_ok_stable_mode, stmt_shape_stable_plain_mode] >> simp[cenv_shape_mode_ok_def]
+QED
+
+Finalise extend_finish_shape_mode
+
 Theorem compile_extend_shape:
   !bt e cenv lctx ty internal.
     shape_mode_step F internal compiler_label (\st. cenv_shape_mode_ok F st cenv)
