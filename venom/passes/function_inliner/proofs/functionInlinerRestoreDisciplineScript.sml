@@ -6051,6 +6051,89 @@ Proof
   asm_simp_tac bool_ss [ADD_CLAUSES, LET_THM]
 QED
 
+Triviality restore_decode_bypass_image:
+  i.inst_opcode <> PHI ==>
+  (inl_decode_suffix_opcode (scfg_bypass_image A B target l i) <=> inl_decode_suffix_opcode i) /\
+  (!x. MEM (Var x) (scfg_bypass_image A B target l i).inst_operands ==> MEM (Var x) i.inst_operands) /\
+  ((MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ADD; LT; ASSERT] \/
+    MEM (scfg_bypass_image A B target l i).inst_opcode [MLOAD; ILOAD; SHA3; ADD; LT; ASSERT]) ==>
+   scfg_bypass_image A B target l i = i)
+Proof
+  strip_tac >> Cases_on `is_terminator i.inst_opcode`
+  >- (`!j. is_terminator j.inst_opcode ==>
+         ~inl_decode_suffix_opcode j /\ ~MEM j.inst_opcode [MLOAD; ILOAD; SHA3; ADD; LT; ASSERT]` by
+        (gen_tac >> Cases_on `j.inst_opcode` >>
+         simp[inl_decode_suffix_opcode_def, pure_decode_opcode_def, operand_only_opcode_def, is_terminator_def]) >>
+      metis_tac[scfg_bypass_image_classes, scfg_bypass_image_var]) >>
+  simp[scfg_bypass_image_ordinary]
+QED
+
+Triviality restore_decode_slices_bypass:
+  scfg_bypass_hyp fn a b out /\ EVERY no_phis fn.fn_blocks /\
+  extend_restore_ok fn.fn_blocks opening j mids closing r /\
+  extend_decode_window_ok fn opening j mids closing r ==>
+  extend_decode_window_ok out (scfg_bypass_block a b opening) j
+    (MAP (scfg_bypass_block a b) (FILTER (\bb. bb.bb_label <> b.bb_label) mids))
+    (scfg_bypass_block a b closing) r
+Proof
+  strip_tac >>
+  `wf_function fn` by metis_tac[scfg_bypass_old_static, scfg_static_wf] >>
+  `MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\ EVERY (\bb. MEM bb fn.fn_blocks) mids /\
+    j < LENGTH opening.bb_instructions /\ r < LENGTH closing.bb_instructions /\
+    (EL j opening.bb_instructions).inst_opcode = DALLOCA` by fs[extend_restore_ok_def, LET_THM] >>
+  qabbrev_tac `image = scfg_bypass_block a b` >>
+  `image opening = image closing <=> opening = closing` by
+    metis_tac[Abbr `image`, scfg_bypass_block_label, venomExecProofsTheory.same_label_same_block] >>
+  `EL j (image opening).bb_instructions = EL j opening.bb_instructions` by
+    metis_tac[Abbr `image`, inl_restore_bypass_anchors, MEM] >>
+  `!bb. LENGTH (image bb).bb_instructions = LENGTH bb.bb_instructions` by
+    simp[Abbr `image`, scfg_bypass_block_def] >>
+  PURE_REWRITE_TAC [restore_decode_windows_slices] >> strip_tac >> gen_tac >> strip_tac >>
+  qpat_assum `extend_decode_window_ok fn _ _ _ _ _`
+    (mp_tac o REWRITE_RULE [restore_decode_windows_slices]) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (qspec_then `root` mp_tac) >> impl_tac >- metis_tac[] >> strip_tac >>
+  `!bb lo hi. MEM (bb,lo,hi) (^restore_decode_slices opening j mids closing r) ==>
+     ^restore_decode_slice (pointer_derived_vars out {root}) root
+       (\k. EL k (image bb).bb_instructions) lo hi` suffices_by
+    (strip_tac >> simp_tac bool_ss [EVERY_MEM, pairTheory.FORALL_PROD] >>
+     rpt gen_tac >> strip_tac >> rename1 `MEM (new_bb:basic_block,lo:num,hi:num) _` >>
+     `?src. new_bb = image src /\ MEM (src,lo,hi) (^restore_decode_slices opening j mids closing r)` by
+       (qpat_x_assum `!bb lo hi. MEM (bb,lo,hi) _ ==> _` kall_tac >>
+        qpat_x_assum `EVERY (\(_,_,_). _) _` kall_tac >>
+        Cases_on `opening = closing`
+        >- (qexists_tac `closing` >> fs[]) >>
+        `image opening <> image closing` by metis_tac[] >>
+        qpat_x_assum `MEM (new_bb,lo,hi) _` mp_tac >>
+        asm_simp_tac bool_ss [MEM, MEM_MAP, MEM_APPEND, MEM_FILTER, pairTheory.PAIR_EQ] >>
+        metis_tac[]) >>
+     qpat_assum `!bb lo hi. MEM (bb,lo,hi) _ ==> _` (qspecl_then [`src`,`lo`,`hi`] mp_tac) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     qpat_x_assum `new_bb = image src` SUBST_ALL_TAC >>
+     simp_tac bool_ss [pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND, Abbr `image`]) >>
+  rpt gen_tac >> strip_tac >>
+  `MEM bb fn.fn_blocks /\ hi <= LENGTH bb.bb_instructions` by
+    (qpat_assum `MEM (bb,lo,hi) _` mp_tac >> Cases_on `opening = closing` >>
+     fs[MEM_MAP, MEM_APPEND, EVERY_MEM] >> metis_tac[LESS_IMP_LESS_OR_EQ, LESS_EQ_REFL]) >>
+  mp_tac (Q.INST [`P` |-> `pointer_derived_vars fn {root}`, `Q` |-> `pointer_derived_vars out {root}`,
+    `old` |-> `\k. EL k bb.bb_instructions`, `new` |-> `\k. EL k (image (bb:basic_block)).bb_instructions`]
+    restore_decode_slice_image) >> impl_tac
+  >- (rpt conj_tac
+      >- (qpat_assum `EVERY (\(_,_,_). _) _`
+            (qspec_then `(bb,lo,hi)` mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+          impl_tac >- first_assum ACCEPT_TAC >>
+          simp_tac bool_ss [pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND])
+      >- metis_tac[inl_restore_bypass_derived] >>
+      rpt gen_tac >> strip_tac >> `p < LENGTH bb.bb_instructions` by decide_tac >>
+      `(EL p bb.bb_instructions).inst_opcode <> PHI` by
+        (drule_all (Q.INST [`k` |-> `p`] restore_no_phi_position) >> simp_tac bool_ss []) >>
+      `EL p (image bb).bb_instructions =
+         scfg_bypass_image a.bb_label b.bb_label (HD (bb_succs b)) bb.bb_label
+           (EL p bb.bb_instructions)` by simp[Abbr `image`, scfg_bypass_block_def, EL_MAP] >>
+      asm_simp_tac bool_ss [] >> irule restore_decode_bypass_image >> first_assum ACCEPT_TAC) >>
+  disch_then ACCEPT_TAC
+QED
+
 Theorem inl_restore_discipline_chain:
   scfg_chain_hyp fn a b /\ inl_restore_discipline fn ==>
   inl_restore_discipline (scfg_chain fn a b)
