@@ -932,7 +932,21 @@ Theorem reachable_fn_word_kind:
     !i u w. MEM i (fn_insts (reachable_fn f)) /\ i.inst_opcode = EQ /\
             i.inst_operands = [Var u; Var w] ==> u IN WK \/ w IN WK
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  conj_tac >- simp[unitShapeDefsTheory.reachable_fn_def] >>
+  reverse conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      `i.inst_opcode <> PHI` by simp[] >>
+      drule_all unitShapeDefsTheory.reachable_fn_insts_nonphi >> metis_tac[]) >>
+  fs[word_kind_closed_def] >> rpt gen_tac >> strip_tac >>
+  drule unitShapeDefsTheory.reachable_fn_insts_mem >> strip_tac >>
+  rename1 `inst = reachable_inst f lbl orig` >>
+  gvs[unitShapeDefsTheory.reachable_inst_fields] >>
+  qpat_x_assum `!j x. MEM j (fn_insts f) /\ MEM x j.inst_outputs /\ _ ==> _`
+    (qspecl_then [`orig`,`v`] mp_tac) >> simp[] >>
+  Cases_on `orig.inst_opcode = PHI` >>
+  fs[unitShapeDefsTheory.reachable_inst_fields] >>
+  metis_tac[unitShapeDefsTheory.reachable_inst_fields]
 QED
 
 (* Kernel to fn_pv: a word-kind set closed over a function's instructions at
