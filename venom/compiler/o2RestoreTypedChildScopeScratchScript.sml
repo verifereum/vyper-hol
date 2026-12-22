@@ -743,6 +743,40 @@ val child_outputs = ``
   \sc sc'. {v | ?i. MEM i (added_insts sc sc') /\ MEM v i.inst_outputs}
 ``;
 
+(* Statement-only cut for the second conjunct of typed_child_full_window_fence. *)
+Theorem typed_child_operand_origin:
+  acyclic_struct_metadata ce.ce_struct_fields /\ compile_state_ok sc /\
+  plain_operand (K T) sc dst /\ plain_operand (K T) sc src /\
+  compile_store_memory_typed ce dst dty src sty sc = ((),sc') ==>
+  !i x. MEM i (added_insts sc sc') /\ MEM (Var x) i.inst_operands ==>
+    not_fresh_at sc x \/ x IN ^child_outputs sc sc'
+Proof
+  cheat
+QED
+
+(* Statement-only census of the three relevant staging-prefix writers. *)
+Theorem typed_stage_source_prefix_writers:
+  ^typed_stage_site ce src sty elem sa scratch sf fn opening a mids closing r
+    src_base off src_elem dst_elem sc sc' /\ compile_state_ok sa ==>
+  ?base_name off_name elem_name ctr i_base i_off i_elem pre mid1 mid2 post.
+    src_base = Var base_name /\ off = Var off_name /\ src_elem = Var elem_name /\
+    i_base.inst_opcode = ADD /\ i_base.inst_operands = [src;Lit 32w] /\
+    i_base.inst_outputs = [base_name] /\
+    i_off.inst_opcode = MUL /\
+    i_off.inst_operands = [Var ctr;Lit (n2w (type_memory_bytes ce sty))] /\
+    i_off.inst_outputs = [off_name] /\
+    i_elem.inst_opcode = ADD /\ i_elem.inst_operands = [src_base;off] /\
+    i_elem.inst_outputs = [elem_name] /\
+    added_insts sa sc = pre ++ [i_base] ++ mid1 ++ [i_off] ++ mid2 ++ [i_elem] ++ post /\
+    not_fresh_at sc base_name /\ not_fresh_at sc off_name /\ not_fresh_at sc elem_name /\
+    (!i. MEM i (added_insts sa sc) ==>
+      (MEM base_name i.inst_outputs ==> i = i_base) /\
+      (MEM off_name i.inst_outputs ==> i = i_off) /\
+      (MEM elem_name i.inst_outputs ==> i = i_elem))
+Proof
+  cheat
+QED
+
 Theorem typed_child_surrounding_writer_closure:
   R SUBSET pointer_derived_vars fn {root} /\ R SUBSET A /\
   A DIFF R SUBSET ^child_outputs sc sc' /\
