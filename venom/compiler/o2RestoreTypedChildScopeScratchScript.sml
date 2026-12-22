@@ -1,0 +1,1218 @@
+Theory o2RestoreTypedChildScopeScratch
+Ancestors
+  o2LoweringNamesUsersScratch loweringShapeDefs bodyFullExtendCodeCuts
+  typedCopyDomain pointerConfinedDefs pointerClosure functionInlinerRestoreContract
+  loweringCallBudgetHistory loweringStateRelDefs compilerInstructionSuffix
+  runtimePeakMemoryCode slotLoopFirstRepeat stmtLowering compileEnv context fragExec venomInst
+  loweringShapeRules emitHelper exprLoweringProps
+  pred_set list
+
+val decode_copy_scope = ``
+  \first last R A.
+    cs_extends first last /\ first.cs_next_var <= last.cs_next_var /\ R SUBSET A /\
+    (!v. v IN A ==> not_fresh_at last v) /\
+    (!v. v IN A DIFF R ==> ~not_fresh_at first v /\
+      ?i. MEM i (added_insts first last) /\ MEM v i.inst_outputs) /\
+    (!i x. MEM i (added_insts first last) /\ MEM (Var x) i.inst_operands ==>
+      not_fresh_at last x) /\
+    (!i x y. MEM i (added_insts first last) /\
+      is_pointer_preserving_op i.inst_opcode /\ MEM (Var x) i.inst_operands /\
+      x IN A /\ MEM y i.inst_outputs ==> y IN A) /\
+    (!i x. MEM i (added_insts first last) /\
+      MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT] /\
+      MEM (Var x) i.inst_operands ==> x NOTIN A)
+``;
+
+Triviality decode_copy_scope_unchanged:
+  cs_extends first last /\ first.cs_next_var <= last.cs_next_var /\
+  added_insts first last = [] /\ (!v. v IN R ==> not_fresh_at first v) ==>
+  ^decode_copy_scope first last R R
+Proof
+  simp[SUBSET_REFL] >> metis_tac[loweringShapeDefsTheory.not_fresh_at_mono]
+QED
+
+Triviality decode_copy_scope_trans:
+  ^decode_copy_scope first mid R A /\ ^decode_copy_scope mid last A B ==>
+  ^decode_copy_scope first last R B
+Proof
+  simp_tac bool_ss [] >> strip_tac >>
+  drule_all_then SUBST1_TAC compilerInstructionSuffixTheory.added_insts_append >>
+  `!v. v IN B /\ not_fresh_at mid v ==> v IN A` by
+    (rpt strip_tac >> CCONTR_TAC >> gvs[IN_DIFF]) >>
+  simp_tac bool_ss [MEM_APPEND] >>
+  rpt conj_tac
+  >- metis_tac[cs_extends_trans]
+  >- metis_tac[arithmeticTheory.LESS_EQ_TRANS]
+  >- metis_tac[SUBSET_TRANS]
+  >- (gen_tac >> disch_tac >> Cases_on `v IN A`
+      >- (gvs[IN_DIFF] >> metis_tac[]) >>
+      `~not_fresh_at mid v /\ ?i. MEM i (added_insts mid last) /\ MEM v i.inst_outputs`
+        by (qpat_assum `!v. v IN B DIFF A ==> _` irule >> fs[IN_DIFF]) >>
+      metis_tac[loweringShapeDefsTheory.not_fresh_at_mono])
+  >- (rpt strip_tac >> metis_tac[loweringShapeDefsTheory.not_fresh_at_mono]) >>
+  rpt strip_tac >> metis_tac[SUBSET_DEF]
+QED
+
+val decode_copy_action = ``
+  \pre (f:compile_state -> 'a # compile_state) post.
+    !st R u st'. (!v. v IN R ==> not_fresh_at st v) /\ pre st R /\
+      f st = (u,st') ==>
+    ?A. ^decode_copy_scope st st' R A /\ post u st' A
+``;
+
+val decode_copy_result_action = inst [alpha |-> beta] decode_copy_action;
+val decode_copy_operand_action = inst [alpha |-> ``:operand``] decode_copy_action;
+val decode_copy_string_action = inst [alpha |-> ``:string``] decode_copy_action;
+val decode_copy_unit_action = inst [alpha |-> ``:unit``] decode_copy_action;
+
+Triviality decode_copy_bind:
+  ^decode_copy_action pre f mid /\
+  (!x. ^decode_copy_result_action (mid x) (g x) post) ==>
+  ^decode_copy_result_action pre (comp_bind f g) post
+Proof
+  simp_tac bool_ss [] >> strip_tac >> rpt gen_tac >>
+  simp_tac bool_ss [comp_bind_def, LET_THM, pairTheory.UNCURRY] >>
+  Cases_on `f st` >> simp_tac bool_ss [pairTheory.FST, pairTheory.SND] >> strip_tac >>
+  rename1 `f st = (x,b)` >>
+  qpat_x_assum `!st R u st'. _ ==> _` (qspecl_then [`st`,`R`,`x`,`b`] mp_tac) >>
+  asm_simp_tac bool_ss [] >> disch_then (qx_choose_then `A` strip_assume_tac) >>
+  qpat_x_assum `!x st R v st'. _ ==> _` (qspecl_then [`x`,`b`,`A`,`u`,`st'`] mp_tac) >>
+  asm_simp_tac bool_ss [] >> disch_then (qx_choose_then `B` strip_assume_tac) >>
+  qexists_tac `B` >> asm_simp_tac bool_ss [] >>
+  mp_tac (BETA_RULE (Q.INST [`first` |-> `st`, `mid` |-> `b`, `last` |-> `st'`]
+    decode_copy_scope_trans)) >>
+  asm_rewrite_tac[]
+QED
+
+val decode_reads = ``\ops R. ?v. MEM (Var v) ops /\ v IN R``;
+val decode_sensitive = ``\opc. MEM opc [MLOAD; ILOAD; SHA3; ASSERT]``;
+val decode_allocated = ``\st ops. !v. MEM (Var v) ops ==> not_fresh_at st v``;
+
+Triviality decode_copy_emit_op:
+  ^decode_copy_operand_action
+    (\st R. ^decode_allocated st ops /\
+      ((^decode_sensitive opc \/ clean /\ is_pointer_preserving_op opc) ==> ~^decode_reads ops R))
+    (emit_op opc ops)
+    (\out st A. ^decode_allocated st [out] /\
+      (clean ==> ~^decode_reads [out] A))
+Proof
+  simp_tac bool_ss [] >> rpt strip_tac >>
+  drule_then strip_assume_tac loweringShapeRulesTheory.emit_op_facts >>
+  drule_then strip_assume_tac added_insts_emit_op >>
+  `cs_extends st st'` by fs[ci_mono_def] >>
+  gvs[] >> rename1 `~not_fresh_at st out` >>
+  Cases_on `is_pointer_preserving_op opc /\ ^decode_reads ops R`
+  >- (qexists_tac `out INSERT R` >>
+      `~MEM (Var out) ops` by metis_tac[] >>
+      fs[mk_inst_def, SUBSET_DEF, IN_DIFF] >>
+      metis_tac[loweringShapeDefsTheory.not_fresh_at_mono, arithmeticTheory.LESS_EQ_ADD]) >>
+  qexists_tac `R` >>
+  fs[mk_inst_def, SUBSET_DEF, IN_DIFF] >>
+  metis_tac[loweringShapeDefsTheory.not_fresh_at_mono, arithmeticTheory.LESS_EQ_ADD]
+QED
+
+Triviality decode_copy_emit_inst:
+  ^decode_copy_unit_action
+    (\st R. ^decode_allocated st ops /\
+      ((is_pointer_preserving_op opc /\ outs <> [] \/ ^decode_sensitive opc) ==>
+        ~^decode_reads ops R))
+    (emit_inst opc ops outs) (\u st A. T)
+Proof
+  simp_tac bool_ss [] >> rpt strip_tac >>
+  drule_then strip_assume_tac added_insts_emit_inst >>
+  `st'.cs_next_var = st.cs_next_var` by
+    (gvs[loweringShapeRulesTheory.emit_inst_eq]) >>
+  qexists_tac `R` >> fs[ci_mono_def, mk_inst_def, SUBSET_DEF, IN_DIFF] >>
+  Cases_on `outs` >> fs[not_fresh_at_def] >>
+  rpt strip_tac >> metis_tac[]
+QED
+
+Triviality decode_copy_keeps_allocated:
+  ^decode_copy_scope a b R A /\ ^decode_allocated a ops ==>
+  ^decode_allocated b ops /\ (~^decode_reads ops R ==> ~^decode_reads ops A)
+Proof
+  simp_tac bool_ss [] >> rpt strip_tac >>
+  metis_tac[IN_DIFF, loweringShapeDefsTheory.not_fresh_at_mono]
+QED
+
+val decode_safe = ``\st R ops. ^decode_allocated st ops /\ ~^decode_reads ops R``;
+
+Triviality decode_copy_conseq:
+  ^decode_copy_action pre f post /\ (!st R. pre' st R ==> pre st R) /\
+  (!u st R. post u st R ==> post' u st R) ==>
+  ^decode_copy_action pre' f post'
+Proof
+  simp_tac bool_ss [] >> rpt strip_tac >>
+  `pre st R` by (first_assum irule >> asm_rewrite_tac[]) >>
+  qpat_x_assum `!st R u st'. _` (qspecl_then [`st`,`R`,`u`,`st'`] mp_tac) >>
+  asm_simp_tac bool_ss [] >>
+  disch_then (qx_choose_then `A` strip_assume_tac) >>
+  `post' u st' A` by (qpat_assum `!u st R. post u st R ==> _` irule >> asm_rewrite_tac[]) >>
+  qexists_tac `A` >> rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Triviality decode_copy_frame:
+  ^decode_copy_action pre f post ==>
+  ^decode_copy_action
+    (\st R. pre st R /\ ^decode_allocated st ops /\ ^decode_safe st R safe)
+    f (\u st A. post u st A /\ ^decode_allocated st ops /\ ^decode_safe st A safe)
+Proof
+  simp_tac bool_ss [] >> rpt strip_tac >>
+  qpat_x_assum `!st R u st'. _` (qspecl_then [`st`,`R`,`u`,`st'`] mp_tac) >>
+  asm_simp_tac bool_ss [] >>
+  disch_then (qx_choose_then `A` strip_assume_tac) >>
+  map_every (fn operands =>
+    mp_tac (BETA_RULE (Q.INST [`a` |-> `st`, `b` |-> `st'`, `ops` |-> operands]
+      decode_copy_keeps_allocated)) >>
+    (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+    strip_tac) [`safe`,`ops`] >>
+  qexists_tac `A` >> rpt conj_tac >>
+  FIRST [first_assum ACCEPT_TAC,
+    qpat_assum `~(?v. MEM (Var v) safe /\ v IN R) ==> _` mp_tac >>
+    asm_simp_tac bool_ss [NOT_EXISTS_THM, DE_MORGAN_THM]]
+QED
+
+Triviality decode_copy_return:
+  ^decode_copy_action (\st R. T) (return v) (\out st R. out = v)
+Proof
+  simp_tac bool_ss [comp_return_def, pairTheory.PAIR_EQ] >> rpt strip_tac >> gvs[] >>
+  qexists_tac `R` >> simp[added_insts_def, cs_extends_refl]
+QED
+
+Triviality decode_copy_labels:
+  (!tag. ^decode_copy_string_action
+        (\st R. T) (fresh_label tag) (\u st R. T)) /\
+  (!lbl. ^decode_copy_string_action (\st R. T) (new_block lbl) (\u st R. T))
+Proof
+  simp_tac bool_ss [] >> rpt strip_tac >> qexists_tac `R` >>
+  mp_tac (BETA_RULE (Q.INST [`first` |-> `st`, `last` |-> `st'`]
+    decode_copy_scope_unchanged))
+  >- (drule added_insts_fresh_label >> fs[ci_mono_def] >> gvs[fresh_label_def]) >>
+  drule added_insts_new_block >> fs[ci_mono_def] >> gvs[new_block_def]
+QED
+
+Triviality decode_copy_fresh_var:
+  ^decode_copy_string_action
+    (\st R. T) fresh_var (\v st R. ^decode_safe st R [Var v])
+Proof
+  simp_tac bool_ss [] >> rpt strip_tac >>
+  mp_tac (Q.SPEC `st` ci_mono_fresh_var) >> asm_simp_tac bool_ss [pairTheory.SND, ci_mono_def] >>
+  strip_tac >>
+  `added_insts st st' = []` by
+    (gvs[fresh_var_def, added_insts_def, state_insts_def, all_blocks_def] >>
+     rewrite_tac[GSYM LENGTH_APPEND, DROP_LENGTH_NIL]) >>
+  qexists_tac `R` >> conj_tac
+  >- (mp_tac (BETA_RULE (Q.INST [`first` |-> `st`, `last` |-> `st'`]
+        decode_copy_scope_unchanged)) >> gvs[]) >>
+  gvs[fresh_var_def, not_fresh_at_def, ASCIInumbersTheory.toString_inj] >>
+  strip_tac >> first_x_assum drule >>
+  disch_then (qspec_then `st.cs_next_var` mp_tac) >> simp[]
+QED
+
+Triviality decode_copy_next:
+  ^decode_copy_action req f out /\
+  (!st R. ^decode_allocated st ops /\ ^decode_safe st R safe ==> req st R) /\
+  (!x. ^decode_copy_result_action
+    (\st R. out x st R /\ ^decode_allocated st ops /\ ^decode_safe st R safe) (g x) post) ==>
+  ^decode_copy_result_action
+    (\st R. ^decode_allocated st ops /\ ^decode_safe st R safe) (comp_bind f g) post
+Proof
+  rule_assum_tac BETA_RULE >> strip_tac >> irule decode_copy_bind >>
+  qexists_tac `\x st R. out x st R /\ ^decode_allocated st ops /\ ^decode_safe st R safe` >>
+  conj_tac >- (rule_assum_tac (SIMP_RULE bool_ss []) >> simp_tac bool_ss [] >> first_assum ACCEPT_TAC) >>
+  irule decode_copy_conseq >>
+  qexistsl_tac [`\x st R. out x st R /\ ^decode_allocated st ops /\ ^decode_safe st R safe`,
+               `\st R. req st R /\ ^decode_allocated st ops /\ ^decode_safe st R safe`] >>
+  conj_tac >- simp_tac bool_ss [] >>
+  conj_tac >- (simp_tac bool_ss [] >> metis_tac[]) >>
+  irule decode_copy_frame >> first_assum ACCEPT_TAC
+QED
+
+val decode_step_ss = srw_ss () ++ rewrites
+  [is_pointer_preserving_op_def, NOT_EXISTS_THM, DE_MORGAN_THM];
+
+fun decode_emit opc args clean = Q.INST [`opc` |-> opc, `ops` |-> args,
+  `clean` |-> (if clean then `T` else `F`)] decode_copy_emit_op;
+
+fun decode_step th =
+  CONV_TAC (RATOR_CONV (RAND_CONV (DEPTH_CONV BETA_CONV))) >>
+  irule (MATCH_MP (ONCE_REWRITE_RULE [GSYM AND_IMP_INTRO] decode_copy_next) th) >>
+  conj_tac >- (simp_tac decode_step_ss [] >> metis_tac[]);
+
+fun decode_keep allocated excluded =
+  let
+    val ops = Parse.Term (allocated @ [QUOTE ":operand list"])
+    val safe = Parse.Term (excluded @ [QUOTE ":operand list"])
+  in
+    irule decode_copy_conseq >>
+    qexistsl_tac [`\u st R. T`, `\st R. ^decode_allocated st ^ops /\ ^decode_safe st R ^safe`] >>
+    conj_tac >- simp_tac bool_ss [] >>
+    conj_tac >- (simp_tac decode_step_ss [] >> metis_tac[])
+  end;
+
+Triviality decode_emit_void:
+  emit_void opc ops = emit_inst opc ops []
+Proof
+  simp[FUN_EQ_THM, emitHelperTheory.emit_void_def, emitHelperTheory.emit_inst_def]
+QED
+
+Triviality decode_copy_dyn_prefix:
+  (!length. ^decode_copy_unit_action (\st R.
+    ^decode_allocated st [dst] /\ ^decode_safe st R [src;length])
+    (k length) (\u st R. T)) ==>
+  ^decode_copy_unit_action (\st R. ^decode_allocated st [dst] /\ ^decode_safe st R [src])
+    (do length <- emit_op MLOAD [src];
+        too_long <- emit_op GT [length; Lit (n2w capacity)];
+        ok <- emit_op ISZERO [too_long];
+        emit_void ASSERT [ok];
+        emit_void MSTORE [dst;length];
+        k length
+     od) (\u st R. T)
+Proof
+  strip_tac >> PURE_REWRITE_TAC [decode_emit_void, comp_ignore_bind_def] >>
+  decode_step (decode_emit `MLOAD` `[src]` true) >>
+  qx_gen_tac `length` >> decode_keep `[dst]` `[src;length]` >>
+  decode_step (decode_emit `GT` `[length;Lit (n2w capacity)]` true) >>
+  qx_gen_tac `too_long` >> decode_keep `[dst]` `[src;length;too_long]` >>
+  decode_step (decode_emit `ISZERO` `[too_long]` true) >>
+  qx_gen_tac `ok` >> decode_keep `[dst]` `[src;length;ok]` >>
+  decode_step (Q.INST [`opc` |-> `ASSERT`, `ops` |-> `[ok]`, `outs` |-> `[]`]
+    decode_copy_emit_inst) >>
+  gen_tac >> decode_keep `[dst]` `[src;length]` >>
+  decode_step (Q.INST [`opc` |-> `MSTORE`, `ops` |-> `[dst;length]`, `outs` |-> `[]`]
+    decode_copy_emit_inst) >>
+  gen_tac >> CONV_TAC (RATOR_CONV (RAND_CONV (DEPTH_CONV BETA_CONV))) >>
+  decode_keep `[dst]` `[src;length]` >>
+  first_assum (fn th => ACCEPT_TAC (Q.SPEC `length` th))
+QED
+
+fun decode_inst opc args outs =
+  decode_step (Q.INST [`opc` |-> opc, `ops` |-> args, `outs` |-> outs]
+    decode_copy_emit_inst);
+
+fun decode_label th tag = decode_step (Q.SPEC tag (CONJUNCT1 th));
+fun decode_block th lbl = decode_step (Q.SPEC lbl (CONJUNCT2 th));
+
+Triviality decode_copy_array_loop:
+  (!dp sp. ^decode_copy_unit_action
+    (\st R. ^decode_allocated st [dp] /\ ^decode_safe st R [sp])
+    (child dp sp) (\u st R. T)) ==>
+  ^decode_copy_unit_action (\st R. ^decode_allocated st [dst] /\ ^decode_safe st R [src;length])
+    (do cond_lbl <- fresh_label cond_tag;
+        body_lbl <- fresh_label body_tag;
+        exit_lbl <- fresh_label exit_tag;
+        counter <- fresh_var;
+        emit_inst ASSIGN [Lit 0w] [counter];
+        emit_inst JMP [Label cond_lbl] [];
+        new_block cond_lbl;
+        lt_op <- emit_op LT [Var counter;length];
+        done_op <- emit_op ISZERO [lt_op];
+        emit_inst JNZ [done_op; Label exit_lbl; Label body_lbl] [];
+        new_block body_lbl;
+        src_off <- emit_op MUL [Var counter; Lit (n2w src_sz)];
+        dst_off <- emit_op MUL [Var counter; Lit (n2w dst_sz)];
+        sp <- emit_op ADD [src;src_off];
+        dp <- emit_op ADD [dst;dst_off];
+        child dp sp;
+        new_ctr <- emit_op ADD [Var counter; Lit 1w];
+        emit_inst ASSIGN [new_ctr] [counter];
+        emit_inst JMP [Label cond_lbl] [];
+        new_block exit_lbl;
+        return ()
+     od) (\u st R. T)
+Proof
+  strip_tac >> PURE_REWRITE_TAC [comp_ignore_bind_def] >>
+  decode_label decode_copy_labels `cond_tag` >>
+  qx_gen_tac `cond_lbl` >> decode_keep `[dst]` `[src;length]` >>
+  decode_label decode_copy_labels `body_tag` >>
+  qx_gen_tac `body_lbl` >> decode_keep `[dst]` `[src;length]` >>
+  decode_label decode_copy_labels `exit_tag` >>
+  qx_gen_tac `exit_lbl` >> decode_keep `[dst]` `[src;length]` >>
+  decode_step decode_copy_fresh_var >>
+  qx_gen_tac `counter` >> decode_keep `[dst]` `[src;length;Var counter]` >>
+  decode_inst `ASSIGN` `[Lit 0w]` `[counter]` >>
+  gen_tac >> decode_keep `[dst]` `[src;length;Var counter]` >>
+  decode_inst `JMP` `[Label cond_lbl]` `[]` >>
+  gen_tac >> decode_keep `[dst]` `[src;length;Var counter]` >>
+  decode_block decode_copy_labels `cond_lbl` >>
+  gen_tac >> decode_keep `[dst]` `[src;length;Var counter]` >>
+  decode_step (decode_emit `LT` `[Var counter;length]` true) >>
+  qx_gen_tac `lt_op` >> decode_keep `[dst]` `[src;Var counter;lt_op]` >>
+  decode_step (decode_emit `ISZERO` `[lt_op]` true) >>
+  qx_gen_tac `done_op` >> decode_keep `[dst;done_op]` `[src;Var counter]` >>
+  decode_inst `JNZ` `[done_op;Label exit_lbl;Label body_lbl]` `[]` >>
+  gen_tac >> decode_keep `[dst]` `[src;Var counter]` >>
+  decode_block decode_copy_labels `body_lbl` >>
+  gen_tac >> decode_keep `[dst]` `[src;Var counter]` >>
+  decode_step (decode_emit `MUL` `[Var counter;Lit (n2w src_sz)]` true) >>
+  qx_gen_tac `src_off` >> decode_keep `[dst]` `[src;Var counter;src_off]` >>
+  decode_step (decode_emit `MUL` `[Var counter;Lit (n2w dst_sz)]` true) >>
+  qx_gen_tac `dst_off` >> decode_keep `[dst;dst_off]` `[src;Var counter;src_off]` >>
+  decode_step (decode_emit `ADD` `[src;src_off]` true) >>
+  qx_gen_tac `sp` >> decode_keep `[dst;dst_off]` `[sp;Var counter]` >>
+  decode_step (decode_emit `ADD` `[dst;dst_off]` false) >>
+  qx_gen_tac `dp` >> decode_keep `[dp]` `[sp;Var counter]` >>
+  first_assum (decode_step o Q.SPECL [`dp`,`sp`]) >>
+  gen_tac >> decode_keep `[]` `[Var counter]` >>
+  decode_step (decode_emit `ADD` `[Var counter; Lit 1w]` true) >>
+  qx_gen_tac `new_ctr` >> decode_keep `[]` `[new_ctr]` >>
+  decode_inst `ASSIGN` `[new_ctr]` `[counter]` >>
+  gen_tac >> decode_keep `[]` `[]` >>
+  decode_inst `JMP` `[Label cond_lbl]` `[]` >>
+  gen_tac >> decode_keep `[]` `[]` >>
+  decode_block decode_copy_labels `exit_lbl` >>
+  gen_tac >> CONV_TAC (RATOR_CONV (RAND_CONV (DEPTH_CONV BETA_CONV))) >>
+  irule decode_copy_conseq >>
+  qexistsl_tac [`\(u:unit) st R. u = ()`, `\st R. T`] >>
+  simp_tac bool_ss [decode_copy_return]
+QED
+
+Triviality decode_copy_memory:
+  ^decode_copy_unit_action
+    (\st R. ^decode_allocated st [dst;src]) (compile_copy_memory dst src n)
+    (\u st R. T)
+Proof
+  Cases_on `n` >> PURE_REWRITE_TAC [compile_copy_memory_def, decode_emit_void] >>
+  irule decode_copy_conseq
+  >- (qexistsl_tac [`\(u:unit) st R. u = ()`, `\st R. T`] >>
+      simp_tac bool_ss [decode_copy_return]) >>
+  qexistsl_tac [`\(u:unit) st R. T`,
+    `\st R. ^decode_allocated st [dst;src;Lit (n2w (SUC n'))] /\
+       ((is_pointer_preserving_op MCOPY /\ ([]:string list) <> [] \/ ^decode_sensitive MCOPY) ==>
+         ~^decode_reads [dst;src;Lit (n2w (SUC n'))] R)`] >>
+  conj_tac >- simp_tac bool_ss [] >>
+  conj_tac >- simp_tac decode_step_ss [] >>
+  irule decode_copy_emit_inst
+QED
+
+val decode_store_action = ``
+  \dst src m. ^decode_copy_unit_action
+    (\st R. ^decode_allocated st [dst] /\ ^decode_safe st R [src]) m (\u st R. T)
+``;
+
+val decode_store_conv = RATOR_CONV (RATOR_CONV BETA_CONV) THENC RATOR_CONV BETA_CONV THENC BETA_CONV;
+val decode_store_unfold = CONV_TAC decode_store_conv;
+
+Triviality decode_store_raw:
+  ^decode_store_action dst src (compile_copy_memory dst src n)
+Proof
+  decode_store_unfold >> irule decode_copy_conseq >>
+  qexistsl_tac [`\(u:unit) st R. T`, `\st R. ^decode_allocated st [dst;src]`] >>
+  conj_tac >- simp_tac bool_ss [] >>
+  conj_tac >- (simp_tac (srw_ss ()) [] >> metis_tac[]) >>
+  CONV_TAC (DEPTH_CONV BETA_CONV) >> ACCEPT_TAC (BETA_RULE decode_copy_memory)
+QED
+
+fun decode_copy_finish opc args =
+  CONV_TAC (RATOR_CONV (RAND_CONV (DEPTH_CONV BETA_CONV))) >>
+  irule decode_copy_conseq >>
+  qexistsl_tac [`\(u:unit) st R. T`, `\st R. ^decode_allocated st ^args /\
+    ((is_pointer_preserving_op ^opc /\ ([]:string list) <> [] \/ ^decode_sensitive ^opc) ==>
+      ~^decode_reads ^args R)`] >>
+  conj_tac >- simp_tac bool_ss [] >>
+  conj_tac >- (simp_tac decode_step_ss [] >> metis_tac[]) >>
+  irule decode_copy_emit_inst;
+
+Triviality decode_copy_word_arm:
+  ^decode_store_action dst src
+    (do value <- emit_op MLOAD [src]; emit_void MSTORE [dst;value] od)
+Proof
+  decode_store_unfold >> PURE_REWRITE_TAC [decode_emit_void] >>
+  decode_step (decode_emit `MLOAD` `[src]` true) >>
+  qx_gen_tac `copied` >> decode_copy_finish ``MSTORE`` ``[dst;copied]:operand list``
+QED
+
+Triviality decode_copy_bytestring_arm:
+  ^decode_store_action dst src (compile_store_bytestring src dst)
+Proof
+  decode_store_unfold >>
+  PURE_REWRITE_TAC [compile_store_bytestring_def, compile_bytestring_copy_len_def, decode_emit_void] >>
+  CONV_TAC (RATOR_CONV (RAND_CONV (REDEPTH_CONV (BETA_CONV ORELSEC REWR_CONV comp_bind_assoc)))) >>
+  decode_step (decode_emit `MLOAD` `[src]` true) >>
+  qx_gen_tac `len` >> decode_keep `[dst]` `[src;len]` >>
+  decode_step (decode_emit `NOT` `[Lit 31w]` true) >>
+  qx_gen_tac `mask` >> decode_keep `[dst]` `[src;len;mask]` >>
+  decode_step (decode_emit `ADD` `[len;Lit 31w]` true) >>
+  qx_gen_tac `padded` >> decode_keep `[dst]` `[src;padded;mask]` >>
+  decode_step (decode_emit `AND` `[padded;mask]` true) >>
+  qx_gen_tac `rounded` >> decode_keep `[dst]` `[src;rounded]` >>
+  decode_step (decode_emit `ADD` `[rounded;Lit 32w]` true) >>
+  qx_gen_tac `copy_sz` >> decode_copy_finish ``MCOPY`` ``[dst;src;copy_sz]:operand list``
+QED
+
+Triviality decode_copy_field_offset:
+  ^decode_copy_operand_action
+    (\st R. ^decode_allocated st [offset_base] /\ (clean ==> ~^decode_reads [offset_base] R))
+    (compile_with_byte_offset offset_base off)
+    (\out st R. ^decode_allocated st [out] /\ (clean ==> ~^decode_reads [out] R))
+Proof
+  Cases_on `off` >> PURE_REWRITE_TAC [compile_with_byte_offset_clauses]
+  >- (simp_tac bool_ss [comp_return_def, pairTheory.PAIR_EQ] >> rpt strip_tac >> gvs[] >>
+      qexists_tac `R` >> simp[added_insts_def, cs_extends_refl]) >>
+  irule decode_copy_conseq >>
+  qexistsl_tac
+    [`\out st R. ^decode_allocated st [out] /\ (clean ==> ~^decode_reads [out] R)`,
+     `\st R. ^decode_allocated st [offset_base;Lit (n2w (SUC n))] /\
+      ((^decode_sensitive ADD \/ clean /\ is_pointer_preserving_op ADD) ==>
+       ~^decode_reads [offset_base;Lit (n2w (SUC n))] R)`] >>
+  conj_tac >- simp_tac bool_ss [] >>
+  conj_tac >- simp_tac decode_step_ss [] >>
+  irule decode_copy_emit_op
+QED
+
+fun decode_field_offset operand off clean =
+  decode_step (Q.INST [`offset_base` |-> operand, `off` |-> off,
+    `clean` |-> (if clean then `T` else `F`)] decode_copy_field_offset);
+
+fun decode_field_cons g =
+  (decode_store_unfold >> PURE_REWRITE_TAC [comp_ignore_bind_def] >>
+   decode_field_offset `dst` `d` false >>
+   qx_gen_tac `dp` >> decode_keep `[dst;dp]` `[src]` >>
+   decode_field_offset `src` `s` true >>
+   qx_gen_tac `sp` >> decode_keep `[dst;dp]` `[src;sp]` >>
+   first_assum (decode_step o CONV_RULE decode_store_conv o Q.SPECL [`dp`,`sp`]) >>
+   gen_tac >> CONV_TAC (RATOR_CONV (RAND_CONV (DEPTH_CONV BETA_CONV))) >>
+   decode_keep `[dst]` `[src]` >>
+   first_assum (ACCEPT_TAC o CONV_RULE decode_store_conv)) g;
+
+Triviality decode_copy_fields_cons:
+  (!dp sp. ^decode_store_action dp sp
+    (compile_store_memory_typed ce dp dt sp st)) /\
+  ^decode_store_action dst src
+    (compile_typed_copy_fields ce dst src dts sts
+      (d + type_memory_bytes ce dt) (s + type_memory_bytes ce st)) ==>
+  ^decode_store_action dst src
+    (compile_typed_copy_fields ce dst src (dt::dts) (st::sts) d s)
+Proof
+  strip_tac >> PURE_ONCE_REWRITE_TAC [compile_store_memory_typed_def] >>
+  PURE_REWRITE_TAC [LET_THM] >> decode_field_cons
+QED
+
+Triviality decode_copy_fixed_array_arm:
+  ((!dp sp. ^decode_store_action dp sp
+    (compile_store_memory_typed ce dp dt sp st)) ==>
+    ^decode_store_action dst src (compile_copy_sarray_typed ce dst dt src st n))
+  /\
+  ((type_memory_bytes ce dt = type_memory_bytes ce st /\
+    ~is_abi_dynamic ce.ce_struct_fields dt) ==>
+    ^decode_store_action dst src (compile_copy_sarray_typed ce dst dt src st n))
+Proof
+  conj_tac >> strip_tac >> decode_store_unfold >>
+  PURE_ONCE_REWRITE_TAC [compile_store_memory_typed_def] >> PURE_REWRITE_TAC [LET_THM] >>
+  CONV_TAC (RATOR_CONV (RAND_CONV (DEPTH_CONV BETA_CONV))) >>
+  ASM_REWRITE_TAC [comp_ignore_bind_def] >> REPEAT IF_CASES_TAC >>
+  FIRST [MATCH_ACCEPT_TAC (CONV_RULE decode_store_conv decode_store_raw),
+    decode_keep `[dst]` `[src;Lit (n2w n)]` >>
+    ho_match_mp_tac (REWRITE_RULE [comp_ignore_bind_def] decode_copy_array_loop) >>
+    qx_genl_tac [`dp`,`sp`] >>
+    first_assum (ACCEPT_TAC o CONV_RULE decode_store_conv o Q.SPECL [`dp`,`sp`])]
+QED
+
+fun decode_dynamic_array g =
+  (decode_store_unfold >>
+   PURE_ONCE_REWRITE_TAC [compile_store_memory_typed_def] >>
+   PURE_REWRITE_TAC [LET_THM] >>
+   CONV_TAC (RATOR_CONV (RAND_CONV (DEPTH_CONV BETA_CONV))) >>
+   ho_match_mp_tac decode_copy_dyn_prefix >>
+   qx_gen_tac `length` >> decode_keep `[dst]` `[src;length]` >>
+   decode_step (decode_emit `ADD` `[src;Lit 32w]` true) >>
+   qx_gen_tac `src_data` >> decode_keep `[dst]` `[src_data;length]` >>
+   decode_step (decode_emit `ADD` `[dst;Lit 32w]` false) >>
+   qx_gen_tac `dst_data` >>
+   CONV_TAC (RATOR_CONV (RAND_CONV (DEPTH_CONV BETA_CONV))) >>
+   ASM_REWRITE_TAC [] >>
+   decode_keep `[dst_data]` `[src_data;length]`) g;
+
+val decode_dynamic_raw =
+  PURE_REWRITE_TAC [compile_copy_memory_dynamic_def, decode_emit_void] >>
+  qmatch_goalsub_rename_tac `emit_op MUL [length;Lit (n2w (type_memory_bytes ce elem_ty))]` >>
+  decode_step (decode_emit `MUL` `[length;Lit (n2w (type_memory_bytes ce elem_ty))]` true) >>
+  qx_gen_tac `data_sz` >> decode_keep `[dst_data]` `[src_data;data_sz]` >>
+  CONV_TAC (RATOR_CONV (RAND_CONV (DEPTH_CONV BETA_CONV))) >>
+  irule decode_copy_conseq >>
+  qexistsl_tac [`\(u:unit) st R. T`, `\st R.
+    ^decode_allocated st [dst_data;src_data;data_sz] /\
+    ((is_pointer_preserving_op MCOPY /\ ([]:string list) <> [] \/ ^decode_sensitive MCOPY) ==>
+      ~^decode_reads [dst_data;src_data;data_sz] R)`] >>
+  conj_tac >- simp_tac bool_ss [] >>
+  conj_tac >- (simp_tac decode_step_ss [] >> metis_tac[]) >>
+  irule decode_copy_emit_inst;
+
+Triviality decode_copy_dynamic_array_arm:
+  ((!dp sp. ^decode_store_action dp sp
+    (compile_store_memory_typed ce dp dt sp st)) ==>
+    ^decode_store_action dst src (compile_copy_dynarray_typed ce dst dt cap src st))
+  /\
+  (dt = st ==>
+    ^decode_store_action dst src (compile_copy_dynarray_typed ce dst dt cap src st))
+Proof
+  conj_tac
+  >- (strip_tac >> Cases_on `dt = st`
+      >- (qpat_x_assum `dt = st` SUBST_ALL_TAC >> decode_dynamic_array >> decode_dynamic_raw) >>
+      decode_dynamic_array >> PURE_REWRITE_TAC [comp_ignore_bind_def] >>
+      ho_match_mp_tac (REWRITE_RULE [comp_ignore_bind_def] decode_copy_array_loop) >>
+      qx_genl_tac [`dp`,`sp`] >> first_assum (ACCEPT_TAC o CONV_RULE decode_store_conv o Q.SPECL [`dp`,`sp`])) >>
+  disch_then SUBST_ALL_TAC >> decode_dynamic_array >> decode_dynamic_raw
+QED
+
+Triviality decode_copy_struct_cons:
+  (case ALOOKUP sfs name of SOME pair => pair | NONE => (dt,sz)) = (st,ssz) /\
+  (!dp sp. ^decode_store_action dp sp
+    (compile_store_memory_typed ce dp dt sp st)) /\
+  ^decode_store_action dst src (compile_struct_typed_copy ce dst src dfs sfs (d + sz) (s + ssz)) ==>
+  ^decode_store_action dst src
+    (compile_struct_typed_copy ce dst src ((name,dt,sz)::dfs) sfs d s)
+Proof
+  strip_tac >>
+  `(case ALOOKUP sfs name of SOME (ft,n) => (ft,n) | NONE => (dt,sz)) = (st,ssz)` by
+    (Cases_on `ALOOKUP sfs name` >> fs[] >> Cases_on `x` >> fs[]) >>
+  PURE_ONCE_REWRITE_TAC [compile_store_memory_typed_def] >>
+  asm_rewrite_tac [LET_THM, pairTheory.UNCURRY] >> decode_field_cons
+QED
+
+val decode_copy_nil =
+  rpt gen_tac >> disch_tac >>
+  PURE_REWRITE_TAC [compile_store_memory_typed_def] >>
+  decode_store_unfold >> irule decode_copy_conseq >>
+  qexistsl_tac [`\(u:unit) st R. u = ()`, `\st R. T`] >>
+  simp_tac bool_ss [decode_copy_return];
+
+val decode_copy_array_ih =
+  qpat_assum `!ds ss dp sp. _`
+    (qspecl_then [`type_memory_bytes ce dt`,`type_memory_bytes ce st`] mp_tac) >>
+  rpt gen_tac >> impl_tac >- asm_rewrite_tac[] >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then ACCEPT_TAC;
+
+Triviality decode_typed_copy_scope:
+  (!ce dst dty src sty. acyclic_struct_metadata ce.ce_struct_fields ==>
+    ^decode_store_action dst src (compile_store_memory_typed ce dst dty src sty)) /\
+  (!ce dst src dtys stys d s. acyclic_struct_metadata ce.ce_struct_fields ==>
+    ^decode_store_action dst src (compile_typed_copy_fields ce dst src dtys stys d s)) /\
+  (!ce dst dt src st n. acyclic_struct_metadata ce.ce_struct_fields ==>
+    ^decode_store_action dst src (compile_copy_sarray_typed ce dst dt src st n)) /\
+  (!ce dst dt cap src st. acyclic_struct_metadata ce.ce_struct_fields ==>
+    ^decode_store_action dst src (compile_copy_dynarray_typed ce dst dt cap src st)) /\
+  (!ce dst src dfs sfs d s. acyclic_struct_metadata ce.ce_struct_fields ==>
+    ^decode_store_action dst src (compile_struct_typed_copy ce dst src dfs sfs d s))
+Proof
+  ho_match_mp_tac compile_store_memory_typed_ind >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >> disch_tac >>
+       asm_simp_tac bool_ss [Once compile_store_memory_typed_def] >>
+       IF_CASES_TAC >- ACCEPT_TAC (SIMP_RULE bool_ss [] decode_copy_word_arm) >>
+       IF_CASES_TAC >- ACCEPT_TAC (SIMP_RULE bool_ss [] decode_copy_bytestring_arm) >>
+       Cases_on `dty` >> Cases_on `sty` >>
+       simp_tac (srw_ss ()) [] >>
+       fs[] >>
+       FIRST [MATCH_ACCEPT_TAC (SIMP_RULE (srw_ss ()) [] decode_store_raw),
+         first_assum ACCEPT_TAC,
+         qmatch_goalsub_rename_tac `bound_CASE src_len _ _` >>
+         Cases_on `src_len` >> fs[] >>
+         qmatch_goalsub_rename_tac `bound_CASE dst_len _ _` >>
+         Cases_on `dst_len` >> fs[] >>
+         FIRST [first_assum ACCEPT_TAC, MATCH_ACCEPT_TAC (SIMP_RULE (srw_ss ()) [] decode_store_raw)]]) >>
+  conj_tac >- decode_copy_nil >>
+  conj_tac >- decode_copy_nil >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >> disch_tac >>
+       irule decode_copy_fields_cons >>
+       conj_tac
+       >- (qpat_assum `!ds ss dp sp. _`
+             (qspecl_then [`type_memory_bytes ce dty`,`type_memory_bytes ce sty`] mp_tac) >>
+           asm_simp_tac bool_ss []) >>
+       qpat_assum `!ds ss. _`
+         (qspecl_then [`type_memory_bytes ce dty`,`type_memory_bytes ce sty`] mp_tac) >>
+       asm_simp_tac bool_ss []) >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >> disch_tac >>
+       rename1 `compile_copy_sarray_typed ce dst dt src st n` >>
+       Cases_on `type_memory_bytes ce dt = type_memory_bytes ce st /\
+         ~is_abi_dynamic ce.ce_struct_fields dt`
+       >- (irule (CONJUNCT2 decode_copy_fixed_array_arm) >> asm_rewrite_tac[]) >>
+       irule (CONJUNCT1 decode_copy_fixed_array_arm) >>
+       decode_copy_array_ih) >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >> disch_tac >>
+       rename1 `compile_copy_dynarray_typed ce dst dt cap src st` >>
+       Cases_on `dt = st`
+       >- (irule (CONJUNCT2 decode_copy_dynamic_array_arm) >> asm_rewrite_tac[]) >>
+       irule (CONJUNCT1 decode_copy_dynamic_array_arm) >>
+       decode_copy_array_ih) >>
+  conj_tac >- decode_copy_nil >>
+  rpt gen_tac >> strip_tac >> disch_tac >>
+  Cases_on `case ALOOKUP sfs name of NONE => (dty,dst_sz) | SOME p => p` >>
+  rename1 `(case ALOOKUP sfs name of NONE => (dty,dst_sz) | SOME p => p) = (src_ty,src_sz)` >>
+  irule decode_copy_struct_cons >>
+  qexistsl_tac [`src_sz`,`src_ty`] >>
+  Cases_on `ALOOKUP sfs name` >> fs[] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
+(* Candidate statement, by read. Here R is the set of incoming derived names.
+   The conclusion is a closed superset for the child plane of the proof. *)
+Theorem typed_child_decode_scope:
+  acyclic_struct_metadata ce.ce_struct_fields /\
+  compile_state_ok sc /\
+  plain_operand (K T) sc dst /\ plain_operand (K T) sc src /\
+  (!v. v IN R ==> not_fresh_at sc v) /\
+  (!v. src = Var v ==> v NOTIN R) /\
+  compile_store_memory_typed ce dst dty src sty sc = ((),sc') ==>
+  ?A. R SUBSET A /\
+    (!v. v IN A DIFF R ==>
+      ?i. MEM i (added_insts sc sc') /\ MEM v i.inst_outputs) /\
+    (!i x y. MEM i (added_insts sc sc') /\
+      is_pointer_preserving_op i.inst_opcode /\ MEM (Var x) i.inst_operands /\
+      x IN A /\ MEM y i.inst_outputs ==> y IN A) /\
+    (!i x. MEM i (added_insts sc sc') /\
+      MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT] /\
+      MEM (Var x) i.inst_operands ==> x NOTIN A)
+
+Proof
+  strip_tac >>
+  qspecl_then [`ce`,`dst`,`dty`,`src`,`sty`] mp_tac
+    (CONJUNCT1 decode_typed_copy_scope) >>
+  simp[plain_operand_def] >>
+  disch_then (qspecl_then [`sc`,`R`,`sc'`] mp_tac) >>
+  impl_tac >- (fs[plain_operand_def] >> metis_tac[]) >>
+  disch_then (qx_choose_then `A` strip_assume_tac) >>
+  qexists_tac `A` >> asm_rewrite_tac[] >> metis_tac[]
+QED
+
+val typed_stage_site = ``
+  \ce src sty elem sa scratch sf fn opening a mids closing r src_base off src_elem dst_elem sc sc'.
+    sty <> elem /\
+    stage_extend_source ce src sty elem sa = (scratch,sf) /\
+    fn_has_code sa sf fn /\
+    extend_restore_ok fn.fn_blocks opening a mids closing r /\
+    MEM (EL a opening.bb_instructions) (added_insts sa sf) /\
+    ?len payload bytes count dst_base dst_off
+      after_load after_mul before_alloc after_alloc after_read after_store
+      after_src_base before_loop loop loop_body after_off after_dst_off after_src_elem.
+      emit_op MLOAD [src] sa = (len,after_load) /\
+      emit_op MUL [len; Lit (n2w (type_memory_bytes ce elem))] after_load =
+        (payload,after_mul) /\
+      emit_op ADD [Lit 32w; payload] after_mul = (bytes,before_alloc) /\
+      compile_alloc_dynamic bytes before_alloc = (scratch,after_alloc) /\
+      emit_op MLOAD [src] after_alloc = (count,after_read) /\
+      emit_void MSTORE [scratch;count] after_read = ((),after_store) /\
+      emit_op ADD [src;Lit 32w] after_store = (src_base,after_src_base) /\
+      emit_op ADD [scratch;Lit 32w] after_src_base = (dst_base,before_loop) /\
+      begin_slot_loop "typed_elem_copy" count before_loop = (loop,loop_body) /\
+      emit_op MUL [Var (FST loop); Lit (n2w (type_memory_bytes ce sty))]
+        loop_body = (off,after_off) /\
+      emit_op MUL [Var (FST loop); Lit (n2w (type_memory_bytes ce elem))]
+        after_off = (dst_off,after_dst_off) /\
+      emit_op ADD [src_base;off] after_dst_off = (src_elem,after_src_elem) /\
+      emit_op ADD [dst_base;dst_off] after_src_elem = (dst_elem,sc) /\
+      compile_store_memory_typed ce dst_elem elem src_elem sty sc = ((),sc') /\
+      end_slot_loop loop sc' = ((),sf)
+``;
+
+val typed_child_in_extend = ``
+  \ce dst loc elem cap sty vv st st' fn opening a mids closing r root
+    src_base off src_elem dst_elem sc sc'.
+    compile_extend_array ce dst loc elem cap sty vv st = ((),st') /\
+    compile_state_ok st /\ shape_state st /\
+    cenv_shape_mode_ok (K T) F st ce /\
+    value_shape_ok (not_fresh_at st) st vv /\ plain_operand (not_fresh_at st) st dst /\
+    acyclic_struct_metadata ce.ce_struct_fields /\ wf_function fn /\
+    (EL a opening.bb_instructions).inst_outputs = [root] /\
+    MEM (EL r closing.bb_instructions) (added_insts st st') /\
+    fn_has_code st st' fn /\
+    restore_extend_instruction_scope fn st st' /\
+    ?src sa sf.
+      unwrap_value ce vv st = (src,sa) /\
+      ^typed_stage_site ce src sty elem sa (Var root) sf fn opening a mids closing r
+        src_base off src_elem dst_elem sc sc'
+``;
+
+Theorem typed_child_source_add_and_offset_excluded:
+  ^typed_child_in_extend ce dst loc elem cap sty vv st st' fn opening a mids closing r root
+    src_base off src_elem dst_elem sc sc' /\
+  inl_restore_confined fn opening a mids closing r ==>
+  !v. (src_elem = Var v \/ off = Var v) ==>
+    not_fresh_at sc v /\ v NOTIN pointer_derived_vars fn {root}
+Proof
+  cheat
+QED
+
+val child_outputs = ``
+  \sc sc'. {v | ?i. MEM i (added_insts sc sc') /\ MEM v i.inst_outputs}
+``;
+
+val typed_outputs_between = ``
+  \a b.
+    cs_extends a b /\ a.cs_next_var <= b.cs_next_var /\
+    !n. a.cs_next_var <= n /\ n < b.cs_next_var ==>
+      STRING #"%" (toString n) IN ^child_outputs a b
+``;
+
+val typed_writer_action = ``
+  \(m:'a compiler). !a x b. m a = (x,b) ==> ^typed_outputs_between a b
+``;
+
+Triviality typed_outputs_between_append:
+  ^typed_outputs_between a b /\ ^typed_outputs_between b c ==> ^typed_outputs_between a c
+Proof
+  simp_tac bool_ss [] >> strip_tac >>
+  drule_all_then SUBST1_TAC added_insts_append >>
+  simp_tac (srw_ss ()) [MEM_APPEND] >>
+  rpt conj_tac
+  >- metis_tac[cs_extends_trans]
+  >- metis_tac[arithmeticTheory.LESS_EQ_TRANS] >>
+  rpt strip_tac >> Cases_on `n < b.cs_next_var`
+  >- (qpat_assum `!k. a.cs_next_var <= k /\ _ ==> _`
+        (qspec_then `n` (mp_tac o SIMP_RULE (srw_ss ()) [])) >>
+      impl_tac >- asm_rewrite_tac[] >> disch_then (qx_choose_then `writer` strip_assume_tac) >>
+      qexists_tac `writer` >> simp[]) >>
+  `b.cs_next_var <= n` by decide_tac >>
+  qpat_assum `!k. b.cs_next_var <= k /\ _ ==> _`
+    (qspec_then `n` (mp_tac o SIMP_RULE (srw_ss ()) [])) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then (qx_choose_then `writer` strip_assume_tac) >> qexists_tac `writer` >> simp[]
+QED
+
+Triviality typed_writer_bind:
+  ^typed_writer_action m /\ (!x. ^(inst [alpha |-> beta] typed_writer_action) (k x)) ==>
+  ^(inst [alpha |-> beta] typed_writer_action) (comp_bind m k)
+Proof
+  simp_tac bool_ss [] >> strip_tac >> rpt gen_tac >>
+  Cases_on `m a` >> rename1 `m a = (v,mid)` >>
+  asm_simp_tac bool_ss [comp_bind_def, LET_THM, pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND] >> strip_tac >>
+  mp_tac (Q.SPECL [`a`,`mid`,`b`] (Q.GENL [`a`,`b`,`c`] (BETA_RULE typed_outputs_between_append))) >>
+  impl_tac >- (conj_tac
+    >- (qpat_assum `!s p t. m s = _ ==> _` (qspecl_then [`a`,`v`,`mid`] mp_tac) >> asm_simp_tac bool_ss []) >>
+    qpat_assum `!y s p t. k y s = _ ==> _` (qspecl_then [`v`,`mid`,`x`,`b`] mp_tac) >> asm_simp_tac bool_ss []) >>
+  simp_tac bool_ss []
+QED
+
+Triviality typed_writer_no_mint:
+  (!a. ci_mono a (SND (m a)) /\ (SND (m a)).cs_next_var = a.cs_next_var) ==>
+  ^typed_writer_action m
+Proof
+  simp_tac bool_ss [] >> rpt strip_tac >>
+  first_x_assum (qspec_then `a` mp_tac) >> fs[ci_mono_def]
+QED
+
+Triviality typed_writer_primitives:
+  ^typed_writer_action (comp_return x) /\
+  ^(inst [alpha |-> ``:string``] typed_writer_action) (fresh_label tag) /\
+  ^(inst [alpha |-> ``:string``] typed_writer_action) (new_block label) /\
+  ^(inst [alpha |-> ``:unit``] typed_writer_action) (emit_inst opc ops outs)
+Proof
+  rpt conj_tac >> irule typed_writer_no_mint >>
+  simp[ci_mono_comp_return, ci_mono_fresh_label, ci_mono_new_block,
+    ci_mono_emit_inst, comp_return_def, fresh_label_def, new_block_def, emit_inst_eq]
+QED
+
+Triviality typed_writer_emit_op:
+  ^(inst [alpha |-> ``:operand``] typed_writer_action) (emit_op opc ops)
+Proof
+  simp_tac bool_ss [] >> rpt strip_tac >>
+  drule added_insts_emit_op >> drule emit_op_facts >> simp[] >>
+  strip_tac >> strip_tac >> gvs[ci_mono_def, mk_inst_def] >>
+  rpt strip_tac >> `n = a.cs_next_var` by decide_tac >> gvs[emit_op_eq]
+QED
+
+Triviality typed_writer_counter:
+  (!v. ^typed_writer_action (k v)) ==>
+  ^typed_writer_action (do v <- fresh_var; emit_inst ASSIGN [Lit 0w] [v]; k v od)
+Proof
+  simp_tac bool_ss [] >> strip_tac >> rpt gen_tac >>
+  Cases_on `fresh_var a` >> rename1 `fresh_var a = (v,mid)` >>
+  Cases_on `emit_inst ASSIGN [Lit 0w] [v] mid` >> rename1 `emit_inst ASSIGN _ _ _ = (u,ini)` >>
+  asm_simp_tac bool_ss [comp_bind_def, comp_ignore_bind_def, LET_THM,
+    pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND] >> strip_tac >>
+  mp_tac (Q.SPECL [`a`,`ini`,`b`] (Q.GENL [`a`,`b`,`c`] (BETA_RULE typed_outputs_between_append))) >>
+  disch_then MATCH_MP_TAC >> reverse conj_tac
+  >- (first_x_assum (qspecl_then [`v`,`ini`,`x`,`b`] mp_tac) >> asm_simp_tac bool_ss []) >>
+  drule added_insts_emit_inst >>
+  mp_tac (Q.SPEC `a` ci_mono_fresh_var) >> simp[] >> rpt strip_tac >>
+  `cs_extends a mid /\ cs_extends mid ini` by fs[ci_mono_def] >>
+  `added_insts a mid = []` by
+    gvs[fresh_var_def, added_insts_def, state_insts_def, all_blocks_def, DROP_LENGTH_NIL] >>
+  drule_all_then SUBST1_TAC added_insts_append >>
+  `ini.cs_next_var = mid.cs_next_var` by gvs[emit_inst_eq] >>
+  `v = STRING #"%" (toString a.cs_next_var) /\ mid.cs_next_var = a.cs_next_var + 1`
+    by gvs[fresh_var_def] >>
+  simp[mk_inst_def] >> metis_tac[cs_extends_trans]
+QED
+
+val typed_writer_rules = CONJUNCTS typed_writer_primitives @ [typed_writer_emit_op];
+val typed_writer_counter_bind = PURE_REWRITE_RULE [comp_ignore_bind_def] typed_writer_counter;
+
+fun typed_writer_tac extra =
+  let
+    val rules = typed_writer_rules @ extra
+  in
+    rpt (FIRST (map MATCH_ACCEPT_TAC (rules @ map BETA_RULE rules) @
+        [first_assum MATCH_ACCEPT_TAC, first_assum (MATCH_ACCEPT_TAC o BETA_RULE),
+         ho_match_mp_tac typed_writer_counter, ho_match_mp_tac typed_writer_counter_bind,
+         ho_match_mp_tac typed_writer_bind >> conj_tac,
+         ho_match_mp_tac (BETA_RULE typed_writer_counter),
+         ho_match_mp_tac (BETA_RULE typed_writer_counter_bind),
+         ho_match_mp_tac (BETA_RULE typed_writer_bind) >> conj_tac,
+         CONV_TAC (RAND_CONV (REWR_CONV comp_ignore_bind_def)),
+         CHANGED_TAC (PURE_ONCE_REWRITE_TAC [comp_ignore_bind_def]),
+         CHANGED_TAC (CONV_TAC (RAND_CONV (DEPTH_CONV BETA_CONV))),
+         IF_CASES_TAC, gen_tac]) >>
+      PURE_REWRITE_TAC [LET_THM] >> CONV_TAC (DEPTH_CONV (RATOR_CONV (RAND_CONV BETA_CONV))))
+  end;
+
+Triviality typed_writer_copy_memory:
+  ^(inst [alpha |-> ``:unit``] typed_writer_action) (compile_copy_memory dst src n) /\
+  ^(inst [alpha |-> ``:unit``] typed_writer_action) (compile_copy_memory_dynamic dst src count_op)
+Proof
+  Cases_on `n` >> PURE_REWRITE_TAC
+    [compile_copy_memory_def, compile_copy_memory_dynamic_def, decode_emit_void] >>
+  conj_tac >> typed_writer_tac []
+QED
+
+Triviality typed_writer_offset:
+  ^(inst [alpha |-> ``:operand``] typed_writer_action) (compile_with_byte_offset ptr_op off)
+Proof
+  Cases_on `off` >> PURE_REWRITE_TAC [compile_with_byte_offset_clauses] >>
+  typed_writer_tac []
+QED
+
+val typed_unit_writer = inst [alpha |-> ``:unit``] typed_writer_action;
+
+fun typed_writer_ih pat sizes =
+  qpat_assum pat (qspecl_then sizes mp_tac) >>
+  impl_tac >- (asm_rewrite_tac[] >> simp[]) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_tac;
+
+fun typed_writer_struct_ih ty size =
+  typed_writer_ih `!t n dp sp. _` [ty,size] >>
+  typed_writer_ih `!t n. _` [ty,size] >>
+  asm_simp_tac bool_ss [optionTheory.option_case_def, LET_THM,
+    pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND, pairTheory.pair_case_thm] >>
+  typed_writer_tac [typed_writer_offset];
+
+Triviality typed_copy_writes_minted:
+  (!ce dst dty src sty. acyclic_struct_metadata ce.ce_struct_fields ==>
+    ^typed_unit_writer (compile_store_memory_typed ce dst dty src sty)) /\
+  (!ce dst src dtys stys d s. acyclic_struct_metadata ce.ce_struct_fields ==>
+    ^typed_unit_writer (compile_typed_copy_fields ce dst src dtys stys d s)) /\
+  (!ce dst dt src st n. acyclic_struct_metadata ce.ce_struct_fields ==>
+    ^typed_unit_writer (compile_copy_sarray_typed ce dst dt src st n)) /\
+  (!ce dst dt cap src st. acyclic_struct_metadata ce.ce_struct_fields ==>
+    ^typed_unit_writer (compile_copy_dynarray_typed ce dst dt cap src st)) /\
+  (!ce dst src dfs sfs d s. acyclic_struct_metadata ce.ce_struct_fields ==>
+    ^typed_unit_writer (compile_struct_typed_copy ce dst src dfs sfs d s))
+Proof
+  ho_match_mp_tac compile_store_memory_typed_ind >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >> disch_tac >>
+      PURE_ONCE_REWRITE_TAC [compile_store_memory_typed_def] >>
+      IF_CASES_TAC >- (PURE_REWRITE_TAC [decode_emit_void] >> typed_writer_tac []) >>
+      IF_CASES_TAC
+      >- (PURE_REWRITE_TAC [compile_store_bytestring_def, compile_bytestring_copy_len_def,
+            decode_emit_void] >> typed_writer_tac []) >>
+      Cases_on `dty` >> Cases_on `sty` >> simp_tac (srw_ss ()) [] >> fs[] >>
+      FIRST [MATCH_ACCEPT_TAC (SIMP_RULE (srw_ss ()) [] (CONJUNCT1 typed_writer_copy_memory)),
+        first_assum ACCEPT_TAC,
+        qmatch_goalsub_rename_tac `bound_CASE src_len _ _` >>
+        Cases_on `src_len` >> fs[] >>
+        qmatch_goalsub_rename_tac `bound_CASE dst_len _ _` >>
+        Cases_on `dst_len` >> fs[] >>
+        FIRST [first_assum ACCEPT_TAC,
+          MATCH_ACCEPT_TAC (SIMP_RULE (srw_ss ()) [] (CONJUNCT1 typed_writer_copy_memory))]]) >>
+  conj_tac >- (rpt strip_tac >> PURE_REWRITE_TAC [compile_store_memory_typed_def] >> typed_writer_tac []) >>
+  conj_tac >- (rpt strip_tac >> PURE_REWRITE_TAC [compile_store_memory_typed_def] >> typed_writer_tac []) >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >> disch_tac >>
+      typed_writer_ih `!ds ss dp sp. _` [`type_memory_bytes ce dty`,`type_memory_bytes ce sty`] >>
+      typed_writer_ih `!ds ss. _` [`type_memory_bytes ce dty`,`type_memory_bytes ce sty`] >>
+      PURE_ONCE_REWRITE_TAC [compile_store_memory_typed_def] >>
+      PURE_REWRITE_TAC [LET_THM] >> typed_writer_tac [typed_writer_offset]) >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >> disch_tac >>
+      rename1 `compile_copy_sarray_typed ce dst dt src st n` >>
+      Cases_on `type_memory_bytes ce dt = type_memory_bytes ce st /\
+        ~is_abi_dynamic ce.ce_struct_fields dt`
+      >- (PURE_ONCE_REWRITE_TAC [compile_store_memory_typed_def] >>
+          asm_simp_tac bool_ss [LET_THM] >>
+          typed_writer_tac (CONJUNCTS typed_writer_copy_memory)) >>
+      typed_writer_ih `!ds ss dp sp. _` [`type_memory_bytes ce dt`,`type_memory_bytes ce st`] >>
+      PURE_ONCE_REWRITE_TAC [compile_store_memory_typed_def] >>
+      asm_simp_tac bool_ss [LET_THM] >> typed_writer_tac []) >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >> disch_tac >>
+      rename1 `compile_copy_dynarray_typed ce dst dt cap src st` >>
+      Cases_on `dt = st`
+      >- (PURE_ONCE_REWRITE_TAC [compile_store_memory_typed_def] >>
+          asm_simp_tac bool_ss [LET_THM, decode_emit_void] >>
+          typed_writer_tac (CONJUNCTS typed_writer_copy_memory)) >>
+      typed_writer_ih `!ds ss dp sp. _` [`type_memory_bytes ce dt`,`type_memory_bytes ce st`] >>
+      PURE_ONCE_REWRITE_TAC [compile_store_memory_typed_def] >>
+      asm_simp_tac bool_ss [LET_THM, decode_emit_void] >> typed_writer_tac []) >>
+  conj_tac >- (rpt strip_tac >> PURE_REWRITE_TAC [compile_store_memory_typed_def] >> typed_writer_tac []) >>
+  rpt gen_tac >> strip_tac >> disch_tac >>
+  PURE_ONCE_REWRITE_TAC [compile_store_memory_typed_def] >>
+  Cases_on `ALOOKUP sfs name`
+  >- typed_writer_struct_ih `dty` `dst_sz` >>
+  rename1 `ALOOKUP sfs name = SOME pair` >>
+  PairCases_on `pair` >> rename1 `ALOOKUP sfs name = SOME (src_ty,src_sz)` >>
+  typed_writer_struct_ih `src_ty` `src_sz`
+QED
+
+Triviality typed_child_operand_origin_from_allocated:
+  acyclic_struct_metadata ce.ce_struct_fields /\ compile_state_ok sc /\
+  (!x. dst = Var x ==> not_fresh_at sc x) /\
+  (!x. src = Var x ==> not_fresh_at sc x) /\
+  compile_store_memory_typed ce dst dty src sty sc = ((),sc') ==>
+  !i x. MEM i (added_insts sc sc') /\ MEM (Var x) i.inst_operands ==>
+    not_fresh_at sc x \/ x IN ^child_outputs sc sc'
+Proof
+  strip_tac >>
+  qspecl_then [`ce`,`dst`,`dty`,`src`,`sty`] mp_tac
+    (CONJUNCT1 decode_typed_copy_scope) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then (qspecl_then [`sc`,`{}:string set`,`()`,`sc'`] mp_tac o BETA_RULE) >>
+  impl_tac >- simp[] >>
+  disch_then (qx_choose_then `A` strip_assume_tac) >>
+  qspecl_then [`ce`,`dst`,`dty`,`src`,`sty`] mp_tac (CONJUNCT1 typed_copy_writes_minted) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then (qspecl_then [`sc`,`()`,`sc'`] mp_tac o BETA_RULE) >>
+  asm_simp_tac bool_ss [] >> strip_tac >> rpt strip_tac >>
+  Cases_on `not_fresh_at sc x` >> simp[] >>
+  qpat_x_assum `~not_fresh_at sc x`
+    (mp_tac o SIMP_RULE (srw_ss ()) [not_fresh_at_def, NOT_FORALL_THM]) >>
+  disch_then (qx_choose_then `idx` strip_assume_tac) >>
+  `not_fresh_at sc' x` by metis_tac[] >>
+  `idx < sc'.cs_next_var` by
+    (CCONTR_TAC >> fs[arithmeticTheory.NOT_LESS, not_fresh_at_def] >> metis_tac[]) >>
+  qpat_assum `!n. sc.cs_next_var <= n /\ _ ==> _` (qspec_then `idx` mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then (assume_tac o SIMP_RULE (srw_ss ()) []) >> fs[]
+QED
+
+Theorem typed_child_operand_origin:
+  acyclic_struct_metadata ce.ce_struct_fields /\ compile_state_ok sc /\
+  plain_operand (K T) sc dst /\ plain_operand (K T) sc src /\
+  compile_store_memory_typed ce dst dty src sty sc = ((),sc') ==>
+  !i x. MEM i (added_insts sc sc') /\ MEM (Var x) i.inst_operands ==>
+    not_fresh_at sc x \/ x IN ^child_outputs sc sc'
+Proof
+  strip_tac >>
+  mp_tac typed_child_operand_origin_from_allocated >>
+  fs[plain_operand_def]
+QED
+
+val stage_range = ``
+  \a b. cs_extends a b /\ a.cs_next_var <= b.cs_next_var /\
+    !i v. MEM i (added_insts a b) /\ MEM v i.inst_outputs ==>
+      ~not_fresh_at a v /\ not_fresh_at b v
+``;
+
+Triviality stage_range_append:
+  ^stage_range a b /\ ^stage_range b c ==> ^stage_range a c
+Proof
+  simp_tac bool_ss [] >> strip_tac >> drule_all added_insts_append >> simp[MEM_APPEND] >>
+  metis_tac[cs_extends_trans, arithmeticTheory.LESS_EQ_TRANS, not_fresh_at_mono]
+QED
+
+Triviality stage_range_op:
+  emit_op opc ops a = (out,b) ==>
+  ^stage_range a b /\ ?n. out = Var n /\
+    added_insts a b = [mk_inst a.cs_next_id opc ops [n]] /\
+    ~not_fresh_at a n /\ not_fresh_at b n
+Proof
+  strip_tac >> drule added_insts_emit_op >> drule emit_op_facts >>
+  simp[] >> rpt strip_tac >> gvs[mk_inst_def, ci_mono_def]
+QED
+
+Triviality stage_range_void:
+  emit_void opc ops a = (out,b) ==> ^stage_range a b
+Proof
+  strip_tac >> drule added_insts_emit_void >> simp[] >>
+  rpt strip_tac >> gvs[emit_void_eq, mk_inst_def, ci_mono_def]
+QED
+
+Triviality stage_range_loop_entry:
+  begin_slot_loop tag count_op a = (slot_loop,b) ==> ^stage_range a b
+Proof
+  simp[begin_slot_loop_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
+    emit_inst_def, emit_op_def, emit_def, new_block_def, fresh_label_def,
+    fresh_var_def, fresh_id_def] >> strip_tac >> gvs[] >>
+  conj_tac
+  >- (simp[cs_extends_def] >> qexists_tac `[HD b.cs_blocks; HD (TL b.cs_blocks)]` >>
+      simp[rich_listTheory.IS_PREFIX_APPEND]) >>
+  simp[added_insts_def, state_insts_def, all_blocks_def] >>
+  simp[rich_listTheory.DROP_APPEND, DROP_LENGTH_TOO_LONG,
+    DECIDE ``!x y n:num. x + y - (x + (y + n)) = 0``] >>
+  gvs[mk_inst_def, not_fresh_at_def, ASCIInumbersTheory.toString_inj] >>
+  rpt strip_tac >> gvs[ASCIInumbersTheory.toString_inj] >> decide_tac
+QED
+
+
+Theorem typed_stage_latch_writers:
+  end_slot_loop slot_loop sc' = ((),sf) ==>
+  sf.cs_next_var = SUC sc'.cs_next_var /\
+  !i x. MEM i (added_insts sc' sf) /\
+    (MEM x i.inst_outputs \/ MEM (Var x) i.inst_operands) ==>
+    x = FST slot_loop \/ x = STRING #"%" (toString sc'.cs_next_var)
+Proof
+  PairCases_on `slot_loop` >>
+  simp[end_slot_loop_def, emit_op_def, emit_inst_def, fresh_var_def, fresh_id_def,
+    comp_bind_def, comp_ignore_bind_def, comp_return_def, emit_def, new_block_def] >>
+  strip_tac >> gvs[added_insts_def, state_insts_def, all_blocks_def,
+    rich_listTheory.DROP_APPEND, DROP_LENGTH_TOO_LONG,
+    DECIDE ``!m n k:num. m + n - (m + (n + k)) = 0``, mk_inst_def,
+    arithmeticTheory.ADD1] >>
+  rpt strip_tac >> gvs[]
+QED
+
+fun stage_range_join a b c =
+  mp_tac (Q.SPECL [a,b,c] (Q.GENL [`a`,`b`,`c`] (SIMP_RULE bool_ss [] stage_range_append))) >>
+  impl_tac >- asm_rewrite_tac[] >> disch_tac;
+
+fun stage_suffix_split a b c =
+  mp_tac (Q.SPECL [a,b,c] (Q.GENL [`a`,`b`,`c`] added_insts_append)) >>
+  impl_tac >- asm_rewrite_tac[] >> disch_tac;
+
+val stage_prefix_ranges_tac =
+  fs[compile_alloc_dynamic_def] >>
+  imp_res_tac stage_range_op >> imp_res_tac stage_range_void >>
+  drule_then assume_tac stage_range_loop_entry >>
+  RULE_ASSUM_TAC (SIMP_RULE bool_ss []) >>
+  EVERY (map (fn (b,c) => stage_range_join `sa` b c)
+    [(`after_load`,`after_mul`),(`after_mul`,`before_alloc`),(`before_alloc`,`after_alloc`),
+     (`after_alloc`,`after_read`),(`after_read`,`after_store`)]) >>
+  stage_range_join `after_src_base` `before_loop` `loop_body` >>
+  EVERY (map (fn (a,b) => stage_range_join a b `sc`)
+    [(`after_dst_off`,`after_src_elem`),(`after_off`,`after_dst_off`),(`loop_body`,`after_off`),
+     (`after_src_base`,`loop_body`),(`after_store`,`after_src_base`)]) >>
+  stage_range_join `sa` `after_store` `sc`;
+
+Theorem typed_stage_source_prefix_writers:
+  ^typed_stage_site ce src sty elem sa scratch sf fn opening a mids closing r
+    src_base off src_elem dst_elem sc sc' /\ compile_state_ok sa ==>
+  ?base_name off_name elem_name ctr i_base i_off i_elem pre mid1 mid2 post.
+    src_base = Var base_name /\ off = Var off_name /\ src_elem = Var elem_name /\
+    i_base.inst_opcode = ADD /\ i_base.inst_operands = [src;Lit 32w] /\
+    i_base.inst_outputs = [base_name] /\
+    i_off.inst_opcode = MUL /\
+    i_off.inst_operands = [Var ctr;Lit (n2w (type_memory_bytes ce sty))] /\
+    i_off.inst_outputs = [off_name] /\
+    i_elem.inst_opcode = ADD /\ i_elem.inst_operands = [src_base;off] /\
+    i_elem.inst_outputs = [elem_name] /\
+    added_insts sa sc = pre ++ [i_base] ++ mid1 ++ [i_off] ++ mid2 ++ [i_elem] ++ post /\
+    not_fresh_at sc base_name /\ not_fresh_at sc off_name /\ not_fresh_at sc elem_name /\
+    (!i. MEM i (added_insts sa sc) ==>
+      (MEM base_name i.inst_outputs ==> i = i_base) /\
+      (MEM off_name i.inst_outputs ==> i = i_off) /\
+      (MEM elem_name i.inst_outputs ==> i = i_elem))
+Proof
+  simp_tac bool_ss [] >> strip_tac >>
+  stage_prefix_ranges_tac >>
+  rpt (qpat_x_assum `cs_extends _ _ /\ _` strip_assume_tac) >>
+  qmatch_asmsub_rename_tac `src_base = Var base_name` >>
+  qmatch_asmsub_rename_tac `off = Var off_name` >>
+  qmatch_asmsub_rename_tac `src_elem = Var elem_name` >>
+  rename1 `begin_slot_loop "typed_elem_copy" _ before_loop = (slot_loop,loop_body)` >>
+  qabbrev_tac `ib = mk_inst after_store.cs_next_id ADD [src;Lit 32w] [base_name]` >>
+  qabbrev_tac `io = mk_inst loop_body.cs_next_id MUL
+    [Var (FST slot_loop);Lit (n2w (type_memory_bytes ce sty))] [off_name]` >>
+  qabbrev_tac `ie = mk_inst after_dst_off.cs_next_id ADD [src_base;off] [elem_name]` >>
+  qexistsl_tac [`base_name`,`off_name`,`elem_name`,`FST slot_loop`,`ib`,`io`,`ie`,
+    `added_insts sa after_store`,`added_insts after_src_base loop_body`,
+    `added_insts after_off after_dst_off`,`added_insts after_src_elem sc`] >>
+  EVERY (map (fn (a,b) => stage_suffix_split a b `sc`)
+    [(`sa`,`after_store`),(`after_store`,`after_src_base`),(`after_src_base`,`loop_body`),
+     (`loop_body`,`after_off`),(`after_off`,`after_dst_off`),(`after_dst_off`,`after_src_elem`)]) >>
+  simp[Abbr `ib`, Abbr `io`, Abbr `ie`, mk_inst_def] >>
+  metis_tac[added_insts_append, not_fresh_at_mono, MEM_APPEND, MEM, mk_inst_def]
+QED
+
+Theorem typed_stage_state_cuts:
+  ^typed_stage_site ce src sty elem sa scratch sf fn opening a mids closing r
+    src_base off src_elem dst_elem sc sc' /\ compile_state_ok sa ==>
+  compile_state_ok sc /\ compile_state_ok sf /\ peak_copy_step sc sc' /\
+  ^stage_range sa sc /\ ci_mono sc' sf
+Proof
+  simp_tac bool_ss [] >> strip_tac >> stage_prefix_ranges_tac >>
+  rename1 `begin_slot_loop "typed_elem_copy" count_op before_loop = (slot_loop,loop_body)` >>
+  PairCases_on `slot_loop` >> fs[compile_alloc_dynamic_def] >>
+  EVERY (map (fn pt => pt by
+    metis_tac[emitHelperPropsTheory.compile_state_ok_emit_op,
+      emitHelperPropsTheory.compile_state_ok_emit_void])
+    [`compile_state_ok after_load`,`compile_state_ok after_mul`,`compile_state_ok before_alloc`,`compile_state_ok after_alloc`,`compile_state_ok after_read`,
+     `compile_state_ok after_store`,`compile_state_ok after_src_base`,`compile_state_ok before_loop`]) >>
+  `compile_state_ok loop_body` by metis_tac[slot_loop_body_state_ok] >>
+  EVERY (map (fn pt => pt by
+    metis_tac[emitHelperPropsTheory.compile_state_ok_emit_op])
+    [`compile_state_ok after_off`,`compile_state_ok after_dst_off`,`compile_state_ok after_src_elem`,`compile_state_ok sc`]) >>
+  `peak_copy_step before_loop sf` by
+    (mp_tac (Q.INST [`st` |-> `before_loop`,`st'` |-> `sf`,
+       `slot_loop` |-> `(slot_loop0,slot_loop1,slot_loop2)`, `len` |-> `count_op`,
+       `body_st` |-> `loop_body`, `after_src_off` |-> `after_off`, `src_off` |-> `off`,
+       `src_data` |-> `src_base`, `dst_data` |-> `dst_base`,
+       `before_copy` |-> `sc`, `after_copy` |-> `sc'`] peak_extend_widened_loop_step) >> simp[]) >>
+  `ci_mono sc' sf` by metis_tac[stmtLoweringMonoTheory.ci_mono_slot_loops, pairTheory.SND] >>
+  `compile_state_ok sf` by fs[peak_copy_step_def, peak_emit_step_def] >>
+  `peak_copy_step sc sc'` by metis_tac[peak_typed_copy_step] >>
+  asm_simp_tac bool_ss [] >> first_assum ACCEPT_TAC
+QED
+
+Theorem typed_child_surrounding_writer_closure:
+  R SUBSET pointer_derived_vars fn {root} /\ R SUBSET A /\
+  A DIFF R SUBSET ^child_outputs sc sc' /\
+  (!i. MEM i (fn_insts fn) /\ ~MEM i (added_insts sc sc') ==>
+    (!x. MEM (Var x) i.inst_operands ==> x NOTIN ^child_outputs sc sc') /\
+    (!y. MEM y i.inst_outputs ==> y NOTIN ^child_outputs sc sc')) ==>
+  !i x y. MEM i (fn_insts fn) /\ ~MEM i (added_insts sc sc') /\
+    is_pointer_preserving_op i.inst_opcode /\ MEM (Var x) i.inst_operands /\
+    x IN A UNION (pointer_derived_vars fn {root} DIFF ^child_outputs sc sc') /\
+    MEM y i.inst_outputs ==>
+    y IN A UNION (pointer_derived_vars fn {root} DIFF ^child_outputs sc sc')
+Proof
+  rpt strip_tac >>
+  `x NOTIN ^child_outputs sc sc' /\ y NOTIN ^child_outputs sc sc'` by
+    metis_tac[] >>
+  `x IN pointer_derived_vars fn {root}` by
+    (gvs[IN_UNION, IN_DIFF, SUBSET_DEF] >> metis_tac[]) >>
+  `y IN pointer_derived_vars fn {root}` by
+    metis_tac[pointer_derived_vars_closed, FINITE_INSERT, FINITE_EMPTY] >>
+  simp[]
+QED
+
+Theorem typed_stage_fence_inside:
+  ^typed_stage_site ce src sty elem sa scratch sf fn opening a mids closing r
+    src_base off src_elem dst_elem sc sc' /\ compile_state_ok sa /\
+  acyclic_struct_metadata ce.ce_struct_fields ==>
+  !i x. MEM i (added_insts sc sc') /\ MEM (Var x) i.inst_operands ==>
+    not_fresh_at sc x \/ x IN ^child_outputs sc sc'
+Proof
+  disch_then (CONJUNCTS_THEN2 (fn th => assume_tac th >> strip_assume_tac (BETA_RULE th))
+    strip_assume_tac) >>
+  drule_all_then strip_assume_tac typed_stage_state_cuts >>
+  drule_all_then strip_assume_tac typed_stage_source_prefix_writers >>
+  qpat_assum `emit_op ADD _ _ = (dst_elem,sc)`
+    (strip_assume_tac o MATCH_MP stage_range_op) >>
+  mp_tac (Q.INST [`dst` |-> `dst_elem`, `dty` |-> `elem`, `src` |-> `src_elem`]
+    typed_child_operand_origin_from_allocated) >>
+  qpat_x_assum `dst_elem = Var _` SUBST_ALL_TAC >>
+  qpat_x_assum `src_elem = Var _` SUBST_ALL_TAC >>
+  impl_tac >-
+    (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
+      gen_tac >> DISCH_THEN (SUBST1_TAC o SYM o REWRITE_RULE [venomStateTheory.operand_11]) >>
+      first_assum ACCEPT_TAC]) >>
+  disch_then ACCEPT_TAC
+QED
+
+Theorem typed_child_full_window_fence:
+  ^typed_child_in_extend ce dst loc elem cap sty vv st st' fn opening a mids closing r root
+    src_base off src_elem dst_elem sc sc' /\
+  inl_restore_confined fn opening a mids closing r ==>
+  (!i. MEM i (fn_insts fn) /\ ~MEM i (added_insts sc sc') ==>
+    (!x. MEM (Var x) i.inst_operands ==> x NOTIN ^child_outputs sc sc') /\
+    (!y. MEM y i.inst_outputs ==> y NOTIN ^child_outputs sc sc')) /\
+  (!i x. MEM i (added_insts sc sc') /\ MEM (Var x) i.inst_operands ==>
+    not_fresh_at sc x \/ x IN ^child_outputs sc sc')
+Proof
+  cheat
+QED

@@ -717,6 +717,8 @@ QED
 (* Instance (1), temporary text for assembly. *)
 Theorem restore_typed_store_positions:
   compile_store_memory_typed cenv dst elem src src_ty st = ((),st') /\
+  (!x. dst = Var x ==> not_fresh_at st x) /\
+  (!x. src = Var x ==> not_fresh_at st x) /\
   ^restore_copy_cut fn closing r v st st' ==>
   inl_restore_redefined_before_use fn closing r {v}
 Proof
@@ -726,6 +728,9 @@ QED
 (* Instance (2), temporary text for assembly. *)
 Theorem restore_slot_copy_positions:
   compile_copy_elements_to_slots cenv src dst elem count_op transient st = ((),st') /\
+  (!x. dst = Var x ==> not_fresh_at st x) /\
+  (!x. src = Var x ==> not_fresh_at st x) /\
+  (!x. count_op = Var x ==> not_fresh_at st x) /\
   ^restore_copy_cut fn closing r v st st' ==>
   inl_restore_redefined_before_use fn closing r {v}
 Proof
@@ -1081,14 +1086,20 @@ Proof
   fs[IN_DELETE] >> metis_tac[]
 QED
 
+Overload restore_extend_instruction_scope =
+``
+  \fn st st'.
+    (!i. MEM i (added_insts st st') ==> MEM i (fn_insts fn)) /\
+    (!i. MEM i (fn_insts fn) /\ ~MEM i (added_insts st st') ==>
+      shape_inst_names (\v. not_fresh_at st v \/ ~not_fresh_at st' v) i)
+``
+
 val restore_extend_cut = ``
   \fn opening a closing r st st'.
     compile_state_ok st /\ fn_has_code st st' fn /\
     MEM (EL a opening.bb_instructions) (added_insts st st') /\
     MEM (EL r closing.bb_instructions) (added_insts st st') /\
-    (?pre post. fn_insts fn = pre ++ added_insts st st' ++ post /\
-      EVERY (shape_inst_names (\v. not_fresh_at st v \/ ~not_fresh_at st' v))
-        (pre ++ post))
+    restore_extend_instruction_scope fn st st'
 ``;
 
 Triviality restore_extend_run_critical_unique:
@@ -1139,14 +1150,12 @@ Proof
     (simp_tac bool_ss [fn_insts_def, venomFnInstsProofsTheory.fn_insts_blocks_flat,
                        MEM_FLAT, MEM_MAP, PULL_EXISTS] >> metis_tac[EL_MEM]) >>
   `MEM (EL b other.bb_instructions) (added_insts st st')` by
-    (qpat_x_assum `fn_insts fn = _` (fn eq =>
-       qpat_x_assum `MEM (EL b other.bb_instructions) (fn_insts fn)`
-          (mp_tac o REWRITE_RULE [eq, MEM_APPEND])) >>
-     disch_then assume_tac >> CCONTR_TAC >>
-     `MEM (EL b other.bb_instructions) (pre ++ post)` by fs[MEM_APPEND] >>
-     qpat_x_assum `EVERY _ (pre ++ post)`
-       (drule_then mp_tac o REWRITE_RULE [EVERY_MEM]) >>
-     simp[shape_inst_names_def]) >>
+    (CCONTR_TAC >>
+     qpat_assum `!i. MEM i (fn_insts fn) /\ ~MEM i (added_insts st st') ==> _`
+       (qspec_then `EL b other.bb_instructions` mp_tac) >>
+     impl_tac >- asm_rewrite_tac[] >>
+     disch_then (mp_tac o CONJUNCT2 o REWRITE_RULE [shape_inst_names_def]) >>
+     fs[]) >>
   `EL b other.bb_instructions = EL a opening.bb_instructions` by
     (irule (Q.INST [`opc` |-> `DALLOCA`] restore_extend_run_critical_unique) >>
      asm_rewrite_tac[] >>
@@ -1646,10 +1655,16 @@ Theorem restore_extend_positions:
     ^restore_live_positions fn closing r v \/
     (?dst_elem src_elem sc sc'.
       compile_store_memory_typed cenv dst_elem elem src_elem src_ty sc = ((),sc') /\
+      (!x. dst_elem = Var x ==> not_fresh_at sc x) /\
+      (!x. src_elem = Var x ==> not_fresh_at sc x) /\
       ^restore_copy_cut fn closing r v sc sc') \/
     (?src_data dst_slot count_op transient sc sc'.
       compile_copy_elements_to_slots cenv src_data dst_slot elem count_op transient sc =
-        ((),sc') /\ ^restore_copy_cut fn closing r v sc sc')
+        ((),sc') /\
+      (!x. dst_slot = Var x ==> not_fresh_at sc x) /\
+      (!x. src_data = Var x ==> not_fresh_at sc x) /\
+      (!x. count_op = Var x ==> not_fresh_at sc x) /\
+      ^restore_copy_cut fn closing r v sc sc')
 Proof
   cheat
 QED
@@ -1698,4 +1713,33 @@ Proof
     fs[extend_restore_ok_def, LET_THM] >>
   drule_all restore_extend_cut_discipline >> strip_tac >>
   qexistsl_tac [`opening`,`a`,`mids`,`root`] >> simp[]
+QED
+
+Theorem lowered_unit_setfmp_extend_anchored_cut:
+  (if deploy then lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bytecode
+   else lower_vyper_runtime_unit_mods mods exps rpolicy) = SOME unit /\
+  MEM fn unit.cu_context.ctx_functions /\ wf_function fn /\
+  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+  (EL r closing.bb_instructions).inst_opcode = SETFMP ==>
+  ?opening a mids cenv dst loc elem cap src_ty src_vv st st'.
+    extend_restore_ok fn.fn_blocks opening a mids closing r /\
+    compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') /\
+    ^restore_extend_cut fn opening a closing r st st'
+Proof
+  cheat
+QED
+
+Theorem lowered_inl_restore_discipline_from_anchored_unit:
+  (if deploy then lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bytecode
+   else lower_vyper_runtime_unit_mods mods exps rpolicy) = SOME unit /\
+  EVERY wf_function unit.cu_context.ctx_functions ==>
+  EVERY inl_restore_discipline unit.cu_context.ctx_functions
+Proof
+  strip_tac >>
+  drule (REWRITE_RULE [GSYM AND_IMP_INTRO]
+    lowered_inl_restore_discipline_from_cuts) >>
+  impl_tac >> simp[EVERY_MEM] >>
+  fs[EVERY_MEM] >> rpt strip_tac >>
+  `wf_function fn` by (first_x_assum irule >> simp[]) >>
+  drule_all lowered_unit_setfmp_extend_anchored_cut >> simp[GSYM AND_IMP_INTRO]
 QED
