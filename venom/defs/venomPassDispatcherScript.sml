@@ -18,6 +18,7 @@ Ancestors
   assertElimDefs[qualified,ignore_grammar]
   assignElimDefs[qualified,ignore_grammar]
   branchOptDefs[qualified,ignore_grammar]
+  copyForwardingBlockDefs[qualified,ignore_grammar]
   cseDefs[qualified,ignore_grammar]
   deadStoreElimRefDefs[qualified,ignore_grammar]
   fmpPruneDefs[qualified,ignore_grammar]
@@ -430,6 +431,7 @@ Definition execute_configured_fn_pass_def:
         | VP_ReadonlyInvokeArgCopyForwarding =>
             SOME (fn_pass_output
               (readonlyInvokeCopyFwdDefs$ricf_transform_function
+                 (copyForwardingBlockDefs$icf_pin_block unit.cu_context.ctx_functions)
                  (readonlyMemoryArgsDefs$icf_fn_meta_of unit.cu_context)
                  unit.cu_context.ctx_functions
                  (readonlyMemoryArgsDefs$readonly_mem_analyze unit.cu_context) fn) s)
