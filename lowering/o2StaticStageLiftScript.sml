@@ -75,24 +75,45 @@ Definition static_shadow_pass_carry_def:
       static_shadow_carry C (static_shadow vs) C' (static_shadow vs)
 End
 
-(* One pass whose input may run from another state than its output:
-   o1_stage_contract_gas_at_shape at the shadow, with the carry at the input
-   state it chooses. *)
+(* One pass whose input may run from another state than its output.  The
+   input state is chosen before the dead set; the invariants take the dead
+   set as an argument.  The conclusions are those of
+   o1_stage_contract_gas_at_shape at the shadow, and the carry. *)
 Definition static_shadow_gas_stage_def:
-  static_shadow_gas_stage rpolicy D fo pass view pre inv_in inv_out <=>
+  static_shadow_gas_stage rpolicy fo pass view pre inv_in inv_out <=>
     !C C' vs'.
-      ctx_pass_stage rpolicy pass view C C' /\ pre C C' /\ dead_wf D /\
+      ctx_pass_stage rpolicy pass view C C' /\ pre C C' /\
       o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok (static_shadow vs') ==>
       ?vs. fmp_variant fo vs (static_shadow vs') /\
-           (inv_in C vs /\ fmp_variant_room fo C' (static_shadow vs') ==>
+           !D.
+            dead_wf D /\ inv_in D C vs /\
+            fmp_variant_room fo C' (static_shadow vs') ==>
             ctx_sim_fuel (pass_fuel pass C') D C C' vs (static_shadow vs') /\
-            inv_out C' (static_shadow vs') /\
+            inv_out D C' (static_shadow vs') /\
             (!fuel s. run_context fuel C vs = Abort Revert_abort s ==>
                ?t. run_context (pass_fuel pass C' fuel) C' (static_shadow vs') =
                      Abort Revert_abort t /\
                    t.vs_returndata = s.vs_returndata) /\
-            static_shadow_carry C vs C' (static_shadow vs'))
+            static_shadow_carry C vs C' (static_shadow vs')
 End
+
+(* The input state a gas stage chooses is a shadow again, of a state that
+   varies from the output's own in the same way. *)
+Theorem static_shadow_fmp_variant:
+  fmp_variant fo vs (static_shadow vs') ==>
+  ?vs0. vs = static_shadow vs0 /\ fmp_variant fo vs0 vs'
+Proof
+  cheat
+QED
+
+(* A shadow with the static flag set has that shadow. *)
+Theorem static_shadow_static_lift:
+  static_shadow (static_shadow vs with <|
+    vs_call_ctx := (static_shadow vs).vs_call_ctx with cc_static := T |>) =
+  static_shadow vs
+Proof
+  cheat
+QED
 
 (* The carries chain along the stage simulations, which hand on the guard. *)
 Theorem static_shadow_carry_trans:

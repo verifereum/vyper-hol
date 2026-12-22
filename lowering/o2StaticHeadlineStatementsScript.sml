@@ -113,8 +113,10 @@ val link_premises = ``
 (* The static row of the driver, at every filling of the compiled run's gas
    readings.  The entry state vs is chosen inside the filling and the dead
    set after it.  The lowered run from vs either ends at a static-write
-   abort (the call is freed) or both runs are free of one; then the
-   driver's conclusions hold at the shadows of both entries. *)
+   abort (the call is freed) or is free of one; then the output's shadow
+   executes a static-write instruction only if the lowered shadow does or
+   halts exceptionally, and the driver's conclusions hold at the shadows of
+   both entries. *)
 Theorem o2_run_venom_pipeline_static_row:
   ^link_premises ==>
   gas_readings_rel (gas_readings es)
@@ -139,7 +141,8 @@ Theorem o2_run_venom_pipeline_static_row:
               static_write_abort_at unit.cu_context
                 (run_context fuel unit.cu_context vs) inst reached) \/
            static_write_free unit.cu_context vs /\
-           static_write_free out.po_unit.cu_context vs0 /\
+           static_shadow_carry unit.cu_context (static_shadow vs)
+             out.po_unit.cu_context (static_shadow vs0) /\
            ctx_sim D unit.cu_context out.po_unit.cu_context
              (static_shadow vs) (static_shadow vs0) /\
            (!fuel fuel' post tpost.

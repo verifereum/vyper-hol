@@ -6,7 +6,7 @@
  *)
 Theory o2StaticRowAssembly
 Ancestors
-  o2StaticShadowRow o2StaticStageLift staticShadowDefs
+  o2StaticShadowLift o2StaticShadowRow o2StaticStageLift staticShadowDefs
   staticAbortDefs unitMemInv e2eO2Result e2eO2StaticExit callTrace frameOutcome codegenStaticAbort
   createHaltDefs frameJointTrace
 
@@ -44,10 +44,14 @@ QED
 
 (* Arm B: the driver's conclusion at the static entries themselves, the
    memory disjunct without the static-abort prefix; from here the static
-   case is consumed as a non-static entry's. *)
+   case is consumed as a non-static entry's.  The output's run may end at a
+   static-write abort where the input's halts exceptionally. *)
 Theorem o2_static_row_free_at_entry:
   vs_out.vs_call_ctx.cc_static /\ raw_variant fmp vs_in vs_out /\
-  static_write_free C vs_in /\ static_write_free C' vs_out /\
+  EVERY wf_function C.ctx_functions /\
+  (?fuel. terminates (run_context fuel C vs_in)) /\
+  static_write_free C vs_in /\
+  static_shadow_carry C (static_shadow vs_in) C' (static_shadow vs_out) /\
   ctx_sim D C C' (static_shadow vs_in) (static_shadow vs_out) /\
   (o1_lowered_inv C' (static_shadow vs_out) \/
    ((?eom. max_live_eom C' = SOME eom /\
@@ -99,7 +103,7 @@ QED
    at the static entry the shadow's exempt halt is read as the static
    abort prefix of the old memory disjunct. *)
 Theorem static_shadow_joint_arm_abort_prefix:
-  vs.vs_call_ctx.cc_static /\ static_write_free C vs /\
+  vs.vs_call_ctx.cc_static /\
   EVERY wf_function C.ctx_functions /\
   max_live_eom C = SOME eom /\
   joint_trace (static_shadow vs) C q0 evs qs qlast /\

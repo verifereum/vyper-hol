@@ -23,7 +23,7 @@ Ancestors
   e2eModsDefs[qualified,ignore_grammar] immSectionDead o2PipelineStatements o2PolicySpec o2FnRowCheck o2PassContract o1PassContract
   o2UnitShapeDefs unitShapeDefs fnScheduleRowContract functionInlinerFuel
   functionInlinerContract o2FunctionInlinerContract functionInlinerDefs
-  o2ScfgDjumpSccpRow o2StaticStageLift staticShadowDefs dftWaveStaticGasContract
+  o2ScfgDjumpSccpRow o2RunAssignElim o2DseStale o2StaticStageLift staticShadowDefs dftWaveStaticGasContract
   unitTransformDefs unitMemInv venomPipelineRunner venomPipelineDriver
   venomPassSchedule venomCompilerWf o2DataLayout irSupply callLayoutDefs fcgDefs
   codegenRel stackPlanGen passSimulationDefs venomExecSemantics venomInst
@@ -68,17 +68,61 @@ Proof
   cheat
 QED
 
+(* The antecedents of function_inliner_pass_correct_stmt_at at ShapeO2. *)
+val inliner_hyps = ``
+  o1_run_state_ok vs /\ dead_wf D /\
+  inliner_stage_inv_at ShapeO2 D C vs /\ inliner_input_guard C /\
+  inlined_allocas_fit vs (function_inliner_ctx threshold C) /\
+  inlined_dallocas_fit vs (function_inliner_ctx threshold C) /\
+  inliner_input_memory_ok C vs /\
+  mem_inv (\ctx fn inst s.
+    s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254 /\
+    (ctx_has_dalloca ctx ==> w2n s.vs_fmp < 2 ** 254))
+    (function_inliner_ctx threshold C) vs``;
+
 (* ===== 2. Static-write freedom over the whole pipeline ===== *)
+
+(* The carries of the passes whose simulation reads the static flag, proved
+   elsewhere.  Each has the antecedents of that pass's own simulation:
+   dse_one_round and dse_store_stage_run for DSE; o2_src_pre for
+   LoadElimination before position 37, o2_context_stage_37_56's row and
+   invariant after it; inliner_hyps for the inliner. *)
+val no_dload = ``\C (C':venom_context).
+  !fn i. MEM fn C.ctx_functions /\ MEM i (fn_insts fn) ==>
+         i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES``;
+
+val value_labels_bound = ``\C vs.
+  !fn i l. MEM fn C.ctx_functions /\ MEM i (fn_insts fn) /\
+           MEM (Label l) (inst_value_operands i) ==>
+           IS_SOME (FLOOKUP vs.vs_labels l)``;
+
+val own_carries = ``
+  (!view D lo. static_shadow_pass_carry rpolicy (CFP_Simple VP_LoadElimination)
+     view no_pre (o2_src_pre D lo)) /\
+  (!view D. static_shadow_pass_carry rpolicy (CFP_Simple VP_LoadElimination)
+     view (\C C'. EVERY (o2_fn_row_no_djmp 43) C.ctx_functions)
+     (o1_static_inv D)) /\
+  (!view D lo. static_shadow_pass_carry rpolicy
+     (CFP_DeadStoreElimination AddrSp_Memory) view ^no_dload
+     (\C vs. o2_src_pre D lo C vs /\ o2_stale_run_ok C vs /\
+             ^value_labels_bound C vs)) /\
+  (!sp view D lo. MEM sp [AddrSp_Storage; AddrSp_Transient] ==>
+     static_shadow_pass_carry rpolicy (CFP_DeadStoreElimination sp) view
+       ^no_dload
+       (\C vs. o2_src_pre D lo C vs /\ ^value_labels_bound C vs)) /\
+  (!threshold D C v vs. vs = static_shadow v /\ ^inliner_hyps ==>
+     static_shadow_carry C vs (function_inliner_ctx threshold C) vs)``
+  |> rhs o concl o QCONV (DEPTH_CONV BETA_CONV);
 
 (* At a static entry the stages run from the non-static shadow, and so does
    the carry of static-write freedom: the output's shadow executes no
    static-write instruction unless the input's does or the input's run
    halts exceptionally.  Both are given at one vs_in: a second, separately
-   chosen vs_in would not serve the driver.  static_shadow_identification
-   reads them back at the static runs, static_shadow_dichotomy when the input
-   halts exceptionally. *)
+   chosen vs_in would not serve the driver.  The carry is one per pass, by
+   own_carries or by static_shadow_carry_of_static_sim at the shadow with the
+   flag set, joined by static_shadow_carry_trans. *)
 Theorem o2_pipeline_static_write_free:
-  ^driver_hyps /\ vs_out.vs_call_ctx.cc_static ==>
+  ^driver_hyps /\ vs_out.vs_call_ctx.cc_static /\ ^own_carries ==>
   ?vs_in.
     raw_variant fmp vs_in vs_out /\
     !D. dead_wf D /\
@@ -108,18 +152,6 @@ Proof
 QED
 
 (* ===== 3 and 6. The whole function inliner ===== *)
-
-(* The antecedents of function_inliner_pass_correct_stmt_at at ShapeO2. *)
-val inliner_hyps = ``
-  o1_run_state_ok vs /\ dead_wf D /\
-  inliner_stage_inv_at ShapeO2 D C vs /\ inliner_input_guard C /\
-  inlined_allocas_fit vs (function_inliner_ctx threshold C) /\
-  inlined_dallocas_fit vs (function_inliner_ctx threshold C) /\
-  inliner_input_memory_ok C vs /\
-  mem_inv (\ctx fn inst s.
-    s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254 /\
-    (ctx_has_dalloca ctx ==> w2n s.vs_fmp < 2 ** 254))
-    (function_inliner_ctx threshold C) vs``;
 
 (* The mapped fuel is enough for the output.  With the pass's simulation at
    some fuel, and one result per terminating run, this fixes that fuel. *)
