@@ -360,21 +360,19 @@ QED
 (* A fresh source occurrence can reuse a previously allocated target slot.
    Compare against other paid slots in this activation, and against the
    saved activations below its entry frontier. *)
-Theorem inl_fit_alloca_fresh_geometry_projected:
+Theorem inl_fit_alloca_fresh_geometry_at:
   inl_site_boundary_projected discarded vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
   occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
   vs.vs_allocas = FEMPTY /\ lo <= vs.vs_alloca_next /\
-  inlined_frames_fit vs C' /\ (ctx_has_dalloca C ==> ctx_has_dalloca C') /\
   b = s.vs_alloca_next /\ b+z < dimword (:256) /\
   (ctx_has_dalloca C ==> b+z <= w2n vs.vs_initial_fmp) /\
   a.ia_inst.inst_opcode = ALLOCA /\ step_inst fuel C' a.ia_inst a.ia_state = OK tp /\
   a.ia_inst.inst_id NOTIN inl_paid_allocas (f::fs) /\
   FLOOKUP sites (owner,i.inst_id) = NONE /\
   FLOOKUP tp.vs_allocas a.ia_inst.inst_id = SOME (c,z) /\
-  (case FLOOKUP a.ia_state.vs_allocas a.ia_inst.inst_id of
-    NONE => c = a.ia_state.vs_alloca_next /\ z = alloca_size a.ia_inst
-  | SOME p => p = (c,z)) ==>
+  c+z < dimword (:256) /\
+  (ctx_has_dalloca C ==> c+z <= w2n vs.vs_initial_fmp) ==>
   ld_joint_geometry (sites |+ ((owner,i.inst_id),(b,c,z)))
     (FEMPTY : (num # num) |-> (num # num)) lo (owner::MAP (\u. u.of_owner) U) /\
   (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo
@@ -384,7 +382,6 @@ Proof
   `raw_reachable vs C' a.ia_fn a.ia_inst a.ia_state` by
     (fs[inl_site_boundary_projected_def,inl_at_activation_def] >>
      drule inl_pending_context_reachable >> metis_tac[]) >>
-  drule_all inl_fit_target_range >> strip_tac >>
   `lo <= s.vs_alloca_next` by
     (qpat_assum `inl_site_boundary_projected discarded _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
        (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
@@ -412,6 +409,35 @@ Proof
     fs[inl_site_boundary_projected_def] >>
   fs[dyn_floor_def,ld_dyn_floor_ok_def,FLOOKUP_UPDATE] >>
   rpt gen_tac >> IF_CASES_TAC >> simp[] >> metis_tac[]
+QED
+
+Theorem inl_fit_alloca_fresh_geometry_projected:
+  inl_site_boundary_projected discarded vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
+  vs.vs_allocas = FEMPTY /\ lo <= vs.vs_alloca_next /\
+  inlined_frames_fit vs C' /\ (ctx_has_dalloca C ==> ctx_has_dalloca C') /\
+  b = s.vs_alloca_next /\ b+z < dimword (:256) /\
+  (ctx_has_dalloca C ==> b+z <= w2n vs.vs_initial_fmp) /\
+  a.ia_inst.inst_opcode = ALLOCA /\ step_inst fuel C' a.ia_inst a.ia_state = OK tp /\
+  a.ia_inst.inst_id NOTIN inl_paid_allocas (f::fs) /\
+  FLOOKUP sites (owner,i.inst_id) = NONE /\
+  FLOOKUP tp.vs_allocas a.ia_inst.inst_id = SOME (c,z) /\
+  (case FLOOKUP a.ia_state.vs_allocas a.ia_inst.inst_id of
+    NONE => c = a.ia_state.vs_alloca_next /\ z = alloca_size a.ia_inst
+  | SOME p => p = (c,z)) ==>
+  ld_joint_geometry (sites |+ ((owner,i.inst_id),(b,c,z)))
+    (FEMPTY : (num # num) |-> (num # num)) lo (owner::MAP (\u. u.of_owner) U) /\
+  (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo
+    (sites |+ ((owner,i.inst_id),(b,c,z))) (FEMPTY : (num # num) |-> (num # num)))
+Proof
+  strip_tac >>
+  `raw_reachable vs C' a.ia_fn a.ia_inst a.ia_state` by
+    (fs[inl_site_boundary_projected_def,inl_at_activation_def] >>
+     drule inl_pending_context_reachable >> metis_tac[]) >>
+  drule_all inl_fit_target_range >> strip_tac >>
+  `ctx_has_dalloca C ==> c+z <= w2n vs.vs_initial_fmp` by metis_tac[] >>
+  drule_all_then ACCEPT_TAC inl_fit_alloca_fresh_geometry_at
 QED
 
 Theorem inl_fit_alloca_fresh_geometry:

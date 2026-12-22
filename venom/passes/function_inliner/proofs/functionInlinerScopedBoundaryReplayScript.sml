@@ -1741,7 +1741,46 @@ Proof
   drule_all inl_frontier_cached_alloca >> gvs[]
 QED
 
-(* TEMPORARILY CHEATED - diagnostic replay, original tactic failed.
+Theorem inl_first_cut_replay_alloca:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
+  inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\
+  vs.vs_allocas = FEMPTY /\ lo <= vs.vs_alloca_next /\
+  (a.ia_inst.inst_opcode = ALLOCA /\
+   FLOOKUP a.ia_state.vs_allocas a.ia_inst.inst_id = NONE ==>
+   a.ia_state.vs_alloca_next + alloca_size a.ia_inst < dimword (:256) /\
+   (ctx_has_dalloca C' ==>
+    a.ia_state.vs_alloca_next + alloca_size a.ia_inst <= w2n vs.vs_initial_fmp)) /\
+  a.ia_state.vs_alloca_next < dimword (:256) /\
+  (ctx_has_dalloca C' ==> a.ia_state.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
+  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
+  (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
+  i.inst_opcode = ALLOCA /\
+  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
+    (SOME (OriginOrdinary fuel post)) q' ==>
+  ?f' a' tp sites'.
+    sites SUBMAP sites' /\
+    a.ia_inst.inst_opcode = i.inst_opcode /\
+    step_inst 0 C' a.ia_inst a.ia_state = OK tp /\
+    a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
+    a'.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx /\
+    (?sz v b c z.
+      a.ia_inst.inst_id = f.if_alloca_id i.inst_id /\
+      i.inst_operands = [Lit sz] /\ a.ia_inst.inst_operands = [Lit sz] /\
+      i.inst_outputs = [v] /\ inl_effect_outputs f fs i a.ia_inst /\
+      FLOOKUP post.vs_allocas i.inst_id = SOME (b,z) /\
+      FLOOKUP tp.vs_allocas a.ia_inst.inst_id = SOME (c,z) /\
+      sites' = sites |+ ((owner,i.inst_id),(b,c,z)) /\
+      (!b0 z0. FLOOKUP s.vs_allocas i.inst_id = SOME (b0,z0) ==>
+        FLOOKUP sites (owner,i.inst_id) = SOME (b,c,z) /\
+        FLOOKUP a.ia_state.vs_allocas a.ia_inst.inst_id = SOME (c,z)) /\
+      (FLOOKUP s.vs_allocas i.inst_id = NONE ==> FLOOKUP sites (owner,i.inst_id) = NONE)) /\
+    inl_site_boundary_projected
+      (\serial. if serial = owner then discarded owner DIFF set i.inst_outputs else discarded serial)
+      vs C C' lo D site q' n owner U (occurrence_sites_step owner B i post)
+      HP (occurrence_step owner HP H i post) f' fs a' suspended sites' dyn
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qhdtm_assum `joint_transition`
@@ -1749,10 +1788,10 @@ Proof
   qhdtm_assum `inl_site_boundary_projected`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
   `f.if_state = s` by fs[inl_frame_projection_def] >>
-  `frame_reachable vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
+  `frame_reachable F vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
   `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions_at] >>
   drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
-  drule_all inliner_raw_prefix_shape_at >> strip_tac >>
+  drule_all inl_raw_reachable_inst_shape_at >> strip_tac >>
   `step_inst_base i s = OK post` by metis_tac[step_inst_non_invoke] >>
   `~MEM i.inst_opcode [JMP;JNZ;PHI;INVOKE;RET;RETFMP] /\ ~is_param_opcode i.inst_opcode` by
     simp[is_param_opcode_def] >>
@@ -1843,7 +1882,7 @@ Proof
             strip_tac >>
             `a.ia_state.vs_alloca_next <= w2n vs.vs_initial_fmp` by metis_tac[] >>
             decide_tac) >>
-         drule_all inl_fit_alloca_fresh_geometry_projected >> strip_tac >>
+         drule_all inl_fit_alloca_fresh_geometry_at >> strip_tac >>
          unabbrev_all_tac >> asm_rewrite_tac[SUBMAP_FUPDATE_FLOOKUP]) >>
      drule_all inl_fit_alloca_hit_sites >> strip_tac >>
      `new_sites = sites` by fs[Abbr `new_sites`,FLOOKUP_DEF,FUPDATE_ELIM] >>
@@ -1893,50 +1932,6 @@ Proof
   qexistsl_tac [`sz`,`v`,`b`,`c`,`z`] >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
   simp[Abbr `new_sites`]
-QED
-*)
-Theorem inl_first_cut_replay_alloca:
-  inl_site_boundary_projected discarded vs C C' lo D site
-    (JointConfig stk PG G tn fn i s oms om hs h)
-    n owner U B HP H f fs a suspended sites dyn /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
-  inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\
-  vs.vs_allocas = FEMPTY /\ lo <= vs.vs_alloca_next /\
-  (a.ia_inst.inst_opcode = ALLOCA /\
-   FLOOKUP a.ia_state.vs_allocas a.ia_inst.inst_id = NONE ==>
-   a.ia_state.vs_alloca_next + alloca_size a.ia_inst < dimword (:256) /\
-   (ctx_has_dalloca C' ==>
-    a.ia_state.vs_alloca_next + alloca_size a.ia_inst <= w2n vs.vs_initial_fmp)) /\
-  a.ia_state.vs_alloca_next < dimword (:256) /\
-  (ctx_has_dalloca C' ==> a.ia_state.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
-  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-  (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
-  i.inst_opcode = ALLOCA /\
-  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
-    (SOME (OriginOrdinary fuel post)) q' ==>
-  ?f' a' tp sites'.
-    sites SUBMAP sites' /\
-    a.ia_inst.inst_opcode = i.inst_opcode /\
-    step_inst 0 C' a.ia_inst a.ia_state = OK tp /\
-    a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
-    a'.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx /\
-    (?sz v b c z.
-      a.ia_inst.inst_id = f.if_alloca_id i.inst_id /\
-      i.inst_operands = [Lit sz] /\ a.ia_inst.inst_operands = [Lit sz] /\
-      i.inst_outputs = [v] /\ inl_effect_outputs f fs i a.ia_inst /\
-      FLOOKUP post.vs_allocas i.inst_id = SOME (b,z) /\
-      FLOOKUP tp.vs_allocas a.ia_inst.inst_id = SOME (c,z) /\
-      sites' = sites |+ ((owner,i.inst_id),(b,c,z)) /\
-      (!b0 z0. FLOOKUP s.vs_allocas i.inst_id = SOME (b0,z0) ==>
-        FLOOKUP sites (owner,i.inst_id) = SOME (b,c,z) /\
-        FLOOKUP a.ia_state.vs_allocas a.ia_inst.inst_id = SOME (c,z)) /\
-      (FLOOKUP s.vs_allocas i.inst_id = NONE ==> FLOOKUP sites (owner,i.inst_id) = NONE)) /\
-    inl_site_boundary_projected
-      (\serial. if serial = owner then discarded owner DIFF set i.inst_outputs else discarded serial)
-      vs C C' lo D site q' n owner U (occurrence_sites_step owner B i post)
-      HP (occurrence_step owner HP H i post) f' fs a' suspended sites' dyn
-Proof
-  cheat
 QED
 
 Overload inl_boundary_live_frames =
