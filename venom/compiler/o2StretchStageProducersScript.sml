@@ -42,10 +42,65 @@ Proof
   cheat
 QED
 
-(* The stretch's slice of the hypothesis `EVERY (pass_data_refs_ok rp)
-   passes` that o2ScheduleDecompTheory.o2_schedule_stages already takes. *)
+(* What o2PassDataRefsTheory.pass_data_refs_ok says of each stretch pass,
+   for a step whose incoming supply satisfies ir_supply_inst_ok.  The
+   MakeSSA step at 39 needs that premise: make_ssa_data_refs_ok has it.
+   o2ScheduleDecompTheory.o2_schedule_stages exports it for the final
+   supply only, and still takes the form without it.
+
+   The supply entering position p is the one the step at p - 1 returns.
+   Its supplier, given ir_supply_inst_ok before that step:
+     38  walk_cert_concretize_nonopaque, then
+         walk_cert_structural_nonopaque_dalloca
+     39  fmp_fn_pass_step_result, then fmp_lower_function_inst_ok
+     40  o2_walk_cert_make_ssa, then walk_cert_structural
+     41  o2_walk_cert_phi_elimination, then walk_cert_structural
+     42  o2_walk_sccp_table_steps             (row 40)
+     43  o2_walk_simplify_cfg_table_step      (row 41)
+     44  o2_walk_mem_merge_table              (row 42)
+     45  o2_walk_load_elim_table_step         (row 43)
+     46  o2_walk_remove_unused_table_steps    (row 44)
+     47  o2_walk_branch_opt_table             (row 45)
+     48  o2_walk_affine_table_step            (row 46)
+     49  o2_walk_algebraic_table_step         (row 47)
+     50  o2_walk_assert_combiner_table        (row 48)
+     51  o2_walk_remove_unused_table_steps    (row 49)
+     52  o2_walk_phi_elimination_table_step   (row 50)
+     53  o2_walk_assign_table_steps           (row 51)
+     54  o2_walk_cse_table_step               (row 52)
+     55  o2_walk_assign_table_steps           (row 53)
+     56  o2_walk_remove_unused_table_steps    (row 54)
+   From 42 on the supplier is a rows_step_contract_with_shape at
+   ShapeO2 and o2_fn_row_djmp_inv; the linear theorem beside each covers
+   o2_fn_row_no_djmp.  40 and 41 also need o2_fn_row, and 40 needs
+   make_ssa_precondition.  38 and 39 need no row.
+
+   No theorem gives the conclusion yet at 38 FmpLowering,
+   42 SimplifyCFG, 43 MemMerge, 46 BranchOptimization,
+   49 AssertCombiner, 53 CSE and 56 FmpPrune.  Those seven are unowned
+   and priced apart. *)
 Theorem o2_stretch_pass_data_refs:
-  38 <= p /\ p <= 56 ==> pass_data_refs_ok rpolicy (EL (p - 1) o2_fn_passes)
+  38 <= p /\ p <= 56 ==>
+  !observed s fn out resolved.
+    fn_pass_step rpolicy (EL (p - 1) o2_fn_passes) observed s fn out /\
+    o1_ctx_shape_at ShapeO2 observed.cu_context /\ ir_supply_inst_ok s /\
+    resolve_label_map out.fpo_label_map = SOME resolved ==>
+    (!l. MEM l (fn_labels out.fpo_function) /\ ~MEM l (fn_labels fn) ==>
+         ~MEM l s.irs_used_labels /\ ~reserved_label l) /\
+    (!inst l. MEM inst (fn_insts out.fpo_function) /\
+              MEM (Label l) (inst_value_operands inst) ==>
+       l = "code_end" \/
+       ?inst0. MEM inst0 (fn_insts fn) /\
+               MEM (Label l) (inst_value_operands inst0)) /\
+    (!inst sel ops l.
+       MEM inst (fn_insts out.fpo_function) /\ inst.inst_opcode = DJMP /\
+       inst.inst_operands = sel :: ops /\ MEM (Label l) ops ==>
+       ?inst0 sel0 ops0 l0.
+         MEM inst0 (fn_insts fn) /\ inst0.inst_opcode = DJMP /\
+         inst0.inst_operands = sel0 :: ops0 /\ MEM (Label l0) ops0 /\
+         l = relabel_label (resolved ++ out.fpo_data_relabels) l0) /\
+    EVERY (\e. MEM (FST e) (fn_labels fn) /\ FST e <> fn.fn_name)
+      (resolved ++ out.fpo_data_relabels)
 Proof
   cheat
 QED
