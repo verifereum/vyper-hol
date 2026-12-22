@@ -10,10 +10,13 @@ Ancestors
   o1LowerDloadOccurrence contextCodegenRel codegenRel ptrDiscipline decodeStopReach
   removeUnusedProofs gasEvents unitMemInv pointerConfinedDefs
   venomInstProofs venomExecSemantics venomWf venomInst venomState
-  list pred_set finite_map o1ContractSimplifyCfgSrcFrame[qualified]
+  list rich_list pred_set finite_map o1ContractSimplifyCfgSrcFrame[qualified]
   o2PtrProvenance lowerDloadPtrForward o1LowerDloadJointScalar
   dftGasFromListLookup deadStoreElimReturnDataCopySteps venomMemProps passSharedProps
   memLocDefs o1LowerDloadEnvironment unitShapeDefs o1LowerDloadJointRelation
+  o1LowerDloadInvokeArguments o1LowerDloadOpaque o1LowerDloadJointPop
+  o1LowerDloadJointRestore o1LowerDloadRestore ctxLookupAgreeHelpers passSimulationProps
+  ptrDisciplineCallCtx o1LowerDloadShared o1LowerDloadEntryFetch
   venomFnInstsProofs contextActiveInstProps ptrSafeRun taintAgreeReadWindow instIdxIndep
 
 (* A source state and a target state of one frame with the same retained
@@ -487,6 +490,690 @@ Proof
   cheat
 QED
 
+Triviality ru_drop_keeps_nonalloca:
+  unused_alloca_drop fn fn' /\ MEM bb fn.fn_blocks /\
+  MEM i bb.bb_instructions /\ i.inst_opcode <> ALLOCA ==>
+  MEM i (fn_insts fn')
+Proof
+  simp[unused_alloca_drop_def] >> strip_tac >>
+  simp[fn_insts_def,fn_insts_blocks_MEM,MEM_MAP,MEM_FILTER,PULL_EXISTS] >>
+  qexists_tac `bb` >> simp[] >> metis_tac[]
+QED
+
+Triviality ru_drop_boundary_instruction:
+  wf_function fn /\ active_inst fn i s /\
+  (i.inst_opcode = INVOKE \/ i.inst_opcode = RET) ==>
+  ~^source_after /\ ~decode_stop G tn fn s
+Proof
+  strip_tac >> drule_all wf_active_lookup >> strip_tac >> (conj_tac
+  >- (CCONTR_TAC >> gvs[] >>
+      `b <= s.vs_inst_idx /\ s.vs_inst_idx <= e` by decide_tac >>
+      drule_all revert_forward_pair_interval_opcode >> simp[]) >>
+  CCONTR_TAC >>
+  imp_res_tac decode_stop_head_opcode >>
+  gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+      decodeAbortDefsTheory.operand_only_opcode_def])
+QED
+
+Triviality ru_drop_boundary_pair:
+  wf_function fn /\ active_inst fn i s /\
+  (i.inst_opcode = INVOKE \/ i.inst_opcode = RET) /\
+  ru_drop_inv vs C C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' j t ==>
+  drop_pair vs C C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
+  frame_reachable F vs C' stk' PG' G' tn' fn' j t /\ ~decode_stop G tn fn s
+Proof
+  simp[ru_drop_inv_def] >> metis_tac[ru_drop_boundary_instruction]
+QED
+
+Triviality ru_drop_saved_push:
+  drop_saved_frames C' lo fl sites U stk stk' /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  drop_ghosts lo fl sites fn' HP H PG G tn PG' G' tn' ==>
+  drop_saved_frames C' lo fl sites
+    (<|of_owner := a; of_params := HP; of_prov := H |> :: U)
+    (<|cf_fn := fn; cf_inst := i; cf_state := s;
+       cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |> :: stk)
+    (<|cf_fn := fn'; cf_inst := i; cf_state := t;
+       cf_params := PG'; cf_prov := G'; cf_tvar := tn'.t_var |> :: stk')
+Proof
+  simp[drop_saved_frames_def] >> strip_tac >> Cases >> simp[] >>
+  fs[drop_ghosts_def,entry_taint_def]
+QED
+
+Triviality ru_drop_operand_defined:
+  active_inst fn' i t /\ ld_env_agree sites fn' H tn s t /\
+  s.vs_labels = t.vs_labels /\ MEM op i.inst_operands ==>
+  (IS_SOME (eval_operand op s) <=> IS_SOME (eval_operand op t))
+Proof
+  metis_tac[ld_env_operand_defined,ld_active_operand_ir_var,MEM]
+QED
+
+Triviality ru_drop_call_args:
+  ^guarded_source /\ ptr_discipline_of F o2_ptr_ok lo Ck vs /\
+  active_inst fn' i t /\ opaque_use_ok fn' /\ i.inst_opcode = INVOKE /\
+  decode_invoke i = SOME (nm,ops) /\
+  ld_joint_core (dyn_floor Ck vs) lo D owners B H G sites fn' tn s t ==>
+  (IS_SOME (eval_operands ops s) <=> IS_SOME (eval_operands ops t)) /\
+  (!args. eval_operands ops s = SOME args ==>
+     ?args'. eval_operands ops t = SOME args' /\ LENGTH args = LENGTH ops /\
+       LENGTH args' = LENGTH ops /\
+       !k. k < LENGTH ops ==>
+           ld_value_agree sites (op_prov H (EL k ops)) {} (EL k args) (EL k args'))
+Proof
+  strip_tac >>
+  `i.inst_operands = Label nm::ops` by gvs[decode_invoke_def,AllCaseEqs()] >>
+  fs[ld_joint_core_def,ld_joint_local_fields_def] >>
+  conj_tac
+  >- (irule eval_operands_defined_iff >>
+      simp[] >> metis_tac[ru_drop_operand_defined,MEM]) >>
+  `taint_ok fn tn i s` by
+    (fs[ptr_discipline_of_def,ptr_state_ok_def] >> metis_tac[]) >>
+  gen_tac >> strip_tac >>
+  mp_tac (Q.SPECL [`ops`,`args`] (Q.INST [`fn` |-> `fn'`] ld_env_operands_value)) >>
+  impl_tac >- (simp[] >>
+  fs[taint_ok_def] >>
+  rpt conj_tac
+  >- metis_tac[ld_active_operand_ir_var,MEM]
+  >- (gen_tac >> disch_tac >> irule ld_active_operand_non_retpc >>
+      simp[] >> qexistsl_tac [`i`,`t`] >>
+      simp[retpc_use_ok_def] >> metis_tac[MEM]) >>
+  rpt strip_tac >> CCONTR_TAC >>
+  qpat_assum `!op. MEM op i.inst_operands /\ _ ==> _` (qspec_then `op` mp_tac) >> simp[]) >>
+  strip_tac >> qexists_tac `args'` >> simp[]
+QED
+
+Triviality ru_drop_ret_operands:
+  ^guarded_source /\ ptr_discipline_of F o2_ptr_ok lo Ck vs /\
+  active_inst fn' i t /\ opaque_use_ok fn' /\ i.inst_opcode = RET /\
+  ld_joint_core (dyn_floor Ck vs) lo D owners B H G sites fn' tn s t ==>
+  (!op. MEM op i.inst_operands ==>
+       (IS_SOME (eval_operand op s) <=> IS_SOME (eval_operand op t))) /\
+  (!op. MEM op (FRONT i.inst_operands) ==> eval_operand op s = eval_operand op t)
+Proof
+  strip_tac >>
+  `frame_reachable F vs Ck stk PG G tn fn i s /\ active_inst fn i s` by
+    metis_tac[frame_reachable_while_unrestricted,
+              o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active] >>
+  `MEM fn Ck.ctx_functions /\ MEM i (fn_insts fn) /\ MEM i (fn_insts fn')` by
+    metis_tac[frame_reachable_functions_member,active_inst_mem_fn_insts] >>
+  fs[ld_joint_core_def,ld_joint_local_fields_def] >>
+  conj_tac >- metis_tac[ru_drop_operand_defined] >>
+  qpat_assum `ptr_discipline_of F o2_ptr_ok lo Ck vs`
+    (strip_assume_tac o REWRITE_RULE [ptr_discipline_of_def]) >>
+  `o2_ptr_ok pmap fn /\ EVERY (o2_ptr_ok pmap) Ck.ctx_functions` by fs[EVERY_MEM] >>
+  `FDOM G SUBSET fn_pv pmap fn` by
+    (drule o2_frame_reachable_prov_support >>
+     disch_then (qspec_then `pmap` mp_tac) >> simp[]) >>
+  `taint_ok fn tn i s` by
+    (qpat_assum `!stk PG G tn fn i s. frame_reachable_while _ _ _ _ _ _ _ _ _ _ _ ==> _`
+       (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`] mp_tac) >>
+     simp[ptr_state_ok_def]) >>
+  Cases_on `i.inst_operands = []` >> simp[] >>
+  rpt strip_tac >>
+  `MEM op i.inst_operands` by metis_tac[MEM_FRONT_NOT_NIL] >>
+  `op_prov G op = NONE` by
+    (Cases_on `op` >> simp[op_prov_def] >> rename1 `FLOOKUP G v` >>
+     Cases_on `FLOOKUP G v` >> simp[] >>
+     `v IN fn_pv pmap fn` by fs[SUBSET_DEF,FLOOKUP_DEF] >>
+     qpat_assum `o2_ptr_ok pmap fn` (mp_tac o REWRITE_RULE [o2_ptr_ok_def]) >>
+     strip_tac >> qpat_assum `!inst. MEM inst (fn_insts fn) ==> _`
+       (qspec_then `i` mp_tac) >>
+     simp[ptr_use_o2_ok_def,ptr_addr_only_def,is_pointer_preserving_op_def,
+          mem_read_ops_def,mem_write_ops_def] >>
+     qexists_tac `v` >> simp[]) >>
+  `op_prov H op = NONE /\ op_taint tn op = {}` by
+    (conj_tac >- (Cases_on `op` >> fs[op_prov_def] >> rename1 `FLOOKUP H v` >>
+                 Cases_on `FLOOKUP H v` >> simp[] >>
+                 qpat_assum `occurrence_env_ok _ _ _ H G`
+                   (mp_tac o REWRITE_RULE [occurrence_env_ok_def]) >>
+                 strip_tac >>
+                 qpat_assum `!v id. FLOOKUP H v = SOME id ==> _`
+                   (qspec_then `v` mp_tac) >> simp[]) >>
+     CCONTR_TAC >> qpat_assum `taint_ok fn tn i s`
+       (mp_tac o REWRITE_RULE [taint_ok_def]) >> strip_tac >>
+     qpat_assum `!op. MEM op i.inst_operands /\ _ ==> _` (qspec_then `op` mp_tac) >>
+     simp[]) >>
+  `!v. op = Var v ==> MEM v (fn_ir_vars fn') /\ ~retpc_var fn' v` by
+    metis_tac[ld_active_operand_ir_var,ret_front_non_retpc] >>
+  irule ld_env_operand_clean >> metis_tac[]
+QED
+
+Triviality ru_drop_frame_restrict:
+  drop_frame sites lo owner fn fn' HP s t /\ owner <> a /\
+  (!id. MEM (SOME id) HP ==> FST id <> a) ==>
+  drop_frame (DRESTRICT sites {id | FST id <> a}) lo owner fn fn' HP s t
+Proof
+  strip_tac >>
+  `ld_params_agree (DRESTRICT sites {id | FST id <> a}) HP s t` by
+    (irule ld_params_agree_restrict >> fs[drop_frame_def]) >>
+  fs[drop_frame_def,ld_joint_allocas_def,FLOOKUP_DRESTRICT] >> rpt strip_tac >> res_tac
+QED
+
+Triviality ru_drop_site_restrict:
+  (!id. h = SOME id ==> FST id <> a) ==>
+  drop_site_reloc (DRESTRICT sites {id | FST id <> a}) h p =
+  drop_site_reloc sites h p
+Proof
+  Cases_on `h` >> simp[drop_site_reloc_def,FLOOKUP_DRESTRICT]
+QED
+
+Triviality ru_drop_saved_ghost_restrict:
+  drop_ghosts lo fl sites fn HP H PG G tn PG' G' tn' /\
+  (!v id. FLOOKUP H v = SOME id ==> FST id <> a) /\
+  (!id. MEM (SOME id) HP ==> FST id <> a) ==>
+  drop_ghosts lo fl (DRESTRICT sites {id | FST id <> a}) fn
+    HP H PG G tn PG' G' tn'
+Proof
+  simp[drop_ghosts_def] >> strip_tac >> rpt conj_tac
+  >- (irule GENLIST_CONG >> simp[] >> rpt strip_tac >>
+      CONV_TAC SYM_CONV >> irule ru_drop_site_restrict >>
+      IF_CASES_TAC >> simp[] >> metis_tac[EL_MEM])
+  >- (gen_tac >> first_x_assum (qspec_then `v` SUBST1_TAC) >>
+      IF_CASES_TAC >> simp[] >>
+      CONV_TAC SYM_CONV >> irule ru_drop_site_restrict >> metis_tac[]) >>
+  rpt strip_tac >> gvs[FLOOKUP_DRESTRICT,AllCaseEqs()] >> metis_tac[]
+QED
+
+Triviality ru_drop_saved_restrict:
+  !U stk stk'.
+    drop_saved C' sites lo U stk (MAP (\f. f.cf_state) stk') /\
+    drop_saved_frames C' lo fl sites U stk stk' /\
+    occurrence_saved_ok fl B U stk /\ ~MEM a (MAP (\u. u.of_owner) U) ==>
+    drop_saved C' (DRESTRICT sites {id | FST id <> a}) lo
+      U stk (MAP (\f. f.cf_state) stk') /\
+    drop_saved_frames C' lo fl (DRESTRICT sites {id | FST id <> a}) U stk stk'
+Proof
+  Induct >> Cases_on `stk` >> Cases_on `stk'` >>
+  simp[drop_saved_def,drop_saved_frames_def,occurrence_saved_ok_def] >>
+  rpt gen_tac >> strip_tac >>
+  rename1 `occurrence_env_ok fl B _ saved.of_prov f.cf_prov` >>
+  rename1 `drop_saved C' sites lo U stk (MAP (\f. f.cf_state) stk')` >>
+  `!v id. FLOOKUP saved.of_prov v = SOME id ==> FST id <> a` by
+    (fs[occurrence_env_ok_def] >> metis_tac[]) >>
+  `!id. MEM (SOME id) saved.of_params ==> FST id <> a` by
+    (rpt gen_tac >> simp[MEM_EL] >> strip_tac >>
+     qpat_assum `LIST_REL _ saved.of_params f.cf_params`
+       (mp_tac o REWRITE_RULE [LIST_REL_EL_EQN]) >> strip_tac >>
+     qpat_assum `!n. n < LENGTH saved.of_params ==> _`
+       (qspec_then `n` (mp_tac o UNDISCH)) >>
+     qpat_x_assum `SOME id = EL n saved.of_params`
+       (fn th => PURE_REWRITE_TAC [SYM th]) >>
+     simp[occurrence_param_ok_def] >> metis_tac[]) >>
+  `drop_saved C' sites lo U stk (MAP (\f. f.cf_state) stk') /\
+   drop_saved_frames C' lo fl sites U stk stk'` by
+    (simp[drop_saved_frames_def] >> rpt strip_tac >>
+     qpat_assum `k < LENGTH stk` (fn bound =>
+       qpat_assum `!k. k < SUC (LENGTH stk) ==> _`
+         (qspec_then `SUC k` (strip_assume_tac o SIMP_RULE (srw_ss()) [bound,EL]))) >>
+     first_assum ACCEPT_TAC) >>
+  qpat_assum `!stk stk'. drop_saved _ _ _ U _ _ /\ _ ==> _` drule_all >> strip_tac >>
+  conj_tac
+  >- (qexists_tac `target` >> simp[] >> conj_tac
+      >- (irule ru_drop_frame_restrict >> metis_tac[])
+      >> irule ld_env_agree_restrict >> simp[] >> metis_tac[]) >>
+  Cases >> simp[]
+  >- (qpat_assum `!k. k < SUC (LENGTH stk) ==> _`
+        (qspec_then `0` (strip_assume_tac o SIMP_RULE (srw_ss()) [EL])) >>
+      irule ru_drop_saved_ghost_restrict >> asm_rewrite_tac[]) >>
+  fs[drop_saved_frames_def] >> metis_tac[]
+QED
+
+Triviality ru_drop_lookup_block:
+  unused_alloca_drop fn fn' /\ lookup_block l fn.fn_blocks = SOME bb ==>
+  lookup_block l fn'.fn_blocks =
+    SOME (bb with bb_instructions := FILTER (\i. MEM i (fn_insts fn')) bb.bb_instructions)
+Proof
+  strip_tac >>
+  `MEM bb fn.fn_blocks` by metis_tac[venomExecPropsTheory.lookup_block_MEM] >>
+  qpat_x_assum `unused_alloca_drop fn fn'`
+    (strip_assume_tac o PURE_REWRITE_RULE [unused_alloca_drop_def]) >>
+  `!i. MEM i bb.bb_instructions ==> (MEM i (fn_insts fn') <=> ~Q i)` by
+    (rpt strip_tac >> gvs[fn_insts_def,fn_insts_blocks_MEM,MEM_FILTER,MEM_MAP,PULL_EXISTS] >>
+     metis_tac[]) >>
+  qpat_x_assum `fn' = _` (fn th => simp_tac bool_ss [BETA_RULE (AP_TERM
+    (Term `\fn:ir_function. fn.fn_blocks`) th)]) >>
+  simp[lookup_block_map,basic_block_component_equality,FILTER_EQ]
+QED
+
+Triviality ru_drop_entry_state:
+  s.vs_prev_bb = NONE /\ s.vs_inst_idx = 0 /\ enters_block fn s s1 ==>
+  s1 = s
+Proof
+  simp[enters_block_def] >> strip_tac >>
+  drule_all venomExecProofsTheory.eval_phis_no_prev >> simp[]
+QED
+
+Triviality ru_drop_callee_enters:
+  first_block_no_phi fn /\ setup_callee fn args s = SOME cs ==> enters_block fn cs cs
+Proof
+  Cases_on `fn.fn_blocks` >>
+  simp[setup_callee_def,first_block_no_phi_def,enters_block_def,lookup_block_def,FIND_thm] >>
+  strip_tac >> qpat_x_assum `_ = cs` (SUBST_ALL_TAC o SYM) >>
+  Cases_on `h.bb_instructions` >>
+  gvs[venomExecProofsTheory.eval_phis_no_phis,phi_prefix_length_def,eval_phis_def]
+QED
+
+Triviality ru_drop_entry_image:
+  wf_function fn /\ first_block_no_phi fn' /\ unused_alloca_drop fn fn' /\
+  setup_callee fn args s = SOME cs /\ enters_block fn cs s1 ==>
+  ?ct. setup_callee fn' args' t = SOME ct /\
+       s1 = cs /\ enters_block fn' ct ct /\ drop_control fn fn' cs ct
+Proof
+  strip_tac >>
+  `cs.vs_prev_bb = NONE /\ cs.vs_inst_idx = 0` by gvs[setup_callee_def] >>
+  `s1 = cs` by metis_tac[ru_drop_entry_state] >>
+  qpat_assum `unused_alloca_drop fn fn'`
+    (strip_assume_tac o PURE_REWRITE_RULE [unused_alloca_drop_def]) >>
+  `?ct. setup_callee fn' args' t = SOME ct` by gvs[setup_callee_def] >>
+  `cs.vs_current_bb = ct.vs_current_bb /\ ct.vs_prev_bb = NONE /\ ct.vs_inst_idx = 0` by
+    (Cases_on `fn.fn_blocks` >> gvs[setup_callee_def]) >>
+  qpat_assum `enters_block fn cs s1`
+    (strip_assume_tac o PURE_REWRITE_RULE [enters_block_def]) >>
+  drule_all ru_drop_lookup_block >> strip_tac >>
+  `MEM bb fn.fn_blocks` by metis_tac[venomExecPropsTheory.lookup_block_MEM] >>
+  `enters_block fn' ct ct` by metis_tac[ru_drop_callee_enters] >>
+  `0 < LENGTH bb.bb_instructions` by
+    (`bb_well_formed bb` by metis_tac[wf_function_def] >>
+     Cases_on `bb.bb_instructions` >> fs[bb_well_formed_def]) >>
+  qexists_tac `ct` >> gvs[drop_control_def]
+QED
+
+Triviality ru_drop_call_aligned:
+  drop_boundary vs Ck C' lo D stk PG G tn fn i s t n a U B HP H sites
+    (MAP (\f. f.cf_state) stk') /\
+  drop_ghosts lo (dyn_floor Ck vs) sites fn' HP H PG G tn PG' G' tn' /\
+  drop_saved_frames C' lo (dyn_floor Ck vs) sites U stk stk' /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  active_inst fn i s /\ active_inst fn' i t /\ i.inst_opcode = INVOKE /\
+  decode_invoke i = SOME (nm,ops) /\
+  lookup_function nm Ck.ctx_functions = SOME callee /\
+  lookup_function nm C'.ctx_functions = SOME callee' /\
+  wf_function callee /\ first_block_no_phi callee' /\ unused_alloca_drop callee callee' /\
+  eval_operands ops s = SOME args /\ eval_operands ops t = SOME args' /\
+  LENGTH args = LENGTH ops /\ LENGTH args' = LENGTH ops /\
+  (!k. k < LENGTH ops ==>
+     ld_value_agree sites (op_prov H (EL k ops)) {} (EL k args) (EL k args')) /\
+  setup_callee callee args s = SOME cs /\
+  enters_block callee cs s1 /\ active_inst callee i1 s1 ==>
+  ?ct. setup_callee callee' args' t = SOME ct /\ enters_block callee' ct ct /\
+       drop_aligned vs Ck C' lo D
+         (<| cf_fn := fn; cf_inst := i; cf_state := s;
+             cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |> :: stk)
+         (MAP (op_prov G) ops) FEMPTY (callee_entry_taint F G tn callee i) callee i1 s1
+         (<| cf_fn := fn'; cf_inst := i; cf_state := t;
+             cf_params := PG'; cf_prov := G'; cf_tvar := tn'.t_var |> :: stk')
+         (MAP (op_prov G') ops) FEMPTY (callee_entry_taint F G' tn' callee' i) callee' ct
+Proof
+  strip_tac >> drule_all ru_drop_entry_image >>
+  disch_then (qspecl_then [`t`,`args'`] strip_assume_tac) >>
+  qexists_tac `ct` >> simp[] >>
+  `lookup_function callee.fn_name C'.ctx_functions = SOME callee'` by
+    metis_tac[lookup_function_selected_name] >>
+  qhdtm_assum `drop_boundary`
+    (strip_assume_tac o PURE_REWRITE_RULE [drop_boundary_def]) >>
+  `target = fn'` by metis_tac[optionTheory.SOME_11] >> pop_assum SUBST_ALL_TAC >>
+  `~MEM n (a::MAP (\u. u.of_owner) U)` by
+    (CCONTR_TAC >> qhdtm_assum `occurrence_annotation_ok`
+       (strip_assume_tac o BETA_RULE o REWRITE_RULE [occurrence_annotation_ok_def,EVERY_MEM]) >>
+     qpat_assum `!x. MEM x (a::MAP _ U) ==> x < n`
+       (qspec_then `n` mp_tac) >> impl_tac >- metis_tac[] >> simp[]) >>
+  `!aid. FLOOKUP sites (n,aid) = NONE` by
+    (fs[ld_joint_core_def,ld_joint_geometry_def,FLOOKUP_DEF] >>
+     gen_tac >> CCONTR_TAC >> qpat_assum `!id. id IN FDOM sites ==> _`
+       (qspec_then `(n,aid)` mp_tac) >> impl_tac >- fs[] >> fs[]) >>
+  simp[drop_aligned_def] >>
+  qexistsl_tac [`SUC n`,`n`,`<| of_owner := a; of_prov := H; of_params := HP |> :: U`,
+    `B`,`MAP (op_prov H) ops`,`FEMPTY`,`sites`] >>
+  rpt conj_tac
+  >- suspend "boundary"
+  >- suspend "ghosts"
+  >> (drule_all ru_drop_saved_push >> simp[])
+QED
+
+Resume ru_drop_call_aligned[boundary]:
+  rewrite_tac[drop_boundary_def] >> rpt conj_tac
+  >- (irule occ_frame_reachable_call >> metis_tac[])
+  >- (irule occurrence_annotation_call >> metis_tac[])
+  >- (qexists_tac `callee'` >> simp[] >> suspend "callee")
+  >- (simp[drop_saved_def] >>
+      fs[ld_joint_core_def,ld_env_agree_def,op_taint_def] >> metis_tac[])
+  >> gvs[sortingTheory.SORTED_EQ,setup_callee_def]
+QED
+
+Resume ru_drop_call_aligned[callee]:
+  qhdtm_assum `ld_joint_core` (strip_assume_tac o PURE_REWRITE_RULE [ld_joint_core_def]) >>
+  conj_tac
+  >- (fs[drop_frame_def] >>
+      gvs[setup_callee_def,ld_params_agree_def,EL_MAP,ld_joint_allocas_def]) >>
+  `ld_joint_geometry sites FEMPTY lo (n::a::MAP (\u. u.of_owner) U)` by
+    (fs[ld_joint_geometry_def] >> metis_tac[]) >>
+  simp[ld_joint_core_def,occurrence_env_ok_def] >>
+  gvs[setup_callee_def,ld_env_agree_def,ld_joint_local_fields_def,ld_shared_agree_def,
+      ld_joint_geometry_def] >> metis_tac[]
+QED
+
+Resume ru_drop_call_aligned[ghosts]:
+  simp[drop_ghosts_def] >> conj_tac
+  >- (simp[LIST_EQ_REWRITE,EL_MAP,EL_GENLIST] >>
+      rpt strip_tac >> Cases_on `EL x ops` >> simp[op_prov_def,drop_site_reloc_def] >>
+      rename1 `FLOOKUP G v` >>
+      `MEM (Var v) i.inst_operands` by
+        (gvs[decode_invoke_def,AllCaseEqs()] >> metis_tac[EL_MEM]) >>
+      `MEM v (fn_ir_vars fn')` by metis_tac[ld_active_operand_ir_var] >>
+      fs[drop_ghosts_def,drop_site_reloc_def]) >>
+  fs[drop_ghosts_def,drop_site_reloc_def] >> metis_tac[]
+QED
+
+Finalise ru_drop_call_aligned
+
+Triviality ru_drop_ret_opcode:
+  o2_ptr_ok P fn /\ active_inst fn i s /\ step_inst fuel C i s = IntRet ret u ==>
+  i.inst_opcode = RET
+Proof
+  strip_tac >>
+  `MEM i (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
+  drule o1ContractSimplifyCfgSrcFrameTheory.step_inst_intret_opcodes >>
+  qpat_x_assum `o2_ptr_ok P fn` (mp_tac o REWRITE_RULE [o2_ptr_ok_def]) >>
+  strip_tac >>
+  qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> _` (qspec_then `i` mp_tac) >>
+  Cases_on `i.inst_opcode` >> simp[]
+QED
+
+Triviality ru_drop_saved_next_control:
+  wf_function fn /\ drop_control fn fn' s t /\ active_inst fn i s /\
+  MEM i (fn_insts fn') /\ active_inst fn next (s with vs_inst_idx := SUC s.vs_inst_idx) ==>
+  drop_control fn fn' (s with vs_inst_idx := SUC s.vs_inst_idx)
+    (t with vs_inst_idx := SUC t.vs_inst_idx)
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`inst` |-> `i`] wf_active_lookup) >> simp[] >> strip_tac >>
+  `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+        SUC s.vs_inst_idx < LENGTH bb.bb_instructions` by
+    (mp_tac (Q.INST [`inst` |-> `next`,`s` |-> `s with vs_inst_idx := SUC s.vs_inst_idx`]
+      wf_active_lookup) >> simp[get_instruction_def,AllCaseEqs()] >> strip_tac >> fs[] >> metis_tac[]) >>
+  mp_tac (Q.INST [`func` |-> `fn`,`target` |-> `fn'`,`inst` |-> `i`] drop_control_next) >>
+  gvs[get_instruction_def,AllCaseEqs()]
+QED
+
+Triviality ru_drop_saved_tail:
+  drop_saved_frames C' lo fl sites (u::U) (f::stk) (f'::stk') ==>
+  drop_saved_frames C' lo fl sites U stk stk'
+Proof
+  simp[drop_saved_frames_def] >> strip_tac >> gen_tac >> strip_tac >>
+  qpat_assum `k < LENGTH stk` (fn bound =>
+    qpat_assum `!k. k < SUC (LENGTH stk) ==> _`
+      (qspec_then `SUC k` (strip_assume_tac o SIMP_RULE (srw_ss()) [bound,EL]))) >>
+  asm_rewrite_tac[]
+QED
+
+Triviality ru_drop_return_align:
+  drop_boundary vs Ck C' lo D (f::stk) PG G tn fn i s t
+    n a (u::U) B HP H sites (f'.cf_state::MAP (\f. f.cf_state) stk') /\
+  drop_saved_frames C' lo (dyn_floor Ck vs) sites (u::U) (f::stk) (f'::stk') /\
+  drop_ghosts lo (dyn_floor Ck vs) sites fn' HP H PG G tn PG' G' tn' /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  wf_function f.cf_fn /\ active_inst f.cf_fn f.cf_inst f.cf_state /\
+  f.cf_inst.inst_opcode = INVOKE /\ active_inst fn i s /\
+  step_inst fuel Ck i s = IntRet ret s /\ ret.iret_adopt_fmp = NONE /\
+  bind_outputs f.cf_inst.inst_outputs ret.iret_values
+    (merge_callee_state f.cf_state s) = SOME s1 /\
+  active_inst f.cf_fn i1 (s1 with vs_inst_idx := SUC f.cf_state.vs_inst_idx) ==>
+  ?t1.
+    bind_outputs f'.cf_inst.inst_outputs ret.iret_values
+      (merge_callee_state f'.cf_state t) = SOME t1 /\
+    drop_aligned vs Ck C' lo D
+      stk f.cf_params (DRESTRICT f.cf_prov (COMPL (set f.cf_inst.inst_outputs)))
+      (tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs)))
+      f.cf_fn i1 (s1 with vs_inst_idx := SUC f.cf_state.vs_inst_idx)
+      stk' f'.cf_params (DRESTRICT f'.cf_prov (COMPL (set f'.cf_inst.inst_outputs)))
+      (tn' with t_var := DRESTRICT f'.cf_tvar (COMPL (set f'.cf_inst.inst_outputs)))
+      f'.cf_fn (t1 with vs_inst_idx := SUC f'.cf_state.vs_inst_idx)
+Proof
+  strip_tac >>
+  qhdtm_assum `drop_boundary`
+    (strip_assume_tac o PURE_REWRITE_RULE [drop_boundary_def]) >>
+  `occurrence_saved_ok (dyn_floor Ck vs) B (u::U) (f::stk) /\
+   ~MEM a (MAP (\u. u.of_owner) (u::U))` by fs[occurrence_annotation_ok_def] >>
+  qpat_assum `drop_saved _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [drop_saved_def]) >>
+  `lookup_function f.cf_fn.fn_name C'.ctx_functions = SOME f'.cf_fn /\
+   f'.cf_inst = f.cf_inst /\
+   drop_ghosts lo (dyn_floor Ck vs) sites f'.cf_fn u.of_params u.of_prov
+     f.cf_params f.cf_prov (entry_taint with t_var := f.cf_tvar)
+     f'.cf_params f'.cf_prov (entry_taint with t_var := f'.cf_tvar)` by
+    (qpat_assum `drop_saved_frames _ _ _ _ _ _ _`
+      (mp_tac o SIMP_RULE (srw_ss()) [drop_saved_frames_def]) >>
+     strip_tac >> first_x_assum (qspec_then `0` mp_tac) >> simp[]) >>
+  `target = fn' /\ target' = f'.cf_fn` by metis_tac[optionTheory.SOME_11] >>
+  gvs[] >>
+  mp_tac (Q.SPECL [`u::U`,`f::stk`,`f'::stk'`]
+    (Q.INST [`fl` |-> `dyn_floor Ck vs`] ru_drop_saved_restrict)) >>
+  simp[] >> strip_tac >>
+  qabbrev_tac `ss = DRESTRICT sites {id | FST id <> a}` >>
+  qpat_assum `drop_saved _ ss _ (u::U) _ _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [drop_saved_def]) >>
+  `drop_frame ss lo u.of_owner f.cf_fn f'.cf_fn u.of_params f.cf_state f'.cf_state /\
+   ld_env_agree ss f'.cf_fn u.of_prov (entry_taint with t_var := f.cf_tvar)
+     f.cf_state f'.cf_state` by metis_tac[optionTheory.SOME_11] >>
+  `ld_params_agree ss u.of_params f.cf_state f'.cf_state` by fs[drop_frame_def] >>
+  drule_all ld_return_local_restore >> disch_then (qspec_then `t` strip_assume_tac) >>
+  qexists_tac `t1` >> simp[drop_aligned_def] >>
+  conj_tac >- metis_tac[optionTheory.SOME_11] >>
+  qexistsl_tac [`n`,`u.of_owner`,`U`,`DRESTRICT B {id | FST id <> a}`,`u.of_params`,
+    `DRESTRICT u.of_prov (COMPL (set f.cf_inst.inst_outputs))`,`ss`] >>
+  rpt conj_tac
+  >- suspend "boundary"
+  >- suspend "ghosts"
+  >> metis_tac[ru_drop_saved_tail]
+QED
+
+Resume ru_drop_return_align[boundary]:
+  `drop_control f.cf_fn f'.cf_fn f.cf_state f'.cf_state` by fs[drop_frame_def] >>
+  `s1 = (merge_callee_state f.cf_state s) with vs_vars := s1.vs_vars /\
+   t1 = (merge_callee_state f'.cf_state t) with vs_vars := t1.vs_vars` by
+    metis_tac[ld_bind_outputs_vars_only] >>
+  `active_inst f.cf_fn i1 (f.cf_state with vs_inst_idx := SUC f.cf_state.vs_inst_idx)` by
+    (qpat_x_assum `active_inst f.cf_fn i1 _` mp_tac >>
+     qpat_assum `s1 = _` (fn th => once_rewrite_tac[th]) >>
+     simp[active_inst_def,merge_callee_state_def]) >>
+  `unused_alloca_drop f.cf_fn f'.cf_fn` by metis_tac[optionTheory.SOME_11] >>
+  `MEM f.cf_inst (fn_insts f'.cf_fn)` by
+    (`?bb. MEM bb f.cf_fn.fn_blocks /\ MEM f.cf_inst bb.bb_instructions` by
+       (qpat_assum `active_inst f.cf_fn f.cf_inst f.cf_state`
+          (strip_assume_tac o REWRITE_RULE [active_inst_def]) >> metis_tac[EL_MEM]) >>
+     rename1 `MEM f.cf_inst bb.bb_instructions` >>
+     mp_tac (Q.INST [`fn` |-> `f.cf_fn`,`fn'` |-> `f'.cf_fn`,`i` |-> `f.cf_inst`,
+                    `bb` |-> `bb`] ru_drop_keeps_nonalloca) >> simp[]) >>
+  drule_all ru_drop_saved_next_control >> strip_tac >>
+  `occurrence_annotation_ok (dyn_floor Ck vs) n u.of_owner U
+     (DRESTRICT B {id | FST id <> a}) u.of_params
+     (DRESTRICT u.of_prov (COMPL (set f.cf_inst.inst_outputs))) stk f.cf_params
+     (DRESTRICT f.cf_prov (COMPL (set f.cf_inst.inst_outputs)))
+     (s1 with vs_inst_idx := SUC f.cf_state.vs_inst_idx)` by
+    (qpat_assum `occurrence_annotation_ok _ _ _ (_::_) _ _ _ _ _ _ _`
+        (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+          (Q.INST [`ret` |-> `ret`,`s_end` |-> `s`,`vals` |-> `ret.iret_values`,
+            `s'` |-> `s1`,`idx` |-> `SUC f.cf_state.vs_inst_idx`] occurrence_annotation_return))) >>
+      asm_simp_tac (srw_ss()) [adopt_return_fmp_def]) >>
+  rewrite_tac[drop_boundary_def] >> rpt conj_tac
+  >- (irule occ_frame_reachable_ret >> simp[] >>
+      qexistsl_tac [`G`,`H`,`HP`,`PG`,`fn`,`fuel`,`ret`,`i`,`s`,`s`] >>
+      simp[adopt_return_fmp_def])
+  >- first_assum ACCEPT_TAC
+  >- (qexists_tac `f'.cf_fn` >> simp[] >> conj_tac
+      >- metis_tac[optionTheory.SOME_11] >> suspend "caller")
+  >- fs[]
+  >> (qpat_assum `t1 = _` (fn th => once_rewrite_tac[th]) >>
+      fs[sortingTheory.SORTED_EQ,relationTheory.transitive_def,merge_callee_state_def])
+QED
+
+Resume ru_drop_return_align[caller]:
+  rewrite_tac[drop_frame_def,ld_joint_core_def] >> rpt conj_tac
+  >- suspend "control"
+  >- suspend "params"
+  >- suspend "allocas"
+  >- suspend "saved_sites"
+  >- suspend "frontiers"
+  >- suspend "bound"
+  >- suspend "bound1"
+  >- suspend "bound2"
+  >- suspend "source_env"
+  >- suspend "site_lookup"
+  >- suspend "geometry"
+  >- suspend "dynamic"
+  >- suspend "env"
+  >- suspend "fields"
+  >- suspend "memory"
+  >- suspend "dyn_memory"
+  >- suspend "shared"
+  >> suspend "returndata"
+QED
+
+val ru_drop_return_state_tac =
+  qpat_assum `s1 = _` (fn th => once_rewrite_tac[th]) >>
+  qpat_assum `t1 = _` (fn th => once_rewrite_tac[th]);
+
+Resume ru_drop_return_align[control]:
+  ru_drop_return_state_tac >>
+  simp_tac (srw_ss()) [drop_control_def,merge_callee_state_def] >>
+  qpat_assum `drop_control _ _ (f.cf_state with vs_inst_idx := _) _`
+    (ACCEPT_TAC o SIMP_RULE (srw_ss()) [drop_control_def])
+QED
+Resume ru_drop_return_align[params]:
+  ru_drop_return_state_tac >> fs[drop_frame_def,ld_params_agree_def,merge_callee_state_def]
+QED
+Resume ru_drop_return_align[allocas]:
+  ru_drop_return_state_tac >> fs[drop_frame_def,ld_joint_allocas_def,merge_callee_state_def]
+QED
+Resume ru_drop_return_align[saved_sites]:
+  ru_drop_return_state_tac >> fs[drop_frame_def,merge_callee_state_def] >> metis_tac[]
+QED
+Resume ru_drop_return_align[frontiers]:
+  ru_drop_return_state_tac >> fs[drop_frame_def,merge_callee_state_def] >> metis_tac[]
+QED
+Resume ru_drop_return_align[bound]:
+  ru_drop_return_state_tac >> fs[drop_frame_def,merge_callee_state_def]
+QED
+Resume ru_drop_return_align[bound1]:
+  ru_drop_return_state_tac >> fs[drop_frame_def,merge_callee_state_def]
+QED
+Resume ru_drop_return_align[bound2]:
+  ru_drop_return_state_tac >> fs[drop_frame_def,merge_callee_state_def]
+QED
+Resume ru_drop_return_align[source_env]:
+  fs[occurrence_annotation_ok_def]
+QED
+Resume ru_drop_return_align[site_lookup]:
+  fs[ld_joint_core_def,Abbr `ss`,FLOOKUP_DRESTRICT,AllCaseEqs()] >> metis_tac[]
+QED
+Resume ru_drop_return_align[geometry]:
+  fs[ld_joint_core_def,Abbr `ss`] >>
+  drule ld_joint_geometry_drop_owner >> simp[]
+QED
+Resume ru_drop_return_align[dynamic]:
+  fs[ld_joint_core_def,ld_dyn_floor_ok_def,Abbr `ss`,FLOOKUP_DRESTRICT,AllCaseEqs()] >>
+  metis_tac[]
+QED
+Resume ru_drop_return_align[env]:
+  fs[ld_env_agree_def,op_taint_def]
+QED
+Resume ru_drop_return_align[fields]:
+  ru_drop_return_state_tac >> fs[ld_joint_local_fields_def,merge_callee_state_def]
+QED
+Resume ru_drop_return_align[memory]:
+  ru_drop_return_state_tac >>
+  fs[ld_joint_core_def,merge_callee_state_def,Abbr `ss`] >>
+  irule o1LowerDloadMapEvolutionTheory.ld_memory_agree_restrict >> simp[]
+QED
+Resume ru_drop_return_align[dyn_memory]:
+  ru_drop_return_state_tac >> fs[ld_joint_core_def,merge_callee_state_def]
+QED
+Resume ru_drop_return_align[shared]:
+  `frame_reachable F vs Ck (f::stk) PG G tn fn i s` by
+    metis_tac[occ_frame_reachable_projection] >>
+  `s.vs_call_ctx = f.cf_state.vs_call_ctx` by metis_tac[ptr_reachable_stack_call_ctx,MEM] >>
+  ru_drop_return_state_tac >> fs[ld_joint_core_def,ld_shared_agree_def,merge_callee_state_def]
+QED
+Resume ru_drop_return_align[returndata]:
+  ru_drop_return_state_tac >> fs[ld_joint_core_def,merge_callee_state_def]
+QED
+
+Resume ru_drop_return_align[ghosts]:
+  `drop_ghosts lo (dyn_floor Ck vs) ss f'.cf_fn u.of_params u.of_prov
+     f.cf_params f.cf_prov (entry_taint with t_var := f.cf_tvar)
+     f'.cf_params f'.cf_prov (entry_taint with t_var := f'.cf_tvar)` by
+    (qpat_assum `drop_saved_frames _ _ _ ss _ _ _`
+      (mp_tac o SIMP_RULE (srw_ss()) [drop_saved_frames_def]) >>
+     strip_tac >> first_x_assum (qspec_then `0` mp_tac) >> simp[]) >>
+  `!id b c z k. FLOOKUP ss id = SOME (b,c,z) /\ k < z ==>
+        (c+k IN tn'.t_mem <=> b+k IN tn.t_mem)` by
+    (fs[drop_ghosts_def,Abbr `ss`,FLOOKUP_DRESTRICT,AllCaseEqs()] >> metis_tac[]) >>
+  fs[drop_ghosts_def,DRESTRICT_DRESTRICT,INTER_COMM,FLOOKUP_DRESTRICT] >>
+  simp[drop_site_reloc_def] >> rpt strip_tac >>
+  Cases_on `v IN set f.cf_inst.inst_outputs` >> gvs[drop_site_reloc_def] >> metis_tac[]
+QED
+
+Finalise ru_drop_return_align
+
+Triviality ru_drop_saved_call:
+  !vs C stk PG G tn fn i s. frame_reachable F vs C stk PG G tn fn i s ==>
+  EVERY (\f. active_inst f.cf_fn f.cf_inst f.cf_state /\ f.cf_inst.inst_opcode = INVOKE) stk
+Proof
+  ho_match_mp_tac frame_reachable_ind >> simp[] >> metis_tac[]
+QED
+
+Triviality ru_drop_saved_active:
+  wf_function fn /\ active_inst fn i s /\ i.inst_opcode = INVOKE /\
+  u.vs_current_bb = s.vs_current_bb ==>
+  ?next. active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx)
+Proof
+  strip_tac >> drule_all wf_active_lookup >> strip_tac >>
+  `MEM bb fn.fn_blocks` by metis_tac[venomExecPropsTheory.lookup_block_MEM] >>
+  `bb_well_formed bb` by fs[wf_function_def] >>
+  `SUC s.vs_inst_idx < LENGTH bb.bb_instructions` by
+    (fs[get_instruction_def,AllCaseEqs(),bb_well_formed_def] >>
+     CCONTR_TAC >> `s.vs_inst_idx = PRE (LENGTH bb.bb_instructions)` by decide_tac >>
+     metis_tac[LAST_EL,venomExecProofsTheory.is_terminator_not_invoke]) >>
+  qexists_tac `EL (SUC s.vs_inst_idx) bb.bb_instructions` >>
+  simp[active_inst_def] >>
+  qexists_tac `bb` >> simp[] >> metis_tac[venomExecPropsTheory.lookup_block_label]
+QED
+
+Triviality ru_drop_call_signature:
+  ^drop_input /\ ^lo_facts ==>
+  (!f. MEM f Ck.ctx_functions ==> wf_function f /\ first_block_no_phi f) /\
+  (!f. MEM f C'.ctx_functions ==> wf_function f /\ first_block_no_phi f /\ opaque_use_ok f) /\
+  (!nm f. lookup_function nm Ck.ctx_functions = SOME f ==>
+     ?f'. lookup_function nm C'.ctx_functions = SOME f' /\ unused_alloca_drop f f') /\
+  (!nm f'. lookup_function nm C'.ctx_functions = SOME f' ==>
+     ?f. lookup_function nm Ck.ctx_functions = SOME f /\ unused_alloca_drop f f')
+Proof
+  strip_tac >> drule_all ru_drop_statics >> strip_tac >>
+  fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,o2UnitShapeDefsTheory.fn_shape_ok_at_def,EVERY_MEM] >>
+  metis_tac[optionTheory.SOME_11]
+QED
+
+Triviality ru_drop_ret_match:
+  ^guarded_source /\ ptr_discipline_of F o2_ptr_ok lo Ck vs /\
+  active_inst fn' i t /\ opaque_use_ok fn' /\ i.inst_opcode = RET /\
+  ld_joint_core (dyn_floor Ck vs) lo D owners B H G sites fn' tn s t ==>
+  (!ret u. step_inst fuel Ck i s = IntRet ret u ==>
+      ?ret'. step_inst fuel C' i t = IntRet ret' t /\
+             u = s /\ ret'.iret_values = ret.iret_values /\
+             ret.iret_adopt_fmp = NONE /\ ret'.iret_adopt_fmp = NONE) /\
+  (!ret' u. step_inst fuel C' i t = IntRet ret' u ==>
+      ?ret. step_inst fuel Ck i s = IntRet ret s /\
+            u = t /\ ret'.iret_values = ret.iret_values /\
+            ret.iret_adopt_fmp = NONE /\ ret'.iret_adopt_fmp = NONE)
+Proof
+  strip_tac >> drule_all ru_drop_ret_operands >> strip_tac >>
+  simp[step_inst_non_invoke] >> conj_tac >> rpt gen_tac >> strip_tac
+  >- (drule_all ret_front_transfer >> metis_tac[]) >>
+  mp_tac (Q.INST [`s` |-> `t`,`t` |-> `s`,`ir` |-> `ret'`,`s'` |-> `u`]
+    ret_front_transfer) >>
+  impl_tac >- metis_tac[] >> metis_tac[]
+QED
+
 (* 5. Call and return, both ways. *)
 Theorem ru_drop_call_return:
   ^drop_input /\ ^lo_facts ==>
@@ -530,7 +1217,12 @@ Theorem ru_drop_call_return:
          f'.cf_fn (t1 with vs_inst_idx := SUC f'.cf_state.vs_inst_idx)) /\
   ^return_case
 Proof
-  cheat
+  strip_tac >> drule_all ru_drop_call_signature >> strip_tac >>
+  rpt conj_tac
+  >- suspend "call_forward"
+  >- suspend "call_back"
+  >- suspend "return_forward"
+  >> suspend "return_back"
 QED
 
 (* 6. A window's position facts.  One step further is in a window only if
@@ -574,16 +1266,6 @@ Theorem ru_drop_window_unique:
   b' = b /\ e' = e
 Proof
   cheat
-QED
-
-Triviality ru_drop_keeps_nonalloca:
-  unused_alloca_drop fn fn' /\ MEM bb fn.fn_blocks /\
-  MEM i bb.bb_instructions /\ i.inst_opcode <> ALLOCA ==>
-  MEM i (fn_insts fn')
-Proof
-  simp[unused_alloca_drop_def] >> strip_tac >>
-  simp[fn_insts_def,fn_insts_blocks_MEM,MEM_MAP,MEM_FILTER,PULL_EXISTS] >>
-  qexists_tac `bb` >> simp[] >> metis_tac[]
 QED
 
 Triviality ru_drop_filter_prefix_mono:
@@ -678,6 +1360,163 @@ Proof
   mp_tac (Q.SPECL [`bb`,`b:num`,`e:num`,`s.vs_inst_idx`,`i:instruction`]
     revert_forward_pair_interval_opcode) >> simp[]
 QED
+
+val ru_drop_reached_tac =
+  drule frame_reachable_while_unrestricted >> strip_tac >>
+  imp_res_tac o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active >>
+  imp_res_tac frame_reachable_functions_member;
+
+val ru_drop_pre_call_tac =
+  `wf_function fn` by metis_tac[] >>
+  `drop_pair vs Ck C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' i t /\
+   frame_reachable F vs C' stk' PG' G' tn' fn' i t /\
+   ~decode_stop G tn fn s` by metis_tac[ru_drop_boundary_pair] >>
+  qhdtm_assum `drop_pair`
+    (strip_assume_tac o PURE_REWRITE_RULE [drop_pair_def]) >>
+  `MEM fn' C'.ctx_functions` by metis_tac[lookup_function_MEM] >>
+  `opaque_use_ok fn'` by metis_tac[] >>
+  drule_all drop_boundary_core >> strip_tac >>
+  drule_all ru_drop_call_args >> strip_tac;
+
+val ru_drop_leave_frame_tac =
+  mp_tac (Q.INST [`Ck` |-> `remove_unused_context_with remove_unused_keep_alloca_op C`]
+    ru_drop_entry) >> impl_tac >- asm_rewrite_tac[] >>
+  disch_then (match_mp_tac o last o CONJUNCTS);
+
+Resume ru_drop_call_return[call_forward]:
+  rpt gen_tac >> strip_tac >> ru_drop_reached_tac >> ru_drop_pre_call_tac >>
+  `?callee'. lookup_function nm C'.ctx_functions = SOME callee' /\
+             unused_alloca_drop callee callee'` by metis_tac[] >>
+  `wf_function callee /\ first_block_no_phi callee'` by metis_tac[lookup_function_MEM] >>
+  first_x_assum drule >> strip_tac >>
+  drule_all ru_drop_call_aligned >> metis_tac[]
+QED
+
+Resume ru_drop_call_return[call_back]:
+  MAP_EVERY qx_gen_tac [`stk'`,`PG'`,`G'`,`tn'`,`fn'`,`j`,`t`,
+                       `nm`,`ops`,`callee'`,`args'`,`ct`,`t1`,`j1`] >>
+  strip_tac >>
+  qpat_x_assum `pullback_at _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [Once pullback_at_def]) >>
+  ru_drop_reached_tac >>
+  `i = j` by
+    (imp_res_tac ru_drop_inv_drop_rel >> fs[drop_rel_def,drop_revert_tail_def,drop_pair_def] >> metis_tac[]) >>
+  pop_assum SUBST_ALL_TAC >>
+  rename1 `frame_reachable_while F _ vs Ck stk PG G tn fn i s` >>
+  ru_drop_pre_call_tac >>
+  `?callee. lookup_function nm Ck.ctx_functions = SOME callee /\
+            unused_alloca_drop callee callee'` by metis_tac[] >>
+  `wf_function callee /\ first_block_no_phi callee /\ first_block_no_phi callee'` by
+    metis_tac[lookup_function_MEM] >>
+  `?args. eval_operands ops s = SOME args` by metis_tac[optionTheory.IS_SOME_EXISTS] >>
+  first_x_assum drule >> strip_tac >>
+  `?cs. setup_callee callee args s = SOME cs` by fs[wf_function_def,fn_has_entry_def,setup_callee_def,NULL_EQ] >>
+  `enters_block callee cs cs` by metis_tac[ru_drop_callee_enters] >>
+  drule_all ld_wf_enters_block_fetch >> strip_tac >>
+  rename1 `active_inst callee i1 cs` >>
+  drule_all ru_drop_call_aligned >> strip_tac >> gvs[] >>
+  `t1 = ct` by (irule ru_drop_entry_state >> gvs[setup_callee_def] >> metis_tac[]) >>
+  pop_assum SUBST_ALL_TAC >>
+  ru_drop_leave_frame_tac >>
+  qexistsl_tac [`<|cf_fn := fn; cf_inst := i; cf_state := s; cf_params := PG;
+       cf_prov := G; cf_tvar := tn.t_var|> :: stk`,`MAP (op_prov G) ops`,`FEMPTY`,`tn with t_var := FEMPTY`,
+    `callee`,`i1`,`cs`] >>
+  rpt conj_tac
+  >- (irule (SRULE [callee_entry_taint_false] (Q.SPEC `F` frame_reachable_while_call)) >>
+      BETA_TAC >> simp[] >> metis_tac[])
+  >- first_assum ACCEPT_TAC
+  >- first_assum ACCEPT_TAC
+  >- metis_tac[CONJUNCT1 (CONJUNCT2 ru_drop_pair_stays)]
+  >- first_assum ACCEPT_TAC >>
+  irule (SRULE [callee_entry_taint_false] (Q.SPEC `F` frame_reachable_call)) >> simp[] >> metis_tac[]
+QED
+
+val ru_drop_pre_return_tac =
+  `wf_function fn` by metis_tac[] >>
+  `drop_pair vs Ck C' lo D (f::stk) PG G tn fn i s (f'::stk') PG' G' tn' fn' i t /\
+   frame_reachable F vs C' (f'::stk') PG' G' tn' fn' i t /\
+   ~decode_stop G tn fn s` by metis_tac[ru_drop_boundary_pair] >>
+  pop_assum strip_assume_tac >>
+  qhdtm_assum `drop_pair`
+    (strip_assume_tac o PURE_REWRITE_RULE [drop_pair_def]) >>
+  `wf_function f.cf_fn /\ active_inst f.cf_fn f.cf_inst f.cf_state /\
+   f.cf_inst.inst_opcode = INVOKE` by
+    (imp_res_tac ru_drop_saved_call >> fs[] >> metis_tac[]) >>
+  `opaque_use_ok fn'` by metis_tac[lookup_function_MEM] >>
+  drule_all drop_boundary_core >> strip_tac >>
+  drule_all ru_drop_ret_match >>
+  disch_then (qspecl_then [`fuel`,`C'`] strip_assume_tac) >>
+  Cases_on `U` >- fs[drop_saved_frames_def] >> fs[];
+
+Resume ru_drop_call_return[return_forward]:
+  rpt gen_tac >> strip_tac >> ru_drop_reached_tac >>
+  `i.inst_opcode = RET` by
+    (fs[ptr_discipline_of_def,EVERY_MEM] >> metis_tac[ru_drop_ret_opcode]) >>
+  ru_drop_pre_return_tac >>
+  qpat_assum `!ret u. step_inst fuel _ i s = _ ==> _`
+    (qspecl_then [`ret`,`s_end`]
+      (fn th => qpat_assum `step_inst fuel _ i s = IntRet ret s_end`
+        (strip_assume_tac o MATCH_MP th))) >>
+  fs[adopt_return_fmp_def] >>
+  drule_all ru_drop_return_align >> metis_tac[]
+QED
+
+Resume ru_drop_call_return[return_back]:
+  rewrite_tac[pullback_return_case_def] >> BETA_TAC >>
+  MAP_EVERY qx_gen_tac [`f'`,`stk'`,`PG'`,`G'`,`tn'`,`fn'`,`j`,
+    `t`,`ret'`,`t_end`,`t1`,`j1`,`fuel`] >>
+  strip_tac >>
+  qpat_x_assum `pullback_at _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [Once pullback_at_def]) >>
+  imp_res_tac ru_drop_inv_drop_rel >>
+  Cases_on `stk`
+  >- fs[drop_rel_def,drop_revert_tail_def,drop_pair_def,drop_saved_frames_def] >>
+  rename1 `frame_reachable_while F _ vs _ (f::stk) PG G tn fn i s` >>
+  ru_drop_reached_tac >>
+  `i = j /\ lookup_function fn.fn_name C'.ctx_functions = SOME fn'` by
+    (fs[drop_rel_def,drop_revert_tail_def,drop_pair_def] >> metis_tac[]) >>
+  qpat_x_assum `i = j` (SUBST_ALL_TAC o SYM) >>
+  `i.inst_opcode = RET` by
+    (drule_all ru_drop_statics >>
+     fs[EVERY_MEM] >> metis_tac[lookup_function_MEM,ru_drop_ret_opcode]) >>
+  ru_drop_pre_return_tac >>
+  qpat_assum `!ret' u. step_inst fuel C' i t = _ ==> _`
+    (qspecl_then [`ret'`,`t_end`]
+      (fn th => qpat_assum `step_inst fuel C' i t = IntRet ret' t_end`
+        (strip_assume_tac o MATCH_MP th))) >>
+  fs[adopt_return_fmp_def] >>
+  `f'.cf_inst = f.cf_inst` by
+    (qpat_assum `drop_saved_frames _ _ _ _ _ _ _`
+      (mp_tac o SIMP_RULE (srw_ss()) [drop_saved_frames_def]) >>
+     strip_tac >> first_x_assum (qspec_then `0` mp_tac) >> simp[]) >>
+  `?s1. bind_outputs f.cf_inst.inst_outputs ret.iret_values
+          (merge_callee_state f.cf_state s) = SOME s1` by metis_tac[bind_outputs_def] >>
+  `s1.vs_current_bb = f.cf_state.vs_current_bb` by
+    (drule ld_bind_outputs_vars_only >>
+     disch_then (mp_tac o AP_TERM ``(\u:venom_state. u.vs_current_bb)``) >>
+     simp[merge_callee_state_def]) >>
+  drule_all ru_drop_saved_active >> strip_tac >>
+  drule_all ru_drop_return_align >> strip_tac >> gvs[] >>
+  ru_drop_leave_frame_tac >>
+  qexistsl_tac [`stk`,`f.cf_params`,`DRESTRICT f.cf_prov (COMPL (set f.cf_inst.inst_outputs))`,
+    `tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs))`,
+    `f.cf_fn`,`next`,`s1 with vs_inst_idx := SUC f.cf_state.vs_inst_idx`] >>
+  rpt conj_tac
+  >- (irule frame_reachable_while_ret >> BETA_TAC >> simp[] >>
+      qexistsl_tac [`G`,`PG`,`fn`,`fuel`,`ret`,`i`,`s`,`s`] >>
+      simp[adopt_return_fmp_def])
+  >- first_assum ACCEPT_TAC
+  >- first_assum ACCEPT_TAC
+  >- (irule (CONJUNCT2 (CONJUNCT2 ru_drop_pair_stays)) >> metis_tac[])
+  >- first_assum ACCEPT_TAC >>
+  `f'.cf_inst.inst_outputs = f.cf_inst.inst_outputs` by metis_tac[] >>
+  qpat_assum `f'.cf_inst.inst_outputs = _` (fn th => once_rewrite_tac[GSYM th]) >>
+  irule frame_reachable_ret >> simp[] >>
+  qexistsl_tac [`G'`,`PG'`,`fn'`,`fuel`,`ret'`,`i`,`t`,`t`] >>
+  simp[adopt_return_fmp_def]
+QED
+
+Finalise ru_drop_call_return
 
 Triviality ru_drop_copy_operand:
   i.inst_opcode = RETURNDATACOPY /\ i.inst_operands = [p; q; r] /\
