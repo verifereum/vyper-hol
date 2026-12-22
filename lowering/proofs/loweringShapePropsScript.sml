@@ -14615,6 +14615,104 @@ Resume compile_stmt_shape_mode[expr]:
 QED
 Finalise compile_stmt_shape_mode
 
+Overload compile_if_prefix =
+  ``\ce cond.
+    do test <- lower_value compile_expr ce (BaseT BoolT) cond;
+       yes <- fresh_label "then";
+       no <- fresh_label "else";
+       exit <- fresh_label "if_exit";
+       emit_inst JNZ [test; Label yes; Label no] [];
+       new_block yes;
+       comp_return (no,exit)
+    od``
+
+Overload compile_if_trailer =
+  ``\exit start.
+    comp_ignore_bind (emit_jmp_if_not_terminated exit)
+      (case start of NONE => comp_return () | SOME lbl =>
+        comp_ignore_bind (new_block lbl) (comp_return ()))``
+
+Theorem compile_if_cut:
+  compile_stmt ce lc ty (If cond yes no) a = (res,c) <=>
+  ?el ex s b m d.
+    compile_if_prefix ce cond a = ((el,ex),s) /\
+    compile_stmts ce lc ty yes s = ((),b) /\
+    compile_if_trailer ex (SOME el) b = ((),m) /\
+    compile_stmts ce lc ty no m = ((),d) /\
+    compile_if_trailer ex
+      (if ~block_is_terminated b \/ ~block_is_terminated d then SOME ex else NONE)
+      d = (res,c)
+Proof
+  simp_tac bool_ss [Once compile_stmt_def, comp_bind_def, comp_ignore_bind_def,
+    comp_get_def, comp_return_def, LET_THM] >>
+  rpt (pairarg_tac >> fs[]) >> simp[] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> simp[comp_bind_def, comp_ignore_bind_def, comp_return_def]) >>
+  fs[comp_bind_def, comp_ignore_bind_def, comp_return_def]
+QED
+
+Theorem compile_if_prefix_shape:
+  ~supported_expr_exists (expr_shape_root_mode static) cond ==>
+  shape_mode_step VP static (IS_SOME ce.ce_return_pc) compiler_label
+    (\st. cenv_shape_mode_ok static st ce) (compile_if_prefix ce cond)
+    (\(el,ex) st. compiler_label el /\ compiler_label ex /\ cenv_shape_mode_ok static st ce)
+Proof
+  strip_tac >>
+  qabbrev_tac `live = \st. cenv_shape_mode_ok static st ce` >>
+  `shape_mode_stable static live` by simp[Abbr `live`, cenv_shape_ok_stable_mode] >>
+  stmt_bind `\v st. plain_operand st v /\ live st` `test`
+    (ho_match_mp_tac stmt_shape_frame_mode >> qexists_tac `live` >>
+     simp[Abbr `live`, cenv_shape_ok_stable_mode] >> irule lower_value_shape_mode >> simp[]) >>
+  qabbrev_tac `hold = \st. plain_operand st test /\ live st` >>
+  `shape_mode_stable static hold` by
+    simp[Abbr `hold`, shape_stable_conj_mode, stmt_shape_stable_plain_mode] >>
+  stmt_bind `\l st. hold st /\ compiler_label l /\ label_sfx "then" l` `yes`
+    (ho_match_mp_tac shape_step_fresh_label_sfx_mode >> simp[]) >>
+  reverse (Cases_on `compiler_label yes /\ label_sfx "then" yes`)
+  >- simp[shape_mode_step_def] >> simp[] >>
+  stmt_bind `\l st. hold st /\ compiler_label l /\ label_sfx "else" l` `no`
+    (ho_match_mp_tac shape_step_fresh_label_sfx_mode >> simp[SF ETA_ss]) >>
+  reverse (Cases_on `compiler_label no /\ label_sfx "else" no`)
+  >- simp[shape_mode_step_def] >> simp[] >>
+  stmt_bind `\l st. hold st /\ compiler_label l` `exit`
+    (ho_match_mp_tac shape_step_fresh_label_mode >> simp[SF ETA_ss]) >>
+  reverse (Cases_on `compiler_label exit`) >- simp[shape_mode_step_def] >> simp[] >>
+  `yes <> no` by (irule label_sfx_distinct >> qexistsl_tac [`"then"`, `"else"`] >> fs[]) >>
+  stmt_sequence `\u st. hold st`
+    (ho_match_mp_tac stmt_shape_jnz_mode >> simp[Abbr `hold`]) >>
+  stmt_sequence `\u st. hold st` (ho_match_mp_tac stmt_shape_new_block_mode >> simp[SF ETA_ss]) >>
+  simp[shape_mode_step_def, comp_return_def, shape_extends_refl_mode, Abbr `hold`, Abbr `live`]
+QED
+
+Theorem compile_if_trailer_shape:
+  compiler_label exit /\ (!l. start = SOME l ==> compiler_label l) ==>
+  shape_mode_step VP static internal compiler_label (\st. T)
+    (compile_if_trailer exit start) (\u st. T)
+Proof
+  strip_tac >>
+  stmt_sequence `\u st. T` (irule emit_jmp_if_not_terminated_shape_mode >> simp[jump_label_ok_def]) >>
+  Cases_on `start` >> simp[]
+  >- simp[shape_mode_step_def, comp_return_def, shape_extends_refl_mode] >>
+  stmt_sequence `\u st. T`
+    (ho_match_mp_tac stmt_shape_new_block_mode >> simp[stmt_shape_stable_const_mode]) >>
+  simp[shape_mode_step_def, comp_return_def, shape_extends_refl_mode]
+QED
+
+Triviality loc_shape_ok_restrict_names:
+  (!v. not_fresh_at st v ==> P v) /\ loc_shape_ok (K T) st loc ==>
+  loc_shape_ok P st loc
+Proof
+  Cases_on `loc` >> simp[loc_shape_ok_def, plain_operand_def] >> metis_tac[]
+QED
+
+Theorem cenv_shape_restrict_names:
+  (!v. not_fresh_at st v ==> P v) /\ cenv_shape_mode_ok (K T) static st ce ==>
+  cenv_shape_mode_ok P static st ce
+Proof
+  simp[cenv_shape_mode_ok_def, plain_operand_def] >>
+  BasicProvers.every_case_tac >> gvs[retpc_operand_def] >>
+  metis_tac[loc_shape_ok_restrict_names]
+QED
+
 (* The held counter was allocated before the body. The tail uses that
    counter and names minted after the body. *)
 Triviality loop_shape_scope_cut:
