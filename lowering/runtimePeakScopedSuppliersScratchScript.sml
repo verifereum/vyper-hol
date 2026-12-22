@@ -3,6 +3,8 @@ Ancestors
   runtimePeakMemoryPackage linkedRuntimeDallocaWindows deployPeakMemoryBound
   loweringShapeProps loweringShapeDefs compileUnit compileVyper moduleLowering
   stmtLowering compileEnv venomInst list pair pred_set runtimeUnitShapeMods
+  runtimePeakMemoryStmtAll runtimePeakMemoryStmt runtimePeakMemoryExprAll
+  runtimePeakMemoryExpr supportedStmtTraverseFalse supportedTraverseFalse
 
 (* Supplier lane. Obtain the scoped witness at the always-true window
    and the bare linked region at the actual window. *)
@@ -207,6 +209,60 @@ Proof
   cheat
 QED
 
+Theorem peak_compile_stmt_scoped_with_runs:
+  (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
+  (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
+  (!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
+  ((!env lp rt stmt st.
+      env.ce_func_defaults = ce.ce_func_defaults /\
+      env.ce_struct_fields = compileUnit$make_struct_fields_map_mods mods /\
+      compile_state_ok st /\ shape_state st /\
+      cenv_shape_mode_ok (K T) F st env /\ loop_ctx_shape_ok lp ==>
+      peak_region_with_scoped_extend_runs mods window (peak_stmt_targets env lp) {} st
+        (SND (compile_stmt env lp rt stmt st)) /\
+      shape_state (SND (compile_stmt env lp rt stmt st))) /\
+   (!env lp rt body st.
+      env.ce_func_defaults = ce.ce_func_defaults /\
+      env.ce_struct_fields = compileUnit$make_struct_fields_map_mods mods /\
+      compile_state_ok st /\ shape_state st /\
+      cenv_shape_mode_ok (K T) F st env /\ loop_ctx_shape_ok lp ==>
+      peak_region_with_scoped_extend_runs mods window (peak_stmt_targets env lp) {} st
+        (SND (compile_stmts env lp rt body st)) /\
+      shape_state (SND (compile_stmts env lp rt body st))))
+Proof
+  strip_tac >>
+  `expr_shape_root_mode F = (\e. F)` by simp[FUN_EQ_THM, expr_shape_root_mode_def] >>
+  `!ce ty e. preserves_dalloca_windows window (compile_expr ce ty e)` by
+    (simp[dalloca_windows_result_state] >>
+     mp_tac dalloca_windows_compile_expr_all_mutual >> simp[]) >>
+  `!ce ty e a. compile_state_ok a ==>
+     peak_target_region_step window {} {} a (SND (compile_expr ce ty e a))` by
+    (rpt strip_tac >> Cases_on `compile_expr ce ty e a` >> simp[] >>
+     metis_tac[peak_compile_expr_from_windows]) >>
+  drule_all dalloca_windows_compile_stmt_targets_all >> strip_tac >>
+  mp_tac (Q.INST [`w` |-> `window`] peak_compile_stmt_scoped_from_regions) >>
+  impl_tac >-
+    (asm_simp_tac bool_ss [supported_stmt_exists_false, supported_exists_false] >>
+     rpt gen_tac >> strip_tac >>
+     mp_tac (Q.INST [`w` |-> `window`, `ce` |-> `ce`, `lc` |-> `lc`,
+       `ty` |-> `ty`, `bt` |-> `bt`, `e` |-> `e`, `a` |-> `a`, `mods` |-> `mods`]
+        peak_stmt_extend_scoped_from_regions) >> asm_simp_tac bool_ss []) >>
+  strip_tac >> conj_tac >> rpt gen_tac >> strip_tac
+  >- (conj_tac >- (first_x_assum irule >> simp[]) >>
+      mp_tac (Q.SPECL [`env`,`lp`,`rt`,`stmt`]
+       (Q.INST [`VP` |-> `K T`, `static` |-> `F`] (cj 1 compile_stmt_shape_mode))) >>
+      simp[supported_stmt_exists_false] >> simp_tac bool_ss [shape_mode_step_def] >>
+      disch_then (qspec_then `st` mp_tac) >>
+      Cases_on `compile_stmt env lp rt stmt st` >> simp[]) >>
+  conj_tac >- (first_x_assum irule >> simp[]) >>
+  rename1 `shape_state (SND (compile_stmts env lp rt ss st))` >>
+  mp_tac (Q.SPECL [`env`,`lp`,`rt`,`ss`]
+    (Q.INST [`VP` |-> `K T`, `static` |-> `F`] (cj 2 compile_stmt_shape_mode))) >>
+  simp[supported_stmt_exists_false] >> simp_tac bool_ss [shape_mode_step_def] >>
+  disch_then (qspec_then `st` mp_tac) >>
+  Cases_on `compile_stmts env lp rt ss st` >> simp[]
+QED
+
 fun print_statement_inventory (name, tm) =
   let
     fun print_free v = print ("  " ^ term_to_string v ^ " : " ^
@@ -223,6 +279,7 @@ fun print_statement_inventory (name, tm) =
   end;
 
 val _ = List.app print_statement_inventory [
+  ("peak_compile_stmt_scoped_with_runs", concl peak_compile_stmt_scoped_with_runs),
   ("runtime_common_body_region_scoped", concl runtime_common_body_region_scoped),
   ("linked_runtime_group_regions_scoped", concl linked_runtime_group_regions_scoped),
   ("linked_internal_package_regions_scoped", concl linked_internal_package_regions_scoped),
