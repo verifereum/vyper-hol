@@ -32,17 +32,25 @@ Proof
   fs[inliner_headroom_at_def]
 QED
 
-Definition inliner_checked_reachable_def:
-  inliner_checked_reachable vs C stk PG G tn fn i s <=>
+Definition inliner_checked_reachable_at_def:
+  inliner_checked_reachable_at retaint vs C stk PG G tn fn i s <=>
     vs.vs_alloca_next < dimword (:256) /\
     (ctx_has_dalloca C ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
-    frame_reachable_while F
+    frame_reachable_while retaint
       (\G tn fn inst s. inliner_allocation_fits vs C inst s /\
          inliner_headroom_at C s /\ ~cut_safe_decode_stop G tn fn s)
       vs C stk PG G tn fn i s
 End
 
-Inductive guarded_frame_reachable:
+Definition inliner_checked_reachable_f_def:
+  inliner_checked_reachable = inliner_checked_reachable_at F
+End
+
+Theorem inliner_checked_reachable_def =
+  PURE_REWRITE_RULE [GSYM inliner_checked_reachable_f_def]
+    (Q.INST [`retaint` |-> `F`] (SPEC_ALL inliner_checked_reachable_at_def))
+
+Inductive guarded_frame_reachable_at:
 [~entry:]
   (!vs0 ctx name fn lbl inst s1.
      ctx.ctx_entry = SOME name /\
@@ -54,41 +62,41 @@ Inductive guarded_frame_reachable:
      active_inst fn inst s1 /\
      vs0.vs_alloca_next < dimword (:256) /\
      (ctx_has_dalloca ctx ==> vs0.vs_alloca_next <= w2n vs0.vs_initial_fmp) ==>
-     guarded_frame_reachable vs0 ctx [] [] FEMPTY entry_taint fn inst s1)
+     guarded_frame_reachable_at retaint vs0 ctx [] [] FEMPTY entry_taint fn inst s1)
 [~next:]
   (!vs0 ctx stk PG G tn fn inst inst' s s' fuel.
-     guarded_frame_reachable vs0 ctx stk PG G tn fn inst s /\ active_inst fn inst s /\
+     guarded_frame_reachable_at retaint vs0 ctx stk PG G tn fn inst s /\ active_inst fn inst s /\
      inliner_allocation_fits vs0 ctx inst s /\
      ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
      step_inst fuel ctx inst s = OK s' /\
      active_inst fn inst' (s' with vs_inst_idx := SUC s.vs_inst_idx) ==>
-     guarded_frame_reachable vs0 ctx stk PG (step_prov PG G inst s')
-       (step_taint inst s s' tn) fn inst'
+     guarded_frame_reachable_at retaint vs0 ctx stk PG (step_prov PG G inst s')
+       (mode_step_taint retaint inst s s' tn) fn inst'
        (s' with vs_inst_idx := SUC s.vs_inst_idx))
 [~block:]
   (!vs0 ctx stk PG G tn fn inst inst' s s' s1 fuel.
-     guarded_frame_reachable vs0 ctx stk PG G tn fn inst s /\ active_inst fn inst s /\
+     guarded_frame_reachable_at retaint vs0 ctx stk PG G tn fn inst s /\ active_inst fn inst s /\
      inliner_allocation_fits vs0 ctx inst s /\
      is_terminator inst.inst_opcode /\ step_inst fuel ctx inst s = OK s' /\
      ~s'.vs_halted /\ enters_block fn s' s1 /\ active_inst fn inst' s1 ==>
-     guarded_frame_reachable vs0 ctx stk PG (entry_prov fn s' G)
+     guarded_frame_reachable_at retaint vs0 ctx stk PG (entry_prov fn s' G)
        (entry_taint_vars fn s' tn) fn inst' s1)
 [~call:]
   (!vs0 ctx stk PG G tn caller inv s nm ops callee args cs s1 inst.
-     guarded_frame_reachable vs0 ctx stk PG G tn caller inv s /\
+     guarded_frame_reachable_at retaint vs0 ctx stk PG G tn caller inv s /\
      active_inst caller inv s /\
      inliner_allocation_fits vs0 ctx inv s /\
      inv.inst_opcode = INVOKE /\ decode_invoke inv = SOME (nm, ops) /\
      lookup_function nm ctx.ctx_functions = SOME callee /\
      eval_operands ops s = SOME args /\ setup_callee callee args s = SOME cs /\
      enters_block callee cs s1 /\ active_inst callee inst s1 ==>
-     guarded_frame_reachable vs0 ctx
+     guarded_frame_reachable_at retaint vs0 ctx
        (<| cf_fn := caller; cf_inst := inv; cf_state := s;
            cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |> :: stk)
-       (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) callee inst s1)
+       (MAP (op_prov G) ops) FEMPTY (callee_entry_taint retaint G tn callee inv) callee inst s1)
 [~ret:]
   (!vs0 ctx f stk PG G tn fn rinst s ret s_end s' inst' fuel.
-     guarded_frame_reachable vs0 ctx (f::stk) PG G tn fn rinst s /\
+     guarded_frame_reachable_at retaint vs0 ctx (f::stk) PG G tn fn rinst s /\
      active_inst fn rinst s /\
      inliner_allocation_fits vs0 ctx rinst s /\
      step_inst fuel ctx rinst s = IntRet ret s_end /\
@@ -97,11 +105,51 @@ Inductive guarded_frame_reachable:
        SOME s' /\
      active_inst f.cf_fn inst'
        (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx) ==>
-     guarded_frame_reachable vs0 ctx stk f.cf_params
+     guarded_frame_reachable_at retaint vs0 ctx stk f.cf_params
        (DRESTRICT f.cf_prov (COMPL (set f.cf_inst.inst_outputs)))
        (tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs)))
        f.cf_fn inst' (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx))
 End
+
+Definition guarded_frame_reachable_f_def:
+  guarded_frame_reachable = guarded_frame_reachable_at F
+End
+
+Theorem guarded_frame_reachable_entry =
+  PURE_REWRITE_RULE [GSYM guarded_frame_reachable_f_def, mode_step_taint_false, callee_entry_taint_false]
+    (Q.SPEC `F` guarded_frame_reachable_at_entry)
+
+Theorem guarded_frame_reachable_next =
+  PURE_REWRITE_RULE [GSYM guarded_frame_reachable_f_def, mode_step_taint_false, callee_entry_taint_false]
+    (Q.SPEC `F` guarded_frame_reachable_at_next)
+
+Theorem guarded_frame_reachable_block =
+  PURE_REWRITE_RULE [GSYM guarded_frame_reachable_f_def, mode_step_taint_false, callee_entry_taint_false]
+    (Q.SPEC `F` guarded_frame_reachable_at_block)
+
+Theorem guarded_frame_reachable_call =
+  PURE_REWRITE_RULE [GSYM guarded_frame_reachable_f_def, mode_step_taint_false, callee_entry_taint_false]
+    (Q.SPEC `F` guarded_frame_reachable_at_call)
+
+Theorem guarded_frame_reachable_ret =
+  PURE_REWRITE_RULE [GSYM guarded_frame_reachable_f_def, mode_step_taint_false, callee_entry_taint_false]
+    (Q.SPEC `F` guarded_frame_reachable_at_ret)
+
+Theorem guarded_frame_reachable_rules =
+  PURE_REWRITE_RULE [GSYM guarded_frame_reachable_f_def, mode_step_taint_false, callee_entry_taint_false]
+    (Q.SPEC `F` guarded_frame_reachable_at_rules)
+
+Theorem guarded_frame_reachable_ind =
+  PURE_REWRITE_RULE [GSYM guarded_frame_reachable_f_def, mode_step_taint_false, callee_entry_taint_false]
+    (Q.SPEC `F` guarded_frame_reachable_at_ind)
+
+Theorem guarded_frame_reachable_strongind =
+  PURE_REWRITE_RULE [GSYM guarded_frame_reachable_f_def, mode_step_taint_false, callee_entry_taint_false]
+    (Q.SPEC `F` guarded_frame_reachable_at_strongind)
+
+Theorem guarded_frame_reachable_cases =
+  PURE_REWRITE_RULE [GSYM guarded_frame_reachable_f_def, mode_step_taint_false, callee_entry_taint_false]
+    (Q.SPEC `F` guarded_frame_reachable_at_cases)
 
 Theorem guarded_frame_reachable_plain:
   !vs C stk PG G tn fn inst s.
@@ -238,17 +286,25 @@ Proof
   metis_tac[]
 QED
 
-Definition inliner_guarded_access_def:
-  inliner_guarded_access lo C vs <=>
+Definition inliner_guarded_access_at_def:
+  inliner_guarded_access_at retaint lo C vs <=>
     lo <= vs.vs_alloca_next /\
     !stk PG G tn fn inst s.
-      guarded_frame_reachable vs C stk PG G tn fn inst s ==>
+      guarded_frame_reachable_at retaint vs C stk PG G tn fn inst s ==>
       allocas_from lo s /\ (ctx_has_dalloca C ==> allocas_below_fmp s) /\
-      (inliner_checked_reachable vs C stk PG G tn fn inst s /\
+      (inliner_checked_reachable_at retaint vs C stk PG G tn fn inst s /\
        inliner_headroom_at C s /\ ~cut_safe_decode_stop G tn fn s ==>
         access_ok lo G fn inst s /\ taint_ok fn tn inst s /\
         (~rfp_cut_safe_at fn s ==> access_ok lo G (fn with fn_blocks := []) inst s))
 End
+
+Definition inliner_guarded_access_f_def:
+  inliner_guarded_access = inliner_guarded_access_at F
+End
+
+Theorem inliner_guarded_access_def =
+  PURE_REWRITE_RULE [GSYM inliner_guarded_access_f_def, GSYM guarded_frame_reachable_f_def, GSYM inliner_checked_reachable_f_def]
+    (Q.INST [`retaint` |-> `F`] (SPEC_ALL inliner_guarded_access_at_def))
 
 Theorem inl_entry_occurrence_annotation:
   s.vs_allocas = FEMPTY ==>
@@ -420,20 +476,28 @@ QED
 
 Finalise guarded_frame_reachable_occurrence_annotation
 
-Definition inliner_guarded_final_taint_def:
-  inliner_guarded_final_taint vs C t tt R <=>
+Definition inliner_guarded_final_taint_at_def:
+  inliner_guarded_final_taint_at retaint vs C t tt R <=>
     ?stk PG G tn fn inst s fuel.
-      inliner_checked_reachable vs C stk PG G tn fn inst s /\
+      inliner_checked_reachable_at retaint vs C stk PG G tn fn inst s /\
        inliner_headroom_at C s /\
       active_inst fn inst s /\ inst.inst_opcode <> INVOKE /\
       step_inst fuel C inst s = Halt t /\
-      tt = step_taint inst s t tn /\ R = ret_taint tn inst s
+      tt = mode_step_taint retaint inst s t tn /\ R = ret_taint tn inst s
 End
 
-Definition inliner_guarded_taint_def:
-  inliner_guarded_taint D C vs <=>
+Definition inliner_guarded_final_taint_f_def:
+  inliner_guarded_final_taint = inliner_guarded_final_taint_at F
+End
+
+Theorem inliner_guarded_final_taint_def =
+  PURE_REWRITE_RULE [GSYM inliner_guarded_final_taint_f_def, GSYM inliner_checked_reachable_f_def, mode_step_taint_false]
+    (Q.INST [`retaint` |-> `F`] (SPEC_ALL inliner_guarded_final_taint_at_def))
+
+Definition inliner_guarded_taint_at_def:
+  inliner_guarded_taint_at retaint D C vs <=>
     (!stk PG G tn fn inst s fuel t.
-       inliner_checked_reachable vs C stk PG G tn fn inst s /\
+       inliner_checked_reachable_at retaint vs C stk PG G tn fn inst s /\
        inliner_headroom_at C s /\
        active_inst fn inst s /\ inst.inst_opcode <> INVOKE /\
        step_inst fuel C inst s = OK t /\ LENGTH s.vs_requests < LENGTH t.vs_requests ==>
@@ -444,7 +508,7 @@ Definition inliner_guarded_taint_def:
          D.d_trans s.vs_call_ctx.cc_address
            (s.vs_transient s.vs_call_ctx.cc_address)) /\
     (!t tt R.
-       inliner_guarded_final_taint vs C t tt R ==>
+       inliner_guarded_final_taint_at retaint vs C t tt R ==>
        tt.t_stor SUBSET
          D.d_stor t.vs_call_ctx.cc_address
            (t.vs_accounts t.vs_call_ctx.cc_address).storage /\
@@ -455,20 +519,28 @@ Definition inliner_guarded_taint_def:
        R SUBSET D.d_ret t.vs_returndata)
 End
 
-Definition inliner_guarded_site_inv_def:
-  inliner_guarded_site_inv D C vs ist <=>
+Definition inliner_guarded_taint_f_def:
+  inliner_guarded_taint = inliner_guarded_taint_at F
+End
+
+Theorem inliner_guarded_taint_def =
+  PURE_REWRITE_RULE [GSYM inliner_guarded_taint_f_def, GSYM inliner_checked_reachable_f_def, GSYM inliner_guarded_final_taint_f_def]
+    (Q.INST [`retaint` |-> `F`] (SPEC_ALL inliner_guarded_taint_at_def))
+
+Definition inliner_guarded_site_inv_at_def:
+  inliner_guarded_site_inv_at retaint D C vs ist <=>
     inliner_shape_ok C /\ reserved_intervals_wf C.ctx_global_reserved /\
     (?name fn lbl. C.ctx_entry = SOME name /\
          lookup_function name C.ctx_functions = SOME fn /\
          fn_entry_label fn = SOME lbl) /\
     EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-    (?lo. fixed_region_reserved lo C /\ inliner_guarded_access lo C vs) /\
-    inliner_guarded_taint D C vs /\ fmp_free_ctx C /\
+    (?lo. fixed_region_reserved lo C /\ inliner_guarded_access_at retaint lo C vs) /\
+    inliner_guarded_taint_at retaint D C vs /\ fmp_free_ctx C /\
     (!stk PG G tn fn inst s.
-       guarded_frame_reachable vs C stk PG G tn fn inst s ==>
+       guarded_frame_reachable_at retaint vs C stk PG G tn fn inst s ==>
        s.vs_alloca_next < dimword (:256) /\ w2n s.vs_initial_fmp <= w2n s.vs_fmp) /\
     (!stk PG G tn fn inst s.
-       inliner_checked_reachable vs C stk PG G tn fn inst s /\ inliner_headroom_at C s ==>
+       inliner_checked_reachable_at retaint vs C stk PG G tn fn inst s /\ inliner_headroom_at C s ==>
        inst_mem_ok_in_fn fn inst s /\
        (inst_mem_below_frontiers inst s \/ in_revert_forward fn s \/
         cut_safe_decode_read_at fn inst s) /\ dload_offset_ok C fn inst s) /\
@@ -481,6 +553,14 @@ Definition inliner_guarded_site_inv_def:
       (reachable_ctx C).ctx_functions /\
     inliner_site_fresh C ist
 End
+
+Definition inliner_guarded_site_inv_f_def:
+  inliner_guarded_site_inv = inliner_guarded_site_inv_at F
+End
+
+Theorem inliner_guarded_site_inv_def =
+  PURE_REWRITE_RULE [GSYM inliner_guarded_site_inv_f_def, GSYM inliner_guarded_access_f_def, GSYM inliner_guarded_taint_f_def, GSYM guarded_frame_reachable_f_def, GSYM inliner_checked_reachable_f_def]
+    (Q.INST [`retaint` |-> `F`] (SPEC_ALL inliner_guarded_site_inv_at_def))
 
 Theorem inliner_guarded_shape_ptr:
   inliner_guarded_site_inv D C vs ist ==>

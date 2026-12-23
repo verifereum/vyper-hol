@@ -3070,11 +3070,11 @@ Definition inl_site_boundary_projected_def:
      | _ => F)
 End
 
-Definition inl_site_boundary_def:
-  inl_site_boundary vs C C' lo D site
+Definition inl_site_boundary_at_def:
+  inl_site_boundary_at retaint vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h) n owner U B HP H
     (f:inl_frame) fs active suspended sites dyn <=>
-    occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
+    occ_frame_reachable_at retaint vs C stk PG G tn fn i s n owner U B HP H /\
     f.if_fn = fn /\ f.if_state = s /\ f.if_owner = owner /\
     f.if_occ = H /\ f.if_prov = G /\ f.if_tvar = tn.t_var /\
     inl_at_activation vs C' active /\
@@ -3096,6 +3096,14 @@ Definition inl_site_boundary_def:
           inl_saved_activations vs C' lo D site sites dyn active stk' U' suspended
      | _ => F)
 End
+
+Definition inl_site_boundary_f_def:
+  inl_site_boundary = inl_site_boundary_at F
+End
+
+Theorem inl_site_boundary_def =
+  PURE_REWRITE_RULE [GSYM inl_site_boundary_f_def, GSYM occ_frame_reachable_f_def]
+    (Q.INST [`retaint` |-> `F`] (SPEC_ALL inl_site_boundary_at_def))
 
 Definition inl_target_result_def:
   inl_target_result D C' vs r <=>

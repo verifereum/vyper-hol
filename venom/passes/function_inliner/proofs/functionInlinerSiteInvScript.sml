@@ -31,30 +31,38 @@ Definition rfp_cut_safe_at_def:
         (bb with bb_instructions := DROP i bb.bb_instructions) 0 (j - i)
 End
 
-Definition inliner_uncut_rfp_checked_def:
-  inliner_uncut_rfp_checked lo C vs <=>
+Definition inliner_uncut_rfp_checked_at_def:
+  inliner_uncut_rfp_checked_at retaint lo C vs <=>
     !stk PG G tn fn inst s.
-      frame_reachable_while F (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+      frame_reachable_while retaint (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
         vs C stk PG G tn fn inst s /\
       ~cut_safe_decode_stop G tn fn s /\ ~rfp_cut_safe_at fn s ==>
       access_ok lo G (fn with fn_blocks := []) inst s
 End
 
-Definition inliner_site_inv_def:
-  inliner_site_inv D C vs ist <=>
+Definition inliner_uncut_rfp_checked_f_def:
+  inliner_uncut_rfp_checked = inliner_uncut_rfp_checked_at F
+End
+
+Theorem inliner_uncut_rfp_checked_def =
+  PURE_REWRITE_RULE [GSYM inliner_uncut_rfp_checked_f_def]
+    (Q.INST [`retaint` |-> `F`] (SPEC_ALL inliner_uncut_rfp_checked_at_def))
+
+Definition inliner_site_inv_with_taint_def:
+  inliner_site_inv_with_taint retaint D C vs ist <=>
     inliner_shape_ok C /\
     reserved_intervals_wf C.ctx_global_reserved /\ mem_inv raw_mem_ok C vs /\
     mem_inv (\ctx fn inst s.
       inst_mem_below_frontiers inst s \/ in_revert_forward fn s \/
       cut_safe_decode_read_at fn inst s) C vs /\
     EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-    (?lo. fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
-          inliner_uncut_rfp_checked lo C vs /\
+    (?lo. fixed_region_reserved lo C /\ ptr_discipline retaint lo C vs /\
+          inliner_uncut_rfp_checked_at retaint lo C vs /\
           !stk PG G tn fn inst s.
-            frame_reachable_while F (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+            frame_reachable_while retaint (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
               vs C stk PG G tn fn inst s /\ ~cut_safe_decode_stop G tn fn s ==>
             ptr_state_ok lo G tn fn inst s) /\
-    taint_within F D C vs /\ fmp_free_ctx C /\ mem_inv dload_offset_ok C vs /\
+    taint_within retaint D C vs /\ fmp_free_ctx C /\ mem_inv dload_offset_ok C vs /\
     (?P W. (!nm. W nm SUBSET P nm) /\
            EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
              C.ctx_functions /\ inline_ptr_ok P W (reachable_ctx C)) /\
@@ -64,6 +72,14 @@ Definition inliner_site_inv_def:
       (reachable_ctx C).ctx_functions /\
     inliner_site_fresh C ist
 End
+
+Definition inliner_site_inv_f_def:
+  inliner_site_inv = inliner_site_inv_with_taint F
+End
+
+Theorem inliner_site_inv_def =
+  PURE_REWRITE_RULE [GSYM inliner_site_inv_f_def, GSYM inliner_uncut_rfp_checked_f_def]
+    (Q.INST [`retaint` |-> `F`] (SPEC_ALL inliner_site_inv_with_taint_def))
 
 Definition inlined_frames_fit_def:
   inlined_frames_fit vs C <=>

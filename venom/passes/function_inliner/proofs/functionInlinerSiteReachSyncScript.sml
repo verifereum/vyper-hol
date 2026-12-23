@@ -133,11 +133,19 @@ Datatype:
                           rw_dyn : (num # num, num) fmap |>
 End
 
-Definition inl_reach_guarded_def:
-  inl_reach_guarded vs C c <=>
-    guarded_frame_reachable vs C c.rc_stack c.rc_params c.rc_prov
+Definition inl_reach_guarded_at_def:
+  inl_reach_guarded_at retaint vs C c <=>
+    guarded_frame_reachable_at retaint vs C c.rc_stack c.rc_params c.rc_prov
       c.rc_taint c.rc_fn c.rc_inst c.rc_state
 End
+
+Definition inl_reach_guarded_f_def:
+  inl_reach_guarded = inl_reach_guarded_at F
+End
+
+Theorem inl_reach_guarded_def =
+  PURE_REWRITE_RULE [GSYM inl_reach_guarded_f_def, GSYM guarded_frame_reachable_f_def]
+    (Q.INST [`retaint` |-> `F`] (SPEC_ALL inl_reach_guarded_at_def))
 
 Definition inl_reach_active_def:
   inl_reach_active c <=> active_inst c.rc_fn c.rc_inst c.rc_state
@@ -621,13 +629,13 @@ Definition inl_reach_saved_def:
       | _ => F)
 End
 
-Definition inl_reach_aligned_def:
-  inl_reach_aligned vs C C' lo D site s t w <=>
-    inl_reach_guarded vs C s /\
-    inliner_checked_reachable vs C s.rc_stack s.rc_params s.rc_prov
+Definition inl_reach_aligned_at_def:
+  inl_reach_aligned_at retaint vs C C' lo D site s t w <=>
+    inl_reach_guarded_at retaint vs C s /\
+    inliner_checked_reachable_at retaint vs C s.rc_stack s.rc_params s.rc_prov
       s.rc_taint s.rc_fn s.rc_inst s.rc_state /\
     inl_reach_active s /\ inl_reach_active t /\
-    inl_site_boundary vs C C' lo D site
+    inl_site_boundary_at retaint vs C C' lo D site
       (JointConfig s.rc_stack s.rc_params s.rc_prov s.rc_taint s.rc_fn
         s.rc_inst s.rc_state [] FEMPTY [] [])
       w.rw_next w.rw_owner w.rw_occ_stack w.rw_births w.rw_occ_params w.rw_occ
@@ -659,6 +667,14 @@ Definition inl_reach_aligned_def:
           inl_reach_saved w.rw_sites w.rw_dyn stk U w.rw_suspended t.rc_stack
     | _ => F
 End
+
+Definition inl_reach_aligned_f_def:
+  inl_reach_aligned = inl_reach_aligned_at F
+End
+
+Theorem inl_reach_aligned_def =
+  PURE_REWRITE_RULE [GSYM inl_reach_aligned_f_def, GSYM inl_reach_guarded_f_def, GSYM inliner_checked_reachable_f_def, GSYM inl_site_boundary_f_def]
+    (Q.INST [`retaint` |-> `F`] (SPEC_ALL inl_reach_aligned_at_def))
 
 Theorem inl_reach_headroom_from_relation:
   inl_R lo D tn sites dyn ids (f::fs) t /\
@@ -1117,9 +1133,9 @@ Definition inl_reach_copy_view_def:
               if_tvar := DRESTRICT g.if_tvar keep |>
 End
 
-Definition inl_reach_return_copy_def:
-  inl_reach_return_copy vs C C' lo D site t s first w k <=>
-    inl_reach_aligned vs C C' lo D site s first w /\
+Definition inl_reach_return_copy_at_def:
+  inl_reach_return_copy_at retaint vs C C' lo D site t s first w k <=>
+    inl_reach_aligned_at retaint vs C C' lo D site s first w /\
     MEM s.rc_inst.inst_opcode [RET; RETFMP] /\
     ?g cf stk view. w.rw_coframes = [g] /\ s.rc_stack = cf::stk /\
       0 < k /\ k <= LENGTH cf.cf_inst.inst_outputs /\
@@ -1128,6 +1144,14 @@ Definition inl_reach_return_copy_def:
       inl_vars_agree w.rw_sites w.rw_dyn view t.rc_state /\
       inl_reach_frame_ghost w.rw_sites w.rw_dyn view t.rc_prov t.rc_taint.t_var
 End
+
+Definition inl_reach_return_copy_f_def:
+  inl_reach_return_copy = inl_reach_return_copy_at F
+End
+
+Theorem inl_reach_return_copy_def =
+  PURE_REWRITE_RULE [GSYM inl_reach_return_copy_f_def, GSYM inl_reach_aligned_f_def]
+    (Q.INST [`retaint` |-> `F`] (SPEC_ALL inl_reach_return_copy_at_def))
 
 Definition inliner_cut_safe_window_def:
   inliner_cut_safe_window fn s <=>
@@ -1138,12 +1162,20 @@ Definition inliner_cut_safe_window_def:
         (bb with bb_instructions := DROP i bb.bb_instructions) 0 (j - i)
 End
 
-Definition inl_reach_sync_def:
-  inl_reach_sync vs C C' lo D site t <=>
-    (?s w. inl_reach_aligned vs C C' lo D site s t w) \/
-    (?s first w k. inl_reach_return_copy vs C C' lo D site t s first w k) \/
+Definition inl_reach_sync_at_def:
+  inl_reach_sync_at retaint vs C C' lo D site t <=>
+    (?s w. inl_reach_aligned_at retaint vs C C' lo D site s t w) \/
+    (?s first w k. inl_reach_return_copy_at retaint vs C C' lo D site t s first w k) \/
     inliner_cut_safe_window t.rc_fn t.rc_state
 End
+
+Definition inl_reach_sync_f_def:
+  inl_reach_sync = inl_reach_sync_at F
+End
+
+Theorem inl_reach_sync_def =
+  PURE_REWRITE_RULE [GSYM inl_reach_sync_f_def, GSYM inl_reach_aligned_f_def, GSYM inl_reach_return_copy_f_def]
+    (Q.INST [`retaint` |-> `F`] (SPEC_ALL inl_reach_sync_at_def))
 
 Theorem inl_reach_root_source[local]:
   inliner_shape_ok C /\ C.ctx_entry = SOME name /\

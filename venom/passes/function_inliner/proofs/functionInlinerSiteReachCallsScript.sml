@@ -30,13 +30,21 @@ Definition inl_reach_call_occ_def:
     <|of_owner := w.rw_owner; of_prov := w.rw_occ; of_params := w.rw_occ_params|>
 End
 
-Definition inl_reach_call_cursor_def:
-  inl_reach_call_cursor c ops fn i st =
+Definition inl_reach_call_cursor_at_def:
+  inl_reach_call_cursor_at retaint c ops fn i st =
     <|rc_stack := inl_reach_call_frame c :: c.rc_stack;
       rc_params := MAP (op_prov c.rc_prov) ops; rc_prov := FEMPTY;
-      rc_taint := c.rc_taint with t_var := FEMPTY;
+      rc_taint := callee_entry_taint retaint c.rc_prov c.rc_taint fn c.rc_inst;
       rc_fn := fn; rc_inst := i; rc_state := st|>
 End
+
+Definition inl_reach_call_cursor_f_def:
+  inl_reach_call_cursor = inl_reach_call_cursor_at F
+End
+
+Theorem inl_reach_call_cursor_def =
+  PURE_REWRITE_RULE [GSYM inl_reach_call_cursor_f_def, callee_entry_taint_false]
+    (Q.INST [`retaint` |-> `F`] (SPEC_ALL inl_reach_call_cursor_at_def))
 
 Theorem inl_reach_call_param_ghost[local]:
   (!op. MEM op ops ==>
