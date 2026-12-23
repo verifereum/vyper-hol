@@ -18,6 +18,7 @@ Ancestors
   o1PassContract o1PassLift ptrDiscipline o2DataLabelRefs mem2varDefs
   makeSsaCurrentPlacementDefs loadElimSites gasEventPadding gasEvents
   o2RunRemoveUnusedKeepGas midRu45Padding gasEventsFuel gasOracleReplay
+  gasEventPaddingCompose o1DretDesugarContract
   removeUnusedGasProofs stateEquiv rich_list
   dftRunRel venomPassSchedule venomWf venomExecSemantics venomInst list
 
@@ -511,6 +512,115 @@ Proof
   disch_then (qspec_then `fuel` mp_tac) >> simp[]
 QED
 
+Triviality o2_prefix_root_lookup:
+  o1_ctx_shape_at ShapeO2 X /\ X.ctx_entry = SOME nm ==>
+  ?fn lbl. lookup_function nm X.ctx_functions = SOME fn /\
+           fn_entry_label fn = SOME lbl
+Proof
+  simp[o1_ctx_shape_at_def, ctx_wf_def, ctx_has_entry_def, ctx_fn_names_def] >>
+  strip_tac >> Cases_on `lookup_function nm X.ctx_functions`
+  >- gvs[lookup_function_not_mem] >>
+  rename1 `lookup_function nm X.ctx_functions = SOME fn` >>
+  drule_then assume_tac lookup_function_MEM >>
+  qpat_assum `EVERY (o1_fn_shape_at ShapeO2 X) _`
+    (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+  disch_then (qspec_then `fn` mp_tac) >>
+  simp[o1_fn_shape_at_def, wf_function_def, fn_has_entry_def] >>
+  Cases_on `fn.fn_blocks` >> simp[fn_entry_label_def, entry_block_def]
+QED
+
+Triviality o2_prefix_events_trans:
+  o1_ctx_shape_at ShapeO2 Y /\ X.ctx_entry = Y.ctx_entry /\
+  ^(prefix_in ``X:venom_context`` ``Y:venom_context``
+      (filtered ``\e:string # num. (del1 e:bool)``) ``s:venom_state`` ``u:venom_state``) /\
+  ^(prefix_in ``Y:venom_context`` ``Z:venom_context``
+      (filtered ``\e:string # num. (del2 e:bool)``) ``u:venom_state`` ``w:venom_state``) /\
+  ^(pad_in ``X:venom_context`` ``del1:string # num -> bool`` ``s:venom_state`` ``u:venom_state``) /\
+  ^(pad_in ``Y:venom_context`` ``del2:string # num -> bool`` ``u:venom_state`` ``w:venom_state``) ==>
+  ^(pad_in ``X:venom_context`` ``\e:string # num. del1 e \/ del2 e`` ``s:venom_state`` ``w:venom_state``) /\
+  ^(prefix_in ``X:venom_context`` ``Z:venom_context``
+      (filtered ``\e:string # num. del1 e \/ del2 e``) ``s:venom_state`` ``w:venom_state``)
+Proof
+  strip_tac >> conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      `Y.ctx_entry = SOME name` by metis_tac[] >>
+      drule_all o2_prefix_root_lookup >>
+      disch_then (qx_choose_then `g` (qx_choose_then `lab` strip_assume_tac)) >>
+      qpat_assum `^(prefix_in ``X:venom_context`` ``Y:venom_context`` (filtered ``\e:string # num. (del1 e:bool)``) ``s:venom_state`` ``u:venom_state``)`
+        (qspecl_then [`name`, `fn`, `g`, `lbl`, `lab`, `fuel`] mp_tac) >>
+      impl_tac >- simp[] >>
+      disch_then (qx_choose_then `middle_fuel:num`
+        (qx_choose_then `middle_extra:(string # num) list` assume_tac)) >>
+      irule gas_event_pad_compose >> qexistsl_tac [`middle_extra`, `u.vs_gas_readings`] >>
+      conj_tac >- metis_tac[] >>
+      pop_assum (fn th => REWRITE_TAC [GSYM th]) >> metis_tac[]) >>
+  rpt gen_tac >> strip_tac >>
+  `Y.ctx_entry = SOME name` by metis_tac[] >>
+  drule_all o2_prefix_root_lookup >>
+  disch_then (qx_choose_then `g` (qx_choose_then `lab` strip_assume_tac)) >>
+  qpat_assum `^(prefix_in ``X:venom_context`` ``Y:venom_context`` (filtered ``\e:string # num. (del1 e:bool)``) ``s:venom_state`` ``u:venom_state``)`
+    (qspecl_then [`name`, `fn`, `g`, `lbl`, `lab`, `fuel`] mp_tac) >>
+  impl_tac >- simp[] >>
+  disch_then (qx_choose_then `middle_fuel:num`
+    (qx_choose_then `middle_extra:(string # num) list` assume_tac)) >>
+  qpat_assum `^(prefix_in ``Y:venom_context`` ``Z:venom_context`` (filtered ``\e:string # num. (del2 e:bool)``) ``u:venom_state`` ``w:venom_state``)`
+    (qspecl_then [`name`, `g`, `fn'`, `lab`, `lbl'`, `middle_fuel`] mp_tac) >>
+  impl_tac >- simp[] >>
+  disch_then (qx_choose_then `target_fuel:num`
+    (qx_choose_then `target_extra:(string # num) list` assume_tac)) >>
+  qexistsl_tac [`target_fuel`, `FILTER (\e. ~del2 e) middle_extra ++ target_extra`] >>
+  fs[FILTER_APPEND, FILTER_FILTER, APPEND_ASSOC] >>
+  simp[FILTER_EQ, CONJ_COMM]
+QED
+
+Triviality o2_prefix_choose_readings:
+  o1_ctx_shape_at ShapeO2 X ==>
+  ?u. gas_variant u w /\
+      ^(pad_in ``X:venom_context`` ``del:string # num -> bool``
+           ``u:venom_state`` ``w:venom_state``)
+Proof
+  strip_tac >> Cases_on `X.ctx_entry`
+  >- (qexists_tac `w` >> simp[gas_variant_refl]) >>
+  rename1 `X.ctx_entry = SOME name` >>
+  drule_all o2_prefix_root_lookup >>
+  disch_then (qx_choose_then `fn` (qx_choose_then `lbl` strip_assume_tac)) >>
+  qspecl_then [`del`, `X`, `fn`, `^(entry ``w:venom_state`` ``lbl:string``)`,
+               `w.vs_gas_readings`] mp_tac o2_gas_fill >>
+  disch_then (qx_choose_then `rs` strip_assume_tac) >>
+  qexists_tac `w with vs_gas_readings := rs` >>
+  fs[gas_variant_def, venomStateTheory.venom_state_fupdcanon,
+     venomStateTheory.venom_state_fupdfupds]
+QED
+
+Triviality o2_prefix_pad_identity:
+  !es gs. gas_event_pad (\e. F) es gs gs
+Proof
+  Induct >> simp[gas_event_pad_def]
+QED
+
+Triviality o2_prefix_labels:
+  gas_variant u w ==> u.vs_labels = w.vs_labels
+Proof
+  rewrite_tac[gas_variant_def] >>
+  disch_then (mp_tac o AP_TERM ``\s:venom_state. s.vs_labels``) >> simp[]
+QED
+
+Triviality o2_prefix_sim_identity:
+  o1_ctx_shape_at ShapeO2 C ==> ctx_sim_fuel I D C C s s
+Proof
+  strip_tac >> irule ctx_sim_refl >> rpt strip_tac >>
+  drule_then assume_tac lookup_function_MEM >>
+  drule_then assume_tac ctxLookupAgreeHelpersTheory.lookup_function_selected_name >>
+  fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM] >>
+  metis_tac[]
+QED
+
+fun prefix_step_del j = ``\e:string # num. MEM ^j [28; 33; 36] /\
+  ~?i. MEM i (fn_insts (form ^j (FST e))) /\ i.inst_id = SND e``;
+
+fun prefix_fold_del j = ``\e:string # num. ?p. p <= ^j /\ MEM p [28; 33; 36] /\
+  ~?i. MEM i (fn_insts (form p (FST e))) /\ i.inst_id = SND e``;
+
 (* The composition step over any row family: same-state positions at
    one state, RemoveUnused over every padding, the paddings chosen
    backwards from the target by o2_gas_fill.  Run facts are read before
@@ -549,7 +659,119 @@ Theorem o2_prefix_compose:
             ^(pad ``0`` stage_del vs ``w:venom_state``) /\
             ^(prefix ``0`` ``37`` (filtered stage_del) vs ``w:venom_state``))
 Proof
-  cheat
+  strip_tac >>
+  `!k w. 1 <= k /\ k <= 37 /\ o1_run_state_ok w /\
+          (!j. j <= 37 ==> ctx_labels_bound (all_at C form j) w.vs_labels) /\
+          (!j. j <= 37 ==> Lbl j (all_at C form j) w.vs_labels) ==>
+    ?mid. gas_variant mid w /\ (k < 28 ==> mid = w) /\
+        ^(pad k1 (prefix_step_del k) ``mid:venom_state`` ``w:venom_state``) /\
+        !D. dead_wf D /\ Row D (k - 1) (all_at C form (k - 1)) mid /\
+            (k - 1 < 27 ==> Run (k - 1) (all_at C form (k - 1)) mid) /\
+            (k = 37 ==> fmp_variant_room NONE (all_at C form 37) w) ==>
+            ctx_sim_fuel I D (all_at C form (k - 1)) (all_at C form k) mid w /\
+            Row D k (all_at C form k) w /\ ^(revert k1 k ``mid:venom_state`` ``w:venom_state``) /\
+            ^(prefix k1 k (filtered (prefix_step_del k)) ``mid:venom_state`` ``w:venom_state``)` by
+    (rpt gen_tac >> strip_tac >> Cases_on `MEM k [28; 33; 36]`
+     >- (`o1_ctx_shape_at ShapeO2 (all_at C form (k - 1))` by
+           (first_x_assum irule >> decide_tac) >>
+         mp_tac (Q.INST [`X` |-> `all_at C form (k - 1)`,
+           `del` |-> `^(ru_del k)`, `w` |-> `w`] o2_prefix_choose_readings) >>
+         impl_tac >- first_assum ACCEPT_TAC >>
+         disch_then (qx_choose_then `mid:venom_state` strip_assume_tac) >>
+         drule_then assume_tac o2_prefix_labels >>
+         `~(k < 28)` by
+           (qpat_assum `MEM k [28; 33; 36]` (mp_tac o REWRITE_RULE [MEM]) >> decide_tac) >>
+         qexists_tac `mid` >> asm_rewrite_tac[] >> gen_tac >> strip_tac >>
+         qpat_assum `!D k vs vs'. _` (qspecl_then [`D`, `k`, `mid`, `w`] mp_tac) >>
+         impl_tac >- (simp[] >> first_x_assum irule >> decide_tac) >>
+         disch_then ACCEPT_TAC) >>
+     qexists_tac `w` >>
+     qpat_assum `~MEM k [28; 33; 36]`
+       (fn th => simp_tac std_ss [th, gas_variant_refl, o2_prefix_pad_identity, FILTER_T]) >>
+     gen_tac >> strip_tac >>
+     qpat_assum `!D k vs. dead_wf D /\ 1 <= k /\ _ ==> _` (qspecl_then [`D`, `k`, `w`] mp_tac) >>
+     impl_tac >- (simp[] >> first_x_assum irule >> decide_tac) >>
+     disch_then ACCEPT_TAC) >>
+  `!n. n <= 37 ==> !w. o1_run_state_ok w /\
+         (!j. j <= 37 ==> ctx_labels_bound (all_at C form j) w.vs_labels) /\
+         (!j. j <= 37 ==> Lbl j (all_at C form j) w.vs_labels) ==>
+     ?s. gas_variant s w /\ (n < 28 ==> s = w) /\
+         !D. dead_wf D /\ Row D 0 (all_at C form 0) s /\
+             (!k. Run k (all_at C form k) s) /\
+             (n = 37 ==> fmp_variant_room NONE (all_at C form 37) w) ==>
+             ctx_sim_fuel I D (all_at C form 0) (all_at C form n) s w /\
+             Row D n (all_at C form n) w /\ ^(revert ``0`` ``n:num`` ``s:venom_state`` ``w:venom_state``) /\
+             ^(pad ``0`` (prefix_fold_del ``n:num``) ``s:venom_state`` ``w:venom_state``) /\
+             ^(prefix ``0`` ``n:num`` (filtered (prefix_fold_del ``n:num``))
+                ``s:venom_state`` ``w:venom_state``)` by
+    (qpat_x_assum `!D k vs. dead_wf D /\ 1 <= k /\ _ ==> _` (K ALL_TAC) >>
+     qpat_x_assum `!D k vs vs'. _` (K ALL_TAC) >>
+     Induct
+     >- (simp_tac (srw_ss()) [MEM, gas_variant_refl, o2_prefix_pad_identity] >>
+         rpt strip_tac
+         >- (irule o2_prefix_sim_identity >>
+             qpat_assum `!k. k <= 37 ==> o1_ctx_shape_at _ _` irule >> decide_tac) >>
+         qexistsl_tac [`fuel`, `[]`] >> gvs[]) >>
+     rpt strip_tac >>
+     `n <= 37` by decide_tac >>
+     `n <> 37` by decide_tac >>
+     `SUC n - 1 = n` by simp[] >>
+     qpat_assum `!k w. 1 <= k /\ _ ==> _` (qspecl_then [`SUC n`, `w`] mp_tac) >>
+     impl_tac >- simp[] >>
+     qpat_assum `SUC n - 1 = n` (fn th => PURE_REWRITE_TAC [th]) >>
+     disch_then (qx_choose_then `mid:venom_state` strip_assume_tac) >>
+     `o1_run_state_ok mid` by metis_tac[gas_variant_run_state_ok] >>
+     drule_then assume_tac o2_prefix_labels >>
+     qpat_assum `n <= 37 ==> !w. _` mp_tac >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     disch_then (qspec_then `mid:venom_state` mp_tac) >>
+     impl_tac >- asm_rewrite_tac[] >>
+     disch_then (qx_choose_then `s:venom_state` strip_assume_tac) >>
+     qexists_tac `s` >>
+     `gas_variant s w` by metis_tac[gas_variant_trans] >>
+     `SUC n < 28 ==> s = w` by (strip_tac >> `n < 28` by decide_tac >> metis_tac[]) >>
+     asm_rewrite_tac[] >> gen_tac >> strip_tac >>
+     `Row D n (all_at C form n) mid /\
+      ctx_sim_fuel I D (all_at C form 0) (all_at C form n) s mid /\
+      ^(revert ``0`` ``n:num`` ``s:venom_state`` ``mid:venom_state``) /\
+      ^(pad ``0`` (prefix_fold_del ``n:num``) ``s:venom_state`` ``mid:venom_state``) /\
+      ^(prefix ``0`` ``n:num`` (filtered (prefix_fold_del ``n:num``))
+          ``s:venom_state`` ``mid:venom_state``)` by
+       (qpat_assum `!D. _ ==> ctx_sim_fuel I D _ _ s mid /\ _` (qspec_then `D` mp_tac) >>
+        simp[]) >>
+     `n < 27 ==> Run n (all_at C form n) mid` by
+       (strip_tac >> `n < 28` by decide_tac >> metis_tac[]) >>
+     qpat_assum `!D. _ ==> ctx_sim_fuel I D _ _ mid w /\ _` (qspec_then `D` mp_tac) >>
+     impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+     conj_tac >-
+       (irule (REWRITE_RULE [combinTheory.I_o_ID]
+          (Q.INST [`f` |-> `I:num -> num`, `g` |-> `I:num -> num`] ctx_sim_fuel_trans)) >>
+        asm_rewrite_tac[] >> qexistsl_tac [`all_at C form n`, `mid`] >> asm_rewrite_tac[]) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >- metis_tac[] >>
+     `o1_ctx_shape_at ShapeO2 (all_at C form n)` by metis_tac[] >>
+     `(all_at C form 0).ctx_entry = (all_at C form n).ctx_entry` by simp[all_at_def] >>
+     `^(prefix_fold_del ``SUC n``) =
+       (\e. ^(prefix_fold_del ``n:num``) e \/ ^(prefix_step_del ``SUC n``) e)` by
+       (`!p. p <= SUC n <=> p <= n \/ p = SUC n` by decide_tac >>
+        simp[FUN_EQ_THM] >> metis_tac[]) >>
+     mp_tac (BETA_RULE (Q.INST [`X` |-> `all_at C form 0`, `Y` |-> `all_at C form n`,
+        `Z` |-> `all_at C form (SUC n)`, `u` |-> `mid:venom_state`,
+        `del1` |-> `^(prefix_fold_del ``n:num``)`,
+        `del2` |-> `^(prefix_step_del ``SUC n``)`] o2_prefix_events_trans)) >>
+     impl_tac >- asm_rewrite_tac[] >>
+     qpat_assum `^(prefix_fold_del ``SUC n``) = _`
+       (fn th => PURE_REWRITE_TAC [GSYM (BETA_RULE (REWRITE_RULE [FUN_EQ_THM] th))]) >>
+     disch_then ACCEPT_TAC) >>
+  `!p. MEM p [28; 33; 36] ==> p <= 37` by
+    (simp_tac (srw_ss()) [MEM] >> decide_tac) >>
+  `^(prefix_fold_del ``37:num``) = ^stage_del` by
+    (simp_tac std_ss [FUN_EQ_THM] >>
+     pop_assum (fn th => POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[th])) >>
+  qpat_x_assum `!n. n <= 37 ==> _` (qspec_then `37` mp_tac) >>
+  qpat_assum `^(prefix_fold_del ``37:num``) = _`
+    (fn th => PURE_REWRITE_TAC [th, BETA_RULE (REWRITE_RULE [FUN_EQ_THM] th)]) >>
+  simp_tac (srw_ss()) []
 QED
 
 (* ===== The stage ===== *)
