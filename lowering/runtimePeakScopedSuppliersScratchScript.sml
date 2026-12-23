@@ -7,6 +7,7 @@ Ancestors
   runtimePeakMemoryExpr supportedStmtTraverseFalse supportedTraverseFalse
   ctorGeneratorShape ctorRegisterShape loweringShapeRules loweringFunctionOpcodes
   context emitHelper intCallPrologueShape unitShapeDefs
+  runtimePeakMemoryCode externalEntryChecks abiDecoderCounters
 
 (* Supplier lane. Obtain the scoped witness at the always-true window
    and the bare linked region at the actual window. *)
@@ -218,6 +219,97 @@ Proof
   rpt strip_tac >> res_tac >> fs[]
 QED
 
+Triviality internal_scoped_region:
+  cenv_static_mode_ok F ce /\ ce.ce_ctor_exit_label = NONE /\
+  (!env ty st. env.ce_func_defaults = ce.ce_func_defaults /\
+    env.ce_struct_fields = ce.ce_struct_fields /\ env.ce_ctor_exit_label = NONE /\
+    compile_state_ok st /\ shape_state st /\ cenv_shape_mode_ok (K T) F st env ==>
+    peak_region_with_scoped_extend_runs mods window {} {} st
+      (SND (compile_stmts env NoLoop ty ss st))) /\
+  compile_state_ok st /\ shape_state st /\ internal_label_ok st.cs_current_bb ==>
+  peak_region_with_scoped_extend_runs mods window {} {} st
+    (SND (compile_internal_function ce params buf nr key tr vw ctor im ss ret st))
+Proof
+  strip_tac >>
+  qabbrev_tac `p = (do imm <- (if ctor /\ im > 0 then
+                  do p <- compile_fixed_region_with_id im;
+                     return (SOME (SND p).buf_operand) od else return NONE);
+        rb <- (if buf then do op <- emit_op PARAM [Lit 0w]; return (SOME op) od
+               else return NONE);
+        r <- compile_internal_prologue_args ce params (if buf then 1 else 0);
+        pc <- emit_op RETPC_PARAM [Lit (n2w (SND r))];
+        (case ret of SOME ty => if ce.ce_returns_count > 0 then
+             do compile_alloc_buffer (type_memory_bytes ce ty); return () od
+           else return () | NONE => return ());
+        (if nr then compile_nonreentrant_lock key tr vw else return ());
+        return ((FST r) with
+          <| ce_return_buf := (case (rb,ce.ce_return_buf) of
+                (SOME op,SOME (MemLoc _ sz)) => SOME (PtrVar op sz)
+                | _ => ce.ce_return_buf);
+             ce_return_pc := SOME (PtrVar pc 0);
+             ce_imm_alloca := imm; ce_alloca_locals := T |>,pc) od)` >>
+  Cases_on `p st` >> PairCases_on `q` >> rename1 `_ = ((env,pc),b)` >>
+  qmatch_asmsub_abbrev_tac `prefix st = ((env,pc),b)` >>
+  qabbrev_tac `ty = case ret of SOME t => t | NONE => BaseT BoolT` >>
+  qabbrev_tac `t = SND (compile_stmts env NoLoop ty ss b)` >>
+  qabbrev_tac `fin = SND ((do cs <- comp_get;
+    (if block_is_terminated cs then return () else
+       do (if nr then compile_nonreentrant_unlock key tr vw else return ());
+          (case ret of NONE => emit_inst RET [pc] [] | SOME _ => emit_inst INVALID [] []) od);
+    return () od) t)` >>
+  `peak_target_region_step window {} {} st b /\
+    EVERY (\i. i.inst_opcode <> SETFMP) (added_insts st b)` by
+    (mp_tac (Q.INST [`s` |-> `st`,`w` |-> `window`] runtime_internal_scaffold_prefix) >> simp[GSYM (Abbr `prefix`)]) >>
+  `shape_mode_extends (K T) F T compiler_label st b /\ shape_state b /\
+    cenv_shape_mode_ok (K T) F b env /\ env.ce_func_defaults = ce.ce_func_defaults /\
+    env.ce_struct_fields = ce.ce_struct_fields /\ retpc_operand (K T) b pc` by
+    (mp_tac internal_scoped_prefix_shape >> simp[shape_mode_step_def,GSYM (Abbr `prefix`)] >>
+     strip_tac >> first_x_assum (qspecl_then [`st`,`(env,pc)`,`b`] mp_tac) >> simp[]) >>
+  `env.ce_ctor_exit_label = NONE` by
+    (qpat_x_assum `prefix st = _` mp_tac >>
+     simp_tac bool_ss [Abbr `prefix`,Abbr `p`,comp_bind_def,comp_ignore_bind_def,comp_return_def,pairTheory.UNCURRY] >>
+     simp_tac bool_ss [pairTheory.ELIM_UNCURRY,LET_THM] >> strip_tac >>
+     qmatch_asmsub_abbrev_tac `compile_internal_prologue_args ce params idx mid` >>
+     Cases_on `compile_internal_prologue_args ce params idx mid` >>
+     drule compile_internal_prologue_args_shape >> strip_tac >> gvs[]) >>
+  `compile_state_ok b /\ st.cs_next_var <= b.cs_next_var` by
+    fs[peak_target_region_step_def,peak_target_emit_step_def,shape_mode_extends_def] >>
+  `peak_region_with_scoped_extend_runs mods window {} {} b t` by simp[Abbr `t`] >>
+  `compile_state_ok t` by fs[peak_target_region_step_def,peak_target_emit_step_def] >>
+  `b.cs_next_var <= t.cs_next_var` by simp[Abbr `t`,SRULE [abi_decoder_vars_mono_def] compile_stmts_vars_mono] >>
+  `peak_target_region_step window {} {} t fin /\ EVERY (\i. i.inst_opcode <> SETFMP) (added_insts t fin) /\
+    EVERY (shape_inst_names (not_fresh_at b)) (added_insts t fin) /\ fin.cs_next_var = t.cs_next_var` by
+    (mp_tac (Q.INST [`b` |-> `b`, `s` |-> `t`, `w` |-> `window`] (INST_TYPE [alpha |-> ``:type``] runtime_internal_scaffold_suffix)) >> simp[Abbr `fin`]) >>
+  `peak_region_with_scoped_extend_runs mods window {} {} t fin` by
+    (mp_tac (Q.INST [`window` |-> `window`,`allowed` |-> `{}:string set`,`binds` |-> `{}:string set`,
+      `st` |-> `t`,`st'` |-> `fin`] peak_target_region_step_no_restore_scoped_runs) >> simp[]) >>
+  `peak_region_with_scoped_extend_runs mods window {} {} b fin` by
+    (irule peak_target_region_step_compose_scoped_extend_runs >> qexists_tac `t` >> simp[] >>
+     rpt strip_tac >> fs[EVERY_MEM,shape_inst_names_def] >> rpt strip_tac >>
+     disj1_tac >> irule loweringShapeDefsTheory.not_fresh_at_mono >> qexists_tac `b` >> simp[] >> res_tac) >>
+  `peak_target_region_step window {} {} st fin` by
+    (irule peak_target_region_step_compose >> qexists_tac `b` >> simp[]) >>
+  `peak_region_with_scoped_extend_runs mods window {} {} st fin` by
+    (mp_tac (Q.INST [`a` |-> `st`,`b` |-> `b`,`c` |-> `fin`,
+      `t` |-> `{}:string set`,`p` |-> `{}:string set`,`more` |-> `{}:string set`,
+      `binds` |-> `{}:string set`,`w` |-> `window`] peak_target_scoped_runs_after_plain_prefix) >>
+     impl_tac >- (simp[] >> fs[peak_target_region_step_def]) >> simp[]) >>
+  `compile_internal_function ce params buf nr key tr vw ctor im ss ret =
+    comp_bind prefix (\(e,r). do compile_stmts e NoLoop ty ss; cs <- comp_get;
+      (if block_is_terminated cs then return () else do
+         (if nr then compile_nonreentrant_unlock key tr vw else return ());
+         (case ret of NONE => emit_inst RET [r] [] | SOME _ => emit_inst INVALID [] []) od);
+      return () od)` by
+    simp[Abbr `prefix`,Abbr `p`,Abbr `ty`,compile_internal_function_def,
+         comp_bind_assoc,comp_ignore_bind_def,fragFuelTheory.comp_bind_return] >>
+  `SND (compile_internal_function ce params buf nr key tr vw ctor im ss ret st) = fin` suffices_by
+    (simp_tac bool_ss [] >> disch_then SUBST1_TAC >>
+     RULE_ASSUM_TAC (SIMP_RULE bool_ss []) >> asm_rewrite_tac []) >>
+  asm_simp_tac bool_ss [comp_bind_def,comp_ignore_bind_def,pairTheory.ELIM_UNCURRY] >>
+  simp_tac bool_ss [Abbr `fin`,Abbr `t`,comp_bind_def,comp_ignore_bind_def,
+    comp_get_def,comp_return_def,pairTheory.ELIM_UNCURRY,LET_THM,pairTheory.FST,pairTheory.SND]
+QED
+
 Theorem linked_internal_package_regions_scoped:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
@@ -230,7 +322,7 @@ Theorem linked_internal_package_regions_scoped:
       peak_region_with_scoped_extend_runs mods window {} {} st
         (SND (compile_internal_function ce ps buf nr key tr vw ctor im ss rt st))) packages
 Proof
-  cheat
+  suspend "assembly"
 QED
 
 Triviality ctor_scoped_prefix_shape:
@@ -448,6 +540,26 @@ Proof
   disch_then (qspec_then `st` mp_tac) >>
   Cases_on `compile_stmts env lp rt ss st` >> simp[]
 QED
+
+Resume linked_internal_package_regions_scoped[assembly]:
+  strip_tac >> gvs[] >> fs[EVERY_MAP,EVERY_MEM] >>
+  qx_gen_tac `f` >> PairCases_on `f` >> strip_tac >>
+  first_x_assum drule >> simp[combinTheory.o_DEF,package_internal_fn_unit_def,
+    set_internal_package_target_def,internal_fn_shape_mode_ok_def] >> strip_tac >>
+  simp[combinTheory.o_DEF,package_internal_fn_unit_def,set_internal_package_target_def] >>
+  gen_tac >> strip_tac >>
+  irule (SIMP_RULE (srw_ss()) [EVERY_MEM] internal_scoped_region) >> asm_simp_tac bool_ss [] >>
+  simp[update_cenv_nonreentrant_def,build_compile_env_unit_def] >>
+  rpt (pairarg_tac >> simp[]) >>
+  rpt gen_tac >> strip_tac >>
+  mp_tac (Q.INST [`ce` |-> `env`, `window` |-> `window`, `mods` |-> `mods`]
+    (cj 2 peak_compile_stmt_scoped_with_runs)) >>
+  asm_simp_tac bool_ss [] >>
+  disch_then (qspecl_then [`env`,`NoLoop`,`ty`,`f8`,`st'`] mp_tac) >>
+  simp[peak_stmt_targets_def,loop_ctx_shape_ok_def,EVERY_MEM] >>
+  strip_tac >> first_assum ACCEPT_TAC
+QED
+Finalise linked_internal_package_regions_scoped
 
 fun print_statement_inventory (name, tm) =
   let
