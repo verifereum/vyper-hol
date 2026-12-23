@@ -12,7 +12,7 @@ Ancestors
   fnScheduleContextShape fnScheduleReplaceProps o1ContractSimplifyCfgSrcFrame
   venomFnScheduleRunner venomFnScheduleRunnerProps venomPipelineRunnerProps
   unitLabelMapIdentity
-  functionInlinerContract
+  functionInlinerContract firstRepeatPhi
 
 val universal_windows = ``
   \fn. !opening a mids closing r. extend_decode_window_ok fn opening a mids closing r
@@ -530,12 +530,16 @@ Proof
   first_x_assum drule >> simp[]
 QED
 
+val restore_dalloca_writer_unique = ``
+  \fn. !i j v. MEM i (fn_insts fn) /\ MEM j (fn_insts fn) /\
+      i.inst_opcode = DALLOCA /\ j.inst_opcode = DALLOCA /\
+      i.inst_outputs = [v] /\ j.inst_outputs = [v] ==> i = j
+``;
+
 val reachable_restore_geometry = ``
   \fn. ^prune_input fn /\
     (!bb. MEM bb fn.fn_blocks ==> fn_reachable fn bb.bb_label) /\
-    (!i j v. MEM i (fn_insts fn) /\ MEM j (fn_insts fn) /\
-      i.inst_opcode = DALLOCA /\ j.inst_opcode = DALLOCA /\
-      i.inst_outputs = [v] /\ j.inst_outputs = [v] ==> i = j)
+    ^restore_dalloca_writer_unique fn
 ``;
 
 Triviality restore_window_anchors:
@@ -840,6 +844,29 @@ val restore_guard_wf_targets_text = ``
     EVERY ^prune_input src.cu_context.ctx_functions
 ``;
 
+val restore_ircf_dalloca_writer_carry_text = ``
+  !rp observed supply fn out.
+    execute_configured_fn_pass rp (CFP_Simple VP_InternalReturnCopyForwarding)
+      observed supply fn = SOME out /\
+    wf_function fn /\ ^restore_dalloca_writer_unique fn ==>
+    ^restore_dalloca_writer_unique out.fpo_function
+``;
+
+val restore_ricf_dalloca_writer_carry_text = ``
+  !rp observed supply fn out.
+    execute_configured_fn_pass rp (CFP_Simple VP_ReadonlyInvokeArgCopyForwarding)
+      observed supply fn = SOME out /\
+    wf_function fn /\ ^restore_dalloca_writer_unique fn ==>
+    ^restore_dalloca_writer_unique out.fpo_function
+``;
+
+val restore_guard_dalloca_writer_unique_text = ``
+  !rp raw st cfg st1 copied st2 src st3.
+    ^restore_guard_geometry_input rp raw st cfg st1 copied st2 src st3 /\
+    EVERY fn_nonassign_outputs_single_def raw.cu_context.ctx_functions ==>
+    EVERY ^restore_dalloca_writer_unique src.cu_context.ctx_functions
+``;
+
 val _ = List.app (fn (name, tm) =>
   let
     val constants = Lib.op_mk_set aconv (find_terms is_const tm)
@@ -857,4 +884,7 @@ val _ = List.app (fn (name, tm) =>
    ("extend_slot_copy_operand_allocation_text", extend_slot_copy_operand_allocation_text),
    ("restore_guard_blocks_reachable_text", restore_guard_blocks_reachable_text),
    ("restore_guard_wf_targets_text", restore_guard_wf_targets_text),
+   ("restore_ircf_dalloca_writer_carry_text", restore_ircf_dalloca_writer_carry_text),
+   ("restore_ricf_dalloca_writer_carry_text", restore_ricf_dalloca_writer_carry_text),
+   ("restore_guard_dalloca_writer_unique_text", restore_guard_dalloca_writer_unique_text),
    ("lowered_unit_witness_decode_windows", concl (GEN_ALL lowered_unit_witness_decode_windows))];
