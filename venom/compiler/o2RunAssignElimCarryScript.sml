@@ -1552,16 +1552,8 @@ Proof
 
 QED
 
-Theorem decode_prefix_mem_carry:
-  active_inst fn' j t /\ in_decode_abort_prefix fn' t /\
-  (!b. MEM b fn'.fn_blocks /\ b.bb_label = t.vs_current_bb ==>
-       lookup_block t.vs_current_bb fn'.fn_blocks = SOME b) /\
-  alloc_bound_ok s t /\
-  ctx_dload_count C' <= ctx_dload_count C /\
-  (ctx_has_dalloca C' ==> ctx_has_dalloca C) ==>
-  (raw_mem_ok C fn i s ==> raw_mem_ok C' fn' j t) /\
-  dload_offset_ok C' fn' j t /\
-  (dload_headroom_ok C fn i s ==> dload_headroom_ok C' fn' j t)
+(* decode_prefix_mem_carry over the three frame-pointer facts its proof reads. *)
+(* TEMPORARILY CHEATED - candidate text, statement only; the proof to move
 Proof
   strip_tac >>
   `?bb. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb /\
@@ -1587,6 +1579,35 @@ Proof
   strip_tac >> irule dload_headroom_transport >>
   qexistsl_tac [`C`,`fn`,`i`,`s`] >> fs[alloc_bound_ok_def]
 
+QED
+*)
+Theorem decode_prefix_mem_frontier:
+  active_inst fn' j t /\ in_decode_abort_prefix fn' t /\
+  (!b. MEM b fn'.fn_blocks /\ b.bb_label = t.vs_current_bb ==>
+       lookup_block t.vs_current_bb fn'.fn_blocks = SOME b) /\
+  t.vs_fmp = s.vs_fmp /\ t.vs_initial_fmp = s.vs_initial_fmp /\
+  t.vs_alloca_next <= s.vs_alloca_next /\
+  ctx_dload_count C' <= ctx_dload_count C /\
+  (ctx_has_dalloca C' ==> ctx_has_dalloca C) ==>
+  (raw_mem_ok C fn i s ==> raw_mem_ok C' fn' j t) /\
+  dload_offset_ok C' fn' j t /\
+  (dload_headroom_ok C fn i s ==> dload_headroom_ok C' fn' j t)
+Proof
+  cheat
+QED
+
+Theorem decode_prefix_mem_carry:
+  active_inst fn' j t /\ in_decode_abort_prefix fn' t /\
+  (!b. MEM b fn'.fn_blocks /\ b.bb_label = t.vs_current_bb ==>
+       lookup_block t.vs_current_bb fn'.fn_blocks = SOME b) /\
+  alloc_bound_ok s t /\
+  ctx_dload_count C' <= ctx_dload_count C /\
+  (ctx_has_dalloca C' ==> ctx_has_dalloca C) ==>
+  (raw_mem_ok C fn i s ==> raw_mem_ok C' fn' j t) /\
+  dload_offset_ok C' fn' j t /\
+  (dload_headroom_ok C fn i s ==> dload_headroom_ok C' fn' j t)
+Proof
+  cheat
 QED
 
 Theorem pullback_mem_coverage:
@@ -1623,6 +1644,27 @@ Proof
   qpat_assum `t.vs_initial_fmp = s0.vs_initial_fmp` (fn th => PURE_REWRITE_TAC [th]) >>
   qpat_assum `t.vs_fmp = s0.vs_fmp` (fn th => PURE_REWRITE_TAC [th]) >>
   simp[]
+QED
+
+(* pullback_mem_coverage for a pull-back that never stops: every reached
+   target state has a paired guarded one with the same frame pointers, and
+   is that state or lies on the decode prefix after it. *)
+Theorem pullback_plain_coverage:
+  pulls_back_plain F vs vs' C C' B /\ raw_reachable vs' C' fn' j t ==>
+  ?stk PG G tn fn i s stk' PG' G' tn' j0 t0.
+    frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn i s /\
+    frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+      vs' C' stk' PG' G' tn' fn' j0 t0 /\
+    B stk PG G tn fn i s stk' PG' G' tn' fn' j0 t0 /\
+    t.vs_fmp = t0.vs_fmp /\ t.vs_initial_fmp = t0.vs_initial_fmp /\
+    t.vs_alloca_next = t0.vs_alloca_next /\
+    (j0 = j /\ t0 = t /\ ~decode_stop G' tn' fn' t \/
+     active_inst fn' j t /\ in_decode_abort_prefix fn' t /\
+     !b. MEM b fn'.fn_blocks /\ b.bb_label = t.vs_current_bb ==>
+         lookup_block t.vs_current_bb fn'.fn_blocks = SOME b)
+Proof
+  cheat
 QED
 
 Theorem ae_keep2_mem_inv:

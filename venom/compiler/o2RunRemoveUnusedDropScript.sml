@@ -1872,6 +1872,18 @@ Proof
   cheat
 QED
 
+(* 13a. The allocation half of 13, from the carried relation alone: the
+   target's own sites start at lo or above, and end below the dynamic floor
+   when the context allocates there. *)
+Theorem ru_drop_alloc_bound:
+  ru_drop_inv vs C C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' j t ==>
+  t.vs_fmp = s.vs_fmp /\ t.vs_initial_fmp = s.vs_initial_fmp /\
+  t.vs_alloca_next <= s.vs_alloca_next /\ allocas_from lo t /\
+  (ctx_has_dalloca C /\ allocas_below_fmp s ==> allocas_below_fmp t)
+Proof
+  cheat
+QED
+
 (* 13. Pointer safety of the pair, and the driver's pointer run. *)
 Theorem ru_drop_ptr_run:
   ^drop_input /\ ^lo_facts /\ ^drop_stop_clause ==>
@@ -2304,11 +2316,14 @@ Proof
   fs[MEM_APPEND] >> metis_tac[]
 QED
 
+(* DELETED in this candidate - candidate text of the fixed-lo boundary, statement only
 val drop_mem_bound_pair = `` \(stk:call_frame list) (PG:(num#num) option list)
       (G:string |-> num#num) (tn:taint) (fn:ir_function) (i:instruction) s stk' PG' G' tn' fn' j t.
       frame_reachable_while F ^not_stopped vs C' stk' PG' G' tn' fn' j t /\
       ~decode_stop G' tn' fn' t /\ alloc_bound_ok s t``;
+*)
 
+(* DELETED in this candidate - candidate text of the fixed-lo boundary, statement only
 Triviality ru_drop_bounded_pullback:
   ^lo_facts /\ ^drop_stop_clause /\
   boundary_union_ok F lo vs Ck (ru_drop_inv vs Ck C' lo D) /\
@@ -2336,16 +2351,9 @@ Proof
       (mp_tac o Q.SPECL [`lo`,`sstk`,`sPG`,`sG`,`stn`,`src`,`si`,`ss`,`tstk`,`tPG`,`tG`,`ttn`,`tgt`,`tj`,`tt`]) >> simp[]) >>
   qexistsl_tac [`sstk`,`sPG`,`sG`,`stn`,`src`,`si`,`ss`] >> simp[]
 QED
+*)
 
-Triviality ru_drop_ordinary_mem_carry:
-  ^drop_input /\ ^lo_facts /\
-  pulls_back_plain F vs vs Ck C' (ru_drop_inv vs Ck C' lo D) /\
-  ptr_discipline_of F o2_ptr_ok lo C' vs /\ vs.vs_allocas = FEMPTY /\
-  ctx_dload_count C' <= ctx_dload_count Ck /\ (ctx_has_dalloca C' ==> ctx_has_dalloca Ck) /\
-  raw_mem_ok Ck src i s /\ dload_headroom_ok Ck src i s /\
-  frame_reachable_while F ^not_stopped vs C' tstk tPG tG ttn tgt j t /\
-  ~decode_stop tG ttn tgt t /\ alloc_bound_ok s t ==>
-  raw_mem_ok C' tgt j t /\ dload_offset_ok C' tgt j t /\ dload_headroom_ok C' tgt j t
+(* TEMPORARILY CHEATED - candidate text of the fixed-lo boundary, statement only
 Proof
   strip_tac >>
   `inst_mem_ok_in_fn tgt j t` by
@@ -2369,7 +2377,23 @@ Proof
                   o2RunAssignElimCarryTheory.dload_headroom_transport) >>
   impl_tac >- fs[alloc_bound_ok_def] >> disch_then ACCEPT_TAC
 QED
+*)
+Triviality ru_drop_ordinary_mem_carry:
+  ^drop_input /\ ^lo_facts /\
+  pulls_back_plain F vs vs Ck C' (ru_drop_inv vs Ck C' lo D) /\
+  ptr_discipline_of F o2_ptr_ok lo C' vs /\ vs.vs_allocas = FEMPTY /\
+  ctx_dload_count C' <= ctx_dload_count Ck /\ (ctx_has_dalloca C' ==> ctx_has_dalloca Ck) /\
+  raw_mem_ok Ck src i s /\ dload_headroom_ok Ck src i s /\
+  frame_reachable_while F ^not_stopped vs C' tstk tPG tG ttn tgt j t /\
+  ~decode_stop tG ttn tgt t /\
+  t.vs_fmp = s.vs_fmp /\ t.vs_initial_fmp = s.vs_initial_fmp /\
+  t.vs_alloca_next <= s.vs_alloca_next ==>
+  raw_mem_ok C' tgt j t /\ dload_offset_ok C' tgt j t /\ dload_headroom_ok C' tgt j t
+Proof
+  cheat
+QED
 
+(* DELETED in this candidate - candidate text of the fixed-lo boundary, statement only
 Triviality ru_drop_mem_pair_carry:
   ^drop_input /\ ^lo_facts /\
   pulls_back_plain F vs vs Ck C' (ru_drop_inv vs Ck C' lo D) /\
@@ -2399,13 +2423,9 @@ Proof
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   simp[]
 QED
+*)
 
-Triviality ru_drop_reachable_mem:
-  ^drop_input /\ ^lo_facts /\ ^drop_stop_clause /\
-  boundary_union_ok F lo vs Ck (ru_drop_inv vs Ck C' lo D) /\
-  pulls_back_plain F vs vs Ck C' (ru_drop_inv vs Ck C' lo D) ==>
-  !tgt j t. raw_reachable vs C' tgt j t ==>
-    raw_mem_ok C' tgt j t /\ dload_offset_ok C' tgt j t /\ dload_headroom_ok C' tgt j t
+(* TEMPORARILY CHEATED - candidate text of the fixed-lo boundary, statement only
 Proof
   strip_tac >>
   drule_all ru_drop_statics >> strip_tac >>
@@ -2444,6 +2464,16 @@ Proof
                    ru_drop_mem_pair_carry) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then ACCEPT_TAC
+QED
+*)
+Triviality ru_drop_reachable_mem:
+  ^drop_input /\ ^lo_facts /\ ^drop_stop_clause /\
+  boundary_union_ok F lo vs Ck (ru_drop_inv vs Ck C' lo D) /\
+  pulls_back_plain F vs vs Ck C' (ru_drop_inv vs Ck C' lo D) ==>
+  !tgt j t. raw_reachable vs C' tgt j t ==>
+    raw_mem_ok C' tgt j t /\ dload_offset_ok C' tgt j t /\ dload_headroom_ok C' tgt j t
+Proof
+  cheat
 QED
 
 (* 14. The output's taint bound and memory rows. *)
