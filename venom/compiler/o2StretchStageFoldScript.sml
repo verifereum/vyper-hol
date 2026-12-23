@@ -968,14 +968,15 @@ Proof
   fs[stretch_ctx_def,ctx_with_fn_def,all_at_def]
 QED
 
-(* PLACEHOLDER: AlgebraicOptimization at 48. *)
+(* PLACEHOLDER: AlgebraicOptimization at 48.  Suppliers: ir_supply_inst_ok sp
+   is the stage's step clause at 48, owed there by o2_schedule_stages_supply. *)
 Theorem mid_ao48_fixed_filling:
   MEM g (ctx_fn_names C) /\
   lookup_function g (stretch_ctx C form 47 g).ctx_functions = SOME (form 47 g) /\
   lookup_function g (stretch_ctx C form 48 g).ctx_functions = SOME (form 48 g) /\
   fn_pass_step rpolicy (CFP_Simple VP_AlgebraicOptimization)
     observed sp (form 47 g) out /\
-  out.fpo_function = form 48 g /\
+  out.fpo_function = form 48 g /\ ir_supply_inst_ok sp /\
   o1_fn_shape_at ShapeO2 (stretch_ctx C form 47 g) (form 47 g) /\
   wf_ssa (form 47 g) /\
   fn_calls_within (\h. list_precedes h g names) (form 47 g) /\
@@ -1183,8 +1184,8 @@ Proof
     (SIMP_RULE std_ss [LET_THM] mid_ru45_fixed_filling)) >> simp[]
 QED
 
-(* PLACEHOLDER: the twelve middle positions that delete nothing. *)
-(* PLACEHOLDER: MemMerge at 43, under the calldata bound. *)
+(* PLACEHOLDER: MemMerge at 43, under the calldata bound.  Supplier:
+   all_reachable is R7 of o2_fn_row at 42, inside o2_fn_row_djmp_inv 42. *)
 Theorem mid_mm43_fixed_filling:
   MEM g (ctx_fn_names C) /\
   lookup_function g (stretch_ctx C form 42 g).ctx_functions = SOME (form 42 g) /\
@@ -1192,7 +1193,7 @@ Theorem mid_mm43_fixed_filling:
   fn_pass_step rpolicy (EL 42 o2_fn_passes) observed sp (form 42 g) out /\
   out.fpo_function = form 43 g /\
   o1_fn_shape_at ShapeO2 (stretch_ctx C form 42 g) (form 42 g) /\
-  wf_ssa (form 42 g) /\
+  wf_ssa (form 42 g) /\ all_reachable (form 42 g) /\
   fn_calls_within (\h. list_precedes h g names) (form 42 g) /\
   callee_first names (MAP (form 56) (ctx_fn_names C)) /\
   EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
@@ -1229,6 +1230,8 @@ Proof
   cheat
 QED
 
+(* PLACEHOLDER: the ten positions that delete nothing.  Supplier: the supply
+   fact at 39 is the stage's step clause, as at 48. *)
 Theorem mid_keep_all_fixed_filling:
   39 <= p /\ p <= 55 /\ ~MEM p [43; 44; 45; 48; 49; 50; 55] /\
   MEM g (ctx_fn_names C) /\
@@ -1236,7 +1239,7 @@ Theorem mid_keep_all_fixed_filling:
     SOME (form (p - 1) g) /\
   lookup_function g (stretch_ctx C form p g).ctx_functions = SOME (form p g) /\
   fn_pass_step rpolicy (EL (p - 1) o2_fn_passes) observed sp (form (p - 1) g) out /\
-  out.fpo_function = form p g /\
+  out.fpo_function = form p g /\ (p = 39 ==> ir_supply_inst_ok sp) /\
   o1_fn_shape_at ShapeO2 (stretch_ctx C form (p - 1) g) (form (p - 1) g) /\
   o2_fn_row_djmp_inv (p - 1) (form (p - 1) g) /\
   fn_calls_within (\h. list_precedes h g names) (form (p - 1) g) /\
@@ -1366,7 +1369,8 @@ Theorem stretch_mid_position[local]:
     SOME (form (SUC p) g) /\
   (?observed sp out.
      fn_pass_step rpolicy (EL p o2_fn_passes) observed sp (form p g) out /\
-     out.fpo_function = form (SUC p) g) /\
+     out.fpo_function = form (SUC p) g /\
+     (MEM (SUC p) [39; 48] ==> ir_supply_inst_ok sp)) /\
   o1_fn_shape_at ShapeO2 (stretch_ctx C form p g) (form p g) /\
   o2_fn_row_djmp_inv p (form p g) /\
   (MEM p [44; 49; 54] ==>
@@ -1386,6 +1390,8 @@ Theorem stretch_mid_position[local]:
 Proof
   strip_tac >>
   `p <> 38 /\ p <> 41 ==> wf_ssa (form p g)` by
+    fs[o2_fn_row_djmp_inv_def, o2_fn_row_def] >>
+  `p = 42 ==> all_reachable (form p g)` by
     fs[o2_fn_row_djmp_inv_def, o2_fn_row_def] >>
   irule mid_fn_rel_del_cong >>
   Cases_on `MEM (SUC p) [45; 50; 55]`
@@ -1449,7 +1455,7 @@ Theorem o2_stretch_stage:
        out.fpo_function = form p g /\
        (p = 38 ==>
         fmp_lowering_view (stretch_ctx C form 38 g) (form 37 g) observed) /\
-       (p = 39 ==> ir_supply_inst_ok sp)) /\
+       (MEM p [39; 48] ==> ir_supply_inst_ok sp)) /\
   (!p. 37 <= p /\ p <= 56 ==>
      callee_first names (MAP (form p) (ctx_fn_names C))) /\
   (!p g. 38 <= p /\ p < 56 /\ MEM g (ctx_fn_names C) ==>
@@ -1592,11 +1598,13 @@ Proof
      impl_tac >- decide_tac >> strip_tac >>
      `?observed sp out.
         fn_pass_step rpolicy (EL p o2_fn_passes) observed sp (form p f) out /\
-        out.fpo_function = form (SUC p) f` by
+        out.fpo_function = form (SUC p) f /\
+        (MEM (SUC p) [39; 48] ==> ir_supply_inst_ok sp)` by
        (qpat_x_assum `!p g. 38 <= p /\ p <= 56 /\ MEM g _ ==> ?observed sp out. _`
           (fn th => assume_tac th >> qspecl_then [`SUC p`, `f`] mp_tac th) >>
         rewrite_tac [arithmeticTheory.SUC_SUB1] >>
-        impl_tac >- simp[] >> strip_tac >> metis_tac[]) >>
+        impl_tac >- simp[] >> strip_tac >>
+        qexistsl_tac [`observed`, `sp`, `out`] >> asm_rewrite_tac[]) >>
      `fn_calls_within (\h. list_precedes h f names) (form p f)` by
        (irule stretch_function_callee_scope >> simp[] >> qexists_tac `C` >> simp[]) >>
      `wf_function (form p f)` by
@@ -1611,7 +1619,9 @@ Proof
         (stretch_ctx C form p f) (stretch_ctx C form (SUC p) f)
         (form p f) (form (SUC p) f)` by
        (irule stretch_mid_position >> simp[lookup_stretch_self] >>
-        conj_tac >- metis_tac[] >>
+        conj_tac
+        >- (qexistsl_tac [`rpolicy`, `observed`, `sp`, `out`] >>
+            qpat_x_assum `MEM (SUC p) [39; 48] ==> _` mp_tac >> simp[]) >>
         qexists_tac `names` >> simp[]) >>
      irule_at Any fmp_stretch_mid_compose >>
      qpat_x_assum `fmp_stretch_fn_rel _ _ (stretch_ctx C form p f) _ _ _ _ _`

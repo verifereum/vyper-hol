@@ -21,7 +21,7 @@ val mid_ao48_fixed_filling = ``
     lookup_function g (stretch_ctx C form 48 g).ctx_functions = SOME (form 48 g) /\
     fn_pass_step rpolicy (CFP_Simple VP_AlgebraicOptimization)
       observed sp (form 47 g) out /\
-    out.fpo_function = form 48 g /\
+    out.fpo_function = form 48 g /\ ir_supply_inst_ok sp /\
     o1_fn_shape_at ShapeO2 (stretch_ctx C form 47 g) (form 47 g) /\
     wf_ssa (form 47 g) /\
     fn_calls_within (\h. list_precedes h g names) (form 47 g) /\
@@ -86,7 +86,7 @@ val o2_stretch_stage = ``
          out.fpo_function = form p g /\
          (p = 38 ==>
           fmp_lowering_view (stretch_ctx C form 38 g) (form 37 g) observed) /\
-         (p = 39 ==> ir_supply_inst_ok sp)) /\
+         (MEM p [39; 48] ==> ir_supply_inst_ok sp)) /\
     (!p. 37 <= p /\ p <= 56 ==>
        callee_first names (MAP (form p) (ctx_fn_names C))) /\
     (!p g. 38 <= p /\ p < 56 /\ MEM g (ctx_fn_names C) ==>
