@@ -4,7 +4,7 @@ Ancestors
   typedCopyDomain pointerConfinedDefs pointerClosure functionInlinerRestoreContract
   loweringCallBudgetHistory loweringStateRelDefs compilerInstructionSuffix
   runtimePeakMemoryCode slotLoopFirstRepeat stmtLowering compileEnv context fragExec venomInst
-  loweringShapeRules emitHelper exprLoweringProps
+  loweringShapeRules emitHelper emitHelperProps exprLoweringProps
   pred_set list
 
 val decode_copy_scope = ``
@@ -677,6 +677,46 @@ Proof
   impl_tac >- (fs[plain_operand_def] >> metis_tac[]) >>
   disch_then (qx_choose_then `A` strip_assume_tac) >>
   qexists_tac `A` >> asm_rewrite_tac[] >> metis_tac[]
+QED
+
+Theorem extend_capacity_assert_quartet:
+  emit_op MLOAD [staged] s0 = (len,s1) /\
+  emit_op ADD [old_len;len] s1 = (sum_len,s2) /\
+  emit_op LT [sum_len;Lit (n2w (SUC cap))] s2 = (fits,s3) /\
+  emit_void ASSERT [fits] s3 = ((),s4) /\ fn_has_code s0 s4 fn ==>
+  ?bb len_name total_name fits_name.
+    lookup_block s0.cs_current_bb fn.fn_blocks = SOME bb /\
+    get_instruction bb (LENGTH s0.cs_current_insts) =
+      SOME (mk_inst s0.cs_next_id MLOAD [staged] [len_name]) /\
+    get_instruction bb (LENGTH s0.cs_current_insts + 1) =
+      SOME (mk_inst s1.cs_next_id ADD [old_len;Var len_name] [total_name]) /\
+    get_instruction bb (LENGTH s0.cs_current_insts + 2) =
+      SOME (mk_inst s2.cs_next_id LT [Var total_name;Lit (n2w (SUC cap))] [fits_name]) /\
+    get_instruction bb (LENGTH s0.cs_current_insts + 3) =
+      SOME (mk_inst s3.cs_next_id ASSERT [Var fits_name] [])
+Proof
+  strip_tac >>
+  qpat_assum `emit_op MLOAD _ _ = _`
+    (strip_assume_tac o MATCH_MP (SPEC_ALL emitted_insts_emit_op_local)) >>
+  qpat_assum `emit_op ADD _ _ = _` (strip_assume_tac o MATCH_MP (SPEC_ALL emitted_insts_emit_op_local)) >>
+  qpat_assum `emit_op LT _ _ = _` (strip_assume_tac o MATCH_MP (SPEC_ALL emitted_insts_emit_op_local)) >>
+  drule_then strip_assume_tac emitted_insts_emit_void >>
+  `s4.cs_current_bb = s0.cs_current_bb` by
+    metis_tac[emit_op_extends, emit_void_extends, same_blocks_def] >>
+  qabbrev_tac `n0 = STRING #"%" (toString s0.cs_next_var)` >>
+  qabbrev_tac `n1 = STRING #"%" (toString s1.cs_next_var)` >>
+  qabbrev_tac `n2 = STRING #"%" (toString s2.cs_next_var)` >>
+  qabbrev_tac `rows = [mk_inst s0.cs_next_id MLOAD [staged] [n0];
+    mk_inst s1.cs_next_id ADD [old_len;Var n0] [n1];
+    mk_inst s2.cs_next_id LT [Var n1;Lit (n2w (SUC cap))] [n2];
+    mk_inst s3.cs_next_id ASSERT [Var n2] []]` >>
+  `s4.cs_current_insts = s0.cs_current_insts ++ rows` by
+    simp[Abbr `rows`, Abbr `n0`, Abbr `n1`, Abbr `n2`] >>
+  drule_all_then strip_assume_tac fn_has_code_same_block >>
+  qexistsl_tac [`bb`, `n0`, `n1`, `n2`] >>
+  qpat_x_assum `!i. i < LENGTH rows ==> _`
+    (fn th => map_every (fn i => mp_tac (Q.SPEC i th)) [`0`, `1`, `2`, `3`]) >>
+  simp[Abbr `rows`]
 QED
 
 Theorem restore_extend_assert_positions:
