@@ -2,6 +2,7 @@ Theory o2RestoreTypedChildScopeScratch
 Ancestors
   o2LoweringNamesUsersScratch loweringShapeDefs bodyFullExtendCodeCuts
   typedCopyDomain pointerConfinedDefs pointerClosure functionInlinerRestoreContract
+  functionInlinerRestoreDiscipline functionInlinerDecodeHeadroom decodeAbortDefs
   loweringCallBudgetHistory loweringStateRelDefs compilerInstructionSuffix
   runtimePeakMemoryCode slotLoopFirstRepeat stmtLowering compileEnv context fragExec venomInst
   loweringShapeRules emitHelper emitHelperProps exprLoweringProps
@@ -717,6 +718,70 @@ Proof
   qpat_x_assum `!i. i < LENGTH rows ==> _`
     (fn th => map_every (fn i => mp_tac (Q.SPEC i th)) [`0`, `1`, `2`, `3`]) >>
   simp[Abbr `rows`]
+QED
+
+val assert_window_slices = ``
+  \opening a mids closing r.
+    if opening = closing then [(opening,SUC a,r)]
+    else (opening,SUC a,LENGTH opening.bb_instructions)::
+      MAP (\bb. (bb,0,LENGTH bb.bb_instructions)) mids ++ [(closing,0,r)]
+``;
+
+val assert_capacity_shape = ``
+  \at b j v. ?len opnd sum_name fits_name w.
+    j = b + 3 /\
+    (at b).inst_operands = [Var v] /\ (at b).inst_outputs = [len] /\
+    (at (b + 1)).inst_opcode = ADD /\
+    (at (b + 1)).inst_operands = [opnd;Var len] /\
+    (at (b + 1)).inst_outputs = [sum_name] /\
+    (at (b + 2)).inst_opcode = LT /\
+    (at (b + 2)).inst_operands = [Var sum_name;Lit w] /\
+    (at (b + 2)).inst_outputs = [fits_name] /\
+    (at j).inst_operands = [Var fits_name] /\ (at j).inst_outputs = []
+``;
+
+val assert_load_cuts = ``
+  \fn opening a mids closing r v.
+    !bb lo hi. MEM (bb,lo,hi) (^assert_window_slices opening a mids closing r) ==>
+    let at = \j. EL j bb.bb_instructions in
+    let reads = \j. ^decode_reads (at j).inst_operands (pointer_derived_vars fn {v}) in
+    !j. lo <= j /\ j < hi /\ (at j).inst_opcode = ASSERT ==>
+      ?b. lo <= b /\ b < j /\ (at b).inst_opcode = MLOAD /\
+          (!p. b < p /\ p <= j ==> ~reads p) /\
+          (reads b ==> ^assert_capacity_shape at b j v)
+``;
+
+Theorem extend_decode_window_from_assert_load_cuts:
+  (EL a opening.bb_instructions).inst_outputs = [root] /\
+  ^assert_load_cuts fn opening a mids closing r root ==>
+  extend_decode_window_ok fn opening a mids closing r
+Proof
+  simp_tac bool_ss [extend_decode_window_ok_def, LET_THM, EVERY_MEM,
+    pairTheory.FORALL_PROD, pairTheory.ELIM_UNCURRY, pairTheory.FST, pairTheory.SND,
+    listTheory.CONS_11] >>
+  strip_tac >> rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  rename1 `MEM (bb,lo,hi) _` >>
+  qpat_assum `!bb lo hi. _ ==> _` (qspecl_then [`bb`,`lo`,`hi`] mp_tac) >>
+  simp_tac bool_ss [LET_THM] >> impl_tac >- first_assum ACCEPT_TAC >>
+  disch_tac >>
+  conj_tac
+  >- (rpt strip_tac >> first_x_assum (qspec_then `j` mp_tac) >>
+      impl_tac >- asm_rewrite_tac[] >> strip_tac >> qexists_tac `b` >>
+      simp[pure_decode_opcode_def, operand_only_opcode_def] >>
+      metis_tac[]) >>
+  rpt strip_tac >>
+  qpat_assum `!j. _ ==> ?b. _` (qspec_then `j` mp_tac) >>
+  impl_tac >- (asm_rewrite_tac[] >> decide_tac) >>
+  strip_tac >>
+  `b = k` by
+    (Cases_on `k < b`
+     >- (qpat_x_assum `!p. k < p /\ p < j ==> _` (qspec_then `b` mp_tac) >>
+         simp[pure_decode_opcode_def, operand_only_opcode_def]) >>
+     Cases_on `b < k`
+     >- (qpat_assum `!p. b < p /\ p <= j ==> _` (qspec_then `k` mp_tac) >>
+         (impl_tac >- decide_tac) >> metis_tac[]) >>
+     decide_tac) >>
+  gvs[] >> first_x_assum irule >> metis_tac[]
 QED
 
 Theorem restore_extend_assert_positions:
