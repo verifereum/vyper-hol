@@ -1622,6 +1622,35 @@ Proof
   fs[MEM_APPEND] >> metis_tac[]
 QED
 
+Theorem restore_copy_cut_split_scoped:
+  ^restore_copy_cut fn closing r v st st' /\
+  cs_extends st mid /\ cs_extends mid st' /\ compile_state_ok st' /\
+  (!i lbl. MEM i (added_insts st mid) /\ MEM lbl (extend_window_targets i) ==>
+    MEM lbl (added_labels st mid)) /\
+  (!i lbl. MEM i (added_insts mid st') /\ MEM lbl (extend_window_targets i) ==>
+    MEM lbl (added_labels mid st')) ==>
+  (not_fresh_at mid v /\
+   (!i. MEM i (added_insts mid st') ==> ~MEM (Var v) i.inst_operands) ==>
+   ^restore_copy_cut fn closing r v st mid) /\
+  (~not_fresh_at mid v /\
+   (!i. MEM i (added_insts st mid) ==> ~MEM (Var v) i.inst_operands) ==>
+   ^restore_copy_cut fn closing r v mid st')
+Proof
+  BETA_TAC >> strip_tac >>
+  `MAP (\bb. bb.bb_label) (all_blocks st') =
+    (MAP (\bb. bb.bb_label) (all_blocks st) ++ added_labels st mid) ++ added_labels mid st'`
+    by metis_tac[block_labels_cs_extends] >>
+  `!lbl. MEM lbl (added_labels st mid) ==> ~MEM lbl (added_labels mid st')` by
+    (drule externalEntryShapeTheory.compile_state_ok_all_blocks_distinct >>
+     simp[ALL_DISTINCT_APPEND] >> metis_tac[MEM_APPEND]) >>
+  `fn_has_code st mid fn /\ fn_has_code mid st' fn` by metis_tac[fn_has_code_split] >>
+  `added_insts st st' = added_insts st mid ++ added_insts mid st'` by
+    metis_tac[compilerInstructionSuffixTheory.added_insts_append] >>
+  `added_labels st st' = added_labels st mid ++ added_labels mid st'` by
+    metis_tac[peak_added_labels_append] >>
+  fs[MEM_APPEND] >> metis_tac[]
+QED
+
 Triviality restore_replay_reads_and_counter:
   !tr st.
     state_insts (code_replay tr st) = state_insts st ++ trace_instructions tr /\
@@ -1796,6 +1825,52 @@ Proof
   fs[not_fresh_at_def, restore_counter_name_inj] >> decide_tac
 QED
 
+Triviality restore_offset_prefix_frame:
+  compile_with_byte_offset op off st = (out,mid) /\
+  (!x. op = Var x ==> not_fresh_at st x) /\ ~not_fresh_at mid v ==>
+  cs_extends st mid /\ added_labels st mid = [] /\
+  (!i. MEM i (added_insts st mid) ==>
+    ~MEM (Var v) i.inst_operands /\ extend_window_targets i = [])
+Proof
+  Cases_on `off = 0`
+  >- (strip_tac >> gvs[compile_with_byte_offset_def,comp_return_def] >>
+      simp[cs_extends_refl,added_insts_def,added_labels_def]) >>
+  simp[compile_with_byte_offset_def] >> strip_tac >>
+  drule_then strip_assume_tac compilerInstructionSuffixTheory.added_insts_emit_op >>
+  `op <> Var v` by metis_tac[ci_mono_def, not_fresh_at_mono] >>
+  `same_blocks st mid` by metis_tac[emit_op_same_blocks] >>
+  fs[ci_mono_def, same_blocks_def, added_labels_def, all_blocks_def,
+     mk_inst_def,extend_window_targets_def]
+QED
+
+Theorem restore_field_offsets_cut:
+  compile_with_byte_offset dst doff st = (dp,a) /\
+  compile_with_byte_offset src soff a = (sp,b) /\
+  (!x. dst = Var x ==> not_fresh_at st x) /\
+  (!x. src = Var x ==> not_fresh_at st x) /\
+  cs_extends b st' /\ ~not_fresh_at b v /\ ^restore_copy_cut fn closing r v st st' ==>
+  ^restore_copy_cut fn closing r v b st' /\
+  (!x. dp = Var x ==> not_fresh_at b x) /\ (!x. sp = Var x ==> not_fresh_at b x)
+Proof
+  BETA_TAC >> strip_tac >>
+  `a.cs_next_var <= b.cs_next_var /\ st.cs_next_var <= a.cs_next_var`
+    by metis_tac[restore_offset_var_mono] >>
+  `~not_fresh_at a v /\ (!x. src = Var x ==> not_fresh_at a x)` by metis_tac[not_fresh_at_mono] >>
+  `cs_extends st a /\ added_labels st a = [] /\
+    (!i. MEM i (added_insts st a) ==> ~MEM (Var v) i.inst_operands /\ extend_window_targets i = [])`
+    by metis_tac[restore_offset_prefix_frame] >>
+  `cs_extends a b /\ added_labels a b = [] /\
+    (!i. MEM i (added_insts a b) ==> ~MEM (Var v) i.inst_operands /\ extend_window_targets i = [])`
+    by metis_tac[restore_offset_prefix_frame] >>
+  `cs_extends st b /\ added_labels st b = []` by metis_tac[cs_extends_trans,peak_added_labels_append,APPEND] >>
+  `added_insts st b = added_insts st a ++ added_insts a b`
+    by metis_tac[compilerInstructionSuffixTheory.added_insts_append] >>
+  mp_tac (BETA_RULE (Q.INST [`prefix` |-> `b`] restore_copy_cut_drop_plain_prefix)) >>
+  impl_tac >- (simp[MEM_APPEND] >> metis_tac[]) >>
+  strip_tac >> asm_simp_tac bool_ss [] >>
+  metis_tac[restore_offset_output_not_fresh,not_fresh_at_mono]
+QED
+
 Theorem restore_typed_fields_old_reads:
   !dts sts doff soff st st' cenv dst src v.
   compile_typed_copy_fields cenv dst src dts sts doff soff st = ((),st') /\
@@ -1920,6 +1995,105 @@ Proof
      fs[extend_window_targets_def, get_successors_def, is_terminator_def, MEM_MAP, MEM_FILTER] >>
      metis_tac[MEM_DROP_IMP]) >>
   fs[peak_copy_step_def, EVERY_MEM] >> metis_tac[]
+QED
+
+Triviality restore_typed_replay_empty:
+  code_trace_parametric (m:unit compiler) /\ m st = ((),st') ==>
+  ?empty out_st. m empty = ((),out_st) /\
+    compile_state_ok empty /\ shape_state empty /\ state_insts empty = [] /\
+    empty.cs_next_var = st.cs_next_var /\ out_st.cs_next_var = st'.cs_next_var /\
+    added_insts empty out_st = added_insts st st' /\ added_labels empty out_st = added_labels st st'
+Proof
+  simp_tac bool_ss [code_trace_parametric_def] >> strip_tac >>
+  first_x_assum (qspec_then `st` strip_assume_tac) >>
+  qpat_assum `!B L insts. _`
+    (qspecl_then [`st.cs_blocks`,`st.cs_current_bb`,`st.cs_current_insts`]
+      (assume_tac o SIMP_RULE (srw_ss()) [code_patch_self,oneTheory.one])) >>
+  `st' = code_replay tr (code_patch st.cs_blocks st.cs_current_bb st.cs_current_insts sb)` by metis_tac[pairTheory.PAIR_EQ] >>
+  qexistsl_tac [`code_patch [] "" [] st`,`code_replay tr (code_patch [] "" [] sb)`] >>
+  `"" NOTIN compiler_labels_future st.cs_next_label` by
+    (strip_tac >> drule runtime_future_label_prefix >> simp[]) >>
+  qpat_assum `st' = code_replay _ _` SUBST1_TAC >>
+  simp_tac bool_ss [added_insts_def,added_labels_def,restore_replay_reads_and_counter] >>
+  simp[code_patch_def,compile_state_ok_def,bound_labels_def,state_insts_def,all_blocks_def,
+       shape_state_def,shape_base_state_def,opaque_insts_ok_def,rets_scoped_def,APPEND_EQ_CONS,
+       MAP_APPEND,DROP_APPEND,DROP_LENGTH_TOO_LONG] >>
+  qpat_assum `!B L insts. _` (qspecl_then [`[]`,`""`,`[]`] mp_tac) >>
+  simp[code_patch_def,oneTheory.one]
+QED
+
+Theorem restore_typed_replay_targets:
+  code_trace_parametric (m:unit compiler) /\ m st = ((),st') /\
+  (!s. compile_state_ok s ==> peak_copy_step s (SND (m s))) /\
+  MEM i (added_insts st st') /\ MEM lbl (extend_window_targets i) ==>
+  MEM lbl (added_labels st st')
+Proof
+  strip_tac >> drule_all_then (qx_choosel_then [`empty`,`out_st`] strip_assume_tac) restore_typed_replay_empty >>
+  `peak_copy_step empty out_st` by metis_tac[pairTheory.SND] >>
+  `MEM lbl (get_successors i)` by
+    (Cases_on `i.inst_opcode` >>
+     fs[extend_window_targets_def,get_successors_def,is_terminator_def,MEM_MAP,MEM_FILTER] >>
+     metis_tac[MEM_DROP_IMP]) >>
+  fs[peak_copy_step_def,EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem restore_typed_replay_old_reads:
+  code_trace_parametric (m:unit compiler) /\ m st = ((),st') /\
+  shape_step (\x. x <> v) F compiler_label
+    (\s. plain_operand (\x. x <> v) s dst /\ plain_operand (\x. x <> v) s src) m (\u s. T) /\
+  ~is_label_operand dst /\ ~is_label_operand src /\
+  (!x. dst = Var x ==> not_fresh_at st x) /\ (!x. src = Var x ==> not_fresh_at st x) /\
+  not_fresh_at st v /\ dst <> Var v /\ src <> Var v ==>
+  !i. MEM i (added_insts st st') ==> ~MEM (Var v) i.inst_operands
+Proof
+  strip_tac >> drule_all_then (qx_choosel_then [`empty`,`out_st`] strip_assume_tac) restore_typed_replay_empty >>
+  `plain_operand (\x. x <> v) empty dst /\ plain_operand (\x. x <> v) empty src` by
+    (fs[plain_operand_def,opaque_out_def,not_fresh_at_def] >> metis_tac[]) >>
+  `shape_fresh_names (\x. x <> v) empty` by fs[shape_fresh_names_def,not_fresh_at_def] >>
+  qpat_assum `shape_step _ _ _ _ _ _`
+    (qspecl_then [`empty`,`()`,`out_st`] mp_tac o REWRITE_RULE [shape_step_def]) >>
+  asm_simp_tac (srw_ss()) [shape_state_def] >> strip_tac >>
+  fs[shape_base_state_def,shape_extends_def,EVERY_MEM,shape_inst_names_def] >> metis_tac[]
+QED
+
+Theorem restore_struct_fields_old_reads:
+  compile_struct_typed_copy cenv dst src dfs sfs doff soff st = ((),st') /\
+  ~is_label_operand dst /\ ~is_label_operand src /\
+  (!x. dst = Var x ==> not_fresh_at st x) /\ (!x. src = Var x ==> not_fresh_at st x) /\
+  not_fresh_at st v /\ dst <> Var v /\ src <> Var v ==>
+  !i. MEM i (added_insts st st') ==> ~MEM (Var v) i.inst_operands
+Proof
+  strip_tac >> mp_tac (Q.INST [`m` |-> `compile_struct_typed_copy cenv dst src dfs sfs doff soff`]
+    restore_typed_replay_old_reads) >>
+  simp[code_trace_typed_copy_family,compile_typed_copy_shape]
+QED
+
+Theorem restore_typed_field_child_cut:
+  compile_store_memory_typed cenv dp dt sp sty b = ((),c) /\
+  m c = ((),st') /\ code_trace_parametric m /\
+  (!s. compile_state_ok s ==> peak_copy_step s (SND (m s))) /\
+  cs_extends c st' /\ compile_state_ok st' /\ ^restore_copy_cut fn closing r v b st' ==>
+  (not_fresh_at c v /\
+   (!i. MEM i (added_insts c st') ==> ~MEM (Var v) i.inst_operands) ==>
+   ^restore_copy_cut fn closing r v b c) /\
+  (~not_fresh_at c v /\
+   (!i. MEM i (added_insts b c) ==> ~MEM (Var v) i.inst_operands) ==>
+   ^restore_copy_cut fn closing r v c st')
+Proof
+  BETA_TAC >> strip_tac >>
+  `cs_extends b c` by metis_tac[ci_mono_def,cj 1 ci_mono_typed_memory_family,pairTheory.SND] >>
+  `!i lbl. MEM i (added_insts b c) /\ MEM lbl (extend_window_targets i) ==> MEM lbl (added_labels b c)` by
+    (rpt gen_tac >> mp_tac (Q.INST [`m` |-> `compile_store_memory_typed cenv dp dt sp sty`,
+                     `st` |-> `b`,`st'` |-> `c`] restore_typed_replay_targets) >>
+     simp[code_trace_typed_copy_family] >>
+     `!s. compile_state_ok s ==> peak_copy_step s (SND (compile_store_memory_typed cenv dp dt sp sty s))` by
+       (gen_tac >> strip_tac >> Cases_on `compile_store_memory_typed cenv dp dt sp sty s` >>
+        metis_tac[peak_typed_copy_step,pairTheory.SND]) >> metis_tac[]) >>
+  `!i lbl. MEM i (added_insts c st') /\ MEM lbl (extend_window_targets i) ==> MEM lbl (added_labels c st')`
+    by metis_tac[restore_typed_replay_targets] >>
+  mp_tac (BETA_RULE (Q.INST [`st` |-> `b`,`mid` |-> `c`] restore_copy_cut_split_scoped)) >>
+  impl_tac >- (asm_simp_tac bool_ss [] >> rpt conj_tac >> rpt strip_tac >> metis_tac[]) >>
+  disch_then ACCEPT_TAC
 QED
 
 Theorem restore_typed_array_child_avoids_parent_labels:
