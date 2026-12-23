@@ -1,7 +1,7 @@
 Theory functionInlinerCalleeTaintStatements
 Ancestors
   o2FunctionInlinerContract functionInlinerContract functionInlinerScopedGuard
-  o2UnitShapeDefs o2PtrRow o2PtrRowBase
+  o2UnitShapeDefs o2PtrRow o2PtrRowBase o2StaticStageLift
   functionInlinerSiteRun functionInlinerSiteReachCalls functionInlinerSiteReachSync
   functionInlinerSiteGuard functionInlinerSiteInv functionInlinerScopedCountDefs
   functionInlinerSiteRel functionInlinerDefs functionInlinerDecodeHeadroom
@@ -491,18 +491,45 @@ val _ = report_statement "inliner_o2_input_memory_ok_at"
 val _ = report_statement "inliner_o2_input_memory_ok_at_F"
 ``\C vs. inliner_o2_input_memory_ok_at F C vs``;
 
-val _ = report_statement "function_inliner_scoped_pass_correct_F"
+val inliner_o2_pass_inputs =
 ``
-  !D C C' vs threshold.
-    C' = function_inliner_ctx threshold C /\
     o1_run_state_ok vs /\ dead_wf D /\
     inliner_stage_inv_at ShapeO2 D C vs /\ inliner_scoped_input_guard C /\
     inlined_allocas_fit vs C' /\ inlined_dallocas_fit vs C' /\
     inliner_o2_input_memory_ok_at F C vs /\
     mem_inv (\ctx fn inst s.
       s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254 /\
-      (ctx_has_dalloca ctx ==> w2n s.vs_fmp < 2 ** 254)) C' vs ==>
+      (ctx_has_dalloca ctx ==> w2n s.vs_fmp < 2 ** 254)) C' vs
+``;
+
+val _ = report_statement "function_inliner_scoped_pass_correct_F"
+``
+  !D C C' vs threshold.
+    C' = function_inliner_ctx threshold C /\ ^inliner_o2_pass_inputs ==>
     ctx_sim D C C' vs vs /\ inliner_stage_inv_at ShapeO2 D C' vs
+``;
+
+val _ = report_statement "function_inliner_stage_contract_ShapeO2_F"
+``
+  !D C vs threshold.
+    let C' = function_inliner_ctx threshold C in
+    ^inliner_o2_pass_inputs ==>
+    ctx_sim D C C' vs vs /\ inliner_stage_inv_at ShapeO2 D C' vs
+``;
+
+val _ = report_statement "function_inliner_static_shadow_carry_F"
+``
+  !s D C threshold.
+    o1_run_state_ok s /\ dead_wf D /\
+    inliner_stage_inv_at ShapeO2 D C s /\ inliner_scoped_input_guard C /\
+    inlined_allocas_fit s (function_inliner_ctx threshold C) /\
+    inlined_dallocas_fit s (function_inliner_ctx threshold C) /\
+    inliner_o2_input_memory_ok_at F C s /\
+    mem_inv (\ctx fn inst t.
+      t.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254 /\
+      (ctx_has_dalloca ctx ==> w2n t.vs_fmp < 2 ** 254))
+      (function_inliner_ctx threshold C) s ==>
+    static_shadow_carry C s (function_inliner_ctx threshold C) s
 ``;
 
 val _ = report_statement "inliner_input_memory_ok_at_def"
@@ -528,6 +555,20 @@ val lowering_premises = ``
 
 val lowering_lo = ``if deploy then imm_len_mods mods else 0``;
 
+val _ = report_statement "o2_inliner_stage_inv_input_F"
+``
+  !u3 D vs P W.
+    inliner_shape_ok_at ShapeO2 u3.cu_context /\
+    EVERY fn_defs_reach_uses u3.cu_context.ctx_functions /\
+    (!nm. W nm SUBSET P nm) /\
+    EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn) /\
+                ptr_defs_ok P fn /\ ptr_defs_ok P (reachable_fn fn))
+      u3.cu_context.ctx_functions /\
+    inline_ptr_ok P W (reachable_ctx u3.cu_context) /\
+    src_inv_of F o2_ptr_ok D u3.cu_context vs ==>
+    inliner_stage_inv_at ShapeO2 D u3.cu_context vs
+``;
+
 val o2_walk_src_inv_from_lowering_with_taint =
 ``
   !retaint deploy mods exps rp runtime_bc unit layouts addr art threshold
@@ -539,6 +580,7 @@ val o2_walk_src_inv_from_lowering_with_taint =
       (PS_MapFunctions [CFP_Simple VP_InternalReturnCopyForwarding;
                         CFP_Simple VP_ReadonlyInvokeArgCopyForwarding])
       u1 s1 = SOME (u2,s2) /\
+    u2.cu_context = u1.cu_context /\
     run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_DretDesugar])
       u2 s2 = SOME (u3,s3) /\
     run_pipeline_stage rp (PS_InlineFunctions threshold) u3 s3 = SOME (u4,s4) /\
@@ -1193,6 +1235,7 @@ val _ = report_statement "inline_at_site_o2_ptr_row"
 ``
   !C reach callee site_id ist fns ist' P W.
     inl_o2_static_site_at C reach callee site_id ist fns ist' /\
+    fmp_free_ctx C /\
     (!nm. W nm SUBSET P nm) /\
     EVERY (inliner_fn_row ShapeO2 P) C.ctx_functions /\
     inline_ptr_ok P W (reachable_ctx C) ==>
