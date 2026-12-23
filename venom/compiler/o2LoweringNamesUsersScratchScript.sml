@@ -3457,6 +3457,67 @@ val restore_typed_position_action = ``
     ^restore_copy_cut fn closing r v st st' ==> inl_restore_redefined_before_use fn closing r {v}
 ``;
 
+Triviality restore_typed_prefix_offset:
+  compile_with_byte_offset base_op off st = (op,mid) /\
+  (!x. base_op = Var x ==> not_fresh_at st x) /\ cs_extends mid st' /\
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks st')) /\
+  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+  ^restore_copy_cut fn closing r v st st' ==>
+  (!x. op = Var x ==> not_fresh_at mid x) /\ st.cs_next_var <= mid.cs_next_var /\
+  (not_fresh_at mid v ==> inl_restore_redefined_before_use fn closing r {v}) /\
+  (~not_fresh_at mid v ==> ^restore_copy_cut fn closing r v mid st')
+Proof
+  BETA_TAC >> strip_tac >> Cases_on `off = 0`
+  >- (gvs[compile_with_byte_offset_def,comp_return_def] >> metis_tac[]) >>
+  fs[compile_with_byte_offset_def] >>
+  mp_tac (BETA_RULE (Q.INST [`opc` |-> `ADD`,`ops` |-> `[base_op;Lit (n2w off)]`] restore_slot_prefix_emit)) >>
+  simp[is_terminator_def] >> metis_tac[]
+QED
+
+Triviality restore_typed_field_step_positions:
+  (!p q. ^restore_typed_position_action (compile_store_memory_typed cenv p dt q sty) p q) /\
+  ^restore_typed_position_action m dst src /\ code_trace_parametric m /\
+  (!s. compile_state_ok s ==> peak_copy_step s (SND (m s))) /\
+  (!s. ci_mono s (SND (m s))) /\
+  (!a b i v. m a = ((),b) /\ (!x. dst = Var x ==> not_fresh_at a x) /\
+    (!x. src = Var x ==> not_fresh_at a x) /\ MEM i (added_insts a b) /\ MEM (Var v) i.inst_operands ==>
+    not_fresh_at a v ==> dst = Var v \/ src = Var v) ==>
+  ^restore_typed_position_action
+    (do p <- compile_with_byte_offset dst doff; q <- compile_with_byte_offset src soff;
+        compile_store_memory_typed cenv p dt q sty; m od) dst src
+Proof
+  BETA_TAC >> strip_tac >> rpt gen_tac >> strip_tac >>
+  qpat_x_assum `_ st = ((),st')` mp_tac >>
+  simp_tac bool_ss [comp_bind_def,comp_ignore_bind_def,LET_THM] >> rpt (pairarg_tac >> fs[]) >> strip_tac >>
+  rename1 `compile_with_byte_offset dst doff st = (p,a)` >>
+  rename1 `compile_with_byte_offset src soff a = (q,b)` >>
+  rename1 `compile_store_memory_typed cenv p dt q sty b = ((),c)` >>
+  `ci_mono b c /\ ci_mono c st'` by metis_tac[cj 1 ci_mono_typed_memory_family,pairTheory.SND] >>
+  `cs_extends b c /\ cs_extends c st' /\ cs_extends a st' /\ cs_extends b st' /\ st.cs_next_var <= a.cs_next_var` by
+    metis_tac[ci_mono_def,cs_extends_trans,restore_offset_extends,restore_offset_var_mono] >>
+  mp_tac (BETA_RULE (Q.INST [`base_op` |-> `dst`,`off` |-> `doff`,`op` |-> `p`,`mid` |-> `a`] restore_typed_prefix_offset)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  Cases_on `not_fresh_at a v` >- metis_tac[] >>
+  mp_tac (BETA_RULE (Q.INST [`st` |-> `a`,`base_op` |-> `src`,`off` |-> `soff`,`op` |-> `q`,`mid` |-> `b`] restore_typed_prefix_offset)) >>
+  impl_tac >- (rpt conj_tac >> metis_tac[not_fresh_at_mono]) >> strip_tac >>
+  Cases_on `not_fresh_at b v` >- metis_tac[] >>
+  `(!x. p = Var x ==> not_fresh_at b x) /\ (!x. dst = Var x ==> not_fresh_at c x) /\
+    (!x. src = Var x ==> not_fresh_at c x)` by metis_tac[ci_mono_def,not_fresh_at_mono,LESS_EQ_TRANS] >>
+  `ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks c))` by metis_tac[restore_slot_intermediate_distinct] >>
+  qpat_x_assum `~not_fresh_at b v ==> _` mp_tac >> asm_simp_tac bool_ss [] >> strip_tac >>
+  mp_tac (BETA_RULE (Q.INST [`dp` |-> `p`,`sp` |-> `q`] restore_typed_field_child_cut)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  Cases_on `not_fresh_at c v`
+  >- (`!i. MEM i (added_insts c st') ==> ~MEM (Var v) i.inst_operands` by metis_tac[] >>
+      qpat_x_assum `not_fresh_at c v /\ _ ==> _` mp_tac >> asm_simp_tac bool_ss [] >> strip_tac >>
+      qpat_x_assum `!p q st st' fn closing r v. _` (qspecl_then [`p`,`q`,`b`,`c`,`fn`,`closing`,`r`,`v`] mp_tac) >>
+      asm_simp_tac bool_ss [] >> metis_tac[]) >>
+  `!i. MEM i (added_insts b c) ==> ~MEM (Var v) i.inst_operands` by metis_tac[cj 1 restore_typed_age_only_reads] >>
+  qpat_x_assum `~not_fresh_at c v /\ _ ==> _` mp_tac >> asm_simp_tac bool_ss [] >> strip_tac >>
+  qpat_x_assum `!st st' fn closing r v. _` (qspecl_then [`c`,`st'`,`fn`,`closing`,`r`,`v`] mp_tac) >>
+  asm_simp_tac bool_ss [] >> metis_tac[]
+QED
+
 (* Temporary named child cuts for the mutual fold. *)
 Theorem restore_typed_tuple_position_case:
   (!dp sp. ^restore_typed_position_action (compile_store_memory_typed cenv dp dt sp sty) dp sp) /\
@@ -3473,7 +3534,13 @@ Theorem restore_typed_struct_position_case:
   ^restore_typed_position_action (compile_struct_typed_copy cenv dst src dfs sfs (doff + dsz) (soff + ssz)) dst src ==>
   ^restore_typed_position_action (compile_struct_typed_copy cenv dst src ((name,dt,dsz)::dfs) sfs doff soff) dst src
 Proof
-  cheat
+  BETA_TAC >> strip_tac >> PURE_ONCE_REWRITE_TAC [cj 8 compile_store_memory_typed_def] >>
+  qpat_assum `(sty,ssz) = _` (fn th => rewrite_tac[GSYM th,LET_THM,pairTheory.pair_case_thm]) >>
+  mp_tac (BETA_RULE (Q.INST [`m` |-> `compile_struct_typed_copy cenv dst src dfs sfs (doff + dsz) (soff + ssz)`]
+    restore_typed_field_step_positions)) >>
+  impl_tac >- (asm_simp_tac bool_ss [code_trace_typed_copy_family,peak_typed_copy_helper_steps,ci_mono_typed_memory_family] >>
+    conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
+    rpt gen_tac >> strip_tac >> drule_all_then strip_assume_tac (cj 5 restore_typed_age_only_reads) >> simp[]) >> simp[]
 QED
 
 Triviality restore_copy_fresh_interval:
