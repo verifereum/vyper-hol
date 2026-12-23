@@ -14,6 +14,7 @@ Ancestors
   o2PtrProvenance lowerDloadPtrForward o1LowerDloadJointScalar
   dftGasFromListLookup deadStoreElimReturnDataCopySteps venomMemProps passSharedProps
   memLocDefs o1LowerDloadEnvironment unitShapeDefs o1LowerDloadJointRelation
+  o2RunRemoveUnusedKeep[qualified,ignore_grammar] concretizePtrCoverageStaticMem[qualified,ignore_grammar]
   venomFnInstsProofs contextActiveInstProps ptrSafeRun taintAgreeReadWindow instIdxIndep
 
 (* A source state and a target state of one frame with the same retained
@@ -640,38 +641,6 @@ Proof
       (qspecl_then [`bb`,`b`,`e`] mp_tac) >> fs[]) >> simp[]
 QED
 
-(* 2. The run's entry and block entry, both ways, and the walk over
-   deleted ALLOCAs to the next retained instruction. *)
-Theorem ru_drop_entry:
-  ^drop_input /\ ^lo_facts ==>
-  (!name fn fn' lbl i s.
-     Ck.ctx_entry = SOME name /\ lookup_function name Ck.ctx_functions = SOME fn /\
-     lookup_function name C'.ctx_functions = SOME fn' /\ fn_entry_label fn = SOME lbl /\
-     enters_block fn (^block_start) s /\ active_inst fn i s ==>
-     ?t. enters_block fn' (^block_start) t /\
-         drop_aligned vs Ck C' lo D [] [] FEMPTY entry_taint fn i s
-           [] [] FEMPTY entry_taint fn' t) /\
-  ^entry_case /\
-  (!stk PG G tn fn i s stk' PG' G' tn' fn' t s' s1 i1 fuel.
-     ^guarded_source /\
-     ru_drop_inv vs Ck C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' i t /\
-     is_terminator i.inst_opcode /\ step_inst fuel Ck i s = OK s' /\ ~s'.vs_halted /\
-     enters_block fn s' s1 /\ active_inst fn i1 s1 ==>
-     ?t' t1. step_inst fuel C' i t = OK t' /\ ~t'.vs_halted /\ enters_block fn' t' t1 /\
-       drop_aligned vs Ck C' lo D
-         stk PG (entry_prov fn s' G) (entry_taint_vars fn s' tn) fn i1 s1
-         stk' PG' (entry_prov fn' t' G') (entry_taint_vars fn' t' tn') fn' t1) /\
-  ^block_case /\
-  (!stk PG G tn fn i s stk' PG' G' tn' fn' j t.
-     frame_reachable_while F ^not_stopped vs Ck stk PG G tn fn i s /\ active_inst fn i s /\
-     drop_aligned vs Ck C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' t /\
-     ~^source_after /\
-     active_inst fn' j t /\ frame_reachable F vs C' stk' PG' G' tn' fn' j t ==>
-     ^pulled stk' PG' G' tn' fn' j t)
-Proof
-  cheat
-QED
-
 (* 3. One retained instruction outside every revert forwarding.  The step
    lemmas of LowerDload are over ld_joint_boundary, whose target keeps
    every instruction; these are over ld_joint_core, which drop_boundary
@@ -828,6 +797,349 @@ Theorem ru_drop_core_terminator:
          s'.vs_halted = t'.vs_halted``)
 Proof
   cheat
+QED
+
+Triviality ru_drop_entry_no_phi:
+  wf_function fn /\ first_block_no_phi fn /\ fn_entry_label fn = SOME lbl ==>
+  ?bb. lookup_block lbl fn.fn_blocks = SOME bb /\
+       EVERY (\i. i.inst_opcode <> PHI) bb.bb_instructions
+Proof
+  Cases_on `fn.fn_blocks` >>
+  simp[fn_entry_label_def,entry_block_def,first_block_no_phi_def,lookup_block_def,FIND_thm] >>
+  metis_tac[]
+QED
+
+Triviality ru_drop_entry_same:
+  wf_function fn /\ first_block_no_phi fn /\ fn_entry_label fn = SOME lbl ==>
+  (enters_block fn (^block_start) s <=> s = ^block_start)
+Proof
+  strip_tac >> drule_all ru_drop_entry_no_phi >> strip_tac >>
+  simp[enters_block_def] >>
+  drule venomExecProofsTheory.eval_phis_no_phis >>
+  drule venomExecProofsTheory.no_phis_phi_prefix_length_zero >> simp[]
+QED
+
+Triviality ru_drop_entry_init:
+  ^drop_input /\ ^lo_facts ==>
+  !name fn fn' lbl i s.
+     Ck.ctx_entry = SOME name /\ lookup_function name Ck.ctx_functions = SOME fn /\
+     lookup_function name C'.ctx_functions = SOME fn' /\ fn_entry_label fn = SOME lbl /\
+     enters_block fn (^block_start) s /\ active_inst fn i s ==>
+     ?t. enters_block fn' (^block_start) t /\
+         drop_aligned vs Ck C' lo D [] [] FEMPTY entry_taint fn i s
+           [] [] FEMPTY entry_taint fn' t
+Proof
+  strip_tac >>
+  `o1_ctx_shape_at ShapeO2 Ck /\ o1_ctx_shape_at ShapeO2 C' /\
+   (!name fn. lookup_function name Ck.ctx_functions = SOME fn ==>
+     ?fn'. lookup_function name C'.ctx_functions = SOME fn' /\
+           unused_alloca_drop fn fn' /\ fn_entry_label fn' = fn_entry_label fn)` by
+    metis_tac[ru_drop_statics] >>
+  rpt gen_tac >> strip_tac >>
+  `fn.fn_name = name /\ MEM fn Ck.ctx_functions /\ MEM fn' C'.ctx_functions` by
+    metis_tac[venomInstTheory.lookup_function_MEM,ctxLookupAgreeHelpersTheory.lookup_function_selected_name] >>
+  `wf_function fn /\ wf_function fn' /\ first_block_no_phi fn /\ first_block_no_phi fn'` by
+    fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >>
+  `unused_alloca_drop fn fn' /\ fn_entry_label fn' = SOME lbl` by metis_tac[optionTheory.SOME_11] >>
+  `s = ^block_start` by metis_tac[ru_drop_entry_same] >>
+  `enters_block fn' (^block_start) s` by metis_tac[ru_drop_entry_same] >>
+  `occ_frame_reachable vs Ck [] [] FEMPTY entry_taint fn i s 1 0 [] FEMPTY [] FEMPTY` by
+    (irule occ_frame_reachable_entry >> metis_tac[]) >>
+  `raw_reachable vs Ck fn i s` by
+    (irule contextRawReachableTheory.raw_reachable_entry >> metis_tac[]) >>
+  `raw_mem_ok Ck fn i s /\ dload_headroom_ok Ck fn i s` by
+    (fs[src_inv_of_def,mem_inv_raw_reachable] >> res_tac) >>
+  `s.vs_alloca_next < dimword (:256)` by fs[raw_mem_ok_def] >>
+  `s.vs_allocas = FEMPTY /\ s.vs_alloca_next = vs.vs_alloca_next /\ s.vs_initial_fmp = vs.vs_initial_fmp` by
+    fs[o1_run_state_ok_def,unitTransformDefsTheory.o1_initial_state_ok_def] >>
+  `lo <= s.vs_alloca_next` by fs[ptr_discipline_of_def] >>
+  `lo <= dyn_floor Ck vs` by
+    (Cases_on `ctx_has_dalloca Ck` >>
+     fs[dyn_floor_def,GSYM ctx_has_dalloca_def,lowerDloadDefsTheory.dload_headroom_ok_def] >> decide_tac) >>
+  drule ru_drop_lookup_filter >> disch_then (qspec_then `lbl` strip_assume_tac) >>
+  `?bb. lookup_block lbl fn.fn_blocks = SOME bb /\ 0 < LENGTH bb.bb_instructions` by
+    (`?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\ get_instruction bb s.vs_inst_idx = SOME i` by
+       (irule lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> fs[wf_function_def]) >>
+     qexists_tac `bb` >> gvs[get_instruction_def,AllCaseEqs()]) >>
+  qexists_tac `s` >> simp[drop_aligned_def] >>
+  qexistsl_tac [`1`,`0`,`[]`,`FEMPTY`,`[]`,`FEMPTY`,`FEMPTY`] >>
+  simp[drop_boundary_def,drop_frame_def,drop_control_def,drop_saved_def,drop_saved_frames_def,
+       ld_joint_core_def,ld_joint_geometry_def,ld_dyn_floor_ok_def,ld_joint_allocas_def,
+       ld_joint_local_fields_def,ld_dyn_agree_def,o1LowerDloadSharedTheory.ld_shared_agree_refl,
+       o1LowerDloadRelocationKernelTheory.ld_memory_agree_empty,ld_env_initial,ld_params_initial,
+       occurrence_annotation_ok_def,occurrence_allocas_ok_def,occurrence_env_ok_def,occurrence_saved_ok_def,
+       drop_ghosts_def,drop_site_reloc_def,entry_taint_def] >>
+  gvs[entry_taint_def]
+QED
+
+Triviality ru_drop_aligned_pull:
+  ^drop_input /\ ^lo_facts ==>
+  !stk PG G tn fn i s stk' PG' G' tn' fn' j t.
+    frame_reachable_while F ^not_stopped vs Ck stk PG G tn fn i s /\ active_inst fn i s /\
+    drop_aligned vs Ck C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' t /\
+    ~^source_after /\ active_inst fn' j t /\ frame_reachable F vs C' stk' PG' G' tn' fn' j t ==>
+    ^pulled stk' PG' G' tn' fn' j t
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by
+    fs[drop_aligned_def,drop_boundary_def,drop_frame_def,drop_control_def] >>
+  mp_tac (Q.INST [`C` |-> `C`,`C'` |-> `C'`,`Ck` |-> `Ck`,`vs` |-> `vs`,
+    `lo` |-> `lo`,`D` |-> `D`,`rpolicy` |-> `rpolicy`,`view` |-> `view`] ru_drop_alloca_walk) >>
+  impl_tac >- simp[] >>
+  disch_then (qspecl_then [`LENGTH bb.bb_instructions - s.vs_inst_idx`,
+    `stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,`stk'`,`PG'`,`G'`,`tn'`,`fn'`,`j`,`t`,`bb`] mp_tac) >>
+  impl_tac >- fs[] >> strip_tac >>
+  simp[pullback_at_def] >>
+  qexistsl_tac [`stk`,`PG`,`G1`,`tn1`,`fn`,`j`,`s1`] >>
+  fs[ru_drop_inv_def,drop_pair_def,drop_aligned_def] >> metis_tac[]
+QED
+
+Triviality ru_drop_entry_pull:
+  ^drop_input /\ ^lo_facts ==> ^entry_case
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  `C'.ctx_entry = Ck.ctx_entry /\ o1_ctx_shape_at ShapeO2 Ck /\ o1_ctx_shape_at ShapeO2 C' /\
+   (!name fn. lookup_function name Ck.ctx_functions = SOME fn ==>
+       ?fn'. lookup_function name C'.ctx_functions = SOME fn' /\
+             unused_alloca_drop fn fn' /\ fn_entry_label fn' = fn_entry_label fn) /\
+   (!name fn'. lookup_function name C'.ctx_functions = SOME fn' ==>
+       ?fn. lookup_function name Ck.ctx_functions = SOME fn)` by metis_tac[ru_drop_statics] >>
+  `?f. lookup_function name Ck.ctx_functions = SOME f` by metis_tac[] >>
+  `fn_entry_label f = SOME lbl /\ unused_alloca_drop f fn` by metis_tac[optionTheory.SOME_11] >>
+  `MEM f Ck.ctx_functions /\ MEM fn C'.ctx_functions` by metis_tac[venomInstTheory.lookup_function_MEM] >>
+  `wf_function f /\ wf_function fn /\ first_block_no_phi f /\ first_block_no_phi fn` by
+    fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >>
+  `s1 = ^block_start` by metis_tac[ru_drop_entry_same] >>
+  `enters_block f (^block_start) (^block_start)` by metis_tac[ru_drop_entry_same] >>
+  `?bb. lookup_block lbl f.fn_blocks = SOME bb /\ EVERY (\i. i.inst_opcode <> PHI) bb.bb_instructions` by
+    metis_tac[ru_drop_entry_no_phi] >>
+  `MEM bb f.fn_blocks` by metis_tac[venomExecProofsTheory.lookup_block_MEM] >>
+  `bb_well_formed bb` by fs[wf_function_def,EVERY_MEM] >>
+  `0 < LENGTH bb.bb_instructions` by (Cases_on `bb.bb_instructions` >> fs[bb_well_formed_def]) >>
+  `active_inst f (HD bb.bb_instructions) (^block_start)` by
+    (simp[active_inst_def,get_instruction_def] >> qexists_tac `bb` >> simp[] >>
+     metis_tac[venomExecProofsTheory.lookup_block_label]) >>
+  mp_tac (Q.INST [`C` |-> `C`,`C'` |-> `C'`,`Ck` |-> `Ck`,`vs` |-> `vs`,
+    `lo` |-> `lo`,`D` |-> `D`,`rpolicy` |-> `rpolicy`,`view` |-> `view`] ru_drop_entry_init) >>
+  impl_tac >- simp[] >> disch_then (qspecl_then [`name`,`f`,`fn`,`lbl`,
+    `HD bb.bb_instructions`,`^block_start`] mp_tac) >> impl_tac >- fs[] >> strip_tac >>
+  `t = s1` by metis_tac[ru_drop_entry_same] >>
+  `frame_reachable_while F ^not_stopped vs Ck [] [] FEMPTY entry_taint f
+      (HD bb.bb_instructions) (^block_start)` by
+    (irule frame_reachable_while_entry >> metis_tac[]) >>
+  `frame_reachable F vs C' [] [] FEMPTY entry_taint fn inst s1` by
+    (irule frame_reachable_entry >> metis_tac[]) >>
+  mp_tac (Q.INST [`C` |-> `C`,`C'` |-> `C'`,`Ck` |-> `Ck`,`vs` |-> `vs`,
+    `lo` |-> `lo`,`D` |-> `D`,`rpolicy` |-> `rpolicy`,`view` |-> `view`] ru_drop_aligned_pull) >>
+  impl_tac >- simp[] >>
+  disch_then (qspecl_then [`[]`,`[]`,`FEMPTY`,`entry_taint`,`f`,`HD bb.bb_instructions`,
+    `^block_start`,`[]`,`[]`,`FEMPTY`,`entry_taint`,`fn`,`inst`,`s1`] mp_tac) >>
+  impl_tac >- (gvs[] >> simp[]) >> simp[]
+QED
+
+Triviality ru_drop_branch_outside:
+  wf_function fn /\ active_inst fn i s /\ MEM i.inst_opcode [JMP; JNZ; DJMP] ==>
+  ~decode_stop G tn fn s /\ ~^source_after /\ ~in_revert_forward fn s
+Proof
+  strip_tac >>
+  `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+        get_instruction bb s.vs_inst_idx = SOME i` by
+    (irule lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> fs[wf_function_def]) >>
+  conj_tac >- (strip_tac >> drule_all decode_stop_head_opcode >>
+    fs[decodeAbortDefsTheory.pure_decode_opcode_def,decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  conj_tac >- (CCONTR_TAC >> gvs[] >>
+    `b <= s.vs_inst_idx` by decide_tac >> drule_all revert_forward_pair_interval_opcode >> fs[]) >>
+  simp[in_revert_forward_def] >> strip_tac >>
+  drule_all memSafeRunTheory.revert_forward_at_opcode >> fs[]
+QED
+
+Triviality ru_drop_branch_pair:
+  ^drop_input /\ ^lo_facts ==>
+  !stk PG G tn fn i s stk' PG' G' tn' fn' j t.
+    frame_reachable_while F ^not_stopped vs Ck stk PG G tn fn i s /\
+    ru_drop_inv vs Ck C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
+    MEM j.inst_opcode [JMP; JNZ; DJMP] ==>
+    i = j /\ active_inst fn i s /\ ~decode_stop G tn fn s /\
+    ~^source_after /\ ~in_revert_forward fn s /\
+    drop_pair vs Ck C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' j t
+Proof
+  strip_tac >>
+  `o1_ctx_shape_at ShapeO2 Ck` by metis_tac[ru_drop_statics] >>
+  rpt gen_tac >> strip_tac >>
+  `i = j` by fs[ru_drop_inv_def,drop_revert_tail_def,drop_pair_def] >>
+  `frame_reachable F vs Ck stk PG G tn fn i s` by
+    metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
+  `active_inst fn i s /\ MEM fn Ck.ctx_functions` by
+    metis_tac[o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active,frame_reachable_functions_member] >>
+  `wf_function fn` by fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >>
+  `~decode_stop G tn fn s /\ ~^source_after /\ ~in_revert_forward fn s` by
+    (irule ru_drop_branch_outside >> metis_tac[]) >>
+  gvs[ru_drop_inv_def] >> metis_tac[]
+QED
+
+Triviality ru_drop_jump_steps:
+  ^drop_input /\ ^lo_facts ==>
+  !stk PG G tn fn i s stk' PG' G' tn' fn' t fuel.
+    frame_reachable_while F ^not_stopped vs Ck stk PG G tn fn i s /\
+    ru_drop_inv vs Ck C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' i t /\
+    MEM i.inst_opcode [JMP; JNZ; DJMP] ==>
+    ^(paired_steps ``\s':venom_state t':venom_state.
+        s'.vs_current_bb = t'.vs_current_bb /\ s'.vs_prev_bb = t'.vs_prev_bb /\
+        s'.vs_halted = t'.vs_halted``)
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  drule_all ru_drop_branch_pair >> strip_tac >>
+  qhdtm_assum `drop_pair` (strip_assume_tac o REWRITE_RULE [drop_pair_def]) >>
+  mp_tac (Q.INST [`C` |-> `C`,`C'` |-> `C'`,`Ck` |-> `Ck`,`vs` |-> `vs`,
+    `lo` |-> `lo`,`D` |-> `D`,`rpolicy` |-> `rpolicy`,`view` |-> `view`] ru_drop_core_terminator) >>
+  impl_tac >- simp[] >>
+  disch_then (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,`fn'`,`t`,`n`,`a`,`U`,
+    `B`,`HP`,`H`,`sites`,`MAP (\f. f.cf_state) stk'`,`fuel`] mp_tac) >>
+  impl_tac >- fs[is_terminator_def] >> simp[]
+QED
+
+Triviality ru_drop_entry_jump:
+  ^drop_input /\ ^lo_facts ==>
+  !stk PG G tn fn i s stk' PG' G' tn' fn' t s' s1 i1 fuel.
+    ^guarded_source /\
+    ru_drop_inv vs Ck C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' i t /\
+    is_terminator i.inst_opcode /\ step_inst fuel Ck i s = OK s' /\ ~s'.vs_halted /\
+    enters_block fn s' s1 /\ active_inst fn i1 s1 ==>
+    ?t' t1. step_inst fuel C' i t = OK t' /\ ~t'.vs_halted /\ enters_block fn' t' t1 /\
+      drop_aligned vs Ck C' lo D
+        stk PG (entry_prov fn s' G) (entry_taint_vars fn s' tn) fn i1 s1
+        stk' PG' (entry_prov fn' t' G') (entry_taint_vars fn' t' tn') fn' t1
+Proof
+  strip_tac >>
+  `o1_ctx_shape_at ShapeO2 Ck /\ EVERY (\f. wf_ssa f) Ck.ctx_functions` by
+    metis_tac[ru_drop_statics] >>
+  rpt gen_tac >> strip_tac >>
+  `MEM i.inst_opcode [JMP; JNZ; DJMP]` by metis_tac[o1LowerDloadRunnerBoundaryTheory.ld_terminator_ok_branch] >>
+  drule_all ru_drop_branch_pair >> strip_tac >>
+  `?u. step_inst fuel C' i t = OK u /\ s'.vs_current_bb = u.vs_current_bb /\
+       s'.vs_prev_bb = u.vs_prev_bb /\ ~u.vs_halted` by
+    (mp_tac (Q.INST [`C` |-> `C`,`C'` |-> `C'`,`Ck` |-> `Ck`,`vs` |-> `vs`,
+      `lo` |-> `lo`,`D` |-> `D`,`rpolicy` |-> `rpolicy`,`view` |-> `view`] ru_drop_jump_steps) >>
+     impl_tac >- simp[] >> disch_then (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,
+       `stk'`,`PG'`,`G'`,`tn'`,`fn'`,`t`,`fuel`] mp_tac) >> impl_tac >- simp[] >>
+     qpat_assum `step_inst fuel Ck i s = OK s'` (fn th => PURE_REWRITE_TAC [th]) >>
+     Cases_on `step_inst fuel C' i t` >> simp[]) >>
+  qexists_tac `u` >> simp[] >>
+  qhdtm_assum `drop_pair` (strip_assume_tac o REWRITE_RULE [drop_pair_def]) >>
+  `MEM fn Ck.ctx_functions` by metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted,frame_reachable_functions_member] >>
+  `wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn` by fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >>
+  `unused_alloca_drop fn fn'` by (fs[drop_boundary_def] >> metis_tac[optionTheory.SOME_11]) >>
+  mp_tac (Q.INST [`C` |-> `C`,`C'` |-> `C'`,`Ck` |-> `Ck`,`vs` |-> `vs`,
+    `lo` |-> `lo`,`D` |-> `D`,`rpolicy` |-> `rpolicy`,`view` |-> `view`] ru_drop_branch_entry) >>
+  impl_tac >- simp[] >> disch_then (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,
+    `fn'`,`t`,`n`,`a`,`U`,`B`,`HP`,`H`,`sites`,`MAP (\f. f.cf_state) stk'`,`fuel`,`s'`,`u`,`s1`,`i1`] mp_tac) >>
+  impl_tac >- simp[] >> strip_tac >>
+  qpat_x_assum `Ck = _` SUBST_ALL_TAC >>
+  qexists_tac `t1` >> simp[drop_aligned_def] >>
+  qexistsl_tac [`n`,`a`,`U`,`B`,`HP`,`entry_prov fn s' H`,`sites`] >>
+  conj_tac >- fs[] >> conj_tac >- (irule ru_drop_phi_ghosts >> fs[]) >> fs[]
+QED
+
+Triviality ru_drop_block_pull:
+  ^drop_input /\ ^lo_facts ==>
+  !stk' PG' G' tn' fn' j j1 t t0 t1 fuel.
+    ^pulled stk' PG' G' tn' fn' j t /\ active_inst fn' j t /\ ~decode_stop G' tn' fn' t /\
+    is_terminator j.inst_opcode /\ step_inst fuel C' j t = OK t0 /\
+    ~t0.vs_halted /\ enters_block fn' t0 t1 /\ active_inst fn' j1 t1 ==>
+    ^pulled stk' PG' (entry_prov fn' t0 G') (entry_taint_vars fn' t0 tn') fn' j1 t1
+Proof
+  strip_tac >>
+  `o1_ctx_shape_at ShapeO2 Ck /\ EVERY (\f. wf_ssa f) Ck.ctx_functions` by metis_tac[ru_drop_statics] >>
+  rpt gen_tac >> strip_tac >>
+  qhdtm_assum `pullback_at` (strip_assume_tac o REWRITE_RULE [pullback_at_def]) >>
+  rename1 `ru_drop_inv vs Ck C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' j t` >>
+  `MEM j.inst_opcode [JMP; JNZ; DJMP]` by metis_tac[o1LowerDloadRunnerBoundaryTheory.ld_terminator_ok_branch] >>
+  drule_all ru_drop_branch_pair >> strip_tac >>
+  `?u. step_inst fuel Ck i s = OK u /\ u.vs_current_bb = t0.vs_current_bb /\
+       u.vs_prev_bb = t0.vs_prev_bb /\ ~u.vs_halted` by
+    (mp_tac (Q.INST [`C` |-> `C`,`C'` |-> `C'`,`Ck` |-> `Ck`,`vs` |-> `vs`,
+       `lo` |-> `lo`,`D` |-> `D`,`rpolicy` |-> `rpolicy`,`view` |-> `view`] ru_drop_jump_steps) >>
+     impl_tac >- simp[] >> disch_then (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`j`,`s`,
+       `stk'`,`PG'`,`G'`,`tn'`,`fn'`,`t`,`fuel`] mp_tac) >> impl_tac >- metis_tac[] >>
+     qpat_assum `step_inst fuel C' j t = OK t0` (fn th => PURE_REWRITE_TAC [th]) >>
+     Cases_on `step_inst fuel Ck j s` >> gvs[]) >>
+  `frame_reachable F vs Ck stk PG G tn fn i s` by
+    metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
+  `MEM fn Ck.ctx_functions` by metis_tac[frame_reachable_functions_member] >>
+  `wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn` by fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >>
+  `unused_alloca_drop fn fn'` by (fs[drop_pair_def,drop_boundary_def] >> metis_tac[optionTheory.SOME_11]) >>
+  `?bb. lookup_block u.vs_current_bb fn.fn_blocks = SOME bb` by
+    (drule ru_drop_lookup_filter >> disch_then (qspec_then `u.vs_current_bb` strip_assume_tac) >>
+     fs[enters_block_def] >> Cases_on `lookup_block u.vs_current_bb fn.fn_blocks` >> gvs[]) >>
+  `o1ContractSue$sue_frame_defined fn s` by metis_tac[o2RunRemoveUnusedKeepTheory.ru_frame_defined] >>
+  `?sp. eval_phis u bb.bb_instructions = OK sp` by
+    (irule o2RunRemoveUnusedKeepTheory.ru_phi_source_success >> metis_tac[]) >>
+  qabbrev_tac `s1 = sp with vs_inst_idx := phi_prefix_length bb.bb_instructions` >>
+  `enters_block fn u s1` by (simp[enters_block_def,Abbr `s1`] >> metis_tac[]) >>
+  `?i1. active_inst fn i1 s1` by
+    (drule frameHistoryInstructionsTheory.enters_block_entry_index >> strip_tac >>
+     `bb_well_formed bb'` by fs[wf_function_def,EVERY_MEM] >>
+     simp[active_inst_def] >> qexists_tac `bb'` >> simp[venomExecProofsTheory.phi_prefix_length_lt_wf]) >>
+  mp_tac (Q.INST [`C` |-> `C`,`C'` |-> `C'`,`Ck` |-> `Ck`,`vs` |-> `vs`,
+    `lo` |-> `lo`,`D` |-> `D`,`rpolicy` |-> `rpolicy`,`view` |-> `view`] ru_drop_entry_jump) >>
+  impl_tac >- simp[] >> disch_then (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`j`,`s`,
+    `stk'`,`PG'`,`G'`,`tn'`,`fn'`,`t`,`u`,`s1`,`i1`,`fuel`] mp_tac) >>
+  impl_tac >- gvs[is_terminator_def] >> strip_tac >>
+  `t' = t0` by fs[] >>
+  pop_assum SUBST_ALL_TAC >>
+  `t1' = t1` by gvs[enters_block_def] >> pop_assum SUBST_ALL_TAC >>
+  `frame_reachable_while F ^not_stopped vs Ck stk PG (entry_prov fn u G)
+    (entry_taint_vars fn u tn) fn i1 s1` by
+    (irule frame_reachable_while_block >> metis_tac[]) >>
+  `frame_reachable F vs C' stk' PG' (entry_prov fn' t0 G') (entry_taint_vars fn' t0 tn') fn' j1 t1` by
+    (irule frame_reachable_block >> fs[ru_drop_inv_def] >> metis_tac[]) >>
+  `~^(after_copy ``fn:ir_function`` ``s1:venom_state``)` by
+    (CCONTR_TAC >> gvs[] >>
+     `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+     drule_all concretizePtrCoverageStaticMemTheory.enters_block_before_revert_window >> decide_tac) >>
+  mp_tac (Q.INST [`C` |-> `C`,`C'` |-> `C'`,`Ck` |-> `Ck`,`vs` |-> `vs`,
+    `lo` |-> `lo`,`D` |-> `D`,`rpolicy` |-> `rpolicy`,`view` |-> `view`] ru_drop_aligned_pull) >>
+  impl_tac >- simp[] >> disch_then (qspecl_then [`stk`,`PG`,`entry_prov fn u G`,
+    `entry_taint_vars fn u tn`,`fn`,`i1`,`s1`,`stk'`,`PG'`,`entry_prov fn' t0 G'`,
+    `entry_taint_vars fn' t0 tn'`,`fn'`,`j1`,`t1`] mp_tac) >>
+  impl_tac >- fs[] >> simp[]
+QED
+
+(* 2. The run's entry and block entry, both ways, and the walk over
+   deleted ALLOCAs to the next retained instruction. *)
+Theorem ru_drop_entry:
+  ^drop_input /\ ^lo_facts ==>
+  (!name fn fn' lbl i s.
+     Ck.ctx_entry = SOME name /\ lookup_function name Ck.ctx_functions = SOME fn /\
+     lookup_function name C'.ctx_functions = SOME fn' /\ fn_entry_label fn = SOME lbl /\
+     enters_block fn (^block_start) s /\ active_inst fn i s ==>
+     ?t. enters_block fn' (^block_start) t /\
+         drop_aligned vs Ck C' lo D [] [] FEMPTY entry_taint fn i s
+           [] [] FEMPTY entry_taint fn' t) /\
+  ^entry_case /\
+  (!stk PG G tn fn i s stk' PG' G' tn' fn' t s' s1 i1 fuel.
+     ^guarded_source /\
+     ru_drop_inv vs Ck C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' i t /\
+     is_terminator i.inst_opcode /\ step_inst fuel Ck i s = OK s' /\ ~s'.vs_halted /\
+     enters_block fn s' s1 /\ active_inst fn i1 s1 ==>
+     ?t' t1. step_inst fuel C' i t = OK t' /\ ~t'.vs_halted /\ enters_block fn' t' t1 /\
+       drop_aligned vs Ck C' lo D
+         stk PG (entry_prov fn s' G) (entry_taint_vars fn s' tn) fn i1 s1
+         stk' PG' (entry_prov fn' t' G') (entry_taint_vars fn' t' tn') fn' t1) /\
+  ^block_case /\
+  (!stk PG G tn fn i s stk' PG' G' tn' fn' j t.
+     frame_reachable_while F ^not_stopped vs Ck stk PG G tn fn i s /\ active_inst fn i s /\
+     drop_aligned vs Ck C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' t /\
+     ~^source_after /\
+     active_inst fn' j t /\ frame_reachable F vs C' stk' PG' G' tn' fn' j t ==>
+     ^pulled stk' PG' G' tn' fn' j t)
+Proof
+  strip_tac >>
+  conj_tac >- metis_tac[ru_drop_entry_init] >>
+  conj_tac >- metis_tac[ru_drop_entry_pull] >>
+  conj_tac >- metis_tac[ru_drop_entry_jump] >>
+  conj_tac >- metis_tac[ru_drop_block_pull] >>
+  metis_tac[ru_drop_aligned_pull]
 QED
 
 (* 3n. From the core back to the boundary: control, frame and saved frames
