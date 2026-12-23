@@ -10,6 +10,7 @@ Ancestors
   venomInstructionPositionProps stmtLowering fragExec
   compileEnv context emitHelper emitHelperProps venomInst typedCopyDomain vyperTypeContract
   typedArrayLoopCode typedArrayLoopStructure abiStaticLoopCode typedCopyAgreement
+  typedWordStoreProps abiEncoderLeafRaw typedBytesStoreProps bytesCopyCode
   list rich_list pred_set relation arithmetic
 
 Theorem restore_loop_counter_excluded:
@@ -725,6 +726,84 @@ Proof
   strip_tac >> drule_all typedCopyAgreementTheory.compile_store_memory_typed_invalid >>
   simp[emit_void_def] >> strip_tac >>
   gvs[comp_bind_def, fresh_id_def, emit_def]
+QED
+
+Theorem restore_copy_straight_positions:
+  ^restore_copy_cut fn closing r v st st' /\ cs_extends st st' /\
+  compile_state_ok st' /\ MEM closing fn.fn_blocks /\
+  r < LENGTH closing.bb_instructions /\ same_blocks st st' /\
+  st'.cs_current_insts = st.cs_current_insts ++ code /\
+  (!k. k < LENGTH code /\ MEM (Var v) (EL k code).inst_operands ==>
+    ?j. j < k /\ MEM v (EL j code).inst_outputs) ==>
+  inl_restore_redefined_before_use fn closing r {v}
+Proof
+  BETA_TAC >> strip_tac >>
+  mp_tac (BETA_RULE (Q.INST [`st` |-> `st`, `st'` |-> `st'`]
+    restore_copy_run_positions)) >> asm_simp_tac bool_ss [] >>
+  disch_then irule >> conj_tac >- (rpt strip_tac >> metis_tac[]) >>
+  rpt strip_tac >>
+  `run_blocks st st' = [<|bb_label := st.cs_current_bb;
+    bb_instructions := st.cs_current_insts ++ code|>]` by
+    fs[run_blocks_def, same_blocks_def, emitted_blocks_def] >>
+  qexists_tac `{(lbl,k) | lbl = st.cs_current_bb /\
+    LENGTH st.cs_current_insts <= k /\
+    k < LENGTH st.cs_current_insts + LENGTH code /\
+    ?j. j < k - LENGTH st.cs_current_insts /\
+      MEM v (EL j code).inst_outputs}` >>
+  simp[run_position_def, lookup_block_def, FIND_thm, pairTheory.FORALL_PROD, PULL_EXISTS] >>
+  conj_tac
+  >- (simp[inl_restore_unwritten_edge_def, PULL_EXISTS, lookup_block_def, FIND_thm,
+           get_instruction_def, AllCaseEqs(), EL_APPEND_EQN] >>
+      rpt gen_tac >> strip_tac >> gvs[AllCaseEqs()] >>
+      rename1 `j < SUC k - LENGTH st.cs_current_insts` >>
+      `LENGTH st.cs_current_insts <= k` by decide_tac >> gvs[] >>
+      qexists_tac `j` >>
+      `j <> k - LENGTH st.cs_current_insts` by (strip_tac >> fs[]) >>
+      simp[] >> decide_tac) >>
+  simp[get_instruction_def, AllCaseEqs(), EL_APPEND_EQN] >>
+  rpt strip_tac >> gvs[] >> first_x_assum irule >> simp[]
+QED
+
+Theorem restore_typed_store_word_positions:
+  is_word_type elem /\
+  compile_store_memory_typed cenv dst elem src src_ty st = ((),st') /\
+  (!x. dst = Var x ==> not_fresh_at st x) /\
+  (!x. src = Var x ==> not_fresh_at st x) /\
+  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+  compile_state_ok st' /\ ^restore_copy_cut fn closing r v st st' ==>
+  inl_restore_redefined_before_use fn closing r {v}
+Proof
+  BETA_TAC >> strip_tac >>
+  drule_all_then strip_assume_tac typedWordStorePropsTheory.compile_typed_word_abi_code >>
+  drule_then strip_assume_tac abiEncoderLeafRawTheory.compile_abi_encode_static_code >>
+  `cs_extends st st'` by
+    metis_tac[ci_mono_def, cj 1 ci_mono_typed_memory_family, pairTheory.SND] >>
+  mp_tac (BETA_RULE (Q.INST [`code` |-> `emitted_insts st st'`]
+    restore_copy_straight_positions)) >> asm_simp_tac bool_ss [] >>
+  disch_then irule >> conj_tac >- (rpt strip_tac >> metis_tac[]) >>
+  simp[mk_inst_def] >> rpt strip_tac >>
+  `k = 0 \/ k = 1` by decide_tac >> gvs[]
+QED
+
+Theorem restore_typed_store_bytes_positions:
+  is_bytestring_type elem /\ is_bytestring_type src_ty /\
+  compile_store_memory_typed cenv dst elem src src_ty st = ((),st') /\
+  (!x. dst = Var x ==> not_fresh_at st x) /\
+  (!x. src = Var x ==> not_fresh_at st x) /\
+  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+  compile_state_ok st' /\ ^restore_copy_cut fn closing r v st st' ==>
+  inl_restore_redefined_before_use fn closing r {v}
+Proof
+  BETA_TAC >> strip_tac >>
+  drule_all_then strip_assume_tac typedBytesStorePropsTheory.compile_store_memory_typed_bytes_code >>
+  `cs_extends st st'` by
+    metis_tac[ci_mono_def, cj 1 ci_mono_typed_memory_family, pairTheory.SND] >>
+  mp_tac (BETA_RULE (Q.INST [`code` |-> `emitted_insts st st'`]
+    restore_copy_straight_positions)) >> asm_simp_tac bool_ss [] >>
+  disch_then irule >> conj_tac >- (rpt strip_tac >> metis_tac[]) >>
+  simp[bytes_copy_insts_def, mk_inst_def, compiler_var_names_five] >> rpt strip_tac >>
+  `k = 0 \/ k = 1 \/ k = 2 \/ k = 3 \/ k = 4 \/ k = 5` by decide_tac >>
+  gvs[] >> CONV_TAC (REDEPTH_CONV (numLib.BOUNDED_EXISTS_CONV ALL_CONV)) >> simp[]
 QED
 
 (* Instance (1), temporary text for assembly. *)
