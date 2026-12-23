@@ -1,19 +1,20 @@
 Theory dftStaticAbortExtension
 Ancestors
+  o2UnitShapeDefs
   dftGasInvResidualTrace dftGasInvFlexibleTrace dftGasInvOracleFrame
   dftGasInvCrossingProbe dftGasInvSSAProbe passSharedFrame
   venomExecSemantics venomInst venomState dftRunRel dftGasOracleDefs
   dftScheduleOrder unitShapeDefs option list
   staticAbortDefs
 
-Theorem inv_remaining_trace_prefix_no_static_writes:
+Theorem inv_remaining_trace_prefix_no_static_writes_at:
   !pre s.
   wf_ssa fn /\ wf_function fn /\ MEM bb fn.fn_blocks /\
   EVERY inst_wf bb.bb_instructions /\
   dft_remaining_inv fn bb (pre ++ rest ++ y::post) s /\
   EVERY (\x. ~static_abort_terminal_opcode x.inst_opcode) pre /\
   inv_memory_observation y.inst_opcode /\
-  EVERY (\x. inst_shape_ok x /\ ~is_terminator x.inst_opcode /\
+  EVERY (\x. inst_shape_ok_at shape x /\ ~is_terminator x.inst_opcode /\
     ~dft_must_order x y) pre ==>
   ?t. inv_ev_trace orc p d fuel ctx pre s t /\
     dft_remaining_inv fn bb (rest ++ y::post) t /\
@@ -46,6 +47,42 @@ Proof
   metis_tac[inv_crossing_operand_frame]
 QED
 
+Theorem inv_remaining_trace_prefix_no_static_writes:
+  !pre s.
+  wf_ssa fn /\ wf_function fn /\ MEM bb fn.fn_blocks /\
+  EVERY inst_wf bb.bb_instructions /\
+  dft_remaining_inv fn bb (pre ++ rest ++ y::post) s /\
+  EVERY (\x. ~static_abort_terminal_opcode x.inst_opcode) pre /\
+  inv_memory_observation y.inst_opcode /\
+  EVERY (\x. inst_shape_ok x /\ ~is_terminator x.inst_opcode /\
+    ~dft_must_order x y) pre ==>
+  ?t. inv_ev_trace orc p d fuel ctx pre s t /\
+    dft_remaining_inv fn bb (rest ++ y::post) t /\
+    (!op. MEM op y.inst_operands ==> eval_operand op t = eval_operand op s)
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [inst_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inv_remaining_trace_prefix_no_static_writes_at))
+QED
+
+Theorem inv_remaining_trace_extension_no_static_writes_at:
+  !pre s.
+  wf_ssa fn /\ wf_function fn /\ MEM bb fn.fn_blocks /\
+  EVERY inst_wf bb.bb_instructions /\
+  dft_remaining_inv fn bb (pre ++ y::post) s /\
+  EVERY (\x. ~static_abort_terminal_opcode x.inst_opcode) pre /\
+  inv_memory_observation y.inst_opcode /\
+  EVERY (\x. inst_shape_ok_at shape x /\ ~is_terminator x.inst_opcode /\
+    ~dft_must_order x y) pre ==>
+  ?t. inv_ev_trace orc p d fuel ctx pre s t /\
+    dft_remaining_inv fn bb (y::post) t /\
+    (!op. MEM op y.inst_operands ==> eval_operand op t = eval_operand op s)
+Proof
+  rpt strip_tac >>
+  irule (SRULE [] (Q.INST [`rest` |-> `[]`]
+    inv_remaining_trace_prefix_no_static_writes_at)) >>
+  goal_assum (drule_at Any) >> gvs[] >> qexists_tac `shape` >> simp[]
+QED
+
 Theorem inv_remaining_trace_extension_no_static_writes:
   !pre s.
   wf_ssa fn /\ wf_function fn /\ MEM bb fn.fn_blocks /\
@@ -59,8 +96,6 @@ Theorem inv_remaining_trace_extension_no_static_writes:
     dft_remaining_inv fn bb (y::post) t /\
     (!op. MEM op y.inst_operands ==> eval_operand op t = eval_operand op s)
 Proof
-  rpt strip_tac >>
-  irule (SRULE [] (Q.INST [`rest` |-> `[]`]
-    inv_remaining_trace_prefix_no_static_writes)) >>
-  goal_assum (drule_at Any) >> gvs[]
+  ACCEPT_TAC (PURE_REWRITE_RULE [inst_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inv_remaining_trace_extension_no_static_writes_at))
 QED

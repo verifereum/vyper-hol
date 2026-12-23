@@ -1,5 +1,6 @@
 Theory dftGasInvObservationOracle
 Ancestors
+  o2UnitShapeDefs
   dftGasInvExtraction dftGasInvTraceOrder
   dftGasInvCallerExtract[qualified,ignore_grammar]
   dftGasInvCreateCrossing[qualified,ignore_grammar]
@@ -72,7 +73,7 @@ Theorem inv_completed_observation_oracle:
     MAP (\i. i.inst_id) pseudos ++ MAP (\i. i.inst_id) (consumed ++ obs::later) /\
   ALL_DISTINCT (MAP (\i. i.inst_id) bb'.bb_instructions) /\
   inv_memory_observation obs.inst_opcode /\
-  EVERY (\i. inst_shape_ok i /\ ~is_terminator i.inst_opcode /\ ~dft_must_order i obs)
+  EVERY (\i. inst_shape_ok_at shape i /\ ~is_terminator i.inst_opcode /\ ~dft_must_order i obs)
     (FILTER (\i. ~MEM i consumed) srcpre) /\
   EVERY (\i. ~MEM i.inst_opcode [CREATE; CREATE2]) (FILTER (\i. ~MEM i consumed) srcpre) /\
   EVERY (\i. ~MEM i.inst_opcode [CREATE; CREATE2]) (FILTER (\i. MEM i consumed) srcpost) /\
@@ -141,7 +142,7 @@ Theorem inv_lookup_normalized_observation_oracle:
   lookup_block name fn.fn_blocks = SOME bb /\
   lookup_block name fn'.fn_blocks = SOME bb' /\
   bb.bb_instructions = pseudos ++ (srcpre ++ obs::srcpost) /\
-  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (inst_shape_ok_at shape) bb.bb_instructions /\
   EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ obs::srcpost) /\
   MAP (\i. i.inst_id) bb'.bb_instructions =
     MAP (\i. i.inst_id) pseudos ++
@@ -235,7 +236,7 @@ Theorem inv_lookup_scheduled_observation_oracle:
   bb.bb_instructions = pseudos ++ (srcpre ++ obs::srcpost) /\
   EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
   EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ obs::srcpost) /\
-  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (inst_shape_ok_at shape) bb.bb_instructions /\
   bb'.bb_instructions = pseudos ++ (scheduled ++ targetobs::targetpost) /\
   targetobs.inst_id = obs.inst_id /\
   dft_remaining_inv fn bb (srcpre ++ obs::srcpost) s0 /\

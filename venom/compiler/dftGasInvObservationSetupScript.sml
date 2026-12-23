@@ -1,5 +1,7 @@
 Theory dftGasInvObservationSetup
 Ancestors
+  o2PassContract o2UnitShapeDefs
+  dftPacketShapeFacts
   dftGasInvPairedHistory dftGasInvPairedPrefix dftGasInvTraceOrder
   dftGasInvCrossingProbe dftStaticReachAvailability
   dftGasInvFlexibleTrace dftGasOracleDefs dftRunRel dftScheduleOrder
@@ -32,10 +34,10 @@ Proof
   metis_tac[inv_flipped_memory_impossible]
 QED
 
-Theorem inv_observation_normalized_setup:
+Theorem inv_observation_normalized_setup_at:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
-  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
+  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape_at shape C /\
   ctx_labels_bound C initial.vs_labels /\ o1_initial_state_ok initial /\
   initial.vs_fmp = initial.vs_initial_fmp /\ code_layout_valid initial /\
   ev_reachable orc initial C' p d fn' inst t /\
@@ -48,7 +50,7 @@ Theorem inv_observation_normalized_setup:
     s0.vs_current_bb = t.vs_current_bb /\ s0.vs_inst_idx = LENGTH pseudos /\
     MEM bb fn.fn_blocks /\
     bb.bb_instructions = pseudos ++ (srcpre ++ inst::srcpost) /\
-    EVERY inst_shape_ok bb.bb_instructions /\
+    EVERY (inst_shape_ok_at shape) bb.bb_instructions /\
     EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
     EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ inst::srcpost) /\
     MAP (\i. i.inst_id) bb'.bb_instructions =
@@ -59,7 +61,8 @@ Theorem inv_observation_normalized_setup:
     inv_ev_ftrace orc p d C consumed s0 t /\
     t.vs_inst_idx = LENGTH pseudos + LENGTH consumed
 Proof
-  strip_tac >> drule inv_paired_history_static >> disch_then (qspec_then `C` mp_tac) >>
+  strip_tac >> drule inv_paired_history_static_at >>
+  disch_then (qspecl_then [`shape`, `C`] mp_tac) >>
   simp[] >> strip_tac >>
   drule_all inv_paired_prefix_cut >> strip_tac
   >- metis_tac[inv_memory_observation_nonpseudo] >>
@@ -79,19 +82,15 @@ Proof
   `MEM inst sourcebody` by
     (gvs[EVERY_MEM] >> metis_tac[MEM_APPEND, inv_memory_observation_nonpseudo]) >>
   `?srcpre srcpost. sourcebody = srcpre ++ inst::srcpost` by metis_tac[MEM_SPLIT] >>
-  `EVERY inst_shape_ok bb.bb_instructions` by
-    (fs[o1_ctx_shape_def, EVERY_MEM] >>
-     first_x_assum (drule_then assume_tac) >>
-     fs[o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM, fn_insts_def] >>
-     rpt strip_tac >> first_x_assum irule >>
-     simp[fn_insts_blocks_MEM] >> qexists_tac `bb` >> simp[]) >>
+  `EVERY (inst_shape_ok_at shape) bb.bb_instructions` by
+    (drule_all dft_packet_shape_member_block >> simp[]) >>
   `dft_remaining_inv fn bb sourcebody s0` by
     (`s0.vs_inst_idx = LENGTH (FILTER (\i. is_pseudo i.inst_opcode) bb.bb_instructions)` by simp[] >>
      drule_all inv_ev_reachable_source_initialized_static >> simp[]) >>
   suspend "normalize"
 QED
 
-Resume inv_observation_normalized_setup[normalize]:
+Resume inv_observation_normalized_setup_at[normalize]:
   drule_all dft_fn_rel_lookup_order >> strip_tac >>
   `EVERY (from_block bb.bb_instructions) scheduled /\
    EVERY (from_block bb.bb_instructions) targetpost` by
@@ -125,4 +124,35 @@ Resume inv_observation_normalized_setup[normalize]:
   metis_tac[APPEND_ASSOC, APPEND]
 QED
 
-Finalise inv_observation_normalized_setup
+Finalise inv_observation_normalized_setup_at
+
+Theorem inv_observation_normalized_setup:
+  LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
+  LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
+  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
+  ctx_labels_bound C initial.vs_labels /\ o1_initial_state_ok initial /\
+  initial.vs_fmp = initial.vs_initial_fmp /\ code_layout_valid initial /\
+  ev_reachable orc initial C' p d fn' inst t /\
+  inv_memory_observation inst.inst_opcode ==>
+  ?fn s0 startinst bb bb' pseudos srcpre srcpost consumed later.
+    MEM fn C.ctx_functions /\ fn' = dft_fn fn /\ dft_fn_rel fn fn' /\
+    ev_reachable orc initial C p d fn startinst s0 /\
+    lookup_block s0.vs_current_bb fn.fn_blocks = SOME bb /\
+    lookup_block s0.vs_current_bb fn'.fn_blocks = SOME bb' /\
+    s0.vs_current_bb = t.vs_current_bb /\ s0.vs_inst_idx = LENGTH pseudos /\
+    MEM bb fn.fn_blocks /\
+    bb.bb_instructions = pseudos ++ (srcpre ++ inst::srcpost) /\
+    EVERY inst_shape_ok bb.bb_instructions /\
+    EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
+    EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ inst::srcpost) /\
+    MAP (\i. i.inst_id) bb'.bb_instructions =
+      MAP (\i. i.inst_id) pseudos ++ MAP (\i. i.inst_id) (consumed ++ inst::later) /\
+    ALL_DISTINCT (srcpre ++ inst::srcpost) /\
+    PERM (consumed ++ inst::later) (srcpre ++ inst::srcpost) /\
+    dft_remaining_inv fn bb (srcpre ++ inst::srcpost) s0 /\
+    inv_ev_ftrace orc p d C consumed s0 t /\
+    t.vs_inst_idx = LENGTH pseudos + LENGTH consumed
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [o1_ctx_shape_at_o1, inst_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inv_observation_normalized_setup_at))
+QED
