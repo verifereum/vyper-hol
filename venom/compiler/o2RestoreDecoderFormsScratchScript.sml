@@ -7,6 +7,7 @@ Ancestors
   venomPipelineRunner venomPassSchedule dretDesugarDefs irSupply
   venomInst list pred_set o1PassContract venomCompilerWf extendRestoreGeometry loweringCallBudgetHistory
   venomInstructionPositionProps venomFnInstsProofs venomExecProofs[qualified] relation
+  dretDesugarProofs
 
 val universal_windows = ``
   \fn. !opening a mids closing r. extend_decode_window_ok fn opening a mids closing r
@@ -263,7 +264,9 @@ Theorem witness_decode_windows_dret:
   dret_desugar_function target supply fn = SOME (fn',supply') /\
   ^witness_windows fn ==> ^witness_windows fn'
 Proof
-  cheat
+  strip_tac >>
+  drule_then (qspecl_then [`target`,`supply`] mp_tac) dret_desugar_function_identity >>
+  gvs[]
 QED
 
 val reachable_restore_geometry = ``
