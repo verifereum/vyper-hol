@@ -421,18 +421,23 @@ QED
 
 (* ===== 11. The data layout at the entry ===== *)
 
-(* u is the unit codegen reads.  Its sections sit in the installed code by
-   o2_entry_sections_laid_out_reloc_o2.  No data item of u names a label
-   (run_venom_pipeline_refs_empty with lower_vyper_runtime_unit_data_empty_mods),
-   so by unit_data_refs_ok no DJMP lists one. *)
+(* u is the unit codegen reads.  The label map lo is any map that gives the
+   section labels the final program's offsets.  The sections sit in the
+   installed code by o2_entry_sections_laid_out.  No data item of u names a
+   label (run_venom_pipeline_refs_empty with
+   lower_vyper_runtime_unit_data_empty_mods), so by unit_data_refs_ok no DJMP
+   lists one, and no code label's offset is read. *)
 Theorem o2_call_entry_data_layout_mods:
   fin IN asmOptimizer$accepted_finalizers /\
   unit_labels_wf u /\ unit_data_refs_ok u /\ unit_data_label_refs u = [] /\
   codegen$codegen_assembly rpolicy u = SOME prog /\ fin rpolicy prog = SOME prog' /\
-  e2eModsDefs$call_state_rel_mods mods exps (symbolResolve$assemble prog') am tx es ==>
+  e2eModsDefs$call_state_rel_mods mods exps (symbolResolve$assemble prog') am tx es /\
+  (!ds. MEM ds u.cu_data_segment ==>
+        FLOOKUP lo ds.ds_label =
+        FLOOKUP (SND (symbolResolve$compute_label_offsets prog')) ds.ds_label) ==>
   unit_data_layout u
     (e2eEntry$entry_venom_state prog' cplan es with
-       vs_labels := n2w o_f codegenSymO2Mode$lo_reloc_o2 prog prog')
+       vs_labels := n2w o_f lo)
 Proof
   cheat
 QED
@@ -443,10 +448,13 @@ Theorem o2_deploy_entry_data_layout_mods:
   fin IN asmOptimizer$accepted_finalizers /\
   unit_labels_wf u /\ unit_data_refs_ok u /\ unit_data_label_refs u = [] /\
   codegen$codegen_assembly rpolicy u = SOME prog /\ fin rpolicy prog = SOME prog' /\
-  e2eDeployModsDefs$deploy_state_rel_mods mods exps (symbolResolve$assemble prog') am tx es ==>
+  e2eDeployModsDefs$deploy_state_rel_mods mods exps (symbolResolve$assemble prog') am tx es /\
+  (!ds. MEM ds u.cu_data_segment ==>
+        FLOOKUP lo ds.ds_label =
+        FLOOKUP (SND (symbolResolve$compute_label_offsets prog')) ds.ds_label) ==>
   unit_data_layout u
     (e2eEntry$entry_venom_state prog' cplan es with
-       <| vs_labels := n2w o_f codegenSymO2Mode$lo_reloc_o2 prog prog';
+       <| vs_labels := n2w o_f lo;
           vs_alloca_next := imm_len_mods mods |>)
 Proof
   cheat
@@ -454,13 +462,13 @@ QED
 
 (* ===== 12. The code layout at the entry ===== *)
 
-(* opt_entry_code_layout_valid_own_mods at O2's label map, with no shape
-   premise: the assembly checks and data discipline ask none, and
-   asm_opt_finalizer_end_offset_o2 is the end offset at this map. *)
-Triviality finalized_o2_code_end:
+(* opt_entry_code_layout_valid_own_mods at any label map lo that gives
+   "code_end" the final program's offset, with no shape premise: the assembly
+   checks and data discipline ask none. *)
+Triviality finalized_code_end:
   fin IN asmOptimizer$accepted_finalizers /\ codegen$codegen_assembly rp u = SOME p /\
   fin rp p = SOME q ==>
-  FLOOKUP (codegenSymO2Mode$lo_reloc_o2 p q) "code_end" = SOME (LENGTH (symbolResolve$assemble q)) /\
+  FLOOKUP (SND (symbolResolve$compute_label_offsets q)) "code_end" = SOME (LENGTH (symbolResolve$assemble q)) /\
   LENGTH (symbolResolve$assemble q) < 65536
 Proof
   strip_tac >> drule_then strip_assume_tac o2FinalDataLabelResolveTheory.codegen_assembly_checks >>
@@ -475,20 +483,21 @@ Proof
     (Cases_on `fin = K SOME` >- gvs[APPEND_ASSOC] >>
      `fin = asmOptimizer$asm_opt_finalizer` by fs[asmOptimizerTheory.accepted_finalizers_def] >>
      metis_tac[asmOptO2OutputTheory.asm_opt_finalizer_end_offset_o2, APPEND_ASSOC]) >>
-  drule_all immutableCodeLayoutTheory.immutable_code_end_length >>
-  simp[codegenSymO2ModeTheory.lo_reloc_o2_def, finite_mapTheory.FLOOKUP_FUNION]
+  drule_all immutableCodeLayoutTheory.immutable_code_end_length >> simp[]
 QED
 
 Theorem o2_call_entry_code_layout_valid_mods:
   fin IN asmOptimizer$accepted_finalizers /\
   codegen$codegen_assembly rpolicy u = SOME prog /\
   fin rpolicy prog = SOME prog' /\
-  e2eModsDefs$call_state_rel_mods mods exps (symbolResolve$assemble prog') am tx es ==>
+  e2eModsDefs$call_state_rel_mods mods exps (symbolResolve$assemble prog') am tx es /\
+  FLOOKUP lo "code_end" =
+    FLOOKUP (SND (symbolResolve$compute_label_offsets prog')) "code_end" ==>
   code_layout_valid
     (e2eEntry$entry_venom_state prog' cplan es with
-       vs_labels := n2w o_f codegenSymO2Mode$lo_reloc_o2 prog prog')
+       vs_labels := n2w o_f lo)
 Proof
-  strip_tac >> drule_all finalized_o2_code_end >> strip_tac >>
+  strip_tac >> drule_all finalized_code_end >> strip_tac >>
   fs[e2eModsDefsTheory.call_state_rel_mods_def, e2eModsLayoutDefsTheory.installed_code_rel_mods_def] >>
   simp[lowerDloadDefsTheory.code_layout_valid_def, e2eEntryTheory.entry_venom_state_frame_fields,
        finite_mapTheory.FLOOKUP_o_f, rich_listTheory.DROP_LENGTH_APPEND, wordsTheory.dimword_def,
@@ -496,7 +505,7 @@ Proof
   qpat_x_assum `LENGTH ctxt.msgParams.code <= 24576` mp_tac >> asm_rewrite_tac[LENGTH_APPEND] >> decide_tac
 QED
 
-(* deploy_entry_code_layout_mods at O2's label map.  The bound on the
+(* deploy_entry_code_layout_mods at any such label map.  The bound on the
    constructor's arguments is that theorem's own hypothesis
    (constructor_args_size_bounded_mods); its bound on the code follows from
    the finalizer's checks. *)
@@ -505,13 +514,15 @@ Theorem o2_deploy_entry_code_layout_valid_mods:
   codegen$codegen_assembly rpolicy u = SOME prog /\
   fin rpolicy prog = SOME prog' /\
   e2eDeployModsDefs$deploy_state_rel_mods mods exps (symbolResolve$assemble prog') am tx es /\
-  (!bs. e2eDeployModsDefs$constructor_args_encode_mods mods tx bs ==> LENGTH bs < 2 ** 128) ==>
+  (!bs. e2eDeployModsDefs$constructor_args_encode_mods mods tx bs ==> LENGTH bs < 2 ** 128) /\
+  FLOOKUP lo "code_end" =
+    FLOOKUP (SND (symbolResolve$compute_label_offsets prog')) "code_end" ==>
   code_layout_valid
     (e2eEntry$entry_venom_state prog' cplan es with
-       <| vs_labels := n2w o_f codegenSymO2Mode$lo_reloc_o2 prog prog';
+       <| vs_labels := n2w o_f lo;
           vs_alloca_next := imm_len_mods mods |>)
 Proof
-  strip_tac >> drule_all finalized_o2_code_end >> strip_tac >>
+  strip_tac >> drule_all finalized_code_end >> strip_tac >>
   fs[e2eDeployModsDefsTheory.deploy_state_rel_mods_def] >>
   `LENGTH args_bytes < 2 ** 128` by (simp[] >> metis_tac[]) >>
   simp[lowerDloadDefsTheory.code_layout_valid_def, e2eEntryTheory.entry_venom_state_frame_fields,
@@ -570,11 +581,26 @@ QED
 
 (* ===== 15. The label pointer bounds of the output ===== *)
 
+(* The entry and the source rows of o2_pipeline_static_write_free, read off
+   that text, with the label pointer bounds alone as the result. *)
+val static_entry_code_end =
+  let
+    val (vs_in, body) = o2_pipeline_static_write_free |> concl |> strip_forall
+      |> snd |> dest_imp |> snd |> dest_exists
+    val (entry, rest) = dest_conj body
+    val (dead, rest) = dest_forall rest
+    val (rows, results) = dest_imp rest
+  in
+    mk_exists (vs_in, mk_conj (entry,
+      mk_forall (dead, mk_imp (rows, last (strip_conj results)))))
+  end;
+
 (* o1_pipeline_code_end_offset_ok_static_abort_fixed at the O2 pipeline, for a
    static entry and pointers to any label.  The walk's stages and the readings
-   rds of DFT's input are given, so that the source entry vs is the one
-   o2_pipeline_static_write_free gives; the three facts of orc and rds are
-   those of dft_gas_replay_witness_static_shadow. *)
+   rds of DFT's input are given, and the three facts of orc and rds are those
+   of dft_gas_replay_witness_static_shadow at the shadow, where the walk is
+   taken.  The source entry reads a list padded where RemoveUnused deletes a
+   GAS, so it is not vs_out at rds but some vs_in. *)
 Theorem o2_pipeline_code_end_offset_ok_static:
   ^driver_hyps /\ vs_out.vs_call_ctx.cc_static /\
   walk_pre.cu_context.ctx_entry = SOME entry /\
@@ -588,25 +614,16 @@ Theorem o2_pipeline_code_end_offset_ok_static:
   (!k. k <= LENGTH o2_fn_passes ==> o1_ctx_shape_at ShapeO2 (stage k)) /\
   (!k. k <= LENGTH o2_fn_passes ==>
        EVERY (o2_fn_row_no_djmp k) (stage k).ctx_functions) /\
-  vs = vs_out with <|vs_gas_readings := rds; vs_fmp := fmp; vs_initial_fmp := fmp|> /\
   (!fuel. gas_res_rel
-     (run_context fuel (stage 58) (vs_out with vs_gas_readings := rds))
-     (ev_context orc fuel (stage 58) vs_out)) /\
-  (!p d fn inst t. ev_reachable orc vs_out (stage 58) p d fn inst t ==>
-     ?ws. raw_reachable (vs_out with vs_gas_readings := rds) (stage 58) fn inst
-            (t with vs_gas_readings := ws)) /\
-  (!fn inst t. raw_reachable vs_out (stage 59) fn inst t ==>
-     ?p d. ev_reachable orc vs_out (stage 59) p d fn inst
-             (t with vs_gas_readings := vs_out.vs_gas_readings)) /\
-  dead_wf D /\
-  raw_unit_memory_ok unit.cu_context vs /\
-  ptr_discipline F (if deploy then imm_len_mods mods else 0) unit.cu_context vs /\
-  taint_within F D unit.cu_context vs /\
-  mem_inv dload_offset_ok unit.cu_context vs /\
-  mem_inv dload_headroom_ok unit.cu_context vs /\
-  static_write_free unit.cu_context vs /\
-  ^(at_state code_end_hyps ``vs:venom_state``) ==>
-  ^(at_state code_end_concl ``vs:venom_state``)
+     (run_context fuel (stage 58) (static_shadow vs_out with vs_gas_readings := rds))
+     (ev_context orc fuel (stage 58) (static_shadow vs_out))) /\
+  (!p d fn inst t. ev_reachable orc (static_shadow vs_out) (stage 58) p d fn inst t ==>
+     ?ws. raw_reachable (static_shadow vs_out with vs_gas_readings := rds)
+            (stage 58) fn inst (t with vs_gas_readings := ws)) /\
+  (!fn inst t. raw_reachable (static_shadow vs_out) (stage 59) fn inst t ==>
+     ?p d. ev_reachable orc (static_shadow vs_out) (stage 59) p d fn inst
+             (t with vs_gas_readings := (static_shadow vs_out).vs_gas_readings)) ==>
+  ^static_entry_code_end
 Proof
   cheat
 QED
