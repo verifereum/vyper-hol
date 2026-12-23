@@ -3226,6 +3226,229 @@ Proof
     `lbl = bb.bb_label /\ SUC w <= k` by metis_tac[restore_read_after_block_prefix] >> simp[]) >> simp[]
 QED
 
+val slot_element_addresses = ``
+ [mk_inst (st.cs_next_id+5) MUL [Var (compiler_var_name st.cs_next_var 0);Lit (n2w (type_memory_bytes cenv elem))] [compiler_var_name st.cs_next_var 3];
+  mk_inst (st.cs_next_id+6) ADD [src;Var (compiler_var_name st.cs_next_var 3)] [compiler_var_name st.cs_next_var 4];
+  mk_inst (st.cs_next_id+7) MUL [Var (compiler_var_name st.cs_next_var 0);Lit (n2w (type_memory_bytes cenv elem DIV 32))] [compiler_var_name st.cs_next_var 5];
+  mk_inst (st.cs_next_id+8) ADD [dst;Var (compiler_var_name st.cs_next_var 5)] [compiler_var_name st.cs_next_var 6]]``;
+val slot_element_start = ``
+  (typed_array_loop_start st header body_label exit cnt dst src 0 0)
+   with cs_current_insts := ^slot_element_addresses``;
+
+Theorem restore_slot_element_result:
+  header = fresh_label_output "dyn_cond" st.cs_next_label /\
+  body_label = fresh_label_output "dyn_body" (st.cs_next_label+1) /\
+  exit = fresh_label_output "dyn_exit" (st.cs_next_label+2) /\
+  child = ^slot_element_start /\
+  compile_store_slots cenv (Var (compiler_var_name st.cs_next_var 4))
+    (Var (compiler_var_name st.cs_next_var 6)) elem tr child = ((),after) ==>
+  compile_copy_elements_to_slots cenv src dst elem cnt tr st =
+    ((),typed_array_loop_finish (compiler_var_name st.cs_next_var 0) header exit after)
+Proof
+  strip_tac >> PURE_ONCE_REWRITE_TAC [compile_store_slots_def] >>
+  simp[begin_slot_loop_def,LET_THM,comp_bind_def,comp_ignore_bind_def,comp_return_def,
+    emit_op_def,emit_inst_def,emit_void_def,fresh_var_def,fresh_label_def,fresh_id_def,emit_def,new_block_def,
+    restore_typed_array_latch_emission] >>
+  simp_tac bool_ss [pairTheory.UNCURRY,pairTheory.PAIR_EQ] >>
+  qmatch_goalsub_abbrev_tac `SND (compile_store_slots _ _ _ _ _ actual)` >>
+  `actual = child` by
+    (simp[Abbr `actual`,typed_array_loop_start_def,typed_array_loop_entry_def,typed_array_loop_header_def,
+       compiler_var_name_def,compile_state_component_equality] >>
+     PURE_REWRITE_TAC [GSYM APPEND_ASSOC] >> simp[]) >>
+  qpat_assum `actual = child` (fn th => rewrite_tac[th]) >>
+  qpat_assum `compile_store_slots _ _ _ _ _ child = _` (fn th =>
+    simp_tac bool_ss [SIMP_RULE (srw_ss()) [compiler_var_name_def] th,compiler_var_name_def,ADD_CLAUSES,pairTheory.SND])
+QED
+
+Theorem restore_slot_element_prefix_geometry:
+  child = ^slot_element_start ==>
+  cs_extends st child /\ child.cs_current_bb = body_label /\ child.cs_next_var = st.cs_next_var+7 /\
+  child.cs_current_insts = ^slot_element_addresses /\
+  added_labels st child = [header;body_label] /\
+  added_insts st child = typed_array_loop_entry st.cs_next_id st.cs_next_var header ++
+    typed_array_loop_header st.cs_next_id st.cs_next_var body_label exit cnt ++ ^slot_element_addresses /\
+  (fn_has_code st child fn ==>
+    lookup_block header fn.fn_blocks = SOME <|bb_label := header;bb_instructions :=
+      typed_array_loop_header st.cs_next_id st.cs_next_var body_label exit cnt|> /\
+    lookup_block st.cs_current_bb fn.fn_blocks = SOME <|bb_label := st.cs_current_bb;bb_instructions :=
+      st.cs_current_insts ++ typed_array_loop_entry st.cs_next_id st.cs_next_var header|> /\
+    ?bb. lookup_block body_label fn.fn_blocks = SOME bb /\ isPREFIX child.cs_current_insts bb.bb_instructions)
+Proof
+  strip_tac >> conj_tac
+  >- (simp[cs_extends_def,typed_array_loop_start_def,IS_PREFIX_APPEND] >>
+      metis_tac[]) >>
+  simp[typed_array_loop_start_def,added_labels_def,added_insts_def,state_insts_def,
+    all_blocks_def,MAP_APPEND,FLAT_APPEND,DROP_APPEND,DROP_LENGTH_TOO_LONG,
+    DECIDE ``m+n-(m+(n+k))=0``,DECIDE ``n+1-(n+2)=0``] >>
+  strip_tac >> fs[fn_has_code_def,emitted_blocks_def,typed_array_loop_start_def] >>
+  conj_tac >> qmatch_goalsub_abbrev_tac `SOME wanted` >>
+  qpat_x_assum `!bb. _` (qspec_then `wanted` mp_tac) >> simp[Abbr `wanted`]
+QED
+
+Theorem restore_slot_element_positions:
+  (!p q. ^restore_slot_position_action (compile_store_slots cenv p q elem tr) [p;q]) ==>
+  ^restore_slot_position_action (compile_copy_elements_to_slots cenv src dst elem cnt tr) [src;dst;cnt]
+Proof
+  BETA_TAC >> strip_tac >> rpt gen_tac >> strip_tac >>
+  qabbrev_tac `header = fresh_label_output "dyn_cond" st.cs_next_label` >>
+  qabbrev_tac `body_label = fresh_label_output "dyn_body" (st.cs_next_label+1)` >>
+  qabbrev_tac `exit = fresh_label_output "dyn_exit" (st.cs_next_label+2)` >>
+  qabbrev_tac `child = ^slot_element_start` >>
+  qabbrev_tac `counter = compiler_var_name st.cs_next_var 0` >>
+  Cases_on `compile_store_slots cenv (Var (compiler_var_name st.cs_next_var 4))
+     (Var (compiler_var_name st.cs_next_var 6)) elem tr child` >>
+  rename1 `_ = (u,after)` >> Cases_on `u` >>
+  `st' = typed_array_loop_finish counter header exit after` by
+    (mp_tac restore_slot_element_result >> simp[Abbr `header`,Abbr `body_label`,Abbr `exit`,Abbr `counter`] >> metis_tac[]) >>
+  mp_tac restore_slot_element_prefix_geometry >>
+  impl_tac >- simp[Abbr `child`,Abbr `counter`] >> strip_tac >>
+  `ci_mono child after` by metis_tac[ci_mono_compile_store_slots,pairTheory.SND] >>
+  `cs_extends child after /\ cs_extends after st' /\ cs_extends child st' /\ cs_extends st after /\ cs_extends st st'` by
+    metis_tac[ci_mono_def,typed_array_loop_finish_extends,cs_extends_trans] >>
+  `fn_has_code st child fn /\ fn_has_code child after fn` by metis_tac[fn_has_code_mid,cs_extends_refl] >>
+  qpat_x_assum `fn_has_code st child fn ==> _` (mp_tac) >> asm_simp_tac bool_ss [] >> strip_tac >>
+  `ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks after)) /\ exit NOTIN bound_labels after /\
+    ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks child))` by
+    (conj_tac >- metis_tac[restore_slot_intermediate_distinct] >>
+     conj_tac >- (mp_tac (Q.INST [`counter` |-> `counter`,`header` |-> `header`,`exit` |-> `exit`,`after` |-> `after`] restore_typed_array_finish_labels) >> metis_tac[]) >>
+     metis_tac[restore_slot_intermediate_distinct]) >>
+  `header IN bound_labels child /\ body_label IN bound_labels child /\ st.cs_current_bb IN bound_labels child /\
+   header <> body_label /\ header <> st.cs_current_bb /\ body_label <> st.cs_current_bb` by
+    fs[Abbr `child`,typed_array_loop_start_def,bound_labels_def,all_blocks_def,MAP_APPEND,ALL_DISTINCT_APPEND] >>
+  `!l. MEM l (added_labels child after) ==> l NOTIN bound_labels child /\ l IN bound_labels after` by
+    metis_tac[restore_child_labels_disjoint] >>
+  `added_labels st st' = added_labels st child ++ added_labels child after ++ added_labels after st' /\
+    added_insts st st' = added_insts st child ++ added_insts child after ++ added_insts after st'` by
+    metis_tac[peak_added_labels_append,compilerInstructionSuffixTheory.added_insts_append,APPEND_ASSOC] >>
+  `!j. j < 7 ==> not_fresh_at child (compiler_var_name st.cs_next_var j)` by
+    (simp[not_fresh_at_def,compiler_var_name_def,restore_counter_name_inj] >> decide_tac) >>
+  `!x. MEM (Var x) [Var (compiler_var_name st.cs_next_var 4);Var (compiler_var_name st.cs_next_var 6)] ==> not_fresh_at child x` by
+    (simp[DISJ_IMP_THM] >> metis_tac[DECIDE ``4 < 7 /\ 6 < 7``]) >>
+  `not_fresh_at child counter /\ not_fresh_at after counter` by
+    (simp[Abbr `counter`] >> metis_tac[ci_mono_def,not_fresh_at_mono,DECIDE ``0 < 7``]) >>
+  qabbrev_tac `head_code = typed_array_loop_header st.cs_next_id st.cs_next_var body_label exit cnt` >>
+  qabbrev_tac `addr_code = ^slot_element_addresses` >>
+  `!i. MEM i (added_insts st child) ==> !lbl. MEM lbl (extend_window_targets i) ==> MEM lbl [header;body_label;exit]` by
+    (simp[Abbr `head_code`,Abbr `addr_code`,typed_array_loop_entry_def,typed_array_loop_header_def,
+       GSYM AND_IMP_INTRO,DISJ_IMP_THM,FORALL_AND_THM] >> rpt strip_tac >>
+       gvs[mk_inst_def,extend_window_targets_def,get_successors_def,is_terminator_def,venomStateTheory.get_label_def]) >>
+  `!i. MEM i (added_insts after st') ==> !l. MEM l (extend_window_targets i) ==> l = header` by
+    metis_tac[restore_typed_array_latch_targets] >>
+  Cases_on `not_fresh_at child v`
+  >- (`?j. j < 7 /\ v = compiler_var_name st.cs_next_var j` by
+        (fs[not_fresh_at_def,compiler_var_name_def] >> rename1 `st.cs_next_var <= n` >>
+         `n < st.cs_next_var+7` by metis_tac[NOT_LESS] >> qexists_tac `n-st.cs_next_var` >> simp[]) >>
+      Cases_on `j = 0`
+      >- (mp_tac (BETA_RULE (Q.INST [`writer` |-> `mk_inst st.cs_next_id ASSIGN [Lit 0w] [v]`,
+             `bb` |-> `<|bb_label := st.cs_current_bb;bb_instructions := st.cs_current_insts ++ typed_array_loop_entry st.cs_next_id st.cs_next_var header|>`]
+             restore_copy_first_writer_positions)) >>
+          impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+            simp[get_instruction_def,EL_APPEND_EQN,typed_array_loop_entry_def,mk_inst_def,extend_window_targets_def,Abbr `counter`]) >> simp[]) >>
+      `v <> counter /\ v <> STRING #"%" (toString after.cs_next_var)` by
+        (fs[Abbr `counter`,compiler_var_name_def,restore_counter_name_inj,ci_mono_def] >> decide_tac) >>
+      `!i. MEM i (added_insts after st') ==> ~MEM (Var v) i.inst_operands` by
+        metis_tac[restore_slot_latch_excludes_name,restore_typed_array_latch_emission] >>
+      `Var v <> src /\ Var v <> dst /\ Var v <> cnt` by metis_tac[MEM] >>
+      `!i. MEM i (added_insts st child) /\ MEM (Var v) i.inst_operands ==>
+         (j < 3 /\ MEM i (DROP j head_code)) \/ (3 <= j /\ MEM i (DROP (j-2) addr_code))` by
+        (qpat_assum `added_insts st child = _` (fn th => rewrite_tac[th]) >>
+         simp_tac (srw_ss()) [Abbr `head_code`,Abbr `addr_code`,typed_array_loop_entry_def,typed_array_loop_header_def] >>
+         qpat_assum `v = _` (fn th => rewrite_tac[th]) >>
+         qpat_assum `Var v <> src` mp_tac >> qpat_assum `Var v <> dst` mp_tac >> qpat_assum `Var v <> cnt` mp_tac >>
+         qpat_assum `v = _` (fn th => rewrite_tac[th]) >>
+         `j = 1 \/ j = 2 \/ j = 3 \/ j = 4 \/ j = 5 \/ j = 6` by decide_tac >>
+         pop_assum mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
+         gvs[mk_inst_def,compiler_var_name_def,restore_counter_name_inj]) >>
+      rename1 `lookup_block body_label fn.fn_blocks = SOME body_bb` >>
+      qabbrev_tac `entry = if j < 3 then header else body_label` >>
+      qabbrev_tac `w = if j < 3 then j-1 else j-3` >>
+      qabbrev_tac `writer_bb = if j < 3 then <|bb_label := header;bb_instructions := head_code|> else body_bb` >>
+      `lookup_block entry fn.fn_blocks = SOME writer_bb` by (Cases_on `j < 3` >> simp[Abbr `entry`,Abbr `writer_bb`,Abbr `head_code`]) >>
+      `?writer. get_instruction writer_bb w = SOME writer /\ MEM v writer.inst_outputs` by
+        (qpat_assum `isPREFIX _ body_bb.bb_instructions` (strip_assume_tac o REWRITE_RULE [IS_PREFIX_APPEND]) >>
+         `j = 1 \/ j = 2 \/ j = 3 \/ j = 4 \/ j = 5 \/ j = 6` by decide_tac >>
+         simp[Abbr `writer_bb`,Abbr `w`,Abbr `head_code`,Abbr `addr_code`,typed_array_loop_header_def,
+              get_instruction_def,EL_APPEND_EQN,mk_inst_def]) >>
+      `!i. MEM i (added_insts child after) /\ MEM (Var v) i.inst_operands ==> 3 <= j` by
+        (rpt strip_tac >>
+         `MEM (Var v) [Var (compiler_var_name st.cs_next_var 4);Var (compiler_var_name st.cs_next_var 6)]` by
+           metis_tac[cj 1 restore_slot_age_only_reads] >>
+         qpat_x_assum `MEM (Var v) [Var _;Var _]` mp_tac >>
+         simp[compiler_var_name_def,restore_counter_name_inj]) >>
+      `isPREFIX addr_code body_bb.bb_instructions /\ LENGTH addr_code = 4` by
+        (qpat_assum `isPREFIX _ body_bb.bb_instructions` mp_tac >> simp[Abbr `addr_code`,Abbr `counter`]) >>
+      `!lbl k bb i. lookup_block lbl fn.fn_blocks = SOME bb /\ get_instruction bb k = SOME i /\
+         MEM i (added_insts child after) /\ 3 <= j ==>
+         (lbl = entry \/ 3 <= j /\ MEM lbl (added_labels child after)) /\ (lbl = entry ==> w < k)` by
+        (rpt gen_tac >> strip_tac >> `run_position child after lbl k` by metis_tac[restore_run_position_read] >>
+         `entry = body_label /\ w = j-3` by simp[Abbr `entry`,Abbr `w`] >>
+         conj_tac >- metis_tac[restore_position_label_inventory] >> strip_tac >>
+         `LENGTH child.cs_current_insts <= k` by metis_tac[run_position_def] >>
+         `4 <= k` by metis_tac[] >> decide_tac) >>
+      mp_tac (BETA_RULE (Q.INST [`region` |-> `\l. l = entry \/ (3 <= j /\ MEM l (added_labels child after))`]
+        restore_copy_region_reads_after_writer)) >>
+      impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+        >- (simp[Abbr `entry`] >> metis_tac[]) >- (simp[MEM_APPEND] >> metis_tac[]) >>
+        rpt gen_tac >> strip_tac >> rename1 `get_instruction read_bb k = SOME ins`
+        >- (`MEM ins (fn_insts fn)` by (match_mp_tac (Q.SPECL [`lbl`,`fn`,`read_bb`,`ins`] lookup_block_fn_insts) >>
+               simp[] >> qpat_assum `get_instruction read_bb k = SOME ins` mp_tac >>
+               POP_ASSUM_LIST (K ALL_TAC) >> simp[get_instruction_def,AllCaseEqs()] >> metis_tac[EL_MEM]) >>
+            `MEM ins (added_insts st st')` by metis_tac[] >>
+            Cases_on `MEM ins (added_insts child after)` >- metis_tac[] >>
+            `MEM ins (added_insts st child)` by (qpat_assum `added_insts st st' = _` (fn th => fs[th,MEM_APPEND]) >> metis_tac[]) >>
+            qpat_assum `!i. MEM i (added_insts st child) /\ _ ==> _` (qspec_then `ins` mp_tac) >>
+            impl_tac >- simp[] >> strip_tac
+            >- (`isPREFIX head_code (<|bb_label := header;bb_instructions := head_code|>).bb_instructions` by simp[] >>
+                `lbl = header /\ j <= k` by metis_tac[restore_read_after_block_prefix] >> simp[Abbr `entry`,Abbr `w`]) >>
+            `lbl = body_label /\ j-2 <= k` by metis_tac[restore_read_after_block_prefix] >>
+            simp[Abbr `entry`,Abbr `w`] >> decide_tac) >>
+        rename1 `MEM target (extend_window_targets ins)` >>
+        `MEM target (added_labels child after) /\ 3 <= j` by metis_tac[] >>
+        `MEM ins (added_insts child after)` by
+          (qpat_assum `added_insts st st' = _` (fn th => fs[th,MEM_APPEND]) >> metis_tac[MEM]) >> metis_tac[]) >> simp[]) >>
+  `!i. MEM i (added_insts st child) ==> ~MEM (Var v) i.inst_operands` by
+    (`!j. j < 7 ==> v <> compiler_var_name st.cs_next_var j` by metis_tac[] >>
+     `Var v <> src /\ Var v <> dst /\ Var v <> cnt` by metis_tac[MEM,not_fresh_at_mono,DECIDE ``n <= n+7``] >>
+     qpat_assum `added_insts st child = _` (fn th => rewrite_tac[th]) >>
+     simp_tac (srw_ss()) [Abbr `head_code`,Abbr `addr_code`,Abbr `counter`,typed_array_loop_entry_def,typed_array_loop_header_def] >>
+     qpat_assum `!j. j < 7 ==> v <> _` (fn th => map_every (fn n => mp_tac (SPEC (numSyntax.term_of_int n) th)) [0,1,2,3,4,5,6]) >>
+     qpat_assum `Var v <> src` mp_tac >> qpat_assum `Var v <> dst` mp_tac >> qpat_assum `Var v <> cnt` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> simp[] >> rpt strip_tac >> gvs[mk_inst_def]) >>
+  Cases_on `not_fresh_at after v`
+  >- (`!i. MEM i (added_insts after st') ==> ~MEM (Var v) i.inst_operands` by
+        metis_tac[restore_typed_array_latch_excludes_child_name] >>
+      `^restore_copy_cut fn closing r v child after` by
+        (BETA_TAC >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+         >- (qpat_assum `~MEM (EL r closing.bb_instructions) (added_insts st st')` mp_tac >>
+             qpat_assum `added_insts st st' = _` (fn th => rewrite_tac[th,MEM_APPEND]) >> simp[])
+         >- (rpt strip_tac >> `MEM i (added_insts st st')` by metis_tac[] >>
+             qpat_x_assum `MEM i (added_insts st st')` mp_tac >>
+             qpat_assum `added_insts st st' = _` (fn th => rewrite_tac[th,MEM_APPEND]) >> strip_tac >> metis_tac[]) >>
+         rpt strip_tac >> `MEM lbl (added_labels st st')` by
+           (qpat_assum `added_labels st st' = _` (fn th => rewrite_tac[th,MEM_APPEND]) >> simp[]) >>
+         `MEM i (added_insts st st')` by metis_tac[] >>
+         qpat_x_assum `MEM i (added_insts st st')` mp_tac >>
+         qpat_assum `added_insts st st' = _` (fn th => rewrite_tac[th,MEM_APPEND]) >> strip_tac >>
+         metis_tac[MEM]) >>
+      qpat_x_assum `^restore_copy_cut fn closing r v child after` (strip_assume_tac o BETA_RULE) >>
+      qpat_x_assum `!p q st st' fn closing r v. _`
+        (qspecl_then [`Var (compiler_var_name st.cs_next_var 4)`,`Var (compiler_var_name st.cs_next_var 6)`,
+          `child`,`after`,`fn`,`closing`,`r`,`v`] mp_tac) >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]) >>
+  `!i. MEM i (added_insts child after) ==> ~MEM (Var v) i.inst_operands` by metis_tac[cj 1 restore_slot_age_only_reads] >>
+  `!i. MEM i (added_insts st after) ==> ~MEM (Var v) i.inst_operands` by
+    (mp_tac (Q.INST [`a` |-> `st`,`b` |-> `child`,`c` |-> `after`]
+        (SPEC_ALL compilerInstructionSuffixTheory.added_insts_append)) >>
+     impl_tac >- simp[] >> disch_then SUBST1_TAC >> simp_tac bool_ss [MEM_APPEND] >> metis_tac[]) >>
+  `v = compiler_var_name after.cs_next_var 0` by
+    (qpat_assum `not_fresh_at st' v` mp_tac >> qpat_assum `~not_fresh_at after v` mp_tac >>
+     qpat_assum `st' = _` (fn th => rewrite_tac[th]) >> POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[typed_array_loop_finish_def,not_fresh_at_def,compiler_var_name_def] >>
+     metis_tac[DECIDE ``m <= n /\ ~(m+1 <= n) ==> n=m``]) >>
+  mp_tac (BETA_RULE (Q.INST [`out_st` |-> `st'`,`start` |-> `st`] restore_typed_array_latch_positions)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]
+QED
+
 val restore_typed_position_action = ``
   \(m:unit compiler) dst src. !st st' fn closing r v.
     m st = ((),st') /\ (!x. dst = Var x ==> not_fresh_at st x) /\
