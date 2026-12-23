@@ -12,6 +12,7 @@ Ancestors
   typedArrayLoopCode typedArrayLoopStructure abiStaticLoopCode typedCopyAgreement
   typedWordStoreProps abiEncoderLeafRaw typedBytesStoreProps bytesCopyCode typedDynLoopCode
   memoryStoreCode dynCopyCode
+  aggregateCodeTrace aggregateTypedCopyRawShape
   list rich_list pred_set relation arithmetic
 
 Theorem restore_loop_counter_excluded:
@@ -1477,6 +1478,63 @@ Proof
   `added_labels st st' = added_labels st mid ++ added_labels mid st'` by
     metis_tac[peak_added_labels_append] >>
   fs[MEM_APPEND] >> metis_tac[]
+QED
+
+Triviality restore_replay_reads_and_counter:
+  !tr st.
+    state_insts (code_replay tr st) = state_insts st ++ trace_instructions tr /\
+    (code_replay tr st).cs_next_var = st.cs_next_var
+Proof
+  Induct >> simp[code_replay_def, trace_instructions_def] >>
+  Cases_on `h` >>
+  simp[code_event_def, trace_instructions_def, state_insts_def, all_blocks_def,
+       emit_def, new_block_def, MAP_APPEND, FLAT_APPEND, APPEND_ASSOC]
+QED
+
+Theorem restore_typed_child_read_age:
+  compile_store_memory_typed cenv dst elem src src_ty st = ((),st') /\
+  ~is_label_operand dst /\ ~is_label_operand src /\
+  (!x. dst = Var x ==> not_fresh_at st x) /\
+  (!x. src = Var x ==> not_fresh_at st x) /\
+  MEM i (added_insts st st') /\ MEM (Var v) i.inst_operands ==>
+  not_fresh_at st' v
+Proof
+  strip_tac >>
+  mp_tac (cj 1 code_trace_typed_copy_family) >>
+  disch_then (qspecl_then [`cenv`,`dst`,`elem`,`src`,`src_ty`] mp_tac) >>
+  simp_tac bool_ss [code_trace_parametric_def] >>
+  disch_then (qspec_then `st` (qx_choosel_then
+    [`copy_unit:unit`,`replay_finish:compile_state`,`replay_trace:(instruction + string) list`] assume_tac)) >>
+  `st' = code_replay replay_trace (code_patch st.cs_blocks st.cs_current_bb st.cs_current_insts replay_finish)`
+    by (qpat_assum `compile_store_memory_typed _ _ _ _ _ st = _` (fn actual =>
+        qpat_assum `!B L insts. _`
+          (qspecl_then [`st.cs_blocks`,`st.cs_current_bb`,`st.cs_current_insts`]
+            (ACCEPT_TAC o CONJUNCT2 o REWRITE_RULE [code_patch_self, actual, pairTheory.PAIR_EQ])))) >>
+  `added_insts st st' = trace_instructions replay_trace /\ st'.cs_next_var = replay_finish.cs_next_var` by
+    (qpat_assum `st' = code_replay _ _` SUBST1_TAC >>
+     rewrite_tac[added_insts_def, restore_replay_reads_and_counter] >>
+     simp[code_patch_def, state_insts_def, all_blocks_def, DROP_APPEND, DROP_LENGTH_TOO_LONG]) >>
+  qabbrev_tac `empty = code_patch [] st.cs_current_bb [] st` >>
+  qabbrev_tac `out_st = code_replay replay_trace (code_patch [] st.cs_current_bb [] replay_finish)` >>
+  `compile_store_memory_typed cenv dst elem src src_ty empty = ((),out_st)`
+    by (qpat_assum `!B L insts. _` (qspecl_then [`[]`,`st.cs_current_bb`,`[]`] mp_tac) >>
+        simp[Abbr `empty`, Abbr `out_st`, oneTheory.one]) >>
+  `state_insts empty = [] /\ empty.cs_next_var = st.cs_next_var /\
+    shape_state empty` by
+    simp[Abbr `empty`, code_patch_def, state_insts_def, all_blocks_def,
+         shape_state_def, shape_base_state_def, opaque_insts_ok_def,
+         rets_scoped_def, APPEND_EQ_CONS] >>
+  `plain_operand (K T) empty dst /\ plain_operand (K T) empty src` by
+    fs[plain_operand_def, opaque_out_def, not_fresh_at_def] >>
+  mp_tac (Q.INST [`VP` |-> `K T`] (cj 1 compile_typed_copy_shape)) >>
+  disch_then (qspecl_then [`cenv`,`dst`,`elem`,`src`,`src_ty`] mp_tac) >>
+  simp_tac bool_ss [shape_step_def] >>
+  disch_then (qspecl_then [`F`,`empty`,`()`,`out_st`] mp_tac) >>
+  asm_simp_tac (srw_ss()) [shape_state_def] >> strip_tac >>
+  `state_insts out_st = trace_instructions replay_trace /\ out_st.cs_next_var = replay_finish.cs_next_var` by
+    (simp_tac bool_ss [Abbr `out_st`, restore_replay_reads_and_counter] >>
+     simp[code_patch_def, state_insts_def, all_blocks_def]) >>
+  fs[shape_base_state_def, not_fresh_at_def] >> metis_tac[]
 QED
 
 Triviality restore_dynarray_prefix_fence:
