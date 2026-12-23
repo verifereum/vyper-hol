@@ -45,17 +45,6 @@ Proof
   cheat
 QED
 
-(* The context form.  Moved proof, not new: the words and the proof are those
-   of shadow_raw_reachable_abort, local in o2StaticShadowRow, which leaves
-   there. *)
-Theorem raw_reachable_abort_run_context:
-  EVERY wf_function C.ctx_functions /\ raw_reachable vs C fn i s /\
-  step_inst k C i s = Abort a u ==>
-  ?n. run_context n C vs = Abort a u
-Proof
-  cheat
-QED
-
 (* From the context's run to a function it enters, the entry function or a
    callee: if the context's run never halts exceptionally, neither does the
    function's.  The functions entered are those fn_entry_inv admits, from the
