@@ -1882,6 +1882,22 @@ Proof
   cheat
 QED
 
+Triviality ru_drop_pair_alloc_bound:
+  drop_pair vs C C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
+  t.vs_initial_fmp = vs.vs_initial_fmp ==>
+  t.vs_fmp = s.vs_fmp /\ t.vs_initial_fmp = s.vs_initial_fmp /\
+  t.vs_alloca_next <= s.vs_alloca_next /\ allocas_from lo t /\
+  (ctx_has_dalloca C /\ allocas_below_fmp s ==> allocas_below_fmp t)
+Proof
+  simp_tac bool_ss [drop_pair_def,drop_boundary_def,drop_frame_def,ld_joint_core_def] >>
+  strip_tac >>
+  fs[ld_joint_local_fields_def,ld_joint_allocas_def,allocas_from_def] >>
+  conj_tac >- (fs[ld_joint_geometry_def] >> metis_tac[]) >>
+  strip_tac >>
+  fs[allocas_below_fmp_def,ld_dyn_floor_ok_def,dyn_floor_def] >>
+  metis_tac[]
+QED
+
 (* 13a. The allocation half of 13, from the carried relation alone: the
    target's own sites start at lo or above, and end below the dynamic floor
    when the context allocates there. *)
@@ -1891,7 +1907,33 @@ Theorem ru_drop_alloc_bound:
   t.vs_alloca_next <= s.vs_alloca_next /\ allocas_from lo t /\
   (ctx_has_dalloca C /\ allocas_below_fmp s ==> allocas_below_fmp t)
 Proof
-  cheat
+  strip_tac >>
+  `t.vs_initial_fmp = vs.vs_initial_fmp` by
+    metis_tac[ru_drop_inv_def,ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp] >>
+  drule ru_drop_inv_drop_rel >>
+  PURE_REWRITE_TAC [drop_rel_def] >> strip_tac
+  >- metis_tac[ru_drop_pair_alloc_bound] >>
+  qpat_x_assum `drop_revert_tail _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [drop_revert_tail_def]) >>
+  `(t with vs_memory := m0).vs_initial_fmp = vs.vs_initial_fmp` by simp[] >>
+  drule_all ru_drop_pair_alloc_bound >>
+  simp[allocas_from_def,allocas_below_fmp_def] >> metis_tac[]
+QED
+
+Triviality ru_drop_driver_ptr_run:
+  ^drop_input /\ ^lo_facts /\
+  boundary_union_ok F lo vs Ck (ru_drop_inv vs Ck C' lo D) /\
+  pulls_back_plain F vs vs Ck C' (ru_drop_inv vs Ck C' lo D) ==>
+  ptr_run_ok F lo C' vs
+Proof
+  strip_tac >>
+  drule_all ru_drop_statics >> strip_tac >>
+  `ptr_run_ok F lo Ck vs` by fs[ptr_discipline_of_run_ok] >>
+  mp_tac (Q.INST [`B` |-> `ru_drop_inv vs Ck C' lo D`,`C` |-> `Ck`,`vs` |-> `vs`,
+                  `vs'` |-> `vs`,`C'` |-> `C'`,`lo` |-> `lo`,`retaint` |-> `F`]
+             driver_ptr_run_carry_plain) >>
+  impl_tac >- (rpt conj_tac >> metis_tac[ptr_run_ok_def]) >>
+  disch_then ACCEPT_TAC
 QED
 
 (* 13. Pointer safety of the pair, and the driver's pointer run. *)
@@ -2374,12 +2416,7 @@ Proof
   `EVERY wf_function Ck.ctx_functions` by
     fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >>
   `ptr_run_ok F lo Ck vs` by fs[ptr_discipline_of_run_ok] >>
-  `ptr_run_ok F lo C' vs` by
-    (mp_tac (Q.INST [`B` |-> `ru_drop_inv vs Ck C' lo D`,`C` |-> `Ck`,`vs` |-> `vs`,
-                    `vs'` |-> `vs`,`C'` |-> `C'`,`lo` |-> `lo`,`retaint` |-> `F`]
-              driver_ptr_run_carry_plain) >>
-     impl_tac >- (rpt conj_tac >> metis_tac[ptr_run_ok_def]) >>
-     disch_then ACCEPT_TAC) >>
+  `ptr_run_ok F lo C' vs` by metis_tac[ru_drop_driver_ptr_run] >>
   `ptr_discipline_of F o2_ptr_ok lo C' vs` by metis_tac[ptr_discipline_of_run_ok] >>
   `vs.vs_allocas = FEMPTY` by fs[o1_run_state_ok_def,unitTransformDefsTheory.o1_initial_state_ok_def] >>
   `ctx_dload_count C' <= ctx_dload_count Ck` by
