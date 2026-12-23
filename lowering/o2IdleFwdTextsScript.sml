@@ -9,7 +9,7 @@
  *)
 Theory o2IdleFwdTexts
 Ancestors
-  o2CompileEntry o2PolicySpec
+  o2CompileEntry o2PolicySpec o2NoFwdList
   venomPipelineDriver venomPipelineRunner venomFnScheduleRunner
   venomPassDispatcher venomPassSchedule venomCompilerTypes venomPolicyTypes
   irSupply internalReturnCopyFwdDefs[qualified]
@@ -265,22 +265,55 @@ Proof
   cheat
 QED
 
-(* ===== Not asked for: the list without the two passes ===== *)
+(* The inliner's first statements take this equation as a premise, in these
+   units: u1 leaves the pre-walk's SimplifyCFG stage and u2 its forwarding
+   stage.  Success of the guarded pre-walk run gives it, so no top asks it. *)
+Theorem o2_idle_fwd_pre_walk_context:
+  !rp unit u1 s1 u2 s2.
+    IS_SOME (run_pipeline_stages_with idle_fwd_runner rp
+               o2_pipeline_spec.ps_pre_walk_stages unit
+               (init_ir_supply unit)) /\
+    run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_SimplifyCFG])
+      unit (init_ir_supply unit) = SOME (u1,s1) /\
+    run_pipeline_stage rp
+      (PS_MapFunctions [CFP_Simple VP_InternalReturnCopyForwarding;
+                        CFP_Simple VP_ReadonlyInvokeArgCopyForwarding])
+      u1 s1 = SOME (u2,s2) ==>
+    u2.cu_context = u1.cu_context
+Proof
+  cheat
+QED
+
+(* ===== The list without the two passes ===== *)
 
 (* A guarded schedule that succeeds is the ordinary schedule of the list with
    the two forwarding passes left out: at each of them the step returns its
-   function and supply and an empty label map.  The landed schedule theorems
-   apply to the shorter list as they are, with later indexes two lower. *)
+   function and supply and an empty label map. *)
 Theorem run_named_fn_schedules_idle_fwd_dropped:
-  !rpolicy passes names unit supply res.
-    run_named_fn_schedules idle_fwd_runner rpolicy passes names unit supply =
-      SOME res ==>
+  !rpolicy names unit supply res.
+    run_named_fn_schedules idle_fwd_runner rpolicy o2_fn_passes names unit
+      supply = SOME res ==>
     run_named_fn_schedules execute_configured_fn_pass rpolicy
-      (FILTER
-         (\pass. ~MEM (fn_pass_tag pass)
-                    [VP_InternalReturnCopyForwarding;
-                     VP_ReadonlyInvokeArgCopyForwarding]) passes)
-      names unit supply = SOME res
+      o2_fn_passes_no_fwd names unit supply = SOME res
+Proof
+  cheat
+QED
+
+(* Guarded success of the driver: its walk is an ordinary schedule run of the
+   shorter list from the pruned pre-walk output to the driver's output.  This
+   is the run premise of o2_schedule_stages at that list. *)
+Theorem run_venom_pipeline_idle_fwd_schedule:
+  !mem_ok calling_ok post_ok rpolicy unit out.
+    run_venom_pipeline_with idle_fwd_runner mem_ok calling_ok post_ok rpolicy
+      o2_pipeline_spec unit = SOME out ==>
+    ?pre supply entry supply'.
+      run_pipeline_stages rpolicy o2_pipeline_spec.ps_pre_walk_stages unit
+        (init_ir_supply unit) = SOME (pre,supply) /\
+      pre.cu_context.ctx_entry = SOME entry /\
+      run_named_fn_schedules execute_configured_fn_pass rpolicy
+        o2_fn_passes_no_fwd (fcg_postorder (fcg_analyze pre.cu_context) entry)
+        (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)) supply =
+        SOME (out.po_unit,supply')
 Proof
   cheat
 QED

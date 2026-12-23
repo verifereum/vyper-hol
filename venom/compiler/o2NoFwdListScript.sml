@@ -4,8 +4,7 @@
  * every Theorem here ends in `cheat`.
  *
  * Positions count from 0, as in EL k o2_fn_passes.  The two passes sit at 23
- * and 24.  This is the only file where the two numberings meet: everything
- * else keeps the positions of the full list.
+ * and 24.  This is the only file where a statement holds both numberings.
  *)
 Theory o2NoFwdList
 Ancestors
@@ -14,7 +13,6 @@ Ancestors
 
 (* ===== The list ===== *)
 
-(* The filter is the one of run_named_fn_schedules_idle_fwd_dropped. *)
 Definition o2_fn_passes_no_fwd_def:
   o2_fn_passes_no_fwd =
     FILTER
