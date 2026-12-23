@@ -387,6 +387,24 @@ val witness_decode_windows_forwarding_pair_text = ``
   EVERY ^witness_windows out.cu_context.ctx_functions
 ``;
 
+val internal_return_forwarding_function_text = ``
+  !base fn observed s result.
+    unit_with_current_fn base fn = SOME observed /\
+    execute_configured_fn_pass rp (CFP_Simple VP_InternalReturnCopyForwarding)
+      observed s fn = SOME result /\
+    wf_function fn /\ ^witness_windows fn ==>
+    wf_function result.fpo_function /\ ^witness_windows result.fpo_function
+``;
+
+val readonly_invoke_forwarding_function_text = ``
+  !base fn observed s result.
+    unit_with_current_fn base fn = SOME observed /\
+    execute_configured_fn_pass rp (CFP_Simple VP_ReadonlyInvokeArgCopyForwarding)
+      observed s fn = SOME result /\
+    wf_function fn /\ ^witness_windows fn ==>
+    wf_function result.fpo_function /\ ^witness_windows result.fpo_function
+``;
+
 Theorem witness_decode_windows_dret:
   no_dret fn /\
   dret_desugar_function target supply fn = SOME (fn',supply') /\
