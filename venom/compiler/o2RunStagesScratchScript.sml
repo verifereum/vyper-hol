@@ -759,8 +759,8 @@ val k1 = ``k - 1:num``;
    Its antecedents are o2_prefix_mid's over the row instance, without
    LoadElimination's run sites, and the stages' own antecedents guarded
    by position, each to be mirrored by the consumer: 5 and 16
-   (AlgebraicOptimization's supplies), 2 and 10 (MakeSSA's supplies,
-   for its label-reference instance), 9 (Mem2Var), 10 (MakeSSA), 17 and
+   (AlgebraicOptimization's supplies; MakeSSA's steps at 2 and 10 choose
+   their own, make_ssa_pass_step_replay), 9 (Mem2Var), 10 (MakeSSA), 17 and
    26 (LoadElimination's stale fact), 29 (dead stores), 34 (CSE's stale
    fact).  callee_first at row 26 is o2_prefix_mid's own antecedent. *)
 Triviality o2_run_stage_positions:
@@ -787,7 +787,7 @@ Theorem o2_run_stage_family:
   (MEM (k - 1) [1; 9] ==> ctx_invoke_param_arity_ok ^(at k1)) /\
   o1_run_state_ok vs /\ src_inv_of retaint o2_ptr_ok D ^(at k1) vs /\
   (25 <= k ==> ~retaint) /\
-  (MEM k [2; 5; 10; 16] ==>
+  (MEM k [5; 16] ==>
      ^(ok_supply_steps ``EL (k - 1) o2_fn_passes`` (at k1) (at k))) /\
   (k = 9 ==>
      EVERY m2v_promotable_wf ^(at k1).ctx_functions /\
