@@ -8,7 +8,7 @@ Ancestors
   dallocaCreateGeometry loweringBudgetAccountCodes
   emitHelper emitHelperProps exprSimRawCallCalldata loweringBudgetDallocaWindows
   loweringPackageInsts vyperCompiler
-  lowerDloadPtrRawReachable venomExecProofs
+  lowerDloadPtrRawReachable venomExecProofs extendRestoreGeometry
   venomExecSemantics venomState extCallOracle words list rich_list arithmetic pred_set
 
 Definition dalloca_windows_def:
@@ -2381,6 +2381,14 @@ Proof
   fs[EVERY_MEM] >> metis_tac[]
 QED
 
+Triviality peak_window_drop_open:
+  DROP (SUC (LENGTH pre)) (pre ++ ([ai] ++ tail)) = tail
+Proof
+  `SUC (LENGTH pre) = LENGTH (pre ++ [ai])` by simp[] >>
+  pop_assum (fn th => PURE_REWRITE_TAC [th,APPEND_ASSOC]) >>
+  simp_tac bool_ss [rich_listTheory.DROP_LENGTH_APPEND]
+QED
+
 Theorem peak_scratch_same_layout[local]:
   peak_copy_step a1 b /\ n < a1.cs_next_var /\
   peak_single_append a a1 ai /\ peak_single_append b c ri /\
@@ -2388,6 +2396,10 @@ Theorem peak_scratch_same_layout[local]:
   ai.inst_opcode = DALLOCA /\ ai.inst_outputs = [STRING #"%" (toString n)] /\
   ri.inst_opcode = SETFMP /\ ri.inst_operands = [Var (STRING #"%" (toString n))] ==>
   ?bb. bb.bb_label = a.cs_current_bb /\ bb.bb_label = b.cs_current_bb /\
+    EL (LENGTH a.cs_current_insts) bb.bb_instructions = ai /\
+    EL (LENGTH b.cs_current_insts) bb.bb_instructions = ri /\
+    added_insts a1 b =
+      inl_restore_interior bb (LENGTH a.cs_current_insts) [] bb (LENGTH b.cs_current_insts) /\
     peak_restore_region a c bb (LENGTH a.cs_current_insts) [] bb (LENGTH b.cs_current_insts)
 Proof
   strip_tac >>
@@ -2398,6 +2410,15 @@ Proof
     fs[peak_copy_step_def, DROP_LENGTH_APPEND] >>
   qexists_tac `<| bb_label := c.cs_current_bb; bb_instructions := c.cs_current_insts |>` >>
   fs[peak_single_append_def, peak_restore_region_def] >>
+  conj_tac >- simp[EL_APPEND_EQN, GSYM APPEND_ASSOC] >>
+  conj_tac >- simp[EL_APPEND_EQN] >>
+  conj_tac
+  >- (qpat_assum `b.cs_current_insts = _` (PURE_ONCE_REWRITE_TAC o single) >>
+      qabbrev_tac `middle = added_insts a1 b` >>
+      `LENGTH a.cs_current_insts + (LENGTH middle + 1) - SUC (LENGTH a.cs_current_insts) =
+        LENGTH middle` by decide_tac >>
+      simp[inl_restore_interior_def] >>
+      simp_tac bool_ss [GSYM APPEND_ASSOC, peak_window_drop_open, rich_listTheory.TAKE_LENGTH_APPEND]) >>
   irule peak_extend_same_witness >> simp[all_blocks_def] >>
   metis_tac[]
 QED
@@ -2468,6 +2489,10 @@ Theorem peak_scratch_cross_layout[local]:
     (extend_window_targets i)) (state_insts a1) /\
   a.cs_next_label <= a1.cs_next_label ==>
   ?b0 mids bk. b0.bb_label = a.cs_current_bb /\ bk.bb_label = b.cs_current_bb /\
+    EL (LENGTH a.cs_current_insts) b0.bb_instructions = ai /\
+    EL (LENGTH b.cs_current_insts) bk.bb_instructions = ri /\
+    added_insts a1 b =
+      inl_restore_interior b0 (LENGTH a.cs_current_insts) mids bk (LENGTH b.cs_current_insts) /\
     peak_restore_region a c b0 (LENGTH a.cs_current_insts) mids bk (LENGTH b.cs_current_insts)
 Proof
   strip_tac >>
@@ -2490,6 +2515,12 @@ Proof
   `added_labels a1 b = MAP (\bb. bb.bb_label) mids ++ [bk.bb_label]` by simp[] >>
   drule_all peak_copy_avoids_entry >> strip_tac >>
   qexistsl_tac [`b0`, `mids`, `bk`] >> simp[peak_restore_region_def] >>
+  conj_tac >- simp[EL_APPEND_EQN, GSYM APPEND_ASSOC] >>
+  conj_tac >- simp[EL_APPEND_EQN] >>
+  conj_tac
+  >- (`b0 <> bk` by metis_tac[] >>
+      simp[inl_restore_interior_def, rich_listTheory.TAKE_LENGTH_APPEND] >>
+      simp_tac bool_ss [GSYM APPEND_ASSOC, peak_window_drop_open]) >>
   reverse conj_tac
   >- (strip_tac >> simp[EVERY_MEM] >> fs[EVERY_MEM, SUBSET_DEF, MEM_MAP] >>
       metis_tac[compiler_labels_future_antimono, SUBSET_DEF]) >>
@@ -2513,6 +2544,10 @@ Theorem peak_scratch_layout[local]:
   EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future a.cs_next_label)
     (extend_window_targets i)) (state_insts a) ==>
   ?b0 mids bk. b0.bb_label = a.cs_current_bb /\ bk.bb_label = b.cs_current_bb /\
+    EL (LENGTH a.cs_current_insts) b0.bb_instructions = ai /\
+    EL (LENGTH b.cs_current_insts) bk.bb_instructions = ri /\
+    added_insts a1 b =
+      inl_restore_interior b0 (LENGTH a.cs_current_insts) mids bk (LENGTH b.cs_current_insts) /\
     peak_restore_region a c b0 (LENGTH a.cs_current_insts) mids bk (LENGTH b.cs_current_insts)
 Proof
   strip_tac >> Cases_on `b.cs_current_bb = a1.cs_current_bb`
@@ -2684,6 +2719,40 @@ Theorem peak_extend_run_boundaries:
         [Var (STRING #"%" (toString before_alloc.cs_next_var))] []]
 Proof
   metis_tac[peak_extend_run_boundaries_with_var_bounds]
+QED
+
+Theorem peak_extend_ordered_window:
+  compile_state_ok st /\
+  compile_extend_array ce dst loc elem cap sty vv st = ((),st') /\
+  EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future st.cs_next_label)
+    (extend_window_targets i)) (state_insts st) ==>
+  ?b0 a mids bk r prefix.
+    extend_restore_ok (all_blocks st') b0 a mids bk r /\
+    added_insts st st' = prefix ++ [EL a b0.bb_instructions] ++
+      inl_restore_interior b0 a mids bk r ++ [EL r bk.bb_instructions]
+Proof
+  strip_tac >>
+  drule_all_then strip_assume_tac peak_extend_run_boundaries_with_var_bounds >>
+  `compile_state_ok before_alloc /\ compile_state_ok before_restore` by
+    fs[peak_copy_step_def, peak_emit_step_def] >>
+  drule_all_then strip_assume_tac peak_alloc_append >>
+  drule_all_then strip_assume_tac peak_restore_append >>
+  `EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future before_alloc.cs_next_label)
+      (extend_window_targets i)) (state_insts before_alloc)` by
+    metis_tac[peak_copy_step_def, peak_window_target_guard, NOT_IN_EMPTY] >>
+  rename1 `compile_alloc_dynamic alloc_size before_alloc = _` >>
+  mp_tac (Q.INST [`a` |-> `before_alloc`, `a1` |-> `after_alloc`,
+    `b` |-> `before_restore`, `c` |-> `st'`,
+    `n` |-> `before_alloc.cs_next_var`,
+    `ai` |-> `mk_inst before_alloc.cs_next_id DALLOCA [alloc_size]
+      [STRING #"%" (toString before_alloc.cs_next_var)]`,
+    `ri` |-> `mk_inst before_restore.cs_next_id SETFMP [scratch] []`]
+    peak_scratch_layout) >>
+  impl_tac >- simp[mk_inst_def] >>
+  disch_then (qx_choosel_then [`b0`,`mids`,`bk`] strip_assume_tac) >>
+  qexistsl_tac [`b0`,`LENGTH before_alloc.cs_current_insts`,`mids`,`bk`,
+    `LENGTH before_restore.cs_current_insts`,`added_insts st before_alloc`] >>
+  fs[peak_restore_region_def]
 QED
 
 Theorem peak_copy_output_interval:
