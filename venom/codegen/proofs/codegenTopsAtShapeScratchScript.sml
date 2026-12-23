@@ -5,6 +5,10 @@ Ancestors
   codegenLabelDisciplined codegenEntrySim codegenEntryRel codeJumpMap
   fnSimSpec contextCodegenRel codegenRel unitShapeDefs o2UnitShapeDefs
   venomExecSemantics venomState asmSem symbolResolve codegen
+  fnStaticAbortSpec contextStaticAbortRel codegenStaticAbort codegenAsmOpt
+  codegenGasAsmOpt codegenStaticAbortAsmOpt staticAbortAsmOptCorrect
+  codegenSymO2Rel codegenSymStaticAt o2DataLabelRefs venomCompilerWf
+  asmSymTable asmSpliceOwn asmSymOwnCode asmSymBridge asmSymSem asmRunBounded
 
 val _ = Parse.hide "cp";
 
@@ -31,18 +35,392 @@ Proof
   cheat
 QED
 
+Definition gen_fn_sim_abort_at_reloc_def:
+  gen_fn_sim_abort_at_reloc sh fuel <=>
+    !rpolicy unit cp prog ctx lo o2pc i r fn vs as Inv ra pc_ret rest.
+      ctx = unit.cu_context /\
+      code_jump_map_ok prog lo o2pc /\
+      generate_context_plan ctx = SOME cp /\
+      codegen_assembly rpolicy unit = SOME prog /\
+      unit_shape_ok_at sh unit /\
+      i < LENGTH ctx.ctx_functions /\
+      EL i ctx.ctx_functions = fn /\ EL i cp.cp_regions = r /\
+      MEM fn.fn_name (fcg_analyze ctx).fcg_reachable /\
+      (!f inst callee_name args callee.
+         MEM f ctx.ctx_functions /\ MEM f.fn_name (fcg_analyze ctx).fcg_reachable /\
+         MEM inst (fn_insts f) /\
+         inst.inst_opcode = INVOKE /\
+         inst.inst_operands = Label callee_name :: args /\
+         lookup_function callee_name ctx.ctx_functions = SOME callee ==>
+         fn_has_retpc callee) /\
+      (!l. FLOOKUP vs.vs_labels l = OPTION_MAP n2w (FLOOKUP lo l)) /\
+      codegen_context_obligations_abort Inv ctx cp /\
+      (!f inst l.
+         MEM f ctx.ctx_functions /\ MEM inst (fn_insts f) /\
+         inst.inst_opcode <> PHI /\ MEM (Label l) (compute_operands inst) ==>
+         IS_SOME (FLOOKUP lo l)) /\
+      reachability_closed Inv ctx /\ fn_entry_inv Inv ctx fn vs /\
+      asm_block_at prog as.as_pc (execute_plan cp.cp_initial_fmp r.sr_plan) /\
+      LENGTH (get_params (HD fn.fn_blocks).bb_instructions) < dimword (:256) /\
+      fn_entry_state_rel cp fn vs as ra rest /\
+      (fn_has_retpc fn ==> FLOOKUP o2pc (w2n ra) = SOME pc_ret)
+      ==>
+      (!vs'. run_blocks fuel ctx fn vs = Halt vs' ==>
+         ?n as'. asm_steps lo o2pc prog n as = AsmHalt as' /\
+                 venom_asm_terminal_rel vs' as') /\
+      (!a vs'. run_blocks fuel ctx fn vs = Abort a vs' ==>
+         ?n as'. (asm_steps lo o2pc prog n as = AsmRevert as' \/
+                  asm_steps lo o2pc prog n as = AsmFault as') /\
+                 as'.as_requests = vs'.vs_requests) /\
+      (!ret vs'. run_blocks fuel ctx fn vs = IntRet ret vs' ==>
+         ?n as'. asm_steps lo o2pc prog n as = AsmOK as' /\
+                 as'.as_pc = pc_ret /\
+                 as'.as_stack = REVERSE ret.iret_values ++ rest /\
+                 fn_return_state_rel ctx cp fn vs' as as')
+End
+
+Theorem gen_fn_sim_abort_at_reloc_specialize:
+  !fuel. gen_fn_sim_abort_at_reloc ShapeO1 fuel ==> gen_fn_sim_abort_at fuel
+Proof
+  cheat
+QED
+
+Definition gen_fn_frame_sim_abort_at_reloc_def:
+  gen_fn_frame_sim_abort_at_reloc sh fuel <=>
+    !rpolicy unit cp prog ctx lo o2pc i fn r liveness dfg cfg ch growth
+     spill_base lbl_ctr fn_ops ps_end bb pred ps ps_dfs block_ops ps_dfs_after
+     vs as Inv ra pc_ret rest mem0.
+      ctx = unit.cu_context /\
+      code_jump_map_ok prog lo o2pc /\
+      generate_context_plan ctx = SOME cp /\
+      codegen_assembly rpolicy unit = SOME prog /\
+      unit_shape_ok_at sh unit /\
+      i < LENGTH ctx.ctx_functions /\
+      EL i ctx.ctx_functions = fn /\ EL i cp.cp_regions = r /\
+      MEM fn.fn_name (fcg_analyze ctx).fcg_reachable /\
+      (!f inst callee_name args callee.
+         MEM f ctx.ctx_functions /\ MEM f.fn_name (fcg_analyze ctx).fcg_reachable /\
+         MEM inst (fn_insts f) /\
+         inst.inst_opcode = INVOKE /\
+         inst.inst_operands = Label callee_name :: args /\
+         lookup_function callee_name ctx.ctx_functions = SOME callee ==>
+         fn_has_retpc callee) /\
+      (!l. FLOOKUP vs.vs_labels l = OPTION_MAP n2w (FLOOKUP lo l)) /\
+      codegen_context_obligations_abort Inv ctx cp /\
+      (!f inst l.
+         MEM f ctx.ctx_functions /\ MEM inst (fn_insts f) /\
+         inst.inst_opcode <> PHI /\ MEM (Label l) (compute_operands inst) ==>
+         IS_SOME (FLOOKUP lo l)) /\
+      reachability_closed Inv ctx /\ fn_entry_inv Inv ctx fn vs /\
+      liveness = liveness_analyze fn /\ dfg = dfg_build_function fn /\
+      cfg = cfg_analyze fn /\
+      ch = cleanup_caller_height (LENGTH ctx.ctx_functions) ctx
+             (fcg_analyze ctx) fn.fn_name /\
+      growth = cleanup_growth_table ctx (fcg_analyze ctx) /\
+      spill_base = r.sr_spill_base /\
+      generate_fn_plan_with_cleanup_analyzed liveness dfg cfg ch growth fn
+        spill_base lbl_ctr = SOME (fn_ops, ps_end) /\
+      fn_ops = r.sr_plan /\
+      ps_end.ps_alloc.sa_next_offset <= r.sr_spill_end /\
+      lookup_block vs.vs_current_bb fn.fn_blocks = SOME bb /\
+      bb <> HD fn.fn_blocks /\ fn_reachable fn bb.bb_label /\
+      lineage_entry liveness dfg cfg fn
+        (init_cleanup_plan_state ch growth spill_base lbl_ctr)
+        pred bb.bb_label ps /\
+      vs.vs_prev_bb = SOME pred /\
+      dfs_block_state liveness dfg cfg fn
+        (init_cleanup_plan_state ch growth spill_base lbl_ctr)
+        vs.vs_current_bb ps_dfs /\
+      generate_block_plan liveness dfg cfg fn bb ps_dfs =
+        SOME (block_ops, ps_dfs_after) /\
+      asm_block_at prog as.as_pc (execute_plan cp.cp_initial_fmp block_ops) /\
+      fn_frame_inv ctx cp lo fn ra rest mem0 ps vs as /\
+      (!at. MEM at ps.ps_stack \/ at IN FDOM ps.ps_spilled ==>
+         operand_val (frame_view fn ra vs) lo at =
+         operand_val (frame_view fn ra vs) lo (normalize_operand dfg [] at)) /\
+      (fn_has_retpc fn ==> FLOOKUP o2pc (w2n ra) = SOME pc_ret)
+      ==>
+      (!vs'. run_blocks fuel ctx fn vs = Halt vs' ==>
+         ?n as'. asm_steps lo o2pc prog n as = AsmHalt as' /\
+                 venom_asm_terminal_rel vs' as') /\
+      (!a vs'. run_blocks fuel ctx fn vs = Abort a vs' ==>
+         ?n as'. (asm_steps lo o2pc prog n as = AsmRevert as' \/
+                  asm_steps lo o2pc prog n as = AsmFault as') /\
+                 as'.as_requests = vs'.vs_requests) /\
+      (!ret vs'. run_blocks fuel ctx fn vs = IntRet ret vs' ==>
+         ?n as'. asm_steps lo o2pc prog n as = AsmOK as' /\
+                 as'.as_pc = pc_ret /\
+                 as'.as_stack = REVERSE ret.iret_values ++ rest /\
+                 context_memory_rel cp vs'.vs_memory as'.as_memory /\
+                 (!b. context_spill_byte cp b /\
+                      ~closure_spill_byte ctx cp fn.fn_name b ==>
+                      read_byte b as'.as_memory = read_byte b mem0) /\
+                 shared_state_rel vs' as')
+End
+
+Theorem gen_fn_frame_sim_abort_at_reloc_specialize:
+  !fuel. gen_fn_frame_sim_abort_at_reloc ShapeO1 fuel ==> gen_fn_frame_sim_abort_at fuel
+Proof
+  cheat
+QED
+
+(* With no jump-table entry in the program, the steps that read jump tables
+   are the plain own-code steps. *)
+Theorem sym_own_tbl_no_data_label:
+  !p. (!l. ~MEM (AsmDataLabel l) p) ==>
+      sym_step_own_tbl p = sym_step_own p /\
+      sym_run_own_tbl p = sym_run_own p /\
+      sym_steps_own_tbl p = sym_steps_own p
+Proof
+  cheat
+QED
+
+Theorem codegen_correct_asm_opt_own_at:
+  !sh fuel rpolicy unit cplan prog prog' Inv vs es.
+    generate_context_plan unit.cu_context = SOME cplan /\
+    codegen_assembly rpolicy unit = SOME prog /\
+    asm_opt_finalizer rpolicy prog = SOME prog' /\
+    unit_shape_ok_at sh unit /\
+    codegen_context_obligations Inv unit.cu_context cplan /\
+    codegen_reachability_package Inv unit.cu_context vs /\
+    label_flow_own_ok_at sh unit.cu_context /\ code_end_offset_ok_at sh Inv unit.cu_context /\
+    sym_unit_static_ok_at sh unit /\
+    (sh = ShapeO2 ==> unit_data_refs_ok unit) /\
+    vs.vs_code = assemble prog' ++ vs.vs_data_section /\
+    codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog vs
+      (entry_asm_state vs es) /\
+    asm_frame_rel prog' vs.vs_data_section es (entry_asm_state vs es) es /\
+    (unit_data_label_refs unit <> [] ==>
+     !n. sym_terminal (asm_result_sym
+           (asm_steps (lo_reloc prog prog') (build_offset_to_pc prog) prog n
+              (entry_asm_state vs es))) ==>
+         ?n'. sym_result_rel
+           (asm_result_sym
+             (asm_steps (lo_reloc prog prog') (build_offset_to_pc prog) prog n
+                (entry_asm_state vs es)))
+           (asm_result_sym
+             (asm_steps (SND (compute_label_offsets prog'))
+                (build_offset_to_pc prog') prog' n' (entry_asm_state vs es))))
+    ==>
+    ?r es'. run_call es = SOME (r, es') /\
+            (frame_resource_starved es r es' \/
+             venom_frame_rel es r es' (run_context fuel unit.cu_context vs))
+Proof
+  cheat
+QED
+
+Theorem codegen_gas_surplus_asm_opt_own_at:
+  !sh rpolicy unit cplan prog prog' fuel M D.
+    generate_context_plan unit.cu_context = SOME cplan /\
+    codegen_assembly rpolicy unit = SOME prog /\
+    asm_opt_finalizer rpolicy prog = SOME prog' /\
+    unit_shape_ok_at sh unit /\
+    (sh = ShapeO2 ==> unit_data_refs_ok unit) /\
+    (unit_data_label_refs unit <> [] ==>
+     !N H. ?N' H'. !d s.
+       s.as_pc = 0 /\ s.as_code = assemble prog' ++ d /\
+       asm_run_bounded (lo_reloc prog prog') (build_offset_to_pc prog)
+         prog H N s ==>
+       asm_run_bounded (SND (compute_label_offsets prog'))
+         (build_offset_to_pc prog') prog' H' N' s)
+    ==>
+    ?g. !g' Inv vs es s op r s'.
+      g <= g' /\ wf_state (add_frame_gas g' es) /\
+      g' <= frame_gas_left (add_frame_gas g' es) /\
+      codegen_context_obligations Inv unit.cu_context cplan /\
+      codegen_reachability_package Inv unit.cu_context vs /\
+      label_flow_own_ok_at sh unit.cu_context /\ code_end_offset_ok_at sh Inv unit.cu_context /\
+      sym_unit_static_ok_at sh unit /\
+      vs.vs_code = assemble prog' ++ vs.vs_data_section /\
+      codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog vs
+        (entry_asm_state vs (add_frame_gas g' es)) /\
+      asm_frame_rel prog' vs.vs_data_section (add_frame_gas g' es)
+        (entry_asm_state vs (add_frame_gas g' es))
+        (add_frame_gas g' es) /\
+      venom_run_bounded fuel M unit.cu_context vs /\
+      mem_inv (\ctx fn inst s. inst_create_size_ok inst s) unit.cu_context vs /\
+      frame_inst_at (add_frame_gas g' es) s op /\
+      step_inst op s = (r, s') /\ LENGTH s'.contexts = LENGTH s.contexts
+      ==>
+      r <> INR (SOME OutOfGas) /\ D <= frame_gas_left s'
+Proof
+  cheat
+QED
+
+Theorem codegen_gas_sufficient_asm_opt_own_at:
+  !sh rpolicy unit cplan prog prog' fuel M.
+    generate_context_plan unit.cu_context = SOME cplan /\
+    codegen_assembly rpolicy unit = SOME prog /\
+    asm_opt_finalizer rpolicy prog = SOME prog' /\
+    unit_shape_ok_at sh unit /\
+    (sh = ShapeO2 ==> unit_data_refs_ok unit) /\
+    (unit_data_label_refs unit <> [] ==>
+     !N H. ?N' H'. !d s.
+       s.as_pc = 0 /\ s.as_code = assemble prog' ++ d /\
+       asm_run_bounded (lo_reloc prog prog') (build_offset_to_pc prog)
+         prog H N s ==>
+       asm_run_bounded (SND (compute_label_offsets prog'))
+         (build_offset_to_pc prog') prog' H' N' s)
+    ==>
+    ?g. !g' Inv vs es.
+      g <= g' /\ wf_state es /\
+      codegen_context_obligations Inv unit.cu_context cplan /\
+      codegen_reachability_package Inv unit.cu_context vs /\
+      label_flow_own_ok_at sh unit.cu_context /\ code_end_offset_ok_at sh Inv unit.cu_context /\
+      sym_unit_static_ok_at sh unit /\
+      vs.vs_code = assemble prog' ++ vs.vs_data_section /\
+      codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog vs
+        (entry_asm_state vs (add_frame_gas g' es)) /\
+      asm_frame_rel prog' vs.vs_data_section (add_frame_gas g' es)
+        (entry_asm_state vs (add_frame_gas g' es))
+        (add_frame_gas g' es) /\
+      venom_run_bounded fuel M unit.cu_context vs /\
+      mem_inv (\ctx fn inst s. inst_create_size_ok inst s) unit.cu_context vs
+      ==>
+      ?r es'.
+        run_call (add_frame_gas g' es) = SOME (r, es') /\
+        ~(?op. frame_inst_raises (add_frame_gas g' es) OutOfGas op)
+Proof
+  cheat
+QED
+
+Theorem codegen_correct_static_abort_at:
+!sh fuel rpolicy unit cp prog Inv vs es a vs'.
+    generate_context_plan unit.cu_context = SOME cp /\
+    codegen_assembly rpolicy unit = SOME prog /\
+    unit_shape_ok_at sh unit /\
+    codegen_context_obligations_abort Inv unit.cu_context cp /\
+    codegen_reachability_package Inv unit.cu_context vs /\
+    (!fn inst l.
+      MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) /\
+      inst.inst_opcode <> PHI /\ MEM (Label l) (compute_operands inst) ==>
+      IS_SOME (FLOOKUP (SND (compute_label_offsets prog)) l)) /\
+    initial_ctx_rel cp prog unit.cu_context vs es /\
+    run_context fuel unit.cu_context vs = Abort a vs'
+    ==>
+    (?r es'. run_call es = SOME (r,es') /\
+      (frame_resource_starved es r es' \/
+       ?exc out lgs. frame_outcome es r es' (SOME exc) out lgs)) /\
+    call_requests es <<= vs'.vs_requests
+Proof
+  cheat
+QED
+
+Theorem codegen_entry_asm_sim_abort_asm_opt_own_at:
+  !sh fuel rpolicy unit cp prog prog' Inv vs s a vs'.
+    generate_context_plan unit.cu_context = SOME cp /\
+    codegen_assembly rpolicy unit = SOME prog /\
+    asm_opt_finalizer rpolicy prog = SOME prog' /\
+    unit_shape_ok_at sh unit /\
+    codegen_context_obligations_abort Inv unit.cu_context cp /\
+    codegen_reachability_package Inv unit.cu_context vs /\
+    (!fn inst l.
+      MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) /\
+      inst.inst_opcode <> PHI /\ MEM (Label l) (compute_operands inst) ==>
+      IS_SOME (FLOOKUP (SND (compute_label_offsets prog)) l)) /\
+    label_flow_own_ok_at sh unit.cu_context /\
+    code_end_offset_ok_at sh
+      (\ctx fn inst s. Inv ctx fn inst s /\ ~in_static_abort_prefix fn s)
+      unit.cu_context /\ sym_unit_static_ok_at sh unit /\
+    (sh = ShapeO2 ==> unit_data_refs_ok unit) /\
+    (unit_data_label_refs unit <> [] ==>
+     !n. sym_terminal (asm_result_sym
+           (asm_steps (lo_reloc prog prog') (build_offset_to_pc prog) prog n
+              s)) ==>
+         ?n'. sym_result_rel
+           (asm_result_sym
+             (asm_steps (lo_reloc prog prog') (build_offset_to_pc prog) prog n
+                s))
+           (asm_result_sym
+             (asm_steps (SND (compute_label_offsets prog'))
+                (build_offset_to_pc prog') prog' n' s))) /\
+    vs.vs_code = assemble prog' ++ vs.vs_data_section /\
+    s.as_code = assemble prog' ++ vs.vs_data_section /\
+    codegen_asm_entry_rel_reloc (lo_reloc prog prog') cp prog vs s /\
+    run_context fuel unit.cu_context vs = Abort a vs' ==>
+    ?n ast.
+      (asm_steps (SND (compute_label_offsets prog'))
+         (build_offset_to_pc prog') prog' n s =
+           AsmRevert ast \/
+       asm_steps (SND (compute_label_offsets prog'))
+         (build_offset_to_pc prog') prog' n s =
+           AsmFault ast) /\
+      ast.as_requests <<= vs'.vs_requests
+Proof
+  cheat
+QED
+
+Theorem codegen_correct_static_abort_asm_opt_own_at:
+  !sh fuel rpolicy unit cp prog prog' Inv vs es a vs'.
+    generate_context_plan unit.cu_context = SOME cp /\
+    codegen_assembly rpolicy unit = SOME prog /\
+    asm_opt_finalizer rpolicy prog = SOME prog' /\
+    unit_shape_ok_at sh unit /\
+    codegen_context_obligations_abort Inv unit.cu_context cp /\
+    codegen_reachability_package Inv unit.cu_context vs /\
+    (!fn inst l.
+      MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) /\
+      inst.inst_opcode <> PHI /\ MEM (Label l) (compute_operands inst) ==>
+      IS_SOME (FLOOKUP (SND (compute_label_offsets prog)) l)) /\
+    label_flow_own_ok_at sh unit.cu_context /\
+    code_end_offset_ok_at sh
+      (\ctx fn inst s. Inv ctx fn inst s /\ ~in_static_abort_prefix fn s)
+      unit.cu_context /\ sym_unit_static_ok_at sh unit /\
+    (sh = ShapeO2 ==> unit_data_refs_ok unit) /\
+    (unit_data_label_refs unit <> [] ==>
+     !n. sym_terminal (asm_result_sym
+           (asm_steps (lo_reloc prog prog') (build_offset_to_pc prog) prog n
+              (entry_asm_state vs es))) ==>
+         ?n'. sym_result_rel
+           (asm_result_sym
+             (asm_steps (lo_reloc prog prog') (build_offset_to_pc prog) prog n
+                (entry_asm_state vs es)))
+           (asm_result_sym
+             (asm_steps (SND (compute_label_offsets prog'))
+                (build_offset_to_pc prog') prog' n' (entry_asm_state vs es)))) /\
+    vs.vs_code = assemble prog' ++ vs.vs_data_section /\
+    codegen_asm_entry_rel_reloc (lo_reloc prog prog') cp prog vs
+      (entry_asm_state vs es) /\
+    asm_frame_rel prog' vs.vs_data_section es
+      (entry_asm_state vs es) es /\
+    run_context fuel unit.cu_context vs = Abort a vs' ==>
+    (?r es'. run_call es = SOME (r,es') /\
+      (frame_resource_starved es r es' \/
+       ?exc out lgs. frame_outcome es r es' (SOME exc) out lgs)) /\
+    call_requests es <<= vs'.vs_requests
+Proof
+  cheat
+QED
+
 (* Prints each text's free variables and the theory of every constant in it. *)
 val _ =
   let
-    val tm = concl codegen_entry_asm_sim_state_at
-    val consts = HOLset.listItems
-      (List.foldl (fn (c, s) => HOLset.add (s, c))
-         (HOLset.empty String.compare)
-         (map (fn c => let val {Name, Thy, ...} = dest_thy_const c
-                       in Thy ^ "$" ^ Name end)
-              (find_terms is_const tm)))
+    fun report (name, th) =
+      let
+        val tm = concl th
+        val consts = HOLset.listItems
+          (List.foldl (fn (c, s) => HOLset.add (s, c))
+             (HOLset.empty String.compare)
+             (map (fn c => let val {Name, Thy, ...} = dest_thy_const c
+                           in Thy ^ "$" ^ Name end)
+                  (find_terms is_const tm)))
+      in
+        print ("TEXT " ^ name ^ "\nFREE VARS: [" ^
+          String.concatWith ", " (map (fst o dest_var) (free_vars tm)) ^ "]\n");
+        print ("CONSTANTS: " ^ String.concatWith " " consts ^ "\n")
+      end
   in
-    print ("FREE VARS: [" ^
-      String.concatWith ", " (map (fst o dest_var) (free_vars tm)) ^ "]\n");
-    print ("CONSTANTS: " ^ String.concatWith " " consts ^ "\n")
+    List.app report [
+      ("gen_fn_sim_abort_at_reloc_def", gen_fn_sim_abort_at_reloc_def),
+      ("gen_fn_frame_sim_abort_at_reloc_def", gen_fn_frame_sim_abort_at_reloc_def),
+      ("codegen_entry_asm_sim_state_at", codegen_entry_asm_sim_state_at),
+      ("gen_fn_sim_abort_at_reloc_specialize", gen_fn_sim_abort_at_reloc_specialize),
+      ("gen_fn_frame_sim_abort_at_reloc_specialize", gen_fn_frame_sim_abort_at_reloc_specialize),
+      ("sym_own_tbl_no_data_label", sym_own_tbl_no_data_label),
+      ("codegen_correct_asm_opt_own_at", codegen_correct_asm_opt_own_at),
+      ("codegen_gas_surplus_asm_opt_own_at", codegen_gas_surplus_asm_opt_own_at),
+      ("codegen_gas_sufficient_asm_opt_own_at", codegen_gas_sufficient_asm_opt_own_at),
+      ("codegen_correct_static_abort_at", codegen_correct_static_abort_at),
+      ("codegen_entry_asm_sim_abort_asm_opt_own_at", codegen_entry_asm_sim_abort_asm_opt_own_at),
+      ("codegen_correct_static_abort_asm_opt_own_at", codegen_correct_static_abort_asm_opt_own_at)]
   end
