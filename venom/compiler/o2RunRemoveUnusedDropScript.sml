@@ -39,7 +39,8 @@ Ancestors
   o2RunAssignElimCarry[qualified,ignore_grammar] o2RunAssignElim[qualified,ignore_grammar]
   o1LowerDloadInvokeArguments o1LowerDloadJointPop o1LowerDloadJointRestore
   o1LowerDloadRestore ctxLookupAgreeHelpers passSimulationProps ptrDisciplineCallCtx
-  o1LowerDloadEntryFetch
+  o1LowerDloadEntryFetch lowerDloadConfiguredOrigins[qualified]
+  simplifyCfgFrameRf[qualified,ignore_grammar]
 Libs
   stepInstBaseLib
 
@@ -4904,6 +4905,22 @@ Proof
   cheat
 QED
 
+(* From makeSsaOrderRfScript.sml. *)
+Triviality same_after_assigns_filter:
+  !xs a b. EVERY (\i. i.inst_opcode = ASSIGN ==> keep i) xs /\
+    same_after_assigns xs a b ==>
+    same_after_assigns (FILTER keep xs) a b
+Proof
+  Induct >> simp[same_after_assigns_def] >> rpt gen_tac >>
+  Cases_on `a = b` >> simp[] >>
+  Cases_on `step_back_assign h a` >>
+  Cases_on `step_back_assign h b` >> simp[] >> strip_tac >>
+  Cases_on `keep h`
+  >- (simp[same_after_assigns_def] >> metis_tac[]) >>
+  `h.inst_opcode <> ASSIGN` by metis_tac[] >>
+  metis_tac[simplifyCfgFrameRfTheory.scfg_step_back_nonassign]
+QED
+
 (* 8. Dropping unused ALLOCAs keeps every window, with the same copy. *)
 Theorem ru_drop_window_filter:
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ unused_alloca_drop fn fn' /\
@@ -4915,7 +4932,36 @@ Theorem ru_drop_window_filter:
   EL (LENGTH (FILTER (\i. MEM i (fn_insts fn')) (TAKE b bb.bb_instructions)))
     (FILTER (\i. MEM i (fn_insts fn')) bb.bb_instructions) = EL b bb.bb_instructions
 Proof
-  cheat
+  strip_tac >> qabbrev_tac `keep = \i. MEM i (fn_insts fn')` >>
+  `!i. MEM i bb.bb_instructions /\ i.inst_opcode <> ALLOCA ==> keep i` by
+    (simp[Abbr `keep`] >> metis_tac[ru_drop_keeps_nonalloca]) >>
+  drule lowerDloadConfiguredOriginsTheory.revert_forward_pair_split >> strip_tac >>
+  rename1 `bb.bb_instructions = pre ++ copy::mid ++ rev::post` >>
+  `keep copy /\ keep rev` by
+    (conj_tac >> first_x_assum irule >> simp[]) >>
+  `FILTER keep mid = mid` by
+    (simp[FILTER_EQ_ID, EVERY_MEM] >> rpt strip_tac >>
+     first_x_assum irule >> fs[EVERY_MEM]) >>
+  `!x y. same_after_assigns (REVERSE pre) x y ==>
+         same_after_assigns (REVERSE (FILTER keep pre)) x y` by
+    (pure_rewrite_tac[GSYM FILTER_REVERSE] >> rpt strip_tac >>
+     irule same_after_assigns_filter >> simp[EVERY_MEM] >> rpt strip_tac >>
+     first_x_assum irule >> simp[]) >>
+  `TAKE b bb.bb_instructions = pre` by
+    asm_simp_tac std_ss [GSYM APPEND_ASSOC, rich_listTheory.TAKE_LENGTH_APPEND] >>
+  `TAKE e bb.bb_instructions = pre ++ copy::mid` by
+    (asm_simp_tac std_ss [GSYM APPEND_ASSOC, rich_listTheory.TAKE_APPEND,
+                         arithmeticTheory.ADD_SUB2, rich_listTheory.TAKE] >> simp[]) >>
+  `FILTER keep bb.bb_instructions = FILTER keep pre ++ copy::mid ++ rev::FILTER keep post` by
+    simp[FILTER_APPEND_DISTRIB] >>
+  conj_tac
+  >- (`revert_forward_pair (bb with bb_instructions := FILTER keep bb.bb_instructions)
+        (LENGTH (FILTER keep pre)) (LENGTH (FILTER keep pre) + SUC (LENGTH mid))` suffices_by
+        simp[FILTER_APPEND_DISTRIB] >>
+      irule lowerDloadConfiguredOriginsTheory.revert_forward_pair_segment >>
+      simp[] >> metis_tac[]) >>
+  simp[] >>
+  simp_tac std_ss [GSYM APPEND_ASSOC, APPEND, rich_listTheory.EL_LENGTH_APPEND_0]
 QED
 
 (* 8a. One window around a position.  ru_drop_window_filter and this give 8b.
