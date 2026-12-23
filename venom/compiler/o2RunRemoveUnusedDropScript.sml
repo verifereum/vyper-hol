@@ -25,6 +25,7 @@ Ancestors
   readonlyInvokeCopyFwdStepsControl readonlyInvokeCopyFwdStepsDirectErrors
   readonlyInvokeCopyFwdStepsExternalErrors
   fmpRestoreEraseProps o1LowerDloadOrdinaryDispatch
+  o1LowerDloadJointRead0 o1LowerDloadJointRead1 o1LowerDloadJointRetpc o1LowerDloadJointParam
 Libs
   stepInstBaseLib
 
@@ -546,7 +547,97 @@ Theorem ru_drop_core_environment:
     BASEFEE; CALLDATALOAD; CALLDATASIZE; CODESIZE; EXTCODESIZE; EXTCODEHASH;
     RETURNDATASIZE; BLOBHASH; BLOBBASEFEE; PARAM; RETPC_PARAM; INITIAL_FMP]``)
 Proof
-  cheat
+  rpt strip_tac >> drule_all_then strip_assume_tac ru_drop_core_inputs >>
+  `!op. MEM op i.inst_operands ==>
+    (IS_SOME (eval_operand op s) <=> IS_SOME (eval_operand op t))` by
+    (rpt strip_tac >> irule ld_core_operand_defined >>
+     metis_tac[ld_active_operand_ir_var]) >>
+  `s.vs_call_ctx.cc_static = t.vs_call_ctx.cc_static` by
+    fs[ld_joint_core_def, ld_joint_local_fields_def] >>
+  `i.inst_opcode = DJMP ==>
+    s.vs_labels = t.vs_labels /\ !op. MEM op i.inst_operands ==> eval_operand op s = eval_operand op t` by
+    fs[MEM] >>
+  Cases_on `step_inst fuel Ck i s`
+  >~ [`step_inst fuel Ck i s = Error _`]
+  >- (drule_all step_inst_error_transfer >> disch_then (qspec_then `C'` mp_tac) >> simp[])
+  >~ [`step_inst fuel Ck i s = OK _`]
+  >- (rename1 `step_inst fuel Ck i s = OK s1` >>
+      `s.vs_gas_readings = t.vs_gas_readings` by
+        (fs[ld_joint_core_def] >> metis_tac[ld_shared_gas_readings]) >>
+      `?out x y rs. s1 = update_var out x (s with vs_gas_readings := rs) /\
+        step_inst fuel C' i t = OK (update_var out y (t with vs_gas_readings := rs)) /\
+        ld_env_agree sites fn' (occurrence_step a HP H i s1) (step_taint i s s1 tn) s1
+          (update_var out y (t with vs_gas_readings := rs))` by
+        (Cases_on `i.inst_opcode = GAS`
+         >- (drule_all ld_joint_gas_step >>
+             disch_then (qspecl_then [`a`,`HP`,`C'`] mp_tac) >> metis_tac[]) >>
+         `s with vs_gas_readings := s.vs_gas_readings = s /\
+          t with vs_gas_readings := s.vs_gas_readings = t` by
+            simp[venom_state_component_equality] >>
+         qsuff_tac `?out x y. s1 = update_var out x s /\
+            step_inst fuel C' i t = OK (update_var out y t) /\
+            ld_env_agree sites fn' (occurrence_step a HP H i s1)
+              (step_taint i s s1 tn) s1 (update_var out y t)`
+         >- (strip_tac >> qexistsl_tac [`out`,`x`,`y`,`s.vs_gas_readings`] >>
+             qpat_x_assum `s1 = _` SUBST_ALL_TAC >> asm_rewrite_tac[]) >>
+         Cases_on `i.inst_opcode = PARAM`
+         >- (`ld_params_agree sites HP s t` by fs[drop_boundary_def, drop_frame_def] >>
+             drule_all ld_joint_param_step >>
+             disch_then (qspecl_then [`a`,`C'`] mp_tac) >> metis_tac[]) >>
+         Cases_on `i.inst_opcode = RETPC_PARAM`
+         >- (drule_all ld_joint_retpc_step >>
+             disch_then (qspecl_then [`a`,`HP`,`C'`] mp_tac) >> metis_tac[]) >>
+         Cases_on `MEM i.inst_opcode [BLOCKHASH; BLOBHASH; BALANCE; EXTCODESIZE;
+                      EXTCODEHASH; CALLDATALOAD; INITIAL_FMP]`
+         >- (`o2_ptr_ok P fn /\ i.inst_opcode <> SETFMP` by fs[EVERY_MEM, MEM] >>
+             drule_all_then assume_tac ru_drop_ptr_use >>
+             `!v. ~retpc_use_ok i v` by gvs[retpc_use_ok_def, MEM] >>
+             `!v. MEM (Var v) i.inst_operands ==> MEM v (fn_ir_vars fn') /\ ~retpc_var fn' v` by
+               metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc] >>
+             `!op. MEM op i.inst_operands ==> op_prov G op = NONE` by
+               (drule ru_drop_scalar_provenance >>
+                gvs[MEM, is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def]) >>
+             Cases_on `i.inst_opcode = INITIAL_FMP`
+             >- (`MEM i.inst_opcode [SIGNEXTEND; BYTE; OFFSET; INITIAL_FMP]` by simp[] >>
+                 drule_all ld_joint_residual_scalar_step >>
+                 disch_then (qspecl_then [`a`,`HP`,`C'`] mp_tac) >> metis_tac[]) >>
+             `MEM i.inst_opcode [BLOCKHASH; BLOBHASH; BALANCE; EXTCODESIZE; EXTCODEHASH; CALLDATALOAD]` by
+               fs[MEM] >>
+             drule_all ld_joint_read1_step >>
+             disch_then (qspecl_then [`a`,`HP`,`C'`] mp_tac) >> metis_tac[]) >>
+         `MEM i.inst_opcode [CALLER; ADDRESS; CALLVALUE; ORIGIN; GASPRICE; CHAINID;
+             COINBASE; TIMESTAMP; NUMBER; PREVRANDAO; GASLIMIT; BASEFEE;
+             BLOBBASEFEE; CALLDATASIZE; CODESIZE; RETURNDATASIZE; SELFBALANCE]` by fs[MEM] >>
+         drule_all ld_joint_read0_step >>
+         disch_then (qspecl_then [`a`,`HP`,`C'`] mp_tac) >> metis_tac[]) >>
+      simp[] >>
+      `occurrence_env_ok (dyn_floor Ck vs) B (a::MAP (\u. u.of_owner) U)
+         (occurrence_step a HP H i s1) (step_prov PG G i s1)` by
+        (fs[drop_boundary_def] >> drule occurrence_annotation_next >>
+         disch_then (qspecl_then [`s1`,`i`,`s.vs_inst_idx`,`fuel`,`Ck`] mp_tac) >>
+         simp[occurrence_sites_step_def, occurrence_annotation_ok_def] >> fs[MEM]) >>
+      `(step_taint i s s1 tn).t_mem = tn.t_mem /\ (step_taint i s s1 tn).t_stor = tn.t_stor /\
+        (step_taint i s s1 tn).t_trans = tn.t_trans /\ (step_taint i s s1 tn).t_imm = tn.t_imm` by
+        (qpat_x_assum `s1 = _` SUBST_ALL_TAC >>
+         qpat_x_assum `MEM i.inst_opcode _` mp_tac >> rpt (pop_assum kall_tac) >>
+         `new_site_bytes s (update_var out x s with vs_gas_readings := rs) = {}` by
+           (simp[new_site_bytes_def, update_var_def, FLOOKUP_DEF, EXTENSION] >> metis_tac[]) >>
+         simp[MEM] >> strip_tac >>
+         simp[step_taint_def, store_taint_def, adopt_reset_def, imm_taint_def,
+              mem_taint_def, step_writes_def, codegenRelTheory.source_memory_write_ranges_def,
+              range_bytes_def] >>
+         namedCases_on `i.inst_operands` ["", "p rest"] >> simp[written_taint_def] >>
+         namedCases_on `rest` ["", "q rest2"] >> simp[] >>
+         namedCases_on `rest2` ["", "r rest3"] >> simp[] >>
+         Cases_on `rest3` >> simp[]) >>
+      qpat_x_assum `Ck = _` SUBST_ALL_TAC >>
+      qpat_x_assum `s1 = _` SUBST_ALL_TAC >>
+      gvs[ld_joint_core_def, ld_joint_local_fields_def, ld_shared_agree_def, update_var_def]) >>
+  qpat_x_assum `step_inst fuel Ck i s = _`
+    (assume_tac o SRULE [ASSUME ``i.inst_opcode <> INVOKE``, step_inst_non_invoke]) >>
+  FIRST [drule step_inst_base_halt_opcodes, drule step_inst_base_abort_opcodes,
+         drule step_inst_base_intret_opcodes] >>
+  fs[MEM]
 QED
 
 (* 3d. No effect on a normal exit.  Models: ld_joint_identity_step,

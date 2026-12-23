@@ -48,8 +48,7 @@ Proof
 QED
 
 Theorem ld_joint_retpc_step:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ active_inst fn inst s /\
+  ld_joint_core fl lo D owners B H G sites fn tn s t /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = RETPC_PARAM /\ step_inst fuel C inst s = OK s1 ==>
   ?out. inst.inst_outputs = [out] /\
     s1 = update_var out s.vs_return_pc_token s /\
@@ -63,11 +62,7 @@ Proof
     metis_tac[ld_retpc_success_iff] >>
   qexists_tac `out` >> simp[] >> conj_tac
   >- (simp[ld_retpc_success_iff] >> metis_tac[]) >>
-  irule ld_env_retpc_update >> simp[] >>
-  conj_tac
-  >- (fs[active_inst_def, fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >>
-      metis_tac[MEM_EL]) >>
-  metis_tac[ld_joint_environment]
+  irule ld_env_retpc_update >> fs[ld_joint_core_def]
 QED
 
 Theorem ld_joint_retpc_next:
@@ -88,7 +83,12 @@ Proof
   strip_tac >>
   `?idx. inst.inst_operands = [Lit idx]` by
     metis_tac[ld_retpc_success_iff] >>
-  drule_all ld_joint_retpc_step >> strip_tac >>
+  drule_then assume_tac ld_joint_boundary_core >>
+  `MEM inst (fn_insts fn)` by
+    (fs[active_inst_def, fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >>
+     metis_tac[MEM_EL]) >>
+  drule_all ld_joint_retpc_step >>
+  disch_then (qspecl_then [`a`,`HP`,`C'`] strip_assume_tac) >>
   `occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H` by
     metis_tac[ld_joint_source] >>
   `occurrence_annotation_ok (dyn_floor C vs) n a U B HP H stk PG G s` by
