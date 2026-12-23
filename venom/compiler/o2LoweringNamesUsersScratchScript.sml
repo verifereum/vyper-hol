@@ -1614,6 +1614,72 @@ Proof
   fs[peak_copy_step_def, EVERY_MEM] >> metis_tac[]
 QED
 
+Theorem restore_typed_array_child_avoids_parent_labels:
+  header = fresh_label_output h_tag start.cs_next_label /\
+  body_label = fresh_label_output b_tag (start.cs_next_label + 1) /\
+  exit = fresh_label_output e_tag (start.cs_next_label + 2) /\
+  child = typed_array_loop_start start header body_label exit len_op dst src dsize ssize /\
+  out_st = typed_array_loop_finish counter header exit after /\
+  compile_state_ok out_st /\
+  compile_store_memory_typed cenv dst_arg elem src_arg src_ty child = ((),after) /\
+  MEM i (added_insts child after) /\ MEM lbl (extend_window_targets i) ==>
+  MEM lbl (added_labels child after) /\ ~MEM lbl [header;body_label;exit]
+Proof
+  strip_tac >>
+  `child.cs_current_bb NOTIN compiler_labels_future child.cs_next_label` by
+    simp[typed_array_loop_start_def, fresh_label_output_in_future] >>
+  `MEM lbl (added_labels child after)` by metis_tac[restore_typed_child_targets] >>
+  simp[] >>
+  `compile_state_ok after /\ exit NOTIN bound_labels after` by
+    metis_tac[restore_typed_array_finish_state_ok] >>
+  `cs_extends child after` by
+    metis_tac[ci_mono_def, cj 1 ci_mono_typed_memory_family, pairTheory.SND] >>
+  `header IN bound_labels child /\ body_label IN bound_labels child` by
+    simp[typed_array_loop_start_def, bound_labels_def] >>
+  metis_tac[restore_child_labels_disjoint]
+QED
+
+Theorem restore_typed_array_parent_read_inventory:
+  child = typed_array_loop_start start header body_label exit len_op dst src dsize ssize /\
+  out_st = typed_array_loop_finish (compiler_var_name start.cs_next_var 0) header exit after /\
+  compile_store_memory_typed cenv (Var (compiler_var_name start.cs_next_var 6)) elem
+    (Var (compiler_var_name start.cs_next_var 5)) src_ty child = ((),after) /\
+  j < 7 /\ v = compiler_var_name start.cs_next_var j /\
+  MEM i (added_insts start out_st) /\ MEM (Var v) i.inst_operands ==>
+  MEM i (added_insts start child) \/
+  ((j = 5 \/ j = 6) /\ MEM i (added_insts child after)) \/
+  (j = 0 /\ MEM i (added_insts after out_st))
+Proof
+  strip_tac >>
+  `ci_mono child after` by metis_tac[cj 1 ci_mono_typed_memory_family, pairTheory.SND] >>
+  `child.cs_next_var = start.cs_next_var + 7 /\ child.cs_next_var <= after.cs_next_var /\
+    cs_extends child after` by fs[typed_array_loop_start_def, ci_mono_def] >>
+  `cs_extends start child /\ cs_extends after out_st` by
+    simp[typed_array_loop_start_extends, typed_array_loop_finish_extends] >>
+  `cs_extends start after` by metis_tac[cs_extends_trans] >>
+  `added_insts start out_st =
+    (added_insts start child ++ added_insts child after) ++ added_insts after out_st` by
+    metis_tac[compilerInstructionSuffixTheory.added_insts_append] >>
+  `!k. k < 7 ==> not_fresh_at child (compiler_var_name start.cs_next_var k)` by
+    (fs[not_fresh_at_def, compiler_var_name_def, restore_counter_name_inj] >> decide_tac) >>
+  `!k. v = compiler_var_name start.cs_next_var k <=> j = k` by
+    simp[compiler_var_name_def, restore_counter_name_inj] >>
+  qpat_x_assum `MEM i (added_insts start out_st)` mp_tac >>
+  asm_simp_tac bool_ss [MEM_APPEND] >> strip_tac >> simp[]
+  >- (drule_then mp_tac restore_typed_child_old_reads >>
+      simp[stackPlanTypesTheory.is_label_operand_def] >> metis_tac[DECIDE ``5 < 7 /\ 6 < 7``]) >>
+  `not_fresh_at after v` by metis_tac[loweringShapeDefsTheory.not_fresh_at_mono] >>
+  `v <> compiler_var_name after.cs_next_var 0` by
+    (qpat_assum `not_fresh_at after v`
+       (qspec_then `after.cs_next_var` mp_tac o REWRITE_RULE [not_fresh_at_def]) >>
+     simp[compiler_var_name_def]) >>
+  qpat_x_assum `MEM i (added_insts after (typed_array_loop_finish _ _ _ _))` mp_tac >>
+  simp[typed_array_loop_finish_def, typed_array_loop_counter_def, added_insts_def,
+       state_insts_def, all_blocks_def, DROP_APPEND, DROP_LENGTH_TOO_LONG,
+       DECIDE ``m + n - (m + (n + k)) = 0``] >>
+  strip_tac >> gvs[mk_inst_def] >> metis_tac[]
+QED
+
 Theorem restore_typed_array_latch_instance:
   child = typed_array_loop_start start header body_label exit len_op dst src dsize ssize /\
   out_st = typed_array_loop_finish (compiler_var_name start.cs_next_var 0) header exit after /\
