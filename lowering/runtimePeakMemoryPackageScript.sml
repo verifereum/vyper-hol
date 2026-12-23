@@ -2942,7 +2942,8 @@ Theorem runtime_region_step_slice_windows_with_restore:
     (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
     ?b0 i mids. peak_restore_region a b b0 i mids bk r /\
       peak_new_position a b b0 i /\
-      witness (EL i b0.bb_instructions) (EL r bk.bb_instructions)) /\
+      witness (EL i b0.bb_instructions)
+        (extendRestoreGeometry$inl_restore_interior b0 i mids bk r) (EL r bk.bb_instructions)) /\
   EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future a.cs_next_label)
           (extend_window_targets i)) (state_insts a) /\
   (!lbl. lbl IN allowed ==> lbl NOTIN compiler_labels_future a.cs_next_label) /\
@@ -2953,21 +2954,23 @@ Theorem runtime_region_step_slice_windows_with_restore:
     !bk r. MEM bk fn.fn_blocks /\ r < LENGTH bk.bb_instructions /\
       (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
       ?b0 i mids. extend_restore_ok fn.fn_blocks b0 i mids bk r /\
-        witness (EL i b0.bb_instructions) (EL r bk.bb_instructions)
+        witness (EL i b0.bb_instructions)
+        (extendRestoreGeometry$inl_restore_interior b0 i mids bk r) (EL r bk.bb_instructions)
 Proof
   strip_tac >> fs[peak_target_region_step_def] >>
   `compile_state_ok b` by fs[peak_target_emit_step_def] >>
   `!bk r. MEM bk seg /\ r < LENGTH bk.bb_instructions /\
       (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
       ?b0 i mids. extend_restore_ok seg b0 i mids bk r /\
-        witness (EL i b0.bb_instructions) (EL r bk.bb_instructions)` by
+        witness (EL i b0.bb_instructions)
+        (extendRestoreGeometry$inl_restore_interior b0 i mids bk r) (EL r bk.bb_instructions)` by
     (qx_genl_tac [`bk`, `r`] >> strip_tac >>
      `peak_new_position a b bk r` by
        (mp_tac (Q.INST [`bb` |-> `bk`, `j` |-> `r`]
           runtime_region_slice_position) >> simp[]) >>
      qpat_x_assum `!x i. peak_new_position a b x i /\
                       (EL i x.bb_instructions).inst_opcode = SETFMP ==>
-                      ?y j mids. _ /\ _ /\ witness _ _`
+                      ?y j mids. _ /\ _ /\ witness _ _ _`
        (qspecl_then [`bk`, `r`] mp_tac) >> simp[] >> strip_tac >>
      `MEM b0 seg` by
        (qpat_assum `all_blocks b = _` (fn th => fs[peak_new_position_def, th]) >>
@@ -2998,7 +3001,7 @@ Theorem runtime_region_step_slice_windows:
   (HD seg).bb_label = a.cs_current_bb ==>
   !fn. fn.fn_blocks = seg ==> function_dalloca_windows window fn
 Proof
-  mp_tac (Q.INST [`witness` |-> `\_ _. T`]
+  mp_tac (Q.INST [`witness` |-> `\_ _ _. T`]
     runtime_region_step_slice_windows_with_restore) >>
   simp[peak_target_region_step_def] >> metis_tac[]
 QED
@@ -3048,7 +3051,7 @@ Proof
   `cs_extends a b` by fs[peak_target_region_step_def, peak_target_emit_step_def] >>
   `fn_has_code a b fn` by metis_tac[runtime_region_slice_has_code] >>
   qpat_x_assum `(_ /\ _) ==> !bk r. _` mp_tac >> simp[] >> strip_tac >>
-  mp_tac (Q.INST [`witness` |-> `\ai ri.
+  mp_tac (Q.INST [`witness` |-> `\ai (inside:instruction list) ri.
     ?ce dst loc elem cap sty vv st st'.
       cs_extends a st /\ cs_extends st st' /\ cs_extends st' b /\ compile_state_ok st /\
       compile_extend_array ce dst loc elem cap sty vv st = ((),st') /\
@@ -3085,7 +3088,8 @@ Theorem runtime_internal_region_segment_with_restore[local]:
     (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
     ?b0 i mids. peak_restore_region start fin b0 i mids bk r /\
       peak_new_position start fin b0 i /\
-      witness (EL i b0.bb_instructions) (EL r bk.bb_instructions)) ==>
+      witness (EL i b0.bb_instructions)
+        (extendRestoreGeometry$inl_restore_interior b0 i mids bk r) (EL r bk.bb_instructions)) ==>
   compile_state_ok fin /\
   EVERY (\i. EVERY (\k. k NOTIN compiler_labels_future fin.cs_next_label)
           (extend_window_targets i)) (state_insts fin) /\
@@ -3097,7 +3101,8 @@ Theorem runtime_internal_region_segment_with_restore[local]:
           !bk r. MEM bk fn.fn_blocks /\ r < LENGTH bk.bb_instructions /\
             (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
             ?b0 i mids. extend_restore_ok fn.fn_blocks b0 i mids bk r /\
-              witness (EL i b0.bb_instructions) (EL r bk.bb_instructions)
+              witness (EL i b0.bb_instructions)
+        (extendRestoreGeometry$inl_restore_interior b0 i mids bk r) (EL r bk.bb_instructions)
 Proof
   strip_tac >>
   drule_all emitHelperPropsTheory.compile_state_ok_new_block >> strip_tac >>
@@ -3168,7 +3173,8 @@ Triviality runtime_internal_region_segments_with_code_ready:
         peak_new_position s t bk j /\ (EL j bk.bb_instructions).inst_opcode = SETFMP ==>
         ?b0 i mids. peak_restore_region s t b0 i mids bk j /\
           peak_new_position s t b0 i /\
-          slice_witness s t (EL i b0.bb_instructions) (EL j bk.bb_instructions)) ints ==>
+          slice_witness s t (EL i b0.bb_instructions)
+        (extendRestoreGeometry$inl_restore_interior b0 i mids bk j) (EL j bk.bb_instructions)) ints ==>
     ?segs. all_blocks fin = all_blocks mid ++ FLAT segs /\
            LIST_REL (\d seg. seg <> [] /\ (HD seg).bb_label = FST d /\
                          EVERY (\bb. isPREFIX "@" bb.bb_label) (TL seg))
@@ -3178,8 +3184,10 @@ Triviality runtime_internal_region_segments_with_code_ready:
             (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
             ?b0 i mids start finish.
               extend_restore_ok fn.fn_blocks b0 i mids bk r /\
-              slice_witness start finish (EL i b0.bb_instructions) (EL r bk.bb_instructions) /\
-              (ALL_DISTINCT (fn_labels fn) ==> fn_has_code start finish fn)) segs
+              slice_witness start finish (EL i b0.bb_instructions)
+        (extendRestoreGeometry$inl_restore_interior b0 i mids bk r) (EL r bk.bb_instructions) /\
+              (ALL_DISTINCT (fn_labels fn) ==> fn_has_code start finish fn) /\
+        (!inst. MEM inst (fn_insts fn) ==> MEM inst (state_insts finish))) segs
 Proof
   Induct
   >- (simp[compile_internal_fn_bodies_def, comp_return_def, internal_fn_descriptors_def] >>
@@ -3211,6 +3219,10 @@ Proof
   `REVERSE start.cs_blocks = all_blocks mid` by gvs[new_block_def, all_blocks_def] >>
   `!func. func.fn_blocks = seg /\ ALL_DISTINCT (fn_labels func) ==>
     fn_has_code start cut func` by metis_tac[runtime_region_slice_has_code] >>
+  `!func inst. func.fn_blocks = seg /\ MEM inst (fn_insts func) ==>
+    MEM inst (state_insts cut)` by
+    (rpt strip_tac >> gvs[fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
+      state_insts_def, MAP_APPEND, FLAT_APPEND]) >>
   qexists_tac `seg::segs` >> fs[APPEND_ASSOC] >>
   rpt strip_tac >> first_x_assum drule >> metis_tac[]
 QED
@@ -3249,7 +3261,7 @@ Theorem runtime_internal_region_segments_with_restore:
             ?b0 i mids. extend_restore_ok fn.fn_blocks b0 i mids bk r /\
               witness (EL i b0.bb_instructions) (EL r bk.bb_instructions)) segs
 Proof
-  mp_tac (Q.INST [`slice_witness` |-> `\_ _. witness`] runtime_internal_region_segments_with_code) >>
+  mp_tac (Q.INST [`slice_witness` |-> `\_ _ ai (inside:instruction list) ri. witness ai ri`] runtime_internal_region_segments_with_code) >>
   simp[] >> strip_tac >> rpt gen_tac >> strip_tac >>
   first_x_assum drule_all >> strip_tac >>
   qexists_tac `segs` >> fs[EVERY_MEM] >> metis_tac[]
@@ -3386,22 +3398,29 @@ Theorem runtime_order_region_with_code:
   (!bk r. MEM bk blocks /\ r < LENGTH bk.bb_instructions /\
      (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
      ?b0 i mids start finish. extend_restore_ok blocks b0 i mids bk r /\
-       slice_witness start finish (EL i b0.bb_instructions) (EL r bk.bb_instructions) /\
+       slice_witness start finish (EL i b0.bb_instructions)
+        (extendRestoreGeometry$inl_restore_interior b0 i mids bk r) (EL r bk.bb_instructions) /\
        (ALL_DISTINCT (fn_labels (func with fn_blocks := blocks)) ==>
-        fn_has_code start finish (func with fn_blocks := blocks))) /\
+        fn_has_code start finish (func with fn_blocks := blocks)) /\
+       (!inst. MEM inst (fn_insts (func with fn_blocks := blocks)) ==>
+         MEM inst (state_insts finish))) /\
   func.fn_blocks = order_abi_encode_blocks blocks ==>
   function_dalloca_windows window func /\
   !bk r. MEM bk func.fn_blocks /\ r < LENGTH bk.bb_instructions /\
     (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
     ?b0 i mids start finish. extend_restore_ok func.fn_blocks b0 i mids bk r /\
-      slice_witness start finish (EL i b0.bb_instructions) (EL r bk.bb_instructions) /\
-      (ALL_DISTINCT (fn_labels func) ==> fn_has_code start finish func)
+      slice_witness start finish (EL i b0.bb_instructions)
+        (extendRestoreGeometry$inl_restore_interior b0 i mids bk r) (EL r bk.bb_instructions) /\
+      (ALL_DISTINCT (fn_labels func) ==> fn_has_code start finish func) /\
+      (!inst. MEM inst (fn_insts func) ==> MEM inst (state_insts finish))
 Proof
   strip_tac >>
-  mp_tac (Q.INST [`witness` |-> `\ai ri.
-    ?lo hi. slice_witness lo hi ai ri /\
+  mp_tac (Q.INST [`witness` |-> `\ai inside ri.
+    ?lo hi. slice_witness lo hi ai inside ri /\
       (ALL_DISTINCT (fn_labels (func with fn_blocks := blocks)) ==>
-       fn_has_code lo hi (func with fn_blocks := blocks))`]
+       fn_has_code lo hi (func with fn_blocks := blocks)) /\
+      (!inst. MEM inst (fn_insts (func with fn_blocks := blocks)) ==>
+        MEM inst (state_insts hi))`]
     function_dalloca_windows_order_abi_encode_blocks_with_restore) >>
   simp[] >> (impl_tac >- metis_tac[]) >> strip_tac >> simp[] >>
   `ALL_DISTINCT (fn_labels func) =
@@ -3410,7 +3429,9 @@ Proof
      irule ALL_DISTINCT_PERM >> irule PERM_MAP >> simp[order_abi_encode_blocks_perm]) >>
   rpt strip_tac >> first_x_assum drule_all >> strip_tac >>
   qexistsl_tac [`b0`, `i`, `mids`, `lo`, `hi`] >> simp[] >>
-  metis_tac[bodyFullShadowInternalCodeTheory.fn_has_code_ordered_blocks, fn_labels_def]
+  conj_tac
+  >- metis_tac[bodyFullShadowInternalCodeTheory.fn_has_code_ordered_blocks, fn_labels_def] >>
+  fs[fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks_iff, order_abi_encode_blocks_mem]
 QED
 
 Triviality runtime_finish_region_package_with_code_ready:
@@ -3421,7 +3442,8 @@ Triviality runtime_finish_region_package_with_code_ready:
     ?b0 i mids. peak_restore_region (initial_compile_state lbl) mid b0 i mids bk r /\
       peak_new_position (initial_compile_state lbl) mid b0 i /\
       slice_witness (initial_compile_state lbl) mid
-        (EL i b0.bb_instructions) (EL r bk.bb_instructions)) /\
+        (EL i b0.bb_instructions)
+        (extendRestoreGeometry$inl_restore_interior b0 i mids bk r) (EL r bk.bb_instructions)) /\
   (!k. k IN a ==> isPREFIX "fn_" k) /\
   (!k. k IN p ==> isPREFIX "fn_" k) /\
   compile_internal_fn_bodies ints mid = (r,fin) /\ entry_ok mid /\
@@ -3441,7 +3463,8 @@ Triviality runtime_finish_region_package_with_code_ready:
       peak_new_position s t bk j /\ (EL j bk.bb_instructions).inst_opcode = SETFMP ==>
       ?b0 i mids. peak_restore_region s t b0 i mids bk j /\
         peak_new_position s t b0 i /\
-        slice_witness s t (EL i b0.bb_instructions) (EL j bk.bb_instructions)) ints /\
+        slice_witness s t (EL i b0.bb_instructions)
+        (extendRestoreGeometry$inl_restore_interior b0 i mids bk j) (EL j bk.bb_instructions)) ints /\
   extract_context_with_internals lbl ints fin = SOME (ctx,data) /\
   ALL_DISTINCT (ctx_fn_names ctx) /\
   EVERY (\fn. ALL_DISTINCT (fn_labels fn)) ctx.ctx_functions ==>
@@ -3449,8 +3472,10 @@ Triviality runtime_finish_region_package_with_code_ready:
     !bk r. MEM bk fn.fn_blocks /\ r < LENGTH bk.bb_instructions /\
       (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
       ?b0 i mids start finish. extend_restore_ok fn.fn_blocks b0 i mids bk r /\
-        slice_witness start finish (EL i b0.bb_instructions) (EL r bk.bb_instructions) /\
-        (ALL_DISTINCT (fn_labels fn) ==> fn_has_code start finish fn)
+        slice_witness start finish (EL i b0.bb_instructions)
+        (extendRestoreGeometry$inl_restore_interior b0 i mids bk r) (EL r bk.bb_instructions) /\
+        (ALL_DISTINCT (fn_labels fn) ==> fn_has_code start finish fn) /\
+        (!inst. MEM inst (fn_insts fn) ==> MEM inst (state_insts finish))
 Proof
   disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
   `ALL_DISTINCT (MAP FST (internal_fn_descriptors ints))` by
@@ -3535,7 +3560,12 @@ Proof
         (qspecl_then [`bk`, `j`] mp_tac) >>
       (impl_tac >- simp[]) >> strip_tac >>
       qexistsl_tac [`b0`, `i`, `mids`, `initial_compile_state lbl`, `mid`] >>
-      gvs[initial_compile_state_def]) >>
+      gvs[initial_compile_state_def] >> qx_gen_tac `xins` >> disch_tac >>
+      `MEM xins (state_insts mid)` suffices_by
+        simp[NoAsms, state_insts_def, all_blocks_def, MAP_APPEND, FLAT_APPEND] >>
+      pure_rewrite_tac[state_insts_def, all_blocks_def] >>
+      qpat_assum `REVERSE mid.cs_blocks ++ _ = _` SUBST1_TAC >>
+      fs[fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]) >>
   irule runtime_order_region_with_code >>
   qexists_tac `seg` >> simp[] >>
   qpat_x_assum `EVERY _ segs` (mp_tac o SIMP_RULE bool_ss [EVERY_MEM]) >>
@@ -3578,8 +3608,10 @@ Theorem runtime_finish_region_package_with_scoped_code:
     !bk j. MEM bk fn.fn_blocks /\ j < LENGTH bk.bb_instructions /\
       (EL j bk.bb_instructions).inst_opcode = SETFMP ==>
       ?b0 i mids start finish. extend_restore_ok fn.fn_blocks b0 i mids bk j /\
-        peak_scoped_extend_run mods start finish (EL i b0.bb_instructions) (EL j bk.bb_instructions) /\
-        (ALL_DISTINCT (fn_labels fn) ==> fn_has_code start finish fn)
+        peak_scoped_extend_run mods start finish (EL i b0.bb_instructions)
+        (extendRestoreGeometry$inl_restore_interior b0 i mids bk j) (EL j bk.bb_instructions) /\
+        (ALL_DISTINCT (fn_labels fn) ==> fn_has_code start finish fn) /\
+        (!inst. MEM inst (fn_insts fn) ==> MEM inst (state_insts finish))
 Proof
   disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
   mp_tac (Q.INST [`entry_ok` |-> `shape_state`,
@@ -3652,7 +3684,7 @@ Theorem runtime_finish_region_package_with_extend_runs:
   !fn. MEM fn ctx.ctx_functions ==> function_dalloca_windows_with_extend_runs w fn
 Proof
   simp_tac bool_ss [] >> disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
-  mp_tac (Q.INST [`slice_witness` |-> `\s t ai ri.
+  mp_tac (Q.INST [`slice_witness` |-> `\s t ai (inside:instruction list) ri.
     ?ce dst loc elem cap sty vv st st'.
       cs_extends s st /\ cs_extends st st' /\ cs_extends st' t /\ compile_state_ok st /\
       compile_extend_array ce dst loc elem cap sty vv st = ((),st') /\
@@ -3715,7 +3747,7 @@ Theorem runtime_finish_region_package_with_restore:
       ?b0 i mids. extend_restore_ok fn.fn_blocks b0 i mids bk r /\
         witness (EL i b0.bb_instructions) (EL r bk.bb_instructions)
 Proof
-  strip_tac >> mp_tac (Q.INST [`lbl` |-> `"__entry"`, `slice_witness` |-> `\_ _. witness`] runtime_finish_region_package_with_code) >>
+  strip_tac >> mp_tac (Q.INST [`lbl` |-> `"__entry"`, `slice_witness` |-> `\_ _ ai (inside:instruction list) ri. witness ai ri`] runtime_finish_region_package_with_code) >>
   simp_tac bool_ss [] >> (impl_tac >- fs[lowering_context_ok_def, EVERY_MEM]) >>
   strip_tac >> rpt strip_tac >> first_x_assum drule >> metis_tac[]
 QED

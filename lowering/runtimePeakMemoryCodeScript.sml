@@ -42,13 +42,13 @@ Theorem function_dalloca_windows_order_abi_encode_blocks_with_restore:
   (!bk r. MEM bk blocks /\ r < LENGTH bk.bb_instructions /\
      (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
      ?b0 i mids. extend_restore_ok blocks b0 i mids bk r /\
-       witness (EL i b0.bb_instructions) (EL r bk.bb_instructions)) /\
+       witness (EL i b0.bb_instructions) (inl_restore_interior b0 i mids bk r) (EL r bk.bb_instructions)) /\
   func.fn_blocks = order_abi_encode_blocks blocks ==>
   function_dalloca_windows window func /\
   !bk r. MEM bk func.fn_blocks /\ r < LENGTH bk.bb_instructions /\
     (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
     ?b0 i mids. extend_restore_ok func.fn_blocks b0 i mids bk r /\
-      witness (EL i b0.bb_instructions) (EL r bk.bb_instructions)
+      witness (EL i b0.bb_instructions) (inl_restore_interior b0 i mids bk r) (EL r bk.bb_instructions)
 Proof
   strip_tac >> fs[function_dalloca_windows_def, dalloca_region_at_def,
     loweringCallBudgetHistoryTheory.extend_restore_ok_def, LET_THM,
@@ -60,7 +60,7 @@ Theorem function_dalloca_windows_order_abi_encode_blocks:
   func.fn_blocks = order_abi_encode_blocks blocks ==>
   function_dalloca_windows window func
 Proof
-  mp_tac (Q.INST [`witness` |-> `\_ _. T`]
+  mp_tac (Q.INST [`witness` |-> `\_ _ _. T`]
     function_dalloca_windows_order_abi_encode_blocks_with_restore) >>
   simp[function_dalloca_windows_def] >> metis_tac[]
 QED
