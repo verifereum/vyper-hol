@@ -38,7 +38,9 @@ Definition fmp_stretch_root_def:
     code_layout_valid vs' /\
     fmp_stage_input D X (fmp_src_root vs' fmp gs) /\
     fmp_variant_room (SOME fmp) X' vs' /\
-    max_live_eom X = SOME eom /\ max_live_eom X' = SOME eom
+    max_live_eom X = SOME eom /\ max_live_eom X' = SOME eom /\
+    (vs'.vs_call_ctx.cc_static ==>
+     !fuel u. run_context fuel X (fmp_src_root vs' fmp gs) <> Abort ExHalt_abort u)
 End
 
 (* Pair saved frames up to their gas-reading lists. *)
