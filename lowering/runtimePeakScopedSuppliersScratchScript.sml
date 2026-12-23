@@ -1416,7 +1416,10 @@ val interior_peak_extend_ordered_window = ``
   ?b0 a mids bk r prefix.
     peak_restore_region st st' b0 a mids bk r /\
     added_insts st st' = prefix ++ [EL a b0.bb_instructions] ++
-      inl_restore_interior b0 a mids bk r ++ [EL r bk.bb_instructions]
+      inl_restore_interior b0 a mids bk r ++ [EL r bk.bb_instructions] /\
+    peak_new_position st st' b0 a /\
+    (!bb j. peak_new_position st st' bb j /\
+      (EL j bb.bb_instructions).inst_opcode = SETFMP ==> bb = bk /\ j = r)
 ``;
 
 val interior_runtime_internal_region_segments_with_code_ready = ``
@@ -1560,6 +1563,23 @@ val interior_peak_target_region_step_compose_with_restore = ``
   ^interior_target_restore_witnesses (witness a c) allowed a c
 ``;
 
+val interior_peak_target_region_step_fresh_label_scope_with_restore = ``
+  !st suffix lbl mid window allowed binds fin witness.
+  compile_state_ok st /\ fresh_label suffix st = (lbl,mid) /\
+  peak_target_region_step window (lbl INSERT allowed) (lbl INSERT binds) mid fin /\
+  ^interior_target_restore_witnesses (witness mid fin) (lbl INSERT allowed) mid fin /\
+  (!ai inside ri. witness mid fin ai inside ri ==> witness st fin ai inside ri) ==>
+  peak_target_region_step window allowed binds st fin /\
+  ^interior_target_restore_witnesses (witness st fin) allowed st fin
+``;
+
+val interior_peak_target_region_step_no_restore_with_witness = ``
+  !window allowed binds st st' witness.
+  peak_target_region_step window allowed binds st st' /\
+  EVERY (\i. i.inst_opcode <> SETFMP) (added_insts st st') ==>
+  ^interior_target_restore_witnesses witness allowed st st'
+``;
+
 val interior_runtime_region_step_slice_windows_with_restore = ``
   !a b window allowed binds witness seg.
   compile_state_ok a /\ a.cs_current_insts = [] /\
@@ -1637,7 +1657,7 @@ val interior_function_dalloca_windows_order_abi_encode_blocks_with_restore = ``
           (EL r bk.bb_instructions)
 ``;
 
-val interior_peak_target_restore_transport = ``
+val interior_peak_target_restore_transport_interior = ``
   !a b b0 i mids bk j allowed c.
   peak_restore_region a b b0 i mids bk j /\ compile_state_ok b /\
   peak_target_emit_step allowed b c /\
@@ -1673,6 +1693,53 @@ val interior_peak_target_scoped_runs_after_plain_prefix = ``
   (!lbl. lbl IN more /\ lbl NOTIN t ==>
       lbl NOTIN compiler_labels_future b.cs_next_label) ==>
   ^interior_peak_region_with_scoped_extend_runs mods w t p a c
+``;
+
+val interior_unscoped_extend_run_adapter = ``
+  \first last ai (inside:instruction list) ri.
+    ?ce dst loc elem cap src_ty src_vv st st'.
+      cs_extends first st /\ cs_extends st st' /\ cs_extends st' last /\
+      compile_state_ok st /\
+      compile_extend_array ce dst loc elem cap src_ty src_vv st = ((),st') /\
+      MEM ai (added_insts st st') /\ MEM ri (added_insts st st')
+``;
+
+val interior_peak_region_with_extend_runs = ``
+\window allowed binds st st'.
+    peak_target_region_step window allowed binds st st' /\
+    ^interior_target_restore_witnesses (^interior_unscoped_extend_run_adapter st st') allowed st st'
+``;
+
+val interior_peak_target_region_step_compose_extend_runs = ``
+  !window allowed binds a b c.
+  peak_target_region_step window allowed binds a b /\
+  peak_target_region_step window allowed binds b c /\
+  ^interior_target_restore_witnesses (^interior_unscoped_extend_run_adapter a b) allowed a b /\
+  ^interior_target_restore_witnesses (^interior_unscoped_extend_run_adapter b c) allowed b c ==>
+  peak_target_region_step window allowed binds a c /\
+  ^interior_target_restore_witnesses (^interior_unscoped_extend_run_adapter a c) allowed a c
+``;
+
+val interior_peak_compile_extend_array_step_with_run = ``
+  !st st' cenv dst loc elem cap src_ty src_vv window.
+  compile_state_ok st /\
+  compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') ==>
+  peak_target_region_step window {} {} st st' /\
+  ^interior_target_restore_witnesses (^interior_unscoped_extend_run_adapter st st') {} st st'
+``;
+
+val interior_peak_target_region_fresh_label_extend_runs = ``
+  !st suffix lbl mid window allowed binds fin.
+  compile_state_ok st /\ fresh_label suffix st = (lbl,mid) /\
+  ^interior_peak_region_with_extend_runs window (lbl INSERT allowed) (lbl INSERT binds) mid fin ==>
+  ^interior_peak_region_with_extend_runs window allowed binds st fin
+``;
+
+val interior_peak_target_region_step_no_restore_runs = ``
+  !window allowed binds st st'.
+    peak_target_region_step window allowed binds st st' /\
+    EVERY (\i. i.inst_opcode <> SETFMP) (added_insts st st') ==>
+    ^interior_target_restore_witnesses (^interior_unscoped_extend_run_adapter st st') allowed st st'
 ``;
 
 val interior_peak_scoped_extend_run_weaken_start = ``
@@ -1981,12 +2048,20 @@ val _ = List.app (fn (name, tm) =>
   ("interior_runtime_finish_region_package_with_code_ready", interior_runtime_finish_region_package_with_code_ready),
   ("interior_target_restore_witnesses", interior_target_restore_witnesses),
   ("interior_peak_target_region_step_compose_with_restore", interior_peak_target_region_step_compose_with_restore),
+  ("interior_peak_target_region_step_fresh_label_scope_with_restore", interior_peak_target_region_step_fresh_label_scope_with_restore),
+  ("interior_peak_target_region_step_no_restore_with_witness", interior_peak_target_region_step_no_restore_with_witness),
   ("interior_runtime_region_step_slice_windows_with_restore", interior_runtime_region_step_slice_windows_with_restore),
   ("interior_runtime_internal_region_segment_with_restore", interior_runtime_internal_region_segment_with_restore),
   ("interior_function_dalloca_windows_order_abi_encode_blocks_with_restore", interior_function_dalloca_windows_order_abi_encode_blocks_with_restore),
-  ("interior_peak_target_restore_transport", interior_peak_target_restore_transport),
+  ("interior_peak_target_restore_transport_interior", interior_peak_target_restore_transport_interior),
   ("interior_peak_target_region_step_compose_scoped_extend_runs", interior_peak_target_region_step_compose_scoped_extend_runs),
   ("interior_peak_target_scoped_runs_after_plain_prefix", interior_peak_target_scoped_runs_after_plain_prefix),
+  ("interior_unscoped_extend_run_adapter", interior_unscoped_extend_run_adapter),
+  ("interior_peak_region_with_extend_runs", interior_peak_region_with_extend_runs),
+  ("interior_peak_target_region_step_compose_extend_runs", interior_peak_target_region_step_compose_extend_runs),
+  ("interior_peak_compile_extend_array_step_with_run", interior_peak_compile_extend_array_step_with_run),
+  ("interior_peak_target_region_fresh_label_extend_runs", interior_peak_target_region_fresh_label_extend_runs),
+  ("interior_peak_target_region_step_no_restore_runs", interior_peak_target_region_step_no_restore_runs),
   ("interior_peak_scoped_extend_run_weaken_start", interior_peak_scoped_extend_run_weaken_start),
   ("interior_peak_scoped_extend_run_append", interior_peak_scoped_extend_run_append),
   ("fence_peak_scoped_extend_run", fence_peak_scoped_extend_run),
