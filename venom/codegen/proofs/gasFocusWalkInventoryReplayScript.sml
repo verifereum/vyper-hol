@@ -8782,10 +8782,15 @@ Resume focus_stopped_filling_replay_for[static_source_data]:
     ctx_pass_stage rpolicy (CFP_Simple VP_CFGNormalization) (o1_walk_view rpolicy 8)
     (stage 8) (stage 9)` by
     (qpat_assum `!k. k < 9 ==> ctx_pass_stage _ _ _ _ _`
-       (fn th => map_every (fn k => qspec_then k mp_tac th) [`7`,`8`]) >>
-     simp_tac pure_ss [EVAL ``EL 7 o1_fn_passes``, EVAL ``EL 8 o1_fn_passes``,
-       EVAL ``(7:num) < 9``, EVAL ``(8:num) < 9``, EVAL ``SUC 7``, EVAL ``SUC 8``] >>
-     rpt disch_tac >> rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE fs[NoAsms])) >>
+       (fn stages =>
+         let
+           val dft = MP (Q.SPEC `7` stages) (EQT_ELIM (EVAL ``(7:num) < 9``))
+           val cfg = MP (Q.SPEC `8` stages) (EQT_ELIM (EVAL ``(8:num) < 9``))
+         in
+           ACCEPT_TAC (PURE_REWRITE_RULE
+             [EVAL ``EL 7 o1_fn_passes``, EVAL ``EL 8 o1_fn_passes``,
+              EVAL ``SUC 7``, EVAL ``SUC 8``] (CONJ dft cfg))
+         end)) >>
   `o1_pre 7 (stage 7) (stage 8)` by
     (qpat_assum `!k. k <= 9 ==> o1_ctx_shape _ /\ _`
        (fn th => map_every (fn k => qspec_then k mp_tac th) [`7`,`8`]) >>
