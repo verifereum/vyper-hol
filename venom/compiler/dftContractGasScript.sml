@@ -17,6 +17,7 @@
  *)
 Theory dftContractGas
 Ancestors
+  o2PassContract o2UnitShapeDefs dftPacketShapeFacts
   o1CtxShapeProps dftGasRequestRel decodeAbortProps
   dftGasOracleFromList dftGasOracleToList dftGasOracleSim dftGasOracleInv
   dftGasOracleDefs venomRetProps contextRawReachable ptrDiscipline passSimulationDefs
@@ -78,7 +79,7 @@ QED
 
 Theorem dft_fn_rel_stage:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
-  o1_ctx_shape C /\
+  o1_ctx_shape_at shape C /\
   EVERY (\fn. wf_ssa fn /\ EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts fn))
     C.ctx_functions /\
   EVERY fn_pseudos_prefix C.ctx_functions /\
@@ -91,10 +92,11 @@ Proof
     by metis_tac[] >>
   `MEM (EL n C.ctx_functions) C.ctx_functions` by metis_tac[EL_MEM] >>
   qabbrev_tac `f = EL n C.ctx_functions` >>
-  `o1_fn_shape C f /\ wf_ssa f /\ EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts f) /\
+  `o1_fn_shape_at shape C f /\ wf_ssa f /\ EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts f) /\
    fn_pseudos_prefix f` by
-    (fs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[]) >>
-  `wf_function f /\ fn_inst_wf f` by fs[o1_fn_shape_def] >>
+    (fs[EVERY_MEM] >> metis_tac[dft_packet_shape_member_fn]) >>
+  `wf_function f /\ fn_inst_wf f` by
+    (Cases_on `shape` >> fs[o1_fn_shape_at_def, o1_fn_shape_def]) >>
   drule_all dftScheduleOrderTheory.dft_fn_block_rel >> strip_tac >>
   gvs[dft_fn_rel_def]
 QED
@@ -171,27 +173,36 @@ Proof
   gvs[dead_result_rel_def]
 QED
 
+Theorem o1_ctx_shape_wf_functions_at:
+  o1_ctx_shape_at shape C ==> EVERY wf_function C.ctx_functions
+Proof
+  simp[EVERY_MEM] >> metis_tac[dft_packet_shape_member_wf]
+QED
+
 Theorem o1_ctx_shape_wf_functions:
   o1_ctx_shape C ==> EVERY wf_function C.ctx_functions
 Proof
-  rw[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM]
+  ACCEPT_TAC (PURE_REWRITE_RULE [o1_ctx_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] o1_ctx_shape_wf_functions_at))
 QED
 
 (* dft_fn keeps wf_function on o1-shaped functions (dft_fn_wf_function). *)
 Theorem dft_ctx_wf_functions:
-  o1_ctx_shape C /\ C'.ctx_functions = MAP dft_fn C.ctx_functions ==>
+  o1_ctx_shape_at shape C /\ C'.ctx_functions = MAP dft_fn C.ctx_functions ==>
   EVERY wf_function C'.ctx_functions
 Proof
-  rw[EVERY_MEM, MEM_MAP] >> irule dftLiftingTheory.dft_fn_wf_function >>
-  gvs[o1_ctx_shape_def, EVERY_MEM] >> first_x_assum drule >>
-  simp[o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM]
+  rw[EVERY_MEM, MEM_MAP] >>
+  drule_all_then assume_tac inv_source_inst_shape_at >>
+  drule_at (Pat `EVERY (inst_shape_ok_at _) _`) dftLiftingTheory.dft_fn_wf_function_at >>
+  drule_all dft_packet_shape_member_fn >>
+  Cases_on `shape` >> simp[o1_fn_shape_at_def, o1_fn_shape_def]
 QED
 
 (* Replay the target list's oracle in source order, with both reachability lifts. *)
-Theorem dft_ctx_gas_replay_witness:
+Theorem dft_ctx_gas_replay_witness_at:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
-  o1_ctx_shape C ==>
+  o1_ctx_shape_at shape C ==>
   ?orc rds. FINITE {e | orc e <> 0w} /\
     (!fuel. gas_res_rel (run_context fuel C' s) (ev_context orc fuel C' s)) /\
     (!fn inst t. raw_reachable s C' fn inst t ==>
@@ -208,7 +219,7 @@ Proof
   `C'.ctx_functions = MAP dft_fn C.ctx_functions` by
     metis_tac[dft_ctx_functions_map] >>
   drule dft_ctx_block_ids_distinct >> strip_tac >>
-  drule_all o1_ctx_shape_wf_functions >> strip_tac >>
+  drule_all o1_ctx_shape_wf_functions_at >> strip_tac >>
   drule_all dft_ctx_wf_functions >> strip_tac >>
   mp_tac (Q.INST [`ctx` |-> `C'`, `s` |-> `s`] gas_oracle_from_list) >>
   (impl_tac >- simp[]) >> strip_tac >>
@@ -216,6 +227,26 @@ Proof
   (impl_tac >- simp[]) >> strip_tac >>
   rename1 `run_context _ C (s with vs_gas_readings := rds)` >>
   qexistsl [`orc`, `rds`] >> asm_rewrite_tac[]
+QED
+
+Theorem dft_ctx_gas_replay_witness:
+  LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
+  LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
+  o1_ctx_shape C ==>
+  ?orc rds. FINITE {e | orc e <> 0w} /\
+    (!fuel. gas_res_rel (run_context fuel C' s) (ev_context orc fuel C' s)) /\
+    (!fn inst t. raw_reachable s C' fn inst t ==>
+      ?p d. ev_reachable orc s C' p d fn inst
+        (t with vs_gas_readings := s.vs_gas_readings) /\
+        gas_ahead_agree orc p d fn t) /\
+    (!fuel. gas_res_rel (run_context fuel C (s with vs_gas_readings := rds))
+      (ev_context orc fuel C s)) /\
+    (!p d fn inst t. ev_reachable orc s C p d fn inst t ==>
+      ?ws. raw_reachable (s with vs_gas_readings := rds) C fn inst
+        (t with vs_gas_readings := ws))
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [o1_ctx_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] dft_ctx_gas_replay_witness_at))
 QED
 
 Theorem gas_res_rel_terminates:
@@ -247,7 +278,7 @@ QED
 Triviality dft_source_create_stop:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
-  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
+  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape_at shape C /\
   ctx_labels_bound C s.vs_labels /\ o1_run_state_ok s /\
   (!p d fn inst u. ev_reachable orc s C p d fn inst u ==>
      lowered_mem_fact eom C fn inst u) /\
@@ -266,7 +297,7 @@ Proof
       `~decode_read_at fn inst t` by
         (strip_tac >> drule decodeAbortDefsTheory.decode_read_at_opcode >> simp[]) >>
       metis_tac[dftCreateHaltCoreTheory.halt_observation_paired_fact]) >>
-  drule_all inv_reachable_memory_observation_decode_or_create_halt >>
+  drule_all inv_reachable_memory_observation_decode_or_create_halt_at >>
   disch_then (qx_choosel_then [`fn`,`bb`,`bb'`] (map_every assume_tac o CONJUNCTS)) >>
   qpat_x_assum `(?sS. ev_reachable _ _ _ _ _ _ _ _ /\ _) \/ _`
     (DISJ_CASES_THEN2
@@ -324,10 +355,10 @@ Proof
   qexistsl_tac [`fn`,`bb`,`x`,`val_op`,`off_op`,`sz_op`,`salt_op`,`sz`] >> fs[]
 QED
 
-Theorem dft_replay_source_create_halt:
+Theorem dft_replay_source_create_halt_at:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
-  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
+  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape_at shape C /\
   ctx_labels_bound C vs'.vs_labels /\ o1_run_state_ok vs' /\
   (!p d fn inst u. ev_reachable orc vs' C p d fn inst u ==>
      lowered_mem_fact eom C fn inst u) /\
@@ -346,7 +377,7 @@ Proof
   strip_tac >>
   drule_all dft_source_create_stop >>
   disch_then (qx_choosel_then [`f`,`p0`,`d0`,`create`,`st`] strip_assume_tac) >>
-  `EVERY wf_function C.ctx_functions` by metis_tac[o1_ctx_shape_wf_functions] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[o1_ctx_shape_wf_functions_at] >>
   `create.inst_opcode <> GAS` by fs[MEM] >>
   `create.inst_opcode <> INVOKE` by fs[MEM] >>
   `!fuel. terminates (ev_context orc fuel C vs') ==>
@@ -371,6 +402,29 @@ Proof
   qexists_tac `u` >> simp[] >>
   mp_tac (Q.INST [`fn` |-> `f`, `s` |-> `st`, `x` |-> `create`] dft_create_abort_cause) >>
   simp[MEM]
+QED
+
+Theorem dft_replay_source_create_halt:
+  LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
+  LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
+  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
+  ctx_labels_bound C vs'.vs_labels /\ o1_run_state_ok vs' /\
+  (!p d fn inst u. ev_reachable orc vs' C p d fn inst u ==>
+     lowered_mem_fact eom C fn inst u) /\
+  ev_reachable orc vs' C' p d targetFn inst t /\ ~lowered_mem_fact eom C' targetFn inst t /\
+  (!fuel. gas_res_rel (run_context fuel C (vs' with vs_gas_readings := rds))
+                     (ev_context orc fuel C vs')) ==>
+  !n. terminates (run_context n C (vs' with vs_gas_readings := rds)) ==>
+    ?u. run_context n C (vs' with vs_gas_readings := rds) = Abort ExHalt_abort u /\
+      (oversized_create_abort C (Abort ExHalt_abort u) \/
+       u.vs_outcomes = [] /\ ~u.vs_call_ctx.cc_static /\
+       ?fn bb inst. MEM fn C.ctx_functions /\
+         lookup_block u.vs_current_bb fn.fn_blocks = SOME bb /\
+         get_instruction bb u.vs_inst_idx = SOME inst /\
+         MEM inst.inst_opcode [CREATE; CREATE2])
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [o1_ctx_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] dft_replay_source_create_halt_at))
 QED
 
 
@@ -813,7 +867,7 @@ Theorem ev_blocks_frame_sim_revert_payload:
   !fuel p d C C' fn fn' s.
     LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
     LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
-    o1_ctx_shape C /\ MEM fn C.ctx_functions /\ fn' = dft_fn fn /\
+    o1_ctx_shape_at shape C /\ MEM fn C.ctx_functions /\ fn' = dft_fn fn /\
     dft_fn_rel fn fn' /\ strict_dom_vars_defined fn s /\
     fn_reachable fn s.vs_current_bb /\ ctx_labels_bound C s.vs_labels /\
     (s.vs_call_ctx.cc_static ==> !f i l. MEM f C.ctx_functions /\
@@ -829,8 +883,10 @@ Proof
   Induct >- simp[Once ev_blocks_def, terminates_def] >>
   rpt gen_tac >> strip_tac >> conj_tac
   >- (Cases_on `s.vs_call_ctx.cc_static`
-      >- (irule ev_blocks_frame_sim_ready >> gvs[] >> first_assum ACCEPT_TAC)
-      >- (irule dftGasSimFuelTheory.ev_blocks_frame_sim >> simp[])) >>
+      >- (drule_at (Pat `o1_ctx_shape_at _ _`) ev_blocks_frame_sim_ready >>
+          disch_then irule >> gvs[] >> first_assum ACCEPT_TAC)
+      >- (drule_at (Pat `o1_ctx_shape_at _ _`) dftGasSimFuelTheory.ev_blocks_frame_sim >>
+          disch_then irule >> simp[])) >>
   Cases_on `lookup_block s.vs_current_bb fn.fn_blocks` >-
     (qpat_x_assum `terminates _` mp_tac >>
      simp[Once ev_blocks_def, terminates_def]) >>
@@ -994,7 +1050,7 @@ Finalise ev_blocks_frame_sim_revert_payload
 Theorem ev_function_frame_sim_revert_payload:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
-  o1_ctx_shape C /\ MEM fn C.ctx_functions /\ fn' = dft_fn fn /\
+  o1_ctx_shape_at shape C /\ MEM fn C.ctx_functions /\ fn' = dft_fn fn /\
   dft_fn_rel fn fn' /\ ctx_labels_bound C s.vs_labels /\
   (s.vs_call_ctx.cc_static ==> !f i l. MEM f C.ctx_functions /\
     MEM i (fn_insts f) /\ i.inst_opcode = CODECOPY /\
@@ -1010,7 +1066,9 @@ Proof
   Cases_on `fn_entry_label fn` >-
     (qpat_x_assum `terminates _` mp_tac >> simp[ev_function_def, terminates_def]) >>
   rename1 `fn_entry_label fn = SOME lbl` >>
-  simp[ev_function_def] >> irule ev_blocks_frame_sim_revert_payload >>
+  simp[ev_function_def] >>
+  drule_at (Pat `o1_ctx_shape_at _ _`) ev_blocks_frame_sim_revert_payload >>
+  disch_then irule >>
   simp[fn_reachable_def] >>
   qpat_x_assum `terminates _` mp_tac >> simp[ev_function_def] >>
   strip_tac >> conj_tac >- metis_tac[] >>
@@ -1020,7 +1078,7 @@ QED
 Theorem dft_ev_context_revert_payload:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
-  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
+  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape_at shape C /\
   ctx_labels_bound C s.vs_labels /\
   (s.vs_call_ctx.cc_static ==> !f i l. MEM f C.ctx_functions /\
     MEM i (fn_insts f) /\ i.inst_opcode = CODECOPY /\
@@ -1044,7 +1102,7 @@ Proof
   `terminates (ev_function orc fuel C fn (s with vs_prev_bb := NONE))` by
     simp[terminates_def] >>
   drule_at (Pat `terminates _`) ev_function_frame_sim_revert_payload >>
-  disch_then (qspec_then `dft_fn fn` mp_tac) >>
+  disch_then (qspecl_then [`shape`, `dft_fn fn`] mp_tac) >>
   simp[] >> metis_tac[]
 QED
 
