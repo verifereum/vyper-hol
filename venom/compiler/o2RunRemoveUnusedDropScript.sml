@@ -431,6 +431,42 @@ QED
 
 (* 2c. One deleted ALLOCA.  Owner: drop half; cites drop_alloca_skip_next,
    and decode_stop_head_opcode for no decode stop at an ALLOCA. *)
+Triviality ru_drop_saved_bound:
+  !U stk ts. drop_saved C' sites lo U stk ts /\
+    EVERY (\f. f.cf_state.vs_alloca_next <= limit) stk /\
+    MEM owner (MAP (\u. u.of_owner) U) /\ FLOOKUP sites (owner,aid) = SOME (b,c,z) ==>
+    b + z <= limit
+Proof
+  Induct >> simp[drop_saved_def] >> rpt strip_tac >> gvs[] >>
+  fs[drop_frame_def] >> res_tac >> decide_tac
+QED
+
+Triviality ru_drop_alloca_ghosts:
+  drop_ghosts lo fl sites target HP H PG G tn PG' G' tn' /\
+  i.inst_opcode = ALLOCA /\ i.inst_outputs = [out] /\ i.inst_operands = [Lit amount] /\
+  ~MEM out (fn_ir_vars target) /\
+  (!k. k IN new_site_bytes s u ==> lo <= k /\ k < fl) /\
+  (!id b c z k. FLOOKUP sites id = SOME (b,c,z) /\ k < z ==>
+                 b+k NOTIN new_site_bytes s u) ==>
+  drop_ghosts lo fl sites target HP (occurrence_step a HP H i u) PG
+    (step_prov PG G i u) (step_taint i s u tn) PG' G' tn'
+Proof
+  strip_tac >> simp[drop_ghosts_def,occurrence_step_def,step_prov_def,step_taint_def,
+                    o1FrameLockstepTheory.FLOOKUP_set_prov,
+                    frameRelocationMemoryTheory.allocation_mem_taint,
+                    out_taint_def,eval_operand_def,store_taint_def,adopt_reset_def,imm_taint_def] >>
+  fs[drop_ghosts_def] >> rpt conj_tac
+  >- (gen_tac >> Cases_on `MEM v (fn_ir_vars target)` >> Cases_on `v = out` >> gvs[])
+  >- (simp[FLOOKUP_EXT,FUN_EQ_THM,FLOOKUP_DRESTRICT,o2Keep2StepTheory.FLOOKUP_set_var_taint] >>
+      gen_tac >> Cases_on `x = out` >> gvs[]) >>
+  rpt strip_tac
+  >- (`i' NOTIN new_site_bytes s u` by (strip_tac >> res_tac >> decide_tac) >> fs[])
+  >- (`i' NOTIN new_site_bytes s u` by (strip_tac >> res_tac >> decide_tac) >> fs[]) >>
+  `b+k NOTIN new_site_bytes s u` by metis_tac[] >>
+  qpat_x_assum `!id b c z k. _ ==> (c+k IN tn'.t_mem <=> _)`
+    (qspecl_then [`id`,`b`,`c`,`z`,`k`] mp_tac) >> simp[]
+QED
+
 Theorem ru_drop_alloca_skip:
   ^drop_input /\ ^lo_facts ==>
   !stk PG G tn fn i s stk' PG' G' tn' fn' t.
@@ -444,7 +480,111 @@ Theorem ru_drop_alloca_skip:
       drop_aligned vs Ck C' lo D stk PG G1 tn1 fn i1 s1 stk' PG' G' tn' fn' t /\
       ~^(after_copy ``fn:ir_function`` ``s1:venom_state``)
 Proof
-  cheat
+  strip_tac >>
+  `o1_ctx_shape_at ShapeO2 Ck /\ EVERY (\fn. wf_ssa fn) Ck.ctx_functions` by
+    metis_tac[ru_drop_statics] >>
+  qpat_x_assum `Ck = _` kall_tac >>
+  rpt gen_tac >> strip_tac >>
+  `frame_reachable F vs Ck stk PG G tn fn i s` by
+    metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
+  `MEM fn Ck.ctx_functions` by metis_tac[frame_reachable_functions_member] >>
+  `wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn` by
+    fs[o1_ctx_shape_at_def,EVERY_MEM,o1_fn_shape_at_def] >>
+  `ssa_form fn` by fs[wf_ssa_def] >>
+  qhdtm_assum `drop_aligned` (strip_assume_tac o REWRITE_RULE [drop_aligned_def]) >>
+  `unused_alloca_drop fn fn'` by (gvs[drop_boundary_def]) >>
+  `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+        get_instruction bb s.vs_inst_idx = SOME i` by
+    (irule lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> fs[wf_function_def]) >>
+  `MEM bb fn.fn_blocks /\ MEM i bb.bb_instructions` by
+    (fs[get_instruction_def,AllCaseEqs()] >> metis_tac[venomExecProofsTheory.lookup_block_MEM,MEM_EL]) >>
+  drule ru_drop_lookup_filter >> disch_then (qspec_then `s.vs_current_bb` strip_assume_tac) >>
+  `i.inst_opcode = ALLOCA` by metis_tac[] >>
+  `inst_wf i` by (fs[fn_inst_wf_def] >> metis_tac[]) >>
+  `?amount out. i.inst_operands = [Lit amount] /\ i.inst_outputs = [out]` by
+    (fs[inst_wf_def] >> Cases_on `i.inst_outputs` >> gvs[LENGTH_EQ_NUM_compute]) >>
+  `~MEM out (fn_ir_vars fn')` by (irule drop_output_absent >> qexistsl_tac [`bb`,`fn`,`i`] >> simp[]) >>
+  `~decode_stop G tn fn s` by
+    (strip_tac >> drule_all decodeStopReachTheory.decode_stop_head_opcode >>
+     simp[decodeAbortDefsTheory.pure_decode_opcode_def,decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  `?u. step_inst 0 Ck i s = OK u` by
+    (simp[step_inst_non_invoke,step_inst_base_opcode_eqs,exec_alloca_def] >>
+     Cases_on `FLOOKUP s.vs_allocas i.inst_id` >> simp[] >> PairCases_on `x` >> simp[]) >>
+  `exec_alloca i s amount = OK u` by
+    metis_tac[o1LowerDloadPairedAllocationTheory.lower_dload_step_alloca] >>
+  `u.vs_current_bb = s.vs_current_bb /\ u.vs_initial_fmp = s.vs_initial_fmp` by
+    gvs[exec_alloca_def,AllCaseEqs(),update_var_def] >>
+  `?i1. active_inst fn i1 (u with vs_inst_idx := SUC s.vs_inst_idx)` by
+    metis_tac[o1LowerDloadReadinessTheory.ld_alloca_successor_active] >>
+  qabbrev_tac `s1 = u with vs_inst_idx := SUC s.vs_inst_idx` >>
+  `frame_reachable_while F ^not_stopped vs Ck stk PG (step_prov PG G i u)
+      (step_taint i s u tn) fn i1 s1` by
+    (simp[Abbr `s1`] >> irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_next)) >> simp[is_terminator_def] >>
+     metis_tac[]) >>
+  `EVERY wf_function Ck.ctx_functions` by fs[o1_ctx_shape_at_def,EVERY_MEM,o1_fn_shape_at_def] >>
+  `raw_reachable vs Ck fn i1 s1` by
+    metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted,frameRawProjectionTheory.frame_reachable_raw] >>
+  `raw_mem_ok Ck fn i1 s1` by
+    fs[src_inv_of_def,mem_inv_raw_reachable] >>
+  `u.vs_alloca_next < dimword (:256)` by fs[raw_mem_ok_def,Abbr `s1`] >>
+  `drop_boundary vs Ck C' lo D stk PG (step_prov PG G i u) (step_taint i s u tn)
+     fn i1 s1 t n a U (occurrence_sites_step a B i u) HP (occurrence_step a HP H i u) sites
+     (MAP (\f. f.cf_state) stk')` by
+    (simp[Abbr `s1`] >> irule drop_alloca_skip_next >> metis_tac[]) >>
+  qexistsl_tac [`step_prov PG G i u`,`step_taint i s u tn`,`i1`,`s1`] >> simp[Abbr `s1`] >>
+  conj_tac
+  >- (simp[drop_aligned_def] >> qexistsl_tac [`n`,`a`,`U`,`occurrence_sites_step a B i u`,
+          `HP`,`occurrence_step a HP H i u`,`sites`] >> gvs[] >>
+      irule ru_drop_alloca_ghosts >> simp[] >>
+      conj_tac
+      >- (gen_tac >> disch_tac >>
+          Cases_on `FLOOKUP s.vs_allocas i.inst_id`
+          >- (drule_all frameRelocationMemoryTheory.exec_alloca_fresh_fields >> strip_tac >>
+              `i.inst_id NOTIN FDOM s.vs_allocas` by fs[FLOOKUP_DEF] >>
+              drule_all frameRelocationMemoryTheory.new_site_bytes_fresh >> simp[] >> strip_tac >>
+              `lo <= s.vs_alloca_next` by fs[drop_boundary_def,drop_frame_def] >>
+              `FLOOKUP u.vs_allocas i.inst_id = SOME (s.vs_alloca_next,w2n amount)` by
+                simp[FLOOKUP_UPDATE] >>
+              Cases_on `ctx_has_dalloca Ck`
+              >- (`allocas_below_fmp (u with vs_inst_idx := SUC s.vs_inst_idx)` by (fs[ptr_discipline_of_def] >> res_tac) >>
+                  `(u with vs_inst_idx := SUC s.vs_inst_idx).vs_initial_fmp = vs.vs_initial_fmp` by metis_tac[ctxLookupAgreeTheory.raw_reachable_initial_fmp] >>
+                  `s.vs_alloca_next + w2n amount <= w2n vs.vs_initial_fmp` by
+                    (qpat_x_assum `allocas_below_fmp _` mp_tac >>
+                     simp[allocas_below_fmp_def] >> strip_tac >>
+                     first_x_assum (qspecl_then [`i.inst_id`,`s.vs_alloca_next`,`w2n amount`] mp_tac) >>
+                     fs[FLOOKUP_UPDATE]) >>
+                  gvs[dyn_floor_def] >> decide_tac) >>
+              gvs[dyn_floor_def,exec_alloca_def,AllCaseEqs(),update_var_def] >> decide_tac) >>
+          drule_all frameRelocationMemoryTheory.exec_alloca_cached_fields >> strip_tac >>
+          fs[frameRelocationMemoryTheory.new_site_bytes_unchanged]) >>
+      rpt strip_tac >>
+      `b + z <= s.vs_alloca_next` by
+        (fs[drop_boundary_def,ld_joint_core_def,ld_joint_geometry_def] >>
+         `id IN FDOM sites` by fs[FLOOKUP_DEF] >>
+         PairCases_on `id` >> gvs[] >>
+         Cases_on `id0 = a`
+         >- (gvs[drop_frame_def] >>
+             qpat_x_assum `!aid b c z. FLOOKUP sites (_,aid) = SOME (b,c,z) ==> b+z <= s.vs_alloca_next /\ _`
+               (qspecl_then [`id1`,`b`,`c`,`z`] mp_tac) >> simp[]) >>
+         `MEM id0 (MAP (\ofr:occurrence_frame. ofr.of_owner) U)` by
+           (qpat_assum `!id. id IN FDOM sites ==> _`
+              (fn th => qpat_assum `(id0,id1) IN FDOM sites` (mp_tac o MATCH_MP th)) >>
+            PURE_REWRITE_TAC [pairTheory.FST] >>
+            disch_then DISJ_CASES_TAC >> gvs[]) >>
+         irule ru_drop_saved_bound >>
+         qexistsl_tac [`C'`,`U`,`id1`,`c`,`lo`,`id0`,`sites`,`stk`,`MAP (\f. f.cf_state) stk'`] >>
+         gvs[] >>
+         qpat_assum `occ_frame_reachable _ _ _ _ _ _ _ _ s _ _ _ _ _ _`
+           (mp_tac o MATCH_MP o1LowerDloadStackFrontierTheory.ld_occ_saved_frontiers) >> fs[]) >>
+      Cases_on `FLOOKUP s.vs_allocas i.inst_id`
+      >- (drule_all frameRelocationMemoryTheory.exec_alloca_fresh_fields >> strip_tac >>
+          `i.inst_id NOTIN FDOM s.vs_allocas` by fs[FLOOKUP_DEF] >>
+          drule_all frameRelocationMemoryTheory.new_site_bytes_fresh >> strip_tac >> fs[] >> decide_tac) >>
+      drule_all frameRelocationMemoryTheory.exec_alloca_cached_fields >> strip_tac >>
+      `new_site_bytes s u = {}` by metis_tac[frameRelocationMemoryTheory.new_site_bytes_unchanged] >> fs[]) >>
+  rpt gen_tac >> CCONTR_TAC >> gvs[] >>
+  `b <= s.vs_inst_idx /\ s.vs_inst_idx <= e` by decide_tac >>
+  drule_all revert_forward_pair_interval_opcode >> simp[]
 QED
 
 (* 2d. The walk over deleted ALLOCAs to the target's instruction, by
