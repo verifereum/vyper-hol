@@ -680,6 +680,70 @@ Proof
   fs[run_position_def] >> rpt strip_tac >> res_tac >> decide_tac
 QED
 
+Triviality restore_copy_region_reads_after_writer:
+  ^restore_copy_cut fn closing r v st st' /\ cs_extends st st' /\
+  compile_state_ok st' /\ MEM closing fn.fn_blocks /\
+  r < LENGTH closing.bb_instructions /\
+  lookup_block entry fn.fn_blocks = SOME writer_bb /\
+  get_instruction writer_bb w = SOME writer /\ MEM v writer.inst_outputs /\
+  (region st.cs_current_bb ==> st.cs_current_bb = entry /\ LENGTH st.cs_current_insts <= w) /\
+  (!dst. region dst /\ dst <> entry ==> MEM dst (added_labels st st')) /\
+  (!lbl k bb i. lookup_block lbl fn.fn_blocks = SOME bb /\
+    get_instruction bb k = SOME i /\ MEM (Var v) i.inst_operands ==>
+    region lbl /\ (lbl = entry ==> w < k)) /\
+  (!lbl k bb i dst. lookup_block lbl fn.fn_blocks = SOME bb /\
+    get_instruction bb k = SOME i /\ MEM i (added_insts st st') /\
+    region dst /\ dst <> entry /\ MEM dst (extend_window_targets i) ==>
+    region lbl /\ (lbl = entry ==> w < k)) ==>
+  inl_restore_redefined_before_use fn closing r {v}
+Proof
+  BETA_TAC >> strip_tac >>
+  `!lbl k bb i. lookup_block lbl fn.fn_blocks = SOME bb /\ get_instruction bb k = SOME i ==>
+    MEM i (fn_insts fn) /\ (MEM i (added_insts st st') <=> run_position st st' lbl k)` by
+    (rpt strip_tac >> drule_all_then strip_assume_tac restore_run_position_read >>
+     fs[get_instruction_def, AllCaseEqs()] >> metis_tac[lookup_block_fn_insts, EL_MEM]) >>
+  `!lbl k. region lbl /\ (lbl = entry ==> w < SUC k) /\
+    run_position st st' lbl (SUC k) ==> run_position st st' lbl k` by
+    (rpt gen_tac >> simp[run_position_def] >> strip_tac >> conj_tac
+     >- (goal_assum (drule_at Any) >> decide_tac) >>
+     strip_tac >> gvs[] >> res_tac >> decide_tac) >>
+  `~(region closing.bb_label /\ (closing.bb_label = entry ==> w < SUC r) /\
+     run_position st st' closing.bb_label (SUC r))` by
+    (strip_tac >>
+     `lookup_block closing.bb_label fn.fn_blocks = SOME closing` by
+       fs[wf_function_def, fn_labels_def, venomExecProofsTheory.MEM_lookup_block] >>
+     `get_instruction closing r = SOME (EL r closing.bb_instructions)` by
+       simp[get_instruction_def] >>
+     metis_tac[]) >>
+  irule restore_redefined_from_live_positions >> simp[] >>
+  qexists_tac `\(lbl,k). region lbl /\ (lbl = entry ==> w < k) /\ run_position st st' lbl k` >>
+  conj_tac >- (simp[IN_DEF] >> metis_tac[]) >>
+  simp_tac bool_ss [IN_DEF, pairTheory.FORALL_PROD, pairTheory.ELIM_UNCURRY,
+                    pairTheory.FST, pairTheory.SND] >>
+  reverse conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      `MEM (Var v) i.inst_operands` by fs[IN_DEF] >>
+      `MEM i (fn_insts fn)` by metis_tac[] >>
+      `MEM i (added_insts st st')` by metis_tac[] >> metis_tac[]) >>
+  qpat_x_assum `~(region closing.bb_label /\ _)` kall_tac >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `inl_restore_unwritten_edge _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [inl_restore_unwritten_edge_def]) >>
+  rename1 `get_instruction bb k = SOME i` >>
+  rename1 `lookup_block lbl fn.fn_blocks = SOME bb` >>
+  Cases_on `is_terminator i.inst_opcode` >> fs[pairTheory.PAIR_EQ]
+  >- (rename1 `MEM dst (extend_window_targets i)` >>
+      `region dst /\ dst <> entry` by metis_tac[] >>
+      `MEM i (fn_insts fn)` by metis_tac[] >>
+      `MEM i (added_insts st st')` by metis_tac[] >>
+      metis_tac[]) >>
+  `run_position st st' lbl k` by metis_tac[] >>
+  `region lbl` by metis_tac[] >>
+  simp[] >> strip_tac >>
+  `k <> w` by metis_tac[optionTheory.SOME_11] >>
+  `w < SUC k` by metis_tac[] >> decide_tac
+QED
+
 Theorem restore_copy_run_positions:
   ^restore_copy_cut fn closing r v st st' /\ cs_extends st st' /\
   compile_state_ok st' /\ MEM closing fn.fn_blocks /\
