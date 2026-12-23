@@ -1483,12 +1483,36 @@ QED
 Triviality restore_replay_reads_and_counter:
   !tr st.
     state_insts (code_replay tr st) = state_insts st ++ trace_instructions tr /\
+    MAP (\bb. bb.bb_label) (all_blocks (code_replay tr st)) =
+      MAP (\bb. bb.bb_label) (all_blocks st) ++ trace_labels tr /\
     (code_replay tr st).cs_next_var = st.cs_next_var
 Proof
-  Induct >> simp[code_replay_def, trace_instructions_def] >>
+  Induct >> simp[code_replay_def, trace_instructions_def, trace_labels_def] >>
   Cases_on `h` >>
-  simp[code_event_def, trace_instructions_def, state_insts_def, all_blocks_def,
+  simp[code_event_def, trace_instructions_def, trace_labels_def, state_insts_def, all_blocks_def,
        emit_def, new_block_def, MAP_APPEND, FLAT_APPEND, APPEND_ASSOC]
+QED
+
+Triviality restore_typed_child_replay:
+  compile_store_memory_typed cenv dst elem src src_ty st = ((),st') ==>
+  ?tr finish.
+    st' = code_replay tr (code_patch st.cs_blocks st.cs_current_bb st.cs_current_insts finish) /\
+    !blocks lbl insts. compile_store_memory_typed cenv dst elem src src_ty
+      (code_patch blocks lbl insts st) = ((),code_replay tr (code_patch blocks lbl insts finish))
+Proof
+  strip_tac >>
+  mp_tac (cj 1 code_trace_typed_copy_family) >>
+  disch_then (qspecl_then [`cenv`,`dst`,`elem`,`src`,`src_ty`] mp_tac) >>
+  simp_tac bool_ss [code_trace_parametric_def] >>
+  disch_then (qspec_then `st` (qx_choosel_then
+    [`copy_unit:unit`,`replay_finish:compile_state`,`replay_trace:(instruction + string) list`] assume_tac)) >>
+  qexistsl_tac [`replay_trace`,`replay_finish`] >>
+  simp_tac bool_ss [oneTheory.one] >> conj_tac
+  >- (qpat_assum `compile_store_memory_typed _ _ _ _ _ st = _` (fn actual =>
+      qpat_assum `!B L insts. _`
+        (qspecl_then [`st.cs_blocks`,`st.cs_current_bb`,`st.cs_current_insts`]
+          (ACCEPT_TAC o CONJUNCT2 o REWRITE_RULE [code_patch_self, actual, pairTheory.PAIR_EQ])))) >>
+  qpat_assum `!B L insts. _` (ACCEPT_TAC o SIMP_RULE (srw_ss()) [oneTheory.one])
 QED
 
 Theorem restore_typed_child_read_age:
@@ -1500,16 +1524,8 @@ Theorem restore_typed_child_read_age:
   not_fresh_at st' v
 Proof
   strip_tac >>
-  mp_tac (cj 1 code_trace_typed_copy_family) >>
-  disch_then (qspecl_then [`cenv`,`dst`,`elem`,`src`,`src_ty`] mp_tac) >>
-  simp_tac bool_ss [code_trace_parametric_def] >>
-  disch_then (qspec_then `st` (qx_choosel_then
-    [`copy_unit:unit`,`replay_finish:compile_state`,`replay_trace:(instruction + string) list`] assume_tac)) >>
-  `st' = code_replay replay_trace (code_patch st.cs_blocks st.cs_current_bb st.cs_current_insts replay_finish)`
-    by (qpat_assum `compile_store_memory_typed _ _ _ _ _ st = _` (fn actual =>
-        qpat_assum `!B L insts. _`
-          (qspecl_then [`st.cs_blocks`,`st.cs_current_bb`,`st.cs_current_insts`]
-            (ACCEPT_TAC o CONJUNCT2 o REWRITE_RULE [code_patch_self, actual, pairTheory.PAIR_EQ])))) >>
+  drule_then (qx_choosel_then [`replay_trace`,`replay_finish`] strip_assume_tac)
+    restore_typed_child_replay >>
   `added_insts st st' = trace_instructions replay_trace /\ st'.cs_next_var = replay_finish.cs_next_var` by
     (qpat_assum `st' = code_replay _ _` SUBST1_TAC >>
      rewrite_tac[added_insts_def, restore_replay_reads_and_counter] >>
@@ -1535,6 +1551,39 @@ Proof
     (simp_tac bool_ss [Abbr `out_st`, restore_replay_reads_and_counter] >>
      simp[code_patch_def, state_insts_def, all_blocks_def]) >>
   fs[shape_base_state_def, not_fresh_at_def] >> metis_tac[]
+QED
+
+Theorem restore_typed_child_targets:
+  compile_store_memory_typed cenv dst elem src src_ty st = ((),st') /\
+  st.cs_current_bb NOTIN compiler_labels_future st.cs_next_label /\
+  MEM i (added_insts st st') /\ MEM lbl (extend_window_targets i) ==>
+  MEM lbl (added_labels st st')
+Proof
+  strip_tac >>
+  drule_then (qx_choosel_then [`replay_trace`,`replay_finish`] strip_assume_tac)
+    restore_typed_child_replay >>
+  qabbrev_tac `empty = code_patch [] st.cs_current_bb [] st` >>
+  qabbrev_tac `out_st = code_replay replay_trace (code_patch [] st.cs_current_bb [] replay_finish)` >>
+  `compile_store_memory_typed cenv dst elem src src_ty empty = ((),out_st)`
+    by (qpat_assum `!B L insts. _` (qspecl_then [`[]`,`st.cs_current_bb`,`[]`] mp_tac) >>
+        simp[Abbr `empty`, Abbr `out_st`, oneTheory.one]) >>
+  `compile_state_ok empty` by
+    fs[Abbr `empty`, code_patch_def, compile_state_ok_def, bound_labels_def] >>
+  `peak_copy_step empty out_st` by metis_tac[peak_typed_copy_step] >>
+  `added_insts st st' = trace_instructions replay_trace /\ added_labels st st' = trace_labels replay_trace` by
+    (qpat_assum `st' = code_replay _ _` SUBST1_TAC >>
+     rewrite_tac[added_insts_def, added_labels_def, restore_replay_reads_and_counter] >>
+     simp[code_patch_def, state_insts_def, all_blocks_def, MAP_APPEND, DROP_APPEND, DROP_LENGTH_TOO_LONG]) >>
+  `added_insts empty out_st = trace_instructions replay_trace /\
+    added_labels empty out_st = trace_labels replay_trace` by
+    (simp_tac bool_ss [Abbr `empty`, Abbr `out_st`, added_insts_def, added_labels_def,
+                       restore_replay_reads_and_counter] >>
+     simp[code_patch_def, state_insts_def, all_blocks_def]) >>
+  `MEM lbl (get_successors i)` by
+    (Cases_on `i.inst_opcode` >>
+     fs[extend_window_targets_def, get_successors_def, is_terminator_def, MEM_MAP, MEM_FILTER] >>
+     metis_tac[MEM_DROP_IMP]) >>
+  fs[peak_copy_step_def, EVERY_MEM] >> metis_tac[]
 QED
 
 Theorem restore_typed_array_latch_instance:
