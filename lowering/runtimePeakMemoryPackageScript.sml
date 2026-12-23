@@ -1149,6 +1149,31 @@ Proof
       loweringFunctionOpcodesTheory.outcomes_free_register_abi_arg_suffix)) >> simp[]
 QED
 
+
+Theorem runtime_positional_args_plain_prefix:
+  compile_state_ok st ==>
+  peak_target_region_step w {} {} st (SND (compile_register_positional_args ce args off st)) /\
+  EVERY (\i. i.inst_opcode <> SETFMP)
+    (added_insts st (SND (compile_register_positional_args ce args off st)))
+Proof
+  strip_tac >> simp[runtime_region_positional_args] >>
+  simp[added_insts_def, GSYM ctorCallFreeRulesTheory.state_inst_suffix_def] >>
+  irule runtime_positional_args_no_setfmp >>
+  simp[ctorCallFreeRulesTheory.state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL]
+QED
+
+Theorem runtime_guarded_suffix_geometry:
+  compile_state_ok b ==>
+  peak_target_region_step w {} {} b (SND
+    ((if block_is_terminated b then comp_return ()
+      else comp_ignore_bind
+        (if nr then compile_nonreentrant_unlock key transient view else comp_return ())
+        (emit_inst (case ret_ty of NONE => STOP | SOME _ => INVALID) [] [])) b))
+Proof
+  strip_tac >> Cases_on `block_is_terminated b` >> Cases_on `nr` >> Cases_on `ret_ty` >>
+  fs[] >> runtime_region_tac [runtime_region_locking]
+QED
+
 Theorem runtime_region_external_body_with_runs:
   ce.ce_ctor_exit_label = NONE /\
   (!env ty st. env.ce_func_defaults = ce.ce_func_defaults /\

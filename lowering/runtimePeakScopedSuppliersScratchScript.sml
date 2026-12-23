@@ -1,6 +1,7 @@
 Theory runtimePeakScopedSuppliersScratch
 Ancestors
   runtimePeakMemoryPackage linkedRuntimeDallocaWindows deployPeakMemoryBound
+  runtimePeakMemoryCode exprLoweringProps context emitHelper
   loweringShapeProps loweringShapeDefs compileUnit compileVyper moduleLowering
   stmtLowering compileEnv venomInst list pair pred_set runtimeUnitShapeMods
   loweringStateRelDefs externalEntryChecks defaultDispatchModsRun fragFuelRuntime vyperCompiler
@@ -94,7 +95,120 @@ Theorem runtime_common_body_region_scoped:
     common.ec_nonreentrant common.ec_nkey common.ec_transient common.ec_view
     common.ec_body common.ec_return st))
 Proof
-  cheat
+  strip_tac >>
+  qabbrev_tac `env1 = compile_register_kwarg_vars common.ec_env vars` >>
+  `cenv_shape_mode_ok (K T) F st common.ec_env` by
+    fs[external_common_shape_mode_ok_def, cenv_static_ok_shape_ok_mode] >>
+  `cenv_shape_mode_ok (K T) F st env1` by
+    (simp[Abbr `env1`] >> metis_tac[compile_register_kwarg_vars_shape_mode]) >>
+  Cases_on `compile_register_positional_args env1 common.ec_pos_args 4 st` >>
+  rename1 `compile_register_positional_args _ _ _ _ = (env,pos)` >>
+  `env.ce_func_defaults = common.ec_env.ce_func_defaults /\
+   env.ce_struct_fields = make_struct_fields_map_mods mods /\ env.ce_ctor_exit_label = NONE` by
+    (drule (cj 1 entryStateRelTheory.compile_register_positional_args_cenv) >>
+     disch_then (fn th => once_rewrite_tac[th]) >>
+     simp[Abbr `env1`, loweringRuntimeOpcodesTheory.register_kwarg_vars_defaults,
+       cj 1 fragFuelRuntimeBodyTheory.compile_register_kwarg_vars_ptrs,
+       cj 1 callRejectMemoryTheory.registered_kwarg_fields]) >>
+  `shape_state pos /\ cenv_shape_mode_ok (K T) F pos env /\ st.cs_next_var <= pos.cs_next_var` by
+    (mp_tac (Q.SPECL [`common.ec_pos_args`,`env1`,`4`]
+       (Q.INST [`VP` |-> `K T`,`static` |-> `F`] compile_register_positional_args_shape_mode)) >>
+     simp_tac bool_ss [shape_mode_step_def] >>
+     disch_then (qspecl_then [`st`,`env`,`pos`] mp_tac) >>
+     asm_simp_tac bool_ss [shape_fresh_names_unrestricted, shape_mode_extends_def] >> simp[]) >>
+  `peak_target_region_step window {} {} st pos /\
+   EVERY (\i. i.inst_opcode <> SETFMP) (added_insts st pos)` by
+    (mp_tac (Q.INST [`ce` |-> `env1`,`args` |-> `common.ec_pos_args`,`off` |-> `4`,
+       `w` |-> `window`] runtime_positional_args_plain_prefix) >>
+     asm_simp_tac bool_ss [pairTheory.SND]) >>
+  conj_tac >-
+    (simp_tac bool_ss [compile_common_function_body_def, LET_THM] >>
+     qpat_assum `Abbrev (env1 = _)`
+       (fn th => ONCE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+     asm_simp_tac bool_ss [comp_bind_def, LET_THM, pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND] >>
+     qabbrev_tac `lock_end = SND ((if common.ec_nonreentrant then
+       compile_nonreentrant_lock common.ec_nkey common.ec_transient common.ec_view
+       else comp_return ()) pos)` >>
+     `compile_state_ok pos` by fs[peak_target_region_step_def, peak_target_emit_step_def] >>
+     `peak_target_region_step window {} {} pos lock_end /\
+      EVERY (\i. i.inst_opcode <> SETFMP) (added_insts pos lock_end)` by
+       (Cases_on `common.ec_nonreentrant` >>
+        simp[Abbr `lock_end`, comp_return_def, cj 1 peak_target_region_step_rules,
+          added_insts_def, runtime_region_locking] >>
+        rewrite_tac[GSYM ctorCallFreeRulesTheory.state_inst_suffix_def] >>
+        irule (BETA_RULE (Q.INST [`P` |-> `\opc. opc <> SETFMP`]
+          (cj 1 loweringFunctionOpcodesTheory.outcomes_free_nonreentrant))) >>
+        simp[ctorCallFreeRulesTheory.state_inst_suffix_def]) >>
+     `compile_state_ok lock_end` by
+       fs[peak_target_region_step_def, peak_target_emit_step_def] >>
+     `shape_state lock_end /\ cenv_shape_mode_ok (K T) F lock_end env /\
+      pos.cs_next_var <= lock_end.cs_next_var` by
+       (Cases_on `common.ec_nonreentrant` >>
+        simp[Abbr `lock_end`, comp_return_def] >>
+        qspecl_then [`F`,`compiler_label`,`common.ec_nkey`,
+          `common.ec_transient`,`common.ec_view`] mp_tac
+          (Q.INST [`VP` |-> `K T`,`static` |-> `F`] compile_nonreentrant_lock_shape_mode) >>
+        simp_tac bool_ss [shape_mode_step_def] >>
+        Cases_on `compile_nonreentrant_lock common.ec_nkey common.ec_transient common.ec_view pos` >>
+        disch_then (qspecl_then [`pos`,`q`,`r`] mp_tac) >>
+        asm_simp_tac bool_ss [pairTheory.SND, shape_fresh_names_unrestricted] >>
+        strip_tac >> drule_all (SIMP_RULE bool_ss [shape_mode_stable_def]
+          (Q.SPEC `env` (Q.INST [`VP` |-> `K T`,`static` |-> `F`] cenv_shape_ok_stable_mode))) >>
+        fs[shape_mode_extends_def]) >>
+     qabbrev_tac `ty = case common.ec_return of NONE => BaseT BoolT | SOME t => t` >>
+     qabbrev_tac `stmts_end = SND (compile_stmts env NoLoop ty common.ec_body lock_end)` >>
+     `peak_region_with_scoped_extend_runs mods window {} {} lock_end stmts_end /\ shape_state stmts_end` by
+       (qpat_assum `!env ty st. _ ==> _` (qspecl_then [`env`,`ty`,`lock_end`] mp_tac) >>
+        asm_simp_tac bool_ss [Abbr `stmts_end`]) >>
+     qabbrev_tac `guard_end = SND ((if block_is_terminated stmts_end then comp_return ()
+       else comp_ignore_bind (if common.ec_nonreentrant then
+         compile_nonreentrant_unlock common.ec_nkey common.ec_transient common.ec_view
+         else comp_return ())
+         (emit_inst (case common.ec_return of NONE => STOP | SOME _ => INVALID) [] [])) stmts_end)` >>
+     `SND (compile_guarded_body env common.ec_nonreentrant common.ec_nkey common.ec_transient
+        common.ec_view common.ec_body common.ec_return pos) = guard_end` by
+       (Cases_on `common.ec_return` >>
+        simp[compile_guarded_body_def, comp_ignore_bind_def, comp_bind_def, comp_get_def,
+          pairTheory.UNCURRY, Abbr `lock_end`, Abbr `stmts_end`, Abbr `ty`, Abbr `guard_end`]) >>
+     `peak_target_region_step window {} {} stmts_end guard_end` by
+       (simp[Abbr `guard_end`] >> irule runtime_guarded_suffix_geometry >>
+        fs[peak_target_region_step_def, peak_target_emit_step_def]) >>
+     `lock_end.cs_next_var <= stmts_end.cs_next_var` by
+       (simp[Abbr `stmts_end`] >> metis_tac[ci_mono_def, cj 2 stmtLoweringMonoTheory.compile_stmt_ci_mono]) >>
+     `stmts_end.cs_next_var <= guard_end.cs_next_var` by
+       (Cases_on `common.ec_nonreentrant` >> Cases_on `common.ec_transient` >>
+        Cases_on `common.ec_view` >> Cases_on `block_is_terminated stmts_end` >>
+        Cases_on `common.ec_return` >>
+        simp[Abbr `guard_end`, compile_nonreentrant_unlock_def, comp_return_def,
+          comp_ignore_bind_def, comp_bind_def, pairTheory.UNCURRY, emit_void_def,
+          emit_inst_def, fresh_id_def, emit_def]) >>
+     `peak_region_with_scoped_extend_runs mods window {} {} lock_end guard_end` by
+       (irule (INST_TYPE [alpha |-> ``:type``] runtime_entry_guarded_scope_cut) >>
+        qexistsl_tac [`stmts_end`,`common.ec_nkey`,`common.ec_nonreentrant`,
+          `common.ec_return`,`common.ec_transient`,`common.ec_view`] >>
+        asm_simp_tac bool_ss [Abbr `guard_end`]) >>
+     `peak_target_region_step window {} {} st lock_end` by metis_tac[peak_target_region_step_compose] >>
+     `EVERY (\i. i.inst_opcode <> SETFMP) (added_insts st lock_end)` by
+       (mp_tac (Q.INST [`a` |-> `st`,`b` |-> `pos`,`c` |-> `lock_end`]
+          compilerInstructionSuffixTheory.added_insts_append) >>
+        impl_tac >- fs[peak_target_region_step_def, peak_target_emit_step_def] >>
+        disch_then SUBST1_TAC >> simp[EVERY_APPEND]) >>
+     `peak_target_region_step window {} {} st guard_end` by
+       (irule peak_target_region_step_compose >> qexists_tac `lock_end` >> fs[]) >>
+     `peak_target_emit_step {} st lock_end` by fs[peak_target_region_step_def] >>
+     `st.cs_next_var <= lock_end.cs_next_var` by decide_tac >>
+     mp_tac (Q.INST [`a` |-> `st`,`b` |-> `lock_end`,`c` |-> `guard_end`,`w` |-> `window`,
+        `t` |-> `{}:string set`,`p` |-> `{}:string set`,`more` |-> `{}:string set`,
+        `binds` |-> `{}:string set`] (BETA_RULE peak_target_scoped_runs_after_plain_prefix)) >>
+     RULE_ASSUM_TAC BETA_RULE >> asm_simp_tac bool_ss [pred_setTheory.NOT_IN_EMPTY]) >>
+  qmatch_goalsub_abbrev_tac `shape_state (SND (action st))` >>
+  Cases_on `action st` >>
+  mp_tac (Q.SPECL [`common.ec_env`,`common.ec_pos_args`,`vars`,`common.ec_nonreentrant`,
+     `common.ec_nkey`,`common.ec_transient`,`common.ec_view`,`common.ec_body`,`common.ec_return`]
+    (Q.INST [`VP` |-> `K T`,`static` |-> `F`] compile_common_function_body_shape_mode)) >>
+  fs[external_common_shape_mode_ok_def, Abbr `action`, shape_mode_step_def] >>
+  disch_then (qspecl_then [`st`,`r`] mp_tac) >>
+  simp[shape_fresh_names_unrestricted]
 QED
 
 Theorem linked_internal_package_regions_scoped:
