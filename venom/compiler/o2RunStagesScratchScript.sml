@@ -763,6 +763,20 @@ val k1 = ``k - 1:num``;
    for its label-reference instance), 9 (Mem2Var), 10 (MakeSSA), 17 and
    26 (LoadElimination's stale fact), 29 (dead stores), 34 (CSE's stale
    fact).  callee_first at row 26 is o2_prefix_mid's own antecedent. *)
+Triviality o2_run_stage_positions:
+  k <= 36 /\ 2 <= k /\ ~MEM k [24; 25; 28; 30; 31; 33; 36] ==>
+  MEM k [7; 13; 23; 6; 12; 20; 9; 2; 3; 4; 5; 8; 10; 11;
+         14; 15; 16; 17; 18; 19; 21; 22; 26; 27; 29; 32; 34; 35]
+Proof
+  qid_spec_tac `k` >>
+  REWRITE_TAC [GSYM AND_IMP_INTRO, DECIDE ``k <= 36 <=> k < 37``] >>
+  CONV_TAC (TOP_DEPTH_CONV (numLib.BOUNDED_FORALL_CONV EVAL)) >> simp[]
+QED
+
+fun run_stage_at j th =
+  gvs[o2_fn_passes_def] >>
+  irule (SIMP_RULE (srw_ss()) [] (Q.INST [`j` |-> j] th)) >> metis_tac[];
+
 Theorem o2_run_stage_family:
   2 <= k /\ k <= 36 /\ ~MEM k [24; 25; 28; 30; 31; 33; 36] /\
   ctx_pass_stage rpolicy (EL (k - 1) o2_fn_passes) view ^(at k1) ^(at k) /\
@@ -796,7 +810,36 @@ Theorem o2_run_stage_family:
   ^(prefix_in (at k1) (at k))
   (* slot 2: the stale-pointer fact *)
 Proof
-  cheat
+  strip_tac >>
+  drule_all o2_run_stage_positions >> REWRITE_TAC [MEM] >> strip_tac
+  >- run_stage_at `6` scfg_run_stage
+  >- run_stage_at `12` scfg_run_stage
+  >- run_stage_at `22` scfg_run_stage
+  >- run_stage_at `5` sccp_run_stage
+  >- run_stage_at `11` sccp_run_stage
+  >- run_stage_at `19` sccp_run_stage
+  >- run_stage_at `8` m2v_run_stage
+  >- run_stage_at `1` make_ssa_run_stage
+  >- run_stage_at `2` phi_elim_run_stage
+  >- run_stage_at `3` af_run_stage
+  >- run_stage_at `4` ao_run_stage
+  >- run_stage_at `7` ae_run_stage_same
+  >- run_stage_at `9` make_ssa_run_stage
+  >- run_stage_at `10` phi_elim_run_stage
+  >- run_stage_at `13` ae_run_stage_same
+  >- run_stage_at `14` af_run_stage
+  >- run_stage_at `15` ao_run_stage
+  >- run_stage_at `16` le_run_stage
+  >- run_stage_at `17` phi_elim_run_stage
+  >- run_stage_at `18` ae_run_stage_same
+  >- run_stage_at `20` ae_run_stage_same
+  >- run_stage_at `21` rta_run_stage
+  >- run_stage_at `25` le_run_stage
+  >- run_stage_at `26` lower_dload_run_stage
+  >- run_stage_at `28` dse_memory_run_stage
+  >- run_stage_at `31` ae_run_stage_same
+  >- run_stage_at `33` cse_run_stage >>
+  run_stage_at `34` ae_run_stage_same
 QED
 
 (* The same positions, reflection: under the family's antecedents an
