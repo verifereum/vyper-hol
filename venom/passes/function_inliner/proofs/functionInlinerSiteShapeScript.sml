@@ -6228,3 +6228,138 @@ Proof
     (irule inliner_reachable_call_target_external_at >> metis_tac[]) >>
   metis_tac[clone_instruction_call_signature]
 QED
+
+Theorem inline_at_site_entry_length_at:
+  inline_at_site reach callee site C.ctx_functions ist = (fns,ist') /\
+  inliner_shape_ok_at shape C /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
+  EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
+    (reachable_ctx C).ctx_functions ==>
+  EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
+    (reachable_ctx (C with ctx_functions := fns)).ctx_functions
+Proof
+  simp[EVERY_MEM] >> rpt strip_tac >>
+  `MEM fn fns /\
+   fcg_is_reachable (fcg_analyze (C with ctx_functions := fns)) fn.fn_name` by
+    fs[reachable_ctx_def, MEM_FILTER] >>
+  drule_all inline_at_site_function_origin >> strip_tac >>
+  `MEM src (reachable_ctx C).ctx_functions` by
+    (simp[reachable_ctx_def, MEM_FILTER] >>
+     metis_tac[inline_at_site_reachable_name_at, EVERY_MEM]) >>
+  `LENGTH (fn_entry_insts src) < dimword (:256)` by res_tac >>
+  metis_tac[inline_one_site_entry_length, LESS_EQ_LESS_TRANS]
+QED
+
+Theorem inline_one_site_vars_in_context_at[local]:
+  inliner_shape_ok_at shape C /\ MEM caller (reachable_ctx C).ctx_functions /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  inline_one_site caller callee site_id ist = SOME (caller',ist') /\
+  EVERY (inst_vars_in P) (fn_insts caller) /\
+  (!v. P (STRCAT (inline_prefix ist.is_inline_count) v)) ==>
+  EVERY (inst_vars_in P) (fn_insts caller')
+Proof
+  strip_tac >>
+  Cases_on `find_invoke_site callee.fn_name site_id caller.fn_blocks 0`
+  >- gvs[inline_one_site_def] >>
+  PairCases_on `x` >>
+  drule find_invoke_site_indices >>
+  simp[] >> rpt strip_tac >>
+  rename1 `find_invoke_site _ _ _ 0 = SOME (b,i)` >>
+  `MEM (EL i (EL b caller.fn_blocks).bb_instructions) (fn_insts caller)` by
+    (simp[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[EL_MEM]) >>
+  `EVERY (inst_vars_in P)
+    (fn_insts (SND (inline_call_site (inline_prefix ist.is_inline_count)
+      (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+      ist.is_next_inst_id caller callee b i)))` by
+    (irule inline_call_site_vars_in >> simp[oEL_THM] >> rpt strip_tac >>
+     irule site_return_arity_at >> metis_tac[]) >>
+  qpat_x_assum `inline_one_site _ _ _ _ = _` mp_tac >>
+  simp[inline_one_site_def, pairTheory.UNCURRY] >> CASE_TAC >>
+  simp[] >> metis_tac[fix_inline_phis_vars_in]
+QED
+
+Theorem site_changed_function_structure_at[local]:
+  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
+  MEM caller (reachable_ctx C).ctx_functions /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  inline_one_site caller callee site_id ist = SOME (caller',ist') ==>
+  wf_function caller' /\
+  EVERY (\bb. ~isPREFIX "inl" bb.bb_label \/
+     ?k. k < ist'.is_inline_count /\ isPREFIX (inline_prefix k) bb.bb_label)
+     caller'.fn_blocks /\
+  EVERY (inst_vars_in (\v. ~isPREFIX "inl" v \/
+    ?k. k < ist'.is_inline_count /\ isPREFIX (inline_prefix k) v))
+    (fn_insts caller')
+Proof
+  strip_tac >>
+  `MEM caller C.ctx_functions /\ MEM callee C.ctx_functions` by
+    fs[reachable_ctx_def, MEM_FILTER] >>
+  `wf_function caller /\ wf_function callee` by
+    (Cases_on `shape` >> fs[inliner_shape_ok_at_def, inliner_shape_ok_def, EVERY_MEM]) >>
+  drule_at (Pat `inline_one_site _ _ _ _ = _`) inline_one_site_structure >>
+  (impl_tac >-
+    (fs[site_fresh_fields, EVERY_FLAT, EVERY_MAP, combinTheory.o_DEF,
+        EVERY_MEM, Excl "isPREFIX", Excl "isPREFIX_def"] >> metis_tac[])) >>
+  strip_tac >>
+  simp[Excl "isPREFIX", Excl "isPREFIX_def"] >>
+  irule inline_one_site_vars_in_context_at >>
+  goal_assum (drule_at (Pat `inline_one_site _ _ _ _ = _`)) >>
+  qexistsl_tac [`C`, `shape`] >>
+  drule inline_one_site_counter >> strip_tac >>
+  simp[inline_label_bound_clone, Excl "isPREFIX", Excl "isPREFIX_def"] >>
+  irule site_vars_bound_mono >>
+  qexists_tac `ist.is_inline_count` >>
+  fs[site_fresh_fields, EVERY_MEM, Excl "isPREFIX", Excl "isPREFIX_def"] >>
+  metis_tac[]
+QED
+
+Theorem inline_at_site_structure_fresh_at:
+  inline_at_site reach callee site_id C.ctx_functions ist = (fns,ist') /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
+  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist ==>
+  ctx_inst_ids_distinct (C with ctx_functions := fns) /\
+  EVERY wf_function fns /\
+  ALL_DISTINCT (MAP (\fn. fn.fn_name) fns) /\
+  inliner_site_fresh (C with ctx_functions := fns) ist'
+Proof
+  strip_tac >>
+  `EVERY (\id. id < ist'.is_next_inst_id) (FLAT (MAP fn_ir_inst_ids fns)) /\
+   ctx_inst_ids_distinct (C with ctx_functions := fns)` by
+    (drule_at (Pat `inline_at_site _ _ _ _ _ = _`) inline_at_site_ids >>
+     disch_then (qspec_then `[]` mp_tac) >>
+     Cases_on `shape` >>
+     fs[site_fresh_fields, o1FnScheduleDecompHelpersTheory.ctx_inst_ids_distinct_ir_ids,
+        inliner_shape_ok_at_def, inliner_shape_ok_def,
+        Excl "isPREFIX", Excl "isPREFIX_def"]) >>
+  `ALL_DISTINCT (MAP (\fn. fn.fn_name) fns)` by
+    (drule inline_at_site_fn_names >> Cases_on `shape` >> fs[inliner_shape_ok_at_def, inliner_shape_ok_def]) >>
+  simp[site_fresh_fields, Excl "isPREFIX", Excl "isPREFIX_def"] >>
+  drule inline_at_site_split >> strip_tac
+  >- (Cases_on `shape` >> gvs[inliner_shape_ok_at_def, inliner_shape_ok_def, site_fresh_fields,
+         Excl "isPREFIX", Excl "isPREFIX_def"]) >>
+  `MEM caller (reachable_ctx C).ctx_functions` by
+    (fs[reachable_ctx_def, MEM_FILTER, MEM_APPEND, EVERY_MEM] >> metis_tac[]) >>
+  drule_all site_changed_function_structure_at >> strip_tac >>
+  conj_tac >- (Cases_on `shape` >> fs[inliner_shape_ok_at_def, inliner_shape_ok_def, EVERY_APPEND]) >>
+  CONV_TAC (REWR_CONV EVERY_MEM) >> qx_gen_tac `fn` >> strip_tac >>
+  Cases_on `fn = caller'`
+  >- gvs[Excl "isPREFIX", Excl "isPREFIX_def"] >>
+  qpat_x_assum `MEM fn (reachable_ctx (C with ctx_functions := fns)).ctx_functions`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [reachable_ctx_def, MEM_FILTER]) >>
+  `fcg_is_reachable (fcg_analyze C) fn.fn_name` by
+    metis_tac[inline_at_site_reachable_name_at] >>
+  `MEM fn (reachable_ctx C).ctx_functions` by
+    (simp[reachable_ctx_def, MEM_FILTER, MEM_APPEND] >>
+     qpat_x_assum `MEM fn fns` mp_tac >> simp[MEM_APPEND] >> metis_tac[]) >>
+  `ist.is_inline_count <= ist'.is_inline_count` by
+    (drule inline_one_site_counter >> simp[]) >>
+  qpat_x_assum `inliner_site_fresh C ist`
+    (strip_assume_tac o REWRITE_RULE [site_fresh_fields]) >>
+  qpat_x_assum `EVERY _ (reachable_ctx C).ctx_functions`
+    (qspec_then `fn` mp_tac o REWRITE_RULE [Once EVERY_MEM]) >>
+  simp[Excl "isPREFIX", Excl "isPREFIX_def"] >> strip_tac >>
+  conj_tac >- metis_tac[inline_blocks_bound_mono] >>
+  metis_tac[site_vars_bound_mono]
+QED
