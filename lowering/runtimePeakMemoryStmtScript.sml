@@ -11,7 +11,7 @@ Ancestors
   symbolicSourceCompilerBuiltinFrame symbolicSourceCompilerCallFrame
   symbolicSourceCompilerCreateFrame symbolicSourceBoolChainFrame
   loweringShapeDefs loweringStateRelDefs rich_list arithmetic abiEncoder
-  ctorCallFreeStmtReturns moduleLowering compileUnit o2ExtendPrefixShapeTextScratch
+  ctorCallFreeStmtReturns moduleLowering compileUnit
 
 (* Relate the clean run (left) to one with a prefix. The head of the
    clean stream is the only replay block modified by the old prefix. *)
