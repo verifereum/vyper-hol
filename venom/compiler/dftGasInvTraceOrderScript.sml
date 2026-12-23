@@ -1,5 +1,6 @@
 Theory dftGasInvTraceOrder
 Ancestors
+  o2UnitShapeDefs
   dftGasInvInversion dftGasInvFlexibleTrace dftGasInvResidualTrace dftGasInvCrossingProbe
   dftGasInvSSAProbe dftGasInvOracleFrame dftGasOracleDefs
   dftRunRel dftScheduleOrder dftCorrectness dftAvailability dftBlockSim dftStructural
@@ -323,14 +324,14 @@ Proof
   disch_then (qspec_then `bi` mp_tac) >> simp[]
 QED
 
-Theorem inv_lookup_scheduled_observation_normalize:
+Theorem inv_lookup_scheduled_observation_normalize_at:
   dft_fn_rel fn fn' /\ MEM bb fn.fn_blocks /\
   lookup_block name fn.fn_blocks = SOME bb /\
   lookup_block name fn'.fn_blocks = SOME bb' /\
   bb.bb_instructions = pseudos ++ (srcpre ++ obs::srcpost) /\
   EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
   EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ obs::srcpost) /\
-  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (inst_shape_ok_at shape) bb.bb_instructions /\
   bb'.bb_instructions = pseudos ++ (scheduled ++ targetobs::targetpost) /\
   targetobs.inst_id = obs.inst_id /\
   dft_remaining_inv fn bb (srcpre ++ obs::srcpost) s0 /\
@@ -376,4 +377,28 @@ Proof
     MAP (\i. i.inst_id) pseudos ++ MAP (\i. i.inst_id) (originals ++ obs::later)` by
     (asm_rewrite_tac[MAP_APPEND, MAP] >> metis_tac[APPEND_ASSOC, APPEND]) >>
   qexistsl [`originals`, `later`] >> simp[]
+QED
+
+Theorem inv_lookup_scheduled_observation_normalize:
+  dft_fn_rel fn fn' /\ MEM bb fn.fn_blocks /\
+  lookup_block name fn.fn_blocks = SOME bb /\
+  lookup_block name fn'.fn_blocks = SOME bb' /\
+  bb.bb_instructions = pseudos ++ (srcpre ++ obs::srcpost) /\
+  EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
+  EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ obs::srcpost) /\
+  EVERY inst_shape_ok bb.bb_instructions /\
+  bb'.bb_instructions = pseudos ++ (scheduled ++ targetobs::targetpost) /\
+  targetobs.inst_id = obs.inst_id /\
+  dft_remaining_inv fn bb (srcpre ++ obs::srcpost) s0 /\
+  s0.vs_inst_idx = LENGTH pseudos /\
+  inv_ev_ftrace orc p d ctx scheduled s0 sT ==>
+  ?originals later.
+    inv_ev_ftrace orc p d ctx originals s0 sT /\
+    PERM (originals ++ obs::later) (srcpre ++ obs::srcpost) /\
+    ALL_DISTINCT (srcpre ++ obs::srcpost) /\
+    MAP (\i. i.inst_id) bb'.bb_instructions =
+      MAP (\i. i.inst_id) pseudos ++ MAP (\i. i.inst_id) (originals ++ obs::later)
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [inst_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inv_lookup_scheduled_observation_normalize_at))
 QED
