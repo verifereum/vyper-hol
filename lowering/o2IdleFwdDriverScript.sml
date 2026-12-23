@@ -1,11 +1,10 @@
 (*
- * Scratch statements: the O2 driver texts for a guarded run, over the pass
- * list without the two copy forwarding passes.  STATED, NOT PROVED: every
- * Theorem here ends in `cheat`.
+ * Scratch statements: the O2 driver texts for a guarded run.  STATED, NOT
+ * PROVED: every Theorem here ends in `cheat`.
  *
  * Every text is written out here; none reads an ordinary-run text.  Where a
- * text names the pass list, the list is a parameter `passes`, set to
- * o2_fn_passes_no_fwd in the theorem.
+ * text names the pass list, the list is a parameter `passes`: o2_fn_passes in
+ * the theorems named `_full`, o2_fn_passes_no_fwd in the paused ones.
  *
  * Positions.  The chain of stages in o2_run_venom_pipeline_fuel_idle_fwd,
  * o2_run_venom_pipeline_correct_idle_fwd and
@@ -26,7 +25,7 @@ Ancestors
   o2FnRowCheck o2UnitShapeDefs o2StaticStageLift o2DataLayout
   staticShadowDefs staticAbortDefs unitMemInv unitTransformDefs
   createHaltDefs contextRawReachable lowerDloadDefs ptrDiscipline
-  frameJointTrace venomRunBounded codegenSymO2Mode codegenSymO2Rel
+  frameJointTrace mem2varDefs unitShapeDefs unitLabelMap venomRunBounded codegenSymO2Mode codegenSymO2Rel
   codegenO2Vars asmOptimizer stackPlanGen venomPipelineRunner
   venomPassSchedule venomCompilerTypes irSupply venomExecSemantics venomInst
   venomState
@@ -238,6 +237,12 @@ Proof
   cheat
 QED
 
+Theorem o2_run_venom_pipeline_correct_idle_fwd_full:
+  ^(correct_text ``o2_fn_passes``)
+Proof
+  cheat
+QED
+
 (* This one, the gas link and the two output texts name no pass list. *)
 Theorem o2_run_venom_pipeline_run_bounded_idle_fwd:
   !deploy mods exps runtime_bc layouts addr art walk_pre walk_supply
@@ -400,6 +405,12 @@ Proof
   cheat
 QED
 
+Theorem o2_run_venom_pipeline_static_row_idle_fwd_full:
+  ^(gen_all (static_row_text ``o2_fn_passes``))
+Proof
+  cheat
+QED
+
 val gas_link_text = ``
   ^link_premises ==>
   gas_readings_rel (gas_readings es)
@@ -449,6 +460,66 @@ QED
 Theorem o2_output_data_refs_ok_idle_fwd:
   ^(gen_all ``^output_hyps ==>
               unit_labels_wf out.po_unit /\ unit_data_refs_ok out.po_unit``)
+Proof
+  cheat
+QED
+
+(* ===== What the walk reads from the tests ===== *)
+
+(* The stages of a guarded walk over the full list.  Both forms that carry the
+   step tests give this one text: the two copy forwarding stages return their
+   input context, and Mem2Var's input functions have its two text premises. *)
+Theorem o2_walk_stages_idle_fwd:
+  !policy rp names u s u' s'.
+  resolve_o1_policy policy = SOME rp /\
+  EVERY (o2_fn_row_no_djmp 0) u.cu_context.ctx_functions /\
+  run_named_fn_schedules idle_fwd_runner rp o2_fn_passes names u s =
+    SOME (u',s') /\
+  o1_ctx_shape_at ShapeO2 u.cu_context /\
+  unit_labels_wf u /\ unit_data_refs_ok u /\
+  ALL_DISTINCT names /\ (!n. MEM n names <=> MEM n (ctx_fn_names u.cu_context)) /\
+  ir_supply_inst_ok s ==>
+  unit_labels_wf u' /\ unit_data_refs_ok u' /\ ir_supply_inst_ok s' /\
+  ?stage relss.
+    stage 24 = stage 23 /\ stage 25 = stage 24 /\
+    EVERY (\fn. m2v_promotable_wf fn /\ m2v_return_size_bounded fn)
+      (stage 8).ctx_functions /\
+    stage 0 = u.cu_context /\ stage (LENGTH o2_fn_passes) = u'.cu_context /\
+    u'.cu_data_segment =
+      (apply_unit_data_relabels
+         (FLAT (GENLIST (FLAT o relss) (LENGTH o2_fn_passes))) u).cu_data_segment /\
+    (!k. k <= LENGTH o2_fn_passes ==>
+      o1_ctx_shape_at ShapeO2 (stage k) /\
+      (stage k).ctx_entry = u.cu_context.ctx_entry /\
+      (stage k).ctx_global_reserved = u.cu_context.ctx_global_reserved /\
+      ctx_fn_names (stage k) = ctx_fn_names u.cu_context /\
+      EVERY (o2_fn_row_no_djmp k) (stage k).ctx_functions /\
+      unit_labels_wf
+        (u with <| cu_context := stage k;
+                   cu_data_segment := (apply_unit_data_relabels
+                     (FLAT (GENLIST (FLAT o relss) k)) u).cu_data_segment |>) /\
+      unit_data_refs_ok
+        (u with <| cu_context := stage k;
+                   cu_data_segment := (apply_unit_data_relabels
+                     (FLAT (GENLIST (FLAT o relss) k)) u).cu_data_segment |>)) /\
+    (!k. k < LENGTH o2_fn_passes ==>
+      LENGTH (relss k) = LENGTH (stage k).ctx_functions /\
+      (!i. i < LENGTH (stage k).ctx_functions ==>
+         ?obs sk out resolved.
+           fn_pass_step rp (EL k o2_fn_passes) obs sk
+             (EL i (stage k).ctx_functions) out /\
+           out.fpo_function = EL i (stage (SUC k)).ctx_functions /\
+           resolve_label_map out.fpo_label_map = SOME resolved /\
+           EL i (relss k) = resolved ++ out.fpo_data_relabels /\
+           EVERY (\e. MEM (FST e) (fn_labels (EL i (stage k).ctx_functions)) /\
+                      (MEM (SND e) (fn_labels (EL i (stage k).ctx_functions)) \/
+                       MEM (SND e) (fn_labels (EL i (stage (SUC k)).ctx_functions))))
+             (EL i (relss k))) /\
+      ctx_pass_stage rp (EL k o2_fn_passes) any_view (stage k) (stage (SUC k)) /\
+      (callee_first names u.cu_context.ctx_functions ==>
+       ctx_pass_stage rp (EL k o2_fn_passes)
+         (walk_view_at ShapeO2 o2_fn_row_no_djmp rp (SUC k) (DROP (SUC k) o2_fn_passes))
+         (stage k) (stage (SUC k))))
 Proof
   cheat
 QED

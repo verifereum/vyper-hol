@@ -1,24 +1,26 @@
 (*
- * Scratch statements for the first O2 result's staging of the two copy
- * forwarding passes.  STATED, NOT PROVED: every Theorem here ends in `cheat`.
+ * Scratch statements for the first O2 result's staging by step tests.
+ * STATED, NOT PROVED: every Theorem here ends in `cheat`.
  *
- * The compiler definition is unchanged.  The first top gets one premise: the
- * O2 pipeline run with a runner that fails wherever one of the two passes
- * changes its function also succeeds (o2IdleFwdTop).  The definitions below
- * named `_with` are the landed ones with the step runner as a parameter.
+ * The compiler definition is unchanged.  The first top gets one premise for
+ * all step tests: the O2 pipeline run with a guarded step runner also succeeds
+ * (o2IdleFwdTop).  That runner fails where one of the two copy forwarding
+ * passes changes its function, and where the function Mem2Var is given fails
+ * the check of Mem2Var's two text premises (mem2varCheck).  The definitions
+ * below named `_with` are the landed ones with the step runner as a parameter.
  *)
 Theory o2IdleFwdTexts
 Ancestors
   o2CompileEntry o2PolicySpec o2NoFwdList
   venomPipelineDriver venomPipelineRunner venomFnScheduleRunner
   venomPassDispatcher venomPassSchedule venomCompilerTypes venomPolicyTypes
-  irSupply internalReturnCopyFwdDefs[qualified]
+  irSupply mem2varDefs mem2varCheck internalReturnCopyFwdDefs[qualified]
   readonlyInvokeCopyFwdDefs[qualified] readonlyMemoryArgsDefs[qualified]
 
 (* ===== 1. The guarded step runner ===== *)
 
 (* The ordinary step, failing when a copy forwarding pass returns a function
-   record other than its input. *)
+   record other than its input, and when Mem2Var's input fails either check. *)
 Definition idle_fwd_runner_def:
   idle_fwd_runner rpolicy pass observed s fn =
     case execute_configured_fn_pass rpolicy pass observed s fn of
@@ -27,7 +29,9 @@ Definition idle_fwd_runner_def:
         if MEM (fn_pass_tag pass)
              [VP_InternalReturnCopyForwarding;
               VP_ReadonlyInvokeArgCopyForwarding] /\
-           out.fpo_function <> fn
+           out.fpo_function <> fn \/
+           fn_pass_tag pass = VP_Mem2Var /\
+           ~(m2v_promotable_wf_check fn /\ m2v_return_size_check fn)
         then NONE
         else SOME out
 End
@@ -179,8 +183,8 @@ QED
 
 (* ===== 3. Guarded success gives the same ordinary run ===== *)
 
-(* A guarded step that succeeds is the ordinary step, and a forwarding pass
-   there returned its input. *)
+(* A guarded step that succeeds is the ordinary step, a forwarding pass there
+   returned its input, and Mem2Var's input passed both checks. *)
 Theorem idle_fwd_runner_some:
   !rpolicy pass observed s fn out.
     idle_fwd_runner rpolicy pass observed s fn = SOME out <=>
@@ -188,7 +192,9 @@ Theorem idle_fwd_runner_some:
     (MEM (fn_pass_tag pass)
        [VP_InternalReturnCopyForwarding;
         VP_ReadonlyInvokeArgCopyForwarding] ==>
-     out.fpo_function = fn)
+     out.fpo_function = fn) /\
+    (fn_pass_tag pass = VP_Mem2Var ==>
+     m2v_promotable_wf_check fn /\ m2v_return_size_check fn)
 Proof
   cheat
 QED
@@ -284,7 +290,27 @@ Proof
   cheat
 QED
 
-(* ===== The list without the two passes ===== *)
+(* ===== The driver's walk, guarded, over the full list ===== *)
+
+(* The run premise of the schedule theorems in either form that carries the
+   step tests (o2StepRunnerSchedule, o2StepFactSchedule). *)
+Theorem run_venom_pipeline_idle_fwd_walk:
+  !mem_ok calling_ok post_ok rpolicy unit out.
+    run_venom_pipeline_with idle_fwd_runner mem_ok calling_ok post_ok rpolicy
+      o2_pipeline_spec unit = SOME out ==>
+    ?pre supply entry supply'.
+      run_pipeline_stages rpolicy o2_pipeline_spec.ps_pre_walk_stages unit
+        (init_ir_supply unit) = SOME (pre,supply) /\
+      pre.cu_context.ctx_entry = SOME entry /\
+      run_named_fn_schedules idle_fwd_runner rpolicy o2_fn_passes
+        (fcg_postorder (fcg_analyze pre.cu_context) entry)
+        (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)) supply =
+        SOME (out.po_unit,supply')
+Proof
+  cheat
+QED
+
+(* ===== The list without the two passes (paused) ===== *)
 
 (* A guarded schedule that succeeds is the ordinary schedule of the list with
    the two forwarding passes left out: at each of them the step returns its
