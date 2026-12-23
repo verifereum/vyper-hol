@@ -22,7 +22,7 @@ Ancestors
   fmpPruneShape fmpPruneDefs callLayoutDefs fmpStageOpBase fmpWfDefs
   o2FmpInvokeMatch contextActiveInstProps ptrSafeRun o2UnitShapeDefs
   venomPassDispatcher frameContinuationReplay mem2varBlockSimHelpers
-  invokeCopyFwdCommonDefs pred_set ptrDisciplineCallCtx
+  invokeCopyFwdCommonDefs pred_set ptrDisciplineCallCtx o2FmpHandoffDynProof
 
 val pass_at = LIST_CONJ (map (fn n => EVAL ``EL ^(numSyntax.term_of_int n) o2_fn_passes``)
   [37, 44, 47, 48, 49, 54, 55]);
@@ -601,7 +601,114 @@ Proof
   drule stretch_reachable_call_ctx >> simp[fmp_src_root_def] >> metis_tac[]
 QED
 
-(* PLACEHOLDER: the sites fact at a target entry of the relation up to 43,
+(* PLACEHOLDER: every stretch context has the eom of the all-56 context. *)
+Theorem stretch_max_live_eom:
+  (!p g. 37 <= p /\ p <= 56 /\ MEM g (ctx_fn_names C) ==> (form p g).fn_name = g) /\
+  (!p g. 38 <= p /\ p <= 56 /\ MEM g (ctx_fn_names C) ==>
+     ?observed sp out.
+       fn_pass_step rpolicy (EL (p - 1) o2_fn_passes) observed sp
+         (form (p - 1) g) out /\
+       out.fpo_function = form p g) /\
+  38 <= p /\ p <= 56 /\ MEM g (ctx_fn_names C) ==>
+  max_live_eom (stretch_ctx C form p g) = max_live_eom (all_at C form 56)
+Proof
+  strip_tac >>
+  `!k. p + k <= 56 ==> (form (p+k) g).fn_eom = (form p g).fn_eom` by
+    (Induct >> simp[] >> strip_tac >>
+     `39 <= SUC (p+k) /\ SUC (p+k) <= 56 /\ p+k <= 56` by decide_tac >>
+     `?observed sp out. fn_pass_step rpolicy (EL (p+k) o2_fn_passes) observed sp (form (p+k) g) out /\
+         out.fpo_function = form (SUC (p+k)) g` by
+       (qpat_assum `!p g. 38 <= p /\ _ ==> _` (qspecl_then [`SUC (p+k)`,`g`] mp_tac) >>
+        impl_tac >- (simp[] >> decide_tac) >>
+        simp_tac std_ss [SUC_SUB1]) >>
+     `(form (SUC (p+k)) g).fn_eom = (form (p+k) g).fn_eom` by
+       (mp_tac (Q.INST [`p` |-> `SUC (p+k)`,`fn` |-> `form (p+k) (g:string)`] o2_stretch_pass_keeps_eom) >>
+        simp_tac std_ss [SUC_SUB1] >> metis_tac[]) >>
+     `SUC (p+k) = p + SUC k` by decide_tac >> metis_tac[]) >>
+  `(form 56 g).fn_eom = (form p g).fn_eom` by
+    (first_x_assum (qspec_then `56 - p` mp_tac) >> `p + (56 - p) = 56` by decide_tac >> simp[]) >>
+  `(form p g).fn_name = g` by (first_x_assum (qspecl_then [`p`,`g`] mp_tac) >> simp[]) >>
+  `collect_fn_eoms (stretch_ctx C form p g).ctx_functions =
+    collect_fn_eoms (all_at C form 56).ctx_functions` by
+    (irule collect_fn_eoms_rel >>
+     simp[stretch_ctx_def,ctx_with_fn_def,all_at_def,replace_fn_def,MAP_MAP_o,combinTheory.o_DEF,
+          LIST_REL_EL_EQN,EL_MAP] >> rpt strip_tac >>
+     Cases_on `(form 56 (EL n C.ctx_functions).fn_name).fn_name = g` >> simp[] >>
+     `MEM (EL n C.ctx_functions).fn_name (ctx_fn_names C)` by
+       (simp[ctx_fn_names_def,MEM_MAP] >> metis_tac[EL_MEM]) >>
+     `(form 56 (EL n C.ctx_functions).fn_name).fn_name = (EL n C.ctx_functions).fn_name` by
+        (qpat_assum `!p g. 37 <= p /\ _ ==> _` (qspecl_then [`56`,`(EL n C.ctx_functions).fn_name`] mp_tac) >> simp[]) >>
+     metis_tac[]) >>
+  simp[max_live_eom_def,stretch_ctx_def,ctx_with_fn_def,all_at_def] >>
+  fs[stretch_ctx_def,ctx_with_fn_def,all_at_def]
+QED
+
+(* Preserve the very same entry state when transporting back to the handoff. *)
+Triviality stretch_retarget_root_entry:
+  fmp_stretch_root D X Y vs' fmp eom gs /\
+  fmp_stretch_entry D X (fmp_src_root vs' fmp gs) vs' fmp eom
+    sm lo stk PG G tn pr fl g g' ei s u /\
+  Y.ctx_entry = Z.ctx_entry /\ max_live_eom Y = max_live_eom Z /\
+  g'.fn_fmp_signature = h.fn_fmp_signature /\
+  fn_entry_label g' = fn_entry_label h ==>
+  fmp_stretch_root D X Z vs' fmp eom gs /\
+  fmp_stretch_entry D X (fmp_src_root vs' fmp gs) vs' fmp eom
+    sm lo stk PG G tn pr fl g h ei s u
+Proof
+  strip_tac >> conj_tac
+  >- fs[fmp_stretch_root_def,fmp_variant_room_def] >>
+  fs[fmp_stretch_entry_def,fmp_sig_flag_def,fn_entry_state_def]
+QED
+
+Triviality stretch_sites_from_38:
+  MEM g (ctx_fn_names C) /\
+  (!p. 38 <= p /\ p <= 43 ==>
+       lookup_function g (stretch_ctx C form p g).ctx_functions = SOME (form p g) /\
+       o1_fn_shape_at ShapeO2 (stretch_ctx C form p g) (form p g) /\
+       o2_fn_row_djmp_inv p (form p g) /\ fn_entry_state (form p g) u) /\
+  (!p. 39 <= p /\ p <= 43 ==>
+     ?observed sp out.
+       fn_pass_step rpolicy (EL (p - 1) o2_fn_passes) observed sp (form (p - 1) g) out /\
+       out.fpo_function = form p g /\ (p = 39 ==> ir_supply_inst_ok sp)) /\
+  (!p. 37 <= p /\ p <= 56 ==> callee_first names (MAP (form p) (ctx_fn_names C))) /\
+  LENGTH u.vs_call_ctx.cc_calldata < dimword (:256) /\
+  (?runner.
+     DISJOINT (COMPL {runner}) (icf_multi_defined_vars (form 38 g)) /\
+     !i. MEM i (fn_insts (form 38 g)) /\ MEM (Var runner) i.inst_operands ==>
+         (i.inst_opcode = BUMP /\
+          ?size. i.inst_operands = [Var runner; size] /\ size <> Var runner) \/
+         (i.inst_opcode = INVOKE /\
+          ?front. i.inst_operands = front ++ [Var runner] /\
+                  ~MEM (Var runner) front)) /\
+  dyn_sep_guard (stretch_ctx C form 38 g) (form 38 g) u /\
+  EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts (form 43 g)) ==>
+  le_sites_ok (stretch_ctx C form 43 g) (form 43 g) u
+Proof
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+  `dyn_sep_guard (stretch_ctx C form 43 g) (form 43 g) u` by
+    (`!p. 38 <= p /\ p <= 43 ==> dyn_sep_guard (stretch_ctx C form p g) (form p g) u`
+       suffices_by simp[] >>
+     completeInduct_on `p` >> strip_tac >>
+     Cases_on `p = 38` >- gvs[] >>
+     `39 <= p /\ 38 <= p - 1 /\ p - 1 < p /\ p - 1 <= 43` by decide_tac >>
+     qpat_assum `!p. 39 <= p /\ _ ==> _` (qspec_then `p` mp_tac) >>
+     impl_tac >- simp[] >>
+     disch_then (qx_choose_then `observed` (qx_choose_then `sp`
+        (qx_choose_then `out` (map_every assume_tac o CONJUNCTS)))) >>
+     qpat_assum `!p. 38 <= p /\ _ ==> _ /\ _` (qspec_then `p - 1` mp_tac) >>
+     impl_tac >- simp[] >> disch_then (map_every assume_tac o CONJUNCTS) >>
+     qpat_assum `!p. 38 <= p /\ _ ==> _ /\ _` (qspec_then `p` mp_tac) >>
+     impl_tac >- simp[] >> disch_then (map_every assume_tac o CONJUNCTS) >>
+     `dyn_sep_guard (stretch_ctx C form (p - 1) g) (form (p - 1) g) u` by metis_tac[] >>
+     irule mid_dyn_sep_carry >> simp[] >> metis_tac[]) >>
+  irule le_sites_ok_dyn_sep_guard >> simp[] >>
+  qpat_assum `!p. 38 <= p /\ _ ==> _ /\ _` (qspec_then `43` mp_tac) >>
+  impl_tac >- simp[] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  fs[o1_fn_shape_at_def,o2_fn_row_djmp_inv_def,o2_fn_row_def,wf_ssa_def]
+QED
+
+(* The sites fact at a target entry of the relation up to 43,
    from the handoff's separation at 38 through the trial's carry. *)
 Theorem stretch_entry_le_sites:
   MEM g (ctx_fn_names C) /\
@@ -641,7 +748,56 @@ Theorem stretch_entry_le_sites:
             s.vs_gas_readings u.vs_gas_readings) ==>
   le_sites_ok (stretch_ctx C form 43 g) (form 43 g) u
 Proof
-  cheat
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+  `!p. 38 <= p /\ p <= 43 ==> fn_entry_label (form p g) = SOME g` by
+    (rpt strip_tac >>
+     `o1_fn_shape_at ShapeO2 (stretch_ctx C form p g) (form p g) /\ (form p g).fn_name = g` by
+       (conj_tac >> first_x_assum (qspecl_then [`p`,`g`] mp_tac) >> simp[] >> decide_tac) >>
+     fs[o1_fn_shape_at_def,fn_shape_ok_at_def]) >>
+  `!p. 38 <= p /\ p <= 43 ==> fn_entry_state (form p g) u` by
+    (rpt strip_tac >>
+     `fn_entry_state (form 43 g) u` by fs[fmp_stretch_entry_def] >>
+     `fn_entry_label (form 43 g) = SOME g` by simp[] >>
+     fs[fn_entry_state_def]) >>
+  `lookup_function g (all_at C form 37).ctx_functions = SOME (form 37 g) /\
+   (!p. 38 <= p /\ p <= 43 ==>
+        lookup_function g (stretch_ctx C form p g).ctx_functions = SOME (form p g))` by
+    (qpat_x_assum `!p g. 37 <= p /\ _ ==> _` mp_tac >>
+     qpat_x_assum `MEM g (ctx_fn_names C)` mp_tac >>
+     simp[stretch_ctx_def,ctx_with_fn_def,all_at_def,replace_fn_def,ctx_fn_names_def] >>
+     qspec_tac (`C.ctx_functions`,`fns`) >>
+     Induct >> rw[lookup_function_def,FIND_thm,MAP_MAP_o,combinTheory.o_DEF] >>
+     gvs[lookup_function_def,MAP_MAP_o,combinTheory.o_DEF]) >>
+  `!p. 38 <= p /\ p <= 43 ==>
+       max_live_eom (stretch_ctx C form p g) = max_live_eom (all_at C form 56)` by
+    (rpt strip_tac >> irule stretch_max_live_eom >> simp[] >> metis_tac[]) >>
+  `fmp_stretch_root D (all_at C form 37) (stretch_ctx C form 38 g) vs' fmp eom gs /\
+   fmp_stretch_entry D (all_at C form 37) (fmp_src_root vs' fmp gs) vs' fmp eom
+     sm lo stk PG G tn pr fl (form 37 g) (form 38 g) ei s u` by
+    (irule stretch_retarget_root_entry >> conj_tac
+     >- (qexists_tac `stretch_ctx C form 43 g` >> simp[] >>
+         simp[stretch_ctx_def,ctx_with_fn_def,all_at_def]) >>
+     `!p. 38 <= p /\ p <= 43 ==> (form p g).fn_fmp_signature = (form 55 g).fn_fmp_signature`
+       by (rpt strip_tac >> first_x_assum (qspecl_then [`p`,`g`] mp_tac) >> simp[] >> decide_tac) >>
+     qexists_tac `form 43 g` >> simp[]) >>
+  `dyn_sep_guard (stretch_ctx C form 38 g) (form 38 g) u` by
+    ((qspecl_then [`rpolicy`,`C`,`form`,`Del`,`fmp`,`eom`] mp_tac
+       o2FmpHandoffDynProofTheory.fmp_handoff_dyn_sep >>
+     pure_rewrite_tac [fmp_handoff_dyn_sep_def,LET_THM] >> BETA_TAC >>
+     disch_then (qspec_then `g` mp_tac) >> impl_tac >- simp[] >>
+     disch_then irule >> simp[] >> conj_tac
+     >- (qpat_assum `!p g. 38 <= p /\ p <= 56 /\ _ ==> _`
+           (qspecl_then [`38`,`g`] mp_tac) >> impl_tac >- simp[] >>
+         disch_then (strip_assume_tac o SIMP_RULE (srw_ss()) [pass_at]) >>
+         rpt HINT_EXISTS_TAC >> simp[]) >>
+     rpt HINT_EXISTS_TAC >> simp[] >> (metisTools.METIS_TAC []))) >>
+  `LENGTH u.vs_call_ctx.cc_calldata < dimword (:256)` by (drule fmp_stretch_entry_call_ctx >> metis_tac[]) >>
+  irule stretch_sites_from_38 >> simp[] >> conj_tac
+  >- ((qexists_tac `rpolicy` >> rpt strip_tac >>
+      qpat_assum `!p g. 38 <= p /\ p <= 56 /\ _ ==> _` (qspecl_then [`p`,`g`] mp_tac) >>
+      impl_tac >- (simp[] >> decide_tac) >> disch_then strip_assume_tac >>
+      rpt HINT_EXISTS_TAC >> simp[] >> (metisTools.METIS_TAC []))) >>
+  qexists_tac `names` >> simp[]
 QED
 
 (* PLACEHOLDER: an entry of a pruned target with no floor is an entry of its
@@ -950,48 +1106,6 @@ Proof
   qexistsl_tac [`fuel'`,`extra`] >>
   qpat_assum `!fuel. gas_events_blocks fuel X1 g1 u = _` (fn th => rewrite_tac [GSYM th]) >>
   first_assum ACCEPT_TAC
-QED
-
-(* PLACEHOLDER: every stretch context has the eom of the all-56 context. *)
-Theorem stretch_max_live_eom:
-  (!p g. 37 <= p /\ p <= 56 /\ MEM g (ctx_fn_names C) ==> (form p g).fn_name = g) /\
-  (!p g. 38 <= p /\ p <= 56 /\ MEM g (ctx_fn_names C) ==>
-     ?observed sp out.
-       fn_pass_step rpolicy (EL (p - 1) o2_fn_passes) observed sp
-         (form (p - 1) g) out /\
-       out.fpo_function = form p g) /\
-  38 <= p /\ p <= 56 /\ MEM g (ctx_fn_names C) ==>
-  max_live_eom (stretch_ctx C form p g) = max_live_eom (all_at C form 56)
-Proof
-  strip_tac >>
-  `!k. p + k <= 56 ==> (form (p+k) g).fn_eom = (form p g).fn_eom` by
-    (Induct >> simp[] >> strip_tac >>
-     `39 <= SUC (p+k) /\ SUC (p+k) <= 56 /\ p+k <= 56` by decide_tac >>
-     `?observed sp out. fn_pass_step rpolicy (EL (p+k) o2_fn_passes) observed sp (form (p+k) g) out /\
-         out.fpo_function = form (SUC (p+k)) g` by
-       (qpat_assum `!p g. 38 <= p /\ _ ==> _` (qspecl_then [`SUC (p+k)`,`g`] mp_tac) >>
-        impl_tac >- (simp[] >> decide_tac) >>
-        simp_tac std_ss [SUC_SUB1]) >>
-     `(form (SUC (p+k)) g).fn_eom = (form (p+k) g).fn_eom` by
-       (mp_tac (Q.INST [`p` |-> `SUC (p+k)`,`fn` |-> `form (p+k) (g:string)`] o2_stretch_pass_keeps_eom) >>
-        simp_tac std_ss [SUC_SUB1] >> metis_tac[]) >>
-     `SUC (p+k) = p + SUC k` by decide_tac >> metis_tac[]) >>
-  `(form 56 g).fn_eom = (form p g).fn_eom` by
-    (first_x_assum (qspec_then `56 - p` mp_tac) >> `p + (56 - p) = 56` by decide_tac >> simp[]) >>
-  `(form p g).fn_name = g` by (first_x_assum (qspecl_then [`p`,`g`] mp_tac) >> simp[]) >>
-  `collect_fn_eoms (stretch_ctx C form p g).ctx_functions =
-    collect_fn_eoms (all_at C form 56).ctx_functions` by
-    (irule collect_fn_eoms_rel >>
-     simp[stretch_ctx_def,ctx_with_fn_def,all_at_def,replace_fn_def,MAP_MAP_o,combinTheory.o_DEF,
-          LIST_REL_EL_EQN,EL_MAP] >> rpt strip_tac >>
-     Cases_on `(form 56 (EL n C.ctx_functions).fn_name).fn_name = g` >> simp[] >>
-     `MEM (EL n C.ctx_functions).fn_name (ctx_fn_names C)` by
-       (simp[ctx_fn_names_def,MEM_MAP] >> metis_tac[EL_MEM]) >>
-     `(form 56 (EL n C.ctx_functions).fn_name).fn_name = (EL n C.ctx_functions).fn_name` by
-        (qpat_assum `!p g. 37 <= p /\ _ ==> _` (qspecl_then [`56`,`(EL n C.ctx_functions).fn_name`] mp_tac) >> simp[]) >>
-     metis_tac[]) >>
-  simp[max_live_eom_def,stretch_ctx_def,ctx_with_fn_def,all_at_def] >>
-  fs[stretch_ctx_def,ctx_with_fn_def,all_at_def]
 QED
 
 (* PLACEHOLDER: AlgebraicOptimization at 48.  Suppliers: ir_supply_inst_ok sp
