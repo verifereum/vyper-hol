@@ -3,7 +3,7 @@ Ancestors
   compileVyper compileUnit vyperTypeContract functionInlinerRestoreDiscipline
   o2LoweringNamesUsersScratch o2RestoreTypedChildScopeScratch
   simplifyCfgStaticInterface simplifyCfgDefs venomWf cfgTransform
-  simplifyCfgMergePaths simplifyCfgBypassClosure
+  simplifyCfgMergePaths simplifyCfgBypassClosure simplifyCfgStruct
   venomPipelineRunner venomPassSchedule dretDesugarDefs irSupply
   venomInst list pred_set o1PassContract venomCompilerWf extendRestoreGeometry loweringCallBudgetHistory
 
@@ -92,7 +92,32 @@ Theorem witness_decode_windows_prune:
   ^prune_input fn /\ ^witness_windows fn ==>
   ^witness_windows (remove_unreachable_blocks fn)
 Proof
-  cheat
+  BETA_TAC >> rpt strip_tac >>
+  `MEM closing fn.fn_blocks` by metis_tac[remove_unreachable_blocks_member] >>
+  qpat_assum `!closing r. _ ==> ?opening a mids v. _` (qspecl_then [`closing`,`r`] mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  rename1 `extend_restore_ok fn.fn_blocks opening a mids closing r` >>
+  qabbrev_tac `kept = FILTER (\bb. fn_reachable fn bb.bb_label) mids` >>
+  assume_tac (Q.INST [`v` |-> `v:string`] inl_restore_remove_unreachable_derived) >>
+  qexistsl_tac [`opening`,`a`,`kept`,`v`] >> asm_rewrite_tac[] >>
+  rpt conj_tac
+  >- metis_tac[Abbr `kept`, inl_restore_remove_unreachable_window]
+  >- (qpat_x_assum `inl_restore_confined fn _ _ _ _ _` mp_tac >>
+      simp[functionInlinerRestoreContractTheory.inl_restore_confined_def, fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks_iff, PULL_EXISTS] >>
+      rpt strip_tac >>
+      `MEM bb fn.fn_blocks /\ w IN pointer_derived_vars fn {v}` by
+        metis_tac[remove_unreachable_blocks_member, SUBSET_DEF] >>
+      `i = EL r closing.bb_instructions \/ MEM i (inl_restore_interior opening a mids closing r)` by metis_tac[] >>
+      fs[extend_restore_ok_def, LET_THM] >> metis_tac[Abbr `kept`, inl_restore_filtered_use])
+  >- metis_tac[inl_restore_remove_unreachable_redefined, wf_function_def]
+  >- metis_tac[Abbr `kept`, restore_decode_slices_prune] >>
+  mp_tac (Q.INST [`op'` |-> `opening:basic_block`, `a'` |-> `a:num`, `mids'` |-> `kept:basic_block list`,
+     `cl'` |-> `closing:basic_block`, `r'` |-> `r:num`, `out` |-> `remove_unreachable_blocks fn`]
+     (BETA_RULE forward_safe_window_image)) >>
+  asm_rewrite_tac[] >> impl_tac >- (conj_tac
+    >- (mp_tac (Q.INST [`P` |-> `\bb. fn_reachable fn bb.bb_label`] inl_restore_interior_filter) >>
+        simp[Abbr `kept`, SUBSET_DEF]) >>
+    mp_tac (Q.INST [`fn` |-> `fn:ir_function`] inl_restore_remove_unreachable_insts) >> simp[SUBSET_DEF]) >> simp_tac bool_ss []
 QED
 
 val chain_writer_origin = ``
