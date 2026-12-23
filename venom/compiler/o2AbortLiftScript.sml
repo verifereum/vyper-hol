@@ -6,6 +6,7 @@
  *)
 Theory o2AbortLift
 Ancestors
+  requestCutAbortBound dftFinitePacketReachability dftGasFromListTraceDefs
   contextRawReachable contextCodegenRel loadElimOccurrence o1PassContract venomWf
   venomExecSemantics venomInst venomState list
 
@@ -55,7 +56,14 @@ Theorem run_context_no_exceptional_halt_entry:
   (!fuel u. run_context fuel C vs <> Abort ExHalt_abort u) ==>
   !fuel u. run_blocks fuel C g s0 <> Abort ExHalt_abort u
 Proof
-  cheat
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  qpat_assum `run_blocks _ _ _ _ = Abort ExHalt_abort _`
+    (strip_assume_tac o Q.SPECL [`[]`, `0`] o MATCH_MP (cj 3 shadow_abort_visit_exists)) >>
+  rename1 `i.inst_opcode <> INVOKE` >>
+  rename1 `step_inst_base i s = Abort ExHalt_abort u` >>
+  `raw_reachable vs C fn i s` by metis_tac[cj 3 trace_raw_reachable] >>
+  `step_inst 0 C i s = Abort ExHalt_abort u` by simp[step_inst_non_invoke] >>
+  drule_all raw_reachable_abort_run_context >> metis_tac[]
 QED
 
 (* ===== The condition along the chain ===== *)

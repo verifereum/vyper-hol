@@ -46,7 +46,7 @@ Overload shadow_abort_visit = ``\vs a u.
   ?p d fn i t. MEM ((p,d,i.inst_id),fn,i,t) vs /\
                i.inst_opcode <> INVOKE /\ step_inst_base i t = Abort a u``
 
-Theorem shadow_abort_visit_exists[local]:
+Theorem shadow_abort_visit_exists:
   (!p d fuel C fn i s a u.
      i.inst_opcode = INVOKE /\ step_inst fuel C i s = Abort a u ==>
      shadow_abort_visit (trace_step p d fuel C fn i s) a u) /\
