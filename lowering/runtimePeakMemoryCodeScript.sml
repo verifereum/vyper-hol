@@ -4670,7 +4670,9 @@ val target_restore_witnesses = ``
       (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
       ?b0 a mids. peak_restore_region st st' b0 a mids bk r /\
         peak_new_position st st' b0 a /\
-        witness (EL a b0.bb_instructions) (EL r bk.bb_instructions)
+        witness (EL a b0.bb_instructions)
+          (extendRestoreGeometry$inl_restore_interior b0 a mids bk r)
+          (EL r bk.bb_instructions)
 ``;
 
 Theorem peak_target_region_step_compose_with_restore:
@@ -4678,7 +4680,7 @@ Theorem peak_target_region_step_compose_with_restore:
   peak_target_region_step window allowed binds b c /\
   ^target_restore_witnesses (witness a b) allowed a b /\
   ^target_restore_witnesses (witness b c) allowed b c /\
-  (!ai ri. witness a b ai ri \/ witness b c ai ri ==> witness a c ai ri) ==>
+  (!ai inside ri. witness a b ai inside ri \/ witness b c ai inside ri ==> witness a c ai inside ri) ==>
   peak_target_region_step window allowed binds a c /\
   ^target_restore_witnesses (witness a c) allowed a c
 Proof
@@ -4705,7 +4707,7 @@ Proof
      `(EL r old.bb_instructions).inst_opcode = SETFMP` by metis_tac[] >>
      qpat_x_assum `!x i. peak_new_position a b x i /\ _ ==> _`
        (qspecl_then [`old`, `r`] mp_tac) >> simp[] >> strip_tac >>
-     drule_all peak_target_restore_transport >> strip_tac >>
+     drule_all peak_target_restore_transport_interior >> strip_tac >>
      `bk = bk'` by metis_tac[peak_new_position_data, peak_blocks_same_label] >>
      `a' < LENGTH b0.bb_instructions` by metis_tac[peak_new_position_data] >>
      qexistsl_tac [`b0'`, `a'`, `mids`] >> gvs[EL_APPEND1] >>
@@ -4743,13 +4745,13 @@ Theorem peak_target_region_step_compose:
   peak_target_region_step window allowed binds b c ==>
   peak_target_region_step window allowed binds a c
 Proof
-  mp_tac (Q.INST [`witness` |-> `\_ _ _ _. T`]
+  mp_tac (Q.INST [`witness` |-> `\_ _ _ _ _. T`]
     peak_target_region_step_compose_with_restore) >>
   simp[peak_target_region_step_def] >> metis_tac[]
 QED
 
 val compile_extend_run = ``
-  \first last ai ri.
+  \first last ai (inside:instruction list) ri.
     ?ce dst loc elem cap src_ty src_vv st st'.
       cs_extends first st /\ cs_extends st st' /\ cs_extends st' last /\
       compile_state_ok st /\
@@ -4763,20 +4765,6 @@ Overload peak_region_with_extend_runs =
     ^target_restore_witnesses (^compile_extend_run st st') allowed st st'``
 
 Overload peak_scoped_extend_run =
-  ``\mods first last ai ri.
-    ?ce dst loc elem cap src_ty src_vv es es'.
-      cs_extends first es /\ cs_extends es es' /\ cs_extends es' last /\
-      first.cs_next_var <= es.cs_next_var /\ es'.cs_next_var <= last.cs_next_var /\
-      compile_state_ok es /\ shape_state es /\ cenv_shape_mode_ok (K T) F es ce /\
-      plain_operand (not_fresh_at es) es dst /\
-      value_shape_ok (not_fresh_at es) es src_vv /\
-      ce.ce_struct_fields = make_struct_fields_map_mods mods /\
-      compile_extend_array ce dst loc elem cap src_ty src_vv es = ((),es') /\
-      MEM ai (added_insts es es') /\ MEM ri (added_insts es es') /\
-      EVERY (shape_inst_names (\v. not_fresh_at es v \/ ~not_fresh_at es' v))
-        (added_insts es' last)``
-
-Overload peak_scoped_extend_run_interior =
   ``\mods first last ai inside ri.
     ?ce dst loc elem cap src_ty src_vv es es'.
       cs_extends first es /\ cs_extends es es' /\ cs_extends es' last /\
@@ -4791,28 +4779,9 @@ Overload peak_scoped_extend_run_interior =
       EVERY (shape_inst_names (\v. not_fresh_at es v \/ ~not_fresh_at es' v))
         (added_insts es' last)``
 
-val target_restore_witnesses_interior = ``
-  \witness allowed st st'.
-    (EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future st.cs_next_label)
-       (extend_window_targets i)) (state_insts st) /\
-     (!lbl. lbl IN allowed ==> lbl NOTIN compiler_labels_future st.cs_next_label)) ==>
-    !bk r. peak_new_position st st' bk r /\
-      (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
-      ?b0 a mids. peak_restore_region st st' b0 a mids bk r /\
-        peak_new_position st st' b0 a /\
-        witness (EL a b0.bb_instructions)
-          (extendRestoreGeometry$inl_restore_interior b0 a mids bk r)
-          (EL r bk.bb_instructions)
-``;
-
-Overload peak_region_with_scoped_extend_runs_interior =
-  ``\mods window allowed binds st st'.
-    peak_target_region_step window allowed binds st st' /\
-    ^target_restore_witnesses_interior (peak_scoped_extend_run_interior mods st st') allowed st st'``
-
 Theorem peak_scoped_extend_run_weaken_start:
   cs_extends a b /\ a.cs_next_var <= b.cs_next_var /\
-  peak_scoped_extend_run mods b c ai ri ==> peak_scoped_extend_run mods a c ai ri
+  peak_scoped_extend_run mods b c ai inside ri ==> peak_scoped_extend_run mods a c ai inside ri
 Proof
   simp_tac bool_ss [] >> strip_tac >>
   rename1 `compile_extend_array ce dst loc elem cap src_ty src_vv es = ((),es')` >>
@@ -4825,7 +4794,7 @@ Theorem peak_scoped_extend_run_append:
   (!es es'. a.cs_next_var <= es.cs_next_var /\ es'.cs_next_var <= b.cs_next_var ==>
     EVERY (shape_inst_names (\v. not_fresh_at es v \/ ~not_fresh_at es' v))
       (added_insts b c)) /\
-  peak_scoped_extend_run mods a b ai ri ==> peak_scoped_extend_run mods a c ai ri
+  peak_scoped_extend_run mods a b ai inside ri ==> peak_scoped_extend_run mods a c ai inside ri
 Proof
   simp_tac bool_ss [] >> strip_tac >>
   rename1 `compile_extend_array ce dst loc elem cap src_ty src_vv es = ((),es')` >>
@@ -4977,37 +4946,6 @@ Proof
       `src_ty` |-> `sty`, `src_vv` |-> `vv`, `window` |-> `w`] peak_compile_extend_array_step_with_run) >>
      simp_tac bool_ss [] >> asm_simp_tac bool_ss []) >>
   simp_tac bool_ss [] >> conj_tac >- first_assum ACCEPT_TAC >> rpt strip_tac >>
-  `cs_extends a b /\ a.cs_next_var <= b.cs_next_var /\ compile_state_ok b` by
-    fs[peak_target_region_step_def, peak_target_emit_step_def] >>
-  qpat_x_assum `peak_target_region_step _ _ _ _ _` mp_tac >>
-  simp_tac bool_ss [peak_target_region_step_def] >> strip_tac >>
-  qpat_x_assum `_ ==> _ /\ _` (mp_tac) >> simp_tac bool_ss [] >>
-  impl_tac >- asm_simp_tac bool_ss [] >> strip_tac >>
-  qpat_x_assum `!bk r. peak_new_position a b bk r /\ _ ==> _` drule_all >>
-  strip_tac >> rename1 `peak_restore_region a b b0 k mids bk r` >>
-  qexistsl_tac [`b0`,`k`,`mids`] >> asm_simp_tac bool_ss [] >>
-  `MEM (EL k b0.bb_instructions) (added_insts a b) /\
-   MEM (EL r bk.bb_instructions) (added_insts a b)` by metis_tac[peak_new_position_added] >>
-  qexistsl_tac [`ce`,`dst`,`loc`,`elem`,`cap`,`sty`,`vv`,`a`,`b`] >>
-  simp[cs_extends_refl, added_insts_def, DROP_LENGTH_TOO_LONG] >>
-  Cases_on `vv` >> gvs[value_shape_ok_def, plain_operand_def, EVERY_MEM] >>
-  rpt strip_tac >> qpat_assum `!e. MEM e p.ptr_refs ==> _` drule >> simp[]
-QED
-
-Theorem peak_compile_extend_array_region_scoped_interior:
-  compile_state_ok a /\ shape_state a /\ cenv_shape_mode_ok (K T) F a ce /\
-  plain_operand (K T) a dst /\ value_shape_ok (K T) a vv /\
-  ce.ce_struct_fields = compileUnit$make_struct_fields_map_mods mods /\
-  a.cs_next_var <= b.cs_next_var /\
-  compile_extend_array ce dst loc elem cap sty vv a = ((),b) ==>
-  peak_region_with_scoped_extend_runs_interior mods w {} {} a b
-Proof
-  strip_tac >>
-  `peak_target_region_step w {} {} a b` by
-    (mp_tac (Q.INST [`st` |-> `a`, `st'` |-> `b`, `cenv` |-> `ce`,
-      `src_ty` |-> `sty`, `src_vv` |-> `vv`, `window` |-> `w`] peak_compile_extend_array_step_with_run) >>
-     simp_tac bool_ss [] >> asm_simp_tac bool_ss []) >>
-  simp_tac bool_ss [] >> conj_tac >- first_assum ACCEPT_TAC >> rpt strip_tac >>
   drule_all_then (qx_choosel_then [`opening`,`pos`,`mids`,`closing`,`last_pos`,`prefix`]
     strip_assume_tac) peak_extend_ordered_window >>
   `bk = closing /\ r = last_pos` by metis_tac[] >>
@@ -5026,7 +4964,7 @@ Theorem peak_target_region_step_fresh_label_scope_with_restore:
   compile_state_ok st /\ fresh_label suffix st = (lbl,mid) /\
   peak_target_region_step window (lbl INSERT allowed) (lbl INSERT binds) mid fin /\
   ^target_restore_witnesses (witness mid fin) (lbl INSERT allowed) mid fin /\
-  (!ai ri. witness mid fin ai ri ==> witness st fin ai ri) ==>
+  (!ai inside ri. witness mid fin ai inside ri ==> witness st fin ai inside ri) ==>
   peak_target_region_step window allowed binds st fin /\
   ^target_restore_witnesses (witness st fin) allowed st fin
 Proof
@@ -5075,7 +5013,7 @@ Theorem peak_target_region_step_fresh_label_scope:
   peak_target_region_step window (lbl INSERT allowed) (lbl INSERT binds) mid fin ==>
   peak_target_region_step window allowed binds st fin
 Proof
-  mp_tac (Q.INST [`witness` |-> `\_ _ _ _. T`]
+  mp_tac (Q.INST [`witness` |-> `\_ _ _ _ _. T`]
     peak_target_region_step_fresh_label_scope_with_restore) >>
   simp[peak_target_region_step_def] >> metis_tac[]
 QED
