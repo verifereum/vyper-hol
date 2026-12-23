@@ -6,7 +6,7 @@
 Theory o2RunRemoveUnusedDrop
 Ancestors
   o2TransportDrop o2RemoveUnusedDropRelation o2RemoveUnusedDropAlloca
-  o1LowerDloadJointRelation
+  o1LowerDloadJointAssign
   o2PtrRunDriver o2PtrRow o2PassContract o1PassContract
   o1LowerDloadOccurrence contextCodegenRel codegenRel ptrDiscipline decodeStopReach
   removeUnusedProofs gasEvents unitMemInv pointerConfinedDefs
@@ -3047,6 +3047,44 @@ Proof
   qpat_x_assum `SUC t.vs_inst_idx = _` kall_tac >> simp[is_terminator_def]
 QED
 
+Triviality ru_drop_window_successor:
+  wf_function fn /\ wf_function fn' /\ unused_alloca_drop fn fn' /\
+  drop_control fn fn' s t /\ active_inst fn i s /\ active_inst fn' i t /\
+  i.inst_opcode = ASSIGN /\ ^source_after /\
+  active_inst fn' next (t with vs_inst_idx := SUC t.vs_inst_idx) ==>
+  active_inst fn next (s with vs_inst_idx := SUC s.vs_inst_idx) /\
+  drop_control fn fn' (s with vs_inst_idx := SUC s.vs_inst_idx)
+    (t with vs_inst_idx := SUC t.vs_inst_idx)
+Proof
+  strip_tac >>
+  `get_instruction bb s.vs_inst_idx = SOME i` by metis_tac[wf_active_lookup,optionTheory.SOME_11] >>
+  `SUC s.vs_inst_idx <= e` by
+    (Cases_on `s.vs_inst_idx = e`
+     >- gvs[revert_forward_pair_def,AllCaseEqs()] >> decide_tac) >>
+  mp_tac (Q.INST [`k` |-> `SUC s.vs_inst_idx`] ru_drop_window_no_alloca) >>
+  simp[DECIDE ``n < SUC n``] >> strip_tac >>
+  `MEM bb fn.fn_blocks` by metis_tac[venomExecPropsTheory.lookup_block_MEM] >>
+  qpat_assum `drop_control _ _ _ _` (strip_assume_tac o PURE_REWRITE_RULE [drop_control_def]) >>
+  `MEM i (fn_insts fn')` by metis_tac[active_inst_mem_fn_insts] >>
+  `s.vs_inst_idx < LENGTH bb.bb_instructions /\ SUC s.vs_inst_idx < LENGTH bb.bb_instructions` by
+    fs[get_instruction_def,AllCaseEqs()] >>
+  `MEM (EL (SUC s.vs_inst_idx) bb.bb_instructions) (fn_insts fn')` by
+    (irule ru_drop_keeps_nonalloca >> conj_tac
+     >- fs[get_instruction_def,AllCaseEqs()] >>
+     qexistsl_tac [`bb`,`fn`] >> simp[EL_MEM]) >>
+  `drop_control fn fn' (s with vs_inst_idx := SUC s.vs_inst_idx)
+      (t with vs_inst_idx := SUC t.vs_inst_idx)` by
+    (mp_tac (Q.INST [`func` |-> `fn`,`target` |-> `fn'`,`inst` |-> `i`] drop_control_next) >>
+     fs[get_instruction_def,AllCaseEqs()]) >>
+  mp_tac (Q.INST [`fn` |-> `fn'`,`inst` |-> `next`,
+    `s` |-> `t with vs_inst_idx := SUC t.vs_inst_idx`] wf_active_lookup) >>
+  simp[] >> strip_tac >>
+  mp_tac (Q.ISPECL [`bb.bb_instructions`,`\i. MEM i (fn_insts fn')`,
+                    `SUC s.vs_inst_idx`] filter_take_el) >>
+  fs[drop_control_def,get_instruction_def,active_inst_def,AllCaseEqs()] >>
+  metis_tac[venomExecPropsTheory.lookup_block_label,optionTheory.SOME_11]
+QED
+
 (* 11a. An ASSIGN inside a window keeps the pair; ru_drop_core_step excludes
    windows.  Item 11 takes it at the target with the copied range put back
    and returns by drop_assign_frame; drop_copy_input_not_written gives the
@@ -3069,7 +3107,106 @@ Theorem ru_drop_window_assign:
     | (Error e, Error e') => T
     | _ => F
 Proof
-  cheat
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  drule_all ru_drop_statics >> strip_tac >> ru_drop_reached_tac >>
+  qpat_x_assum `Ck = remove_unused_context_with _ C` (K ALL_TAC) >>
+  `wf_function fn /\ wf_function fn'` by
+    (fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM,drop_pair_def] >>
+     metis_tac[lookup_function_MEM,wf_function_def]) >>
+  qpat_assum `ptr_discipline_of F o2_ptr_ok lo Ck vs`
+    (strip_assume_tac o REWRITE_RULE [ptr_discipline_of_def]) >>
+  `EVERY (o2_ptr_ok pmap) Ck.ctx_functions` by fs[EVERY_MEM] >>
+  qhdtm_assum `drop_pair` (strip_assume_tac o REWRITE_RULE [drop_pair_def]) >>
+  drule_all drop_boundary_core >> strip_tac >>
+  `MEM i (fn_insts fn')` by metis_tac[active_inst_mem_fn_insts] >>
+  `inst_wf i` by
+    (fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,o2UnitShapeDefsTheory.fn_shape_ok_at_def,
+        EVERY_MEM] >> metis_tac[lookup_function_MEM,fn_inst_wf_def,fn_insts_mem_block]) >>
+  `?op out. i.inst_operands = [op] /\ i.inst_outputs = [out]` by
+    (qpat_assum `inst_wf i` (mp_tac o PURE_REWRITE_RULE [inst_wf_def]) >>
+     simp[LENGTH_EQ_NUM_compute] >> strip_tac >> metis_tac[]) >>
+  `IS_SOME (eval_operand op s) <=> IS_SOME (eval_operand op t)` by
+    (fs[ld_joint_core_def,ld_joint_local_fields_def] >> mp_tac ru_drop_operand_defined >> simp[]) >>
+  Cases_on `eval_operand op s`
+  >- (Cases_on `eval_operand op t` >>
+      fs[step_inst_non_invoke,step_inst_base_opcode_eqs]) >>
+  rename1 `eval_operand op s = SOME x` >>
+  `step_inst fuel Ck i s = OK (update_var out x s)` by simp[ld_assign_success_iff] >>
+  drule_all (Q.INST [`inst` |-> `i`,`C` |-> `Ck`] ld_joint_assign_step) >>
+  disch_then (qspecl_then [`a`,`HP`,`C'`] strip_assume_tac) >> fs[] >>
+  fs[drop_boundary_def] >> gvs[] >>
+  `drop_control fn fn' s t` by fs[drop_frame_def] >>
+  gen_tac >> disch_tac >>
+  `active_inst fn' next (t with vs_inst_idx := SUC t.vs_inst_idx)` by
+    (pop_assum mp_tac >> simp[NoAsms,active_inst_def,update_var_def]) >>
+  mp_tac ru_drop_window_successor >> simp[] >>
+  impl_tac >- (qexistsl_tac [`b`,`e`] >> simp[]) >> strip_tac >>
+  conj_tac >- (qpat_assum `active_inst fn next _` mp_tac >> simp[NoAsms,active_inst_def,update_var_def]) >>
+  `~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE` by simp[is_terminator_def] >>
+  `active_inst fn next (update_var out x s with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (qpat_assum `active_inst fn next _` mp_tac >> simp[NoAsms,active_inst_def,update_var_def]) >>
+  `drop_frame sites lo a fn fn' HP (update_var out x s with vs_inst_idx := SUC s.vs_inst_idx)
+       (update_var out y t with vs_inst_idx := SUC t.vs_inst_idx)` by
+    (qpat_assum `drop_frame sites lo a fn fn' HP s t` mp_tac >>
+     simp[NoAsms,drop_frame_def,ld_params_agree_def,ld_joint_allocas_def,update_var_def] >>
+     strip_tac >> qpat_assum `drop_control fn fn' (s with vs_inst_idx := _) _` mp_tac >>
+     simp[NoAsms,drop_control_def] >> strip_tac >> simp[] >> conj_tac
+     >- (rename1 `SUC s.vs_inst_idx < LENGTH bb_next.bb_instructions` >>
+         qexists_tac `bb_next` >> fs[] >> metis_tac[]) >>
+     first_assum ACCEPT_TAC) >>
+  `occurrence_annotation_ok (dyn_floor Ck vs) n a U B HP
+       (occurrence_step a HP H i (update_var out x s)) stk PG
+       (step_prov PG G i (update_var out x s))
+       (update_var out x s with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (drule occurrence_annotation_next >>
+     disch_then (qspecl_then [`update_var out x s`,`i`,`SUC s.vs_inst_idx`,`fuel`,`Ck`] mp_tac) >>
+     simp[occurrence_sites_step_def]) >>
+  asm_rewrite_tac[drop_pair_def] >>
+  qexistsl_tac [`n`,`a`,`U`,`B`,`HP`,
+    `occurrence_step a HP H i (update_var out x s)`,`sites`] >>
+  reverse (rpt conj_tac)
+  >- first_assum ACCEPT_TAC
+  >- (
+    `s.vs_fmp = t.vs_fmp` by fs[ld_joint_core_def,ld_joint_local_fields_def] >>
+    qpat_assum `occurrence_annotation_ok _ _ _ _ _ _ H stk PG G s`
+      (strip_assume_tac o PURE_REWRITE_RULE [occurrence_annotation_ok_def]) >>
+    mp_tac (Q.INST [`P` |-> `pmap`,`fl` |-> `dyn_floor Ck vs`,`sites'` |-> `sites`,
+       `s'` |-> `update_var out x s`,`t'` |-> `update_var out y t`,
+       `j` |-> `SUC s.vs_inst_idx`,`k` |-> `SUC t.vs_inst_idx`,
+       `owners` |-> `a::MAP (\u. u.of_owner) U`] ru_drop_provenance_next) >>
+    simp[SUBSET_DEF] >> impl_tac >- simp[update_var_def] >> strip_tac >>
+    qpat_assum `drop_ghosts _ _ _ _ _ _ _ _ _ _ _ _` (strip_assume_tac o PURE_REWRITE_RULE [drop_ghosts_def]) >>
+    `op_taint tn' op = op_taint tn op` by
+      (mp_tac (Q.INST [`fn` |-> `fn'`] ru_drop_operand_taint) >> simp[]) >>
+    `set i.inst_outputs SUBSET set (fn_ir_vars fn')` by metis_tac[ru_drop_active_names] >>
+    mp_tac (Q.INST [`i` |-> `i`,`s` |-> `t`,`a` |-> `y`,`tn` |-> `tn'`]
+      lowerDloadPtrOrdinaryTheory.assign_ghost_updates) >>
+    mp_tac (Q.INST [`a` |-> `x`] lowerDloadPtrOrdinaryTheory.assign_ghost_updates) >>
+    simp[] >> rpt strip_tac >>
+    PURE_REWRITE_TAC[drop_ghosts_def] >>
+    conj_tac >- simp[] >>
+    qpat_x_assum `PG' = GENLIST _ _` SUBST_ALL_TAC >>
+    conj_tac >- (qpat_x_assum `!v. FLOOKUP (step_prov _ _ _ _) v = _` mp_tac >> simp[]) >>
+    asm_rewrite_tac[] >> simp[] >>
+    rpt conj_tac >- (irule ru_drop_var_taint >> fs[SUBSET_DEF]) >> first_assum ACCEPT_TAC) >>
+  simp[drop_boundary_def] >> rpt conj_tac
+  >- (drule_all occ_frame_reachable_next >> simp[occurrence_sites_step_def])
+  >- (
+    `(step_taint i s (update_var out x s) tn).t_mem = tn.t_mem /\
+      (step_taint i s (update_var out x s) tn).t_stor = tn.t_stor /\
+      (step_taint i s (update_var out x s) tn).t_trans = tn.t_trans /\
+      (step_taint i s (update_var out x s) tn).t_imm = tn.t_imm` by
+      (mp_tac (Q.INST [`a` |-> `x`] lowerDloadPtrOrdinaryTheory.assign_ghost_updates) >> simp[]) >>
+    qpat_assum `occurrence_annotation_ok _ _ _ _ _ _ (occurrence_step _ _ _ _ _) _ _ _ _`
+      (strip_assume_tac o PURE_REWRITE_RULE [occurrence_annotation_ok_def]) >>
+    qpat_assum `ld_env_agree _ _ (occurrence_step _ _ _ _ _) _ _ _`
+      (assume_tac o SIMP_RULE (srw_ss()) [ld_env_agree_def,update_var_def]) >>
+    qpat_assum `ld_joint_core _ _ _ _ _ _ _ _ _ _ _ _`
+      (strip_assume_tac o PURE_REWRITE_RULE [ld_joint_core_def]) >>
+    simp[ld_joint_core_def,ld_env_agree_def,ld_joint_local_fields_def,
+         ld_shared_agree_def,update_var_def] >>
+    fs[ld_joint_local_fields_def,ld_shared_agree_def,update_var_def]) >>
+  fs[sortingTheory.SORTED_EQ,relationTheory.transitive_def,update_var_def]
 QED
 
 (* 11. The step of an ASSIGN inside a window: tail arm to tail arm. *)
