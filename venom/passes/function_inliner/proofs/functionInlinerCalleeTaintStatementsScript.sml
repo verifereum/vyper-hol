@@ -724,8 +724,7 @@ val _ = report_statement "inl_scoped_checked_ordinary_access_at"
        ptr_state_ok lo G tn fn i s) /\
     inliner_uncut_rfp_checked_at retaint lo C vs /\
     inl_scoped_checked_reachable_at retaint pending vs C stk PG G tn fn i s /\
-    ~cut_safe_decode_stop G tn fn s /\ ~rfp_cut_safe_at fn s /\
-    ~in_revert_forward fn s ==>
+    ~cut_safe_decode_stop G tn fn s /\ ~rfp_cut_safe_at fn s ==>
     access_ok lo G (fn with fn_blocks := []) i s /\ taint_ok fn tn i s
 ``;
 
@@ -879,18 +878,18 @@ Overload inl_splice_taint_point[local] =
       w.rw_suspended t.rc_stack``
 
 Overload inl_splice_taint_link[local] =
-  ``\retaint vs C C' lo D explicit site root troot source target discarded (n,m) (s,t,w).
+  ``\retaint vs C C' lo D explicit site root troot source target (n,m) (discarded,s,t,w).
     ?p tp marks tmarks.
       lower_budget_path F (D,lo,explicit,C) root (TAKE n source) marks p /\
       lower_budget_path F (D,lo,explicit,C') troot (TAKE m target) tmarks tp /\
       inl_splice_taint_point retaint vs C C' lo D site discarded p tp s t w``
 
 Overload inl_splice_recorded_taint_side[local] =
-  ``\retaint vs C C' lo D explicit site root troot source target p tp links discarded annotations.
+  ``\retaint vs C C' lo D explicit site root troot source target p tp links annotations.
     lower_budget_entry_point vs C root /\ lower_budget_entry_point vs C' troot /\
     inl_splice_recorded_path C C' site root troot source target p tp links /\
     LIST_REL (inl_splice_taint_link retaint vs C C' lo D explicit site root troot
-      source target discarded) (links ++ [(LENGTH source,LENGTH target)]) annotations``
+      source target) (links ++ [(LENGTH source,LENGTH target)]) annotations``
 
 val _ = report_statement "inl_splice_taint_point"
 ``inl_splice_taint_point``;
@@ -953,26 +952,27 @@ val _ = report_statement "inl_splice_recorded_taint_pop_at"
 
 Overload inl_splice_target_annotations[local] =
   ``\target_cursor links annotations.
-    LIST_REL (\(n,m) (s,t,w). t = target_cursor m) links annotations``
+    LIST_REL (\(n,m) (discarded,s,t,w). t = target_cursor m) links annotations``
 
 val _ = report_statement "inl_splice_recorded_taint_side_ind_at"
 ``
-  !retaint vs C C' lo D explicit site discarded root troot source target p tp links target_cursor.
+  !retaint vs C C' lo D explicit site root troot source target p tp links target_cursor.
     lower_budget_entry_point vs C root /\ lower_budget_entry_point vs C' troot /\
     inl_splice_recorded_path C C' site root troot source target p tp links /\
-    (?s w. inl_splice_taint_point retaint vs C C' lo D site discarded
+    (?discarded s w. inl_splice_taint_point retaint vs C C' lo D site discarded
        root troot s (target_cursor 0) w) /\
     (!h th q tq ls e tail next tnext annotations.
+      LENGTH th < LENGTH target /\
       inl_splice_recorded_taint_side retaint vs C C' lo D explicit site
-        root troot h th q tq ls discarded annotations /\
+        root troot h th q tq ls annotations /\
       inl_splice_target_annotations target_cursor (ls ++ [(LENGTH h,LENGTH th)]) annotations /\
       inl_splice_recorded_path C C' site root troot (h ++ [e]) (th ++ tail) next tnext
         (ls ++ [(LENGTH h,LENGTH th)]) ==>
-      ?s w. inl_splice_taint_point retaint vs C C' lo D site discarded
+      ?discarded s w. inl_splice_taint_point retaint vs C C' lo D site discarded
         next tnext s (target_cursor (LENGTH (th ++ tail))) w) ==>
     ?annotations.
       inl_splice_recorded_taint_side retaint vs C C' lo D explicit site
-        root troot source target p tp links discarded annotations /\
+        root troot source target p tp links annotations /\
       inl_splice_target_annotations target_cursor
         (links ++ [(LENGTH source,LENGTH target)]) annotations
 ``;
@@ -981,12 +981,12 @@ val _ = report_statement "inl_splice_recorded_taint_side_ind_at"
    cursor. Earlier visits to the same raw state cannot supply that cursor. *)
 val _ = report_statement "inl_projected_scoped_reverse_boundary_with_taint_at"
 ``
-  !retaint vs C C' lo D explicit site discarded root troot h th p tp links annotations target_cursor t.
+  !retaint vs C C' lo D explicit site root troot h th p tp links annotations target_cursor t.
     inl_splice_recorded_taint_side retaint vs C C' lo D explicit site
-      root troot h th p tp links discarded annotations /\
+      root troot h th p tp links annotations /\
     inl_splice_target_annotations target_cursor (links ++ [(LENGTH h,LENGTH th)]) annotations /\
     t = target_cursor (LENGTH th) ==>
-    ?s w. LAST annotations = (s,t,w) /\
+    ?discarded s w. LAST annotations = (discarded,s,t,w) /\
       inl_splice_taint_point retaint vs C C' lo D site discarded p tp s t w
 ``;
 
@@ -1013,15 +1013,15 @@ val _ = report_statement "inl_boundary_scoped_frame_with_taint_at"
 
 val _ = report_statement "inl_scoped_site_cursor_with_taint_at"
 ``
-  !retaint vs C C' lo D explicit site discarded root troot h th p tp links annotations target_cursor t.
+  !retaint vs C C' lo D explicit site root troot h th p tp links annotations target_cursor t.
     inl_splice_recorded_taint_side retaint vs C C' lo D explicit site
-      root troot h th p tp links discarded annotations /\
+      root troot h th p tp links annotations /\
     inl_splice_target_annotations target_cursor (links ++ [(LENGTH h,LENGTH th)]) annotations /\
     t = target_cursor (LENGTH th) /\
     inl_scoped_ordinary_cursor_at retaint vs C' t /\
-    (!s w. LAST annotations = (s,t,w) ==>
+    (!discarded s w. LAST annotations = (discarded,s,t,w) ==>
        inl_scoped_ordinary_cursor_at retaint vs C s) ==>
-    ?s w. LAST annotations = (s,t,w) /\
+    ?discarded s w. LAST annotations = (discarded,s,t,w) /\
       inl_splice_taint_point retaint vs C C' lo D site discarded p tp s t w /\
       inl_scoped_ordinary_cursor_at retaint vs C s
 ``;
