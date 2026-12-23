@@ -4746,6 +4746,40 @@ Overload peak_scoped_extend_run =
       EVERY (shape_inst_names (\v. not_fresh_at es v \/ ~not_fresh_at es' v))
         (added_insts es' last)``
 
+Overload peak_scoped_extend_run_interior =
+  ``\mods first last ai inside ri.
+    ?ce dst loc elem cap src_ty src_vv es es'.
+      cs_extends first es /\ cs_extends es es' /\ cs_extends es' last /\
+      first.cs_next_var <= es.cs_next_var /\ es'.cs_next_var <= last.cs_next_var /\
+      compile_state_ok es /\ shape_state es /\ cenv_shape_mode_ok (K T) F es ce /\
+      plain_operand (not_fresh_at es) es dst /\
+      value_shape_ok (not_fresh_at es) es src_vv /\
+      ce.ce_struct_fields = make_struct_fields_map_mods mods /\
+      compile_extend_array ce dst loc elem cap src_ty src_vv es = ((),es') /\
+      MEM ai (added_insts es es') /\ MEM ri (added_insts es es') /\
+      (?prefix. added_insts es es' = prefix ++ [ai] ++ inside ++ [ri]) /\
+      EVERY (shape_inst_names (\v. not_fresh_at es v \/ ~not_fresh_at es' v))
+        (added_insts es' last)``
+
+val target_restore_witnesses_interior = ``
+  \witness allowed st st'.
+    (EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future st.cs_next_label)
+       (extend_window_targets i)) (state_insts st) /\
+     (!lbl. lbl IN allowed ==> lbl NOTIN compiler_labels_future st.cs_next_label)) ==>
+    !bk r. peak_new_position st st' bk r /\
+      (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
+      ?b0 a mids. peak_restore_region st st' b0 a mids bk r /\
+        peak_new_position st st' b0 a /\
+        witness (EL a b0.bb_instructions)
+          (extendRestoreGeometry$inl_restore_interior b0 a mids bk r)
+          (EL r bk.bb_instructions)
+``;
+
+Overload peak_region_with_scoped_extend_runs_interior =
+  ``\mods window allowed binds st st'.
+    peak_target_region_step window allowed binds st st' /\
+    ^target_restore_witnesses_interior (peak_scoped_extend_run_interior mods st st') allowed st st'``
+
 Theorem peak_scoped_extend_run_weaken_start:
   cs_extends a b /\ a.cs_next_var <= b.cs_next_var /\
   peak_scoped_extend_run mods b c ai ri ==> peak_scoped_extend_run mods a c ai ri
@@ -4923,6 +4957,34 @@ Proof
   strip_tac >> rename1 `peak_restore_region a b b0 k mids bk r` >>
   qexistsl_tac [`b0`,`k`,`mids`] >> asm_simp_tac bool_ss [] >>
   `MEM (EL k b0.bb_instructions) (added_insts a b) /\
+   MEM (EL r bk.bb_instructions) (added_insts a b)` by metis_tac[peak_new_position_added] >>
+  qexistsl_tac [`ce`,`dst`,`loc`,`elem`,`cap`,`sty`,`vv`,`a`,`b`] >>
+  simp[cs_extends_refl, added_insts_def, DROP_LENGTH_TOO_LONG] >>
+  Cases_on `vv` >> gvs[value_shape_ok_def, plain_operand_def, EVERY_MEM] >>
+  rpt strip_tac >> qpat_assum `!e. MEM e p.ptr_refs ==> _` drule >> simp[]
+QED
+
+Theorem peak_compile_extend_array_region_scoped_interior:
+  compile_state_ok a /\ shape_state a /\ cenv_shape_mode_ok (K T) F a ce /\
+  plain_operand (K T) a dst /\ value_shape_ok (K T) a vv /\
+  ce.ce_struct_fields = compileUnit$make_struct_fields_map_mods mods /\
+  a.cs_next_var <= b.cs_next_var /\
+  compile_extend_array ce dst loc elem cap sty vv a = ((),b) ==>
+  peak_region_with_scoped_extend_runs_interior mods w {} {} a b
+Proof
+  strip_tac >>
+  `peak_target_region_step w {} {} a b` by
+    (mp_tac (Q.INST [`st` |-> `a`, `st'` |-> `b`, `cenv` |-> `ce`,
+      `src_ty` |-> `sty`, `src_vv` |-> `vv`, `window` |-> `w`] peak_compile_extend_array_step_with_run) >>
+     simp_tac bool_ss [] >> asm_simp_tac bool_ss []) >>
+  simp_tac bool_ss [] >> conj_tac >- first_assum ACCEPT_TAC >> rpt strip_tac >>
+  drule_all_then (qx_choosel_then [`opening`,`pos`,`mids`,`closing`,`last_pos`,`prefix`]
+    strip_assume_tac) peak_extend_ordered_window >>
+  `bk = closing /\ r = last_pos` by metis_tac[] >>
+  `cs_extends a b /\ compile_state_ok b` by
+    fs[peak_target_region_step_def, peak_target_emit_step_def] >>
+  qexistsl_tac [`opening`,`pos`,`mids`] >> asm_simp_tac bool_ss [] >>
+  `MEM (EL pos opening.bb_instructions) (added_insts a b) /\
    MEM (EL r bk.bb_instructions) (added_insts a b)` by metis_tac[peak_new_position_added] >>
   qexistsl_tac [`ce`,`dst`,`loc`,`elem`,`cap`,`sty`,`vv`,`a`,`b`] >>
   simp[cs_extends_refl, added_insts_def, DROP_LENGTH_TOO_LONG] >>
