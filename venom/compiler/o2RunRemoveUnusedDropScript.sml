@@ -7086,6 +7086,70 @@ QED
 
 Finalise ru_drop_events_invoke
 
+(*
+  Cut 1. Free HOL variables: none.
+  Suppliers: the executable successor constructed in ru_drop_alloca_skip
+  (with lower_dload_step_alloca and ld_alloca_successor_active),
+  step_inst_non_invoke_fuel, exec_block_def and gas_events_block_nonterminator.
+  The target event list keeps its original state and block arguments.
+*)
+Theorem ru_drop_events_deleted_alloca:
+  !rpolicy view C Ck C' vs lo D fuel stk PG G tn fn i s stk' PG' G' tn' fn' j t bb bb'.
+    ^drop_input /\ ^lo_facts /\ ^ru_events_block_start /\
+    ~MEM i (fn_insts fn') /\
+    (^ru_events_block_below fuel (LENGTH bb.bb_instructions - s.vs_inst_idx)) ==>
+    (?u G1 tn1 i1 s1.
+       i.inst_opcode = ALLOCA /\ step_inst fuel Ck i s = OK u /\
+       s1 = u with vs_inst_idx := SUC s.vs_inst_idx /\
+       s1.vs_current_bb = s.vs_current_bb /\
+       LENGTH bb.bb_instructions - s1.vs_inst_idx <
+         LENGTH bb.bb_instructions - s.vs_inst_idx /\
+       frame_reachable_while F ^not_stopped vs Ck stk PG G1 tn1 fn i1 s1 /\
+       active_inst fn i1 s1 /\ ~^(after_copy ``fn:ir_function`` ``s1:venom_state``) /\
+       drop_aligned vs Ck C' lo D stk PG G1 tn1 fn i1 s1 stk' PG' G' tn' fn' t /\
+       exec_block fuel Ck bb s = exec_block fuel Ck bb s1 /\
+       gas_events_block fuel Ck fn.fn_name bb s =
+         gas_events_block fuel Ck fn.fn_name bb s1) /\
+    ^(ru_events_block_result ``fuel:num``)
+Proof
+  cheat
+QED
+
+(*
+  Cut 2. Free HOL variables: none.
+  Suppliers: retained instruction geometry from ru_drop_lookup_filter and
+  filter_take_el, ru_drop_core_step, ru_drop_ghost_step, ru_drop_copy_step,
+  ru_drop_assign_step, ru_drop_pair_stays, ru_drop_ret_match and the existing
+  event and block recursion equations. A nonterminal OK uses the shorter
+  block IH. Its last_pair comes from that suffix.
+*)
+Theorem ru_drop_events_retained:
+  !rpolicy view C Ck C' vs lo D fuel stk PG G tn fn i s stk' PG' G' tn' fn' j t bb bb'.
+    ^drop_input /\ ^lo_facts /\ ^drop_stop_clause /\
+    ^ru_events_block_start /\ MEM i (fn_insts fn') /\ i.inst_opcode <> INVOKE /\
+    (^ru_events_block_below fuel (LENGTH bb.bb_instructions - s.vs_inst_idx)) ==>
+    ^(ru_events_block_result ``fuel:num``)
+Proof
+  cheat
+QED
+
+(*
+  Cut 4. Free HOL variables: none.
+  Suppliers: ru_drop_entry, ru_drop_branch_entry, enters_block_def,
+  run_blocks_def and gas_events_blocks_current_entry. The block IH supplies
+  exact events at a paired OK and a terminal last_pair. A jump then uses the
+  entered-function IH after PHI entry. A block IntRet supplies the final
+  paired step directly.
+*)
+Theorem ru_drop_events_entered:
+  !rpolicy view C Ck C' vs lo D fuel.
+    ^drop_input /\ ^lo_facts /\ ^drop_stop_clause /\
+    (!n. n < fuel ==> (^ru_events_block_at n) /\ (^ru_events_run_at n)) ==>
+    ^ru_events_run_at fuel
+Proof
+  cheat
+QED
+
 Theorem ru_drop_events_mutual:
   ^drop_input /\ ^lo_facts /\ ^drop_stop_clause ==>
   (!fuel stk PG G tn fn i s stk' PG' G' tn' fn' j t bb bb'.
@@ -7121,8 +7185,79 @@ Theorem ru_drop_events_mutual:
           ^(last_pair ``fuel1:num`` ``IntRet ret s_end : exec_result``
               ``IntRet ret' t_end : exec_result``)))
 Proof
-  cheat
+  disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
+  `!fuel. (^ru_events_block_at fuel) /\ (^ru_events_run_at fuel)` by
+    suspend "fuel_induction" >>
+  conj_tac >> gen_tac
+  >- (pop_assum (qspec_then `fuel` (ACCEPT_TAC o BETA_RULE o CONJUNCT1)))
+  >> pop_assum (qspec_then `fuel` (ACCEPT_TAC o BETA_RULE o CONJUNCT2))
 QED
+
+Resume ru_drop_events_mutual[fuel_induction]:
+  completeInduct_on `fuel` >>
+  `^ru_events_run_at fuel` by
+    (BETA_TAC >>
+     match_mp_tac (BETA_RULE (Q.SPECL [`rpolicy`,`view`,`C`,`Ck`,`C'`,`vs`,
+       `lo`,`D`,`fuel`] ru_drop_events_entered)) >>
+     RULE_ASSUM_TAC BETA_RULE >> asm_rewrite_tac[] >> first_assum ACCEPT_TAC) >>
+  conj_tac >- suspend "block_induction" >> first_assum ACCEPT_TAC
+QED
+
+Resume ru_drop_events_mutual[block_induction]:
+  `!remaining stk PG G tn fn i s stk' PG' G' tn' fn' j t bb bb'.
+     ^ru_events_block_start /\ LENGTH bb.bb_instructions - s.vs_inst_idx = remaining ==>
+     ^(ru_events_block_result ``fuel:num``)` suffices_by
+    (BETA_TAC >> strip_tac >> rpt gen_tac >>
+     disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
+     first_x_assum (qspecl_then [`LENGTH bb.bb_instructions - s.vs_inst_idx`,
+       `stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,`stk'`,`PG'`,`G'`,`tn'`,`fn'`,
+       `j`,`t`,`bb`,`bb'`] match_mp_tac) >>
+     asm_rewrite_tac[]) >>
+  completeInduct_on `remaining` >> rpt gen_tac >>
+  disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
+  `^ru_events_block_below fuel (LENGTH bb.bb_instructions - s.vs_inst_idx)` by
+    (BETA_TAC >>
+     MAP_EVERY qx_gen_tac [`ss`,`sp`,`sg`,`st`,`sf`,`si`,`sx`,
+       `ts`,`tp`,`tg`,`tt`,`tf`,`ti`,`tx`,`sb`,`tb`] >>
+     disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
+     qpat_x_assum `!m. m < remaining ==> _`
+       (qspec_then `LENGTH sb.bb_instructions - sx.vs_inst_idx` mp_tac) >>
+     impl_tac >- (qpat_assum `LENGTH bb.bb_instructions - s.vs_inst_idx = remaining`
+        (fn th => PURE_REWRITE_TAC [GSYM th]) >> first_assum ACCEPT_TAC) >>
+     disch_then (qspecl_then [`ss`,`sp`,`sg`,`st`,`sf`,`si`,`sx`,
+       `ts`,`tp`,`tg`,`tt`,`tf`,`ti`,`tx`,`sb`,`tb`] match_mp_tac) >>
+     asm_rewrite_tac[]) >>
+  Cases_on `MEM i (fn_insts fn')`
+  >- (Cases_on `i.inst_opcode = INVOKE`
+      >- suspend "block_invoke"
+      >> suspend "block_retained") >>
+  suspend "block_deleted"
+QED
+
+Resume ru_drop_events_mutual[block_invoke]:
+  mp_tac (BETA_RULE (Q.SPECL [`rpolicy`,`view`,`C`,`Ck`,`C'`,`vs`,`lo`,`D`,`fuel`,
+    `stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,`stk'`,`PG'`,`G'`,`tn'`,`fn'`,`j`,`t`,`bb`,`bb'`]
+    ru_drop_events_invoke)) >>
+  impl_tac >- (RULE_ASSUM_TAC BETA_RULE >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (ACCEPT_TAC o CONJUNCT2 o CONJUNCT2)
+QED
+
+Resume ru_drop_events_mutual[block_retained]:
+  match_mp_tac (BETA_RULE (Q.SPECL [`rpolicy`,`view`,`C`,`Ck`,`C'`,`vs`,`lo`,`D`,`fuel`,
+    `stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,`stk'`,`PG'`,`G'`,`tn'`,`fn'`,`j`,`t`,`bb`,`bb'`]
+    ru_drop_events_retained)) >>
+  RULE_ASSUM_TAC BETA_RULE >> rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Resume ru_drop_events_mutual[block_deleted]:
+  mp_tac (BETA_RULE (Q.SPECL [`rpolicy`,`view`,`C`,`Ck`,`C'`,`vs`,`lo`,`D`,`fuel`,
+    `stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,`stk'`,`PG'`,`G'`,`tn'`,`fn'`,`j`,`t`,`bb`,`bb'`]
+    ru_drop_events_deleted_alloca)) >>
+  impl_tac >- (RULE_ASSUM_TAC BETA_RULE >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (ACCEPT_TAC o CONJUNCT2)
+QED
+
+Finalise ru_drop_events_mutual
 
 (* 15. The big-step run: simulation, revert payload and gas events. *)
 Theorem ru_drop_runner:
