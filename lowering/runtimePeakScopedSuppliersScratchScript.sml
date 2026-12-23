@@ -1206,6 +1206,73 @@ Proof
   qexistsl_tac [`mid`,`()`] >> asm_rewrite_tac[] >> simp[Abbr `mid`]
 QED
 
+val scoped_extend_run_with_target_guard = ``
+  \mods first last ai ri.
+    ?ce dst loc elem cap src_ty src_vv es es'.
+      cs_extends first es /\ cs_extends es es' /\ cs_extends es' last /\
+      first.cs_next_var <= es.cs_next_var /\ es'.cs_next_var <= last.cs_next_var /\
+      compile_state_ok es /\ shape_state es /\ cenv_shape_mode_ok (K T) F es ce /\
+      plain_operand (not_fresh_at es) es dst /\
+      value_shape_ok (not_fresh_at es) es src_vv /\
+      ce.ce_struct_fields = make_struct_fields_map_mods mods /\
+      EVERY (\inst. EVERY (\lbl. lbl NOTIN compiler_labels_future es.cs_next_label)
+        (extend_window_targets inst)) (state_insts es) /\
+      compile_extend_array ce dst loc elem cap src_ty src_vv es = ((),es') /\
+      MEM ai (added_insts es es') /\ MEM ri (added_insts es es') /\
+      EVERY (shape_inst_names (\v. not_fresh_at es v \/ ~not_fresh_at es' v))
+        (added_insts es' last)
+``;
+
+val scoped_region_with_target_guard = ``
+  \mods window allowed binds st st'.
+    peak_target_region_step window allowed binds st st' /\
+    ((EVERY (\inst. EVERY (\lbl. lbl NOTIN compiler_labels_future st.cs_next_label)
+        (extend_window_targets inst)) (state_insts st) /\
+      (!lbl. lbl IN allowed ==> lbl NOTIN compiler_labels_future st.cs_next_label)) ==>
+     !bk r. peak_new_position st st' bk r /\
+       (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
+       ?b0 a mids. peak_restore_region st st' b0 a mids bk r /\
+         peak_new_position st st' b0 a /\
+         ^scoped_extend_run_with_target_guard mods st st'
+           (EL a b0.bb_instructions) (EL r bk.bb_instructions))
+``;
+
+val scoped_extend_region_guarded_text = ``
+  !a b ce dst vv mods loc elem cap sty w.
+    compile_state_ok a /\ shape_state a /\ cenv_shape_mode_ok (K T) F a ce /\
+    plain_operand (K T) a dst /\ value_shape_ok (K T) a vv /\
+    ce.ce_struct_fields = compileUnit$make_struct_fields_map_mods mods /\
+    a.cs_next_var <= b.cs_next_var /\
+    compile_extend_array ce dst loc elem cap sty vv a = ((),b) ==>
+    ^scoped_region_with_target_guard mods w {} {} a b
+``;
+
+val scoped_package_with_body_stream_text = ``
+  !lbl mods w a p mid ints r fin ctx data.
+    (lbl = "__entry" \/ lbl = "__deploy") /\
+    ^scoped_region_with_target_guard mods w a p (initial_compile_state lbl) mid /\
+    (!k. k IN a ==> isPREFIX "fn_" k) /\
+    (!k. k IN p ==> isPREFIX "fn_" k) /\
+    compile_internal_fn_bodies ints mid = (r,fin) /\ shape_state mid /\
+    EVERY (internal_fn_shape_mode_ok F) ints /\
+    EVERY (\d. isPREFIX "internal " (FST d)) (internal_fn_descriptors ints) /\
+    EVERY (\(lbl,ce,ps,buf,nr,key,tr,vw,ctor,im,fbody,rt).
+      !st. compile_state_ok st /\ shape_state st /\ internal_label_ok st.cs_current_bb ==>
+        ^scoped_region_with_target_guard mods w {} {} st
+          (SND (compile_internal_function ce ps buf nr key tr vw ctor im fbody rt st))) ints /\
+    extract_context_with_internals lbl ints fin = SOME (ctx,data) /\
+    ALL_DISTINCT (ctx_fn_names ctx) /\
+    EVERY (\fn. ALL_DISTINCT (fn_labels fn)) ctx.ctx_functions ==>
+    !fn. MEM fn ctx.ctx_functions ==> function_dalloca_windows w fn /\
+      !bk j. MEM bk fn.fn_blocks /\ j < LENGTH bk.bb_instructions /\
+        (EL j bk.bb_instructions).inst_opcode = SETFMP ==>
+        ?b0 i mids start finish. extend_restore_ok fn.fn_blocks b0 i mids bk j /\
+          ^scoped_extend_run_with_target_guard mods start finish
+            (EL i b0.bb_instructions) (EL j bk.bb_instructions) /\
+          (ALL_DISTINCT (fn_labels fn) ==> fn_has_code start finish fn) /\
+          (!inst. MEM inst (fn_insts fn) ==> MEM inst (state_insts finish))
+``;
+
 fun print_statement_inventory (name, tm) =
   let
     fun print_free v = print ("  " ^ term_to_string v ^ " : " ^
@@ -1232,3 +1299,11 @@ val _ = List.app print_statement_inventory [
   ("linked_deploy_constructor_package_cut_scoped", concl linked_deploy_constructor_package_cut_scoped),
   ("package_fallback_fn_unit_shape_dynamic", concl package_fallback_fn_unit_shape_dynamic),
   ("run_deploy_lowering_without_constructor_scoped", concl run_deploy_lowering_without_constructor_scoped)];
+
+val _ = List.app (fn (name, tm) =>
+  if null (free_vars tm) then print_statement_inventory (name, tm)
+  else raise Fail ("Free variables in " ^ name)) [
+  ("scoped_extend_run_with_target_guard", scoped_extend_run_with_target_guard),
+  ("scoped_region_with_target_guard", scoped_region_with_target_guard),
+  ("scoped_extend_region_guarded_text", scoped_extend_region_guarded_text),
+  ("scoped_package_with_body_stream_text", scoped_package_with_body_stream_text)];
