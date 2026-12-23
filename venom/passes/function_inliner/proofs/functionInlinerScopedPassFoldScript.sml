@@ -7,6 +7,7 @@ Ancestors
   o2PtrRow o1PassContract o1PipelineCompose o1DretDesugarContract unitMemInv
   functionInlinerDefs functionInlinerRestoreDiscipline functionInlinerContract
   functionInlinerFirstSplice functionInlinerRemovalShape functionInlinerOrigin
+  functionInlinerRemovalAgree
   fcgDefs fcgPostorder fcgCorrectnessProof cfgHelpers ctxLookupAgree
   venomInst relation list pair
   ptrDiscipline unitTransformDefs passSimulationDefs stateEquivProps ctxLookupAgreeHelpers
@@ -452,4 +453,160 @@ Proof
   qpat_x_assum `scoped_snapshot`
     (qspecl_then [`C`,`callee`,`ist`,`fns'`,`ist'`,`lo`,`D`,`vs`] mp_tac) >>
   asm_rewrite_tac[]
+QED
+
+Overload snapshot_step[local] =
+  “\reach callee (fs,k) site. inline_at_site reach callee site.inst_id fs k”
+
+Overload snapshot_ready[local] =
+  “\C reach callee ist sites.
+    !pre site rest fs k.
+      sites = pre ++ site::rest /\
+      FOLDL (snapshot_step reach callee) (C.ctx_functions,ist) pre = (fs,k) ==>
+      MEM callee (functionInlinerContract$reachable_ctx
+        (C with ctx_functions := fs)).ctx_functions /\
+      EVERY (\nm. fcg_is_reachable (fcg_analyze (C with ctx_functions := fs)) nm) reach”
+
+Triviality inliner_o2_scoped_fold_sites:
+  scoped_site ==>
+  !sites C reach callee ist fns j lo D vs.
+    o1_run_state_ok vs /\ dead_wf D /\
+    inliner_scoped_site_inv_at ShapeO2 lo D C vs ist /\ scoped_windows C /\
+    snapshot_ready C reach callee ist sites /\
+    FOLDL (snapshot_step reach callee) (C.ctx_functions,ist) sites = (fns,j) ==>
+    inliner_scoped_site_inv_at ShapeO2 lo D (C with ctx_functions := fns) vs j /\
+    scoped_windows (C with ctx_functions := fns) /\
+    (scoped_fits vs (C with ctx_functions := fns) ==>
+     scoped_fits vs C /\ ctx_sim D C (C with ctx_functions := fns) vs vs)
+Proof
+  disch_tac >> ho_match_mp_tac SNOC_INDUCT >> conj_tac
+  >- (simp_tac (srw_ss()) [] >> rpt gen_tac >>
+      disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> asm_rewrite_tac[] >>
+      disch_tac >> drule_then (ACCEPT_TAC o CONJUNCT2) scoped_loop_refl) >>
+  rpt gen_tac >> disch_tac >> rpt gen_tac >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  rename1 `FOLDL _ _ (SNOC entry sites) = (fns,j)` >>
+  Cases_on `FOLDL (snapshot_step reach callee) (C.ctx_functions,ist) sites` >>
+  rename1 `FOLDL _ _ sites = (fs,k)` >>
+  `snapshot_ready C reach callee ist sites` by
+    (qx_genl_tac [`pre`,`h`,`rest`,`rs`,`m`] >> strip_tac >>
+     qpat_assum `snapshot_ready C reach callee ist (SNOC entry sites)`
+       (qspecl_then [`pre`,`h`,`SNOC entry rest`,`rs`,`m`] mp_tac) >>
+     impl_tac >- (conj_tac
+       >- (PURE_REWRITE_TAC [GSYM SNOC_CONS, APPEND_SNOC] >>
+           AP_TERM_TAC >> first_assum ACCEPT_TAC) >>
+       first_assum ACCEPT_TAC) >>
+     DISCH_THEN ACCEPT_TAC) >>
+  qpat_x_assum `!C reach callee ist fns j lo D vs. _ ==> _`
+    (qspecl_then [`C`,`reach`,`callee`,`ist`,`fs`,`k`,`lo`,`D`,`vs`] mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_x_assum `snapshot_ready C reach callee ist (SNOC _ sites)`
+    (qspecl_then [`sites`,`entry`,`[]`,`fs`,`k`] mp_tac) >>
+  simp_tac bool_ss [SNOC_APPEND] >> asm_rewrite_tac[] >>
+  disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
+  qpat_assum `FOLDL _ _ sites = (fs,k)` (fn prefix =>
+    qpat_x_assum `FOLDL _ _ (SNOC _ sites) = (fns,j)`
+      (assume_tac o SIMP_RULE bool_ss [FOLDL_SNOC, UNCURRY, FST, SND, prefix])) >>
+  qpat_x_assum `scoped_site`
+    (qspecl_then [`C with ctx_functions := fs`,`reach`,`callee`,`entry.inst_id`,
+      `k`,`fns`,`j`,`lo`,`D`,`vs`] mp_tac) >>
+  simp_tac (srw_ss()) [] >> impl_tac >- asm_rewrite_tac[] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> asm_rewrite_tac[] >>
+  disch_tac >>
+  `scoped_fits vs (C with ctx_functions := fs) /\
+   ctx_sim D (C with ctx_functions := fs) (C with ctx_functions := fns) vs vs` by
+    metis_tac[] >>
+  `scoped_fits vs C /\ ctx_sim D C (C with ctx_functions := fs) vs vs` by
+    metis_tac[] >>
+  metis_tac[ctx_sim_trans]
+QED
+
+Overload scoped_snapshot_calls[local] =
+  “!C callee ist lo D vs.
+    inliner_scoped_site_inv_at ShapeO2 lo D C vs ist /\
+    MEM callee (functionInlinerContract$reachable_ctx C).ctx_functions ==>
+    snapshot_ready C (fcg_analyze C).fcg_reachable callee ist
+      (fcg_get_call_sites (fcg_analyze C) callee.fn_name)”
+
+Overload scoped_snapshot_prune[local] =
+  “!C callee ist fns j lo D vs.
+    inliner_scoped_site_inv_at ShapeO2 lo D C vs ist /\
+    MEM callee (functionInlinerContract$reachable_ctx C).ctx_functions /\
+    FOLDL (snapshot_step (fcg_analyze C).fcg_reachable callee)
+      (C.ctx_functions,ist) (fcg_get_call_sites (fcg_analyze C) callee.fn_name) = (fns,j) ==>
+    ~fcg_is_reachable (fcg_analyze (C with ctx_functions := fns)) callee.fn_name /\
+    (ctx_has_dalloca (C with ctx_functions := fns) ==>
+     ctx_has_dalloca (remove_function callee.fn_name (C with ctx_functions := fns))) /\
+    (!nm. nm <> callee.fn_name ==>
+       (fcg_is_reachable (fcg_analyze C) nm <=>
+        fcg_is_reachable (fcg_analyze (C with ctx_functions := fns)) nm))”
+
+Theorem inliner_o2_snapshot_from_scoped_sites:
+  scoped_site /\ scoped_snapshot_calls /\ scoped_snapshot_prune ==> scoped_snapshot
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_x_assum `scoped_snapshot_calls`
+    (qspecl_then [`C`,`callee`,`ist`,`lo`,`D`,`vs`] mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >> disch_tac >>
+  drule_then (qspec_then `fcg_get_call_sites (fcg_analyze C) callee.fn_name` mp_tac)
+    inliner_o2_scoped_fold_sites >>
+  disch_then (qspecl_then [`C`,`(fcg_analyze C).fcg_reachable`,`callee`,
+    `ist`,`fns`,`j`,`lo`,`D`,`vs`] mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_x_assum `scoped_snapshot_prune`
+    (qspecl_then [`C`,`callee`,`ist`,`fns`,`j`,`lo`,`D`,`vs`] mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> asm_rewrite_tac[]
+QED
+
+Overload scoped_removal_inv_fit[local] =
+  “!A name lo D vs j.
+    inliner_scoped_site_inv_at ShapeO2 lo D A vs j /\
+    ~fcg_is_reachable (fcg_analyze A) name /\
+    (ctx_has_dalloca A ==> ctx_has_dalloca (remove_function name A)) ==>
+    inliner_scoped_site_inv_at ShapeO2 lo D (remove_function name A) vs j /\
+    (scoped_fits vs (remove_function name A) ==> scoped_fits vs A)”
+
+Theorem inliner_o2_removal_from_inv_fit:
+  scoped_removal_inv_fit ==> scoped_removal
+Proof
+  disch_tac >> rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_x_assum `scoped_removal_inv_fit`
+    (qspecl_then [`A`,`name`,`lo`,`D`,`vs`,`j`] mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> asm_rewrite_tac[] >>
+  `inliner_shape_ok_at ShapeO2 A` by fs[inliner_scoped_site_inv_at_def] >>
+  drule_then assume_tac inliner_shape_ctx_wf_at >>
+  drule_all_then strip_assume_tac remove_function_run_agreement >>
+  gen_tac >> sym_tac >> irule run_context_ctx_agree >>
+  conj_tac >- simp[remove_function_def] >> qexists_tac `R` >> asm_rewrite_tac[]
+QED
+
+Theorem inliner_o2_pass_from_scoped_sites:
+  scoped_entry_seed /\ scoped_entry_windows /\ scoped_output_site_inv /\
+  scoped_layout /\ scoped_site_invariant /\ scoped_site_fit_back /\
+  scoped_snapshot_calls /\ scoped_snapshot_prune /\ scoped_removal_inv_fit ==>
+  function_inliner_pass_correct_for_guard_at inliner_scoped_input_guard F ShapeO2
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `scoped_entry` by
+    (mp_tac inliner_o2_entry_from_seed >> asm_rewrite_tac[]) >>
+  `scoped_site` by
+    (mp_tac inliner_o2_site_from_layout_fit >> asm_rewrite_tac[]) >>
+  `scoped_snapshot` by
+    (mp_tac inliner_o2_snapshot_from_scoped_sites >> asm_rewrite_tac[]) >>
+  `scoped_candidate` by
+    (mp_tac inliner_o2_candidate_from_snapshot >> asm_rewrite_tac[]) >>
+  `scoped_removal` by
+    (mp_tac inliner_o2_removal_from_inv_fit >> asm_rewrite_tac[]) >>
+  `scoped_round` by
+    (mp_tac inliner_o2_round_from_candidate_removal >> asm_rewrite_tac[]) >>
+  `scoped_loop` by
+    (mp_tac inliner_o2_loop_from_scoped_round >> asm_rewrite_tac[]) >>
+  `scoped_context_result` by
+    (mp_tac inliner_o2_context_from_scoped_loop >> asm_rewrite_tac[]) >>
+  mp_tac inliner_o2_pass_from_scoped_context >> asm_rewrite_tac[]
 QED
