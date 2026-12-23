@@ -952,6 +952,30 @@ Proof
   gvs[] >> CONV_TAC (REDEPTH_CONV (numLib.BOUNDED_EXISTS_CONV ALL_CONV)) >> simp[]
 QED
 
+Theorem restore_typed_sarray_fast_positions:
+  type_memory_bytes cenv elem = type_memory_bytes cenv src_ty /\
+  ~is_abi_dynamic cenv.ce_struct_fields elem /\
+  compile_copy_sarray_typed cenv dst elem src src_ty n st = ((),st') /\
+  (!x. dst = Var x ==> not_fresh_at st x) /\
+  (!x. src = Var x ==> not_fresh_at st x) /\
+  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+  compile_state_ok st' /\ ^restore_copy_cut fn closing r v st st' ==>
+  inl_restore_redefined_before_use fn closing r {v}
+Proof
+  BETA_TAC >> strip_tac >>
+  `compile_copy_memory dst src (n * type_memory_bytes cenv elem) st = ((),st')` by
+    (mp_tac (Q.INST [`cenv` |-> `cenv`, `dst` |-> `dst`,
+      `dst_elem_ty` |-> `elem`, `src` |-> `src`,
+      `src_elem_ty` |-> `src_ty`, `count` |-> `n`]
+      (List.nth (CONJUNCTS compile_store_memory_typed_def, 4))) >>
+     simp[] >> metis_tac[]) >>
+  mp_tac (Q.INST [`dst` |-> `dst`, `src` |-> `src`,
+    `copy_size` |-> `n * type_memory_bytes cenv elem`,
+    `st` |-> `st`, `st'` |-> `st'`]
+    restore_copy_memory_positions) >>
+  simp[] >> metis_tac[]
+QED
+
 (* Instance (1), temporary text for assembly. *)
 Theorem restore_typed_store_positions:
   compile_store_memory_typed cenv dst elem src src_ty st = ((),st') /\
