@@ -466,20 +466,6 @@ val _ = report_statement "src_inv_o2_entry_with_taint"
       C.ctx_functions
 ``;
 
-(* The first ShapeO2 path uses the O2 code predicate in the memory
-   certificate. The two reachability clauses are the existing ones. *)
-Overload inliner_o2_input_memory_ok_at[local] =
-  ``\retaint C vs.
-    (?lo. fixed_region_reserved lo C /\ ptr_discipline_of retaint o2_ptr_ok lo C vs /\
-      !stk PG G tn fn inst s.
-        frame_reachable_while retaint (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
-          vs C stk PG G tn fn inst s ==>
-        (ptr_state_ok lo G tn fn inst s \/ cut_safe_decode_stop G tn fn s) /\
-        allocas_from lo s /\ (ctx_has_dalloca C ==> allocas_below_fmp s)) /\
-    mem_inv (\ctx fn inst s.
-      inst_mem_below_frontiers inst s \/ in_revert_forward fn s \/
-      cut_safe_decode_read_at fn inst s) C vs``
-
 fun report_at_f name tm =
   let val (mode, body) = dest_forall tm
   in report_statement name (subst [mode |-> boolSyntax.F] body)
