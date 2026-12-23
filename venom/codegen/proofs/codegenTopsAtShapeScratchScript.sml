@@ -8,7 +8,7 @@ Ancestors
   codegenGasAsmOpt codegenStaticAbortAsmOpt staticAbortAsmOptCorrect
   codegenSymO2Rel codegenSymStaticAt o2DataLabelRefs venomCompilerWf
   asmSymTable asmSpliceOwn asmSymOwnCode asmSymBridge asmSymSem asmRunBounded
-  venomExecProps venomRetProps venomInst fragExec
+  venomExecProps venomRetProps venomInst fragExec asmTableDest
 
 val _ = Parse.hide "cp";
 
@@ -208,7 +208,23 @@ Theorem sym_own_tbl_no_data_label:
       sym_run_own_tbl p = sym_run_own p /\
       sym_steps_own_tbl p = sym_steps_own p
 Proof
-  cheat
+  rpt strip_tac >>
+  `!env w. sym_table_dest p env w = NONE` by
+    (rpt gen_tac >> Cases_on `sym_table_dest p env w` >> simp[] >>
+     drule table_dest_member >> simp[GSYM PULL_EXISTS] >>
+     metis_tac[data_label_slots_mem_label, listTheory.MEM_FILTER]) >>
+  `sym_step_own_tbl p = sym_step_own p` by
+    (simp[FUN_EQ_THM] >> qx_genl_tac [`env`, `own`, `inst`, `ss`] >>
+     Cases_on `inst = AsmOp "JUMP"` >> gvs[sym_step_own_tbl_def] >>
+     simp[sym_step_own_def, sym_step_op_own_def, sym_step_op_def] >>
+     Cases_on `ss.sym_stack` >> simp[sym_jump_tbl_def] >>
+     rename1 `ss.sym_stack = dest :: rest` >> Cases_on `dest` >>
+     simp[sym_jump_tbl_def, sym_jump_def, sym_jump_dest_def]) >>
+  simp[FUN_EQ_THM] >> qx_genl_tac [`env`, `own`] >>
+  (Induct >> ONCE_REWRITE_TAC [sym_run_own_tbl_def, sym_run_own_def] >>
+   simp[sym_steps_own_tbl_def, sym_steps_own_def] >>
+   qx_gen_tac `ss` >> Cases_on `ss.sym_base.as_pc >= LENGTH p` >>
+   simp[] >> CASE_TAC >> simp[])
 QED
 
 Theorem codegen_correct_asm_opt_own_at:
