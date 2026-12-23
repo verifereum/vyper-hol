@@ -8,7 +8,7 @@ Theory o2StaticRowAssembly
 Ancestors
   o2StaticShadowLift o2StaticShadowRow o2StaticStageLift staticShadowDefs
   staticAbortDefs unitMemInv e2eO2Result e2eO2StaticExit callTrace frameOutcome codegenStaticAbort
-  createHaltDefs frameJointTrace
+  createHaltDefs frameJointTrace frameJointTransition
 
 (* At a non-static entry no reachable state is in a static-abort prefix. *)
 Theorem mem_inv_nonstatic_static_abort_prefix:
@@ -44,6 +44,21 @@ Theorem o2_static_row_free_at_entry:
            mem_inv (lowered_mem_fact eom) C' vs_out) /\
     !fuel. terminates (run_context fuel C vs_in) ==>
            ?u. run_context fuel C vs_in = Abort ExHalt_abort u))
+Proof
+  cheat
+QED
+
+(* Starting at the matched cut, every surviving static visit stays in the
+   block at or before the first static write. *)
+Theorem static_shadow_create_halt_joint_suffix:
+  wf_function fn /\ s.vs_call_ctx.cc_static /\ static_shadow_rel s sh /\
+  create_halt_exempt M fn sh /\
+  joint_chain C (JointConfig stk PG G tn fn inst s oms om hs h) es qs qlast ==>
+  ?bb j. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    EVERY (\q. case q of JointConfig _ _ _ _ g _ t _ _ _ _ =>
+      g = fn /\ t.vs_current_bb = s.vs_current_bb /\ t.vs_call_ctx.cc_static /\
+      static_abort_pair bb t.vs_inst_idx j)
+      (JointConfig stk PG G tn fn inst s oms om hs h::qs)
 Proof
   cheat
 QED
