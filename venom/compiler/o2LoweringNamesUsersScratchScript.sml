@@ -1201,6 +1201,82 @@ Proof
      bound_labels_def, MEM_REVERSE] >> metis_tac[]
 QED
 
+Theorem restore_typed_array_latch_positions:
+  out_st = typed_array_loop_finish counter header exit after /\
+  v = compiler_var_name after.cs_next_var 0 /\
+  not_fresh_at after counter /\ cs_extends start after /\
+  (!i. MEM i (added_insts start after) ==> ~MEM (Var v) i.inst_operands) /\
+  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+  ^restore_copy_cut fn closing r v start out_st ==>
+  inl_restore_redefined_before_use fn closing r {v}
+Proof
+  BETA_TAC >> strip_tac >>
+  `cs_extends after out_st` by simp[typed_array_loop_finish_extends] >>
+  `fn_has_code after out_st fn` by metis_tac[fn_has_code_mid, cs_extends_refl] >>
+  `lookup_block after.cs_current_bb fn.fn_blocks = SOME
+    <| bb_label := after.cs_current_bb;
+       bb_instructions := after.cs_current_insts ++
+         typed_array_loop_counter after.cs_next_id after.cs_next_var counter header |>`
+    by metis_tac[typed_array_loop_suffix_contains] >>
+  `v <> counter` by
+    (qpat_assum `not_fresh_at after counter`
+       (qspec_then `after.cs_next_var` mp_tac o REWRITE_RULE [not_fresh_at_def]) >>
+     simp[compiler_var_name_def] >> metis_tac[]) >>
+  `added_insts after out_st =
+    typed_array_loop_counter after.cs_next_id after.cs_next_var counter header` by
+    simp[typed_array_loop_finish_def, added_insts_def, state_insts_def, all_blocks_def,
+         DROP_APPEND, DROP_LENGTH_TOO_LONG, DECIDE ``m + n - (m + (n + k)) = 0``] >>
+  `added_insts start out_st = added_insts start after ++ added_insts after out_st` by
+    metis_tac[compilerInstructionSuffixTheory.added_insts_append] >>
+  `!i. MEM i (fn_insts fn) /\ MEM (Var v) i.inst_operands ==>
+    i = mk_inst (after.cs_next_id + 1) ASSIGN [Var v] [counter]` by
+    (rpt strip_tac >>
+     `MEM i (added_insts start out_st)` by metis_tac[] >>
+     qpat_assum `added_insts start out_st = _` (fn split =>
+       qpat_x_assum `MEM i (added_insts start out_st)`
+         (mp_tac o REWRITE_RULE [split, MEM_APPEND])) >>
+     qpat_assum `added_insts after out_st = _` (fn code =>
+       simp_tac (srw_ss()) [code, typed_array_loop_counter_def, mk_inst_def]) >>
+     rpt strip_tac >> gvs[] >>
+     metis_tac[]) >>
+  `get_instruction
+    <| bb_label := after.cs_current_bb;
+       bb_instructions := after.cs_current_insts ++
+         typed_array_loop_counter after.cs_next_id after.cs_next_var counter header |>
+    (LENGTH after.cs_current_insts) =
+    SOME (mk_inst after.cs_next_id ADD [Var counter; Lit 1w] [v])` by
+    simp[get_instruction_def, EL_APPEND_EQN, typed_array_loop_counter_def] >>
+  irule restore_redefined_from_live_positions >> simp[] >>
+  qexists_tac `{(after.cs_current_bb,SUC (LENGTH after.cs_current_insts))}` >>
+  simp[] >> conj_tac
+  >- (strip_tac >> strip_tac >>
+      `lookup_block closing.bb_label fn.fn_blocks = SOME closing` by
+        fs[wf_function_def, fn_labels_def, venomExecProofsTheory.MEM_lookup_block] >>
+      `MEM (EL r closing.bb_instructions) (added_insts after out_st)` by
+        gvs[EL_APPEND_EQN, typed_array_loop_counter_def] >>
+      metis_tac[MEM_APPEND]) >>
+  conj_tac
+  >- (gen_tac >> PairCases_on `p` >>
+      simp[inl_restore_unwritten_edge_def, PULL_EXISTS, AllCaseEqs()] >>
+      rpt strip_tac >> gvs[mk_inst_def, is_terminator_def]) >>
+  rpt strip_tac >>
+  `MEM i (fn_insts fn)` by
+    (fs[get_instruction_def, AllCaseEqs()] >>
+     metis_tac[lookup_block_fn_insts, EL_MEM]) >>
+  `i = mk_inst (after.cs_next_id + 1) ASSIGN [Var v] [counter]` by
+    metis_tac[] >>
+  qabbrev_tac `latch_bb = <| bb_label := after.cs_current_bb;
+    bb_instructions := after.cs_current_insts ++
+      typed_array_loop_counter after.cs_next_id after.cs_next_var counter header |>` >>
+  `get_instruction latch_bb (SUC (LENGTH after.cs_current_insts)) = SOME i` by
+    simp[Abbr `latch_bb`, get_instruction_def, EL_APPEND_EQN,
+         typed_array_loop_counter_def, DECIDE ``SUC n - n = 1``] >>
+  imp_res_tac venomExecProofsTheory.lookup_block_MEM >>
+  imp_res_tac venomExecProofsTheory.lookup_block_label >>
+  fs[wf_function_def, get_instruction_def, AllCaseEqs()] >>
+  metis_tac[fn_inst_ids_distinct_position_unique]
+QED
+
 Triviality restore_typed_array_prefix_fence:
   child = typed_array_loop_start start header body_label exit len_op dst src dsize ssize /\
   (!x. MEM (Var x) [len_op;dst;src] ==> not_fresh_at start x) /\
