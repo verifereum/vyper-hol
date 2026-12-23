@@ -695,7 +695,7 @@ Proof
 QED
 
 Theorem runtime_grouped_jobs_exit_names:
-  compile_state_ok s /\ shape_state s /\ k IN allowed /\
+  shape_state s /\ k IN allowed /\
   es'.cs_next_var <= s.cs_next_var /\
   EVERY (external_job_shape_mode_ok (^outside es es') F s) jobs /\
   fallback_shape_mode_ok F fb /\
@@ -703,12 +703,12 @@ Theorem runtime_grouped_jobs_exit_names:
   compile_external_jobs jobs cut = ((),jobs_end) /\ new_block k jobs_end = (v,fb_start) /\
   (case fb of NONE => compile_empty_revert | SOME (ce,pay,nr,key,tr,vw,fbody,rt) =>
     compile_fallback_body ce pay nr key tr vw fbody rt) fb_start = ((),last) ==>
-  s.cs_next_var <= last.cs_next_var /\
+  cs_extends s last /\ s.cs_next_var <= last.cs_next_var /\
   EVERY (shape_inst_names (^outside es es')) (added_insts s last)
 Proof
   simp_tac bool_ss [] >> strip_tac >>
-  mp_tac (Q.INST [`a` |-> `allowed`,`t` |-> `cut`,`VP` |-> `^outside es es'`]
-    runtime_grouped_closing_jump) >> asm_simp_tac bool_ss [] >> strip_tac >>
+  drule_all_then strip_assume_tac
+    (BETA_RULE (Q.INST [`VP` |-> `^outside es es'`] runtime_grouped_closing_jump_shape)) >>
   drule compilerInstructionSuffixTheory.added_insts_emit_inst >> strip_tac >>
   `cs_extends s cut` by fs[exprLoweringPropsTheory.ci_mono_def] >>
   `state_insts cut = state_insts s ++ [mk_inst s.cs_next_id JMP [Label k] []]` by
@@ -737,6 +737,7 @@ Proof
   `cs_extends cut fb_start /\ cs_extends fb_start last` by metis_tac[cs_extends_trans] >>
   `added_insts s last = added_insts s cut ++ added_insts cut jobs_end ++ added_insts fb_start last` by
     metis_tac[compilerInstructionSuffixTheory.added_insts_append, APPEND_ASSOC, APPEND_NIL, cs_extends_trans] >>
+  conj_tac >- metis_tac[cs_extends_trans] >>
   simp[EVERY_APPEND, shape_inst_names_def, mk_inst_def] >> decide_tac
 QED
 
