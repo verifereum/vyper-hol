@@ -299,21 +299,13 @@ End
 
 (* ===== Memory Address Position Check ===== *)
 
-(* Check whether operand position `pos` of `opc` is a memory address position,
-   i.e., the value is used solely as a memory address (w2n addr) and never
-   computed upon.  Forwarding a pointer at such a position is safe: the
-   instruction will read/write at the substituted address rather than
-   performing arithmetic on the pointer value.
-
-   Derived from step_inst_base semantics (venomExecSemanticsScript.sml)
-   and mem_write_ops/mem_read_ops (memLocDefsScript.sml).
-
-   INVOKE is excluded: callee parameter usage is interprocedural and
-   requires separate analysis (see ricf). *)
+(* Read and write offset positions in HOL operand order. *)
 Definition is_mem_addr_position_def:
-  is_mem_addr_position opc (pos : num) <=>
+  is_mem_addr_position (inst : instruction) (pos : num) <=>
+    let opc = inst.inst_opcode in
     (* Memory read/write — single-address operands *)
     (opc = MLOAD  /\ pos = 0) \/   (* mload [addr] *)
+    (opc = ILOAD  /\ pos = 0) \/   (* iload [addr] *)
     (opc = MSTORE /\ pos = 0) \/   (* mstore [addr; val] *)
     (opc = ISTORE /\ pos = 0) \/   (* istore [addr; val] — immutable space *)
     (* Bulk copy — dst and src addresses *)
@@ -338,8 +330,7 @@ Definition is_mem_addr_position_def:
     (opc = SHA3    /\ pos = 0) \/       (* sha3 [off; sz] *)
     (opc = RETURN  /\ pos = 0) \/       (* return [off; sz] *)
     (opc = REVERT  /\ pos = 0) \/       (* revert [off; sz] *)
-    (* Log — operand 0 is Lit topic_count, operand 1 is memory offset *)
-    (opc = LOG     /\ pos = 1)          (* log [tc; off; sz; topics...] *)
+    (opc = LOG /\ SUC pos = LENGTH inst.inst_operands)
 End
 
 (* ===== Pass Soundness Preconditions ===== *)

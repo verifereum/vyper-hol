@@ -160,8 +160,7 @@ Definition ircf_try_forward_def:
                    | SOME dst_aliases =>
                   let use_positions =
                     icf_alias_use_positions ctx.icf_dfg dst_aliases in
-                  (* Check all non-assign, non-copy uses are in same BB,
-                     after copy, no PHI *)
+                  (* Check that subsequent uses in the block are memory addresses. *)
                   (* pos = 0 is mcopy dst in HOL4 EVM order [dst;src;size] *)
                   let rewrite_uses = FILTER (\(v, inst, (pos : num)).
                     ~icf_is_assign_output_use inst pos /\
@@ -180,6 +179,9 @@ Definition ircf_try_forward_def:
                   else
                   let actual_idxs = MAP THE rewrite_idxs in
                   if EXISTS (\idx. idx <= copy_idx) actual_idxs then NONE
+                  else
+                  if EXISTS (\(v, inst, pos). ~is_mem_addr_position inst pos)
+                     rewrite_uses then NONE
                   else
                   (* Check no clobber between copy and last use *)
                   if actual_idxs <> [] then
