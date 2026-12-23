@@ -2410,7 +2410,19 @@ Proof
   drule_all dse_list_round_selection >> strip_tac >>
   qexistsl_tac [`SUC n`, `\k. if k = 0 then xs else Fs (PRE k)`,
                 `\k. if k = 0 then sel else sels (PRE k)`] >>
-  simp[] >> gen_tac >> Cases_on `k` >> simp[] >> rpt strip_tac >> res_tac >> fs[]
+  simp[] >> gen_tac >> Cases_on `k`
+  >- (simp[] >> rpt strip_tac >> rename1 `idx < LENGTH bb.bb_instructions` >>
+      qpat_assum `!f. MEM f xs ==> _`
+        (drule_then (qspecl_then [`bb`, `idx`, `EL idx bb.bb_instructions`] mp_tac)) >>
+      simp[]) >>
+  simp[] >> strip_tac >>
+  rename1 `sels j` >>
+  qpat_assum `!k. k < n ==> _`
+    (qspec_then `j` (fn th => qpat_assum `j < n` (strip_assume_tac o MATCH_MP th))) >>
+  simp[] >> rpt strip_tac >> rename1 `idx < LENGTH bb.bb_instructions` >>
+  qpat_assum `!f. MEM f (Fs j) ==> _`
+    (drule_then (qspecl_then [`bb`, `idx`, `EL idx bb.bb_instructions`] mp_tac)) >>
+  simp[]
 QED
 
 (* The reference pass at storage or transient storage as rounds of single
