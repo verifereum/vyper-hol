@@ -1791,12 +1791,22 @@ Proof
           LENGTH_write_memory_with_expansion,arithmeticTheory.MAX_DEF,write_memory_with_expansion_read_self]) >>
   gen_tac >> disch_tac >>
   `active_inst fn next (s1 with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (mp_tac (Q.INST [`fn` |-> `fn'`, `inst` |-> `next`,
+    (`t1.vs_current_bb = t.vs_current_bb /\ s1.vs_current_bb = s.vs_current_bb` by
+       simp[Abbr `s1`,Abbr `t1`,write_memory_with_expansion_def,write_memory_def,expand_memory_def] >>
+     `lookup_block t.vs_current_bb fn'.fn_blocks = SOME bt` by simp[Abbr `bt`,Abbr `keep`] >>
+     qpat_x_assum `SUC t.vs_inst_idx = _` (K ALL_TAC) >>
+     mp_tac (Q.INST [`fn` |-> `fn'`, `inst` |-> `next`,
        `s` |-> `t1 with vs_inst_idx := SUC t.vs_inst_idx`] wf_active_lookup) >>
-     impl_tac >- (qpat_assum `SUC t.vs_inst_idx = _` (fn th => gvs[Abbr `t1`,GSYM th])) >> strip_tac >>
-     fs[get_instruction_def,active_inst_def,Abbr `s1`,Abbr `t1`,AllCaseEqs(),
-       write_memory_with_expansion_def,write_memory_def,expand_memory_def] >>
-     qexists_tac `bb` >> fs[] >> metis_tac[venomExecPropsTheory.lookup_block_label,optionTheory.SOME_11]) >>
+     simp[] >> strip_tac >>
+     irule contextCodegenRelPropsTheory.lookup_instruction_active >> qexists_tac `bb` >>
+     simp[NoAsms] >> conj_tac
+     >- (qpat_assum `s1.vs_current_bb = s.vs_current_bb` (fn th => PURE_REWRITE_TAC [th]) >>
+         first_assum ACCEPT_TAC) >>
+     qpat_assum `get_instruction bt _ = SOME next` mp_tac >>
+     qpat_assum `t.vs_inst_idx = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+     qpat_assum `EL (SUC t.vs_inst_idx) bt.bb_instructions = _` mp_tac >>
+     qpat_assum `SUC s.vs_inst_idx < LENGTH bb.bb_instructions` mp_tac >>
+     simp[NoAsms,get_instruction_def,AllCaseEqs()] >> metis_tac[]) >>
   `step_inst fuel Ck i s = OK s1 /\ step_inst fuel C' i t = OK t1` by
     (qpat_assum `i.inst_opcode = RETURNDATACOPY` (fn th => simp[MATCH_MP dse_returndatacopy_step th,Abbr `s1`,Abbr `t1`,Abbr `bytes`])) >>
   asm_rewrite_tac[ru_drop_inv_def] >> conj_tac
