@@ -12,6 +12,31 @@ Ancestors
 
 val _ = Parse.hide "cp";
 
+(* What a unit whose data names a label assumes of the optimizer's run: the
+   same result from s, and a bounded run from every start on the code.  The
+   first O2 tops have no such unit. *)
+Overload opt_result_transfer[local] = ``\unit prog prog' s.
+    (unit_data_label_refs unit <> [] ==>
+     !n. sym_terminal (asm_result_sym
+           (asm_steps (lo_reloc prog prog') (build_offset_to_pc prog) prog n
+              s)) ==>
+         ?n'. sym_result_rel
+           (asm_result_sym
+             (asm_steps (lo_reloc prog prog') (build_offset_to_pc prog) prog n
+                s))
+           (asm_result_sym
+             (asm_steps (SND (compute_label_offsets prog'))
+                (build_offset_to_pc prog') prog' n' s)))``
+
+Overload opt_bounded_transfer[local] = ``\unit prog prog'.
+    (unit_data_label_refs unit <> [] ==>
+     !N H. ?N' H'. !d s.
+       s.as_pc = 0 /\ s.as_code = assemble prog' ++ d /\
+       asm_run_bounded (lo_reloc prog prog') (build_offset_to_pc prog)
+         prog H N s ==>
+       asm_run_bounded (SND (compute_label_offsets prog'))
+         (build_offset_to_pc prog') prog' H' N' s)``
+
 Theorem codegen_entry_asm_sim_state_at:
   !sh lo o2pc fuel rpolicy unit cp prog Inv vs as.
     code_jump_map_ok prog lo o2pc /\
@@ -190,17 +215,7 @@ Theorem codegen_correct_asm_opt_own_at:
     codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog vs
       (entry_asm_state vs es) /\
     asm_frame_rel prog' vs.vs_data_section es (entry_asm_state vs es) es /\
-    (unit_data_label_refs unit <> [] ==>
-     !n. sym_terminal (asm_result_sym
-           (asm_steps (lo_reloc prog prog') (build_offset_to_pc prog) prog n
-              (entry_asm_state vs es))) ==>
-         ?n'. sym_result_rel
-           (asm_result_sym
-             (asm_steps (lo_reloc prog prog') (build_offset_to_pc prog) prog n
-                (entry_asm_state vs es)))
-           (asm_result_sym
-             (asm_steps (SND (compute_label_offsets prog'))
-                (build_offset_to_pc prog') prog' n' (entry_asm_state vs es))))
+    opt_result_transfer unit prog prog' (entry_asm_state vs es)
     ==>
     ?r es'. run_call es = SOME (r, es') /\
             (frame_resource_starved es r es' \/
@@ -216,13 +231,7 @@ Theorem codegen_gas_surplus_asm_opt_own_at:
     asm_opt_finalizer rpolicy prog = SOME prog' /\
     unit_shape_ok_at sh unit /\
     (sh = ShapeO2 ==> unit_data_refs_ok unit) /\
-    (unit_data_label_refs unit <> [] ==>
-     !N H. ?N' H'. !d s.
-       s.as_pc = 0 /\ s.as_code = assemble prog' ++ d /\
-       asm_run_bounded (lo_reloc prog prog') (build_offset_to_pc prog)
-         prog H N s ==>
-       asm_run_bounded (SND (compute_label_offsets prog'))
-         (build_offset_to_pc prog') prog' H' N' s)
+    opt_bounded_transfer unit prog prog'
     ==>
     ?g. !g' Inv vs es s op r s'.
       g <= g' /\ wf_state (add_frame_gas g' es) /\
@@ -254,13 +263,7 @@ Theorem codegen_gas_sufficient_asm_opt_own_at:
     asm_opt_finalizer rpolicy prog = SOME prog' /\
     unit_shape_ok_at sh unit /\
     (sh = ShapeO2 ==> unit_data_refs_ok unit) /\
-    (unit_data_label_refs unit <> [] ==>
-     !N H. ?N' H'. !d s.
-       s.as_pc = 0 /\ s.as_code = assemble prog' ++ d /\
-       asm_run_bounded (lo_reloc prog prog') (build_offset_to_pc prog)
-         prog H N s ==>
-       asm_run_bounded (SND (compute_label_offsets prog'))
-         (build_offset_to_pc prog') prog' H' N' s)
+    opt_bounded_transfer unit prog prog'
     ==>
     ?g. !g' Inv vs es.
       g <= g' /\ wf_state es /\
@@ -323,17 +326,7 @@ Theorem codegen_entry_asm_sim_abort_asm_opt_own_at:
       (\ctx fn inst s. Inv ctx fn inst s /\ ~in_static_abort_prefix fn s)
       unit.cu_context /\ sym_unit_static_ok_at sh unit /\
     (sh = ShapeO2 ==> unit_data_refs_ok unit) /\
-    (unit_data_label_refs unit <> [] ==>
-     !n. sym_terminal (asm_result_sym
-           (asm_steps (lo_reloc prog prog') (build_offset_to_pc prog) prog n
-              s)) ==>
-         ?n'. sym_result_rel
-           (asm_result_sym
-             (asm_steps (lo_reloc prog prog') (build_offset_to_pc prog) prog n
-                s))
-           (asm_result_sym
-             (asm_steps (SND (compute_label_offsets prog'))
-                (build_offset_to_pc prog') prog' n' s))) /\
+    opt_result_transfer unit prog prog' s /\
     vs.vs_code = assemble prog' ++ vs.vs_data_section /\
     s.as_code = assemble prog' ++ vs.vs_data_section /\
     codegen_asm_entry_rel_reloc (lo_reloc prog prog') cp prog vs s /\
@@ -367,17 +360,7 @@ Theorem codegen_correct_static_abort_asm_opt_own_at:
       (\ctx fn inst s. Inv ctx fn inst s /\ ~in_static_abort_prefix fn s)
       unit.cu_context /\ sym_unit_static_ok_at sh unit /\
     (sh = ShapeO2 ==> unit_data_refs_ok unit) /\
-    (unit_data_label_refs unit <> [] ==>
-     !n. sym_terminal (asm_result_sym
-           (asm_steps (lo_reloc prog prog') (build_offset_to_pc prog) prog n
-              (entry_asm_state vs es))) ==>
-         ?n'. sym_result_rel
-           (asm_result_sym
-             (asm_steps (lo_reloc prog prog') (build_offset_to_pc prog) prog n
-                (entry_asm_state vs es)))
-           (asm_result_sym
-             (asm_steps (SND (compute_label_offsets prog'))
-                (build_offset_to_pc prog') prog' n' (entry_asm_state vs es)))) /\
+    opt_result_transfer unit prog prog' (entry_asm_state vs es) /\
     vs.vs_code = assemble prog' ++ vs.vs_data_section /\
     codegen_asm_entry_rel_reloc (lo_reloc prog prog') cp prog vs
       (entry_asm_state vs es) /\
