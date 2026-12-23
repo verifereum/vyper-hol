@@ -1233,6 +1233,58 @@ Proof
   fs[MEM_APPEND] >> metis_tac[]
 QED
 
+Theorem restore_typed_sarray_child_instance:
+  ~(type_memory_bytes cenv elem = type_memory_bytes cenv src_ty /\
+    ~is_abi_dynamic cenv.ce_struct_fields elem) /\
+  compile_copy_sarray_typed cenv dst elem src src_ty n st = ((),st') /\
+  (!x. dst = Var x ==> not_fresh_at st x) /\
+  (!x. src = Var x ==> not_fresh_at st x) /\
+  compile_state_ok st' /\ ^restore_copy_cut fn closing r v st st' ==>
+  ?child after.
+    compile_store_memory_typed cenv (Var (compiler_var_name st.cs_next_var 6)) elem
+      (Var (compiler_var_name st.cs_next_var 5)) src_ty child = ((),after) /\
+    child.cs_next_var = st.cs_next_var + 7 /\ st'.cs_next_var = after.cs_next_var + 1 /\
+    not_fresh_at child (compiler_var_name st.cs_next_var 6) /\
+    not_fresh_at child (compiler_var_name st.cs_next_var 5) /\
+    (~not_fresh_at child v /\ not_fresh_at after v ==>
+     compile_state_ok after /\ ^restore_copy_cut fn closing r v child after)
+Proof
+  BETA_TAC >> strip_tac >>
+  qspecl_then [`cenv`,`dst`,`elem`,`src`,`src_ty`,`n`,`st`] mp_tac
+    compile_copy_sarray_loop_result >> asm_simp_tac bool_ss [LET_THM, pairTheory.PAIR_EQ] >>
+  impl_tac >- metis_tac[] >>
+  qabbrev_tac `header = fresh_label_output "typed_sa_cond" st.cs_next_label` >>
+  qabbrev_tac `body_lbl = fresh_label_output "typed_sa_body" (st.cs_next_label + 1)` >>
+  qabbrev_tac `exit = fresh_label_output "typed_sa_exit" (st.cs_next_label + 2)` >>
+  qabbrev_tac `child = typed_array_loop_start st header body_lbl exit
+    (Lit (n2w n)) dst src (type_memory_bytes cenv elem) (type_memory_bytes cenv src_ty)` >>
+  Cases_on `compile_store_memory_typed cenv (Var (compiler_var_name st.cs_next_var 6))
+    elem (Var (compiler_var_name st.cs_next_var 5)) src_ty child` >>
+  rename1 `_ = (u,after)` >> Cases_on `u` >> simp[] >> strip_tac >>
+  `child.cs_next_var = st.cs_next_var + 7 /\
+    st'.cs_next_var = after.cs_next_var + 1` by
+    fs[Abbr `child`, typed_array_loop_start_def, typed_array_loop_finish_def] >>
+  `!j. j < 7 ==> not_fresh_at child (compiler_var_name st.cs_next_var j)` by
+    (simp[not_fresh_at_def, compiler_var_name_def] >> decide_tac) >>
+  qpat_assum `!j. j < 7 ==> _`
+    (fn age => map_every (fn q => qspec_then q
+      (assume_tac o SIMP_RULE (srw_ss()) []) age) [`0`,`5`,`6`]) >>
+  `cs_extends child after` by
+    metis_tac[ci_mono_def, cj 1 ci_mono_typed_memory_family, pairTheory.SND] >>
+  qexistsl_tac [`child`,`after`] >>
+  asm_simp_tac bool_ss [] >> conj_tac >- simp[typed_array_loop_finish_def] >>
+  disch_then strip_assume_tac >>
+  mp_tac (BETA_RULE (Q.INST [`start` |-> `st`, `out_st` |-> `st'`,
+    `counter` |-> `compiler_var_name st.cs_next_var 0`, `body_label` |-> `body_lbl`,
+    `len_op` |-> `Lit (n2w n)`, `dsize` |-> `type_memory_bytes cenv elem`,
+    `ssize` |-> `type_memory_bytes cenv src_ty`]
+    restore_typed_array_recursive_child_cut)) >>
+  impl_tac
+  >- (asm_simp_tac bool_ss [Abbr `child`, MEM] >> rpt strip_tac >>
+      gvs[] >> metis_tac[]) >>
+  strip_tac >> asm_simp_tac bool_ss [] >> first_assum ACCEPT_TAC
+QED
+
 Theorem restore_widened_latch_excludes_child_input:
   emit_op ADD [dst_data;dst_off] before_copy = (Var v,st) /\
   not_fresh_at before_copy counter /\ st.cs_next_var <= latch.cs_next_var /\
