@@ -96,11 +96,35 @@ Proof
   cheat
 QED
 
-(* Storage and transient storage, positions 29 and 30.  The words of
-   dse_store_stage_run, with o1_run_state_ok replaced. *)
+(* The rows of dse_store_stage_run's output that no run gives: the rounds keep
+   them whatever the input's run does. *)
+val store_shape_rows = strip_conj ``
+  o1_ctx_shape_at ShapeO2 C' /\ EVERY wf_ssa C'.ctx_functions /\
+  (!fn i. MEM fn C'.ctx_functions /\ MEM i (fn_insts fn) ==>
+     i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES) /\
+  (!fn i l. MEM fn C'.ctx_functions /\ MEM i (fn_insts fn) /\
+     MEM (Label l) (inst_value_operands i) ==>
+     IS_SOME (FLOOKUP vs.vs_labels l))``;
+
+(* The words of dse_store_stage_run with ~cc_static dropped, and its results
+   other than the shape rows under the condition. *)
+val dse_store_stage_run_cond_text =
+  let
+    val (premises, results) =
+      dest_imp (with_premise ``o1_run_state_ok vs`` any_static dse_store_stage_run)
+    val (shape, run) =
+      List.partition (fn c => List.exists (aconv c) store_shape_rows)
+        (strip_conj results)
+    val _ = length shape = length store_shape_rows orelse
+      raise Fail "shape row not found"
+  in
+    mk_imp (premises, mk_conj (list_mk_conj shape,
+      mk_imp (no_exceptional_halt, list_mk_conj run)))
+  end;
+
+(* Storage and transient storage, positions 29 and 30. *)
 Theorem dse_store_stage_run_cond:
-  ^(with_premise ``o1_run_state_ok vs`` ``^any_static /\ (^no_exceptional_halt)``
-      dse_store_stage_run)
+  ^dse_store_stage_run_cond_text
 Proof
   cheat
 QED
