@@ -970,7 +970,7 @@ Proof
   simp[EL_APPEND_EQN]
 QED
 
-Theorem keep_padding_tail[local]:
+Theorem keep_padding_tail:
   !rs pre. ?tail. !fuel.
     gas_event_pad del
       (DROP (LENGTH pre)

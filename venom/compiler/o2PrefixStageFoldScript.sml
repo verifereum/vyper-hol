@@ -17,6 +17,8 @@ Ancestors
   removeUnusedProofs o2PassContract
   o1PassContract o1PassLift ptrDiscipline o2DataLabelRefs mem2varDefs
   makeSsaCurrentPlacementDefs loadElimSites gasEventPadding gasEvents
+  o2RunRemoveUnusedKeepGas midRu45Padding gasEventsFuel gasOracleReplay
+  removeUnusedGasProofs stateEquiv rich_list
   dftRunRel venomPassSchedule venomWf venomExecSemantics venomInst list
 
 (* ===== Clause templates ===== *)
@@ -407,6 +409,75 @@ Proof
   cheat
 QED
 
+Triviality gas_event_pad_source_prefix:
+  !es xs ys rt.
+    gas_prefix (LENGTH es) xs = gas_prefix (LENGTH es) ys ==>
+    (gas_event_pad del es xs rt <=> gas_event_pad del es ys rt)
+Proof
+  Induct >> simp[gas_event_pad_def] >> rpt gen_tac >>
+  Cases_on `xs` >> Cases_on `ys` >> Cases_on `del h` >>
+  simp[gas_event_pad_def, gas_prefix_suc, GSYM arithmeticTheory.ADD1,
+       SIMP_RULE (srw_ss()) [] (Q.INST [`n` |-> `0`] gas_prefix_suc)] >>
+  strip_tac >> gvs[] >> metis_tac[]
+QED
+
+Triviality gas_events_at_completed_fuel:
+  ~(?err. run_blocks done X g s = Error err) ==>
+  isPREFIX (gas_events_blocks fuel X g s) (gas_events_blocks done X g s) /\
+  (~(?err. run_blocks fuel X g s = Error err) ==>
+    gas_events_blocks fuel X g s = gas_events_blocks done X g s)
+Proof
+  strip_tac >> Cases_on `fuel <= done`
+  >- (mp_tac (Q.SPECL [`fuel`, `X`, `g`, `s`, `done`]
+        (cj 3 gas_events_fuel_extension)) >>
+      simp[IS_PREFIX_APPEND] >> metis_tac[]) >>
+  `done <= fuel` by decide_tac >>
+  mp_tac (Q.SPECL [`done`, `X`, `g`, `s`, `fuel`]
+    (cj 3 gas_events_fuel_extension)) >>
+  rpt strip_tac >> gvs[] >> metis_tac[]
+QED
+
+Triviality gas_fill_completed:
+  ~(?err. run_blocks done X g s = Error err) /\
+  (!fuel. gas_event_pad del (gas_events_blocks fuel X g s) s.vs_gas_readings rt) ==>
+  ?rs.
+    (!fuel. gas_event_pad del
+       (gas_events_blocks fuel X g (s with vs_gas_readings := rs)) rs rt) /\
+    !fuel. ~(?err. run_blocks fuel X g (s with vs_gas_readings := rs) = Error err) ==>
+      DROP (LENGTH (gas_events_blocks fuel X g (s with vs_gas_readings := rs))) rs =
+      DROP (LENGTH (FILTER (\e. ~del e)
+                     (gas_events_blocks fuel X g (s with vs_gas_readings := rs)))) rt
+Proof
+  strip_tac >>
+  qabbrev_tac `es = gas_events_blocks done X g s` >>
+  qabbrev_tac `tail = DROP (LENGTH (FILTER (\e. ~del e) es)) rt` >>
+  qabbrev_tac `rs = gas_prefix (LENGTH es) s.vs_gas_readings ++ tail` >>
+  `gas_prefix (LENGTH es) rs = gas_prefix (LENGTH es) s.vs_gas_readings /\
+   DROP (LENGTH es) rs = tail` by simp[Abbr `rs`, remove_unused_gas_prefix_append] >>
+  `!fuel. gas_prefix (LENGTH (gas_events_blocks fuel X g s)) rs =
+           gas_prefix (LENGTH (gas_events_blocks fuel X g s)) s.vs_gas_readings` by
+    (gen_tac >> irule remove_unused_gas_prefix_agree_mono >>
+     qexists_tac `LENGTH es` >> simp[] >>
+     drule (Q.INST [`fuel` |-> `fuel`] gas_events_at_completed_fuel) >>
+     simp[Abbr `es`] >> metis_tac[IS_PREFIX_LENGTH]) >>
+  `!fuel. gas_events_blocks fuel X g (s with vs_gas_readings := rs) =
+           gas_events_blocks fuel X g s` by metis_tac[gas_events_blocks_prefix_equal] >>
+  `~(?err. run_blocks done X g (s with vs_gas_readings := rs) = Error err)` by
+    (mp_tac (Q.INST [`fuel` |-> `done`, `C` |-> `X`, `fn` |-> `g`, `gs` |-> `rs`]
+       gas_blocks_prefix_result) >>
+     simp[] >>
+     Cases_on `run_blocks done X g s` >>
+     Cases_on `run_blocks done X g (s with vs_gas_readings := rs)` >>
+     gvs[lift_result_def]) >>
+  qexists_tac `rs` >> conj_tac
+  >- (simp[] >> metis_tac[gas_event_pad_source_prefix]) >>
+  rpt strip_tac >>
+  `gas_events_blocks fuel X g (s with vs_gas_readings := rs) = es` suffices_by
+    simp[Abbr `tail`] >>
+  mp_tac (Q.INST [`s` |-> `s with vs_gas_readings := rs`]
+    gas_events_at_completed_fuel) >> fs[Abbr `es`] >> metis_tac[]
+QED
+
 (* Source readings that pad the target's for every fuel and, on every
    normal exit, leave exactly the target's unread tail. *)
 Theorem o2_gas_fill:
@@ -420,7 +491,24 @@ Theorem o2_gas_fill:
        DROP (LENGTH (FILTER (\e. ~del e)
                (gas_events_blocks fuel X g (s with vs_gas_readings := rs)))) rt)
 Proof
-  cheat
+  rpt gen_tac >>
+  qspecl_then [`rt`, `[]`] (qx_choose_then `rs` assume_tac)
+    (Q.INST [`C` |-> `X`, `fn` |-> `g`] keep_padding_tail) >>
+  fs[] >>
+  Cases_on `?done. ~(?err. run_blocks done X g
+                  (s with vs_gas_readings := rs) = Error err)`
+  >- (pop_assum (qx_choose_then `done` assume_tac) >>
+      mp_tac (Q.INST [`s` |-> `s with vs_gas_readings := rs`] gas_fill_completed) >>
+      impl_tac >- fs[] >>
+      disch_then (qx_choose_then `rs'` strip_assume_tac) >>
+      fs[venomStateTheory.venom_state_fupdfupds] >>
+      qexists_tac `rs'` >> simp[GSYM gas_events_length] >>
+      rpt strip_tac >> first_x_assum irule >> simp[]) >>
+  qexists_tac `rs` >> simp[] >>
+  rpt strip_tac >>
+  qpat_x_assum `~(?done. _)`
+    (mp_tac o SIMP_RULE pure_ss [NOT_EXISTS_THM, NOT_CLAUSES]) >>
+  disch_then (qspec_then `fuel` mp_tac) >> simp[]
 QED
 
 (* The composition step over any row family: same-state positions at
