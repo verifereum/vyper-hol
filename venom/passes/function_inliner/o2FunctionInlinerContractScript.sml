@@ -2,7 +2,7 @@ Theory o2FunctionInlinerContract
 Ancestors
   functionInlinerContract o2PassContract o2UnitShapeDefs o1PassContract
   unitShapeDefs functionInlinerDefs functionInlinerPtrCheck ptrDiscipline
-  o2PtrRow callLayoutDefs paramLayout fcgDefs venomInst venomWf list string
+  o2PtrRow functionInlinerScopedGuard callLayoutDefs paramLayout fcgDefs venomInst venomWf list string
 
 Definition inliner_shape_ok_at_def:
   inliner_shape_ok_at ShapeO1 C = inliner_shape_ok C /\
@@ -70,27 +70,37 @@ Theorem inliner_stage_inv_at_def =
   PURE_REWRITE_RULE [GSYM inliner_stage_inv_at_f_def, GSYM o1_src_inv_of_fn_ptr_ok]
     (Q.INST [`retaint` |-> `F`] (SPEC_ALL inliner_stage_inv_with_taint_at_def))
 
-Definition function_inliner_pass_correct_stmt_with_taint_at_def:
-  function_inliner_pass_correct_stmt_with_taint_at retaint shape <=>
+Definition function_inliner_pass_correct_for_guard_at_def:
+  function_inliner_pass_correct_for_guard_at guard retaint shape <=>
     !D C vs threshold.
       let C' = function_inliner_ctx threshold C in
       o1_run_state_ok vs /\ dead_wf D /\
-      inliner_stage_inv_with_taint_at retaint shape D C vs /\ inliner_input_guard C /\
+      inliner_stage_inv_with_taint_at retaint shape D C vs /\ guard C /\
       inlined_allocas_fit vs C' /\ inlined_dallocas_fit vs C' /\
-      inliner_input_memory_ok C vs /\
+      inliner_input_memory_ok_at retaint C vs /\
       mem_inv (\ctx fn inst s.
         s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254 /\
         (ctx_has_dalloca ctx ==> w2n s.vs_fmp < 2 ** 254)) C' vs ==>
       ctx_sim D C C' vs vs /\ inliner_stage_inv_with_taint_at retaint shape D C' vs
 End
 
+Definition function_inliner_pass_correct_stmt_with_taint_at_def:
+  function_inliner_pass_correct_stmt_with_taint_at retaint shape <=>
+    function_inliner_pass_correct_for_guard_at
+      (case shape of
+         ShapeO1 => inliner_input_guard
+       | ShapeO2 => inliner_scoped_input_guard) retaint shape
+End
+
 Definition function_inliner_pass_correct_stmt_at_f_def:
-  function_inliner_pass_correct_stmt_at = function_inliner_pass_correct_stmt_with_taint_at F
+  function_inliner_pass_correct_stmt_at shape <=>
+    function_inliner_pass_correct_for_guard_at inliner_input_guard F shape
 End
 
 Theorem function_inliner_pass_correct_stmt_at_def =
-  PURE_REWRITE_RULE [GSYM function_inliner_pass_correct_stmt_at_f_def, GSYM inliner_stage_inv_at_f_def]
-    (Q.INST [`retaint` |-> `F`] (SPEC_ALL function_inliner_pass_correct_stmt_with_taint_at_def))
+  PURE_REWRITE_RULE [function_inliner_pass_correct_for_guard_at_def,
+    GSYM inliner_stage_inv_at_f_def, GSYM inliner_input_memory_ok_f_def]
+    function_inliner_pass_correct_stmt_at_f_def
 
 Theorem inliner_shape_ok_at_o1[simp]:
   inliner_shape_ok_at ShapeO1 = inliner_shape_ok

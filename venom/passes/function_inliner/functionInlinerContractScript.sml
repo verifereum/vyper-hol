@@ -106,11 +106,11 @@ Definition cut_safe_decode_stop_def:
         decode_prefix_reloc_ok G tn (fn with fn_blocks := cut_bb :: fn.fn_blocks) cut_s
 End
 
-Definition inliner_input_memory_ok_def:
-  inliner_input_memory_ok C vs <=>
-    (?lo. fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
+Definition inliner_input_memory_ok_at_def:
+  inliner_input_memory_ok_at retaint C vs <=>
+    (?lo. fixed_region_reserved lo C /\ ptr_discipline retaint lo C vs /\
       !stk PG G tn fn inst s.
-        frame_reachable_while F (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+        frame_reachable_while retaint (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
           vs C stk PG G tn fn inst s ==>
         (ptr_state_ok lo G tn fn inst s \/ cut_safe_decode_stop G tn fn s) /\
         allocas_from lo s /\ (ctx_has_dalloca C ==> allocas_below_fmp s)) /\
@@ -118,6 +118,14 @@ Definition inliner_input_memory_ok_def:
       inst_mem_below_frontiers inst s \/ in_revert_forward fn s \/
       cut_safe_decode_read_at fn inst s) C vs
 End
+
+Definition inliner_input_memory_ok_f_def:
+  inliner_input_memory_ok = inliner_input_memory_ok_at F
+End
+
+Theorem inliner_input_memory_ok_def =
+  PURE_REWRITE_RULE [GSYM inliner_input_memory_ok_f_def]
+    (Q.INST [`retaint` |-> `F`] (SPEC_ALL inliner_input_memory_ok_at_def))
 
 (* The map P is used by the syntactic conjunct of ptr_discipline. Its
    reachable-state clauses are independent of P, so this conjunct supplies

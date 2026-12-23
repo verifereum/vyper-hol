@@ -3102,7 +3102,7 @@ Definition inl_site_boundary_f_def:
 End
 
 Theorem inl_site_boundary_def =
-  PURE_REWRITE_RULE [GSYM inl_site_boundary_f_def, GSYM occ_frame_reachable_f_def]
+  PURE_REWRITE_RULE [GSYM inl_site_boundary_f_def]
     (Q.INST [`retaint` |-> `F`] (SPEC_ALL inl_site_boundary_at_def))
 
 Definition inl_target_result_def:

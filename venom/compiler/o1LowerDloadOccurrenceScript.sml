@@ -105,44 +105,42 @@ Inductive occ_frame_reachable_at:
        (DRESTRICT u.of_prov (COMPL (set f.cf_inst.inst_outputs))))
 End
 
-Definition occ_frame_reachable_f_def:
-  occ_frame_reachable = occ_frame_reachable_at F
-End
+Overload occ_frame_reachable = ``occ_frame_reachable_at F``
 
 Theorem occ_frame_reachable_entry =
-  PURE_REWRITE_RULE [GSYM occ_frame_reachable_f_def, mode_step_taint_false, callee_entry_taint_false]
+  REWRITE_RULE [mode_step_taint_false, callee_entry_taint_false]
     (Q.SPEC `F` occ_frame_reachable_at_entry)
 
 Theorem occ_frame_reachable_next =
-  PURE_REWRITE_RULE [GSYM occ_frame_reachable_f_def, mode_step_taint_false, callee_entry_taint_false]
+  REWRITE_RULE [mode_step_taint_false, callee_entry_taint_false]
     (Q.SPEC `F` occ_frame_reachable_at_next)
 
 Theorem occ_frame_reachable_block =
-  PURE_REWRITE_RULE [GSYM occ_frame_reachable_f_def, mode_step_taint_false, callee_entry_taint_false]
+  REWRITE_RULE [mode_step_taint_false, callee_entry_taint_false]
     (Q.SPEC `F` occ_frame_reachable_at_block)
 
 Theorem occ_frame_reachable_call =
-  PURE_REWRITE_RULE [GSYM occ_frame_reachable_f_def, mode_step_taint_false, callee_entry_taint_false]
+  REWRITE_RULE [mode_step_taint_false, callee_entry_taint_false]
     (Q.SPEC `F` occ_frame_reachable_at_call)
 
 Theorem occ_frame_reachable_ret =
-  PURE_REWRITE_RULE [GSYM occ_frame_reachable_f_def, mode_step_taint_false, callee_entry_taint_false]
+  REWRITE_RULE [mode_step_taint_false, callee_entry_taint_false]
     (Q.SPEC `F` occ_frame_reachable_at_ret)
 
 Theorem occ_frame_reachable_rules =
-  PURE_REWRITE_RULE [GSYM occ_frame_reachable_f_def, mode_step_taint_false, callee_entry_taint_false]
+  REWRITE_RULE [mode_step_taint_false, callee_entry_taint_false]
     (Q.SPEC `F` occ_frame_reachable_at_rules)
 
 Theorem occ_frame_reachable_ind =
-  PURE_REWRITE_RULE [GSYM occ_frame_reachable_f_def, mode_step_taint_false, callee_entry_taint_false]
+  REWRITE_RULE [mode_step_taint_false, callee_entry_taint_false]
     (Q.SPEC `F` occ_frame_reachable_at_ind)
 
 Theorem occ_frame_reachable_strongind =
-  PURE_REWRITE_RULE [GSYM occ_frame_reachable_f_def, mode_step_taint_false, callee_entry_taint_false]
+  REWRITE_RULE [mode_step_taint_false, callee_entry_taint_false]
     (Q.SPEC `F` occ_frame_reachable_at_strongind)
 
 Theorem occ_frame_reachable_cases =
-  PURE_REWRITE_RULE [GSYM occ_frame_reachable_f_def, mode_step_taint_false, callee_entry_taint_false]
+  REWRITE_RULE [mode_step_taint_false, callee_entry_taint_false]
     (Q.SPEC `F` occ_frame_reachable_at_cases)
 
 Theorem occ_frame_unique_dalloca_unselected:

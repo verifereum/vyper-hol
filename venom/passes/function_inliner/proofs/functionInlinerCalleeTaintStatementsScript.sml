@@ -1,11 +1,12 @@
 Theory functionInlinerCalleeTaintStatements
 Ancestors
-  o2FunctionInlinerContract functionInlinerContract o2UnitShapeDefs
+  o2FunctionInlinerContract functionInlinerContract functionInlinerScopedGuard
+  o2UnitShapeDefs o2PtrRow o2PtrRowBase
   functionInlinerSiteRun functionInlinerSiteReachCalls functionInlinerSiteReachSync
   functionInlinerSiteGuard functionInlinerSiteInv functionInlinerScopedCountDefs
   functionInlinerSiteRel functionInlinerDefs functionInlinerDecodeHeadroom
   frameJointTransition o1LowerDloadOccurrence o1PassContract
-  taintAgreeReadWindow ptrDiscipline contextCodegenRel venomInst venomState venomWf
+  taintAgreeReadWindow ptrTaintMonotonicity ptrDiscipline contextCodegenRel venomInst venomState venomWf
   functionInlinerSiteScalarStep functionInlinerSiteReachBranch o1LowerDloadShared
   unitTransformDefs codegenRel fcgDefs callLayoutDefs decodeAbortDefs memLocDefs lowerDloadDefs
   finite_map pred_set words list
@@ -19,9 +20,9 @@ fun report_statement name tm =
                         String.concatWith ", " (map (fst o dest_var) extra))
 
 val _ = report_statement "function_inliner_pass_correct_stmt_with_taint_at ShapeO2"
-``
-  !retaint. function_inliner_pass_correct_stmt_with_taint_at retaint ShapeO2
-``;
+  (rhs (concl (REWRITE_CONV [function_inliner_pass_correct_stmt_with_taint_at_def,
+     function_inliner_pass_correct_for_guard_at_def, shape_level_case_def]
+    ``!retaint. function_inliner_pass_correct_stmt_with_taint_at retaint ShapeO2``)));
 
 val _ = report_statement "occ_frame_reachable_projection_with_taint"
 ``
@@ -412,17 +413,52 @@ val _ = report_statement "inl_reach_jump_phi_inputs_with_taint"
         (TAKE (phi_prefix_length tb.bb_instructions) tb.bb_instructions)
 ``;
 
+val _ = report_statement "cut_safe_decode_stop_down"
+``
+  !small large G fn s.
+    taint_le $SUBSET small large /\ cut_safe_decode_stop G large fn s ==>
+    cut_safe_decode_stop G small fn s
+``;
+
+val _ = report_statement "inliner_cut_safe_ptr_state_down"
+``
+  !lo C vs.
+    (!stk PG G tn fn inst s.
+       frame_reachable_while T (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+         vs C stk PG G tn fn inst s /\ ~cut_safe_decode_stop G tn fn s ==>
+       ptr_state_ok lo G tn fn inst s) ==>
+    (!stk PG G tn fn inst s.
+       frame_reachable_while F (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+         vs C stk PG G tn fn inst s /\ ~cut_safe_decode_stop G tn fn s ==>
+       ptr_state_ok lo G tn fn inst s)
+``;
+
+val _ = report_statement "inliner_uncut_rfp_checked_down"
+``
+  !lo C vs.
+    inliner_uncut_rfp_checked_at T lo C vs ==>
+    inliner_uncut_rfp_checked_at F lo C vs
+``;
+
 val _ = report_statement "inliner_site_inv_f_from_taint"
 ``
   !retaint shape D C vs ist.
-    inliner_site_inv_at_with_taint retaint shape D C vs ist /\
-    (?lo. fixed_region_reserved lo C /\
-          ptr_discipline_of retaint (inliner_code_pred shape) lo C vs /\
-          inliner_uncut_rfp_checked_at F lo C vs /\
-          (!stk PG G tn fn inst s.
-             frame_reachable_while F (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
-               vs C stk PG G tn fn inst s /\ ~cut_safe_decode_stop G tn fn s ==>
-             ptr_state_ok lo G tn fn inst s)) /\
-    taint_within F D C vs ==>
+    inliner_site_inv_at_with_taint retaint shape D C vs ist ==>
     inliner_site_inv_at shape D C vs ist
 ``;
+
+val _ = report_statement "src_inv_o2_entry_with_taint"
+``
+  !retaint D C vs P.
+    src_inv_of retaint fn_ptr_ok D C vs /\
+    EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn) /\
+                no_ptr_eq P fn /\ no_ptr_eq P (reachable_fn fn) /\
+                pre_fmp_syntax_ok (reachable_fn fn)) C.ctx_functions ==>
+    src_inv_of retaint o2_ptr_ok D C vs /\
+    EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn) /\
+                ptr_defs_ok P fn /\ ptr_defs_ok P (reachable_fn fn))
+      C.ctx_functions
+``;
+
+val _ = report_statement "inliner_input_memory_ok_at_def"
+  (concl (GEN_ALL inliner_input_memory_ok_at_def));
