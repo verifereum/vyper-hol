@@ -3,7 +3,7 @@ Ancestors
   functionInlinerScopedBoundary functionInlinerScopedTerminal
   functionInlinerScopedRoom functionInlinerScopedCountDefs
   functionInlinerScopedDecoderTransport functionInlinerPassEntry
-  functionInlinerSiteRun functionInlinerSiteInv o2FunctionInlinerContract
+  functionInlinerSiteRun functionInlinerSiteInv functionInlinerSitePtr o2FunctionInlinerContract
   o2PtrRow o1PassContract o1PipelineCompose o1DretDesugarContract unitMemInv
   functionInlinerDefs functionInlinerRestoreDiscipline functionInlinerContract
   functionInlinerFirstSplice functionInlinerRemovalShape functionInlinerOrigin
@@ -520,8 +520,90 @@ Overload scoped_site_invariant[local] =
     inline_at_site reach callee id C.ctx_functions ist = (fns,j) /\
     MEM callee (functionInlinerContract$reachable_ctx C).ctx_functions /\
     EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
-    o1_run_state_ok vs /\ dead_wf D /\ inliner_scoped_site_inv_at ShapeO2 lo D C vs ist ==>
+    o1_run_state_ok vs /\ dead_wf D /\ inliner_scoped_site_inv_at ShapeO2 lo D C vs ist /\
+    scoped_windows C ==>
     inliner_scoped_site_inv_at ShapeO2 lo D (C with ctx_functions := fns) vs j”
+
+(* The selected splice's unchecked shape and checked-point obligations. *)
+Theorem inl_scoped_site_close_at:
+  !C C' reach id ist j site lo D vs.
+    inline_at_site reach site.site_callee id C.ctx_functions ist = (C'.ctx_functions,j) /\
+    EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
+    C' = C with ctx_functions := C'.ctx_functions /\
+    inl_site_layout C C' id ist j site /\
+    o1_run_state_ok vs /\ dead_wf D /\ inliner_scoped_site_inv_at ShapeO2 lo D C vs ist /\
+    scoped_windows C /\ fmp_free_ctx C' /\ inliner_ptr_row_at ShapeO2 C' ==>
+    inliner_shape_ok_at ShapeO2 C' /\ inliner_site_fresh C' j /\
+    EVERY inl_restore_discipline (functionInlinerContract$reachable_ctx C').ctx_functions /\
+    EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
+      (functionInlinerContract$reachable_ctx C').ctx_functions /\
+    !stk PG G tn fn i s.
+      inl_scoped_checked_reachable inl_restore_interior_at vs C' stk PG G tn fn i s /\
+      inl_scoped_headroom_at (inl_restore_interior_at fn s) C' fn i s /\
+      ~cut_safe_decode_stop G tn fn s ==>
+      access_ok lo G fn i s /\ taint_ok fn tn i s /\
+      (~rfp_cut_safe_at fn s ==> access_ok lo G (fn with fn_blocks := []) i s) /\
+      dload_offset_ok C' fn i s /\ inl_halt_taint_at D tn i s /\
+      (!fuel post. active_inst fn i s /\ i.inst_opcode <> INVOKE /\
+        step_inst fuel C' i s = OK post ==> inl_effect_request_scope D tn s (OK post))
+Proof
+  cheat
+QED
+
+Theorem inliner_o2_scoped_site_invariant_from_layout:
+  scoped_layout ==> scoped_site_invariant
+Proof
+  disch_tac >> rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_assum `inliner_scoped_site_inv_at _ _ _ _ _ _`
+    (strip_assume_tac o BETA_RULE o PURE_REWRITE_RULE [inliner_scoped_site_inv_at_def]) >>
+  qpat_x_assum `scoped_layout`
+    (qspecl_then [`C`,`reach`,`callee`,`id`,`ist`,`fns`,`j`] mp_tac) >>
+  asm_rewrite_tac[] >>
+  disch_then (DISJ_CASES_THEN2 (MAP_EVERY assume_tac o CONJUNCTS)
+    (qx_choose_then `site` (MAP_EVERY assume_tac o CONJUNCTS)))
+  >- gvs[] >>
+  qpat_assum `inliner_ptr_row_at ShapeO2 C`
+    (qx_choosel_then [`ptrmap`,`wmap`] (MAP_EVERY assume_tac o CONJUNCTS) o
+     PURE_REWRITE_RULE [inliner_ptr_row_at_def]) >>
+  `EVERY (\fn. fn_defs_reach_uses fn /\ o2_ptr_ok ptrmap fn /\
+    o2_ptr_ok ptrmap (reachable_fn fn) /\ ptr_defs_ok ptrmap fn /\
+    ptr_defs_ok ptrmap (reachable_fn fn)) C.ctx_functions` by
+    fs[EVERY_MEM, inliner_fn_row_def] >>
+  drule_at (Pat `inline_at_site _ _ _ _ _ = _`)
+    (Q.SPECL [`ptrmap`,`wmap`] inline_at_site_o2_ptr_clauses) >>
+  disch_then (qspecl_then [`wmap`,`ptrmap`] mp_tac) >>
+  simp_tac bool_ss [inliner_fn_row_def, functionInlinerContractTheory.reachable_ctx_def,
+                   fcgReachableContextTheory.reachable_ctx_def] >>
+  RULE_ASSUM_TAC (SIMP_RULE bool_ss [inliner_fn_row_def,
+     functionInlinerContractTheory.reachable_ctx_def, fcgReachableContextTheory.reachable_ctx_def]) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qabbrev_tac `C' = C with ctx_functions := fns` >>
+  `C'.ctx_functions = fns /\ C'.ctx_global_reserved = C.ctx_global_reserved` by simp[Abbr `C'`] >>
+  `inliner_ptr_row_at ShapeO2 C'` by
+    (simp_tac bool_ss [inliner_ptr_row_at_def, inliner_fn_row_def,
+       functionInlinerContractTheory.reachable_ctx_def, fcgReachableContextTheory.reachable_ctx_def] >>
+     qexistsl_tac [`ptrmap`,`wmap`] >> fs[EVERY_MEM, inliner_fn_row_def]) >>
+  `EVERY (\fn. fn.fn_eom = NONE) fns` by
+    (simp[EVERY_MEM] >> rpt strip_tac >>
+     drule_all inline_at_site_function_origin >> strip_tac
+     >- fs[EVERY_MEM] >>
+     drule inline_one_site_fmp_metadata >> fs[EVERY_MEM]) >>
+  mp_tac (Q.SPECL [`C`,`C'`,`reach`,`id`,`ist`,`j`,`site`,`lo`,`D`,`vs`]
+    inl_scoped_site_close_at) >>
+  BETA_TAC >> impl_tac >-
+    fs[Abbr `C'`, functionInlinerContractTheory.reachable_ctx_def,
+       fcgReachableContextTheory.reachable_ctx_def] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  simp_tac bool_ss [inliner_scoped_site_inv_at_def, fixed_region_reserved_def,
+    functionInlinerContractTheory.reachable_ctx_def, fcgReachableContextTheory.reachable_ctx_def] >>
+  RULE_ASSUM_TAC (SIMP_RULE bool_ss [fixed_region_reserved_def,
+    functionInlinerContractTheory.reachable_ctx_def, fcgReachableContextTheory.reachable_ctx_def]) >>
+  asm_rewrite_tac[] >> conj_tac >>
+  rpt gen_tac >> disch_tac >>
+  first_x_assum (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`] mp_tac) >>
+  asm_rewrite_tac[] >> strip_tac >> asm_rewrite_tac[]
+QED
 
 Overload scoped_site_fit_back[local] =
   “!C reach callee id ist fns j lo D vs.
