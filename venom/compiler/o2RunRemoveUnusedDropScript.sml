@@ -1555,11 +1555,11 @@ Proof
 QED
 
 Triviality ru_drop_scalar_output:
-  taint_ok fn tn i s /\ inst_wf i /\
+  taint_ok (fn:ir_function) tn i s /\ inst_wf i /\
   (!op. MEM op i.inst_operands ==> op_taint tn' op = op_taint tn op) /\
   (!op. MEM op i.inst_operands ==>
     (IS_SOME (eval_operand op s) <=> IS_SOME (eval_operand op t))) /\
-  (!op. MEM op i.inst_operands /\ op_taint tn op = {} ==>
+  (!op. i.inst_opcode <> ASSIGN /\ MEM op i.inst_operands /\ op_taint tn op = {} ==>
     eval_operand op s = eval_operand op t) /\
   tn.t_stor = tn'.t_stor /\ tn.t_trans = tn'.t_trans /\
   MEM i.inst_opcode [SLOAD;TLOAD;ASSIGN;SHL;SHR;SAR;MUL] ==>
@@ -1576,6 +1576,7 @@ Proof
          fs[MEM]) >>
       `eval_operand a s = eval_operand a t` by metis_tac[MEM] >>
       Cases_on `eval_operand a t` >> fs[out_taint_def,MEM]) >>
+  `i.inst_opcode <> ASSIGN` by fs[MEM] >>
   `?a b. i.inst_operands = [a;b]` by (fs[MEM] >> gvs[inst_wf_def,LENGTH_EQ_NUM_compute]) >>
   qpat_x_assum `!op. MEM op _ ==> op_taint _ _ = _` mp_tac >> simp[] >> strip_tac >>
   Cases_on `i.inst_opcode = MUL`
@@ -1601,8 +1602,8 @@ Triviality ru_drop_existing_mem:
   ~in_revert_forward fn s /\ ptr_state_ok lo G tn fn i s /\
   ld_joint_core fl lo D owners B H G sites fn' tn s t /\
   drop_ghosts lo fl sites fn' HP H PG G tn PG' G' tn' /\
-  sites SUBMAP sites' /\ ld_joint_geometry sites' FEMPTY lo owners /\
-  ld_dyn_floor_ok fl lo sites' FEMPTY /\
+  sites SUBMAP sites' /\ ld_joint_geometry sites' (FEMPTY : (num # num) |-> (num # num)) lo owners /\
+  ld_dyn_floor_ok fl lo sites' (FEMPTY : (num # num) |-> (num # num)) /\
   (!op. op_taint tn op SUBSET {k | k < 32}) /\
   (!m k. mem_write_ops i = SOME m /\ m.iao_max_size = SOME k ==>
          eval_operand k s = eval_operand k t) /\
@@ -1622,7 +1623,7 @@ Proof
   >- (mp_tac ru_drop_old_mask >> simp[])
   >- (drule_all ru_drop_step_writes >> strip_tac >>
       drule_all ru_drop_write_coverage >> simp[]) >>
-  mp_tac ru_drop_written_mask >> simp[]
+  drule_all ru_drop_written_mask >> simp[]
 QED
 
 Triviality ru_drop_request_adopt:
@@ -1654,7 +1655,7 @@ Proof
 QED
 
 Triviality ru_drop_store_masks:
-  inst_wf i /\ taint_ok fn tn i s /\
+  inst_wf i /\ taint_ok (fn:ir_function) tn i s /\
   (!op. MEM op i.inst_operands ==> op_taint tn' op = op_taint tn op) /\
   (!op. MEM i.inst_opcode [SSTORE;TSTORE;ISTORE] /\
         MEM op i.inst_operands /\ op_taint tn op = {} ==>
@@ -1678,7 +1679,7 @@ QED
 
 Triviality ru_drop_fmp_growth:
   o2_ptr_ok P fn /\ MEM fn Ck.ctx_functions /\ MEM i (fn_insts fn) /\
-  w2n vs.vs_initial_fmp <= w2n s.vs_fmp /\
+  (ctx_has_dalloca Ck ==> w2n vs.vs_initial_fmp <= w2n s.vs_fmp) /\
   i.inst_opcode <> INVOKE /\ step_inst fuel Ck i s = OK s' ==>
   s'.vs_fmp = s.vs_fmp \/ dyn_floor Ck vs <= w2n s.vs_fmp
 Proof
@@ -1720,7 +1721,129 @@ Theorem ru_drop_ghost_step:
       PG' (step_prov PG' G' i t') (step_taint i t t' tn') /\
     drop_saved_frames C' lo (dyn_floor Ck vs) sites' U stk stk'
 Proof
-  cheat
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  drule_all ru_drop_statics >> strip_tac >>
+  `MEM fn' C'.ctx_functions` by metis_tac[lookup_function_MEM] >>
+  `inst_wf i /\ opaque_use_ok fn'` by
+    (fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,o2UnitShapeDefsTheory.fn_shape_ok_at_def,
+        EVERY_MEM] >> metis_tac[fn_inst_wf_def,fn_insts_mem_block,active_inst_mem_fn_insts]) >>
+  qpat_assum `ptr_discipline_of F o2_ptr_ok lo Ck vs`
+    (strip_assume_tac o REWRITE_RULE [ptr_discipline_of_def]) >>
+  `frame_reachable F vs Ck stk PG G tn fn i s /\ active_inst fn i s` by
+    metis_tac[frame_reachable_while_unrestricted,
+              o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active] >>
+  `MEM fn Ck.ctx_functions /\ MEM i (fn_insts fn)` by
+    metis_tac[frame_reachable_functions_member,active_inst_mem_fn_insts] >>
+  `EVERY (o2_ptr_ok pmap) Ck.ctx_functions /\ o2_ptr_ok pmap fn` by fs[EVERY_MEM] >>
+  `FDOM G SUBSET fn_pv pmap fn` by
+    (drule o2_frame_reachable_prov_support >> disch_then (qspec_then `pmap` mp_tac) >> simp[]) >>
+  qpat_x_assum `Ck = remove_unused_context_with _ C` (K ALL_TAC) >>
+  drule ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp >> strip_tac >>
+  `ptr_state_ok lo G tn fn i s /\ (ctx_has_dalloca Ck ==> w2n vs.vs_initial_fmp <= w2n s.vs_fmp)` by
+    (qpat_assum `!stk PG G tn fn i s. frame_reachable_while _ _ _ _ _ _ _ _ _ _ _ ==> _`
+       (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`] mp_tac) >>
+     simp[allocas_below_fmp_def]) >>
+  fs[drop_boundary_def] >> gvs[] >>
+  fs[occurrence_annotation_ok_def] >>
+  qabbrev_tac `fl = dyn_floor Ck vs` >>
+  qabbrev_tac `owners = a::MAP (\u. u.of_owner) U` >>
+  `s.vs_fmp = t.vs_fmp /\ s'.vs_fmp = t'.vs_fmp /\ s'.vs_returndata = t'.vs_returndata` by
+    fs[ld_joint_core_def,ld_joint_local_fields_def] >>
+  (Q.SUBGOAL_THEN `s'.vs_fmp = s.vs_fmp \/ fl <= w2n s.vs_fmp` assume_tac
+    >- (mp_tac (Q.INST [`P` |-> `pmap`] ru_drop_fmp_growth) >> simp[Abbr `fl`])) >>
+  `!id. id IN FDOM B /\ id IN FDOM sites' ==> id IN FDOM sites` by
+    (mp_tac ru_drop_old_site_support >> simp[]) >>
+  reverse conj_tac >- (mp_tac ru_drop_saved_extend >> simp[Abbr `fl`]) >>
+  mp_tac (Q.INST [`P` |-> `pmap`,`j` |-> `SUC s.vs_inst_idx`,
+                   `k` |-> `SUC t.vs_inst_idx`] ru_drop_provenance_next) >> simp[] >> strip_tac >>
+  `!op. MEM op i.inst_operands ==> op_taint tn' op = op_taint tn op` by
+    (rpt strip_tac >> fs[drop_ghosts_def] >> drule_all ru_drop_operand_taint >> simp[]) >>
+  `!op. MEM op i.inst_operands ==>
+      (IS_SOME (eval_operand op s) <=> IS_SOME (eval_operand op t))` by
+    (rpt strip_tac >> fs[ld_joint_core_def,ld_joint_local_fields_def] >>
+     drule_all ru_drop_operand_defined >> simp[]) >>
+  `!op. MEM i.inst_opcode [SLOAD;TLOAD;SSTORE;TSTORE;ISTORE;MUL;SHL;SHR;SAR] /\
+        MEM op i.inst_operands /\ op_taint tn op = {} ==> eval_operand op s = eval_operand op t` by
+    (rpt strip_tac >> drule_all ru_drop_scalar_clean >> simp[]) >>
+  `out_taint tn i s = out_taint tn' i t` by
+    (Cases_on `MEM i.inst_opcode [MLOAD;ILOAD]`
+     >- (`?op. i.inst_operands = [op]` by (fs[MEM] >> gvs[inst_wf_def,LENGTH_EQ_NUM_compute]) >>
+         drule_all ru_drop_load_mask >> simp[]) >>
+     Cases_on `MEM i.inst_opcode [SLOAD;TLOAD;ASSIGN;SHL;SHR;SAR;MUL]`
+     >- (qpat_assum `drop_ghosts _ _ _ _ _ _ _ _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [drop_ghosts_def]) >>
+         qpat_assum `ptr_state_ok _ _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [ptr_state_ok_def]) >>
+         mp_tac ru_drop_scalar_output >> simp[] >>
+         impl_tac >- (rpt strip_tac >> first_x_assum match_mp_tac >> fs[MEM]) >> simp[]) >>
+     `~MEM i.inst_opcode [MLOAD;ILOAD;SLOAD;TLOAD;ASSIGN;SHL;SHR;SAR;MUL]` by fs[MEM] >>
+     simp[o1LowerDloadJointRead0Theory.ld_out_taint_default]) >>
+  `store_taint SSTORE tn' i t tn'.t_stor = store_taint SSTORE tn i s tn.t_stor /\
+   store_taint TSTORE tn' i t tn'.t_trans = store_taint TSTORE tn i s tn.t_trans /\
+   imm_taint tn' i t = imm_taint tn i s` by
+    (`!op. MEM i.inst_opcode [SSTORE;TSTORE;ISTORE] /\ MEM op i.inst_operands /\
+            op_taint tn op = {} ==> eval_operand op s = eval_operand op t` by
+       (rpt strip_tac >> first_x_assum match_mp_tac >> fs[MEM]) >>
+     qpat_assum `drop_ghosts _ _ _ _ _ _ _ _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [drop_ghosts_def]) >>
+     qpat_assum `ptr_state_ok _ _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [ptr_state_ok_def]) >>
+     mp_tac ru_drop_store_masks >> asm_rewrite_tac[]) >>
+  `adopt_guard s.vs_call_ctx.cc_static s s'
+     ((HD s.vs_outcomes).co_success \/ MEM i.inst_opcode [CREATE;CREATE2]) <=>
+   adopt_guard t.vs_call_ctx.cc_static t t'
+     ((HD t.vs_outcomes).co_success \/ MEM i.inst_opcode [CREATE;CREATE2])` by
+    (fs[ld_joint_core_def,ld_joint_local_fields_def,ld_shared_agree_def] >>
+     mp_tac ru_drop_request_adopt >> simp[]) >>
+  `!op. op_taint tn op SUBSET {k | k < 32}` by
+    metis_tac[lowerDloadSafetyTaintWidthTheory.ld_reachable_op_taint_width] >>
+  `(!m k. mem_write_ops i = SOME m /\ m.iao_max_size = SOME k ==>
+         eval_operand k s = eval_operand k t) /\
+    ^ru_ranges_related (source_memory_write_ranges i s) (source_memory_write_ranges i t)` by
+    (drule_all ru_drop_write_ranges >> simp[]) >>
+  `ld_joint_geometry sites' (FEMPTY : (num # num) |-> (num # num)) lo owners /\ ld_dyn_floor_ok fl lo sites' (FEMPTY : (num # num) |-> (num # num)) /\
+   (!jd d e w. FLOOKUP sites' jd = SOME (d,e,w) ==>
+        FLOOKUP (occurrence_sites_step a B i s') jd = SOME (d,w))` by
+    fs[ld_joint_core_def,Abbr `fl`,Abbr `owners`] >>
+  `ld_joint_allocas sites' FEMPTY a fn' t'` by fs[drop_frame_def,ld_joint_allocas_def] >>
+  `MEM i.inst_id (fn_ir_inst_ids fn') /\ set i.inst_outputs SUBSET set (fn_ir_vars fn')` by
+    metis_tac[ru_drop_active_names] >>
+  `i.inst_opcode = ALLOCA ==>
+     (FLOOKUP s.vs_allocas i.inst_id = NONE <=> FLOOKUP t.vs_allocas i.inst_id = NONE) /\
+     ?b c z. FLOOKUP sites' (a,i.inst_id) = SOME (b,c,z) /\
+             FLOOKUP s'.vs_allocas i.inst_id = SOME (b,z) /\
+             FLOOKUP t'.vs_allocas i.inst_id = SOME (c,z)` by
+    (strip_tac >> conj_tac
+     >- (fs[ld_joint_core_def] >>
+         mp_tac (Q.INST [`aid` |-> `i.inst_id`,`func` |-> `fn`,`target` |-> `fn'`]
+           drop_retained_alloca_lookup) >> simp[]) >>
+     qpat_assum `step_inst fuel C' i t = OK t'` (mp_then Any mp_tac occurrence_alloca_metadata) >>
+     simp[] >> strip_tac >>
+     rename1 `FLOOKUP t'.vs_allocas i.inst_id = SOME pair` >> PairCases_on `pair` >>
+     fs[ld_joint_allocas_def,occurrence_allocas_ok_def] >>
+     metis_tac[occurrence_alloca_metadata]) >>
+  `!p q. ^ru_post_byte_pair ==>
+       (p IN new_site_bytes s s' <=> q IN new_site_bytes t t')` by
+    (rpt gen_tac >> disch_tac >> mp_tac (Q.INST [`sites` |-> `sites'`] ru_drop_fresh_byte) >>
+     simp[] >> impl_tac
+     >- (conj_tac >- (fs[ld_joint_geometry_def] >> metis_tac[]) >>
+         fs[ld_dyn_floor_ok_def] >> metis_tac[]) >> simp[]) >>
+  `!p q. ^ru_byte_pair ==> (p IN mem_taint tn i s s' <=> q IN mem_taint tn' i t t')` by
+    (rpt gen_tac >> disch_tac >> mp_tac ru_drop_existing_mem >> simp[] >>
+     impl_tac >- metis_tac[SUBMAP_FLOOKUP_EQN] >> simp[]) >>
+  PURE_REWRITE_TAC[drop_ghosts_def] >>
+  conj_tac >- simp[] >>
+  qpat_x_assum `PG' = GENLIST _ _` SUBST_ALL_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  simp[step_taint_def,Excl "adopt_guard_def"] >>
+  rpt conj_tac
+  >- (fs[drop_ghosts_def] >> metis_tac[ru_drop_var_taint])
+  >- (rpt strip_tac >> first_x_assum (qspecl_then [`i':num`,`i':num`] mp_tac) >> simp[]) >>
+  rpt strip_tac >> Cases_on `id IN FDOM sites`
+  >- (`FLOOKUP sites id = SOME (b,c,z)` by
+        (qpat_assum `sites SUBMAP sites'` (mp_tac o Q.SPEC `id` o REWRITE_RULE [SUBMAP_FLOOKUP_EQN]) >>
+         gvs[FLOOKUP_DEF]) >>
+      qpat_assum `!p q. _ ==> (p IN mem_taint _ _ _ _ <=> _)` (qspecl_then [`b+k`,`c+k`] mp_tac) >>
+      impl_tac >- (disj2_tac >> qexistsl_tac [`id`,`b`,`c`,`z`,`k`] >> simp[]) >> simp[]) >>
+  mp_tac ru_drop_new_site_taint >> simp[] >> impl_tac
+  >- fs[ld_joint_core_def,drop_frame_def,ld_joint_allocas_def] >> simp[]
 QED
 
 Triviality ru_drop_keeps_nonalloca:
