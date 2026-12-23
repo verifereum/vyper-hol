@@ -3608,12 +3608,72 @@ Proof
     metis_tac[MEM]) >> simp[]
 QED
 
+Theorem restore_typed_dynarray_loop_positions:
+  prefix = dyn_copy_prefix_state st dst src cap /\ child = dynarray_copy_start cenv dst dt cap src sty st /\
+  st' = dynarray_copy_finish st after /\
+  compile_store_memory_typed cenv (Var (compiler_var_name st.cs_next_var 11)) dt
+    (Var (compiler_var_name st.cs_next_var 10)) sty child = ((),after) /\
+  (!dp sp. ^restore_typed_position_action (compile_store_memory_typed cenv dp dt sp sty) dp sp) /\
+  (!x. dst = Var x ==> not_fresh_at st x) /\ (!x. src = Var x ==> not_fresh_at st x) /\
+  ~not_fresh_at prefix v /\ MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks st')) /\ ^restore_copy_cut fn closing r v st st' ==>
+  inl_restore_redefined_before_use fn closing r {v}
+Proof
+  BETA_TAC >> strip_tac >>
+  `cs_extends child after` by metis_tac[ci_mono_def,cj 1 ci_mono_typed_memory_family,pairTheory.SND] >>
+  `cs_extends prefix child /\ cs_extends after st'` by
+    simp[dynarray_copy_start_def,dynarray_copy_finish_def,typed_array_loop_start_extends,typed_array_loop_finish_extends] >>
+  `cs_extends prefix st'` by metis_tac[cs_extends_trans] >>
+  drule_all_then strip_assume_tac restore_dynarray_prefix_fence >>
+  `^restore_copy_cut fn closing r v prefix st'` by
+    (mp_tac (BETA_RULE (Q.INST [`prefix` |-> `prefix`] restore_copy_cut_drop_plain_prefix)) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> BETA_TAC >> simp_tac bool_ss []) >>
+  `prefix.cs_next_var = st.cs_next_var + 5` by simp[] >>
+  `compiler_var_name prefix.cs_next_var 0 = compiler_var_name st.cs_next_var 5 /\
+    compiler_var_name prefix.cs_next_var 5 = compiler_var_name st.cs_next_var 10 /\
+    compiler_var_name prefix.cs_next_var 6 = compiler_var_name st.cs_next_var 11` by simp[compiler_var_name_def] >>
+  `!x. MEM (Var x) [Var (compiler_var_name st.cs_next_var 0);Var (compiler_var_name st.cs_next_var 4);
+      Var (compiler_var_name st.cs_next_var 3)] ==> not_fresh_at prefix x` by
+    (simp[not_fresh_at_def,compiler_var_name_def,restore_counter_name_inj,DISJ_IMP_THM] >> decide_tac) >>
+  qpat_x_assum `^restore_copy_cut fn closing r v prefix st'` (strip_assume_tac o BETA_RULE) >>
+  qpat_x_assum `!dp sp st st' fn closing r v. _` (qspecl_then [`Var (compiler_var_name st.cs_next_var 11)`,`Var (compiler_var_name st.cs_next_var 10)`] assume_tac) >>
+  mp_tac (BETA_RULE (Q.INST [`start` |-> `prefix`, `out_st` |-> `st'`, `elem` |-> `dt`, `src_ty` |-> `sty`,
+    `header` |-> `fresh_label_output "typed_dyn_cond" st.cs_next_label`,
+    `body_label` |-> `fresh_label_output "typed_dyn_body" (st.cs_next_label + 1)`,
+    `exit` |-> `fresh_label_output "typed_dyn_exit" (st.cs_next_label + 2)`,
+    `len_op` |-> `Var (compiler_var_name st.cs_next_var 0)`,
+    `dst` |-> `Var (compiler_var_name st.cs_next_var 4)`, `src` |-> `Var (compiler_var_name st.cs_next_var 3)`,
+    `dsize` |-> `type_memory_bytes cenv dt`, `ssize` |-> `type_memory_bytes cenv sty`]
+    restore_typed_array_positions)) >>
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >-
+    (qpat_assum `child = _` (fn th => rewrite_tac[th,dynarray_copy_start_def]) >> metis_tac[]) >-
+    (qpat_assum `st' = _` (fn th => rewrite_tac[th,dynarray_copy_finish_def]) >> metis_tac[]) >>
+    qpat_assum `compiler_var_name prefix.cs_next_var 5 = _` (fn th => rewrite_tac[th]) >>
+    qpat_assum `compiler_var_name prefix.cs_next_var 6 = _` (fn th => rewrite_tac[th]) >>
+    first_assum ACCEPT_TAC) >> simp[]
+QED
+
 Theorem restore_typed_dynarray_position_case:
   dt <> sty /\
   (!dp sp. ^restore_typed_position_action (compile_store_memory_typed cenv dp dt sp sty) dp sp) ==>
   ^restore_typed_position_action (compile_copy_dynarray_typed cenv dst dt cap src sty) dst src
 Proof
-  cheat
+  BETA_TAC >> strip_tac >> rpt gen_tac >> strip_tac >>
+  qspecl_then [`cenv`,`dst`,`dt`,`cap`,`src`,`sty`,`st`] mp_tac compile_copy_dynarray_loop_result >>
+  asm_simp_tac bool_ss [LET_THM,pairTheory.PAIR_EQ] >>
+  qabbrev_tac `child = dynarray_copy_start cenv dst dt cap src sty st` >>
+  Cases_on `compile_store_memory_typed cenv (Var (compiler_var_name st.cs_next_var 11)) dt
+    (Var (compiler_var_name st.cs_next_var 10)) sty child` >>
+  rename1 `_ = (u,after)` >> Cases_on `u` >> simp[] >> strip_tac >>
+  qabbrev_tac `prefix = dyn_copy_prefix_state st dst src cap` >>
+  `cs_extends child after` by metis_tac[ci_mono_def,cj 1 ci_mono_typed_memory_family,pairTheory.SND] >>
+  `cs_extends prefix child /\ cs_extends after st'` by
+    simp[Abbr `prefix`,Abbr `child`,dynarray_copy_start_def,dynarray_copy_finish_def,typed_array_loop_start_extends,typed_array_loop_finish_extends] >>
+  `cs_extends prefix st'` by metis_tac[cs_extends_trans] >>
+  `prefix = dyn_copy_prefix_state st dst src cap /\ child = dynarray_copy_start cenv dst dt cap src sty st` by simp[Abbr `prefix`,Abbr `child`] >>
+  Cases_on `not_fresh_at prefix v`
+  >- (mp_tac (BETA_RULE restore_typed_dynarray_prefix_positions) >> impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]) >>
+  mp_tac (BETA_RULE restore_typed_dynarray_loop_positions) >> impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]
 QED
 
 fun RESTORE_POSITION_DIRECT th =
