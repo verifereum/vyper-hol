@@ -54,13 +54,12 @@ Proof
   cheat
 QED
 
-(* The antecedents after the static flag, one carry per pass, and the label
-   pointer bounds, read off o2_pipeline_static_write_free. *)
+(* The inliner's carry and the label pointer bounds, read off
+   o2_pipeline_static_write_free. *)
 val (static_hyps, static_concl) =
   o2_pipeline_static_write_free |> concl |> strip_forall |> snd |> dest_imp;
 
-val carries = list_mk_conj (List.drop (strip_conj static_hyps,
-  length (strip_conj static_hyps) - 4));
+val inliner_carry = static_hyps |> strip_conj |> last;
 
 val label_pointer_bounds =
   static_concl |> dest_exists |> snd |> dest_conj |> snd |> dest_forall |> snd
@@ -70,9 +69,14 @@ val shadow_memory_arm =
   subst [``vs_in:venom_state`` |-> ``static_shadow vs_in``,
          ``vs_out:venom_state`` |-> ``static_shadow vs_out``] memory_arm;
 
+(* The carries of LoadElimination and DeadStoreElimination are not asked: the
+   join has them by static_shadow_carry_of_static_sim_cond from
+   le_run_stage_cond at 16 and 25, dse_memory_run_stage_any_static at 28,
+   dse_store_stage_run_cond at 29 and 30, and o2_context_stage_37_56_cond,
+   which covers LoadElimination at 43. *)
 Theorem o2_pipeline_static_write_free_idle_fwd:
   ^(gen_all ``
-  ^driver_hyps /\ vs_out.vs_call_ctx.cc_static /\ ^carries ==>
+  ^driver_hyps /\ vs_out.vs_call_ctx.cc_static /\ ^inliner_carry ==>
   ?vs_in.
     raw_variant fmp vs_in vs_out /\
     !D. dead_wf D /\
