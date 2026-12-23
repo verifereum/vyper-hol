@@ -466,10 +466,49 @@ val _ = report_statement "src_inv_o2_entry_with_taint"
       C.ctx_functions
 ``;
 
+(* The first ShapeO2 path uses the O2 code predicate in the memory
+   certificate. The two reachability clauses are the existing ones. *)
+Overload inliner_o2_input_memory_ok_at[local] =
+  ``\retaint C vs.
+    (?lo. fixed_region_reserved lo C /\ ptr_discipline_of retaint o2_ptr_ok lo C vs /\
+      !stk PG G tn fn inst s.
+        frame_reachable_while retaint (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+          vs C stk PG G tn fn inst s ==>
+        (ptr_state_ok lo G tn fn inst s \/ cut_safe_decode_stop G tn fn s) /\
+        allocas_from lo s /\ (ctx_has_dalloca C ==> allocas_below_fmp s)) /\
+    mem_inv (\ctx fn inst s.
+      inst_mem_below_frontiers inst s \/ in_revert_forward fn s \/
+      cut_safe_decode_read_at fn inst s) C vs``
+
+fun report_at_f name tm =
+  let val (mode, body) = dest_forall tm
+  in report_statement name (subst [mode |-> boolSyntax.F] body)
+  end
+
+val _ = report_statement "inliner_o2_input_memory_ok_at"
+``inliner_o2_input_memory_ok_at``;
+
+val _ = report_statement "inliner_o2_input_memory_ok_at_F"
+``\C vs. inliner_o2_input_memory_ok_at F C vs``;
+
+val _ = report_statement "function_inliner_scoped_pass_correct_F"
+``
+  !D C C' vs threshold.
+    C' = function_inliner_ctx threshold C /\
+    o1_run_state_ok vs /\ dead_wf D /\
+    inliner_stage_inv_at ShapeO2 D C vs /\ inliner_scoped_input_guard C /\
+    inlined_allocas_fit vs C' /\ inlined_dallocas_fit vs C' /\
+    inliner_o2_input_memory_ok_at F C vs /\
+    mem_inv (\ctx fn inst s.
+      s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254 /\
+      (ctx_has_dalloca ctx ==> w2n s.vs_fmp < 2 ** 254)) C' vs ==>
+    ctx_sim D C C' vs vs /\ inliner_stage_inv_at ShapeO2 D C' vs
+``;
+
 val _ = report_statement "inliner_input_memory_ok_at_def"
   (concl (GEN_ALL inliner_input_memory_ok_at_def));
 
-val _ = report_statement "o2_inliner_stage_inv_prune_with_taint"
+val o2_inliner_stage_inv_prune_with_taint =
 ``
   !retaint unit fcg D vs.
     fcg = fcg_analyze unit.cu_context /\
@@ -479,6 +518,9 @@ val _ = report_statement "o2_inliner_stage_inv_prune_with_taint"
     inliner_stage_inv_with_taint_at retaint ShapeO2 D (prune_unit_fcg_unreachable unit fcg).cu_context vs
 ``;
 
+val _ = report_statement "o2_inliner_stage_inv_prune_with_taint" o2_inliner_stage_inv_prune_with_taint;
+val _ = report_at_f "o2_inliner_stage_inv_prune_F" o2_inliner_stage_inv_prune_with_taint;
+
 val lowering_premises = ``
   (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
    else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
@@ -486,7 +528,7 @@ val lowering_premises = ``
 
 val lowering_lo = ``if deploy then imm_len_mods mods else 0``;
 
-val _ = report_statement "o2_walk_src_inv_from_lowering_with_taint"
+val o2_walk_src_inv_from_lowering_with_taint =
 ``
   !retaint deploy mods exps rp runtime_bc unit layouts addr art threshold
     u1 s1 u2 s2 u3 s3 u4 s4 pre supply fcg walk D vs.
@@ -509,7 +551,7 @@ val _ = report_statement "o2_walk_src_inv_from_lowering_with_taint"
     taint_within retaint D unit.cu_context vs /\
     mem_inv dload_offset_ok unit.cu_context vs /\ mem_inv dload_headroom_ok unit.cu_context vs /\
     inliner_scoped_input_guard u3.cu_context /\
-    inliner_input_memory_ok_at retaint u3.cu_context vs /\
+    inliner_o2_input_memory_ok_at retaint u3.cu_context vs /\
     inlined_allocas_fit vs u4.cu_context /\ inlined_dallocas_fit vs u4.cu_context /\
     mem_inv (\ctx fn inst s.
       s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254 /\
@@ -519,7 +561,10 @@ val _ = report_statement "o2_walk_src_inv_from_lowering_with_taint"
     src_inv_of retaint o2_ptr_ok D walk.cu_context vs
 ``;
 
-val _ = report_statement "o2_lowered_inliner_input_memory_at"
+val _ = report_statement "o2_walk_src_inv_from_lowering_with_taint" o2_walk_src_inv_from_lowering_with_taint;
+val _ = report_at_f "o2_walk_src_inv_from_lowering_F" o2_walk_src_inv_from_lowering_with_taint;
+
+val o2_lowered_inliner_input_memory_at =
 ``
   !retaint deploy mods exps rp runtime_bc unit layouts addr art name fn lbl vs D.
     ^lowering_premises /\
@@ -535,8 +580,11 @@ val _ = report_statement "o2_lowered_inliner_input_memory_at"
        (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)) /\
     (!fuel. ptr_safe_blocks retaint D ^lowering_lo fuel unit.cu_context fn [] FEMPTY
        entry_taint (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)) ==>
-    inliner_input_memory_ok_at retaint unit.cu_context vs
+    inliner_o2_input_memory_ok_at retaint unit.cu_context vs
 ``;
+
+val _ = report_statement "o2_lowered_inliner_input_memory_at" o2_lowered_inliner_input_memory_at;
+val _ = report_at_f "o2_lowered_inliner_input_memory_at_F" o2_lowered_inliner_input_memory_at;
 
 val _ = report_statement "inl_scoped_site_checked_state_at"
 ``
@@ -563,7 +611,7 @@ val _ = report_statement "inl_scoped_site_checked_state_at"
         access_ok lo G g i s
 ``;
 
-val _ = report_statement "inl_scoped_inline_site_inv_with_taint"
+val inl_scoped_inline_site_inv_with_taint =
 ``
   !retaint D C vs reach callee site_id ist fns ist' site.
     inline_at_site reach callee site_id C.ctx_functions ist = (fns,ist') /\
@@ -581,6 +629,9 @@ val _ = report_statement "inl_scoped_inline_site_inv_with_taint"
          (C with ctx_functions := fns) fn inst st) ==>
     inliner_site_inv_at_with_taint retaint ShapeO2 D (C with ctx_functions := fns) vs ist'
 ``;
+
+val _ = report_statement "inl_scoped_inline_site_inv_with_taint" inl_scoped_inline_site_inv_with_taint;
+val _ = report_at_f "inl_scoped_inline_site_inv_at_F" inl_scoped_inline_site_inv_with_taint;
 
 val _ = report_statement "function_inliner_scoped_pass_correct_at_legacy_guard"
 ``
@@ -1185,19 +1236,25 @@ Overload inl_reachable_prune_at[local] =
     ctx_wf (reachable_ctx unit.cu_context) /\
     wf_invoke_targets (reachable_ctx unit.cu_context)``
 
-val _ = report_statement "ptr_discipline_of_prune_reachable_at"
+val ptr_discipline_of_prune_reachable_at =
 ``
   !retaint P lo unit fcg vs.
     inl_reachable_prune_at unit fcg /\ ptr_discipline_of retaint P lo unit.cu_context vs ==>
     ptr_discipline_of retaint P lo (prune_unit_fcg_unreachable unit fcg).cu_context vs
 ``;
 
-val _ = report_statement "taint_within_prune_reachable_at"
+val _ = report_statement "ptr_discipline_of_prune_reachable_at" ptr_discipline_of_prune_reachable_at;
+val _ = report_at_f "ptr_discipline_of_prune_reachable_at_F" ptr_discipline_of_prune_reachable_at;
+
+val taint_within_prune_reachable_at =
 ``
   !retaint D unit fcg vs.
     inl_reachable_prune_at unit fcg /\ taint_within retaint D unit.cu_context vs ==>
     taint_within retaint D (prune_unit_fcg_unreachable unit fcg).cu_context vs
 ``;
+
+val _ = report_statement "taint_within_prune_reachable_at" taint_within_prune_reachable_at;
+val _ = report_at_f "taint_within_prune_reachable_at_F" taint_within_prune_reachable_at;
 
 val _ = report_statement "inl_scoped_site_ordinary_state_with_taint_at"
 ``
