@@ -1307,3 +1307,701 @@ val _ = List.app (fn (name, tm) =>
   ("scoped_region_with_target_guard", scoped_region_with_target_guard),
   ("scoped_extend_region_guarded_text", scoped_extend_region_guarded_text),
   ("scoped_package_with_body_stream_text", scoped_package_with_body_stream_text)];
+
+(* Anchor alternatives for statement review. *)
+
+val interior_peak_scoped_extend_run = ``
+\mods first last ai inside ri.
+    ?ce dst loc elem cap src_ty src_vv es es'.
+      cs_extends first es /\ cs_extends es es' /\ cs_extends es' last /\
+      first.cs_next_var <= es.cs_next_var /\ es'.cs_next_var <= last.cs_next_var /\
+      compile_state_ok es /\ shape_state es /\ cenv_shape_mode_ok (K T) F es ce /\
+      plain_operand (not_fresh_at es) es dst /\
+      value_shape_ok (not_fresh_at es) es src_vv /\
+      ce.ce_struct_fields = make_struct_fields_map_mods mods /\
+      compile_extend_array ce dst loc elem cap src_ty src_vv es = ((),es') /\
+      MEM ai (added_insts es es') /\ MEM ri (added_insts es es') /\
+      (?prefix. added_insts es es' = prefix ++ [ai] ++ inside ++ [ri]) /\
+      EVERY (shape_inst_names (\v. not_fresh_at es v \/ ~not_fresh_at es' v))
+        (added_insts es' last)
+``;
+
+val interior_peak_region_with_scoped_extend_runs = ``
+  \mods window allowed binds st st'.
+    peak_target_region_step window allowed binds st st' /\
+    ((EVERY (\inst. EVERY (\lbl. lbl NOTIN compiler_labels_future st.cs_next_label)
+        (extend_window_targets inst)) (state_insts st) /\
+      (!lbl. lbl IN allowed ==> lbl NOTIN compiler_labels_future st.cs_next_label)) ==>
+     !bk r. peak_new_position st st' bk r /\
+       (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
+       ?b0 a mids. peak_restore_region st st' b0 a mids bk r /\
+         peak_new_position st st' b0 a /\
+         ^interior_peak_scoped_extend_run mods st st'
+           (EL a b0.bb_instructions)
+          (extendRestoreGeometry$inl_restore_interior b0 a mids bk r)
+          (EL r bk.bb_instructions))
+``;
+
+val interior_peak_compile_extend_array_region_scoped = ``
+  !a b ce dst vv mods loc elem cap sty w.
+    compile_state_ok a /\ shape_state a /\ cenv_shape_mode_ok (K T) F a ce /\
+    plain_operand (K T) a dst /\ value_shape_ok (K T) a vv /\
+    ce.ce_struct_fields = compileUnit$make_struct_fields_map_mods mods /\
+    a.cs_next_var <= b.cs_next_var /\
+    compile_extend_array ce dst loc elem cap sty vv a = ((),b) ==>
+    ^interior_peak_region_with_scoped_extend_runs mods w {} {} a b
+``;
+
+val interior_runtime_finish_region_package_with_scoped_code = ``
+  !lbl mods w a p mid ints r fin ctx data.
+    (lbl = "__entry" \/ lbl = "__deploy") /\
+    ^interior_peak_region_with_scoped_extend_runs mods w a p (initial_compile_state lbl) mid /\
+    (!k. k IN a ==> isPREFIX "fn_" k) /\
+    (!k. k IN p ==> isPREFIX "fn_" k) /\
+    compile_internal_fn_bodies ints mid = (r,fin) /\ shape_state mid /\
+    EVERY (internal_fn_shape_mode_ok F) ints /\
+    EVERY (\d. isPREFIX "internal " (FST d)) (internal_fn_descriptors ints) /\
+    EVERY (\(lbl,ce,ps,buf,nr,key,tr,vw,ctor,im,fbody,rt).
+      !st. compile_state_ok st /\ shape_state st /\ internal_label_ok st.cs_current_bb ==>
+        ^interior_peak_region_with_scoped_extend_runs mods w {} {} st
+          (SND (compile_internal_function ce ps buf nr key tr vw ctor im fbody rt st))) ints /\
+    extract_context_with_internals lbl ints fin = SOME (ctx,data) /\
+    ALL_DISTINCT (ctx_fn_names ctx) /\
+    EVERY (\fn. ALL_DISTINCT (fn_labels fn)) ctx.ctx_functions ==>
+    !fn. MEM fn ctx.ctx_functions ==> function_dalloca_windows w fn /\
+      !bk j. MEM bk fn.fn_blocks /\ j < LENGTH bk.bb_instructions /\
+        (EL j bk.bb_instructions).inst_opcode = SETFMP ==>
+        ?b0 i mids start finish. extend_restore_ok fn.fn_blocks b0 i mids bk j /\
+          ^interior_peak_scoped_extend_run mods start finish
+            (EL i b0.bb_instructions)
+          (extendRestoreGeometry$inl_restore_interior b0 i mids bk j)
+          (EL j bk.bb_instructions) /\
+          (ALL_DISTINCT (fn_labels fn) ==> fn_has_code start finish fn) /\
+          (!inst. MEM inst (fn_insts fn) ==> MEM inst (state_insts finish))
+``;
+
+val interior_run_deploy_lowering_without_constructor_scoped = ``
+  !rpolicy bc ilen args data_size ints ce ss pay nr key tr lbl dunit fn window mods.
+  run_deploy_lowering F rpolicy bc ilen args data_size ints ce ss pay nr key tr lbl =
+    SOME dunit /\ MEM fn dunit.cu_context.ctx_functions ==>
+  function_dalloca_windows window fn /\
+  !bk r. MEM bk fn.fn_blocks /\ r < LENGTH bk.bb_instructions /\
+    (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
+    ?b0 i mids start finish. extend_restore_ok fn.fn_blocks b0 i mids bk r /\
+      ^interior_peak_scoped_extend_run mods start finish (EL i b0.bb_instructions)
+          (extendRestoreGeometry$inl_restore_interior b0 i mids bk r)
+          (EL r bk.bb_instructions) /\
+      (ALL_DISTINCT (fn_labels fn) ==> fn_has_code start finish fn) /\
+      (!inst. MEM inst (fn_insts fn) ==> MEM inst (state_insts finish))
+``;
+
+val interior_scoped_restore_at = ``
+  \mods fn. !closing r. MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+    (EL r closing.bb_instructions).inst_opcode = SETFMP ==>
+    ?opening a mids start finish. extend_restore_ok fn.fn_blocks opening a mids closing r /\
+      ^interior_peak_scoped_extend_run mods start finish
+        (EL a opening.bb_instructions)
+          (extendRestoreGeometry$inl_restore_interior opening a mids closing r)
+          (EL r closing.bb_instructions) /\
+      fn_has_code start finish fn /\
+      (!inst. MEM inst (fn_insts fn) ==> MEM inst (state_insts finish))
+``;
+
+val interior_peak_extend_ordered_window = ``
+  !st ce dst loc elem cap sty vv st'.
+  compile_state_ok st /\
+  compile_extend_array ce dst loc elem cap sty vv st = ((),st') /\
+  EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future st.cs_next_label)
+    (extend_window_targets i)) (state_insts st) ==>
+  ?b0 a mids bk r prefix.
+    peak_restore_region st st' b0 a mids bk r /\
+    added_insts st st' = prefix ++ [EL a b0.bb_instructions] ++
+      inl_restore_interior b0 a mids bk r ++ [EL r bk.bb_instructions]
+``;
+
+val interior_runtime_internal_region_segments_with_code_ready = ``
+  !entry_ok body_ok window slice_witness.
+  !ints mid r fin.
+    compile_internal_fn_bodies ints mid = (r,fin) /\
+    compile_state_ok mid /\ entry_ok mid /\
+    EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future mid.cs_next_label)
+            (extend_window_targets i)) (state_insts mid) /\
+    ALL_DISTINCT (MAP FST (internal_fn_descriptors ints)) /\
+    EVERY (\d. label_external mid (FST d)) (internal_fn_descriptors ints) /\
+    EVERY (\(lbl,ce,ps,buf,nr,key,tr,vw,ctor,im,fbody,rt).
+      (!s. entry_ok s ==> body_ok (SND (new_block lbl s))) /\
+      (!s t r. body_ok s /\
+         compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s = (r,t) ==>
+         entry_ok t) /\
+      (!s. compile_state_ok s /\ body_ok s ==>
+          peak_target_region_step window {} {} s
+            (SND (compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s))) /\
+      !s t r bk j. compile_state_ok s /\ body_ok s /\
+        EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future s.cs_next_label)
+          (extend_window_targets i)) (state_insts s) /\
+        compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s = (r,t) /\
+        peak_new_position s t bk j /\ (EL j bk.bb_instructions).inst_opcode = SETFMP ==>
+        ?b0 i mids. peak_restore_region s t b0 i mids bk j /\
+          peak_new_position s t b0 i /\
+          slice_witness s t (EL i b0.bb_instructions)
+          (extendRestoreGeometry$inl_restore_interior b0 i mids bk j)
+          (EL j bk.bb_instructions)) ints ==>
+    ?segs. all_blocks fin = all_blocks mid ++ FLAT segs /\
+           LIST_REL (\d seg. seg <> [] /\ (HD seg).bb_label = FST d /\
+                         EVERY (\bb. isPREFIX "@" bb.bb_label) (TL seg))
+             (internal_fn_descriptors ints) segs /\
+           EVERY (\seg. !fn. fn.fn_blocks = seg ==> function_dalloca_windows window fn /\
+          !bk r. MEM bk fn.fn_blocks /\ r < LENGTH bk.bb_instructions /\
+            (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
+            ?b0 i mids start finish.
+              extend_restore_ok fn.fn_blocks b0 i mids bk r /\
+              slice_witness start finish (EL i b0.bb_instructions)
+          (extendRestoreGeometry$inl_restore_interior b0 i mids bk r)
+          (EL r bk.bb_instructions) /\
+              (ALL_DISTINCT (fn_labels fn) ==> fn_has_code start finish fn) /\
+              (!inst. MEM inst (fn_insts fn) ==> MEM inst (state_insts finish))) segs
+``;
+
+val interior_runtime_order_region_with_code = ``
+  !window func blocks slice_witness.
+  function_dalloca_windows window (func with fn_blocks := blocks) /\
+  (!bk r. MEM bk blocks /\ r < LENGTH bk.bb_instructions /\
+     (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
+     ?b0 i mids start finish. extend_restore_ok blocks b0 i mids bk r /\
+       slice_witness start finish (EL i b0.bb_instructions)
+          (extendRestoreGeometry$inl_restore_interior b0 i mids bk r)
+          (EL r bk.bb_instructions) /\
+       (ALL_DISTINCT (fn_labels (func with fn_blocks := blocks)) ==>
+        fn_has_code start finish (func with fn_blocks := blocks)) /\
+       (!inst. MEM inst (fn_insts (func with fn_blocks := blocks)) ==>
+         MEM inst (state_insts finish))) /\
+  func.fn_blocks = order_abi_encode_blocks blocks ==>
+  function_dalloca_windows window func /\
+  !bk r. MEM bk func.fn_blocks /\ r < LENGTH bk.bb_instructions /\
+    (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
+    ?b0 i mids start finish. extend_restore_ok func.fn_blocks b0 i mids bk r /\
+      slice_witness start finish (EL i b0.bb_instructions)
+          (extendRestoreGeometry$inl_restore_interior b0 i mids bk r)
+          (EL r bk.bb_instructions) /\
+      (ALL_DISTINCT (fn_labels func) ==> fn_has_code start finish func) /\
+      (!inst. MEM inst (fn_insts func) ==> MEM inst (state_insts finish))
+``;
+
+val interior_runtime_finish_region_package_with_code_ready = ``
+  !lbl w a p mid ints r fin entry_ok body_ok slice_witness ctx data.
+  (lbl = "__entry" \/ lbl = "__deploy") /\
+  peak_target_region_step w a p (initial_compile_state lbl) mid /\
+  (!bk r. peak_new_position (initial_compile_state lbl) mid bk r /\
+    (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
+    ?b0 i mids. peak_restore_region (initial_compile_state lbl) mid b0 i mids bk r /\
+      peak_new_position (initial_compile_state lbl) mid b0 i /\
+      slice_witness (initial_compile_state lbl) mid
+        (EL i b0.bb_instructions)
+          (extendRestoreGeometry$inl_restore_interior b0 i mids bk r)
+          (EL r bk.bb_instructions)) /\
+  (!k. k IN a ==> isPREFIX "fn_" k) /\
+  (!k. k IN p ==> isPREFIX "fn_" k) /\
+  compile_internal_fn_bodies ints mid = (r,fin) /\ entry_ok mid /\
+  EVERY (\d. isPREFIX "internal " (FST d)) (internal_fn_descriptors ints) /\
+    EVERY (\(lbl,ce,ps,buf,nr,key,tr,vw,ctor,im,fbody,rt).
+    (!s. entry_ok s ==> body_ok (SND (new_block lbl s))) /\
+    (!s t r. body_ok s /\
+       compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s = (r,t) ==>
+       entry_ok t) /\
+    (!s. compile_state_ok s /\ body_ok s ==>
+        peak_target_region_step w {} {} s
+          (SND (compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s))) /\
+    !s t r bk j. compile_state_ok s /\ body_ok s /\
+      EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future s.cs_next_label)
+        (extend_window_targets i)) (state_insts s) /\
+      compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s = (r,t) /\
+      peak_new_position s t bk j /\ (EL j bk.bb_instructions).inst_opcode = SETFMP ==>
+      ?b0 i mids. peak_restore_region s t b0 i mids bk j /\
+        peak_new_position s t b0 i /\
+        slice_witness s t (EL i b0.bb_instructions)
+          (extendRestoreGeometry$inl_restore_interior b0 i mids bk j)
+          (EL j bk.bb_instructions)) ints /\
+  extract_context_with_internals lbl ints fin = SOME (ctx,data) /\
+  ALL_DISTINCT (ctx_fn_names ctx) /\
+  EVERY (\fn. ALL_DISTINCT (fn_labels fn)) ctx.ctx_functions ==>
+  !fn. MEM fn ctx.ctx_functions ==> function_dalloca_windows w fn /\
+    !bk r. MEM bk fn.fn_blocks /\ r < LENGTH bk.bb_instructions /\
+      (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
+      ?b0 i mids start finish. extend_restore_ok fn.fn_blocks b0 i mids bk r /\
+        slice_witness start finish (EL i b0.bb_instructions)
+          (extendRestoreGeometry$inl_restore_interior b0 i mids bk r)
+          (EL r bk.bb_instructions) /\
+        (ALL_DISTINCT (fn_labels fn) ==> fn_has_code start finish fn) /\
+        (!inst. MEM inst (fn_insts fn) ==> MEM inst (state_insts finish))
+``;
+
+val interior_target_restore_witnesses = ``
+  \witness allowed st st'.
+    (EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future st.cs_next_label)
+       (extend_window_targets i)) (state_insts st) /\
+     (!lbl. lbl IN allowed ==> lbl NOTIN compiler_labels_future st.cs_next_label)) ==>
+    !bk r. peak_new_position st st' bk r /\
+      (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
+      ?b0 a mids. peak_restore_region st st' b0 a mids bk r /\
+        peak_new_position st st' b0 a /\
+        witness (EL a b0.bb_instructions)
+          (extendRestoreGeometry$inl_restore_interior b0 a mids bk r)
+          (EL r bk.bb_instructions)
+``;
+
+val interior_peak_target_region_step_compose_with_restore = ``
+  !window allowed binds a b c witness.
+  peak_target_region_step window allowed binds a b /\
+  peak_target_region_step window allowed binds b c /\
+  ^interior_target_restore_witnesses (witness a b) allowed a b /\
+  ^interior_target_restore_witnesses (witness b c) allowed b c /\
+  (!ai inside ri. witness a b ai inside ri \/ witness b c ai inside ri ==> witness a c ai inside ri) ==>
+  peak_target_region_step window allowed binds a c /\
+  ^interior_target_restore_witnesses (witness a c) allowed a c
+``;
+
+val interior_runtime_region_step_slice_windows_with_restore = ``
+  !a b window allowed binds witness seg.
+  compile_state_ok a /\ a.cs_current_insts = [] /\
+  peak_target_region_step window allowed binds a b /\
+  (!bk r. peak_new_position a b bk r /\
+    (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
+    ?b0 i mids. peak_restore_region a b b0 i mids bk r /\
+      peak_new_position a b b0 i /\
+      witness (EL i b0.bb_instructions)
+          (extendRestoreGeometry$inl_restore_interior b0 i mids bk r)
+          (EL r bk.bb_instructions)) /\
+  EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future a.cs_next_label)
+          (extend_window_targets i)) (state_insts a) /\
+  (!lbl. lbl IN allowed ==> lbl NOTIN compiler_labels_future a.cs_next_label) /\
+  all_blocks b = REVERSE a.cs_blocks ++ seg /\ seg <> [] /\
+  (HD seg).bb_label = a.cs_current_bb ==>
+  !fn. fn.fn_blocks = seg ==>
+    function_dalloca_windows window fn /\
+    !bk r. MEM bk fn.fn_blocks /\ r < LENGTH bk.bb_instructions /\
+      (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
+      ?b0 i mids. extend_restore_ok fn.fn_blocks b0 i mids bk r /\
+        witness (EL i b0.bb_instructions)
+          (extendRestoreGeometry$inl_restore_interior b0 i mids bk r)
+          (EL r bk.bb_instructions)
+``;
+
+val interior_runtime_internal_region_segment_with_restore = ``
+  !mid lbl old start fin window witness.
+  compile_state_ok mid /\ label_external mid lbl /\
+  EVERY (\i. EVERY (\k. k NOTIN compiler_labels_future mid.cs_next_label)
+          (extend_window_targets i)) (state_insts mid) /\
+  new_block lbl mid = (old,start) /\
+  peak_target_region_step window {} {} start fin /\
+  (EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future start.cs_next_label)
+    (extend_window_targets i)) (state_insts start) ==>
+   !bk r. peak_new_position start fin bk r /\
+    (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
+    ?b0 i mids. peak_restore_region start fin b0 i mids bk r /\
+      peak_new_position start fin b0 i /\
+      witness (EL i b0.bb_instructions)
+          (extendRestoreGeometry$inl_restore_interior b0 i mids bk r)
+          (EL r bk.bb_instructions)) ==>
+  compile_state_ok fin /\
+  EVERY (\i. EVERY (\k. k NOTIN compiler_labels_future fin.cs_next_label)
+          (extend_window_targets i)) (state_insts fin) /\
+  (!k. label_external mid k /\ k <> lbl ==> label_external fin k) /\
+  ?seg. all_blocks fin = all_blocks mid ++ seg /\
+        seg <> [] /\ (HD seg).bb_label = lbl /\
+        EVERY (\bb. isPREFIX "@" bb.bb_label) (TL seg) /\
+        !fn. fn.fn_blocks = seg ==> function_dalloca_windows window fn /\
+          !bk r. MEM bk fn.fn_blocks /\ r < LENGTH bk.bb_instructions /\
+            (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
+            ?b0 i mids. extend_restore_ok fn.fn_blocks b0 i mids bk r /\
+              witness (EL i b0.bb_instructions)
+          (extendRestoreGeometry$inl_restore_interior b0 i mids bk r)
+          (EL r bk.bb_instructions)
+``;
+
+val interior_function_dalloca_windows_order_abi_encode_blocks_with_restore = ``
+  !window func blocks witness.
+  function_dalloca_windows window (func with fn_blocks := blocks) /\
+  (!bk r. MEM bk blocks /\ r < LENGTH bk.bb_instructions /\
+     (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
+     ?b0 i mids. extend_restore_ok blocks b0 i mids bk r /\
+       witness (EL i b0.bb_instructions)
+          (extendRestoreGeometry$inl_restore_interior b0 i mids bk r)
+          (EL r bk.bb_instructions)) /\
+  func.fn_blocks = order_abi_encode_blocks blocks ==>
+  function_dalloca_windows window func /\
+  !bk r. MEM bk func.fn_blocks /\ r < LENGTH bk.bb_instructions /\
+    (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
+    ?b0 i mids. extend_restore_ok func.fn_blocks b0 i mids bk r /\
+      witness (EL i b0.bb_instructions)
+          (extendRestoreGeometry$inl_restore_interior b0 i mids bk r)
+          (EL r bk.bb_instructions)
+``;
+
+val interior_peak_target_restore_transport = ``
+  !a b b0 i mids bk j allowed c.
+  peak_restore_region a b b0 i mids bk j /\ compile_state_ok b /\
+  peak_target_emit_step allowed b c /\
+  (!lbl. lbl IN allowed ==> lbl NOTIN compiler_labels_future a.cs_next_label) ==>
+  ?b0' bk' p q.
+    peak_restore_region a c b0' i mids bk' j /\
+    MEM b0' (all_blocks c) /\ MEM bk' (all_blocks c) /\
+    b0'.bb_label = b0.bb_label /\ bk'.bb_label = bk.bb_label /\
+    b0'.bb_instructions = b0.bb_instructions ++ p /\
+    bk'.bb_instructions = bk.bb_instructions ++ q /\
+    extendRestoreGeometry$inl_restore_interior b0' i mids bk' j =
+    extendRestoreGeometry$inl_restore_interior b0 i mids bk j
+``;
+
+val interior_peak_target_region_step_compose_scoped_extend_runs = ``
+  !mods w t p a b c.
+  ^interior_peak_region_with_scoped_extend_runs mods w t p a b /\
+  ^interior_peak_region_with_scoped_extend_runs mods w t p b c /\
+  a.cs_next_var <= b.cs_next_var /\ b.cs_next_var <= c.cs_next_var /\
+  (!es es'. a.cs_next_var <= es.cs_next_var /\ es'.cs_next_var <= b.cs_next_var ==>
+    EVERY (shape_inst_names (\v. not_fresh_at es v \/ ~not_fresh_at es' v))
+      (added_insts b c)) ==>
+  ^interior_peak_region_with_scoped_extend_runs mods w t p a c
+``;
+
+val interior_peak_target_scoped_runs_after_plain_prefix = ``
+  !mods w t p a b c more binds.
+  peak_target_region_step w t p a c /\
+  peak_target_emit_step t a b /\
+  EVERY (\i. i.inst_opcode <> SETFMP) (added_insts a b) /\
+  a.cs_next_var <= b.cs_next_var /\
+  ^interior_peak_region_with_scoped_extend_runs mods w more binds b c /\
+  (!lbl. lbl IN more /\ lbl NOTIN t ==>
+      lbl NOTIN compiler_labels_future b.cs_next_label) ==>
+  ^interior_peak_region_with_scoped_extend_runs mods w t p a c
+``;
+
+val interior_peak_scoped_extend_run_weaken_start = ``
+  !a b c mods ai inside ri.
+  cs_extends a b /\ a.cs_next_var <= b.cs_next_var /\
+  ^interior_peak_scoped_extend_run mods b c ai inside ri ==> ^interior_peak_scoped_extend_run mods a c ai inside ri
+``;
+
+val interior_peak_scoped_extend_run_append = ``
+  !a b c mods ai inside ri.
+  cs_extends b c /\ b.cs_next_var <= c.cs_next_var /\
+  (!es es'. a.cs_next_var <= es.cs_next_var /\ es'.cs_next_var <= b.cs_next_var ==>
+    EVERY (shape_inst_names (\v. not_fresh_at es v \/ ~not_fresh_at es' v))
+      (added_insts b c)) /\
+  ^interior_peak_scoped_extend_run mods a b ai inside ri ==> ^interior_peak_scoped_extend_run mods a c ai inside ri
+``;
+
+val fence_peak_scoped_extend_run = ``
+  \mods first last ai ri.
+    ?ce dst loc elem cap src_ty src_vv es es'.
+      cs_extends first es /\ cs_extends es es' /\ cs_extends es' last /\
+      first.cs_next_var <= es.cs_next_var /\ es'.cs_next_var <= last.cs_next_var /\
+      first.cs_next_label <= es.cs_next_label /\ es'.cs_next_label <= last.cs_next_label /\
+      compile_state_ok es /\ shape_state es /\ cenv_shape_mode_ok (K T) F es ce /\
+      plain_operand (not_fresh_at es) es dst /\
+      value_shape_ok (not_fresh_at es) es src_vv /\
+      ce.ce_struct_fields = make_struct_fields_map_mods mods /\
+      EVERY (\inst. EVERY (\lbl. lbl NOTIN compiler_labels_future es.cs_next_label)
+        (extend_window_targets inst)) (state_insts es) /\
+      compile_extend_array ce dst loc elem cap src_ty src_vv es = ((),es') /\
+      MEM ai (added_insts es es') /\ MEM ri (added_insts es es') /\
+      EVERY (shape_inst_names (\v. not_fresh_at es v \/ ~not_fresh_at es' v))
+        (added_insts es' last) /\
+      EVERY (\inst. EVERY (\lbl. lbl NOTIN (compiler_labels_future es.cs_next_label DIFF
+           compiler_labels_future es'.cs_next_label))
+        (extend_window_targets inst)) (added_insts es' last)
+``;
+
+val fence_peak_region_with_scoped_extend_runs = ``
+  \mods window allowed binds st st'.
+    peak_target_region_step window allowed binds st st' /\
+    ((EVERY (\inst. EVERY (\lbl. lbl NOTIN compiler_labels_future st.cs_next_label)
+        (extend_window_targets inst)) (state_insts st) /\
+      (!lbl. lbl IN allowed ==> lbl NOTIN compiler_labels_future st.cs_next_label)) ==>
+     !bk r. peak_new_position st st' bk r /\
+       (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
+       ?b0 a mids. peak_restore_region st st' b0 a mids bk r /\
+         peak_new_position st st' b0 a /\
+         ^fence_peak_scoped_extend_run mods st st'
+           (EL a b0.bb_instructions) (EL r bk.bb_instructions))
+``;
+
+val fence_peak_compile_extend_array_region_scoped = ``
+  !a b ce dst vv mods loc elem cap sty w.
+    compile_state_ok a /\ shape_state a /\ cenv_shape_mode_ok (K T) F a ce /\
+    plain_operand (K T) a dst /\ value_shape_ok (K T) a vv /\
+    ce.ce_struct_fields = compileUnit$make_struct_fields_map_mods mods /\
+    a.cs_next_var <= b.cs_next_var /\
+    compile_extend_array ce dst loc elem cap sty vv a = ((),b) ==>
+    ^fence_peak_region_with_scoped_extend_runs mods w {} {} a b
+``;
+
+val fence_runtime_finish_region_package_with_scoped_code = ``
+  !lbl mods w a p mid ints r fin ctx data.
+    (lbl = "__entry" \/ lbl = "__deploy") /\
+    ^fence_peak_region_with_scoped_extend_runs mods w a p (initial_compile_state lbl) mid /\
+    (!k. k IN a ==> isPREFIX "fn_" k) /\
+    (!k. k IN p ==> isPREFIX "fn_" k) /\
+    compile_internal_fn_bodies ints mid = (r,fin) /\ shape_state mid /\
+    EVERY (internal_fn_shape_mode_ok F) ints /\
+    EVERY (\d. isPREFIX "internal " (FST d)) (internal_fn_descriptors ints) /\
+    EVERY (\(lbl,ce,ps,buf,nr,key,tr,vw,ctor,im,fbody,rt).
+      !st. compile_state_ok st /\ shape_state st /\ internal_label_ok st.cs_current_bb ==>
+        ^fence_peak_region_with_scoped_extend_runs mods w {} {} st
+          (SND (compile_internal_function ce ps buf nr key tr vw ctor im fbody rt st))) ints /\
+    extract_context_with_internals lbl ints fin = SOME (ctx,data) /\
+    ALL_DISTINCT (ctx_fn_names ctx) /\
+    EVERY (\fn. ALL_DISTINCT (fn_labels fn)) ctx.ctx_functions ==>
+    !fn. MEM fn ctx.ctx_functions ==> function_dalloca_windows w fn /\
+      !bk j. MEM bk fn.fn_blocks /\ j < LENGTH bk.bb_instructions /\
+        (EL j bk.bb_instructions).inst_opcode = SETFMP ==>
+        ?b0 i mids start finish. extend_restore_ok fn.fn_blocks b0 i mids bk j /\
+          ^fence_peak_scoped_extend_run mods start finish
+            (EL i b0.bb_instructions) (EL j bk.bb_instructions) /\
+          (ALL_DISTINCT (fn_labels fn) ==> fn_has_code start finish fn) /\
+          (!inst. MEM inst (fn_insts fn) ==> MEM inst (state_insts finish))
+``;
+
+val fence_run_deploy_lowering_without_constructor_scoped = ``
+  !rpolicy bc ilen args data_size ints ce ss pay nr key tr lbl dunit fn window mods.
+  run_deploy_lowering F rpolicy bc ilen args data_size ints ce ss pay nr key tr lbl =
+    SOME dunit /\ MEM fn dunit.cu_context.ctx_functions ==>
+  function_dalloca_windows window fn /\
+  !bk r. MEM bk fn.fn_blocks /\ r < LENGTH bk.bb_instructions /\
+    (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
+    ?b0 i mids start finish. extend_restore_ok fn.fn_blocks b0 i mids bk r /\
+      ^fence_peak_scoped_extend_run mods start finish (EL i b0.bb_instructions) (EL r bk.bb_instructions) /\
+      (ALL_DISTINCT (fn_labels fn) ==> fn_has_code start finish fn) /\
+      (!inst. MEM inst (fn_insts fn) ==> MEM inst (state_insts finish))
+``;
+
+val fence_scoped_restore_at = ``
+  \mods fn. !closing r. MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+    (EL r closing.bb_instructions).inst_opcode = SETFMP ==>
+    ?opening a mids start finish. extend_restore_ok fn.fn_blocks opening a mids closing r /\
+      ^fence_peak_scoped_extend_run mods start finish
+        (EL a opening.bb_instructions) (EL r closing.bb_instructions) /\
+      fn_has_code start finish fn /\
+      (!inst. MEM inst (fn_insts fn) ==> MEM inst (state_insts finish))
+``;
+
+val fence_peak_extend_ordered_window = ``
+  !st ce dst loc elem cap sty vv st'.
+  compile_state_ok st /\
+  compile_extend_array ce dst loc elem cap sty vv st = ((),st') /\
+  EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future st.cs_next_label)
+    (extend_window_targets i)) (state_insts st) ==>
+  ?b0 a mids bk r prefix.
+    peak_restore_region st st' b0 a mids bk r /\
+    added_insts st st' = prefix ++ [EL a b0.bb_instructions] ++
+      inl_restore_interior b0 a mids bk r ++ [EL r bk.bb_instructions]
+``;
+
+val fence_runtime_internal_region_segments_with_code_ready = ``
+  !entry_ok body_ok window slice_witness.
+  !ints mid r fin.
+    compile_internal_fn_bodies ints mid = (r,fin) /\
+    compile_state_ok mid /\ entry_ok mid /\
+    EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future mid.cs_next_label)
+            (extend_window_targets i)) (state_insts mid) /\
+    ALL_DISTINCT (MAP FST (internal_fn_descriptors ints)) /\
+    EVERY (\d. label_external mid (FST d)) (internal_fn_descriptors ints) /\
+    EVERY (\(lbl,ce,ps,buf,nr,key,tr,vw,ctor,im,fbody,rt).
+      (!s. entry_ok s ==> body_ok (SND (new_block lbl s))) /\
+      (!s t r. body_ok s /\
+         compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s = (r,t) ==>
+         entry_ok t) /\
+      (!s. compile_state_ok s /\ body_ok s ==>
+          peak_target_region_step window {} {} s
+            (SND (compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s))) /\
+      !s t r bk j. compile_state_ok s /\ body_ok s /\
+        EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future s.cs_next_label)
+          (extend_window_targets i)) (state_insts s) /\
+        compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s = (r,t) /\
+        peak_new_position s t bk j /\ (EL j bk.bb_instructions).inst_opcode = SETFMP ==>
+        ?b0 i mids. peak_restore_region s t b0 i mids bk j /\
+          peak_new_position s t b0 i /\
+          slice_witness s t (EL i b0.bb_instructions) (EL j bk.bb_instructions)) ints ==>
+    ?segs. all_blocks fin = all_blocks mid ++ FLAT segs /\
+           LIST_REL (\d seg. seg <> [] /\ (HD seg).bb_label = FST d /\
+                         EVERY (\bb. isPREFIX "@" bb.bb_label) (TL seg))
+             (internal_fn_descriptors ints) segs /\
+           EVERY (\seg. !fn. fn.fn_blocks = seg ==> function_dalloca_windows window fn /\
+          !bk r. MEM bk fn.fn_blocks /\ r < LENGTH bk.bb_instructions /\
+            (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
+            ?b0 i mids start finish.
+              extend_restore_ok fn.fn_blocks b0 i mids bk r /\
+              slice_witness start finish (EL i b0.bb_instructions) (EL r bk.bb_instructions) /\
+              (ALL_DISTINCT (fn_labels fn) ==> fn_has_code start finish fn) /\
+              (!inst. MEM inst (fn_insts fn) ==> MEM inst (state_insts finish))) segs
+``;
+
+val fence_runtime_order_region_with_code = ``
+  !window func blocks slice_witness.
+  function_dalloca_windows window (func with fn_blocks := blocks) /\
+  (!bk r. MEM bk blocks /\ r < LENGTH bk.bb_instructions /\
+     (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
+     ?b0 i mids start finish. extend_restore_ok blocks b0 i mids bk r /\
+       slice_witness start finish (EL i b0.bb_instructions) (EL r bk.bb_instructions) /\
+       (ALL_DISTINCT (fn_labels (func with fn_blocks := blocks)) ==>
+        fn_has_code start finish (func with fn_blocks := blocks)) /\
+       (!inst. MEM inst (fn_insts (func with fn_blocks := blocks)) ==>
+         MEM inst (state_insts finish))) /\
+  func.fn_blocks = order_abi_encode_blocks blocks ==>
+  function_dalloca_windows window func /\
+  !bk r. MEM bk func.fn_blocks /\ r < LENGTH bk.bb_instructions /\
+    (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
+    ?b0 i mids start finish. extend_restore_ok func.fn_blocks b0 i mids bk r /\
+      slice_witness start finish (EL i b0.bb_instructions) (EL r bk.bb_instructions) /\
+      (ALL_DISTINCT (fn_labels func) ==> fn_has_code start finish func) /\
+      (!inst. MEM inst (fn_insts func) ==> MEM inst (state_insts finish))
+``;
+
+val fence_runtime_finish_region_package_with_code_ready = ``
+  !lbl w a p mid ints r fin entry_ok body_ok slice_witness ctx data.
+  (lbl = "__entry" \/ lbl = "__deploy") /\
+  peak_target_region_step w a p (initial_compile_state lbl) mid /\
+  (!bk r. peak_new_position (initial_compile_state lbl) mid bk r /\
+    (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
+    ?b0 i mids. peak_restore_region (initial_compile_state lbl) mid b0 i mids bk r /\
+      peak_new_position (initial_compile_state lbl) mid b0 i /\
+      slice_witness (initial_compile_state lbl) mid
+        (EL i b0.bb_instructions) (EL r bk.bb_instructions)) /\
+  (!k. k IN a ==> isPREFIX "fn_" k) /\
+  (!k. k IN p ==> isPREFIX "fn_" k) /\
+  compile_internal_fn_bodies ints mid = (r,fin) /\ entry_ok mid /\
+  EVERY (\d. isPREFIX "internal " (FST d)) (internal_fn_descriptors ints) /\
+    EVERY (\(lbl,ce,ps,buf,nr,key,tr,vw,ctor,im,fbody,rt).
+    (!s. entry_ok s ==> body_ok (SND (new_block lbl s))) /\
+    (!s t r. body_ok s /\
+       compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s = (r,t) ==>
+       entry_ok t) /\
+    (!s. compile_state_ok s /\ body_ok s ==>
+        peak_target_region_step w {} {} s
+          (SND (compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s))) /\
+    !s t r bk j. compile_state_ok s /\ body_ok s /\
+      EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future s.cs_next_label)
+        (extend_window_targets i)) (state_insts s) /\
+      compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s = (r,t) /\
+      peak_new_position s t bk j /\ (EL j bk.bb_instructions).inst_opcode = SETFMP ==>
+      ?b0 i mids. peak_restore_region s t b0 i mids bk j /\
+        peak_new_position s t b0 i /\
+        slice_witness s t (EL i b0.bb_instructions) (EL j bk.bb_instructions)) ints /\
+  extract_context_with_internals lbl ints fin = SOME (ctx,data) /\
+  ALL_DISTINCT (ctx_fn_names ctx) /\
+  EVERY (\fn. ALL_DISTINCT (fn_labels fn)) ctx.ctx_functions ==>
+  !fn. MEM fn ctx.ctx_functions ==> function_dalloca_windows w fn /\
+    !bk r. MEM bk fn.fn_blocks /\ r < LENGTH bk.bb_instructions /\
+      (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
+      ?b0 i mids start finish. extend_restore_ok fn.fn_blocks b0 i mids bk r /\
+        slice_witness start finish (EL i b0.bb_instructions) (EL r bk.bb_instructions) /\
+        (ALL_DISTINCT (fn_labels fn) ==> fn_has_code start finish fn) /\
+        (!inst. MEM inst (fn_insts fn) ==> MEM inst (state_insts finish))
+``;
+
+val fence_target_restore_witnesses = ``
+  \witness allowed st st'.
+    (EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future st.cs_next_label)
+       (extend_window_targets i)) (state_insts st) /\
+     (!lbl. lbl IN allowed ==> lbl NOTIN compiler_labels_future st.cs_next_label)) ==>
+    !bk r. peak_new_position st st' bk r /\
+      (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
+      ?b0 a mids. peak_restore_region st st' b0 a mids bk r /\
+        peak_new_position st st' b0 a /\
+        witness (EL a b0.bb_instructions) (EL r bk.bb_instructions)
+``;
+
+val fence_peak_target_region_step_compose_with_restore = ``
+  !window allowed binds a b c witness.
+  peak_target_region_step window allowed binds a b /\
+  peak_target_region_step window allowed binds b c /\
+  ^fence_target_restore_witnesses (witness a b) allowed a b /\
+  ^fence_target_restore_witnesses (witness b c) allowed b c /\
+  ((EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future a.cs_next_label)
+       (extend_window_targets i)) (state_insts a) /\
+     (!lbl. lbl IN allowed ==> lbl NOTIN compiler_labels_future a.cs_next_label)) ==>
+    !ai ri. witness a b ai ri \/ witness b c ai ri ==> witness a c ai ri) ==>
+  peak_target_region_step window allowed binds a c /\
+  ^fence_target_restore_witnesses (witness a c) allowed a c
+``;
+
+val fence_peak_target_region_step_compose_scoped_extend_runs = ``
+  !mods w t p a b c.
+  ^fence_peak_region_with_scoped_extend_runs mods w t p a b /\
+  ^fence_peak_region_with_scoped_extend_runs mods w t p b c /\
+  a.cs_next_var <= b.cs_next_var /\ b.cs_next_var <= c.cs_next_var /\
+  (!es es'. a.cs_next_var <= es.cs_next_var /\ es'.cs_next_var <= b.cs_next_var ==>
+    EVERY (shape_inst_names (\v. not_fresh_at es v \/ ~not_fresh_at es' v))
+      (added_insts b c)) ==>
+  ^fence_peak_region_with_scoped_extend_runs mods w t p a c
+``;
+
+val fence_peak_target_scoped_runs_after_plain_prefix = ``
+  !mods w t p a b c more binds.
+  peak_target_region_step w t p a c /\
+  peak_target_emit_step t a b /\
+  EVERY (\i. i.inst_opcode <> SETFMP) (added_insts a b) /\
+  a.cs_next_var <= b.cs_next_var /\
+  ^fence_peak_region_with_scoped_extend_runs mods w more binds b c /\
+  (!lbl. lbl IN more /\ lbl NOTIN t ==>
+      lbl NOTIN compiler_labels_future b.cs_next_label) ==>
+  ^fence_peak_region_with_scoped_extend_runs mods w t p a c
+``;
+
+val fence_peak_scoped_extend_run_weaken_start = ``
+  !a b c mods ai ri.
+  cs_extends a b /\ a.cs_next_var <= b.cs_next_var /\ a.cs_next_label <= b.cs_next_label /\
+  ^fence_peak_scoped_extend_run mods b c ai ri ==> ^fence_peak_scoped_extend_run mods a c ai ri
+``;
+
+val fence_peak_scoped_extend_run_append = ``
+  !a b c mods ai ri.
+  cs_extends b c /\ b.cs_next_var <= c.cs_next_var /\ b.cs_next_label <= c.cs_next_label /\
+  (!es es'. a.cs_next_var <= es.cs_next_var /\ es'.cs_next_var <= b.cs_next_var ==>
+    EVERY (shape_inst_names (\v. not_fresh_at es v \/ ~not_fresh_at es' v))
+      (added_insts b c)) /\
+  (!es es'. a.cs_next_label <= es.cs_next_label /\ es'.cs_next_label <= b.cs_next_label ==>
+    EVERY (\inst. EVERY (\lbl. lbl NOTIN
+      (compiler_labels_future es.cs_next_label DIFF compiler_labels_future es'.cs_next_label))
+      (extend_window_targets inst)) (added_insts b c)) /\
+  ^fence_peak_scoped_extend_run mods a b ai ri ==> ^fence_peak_scoped_extend_run mods a c ai ri
+``;
+
+val _ = List.app (fn (name, tm) =>
+  if null (free_vars tm) then print_statement_inventory (name, tm)
+  else raise Fail ("Free variables in " ^ name)) [
+  ("interior_peak_scoped_extend_run", interior_peak_scoped_extend_run),
+  ("interior_peak_region_with_scoped_extend_runs", interior_peak_region_with_scoped_extend_runs),
+  ("interior_peak_compile_extend_array_region_scoped", interior_peak_compile_extend_array_region_scoped),
+  ("interior_runtime_finish_region_package_with_scoped_code", interior_runtime_finish_region_package_with_scoped_code),
+  ("interior_run_deploy_lowering_without_constructor_scoped", interior_run_deploy_lowering_without_constructor_scoped),
+  ("interior_scoped_restore_at", interior_scoped_restore_at),
+  ("interior_peak_extend_ordered_window", interior_peak_extend_ordered_window),
+  ("interior_runtime_internal_region_segments_with_code_ready", interior_runtime_internal_region_segments_with_code_ready),
+  ("interior_runtime_order_region_with_code", interior_runtime_order_region_with_code),
+  ("interior_runtime_finish_region_package_with_code_ready", interior_runtime_finish_region_package_with_code_ready),
+  ("interior_target_restore_witnesses", interior_target_restore_witnesses),
+  ("interior_peak_target_region_step_compose_with_restore", interior_peak_target_region_step_compose_with_restore),
+  ("interior_runtime_region_step_slice_windows_with_restore", interior_runtime_region_step_slice_windows_with_restore),
+  ("interior_runtime_internal_region_segment_with_restore", interior_runtime_internal_region_segment_with_restore),
+  ("interior_function_dalloca_windows_order_abi_encode_blocks_with_restore", interior_function_dalloca_windows_order_abi_encode_blocks_with_restore),
+  ("interior_peak_target_restore_transport", interior_peak_target_restore_transport),
+  ("interior_peak_target_region_step_compose_scoped_extend_runs", interior_peak_target_region_step_compose_scoped_extend_runs),
+  ("interior_peak_target_scoped_runs_after_plain_prefix", interior_peak_target_scoped_runs_after_plain_prefix),
+  ("interior_peak_scoped_extend_run_weaken_start", interior_peak_scoped_extend_run_weaken_start),
+  ("interior_peak_scoped_extend_run_append", interior_peak_scoped_extend_run_append),
+  ("fence_peak_scoped_extend_run", fence_peak_scoped_extend_run),
+  ("fence_peak_region_with_scoped_extend_runs", fence_peak_region_with_scoped_extend_runs),
+  ("fence_peak_compile_extend_array_region_scoped", fence_peak_compile_extend_array_region_scoped),
+  ("fence_runtime_finish_region_package_with_scoped_code", fence_runtime_finish_region_package_with_scoped_code),
+  ("fence_run_deploy_lowering_without_constructor_scoped", fence_run_deploy_lowering_without_constructor_scoped),
+  ("fence_scoped_restore_at", fence_scoped_restore_at),
+  ("fence_peak_extend_ordered_window", fence_peak_extend_ordered_window),
+  ("fence_runtime_internal_region_segments_with_code_ready", fence_runtime_internal_region_segments_with_code_ready),
+  ("fence_runtime_order_region_with_code", fence_runtime_order_region_with_code),
+  ("fence_runtime_finish_region_package_with_code_ready", fence_runtime_finish_region_package_with_code_ready),
+  ("fence_target_restore_witnesses", fence_target_restore_witnesses),
+  ("fence_peak_target_region_step_compose_with_restore", fence_peak_target_region_step_compose_with_restore),
+  ("fence_peak_target_region_step_compose_scoped_extend_runs", fence_peak_target_region_step_compose_scoped_extend_runs),
+  ("fence_peak_target_scoped_runs_after_plain_prefix", fence_peak_target_scoped_runs_after_plain_prefix),
+  ("fence_peak_scoped_extend_run_weaken_start", fence_peak_scoped_extend_run_weaken_start),
+  ("fence_peak_scoped_extend_run_append", fence_peak_scoped_extend_run_append)];
