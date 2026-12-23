@@ -329,6 +329,21 @@ Proof
   rw[] >> fs[] >> decide_tac
 QED
 
+Theorem inlined_allocas_fit_dload_headroom:
+  EVERY wf_function C.ctx_functions /\ inlined_allocas_fit vs C /\
+  mem_inv (\ctx fn inst s.
+    s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254) C vs ==>
+  mem_inv dload_headroom_ok C vs
+Proof
+  simp[mem_inv_raw_reachable] >> strip_tac >>
+  rpt gen_tac >> strip_tac >> simp[dload_headroom_ok_def] >>
+  conj_tac >- metis_tac[] >>
+  strip_tac >>
+  drule_all inlined_alloca_budget_at_state >> strip_tac >>
+  drule raw_reachable_initial_fmp >> strip_tac >>
+  fs[ctx_has_dalloca_def] >> res_tac >> decide_tac
+QED
+
 Theorem inliner_site_inv_stage_inv:
   inliner_site_inv D C vs ist /\ inlined_allocas_fit vs C /\
   mem_inv (\ctx fn inst s.
@@ -339,12 +354,7 @@ Proof
   strip_tac >> drule inliner_site_inv_wf >> strip_tac >>
   fs[inliner_site_inv_def] >>
   `mem_inv dload_headroom_ok C vs` by
-    (fs[mem_inv_raw_reachable] >>
-     rpt gen_tac >> strip_tac >> simp[dload_headroom_ok_def] >>
-     conj_tac >- metis_tac[] >>
-     strip_tac >>
-     drule_all inlined_alloca_budget_at_state >> strip_tac >>
-     drule raw_reachable_initial_fmp >> strip_tac >>
-     fs[ctx_has_dalloca_def] >> res_tac >> decide_tac) >>
+    (irule inlined_allocas_fit_dload_headroom >> simp[] >>
+     fs[mem_inv_raw_reachable] >> metis_tac[]) >>
   simp[inliner_stage_inv_def, o1_src_inv_def] >> metis_tac[]
 QED
