@@ -11,6 +11,7 @@ Ancestors
   o1FnScheduleDecomp o1FnScheduleDecompHelpers o1ContractSimplifyCfgStep
   fnScheduleContextShape fnScheduleReplaceProps o1ContractSimplifyCfgSrcFrame
   venomFnScheduleRunner venomFnScheduleRunnerProps venomPipelineRunnerProps
+  unitLabelMapIdentity
 
 val universal_windows = ``
   \fn. !opening a mids closing r. extend_decode_window_ok fn opening a mids closing r
@@ -415,6 +416,35 @@ Proof
   gvs[]
 QED
 
+Triviality run_dret_no_dret_one_context:
+  run_configured_fn_passes execute_configured_fn_pass rp [CFP_Simple VP_DretDesugar]
+    name unit s = SOME (out,s') /\ EVERY no_dret unit.cu_context.ctx_functions ==>
+  out.cu_context = unit.cu_context
+Proof
+  strip_tac >> drule run_configured_fn_passes_success >> strip_tac >>
+  drule lookup_unique_function_member >> strip_tac >>
+  `no_dret fn` by fs[EVERY_MEM] >>
+  fs[run_configured_fn_pass_fold_def, dret_desugar_function_identity, AllCaseEqs()] >>
+  drule replace_unique_function_MAP >> strip_tac >>
+  `replace_fn name fn unit.cu_context.ctx_functions = unit.cu_context.ctx_functions` by
+    metis_tac[replace_fn_unique_id] >>
+  `mapped.cu_context = unit.cu_context` by
+    (drule apply_unit_label_map_context >> gvs[GSYM replace_fn_def]) >>
+  simp[apply_unit_data_relabels_context]
+QED
+
+Theorem run_dret_no_dret_schedule_context:
+  !names unit s out s'.
+    run_named_fn_schedules execute_configured_fn_pass rp [CFP_Simple VP_DretDesugar]
+      names unit s = SOME (out,s') /\ EVERY no_dret unit.cu_context.ctx_functions ==>
+    out.cu_context = unit.cu_context
+Proof
+  Induct >- simp[run_named_fn_schedules_def] >>
+  rpt strip_tac >> drule run_named_fn_schedules_cons_success >> strip_tac >>
+  drule_all_then assume_tac run_dret_no_dret_one_context >>
+  first_x_assum drule >> simp[]
+QED
+
 val reachable_restore_geometry = ``
   \fn. ^prune_input fn /\
     (!bb. MEM bb fn.fn_blocks ==> fn_reachable fn bb.bb_label) /\
@@ -562,6 +592,43 @@ Proof
   Cases_on `opening = closing` >>
   asm_simp_tac bool_ss [LET_THM, EVERY_APPEND, EVERY_MAP, EVERY_MEM, combinTheory.o_DEF, MEM_APPEND, MEM_MAP, MEM, DISJ_ASSOC] >>
   disch_then (MATCH_ACCEPT_TAC o BETA_RULE)
+QED
+
+Theorem witness_decode_windows_dret_guard:
+  run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_DretDesugar])
+    copied s = SOME (src,s') /\
+  EVERY no_dret copied.cu_context.ctx_functions /\
+  EVERY ^witness_windows copied.cu_context.ctx_functions /\
+  EVERY ^reachable_restore_geometry src.cu_context.ctx_functions ==>
+  EVERY ^universal_windows src.cu_context.ctx_functions
+Proof
+  strip_tac >>
+  `src.cu_context = copied.cu_context` by
+    (mp_tac (Q.SPECL [`ctx_fn_names copied.cu_context`,`copied`,`s`,`src`,`s'`]
+       run_dret_no_dret_schedule_context) >>
+     fs[run_pipeline_stage_def, run_mapped_functions_def]) >>
+  once_rewrite_tac[EVERY_MEM] >> qx_gen_tac `fn` >> strip_tac >>
+  `MEM fn copied.cu_context.ctx_functions` by
+    (qpat_assum `src.cu_context = copied.cu_context` (SUBST1_TAC o SYM) >>
+     first_assum ACCEPT_TAC) >>
+  `^reachable_restore_geometry fn` by
+    (qpat_assum `EVERY _ src.cu_context.ctx_functions`
+       (mp_tac o Q.SPEC `fn` o ONCE_REWRITE_RULE [EVERY_MEM]) >>
+     asm_simp_tac bool_ss [] >> strip_tac >> asm_rewrite_tac[]) >>
+  pop_assum (strip_assume_tac o BETA_RULE) >>
+  `^witness_windows fn` by
+    (qpat_assum `EVERY ^witness_windows copied.cu_context.ctx_functions`
+       (mp_tac o Q.SPEC `fn` o ONCE_REWRITE_RULE [EVERY_MEM]) >> asm_simp_tac bool_ss []) >>
+  RULE_ASSUM_TAC BETA_RULE >>
+  mp_tac (BETA_RULE (Q.INST [`fn` |-> `fn`] witness_decode_windows_guard)) >>
+  impl_tac >-
+    (asm_simp_tac bool_ss [] >> rpt gen_tac >> strip_tac >>
+     MATCH_MP_TAC (BETA_RULE (Q.INST
+       [`fn` |-> `fn`, `opening` |-> `opening`, `a` |-> `a`, `mids` |-> `mids`,
+        `other` |-> `other`, `b` |-> `b`, `extra` |-> `extra`,
+        `closing` |-> `closing`, `r` |-> `r`] reachable_restore_window_unique)) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  simp_tac bool_ss []
 QED
 
 (* The 19 December O2 walk-input supplier provides the SimplifyCFG input
