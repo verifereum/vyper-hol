@@ -4168,7 +4168,7 @@ Proof
 QED
 
 
-Theorem inl_restore_interior_filter[local]:
+Theorem inl_restore_interior_filter:
   set (inl_restore_interior opening a (FILTER P mids) closing r) SUBSET
     set (inl_restore_interior opening a mids closing r)
 Proof
@@ -4177,7 +4177,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem inl_restore_filtered_use[local]:
+Theorem inl_restore_filtered_use:
   wf_function fn /\ MEM bb (remove_unreachable_blocks fn).fn_blocks /\
   MEM inst bb.bb_instructions /\
   MEM inst (inl_restore_interior opening a mids closing r) /\
@@ -4248,7 +4248,7 @@ Proof
   simp[]
 QED
 
-Theorem inl_restore_remove_unreachable_window[local]:
+Theorem inl_restore_remove_unreachable_window:
   wf_function fn /\
   EVERY (\bb. bb_well_formed bb /\
     extend_window_targets (LAST bb.bb_instructions) = get_successors (LAST bb.bb_instructions)) fn.fn_blocks /\
@@ -4314,7 +4314,7 @@ Proof
   metis_tac[lowerDloadPtrClosureTheory.pointer_derived_vars_edge, FINITE_SING]
 QED
 
-Theorem inl_restore_remove_unreachable_insts[local]:
+Theorem inl_restore_remove_unreachable_insts:
   set (fn_insts (remove_unreachable_blocks fn)) SUBSET set (fn_insts fn)
 Proof
   Cases_on `fn_entry_label fn` >>
@@ -4322,7 +4322,14 @@ Proof
   metis_tac[]
 QED
 
-Theorem inl_restore_remove_unreachable_redefined[local]:
+Theorem inl_restore_remove_unreachable_derived:
+  pointer_derived_vars (remove_unreachable_blocks fn) {v} SUBSET pointer_derived_vars fn {v}
+Proof
+  irule inl_restore_pointer_edges_subset >>
+  metis_tac[inl_restore_remove_unreachable_insts, SUBSET_DEF, MEM]
+QED
+
+Theorem inl_restore_remove_unreachable_redefined:
   ALL_DISTINCT (fn_labels fn) /\
   inl_restore_redefined_before_use fn closing r roots /\ kept_roots SUBSET roots ==>
   inl_restore_redefined_before_use (remove_unreachable_blocks fn) closing r kept_roots
@@ -5856,6 +5863,29 @@ Triviality restore_decode_windows_slices:
         (^restore_decode_slices opening a mids closing r))
 Proof
   simp_tac bool_ss [extend_decode_window_ok_def, inl_decode_suffix_opcode_def, LET_THM]
+QED
+
+Theorem restore_decode_slices_prune:
+  extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  extend_decode_window_ok fn opening a mids closing r ==>
+  extend_decode_window_ok (remove_unreachable_blocks fn) opening a
+    (FILTER (\bb. fn_reachable fn bb.bb_label) mids) closing r
+Proof
+  CONV_TAC (RAND_CONV (REWR_CONV restore_decode_windows_slices)) >>
+  simp_tac bool_ss [EVERY_MEM, pairTheory.FORALL_PROD, pairTheory.ELIM_UNCURRY, pairTheory.FST, pairTheory.SND] >> rpt strip_tac >>
+  rename1 `MEM (bb:basic_block,lo,hi) _` >>
+  mp_tac (BETA_RULE (Q.INST [`P` |-> `pointer_derived_vars fn {root}`,
+    `Q` |-> `pointer_derived_vars (remove_unreachable_blocks fn) {root}`,
+    `old` |-> `\k. EL k bb.bb_instructions`, `new` |-> `\k. EL k bb.bb_instructions`] restore_decode_slice_image)) >>
+  impl_tac >- (simp_tac bool_ss [inl_restore_remove_unreachable_derived] >>
+    qpat_assum `extend_decode_window_ok fn _ _ _ _ _`
+      (mp_tac o SIMP_RULE bool_ss [restore_decode_windows_slices, EVERY_MEM]) >>
+    impl_tac >- first_assum ACCEPT_TAC >> disch_then (qspec_then `root` mp_tac) >>
+    impl_tac >- first_assum ACCEPT_TAC >> disch_then (qspec_then `(bb,lo,hi)` mp_tac) >>
+    simp_tac bool_ss [pairTheory.ELIM_UNCURRY, pairTheory.FST, pairTheory.SND] >>
+    impl_tac >- (Cases_on `opening = closing` >> gvs[MEM_APPEND, MEM_MAP, MEM_FILTER] >> metis_tac[]) >>
+    BETA_TAC >> simp_tac bool_ss []) >>
+  BETA_TAC >> simp_tac bool_ss []
 QED
 
 Triviality restore_decode_slice_positions:
