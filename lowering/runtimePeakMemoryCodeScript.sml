@@ -2727,9 +2727,12 @@ Theorem peak_extend_ordered_window:
   EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future st.cs_next_label)
     (extend_window_targets i)) (state_insts st) ==>
   ?b0 a mids bk r prefix.
-    extend_restore_ok (all_blocks st') b0 a mids bk r /\
+    peak_restore_region st st' b0 a mids bk r /\
     added_insts st st' = prefix ++ [EL a b0.bb_instructions] ++
-      inl_restore_interior b0 a mids bk r ++ [EL r bk.bb_instructions]
+      inl_restore_interior b0 a mids bk r ++ [EL r bk.bb_instructions] /\
+    peak_new_position st st' b0 a /\
+    (!bb j. peak_new_position st st' bb j /\
+      (EL j bb.bb_instructions).inst_opcode = SETFMP ==> bb = bk /\ j = r)
 Proof
   strip_tac >>
   drule_all_then strip_assume_tac peak_extend_run_boundaries_with_var_bounds >>
@@ -2750,9 +2753,31 @@ Proof
     peak_scratch_layout) >>
   impl_tac >- simp[mk_inst_def] >>
   disch_then (qx_choosel_then [`b0`,`mids`,`bk`] strip_assume_tac) >>
+  `cs_extends st before_alloc /\ cs_extends before_alloc st' /\
+   compile_state_ok st' /\ st.cs_next_label <= before_alloc.cs_next_label` by
+    (fs[peak_copy_step_def, peak_emit_step_def] >> metis_tac[cs_extends_trans]) >>
+  `MEM b0 (all_blocks st') /\ MEM bk (all_blocks st') /\
+   LENGTH before_alloc.cs_current_insts < LENGTH b0.bb_instructions` by
+    fs[peak_restore_region_def, loweringCallBudgetHistoryTheory.extend_restore_ok_def] >>
+  `~MEM b0 before_alloc.cs_blocks` by
+    (fs[compile_state_ok_def, MEM_MAP] >> metis_tac[]) >>
   qexistsl_tac [`b0`,`LENGTH before_alloc.cs_current_insts`,`mids`,`bk`,
     `LENGTH before_restore.cs_current_insts`,`added_insts st before_alloc`] >>
-  fs[peak_restore_region_def]
+  simp[] >> conj_tac >- metis_tac[peak_restore_region_weaken_input] >>
+  conj_tac >- (irule peak_new_position_lift_later >> simp[] >>
+    qexists_tac `before_alloc` >> simp[] >> irule peak_new_position_intro >> simp[]) >>
+  rpt gen_tac >> strip_tac >>
+  `peak_new_position before_alloc st' bb j` by
+    (CCONTR_TAC >> drule_all peak_new_position_split >> strip_tac >>
+     drule_all peak_copy_no_critical_position >> fs[]) >>
+  mp_tac (Q.INST [`a` |-> `before_alloc`, `a1` |-> `after_alloc`,
+    `b` |-> `before_restore`, `c` |-> `st'`,
+    `ai` |-> `mk_inst before_alloc.cs_next_id DALLOCA [alloc_size]
+      [STRING #"%" (toString before_alloc.cs_next_var)]`,
+    `ri` |-> `mk_inst before_restore.cs_next_id SETFMP [scratch] []`]
+    peak_scratch_positions) >> simp[mk_inst_def] >>
+  disch_then strip_assume_tac >>
+  metis_tac[peak_new_position_data, peak_blocks_same_label]
 QED
 
 Theorem peak_copy_output_interval:
