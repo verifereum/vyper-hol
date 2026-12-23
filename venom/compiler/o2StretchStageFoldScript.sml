@@ -1548,7 +1548,8 @@ Theorem stretch_mid_position[local]:
   fn_calls_within (\h. list_precedes h g names) (form p g) /\
   callee_first names (MAP (form 56) (ctx_fn_names C)) /\
   EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
-    (stretch_ctx C form p g).ctx_functions ==>
+    (stretch_ctx C form p g).ctx_functions /\
+  o2_late_ptr_row (all_at C form 38) ==>
   mid_fn_rel
     (\X fn s. ctx_labels_bound X s.vs_labels /\
        (SUC p = 43 ==> LENGTH s.vs_call_ctx.cc_calldata < dimword (:256)) /\
@@ -1652,7 +1653,8 @@ Theorem o2_stretch_stage:
   (!p g (L:string |-> bytes32). 38 <= p /\ p < 56 /\ MEM g (ctx_fn_names C) /\
      "code_end" IN FDOM L /\
      (!ds. MEM ds (sections:data_section list) ==> ds.ds_label IN FDOM L) ==>
-     ctx_labels_bound (stretch_ctx C form p g) L) ==>
+     ctx_labels_bound (stretch_ctx C form p g) L) /\
+  o2_late_ptr_row (all_at C form 38) ==>
   !g vs'. MEM g (ctx_fn_names C) /\
           "code_end" IN FDOM vs'.vs_labels /\
           (!ds. MEM ds sections ==> ds.ds_label IN FDOM vs'.vs_labels) /\
