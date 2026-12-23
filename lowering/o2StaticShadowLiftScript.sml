@@ -399,9 +399,12 @@ QED
    history's states it reads the variables, the frame pointer, the block and
    the access ranges, which a shadow keeps.  driver_stale_run_carry takes it
    from the shadow once every history of the static run is one of the
-   shadow's, at one state for the history and the guarded reachability. *)
+   shadow's, at one state for the history and the guarded reachability.
+   A citation has the well-formedness from the context shape, by
+   dft_packet_shape_member_wf. *)
 Theorem static_shadow_stale_run_ok:
-  vs.vs_call_ctx.cc_static /\ o2_stale_run_ok C (static_shadow vs) ==>
+  vs.vs_call_ctx.cc_static /\ EVERY wf_function C.ctx_functions /\
+  o2_stale_run_ok C (static_shadow vs) ==>
   o2_stale_run_ok C vs
 Proof
   cheat
