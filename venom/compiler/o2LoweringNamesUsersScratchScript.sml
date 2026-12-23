@@ -1661,12 +1661,12 @@ Proof
   impl_tac >- (conj_tac >> strip_tac >> gvs[not_fresh_at_def]) >> simp[]
 QED
 
-Triviality restore_typed_array_finish_state_ok:
-  compile_state_ok (typed_array_loop_finish counter header exit after) ==>
-  compile_state_ok after /\ exit NOTIN bound_labels after
+Triviality restore_typed_array_finish_labels:
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks (typed_array_loop_finish counter header exit after))) ==>
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks after)) /\ exit NOTIN bound_labels after
 Proof
-  simp[compile_state_ok_def, typed_array_loop_finish_def, bound_labels_def,
-       DISJOINT_INSERT]
+  simp[typed_array_loop_finish_def, all_blocks_def, bound_labels_def,
+       MAP_APPEND, MAP_REVERSE, ALL_DISTINCT_APPEND, MEM_REVERSE] >> metis_tac[]
 QED
 
 Triviality restore_typed_array_latch_targets:
@@ -1683,14 +1683,11 @@ Proof
 QED
 
 Triviality restore_child_labels_disjoint:
-  cs_extends child after /\ compile_state_ok after ==>
+  cs_extends child after /\ ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks after)) ==>
   !lbl. MEM lbl (added_labels child after) ==>
     lbl NOTIN bound_labels child /\ lbl IN bound_labels after
 Proof
   strip_tac >>
-  `ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks after))` by
-    fs[compile_state_ok_def, all_blocks_def, MAP_APPEND, MAP_REVERSE,
-       ALL_DISTINCT_APPEND, MEM_REVERSE] >>
   drule block_labels_cs_extends >> strip_tac >>
   drule peak_bound_labels_append >> strip_tac >>
   fs[all_blocks_def, MAP_APPEND, MAP_REVERSE, ALL_DISTINCT_APPEND,
@@ -1847,16 +1844,16 @@ Theorem restore_typed_array_recursive_child_cut:
   out_st = typed_array_loop_finish counter header exit after /\
   (!x. MEM (Var x) [len_op;dst;src] ==> not_fresh_at start x) /\
   not_fresh_at child counter /\ ~not_fresh_at child v /\ not_fresh_at after v /\
-  cs_extends child after /\ compile_state_ok out_st /\
+  cs_extends child after /\ ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks out_st)) /\
   ^restore_copy_cut fn closing r v start out_st ==>
-  compile_state_ok after /\ ^restore_copy_cut fn closing r v child after
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks after)) /\ ^restore_copy_cut fn closing r v child after
 Proof
   BETA_TAC >> strip_tac >>
   `cs_extends start child /\ cs_extends after out_st` by
     simp[typed_array_loop_start_extends, typed_array_loop_finish_extends] >>
   `cs_extends child out_st` by metis_tac[cs_extends_trans] >>
-  `compile_state_ok after /\ exit NOTIN bound_labels after` by
-    metis_tac[restore_typed_array_finish_state_ok] >>
+  `ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks after)) /\ exit NOTIN bound_labels after` by
+    metis_tac[restore_typed_array_finish_labels] >>
   `header IN bound_labels child /\ body_label IN bound_labels child` by
     simp[typed_array_loop_start_def, bound_labels_def] >>
   `!lbl. MEM lbl (added_labels child after) ==>
@@ -1892,7 +1889,7 @@ Theorem restore_typed_sarray_child_instance:
   compile_copy_sarray_typed cenv dst elem src src_ty n st = ((),st') /\
   (!x. dst = Var x ==> not_fresh_at st x) /\
   (!x. src = Var x ==> not_fresh_at st x) /\
-  compile_state_ok st' /\ ^restore_copy_cut fn closing r v st st' ==>
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks st')) /\ ^restore_copy_cut fn closing r v st st' ==>
   ?child after.
     compile_store_memory_typed cenv (Var (compiler_var_name st.cs_next_var 6)) elem
       (Var (compiler_var_name st.cs_next_var 5)) src_ty child = ((),after) /\
@@ -1900,7 +1897,7 @@ Theorem restore_typed_sarray_child_instance:
     not_fresh_at child (compiler_var_name st.cs_next_var 6) /\
     not_fresh_at child (compiler_var_name st.cs_next_var 5) /\
     (~not_fresh_at child v /\ not_fresh_at after v ==>
-     compile_state_ok after /\ ^restore_copy_cut fn closing r v child after)
+     ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks after)) /\ ^restore_copy_cut fn closing r v child after)
 Proof
   BETA_TAC >> strip_tac >>
   qspecl_then [`cenv`,`dst`,`elem`,`src`,`src_ty`,`n`,`st`] mp_tac
@@ -2476,7 +2473,7 @@ Theorem restore_typed_array_child_avoids_parent_labels:
   exit = fresh_label_output e_tag (start.cs_next_label + 2) /\
   child = typed_array_loop_start start header body_label exit len_op dst src dsize ssize /\
   out_st = typed_array_loop_finish counter header exit after /\
-  compile_state_ok out_st /\
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks out_st)) /\
   compile_store_memory_typed cenv dst_arg elem src_arg src_ty child = ((),after) /\
   MEM i (added_insts child after) /\ MEM lbl (extend_window_targets i) ==>
   MEM lbl (added_labels child after) /\ ~MEM lbl [header;body_label;exit]
@@ -2486,8 +2483,8 @@ Proof
     simp[typed_array_loop_start_def, fresh_label_output_in_future] >>
   `MEM lbl (added_labels child after)` by metis_tac[restore_typed_child_targets] >>
   simp[] >>
-  `compile_state_ok after /\ exit NOTIN bound_labels after` by
-    metis_tac[restore_typed_array_finish_state_ok] >>
+  `ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks after)) /\ exit NOTIN bound_labels after` by
+    metis_tac[restore_typed_array_finish_labels] >>
   `cs_extends child after` by
     metis_tac[ci_mono_def, cj 1 ci_mono_typed_memory_family, pairTheory.SND] >>
   `header IN bound_labels child /\ body_label IN bound_labels child` by
@@ -2625,6 +2622,137 @@ Proof
   impl_tac >- (asm_simp_tac bool_ss [] >> rpt conj_tac >> metis_tac[]) >> simp[]
 QED
 
+Triviality restore_position_label_inventory:
+  cs_extends st st' /\ run_position st st' lbl k ==>
+  lbl = st.cs_current_bb \/ MEM lbl (added_labels st st')
+Proof
+  strip_tac >> drule_then strip_assume_tac restore_run_blocks_layout >>
+  fs[run_position_def] >>
+  imp_res_tac venomExecProofsTheory.lookup_block_MEM >>
+  imp_res_tac venomExecProofsTheory.lookup_block_label >> fs[MEM_MAP] >> metis_tac[]
+QED
+
+Theorem restore_copy_first_writer_positions:
+  ^restore_copy_cut fn closing r v st st' /\ cs_extends st st' /\
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks st')) /\
+  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+  lookup_block st.cs_current_bb fn.fn_blocks = SOME bb /\
+  get_instruction bb (LENGTH st.cs_current_insts) = SOME writer /\
+  MEM v writer.inst_outputs /\ ~MEM (Var v) writer.inst_operands /\
+  extend_window_targets writer = [] ==>
+  inl_restore_redefined_before_use fn closing r {v}
+Proof
+  BETA_TAC >> strip_tac >>
+  mp_tac (BETA_RULE (Q.INST [`entry` |-> `st.cs_current_bb`,
+    `region` |-> `\l. l = st.cs_current_bb \/ MEM l (added_labels st st')`,
+    `w` |-> `LENGTH st.cs_current_insts`, `writer_bb` |-> `bb`]
+    restore_copy_region_reads_after_writer)) >>
+  impl_tac >- (asm_simp_tac bool_ss [] >> rpt conj_tac
+    >- metis_tac[] >- simp[] >- metis_tac[] >>
+    rpt gen_tac >> strip_tac >>
+    `MEM i (fn_insts fn)` by
+      (fs[get_instruction_def, AllCaseEqs()] >> metis_tac[lookup_block_fn_insts, EL_MEM]) >>
+    `MEM i (added_insts st st')` by metis_tac[] >>
+    `run_position st st' lbl k` by metis_tac[restore_run_position_read] >>
+    (conj_tac >- metis_tac[restore_position_label_inventory]) >>
+    strip_tac >> fs[run_position_def] >>
+    `k <> LENGTH st.cs_current_insts` by (strip_tac >> gvs[]) >> decide_tac) >> simp[]
+QED
+
+Theorem restore_typed_array_counter_positions:
+  child = typed_array_loop_start start header body_label exit len_op dst src dsize ssize /\
+  out_st = typed_array_loop_finish (compiler_var_name start.cs_next_var 0) header exit after /\
+  cs_extends child after /\ v = compiler_var_name start.cs_next_var 0 /\
+  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks out_st)) /\
+  ^restore_copy_cut fn closing r v start out_st ==>
+  inl_restore_redefined_before_use fn closing r {v}
+Proof
+  BETA_TAC >> strip_tac >>
+  `cs_extends start child /\ cs_extends after out_st` by
+    simp[typed_array_loop_start_extends, typed_array_loop_finish_extends] >>
+  `cs_extends start out_st /\ fn_has_code start
+    (typed_array_loop_start start header body_label exit len_op dst src dsize ssize) fn` by
+    metis_tac[cs_extends_trans, fn_has_code_mid, cs_extends_refl] >>
+  drule_then strip_assume_tac typed_array_loop_prefix_contains >>
+  mp_tac (BETA_RULE (Q.INST [`st` |-> `start`, `st'` |-> `out_st`,
+    `bb` |-> `<|bb_label := start.cs_current_bb; bb_instructions := start.cs_current_insts ++
+       typed_array_loop_entry start.cs_next_id start.cs_next_var header|>`,
+    `writer` |-> `mk_inst start.cs_next_id ASSIGN [Lit 0w] [v]`]
+    restore_copy_first_writer_positions)) >>
+  fs[get_instruction_def, EL_APPEND_EQN, typed_array_loop_entry_def, mk_inst_def,
+     extend_window_targets_def, get_successors_def, is_terminator_def] >> metis_tac[]
+QED
+
+Theorem restore_typed_array_address_positions:
+  child = typed_array_loop_start start header body_label exit len_op dst src dsize ssize /\
+  out_st = typed_array_loop_finish (compiler_var_name start.cs_next_var 0) header exit after /\
+  compile_store_memory_typed cenv (Var (compiler_var_name start.cs_next_var 6)) elem
+    (Var (compiler_var_name start.cs_next_var 5)) src_ty child = ((),after) /\
+  (!x. MEM (Var x) [len_op;dst;src] ==> not_fresh_at start x) /\
+  5 <= j /\ j < 7 /\ v = compiler_var_name start.cs_next_var j /\
+  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks out_st)) /\
+  ^restore_copy_cut fn closing r v start out_st ==>
+  inl_restore_redefined_before_use fn closing r {v}
+Proof
+  BETA_TAC >> strip_tac >>
+  `cs_extends child after` by metis_tac[ci_mono_def,cj 1 ci_mono_typed_memory_family,pairTheory.SND] >>
+  `cs_extends start child /\ cs_extends after out_st` by
+    simp[typed_array_loop_start_extends,typed_array_loop_finish_extends] >>
+  `cs_extends start out_st /\ cs_extends child out_st /\ fn_has_code child after fn /\
+    fn_has_code start (typed_array_loop_start start header body_label exit len_op dst src dsize ssize) fn` by
+    metis_tac[cs_extends_trans,fn_has_code_mid,cs_extends_refl] >>
+  `ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks after)) /\ exit NOTIN bound_labels after` by
+    metis_tac[restore_typed_array_finish_labels] >>
+  `ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks child))` by
+    (drule_then strip_assume_tac block_labels_cs_extends >> fs[ALL_DISTINCT_APPEND]) >>
+  `body_label <> start.cs_current_bb /\ body_label <> header /\
+    header IN bound_labels child /\ start.cs_current_bb IN bound_labels child /\
+    child.cs_current_bb = body_label /\ LENGTH child.cs_current_insts = 4` by
+    gvs[typed_array_loop_start_def, all_blocks_def, MAP_APPEND, MAP_REVERSE,
+       ALL_DISTINCT_APPEND, MEM_REVERSE, bound_labels_def, typed_array_loop_addresses_def] >>
+  `!l. MEM l (added_labels child after) ==> l NOTIN bound_labels child /\ l IN bound_labels after` by
+    metis_tac[restore_child_labels_disjoint] >>
+  `added_labels start out_st = added_labels start child ++ added_labels child after ++ added_labels after out_st` by
+    metis_tac[peak_added_labels_append, APPEND_ASSOC, cs_extends_trans] >>
+  `added_insts start out_st = added_insts start child ++ added_insts child after ++ added_insts after out_st` by
+    metis_tac[compilerInstructionSuffixTheory.added_insts_append, APPEND_ASSOC, cs_extends_trans] >>
+  `!i. MEM i (added_insts start child) ==> !l. MEM l (extend_window_targets i) ==> MEM l [header;body_label;exit]` by
+    (gen_tac >> Q.PAT_X_ASSUM `child = _` SUBST_ALL_TAC >>
+     simp[typed_array_loop_start_def, typed_array_loop_entry_def, typed_array_loop_header_def,
+       typed_array_loop_addresses_def, added_insts_def, state_insts_def, all_blocks_def,
+       DROP_APPEND, DROP_LENGTH_TOO_LONG, DECIDE ``m + n - (m + (n + k)) = 0``] >>
+     strip_tac >> gvs[mk_inst_def, extend_window_targets_def, get_successors_def,
+       is_terminator_def, venomStateTheory.get_label_def] >> rpt strip_tac >> simp[]) >>
+  `!i. MEM i (added_insts start out_st) /\ MEM (Var v) i.inst_operands ==> MEM i (added_insts child after)` by
+    (rpt strip_tac >> drule_all_then strip_assume_tac restore_typed_array_parent_read_inventory
+     >- (drule_all restore_typed_array_prefix_reads >>
+         `j = 5 \/ j = 6` by decide_tac >> pop_assum strip_assume_tac >>
+         gvs[typed_array_loop_addresses_def,mk_inst_def,compiler_var_name_def,restore_counter_name_inj] >>
+         strip_tac >> gvs[restore_counter_name_inj] >> metis_tac[])
+     >> decide_tac) >>
+  drule_all_then strip_assume_tac restore_typed_array_prefix_writers >>
+  `j <> 0 /\ ~(j < 3)` by decide_tac >>
+  fs[] >>
+  `^restore_copy_cut fn closing r v start out_st` by (BETA_TAC >> fs[MEM_APPEND] >> metis_tac[]) >>
+  mp_tac (BETA_RULE (Q.INST [`st` |-> `start`,`st'` |-> `out_st`,`entry` |-> `body_label`,
+    `w` |-> `j - 3`, `writer_bb` |-> `bb`, `writer` |-> `i`, `region` |-> `\l. l = body_label \/ MEM l (added_labels child after)`]
+    restore_copy_region_reads_after_writer)) >>
+  impl_tac >- (conj_tac >- (BETA_TAC >> metis_tac[]) >>
+    asm_simp_tac bool_ss [] >> rpt conj_tac
+    >- metis_tac[] >- metis_tac[MEM, MEM_APPEND] >>
+    rpt gen_tac >> strip_tac >> rename1 `get_instruction _ k = SOME ins` >>
+    `MEM ins (fn_insts fn)` by
+      (fs[get_instruction_def, AllCaseEqs()] >> metis_tac[lookup_block_fn_insts,EL_MEM]) >>
+    `MEM ins (added_insts child after)` by
+      (fs[MEM_APPEND] >> metis_tac[restore_typed_array_latch_targets, MEM]) >>
+    `run_position child after lbl k` by metis_tac[restore_run_position_read] >>
+    (conj_tac >- metis_tac[restore_position_label_inventory]) >>
+    strip_tac >>
+    `4 <= k` by metis_tac[run_position_def] >> decide_tac) >> simp[]
+QED
+
 Theorem restore_typed_array_latch_instance:
   child = typed_array_loop_start start header body_label exit len_op dst src dsize ssize /\
   out_st = typed_array_loop_finish (compiler_var_name start.cs_next_var 0) header exit after /\
@@ -2698,7 +2826,7 @@ Theorem restore_typed_dynarray_child_instance:
   compile_copy_dynarray_typed cenv dst elem cap src src_ty st = ((),st') /\
   (!x. dst = Var x ==> not_fresh_at st x) /\
   (!x. src = Var x ==> not_fresh_at st x) /\
-  compile_state_ok st' /\ ^restore_copy_cut fn closing r v st st' ==>
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks st')) /\ ^restore_copy_cut fn closing r v st st' ==>
   ?child after.
     compile_store_memory_typed cenv (Var (compiler_var_name st.cs_next_var 11)) elem
       (Var (compiler_var_name st.cs_next_var 10)) src_ty child = ((),after) /\
@@ -2706,7 +2834,7 @@ Theorem restore_typed_dynarray_child_instance:
     not_fresh_at child (compiler_var_name st.cs_next_var 11) /\
     not_fresh_at child (compiler_var_name st.cs_next_var 10) /\
     (~not_fresh_at child v /\ not_fresh_at after v ==>
-     compile_state_ok after /\ ^restore_copy_cut fn closing r v child after)
+     ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks after)) /\ ^restore_copy_cut fn closing r v child after)
 Proof
   BETA_TAC >> strip_tac >>
   qspecl_then [`cenv`,`dst`,`elem`,`cap`,`src`,`src_ty`,`st`] mp_tac
@@ -2836,12 +2964,81 @@ Proof
   cheat
 QED
 
+Triviality restore_copy_fresh_interval:
+  ~not_fresh_at st v /\ not_fresh_at st' v ==>
+  ?j. j < st'.cs_next_var - st.cs_next_var /\ v = compiler_var_name st.cs_next_var j
+Proof
+  simp[not_fresh_at_def, compiler_var_name_def] >> rpt strip_tac >>
+  rename1 `st.cs_next_var <= n` >>
+  `n < st'.cs_next_var` by metis_tac[NOT_LESS] >>
+  qexists_tac `n - st.cs_next_var` >> simp[]
+QED
+
+Theorem restore_typed_array_positions:
+  child = typed_array_loop_start start header body_label exit len_op dst src dsize ssize /\
+  out_st = typed_array_loop_finish (compiler_var_name start.cs_next_var 0) header exit after /\
+  compile_store_memory_typed cenv (Var (compiler_var_name start.cs_next_var 6)) elem
+    (Var (compiler_var_name start.cs_next_var 5)) src_ty child = ((),after) /\
+  ^restore_typed_position_action (compile_store_memory_typed cenv
+    (Var (compiler_var_name start.cs_next_var 6)) elem
+    (Var (compiler_var_name start.cs_next_var 5)) src_ty)
+    (Var (compiler_var_name start.cs_next_var 6)) (Var (compiler_var_name start.cs_next_var 5)) /\
+  (!x. MEM (Var x) [len_op;dst;src] ==> not_fresh_at start x) /\
+  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks out_st)) /\
+  ^restore_copy_cut fn closing r v start out_st ==>
+  inl_restore_redefined_before_use fn closing r {v}
+Proof
+  BETA_TAC >> strip_tac >>
+  `cs_extends child after` by metis_tac[ci_mono_def,cj 1 ci_mono_typed_memory_family,pairTheory.SND] >>
+  `child.cs_next_var = start.cs_next_var + 7 /\ out_st.cs_next_var = after.cs_next_var + 1` by
+    fs[typed_array_loop_start_def,typed_array_loop_finish_def] >>
+  `!j. j < 7 ==> not_fresh_at child (compiler_var_name start.cs_next_var j)` by
+    (simp[not_fresh_at_def,compiler_var_name_def,restore_counter_name_inj] >> decide_tac) >>
+  Cases_on `not_fresh_at child v`
+  >- (drule_all_then strip_assume_tac restore_copy_fresh_interval >>
+      `j < 7` by decide_tac >> Cases_on `j = 0`
+      >- (mp_tac (BETA_RULE restore_typed_array_counter_positions) >> asm_simp_tac bool_ss [] >> metis_tac[]) >> Cases_on `j < 5`
+      >- (`0 < j` by decide_tac >> mp_tac (BETA_RULE restore_typed_array_local_prefix_positions) >> asm_simp_tac bool_ss [] >> metis_tac[]) >>
+      `5 <= j` by decide_tac >> mp_tac (BETA_RULE restore_typed_array_address_positions) >> asm_simp_tac bool_ss [] >> metis_tac[]) >>
+  Cases_on `not_fresh_at after v`
+  >- (mp_tac (BETA_RULE (Q.INST [`counter` |-> `compiler_var_name start.cs_next_var 0`]
+        restore_typed_array_recursive_child_cut)) >>
+      impl_tac >- (simp_tac bool_ss [] >> rpt conj_tac >> metis_tac[DECIDE ``0 < 7``]) >>
+      strip_tac >> first_x_assum irule >> asm_simp_tac bool_ss [] >>
+      qexistsl_tac [`child`,`after`] >> simp[] >> metis_tac[DECIDE ``5 < 7 /\ 6 < 7``]) >>
+  `?j. j < out_st.cs_next_var - after.cs_next_var /\ v = compiler_var_name after.cs_next_var j` by
+    metis_tac[restore_copy_fresh_interval] >>
+  `j = 0` by decide_tac >> mp_tac (BETA_RULE restore_typed_array_latch_instance) >> asm_simp_tac bool_ss [] >> metis_tac[]
+QED
+
 Theorem restore_typed_sarray_position_case:
   ~(type_memory_bytes cenv dt = type_memory_bytes cenv sty /\ ~is_abi_dynamic cenv.ce_struct_fields dt) /\
   (!dp sp. ^restore_typed_position_action (compile_store_memory_typed cenv dp dt sp sty) dp sp) ==>
   ^restore_typed_position_action (compile_copy_sarray_typed cenv dst dt src sty n) dst src
 Proof
-  cheat
+  BETA_TAC >> strip_tac >> rpt gen_tac >> strip_tac >>
+  qspecl_then [`cenv`,`dst`,`dt`,`src`,`sty`,`n`,`st`] mp_tac compile_copy_sarray_loop_result >>
+  asm_simp_tac bool_ss [LET_THM,pairTheory.PAIR_EQ] >> impl_tac >- metis_tac[] >>
+  qabbrev_tac `child = typed_array_loop_start st
+    (fresh_label_output "typed_sa_cond" st.cs_next_label)
+    (fresh_label_output "typed_sa_body" (st.cs_next_label + 1))
+    (fresh_label_output "typed_sa_exit" (st.cs_next_label + 2))
+    (Lit (n2w n)) dst src (type_memory_bytes cenv dt) (type_memory_bytes cenv sty)` >>
+  Cases_on `compile_store_memory_typed cenv (Var (compiler_var_name st.cs_next_var 6))
+    dt (Var (compiler_var_name st.cs_next_var 5)) sty child` >>
+  rename1 `_ = (u,after)` >> Cases_on `u` >> simp[] >> strip_tac >>
+  qpat_x_assum `!dp sp st st' fn closing r v. _`
+    (qspecl_then [`Var (compiler_var_name st.cs_next_var 6)`,`Var (compiler_var_name st.cs_next_var 5)`] assume_tac) >>
+  mp_tac (BETA_RULE (Q.INST [`start` |-> `st`, `out_st` |-> `st'`,
+    `header` |-> `fresh_label_output "typed_sa_cond" st.cs_next_label`,
+    `body_label` |-> `fresh_label_output "typed_sa_body" (st.cs_next_label + 1)`,
+    `exit` |-> `fresh_label_output "typed_sa_exit" (st.cs_next_label + 2)`,
+    `len_op` |-> `Lit (n2w n)`, `elem` |-> `dt`, `src_ty` |-> `sty`,
+    `dsize` |-> `type_memory_bytes cenv dt`, `ssize` |-> `type_memory_bytes cenv sty`]
+    restore_typed_array_positions)) >>
+  impl_tac >- (asm_simp_tac bool_ss [Abbr `child`, MEM] >> rpt conj_tac >>
+    rpt gen_tac >> strip_tac >> gvs[] >> metis_tac[]) >> simp[]
 QED
 
 Theorem restore_typed_dynarray_position_case:
