@@ -6739,6 +6739,353 @@ val aligned_start = ``
   drop_aligned vs Ck C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' t /\
   active_inst fn' j t /\ frame_reachable F vs C' stk' PG' G' tn' fn' j t``;
 
+val ru_events_pair = ``
+  ru_drop_inv vs Ck C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' j t``;
+
+val ru_events_block_start = ``
+  frame_reachable_while F ^not_stopped vs Ck stk PG G tn fn i s /\
+  (^ru_events_pair \/ ^aligned_start) /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb'``;
+
+fun ru_events_block_result fuel = ``
+  isPREFIX (gas_events_block ^fuel Ck fn.fn_name bb s)
+    (gas_events_block ^fuel C' fn'.fn_name bb' t) /\
+  (!s'. exec_block ^fuel Ck bb s = OK s' ==>
+     ?t' G1 tn1 i1 s1 G1' tn1' t1.
+       exec_block ^fuel C' bb' t = OK t' /\
+       gas_events_block ^fuel C' fn'.fn_name bb' t =
+         gas_events_block ^fuel Ck fn.fn_name bb s /\
+       is_terminator i1.inst_opcode /\
+       ^(last_pair fuel ``OK s' : exec_result`` ``OK t' : exec_result``)) /\
+  (!ret s_end. exec_block ^fuel Ck bb s = IntRet ret s_end ==>
+     ?ret' t_end G1 tn1 i1 s1 G1' tn1' t1.
+       exec_block ^fuel C' bb' t = IntRet ret' t_end /\
+       gas_events_block ^fuel C' fn'.fn_name bb' t =
+         gas_events_block ^fuel Ck fn.fn_name bb s /\
+       ^(last_pair fuel ``IntRet ret s_end : exec_result``
+           ``IntRet ret' t_end : exec_result``))``;
+
+val ru_events_block_at = ``\fuel.
+  !stk PG G tn fn i s stk' PG' G' tn' fn' j t bb bb'.
+    ^ru_events_block_start ==> ^(ru_events_block_result ``fuel:num``)``;
+
+val ru_events_block_below = ``\fuel bound.
+  !stk PG G tn fn i s stk' PG' G' tn' fn' j t bb bb'.
+    ^ru_events_block_start /\ LENGTH bb.bb_instructions - s.vs_inst_idx < bound ==>
+    ^(ru_events_block_result ``fuel:num``)``;
+
+val ru_events_run_at = ``\fuel.
+  !stk PG G tn fn i s stk' PG' G' tn' fn' j t s0 t0.
+    frame_reachable_while F ^not_stopped vs Ck stk PG G tn fn i s /\
+    ^aligned_start /\ enters_block fn s0 s /\ enters_block fn' t0 t ==>
+    isPREFIX (gas_events_blocks fuel Ck fn s0) (gas_events_blocks fuel C' fn' t0) /\
+    (!ret s_end. run_blocks fuel Ck fn s0 = IntRet ret s_end ==>
+       ?ret' t_end fuel1 G1 tn1 i1 s1 G1' tn1' t1.
+         run_blocks fuel C' fn' t0 = IntRet ret' t_end /\
+         gas_events_blocks fuel C' fn' t0 = gas_events_blocks fuel Ck fn s0 /\
+         ^(last_pair ``fuel1:num`` ``IntRet ret s_end : exec_result``
+             ``IntRet ret' t_end : exec_result``))``;
+
+(*
+  Cut 3. Free HOL variables: none.
+  Suppliers: ru_drop_call_signature, ru_drop_call_aligned, ru_drop_call_return,
+  ru_drop_ret_match, ru_drop_pair_stays, step_inst_def and the gas_events
+  equations for INVOKE and a nonterminator. The entered-function IH at this
+  fuel gives a prefix if the call does not return. Source OK requires IntRet
+  plus successful caller binding. The exact callee events and last_pair then
+  feed the paired resume before applying the shorter-block IH to the suffix.
+*)
+Theorem ru_drop_events_invoke:
+  !rpolicy view C Ck C' vs lo D fuel stk PG G tn fn i s stk' PG' G' tn' fn' j t bb bb'.
+    ^drop_input /\ ^lo_facts /\ ^drop_stop_clause /\
+    ^ru_events_block_start /\ i.inst_opcode = INVOKE /\
+    (^ru_events_run_at fuel) /\
+    (^ru_events_block_below fuel (LENGTH bb.bb_instructions - s.vs_inst_idx)) ==>
+    isPREFIX (gas_events_step fuel Ck fn.fn_name i s)
+      (gas_events_step fuel C' fn'.fn_name j t) /\
+    (!u. step_inst fuel Ck i s = OK u ==>
+       ?u'. step_inst fuel C' j t = OK u' /\
+            gas_events_step fuel C' fn'.fn_name j t =
+              gas_events_step fuel Ck fn.fn_name i s /\
+            gas_events_block fuel Ck fn.fn_name bb s =
+              gas_events_step fuel Ck fn.fn_name i s ++
+              gas_events_block fuel Ck fn.fn_name bb
+                (u with vs_inst_idx := SUC s.vs_inst_idx) /\
+            gas_events_block fuel C' fn'.fn_name bb' t =
+              gas_events_step fuel C' fn'.fn_name j t ++
+              gas_events_block fuel C' fn'.fn_name bb'
+                (u' with vs_inst_idx := SUC t.vs_inst_idx)) /\
+    ^(ru_events_block_result ``fuel:num``)
+Proof
+  BETA_TAC >> rpt gen_tac >> disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
+  drule_all ru_drop_call_signature >> strip_tac >>
+  ru_drop_reached_tac >>
+  `wf_function fn` by metis_tac[] >>
+  `active_inst fn i s /\ get_instruction bb s.vs_inst_idx = SOME i` by
+    metis_tac[wf_active_lookup, optionTheory.SOME_11] >>
+  `~is_terminator i.inst_opcode` by metis_tac[is_terminator_not_invoke] >>
+  `~^source_after /\ ~decode_stop G tn fn s` by
+    metis_tac[ru_drop_boundary_instruction] >>
+  `^ru_events_pair /\ i = j /\ active_inst fn' i t
+    /\ frame_reachable F vs C' stk' PG' G' tn' fn' i t` by
+    suspend "caller_pair" >>
+  qpat_x_assum `i = j` (SUBST_ALL_TAC o SYM) >>
+  `wf_function fn'` by metis_tac[frame_reachable_functions_member] >>
+  `get_instruction bb' t.vs_inst_idx = SOME i` by
+    metis_tac[wf_active_lookup, optionTheory.SOME_11] >>
+  suspend "invoke_cases"
+QED
+
+Resume ru_drop_events_invoke[caller_pair]:
+  qpat_x_assum `Ck = _` kall_tac >>
+  qpat_x_assum `_ \/ (active_inst _ _ _ /\ _)` strip_assume_tac
+  >- (`drop_pair vs Ck C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
+       frame_reachable F vs C' stk' PG' G' tn' fn' j t` by
+        metis_tac[ru_drop_boundary_pair] >>
+      qpat_assum `drop_pair _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+        (strip_assume_tac o PURE_REWRITE_RULE [drop_pair_def]) >>
+      asm_rewrite_tac[]) >>
+  qpat_x_assum `drop_aligned _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [drop_aligned_def]) >>
+  `unused_alloca_drop fn fn' /\ drop_control fn fn' s t` by
+    (qhdtm_assum `drop_boundary` (strip_assume_tac o PURE_REWRITE_RULE [drop_boundary_def]) >>
+     `target = fn'` by metis_tac[optionTheory.SOME_11] >>
+     gvs[drop_frame_def]) >>
+  `MEM bb fn.fn_blocks /\ MEM i bb.bb_instructions` by
+    (fs[get_instruction_def, AllCaseEqs()] >>
+     metis_tac[lookup_block_MEM, EL_MEM]) >>
+  `MEM i (fn_insts fn')` by
+    (irule ru_drop_keeps_nonalloca >> simp[] >> qexistsl_tac [`bb`,`fn`] >> simp[]) >>
+  `wf_function fn'` by metis_tac[frame_reachable_functions_member] >>
+  `get_instruction bb' t.vs_inst_idx = SOME j` by
+    metis_tac[wf_active_lookup, optionTheory.SOME_11] >>
+  `i = j` by
+    (gvs[drop_control_def, get_instruction_def, AllCaseEqs()] >>
+     mp_tac (Q.ISPECL [`bb.bb_instructions`,
+       `\ins:instruction. MEM ins (fn_insts fn')`, `s.vs_inst_idx`] filter_take_el) >>
+     simp[]) >>
+  qpat_x_assum `i = j` (SUBST_ALL_TAC o SYM) >>
+  asm_rewrite_tac[ru_drop_inv_def, drop_pair_def] >>
+  disj1_tac >> qexistsl_tac [`n`,`a`,`U`,`B`,`HP`,`H`,`sites`] >>
+  asm_rewrite_tac[]
+QED
+
+val ru_events_invoke_error_tac =
+  `?e. step_inst fuel Ck i s = Error e` by
+    (ONCE_REWRITE_TAC [step_inst_def] >> simp[]) >>
+  `gas_events_block fuel Ck fn.fn_name bb s = []` by
+    (ONCE_REWRITE_TAC [gas_events_block_def] >> simp[gas_events_step_def]) >>
+  `?e. exec_block fuel Ck bb s = Error e` by
+    (ONCE_REWRITE_TAC [exec_block_def] >> simp[]) >>
+  simp[gas_events_step_def];
+
+Resume ru_drop_events_invoke[invoke_cases]:
+  mp_tac ru_drop_call_return >> impl_tac >- asm_rewrite_tac[] >>
+  disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
+  qpat_x_assum `Ck = _` kall_tac >>
+  Cases_on `decode_invoke i`
+  >- ru_events_invoke_error_tac >>
+  PairCases_on `x` >>
+  rename1 `decode_invoke i = SOME (name,ops)` >>
+  Cases_on `lookup_function name Ck.ctx_functions`
+  >- ru_events_invoke_error_tac >>
+  rename1 `lookup_function name Ck.ctx_functions = SOME callee` >>
+  Cases_on `eval_operands ops s`
+  >- ru_events_invoke_error_tac >>
+  rename1 `eval_operands ops s = SOME args` >>
+  Cases_on `setup_callee callee args s`
+  >- ru_events_invoke_error_tac >>
+  rename1 `setup_callee callee args s = SOME cs` >>
+  `wf_function callee /\ first_block_no_phi callee` by
+    metis_tac[lookup_function_MEM] >>
+  `enters_block callee cs cs` by metis_tac[ru_drop_callee_enters] >>
+  drule_all ld_wf_enters_block_fetch >> strip_tac >>
+  rename1 `active_inst callee callee_inst cs` >>
+  qpat_assum `!stk PG G tn fn i s stk' PG' G' tn' fn' t nm ops callee args cs s1 i1. _`
+    (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,
+      `stk'`,`PG'`,`G'`,`tn'`,`fn'`,`t`,`name`,`ops`,`callee`,`args`,
+      `cs`,`cs`,`callee_inst`] mp_tac) >>
+  impl_tac >- (BETA_TAC >> asm_rewrite_tac[]) >>
+  disch_then (qx_choosel_then [`callee'`,`args'`,`ct`,`ct1`] strip_assume_tac) >>
+  suspend "callee_events"
+QED
+
+Resume ru_drop_events_invoke[callee_events]:
+  `ct1 = ct` by
+    (qpat_assum `setup_callee callee' args' t = SOME ct`
+       (strip_assume_tac o REWRITE_RULE [o1PassLiftTheory.fn_entry_state_def] o
+        MATCH_MP o1PassLiftTheory.setup_callee_fn_entry_state) >>
+     irule ru_drop_entry_state >> simp[] >> qexists_tac `callee'` >> simp[]) >>
+  qpat_x_assum `ct1 = ct` SUBST_ALL_TAC >>
+  `wf_function callee'` by metis_tac[lookup_function_MEM] >>
+  `?callee_inst'. active_inst callee' callee_inst' ct` by
+    metis_tac[ld_wf_enters_block_fetch] >>
+  qabbrev_tac `f = <|cf_fn := fn; cf_inst := i; cf_state := s;
+    cf_params := PG; cf_prov := G; cf_tvar := tn.t_var|>` >>
+  qabbrev_tac `f' = <|cf_fn := fn'; cf_inst := i; cf_state := t;
+    cf_params := PG'; cf_prov := G'; cf_tvar := tn'.t_var|>` >>
+  `frame_reachable_while F ^not_stopped vs Ck (f::stk)
+    (MAP (op_prov G) ops) FEMPTY (callee_entry_taint F G tn callee i)
+    callee callee_inst cs` by
+    (simp_tac bool_ss [Abbr `f`] >>
+     irule frame_reachable_while_call >> BETA_TAC >> metis_tac[]) >>
+  `frame_reachable F vs C' (f'::stk')
+    (MAP (op_prov G') ops) FEMPTY (callee_entry_taint F G' tn' callee' i)
+    callee' callee_inst' ct` by
+    (simp_tac bool_ss [Abbr `f'`] >>
+     irule frame_reachable_call >> metis_tac[]) >>
+  qpat_x_assum `!stk PG G tn fn i s stk' PG' G' tn' fn' j t s0 t0. _`
+    (qspecl_then [`f::stk`,`MAP (op_prov G) ops`,`FEMPTY`,
+      `callee_entry_taint F G tn callee i`,`callee`,`callee_inst`,`cs`,
+      `f'::stk'`,`MAP (op_prov G') ops`,`FEMPTY`,
+      `callee_entry_taint F G' tn' callee' i`,`callee'`,`callee_inst'`,`ct`,
+      `cs`,`ct`] mp_tac) >>
+  impl_tac >- (simp[Abbr `f`, Abbr `f'`] >>
+    metis_tac[cj 1 (cj 2 ru_drop_pair_stays)]) >>
+  strip_tac >>
+  suspend "invoke_result"
+QED
+
+Resume ru_drop_events_invoke[invoke_result]:
+  `isPREFIX (gas_events_step fuel Ck fn.fn_name i s)
+            (gas_events_step fuel C' fn'.fn_name i t)` by simp[gas_events_step_def] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  Cases_on `?post. step_inst fuel Ck i s = OK post`
+  >- (qpat_x_assum `?post. _` strip_assume_tac >> suspend "returned") >>
+  `gas_events_block fuel Ck fn.fn_name bb s = gas_events_step fuel Ck fn.fn_name i s` by
+    (ONCE_REWRITE_TAC [gas_events_block_def] >> simp[] >>
+     Cases_on `step_inst fuel Ck i s` >> fs[]) >>
+  `!post. exec_block fuel Ck bb s <> OK post` by
+    (ONCE_REWRITE_TAC [exec_block_def] >> simp[] >>
+     Cases_on `step_inst fuel Ck i s` >> fs[]) >>
+  `!ret last. exec_block fuel Ck bb s <> IntRet ret last` by
+    (ONCE_REWRITE_TAC [exec_block_def] >> simp[] >>
+     Cases_on `step_inst fuel Ck i s` >>
+     fs[] >>
+     drule o1FrameLockstepTheory.step_inst_invoke_not_intret >> metis_tac[]) >>
+  `?tail. gas_events_block fuel C' fn'.fn_name bb' t =
+          gas_events_step fuel C' fn'.fn_name i t ++ tail` by
+    (ONCE_REWRITE_TAC [gas_events_block_def] >> simp[]) >>
+  simp[] >> conj_tac
+  >- (rpt strip_tac >>
+      qpat_x_assum `~(?post. step_inst fuel Ck i s = OK post)` mp_tac >>
+      simp[] >> qexists_tac `u` >> simp[]) >>
+  irule rich_listTheory.IS_PREFIX_TRANS >>
+  qexists_tac `gas_events_step fuel C' fn'.fn_name i t` >>
+  simp[rich_listTheory.IS_PREFIX_APPEND]
+QED
+
+Resume ru_drop_events_invoke[returned]:
+  rename1 `step_inst fuel Ck i s = OK post` >>
+  `?ret s_end. run_blocks fuel Ck callee cs = IntRet ret s_end /\
+    bind_outputs i.inst_outputs ret.iret_values
+      (adopt_return_fmp ret (merge_callee_state s s_end)) = SOME post` by
+    (qpat_assum `step_inst fuel Ck i s = OK post`
+       (mp_tac o ONCE_REWRITE_RULE [step_inst_def]) >>
+     simp[AllCaseEqs()] >> metis_tac[]) >>
+  qpat_x_assum `!ret s_end. run_blocks fuel Ck callee cs = IntRet ret s_end ==> _`
+    (qspecl_then [`ret`,`s_end`] mp_tac) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (qx_choosel_then [`ret'`,`t_end`,`fuel1`,`Gr`,`tnr`,`ret_inst`,
+    `sr`,`Gr'`,`tnr'`,`tr`] strip_assume_tac) >>
+  `post.vs_current_bb = s.vs_current_bb` by
+    (irule ptrDisciplineControlTheory.bind_return_current_bb >>
+     qexistsl_tac [`s_end`,`i.inst_outputs`,`ret`] >> simp[]) >>
+  `?next. active_inst fn next (post with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (irule ru_drop_saved_active >> simp[] >> qexists_tac `i` >> simp[]) >>
+  rename1 `active_inst fn next (post with vs_inst_idx := _)` >>
+  qpat_assum `!f stk PG G tn fn i s f' stk' PG' G' tn' fn' t ret s_end s1 i1 fuel. _`
+    (qspecl_then [`f`,`stk`,`MAP (op_prov G) ops`,`Gr`,`tnr`,`callee`,
+      `ret_inst`,`sr`,`f'`,`stk'`,`MAP (op_prov G') ops`,`Gr'`,`tnr'`,
+      `callee'`,`tr`,`ret`,`s_end`,`post`,`next`,`fuel1`] mp_tac) >>
+  impl_tac >- (BETA_TAC >> simp[Abbr `f`]) >>
+  disch_then (qx_choosel_then [`ret2`,`t_end2`,`post'`] strip_assume_tac) >>
+  `ret2 = ret' /\ t_end2 = t_end` by metis_tac[exec_result_11] >>
+  gvs[] >> suspend "caller_resume"
+QED
+
+Resume ru_drop_events_invoke[caller_resume]:
+  qpat_assum `Abbrev (f' = _)` (fn tf' =>
+    qpat_assum `Abbrev (f = _)` (fn tf =>
+      let val expand = ASSUME_TAC o SIMP_RULE (srw_ss())
+            (map (REWRITE_RULE [markerTheory.Abbrev_def]) [tf,tf'])
+      in
+        qpat_x_assum `bind_outputs _ _ _ = SOME post'` expand >>
+        qhdtm_x_assum `drop_aligned` expand
+      end)) >>
+  `step_inst fuel C' i t = OK post'` by
+    (ONCE_REWRITE_TAC [step_inst_def] >> simp[]) >>
+  `gas_events_step fuel C' fn'.fn_name i t = gas_events_step fuel Ck fn.fn_name i s` by
+    simp[gas_events_step_def] >>
+  `gas_events_block fuel Ck fn.fn_name bb s =
+     gas_events_step fuel Ck fn.fn_name i s ++
+     gas_events_block fuel Ck fn.fn_name bb (post with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (CONV_TAC (LHS_CONV (REWR_CONV gas_events_block_def)) >> simp[]) >>
+  `gas_events_block fuel C' fn'.fn_name bb' t =
+     gas_events_step fuel Ck fn.fn_name i s ++
+     gas_events_block fuel C' fn'.fn_name bb' (post' with vs_inst_idx := SUC t.vs_inst_idx)` by
+    (CONV_TAC (LHS_CONV (REWR_CONV gas_events_block_def)) >> simp[]) >>
+  conj_tac >- simp[] >>
+  `post'.vs_current_bb = t.vs_current_bb` by
+    (qpat_assum `bind_outputs _ _ _ = SOME post'`
+       (MATCH_ACCEPT_TAC o MATCH_MP ptrDisciplineControlTheory.bind_return_current_bb)) >>
+  qabbrev_tac `sn = post with vs_inst_idx := SUC s.vs_inst_idx` >>
+  qabbrev_tac `tnext = post' with vs_inst_idx := SUC t.vs_inst_idx` >>
+  qabbrev_tac `Gp = DRESTRICT G (COMPL (set i.inst_outputs))` >>
+  qabbrev_tac `Gq = DRESTRICT G' (COMPL (set i.inst_outputs))` >>
+  qabbrev_tac `tp = tnr with t_var := DRESTRICT tn.t_var (COMPL (set i.inst_outputs))` >>
+  qabbrev_tac `tq = tnr' with t_var := DRESTRICT tn'.t_var (COMPL (set i.inst_outputs))` >>
+  `?next'. active_inst fn' next' tnext` by
+    (simp[Abbr `tnext`] >> irule ru_drop_saved_active >> simp[] >> qexists_tac `i` >> simp[]) >>
+  `frame_reachable_while F ^not_stopped vs Ck stk PG Gp tp fn next sn` by
+    suspend "resume_source" >>
+  `frame_reachable F vs C' stk' PG' Gq tq fn' next' tnext` by
+    suspend "resume_target" >>
+  qpat_x_assum `!stk PG G tn fn i s stk' PG' G' tn' fn' j t bb bb'. _`
+    (qspecl_then [`stk`,`PG`,`Gp`,`tp`,`fn`,`next`,`sn`,
+      `stk'`,`PG'`,`Gq`,`tq`,`fn'`,`next'`,`tnext`,`bb`,`bb'`] mp_tac) >>
+  impl_tac >- suspend "resume_suffix" >>
+  `exec_block fuel Ck bb s = exec_block fuel Ck bb sn` by
+    (CONV_TAC (LHS_CONV (REWR_CONV exec_block_def)) >> simp[Abbr `sn`]) >>
+  `exec_block fuel C' bb' t = exec_block fuel C' bb' tnext` by
+    (CONV_TAC (LHS_CONV (REWR_CONV exec_block_def)) >> simp[Abbr `tnext`]) >>
+  simp[Abbr `sn`, Abbr `tnext`]
+QED
+
+Resume ru_drop_events_invoke[resume_source]:
+  `active_inst callee ret_inst sr` by
+    metis_tac[frame_reachable_while_unrestricted,
+              o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active] >>
+  mp_tac (Q.SPECL [`F`,`\G tn fn i s. ~decode_stop G tn fn s`,`vs`,`Ck`,`f`,`stk`,`MAP (op_prov G) ops`,
+    `Gr`,`tnr`,`callee`,`ret_inst`,`sr`,`ret`,`s_end`,`post`,`next`,`fuel1`]
+    frame_reachable_while_ret) >>
+  simp[Abbr `f`, Abbr `sn`, Abbr `Gp`, Abbr `tp`]
+QED
+
+Resume ru_drop_events_invoke[resume_target]:
+  qpat_assum `ru_drop_inv vs Ck C' lo D (f::stk) _ Gr tnr callee ret_inst sr _ _ _ _ _ _ _`
+    (ASSUME_TAC o CONJUNCT2 o REWRITE_RULE [ru_drop_inv_def]) >>
+  `active_inst callee' ret_inst tr` by
+    metis_tac[o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active] >>
+  mp_tac (Q.SPECL [`F`,`vs`,`C'`,`f'`,`stk'`,`MAP (op_prov G') ops`,`Gr'`,
+    `tnr'`,`callee'`,`ret_inst`,`tr`,`ret'`,`t_end`,`post'`,`next'`,`fuel1`]
+    frame_reachable_ret) >>
+  simp[Abbr `f'`, Abbr `tnext`, Abbr `Gq`, Abbr `tq`]
+QED
+
+Resume ru_drop_events_invoke[resume_suffix]:
+  `0 < LENGTH bb.bb_instructions - s.vs_inst_idx` by
+    (qpat_x_assum `get_instruction bb s.vs_inst_idx = SOME i` mp_tac >>
+     simp[get_instruction_def, AllCaseEqs()] >> decide_tac) >>
+  `~^(after_copy ``fn:ir_function`` ``post with vs_inst_idx := SUC s.vs_inst_idx``)` by
+    (irule (cj 3 ru_drop_pair_stays) >> simp[] >> qexists_tac `i` >> simp[]) >>
+  pop_assum mp_tac >>
+  simp[Abbr `sn`, Abbr `tnext`, Abbr `Gp`, Abbr `Gq`, Abbr `tp`, Abbr `tq`]
+QED
+
+Finalise ru_drop_events_invoke
+
 Theorem ru_drop_events_mutual:
   ^drop_input /\ ^lo_facts /\ ^drop_stop_clause ==>
   (!fuel stk PG G tn fn i s stk' PG' G' tn' fn' j t bb bb'.
