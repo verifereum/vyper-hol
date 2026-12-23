@@ -2326,44 +2326,17 @@ Proof
   fs[MEM_APPEND] >> metis_tac[]
 QED
 
-(* DELETED in this candidate - candidate text of the fixed-lo boundary, statement only
-val drop_mem_bound_pair = `` \(stk:call_frame list) (PG:(num#num) option list)
-      (G:string |-> num#num) (tn:taint) (fn:ir_function) (i:instruction) s stk' PG' G' tn' fn' j t.
-      frame_reachable_while F ^not_stopped vs C' stk' PG' G' tn' fn' j t /\
-      ~decode_stop G' tn' fn' t /\ alloc_bound_ok s t``;
-*)
-
-(* DELETED in this candidate - candidate text of the fixed-lo boundary, statement only
-Triviality ru_drop_bounded_pullback:
-  ^lo_facts /\ ^drop_stop_clause /\
-  boundary_union_ok F lo vs Ck (ru_drop_inv vs Ck C' lo D) /\
-  pulls_back_plain F vs vs Ck C' (ru_drop_inv vs Ck C' lo D) ==>
-  pulls_back F vs vs Ck C' ^drop_mem_bound_pair
-Proof
-  strip_tac >>
-  `ptr_run_ok F lo Ck vs` by fs[ptr_discipline_of_run_ok] >>
-  simp[pulls_back_def] >> qx_genl_tac [`tstk`,`tPG`,`tG`,`ttn`,`tgt`,`tj`,`tt`] >> strip_tac >>
-  qpat_assum `pulls_back_plain _ _ _ _ _ _` (mp_tac o REWRITE_RULE [pulls_back_plain_def]) >>
-  disch_then drule >> PURE_REWRITE_TAC[pullback_at_def] >>
-  strip_tac >>
-  rename1 `ru_drop_inv vs Ck C' lo D sstk sPG sG stn src si ss tstk tPG tG ttn tgt tj tt` >>
-  `alloc_bound_ok ss tt` by (
-    qpat_assum `ptr_run_ok F lo Ck vs`
-      (mp_tac o Q.SPECL [`sstk`,`sPG`,`sG`,`stn`,`src`,`si`,`ss`] o cj 2 o REWRITE_RULE [ptr_run_ok_def]) >>
-    qpat_assum `boundary_union_ok _ _ _ _ _`
-      (mp_tac o Q.SPECL [`sstk`,`sPG`,`sG`,`stn`,`src`,`si`,`ss`,`tstk`,`tPG`,`tG`,`ttn`,`tgt`,`tj`,`tt`] o REWRITE_RULE [boundary_union_ok_def]) >>
-    simp[] >> metis_tac[]) >>
-  simp[pullback_or_stopped_def,pullback_at_def] >>
-  Cases_on `decode_stop tG ttn tgt tt` >> simp[]
-  >- (qexistsl_tac [`sstk`,`sPG`,`sG`,`stn`,`src`,`si`,`ss`] >> simp[]) >>
-  `~decode_stop sG stn src ss` by
-    (qpat_assum `!lo stk PG G tn fn i s stk' PG' G' tn' fn' j t. _`
-      (mp_tac o Q.SPECL [`lo`,`sstk`,`sPG`,`sG`,`stn`,`src`,`si`,`ss`,`tstk`,`tPG`,`tG`,`ttn`,`tgt`,`tj`,`tt`]) >> simp[]) >>
-  qexistsl_tac [`sstk`,`sPG`,`sG`,`stn`,`src`,`si`,`ss`] >> simp[]
-QED
-*)
-
-(* TEMPORARILY CHEATED - candidate text of the fixed-lo boundary, statement only
+Triviality ru_drop_ordinary_mem_carry:
+  ^drop_input /\ ^lo_facts /\
+  pulls_back_plain F vs vs Ck C' (ru_drop_inv vs Ck C' lo D) /\
+  ptr_discipline_of F o2_ptr_ok lo C' vs /\ vs.vs_allocas = FEMPTY /\
+  ctx_dload_count C' <= ctx_dload_count Ck /\ (ctx_has_dalloca C' ==> ctx_has_dalloca Ck) /\
+  raw_mem_ok Ck src i s /\ dload_headroom_ok Ck src i s /\
+  frame_reachable_while F ^not_stopped vs C' tstk tPG tG ttn tgt j t /\
+  ~decode_stop tG ttn tgt t /\
+  t.vs_fmp = s.vs_fmp /\ t.vs_initial_fmp = s.vs_initial_fmp /\
+  t.vs_alloca_next <= s.vs_alloca_next ==>
+  raw_mem_ok C' tgt j t /\ dload_offset_ok C' tgt j t /\ dload_headroom_ok C' tgt j t
 Proof
   strip_tac >>
   `inst_mem_ok_in_fn tgt j t` by
@@ -2380,62 +2353,20 @@ Proof
      simp[]) >>
   conj_tac
   >- (qpat_x_assum `Ck = remove_unused_context_with _ C` kall_tac >>
-      fs[raw_mem_ok_def,alloc_bound_ok_def] >> decide_tac) >>
+      fs[raw_mem_ok_def] >> decide_tac) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   mp_tac (Q.INST [`C` |-> `Ck`,`C'` |-> `C'`,`fn` |-> `src`,`fn'` |-> `tgt`,
                   `i` |-> `i`,`j` |-> `j`,`s` |-> `s`,`t` |-> `t`]
                   o2RunAssignElimCarryTheory.dload_headroom_transport) >>
-  impl_tac >- fs[alloc_bound_ok_def] >> disch_then ACCEPT_TAC
-QED
-*)
-Triviality ru_drop_ordinary_mem_carry:
-  ^drop_input /\ ^lo_facts /\
-  pulls_back_plain F vs vs Ck C' (ru_drop_inv vs Ck C' lo D) /\
-  ptr_discipline_of F o2_ptr_ok lo C' vs /\ vs.vs_allocas = FEMPTY /\
-  ctx_dload_count C' <= ctx_dload_count Ck /\ (ctx_has_dalloca C' ==> ctx_has_dalloca Ck) /\
-  raw_mem_ok Ck src i s /\ dload_headroom_ok Ck src i s /\
-  frame_reachable_while F ^not_stopped vs C' tstk tPG tG ttn tgt j t /\
-  ~decode_stop tG ttn tgt t /\
-  t.vs_fmp = s.vs_fmp /\ t.vs_initial_fmp = s.vs_initial_fmp /\
-  t.vs_alloca_next <= s.vs_alloca_next ==>
-  raw_mem_ok C' tgt j t /\ dload_offset_ok C' tgt j t /\ dload_headroom_ok C' tgt j t
-Proof
-  cheat
+  impl_tac >- fs[] >> disch_then ACCEPT_TAC
 QED
 
-(* DELETED in this candidate - candidate text of the fixed-lo boundary, statement only
-Triviality ru_drop_mem_pair_carry:
-  ^drop_input /\ ^lo_facts /\
-  pulls_back_plain F vs vs Ck C' (ru_drop_inv vs Ck C' lo D) /\
-  ptr_discipline_of F o2_ptr_ok lo C' vs /\ vs.vs_allocas = FEMPTY /\
-  ctx_dload_count C' <= ctx_dload_count Ck /\ (ctx_has_dalloca C' ==> ctx_has_dalloca Ck) /\
-  raw_mem_ok Ck src i s /\ dload_headroom_ok Ck src i s /\
-  o2RunAssignElim$pullback_mem_pair vs Ck ^drop_mem_bound_pair src i s tgt j t ==>
-  raw_mem_ok C' tgt j t /\ dload_offset_ok C' tgt j t /\ dload_headroom_ok C' tgt j t
-Proof
-  strip_tac >>
-  qpat_x_assum `o2RunAssignElim$pullback_mem_pair _ _ _ _ _ _ _ _ _`
-    (mp_tac o BETA_RULE o REWRITE_RULE [o2RunAssignElimTheory.pullback_mem_pair_def]) >>
-  simp[DISJ_IMP_THM,GSYM LEFT_FORALL_IMP_THM] >>
-  conj_tac
-  >- (qx_genl_tac [`sstk`,`sPG`,`sG`,`stn`,`tstk`,`tPG`,`tG`,`ttn`] >> strip_tac >>
-    mp_tac (Q.INST [`C` |-> `C`,`C'` |-> `C'`,`Ck` |-> `Ck`,`vs` |-> `vs`,
-                     `lo` |-> `lo`,`D` |-> `D`,`rpolicy` |-> `rpolicy`,`view` |-> `view`,
-                     `src` |-> `src`,`i` |-> `i`,`s` |-> `s`,`tgt` |-> `tgt`,`j` |-> `j`,`t` |-> `t`,
-                     `tstk` |-> `tstk`,`tPG` |-> `tPG`,`tG` |-> `tG`,`ttn` |-> `ttn`]
-                     ru_drop_ordinary_mem_carry) >>
-    impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-    disch_then ACCEPT_TAC) >>
-  strip_tac >>
-  mp_tac (Q.INST [`C` |-> `Ck`,`C'` |-> `C'`,`fn` |-> `src`,`fn'` |-> `tgt`,
-                   `i` |-> `i`,`j` |-> `j`,`s` |-> `s`,`t` |-> `t`]
-                   o2RunAssignElimCarryTheory.decode_prefix_mem_carry) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  simp[]
-QED
-*)
-
-(* TEMPORARILY CHEATED - candidate text of the fixed-lo boundary, statement only
+Triviality ru_drop_reachable_mem:
+  ^drop_input /\ ^lo_facts /\ ^drop_stop_clause /\
+  boundary_union_ok F lo vs Ck (ru_drop_inv vs Ck C' lo D) /\
+  pulls_back_plain F vs vs Ck C' (ru_drop_inv vs Ck C' lo D) ==>
+  !tgt j t. raw_reachable vs C' tgt j t ==>
+    raw_mem_ok C' tgt j t /\ dload_offset_ok C' tgt j t /\ dload_headroom_ok C' tgt j t
 Proof
   strip_tac >>
   drule_all ru_drop_statics >> strip_tac >>
@@ -2453,37 +2384,37 @@ Proof
   `vs.vs_allocas = FEMPTY` by fs[o1_run_state_ok_def,unitTransformDefsTheory.o1_initial_state_ok_def] >>
   `ctx_dload_count C' <= ctx_dload_count Ck` by
     metis_tac[ru_drop_dload_count,arithmeticTheory.LESS_EQ_REFL] >>
-  `pulls_back F vs vs Ck C' ^drop_mem_bound_pair` by
-    (mp_tac (Q.INST [`Ck` |-> `Ck`,`C'` |-> `C'`,`D` |-> `D`,`lo` |-> `lo`,`vs` |-> `vs`] ru_drop_bounded_pullback) >>
-     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC) >>
-  `!fn' j t. raw_reachable vs C' fn' j t ==>
-     ?fn i s. raw_reachable vs Ck fn i s /\ o2RunAssignElim$pullback_mem_pair vs Ck ^drop_mem_bound_pair fn i s fn' j t` by
-    (rpt gen_tac >> strip_tac >>
-     mp_tac (Q.INST [`B` |-> `^drop_mem_bound_pair`,`vs'` |-> `vs`,`C` |-> `Ck`] o2RunAssignElimCarryTheory.pullback_mem_coverage) >>
-     impl_tac >- simp[] >> disch_then ACCEPT_TAC) >>
   qx_genl_tac [`tgt`,`j`,`t`] >> strip_tac >>
-  qpat_assum `!fn' j t. raw_reachable _ _ _ _ _ ==> _`
-    (qspecl_then [`tgt`,`j`,`t`] mp_tac) >>
-  impl_tac >- first_assum ACCEPT_TAC >>
-  disch_then (qx_choosel_then [`src`,`i`,`s`] strip_assume_tac) >>
+  mp_tac (Q.INST [`B` |-> `ru_drop_inv vs Ck C' lo D`,`vs'` |-> `vs`,`C` |-> `Ck`,
+                   `fn'` |-> `tgt`] o2RunAssignElimCarryTheory.pullback_plain_coverage) >>
+  impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choosel_then [`sstk`,`sPG`,`sG`,`stn`,`src`,`i`,`s`,
+                               `tstk`,`tPG`,`tG`,`ttn`,`j0`,`t0`] (REPEAT_TCL CONJUNCTS_THEN assume_tac)) >>
+  `raw_reachable vs Ck src i s` by
+    metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted,frameRawProjectionTheory.frame_reachable_raw] >>
   `raw_mem_ok Ck src i s /\ dload_headroom_ok Ck src i s` by
     metis_tac[mem_inv_raw_reachable] >>
-  mp_tac (Q.INST [`C` |-> `C`,`C'` |-> `C'`,`Ck` |-> `Ck`,`vs` |-> `vs`,
-                   `lo` |-> `lo`,`D` |-> `D`,`rpolicy` |-> `rpolicy`,`view` |-> `view`,
-                   `src` |-> `src`,`i` |-> `i`,`s` |-> `s`,`tgt` |-> `tgt`,`j` |-> `j`,`t` |-> `t`]
-                   ru_drop_mem_pair_carry) >>
+  `t0.vs_fmp = s.vs_fmp /\ t0.vs_initial_fmp = s.vs_initial_fmp /\
+    t0.vs_alloca_next <= s.vs_alloca_next` by
+    (`ptr_state_ok lo sG stn src i s \/ decode_stop sG stn src s` by
+    (fs[ptr_run_ok_def] >> metis_tac[]) >>
+     qpat_assum `boundary_union_ok _ _ _ _ _` (mp_tac o REWRITE_RULE [boundary_union_ok_def]) >>
+     disch_then (qspecl_then [`sstk`,`sPG`,`sG`,`stn`,`src`,`i`,`s`,`tstk`,`tPG`,`tG`,`ttn`,`tgt`,`j0`,`t0`] mp_tac) >>
+     simp[]) >>
+  `t.vs_fmp = s.vs_fmp /\ t.vs_initial_fmp = s.vs_initial_fmp /\
+    t.vs_alloca_next <= s.vs_alloca_next` by metis_tac[] >>
+  qpat_x_assum `j0 = j /\ t0 = t /\ _ \/ _` strip_assume_tac
+  >- (mp_tac (Q.INST [`C` |-> `C`,`C'` |-> `C'`,`Ck` |-> `Ck`,`vs` |-> `vs`,
+                     `lo` |-> `lo`,`D` |-> `D`,`rpolicy` |-> `rpolicy`,`view` |-> `view`,
+                     `src` |-> `src`,`i` |-> `i`,`s` |-> `s`,`tgt` |-> `tgt`,`j` |-> `j`,`t` |-> `t`,
+                     `tstk` |-> `tstk`,`tPG` |-> `tPG`,`tG` |-> `tG`,`ttn` |-> `ttn`]
+                     ru_drop_ordinary_mem_carry) >>
+      impl_tac >- (rpt conj_tac >> metis_tac[]) >> disch_then ACCEPT_TAC) >>
+  mp_tac (Q.INST [`C` |-> `Ck`,`C'` |-> `C'`,`fn` |-> `src`,`fn'` |-> `tgt`,
+                   `i` |-> `i`,`j` |-> `j`,`s` |-> `s`,`t` |-> `t`]
+                   o2RunAssignElimCarryTheory.decode_prefix_mem_frontier) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_then ACCEPT_TAC
-QED
-*)
-Triviality ru_drop_reachable_mem:
-  ^drop_input /\ ^lo_facts /\ ^drop_stop_clause /\
-  boundary_union_ok F lo vs Ck (ru_drop_inv vs Ck C' lo D) /\
-  pulls_back_plain F vs vs Ck C' (ru_drop_inv vs Ck C' lo D) ==>
-  !tgt j t. raw_reachable vs C' tgt j t ==>
-    raw_mem_ok C' tgt j t /\ dload_offset_ok C' tgt j t /\ dload_headroom_ok C' tgt j t
-Proof
-  cheat
+  simp[]
 QED
 
 (* 14. The output's taint bound and memory rows. *)
