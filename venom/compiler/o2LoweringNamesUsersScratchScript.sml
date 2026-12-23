@@ -12,7 +12,7 @@ Ancestors
   typedArrayLoopCode typedArrayLoopStructure abiStaticLoopCode typedCopyAgreement
   typedWordStoreProps abiEncoderLeafRaw typedBytesStoreProps bytesCopyCode typedDynLoopCode
   memoryStoreCode dynCopyCode
-  aggregateCodeTrace aggregateTypedCopyRawShape
+  aggregateCodeTrace aggregateTypedCopyRawShape bodyFullStoreSlotsStaticLayout
   list rich_list pred_set relation arithmetic
 
 Theorem restore_loop_counter_excluded:
@@ -1265,6 +1265,256 @@ Proof
   fs[MEM_APPEND] >> gvs[mk_inst_def]
 QED
 
+val restore_copy_read_action = ``
+  \VP args (m:'a compiler) (out:'a -> operand list). !st x st'.
+    m st = (x,st') /\ shape_fresh_names VP st /\
+    (!v. MEM (Var v) args ==> VP v /\ not_fresh_at st v) ==>
+    ci_mono st st' /\ (!v. MEM (Var v) (out x) ==> VP v /\ not_fresh_at st' v) /\
+    !i v. MEM i (added_insts st st') /\ MEM (Var v) i.inst_operands ==>
+      VP v /\ not_fresh_at st' v
+``;
+val restore_copy_read_action_b = inst [alpha |-> beta] restore_copy_read_action;
+val restore_copy_read_operand = inst [alpha |-> ``:operand``] restore_copy_read_action;
+val restore_copy_read_unit = inst [alpha |-> ``:unit``] restore_copy_read_action;
+val restore_copy_read_string = inst [alpha |-> ``:string``] restore_copy_read_action;
+
+Triviality restore_copy_read_bind:
+  ^restore_copy_read_action VP args m out /\
+  (!a. ^restore_copy_read_action_b VP (args ++ out a) (k a) res) ==>
+  ^restore_copy_read_action_b VP args (comp_bind m k) res
+Proof
+  BETA_TAC >> strip_tac >> rpt gen_tac >> Cases_on `m st` >>
+  simp_tac bool_ss [comp_bind_def,pairTheory.UNCURRY] >> strip_tac >> rename1 `m st = (a,mid)` >>
+  `ci_mono st mid /\ (!v. MEM (Var v) (out a) ==> VP v /\ not_fresh_at mid v) /\
+    (!i v. MEM i (added_insts st mid) /\ MEM (Var v) i.inst_operands ==> VP v /\ not_fresh_at mid v)`
+    by metis_tac[] >>
+  `st.cs_next_var <= mid.cs_next_var` by fs[ci_mono_def] >>
+  `shape_fresh_names VP mid` by
+    (PURE_REWRITE_TAC [shape_fresh_names_def] >> rpt strip_tac >>
+     qpat_assum `shape_fresh_names VP st` (irule o REWRITE_RULE [shape_fresh_names_def]) >>
+     metis_tac[not_fresh_at_mono]) >>
+  `k a mid = (x,st')` by
+    (qpat_assum `(m:'a compiler) st = (a,mid)` (fn th =>
+      qpat_x_assum `(let (a,cs') = (m:'a compiler) st in (k:'a -> 'b compiler) a cs') = (x,st')` mp_tac >>
+      simp_tac bool_ss [th,pairTheory.UNCURRY,pairTheory.FST,pairTheory.SND,LET_THM])) >>
+  `!v. MEM (Var v) (args ++ out a) ==> VP v /\ not_fresh_at mid v`
+    by (simp_tac bool_ss [MEM_APPEND] >> rpt strip_tac >> metis_tac[not_fresh_at_mono]) >>
+  `ci_mono mid st' /\ (!v. MEM (Var v) (res x) ==> VP v /\ not_fresh_at st' v) /\
+    (!i v. MEM i (added_insts mid st') /\ MEM (Var v) i.inst_operands ==> VP v /\ not_fresh_at st' v)`
+    by metis_tac[] >>
+  `added_insts st st' = added_insts st mid ++ added_insts mid st'`
+    by metis_tac[ci_mono_def,compilerInstructionSuffixTheory.added_insts_append] >>
+  asm_simp_tac bool_ss [MEM_APPEND] >> rpt strip_tac >> metis_tac[ci_mono_trans,ci_mono_def,not_fresh_at_mono]
+QED
+
+Triviality restore_copy_read_weaken:
+  ^restore_copy_read_action VP args m out /\
+  (!v. MEM (Var v) args ==> MEM (Var v) args') /\
+  (!x v. MEM (Var v) (out' x) ==> MEM (Var v) (out x)) ==>
+  ^restore_copy_read_action VP args' m out'
+Proof
+  BETA_TAC >> metis_tac[]
+QED
+
+Triviality restore_copy_read_emit_op:
+  (!v. MEM (Var v) ops ==> MEM (Var v) args) ==>
+  ^restore_copy_read_operand VP args (emit_op opc ops) (\x. [x])
+Proof
+  BETA_TAC >> strip_tac >> rpt gen_tac >> strip_tac >>
+  drule_then strip_assume_tac compilerInstructionSuffixTheory.added_insts_emit_op >>
+  `VP q` by fs[shape_fresh_names_def] >>
+  `not_fresh_at st' q` by (drule_then strip_assume_tac loweringShapeRulesTheory.emit_op_facts >> gvs[]) >>
+  simp[mk_inst_def] >> metis_tac[ci_mono_def,not_fresh_at_mono]
+QED
+
+Triviality restore_copy_read_emit_void:
+  (!v. MEM (Var v) ops ==> MEM (Var v) args) ==>
+  ^restore_copy_read_unit VP args (emit_void opc ops) (K [])
+Proof
+  BETA_TAC >> strip_tac >> rpt gen_tac >> strip_tac >>
+  drule_then strip_assume_tac compilerInstructionSuffixTheory.added_insts_emit_void >>
+  simp[mk_inst_def] >> metis_tac[ci_mono_def,not_fresh_at_mono]
+QED
+
+Triviality restore_copy_read_emit_inst:
+  (!v. MEM (Var v) ops ==> MEM (Var v) args) ==>
+  ^restore_copy_read_unit VP args (emit_inst opc ops outs) (K [])
+Proof
+  BETA_TAC >> strip_tac >> rpt gen_tac >> strip_tac >>
+  drule_then strip_assume_tac compilerInstructionSuffixTheory.added_insts_emit_inst >>
+  simp[mk_inst_def] >> metis_tac[ci_mono_def,not_fresh_at_mono]
+QED
+
+Triviality restore_copy_read_fresh_var:
+  ^restore_copy_read_string VP args fresh_var (\x. [Var x])
+Proof
+  BETA_TAC >> rpt gen_tac >> strip_tac >>
+  `ci_mono st st'` by metis_tac[ci_mono_fresh_var,pairTheory.SND] >>
+  gvs[fresh_var_def,added_insts_def,state_insts_def,all_blocks_def,
+      shape_fresh_names_def,not_fresh_at_def,restore_counter_name_inj,LENGTH_APPEND,DROP_LENGTH_TOO_LONG] >>
+  metis_tac[DECIDE ``~(n + 1 <= n)``]
+QED
+
+Triviality restore_copy_read_fresh_label:
+  ^restore_copy_read_string VP args (fresh_label tag) (K [])
+Proof
+  BETA_TAC >> rpt gen_tac >> strip_tac >>
+  `ci_mono st st'` by metis_tac[ci_mono_fresh_label,pairTheory.SND] >>
+  gvs[fresh_label_def,added_insts_def,state_insts_def,all_blocks_def,LENGTH_APPEND,DROP_LENGTH_TOO_LONG]
+QED
+
+Triviality restore_copy_read_new_block:
+  ^restore_copy_read_string VP args (new_block lbl) (K [])
+Proof
+  BETA_TAC >> rpt gen_tac >> strip_tac >>
+  `ci_mono st st'` by metis_tac[ci_mono_new_block,pairTheory.SND] >>
+  gvs[new_block_def,added_insts_def,state_insts_def,all_blocks_def,MAP_APPEND,FLAT_APPEND,
+      LENGTH_APPEND,DROP_LENGTH_TOO_LONG]
+QED
+
+Triviality restore_copy_read_return:
+  (!v. MEM (Var v) (out a) ==> MEM (Var v) args) ==>
+  ^restore_copy_read_action VP args (comp_return a) out
+Proof
+  BETA_TAC >> rpt strip_tac >> gvs[comp_return_def,ci_mono_refl,added_insts_def] >> metis_tac[]
+QED
+
+val restore_read_normalize = CONV_RULE (REDEPTH_CONV BETA_CONV);
+val restore_read_primitives = map restore_read_normalize
+  [restore_copy_read_emit_op,restore_copy_read_emit_void,restore_copy_read_emit_inst,
+   restore_copy_read_fresh_var,restore_copy_read_fresh_label,restore_copy_read_new_block,
+   Q.INST [`out` |-> `\x. [x]`] (INST_TYPE [alpha |-> ``:operand``] restore_copy_read_return),
+   Q.INST [`out` |-> `K []`] restore_copy_read_return];
+
+fun RESTORE_READ_APPLY th (g as (_,w)) =
+  if is_imp (concl th) then
+    let val matched = PART_MATCH (snd o dest_imp) th w
+    in (mp_tac matched >> impl_tac >| [ALL_TAC, disch_then ACCEPT_TAC]) g end
+  else MATCH_ACCEPT_TAC th g;
+
+fun RESTORE_READ_LEAF rules =
+  FIRST (map RESTORE_READ_APPLY (rules @ restore_read_primitives) @
+    [FIRST_ASSUM (RESTORE_READ_APPLY o restore_read_normalize o SPEC_ALL)]) >>
+  rpt (WEAKEN_TAC (can (find_term (same_const ``shape_fresh_names``)))) >>
+  RULE_ASSUM_TAC (SIMP_RULE (srw_ss()) [MEM_APPEND]) >>
+  simp[MEM_APPEND] >> rpt strip_tac >> metis_tac[];
+
+fun restore_read_compiler w =
+  rator (lhs (hd (strip_conj (fst (dest_imp (snd (strip_forall w)))))));
+
+fun RESTORE_READ_SEQUENCE rules g =
+  (CONV_TAC (REDEPTH_CONV BETA_CONV) >> RESTORE_READ_NORMAL rules) g
+and RESTORE_READ_NORMAL rules (g as (_,w)) =
+  let val (head,args) = strip_comb (restore_read_compiler w)
+  in if same_const head ``comp_bind`` then
+       let val m = hd args
+           val ty = fst (pairSyntax.dest_prod (snd (dom_rng (type_of m))))
+           val out = if ty = ``:operand`` then `\x:operand. [x]`
+                     else if aconv m ``fresh_var`` then `\x:string. [Var x]`
+                     else `K []`
+           val matched = HO_PART_MATCH (snd o dest_imp) (restore_read_normalize restore_copy_read_bind) w
+           val instantiated = restore_read_normalize (Q.INST [`out` |-> out] matched)
+       in (mp_tac instantiated >> impl_tac >|
+           [conj_tac >| [RESTORE_READ_SEQUENCE rules, gen_tac >> RESTORE_READ_SEQUENCE rules],
+            disch_then ACCEPT_TAC]) g end
+     else RESTORE_READ_LEAF rules g
+  end;
+
+Triviality restore_copy_read_offsets:
+  (!v. op = Var v ==> MEM (Var v) args) ==>
+  ^restore_copy_read_operand VP args (compile_lit_byte_offset op off) (\x. [x]) /\
+  ^restore_copy_read_operand VP args (compile_with_byte_offset op off) (\x. [x])
+Proof
+  BETA_TAC >> strip_tac >> Cases_on `off = 0` >> Cases_on `op` >>
+  asm_simp_tac bool_ss [compile_lit_byte_offset_def,compile_with_byte_offset_def,COND_CLAUSES,
+    venomStateTheory.operand_case_def] >>
+  rpt conj_tac >> RESTORE_READ_LEAF []
+QED
+
+Triviality restore_copy_read_bytes_count:
+  (!v. src = Var v ==> MEM (Var v) args) ==>
+  ^restore_copy_read_operand VP args (compile_bytestring_word_count src) (\x. [x])
+Proof
+  BETA_TAC >> strip_tac >> PURE_REWRITE_TAC [compile_bytestring_word_count_def] >>
+  RESTORE_READ_SEQUENCE []
+QED
+
+Triviality restore_copy_read_slot_word_loop:
+  (!v. MEM (Var v) [src;dst;cnt] ==> MEM (Var v) args) ==>
+  ^restore_copy_read_string VP args
+    (compile_word_copy_loop_op src dst cnt LocMemory (if tr then LocTransient else LocStorage) F) (K [])
+Proof
+  BETA_TAC >> strip_tac >> RULE_ASSUM_TAC (SIMP_RULE (srw_ss()) [DISJ_IMP_THM,FORALL_AND_THM]) >> Cases_on `tr` >>
+  simp_tac bool_ss [compile_word_copy_loop_op_def,compile_word_copy_loop_base_def,
+    word_scale_def,compile_ptr_load_def,compile_ptr_store_def,LET_THM,COND_CLAUSES,
+    comp_ignore_bind_def, DECIDE ``(32:num) <> 1``] >>
+  RESTORE_READ_SEQUENCE []
+QED
+
+val restore_slot_read_rules = map restore_read_normalize
+  [DISCH (lhand (concl restore_copy_read_offsets)) (CONJUNCT1 (UNDISCH restore_copy_read_offsets)),
+   restore_copy_read_bytes_count,
+   SIMP_RULE bool_ss [] (Q.INST [`tr` |-> `T`] restore_copy_read_slot_word_loop),
+   SIMP_RULE bool_ss [] (Q.INST [`tr` |-> `F`] restore_copy_read_slot_word_loop)];
+
+fun RESTORE_SLOT_IHS (g as (asl,_)) =
+  let val facts = map (SIMP_RULE bool_ss [] o ASSUME) (filter (not o is_forall) asl)
+  in RULE_ASSUM_TAC (SIMP_RULE bool_ss (facts @
+    [vyperASTTheory.type_11,vyperASTTheory.type_distinct,
+     vyperASTTheory.bound_11,vyperASTTheory.bound_distinct])) g end;
+
+Theorem restore_slot_copy_read_family:
+  (!cenv src slot ty tr args.
+    (!v. MEM (Var v) [src;slot] ==> MEM (Var v) args) ==>
+    ^restore_copy_read_unit VP args (compile_store_slots cenv src slot ty tr) (K [])) /\
+  (!cenv src slot members mo so tr args.
+    (!v. MEM (Var v) [src;slot] ==> MEM (Var v) args) ==>
+    ^restore_copy_read_unit VP args (compile_store_slots_members cenv src slot members mo so tr) (K [])) /\
+  (!cenv src slot elem cnt tr args.
+    (!v. MEM (Var v) [src;slot;cnt] ==> MEM (Var v) args) ==>
+    ^restore_copy_read_unit VP args (compile_copy_elements_to_slots cenv src slot elem cnt tr) (K []))
+Proof
+  BETA_TAC >> ho_match_mp_tac compile_store_slots_ind >> rpt conj_tac
+  >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+      simp_tac bool_ss [Once compile_store_slots_def,LET_THM,comp_ignore_bind_def] >>
+      IF_CASES_TAC
+      >- (IF_CASES_TAC >> Cases_on `tr` >> simp_tac bool_ss [COND_CLAUSES,
+            compile_memory_to_storage_def,compile_memory_to_transient_def,
+            compile_word_copy_loop_def,comp_ignore_bind_def] >>
+          RESTORE_READ_SEQUENCE restore_slot_read_rules) >>
+      IF_CASES_TAC
+      >- (Cases_on `tr` >> simp_tac bool_ss [COND_CLAUSES] >> RESTORE_READ_SEQUENCE restore_slot_read_rules) >>
+      IF_CASES_TAC >- RESTORE_READ_SEQUENCE restore_slot_read_rules >>
+      Cases_on `ty` >> simp_tac bool_ss [vyperASTTheory.type_case_def]
+      >~ [`is_abi_dynamic _ (ArrayT elem bd)`]
+      >- (Cases_on `bd` >> simp_tac bool_ss [vyperASTTheory.bound_case_def,comp_ignore_bind_def] >>
+          RESTORE_SLOT_IHS >> RESTORE_READ_SEQUENCE restore_slot_read_rules)
+      >~ [`is_abi_dynamic _ (TupleT _)`]
+      >- (RESTORE_SLOT_IHS >> RESTORE_READ_SEQUENCE restore_slot_read_rules)
+      >~ [`is_abi_dynamic _ (StructT _)`]
+      >- (RESTORE_SLOT_IHS >> RESTORE_READ_SEQUENCE restore_slot_read_rules) >>
+      RESTORE_READ_SEQUENCE restore_slot_read_rules)
+  >- (rpt gen_tac >> strip_tac >> PURE_ONCE_REWRITE_TAC [compile_store_slots_def] >>
+      RESTORE_READ_SEQUENCE restore_slot_read_rules)
+  >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+      PURE_ONCE_REWRITE_TAC [compile_store_slots_def] >>
+      PURE_REWRITE_TAC [comp_ignore_bind_def] >> RESTORE_READ_SEQUENCE restore_slot_read_rules) >>
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  first_x_assum (fn th =>
+    case strip_forall (concl th) of
+      ([mem,_,_,loop,_,_],body) =>
+        (case strip_conj (lhand body) of
+           [eq1,eq2,eq3] =>
+             let val size = rhs eq1
+             in assume_tac (SIMP_RULE bool_ss []
+               (SPECL [size,subst [mem |-> size] (rhs eq2),rhs eq3,loop] th)) end
+         | _ => NO_TAC)
+    | _ => NO_TAC) >>
+  simp_tac bool_ss [Once compile_store_slots_def, begin_slot_loop_def, end_slot_loop_def,
+    LET_THM, comp_ignore_bind_def, comp_bind_assoc, fragFuelTheory.comp_bind_return, pairTheory.UNCURRY,
+    pairTheory.FST] >> RESTORE_READ_SEQUENCE restore_slot_read_rules
+QED
+
 Triviality restore_slot_latch_excludes_name:
   end_slot_loop (counter,header,exit) latch = ((),st') /\
   v <> counter /\ v <> STRING #"%" (toString latch.cs_next_var) ==>
@@ -2035,6 +2285,28 @@ Proof
      fs[extend_window_targets_def,get_successors_def,is_terminator_def,MEM_MAP,MEM_FILTER] >>
      metis_tac[MEM_DROP_IMP]) >>
   fs[peak_copy_step_def,EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem restore_slot_copy_targets:
+  (!cenv src dst ty tr st st' i lbl.
+    compile_store_slots cenv src dst ty tr st = ((),st') /\
+    MEM i (added_insts st st') /\ MEM lbl (extend_window_targets i) ==>
+    MEM lbl (added_labels st st')) /\
+  (!cenv src dst members mo so tr st st' i lbl.
+    compile_store_slots_members cenv src dst members mo so tr st = ((),st') /\
+    MEM i (added_insts st st') /\ MEM lbl (extend_window_targets i) ==>
+    MEM lbl (added_labels st st')) /\
+  (!cenv src dst elem cnt tr st st' i lbl.
+    compile_copy_elements_to_slots cenv src dst elem cnt tr st = ((),st') /\
+    MEM i (added_insts st st') /\ MEM lbl (extend_window_targets i) ==>
+    MEM lbl (added_labels st st'))
+Proof
+  rpt conj_tac >> rpt gen_tac >> strip_tac >> irule restore_typed_replay_targets >>
+  (conj_tac >| [qpat_assum `_ st = ((),st')`
+      (exists_tac o rator o lhs o concl) >>
+      simp[peak_store_slots_copy_step,peak_store_slots_helper_steps] >>
+      mp_tac store_slots_trace_family >> simp_tac bool_ss [code_trace_certified_def,code_trace_parametric_def] >> metis_tac[],
+    qexists_tac `i` >> simp[]])
 QED
 
 Theorem restore_typed_replay_old_reads:
