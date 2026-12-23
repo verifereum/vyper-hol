@@ -311,6 +311,77 @@ Proof
   cheat
 QED
 
+fun gas_event_origin X =
+  ``\e:string # num. ?g i.
+      lookup_function (FST e) ^X.ctx_functions = SOME g /\
+      MEM i (fn_insts g) /\ i.inst_opcode = GAS /\ i.inst_id = SND e``;
+
+Triviality o2_prefix_gas_event_origin:
+  (!fuel X owner i s. !g.
+     lookup_function owner X.ctx_functions = SOME g /\ MEM i (fn_insts g) ==>
+     EVERY ^(gas_event_origin ``X:venom_context``) (gas_events_step fuel X owner i s)) /\
+  (!fuel X owner bb s. !g.
+     lookup_function owner X.ctx_functions = SOME g /\ MEM bb g.fn_blocks ==>
+     EVERY ^(gas_event_origin ``X:venom_context``) (gas_events_block fuel X owner bb s)) /\
+  (!fuel X g s.
+     lookup_function g.fn_name X.ctx_functions = SOME g ==>
+     EVERY ^(gas_event_origin ``X:venom_context``) (gas_events_blocks fuel X g s))
+Proof
+  ho_match_mp_tac gas_events_defs_ind >> rpt conj_tac
+  >- (rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
+      Cases_on `i.inst_opcode = GAS`
+      >- (simp[Once gas_events_step_def] >> metis_tac[]) >>
+      Cases_on `i.inst_opcode = INVOKE` >> simp[Once gas_events_step_def] >>
+      Cases_on `decode_invoke i` >> simp[] >> PairCases_on `x` >> simp[] >>
+      Cases_on `lookup_function x0 X.ctx_functions` >> simp[] >>
+      rename1 `lookup_function x0 X.ctx_functions = SOME callee` >>
+      Cases_on `eval_operands x1 s` >> simp[] >>
+      Cases_on `setup_callee callee x s` >> simp[] >>
+      metis_tac[ctxLookupAgreeHelpersTheory.lookup_function_selected_name])
+  >- (rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
+      once_rewrite_tac[gas_events_block_def] >>
+      Cases_on `get_instruction bb s.vs_inst_idx` >> simp[] >>
+      rename1 `get_instruction bb s.vs_inst_idx = SOME i` >>
+      `MEM i (fn_insts g)` by
+        (irule venomFnInstsProofsTheory.MEM_fn_insts >> qexists_tac `bb` >> simp[] >>
+         fs[get_instruction_def] >> metis_tac[EL_MEM]) >>
+      conj_tac >- metis_tac[] >>
+      Cases_on `step_inst fuel X i s` >> simp[] >>
+      Cases_on `is_terminator i.inst_opcode` >> simp[] >> metis_tac[]) >>
+  rpt gen_tac >> strip_tac >> strip_tac >>
+  once_rewrite_tac[gas_events_blocks_def] >>
+  Cases_on `fuel` >> simp[] >>
+  Cases_on `lookup_block s.vs_current_bb g.fn_blocks` >> simp[] >>
+  rename1 `lookup_block s.vs_current_bb g.fn_blocks = SOME bb` >>
+  Cases_on `eval_phis s bb.bb_instructions` >> simp[] >>
+  rename1 `eval_phis _ _ = OK phis` >>
+  conj_tac >- metis_tac[venomExecProofsTheory.lookup_block_MEM] >>
+  Cases_on `run_block_non_phis n X bb (phis with vs_inst_idx := phi_prefix_length bb.bb_instructions)` >>
+  simp[] >> rename1 `run_block_non_phis _ _ _ _ = OK out` >>
+  Cases_on `out.vs_halted` >> simp[] >> metis_tac[]
+QED
+
+Triviality o2_prefix_lookup_all_at:
+  (!nm. MEM nm (ctx_fn_names C) ==> (form j nm).fn_name = nm) ==>
+  lookup_function nm (all_at C form j).ctx_functions =
+    if MEM nm (ctx_fn_names C) then SOME (form j nm) else NONE
+Proof
+  simp[all_at_def, ctx_fn_names_def] >>
+  qspec_tac (`C.ctx_functions`, `fns`) >>
+  Induct >> rw[lookup_function_def, FIND_thm] >> gvs[lookup_function_def]
+QED
+
+Triviality o2_prefix_alloca_drop_members:
+  unused_alloca_drop before_fn after_fn ==>
+  (!i. MEM i (fn_insts after_fn) ==> MEM i (fn_insts before_fn)) /\
+  (!i. MEM i (fn_insts before_fn) /\ i.inst_opcode <> ALLOCA ==>
+       MEM i (fn_insts after_fn))
+Proof
+  simp[o2RemoveUnusedDropRelationTheory.unused_alloca_drop_def] >> strip_tac >>
+  simp[fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks_iff, MEM_MAP, MEM_FILTER, PULL_EXISTS] >>
+  metis_tac[]
+QED
+
 (* On every event the source emits, the keep half's deleted set and the
    stage's agree. *)
 Theorem o2_ru_deleted_bridge:
@@ -324,7 +395,65 @@ Theorem o2_ru_deleted_bridge:
   MEM e (gas_events_blocks fuel (all_at C form (k - 1)) fn ^(entry vs ``lbl:string``)) ==>
   (^keep_del e <=> ^(ru_del k) e)
 Proof
-  cheat
+  strip_tac >>
+  qabbrev_tac `X = all_at C form (k - 1)` >>
+  qabbrev_tac `kept_ctx = remove_unused_context_with remove_unused_keep_alloca_op X` >>
+  qabbrev_tac `Y = all_at C form k` >>
+  `fn.fn_name = name` by metis_tac[ctxLookupAgreeHelpersTheory.lookup_function_selected_name] >>
+  `^(gas_event_origin ``X:venom_context``) e` by
+    (mp_tac (Q.SPECL [`fuel`, `X`, `fn`, `^(entry vs ``lbl:string``)`]
+        (cj 3 o2_prefix_gas_event_origin)) >>
+     impl_tac >- asm_rewrite_tac[] >>
+     simp_tac std_ss [EVERY_MEM] >> disch_then irule >> first_assum ACCEPT_TAC) >>
+  pop_assum (qx_choose_then `g:ir_function` (qx_choose_then `gas:instruction` strip_assume_tac) o BETA_RULE) >>
+  `27 <= k - 1 /\ k <= 36` by
+    (qpat_assum `MEM k [28; 33; 36]` (mp_tac o REWRITE_RULE [MEM]) >> decide_tac) >>
+  `EL (k - 1) o2_fn_passes = CFP_Simple VP_RemoveUnusedVariables` by
+    (qpat_assum `MEM k [28; 33; 36]` (mp_tac o REWRITE_RULE [MEM]) >>
+     strip_tac >> gvs[venomPassScheduleTheory.o2_fn_passes_def]) >>
+  `MEM (FST e) (ctx_fn_names C)` by
+    (qpat_x_assum `lookup_function (FST e) X.ctx_functions = SOME g` mp_tac >>
+     `!nm. MEM nm (ctx_fn_names C) ==> (form (k - 1) nm).fn_name = nm` by
+       (rpt strip_tac >> first_x_assum irule >> simp[] >> decide_tac) >>
+     simp[Abbr `X`, o2_prefix_lookup_all_at] >>
+     Cases_on `MEM (FST e) (ctx_fn_names C)` >> simp[]) >>
+  `lookup_function (FST e) Y.ctx_functions = SOME (form k (FST e))` by
+    (`!nm. MEM nm (ctx_fn_names C) ==> (form k nm).fn_name = nm` by
+       (rpt strip_tac >> first_x_assum irule >> simp[] >> decide_tac) >>
+     simp[Abbr `Y`, o2_prefix_lookup_all_at]) >>
+  `g.fn_name = FST e` by metis_tac[ctxLookupAgreeHelpersTheory.lookup_function_selected_name] >>
+  `MEM g X.ctx_functions` by metis_tac[lookup_function_MEM] >>
+  `fn_inst_ids_distinct g` by
+    (qpat_assum `o1_ctx_shape_at ShapeO2 X`
+       (mp_tac o REWRITE_RULE [o1_ctx_shape_at_def, EVERY_MEM, o1_fn_shape_at_def,
+          wf_function_def]) >>
+     metis_tac[]) >>
+  `EVERY wf_ssa X.ctx_functions` by
+    (`2 <= k - 1 /\ k - 1 <= 59` by decide_tac >>
+     `~MEM (k - 1) [6; 9; 12; 20; 21; 22; 38; 41]` by
+       (simp[MEM] >> decide_tac) >>
+     fs[EVERY_MEM, o2_fn_row_def] >> metis_tac[]) >>
+  qabbrev_tac `kg = remove_unused_function_with remove_unused_keep_alloca_op g` >>
+  `lookup_function (FST e) kept_ctx.ctx_functions = SOME kg` by
+    fs[Abbr `kept_ctx`, Abbr `kg`, removeUnusedCorrectnessProofsTheory.lookup_function_ru_context] >>
+  `unused_alloca_drop kg (form k (FST e))` by
+    (simp[Abbr `kg`] >> irule o2RunRemoveUnusedKeepTheory.ru_keep_half_drops >>
+     qexistsl_tac [`X`, `Y`, `rpolicy`, `view`] >> fs[ETA_AX]) >>
+  drule_then strip_assume_tac o2_prefix_alloca_drop_members >>
+  `!i. MEM i (fn_insts kg) ==> MEM i (fn_insts g)` by
+    (mp_tac (Q.INST [`fn'` |-> `kg`, `fn` |-> `g`,
+        `preserve` |-> `remove_unused_keep_alloca_op`]
+        o2RemoveUnusedKeepShapeTheory.ru_function_inst_members) >>
+     simp[Abbr `kg`]) >>
+  `!i. MEM i (fn_insts g) /\ i.inst_id = SND e ==> i = gas` by
+    metis_tac[algebraicOptSupplyProofsTheory.ao_fn_inst_id_injective] >>
+  qpat_assum `Abbrev (kept_ctx = _)`
+    (fn th => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+  qpat_assum `Abbrev (X = _)`
+    (fn th => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+  `gas.inst_opcode <> ALLOCA` by simp[] >>
+  asm_simp_tac std_ss [keep_deleted_def] >>
+  metis_tac[]
 QED
 
 Theorem gas_event_pad_cong:
