@@ -11,6 +11,7 @@ Ancestors
   readonlyInvokeCopyFwdDefs dretDesugarDefs unitLabelMap irSupply
   venomPassDispatcher venomPipelineRunner venomCompilerWf compileUnit
   loweringCallBudgetHistory extendRestoreGeometry o2UnitShapeDefs
+  readonlyMemoryArgsProps
   o2PassContract o1PassContract unitShapeDefs cfgTransform cfgWf
   venomInst venomWf list
 
@@ -41,7 +42,7 @@ Proof
 QED
 
 Theorem ricf_writer_origin:
-  writer_origin fn (ricf_transform_function fn_meta ctx_fns rma fn)
+  writer_origin fn (ricf_transform_function rule fn_meta ctx_fns rma fn)
 Proof
   cheat
 QED
@@ -72,7 +73,7 @@ QED
 
 Theorem ricf_transform_function_inst_ids_distinct:
   fn_inst_ids_distinct fn ==>
-  fn_inst_ids_distinct (ricf_transform_function fn_meta ctx_fns rma fn)
+  fn_inst_ids_distinct (ricf_transform_function rule fn_meta ctx_fns rma fn)
 Proof
   cheat
 QED
@@ -89,7 +90,7 @@ QED
 
 Theorem ricf_preserves_wf_function:
   wf_function fn ==>
-  wf_function (ricf_transform_function fn_meta ctx_fns rma fn)
+  wf_function (ricf_transform_function rule fn_meta ctx_fns rma fn)
 Proof
   cheat
 QED
@@ -103,7 +104,7 @@ QED
 
 Theorem ricf_preserves_all_reachable:
   wf_function fn /\ all_reachable fn ==>
-  all_reachable (ricf_transform_function fn_meta ctx_fns rma fn)
+  all_reachable (ricf_transform_function rule fn_meta ctx_fns rma fn)
 Proof
   cheat
 QED
@@ -182,6 +183,66 @@ Proof
   cheat
 QED
 
+(* ----- The two forwarding passes, instruction by instruction ----- *)
+
+fun forwarding_image (step, out) = ``
+  LIST_REL (\bb bb'. bb'.bb_label = bb.bb_label /\
+              LIST_REL ^step bb.bb_instructions bb'.bb_instructions)
+    fn.fn_blocks (^out).fn_blocks``;
+
+(* An MCOPY destination changes only from an alias of a forwarded buffer, and
+   an alias is written by its ALLOCA or by an ASSIGN. *)
+val ircf_step = ``\i j. icf_inst_cfg_compat i j /\
+  (j.inst_opcode = MCOPY ==>
+    !dst src sz. j.inst_operands = [Var dst; src; sz] ==>
+      ?dst0 src0 sz0. i.inst_operands = [Var dst0; src0; sz0] /\
+        (dst0 = dst \/
+         ?writer. MEM writer (fn_insts fn) /\ MEM dst0 writer.inst_outputs /\
+           (writer.inst_opcode = ASSIGN \/ writer.inst_opcode = ALLOCA)))``;
+
+val ricf_step = ``\i j. icf_inst_cfg_compat i j /\
+  (j.inst_opcode = MCOPY ==> j = i)``;
+
+Theorem ircf_forwarding_image:
+  ^(forwarding_image (ircf_step,
+      ``ircf_transform_function fn_meta ctx_fns rma fn``))
+Proof
+  cheat
+QED
+
+(* Operands are rewritten by instruction id, hence the distinct ids. *)
+Theorem ricf_forwarding_image:
+  fn_inst_ids_distinct fn ==>
+  ^(forwarding_image (ricf_step,
+      ``ricf_transform_function rule fn_meta ctx_fns rma fn``))
+Proof
+  cheat
+QED
+
+(* ----- An output window lines up with the input window of its DALLOCA -----
+   Both open at the one DALLOCA that writes v.  A window's interior has no
+   SETFMP, so each closes at the first SETFMP after it, whatever its operand.
+   For any per-instruction relation R that keeps the CFG; with R equality and
+   fn' = fn it is extend_restore_window_unique. *)
+Theorem extend_restore_window_lines_up:
+  ^window_input /\
+  (!i j. R i j ==> icf_inst_cfg_compat i j) /\
+  ^(forwarding_image (``R:instruction -> instruction -> bool``,
+      ``fn':ir_function``)) /\
+  extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [v] /\
+  extend_restore_ok fn'.fn_blocks opening' a' mids' closing' r' /\
+  (EL a' opening'.bb_instructions).inst_outputs = [v] ==>
+  opening'.bb_label = opening.bb_label /\ a' = a /\
+  closing'.bb_label = closing.bb_label /\ r' = r /\
+  set (MAP (\bb. bb.bb_label) mids') = set (MAP (\bb. bb.bb_label) mids) /\
+  !new. MEM new (inl_restore_interior opening' a' mids' closing' r') ==>
+        ?old. MEM old (inl_restore_interior opening a mids closing r) /\
+              R old new
+Proof
+  cheat
+QED
+
 (* The O2 shape allows DJMP and OFFSET, so no clause reads the dispatch. *)
 Theorem simplify_cfg_window_mcopy_origin:
   o1_fn_shape_at ShapeO2 ctx fn /\ EVERY no_phis fn.fn_blocks /\
@@ -202,7 +263,9 @@ val forward_safe_window = ``
     (inl_restore_interior opening a mids closing r)``;
 
 (* The premise is asked at the matching input window only, so the one window
-   per closing SETFMP that the restore lane supplies is enough. *)
+   per closing SETFMP that the restore lane supplies is enough.  Its <> NOP
+   half is not used, and is never asked of the output: forwarded copies stay
+   there as NOPs. *)
 Theorem ircf_window_mcopy_origin:
   ^window_input /\
   ircf_transform_function fn_meta ctx_fns rma fn = fn' /\
@@ -215,7 +278,7 @@ QED
 
 Theorem ricf_window_mcopy_origin:
   ^window_input /\
-  ricf_transform_function fn_meta ctx_fns rma fn = fn' ==>
+  ricf_transform_function rule fn_meta ctx_fns rma fn = fn' ==>
   ^window_mcopy_origin
 Proof
   cheat
