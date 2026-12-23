@@ -1370,10 +1370,12 @@ Proof
   cheat
 QED
 
-(* PLACEHOLDER: the ten positions that delete nothing.  Supplier: the supply
-   fact at 39 is the stage's step clause, as at 48. *)
+(* PLACEHOLDER: nine of the positions that delete nothing.  CSE at 53 deletes
+   nothing either, but it needs le_sites_ok at its input, so it has its own
+   text, cse_late_run_stage.  Supplier: the supply fact at 39 is the stage's
+   step clause, as at 48. *)
 Theorem mid_keep_all_fixed_filling:
-  39 <= p /\ p <= 55 /\ ~MEM p [43; 44; 45; 48; 49; 50; 55] /\
+  39 <= p /\ p <= 55 /\ ~MEM p [43; 44; 45; 48; 49; 50; 53; 55] /\
   MEM g (ctx_fn_names C) /\
   lookup_function g (stretch_ctx C form (p - 1) g).ctx_functions =
     SOME (form (p - 1) g) /\
