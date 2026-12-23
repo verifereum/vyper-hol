@@ -1112,6 +1112,169 @@ Proof
   gs[AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM]
 QED
 
+Triviality ru_drop_old_mask:
+  drop_ghosts lo fl sites fn' HP H PG G tn PG' G' tn' /\ ^ru_byte_pair ==>
+  (p IN tn.t_mem <=> q IN tn'.t_mem)
+Proof
+  rw[drop_ghosts_def] >> metis_tac[]
+QED
+
+val ru_post_byte_pair =
+  ru_byte ``sites':num # num |-> num # num # num`` ``lo:num`` ``fl:num`` ``p:num`` ``q:num``;
+
+Triviality ru_drop_write_membership:
+  sites SUBMAP sites' /\ ^ru_range_pair /\ ^ru_post_byte_pair /\
+  ld_joint_geometry sites' FEMPTY lo owners /\ ld_dyn_floor_ok fl lo sites' FEMPTY ==>
+  ((b0 <= p /\ p < b0+len) <=> (c0 <= q /\ q < c0+len)) /\
+  ((b0 <= p /\ p < b0+len) ==> p-b0 = q-c0)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`sites` |-> `sites'`] ru_drop_range_membership) >>
+  impl_tac
+  >- (rpt conj_tac
+      >- (fs[ld_joint_geometry_def] >> metis_tac[])
+      >- (fs[ld_dyn_floor_ok_def] >> metis_tac[])
+      >- first_assum ACCEPT_TAC >>
+      fs[SUBMAP_FLOOKUP_EQN] >> metis_tac[]) >>
+  simp[]
+QED
+
+Triviality ru_drop_mcopy_mask:
+  i.inst_opcode = MCOPY /\ i.inst_operands = [dst;src;sz] /\
+  eval_operand dst s = SOME x /\ eval_operand dst t = SOME y /\
+  eval_operand src s = SOME u /\ eval_operand sz s = SOME n /\
+  eval_operand sz t = SOME n /\ (0 < w2n n ==> ^(subst [``len:num`` |-> ``w2n (n:bytes32)``] ru_addr_range)) /\
+  active_inst fn' i t /\ opaque_use_ok fn' /\ ~in_revert_forward fn s /\
+  ptr_state_ok lo G tn fn i s /\ ld_joint_core fl lo D owners B H G sites fn' tn s t /\
+  drop_ghosts lo fl sites fn' HP H PG G tn PG' G' tn' /\
+  sites SUBMAP sites' /\ ^ru_post_byte_pair /\
+  ld_joint_geometry sites' FEMPTY lo owners /\ ld_dyn_floor_ok fl lo sites' FEMPTY ==>
+  (p IN written_taint tn i s <=> q IN written_taint tn' i t)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `w2n n = 0` >- (Cases_on `eval_operand src t` >> simp[written_taint_def]) >>
+  qpat_assum `ptr_state_ok _ _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [ptr_state_ok_def]) >>
+  `0 < w2n n` by decide_tac >>
+  mp_tac (Q.INST [`x` |-> `u`,`len` |-> `w2n (n:bytes32)`,
+                  `m` |-> `<|iao_ofst := src; iao_size := SOME sz; iao_max_size := SOME sz|>`]
+            ru_drop_read_pair) >>
+  simp[ptr_state_ok_def,retpc_use_ok_def,mem_read_ops_def,source_memory_read_ranges_def] >>
+  strip_tac >> rename1 `eval_operand src t = SOME v` >>
+  `!j. j < w2n n ==> (w2n u+j IN tn.t_mem <=> w2n v+j IN tn'.t_mem)` by
+    (rpt strip_tac >>
+     mp_tac (Q.INST [`b0` |-> `w2n (u:bytes32)`,`c0` |-> `w2n (v:bytes32)`,
+                     `len` |-> `w2n (n:bytes32)`,`k` |-> `j:num`] ru_drop_range_byte) >>
+     impl_tac >- (simp[] >> metis_tac[]) >>
+     disch_tac >> metis_tac[ru_drop_old_mask]) >>
+  mp_tac (Q.INST [`b0` |-> `w2n (x:bytes32)`,`c0` |-> `w2n (y:bytes32)`,
+                  `len` |-> `w2n (n:bytes32)`] ru_drop_write_membership) >>
+  impl_tac
+  >- (rpt conj_tac >- first_assum ACCEPT_TAC
+      >- (qpat_x_assum `0 < _ ==> _` mp_tac >> simp[])
+      >- first_assum ACCEPT_TAC
+      >- (fs[ld_joint_geometry_def] >> metis_tac[]) >>
+      fs[ld_dyn_floor_ok_def] >> metis_tac[]) >>
+  strip_tac >>
+  mp_tac (Q.INST [`a` |-> `dst`,`b` |-> `src`,`k` |-> `sz`] ru_drop_copy_written_point) >>
+  simp[] >> metis_tac[]
+QED
+
+Triviality ru_drop_write_coverage:
+  ^ru_ranges_related ws wt /\ sites SUBMAP sites' /\ ^ru_post_byte_pair /\
+  ld_joint_geometry sites' FEMPTY lo owners /\ ld_dyn_floor_ok fl lo sites' FEMPTY ==>
+  (p IN range_bytes ws <=> q IN range_bytes wt)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`sites` |-> `sites'`] (Q.SPECL [`ws`,`wt`] ru_drop_ranges_cover)) >>
+  impl_tac
+  >- (rpt conj_tac
+      >- (irule LIST_REL_mono >> goal_assum (first_assum o mp_then Any mp_tac) >>
+          rpt gen_tac >> PairCases_on `x` >> PairCases_on `y` >> fs[SUBMAP_FLOOKUP_EQN] >> metis_tac[])
+      >- (fs[ld_joint_geometry_def] >> metis_tac[])
+      >- (fs[ld_dyn_floor_ok_def] >> metis_tac[]) >>
+      first_assum ACCEPT_TAC) >>
+  simp[]
+QED
+
+Triviality ru_drop_other_written:
+  ~MEM i.inst_opcode [MSTORE;ISTORE;MCOPY] ==> written_taint tn i s = {}
+Proof
+  strip_tac >> simp[written_taint_def] >> rpt (BasicProvers.TOP_CASE_TAC >> gvs[])
+QED
+
+Triviality ru_drop_written_mask:
+  inst_wf i /\ active_inst fn' i t /\ opaque_use_ok fn' /\
+  ~in_revert_forward fn s /\ ptr_state_ok lo G tn fn i s /\
+  ld_joint_core fl lo D owners B H G sites fn' tn s t /\
+  drop_ghosts lo fl sites fn' HP H PG G tn PG' G' tn' /\
+  sites SUBMAP sites' /\ ^ru_post_byte_pair /\
+  ld_joint_geometry sites' FEMPTY lo owners /\ ld_dyn_floor_ok fl lo sites' FEMPTY /\
+  (!op. op_taint tn op SUBSET {k | k < 32}) /\
+  (!m k. mem_write_ops i = SOME m /\ m.iao_max_size = SOME k ==>
+         eval_operand k s = eval_operand k t) /\
+  step_inst fuel Ck i s = OK s' /\ step_inst fuel C' i t = OK t' /\
+  ^ru_ranges_related (source_memory_write_ranges i s) (source_memory_write_ranges i t) ==>
+  (p IN written_taint tn i s <=> q IN written_taint tn' i t)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `MEM i.inst_opcode [MSTORE;ISTORE;MCOPY]`
+  >- (
+    `mem_write_ops i <> NONE` by
+      (fs[MEM] >> gvs[mem_write_ops_def,inst_wf_def,LENGTH_EQ_NUM_compute]) >>
+    `!op. MEM op i.inst_operands ==> IS_SOME (eval_operand op s) /\ IS_SOME (eval_operand op t)` by
+      (mp_tac (Q.INST [`C` |-> `Ck`] ru_drop_write_values) >>
+       mp_tac (Q.INST [`C` |-> `C'`,`s` |-> `t`,`s'` |-> `t'`] ru_drop_write_values) >>
+       simp[EVERY_MEM] >> rpt strip_tac >> res_tac) >>
+    Cases_on `i.inst_opcode = MCOPY`
+    >- (
+      `?dst src sz. i.inst_operands = [dst;src;sz]` by gvs[inst_wf_def,LENGTH_EQ_NUM_compute] >>
+      rename1 `i.inst_operands = [dst;src;sz]` >>
+      `eval_operand sz t = eval_operand sz s` by
+        (qpat_x_assum `!m k. mem_write_ops i = SOME m /\ _ ==> _` mp_tac >>
+         simp[mem_write_ops_def]) >>
+      `?x y u v n. eval_operand dst s = SOME x /\ eval_operand dst t = SOME y /\
+        eval_operand src s = SOME u /\ eval_operand src t = SOME v /\
+        eval_operand sz s = SOME n /\ eval_operand sz t = SOME n` by
+        (qpat_x_assum `!op. MEM op _ ==> _` mp_tac >> simp[] >>
+         metis_tac[optionTheory.IS_SOME_EXISTS]) >>
+      rename1 `eval_operand dst s = SOME x` >> rename1 `eval_operand dst t = SOME y` >>
+      rename1 `eval_operand src s = SOME u` >> rename1 `eval_operand sz s = SOME n` >>
+      mp_tac (Q.INST [`dst` |-> `dst`,`src` |-> `src`,`sz` |-> `sz`,
+                      `x` |-> `x`,`y` |-> `y`,`u` |-> `u`,`n` |-> `n`] ru_drop_mcopy_mask) >>
+      fs[source_memory_write_ranges_def,sized_source_write_range_def,ld_joint_geometry_def,
+         ld_dyn_floor_ok_def,GSYM arithmeticTheory.NOT_ZERO_LT_ZERO,
+         AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM] >>
+      disch_then match_mp_tac >> rpt conj_tac >>
+      FIRST [first_assum ACCEPT_TAC,
+             disj2_tac >> qexistsl_tac [`id`,`b`,`c`,`z`,`off`] >> simp[],
+             rpt gen_tac >> strip_tac >> res_tac >> simp[]]) >>
+    `i.inst_opcode = MSTORE \/ i.inst_opcode = ISTORE` by fs[MEM] >>
+    `?dst value. i.inst_operands = [dst;value]` by (fs[MEM] >> gvs[inst_wf_def,LENGTH_EQ_NUM_compute]) >>
+    rename1 `i.inst_operands = [dst;value]` >>
+    `?x y u v. eval_operand dst s = SOME x /\ eval_operand dst t = SOME y /\
+       eval_operand value s = SOME u /\ eval_operand value t = SOME v` by
+      (qpat_x_assum `!op. MEM op _ ==> _` mp_tac >> simp[] >>
+       metis_tac[optionTheory.IS_SOME_EXISTS]) >>
+    rename1 `eval_operand dst s = SOME x` >> rename1 `eval_operand dst t = SOME y` >>
+    `op_taint tn value = op_taint tn' value` by
+      metis_tac[ru_drop_operand_taint,drop_ghosts_def,MEM] >>
+    (Q.SUBGOAL_THEN `^(subst [``len:num`` |-> ``32:num``] ru_addr_range)` assume_tac
+    >- (qpat_x_assum `LIST_REL _ _ _` mp_tac >> fs[MEM] >>
+       simp[source_memory_write_ranges_def,fixed_source_write_range_def,
+            AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM] >> metis_tac[])) >>
+    mp_tac (Q.INST [`b0` |-> `w2n (x:bytes32)`,`c0` |-> `w2n (y:bytes32)`,`len` |-> `32:num`]
+      ru_drop_write_membership) >>
+    impl_tac
+    >- (rpt conj_tac
+        >- first_assum ACCEPT_TAC >- first_assum ACCEPT_TAC >- first_assum ACCEPT_TAC
+        >- (fs[ld_joint_geometry_def] >> metis_tac[]) >>
+        fs[ld_dyn_floor_ok_def] >> metis_tac[]) >>
+    strip_tac >>
+    mp_tac (Q.INST [`a` |-> `dst`,`v` |-> `value`] ru_drop_store_written_point) >>
+    simp[]) >>
+  simp[ru_drop_other_written]
+QED
+
 Triviality ru_drop_fmp_byte:
   w2n s.vs_fmp = w2n t.vs_fmp /\ w2n s'.vs_fmp = w2n t'.vs_fmp /\
   (s'.vs_fmp = s.vs_fmp \/ fl <= w2n s.vs_fmp) /\
