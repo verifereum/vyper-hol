@@ -6,7 +6,7 @@
  *)
 Theory o2AbortLift
 Ancestors
-  contextRawReachable contextCodegenRel o1PassContract venomWf
+  contextRawReachable contextCodegenRel loadElimOccurrence o1PassContract venomWf
   venomExecSemantics venomInst venomState list
 
 (* ===== Aborts of a run ===== *)
@@ -22,9 +22,32 @@ Proof
   cheat
 QED
 
-(* The context form, a corollary: its entry function's start.  The words are
-   those of shadow_raw_reachable_abort, local in o2StaticShadowRow, which this
-   is to replace. *)
+(* Right to left inside one function: the reached instruction is in g itself,
+   and only g has to be well formed.  An INVOKE that aborts counts as the
+   aborting instruction. *)
+Theorem le_occ_prefix_abort_run_blocks:
+  wf_function g /\ le_occ_prefix C g s0 es i s /\ step_inst k C i s = Abort a u ==>
+  ?n. run_blocks n C g s0 = Abort a u
+Proof
+  cheat
+QED
+
+(* An instruction reached from the entry of the context is reached from the
+   start of its entry function.  The converse is raw_reachable_frag_reachable,
+   proved and local in runtimeDynamicPeakMemory. *)
+Theorem raw_reachable_entry_frag_reachable:
+  C.ctx_entry = SOME name /\ lookup_function name C.ctx_functions = SOME g /\
+  fn_entry_label g = SOME lbl /\ raw_reachable vs C fn i s ==>
+  frag_reachable C g
+    (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>)
+    fn i s
+Proof
+  cheat
+QED
+
+(* The context form.  Moved proof, not new: the words and the proof are those
+   of shadow_raw_reachable_abort, local in o2StaticShadowRow, which leaves
+   there. *)
 Theorem raw_reachable_abort_run_context:
   EVERY wf_function C.ctx_functions /\ raw_reachable vs C fn i s /\
   step_inst k C i s = Abort a u ==>
@@ -35,9 +58,14 @@ QED
 
 (* ===== The condition along the chain ===== *)
 
-(* The condition is asked of the first source only.  At the middle run it
-   follows from the first simulation: dead_result_rel pairs a halt only with a
-   halt and a revert only with a revert. *)
+(* The condition is asked of the first source only.  ctx_sim speaks only of
+   terminating source runs, and dead_result_rel lets a source exceptional halt
+   pair with any abort, so the middle's condition does not come from a pairing
+   rule alone.  It comes because the source's terminated result is a halt or a
+   revert, the middle then terminates at some fuel in a halt or a revert, and a
+   terminated result is the same at every terminating fuel
+   (run_context_terminates_mono).  A source that never terminates makes the
+   conclusion empty. *)
 Theorem ctx_sim_no_exceptional_halt_trans:
   dead_wf D /\
   ((!fuel u. run_context fuel C s <> Abort ExHalt_abort u) ==>
