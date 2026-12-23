@@ -3133,6 +3133,99 @@ Proof
     first_assum ACCEPT_TAC) >> simp[]
 QED
 
+val slot_word_head = ``
+  <|bb_label := fresh_label_output "wcopy_cond" st.cs_next_label;
+    bb_instructions :=
+      [mk_inst (st.cs_next_id+2) EQ [Var (compiler_var_name st.cs_next_var 0);cnt] [compiler_var_name st.cs_next_var 1];
+       mk_inst (st.cs_next_id+3) JNZ [Var (compiler_var_name st.cs_next_var 1);
+         Label (fresh_label_output "wcopy_exit" (st.cs_next_label+2));
+         Label (fresh_label_output "wcopy_body" (st.cs_next_label+1))] []]|>``;
+val slot_word_body = ``
+  <|bb_label := fresh_label_output "wcopy_body" (st.cs_next_label+1);
+    bb_instructions :=
+      [mk_inst (st.cs_next_id+4) MUL [Var (compiler_var_name st.cs_next_var 0);Lit 32w] [compiler_var_name st.cs_next_var 2];
+       mk_inst (st.cs_next_id+5) ADD [src;Var (compiler_var_name st.cs_next_var 2)] [compiler_var_name st.cs_next_var 3];
+       mk_inst (st.cs_next_id+6) MLOAD [Var (compiler_var_name st.cs_next_var 3)] [compiler_var_name st.cs_next_var 4];
+       mk_inst (st.cs_next_id+7) ADD [dst;Var (compiler_var_name st.cs_next_var 0)] [compiler_var_name st.cs_next_var 5];
+       mk_inst (st.cs_next_id+8) (if tr then TSTORE else SSTORE)
+         [Var (compiler_var_name st.cs_next_var 5);Var (compiler_var_name st.cs_next_var 4)] [];
+       mk_inst (st.cs_next_id+9) ADD [Var (compiler_var_name st.cs_next_var 0);Lit 1w] [compiler_var_name st.cs_next_var 6];
+       mk_inst (st.cs_next_id+10) ASSIGN [Var (compiler_var_name st.cs_next_var 6)] [compiler_var_name st.cs_next_var 0];
+       mk_inst (st.cs_next_id+11) JMP [Label (fresh_label_output "wcopy_cond" st.cs_next_label)] []]|>``;
+val slot_word_entry = ``<|bb_label := st.cs_current_bb;
+    bb_instructions := st.cs_current_insts ++ typed_array_loop_entry st.cs_next_id st.cs_next_var
+      (fresh_label_output "wcopy_cond" st.cs_next_label)|>``;
+
+Theorem restore_slot_word_loop_blocks:
+  compile_word_copy_loop_op src dst cnt LocMemory (if tr then LocTransient else LocStorage) F st = (out,st') ==>
+  st'.cs_blocks = [^slot_word_body;^slot_word_head;^slot_word_entry] ++ st.cs_blocks /\
+  st'.cs_current_bb = fresh_label_output "wcopy_exit" (st.cs_next_label+2) /\
+  st'.cs_current_insts = [] /\ st'.cs_next_var = st.cs_next_var+7
+Proof
+  Cases_on `tr` >> simp[compile_word_copy_loop_op_def,compile_word_copy_loop_base_def,
+    word_scale_def,compile_ptr_load_def,compile_ptr_store_def,LET_THM,
+    emit_op_def,emit_inst_def,emit_void_def,emit_def,new_block_def,fresh_label_def,fresh_id_def,fresh_var_def,
+    comp_bind_def,comp_ignore_bind_def,comp_return_def,compiler_var_name_def,typed_array_loop_entry_def] >>
+  strip_tac >> gvs[compile_state_accessors,compile_state_accfupds,ADD_CLAUSES] >>
+  simp[GSYM APPEND_ASSOC]
+QED
+
+Theorem restore_slot_word_loop_positions:
+  ^restore_slot_position_action (do compile_word_copy_loop_op src dst cnt LocMemory
+    (if tr then LocTransient else LocStorage) F; return () od) [src;dst;cnt]
+Proof
+  BETA_TAC >> rpt gen_tac >> strip_tac >>
+  qpat_x_assum `_ st = ((),st')` mp_tac >> simp_tac bool_ss [comp_ignore_bind_def,comp_bind_def,comp_return_def,LET_THM] >>
+  pairarg_tac >> fs[] >> strip_tac >> gvs[] >>
+  rename1 `compile_word_copy_loop_op _ _ _ _ _ _ st = (out,st')` >>
+  drule_then strip_assume_tac restore_slot_word_loop_blocks >>
+  `cs_extends st st'` by metis_tac[ci_mono_compile_word_copy_loop_op,ci_mono_def,pairTheory.SND] >>
+  `?j. j < 7 /\ v = compiler_var_name st.cs_next_var j` by
+    (fs[not_fresh_at_def,compiler_var_name_def] >> rename1 `st.cs_next_var <= n` >>
+     `n < st.cs_next_var + 7` by metis_tac[NOT_LESS] >> qexists_tac `n - st.cs_next_var` >> simp[]) >>
+  `src <> Var v /\ dst <> Var v /\ cnt <> Var v` by metis_tac[MEM] >>
+  qabbrev_tac `head_bb = ^slot_word_head` >> qabbrev_tac `body_bb = ^slot_word_body` >>
+  qabbrev_tac `entry_bb = ^slot_word_entry` >>
+  `emitted_blocks st st' = [body_bb;head_bb;entry_bb]` by simp[emitted_blocks_def,TAKE_APPEND,TAKE_LENGTH_TOO_LONG] >>
+  `lookup_block head_bb.bb_label fn.fn_blocks = SOME head_bb /\
+    lookup_block body_bb.bb_label fn.fn_blocks = SOME body_bb /\
+    lookup_block entry_bb.bb_label fn.fn_blocks = SOME entry_bb` by fs[fn_has_code_def] >>
+  Cases_on `j = 0`
+  >- (mp_tac (BETA_RULE (Q.INST [`bb` |-> `entry_bb`, `writer` |-> `mk_inst st.cs_next_id ASSIGN [Lit 0w] [v]`]
+        restore_copy_first_writer_positions)) >>
+      asm_simp_tac bool_ss [] >> fs[Abbr `entry_bb`,typed_array_loop_entry_def,get_instruction_def,EL_APPEND_EQN,
+        mk_inst_def,extend_window_targets_def] >> metis_tac[]) >>
+  qabbrev_tac `bb = if j = 1 then head_bb else body_bb` >>
+  qabbrev_tac `w = if j = 1 then 0 else if j = 6 then 5 else j - 2` >>
+  `lookup_block bb.bb_label fn.fn_blocks = SOME bb` by (Cases_on `j = 1` >> simp[Abbr `bb`]) >>
+  `?writer. get_instruction bb w = SOME writer /\ MEM v writer.inst_outputs` by
+    (`j = 1 \/ j = 2 \/ j = 3 \/ j = 4 \/ j = 5 \/ j = 6` by decide_tac >>
+     gvs[Abbr `bb`,Abbr `w`,Abbr `head_bb`,Abbr `body_bb`,get_instruction_def,mk_inst_def]) >>
+  `added_insts st st' = typed_array_loop_entry st.cs_next_id st.cs_next_var
+     (fresh_label_output "wcopy_cond" st.cs_next_label) ++ head_bb.bb_instructions ++ body_bb.bb_instructions` by
+    simp[Abbr `entry_bb`,added_insts_def,state_insts_def,all_blocks_def,FLAT_APPEND,DROP_APPEND,DROP_LENGTH_TOO_LONG,
+      DECIDE ``m + n - (m + (n + k)) = 0``,DECIDE ``a+b-(a+(c+(b+d)))=0``] >>
+  `!i. MEM i (added_insts st st') /\ MEM (Var v) i.inst_operands ==> MEM i (DROP (SUC w) bb.bb_instructions)` by
+    (qpat_assum `added_insts st st' = _` (fn th => rewrite_tac[th]) >>
+     simp_tac (srw_ss()) [Abbr `bb`,Abbr `w`,Abbr `head_bb`,Abbr `body_bb`,typed_array_loop_entry_def] >>
+     qpat_assum `v = _` (fn th => rewrite_tac[th]) >>
+     qpat_assum `src <> Var v` mp_tac >> qpat_assum `dst <> Var v` mp_tac >>
+     qpat_assum `cnt <> Var v` mp_tac >> qpat_assum `v = _` (fn th => rewrite_tac[th]) >>
+     `j = 1 \/ j = 2 \/ j = 3 \/ j = 4 \/ j = 5 \/ j = 6` by decide_tac >>
+     pop_assum mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >>
+     strip_tac >> rw[] >> gvs[mk_inst_def,compiler_var_name_def,restore_counter_name_inj]) >>
+  `MEM writer (added_insts st st')` by
+    (Cases_on `j = 1` >> fs[Abbr `bb`,get_instruction_def,AllCaseEqs(),MEM_APPEND] >> metis_tac[EL_MEM]) >>
+  mp_tac (BETA_RULE (Q.INST [`label` |-> `bb.bb_label`,`writer_bb` |-> `bb`,
+    `writer` |-> `writer`,`w` |-> `w`] restore_copy_block_reads_after_writer)) >>
+  impl_tac >- (asm_simp_tac bool_ss [] >> conj_tac >- metis_tac[] >>
+    rpt gen_tac >> strip_tac >> rename1 `get_instruction read_bb k = SOME read_i` >>
+    `MEM read_i (fn_insts fn)` by (fs[get_instruction_def,AllCaseEqs()] >> metis_tac[lookup_block_fn_insts,EL_MEM]) >>
+    `MEM read_i (DROP (SUC w) bb.bb_instructions)` by metis_tac[] >>
+    `isPREFIX bb.bb_instructions bb.bb_instructions` by simp[] >>
+    `lbl = bb.bb_label /\ SUC w <= k` by metis_tac[restore_read_after_block_prefix] >> simp[]) >> simp[]
+QED
+
 val restore_typed_position_action = ``
   \(m:unit compiler) dst src. !st st' fn closing r v.
     m st = ((),st') /\ (!x. dst = Var x ==> not_fresh_at st x) /\
