@@ -9,7 +9,7 @@ Ancestors
   exprLoweringProps stmtLoweringMono
   venomInstructionPositionProps stmtLowering fragExec
   compileEnv context emitHelper emitHelperProps venomInst typedCopyDomain vyperTypeContract
-  typedArrayLoopCode typedArrayLoopStructure abiStaticLoopCode
+  typedArrayLoopCode typedArrayLoopStructure abiStaticLoopCode typedCopyAgreement
   list rich_list pred_set relation arithmetic
 
 Theorem restore_loop_counter_excluded:
@@ -714,6 +714,17 @@ Proof
     get_instruction b k = SOME i` by fs[] >>
   qpat_assum `!lbl k bb i. lookup_block lbl (run_blocks st st') = SOME bb /\ _ ==> _`
     (qspecl_then [`lbl`, `k`, `b`, `i`] mp_tac) >> simp[]
+QED
+
+Theorem restore_typed_store_invalid_counter:
+  ~is_word_type elem /\ ~(is_bytestring_type elem /\ is_bytestring_type src_ty) /\
+  ~acyclic_struct_metadata cenv.ce_struct_fields /\
+  compile_store_memory_typed cenv dst elem src src_ty st = ((),st') ==>
+  st'.cs_next_var = st.cs_next_var
+Proof
+  strip_tac >> drule_all typedCopyAgreementTheory.compile_store_memory_typed_invalid >>
+  simp[emit_void_def] >> strip_tac >>
+  gvs[comp_bind_def, fresh_id_def, emit_def]
 QED
 
 (* Instance (1), temporary text for assembly. *)
