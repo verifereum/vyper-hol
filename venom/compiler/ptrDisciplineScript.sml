@@ -796,7 +796,10 @@ Definition access_ok_def:
          ?ops. mem_read_ops inst = SOME ops /\ op_prov G ops.iao_ofst <> NONE) ==>
         ?ops v b sz. mem_read_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
                      FLOOKUP G v = SOME (b,sz) /\
-                     b <= off /\ off + len <= b + sz)) /\
+                     b <= off /\
+                     (if inst.inst_opcode = MLOAD \/ inst.inst_opcode = MCOPY
+                      then off <= b + sz /\ off + len < dimword (:256)
+                      else off + len <= b + sz))) /\
     (!u w.
        (inst.inst_opcode = LT \/ inst.inst_opcode = GT \/
         inst.inst_opcode = EQ) /\
