@@ -28,6 +28,8 @@ Ancestors
   fmpRestoreEraseProps o1LowerDloadOrdinaryDispatch
   o1LowerDloadJointRead0 o1LowerDloadJointRead1 o1LowerDloadJointRetpc o1LowerDloadJointParam
   o2FmpFrameInvariant o1LowerDloadJointIdentity
+  o1LowerDloadReadiness o1LowerDloadMapEvolution o1LowerDloadOccurrenceHeadroom
+  o1LowerDloadPairedAllocation o1LowerDloadRawBridge[qualified] lowerDloadDynHeadroom frameRelocationMemory contextRawReachable lowerDloadPtrRawReachable venomMemProps venomInstProps[qualified] irSupply
 Libs
   stepInstBaseLib
 
@@ -1263,8 +1265,269 @@ QED
 Theorem ru_drop_core_next:
   ^(core_step ``~is_terminator i.inst_opcode /\ i.inst_opcode <> ALLOCA`` core_kept)
 Proof
-  cheat
+  rpt strip_tac >>
+  `active_inst fn i s` by
+    metis_tac[frame_reachable_while_unrestricted,
+              o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active] >>
+  drule_all_then assume_tac ru_drop_core_excluded >>
+  `MEM i.inst_opcode [ASSIGN; ADD; SUB; MUL; Div; SDIV; Mod; SMOD; Exp; ADDMOD; MULMOD;
+      EQ; LT; GT; SLT; SGT; ISZERO; AND; OR; XOR; NOT; SHL; SHR; SAR; SIGNEXTEND; BYTE; OFFSET] \/
+    MEM i.inst_opcode [CALLER; ADDRESS; CALLVALUE; ORIGIN; GASPRICE; GAS; GASLIMIT; COINBASE;
+      TIMESTAMP; NUMBER; PREVRANDAO; CHAINID; SELFBALANCE; BALANCE; BLOCKHASH;
+      BASEFEE; CALLDATALOAD; CALLDATASIZE; CODESIZE; EXTCODESIZE; EXTCODEHASH;
+      RETURNDATASIZE; BLOBHASH; BLOBBASEFEE; PARAM; RETPC_PARAM; INITIAL_FMP] \/
+    MEM i.inst_opcode [NOP; ASSERT; ASSERT_UNREACHABLE] \/
+    MEM i.inst_opcode [MLOAD; ILOAD; SHA3; SLOAD; TLOAD] \/
+    MEM i.inst_opcode [MSTORE; MSTORE8; MCOPY; CALLDATACOPY; CODECOPY; EXTCODECOPY; RETURNDATACOPY] \/
+    MEM i.inst_opcode [DLOAD; DLOADBYTES] \/
+    MEM i.inst_opcode [SSTORE; TSTORE; ISTORE; LOG] \/
+    MEM i.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] \/
+    MEM i.inst_opcode [DALLOCA; SETFMP]` by
+    (Cases_on `i.inst_opcode` >> fs[MEM, is_terminator_def]) >>
+  pop_assum strip_assume_tac >>
+  MAP_FIRST (fn th => drule_all th >> disch_then MATCH_ACCEPT_TAC)
+    [ru_drop_core_values, ru_drop_core_environment, ru_drop_core_asserts,
+     ru_drop_core_reads, ru_drop_core_memory_writes, ru_drop_core_data,
+     ru_drop_core_effects, ru_drop_core_external, ru_drop_core_frame_pointer]
 QED
+
+Theorem ru_drop_advance_control[local]:
+  wf_function fn /\ active_inst fn i s /\ MEM i (fn_insts fn') /\
+  drop_control fn fn' s t /\ ~is_terminator i.inst_opcode /\
+  step_inst fuel C i s = OK s1 /\ step_inst fuel C' i t = OK t1 ==>
+  ?next. active_inst fn next (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
+    drop_control fn fn' (s1 with vs_inst_idx := SUC s.vs_inst_idx)
+      (t1 with vs_inst_idx := SUC t.vs_inst_idx)
+Proof
+  strip_tac >>
+  qpat_assum `~is_terminator i.inst_opcode` (fn nt =>
+    map_every (fn q => qpat_assum q (fn st =>
+      strip_assume_tac (MATCH_MP (SPEC_ALL step_preserves_control_flow) (CONJ st nt))))
+      [`step_inst fuel C i s = OK s1`,`step_inst fuel C' i t = OK t1`]) >>
+  drule_all ld_nonterminator_successor >> strip_tac >>
+  qexists_tac `inst2` >> asm_rewrite_tac[] >>
+  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+  imp_res_tac lowerDloadPtrRawReachableTheory.active_inst_block_lookup >>
+  gvs[get_instruction_def, AllCaseEqs()] >>
+  mp_tac (Q.INST [`func` |-> `fn`, `target` |-> `fn'`, `inst` |-> `EL s.vs_inst_idx bb.bb_instructions`]
+    (SPEC_ALL drop_control_next)) >>
+  simp[drop_control_def] >> metis_tac[]
+QED
+
+Theorem ru_drop_core_advance[local]:
+  occ_frame_reachable vs C stk PG G tn fn i s n a U B HP H /\
+  occurrence_annotation_ok (dyn_floor C vs) n a U B HP H stk PG G s /\
+  wf_function fn /\ active_inst fn i s /\ MEM i (fn_insts fn') /\
+  drop_control fn fn' s t /\ ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
+  (i.inst_opcode = DALLOCA ==> dyn_floor C vs <= w2n s.vs_fmp) /\
+  ((i.inst_opcode = ADD \/ i.inst_opcode = SUB) ==>
+    !o1 o2. i.inst_operands = [o1;o2] ==> op_prov G o1 = NONE \/ op_prov G o2 = NONE) /\
+  step_inst fuel C i s = OK s1 /\ step_inst fuel C' i t = OK t1 /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\ unused_alloca_drop fn fn' /\
+  drop_saved C' sites' lo U stk ts /\
+  SORTED (\x y. y.vs_alloca_next <= x.vs_alloca_next) (t1::ts) /\
+  ld_params_agree sites' HP s1 t1 /\
+  ld_joint_allocas sites' (FEMPTY : (num # num) |-> num # num) a fn' t1 /\
+  (!aid b z. MEM aid (fn_ir_inst_ids fn') /\ FLOOKUP s1.vs_allocas aid = SOME (b,z) ==>
+      ?c. FLOOKUP sites' (a,aid) = SOME (b,c,z)) /\
+  (!aid b c z. FLOOKUP sites' (a,aid) = SOME (b,c,z) ==>
+       b+z <= s1.vs_alloca_next /\ c+z <= t1.vs_alloca_next) /\
+  lo <= t1.vs_alloca_next /\ t1.vs_alloca_next <= s1.vs_alloca_next /\
+  s1.vs_alloca_next < dimword (:256) /\
+  ld_joint_core (dyn_floor C vs) lo D (a::MAP (\u. u.of_owner) U)
+      (occurrence_sites_step a B i s1) (occurrence_step a HP H i s1)
+      (step_prov PG G i s1) sites' fn' (step_taint i s s1 tn) s1 t1 ==>
+  ?next. active_inst fn next (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
+    drop_boundary vs C C' lo D stk PG (step_prov PG G i s1) (step_taint i s s1 tn)
+      fn next (s1 with vs_inst_idx := SUC s.vs_inst_idx)
+      (t1 with vs_inst_idx := SUC t.vs_inst_idx)
+      n a U (occurrence_sites_step a B i s1) HP (occurrence_step a HP H i s1) sites' ts
+Proof
+  strip_tac >> drule_all ru_drop_advance_control >> strip_tac >>
+  drule_all occ_frame_reachable_next >> strip_tac >>
+  drule_all occurrence_annotation_next >>
+  disch_then (qspec_then `SUC s.vs_inst_idx` assume_tac) >>
+  qexists_tac `next` >>
+  simp[drop_boundary_def, drop_frame_def] >>
+  map_every (fn q => qpat_assum q (mp_tac o REWRITE_RULE
+    [ld_joint_core_def, ld_joint_allocas_def, ld_params_agree_def, sortingTheory.SORTED_DEF]))
+    [`ld_joint_core _ _ _ _ _ _ _ _ _ _ s1 t1`,`ld_joint_allocas _ _ _ _ t1`,
+     `ld_params_agree _ _ s1 t1`,`SORTED _ (t1::ts)`] >>
+  simp[ld_joint_core_def, ld_joint_allocas_def, ld_params_agree_def, sortingTheory.SORTED_DEF,
+       ld_env_agree_def, ld_joint_local_fields_def, ld_shared_agree_def] >> rpt strip_tac >> gvs[] >> res_tac >> gvs[] >>
+  Cases_on `ts` >> fs[sortingTheory.SORTED_DEF]
+QED
+
+Theorem ru_drop_saved_extend[local]:
+  !U stk ts. drop_saved C' sites lo U stk ts /\
+    (a,aid) NOTIN FDOM sites /\ ~MEM a (MAP (\u. u.of_owner) U) ==>
+    drop_saved C' (sites |+ ((a,aid),(b,c,z))) lo U stk ts
+Proof
+  Induct >> simp[drop_saved_def] >> rpt strip_tac >> gvs[] >>
+  conj_tac
+  >- (fs[drop_frame_def, ld_joint_allocas_def, ld_params_agree_def, FLOOKUP_UPDATE] >>
+      rpt strip_tac >> res_tac >> metis_tac[ld_value_agree_extend]) >>
+  fs[ld_env_agree_def] >> rpt strip_tac >>
+  metis_tac[ld_value_agree_extend]
+QED
+
+Theorem ru_drop_alloca_fields[local]:
+  i.inst_opcode = ALLOCA /\ i.inst_operands = [Lit amount] /\ i.inst_outputs = [out] /\
+  step_inst fuel C i s = OK s1 ==>
+  ld_joint_local_fields s s1 /\ s1.vs_memory = s.vs_memory /\
+  s1.vs_params = s.vs_params /\ s1.vs_returndata = s.vs_returndata /\
+  s1.vs_current_bb = s.vs_current_bb /\ s1.vs_prev_bb = s.vs_prev_bb /\
+  s1.vs_inst_idx = s.vs_inst_idx /\
+  s1.vs_accounts = s.vs_accounts /\ s1.vs_transient = s.vs_transient /\
+  s1.vs_immutables = s.vs_immutables /\ s1.vs_logs = s.vs_logs /\
+  s1.vs_pending_deletions = s.vs_pending_deletions /\ s1.vs_outcomes = s.vs_outcomes /\
+  s1.vs_requests = s.vs_requests /\ s1.vs_gas_readings = s.vs_gas_readings /\
+  (step_taint i s s1 tn).t_stor = tn.t_stor /\
+  (step_taint i s s1 tn).t_trans = tn.t_trans /\
+  (step_taint i s s1 tn).t_imm = tn.t_imm
+Proof
+  strip_tac >> drule_all lower_dload_step_alloca >> strip_tac >>
+  gvs[exec_alloca_def, AllCaseEqs(), update_var_def, ld_joint_local_fields_def,
+      step_taint_def, store_taint_def, adopt_reset_def, imm_taint_def]
+QED
+
+Theorem ru_drop_alloca_pair:
+  ^drop_input /\ ^lo_facts /\ ^core_premises /\ i.inst_opcode = ALLOCA /\
+  step_inst fuel Ck i s = OK s1 ==>
+  ?t1 sites'. step_inst fuel C' i t = OK t1 /\
+    sites SUBMAP sites' /\ FDOM sites' SUBSET (a,i.inst_id) INSERT FDOM sites /\
+    ld_joint_core (dyn_floor Ck vs) lo D (a::MAP (\u. u.of_owner) U)
+      (occurrence_sites_step a B i s1) (occurrence_step a HP H i s1)
+      (step_prov PG G i s1) sites' fn' (step_taint i s s1 tn) s1 t1 /\
+    drop_saved C' sites' lo U stk ts /\
+    SORTED (\x y. y.vs_alloca_next <= x.vs_alloca_next) (t1::ts) /\
+    drop_frame sites' lo a fn fn' HP s1 t1
+Proof
+  strip_tac >> drule_all_then strip_assume_tac ru_drop_core_inputs >>
+  `wf_function fn /\ (!nm g. lookup_function nm Ck.ctx_functions = SOME g ==> wf_function g)` by
+    (drule_all ru_drop_statics >>
+     simp[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM] >>
+     metis_tac[lookup_function_MEM]) >>
+  `?amount out. i.inst_operands = [Lit amount] /\ i.inst_outputs = [out]` by
+    (qpat_x_assum `inst_wf i` mp_tac >> simp[inst_wf_def, LENGTH_EQ_NUM_compute] >> metis_tac[]) >>
+  `MEM i.inst_id (fn_ir_inst_ids fn')` by
+    (qpat_assum `MEM i (fn_insts fn')` (strip_assume_tac o REWRITE_RULE [fn_insts_def,fn_insts_blocks_MEM]) >>
+     simp[fn_ir_inst_ids_def,block_ir_inst_ids_def,MEM_FLAT,MEM_MAP] >>
+     qexists_tac `MAP (\j. j.inst_id) bb.bb_instructions` >> simp[MEM_MAP] >> metis_tac[]) >>
+  qhdtm_assum `drop_boundary` (strip_assume_tac o REWRITE_RULE [drop_boundary_def]) >>
+  `target:ir_function = fn'` by fs[] >> pop_assum SUBST_ALL_TAC >>
+  `mem_inv dload_headroom_ok Ck vs` by fs[src_inv_of_def] >>
+  `s1.vs_alloca_next < dimword (:256)` by
+    (drule_all ld_occurrence_alloca_headroom >> simp[] >> decide_tac) >>
+  `occurrence_allocas_ok B a s /\ ~MEM a (MAP (\u. u.of_owner) U)` by
+    fs[occurrence_annotation_ok_def] >>
+  `!id b c z. FLOOKUP sites id = SOME (b,c,z) ==> FLOOKUP B id = SOME (b,z)` by
+    fs[ld_joint_core_def] >>
+  drule_all drop_retained_alloca_lookup >> strip_tac >>
+  `ld_env_agree sites fn' H tn s t /\ ld_memory_agree sites lo tn.t_mem s.vs_memory t.vs_memory /\
+    lo <= t.vs_alloca_next /\ t.vs_alloca_next <= s.vs_alloca_next` by
+    fs[drop_frame_def, ld_joint_core_def] >>
+  `~is_terminator i.inst_opcode` by simp[is_terminator_def] >>
+  Cases_on `FLOOKUP s.vs_allocas i.inst_id`
+  >- suspend "fresh" >>
+  PairCases_on `x` >>
+  `?c. FLOOKUP t.vs_allocas i.inst_id = SOME (c,x1) /\
+       FLOOKUP sites (a,i.inst_id) = SOME (x0,c,x1)` by metis_tac[] >>
+  mp_tac (Q.INST [`inst` |-> `i`, `target` |-> `fn'`, `b` |-> `x0`, `z` |-> `x1`,
+    `C` |-> `Ck`] (SPEC_ALL drop_alloca_repeated_step)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choose_then `sp` (qx_choose_then `t1` strip_assume_tac)) >>
+  `sp:venom_state = s1` by fs[] >> pop_assum SUBST_ALL_TAC >>
+  suspend "repeated"
+QED
+
+Resume ru_drop_alloca_pair[fresh]:
+  `FLOOKUP B (a,i.inst_id) = NONE` by fs[occurrence_allocas_ok_def] >>
+  `(a,i.inst_id) NOTIN FDOM sites` by
+    (strip_tac >>
+     `?b c z. FLOOKUP sites (a,i.inst_id) = SOME (b,c,z)` by
+       (simp[FLOOKUP_DEF] >> Cases_on `sites ' (a,i.inst_id)` >> simp[] >>
+        Cases_on `r` >> simp[]) >>
+     `FLOOKUP B (a,i.inst_id) = SOME (b,z)` by res_tac >> gvs[]) >>
+  `FLOOKUP t.vs_allocas i.inst_id = NONE` by metis_tac[] >>
+  qabbrev_tac `sites1 = sites |+ ((a,i.inst_id),(s.vs_alloca_next,t.vs_alloca_next,w2n amount))` >>
+  mp_tac (Q.INST [`inst` |-> `i`, `target` |-> `fn'`, `C` |-> `Ck`,
+    `sites'` |-> `sites1`] (SPEC_ALL drop_alloca_fresh_step)) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp_tac bool_ss [Abbr`sites1`]]) >>
+  disch_then (qx_choose_then `sp` (qx_choose_then `t1` strip_assume_tac)) >>
+  `sp:venom_state = s1` by fs[] >> pop_assum SUBST_ALL_TAC >>
+  `s.vs_alloca_next + w2n amount <= dyn_floor Ck vs` by
+    (drule_all ld_alloca_successor_active >> strip_tac >>
+     drule_all o1LowerDloadRawBridgeTheory.ld_frame_raw_reachable >> strip_tac >>
+     `raw_reachable vs Ck fn inst2 (s1 with vs_inst_idx := SUC s.vs_inst_idx)` by
+       metis_tac[raw_reachable_next] >>
+     drule_all ld_raw_dyn_headroom >> simp[] >> decide_tac) >>
+  `s.vs_alloca_next + w2n amount < dimword (:256)` by fs[] >>
+  `ld_joint_geometry sites1 (FEMPTY : (num # num) |-> num # num) lo (a::MAP (\u. u.of_owner) U) /\
+    ld_dyn_floor_ok (dyn_floor Ck vs) lo sites1 (FEMPTY : (num # num) |-> num # num)` by
+    (drule_all (Q.INST [`bytes_n` |-> `w2n amount`] (SPEC_ALL drop_extend_geometry)) >>
+     simp[Abbr`sites1`]) >>
+  `occurrence_sites_step a B i s1 = B |+ ((a,i.inst_id),(s.vs_alloca_next,w2n amount))` by
+    simp[occurrence_sites_step_def,FLOOKUP_UPDATE] >>
+  `occurrence_env_ok (dyn_floor Ck vs) (occurrence_sites_step a B i s1)
+      (a::MAP (\u. u.of_owner) U) (occurrence_step a HP H i s1) (step_prov PG G i s1)` by
+    (drule occurrence_annotation_next >>
+     disch_then (qspecl_then [`s1`,`i`,`s.vs_inst_idx`,`fuel`,`Ck`] mp_tac) >>
+     simp[occurrence_annotation_ok_def]) >>
+  map_every (fn (ctx,pre,post) =>
+    mp_tac (Q.INST [`C` |-> ctx, `s` |-> pre, `s1` |-> post]
+      (SPEC_ALL ru_drop_alloca_fields)) >>
+    impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+    strip_tac) [(`Ck`,`s`,`s1`),(`C'`,`t`,`t1`)] >>
+  `tn.t_mem SUBSET (step_taint i s s1 tn).t_mem` by
+    (`exec_alloca i s amount = OK s1` by metis_tac[lower_dload_step_alloca] >>
+     drule_all exec_alloca_fresh_taint >> simp[step_taint_def,SUBSET_DEF]) >>
+  qexistsl_tac [`t1`,`sites1`] >> asm_rewrite_tac[] >>
+  rpt conj_tac
+  >- simp[Abbr`sites1`,SUBMAP_DEF,FLOOKUP_UPDATE,FLOOKUP_DEF]
+  >- simp[Abbr`sites1`]
+  >- (fs[ld_joint_core_def,ld_joint_local_fields_def,ld_shared_agree_def] >>
+      gvs[step_taint_def] >> rpt conj_tac
+      >- (simp[Abbr`sites1`,FLOOKUP_UPDATE] >> rw[] >> metis_tac[])
+      >> fs[ld_dyn_agree_def,SUBSET_DEF] >> metis_tac[])
+  >- simp[Abbr`sites1`,ru_drop_saved_extend]
+  >- (fs[sortingTheory.SORTED_DEF] >> Cases_on `ts` >> gvs[] >> decide_tac)
+  >>
+     fs[drop_frame_def,drop_control_def,ld_joint_allocas_def,ld_params_agree_def] >>
+     simp[Abbr`sites1`,FLOOKUP_UPDATE] >> rw[] >>
+     res_tac >> gvs[] >>
+     irule (Q.INST [`id` |-> `(a,i.inst_id)`] (SPEC_ALL ld_value_agree_extend)) >> simp[] >>
+     qpat_assum `!j. j < LENGTH t.vs_params ==>
+       ld_value_agree sites (if j < LENGTH HP then EL j HP else NONE) {}
+         (EL j s.vs_params) (EL j t.vs_params)` (qspec_then `k` (fn th =>
+           qpat_assum `k < LENGTH t.vs_params` (mp_tac o MP th))) >>
+     IF_CASES_TAC >> gvs[]
+QED
+
+Resume ru_drop_alloca_pair[repeated]:
+  `occurrence_sites_step a B i s1 = B` by
+    (`FLOOKUP B (a,i.inst_id) = SOME (x0,x1)` by metis_tac[] >>
+     pop_assum (fn looked =>
+       simp[occurrence_sites_step_def] >> irule FUPDATE_ELIM >> mp_tac looked) >>
+     Cases_on `(a,i.inst_id) IN FDOM B` >> fs[FLOOKUP_DEF]) >>
+  `occurrence_env_ok (dyn_floor Ck vs) B (a::MAP (\u. u.of_owner) U)
+      (occurrence_step a HP H i s1) (step_prov PG G i s1)` by
+    (drule occurrence_annotation_next >>
+     disch_then (qspecl_then [`s1`,`i`,`s.vs_inst_idx`,`fuel`,`Ck`] mp_tac) >>
+     simp[occurrence_annotation_ok_def]) >>
+  map_every (fn (ctx,pre,post) =>
+    mp_tac (Q.INST [`C` |-> ctx, `s` |-> pre, `s1` |-> post]
+      (SPEC_ALL ru_drop_alloca_fields)) >>
+    impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+    strip_tac) [(`Ck`,`s`,`s1`),(`C'`,`t`,`t1`)] >>
+  qexistsl_tac [`t1`,`sites`] >> simp[SUBSET_DEF] >>
+  gvs[ld_joint_core_def, ld_joint_local_fields_def, ld_shared_agree_def, drop_frame_def,
+      ld_joint_allocas_def, ld_params_agree_def, drop_control_def, step_taint_def] >>
+  Cases_on `ts` >> gvs[sortingTheory.SORTED_DEF] >>
+  rpt strip_tac >> res_tac >> simp[]
+QED
+
+Finalise ru_drop_alloca_pair[local]
 
 (* 3l. A retained ALLOCA, fresh or repeated.  Cites
    drop_retained_alloca_lookup, drop_alloca_repeated_step,
@@ -1272,7 +1535,24 @@ QED
 Theorem ru_drop_core_alloca:
   ^(core_step ``i.inst_opcode = ALLOCA`` boundary_kept)
 Proof
-  cheat
+  rpt strip_tac >> drule_all_then strip_assume_tac ru_drop_core_inputs >>
+  `?s1. step_inst fuel Ck i s = OK s1` by
+    (qpat_x_assum `inst_wf i` mp_tac >> simp[inst_wf_def,LENGTH_EQ_NUM_compute] >>
+     strip_tac >> Cases_on `FLOOKUP s.vs_allocas i.inst_id` >>
+     simp[step_inst_non_invoke,step_inst_base_opcode_eqs,exec_alloca_def,AllCaseEqs()] >>
+     PairCases_on `x` >> simp[]) >>
+  drule_all ru_drop_alloca_pair >> strip_tac >> asm_rewrite_tac[] >> simp[] >>
+  `wf_function fn` by
+    (drule_all ru_drop_statics >> simp[o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >> metis_tac[]) >>
+  `~is_terminator i.inst_opcode` by simp[is_terminator_def] >>
+  qhdtm_assum `drop_boundary` (strip_assume_tac o REWRITE_RULE [drop_boundary_def]) >>
+  `target:ir_function = fn'` by fs[] >> pop_assum SUBST_ALL_TAC >>
+  qhdtm_assum `drop_frame` (strip_assume_tac o REWRITE_RULE [drop_frame_def]) >>
+  qpat_assum `drop_frame sites' lo a fn fn' HP s1 t1`
+    (strip_assume_tac o REWRITE_RULE [drop_frame_def]) >>
+  mp_tac (Q.INST [`C` |-> `Ck`] (SPEC_ALL ru_drop_core_advance)) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]]) >>
+  strip_tac >> qexistsl_tac [`next`,`sites'`] >> gvs[]
 QED
 
 (* 3m. Block ends.  Models: ld_joint_branch_step, ld_joint_ret_step,
@@ -1398,7 +1678,39 @@ Theorem ru_drop_boundary_next:
         (t' with vs_inst_idx := SUC t.vs_inst_idx)
         n a U B HP (occurrence_step a HP H i s') sites ts
 Proof
-  cheat
+  rpt strip_tac >> drule_all_then strip_assume_tac ru_drop_core_inputs >>
+  `wf_function fn` by
+    (drule_all ru_drop_statics >> simp[o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >> metis_tac[]) >>
+  `i.inst_opcode = DALLOCA ==> dyn_floor Ck vs <= w2n s.vs_fmp` by
+    (strip_tac >>
+     `ctx_has_dalloca Ck` by
+       (simp[ctx_has_dalloca_def, EXISTS_MEM] >>
+        metis_tac[contextActiveInstPropsTheory.active_inst_mem_fn_insts]) >>
+     `allocas_below_fmp s` by
+       (fs[ptr_discipline_of_run_ok, ptr_run_ok_def] >> metis_tac[]) >>
+     `s.vs_initial_fmp = vs.vs_initial_fmp` by
+       metis_tac[ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp] >>
+     fs[dyn_floor_def, allocas_below_fmp_def]) >>
+  `((i.inst_opcode = ADD \/ i.inst_opcode = SUB) ==>
+    !o1 o2. i.inst_operands = [o1;o2] ==> op_prov G o1 = NONE \/ op_prov G o2 = NONE)` by
+    metis_tac[o2_frame_affine_provenance_exclusions,MEM] >>
+  `occurrence_sites_step a B i s' = B` by simp[occurrence_sites_step_def] >>
+  `~is_alloca_op i.inst_opcode` by (Cases_on `i.inst_opcode` >> fs[is_alloca_op_def]) >>
+  `s'.vs_allocas = s.vs_allocas /\ s'.vs_alloca_next = s.vs_alloca_next /\
+    t'.vs_allocas = t.vs_allocas /\ t'.vs_alloca_next = t.vs_alloca_next` by
+    (rpt conj_tac >> metis_tac[step_inst_non_invoke,step_inst_base_preserves_alloca_state]) >>
+  `s'.vs_params = s.vs_params /\ t'.vs_params = t.vs_params` by
+    metis_tac[venomInstPropsTheory.step_preserves_params] >>
+  qhdtm_assum `drop_boundary` (strip_assume_tac o REWRITE_RULE [drop_boundary_def]) >>
+  `target:ir_function = fn'` by fs[] >> pop_assum SUBST_ALL_TAC >>
+  qhdtm_assum `drop_frame` (strip_assume_tac o REWRITE_RULE [drop_frame_def]) >>
+  `SORTED (\x y. y.vs_alloca_next <= x.vs_alloca_next) (t'::ts)` by
+    (Cases_on `ts` >> gvs[sortingTheory.SORTED_DEF]) >>
+  mp_tac (Q.INST [`C` |-> `Ck`, `sites'` |-> `sites`, `s1` |-> `s'`, `t1` |-> `t'`]
+    (SPEC_ALL ru_drop_core_advance)) >>
+  impl_tac >- (rpt conj_tac >> gvs[ld_params_agree_def,ld_joint_allocas_def] >>
+               rpt strip_tac >> res_tac >> simp[]) >>
+  gvs[]
 QED
 
 (* 3. Both sides end the same way, and a step that goes on keeps the
@@ -1427,7 +1739,23 @@ Theorem ru_drop_core_step:
     | (Error e, Error e') => T
     | _ => F
 Proof
-  cheat
+  rpt strip_tac >>
+  Cases_on `i.inst_opcode = ALLOCA`
+  >- (drule_all ru_drop_core_alloca >>
+      disch_then (qspec_then `fuel` mp_tac) >>
+      Cases_on `step_inst fuel Ck i s` >> Cases_on `step_inst fuel C' i t` >>
+      simp[is_terminator_def]) >>
+  Cases_on `is_terminator i.inst_opcode`
+  >- (drule_all ru_drop_core_terminator >>
+      disch_then (qspec_then `fuel` mp_tac) >>
+      Cases_on `step_inst fuel Ck i s` >> Cases_on `step_inst fuel C' i t` >> simp[]) >>
+  drule_all ru_drop_core_next >> disch_then (qspec_then `fuel` mp_tac) >>
+  Cases_on `step_inst fuel Ck i s` >> Cases_on `step_inst fuel C' i t` >> simp[] >>
+  strip_tac >>
+  qpat_assum `Ck = _` (fn eq => qhdtm_x_assum `ld_joint_core`
+    (assume_tac o ONCE_REWRITE_RULE [GSYM eq])) >>
+  drule_all ru_drop_boundary_next >> strip_tac >>
+  qexistsl_tac [`next`,`sites`] >> gvs[occurrence_sites_step_def,SUBSET_DEF]
 QED
 
 (* 4. The provenance, taint and saved frames of such a step. *)
