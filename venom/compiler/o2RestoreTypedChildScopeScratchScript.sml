@@ -1967,3 +1967,28 @@ Theorem typed_child_full_window_fence:
 Proof
   cheat
 QED
+
+Theorem extend_capacity_quartet_in_function:
+  compile_extend_array ce dst loc elem cap sty vv st = ((),st') /\
+  fn_has_code st st' fn ==>
+  ?src sa staged sf bb k.
+    unwrap_value ce vv st = (src,sa) /\
+    stage_extend_source ce src sty elem sa = (staged,sf) /\
+    lookup_block bb.bb_label fn.fn_blocks = SOME bb /\
+    k + 3 < LENGTH bb.bb_instructions /\
+    (EL k bb.bb_instructions).inst_opcode = MLOAD /\
+    (EL k bb.bb_instructions).inst_operands = [staged] /\
+    (EL (k + 3) bb.bb_instructions).inst_opcode = ASSERT /\
+    (!v. staged = Var v ==> ^assert_capacity_shape (\j. EL j bb.bb_instructions) k (k + 3) v)
+Proof
+  strip_tac >> drule_all_then strip_assume_tac extend_array_code_cuts >>
+  `fn_has_code after_dst_len after_assert fn` by
+    (imp_res_tac emit_op_same_blocks >> imp_res_tac emit_void_same_blocks >>
+     gvs[fn_has_code_def, same_blocks_def, emitted_blocks_def]) >>
+  drule_all_then strip_assume_tac extend_capacity_assert_quartet >>
+  qexistsl_tac [`src`,`after_unwrap`,`staged`,`after_stage`,`bb`,
+    `LENGTH after_dst_len.cs_current_insts`] >>
+  drule simplifyCfgDefsTheory.lookup_block_member_label >> strip_tac >>
+  fs[get_instruction_def, AllCaseEqs(), mk_inst_def] >>
+  rpt strip_tac >> simp[] >> metis_tac[]
+QED
