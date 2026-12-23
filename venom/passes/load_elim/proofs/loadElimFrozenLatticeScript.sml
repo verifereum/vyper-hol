@@ -3369,7 +3369,7 @@ QED
 
 Finalise le_frozen_aligned_store_read_at
 
-Theorem le_frozen_aligned_source_store_at:
+Theorem le_frozen_aligned_source_store_at_result:
   wf_function original /\ fn_inst_wf original /\ wf_ssa original /\ first_block_no_phi original /\
   le_reachable_ssa original /\ fn_entry_state original os0 /\ le_sites_ok C original os0 /\
   FINITE R /\ affine_pointer_ops original R /\
@@ -3405,7 +3405,7 @@ Theorem le_frozen_aligned_source_store_at:
     fn = original /\ le_memory_copy_sources original ctx.lctx_bp graph /\
     (!v. bp_get_ptrs ctx.lctx_bp v <> [] ==> dfg_get_def live v = dfg_get_def ctx.lctx_dfg v)) /\
   ctx.lctx_config.lc_store = SOME i.inst_opcode /\ inst_wf i /\
-  ~s.vs_call_ctx.cc_static /\
+  (!u. step_inst k C i s <> Abort ExHalt_abort u) /\
   load_elim_inst (ctx with lctx_dfg := live) selected
     (df_at NONE (load_analyze ctx original) os.vs_current_bb os.vs_inst_idx) i =
     mk_nop_inst i ==>
@@ -3418,10 +3418,26 @@ Proof
   `?s'. step_inst k C i s = OK s'` by
     (gvs[le_configured_context_def, memory_config_def, storage_config_def,
          transient_config_def, dload_config_def, calldataload_config_def] >>
+     qpat_x_assum `!u. step_inst k C i s <> Abort ExHalt_abort u`
+       (mp_tac o ONCE_REWRITE_RULE [step_inst_def]) >>
+     Cases_on `s.vs_call_ctx.cc_static` >>
      simp[Once step_inst_def, step_inst_base_opcode_eqs, exec_write2_def,
           eval_operands_def]) >>
   pop_assum strip_assume_tac >> qexists_tac `s'` >> simp[] >>
   irule le_configured_redundant_store_state >> metis_tac[]
+QED
+
+Theorem le_frozen_aligned_source_store_at:
+  ^(subst [``!u. step_inst k C i s <> Abort ExHalt_abort u`` |->
+           ``~(s:venom_state).vs_call_ctx.cc_static``]
+      (concl le_frozen_aligned_source_store_at_result))
+Proof
+  strip_tac >>
+  `!u. step_inst k C i s <> Abort ExHalt_abort u` by
+    (gvs[le_configured_context_def, memory_config_def, storage_config_def,
+         transient_config_def, dload_config_def, calldataload_config_def] >>
+     simp[Once step_inst_def, step_inst_base_opcode_eqs, exec_write2_def, AllCaseEqs()]) >>
+  drule_all le_frozen_aligned_source_store_at_result >> simp[]
 QED
 
 Theorem le_frozen_predecessor_phi_operand:

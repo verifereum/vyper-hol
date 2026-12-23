@@ -4,6 +4,7 @@
  *)
 Theory o2AbortLift
 Ancestors
+  requestCutAbortBound dftFinitePacketReachability dftGasFromListTraceDefs
   contextRawReachable contextCodegenRel loadElimOccurrence o1PassContract venomWf
   venomExecSemantics venomInst venomState list
 
@@ -43,17 +44,6 @@ Proof
   cheat
 QED
 
-(* The context form.  Moved proof, not new: the words and the proof are those
-   of shadow_raw_reachable_abort, local in o2StaticShadowRow, which leaves
-   there. *)
-Theorem raw_reachable_abort_run_context:
-  EVERY wf_function C.ctx_functions /\ raw_reachable vs C fn i s /\
-  step_inst k C i s = Abort a u ==>
-  ?n. run_context n C vs = Abort a u
-Proof
-  cheat
-QED
-
 (* From the context's run to a function it enters, the entry function or a
    callee: if the context's run never halts exceptionally, neither does the
    function's.  The functions entered are those fn_entry_inv admits, from the
@@ -64,5 +54,12 @@ Theorem run_context_no_exceptional_halt_entry:
   (!fuel u. run_context fuel C vs <> Abort ExHalt_abort u) ==>
   !fuel u. run_blocks fuel C g s0 <> Abort ExHalt_abort u
 Proof
-  cheat
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  qpat_assum `run_blocks _ _ _ _ = Abort ExHalt_abort _`
+    (strip_assume_tac o Q.SPECL [`[]`, `0`] o MATCH_MP (cj 3 shadow_abort_visit_exists)) >>
+  rename1 `i.inst_opcode <> INVOKE` >>
+  rename1 `step_inst_base i s = Abort ExHalt_abort u` >>
+  `raw_reachable vs C fn i s` by metis_tac[cj 3 trace_raw_reachable] >>
+  `step_inst 0 C i s = Abort ExHalt_abort u` by simp[step_inst_non_invoke] >>
+  drule_all raw_reachable_abort_run_context >> metis_tac[]
 QED

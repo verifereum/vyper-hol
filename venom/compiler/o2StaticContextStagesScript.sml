@@ -50,17 +50,6 @@ val stage_results = ``
 
 (* ===== LoadElimination ===== *)
 
-(* The one step that reads the flag: a store found redundant.  The words of
-   le_frozen_aligned_source_store_at, with ~cc_static replaced by a condition
-   on the result of this same step. *)
-Theorem le_frozen_aligned_source_store_at_result:
-  ^(with_premise ``~(s:venom_state).vs_call_ctx.cc_static``
-      ``!u. step_inst k C i s <> Abort ExHalt_abort u``
-      le_frozen_aligned_source_store_at)
-Proof
-  cheat
-QED
-
 (* Positions 16 and 25.  The separation of static sites is derived inside, as
    at a non-static entry. *)
 Theorem le_run_stage_cond:
