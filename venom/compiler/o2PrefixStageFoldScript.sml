@@ -348,7 +348,48 @@ Theorem o2_prefix_ru:
   src_inv_of F o2_ptr_ok D (all_at C form k) vs' /\
   ^(revert k1 k vs vs') /\ ^(prefix k1 k (filtered (ru_del k)) vs vs')
 Proof
-  cheat
+  strip_tac >>
+  `^(pad_in (at k1) keep_del vs vs')` by
+    (rpt gen_tac >> strip_tac >>
+     qabbrev_tac `es = gas_events_blocks fuel (all_at C form (k - 1)) fn ^(entry vs ``lbl:string``)` >>
+     `!e. MEM e es ==> (^keep_del e <=> ^(ru_del k) e)` by
+       (rpt strip_tac >> irule o2_ru_deleted_bridge >> metis_tac[Abbr `es`]) >>
+     drule gas_event_pad_cong >> disch_then (qspecl_then [`vs.vs_gas_readings`,`vs'.vs_gas_readings`] SUBST1_TAC) >>
+     simp[Abbr `es`] >> first_x_assum irule >> simp[]) >>
+  `ctx_sim_fuel I D (all_at C form (k - 1)) ^keep_ctx vs vs' /\
+   src_inv_of F o2_ptr_ok D ^keep_ctx vs' /\
+   ^(revert_in (at k1) keep_ctx vs vs') /\
+   ^(prefix_in (at k1) keep_ctx (filtered keep_del) vs vs')` by
+    (irule o2_prefix_keep >> (metisTools.METIS_TAC [])) >>
+  `ctx_sim_fuel I D ^keep_ctx (all_at C form k) vs' vs' /\
+   src_inv_of F o2_ptr_ok D (all_at C form k) vs' /\
+   ^(revert_in keep_ctx (at k) vs' vs') /\
+   ^(prefix_in keep_ctx (at k) same vs' vs')` by
+    (irule o2_prefix_drop >> metis_tac[]) >>
+  conj_tac >- (drule_all ctx_sim_fuel_trans >> simp[combinTheory.I_o_ID]) >>
+  conj_tac >- simp[] >>
+  conj_tac >- metis_tac[] >>
+  rpt gen_tac >> strip_tac >>
+  qabbrev_tac `mid = remove_unused_function_with remove_unused_keep_alloca_op fn` >>
+  `lookup_function name (^keep_ctx).ctx_functions = SOME mid` by
+    simp[removeUnusedCorrectnessProofsTheory.lookup_function_ru_context,Abbr `mid`] >>
+  `fn_entry_label mid = SOME lbl` by
+    simp[removeUnusedCorrectnessProofsTheory.ru_function_entry_label,Abbr `mid`] >>
+  qpat_assum `^(prefix_in (at k1) keep_ctx (filtered keep_del) vs vs')`
+    (qspecl_then [`name`,`fn`,`mid`,`lbl`,`lbl`,`fuel`] mp_tac) >>
+  impl_tac >- simp[] >>
+  disch_then (qx_choose_then `fuel_mid` (qx_choose_then `extra_mid` assume_tac)) >>
+  qpat_assum `^(prefix_in keep_ctx (at k) same vs' vs')`
+    (qspecl_then [`name`,`mid`,`fn'`,`lbl`,`lbl'`,`fuel_mid`] mp_tac) >>
+  impl_tac >- simp[removeUnusedProofsTheory.remove_unused_context_with_def] >>
+  disch_then (qx_choose_then `fuel_out` (qx_choose_then `extra_out` assume_tac)) >>
+  qexistsl_tac [`fuel_out`,`extra_mid ++ extra_out`] >>
+  qabbrev_tac `es = gas_events_blocks fuel (all_at C form (k - 1)) fn ^(entry vs ``lbl:string``)` >>
+  `!e. MEM e es ==> (^keep_del e <=> ^(ru_del k) e)` by
+    (rpt strip_tac >> irule o2_ru_deleted_bridge >> metis_tac[Abbr `es`]) >>
+  `^(filtered keep_del ``es:(string # num) list``) = ^(filtered (ru_del k) ``es:(string # num) list``)` by
+    (pure_rewrite_tac[rich_listTheory.FILTER_EQ] >> BETA_TAC >> metis_tac[]) >>
+  simp[APPEND_ASSOC]
 QED
 
 (* ConcretizeMemLoc at 37 gives the static row the stretch root takes. *)
