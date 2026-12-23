@@ -7133,6 +7133,24 @@ Proof
   cheat
 QED
 
+Triviality ru_events_entered_equations:
+  !fn s0 s bb n ctx. enters_block fn s0 s /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
+  run_blocks (SUC n) ctx fn s0 =
+    (case exec_block n ctx bb s of OK u => run_blocks n ctx fn u | r => r) /\
+  gas_events_blocks (SUC n) ctx fn s0 = gas_events_block n ctx fn.fn_name bb s ++
+    (case exec_block n ctx bb s of OK u => gas_events_blocks n ctx fn u | _ => [])
+Proof
+  rpt gen_tac >> simp[enters_block_def] >> strip_tac >>
+  `s_phi.vs_current_bb = s0.vs_current_bb` by metis_tac[eval_phis_preserves_current_bb] >>
+  gvs[] >>
+  Cases_on `exec_block n ctx bb (s_phi with vs_inst_idx := phi_prefix_length bb.bb_instructions)` >>
+  (conj_tac
+   >- (CONV_TAC (LHS_CONV (REWR_CONV run_blocks_def)) >> simp[] >>
+       metis_tac[venomExecProofsTheory.exec_block_OK_not_halted]) >>
+   CONV_TAC (LHS_CONV (REWR_CONV gas_events_blocks_def)) >> simp[]) >>
+  metis_tac[venomExecProofsTheory.exec_block_OK_not_halted]
+QED
+
 (*
   Cut 4. Free HOL variables: none.
   Suppliers: ru_drop_entry, ru_drop_branch_entry, enters_block_def,
@@ -7147,8 +7165,113 @@ Theorem ru_drop_events_entered:
     (!n. n < fuel ==> (^ru_events_block_at n) /\ (^ru_events_run_at n)) ==>
     ^ru_events_run_at fuel
 Proof
-  cheat
+  BETA_TAC >> rpt gen_tac >> disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
+  rpt gen_tac >> disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
+  Cases_on `fuel` >- simp[run_blocks_def,gas_events_blocks_def] >>
+  rename1 `gas_events_blocks (SUC n) Ck fn s0` >>
+  `frame_reachable F vs Ck stk PG G tn fn i s` by
+    metis_tac[frame_reachable_while_unrestricted] >>
+  `o1_ctx_shape_at ShapeO2 Ck /\ o1_ctx_shape_at ShapeO2 C'` by
+    metis_tac[ru_drop_statics] >>
+  `MEM fn Ck.ctx_functions /\ MEM fn' C'.ctx_functions` by
+    metis_tac[frame_reachable_functions_member] >>
+  `wf_function fn /\ wf_function fn'` by fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >>
+  `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by
+    metis_tac[ld_wf_enters_block_fetch] >>
+  `?bb'. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb'` by
+    metis_tac[ld_wf_enters_block_fetch] >>
+  qpat_assum `!m. m < SUC n ==> _` (qspec_then `n` mp_tac) >>
+  impl_tac >- simp[] >> disch_then (CONJUNCTS_THEN2
+    (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,`stk'`,`PG'`,`G'`,`tn'`,`fn'`,`j`,`t`,`bb`,`bb'`] mp_tac)
+    assume_tac) >>
+  impl_tac >- (BETA_TAC >> asm_rewrite_tac[]) >>
+  disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
+  mp_tac (Q.SPECL [`fn`,`s0`,`s`,`bb`,`n`,`Ck`] ru_events_entered_equations) >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  mp_tac (Q.SPECL [`fn'`,`t0`,`t`,`bb'`,`n`,`C'`] ru_events_entered_equations) >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  mp_tac (Q.INST [`C` |-> `C`,`Ck` |-> `Ck`,`C'` |-> `C'`,`vs` |-> `vs`,
+    `lo` |-> `lo`,`D` |-> `D`,`rpolicy` |-> `rpolicy`,`view` |-> `view`] (cj 3 ru_drop_entry)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  qpat_x_assum `Ck = _` kall_tac >>
+  `!p q. isPREFIX p q ==> isPREFIX p (q ++
+    (case exec_block n C' bb' t of OK u => gas_events_blocks n C' fn' u | _ => []))` by
+    metis_tac[rich_listTheory.IS_PREFIX_TRANS,rich_listTheory.IS_PREFIX_APPEND3] >>
+  Cases_on `exec_block n Ck bb s` >> simp[]
+  >- suspend "jump"
+  >> suspend "return"
 QED
+
+Resume ru_drop_events_entered[return]:
+  rename1 `exec_block n Ck bb s = IntRet rv u` >>
+  qpat_assum `!r e. IntRet rv u = IntRet r e ==> _`
+    (qspecl_then [`rv`,`u`] mp_tac) >>
+  impl_tac >- REFL_TAC >>
+  strip_tac >>
+  rename1 `exec_block n C' bb' t = IntRet rv' u'` >>
+  map_every qexists_tac [`rv'`,`u'`,`n`,`G1`,`tn1`,`i1`,`s1`,`G1'`,`tn1'`,`t1`] >> simp[]
+QED
+
+Resume ru_drop_events_entered[jump]:
+  rename1 `exec_block n Ck bb s = OK u` >>
+  qpat_assum `!r. OK u = OK r ==> _`
+    (qspec_then `u` mp_tac) >>
+  impl_tac >- REFL_TAC >>
+  strip_tac >>
+  rename1 `exec_block n C' bb' t = OK u'` >>
+  simp[] >>
+  Cases_on `?x1. enters_block fn u x1`
+  >- (pop_assum strip_assume_tac >> suspend "next_entry") >>
+  `gas_events_blocks n Ck fn u = [] /\
+    !rv e. run_blocks n Ck fn u <> IntRet rv e` by
+    (qpat_assum `~(?x1. enters_block fn u x1)` mp_tac >>
+     rpt (pop_assum kall_tac) >>
+     Cases_on `n` >> simp[Once run_blocks_def,Once gas_events_blocks_def,enters_block_def] >>
+     Cases_on `lookup_block u.vs_current_bb fn.fn_blocks` >> simp[] >>
+     rename1 `lookup_block u.vs_current_bb fn.fn_blocks = SOME b` >>
+     strip_tac >>
+     `?err. eval_phis u b.bb_instructions = Error err` by
+       metis_tac[eval_phis_ok_or_error_defs] >>
+     simp[]) >>
+  simp[]
+QED
+
+Resume ru_drop_events_entered[next_entry]:
+  `~u.vs_halted /\ ~u'.vs_halted` by metis_tac[venomExecProofsTheory.exec_block_OK_not_halted] >>
+  `?p1. active_inst fn p1 x1` by metis_tac[ld_wf_enters_block_fetch] >>
+  qpat_assum `!stk PG G tn fn i s stk' PG' G' tn' fn' t s' s1 i1 fuel. _`
+    (qspecl_then [`stk`,`PG`,`G1`,`tn1`,`fn`,`i1`,`s1`,
+    `stk'`,`PG'`,`G1'`,`tn1'`,`fn'`,`t1`,`u`,`x1`,`p1`,`n`] mp_tac) >>
+  impl_tac >- (BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choosel_then [`v`,`y1`] strip_assume_tac) >>
+  `v = u'` by fs[] >>
+  qpat_x_assum `v = u'` SUBST_ALL_TAC >>
+  `?q1. active_inst fn' q1 y1` by metis_tac[ld_wf_enters_block_fetch] >>
+  `frame_reachable_while F ^not_stopped vs Ck stk PG (entry_prov fn u G1)
+    (entry_taint_vars fn u tn1) fn p1 x1` by
+    (irule frame_reachable_while_block >> BETA_TAC >>
+     metis_tac[o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active,frame_reachable_while_unrestricted]) >>
+  `frame_reachable F vs C' stk' PG' G1' tn1' fn' i1 t1` by
+    (qpat_assum `ru_drop_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+       (ACCEPT_TAC o CONJUNCT2 o REWRITE_RULE [ru_drop_inv_def])) >>
+  `active_inst fn' i1 t1` by
+    (irule o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active >>
+     metis_tac[]) >>
+  `frame_reachable F vs C' stk' PG' (entry_prov fn' u' G1')
+    (entry_taint_vars fn' u' tn1') fn' q1 y1` by
+    (irule frame_reachable_block >> simp[] >> qexistsl_tac [`n`,`i1`,`t1`] >> simp[]) >>
+  `~^(after_copy ``fn:ir_function`` ``x1:venom_state``)` by
+    (spose_not_then strip_assume_tac >>
+     `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+     drule_all concretizePtrCoverageStaticMemTheory.enters_block_before_revert_window >> decide_tac) >>
+  qpat_assum `!stk PG G tn fn i s stk' PG' G' tn' fn' j t s0 t0. _`
+    (qspecl_then [`stk`,`PG`,`entry_prov fn u G1`,`entry_taint_vars fn u tn1`,`fn`,`p1`,`x1`,
+      `stk'`,`PG'`,`entry_prov fn' u' G1'`,`entry_taint_vars fn' u' tn1'`,`fn'`,`q1`,`y1`,`u`,`u'`] mp_tac) >>
+  impl_tac >- (BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  simp[rich_listTheory.IS_PREFIX_APPENDS]
+QED
+
+Finalise ru_drop_events_entered
 
 Theorem ru_drop_events_mutual:
   ^drop_input /\ ^lo_facts /\ ^drop_stop_clause ==>
