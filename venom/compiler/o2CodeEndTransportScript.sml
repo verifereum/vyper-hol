@@ -210,3 +210,46 @@ Theorem static_shadow_code_end_offset_ok:
 Proof
   cheat
 QED
+
+(* ===== The whole walk at a static entry ===== *)
+
+(* The bound at the output for a static entry vs_out and pointers to any
+   label.  The stages' entries w are given, so the theorem that builds the
+   walk uses its own.  The walk is taken at the shadow from 26, where
+   LowerDload gives birth to the bound, to DFT's input at 58, whose readings
+   rds and oracle orc are those of o2_dft_stage_static_shadow. *)
+Theorem o2_code_end_offset_ok_static_walk:
+  vs_out.vs_call_ctx.cc_static /\
+  (!k. 26 <= k /\ k < LENGTH o2_fn_passes ==>
+       ctx_pass_stage rpolicy (EL k o2_fn_passes)
+         (walk_view_at ShapeO2 o2_fn_row_no_djmp rpolicy (SUC k)
+            (DROP (SUC k) o2_fn_passes)) (stage k) (stage (SUC k))) /\
+  (!k. 26 <= k /\ k <= LENGTH o2_fn_passes ==>
+       o1_ctx_shape_at ShapeO2 (stage k) /\
+       EVERY (o2_fn_row_no_djmp k) (stage k).ctx_functions) /\
+  w 27 = w 26 /\ w 58 = static_shadow vs_out with vs_gas_readings := rds /\
+  (!k. 26 < k /\ k < 58 ==>
+       copy_pull_back (stage k) (w k) (stage (SUC k)) (w (SUC k))) /\
+  dead_wf D /\ o1_run_state_ok (w 26) /\ src_inv_of F o2_ptr_ok D (stage 26) (w 26) /\
+  callee_first names (stage 26).ctx_functions /\
+  mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
+    s.vs_code = (w 26).vs_code /\
+    s.vs_data_section = (w 26).vs_data_section) (stage 26) (w 26) /\
+  LENGTH (w 26).vs_data_section < dimword (:256) DIV 2 /\
+  label_flow_own_ok_at ShapeO2 (stage 26) /\
+  (!fn l z x. MEM fn (stage 26).ctx_functions ==> ~data_ptr_var fn l z x) /\
+  ctx_labels_bound (stage 58) vs_out.vs_labels /\
+  o1_run_state_ok (static_shadow vs_out) /\
+  (!fuel. gas_res_rel
+     (run_context fuel (stage 58) (static_shadow vs_out with vs_gas_readings := rds))
+     (ev_context orc fuel (stage 58) (static_shadow vs_out))) /\
+  (!p d fn inst t. ev_reachable orc (static_shadow vs_out) (stage 58) p d fn inst t ==>
+     ?ws. raw_reachable (static_shadow vs_out with vs_gas_readings := rds)
+            (stage 58) fn inst (t with vs_gas_readings := ws)) /\
+  (!fn inst t. raw_reachable (static_shadow vs_out) (stage 59) fn inst t ==>
+     ?p d. ev_reachable orc (static_shadow vs_out) (stage 59) p d fn inst
+             (t with vs_gas_readings := (static_shadow vs_out).vs_gas_readings)) ==>
+  code_end_offset_ok_at ShapeO2 (raw_reachable vs_out) (stage (LENGTH o2_fn_passes))
+Proof
+  cheat
+QED

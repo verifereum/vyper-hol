@@ -4,7 +4,8 @@
  * still to be supplied, not a result.
  *
  *   1  o2_dft_stage                        position 59, with a halting CREATE
- *      o2_dft_stage_static_shadow          the same at a static entry's shadow
+ *      dft_gas_replay_witness_static_shadow, o2_dft_stage_static_shadow
+ *                                          the same at a static entry's shadow
  *      o2_unit_codecopy_labels_bound       its CODECOPY label premise
  *   2  o2_pipeline_static_write_free       static entry, whole pipeline
  *   3  function_inliner_fuel_terminates    the use of the inliner's fuel map
@@ -25,8 +26,6 @@
  *                                          the driver's code layout at the entry
  *  13  o2_pin_walk_input_row               the function row at the walk's input
  *  14  o2_prune_sim                        the prune before the walk
- *  15  o2_pipeline_code_end_offset_ok_static
- *                                          the label pointer bounds at a CODECOPY
  *)
 Theory o2DriverOwedRows
 Ancestors
@@ -117,9 +116,38 @@ Proof
   cheat
 QED
 
+(* One oracle and one reading list serve DFT at a static state and at its
+   shadow. *)
+Theorem dft_gas_replay_witness_static_shadow:
+  ctx_pass_stage rpolicy (CFP_Simple VP_DFT) view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\ vs.vs_call_ctx.cc_static ==>
+  ?orc rds. FINITE {e | orc e <> 0w} /\
+    !s. s = vs \/ s = static_shadow vs ==>
+      (!fuel. gas_res_rel (run_context fuel C' s) (ev_context orc fuel C' s)) /\
+      (!fn inst t. raw_reachable s C' fn inst t ==>
+         ?p d. ev_reachable orc s C' p d fn inst
+                 (t with vs_gas_readings := s.vs_gas_readings) /\
+               gas_ahead_agree orc p d fn t) /\
+      (!fuel. gas_res_rel (run_context fuel C (s with vs_gas_readings := rds))
+                (ev_context orc fuel C s)) /\
+      (!p d fn inst t. ev_reachable orc s C p d fn inst t ==>
+         ?ws. raw_reachable (s with vs_gas_readings := rds) C fn inst
+                (t with vs_gas_readings := ws))
+Proof
+  cheat
+QED
+
+(* The witness's body, orc and rds free. *)
+val gas_witness =
+  dft_gas_replay_witness_static_shadow |> concl |> strip_forall |> snd
+  |> dest_imp |> snd |> strip_exists |> snd;
+
 (* At a static entry DFT owes one choice of readings for the shadow, where
    the stage runs, and for the static state itself, whose simulation gives
-   the static-write carry (static_shadow_carry_of_static_sim).  The label
+   the static-write carry (static_shadow_carry_of_static_sim).  The oracle
+   and the readings are the witness's own and are given with its facts:
+   o2_code_end_offset_ok_static_walk needs those facts and the stage at one
+   rds, and two existentials cannot be joined afterwards.  The label
    premises are ctx_labels_bound, which leaves CODECOPY out, and the CODECOPY
    premise of dft_ctx_replay_gas_wave_witness, which
    o2_unit_codecopy_labels_bound gives.  The driver has both from the unit's
@@ -132,7 +160,8 @@ Theorem o2_dft_stage_static_shadow:
      inst.inst_opcode = CODECOPY /\ MEM (Label l) inst.inst_operands ==>
      l IN FDOM vs.vs_labels) /\
   o1_run_state_ok (static_shadow vs) /\ vs.vs_call_ctx.cc_static ==>
-  ?rds.
+  ?orc rds.
+    ^gas_witness /\
     ^(dft_stage_at ``static_shadow vs``) /\
     !D. dead_wf D ==> ctx_sim_fuel I D C C' (vs with vs_gas_readings := rds) vs
 Proof
@@ -216,11 +245,11 @@ val own_carries = ``
    the carry of static-write freedom: the output's shadow executes no
    static-write instruction unless the input's does or the input's run
    halts exceptionally.  Both are given at one vs_in, with the driver's
-   memory arm at the shadows and the label pointer bounds of
-   o2_pipeline_code_end_offset_ok_static: a second, separately chosen vs_in
-   would not serve the static row.  The carry is one per pass, by
-   own_carries or by static_shadow_carry_of_static_sim at the shadow with the
-   flag set, joined by static_shadow_carry_trans. *)
+   memory arm at the shadows and the two label pointer bounds, which
+   o2_code_end_offset_ok_static_walk gives on the walk that chose vs_in: a
+   second, separately chosen vs_in would not serve the static row.  The carry
+   is one per pass, by own_carries or by static_shadow_carry_of_static_sim at
+   the shadow with the flag set, joined by static_shadow_carry_trans. *)
 Theorem o2_pipeline_static_write_free:
   ^driver_hyps /\ vs_out.vs_call_ctx.cc_static /\ ^own_carries ==>
   ?vs_in.
@@ -575,55 +604,6 @@ Theorem o2_prune_sim:
              run_context fuel (prune_unit_fcg_unreachable unit fcg).cu_context vs) /\
   !vs. mem_inv M unit.cu_context vs ==>
        mem_inv M (prune_unit_fcg_unreachable unit fcg).cu_context vs
-Proof
-  cheat
-QED
-
-(* ===== 15. The label pointer bounds of the output ===== *)
-
-(* The entry and the source rows of o2_pipeline_static_write_free, read off
-   that text, with the label pointer bounds alone as the result. *)
-val static_entry_code_end =
-  let
-    val (vs_in, body) = o2_pipeline_static_write_free |> concl |> strip_forall
-      |> snd |> dest_imp |> snd |> dest_exists
-    val (entry, rest) = dest_conj body
-    val (dead, rest) = dest_forall rest
-    val (rows, results) = dest_imp rest
-  in
-    mk_exists (vs_in, mk_conj (entry,
-      mk_forall (dead, mk_imp (rows, last (strip_conj results)))))
-  end;
-
-(* o1_pipeline_code_end_offset_ok_static_abort_fixed at the O2 pipeline, for a
-   static entry and pointers to any label.  The walk's stages and the readings
-   rds of DFT's input are given, and the three facts of orc and rds are those
-   of dft_gas_replay_witness_static_shadow at the shadow, where the walk is
-   taken.  The source entry reads a list padded where RemoveUnused deletes a
-   GAS, so it is not vs_out at rds but some vs_in. *)
-Theorem o2_pipeline_code_end_offset_ok_static:
-  ^driver_hyps /\ vs_out.vs_call_ctx.cc_static /\
-  walk_pre.cu_context.ctx_entry = SOME entry /\
-  stage 0 = (prune_unit_fcg_unreachable walk_pre
-               (fcg_analyze walk_pre.cu_context)).cu_context /\
-  stage (LENGTH o2_fn_passes) = out.po_unit.cu_context /\
-  (!k. k < LENGTH o2_fn_passes ==>
-       ctx_pass_stage rpolicy (EL k o2_fn_passes)
-         (walk_view_at ShapeO2 o2_fn_row_no_djmp rpolicy (SUC k)
-            (DROP (SUC k) o2_fn_passes)) (stage k) (stage (SUC k))) /\
-  (!k. k <= LENGTH o2_fn_passes ==> o1_ctx_shape_at ShapeO2 (stage k)) /\
-  (!k. k <= LENGTH o2_fn_passes ==>
-       EVERY (o2_fn_row_no_djmp k) (stage k).ctx_functions) /\
-  (!fuel. gas_res_rel
-     (run_context fuel (stage 58) (static_shadow vs_out with vs_gas_readings := rds))
-     (ev_context orc fuel (stage 58) (static_shadow vs_out))) /\
-  (!p d fn inst t. ev_reachable orc (static_shadow vs_out) (stage 58) p d fn inst t ==>
-     ?ws. raw_reachable (static_shadow vs_out with vs_gas_readings := rds)
-            (stage 58) fn inst (t with vs_gas_readings := ws)) /\
-  (!fn inst t. raw_reachable (static_shadow vs_out) (stage 59) fn inst t ==>
-     ?p d. ev_reachable orc (static_shadow vs_out) (stage 59) p d fn inst
-             (t with vs_gas_readings := (static_shadow vs_out).vs_gas_readings)) ==>
-  ^static_entry_code_end
 Proof
   cheat
 QED

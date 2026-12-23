@@ -359,27 +359,6 @@ Proof
   cheat
 QED
 
-(* One oracle and one reading list serve DFT at a static state and at its
-   shadow. *)
-Theorem dft_gas_replay_witness_static_shadow:
-  ctx_pass_stage rpolicy (CFP_Simple VP_DFT) view C C' /\
-  o1_ctx_shape_at ShapeO2 C /\ vs.vs_call_ctx.cc_static ==>
-  ?orc rds. FINITE {e | orc e <> 0w} /\
-    !s. s = vs \/ s = static_shadow vs ==>
-      (!fuel. gas_res_rel (run_context fuel C' s) (ev_context orc fuel C' s)) /\
-      (!fn inst t. raw_reachable s C' fn inst t ==>
-         ?p d. ev_reachable orc s C' p d fn inst
-                 (t with vs_gas_readings := s.vs_gas_readings) /\
-               gas_ahead_agree orc p d fn t) /\
-      (!fuel. gas_res_rel (run_context fuel C (s with vs_gas_readings := rds))
-                (ev_context orc fuel C s)) /\
-      (!p d fn inst t. ev_reachable orc s C p d fn inst t ==>
-         ?ws. raw_reachable (s with vs_gas_readings := rds) C fn inst
-                (t with vs_gas_readings := ws))
-Proof
-  cheat
-QED
-
 (* ===== Facts of the shadow that hold at the static state ===== *)
 
 (* The memory rows of a stage do not read the static flag. *)
