@@ -976,6 +976,18 @@ Proof
   simp[] >> metis_tac[]
 QED
 
+Theorem restore_typed_store_guarded_positions:
+  ~is_word_type elem /\ ~(is_bytestring_type elem /\ is_bytestring_type src_ty) /\
+  ~acyclic_struct_metadata cenv.ce_struct_fields /\
+  compile_store_memory_typed cenv dst elem src src_ty st = ((),st') /\
+  ^restore_copy_cut fn closing r v st st' ==>
+  inl_restore_redefined_before_use fn closing r {v}
+Proof
+  BETA_TAC >> strip_tac >>
+  drule_all restore_typed_store_invalid_counter >>
+  fs[not_fresh_at_def]
+QED
+
 (* Instance (1), temporary text for assembly. *)
 Theorem restore_typed_store_positions:
   compile_store_memory_typed cenv dst elem src src_ty st = ((),st') /\

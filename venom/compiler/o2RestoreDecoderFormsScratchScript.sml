@@ -788,6 +788,15 @@ val extend_typed_store_positions_fold_text = ``
     inl_restore_redefined_before_use fn closing r {v}
 ``;
 
+Theorem extend_typed_store_positions_fold:
+  ^extend_typed_store_positions_fold_text
+Proof
+  BETA_TAC >> strip_tac >> rpt gen_tac >> strip_tac >>
+  `(!x. dst_elem = Var x ==> not_fresh_at sc x) /\
+   (!x. src_elem = Var x ==> not_fresh_at sc x)` by metis_tac[] >>
+  metis_tac[]
+QED
+
 val extend_slot_copy_operand_allocation_text = ``
   !staged old_len count_op sum_len bound fits dst field_offset elem_size
       src_data dst_data off dst_slot sa sb sc sd se sf sg sh before_copy.
