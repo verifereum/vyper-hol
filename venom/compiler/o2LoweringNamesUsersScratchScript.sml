@@ -1772,8 +1772,10 @@ val scoped_restore_at = ``
     (EL r closing.bb_instructions).inst_opcode = SETFMP ==>
     ?opening a mids start finish. extend_restore_ok fn.fn_blocks opening a mids closing r /\
       peak_scoped_extend_run mods start finish
-        (EL a opening.bb_instructions) (EL r closing.bb_instructions) /\
-      fn_has_code start finish fn
+        (EL a opening.bb_instructions)
+        (inl_restore_interior opening a mids closing r) (EL r closing.bb_instructions) /\
+      fn_has_code start finish fn /\
+      (!inst. MEM inst (fn_insts fn) ==> MEM inst (state_insts finish))
 ``;
 
 Triviality finish_linked_unit_scoped_restore:
@@ -1943,7 +1945,38 @@ Theorem lowered_unit_setfmp_extend_anchored_cut:
     ^restore_extend_window_cut fn opening a mids closing r st st' /\
     ^restore_extend_cut fn opening a closing r st st'
 Proof
-  cheat
+  BETA_TAC >> strip_tac >>
+  `?opening a mids start finish. extend_restore_ok fn.fn_blocks opening a mids closing r /\
+      peak_scoped_extend_run mods start finish (EL a opening.bb_instructions)
+        (inl_restore_interior opening a mids closing r) (EL r closing.bb_instructions) /\
+      fn_has_code start finish fn /\
+      (!inst. MEM inst (fn_insts fn) ==> MEM inst (state_insts finish))` by
+    (Cases_on `deploy` >> gvs[]
+     >- (drule_all (BETA_RULE lowered_deploy_unit_scoped_restore) >> simp[]) >>
+     drule_all (BETA_RULE lowered_runtime_unit_scoped_restore) >> simp[]) >>
+  pop_assum (strip_assume_tac o BETA_RULE) >>
+  rename1 `compile_extend_array ce dst loc elem cap sty vv es = ((),es')` >>
+  rename1 `fn_has_code start end_state fn` >>
+  `fn_has_code es es' fn` by metis_tac[fn_has_code_mid] >>
+  `acyclic_struct_metadata ce.ce_struct_fields` by
+    metis_tac[checked_struct_metadata_acyclic_mods, vyperTypeContractContextTheory.check_contract_namespaces_ok,
+      make_struct_fields_map_mods_consistent] >>
+  `!b. ce.ce_imm_alloca = SOME b ==> plain_operand (not_fresh_at es) es b` by
+    fs[cenv_shape_mode_ok_def, plain_operand_def] >>
+  `state_insts end_state = state_insts es ++ added_insts es es' ++ added_insts es' end_state` by
+    metis_tac[state_insts_cs_extends, APPEND_ASSOC] >>
+  `!i. MEM i (fn_insts fn) /\ ~MEM i (added_insts es es') ==>
+    shape_inst_names (\v. not_fresh_at es v \/ ~not_fresh_at es' v) i` by
+    (rpt strip_tac >>
+     `MEM i (state_insts es) \/ MEM i (added_insts es' end_state)` by
+       (qpat_assum `!inst. MEM inst (fn_insts fn) ==> _` (mp_tac o Q.SPEC `i`) >>
+        qpat_assum `state_insts end_state = _` (fn th => REWRITE_TAC[th,MEM_APPEND]) >>
+        metis_tac[]) >>
+     fs[EVERY_MEM, shape_state_def, shape_base_state_def, shape_inst_names_def] >> metis_tac[]) >>
+  qexistsl_tac [`opening`,`a`,`mids`,`ce`,`dst`,`loc`,`elem`,`cap`,`sty`,`vv`,`es`,`es'`] >>
+  asm_simp_tac bool_ss [] >>
+  conj_tac >- (qexistsl_tac [`prefix`,`[]`] >> simp[]) >>
+  metis_tac[compilerInstructionSuffixTheory.added_insts_function_member]
 QED
 
 Theorem lowered_inl_restore_discipline_from_anchored_unit:
