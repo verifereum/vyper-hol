@@ -1553,7 +1553,17 @@ Proof
 QED
 
 (* decode_prefix_mem_carry over the three frame-pointer facts its proof reads. *)
-(* TEMPORARILY CHEATED - candidate text, statement only; the proof to move
+Theorem decode_prefix_mem_frontier:
+  active_inst fn' j t /\ in_decode_abort_prefix fn' t /\
+  (!b. MEM b fn'.fn_blocks /\ b.bb_label = t.vs_current_bb ==>
+       lookup_block t.vs_current_bb fn'.fn_blocks = SOME b) /\
+  t.vs_fmp = s.vs_fmp /\ t.vs_initial_fmp = s.vs_initial_fmp /\
+  t.vs_alloca_next <= s.vs_alloca_next /\
+  ctx_dload_count C' <= ctx_dload_count C /\
+  (ctx_has_dalloca C' ==> ctx_has_dalloca C) ==>
+  (raw_mem_ok C fn i s ==> raw_mem_ok C' fn' j t) /\
+  dload_offset_ok C' fn' j t /\
+  (dload_headroom_ok C fn i s ==> dload_headroom_ok C' fn' j t)
 Proof
   strip_tac >>
   `?bb. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb /\
@@ -1574,26 +1584,11 @@ Proof
            source_memory_read_ranges_def,source_memory_write_ranges_def]) >>
      simp[inst_mem_ok_in_fn_def,inst_mem_below_frontiers_def]) >>
   conj_tac
-  >- (fs[raw_mem_ok_def,dalloca_no_wrap_def,alloc_bound_ok_def] >> decide_tac) >>
+  >- (fs[raw_mem_ok_def,dalloca_no_wrap_def] >> decide_tac) >>
   simp[dload_offset_ok_def] >>
   strip_tac >> irule dload_headroom_transport >>
-  qexistsl_tac [`C`,`fn`,`i`,`s`] >> fs[alloc_bound_ok_def]
+  qexistsl_tac [`C`,`fn`,`i`,`s`] >> fs[]
 
-QED
-*)
-Theorem decode_prefix_mem_frontier:
-  active_inst fn' j t /\ in_decode_abort_prefix fn' t /\
-  (!b. MEM b fn'.fn_blocks /\ b.bb_label = t.vs_current_bb ==>
-       lookup_block t.vs_current_bb fn'.fn_blocks = SOME b) /\
-  t.vs_fmp = s.vs_fmp /\ t.vs_initial_fmp = s.vs_initial_fmp /\
-  t.vs_alloca_next <= s.vs_alloca_next /\
-  ctx_dload_count C' <= ctx_dload_count C /\
-  (ctx_has_dalloca C' ==> ctx_has_dalloca C) ==>
-  (raw_mem_ok C fn i s ==> raw_mem_ok C' fn' j t) /\
-  dload_offset_ok C' fn' j t /\
-  (dload_headroom_ok C fn i s ==> dload_headroom_ok C' fn' j t)
-Proof
-  cheat
 QED
 
 Theorem decode_prefix_mem_carry:
@@ -1607,7 +1602,9 @@ Theorem decode_prefix_mem_carry:
   dload_offset_ok C' fn' j t /\
   (dload_headroom_ok C fn i s ==> dload_headroom_ok C' fn' j t)
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `alloc_bound_ok s t` (strip_assume_tac o REWRITE_RULE [alloc_bound_ok_def]) >>
+  metis_tac[decode_prefix_mem_frontier]
 QED
 
 Theorem pullback_mem_coverage:
@@ -1664,7 +1661,25 @@ Theorem pullback_plain_coverage:
      !b. MEM b fn'.fn_blocks /\ b.bb_label = t.vs_current_bb ==>
          lookup_block t.vs_current_bb fn'.fn_blocks = SOME b)
 Proof
-  cheat
+  strip_tac >>
+  drule ptr_raw_reachable_frame >> strip_tac >>
+  `active_inst fn' j t` by metis_tac[contextRawReachableTheory.raw_reachable_active] >>
+  drule frame_reachable_decode_stop_fields >> strip_tac
+  >- (qpat_assum `pulls_back_plain F _ _ _ _ _` (mp_tac o REWRITE_RULE [pulls_back_plain_def]) >>
+      disch_then (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn'`,`j`,`t`] mp_tac) >>
+      impl_tac >- first_assum ACCEPT_TAC >>
+      PURE_REWRITE_TAC [pullback_at_def] >>
+      disch_then (qx_choosel_then [`sstk`,`sPG`,`sG`,`stn`,`fn`,`i`,`s`] strip_assume_tac) >>
+      qexistsl_tac [`sstk`,`sPG`,`sG`,`stn`,`fn`,`i`,`s`,`stk`,`PG`,`G`,`tn`,`j`,`t`] >>
+      simp[] >> metis_tac[decode_stop_def]) >>
+  `in_decode_abort_prefix fn' t` by metis_tac[pure_decode_take_prefix,decode_pure_suffix_abort_prefix] >>
+  qpat_assum `pulls_back_plain F _ _ _ _ _` (mp_tac o REWRITE_RULE [pulls_back_plain_def]) >>
+  disch_then (qspecl_then [`stk`,`PG`,`G0`,`tn0`,`fn'`,`i0`,`s0`] mp_tac) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  PURE_REWRITE_TAC [pullback_at_def] >>
+  disch_then (qx_choosel_then [`sstk`,`sPG`,`sG`,`stn`,`fn`,`i`,`s`] strip_assume_tac) >>
+  qexistsl_tac [`sstk`,`sPG`,`sG`,`stn`,`fn`,`i`,`s`,`stk`,`PG`,`G0`,`tn0`,`i0`,`s0`] >>
+  simp[]
 QED
 
 Theorem ae_keep2_mem_inv:
