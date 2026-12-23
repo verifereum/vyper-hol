@@ -20,6 +20,10 @@
     {
       "path": "bytecode/patches/5515-dse-dalloca-rerun.patch",
       "sha256": "5c1907a3fc6c5db9d9b5a1276591492fa1972db8b9beea7335315feaa2f31451"
+    },
+    {
+      "path": "bytecode/patches/5533-internal-return-address-uses.patch",
+      "sha256": "82d8307cbcc0eaa7fac98148a5ef45a8e2a9c1a26497158d1cd275250222b00f"
     }
   ],
   "source_sha256": "add4f750044029cad8622434b0af388944cffbfbe42e4f386a908bc9f504fb8d",

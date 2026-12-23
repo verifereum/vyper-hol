@@ -89,6 +89,9 @@ Definition ircf_try_forward_list_def:
                   let actual_idxs = MAP THE rewrite_idxs in
                   if EXISTS (\idx. idx <= copy_idx) actual_idxs then NONE
                   else
+                  if EXISTS (\(v, inst, pos). ~is_mem_addr_position inst pos)
+                     rewrite_uses then NONE
+                  else
                   if actual_idxs <> [] then
                     let last_use_idx = FOLDL MAX 0 actual_idxs in
                     let src_loc = bp_get_read_location ctx.icf_dfg ctx.icf_bp

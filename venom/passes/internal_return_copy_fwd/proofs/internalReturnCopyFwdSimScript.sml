@@ -794,7 +794,7 @@ Proof
      gvs[ircf_fwd_ok_def, MEM]) >>
   `ti = inst` by
     (spose_not_then assume_tac >>
-     `MEM inst.inst_opcode [MLOAD; SHA3; LOG; CREATE; CREATE2; RETURN; REVERT]` by
+     `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; LOG; CREATE; CREATE2; RETURN; REVERT]` by
        metis_tac[ircf_block_plan_changed_opcode] >> gvs[MEM]) >>
   `inst.inst_outputs = []` by
     (`inst_wf inst` by (fs[fn_inst_wf_def] >> metis_tac[EL_MEM]) >>
