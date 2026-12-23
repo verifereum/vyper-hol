@@ -11,6 +11,7 @@ Ancestors
   compileEnv context emitHelper emitHelperProps venomInst typedCopyDomain vyperTypeContract
   typedArrayLoopCode typedArrayLoopStructure abiStaticLoopCode typedCopyAgreement
   typedWordStoreProps abiEncoderLeafRaw typedBytesStoreProps bytesCopyCode typedDynLoopCode
+  memoryStoreCode dynCopyCode
   list rich_list pred_set relation arithmetic
 
 Theorem restore_loop_counter_excluded:
@@ -803,6 +804,44 @@ Proof
   disch_then irule >> conj_tac >- (rpt strip_tac >> metis_tac[]) >>
   simp[bytes_copy_insts_def, mk_inst_def, compiler_var_names_five] >> rpt strip_tac >>
   `k = 0 \/ k = 1 \/ k = 2 \/ k = 3 \/ k = 4 \/ k = 5` by decide_tac >>
+  gvs[] >> CONV_TAC (REDEPTH_CONV (numLib.BOUNDED_EXISTS_CONV ALL_CONV)) >> simp[]
+QED
+
+Theorem restore_copy_memory_positions:
+  compile_copy_memory dst src copy_size st = ((),st') /\
+  (!x. dst = Var x ==> not_fresh_at st x) /\
+  (!x. src = Var x ==> not_fresh_at st x) /\
+  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+  compile_state_ok st' /\ ^restore_copy_cut fn closing r v st st' ==>
+  inl_restore_redefined_before_use fn closing r {v}
+Proof
+  BETA_TAC >> strip_tac >>
+  drule_then strip_assume_tac compile_copy_memory_code >>
+  `cs_extends st st'` by fs[same_blocks_def, cs_extends_same_block, IS_PREFIX_APPEND] >>
+  mp_tac (BETA_RULE (Q.INST [`code` |-> `emitted_insts st st'`]
+    restore_copy_straight_positions)) >> asm_simp_tac bool_ss [] >>
+  disch_then irule >> conj_tac >- (rpt strip_tac >> metis_tac[]) >>
+  Cases_on `copy_size = 0` >> gvs[mk_inst_def] >> rpt strip_tac >> metis_tac[]
+QED
+
+Theorem restore_typed_dynarray_fast_positions:
+  compile_copy_dynarray_typed cenv dst elem cap src elem st = ((),st') /\
+  (!x. dst = Var x ==> not_fresh_at st x) /\
+  (!x. src = Var x ==> not_fresh_at st x) /\
+  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+  compile_state_ok st' /\ ^restore_copy_cut fn closing r v st st' ==>
+  inl_restore_redefined_before_use fn closing r {v}
+Proof
+  BETA_TAC >> strip_tac >>
+  drule_then strip_assume_tac compile_copy_dynarray_code >>
+  `cs_extends st st'` by fs[same_blocks_def, cs_extends_same_block, IS_PREFIX_APPEND] >>
+  mp_tac (BETA_RULE (Q.INST [`code` |-> `emitted_insts st st'`]
+    restore_copy_straight_positions)) >> asm_simp_tac bool_ss [] >>
+  disch_then irule >> conj_tac >- (rpt strip_tac >> metis_tac[]) >>
+  simp[dyn_copy_insts_def, dyn_copy_prefix_insts_def, compiler_var_names_six,
+       mk_inst_def] >> rpt strip_tac >>
+  `k = 0 \/ k = 1 \/ k = 2 \/ k = 3 \/ k = 4 \/ k = 5 \/ k = 6 \/
+   k = 7 \/ k = 8` by decide_tac >>
   gvs[] >> CONV_TAC (REDEPTH_CONV (numLib.BOUNDED_EXISTS_CONV ALL_CONV)) >> simp[]
 QED
 
