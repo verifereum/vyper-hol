@@ -9,6 +9,8 @@ Ancestors
   venomInstructionPositionProps venomFnInstsProofs venomExecProofs[qualified] relation
   dretDesugarProofs
   o1FnScheduleDecomp o1FnScheduleDecompHelpers o1ContractSimplifyCfgStep
+  fnScheduleContextShape fnScheduleReplaceProps o1ContractSimplifyCfgSrcFrame
+  venomFnScheduleRunner venomFnScheduleRunnerProps venomPipelineRunnerProps
 
 val universal_windows = ``
   \fn. !opening a mids closing r. extend_decode_window_ok fn opening a mids closing r
@@ -261,6 +263,89 @@ Proof
   qexists_tac `fn` >> simp[] >>
   fs[fn_pass_step_def] >>
   Cases_on `simplify_cfg_fn_with_labels fn` >> gvs[simplify_cfg_fn_def]
+QED
+
+val scfg_decoder_input = ``
+  \fn. scfg_static fn /\ EVERY no_phis fn.fn_blocks /\ ^witness_windows fn
+``;
+
+Triviality run_simplify_cfg_one_witness:
+  run_configured_fn_passes execute_configured_fn_pass rp [CFP_Simple VP_SimplifyCFG]
+    name unit s = SOME (out,s') /\
+  o1_ctx_shape unit.cu_context /\ ALL_DISTINCT (unit_label_namespace unit) /\
+  ir_supply_inst_ok s /\ EVERY ^scfg_decoder_input unit.cu_context.ctx_functions ==>
+  o1_ctx_shape out.cu_context /\ ALL_DISTINCT (unit_label_namespace out) /\
+  ir_supply_inst_ok s' /\ EVERY ^scfg_decoder_input out.cu_context.ctx_functions
+Proof
+  strip_tac >> drule_all_then strip_assume_tac run_simplify_cfg_writeback_context >>
+  drule lookup_unique_function_member >> strip_tac >>
+  qabbrev_tac `g = simplify_cfg_fn fn` >>
+  `g.fn_name = name` by
+    (simp[Abbr `g`] >> metis_tac[simplifyCfgLabelPropsTheory.simplify_cfg_fn_metadata,
+      fn_identity_metadata_eq_def]) >>
+  `o1_fn_shape unit.cu_context g` by
+    (simp[Abbr `g`, simplify_cfg_fn_def] >> irule simplify_cfg_o1_fn_shape >>
+     fs[o1_ctx_shape_def, EVERY_MEM]) >>
+  `^scfg_decoder_input fn` by
+    (qpat_assum `EVERY _ unit.cu_context.ctx_functions`
+       (mp_tac o Q.SPEC `fn` o ONCE_REWRITE_RULE [EVERY_MEM]) >>
+     asm_simp_tac bool_ss []) >>
+  pop_assum (strip_assume_tac o BETA_RULE) >>
+  `^scfg_decoder_input g` by
+    (simp_tac bool_ss [Abbr `g`] >>
+     mp_tac (BETA_RULE (Q.INST [`fn` |-> `fn`] witness_decode_windows_simplify_cfg)) >>
+     mp_tac (Q.SPECL [`LENGTH fn.fn_blocks`,`fn`] scfg_function_trace_iter) >>
+     simp_tac bool_ss [GSYM simplify_cfg_fn_with_labels_def, simplify_cfg_fn_with_labels_fst] >>
+     asm_simp_tac bool_ss []) >>
+  `ctx_inst_ids_distinct out.cu_context` by
+    (qpat_assum `run_configured_fn_passes _ _ _ _ _ _ = _` mp_tac >>
+     pure_rewrite_tac[run_configured_fn_passes_def] >> strip_tac >>
+     gvs[AllCaseEqs(), unit_global_inst_ids_distinct_def]) >>
+  `ctx_fn_names out.cu_context = ctx_fn_names unit.cu_context /\
+   out.cu_context.ctx_entry = unit.cu_context.ctx_entry` by
+    simp[replace_fn_def, ctx_fn_names_MAP_replace] >>
+  `ctx_wf out.cu_context` by
+    (asm_rewrite_tac[replace_fn_def] >> irule ctx_wf_MAP_replace >> fs[o1_ctx_shape_def]) >>
+  `EVERY (o1_fn_shape unit.cu_context) out.cu_context.ctx_functions` by
+    (asm_rewrite_tac[replace_fn_def] >>
+     simp_tac (srw_ss()) [EVERY_MAP, combinTheory.o_DEF] >>
+     simp_tac bool_ss [EVERY_MEM] >>
+     qx_gen_tac `h` >> strip_tac >> Cases_on `h.fn_name = name` >>
+     fs[o1_ctx_shape_def, EVERY_MEM]) >>
+  `EVERY (o1_fn_shape out.cu_context) out.cu_context.ctx_functions` by
+    (simp_tac bool_ss [EVERY_MEM] >> qx_gen_tac `h` >> strip_tac >>
+     qpat_assum `EVERY (o1_fn_shape unit.cu_context) _`
+       (mp_tac o Q.SPEC `h` o REWRITE_RULE [EVERY_MEM]) >>
+     mp_tac (SIMP_RULE std_ss [o2PassContractTheory.o1_fn_shape_at_def]
+       (Q.INST [`shape` |-> `ShapeO1`, `ctx'` |-> `out.cu_context`,
+         `ctx` |-> `unit.cu_context`, `fn` |-> `h`] o1_fn_shape_at_ctx_eq)) >>
+     asm_simp_tac bool_ss []) >>
+  `ALL_DISTINCT (unit_label_namespace out)` by fs[unit_labels_wf_def] >>
+  asm_simp_tac bool_ss [o1_ctx_shape_def] >>
+  asm_rewrite_tac[replace_fn_def] >>
+  simp_tac (srw_ss()) [EVERY_MAP, combinTheory.o_DEF] >>
+  once_rewrite_tac[EVERY_MEM] >>
+  RULE_ASSUM_TAC BETA_RULE >>
+  qpat_assum `scfg_static g /\ _` strip_assume_tac >>
+  qx_gen_tac `h` >> strip_tac >> Cases_on `h.fn_name = name` >>
+  asm_simp_tac bool_ss [] >>
+  qpat_assum `EVERY _ unit.cu_context.ctx_functions`
+    (mp_tac o Q.SPEC `h` o ONCE_REWRITE_RULE [EVERY_MEM]) >>
+  asm_simp_tac bool_ss []
+QED
+
+Theorem run_simplify_cfg_schedule_witness:
+  !names unit s out s'.
+    run_named_fn_schedules execute_configured_fn_pass rp [CFP_Simple VP_SimplifyCFG]
+      names unit s = SOME (out,s') /\
+    o1_ctx_shape unit.cu_context /\ ALL_DISTINCT (unit_label_namespace unit) /\
+    ir_supply_inst_ok s /\ EVERY ^scfg_decoder_input unit.cu_context.ctx_functions ==>
+    EVERY ^witness_windows out.cu_context.ctx_functions
+Proof
+  Induct >- (simp[run_named_fn_schedules_def, EVERY_MEM] >> metis_tac[]) >>
+  rpt strip_tac >> drule run_named_fn_schedules_cons_success >> strip_tac >>
+  drule_all run_simplify_cfg_one_witness >> strip_tac >>
+  first_x_assum irule >> metis_tac[]
 QED
 
 Theorem witness_decode_windows_internal_return_copy_forwarding:
