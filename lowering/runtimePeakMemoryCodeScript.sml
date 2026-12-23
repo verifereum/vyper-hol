@@ -4629,6 +4629,36 @@ Proof
   qexistsl_tac [`b`, `bk`, `ext`] >> fs[peak_restore_region_def]
 QED
 
+Theorem peak_target_restore_transport_interior[local]:
+  peak_restore_region a b b0 i mids bk j /\ compile_state_ok b /\
+  peak_target_emit_step allowed b c /\
+  (!lbl. lbl IN allowed ==> lbl NOTIN compiler_labels_future a.cs_next_label) ==>
+  ?b0' bk' p q.
+    peak_restore_region a c b0' i mids bk' j /\
+    MEM b0' (all_blocks c) /\ MEM bk' (all_blocks c) /\
+    b0'.bb_label = b0.bb_label /\ bk'.bb_label = bk.bb_label /\
+    b0'.bb_instructions = b0.bb_instructions ++ p /\
+    bk'.bb_instructions = bk.bb_instructions ++ q /\
+    inl_restore_interior b0' i mids bk' j = inl_restore_interior b0 i mids bk j
+Proof
+  strip_tac >> drule_all peak_target_restore_transport >> strip_tac >>
+  qexistsl_tac [`b0'`, `bk'`, `p`, `q`] >> asm_simp_tac bool_ss [] >>
+  `compile_state_ok c /\ cs_extends b c` by fs[peak_target_emit_step_def] >>
+  `i < LENGTH b0.bb_instructions /\ j < LENGTH bk.bb_instructions /\
+    MEM b0 (all_blocks b) /\ MEM bk (all_blocks b)` by
+    fs[peak_restore_region_def, loweringCallBudgetHistoryTheory.extend_restore_ok_def] >>
+  Cases_on `b0 = bk`
+  >- (`b0' = bk'` by metis_tac[peak_blocks_same_label] >>
+      fs[inl_restore_interior_def, DROP_APPEND] >>
+      `j - SUC i <= LENGTH bk.bb_instructions - SUC i` by decide_tac >>
+      simp[TAKE_APPEND1]) >>
+  `MEM b0 b.cs_blocks` by fs[peak_restore_region_def] >>
+  `b0' = b0 /\ b0' <> bk'` by
+    metis_tac[peak_finished_blocks_extend, peak_finished_block_in_stream, peak_blocks_same_label] >>
+  `j <= LENGTH bk.bb_instructions` by decide_tac >>
+  gvs[inl_restore_interior_def, TAKE_APPEND1]
+QED
+
 (* The attached fact is indexed by the allocation and restore instructions.
    Appending to either endpoint block leaves these instructions unchanged. *)
 val target_restore_witnesses = ``
