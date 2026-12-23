@@ -1,5 +1,6 @@
 Theory functionInlinerSiteFitBlock
 Ancestors
+  functionInlinerOrigin
   o2PassContract o2FunctionInlinerContract functionInlinerSiteShape fmpStepStructural[qualified,ignore_grammar]
   functionInlinerSiteReachBranch frameCfgBoundary o2UnitShapeProps
   functionInlinerSiteReplayReturnFrames contextActiveInstProps

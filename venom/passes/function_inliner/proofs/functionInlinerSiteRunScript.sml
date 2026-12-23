@@ -1136,17 +1136,6 @@ Proof
   Cases_on `shape` >> simp[inliner_shape_context_functions, inliner_shape_ok_at_def]
 QED
 
-Theorem inliner_shape_ctx_wf_at:
-  inliner_shape_ok_at shape C ==> ctx_wf C
-Proof
-  Cases_on `shape`
-  >- simp[inliner_shape_ctx_wf] >>
-  simp[inliner_shape_ok_at_def, o1_ctx_shape_at_def, ctx_wf_def,
-       ctx_distinct_fn_names_def, ctx_has_entry_def, ctx_fn_names_def,
-       reachable_ctx_def, MEM_MAP, MEM_FILTER, PULL_EXISTS] >>
-  metis_tac[]
-QED
-
 Theorem inl_finite_context_start_at:
   run_context fuel C vs = r /\ terminates r /\ inliner_shape_ok_at shape C ==>
   ?fn entry q w qe d.
