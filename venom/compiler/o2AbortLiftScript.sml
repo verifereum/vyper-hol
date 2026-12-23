@@ -1,6 +1,6 @@
 (*
  * Scratch statements: a run aborts exactly when an instruction it reaches
- * does.  Every Theorem here is a statement only, its proof is `cheat`.
+ * does.  Every Theorem whose proof is `cheat` is a statement only.
  *)
 Theory o2AbortLift
 Ancestors
