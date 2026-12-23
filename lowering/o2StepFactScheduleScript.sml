@@ -1,5 +1,5 @@
 (*
- * Variant T: a step fact beside the row.  STATED, NOT PROVED: every Theorem
+ * A step fact beside the row.  STATED, NOT PROVED: every Theorem
  * here ends in `cheat`.
  *
  * `fact pass fn fn'` speaks of a step's pass, its input and its output
@@ -501,7 +501,22 @@ Proof
   cheat
 QED
 
-(* Position 8, Mem2Var. *)
+(* Position 8, Mem2Var: what its step gives besides row 9.  An ordinary step
+   gives it, with no step fact. *)
+Theorem o2_mem2var_step_shape:
+  !rpolicy observed s fn out.
+    fn_pass_step rpolicy (CFP_Simple VP_Mem2Var) observed s fn out /\
+    o1_ctx_shape_at ShapeO2 observed.cu_context /\ ir_supply_inst_ok s /\
+    o2_fn_row 8 fn ==>
+    o1_fn_shape_at ShapeO2 observed.cu_context out.fpo_function /\
+    fresh_names_ok s fn out.fpo_function /\
+    label_map_sources_ok fn out.fpo_function out.fpo_label_map /\
+    ir_supply_inst_ok out.fpo_supply
+Proof
+  cheat
+QED
+
+(* o2_mem2var_step_shape and the clauses of row 9. *)
 Theorem o2_mem2var_row_contract_if:
   !rpolicy.
     rows_step_contract_if first_o2_step_fact ShapeO2 o2_fn_row 8 rpolicy
