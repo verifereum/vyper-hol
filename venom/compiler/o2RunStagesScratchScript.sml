@@ -775,7 +775,8 @@ QED
 
 fun run_stage_at j th =
   gvs[o2_fn_passes_def] >>
-  irule (SIMP_RULE (srw_ss()) [] (Q.INST [`j` |-> j] th)) >> metis_tac[];
+  irule (SIMP_RULE (srw_ss()) [] (Q.INST [`j` |-> j] th)) >>
+  fs[o1_run_state_ok_def] >> metis_tac[];
 
 Theorem o2_run_stage_family:
   2 <= k /\ k <= 36 /\ ~MEM k [24; 25; 28; 30; 31; 33; 36] /\
