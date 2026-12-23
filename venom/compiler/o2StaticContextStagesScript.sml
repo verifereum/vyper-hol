@@ -4,15 +4,15 @@
  * proof is `cheat`.
  *
  * Where a pass deletes an instruction that a static state cannot execute,
- * the stage asks that a static run of its own input never halts
- * exceptionally.  The condition is on the input run alone; it passes from
- * stage to stage by ctx_sim_no_exceptional_halt_trans (o2AbortLift).  At a
- * non-static entry it is empty, so each text gives the non-static one.
+ * the stage asks static_run_cond of its own input: a static run terminates
+ * and does not halt exceptionally.  It passes from stage to stage by
+ * static_run_cond_ctx_sim (o1PassLift).  At a non-static entry it is empty,
+ * so each text gives the non-static one.
  * Positions count from 0, as in EL k o2_fn_passes.
  *)
 Theory o2StaticContextStages
 Ancestors
-  o2FnRowCheck o2PtrRow o2PassContract o1PassContract o2DseStale
+  o2FnRowCheck o2PtrRow o2PassContract o1PassContract o1PassLift o2DseStale
   o2DseKeyRound loadElimFrozenLattice fcgDefs ptrDiscipline
   venomPassSchedule passSimulationDefs gasEvents
   venomExecSemantics venomInst venomState venomWf list
@@ -22,9 +22,6 @@ Ancestors
 (* o1_run_state_ok without its last conjunct, ~cc_static. *)
 val any_static = ``o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs``;
-
-val no_exceptional_halt = ``vs.vs_call_ctx.cc_static ==>
-  !fuel u. run_context fuel C vs <> Abort ExHalt_abort u``;
 
 (* A landed text with one premise replaced; fails if the premise is absent. *)
 fun with_premise old new th =
@@ -70,7 +67,7 @@ Theorem le_run_stage_cond:
   MEM j [16; 25] /\
   ctx_pass_stage rpolicy (CFP_Simple VP_LoadElimination) view C C' /\
   o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv j) C.ctx_functions /\
-  dead_wf D /\ ^any_static /\ (^no_exceptional_halt) /\
+  dead_wf D /\ ^any_static /\ static_run_cond C vs /\
   src_inv_of F o2_ptr_ok D C vs /\ o2_stale_run_ok C vs ==>
   ^stage_results
 Proof
@@ -119,7 +116,7 @@ val dse_store_stage_run_cond_text =
       raise Fail "shape row not found"
   in
     mk_imp (premises, mk_conj (list_mk_conj shape,
-      mk_imp (no_exceptional_halt, list_mk_conj run)))
+      mk_imp (``static_run_cond C vs``, list_mk_conj run)))
   end;
 
 (* Storage and transient storage, positions 29 and 30. *)
@@ -149,8 +146,7 @@ Theorem o2_context_stage_37_56_cond:
   ?v.
     raw_variant fmp v w /\
     !D. dead_wf D /\ o1_static_inv D (stage 37) v /\
-        (w.vs_call_ctx.cc_static ==>
-         !fuel u. run_context fuel (stage 37) v <> Abort ExHalt_abort u) ==>
+        static_run_cond (stage 37) v ==>
         ctx_sim_fuel I D (stage 37) (stage 56) v w /\
         (!fuel u.
            run_context fuel (stage 37) v = Abort Revert_abort u ==>

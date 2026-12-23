@@ -1,8 +1,6 @@
 (*
  * Scratch statements: a run aborts exactly when an instruction it reaches
- * does, and the chain of simulations asked only of sources that do not halt
- * exceptionally.  Every Theorem here is a statement only, its proof is
- * `cheat`.
+ * does.  Every Theorem here is a statement only, its proof is `cheat`.
  *)
 Theory o2AbortLift
 Ancestors
@@ -65,28 +63,6 @@ Theorem run_context_no_exceptional_halt_entry:
   fn_entry_state g s0 /\ fn_entry_inv (raw_reachable vs) C g s0 /\
   (!fuel u. run_context fuel C vs <> Abort ExHalt_abort u) ==>
   !fuel u. run_blocks fuel C g s0 <> Abort ExHalt_abort u
-Proof
-  cheat
-QED
-
-(* ===== The condition along the chain ===== *)
-
-(* The condition is asked of the first source only.  ctx_sim speaks only of
-   terminating source runs, and dead_result_rel lets a source exceptional halt
-   pair with any abort, so the middle's condition does not come from a pairing
-   rule alone.  It comes because the source's terminated result is a halt or a
-   revert, the middle then terminates at some fuel in a halt or a revert, and a
-   terminated result is the same at every terminating fuel
-   (run_context_terminates_mono).  A source that never terminates makes the
-   conclusion empty. *)
-Theorem ctx_sim_no_exceptional_halt_trans:
-  dead_wf D /\
-  ((!fuel u. run_context fuel C s <> Abort ExHalt_abort u) ==>
-   ctx_sim D C C1 s s1) /\
-  ((!fuel u. run_context fuel C1 s1 <> Abort ExHalt_abort u) ==>
-   ctx_sim D C1 C2 s1 s2) ==>
-  (!fuel u. run_context fuel C s <> Abort ExHalt_abort u) ==>
-  ctx_sim D C C2 s s2
 Proof
   cheat
 QED
