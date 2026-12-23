@@ -62,10 +62,11 @@ Proof
   cheat
 QED
 
-(* From LowerDload's output to the end of the walk.  The output's
-   label_flow_own_ok_at is also a premise of code generation at ShapeO2. *)
+(* From LowerDload's output to the end of the walk, but for MakeSSA at 38.
+   The output's label_flow_own_ok_at is also a premise of code generation at
+   ShapeO2. *)
 Theorem o2_label_flow_step:
-  26 < k /\ k < LENGTH o2_fn_passes /\
+  26 < k /\ k < LENGTH o2_fn_passes /\ k <> 38 /\
   ctx_pass_stage rpolicy (EL k o2_fn_passes)
     (walk_view_at ShapeO2 o2_fn_row_no_djmp rpolicy (SUC k)
        (DROP (SUC k) o2_fn_passes)) C C' /\
@@ -74,6 +75,44 @@ Theorem o2_label_flow_step:
   EVERY (o2_fn_row_no_djmp (SUC k)) C'.ctx_functions /\
   label_flow_own_ok_at ShapeO2 C ==>
   label_flow_own_ok_at ShapeO2 C'
+Proof
+  cheat
+QED
+
+(* A variable that holds a label pointer has one defining instruction. *)
+fun pointer_single_def X = ``
+  !fn l z x i j.
+    MEM fn (^X).ctx_functions /\ data_ptr_var fn l z x /\
+    MEM i (fn_insts fn) /\ MEM j (fn_insts fn) /\
+    MEM x i.inst_outputs /\ MEM x j.inst_outputs ==> i = j``;
+
+(* MakeSSA at 38 inserts a PHI only for a variable with several definitions,
+   and no PHI may read a label pointer.  Its input is not in SSA form, so the
+   single definition is a premise here; o2_fmp_lowering_pointer_single_def
+   supplies it. *)
+Theorem o2_label_flow_make_ssa_step:
+  ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA)
+    (walk_view_at ShapeO2 o2_fn_row_no_djmp rpolicy 39 (DROP 39 o2_fn_passes)) C C' /\
+  o1_ctx_shape_at ShapeO2 C /\ o1_ctx_shape_at ShapeO2 C' /\
+  EVERY (o2_fn_row_no_djmp 38) C.ctx_functions /\
+  EVERY (o2_fn_row_no_djmp 39) C'.ctx_functions /\
+  label_flow_own_ok_at ShapeO2 C /\
+  ^(pointer_single_def ``C:venom_context``) ==>
+  label_flow_own_ok_at ShapeO2 C'
+Proof
+  cheat
+QED
+
+(* FmpLowering's input is in SSA form (o2_fn_row at 37), and the only variable
+   it defines more than once holds the free-memory pointer. *)
+Theorem o2_fmp_lowering_pointer_single_def:
+  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
+    (walk_view_at ShapeO2 o2_fn_row_no_djmp rpolicy 38 (DROP 38 o2_fn_passes)) C C' /\
+  o1_ctx_shape_at ShapeO2 C /\ o1_ctx_shape_at ShapeO2 C' /\
+  EVERY (o2_fn_row_no_djmp 37) C.ctx_functions /\
+  EVERY (o2_fn_row_no_djmp 38) C'.ctx_functions /\
+  label_flow_own_ok_at ShapeO2 C ==>
+  ^(pointer_single_def ``C':venom_context``)
 Proof
   cheat
 QED
@@ -99,17 +138,21 @@ QED
 
 (* ===== The steps ===== *)
 
-(* AssignElimination, at 31 34 51 53: the pattern of a pass whose run stage
-   already pairs the reached states. *)
+(* AssignElimination, at 31, 34, 51 and 53, by one text.  It asks for no
+   source or static invariant: both need fn_fmp_signature = NONE, which
+   FmpLowering ends at 37. *)
 Theorem ae_copy_pull_back:
   ctx_pass_stage rpolicy (CFP_Simple VP_AssignElimination) view C C' /\
-  o2_src_pre D lo C vs /\ label_flow_own_ok_at ShapeO2 C ==>
+  o1_ctx_shape_at ShapeO2 C /\ EVERY wf_ssa C.ctx_functions /\
+  o1_run_state_ok vs /\ label_flow_own_ok_at ShapeO2 C ==>
   copy_pull_back C vs C' vs
 Proof
   cheat
 QED
 
-(* FmpLowering, at 37, the one step that changes the entry state.  The
+(* FmpLowering, at 37.  It changes the frame pointer of the entry state;
+   RemoveUnused changes the entry too, where it deletes a GAS instruction and
+   the reading list is padded.  The walk lemma lets the entry vary.  The
    premises are those of fmp_lowering_code_end_relocate_static, at ShapeO2 and
    at a non-static entry. *)
 Theorem fmp_lowering_copy_pull_back:

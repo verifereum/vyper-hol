@@ -220,7 +220,7 @@ Finalise shadow_frame_forward[local]
    has to pass from a static state to its shadow.  With no stop condition
    it covers frame_reachable (frame_reachable_unguarded).
    The taint is the same one: in a static run only storage and transient
-   taint stay empty (static_frame_no_store_taint), while memory, variable
+   taint stay empty, while memory, variable
    and immutable taint can be nonempty and are equal. *)
 Theorem static_shadow_frame_reachable_while:
   vs.vs_call_ctx.cc_static /\
@@ -385,7 +385,6 @@ QED
 (* The memory rows of a stage do not read the static flag. *)
 Theorem static_shadow_memory_rows:
   vs.vs_call_ctx.cc_static ==>
-  (raw_unit_memory_ok C (static_shadow vs) ==> raw_unit_memory_ok C vs) /\
   (mem_inv raw_mem_ok C (static_shadow vs) ==> mem_inv raw_mem_ok C vs) /\
   (!eom. mem_inv (static_mem_ok eom) C (static_shadow vs) ==>
          mem_inv (static_mem_ok eom) C vs) /\
@@ -437,15 +436,7 @@ Proof
   cheat
 QED
 
-(* A static frame never taints storage or transient storage. *)
-Theorem static_frame_no_store_taint:
-  vs.vs_call_ctx.cc_static /\
-  frame_reachable F vs C stk PG G tn fn inst s ==>
-  tn.t_stor = {} /\ tn.t_trans = {}
-Proof
-  cheat
-QED
-
+(* The taint of a static run is that of its shadow. *)
 Theorem static_shadow_taint_within:
   vs.vs_call_ctx.cc_static /\ taint_within F D C (static_shadow vs) ==>
   taint_within F D C vs

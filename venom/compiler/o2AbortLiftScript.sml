@@ -56,6 +56,19 @@ Proof
   cheat
 QED
 
+(* From the context's run to a function it enters, the entry function or a
+   callee: if the context's run never halts exceptionally, neither does the
+   function's.  The functions entered are those fn_entry_inv admits, from the
+   entry and callee rules of raw_reachable. *)
+Theorem run_context_no_exceptional_halt_entry:
+  EVERY wf_function C.ctx_functions /\ MEM g C.ctx_functions /\
+  fn_entry_state g s0 /\ fn_entry_inv (raw_reachable vs) C g s0 /\
+  (!fuel u. run_context fuel C vs <> Abort ExHalt_abort u) ==>
+  !fuel u. run_blocks fuel C g s0 <> Abort ExHalt_abort u
+Proof
+  cheat
+QED
+
 (* ===== The condition along the chain ===== *)
 
 (* The condition is asked of the first source only.  ctx_sim speaks only of
