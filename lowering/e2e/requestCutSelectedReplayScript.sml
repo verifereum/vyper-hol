@@ -2174,18 +2174,21 @@ Resume focus_finalizer_selected_request_replay_own[endpoint_local_request_agreem
     (qpat_assum `LENGTH sel_src.vs_requests = k` mp_tac >> simp[NoAsms]) >>
   `k < LENGTH (sel_post with vs_gas_readings := sel_tape).vs_requests` by
     (qpat_assum `k < LENGTH sel_post.vs_requests` mp_tac >> simp[NoAsms]) >>
+  `clip = (vs with vs_outcomes := TAKE (k - LENGTH vs.vs_requests) vs.vs_outcomes) /\
+   clip7 = (v7 with vs_outcomes := TAKE (k - LENGTH v7.vs_requests) v7.vs_outcomes)` by
+    (map_every (fn pat => qpat_assum pat (PURE_REWRITE_TAC o single))
+      [`clip = (vs with vs_outcomes := short)`,
+       `clip7 = (v7 with vs_outcomes := short)`,
+       `short = TAKE (k - LENGTH vs0.vs_requests) vs0.vs_outcomes`,
+       `vs = _`, `v7 = _`] >>
+     simp[NoAsms]) >>
+  pop_assum (map_every assume_tac o CONJUNCTS) >>
   mp_tac (INST [mk_var ("supply", ``:ir_supply``) |-> mk_var ("t", ``:ir_supply``)]
     (Q.INST [`rp` |-> `rpolicy`, `entry` |-> `nm`, `vi` |-> `vs`, `i` |-> `inst`, `u` |-> `post`,
     `gn` |-> `sel_fn7`, `j` |-> `sel_create`, `fuel'` |-> `0`,
     `t` |-> `sel_src with vs_gas_readings := sel_tape`,
     `z` |-> `sel_post with vs_gas_readings := sel_tape`] request_cut_pre_dft_recording)) >>
-  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC)
-    >~ [`clip = _`] >-
-      (map_every (fn pat => qpat_assum pat mp_tac)
-        [`clip = _`, `short = _`, `vs = (vs0 with <|vs_gas_readings := _; vs_fmp := _; vs_initial_fmp := _|>)`] >>
-       simp[NoAsms])
-    >> map_every (fn pat => qpat_assum pat mp_tac) [`clip7 = _`, `short = _`, `v7 = _`] >>
-       simp[NoAsms]) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (assume_tac o cj 2) >>
   suspend "endpoint_local_window_agreement"
 QED
@@ -2427,10 +2430,11 @@ Resume focus_finalizer_selected_request_replay_own[endpoint_local_window_exit]:
        (Q.INST [`ctx` |-> `out.po_unit.cu_context`, `eom` |-> `eom`,
          `fmp` |-> `w2n u.vs_initial_fmp`, `fn` |-> `fn9`,
          `inst` |-> `i`, `s` |-> `u`] lowered_reads_disjoint)) >>
-     impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC)
-       >~ [`lowered_mem_ok _ _ _ _ _ _`] >-
+     impl_tac >- (conj_tac >-
          (qpat_assum `lowered_mem_fact eom out.po_unit.cu_context fn9 i u`
             (ACCEPT_TAC o REWRITE_RULE [lowered_mem_fact_def])) >>
+       conj_tac >- first_assum ACCEPT_TAC >>
+       conj_tac >- first_assum ACCEPT_TAC >>
        map_every (fn pat => qpat_assum pat mp_tac)
          [`!r. MEM r cpl.cp_regions /\ _ ==> _`, `u.vs_initial_fmp = _`,
           `s9.vs_initial_fmp = _`, `vs0.vs_initial_fmp = _`] >>
