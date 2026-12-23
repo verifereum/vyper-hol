@@ -1537,6 +1537,46 @@ Proof
   fs[shape_base_state_def, not_fresh_at_def] >> metis_tac[]
 QED
 
+Theorem restore_typed_array_latch_instance:
+  child = typed_array_loop_start start header body_label exit len_op dst src dsize ssize /\
+  out_st = typed_array_loop_finish (compiler_var_name start.cs_next_var 0) header exit after /\
+  compile_store_memory_typed cenv (Var (compiler_var_name start.cs_next_var 6))
+    elem (Var (compiler_var_name start.cs_next_var 5)) src_ty child = ((),after) /\
+  (!x. MEM (Var x) [len_op;dst;src] ==> not_fresh_at start x) /\
+  v = compiler_var_name after.cs_next_var 0 /\
+  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+  ^restore_copy_cut fn closing r v start out_st ==>
+  inl_restore_redefined_before_use fn closing r {v}
+Proof
+  BETA_TAC >> strip_tac >>
+  `ci_mono child after` by metis_tac[cj 1 ci_mono_typed_memory_family, pairTheory.SND] >>
+  `child.cs_next_var = start.cs_next_var + 7 /\ child.cs_next_var <= after.cs_next_var /\
+    cs_extends child after` by fs[typed_array_loop_start_def, ci_mono_def] >>
+  `~not_fresh_at child v /\ ~not_fresh_at after v` by
+    (simp[not_fresh_at_def, compiler_var_name_def] >>
+     metis_tac[LESS_EQ_REFL]) >>
+  `not_fresh_at after (compiler_var_name start.cs_next_var 0)` by
+    (fs[not_fresh_at_def, compiler_var_name_def, restore_counter_name_inj] >> decide_tac) >>
+  `cs_extends start child` by simp[typed_array_loop_start_extends] >>
+  `!i. MEM i (added_insts start child) ==> ~MEM (Var v) i.inst_operands` by
+    (mp_tac restore_typed_array_prefix_fence >> asm_rewrite_tac[] >> metis_tac[]) >>
+  `not_fresh_at child (compiler_var_name start.cs_next_var 5) /\
+    not_fresh_at child (compiler_var_name start.cs_next_var 6)` by
+    (fs[not_fresh_at_def, compiler_var_name_def, restore_counter_name_inj] >> decide_tac) >>
+  `!i. MEM i (added_insts child after) ==> ~MEM (Var v) i.inst_operands` by
+    (gen_tac >> strip_tac >> strip_tac >>
+     drule_then (mp_tac o Q.INST [`i` |-> `i`, `v` |-> `v`]) restore_typed_child_read_age >>
+     fs[stackPlanTypesTheory.is_label_operand_def] >> metis_tac[]) >>
+  `cs_extends start after` by metis_tac[cs_extends_trans] >>
+  `!i. MEM i (added_insts start after) ==> ~MEM (Var v) i.inst_operands` by
+    (drule_all_then SUBST1_TAC compilerInstructionSuffixTheory.added_insts_append >>
+     simp[MEM_APPEND] >> metis_tac[]) >>
+  irule (BETA_RULE restore_typed_array_latch_positions) >>
+  asm_simp_tac bool_ss [] >>
+  qexistsl_tac [`after`,`compiler_var_name start.cs_next_var 0`,`exit`,`header`,`start`] >>
+  gvs[] >> rpt strip_tac >> metis_tac[]
+QED
+
 Triviality restore_dynarray_prefix_fence:
   prefix = dyn_copy_prefix_state st dst src cap /\
   (!x. dst = Var x ==> not_fresh_at st x) /\
