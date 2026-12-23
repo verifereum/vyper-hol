@@ -2,7 +2,7 @@ Theory o2FunctionInlinerContract
 Ancestors
   functionInlinerContract o2PassContract o2UnitShapeDefs o1PassContract
   unitShapeDefs functionInlinerDefs functionInlinerPtrCheck ptrDiscipline
-  o2PtrRow functionInlinerScopedGuard callLayoutDefs paramLayout fcgDefs venomInst venomWf list string
+  o2PtrRow o2PtrRowBase functionInlinerScopedGuard callLayoutDefs paramLayout fcgDefs venomInst venomWf list string
 
 Definition inliner_shape_ok_at_def:
   inliner_shape_ok_at ShapeO1 C = inliner_shape_ok C /\
@@ -55,11 +55,18 @@ Definition inliner_shape_ok_at_def:
 End
 
 Definition inliner_stage_inv_with_taint_at_def:
-  inliner_stage_inv_with_taint_at retaint shape D C vs <=>
-    inliner_shape_ok_at shape C /\ src_inv_of retaint fn_ptr_ok D C vs /\
+  (inliner_stage_inv_with_taint_at retaint ShapeO1 D C vs <=>
+    inliner_shape_ok_at ShapeO1 C /\ src_inv_of retaint fn_ptr_ok D C vs /\
     (?P W. (!nm. W nm SUBSET P nm) /\
            EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
-             C.ctx_functions /\ inline_ptr_ok P W (reachable_ctx C))
+             C.ctx_functions /\ inline_ptr_ok P W (reachable_ctx C))) /\
+  (inliner_stage_inv_with_taint_at retaint ShapeO2 D C vs <=>
+    inliner_shape_ok_at ShapeO2 C /\ src_inv_of retaint o2_ptr_ok D C vs /\
+    (?P W. (!nm. W nm SUBSET P nm) /\
+           EVERY (\fn. fn_defs_reach_uses fn /\
+                        o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn) /\
+                        ptr_defs_ok P fn /\ ptr_defs_ok P (reachable_fn fn))
+             C.ctx_functions /\ inline_ptr_ok P W (reachable_ctx C)))
 End
 
 Definition inliner_stage_inv_at_f_def:
@@ -68,7 +75,8 @@ End
 
 Theorem inliner_stage_inv_at_def =
   PURE_REWRITE_RULE [GSYM inliner_stage_inv_at_f_def, GSYM o1_src_inv_of_fn_ptr_ok]
-    (Q.INST [`retaint` |-> `F`] (SPEC_ALL inliner_stage_inv_with_taint_at_def))
+    (CONJ_LIST 2 inliner_stage_inv_with_taint_at_def
+     |> map (Q.INST [`retaint` |-> `F`] o SPEC_ALL) |> LIST_CONJ)
 
 Definition function_inliner_pass_correct_for_guard_at_def:
   function_inliner_pass_correct_for_guard_at guard retaint shape <=>

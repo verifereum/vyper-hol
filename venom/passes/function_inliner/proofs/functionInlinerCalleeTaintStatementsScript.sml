@@ -9,6 +9,8 @@ Ancestors
   taintAgreeReadWindow ptrTaintMonotonicity ptrDiscipline contextCodegenRel venomInst venomState venomWf
   functionInlinerSiteScalarStep functionInlinerSiteReachBranch o1LowerDloadShared
   unitTransformDefs codegenRel fcgDefs callLayoutDefs decodeAbortDefs memLocDefs lowerDloadDefs
+  frameFiniteJointDecoration functionInlinerSpliceHistory compileUnit vyperCompiler vyperTypeContract venomCompilerWf
+  venomPipelineRunner irSupply immSectionDead unitMemInv
   finite_map pred_set words list
 
 (* Statement-only scratch. The closed quotations introduce no assumptions
@@ -21,7 +23,8 @@ fun report_statement name tm =
 
 val _ = report_statement "function_inliner_pass_correct_stmt_with_taint_at ShapeO2"
   (rhs (concl (REWRITE_CONV [function_inliner_pass_correct_stmt_with_taint_at_def,
-     function_inliner_pass_correct_for_guard_at_def, shape_level_case_def]
+     function_inliner_pass_correct_for_guard_at_def, shape_level_case_def,
+     inliner_stage_inv_with_taint_at_def]
     ``!retaint. function_inliner_pass_correct_stmt_with_taint_at retaint ShapeO2``)));
 
 val _ = report_statement "occ_frame_reachable_projection_with_taint"
@@ -462,3 +465,141 @@ val _ = report_statement "src_inv_o2_entry_with_taint"
 
 val _ = report_statement "inliner_input_memory_ok_at_def"
   (concl (GEN_ALL inliner_input_memory_ok_at_def));
+
+val _ = report_statement "o2_inliner_stage_inv_prune_with_taint"
+``
+  !retaint unit fcg D vs.
+    fcg = fcg_analyze unit.cu_context /\
+    ctx_wf (reachable_ctx unit.cu_context) /\
+    wf_invoke_targets (reachable_ctx unit.cu_context) /\
+    inliner_stage_inv_with_taint_at retaint ShapeO2 D unit.cu_context vs ==>
+    inliner_stage_inv_with_taint_at retaint ShapeO2 D (prune_unit_fcg_unreachable unit fcg).cu_context vs
+``;
+
+val _ = report_statement "o2_walk_src_inv_from_lowering_with_taint"
+``
+  !retaint deploy mods exps rp runtime_bc unit layouts addr art threshold pre supply fcg walk D vs.
+    (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
+     else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
+    check_contract deploy layouts addr mods = SOME art /\ unit_wf unit /\
+    run_pipeline_stages rp
+      [PS_MapFunctions [CFP_Simple VP_SimplifyCFG];
+       PS_MapFunctions [CFP_Simple VP_InternalReturnCopyForwarding;
+                        CFP_Simple VP_ReadonlyInvokeArgCopyForwarding];
+       PS_MapFunctions [CFP_Simple VP_DretDesugar];
+       PS_InlineFunctions threshold;
+       PS_DiscardAnalyses] unit (init_ir_supply unit) = SOME (pre,supply) /\
+    fcg = fcg_analyze pre.cu_context /\
+    walk = prune_unit_fcg_unreachable pre fcg /\
+    dead_wf D /\ o1_run_state_ok vs /\
+    raw_unit_memory_ok unit.cu_context vs /\
+    ptr_discipline retaint (if deploy then imm_len_mods mods else 0) unit.cu_context vs /\
+    taint_within retaint D unit.cu_context vs /\
+    mem_inv dload_offset_ok unit.cu_context vs /\ mem_inv dload_headroom_ok unit.cu_context vs ==>
+    src_inv_of retaint o2_ptr_ok D walk.cu_context vs
+``;
+
+(* The lowering certificate's conclusion, abstracted over its unit and entry state. *)
+val _ = report_statement "o2_lowered_inliner_input_memory_at"
+``\retaint (unit : compilation_unit) vs. inliner_input_memory_ok_at retaint unit.cu_context vs``;
+
+val _ = report_statement "inl_scoped_site_checked_state_at"
+``
+  !shape vs C C' stk PG G tn fn i s id ist ist' site D lo.
+    (!f b a m c r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==>
+       extend_decode_window_ok f b a m c r) /\
+    frame_reachable_while F (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
+      vs C' stk PG G tn fn i s /\
+    inl_site_layout C C' id ist ist' site /\ inliner_site_inv_at shape D C vs ist /\
+    inliner_shape_ok_at shape C' /\ ctx_wf C' /\ o1_run_state_ok vs /\ dead_wf D /\
+    ptr_discipline_of F (inliner_code_pred shape) lo C vs /\
+    fixed_region_reserved lo C /\ inliner_uncut_rfp_checked lo C vs /\
+    (!ks KP K kt kfn ki st.
+      frame_reachable_while F (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
+        vs C ks KP K kt kfn ki st /\ ~cut_safe_decode_stop K kt kfn st ==>
+      ptr_state_ok lo K kt kfn ki st) /\
+    inlined_frames_fit vs C /\ inlined_dallocas_fit vs C /\
+    inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' /\ fmp_free_ctx C' /\
+    (!fn inst st. raw_reachable vs C' fn inst st ==>
+      inl_scoped_headroom_at (inl_restore_interior_at fn st) C' fn inst st) /\
+    ~cut_safe_decode_stop G tn fn s ==>
+    taint_ok fn tn i s /\
+    !g. (~in_revert_forward g s ==> ~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s) ==>
+        access_ok lo G g i s
+``;
+
+val _ = report_statement "inl_scoped_inline_site_inv_with_taint"
+``
+  !retaint D C vs reach callee site_id ist fns ist' site.
+    inline_at_site reach callee site_id C.ctx_functions ist = (fns,ist') /\
+    MEM callee (reachable_ctx C).ctx_functions /\
+    EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
+    o1_run_state_ok vs /\ dead_wf D /\
+    inliner_site_inv_at_with_taint retaint ShapeO2 D C vs ist /\
+    inl_site_layout C (C with ctx_functions := fns) site_id ist ist' site /\
+    (!f b a m c r. MEM f (reachable_ctx C).ctx_functions ==> extend_decode_window_ok f b a m c r) /\
+    inlined_frames_fit vs C /\ inlined_dallocas_fit vs C /\
+    inlined_frames_fit vs (C with ctx_functions := fns) /\
+    inlined_dallocas_fit vs (C with ctx_functions := fns) /\
+    (!fn inst st. raw_reachable vs (C with ctx_functions := fns) fn inst st ==>
+       inl_scoped_headroom_at (inl_restore_interior_at fn st)
+         (C with ctx_functions := fns) fn inst st) ==>
+    inliner_site_inv_at_with_taint retaint ShapeO2 D (C with ctx_functions := fns) vs ist'
+``;
+
+(* Read the side certificate at the linked checkpoints and the terminal
+   checkpoint. Neither the recorded histories nor their checked flag change. *)
+val _ = report_statement "inl_splice_recorded_taint_side"
+``
+  \retaint vs C C' lo D explicit site start pre q root troot source target p tp links
+    discarded annotations.
+    joint_segment C start pre q /\
+    inl_splice_recorded_path C C' site root troot source target p tp links /\
+    LIST_REL
+      (\(n,m) (s,t,w).
+        ?sp tm sm dst.
+          lower_budget_path F (D,lo,explicit,C) root (TAKE n source) sm sp /\
+          lower_budget_path F (D,lo,explicit,C') troot (TAKE m target) tm dst /\
+          sp.bp_fn = s.rc_fn /\ sp.bp_state = s.rc_state /\
+          dst.bp_fn = t.rc_fn /\ dst.bp_state = t.rc_state /\
+          LIST_REL (\cf cg. (cf with cf_tvar := FEMPTY) = (cg with cf_tvar := FEMPTY))
+            sp.bp_stack s.rc_stack /\
+          LIST_REL (\cf cg. (cf with cf_tvar := FEMPTY) = (cg with cf_tvar := FEMPTY))
+            dst.bp_stack t.rc_stack /\
+          frame_reachable retaint vs C s.rc_stack s.rc_params s.rc_prov
+            s.rc_taint s.rc_fn s.rc_inst s.rc_state /\
+          frame_reachable retaint vs C' t.rc_stack t.rc_params t.rc_prov
+            t.rc_taint t.rc_fn t.rc_inst t.rc_state /\
+          inl_reach_shared_taint s.rc_taint t.rc_taint /\
+          inl_reach_mem_taint lo w.rw_sites w.rw_dyn s.rc_taint t.rc_taint /\
+          w.rw_frame.if_fn = s.rc_fn /\
+          inl_frame_projection (discarded w.rw_owner) w.rw_frame
+            s.rc_state s.rc_prov w.rw_occ s.rc_taint.t_var /\
+          w.rw_activation.ia_fn = t.rc_fn /\ w.rw_activation.ia_state = t.rc_state /\
+          EVERY (\f. inl_reach_live_ghost (discarded f.if_owner) w.rw_sites w.rw_dyn
+            f t.rc_prov t.rc_taint.t_var) (w.rw_frame::w.rw_coframes) /\
+          inl_R lo D s.rc_taint w.rw_sites w.rw_dyn (inl_site_clone_ids site)
+            (w.rw_frame::w.rw_coframes) t.rc_state /\
+          inl_site_frame_position site w.rw_frame w.rw_coframes w.rw_activation /\
+          (case w.rw_coframes of
+           [] => inl_saved_activations_projected discarded vs C' lo D site
+                   w.rw_sites w.rw_dyn w.rw_activation s.rc_stack w.rw_occ_stack w.rw_suspended
+           | [g] => ?cf rest ofr other.
+               s.rc_stack = cf::rest /\ w.rw_occ_stack = ofr::other /\
+               inl_saved_frame_projected discarded g cf ofr /\
+               inl_saved_activations_projected discarded vs C' lo D site
+                 w.rw_sites w.rw_dyn w.rw_activation rest other w.rw_suspended
+           | _ => F) /\
+          LIST_REL (\(f,fs,a) cf.
+            cf.cf_fn = a.ia_fn /\ cf.cf_inst = a.ia_inst /\ cf.cf_state = a.ia_state /\
+            EVERY (\g. inl_reach_live_ghost (discarded g.if_owner)
+              w.rw_sites w.rw_dyn g cf.cf_prov cf.cf_tvar) (f::fs))
+            w.rw_suspended t.rc_stack)
+      (links ++ [(LENGTH source,LENGTH target)]) annotations
+``;
+
+val _ = report_statement "function_inliner_scoped_pass_correct_at_legacy_guard"
+``
+  function_inliner_pass_correct_stmt_with_taint_at F ShapeO2 ==>
+  function_inliner_pass_correct_stmt_at ShapeO2
+``;
