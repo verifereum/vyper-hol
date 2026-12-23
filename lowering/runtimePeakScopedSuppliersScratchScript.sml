@@ -8,6 +8,7 @@ Ancestors
   ctorGeneratorShape ctorRegisterShape loweringShapeRules loweringFunctionOpcodes
   context emitHelper intCallPrologueShape unitShapeDefs
   runtimePeakMemoryCode externalEntryChecks abiDecoderCounters
+  emitHelperProps loweringStateRelDefs placeMemoryCodeLayout
 
 (* Supplier lane. Obtain the scoped witness at the always-true window
    and the bare linked region at the actual window. *)
@@ -388,6 +389,63 @@ Proof
   simp[cenv_shape_mode_ok_def,jump_label_ok_def] >> metis_tac[]
 QED
 
+Triviality ctor_scoped_suffix_gap:
+  shape_state t /\ plain_operand (K T) a imm /\
+  plain_operand (K T) t imm /\
+  a.cs_next_var <= t.cs_next_var /\ compiler_label lbl /\
+  a.cs_next_var <= es.cs_next_var /\ es'.cs_next_var <= t.cs_next_var /\
+  fin = SND ((do emit_jmp_if_not_terminated lbl; new_block lbl;
+      (if nr then compile_nonreentrant_unlock key tr vw else return ());
+      compile_constructor_epilogue runtime_size cap imm od) t) ==>
+    t.cs_next_var <= fin.cs_next_var /\
+    EVERY (shape_inst_names (\v. not_fresh_at es v \/ ~not_fresh_at es' v))
+      (added_insts t fin)
+Proof
+  strip_tac >>
+  qabbrev_tac `VP = \v. not_fresh_at es v \/ ~not_fresh_at es' v` >>
+  `shape_fresh_names VP t` by
+    (simp[shape_fresh_names_def,Abbr `VP`] >> metis_tac[not_fresh_at_mono]) >>
+  `plain_operand VP t imm` by
+    (fs[plain_operand_def,Abbr `VP`] >> metis_tac[not_fresh_at_mono]) >>
+  qabbrev_tac `R = \st. plain_operand VP st imm` >>
+  `shape_mode_stable VP F R` by
+    (rw[shape_mode_stable_def,Abbr `R`] >> metis_tac[plain_operand_mono_mode]) >>
+  `shape_mode_step VP F F compiler_label (\st. T)
+      (emit_jmp_if_not_terminated lbl) (\u st. T)` by
+    (simp[emit_jmp_if_not_terminated_def] >>
+     irule shape_step_bind_mode >> qexists_tac `\cs st. T` >>
+     conj_tac >- (gen_tac >> BETA_TAC >> IF_CASES_TAC
+       >- simp[shape_step_return_mode] >>
+       mp_tac (Q.SPECL [`F`,`compiler_label`,`\st. T`,`JMP`,`[Label lbl]`,`[]`]
+         (Q.INST [`VP` |-> `VP`,`static` |-> `F`] shape_step_emit_inst_mode)) >>
+       simp[shape_mode_stable_def,label_or_plain_def,stackPlanTypesTheory.is_label_operand_def,
+         lowered_inst_mode_ok_def,mk_inst_def,raw_opcode_ok_def,inst_shape_ok_def,
+         inst_jump_labels_ok_def,is_terminator_def,is_read0_opcode_def,
+         label_positions_ok_def,operand_case_not_label,is_param_opcode_def,jump_label_ok_def]) >>
+     simp[shape_mode_step_def,comp_get_def,shape_extends_refl_mode]) >>
+  `!m:unit compiler. shape_mode_step VP F F compiler_label (\st. T) m (\u st. T) ==>
+      shape_mode_step VP F F compiler_label R m (\u st. R st)` by
+    (rpt strip_tac >> drule_all (Q.INST [`R` |-> `R`] shape_step_frame_mode) >> simp[Abbr `R`]) >>
+  `shape_mode_step VP F F compiler_label R
+    (do emit_jmp_if_not_terminated lbl; new_block lbl;
+      (if nr then compile_nonreentrant_unlock key tr vw else return ());
+      compile_constructor_epilogue runtime_size cap imm od) (\u st. T)` by
+    (irule shape_step_ignore_bind_mode >> qexists_tac `\u st. R st` >>
+     simp[] >>
+     irule shape_step_ignore_bind_mode >> qexists_tac `\u st. R st` >>
+     reverse conj_tac >- (simp[Abbr `R`,shape_step_new_block_mode,compiler_label_not_internal,
+       shape_mode_stable_def] >> metis_tac[plain_operand_mono_mode]) >>
+     simp[] >> irule shape_step_ignore_bind_mode >> qexists_tac `\u st. R st` >>
+     conj_tac >- (gen_tac >> simp[Abbr `R`,ctorShapePropsTheory.compile_constructor_epilogue_shape_mode]) >>
+     Cases_on `nr` >> simp[ETA_AX] >>
+     RULE_ASSUM_TAC (SIMP_RULE bool_ss [ETA_AX]) >> first_x_assum irule >>
+     simp[compile_nonreentrant_unlock_shape_mode,shape_step_return_mode]) >>
+  qpat_x_assum `shape_mode_step _ _ _ _ R _ _` mp_tac >>
+  simp[shape_mode_step_def,Abbr `R`] >> disch_then (qspec_then `t` mp_tac) >>
+  qmatch_goalsub_abbrev_tac `SND p` >> Cases_on `p` >>
+  simp[shape_mode_extends_def,Abbr `VP`]
+QED
+
 Theorem deploy_constructor_entry_region_scoped:
   cenv_static_mode_ok F ce /\ ce.ce_return_pc = NONE /\
   ce.ce_struct_fields = make_struct_fields_map_mods mods /\
@@ -401,7 +459,111 @@ Theorem deploy_constructor_entry_region_scoped:
   peak_region_with_scoped_extend_runs mods window {} {} s
     (SND (compile_generate_deploy T runtime_size cap args data_size [] ce fbody pay nr key tr s))
 Proof
-  cheat
+  simp_tac bool_ss [] >> strip_tac >>
+  `?x y z vw. ce.ce_nonreentrant = (x,y,z,vw)` by metis_tac[pairTheory.ABS_PAIR_THM] >>
+  qabbrev_tac `p = do compile_entry_checks 0 pay;
+       imm <- (if cap > 0 then do v <- compile_fixed_region_with_id cap;
+                 return (SND v).buf_operand od else return (Lit 0w));
+       env <- compile_register_constructor_args
+         (ce with ce_imm_alloca := (if cap > 0 then SOME imm else NONE)) args 0 data_size;
+       (if nr then compile_nonreentrant_lock key tr vw else return ());
+       return (imm,env) od` >>
+  Cases_on `p s` >> PairCases_on `q` >> rename1 `p s = ((imm,env),a)` >>
+  Cases_on `fresh_label "ctor_exit" a` >> rename1 `fresh_label "ctor_exit" a = (lbl,b)` >>
+  qabbrev_tac `env1 = env with ce_ctor_exit_label := SOME lbl` >>
+  qabbrev_tac `t = SND (compile_stmts env1 NoLoop NoneT fbody b)` >>
+  qabbrev_tac `fin = SND ((do emit_jmp_if_not_terminated lbl; new_block lbl;
+    (if nr then compile_nonreentrant_unlock key tr vw else return ());
+    compile_constructor_epilogue runtime_size cap imm od) t)` >>
+  `peak_target_region_step window {} {} s a /\ EVERY (\i. i.inst_opcode <> SETFMP) (added_insts s a)` by
+    (mp_tac (CONJUNCT1 deploy_constructor_scaffold_cuts) >> simp[GSYM (Abbr `p`)]) >>
+  `compile_state_ok a /\ cs_extends s a` by fs[peak_target_region_step_def,peak_target_emit_step_def] >>
+  drule_all_then strip_assume_tac fresh_label_produces_external >>
+  `shape_state b /\ cenv_shape_mode_ok (K T) F b env1 /\
+    plain_operand (K T) b imm /\ env1.ce_func_defaults = ce.ce_func_defaults /\
+    env1.ce_struct_fields = ce.ce_struct_fields /\ env1.ce_return_pc = NONE /\
+    compiler_label lbl /\ s.cs_next_var <= b.cs_next_var` by
+    (mp_tac (Q.INST [`vw` |-> `vw`] ctor_scoped_prefix_shape) >>
+     simp[shape_mode_step_def] >> strip_tac >>
+     first_x_assum (qspecl_then [`s`,`(imm,env1,lbl)`,`b`] mp_tac) >>
+     impl_tac >-
+       (qpat_x_assum `p s = _` (mp_tac o AP_TERM
+          ``\((i:operand,e:compile_env),st:compile_state). (\(l,m). ((i,e with ce_ctor_exit_label := SOME l,l),m))
+                          (fresh_label "ctor_exit" st)``) >>
+        simp[Abbr `p`,Abbr `env1`,comp_bind_def,comp_return_def,comp_ignore_bind_def,
+             pairTheory.ELIM_UNCURRY]) >>
+     simp[shape_mode_extends_def]) >>
+  `peak_region_with_scoped_extend_runs mods window {lbl} {} b t /\ shape_state t` by
+    (qpat_x_assum `!env st. _ ==> _` (qspecl_then [`env1`,`b`] mp_tac) >>
+     simp[Abbr `t`,Abbr `env1`,peak_stmt_targets_def,pred_setTheory.EXTENSION]) >>
+  `peak_target_region_step window {lbl} {} b t` by fs[] >>
+  `compile_state_ok t /\ label_external t lbl` by
+    (conj_tac >- fs[peak_target_region_step_def,peak_target_emit_step_def] >>
+     qpat_x_assum `peak_target_region_step window {lbl} {} b t` mp_tac >>
+     simp_tac bool_ss [peak_target_region_step_def,peak_target_emit_step_def] >> strip_tac >>
+     drule block_labels_cs_extends >> disch_then (mp_tac o AP_TERM ``MEM (lbl:string)``) >>
+     drule emitHelperPropsTheory.compiler_labels_future_antimono >>
+     fs[label_external_def,bound_labels_def,all_blocks_def,MAP_APPEND,MAP_REVERSE,EVERY_MEM,SUBSET_DEF] >>
+     metis_tac[]) >>
+  `expr_shape_root_mode F = (\e. F)` by simp[FUN_EQ_THM,expr_shape_root_mode_def] >>
+  `plain_operand (K T) t imm` by
+    (mp_tac (Q.SPECL [`env1`,`NoLoop`,`NoneT`,`fbody`]
+       (Q.INST [`VP` |-> `K T`,`static` |-> `F`] (cj 2 compile_stmt_shape_mode))) >>
+     simp[supported_stmt_exists_false] >> simp_tac bool_ss [shape_mode_step_def] >>
+     disch_then (qspec_then `b` mp_tac) >>
+     Cases_on `compile_stmts env1 NoLoop NoneT fbody b` >>
+     fs[Abbr `t`,shape_fresh_names_def,loop_ctx_shape_ok_def] >>
+     metis_tac[plain_operand_mono_mode]) >>
+  `b.cs_next_var <= t.cs_next_var` by
+    simp[Abbr `t`,SRULE [abi_decoder_vars_mono_def] compile_stmts_vars_mono] >>
+  `peak_target_region_step window {lbl} {lbl} t fin /\
+    EVERY (\i. i.inst_opcode <> SETFMP) (added_insts t fin)` by
+    (simp_tac bool_ss [Abbr `fin`] >>
+     irule (SIMP_RULE bool_ss [] (CONJUNCT2 deploy_constructor_scaffold_cuts)) >> simp[]) >>
+  `peak_region_with_scoped_extend_runs mods window {lbl} {lbl} t fin` by
+    (mp_tac (Q.INST [`window` |-> `window`,`allowed` |-> `{lbl}`,`binds` |-> `{lbl}`,
+       `st` |-> `t`,`st'` |-> `fin`] peak_target_region_step_no_restore_scoped_runs) >> simp[]) >>
+  `peak_region_with_scoped_extend_runs mods window {lbl} {lbl} b t` by
+    (irule peak_target_region_mono_scoped_runs >> qexistsl_tac [`{lbl}`,`{}`] >> simp[]) >>
+  `t.cs_next_var <= fin.cs_next_var` by
+    (mp_tac (Q.INST [`a` |-> `b`,`es` |-> `b`,`es'` |-> `t`,`t` |-> `t`,
+      `fin` |-> `fin`] ctor_scoped_suffix_gap) >> simp[Abbr `fin`]) >>
+  `peak_region_with_scoped_extend_runs mods window {lbl} {lbl} b fin` by
+    (irule peak_target_region_step_compose_scoped_extend_runs >> qexists_tac `t` >>
+     simp[] >> rpt strip_tac >>
+     mp_tac (Q.INST [`a` |-> `b`,`es` |-> `es`,`es'` |-> `es'`,
+       `t` |-> `t`,`fin` |-> `fin`] ctor_scoped_suffix_gap) >> simp[Abbr `fin`]) >>
+  `!ai ri. peak_scoped_extend_run mods b fin ai ri ==> peak_scoped_extend_run mods a fin ai ri` by
+    (simp_tac bool_ss [] >> rpt gen_tac >> disch_tac >>
+     irule (SIMP_RULE bool_ss [] peak_scoped_extend_run_weaken_start) >> qexists_tac `b` >>
+     imp_res_tac cs_extends_fresh_label >> imp_res_tac fresh_label_next_var >> asm_simp_tac bool_ss [arithmeticTheory.LESS_EQ_REFL]) >>
+  `peak_region_with_scoped_extend_runs mods window {} {} a fin` by
+    (mp_tac (Q.INST [`witness` |-> `peak_scoped_extend_run mods`,
+       `allowed` |-> `{}`,`binds` |-> `{}`,`st` |-> `a`,`mid` |-> `b`,
+       `suffix` |-> `"ctor_exit"`,`fin` |-> `fin`,`lbl` |-> `lbl`,
+       `window` |-> `window`] peak_target_region_step_fresh_label_scope_with_restore) >>
+     RULE_ASSUM_TAC (SIMP_RULE bool_ss []) >> asm_simp_tac bool_ss [] >>
+     disch_then irule >> first_assum ACCEPT_TAC) >>
+  `peak_target_region_step window {} {} s fin` by
+    (irule peak_target_region_step_compose >> qexists_tac `a` >> simp[]) >>
+  `peak_target_emit_step {} s a` by fs[peak_target_region_step_def] >>
+  `s.cs_next_var <= a.cs_next_var` by (imp_res_tac fresh_label_next_var >> fs[]) >>
+  `peak_region_with_scoped_extend_runs mods window {} {} s fin` by
+    (mp_tac (Q.INST [`w` |-> `window`,`t` |-> `{}`,`p` |-> `{}`,`a` |-> `s`,
+       `b` |-> `a`,`c` |-> `fin`,`more` |-> `{}`,`binds` |-> `{}`]
+      peak_target_scoped_runs_after_plain_prefix) >> simp[]) >>
+  `SND (compile_generate_deploy T runtime_size cap args data_size [] ce fbody pay nr key tr s) = fin` suffices_by
+    (simp_tac bool_ss [] >> disch_then SUBST1_TAC >> RULE_ASSUM_TAC (SIMP_RULE bool_ss []) >> asm_rewrite_tac[]) >>
+  qpat_x_assum `p s = _` (mp_tac o AP_TERM
+    ``\((imm:operand,env:compile_env),st:compile_state).
+      SND ((do lbl <- fresh_label "ctor_exit";
+          compile_stmts (env with ce_ctor_exit_label := SOME lbl) NoLoop NoneT fbody;
+          emit_jmp_if_not_terminated lbl; new_block lbl;
+          (if nr then compile_nonreentrant_unlock key tr vw else return ());
+          compile_constructor_epilogue runtime_size cap imm od) st)``) >>
+  simp[Abbr `p`,Abbr `fin`,Abbr `t`,Abbr `env1`,compile_generate_deploy_def,
+       compile_entry_checks_def,emit_jmp_if_not_terminated_def,compile_internal_fn_bodies_def,
+       comp_bind_def,comp_ignore_bind_def,comp_return_def,comp_get_def,pairTheory.ELIM_UNCURRY]
 QED
 
 Theorem run_deploy_lowering_without_constructor_scoped:
@@ -587,31 +749,3 @@ val _ = List.app print_statement_inventory [
   ("linked_deploy_constructor_package_cut_scoped", concl linked_deploy_constructor_package_cut_scoped),
   ("package_fallback_fn_unit_shape_dynamic", concl package_fallback_fn_unit_shape_dynamic),
   ("run_deploy_lowering_without_constructor_scoped", concl run_deploy_lowering_without_constructor_scoped)];
-
-(* Quotation-only check of the proposed local supplier text. *)
-val ctor_scoped_suffix_gap_old = Term `
-  shape_state t /\ plain_operand (K T) a imm /\
-  a.cs_next_var <= t.cs_next_var /\ compiler_label lbl /\
-  a.cs_next_var <= es.cs_next_var /\ es'.cs_next_var <= t.cs_next_var /\
-  fin = SND ((do emit_jmp_if_not_terminated lbl; new_block lbl;
-      (if nr then compile_nonreentrant_unlock key tr vw else return ());
-      compile_constructor_epilogue runtime_size cap imm od) t) ==>
-    t.cs_next_var <= fin.cs_next_var /\
-    EVERY (shape_inst_names (\v. not_fresh_at es v \/ ~not_fresh_at es' v))
-      (added_insts t fin)`;
-
-val ctor_scoped_suffix_gap_new = Term `
-  shape_state t /\ plain_operand (K T) a imm /\
-  plain_operand (K T) t imm /\
-  a.cs_next_var <= t.cs_next_var /\ compiler_label lbl /\
-  a.cs_next_var <= es.cs_next_var /\ es'.cs_next_var <= t.cs_next_var /\
-  fin = SND ((do emit_jmp_if_not_terminated lbl; new_block lbl;
-      (if nr then compile_nonreentrant_unlock key tr vw else return ());
-      compile_constructor_epilogue runtime_size cap imm od) t) ==>
-    t.cs_next_var <= fin.cs_next_var /\
-    EVERY (shape_inst_names (\v. not_fresh_at es v \/ ~not_fresh_at es' v))
-      (added_insts t fin)`;
-
-val _ = List.app print_statement_inventory [
-  ("ctor_scoped_suffix_gap_old", ctor_scoped_suffix_gap_old),
-  ("ctor_scoped_suffix_gap_new", ctor_scoped_suffix_gap_new)];
