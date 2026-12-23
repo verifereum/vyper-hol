@@ -4906,7 +4906,16 @@ Theorem ru_drop_window_no_alloca:
   revert_forward_pair bb b e /\ b < k /\ k <= e ==>
   ?i. get_instruction bb k = SOME i /\ (i.inst_opcode = ASSIGN \/ i.inst_opcode = REVERT)
 Proof
-  cheat
+  strip_tac >>
+  `e < LENGTH bb.bb_instructions` by
+    (qpat_assum `revert_forward_pair bb b e`
+       (strip_assume_tac o PURE_REWRITE_RULE [revert_forward_pair_def]) >>
+     fs[get_instruction_def, AllCaseEqs()]) >>
+  `k < LENGTH bb.bb_instructions /\ b <= k` by decide_tac >>
+  `get_instruction bb k = SOME (EL k bb.bb_instructions)` by
+    simp[get_instruction_def] >>
+  qexists_tac `EL k bb.bb_instructions` >> simp[] >>
+  drule_all revert_forward_pair_interval_opcode >> strip_tac >> gvs[]
 QED
 
 (* From makeSsaOrderRfScript.sml. *)
