@@ -8,6 +8,7 @@ Ancestors
   venomInst list pred_set o1PassContract venomCompilerWf extendRestoreGeometry loweringCallBudgetHistory
   venomInstructionPositionProps venomFnInstsProofs venomExecProofs[qualified] relation
   dretDesugarProofs
+  o1FnScheduleDecomp o1FnScheduleDecompHelpers o1ContractSimplifyCfgStep
 
 val universal_windows = ``
   \fn. !opening a mids closing r. extend_decode_window_ok fn opening a mids closing r
@@ -237,6 +238,29 @@ Proof
         (MATCH_MP restore_step_witnesses (CONJ restore_chain_writer_origin restore_step_interior_origin))) >>
       asm_rewrite_tac[]) >>
   simp_tac bool_ss []
+QED
+
+Theorem run_simplify_cfg_writeback_context:
+  run_configured_fn_passes execute_configured_fn_pass rp [CFP_Simple VP_SimplifyCFG]
+    name unit s = SOME (out,s') /\
+  o1_ctx_shape unit.cu_context /\ ALL_DISTINCT (unit_label_namespace unit) /\
+  ir_supply_inst_ok s ==>
+  ?fn. lookup_unique_function name unit.cu_context.ctx_functions = SOME fn /\
+    out.cu_context = unit.cu_context with ctx_functions :=
+      replace_fn name (simplify_cfg_fn fn) unit.cu_context.ctx_functions /\
+    unit_labels_wf out /\ ir_supply_inst_ok s'
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`R` |-> `\k:num fn:ir_function. T`, `rpolicy` |-> `rp`,
+    `passes` |-> `[CFP_Simple VP_SimplifyCFG]`, `name` |-> `name`,
+    `unit` |-> `unit`, `unit'` |-> `out`, `s` |-> `s`, `s'` |-> `s'`]
+    run_configured_fn_passes_decomp) >>
+  impl_tac >- (mp_tac (Q.INST [`rpolicy` |-> `rp`] simplify_cfg_step_contract) >>
+    simp[rows_step_contracts_from_def, rows_step_contract_def, o1_step_contract_def]) >>
+  simp[fn_chain_def] >> rpt strip_tac >>
+  qexists_tac `fn` >> simp[] >>
+  fs[fn_pass_step_def] >>
+  Cases_on `simplify_cfg_fn_with_labels fn` >> gvs[simplify_cfg_fn_def]
 QED
 
 Theorem witness_decode_windows_internal_return_copy_forwarding:
