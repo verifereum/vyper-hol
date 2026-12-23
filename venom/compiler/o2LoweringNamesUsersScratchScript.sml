@@ -3525,7 +3525,13 @@ Theorem restore_typed_tuple_position_case:
     (doff + type_memory_bytes cenv dt) (soff + type_memory_bytes cenv sty)) dst src ==>
   ^restore_typed_position_action (compile_typed_copy_fields cenv dst src (dt::dts) (sty::sts) doff soff) dst src
 Proof
-  cheat
+  BETA_TAC >> strip_tac >> PURE_ONCE_REWRITE_TAC [cj 4 compile_store_memory_typed_def] >>
+  simp_tac bool_ss [LET_THM] >>
+  mp_tac (BETA_RULE (Q.INST [`m` |-> `compile_typed_copy_fields cenv dst src dts sts
+    (doff + type_memory_bytes cenv dt) (soff + type_memory_bytes cenv sty)`] restore_typed_field_step_positions)) >>
+  impl_tac >- (asm_simp_tac bool_ss [code_trace_typed_copy_family,peak_typed_copy_helper_steps,ci_mono_typed_memory_family] >>
+    conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
+    rpt gen_tac >> strip_tac >> drule_all_then strip_assume_tac (cj 2 restore_typed_age_only_reads) >> simp[]) >> simp[]
 QED
 
 Theorem restore_typed_struct_position_case:
