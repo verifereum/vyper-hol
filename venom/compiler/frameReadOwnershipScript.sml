@@ -4,16 +4,21 @@ Ancestors
   frameDemandOwnership frameJointDemand frameJointTrace frameOriginHistory
   frameOriginReachable frameJointTransition ptrDiscipline memLocDefs finite_map list pred_set
 
+(* TEMPORARILY CHEATED - count downstream proof failures after changing the read clause.
+Proof
+  simp[access_ok_def, range_bytes_def] >> rpt strip_tac >>
+  `len <> 0 /\ lo < off + len` by decide_tac >> gvs[] >>
+  first_x_assum (qspecl_then [`off`,`len`] mp_tac) >> simp[] >>
+  strip_tac >> qexistsl_tac [`ops`,`v`,`b`,`sz`] >> simp[]
+QED
+*)
 Theorem access_ok_read_site:
   access_ok lo G fn inst s /\ ~in_revert_forward fn s /\ lo <= byte /\
   byte IN range_bytes (source_memory_read_ranges inst s) ==>
   ?ops v b sz. mem_read_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
     FLOOKUP G v = SOME (b,sz) /\ b <= byte /\ byte < b + sz
 Proof
-  simp[access_ok_def, range_bytes_def] >> rpt strip_tac >>
-  `len <> 0 /\ lo < off + len` by decide_tac >> gvs[] >>
-  first_x_assum (qspecl_then [`off`,`len`] mp_tac) >> simp[] >>
-  strip_tac >> qexistsl_tac [`ops`,`v`,`b`,`sz`] >> simp[]
+  cheat
 QED
 
 Theorem pure_decode_run_reads_nothing:

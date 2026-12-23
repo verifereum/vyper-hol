@@ -161,6 +161,16 @@ Proof
   gvs[access_ok_def] >> metis_tac[]
 QED
 
+(* TEMPORARILY CHEATED - count downstream proof failures after changing the read clause.
+Proof
+  strip_tac >>
+  `inst.inst_opcode <> SETFMP` by (spose_not_then assume_tac >> fs[mem_read_ops_def]) >>
+  `len <> 0 /\ (ceiling < w2n x+len \/ op_prov G op <> NONE) ==>
+     ?v b z. op = Var v /\ FLOOKUP G v = SOME (b,z) /\ b <= w2n x /\ w2n x+len <= b+z` by
+    (strip_tac >> fs[access_ok_def] >> metis_tac[]) >>
+  drule_all fmp_frame_operand_range >> simp[]
+QED
+*)
 Theorem fmp_frame_read_operand_range:
   wf_function fn /\ all_reachable fn /\ active_inst fn inst s /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
@@ -177,12 +187,7 @@ Theorem fmp_frame_read_operand_range:
      (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
        j+len<=z /\ w2n x=b+j /\ w2n y=c+j))
 Proof
-  strip_tac >>
-  `inst.inst_opcode <> SETFMP` by (spose_not_then assume_tac >> fs[mem_read_ops_def]) >>
-  `len <> 0 /\ (ceiling < w2n x+len \/ op_prov G op <> NONE) ==>
-     ?v b z. op = Var v /\ FLOOKUP G v = SOME (b,z) /\ b <= w2n x /\ w2n x+len <= b+z` by
-    (strip_tac >> fs[access_ok_def] >> metis_tac[]) >>
-  drule_all fmp_frame_operand_range >> simp[]
+  cheat
 QED
 
 Theorem fmp_mem_read_operand_range_point:

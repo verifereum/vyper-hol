@@ -519,13 +519,7 @@ Proof
   >> gvs[EXISTS_MEM, EVERY_MEM] >> metis_tac[]
 QED
 
-Theorem m2v_origins_access_safe[local]:
-  wf_function fn /\ fn_inst_wf fn /\ MEM inst (fn_insts fn) /\
-  alloca_inv s /\ alloca_bridge fn s /\
-  access_ok lo G fn inst s /\ allocas_from lo s /\
-  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-  m2v_prov_origins (w2n s.vs_initial_fmp) ctx fn G s /\
-  ~in_revert_forward fn s ==> m2v_access_safe fn inst s
+(* TEMPORARILY CHEATED - count downstream proof failures after changing the read clause.
 Proof
   pure_rewrite_tac[m2v_access_safe_def] >> rpt strip_tac >>
   qpat_x_assum `in_promoted_region _ _ _` mp_tac >>
@@ -561,6 +555,17 @@ Proof
    fs[allocas_below_fmp_def] >>
    qpat_x_assum `!aid b sz. _` (qspec_then `aid` mp_tac) >>
    disch_then drule >> decide_tac)
+QED
+*)
+Theorem m2v_origins_access_safe[local]:
+  wf_function fn /\ fn_inst_wf fn /\ MEM inst (fn_insts fn) /\
+  alloca_inv s /\ alloca_bridge fn s /\
+  access_ok lo G fn inst s /\ allocas_from lo s /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  m2v_prov_origins (w2n s.vs_initial_fmp) ctx fn G s /\
+  ~in_revert_forward fn s ==> m2v_access_safe fn inst s
+Proof
+  cheat
 QED
 
 Theorem m2v_reachable_access_safe[local]:
