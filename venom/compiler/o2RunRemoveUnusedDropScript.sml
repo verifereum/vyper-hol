@@ -1275,6 +1275,41 @@ Proof
   simp[ru_drop_other_written]
 QED
 
+Triviality ru_drop_write_ranges:
+  active_inst fn' i t /\ opaque_use_ok fn' /\ ~in_revert_forward fn s /\
+  ptr_state_ok lo G tn fn i s /\ o2_ptr_ok P fn /\ active_inst fn i s /\
+  FDOM G SUBSET fn_pv P fn /\
+  ld_joint_core fl lo D owners B H G sites fn' tn s t /\
+  step_inst fuel Ck i s = OK s' /\ step_inst fuel C' i t = OK t' ==>
+  (!m k. mem_write_ops i = SOME m /\ m.iao_max_size = SOME k ==>
+         eval_operand k s = eval_operand k t) /\
+  ^ru_ranges_related (source_memory_write_ranges i s) (source_memory_write_ranges i t)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `MEM i (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
+  `i.inst_opcode <> DRET` by
+    (fs[o2_ptr_ok_def] >> qpat_x_assum `!j. MEM j (fn_insts fn) ==> _` (qspec_then `i` mp_tac) >>
+     Cases_on `i.inst_opcode` >> simp[]) >>
+  Cases_on `mem_write_ops i`
+  >- (simp[] >> `!u. source_memory_write_ranges i u = []` by
+        (gen_tac >> mp_tac (Q.INST [`inst` |-> `i`,`ops` |-> `i.inst_operands`,
+                                  `t` |-> `u`] source_memory_write_ranges_nonwriter) >>
+         simp[]) >> simp[]) >>
+  `i.inst_opcode <> INVOKE /\ i.inst_opcode <> SETFMP /\
+   ~is_pointer_preserving_op i.inst_opcode /\ i.inst_opcode <> LT /\
+   i.inst_opcode <> GT /\ (!v. ~retpc_use_ok i v)` by
+    (Cases_on `i.inst_opcode` >>
+     gvs[mem_write_ops_def,retpc_use_ok_def,is_pointer_preserving_op_def]) >>
+  `ptr_use_o2_ok P (fn_pv P fn) i` by (fs[o2_ptr_ok_def] >> metis_tac[]) >>
+  fs[ptr_state_ok_def] >>
+  `!m k. mem_write_ops i = SOME m /\ m.iao_max_size = SOME k ==>
+     eval_operand k s = eval_operand k t` by
+    (rpt strip_tac >>
+     `!v. k = Var v ==> ~retpc_use_ok i v` by simp[] >>
+     drule_all ru_drop_size_value >> simp[]) >>
+  simp[] >> mp_tac ru_drop_source_write_pair >> simp[]
+QED
+
 Triviality ru_drop_fmp_byte:
   w2n s.vs_fmp = w2n t.vs_fmp /\ w2n s'.vs_fmp = w2n t'.vs_fmp /\
   (s'.vs_fmp = s.vs_fmp \/ fl <= w2n s.vs_fmp) /\
@@ -1463,6 +1498,204 @@ Proof
   qexistsl_tac [`i.inst_id`,`c`,`z`] >> fs[GSYM finite_mapTheory.flookup_thm]
 QED
 
+Triviality ru_drop_operand_defined:
+  active_inst fn' i t /\ ld_env_agree sites fn' H tn s t /\
+  s.vs_labels = t.vs_labels /\ MEM op i.inst_operands ==>
+  (IS_SOME (eval_operand op s) <=> IS_SOME (eval_operand op t))
+Proof
+  metis_tac[ld_env_operand_defined,ld_active_operand_ir_var,MEM]
+QED
+
+Triviality ru_drop_load_mask:
+  active_inst fn' i t /\ opaque_use_ok fn' /\ ~in_revert_forward fn s /\
+  ptr_state_ok lo G tn fn i s /\ ld_joint_core fl lo D owners B H G sites fn' tn s t /\
+  drop_ghosts lo fl sites fn' HP H PG G tn PG' G' tn' /\
+  MEM i.inst_opcode [MLOAD;ILOAD] /\ i.inst_operands = [op] ==>
+  out_taint tn i s = out_taint tn' i t
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `eval_operand op s`
+  >- (`eval_operand op t = NONE` by
+        (mp_tac ru_drop_operand_defined >> simp[MEM] >>
+         fs[ld_joint_core_def,ld_joint_local_fields_def] >> Cases_on `eval_operand op t` >> simp[]) >>
+      simp[out_taint_def]) >>
+  rename1 `eval_operand op s = SOME x` >>
+  qpat_assum `ptr_state_ok _ _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [ptr_state_ok_def]) >>
+  mp_tac (Q.INST [`len` |-> `32:num`,
+    `m` |-> `<|iao_ofst := op; iao_size := SOME (Lit 32w); iao_max_size := SOME (Lit 32w)|>`]
+    ru_drop_read_pair) >>
+  qpat_x_assum `MEM i.inst_opcode [MLOAD;ILOAD]` strip_assume_tac >>
+  fs[mem_read_ops_def,source_memory_read_ranges_def,retpc_use_ok_def,MEM,out_taint_def] >>
+  strip_tac >> simp[] >> mp_tac (Q.INST [`b0` |-> `w2n (x:bytes32)`,
+    `c0` |-> `w2n (y:bytes32)`] ru_drop_mem_word) >>
+  gs[AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM] >>
+  disch_then match_mp_tac >>
+  FIRST [conj_tac >- (disj2_tac >> qexistsl_tac [`id`,`b`,`c`,`z`,`k`] >> simp[]), ALL_TAC] >>
+  rpt gen_tac >> disch_tac >> mp_tac ru_drop_old_mask >> asm_rewrite_tac[]
+QED
+
+Triviality ru_drop_scalar_clean:
+  active_inst fn' i t /\ opaque_use_ok fn' /\ active_inst fn i s /\ o2_ptr_ok P fn /\
+  FDOM G SUBSET fn_pv P fn /\ ld_joint_core fl lo D owners B H G sites fn' tn s t /\
+  MEM i.inst_opcode [SLOAD;TLOAD;SSTORE;TSTORE;ISTORE;MUL;SHL;SHR;SAR] /\
+  MEM op i.inst_operands /\ op_taint tn op = {} ==>
+  eval_operand op s = eval_operand op t
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `MEM i (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
+  qpat_assum `o2_ptr_ok P fn`
+    (mp_tac o Q.SPEC `i` o cj 2 o PURE_REWRITE_RULE [o2_ptr_ok_def]) >> simp[] >>
+  `!v. ~retpc_use_ok i v` by fs[MEM,retpc_use_ok_def] >>
+  `i.inst_opcode <> SETFMP` by fs[MEM] >> simp[] >> strip_tac >>
+  mp_tac (Q.INST [`fn` |-> `fn'`] ru_drop_scalar_operand) >> simp[] >> disch_then match_mp_tac >>
+  Cases_on `i.inst_opcode = ISTORE`
+  >- (Cases_on `op` >> simp[op_prov_def] >> gvs[SUBSET_DEF,FLOOKUP_DEF] >> metis_tac[]) >>
+  drule ru_drop_nonaddress_prov >> fs[MEM,mem_read_ops_def,mem_write_ops_def,
+     is_pointer_preserving_op_def]
+QED
+
+Triviality ru_drop_scalar_output:
+  taint_ok fn tn i s /\ inst_wf i /\
+  (!op. MEM op i.inst_operands ==> op_taint tn' op = op_taint tn op) /\
+  (!op. MEM op i.inst_operands ==>
+    (IS_SOME (eval_operand op s) <=> IS_SOME (eval_operand op t))) /\
+  (!op. MEM op i.inst_operands /\ op_taint tn op = {} ==>
+    eval_operand op s = eval_operand op t) /\
+  tn.t_stor = tn'.t_stor /\ tn.t_trans = tn'.t_trans /\
+  MEM i.inst_opcode [SLOAD;TLOAD;ASSIGN;SHL;SHR;SAR;MUL] ==>
+  out_taint tn i s = out_taint tn' i t
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `MEM i.inst_opcode [SLOAD;TLOAD;ASSIGN]`
+  >- (`?a. i.inst_operands = [a]` by (fs[MEM] >> gvs[inst_wf_def,LENGTH_EQ_NUM_compute]) >>
+      Cases_on `i.inst_opcode = ASSIGN`
+      >- (Cases_on `eval_operand a s` >> Cases_on `eval_operand a t` >>
+          gvs[out_taint_def,MEM] >> res_tac >> fs[]) >>
+      `op_taint tn a = {}` by
+        (qpat_x_assum `taint_ok _ _ _ _` (mp_tac o cj 1 o PURE_REWRITE_RULE [taint_ok_def]) >>
+         fs[MEM]) >>
+      `eval_operand a s = eval_operand a t` by metis_tac[MEM] >>
+      Cases_on `eval_operand a t` >> fs[out_taint_def,MEM]) >>
+  `?a b. i.inst_operands = [a;b]` by (fs[MEM] >> gvs[inst_wf_def,LENGTH_EQ_NUM_compute]) >>
+  qpat_x_assum `!op. MEM op _ ==> op_taint _ _ = _` mp_tac >> simp[] >> strip_tac >>
+  Cases_on `i.inst_opcode = MUL`
+  >- (gs[out_taint_def] >>
+      `!x y. (i.inst_operands = [x;y] \/ i.inst_operands = [y;x]) /\ op_taint tn y <> {} ==>
+              eval_operand x s = eval_operand x t` by
+        (qpat_x_assum `taint_ok _ _ _ _` (mp_tac o cj 1 o PURE_REWRITE_RULE [taint_ok_def]) >>
+         simp[] >> metis_tac[]) >>
+      Cases_on `op_taint tn a = {}` >> Cases_on `op_taint tn b = {}` >>
+      fs[] >> res_tac >> simp[]) >>
+  Cases_on `op_taint tn b = {}`
+  >- (Cases_on `eval_operand a s` >> Cases_on `eval_operand a t` >>
+      simp[out_taint_def,shift_taint_def]) >>
+  `op_taint tn a = {}` by
+    (qpat_x_assum `taint_ok _ _ _ _` (mp_tac o cj 1 o PURE_REWRITE_RULE [taint_ok_def]) >>
+     fs[MEM]) >>
+  `eval_operand a s = eval_operand a t` by metis_tac[MEM] >>
+  Cases_on `eval_operand a t` >> simp[out_taint_def]
+QED
+
+Triviality ru_drop_existing_mem:
+  inst_wf i /\ active_inst fn' i t /\ opaque_use_ok fn' /\
+  ~in_revert_forward fn s /\ ptr_state_ok lo G tn fn i s /\
+  ld_joint_core fl lo D owners B H G sites fn' tn s t /\
+  drop_ghosts lo fl sites fn' HP H PG G tn PG' G' tn' /\
+  sites SUBMAP sites' /\ ld_joint_geometry sites' FEMPTY lo owners /\
+  ld_dyn_floor_ok fl lo sites' FEMPTY /\
+  (!op. op_taint tn op SUBSET {k | k < 32}) /\
+  (!m k. mem_write_ops i = SOME m /\ m.iao_max_size = SOME k ==>
+         eval_operand k s = eval_operand k t) /\
+  step_inst fuel Ck i s = OK s' /\ step_inst fuel C' i t = OK t' /\
+  s'.vs_returndata = t'.vs_returndata /\
+  ^ru_ranges_related (source_memory_write_ranges i s) (source_memory_write_ranges i t) /\
+  (p IN new_site_bytes s s' <=> q IN new_site_bytes t t') /\
+  ^ru_byte_pair ==>
+  (p IN mem_taint tn i s s' <=> q IN mem_taint tn' i t t')
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  (Q.SUBGOAL_THEN `^ru_post_byte_pair` assume_tac
+   >- (qpat_x_assum `_ \/ ?id b c z off. _` strip_assume_tac >> simp[] >>
+     disj2_tac >> qexistsl_tac [`id`,`b`,`c`,`z`,`off`] >>
+     simp[] >> metis_tac[SUBMAP_FLOOKUP_EQN])) >>
+  match_mp_tac ru_drop_mem_taint_point >> simp[] >> rpt conj_tac
+  >- (mp_tac ru_drop_old_mask >> simp[])
+  >- (drule_all ru_drop_step_writes >> strip_tac >>
+      drule_all ru_drop_write_coverage >> simp[]) >>
+  mp_tac ru_drop_written_mask >> simp[]
+QED
+
+Triviality ru_drop_request_adopt:
+  i.inst_opcode <> INVOKE /\ step_inst fuel Ck i s = OK s' /\
+  step_inst fuel C' i t = OK t' /\ s.vs_call_ctx = t.vs_call_ctx /\
+  s.vs_outcomes = t.vs_outcomes /\ s'.vs_outcomes = t'.vs_outcomes /\
+  LIST_REL (request_agree_except D) s.vs_requests t.vs_requests /\
+  LIST_REL (request_agree_except D) s'.vs_requests t'.vs_requests ==>
+  (adopt_guard s.vs_call_ctx.cc_static s s'
+     ((HD s.vs_outcomes).co_success \/ MEM i.inst_opcode [CREATE;CREATE2]) <=>
+   adopt_guard t.vs_call_ctx.cc_static t t'
+     ((HD t.vs_outcomes).co_success \/ MEM i.inst_opcode [CREATE;CREATE2]))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  imp_res_tac dftGasRequestObservationTheory.step_inst_requests_prefix >>
+  imp_res_tac LIST_REL_LENGTH >>
+  `s'.vs_requests = s.vs_requests <=> t'.vs_requests = t.vs_requests` by
+    metis_tac[ru_drop_request_change] >>
+  simp[adopt_guard_def] >> Cases_on `s'.vs_requests = s.vs_requests` >> fs[] >>
+  `s'.vs_requests <> [] /\ t'.vs_requests <> []` by
+    metis_tac[IS_PREFIX_NIL] >>
+  `request_agree_except D (LAST s'.vs_requests) (LAST t'.vs_requests)` by
+    (simp[LAST_EL] >> qpat_x_assum `LIST_REL _ s'.vs_requests _` mp_tac >>
+     simp[LIST_REL_EL_EQN] >> strip_tac >> first_x_assum match_mp_tac >>
+     Cases_on `t'.vs_requests` >> fs[]) >>
+  pop_assum mp_tac >>
+  simp[request_agree_except_def, extCallOracleTheory.computed_precompile_def,
+       extCallOracleTheory.call_request_component_equality]
+QED
+
+Triviality ru_drop_store_masks:
+  inst_wf i /\ taint_ok fn tn i s /\
+  (!op. MEM op i.inst_operands ==> op_taint tn' op = op_taint tn op) /\
+  (!op. MEM i.inst_opcode [SSTORE;TSTORE;ISTORE] /\
+        MEM op i.inst_operands /\ op_taint tn op = {} ==>
+        eval_operand op s = eval_operand op t) /\
+  tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm ==>
+  store_taint SSTORE tn' i t tn'.t_stor = store_taint SSTORE tn i s tn.t_stor /\
+  store_taint TSTORE tn' i t tn'.t_trans = store_taint TSTORE tn i s tn.t_trans /\
+  imm_taint tn' i t = imm_taint tn i s
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `MEM i.inst_opcode [SSTORE;TSTORE;ISTORE]`
+  >- (`?a v. i.inst_operands = [a;v]` by (fs[MEM] >> gvs[inst_wf_def,LENGTH_EQ_NUM_compute]) >>
+      `op_taint tn a = {}` by
+        (qpat_x_assum `taint_ok _ _ _ _` (mp_tac o Q.SPEC `a` o cj 1 o PURE_REWRITE_RULE [taint_ok_def]) >>
+         fs[MEM]) >>
+      `eval_operand a s = eval_operand a t` by metis_tac[MEM] >>
+      `op_taint tn' v = op_taint tn v` by metis_tac[MEM] >>
+      Cases_on `eval_operand a t` >> fs[MEM,store_taint_def,imm_taint_def]) >>
+  fs[MEM,store_taint_def,imm_taint_def]
+QED
+
+Triviality ru_drop_fmp_growth:
+  o2_ptr_ok P fn /\ MEM fn Ck.ctx_functions /\ MEM i (fn_insts fn) /\
+  w2n vs.vs_initial_fmp <= w2n s.vs_fmp /\
+  i.inst_opcode <> INVOKE /\ step_inst fuel Ck i s = OK s' ==>
+  s'.vs_fmp = s.vs_fmp \/ dyn_floor Ck vs <= w2n s.vs_fmp
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >> Cases_on `ctx_has_dalloca Ck` >>
+  simp[dyn_floor_def] >> disj1_tac >>
+  `!j. MEM j (fn_insts fn) ==> j.inst_opcode <> DALLOCA` by
+    (fs[ctx_has_dalloca_def,EXISTS_MEM] >> metis_tac[]) >>
+  qpat_x_assum `o2_ptr_ok P fn`
+    (mp_tac o Q.SPEC `i` o cj 2 o PURE_REWRITE_RULE [o2_ptr_ok_def]) >> simp[] >>
+  strip_tac
+  >- (drule_all fmpRestoreErasePropsTheory.pre_fmp_syntax_ok_restore >> strip_tac >>
+      `MEM alloc (FILTER (\d. MEM v d.inst_outputs) (fn_insts fn))` by simp[] >>
+      fs[MEM_FILTER] >> metis_tac[]) >>
+  irule taintAgreeTheory.step_inst_base_OK_fmp_frame >>
+  simp[] >> metis_tac[step_inst_non_invoke]
+QED
+
 (* 4. The provenance, taint and saved frames of such a step. *)
 Theorem ru_drop_ghost_step:
   ^drop_input /\ ^lo_facts ==>
@@ -1538,14 +1771,6 @@ Triviality ru_drop_saved_push:
 Proof
   simp[drop_saved_frames_def] >> strip_tac >> Cases >> simp[] >>
   fs[drop_ghosts_def,entry_taint_def]
-QED
-
-Triviality ru_drop_operand_defined:
-  active_inst fn' i t /\ ld_env_agree sites fn' H tn s t /\
-  s.vs_labels = t.vs_labels /\ MEM op i.inst_operands ==>
-  (IS_SOME (eval_operand op s) <=> IS_SOME (eval_operand op t))
-Proof
-  metis_tac[ld_env_operand_defined,ld_active_operand_ir_var,MEM]
 QED
 
 Triviality ru_drop_call_args:
