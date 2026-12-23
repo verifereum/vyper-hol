@@ -12,7 +12,7 @@ Ancestors
   o2StretchStageProducers o1ComposeSupport stackPlanGen
   o1PassContract o2PassContract o1PassLift fcgDefs dftRunRel
   venomFnScheduleRunner venomPassSchedule venomWf venomInst list
-  o2FnRowCheck o2StretchLe44Trial paramLayout o2ScfgDjumpSccpRow gasEventPadding gasEventPaddingCompose gasOracleReplay gasEvents gasEventsFuel gasCount
+  o2FnRowCheck o2LateRow o2StretchLe44Trial paramLayout o2ScfgDjumpSccpRow gasEventPadding gasEventPaddingCompose gasOracleReplay gasEvents gasEventsFuel gasCount
   midAc49Error midAc49Complete midAc49Run midAc49Context midAc49EventPrefix assertCombinerCorrectness acMergeRuntimeDefs
   acRuntimeInvariantDefs venomWfProps venomExecProofs assertCombinerDefs acSupplyProofs acAbortRelProofs
   loadElimPaddedCalls loadElimPaddedNoncall loadElimMemoryRel loadElimPaddedSimHelpers stateEquiv stateEquivProps
@@ -1347,7 +1347,11 @@ Proof
   cheat
 QED
 
-(* PLACEHOLDER: LoadElimination at 44, non-static and with its sites. *)
+(* PLACEHOLDER: LoadElimination at 44, non-static and with its sites.
+   Supplier of the late pointer row: o2_late_ptr_row_stages at 43, with
+   all_at C form 43 for its stage 43.  It gives the pointer clauses of
+   form 43 g over o2_roots; FINITE_o2_roots and o2_roots_alloc_outputs give
+   the other root facts le_load_elim_supplied_run asks. *)
 Theorem mid_le44_fixed_filling:
   MEM g (ctx_fn_names C) /\
   lookup_function g (stretch_ctx C form 43 g).ctx_functions = SOME (form 43 g) /\
@@ -1355,7 +1359,7 @@ Theorem mid_le44_fixed_filling:
   fn_pass_step rpolicy (EL 43 o2_fn_passes) observed sp (form 43 g) out /\
   out.fpo_function = form 44 g /\
   o1_fn_shape_at ShapeO2 (stretch_ctx C form 43 g) (form 43 g) /\
-  wf_ssa (form 43 g) /\
+  wf_ssa (form 43 g) /\ o2_late_ptr_row (all_at C form 43) /\
   fn_calls_within (\h. list_precedes h g names) (form 43 g) /\
   callee_first names (MAP (form 56) (ctx_fn_names C)) /\
   EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
@@ -1372,8 +1376,8 @@ QED
 
 (* PLACEHOLDER: nine of the positions that delete nothing.  CSE at 53 deletes
    nothing either, but it needs le_sites_ok at its input, so it has its own
-   text, cse_late_run_stage.  Supplier: the supply fact at 39 is the stage's
-   step clause, as at 48. *)
+   text, mid_cse53_fixed_filling.  Supplier: the supply fact at 39 is the
+   stage's step clause, as at 48. *)
 Theorem mid_keep_all_fixed_filling:
   39 <= p /\ p <= 55 /\ ~MEM p [43; 44; 45; 48; 49; 50; 53; 55] /\
   MEM g (ctx_fn_names C) /\
@@ -1392,6 +1396,30 @@ Theorem mid_keep_all_fixed_filling:
        ctx_labels_bound (stretch_ctx C form (p - 1) g) s.vs_labels) ==>
   mid_fn_rel Guard (\e. F) (stretch_ctx C form (p - 1) g) (stretch_ctx C form p g)
     (form (p - 1) g) (form p g)
+Proof
+  cheat
+QED
+
+(* PLACEHOLDER: CSE at 53, with its sites.  Supplier: cse_late_run_stage, the
+   same text over C0.  The sites premise at form 52 is owed by a separation
+   carry from 44 to 52. *)
+Theorem mid_cse53_fixed_filling:
+  MEM g (ctx_fn_names C) /\
+  lookup_function g (stretch_ctx C form 52 g).ctx_functions = SOME (form 52 g) /\
+  lookup_function g (stretch_ctx C form 53 g).ctx_functions = SOME (form 53 g) /\
+  fn_pass_step rpolicy (CFP_CSE 20) observed sp (form 52 g) out /\
+  out.fpo_function = form 53 g /\
+  o1_fn_shape_at ShapeO2 (stretch_ctx C form 52 g) (form 52 g) /\
+  wf_ssa (form 52 g) /\
+  EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts (form 52 g)) /\
+  fn_calls_within (\h. list_precedes h g names) (form 52 g) /\
+  callee_first names (MAP (form 56) (ctx_fn_names C)) /\
+  EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
+    (stretch_ctx C form 52 g).ctx_functions /\
+  (!s. Guard (stretch_ctx C form 52 g) (form 52 g) s ==>
+       le_sites_ok (stretch_ctx C form 52 g) (form 52 g) s) ==>
+  mid_fn_rel Guard (\e. F)
+    (stretch_ctx C form 52 g) (stretch_ctx C form 53 g) (form 52 g) (form 53 g)
 Proof
   cheat
 QED
