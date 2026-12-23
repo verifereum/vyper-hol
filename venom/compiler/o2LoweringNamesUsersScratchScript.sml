@@ -984,8 +984,8 @@ Theorem restore_typed_store_guarded_positions:
   inl_restore_redefined_before_use fn closing r {v}
 Proof
   BETA_TAC >> strip_tac >>
-  drule_all restore_typed_store_invalid_counter >>
-  fs[not_fresh_at_def]
+  drule_all_then assume_tac restore_typed_store_invalid_counter >>
+  fs[not_fresh_at_def] >> metis_tac[]
 QED
 
 (* Instance (1), temporary text for assembly. *)
