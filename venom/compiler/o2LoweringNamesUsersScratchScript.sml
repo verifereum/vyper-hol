@@ -10,7 +10,7 @@ Ancestors
   venomInstructionPositionProps stmtLowering fragExec
   compileEnv context emitHelper emitHelperProps venomInst typedCopyDomain vyperTypeContract
   typedArrayLoopCode typedArrayLoopStructure abiStaticLoopCode typedCopyAgreement
-  typedWordStoreProps abiEncoderLeafRaw typedBytesStoreProps bytesCopyCode
+  typedWordStoreProps abiEncoderLeafRaw typedBytesStoreProps bytesCopyCode typedDynLoopCode
   list rich_list pred_set relation arithmetic
 
 Theorem restore_loop_counter_excluded:
@@ -1283,6 +1283,117 @@ Proof
   >- (asm_simp_tac bool_ss [Abbr `child`, MEM] >> rpt strip_tac >>
       gvs[] >> metis_tac[]) >>
   strip_tac >> asm_simp_tac bool_ss [] >> first_assum ACCEPT_TAC
+QED
+
+Theorem restore_copy_cut_drop_plain_prefix:
+  ^restore_copy_cut fn closing r v st st' /\
+  cs_extends st prefix /\ cs_extends prefix st' /\ ~not_fresh_at prefix v /\
+  added_labels st prefix = [] /\
+  (!i. MEM i (added_insts st prefix) ==>
+    ~MEM (Var v) i.inst_operands /\ extend_window_targets i = []) ==>
+  ^restore_copy_cut fn closing r v prefix st'
+Proof
+  BETA_TAC >> strip_tac >>
+  `fn_has_code prefix st' fn` by metis_tac[fn_has_code_mid, cs_extends_refl] >>
+  `added_labels st st' = added_labels prefix st'` by metis_tac[peak_added_labels_append, APPEND] >>
+  `added_insts st st' = added_insts st prefix ++ added_insts prefix st'` by
+    metis_tac[compilerInstructionSuffixTheory.added_insts_append] >>
+  fs[MEM_APPEND] >> rpt strip_tac >> metis_tac[MEM]
+QED
+
+Triviality restore_dynarray_prefix_fence:
+  prefix = dyn_copy_prefix_state st dst src cap /\
+  (!x. dst = Var x ==> not_fresh_at st x) /\
+  (!x. src = Var x ==> not_fresh_at st x) /\ ~not_fresh_at prefix v ==>
+  cs_extends st prefix /\ added_labels st prefix = [] /\
+  (!i. MEM i (added_insts st prefix) ==>
+    ~MEM (Var v) i.inst_operands /\ extend_window_targets i = [])
+Proof
+  strip_tac >>
+  `st.cs_next_var <= prefix.cs_next_var` by simp[] >>
+  `dst <> Var v /\ src <> Var v` by metis_tac[loweringShapeDefsTheory.not_fresh_at_mono] >>
+  `!j. j < 5 ==> compiler_var_name st.cs_next_var j <> v` by
+    (rpt strip_tac >> gvs[not_fresh_at_def, compiler_var_name_def] >> decide_tac) >>
+  qpat_x_assum `prefix = _` SUBST_ALL_TAC >>
+  conj_tac >- (simp_tac bool_ss [cs_extends_def] >> qexists_tac `[]` >>
+    simp[IS_PREFIX_APPEND]) >>
+  conj_tac >- simp[added_labels_def, all_blocks_def, MAP_APPEND, DROP_LENGTH_TOO_LONG] >>
+  simp[added_insts_def, state_insts_def, all_blocks_def, MAP_APPEND, FLAT_APPEND] >>
+  PURE_REWRITE_TAC [APPEND_ASSOC, GSYM LENGTH_APPEND, DROP_LENGTH_APPEND] >>
+  simp[dynCopyCodeTheory.dyn_copy_prefix_insts_def, compiler_var_names_five, mk_inst_def,
+    extend_window_targets_def, get_successors_def, is_terminator_def] >>
+  qpat_assum `!j. j < 5 ==> _`
+    (fn age => map_every (fn q => qspec_then q
+      (assume_tac o SIMP_RULE (srw_ss()) [compiler_var_name_def]) age)
+      [`0`,`1`,`2`,`3`,`4`]) >>
+  rpt strip_tac >> gvs[] >> metis_tac[]
+QED
+
+Theorem restore_typed_dynarray_child_instance:
+  ~(type_memory_bytes cenv elem = type_memory_bytes cenv src_ty /\ elem = src_ty) /\
+  compile_copy_dynarray_typed cenv dst elem cap src src_ty st = ((),st') /\
+  (!x. dst = Var x ==> not_fresh_at st x) /\
+  (!x. src = Var x ==> not_fresh_at st x) /\
+  compile_state_ok st' /\ ^restore_copy_cut fn closing r v st st' ==>
+  ?child after.
+    compile_store_memory_typed cenv (Var (compiler_var_name st.cs_next_var 11)) elem
+      (Var (compiler_var_name st.cs_next_var 10)) src_ty child = ((),after) /\
+    child.cs_next_var = st.cs_next_var + 12 /\ st'.cs_next_var = after.cs_next_var + 1 /\
+    not_fresh_at child (compiler_var_name st.cs_next_var 11) /\
+    not_fresh_at child (compiler_var_name st.cs_next_var 10) /\
+    (~not_fresh_at child v /\ not_fresh_at after v ==>
+     compile_state_ok after /\ ^restore_copy_cut fn closing r v child after)
+Proof
+  BETA_TAC >> strip_tac >>
+  qspecl_then [`cenv`,`dst`,`elem`,`cap`,`src`,`src_ty`,`st`] mp_tac
+    compile_copy_dynarray_loop_result >> asm_simp_tac bool_ss [LET_THM, pairTheory.PAIR_EQ] >>
+  impl_tac >- metis_tac[] >>
+  qabbrev_tac `child = dynarray_copy_start cenv dst elem cap src src_ty st` >>
+  Cases_on `compile_store_memory_typed cenv (Var (compiler_var_name st.cs_next_var 11))
+    elem (Var (compiler_var_name st.cs_next_var 10)) src_ty child` >>
+  rename1 `_ = (u,after)` >> Cases_on `u` >> simp[] >> strip_tac >>
+  `child.cs_next_var = st.cs_next_var + 12` by
+    simp[Abbr `child`, dynarray_copy_start_def, typed_array_loop_start_def] >>
+  `!j. j < 12 ==> not_fresh_at child (compiler_var_name st.cs_next_var j)` by
+    (simp[not_fresh_at_def, compiler_var_name_def] >> decide_tac) >>
+  qpat_assum `!j. j < 12 ==> _`
+    (fn age => map_every (fn q => qspec_then q
+      (assume_tac o SIMP_RULE (srw_ss()) []) age) [`5`,`10`,`11`]) >>
+  qexistsl_tac [`child`,`after`] >> asm_simp_tac bool_ss [] >>
+  conj_tac >- simp[dynarray_copy_finish_def, typed_array_loop_finish_def] >>
+  disch_then strip_assume_tac >>
+  qabbrev_tac `prefix = dyn_copy_prefix_state st dst src cap` >>
+  `prefix.cs_next_var = st.cs_next_var + 5` by simp[Abbr `prefix`] >>
+  `!j. j < 5 ==> not_fresh_at prefix (compiler_var_name st.cs_next_var j)` by
+    (simp[not_fresh_at_def, compiler_var_name_def] >> decide_tac) >>
+  `~not_fresh_at prefix v` by
+    metis_tac[loweringShapeDefsTheory.not_fresh_at_mono, DECIDE ``n + 5 <= n + 12``] >>
+  `cs_extends child after` by
+    metis_tac[ci_mono_def, cj 1 ci_mono_typed_memory_family, pairTheory.SND] >>
+  `cs_extends prefix child /\ cs_extends after st'` by
+    simp[Abbr `child`, Abbr `prefix`, dynarray_copy_start_def, dynarray_copy_finish_def,
+      typed_array_loop_start_extends, typed_array_loop_finish_extends] >>
+  `cs_extends prefix st'` by metis_tac[cs_extends_trans] >>
+  `prefix = dyn_copy_prefix_state st dst src cap` by simp[Abbr `prefix`] >>
+  drule_all_then strip_assume_tac restore_dynarray_prefix_fence >>
+  `^restore_copy_cut fn closing r v prefix st'` by
+    (mp_tac (BETA_RULE (Q.INST [`prefix` |-> `prefix`] restore_copy_cut_drop_plain_prefix)) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> BETA_TAC >> simp_tac bool_ss []) >>
+  mp_tac (BETA_RULE (Q.INST [`start` |-> `prefix`, `out_st` |-> `st'`,
+    `header` |-> `fresh_label_output "typed_dyn_cond" st.cs_next_label`,
+    `body_label` |-> `fresh_label_output "typed_dyn_body" (st.cs_next_label + 1)`,
+    `exit` |-> `fresh_label_output "typed_dyn_exit" (st.cs_next_label + 2)`,
+    `counter` |-> `compiler_var_name st.cs_next_var 5`,
+    `len_op` |-> `Var (compiler_var_name st.cs_next_var 0)`,
+    `dst` |-> `Var (compiler_var_name st.cs_next_var 4)`,
+    `src` |-> `Var (compiler_var_name st.cs_next_var 3)`,
+    `dsize` |-> `type_memory_bytes cenv elem`, `ssize` |-> `type_memory_bytes cenv src_ty`]
+    restore_typed_array_recursive_child_cut)) >>
+  impl_tac
+  >- (conj_tac >- simp[Abbr `child`, Abbr `prefix`, dynarray_copy_start_def] >>
+      conj_tac >- simp[dynarray_copy_finish_def] >>
+      FULL_SIMP_TAC bool_ss [] >> simp[] >> rpt strip_tac >> gvs[] >> metis_tac[]) >>
+  strip_tac >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem restore_widened_latch_excludes_child_input:
