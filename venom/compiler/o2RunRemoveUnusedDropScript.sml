@@ -1273,15 +1273,17 @@ Proof
          `new_site_bytes s (update_var out x s with vs_gas_readings := rs) = {}` by
            (simp[new_site_bytes_def, update_var_def, FLOOKUP_DEF, EXTENSION] >> metis_tac[]) >>
          simp[MEM] >> strip_tac >>
-         simp[step_taint_def, store_taint_def, adopt_reset_def, imm_taint_def,
-              mem_taint_def, step_writes_def, codegenRelTheory.source_memory_write_ranges_def,
-              range_bytes_def] >>
+         simp[step_taint_def] >>
+         simp[store_taint_def, adopt_reset_def, imm_taint_def] >>
+         simp[mem_taint_def, step_writes_def] >>
+         simp[codegenRelTheory.source_memory_write_ranges_def] >> simp[range_bytes_def] >>
          namedCases_on `i.inst_operands` ["", "p rest"] >> simp[written_taint_def] >>
          namedCases_on `rest` ["", "q rest2"] >> simp[] >>
          namedCases_on `rest2` ["", "r rest3"] >> simp[] >>
          Cases_on `rest3` >> simp[]) >>
       qpat_x_assum `Ck = _` SUBST_ALL_TAC >>
       qpat_x_assum `s1 = _` SUBST_ALL_TAC >>
+      qpat_x_assum `MEM i.inst_opcode _` kall_tac >>
       gvs[ld_joint_core_def, ld_joint_local_fields_def, ld_shared_agree_def, update_var_def] >>
       qpat_x_assum `occurrence_env_ok _ _ _ (occurrence_step _ _ _ _ _) _` mp_tac >>
       simp[step_prov_def, out_prov_def, lookup_var_def]) >>
@@ -1918,7 +1920,12 @@ Proof
     MEM i.inst_opcode [SSTORE; TSTORE; ISTORE; LOG] \/
     MEM i.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] \/
     MEM i.inst_opcode [DALLOCA; SETFMP]` by
-    (Cases_on `i.inst_opcode` >> fs[MEM, is_terminator_def]) >>
+    (qpat_assum `~is_terminator i.inst_opcode` mp_tac >>
+     qpat_assum `i.inst_opcode <> ALLOCA` mp_tac >>
+     qpat_assum `i.inst_opcode <> INVOKE` mp_tac >>
+     qpat_assum `~MEM i.inst_opcode _` mp_tac >>
+     rpt (pop_assum kall_tac) >>
+     Cases_on `i.inst_opcode` >> simp[MEM, is_terminator_def]) >>
   pop_assum strip_assume_tac >>
   MAP_FIRST (fn th => drule_all th >> disch_then MATCH_ACCEPT_TAC)
     [ru_drop_core_values, ru_drop_core_environment, ru_drop_core_asserts,
@@ -2673,7 +2680,9 @@ Proof
     !o1 o2. i.inst_operands = [o1;o2] ==> op_prov G o1 = NONE \/ op_prov G o2 = NONE)` by
     metis_tac[o2_frame_affine_provenance_exclusions,MEM] >>
   `occurrence_sites_step a B i s' = B` by simp[occurrence_sites_step_def] >>
-  `~is_alloca_op i.inst_opcode` by (Cases_on `i.inst_opcode` >> fs[is_alloca_op_def]) >>
+  `~is_alloca_op i.inst_opcode` by
+    (qpat_assum `i.inst_opcode <> ALLOCA` mp_tac >> rpt (pop_assum kall_tac) >>
+     Cases_on `i.inst_opcode` >> simp[is_alloca_op_def]) >>
   `s'.vs_allocas = s.vs_allocas /\ s'.vs_alloca_next = s.vs_alloca_next /\
     t'.vs_allocas = t.vs_allocas /\ t'.vs_alloca_next = t.vs_alloca_next` by
     (rpt conj_tac >> metis_tac[step_inst_non_invoke,step_inst_base_preserves_alloca_state]) >>
@@ -2952,15 +2961,15 @@ Proof
   `op_prov G' h = drop_site_reloc sites (op_prov H h) (op_prov G h)` by metis_tac[] >>
   Cases_on `op_prov G h`
   >- (`op_prov H h = NONE` by metis_tac[] >>
-      gvs[drop_site_reloc_def] >> first_x_assum irule >> metis_tac[]) >>
+      simp[drop_site_reloc_def]) >>
   Cases_on `op_prov H h`
   >- (`EVERY (\op. op_prov H op = NONE) ops` by
         (simp[EVERY_MEM] >> metis_tac[optionTheory.NOT_NONE_SOME]) >>
       drule ru_drop_no_prov >> simp[drop_site_reloc_def]) >>
   rename1 `op_prov H h = SOME id` >>
-  Cases_on `FLOOKUP sites id` >> gvs[drop_site_reloc_def] >>
+  Cases_on `FLOOKUP sites id` >> simp[drop_site_reloc_def] >>
   rename1 `FLOOKUP sites id = SOME site` >>
-  PairCases_on `site` >> gvs[]
+  PairCases_on `site` >> simp[]
 QED
 
 Triviality ru_drop_output_alloca:
@@ -3244,8 +3253,12 @@ Triviality ru_drop_write_values:
 Proof
   Cases_on `i.inst_opcode` >> simp[mem_write_ops_def] >>
   simp[AllCaseEqs()] >>
-  rpt strip_tac >> gvs[step_inst_non_invoke,step_inst_base_opcode_eqs,
-      exec_write2_def,exec_ext_call_def,exec_delegatecall_def,AllCaseEqs()]
+  rpt strip_tac >>
+  qpat_x_assum `step_inst fuel C i s = OK s'` mp_tac >>
+  simp[step_inst_non_invoke,step_inst_base_opcode_eqs] >>
+  simp[exec_write2_def,exec_ext_call_def,exec_delegatecall_def] >>
+  simp_tac (srw_ss()) [AllCaseEqs()] >>
+  rpt strip_tac >> asm_simp_tac (srw_ss()) []
 QED
 
 val ru_covered_range = ru_range ``sites:num # num |-> num # num # num``
@@ -5392,9 +5405,15 @@ Proof
      simp[LENGTH_EQ_NUM_compute] >> strip_tac >> metis_tac[]) >>
   `IS_SOME (eval_operand op s) <=> IS_SOME (eval_operand op t)` by
     (fs[ld_joint_core_def,ld_joint_local_fields_def] >> mp_tac ru_drop_operand_defined >> simp[]) >>
+  `(eval_operand op s = NONE) <=> (eval_operand op t = NONE)` by
+    (qpat_assum `IS_SOME _ <=> IS_SOME _`
+       (mp_tac o PURE_REWRITE_RULE [optionTheory.IS_SOME_EQ_NOT_NONE]) >>
+     tautLib.TAUT_TAC) >>
   Cases_on `eval_operand op s`
-  >- (Cases_on `eval_operand op t` >>
-      fs[step_inst_non_invoke,step_inst_base_opcode_eqs]) >>
+  >- (`eval_operand op t = NONE` by
+        (qpat_assum `(NONE = NONE) <=> (eval_operand op t = NONE)` mp_tac >>
+         simp[NoAsms]) >>
+      simp[step_inst_non_invoke] >> simp[step_inst_base_opcode_eqs]) >>
   rename1 `eval_operand op s = SOME x` >>
   `step_inst fuel Ck i s = OK (update_var out x s)` by simp[ld_assign_success_iff] >>
   drule_all (Q.INST [`inst` |-> `i`,`C` |-> `Ck`] ld_joint_assign_step) >>
