@@ -24,6 +24,7 @@ Ancestors
   list pred_set finite_map o1ContractSimplifyCfgSrcFrame[qualified]
   readonlyInvokeCopyFwdStepsControl readonlyInvokeCopyFwdStepsDirectErrors
   readonlyInvokeCopyFwdStepsExternalErrors
+  fmpRestoreEraseProps o1LowerDloadOrdinaryDispatch
 Libs
   stepInstBaseLib
 
@@ -902,12 +903,86 @@ Proof
   simp[exec_ext_call_def, exec_delegatecall_def, exec_create_def, AllCaseEqs()]
 QED
 
+Theorem ru_drop_restore_operand[local]:
+  ^drop_input /\ ^lo_facts /\ ^core_premises /\ i.inst_opcode = SETFMP ==>
+  ?v. i.inst_operands = [Var v] /\ i.inst_outputs = [] /\
+      FLOOKUP H v = NONE /\ op_taint tn (Var v) = {} /\
+      eval_operand (Var v) s = eval_operand (Var v) t
+Proof
+  strip_tac >> drule_all_then strip_assume_tac ru_drop_core_inputs >>
+  `o2_ptr_ok P fn` by fs[EVERY_MEM] >>
+  `MEM i (fn_insts fn)` by metis_tac[contextActiveInstPropsTheory.active_inst_mem_fn_insts] >>
+  `pre_fmp_syntax_ok fn` by (fs[o2_ptr_ok_def] >> metis_tac[]) >>
+  drule_all pre_fmp_syntax_ok_restore >> strip_tac >>
+  `occ_frame_reachable vs Ck stk PG G tn fn i s n a U B HP H` by
+    fs[drop_boundary_def] >>
+  `FLOOKUP H v = NONE` by
+    (drule occ_frame_unique_dalloca_unselected >> strip_tac >> metis_tac[]) >>
+  `op_taint tn (Var v) = {}` by gvs[ptr_state_ok_def, taint_ok_def] >>
+  `!w. ~retpc_use_ok i w` by simp[retpc_use_ok_def] >>
+  qexists_tac `v` >> simp[] >>
+  irule ld_core_operand_clean >>
+  simp[op_prov_def] >>
+  metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc, MEM]
+QED
+
 (* 3j. The frame pointer.  Models: ld_joint_dalloca_next_static,
    ld_joint_restore_next. *)
 Theorem ru_drop_core_frame_pointer:
   ^(class_step ``[DALLOCA; SETFMP]``)
 Proof
-  cheat
+  rpt strip_tac >> drule_all_then strip_assume_tac ru_drop_core_inputs >>
+  `!op. MEM op i.inst_operands ==>
+    (IS_SOME (eval_operand op s) <=> IS_SOME (eval_operand op t))` by
+    (rpt strip_tac >> irule ld_core_operand_defined >>
+     metis_tac[ld_active_operand_ir_var]) >>
+  `s.vs_call_ctx.cc_static = t.vs_call_ctx.cc_static` by
+    fs[ld_joint_core_def, ld_joint_local_fields_def] >>
+  `i.inst_opcode = DJMP ==>
+    s.vs_labels = t.vs_labels /\ !op. MEM op i.inst_operands ==> eval_operand op s = eval_operand op t` by
+    fs[MEM] >>
+  Cases_on `step_inst fuel Ck i s`
+  >~ [`step_inst fuel Ck i s = Error _`]
+  >- (drule_all step_inst_error_transfer >> disch_then (qspec_then `C'` mp_tac) >> simp[])
+  >~ [`step_inst fuel Ck i s = OK _`]
+  >- (rename1 `step_inst fuel Ck i s = OK s1` >>
+      Cases_on `i.inst_opcode = SETFMP`
+      >- (drule_all ru_drop_restore_operand >> strip_tac >>
+          drule_all ld_joint_restore_step >>
+          disch_then (qspecl_then [`a`,`PG`,`HP`,`C'`] strip_assume_tac) >> gvs[]) >>
+      `i.inst_opcode = DALLOCA` by fs[MEM] >>
+      `o2_ptr_ok P fn` by fs[EVERY_MEM] >>
+      drule_all_then assume_tac ru_drop_ptr_use >>
+      `!v. ~retpc_use_ok i v` by simp[retpc_use_ok_def] >>
+      `!v. MEM (Var v) i.inst_operands ==> MEM v (fn_ir_vars fn') /\ ~retpc_var fn' v` by
+        metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc] >>
+      `!op. MEM op i.inst_operands ==> op_prov G op = NONE` by
+        (drule ru_drop_scalar_provenance >>
+         gvs[mem_read_ops_def, mem_write_ops_def, is_pointer_preserving_op_def, MEM]) >>
+      `!op. MEM op i.inst_operands ==> eval_operand op s = eval_operand op t` by
+        (drule ld_core_scalar_operands_clean >>
+         disch_then (drule_at (Pat `ptr_state_ok _ _ _ _ _ _`)) >>
+         gvs[taint_ok_def] >> metis_tac[]) >>
+      `dyn_floor Ck vs <= w2n s.vs_fmp` by
+        (`ctx_has_dalloca Ck` by
+          (simp[ctx_has_dalloca_def, EXISTS_MEM] >>
+           metis_tac[contextActiveInstPropsTheory.active_inst_mem_fn_insts]) >>
+         `allocas_below_fmp s` by
+           (fs[ptr_discipline_of_run_ok, ptr_run_ok_def] >> metis_tac[]) >>
+         `s.vs_initial_fmp = vs.vs_initial_fmp` by
+           metis_tac[ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp] >>
+         fs[dyn_floor_def, allocas_below_fmp_def]) >>
+      `occurrence_env_ok (dyn_floor Ck vs) B (a::MAP (\u. u.of_owner) U)
+         (occurrence_step a HP H i s1) (step_prov PG G i s1)` by
+        (`occurrence_annotation_ok (dyn_floor Ck vs) n a U B HP H stk PG G s` by
+          fs[drop_boundary_def] >>
+         drule occurrence_annotation_next >>
+         disch_then (qspecl_then [`s1`,`i`,`s.vs_inst_idx`,`fuel`,`Ck`] mp_tac) >>
+         simp[occurrence_sites_step_def, occurrence_annotation_ok_def]) >>
+      drule_all ld_joint_dalloca_step >>
+      disch_then (qspec_then `C'` strip_assume_tac) >> gvs[]) >>
+  gvs[MEM, step_inst_non_invoke] >>
+  stepInstBaseLib.with_opcode_clause (fn ths => gvs(ths @ [AllCaseEqs()]))
 QED
 
 (* 3k. The general step over ld_joint_core: every instruction that neither
