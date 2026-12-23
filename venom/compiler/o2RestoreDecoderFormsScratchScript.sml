@@ -800,6 +800,22 @@ val extend_slot_copy_operand_allocation_text = ``
     (!v. count_op = Var v ==> not_fresh_at before_copy v)
 ``;
 
+Theorem extend_typed_store_operand_allocation:
+  ^extend_typed_store_operand_allocation_text
+Proof
+  rpt gen_tac >> strip_tac >> imp_res_tac emitHelperPropsTheory.emitted_insts_emit_op >>
+  gvs[loweringStateRelDefsTheory.not_fresh_at_def, ASCIInumbersTheory.toString_inj]
+QED
+
+Theorem extend_slot_copy_operand_allocation:
+  ^extend_slot_copy_operand_allocation_text
+Proof
+  rpt gen_tac >> strip_tac >>
+  imp_res_tac emitHelperPropsTheory.emitted_insts_emit_op >>
+  imp_res_tac emitHelperPropsTheory.emitted_insts_emit_void >>
+  gvs[loweringStateRelDefsTheory.not_fresh_at_def, ASCIInumbersTheory.toString_inj]
+QED
+
 val restore_guard_geometry_input = ``
   \rp raw st cfg st1 copied st2 src st3.
     ^pre_inliner_runs rp raw st cfg st1 copied st2 src st3 /\
@@ -815,13 +831,13 @@ val restore_guard_blocks_reachable_text = ``
   !rp raw st cfg st1 copied st2 src st3.
     ^restore_guard_geometry_input rp raw st cfg st1 copied st2 src st3 ==>
     EVERY (\fn. !bb. MEM bb fn.fn_blocks ==> fn_reachable fn bb.bb_label)
-      (reachable_ctx src.cu_context).ctx_functions
+      src.cu_context.ctx_functions
 ``;
 
 val restore_guard_wf_targets_text = ``
   !rp raw st cfg st1 copied st2 src st3.
     ^restore_guard_geometry_input rp raw st cfg st1 copied st2 src st3 ==>
-    EVERY ^prune_input (reachable_ctx src.cu_context).ctx_functions
+    EVERY ^prune_input src.cu_context.ctx_functions
 ``;
 
 val _ = List.app (fn (name, tm) =>
