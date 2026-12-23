@@ -10,6 +10,60 @@ Ancestors
   compileUnitPackageShape ctorDeployEntryLabels ctorGeneratorShape loweringShapeSource
   runtimePeakEntryScopeScratch groupedInternalLabels
 
+Theorem peak_compile_stmt_scoped_with_runs:
+  (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
+  (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
+  (!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
+  ((!env lp rt stmt st.
+      env.ce_func_defaults = ce.ce_func_defaults /\
+      env.ce_struct_fields = compileUnit$make_struct_fields_map_mods mods /\
+      compile_state_ok st /\ shape_state st /\
+      cenv_shape_mode_ok (K T) F st env /\ loop_ctx_shape_ok lp ==>
+      peak_region_with_scoped_extend_runs mods window (peak_stmt_targets env lp) {} st
+        (SND (compile_stmt env lp rt stmt st)) /\
+      shape_state (SND (compile_stmt env lp rt stmt st))) /\
+   (!env lp rt body st.
+      env.ce_func_defaults = ce.ce_func_defaults /\
+      env.ce_struct_fields = compileUnit$make_struct_fields_map_mods mods /\
+      compile_state_ok st /\ shape_state st /\
+      cenv_shape_mode_ok (K T) F st env /\ loop_ctx_shape_ok lp ==>
+      peak_region_with_scoped_extend_runs mods window (peak_stmt_targets env lp) {} st
+        (SND (compile_stmts env lp rt body st)) /\
+      shape_state (SND (compile_stmts env lp rt body st))))
+Proof
+  strip_tac >>
+  `expr_shape_root_mode F = (\e. F)` by simp[FUN_EQ_THM, expr_shape_root_mode_def] >>
+  `!ce ty e. preserves_dalloca_windows window (compile_expr ce ty e)` by
+    (simp[dalloca_windows_result_state] >>
+     mp_tac dalloca_windows_compile_expr_all_mutual >> simp[]) >>
+  `!ce ty e a. compile_state_ok a ==>
+     peak_target_region_step window {} {} a (SND (compile_expr ce ty e a))` by
+    (rpt strip_tac >> Cases_on `compile_expr ce ty e a` >> simp[] >>
+     metis_tac[peak_compile_expr_from_windows]) >>
+  drule_all dalloca_windows_compile_stmt_targets_all >> strip_tac >>
+  mp_tac (Q.INST [`w` |-> `window`] peak_compile_stmt_scoped_from_regions) >>
+  impl_tac >-
+    (asm_simp_tac bool_ss [supported_stmt_exists_false, supported_exists_false] >>
+     rpt gen_tac >> strip_tac >>
+     mp_tac (Q.INST [`w` |-> `window`, `ce` |-> `ce`, `lc` |-> `lc`,
+       `ty` |-> `ty`, `bt` |-> `bt`, `e` |-> `e`, `a` |-> `a`, `mods` |-> `mods`]
+        peak_stmt_extend_scoped_from_regions) >> asm_simp_tac bool_ss []) >>
+  strip_tac >> conj_tac >> rpt gen_tac >> strip_tac
+  >- (conj_tac >- (first_x_assum irule >> simp[]) >>
+      mp_tac (Q.SPECL [`env`,`lp`,`rt`,`stmt`]
+       (Q.INST [`VP` |-> `K T`, `static` |-> `F`] (cj 1 compile_stmt_shape_mode))) >>
+      simp[supported_stmt_exists_false] >> simp_tac bool_ss [shape_mode_step_def] >>
+      disch_then (qspec_then `st` mp_tac) >>
+      Cases_on `compile_stmt env lp rt stmt st` >> simp[]) >>
+  conj_tac >- (first_x_assum irule >> simp[]) >>
+  rename1 `shape_state (SND (compile_stmts env lp rt ss st))` >>
+  mp_tac (Q.SPECL [`env`,`lp`,`rt`,`ss`]
+    (Q.INST [`VP` |-> `K T`, `static` |-> `F`] (cj 2 compile_stmt_shape_mode))) >>
+  simp[supported_stmt_exists_false] >> simp_tac bool_ss [shape_mode_step_def] >>
+  disch_then (qspec_then `st` mp_tac) >>
+  Cases_on `compile_stmts env lp rt ss st` >> simp[]
+QED
+
 (* Supplier lane. Obtain the scoped witness at the always-true window
    and the bare linked region at the actual window. *)
 Theorem linked_runtime_external_body_regions_scoped:
@@ -74,7 +128,54 @@ Theorem linked_runtime_group_regions_scoped:
         peak_region_with_scoped_extend_runs mods window {} {} st
           (SND (compile_expr common.ec_env ct e st)))) groups
 Proof
-  cheat
+  strip_tac >>
+  `!env ty body st. env.ce_struct_fields = make_struct_fields_map_mods mods /\
+     env.ce_ctor_exit_label = NONE /\ compile_state_ok st /\ shape_state st /\
+     cenv_shape_mode_ok (K T) F st env ==>
+     peak_region_with_scoped_extend_runs mods window {} {} st
+       (SND (compile_stmts env NoLoop ty body st)) /\
+     shape_state (SND (compile_stmts env NoLoop ty body st))` by
+    (qx_genl_tac [`env`,`ty`,`stmts`,`st`] >> strip_tac >>
+     mp_tac (Q.INST [`ce` |-> `env`, `window` |-> `window`]
+       peak_compile_stmt_scoped_with_runs) >>
+     asm_rewrite_tac[] >>
+     disch_then (qspecl_then [`env`,`NoLoop`,`ty`,`stmts`,`st`] mp_tac o CONJUNCT2) >>
+     simp[loop_ctx_shape_ok_def, peak_stmt_targets_def]) >>
+  `!ce ct e st. compile_state_ok st ==>
+     peak_region_with_scoped_extend_runs mods window {} {} st
+       (SND (compile_expr ce ct e st))` by
+    (`!ce ct e. preserves_dalloca_windows window (compile_expr ce ct e)` by
+       (simp[dalloca_windows_result_state] >>
+        mp_tac dalloca_windows_compile_expr_all_mutual >> simp[]) >>
+     rpt gen_tac >> strip_tac >> Cases_on `compile_expr ce ct e st` >>
+     `preserves_dalloca_windows window (compile_expr ce ct e)` by simp[] >>
+     drule_all peak_compile_expr_from_windows_no_restore >>
+     simp_tac bool_ss [pairTheory.SND] >> strip_tac >>
+     CONV_TAC (REDEPTH_CONV BETA_CONV) >>
+     match_mp_tac (CONV_RULE (REDEPTH_CONV BETA_CONV)
+       (Q.INST [`binds` |-> `{}:string set`] peak_target_region_step_no_restore_scoped_runs)) >>
+     asm_rewrite_tac[]) >>
+  `!src mut (name:string) args rt ss tr.
+     (build_compile_env_unit mods src External mut name args rt ss tr).ce_ctor_exit_label = NONE` by
+    simp[build_compile_env_unit_def, pairTheory.ELIM_UNCURRY] >>
+  qpat_assum `groups = _` SUBST1_TAC >>
+  simp_tac bool_ss [EVERY_MAP] >> simp_tac bool_ss [EVERY_MEM, combinTheory.o_THM] >>
+  qx_gen_tac `decl` >> PairCases_on `decl` >>
+  Cases_on `NULL decl6` >> Cases_on `decl7 = NoneT` >>
+  simp[package_external_group_unit_def, package_external_fn_unit_def,
+    set_external_package_target_def, update_cenv_nonreentrant_def, update_cenv_ret_abi_def] >>
+  asm_simp_tac (srw_ss()) [] >>
+  disch_tac >> rpt conj_tac >> rpt gen_tac >> strip_tac >>
+  FIRST [
+    qpat_x_assum `!env ty stmts st. env.ce_struct_fields = _ /\ _ ==> _`
+      (qspecl_then [`env`,`ty`,`decl8`,`st`] mp_tac) >>
+    asm_simp_tac (srw_ss()) [EVERY_MEM] >>
+    disch_then (ACCEPT_TAC o CONJUNCT2 o CONJUNCT1),
+    qmatch_goalsub_abbrev_tac `compile_expr def_env ct e st` >>
+    qpat_x_assum `!ce ct e st. compile_state_ok st ==> _`
+      (qspecl_then [`def_env`,`ct`,`e`,`st`] mp_tac) >>
+    asm_simp_tac (srw_ss()) [EVERY_MEM] >>
+    disch_then (ACCEPT_TAC o CONJUNCT2)]
 QED
 
 Theorem runtime_common_body_region_scoped:
@@ -253,7 +354,26 @@ Theorem run_deploy_lowering_without_constructor_scoped:
       peak_scoped_extend_run mods start finish (EL i b0.bb_instructions) (EL r bk.bb_instructions) /\
       (ALL_DISTINCT (fn_labels fn) ==> fn_has_code start finish fn)
 Proof
-  cheat
+  simp[run_deploy_lowering_def, compile_generate_deploy_def,
+       comp_ignore_bind_def, comp_bind_def, comp_return_def, pairTheory.ELIM_UNCURRY] >>
+  qabbrev_tac `st' = SND (compile_simple_deploy (LENGTH (bc:byte list)) ilen
+                              (initial_compile_state lbl))` >>
+  gvs[AllCaseEqs()] >>
+  rpt strip_tac >> gvs[install_immutable_reservation_def] >>
+  `compile_simple_deploy (LENGTH bc) ilen =
+   compile_constructor_epilogue (LENGTH bc + ilen) 0 (Lit 0w)` by
+    simp[compile_simple_deploy_def, compile_constructor_epilogue_def] >>
+  `EVERY (\i. i.inst_opcode <> DALLOCA /\ i.inst_opcode <> SETFMP)
+    (state_insts st')` by
+    (mp_tac (Q.INST [`P` |-> `\opc. opc <> DALLOCA /\ opc <> SETFMP`,
+        `sz` |-> `LENGTH (bc:byte list) + ilen`, `cap` |-> `0`, `imm` |-> `Lit 0w`]
+      loweringFunctionOpcodesTheory.outcomes_free_constructor_epilogue) >> simp[] >>
+     disch_then (qspec_then `initial_compile_state lbl` mp_tac) >>
+     fs[Abbr `st'`, loweringPackageInstsTheory.initial_compile_state_insts]) >>
+  drule_all loweringPackageInstsTheory.extract_context_with_internals_every >>
+  simp[fn_insts_def, EVERY_MEM, function_dalloca_windows_def] >>
+  rpt strip_tac >>
+  metis_tac[EL_MEM, unitShapeDefsTheory.MEM_fn_insts_blocks]
 QED
 
 Theorem package_fallback_fn_unit_shape_dynamic:
@@ -479,60 +599,6 @@ Proof
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
   qpat_assum `EVERY (isPREFIX "fn_") (FLAT (MAP FST phases) ++ FLAT (MAP SND phases))`
     (ACCEPT_TAC o REWRITE_RULE [EVERY_MEM])
-QED
-
-Theorem peak_compile_stmt_scoped_with_runs:
-  (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
-  (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
-  (!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
-  ((!env lp rt stmt st.
-      env.ce_func_defaults = ce.ce_func_defaults /\
-      env.ce_struct_fields = compileUnit$make_struct_fields_map_mods mods /\
-      compile_state_ok st /\ shape_state st /\
-      cenv_shape_mode_ok (K T) F st env /\ loop_ctx_shape_ok lp ==>
-      peak_region_with_scoped_extend_runs mods window (peak_stmt_targets env lp) {} st
-        (SND (compile_stmt env lp rt stmt st)) /\
-      shape_state (SND (compile_stmt env lp rt stmt st))) /\
-   (!env lp rt body st.
-      env.ce_func_defaults = ce.ce_func_defaults /\
-      env.ce_struct_fields = compileUnit$make_struct_fields_map_mods mods /\
-      compile_state_ok st /\ shape_state st /\
-      cenv_shape_mode_ok (K T) F st env /\ loop_ctx_shape_ok lp ==>
-      peak_region_with_scoped_extend_runs mods window (peak_stmt_targets env lp) {} st
-        (SND (compile_stmts env lp rt body st)) /\
-      shape_state (SND (compile_stmts env lp rt body st))))
-Proof
-  strip_tac >>
-  `expr_shape_root_mode F = (\e. F)` by simp[FUN_EQ_THM, expr_shape_root_mode_def] >>
-  `!ce ty e. preserves_dalloca_windows window (compile_expr ce ty e)` by
-    (simp[dalloca_windows_result_state] >>
-     mp_tac dalloca_windows_compile_expr_all_mutual >> simp[]) >>
-  `!ce ty e a. compile_state_ok a ==>
-     peak_target_region_step window {} {} a (SND (compile_expr ce ty e a))` by
-    (rpt strip_tac >> Cases_on `compile_expr ce ty e a` >> simp[] >>
-     metis_tac[peak_compile_expr_from_windows]) >>
-  drule_all dalloca_windows_compile_stmt_targets_all >> strip_tac >>
-  mp_tac (Q.INST [`w` |-> `window`] peak_compile_stmt_scoped_from_regions) >>
-  impl_tac >-
-    (asm_simp_tac bool_ss [supported_stmt_exists_false, supported_exists_false] >>
-     rpt gen_tac >> strip_tac >>
-     mp_tac (Q.INST [`w` |-> `window`, `ce` |-> `ce`, `lc` |-> `lc`,
-       `ty` |-> `ty`, `bt` |-> `bt`, `e` |-> `e`, `a` |-> `a`, `mods` |-> `mods`]
-        peak_stmt_extend_scoped_from_regions) >> asm_simp_tac bool_ss []) >>
-  strip_tac >> conj_tac >> rpt gen_tac >> strip_tac
-  >- (conj_tac >- (first_x_assum irule >> simp[]) >>
-      mp_tac (Q.SPECL [`env`,`lp`,`rt`,`stmt`]
-       (Q.INST [`VP` |-> `K T`, `static` |-> `F`] (cj 1 compile_stmt_shape_mode))) >>
-      simp[supported_stmt_exists_false] >> simp_tac bool_ss [shape_mode_step_def] >>
-      disch_then (qspec_then `st` mp_tac) >>
-      Cases_on `compile_stmt env lp rt stmt st` >> simp[]) >>
-  conj_tac >- (first_x_assum irule >> simp[]) >>
-  rename1 `shape_state (SND (compile_stmts env lp rt ss st))` >>
-  mp_tac (Q.SPECL [`env`,`lp`,`rt`,`ss`]
-    (Q.INST [`VP` |-> `K T`, `static` |-> `F`] (cj 2 compile_stmt_shape_mode))) >>
-  simp[supported_stmt_exists_false] >> simp_tac bool_ss [shape_mode_step_def] >>
-  disch_then (qspec_then `st` mp_tac) >>
-  Cases_on `compile_stmts env lp rt ss st` >> simp[]
 QED
 
 Theorem linked_deploy_constructor_package_cut_scoped:
