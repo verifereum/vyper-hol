@@ -3209,6 +3209,30 @@ Proof
   fs[sortingTheory.SORTED_EQ,relationTheory.transitive_def,update_var_def]
 QED
 
+Triviality ru_drop_assign_slot:
+  revert_forward_pair bb b e /\ b < k /\ k <= e /\
+  get_instruction bb k = SOME i /\ i.inst_opcode <> REVERT ==>
+  i = EL k bb.bb_instructions /\ i.inst_opcode = ASSIGN /\
+  SUC k <= e /\ k < LENGTH bb.bb_instructions /\
+  (EL b bb.bb_instructions).inst_opcode = RETURNDATACOPY
+Proof
+  rw[revert_forward_pair_def] >>
+  `k < e` by (Cases_on `k = e` >- gvs[] >> decide_tac) >>
+  res_tac >> fs[get_instruction_def,AllCaseEqs()] >> decide_tac
+QED
+
+Triviality ru_drop_copy_operand_assign:
+  wf_ssa fn /\ wf_function fn /\ MEM bb fn.fn_blocks /\
+  b < k /\ k < LENGTH bb.bb_instructions /\
+  (EL b bb.bb_instructions).inst_opcode = RETURNDATACOPY /\
+  MEM op (EL b bb.bb_instructions).inst_operands /\
+  (EL k bb.bb_instructions).inst_outputs = [out] ==>
+  eval_operand op (update_var out x s) = eval_operand op s
+Proof
+  strip_tac >> Cases_on `op` >> simp[eval_operand_def,lookup_var_def,update_var_def,FLOOKUP_UPDATE] >>
+  drule_all drop_copy_input_not_written >> simp[]
+QED
+
 (* 11. The step of an ASSIGN inside a window: tail arm to tail arm. *)
 Theorem ru_drop_assign_step:
   ^drop_input /\ ^lo_facts ==>
@@ -3227,7 +3251,117 @@ Theorem ru_drop_assign_step:
     | (Error e, Error e') => T
     | _ => F
 Proof
-  cheat
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  drule_all ru_drop_statics >> strip_tac >> ru_drop_reached_tac >>
+  mp_tac ru_drop_window_assign >> impl_tac >- asm_rewrite_tac[] >> disch_tac >>
+  qpat_x_assum `Ck = remove_unused_context_with _ C` (K ALL_TAC) >>
+  `drop_revert_tail vs Ck C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' i t` by
+    (fs[ru_drop_inv_def] >> metis_tac[]) >>
+  `frame_reachable F vs C' stk' PG' G' tn' fn' i t` by fs[ru_drop_inv_def] >>
+  `MEM fn' C'.ctx_functions /\ active_inst fn' i t` by
+    metis_tac[frame_reachable_functions_member,o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active] >>
+  `wf_function fn /\ wf_function fn' /\ wf_ssa fn /\ wf_ssa fn' /\ fn_inst_wf fn` by
+    fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,o2UnitShapeDefsTheory.fn_shape_ok_at_def,EVERY_MEM] >>
+  `?bb b e p src rds x y len.
+     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+     revert_forward_pair bb b e /\ b < s.vs_inst_idx /\ s.vs_inst_idx <= e /\
+     (EL b bb.bb_instructions).inst_operands = [p; src; rds] /\
+     eval_operand p s = SOME x /\ eval_operand p t = SOME y /\
+     eval_operand rds s = SOME len /\ eval_operand rds t = SOME len /\
+     read_memory (w2n x) (w2n len) s = read_memory (w2n y) (w2n len) t` by
+    (fs[ru_drop_inv_def] >> metis_tac[]) >>
+  qpat_x_assum `drop_revert_tail _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [drop_revert_tail_def]) >>
+  rename1 `(EL sb sbb.bb_instructions).inst_operands = [p;src;rds]` >>
+  qpat_x_assum `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` (K ALL_TAC) >>
+  qpat_x_assum `revert_forward_pair bb b e` (K ALL_TAC) >>
+  qpat_x_assum `b < s.vs_inst_idx` (K ALL_TAC) >> qpat_x_assum `s.vs_inst_idx <= e` (K ALL_TAC) >>
+  rename1 `lookup_block t.vs_current_bb fn'.fn_blocks = SOME tbb` >>
+  rename1 `(EL tb tbb.bb_instructions).inst_operands = [tp;tsrc;trds]` >>
+  rename1 `revert_forward_pair tbb tb te` >>
+  rename1 `revert_forward_pair sbb sb se` >>
+  `get_instruction sbb s.vs_inst_idx = SOME i /\ get_instruction tbb t.vs_inst_idx = SOME i` by
+    metis_tac[wf_active_lookup,optionTheory.SOME_11] >>
+  `MEM sbb fn.fn_blocks /\ MEM tbb fn'.fn_blocks` by metis_tac[venomExecPropsTheory.lookup_block_MEM] >>
+  `i = EL s.vs_inst_idx sbb.bb_instructions /\ i.inst_opcode = ASSIGN /\
+    SUC s.vs_inst_idx <= se /\ s.vs_inst_idx < LENGTH sbb.bb_instructions /\
+    (EL sb sbb.bb_instructions).inst_opcode = RETURNDATACOPY` by
+    (mp_tac (Q.INST [`k` |-> `s.vs_inst_idx`,`bb` |-> `sbb`,`b` |-> `sb`,`e` |-> `se`]
+       ru_drop_assign_slot) >> simp[]) >>
+  drule_all (Q.INST [`k` |-> `t.vs_inst_idx`,`bb` |-> `tbb`] ru_drop_assign_slot) >> strip_tac >>
+  `unused_alloca_drop fn fn' /\ drop_control fn fn' s t` by
+    (qpat_assum `drop_pair _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+       (strip_assume_tac o PURE_REWRITE_RULE [drop_pair_def,drop_boundary_def]) >>
+     `target = fn'` by metis_tac[optionTheory.SOME_11] >>
+     fs[drop_frame_def,drop_control_def]) >>
+  drule_all (Q.INST [`bb` |-> `sbb`,`bb'` |-> `tbb`] ru_drop_window_tie) >> strip_tac >>
+  qpat_x_assum `tb = LENGTH _` (K ALL_TAC) >> qpat_x_assum `te = LENGTH _` (K ALL_TAC) >>
+  `(tp = p) /\ (tsrc = src) /\ (trds = rds)` by
+    (qpat_assum `EL tb tbb.bb_instructions = EL sb sbb.bb_instructions` SUBST_ALL_TAC >> fs[]) >>
+  qpat_x_assum `tp = p` SUBST_ALL_TAC >> qpat_x_assum `tsrc = src` SUBST_ALL_TAC >>
+  qpat_x_assum `trds = rds` SUBST_ALL_TAC >>
+  `inst_wf i` by
+    (qpat_assum `fn_inst_wf fn` (mp_tac o Q.SPECL [`sbb`,`i`] o PURE_REWRITE_RULE [fn_inst_wf_def]) >>
+     `MEM i sbb.bb_instructions` by (qpat_assum `i = EL s.vs_inst_idx _` SUBST1_TAC >> simp[EL_MEM]) >>
+     simp[]) >>
+  `?op out. i.inst_operands = [op] /\ i.inst_outputs = [out]` by
+    (qpat_assum `inst_wf i` (mp_tac o PURE_REWRITE_RULE [inst_wf_def]) >>
+     simp[LENGTH_EQ_NUM_compute] >> strip_tac >> metis_tac[]) >>
+  rename1 `drop_pair vs Ck C' lo D stk PG G tn fn i s stk' PG' G'
+                       (tn' with t_mem := tm0) fn' i (t with vs_memory := m0)` >>
+  `eval_operand op (t with vs_memory := m0) = eval_operand op t` by
+    (Cases_on `op` >> simp[eval_operand_def,lookup_var_def]) >>
+  qpat_x_assum `i = EL s.vs_inst_idx sbb.bb_instructions` (K ALL_TAC) >>
+  qpat_x_assum `i = EL t.vs_inst_idx tbb.bb_instructions` (K ALL_TAC) >>
+  qpat_x_assum `!stk PG G tn fn i s stk' PG' G' tn' fn' t fuel. _`
+    (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,`stk'`,`PG'`,`G'`,
+      `tn' with t_mem := tm0`,`fn'`,`t with vs_memory := m0`,`fuel`] mp_tac) >>
+  simp[] >> impl_tac >- metis_tac[] >>
+  Cases_on `eval_operand op s` >> Cases_on `eval_operand op t` >>
+  simp[step_inst_non_invoke,step_inst_base_opcode_eqs] >>
+  rename1 `eval_operand op s = SOME a` >> rename1 `eval_operand op t = SOME a'` >>
+  qabbrev_tac `s1 = update_var out a s` >> qabbrev_tac `t1 = update_var out a' t` >>
+  `update_var out a' (t with vs_memory := m0) = t1 with vs_memory := m0` by
+    simp[Abbr `t1`,update_var_def] >>
+  simp[] >> disch_tac >> gen_tac >> disch_tac >>
+  `active_inst fn' next (t1 with <|vs_memory := m0; vs_inst_idx := SUC t.vs_inst_idx|>)` by
+    (pop_assum mp_tac >> simp[NoAsms,active_inst_def]) >>
+  first_x_assum drule >> strip_tac >> simp[] >>
+  `step_inst fuel C' i t = OK t1` by simp[Abbr `t1`,ld_assign_success_iff] >>
+  `i = EL t.vs_inst_idx tbb.bb_instructions` by fs[get_instruction_def] >>
+  drule_all (Q.INST [`func` |-> `fn'`,`bb` |-> `tbb`,`j` |-> `i`,
+    `m0` |-> `m0`,`tn` |-> `tn'`,`tm0` |-> `tm0`] drop_assign_frame) >>
+  disch_then (qspecl_then [`tn'`,`tm0`,`m0`] strip_assume_tac) >>
+  qpat_x_assum `i = EL t.vs_inst_idx tbb.bb_instructions` (K ALL_TAC) >>
+  `step_prov PG' G' i (t1 with vs_memory := m0) = step_prov PG' G' i t1` by
+    (mp_tac (Q.INST [`i` |-> `i`,`s` |-> `t with vs_memory := m0`,`a` |-> `a'`,`PG` |-> `PG'`,`G` |-> `G'`]
+       lowerDloadPtrOrdinaryTheory.assign_ghost_updates) >>
+     mp_tac (Q.INST [`i` |-> `i`,`s` |-> `t`,`a` |-> `a'`,`PG` |-> `PG'`,`G` |-> `G'`]
+       lowerDloadPtrOrdinaryTheory.assign_ghost_updates) >> simp[] >> metis_tac[]) >>
+  simp[ru_drop_inv_def] >> conj_tac
+  >- (DISJ2_TAC >> conj_tac
+      >- (simp[drop_revert_tail_def] >>
+          qexistsl_tac [`tbb`,`tb`,`te`,`p`,`src`,`rds`,`m0`,`tm0`] >>
+          `memory_range_of_operands p rds (t1 with vs_inst_idx := SUC t.vs_inst_idx) =
+            memory_range_of_operands p rds t` by
+            (qpat_assum `memory_range_of_operands p rds t1 = _` mp_tac >>
+             simp[NoAsms,memory_range_of_operands_def,eval_op_inst_idx]) >>
+          fs[Abbr `t1`,update_var_def,DECIDE ``a < b ==> a < SUC b``]) >>
+      `i = EL s.vs_inst_idx sbb.bb_instructions` by fs[get_instruction_def] >>
+      qexistsl_tac [`sbb`,`sb`,`se`,`p`,`src`,`rds`,`x`,`y`,`len`] >>
+      `!operand. MEM operand [p;src;rds] ==>
+          eval_operand operand s1 = eval_operand operand s /\
+          eval_operand operand t1 = eval_operand operand t` by
+        (rpt strip_tac >> simp[Abbr `s1`,Abbr `t1`]
+         >- (irule ru_drop_copy_operand_assign >>
+             qexistsl_tac [`sb`,`sbb`,`fn`,`s.vs_inst_idx`] >> fs[]) >>
+         irule ru_drop_copy_operand_assign >>
+         qexistsl_tac [`tb`,`tbb`,`fn'`,`t.vs_inst_idx`] >> fs[get_instruction_def]) >>
+      asm_rewrite_tac[] >> simp[Abbr `s1`,Abbr `t1`,update_var_def,eval_op_inst_idx,read_memory_def] >>
+      metis_tac[read_memory_def,MEM]) >>
+  mp_tac (Q.SPECL [`F`,`vs`,`C'`,`stk'`,`PG'`,`G'`,`tn'`,`fn'`,`i`,`next`,`t`,`t1`,`fuel`]
+    (cj 2 frame_reachable_rules)) >>
+  simp[is_terminator_def]
 QED
 
 (* 12. The final use at the window's REVERT, from the tail arm's equal
