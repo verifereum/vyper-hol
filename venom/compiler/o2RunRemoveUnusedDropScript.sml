@@ -4894,7 +4894,11 @@ Theorem ru_drop_window_position:
   (?b e. revert_forward_pair bb b e /\ b < k /\ k <= e) \/
   ?e. revert_forward_pair bb k e
 Proof
-  cheat
+  strip_tac >> rename1 `revert_forward_pair bb lo hi` >>
+  Cases_on `lo < k`
+  >- (disj1_tac >> qexistsl_tac [`lo`,`hi`] >> simp[] >> decide_tac) >>
+  `lo = k` by decide_tac >>
+  disj2_tac >> qexists_tac `hi` >> gvs[]
 QED
 
 (* 7. No position after a copy holds an ALLOCA, so none is skipped there. *)
