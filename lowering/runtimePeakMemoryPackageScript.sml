@@ -2002,7 +2002,8 @@ Proof
 QED
 
 Theorem runtime_plain_region_label_external:
-  peak_target_region_step w a {} s t /\ label_external s l ==> label_external t l
+  peak_target_region_step w a binds s t /\ label_external s l /\ l NOTIN binds ==>
+  label_external t l
 Proof
   simp_tac bool_ss [peak_target_region_step_def, peak_target_emit_step_def] >> strip_tac >>
   drule block_labels_cs_extends >> disch_then (mp_tac o AP_TERM ``MEM (l:string)``) >>
@@ -2048,7 +2049,7 @@ Proof
   `peak_target_region_step w a {} s b` by fs[] >>
   `!l. MEM l (k::MAP SND sels) ==> label_external b l` by
     (rpt strip_tac >> irule runtime_plain_region_label_external >>
-     qexistsl_tac [`a`,`s`,`w`] >> fs[]) >>
+     qexistsl_tac [`a`,`{}:string set`,`s`,`w`] >> fs[]) >>
   qabbrev_tac `fin = SND ((do compile_linear_fn_checks mid sels exts; emit_inst JMP [Label k] [];
                             new_block k; (^runtime_fallback_action fb) od) b)` >>
   `compile_state_ok b /\ peak_target_emit_step a s b` by fs[peak_target_region_step_def, peak_target_emit_step_def] >>
@@ -2395,7 +2396,8 @@ Proof
      asm_rewrite_tac[pairTheory.SND]) >>
   `compile_state_ok cut /\ (!k. label_external s k ==> label_external cut k)` by
     (conj_tac >- fs[peak_target_region_step_def, peak_target_emit_step_def] >>
-     metis_tac[runtime_plain_region_label_external]) >>
+     metis_tac[SIMP_RULE bool_ss [NOT_IN_EMPTY]
+       (Q.INST [`binds` |-> `{}:string set`] runtime_plain_region_label_external)]) >>
   `MAP (\(_,_,_,e). e) vars = MAP (\(_,_,d). d) specs` by
     (`MAP (\(_,_,_,e). e) (FST (compile_create_kwarg_allocas common.ec_env specs s)) =
         MAP (\(_,_,d). d) specs` by
