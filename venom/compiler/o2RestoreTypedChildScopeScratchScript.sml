@@ -1000,6 +1000,201 @@ fun typed_assert_arms g =
    simp[]) g;
 
 
+val assert_free_action = ``
+  \act. !s. ci_mono s (SND (act s)) /\
+    EVERY (\i. i.inst_opcode <> ASSERT) (added_insts s (SND (act s)))
+``;
+
+val assert_free_unit = inst [alpha |-> ``:unit``] assert_free_action;
+val assert_free_operand = inst [alpha |-> ``:operand``] assert_free_action;
+
+Triviality assert_free_atoms:
+  (opc <> ASSERT ==> ^assert_free_operand (emit_op opc ops)) /\
+  (opc <> ASSERT ==> ^assert_free_unit (emit_void opc ops)) /\
+  (opc <> ASSERT ==> ^assert_free_unit (emit_inst opc ops outs)) /\
+  ^(inst [alpha |-> ``:string``] assert_free_action) fresh_var
+Proof
+  simp_tac bool_ss [] >> rpt conj_tac
+  >- (strip_tac >> gen_tac >> Cases_on `emit_op opc ops s` >> drule_then strip_assume_tac added_insts_emit_op >> simp[mk_inst_def])
+  >- (strip_tac >> gen_tac >> Cases_on `emit_void opc ops s` >> drule_then strip_assume_tac added_insts_emit_void >> simp[mk_inst_def])
+  >- (strip_tac >> gen_tac >> Cases_on `emit_inst opc ops outs s` >> drule_then strip_assume_tac added_insts_emit_inst >> simp[mk_inst_def]) >>
+  gen_tac >> simp[ci_mono_fresh_var] >>
+  simp[fresh_var_def, added_insts_def, state_insts_def, all_blocks_def] >>
+  rewrite_tac[GSYM LENGTH_APPEND, DROP_LENGTH_NIL] >> simp[]
+QED
+
+fun assert_free_steps extras =
+  rpt (FIRST [CHANGED_TAC (simp_tac bool_ss []),
+    first_assum (MATCH_ACCEPT_TAC o BETA_RULE),
+    FIRST (map (fn th => MATCH_ACCEPT_TAC (BETA_RULE th)) extras),
+    ho_match_mp_tac added_insts_bind_every >> conj_tac,
+    ho_match_mp_tac added_insts_ignore_every >> conj_tac,
+    CHANGED_TAC (simp_tac bool_ss [comp_ignore_bind_def]),
+    FIRST (map (fn th =>
+      ho_match_mp_tac (BETA_RULE th) >> simp[] >> NO_TAC)
+      (List.take (CONJUNCTS assert_free_atoms,3))),
+    MATCH_ACCEPT_TAC (BETA_RULE (cj 4 assert_free_atoms)),
+    (gen_tac >> simp[added_insts_fresh_label_every, added_insts_new_block_every,
+      added_insts_return_every] >> NO_TAC),
+    gen_tac]);
+
+Triviality assert_free_ptr_actions:
+  (!ctor imm loc op. ^assert_free_operand (compile_ptr_load ctor imm loc op)) /\
+  (!ctor imm loc op v. ^assert_free_unit (compile_ptr_store ctor imm loc op v))
+Proof
+  conj_tac >> Cases_on `loc` >> rpt gen_tac >> Cases_on `ctor` >> Cases_on `imm` >>
+  REWRITE_TAC [compile_ptr_load_def, compile_ptr_store_def, compile_imm_load_word_def,
+    compile_imm_store_word_def] >>
+  simp_tac bool_ss [optionTheory.option_case_def] >>
+  assert_free_steps []
+QED
+
+Triviality assert_free_copy_actions:
+  (!src dst n ll sl ctor imm.
+    ^(inst [alpha |-> ``:string``] assert_free_action) (compile_word_copy_loop_base src dst n ll sl ctor imm)) /\
+  (!src. ^assert_free_operand (compile_bytestring_word_count src)) /\
+  (!src off. ^assert_free_operand (compile_lit_byte_offset src off)) /\
+  (!src dst bytes. ^assert_free_unit (compile_copy_memory_dynamic dst src bytes))
+Proof
+  rpt conj_tac >> rpt gen_tac
+  >- (REWRITE_TAC [compile_word_copy_loop_base_def, LET_THM] >>
+      Cases_on `word_scale ll = 1` >> Cases_on `word_scale sl = 1` >>
+      asm_simp_tac bool_ss [] >> assert_free_steps (CONJUNCTS assert_free_ptr_actions))
+  >- (REWRITE_TAC [compile_bytestring_word_count_def, compile_bytestring_copy_len_def] >>
+      assert_free_steps [])
+  >- (Cases_on `off = 0` >> Cases_on `src` >> asm_simp_tac (srw_ss ()) [compile_lit_byte_offset_def] >>
+      assert_free_steps []) >>
+  REWRITE_TAC [compile_copy_memory_dynamic_def] >> assert_free_steps []
+QED
+
+Triviality assert_free_slot_loops:
+  (!tag count. ^(inst [alpha |-> ``:string # string # string``] assert_free_action)
+    (begin_slot_loop tag count)) /\
+  (!loop. ^assert_free_unit (end_slot_loop loop))
+Proof
+  conj_tac
+  >- (rpt gen_tac >> REWRITE_TAC [begin_slot_loop_def, LET_THM] >> assert_free_steps []) >>
+  qx_gen_tac `slot_loop` >> PairCases_on `slot_loop` >>
+  REWRITE_TAC [end_slot_loop_def, LET_THM] >> assert_free_steps []
+QED
+
+Theorem extend_copy_to_slots_assert_free:
+  (!ce src dst ty transient. ^assert_free_unit
+    (compile_store_slots ce src dst ty transient)) /\
+  (!ce src dst members sm dm transient. ^assert_free_unit
+    (compile_store_slots_members ce src dst members sm dm transient)) /\
+  (!ce src dst ty count transient. ^assert_free_unit
+    (compile_copy_elements_to_slots ce src dst ty count transient))
+Proof
+  ho_match_mp_tac compile_store_slots_ind >> rpt conj_tac
+  >- (rpt gen_tac >> strip_tac >> PURE_ONCE_REWRITE_TAC [compile_store_slots_def] >>
+      Cases_on `transient` >> (simp_tac bool_ss [LET_THM] >>
+      IF_CASES_TAC
+      >- (IF_CASES_TAC >>
+          REWRITE_TAC [compile_memory_to_transient_def, compile_memory_to_storage_def,
+            compile_word_copy_loop_def, compile_word_copy_loop_op_def] >>
+          assert_free_steps (CONJUNCTS assert_free_copy_actions)) >>
+      IF_CASES_TAC
+      >- (REWRITE_TAC [compile_word_copy_loop_op_def] >>
+          assert_free_steps (CONJUNCTS assert_free_copy_actions)) >>
+      Cases_on `acyclic_struct_metadata ce.ce_struct_fields`
+      >- (Cases_on `ty` >> fs[] >>
+          FIRST [assert_free_steps [] >> NO_TAC,
+            qmatch_goalsub_rename_tac `bound_CASE bound _ _` >>
+            Cases_on `bound` >> fs[] >> assert_free_steps []]) >>
+      asm_simp_tac bool_ss [] >> assert_free_steps []))
+  >- (rpt gen_tac >> PURE_REWRITE_TAC [compile_store_slots_def] >> assert_free_steps [])
+  >- (rpt gen_tac >> strip_tac >> PURE_ONCE_REWRITE_TAC [compile_store_slots_def] >>
+      REWRITE_TAC [LET_THM] >> assert_free_steps (CONJUNCTS assert_free_copy_actions)) >>
+  rpt gen_tac >> strip_tac >> PURE_ONCE_REWRITE_TAC [compile_store_slots_def] >>
+  simp_tac bool_ss [LET_THM] >> ho_match_mp_tac added_insts_bind_every >>
+  conj_tac >- assert_free_steps (CONJUNCTS assert_free_slot_loops) >>
+  qx_gen_tac `slot_loop` >>
+  qpat_x_assum `!sz words ctr lp sp dp. _`
+    (qspecl_then [`type_memory_bytes ce ty`,`type_memory_bytes ce ty DIV 32`,
+      `Var (FST slot_loop)`,`slot_loop`] mp_tac) >>
+  simp_tac bool_ss [] >> disch_tac >> assert_free_steps (CONJUNCTS assert_free_slot_loops)
+QED
+
+Triviality assert_free_extend_transfer:
+  ^assert_free_unit
+    (case loc of
+       LocStorage => compile_copy_elements_to_slots ce src dst elem len F
+     | LocTransient => compile_copy_elements_to_slots ce src dst elem len T
+     | LocMemory => do bytes <- emit_op MUL [len;Lit (n2w (elem_size_in_location ce loc elem))];
+                       compile_copy_memory_dynamic dst src bytes od
+     | LocCode => do words <- emit_op MUL [len;Lit (n2w (elem_size_in_location ce loc elem DIV 32))];
+                     compile_word_copy_loop_base src dst words
+                       LocMemory LocCode ce.ce_is_ctor ce.ce_imm_alloca;
+                     comp_return () od
+     | LocCalldata => emit_void INVALID [])
+Proof
+  Cases_on `loc` >> simp_tac (srw_ss ()) [] >>
+  assert_free_steps (cj 3 extend_copy_to_slots_assert_free :: CONJUNCTS assert_free_copy_actions)
+QED
+
+Triviality upper_assert_filter_append:
+  ci_mono a b /\ ci_mono b c ==>
+  ci_mono a c /\ FILTER P (added_insts a c) =
+    FILTER P (added_insts a b) ++ FILTER P (added_insts b c)
+Proof
+  simp[ci_mono_def] >> strip_tac >> drule_all_then SUBST1_TAC added_insts_append >>
+  simp[FILTER_APPEND_DISTRIB] >> metis_tac[cs_extends_trans, arithmeticTheory.LESS_EQ_TRANS]
+QED
+
+Theorem extend_post_stage_assert_unique:
+  compile_extend_array ce dst loc elem cap sty vv st = ((),st') /\
+  fn_has_code st st' fn ==>
+  ?src sa staged sf before_assert cond.
+    unwrap_value ce vv st = (src,sa) /\
+    stage_extend_source ce src sty elem sa = (staged,sf) /\
+    FILTER (\i. i.inst_opcode = ASSERT) (added_insts sf st') =
+      [mk_inst before_assert.cs_next_id ASSERT [cond] []] /\
+    ?after_assert. emit_void ASSERT [cond] before_assert = ((),after_assert) /\
+      fn_has_code before_assert after_assert fn
+Proof
+  strip_tac >> drule_all_then strip_assume_tac extend_array_code_cuts >>
+  map_every (fn q => qpat_assum q (strip_assume_tac o MATCH_MP (SPEC_ALL added_insts_emit_op)))
+    [`emit_op MLOAD _ after_dst_len = _`,`emit_op ADD _ after_src_len = _`,
+     `emit_op LT _ after_add = _`,`emit_op ADD _ after_assert = _`,
+     `emit_op ADD _ after_src_data = _`,`emit_op MUL _ after_dst_data = _`,
+     `emit_op ADD _ after_mul = _`] >>
+  map_every (fn q => qpat_assum q (strip_assume_tac o MATCH_MP (SPEC_ALL added_insts_emit_void)))
+    [`emit_void ASSERT _ _ = _`,`emit_void SETFMP _ _ = _`] >>
+  qpat_assum `compile_ptr_load _ _ _ _ _ = _`
+    (fn th => assume_tac (SIMP_RULE bool_ss [th, pairTheory.SND]
+      (Q.SPECL [`ce.ce_is_ctor`,`ce.ce_imm_alloca`,`loc`,`dst`,`after_stage`]
+        (BETA_RULE (cj 1 assert_free_ptr_actions))))) >>
+  qpat_assum `compile_ptr_store _ _ _ _ _ _ = _`
+    (fn th => assume_tac (SIMP_RULE bool_ss [th, pairTheory.SND]
+      (Q.SPECL [`ce.ce_is_ctor`,`ce.ce_imm_alloca`,`loc`,`dst`,`sum_op`,`after_copy`]
+        (BETA_RULE (cj 2 assert_free_ptr_actions))))) >>
+  mp_tac (BETA_RULE (Q.INST [`ce` |-> `ce`,`src` |-> `src_data`,`dst` |-> `dst_start`,
+    `len` |-> `src_len`,`loc` |-> `loc`,`elem` |-> `elem`] assert_free_extend_transfer)) >>
+  disch_then (qspec_then `after_dst_start` mp_tac) >>
+  asm_simp_tac bool_ss [pairTheory.SND] >> strip_tac >>
+  rpt (qpat_x_assum `ci_mono _ _ /\ EVERY _ _` strip_assume_tac) >>
+  map_every (fn (a,b) =>
+    `FILTER (\i. i.inst_opcode = ASSERT) (added_insts ^a ^b) = []` by
+      fs[FILTER_EQ_NIL, EVERY_MEM])
+    [(``after_stage:compile_state``,``after_dst_len:compile_state``),
+     (``after_dst_start:compile_state``,``after_copy:compile_state``),
+     (``after_copy:compile_state``,``after_store:compile_state``)] >>
+  qexistsl_tac [`src`,`after_unwrap`,`staged`,`after_stage`,`after_lt`,`fits`] >>
+  asm_rewrite_tac[] >>
+  conj_tac >-
+    (let val cuts = [`after_dst_len`,`after_src_len`,`after_add`,`after_lt`,`after_assert`,
+        `after_src_data`,`after_dst_data`,`after_mul`,`after_dst_start`,`after_copy`,
+        `after_store`,`st'`]
+     in map_every (fn (b,c) =>
+       mp_tac (Q.INST [`a` |-> `after_stage`,`b` |-> b,`c` |-> c,
+         `P` |-> `\i. i.inst_opcode = ASSERT`] upper_assert_filter_append) >>
+       asm_simp_tac bool_ss [] >> strip_tac) (ListPair.zip (cuts,tl cuts))
+     end >>
+     fs[FILTER_EQ_NIL, mk_inst_def, EVERY_MEM]) >>
+  qexists_tac `after_assert` >> asm_rewrite_tac[]
+QED
+
 val typed_stage_site = ``
   \ce src sty elem sa scratch sf fn opening a mids closing r src_base off src_elem dst_elem sc sc'.
     sty <> elem /\
