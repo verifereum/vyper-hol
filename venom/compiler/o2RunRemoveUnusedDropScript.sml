@@ -23,6 +23,10 @@ Ancestors
   removeUnusedProofs gasEvents unitMemInv pointerConfinedDefs memLocDefs
   venomInstProofs venomExecSemantics venomWf venomInst venomState opcodeClass
   list pred_set finite_map o1ContractSimplifyCfgSrcFrame[qualified]
+  o2RunRemoveUnusedKeep[qualified,ignore_grammar]
+  venomFnInstsProofs[qualified,ignore_grammar]
+  rich_list[qualified,ignore_grammar] lowerDloadPtrClosure[qualified,ignore_grammar]
+  o1LowerDloadClosure[qualified,ignore_grammar] pointerConfinedProps[qualified,ignore_grammar]
   readonlyInvokeCopyFwdStepsControl readonlyInvokeCopyFwdStepsDirectErrors
   readonlyInvokeCopyFwdStepsExternalErrors
   fmpRestoreEraseProps o1LowerDloadOrdinaryDispatch
@@ -148,7 +152,170 @@ Theorem ru_ptr_filter_shrink:
     MEM j (fn_insts f) /\ MEM v j.inst_outputs ==> MEM j (fn_insts g)) ==>
   o2_ptr_ok P g
 Proof
-  cheat
+  strip_tac >>
+  `!i. MEM i (fn_insts g) ==> MEM i (fn_insts f)` by metis_tac[rich_listTheory.sublist_mem] >>
+  `alloca_roots g SUBSET ptr_roots P g /\ alloca_roots f SUBSET ptr_roots P f` by
+    simp[ptr_roots_def,SUBSET_DEF] >>
+  `ptr_roots P g SUBSET ptr_roots P f /\
+    ptr_roots P f DIFF ptr_roots P g SUBSET alloca_roots f DIFF alloca_roots g` by
+    (fs[SUBSET_DEF,EXTENSION] >> metis_tac[]) >>
+  `!roots. FINITE roots ==> pointer_derived_vars g roots SUBSET pointer_derived_vars f roots` by
+    metis_tac[o2RunRemoveUnusedKeepTheory.ru_pointer_subset] >>
+  `fn_pv P g SUBSET fn_pv P f` by
+    (simp[fn_pv_def] >>
+     irule SUBSET_TRANS >> qexists_tac `pointer_derived_vars f (ptr_roots P g)` >>
+     metis_tac[o1LowerDloadClosureTheory.FINITE_ptr_roots,lowerDloadPtrClosureTheory.pointer_derived_vars_mono]) >>
+  `!i v. MEM i (fn_insts g) /\ MEM (Var v) i.inst_operands /\ v IN fn_pv P f ==>
+    v IN fn_pv P g` by (
+    mp_tac (Q.INST [`fn` |-> `f`,`roots` |-> `ptr_roots P f`,`X` |->
+      `\v. (?i. MEM i (fn_insts g) /\ MEM (Var v) i.inst_operands) ==> v IN fn_pv P g`]
+      lowerDloadPtrClosureTheory.pointer_derived_vars_induction) >>
+    BETA_TAC >> impl_tac
+    >- (simp[o1LowerDloadClosureTheory.FINITE_ptr_roots] >> conj_tac
+        >- (rpt strip_tac >>
+            `v IN ptr_roots P g` by (CCONTR_TAC >> fs[SUBSET_DEF] >> metis_tac[]) >>
+            simp[fn_pv_def,pointerConfinedPropsTheory.roots_in_pointer_derived_vars,o1LowerDloadClosureTheory.FINITE_ptr_roots]) >>
+        rpt strip_tac >>
+        `MEM i (fn_insts g)` by metis_tac[] >>
+        simp[fn_pv_def] >>
+        irule lowerDloadPtrClosureTheory.pointer_derived_vars_edge >> simp[o1LowerDloadClosureTheory.FINITE_ptr_roots] >>
+        qexistsl_tac [`i`,`v`] >> fs[fn_pv_def] >> metis_tac[]) >>
+    simp[fn_pv_def] >> metis_tac[]) >>
+  `fn_obs g SUBSET fn_obs f` by metis_tac[o2RunRemoveUnusedKeepTheory.ru_obs_subset] >>
+  `!bb i. MEM bb g.fn_blocks /\ MEM i bb.bb_instructions ==>
+     MEM i (fn_insts g) /\ ?b. MEM b f.fn_blocks /\ MEM i b.bb_instructions` by
+    metis_tac[venomFnInstsProofsTheory.MEM_fn_insts,fn_insts_def,MEM_fn_insts_blocks_iff] >>
+  qpat_x_assum `o2_ptr_ok P f` (strip_assume_tac o REWRITE_RULE [o2_ptr_ok_def]) >>
+  simp_tac bool_ss [o2_ptr_ok_def] >> rpt conj_tac
+  >- metis_tac[]
+  >- (gen_tac >> strip_tac >>
+      qpat_assum `!inst. MEM inst (fn_insts f) ==> _` (qspec_then `inst` mp_tac) >>
+      impl_tac >- metis_tac[] >>
+      disch_then (CONJUNCTS_THEN2 ASSUME_TAC STRIP_ASSUME_TAC) >> simp[]
+      >- metis_tac[o2RunRemoveUnusedKeepTheory.ru_pre_fmp_filter] >>
+      conj_tac >- (fs[SUBSET_DEF] >> metis_tac[]) >>
+      irule o2RunRemoveUnusedKeepTheory.ru_ptr_use_filter >>
+      qexists_tac `fn_pv P f` >> simp[] >> metis_tac[])
+  >- (qpat_x_assum `affine_pointer_ops f _` mp_tac >>
+      simp[affine_pointer_ops_def,GSYM fn_pv_def] >>
+      fs[SUBSET_DEF] >> metis_tac[])
+  >- (qpat_x_assum `phi_ptr_ok P f` mp_tac >>
+      simp[phi_ptr_ok_def] >> fs[SUBSET_DEF] >> metis_tac[]) >>
+  `pointer_derived_vars g (alloca_roots g) SUBSET pointer_derived_vars f (alloca_roots f)` by
+    (irule SUBSET_TRANS >> qexists_tac `pointer_derived_vars f (alloca_roots g)` >>
+     metis_tac[pointerConfinedPropsTheory.FINITE_alloca_roots,lowerDloadPtrClosureTheory.pointer_derived_vars_mono]) >>
+  rpt strip_tac >>
+  `FINITE (alloca_roots f) /\ FINITE (ptr_roots P f DIFF alloca_roots f)` by
+    simp[pointerConfinedPropsTheory.FINITE_alloca_roots,o1LowerDloadClosureTheory.FINITE_ptr_roots] >>
+  fs[SUBSET_DEF] >> metis_tac[]
+QED
+
+Triviality ru_drop_code_filter:
+  unused_alloca_drop f g /\
+  (!i j v. MEM i (fn_insts f) /\ MEM j (fn_insts f) /\
+    i.inst_opcode = ALLOCA /\ j.inst_opcode <> ALLOCA /\
+    MEM v i.inst_outputs /\ MEM v j.inst_outputs ==> F) ==>
+  (o2_ptr_ok P f ==> o2_ptr_ok P g) /\
+  (pre_fmp_syntax_ok f ==> pre_fmp_syntax_ok g) /\
+  g.fn_eom = f.fn_eom /\ g.fn_fmp_signature = f.fn_fmp_signature /\
+  (!i. MEM i (fn_insts g) ==> MEM i (fn_insts f)) /\
+  (!i. MEM i (fn_insts f) /\ i.inst_opcode <> ALLOCA ==> MEM i (fn_insts g))
+Proof
+  simp_tac bool_ss [unused_alloca_drop_def] >> strip_tac >>
+  `!i. MEM i (fn_insts g) <=> MEM i (fn_insts f) /\ ~Q i` by
+    (simp[fn_insts_def,fn_insts_blocks_MEM,MEM_MAP,MEM_FILTER,PULL_EXISTS] >>
+     metis_tac[]) >>
+  `!i. MEM i (fn_insts f) /\ Q i ==> i.inst_opcode = ALLOCA /\
+     !v j. MEM v i.inst_outputs /\ MEM j (fn_insts f) ==> ~MEM (Var v) j.inst_operands` by
+    metis_tac[MEM_fn_insts_blocks_iff,fn_insts_def] >>
+  `sublist (fn_insts g) (fn_insts f)` by
+    (simp[fn_insts_def] >>
+     qspec_tac (`f.fn_blocks`,`bbs`) >> Induct >>
+     simp[rich_listTheory.sublist_refl,fn_insts_blocks_def] >>
+     metis_tac[rich_listTheory.sublist_append_pair,rich_listTheory.FILTER_sublist]) >>
+  `g.fn_name = f.fn_name /\ g.fn_forced_alloc_positions = f.fn_forced_alloc_positions /\
+    g.fn_eom = f.fn_eom /\ g.fn_fmp_signature = f.fn_fmp_signature` by simp[] >>
+  `!v i. inst_output i = SOME v ==> MEM v i.inst_outputs` by
+    (rpt gen_tac >> simp[inst_output_def,AllCaseEqs()] >> metis_tac[MEM]) >>
+  `alloca_roots g SUBSET alloca_roots f` by
+    (simp[alloca_roots_def,SUBSET_DEF] >> metis_tac[]) >>
+  `ptr_roots P g DIFF alloca_roots g = ptr_roots P f DIFF alloca_roots f` by
+    (simp[ptr_roots_def,alloca_roots_def,EXTENSION] >> metis_tac[]) >>
+  `!v i. v IN alloca_roots f /\ v NOTIN alloca_roots g /\ MEM i (fn_insts f) ==>
+    ~MEM (Var v) i.inst_operands` by
+    (simp[alloca_roots_def] >> metis_tac[]) >>
+  `!i j v. MEM i (fn_insts g) /\ MEM (Var v) i.inst_operands /\
+    MEM j (fn_insts f) /\ MEM v j.inst_outputs ==> MEM j (fn_insts g)` by metis_tac[] >>
+  qpat_x_assum `g = f with fn_blocks := _` kall_tac >>
+  rpt conj_tac
+  >- (strip_tac >> irule ru_ptr_filter_shrink >> qexists_tac `f` >> simp[] >> metis_tac[])
+  >- (strip_tac >> irule o2RunRemoveUnusedKeepTheory.ru_pre_fmp_filter >>
+      qexists_tac `f` >> simp[] >> metis_tac[]) >>
+  metis_tac[]
+QED
+
+Triviality ru_drop_reachable_filter:
+  unused_alloca_drop f g /\
+  fn_reachable g = fn_reachable f /\ fn_labels g = fn_labels f /\
+  fn_cfg_edge g = fn_cfg_edge f ==>
+  unused_alloca_drop (reachable_fn f) (reachable_fn g)
+Proof
+  strip_tac >>
+  qpat_x_assum `unused_alloca_drop f g` (strip_assume_tac o REWRITE_RULE [unused_alloca_drop_def]) >>
+  `!l. reachable_inst g l = reachable_inst f l` by
+    simp[FUN_EQ_THM,reachable_inst_def,reachable_preds_def,GSYM fn_labels_def] >>
+  `!bb i. MEM bb f.fn_blocks /\ MEM i bb.bb_instructions ==>
+    (Q i <=> (reachable_inst f bb.bb_label i).inst_opcode = ALLOCA /\
+      Q (reachable_inst f bb.bb_label i))` by
+    (rpt strip_tac >> simp[reachable_inst_fields] >>
+     Cases_on `i.inst_opcode = ALLOCA` >> simp[reachable_inst_def] >>
+     metis_tac[]) >>
+  simp_tac bool_ss [unused_alloca_drop_def] >>
+  qexists_tac `\i. i.inst_opcode = ALLOCA /\ Q i` >> BETA_TAC >>
+  conj_tac
+  >- (simp_tac (srw_ss()) [reachable_fn_def] >>
+      qpat_assum `fn_reachable g = fn_reachable f` (fn th => PURE_REWRITE_TAC [th]) >>
+      qpat_assum `!l. reachable_inst g l = _` (fn th => PURE_REWRITE_TAC [th]) >>
+      qpat_assum `g = _` (fn th => PURE_REWRITE_TAC [th]) >>
+      simp_tac (srw_ss()) [rich_listTheory.FILTER_MAP,MAP_MAP_o,combinTheory.o_DEF,
+                            ir_function_component_equality] >>
+      irule MAP_CONG >> simp[MEM_FILTER,basic_block_component_equality] >>
+      rpt strip_tac >> AP_TERM_TAC >>
+      simp_tac bool_ss [rich_listTheory.FILTER_EQ,BETA_THM] >> metis_tac[]) >>
+  rpt strip_tac >> asm_rewrite_tac[] >>
+  qpat_x_assum `MEM bb (reachable_fn f).fn_blocks`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [reachable_fn_def,MEM_MAP,MEM_FILTER,PULL_EXISTS]) >>
+  qpat_x_assum `MEM bb' (reachable_fn f).fn_blocks`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [reachable_fn_def,MEM_MAP,MEM_FILTER,PULL_EXISTS]) >>
+  fs[MEM_MAP] >>
+  metis_tac[reachable_inst_fields]
+QED
+
+Triviality ru_drop_pair_code:
+  unused_alloca_drop f g /\ wf_ssa f /\
+  fn_reachable g = fn_reachable f /\ fn_labels g = fn_labels f /\
+  fn_cfg_edge g = fn_cfg_edge f /\
+  o2_ptr_ok P f /\ o2_ptr_ok P (reachable_fn f) /\ pre_fmp_syntax_ok f ==>
+  o2_ptr_ok P g /\ o2_ptr_ok P (reachable_fn g) /\ pre_fmp_syntax_ok g /\
+  g.fn_eom = f.fn_eom /\ g.fn_fmp_signature = f.fn_fmp_signature /\
+  (!i. MEM i (fn_insts g) ==> MEM i (fn_insts f))
+Proof
+  strip_tac >>
+  `!i j v. MEM i (fn_insts f) /\ MEM j (fn_insts f) /\
+    i.inst_opcode = ALLOCA /\ j.inst_opcode <> ALLOCA /\
+    MEM v i.inst_outputs /\ MEM v j.inst_outputs ==> F` by
+      metis_tac[wf_ssa_def,venomWfPropsTheory.ssa_outputs_same_inst,fn_insts_def] >>
+  `!i j v. MEM i (fn_insts (reachable_fn f)) /\ MEM j (fn_insts (reachable_fn f)) /\
+    i.inst_opcode = ALLOCA /\ j.inst_opcode <> ALLOCA /\
+    MEM v i.inst_outputs /\ MEM v j.inst_outputs ==> F` by
+    (rpt strip_tac >> fs[MEM_reachable_fn_insts] >>
+     metis_tac[reachable_inst_fields,venomFnInstsProofsTheory.MEM_fn_insts]) >>
+  `unused_alloca_drop (reachable_fn f) (reachable_fn g)` by metis_tac[ru_drop_reachable_filter] >>
+  mp_tac ru_drop_code_filter >>
+  impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  mp_tac (Q.INST [`f` |-> `reachable_fn f`,`g` |-> `reachable_fn g`] ru_drop_code_filter) >>
+  impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  metis_tac[]
 QED
 
 (* 1. The output context's static facts. *)
@@ -167,7 +334,84 @@ Theorem ru_drop_statics:
   (!name fn'. lookup_function name C'.ctx_functions = SOME fn' ==>
      ?fn. lookup_function name Ck.ctx_functions = SOME fn)
 Proof
-  cheat
+  strip_tac >>
+  `C' = remove_unused_context_with remove_unused_must_preserve_op C` by
+    (drule o2RunRemoveUnusedKeepTheory.ru_stage_functions >> strip_tac >>
+     fs[ctx_pass_stage_def,remove_unused_context_with_def,remove_unused_function_instance,
+        venom_context_component_equality]) >>
+  `o1_ctx_shape_at ShapeO2 Ck /\ EVERY (\fn. wf_ssa fn) Ck.ctx_functions` by
+    metis_tac[o2RunRemoveUnusedKeepTheory.ru_context_shape] >>
+  `o1_ctx_shape_at ShapeO2 C' /\ EVERY (\fn. wf_ssa fn) C'.ctx_functions` by
+    metis_tac[o2RunRemoveUnusedKeepTheory.ru_context_shape] >>
+  `Ck.ctx_entry = C.ctx_entry /\ C'.ctx_entry = C.ctx_entry /\
+    Ck.ctx_global_reserved = C.ctx_global_reserved /\
+    C'.ctx_global_reserved = C.ctx_global_reserved` by fs[remove_unused_context_with_def] >>
+  `ctx_wf C /\ !f. MEM f C.ctx_functions ==> wf_function f /\ wf_ssa f` by
+    fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >>
+  `!f. MEM f C.ctx_functions ==>
+      lookup_function f.fn_name C.ctx_functions = SOME f` by
+    (fs[ctx_wf_def,ctx_distinct_fn_names_def,ctx_fn_names_def] >>
+     metis_tac[venomInstPropsTheory.lookup_function_self]) >>
+  `!name. lookup_function name Ck.ctx_functions =
+      OPTION_MAP (remove_unused_function_with remove_unused_keep_alloca_op)
+        (lookup_function name C.ctx_functions) /\
+    lookup_function name C'.ctx_functions =
+      OPTION_MAP (remove_unused_function_with remove_unused_must_preserve_op)
+        (lookup_function name C.ctx_functions)` by
+      simp[remove_unused_context_with_def,lookup_function_map,
+           removeUnusedCorrectnessProofsTheory.ru_function_fn_name] >>
+  `!f. MEM f C.ctx_functions ==>
+    unused_alloca_drop (remove_unused_function_with remove_unused_keep_alloca_op f)
+                       (remove_unused_function_with remove_unused_must_preserve_op f)` by
+    (rpt strip_tac >>
+     irule o2RunRemoveUnusedKeepTheory.ru_keep_half_drops >>
+     qexistsl_tac [`C`,`C'`,`rpolicy`,`view`] >> simp[] >>
+     metis_tac[]) >>
+  `?P. EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn)) Ck.ctx_functions` by
+    (qpat_assum `ptr_discipline_of F _ _ _ _` (strip_assume_tac o REWRITE_RULE [ptr_discipline_of_def]) >>
+     metis_tac[]) >>
+  `reserved_intervals_wf Ck.ctx_global_reserved /\
+    EVERY (\fn. fn.fn_eom = NONE) Ck.ctx_functions /\ fmp_free_ctx Ck` by
+    fs[src_inv_of_def] >>
+  `!f. MEM f C.ctx_functions ==>
+    o2_ptr_ok P (remove_unused_function_with remove_unused_must_preserve_op f) /\
+    o2_ptr_ok P (reachable_fn (remove_unused_function_with remove_unused_must_preserve_op f)) /\
+    pre_fmp_syntax_ok (remove_unused_function_with remove_unused_must_preserve_op f) /\
+    (remove_unused_function_with remove_unused_must_preserve_op f).fn_eom = NONE /\
+    (remove_unused_function_with remove_unused_must_preserve_op f).fn_fmp_signature = NONE /\
+    (!i. MEM i (fn_insts (remove_unused_function_with remove_unused_must_preserve_op f)) ==>
+      MEM i (fn_insts (remove_unused_function_with remove_unused_keep_alloca_op f)))` by (
+    gen_tac >> strip_tac >>
+    qabbrev_tac `g = remove_unused_function_with remove_unused_keep_alloca_op f` >>
+    qabbrev_tac `h = remove_unused_function_with remove_unused_must_preserve_op f` >>
+    `MEM g Ck.ctx_functions` by
+      (simp[Abbr`g`,remove_unused_context_with_def,MEM_MAP] >> qexists_tac `f` >> simp[]) >>
+    `o2_ptr_ok P g /\ o2_ptr_ok P (reachable_fn g) /\ pre_fmp_syntax_ok g /\
+      g.fn_eom = NONE /\ g.fn_fmp_signature = NONE /\ wf_ssa g` by
+      (fs[fmp_free_ctx_def,EVERY_MEM] >> metis_tac[]) >>
+    `fn_reachable h = fn_reachable g /\ fn_labels h = fn_labels g /\
+      fn_cfg_edge h = fn_cfg_edge g` by
+      simp[Abbr`g`,Abbr`h`,o2RemoveUnusedKeepOrderTheory.ru_function_reachable,
+        o2RemoveUnusedKeepOrderTheory.ru_function_labels,o2RemoveUnusedKeepOrderTheory.ru_function_cfg] >>
+    `unused_alloca_drop g h` by metis_tac[markerTheory.Abbrev_def] >>
+    drule_all ru_drop_pair_code >> strip_tac >>
+    fs[Abbr`g`,Abbr`h`]) >>
+  qpat_assum `C' = _` (fn th => assume_tac (AP_TERM (Term `(\c. c.ctx_functions)`) th)) >>
+  qpat_assum `Ck = _` (fn th => assume_tac (AP_TERM (Term `(\c. c.ctx_functions)`) th)) >>
+  qpat_x_assum `C' = _` kall_tac >> qpat_x_assum `Ck = _` kall_tac >>
+  fs[remove_unused_context_with_def] >>
+  rpt conj_tac
+  >- metis_tac[]
+  >- (fs[fixed_region_reserved_def] >> metis_tac[])
+  >- fs[EVERY_MAP,EVERY_MEM]
+  >- (simp[fmp_free_ctx_def,EVERY_MAP,EVERY_MEM,MEM_MAP] >> metis_tac[])
+  >- (simp[ctx_has_dalloca_def,EXISTS_MAP,EXISTS_MEM,MEM_MAP] >> metis_tac[])
+  >- (qexists_tac `P` >> fs[EVERY_MAP,EVERY_MEM])
+  >- (rpt gen_tac >> Cases_on `lookup_function name C.ctx_functions` >>
+      fs[] >> rpt strip_tac >>
+      `MEM x C.ctx_functions` by metis_tac[venomInstTheory.lookup_function_MEM] >>
+      metis_tac[removeUnusedCorrectnessProofsTheory.ru_function_entry_label])
+  >> rpt gen_tac >> Cases_on `lookup_function name C.ctx_functions` >> fs[]
 QED
 
 (* 2a. The ghosts through a block's PHIs.  Owner: drop half; model
