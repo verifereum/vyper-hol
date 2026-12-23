@@ -12,6 +12,7 @@ Ancestors
   fnScheduleContextShape fnScheduleReplaceProps o1ContractSimplifyCfgSrcFrame
   venomFnScheduleRunner venomFnScheduleRunnerProps venomPipelineRunnerProps
   unitLabelMapIdentity
+  functionInlinerContract
 
 val universal_windows = ``
   \fn. !opening a mids closing r. extend_decode_window_ok fn opening a mids closing r
@@ -750,3 +751,69 @@ Theorem lowered_unit_witness_decode_windows_pre_inliner:
 Proof
   cheat
 QED
+
+val extend_typed_store_operand_allocation_text = ``
+  !src_data src_off dst_data dst_off src_elem dst_elem before_src before_dst before_copy.
+    emit_op ADD [src_data;src_off] before_src = (src_elem,before_dst) /\
+    emit_op ADD [dst_data;dst_off] before_dst = (dst_elem,before_copy) ==>
+    (!v. src_elem = Var v ==> not_fresh_at before_copy v) /\
+    (!v. dst_elem = Var v ==> not_fresh_at before_copy v)
+``;
+
+val extend_slot_copy_operand_allocation_text = ``
+  !staged old_len count_op sum_len bound fits dst field_offset elem_size
+      src_data dst_data off dst_slot sa sb sc sd se sf sg sh before_copy.
+    emit_op MLOAD [staged] sa = (count_op,sb) /\
+    emit_op ADD [old_len;count_op] sb = (sum_len,sc) /\
+    emit_op LT [sum_len;bound] sc = (fits,sd) /\
+    emit_void ASSERT [fits] sd = ((),se) /\
+    emit_op ADD [staged;Lit 32w] se = (src_data,sf) /\
+    emit_op ADD [dst;field_offset] sf = (dst_data,sg) /\
+    emit_op MUL [old_len;elem_size] sg = (off,sh) /\
+    emit_op ADD [dst_data;off] sh = (dst_slot,before_copy) ==>
+    (!v. src_data = Var v ==> not_fresh_at before_copy v) /\
+    (!v. dst_slot = Var v ==> not_fresh_at before_copy v) /\
+    (!v. count_op = Var v ==> not_fresh_at before_copy v)
+``;
+
+val restore_guard_geometry_input = ``
+  \rp raw st cfg st1 copied st2 src st3.
+    ^pre_inliner_runs rp raw st cfg st1 copied st2 src st3 /\
+    o1_ctx_shape raw.cu_context /\ ALL_DISTINCT (unit_label_namespace raw) /\
+    ir_supply_inst_ok st /\
+    EVERY (\fn. scfg_static fn /\ EVERY no_phis fn.fn_blocks)
+      raw.cu_context.ctx_functions /\
+    EVERY wf_function cfg.cu_context.ctx_functions /\
+    EVERY no_dret copied.cu_context.ctx_functions
+``;
+
+val restore_guard_blocks_reachable_text = ``
+  !rp raw st cfg st1 copied st2 src st3.
+    ^restore_guard_geometry_input rp raw st cfg st1 copied st2 src st3 ==>
+    EVERY (\fn. !bb. MEM bb fn.fn_blocks ==> fn_reachable fn bb.bb_label)
+      (reachable_ctx src.cu_context).ctx_functions
+``;
+
+val restore_guard_wf_targets_text = ``
+  !rp raw st cfg st1 copied st2 src st3.
+    ^restore_guard_geometry_input rp raw st cfg st1 copied st2 src st3 ==>
+    EVERY ^prune_input (reachable_ctx src.cu_context).ctx_functions
+``;
+
+val _ = List.app (fn (name, tm) =>
+  let
+    val constants = Lib.op_mk_set aconv (find_terms is_const tm)
+    fun resolved c =
+      let val {Thy, Name, Ty} = dest_thy_const c
+      in print (Thy ^ "$" ^ Name ^ " : " ^ type_to_string Ty ^ "\n") end
+  in
+    print ("RESTORE ROW " ^ name ^ "\nFree variables: " ^
+      Int.toString (length (free_vars tm)) ^ "\n");
+    List.app resolved constants;
+    print ("END RESTORE ROW " ^ name ^ "\n")
+  end)
+  [("extend_typed_store_operand_allocation_text", extend_typed_store_operand_allocation_text),
+   ("extend_slot_copy_operand_allocation_text", extend_slot_copy_operand_allocation_text),
+   ("restore_guard_blocks_reachable_text", restore_guard_blocks_reachable_text),
+   ("restore_guard_wf_targets_text", restore_guard_wf_targets_text),
+   ("lowered_unit_witness_decode_windows", concl (GEN_ALL lowered_unit_witness_decode_windows))];
