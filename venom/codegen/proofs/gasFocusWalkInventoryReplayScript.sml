@@ -9204,11 +9204,25 @@ QED
 Resume focus_stopped_filling_replay_for[offset_observation_conflict]:
   qpat_assum `!a e f inst t. ev_reachable orc vs0 (stage 7) a e f inst t ==> _`
     (drule_then (qx_choose_then `tape` ASSUME_TAC)) >>
+  `inst8.inst_opcode = CODECOPY /\ inst8.inst_operands = [dst; Var x; sz]` by
+    (qpat_assum `inst8 = inst9` (PURE_REWRITE_TAC o single) >>
+     conj_tac >> first_assum ACCEPT_TAC) >>
+  pop_assum (map_every assume_tac o CONJUNCTS) >>
+  `eval_operand (Var x) (src_state with vs_gas_readings := tape) = SOME src` by
+    (map_every (fn pat => qpat_assum pat mp_tac)
+      [`eval_operand (Var x) src_state = _`,
+       `eval_operand (Var x) s8 = eval_operand (Var x) s9`,
+       `eval_operand (Var x) s9 = SOME src`] >>
+     simp[NoAsms, gasOracleReplayTheory.gas_eval_operand]) >>
+  `FLOOKUP (src_state with vs_gas_readings := tape).vs_labels "code_end" = SOME (n2w off)` by
+    (map_every (fn pat => qpat_assum pat mp_tac)
+      [`src_state.vs_labels = _`, `s8.vs_labels = vs0.vs_labels`,
+       `FLOOKUP vs0.vs_labels "code_end" = SOME (n2w off)`] >>
+     simp[NoAsms]) >>
   qpat_assum `code_end_offset_ok _ (stage 7)` (mp_tac o REWRITE_RULE [code_end_offset_ok_def]) >>
   disch_then (qspecl_then [`src_fn`,`inst8`,`src_state with vs_gas_readings := tape`,
         `dst`,`x`,`sz`,`src`,`n2w off`] mp_tac) >>
-  (impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
-     fs[eval_operand_def, lookup_var_def]))) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   qpat_assum `~(w2n (src - n2w off) < _)` mp_tac >>
   simp[NoAsms]
 QED
