@@ -581,7 +581,7 @@ Proof
 QED
 
 Triviality restore_run_inventory:
-  cs_extends st st' /\ compile_state_ok st' ==>
+  cs_extends st st' /\ ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks st')) ==>
   (MEM i (added_insts st st') <=>
    ?lbl k bb. lookup_block lbl (run_blocks st st') = SOME bb /\
      get_instruction bb k = SOME i /\
@@ -589,8 +589,7 @@ Triviality restore_run_inventory:
 Proof
   strip_tac >> drule_then strip_assume_tac restore_run_blocks_layout >>
   `ALL_DISTINCT (MAP (\bb. bb.bb_label) (run_blocks st st'))` by
-    (drule externalEntryShapeTheory.compile_state_ok_all_blocks_distinct >>
-     fs[MAP_APPEND, ALL_DISTINCT_APPEND]) >>
+    fs[MAP_APPEND, ALL_DISTINCT_APPEND] >>
   `!lbl bb. lookup_block lbl (run_blocks st st') = SOME bb <=>
     MEM bb (run_blocks st st') /\ bb.bb_label = lbl` by
     metis_tac[venomExecProofsTheory.MEM_lookup_block, venomExecProofsTheory.lookup_block_MEM,
@@ -611,7 +610,7 @@ Proof
 QED
 
 Triviality restore_run_position_read:
-  cs_extends st st' /\ compile_state_ok st' /\ wf_function fn /\
+  cs_extends st st' /\ ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks st')) /\ wf_function fn /\
   fn_has_code st st' fn /\ lookup_block lbl fn.fn_blocks = SOME bb /\
   get_instruction bb k = SOME i ==>
   (MEM i (added_insts st st') <=> run_position st st' lbl k) /\
@@ -640,7 +639,7 @@ QED
 
 Triviality restore_copy_block_reads_after_writer:
   ^restore_copy_cut fn closing r v st st' /\ cs_extends st st' /\
-  compile_state_ok st' /\ MEM closing fn.fn_blocks /\
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks st')) /\ MEM closing fn.fn_blocks /\
   r < LENGTH closing.bb_instructions /\
   lookup_block label fn.fn_blocks = SOME writer_bb /\
   get_instruction writer_bb w = SOME writer /\
@@ -682,7 +681,7 @@ QED
 
 Triviality restore_copy_region_reads_after_writer:
   ^restore_copy_cut fn closing r v st st' /\ cs_extends st st' /\
-  compile_state_ok st' /\ MEM closing fn.fn_blocks /\
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks st')) /\ MEM closing fn.fn_blocks /\
   r < LENGTH closing.bb_instructions /\
   lookup_block entry fn.fn_blocks = SOME writer_bb /\
   get_instruction writer_bb w = SOME writer /\ MEM v writer.inst_outputs /\
@@ -746,7 +745,7 @@ QED
 
 Theorem restore_copy_run_positions:
   ^restore_copy_cut fn closing r v st st' /\ cs_extends st st' /\
-  compile_state_ok st' /\ MEM closing fn.fn_blocks /\
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks st')) /\ MEM closing fn.fn_blocks /\
   r < LENGTH closing.bb_instructions /\
   (!fn0. fn0.fn_blocks = run_blocks st st' ==> ?live.
     (st.cs_current_bb,LENGTH st.cs_current_insts) NOTIN live /\
@@ -838,7 +837,7 @@ QED
 
 Theorem restore_copy_straight_positions:
   ^restore_copy_cut fn closing r v st st' /\ cs_extends st st' /\
-  compile_state_ok st' /\ MEM closing fn.fn_blocks /\
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks st')) /\ MEM closing fn.fn_blocks /\
   r < LENGTH closing.bb_instructions /\ same_blocks st st' /\
   st'.cs_current_insts = st.cs_current_insts ++ code /\
   (!k. k < LENGTH code /\ MEM (Var v) (EL k code).inst_operands ==>
@@ -878,7 +877,7 @@ Theorem restore_typed_store_word_positions:
   (!x. dst = Var x ==> not_fresh_at st x) /\
   (!x. src = Var x ==> not_fresh_at st x) /\
   MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
-  compile_state_ok st' /\ ^restore_copy_cut fn closing r v st st' ==>
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks st')) /\ ^restore_copy_cut fn closing r v st st' ==>
   inl_restore_redefined_before_use fn closing r {v}
 Proof
   BETA_TAC >> strip_tac >>
@@ -899,7 +898,7 @@ Theorem restore_typed_store_bytes_positions:
   (!x. dst = Var x ==> not_fresh_at st x) /\
   (!x. src = Var x ==> not_fresh_at st x) /\
   MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
-  compile_state_ok st' /\ ^restore_copy_cut fn closing r v st st' ==>
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks st')) /\ ^restore_copy_cut fn closing r v st st' ==>
   inl_restore_redefined_before_use fn closing r {v}
 Proof
   BETA_TAC >> strip_tac >>
@@ -919,7 +918,7 @@ Theorem restore_copy_memory_positions:
   (!x. dst = Var x ==> not_fresh_at st x) /\
   (!x. src = Var x ==> not_fresh_at st x) /\
   MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
-  compile_state_ok st' /\ ^restore_copy_cut fn closing r v st st' ==>
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks st')) /\ ^restore_copy_cut fn closing r v st st' ==>
   inl_restore_redefined_before_use fn closing r {v}
 Proof
   BETA_TAC >> strip_tac >>
@@ -936,7 +935,7 @@ Theorem restore_typed_dynarray_fast_positions:
   (!x. dst = Var x ==> not_fresh_at st x) /\
   (!x. src = Var x ==> not_fresh_at st x) /\
   MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
-  compile_state_ok st' /\ ^restore_copy_cut fn closing r v st st' ==>
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks st')) /\ ^restore_copy_cut fn closing r v st st' ==>
   inl_restore_redefined_before_use fn closing r {v}
 Proof
   BETA_TAC >> strip_tac >>
@@ -959,7 +958,7 @@ Theorem restore_typed_sarray_fast_positions:
   (!x. dst = Var x ==> not_fresh_at st x) /\
   (!x. src = Var x ==> not_fresh_at st x) /\
   MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
-  compile_state_ok st' /\ ^restore_copy_cut fn closing r v st st' ==>
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks st')) /\ ^restore_copy_cut fn closing r v st st' ==>
   inl_restore_redefined_before_use fn closing r {v}
 Proof
   BETA_TAC >> strip_tac >>
@@ -986,19 +985,6 @@ Proof
   BETA_TAC >> strip_tac >>
   drule_all_then assume_tac restore_typed_store_invalid_counter >>
   fs[not_fresh_at_def] >> metis_tac[]
-QED
-
-(* Instance (1), temporary text for assembly. *)
-Theorem restore_typed_store_positions:
-  compile_store_memory_typed cenv dst elem src src_ty st = ((),st') /\
-  (!x. dst = Var x ==> not_fresh_at st x) /\
-  (!x. src = Var x ==> not_fresh_at st x) /\
-  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
-  compile_state_ok st' /\
-  ^restore_copy_cut fn closing r v st st' ==>
-  inl_restore_redefined_before_use fn closing r {v}
-Proof
-  cheat
 QED
 
 (* Instance (2), temporary text for assembly. *)
@@ -1144,6 +1130,7 @@ Proof
           fresh_var_def, fresh_id_def, emit_def] >> strip_tac >> gvs[mk_inst_def]) >>
   `cs_extends st st' /\ compile_state_ok st'` by
     fs[peak_copy_step_def, peak_emit_step_def] >>
+  drule externalEntryShapeTheory.compile_state_ok_all_blocks_distinct >> strip_tac >>
   `?entry. lookup_block st.cs_current_bb fn.fn_blocks = SOME entry /\
     IS_PREFIX entry.bb_instructions st.cs_current_insts` by
     (drule_all_then strip_assume_tac fn_has_code_start >> metis_tac[]) >>
@@ -1459,10 +1446,10 @@ val restore_slot_read_rules = map restore_read_normalize
 
 fun RESTORE_SLOT_IHS (g as (asl,_)) =
   let val facts = map (SIMP_RULE bool_ss [] o ASSUME) (filter (not o is_forall) asl)
-  in RULE_ASSUM_TAC (SIMP_RULE bool_ss (facts @
+  in RULE_ASSUM_TAC (fn th => if is_forall (concl th) then SIMP_RULE bool_ss (facts @
     [vyperASTTheory.type_11,vyperASTTheory.type_distinct,
      vyperASTTheory.bound_11,vyperASTTheory.bound_distinct,pairTheory.PAIR_EQ,
-     optionTheory.option_case_def,pairTheory.pair_case_thm])) g end;
+     optionTheory.option_case_def,pairTheory.pair_case_thm]) th else th) g end;
 
 Theorem restore_slot_copy_read_family:
   (!cenv src slot ty tr args.
@@ -1990,7 +1977,7 @@ QED
 
 Theorem restore_copy_cut_split_scoped:
   ^restore_copy_cut fn closing r v st st' /\
-  cs_extends st mid /\ cs_extends mid st' /\ compile_state_ok st' /\
+  cs_extends st mid /\ cs_extends mid st' /\ ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks st')) /\
   (!i lbl. MEM i (added_insts st mid) /\ MEM lbl (extend_window_targets i) ==>
     MEM lbl (added_labels st mid)) /\
   (!i lbl. MEM i (added_insts mid st') /\ MEM lbl (extend_window_targets i) ==>
@@ -2007,8 +1994,7 @@ Proof
     (MAP (\bb. bb.bb_label) (all_blocks st) ++ added_labels st mid) ++ added_labels mid st'`
     by metis_tac[block_labels_cs_extends] >>
   `!lbl. MEM lbl (added_labels st mid) ==> ~MEM lbl (added_labels mid st')` by
-    (drule externalEntryShapeTheory.compile_state_ok_all_blocks_distinct >>
-     simp[ALL_DISTINCT_APPEND] >> metis_tac[MEM_APPEND]) >>
+    (fs[ALL_DISTINCT_APPEND] >> metis_tac[MEM_APPEND]) >>
   `fn_has_code st mid fn /\ fn_has_code mid st' fn` by metis_tac[fn_has_code_split] >>
   `added_insts st st' = added_insts st mid ++ added_insts mid st'` by
     metis_tac[compilerInstructionSuffixTheory.added_insts_append] >>
@@ -2460,7 +2446,7 @@ Theorem restore_typed_field_child_cut:
   compile_store_memory_typed cenv dp dt sp sty b = ((),c) /\
   m c = ((),st') /\ code_trace_parametric m /\
   (!s. compile_state_ok s ==> peak_copy_step s (SND (m s))) /\
-  cs_extends c st' /\ compile_state_ok st' /\ ^restore_copy_cut fn closing r v b st' ==>
+  cs_extends c st' /\ ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks st')) /\ ^restore_copy_cut fn closing r v b st' ==>
   (not_fresh_at c v /\
    (!i. MEM i (added_insts c st') ==> ~MEM (Var v) i.inst_operands) ==>
    ^restore_copy_cut fn closing r v b c) /\
@@ -2577,7 +2563,7 @@ Theorem restore_typed_array_local_prefix_positions:
   (!x. MEM (Var x) [len_op;dst;src] ==> not_fresh_at start x) /\
   0 < j /\ j < 5 /\ v = compiler_var_name start.cs_next_var j /\
   MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
-  compile_state_ok out_st /\ ^restore_copy_cut fn closing r v start out_st ==>
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks out_st)) /\ ^restore_copy_cut fn closing r v start out_st ==>
   inl_restore_redefined_before_use fn closing r {v}
 Proof
   BETA_TAC >> strip_tac >>
@@ -2821,6 +2807,126 @@ Proof
   pop_assum (fn th => simp[th]) >>
   rpt strip_tac >> gvs[extend_window_targets_def, get_successors_def,
     is_terminator_def, venomStateTheory.get_label_def]
+QED
+
+val restore_typed_position_action = ``
+  \(m:unit compiler) dst src. !st st' fn closing r v.
+    m st = ((),st') /\ (!x. dst = Var x ==> not_fresh_at st x) /\
+    (!x. src = Var x ==> not_fresh_at st x) /\ MEM closing fn.fn_blocks /\
+    r < LENGTH closing.bb_instructions /\ ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks st')) /\
+    ^restore_copy_cut fn closing r v st st' ==> inl_restore_redefined_before_use fn closing r {v}
+``;
+
+(* Temporary named child cuts for the mutual fold. *)
+Theorem restore_typed_tuple_position_case:
+  (!dp sp. ^restore_typed_position_action (compile_store_memory_typed cenv dp dt sp sty) dp sp) /\
+  ^restore_typed_position_action (compile_typed_copy_fields cenv dst src dts sts
+    (doff + type_memory_bytes cenv dt) (soff + type_memory_bytes cenv sty)) dst src ==>
+  ^restore_typed_position_action (compile_typed_copy_fields cenv dst src (dt::dts) (sty::sts) doff soff) dst src
+Proof
+  cheat
+QED
+
+Theorem restore_typed_struct_position_case:
+  (sty,ssz) = (case ALOOKUP sfs name of NONE => (dt,dsz) | SOME (t,z) => (t,z)) /\
+  (!dp sp. ^restore_typed_position_action (compile_store_memory_typed cenv dp dt sp sty) dp sp) /\
+  ^restore_typed_position_action (compile_struct_typed_copy cenv dst src dfs sfs (doff + dsz) (soff + ssz)) dst src ==>
+  ^restore_typed_position_action (compile_struct_typed_copy cenv dst src ((name,dt,dsz)::dfs) sfs doff soff) dst src
+Proof
+  cheat
+QED
+
+Theorem restore_typed_sarray_position_case:
+  ~(type_memory_bytes cenv dt = type_memory_bytes cenv sty /\ ~is_abi_dynamic cenv.ce_struct_fields dt) /\
+  (!dp sp. ^restore_typed_position_action (compile_store_memory_typed cenv dp dt sp sty) dp sp) ==>
+  ^restore_typed_position_action (compile_copy_sarray_typed cenv dst dt src sty n) dst src
+Proof
+  cheat
+QED
+
+Theorem restore_typed_dynarray_position_case:
+  dt <> sty /\
+  (!dp sp. ^restore_typed_position_action (compile_store_memory_typed cenv dp dt sp sty) dp sp) ==>
+  ^restore_typed_position_action (compile_copy_dynarray_typed cenv dst dt cap src sty) dst src
+Proof
+  cheat
+QED
+
+fun RESTORE_POSITION_DIRECT th =
+  rpt gen_tac >> strip_tac >>
+  rpt (WEAKEN_TAC (can (find_term (same_const ``inl_restore_redefined_before_use``)))) >>
+  metis_tac[restore_read_normalize th];
+
+fun RESTORE_POSITION_DISPATCH (g as (_,w)) =
+  if same_const (fst (strip_comb (restore_read_compiler w))) ``compile_copy_memory`` then
+    RESTORE_POSITION_DIRECT restore_copy_memory_positions g
+  else (RESTORE_SLOT_IHS >> FIRST_ASSUM MATCH_ACCEPT_TAC) g;
+
+val RESTORE_POSITION_EMPTY = rpt gen_tac >> strip_tac >> gvs[comp_return_def];
+
+Theorem restore_typed_positions_family:
+  (!cenv dst dt src sty. ^restore_typed_position_action (compile_store_memory_typed cenv dst dt src sty) dst src) /\
+  (!cenv dst src dts sts doff soff. ^restore_typed_position_action (compile_typed_copy_fields cenv dst src dts sts doff soff) dst src) /\
+  (!cenv dst dt src sty n. ^restore_typed_position_action (compile_copy_sarray_typed cenv dst dt src sty n) dst src) /\
+  (!cenv dst dt cap src sty. ^restore_typed_position_action (compile_copy_dynarray_typed cenv dst dt cap src sty) dst src) /\
+  (!cenv dst src dfs sfs doff soff. ^restore_typed_position_action (compile_struct_typed_copy cenv dst src dfs sfs doff soff) dst src)
+Proof
+  CONV_TAC (REDEPTH_CONV BETA_CONV) >> ho_match_mp_tac compile_store_memory_typed_ind >> rpt conj_tac
+  >- (rpt gen_tac >> strip_tac >> Cases_on `is_word_type dt`
+      >- RESTORE_POSITION_DIRECT restore_typed_store_word_positions >>
+      Cases_on `is_bytestring_type dt /\ is_bytestring_type sty`
+      >- RESTORE_POSITION_DIRECT restore_typed_store_bytes_positions >>
+      Cases_on `acyclic_struct_metadata cenv.ce_struct_fields`
+      >- (qpat_assum `acyclic_struct_metadata _` (fn th => simp_tac bool_ss [th,compile_store_memory_typed_valid]) >>
+          qpat_assum `~is_word_type dt` (fn th => simp_tac bool_ss [th]) >>
+          qpat_assum `~(is_bytestring_type dt /\ is_bytestring_type sty)` (fn th => simp_tac bool_ss [th]) >>
+          Cases_on `sty` >> simp_tac bool_ss [pairTheory.pair_case_thm,vyperASTTheory.type_case_def]
+          >~ [`is_bytestring_type (ArrayT se sb)`]
+          >- (Cases_on `dt` >> simp_tac bool_ss [vyperASTTheory.type_case_def]
+              >~ [`is_word_type (ArrayT de db)`]
+              >- (Cases_on `sb` >> Cases_on `db` >> simp_tac bool_ss [vyperASTTheory.bound_case_def] >> RESTORE_POSITION_DISPATCH) >>
+              RESTORE_POSITION_DISPATCH)
+          >~ [`is_bytestring_type (TupleT _)`]
+          >- (Cases_on `dt` >> simp_tac bool_ss [vyperASTTheory.type_case_def] >> RESTORE_POSITION_DISPATCH)
+          >~ [`is_bytestring_type (StructT _)`]
+          >- (Cases_on `dt` >> simp_tac bool_ss [vyperASTTheory.type_case_def,LET_THM] >> RESTORE_POSITION_DISPATCH) >>
+          RESTORE_POSITION_DISPATCH) >>
+      RESTORE_POSITION_DIRECT restore_typed_store_guarded_positions)
+  >- (PURE_ONCE_REWRITE_TAC [compile_store_memory_typed_def] >> RESTORE_POSITION_EMPTY)
+  >- (PURE_ONCE_REWRITE_TAC [compile_store_memory_typed_def] >> RESTORE_POSITION_EMPTY)
+  >- (rpt gen_tac >> strip_tac >> RESTORE_READ_APPLY (restore_read_normalize restore_typed_tuple_position_case) >>
+      RESTORE_SLOT_IHS >> rpt conj_tac >> FIRST_ASSUM MATCH_ACCEPT_TAC)
+  >- (rpt gen_tac >> strip_tac >> Cases_on `type_memory_bytes cenv dt = type_memory_bytes cenv sty /\ ~is_abi_dynamic cenv.ce_struct_fields dt`
+      >- RESTORE_POSITION_DIRECT restore_typed_sarray_fast_positions >>
+      RESTORE_SLOT_IHS >> RESTORE_READ_APPLY (restore_read_normalize restore_typed_sarray_position_case) >>
+      rpt conj_tac >> FIRST_ASSUM MATCH_ACCEPT_TAC)
+  >- (rpt gen_tac >> strip_tac >> Cases_on `dt = sty`
+      >- RESTORE_POSITION_DIRECT restore_typed_dynarray_fast_positions >>
+      RESTORE_SLOT_IHS >> RESTORE_READ_APPLY (restore_read_normalize restore_typed_dynarray_position_case) >>
+      rpt conj_tac >> FIRST_ASSUM MATCH_ACCEPT_TAC)
+  >- (PURE_ONCE_REWRITE_TAC [compile_store_memory_typed_def] >> RESTORE_POSITION_EMPTY) >>
+  rpt gen_tac >> strip_tac >> Cases_on `ALOOKUP sfs name`
+  >- (RESTORE_SLOT_IHS >> RESTORE_READ_APPLY (restore_read_normalize (Q.INST [`sty` |-> `dt`,`ssz` |-> `dst_sz`] restore_typed_struct_position_case)) >>
+      rpt conj_tac >> FIRST [FIRST_ASSUM MATCH_ACCEPT_TAC, simp[] >> NO_TAC]) >>
+  PairCases_on `x` >> RESTORE_SLOT_IHS >>
+  RESTORE_READ_APPLY (restore_read_normalize (Q.INST [`sty` |-> `x0`,`ssz` |-> `x1`] restore_typed_struct_position_case)) >>
+  rpt conj_tac >> FIRST [FIRST_ASSUM MATCH_ACCEPT_TAC, simp[] >> NO_TAC]
+QED
+
+(* Instance (1), temporary text for assembly. *)
+Theorem restore_typed_store_positions:
+  compile_store_memory_typed cenv dst elem src src_ty st = ((),st') /\
+  (!x. dst = Var x ==> not_fresh_at st x) /\
+  (!x. src = Var x ==> not_fresh_at st x) /\
+  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+  compile_state_ok st' /\
+  ^restore_copy_cut fn closing r v st st' ==>
+  inl_restore_redefined_before_use fn closing r {v}
+Proof
+  CONV_TAC (REDEPTH_CONV BETA_CONV) >> strip_tac >>
+  `ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks st'))` by metis_tac[externalEntryShapeTheory.compile_state_ok_all_blocks_distinct] >>
+  mp_tac (cj 1 restore_typed_positions_family) >>
+  simp_tac bool_ss [] >> metis_tac[]
 QED
 
 Triviality restore_derived_writer_in_window:
