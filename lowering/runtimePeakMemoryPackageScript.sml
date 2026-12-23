@@ -1513,7 +1513,7 @@ Proof
   simp[SUBSET_DEF, DISJ_IMP_THM, FORALL_AND_THM]
 QED
 
-Triviality runtime_region_selector_case_scoped:
+Theorem runtime_region_selector_case_scoped:
   compile_state_ok s /\ shape_state s /\ plain_operand s method /\
   isPREFIX "fn_" k /\ k IN a /\ label_external s k /\
   (!t. compile_state_ok t /\ shape_state t ==> peak_region_with_scoped_extend_runs mods w {} {} t (SND (body_code t))) /\
@@ -2026,14 +2026,23 @@ Proof
   simp[shape_inst_names_def, mk_inst_def]) >> simp[]
 QED
 
-Triviality runtime_plain_region_label_external:
-  peak_target_region_step w a {} s t /\ label_external s l ==> label_external t l
+Theorem runtime_plain_region_label_external:
+  peak_target_region_step w a binds s t /\ label_external s l /\ l NOTIN binds ==>
+  label_external t l
 Proof
   simp_tac bool_ss [peak_target_region_step_def, peak_target_emit_step_def] >> strip_tac >>
   drule block_labels_cs_extends >> disch_then (mp_tac o AP_TERM ``MEM (l:string)``) >>
   drule emitHelperPropsTheory.compiler_labels_future_antimono >>
   fs[label_external_def, bound_labels_def, all_blocks_def, MAP_APPEND, MAP_REVERSE, EVERY_MEM, SUBSET_DEF] >>
   metis_tac[]
+QED
+
+Theorem runtime_linear_dispatch_prefix_region:
+  compile_state_ok s /\ k IN a ==>
+  peak_target_region_step w a {} s (SND (compile_linear_dispatch_prefix k s))
+Proof
+  simp[compile_linear_dispatch_prefix_def] >> strip_tac >>
+  runtime_region_tac [DELETE_NON_ELEMENT_RWT, SUBSET_DEF] >> metis_tac[]
 QED
 
 Theorem runtime_ordinary_reserved_entry_scoped:
@@ -2056,8 +2065,7 @@ Theorem runtime_ordinary_reserved_entry_scoped:
 Proof
   simp_tac bool_ss [] >> strip_tac >> fs[] >>
   `peak_target_region_step w a {} s (SND (compile_linear_dispatch_prefix k s))` by
-    (simp[compile_linear_dispatch_prefix_def] >>
-     runtime_region_tac [DELETE_NON_ELEMENT_RWT, SUBSET_DEF] >> metis_tac[]) >>
+    simp[runtime_linear_dispatch_prefix_region] >>
   Cases_on `compile_linear_dispatch_prefix k s` >>
   rename1 `compile_linear_dispatch_prefix k s = (mid,b)` >>
   `shape_state b /\ plain_operand b mid /\ s.cs_next_var <= b.cs_next_var` by
@@ -2066,7 +2074,7 @@ Proof
   `peak_target_region_step w a {} s b` by fs[] >>
   `!l. MEM l (k::MAP SND sels) ==> label_external b l` by
     (rpt strip_tac >> irule runtime_plain_region_label_external >>
-     qexistsl_tac [`a`,`s`,`w`] >> fs[]) >>
+     qexistsl_tac [`a`,`{}:string set`,`s`,`w`] >> fs[]) >>
   qabbrev_tac `fin = SND ((do compile_linear_fn_checks mid sels exts; emit_inst JMP [Label k] [];
                             new_block k; (^runtime_fallback_action fb) od) b)` >>
   `compile_state_ok b /\ peak_target_emit_step a s b` by fs[peak_target_region_step_def, peak_target_emit_step_def] >>
@@ -2389,6 +2397,67 @@ Proof
        runtime_region_entry_kwargs]
 QED
 
+Theorem runtime_grouped_defaults_prefix:
+  compile_state_ok s /\ common.ec_common_label IN a /\
+  labels = MAP (\(_,k,_,_). k) entries /\
+  ALL_DISTINCT labels /\ set labels SUBSET a /\
+  (!k. MEM k labels ==> label_external s k) /\
+  (!e ct st. MEM e (MAP (\(_,_,d). d) specs) /\ compile_state_ok st ==>
+    peak_target_region_step w {} {} st
+      (SND (compile_expr common.ec_env ct e st))) /\
+  compile_create_kwarg_allocas common.ec_env specs s = (vars,cut) /\
+  compile_group_entries mid entries common vars off cut = ((),done) ==>
+  peak_target_region_step w a (set labels) s done /\
+  EVERY (\i. i.inst_opcode <> SETFMP) (added_insts s done) /\
+  s.cs_next_var <= done.cs_next_var /\
+  (!k. label_external s k /\ ~MEM k labels ==> label_external done k)
+Proof
+  strip_tac >>
+  `peak_target_region_step w a {} s cut` by
+    (`peak_target_region_step w a {} s
+        (SND (compile_create_kwarg_allocas common.ec_env specs s))` by
+       (irule runtime_region_create_kwargs >> simp[]) >>
+     qpat_x_assum `peak_target_region_step _ _ {} _ (SND _)` mp_tac >>
+     asm_rewrite_tac[pairTheory.SND]) >>
+  `compile_state_ok cut /\ (!k. label_external s k ==> label_external cut k)` by
+    (conj_tac >- fs[peak_target_region_step_def, peak_target_emit_step_def] >>
+     metis_tac[SIMP_RULE bool_ss [NOT_IN_EMPTY]
+       (Q.INST [`binds` |-> `{}:string set`] runtime_plain_region_label_external)]) >>
+  `MAP (\(_,_,_,e). e) vars = MAP (\(_,_,d). d) specs` by
+    (`MAP (\(_,_,_,e). e) (FST (compile_create_kwarg_allocas common.ec_env specs s)) =
+        MAP (\(_,_,d). d) specs` by
+       simp[runtimePeakMemoryModuleTheory.dalloca_windows_kwarg_alloca_defaults] >>
+     qpat_x_assum `MAP _ (FST _) = _` mp_tac >> asm_rewrite_tac[pairTheory.FST]) >>
+  `peak_target_region_step w a (set labels) cut done` by
+    (mp_tac (Q.SPECL [`entries`,`a`,`cut`]
+       (Q.INST [`method` |-> `mid`,`track` |-> `F`] runtime_region_group_entries)) >>
+     simp[GSYM markerTheory.Abbrev_def] >> metis_tac[]) >>
+  `cs_extends s cut /\ cs_extends cut done` by
+    fs[peak_target_region_step_def, peak_target_emit_step_def] >>
+  `ci_mono s cut /\ ci_mono cut done` by
+    metis_tac[groupedKeywordAllocasTheory.compile_create_kwarg_allocas_mono,
+      groupedEntryCountersTheory.compile_group_entries_ci_mono, pairTheory.SND] >>
+  rpt conj_tac
+  >- (irule peak_target_region_step_compose >> qexists_tac `cut` >> simp[] >>
+      irule runtime_step_mono >> qexistsl_tac [`a`,`{}:string set`] >> simp[])
+  >- (drule_all_then SUBST1_TAC compilerInstructionSuffixTheory.added_insts_append >>
+      simp[EVERY_APPEND] >> conj_tac
+      >- (qpat_assum `compile_create_kwarg_allocas _ _ _ = _` (fn th =>
+           once_rewrite_tac [GSYM (REWRITE_CONV [th,pairTheory.SND]
+             (pairSyntax.mk_snd (lhs (concl th))))]) >>
+          simp[peak_runtime_entry_scaffold_no_setfmp]) >>
+      mp_tac (Q.INST [`s` |-> `cut`,`t` |-> `a`] peak_group_entries_no_setfmp) >>
+      simp[] >> metis_tac[])
+  >- (fs[ci_mono_def] >> decide_tac) >>
+  rpt strip_tac >> `label_external cut k` by metis_tac[] >>
+  fs[peak_target_region_step_def, peak_target_emit_step_def] >>
+  qpat_assum `cs_extends cut done`
+    (mp_tac o AP_TERM ``MEM (k:string)`` o MATCH_MP block_labels_cs_extends) >>
+  drule emitHelperPropsTheory.compiler_labels_future_antimono >>
+  fs[label_external_def, bound_labels_def, all_blocks_def, MAP_APPEND,
+     MAP_REVERSE, EVERY_MEM, SUBSET_DEF] >> metis_tac[]
+QED
+
 Theorem runtime_snd_bind_return[local]:
   SND (comp_bind m (\x. comp_return (f x)) s) = SND (m s)
 Proof
@@ -2483,8 +2552,7 @@ Proof
   asm_simp_tac bool_ss [] >>
   reverse conj_tac
   >- (`peak_target_region_step w a {} s (SND (compile_linear_dispatch_prefix fb s))` by
-        (simp[compile_linear_dispatch_prefix_def] >>
-         runtime_region_tac [DELETE_NON_ELEMENT_RWT, SUBSET_DEF] >> metis_tac[]) >>
+        simp[runtime_linear_dispatch_prefix_region] >>
       mp_tac (Q.INST [`p` |-> `{}:string set`,
         `t` |-> `SND (compile_linear_dispatch_prefix fb s)`] runtime_entry_plain) >>
       simp[peak_runtime_entry_scaffold_no_setfmp]) >>
@@ -2503,17 +2571,13 @@ Proof
   end
 QED
 
-Theorem runtime_grouped_closing_jump:
-  compile_state_ok s /\ shape_state s /\ k IN a /\ emit_inst JMP [Label k] [] s = (u,t) ==>
-  peak_target_region_step w a {} s t /\ shape_state t /\ t.cs_next_var = s.cs_next_var /\
+Theorem runtime_grouped_closing_jump_shape:
+  shape_state s /\ emit_inst JMP [Label k] [] s = (u,t) ==>
+  shape_state t /\ t.cs_next_var = s.cs_next_var /\
   (!l. label_external s l ==> label_external t l) /\
   EVERY (shape_inst_names VP) (added_insts s t)
 Proof
   strip_tac >>
-  `peak_target_region_step w a {} s t` by
-    (mp_tac (Q.INST [`opc` |-> `JMP`, `ops` |-> `[Label k]`, `outs` |-> `[]`]
-      (Q.INST [`st` |-> `s`, `allowed` |-> `a`, `binds` |-> `{}:string set`,
-         `window` |-> `w`] runtime_step_emit)) >> simp[peak_extend_window_targets_mk_inst]) >>
   drule compilerInstructionSuffixTheory.added_insts_emit_inst >> strip_tac >>
   `t.cs_next_var = s.cs_next_var /\ t.cs_next_label = s.cs_next_label /\
     t.cs_blocks = s.cs_blocks /\ t.cs_current_bb = s.cs_current_bb /\
@@ -2537,6 +2601,19 @@ Proof
   fs[shape_base_state_def, loweringShapeRulesTheory.opaque_out_snoc, mk_inst_def, not_fresh_at_def] >>
     rpt strip_tac >> gvs[] >> metis_tac[]) >>
   simp[label_external_def, bound_labels_def, shape_inst_names_def, mk_inst_def]
+QED
+
+Theorem runtime_grouped_closing_jump:
+  compile_state_ok s /\ shape_state s /\ k IN a /\ emit_inst JMP [Label k] [] s = (u,t) ==>
+  peak_target_region_step w a {} s t /\ shape_state t /\ t.cs_next_var = s.cs_next_var /\
+  (!l. label_external s l ==> label_external t l) /\
+  EVERY (shape_inst_names VP) (added_insts s t)
+Proof
+  strip_tac >> conj_tac >-
+    (mp_tac (Q.INST [`opc` |-> `JMP`, `ops` |-> `[Label k]`, `outs` |-> `[]`]
+      (Q.INST [`st` |-> `s`, `allowed` |-> `a`, `binds` |-> `{}:string set`,
+        `window` |-> `w`] runtime_step_emit)) >> simp[peak_extend_window_targets_mk_inst]) >>
+  metis_tac[runtime_grouped_closing_jump_shape]
 QED
 
 Theorem runtime_scoped_open_block:
@@ -3429,9 +3506,11 @@ Proof
   RULE_ASSUM_TAC (CONV_RULE (REDEPTH_CONV BETA_CONV)) >>
   simp_tac bool_ss [] >> impl_tac
   >- (asm_simp_tac bool_ss [] >> conj_tac
-      >- (qpat_x_assum `EVERY _ (state_insts _) /\ _ ==> _` mp_tac >>
-          simp[initial_compile_state_def,state_insts_def,all_blocks_def] >>
-          metis_tac[runtime_entry_label_namespaces,runtime_future_label_prefix]) >>
+      >- (`!k. k IN a ==> k NOTIN compiler_labels_future 0` by
+            (rpt strip_tac >> drule runtime_future_label_prefix >>
+             qpat_assum `!k. k IN a ==> _` drule >> simp[runtime_entry_label_namespaces]) >>
+          qpat_x_assum `EVERY _ (state_insts _) /\ _ ==> _` mp_tac >>
+          simp[initial_compile_state_def, state_insts_def, all_blocks_def]) >>
       qpat_x_assum `lbl = "__entry" \/ lbl = "__deploy"` kall_tac >>
       `EVERY (\pkg. isPREFIX "internal " (FST pkg)) ints` by
         (qpat_assum `EVERY _ (internal_fn_descriptors ints)` mp_tac >>

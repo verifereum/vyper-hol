@@ -1437,6 +1437,62 @@ Proof
   gen_tac >> PairCases_on `h` >> simp[compile_create_kwarg_allocas_def] >> peak_stage_tac []
 QED
 
+Triviality peak_stage_group_entry:
+  k IN t /\ common.ec_common_label IN t ==>
+  peak_expr_stage t {k}
+    (compile_selector_case mid sel k
+      (comp_ignore_bind (compile_entry_checks cds common.ec_payable)
+        (compile_entry_point_kwargs common.ec_env vars off n common.ec_common_label)))
+Proof
+  strip_tac >>
+  simp_tac bool_ss [compile_selector_case_def, compile_entry_checks_def,
+    compile_entry_point_kwargs_def] >>
+  peak_stage_tac [peak_stage_init_kwargs, pred_setTheory.DELETE_NON_ELEMENT_RWT]
+QED
+
+Triviality peak_stage_group_entry_then:
+  peak_expr_stage t {k} m /\ peak_expr_stage t p n /\ k NOTIN p ==>
+  peak_expr_stage t (k INSERT p) (comp_ignore_bind m n)
+Proof
+  simp_tac bool_ss [peak_expr_stage_def] >> rpt strip_tac >>
+  qabbrev_tac `b = SND (m a)` >>
+  `peak_expr_step t {k} a b` by simp[Abbr `b`] >>
+  `compile_state_ok b /\ (!l. l IN p ==> label_external b l)` by
+    (conj_tac >- metis_tac[peak_expr_step_ok] >>
+     rpt strip_tac >> irule peak_expr_step_external >> simp[] >>
+     qexistsl_tac [`a`,`{k}`,`t`] >> fs[] >> CCONTR_TAC >> gvs[]) >>
+  `peak_expr_step t p b (SND (n b))` by simp[] >>
+  drule_all peak_expr_step_seq >>
+  once_rewrite_tac [GSYM pred_setTheory.INSERT_SING_UNION] >>
+  simp[comp_ignore_bind_def, comp_bind_def, pairTheory.ELIM_UNCURRY, Abbr `b`]
+QED
+
+Triviality peak_stage_group_entries:
+  !entries. common.ec_common_label IN t /\
+    ALL_DISTINCT (MAP (\(_,k,_,_). k) entries) /\
+    set (MAP (\(_,k,_,_). k) entries) SUBSET t ==>
+    peak_expr_stage t (set (MAP (\(_,k,_,_). k) entries))
+      (compile_group_entries mid entries common vars off)
+Proof
+  Induct >- simp[compile_group_entries_def] >>
+  gen_tac >> PairCases_on `h` >>
+  simp[compile_group_entries_def, pred_setTheory.INSERT_SUBSET] >>
+  strip_tac >> irule peak_stage_group_entry_then >> simp[peak_stage_group_entry]
+QED
+
+Theorem peak_group_entries_no_setfmp:
+  compile_state_ok s /\ common.ec_common_label IN t /\
+  ALL_DISTINCT (MAP (\(_,k,_,_). k) entries) /\
+  set (MAP (\(_,k,_,_). k) entries) SUBSET t /\
+  (!k. MEM k (MAP (\(_,k,_,_). k) entries) ==> label_external s k) ==>
+  EVERY (\i. i.inst_opcode <> SETFMP)
+    (added_insts s (SND (compile_group_entries mid entries common vars off s)))
+Proof
+  strip_tac >> drule_all peak_stage_group_entries >>
+  simp[peak_expr_stage_def, peak_expr_step_def] >>
+  disch_then (qspec_then `s` mp_tac) >> simp[]
+QED
+
 Theorem peak_runtime_entry_scaffold_no_setfmp:
   (compile_state_ok st ==>
    EVERY (\i. i.inst_opcode <> SETFMP)
