@@ -19,7 +19,7 @@ Theorem mid_dyn_sep_carry:
     SOME (form (p - 1) g) /\
   lookup_function g (stretch_ctx C form p g).ctx_functions = SOME (form p g) /\
   fn_pass_step rpolicy (EL (p - 1) o2_fn_passes) observed sp (form (p - 1) g) out /\
-  out.fpo_function = form p g /\
+  out.fpo_function = form p g /\ (p = 39 ==> ir_supply_inst_ok sp) /\
   o1_fn_shape_at ShapeO2 (stretch_ctx C form (p - 1) g) (form (p - 1) g) /\
   o2_fn_row_djmp_inv (p - 1) (form (p - 1) g) /\
   (!k. 37 <= k /\ k <= 56 ==> callee_first names (MAP (form k) (ctx_fn_names C))) /\

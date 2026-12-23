@@ -587,7 +587,8 @@ Theorem stretch_entry_le_sites:
          (form (p - 1) g) out /\
        out.fpo_function = form p g /\
        (p = 38 ==>
-        fmp_lowering_view (stretch_ctx C form 38 g) (form 37 g) observed)) /\
+        fmp_lowering_view (stretch_ctx C form 38 g) (form 37 g) observed) /\
+       (p = 39 ==> ir_supply_inst_ok sp)) /\
   (!p g. 38 <= p /\ p < 56 /\ MEM g (ctx_fn_names C) ==>
      o1_fn_shape_at ShapeO2 (stretch_ctx C form p g) (form p g) /\
      o2_fn_row_djmp_inv p (form p g)) /\
