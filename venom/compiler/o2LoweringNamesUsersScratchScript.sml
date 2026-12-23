@@ -1277,6 +1277,48 @@ Proof
   metis_tac[fn_inst_ids_distinct_position_unique]
 QED
 
+Theorem restore_typed_array_prefix_writers:
+  fn_has_code start
+    (typed_array_loop_start start header body_label exit len_op dst src dsize ssize) fn /\
+  j < 7 ==>
+  ?bb i.
+    lookup_block (if j = 0 then start.cs_current_bb else if j < 3 then header else body_label)
+      fn.fn_blocks = SOME bb /\
+    get_instruction bb
+      (if j = 0 then LENGTH start.cs_current_insts else if j < 3 then j - 1 else j - 3) = SOME i /\
+    MEM (compiler_var_name start.cs_next_var j) i.inst_outputs
+Proof
+  strip_tac >> drule_then strip_assume_tac typed_array_loop_prefix_contains >>
+  `j = 0 \/ j = 1 \/ j = 2 \/ j = 3 \/ j = 4 \/ j = 5 \/ j = 6` by decide_tac >>
+  gvs[IS_PREFIX_APPEND, typed_array_loop_entry_def, typed_array_loop_header_def,
+      typed_array_loop_addresses_def, get_instruction_def, EL_APPEND_EQN, mk_inst_def]
+QED
+
+Theorem restore_typed_array_prefix_reads:
+  child = typed_array_loop_start start header body_label exit len_op dst src dsize ssize /\
+  (!x. MEM (Var x) [len_op;dst;src] ==> not_fresh_at start x) /\
+  v = compiler_var_name start.cs_next_var j /\ j < 7 /\
+  MEM i (added_insts start child) /\ MEM (Var v) i.inst_operands ==>
+  (j < 3 /\ MEM i (DROP j (typed_array_loop_header start.cs_next_id
+    start.cs_next_var body_label exit len_op))) \/
+  ((j = 0 \/ 3 <= j) /\ MEM i (DROP (if j = 0 then 0 else j - 2)
+    (typed_array_loop_addresses start.cs_next_id start.cs_next_var dst src dsize ssize)))
+Proof
+  strip_tac >>
+  `~not_fresh_at start v` by
+    (simp[not_fresh_at_def, compiler_var_name_def] >>
+     qexists_tac `start.cs_next_var + j` >> simp[]) >>
+  `Var v <> len_op /\ Var v <> dst /\ Var v <> src` by metis_tac[MEM] >>
+  `!n. v = compiler_var_name start.cs_next_var n <=> j = n` by
+    simp[compiler_var_name_def, restore_counter_name_inj] >>
+  `j = 0 \/ j = 1 \/ j = 2 \/ j = 3 \/ j = 4 \/ j = 5 \/ j = 6` by decide_tac >>
+  gvs[typed_array_loop_start_def, typed_array_loop_entry_def,
+      typed_array_loop_header_def, typed_array_loop_addresses_def,
+      added_insts_def, state_insts_def, all_blocks_def, DROP_APPEND,
+      DROP_LENGTH_TOO_LONG, DECIDE ``m + n - (m + (n + k)) = 0``] >>
+  rpt (qpat_x_assum `_ \/ _` strip_assume_tac) >> gvs[mk_inst_def]
+QED
+
 Triviality restore_typed_array_prefix_fence:
   child = typed_array_loop_start start header body_label exit len_op dst src dsize ssize /\
   (!x. MEM (Var x) [len_op;dst;src] ==> not_fresh_at start x) /\
