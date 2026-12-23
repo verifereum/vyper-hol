@@ -204,6 +204,7 @@ Proof
   conj_tac
   >- (rpt gen_tac >> strip_tac >> qexists_tac `off` >>
       simp[arithmeticTheory.ADD_COMM] >>
-      Cases_on `tops.iao_ofst` >> simp[identity_prov_refl]) >>
+      rename1 `(if writing then mem_write_ops ti else mem_read_ops ti) = SOME ops` >>
+      Cases_on `ops.iao_ofst` >> simp[identity_prov_refl]) >>
   rpt strip_tac >> map_every qexists_tac [`fuel`,`t'`] >> simp[]
 QED

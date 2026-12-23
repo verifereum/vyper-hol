@@ -51,7 +51,8 @@ Overload scoped_pass_result[local] =
   “\C. !D vs threshold C'.
     C' = function_inliner_ctx threshold C /\
     o1_run_state_ok vs /\ dead_wf D /\
-    inliner_stage_inv_at ShapeO2 D C vs /\ inliner_scoped_input_guard C /\
+    inliner_stage_inv_at ShapeO2 D C vs /\
+    (inliner_scoped_input_guard C /\ scoped_windows C) /\
     inliner_o2_input_memory_ok_at F C vs /\
     inlined_allocas_fit vs C' /\ inlined_dallocas_fit vs C' /\
     mem_inv (\ctx fn inst s.
