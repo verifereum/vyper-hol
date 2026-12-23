@@ -587,3 +587,31 @@ val _ = List.app print_statement_inventory [
   ("linked_deploy_constructor_package_cut_scoped", concl linked_deploy_constructor_package_cut_scoped),
   ("package_fallback_fn_unit_shape_dynamic", concl package_fallback_fn_unit_shape_dynamic),
   ("run_deploy_lowering_without_constructor_scoped", concl run_deploy_lowering_without_constructor_scoped)];
+
+(* Quotation-only check of the proposed local supplier text. *)
+val ctor_scoped_suffix_gap_old = Term `
+  shape_state t /\ plain_operand (K T) a imm /\
+  a.cs_next_var <= t.cs_next_var /\ compiler_label lbl /\
+  a.cs_next_var <= es.cs_next_var /\ es'.cs_next_var <= t.cs_next_var /\
+  fin = SND ((do emit_jmp_if_not_terminated lbl; new_block lbl;
+      (if nr then compile_nonreentrant_unlock key tr vw else return ());
+      compile_constructor_epilogue runtime_size cap imm od) t) ==>
+    t.cs_next_var <= fin.cs_next_var /\
+    EVERY (shape_inst_names (\v. not_fresh_at es v \/ ~not_fresh_at es' v))
+      (added_insts t fin)`;
+
+val ctor_scoped_suffix_gap_new = Term `
+  shape_state t /\ plain_operand (K T) a imm /\
+  plain_operand (K T) t imm /\
+  a.cs_next_var <= t.cs_next_var /\ compiler_label lbl /\
+  a.cs_next_var <= es.cs_next_var /\ es'.cs_next_var <= t.cs_next_var /\
+  fin = SND ((do emit_jmp_if_not_terminated lbl; new_block lbl;
+      (if nr then compile_nonreentrant_unlock key tr vw else return ());
+      compile_constructor_epilogue runtime_size cap imm od) t) ==>
+    t.cs_next_var <= fin.cs_next_var /\
+    EVERY (shape_inst_names (\v. not_fresh_at es v \/ ~not_fresh_at es' v))
+      (added_insts t fin)`;
+
+val _ = List.app print_statement_inventory [
+  ("ctor_scoped_suffix_gap_old", ctor_scoped_suffix_gap_old),
+  ("ctor_scoped_suffix_gap_new", ctor_scoped_suffix_gap_new)];
