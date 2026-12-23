@@ -987,20 +987,6 @@ Proof
   fs[not_fresh_at_def] >> metis_tac[]
 QED
 
-(* Instance (2), temporary text for assembly. *)
-Theorem restore_slot_copy_positions:
-  compile_copy_elements_to_slots cenv src dst elem count_op transient st = ((),st') /\
-  (!x. dst = Var x ==> not_fresh_at st x) /\
-  (!x. src = Var x ==> not_fresh_at st x) /\
-  (!x. count_op = Var x ==> not_fresh_at st x) /\
-  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
-  compile_state_ok st' /\
-  ^restore_copy_cut fn closing r v st st' ==>
-  inl_restore_redefined_before_use fn closing r {v}
-Proof
-  cheat
-QED
-
 val restore_live_positions = ``
   \fn closing r v. ?live.
     (closing.bb_label,SUC r) NOTIN live /\
@@ -3447,6 +3433,119 @@ Proof
      metis_tac[DECIDE ``m <= n /\ ~(m+1 <= n) ==> n=m``]) >>
   mp_tac (BETA_RULE (Q.INST [`out_st` |-> `st'`,`start` |-> `st`] restore_typed_array_latch_positions)) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]
+QED
+
+Triviality restore_slot_word_single_positions:
+  ^restore_slot_position_action (do loaded <- emit_op MLOAD [src];
+    emit_void (if tr then TSTORE else SSTORE) [dst;loaded] od) [src;dst]
+Proof
+  BETA_TAC >> rpt gen_tac >> strip_tac >>
+  qpat_x_assum `_ st = ((),st')` mp_tac >>
+  simp_tac bool_ss [comp_bind_def,LET_THM] >> pairarg_tac >> fs[] >> strip_tac >>
+  rename1 `emit_op MLOAD [src] st = (loaded,a)` >>
+  `cs_extends a st'` by metis_tac[ci_mono_def,ci_mono_emit_void,pairTheory.SND] >>
+  `st'.cs_next_var = a.cs_next_var` by gvs[loweringShapeRulesTheory.emit_void_eq] >>
+  `not_fresh_at a v` by fs[not_fresh_at_def] >>
+  mp_tac (BETA_RULE (Q.INST [`opc` |-> `MLOAD`,`ops` |-> `[src]`,`op` |-> `loaded`,`mid` |-> `a`] restore_slot_prefix_emit)) >>
+  impl_tac >- (simp_tac bool_ss [is_terminator_def] >> rpt conj_tac >> metis_tac[MEM]) >> metis_tac[]
+QED
+
+Triviality restore_slot_word_static_positions:
+  ^restore_slot_position_action (do (if tr then compile_memory_to_transient else compile_memory_to_storage) src dst n;
+    return () od) [src;dst]
+Proof
+  Cases_on `tr` >> simp_tac bool_ss [COND_CLAUSES,compile_memory_to_transient_def,compile_memory_to_storage_def,compile_word_copy_loop_def] >>
+  BETA_TAC >- (mp_tac (BETA_RULE (Q.INST [`cnt` |-> `Lit (n2w n)`,`tr` |-> `T`] restore_slot_word_loop_positions)) >> simp[]) >>
+  mp_tac (BETA_RULE (Q.INST [`cnt` |-> `Lit (n2w n)`,`tr` |-> `F`] restore_slot_word_loop_positions)) >> simp[]
+QED
+
+Triviality restore_slot_bytes_positions:
+  ^restore_slot_position_action (do cnt <- compile_bytestring_word_count src;
+    compile_word_copy_loop_op src dst cnt LocMemory (if tr then LocTransient else LocStorage) F;
+    return () od) [src;dst]
+Proof
+  BETA_TAC >> rpt gen_tac >> strip_tac >>
+  qpat_x_assum `_ st = ((),st')` mp_tac >>
+  simp_tac bool_ss [compile_bytestring_word_count_def,comp_bind_def,comp_ignore_bind_def,LET_THM,comp_return_def] >>
+  rpt (pairarg_tac >> fs[]) >> strip_tac >> gvs[] >>
+  rename1 `emit_op MLOAD [src] st = (len_op,a)` >>
+  rename1 `emit_op ADD [len_op;Lit 63w] a = (sum_op,b)` >>
+  rename1 `emit_op SHR [Lit 5w;sum_op] b = (cnt,c)` >>
+  rename1 `compile_word_copy_loop_op _ _ _ _ _ _ c = (out,st')` >>
+  `ci_mono st a /\ ci_mono a b /\ ci_mono b c /\ ci_mono c st'` by
+    metis_tac[ci_mono_emit_op,ci_mono_compile_word_copy_loop_op,pairTheory.SND] >>
+  `cs_extends c st' /\ cs_extends b st' /\ cs_extends a st' /\
+    st.cs_next_var <= a.cs_next_var /\ a.cs_next_var <= b.cs_next_var /\ b.cs_next_var <= c.cs_next_var` by
+    metis_tac[ci_mono_def,cs_extends_trans] >>
+  mp_tac (BETA_RULE (Q.INST [`opc` |-> `MLOAD`,`ops` |-> `[src]`,`op` |-> `len_op`,`mid` |-> `a`] restore_slot_prefix_emit)) >>
+  impl_tac >- (simp_tac bool_ss [is_terminator_def] >> rpt conj_tac >> metis_tac[MEM]) >> strip_tac >>
+  Cases_on `not_fresh_at a v` >- metis_tac[] >>
+  mp_tac (BETA_RULE (Q.INST [`st` |-> `a`,`opc` |-> `ADD`,`ops` |-> `[len_op;Lit 63w]`,`op` |-> `sum_op`,`mid` |-> `b`] restore_slot_prefix_emit)) >>
+  impl_tac >- (simp[is_terminator_def] >> rpt conj_tac >> metis_tac[]) >> strip_tac >>
+  Cases_on `not_fresh_at b v` >- metis_tac[] >>
+  mp_tac (BETA_RULE (Q.INST [`st` |-> `b`,`opc` |-> `SHR`,`ops` |-> `[Lit 5w;sum_op]`,`op` |-> `cnt`,`mid` |-> `c`] restore_slot_prefix_emit)) >>
+  impl_tac >- (simp[is_terminator_def] >> rpt conj_tac >> metis_tac[]) >> strip_tac >>
+  Cases_on `not_fresh_at c v` >- metis_tac[] >>
+  qpat_x_assum `~not_fresh_at c v ==> _` mp_tac >> asm_simp_tac bool_ss [] >> strip_tac >>
+  mp_tac (BETA_RULE restore_slot_word_loop_positions) >>
+  disch_then (qspecl_then [`c`,`st'`,`fn`,`closing`,`r`,`v`] mp_tac) >>
+  simp_tac bool_ss [comp_ignore_bind_def,comp_bind_def,comp_return_def,LET_THM] >>
+  impl_tac >- (rpt conj_tac >- (pairarg_tac >> fs[] >> metis_tac[]) >> metis_tac[MEM,not_fresh_at_mono,LESS_EQ_TRANS]) >> simp[]
+QED
+
+Triviality restore_slot_invalid_positions:
+  ^restore_slot_position_action (emit_void INVALID []) args
+Proof
+  BETA_TAC >> rpt strip_tac >> gvs[loweringShapeRulesTheory.emit_void_eq,not_fresh_at_def] >> metis_tac[]
+QED
+
+Theorem restore_slot_positions_family:
+  (!cenv src dst ty tr. ^restore_slot_position_action (compile_store_slots cenv src dst ty tr) [src;dst]) /\
+  (!cenv src dst members mo so tr. ^restore_slot_position_action (compile_store_slots_members cenv src dst members mo so tr) [src;dst]) /\
+  (!cenv src dst elem cnt tr. ^restore_slot_position_action (compile_copy_elements_to_slots cenv src dst elem cnt tr) [src;dst;cnt])
+Proof
+  CONV_TAC (REDEPTH_CONV BETA_CONV) >> ho_match_mp_tac compile_store_slots_ind >> rpt conj_tac
+  >- (rpt gen_tac >> strip_tac >> simp_tac bool_ss [Once compile_store_slots_def,LET_THM] >> IF_CASES_TAC
+      >- (IF_CASES_TAC >- MATCH_ACCEPT_TAC (BETA_RULE restore_slot_word_single_positions) >>
+          MATCH_ACCEPT_TAC (BETA_RULE restore_slot_word_static_positions)) >>
+      IF_CASES_TAC >- MATCH_ACCEPT_TAC (BETA_RULE restore_slot_bytes_positions) >>
+      IF_CASES_TAC >- MATCH_ACCEPT_TAC (BETA_RULE restore_slot_invalid_positions) >>
+      Cases_on `ty` >> simp_tac bool_ss [vyperASTTheory.type_case_def]
+      >~ [`is_abi_dynamic _ (ArrayT elem bd)`]
+      >- (Cases_on `bd` >> simp_tac bool_ss [vyperASTTheory.bound_case_def] >> RESTORE_SLOT_IHS
+          >- (qpat_assum `!st st' fn closing r v. _` mp_tac >> simp[]) >>
+          RESTORE_READ_APPLY (restore_read_normalize restore_slot_dynamic_positions) >> FIRST_ASSUM MATCH_ACCEPT_TAC) >>
+      FIRST [MATCH_ACCEPT_TAC (BETA_RULE restore_slot_invalid_positions), RESTORE_SLOT_IHS >> FIRST_ASSUM MATCH_ACCEPT_TAC])
+  >- (PURE_ONCE_REWRITE_TAC [compile_store_slots_def] >> rpt gen_tac >> strip_tac >> gvs[comp_return_def])
+  >- (rpt gen_tac >> strip_tac >> RESTORE_READ_APPLY (restore_read_normalize restore_slot_members_step_positions) >>
+      RESTORE_SLOT_IHS >> rpt conj_tac >> FIRST_ASSUM MATCH_ACCEPT_TAC) >>
+  rpt gen_tac >> strip_tac >> RESTORE_READ_APPLY (restore_read_normalize restore_slot_element_positions) >>
+  first_x_assum (fn th =>
+    case strip_forall (concl th) of
+      ([mem,_,_,loop,_,_],body) =>
+        (case strip_conj (lhand body) of
+           [eq1,eq2,eq3] =>
+             let val size = rhs eq1
+             in assume_tac (SIMP_RULE bool_ss []
+               (SPECL [size,subst [mem |-> size] (rhs eq2),rhs eq3,loop] th)) end
+         | _ => NO_TAC)
+    | _ => NO_TAC) >> FIRST_ASSUM MATCH_ACCEPT_TAC
+QED
+
+(* Instance (2), temporary text for assembly. *)
+Theorem restore_slot_copy_positions:
+  compile_copy_elements_to_slots cenv src dst elem count_op transient st = ((),st') /\
+  (!x. dst = Var x ==> not_fresh_at st x) /\
+  (!x. src = Var x ==> not_fresh_at st x) /\
+  (!x. count_op = Var x ==> not_fresh_at st x) /\
+  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+  compile_state_ok st' /\
+  ^restore_copy_cut fn closing r v st st' ==>
+  inl_restore_redefined_before_use fn closing r {v}
+Proof
+  CONV_TAC (REDEPTH_CONV BETA_CONV) >> strip_tac >>
+  `ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks st'))` by metis_tac[externalEntryShapeTheory.compile_state_ok_all_blocks_distinct] >>
+  mp_tac (cj 3 restore_slot_positions_family) >> simp_tac bool_ss [] >> metis_tac[MEM]
 QED
 
 val restore_typed_position_action = ``
