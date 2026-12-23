@@ -10,6 +10,7 @@ Ancestors
   venomInstructionPositionProps stmtLowering fragExec
   compileEnv context emitHelper emitHelperProps venomInst typedCopyDomain vyperTypeContract
   runtimePeakScopedSuppliersScratch compileUnitPackageShape loweringShapeSource vyperCompiler
+  deployUnitProducers
   list rich_list pred_set relation arithmetic
 
 Theorem restore_loop_counter_excluded:
@@ -1785,7 +1786,9 @@ Triviality finish_linked_unit_scoped_restore:
   ints = MAP (set_internal_package_target target o
     package_internal_fn_unit mods tr keys mode ilen) fs /\
   extract_context_with_internals lbl ints fin = SOME (ctx,data) /\
-  lowering_context_ok ctx /\ MEM fn ctx.ctx_functions ==>
+  ALL_DISTINCT (ctx_fn_names ctx) /\
+  EVERY (\f. ALL_DISTINCT (fn_labels f)) ctx.ctx_functions /\
+  MEM fn ctx.ctx_functions ==>
   ^scoped_restore_at mods fn
 Proof
   BETA_TAC >> disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
@@ -1807,10 +1810,6 @@ Proof
        (PART_MATCH (find_term (can (match_term ``_ = MAP _ _``)))
          (Q.INST [`window` |-> `\_ _. T`] linked_internal_package_regions_scoped)
          (concl pack))) >> asm_simp_tac bool_ss []) >>
-  `ALL_DISTINCT (ctx_fn_names ctx) /\
-    EVERY (\f. ALL_DISTINCT (fn_labels f)) ctx.ctx_functions` by
-    (qpat_assum `lowering_context_ok ctx` mp_tac >>
-     simp_tac bool_ss [lowering_context_ok_def, EVERY_MEM] >> metis_tac[]) >>
   mp_tac (SIMP_RULE bool_ss [] (Q.INST [`w` |-> `\_ _. T`, `a` |-> `allowed`,
     `p` |-> `pending`, `r` |-> `u`] runtime_finish_region_package_with_scoped_code)) >>
   impl_tac >- (RULE_ASSUM_TAC BETA_RULE >> FULL_SIMP_TAC bool_ss []) >>
@@ -1826,7 +1825,7 @@ fun match_scoped_runner pattern th run =
   mp_tac (PART_MATCH (find_term (can (match_term pattern)))
     (SIMP_RULE bool_ss [] (Q.INST [`window` |-> `\_ _. T`] th)) (concl run));
 
-fun finish_scoped_package entry allowed pending =
+fun finish_scoped_package entry allowed pending context =
   qpat_assum `compile_internal_fn_bodies _ _ = _` (fn pkg =>
     let
       val find_compile = find_term (can (match_term ``compile_internal_fn_bodies _ _ = _``))
@@ -1836,10 +1835,13 @@ fun finish_scoped_package entry allowed pending =
     in
       mp_tac (PART_MATCH part
         (Q.INST [`lbl` |-> entry, `allowed` |-> allowed, `pending` |-> pending,
-          `fn` |-> `fn`, `ctx` |-> `unit.cu_context`, `data` |-> `data`]
+          `fn` |-> `fn`, `ctx` |-> context, `data` |-> `data`]
           finish_linked_unit_scoped_restore) (concl (CONJ pkg (REFL ints))))
     end) >>
-  impl_tac >- (RULE_ASSUM_TAC BETA_RULE >> asm_simp_tac bool_ss []) >>
+  impl_tac >-
+    (RULE_ASSUM_TAC BETA_RULE >> asm_simp_tac bool_ss [] >>
+     fs[lowering_context_ok_def, ctx_fn_names_def, EVERY_MEM] >>
+     rpt strip_tac >> first_x_assum drule >> simp[]) >>
   BETA_TAC >> disch_then ACCEPT_TAC;
 
 Theorem lowered_runtime_unit_scoped_restore:
@@ -1863,7 +1865,7 @@ Proof
           `ctor` |-> `parts3`, `imports` |-> `parts4`]
           linked_runtime_grouped_package_cut_scoped)) >>
     impl_tac >- asm_simp_tac bool_ss [runtime_linked_internal_descriptor_labels] >>
-    strip_tac >> finish_scoped_package `"__entry"` `allowed` `pending`) >>
+    strip_tac >> finish_scoped_package `"__entry"` `allowed` `pending` `unit.cu_context`) >>
   drule_then strip_assume_tac runtime_ordinary_run_result >>
   qpat_assum `run_lowering _ _ _ _ _ _ _ _ _ _ = _`
     (match_scoped_runner ``run_lowering _ _ _ _ _ _ _ _ _ _ = SOME _``
@@ -1875,7 +1877,52 @@ Proof
   impl_tac >- asm_simp_tac bool_ss [runtime_linked_internal_descriptor_labels] >>
   strip_tac >>
   qmatch_asmsub_abbrev_tac `peak_target_region_step _ ordinary ordinary _ _` >>
-  finish_scoped_package `"__entry"` `ordinary` `ordinary`
+  finish_scoped_package `"__entry"` `ordinary` `ordinary` `unit.cu_context`
+QED
+
+Theorem lowered_deploy_unit_scoped_restore:
+  check_contract T layouts addr mods = SOME art /\
+  lower_vyper_deploy_unit_mods mods exps policy runtime_bc = SOME unit /\
+  MEM fn unit.cu_context.ctx_functions ==>
+  ^scoped_restore_at mods fn
+Proof
+  BETA_TAC >> strip_tac >>
+  qpat_x_assum `lower_vyper_deploy_unit_mods _ _ _ _ = _` mp_tac >>
+  Cases_on `classify_functions_unit mods exps` >>
+  rename1 `classify_functions_unit mods exps = parts` >> PairCases_on `parts` >>
+  Cases_on `parts3` >> simp[lower_vyper_deploy_unit_mods_def, AllCaseEqs()]
+  >- (simp[compileVyperTheory.set_constructor_package_target_def] >> strip_tac >>
+      drule_then assume_tac run_deploy_lowering_context_ok >>
+      `ALL_DISTINCT (fn_labels fn)` by
+        (fs[lowering_context_ok_def, EVERY_MEM] >> res_tac) >>
+      qpat_assum `run_deploy_lowering _ _ _ _ _ _ _ _ _ _ _ _ _ _ = _`
+        (match_scoped_runner ``run_deploy_lowering _ _ _ _ _ _ _ _ _ _ _ _ _ _ = SOME _``
+          (Q.INST [`mods` |-> `mods`, `fn` |-> `fn`]
+            run_deploy_lowering_without_constructor_scoped)) >>
+      impl_tac >- asm_simp_tac bool_ss [] >>
+      asm_simp_tac bool_ss [] >> strip_tac >> first_assum ACCEPT_TAC) >>
+  rename1 `classify_functions_unit mods exps = (_,_,_,SOME cf,_)` >>
+  pairarg_tac >> simp[] >> strip_tac >>
+  qpat_x_assum `run_deploy_lowering _ _ _ _ _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+  simp[run_deploy_lowering_def] >> pairarg_tac >> simp[AllCaseEqs()] >>
+  strip_tac >> gvs[install_immutable_reservation_def] >>
+  `ctor_trans = T` by
+    (PairCases_on `cf` >>
+     qpat_assum `set_constructor_package_target _ _ = _` (fn th => mp_tac
+       (Q.AP_TERM `\p. FST (SND (SND (SND (SND (SND p)))))` th)) >>
+     simp_tac bool_ss [compileUnitTheory.package_constructor_unit_def,
+       compileVyperTheory.set_constructor_package_target_def, LET_THM,
+       pairTheory.FST, pairTheory.SND, pairTheory.ELIM_UNCURRY]) >>
+  pop_assum SUBST_ALL_TAC >>
+  qpat_assum `compile_generate_deploy _ _ _ _ _ _ _ _ _ _ _ _ _ = _` (fn run =>
+    mp_tac (PART_MATCH (find_term (can (match_term ``compile_generate_deploy _ _ _ _ _ _ _ _ _ _ _ _ _ = _``)))
+      (SIMP_RULE bool_ss [] (Q.INST [`window` |-> `\_ _. T`, `target` |-> `policy.rpol_target`,
+        `keys` |-> `K global_nonreentrant_slot`, `cf` |-> `cf`, `fs` |-> `parts0`,
+        `ret` |-> `ctor_ret`, `internal_src` |-> `parts1`, `fallback` |-> `parts2`, `imports` |-> `parts4`]
+        linked_deploy_constructor_package_cut_scoped)) (concl run))) >>
+  impl_tac >- asm_simp_tac bool_ss [] >>
+  strip_tac >>
+  finish_scoped_package `"__deploy"` `{}:string set` `{}:string set` `ctx`
 QED
 
 Theorem lowered_unit_setfmp_extend_anchored_cut:
