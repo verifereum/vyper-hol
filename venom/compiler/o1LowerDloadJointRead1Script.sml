@@ -40,7 +40,7 @@ Theorem ld_joint_read1_operands_clean:
   (!op. MEM op inst.inst_operands ==> op_prov G op = NONE) /\
   (!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars func) /\ ~retpc_var func v) /\
   MEM inst.inst_opcode
-    [BLOCKHASH; BLOBHASH; BALANCE; EXTCODESIZE; EXTCODEHASH; CALLDATALOAD] ==>
+    [BLOCKHASH; BLOBHASH; BALANCE; EXTCODESIZE; EXTCODEHASH; CALLDATALOAD; DLOAD] ==>
   !op. MEM op inst.inst_operands ==>
     op_prov H op = NONE /\ op_taint tn op = {} /\
     eval_operand op s = eval_operand op t
@@ -51,13 +51,13 @@ Proof
   gvs[MEM, taint_ok_def] >> metis_tac[]
 QED
 
-Theorem ld_joint_read1_step:
+Theorem ld_joint_read1_data_step:
   ld_joint_core fl lo D owners B H G sites func tn s t /\
   ptr_state_ok lo G tn fn inst s /\
   (!op. MEM op inst.inst_operands ==> op_prov G op = NONE) /\
   (!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars func) /\ ~retpc_var func v) /\
   MEM inst.inst_opcode
-    [BLOCKHASH; BLOBHASH; BALANCE; EXTCODESIZE; EXTCODEHASH; CALLDATALOAD] /\
+    [BLOCKHASH; BLOBHASH; BALANCE; EXTCODESIZE; EXTCODEHASH; CALLDATALOAD; DLOAD] /\
   step_inst fuel C inst s = OK s1 ==>
   ?out x. inst.inst_outputs = [out] /\ s1 = update_var out x s /\
     step_inst fuel C' inst t = OK (update_var out x t) /\
@@ -85,6 +85,26 @@ Proof
    irule ld_env_clean_update >> simp[] >>
    simp[occurrence_out_def, out_prov_def] >>
    irule ld_out_taint_default >> simp[])
+QED
+
+Theorem ld_joint_read1_step:
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  ptr_state_ok lo G tn fn inst s /\
+  (!op. MEM op inst.inst_operands ==> op_prov G op = NONE) /\
+  (!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars func) /\ ~retpc_var func v) /\
+  MEM inst.inst_opcode
+    [BLOCKHASH; BLOBHASH; BALANCE; EXTCODESIZE; EXTCODEHASH; CALLDATALOAD] /\
+  step_inst fuel C inst s = OK s1 ==>
+  ?out x. inst.inst_outputs = [out] /\ s1 = update_var out x s /\
+    step_inst fuel C' inst t = OK (update_var out x t) /\
+    ld_env_agree sites func (occurrence_step a HP H inst s1)
+      (step_taint inst s s1 tn) s1 (update_var out x t)
+Proof
+  strip_tac >>
+  `MEM inst.inst_opcode
+    [BLOCKHASH; BLOBHASH; BALANCE; EXTCODESIZE; EXTCODEHASH; CALLDATALOAD; DLOAD]` by fs[MEM] >>
+  drule_all ld_joint_read1_data_step >>
+  disch_then (qspecl_then [`a`,`HP`,`C'`] ACCEPT_TAC)
 QED
 
 Theorem ld_joint_read1_next:

@@ -553,11 +553,11 @@ QED
 (* 3c. Reads of the environment and the parameters, GAS among them.  Models:
    ld_joint_gas_step, ld_joint_retpc_step, ld_joint_param_next,
    ld_joint_residual_scalar_step. *)
-Theorem ru_drop_core_environment:
+Theorem ru_drop_core_environment_data[local]:
   ^(class_step ``[CALLER; ADDRESS; CALLVALUE; ORIGIN; GASPRICE; GAS; GASLIMIT; COINBASE;
     TIMESTAMP; NUMBER; PREVRANDAO; CHAINID; SELFBALANCE; BALANCE; BLOCKHASH;
     BASEFEE; CALLDATALOAD; CALLDATASIZE; CODESIZE; EXTCODESIZE; EXTCODEHASH;
-    RETURNDATASIZE; BLOBHASH; BLOBBASEFEE; PARAM; RETPC_PARAM; INITIAL_FMP]``)
+    RETURNDATASIZE; BLOBHASH; BLOBBASEFEE; PARAM; RETPC_PARAM; INITIAL_FMP; DLOAD]``)
 Proof
   rpt strip_tac >> drule_all_then strip_assume_tac ru_drop_core_inputs >>
   `!op. MEM op i.inst_operands ==>
@@ -600,7 +600,7 @@ Proof
          >- (drule_all ld_joint_retpc_step >>
              disch_then (qspecl_then [`a`,`HP`,`C'`] mp_tac) >> metis_tac[]) >>
          Cases_on `MEM i.inst_opcode [BLOCKHASH; BLOBHASH; BALANCE; EXTCODESIZE;
-                      EXTCODEHASH; CALLDATALOAD; INITIAL_FMP]`
+                      EXTCODEHASH; CALLDATALOAD; INITIAL_FMP; DLOAD]`
          >- (`o2_ptr_ok P fn /\ i.inst_opcode <> SETFMP` by fs[EVERY_MEM, MEM] >>
              drule_all_then assume_tac ru_drop_ptr_use >>
              `!v. ~retpc_use_ok i v` by gvs[retpc_use_ok_def, MEM] >>
@@ -613,9 +613,9 @@ Proof
              >- (`MEM i.inst_opcode [SIGNEXTEND; BYTE; OFFSET; INITIAL_FMP]` by simp[] >>
                  drule_all ld_joint_residual_scalar_step >>
                  disch_then (qspecl_then [`a`,`HP`,`C'`] mp_tac) >> metis_tac[]) >>
-             `MEM i.inst_opcode [BLOCKHASH; BLOBHASH; BALANCE; EXTCODESIZE; EXTCODEHASH; CALLDATALOAD]` by
+             `MEM i.inst_opcode [BLOCKHASH; BLOBHASH; BALANCE; EXTCODESIZE; EXTCODEHASH; CALLDATALOAD; DLOAD]` by
                fs[MEM] >>
-             drule_all ld_joint_read1_step >>
+             drule_all ld_joint_read1_data_step >>
              disch_then (qspecl_then [`a`,`HP`,`C'`] mp_tac) >> metis_tac[]) >>
          `MEM i.inst_opcode [CALLER; ADDRESS; CALLVALUE; ORIGIN; GASPRICE; CHAINID;
              COINBASE; TIMESTAMP; NUMBER; PREVRANDAO; GASLIMIT; BASEFEE;
@@ -652,6 +652,20 @@ Proof
   FIRST [drule step_inst_base_halt_opcodes, drule step_inst_base_abort_opcodes,
          drule step_inst_base_intret_opcodes] >>
   fs[MEM]
+QED
+
+Theorem ru_drop_core_environment:
+  ^(class_step ``[CALLER; ADDRESS; CALLVALUE; ORIGIN; GASPRICE; GAS; GASLIMIT; COINBASE;
+    TIMESTAMP; NUMBER; PREVRANDAO; CHAINID; SELFBALANCE; BALANCE; BLOCKHASH;
+    BASEFEE; CALLDATALOAD; CALLDATASIZE; CODESIZE; EXTCODESIZE; EXTCODEHASH;
+    RETURNDATASIZE; BLOBHASH; BLOBBASEFEE; PARAM; RETPC_PARAM; INITIAL_FMP]``)
+Proof
+  rpt strip_tac >>
+  `MEM i.inst_opcode [CALLER; ADDRESS; CALLVALUE; ORIGIN; GASPRICE; GAS; GASLIMIT; COINBASE;
+    TIMESTAMP; NUMBER; PREVRANDAO; CHAINID; SELFBALANCE; BALANCE; BLOCKHASH;
+    BASEFEE; CALLDATALOAD; CALLDATASIZE; CODESIZE; EXTCODESIZE; EXTCODEHASH;
+    RETURNDATASIZE; BLOBHASH; BLOBBASEFEE; PARAM; RETPC_PARAM; INITIAL_FMP; DLOAD]` by fs[MEM] >>
+  drule_all ru_drop_core_environment_data >> simp[]
 QED
 
 (* 3d. No effect on a normal exit.  Models: ld_joint_identity_step,
@@ -768,8 +782,8 @@ QED
 
 (* 3f. Writes of memory.  Models: ld_joint_mstore_step, ld_joint_mcopy_step,
    ld_joint_clean_write_step, ld_joint_copy_abort. *)
-Theorem ru_drop_core_memory_writes:
-  ^(class_step ``[MSTORE; MSTORE8; MCOPY; CALLDATACOPY; CODECOPY; EXTCODECOPY; RETURNDATACOPY]``)
+Theorem ru_drop_core_memory_writes_data[local]:
+  ^(class_step ``[MSTORE; MSTORE8; MCOPY; CALLDATACOPY; CODECOPY; EXTCODECOPY; RETURNDATACOPY; DLOADBYTES]``)
 Proof
   rpt strip_tac >> drule_all_then strip_assume_tac ru_drop_core_inputs >>
   `!op. MEM op i.inst_operands ==> (IS_SOME (eval_operand op s) <=> IS_SOME (eval_operand op t))` by
@@ -826,8 +840,8 @@ Proof
             map_every (fn q => qpat_assum q (fn th => once_rewrite_tac[th]))
               [`s1 = write_memory_with_expansion _ _ s`,`t1 = write_memory_with_expansion _ _ t`] >>
             simp[write_memory_with_expansion_def]) >>
-        `MEM i.inst_opcode [MSTORE8;CALLDATACOPY;CODECOPY;RETURNDATACOPY;EXTCODECOPY]` by fs[MEM] >>
-        drule_all ld_joint_clean_write_step >> disch_then (qspec_then `C'` mp_tac) >> simp[]) >>
+        `MEM i.inst_opcode [MSTORE8;CALLDATACOPY;CODECOPY;RETURNDATACOPY;EXTCODECOPY;DLOADBYTES]` by fs[MEM] >>
+        drule_all ld_joint_clean_write_data_step >> disch_then (qspec_then `C'` mp_tac) >> simp[]) >>
       qpat_x_assum `step_inst fuel C' i t = OK t1` (fn th => simp[th]) >>
       `i.inst_outputs = []` by gvs[MEM, inst_wf_def] >>
       gvs[MEM, ld_joint_core_def, step_prov_def, occurrence_step_def, set_prov_def, DRESTRICT_UNIV,
@@ -839,11 +853,28 @@ Proof
   simp[exec_write2_def, AllCaseEqs()]
 QED
 
-(* 3g. The data section.  No model: LowerDload replaces both. *)
+Theorem ru_drop_core_memory_writes:
+  ^(class_step ``[MSTORE; MSTORE8; MCOPY; CALLDATACOPY; CODECOPY; EXTCODECOPY; RETURNDATACOPY]``)
+Proof
+  rpt strip_tac >>
+  `MEM i.inst_opcode [MSTORE; MSTORE8; MCOPY; CALLDATACOPY; CODECOPY; EXTCODECOPY;
+    RETURNDATACOPY; DLOADBYTES]` by fs[MEM] >>
+  drule_all ru_drop_core_memory_writes_data >> simp[]
+QED
+
+(* 3g. Data section reads and copies. *)
 Theorem ru_drop_core_data:
   ^(class_step ``[DLOAD; DLOADBYTES]``)
 Proof
-  cheat
+  rpt strip_tac >> Cases_on `i.inst_opcode = DLOAD`
+  >- (`MEM i.inst_opcode [CALLER; ADDRESS; CALLVALUE; ORIGIN; GASPRICE; GAS; GASLIMIT; COINBASE;
+        TIMESTAMP; NUMBER; PREVRANDAO; CHAINID; SELFBALANCE; BALANCE; BLOCKHASH;
+        BASEFEE; CALLDATALOAD; CALLDATASIZE; CODESIZE; EXTCODESIZE; EXTCODEHASH;
+        RETURNDATASIZE; BLOBHASH; BLOBBASEFEE; PARAM; RETPC_PARAM; INITIAL_FMP; DLOAD]` by simp[] >>
+      drule_all ru_drop_core_environment_data >> simp[]) >>
+  `MEM i.inst_opcode [MSTORE; MSTORE8; MCOPY; CALLDATACOPY; CODECOPY; EXTCODECOPY;
+    RETURNDATACOPY; DLOADBYTES]` by fs[MEM] >>
+  drule_all ru_drop_core_memory_writes_data >> simp[]
 QED
 
 (* 3h. Storage, immutables and logs.  Models: ld_joint_storage_store_step,

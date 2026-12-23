@@ -11,13 +11,13 @@ Ancestors
   unitShapeDefs o1PassContract contextCodegenRel codegenRel venomInst venomWf
   venomState venomExecSemantics words finite_map pred_set list o2PtrRow
 
-Theorem ld_joint_clean_write_scalar:
+Theorem ld_joint_clean_write_data_scalar:
   ld_joint_core fl lo D owners B H G sites func tn s t /\
   ptr_state_ok lo G tn fn inst s /\
   (!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars func) /\ ~retpc_var func v) /\
   (!v. MEM (Var v) inst.inst_operands /\ v IN FDOM G ==> ptr_addr_only v inst) /\
   (((inst.inst_opcode = CALLDATACOPY \/ inst.inst_opcode = CODECOPY \/
-     inst.inst_opcode = RETURNDATACOPY) /\
+     inst.inst_opcode = RETURNDATACOPY \/ inst.inst_opcode = DLOADBYTES) /\
      inst.inst_operands = [dst;src;sz] /\ MEM op [src;sz]) \/
    (inst.inst_opcode = MSTORE8 /\ inst.inst_operands = [dst;op]) \/
    (inst.inst_opcode = EXTCODECOPY /\ inst.inst_operands = [addr;dst;src;sz] /\
@@ -41,10 +41,27 @@ Proof
   drule ld_core_nonaddress_operand >> disch_then irule >> metis_tac[]
 QED
 
+Theorem ld_joint_clean_write_scalar:
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  ptr_state_ok lo G tn fn inst s /\
+  (!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars func) /\ ~retpc_var func v) /\
+  (!v. MEM (Var v) inst.inst_operands /\ v IN FDOM G ==> ptr_addr_only v inst) /\
+  (((inst.inst_opcode = CALLDATACOPY \/ inst.inst_opcode = CODECOPY \/
+     inst.inst_opcode = RETURNDATACOPY) /\
+     inst.inst_operands = [dst;src;sz] /\ MEM op [src;sz]) \/
+   (inst.inst_opcode = MSTORE8 /\ inst.inst_operands = [dst;op]) \/
+   (inst.inst_opcode = EXTCODECOPY /\ inst.inst_operands = [addr;dst;src;sz] /\
+     MEM op [addr;src;sz])) ==>
+  eval_operand op s = eval_operand op t
+Proof
+  strip_tac >> irule ld_joint_clean_write_data_scalar >> metis_tac[]
+QED
+
 Theorem ld_joint_clean_write_payload_fields:
   ld_joint_core fl lo D owners B H G sites func tn s t ==>
   s.vs_call_ctx.cc_calldata = t.vs_call_ctx.cc_calldata /\
   s.vs_code = t.vs_code /\ s.vs_returndata = t.vs_returndata /\
+  s.vs_data_section = t.vs_data_section /\
   (!addr. (lookup_account addr s.vs_accounts).code =
           (lookup_account addr t.vs_accounts).code)
 Proof
@@ -62,7 +79,7 @@ Theorem ld_joint_clean_write_destination:
   ptr_state_ok lo G tn fn inst s /\
   (!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars func) /\ ~retpc_var func v) /\ ~in_revert_forward fn s /\
   (((inst.inst_opcode = CALLDATACOPY \/ inst.inst_opcode = CODECOPY \/
-     inst.inst_opcode = RETURNDATACOPY) /\
+     inst.inst_opcode = RETURNDATACOPY \/ inst.inst_opcode = DLOADBYTES) /\
      inst.inst_operands = [dst;src;sz] /\ eval_operand src s = SOME r /\
      eval_operand sz s = SOME l /\ len=w2n l) \/
    (inst.inst_opcode = MSTORE8 /\ inst.inst_operands = [dst;value] /\
@@ -92,7 +109,7 @@ Theorem ld_joint_clean_write_execution:
   ptr_state_ok lo G tn fn inst s /\
   (!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars func) /\ ~retpc_var func v) /\
   (!v. MEM (Var v) inst.inst_operands /\ v IN FDOM G ==> ptr_addr_only v inst) /\ ~in_revert_forward fn s /\
-  MEM inst.inst_opcode [MSTORE8;CALLDATACOPY;CODECOPY;RETURNDATACOPY;EXTCODECOPY] /\
+  MEM inst.inst_opcode [MSTORE8;CALLDATACOPY;CODECOPY;RETURNDATACOPY;EXTCODECOPY;DLOADBYTES] /\
   step_inst fuel C inst s = OK s1 ==>
   ?p q xs. s1 = write_memory_with_expansion p xs s /\
     step_inst fuel C' inst t = OK (write_memory_with_expansion q xs t) /\
@@ -105,6 +122,7 @@ Proof
   strip_tac >>
   `s.vs_call_ctx.cc_calldata = t.vs_call_ctx.cc_calldata /\
    s.vs_code = t.vs_code /\ s.vs_returndata = t.vs_returndata /\
+   s.vs_data_section = t.vs_data_section /\
    (!addr. (lookup_account addr s.vs_accounts).code =
            (lookup_account addr t.vs_accounts).code)` by
     metis_tac[ld_joint_clean_write_payload_fields] >>
@@ -117,7 +135,7 @@ Proof
   >- (rename [`inst.inst_operands = [dop;vop]`,
               `eval_operand dop s = SOME d`, `eval_operand vop s = SOME v`] >>
       `eval_operand vop s = eval_operand vop t` by
-        (drule ld_joint_clean_write_scalar >> disch_then (drule_at (Pat `ptr_state_ok _ _ _ _ _ _`)) >> disch_then irule >> simp[] >> metis_tac[]) >>
+        (drule ld_joint_clean_write_data_scalar >> disch_then (drule_at (Pat `ptr_state_ok _ _ _ _ _ _`)) >> disch_then irule >> simp[] >> metis_tac[]) >>
       `?d'. eval_operand dop t = SOME d' /\
         ((w2n d=w2n d' /\ (w2n d+1<=lo \/
            fl<=w2n d /\ w2n d+1<=dimword (:256))) \/
@@ -136,7 +154,7 @@ Proof
   `eval_operand rop t = SOME r /\ eval_operand lop t = SOME l` by
     (`eval_operand rop s = eval_operand rop t /\
       eval_operand lop s = eval_operand lop t` by
-       (conj_tac >> drule ld_joint_clean_write_scalar >> disch_then (drule_at (Pat `ptr_state_ok _ _ _ _ _ _`)) >> disch_then irule >>
+       (conj_tac >> drule ld_joint_clean_write_data_scalar >> disch_then (drule_at (Pat `ptr_state_ok _ _ _ _ _ _`)) >> disch_then irule >>
         simp[] >> metis_tac[]) >> metis_tac[]) >>
   `?d'. eval_operand dop t = SOME d' /\
     (w2n l=0 \/ (w2n d=w2n d' /\ (w2n d+w2n l<=lo \/
@@ -157,7 +175,7 @@ Resume ld_joint_clean_write_execution[extcopy]:
           `eval_operand aop s = SOME av`, `eval_operand dop s = SOME d`,
           `eval_operand rop s = SOME r`, `eval_operand lop s = SOME l`] >>
   `!op. MEM op [aop;rop;lop] ==> eval_operand op s = eval_operand op t` by
-    (rpt strip_tac >> drule ld_joint_clean_write_scalar >>
+    (rpt strip_tac >> drule ld_joint_clean_write_data_scalar >>
      disch_then (drule_at (Pat `ptr_state_ok _ _ _ _ _ _`)) >>
      disch_then irule >> simp[] >> conj_tac >- first_assum ACCEPT_TAC >>
      conj_tac >- first_assum ACCEPT_TAC >> fs[MEM]) >>
@@ -179,7 +197,7 @@ QED
 Finalise ld_joint_clean_write_execution
 
 Theorem ld_mem_taint_clean_write:
-  MEM inst.inst_opcode [MSTORE8;CALLDATACOPY;CODECOPY;RETURNDATACOPY;EXTCODECOPY] /\
+  MEM inst.inst_opcode [MSTORE8;CALLDATACOPY;CODECOPY;RETURNDATACOPY;EXTCODECOPY;DLOADBYTES] /\
   source_memory_write_ranges inst s = [(p,LENGTH xs)] ==>
   mem_taint tn inst s (write_memory_with_expansion p xs s) =
     tn.t_mem DIFF {i | p<=i /\ i<p+LENGTH xs}
@@ -196,12 +214,12 @@ Proof
   simp[EXTENSION, FLOOKUP_DEF] >> metis_tac[]
 QED
 
-Theorem ld_joint_clean_write_step:
+Theorem ld_joint_clean_write_data_step:
   ld_joint_core fl lo D owners B H G sites func tn s t /\
   ptr_state_ok lo G tn fn inst s /\
   (!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars func) /\ ~retpc_var func v) /\
   (!v. MEM (Var v) inst.inst_operands /\ v IN FDOM G ==> ptr_addr_only v inst) /\ ~in_revert_forward fn s /\
-  MEM inst.inst_opcode [MSTORE8;CALLDATACOPY;CODECOPY;RETURNDATACOPY;EXTCODECOPY] /\
+  MEM inst.inst_opcode [MSTORE8;CALLDATACOPY;CODECOPY;RETURNDATACOPY;EXTCODECOPY;DLOADBYTES] /\
   step_inst fuel C inst s = OK s1 ==>
   ?t1. step_inst fuel C' inst t = OK t1 /\
     ld_memory_agree sites lo (mem_taint tn inst s s1)
@@ -260,6 +278,26 @@ Proof
   qexistsl_tac [`(write_memory_with_expansion p xs s).vs_memory`,
                 `(write_memory_with_expansion q xs t).vs_memory`] >>
   simp[write_memory_with_expansion_def]
+QED
+
+Theorem ld_joint_clean_write_step:
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  ptr_state_ok lo G tn fn inst s /\
+  (!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars func) /\ ~retpc_var func v) /\
+  (!v. MEM (Var v) inst.inst_operands /\ v IN FDOM G ==> ptr_addr_only v inst) /\ ~in_revert_forward fn s /\
+  MEM inst.inst_opcode [MSTORE8;CALLDATACOPY;CODECOPY;RETURNDATACOPY;EXTCODECOPY] /\
+  step_inst fuel C inst s = OK s1 ==>
+  ?t1. step_inst fuel C' inst t = OK t1 /\
+    ld_memory_agree sites lo (mem_taint tn inst s s1)
+      s1.vs_memory t1.vs_memory /\
+    ld_dyn_agree fl (mem_taint tn inst s s1)
+      s1.vs_memory t1.vs_memory /\
+    (?ms mt. s1 = s with vs_memory := ms /\ t1 = t with vs_memory := mt)
+Proof
+  strip_tac >>
+  `MEM inst.inst_opcode [MSTORE8;CALLDATACOPY;CODECOPY;RETURNDATACOPY;EXTCODECOPY;DLOADBYTES]` by
+    fs[MEM] >>
+  drule_all ld_joint_clean_write_data_step >> disch_then (qspec_then `C'` ACCEPT_TAC)
 QED
 
 Theorem ld_joint_clean_write_next:
