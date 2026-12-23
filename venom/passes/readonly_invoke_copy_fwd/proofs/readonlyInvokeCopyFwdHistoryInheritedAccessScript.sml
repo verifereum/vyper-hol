@@ -10,8 +10,19 @@ Ancestors
 Theorem ricf_history_inherited_access:
   ricf_history_inherited vs C ctx0 log p stk PG G tn fn inst s /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  EVERY (readonly_origin_contract (rma_is_readonly ctx0.icf_rma) V)
+  EVERY (readonly_origin_contract C.ctx_functions (rma_is_readonly ctx0.icf_rma) V)
     C.ctx_functions /\
+  (!anchor tail pre aid b pre' PG' G' tn' fn' inst' s' nm args k.
+    stk = pre ++ anchor::tail /\
+    ((aid,b) = (SND p.rpe_dst,p.rpe_db) \/ (aid,b) = (SND p.rpe_src,p.rpe_sb)) /\
+    readonly_call_reachable vs C (rma_is_readonly ctx0.icf_rma)
+      anchor tail aid b p.rpe_size pre PG G tn fn inst s /\
+    readonly_call_reachable vs C (rma_is_readonly ctx0.icf_rma)
+      anchor tail aid b p.rpe_size pre' PG' G' tn' fn' inst' s' /\
+    inst'.inst_opcode = INVOKE /\ decode_invoke inst' = SOME (nm,args) /\
+    k < LENGTH args /\
+    icf_invoke_layout C.ctx_functions inst' = SOME (nm, SOME (SUC k)) ==>
+    op_prov G' (EL k args) <> SOME (b,p.rpe_size)) /\
   occurrence_natural_geometry lo a U B stk s /\
   occurrence_env_ok (dimword (:256)) B owners H G /\
   FLOOKUP B p.rpe_dst = SOME (p.rpe_db,p.rpe_size) /\
@@ -42,14 +53,28 @@ QED
 Theorem ricf_history_inherited_call_position:
   ricf_history_inherited vs C ctx0 log p stk PG G tn fn inst s /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  EVERY (readonly_origin_contract (rma_is_readonly ctx0.icf_rma) V)
+  EVERY (readonly_origin_contract C.ctx_functions (rma_is_readonly ctx0.icf_rma) V)
     C.ctx_functions /\
+  (!anchor tail pre aid b pre' PG' G' tn' fn' inst' s' nm args k.
+    stk = pre ++ anchor::tail /\
+    ((aid,b) = (SND p.rpe_dst,p.rpe_db) \/ (aid,b) = (SND p.rpe_src,p.rpe_sb)) /\
+    readonly_call_reachable vs C (rma_is_readonly ctx0.icf_rma)
+      anchor tail aid b p.rpe_size pre PG G tn fn inst s /\
+    readonly_call_reachable vs C (rma_is_readonly ctx0.icf_rma)
+      anchor tail aid b p.rpe_size pre' PG' G' tn' fn' inst' s' /\
+    inst'.inst_opcode = INVOKE /\ decode_invoke inst' = SOME (nm,args) /\
+    k < LENGTH args /\
+    icf_invoke_layout C.ctx_functions inst' = SOME (nm, SOME (SUC k)) ==>
+    op_prov G' (EL k args) <> SOME (b,p.rpe_size)) /\
   inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (nm,args) /\
   k < LENGTH args /\
   (op_prov G (EL k args) = SOME (p.rpe_db,p.rpe_size) \/
    op_prov G (EL k args) = SOME (p.rpe_sb,p.rpe_size)) ==>
   rma_is_readonly ctx0.icf_rma nm k
 Proof
-  simp[ricf_history_inherited_def] >> rpt strip_tac >>
-  metis_tac[readonly_call_reachable_call_position]
+  simp[ricf_history_inherited_def] >> rpt strip_tac
+  >- (drule (Q.INST [`b` |-> `p.rpe_db`] readonly_call_reachable_call_position) >>
+      simp[] >> metis_tac[]) >>
+  drule (Q.INST [`b` |-> `p.rpe_sb`] readonly_call_reachable_call_position) >>
+  simp[] >> metis_tac[]
 QED

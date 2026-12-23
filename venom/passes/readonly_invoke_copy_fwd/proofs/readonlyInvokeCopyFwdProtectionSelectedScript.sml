@@ -7,6 +7,7 @@ Ancestors
   o1LowerDloadClosure ptrDiscipline invokeCopyFwdCommonDefs readonlyInvokeCopyFwdPlan
   readonlyInvokeCopyFwdDefs readonlyMemoryArgsProps invokeCopyFwdTransport
   internalReturnCopyFwdPlan dfgAnalysisProps indexedLists list pred_set finite_map
+  readonlyMemoryArgsDefs
 
 Theorem ricf_isolated_pointer_closure:
   (!inst. MEM inst (fn_insts fn) /\ MEM (Var root) inst.inst_operands ==>
@@ -39,12 +40,12 @@ Theorem ricf_sites_fold_accepted[local]:
         if icf_is_assign_output_use inst pos then SOME xs
         else if inst.inst_opcode = MCOPY /\ pos = 0 then
           if inst.inst_id = copy_id then SOME xs else NONE
-        else if inst.inst_opcode = INVOKE /\ icf_is_readonly_op rma inst pos
+        else if inst.inst_opcode = INVOKE /\ icf_is_readonly_user_op functions rma inst pos
           then SOME ((inst,pos)::xs) else NONE) acc uses = SOME sites ==>
     acc <> NONE /\ !v inst pos. MEM (v,inst,pos) uses ==>
       icf_is_assign_output_use inst pos \/
       (inst.inst_opcode = MCOPY /\ pos = 0 /\ inst.inst_id = copy_id) \/
-      (inst.inst_opcode = INVOKE /\ icf_is_readonly_op rma inst pos)
+      (inst.inst_opcode = INVOKE /\ icf_is_readonly_user_op functions rma inst pos)
 Proof
   Induct >> simp[] >> rpt gen_tac >> PairCases_on `h` >>
   Cases_on `acc` >> simp[] >> strip_tac >>
@@ -62,7 +63,7 @@ Theorem ricf_event_alias_use_accepted:
   icf_is_assign_output_use inst pos \/
   (inst.inst_opcode = MCOPY /\ pos = 0 /\
      inst.inst_id = (ricf_event_copy e bb).inst_id) \/
-  (inst.inst_opcode = INVOKE /\ icf_is_readonly_op e.rfe_ctx.icf_rma inst pos)
+  (inst.inst_opcode = INVOKE /\ icf_is_readonly_user_op e.rfe_ctx.icf_functions e.rfe_ctx.icf_rma inst pos)
 Proof
   simp[ricf_event_ok_def, ricf_try_forward_def, ricf_event_copy_def] >>
   strip_tac >> gvs[AllCaseEqs()] >>
@@ -116,12 +117,12 @@ Proof
   rename1 `FLOOKUP H v = SOME (a,ai.inst_id)` >>
   `ircf_alias fn root v` by
     metis_tac[] >>
-  `icf_is_readonly_op e.rfe_ctx.icf_rma callinst (SUC k)` by
+  `icf_is_readonly_user_op e.rfe_ctx.icf_functions e.rfe_ctx.icf_rma callinst (SUC k)` by
     (`SUC k < LENGTH callinst.inst_operands /\
       EL (SUC k) callinst.inst_operands = Var v` by simp[] >>
      drule_all ricf_event_alias_use_accepted >>
      simp[icf_is_assign_output_use_def]) >>
-  gvs[icf_is_readonly_op_def, icf_get_callee_name_def]
+  drule icf_is_readonly_user_op_index >> simp[icf_get_callee_name_def]
 QED
 
 Theorem ricf_source_copy_isolated:

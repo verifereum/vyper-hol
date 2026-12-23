@@ -11,10 +11,26 @@ Ancestors
   o1LowerDloadRelocationKernel occurrenceGeometry occurrenceAccess occurrenceOrigin
   venomWfProps venomWf venomExecProps venomInst
   ptrDiscipline taintAgree venomState finite_map list pred_set words
+  readonlyMemoryArgsDefs
+
+Theorem icf_invoke_layout_no_hidden[local]:
+  EVERY (\fn. fn_hidden_fmp_param fn = NONE) functions ==>
+  !inst nm k. icf_invoke_layout functions inst <> SOME (nm, SOME k)
+Proof
+  strip_tac >> rpt gen_tac >>
+  Cases_on `icf_get_callee_name inst` >> simp[icf_invoke_layout_def] >>
+  rename1 `icf_get_callee_name inst = SOME name` >>
+  Cases_on `FIND (\fn. fn.fn_name = name) functions` >> simp[] >>
+  rename1 `FIND _ functions = SOME callee` >>
+  `fn_hidden_fmp_param callee = NONE` by
+    (drule venomInstTheory.FIND_MEM >> fs[EVERY_MEM]) >>
+  simp[]
+QED
 
 Theorem ricf_analyzed_translation_origin_write_exclusion:
   ricf_aligned_translation_origin vs C ctxP log stk PG G tn fn inst s U B key tr /\
   ctxP.icf_rma = readonly_mem_analyze C /\
+  EVERY (\fn. fn_hidden_fmp_param fn = NONE) C.ctx_functions /\
   o1_ctx_shape C /\ ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
   EVERY wf_ssa C.ctx_functions /\ EVERY ricf_param_order_ok C.ctx_functions /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
@@ -22,9 +38,10 @@ Theorem ricf_analyzed_translation_origin_write_exclusion:
   op_prov G ops.iao_ofst <> SOME key
 Proof
   strip_tac >>
-  `EVERY (readonly_origin_contract (rma_is_readonly (readonly_mem_analyze C))
+  `EVERY (readonly_origin_contract C.ctx_functions (rma_is_readonly (readonly_mem_analyze C))
     (ricf_analysis_origins C)) C.ctx_functions` by
     metis_tac[ricf_analysis_readonly_origin_contract] >>
+  drule icf_invoke_layout_no_hidden >> strip_tac >>
   fs[ricf_aligned_translation_origin_def, ricf_aligned_origin_at_def] >>
   metis_tac[readonly_call_reachable_no_write]
 QED
@@ -35,6 +52,7 @@ Theorem ricf_execution_write_address_unmapped:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
   ricf_analyzed_map_origins vs C stk PG G tn fn inst s U B sites /\
+  EVERY (\fn. fn_hidden_fmp_param fn = NONE) C.ctx_functions /\
   o1_ctx_shape C /\ ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
   EVERY wf_ssa C.ctx_functions /\ EVERY ricf_param_order_ok C.ctx_functions /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
@@ -50,6 +68,7 @@ Theorem ricf_execution_write_address_same:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
   ricf_analyzed_map_origins vs C stk PG G tn fn inst s U B sites /\
+  EVERY (\fn. fn_hidden_fmp_param fn = NONE) C.ctx_functions /\
   o1_ctx_shape C /\ ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
   EVERY wf_ssa C.ctx_functions /\ EVERY ricf_param_order_ok C.ctx_functions /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
@@ -96,6 +115,7 @@ Theorem ricf_execution_write_address:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
   ricf_analyzed_map_origins vs C stk PG G tn fn inst s U B sites /\
+  EVERY (\fn. fn_hidden_fmp_param fn = NONE) C.ctx_functions /\
   o1_ctx_shape C /\ ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
   EVERY wf_ssa C.ctx_functions /\ EVERY ricf_param_order_ok C.ctx_functions /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
@@ -121,6 +141,7 @@ QED
 Theorem ricf_analyzed_translation_origin_write_ranges:
   ricf_aligned_translation_origin vs C ctxP log stk PG G tn fn inst s U B
     key (db,sb,sz) /\ ctxP.icf_rma = readonly_mem_analyze C /\
+  EVERY (\fn. fn_hidden_fmp_param fn = NONE) C.ctx_functions /\
   o1_ctx_shape C /\ ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
   EVERY wf_ssa C.ctx_functions /\ EVERY ricf_param_order_ok C.ctx_functions /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
@@ -132,9 +153,10 @@ Theorem ricf_analyzed_translation_origin_write_ranges:
   ~(off <= sb+k /\ sb+k < off+len)
 Proof
   strip_tac >>
-  `EVERY (readonly_origin_contract (rma_is_readonly (readonly_mem_analyze C))
+  `EVERY (readonly_origin_contract C.ctx_functions (rma_is_readonly (readonly_mem_analyze C))
     (ricf_analysis_origins C)) C.ctx_functions` by
     metis_tac[ricf_analysis_readonly_origin_contract] >>
+  drule icf_invoke_layout_no_hidden >> strip_tac >>
   fs[ricf_aligned_translation_origin_def, ricf_aligned_origin_at_def] >>
   `(!ops. mem_write_ops inst = SOME ops ==>
       op_prov G ops.iao_ofst <> SOME (p.rpe_db,p.rpe_size)) /\
@@ -149,6 +171,7 @@ Theorem ricf_execution_map_write_ranges:
     n a U B HP H ledger E sites maps targets tn /\
   ricf_analyzed_map_origins vs C stk PG G tn fn inst s U B sites /\
   ricf_analyzed_saved_map_origins vs C stk PG G tn fn inst s U B maps /\
+  EVERY (\fn. fn_hidden_fmp_param fn = NONE) C.ctx_functions /\
   o1_ctx_shape C /\ ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
   EVERY wf_ssa C.ctx_functions /\ EVERY ricf_param_order_ok C.ctx_functions /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
