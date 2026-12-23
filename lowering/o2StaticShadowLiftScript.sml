@@ -29,7 +29,35 @@ Theorem static_shadow_carry_of_static_sim_cond:
    ctx_sim D C C' vs vs') ==>
   static_shadow_carry C (static_shadow vs) C' (static_shadow vs')
 Proof
-  cheat
+  simp[static_shadow_carry_def] >> strip_tac >> strip_tac >>
+  Cases_on `static_write_executed C (static_shadow vs)` >> simp[] >>
+  `!fuel. static_shadow_run_agree vs (static_shadow vs)
+      (run_context fuel C vs) (run_context fuel C (static_shadow vs))` by
+    metis_tac[static_shadow_identification] >>
+  Cases_on `?m u. run_context m C vs = Abort ExHalt_abort u`
+  >- (fs[] >> qexists_tac `m` >>
+      qpat_x_assum `!fuel. static_shadow_run_agree _ _ _ _`
+        (qspec_then `m` mp_tac) >> simp[] >> metis_tac[]) >>
+  fs[] >>
+  rename1 `terminates (run_context n C (static_shadow vs))` >>
+  `terminates (run_context n C vs)` by
+    (qpat_assum `!fuel. static_shadow_run_agree _ _ _ _` (qspec_then `n` mp_tac) >>
+     Cases_on `run_context n C vs` >> Cases_on `run_context n C (static_shadow vs)` >>
+     gvs[terminates_def]) >>
+  `?j. dead_result_rel D (run_context n C vs) (run_context j C' vs')` by
+    metis_tac[ctx_sim_def] >>
+  `terminates (run_context j C' vs')` by metis_tac[dead_result_rel_terminates] >>
+  `!u. run_context j C' vs' <> Abort ExHalt_abort u` by
+    (rpt strip_tac >> Cases_on `run_context n C vs` >> gvs[dead_result_rel_def] >>
+     Cases_on `a` >> gvs[]) >>
+  `static_write_free C' vs'` by
+    (simp[static_write_free_def, staticWriteExitTheory.static_write_abort_at_def] >>
+     rpt strip_tac >>
+     `terminates (run_context fuel C' vs')` by simp[terminates_def] >>
+     `run_context fuel C' vs' = run_context j C' vs'` by
+       metis_tac[arithmeticTheory.LESS_EQ_CASES, ctorDeployRunBoundedTheory.run_context_terminates_mono] >>
+     metis_tac[]) >>
+  metis_tac[static_shadow_identification]
 QED
 
 (* Corollary of static_shadow_carry_of_static_sim_cond. *)
@@ -394,7 +422,32 @@ Theorem static_shadow_ptr_run_ok:
   vs.vs_call_ctx.cc_static /\ ptr_run_ok F lo C (static_shadow vs) ==>
   ptr_run_ok F lo C vs
 Proof
-  cheat
+  simp[ptr_run_ok_def] >> strip_tac >> conj_tac
+  >- fs[static_shadow_def] >>
+  rpt gen_tac >> strip_tac >>
+  `?stk' sh.
+      frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+        (static_shadow vs) C stk' PG G tn fn inst sh /\ static_shadow_rel s sh` by
+    (mp_tac (Q.INST [`retaint` |-> `F`, `Q` |-> `\G tn fn i s. ~decode_stop G tn fn s`,
+      `vs` |-> `vs`, `C` |-> `C`, `stk` |-> `stk`, `PG` |-> `PG`, `G` |-> `G`,
+      `tn` |-> `tn`, `fn` |-> `fn`, `inst` |-> `inst`, `s` |-> `s`]
+      static_shadow_frame_reachable_while) >>
+     simp[] >> impl_tac >- metis_tac[static_shadow_rel_decode] >> metis_tac[]) >>
+  drule static_shadow_rel_memory_ranges >> strip_tac >>
+  `!op. eval_operand op sh = eval_operand op s` by simp[static_shadow_rel_eval_operand] >>
+  `decode_stop G tn fn sh <=> decode_stop G tn fn s` by
+    metis_tac[static_shadow_rel_decode] >>
+  `(ptr_state_ok lo G tn fn inst sh <=> ptr_state_ok lo G tn fn inst s) /\
+    (allocas_from lo sh <=> allocas_from lo s) /\
+    (allocas_below_fmp sh <=> allocas_below_fmp s)` by
+    (drule (iffLR static_shadow_rel_normal_form) >> strip_tac >>
+     simp[ptr_state_ok_def, access_ok_def, taint_ok_def, static_shadow_def,
+          contextCodegenRelTheory.in_revert_forward_def, allocas_from_def, allocas_below_fmp_def,
+          GSYM static_shadow_rel_normal_form]) >>
+  qpat_assum `!stk PG G tn fn inst s. _ ==> _`
+    (qspecl_then [`stk'`, `PG`, `G`, `tn`, `fn`, `inst`, `sh`] mp_tac) >>
+  simp[] >> strip_tac >>
+  metis_tac[]
 QED
 
 (* The guard stops stepping at a decode prefix. Later points of that frame
@@ -676,7 +729,24 @@ Theorem static_shadow_stale_run_ok:
   o2_stale_run_ok C (static_shadow vs) ==>
   o2_stale_run_ok C vs
 Proof
-  cheat
+  strip_tac >>
+  qabbrev_tac `H = \(fn,PG,h,i,sh) (fn',PG',h',j,s).
+    fn = fn' /\ PG = PG' /\ i = j /\
+    source_memory_read_ranges i sh = source_memory_read_ranges i s /\
+    source_memory_write_ranges i sh = source_memory_write_ranges i s /\
+    dse_stale_vars fn PG h = dse_stale_vars fn PG h'` >>
+  irule driver_stale_run_carry >>
+  qexistsl_tac [`C`, `H`, `static_shadow vs`] >> simp[] >>
+  conj_tac
+  >- (simp[stale_boundary_ok_def, Abbr `H`, dse_stale_access_ok_def] >> metis_tac[]) >>
+  rw[hist_pulls_back_def] >>
+  drule shadow_history_walk >> simp[] >>
+  disch_then (DISJ_CASES_THEN2 strip_assume_tac strip_assume_tac)
+  >- metis_tac[shadow_history_window] >>
+  disj2_tac >>
+  rename1 `frame_history (static_shadow vs) C stk PG G tn fn j sh hs h` >>
+  qexistsl_tac [`stk`, `PG`, `G`, `tn`, `fn`, `j`, `sh`, `hs`, `h`] >>
+  fs[Abbr `H`] >> metis_tac[static_shadow_rel_decode, static_shadow_rel_memory_ranges]
 QED
 
 (* An entry state is one for its shadow too: none of the fields it reads is
