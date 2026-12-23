@@ -9,6 +9,10 @@ Ancestors
   codegenSymO2Rel codegenSymStaticAt o2DataLabelRefs venomCompilerWf
   asmSymTable asmSpliceOwn asmSymOwnCode asmSymBridge asmSymSem asmRunBounded
   venomExecProps venomRetProps venomInst fragExec asmTableDest
+  asmOptFinalizerOwnO2 asmOptFinalizerOwn asmDataEnv asmRelocDataEnv
+  asmWf asmFrameRel asmFrameRun asmOptimizer asmSymOwnStep
+  codegenCorrectness codegenAsmStaticWf codegenSymRel codegenSymO2Mode
+  fnPlanPlaceDfsBlock fnPlanPlaceRevertPostamble symFnSimSpec vfmDecreasesGas venomCompilerTypes list
 
 val _ = Parse.hide "cp";
 
@@ -227,6 +231,88 @@ Proof
    simp[] >> CASE_TAC >> simp[])
 QED
 
+Triviality asm_static_wf_tbl_frame_prog_ok:
+  asm_static_wf_tbl p ==> asm_frame_prog_ok p
+Proof
+  rw[asm_static_wf_tbl_def, asm_frame_prog_ok_def] >> CCONTR_TAC >> gvs[] >>
+  `j < LENGTH p` by decide_tac >>
+  qpat_x_assum `!i. i < LENGTH p /\ is_data_inst _ ==> _`
+    (qspec_then `j` mp_tac) >>
+  impl_tac >- simp[] >> strip_tac >>
+  rename1 `EL k p = AsmDataHeader l` >>
+  qpat_x_assum `asm_data_at_end p` mp_tac >>
+  simp[asm_data_at_end_def] >>
+  qexists_tac `k` >> fs[] >> qexists_tac `i` >> fs[]
+QED
+
+Triviality codegen_empty_refs_own_transfer:
+  generate_context_plan unit.cu_context = SOME cp /\
+  codegen_assembly rpolicy unit = SOME p /\ asm_opt_finalizer rpolicy p = SOME q /\
+  unit_shape_ok_at ShapeO2 unit /\ codegen_context_obligations Inv unit.cu_context cp /\
+  codegen_reachability_package Inv unit.cu_context vs /\
+  label_flow_own_ok_at ShapeO2 unit.cu_context /\
+  code_end_offset_ok_at ShapeO2 Inv unit.cu_context /\
+  sym_unit_static_ok_at ShapeO2 unit /\ unit_data_refs_ok unit /\
+  asm_static_wf_tbl p /\ unit_data_label_refs unit = [] /\
+  code_jump_map_ok p (lo_reloc p q) (build_offset_to_pc p) /\
+  codegen_asm_entry_rel_reloc (lo_reloc p q) cp p vs s /\
+  s.as_pc = 0 /\ vs.vs_code = s.as_code /\
+  ((?v. run_context fuel unit.cu_context vs = Halt v) \/
+   (?a v. run_context fuel unit.cu_context vs = Abort a v)) ==>
+  ((!n. sym_terminal (asm_result_sym (asm_steps (lo_reloc p q)
+       (build_offset_to_pc p) p n s)) ==>
+    ?m. sym_result_rel (asm_result_sym (asm_steps (lo_reloc p q)
+         (build_offset_to_pc p) p n s))
+         (asm_result_sym (asm_steps (SND (compute_label_offsets q))
+           (build_offset_to_pc q) q m s))) \/
+   ?v m out. run_context fuel unit.cu_context vs = Abort Revert_abort v /\
+     asm_steps (SND (compute_label_offsets q)) (build_offset_to_pc q) q m s =
+       AsmRevert out /\ out.as_returndata = v.vs_returndata)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `env = asm_data_env q s.as_code` >>
+  `sym_unit_static_ok unit` by
+    (simp[sym_unit_static_ok_def, EVERY_MEM] >> conj_tac
+     >- (rpt strip_tac >> rename1 `MEM item ds.ds_items` >>
+         Cases_on `item` >> simp[] >>
+         `!l. ~MEM l (unit_data_label_refs unit)` by (asm_rewrite_tac[] >> simp[]) >>
+         pop_assum (mp_tac o REWRITE_RULE [MEM_unit_data_label_refs]) >> metis_tac[]) >>
+     fs[sym_unit_static_ok_at_def]) >>
+  `!l. ~MEM (AsmDataLabel l) p` by metis_tac[codegen_assembly_no_data_label] >>
+  `asm_static_wf p` by simp[asm_static_wf_iff_tbl] >>
+  drule_then assume_tac asm_opt_finalizer_refines_own >>
+  `asm_static_wf q /\ FILTER is_data_inst q = FILTER is_data_inst p` by
+    fs[asm_refines_own_def] >>
+  drule_all lo_reloc_data_env >> strip_tac >>
+  `sym_table_lo_ok (lo_reloc p q) p env` by
+    (simp[sym_table_lo_ok_def, MEM_FILTER] >>
+     metis_tac[data_label_slots_mem_label, MEM_FILTER]) >>
+  drule_then strip_assume_tac sym_own_tbl_no_data_label >>
+  mp_tac (Q.SPECL [`ShapeO2`, `build_offset_to_pc p`, `T`, `lo_reloc p q`,
+    `s.as_code`, `fuel`, `rpolicy`, `unit`, `cp`, `p`, `Inv`, `vs`, `s`, `env`]
+    codegen_label_disciplined_mode_at) >>
+  impl_tac >- (fs[Abbr`env`, focus_s7_symbolic_context_own_at_def]) >>
+  simp[] >>
+  disch_then (DISJ_CASES_THEN2 assume_tac
+    (qx_choosel_then [`a`, `v`] (CONJUNCTS_THEN assume_tac)))
+  >- (disj1_tac >> rpt strip_tac >> irule asm_opt_transfer_own_terminal >>
+      simp[lo_reloc_code_labels_agree] >> qexists_tac `env` >>
+      fs[label_disciplined_own_tbl_def, label_disciplined_own_def,
+         Abbr`env`, asm_data_env_ok_asm_data_env] >>
+      qpat_assum `sym_run_own_tbl p = _` (fn th => REWRITE_TAC [GSYM th]) >>
+      first_assum ACCEPT_TAC) >>
+  disj2_tac >>
+  `sym_decode_abort T (lo_reloc p q) (build_offset_to_pc p) p env s.as_code
+     unit.cu_context s (sym_init s) a v` by
+    (qpat_assum `sym_steps_own_tbl p = _` (fn th =>
+       fs[sym_decode_abort_at_def, sym_decode_abort_def, sym_steps_mode_at_def,
+          sym_steps_mode_def] >> REWRITE_TAC [GSYM th]) >> metis_tac[]) >>
+  `env = asm_data_env q s.as_code` by simp[Abbr`env`] >>
+  drule_all (SRULE [] (Q.INST [`allow_own` |-> `T`, `start` |-> `s`,
+    `own` |-> `s.as_code`] asm_opt_transfer_decode_abort)) >>
+  metis_tac[]
+QED
+
 Theorem codegen_correct_asm_opt_own_at:
   !sh fuel rpolicy unit cplan prog prog' Inv vs es.
     generate_context_plan unit.cu_context = SOME cplan /\
@@ -248,7 +334,56 @@ Theorem codegen_correct_asm_opt_own_at:
             (frame_resource_starved es r es' \/
              venom_frame_rel es r es' (run_context fuel unit.cu_context vs))
 Proof
-  cheat
+  Cases_on `sh` >> rpt gen_tac >> simp[] >> strip_tac
+  >- (irule codegen_correct_asm_opt_own >> metis_tac[]) >>
+  qabbrev_tac `s = entry_asm_state vs es` >>
+  `s.as_pc = 0 /\ vs.vs_code = s.as_code` by simp[Abbr`s`, entry_asm_state_def] >>
+  `code_jump_map_ok prog (lo_reloc prog prog') (build_offset_to_pc prog)` by
+    metis_tac[codegen_assembly_symbols_ok, code_labels_agree_jump_map_ok,
+      lo_reloc_code_labels_agree] >>
+  `asm_static_wf_tbl prog` by
+    metis_tac[codegen_asm_static_wf_tbl, codegen_context_obligations_def] >>
+  `asm_frame_prog_ok prog'` by
+    metis_tac[asm_static_wf_tbl_frame_prog_ok, REWRITE_RULE
+      [finalizer_correct_own_tbl_def, asm_refines_own_tbl_def, CONJ_ASSOC]
+      asm_opt_finalizer_correct_own_tbl] >>
+  drule_all codegen_entry_asm_sim_state_at >> disch_then (qspec_then `fuel` strip_assume_tac) >>
+  Cases_on `run_call es` >- fs[run_call_eq_tr] >>
+  rename1 `run_call es = SOME res` >> PairCases_on `res` >>
+  qexistsl_tac [`res0`, `res1`] >> simp[] >>
+  Cases_on `frame_resource_starved es res0 res1` >> simp[] >>
+  qspecl_then [`n'`, `prog'`, `vs.vs_data_section`, `es`, `s`, `es`, `res0`, `res1`]
+    (assume_tac o Q.GEN `n'`) asm_frame_run >>
+  reverse (Cases_on `(?v. run_context fuel unit.cu_context vs = Halt v) \/
+    (?a v. run_context fuel unit.cu_context vs = Abort a v)`)
+  >- (Cases_on `run_context fuel unit.cu_context vs` >>
+      gvs[venom_frame_rel_def, run_context_not_ok]) >>
+  `(!n. sym_terminal (asm_result_sym (asm_steps (lo_reloc prog prog')
+         (build_offset_to_pc prog) prog n s)) ==>
+        ?m. sym_result_rel (asm_result_sym (asm_steps (lo_reloc prog prog')
+          (build_offset_to_pc prog) prog n s)) (asm_result_sym
+          (asm_steps (SND (compute_label_offsets prog')) (build_offset_to_pc prog') prog' m s))) \/
+    ?v m out. run_context fuel unit.cu_context vs = Abort Revert_abort v /\
+      asm_steps (SND (compute_label_offsets prog')) (build_offset_to_pc prog') prog' m s =
+        AsmRevert out /\ out.as_returndata = v.vs_returndata` by
+    (Cases_on `unit_data_label_refs unit = []`
+     >- (match_mp_tac (Q.INST [`cp` |-> `cplan`, `Inv` |-> `Inv`,
+           `rpolicy` |-> `rpolicy`] codegen_empty_refs_own_transfer) >> simp[]) >>
+     fs[])
+  >- (Cases_on `run_context fuel unit.cu_context vs` >>
+      gvs[venom_frame_rel_def, run_context_not_ok] >>
+      rpt (first_x_assum (drule_then strip_assume_tac)) >> gvs[] >>
+      rename1 `asm_steps _ _ prog n s = _` >>
+      qpat_x_assum `!k. sym_terminal _ ==> _` (qspec_then `n` mp_tac) >>
+      simp[asm_result_sym_def, sym_terminal_def] >> disch_then (qx_choose_then `steps` assume_tac) >>
+      Cases_on `asm_steps (SND (compute_label_offsets prog'))
+        (build_offset_to_pc prog') prog' steps s` >>
+      gvs[asm_result_sym_def, sym_result_rel_def] >>
+      qpat_x_assum `!n'. _` (qspec_then `steps` mp_tac) >> simp[] >>
+      strip_tac >> gvs[venom_asm_terminal_rel_def] >> metis_tac[sym_obs_sym_init_fields]) >>
+  rename1 `asm_steps _ _ prog' m s = AsmRevert out` >>
+  qpat_assum `!n'. _` (qspec_then `m` mp_tac) >>
+  simp[venom_frame_rel_def] >> metis_tac[]
 QED
 
 Theorem codegen_gas_surplus_asm_opt_own_at:
