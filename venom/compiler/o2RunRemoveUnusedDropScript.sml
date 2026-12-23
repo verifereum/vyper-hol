@@ -4972,7 +4972,28 @@ Theorem ru_drop_window_unique:
   revert_forward_pair bb b' e' /\ b' < k /\ k <= e' ==>
   b' = b /\ e' = e
 Proof
-  cheat
+  strip_tac >>
+  qpat_assum `revert_forward_pair bb b e`
+    (strip_assume_tac o PURE_REWRITE_RULE [revert_forward_pair_def]) >>
+  qpat_assum `revert_forward_pair bb b' e'`
+    (strip_assume_tac o PURE_REWRITE_RULE [revert_forward_pair_def]) >>
+  rename1 `get_instruction bb b = SOME copy1` >>
+  rename1 `get_instruction bb b' = SOME copy2` >>
+  rename1 `get_instruction bb e = SOME rev1` >>
+  rename1 `get_instruction bb e' = SOME rev2` >>
+  conj_tac
+  >- (Cases_on `b' = b` >- simp[] >>
+      `(b < b' /\ b' < e) \/ (b' < b /\ b < e')` by decide_tac
+      >- (qpat_assum `!n i. b < n /\ _ ==> _`
+            (qspecl_then [`b'`,`copy2`] mp_tac) >> simp[]) >>
+      qpat_assum `!n i. b' < n /\ _ ==> _`
+        (qspecl_then [`b`,`copy1`] mp_tac) >> simp[]) >>
+  Cases_on `e' = e` >- simp[] >>
+  `(b < e' /\ e' < e) \/ (b' < e /\ e < e')` by decide_tac
+  >- (qpat_assum `!n i. b < n /\ _ ==> _`
+        (qspecl_then [`e'`,`rev2`] mp_tac) >> simp[]) >>
+  qpat_assum `!n i. b' < n /\ _ ==> _`
+    (qspecl_then [`e`,`rev1`] mp_tac) >> simp[]
 QED
 
 Triviality ru_drop_filter_prefix_mono:
