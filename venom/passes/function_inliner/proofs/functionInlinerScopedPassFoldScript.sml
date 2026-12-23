@@ -11,6 +11,11 @@ Ancestors
   fcgDefs fcgPostorder fcgCorrectnessProof cfgHelpers ctxLookupAgree
   venomInst relation list pair
   ptrDiscipline unitTransformDefs passSimulationDefs stateEquivProps ctxLookupAgreeHelpers
+  functionInlinerSiteGuard functionInlinerSiteGuardedMemory functionInlinerSiteShape
+  functionInlinerSiteAccessAllocation functionInlinerSiteReachFrameFmp functionInlinerSiteStep
+  decodeStopReach decodeAbortDefs contextRawReachable lowerDloadRequestObservation
+  o2PtrRunDriver lowerDloadDefs contextCodegenRel venomExecSemantics
+  concretizePtrCoverageStaticMemReachability opcodeClass venomMemProps words pred_set
 Overload scoped_room[local] =
   “\vs C. mem_inv
     (\ctx fn i s. inl_scoped_headroom_at (inl_restore_interior_at fn s) ctx fn i s)
@@ -93,6 +98,157 @@ Overload scoped_entry[local] =
         function_inliner_loop (LENGTH C.ctx_functions) C walk threshold ist /\
       EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) walk /\
       inliner_scoped_site_inv_at ShapeO2 lo D C vs ist”
+
+Theorem inliner_scoped_site_inv_full_at:
+  inliner_scoped_site_inv_at shape lo D C vs ist /\ o1_run_state_ok vs /\
+  inlined_frames_fit vs C /\ inlined_dallocas_fit vs C /\
+  mem_inv (\ctx fn i s. inl_scoped_headroom_at (inl_restore_interior_at fn s) ctx fn i s) C vs ==>
+  inliner_site_inv_at shape D C vs ist
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_assum `inliner_scoped_site_inv_at shape lo D C vs ist`
+    (strip_assume_tac o PURE_REWRITE_RULE [inliner_scoped_site_inv_at_def]) >>
+  drule_then (assume_tac o CONJUNCT1) inliner_shape_context_functions_at >>
+  `vs.vs_allocas = FEMPTY /\ vs.vs_vars = FEMPTY /\ vs.vs_fmp = vs.vs_initial_fmp`
+    by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  `!stk PG G tn fn i s. frame_reachable F vs C stk PG G tn fn i s ==>
+     guarded_frame_reachable vs C stk PG G tn fn i s` by
+    metis_tac[frame_reachable_guarded] >>
+  `!fn i s. raw_reachable vs C fn i s ==>
+     inl_scoped_headroom_at (inl_restore_interior_at fn s) C fn i s` by
+    fs[mem_inv_raw_reachable] >>
+  `!stk PG G tn fn i s.
+    frame_reachable_while F (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
+      vs C stk PG G tn fn i s /\ ~cut_safe_decode_stop G tn fn s ==>
+    access_ok lo G fn i s /\ taint_ok fn tn i s /\
+    (~rfp_cut_safe_at fn s ==> access_ok lo G (fn with fn_blocks := []) i s) /\
+    dload_offset_ok C fn i s /\ inl_halt_taint_at D tn i s /\
+    (!fuel post. active_inst fn i s /\ i.inst_opcode <> INVOKE /\
+      step_inst fuel C i s = OK post ==> inl_effect_request_scope D tn s (OK post))` by
+    (rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+     mp_tac (Q.INST [`pending` |-> `inl_restore_interior_at`]
+       (SPEC_ALL inl_scoped_checked_reachable_from_fits)) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+     qpat_assum `!stk PG G tn fn i s. _ ==> access_ok _ _ _ _ _ /\ _`
+       (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`] mp_tac o BETA_RULE) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+     qpat_assum `!stk PG G tn fn i s. _ ==> dload_offset_ok _ _ _ _ /\ _`
+       (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`] mp_tac) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `!stk PG G tn fn i s.
+    frame_reachable_while F (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
+      vs C stk PG G tn fn i s /\ ~cut_safe_decode_stop G tn fn s ==>
+    ptr_state_ok lo G tn fn i s /\
+    (~rfp_cut_safe_at fn s ==> access_ok lo G (fn with fn_blocks := []) i s)` by
+    (rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+     qpat_assum `!stk PG G tn fn i s. _ ==> access_ok _ _ _ _ _ /\ _`
+       (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`] mp_tac) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     simp[ptr_state_ok_def]) >>
+  `ptr_run_ok F lo C vs` by
+    (simp[ptr_run_ok_def] >> rpt gen_tac >> disch_tac >>
+     `frame_reachable F vs C stk PG G tn fn inst s` by
+       metis_tac[frame_reachable_while_unrestricted] >>
+     `guarded_frame_reachable vs C stk PG G tn fn inst s` by metis_tac[] >>
+     drule_all_then strip_assume_tac inl_guarded_prefix_allocas >>
+     simp[] >> Cases_on `decode_stop G tn fn s` >> simp[] >>
+     `frame_reachable_while F (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
+        vs C stk PG G tn fn inst s` by
+       (irule inl_reach_strengthen >> goal_assum (drule_at Any) >>
+        simp[cut_safe_decode_stop_def]) >>
+     `~cut_safe_decode_stop G tn fn s` by fs[cut_safe_decode_stop_def] >>
+     metis_tac[]) >>
+  `ptr_discipline_of F (inliner_code_pred shape) lo C vs` by
+    (simp[ptr_discipline_of_run_ok] >>
+     drule_then (qx_choosel_then [`pol`,`foot`] (MAP_EVERY assume_tac o CONJUNCTS))
+       inliner_ptr_row_at_code_pred >>
+     qexists_tac `pol` >> first_assum ACCEPT_TAC) >>
+  `inliner_uncut_rfp_checked lo C vs` by
+    (simp[inliner_uncut_rfp_checked_def] >> metis_tac[]) >>
+  `!fn i s. raw_reachable vs C fn i s ==>
+      raw_mem_ok C fn i s /\ dload_offset_ok C fn i s /\
+      (inst_mem_below_frontiers i s \/ in_revert_forward fn s \/ cut_safe_decode_read_at fn i s)` by
+    (rpt gen_tac >> disch_tac >> drule ptr_raw_reachable_frame >> strip_tac >>
+     `guarded_frame_reachable vs C stk PG G tn fn i s` by metis_tac[] >>
+     drule_then strip_assume_tac guarded_frame_reachable_members >>
+     Q.SUBGOAL_THEN
+       `inst_mem_below_frontiers i s \/ in_revert_forward fn s \/ cut_safe_decode_read_at fn i s`
+       assume_tac
+     >- (drule frame_reachable_until_decode >> strip_tac
+        >- (`frame_reachable_while F (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
+               vs C stk PG G tn fn i s` by
+              (irule inl_reach_strengthen >> goal_assum (drule_at Any) >>
+               simp[cut_safe_decode_stop_def]) >>
+            Cases_on `cut_safe_decode_stop G tn fn s`
+            >- (drule_all guarded_decode_stop_memory >> metis_tac[]) >>
+            `access_ok lo G fn i s` by
+              (qpat_assum `!stk PG G tn fn i s. frame_reachable_while F _ vs C stk PG G tn fn i s /\
+                 _ ==> ptr_state_ok lo G tn fn i s /\ _` drule_all >>
+               simp[ptr_state_ok_def]) >>
+            qpat_assum `EVERY inl_restore_discipline _`
+              (assume_tac o SIMP_RULE bool_ss [functionInlinerContractTheory.reachable_ctx_def,
+                fcgReachableContextTheory.reachable_ctx_def]) >>
+            drule_all (SIMP_RULE bool_ss [functionInlinerContractTheory.reachable_ctx_def,
+              fcgReachableContextTheory.reachable_ctx_def]
+              guarded_site_frame_restore_memory_at) >> metis_tac[]) >>
+        metis_tac[inl_decode_tail_no_memory]) >>
+     `dload_offset_ok C fn i s` by
+       (Cases_on `MEM i.inst_opcode [DLOAD; DLOADBYTES]` >-
+          (drule inliner_nonwindow_checked_reach >>
+           impl_tac >- gvs[MEM, pure_decode_opcode_def, operand_only_opcode_def] >> strip_tac >>
+           qpat_assum `!stk PG G tn fn i s. _ ==> access_ok _ _ _ _ _ /\ _ /\ _ /\
+               dload_offset_ok _ _ _ _ /\ _`
+             (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`] mp_tac) >>
+           simp[]) >>
+        fs[dload_offset_ok_def, MEM]) >>
+     `dalloca_no_wrap i s` by
+       (qpat_assum `inlined_dallocas_fit vs C`
+          (drule_then ACCEPT_TAC o REWRITE_RULE [inlined_dallocas_fit_def])) >>
+     drule_all_then strip_assume_tac inl_guarded_prefix_fmp >>
+     `s.vs_alloca_next < dimword (:256)` by
+       (drule inl_guarded_prefix_cache >> disch_then (qspec_then `lo` mp_tac) >>
+        simp[inl_guarded_cache_def]) >>
+     simp[raw_mem_ok_def, inst_mem_ok_in_fn_def] >>
+     fs[in_revert_forward_def, cut_safe_decode_read_at_def] >> metis_tac[]) >>
+  `taint_within F D C vs` by
+    (PURE_REWRITE_TAC [taint_within_def] >> conj_tac
+     >- (qx_genl_tac [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,`fuel`,`post`] >>
+         disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+         drule_all_then assume_tac ld_request_growth_external >>
+         drule inliner_nonwindow_checked_reach >>
+         impl_tac >- gvs[MEM, pure_decode_opcode_def, operand_only_opcode_def] >> strip_tac >>
+         qpat_assum `!stk PG G tn fn i s. _ ==> access_ok _ _ _ _ _ /\ _ /\ _ /\
+             dload_offset_ok _ _ _ _ /\ _`
+           (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`] mp_tac) >>
+         impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+         disch_then (qspecl_then [`fuel`,`post`] mp_tac o last o CONJUNCTS) >>
+         simp[inl_effect_request_scope_def]) >>
+     qx_genl_tac [`t`,`tt`,`Rt`] >> PURE_REWRITE_TAC [final_taint_def] >>
+     disch_then (qx_choosel_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,`fuel`]
+       (MAP_EVERY assume_tac o CONJUNCTS)) >>
+     `step_inst_base i s = Halt t` by
+       (qpat_assum `step_inst fuel C i s = Halt t` mp_tac >>
+        qpat_assum `i.inst_opcode <> INVOKE` (fn th =>
+          PURE_REWRITE_TAC [MATCH_MP (SPEC_ALL step_inst_non_invoke) th]) >> simp[]) >>
+     drule_then assume_tac step_inst_halt_opcodes >>
+     drule inliner_nonwindow_checked_reach >>
+     impl_tac >- gvs[MEM, pure_decode_opcode_def, operand_only_opcode_def] >> strip_tac >>
+     qpat_assum `!stk PG G tn fn i s. _ ==> access_ok _ _ _ _ _ /\ _ /\ _ /\
+         dload_offset_ok _ _ _ _ /\ _`
+       (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`] mp_tac) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then (qspec_then `t` mp_tac o PURE_REWRITE_RULE [inl_halt_taint_at_def, LET_THM]
+       o (fn th => List.nth (CONJUNCTS th, 4))) >>
+     BETA_TAC >> asm_rewrite_tac[]) >>
+  qpat_assum `scoped_room vs C`
+    (assume_tac o CONJUNCT1 o REWRITE_RULE [mem_inv_raw_reachable]) >>
+  simp[inliner_site_inv_at_def, mem_inv_raw_reachable,
+       functionInlinerContractTheory.reachable_ctx_def, fcgReachableContextTheory.reachable_ctx_def] >>
+  conj_tac >- (qexists_tac `lo` >> simp[] >> metis_tac[]) >>
+  fs[functionInlinerContractTheory.reachable_ctx_def, fcgReachableContextTheory.reachable_ctx_def]
+QED
 
 Overload scoped_output_site_inv[local] =
   “!lo D C vs ist. inliner_scoped_site_inv_at ShapeO2 lo D C vs ist /\
