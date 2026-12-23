@@ -1265,6 +1265,89 @@ Proof
   disch_then (qspec_then `guarded_start` mp_tac) >> simp[]
 QED
 
+Theorem runtime_internal_scaffold_prefix:
+  compile_state_ok s ==>
+    (\t. peak_target_region_step w {} {} s t /\
+         EVERY (\i. i.inst_opcode <> SETFMP) (added_insts s t))
+      (SND ((do imm <- (if ctor /\ im > 0 then
+                  do p <- compile_fixed_region_with_id im;
+                     return (SOME (SND p).buf_operand) od else return NONE);
+        rb <- (if buf then do op <- emit_op PARAM [Lit 0w]; return (SOME op) od
+               else return NONE);
+        r <- compile_internal_prologue_args ce params (if buf then 1 else 0);
+        pc <- emit_op RETPC_PARAM [Lit (n2w (SND r))];
+        (case ret of SOME ty => if ce.ce_returns_count > 0 then
+             do compile_alloc_buffer (type_memory_bytes ce ty); return () od
+           else return () | NONE => return ());
+        (if nr then compile_nonreentrant_lock key tr vw else return ());
+        return ((FST r) with
+          <| ce_return_buf := (case (rb,ce.ce_return_buf) of
+                (SOME op,SOME (MemLoc _ sz)) => SOME (PtrVar op sz)
+                | _ => ce.ce_return_buf);
+             ce_return_pc := SOME (PtrVar pc 0);
+             ce_imm_alloca := imm; ce_alloca_locals := T |>,pc) od) s))
+Proof
+  strip_tac >> simp_tac bool_ss [] >> conj_tac
+  >- runtime_region_tac [runtime_region_internal_immutable_base,
+       runtime_region_internal_prologue_args, runtime_region_alloc_buffer,
+       runtime_region_locking] >>
+  `!idx n st. EVERY (\i. i.inst_opcode <> SETFMP) (ctorCallFreeRules$state_inst_suffix n st) ==>
+    EVERY (\i. i.inst_opcode <> SETFMP)
+      (ctorCallFreeRules$state_inst_suffix n (SND (compile_internal_prologue_args ce params idx st)))` by
+    (rpt strip_tac >> Cases_on `compile_internal_prologue_args ce params idx st` >>
+     drule intCallPrologueShapeTheory.compile_internal_prologue_args_shape >> strip_tac >>
+     `state_insts r = state_insts st ++ new` by
+       simp[state_insts_def,all_blocks_def,APPEND_ASSOC] >>
+     fs[ctorCallFreeRulesTheory.state_inst_suffix_def,DROP_APPEND,EVERY_APPEND] >>
+     irule rich_listTheory.EVERY_DROP >> fs[EVERY_MEM] >> rpt strip_tac >> res_tac >> fs[]) >>
+  qmatch_goalsub_abbrev_tac `SND (m s)` >>
+  `!n st. EVERY (\i. i.inst_opcode <> SETFMP) (ctorCallFreeRules$state_inst_suffix n st) ==>
+    EVERY (\i. i.inst_opcode <> SETFMP) (ctorCallFreeRules$state_inst_suffix n (SND (m st)))` by
+    (unabbrev_all_tac >>
+     Cases_on `ret` >>
+     rpt (FIRST [CHANGED_TAC (simp[ctorCallFreeRulesTheory.every_state_insts_return_suffix,
+         ctorCallFreeRulesTheory.opcode_every_emit_op_suffix,
+         loweringFunctionOpcodesTheory.outcomes_free_fixed_region,
+         loweringFunctionOpcodesTheory.outcomes_free_nonreentrant,
+         ctorCallFreeValuesTheory.outcomes_free_alloc_buffer_suffix]),
+       ho_match_mp_tac ctorCallFreeRulesTheory.every_state_insts_bind_suffix >> conj_tac,
+       ho_match_mp_tac ctorCallFreeRulesTheory.every_state_insts_ignore_bind_suffix >> conj_tac,
+       gen_tac, COND_CASES_TAC]) >>
+     simp[comp_ignore_bind_def, comp_bind_def, comp_return_def, pairTheory.UNCURRY,
+       ctorCallFreeRulesTheory.opcode_every_emit_op_suffix,
+       loweringFunctionOpcodesTheory.outcomes_free_fixed_region,
+       ctorCallFreeValuesTheory.outcomes_free_alloc_buffer_suffix]) >>
+  fs[added_insts_def,ctorCallFreeRulesTheory.state_inst_suffix_def,rich_listTheory.DROP_LENGTH_NIL]
+QED
+
+Theorem runtime_internal_scaffold_suffix:
+  compile_state_ok s /\ retpc_operand (K T) b pc ==>
+  (\t. peak_target_region_step w {} {} s t /\
+       EVERY (\i. i.inst_opcode <> SETFMP) (added_insts s t) /\
+       EVERY (shape_inst_names (not_fresh_at b)) (added_insts s t) /\
+       t.cs_next_var = s.cs_next_var)
+    (SND ((do cs <- comp_get;
+      (if block_is_terminated cs then return () else
+         do (if nr then compile_nonreentrant_unlock key tr vw else return ());
+            (case ret of NONE => emit_inst RET [pc] [] | SOME _ => emit_inst INVALID [] []) od);
+      return () od) s))
+Proof
+  strip_tac >> simp_tac bool_ss [] >> conj_tac
+  >- runtime_region_tac [runtime_region_locking] >>
+  fs[retpc_operand_def] >>
+  Cases_on `block_is_terminated s` >>
+  simp[comp_get_def,comp_bind_def,comp_ignore_bind_def,comp_return_def,
+       pairTheory.UNCURRY,added_insts_def,rich_listTheory.DROP_LENGTH_NIL] >>
+  Cases_on `nr` >> simp[compile_nonreentrant_unlock_def] >>
+  rpt COND_CASES_TAC >> Cases_on `ret` >>
+  simp[loweringShapeRulesTheory.emit_inst_eq,loweringShapeRulesTheory.emit_void_eq,
+       comp_return_def,pairTheory.UNCURRY] >>
+  simp[state_insts_def,all_blocks_def,APPEND_ASSOC,DROP_APPEND,
+       DROP_LENGTH_TOO_LONG,
+       DECIDE ``!x y:num. x + y - (x + (y + 1)) = 0``] >>
+  simp[shape_inst_names_def,mk_inst_def]
+QED
+
 Theorem packaged_region_internal_body_with_runs:
   ce.ce_ctor_exit_label = NONE /\
   (!env ty st. env.ce_func_defaults = ce.ce_func_defaults /\

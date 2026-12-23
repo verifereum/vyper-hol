@@ -394,6 +394,65 @@ fun deploy_ignore allowed =
 val deploy_unbound_bind =
   SIMP_RULE (srw_ss()) [] (Q.INST [`a` |-> `{}:string set`, `q` |-> `{}:string set`] runtime_entry_bind);
 
+val ctor_scaffold_suffix_tac =
+  rpt (FIRST [COND_CASES_TAC,
+          ho_match_mp_tac ctorCallFreeRulesTheory.every_state_insts_bind_suffix >> conj_tac,
+          ho_match_mp_tac ctorCallFreeRulesTheory.every_state_insts_ignore_bind_suffix >> conj_tac,
+          gen_tac, CHANGED_TAC (simp[ctorCallFreeRulesTheory.every_state_insts_return_suffix,
+            ctorCallFreeRulesTheory.opcode_every_emit_op_suffix,
+            ctorCallFreeRulesTheory.opcode_every_emit_void_suffix,
+            outcomes_free_fixed_region, outcomes_free_register_constructor_args,
+            outcomes_free_nonreentrant, outcomes_free_constructor_epilogue_suffix,
+            ctorCallFreeRulesTheory.opcode_every_emit_inst_suffix,
+            ctorCallFreeRulesTheory.every_state_insts_new_block_suffix, comp_get_def])]);
+
+Theorem deploy_constructor_scaffold_cuts:
+  (compile_state_ok s ==>
+   (\b. peak_target_region_step window {} {} s b /\
+       EVERY (\i. i.inst_opcode <> SETFMP) (added_insts s b))
+     (SND ((do compile_entry_checks 0 pay;
+       imm <- (if cap > 0 then do p <- compile_fixed_region_with_id cap;
+                 return (SND p).buf_operand od else return (Lit 0w));
+       env <- compile_register_constructor_args
+         (ce with ce_imm_alloca := (if cap > 0 then SOME imm else NONE)) args 0 data_size;
+       (if nr then compile_nonreentrant_lock key tr vw else return ());
+       return (imm,env) od) s))) /\
+  (compile_state_ok t /\ label_external t lbl ==>
+   (\b. peak_target_region_step window {lbl} {lbl} t b /\
+       EVERY (\i. i.inst_opcode <> SETFMP) (added_insts t b))
+     (SND ((do emit_jmp_if_not_terminated lbl; new_block lbl;
+       (if nr then compile_nonreentrant_unlock key tr vw else return ());
+       compile_constructor_epilogue runtime_size cap imm od) t)))
+Proof
+  simp_tac bool_ss [] >> conj_tac >> strip_tac
+  >- (simp[compile_entry_checks_def, comp_ignore_bind_return_unit] >> conj_tac
+      >- (irule deploy_region_ignore >> simp[deploy_region_payable] >> rpt strip_tac >>
+          irule deploy_region_bind >> simp[deploy_region_immutable_base] >> rpt strip_tac >>
+          irule deploy_region_bind >> simp[deploy_region_register_constructor_args] >> rpt strip_tac >>
+          irule deploy_region_ignore >> Cases_on `nr` >> simp[deploy_region_return,runtime_region_locking]) >>
+      qmatch_goalsub_abbrev_tac `SND (m s)` >>
+      `!n st. EVERY (\i. i.inst_opcode <> SETFMP) (state_inst_suffix n st) ==>
+         EVERY (\i. i.inst_opcode <> SETFMP) (state_inst_suffix n (SND (m st)))` by
+        (unabbrev_all_tac >> ctor_scaffold_suffix_tac) >>
+      fs[added_insts_def, ctorCallFreeRulesTheory.state_inst_suffix_def,
+        rich_listTheory.DROP_LENGTH_NIL]) >>
+  simp[emit_jmp_if_not_terminated_def] >> conj_tac
+  >- (qabbrev_tac `tail = (do (if nr then compile_nonreentrant_unlock key tr vw else return ());
+                    compile_constructor_epilogue runtime_size cap imm od)` >>
+      mp_tac (Q.INST [`track` |-> `F`, `s` |-> `t:compile_state`, `exit` |-> `lbl:string`,
+        `n` |-> `tail:unit compiler`] (INST_TYPE [alpha |-> ``:unit``]
+          deploy_region_constructor_exit)) >> simp_tac bool_ss [] >> impl_tac
+      >- (simp[Abbr `tail`] >> rpt strip_tac >> irule deploy_region_ignore >>
+          Cases_on `nr` >> simp[deploy_region_return,runtime_region_locking,deploy_region_epilogue]) >>
+      simp[Abbr `tail`,comp_ignore_bind_def,comp_bind_assoc]) >>
+  qmatch_goalsub_abbrev_tac `SND (m t)` >>
+  `!n st. EVERY (\i. i.inst_opcode <> SETFMP) (state_inst_suffix n st) ==>
+     EVERY (\i. i.inst_opcode <> SETFMP) (state_inst_suffix n (SND (m st)))` by
+    (unabbrev_all_tac >> ctor_scaffold_suffix_tac) >>
+  fs[added_insts_def, ctorCallFreeRulesTheory.state_inst_suffix_def,
+    rich_listTheory.DROP_LENGTH_NIL]
+QED
+
 Theorem deploy_constructor_entry_region_with_runs:
   (!env st. env.ce_func_defaults = ce.ce_func_defaults /\ compile_state_ok st ==>
     ^deploy_region track window (peak_stmt_targets env NoLoop) {} st
