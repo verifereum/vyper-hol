@@ -9,6 +9,7 @@ Ancestors
   exprLoweringProps stmtLoweringMono
   venomInstructionPositionProps stmtLowering fragExec
   compileEnv context emitHelper emitHelperProps venomInst typedCopyDomain vyperTypeContract
+  typedArrayLoopCode typedArrayLoopStructure abiStaticLoopCode
   list rich_list pred_set relation arithmetic
 
 Theorem restore_loop_counter_excluded:
@@ -1004,6 +1005,142 @@ Proof
   strip_tac >> gvs[DROP_APPEND, DROP_LENGTH_TOO_LONG] >>
   `!m n k:num. m + n - (m + (n + k)) = 0` by decide_tac >>
   pop_assum (fn th => simp[th]) >> rpt strip_tac >> gvs[]
+QED
+
+Triviality restore_typed_array_latch_emission:
+  end_slot_loop (counter,header,exit) after =
+    ((),typed_array_loop_finish counter header exit after)
+Proof
+  simp_tac bool_ss [end_slot_loop_def, emit_op_def, emit_inst_def, fresh_var_def,
+    fresh_id_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
+    emit_def, new_block_def, LET_THM, pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND,
+    compile_state_accessors, compile_state_accfupds] >>
+  simp_tac bool_ss [typed_array_loop_finish_def, typed_array_loop_counter_def,
+    compiler_var_name_def, pairTheory.PAIR_EQ, compile_state_component_equality,
+    compile_state_accessors, compile_state_accfupds] >>
+  simp_tac bool_ss [combinTheory.K_THM, GSYM APPEND_ASSOC, APPEND, ADD_CLAUSES,
+    DECIDE ``(n + 1 + 1 = n + 2) /\ (n + 1 + 1 + 1 = n + 3)``] >>
+  simp[]
+QED
+
+Theorem restore_typed_array_latch_excludes_child_name:
+  not_fresh_at child counter /\ ~not_fresh_at child v /\ not_fresh_at after v ==>
+  !i. MEM i (added_insts after (typed_array_loop_finish counter header exit after)) ==>
+    ~MEM (Var v) i.inst_operands
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`latch` |-> `after`,
+    `st'` |-> `typed_array_loop_finish counter header exit after`]
+    restore_slot_latch_excludes_name) >>
+  simp[restore_typed_array_latch_emission] >>
+  impl_tac >- (conj_tac >> strip_tac >> gvs[not_fresh_at_def]) >> simp[]
+QED
+
+Triviality restore_typed_array_finish_state_ok:
+  compile_state_ok (typed_array_loop_finish counter header exit after) ==>
+  compile_state_ok after /\ exit NOTIN bound_labels after
+Proof
+  simp[compile_state_ok_def, typed_array_loop_finish_def, bound_labels_def,
+       DISJOINT_INSERT]
+QED
+
+Triviality restore_typed_array_latch_targets:
+  MEM i (added_insts after (typed_array_loop_finish counter header exit after)) /\
+  MEM lbl (extend_window_targets i) ==>
+  lbl = header
+Proof
+  simp[typed_array_loop_finish_def, typed_array_loop_counter_def,
+       added_insts_def, state_insts_def, all_blocks_def, mk_inst_def,
+       DROP_APPEND, DROP_LENGTH_TOO_LONG,
+       DECIDE ``m + n - (m + (n + k)) = 0``] >>
+  strip_tac >> gvs[extend_window_targets_def, get_successors_def,
+    is_terminator_def, venomStateTheory.get_label_def]
+QED
+
+Triviality restore_child_labels_disjoint:
+  cs_extends child after /\ compile_state_ok after ==>
+  !lbl. MEM lbl (added_labels child after) ==>
+    lbl NOTIN bound_labels child /\ lbl IN bound_labels after
+Proof
+  strip_tac >>
+  `ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks after))` by
+    fs[compile_state_ok_def, all_blocks_def, MAP_APPEND, MAP_REVERSE,
+       ALL_DISTINCT_APPEND, MEM_REVERSE] >>
+  drule block_labels_cs_extends >> strip_tac >>
+  drule peak_bound_labels_append >> strip_tac >>
+  fs[all_blocks_def, MAP_APPEND, MAP_REVERSE, ALL_DISTINCT_APPEND,
+     bound_labels_def, MEM_REVERSE] >> metis_tac[]
+QED
+
+Triviality restore_typed_array_prefix_fence:
+  child = typed_array_loop_start start header body_label exit len_op dst src dsize ssize /\
+  (!x. MEM (Var x) [len_op;dst;src] ==> not_fresh_at start x) /\
+  ~not_fresh_at child v ==>
+  !i. MEM i (added_insts start child) ==>
+    ~MEM (Var v) i.inst_operands /\
+    !lbl. MEM lbl (extend_window_targets i) ==> MEM lbl [header;body_label;exit]
+Proof
+  strip_tac >>
+  `child.cs_next_var = start.cs_next_var + 7` by simp[typed_array_loop_start_def] >>
+  `~not_fresh_at start v` by
+    (mp_tac (Q.SPECL [`start`, `child`, `v`] loweringShapeDefsTheory.not_fresh_at_mono) >>
+     simp[]) >>
+  `Var v <> len_op /\ Var v <> dst /\ Var v <> src` by
+    (fs[] >> metis_tac[]) >>
+  `!j. j < 7 ==> v <> compiler_var_name start.cs_next_var j` by
+    (fs[not_fresh_at_def, compiler_var_name_def] >>
+     gen_tac >> strip_tac >> strip_tac >> gvs[restore_counter_name_inj] >> decide_tac) >>
+  rpt gen_tac >>
+  Q.PAT_X_ASSUM `child = _` SUBST_ALL_TAC >>
+  simp[typed_array_loop_start_def, typed_array_loop_entry_def, typed_array_loop_header_def,
+       typed_array_loop_addresses_def, added_insts_def, state_insts_def, all_blocks_def,
+       DROP_APPEND, DROP_LENGTH_TOO_LONG, DECIDE ``m + n - (m + (n + k)) = 0``] >>
+  strip_tac >> gvs[mk_inst_def, extend_window_targets_def, get_successors_def,
+    is_terminator_def, venomStateTheory.get_label_def] >> rpt strip_tac >> simp[]
+QED
+
+Theorem restore_typed_array_recursive_child_cut:
+  child = typed_array_loop_start start header body_label exit len_op dst src dsize ssize /\
+  out_st = typed_array_loop_finish counter header exit after /\
+  (!x. MEM (Var x) [len_op;dst;src] ==> not_fresh_at start x) /\
+  not_fresh_at child counter /\ ~not_fresh_at child v /\ not_fresh_at after v /\
+  cs_extends child after /\ compile_state_ok out_st /\
+  ^restore_copy_cut fn closing r v start out_st ==>
+  compile_state_ok after /\ ^restore_copy_cut fn closing r v child after
+Proof
+  BETA_TAC >> strip_tac >>
+  `cs_extends start child /\ cs_extends after out_st` by
+    simp[typed_array_loop_start_extends, typed_array_loop_finish_extends] >>
+  `cs_extends child out_st` by metis_tac[cs_extends_trans] >>
+  `compile_state_ok after /\ exit NOTIN bound_labels after` by
+    metis_tac[restore_typed_array_finish_state_ok] >>
+  `header IN bound_labels child /\ body_label IN bound_labels child` by
+    simp[typed_array_loop_start_def, bound_labels_def] >>
+  `!lbl. MEM lbl (added_labels child after) ==>
+    lbl NOTIN bound_labels child /\ lbl IN bound_labels after` by
+    (mp_tac restore_child_labels_disjoint >> asm_rewrite_tac[]) >>
+  `!i. MEM i (added_insts start child) ==>
+    ~MEM (Var v) i.inst_operands /\
+    !lbl. MEM lbl (extend_window_targets i) ==> MEM lbl [header;body_label;exit]` by
+    (mp_tac restore_typed_array_prefix_fence >> asm_rewrite_tac[]) >>
+  `!i. MEM i (added_insts after out_st) ==>
+    ~MEM (Var v) i.inst_operands /\
+    !lbl. MEM lbl (extend_window_targets i) ==> lbl = header` by
+    metis_tac[restore_typed_array_latch_excludes_child_name, restore_typed_array_latch_targets] >>
+  `added_insts start out_st =
+    added_insts start child ++ added_insts child after ++ added_insts after out_st` by
+    (map_every (fn (a,b,c) => mp_tac (Q.INST [`a` |-> a, `b` |-> b, `c` |-> c]
+       compilerInstructionSuffixTheory.added_insts_append))
+       [(`start`,`child`,`out_st`),(`child`,`after`,`out_st`)] >>
+     asm_rewrite_tac[] >> rpt strip_tac >> asm_rewrite_tac[APPEND_ASSOC]) >>
+  `added_labels start out_st =
+    added_labels start child ++ added_labels child after ++ added_labels after out_st` by
+    (map_every (fn (a,b,c) => mp_tac (Q.INST [`a` |-> a, `b` |-> b, `c` |-> c]
+       peak_added_labels_append))
+       [(`start`,`child`,`out_st`),(`child`,`after`,`out_st`)] >>
+     asm_rewrite_tac[] >> rpt strip_tac >> asm_rewrite_tac[APPEND_ASSOC]) >>
+  `fn_has_code child after fn` by metis_tac[fn_has_code_mid] >>
+  fs[MEM_APPEND] >> metis_tac[]
 QED
 
 Theorem restore_widened_latch_excludes_child_input:
