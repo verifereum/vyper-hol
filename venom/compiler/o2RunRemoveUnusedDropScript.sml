@@ -10,6 +10,7 @@ Ancestors
   o1LowerDloadJointShift o1LowerDloadJointTernary o1LowerDloadJointResidualScalar
   o1LowerDloadJointScalar o1LowerDloadJointAssign o1LowerDloadShared
   o1LowerDloadJointExternal o1LowerDloadExceptional o1LowerDloadExternalEffects
+  o1LowerDloadJointInternalEffects o1LowerDloadJointStorageWrite
   o1LowerDloadJointMemoryWrite o1LowerDloadJointRangeCopy o1LowerDloadJointCleanWrite o1LowerDloadEnvironment
   o1LowerDloadBranchExec o1LowerDloadJointReturn o1LowerDloadHaltResult o1LowerDloadAbortResult
   o1LowerDloadJointMemoryRead o1LowerDloadJointRangeRead o1LowerDloadJointStorageRead
@@ -882,7 +883,105 @@ QED
 Theorem ru_drop_core_effects:
   ^(class_step ``[SSTORE; TSTORE; ISTORE; LOG]``)
 Proof
-  cheat
+  rpt strip_tac >> drule_all_then strip_assume_tac ru_drop_core_inputs >>
+  qpat_x_assum `Ck = _` kall_tac >>
+  `!op. MEM op i.inst_operands ==> (IS_SOME (eval_operand op s) <=> IS_SOME (eval_operand op t))` by
+    (rpt strip_tac >> irule ld_core_operand_defined >> metis_tac[ld_active_operand_ir_var]) >>
+  `s.vs_call_ctx.cc_static = t.vs_call_ctx.cc_static` by
+    fs[ld_joint_core_def, ld_joint_local_fields_def] >>
+  `i.inst_opcode = DJMP ==>
+    s.vs_labels = t.vs_labels /\ !op. MEM op i.inst_operands ==> eval_operand op s = eval_operand op t` by fs[MEM] >>
+  `!v. ~retpc_use_ok i v` by gvs[MEM, retpc_use_ok_def] >>
+  `!v. MEM (Var v) i.inst_operands ==> MEM v (fn_ir_vars fn') /\ ~retpc_var fn' v` by
+    metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc] >>
+  Cases_on `step_inst fuel Ck i s`
+  >~ [`step_inst fuel Ck i s = Error e`]
+  >- (drule_all step_inst_error_transfer >> disch_then (qspec_then `C'` mp_tac) >> simp[])
+  >~ [`step_inst fuel Ck i s = Abort _ _`]
+  >- (Cases_on `i.inst_opcode = ISTORE`
+      >- (qpat_x_assum `step_inst fuel Ck i s = _` mp_tac >>
+          simp[step_inst_non_invoke, step_inst_base_opcode_eqs, exec_write2_def, AllCaseEqs()]) >>
+      drule ld_core_static_abort >>
+      disch_then (drule_at (Pat `step_inst fuel Ck i s = _`)) >>
+      disch_then (qspecl_then [`fn`,`C'`] mp_tac) >>
+      impl_tac >- (gvs[MEM] >> metis_tac[]) >> strip_tac >> simp[])
+  >~ [`step_inst fuel Ck i s = OK _`]
+  >- (rename1 `step_inst fuel Ck i s = OK s1` >>
+      `i.inst_outputs = []` by gvs[MEM, inst_wf_def] >>
+      `o2_ptr_ok P fn /\ i.inst_opcode <> SETFMP` by fs[EVERY_MEM, MEM] >>
+      drule_all_then assume_tac ru_drop_ptr_use >>
+      `?t1 ms mt as1 at1 trs trt ims imt ls lt.
+        step_inst fuel C' i t = OK t1 /\
+        ld_shared_agree D s.vs_call_ctx.cc_address (step_taint i s s1 tn) s1 t1 /\
+        ld_memory_agree sites lo (mem_taint tn i s s1) s1.vs_memory t1.vs_memory /\
+        ld_dyn_agree (dyn_floor Ck vs) (mem_taint tn i s s1) s1.vs_memory t1.vs_memory /\
+        s1 = s with <|vs_memory := ms; vs_accounts := as1; vs_transient := trs;
+                     vs_immutables := ims; vs_logs := ls|> /\
+        t1 = t with <|vs_memory := mt; vs_accounts := at1; vs_transient := trt;
+                     vs_immutables := imt; vs_logs := lt|>` by
+        (Cases_on `i.inst_opcode = LOG`
+         >- (`!v. MEM (Var v) i.inst_operands /\ v IN FDOM G ==> ptr_addr_only v i` by
+               gvs[MEM, ptr_use_o2_ok_def, is_pointer_preserving_op_def, SUBSET_DEF] >>
+             drule_all ld_joint_log_step >> disch_then (qspec_then `C'` strip_assume_tac) >>
+             qexistsl_tac [`t1`,`s.vs_memory`,`t.vs_memory`,`s.vs_accounts`,`t.vs_accounts`,
+                           `s.vs_transient`,`t.vs_transient`,`s.vs_immutables`,`t.vs_immutables`,
+                           `s1.vs_logs`,`t1.vs_logs`] >>
+             qpat_assum `step_inst fuel C' i t = OK t1` (fn th => simp[th]) >>
+             conj_tac >- (qpat_assum `s1 = _` (fn th => CONV_TAC (LAND_CONV (REWR_CONV th))) >>
+                          simp[venom_state_component_equality]) >>
+             qpat_assum `t1 = _` (fn th => CONV_TAC (LAND_CONV (REWR_CONV th))) >>
+             simp[venom_state_component_equality]) >>
+         Cases_on `i.inst_opcode = ISTORE`
+         >- (`MEM i (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
+             `!v. MEM (Var v) i.inst_operands ==> v NOTIN fn_pv P fn` by
+               (qpat_assum `o2_ptr_ok P fn` (mp_tac o SRULE[o2_ptr_ok_def]) >> metis_tac[]) >>
+             `!op. MEM op i.inst_operands ==> op_prov G op = NONE` by
+               (Cases >> simp[op_prov_def] >> fs[FLOOKUP_DEF, SUBSET_DEF] >> metis_tac[]) >>
+             drule_all ld_joint_istore_step >> disch_then (qspec_then `C'` strip_assume_tac) >>
+             qexistsl_tac [`t1`,`s1.vs_memory`,`t1.vs_memory`,`s.vs_accounts`,`t.vs_accounts`,
+                           `s.vs_transient`,`t.vs_transient`,`s1.vs_immutables`,`t1.vs_immutables`,
+                           `s.vs_logs`,`t.vs_logs`] >>
+             qpat_assum `step_inst fuel C' i t = OK t1` (fn th => simp[th]) >>
+             conj_tac >- (qpat_assum `s1 = _` (fn th => CONV_TAC (LAND_CONV (REWR_CONV th))) >>
+                          simp[venom_state_component_equality]) >>
+             qpat_assum `t1 = _` (fn th => CONV_TAC (LAND_CONV (REWR_CONV th))) >>
+             simp[venom_state_component_equality]) >>
+         `MEM i.inst_opcode [SSTORE;TSTORE]` by fs[MEM] >>
+         `!op. MEM op i.inst_operands ==> op_prov G op = NONE` by
+           (drule ru_drop_scalar_provenance >>
+            gvs[MEM, is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def]) >>
+         `!op. MEM op i.inst_operands ==> op_prov H op = NONE` by
+           metis_tac[ld_core_scalar_no_provenance] >>
+         drule_all ld_joint_storage_store_step >> disch_then (qspec_then `C'` strip_assume_tac) >>
+         `s1.vs_memory = s.vs_memory /\ t1.vs_memory = t.vs_memory /\
+          new_site_bytes s s1 = {}` by
+           (map_every (fn q => qpat_assum q (fn th => once_rewrite_tac[th]))
+              [`s1 = _`,`t1 = _`] >> simp[new_site_bytes_def, FLOOKUP_DEF, EXTENSION] >> metis_tac[]) >>
+         `mem_taint tn i s s1 = tn.t_mem` by
+           (gvs[MEM, mem_taint_def, step_writes_def, source_memory_write_ranges_def, range_bytes_def] >>
+            namedCases_on `i.inst_operands` ["", "p rest"] >> simp[written_taint_def] >>
+            namedCases_on `rest` ["", "q rest2"] >> simp[] >>
+            namedCases_on `rest2` ["", "r rest3"] >> simp[] >>
+            Cases_on `rest3` >> simp[]) >>
+         qexistsl_tac [`t1`,`s.vs_memory`,`t.vs_memory`,`s1.vs_accounts`,`t1.vs_accounts`,
+                       `s1.vs_transient`,`t1.vs_transient`,`s.vs_immutables`,`t.vs_immutables`,
+                       `s.vs_logs`,`t.vs_logs`] >>
+         qpat_assum `step_inst fuel C' i t = OK t1` (fn th => fs[th, ld_joint_core_def]) >>
+         conj_tac >>
+         FIRST [qpat_assum `s1 = _` (fn th => CONV_TAC (LAND_CONV (REWR_CONV th))),
+                qpat_assum `t1 = _` (fn th => CONV_TAC (LAND_CONV (REWR_CONV th)))] >>
+         simp[venom_state_component_equality]) >>
+      qpat_x_assum `step_inst fuel C' i t = OK t1` (fn th => simp[th]) >>
+      `step_prov PG G i s1 = G /\ occurrence_step a HP H i s1 = H` by
+        gvs[MEM, step_prov_def, occurrence_step_def, set_prov_def, DRESTRICT_UNIV] >>
+      `(step_taint i s s1 tn).t_var = tn.t_var /\
+       (step_taint i s s1 tn).t_mem = mem_taint tn i s s1` by
+        simp[step_taint_def, set_var_taint_def, DRESTRICT_UNIV] >>
+      gvs[ld_joint_core_def, ld_joint_local_fields_def, ld_env_agree_def, op_taint_def]) >>
+  qpat_x_assum `step_inst fuel Ck i s = _` mp_tac >>
+  gvs[MEM, step_inst_non_invoke] >>
+  asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs] >>
+  simp[exec_write2_def, AllCaseEqs()]
 QED
 
 (* 3i. External calls and creations.  Models: ld_joint_call_next,

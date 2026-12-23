@@ -935,8 +935,12 @@ Proof
   Cases_on `consume_call_outcome rq1 (w2n ro) (w2n rs) s` >>
   rename1 `consume_call_outcome rq1 _ _ s = (w1,r1)` >>
   `?out. inst.inst_outputs = [out] /\ s1 = update_var out w1 r1` by
-    (fs[Abbr `rq1`, exec_ext_call_def,
-        Excl "consume_call_outcome_eq", AllCaseEqs()] >> metis_tac[]) >>
+    (qpat_x_assum `exec_ext_call _ _ _ _ _ _ _ _ _ _ = OK _` mp_tac >>
+     qpat_x_assum `consume_call_outcome rq1 _ _ s = _` mp_tac >>
+     simp[Abbr `rq1`, exec_ext_call_def, Excl "consume_call_outcome_eq"] >>
+     Cases_on `inst.inst_outputs` >> simp[Excl "consume_call_outcome_eq"] >>
+     rename1 `inst.inst_outputs = out::outs` >>
+     Cases_on `outs` >> simp[Excl "consume_call_outcome_eq"]) >>
   (Cases_on `consume_call_outcome rq2 (w2n ro') (w2n rs) t` >>
    rename1 `consume_call_outcome rq2 _ _ t = (w2,r2)` >>
    `ld_shared_agree D s.vs_call_ctx.cc_address tn s t` by
@@ -1139,7 +1143,10 @@ Resume ld_joint_call_next[dyn]:
    lo <= dyn_floor C vs /\
    !id b c z. FLOOKUP sites id = SOME (b,c,z) ==>
      b+z <= dyn_floor C vs /\ c+z <= dyn_floor C vs` by
-    (fs[ld_joint_boundary_def, ld_dyn_floor_ok_def, Excl "consume_call_outcome_eq"] >>
+    (qhdtm_assum `ld_joint_boundary`
+       (strip_assume_tac o REWRITE_RULE [ld_joint_boundary_def]) >>
+     qpat_assum `ld_dyn_floor_ok _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [ld_dyn_floor_ok_def]) >>
      metis_tac[]) >>
   irule ld_dyn_agree_return_buffer >> simp[] >>
   qpat_x_assum `w2n rs = 0 \/ _` strip_assume_tac

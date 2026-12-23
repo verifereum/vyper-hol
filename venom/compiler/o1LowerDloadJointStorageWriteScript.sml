@@ -44,39 +44,22 @@ Proof
   rpt (IF_CASES_TAC >> gvs[]) >> metis_tac[]
 QED
 
-Theorem ld_joint_store_operands[local]:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\
-  MEM inst.inst_opcode [SSTORE; TSTORE] /\ inst.inst_operands = [kop;vop] /\
+Theorem ld_joint_store_operands:
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  (!u. MEM (Var u) inst.inst_operands ==> MEM u (fn_ir_vars func) /\ ~retpc_var func u) /\
+  (!op. MEM op inst.inst_operands ==> op_prov H op = NONE) /\
+  inst.inst_operands = [kop;vop] /\ op_taint tn kop = {} /\
   eval_operand kop s = SOME key /\ eval_operand vop s = SOME v ==>
   ?w. eval_operand kop t = SOME key /\ eval_operand vop t = SOME w /\
     word_agree_except (op_taint tn vop) v w
 Proof
   strip_tac >>
-  `!op. MEM op inst.inst_operands ==> op_prov H op = NONE` by
-    (drule ld_joint_scalar_no_provenance >> disch_then (qspec_then `ncut` mp_tac) >>
-     gvs[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def]) >>
-  `frame_reachable F vs C stk PG G tn fn inst s` by
-    metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
-  `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-   ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
-   inst.inst_opcode <> NOP` by
-    fs[decodeAbortDefsTheory.pure_decode_opcode_def,
-       decodeAbortDefsTheory.operand_only_opcode_def] >>
-  drule_all_then strip_assume_tac
-    o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
-  `op_taint tn kop = {}` by
-    (qpat_x_assum `taint_ok _ _ _ _` mp_tac >> gvs[MEM, taint_ok_def] >>
-     metis_tac[]) >>
-  `!vv. ~retpc_use_ok inst vv` by gvs[MEM, retpc_use_ok_def] >>
   `eval_operand kop s = eval_operand kop t` by
-    (irule ld_joint_operand_clean >>
-     metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc, MEM]) >>
+    (irule ld_core_operand_clean >> metis_tac[MEM]) >>
   `?w. eval_operand vop t = SOME w /\
     ld_value_agree sites (op_prov H vop) (op_taint tn vop) v w` by
-    (irule ld_joint_operand_value >>
-     metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc, MEM]) >>
+    (irule ld_core_operand_value >> metis_tac[MEM]) >>
+  `op_prov H vop = NONE` by fs[MEM] >>
   qexists_tac `w` >> gvs[ld_value_agree_def]
 QED
 
@@ -130,19 +113,22 @@ Proof
   gvs[ld_shared_agree_def]
 QED
 
-Theorem ld_joint_storage_store_step[local]:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\
+Theorem ld_joint_storage_store_step:
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  ptr_state_ok lo G tn fn inst s /\
+  (!u. MEM (Var u) inst.inst_operands ==> MEM u (fn_ir_vars func) /\ ~retpc_var func u) /\
+  (!op. MEM op inst.inst_operands ==> op_prov H op = NONE) /\
   MEM inst.inst_opcode [SSTORE; TSTORE] /\ step_inst fuel C inst s = OK s1 ==>
   ?t1. step_inst fuel C' inst t = OK t1 /\
-    ld_shared_agree D s.vs_call_ctx.cc_address (step_taint inst s s1 tn) s1 t1
+    ld_shared_agree D s.vs_call_ctx.cc_address (step_taint inst s s1 tn) s1 t1 /\
+    s1 = s with <|vs_accounts := s1.vs_accounts; vs_transient := s1.vs_transient|> /\
+    t1 = t with <|vs_accounts := t1.vs_accounts; vs_transient := t1.vs_transient|>
 Proof
   strip_tac >>
   `s.vs_call_ctx = t.vs_call_ctx` by
-    fs[ld_joint_boundary_def, ld_joint_frame_def, ld_joint_local_fields_def] >>
+    fs[ld_joint_core_def, ld_joint_local_fields_def] >>
   `ld_shared_agree D s.vs_call_ctx.cc_address tn s t` by
-    fs[ld_joint_boundary_def] >>
+    fs[ld_joint_core_def] >>
   gvs[MEM] >>
   qpat_x_assum `step_inst fuel C inst s = _` mp_tac >>
   simp[step_inst_non_invoke] >>
@@ -152,9 +138,12 @@ Proof
    rename1 `inst.inst_operands = [kop;vop]` >>
    rename1 `eval_operand kop s = SOME key` >>
    rename1 `eval_operand vop s = SOME v` >>
+   `op_taint tn kop = {}` by
+     (qpat_x_assum `ptr_state_ok _ _ _ _ _ _` mp_tac >>
+      simp[ptr_state_ok_def, taint_ok_def] >> metis_tac[]) >>
    `?w. eval_operand kop t = SOME key /\ eval_operand vop t = SOME w /\
      word_agree_except (op_taint tn vop) v w` by
-     (irule ld_joint_store_operands >> simp[] >> metis_tac[]) >>
+     (irule ld_joint_store_operands >> metis_tac[MEM]) >>
    gvs[eval_operands_def] >> simp[eval_operands_def] >>
    simp[step_taint_def, store_taint_def, imm_taint_def, adopt_reset_def] >>
    `ld_shared_agree D s.vs_call_ctx.cc_address
@@ -165,7 +154,7 @@ Proof
       (tn with t_trans := key_update tn.t_trans key (op_taint tn vop))
       (tstore key v s) (tstore key w t)` by
       (irule ld_shared_tstore >> simp[]) >>
-   gvs[ld_shared_agree_def])
+   gvs[ld_shared_agree_def, sstore_def, tstore_def, venom_state_component_equality])
 QED
 
 Theorem ld_joint_storage_store_next:
@@ -184,7 +173,20 @@ Theorem ld_joint_storage_store_next:
       (t1 with vs_inst_idx := SUC t.vs_inst_idx)
       n a U B HP (occurrence_step a HP H inst s1) sites X ts
 Proof
-  strip_tac >> drule_all ld_joint_storage_store_step >> strip_tac >>
+  strip_tac >>
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+    (irule ld_joint_nonwindow_before_decode >>
+     fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
+  drule ld_joint_scalar_operand_premises >>
+  disch_then (qspec_then `ncut` mp_tac) >>
+  impl_tac >- gvs[MEM, is_pointer_preserving_op_def, mem_read_ops_def,
+                   mem_write_ops_def, retpc_use_ok_def] >> strip_tac >>
+  `!op. MEM op inst.inst_operands ==> op_prov H op = NONE` by
+    metis_tac[ld_core_scalar_no_provenance] >>
+  drule_all ld_joint_storage_store_step >>
+  disch_then (qspec_then `C'` strip_assume_tac) >>
   `occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H` by
     metis_tac[ld_joint_source] >>
   `occurrence_annotation_ok (dyn_floor C vs) n a U B HP H stk PG G s` by
