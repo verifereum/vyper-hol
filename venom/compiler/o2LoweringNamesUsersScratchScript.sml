@@ -1458,6 +1458,27 @@ Proof
   fs[MEM_APPEND] >> rpt strip_tac >> metis_tac[MEM]
 QED
 
+Theorem restore_copy_cut_split_steps:
+  ^restore_copy_cut fn closing r v st st' /\ peak_copy_step st mid /\
+  peak_copy_step mid st' ==>
+  (not_fresh_at mid v /\
+   (!i. MEM i (added_insts mid st') ==> ~MEM (Var v) i.inst_operands) ==>
+   ^restore_copy_cut fn closing r v st mid) /\
+  (~not_fresh_at mid v /\
+   (!i. MEM i (added_insts st mid) ==> ~MEM (Var v) i.inst_operands) ==>
+   ^restore_copy_cut fn closing r v mid st')
+Proof
+  BETA_TAC >> strip_tac >>
+  drule_all_then strip_assume_tac peak_copy_steps_separate_jump_targets >>
+  `cs_extends st mid /\ cs_extends mid st'` by fs[peak_copy_step_def, peak_emit_step_def] >>
+  `fn_has_code st mid fn /\ fn_has_code mid st' fn` by metis_tac[fn_has_code_split] >>
+  `added_insts st st' = added_insts st mid ++ added_insts mid st'` by
+    metis_tac[compilerInstructionSuffixTheory.added_insts_append] >>
+  `added_labels st st' = added_labels st mid ++ added_labels mid st'` by
+    metis_tac[peak_added_labels_append] >>
+  fs[MEM_APPEND] >> metis_tac[]
+QED
+
 Triviality restore_dynarray_prefix_fence:
   prefix = dyn_copy_prefix_state st dst src cap /\
   (!x. dst = Var x ==> not_fresh_at st x) /\
