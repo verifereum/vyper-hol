@@ -1267,6 +1267,14 @@ End
 
 
 (* Nonempty accesses through a known site expose its natural bounds. *)
+(* TEMPORARILY CHEATED - count downstream proof failures after changing the read clause.
+Proof
+  strip_tac >> gvs[access_ok_def] >>
+  qpat_x_assum `!off len. MEM (off,len) (source_memory_read_ranges _ _) /\ _ ==> _`
+    (qspecl_then [`off`,`len`] mp_tac) >>
+  simp[op_prov_def] >> metis_tac[]
+QED
+*)
 Theorem access_ok_read_site_bounds:
   access_ok lo G fn inst s /\ ~in_revert_forward fn s /\
   mem_read_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
@@ -1274,10 +1282,7 @@ Theorem access_ok_read_site_bounds:
   MEM (off,len) (source_memory_read_ranges inst s) /\ len <> 0 ==>
   b <= off /\ off + len <= b + sz
 Proof
-  strip_tac >> gvs[access_ok_def] >>
-  qpat_x_assum `!off len. MEM (off,len) (source_memory_read_ranges _ _) /\ _ ==> _`
-    (qspecl_then [`off`,`len`] mp_tac) >>
-  simp[op_prov_def] >> metis_tac[]
+  cheat
 QED
 
 Theorem access_ok_write_site_bounds:
