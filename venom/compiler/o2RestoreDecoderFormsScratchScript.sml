@@ -6,6 +6,7 @@ Ancestors
   simplifyCfgMergePaths simplifyCfgBypassClosure simplifyCfgStruct
   venomPipelineRunner venomPassSchedule dretDesugarDefs irSupply
   venomInst list pred_set o1PassContract venomCompilerWf extendRestoreGeometry loweringCallBudgetHistory
+  venomInstructionPositionProps venomFnInstsProofs venomExecProofs[qualified] relation
 
 val universal_windows = ``
   \fn. !opening a mids closing r. extend_decode_window_ok fn opening a mids closing r
@@ -273,13 +274,117 @@ val reachable_restore_geometry = ``
       i.inst_outputs = [v] /\ j.inst_outputs = [v] ==> i = j)
 ``;
 
+Triviality restore_window_anchors:
+  extend_restore_ok bbs opening a mids closing r ==>
+  MEM opening bbs /\ MEM closing bbs /\ EVERY (\bb. MEM bb bbs) mids /\
+  a < LENGTH opening.bb_instructions /\ r < LENGTH closing.bb_instructions /\
+  (EL a opening.bb_instructions).inst_opcode = DALLOCA /\
+  ?v. (EL a opening.bb_instructions).inst_outputs = [v] /\
+      (EL r closing.bb_instructions).inst_operands = [Var v]
+Proof
+  simp_tac bool_ss [extend_restore_ok_def, LET_THM] >> rpt strip_tac >> metis_tac[]
+QED
+
+Triviality restore_window_label_edges:
+  ^prune_input fn /\ extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  opening <> closing ==>
+  (HD fn.fn_blocks).bb_label NOTIN set (MAP (\bb. bb.bb_label) mids) /\
+  closing.bb_label NOTIN set (MAP (\bb. bb.bb_label) mids) /\
+  !x y. fn_cfg_edge fn x y ==>
+    (y IN closing.bb_label INSERT set (MAP (\bb. bb.bb_label) mids) <=>
+      x = opening.bb_label \/ x IN set (MAP (\bb. bb.bb_label) mids))
+Proof
+  BETA_TAC >> strip_tac >> drule_then strip_assume_tac restore_window_anchors >>
+  mp_tac (Q.INST [`bbs` |-> `fn.fn_blocks`] inl_restore_window_cfg) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then (fn th => qpat_assum `extend_restore_ok _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE bool_ss [] o MATCH_MP (iffLR th))) >>
+  `~MEM closing mids` by
+    (strip_tac >>
+     `MEM (EL r closing.bb_instructions) (inl_restore_interior opening a mids closing r)` by
+       (asm_simp_tac bool_ss [inl_restore_interior_def, MEM_APPEND, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+        metis_tac[EL_MEM]) >>
+     qpat_x_assum `EVERY _ (inl_restore_interior _ _ _ _ _)`
+       (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+     disch_then (qspec_then `EL r closing.bb_instructions` mp_tac) >> simp[]) >>
+  `closing.bb_label NOTIN set (MAP (\bb. bb.bb_label) mids)` by
+    (simp[MEM_MAP] >> fs[EVERY_MEM] >> metis_tac[venomExecProofsTheory.same_label_same_block]) >>
+  `inl_restore_cfg_region fn.fn_blocks opening mids closing` by
+    (qpat_assum `~(opening = closing)` (fn neq =>
+       qpat_assum `if opening = closing then _ else _`
+         (ACCEPT_TAC o REWRITE_RULE [neq, COND_CLAUSES]))) >>
+  mp_tac inl_restore_cfg_region_by_label >>
+  impl_tac >- fs[wf_function_def] >>
+  asm_rewrite_tac[] >> simp[IN_INSERT]
+QED
+
+Triviality restore_middle_membership_at_reachable:
+  fn_entry_label fn = SOME entry /\ entry NOTIN m1 /\ entry NOTIN m2 /\
+  exit_lbl NOTIN m1 /\ exit_lbl NOTIN m2 /\
+  (!x y. fn_cfg_edge fn x y ==> (y IN exit_lbl INSERT m1 <=> x = start \/ x IN m1)) /\
+  (!x y. fn_cfg_edge fn x y ==> (y IN exit_lbl INSERT m2 <=> x = start \/ x IN m2)) ==>
+  !l. fn_reachable fn l ==> (l IN m1 <=> l IN m2)
+Proof
+  strip_tac >> asm_simp_tac bool_ss [fn_reachable_def, optionTheory.SOME_11] >>
+  ho_match_mp_tac RTC_ALT_RIGHT_INDUCT >> simp[] >>
+  rpt strip_tac >> metis_tac[IN_INSERT]
+QED
+
+Triviality restore_middle_member_by_label:
+  wf_function fn /\ EVERY (\bb. MEM bb fn.fn_blocks) blocks ==>
+  !bb. MEM bb fn.fn_blocks ==>
+    (bb.bb_label IN set (MAP (\x. x.bb_label) blocks) <=> MEM bb blocks)
+Proof
+  simp[MEM_MAP, EVERY_MEM] >>
+  metis_tac[venomExecProofsTheory.same_label_same_block]
+QED
+
 Theorem reachable_restore_window_unique:
   ^reachable_restore_geometry fn /\
   extend_restore_ok fn.fn_blocks opening a mids closing r /\
   extend_restore_ok fn.fn_blocks other b extra closing r ==>
   other = opening /\ b = a /\ set extra = set mids
 Proof
-  cheat
+  BETA_TAC >> strip_tac >>
+  qpat_assum `extend_restore_ok _ opening a mids closing r`
+    (strip_assume_tac o MATCH_MP restore_window_anchors) >>
+  qpat_assum `extend_restore_ok _ other b extra closing r`
+    (strip_assume_tac o MATCH_MP restore_window_anchors) >>
+  `MEM (EL a opening.bb_instructions) (fn_insts fn) /\
+   MEM (EL b other.bb_instructions) (fn_insts fn)` by
+    metis_tac[MEM_fn_insts, EL_MEM] >>
+  `EL a opening.bb_instructions = EL b other.bb_instructions` by
+    metis_tac[CONS_11, venomStateTheory.operand_11] >>
+  `other = opening /\ b = a` by metis_tac[fn_inst_ids_distinct_position_unique, wf_function_def] >>
+  qpat_x_assum `other = opening` SUBST_ALL_TAC >>
+  qpat_x_assum `b = a` SUBST_ALL_TAC >>
+  Cases_on `opening = closing`
+  >- (qpat_assum `opening = closing` (fn eq =>
+        map_every (fn q => qpat_assum q
+          (strip_assume_tac o SIMP_RULE bool_ss [eq, extend_restore_ok_def, LET_THM, COND_CLAUSES]))
+          [`extend_restore_ok _ _ _ mids _ _`,`extend_restore_ok _ _ _ extra _ _`]) >>
+      asm_rewrite_tac[]) >>
+  simp_tac bool_ss [] >>
+  `fn_entry_label fn = SOME (HD fn.fn_blocks).bb_label` by
+    (Cases_on `fn.fn_blocks` >> fs[fn_entry_label_def, entry_block_def]) >>
+  mp_tac (BETA_RULE restore_window_label_edges) >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  mp_tac (Q.INST [`mids` |-> `extra:basic_block list`] (BETA_RULE restore_window_label_edges)) >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  `!l. fn_reachable fn l ==>
+      (l IN set (MAP (\bb. bb.bb_label) mids) <=> l IN set (MAP (\bb. bb.bb_label) extra))` by
+    (mp_tac (Q.INST [`m1` |-> `set (MAP (\bb. bb.bb_label) mids)`,
+       `m2` |-> `set (MAP (\bb. bb.bb_label) extra)`,`entry` |-> `(HD fn.fn_blocks).bb_label`,
+       `start` |-> `opening.bb_label`,`exit_lbl` |-> `closing.bb_label`]
+       restore_middle_membership_at_reachable) >> asm_simp_tac bool_ss [IN_INSERT, MEM]) >>
+  map_every (fn q => qpat_assum q mp_tac)
+    [`!l. fn_reachable fn l ==> _`, `!bb. MEM bb fn.fn_blocks ==> fn_reachable _ _`,
+     `wf_function fn`, `EVERY _ mids`, `EVERY _ extra`] >>
+  POP_ASSUM_LIST (K ALL_TAC) >>
+  rpt strip_tac >>
+  map_every (fn blocks =>
+      mp_tac (Q.INST [`blocks` |-> blocks,`fn` |-> `fn`] restore_middle_member_by_label) >>
+      impl_tac >- asm_rewrite_tac[] >> disch_tac) [`mids`,`extra`] >>
+  simp_tac bool_ss [EXTENSION, MEM] >> fs[EVERY_MEM] >> metis_tac[]
 QED
 
 Theorem witness_decode_windows_guard:
