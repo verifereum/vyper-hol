@@ -15,6 +15,8 @@ Ancestors
   functionInlinerSiteAccessAllocation functionInlinerSiteReachFrameFmp functionInlinerSiteStep
   decodeStopReach decodeAbortDefs contextRawReachable lowerDloadRequestObservation
   o2PtrRunDriver lowerDloadDefs contextCodegenRel venomExecSemantics
+  functionInlinerSiteGuardedTaint functionInlinerSiteReachSync
+  o1LowerDloadShared o1ContractLowerDloadTaint venomState
   concretizePtrCoverageStaticMemReachability opcodeClass venomMemProps words pred_set
 Overload scoped_room[local] =
   “\vs C. mem_inv
@@ -523,6 +525,87 @@ Overload scoped_site_invariant[local] =
     o1_run_state_ok vs /\ dead_wf D /\ inliner_scoped_site_inv_at ShapeO2 lo D C vs ist /\
     scoped_windows C ==>
     inliner_scoped_site_inv_at ShapeO2 lo D (C with ctx_functions := fns) vs j”
+
+Triviality scoped_site_request_scope_at:
+  scoped_windows C /\
+  inl_scoped_checked_reachable inl_restore_interior_at vs C' stk PG G tn fn i s /\
+  inl_scoped_headroom_at (inl_restore_interior_at fn s) C' fn i s /\
+  ~cut_safe_decode_stop G tn fn s /\
+  inl_site_layout C C' id ist ist' site /\ inliner_scoped_site_inv_at shape lo D C vs ist /\
+  ctx_wf C' /\ o1_run_state_ok vs /\ dead_wf D /\ fmp_free_ctx C' /\
+  i.inst_opcode <> INVOKE /\ step_inst fuel C' i s = OK t ==>
+  inl_effect_request_scope D tn s (OK t)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  simp[inl_effect_request_scope_def] >> disch_tac >>
+  mp_tac (SPEC_ALL inl_scoped_site_checked_request_at) >>
+  BETA_TAC >> impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choosel_then [`src`,`st`,`post`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  qpat_assum `inl_effect_request_scope D st src (OK post)`
+    (mp_tac o SIMP_RULE bool_ss [inl_effect_request_scope_def, exec_result_11]) >>
+  simp[] >> strip_tac >>
+  mp_tac (Q.INST [`s` |-> `src`, `t` |-> `s`, `tn` |-> `st`, `tt` |-> `tn`]
+    (SPEC_ALL guarded_shared_storage_taint)) >>
+  asm_rewrite_tac[]
+QED
+
+Triviality scoped_site_halt_taint_at:
+  scoped_windows C /\
+  inl_scoped_checked_reachable inl_restore_interior_at vs C' stk PG G tn fn i s /\
+  inl_scoped_headroom_at (inl_restore_interior_at fn s) C' fn i s /\
+  ~cut_safe_decode_stop G tn fn s /\
+  inl_site_layout C C' id ist ist' site /\ inliner_scoped_site_inv_at shape lo D C vs ist /\
+  ctx_wf C' /\ o1_run_state_ok vs /\ dead_wf D /\ fmp_free_ctx C' ==>
+  inl_halt_taint_at D tn i s
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  PURE_REWRITE_TAC [inl_halt_taint_at_def, LET_THM] >> BETA_TAC >>
+  qx_gen_tac `t` >> disch_tac >>
+  `i.inst_opcode <> INVOKE` by
+    (drule opcodeClassTheory.step_inst_base_halt_opcodes >> simp[MEM] >> strip_tac >> gvs[]) >>
+  `step_inst 0 C' i s = Halt t` by
+    (drule step_inst_non_invoke >> disch_then (PURE_ONCE_REWRITE_TAC o single) >>
+     first_assum ACCEPT_TAC) >>
+  mp_tac (Q.INST [`fuel` |-> `0`] (SPEC_ALL inl_scoped_site_checked_final_at)) >>
+  BETA_TAC >> impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choosel_then [`sh`,`st`,`R`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  qpat_assum `inl_reach_shared_taint _ _`
+    (MAP_EVERY assume_tac o CONJUNCTS o PURE_REWRITE_RULE [inl_reach_shared_taint_def]) >>
+  mp_tac (Q.INST [`s` |-> `sh`,`tn` |-> `st`,`tt` |-> `step_taint i s t tn`]
+    (SPEC_ALL guarded_shared_storage_taint)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  strip_tac >> asm_rewrite_tac[] >> conj_tac
+  >- (drule_all ld_shared_immutables_observe >> strip_tac >>
+      irule dead_imm_taint_transport >> goal_assum drule >> metis_tac[]) >>
+  irule dead_ret_taint_transport >> goal_assum drule >>
+  fs[SUBSET_DEF] >> metis_tac[]
+QED
+
+Theorem inl_scoped_site_ordinary_at:
+  scoped_windows C /\
+  inl_scoped_checked_reachable inl_restore_interior_at vs C' stk PG G tn fn i s /\
+  inl_scoped_headroom_at (inl_restore_interior_at fn s) C' fn i s /\
+  ~cut_safe_decode_stop G tn fn s /\
+  inl_site_layout C C' id ist ist' site /\ inliner_scoped_site_inv_at shape lo D C vs ist /\
+  inliner_shape_ok_at shape C' /\ o1_run_state_ok vs /\ dead_wf D /\ fmp_free_ctx C' ==>
+  (~in_revert_forward fn s ==> access_ok lo G fn i s) /\ taint_ok fn tn i s /\
+  dload_offset_ok C' fn i s /\ inl_halt_taint_at D tn i s /\
+  (!fuel post. active_inst fn i s /\ i.inst_opcode <> INVOKE /\
+    step_inst fuel C' i s = OK post ==> inl_effect_request_scope D tn s (OK post))
+Proof
+  BETA_TAC >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `ctx_wf C'` by drule_then ACCEPT_TAC functionInlinerOriginTheory.inliner_shape_ctx_wf_at >>
+  mp_tac (SPEC_ALL inl_scoped_site_prefix_state_at) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (CONJUNCTS_THEN2 assume_tac (qspec_then `fn` assume_tac)) >>
+  asm_rewrite_tac[] >> rpt conj_tac
+  >- metis_tac[]
+  >- (mp_tac (SPEC_ALL inl_scoped_site_checked_dload_at) >> asm_rewrite_tac[])
+  >- (mp_tac (BETA_RULE (SPEC_ALL scoped_site_halt_taint_at)) >> asm_rewrite_tac[]) >>
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  mp_tac (BETA_RULE (Q.INST [`t` |-> `post`] (SPEC_ALL scoped_site_request_scope_at))) >>
+  asm_rewrite_tac[]
+QED
 
 (* The selected splice's unchecked shape and checked-point obligations. *)
 Theorem inl_scoped_site_close_at:
