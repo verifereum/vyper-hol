@@ -603,7 +603,41 @@ Theorem ru_drop_alloca_walk:
       drop_aligned vs Ck C' lo D stk PG G1 tn1 fn j s1 stk' PG' G' tn' fn' t /\
       ~^(after_copy ``fn:ir_function`` ``s1:venom_state``)
 Proof
-  cheat
+  strip_tac >> completeInduct_on `m` >> rpt gen_tac >> strip_tac >>
+  Cases_on `MEM i (fn_insts fn')`
+  >- (`o1_ctx_shape_at ShapeO2 Ck /\ o1_ctx_shape_at ShapeO2 C'` by
+        metis_tac[ru_drop_statics] >>
+      `frame_reachable F vs Ck stk PG G tn fn i s` by
+        metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
+      `MEM fn Ck.ctx_functions` by metis_tac[frame_reachable_functions_member] >>
+      qpat_assum `drop_aligned _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+        (strip_assume_tac o REWRITE_RULE [drop_aligned_def]) >>
+      `MEM fn' C'.ctx_functions` by metis_tac[venomInstTheory.lookup_function_MEM] >>
+      `wf_function fn /\ wf_function fn'` by fs[o1_ctx_shape_at_def,EVERY_MEM,o1_fn_shape_at_def] >>
+      `?b. lookup_block s.vs_current_bb fn.fn_blocks = SOME b /\ get_instruction b s.vs_inst_idx = SOME i` by
+        (irule lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> fs[wf_function_def]) >>
+      `?b. lookup_block t.vs_current_bb fn'.fn_blocks = SOME b /\ get_instruction b t.vs_inst_idx = SOME j` by
+        (irule lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> fs[wf_function_def]) >>
+      `drop_control fn fn' s t` by gvs[drop_boundary_def,drop_frame_def] >>
+      `i = j` by
+        (gvs[drop_control_def,get_instruction_def,AllCaseEqs()] >>
+         mp_tac (Q.ISPECL [`b.bb_instructions`,`\k:instruction. MEM k (fn_insts fn')`,`s.vs_inst_idx`] filter_take_el) >> simp[]) >>
+      qexistsl_tac [`G`,`tn`,`s`] >> gvs[]) >>
+  mp_tac (Q.INST [`C` |-> `C`,`C'` |-> `C'`,`Ck` |-> `Ck`,`vs` |-> `vs`,
+    `lo` |-> `lo`,`D` |-> `D`,`rpolicy` |-> `rpolicy`,`view` |-> `view`] ru_drop_alloca_skip) >>
+  impl_tac >- simp[] >>
+  disch_then (qspecl_then
+    [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,`stk'`,`PG'`,`G'`,`tn'`,`fn'`,`t`] mp_tac) >> simp[] >>
+  impl_tac >- fs[] >> strip_tac >>
+  rename1 `s_next.vs_inst_idx = SUC s.vs_inst_idx` >>
+  rename1 `active_inst fn next s_next` >>
+  rename1 `drop_aligned _ _ _ _ _ stk PG Gnext tnnext fn next s_next stk' PG' G' tn' fn' t` >>
+  first_x_assum (qspec_then `LENGTH bb.bb_instructions - s_next.vs_inst_idx` mp_tac) >>
+  impl_tac >- (gvs[drop_aligned_def,drop_boundary_def,drop_frame_def,drop_control_def] >> decide_tac) >>
+  disch_then (qspecl_then [`stk`,`PG`,`Gnext`,`tnnext`,`fn`,`next`,`s_next`,`stk'`,`PG'`,`G'`,`tn'`,`fn'`,`j`,`t`,`bb`] mp_tac) >> fs[] >>
+  impl_tac >- (rpt gen_tac >>
+    qpat_x_assum `!bb b e. lookup_block s_next.vs_current_bb fn.fn_blocks = SOME bb ==> _`
+      (qspecl_then [`bb`,`b`,`e`] mp_tac) >> fs[]) >> simp[]
 QED
 
 (* 2. The run's entry and block entry, both ways, and the walk over
