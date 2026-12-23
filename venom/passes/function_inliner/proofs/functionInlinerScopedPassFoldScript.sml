@@ -33,23 +33,38 @@ Proof
   fs[EVERY_MEM, inliner_fn_row_def] >> metis_tac[]
 QED
 
+Overload scoped_windows[local] =
+  “\C. !f b a m k r.
+    MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==>
+    extend_decode_window_ok f b a m k r”
+
 Overload scoped_context_result[local] =
-  “!D C vs threshold C'.
+  “\C. !D vs threshold C'.
       C' = function_inliner_ctx threshold C /\
       o1_run_state_ok vs /\ dead_wf D /\
       inliner_stage_inv_at ShapeO2 D C vs /\ inliner_scoped_input_guard C /\
-      inliner_o2_input_memory_ok_at F C vs /\
+      inliner_o2_input_memory_ok_at F C vs /\ scoped_windows C /\
       inlined_allocas_fit vs C' /\ inlined_dallocas_fit vs C' /\ scoped_room vs C' ==>
       ctx_sim D C C' vs vs /\ ?k. inliner_site_inv_at ShapeO2 D C' vs k”
 
+Overload scoped_pass_result[local] =
+  “\C. !D vs threshold C'.
+    C' = function_inliner_ctx threshold C /\
+    o1_run_state_ok vs /\ dead_wf D /\
+    inliner_stage_inv_at ShapeO2 D C vs /\ inliner_scoped_input_guard C /\
+    inliner_o2_input_memory_ok_at F C vs /\
+    inlined_allocas_fit vs C' /\ inlined_dallocas_fit vs C' /\
+    mem_inv (\ctx fn inst s.
+      s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254 /\
+      (ctx_has_dalloca ctx ==> w2n s.vs_fmp < 2 ** 254)) C' vs ==>
+    ctx_sim D C C' vs vs /\ inliner_stage_inv_at ShapeO2 D C' vs”
+
 Theorem inliner_o2_pass_from_scoped_context:
-  scoped_context_result ==>
-  function_inliner_pass_correct_for_guard_at inliner_scoped_input_guard F ShapeO2
+  scoped_windows C /\ scoped_context_result C ==> scoped_pass_result C
 Proof
-  strip_tac >>
-  simp_tac (srw_ss()) [function_inliner_pass_correct_for_guard_at_def, LET_THM,
-                       GSYM inliner_stage_inv_at_f_def] >>
+  BETA_TAC >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   rpt gen_tac >> strip_tac >>
+  qpat_x_assum `C' = function_inliner_ctx threshold C` SUBST_ALL_TAC >>
   `scoped_room vs (function_inliner_ctx threshold C)` by
     (fs[mem_inv_raw_reachable] >>
      simp[inl_scoped_headroom_at_def] >>
@@ -59,7 +74,7 @@ Proof
   `mem_inv (\ctx fn i s. s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254)
      (function_inliner_ctx threshold C) vs` by
     (fs[mem_inv_raw_reachable] >> metis_tac[]) >>
-  first_x_assum (qspecl_then [`D`, `C`, `vs`, `threshold`,
+  first_x_assum (qspecl_then [`D`, `vs`, `threshold`,
     `function_inliner_ctx threshold C`] mp_tac) >>
   simp[] >> strip_tac >> simp[] >>
   drule_all_then ACCEPT_TAC inliner_o2_stage_inv_from_site
@@ -67,11 +82,6 @@ QED
 
 Overload scoped_fits[local] =
   “\vs C. inlined_frames_fit vs C /\ inlined_dallocas_fit vs C /\ scoped_room vs C”
-
-Overload scoped_windows[local] =
-  “\C. !f b a m k r.
-    MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==>
-    extend_decode_window_ok f b a m k r”
 
 Overload scoped_entry[local] =
   “!D C vs threshold.
@@ -82,11 +92,6 @@ Overload scoped_entry[local] =
         function_inliner_loop (LENGTH C.ctx_functions) C walk threshold ist /\
       EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) walk /\
       inliner_scoped_site_inv_at ShapeO2 lo D C vs ist”
-
-Overload scoped_entry_windows[local] =
-  “!D C vs. o1_run_state_ok vs /\ inliner_stage_inv_at ShapeO2 D C vs /\
-    inliner_scoped_input_guard C /\ inliner_o2_input_memory_ok_at F C vs ==>
-    scoped_windows C”
 
 Overload scoped_output_site_inv[local] =
   “!lo D C vs ist. inliner_scoped_site_inv_at ShapeO2 lo D C vs ist /\
@@ -103,14 +108,11 @@ Overload scoped_loop[local] =
     (scoped_fits vs C' ==> scoped_fits vs C /\ ctx_sim D C C' vs vs)”
 
 Theorem inliner_o2_context_from_scoped_loop:
-  scoped_entry /\ scoped_entry_windows /\ scoped_loop /\ scoped_output_site_inv ==>
-  scoped_context_result
+  scoped_entry /\ scoped_windows C /\ scoped_loop /\ scoped_output_site_inv ==>
+  scoped_context_result C
 Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  BETA_TAC >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `scoped_windows C` by
-    (qpat_x_assum `!D C vs. _ ==> scoped_windows C`
-       (qspecl_then [`D`,`C`,`vs`] mp_tac) >> simp[]) >>
   qpat_x_assum `!D C vs threshold. _ ==> ?walk ist lo. _`
     (qspecl_then [`D`,`C`,`vs`,`threshold`] mp_tac) >>
   asm_rewrite_tac[] >> disch_then (qx_choosel_then [`walk`,`ist`,`lo`]
@@ -586,10 +588,10 @@ Proof
 QED
 
 Theorem inliner_o2_pass_from_scoped_sites:
-  scoped_entry_seed /\ scoped_entry_windows /\ scoped_output_site_inv /\
+  scoped_entry_seed /\ scoped_windows C /\ scoped_output_site_inv /\
   scoped_layout /\ scoped_site_invariant /\ scoped_site_fit_back /\
   scoped_snapshot_calls /\ scoped_snapshot_prune /\ scoped_removal_inv_fit ==>
-  function_inliner_pass_correct_for_guard_at inliner_scoped_input_guard F ShapeO2
+  scoped_pass_result C
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `scoped_entry` by
@@ -606,7 +608,7 @@ Proof
     (mp_tac inliner_o2_round_from_candidate_removal >> asm_rewrite_tac[]) >>
   `scoped_loop` by
     (mp_tac inliner_o2_loop_from_scoped_round >> asm_rewrite_tac[]) >>
-  `scoped_context_result` by
-    (mp_tac inliner_o2_context_from_scoped_loop >> asm_rewrite_tac[]) >>
-  mp_tac inliner_o2_pass_from_scoped_context >> asm_rewrite_tac[]
+  `scoped_context_result C` by
+    (mp_tac (Q.INST [`C` |-> `C`] (SPEC_ALL inliner_o2_context_from_scoped_loop)) >> asm_rewrite_tac[]) >>
+  mp_tac (SPEC_ALL inliner_o2_pass_from_scoped_context) >> asm_rewrite_tac[]
 QED
