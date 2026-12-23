@@ -806,6 +806,200 @@ Proof
   cheat
 QED
 
+val typed_assert_location = ``
+  \fn i. ?bb k.
+    lookup_block bb.bb_label fn.fn_blocks = SOME bb /\
+    get_instruction bb (k + 3) = SOME i /\
+    (EL k bb.bb_instructions).inst_opcode = MLOAD /\
+    (EL (k + 1) bb.bb_instructions).inst_opcode = GT /\
+    (EL (k + 2) bb.bb_instructions).inst_opcode = ISZERO
+``;
+
+val typed_assert_action = ``
+  \act. !s. cs_extends s (SND (act s)) /\
+    !fn. fn_has_code s (SND (act s)) fn ==>
+      EVERY (\i. i.inst_opcode = ASSERT ==> ^typed_assert_location fn i)
+        (added_insts s (SND (act s)))
+``;
+
+val typed_assert_result_action = inst [alpha |-> beta] typed_assert_action;
+val typed_assert_operand_action = inst [alpha |-> ``:operand``] typed_assert_action;
+val typed_assert_unit_action = inst [alpha |-> ``:unit``] typed_assert_action;
+
+Triviality typed_assert_no_assert:
+  (!s. ci_mono s (SND (act s)) /\
+    EVERY (\i. i.inst_opcode <> ASSERT) (added_insts s (SND (act s)))) ==>
+  ^typed_assert_action act
+Proof
+  simp[ci_mono_def, EVERY_MEM] >> metis_tac[]
+QED
+
+Triviality typed_assert_bind:
+  ^typed_assert_action m /\ (!v. ^typed_assert_result_action (k v)) ==>
+  ^typed_assert_result_action (comp_bind m k)
+Proof
+  simp_tac bool_ss [] >> strip_tac >> gen_tac >>
+  Cases_on `m s` >> rename1 `m s = (v,t)` >>
+  qpat_x_assum `!st. cs_extends st _ /\ _` (qspec_then `s` mp_tac) >>
+  qpat_x_assum `!v st. cs_extends st _ /\ _` (qspecl_then [`v`,`t`] mp_tac) >>
+  asm_simp_tac bool_ss [comp_bind_def, LET_THM, pairTheory.ELIM_UNCURRY, pairTheory.FST, pairTheory.SND] >>
+  rpt strip_tac
+  >- (irule cs_extends_trans >> qexists_tac `t` >> asm_rewrite_tac[]) >>
+  qspecl_then [`s`,`t`,`SND (k v t)`,`fn`] mp_tac fn_has_code_split >>
+  asm_simp_tac bool_ss [] >> strip_tac >>
+  drule_all added_insts_append >> disch_then SUBST1_TAC >>
+  simp[EVERY_APPEND]
+QED
+
+Triviality typed_assert_ignore_bind:
+  ^typed_assert_unit_action m /\ ^typed_assert_action k ==>
+  ^typed_assert_action (comp_ignore_bind m k)
+Proof
+  `comp_ignore_bind m k = comp_bind m (\u. k)` by
+    simp[FUN_EQ_THM, comp_ignore_bind_def, comp_bind_def] >>
+  strip_tac >> pop_assum mp_tac >>
+  qpat_x_assum `comp_ignore_bind _ _ = _` SUBST1_TAC >>
+  simp_tac bool_ss [] >> strip_tac >>
+  MATCH_MP_TAC (SIMP_RULE bool_ss [] typed_assert_bind) >>
+  RULE_ASSUM_TAC (SIMP_RULE bool_ss []) >> simp[]
+QED
+
+Triviality typed_assert_dyn_prefix:
+  ^typed_assert_operand_action
+    (do length <- emit_op MLOAD [src];
+        too_long <- emit_op GT [length;Lit (n2w cap)];
+        fits <- emit_op ISZERO [too_long];
+        emit_void ASSERT [fits];
+        comp_return length
+     od)
+Proof
+  simp_tac bool_ss [comp_bind_def, comp_ignore_bind_def, comp_return_def, LET_THM] >>
+  gen_tac >> rpt (pairarg_tac >> simp[]) >>
+  rename1 `emit_op MLOAD [src] s0 = (len,s1)` >>
+  rename1 `emit_op GT _ s1 = (gt,s2)` >>
+  rename1 `emit_op ISZERO _ s2 = (fits,s3)` >>
+  rename1 `emit_void ASSERT _ s3 = (u,s4)` >> Cases_on `u` >>
+
+  map_every (fn q => qpat_assum q
+    (strip_assume_tac o MATCH_MP (SPEC_ALL added_insts_emit_op)))
+    [`emit_op MLOAD _ _ = _`, `emit_op GT _ _ = _`, `emit_op ISZERO _ _ = _`] >>
+  drule_then strip_assume_tac added_insts_emit_void >>
+  map_every (fn q => qpat_assum q
+    (strip_assume_tac o MATCH_MP (SPEC_ALL emit_op_extends)))
+    [`emit_op MLOAD _ _ = _`, `emit_op GT _ _ = _`, `emit_op ISZERO _ _ = _`] >>
+  drule_then strip_assume_tac (SPEC_ALL emit_void_extends) >>
+  map_every (fn q => qpat_assum q
+    (strip_assume_tac o MATCH_MP (SPEC_ALL emitted_insts_emit_op_local)))
+    [`emit_op MLOAD _ _ = _`, `emit_op GT _ _ = _`, `emit_op ISZERO _ _ = _`] >>
+  drule_then strip_assume_tac emitted_insts_emit_void >>
+  fs[ci_mono_def, same_blocks_def] >>
+  `cs_extends s0 s2 /\ cs_extends s0 s3 /\ cs_extends s0 s4` by metis_tac[cs_extends_trans] >>
+  asm_rewrite_tac[] >> gen_tac >> strip_tac >>
+  `s4.cs_current_bb = s0.cs_current_bb` by metis_tac[] >>
+  qabbrev_tac `insts = added_insts s0 s1 ++ added_insts s1 s2 ++
+    added_insts s2 s3 ++ added_insts s3 s4` >>
+  `s4.cs_current_insts = s0.cs_current_insts ++ insts /\
+    added_insts s0 s4 = insts` by
+    (conj_tac >- (fs[Abbr `insts`, APPEND_ASSOC]) >>
+     map_every (fn (x,y) =>
+       mp_tac (Q.INST [`a` |-> `s0`, `b` |-> x, `c` |-> y] added_insts_append) >>
+       asm_rewrite_tac[] >> strip_tac) [(`s1`,`s2`),(`s2`,`s3`),(`s3`,`s4`)] >>
+     rw[Abbr `insts`, APPEND_ASSOC]) >>
+  drule_all_then strip_assume_tac fn_has_code_same_block >>
+  simp_tac bool_ss [] >> gvs[Abbr `insts`, mk_inst_def] >>
+  qexistsl_tac [`bb`,`LENGTH s0.cs_current_insts`] >>
+  drule simplifyCfgDefsTheory.lookup_block_member_label >> strip_tac >>
+  qpat_x_assum `!i. i < 4 ==> _`
+    (fn th => map_every (fn i => mp_tac (Q.SPEC i th)) [`0`,`1`,`2`,`3`]) >>
+  simp[get_instruction_def, AllCaseEqs()]
+QED
+
+Triviality typed_assert_dyn_then:
+  (!length. ^typed_assert_unit_action (k length)) ==>
+  ^typed_assert_unit_action
+    (do length <- emit_op MLOAD [src];
+        too_long <- emit_op GT [length;Lit (n2w cap)];
+        fits <- emit_op ISZERO [too_long];
+        emit_void ASSERT [fits];
+        k length
+     od)
+Proof
+  `(do length <- emit_op MLOAD [src];
+       too_long <- emit_op GT [length;Lit (n2w cap)];
+       fits <- emit_op ISZERO [too_long];
+       emit_void ASSERT [fits];
+       k length od) =
+    comp_bind
+      (do length <- emit_op MLOAD [src];
+          too_long <- emit_op GT [length;Lit (n2w cap)];
+          fits <- emit_op ISZERO [too_long];
+          emit_void ASSERT [fits];
+          comp_return length od) k` by
+    simp[comp_ignore_bind_def, comp_bind_assoc, fragFuelTheory.comp_bind_return] >>
+  pop_assum SUBST1_TAC >> simp_tac bool_ss [] >> strip_tac >>
+  ho_match_mp_tac (SIMP_RULE bool_ss [] typed_assert_bind) >>
+  RULE_ASSUM_TAC (SIMP_RULE bool_ss []) >> asm_rewrite_tac[] >>
+  MATCH_ACCEPT_TAC (SIMP_RULE bool_ss [] typed_assert_dyn_prefix)
+QED
+
+Triviality typed_assert_emitted:
+  (opc <> ASSERT ==> ^typed_assert_operand_action (emit_op opc ops)) /\
+  (opc <> ASSERT ==> ^typed_assert_unit_action (emit_void opc ops)) /\
+  (opc <> ASSERT ==> ^typed_assert_unit_action (emit_inst opc ops outs))
+Proof
+  simp_tac bool_ss [] >> rpt conj_tac >> strip_tac >>
+  ho_match_mp_tac (SIMP_RULE bool_ss [] typed_assert_no_assert) >> gen_tac
+  >- (Cases_on `emit_op opc ops s` >> drule_then strip_assume_tac added_insts_emit_op >> simp[mk_inst_def])
+  >- (Cases_on `emit_void opc ops s` >> drule_then strip_assume_tac added_insts_emit_void >> simp[mk_inst_def]) >>
+  Cases_on `emit_inst opc ops outs s` >> drule_then strip_assume_tac added_insts_emit_inst >> simp[mk_inst_def]
+QED
+
+Triviality typed_assert_fresh_var:
+  ^(inst [alpha |-> ``:string``] typed_assert_action) fresh_var
+Proof
+  simp_tac bool_ss [] >>
+  ho_match_mp_tac (SIMP_RULE bool_ss [] typed_assert_no_assert) >>
+  simp[ci_mono_fresh_var] >>
+  simp[fresh_var_def, added_insts_def, state_insts_def, all_blocks_def] >>
+  rewrite_tac[GSYM LENGTH_APPEND, DROP_LENGTH_NIL] >> simp[]
+QED
+
+val typed_assert_nonemitting =
+  [added_insts_return_every, added_insts_fresh_label_every, added_insts_new_block_every];
+
+fun typed_assert_step g =
+  (FIRST [ho_match_mp_tac (SIMP_RULE bool_ss [] typed_assert_dyn_then),
+    FIRST (map (fn th => ho_match_mp_tac (SIMP_RULE bool_ss [] th) >> simp[] >> NO_TAC)
+      (CONJUNCTS typed_assert_emitted)),
+    MATCH_ACCEPT_TAC (SIMP_RULE bool_ss [] typed_assert_fresh_var),
+    ho_match_mp_tac (SIMP_RULE bool_ss [] typed_assert_bind),
+    ho_match_mp_tac (SIMP_RULE bool_ss [] typed_assert_ignore_bind),
+    first_assum (MATCH_ACCEPT_TAC o SIMP_RULE bool_ss []),
+    ho_match_mp_tac (SIMP_RULE bool_ss [] typed_assert_no_assert) >>
+      simp typed_assert_nonemitting >> NO_TAC]) g;
+
+Triviality typed_assert_primitives:
+  (!dst src n. ^typed_assert_unit_action (compile_copy_memory dst src n)) /\
+  (!dst src bytes. ^typed_assert_unit_action (compile_copy_memory_dynamic dst src bytes)) /\
+  (!base off. ^typed_assert_operand_action (compile_with_byte_offset base off)) /\
+  (!src dst. ^typed_assert_unit_action (compile_store_bytestring src dst))
+Proof
+  simp_tac bool_ss [] >> rpt conj_tac
+  >- (ntac 3 gen_tac >> Cases_on `n` >> simp_tac bool_ss [compile_copy_memory_def] >> typed_assert_step)
+  >- (ntac 3 gen_tac >> simp_tac bool_ss [compile_copy_memory_dynamic_def] >> typed_assert_step)
+  >- (ntac 2 gen_tac >> simp_tac bool_ss [compile_with_byte_offset_def] >> IF_CASES_TAC >> typed_assert_step) >>
+  ntac 2 gen_tac >> REWRITE_TAC [compile_store_bytestring_def, compile_bytestring_copy_len_def] >>
+  rpt (FIRST [typed_assert_step, conj_tac, gen_tac]) >> simp[]
+QED
+
+fun typed_assert_arms g =
+  (rpt (FIRST [CHANGED_TAC (simp_tac bool_ss []),
+      MATCH_ACCEPT_TAC (SIMP_RULE bool_ss [] (CONJUNCT1 typed_assert_primitives)),
+      typed_assert_step, CHANGED_TAC (simp_tac bool_ss [comp_ignore_bind_def]),
+      conj_tac, gen_tac, (IF_CASES_TAC >> fs[])]) >>
+   simp[]) g;
+
+
 val typed_stage_site = ``
   \ce src sty elem sa scratch sf fn opening a mids closing r src_base off src_elem dst_elem sc sc'.
     sty <> elem /\
@@ -994,7 +1188,6 @@ Proof
 QED
 
 val typed_unit_writer = inst [alpha |-> ``:unit``] typed_writer_action;
-
 fun typed_writer_ih pat sizes =
   qpat_assum pat (qspecl_then sizes mp_tac) >>
   impl_tac >- (asm_rewrite_tac[] >> simp[]) >>
@@ -1007,6 +1200,80 @@ fun typed_writer_struct_ih ty size =
   asm_simp_tac bool_ss [optionTheory.option_case_def, LET_THM,
     pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND, pairTheory.pair_case_thm] >>
   typed_writer_tac [typed_writer_offset];
+
+Theorem typed_store_assert_load_positions:
+  (!ce dst dty src sty. acyclic_struct_metadata ce.ce_struct_fields ==>
+    ^typed_assert_unit_action (compile_store_memory_typed ce dst dty src sty)) /\
+  (!ce dst src dts sts doff soff. acyclic_struct_metadata ce.ce_struct_fields ==>
+    ^typed_assert_unit_action (compile_typed_copy_fields ce dst src dts sts doff soff)) /\
+  (!ce dst dt src st n. acyclic_struct_metadata ce.ce_struct_fields ==>
+    ^typed_assert_unit_action (compile_copy_sarray_typed ce dst dt src st n)) /\
+  (!ce dst dt cap src st. acyclic_struct_metadata ce.ce_struct_fields ==>
+    ^typed_assert_unit_action (compile_copy_dynarray_typed ce dst dt cap src st)) /\
+  (!ce dst src dfs sfs doff soff. acyclic_struct_metadata ce.ce_struct_fields ==>
+    ^typed_assert_unit_action (compile_struct_typed_copy ce dst src dfs sfs doff soff))
+Proof
+  ho_match_mp_tac compile_store_memory_typed_ind >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >> disch_tac >>
+      PURE_ONCE_REWRITE_TAC [compile_store_memory_typed_def] >>
+      IF_CASES_TAC >- typed_assert_arms >>
+      IF_CASES_TAC >- (simp_tac bool_ss [] >>
+        MATCH_ACCEPT_TAC (SIMP_RULE bool_ss [] (cj 4 typed_assert_primitives))) >>
+      Cases_on `dty` >> Cases_on `sty` >> simp_tac (srw_ss ()) [] >> fs[] >>
+      FIRST [MATCH_ACCEPT_TAC (SIMP_RULE (srw_ss ()) [] (cj 1 typed_assert_primitives)),
+        first_assum ACCEPT_TAC,
+        qmatch_goalsub_rename_tac `bound_CASE src_len _ _` >>
+        Cases_on `src_len` >> fs[] >>
+        qmatch_goalsub_rename_tac `bound_CASE dst_len _ _` >>
+        Cases_on `dst_len` >> fs[] >>
+        FIRST [first_assum ACCEPT_TAC,
+          MATCH_ACCEPT_TAC (SIMP_RULE (srw_ss ()) [] (cj 1 typed_assert_primitives))]]) >>
+  conj_tac >- (rpt gen_tac >> disch_tac >> PURE_REWRITE_TAC [compile_store_memory_typed_def] >> typed_assert_arms) >>
+  conj_tac >- (rpt gen_tac >> disch_tac >> PURE_REWRITE_TAC [compile_store_memory_typed_def] >> typed_assert_arms) >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >> disch_tac >>
+      typed_writer_ih `!ds ss dp sp. _` [`type_memory_bytes ce dty`,`type_memory_bytes ce sty`] >>
+      typed_writer_ih `!ds ss. _` [`type_memory_bytes ce dty`,`type_memory_bytes ce sty`] >>
+      PURE_ONCE_REWRITE_TAC [compile_store_memory_typed_def] >>
+      asm_simp_tac bool_ss [LET_THM] >>
+      assume_tac (SIMP_RULE bool_ss [] (cj 3 typed_assert_primitives)) >> typed_assert_arms) >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >> disch_tac >>
+      rename1 `compile_copy_sarray_typed ce dst dt src st n` >>
+      Cases_on `type_memory_bytes ce dt = type_memory_bytes ce st /\
+        ~is_abi_dynamic ce.ce_struct_fields dt`
+      >- (PURE_ONCE_REWRITE_TAC [compile_store_memory_typed_def] >>
+          asm_simp_tac bool_ss [LET_THM] >> typed_assert_arms) >>
+      typed_writer_ih `!ds ss dp sp. _` [`type_memory_bytes ce dt`,`type_memory_bytes ce st`] >>
+      PURE_ONCE_REWRITE_TAC [compile_store_memory_typed_def] >>
+      asm_simp_tac bool_ss [LET_THM] >> typed_assert_arms) >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >> disch_tac >>
+      rename1 `compile_copy_dynarray_typed ce dst dt cap src st` >>
+      Cases_on `dt = st`
+      >- (PURE_ONCE_REWRITE_TAC [compile_store_memory_typed_def] >>
+          asm_simp_tac bool_ss [LET_THM] >>
+          assume_tac (SIMP_RULE bool_ss [] (cj 2 typed_assert_primitives)) >> typed_assert_arms) >>
+      typed_writer_ih `!ds ss dp sp. _` [`type_memory_bytes ce dt`,`type_memory_bytes ce st`] >>
+      PURE_ONCE_REWRITE_TAC [compile_store_memory_typed_def] >>
+      asm_simp_tac bool_ss [LET_THM] >> typed_assert_arms) >>
+  conj_tac >- (rpt gen_tac >> disch_tac >> PURE_REWRITE_TAC [compile_store_memory_typed_def] >> typed_assert_arms) >>
+  rpt gen_tac >> strip_tac >> disch_tac >>
+  PURE_ONCE_REWRITE_TAC [compile_store_memory_typed_def] >>
+  assume_tac (cj 3 typed_assert_primitives) >>
+  Cases_on `ALOOKUP sfs name`
+  >- (typed_writer_ih `!t n dp sp. _` [`dty`,`dst_sz`] >>
+      typed_writer_ih `!t n. _` [`dty`,`dst_sz`] >>
+      asm_simp_tac bool_ss [optionTheory.option_case_def, LET_THM,
+    pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND, pairTheory.pair_case_thm] >> typed_assert_arms) >>
+  rename1 `ALOOKUP sfs name = SOME pair` >> PairCases_on `pair` >>
+  rename1 `ALOOKUP sfs name = SOME (src_ty,src_sz)` >>
+  typed_writer_ih `!t n dp sp. _` [`src_ty`,`src_sz`] >>
+  typed_writer_ih `!t n. _` [`src_ty`,`src_sz`] >>
+  asm_simp_tac bool_ss [optionTheory.option_case_def, LET_THM,
+    pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND, pairTheory.pair_case_thm] >> typed_assert_arms
+QED
 
 Triviality typed_copy_writes_minted:
   (!ce dst dty src sty. acyclic_struct_metadata ce.ce_struct_fields ==>
