@@ -7387,8 +7387,63 @@ Theorem ru_drop_runner:
   ^drop_input /\ ^lo_facts /\ ^drop_stop_clause /\ ^drop_revert_clause ==>
   ^run_conclusion
 Proof
-  cheat
+  disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
+  `^(List.nth (strip_conj run_conclusion,2))` by suspend "event_prefix" >>
+  `^(list_mk_conj (List.take (strip_conj run_conclusion,2)))` by cheat >>
+  fs[]
 QED
+
+Resume ru_drop_runner[event_prefix]:
+  mp_tac (Q.INST [`C` |-> `C`,`Ck` |-> `Ck`,`C'` |-> `C'`,`vs` |-> `vs`,
+    `lo` |-> `lo`,`D` |-> `D`,`rpolicy` |-> `rpolicy`,`view` |-> `view`] (cj 2 ru_drop_events_mutual)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  mp_tac (Q.INST [`C` |-> `C`,`Ck` |-> `Ck`,`C'` |-> `C'`,`vs` |-> `vs`,
+    `lo` |-> `lo`,`D` |-> `D`,`rpolicy` |-> `rpolicy`,`view` |-> `view`] (cj 1 ru_drop_entry)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  `o1_ctx_shape_at ShapeO2 Ck /\ o1_ctx_shape_at ShapeO2 C' /\
+   C'.ctx_entry = Ck.ctx_entry /\
+   (!name fn. lookup_function name Ck.ctx_functions = SOME fn ==>
+     ?fn'. lookup_function name C'.ctx_functions = SOME fn' /\
+           unused_alloca_drop fn fn' /\ fn_entry_label fn' = fn_entry_label fn)` by
+    metis_tac[ru_drop_statics] >>
+  rpt gen_tac >> strip_tac >>
+  `lbl' = lbl` by metis_tac[optionTheory.SOME_11] >>
+  qpat_x_assum `lbl' = lbl` SUBST_ALL_TAC >>
+  `MEM fn Ck.ctx_functions /\ MEM fn' C'.ctx_functions` by metis_tac[lookup_function_MEM] >>
+  `wf_function fn /\ wf_function fn' /\ first_block_no_phi fn` by
+    fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >>
+  qabbrev_tac `s = ^block_start` >>
+  `enters_block fn s s` by metis_tac[ru_drop_entry_same,markerTheory.Abbrev_def] >>
+  `?i. active_inst fn i s` by metis_tac[ld_wf_enters_block_fetch] >>
+  qpat_assum `!name fn fn' lbl i s. _`
+    (qspecl_then [`name`,`fn`,`fn'`,`lbl`,`i`,`s`] mp_tac) >>
+  impl_tac >- simp[GSYM markerTheory.Abbrev_def] >> strip_tac >>
+  `enters_block fn' s t` by fs[Abbr `s`] >>
+  `?j. active_inst fn' j t` by metis_tac[ld_wf_enters_block_fetch] >>
+  `frame_reachable_while F ^not_stopped vs Ck [] [] FEMPTY entry_taint fn i s` by
+    (irule frame_reachable_while_entry >> simp_tac bool_ss [] >>
+     conj_tac >- (qexists_tac `name` >> asm_rewrite_tac[]) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qexists_tac `lbl` >> fs[Abbr `s`]) >>
+  `frame_reachable F vs C' [] [] FEMPTY entry_taint fn' j t` by
+    (irule frame_reachable_entry >>
+     conj_tac >- (qexists_tac `name` >> asm_rewrite_tac[]) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qexists_tac `lbl` >> fs[Abbr `s`]) >>
+  `~^source_after` by
+    (spose_not_then strip_assume_tac >>
+     `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+     drule_all concretizePtrCoverageStaticMemTheory.enters_block_before_revert_window >> decide_tac) >>
+  qpat_assum `!fuel stk PG G tn fn i s stk' PG' G' tn' fn' j t s0 t0. _`
+    (qspecl_then [`fuel`,`[]`,`[]`,`FEMPTY`,`entry_taint`,`fn`,`i`,`s`,
+      `[]`,`[]`,`FEMPTY`,`entry_taint`,`fn'`,`j`,`t`,`s`,`s`] mp_tac) >>
+  impl_tac >- (BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (mp_tac o CONJUNCT1) >>
+  simp_tac std_ss [rich_listTheory.IS_PREFIX_APPEND] >>
+  strip_tac >> qexistsl_tac [`fuel`,`l`] >> fs[Abbr `s`]
+QED
+
+Finalise ru_drop_runner
 
 (* The stage.  It cites the two admitted held statements,
    o2_drop_stop_transfer and o2_drop_revert_forward_returndata; both count
