@@ -66,14 +66,14 @@ QED
 (* The rows of the typed run stage at 17 and 26.  The last clause is le_run of
    the gas chain (o2PrefixStageFold, scratch), so one supplier serves both. *)
 val le_early_inv = ``\C vs.
-  dead_wf D /\ src_inv_of F o2_ptr_ok D C vs /\
+  dead_wf D /\ src_inv_of retaint o2_ptr_ok D C vs /\
   EVERY (o2_fn_row_djmp_inv j) C.ctx_functions /\ o2_stale_run_ok C vs /\
   !stk PG G tn fn inst u.
-    frame_reachable_while F (\G tn fn inst u. T) vs C stk PG G tn fn inst u /\
+    frame_reachable_while retaint (\G tn fn inst u. T) vs C stk PG G tn fn inst u /\
     fn_entry_state fn u ==> le_sites_ok C fn u``
 
 Theorem le_early_state_write_origin:
-  MEM j [16; 25] /\
+  MEM j [16; 25] /\ (24 <= j ==> ~retaint) /\
   ctx_pass_stage rpolicy (CFP_Simple VP_LoadElimination) view C C' /\
   o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
   ^(applied le_early_inv) ==>
@@ -83,7 +83,7 @@ Proof
 QED
 
 Theorem le_early_static_shadow_carry:
-  MEM j [16; 25] ==>
+  MEM j [16; 25] /\ (24 <= j ==> ~retaint) ==>
   static_shadow_pass_carry rpolicy (CFP_Simple VP_LoadElimination) view
     (\C C'. T) ^le_early_inv
 Proof

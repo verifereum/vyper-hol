@@ -15,7 +15,10 @@
  *   walk's shape and row family at j (the consumer's antecedents);
  * - dead_wf D, o1_run_state_ok vs: the top's antecedents; a stage_any_static
  *   stage takes o1_run_state_ok without its last conjunct, ~cc_static;
- * - src_inv_of F o2_ptr_ok D C vs: the previous stage's output.
+ * - src_inv_of retaint o2_ptr_ok D C vs: the previous stage's output, with
+ *   the callee-entry-taint boolean.  It is a variable up to the pass at index
+ *   23, so T and F are both instances, and F from index 24 on; a text whose
+ *   rows lie on both sides asks ~retaint at the later ones.
  * The row at the output is not a stage's conclusion: the walk gives the
  * row at every position (the consumer's antecedent).
  *)
@@ -72,12 +75,13 @@ fun ok_supply_steps pass X Y = ``
     ^X.ctx_functions ^Y.ctx_functions``;
 
 (* The run stage of pass at the input rows js, under its own antecedents
-   hyps, giving the invariant out at its output. *)
-fun stage_in run_state out pass js hyps = ``
+   hyps, giving the invariant out at its output; mode is the
+   callee-entry-taint boolean of the input's source invariant. *)
+fun stage_in mode run_state out pass js hyps = ``
   MEM j ^js /\
   ctx_pass_stage rpolicy ^pass view C C' /\
   o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv j) C.ctx_functions /\
-  dead_wf D /\ ^run_state /\ src_inv_of F o2_ptr_ok D C vs /\
+  dead_wf D /\ ^run_state /\ src_inv_of ^mode o2_ptr_ok D C vs /\
   ^hyps ==>
   ctx_sim_fuel I D C C' vs vs /\
   ^out /\
@@ -86,16 +90,22 @@ fun stage_in run_state out pass js hyps = ``
   (* slot 2: the stale-pointer fact, deleted if it is carried as a code
      fact *)``;
 
-val stage_to = stage_in ``o1_run_state_ok vs``;
+val run_ok = ``o1_run_state_ok vs``;
 
-val src_inv_out = ``src_inv_of F o2_ptr_ok D C' vs``;
+(* Static and non-static entries alike. *)
+val any_static = ``o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
+                   code_layout_valid vs``;
 
-fun stage pass = stage_to src_inv_out pass;
+fun carried mode run_state =
+  stage_in mode run_state ``src_inv_of ^mode o2_ptr_ok D C' vs``;
 
-(* The stage at static and non-static entries alike. *)
-fun stage_any_static pass = stage_in
-  ``o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
-    code_layout_valid vs`` src_inv_out pass;
+(* Input rows up to 23: the boolean is a variable, kept in and out. *)
+val stage = carried ``retaint:bool`` run_ok;
+val stage_any_static = carried ``retaint:bool`` any_static;
+
+(* Input rows from 24 on. *)
+val late_stage = carried ``F`` run_ok;
+val late_stage_any_static = carried ``F`` any_static;
 
 (* ===== The generalized run lift ===== *)
 
@@ -129,7 +139,7 @@ fun lift_cover e = ``
      ^e fn (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl;
                       vs_inst_idx := 0|>)) /\
   (!stk PG G tn caller inv s nm ops callee args cs.
-     frame_reachable_while F (\G tn fn inst u. T) vs C stk PG G tn caller inv s /\
+     frame_reachable_while retaint (\G tn fn inst u. T) vs C stk PG G tn caller inv s /\
      active_inst caller inv s /\ inv.inst_opcode = INVOKE /\
      decode_invoke inv = SOME (nm, ops) /\
      lookup_function nm C.ctx_functions = SOME callee /\
@@ -206,7 +216,8 @@ QED
    lift hold at this E, so a stage whose per-function relation reads the
    entered frame's history conjoins it to its own E.  Supplier: the entry
    rule of frame_history; at an INVOKE, frame_reachable_has_history from
-   the while form, then the call rule. *)
+   the while form (stated at F: at T first the drop of plain reachability),
+   then the call rule. *)
 Theorem lift_entry_history:
   ^(nb (lift_cover ``\fn s. !inst s1.
       enters_block fn s s1 /\ active_inst fn inst s1 ==>
@@ -530,7 +541,7 @@ QED
    - callee_first at row 26: the consumer's antecedent, owed (O1's
      walk_callee_first carried along the O2 walk), as at 36. *)
 Theorem lower_dload_run_stage:
-  ^(stage ``CFP_Simple VP_LowerDload`` ``[26]``
+  ^(late_stage ``CFP_Simple VP_LowerDload`` ``[26]``
      ``?names. callee_first names C.ctx_functions``)
 Proof
   cheat
@@ -547,7 +558,7 @@ QED
    - labels of value operands bound: the top's ctx_labels_bound at 28,
      except CODECOPY's data label, owed. *)
 Theorem dse_memory_run_stage:
-  ^(stage ``CFP_DeadStoreElimination AddrSp_Memory`` ``[28]``
+  ^(late_stage ``CFP_DeadStoreElimination AddrSp_Memory`` ``[28]``
      ``o2_stale_run_ok C vs /\
        (!fn i. MEM fn C.ctx_functions /\ MEM i (fn_insts fn) ==>
           i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES) /\
@@ -566,7 +577,7 @@ QED
      distinct: the shape; fn_eom, the memory and pointer facts: the input
      invariant. *)
 Theorem cml_run_stage:
-  ^(stage_to ``o1_static_inv D C' vs`` ``CFP_Simple VP_ConcretizeMemLoc`` ``[36]``
+  ^(stage_in ``F`` run_ok ``o1_static_inv D C' vs`` ``CFP_Simple VP_ConcretizeMemLoc`` ``[36]``
      ``view = walk_view_at ShapeO2 o2_fn_row_djmp_inv rpolicy 37 (DROP 37 o2_fn_passes) /\
        (?names. callee_first names C.ctx_functions) /\
        fmp_variant_room NONE C' vs``)
@@ -600,7 +611,8 @@ QED
    - o2_src_pre: ssa_form and fn_defs_reach_uses from R8 (R9 at 20), the
      rest from the input invariant. *)
 Theorem ae_run_stage_same:
-  ^(stage ``CFP_Simple VP_AssignElimination`` ``[7; 13; 18; 20; 31; 34]`` ``T``)
+  ^(stage ``CFP_Simple VP_AssignElimination`` ``[7; 13; 18; 20; 31; 34]``
+     ``24 <= j ==> ~retaint``)
 Proof
   cheat
 QED
@@ -629,7 +641,7 @@ QED
    To be folded from run_context_lift_general as a placeholder. *)
 Theorem le_run_stage:
   ^(stage ``CFP_Simple VP_LoadElimination`` ``[16; 25]``
-     ``o2_stale_run_ok C vs``)
+     ``(24 <= j ==> ~retaint) /\ o2_stale_run_ok C vs``)
 Proof
   cheat
 QED
@@ -642,7 +654,7 @@ QED
      33 (R11 starts at 37; the shape admits DALLOCA): not taken.
    To be folded from run_context_lift_general as a placeholder. *)
 Theorem cse_run_stage:
-  ^(stage_any_static ``CFP_CSE 6`` ``[33]`` ``o2_stale_run_ok C vs``)
+  ^(late_stage_any_static ``CFP_CSE 6`` ``[33]`` ``o2_stale_run_ok C vs``)
 Proof
   cheat
 QED
@@ -758,7 +770,8 @@ Theorem o2_run_stage_family:
   EVERY (o2_fn_row_djmp_inv (k - 1)) ^(at k1).ctx_functions /\
   dead_wf D /\
   (MEM (k - 1) [1; 9] ==> ctx_invoke_param_arity_ok ^(at k1)) /\
-  o1_run_state_ok vs /\ src_inv_of F o2_ptr_ok D ^(at k1) vs /\
+  o1_run_state_ok vs /\ src_inv_of retaint o2_ptr_ok D ^(at k1) vs /\
+  (25 <= k ==> ~retaint) /\
   (MEM k [2; 5; 10; 16] ==>
      ^(ok_supply_steps ``EL (k - 1) o2_fn_passes`` (at k1) (at k))) /\
   (k = 9 ==>
@@ -778,7 +791,7 @@ Theorem o2_run_stage_family:
         MEM (Label l) (inst_value_operands i) ==>
         IS_SOME (FLOOKUP vs.vs_labels l))) ==>
   ctx_sim_fuel I D ^(at k1) ^(at k) vs vs /\
-  src_inv_of F o2_ptr_ok D ^(at k) vs /\
+  src_inv_of retaint o2_ptr_ok D ^(at k) vs /\
   ^(revert_in (at k1) (at k)) /\
   ^(prefix_in (at k1) (at k))
   (* slot 2: the stale-pointer fact *)
@@ -1871,7 +1884,7 @@ QED
    context and named by it: the entry rule looks up the entry's name, the
    call rule the INVOKE's target. *)
 Theorem frame_reachable_ctx_named:
-  ^(nb ``frame_reachable F vs C stk PG G tn fn inst s ==>
+  ^(nb ``frame_reachable retaint vs C stk PG G tn fn inst s ==>
     MEM fn C.ctx_functions /\ ^ctx_named C fn /\
     EVERY (\f. MEM f.cf_fn C.ctx_functions /\ ^ctx_named C f.cf_fn) stk``)
 Proof
@@ -2203,8 +2216,8 @@ fun sccp_point f s G = ``
    Suppliers: vs_vars = FEMPTY from o1_run_state_ok; wf_function and
    fn_inst_wf from the O2 shape; wf_ssa from the row (R8). *)
 Theorem sccp_tracked_bottom:
-  !vs C stk PG G tn fn inst s.
-    frame_reachable F vs C stk PG G tn fn inst s /\
+  !retaint vs C stk PG G tn fn inst s.
+    frame_reachable retaint vs C stk PG G tn fn inst s /\
     vs.vs_vars = FEMPTY /\
     EVERY (\f. wf_function f /\ wf_ssa f /\ fn_inst_wf f) C.ctx_functions ==>
     ^(sccp_point ``fn:ir_function`` ``s:venom_state``
@@ -2222,7 +2235,7 @@ Theorem sccp_stage_tracked_bottom:
   MEM j [5; 11; 19] /\
   o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv j) C.ctx_functions /\
   o1_run_state_ok vs /\
-  frame_reachable F vs C stk PG G tn fn inst s ==>
+  frame_reachable retaint vs C stk PG G tn fn inst s ==>
   ^(sccp_point ``fn:ir_function`` ``s:venom_state``
       ``G:(string, num # num) fmap``) /\
   EVERY (\f. ^(sccp_point ``f.cf_fn`` ``f.cf_state`` ``f.cf_prov``)) stk
