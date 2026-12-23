@@ -22,6 +22,10 @@ Ancestors
   removeUnusedProofs gasEvents unitMemInv pointerConfinedDefs memLocDefs
   venomInstProofs venomExecSemantics venomWf venomInst venomState opcodeClass
   list pred_set finite_map o1ContractSimplifyCfgSrcFrame[qualified]
+  readonlyInvokeCopyFwdStepsControl readonlyInvokeCopyFwdStepsDirectErrors
+  readonlyInvokeCopyFwdStepsExternalErrors
+Libs
+  stepInstBaseLib
 
 (* A source state and a target state of one frame with the same retained
    instruction next: drop_pair before it asks the source to stand on that
@@ -321,7 +325,34 @@ Theorem step_inst_error_transfer:
   step_inst fuel ctx inst s = Error e ==>
   step_inst fuel ctx' inst t = Error e
 Proof
-  cheat
+  strip_tac >> drule step_inst_non_invoke >>
+  disch_then (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th]) >> REWRITE_TAC [th]) >>
+  fs[optionTheory.IS_SOME_EQ_NOT_NONE] >>
+  Cases_on `inst.inst_opcode` >> fs[] >>
+  FIRST
+    [MAP_FIRST (fn th => drule_all th >> simp[])
+       [ricf_assign_error, ricf_alloca_error, ricf_getfmp_error,
+        ricf_initial_fmp_error, ricf_retpc_param_error, ricf_setfmp_error,
+        ricf_dalloca_error, ricf_bump_error, ricf_param_error, ricf_fmp_param_error,
+        ricf_mcopy_error, ricf_calldatacopy_error, ricf_returndatacopy_error,
+        ricf_dloadbytes_error, ricf_codecopy_error, ricf_extcodecopy_error,
+        ricf_istore_error, ricf_sha3_error, ricf_dret_error,
+        ricf_sstore_error, ricf_tstore_error, ricf_selfdestruct_error,
+        ricf_log_error, ricf_ret_error, ricf_retfmp_error, ricf_return_error,
+        ricf_revert_error, ricf_gas_error, ricf_staticcall_error,
+        ricf_create_error, ricf_create2_error, ricf_delegatecall_dispatch_error],
+     stepInstBaseLib.with_opcode_clause fs] >>
+  FIRST
+    [MAP_FIRST (fn th => drule_all th >> simp[])
+       [ricf_pure1_error, ricf_pure2_error, ricf_pure3_error, ricf_read0_error,
+        ricf_read1_error, ricf_write2_error],
+     ALL_TAC] >>
+  FIRST
+    [qpat_assum `inst.inst_opcode = CALL` (K ALL_TAC) >>
+     fs[inst_wf_def, LENGTH_EQ_NUM_compute] >>
+     gvs[AllCaseEqs(), ricf_ext_call_error_iff, DISJ_IMP_THM, FORALL_AND_THM],
+     gvs[AllCaseEqs(), DISJ_IMP_THM, FORALL_AND_THM]] >>
+  metis_tac[optionTheory.NOT_SOME_NONE, optionTheory.option_nchotomy]
 QED
 
 (* 3a. Opcodes the O2 shape, the pointer row and the PHI prefix rule out. *)
