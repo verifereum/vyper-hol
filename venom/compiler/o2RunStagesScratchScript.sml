@@ -688,7 +688,9 @@ QED
    - the landed no-DALLOCA, no-BUMP premise is replaced by the shared site
      premise at the input, which the separation guard carried from
      FmpLowering's output gives (separation route of 2026-12-20);
-   - no gas event is deleted: CSE leaves every GAS instruction as it is. *)
+   - no gas event is deleted: CSE leaves every GAS instruction as it is;
+   - no MEMTOP: mid_frame_eq fixes memory by read_byte, not its length.
+     Supplier: the row's opcode absences, as at mid_ru45_fixed_filling. *)
 Theorem cse_late_run_stage:
   MEM g (ctx_fn_names C0) /\
   lookup_function g (stretch_ctx C0 form 52 g).ctx_functions = SOME (form 52 g) /\
@@ -700,6 +702,8 @@ Theorem cse_late_run_stage:
   EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts (form 52 g)) /\
   fn_calls_within (\h. list_precedes h g names) (form 52 g) /\
   callee_first names (MAP (form 56) (ctx_fn_names C0)) /\
+  EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
+    (stretch_ctx C0 form 52 g).ctx_functions /\
   (!s. Guard (stretch_ctx C0 form 52 g) (form 52 g) s ==>
        le_sites_ok (stretch_ctx C0 form 52 g) (form 52 g) s) ==>
   mid_fn_rel Guard (\e. F)
