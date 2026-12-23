@@ -4804,6 +4804,38 @@ Proof
   simp[cs_extends_refl]
 QED
 
+
+Theorem peak_compile_extend_array_region_scoped:
+  compile_state_ok a /\ shape_state a /\ cenv_shape_mode_ok (K T) F a ce /\
+  plain_operand (K T) a dst /\ value_shape_ok (K T) a vv /\
+  ce.ce_struct_fields = compileUnit$make_struct_fields_map_mods mods /\
+  a.cs_next_var <= b.cs_next_var /\
+  compile_extend_array ce dst loc elem cap sty vv a = ((),b) ==>
+  peak_region_with_scoped_extend_runs mods w {} {} a b
+Proof
+  strip_tac >>
+  `peak_target_region_step w {} {} a b` by
+    (mp_tac (Q.INST [`st` |-> `a`, `st'` |-> `b`, `cenv` |-> `ce`,
+      `src_ty` |-> `sty`, `src_vv` |-> `vv`, `window` |-> `w`] peak_compile_extend_array_step_with_run) >>
+     simp_tac bool_ss [] >> asm_simp_tac bool_ss []) >>
+  simp_tac bool_ss [] >> conj_tac >- first_assum ACCEPT_TAC >> rpt strip_tac >>
+  `cs_extends a b /\ a.cs_next_var <= b.cs_next_var /\ compile_state_ok b` by
+    fs[peak_target_region_step_def, peak_target_emit_step_def] >>
+  qpat_x_assum `peak_target_region_step _ _ _ _ _` mp_tac >>
+  simp_tac bool_ss [peak_target_region_step_def] >> strip_tac >>
+  qpat_x_assum `_ ==> _ /\ _` (mp_tac) >> simp_tac bool_ss [] >>
+  impl_tac >- asm_simp_tac bool_ss [] >> strip_tac >>
+  qpat_x_assum `!bk r. peak_new_position a b bk r /\ _ ==> _` drule_all >>
+  strip_tac >> rename1 `peak_restore_region a b b0 k mids bk r` >>
+  qexistsl_tac [`b0`,`k`,`mids`] >> asm_simp_tac bool_ss [] >>
+  `MEM (EL k b0.bb_instructions) (added_insts a b) /\
+   MEM (EL r bk.bb_instructions) (added_insts a b)` by metis_tac[peak_new_position_added] >>
+  qexistsl_tac [`ce`,`dst`,`loc`,`elem`,`cap`,`sty`,`vv`,`a`,`b`] >>
+  simp[cs_extends_refl, added_insts_def, DROP_LENGTH_TOO_LONG] >>
+  Cases_on `vv` >> gvs[value_shape_ok_def, plain_operand_def, EVERY_MEM] >>
+  rpt strip_tac >> qpat_assum `!e. MEM e p.ptr_refs ==> _` drule >> simp[]
+QED
+
 Theorem peak_target_region_step_fresh_label_scope_with_restore:
   compile_state_ok st /\ fresh_label suffix st = (lbl,mid) /\
   peak_target_region_step window (lbl INSERT allowed) (lbl INSERT binds) mid fin /\

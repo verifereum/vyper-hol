@@ -11,7 +11,7 @@ Ancestors
   symbolicSourceCompilerBuiltinFrame symbolicSourceCompilerCallFrame
   symbolicSourceCompilerCreateFrame symbolicSourceBoolChainFrame
   loweringShapeDefs loweringStateRelDefs rich_list arithmetic abiEncoder
-  ctorCallFreeStmtReturns moduleLowering
+  ctorCallFreeStmtReturns moduleLowering compileUnit o2ExtendPrefixShapeTextScratch
 
 (* Relate the clean run (left) to one with a prefix. The head of the
    clean stream is the only replay block modified by the old prefix. *)
@@ -4374,3 +4374,352 @@ Proof
 *)
   metis_tac[dalloca_windows_compile_stmt_mutual]
 QED
+
+
+Triviality peak_extend_invalid_scoped:
+  peak_expr_step t {} a b /\ emit_void INVALID [] b = ((),c) /\
+  peak_target_region_step w t {} a c ==>
+  peak_region_with_scoped_extend_runs mods w t {} a c
+Proof
+  strip_tac >> `compile_state_ok b` by metis_tac[peak_expr_step_ok] >>
+  `peak_expr_step t {} b c` by
+    (mp_tac (Q.INST [`opc` |-> `INVALID`, `ops` |-> `[]`, `t` |-> `t`, `p` |-> `{}`]
+      peak_expr_stage_emit) >> simp[peak_extend_window_targets_mk_inst] >>
+     simp_tac bool_ss [peak_expr_stage_def] >> strip_tac >>
+     qpat_assum `!a. _ ==> peak_expr_step _ _ a (SND (emit_void INVALID [] a))`
+       (qspec_then `b` (fn th => qpat_assum `emit_void INVALID [] b = ((),c)`
+         (fn eq => MATCH_MP_TAC (SIMP_RULE bool_ss [eq, pairTheory.SND, pred_setTheory.NOT_IN_EMPTY] th)))) >>
+     first_assum ACCEPT_TAC) >>
+  `peak_expr_step t {} a c` by metis_tac[peak_expr_step_seq, pred_setTheory.UNION_EMPTY] >>
+  mp_tac (Q.INST [`st` |-> `a`, `st'` |-> `c`, `window` |-> `w`,
+    `allowed` |-> `t`, `binds` |-> `{}`] peak_target_region_step_no_restore_scoped_runs) >>
+  fs[peak_expr_step_def]
+QED
+
+Triviality peak_extend_valid_scoped:
+  compile_state_ok a /\ shape_state a /\ cenv_shape_mode_ok (K T) F a ce /\
+  ce.ce_struct_fields = compileUnit$make_struct_fields_map_mods mods /\
+  compile_stmt ce lc ty (Extend bt e) a = ((),c) /\
+  compile_target_reference compile_expr ce bt a =
+    (((dst,SOME loc,SOME (ValPT (ArrayT elem (Dynamic cap)))),ancestors),b) /\
+  lowered_value_type ce e = ArrayT sty dims /\
+  peak_expr_step t {} a b /\ peak_target_region_step w t {} a c ==>
+  peak_region_with_scoped_extend_runs mods w t {} a c
+Proof
+  strip_tac >>
+  qpat_assum `compile_stmt ce lc ty (Extend bt e) a = _`
+    (mp_tac o MATCH_MP stmtLoweringMonoTheory.compile_extend_cuts) >>
+  strip_tac >> gvs[] >>
+  rename1 `compile_expr ce (expr_type e) e b = (vv,mid)` >>
+  rename1 `compile_extend_array ce dst loc elem cap sty vv es = ((),c)` >>
+  `compile_state_ok b` by metis_tac[peak_expr_step_ok] >>
+  `peak_expr_step t {} b mid` by
+    (`peak_expr_stage t {} (compile_expr ce (expr_type e) e)` by
+       (irule peak_expr_stage_lift >> simp[peak_stage_compile_expr]) >>
+     qpat_assum `peak_expr_stage t {} _`
+       (mp_tac o Q.SPEC `b` o REWRITE_RULE [peak_expr_stage_def]) >> simp[]) >>
+  `compile_state_ok mid` by metis_tac[peak_expr_step_ok] >>
+  `peak_expr_step t {} mid es` by
+    (`peak_expr_stage t {} (if target_argument_overlap ce.ce_modules bt e then
+         compile_recheck_target ce ancestors else comp_return ())` by
+       (Cases_on `target_argument_overlap ce.ce_modules bt e` >> simp[]) >>
+     qpat_assum `peak_expr_stage t {} _`
+       (mp_tac o Q.SPEC `mid` o REWRITE_RULE [peak_expr_stage_def]) >> simp[]) >>
+  `peak_expr_step t {} a es` by metis_tac[peak_expr_step_seq, pred_setTheory.UNION_EMPTY] >>
+  `compile_state_ok es` by metis_tac[peak_expr_step_ok] >>
+  `shape_mode_extends (K T) F F compiler_label a es /\ shape_state es /\
+    cenv_shape_mode_ok (K T) F es ce /\ plain_operand (K T) es dst /\
+    value_shape_ok (K T) es vv` by
+    (mp_tac (Q.INST [`first` |-> `a`, `after_target` |-> `b`, `after_source` |-> `mid`,
+       `src_vv` |-> `vv`, `last` |-> `c`, `internal` |-> `F`] compile_extend_prefix_shape_mode) >>
+     simp[]) >>
+  `es.cs_next_var <= c.cs_next_var` by fs[exprLoweringPropsTheory.ci_mono_def] >>
+  `peak_region_with_scoped_extend_runs mods w {} {} es c` by
+    (mp_tac (Q.INST [`a` |-> `es`, `b` |-> `c`, `ce` |-> `ce`, `vv` |-> `vv`,
+       `w` |-> `w`] peak_compile_extend_array_region_scoped) >> simp[]) >>
+  `a.cs_next_var <= es.cs_next_var` by fs[shape_mode_extends_def] >>
+  mp_tac (Q.INST [`t` |-> `t`, `p` |-> `{}`, `a` |-> `a`, `b` |-> `es`,
+    `c` |-> `c`, `more` |-> `{}`, `binds` |-> `{}`, `w` |-> `w`]
+    peak_target_scoped_runs_after_plain_prefix) >> fs[peak_expr_step_def]
+QED
+
+
+Theorem peak_stmt_extend_scoped_from_regions:
+  compile_state_ok a /\ shape_state a /\ cenv_shape_mode_ok (K T) F a ce /\
+  loop_ctx_shape_ok lc /\ ce.ce_struct_fields = compileUnit$make_struct_fields_map_mods mods /\
+  peak_target_region_step w (peak_stmt_targets ce lc) {} a
+    (SND (compile_stmt ce lc ty (Extend bt e) a)) ==>
+  peak_region_with_scoped_extend_runs mods w (peak_stmt_targets ce lc) {} a
+    (SND (compile_stmt ce lc ty (Extend bt e) a))
+Proof
+  strip_tac >> Cases_on `compile_stmt ce lc ty (Extend bt e) a` >>
+  rename1 `compile_stmt ce lc ty (Extend bt e) a = (u,c)` >> Cases_on `u` >>
+  qabbrev_tac `t = peak_stmt_targets ce lc` >>
+  Cases_on `compile_target_reference compile_expr ce bt a` >>
+  rename1 `compile_target_reference compile_expr ce bt a = (ref,b)` >>
+  PairCases_on `ref` >>
+  `peak_expr_step t {} a b` by
+    (`peak_expr_stage t {} (compile_target_reference compile_expr ce bt)` by
+       (irule peak_stage_target_ref >> simp[peak_stage_compile_expr]) >>
+     qpat_assum `peak_expr_stage t {} _`
+       (mp_tac o Q.SPEC `a` o REWRITE_RULE [peak_expr_stage_def]) >> simp[]) >>
+  qpat_assum `compile_stmt ce lc ty (Extend bt e) a = _` mp_tac >>
+  simp_tac bool_ss [Once compile_stmt_def, comp_bind_def, comp_ignore_bind_def,
+    comp_return_def, LET_THM, pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND] >>
+  asm_simp_tac bool_ss [] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> asm_simp_tac bool_ss []) >> strip_tac >>
+  FIRST [qpat_assum `emit_void INVALID [] b = ((),c)` (K ALL_TAC) >>
+    mp_tac (Q.INST [`a` |-> `a`, `b` |-> `b`, `c` |-> `c`, `w` |-> `w`, `t` |-> `t`]
+      peak_extend_invalid_scoped) >> asm_simp_tac bool_ss [],
+    gvs[pairTheory.PAIR_EQ] >>
+    rename1 `compile_target_reference compile_expr ce bt a =
+      (((dst,SOME loc,SOME (ValPT (ArrayT elem (Dynamic cap)))),ancestors),b)` >>
+    rename1 `lowered_value_type ce e = ArrayT sty dims` >>
+    mp_tac (Q.INST [`a` |-> `a`, `b` |-> `b`, `c` |-> `c`, `ce` |-> `ce`,
+      `lc` |-> `lc`, `ty` |-> `ty`, `bt` |-> `bt`, `e` |-> `e`, `t` |-> `t`,
+      `w` |-> `w`, `mods` |-> `mods`, `dst` |-> `dst`, `loc` |-> `loc`,
+      `elem` |-> `elem`, `cap` |-> `cap`, `sty` |-> `sty`, `dims` |-> `dims`,
+      `ancestors` |-> `ancestors`] peak_extend_valid_scoped) >> simp_tac bool_ss [] >>
+    asm_simp_tac bool_ss []]
+QED
+
+Triviality peak_stmt_cons_scoped:
+  (!env st. env.ce_func_defaults = ce.ce_func_defaults /\
+    env.ce_struct_fields = compileUnit$make_struct_fields_map_mods mods /\
+    compile_state_ok st /\ shape_state st /\ cenv_shape_mode_ok (K T) F st env ==>
+    peak_region_with_scoped_extend_runs mods w (peak_stmt_targets env lc) {} st
+      (SND (compile_stmt env lc ty s st)) /\
+    peak_region_with_scoped_extend_runs mods w (peak_stmt_targets env lc) {} st
+      (SND (compile_stmts env lc ty ss st))) /\
+  ce.ce_struct_fields = compileUnit$make_struct_fields_map_mods mods /\
+  ~supported_stmt_expr_exists (expr_shape_root_mode F) s /\
+  ~supported_stmts_expr_exists (expr_shape_root_mode F) ss /\
+  compile_state_ok a /\ shape_state a /\ cenv_shape_mode_ok (K T) F a ce /\
+  loop_ctx_shape_ok lc /\ compile_stmts ce lc ty (s::ss) a = ((),c) /\
+  peak_target_region_step w (peak_stmt_targets ce lc) {} a c ==>
+  peak_region_with_scoped_extend_runs mods w (peak_stmt_targets ce lc) {} a c
+Proof
+  strip_tac >> qpat_x_assum `compile_stmts ce lc ty (s::ss) a = _` mp_tac >>
+  simp_tac bool_ss [Once compile_stmt_def, comp_bind_def, comp_get_def,
+    comp_ignore_bind_def, comp_return_def] >>
+  Cases_on `block_is_terminated a` >> simp[comp_return_def]
+  >- (strip_tac >> gvs[] >> simp[peak_new_position_def] >> metis_tac[]) >>
+  Cases_on `declare_stmt_local ce s a` >>
+  rename1 `declare_stmt_local ce s a = (env,start)` >>
+  Cases_on `compile_stmt env lc ty s start` >>
+  rename1 `compile_stmt env lc ty s start = (u,mid)` >>
+  Cases_on `u` >> simp[comp_bind_def, comp_ignore_bind_def] >> strip_tac >>
+  qabbrev_tac `t = peak_stmt_targets ce lc` >>
+  `env.ce_func_defaults = ce.ce_func_defaults /\
+   env.ce_struct_fields = ce.ce_struct_fields /\ peak_stmt_targets env lc = t` by
+    (mp_tac (Q.SPEC `a` (cj 2 peak_stmt_declaration_fields)) >>
+     simp[Abbr `t`, peak_stmt_targets_def]) >>
+  `shape_mode_extends (K T) F (IS_SOME ce.ce_return_pc) compiler_label a start /\
+   shape_state start /\ cenv_shape_mode_ok (K T) F start env` by
+    (mp_tac (Q.SPECL [`IS_SOME ce.ce_return_pc`,`ce`,`s`]
+       (Q.INST [`VP` |-> `K T`, `static` |-> `F`] declare_stmt_local_shape_mode)) >>
+     simp[shape_mode_step_def] >> disch_then (qspecl_then [`a`,`env`,`start`] mp_tac) >> simp[]) >>
+  `peak_expr_stage t {} (declare_stmt_local ce s)` by
+    (Cases_on `s` >> pure_once_rewrite_tac[declare_stmt_local_def] >>
+     simp[declare_local_def] >> peak_stage_tac []) >>
+  `peak_target_emit_step t a start /\
+   EVERY (\i. i.inst_opcode <> SETFMP) (added_insts a start)` by
+    (qpat_x_assum `peak_expr_stage t {} (declare_stmt_local ce s)` mp_tac >>
+     simp[peak_expr_stage_def, peak_expr_step_def] >>
+     disch_then (qspec_then `a` mp_tac) >> simp[]) >>
+  `compile_state_ok start` by fs[peak_target_emit_step_def] >>
+  `peak_region_with_scoped_extend_runs mods w t {} start mid` by
+    (qpat_x_assum `!env st. _ ==> _` (qspecl_then [`env`,`start`] mp_tac) >> simp[]) >>
+  `compile_state_ok mid` by metis_tac[peak_stmt_step_ok] >>
+  `shape_mode_extends (K T) F (IS_SOME env.ce_return_pc) compiler_label start mid /\
+   shape_state mid` by
+    (mp_tac (Q.SPECL [`env`,`lc`,`ty`,`s`]
+      (Q.INST [`VP` |-> `K T`, `static` |-> `F`] (cj 1 compile_stmt_shape_mode))) >>
+     simp[] >> simp_tac bool_ss [shape_mode_step_def] >>
+     disch_then (qspecl_then [`start`,`()`,`mid`] mp_tac) >> simp[]) >>
+  `cenv_shape_mode_ok (K T) F mid env` by
+    (mp_tac (SIMP_RULE (srw_ss()) [shape_mode_stable_def]
+       (Q.SPEC `env` (Q.INST [`VP` |-> `K T`, `static` |-> `F`] cenv_shape_ok_stable_mode))) >>
+     metis_tac[]) >>
+  `peak_region_with_scoped_extend_runs mods w t {} mid c` by
+    (qpat_x_assum `!env st. _ ==> _` (qspecl_then [`env`,`mid`] mp_tac) >> simp[]) >>
+  `start.cs_next_var <= mid.cs_next_var /\ a.cs_next_var <= start.cs_next_var` by
+    fs[shape_mode_extends_def] >>
+  `mid.cs_next_var <= c.cs_next_var` by
+    (mp_tac (Q.INST [`P` |-> `K T`, `a` |-> `mid`, `b` |-> `c`, `ce` |-> `env`]
+       peak_if_body_shape) >> simp[shape_mode_extends_def]) >>
+  `!es es'. start.cs_next_var <= es.cs_next_var /\ es'.cs_next_var <= mid.cs_next_var ==>
+    EVERY (shape_inst_names (\v. not_fresh_at es v \/ ~not_fresh_at es' v))
+      (added_insts mid c)` by
+    (rpt strip_tac >>
+     qabbrev_tac `scope = \v. not_fresh_at es v \/ ~not_fresh_at es' v` >>
+     `cenv_shape_mode_ok scope F start env` by
+       (irule cenv_shape_restrict_names >> simp[Abbr `scope`] >>
+        rpt strip_tac >> disj1_tac >> irule loweringShapeDefsTheory.not_fresh_at_mono >>
+        qexists_tac `start` >> simp[]) >>
+     `cenv_shape_mode_ok scope F mid env` by metis_tac[cenv_shape_frame_names] >>
+     `shape_fresh_names scope mid` by simp[Abbr `scope`, peak_scope_gap_fresh] >>
+     mp_tac (Q.INST [`P` |-> `scope`, `a` |-> `mid`, `b` |-> `c`, `ce` |-> `env`]
+       peak_if_body_shape) >> simp[shape_mode_extends_def]) >>
+  `peak_region_with_scoped_extend_runs mods w t {} start c` by
+    (simp_tac bool_ss [] >> irule (SIMP_RULE bool_ss [] peak_target_region_step_compose_scoped_extend_runs) >>
+     qexists_tac `mid` >> RULE_ASSUM_TAC (SIMP_RULE bool_ss []) >> asm_simp_tac bool_ss []) >>
+  mp_tac (Q.INST [`t` |-> `t`, `p` |-> `{}`, `b` |-> `start`,
+    `binds` |-> `{}`, `more` |-> `t`] peak_target_scoped_runs_after_plain_prefix) >>
+  impl_tac >- (RULE_ASSUM_TAC (SIMP_RULE bool_ss []) >> asm_simp_tac bool_ss []) >>
+  simp_tac bool_ss []
+QED
+
+Triviality peak_stmt_scoped_nonrecursive:
+  (case s of If _ _ _ => F | For _ _ _ _ _ => F | Extend _ _ => F | _ => T) /\
+  compile_state_ok a /\
+  peak_target_region_step w (peak_stmt_targets ce lc) {} a
+    (SND (compile_stmt ce lc ty s a)) ==>
+  peak_region_with_scoped_extend_runs mods w (peak_stmt_targets ce lc) {} a
+    (SND (compile_stmt ce lc ty s a))
+Proof
+  strip_tac >> drule peak_stmt_nonrecursive_no_restore >>
+  simp[peak_expr_stage_def, peak_expr_step_def] >>
+  disch_then (qspecl_then [`ty`,`lc`,`ce`,`a`] mp_tac) >> simp[] >> strip_tac >>
+  mp_tac (Q.INST [`st` |-> `a`, `st'` |-> `SND (compile_stmt ce lc ty s a)`,
+    `window` |-> `w`, `allowed` |-> `peak_stmt_targets ce lc`, `binds` |-> `{}`]
+    peak_target_region_step_no_restore_scoped_runs) >> simp[]
+QED
+
+Theorem peak_compile_stmt_scoped_from_regions:
+  (!e. ~supported_expr_exists (expr_shape_root_mode F) e) /\
+  (!s. ~supported_stmt_expr_exists (expr_shape_root_mode F) s) /\
+  (!ss. ~supported_stmts_expr_exists (expr_shape_root_mode F) ss) /\
+  (!ce ty e a. compile_state_ok a ==>
+     peak_target_region_step w {} {} a (SND (compile_expr ce ty e a))) /\
+  (!ce lc ty s a. compile_state_ok a ==>
+     peak_target_region_step w (peak_stmt_targets ce lc) {} a
+       (SND (compile_stmt ce lc ty s a))) /\
+  (!ce lc ty ss a. compile_state_ok a ==>
+     peak_target_region_step w (peak_stmt_targets ce lc) {} a
+       (SND (compile_stmts ce lc ty ss a))) /\
+  (!ce lc ty bt e a. compile_state_ok a /\ shape_state a /\
+     cenv_shape_mode_ok (K T) F a ce /\ loop_ctx_shape_ok lc /\
+     ce.ce_struct_fields = compileUnit$make_struct_fields_map_mods mods ==>
+     peak_region_with_scoped_extend_runs mods w (peak_stmt_targets ce lc) {} a
+       (SND (compile_stmt ce lc ty (Extend bt e) a))) ==>
+  ((!ce lc ty s a. compile_state_ok a /\ shape_state a /\
+      cenv_shape_mode_ok (K T) F a ce /\ loop_ctx_shape_ok lc /\
+     ce.ce_struct_fields = compileUnit$make_struct_fields_map_mods mods ==>
+      peak_region_with_scoped_extend_runs mods w (peak_stmt_targets ce lc) {} a
+        (SND (compile_stmt ce lc ty s a))) /\
+   (!ce lc ty ss a. compile_state_ok a /\ shape_state a /\
+      cenv_shape_mode_ok (K T) F a ce /\ loop_ctx_shape_ok lc /\
+     ce.ce_struct_fields = compileUnit$make_struct_fields_map_mods mods ==>
+      peak_region_with_scoped_extend_runs mods w (peak_stmt_targets ce lc) {} a
+        (SND (compile_stmts ce lc ty ss a))))
+Proof
+  strip_tac >> ho_match_mp_tac compile_stmt_ind >> rpt conj_tac >> rpt gen_tac
+  >~ [`compile_stmt _ _ _ (If _ _ _)`] >- suspend "if"
+  >~ [`compile_stmt _ _ _ (For _ _ (Range _ _) _ _)`] >- suspend "range"
+  >~ [`compile_stmt _ _ _ (For _ _ (Array _) _ _)`] >- suspend "array"
+  >~ [`compile_stmts _ _ _ []`] >- suspend "nil"
+  >~ [`compile_stmts _ _ _ (_::_)`] >- suspend "cons"
+  >> strip_tac >> simp_tac bool_ss [] >>
+  qmatch_goalsub_abbrev_tac `SND (compile_stmt env0 lc0 ty0 stmt0 st0)` >>
+  mp_tac (Q.INST [`ce` |-> `env0`, `lc` |-> `lc0`, `ty` |-> `ty0`,
+    `s` |-> `stmt0`, `a` |-> `st0`, `w` |-> `w`] peak_stmt_scoped_nonrecursive) >>
+  simp[Abbr `env0`, Abbr `lc0`, Abbr `ty0`, Abbr `stmt0`, Abbr `st0`] >>
+  first_x_assum (qspecl_then [`ce`,`lc`,`ty`,`target`,`src_e`,`a`] mp_tac) >> simp[]
+QED
+
+Resume peak_compile_stmt_scoped_from_regions[range]:
+  strip_tac >> gen_tac >> strip_tac >> simp_tac bool_ss [] >>
+  rename1 `compile_stmt ce lc ty (For id fty (Range lo hi) bound ss) a` >>
+  Cases_on `compile_stmt ce lc ty (For id fty (Range lo hi) bound ss) a` >>
+  rename1 `compile_stmt ce lc ty (For id fty (Range lo hi) bound ss) a = (res,c)` >>
+  `peak_target_region_step w (peak_stmt_targets ce lc) {} a c` by
+    (qpat_assum `!ce lc ty s a. compile_state_ok a ==> peak_target_region_step w _ _ a (SND (compile_stmt ce lc ty s a))`
+       (qspecl_then [`ce`,`lc`,`ty`,`For id fty (Range lo hi) bound ss`,`a`]
+         (fn th => qpat_assum `compile_stmt ce lc ty _ a = (res,c)`
+           (fn eq => mp_tac (SIMP_RULE bool_ss [eq, pairTheory.SND] th)))) >> simp[]) >>
+  mp_tac (Q.INST [`w` |-> `w`, `ce` |-> `ce`, `lc` |-> `lc`, `ty` |-> `ty`,
+    `id` |-> `id`, `fty` |-> `fty`, `lo` |-> `lo`, `hi` |-> `hi`,
+    `bound` |-> `bound`, `ss` |-> `ss`, `a` |-> `a`, `result` |-> `res`, `c` |-> `c`]
+    peak_range_policy_with_scoped_runs) >>
+  simp[peak_stmt_stage_closed, peak_stage_lower_value, peak_stage_compile_expr] >>
+  impl_tac >-
+    (rpt conj_tac
+     >~ [`lower_value compile_expr _ _ lo`] >-
+       (gen_tac >> strip_tac >> irule peak_stmt_lower_value >> simp[])
+     >~ [`lower_value compile_expr _ _ hi`] >-
+       (gen_tac >> strip_tac >> irule peak_stmt_lower_value >> simp[])
+    ) >>
+  simp[]
+QED
+
+Resume peak_compile_stmt_scoped_from_regions[array]:
+  strip_tac >> gen_tac >> strip_tac >> simp_tac bool_ss [] >>
+  rename1 `compile_stmt ce lc ty (For id fty (Array arr) bound ss) a` >>
+  Cases_on `compile_stmt ce lc ty (For id fty (Array arr) bound ss) a` >>
+  rename1 `compile_stmt ce lc ty (For id fty (Array arr) bound ss) a = (res,c)` >>
+  `peak_target_region_step w (peak_stmt_targets ce lc) {} a c` by
+    (qpat_assum `!ce lc ty s a. compile_state_ok a ==> peak_target_region_step w _ _ a (SND (compile_stmt ce lc ty s a))`
+       (qspecl_then [`ce`,`lc`,`ty`,`For id fty (Array arr) bound ss`,`a`]
+         (fn th => qpat_assum `compile_stmt ce lc ty _ a = (res,c)`
+           (fn eq => mp_tac (SIMP_RULE bool_ss [eq, pairTheory.SND] th)))) >> simp[]) >>
+  mp_tac (Q.INST [`w` |-> `w`, `ce` |-> `ce`, `lc` |-> `lc`, `ty` |-> `ty`,
+    `id` |-> `id`, `fty` |-> `fty`, `arr` |-> `arr`,
+    `bound` |-> `bound`, `ss` |-> `ss`, `a` |-> `a`, `result` |-> `res`, `c` |-> `c`]
+    peak_array_policy_with_scoped_runs) >>
+  simp[peak_stmt_stage_closed, peak_stage_compile_expr]
+QED
+
+Resume peak_compile_stmt_scoped_from_regions[if]:
+  strip_tac >> gen_tac >> strip_tac >> simp_tac bool_ss [] >>
+  rename1 `compile_stmt ce lc ty (If cond yes no) a` >>
+  Cases_on `compile_stmt ce lc ty (If cond yes no) a` >>
+  rename1 `compile_stmt ce lc ty (If cond yes no) a = (res,c)` >>
+  `peak_target_region_step w (peak_stmt_targets ce lc) {} a c` by
+    (qpat_assum `!ce lc ty s a. compile_state_ok a ==> peak_target_region_step w _ _ a (SND (compile_stmt ce lc ty s a))`
+       (qspecl_then [`ce`,`lc`,`ty`,`If cond yes no`,`a`]
+         (fn th => qpat_assum `compile_stmt ce lc ty _ a = (res,c)`
+           (fn eq => mp_tac (SIMP_RULE bool_ss [eq, pairTheory.SND] th)))) >> simp[]) >>
+  mp_tac (Q.INST [`w` |-> `w`, `ce` |-> `ce`, `lc` |-> `lc`, `ty` |-> `ty`,
+    `cond` |-> `cond`, `yes` |-> `yes`, `no` |-> `no`, `a` |-> `a`,
+    `res` |-> `res`, `c` |-> `c`] peak_if_policy_with_scoped_runs) >>
+  asm_simp_tac bool_ss [peak_stage_lower_value, peak_stage_compile_expr] >>
+  impl_tac >-
+    (rpt strip_tac >> metis_tac[pairTheory.SND]) >> simp[]
+QED
+
+Resume peak_compile_stmt_scoped_from_regions[cons]:
+  strip_tac >> gen_tac >> strip_tac >> simp_tac bool_ss [] >>
+  Cases_on `compile_stmts ce lc ty (s::ss) a` >>
+  rename1 `compile_stmts ce lc ty (s::ss) a = (u,c)` >> Cases_on `u` >>
+  `peak_target_region_step w (peak_stmt_targets ce lc) {} a c` by
+    (qpat_assum `!ce lc ty ss a. compile_state_ok a ==> peak_target_region_step w _ _ a (SND (compile_stmts ce lc ty ss a))`
+       (qspecl_then [`ce`,`lc`,`ty`,`s::ss`,`a`]
+         (fn th => qpat_assum `compile_stmts ce lc ty _ a = ((),c)`
+           (fn eq => mp_tac (SIMP_RULE bool_ss [eq, pairTheory.SND] th)))) >> simp[]) >>
+  Cases_on `block_is_terminated a`
+  >- (`c = a` by
+        (qpat_x_assum `compile_stmts ce lc ty (s::ss) a = _` mp_tac >>
+         simp[Once compile_stmt_def, comp_bind_def, comp_get_def, comp_return_def]) >>
+      gvs[] >> simp[peak_new_position_def] >> metis_tac[]) >>
+  mp_tac (Q.INST [`ce` |-> `ce`, `lc` |-> `lc`, `ty` |-> `ty`, `s` |-> `s`,
+    `ss` |-> `ss`, `a` |-> `a`, `c` |-> `c`, `w` |-> `w`] peak_stmt_cons_scoped) >>
+  impl_tac >-
+    (asm_simp_tac bool_ss [] >> rpt gen_tac >> strip_tac >> conj_tac
+     >- (qpat_assum `!cs ce. _ ==> !a. _ ==> peak_region_with_scoped_extend_runs mods w _ _ a
+           (SND (compile_stmt ce lc ty s a))`
+          (qspecl_then [`a`,`env`] mp_tac) >> asm_simp_tac bool_ss [] >>
+         disch_then (qspec_then `st` mp_tac) >> asm_simp_tac bool_ss []) >>
+     qpat_assum `!cs ce. _ ==> !a. _ ==> peak_region_with_scoped_extend_runs mods w _ _ a
+         (SND (compile_stmts ce lc ty ss a))`
+       (qspecl_then [`a`,`env`] mp_tac) >> asm_simp_tac bool_ss [] >>
+     disch_then (qspec_then `st` mp_tac) >> asm_simp_tac bool_ss []) >> simp[]
+QED
+
+Resume peak_compile_stmt_scoped_from_regions[nil]:
+  strip_tac >>
+  `compile_stmts ce lc ty [] a = ((),a)` by simp[Once compile_stmt_def, comp_return_def] >>
+  simp[peak_new_position_def, peak_stmt_refl] >> metis_tac[]
+QED
+
+Finalise peak_compile_stmt_scoped_from_regions
