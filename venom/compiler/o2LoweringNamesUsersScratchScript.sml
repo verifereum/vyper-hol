@@ -638,6 +638,48 @@ Proof
     fs[run_position_def] >> metis_tac[restore_run_inventory]]
 QED
 
+Triviality restore_copy_block_reads_after_writer:
+  ^restore_copy_cut fn closing r v st st' /\ cs_extends st st' /\
+  compile_state_ok st' /\ MEM closing fn.fn_blocks /\
+  r < LENGTH closing.bb_instructions /\
+  lookup_block label fn.fn_blocks = SOME writer_bb /\
+  get_instruction writer_bb w = SOME writer /\
+  MEM writer (added_insts st st') /\ MEM v writer.inst_outputs /\
+  (!lbl k bb i. lookup_block lbl fn.fn_blocks = SOME bb /\
+    get_instruction bb k = SOME i /\ MEM (Var v) i.inst_operands ==>
+    lbl = label /\ w < k) ==>
+  inl_restore_redefined_before_use fn closing r {v}
+Proof
+  BETA_TAC >> strip_tac >>
+  `run_position st st' label w` by metis_tac[restore_run_position_read] >>
+  `~(closing.bb_label = label /\ w < SUC r /\
+     run_position st st' closing.bb_label (SUC r))` by
+    (strip_tac >>
+      `lookup_block closing.bb_label fn.fn_blocks = SOME closing` by
+        fs[wf_function_def, fn_labels_def, venomExecProofsTheory.MEM_lookup_block] >>
+      `get_instruction closing r = SOME (EL r closing.bb_instructions)` by
+        simp[get_instruction_def] >>
+      `run_position st st' closing.bb_label r` by
+        (fs[run_position_def] >> rpt strip_tac >> res_tac >> decide_tac) >>
+      metis_tac[restore_run_position_read]) >>
+  irule restore_redefined_from_live_positions >> simp[] >>
+  qexists_tac `\(lbl,k). lbl = label /\ w < k /\ run_position st st' lbl k` >>
+  asm_simp_tac bool_ss [IN_DEF, pairTheory.FORALL_PROD, pairTheory.UNCURRY,
+                       pairTheory.FST, pairTheory.SND] >>
+  reverse conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      `MEM i (fn_insts fn)` by
+        (fs[get_instruction_def, AllCaseEqs()] >> metis_tac[lookup_block_fn_insts, EL_MEM]) >>
+      `MEM (Var v) i.inst_operands` by fs[IN_DEF] >>
+      `MEM i (added_insts st st') /\ lbl = label /\ w < k` by metis_tac[] >>
+      drule_all_then strip_assume_tac restore_run_position_read >> gvs[]) >>
+  simp[inl_restore_unwritten_edge_def, PULL_EXISTS] >>
+  rpt gen_tac >> strip_tac >> rename1 `get_instruction bb k = SOME i` >>
+  Cases_on `is_terminator i.inst_opcode` >> gvs[] >>
+  `k <> w` by metis_tac[optionTheory.SOME_11] >>
+  fs[run_position_def] >> rpt strip_tac >> res_tac >> decide_tac
+QED
+
 Theorem restore_copy_run_positions:
   ^restore_copy_cut fn closing r v st st' /\ cs_extends st st' /\
   compile_state_ok st' /\ MEM closing fn.fn_blocks /\
@@ -1678,6 +1720,95 @@ Proof
        state_insts_def, all_blocks_def, DROP_APPEND, DROP_LENGTH_TOO_LONG,
        DECIDE ``m + n - (m + (n + k)) = 0``] >>
   strip_tac >> gvs[mk_inst_def] >> metis_tac[]
+QED
+
+Triviality restore_read_after_block_prefix:
+  wf_function fn /\ lookup_block label fn.fn_blocks = SOME prefix_bb /\
+  isPREFIX code prefix_bb.bb_instructions /\ MEM i (DROP a code) /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ get_instruction bb k = SOME i ==>
+  lbl = label /\ a <= k
+Proof
+  strip_tac >>
+  qpat_x_assum `MEM i (DROP a code)`
+    (strip_assume_tac o REWRITE_RULE [MEM_DROP]) >>
+  rename1 `m + a < LENGTH code` >>
+  `get_instruction prefix_bb (m + a) = SOME i` by
+    (fs[IS_PREFIX_APPEND, get_instruction_def, EL_APPEND_EQN] >> decide_tac) >>
+  imp_res_tac venomExecProofsTheory.lookup_block_MEM >>
+  imp_res_tac venomExecProofsTheory.lookup_block_label >>
+  fs[wf_function_def, get_instruction_def, AllCaseEqs()] >>
+  `bb = prefix_bb /\ k = a + m` by metis_tac[fn_inst_ids_distinct_position_unique] >>
+  gvs[]
+QED
+
+Theorem restore_typed_array_local_prefix_positions:
+  child = typed_array_loop_start start header body_label exit len_op dst src dsize ssize /\
+  out_st = typed_array_loop_finish (compiler_var_name start.cs_next_var 0) header exit after /\
+  compile_store_memory_typed cenv (Var (compiler_var_name start.cs_next_var 6)) elem
+    (Var (compiler_var_name start.cs_next_var 5)) src_ty child = ((),after) /\
+  (!x. MEM (Var x) [len_op;dst;src] ==> not_fresh_at start x) /\
+  0 < j /\ j < 5 /\ v = compiler_var_name start.cs_next_var j /\
+  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+  compile_state_ok out_st /\ ^restore_copy_cut fn closing r v start out_st ==>
+  inl_restore_redefined_before_use fn closing r {v}
+Proof
+  BETA_TAC >> strip_tac >>
+  `cs_extends child after` by
+    metis_tac[ci_mono_def, cj 1 ci_mono_typed_memory_family, pairTheory.SND] >>
+  `cs_extends start child /\ cs_extends after out_st` by
+    simp[typed_array_loop_start_extends, typed_array_loop_finish_extends] >>
+  `cs_extends child out_st /\ cs_extends start out_st` by metis_tac[cs_extends_trans] >>
+  `fn_has_code start
+     (typed_array_loop_start start header body_label exit len_op dst src dsize ssize) fn` by
+    metis_tac[fn_has_code_mid, cs_extends_refl] >>
+  drule_then strip_assume_tac typed_array_loop_prefix_contains >>
+  `j < 7` by decide_tac >>
+  drule_all_then strip_assume_tac restore_typed_array_prefix_writers >>
+  qabbrev_tac `head_code = typed_array_loop_header start.cs_next_id
+    start.cs_next_var body_label exit len_op` >>
+  qabbrev_tac `addr_code = typed_array_loop_addresses start.cs_next_id
+    start.cs_next_var dst src dsize ssize` >>
+  `added_insts start child =
+      typed_array_loop_entry start.cs_next_id start.cs_next_var header ++
+      head_code ++ addr_code` by
+    simp[Abbr `head_code`, Abbr `addr_code`, typed_array_loop_start_def, added_insts_def,
+         state_insts_def, all_blocks_def, DROP_APPEND, DROP_LENGTH_TOO_LONG,
+         DECIDE ``m + n - (m + (n + k)) = 0``] >>
+  rename1 `get_instruction writer_bb (if _ then _ else _) = SOME writer` >>
+  `MEM writer (added_insts start child)` by
+    (Cases_on `j < 3` >> gvs[get_instruction_def, AllCaseEqs(), IS_PREFIX_APPEND,
+        EL_APPEND_EQN, MEM_APPEND, Abbr `head_code`, Abbr `addr_code`,
+        typed_array_loop_header_def, typed_array_loop_addresses_def] >>
+     `j = 1 \/ j = 2 \/ j = 3 \/ j = 4` by decide_tac >> gvs[]) >>
+  `MEM writer (added_insts start out_st)` by
+    (drule_all_then SUBST1_TAC compilerInstructionSuffixTheory.added_insts_append >> simp[]) >>
+  `j <> 0` by decide_tac >>
+  `!lbl k bb i. lookup_block lbl fn.fn_blocks = SOME bb /\
+    get_instruction bb k = SOME i /\ MEM (Var v) i.inst_operands ==>
+    lbl = (if j < 3 then header else body_label) /\
+    (if j < 3 then j - 1 else j - 3) < k` by
+    (rpt gen_tac >> strip_tac >>
+     `MEM i (fn_insts fn)` by
+       (fs[get_instruction_def, AllCaseEqs()] >> metis_tac[lookup_block_fn_insts, EL_MEM]) >>
+     `MEM i (added_insts start out_st)` by metis_tac[] >>
+     `MEM i (added_insts start child)` by
+       (drule_all restore_typed_array_parent_read_inventory >> simp[] >> decide_tac) >>
+     drule_all restore_typed_array_prefix_reads >>
+     qpat_assum `Abbrev (head_code = _)`
+       (fn th => rewrite_tac[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+     qpat_assum `Abbrev (addr_code = _)`
+       (fn th => rewrite_tac[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+     strip_tac
+     >- (`isPREFIX head_code
+          <|bb_label := header; bb_instructions := head_code|>.bb_instructions` by simp[] >>
+         drule_all_then strip_assume_tac restore_read_after_block_prefix >> fs[] >>
+         decide_tac) >>
+     drule_all_then strip_assume_tac restore_read_after_block_prefix >> fs[] >> decide_tac) >>
+  `MEM v writer.inst_outputs` by fs[] >>
+  mp_tac (BETA_RULE (Q.INST [`label` |-> `if j < 3 then header else body_label`,
+    `st` |-> `start`, `st'` |-> `out_st`, `w` |-> `if j < 3 then j - 1 else j - 3`]
+    restore_copy_block_reads_after_writer)) >>
+  impl_tac >- (asm_simp_tac bool_ss [] >> rpt conj_tac >> metis_tac[]) >> simp[]
 QED
 
 Theorem restore_typed_array_latch_instance:
