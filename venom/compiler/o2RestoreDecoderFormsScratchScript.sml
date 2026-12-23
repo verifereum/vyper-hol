@@ -760,6 +760,30 @@ val extend_typed_store_operand_allocation_text = ``
     (!v. dst_elem = Var v ==> not_fresh_at before_copy v)
 ``;
 
+val typed_store_positions_walk_text = concl (GEN_ALL restore_typed_store_positions);
+
+(* The two ADDs supply the operand premises at the concrete call.
+   The walk itself starts at the typed-store call boundary. *)
+val extend_typed_store_positions_fold_text = ``
+  ^extend_typed_store_operand_allocation_text /\
+  ^typed_store_positions_walk_text ==>
+  !src_data src_off dst_data dst_off src_elem dst_elem sa sb sc sc'
+      cenv elem src_ty fn closing r v.
+    emit_op ADD [src_data;src_off] sa = (src_elem,sb) /\
+    emit_op ADD [dst_data;dst_off] sb = (dst_elem,sc) /\
+    compile_store_memory_typed cenv dst_elem elem src_elem src_ty sc = ((),sc') /\
+    MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+    compile_state_ok sc' /\
+    wf_function fn /\ fn_has_code sc sc' fn /\
+    ~not_fresh_at sc v /\ not_fresh_at sc' v /\
+    ~MEM (EL r closing.bb_instructions) (added_insts sc sc') /\
+    (!i. MEM i (fn_insts fn) /\ MEM (Var v) i.inst_operands ==>
+      MEM i (added_insts sc sc')) /\
+    (!i lbl. MEM i (fn_insts fn) /\ MEM lbl (added_labels sc sc') /\
+      MEM lbl (extend_window_targets i) ==> MEM i (added_insts sc sc')) ==>
+    inl_restore_redefined_before_use fn closing r {v}
+``;
+
 val extend_slot_copy_operand_allocation_text = ``
   !staged old_len count_op sum_len bound fits dst field_offset elem_size
       src_data dst_data off dst_slot sa sb sc sd se sf sg sh before_copy.
@@ -813,6 +837,7 @@ val _ = List.app (fn (name, tm) =>
     print ("END RESTORE ROW " ^ name ^ "\n")
   end)
   [("extend_typed_store_operand_allocation_text", extend_typed_store_operand_allocation_text),
+   ("extend_typed_store_positions_fold_text", extend_typed_store_positions_fold_text),
    ("extend_slot_copy_operand_allocation_text", extend_slot_copy_operand_allocation_text),
    ("restore_guard_blocks_reachable_text", restore_guard_blocks_reachable_text),
    ("restore_guard_wf_targets_text", restore_guard_wf_targets_text),
