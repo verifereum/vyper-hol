@@ -734,13 +734,15 @@ Proof
     (qspecl_then [`id`,`b`,`c`,`z`,`k`] mp_tac) >> simp[]
 QED
 
-Theorem ru_drop_alloca_skip:
+Triviality ru_drop_alloca_skip_step:
   ^drop_input /\ ^lo_facts ==>
   !stk PG G tn fn i s stk' PG' G' tn' fn' t.
     frame_reachable_while F ^not_stopped vs Ck stk PG G tn fn i s /\ active_inst fn i s /\
     drop_aligned vs Ck C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' t /\
     ~^source_after /\ ~MEM i (fn_insts fn') ==>
-    ?G1 tn1 i1 s1.
+    ?u G1 tn1 i1 s1.
+      i.inst_opcode = ALLOCA /\ step_inst 0 Ck i s = OK u /\
+      s1 = u with vs_inst_idx := SUC s.vs_inst_idx /\
       frame_reachable_while F ^not_stopped vs Ck stk PG G1 tn1 fn i1 s1 /\
       active_inst fn i1 s1 /\
       s1.vs_current_bb = s.vs_current_bb /\ s1.vs_inst_idx = SUC s.vs_inst_idx /\
@@ -798,7 +800,7 @@ Proof
      fn i1 s1 t n a U (occurrence_sites_step a B i u) HP (occurrence_step a HP H i u) sites
      (MAP (\f. f.cf_state) stk')` by
     (simp[Abbr `s1`] >> irule drop_alloca_skip_next >> metis_tac[]) >>
-  qexistsl_tac [`step_prov PG G i u`,`step_taint i s u tn`,`i1`,`s1`] >> simp[Abbr `s1`] >>
+  qexistsl_tac [`u`,`step_prov PG G i u`,`step_taint i s u tn`,`i1`,`s1`] >> simp[Abbr `s1`] >>
   conj_tac
   >- (simp[drop_aligned_def] >> qexistsl_tac [`n`,`a`,`U`,`occurrence_sites_step a B i u`,
           `HP`,`occurrence_step a HP H i u`,`sites`] >> gvs[] >>
@@ -852,6 +854,28 @@ Proof
   rpt gen_tac >> CCONTR_TAC >> gvs[] >>
   `b <= s.vs_inst_idx /\ s.vs_inst_idx <= e` by decide_tac >>
   drule_all revert_forward_pair_interval_opcode >> simp[]
+QED
+
+Theorem ru_drop_alloca_skip:
+  ^drop_input /\ ^lo_facts ==>
+  !stk PG G tn fn i s stk' PG' G' tn' fn' t.
+    frame_reachable_while F ^not_stopped vs Ck stk PG G tn fn i s /\ active_inst fn i s /\
+    drop_aligned vs Ck C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' t /\
+    ~^source_after /\ ~MEM i (fn_insts fn') ==>
+    ?G1 tn1 i1 s1.
+      frame_reachable_while F ^not_stopped vs Ck stk PG G1 tn1 fn i1 s1 /\
+      active_inst fn i1 s1 /\
+      s1.vs_current_bb = s.vs_current_bb /\ s1.vs_inst_idx = SUC s.vs_inst_idx /\
+      drop_aligned vs Ck C' lo D stk PG G1 tn1 fn i1 s1 stk' PG' G' tn' fn' t /\
+      ~^(after_copy ``fn:ir_function`` ``s1:venom_state``)
+Proof
+  strip_tac >> mp_tac ru_drop_alloca_skip_step >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then (fn th => rpt gen_tac >> strip_tac >>
+    mp_tac (Q.SPECL [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,
+      `stk'`,`PG'`,`G'`,`tn'`,`fn'`,`t`] th)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  metis_tac[]
 QED
 
 (* 2d. The walk over deleted ALLOCAs to the target's instruction, by
@@ -7131,7 +7155,44 @@ Theorem ru_drop_events_deleted_alloca:
          gas_events_block fuel Ck fn.fn_name bb s1) /\
     ^(ru_events_block_result ``fuel:num``)
 Proof
-  cheat
+  BETA_TAC >> rpt gen_tac >> disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
+  qpat_x_assum `_ \/ (active_inst _ _ _ /\ _)` strip_assume_tac
+  >- (`drop_rel vs Ck C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' j t` by
+        metis_tac[ru_drop_inv_drop_rel] >>
+      `i = j` by fs[drop_rel_def,drop_pair_def,drop_revert_tail_def] >>
+      `frame_reachable F vs C' stk' PG' G' tn' fn' j t` by fs[ru_drop_inv_def] >>
+      metis_tac[o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active,
+                active_inst_mem_fn_insts]) >>
+  mp_tac ru_drop_alloca_skip_step >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,
+    `stk'`,`PG'`,`G'`,`tn'`,`fn'`,`t`] mp_tac) >>
+  impl_tac >- (BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choosel_then [`u`,`G1`,`tn1`,`i1`,`s1`] strip_assume_tac) >>
+  `step_inst fuel Ck i s = OK u` by
+    (mp_tac (Q.SPECL [`fuel`,`0`,`Ck`,`i`,`s`] step_inst_non_invoke_fuel) >> simp[]) >>
+  `frame_reachable F vs Ck stk PG G tn fn i s` by
+    metis_tac[frame_reachable_while_unrestricted] >>
+  `o1_ctx_shape_at ShapeO2 Ck /\ MEM fn Ck.ctx_functions` by
+    metis_tac[ru_drop_statics,frame_reachable_functions_member] >>
+  `wf_function fn` by fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >>
+  `get_instruction bb s.vs_inst_idx = SOME i` by metis_tac[wf_active_lookup,optionTheory.SOME_11] >>
+  `LENGTH bb.bb_instructions - s1.vs_inst_idx <
+    LENGTH bb.bb_instructions - s.vs_inst_idx` by
+    (fs[get_instruction_def,AllCaseEqs()] >> decide_tac) >>
+  qpat_x_assum `Ck = _` kall_tac >>
+  `exec_block fuel Ck bb s = exec_block fuel Ck bb s1` by
+    (CONV_TAC (LHS_CONV (REWR_CONV exec_block_def)) >> simp[is_terminator_def]) >>
+  `gas_events_block fuel Ck fn.fn_name bb s = gas_events_block fuel Ck fn.fn_name bb s1` by
+    (CONV_TAC (LHS_CONV (REWR_CONV gas_events_block_def)) >>
+     simp[gas_events_step_def,is_terminator_def]) >>
+  conj_tac
+  >- (qexistsl_tac [`u`,`G1`,`tn1`,`i1`,`s1`] >> asm_rewrite_tac[]) >>
+  qpat_assum `!stk PG G tn fn i s stk' PG' G' tn' fn' j t bb bb'. _`
+    (qspecl_then [`stk`,`PG`,`G1`,`tn1`,`fn`,`i1`,`s1`,
+      `stk'`,`PG'`,`G'`,`tn'`,`fn'`,`j`,`t`,`bb`,`bb'`] mp_tac) >>
+  impl_tac >- (BETA_TAC >> asm_rewrite_tac[]) >>
+  asm_rewrite_tac[]
 QED
 
 (*
