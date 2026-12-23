@@ -1385,12 +1385,12 @@ Proof
   `!op. eval_operand op t = eval_operand op s` by
     (fs[dse_local_agrees_def] >> metis_tac[deadStoreElimSafetyTheory.dse_safety_agrees_eval_operand]) >>
   `(!v. lookup_var v te = lookup_var v se) /\ te.vs_allocas = se.vs_allocas /\ te.vs_fmp = se.vs_fmp /\
-    t.vs_allocas = s.vs_allocas /\ t.vs_fmp = s.vs_fmp` by
+    t.vs_allocas = s.vs_allocas /\ t.vs_fmp = s.vs_fmp /\
+    t.vs_call_entry_fmp = s.vs_call_entry_fmp` by
     fs[dse_local_agrees_def, dse_operational_agrees_def, deadStoreElimSafetyTheory.dse_safety_agrees_def, lookup_var_def] >>
   conj_tac >- simp[step_prov_def, out_prov_def] >>
   `source_memory_write_ranges inst t = source_memory_write_ranges inst s` by
-    (Cases_on `inst.inst_opcode` >> simp[codegenRelTheory.source_memory_write_ranges_def] >>
-     rpt CASE_TAC >> gvs[codegenRelTheory.fixed_source_write_range_def, codegenRelTheory.sized_source_write_range_def]) >>
+    (irule o1ContractCfgNormTheory.supply_write_ranges_cong >> simp[]) >>
   `t.vs_call_ctx = s.vs_call_ctx /\ t.vs_outcomes = s.vs_outcomes /\ t.vs_requests = s.vs_requests /\
     te.vs_returndata = se.vs_returndata /\ te.vs_outcomes = se.vs_outcomes /\ te.vs_requests = se.vs_requests` by
     (fs[dse_local_agrees_def, dse_pending_space_def, deadStoreElimFrameTheory.dse_equiv_def] >>
@@ -2112,7 +2112,9 @@ Proof
         (qpat_assum `taint_within F D C vs` (mp_tac o CONJUNCT1 o REWRITE_RULE [taint_within_def]) >>
          disch_then (qspecl_then [`stk`, `PG`, `G`, `tn`, `fn`, `inst`, `t`, `0`, `te`] mp_tac) >>
          simp[step_inst_non_invoke]) >>
-      fs[] >> metis_tac[SUBSET_TRANS]) >>
+      conj_tac
+      >- (irule SUBSET_TRANS >> qexists_tac `tn.t_stor` >> simp[]) >>
+      irule SUBSET_TRANS >> qexists_tac `tn.t_trans` >> simp[]) >>
   `final_taint F vs C te (step_taint inst t te tn) (ret_taint tn inst t)` by
     metis_tac[taintAgreeTheory.taint_agree_final_taint] >>
   qpat_assum `taint_within F D C vs` (mp_tac o CONJUNCT2 o REWRITE_RULE [taint_within_def]) >>
@@ -2121,7 +2123,11 @@ Proof
     ptrTaintMonotonicityTheory.step_taint_mono) >> impl_tac >- fs[] >> strip_tac >>
   `ret_taint tg inst t SUBSET ret_taint tn inst t` by
     (irule dse_ret_taint_mono >> fs[]) >>
-  metis_tac[SUBSET_TRANS]
+  rpt conj_tac
+  >- (irule SUBSET_TRANS >> qexists_tac `(step_taint inst t te tn).t_stor` >> simp[])
+  >- (irule SUBSET_TRANS >> qexists_tac `(step_taint inst t te tn).t_trans` >> simp[])
+  >- (irule SUBSET_TRANS >> qexists_tac `(step_taint inst t te tn).t_imm` >> simp[]) >>
+  irule SUBSET_TRANS >> qexists_tac `ret_taint tn inst t` >> simp[]
 QED
 
 val dse_key_rows_concl =
@@ -2410,7 +2416,19 @@ Proof
   drule_all dse_list_round_selection >> strip_tac >>
   qexistsl_tac [`SUC n`, `\k. if k = 0 then xs else Fs (PRE k)`,
                 `\k. if k = 0 then sel else sels (PRE k)`] >>
-  simp[] >> gen_tac >> Cases_on `k` >> simp[] >> rpt strip_tac >> res_tac >> fs[]
+  simp[] >> gen_tac >> Cases_on `k`
+  >- (simp[] >> rpt strip_tac >> rename1 `idx < LENGTH bb.bb_instructions` >>
+      qpat_assum `!f. MEM f xs ==> _`
+        (drule_then (qspecl_then [`bb`, `idx`, `EL idx bb.bb_instructions`] mp_tac)) >>
+      simp[]) >>
+  simp[] >> strip_tac >>
+  rename1 `sels j` >>
+  qpat_assum `!k. k < n ==> _`
+    (qspec_then `j` (fn th => qpat_assum `j < n` (strip_assume_tac o MATCH_MP th))) >>
+  simp[] >> rpt strip_tac >> rename1 `idx < LENGTH bb.bb_instructions` >>
+  qpat_assum `!f. MEM f (Fs j) ==> _`
+    (drule_then (qspecl_then [`bb`, `idx`, `EL idx bb.bb_instructions`] mp_tac)) >>
+  simp[]
 QED
 
 (* The reference pass at storage or transient storage as rounds of single
