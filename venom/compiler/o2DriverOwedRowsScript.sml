@@ -179,18 +179,13 @@ Proof
   cheat
 QED
 
-(* The antecedents of function_inliner_pass_correct_stmt_at at ShapeO2, with
-   inliner_scoped_input_guard for the input guard. *)
-val inliner_hyps = ``
-  o1_run_state_ok vs /\ dead_wf D /\
-  inliner_stage_inv_at ShapeO2 D C vs /\ inliner_scoped_input_guard C /\
-  inlined_allocas_fit vs (function_inliner_ctx threshold C) /\
-  inlined_dallocas_fit vs (function_inliner_ctx threshold C) /\
-  inliner_input_memory_ok C vs /\
-  mem_inv (\ctx fn inst s.
-    s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254 /\
-    (ctx_has_dalloca ctx ==> w2n s.vs_fmp < 2 ** 254))
-    (function_inliner_ctx threshold C) vs``;
+(* The antecedents of function_inliner_pass_correct_stmt_at at ShapeO2, read
+   off its definition. *)
+val inliner_hyps =
+  function_inliner_pass_correct_stmt_at_def |> Q.SPEC `ShapeO2`
+  |> PURE_REWRITE_RULE [LET_THM, shape_level_case_def]
+  |> CONV_RULE (DEPTH_CONV BETA_CONV)
+  |> concl |> rhs |> strip_forall |> snd |> dest_imp |> fst;
 
 (* ===== 2. Static-write freedom over the whole pipeline ===== *)
 
