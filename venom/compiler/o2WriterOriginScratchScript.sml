@@ -190,18 +190,21 @@ fun forwarding_image (step, out) = ``
               LIST_REL ^step bb.bb_instructions bb'.bb_instructions)
     fn.fn_blocks (^out).fn_blocks``;
 
-(* An MCOPY destination changes only from an alias of a forwarded buffer, and
-   an alias is written by its ALLOCA or by an ASSIGN. *)
+(* Operand by operand, of the result only: an operand stays, or was the output
+   of an ALLOCA or an ASSIGN and is now the output of an ALLOCA.  Which uses
+   the pass accepts is not said. *)
 val ircf_step = ``\i j. icf_inst_cfg_compat i j /\
-  (j.inst_opcode = MCOPY ==>
-    !dst src sz. j.inst_operands = [Var dst; src; sz] ==>
-      ?dst0 src0 sz0. i.inst_operands = [Var dst0; src0; sz0] /\
-        (dst0 = dst \/
-         ?writer. MEM writer (fn_insts fn) /\ MEM dst0 writer.inst_outputs /\
-           (writer.inst_opcode = ASSIGN \/ writer.inst_opcode = ALLOCA)))``;
+  (j.inst_opcode <> NOP ==>
+    LIST_REL (\x y. y = x \/
+      ?u v old new. x = Var u /\ y = Var v /\
+        MEM old (fn_insts fn) /\ MEM u old.inst_outputs /\
+        (old.inst_opcode = ASSIGN \/ old.inst_opcode = ALLOCA) /\
+        MEM new (fn_insts fn) /\ MEM v new.inst_outputs /\
+        new.inst_opcode = ALLOCA)
+      i.inst_operands j.inst_operands)``;
 
 val ricf_step = ``\i j. icf_inst_cfg_compat i j /\
-  (j.inst_opcode = MCOPY ==> j = i)``;
+  (j.inst_opcode = MCOPY \/ j.inst_opcode = SETFMP ==> j = i)``;
 
 Theorem ircf_forwarding_image:
   ^(forwarding_image (ircf_step,
