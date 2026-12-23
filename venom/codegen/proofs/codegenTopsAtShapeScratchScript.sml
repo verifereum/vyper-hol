@@ -1,5 +1,4 @@
-(* Scratch: statement texts of the code generator's tops at a general shape.
-   Every text is admitted; nothing here is proved. *)
+(* Scratch: the code generator's tops at a general shape. *)
 Theory codegenTopsAtShapeScratch
 Ancestors
   codegenLabelDisciplined codegenEntrySim codegenEntryRel codeJumpMap
@@ -9,6 +8,7 @@ Ancestors
   codegenGasAsmOpt codegenStaticAbortAsmOpt staticAbortAsmOptCorrect
   codegenSymO2Rel codegenSymStaticAt o2DataLabelRefs venomCompilerWf
   asmSymTable asmSpliceOwn asmSymOwnCode asmSymBridge asmSymSem asmRunBounded
+  venomExecProps venomRetProps venomInst fragExec
 
 val _ = Parse.hide "cp";
 
@@ -57,7 +57,18 @@ Theorem codegen_entry_asm_sim_state_at:
           (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as')) /\
          venom_asm_terminal_rel vs' as')
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule_all codegen_entry_selection_at >> strip_tac >>
+  `lookup_function fe.fn_name unit.cu_context.ctx_functions = SOME fe`
+    by simp[lookup_function_def, listTheory.FIND_thm] >>
+  `EVERY (\inst. ~MEM inst.inst_opcode [RET; RETFMP; DRET]) (fn_insts fe)`
+    by metis_tac[codegen_entry_no_returns] >>
+  conj_tac
+  >- (rpt gen_tac >> irule run_context_not_int_ret >> rpt strip_tac >> gvs[]) >>
+  `run_context fuel unit.cu_context vs = run_blocks fuel unit.cu_context fe
+    (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)`
+    by metis_tac[run_context_run_blocks] >>
+  drule_all codegen_entry_blocks_sim_at >> disch_then (qspec_then `fuel` mp_tac) >> simp[]
 QED
 
 Definition gen_fn_sim_abort_at_reloc_def:
