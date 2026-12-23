@@ -369,25 +369,6 @@ Proof
   cheat
 QED
 
-val internal_return_forwarding_stage = concl
-  (Q.GENL [`unit`,`supply`,`out`,`supply'`]
-    witness_decode_windows_internal_return_copy_forwarding);
-
-val readonly_invoke_forwarding_stage = concl
-  (Q.GENL [`unit`,`supply`,`out`,`supply'`]
-    witness_decode_windows_readonly_invoke_arg_copy_forwarding);
-
-val witness_decode_windows_forwarding_pair_text = ``
-  ^internal_return_forwarding_stage /\ ^readonly_invoke_forwarding_stage /\
-  run_named_fn_schedules execute_configured_fn_pass rp
-    [CFP_Simple VP_InternalReturnCopyForwarding;
-     CFP_Simple VP_ReadonlyInvokeArgCopyForwarding]
-    (ctx_fn_names unit.cu_context) unit supply = SOME (out,supply') /\
-  EVERY wf_function unit.cu_context.ctx_functions /\
-  EVERY ^witness_windows unit.cu_context.ctx_functions ==>
-  EVERY ^witness_windows out.cu_context.ctx_functions
-``;
-
 val internal_return_forwarding_function_text = ``
   !base fn observed s result.
     unit_with_current_fn base fn = SOME observed /\
@@ -404,6 +385,18 @@ val readonly_invoke_forwarding_function_text = ``
       observed s fn = SOME result /\
     wf_function fn /\ ^witness_windows fn ==>
     wf_function result.fpo_function /\ ^witness_windows result.fpo_function
+``;
+
+val witness_decode_windows_forwarding_pair_text = ``
+  ^internal_return_forwarding_function_text /\
+  ^readonly_invoke_forwarding_function_text /\
+  run_named_fn_schedules execute_configured_fn_pass rp
+    [CFP_Simple VP_InternalReturnCopyForwarding;
+     CFP_Simple VP_ReadonlyInvokeArgCopyForwarding]
+    (ctx_fn_names unit.cu_context) unit supply = SOME (out,supply') /\
+  EVERY wf_function unit.cu_context.ctx_functions /\
+  EVERY ^witness_windows unit.cu_context.ctx_functions ==>
+  EVERY ^witness_windows out.cu_context.ctx_functions
 ``;
 
 Theorem witness_decode_windows_dret:
