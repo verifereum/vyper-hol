@@ -112,7 +112,10 @@ Definition function_inliner_pass_correct_stmt_with_taint_at_def:
     function_inliner_pass_correct_for_guard_at
       (case shape of
          ShapeO1 => inliner_input_guard
-       | ShapeO2 => inliner_scoped_input_guard) retaint shape
+       | ShapeO2 => \C. inliner_scoped_input_guard C /\
+           !f b a m k r.
+             MEM f (reachable_ctx C).ctx_functions ==>
+             extend_decode_window_ok f b a m k r) retaint shape
 End
 
 Definition function_inliner_pass_correct_stmt_at_f_def:
