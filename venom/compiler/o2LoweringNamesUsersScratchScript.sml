@@ -3553,6 +3553,61 @@ Proof
     rpt gen_tac >> strip_tac >> gvs[] >> metis_tac[]) >> simp[]
 QED
 
+Theorem restore_typed_dynarray_prefix_positions:
+  prefix = dyn_copy_prefix_state st dst src cap /\ cs_extends prefix st' /\
+  (!x. dst = Var x ==> not_fresh_at st x) /\ (!x. src = Var x ==> not_fresh_at st x) /\
+  not_fresh_at prefix v /\ MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks st')) /\ ^restore_copy_cut fn closing r v st st' ==>
+  inl_restore_redefined_before_use fn closing r {v}
+Proof
+  BETA_TAC >> strip_tac >>
+  `cs_extends st prefix` by (simp[cs_extends_def,IS_PREFIX_APPEND] >> qexists_tac `[]` >> simp[]) >>
+  `cs_extends st st' /\ fn_has_code prefix st' fn` by metis_tac[cs_extends_trans,fn_has_code_mid,cs_extends_refl] >>
+  mp_tac (Q.SPECL [`prefix`,`st'`,`fn`] fn_has_code_start) >> asm_simp_tac bool_ss [] >> strip_tac >>
+  `prefix.cs_next_var = st.cs_next_var+5` by simp[] >>
+  `?j. j < 5 /\ v = compiler_var_name st.cs_next_var j` by
+    (mp_tac (Q.INST [`st'` |-> `prefix`] restore_copy_fresh_interval) >> asm_simp_tac bool_ss [] >> simp[]) >>
+  qabbrev_tac `code = dyn_copy_prefix_insts st.cs_next_id (compiler_var_names st.cs_next_var 5) dst src cap` >>
+  qabbrev_tac `p = if j < 3 then j else j+2` >>
+  `p < LENGTH code /\ MEM v (EL p code).inst_outputs` by
+    (`j = 0 \/ j = 1 \/ j = 2 \/ j = 3 \/ j = 4` by decide_tac >>
+     simp[Abbr `code`,Abbr `p`,dyn_copy_prefix_insts_def,compiler_var_names_five,compiler_var_name_def,mk_inst_def]) >>
+  `src <> Var v /\ dst <> Var v` by metis_tac[] >>
+  `!k. k <= p ==> ~MEM (Var v) (EL k code).inst_operands /\ extend_window_targets (EL k code) = []` by
+    (qpat_assum `Abbrev (code = _)` (fn th => rewrite_tac[REWRITE_RULE [markerTheory.Abbrev_def] th]) >>
+     qpat_assum `Abbrev (p = _)` (fn th => rewrite_tac[REWRITE_RULE [markerTheory.Abbrev_def] th]) >>
+     qpat_assum `v = _` (fn th => rewrite_tac[th]) >> qpat_assum `src <> Var v` mp_tac >> qpat_assum `dst <> Var v` mp_tac >>
+     qpat_assum `v = _` (fn th => rewrite_tac[th]) >> qpat_assum `j < 5` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
+     `j = 0 \/ j = 1 \/ j = 2 \/ j = 3 \/ j = 4` by decide_tac >>
+     `k = 0 \/ k = 1 \/ k = 2 \/ k = 3 \/ k = 4 \/ k = 5 \/ k = 6` by decide_tac >>
+     gvs[dyn_copy_prefix_insts_def,compiler_var_names_five,compiler_var_name_def,restore_counter_name_inj,
+       mk_inst_def,extend_window_targets_def]) >>
+  `prefix.cs_current_bb = st.cs_current_bb /\ prefix.cs_current_insts = st.cs_current_insts ++ code` by simp[Abbr `code`] >>
+  `lookup_block st.cs_current_bb fn.fn_blocks = SOME bb /\ isPREFIX (st.cs_current_insts ++ code) bb.bb_instructions` by metis_tac[] >>
+  qabbrev_tac `w = LENGTH st.cs_current_insts + p` >>
+  `get_instruction bb w = SOME (EL p code)` by fs[IS_PREFIX_APPEND,Abbr `w`,get_instruction_def,EL_APPEND_EQN] >>
+  `!lbl k b i. lookup_block lbl fn.fn_blocks = SOME b /\ get_instruction b k = SOME i /\
+    MEM i (added_insts st st') /\ (MEM (Var v) i.inst_operands \/ extend_window_targets i <> []) ==>
+    (lbl = st.cs_current_bb \/ MEM lbl (added_labels st st')) /\ (lbl = st.cs_current_bb ==> w < k)` by
+    (rpt gen_tac >> strip_tac >> `run_position st st' lbl k` by metis_tac[restore_run_position_read] >>
+     (conj_tac >- metis_tac[restore_position_label_inventory] >> strip_tac >>
+      `LENGTH st.cs_current_insts <= k` by metis_tac[run_position_def] >>
+      CCONTR_TAC >> `k-LENGTH st.cs_current_insts <= p` by (fs[Abbr `w`] >> decide_tac) >>
+      `i = EL (k-LENGTH st.cs_current_insts) code` by
+        (`b = bb` by metis_tac[optionTheory.SOME_11] >> fs[IS_PREFIX_APPEND,get_instruction_def,AllCaseEqs()] >>
+         qpat_assum `EL k bb.bb_instructions = i` mp_tac >>
+         qpat_assum `bb.bb_instructions = _` (fn th => rewrite_tac[th,EL_APPEND_EQN]) >>
+         `k - LENGTH st.cs_current_insts < LENGTH code` by decide_tac >> simp[]) >>
+      metis_tac[])) >>
+  mp_tac (BETA_RULE (Q.INST [`entry` |-> `st.cs_current_bb`,`writer_bb` |-> `bb`,`writer` |-> `EL p code`,
+    `region` |-> `\lbl. lbl = st.cs_current_bb \/ MEM lbl (added_labels st st')`] restore_copy_region_reads_after_writer)) >>
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >- simp[Abbr `w`] >- metis_tac[] >>
+    rpt gen_tac >> strip_tac >> rename1 `get_instruction b k = SOME ins` >>
+    `MEM ins (fn_insts fn)` by (fs[get_instruction_def,AllCaseEqs()] >> metis_tac[lookup_block_fn_insts,EL_MEM]) >>
+    metis_tac[MEM]) >> simp[]
+QED
+
 Theorem restore_typed_dynarray_position_case:
   dt <> sty /\
   (!dp sp. ^restore_typed_position_action (compile_store_memory_typed cenv dp dt sp sty) dp sp) ==>
