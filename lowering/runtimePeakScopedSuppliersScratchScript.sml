@@ -8,6 +8,7 @@ Ancestors
   runtimePeakMemoryStmtAll runtimePeakMemoryStmt runtimePeakMemoryExprAll
   runtimePeakMemoryExpr supportedStmtTraverseFalse supportedTraverseFalse
   compileUnitPackageShape ctorDeployEntryLabels ctorGeneratorShape loweringShapeSource
+  runtimePeakEntryScopeScratch groupedInternalLabels
 
 (* Supplier lane. Obtain the scoped witness at the always-true window
    and the bare linked region at the actual window. *)
@@ -259,7 +260,19 @@ Theorem package_fallback_fn_unit_shape_dynamic:
   fallback_shape_mode_ok F
     (set_fallback_package_target target (package_fallback_fn_unit mods tr keys fallback))
 Proof
-  cheat
+  Cases_on `fallback` >-
+    simp[package_fallback_fn_unit_def, set_fallback_package_target_def,
+      fallback_shape_mode_ok_def] >>
+  rename1 `SOME decl` >> PairCases_on `decl` >>
+  qabbrev_tac `ce = build_compile_env_unit mods decl0 External decl1 decl4 decl5 decl7 decl8 tr` >>
+  `cenv_static_mode_ok F ce /\ (External <> Internal ==> ce.ce_return_pc = NONE)` by
+    (unabbrev_all_tac >> match_mp_tac build_compile_env_unit_static_mode >>
+     simp[expr_shape_root_mode_dynamic, EVERY_MEM, dynamic_raw_expr_shape]) >>
+  Cases_on `decl7 = NoneT` >>
+  gvs[package_fallback_fn_unit_def, set_fallback_package_target_def,
+    fallback_shape_mode_ok_def, update_cenv_ret_abi_def, update_cenv_nonreentrant_def,
+    cenv_static_mode_ok_def, expr_shape_root_mode_dynamic, dynamic_raw_stmt_shape] >>
+  conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem linked_runtime_ordinary_package_cut_scoped:
@@ -342,6 +355,18 @@ Proof
   disch_then (qspec_then `y` mp_tac) >> simp[]
 QED
 
+Triviality linked_group_common_fields:
+  package_external_group_unit mods target tr keys decl =
+    ExternalDefaults c entries specs off ==>
+  c.ec_env.ce_struct_fields = make_struct_fields_map_mods mods
+Proof
+  PairCases_on `decl` >> Cases_on `NULL decl6` >> Cases_on `decl7 = NoneT` >>
+  simp[package_external_group_unit_def, package_external_fn_unit_def,
+    set_external_package_target_def, update_cenv_nonreentrant_def,
+    update_cenv_ret_abi_def, build_compile_env_unit_def, pairTheory.ELIM_UNCURRY] >>
+  strip_tac >> gvs[]
+QED
+
 Theorem linked_runtime_grouped_package_cut_scoped:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
@@ -360,7 +385,100 @@ Theorem linked_runtime_grouped_package_cut_scoped:
     (!k. k IN allowed ==> isPREFIX "fn_" k) /\
     (!k. k IN pending ==> isPREFIX "fn_" k)
 Proof
-  cheat
+  strip_tac >>
+  `EVERY group_entry_labels_ok groups` by
+    simp[EVERY_MAP, package_external_group_unit_labels] >>
+  `EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors ints)` by
+    fs[internal_label_ok_def] >>
+  `?rows. LIST_REL (\g row. case g of
+      ExternalSingle (_,k,_) pkg => row = (FST pkg,[]) /\ k = FST pkg
+    | ExternalDefaults c entries specs off =>
+        row = (c.ec_common_label,MAP (\(_,k,_,_). k) entries)) groups rows /\
+    EVERY (isPREFIX "fn_") (FLAT (MAP SND rows) ++ MAP FST rows)` by
+    (qpat_assum `groups = _` SUBST1_TAC >>
+     MATCH_ACCEPT_TAC runtime_group_unit_package_rows) >>
+  drule_all runtime_group_phase_rows >> strip_tac >>
+  drule_all runtime_group_rows_distinct >> strip_tac >>
+  `EVERY (external_group_shape_mode_ok F) groups` by
+    (qpat_assum `groups = _` SUBST1_TAC >>
+     simp_tac bool_ss [EVERY_MAP] >> simp_tac bool_ss [EVERY_MEM, combinTheory.o_THM] >>
+     rpt strip_tac >>
+     irule package_external_group_unit_shape_from_package >>
+     simp[package_external_fn_unit_shape_dynamic]) >>
+  `fallback_shape_mode_ok F fb` by simp[package_fallback_fn_unit_shape_dynamic] >>
+  drule_all_then assume_tac linked_runtime_group_regions_scoped >>
+  drule_all_then assume_tac linked_runtime_fallback_body_regions_scoped >>
+  mp_tac (BETA_RULE (Q.INST [`w` |-> `window`, `rows` |-> `phases`,
+    `labels` |-> `FLAT (MAP FST phases) ++ FLAT (MAP SND phases)`]
+    runtime_grouped_package_cut_scoped)) >>
+  impl_tac >-
+    (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >-
+      (rpt gen_tac >> MATCH_ACCEPT_TAC (BETA_RULE runtime_grouped_entry_scoped_tail)) >-
+     (qpat_assum `groups = _` SUBST1_TAC >>
+     simp_tac bool_ss [EVERY_MAP] >> simp_tac bool_ss [EVERY_MEM, combinTheory.o_THM] >>
+     qx_gen_tac `decl` >> strip_tac >>
+     Cases_on `package_external_group_unit mods target tr keys decl` >>
+     simp_tac bool_ss [TypeBase.case_def_of ``:external_group``] >-
+       (rename1 `package_external_group_unit _ _ _ _ _ = ExternalSingle sel pkg` >>
+        `pkg = set_external_package_target target (package_external_fn_unit mods tr keys decl)` by
+          (PairCases_on `decl` >>
+           qpat_x_assum `package_external_group_unit _ _ _ _ _ = _` mp_tac >>
+           Cases_on `NULL decl6` >> simp[package_external_group_unit_def] >>
+           pairarg_tac >> simp[]) >>
+        mp_tac (Q.INST [`fs` |-> `[decl]`, `exts` |-> `[pkg]`]
+          (INST_TYPE [alpha |-> ``:expr``] linked_runtime_external_body_regions_scoped)) >>
+        impl_tac >- simp[package_external_fn_unit_shape_dynamic] >>
+        PairCases_on `pkg` >>
+        simp_tac bool_ss [TypeBase.case_def_of ``:external_job``,
+          EVERY_DEF, pairTheory.UNCURRY, pairTheory.FST] >>
+        CONV_TAC (REDEPTH_CONV BETA_CONV) >>
+        simp_tac bool_ss [TypeBase.case_def_of ``:α # β``, pairTheory.FST,
+          pairTheory.SND, EVERY_MEM, NOT_IN_EMPTY] >>
+        CONV_TAC (DEPTH_CONV PairRules.PBETA_CONV) >> simp_tac (srw_ss()) [] >>
+        strip_tac >> gen_tac >> strip_tac >>
+        qpat_x_assum `!st. compile_state_ok st /\ shape_state st ==> _`
+          (qspec_then `st` mp_tac) >> asm_rewrite_tac[] >>
+        disch_then (ACCEPT_TAC o CONJUNCT2 o CONJUNCT1)) >>
+     rename1 `package_external_group_unit _ _ _ _ _ = ExternalDefaults c entries specs off` >>
+     simp_tac bool_ss [TypeBase.case_def_of ``:external_job``] >>
+     `MEM (ExternalDefaults c entries specs off) groups` by
+       (simp[MEM_MAP] >> qexists_tac `decl` >> simp[]) >>
+     `external_common_shape_mode_ok F c` by
+       (qpat_assum `EVERY (external_group_shape_mode_ok F) groups`
+          (mp_tac o Q.SPEC `ExternalDefaults c entries specs off` o REWRITE_RULE [EVERY_MEM]) >>
+        simp[external_group_shape_mode_ok_def]) >>
+     `c.ec_env.ce_struct_fields = make_struct_fields_map_mods mods` by
+       drule_then ACCEPT_TAC linked_group_common_fields >>
+     qpat_assum `EVERY (\g. case g of ExternalSingle _ _ => _ | ExternalDefaults _ _ _ _ => _) groups`
+       (mp_tac o Q.SPEC `ExternalDefaults c entries specs off` o REWRITE_RULE [EVERY_MEM]) >>
+     asm_simp_tac bool_ss [TypeBase.case_def_of ``:external_group``] >> strip_tac >>
+     conj_tac >-
+       (rpt gen_tac >> strip_tac >>
+        mp_tac (BETA_RULE (Q.INST [`common` |-> `c`, `st` |-> `st`, `vars` |-> `vars`]
+          runtime_common_body_region_scoped)) >>
+        RULE_ASSUM_TAC BETA_RULE >> impl_tac >-
+          (asm_simp_tac bool_ss [] >> rpt gen_tac >> strip_tac >>
+           qpat_x_assum `!env ty st. env.ce_func_defaults = c.ec_env.ce_func_defaults /\ _ ==> _`
+             (qspecl_then [`env`,`ty`,`st'`] mp_tac) >>
+           asm_simp_tac bool_ss [] >> CONV_TAC (REDEPTH_CONV BETA_CONV) >>
+           simp_tac (srw_ss()) [EVERY_MEM] >>
+           disch_then (ACCEPT_TAC o CONJUNCT2 o CONJUNCT1)) >>
+        CONV_TAC (REDEPTH_CONV BETA_CONV) >> simp_tac (srw_ss()) [EVERY_MEM] >>
+        disch_then (ACCEPT_TAC o CONJUNCT2 o CONJUNCT1)) >>
+     mp_tac (Q.INST [`fs` |-> `[decl]`, `window` |-> `window`]
+       linked_runtime_group_regions_with_runs) >>
+     asm_simp_tac (srw_ss()) [] >> rpt strip_tac >>
+     first_x_assum drule >> asm_simp_tac bool_ss []) >>
+     Cases_on `fb` >> fs[] >> PairCases_on `x` >> fs[]) >>
+  strip_tac >>
+  qexistsl_tac [`last`,`r`,
+    `set (FLAT (MAP FST phases) ++ FLAT (MAP SND phases))`,
+    `set (FLAT (MAP FST phases) ++ FLAT (MAP SND phases))`] >>
+  CONV_TAC (REDEPTH_CONV BETA_CONV) >>
+  RULE_ASSUM_TAC (CONV_RULE (REDEPTH_CONV BETA_CONV)) >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  qpat_assum `EVERY (isPREFIX "fn_") (FLAT (MAP FST phases) ++ FLAT (MAP SND phases))`
+    (ACCEPT_TAC o REWRITE_RULE [EVERY_MEM])
 QED
 
 Theorem peak_compile_stmt_scoped_with_runs:
