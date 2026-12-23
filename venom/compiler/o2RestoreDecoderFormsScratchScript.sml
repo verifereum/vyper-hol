@@ -349,26 +349,6 @@ Proof
   first_x_assum irule >> metis_tac[]
 QED
 
-Theorem witness_decode_windows_internal_return_copy_forwarding:
-  run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_InternalReturnCopyForwarding])
-    unit supply = SOME (out,supply') /\
-  EVERY wf_function unit.cu_context.ctx_functions /\
-  EVERY ^witness_windows unit.cu_context.ctx_functions ==>
-  EVERY ^witness_windows out.cu_context.ctx_functions
-Proof
-  cheat
-QED
-
-Theorem witness_decode_windows_readonly_invoke_arg_copy_forwarding:
-  run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_ReadonlyInvokeArgCopyForwarding])
-    unit supply = SOME (out,supply') /\
-  EVERY wf_function unit.cu_context.ctx_functions /\
-  EVERY ^witness_windows unit.cu_context.ctx_functions ==>
-  EVERY ^witness_windows out.cu_context.ctx_functions
-Proof
-  cheat
-QED
-
 val internal_return_forwarding_function_text = ``
   !base fn observed s result.
     unit_with_current_fn base fn = SOME observed /\
@@ -387,17 +367,128 @@ val readonly_invoke_forwarding_function_text = ``
     wf_function result.fpo_function /\ ^witness_windows result.fpo_function
 ``;
 
-val witness_decode_windows_forwarding_pair_text = ``
+val forwarding_pair = ``
+  [CFP_Simple VP_InternalReturnCopyForwarding;
+   CFP_Simple VP_ReadonlyInvokeArgCopyForwarding]
+``;
+
+Triviality forwarding_every_replace:
+  EVERY P fns /\ P fn ==>
+  EVERY P (MAP (\f. if f.fn_name = name then fn else f) fns)
+Proof
+  simp[EVERY_MAP, EVERY_MEM] >> rpt strip_tac >> rw[]
+QED
+
+Triviality forwarding_observed_windows:
+  unit_with_current_fn unit fn = SOME observed /\
+  EVERY wf_function unit.cu_context.ctx_functions /\
+  EVERY ^witness_windows unit.cu_context.ctx_functions /\
+  wf_function fn /\ ^witness_windows fn ==>
+  EVERY wf_function observed.cu_context.ctx_functions /\
+  EVERY ^witness_windows observed.cu_context.ctx_functions
+Proof
+  strip_tac >> drule unit_with_current_fn_MAP >>
+  simp[] >> strip_tac >> gvs[] >>
+  conj_tac >- (irule forwarding_every_replace >> asm_rewrite_tac[]) >>
+  irule (BETA_RULE (Q.INST [`P` |-> `^witness_windows`] forwarding_every_replace)) >>
+  asm_rewrite_tac[]
+QED
+
+Triviality forwarding_pair_output_label_maps:
+  MEM pass ^forwarding_pair /\
+  execute_configured_fn_pass rp pass observed s fn = SOME result ==>
+  result.fpo_label_map = []
+Proof
+  simp[] >> strip_tac >>
+  gvs[venomPassDispatcherTheory.execute_configured_fn_pass_def,
+      venomPassDispatcherTheory.fn_pass_output_def, AllCaseEqs()]
+QED
+
+Triviality forwarding_fold_windows:
   ^internal_return_forwarding_function_text /\
   ^readonly_invoke_forwarding_function_text /\
-  run_named_fn_schedules execute_configured_fn_pass rp
-    [CFP_Simple VP_InternalReturnCopyForwarding;
-     CFP_Simple VP_ReadonlyInvokeArgCopyForwarding]
+  EVERY wf_function unit.cu_context.ctx_functions /\
+  EVERY ^witness_windows unit.cu_context.ctx_functions /\
+  wf_function fn /\ ^witness_windows fn /\
+  run_configured_fn_pass_fold execute_configured_fn_pass rp ^forwarding_pair
+    unit s fn [] [] = SOME (fn',labels,relabels,s') ==>
+  wf_function fn' /\ ^witness_windows fn' /\ labels = []
+Proof
+  simp[run_configured_fn_pass_fold_def, AllCaseEqs()] >>
+  strip_tac >> gvs[] >>
+  `!f ob. unit_with_current_fn unit f = SOME ob /\ wf_function f /\
+     ^witness_windows f ==> EVERY wf_function ob.cu_context.ctx_functions /\
+     EVERY ^witness_windows ob.cu_context.ctx_functions` by
+    (BETA_TAC >> rpt gen_tac >> strip_tac >>
+     MATCH_MP_TAC (BETA_RULE (Q.INST [`fn` |-> `f`, `unit` |-> `unit`]
+       forwarding_observed_windows)) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  qpat_assum `!f ob. unit_with_current_fn unit f = SOME ob /\ _ ==> _`
+    (qspecl_then [`fn`,`observed`] mp_tac o BETA_RULE) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  `wf_function out.fpo_function /\ ^witness_windows out.fpo_function` by
+    (BETA_TAC >>
+     qpat_assum `!b f ob s r. _ /\ execute_configured_fn_pass _
+         (CFP_Simple VP_InternalReturnCopyForwarding) _ _ _ = _ /\ _ ==> _`
+       (qspecl_then [`unit`,`fn`,`observed`,`s`,`out`] mp_tac) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then ACCEPT_TAC) >>
+  pop_assum (strip_assume_tac o BETA_RULE) >>
+  qpat_assum `!f ob. unit_with_current_fn unit f = SOME ob /\ _ ==> _`
+    (qspecl_then [`out.fpo_function`,`observed'`] mp_tac o BETA_RULE) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  qpat_assum `!b f ob s r. _ /\ execute_configured_fn_pass _
+         (CFP_Simple VP_ReadonlyInvokeArgCopyForwarding) _ _ _ = _ /\ _ ==> _`
+    (qspecl_then [`unit`,`out.fpo_function`,`observed'`,`out.fpo_supply`,`out'`] mp_tac) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  asm_rewrite_tac[] >> conj_tac >> irule forwarding_pair_output_label_maps >>
+  simp[] >> metis_tac[]
+QED
+
+Triviality forwarding_one_windows:
+  ^internal_return_forwarding_function_text /\
+  ^readonly_invoke_forwarding_function_text /\
+  EVERY wf_function unit.cu_context.ctx_functions /\
+  EVERY ^witness_windows unit.cu_context.ctx_functions /\
+  run_configured_fn_passes execute_configured_fn_pass rp ^forwarding_pair
+    name unit s = SOME (out,s') ==>
+  EVERY wf_function out.cu_context.ctx_functions /\
+  EVERY ^witness_windows out.cu_context.ctx_functions
+Proof
+  strip_tac >> drule run_configured_fn_passes_success >> strip_tac >>
+  drule lookup_unique_function_member >> strip_tac >>
+  `wf_function fn /\ ^witness_windows fn` by fs[EVERY_MEM] >>
+  drule_all forwarding_fold_windows >> strip_tac >> gvs[] >>
+  drule apply_unit_label_map_context >> simp[] >> strip_tac >>
+  drule replace_unique_function_MAP >> strip_tac >>
+  gvs[apply_unit_data_relabels_context] >>
+  conj_tac >- (irule forwarding_every_replace >> asm_rewrite_tac[]) >>
+  irule (BETA_RULE (Q.INST [`P` |-> `^witness_windows`] forwarding_every_replace)) >>
+  asm_rewrite_tac[]
+QED
+
+Theorem witness_decode_windows_forwarding_pair:
+  ^internal_return_forwarding_function_text /\
+  ^readonly_invoke_forwarding_function_text /\
+  run_named_fn_schedules execute_configured_fn_pass rp ^forwarding_pair
     (ctx_fn_names unit.cu_context) unit supply = SOME (out,supply') /\
   EVERY wf_function unit.cu_context.ctx_functions /\
   EVERY ^witness_windows unit.cu_context.ctx_functions ==>
   EVERY ^witness_windows out.cu_context.ctx_functions
-``;
+Proof
+  strip_tac >>
+  `!names unit supply out supply'.
+    run_named_fn_schedules execute_configured_fn_pass rp ^forwarding_pair
+      names unit supply = SOME (out,supply') /\
+    EVERY wf_function unit.cu_context.ctx_functions /\
+    EVERY ^witness_windows unit.cu_context.ctx_functions ==>
+    EVERY wf_function out.cu_context.ctx_functions /\
+    EVERY ^witness_windows out.cu_context.ctx_functions` suffices_by metis_tac[] >>
+  Induct >- simp[run_named_fn_schedules_def] >>
+  rpt gen_tac >> strip_tac >> drule run_named_fn_schedules_cons_success >> strip_tac >>
+  drule_all forwarding_one_windows >> strip_tac >>
+  first_x_assum irule >> metis_tac[]
+QED
 
 Theorem witness_decode_windows_dret:
   no_dret fn /\
