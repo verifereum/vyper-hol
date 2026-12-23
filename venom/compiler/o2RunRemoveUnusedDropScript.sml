@@ -1936,13 +1936,74 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
+Theorem ru_drop_pair_ptr_state[local]:
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (\f. wf_ssa f) C.ctx_functions /\
+  o1_ctx_shape_at ShapeO2 C' /\
+  ptr_discipline_of F o2_ptr_ok lo C vs /\
+  ptr_state_ok lo G tn fn i s /\
+  ~(in_revert_forward fn s /\ i.inst_opcode = REVERT) /\
+  drop_pair vs C C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' j t ==>
+  ptr_state_ok lo G' tn' fn' j t
+Proof
+  cheat
+QED
+
+Theorem ru_drop_tail_ptr_state[local]:
+  o1_ctx_shape_at ShapeO2 C' /\ EVERY (\f. wf_ssa f) C'.ctx_functions /\
+  ptr_state_ok lo G tn fn i s /\
+  drop_revert_tail vs C C' lo D stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
+  frame_reachable F vs C' stk' PG' G' tn' fn' j t ==>
+  ptr_state_ok lo G' tn' fn' j t
+Proof
+  cheat
+QED
+
 (* 13. Pointer safety of the pair, and the driver's pointer run. *)
 Theorem ru_drop_ptr_run:
   ^drop_input /\ ^lo_facts /\ ^drop_stop_clause ==>
   boundary_union_ok F lo vs Ck (ru_drop_inv vs Ck C' lo D) /\
   (pulls_back_plain F vs vs Ck C' (ru_drop_inv vs Ck C' lo D) ==> ptr_run_ok F lo C' vs)
 Proof
-  cheat
+  strip_tac >>
+  drule_all ru_drop_statics >> strip_tac >>
+  `boundary_union_ok F lo vs Ck (ru_drop_inv vs Ck C' lo D)` by (
+    simp_tac bool_ss [boundary_union_ok_def] >>
+    qx_genl_tac [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,`stk'`,`PG'`,`G'`,`tn'`,`fn'`,`j`,`t`] >>
+    disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+    drule ru_drop_alloc_bound >> strip_tac >> asm_rewrite_tac[] >>
+    Cases_on `decode_stop G tn fn s`
+    >- (qpat_assum `^drop_stop_clause` (qspecl_then
+          [`lo`,`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,`stk'`,`PG'`,`G'`,`tn'`,`fn'`,`j`,`t`] mp_tac) >>
+        simp[]) >>
+    `ptr_state_ok lo G tn fn i s` by metis_tac[] >>
+    `frame_reachable F vs Ck stk PG G tn fn i s` by metis_tac[frame_reachable_while_unrestricted] >>
+    `active_inst fn i s /\ MEM fn Ck.ctx_functions` by
+      metis_tac[o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active,frame_reachable_functions_member] >>
+    qpat_x_assum `ru_drop_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+      (strip_assume_tac o REWRITE_RULE [ru_drop_inv_def])
+    >- (`wf_function fn` by fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >>
+        `~(in_revert_forward fn s /\ i.inst_opcode = REVERT)` by (
+          strip_tac >>
+          drule_all wf_active_lookup >> strip_tac >>
+          qpat_x_assum `in_revert_forward fn s`
+            (qx_choose_then `win` (CONJUNCTS_THEN2 ASSUME_TAC (qx_choose_then `k` assume_tac)) o
+             REWRITE_RULE [in_revert_forward_def,revert_forward_at_def]) >>
+          `get_instruction win s.vs_inst_idx = SOME i` by gvs[] >>
+          qpat_x_assum `revert_forward_pair win s.vs_inst_idx k \/ _` strip_assume_tac
+          >- (qpat_assum `revert_forward_pair win s.vs_inst_idx k`
+                (assume_tac o CONJUNCT1 o REWRITE_RULE [revert_forward_pair_def]) >>
+              mp_tac (Q.SPECL [`win`,`s.vs_inst_idx`,`k`,`s.vs_inst_idx`,`i`]
+                revert_forward_pair_interval_opcode) >> simp[]) >>
+          qpat_assum `revert_forward_pair win k s.vs_inst_idx`
+            (assume_tac o CONJUNCT1 o REWRITE_RULE [revert_forward_pair_def]) >>
+          qpat_x_assum `~(?bb b e. _ /\ revert_forward_pair bb b e /\ _)`
+            mp_tac >> simp_tac bool_ss [] >>
+          qexistsl_tac [`win`,`k`,`s.vs_inst_idx`] >> simp[]) >>
+        disj1_tac >>
+        metis_tac[ru_drop_pair_ptr_state]) >>
+    disj1_tac >> metis_tac[ru_drop_tail_ptr_state]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  strip_tac >> metis_tac[ru_drop_driver_ptr_run]
 QED
 
 Triviality ru_drop_taint_partner:
