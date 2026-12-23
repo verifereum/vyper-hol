@@ -2315,7 +2315,45 @@ Theorem ru_drop_tail_ptr_state[local]:
   frame_reachable F vs C' stk' PG' G' tn' fn' j t ==>
   ptr_state_ok lo G' tn' fn' j t
 Proof
-  cheat
+  strip_tac >>
+  `MEM fn' C'.ctx_functions /\ active_inst fn' j t` by
+    metis_tac[frame_reachable_functions_member,o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active] >>
+  `wf_function fn' /\ fn_inst_wf fn' /\ wf_ssa fn' /\ venom_wf C'` by
+    (fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM,venom_wf_def,wf_invoke_targets_def,fn_invoke_ok_def] >> metis_tac[]) >>
+  qhdtm_assum `drop_revert_tail` (strip_assume_tac o REWRITE_RULE [drop_revert_tail_def]) >>
+  drule_all wf_active_lookup >> strip_tac >> gvs[] >>
+  qhdtm_assum `drop_pair` (strip_assume_tac o REWRITE_RULE [drop_pair_def]) >> gvs[] >>
+  `!op. MEM op i.inst_operands ==> op_taint tn' op = op_taint tn op` by
+    (rpt strip_tac >> Cases_on `op` >> simp[op_taint_def] >>
+     rename1 `MEM (Var v) i.inst_operands` >>
+     `MEM v (fn_ir_vars fn')` by metis_tac[ld_active_operand_ir_var] >>
+     fs[drop_ghosts_def,FLOOKUP_DRESTRICT]) >>
+  `i.inst_opcode = ASSIGN \/ i.inst_opcode = REVERT` by
+    metis_tac[ru_drop_window_no_alloca,optionTheory.SOME_11] >>
+  Cases_on `i.inst_opcode = ASSIGN`
+  >- fs[ptr_state_ok_def,access_ok_def,taint_ok_def,source_memory_write_ranges_def,source_memory_read_ranges_def] >>
+  gvs[] >>
+  `i.inst_opcode = REVERT` by fs[] >>
+  `t.vs_inst_idx = e` by
+    (mp_tac (Q.SPECL [`bb`,`b`,`e`,`t.vs_inst_idx`,`i`] revert_forward_pair_interval_opcode) >>
+     fs[]) >>
+  `in_revert_forward fn' t` by (simp[in_revert_forward_def,revert_forward_at_def] >> metis_tac[]) >>
+  `!op. MEM op i.inst_operands ==> op_taint tn' op = {}` by
+    (fs[ptr_state_ok_def,taint_ok_def] >> metis_tac[]) >>
+  simp[ptr_state_ok_def,access_ok_def,taint_ok_def] >> conj_tac
+  >- metis_tac[] >>
+  rpt gen_tac >> CCONTR_TAC >> fs[] >>
+  `MEM i (fn_insts fn')` by metis_tac[contextActiveInstPropsTheory.active_inst_mem_fn_insts] >>
+  `inst_wf i` by metis_tac[mem2varProofsTheory.fn_inst_wf_MEM] >>
+  `?q szop. i.inst_operands = [q;szop]` by
+    (qpat_x_assum `inst_wf i` mp_tac >> simp[inst_wf_def,LENGTH_EQ_NUM_compute] >> strip_tac >> gvs[]) >>
+  `memory_range_of_operands p rds t = memory_range_of_operands q szop t` by
+    metis_tac[drop_revert_operands] >>
+  `source_memory_read_ranges i t = memory_range_of_operands p rds t` by
+    (simp[source_memory_read_ranges_def]) >>
+  `i' IN range_bytes (memory_range_of_operands p rds t)` by
+    (simp[range_bytes_def] >> qexistsl_tac [`off`,`len`] >> simp[] >> metis_tac[]) >>
+  metis_tac[DISJOINT_DEF,IN_INTER,NOT_IN_EMPTY]
 QED
 
 (* 13. Pointer safety of the pair, and the driver's pointer run. *)
