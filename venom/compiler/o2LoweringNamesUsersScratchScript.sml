@@ -1687,6 +1687,172 @@ Proof
   simp[shape_fresh_names_def] >> metis_tac[]
 QED
 
+Triviality restore_offset_old_read_scope:
+  compile_with_byte_offset op off st = (out,mid) /\
+  ~is_label_operand op /\ op <> Var v /\ not_fresh_at st v ==>
+  cs_extends st mid /\ not_fresh_at mid v /\ ~is_label_operand out /\ out <> Var v /\
+  (!i. MEM i (added_insts st mid) ==> ~MEM (Var v) i.inst_operands)
+Proof
+  Cases_on `off = 0`
+  >- (strip_tac >> gvs[compile_with_byte_offset_def, comp_return_def] >>
+      simp[added_insts_def, cs_extends_refl]) >>
+  strip_tac >>
+  qpat_x_assum `compile_with_byte_offset op off st = (out,mid)`
+    (fn th => mp_tac th) >>
+  simp[compile_with_byte_offset_def] >> strip_tac >>
+  drule_then strip_assume_tac compilerInstructionSuffixTheory.added_insts_emit_op >>
+  conj_tac
+  >- fs[ci_mono_def] >>
+  conj_tac
+  >- (irule loweringShapeDefsTheory.not_fresh_at_mono >> qexists_tac `st` >>
+      fs[ci_mono_def]) >>
+  conj_tac
+  >- simp[stackPlanTypesTheory.is_label_operand_def] >>
+  conj_tac
+  >- (strip_tac >> gvs[]) >>
+  rpt strip_tac >>
+  qpat_assum `added_insts st mid = _` (fn eq =>
+    qpat_x_assum `MEM i (added_insts st mid)` (fn mem =>
+      mp_tac mem >> rw[eq] >> simp[mk_inst_def, MEM] >>
+      strip_tac >> gvs[]))
+QED
+
+Triviality restore_offset_extends:
+  compile_with_byte_offset op off st = (out,mid) ==> cs_extends st mid
+Proof
+  Cases_on `off = 0`
+  >- (strip_tac >> gvs[compile_with_byte_offset_def, comp_return_def, cs_extends_refl]) >>
+  simp[compile_with_byte_offset_def, emit_op_def, comp_bind_def,
+       comp_ignore_bind_def, comp_return_def, fresh_id_def, fresh_var_def,
+       emit_def] >> strip_tac >> gvs[cs_extends_def] >> qexists_tac `[]` >> simp[]
+QED
+
+Triviality restore_offset_var_mono:
+  compile_with_byte_offset op off st = (out,mid) ==> st.cs_next_var <= mid.cs_next_var
+Proof
+  Cases_on `off = 0`
+  >- (strip_tac >> gvs[compile_with_byte_offset_def, comp_return_def]) >>
+  simp[compile_with_byte_offset_def, emit_op_def, comp_bind_def,
+       comp_ignore_bind_def, comp_return_def, fresh_id_def, fresh_var_def,
+       emit_def] >> strip_tac >> gvs[]
+QED
+
+Triviality restore_offset_id_mono:
+  compile_with_byte_offset op off st = (out,mid) ==> st.cs_next_id <= mid.cs_next_id
+Proof
+  Cases_on `off = 0`
+  >- (strip_tac >> gvs[compile_with_byte_offset_def, comp_return_def]) >>
+  simp[compile_with_byte_offset_def, emit_op_def, comp_bind_def,
+       comp_ignore_bind_def, comp_return_def, fresh_id_def, fresh_var_def,
+       emit_def] >> strip_tac >> gvs[]
+QED
+
+Triviality restore_offset_output_not_fresh:
+  compile_with_byte_offset op off st = (out,mid) /\
+  (!x. op = Var x ==> not_fresh_at st x) /\
+  out = Var v ==> not_fresh_at mid v
+Proof
+  Cases_on `off = 0`
+  >- (strip_tac >> gvs[compile_with_byte_offset_def, comp_return_def]) >>
+  simp[compile_with_byte_offset_def, emit_op_def, comp_bind_def,
+       comp_ignore_bind_def, comp_return_def, fresh_id_def, fresh_var_def,
+       emit_def] >> strip_tac >> gvs[] >>
+  fs[not_fresh_at_def, restore_counter_name_inj] >> decide_tac
+QED
+
+Theorem restore_typed_fields_old_reads:
+  !dts sts doff soff st st' cenv dst src v.
+  compile_typed_copy_fields cenv dst src dts sts doff soff st = ((),st') /\
+  ~is_label_operand dst /\ ~is_label_operand src /\
+  (!x. dst = Var x ==> not_fresh_at st x) /\
+  (!x. src = Var x ==> not_fresh_at st x) /\
+  not_fresh_at st v /\ dst <> Var v /\ src <> Var v ==>
+  !i. MEM i (added_insts st st') ==> ~MEM (Var v) i.inst_operands
+Proof
+  Induct
+  >- (rpt gen_tac >> Cases_on `sts` >>
+      PURE_ONCE_REWRITE_TAC [cj 2 compile_store_memory_typed_def] >>
+      simp[comp_return_def, added_insts_def]) >>
+  rpt gen_tac >>
+  Cases_on `sts`
+  >- (PURE_ONCE_REWRITE_TAC [cj 3 compile_store_memory_typed_def] >>
+      simp[comp_return_def, added_insts_def]) >>
+  PURE_ONCE_REWRITE_TAC [cj 4 compile_store_memory_typed_def] >>
+  simp[LET_THM, comp_bind_def,
+       comp_ignore_bind_def] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
+  rename1 `compile_with_byte_offset dst doff st = (dp,a)` >>
+  rename1 `compile_with_byte_offset src soff a = (sp,b)` >>
+  rename1 `compile_store_memory_typed cenv dp sty sp h' b = ((),c)` >>
+  rename1 `compile_typed_copy_fields cenv dst src srest t _ _ c = ((),st')` >>
+  `cs_extends st a /\ cs_extends a b /\ cs_extends b c /\ cs_extends c st'` by
+    (rpt conj_tac >- metis_tac[restore_offset_extends] >-
+     metis_tac[restore_offset_extends] >-
+     metis_tac[ci_mono_def, cj 1 ci_mono_typed_memory_family, pairTheory.SND] >-
+     (qpat_assum `compile_typed_copy_fields _ _ _ _ _ _ _ _ = _` mp_tac >>
+      metis_tac[ci_mono_def, cj 2 ci_mono_typed_memory_family, pairTheory.SND])) >>
+  `cs_extends st b /\ cs_extends st c /\ cs_extends st st'` by
+    metis_tac[cs_extends_trans] >>
+  `ci_mono st a /\ ci_mono a b /\ ci_mono b c /\ ci_mono c st'` by
+    (rpt conj_tac >-
+       metis_tac[ci_mono_def, restore_offset_var_mono, restore_offset_id_mono,
+                 restore_offset_extends] >-
+     metis_tac[ci_mono_def, restore_offset_var_mono, restore_offset_id_mono,
+               restore_offset_extends] >-
+     (qpat_assum `compile_store_memory_typed _ _ _ _ _ _ = _` mp_tac >>
+      metis_tac[ci_mono_def, cj 1 ci_mono_typed_memory_family, pairTheory.SND]) >-
+     (qpat_assum `compile_typed_copy_fields _ _ _ _ _ _ _ _ = _` mp_tac >>
+      metis_tac[ci_mono_def, cj 2 ci_mono_typed_memory_family, pairTheory.SND])) >>
+  `not_fresh_at b v /\ not_fresh_at c v /\ not_fresh_at st' v` by
+    metis_tac[ci_mono_def, not_fresh_at_mono, LESS_EQ_TRANS] >>
+  `not_fresh_at a v` by metis_tac[ci_mono_def, not_fresh_at_mono] >>
+  `!x. src = Var x ==> not_fresh_at a x` by
+    (rpt strip_tac >> metis_tac[ci_mono_def, not_fresh_at_mono, LESS_EQ_TRANS]) >>
+  `~is_label_operand dp /\ dp <> Var v /\
+   (!i. MEM i (added_insts st a) ==> ~MEM (Var v) i.inst_operands)` by
+    metis_tac[restore_offset_old_read_scope] >>
+  `~is_label_operand sp /\ sp <> Var v /\
+   (!i. MEM i (added_insts a b) ==> ~MEM (Var v) i.inst_operands)` by
+    metis_tac[restore_offset_old_read_scope] >>
+  `!x. dp = Var x ==> not_fresh_at b x` by
+    (rpt strip_tac >>
+     metis_tac[restore_offset_output_not_fresh, ci_mono_def,
+               not_fresh_at_mono, LESS_EQ_TRANS]) >>
+  `!x. sp = Var x ==> not_fresh_at b x` by
+    (rpt strip_tac >>
+     metis_tac[restore_offset_output_not_fresh, ci_mono_def,
+               not_fresh_at_mono, LESS_EQ_TRANS]) >>
+  `!i. MEM i (added_insts b c) ==> ~MEM (Var v) i.inst_operands` by
+    (rpt strip_tac >>
+     drule_all restore_typed_child_old_reads >> metis_tac[]) >>
+  `!x. dst = Var x ==> not_fresh_at c x` by
+    (rpt strip_tac >> metis_tac[ci_mono_def, not_fresh_at_mono, LESS_EQ_TRANS]) >>
+  `!x. src = Var x ==> not_fresh_at c x` by
+    (rpt strip_tac >> metis_tac[ci_mono_def, not_fresh_at_mono, LESS_EQ_TRANS]) >>
+  `!i. MEM i (added_insts c st') ==> ~MEM (Var v) i.inst_operands` by
+    (first_x_assum
+       (qspecl_then [`t`, `doff + type_memory_bytes cenv sty`,
+                     `soff + type_memory_bytes cenv h'`, `c`, `st'`,
+                     `cenv`, `dst`, `src`, `v`] mp_tac) >>
+     impl_tac >- (rpt conj_tac >> metis_tac[]) >>
+     disch_then ACCEPT_TAC) >>
+  `added_insts st c =
+     added_insts st a ++ added_insts a b ++ added_insts b c` by
+    (mp_tac (Q.INST [`a` |-> `st`, `b` |-> `a`, `c` |-> `c`]
+       (SPEC_ALL compilerInstructionSuffixTheory.added_insts_append)) >>
+     impl_tac >- metis_tac[cs_extends_trans] >>
+     disch_then (fn th => rw[th]) >>
+     mp_tac (Q.INST [`a` |-> `a`, `b` |-> `b`, `c` |-> `c`]
+       (SPEC_ALL compilerInstructionSuffixTheory.added_insts_append)) >>
+     impl_tac >- simp[] >>
+     disch_then (fn th => rw[th]) >> simp[APPEND_ASSOC]) >>
+  `added_insts st st' = added_insts st c ++ added_insts c st'` by
+    (mp_tac (Q.INST [`a` |-> `st`, `b` |-> `c`, `c` |-> `st'`]
+       (SPEC_ALL compilerInstructionSuffixTheory.added_insts_append)) >>
+     impl_tac >- simp[] >> disch_then ACCEPT_TAC) >>
+  simp[MEM_APPEND] >> rpt strip_tac >> metis_tac[]
+QED
+
 Theorem restore_typed_child_targets:
   compile_store_memory_typed cenv dst elem src src_ty st = ((),st') /\
   st.cs_current_bb NOTIN compiler_labels_future st.cs_next_label /\
