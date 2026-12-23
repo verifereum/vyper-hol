@@ -8,21 +8,12 @@ Ancestors
   venomInst venomExecSemantics venomState list finite_map
 
 Theorem ld_joint_identity_step:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
-  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\
+  (!op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t) /\
   MEM inst.inst_opcode [NOP; ASSERT; ASSERT_UNREACHABLE] /\
   step_inst fuel C inst s = OK s1 ==>
   s1 = s /\ step_inst fuel C' inst t = OK t
 Proof
-  strip_tac >>
-  `!op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t` by
-    (drule ld_joint_scalar_operands_clean >>
-     gvs[MEM, is_pointer_preserving_op_def, mem_read_ops_def,
-         mem_write_ops_def, retpc_use_ok_def, taint_ok_def] >> metis_tac[]) >>
-  fs[MEM] >>
+  strip_tac >> fs[MEM] >>
   (qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
    simp[step_inst_non_invoke] >>
    asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs] >>
@@ -104,7 +95,13 @@ Theorem ld_joint_identity_next:
       (t1 with vs_inst_idx := SUC t.vs_inst_idx)
       n a U B HP (occurrence_step a HP H inst s1) sites X ts
 Proof
-  strip_tac >> drule_all ld_joint_identity_step >> strip_tac >> gvs[] >>
+  strip_tac >>
+  `!op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t` by
+    (drule ld_joint_scalar_operands_clean >>
+     gvs[MEM, is_pointer_preserving_op_def, mem_read_ops_def,
+         mem_write_ops_def, retpc_use_ok_def, taint_ok_def] >> metis_tac[]) >>
+  drule_all ld_joint_identity_step >>
+  disch_then (qspec_then `C'` strip_assume_tac) >> gvs[] >>
   `occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H` by
     metis_tac[ld_joint_source] >>
   `occurrence_annotation_ok (dyn_floor C vs) n a U B HP H stk PG G s` by
@@ -133,6 +130,21 @@ Proof
   irule ld_joint_identity_boundary_next >> simp[] >> metis_tac[]
 QED
 
+Theorem ld_joint_assert_abort_step:
+  (!op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t) /\
+  MEM inst.inst_opcode [ASSERT; ASSERT_UNREACHABLE] /\
+  step_inst fuel C inst s = Abort ab s1 ==>
+  ?t1. step_inst fuel C' inst t = Abort ab t1 /\
+       s1.vs_returndata = t1.vs_returndata
+Proof
+  strip_tac >> fs[MEM] >>
+  (qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
+   simp[step_inst_non_invoke] >>
+   asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs] >>
+   simp[AllCaseEqs()] >> strip_tac >> gvs[] >>
+   simp[revert_state_def, halt_state_def, set_returndata_def] >> metis_tac[MEM])
+QED
+
 Theorem ld_joint_assert_abort:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
@@ -149,10 +161,7 @@ Proof
     (drule ld_joint_scalar_operands_clean >>
      gvs[MEM, is_pointer_preserving_op_def, mem_read_ops_def,
          mem_write_ops_def, retpc_use_ok_def, taint_ok_def] >> metis_tac[]) >>
-  fs[MEM] >>
-  (qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
-   simp[step_inst_non_invoke] >>
-   asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs] >>
-   simp[AllCaseEqs()] >> strip_tac >> gvs[] >>
-   simp[dead_result_rel_def] >> metis_tac[MEM])
+  drule_all ld_joint_assert_abort_step >>
+  disch_then (qspec_then `C'` strip_assume_tac) >>
+  qexists_tac `t1` >> simp[dead_result_rel_def]
 QED

@@ -26,6 +26,7 @@ Ancestors
   readonlyInvokeCopyFwdStepsExternalErrors
   fmpRestoreEraseProps o1LowerDloadOrdinaryDispatch
   o1LowerDloadJointRead0 o1LowerDloadJointRead1 o1LowerDloadJointRetpc o1LowerDloadJointParam
+  o2FmpFrameInvariant o1LowerDloadJointIdentity
 Libs
   stepInstBaseLib
 
@@ -364,7 +365,18 @@ Theorem ru_drop_core_excluded:
     ^guarded_source /\ active_inst fn i s ==>
     ~MEM i.inst_opcode [PHI; BUMP; MEMTOP; GETFMP; FMP_PARAM; DRET; RETFMP]
 Proof
-  cheat
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  `EVERY wf_function Ck.ctx_functions` by
+    (drule_all ru_drop_statics >> simp[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM]) >>
+  `frame_reachable F vs Ck stk PG G tn fn i s` by
+    metis_tac[frame_reachable_while_unrestricted] >>
+  `i.inst_opcode <> PHI` by metis_tac[frame_reachable_no_phi] >>
+  `MEM fn Ck.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
+  `MEM i (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
+  `?P. o2_ptr_ok P fn` by (fs[ptr_discipline_of_def, EVERY_MEM] >> metis_tac[]) >>
+  fs[o2_ptr_ok_def] >>
+  qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> _` (mp_tac o Q.SPEC `i`) >>
+  simp[MEM] >> strip_tac >> fs[]
 QED
 
 (* 3b. Values of the operands.  Models: ld_joint_assign, arithmetic, binary,
@@ -632,7 +644,9 @@ Proof
          Cases_on `rest3` >> simp[]) >>
       qpat_x_assum `Ck = _` SUBST_ALL_TAC >>
       qpat_x_assum `s1 = _` SUBST_ALL_TAC >>
-      gvs[ld_joint_core_def, ld_joint_local_fields_def, ld_shared_agree_def, update_var_def]) >>
+      gvs[ld_joint_core_def, ld_joint_local_fields_def, ld_shared_agree_def, update_var_def] >>
+      qpat_x_assum `occurrence_env_ok _ _ _ (occurrence_step _ _ _ _ _) _` mp_tac >>
+      simp[step_prov_def, out_prov_def, lookup_var_def]) >>
   qpat_x_assum `step_inst fuel Ck i s = _`
     (assume_tac o SRULE [ASSUME ``i.inst_opcode <> INVOKE``, step_inst_non_invoke]) >>
   FIRST [drule step_inst_base_halt_opcodes, drule step_inst_base_abort_opcodes,
@@ -645,7 +659,45 @@ QED
 Theorem ru_drop_core_asserts:
   ^(class_step ``[NOP; ASSERT; ASSERT_UNREACHABLE]``)
 Proof
-  cheat
+  rpt strip_tac >> drule_all_then strip_assume_tac ru_drop_core_inputs >>
+  `o2_ptr_ok P fn /\ i.inst_opcode <> SETFMP` by fs[EVERY_MEM, MEM] >>
+  drule_all_then assume_tac ru_drop_ptr_use >>
+  `!v. ~retpc_use_ok i v` by gvs[retpc_use_ok_def, MEM] >>
+  `!v. MEM (Var v) i.inst_operands ==> MEM v (fn_ir_vars fn') /\ ~retpc_var fn' v` by
+    metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc] >>
+  `!op. MEM op i.inst_operands ==> op_prov G op = NONE` by
+    (drule ru_drop_scalar_provenance >>
+     gvs[MEM, is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def]) >>
+  `!op. MEM op i.inst_operands ==> eval_operand op s = eval_operand op t` by
+    (drule ld_core_scalar_operands_clean >>
+     disch_then (drule_at (Pat `ptr_state_ok _ _ _ _ _ _`)) >>
+     gvs[MEM, taint_ok_def] >> metis_tac[]) >>
+  Cases_on `step_inst fuel Ck i s`
+  >~ [`step_inst fuel Ck i s = Error _`]
+  >- (`s.vs_call_ctx.cc_static = t.vs_call_ctx.cc_static` by
+        fs[ld_joint_core_def, ld_joint_local_fields_def] >>
+      `i.inst_opcode = DJMP ==>
+        s.vs_labels = t.vs_labels /\ !op. MEM op i.inst_operands ==> eval_operand op s = eval_operand op t` by
+        fs[MEM] >>
+      `!op. MEM op i.inst_operands ==>
+        (IS_SOME (eval_operand op s) <=> IS_SOME (eval_operand op t))` by simp[] >>
+      drule_all step_inst_error_transfer >> disch_then (qspec_then `C'` mp_tac) >> simp[])
+  >~ [`step_inst fuel Ck i s = OK _`]
+  >- (drule_all ld_joint_identity_step >>
+      disch_then (qspec_then `C'` strip_assume_tac) >>
+      `step_prov PG G i s = G /\ occurrence_step a HP H i s = H /\
+        step_taint i s s tn = tn` by (irule ld_joint_identity_annotations >> simp[]) >>
+      gvs[]) >>
+  qpat_x_assum `step_inst fuel Ck i s = _`
+    (assume_tac o SRULE [ASSUME ``i.inst_opcode <> INVOKE``, step_inst_non_invoke]) >>
+  FIRST [drule step_inst_base_halt_opcodes, drule step_inst_base_intret_opcodes,
+         ALL_TAC] >> fs[MEM] >>
+  rename1 `step_inst_base i s = Abort ab s1` >>
+  `MEM i.inst_opcode [ASSERT;ASSERT_UNREACHABLE]` by
+    (drule step_inst_base_abort_opcodes >> fs[MEM]) >>
+  `step_inst fuel Ck i s = Abort ab s1` by fs[step_inst_non_invoke] >>
+  drule_all ld_joint_assert_abort_step >>
+  disch_then (qspec_then `C'` strip_assume_tac) >> gvs[]
 QED
 
 (* 3e. Reads of memory and storage.  Models: ld_joint_mload_step,
