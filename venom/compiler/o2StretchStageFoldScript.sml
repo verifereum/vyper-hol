@@ -22,7 +22,7 @@ Ancestors
   fmpPruneShape fmpPruneDefs callLayoutDefs fmpStageOpBase fmpWfDefs
   o2FmpInvokeMatch contextActiveInstProps ptrSafeRun o2UnitShapeDefs
   venomPassDispatcher frameContinuationReplay mem2varBlockSimHelpers
-  invokeCopyFwdCommonDefs pred_set
+  invokeCopyFwdCommonDefs pred_set ptrDisciplineCallCtx
 
 val pass_at = LIST_CONJ (map (fn n => EVAL ``EL ^(numSyntax.term_of_int n) o2_fn_passes``)
   [37, 44, 47, 48, 49, 54, 55]);
@@ -567,13 +567,38 @@ Proof
   simp[DE_MORGAN_THM,CONJ_COMM,APPEND_ASSOC]
 QED
 
-(* PLACEHOLDER: both sides of a stretch entry keep the root's call context. *)
+(* Both sides of a stretch entry keep the root's call context. *)
+Triviality stretch_reachable_call_ctx:
+  !vs C stk PG G tn fn inst s. frame_reachable F vs C stk PG G tn fn inst s ==>
+    s.vs_call_ctx = vs.vs_call_ctx
+Proof
+  ho_match_mp_tac frame_reachable_strongind >> rpt conj_tac
+  >- (rpt strip_tac >> drule dftGasInvOracleFrameTheory.inv_enters_block_call_ctx >> simp[])
+  >- (rpt strip_tac >> drule_all venomInstProofsTheory.step_preserves_call_ctx >> simp[])
+  >- (rpt strip_tac >> drule_all ptr_terminator_call_ctx >>
+      drule dftGasInvOracleFrameTheory.inv_enters_block_call_ctx >> metis_tac[])
+  >- (rpt strip_tac >> drule dftGasInvOracleFrameTheory.inv_enters_block_call_ctx >>
+      qpat_x_assum `setup_callee _ _ _ = _` mp_tac >>
+      simp[venomExecSemanticsTheory.setup_callee_def, AllCaseEqs()] >>
+      rpt strip_tac >> gvs[] >> metis_tac[])
+  >> rpt strip_tac >>
+  rename1 `bind_outputs frame.cf_inst.inst_outputs ir.iret_values _ = SOME resumed` >>
+  `resumed.vs_call_ctx = frame.cf_state.vs_call_ctx` by
+    (qspec_then `(\u. u.vs_call_ctx)` mp_tac venomInstProofs1Theory.bind_outputs_preserves >>
+     simp[update_var_def] >> disch_then drule >>
+     Cases_on `ir.iret_adopt_fmp` >>
+     simp[venomExecSemanticsTheory.adopt_return_fmp_def, venomExecSemanticsTheory.merge_callee_state_def]) >>
+  drule ptr_reachable_stack_call_ctx >> simp[] >> metis_tac[]
+QED
+
 Theorem fmp_stretch_entry_call_ctx:
   fmp_stretch_entry D X (fmp_src_root vs' fmp gs) vs' fmp eom
     sm lo stk PG G tn p fl g g' ei s t ==>
   s.vs_call_ctx = vs'.vs_call_ctx /\ t.vs_call_ctx = vs'.vs_call_ctx
 Proof
-  cheat
+  simp[fmp_stretch_entry_def] >> strip_tac >>
+  qpat_x_assum `!gs. ?stk_gs. _` (qspec_then `[]` strip_assume_tac) >>
+  drule stretch_reachable_call_ctx >> simp[fmp_src_root_def] >> metis_tac[]
 QED
 
 (* PLACEHOLDER: the sites fact at a target entry of the relation up to 43,
