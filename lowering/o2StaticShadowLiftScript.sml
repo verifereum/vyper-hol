@@ -12,6 +12,8 @@ Ancestors
   venomExecSemantics venomState
   staticShadowRun staticShadowReachable staticShadowEntry staticShadowFrame
   contextCodegenRel codegenRel calleeTransport list
+  frameExecutionHistory frameHistoryDefinitions decodeStopReach o2StaleRunCarry
+  lowerDloadPtrRawReachable ptrSafeRun
   loadElimSites o2DseStale o1PassLift o2DynRootsDefs o2FmpLoweringHandoffDefs rich_list
 Libs
   stepInstBaseLib
@@ -394,6 +396,273 @@ Theorem static_shadow_ptr_run_ok:
 Proof
   cheat
 QED
+
+(* The guard stops stepping at a decode prefix. Later points of that frame
+   need no comparison of stale sets, since the tail has no stale access. *)
+Triviality shadow_history_window:
+  frame_history vs C stk PG G tn fn inst s hs h /\
+  EVERY wf_function C.ctx_functions /\
+  (?k. SUC k < LENGTH h /\ in_decode_abort_prefix fn (SND (EL k h))) ==>
+  ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
+  (!stale. dse_stale_access_ok stale inst s)
+Proof
+  strip_tac >> drule_then strip_assume_tac frame_history_current_endpoint >>
+  `k < PRE (LENGTH h) /\ PRE (LENGTH h) < LENGTH h` by decide_tac >>
+  `EL (PRE (LENGTH h)) h = (inst,s)` by metis_tac[LAST_EL] >>
+  mp_tac (Q.INST [`i` |-> `k`, `k` |-> `PRE (LENGTH h)`,
+                  `inst` |-> `inst`, `s` |-> `s`] decode_prefix_history_tail) >>
+  simp[] >> metis_tac[decode_opcode_silent, dse_stale_access_ok_window]
+QED
+
+Triviality shadow_history_stop_append:
+  frame_history vs C stk PG G tn fn i s hs h /\
+  EVERY wf_function C.ctx_functions /\ decode_stop G tn fn s ==>
+  ?k. SUC k < LENGTH (h ++ [p]) /\
+      in_decode_abort_prefix fn (SND (EL k (h ++ [p])))
+Proof
+  strip_tac >>
+  drule_then strip_assume_tac frame_history_current_endpoint >>
+  drule frame_history_erasure >>
+  disch_then (strip_assume_tac o MATCH_MP (SPEC_ALL frame_reachable_functions_member)) >>
+  `ALL_DISTINCT (fn_labels fn) /\ active_inst fn i s` by
+    metis_tac[EVERY_MEM, wf_function_def, frameHistoryDefinitionsTheory.frame_history_active] >>
+  drule_all_then strip_assume_tac active_inst_block_lookup >>
+  drule_all_then strip_assume_tac decode_stop_at_block >>
+  `in_decode_abort_prefix fn s` by
+    (Cases_on `MEM i.inst_opcode [MLOAD; ILOAD; SHA3]`
+     >- metis_tac[decode_read_at_lookup, decode_read_at_abort_prefix] >>
+     metis_tac[decode_abort_prefix_nonread, decode_pure_suffix_abort_prefix]) >>
+  qexists_tac `PRE (LENGTH h)` >>
+  `PRE (LENGTH h) < LENGTH h` by (Cases_on `h` >> fs[]) >>
+  `EL (PRE (LENGTH h)) h = (i,s)` by metis_tac[LAST_EL] >>
+  simp[EL_APPEND1] >> decide_tac
+QED
+
+Triviality shadow_stale_append:
+  frame_history vs C stk PG G tn fn i s hs h /\
+  frame_history vs' C stk' PG G tn fn i sh hs' h' /\
+  dse_stale_vars fn PG h = dse_stale_vars fn PG h' /\
+  static_shadow_rel s sh /\ static_shadow_rel t th ==>
+  dse_stale_vars fn PG (h ++ [(j,t)]) =
+  dse_stale_vars fn PG (h' ++ [(j,th)])
+Proof
+  strip_tac >> imp_res_tac dse_stale_vars_append >>
+  fs[static_shadow_rel_def, static_shadow_def, venom_state_component_equality] >>
+  simp[dse_stale_step_def]
+QED
+
+Overload shadow_history_guard[local] =
+  ``\G tn fn inst s. ~decode_stop G tn fn s``
+
+Overload shadow_saved_history[local] =
+  ``\(f,h) (f',h'). f with cf_state := f'.cf_state = f' /\
+      f.cf_state.vs_call_ctx.cc_static /\ static_shadow_rel f.cf_state f'.cf_state /\
+      dse_stale_vars f.cf_fn f.cf_params h = dse_stale_vars f'.cf_fn f'.cf_params h'``
+
+Triviality shadow_history_walk:
+  !vs C stk PG G tn fn i s hs h.
+    frame_history vs C stk PG G tn fn i s hs h ==>
+    vs.vs_call_ctx.cc_static /\ EVERY wf_function C.ctx_functions ==>
+    (?k. SUC k < LENGTH h /\ in_decode_abort_prefix fn (SND (EL k h))) \/
+    s.vs_call_ctx.cc_static /\ tn.t_stor = {} /\ tn.t_trans = {} /\
+    ?stk' sh hs' h'.
+      frame_history (static_shadow vs) C stk' PG G tn fn i sh hs' h' /\
+      frame_reachable_while F shadow_history_guard
+        (static_shadow vs) C stk' PG G tn fn i sh /\
+      static_shadow_rel s sh /\ dse_stale_vars fn PG h = dse_stale_vars fn PG h' /\
+      LIST_REL shadow_saved_history (ZIP (stk,hs)) (ZIP (stk',hs'))
+Proof
+  ho_match_mp_tac frame_history_strongind >> rpt conj_tac
+  >- suspend "entry"
+  >- suspend "next"
+  >- suspend "block"
+  >- suspend "call"
+  >> suspend "ret"
+QED
+
+val shadow_history_step_tac =
+  rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >> strip_tac >>
+  qpat_x_assum `_ /\ EVERY wf_function _.ctx_functions ==> _` mp_tac >>
+  impl_tac >- simp[] >>
+  disch_then (DISJ_CASES_THEN2 strip_assume_tac strip_assume_tac)
+
+val shadow_history_exit_tac =
+  `~decode_stop G tn fn s` by metis_tac[decode_frame_window] >>
+  `~decode_stop G tn fn sh` by metis_tac[static_shadow_rel_decode]
+
+Resume shadow_history_walk[entry]:
+  rpt gen_tac >> strip_tac >> strip_tac >>
+  rename1 `enters_block fn (vs with <|vs_prev_bb := NONE;
+                     vs_current_bb := lbl; vs_inst_idx := 0|>) s` >>
+  rename1 `active_inst fn i s` >>
+  qabbrev_tac `entry = vs with <|vs_prev_bb := NONE;
+                                    vs_current_bb := lbl; vs_inst_idx := 0|>` >>
+  qabbrev_tac `shadow_entry = static_shadow vs with <|vs_prev_bb := NONE;
+                                    vs_current_bb := lbl; vs_inst_idx := 0|>` >>
+  `entry.vs_call_ctx.cc_static /\ static_shadow_rel entry shadow_entry` by
+    simp[Abbr `entry`, Abbr `shadow_entry`, static_shadow_rel_updates, static_shadow_rel_initial] >>
+  drule_all_then strip_assume_tac static_shadow_enters_block >>
+  rename1 `static_shadow_rel s sh` >>
+  disj2_tac >> simp[entry_taint_def] >>
+  qexistsl_tac [`[]`, `sh`, `[]`, `[(i,sh)]`] >>
+  simp[GSYM entry_taint_def, dse_stale_vars_def, dse_stale_observe_def,
+       o2PtrProvenanceTheory.frame_prov_observe_def] >>
+  conj_tac
+  >- (irule frame_history_entry >> metis_tac[static_shadow_active_inst]) >>
+  irule frame_reachable_while_entry >> metis_tac[static_shadow_active_inst]
+QED
+
+Resume shadow_history_walk[next]:
+  shadow_history_step_tac
+  >- (disj1_tac >> qexists_tac `k` >> simp[EL_APPEND1]) >>
+  rename1 `step_inst fuel C i s = OK t` >>
+  rename1 `static_shadow_rel s sh` >>
+  Cases_on `decode_stop G tn fn s`
+  >- (disj1_tac >> irule shadow_history_stop_append >> metis_tac[]) >>
+  `~decode_stop G tn fn sh` by metis_tac[static_shadow_rel_decode] >>
+  mp_tac (Q.SPECL [`fuel`, `C`, `i`, `s`, `sh`] (cj 1 static_shadow_runs)) >>
+  simp[static_shadow_result_rel_def] >> strip_tac >>
+  rename1 `static_shadow_rel t th` >>
+  drule_all shadow_static_ok_no_store >> strip_tac >>
+  mp_tac (Q.INST [`retaint` |-> `F`, `s` |-> `s`, `sh` |-> `sh`,
+    `t` |-> `t`, `th` |-> `th`] shadow_mode_step_ghost) >>
+  simp[mode_step_taint_false] >> strip_tac >>
+  `sh.vs_inst_idx = s.vs_inst_idx` by
+    fs[static_shadow_rel_def, static_shadow_def, venom_state_component_equality] >>
+  qabbrev_tac `next = th with vs_inst_idx := SUC s.vs_inst_idx` >>
+  `static_shadow_rel (t with vs_inst_idx := SUC s.vs_inst_idx) next` by
+    simp[Abbr `next`, static_shadow_rel_updates] >>
+  rename1 `active_inst fn j (t with vs_inst_idx := SUC s.vs_inst_idx)` >>
+  `active_inst fn j next` by metis_tac[static_shadow_active_inst] >>
+  disj2_tac >> simp[] >>
+  qexistsl_tac [`stk'`, `next`, `hs'`, `h' ++ [(j,next)]`] >>
+  simp[] >>
+  conj_tac
+  >- (mp_tac (Q.SPECL [`static_shadow vs`, `C`, `stk'`, `PG`, `G`, `tn`,
+        `fn`, `i`, `j`, `sh`, `th`, `fuel`, `hs'`, `h'`] frame_history_next) >>
+      fs[Abbr `next`] >> metis_tac[static_shadow_active_inst]) >>
+  conj_tac
+  >- (mp_tac (Q.SPECL [`F`, `shadow_history_guard`, `static_shadow vs`, `C`,
+        `stk'`, `PG`, `G`, `tn`, `fn`, `i`, `j`, `sh`, `th`, `fuel`]
+        frame_reachable_while_next) >>
+      fs[Abbr `next`, mode_step_taint_false] >> metis_tac[static_shadow_active_inst]) >>
+  irule shadow_stale_append >> metis_tac[]
+QED
+
+Resume shadow_history_walk[block]:
+  shadow_history_step_tac
+  >- metis_tac[shadow_history_window] >>
+  rename1 `step_inst fuel C i s = OK t` >>
+  rename1 `static_shadow_rel s sh` >>
+  shadow_history_exit_tac >>
+  mp_tac (Q.SPECL [`fuel`, `C`, `i`, `s`, `sh`] (cj 1 static_shadow_runs)) >>
+  simp[static_shadow_result_rel_def] >> strip_tac >>
+  rename1 `static_shadow_rel t th` >>
+  drule_all static_shadow_enters_block >> strip_tac >>
+  rename1 `static_shadow_rel s1 sh1` >>
+  `~th.vs_halted` by fs[static_shadow_rel_def, static_shadow_def, venom_state_component_equality] >>
+  imp_res_tac shadow_block_ghost >>
+  rename1 `active_inst fn j s1` >>
+  `active_inst fn j sh1` by metis_tac[static_shadow_active_inst] >>
+  disj2_tac >> simp[] >>
+  qexistsl_tac [`stk'`, `sh1`, `hs'`, `h' ++ [(j,sh1)]`] >>
+  simp[] >>
+  conj_tac
+  >- (mp_tac (Q.SPECL [`static_shadow vs`, `C`, `stk'`, `PG`, `G`, `tn`, `fn`,
+        `i`, `j`, `sh`, `th`, `sh1`, `fuel`, `hs'`, `h'`] frame_history_block) >>
+      simp[] >> metis_tac[static_shadow_active_inst]) >>
+  conj_tac
+  >- (mp_tac (Q.SPECL [`F`, `shadow_history_guard`, `static_shadow vs`, `C`,
+        `stk'`, `PG`, `G`, `tn`, `fn`, `i`, `j`, `sh`, `th`, `sh1`, `fuel`]
+        frame_reachable_while_block) >>
+      simp[] >> metis_tac[static_shadow_active_inst]) >>
+  irule shadow_stale_append >> metis_tac[]
+QED
+
+Resume shadow_history_walk[call]:
+  shadow_history_step_tac
+  >- metis_tac[shadow_history_window] >>
+  rename1 `static_shadow_rel s sh` >>
+  rename1 `frame_history vs C stk PG G tn fn i s hs h` >>
+  shadow_history_exit_tac >>
+  drule_all static_shadow_setup_callee >> strip_tac >>
+  drule_all static_shadow_enters_block >> strip_tac >>
+  rename1 `active_inst callee j s1` >>
+  rename1 `static_shadow_rel s1 sh1` >>
+  `active_inst callee j sh1` by metis_tac[static_shadow_active_inst] >>
+  disj2_tac >> simp[] >>
+  qexistsl_tac [
+    `<|cf_fn := fn; cf_inst := i; cf_state := sh; cf_params := PG;
+        cf_prov := G; cf_tvar := tn.t_var|> :: stk'`, `sh1`, `h'::hs'`, `[(j,sh1)]`] >>
+  `LENGTH stk = LENGTH hs /\ LENGTH stk' = LENGTH hs'` by
+    metis_tac[frame_history_stack_length] >>
+  fs[dse_stale_vars_def, dse_stale_observe_def, o2PtrProvenanceTheory.frame_prov_observe_def] >>
+  conj_tac
+  >- (irule frame_history_call >> metis_tac[static_shadow_rel_eval_operands, static_shadow_active_inst]) >>
+  irule (SRULE [callee_entry_taint_false] (Q.SPEC `F` frame_reachable_while_call)) >>
+  metis_tac[static_shadow_rel_eval_operands, static_shadow_active_inst]
+QED
+
+Resume shadow_history_walk[ret]:
+  shadow_history_step_tac
+  >- metis_tac[shadow_history_window, step_inst_non_invoke, opcodeClassTheory.step_inst_base_no_intret] >>
+  rename1 `step_inst fuel C i s = IntRet ret t` >>
+  rename1 `static_shadow_rel s sh` >>
+  `~decode_stop G tn fn s` by
+    (strip_tac >>
+     mp_tac (Q.INST [`G` |-> `G`, `tn` |-> `tn`, `fn` |-> `fn`,
+                      `inst` |-> `i`, `s` |-> `s`] decode_frame_window) >>
+     impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> disj1_tac >> first_assum ACCEPT_TAC) >>
+     strip_tac >> fs[step_inst_non_invoke] >>
+     metis_tac[opcodeClassTheory.step_inst_base_no_intret]) >>
+  `~decode_stop G tn fn sh` by metis_tac[static_shadow_rel_decode] >>
+  rename1 `frame_history vs C (f::stk) PG G tn fn i s (caller_h::hs) h` >>
+  `LENGTH (f::stk) = LENGTH (caller_h::hs) /\ LENGTH stk' = LENGTH hs'` by
+    metis_tac[frame_history_stack_length] >>
+  `LENGTH (f::stk) = LENGTH stk'` by
+    (drule LIST_REL_LENGTH >> simp[LENGTH_ZIP]) >>
+  Cases_on `stk'` >> Cases_on `hs'` >> fs[] >>
+  rename1 `f with cf_state := saved.cf_state = saved` >>
+  rename1 `frame_history (static_shadow vs) C (saved::shadow_stack) PG G tn fn i sh
+              (shadow_caller_h::shadow_hs) shadow_h` >>
+  mp_tac (Q.SPECL [`fuel`, `C`, `i`, `s`, `sh`] (cj 1 static_shadow_runs)) >>
+  simp[static_shadow_result_rel_def] >> strip_tac >>
+  rename1 `static_shadow_rel t th` >>
+  `f.cf_state.vs_inst_idx = saved.cf_state.vs_inst_idx` by
+    fs[static_shadow_rel_def, static_shadow_def, venom_state_component_equality] >>
+  `saved.cf_fn = f.cf_fn /\ saved.cf_inst = f.cf_inst /\ saved.cf_params = f.cf_params /\
+   saved.cf_prov = f.cf_prov /\ saved.cf_tvar = f.cf_tvar` by
+    (qpat_assum `f with cf_state := saved.cf_state = saved` mp_tac >>
+     simp[call_frame_component_equality]) >>
+  `(adopt_return_fmp ret (merge_callee_state f.cf_state t)).vs_call_ctx.cc_static` by
+    (Cases_on `ret.iret_adopt_fmp` >> simp[adopt_return_fmp_def, merge_callee_state_def]) >>
+  `static_shadow_rel (adopt_return_fmp ret (merge_callee_state f.cf_state t))
+                     (adopt_return_fmp ret (merge_callee_state saved.cf_state th))` by
+    simp[static_shadow_rel_merge_callee, static_shadow_rel_adopt_return] >>
+  drule_all static_shadow_bind_outputs >> strip_tac >>
+  rename1 `static_shadow_rel s1 sh1` >>
+  qabbrev_tac `next = sh1 with vs_inst_idx := SUC saved.cf_state.vs_inst_idx` >>
+  `static_shadow_rel (s1 with vs_inst_idx := SUC f.cf_state.vs_inst_idx) next` by
+    simp[Abbr `next`, static_shadow_rel_updates] >>
+  rename1 `active_inst f.cf_fn j (s1 with vs_inst_idx := SUC f.cf_state.vs_inst_idx)` >>
+  `active_inst f.cf_fn j next` by metis_tac[static_shadow_active_inst] >>
+  disj2_tac >> simp[] >>
+  qexistsl_tac [`shadow_stack`, `next`, `shadow_hs`, `shadow_caller_h ++ [(j,next)]`] >>
+  simp[] >>
+  conj_tac
+  >- (mp_tac (Q.SPECL [`static_shadow vs`, `C`, `saved`, `shadow_stack`,
+        `PG`, `G`, `tn`, `fn`, `i`, `sh`, `ret`, `th`, `sh1`, `j`, `fuel`,
+        `shadow_hs`, `shadow_h`, `shadow_caller_h`] frame_history_ret) >>
+      fs[Abbr `next`] >> metis_tac[static_shadow_active_inst]) >>
+  conj_tac
+  >- (mp_tac (Q.SPECL [`F`, `shadow_history_guard`, `static_shadow vs`, `C`,
+        `saved`, `shadow_stack`, `PG`, `G`, `tn`, `fn`, `i`, `sh`, `ret`,
+        `th`, `sh1`, `j`, `fuel`] frame_reachable_while_ret) >>
+      fs[Abbr `next`] >> metis_tac[static_shadow_active_inst]) >>
+  imp_res_tac dse_stale_vars_resume >> fs[] >> metis_tac[]
+QED
+
+Finalise shadow_history_walk[local]
 
 (* The stale-pointer fact, for a stage run at the static state itself.  Of a
    history's states it reads the variables, the frame pointer, the block and
