@@ -8868,25 +8868,11 @@ Resume focus_stopped_filling_replay_for[memory_before_visit]:
      qpat_assum `~source_memory_reads_disjoint cpl inst9 s9 \/ _` mp_tac >>
      simp[NoAsms]) >>
   `inv_memory_observation inst9.inst_opcode` by
-    (drule_then (ASSUME_TAC o cj 1) gasFocusPacketCoverageTheory.cover_cfg_cursor_shape >>
-     `o1_fn_shape (stage 9) fn9` by
-       (qpat_assum `o1_ctx_shape (stage 9)`
-         (rev_drule o cj 3 o REWRITE_RULE [o1_ctx_shape_def, EVERY_MEM]) >>
-        DISCH_THEN ACCEPT_TAC) >>
-     `MEM inst9 (fn_insts fn9)` by
-       (qpat_assum `raw_reachable vs0 (stage 9) fn9 inst9 s9`
-          (ACCEPT_TAC o CONJUNCT2 o MATCH_MP
-             (SPEC_ALL contextRawReachableTheory.raw_reachable_members))) >>
-     `inst_shape_ok inst9` by
-       (qpat_assum `o1_fn_shape (stage 9) fn9`
-          (mp_tac o REWRITE_RULE [o1_fn_shape_def,fn_shape_ok_def,EVERY_MEM]) >>
-        qpat_assum `MEM inst9 (fn_insts fn9)` mp_tac >>
-        POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
-     CCONTR_TAC >>
-     mp_tac (Q.INST [`inst` |-> `inst9`, `s` |-> `s9`]
-       dftGasInvCrossingProbeTheory.inv_memory_observation_covers_ranges) >>
-     impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
-     simp[]) >>
+    (CCONTR_TAC >>
+     drule_then (qspec_then `s9` ASSUME_TAC)
+       dftGasInvCrossingProbeTheory.inv_memory_observation_covers_ranges >>
+     qpat_x_assum `inst_mem_ranges inst9 s9 <> []` mp_tac >>
+     qpat_assum `inst_mem_ranges inst9 s9 = []` (fn th => simp[NoAsms, th])) >>
   `max_live_eom (stage 9) = SOME cpl.cp_max_static_eom` by
     (drule contextPlanLayoutPropsTheory.generate_context_plan_spill_gap >> simp[]) >>
   `eom = cpl.cp_max_static_eom` by
