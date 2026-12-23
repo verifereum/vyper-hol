@@ -1515,13 +1515,14 @@ Proof
   qpat_assum `!B L insts. _` (ACCEPT_TAC o SIMP_RULE (srw_ss()) [oneTheory.one])
 QED
 
-Theorem restore_typed_child_read_age:
+Triviality restore_typed_child_read_shape:
   compile_store_memory_typed cenv dst elem src src_ty st = ((),st') /\
   ~is_label_operand dst /\ ~is_label_operand src /\
-  (!x. dst = Var x ==> not_fresh_at st x) /\
-  (!x. src = Var x ==> not_fresh_at st x) /\
+  (!x. dst = Var x ==> VP x /\ not_fresh_at st x) /\
+  (!x. src = Var x ==> VP x /\ not_fresh_at st x) /\
+  shape_fresh_names VP st /\
   MEM i (added_insts st st') /\ MEM (Var v) i.inst_operands ==>
-  not_fresh_at st' v
+  not_fresh_at st' v /\ VP v
 Proof
   strip_tac >>
   drule_then (qx_choosel_then [`replay_trace`,`replay_finish`] strip_assume_tac)
@@ -1540,9 +1541,10 @@ Proof
     simp[Abbr `empty`, code_patch_def, state_insts_def, all_blocks_def,
          shape_state_def, shape_base_state_def, opaque_insts_ok_def,
          rets_scoped_def, APPEND_EQ_CONS] >>
-  `plain_operand (K T) empty dst /\ plain_operand (K T) empty src` by
+  `plain_operand VP empty dst /\ plain_operand VP empty src` by
     fs[plain_operand_def, opaque_out_def, not_fresh_at_def] >>
-  mp_tac (Q.INST [`VP` |-> `K T`] (cj 1 compile_typed_copy_shape)) >>
+  `shape_fresh_names VP empty` by fs[shape_fresh_names_def, not_fresh_at_def] >>
+  mp_tac (cj 1 compile_typed_copy_shape) >>
   disch_then (qspecl_then [`cenv`,`dst`,`elem`,`src`,`src_ty`] mp_tac) >>
   simp_tac bool_ss [shape_step_def] >>
   disch_then (qspecl_then [`F`,`empty`,`()`,`out_st`] mp_tac) >>
@@ -1550,7 +1552,33 @@ Proof
   `state_insts out_st = trace_instructions replay_trace /\ out_st.cs_next_var = replay_finish.cs_next_var` by
     (simp_tac bool_ss [Abbr `out_st`, restore_replay_reads_and_counter] >>
      simp[code_patch_def, state_insts_def, all_blocks_def]) >>
-  fs[shape_base_state_def, not_fresh_at_def] >> metis_tac[]
+  `added_insts empty out_st = trace_instructions replay_trace` by simp[added_insts_def] >>
+  fs[shape_base_state_def, not_fresh_at_def, shape_extends_def,
+     EVERY_MEM, shape_inst_names_def] >> metis_tac[]
+QED
+
+Theorem restore_typed_child_read_age:
+  compile_store_memory_typed cenv dst elem src src_ty st = ((),st') /\
+  ~is_label_operand dst /\ ~is_label_operand src /\
+  (!x. dst = Var x ==> not_fresh_at st x) /\
+  (!x. src = Var x ==> not_fresh_at st x) /\
+  MEM i (added_insts st st') /\ MEM (Var v) i.inst_operands ==>
+  not_fresh_at st' v
+Proof
+  mp_tac (Q.INST [`VP` |-> `K T`] restore_typed_child_read_shape) >> simp[]
+QED
+
+Theorem restore_typed_child_old_reads:
+  compile_store_memory_typed cenv dst elem src src_ty st = ((),st') /\
+  ~is_label_operand dst /\ ~is_label_operand src /\
+  (!x. dst = Var x ==> not_fresh_at st x) /\
+  (!x. src = Var x ==> not_fresh_at st x) /\
+  MEM i (added_insts st st') /\ MEM (Var v) i.inst_operands /\ not_fresh_at st v ==>
+  dst = Var v \/ src = Var v
+Proof
+  strip_tac >> spose_not_then strip_assume_tac >>
+  mp_tac (Q.INST [`VP` |-> `\x. x <> v`] restore_typed_child_read_shape) >>
+  simp[shape_fresh_names_def] >> metis_tac[]
 QED
 
 Theorem restore_typed_child_targets:
