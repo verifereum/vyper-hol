@@ -440,6 +440,20 @@ Proof
   metis_tac[added_insts_contained_join_guarded]
 QED
 
+val stage_invoke_steps_tac =
+  let
+    fun for_invokes th =
+      BETA_RULE (Q.INST [`P` |-> `\i. i.inst_opcode = INVOKE ==> Q i`] th)
+    val bind = for_invokes added_insts_contained_bind_guarded
+    val ignore = for_invokes added_insts_contained_ignore_guarded
+  in
+    rpt (FIRST [disch_then (CONJUNCTS_THEN assume_tac),
+      ho_match_mp_tac bind >> conj_tac,
+      ho_match_mp_tac ignore >> conj_tac,
+      gen_tac, CHANGED_TAC (simp[compile_stage_intcall_args_def, added_insts_return_every]),
+      CASE_TAC >> simp[compile_stage_intcall_args_def] >> qid_spec_tac `st`, disch_tac])
+  end;
+
 Triviality stage_intcall_contained_invokes_guarded:
   !Q func cfn ce es flags tys.
     (!e st. MEM e es ==>
@@ -482,15 +496,9 @@ Proof
     (rpt gen_tac >> Cases_on `emit_void MSTORE ops st` >>
      drule added_insts_emit_void >> strip_tac >> simp[mk_inst_def]) >>
   rpt conj_tac >> rpt gen_tac >> strip_tac >>
-  simp[compile_stage_intcall_args_def] >>
-  rpt (FIRST [disch_then (CONJUNCTS_THEN assume_tac),
-    ho_match_mp_tac (BETA_RULE (Q.INST [`P` |-> `\i. i.inst_opcode = INVOKE ==> Q i`]
-      added_insts_contained_bind_guarded)) >> conj_tac,
-    ho_match_mp_tac (BETA_RULE (Q.INST [`P` |-> `\i. i.inst_opcode = INVOKE ==> Q i`]
-      added_insts_contained_ignore_guarded)) >> conj_tac,
-    gen_tac, CHANGED_TAC (simp[compile_stage_intcall_args_def, added_insts_return_every]),
-    CASE_TAC >> simp[compile_stage_intcall_args_def] >> qid_spec_tac `st`, disch_tac]) >>
-  metis_tac[MEM]
+  simp[compile_stage_intcall_args_def]
+  >~ [`compile_alloc_buffer _`] >- (stage_invoke_steps_tac >> metis_tac[MEM]) >>
+  stage_invoke_steps_tac >> metis_tac[MEM]
 QED
 
 fun contained_guard raw_code th =
