@@ -108,7 +108,25 @@ Theorem inliner_o2_pass_from_scoped_context:
   !P W C.
     scoped_windows C /\ scoped_context_result P W C ==> scoped_pass_result P W C
 Proof
-  cheat
+  qx_genl_tac [`ptrmap`,`writes`,`C`] >>
+  BETA_TAC >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `C' = function_inliner_ctx threshold C` SUBST_ALL_TAC >>
+  `scoped_room vs (function_inliner_ctx threshold C)` by
+    (fs[mem_inv_raw_reachable] >>
+     simp[inl_scoped_headroom_at_def] >>
+     rpt gen_tac >> strip_tac >>
+     first_x_assum (drule_then strip_assume_tac) >>
+     conj_tac >- decide_tac >> metis_tac[]) >>
+  `mem_inv (\ctx fn i s. s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254)
+     (function_inliner_ctx threshold C) vs` by
+    (fs[mem_inv_raw_reachable] >> metis_tac[]) >>
+  qpat_x_assum `scoped_context_result ptrmap writes C` (qspecl_then [`D`, `vs`, `threshold`,
+    `function_inliner_ctx threshold C`] mp_tac) >>
+  asm_rewrite_tac[] >>
+  disch_then (CONJUNCTS_THEN2 assume_tac (qx_choose_then `k` (strip_assume_tac o BETA_RULE))) >>
+  asm_rewrite_tac[] >>
+  drule_all_then ACCEPT_TAC inliner_o2_stage_inv_from_site
 QED
 
 Overload scoped_fits[local] =
@@ -318,7 +336,30 @@ Theorem inliner_o2_context_from_scoped_loop:
     scoped_entry P W /\ scoped_windows C /\ scoped_loop P W /\ scoped_output_site_inv P W ==>
     scoped_context_result P W C
 Proof
-  cheat
+  qx_genl_tac [`ptrmap`,`writes`,`C`] >>
+  BETA_TAC >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_x_assum `!D C vs threshold. _ ==> ?walk ist lo. _`
+    (qspecl_then [`D`,`C`,`vs`,`threshold`] mp_tac) >>
+  asm_rewrite_tac[] >> disch_then (qx_choosel_then [`walk`,`ist`,`lo`]
+    (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  qpat_x_assum `!n C walk threshold ist C' lo D vs. _ ==> _`
+    (qspecl_then [`LENGTH C.ctx_functions`,`C`,`walk`,`threshold`,`ist`,
+                  `C'`,`lo`,`D`,`vs`] mp_tac) >>
+  impl_tac >- (rpt conj_tac >> metis_tac[]) >>
+  disch_then (CONJUNCTS_THEN2 (qx_choose_then `k` (strip_assume_tac o BETA_RULE)) assume_tac) >>
+  `inliner_shape_ok_at ShapeO2 C'` by fs[inliner_scoped_site_inv_at_def] >>
+  drule_then (assume_tac o CONJUNCT1) inliner_shape_context_functions_at >>
+  drule_all_then assume_tac inlined_allocas_fit_frames_fit >>
+  `scoped_fits vs C'` by (BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  conj_tac >- metis_tac[] >>
+  qexists_tac `k` >>
+  qpat_x_assum `!lo D C vs ist. _ ==> inliner_site_inv_at _ _ _ _ _ /\ _`
+    (qspecl_then [`lo`,`D`,`C'`,`vs`,`k`] mp_tac) >>
+  asm_rewrite_tac[] >> strip_tac >>
+  qpat_x_assum `C' = _` SUBST_ALL_TAC >>
+  qpat_assum `function_inliner_ctx _ _ = function_inliner_loop _ _ _ _ _`
+    (PURE_ONCE_REWRITE_TAC o single o GSYM) >> asm_rewrite_tac[]
 QED
 
 Overload scoped_round[local] =
@@ -390,7 +431,44 @@ Theorem inliner_o2_loop_from_scoped_round:
   !P W.
     scoped_round P W ==> scoped_loop P W
 Proof
-  cheat
+  qx_genl_tac [`ptrmap`,`writes`] >> BETA_TAC >>
+  disch_tac >> Induct
+  >- (simp_tac bool_ss [CONJUNCT1 function_inliner_loop_def] >>
+      rpt gen_tac >> strip_tac >>
+      drule_then (CONJUNCTS_THEN2 assume_tac assume_tac) scoped_loop_refl >> asm_rewrite_tac[]) >>
+  rpt gen_tac >>
+  Cases_on `function_inliner_round C walk threshold ist`
+  >- (qpat_assum `function_inliner_round _ _ _ _ = NONE`
+        (fn th => simp_tac bool_ss [Once function_inliner_loop_def, th,
+                                   optionTheory.option_case_def]) >>
+      strip_tac >> qpat_x_assum `C = C'` (SUBST_ALL_TAC o SYM) >>
+      drule_then (CONJUNCTS_THEN2 assume_tac assume_tac) scoped_loop_refl >>
+      asm_rewrite_tac[]) >>
+  PairCases_on `x` >>
+  rename1 `function_inliner_round C walk threshold ist = SOME (A,next,j)` >>
+  qpat_assum `function_inliner_round _ _ _ _ = SOME _`
+    (fn th => simp_tac bool_ss [Once function_inliner_loop_def, th,
+             optionTheory.option_case_def, pairTheory.pair_case_thm]) >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_assum `!C walk threshold ist C' walk' ist' lo D vs. _ ==> _`
+    (qspecl_then [`C`,`walk`,`threshold`,`ist`,`A`,`next`,`j`,`lo`,`D`,`vs`] mp_tac) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `scoped_windows A` by
+    (mp_tac (Q.INST [`shape` |-> `ShapeO2`,`C'` |-> `A`,`walk'` |-> `next`,
+                     `ist'` |-> `j`] (SPEC_ALL inl_scoped_round_decode_windows_at)) >>
+     asm_rewrite_tac[]) >>
+  qpat_x_assum `!C walk threshold ist C' lo D vs. _ ==> _`
+    (qspecl_then [`A`,`next`,`threshold`,`j`,`C'`,`lo`,`D`,`vs`] mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
+  conj_tac >-
+    (qpat_x_assum `?k. _` (qx_choose_then `k` (strip_assume_tac o BETA_RULE)) >>
+     qexists_tac `k` >> asm_rewrite_tac[]) >>
+  disch_tac >>
+  `scoped_fits vs A /\ ctx_sim D A C' vs vs` by metis_tac[] >>
+  `scoped_fits vs C /\ ctx_sim D C A vs vs` by metis_tac[] >>
+  metis_tac[ctx_sim_trans]
 QED
 
 Overload scoped_candidate[local] =
@@ -494,7 +572,59 @@ Theorem inliner_o2_round_from_candidate_removal:
   !P W.
     scoped_candidate P W /\ scoped_removal P W ==> scoped_round P W
 Proof
-  cheat
+  qx_genl_tac [`ptrmap`,`writes`] >> BETA_TAC >>
+  disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_x_assum `function_inliner_round _ _ _ _ = SOME _` mp_tac >>
+  simp_tac bool_ss [function_inliner_round_def, LET_THM] >>
+  Cases_on `select_inline_candidate C (fcg_analyze C) threshold walk` >>
+  simp_tac (srw_ss()) [] >>
+  rename1 `select_inline_candidate C _ _ _ = SOME name` >>
+  Cases_on `lookup_function name C.ctx_functions` >> simp_tac (srw_ss()) [] >>
+  rename1 `lookup_function name C.ctx_functions = SOME callee` >>
+  Cases_on `inline_candidate C (fcg_analyze C) callee ist` >>
+  rename1 `inline_candidate C _ _ _ = (A,j)` >>
+  simp_tac (srw_ss()) [] >> strip_tac >>
+  `callee.fn_name = name` by metis_tac[lookup_function_selected_name] >>
+  `MEM callee (functionInlinerContract$reachable_ctx C).ctx_functions` by
+    (PURE_REWRITE_TAC [functionInlinerContractTheory.reachable_ctx_def] >>
+     simp_tac (srw_ss()) [MEM_FILTER] >>
+     drule select_inline_candidate_snapshot >>
+     fs[EVERY_MEM] >> metis_tac[lookup_function_MEM]) >>
+  `inliner_shape_ok_at ShapeO2 C` by
+    (qpat_assum `inliner_scoped_site_inv_at ShapeO2 lo D C vs ist`
+       (ACCEPT_TAC o CONJUNCT1 o PURE_REWRITE_RULE [inliner_scoped_site_inv_at_def])) >>
+  `C.ctx_entry <> SOME callee.fn_name` by
+    (mp_tac (Q.INST [`shape` |-> `ShapeO2`] (SPEC_ALL select_inline_candidate_not_entry_at)) >>
+     asm_rewrite_tac[]) >>
+  qpat_x_assum `scoped_candidate ptrmap writes`
+    (qspecl_then [`C`,`callee`,`ist`,`A`,`j`,`lo`,`D`,`vs`] mp_tac) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_x_assum `scoped_removal ptrmap writes` (qspecl_then [`A`,`name`,`lo`,`D`,`vs`,`j`] mp_tac) >>
+  impl_tac >- (rpt conj_tac >> metis_tac[]) >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `inliner_shape_ok_at ShapeO2 A` by
+    (qpat_assum `inliner_scoped_site_inv_at ShapeO2 lo D A vs j`
+       (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [inliner_scoped_site_inv_at_def])) >>
+  `ctx_wf A` by drule_then ACCEPT_TAC inliner_shape_ctx_wf_at >>
+  qpat_x_assum `remove_function name A = C'` (SUBST_ALL_TAC o SYM) >>
+  qpat_x_assum `FILTER _ walk = walk'` (SUBST_ALL_TAC o SYM) >>
+  qpat_x_assum `j = ist'` (SUBST_ALL_TAC o SYM) >>
+  rpt conj_tac >> asm_rewrite_tac[]
+  >- (simp[EVERY_MEM, MEM_FILTER] >>
+      rpt strip_tac >>
+      `fcg_is_reachable (fcg_analyze A) nm` by
+        (qpat_assum `EVERY _ walk` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+         metis_tac[]) >>
+      metis_tac[remove_function_reachable_names]) >>
+  disch_tac >>
+  `scoped_fits vs A` by metis_tac[] >>
+  `scoped_fits vs C /\ ctx_sim D C A vs vs` by metis_tac[] >>
+  conj_tac >- (BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  qpat_x_assum `ctx_sim D C A vs vs` mp_tac >>
+  rewrite_tac[ctx_sim_def] >>
+  asm_rewrite_tac[]
 QED
 
 Theorem inliner_o2_splice_ctx_sim:
@@ -616,7 +746,19 @@ Theorem inliner_o2_entry_from_seed:
   !P W.
     scoped_entry_seed ==> scoped_entry P W
 Proof
-  cheat
+  qx_genl_tac [`ptrmap`,`writes`] >> BETA_TAC >>
+  disch_tac >> rpt gen_tac >> strip_tac >>
+  `inliner_site_inv_at ShapeO2 D C vs (initial_inline_state C)` by
+    (first_x_assum (qspecl_then [`D`,`C`,`vs`] mp_tac) >> asm_rewrite_tac[]) >>
+  drule_then (qx_choose_then `lo` assume_tac) inliner_site_inv_scoped_at >>
+  qexistsl_tac [
+    `case C.ctx_entry of NONE => [] | SOME entry => build_call_walk (fcg_analyze C) entry`,
+    `initial_inline_state C`, `lo`] >>
+  simp_tac bool_ss [function_inliner_ctx_def, LET_THM] >>
+  conj_tac >- (Cases_on `C.ctx_entry` >> simp[] >>
+    `inliner_shape_ok_at ShapeO2 C` by fs[inliner_stage_inv_at_def] >>
+    drule_all_then ACCEPT_TAC inliner_o2_entry_walk_reachable) >>
+  asm_rewrite_tac[]
 QED
 
 Overload scoped_layout[local] =
@@ -834,7 +976,53 @@ Theorem inliner_o2_scoped_site_invariant_from_layout:
   !P W.
     scoped_layout ==> scoped_site_invariant P W
 Proof
-  cheat
+  qx_genl_tac [`ptrmap`,`writes`] >> BETA_TAC >> disch_tac >>
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_assum `inliner_scoped_site_inv_at _ _ _ _ _ _`
+    (strip_assume_tac o BETA_RULE o PURE_REWRITE_RULE [inliner_scoped_site_inv_at_def]) >>
+  qpat_x_assum `scoped_layout`
+    (qspecl_then [`C`,`reach`,`callee`,`id`,`ist`,`fns`,`j`] mp_tac) >>
+  asm_rewrite_tac[] >>
+  disch_then (DISJ_CASES_THEN2 (MAP_EVERY assume_tac o CONJUNCTS)
+    (qx_choose_then `site` (MAP_EVERY assume_tac o CONJUNCTS)))
+  >- gvs[] >>
+  drule_at (Pat `inline_at_site _ _ _ _ _ = _`)
+    (Q.SPECL [`ptrmap`,`writes`] inline_at_site_o2_ptr_clauses) >>
+  disch_then (qspecl_then [`writes`,`ptrmap`] mp_tac) >>
+  simp_tac bool_ss [inliner_fn_row_def, functionInlinerContractTheory.reachable_ctx_def,
+                   fcgReachableContextTheory.reachable_ctx_def] >>
+  RULE_ASSUM_TAC (SIMP_RULE bool_ss [inliner_fn_row_def,
+     functionInlinerContractTheory.reachable_ctx_def, fcgReachableContextTheory.reachable_ctx_def]) >>
+  impl_tac >- fs[EVERY_MEM, inliner_fn_row_def] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qabbrev_tac `C' = C with ctx_functions := fns` >>
+  `C'.ctx_functions = fns /\ C'.ctx_global_reserved = C.ctx_global_reserved` by simp[Abbr `C'`] >>
+  `scoped_pointer_row ptrmap writes C'` by
+    fs[EVERY_MEM, inliner_fn_row_def, functionInlinerContractTheory.reachable_ctx_def] >>
+  `inliner_ptr_row_at ShapeO2 C'` by
+    (rewrite_tac[inliner_ptr_row_at_def, functionInlinerContractTheory.reachable_ctx_def,
+                 fcgReachableContextTheory.reachable_ctx_def] >>
+     qexistsl_tac [`ptrmap`,`writes`] >>
+     fs[EVERY_MEM, inliner_fn_row_def, functionInlinerContractTheory.reachable_ctx_def]) >>
+  `EVERY (\fn. fn.fn_eom = NONE) fns` by
+    (simp[EVERY_MEM] >> rpt strip_tac >>
+     drule_all inline_at_site_function_origin >> strip_tac
+     >- fs[EVERY_MEM] >>
+     drule inline_one_site_fmp_metadata >> fs[EVERY_MEM]) >>
+  mp_tac (Q.SPECL [`C`,`C'`,`reach`,`id`,`ist`,`j`,`site`,`lo`,`D`,`vs`]
+    inl_scoped_site_close_at) >>
+  BETA_TAC >> impl_tac >-
+    fs[Abbr `C'`, functionInlinerContractTheory.reachable_ctx_def,
+       fcgReachableContextTheory.reachable_ctx_def] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  simp_tac bool_ss [inliner_scoped_site_inv_at_def, fixed_region_reserved_def,
+    functionInlinerContractTheory.reachable_ctx_def, fcgReachableContextTheory.reachable_ctx_def] >>
+  RULE_ASSUM_TAC (SIMP_RULE bool_ss [fixed_region_reserved_def,
+    functionInlinerContractTheory.reachable_ctx_def, fcgReachableContextTheory.reachable_ctx_def]) >>
+  asm_rewrite_tac[] >> conj_tac >>
+  rpt gen_tac >> disch_tac >>
+  first_x_assum (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`] mp_tac) >>
+  asm_rewrite_tac[] >> strip_tac >> asm_rewrite_tac[]
 QED
 
 Overload scoped_site_fit_back[local] =
@@ -969,7 +1157,37 @@ Theorem inliner_o2_site_from_layout_fit:
   !P W.
     scoped_layout /\ scoped_site_invariant P W /\ scoped_site_fit_back ==> scoped_site P W
 Proof
-  cheat
+  qx_genl_tac [`ptrmap`,`writes`] >> BETA_TAC >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_x_assum `scoped_site_invariant ptrmap writes`
+    (qspecl_then [`C`,`reach`,`callee`,`id`,`ist`,`fns`,`j`,`lo`,`D`,`vs`] mp_tac) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_tac >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac
+  >- (mp_tac (Q.INST [`shape` |-> `ShapeO2`, `ist'` |-> `j`]
+       (SPEC_ALL inl_scoped_site_decode_windows_at)) >> asm_rewrite_tac[]) >>
+  disch_tac >>
+  qpat_x_assum `scoped_site_fit_back`
+    (qspecl_then [`C`,`reach`,`callee`,`id`,`ist`,`fns`,`j`,`lo`,`D`,`vs`] mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >> disch_tac >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_assum `inliner_scoped_site_inv_at ShapeO2 lo D C vs ist`
+    (MAP_EVERY assume_tac o CONJUNCTS o PURE_REWRITE_RULE [inliner_scoped_site_inv_at_def]) >>
+  qpat_x_assum `scoped_layout`
+    (qspecl_then [`C`,`reach`,`callee`,`id`,`ist`,`fns`,`j`] mp_tac) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (DISJ_CASES_THEN2 (CONJUNCTS_THEN2 assume_tac assume_tac)
+    (qx_choose_then `site` (MAP_EVERY assume_tac o CONJUNCTS)))
+  >- (qpat_x_assum `fns = C.ctx_functions` SUBST_ALL_TAC >>
+      simp_tac (srw_ss()) [] >> drule_then (ACCEPT_TAC o CONJUNCT2) scoped_loop_refl) >>
+  qpat_assum `scoped_fixed_site ptrmap writes lo D (C with ctx_functions := fns) vs j`
+    (MAP_EVERY assume_tac o CONJUNCTS o PURE_REWRITE_RULE [inliner_scoped_site_inv_at_def] o BETA_RULE) >>
+  `ctx_wf (C with ctx_functions := fns)` by
+    qpat_assum `inliner_shape_ok_at ShapeO2 (C with ctx_functions := fns)`
+      (ACCEPT_TAC o MATCH_MP inliner_shape_ctx_wf_at) >>
+  mp_tac (Q.INST [`C'` |-> `C with ctx_functions := fns`, `ist'` |-> `j`]
+    (SPEC_ALL inliner_o2_splice_ctx_sim)) >> asm_rewrite_tac[]
 QED
 
 Overload scoped_snapshot[local] =
@@ -1011,7 +1229,18 @@ Theorem inliner_o2_candidate_from_snapshot:
   !P W.
     scoped_snapshot P W ==> scoped_candidate P W
 Proof
-  cheat
+  qx_genl_tac [`ptrmap`,`writes`] >> BETA_TAC >>
+  disch_tac >> rpt gen_tac >>
+  PURE_REWRITE_TAC [inline_candidate_def, LET_THM] >> pairarg_tac >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_assum `FOLDL _ _ _ = _` (fn eq =>
+    qpat_x_assum `(\(a,b). _) _ = _` (strip_assume_tac o
+      SIMP_RULE bool_ss [eq, UNCURRY, PAIR_EQ])) >>
+  qpat_x_assum `_ = A` (SUBST_ALL_TAC o SYM) >>
+  qpat_x_assum `_ = j` (SUBST_ALL_TAC o SYM) >>
+  qpat_x_assum `scoped_snapshot ptrmap writes`
+    (qspecl_then [`C`,`callee`,`ist`,`fns'`,`ist'`,`lo`,`D`,`vs`] mp_tac) >>
+  asm_rewrite_tac[]
 QED
 
 Overload snapshot_step[local] =
@@ -1138,7 +1367,48 @@ Triviality inliner_o2_scoped_fold_sites:
       (scoped_fits vs (C with ctx_functions := fns) ==>
        scoped_fits vs C /\ ctx_sim D C (C with ctx_functions := fns) vs vs)
 Proof
-  cheat
+  qx_genl_tac [`ptrmap`,`writes`] >> BETA_TAC >>
+  disch_tac >> ho_match_mp_tac SNOC_INDUCT >> conj_tac
+  >- (simp_tac (srw_ss()) [] >> rpt gen_tac >>
+      disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> asm_rewrite_tac[] >>
+      disch_tac >> drule_then (ACCEPT_TAC o CONJUNCT2) scoped_loop_refl) >>
+  rpt gen_tac >> disch_tac >> rpt gen_tac >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  rename1 `FOLDL _ _ (SNOC entry sites) = (fns,j)` >>
+  Cases_on `FOLDL (snapshot_step reach callee) (C.ctx_functions,ist) sites` >>
+  rename1 `FOLDL _ _ sites = (fs,k)` >>
+  `snapshot_ready C reach callee ist sites` by
+    (qx_genl_tac [`pre`,`h`,`rest`,`rs`,`m`] >> strip_tac >>
+     qpat_assum `snapshot_ready C reach callee ist (SNOC entry sites)`
+       (qspecl_then [`pre`,`h`,`SNOC entry rest`,`rs`,`m`] mp_tac) >>
+     impl_tac >- (conj_tac
+       >- (PURE_REWRITE_TAC [GSYM SNOC_CONS, APPEND_SNOC] >>
+           AP_TERM_TAC >> first_assum ACCEPT_TAC) >>
+       first_assum ACCEPT_TAC) >>
+     DISCH_THEN ACCEPT_TAC) >>
+  qpat_x_assum `!C reach callee ist fns j lo D vs. _ ==> _`
+    (qspecl_then [`C`,`reach`,`callee`,`ist`,`fs`,`k`,`lo`,`D`,`vs`] mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_x_assum `snapshot_ready C reach callee ist (SNOC _ sites)`
+    (qspecl_then [`sites`,`entry`,`[]`,`fs`,`k`] mp_tac) >>
+  simp_tac bool_ss [SNOC_APPEND] >> asm_rewrite_tac[] >>
+  disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
+  qpat_assum `FOLDL _ _ sites = (fs,k)` (fn prefix =>
+    qpat_x_assum `FOLDL _ _ (SNOC _ sites) = (fns,j)`
+      (assume_tac o SIMP_RULE bool_ss [FOLDL_SNOC, UNCURRY, FST, SND, prefix])) >>
+  qpat_x_assum `scoped_site ptrmap writes`
+    (qspecl_then [`C with ctx_functions := fs`,`reach`,`callee`,`entry.inst_id`,
+      `k`,`fns`,`j`,`lo`,`D`,`vs`] mp_tac) >>
+  simp_tac (srw_ss()) [] >> impl_tac >- fs[] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> asm_rewrite_tac[] >>
+  disch_tac >>
+  `scoped_fits vs (C with ctx_functions := fs) /\
+   ctx_sim D (C with ctx_functions := fs) (C with ctx_functions := fns) vs vs` by
+    metis_tac[] >>
+  `scoped_fits vs C /\ ctx_sim D C (C with ctx_functions := fs) vs vs` by
+    metis_tac[] >>
+  metis_tac[ctx_sim_trans]
 QED
 
 Triviality scoped_snapshot_frontier_from_inv:
@@ -1303,7 +1573,22 @@ Theorem inliner_o2_snapshot_from_scoped_sites:
   !P W.
     scoped_site P W /\ scoped_snapshot_calls /\ scoped_snapshot_prune ==> scoped_snapshot P W
 Proof
-  cheat
+  qx_genl_tac [`ptrmap`,`writes`] >> BETA_TAC >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_x_assum `scoped_snapshot_calls`
+    (qspecl_then [`C`,`callee`,`ist`,`lo`,`D`,`vs`] mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >> disch_tac >>
+  drule_then (qspec_then `fcg_get_call_sites (fcg_analyze C) callee.fn_name` mp_tac)
+    (Q.SPECL [`ptrmap`,`writes`] inliner_o2_scoped_fold_sites) >>
+  disch_then (qspecl_then [`C`,`(fcg_analyze C).fcg_reachable`,`callee`,
+    `ist`,`fns`,`j`,`lo`,`D`,`vs`] mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_x_assum `scoped_snapshot_prune`
+    (qspecl_then [`C`,`callee`,`ist`,`fns`,`j`,`lo`,`D`,`vs`] mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> asm_rewrite_tac[]
 QED
 
 Overload scoped_removal_inv_fit[local] =
@@ -1439,7 +1724,15 @@ Theorem inliner_o2_scoped_removal_inv_fit:
   !P W.
     scoped_removal_inv_fit P W
 Proof
-  cheat
+  BETA_TAC >> rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all_then (assume_tac o CONJUNCT1) remove_function_scoped_inv_at >>
+  `inliner_shape_ok_at ShapeO2 A` by fs[inliner_scoped_site_inv_at_def] >>
+  drule_then assume_tac inliner_shape_ctx_wf_at >>
+  drule_all_then assume_tac reachable_ctx_remove_function >>
+  asm_rewrite_tac[] >>
+  conj_tac
+  >- simp[remove_function_def, EVERY_FILTER_IMP] >>
+  drule_all remove_function_scoped_fits >> simp[]
 QED
 
 (* TEMPORARILY CHEATED - thread one map through the scoped fold.
@@ -1460,7 +1753,17 @@ Theorem inliner_o2_removal_from_inv_fit:
   !P W.
     scoped_removal_inv_fit P W ==> scoped_removal P W
 Proof
-  cheat
+  qx_genl_tac [`ptrmap`,`writes`] >> BETA_TAC >>
+  disch_tac >> rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_x_assum `scoped_removal_inv_fit ptrmap writes`
+    (qspecl_then [`A`,`name`,`lo`,`D`,`vs`,`j`] mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> asm_rewrite_tac[] >>
+  `inliner_shape_ok_at ShapeO2 A` by fs[inliner_scoped_site_inv_at_def] >>
+  drule_then assume_tac inliner_shape_ctx_wf_at >>
+  drule_all_then strip_assume_tac remove_function_run_agreement >>
+  gen_tac >> sym_tac >> irule run_context_ctx_agree >>
+  conj_tac >- simp[remove_function_def] >> qexists_tac `R` >> asm_rewrite_tac[]
 QED
 
 (* TEMPORARILY CHEATED - thread one map through the scoped fold.
@@ -1492,7 +1795,25 @@ Theorem inliner_o2_pass_from_scoped_sites:
     scoped_snapshot_calls /\ scoped_snapshot_prune /\ scoped_removal_inv_fit P W ==>
     scoped_pass_result P W C
 Proof
-  cheat
+  qx_genl_tac [`ptrmap`,`writes`,`C`] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `scoped_entry ptrmap writes` by
+    (mp_tac (Q.SPECL [`ptrmap`,`writes`] inliner_o2_entry_from_seed) >> asm_rewrite_tac[]) >>
+  `scoped_site ptrmap writes` by
+    (mp_tac (Q.SPECL [`ptrmap`,`writes`] inliner_o2_site_from_layout_fit) >> asm_rewrite_tac[]) >>
+  `scoped_snapshot ptrmap writes` by
+    (mp_tac (Q.SPECL [`ptrmap`,`writes`] inliner_o2_snapshot_from_scoped_sites) >> asm_rewrite_tac[]) >>
+  `scoped_candidate ptrmap writes` by
+    (mp_tac (Q.SPECL [`ptrmap`,`writes`] inliner_o2_candidate_from_snapshot) >> asm_rewrite_tac[]) >>
+  `scoped_removal ptrmap writes` by
+    (mp_tac (Q.SPECL [`ptrmap`,`writes`] inliner_o2_removal_from_inv_fit) >> asm_rewrite_tac[]) >>
+  `scoped_round ptrmap writes` by
+    (mp_tac (Q.SPECL [`ptrmap`,`writes`] inliner_o2_round_from_candidate_removal) >> asm_rewrite_tac[]) >>
+  `scoped_loop ptrmap writes` by
+    (mp_tac (Q.SPECL [`ptrmap`,`writes`] inliner_o2_loop_from_scoped_round) >> asm_rewrite_tac[]) >>
+  `scoped_context_result ptrmap writes C` by
+    (mp_tac (Q.SPECL [`ptrmap`,`writes`,`C`] inliner_o2_context_from_scoped_loop) >> asm_rewrite_tac[]) >>
+  mp_tac (Q.SPECL [`ptrmap`,`writes`,`C`] inliner_o2_pass_from_scoped_context) >> asm_rewrite_tac[]
 QED
 
 Theorem inliner_o2_pass_from_scoped_sites_exists:
@@ -1513,5 +1834,17 @@ Theorem inliner_o2_pass_from_scoped_sites_exists:
         (ctx_has_dalloca ctx ==> w2n s.vs_fmp < 2 ** 254)) C' vs ==>
       ctx_sim D C C' vs vs /\ inliner_stage_inv_at ShapeO2 D C' vs
 Proof
-  cheat
+  BETA_TAC >> gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_assum `inliner_stage_inv_at ShapeO2 D C vs`
+    (qx_choosel_then [`ptrmap`,`writes`] (MAP_EVERY assume_tac o CONJUNCTS) o
+     el 3 o CONJUNCTS o PURE_REWRITE_RULE [inliner_stage_inv_at_def]) >>
+  qpat_x_assum `!P W. _` (qspecl_then [`ptrmap`,`writes`] strip_assume_tac) >>
+  `EVERY (inliner_fn_row ShapeO2 ptrmap) C.ctx_functions` by
+    (PURE_REWRITE_TAC [EVERY_MEM, inliner_fn_row_def] >>
+     first_assum (ACCEPT_TAC o BETA_RULE o PURE_REWRITE_RULE [EVERY_MEM])) >>
+  mp_tac (Q.SPECL [`ptrmap`,`writes`,`C`] inliner_o2_pass_from_scoped_sites) >>
+  BETA_TAC >> asm_rewrite_tac[] >>
+  disch_then (qspecl_then [`D`,`vs`,`threshold`,`C'`] mp_tac) >>
+  qpat_x_assum `C' = _` SUBST_ALL_TAC >> asm_rewrite_tac[] >> strip_tac >> asm_rewrite_tac[]
 QED

@@ -24,6 +24,7 @@
  *)
 Theory o2RunStagesScratch
 Ancestors
+  o2DallocaRootIsolationDefs
   o2FnRowCheck o2PtrRow o2PassContract o1PassContract o2MiddleStretchDefs
   loadElimSites ctxLookupAgree fcgDefs o2FmpLoweringHandoffDefs
   o2DseStale o2DataLabelRefs makeSsaCurrentPlacementDefs ptrDiscipline
@@ -2550,31 +2551,11 @@ Proof
   cheat
 QED
 
-(* The forwarding lane's per-root definitions (ricfDallocaSingletonTrial),
-   verbatim; that lane's text is the one that lands. *)
-Definition dalloca_root_isolated_def:
-  dalloca_root_isolated P fn da <=>
-    (!rd r v.
-       inst_output da = SOME rd /\ r IN ptr_roots P fn /\ r <> rd /\
-       v IN pointer_derived_vars fn {rd} ==>
-       v NOTIN pointer_derived_vars fn {r}) /\
-    (!call_inst nm args k v rd.
-       MEM call_inst (fn_insts fn) /\ call_inst.inst_opcode = INVOKE /\
-       decode_invoke call_inst = SOME (nm,args) /\ k < LENGTH args /\ k IN P nm /\
-       EL k args = Var v /\ inst_output da = SOME rd ==>
-       v NOTIN pointer_derived_vars fn {rd})
-End
-
-Definition dalloca_roots_isolated_def:
-  dalloca_roots_isolated P fn <=>
-    !da. MEM da (fn_insts fn) /\ da.inst_opcode = DALLOCA ==> dalloca_root_isolated P fn da
-End
-
 (* At the forwarding pass's input, the base-pointer analysis gives each
    variable derived from a DALLOCA output that DALLOCA's base alone; the
    offset is existential since normalization merges two offsets of one
    base.  Cited by the keep at 25 and the forwarding pass's site lemma. *)
-Theorem dalloca_derived_bp_singleton:
+Theorem dalloca_derived_bp_singleton_at_ssa:
   dalloca_root_isolated P fn da /\ o2_ptr_ok P fn /\
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ fn_inst_ids_distinct fn /\
   all_reachable fn /\
@@ -2601,7 +2582,7 @@ Proof
 QED
 
 (* The keep at 25 cites window_root_isolated for the window's root, whose
-   window the kept discipline supplies, then dalloca_derived_bp_singleton
+   window the kept discipline supplies, then dalloca_derived_bp_singleton_at_ssa
    at each forward site: a copy source derived from that root has one
    dynamic base and ricf_dynamic_source refuses the copy.  The pass
    changes only INVOKE operands and NOPs copies, so later rounds keep the
@@ -2614,24 +2595,6 @@ Proof
 QED
 
 (* ===== The joint isolation fact J under the called-function guard ===== *)
-
-(* The forwarding lane's definition (ricfRev4rPreflight), verbatim. *)
-Definition untracked_copy_dst_isolated_def:
-  untracked_copy_dst_isolated P fn <=>
-    !inst d src sz r.
-      MEM inst (fn_insts fn) /\ inst.inst_opcode = MCOPY /\
-      inst.inst_operands = [Var d; src; sz] /\
-      ~(?s. src = Var s /\ s IN fn_pv P fn) /\
-      r IN ptr_roots P fn /\ d IN pointer_derived_vars fn {r} ==>
-      r IN alloca_roots fn /\
-      (!u ci. u IN pointer_derived_vars fn {r} /\ MEM ci (fn_insts fn) /\
-              ci.inst_opcode = INVOKE ==>
-              ~MEM (Var u) ci.inst_operands) /\
-      (!u ci d2 s2 z2. u IN pointer_derived_vars fn {r} /\ MEM ci (fn_insts fn) /\
-              ci.inst_opcode = MCOPY /\ ci.inst_operands = [d2; s2; z2] ==>
-              s2 <> Var u /\
-              (d2 = Var u ==> ~(?s. s2 = Var s /\ s IN fn_pv P fn)))
-End
 
 (* The called-function guard: the context's entry, or named by an INVOKE
    in some function of the context.  ML terms, no definition. *)

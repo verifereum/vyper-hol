@@ -2312,7 +2312,7 @@ Proof
   simp[fn_reachable_def] >> metis_tac[EL_MEM]
 QED
 
-Theorem inline_pruned_pre_fmp_syntax_ok[local]:
+Theorem inline_pruned_pre_fmp_syntax_ok:
   wf_function fn /\ fn_defs_reach_uses fn /\ pre_fmp_syntax_ok fn ==>
   pre_fmp_syntax_ok (reachable_fn fn)
 Proof

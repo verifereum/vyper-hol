@@ -12,6 +12,7 @@
  *)
 Theory o2WalkSrcInv
 Ancestors
+  o2DallocaRootIsolationDefs
   o2PtrRowBase o2PtrRow taintAgreeReadWindow o2PtrRunDriver o2FunctionInlinerContract
   functionInlinerContract o2PassContract o1PassContract o1ContractSimplifyCfg
   ptrDiscipline unitMemInv unitTransformDefs lowerDloadDefs staticLayoutDefs
@@ -28,6 +29,8 @@ Ancestors
   pointerClosure pointerConfinedDefs basePtrDefs mmDfgProofs venomInstIdsProps
   readonlyInvokeCopyFwdReadonlyPositions
   functionInlinerScopedGuard functionInlinerRestoreContract
+  functionInlinerScopedPassFold functionInlinerSitePtr functionInlinerScopedCountDefs
+  functionInlinerSiteRun
 
 val lowering_succeeds = ``
   (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
@@ -156,47 +159,6 @@ Proof
   cheat
 QED
 
-(* COPY of the forwarding lane's pair (scratch 86b83f48d9,
-   ricfDallocaSingletonTrialScript.sml:11-28), verbatim; replace with theirs
-   when it lands. *)
-Definition dalloca_root_isolated_def:
-  dalloca_root_isolated P fn da <=>
-    (!rd r v.
-       inst_output da = SOME rd /\ r IN ptr_roots P fn /\ r <> rd /\
-       v IN pointer_derived_vars fn {rd} ==>
-       v NOTIN pointer_derived_vars fn {r}) /\
-    (!call_inst nm args k v rd.
-       MEM call_inst (fn_insts fn) /\ call_inst.inst_opcode = INVOKE /\
-       decode_invoke call_inst = SOME (nm,args) /\ k < LENGTH args /\ k IN P nm /\
-       EL k args = Var v /\ inst_output da = SOME rd ==>
-       v NOTIN pointer_derived_vars fn {rd})
-End
-
-Definition dalloca_roots_isolated_def:
-  dalloca_roots_isolated P fn <=>
-    !da. MEM da (fn_insts fn) /\ da.inst_opcode = DALLOCA ==>
-         dalloca_root_isolated P fn da
-End
-
-(* COPY of the forwarding supplier lane's definition (scratch 52fd30304a,
-   ricfRootsJointTrial), verbatim; replace with theirs when it lands. *)
-Definition untracked_copy_dst_isolated_def:
-  untracked_copy_dst_isolated P fn <=>
-    !inst d src sz r.
-      MEM inst (fn_insts fn) /\ inst.inst_opcode = MCOPY /\
-      inst.inst_operands = [Var d; src; sz] /\
-      ~(?s. src = Var s /\ s IN fn_pv P fn) /\
-      r IN ptr_roots P fn /\ d IN pointer_derived_vars fn {r} ==>
-      r IN alloca_roots fn /\
-      (!u ci. u IN pointer_derived_vars fn {r} /\ MEM ci (fn_insts fn) /\
-              ci.inst_opcode = INVOKE ==>
-              ~MEM (Var u) ci.inst_operands) /\
-      (!u ci d2 s2 z2. u IN pointer_derived_vars fn {r} /\ MEM ci (fn_insts fn) /\
-              ci.inst_opcode = MCOPY /\ ci.inst_operands = [d2; s2; z2] ==>
-              s2 <> Var u /\
-              (d2 = Var u ==> ~(?s. s2 = Var s /\ s IN fn_pv P fn)))
-End
-
 (* COPIES of the single-definition predicate and its counter, verbatim
    (scfg_opcode_outputs_single: ricfScfgAliasRemovalTrial:19 at 51deb74345;
    var_single_def: ricfRev4rPreflight:220); replaced by the neutral theory's
@@ -234,8 +196,7 @@ QED
 
 (* CITED: the shared singleton lemma ruled on 21 Dec, in its final text
    (root-specific single definition in place of wf_ssa), checked by the
-   forwarding lane at ae30ec42fa (ricfDallocaSingletonTrial), here over this
-   file's per-allocation isolation text, which unfolds to the lane's. *)
+   forwarding lane at ae30ec42fa (ricfDallocaSingletonTrial), here over the shared per-allocation isolation predicate. *)
 Theorem dalloca_derived_bp_singleton:
   dalloca_roots_isolated P fn /\ o2_ptr_ok P fn /\
   wf_function fn /\ fn_inst_wf fn /\ fn_inst_ids_distinct fn /\
@@ -3255,7 +3216,47 @@ Theorem o2_inline_src_inv:
     src_inv_of F o2_ptr_ok D u'.cu_context vs /\
     EVERY (\fn. pre_fmp_syntax_ok (reachable_fn fn)) u'.cu_context.ctx_functions
 Proof
-  cheat
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `u'.cu_context = function_inliner_ctx threshold u.cu_context` by
+    (qpat_x_assum `run_pipeline_stage _ (PS_InlineFunctions _) _ _ = _` mp_tac >>
+     simp[run_pipeline_stage_def] >> strip_tac >> gvs[]) >>
+  qabbrev_tac `ptrmap = ^lowered_pmap` >>
+  qabbrev_tac `writes = \nm.
+    ctx_write_param_set ^(reach_fns ``unit.cu_context``) nm INTER ptrmap nm` >>
+  `!nm. writes nm SUBSET ptrmap nm` by simp[Abbr `writes`, Abbr `ptrmap`, SUBSET_DEF] >>
+  `EVERY (inliner_fn_row ShapeO2 ptrmap) u.cu_context.ctx_functions` by
+    fs[EVERY_MEM, inliner_fn_row_def] >>
+  `inliner_stage_inv_at ShapeO2 D u.cu_context vs` by
+    (PURE_REWRITE_TAC [inliner_stage_inv_at_def] >> asm_rewrite_tac[] >>
+     qexistsl_tac [`ptrmap`,`writes`] >>
+     fs[EVERY_MEM, inliner_fn_row_def, functionInlinerContractTheory.reachable_ctx_def,
+        fcgReachableContextTheory.reachable_ctx_def]) >>
+  mp_tac (Q.SPECL [`ptrmap`,`writes`,`u.cu_context`] inliner_o2_pass_from_scoped_sites) >>
+  BETA_TAC >> impl_tac >-
+    (rpt conj_tac >>
+     FIRST [first_assum ACCEPT_TAC,
+       MAP_FIRST (ACCEPT_TAC o BETA_RULE)
+         [inliner_o2_scoped_entry_seed, inliner_o2_scoped_layout, inliner_o2_scoped_site_fit_back,
+          inliner_o2_snapshot_calls, inliner_o2_scoped_snapshot_prune,
+          Q.SPECL [`ptrmap`,`writes`] inliner_o2_scoped_removal_inv_fit],
+       ACCEPT_TAC (BETA_RULE (MATCH_MP
+         (Q.SPECL [`ptrmap`,`writes`] inliner_o2_scoped_site_invariant_from_layout)
+         inliner_o2_scoped_layout)),
+       rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+       drule_all_then assume_tac inliner_scoped_site_inv_full_at >> asm_rewrite_tac[]]) >>
+  disch_then (qspecl_then [`D`,`vs`,`threshold`,`u'.cu_context`] mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_assum `inliner_stage_inv_at ShapeO2 D u'.cu_context vs`
+    (MAP_EVERY assume_tac o CONJUNCTS o PURE_REWRITE_RULE [inliner_stage_inv_at_def]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_assum `inliner_shape_ok_at ShapeO2 u'.cu_context`
+    (assume_tac o CONJUNCT1 o MATCH_MP inliner_shape_context_functions_at) >>
+  qpat_assum `src_inv_of F o2_ptr_ok D u'.cu_context vs`
+    (assume_tac o el 6 o CONJUNCTS o PURE_REWRITE_RULE [src_inv_of_def]) >>
+  fs[fmp_free_ctx_def, EVERY_MEM, inliner_fn_row_def] >>
+  metis_tac[inline_pruned_pre_fmp_syntax_ok]
 QED
 
 (* TEMPORARILY CHEATED - fixed-map statement trial; original body:
