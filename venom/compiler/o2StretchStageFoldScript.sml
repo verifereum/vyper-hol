@@ -10,7 +10,7 @@ Ancestors
   o2FmpLoweringHandoffDefs o1LowerDloadStackFunctions ctxLookupAgree
   ctxLookupAgreeHelpers o1FnScheduleDecomp o1ScheduleDecompHelpers
   o2StretchStageProducers o1ComposeSupport stackPlanGen
-  o1PassContract o2PassContract o1PassLift fcgDefs dftRunRel
+  o1PassContract o2PassContract o1MakeSsaParams o1PassLift fcgDefs dftRunRel
   venomFnScheduleRunner venomPassSchedule venomWf venomInst list
   o2FnRowCheck o2LateRow o2LateRowJoinScratch o2StretchLe44Trial paramLayout o2ScfgDjumpSccpRow gasEventPadding gasEventPaddingCompose gasOracleReplay gasEvents gasEventsFuel gasCount
   midAc49Error midAc49Complete midAc49Run midAc49Context midAc49EventPrefix assertCombinerCorrectness acMergeRuntimeDefs
@@ -1401,12 +1401,41 @@ fun mid_keep p pass own =
     (form ^q g) (form ^p g)``
   in mk_imp (list_mk_conj (strip_conj hyps @ own), rel) end;
 
+(* PLACEHOLDER.  The guard's addition at 39: at a target entry of the relation
+   up to 38 every parameter the function reads is in range.  Two cases:
+   - a callee frame: ctx_invoke_param_arity_ok, with the parameter count of
+     fmp_stretch_entry;
+   - the entry function: it has no parameters, entry_fn_no_params in the
+     shape. *)
+Theorem stretch_entry_params_in_range:
+  MEM g (ctx_fn_names C) /\
+  (!p g. 37 <= p /\ p <= 56 /\ MEM g (ctx_fn_names C) ==> (form p g).fn_name = g) /\
+  (!h. MEM h (ctx_fn_names C) ==>
+     ?observed sp out.
+       fn_pass_step rpolicy (EL 37 o2_fn_passes) observed sp (form 37 h) out /\
+       out.fpo_function = form 38 h /\
+       fmp_lowering_view (stretch_ctx C form 38 h) (form 37 h) observed) /\
+  (~fn_is_context_entry (all_at C form 37) (form 37 g) ==>
+     ctx_invoke_param_arity_ok (all_at C form 38)) /\
+  (fn_is_context_entry (all_at C form 37) (form 37 g) ==>
+     o1_fn_shape_at ShapeO2 (stretch_ctx C form 38 g) (form 38 g)) /\
+  fmp_stretch_root D (all_at C form 37) (stretch_ctx C form 38 g) vs' fmp eom gs /\
+  fmp_stretch_entry D (all_at C form 37) (fmp_src_root vs' fmp gs) vs' fmp eom
+    sm lo stk PG G tn pr fl (form 37 g) (form 38 g) ei s u ==>
+  make_ssa_params_in_range (form 38 g) u
+Proof
+  cheat
+QED
+
 (* MakeSSA at 39: make_ssa_presort_fn_bisim for the renaming, then
    make_ssa_order_run_blocks for the sort; the precondition by
    o2_make_ssa_input_precondition at 38.  Supplier of the supply fact: the
-   stage's step clause, as at 48. *)
+   stage's step clause, as at 48.  The parameter range is asked of the entry
+   state, through the guard. *)
 Theorem mid_ssa39_fixed_filling:
-  ^(mid_keep 39 ``VP_MakeSSA`` [``ir_supply_inst_ok sp``])
+  ^(mid_keep 39 ``VP_MakeSSA`` [``ir_supply_inst_ok sp``,
+     ``!s. Guard (stretch_ctx C form 38 g) (form 38 g) s ==>
+           make_ssa_params_in_range (form 38 g) s``])
 Proof
   cheat
 QED
@@ -1674,6 +1703,7 @@ Theorem stretch_mid_position[local]:
   (p = 43 ==> o2_late_ptr_row (all_at C form 43)) ==>
   mid_fn_rel
     (\X fn s. ctx_labels_bound X s.vs_labels /\
+       (SUC p = 39 ==> make_ssa_params_in_range fn s) /\
        (SUC p = 43 ==> LENGTH s.vs_call_ctx.cc_calldata < dimword (:256)) /\
        (SUC p = 44 ==> ~s.vs_call_ctx.cc_static /\ le_sites_ok X fn s))
     (\e. FST e = g /\ MEM (SUC p) [45; 50; 55] /\
@@ -1737,6 +1767,7 @@ Theorem o2_stretch_stage:
      "code_end" IN FDOM L /\
      (!ds. MEM ds (sections:data_section list) ==> ds.ds_label IN FDOM L) ==>
      ctx_labels_bound (stretch_ctx C form p g) L) /\
+  ctx_invoke_param_arity_ok (all_at C form 38) /\
   o2_late_ptr_row (all_at C form 38) ==>
   !g vs'. MEM g (ctx_fn_names C) /\
           "code_end" IN FDOM vs'.vs_labels /\
@@ -1918,6 +1949,7 @@ Proof
         fs[o2PassContractTheory.o1_fn_shape_at_def]) >>
      `mid_fn_rel
         (\X fn s. ctx_labels_bound X s.vs_labels /\
+           (SUC p = 39 ==> make_ssa_params_in_range fn s) /\
            (SUC p = 43 ==> LENGTH s.vs_call_ctx.cc_calldata < dimword (:256)) /\
            (SUC p = 44 ==> ~s.vs_call_ctx.cc_static /\ le_sites_ok X fn s))
         (\e. FST e = f /\ MEM (SUC p) [45; 50; 55] /\
@@ -1943,7 +1975,18 @@ Proof
       simp[],
       rpt gen_tac >> strip_tac >> BETA_TAC >>
       drule fmp_stretch_entry_call_ctx >> strip_tac >>
-      rpt conj_tac >- simp[] >- simp[] >> strip_tac >> conj_tac >- simp[] >>
+      rpt conj_tac >- simp[]
+      >- (strip_tac >> `p = 38` by decide_tac >>
+          qpat_x_assum `p = 38` SUBST_ALL_TAC >>
+          irule_at Any stretch_entry_params_in_range >>
+          qpat_x_assum `fmp_stretch_entry _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+            (irule_at Any) >>
+          qpat_x_assum `fmp_stretch_root _ _ _ _ _ _ _` (irule_at Any) >>
+          qexists_tac `rpolicy` >> simp[] >> rpt strip_tac >>
+          qpat_x_assum `!p g. 38 <= p /\ p <= 56 /\ MEM g _ ==> ?observed sp out. _`
+            (qspecl_then [`38`, `h`] mp_tac) >>
+          simp[] >> metis_tac[])
+      >- simp[] >> strip_tac >> conj_tac >- simp[] >>
       `p = 43` by decide_tac >> qpat_x_assum `p = 43` SUBST_ALL_TAC >>
       `(\e. FST e <> f /\ Del e \/
             FST e = f /\ ?q. MEM q [45; 50; 55] /\ q <= 43 /\

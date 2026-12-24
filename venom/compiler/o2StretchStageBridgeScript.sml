@@ -13,19 +13,21 @@ Ancestors
 
 (* Same-context runs from one entry state, restarted at the new function's
    entry label, against every replacement reading list that pads its events
-   along the deleted set and agrees on the tail give the middle contract
+   and agrees on the tail give the middle contract with nothing deleted
    between two contexts that agree on everything the new function can call.
    Event equality is asked at one fuel only: runs_rel and gas_events_fuel_extension
-   carry it to any two fuels at which both runs exit normally. *)
+   carry it to any two fuels at which both runs exit normally.
+   PLACEHOLDER here: this statement is proved at 353c0ed933b8, over lemmas that
+   are not in this base; at the join take that proof. *)
 Theorem mid_fn_rel_padded_bridge:
   (!s l rs.
      fn_entry_state f s /\ fn_entry_label f' = SOME l /\ Guard X f s /\
-     (!fuel. gas_event_pad del (gas_events_blocks fuel X f s)
+     (!fuel. gas_event_pad (\e. F) (gas_events_blocks fuel X f s)
                s.vs_gas_readings rs) /\
      (!fuel. ((?ir u. run_blocks fuel X f s = IntRet ir u) \/
               (?u. run_blocks fuel X f s = Halt u)) ==>
         DROP (gas_count_blocks fuel X f s) s.vs_gas_readings =
-        DROP (LENGTH (FILTER (\e. ~del e) (gas_events_blocks fuel X f s))) rs) ==>
+        DROP (gas_count_blocks fuel X f s) rs) ==>
      runs_rel mid_res (\fuel. run_blocks fuel X f s)
        (\fuel. run_blocks fuel X f'
                  (s with <| vs_current_bb := l; vs_gas_readings := rs |>)) /\
@@ -33,15 +35,15 @@ Theorem mid_fn_rel_padded_bridge:
               (?u. run_blocks fuel X f s = Halt u)) ==>
         gas_events_blocks fuel X f'
           (s with <| vs_current_bb := l; vs_gas_readings := rs |>) =
-          FILTER (\e. ~del e) (gas_events_blocks fuel X f s)) /\
+          gas_events_blocks fuel X f s) /\
      (!fuel. ?fuel' extra.
         gas_events_blocks fuel' X f'
           (s with <| vs_current_bb := l; vs_gas_readings := rs |>) =
-          FILTER (\e. ~del e) (gas_events_blocks fuel X f s) ++ extra)) /\
+          gas_events_blocks fuel X f s ++ extra)) /\
   EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts f') /\
   EVERY (\h. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts h)) X.ctx_functions /\
   ctx_agree R X X' /\ fn_calls_within R f' ==>
-  mid_fn_rel Guard del X X' f f'
+  mid_fn_rel Guard (\e. F) X X' f f'
 Proof
   cheat
 QED
@@ -110,8 +112,8 @@ Definition gas_kept_def:
           | _ => T
 End
 
-(* The two event clauses of mid_fn_rel_padded_bridge's premise, with nothing
-   deleted.  finite_prefix_gas_replay moves the source's prefix to the list rs
+(* The two event clauses of mid_fn_rel_padded_bridge's premise.
+   finite_prefix_gas_replay moves the source's prefix to the list rs
    first, so the certificate is used at one reading list on both sides;
    finite_prefix_padded_memory is the bridge's own.  The seven positions it
    serves: PhiElimination at 40 and 51, SCCP at 41, BranchOptimization at 46,
