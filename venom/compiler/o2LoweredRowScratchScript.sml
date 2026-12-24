@@ -114,7 +114,24 @@ Theorem fmp_stretch_root_all_at_56:
   (fmp_stretch_root D X (stretch_ctx C form p g) vs' fmp eom gs <=>
    fmp_stretch_root D X (all_at C form 56) vs' fmp eom gs)
 Proof
-  cheat
+  strip_tac >>
+  `collect_fn_eoms (stretch_ctx C form p g).ctx_functions =
+   collect_fn_eoms (all_at C form 56).ctx_functions` by
+    (irule o1ComposeSupportTheory.collect_fn_eoms_rel >>
+     simp[stretch_ctx_def,ctx_with_fn_def,all_at_def,LIST_REL_EL_EQN,
+          o1ScheduleDecompHelpersTheory.replace_fn_EL,EL_MAP] >>
+     rpt strip_tac >>
+     rename1 `j < LENGTH C.ctx_functions` >>
+     `MEM (EL j C.ctx_functions).fn_name (ctx_fn_names C)` by
+       (simp[ctx_fn_names_def,MEM_MAP] >> metis_tac[EL_MEM]) >>
+     ` (form 56 (EL j C.ctx_functions).fn_name).fn_name =
+         (EL j C.ctx_functions).fn_name` by metis_tac[] >>
+     simp[] >> CASE_TAC >> fs[]) >>
+  `max_live_eom (stretch_ctx C form p g) = max_live_eom (all_at C form 56)` by
+    (qpat_x_assum `collect_fn_eoms _ = _` mp_tac >>
+     simp[max_live_eom_def,stretch_ctx_def,ctx_with_fn_def,all_at_def]) >>
+  simp[fmp_stretch_root_def,fmp_variant_room_def] >>
+  simp[stretch_ctx_def,ctx_with_fn_def,all_at_def]
 QED
 
 (* The FmpLowering step of g, in fmp_handoff_dyn_sep's form.  The names at 37
