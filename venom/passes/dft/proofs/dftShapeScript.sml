@@ -47,11 +47,13 @@ Proof
 QED
 
 Theorem flip_operands_inst_shape:
-  is_flippable inst.inst_opcode /\ inst_shape_ok inst /\
+  is_flippable inst.inst_opcode /\ inst_shape_ok_at shape inst /\
   (inst.inst_opcode <> ADD \/
    EVERY (\op. ~is_label_operand op) inst.inst_operands) ==>
-  inst_shape_ok (flip_operands inst)
+  inst_shape_ok_at shape (flip_operands inst)
 Proof
+  Cases_on `shape` >> simp[]
+  >| [ALL_TAC, strip_tac >> irule flip_operands_inst_shape_o2 >> simp[]] >>
   Cases_on `inst.inst_opcode` >>
   simp[is_flippable_def, is_commutative_def, is_comparator_def] >>
   Cases_on `inst.inst_operands` >> simp[flip_operands_def] >>
@@ -64,18 +66,21 @@ Proof
 QED
 
 Theorem flippable_shape_label_cases:
-  is_flippable inst.inst_opcode /\ inst_shape_ok inst ==>
+  is_flippable inst.inst_opcode /\ inst_shape_ok_at shape inst ==>
   EVERY (\op. ~is_label_operand op) inst.inst_operands \/
   (inst.inst_opcode = ADD /\
-   ?op. inst.inst_operands = [Label "code_end"; op])
+   ?op. inst.inst_operands = [Label "code_end"; op] \/
+        (shape = ShapeO2 /\ inst.inst_operands = [op; Label "code_end"]))
 Proof
-  Cases_on `inst.inst_opcode` >>
+  Cases_on `shape` >> Cases_on `inst.inst_opcode` >>
   simp[is_flippable_def, is_commutative_def, is_comparator_def] >>
-  simp[inst_shape_ok_def, is_read0_opcode_def, label_positions_ok_def] >>
+  simp[inst_shape_ok_at_def, inst_shape_ok_def, is_read0_opcode_def] >>
   Cases_on `inst.inst_operands` >> simp[] >>
-  Cases_on `h` >> simp[is_label_operand_def] >>
-  Cases_on `t` >> simp[is_label_operand_def] >>
-  Cases_on `t'` >> simp[is_label_operand_def]
+  Cases_on `t` >>
+  simp[Once o2_label_positions_ok_def] >>
+  simp[Once label_positions_ok_def] >>
+  rpt (CASE_TAC >> gvs[is_label_operand_def]) >>
+  gvs[Once label_positions_ok_def, is_label_operand_def]
 QED
 
 Theorem dft_block_inst_shape_at:
@@ -87,8 +92,10 @@ Proof
   rpt gen_tac >> strip_tac >>
   `inst_shape_ok_at shape i` by gvs[EVERY_MEM] >>
   Cases_on `shape` >> gvs[]
-  >- (drule_all flippable_shape_label_cases >> strip_tac
-      >- (irule flip_operands_inst_shape >> simp[]) >>
+  >- (drule_all (SRULE [] (Q.INST [`shape` |-> `ShapeO1`]
+        flippable_shape_label_cases)) >> strip_tac
+      >- (irule (SRULE [] (Q.INST [`shape` |-> `ShapeO1`]
+            flip_operands_inst_shape)) >> simp[]) >>
       drule_all (INST_TYPE [alpha |-> ``:instruction``] add_label_children_sorted_dft_eda) >>
       disch_then (qspecl_then [`order`, `build_offspring_map bb.bb_instructions order`] mp_tac) >>
       simp[]) >>

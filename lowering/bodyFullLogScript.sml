@@ -1623,11 +1623,9 @@ Resume compile_log_frag_full_from_arguments[empty_data]:
     (SPEC_ALL alloc_buffer_full_path)) >>
   impl_tac >-
     (rpt conj_tac
-     >~ [`0 < dimword (:256) (* g *)`] >- simp[wordsTheory.dimword_def] >>
-     all_tac
-     >~ [`?H. valid_horizon cx st0 H mid.storage_trace`]
-     >- (qexists_tac `storage_trace_horizon mid.storage_trace` >> first_assum ACCEPT_TAC) >>
-     first_assum ACCEPT_TAC) >>
+     >~ [`0 < dimword (:256) (* g *)`] >- simp[NoAsms, wordsTheory.dimword_def] >>
+     TRY (first_assum ACCEPT_TAC) >>
+     qexists_tac `storage_trace_horizon mid.storage_trace` >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`p`,`w`,`u`,`Gu`,`tu`,`inst`] strip_assume_tac) >>
   `ghost_sites_placed ctx Gu u` by simp[] >>
   qpat_x_assum `buf.buf_operand = Var p` SUBST_ALL_TAC >>
@@ -1687,10 +1685,8 @@ Resume compile_log_frag_full_from_arguments[empty_data]:
          optionTheory.SOME_11, ADD_0, DECIDE ``!(x:num) i. ~(x <= i /\ i < x)``]) >>
      rpt conj_tac
      >~ [`eval_operand (Lit 0w) _ = _ (* g *)`] >- simp[eval_operand_def] >>
-     all_tac
-     >~ [`?H. valid_horizon cx st0 H mid.storage_trace`]
-     >- (qexists_tac `storage_trace_horizon mid.storage_trace` >> first_assum ACCEPT_TAC) >>
-     first_assum ACCEPT_TAC) >>
+     TRY (first_assum ACCEPT_TAC) >>
+     qexists_tac `storage_trace_horizon mid.storage_trace` >> first_assum ACCEPT_TAC) >>
   disch_then (fn outcome =>
     simp_tac bool_ss [ADD_COMM, AC CONJ_ASSOC CONJ_COMM] >>
     ACCEPT_TAC (SIMP_RULE bool_ss [ADD_COMM, AC CONJ_ASSOC CONJ_COMM]
@@ -1762,10 +1758,8 @@ Resume compile_log_frag_full_from_arguments[direct_data]:
     `explicit` |-> `gas_explicit_sites ctx shadow_ctx`]
     (SPEC_ALL alloc_buffer_full_path)) >>
   impl_tac >-
-    (rpt conj_tac
-     >~ [`?H. valid_horizon cx st0 H mid.storage_trace`]
-     >- (qexists_tac `storage_trace_horizon mid.storage_trace` >> first_assum ACCEPT_TAC) >>
-     first_assum ACCEPT_TAC) >>
+    (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     qexists_tac `storage_trace_horizon mid.storage_trace` >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`p`,`w`,`u`,`Gu`,`tu`,`inst`] strip_assume_tac) >>
   suspend "direct_rows"
 QED

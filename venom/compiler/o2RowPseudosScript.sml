@@ -657,32 +657,16 @@ Proof
                     is_pseudo_def, is_param_opcode_iff]
 QED
 
-Triviality clear_nops_prefix_rewrite:
-  LIST_REL block_prefix_rewrite f.fn_blocks (clear_nops_function f).fn_blocks
-Proof
-  simp[clear_nops_function_def, clear_nops_block_def, function_map_transform_def,
-       LIST_REL_EL_EQN, EL_MAP] >> rpt strip_tac >>
-  `!xs. ?chunks. FILTER (\i. i.inst_opcode <> NOP) xs = FLAT chunks /\
-               LIST_REL prefix_rewrite xs chunks` by
-    (Induct >- (qexists_tac `[]` >> simp[]) >>
-     pop_assum (qx_choose_then `parts` strip_assume_tac) >> gen_tac >> Cases_on `h.inst_opcode = NOP`
-     >- (qexists_tac `[]::parts` >> simp[is_param_opcode_iff, no_param_insts_def]) >>
-     qexists_tac `[h]::parts` >> simp[no_param_insts_def]) >>
-  first_x_assum (qspec_then `(EL n f.fn_blocks).bb_instructions` mp_tac) >> simp[LIST_REL_EL_EQN]
-QED
-
 Triviality cse_prefixes:
   wf_function f ==>
   (fn_pseudos_prefix f ==> fn_pseudos_prefix (cse_function n f)) /\
   (canonical_param_prefix f ==> canonical_param_prefix (cse_function n f))
 Proof
   strip_tac >> simp[cse_function_def] >>
-  Cases_on `cse_iterate n f` >> simp[]
-  >- metis_tac[clear_nops_prefix_rewrite, block_prefix_rewrite_rows] >>
+  Cases_on `cse_iterate n f` >> simp[] >>
   `wf_function x /\
    (fn_pseudos_prefix f ==> fn_pseudos_prefix x) /\
-   (canonical_param_prefix f ==> canonical_param_prefix x)` suffices_by
-    metis_tac[clear_nops_prefix_rewrite, block_prefix_rewrite_rows] >>
+   (canonical_param_prefix f ==> canonical_param_prefix x)` suffices_by simp[] >>
   qpat_x_assum `cse_iterate n f = SOME x` mp_tac >>
   simp[cse_iterate_def] >> qid_spec_tac `x` >>
   ho_match_mp_tac (GEN_ALL OWHILE_INV_IND) >> simp[] >>

@@ -11,7 +11,9 @@ Ancestors compileVyper compileUnit evalCompiler evalCompilerSubsetAbiBuiltins ev
   evalCompilerSubsetAbiExternalCalls evalCompilerSubsetAbiExternal evalCompilerSubsetAbiInternalCalls
   evalCompilerSubsetBuiltins evalCompilerSubsetControlDeploy evalCompilerSubsetScalars evalCompilerSubsetState
   integer_word alist jsonToVyperCV vyperTestRunner supportedProgram asmOptimizer dispatchForTesting
-  expMod venomPositionTrace
+  expMod venomPositionTrace functionInlinerDefs venomPassDispatcher
+  icfAliasesEmit icfAliasPositionsEmit ircfReadersEmit ricfBlockEmit
+  cfgReachEmit readonlyMemoryArgsEmit
 Libs EmitML finite_mapLib wordsLib cv_typeLib memoryStoreWitnessLib
 
 val o1_stage_schedules = ``
@@ -211,7 +213,7 @@ val () = computeLib.upd_compset (computeLib.add_thms
 (* Static annotations read by holbuild; no-ops when the script runs. *)
 fun holbuild_extra_outputs (_ : string list) = ();
 val () = holbuild_extra_outputs ["compilerNativeML.sml",
-                              "compilerNativePositionML.sml"];
+                              "compilerNativePositionML.sml", ".hol/o2PassML.sml"];
 fun holbuild_extra_deps (_ : string list) = ();
 val () = holbuild_extra_deps
   ["../abi-codegen/oracle",
@@ -552,9 +554,13 @@ val output_dir =
       handle OS.SysErr _ => false) then "."
   else "bytecode/native";
 
-(* One emission into <module_name>ML.sml, whose structures are named after
-   it. *)
-fun emit (module_name, position_trace) = let
+(* One emission into <module_name>ML.sml, whose structures are named after it. *)
+datatype entry_set = Compile | Trace | PassDispatch;
+
+fun emit (module_name, entry_set) = let
+val position_trace = entry_set = Trace;
+val pass_dispatch = entry_set = PassDispatch;
+val all_fixtures = if pass_dispatch then [] else all_fixtures;
 
 (* ---------- compset view ---------- *)
 val rules_tab = List.foldl (fn (((n, t), trs), d) =>
@@ -568,7 +574,10 @@ fun rrules k = case Redblackmap.peek (rules_tab, k) of
 (* Constants implemented by compilerNativeRuntime.  Each maps to hn_<name>.
    Width-dependent results (result_width) get one instance per concrete
    result width, hn_<name>__<width>. *)
-val native_names = [
+val native_names =
+  (if pass_dispatch then
+     [("While", ["OWHILE"]), ("bit", ["LOG2"]), ("finite_map", ["FMAP_MAP2"])]
+   else []) @ [
   ("arithmetic", ["+", "-", "*", "DIV", "MOD", "EXP", "<=", ">", ">=", "MAX", "MIN",
                   "ODD", "EVEN", "DIV2", "FUNPOW", "NUMERAL", "BIT1", "BIT2", "ZERO"]),
   ("prim_rec", ["<", "PRE"]), ("num", ["SUC"]),
@@ -657,7 +666,17 @@ in if not (null eqs) andalso List.all (fn eq => definitional c (ASSUME eq)) eqs 
    unevaluated in a term it later discards (native code is strict, so it needs
    them decided), and definitions EVAL does not use. *)
 fun code_eqs th = map (snd o strip_forall o concl) (CONJUNCTS (SPEC_ALL th));
-val code_equations = map (fn th => (key (fst (strip_comb (lhs (hd (code_eqs th))))), th)) [
+val code_equations = map (fn th => (key (fst (strip_comb (lhs (hd (code_eqs th))))), th))
+  ((if pass_dispatch then [
+  icf_aliases_step_list_equation,
+  icf_collect_aliases_list_equation,
+  icf_multi_defined_vars_equation,
+  ircf_is_ret_buf_source_list_equation,
+  ircf_try_forward_list_equation,
+  fn_succ_lookup_equation,
+  reachable_dfs_equation,
+  rma_handle_invoke_list_equation,
+  rma_analyze_fn_list_equation] else []) @ [
   prove (``lower_dload_invalidates_layout fn <=>
            EXISTS (\bb. EXISTS (\inst. inst.inst_opcode = DLOAD /\
                      LENGTH inst.inst_operands = 1 /\ LENGTH inst.inst_outputs = 1)
@@ -668,13 +687,45 @@ val code_equations = map (fn th => (key (fst (strip_comb (lhs (hd (code_eqs th))
      output; cv_compute evaluates them, so they are not in EVAL's compset. *)
   cvTheory.cv_fst_def, cvTheory.cv_snd_def,
   (* Binary-digit compset rules use HOL's internal numeral constructors. *)
-  numposrepTheory.l2n_def];
+  numposrepTheory.l2n_def]);
 (* Proved rewrites applied to every right-hand side: they turn set
    inclusions over finite collections and bounded quantifiers into the list
    and finite-map functions that native code computes. *)
 val pipeline_equation = if position_trace then native_o1_position_pipeline_equation
                         else native_o1_pipeline_equation;
-val code_rewrites = [pipeline_equation,
+val code_rewrites = (if pass_dispatch then [
+  GSYM alistTheory.LENGTH_fmap_to_alist,
+  prove (
+    ``(left : ('a, 'b) fmap option) = right <=>
+      case left of
+        NONE => IS_NONE right
+      | SOME m => case right of NONE => F | SOME n => m = n``,
+    Cases_on `left` >> Cases_on `right` >> simp[]),
+  prove (
+    ``(s : effects) = {} <=>
+      EVERY (\e. e NOTIN s)
+        [Eff_STORAGE; Eff_TRANSIENT; Eff_MEMORY; Eff_FMP; Eff_IMMUTABLES;
+         Eff_RETURNDATA; Eff_LOG; Eff_BALANCE; Eff_EXTCODE]``,
+    rw[pred_setTheory.EXTENSION] >> eq_tac >> rw[] >> Cases_on `x` >> rw[]),
+  prove (
+    ``DISJOINT (s : effects) t <=>
+      EVERY (\e. e NOTIN s \/ e NOTIN t)
+        [Eff_STORAGE; Eff_TRANSIENT; Eff_MEMORY; Eff_FMP; Eff_IMMUTABLES;
+         Eff_RETURNDATA; Eff_LOG; Eff_BALANCE; Eff_EXTCODE]``,
+    rw[pred_setTheory.DISJOINT_DEF, pred_setTheory.EXTENSION] >>
+    eq_tac >> rw[] >> Cases_on `x` >> rw[]),
+  integer_wordTheory.UINT_MAX_def, integer_wordTheory.INT_MIN_def,
+  integer_wordTheory.INT_MAX_def, wordsTheory.INT_MIN_def, wordsTheory.UINT_MAX_def,
+  prove (
+    ``{x | P x} = P``,
+    rw[pred_setTheory.EXTENSION, pred_setTheory.GSPECIFICATION, pred_setTheory.SPECIFICATION]),
+  prove (
+    ``FUN_FMAP f (FDOM m) = FMAP_MAP2 (\(k,v). f k) m``,
+    simp[ETA_THM, finite_mapTheory.FMAP_MAP2_def]),
+  prove (
+    ``FUN_FMAP f (FDOM m INTER p) =
+       FMAP_MAP2 (\(k,v). f k) (DRESTRICT m p)``,
+    simp[ETA_THM, finite_mapTheory.FMAP_MAP2_def, finite_mapTheory.FDOM_DRESTRICT])] else []) @ [pipeline_equation,
   prove (``FDOM m SUBSET s <=> FEVERY (\kv. FST kv IN s) m``,
     rw[finite_mapTheory.FEVERY_DEF, pred_setTheory.SUBSET_DEF]),
   prove (``set l SUBSET s <=> EVERY (\x. x IN s) l``,
@@ -966,6 +1017,106 @@ val entries = [
        DataBytes bytes => (SOME bytes,"")
      | DataLabel label => (NONE,label)``)]
    else []);
+fun pass_dispatch_entries () = let
+val opcodes = listSyntax.mk_list
+  (map (fn con => pairSyntax.mk_pair
+    (stringSyntax.fromMLstring (String.map Char.toLower (#Name (dest_thy_const con))), con))
+    (TypeBase.constructors_of ``:opcode``), ``:string # opcode``);
+
+(* Specialize the block rule at the dispatch boundary using its proved
+   equation. The function loop and the function step retain their HOL bodies. *)
+val ricf_dispatch_equation =
+  CONV_RULE (RAND_CONV (PURE_REWRITE_CONV
+    [readonlyInvokeCopyFwdDefsTheory.ricf_transform_function_def,
+     readonlyInvokeCopyFwdDefsTheory.ricf_function_step_def,
+     ricf_pass_block_list_equation]))
+    (REFL ``ricf_transform_function (icf_pin_block functions)
+               fn_meta ctx_fns rma func``);
+
+val dispatch = let
+  val walk = fst (listSyntax.dest_list (rhs (concl venomPassScheduleTheory.o2_fn_passes_def)))
+  val passes = [``CFP_Simple VP_SimplifyCFG``, ``CFP_Simple VP_DretDesugar``] @ walk
+  val unit = mk_var ("unit", ``:compilation_unit``)
+  val supply = mk_var ("s", ``:ir_supply``)
+  val func = mk_var ("func", ``:ir_function``)
+  val policy = ``<| rpol_target := all_capabilities;
+                    rpol_frontend_dispatch := Linear;
+                    rpol_final_assembly := FAP_Optimize |>``
+  fun arm configured = let
+    val call = ``execute_configured_fn_pass ^policy ^configured ^unit ^supply ^func``
+    val body = rhs (concl (SIMP_CONV (srw_ss())
+      [venomPassDispatcherTheory.execute_configured_fn_pass_def, ricf_dispatch_equation]
+      call))
+    val supported = if optionSyntax.is_none body then boolSyntax.F else boolSyntax.T
+  in pairSyntax.mk_pair (supported, list_mk_abs ([unit, supply, func], body)) end
+  val arms = map arm passes
+in listSyntax.mk_list (arms, type_of (hd arms)) end;
+
+in [
+  ("dispatch", dispatch),
+  ("opcodes", opcodes),
+  ("make_inst", ``mk_inst``),
+  ("make_func", ``\name noinline buffer returns fmp eom bounds forced bbs.
+    mk_raw_function name
+      (MAP (\(label, insts). <| bb_label := label; bb_instructions := insts |>) bbs)
+    with <| fn_noinline := noinline;
+            fn_call_abi := <| ica_has_memory_return_buffer := buffer;
+                              ica_user_return_count := returns |>;
+            fn_eom := eom;
+            fn_bb_eom := FUPDATE_LIST FEMPTY bounds;
+            fn_forced_alloc_positions := FUPDATE_LIST FEMPTY forced;
+            fn_fmp_signature := OPTION_MAP
+              (\(param, publishes). <| fms_has_fmp_param := param;
+                                        fms_publishes := publishes |>) fmp |>``),
+  ("read_func", ``\func.
+    (func.fn_name, func.fn_noinline, func.fn_call_abi.ica_has_memory_return_buffer,
+     func.fn_call_abi.ica_user_return_count,
+     OPTION_MAP (\sig. (sig.fms_has_fmp_param, sig.fms_publishes)) func.fn_fmp_signature,
+     MAP (\bb. (bb.bb_label,
+       MAP (\i. (i.inst_opcode, i.inst_operands, i.inst_outputs)) bb.bb_instructions))
+       func.fn_blocks)``),
+  ("make_unit", ``\entry reserved funcs data.
+    <| cu_context := mk_venom_context funcs entry with ctx_global_reserved := reserved;
+       cu_data_segment := data |>``),
+  ("make_data", ``\label items. <| ds_label := label; ds_items := items |>``),
+  ("data_label", ``DataLabel``),
+  ("data_bytes", ``\bytes. DataBytes (MAP n2w bytes)``),
+  ("parts", ``\unit. (unit.cu_context.ctx_entry, unit.cu_context.ctx_functions)``),
+  ("find_func", ``\unit name. lookup_unique_function name unit.cu_context.ctx_functions``),
+  ("put_func", ``unit_with_current_fn``),
+  ("seed_func", ``\unit func.
+    case lookup_unique_function func.fn_name unit.cu_context.ctx_functions of
+      SOME prior =>
+        THE (unit_with_current_fn unit
+               (func with fn_mems_used := prior.fn_mems_used))
+    | NONE => unit with cu_context := unit.cu_context with ctx_functions :=
+                unit.cu_context.ctx_functions ++ [func]``),
+  ("isolated_supply", ``\counter func supply.
+    supply with <| irs_next_var := counter; irs_used_vars := fn_ir_vars func |>``),
+  ("next_id", ``\s. s.irs_next_inst``),
+  ("next_var", ``\s. s.irs_next_var``),
+  ("make_supply", ``\unit.
+    let s = init_ir_supply unit in
+    let alloc_ids = FLAT (MAP (\fn. MAP (\(a,p,sz). allocation_id a)
+                                      fn.fn_mems_used)
+                               unit.cu_context.ctx_functions) in
+    s with <| irs_next_inst := FOLDL (\n id. MAX n (SUC id))
+                                    s.irs_next_inst alloc_ids;
+              irs_used_inst_ids := FOLDL (\ids id. if MEM id ids then ids else id::ids)
+                                         s.irs_used_inst_ids alloc_ids |>``),
+  ("pass_result", ``\res. (res.fpo_function, res.fpo_label_map, res.fpo_data_relabels,
+                            res.fpo_supply)``),
+  ("update_labels", ``\labels relabels unit.
+    OPTION_MAP (apply_unit_data_relabels relabels) (apply_unit_label_map labels unit)``),
+  ("stack_operands", ``python_stack_operands``),
+  ("is_param", ``is_param_opcode``),
+  ("mk_v", ``Var``), ("mk_l", ``Label``), ("mk_n", ``\n. Lit (n2w n)``),
+  ("read_operand", ``\op. case op of Var v => ("v",v,0) | Label l => ("l",l,0)
+                                  | Lit w => ("n","",w2n w)``),
+  ("inline_pass", ``\unit.
+     unit with cu_context := function_inliner_ctx 15 unit.cu_context``),
+  ("prune_pass", ``\unit. prune_unit_fcg_unreachable unit (fcg_analyze unit.cu_context)``)] end;
+val entries = if pass_dispatch then pass_dispatch_entries () else entries;
 val root_terms = map #2 entries @ map #2 all_fixtures;
 val () = List.app (List.app (visit ("", "ROOT")) o consts_of) root_terms;
 fun users_of k = let val us = Lib.mk_set (Redblackmap.find (!users, k)) handle NotFound => []
@@ -1146,7 +1297,7 @@ in
   else if k = numSyntax.num then "hn_FEMPTY_num"
   else if k = pairSyntax.mk_prod (stringSyntax.string_ty, numSyntax.num) then
     "hn_FEMPTY_position"
-  else if null (type_vars k) then "hn_FEMPTY_plain"
+  else if pass_dispatch orelse null (type_vars k) then "hn_FEMPTY_plain"
   else raise Fail ("polymorphic FEMPTY key in " ^ !eq_owner ^ ": " ^ type_to_string k)
 end;
 (* ARB: a placeholder that EVAL carries along unevaluated (an absent
@@ -1643,12 +1794,21 @@ val fixtures_text =
 val entries_text = String.concat (map (fn (name, tm) =>
   "val " ^ name ^ " = " ^ pp_term tm ^ "\n") entry_terms);
 val lits_text = String.concat (map (fn (t, v) => "val " ^ v ^ " = " ^ t ^ "\n") (rev (!lit_decls)));
-val generated_path = OS.Path.concat (output_dir, module_name ^ "ML.sml");
+val generated_dir =
+  if pass_dispatch then
+    let
+      val dir = OS.Path.concat (output_dir, ".hol")
+      val exists = OS.FileSys.isDir dir handle OS.SysErr _ => false
+      val () = if exists then () else OS.FileSys.mkDir dir
+    in dir end
+  else output_dir;
+val generated_path = OS.Path.concat (generated_dir, module_name ^ "ML.sml");
 val () = pr ("print failures: " ^ Int.toString (!failed) ^ "\n");
 val () = if !failed = 0 then () else raise Fail "EmitML could not print some equations";
 fun chunk_name n = module_name ^ "ML_" ^ Int.toString n;
 fun structure_text name n body =
-  "structure " ^ name ^ " = struct\nlocal open compilerNativeRuntime " ^
+  "structure " ^ name ^ " = struct\nlocal open " ^
+  (if pass_dispatch then "compilerNativeO2Runtime " else "compilerNativeRuntime ") ^
   String.concatWith " " (List.tabulate (n, chunk_name)) ^ "\nin\n\n" ^ body ^ "end\nend;\n\n";
 val trace_hooks = if not position_trace then "" else
   "datatype venom_event = VenomUnit of hn_num * " ^ ml_ty ``:compilation_unit`` ^
@@ -1674,7 +1834,7 @@ val () = let val o' = TextIO.openOut generated_path in
   TextIO.closeOut o' end;
 in () end;
 
-val () = emit ("compilerNative", false);
+val () = emit ("compilerNative", Compile);
 
 fun emit_failure module_name reason e = let
   val o' = TextIO.openOut (OS.Path.concat (output_dir, module_name ^ "ML.sml"))
@@ -1701,7 +1861,9 @@ fun emit_position () = let
            ps_post_walk_stages := [];
            ps_final_assembly := FAP_Optimize|>``
     then () else raise Fail "update the Venom position trace for the new O1 schedule"
-in emit ("compilerNativePosition", true) end;
+in emit ("compilerNativePosition", Trace) end;
 
 val () = emit_position ()
   handle e => emit_failure "compilerNativePosition" "the Venom position emission failed" e;
+
+val () = emit ("o2Pass", PassDispatch);

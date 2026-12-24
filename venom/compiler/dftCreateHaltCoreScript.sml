@@ -1,5 +1,6 @@
 Theory dftCreateHaltCore
 Ancestors
+  o2PassContract o2UnitShapeDefs dftGasInvExtraction
   createHaltRun venomRunBounded dftGasAheadDefs dftGasInvObservationSetup dftGasInvCreateStop
   dftGasInvCreateCrossing dftGasInvForwardActive dftGasToListAbort
   dftGasInvCallerExtract dftGasInvInversion dftGasInvTraceOrder
@@ -21,7 +22,7 @@ Triviality halt_available_source_cut:
   lookup_block s0.vs_current_bb fn.fn_blocks = SOME bb /\
   lookup_block s0.vs_current_bb fn'.fn_blocks = SOME bb' /\
   bb.bb_instructions = ps ++ (a ++ obs::rest) /\
-  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (inst_shape_ok_at shape) bb.bb_instructions /\
   EVERY (\i. ~is_pseudo i.inst_opcode) (a ++ obs::rest) /\
   MAP (\i. i.inst_id) bb'.bb_instructions =
     MAP (\i. i.inst_id) ps ++ MAP (\i. i.inst_id) (consumed ++ obs::later) /\
@@ -49,7 +50,7 @@ Proof
      drule PERM_MEM_EQ >> disch_then (qspec_then `i` mp_tac) >> simp[]) >>
   `wf_function fn /\ wf_ssa fn` by metis_tac[dft_fn_rel_def] >>
   drule_all inv_lookup_block_contract >> strip_tac >>
-  drule_all inv_lookup_missing_predecessors >> strip_tac >>
+  drule_all inv_lookup_missing_predecessors_at >> strip_tac >>
   `dft_remaining_inv fn bb
       (FILTER (\i. ~MEM i consumed) a ++
        obs::FILTER (\i. ~MEM i consumed) rest) t` by
@@ -58,8 +59,8 @@ Proof
   mp_tac (Q.SPECL [`FILTER (\i. ~MEM i consumed) a`, `t`]
     (Q.INST [`fn` |-> `fn`, `bb` |-> `bb`, `y` |-> `obs`,
       `post` |-> `FILTER (\i. ~MEM i consumed) rest`,
-      `fuel:num` |-> `0`, `orc` |-> `orc`, `ctx` |-> `C`, `p` |-> `p`, `d` |-> `d`]
-       inv_remaining_trace_extension)) >>
+      `fuel:num` |-> `0`, `orc` |-> `orc`, `ctx` |-> `C`, `p` |-> `p`, `d` |-> `d`,
+      `shape` |-> `shape`] inv_remaining_trace_extension_at)) >>
   impl_tac >- simp[] >>
   disch_then (DISJ_CASES_THEN2 (qx_choose_then `witness` strip_assume_tac)
     (qx_choosel_then [`done`, `x`, `undone`, `u`]
@@ -311,7 +312,7 @@ Proof
 QED
 
 Theorem halt_observation_paired_fact:
-  o1_ctx_shape C /\ MEM fn C.ctx_functions /\
+  o1_ctx_shape_at shape C /\ MEM fn C.ctx_functions /\
   dft_fn_rel fn (dft_fn fn) /\
   active_inst fn inst sS /\ active_inst (dft_fn fn) inst t /\
   sS.vs_current_bb = t.vs_current_bb /\
@@ -322,24 +323,18 @@ Theorem halt_observation_paired_fact:
   lowered_mem_fact eom C' (dft_fn fn) inst t
 Proof
   strip_tac >> gvs[lowered_mem_fact_def, lowered_mem_ok_def] >>
-  metis_tac[inv_forward_active]
+  metis_tac[inv_forward_active_at]
 QED
 
 Theorem halt_bad_fact_is_observation:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
-  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
+  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape_at shape C /\
   ctx_labels_bound C s.vs_labels /\ o1_run_state_ok s /\
   ev_reachable orc s C' p d fn' inst t /\ ~lowered_mem_fact eom C' fn' inst t ==>
   inv_memory_observation inst.inst_opcode
 Proof
   strip_tac >>
-  `active_inst fn' inst t` by
-    (qpat_assum `ev_reachable orc s C' p d fn' inst t` mp_tac >>
-     rewrite_tac[Once ev_reachable_cases] >> metis_tac[]) >>
-  drule inv_paired_history >> disch_then (qspec_then `C` mp_tac) >>
-  simp[] >> strip_tac >>
-  `inst_shape_ok inst` by (irule inv_target_active_shape >> metis_tac[]) >>
   CCONTR_TAC >>
   `inst_mem_ranges inst t = []` by
     metis_tac[inv_memory_observation_covers_ranges] >>
@@ -361,8 +356,9 @@ Theorem dft_create_halt_source_exhalt:
 Proof
   strip_tac >>
   `o1_run_state_ok s` by simp[o1_run_state_ok_def] >>
+  `o1_ctx_shape_at ShapeO1 C` by simp[o1_ctx_shape_at_o1] >>
   drule_all halt_bad_fact_is_observation >> strip_tac >>
-  drule_all inv_observation_normalized_setup >> strip_tac >>
+  drule_all inv_observation_normalized_setup_at >> strip_tac >>
   `~s0.vs_call_ctx.cc_static` by metis_tac[inv_ev_reachable_nonstatic] >>
   drule_all halt_available_source_cut >> strip_tac
   >- suspend "reached" >>
@@ -393,7 +389,7 @@ Resume dft_create_halt_source_exhalt[reached]:
      conj_tac >- (qexistsl_tac [`pseudos`, `inst::srcpost`] >> simp[APPEND_ASSOC]) >>
      first_assum ACCEPT_TAC) >>
   `decode_read_at fn inst sS ==> decode_read_at (dft_fn fn) inst t` by
-    (strip_tac >> irule inv_static_observation_decode_read >>
+    (strip_tac >> irule (Q.INST [`shape` |-> `ShapeO1`] inv_static_observation_decode_read_at) >>
      conj_tac >- metis_tac[] >>
      qexistsl_tac [`C`, `bb`, `bb'`, `consumed`, `d`, `later`, `orc`, `p`,
        `pseudos`, `s0`, `sS`, `srcpost`, `srcpre`] >> gvs[]) >>
@@ -421,7 +417,7 @@ Theorem dft_create_halt_core:
   !t inst fn' d p eom k orc s C' C.
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
-  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
+  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape_at shape C /\
   ctx_labels_bound C s.vs_labels /\ o1_initial_state_ok s /\
   s.vs_fmp = s.vs_initial_fmp /\ code_layout_valid s /\
   ~s.vs_call_ctx.cc_static /\
@@ -523,7 +519,7 @@ Proof
        decodeAbortPropsTheory.decode_read_at_gas_readings] >>
   `o1_run_state_ok s` by simp[o1_run_state_ok_def] >>
   drule_all halt_bad_fact_is_observation >> strip_tac >>
-  drule_all inv_observation_normalized_setup >> strip_tac >>
+  drule_all inv_observation_normalized_setup_at >> strip_tac >>
   `~s0.vs_call_ctx.cc_static` by metis_tac[inv_ev_reachable_nonstatic] >>
   drule_all inv_lookup_call_crossings >> strip_tac >>
   `wf_function fn` by metis_tac[dft_fn_rel_def] >>
@@ -1067,10 +1063,10 @@ Resume dft_create_halt_core[select_reached]:
      conj_tac >- (qexistsl_tac [`pseudos`, `inst::srcpost`] >> simp[APPEND_ASSOC]) >>
      first_assum ACCEPT_TAC) >>
   `decode_read_at fn inst sS ==> decode_read_at (dft_fn fn) inst tOracle` by
-    (strip_tac >> irule inv_static_observation_decode_read >>
+    (strip_tac >> irule inv_static_observation_decode_read_at >>
      conj_tac >- metis_tac[] >>
      qexistsl_tac [`C`, `bb`, `bb'`, `consumed`, `d`, `later`, `orc`, `p`,
-       `pseudos`, `s0`, `sS`, `srcpost`, `srcpre`] >> gvs[]) >>
+       `pseudos`, `s0`, `sS`, `shape`, `srcpost`, `srcpre`] >> gvs[]) >>
   `k < LENGTH sS.vs_requests` by
     (CCONTR_TAC >> `LENGTH sS.vs_requests <= k` by decide_tac >>
      `lowered_mem_fact eom C fn inst sS` by metis_tac[] >>

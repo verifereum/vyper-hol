@@ -1,5 +1,6 @@
 Theory dftGasInvResidualTrace
 Ancestors
+  o2UnitShapeDefs
   dftGasInvPseudoPrefix dftGasInvSSAProbe dftGasInvCrossingProbe
   dftGasInvOracleFrame dftGasOracleDefs dftScheduleOrder
   venomInstProofs venomExecSemantics venomInst venomState
@@ -59,13 +60,13 @@ Proof
       venomEffectsTheory.empty_effects_def, is_terminator_def]
 QED
 
-Theorem inv_remaining_trace_extension:
+Theorem inv_remaining_trace_extension_at:
   !pre s.
   wf_ssa fn /\ wf_function fn /\ MEM bb fn.fn_blocks /\
   EVERY inst_wf bb.bb_instructions /\
   dft_remaining_inv fn bb (pre ++ y::post) s /\
   ~s.vs_call_ctx.cc_static /\ inv_memory_observation y.inst_opcode /\
-  EVERY (\x. inst_shape_ok x /\ ~is_terminator x.inst_opcode /\
+  EVERY (\x. inst_shape_ok_at shape x /\ ~is_terminator x.inst_opcode /\
     ~dft_must_order x y) pre ==>
   (?t. inv_ev_trace orc p d fuel ctx pre s t /\
     dft_remaining_inv fn bb (y::post) t /\
@@ -90,7 +91,7 @@ Proof
    (MEM h.inst_opcode [CREATE; CREATE2] /\
     ev_step orc p d fuel ctx h s =
       Abort ExHalt_abort (halt_state (set_returndata [] s)))` by
-    (drule_all inv_crossed_predecessor_total >> simp[] >> metis_tac[]) >>
+    (drule_all inv_crossed_predecessor_total_at >> simp[] >> metis_tac[]) >>
   pop_assum strip_assume_tac
   >- (`dft_remaining_inv fn bb (pre ++ y::post)
         (u with vs_inst_idx := SUC s.vs_inst_idx)` by
@@ -106,6 +107,27 @@ Proof
       simp[Once inv_ev_trace_def] >> metis_tac[]) >>
   disj2_tac >> qexistsl_tac [`[]`, `h`, `pre`, `s`] >>
   gvs[inv_ev_trace_def]
+QED
+
+Theorem inv_remaining_trace_extension:
+  !pre s.
+  wf_ssa fn /\ wf_function fn /\ MEM bb fn.fn_blocks /\
+  EVERY inst_wf bb.bb_instructions /\
+  dft_remaining_inv fn bb (pre ++ y::post) s /\
+  ~s.vs_call_ctx.cc_static /\ inv_memory_observation y.inst_opcode /\
+  EVERY (\x. inst_shape_ok x /\ ~is_terminator x.inst_opcode /\
+    ~dft_must_order x y) pre ==>
+  (?t. inv_ev_trace orc p d fuel ctx pre s t /\
+    dft_remaining_inv fn bb (y::post) t /\
+    (!op. MEM op y.inst_operands ==> eval_operand op t = eval_operand op s)) \/
+  (?done x rest u. pre = done ++ x::rest /\
+    inv_ev_trace orc p d fuel ctx done s u /\
+    MEM x.inst_opcode [CREATE; CREATE2] /\
+    ev_step orc p d fuel ctx x u =
+      Abort ExHalt_abort (halt_state (set_returndata [] u)))
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [inst_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inv_remaining_trace_extension_at))
 QED
 
 Theorem inv_entry_trace_extension:
