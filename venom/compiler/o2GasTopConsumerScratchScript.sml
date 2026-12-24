@@ -14,7 +14,7 @@
  *)
 Theory o2GasTopConsumerScratch
 Ancestors
-  o2GasChain o2RunStagesScratch o2PrefixStageFold o2StretchStageFold
+  o2ConcretizeCutScratch o2GasChain o2RunStagesScratch o2PrefixStageFold o2StretchStageFold
   o1SafeUpto o2PtrRow o2PtrRowBase o2DseStale o2DynRootsDefs
   o2FmpLoweringHandoffDefs o2MiddleStretchDefs loadElimSites
   gasEventPadding gasEvents o2PolicySpec o2FnRowCheck o2PassContract
@@ -26,39 +26,6 @@ Ancestors
   o2MemMergeDloadAbsenceTrial venomPassSchedule
   compileUnit[qualified,ignore_grammar]
   vyperTypeContract[qualified,ignore_grammar] rich_list list
-
-(* ===== The cut predicate ===== *)
-
-(* src_ok filters the source's states, tgt_ok the target's. *)
-Definition ptr_run_where_def:
-  ptr_run_where src_ok retaint (lo:num) ctx vs <=>
-    lo <= vs.vs_alloca_next /\
-    !stk PG G tn fn inst s.
-      frame_reachable_while retaint (\G tn fn inst s. ~decode_stop G tn fn s)
-        vs ctx stk PG G tn fn inst s /\ src_ok s ==>
-      (ptr_state_ok lo G tn fn inst s \/ decode_stop G tn fn s) /\
-      allocas_from lo s /\
-      (ctx_has_dalloca ctx ==> allocas_below_fmp s)
-End
-
-(* src_inv_of F o2_ptr_ok D C vs with every per-state clause asked only before
-   the n-th reading.  A stage that deletes readings is given two lists that
-   agree on the first n events only, and past them the target may take another
-   branch and allocate more, so no stage can carry a headroom clause over the
-   whole run. *)
-Definition o2_safe_cut_def:
-  o2_safe_cut D lo n C vs <=>
-    reserved_intervals_wf C.ctx_global_reserved /\
-    EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-    fmp_free_ctx C /\ fixed_region_reserved lo C /\
-    (?P. EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn))
-           C.ctx_functions) /\
-    ptr_run_where (gas_cut n vs) F lo C vs /\ taint_within_upto F D n C vs /\
-    mem_inv (\ctx fn inst s.
-      gas_cut n vs s ==>
-      raw_mem_ok ctx fn inst s /\ dload_offset_ok ctx fn inst s /\
-      dload_headroom_ok ctx fn inst s) C vs
-End
 
 (* ===== The site facts at 16 and 25 (ii) ===== *)
 

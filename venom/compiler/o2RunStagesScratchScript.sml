@@ -1365,22 +1365,6 @@ Proof
   cheat
 QED
 
-(* ConcretizeMemLoc at position 37, in o2_prefix_last's form: the static
-   row the stretch stage's root takes.
-   - the walk view, callee_first and the room for the static layout: the
-     consumer's antecedents;
-   - pre_fmp_syntax_ok: R4; ssa_form: R8; all_reachable: R7; ids
-     distinct: the shape; fn_eom, the memory and pointer facts: the input
-     invariant. *)
-Theorem cml_run_stage:
-  ^(stage_in ``F`` run_ok ``o1_static_inv D C' vs`` ``CFP_Simple VP_ConcretizeMemLoc`` ``[36]``
-     ``view = walk_view_at ShapeO2 o2_fn_row_djmp_inv rpolicy 37 (DROP 37 o2_fn_passes) /\
-       (?names. callee_first names C.ctx_functions) /\
-       fmp_variant_room NONE C' vs``)
-Proof
-  cheat
-QED
-
 (* PhiElimination at positions 3, 11, 18.
    - wf_ssa: R8; fn_pseudos_prefix: R10 at 2, 10, 17; the rest: the
      shape. *)

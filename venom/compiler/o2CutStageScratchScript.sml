@@ -6,7 +6,9 @@
  * Each text is read off the uncut one: the same code hypotheses, the entry
  * safety and the stale fact asked before the n-th reading, and one
  * conclusion, same_state_step.  RemoveUnused at 28, 33 and 36 is not here:
- * its one text is the two-filter driver of o2CutFilterScratch.
+ * its one text is the two-filter driver of o2CutFilterScratch.  Nor is
+ * ConcretizeMemLoc at 37: its one text is cml_cut_stage of
+ * o2ConcretizeCutScratch.
  *)
 Theory o2CutStageScratch
 Ancestors
@@ -87,44 +89,6 @@ Proof
 QED
 
 (* ===== The step of a stage that keeps the state ===== *)
-
-(* The run ends, and has read fewer than n times. *)
-Definition ends_before_def:
-  ends_before n vs r <=>
-    case r of
-      OK u => gas_cut n vs u
-    | Halt u => gas_cut n vs u
-    | Abort a u => gas_cut n vs u
-    | IntRet v u => gas_cut n vs u
-    | Error e => F
-End
-
-(* What a stage says of the two runs from one state.  A list of n or more
-   readings decides the first n events only.  Past the end of the list every
-   run is inside the cut, and all the events count. *)
-Definition runs_agree_upto_def:
-  runs_agree_upto D n C C' vs <=>
-    (!fuel. ends_before n vs (run_context fuel C vs) ==>
-       dead_result_rel D (run_context fuel C vs) (run_context fuel C' vs)) /\
-    (!fuel u.
-       run_context fuel C vs = Abort Revert_abort u /\ gas_cut n vs u ==>
-       ?u'. run_context fuel C' vs = Abort Revert_abort u' /\
-            u'.vs_returndata = u.vs_returndata) /\
-    !name fn fn' lbl lbl' fuel evs.
-      C.ctx_entry = SOME name /\
-      lookup_function name C.ctx_functions = SOME fn /\
-      fn_entry_label fn = SOME lbl /\
-      lookup_function name C'.ctx_functions = SOME fn' /\
-      fn_entry_label fn' = SOME lbl' /\
-      gas_events_blocks fuel C fn
-        (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl;
-                   vs_inst_idx := 0|>) = evs ==>
-      ?fuel' extra.
-        gas_events_blocks fuel' C' fn'
-          (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl';
-                     vs_inst_idx := 0|>) =
-        (if n <= LENGTH vs.vs_gas_readings then TAKE n evs else evs) ++ extra
-End
 
 Definition same_state_step_def:
   same_state_step D n C C' vs <=>
@@ -353,30 +317,6 @@ QED
 
 Theorem cse_cut_stage:
   ^(cut_stage cse_run_stage)
-Proof
-  cheat
-QED
-
-(* ConcretizeMemLoc, one text for the run before the n-th reading and for the
-   whole run, at n = SUC (LENGTH vs.vs_gas_readings).  It concludes what
-   input_cut in o2FmpCutFormScratch asks of the run, over
-   fn_static_o2_ptr_ok, and not o1_static_inv.
-   Suppliers at the whole run: o2_safe_cut_whole for the safety and
-   runs_agree_upto_whole for the observations; the static end exists by
-   concretize_stage_max_live_eom. *)
-val cml_static = snd (dest_imp (concl (SPEC_ALL concretize_cut_static_row)));
-
-Theorem cml_cut_stage:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (walk_view_at ShapeO2 o2_fn_row_djmp_inv rpolicy 37 (DROP 37 o2_fn_passes))
-    C C' /\
-  o1_ctx_shape_at ShapeO2 C /\ o1_ctx_shape_at ShapeO2 C' /\
-  EVERY (o2_fn_row_djmp_inv 36) C.ctx_functions /\
-  (?names. callee_first names C.ctx_functions) /\
-  dead_wf D /\ o1_run_state_ok vs /\ o2_safe_cut D lo n C vs /\
-  fmp_variant_room NONE C' vs ==>
-  (?eom. max_live_eom C' = SOME eom /\ ^cml_static) /\
-  runs_agree_upto D n C C' vs
 Proof
   cheat
 QED
