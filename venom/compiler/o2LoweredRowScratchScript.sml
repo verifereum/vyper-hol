@@ -17,6 +17,7 @@ Ancestors
   stackPlanGen passSimulationDefs memLocDefs o1SafeUpto loadElimSites paramLayout
   venomPassSchedule venomWf venomInst venomState list
   o2FmpHandoffDynSep o2FmpHandoffFrame decodeAbortDefs decodeStopReach
+  o2LateRow invokeCopyFwdCommonDefs o2DynSepGuards o2DynSepComposeScratch
 
 (* ===== The rows, spelt over landed definitions ===== *)
 
@@ -25,12 +26,23 @@ val form = ``form : num -> string -> ir_function``;
 val s = ``s:venom_state``;
 val t = ``t:venom_state``;
 
-(* Every state reached from f's entry state, callees included, keeps the
-   lowered memory fact. *)
-fun lowered X f st = ``
+(* t applied to xs, reduced; and with a filter that is always true left out. *)
+fun ap t xs = foldl (fn (x,f) => beta_conv (mk_comb (f,x))
+                       handle HOL_ERR _ => mk_comb (f,x)) t xs;
+val every = ``\v:venom_state. T``;
+fun within ok v tm = if aconv ok every then tm else mk_conj (tm, ap ok [v]);
+fun conjs tms = list_mk_conj (List.concat (map strip_conj tms));
+
+(* Every state in ok reached from f's entry state, callees included, keeps the
+   lowered memory fact.  The uncut row and the row before the n-th reading are
+   its instances at every and at gas_cut n st. *)
+fun lowered_where ok X f st = ``
   !s1 fn inst v.
-    enters_block ^f ^st s1 /\ frag_reachable ^X ^f s1 fn inst v ==>
+    ^(within ok ``v:venom_state``
+        ``enters_block ^f ^st s1 /\ frag_reachable ^X ^f s1 fn inst v``) ==>
     lowered_mem_fact eom ^X fn inst v``;
+
+val lowered = lowered_where every;
 
 (* The premise of disjoint_ranges_lowered_mem_ok on the static end and st's
    initial fmp.  Plan success gives it: generate_context_plan_spill_coverage. *)
@@ -55,8 +67,7 @@ fun row_56 X' h del = ``
   !D gs sm lo stk PG G tn pr fl ei s t.
     ^(related X' h ``56n`` del) ==> ^(lowered X' ``^form 56 ^h`` t)``;
 
-(* The readings RemoveUnused takes out: the deletion set of
-   o2_stretch_stage. *)
+(* The readings RemoveUnused takes out, over the whole stretch. *)
 val removed_gas = ``
   \e:string # num.
      ?p. MEM p [45n; 50; 55] /\
@@ -74,11 +85,37 @@ fun forms a b = ``
      ?observed sp out.
        fn_pass_step rpolicy (EL (q - 1) o2_fn_passes) observed sp
          (form (q - 1) g) out /\
-       out.fpo_function = form q g) /\
+       out.fpo_function = form q g /\
+       (MEM q [39; 48] ==> ir_supply_inst_ok sp)) /\
   (!q. ^a <= q /\ q <= ^b ==>
      o1_fn_shape_at ShapeO2 (stretch_ctx C form q g) (form q g) /\
      o2_fn_row_djmp_inv q (form q g)) /\
+  (!q. ^a <= q /\ q < ^b ==>
+     EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
+       (stretch_ctx C form q g).ctx_functions) /\
   (!h. MEM h (ctx_fn_names C) ==> o2_fn_row_djmp_inv 56 (form 56 h))``;
+
+(* At form 56 every stretch context is the one with all functions at 56. *)
+Theorem stretch_ctx_56:
+  MEM h (ctx_fn_names C) /\
+  (!h. MEM h (ctx_fn_names C) ==> (form 56 h).fn_name = h) ==>
+  stretch_ctx C form 56 h = all_at C form 56
+Proof
+  cheat
+QED
+
+(* The root conditions read their target context at the entry's name and the
+   static ends only, so they hold at g's stretch context at any form that keeps
+   g's end iff they hold with all functions at 56.  Each pass from 38 on keeps
+   the end: FSLE_Preserve, as in ctx_pass_stage_max_live_eom. *)
+Theorem fmp_stretch_root_all_at_56:
+  (!h. MEM h (ctx_fn_names C) ==> (form 56 h).fn_name = h) /\
+  (form p g).fn_name = g /\ (form p g).fn_eom = (form 56 g).fn_eom ==>
+  (fmp_stretch_root D X (stretch_ctx C form p g) vs' fmp eom gs <=>
+   fmp_stretch_root D X (all_at C form 56) vs' fmp eom gs)
+Proof
+  cheat
+QED
 
 (* The FmpLowering step of g, in fmp_handoff_dyn_sep's form.  The names at 37
    and 56 are the stretch's own conjunct: a callee looked up in either context
@@ -191,101 +228,183 @@ Proof
   cheat
 QED
 
-(* ===== Positions 39 to 55, one state ===== *)
+(* ===== Positions 39 to 55 ===== *)
 
-(* One pass.  The readings are those of mid_fn_rel: the ones of deleted GAS
-   instructions are taken out, and only RemoveUnused deletes one.
-   - bound labels: a deleted instruction with an unbound label stops only the
-     input's run;
-   - 43, MemMerge: no DLOAD (o2_no_dload_memmerge_input) and spill_gap;
-   - 44, LoadElimination: the fold's premises, supplied by
-     stretch_entry_le_sites;
-   - 53, CSE: cse_late_run_stage's site premise. *)
-Theorem mid_lowered_row:
-  39 <= p /\ p <= 55 /\ ^(forms ``p - 1n`` ``p:num``) /\
-  fn_entry_state (form (p - 1) g) s /\
-  LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) /\
-  ctx_labels_bound (stretch_ctx C form (p - 1) g) s.vs_labels /\
-  (p = 43 ==>
-     EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
-       (fn_insts (form 42 g)) /\
-     (^(spill_gap s))) /\
-  (p = 44 ==> ~s.vs_call_ctx.cc_static) /\
-  (MEM p [44; 53] ==>
-     le_sites_ok (stretch_ctx C form (p - 1) g) (form (p - 1) g) s) /\
-  (!fuel. gas_event_pad
-            (\e. FST e = g /\
-                 ~?i. MEM i (fn_insts (form p g)) /\ i.inst_id = SND e)
-            (gas_events_blocks fuel (stretch_ctx C form (p - 1) g)
-               (form (p - 1) g) s)
-            s.vs_gas_readings rs) /\
-  ^(at_form lowered ``p - 1n`` s) ==>
-  ^(at_form lowered ``p:num`` ``s with vs_gas_readings := rs``)
-Proof
-  cheat
-QED
-
-(* ===== Positions 39 to 55 at a cut ===== *)
-
-(* lowered, asked only at states whose run from st has read fewer than n of
-   st's gas readings: the filter of post_fmp_stages_cut_lowered_memory. *)
-fun lowered_upto n X f st = ``
-  !s1 fn inst v.
-    enters_block ^f ^st s1 /\ frag_reachable ^X ^f s1 fn inst v /\
-    gas_cut ^n ^st v ==>
-    lowered_mem_fact eom ^X fn inst v``;
+(* The input's gas events, and those a pass deletes. *)
+fun events X f s = ``gas_events_blocks fuel ^X ^f ^s``;
 
 val removed_at = ``
   \e:string # num.
      FST e = g /\ ~?i. MEM i (fn_insts (^form p g)) /\ i.inst_id = SND e``;
 
-val events_in = ``
-  gas_events_blocks fuel (stretch_ctx C ^form (p - 1) g) (^form (p - 1) g) s``;
+val nothing = ``\e:string # num. F``;
 
-(* le_sites_ok on the visits inside the cut, an initial part of the list. *)
-fun le_sites_upto n X f st = ``
+fun kept_count del tm = ``LENGTH (FILTER (\e. ~^del e) ^tm)``;
+
+(* The source state v has read m times from s's readings, the target state u
+   once from rs for each of those m events that is kept. *)
+fun replay del X f s rs = ``
+  \(v:venom_state) (u:venom_state).
+    ?fuel m.
+      m <= LENGTH ^(events X f s) /\
+      v.vs_gas_readings = DROP m ^s.vs_gas_readings /\
+      u.vs_gas_readings =
+        DROP ^(kept_count del ``TAKE m ^(events X f s)``) ^rs``;
+
+(* rs pads the events before every target state in ok.  At every this is the
+   padding of the whole run; at a gas cut, that of its first n events. *)
+fun padded_where ok del X f s rs = ``
+  !fuel m (u:venom_state).
+    ^(within ok ``u:venom_state`` ``
+        m <= LENGTH ^(events X f s) /\
+        u.vs_gas_readings =
+          DROP ^(kept_count del ``TAKE m ^(events X f s)``) ^rs``) ==>
+    gas_event_pad ^del (TAKE m ^(events X f s)) ^s.vs_gas_readings ^rs``;
+
+(* A state with at least the readings of one in ok is in ok.  Readings only
+   shrink along a run, so ok holds on an initial part of it. *)
+fun closed ok = ``
+  !(v:venom_state) (u:venom_state).
+    ^ok u /\ LENGTH u.vs_gas_readings <= LENGTH v.vs_gas_readings ==> ^ok v``;
+
+fun linked E src_ok tgt_ok = ``
+  !(v:venom_state) (u:venom_state).
+    ^(ap E [``v:venom_state``, ``u:venom_state``]) /\ ^tgt_ok u ==> ^src_ok v``;
+
+(* le_sites_ok on the visits in ok. *)
+fun le_sites_where ok X f st = ``
   !fuel vs.
-    vs = FILTER (\(e,fn,inst,v). gas_cut ^n ^st v)
+    vs = FILTER (\(e,fn,inst,v). ^(ap ok [``v:venom_state``]))
            ^(visits ``fuel:num`` X f st) ==>
     dyn_sep vs /\
     (!k. k < LENGTH vs ==> le_static_sites_ok ^f vs k) /\
     EVERY (\(e,fn,inst,v). le_static_access_ok ^f inst v) vs``;
 
-(* mid_lowered_row with the row known only before the input's n-th reading.
-   It holds before the output's k-th: k is the number of the first n events
-   the pass keeps, so k = n where it deletes no GAS.  A run that never makes n
-   events leaves k free, and every state is inside.
-   44 and 53 read le_sites_ok on the visits inside the cut only.  Its
-   supplier is the filter step from the whole-run le_sites_ok:
-   dyn_sep_guard_cut_prefix for dyn_sep, restriction for the other two parts.
-   Where only the cut run is known, that fact has no supplier.
-   Generalises mid_lowered_row, and on main
-   post_fmp_stages_cut_lowered_memory (gasFocusPostFmpCutLoweredMemory:8).
-   Read by the callees' premise of fmp_lowering_lowered_row_cut. *)
-Theorem mid_lowered_row_cut:
-  39 <= p /\ p <= 55 /\ ^(forms ``p - 1n`` ``p:num``) /\
-  fn_entry_state (form (p - 1) g) s /\
+(* The run-free premises, common to the filtered row and its two readings.
+   - bound labels: a deleted instruction with an unbound label stops only the
+     input's run;
+   - 43, MemMerge: no DLOAD, a hypothesis of the stage, and spill_gap. *)
+val mid_side = [``39 <= p``, ``p <= 55n``, forms ``p - 1n`` ``p:num``, ``
+  fn_entry_state (^form (p - 1) g) s /\
   LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) /\
-  ctx_labels_bound (stretch_ctx C form (p - 1) g) s.vs_labels /\
+  ctx_labels_bound (stretch_ctx C ^form (p - 1) g) s.vs_labels /\
   (p = 43 ==>
      EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
-       (fn_insts (form 42 g)) /\
+       (fn_insts (^form 42 g)) /\
      (^(spill_gap s))) /\
-  (p = 44 ==> ~s.vs_call_ctx.cc_static) /\
-  (MEM p [44; 53] ==>
-     ^(le_sites_upto ``n:num`` ``stretch_ctx C ^form (p - 1) g``
-         ``^form (p - 1) g`` s)) /\
-  (!fuel. gas_event_pad ^removed_at (TAKE n ^events_in) s.vs_gas_readings rs) /\
-  (!fuel. n <= LENGTH ^events_in ==>
-     k = LENGTH (FILTER (\e. ~^removed_at e) (TAKE n ^events_in)) /\
-     k <= LENGTH rs) /\
-  ^(at_form (lowered_upto ``n:num``) ``p - 1n`` s) ==>
-  ^(at_form (lowered_upto ``k:num``) ``p:num`` ``s with vs_gas_readings := rs``)
+  (p = 44 ==> ~s.vs_call_ctx.cc_static)``];
+
+val src_X = ``stretch_ctx C ^form (p - 1) g``;
+val src_f = ``^form (p - 1) g``;
+val src_ok = ``src_ok : venom_state -> bool``;
+val tgt_ok = ``tgt_ok : venom_state -> bool``;
+val rs = ``rs : bytes32 list``;
+
+(* One pass, one body.  src_ok filters the input's states and tgt_ok the
+   output's.  The readings are those of mid_fn_rel: the ones of deleted GAS
+   instructions are taken out, and only RemoveUnused deletes one.
+   - 43, 44 and 53 match a target visit with a source visit that has at least
+     its readings, so they need closed;
+   - 44 and 53 read the site facts on the visits in src_ok only.  From the
+     whole-run le_sites_ok: dyn_sep_guard_cut_prefix for dyn_sep, restriction
+     for the other two parts. *)
+Theorem mid_lowered_row_where:
+  ^(conjs (mid_side @ [
+      ``MEM p [44n; 53] ==> ^(le_sites_where src_ok src_X src_f s)``,
+      closed src_ok, closed tgt_ok,
+      linked (replay removed_at src_X src_f s rs) src_ok tgt_ok,
+      padded_where tgt_ok removed_at src_X src_f s rs,
+      at_form (lowered_where src_ok) ``p - 1n`` s])) ==>
+  ^(at_form (lowered_where tgt_ok) ``p:num`` ``s with vs_gas_readings := ^rs``)
 Proof
   cheat
 QED
 
-(* ===== The row from a pass's visit map ===== *)
+(* mid_lowered_row_where with both filters always true. *)
+Theorem mid_lowered_row:
+  ^(conjs (mid_side @ [
+      ``MEM p [44n; 53] ==> le_sites_ok ^src_X ^src_f s``,
+      ``!fuel. gas_event_pad ^removed_at ^(events src_X src_f s)
+                 s.vs_gas_readings ^rs``,
+      at_form lowered ``p - 1n`` s])) ==>
+  ^(at_form lowered ``p:num`` ``s with vs_gas_readings := ^rs``)
+Proof
+  cheat
+QED
+
+(* The two filters of a cut are linked, and rs pads up to the target's cut.
+   With no fuel reaching n events, k is free and every state is inside. *)
+Theorem replay_gas_cut:
+  (!fuel. gas_event_pad del (TAKE n (gas_events_blocks fuel X f s))
+            s.vs_gas_readings rs) /\
+  (!fuel. n <= LENGTH (gas_events_blocks fuel X f s) ==>
+     k = LENGTH (FILTER (\e. ~del e) (TAKE n (gas_events_blocks fuel X f s))) /\
+     k <= LENGTH rs) ==>
+  ^(linked (replay ``del : string # num -> bool`` ``X:venom_context``
+              ``f:ir_function`` s rs)
+      ``gas_cut n s`` ``gas_cut k (s with vs_gas_readings := rs)``) /\
+  ^(padded_where ``gas_cut k (s with vs_gas_readings := rs)``
+      ``del : string # num -> bool`` ``X:venom_context`` ``f:ir_function`` s rs)
+Proof
+  cheat
+QED
+
+(* mid_lowered_row_where at a cut, through replay_gas_cut: the row known only
+   before the input's n-th reading holds before the output's k-th, k the number
+   of the first n events the pass keeps.  On main the same is
+   post_fmp_stages_cut_lowered_memory (gasFocusPostFmpCutLoweredMemory:8).
+   Read by the callees' premise of fmp_lowering_lowered_row_cut. *)
+Theorem mid_lowered_row_cut:
+  ^(conjs (mid_side @ [
+      ``MEM p [44n; 53] ==> ^(le_sites_where ``gas_cut n ^s`` src_X src_f s)``,
+      ``!fuel. gas_event_pad ^removed_at (TAKE n ^(events src_X src_f s))
+                 s.vs_gas_readings ^rs``,
+      ``!fuel. n <= LENGTH ^(events src_X src_f s) ==>
+          k = LENGTH (FILTER (\e. ~^removed_at e)
+                        (TAKE n ^(events src_X src_f s))) /\
+          k <= LENGTH ^rs``,
+      at_form (lowered_where ``gas_cut n ^s``) ``p - 1n`` s])) ==>
+  ^(at_form (lowered_where ``gas_cut k (^s with vs_gas_readings := ^rs)``)
+      ``p:num`` ``s with vs_gas_readings := ^rs``)
+Proof
+  cheat
+QED
+
+(* ===== The row from a pass's access pairing ===== *)
+
+Triviality frag_active_step_ctx_agree:
+  ctx_agree R ctx ctx' /\ fn_calls_within R fn /\ active_inst fn inst s ==>
+  step_inst fuel ctx inst s = step_inst fuel ctx' inst s
+Proof
+  strip_tac >> drule_all fn_calls_within_active >> strip_tac >>
+  drule run_defs_ctx_agree >> strip_tac >> metis_tac[]
+QED
+
+Triviality frag_reachable_ctx_agree_forward:
+  !ctx h s0 fn inst s. frag_reachable ctx h s0 fn inst s ==>
+    !R ctx'. ctx_agree R ctx ctx' /\ fn_calls_within R h ==>
+      frag_reachable ctx' h s0 fn inst s /\ fn_calls_within R fn
+Proof
+  ho_match_mp_tac frag_reachable_ind >> rpt conj_tac
+  >- (rpt strip_tac >> simp[frag_reachable_start])
+  >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+      first_x_assum drule_all >> strip_tac >>
+      rename1 `step_inst fuel ctx inst s = OK stepped` >>
+      `step_inst fuel ctx' inst s = OK stepped` by metis_tac[frag_active_step_ctx_agree] >>
+      simp[] >> irule frag_reachable_next >> metis_tac[])
+  >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+      first_x_assum drule_all >> strip_tac >>
+      rename1 `step_inst fuel ctx inst s = OK stepped` >>
+      `step_inst fuel ctx' inst s = OK stepped` by metis_tac[frag_active_step_ctx_agree] >>
+      simp[] >> irule frag_reachable_block >> metis_tac[])
+  >> rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  first_x_assum drule_all >> strip_tac >>
+  drule_all fn_calls_within_active >> strip_tac >>
+  rename1 `lookup_function nm ctx.ctx_functions = SOME callee` >>
+  `lookup_function nm ctx'.ctx_functions = SOME callee /\ fn_calls_within R callee` by
+    metis_tac[ctx_agree_invoke, fn_calls_within_def] >>
+  simp[] >> irule frag_reachable_callee >> metis_tac[]
+QED
 
 (* The callee leg of a middle step.  R is \h. list_precedes h g names: its first
    premise is stretch_contexts_agree_on_callees, its second comes by
@@ -296,7 +415,7 @@ Theorem frag_reachable_ctx_agree:
   ctx_agree R X X' /\ fn_calls_within R h ==>
   (frag_reachable X h s1 fn inst v <=> frag_reachable X' h s1 fn inst v)
 Proof
-  cheat
+  metis_tac[frag_reachable_ctx_agree_forward, ctx_agree_sym]
 QED
 
 (* No pass in the next two.  A state the row covers is reached in f's own
@@ -315,8 +434,8 @@ Proof
   cheat
 QED
 
-(* Readings that agree at every event of f's run keep the row, so the map of a
-   pass that deletes no GAS instruction is stated at one state. *)
+(* Readings that agree at every event of f's run keep the row, so the pairing of
+   a pass that deletes no GAS instruction is stated at one state. *)
 Theorem lowered_row_same_readings:
   (!fuel. gas_event_pad (\e. F) (gas_events_blocks fuel X f s)
             s.vs_gas_readings rs) /\
@@ -327,38 +446,195 @@ Proof
   cheat
 QED
 
-(* What mid_lowered_row reads of a target visit (i,u) and its source visit
-   (k,v), compared as evaluated: the ranges, the initial fmp, and at a call the
-   callee's name, arguments and entry state.  Nothing says k = i. *)
+(* The filtered form of lowered_row_same_readings, on the states themselves:
+   f's run on rs, up to a state in ok, is its run on s's own readings.  Read
+   for the readings' change at a pass that deletes no GAS, and for a callee of
+   RemoveUnused, which has no deleted event. *)
+Theorem frag_reachable_replay:
+  ^(conjs [closed ``ok : venom_state -> bool``,
+      padded_where ``ok : venom_state -> bool`` nothing ``X:venom_context``
+        ``f:ir_function`` s rs]) /\
+  enters_block f (s with vs_gas_readings := rs) s1 /\
+  frag_reachable X f s1 fn inst u /\ ok u ==>
+  ?s2 v.
+    enters_block f s s2 /\ frag_reachable X f s2 fn inst v /\
+    u = v with vs_gas_readings := u.vs_gas_readings /\
+    ^(ap (replay nothing ``X:venom_context`` ``f:ir_function`` s rs)
+        [``v:venom_state``, ``u:venom_state``])
+Proof
+  cheat
+QED
+
+(* The same for the site facts at LoadElimination's and CSE's inputs: from the
+   entry on s's readings to the entry on rs. *)
+Theorem le_sites_replay:
+  ^(conjs [closed tgt_ok,
+      padded_where tgt_ok nothing ``X:venom_context`` ``f:ir_function`` s rs,
+      linked (replay nothing ``X:venom_context`` ``f:ir_function`` s rs)
+        src_ok tgt_ok,
+      le_sites_where src_ok ``X:venom_context`` ``f:ir_function`` s]) ==>
+  ^(le_sites_where tgt_ok ``X:venom_context`` ``f:ir_function``
+      ``s with vs_gas_readings := rs``)
+Proof
+  cheat
+QED
+
+(* A visit of the frame is a state the row covers: the other direction of
+   frame_reach_trace_function_visit. *)
+Theorem visit_frag_reachable:
+  wf_function f /\ fn_entry_state f s /\
+  MEM (e,f,i,u) ^(visits ``fuel:num`` ``X:venom_context`` ``f:ir_function`` s) ==>
+  ?s1. enters_block f s s1 /\ frag_reachable X f s1 f i u
+Proof
+  cheat
+QED
+
+(* What the row reads of a non-exempt target visit (i,u) that touches memory or
+   calls: a non-exempt source visit (k,v) with the same ranges and initial fmp,
+   E between the two states, and at a call the same callee and arguments, with
+   the entry states related by callee.  Nothing says k = i. *)
+val touches = ``
+  inst_mem_ranges i u <> [] /\ ~mem_check_exempt f' i u \/
+  i.inst_opcode = INVOKE``;
+
+fun same_call callee = ``
+  i.inst_opcode = INVOKE ==>
+  !nm ops args h ct.
+    decode_invoke i = SOME (nm,ops) /\ eval_operands ops u = SOME args /\
+    lookup_function nm X.ctx_functions = SOME h /\
+    setup_callee h args u = SOME ct ==>
+    k.inst_opcode = INVOKE /\
+    ?ops' cs. decode_invoke k = SOME (nm,ops') /\
+              eval_operands ops' v = SOME args /\
+              setup_callee h args v = SOME cs /\ ^callee``;
+
+val source_visit = ``
+  MEM (d,f,k,v)
+    ^(visits ``fuel:num`` ``X:venom_context`` ``f:ir_function`` s)``;
+
+(* A visit of f' from s', in ok, that the row reads. *)
+fun target_visit ok s' = conjs [within ok ``u:venom_state``
+  ``MEM (e,f',i,u) ^(visits ``fuel':num`` ``X':venom_context``
+                       ``f':ir_function`` s')``];
+
 val same_access = ``
   inst_mem_ranges i u = inst_mem_ranges k v /\
-  u.vs_initial_fmp = v.vs_initial_fmp /\
-  (i.inst_opcode = INVOKE ==>
-     !nm ops args h cs.
-       decode_invoke i = SOME (nm,ops) /\ eval_operands ops u = SOME args /\
-       setup_callee h args u = SOME cs ==>
-       k.inst_opcode = INVOKE /\
-       ?ops'. decode_invoke k = SOME (nm,ops') /\
-              eval_operands ops' v = SOME args /\
-              setup_callee h args v = SOME cs)``;
+  u.vs_initial_fmp = v.vs_initial_fmp``;
 
-(* A pass's map between two visit lists, every target fuel with a source fuel;
-   pair relates the visits that touch memory or call. *)
-fun visit_map V pair = ``
-  !fuel'. ?fuel St m.
-    dyn_visit_sim_roots ^V empty_roots empty_roots St m
-      ^(visits ``fuel:num`` ``X:venom_context`` ``f:ir_function`` s)
-      ^(visits ``fuel':num`` ``X':venom_context`` ``f':ir_function`` s) /\
-    !j e i u.
-      j < LENGTH ^(visits ``fuel':num`` ``X':venom_context``
-                     ``f':ir_function`` s) /\
-      EL j ^(visits ``fuel':num`` ``X':venom_context`` ``f':ir_function`` s) =
-        (e,f',i,u) /\
-      (inst_mem_ranges i u <> [] \/ i.inst_opcode = INVOKE) ==>
-      ~St j /\
-      ?d k v.
-        EL (m j) ^(visits ``fuel:num`` ``X:venom_context`` ``f:ir_function`` s) =
-          (d,f,k,v) /\ ^pair``;
+val exemption = ``~mem_check_exempt f' i u ==> ~mem_check_exempt f k v``;
+
+fun access_pairing ok E callee s' = ``
+  !fuel' e i u.
+    ^(target_visit ok s') /\ (^touches) ==>
+    ?fuel d k v.
+      ^(conjs [source_visit, same_access]) /\ (^exemption) /\
+      ^(ap E [``v:venom_state``, ``u:venom_state``]) /\
+      ^(same_call callee)``;
+
+(* The exemption clause of access_pairing, as a premise: if a visit outside the
+   exemptions has a matching source visit, it has one outside them.  given is
+   what the pass's simulation says of the clause at the match. *)
+fun exempt_kept given ok E s' =
+  let val matching = [source_visit, same_access,
+                      ap E [``v:venom_state``, ``u:venom_state``]] in ``
+  !fuel' e i u.
+    ^(target_visit ok s') /\ inst_mem_ranges i u <> [] /\
+    ~mem_check_exempt f' i u /\
+    (?fuel d k v. ^(conjs (matching @ given))) ==>
+    ?fuel d k v. ^(conjs matching) /\ ~mem_check_exempt f k v``
+  end;
+
+val nothing_given = [] : term list;
+
+(* The two forms of callee.  At RemoveUnused the entries are equal up to
+   readings only, so each state the callee reaches from ct in ok is one it
+   reaches from cs, with E again.  Everywhere else the entries are equal, and
+   the first form follows when E relates every state to itself. *)
+fun callee_paired ok E = ``
+  !s2 fn inst w.
+    ^(within ok ``w:venom_state``
+        ``enters_block h ct s2 /\ frag_reachable X h s2 fn inst w``) ==>
+    ?s1 z.
+      enters_block h cs s1 /\ frag_reachable X h s1 fn inst z /\
+      w = z with vs_gas_readings := w.vs_gas_readings /\
+      ^(ap E [``z:venom_state``, ``w:venom_state``])``;
+
+val callee_equal = ``cs:venom_state = ct``;
+
+val same_readings = ``
+  \(v:venom_state) (u:venom_state). v.vs_gas_readings = u.vs_gas_readings``;
+
+(* What the row asks of one pass: at each visit it reads, the source's facts
+   give the target's, and a call is paired with a call. *)
+fun fact_carried src_ok tgt_ok E s' = ``
+  !fuel' e i u.
+    ^(target_visit tgt_ok s') /\ (^touches) ==>
+    ((!fuel d k v. ^(within src_ok ``v:venom_state`` source_visit) ==>
+         lowered_mem_fact eom X f k v) ==>
+     lowered_mem_fact eom X' f' i u) /\
+    (i.inst_opcode = INVOKE ==>
+     ?fuel d k v.
+       ^source_visit /\ ^(ap E [``v:venom_state``, ``u:venom_state``]) /\
+       ^(same_call (callee_paired tgt_ok E)))``;
+
+val E = ``E : venom_state -> venom_state -> bool``;
+val s' = ``s':venom_state``;
+
+(* The generic lemma: no pass in it.  s and s' are the two entry states.  A
+   state in tgt_ok behind a call has the call itself in tgt_ok by closed. *)
+Theorem paired_lowered_row:
+  ctx_agree R X X' /\ fn_calls_within R f' /\
+  wf_function f /\ fn_entry_state f s /\
+  wf_function f' /\ fn_entry_state f' s' /\
+  ^(conjs [closed tgt_ok, linked E src_ok tgt_ok,
+      fact_carried src_ok tgt_ok E s',
+      lowered_where src_ok ``X:venom_context`` ``f:ir_function`` s]) ==>
+  ^(lowered_where tgt_ok ``X':venom_context`` ``f':ir_function`` s')
+Proof
+  cheat
+QED
+
+(* Its first supplier, for every pass but MemMerge. *)
+Theorem access_pairing_carries:
+  ^(conjs [linked E src_ok tgt_ok,
+      access_pairing tgt_ok E (callee_paired tgt_ok E) s']) ==>
+  ^(fact_carried src_ok tgt_ok E s')
+Proof
+  cheat
+QED
+
+(* From a per-visit statement of o2DynSepTransport to an access_pairing, for
+   every pass.  The simulation gives the exemption clause at a matched visit
+   with an access through a variable, and nothing else of the pairing: the
+   ranges, a literal offset, the initial fmp, E and the call are the pass's
+   own.  n is m j there; at a target-only visit that reads, which
+   dyn_visit_sim_roots allows, it is another visit. *)
+Theorem visit_sim_access_pairing:
+  (!fuel'. ?fuel V St m vs ws.
+     vs = ^(visits ``fuel:num`` ``X:venom_context`` ``f:ir_function`` s) /\
+     ws = ^(visits ``fuel':num`` ``X':venom_context`` ``f':ir_function`` s') /\
+     (dyn_visit_sim V St m vs ws \/
+      dyn_visit_sim_roots V empty_roots empty_roots St m vs ws) /\
+     !j e i u.
+       ^(conjs [within tgt_ok ``u:venom_state``
+            ``j < LENGTH ws /\ EL j (ws : list_visit list) = (e,f',i,u)``]) /\ (^touches) ==>
+       ?n d k v.
+         ^(conjs [``n < LENGTH vs /\ EL n (vs : list_visit list) = (d,f,k,v)``, same_access]) /\
+         (n = m j /\ ~St j /\
+          (?ops a r.
+             (mem_write_ops i = SOME ops /\
+                MEM r (source_memory_write_ranges i u) \/
+              mem_read_ops i = SOME ops /\
+                MEM r (source_memory_read_ranges i u)) /\
+             ops.iao_ofst = Var a) \/
+          (^exemption)) /\
+         ^(ap E [``v:venom_state``, ``u:venom_state``]) /\
+         ^(same_call ``callee (h:ir_function) (cs:venom_state) (ct:venom_state) : bool``)) ==>
+  ^(access_pairing tgt_ok E
+      ``callee (h:ir_function) (cs:venom_state) (ct:venom_state) : bool`` s')
+Proof
+  cheat
+QED
 
 (* Which visits of a map lie inside a cut.  ws and vs are the target's and the
    source's visits, m the map, P the target visits it relates and pair how.
@@ -379,29 +655,145 @@ Proof
   qpat_x_assum `!e f i u d g k v. _` drule >> fs[gas_cut_def]
 QED
 
-(* One step of a pass that keeps every reading, and f's own variables. *)
-fun pass_step pass = ``
-  fn_pass_step rpolicy (CFP_Simple ^pass) observed sp f out /\
-  out.fpo_function = f' /\
-  o1_fn_shape_at ShapeO2 X f /\ wf_ssa f /\ fn_entry_state f ^s /\
-  ctx_agree R X X' /\ fn_calls_within R f /\ fn_calls_within R f'``;
+(* The premises of a pass's *_dyn_sep_guard, less the guard, the padding and the
+   late pointer row: the pairing speaks of no root. *)
+fun guard_premises th =
+  filter (fn c => not (is_exists c orelse is_forall c orelse
+                       can (match_term ``dyn_sep_guard X f s``) c))
+    (strip_conj (#1 (dest_imp (concl (SPEC_ALL th)))));
 
-val own_vars = ``\v u. v = u /\ u IN set (fn_ir_vars f)``;
+(* ===== Positions 45, 50 and 55, RemoveUnused ===== *)
 
-(* The two maps.  First conjunct: the pass's dyn_sep_guard step.  Second:
-   mid_lowered_row at the position. *)
+val removed_by = ``
+  \e:string # num.
+     FST e = f.fn_name /\ ~?i. MEM i (fn_insts f') /\ i.inst_id = SND e``;
 
-(* Position 41, SCCP. *)
-Theorem sccp_lowered_visit_map:
-  ^(pass_step ``VP_SCCP``) ==> ^(visit_map own_vars same_access)
+val ru_replay = replay removed_by ``X:venom_context`` ``f:ir_function`` s rs;
+
+(* The output runs on rs, the readings with the deleted ones taken out. *)
+Theorem ru_access_pairing:
+  ^(conjs (guard_premises ru_dyn_sep_guard @
+      [closed ``ok : venom_state -> bool``,
+       padded_where ``ok : venom_state -> bool`` removed_by ``X:venom_context``
+         ``f:ir_function`` s rs])) ==>
+  ^(access_pairing ``ok : venom_state -> bool`` ru_replay
+      (callee_paired ``ok : venom_state -> bool`` ru_replay)
+      ``s with vs_gas_readings := ^rs``)
 Proof
   cheat
 QED
 
-(* Position 49, AssertCombiner.  The visits of a run that fails the first of
-   two merged asserts are target-only up to the merged one. *)
-Theorem ac_lowered_visit_map:
-  ^(pass_step ``VP_AssertCombiner``) ==> ^(visit_map own_vars same_access)
+(* ===== Positions 44 and 53, LoadElimination and CSE ===== *)
+
+fun with_sites premises = conjs (premises @
+  [closed ``ok : venom_state -> bool``,
+   le_sites_where ``ok : venom_state -> bool`` ``X:venom_context``
+     ``f:ir_function`` s]);
+
+(* The last premise is the exemption clause.  le_dyn_visit_sim_roots gives it for
+   an access through a variable. *)
+Theorem le_access_pairing:
+  ^(conjs [with_sites (guard_premises le_dyn_sep_guard),
+      exempt_kept nothing_given ``ok : venom_state -> bool`` same_readings s]) ==>
+  ^(access_pairing ``ok : venom_state -> bool`` same_readings callee_equal s)
+Proof
+  cheat
+QED
+
+val cse_premises = with_sites [``
+  fn_pass_step rpolicy (CFP_CSE 20) observed sp f out /\
+  out.fpo_function = f' /\
+  o1_fn_shape_at ShapeO2 X f /\ wf_ssa f /\ fn_entry_state f ^s /\
+  EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts f) /\
+  EVERY (\h. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts h))
+    X.ctx_functions /\
+  ctx_agree R X X' /\ fn_calls_within R f /\ fn_calls_within R f'``];
+
+val cse_exempt = exempt_kept nothing_given ``ok : venom_state -> bool``
+  same_readings s;
+
+(* The supplier of cse_access_pairing's last premise. *)
+Theorem cse_exempt_kept:
+  ^cse_premises ==> ^cse_exempt
+Proof
+  cheat
+QED
+
+Theorem cse_access_pairing:
+  ^(conjs [cse_premises, cse_exempt]) ==>
+  ^(access_pairing ``ok : venom_state -> bool`` same_readings callee_equal s)
+Proof
+  cheat
+QED
+
+(* ===== The other positions, from 39 to 54 ===== *)
+
+(* No filter: with same_readings, a filter that reads only the readings holds at
+   v when it holds at u. *)
+val ordinary = access_pairing every same_readings callee_equal s;
+
+fun ordinary_text th = mk_imp (conjs (guard_premises th), ordinary);
+
+(* 39 *)
+Theorem make_ssa_access_pairing:
+  ^(ordinary_text make_ssa_dyn_sep_guard)
+Proof
+  cheat
+QED
+
+(* 40 and 51 *)
+Theorem phi_elim_access_pairing:
+  ^(ordinary_text phi_elim_dyn_sep_guard)
+Proof
+  cheat
+QED
+
+(* 41 *)
+Theorem sccp_access_pairing:
+  ^(ordinary_text sccp_dyn_sep_guard)
+Proof
+  cheat
+QED
+
+(* 42 *)
+Theorem scfg_access_pairing:
+  ^(ordinary_text scfg_dyn_sep_guard)
+Proof
+  cheat
+QED
+
+(* 46 *)
+Theorem bo_access_pairing:
+  ^(ordinary_text bo_dyn_sep_guard)
+Proof
+  cheat
+QED
+
+(* 47 *)
+Theorem af_access_pairing:
+  ^(ordinary_text af_dyn_sep_guard)
+Proof
+  cheat
+QED
+
+(* 48 *)
+Theorem ao_access_pairing:
+  ^(ordinary_text ao_dyn_sep_guard)
+Proof
+  cheat
+QED
+
+(* 49.  The visits of a run that fails the first of two merged asserts are
+   target-only up to the merged one, and touch no memory. *)
+Theorem ac_access_pairing:
+  ^(ordinary_text ac_dyn_sep_guard)
+Proof
+  cheat
+QED
+
+(* 52 and 54 *)
+Theorem ae_access_pairing:
+  ^(ordinary_text ae_dyn_sep_guard)
 Proof
   cheat
 QED
@@ -429,9 +821,27 @@ Proof
   cheat
 QED
 
-(* The premises are those of mm_dyn_sep_guard without dyn_sep_guard X f s.
-   That text is not on this branch: o2MemMergeVisitScratch:3149 at fe40241dfb
-   (bot/sol/o2-row42-stop-proofs2). *)
+(* The covering visits have at least the target visit's readings, so a closed
+   filter that holds at u holds at each of them.  A call is paired with a call,
+   at equal entries. *)
+val visit_cover = ``
+  !fuel' e i u.
+    ^(target_visit every s) /\ (^touches) ==>
+    ?fuel.
+      (~mem_check_exempt f' i u ==>
+       ^(covered ``
+           FILTER (\(d,fn,k,v).
+                     LENGTH (u:venom_state).vs_gas_readings <=
+                     LENGTH (v:venom_state).vs_gas_readings)
+             ^(visits ``fuel:num`` ``X:venom_context`` ``f:ir_function`` s)``)) /\
+      (i.inst_opcode = INVOKE ==>
+       ?d k v.
+         ^source_visit /\
+         ^(ap same_readings [``v:venom_state``, ``u:venom_state``]) /\
+         ^(same_call callee_equal))``;
+
+(* MemMerge is read by name and premises only: the readings clause is typed,
+   not judged. *)
 Theorem mm_lowered_visit_cover:
   fn_pass_step rpolicy (CFP_MemMerge F) observed sp f out /\
   out.fpo_function = f' /\
@@ -441,23 +851,59 @@ Theorem mm_lowered_visit_cover:
   ctx_agree R X X' /\ fn_calls_within R f /\ fn_calls_within R f' /\
   EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
     (fn_insts f) ==>
-  !fuel'. ?fuel. !j e i u.
-    j < LENGTH ^(visits ``fuel':num`` ``X':venom_context``
-                   ``f':ir_function`` s) /\
-    EL j ^(visits ``fuel':num`` ``X':venom_context`` ``f':ir_function`` s) =
-      (e,f',i,u) /\ ~mem_check_exempt f' i u ==>
-    ^(covered (visits ``fuel:num`` ``X:venom_context`` ``f:ir_function`` s)) /\
-    (i.inst_opcode = INVOKE ==>
-       ?n d k v.
-         n < LENGTH ^(visits ``fuel:num`` ``X:venom_context``
-                        ``f:ir_function`` s) /\
-         EL n ^(visits ``fuel:num`` ``X:venom_context`` ``f:ir_function`` s) =
-           (d,f,k,v) /\ ^same_access)
+  ^visit_cover
+Proof
+  cheat
+QED
+
+(* The second supplier of paired_lowered_row's premise: no pass in it.  Both
+   entries have the same readings, so one filter serves both runs. *)
+Theorem visit_cover_carries:
+  ^(conjs [closed tgt_ok]) /\ (^(spill_gap s)) /\ (^visit_cover) ==>
+  ^(fact_carried tgt_ok tgt_ok same_readings s)
 Proof
   cheat
 QED
 
 (* ===== Position 56 ===== *)
+
+(* The entry of the input is the output's, with the hidden parameter put back.
+   Its value is free: no instruction uses it.  The bound on t's parameters is
+   fmp_prune_params_rel's, which fmp_prune_frame_sim asks. *)
+val prune_premises = ``
+  fn_pass_step rpolicy (CFP_Simple VP_FmpPrune) observed sp f out /\
+  out.fpo_function = f' /\
+  o1_fn_shape_at ShapeO2 X f /\ wf_ssa f /\ param_layout_ok f /\
+  ctx_agree R X X' /\ fn_calls_within R f /\ fn_calls_within R f' /\
+  fn_entry_state f' t /\ fn_entry_state f s /\
+  LENGTH (fn_user_param_insts f') +
+    (if IS_SOME (fn_hidden_fmp_param f') then 1 else 0) <=
+    LENGTH t.vs_params /\
+  s = (if f' = f then t
+       else t with vs_params :=
+              TAKE (LENGTH (fn_user_param_insts f')) t.vs_params ++ [w] ++
+              DROP (LENGTH (fn_user_param_insts f')) t.vs_params)``;
+
+(* The revert-forward half of the clause is fmp_prune_frame_sim's; what is left
+   is the decode-read half. *)
+val prune_exempt = exempt_kept
+  [``in_revert_forward f v ==> in_revert_forward f' u``]
+  every same_readings t;
+
+(* The supplier of fmp_prune_access_pairing's last premise. *)
+Theorem fmp_prune_decode_kept:
+  ^prune_premises ==> ^prune_exempt
+Proof
+  cheat
+QED
+
+(* Both the uncut row below and fmp_prune_lowered_row_cut read this one text. *)
+Theorem fmp_prune_access_pairing:
+  ^(conjs [prune_premises, prune_exempt]) ==>
+  ^(access_pairing every same_readings callee_equal t)
+Proof
+  cheat
+QED
 
 (* FmpPrune takes out an unused fmp parameter, so g's entry states at forms 55
    and 56 differ: the row goes from every entry related at form 55 to every
@@ -477,8 +923,9 @@ QED
 
 (* ===== The stretch's conclusion ===== *)
 
-(* Premises as in o2_stretch_stage, with the walk's rows for its wf_ssa.  The
-   last one is the site fact at LoadElimination's and CSE's inputs. *)
+(* What the walk and the initial state give the stretch; then the walk's rows at
+   56, the layout at 55, no DLOAD at 42, and last the site fact at
+   LoadElimination's and CSE's inputs. *)
 val stretch = ``
   ALL_DISTINCT names /\ (!n. MEM n names <=> MEM n (ctx_fn_names C)) /\
   (!p g. 37 <= p /\ p <= 56 /\ MEM g (ctx_fn_names C) ==> (form p g).fn_name = g) /\
@@ -488,13 +935,16 @@ val stretch = ``
          (form (p - 1) g) out /\
        out.fpo_function = form p g /\
        (p = 38 ==>
-        fmp_lowering_view (stretch_ctx C form 38 g) (form 37 g) observed)) /\
+        fmp_lowering_view (stretch_ctx C form 38 g) (form 37 g) observed) /\
+       (MEM p [39; 48] ==> ir_supply_inst_ok sp)) /\
   (!p. 37 <= p /\ p <= 56 ==>
      callee_first names (MAP (form p) (ctx_fn_names C))) /\
   (!p g. 38 <= p /\ p <= 56 /\ MEM g (ctx_fn_names C) ==>
      o1_fn_shape_at ShapeO2 (stretch_ctx C form p g) (form p g) /\
      o2_fn_row_djmp_inv p (form p g)) /\
-  (!g. MEM g (ctx_fn_names C) ==> param_layout_ok (form 55 g)) /\
+  (!p g. 38 <= p /\ p < 56 /\ MEM g (ctx_fn_names C) ==>
+     EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
+       (stretch_ctx C form p g).ctx_functions) /\
   (!g nm. MEM g (ctx_fn_names C) /\ MEM nm (ctx_fn_names C) /\
           MEM nm (fn_invoke_targets (form 37 g)) ==>
      LENGTH (fn_user_param_insts (form 56 nm)) =
@@ -502,15 +952,28 @@ val stretch = ``
      ?sig. (form 56 nm).fn_fmp_signature = SOME sig /\ ~sig.fms_publishes) /\
   (!p g. 38 <= p /\ p <= 55 /\ MEM g (ctx_fn_names C) ==>
      (form p g).fn_fmp_signature = (form 55 g).fn_fmp_signature) /\
-  (!p g (s:venom_state). 38 <= p /\ p < 56 /\ MEM g (ctx_fn_names C) /\
-     ctx_labels_bound (all_at C form 37) s.vs_labels ==>
-     ctx_labels_bound (stretch_ctx C form p g) s.vs_labels) /\
+  (!g. MEM g (ctx_fn_names C) ==>
+     ?runner.
+       DISJOINT (COMPL {runner}) (icf_multi_defined_vars (form 38 g)) /\
+       !i. MEM i (fn_insts (form 38 g)) /\ MEM (Var runner) i.inst_operands ==>
+           (i.inst_opcode = BUMP /\
+            ?size. i.inst_operands = [Var runner; size] /\ size <> Var runner) \/
+           (i.inst_opcode = INVOKE /\
+            ?front. i.inst_operands = front ++ [Var runner] /\
+                    ~MEM (Var runner) front)) /\
+  (!p g (L:string |-> bytes32). 38 <= p /\ p < 56 /\ MEM g (ctx_fn_names C) /\
+     "code_end" IN FDOM L /\
+     (!ds. MEM ds (sections:data_section list) ==> ds.ds_label IN FDOM L) ==>
+     ctx_labels_bound (stretch_ctx C form p g) L) /\
+  o2_late_ptr_row (all_at C form 38) /\
+  "code_end" IN FDOM vs'.vs_labels /\
+  (!ds. MEM ds sections ==> ds.ds_label IN FDOM vs'.vs_labels) /\
+  ~vs'.vs_call_ctx.cc_static /\
+  LENGTH vs'.vs_call_ctx.cc_calldata < dimword (:256) /\
+  (!g. MEM g (ctx_fn_names C) ==> param_layout_ok (form 55 g)) /\
   (!g. MEM g (ctx_fn_names C) ==>
      EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
        (fn_insts (form 42 g))) /\
-  ctx_labels_bound (all_at C form 37) vs'.vs_labels /\
-  ~vs'.vs_call_ctx.cc_static /\
-  LENGTH vs'.vs_call_ctx.cc_calldata < dimword (:256) /\
   (!q g. MEM q [43; 52] /\ MEM g (ctx_fn_names C) ==>
      !D gs sm lo stk PG G tn pr fl ei s t.
        ^(related ``stretch_ctx C form q g`` g ``q:num``
