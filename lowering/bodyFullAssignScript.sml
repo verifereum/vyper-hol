@@ -3185,7 +3185,9 @@ Resume body_assign_field_store_joint_frame[edge]:
     (simp[mk_inst_def,is_terminator_def,below_frontier_MSTORE,
       eval_operand_def,inst_dload_in_section_def] >> decide_tac) >>
   `ctx_has_dalloca ctx ==>
-   dalloca_no_wrap (mk_inst su.cs_next_id MSTORE [Var dst;op] []) z` by
+   dalloca_no_wrap (mk_inst su.cs_next_id MSTORE [Var dst;op] []) z /\
+   (LENGTH z.vs_call_ctx.cc_calldata < 2 ** 64 ==>
+    memSafeRun$dalloca_size_bound (mk_inst su.cs_next_id MSTORE [Var dst;op] []) z)` by
     simp[mk_inst_def,dalloca_no_wrap_non_dalloca] >>
   drule_all straight_line_origin_ptr_edge >>
   disch_then (qspecl_then [`explicit`,`PG`] mp_tac) >> simp[] >> strip_tac >>
@@ -12980,12 +12982,13 @@ Proof
      simp[]) >>
   `ctx_has_dalloca ctx ==> !pre i post u'.
      emitted_insts su sb = pre ++ i::post /\ run_inst_seq pre s = OK u' ==>
-     dalloca_no_wrap i u'` by
-    (rpt strip_tac >>
+     dalloca_no_wrap i u' /\
+       (LENGTH u'.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u')` by
+    (strip_tac >> rpt gen_tac >> strip_tac >>
+     `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      qpat_assum `EVERY (\i. MEM i.inst_opcode [ADD; MLOAD; ISTORE]) _` mp_tac >>
      qpat_assum `emitted_insts _ _ = _ ++ _` (fn th => pure_rewrite_tac [th]) >>
-     simp[EVERY_APPEND] >> strip_tac >>
-     irule dalloca_no_wrap_non_dalloca >> simp[]) >>
+     simp[EVERY_APPEND] >> strip_tac >> simp[]) >>
   `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
      (s,G,tn) [] (OK q,Gs,ts)` by
     (gen_tac >> qpat_assum `!D. inst_seq_ptr F D lo ctx func PG G tn _ _ _ _`
@@ -14260,7 +14263,8 @@ Proof
   irule bodyFullUnwrapRunTheory.emitted_origin_ptr_path >>
   simp[] >> qexistsl [`emitted_insts su sb`,`su`] >> simp[] >>
   conj_tac >-
-    (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+    (strip_tac >> rpt gen_tac >> strip_tac >>
+     `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      qpat_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _` mp_tac >>
      qpat_assum `emitted_insts _ _ = _ ++ _` (fn th => pure_rewrite_tac [th]) >>
      simp[EVERY_APPEND]) >>

@@ -259,8 +259,9 @@ Proof
     !pre i post z.
       [mk_inst id ALLOCA [Lit (n2w region_size)] [dst];
        mk_inst (id+1) MSTORE [Var dst; Var src] []] = pre ++ i::post /\
-      run_inst_seq pre s = OK z ==> dalloca_no_wrap i z)` by
-    (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+      run_inst_seq pre s = OK z ==> dalloca_no_wrap i z /\
+      (LENGTH z.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i z))` by
+    (rpt strip_tac >> qsuff_tac `i.inst_opcode <> DALLOCA` >- simp[] >>
      qpat_x_assum `_ = pre ++ i::post` (mp_tac o Q.AP_TERM `MEM i`) >>
      simp[listTheory.MEM_APPEND] >> strip_tac >> simp[mk_inst_def]) >>
   metis_tac[emitted_origin_ptr_path]
@@ -578,7 +579,7 @@ Proof
   (impl_tac >-
     (conj_tac
      >- fs[listTheory.EVERY_MEM] >>
-     rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+     rpt strip_tac >> `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      fs[listTheory.EVERY_MEM, listTheory.MEM_APPEND])) >>
   simp[]
 QED

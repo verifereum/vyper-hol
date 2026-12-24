@@ -205,7 +205,8 @@ Resume extract32_prepare_full[posts]:
   conj_tac
   >- (`ctx_has_dalloca ctx ==>
         !pre i post q. emitted_insts sm sn = pre ++ i::post /\
-          run_inst_seq pre s = OK q ==> unitTransformDefs$dalloca_no_wrap i q` by
+          run_inst_seq pre s = OK q ==> unitTransformDefs$dalloca_no_wrap i q /\
+          (LENGTH q.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i q)` by
         (rpt strip_tac >>
          `MEM i (emitted_insts sm sn)` by
            (qpat_assum `_ = pre ++ i::post` (fn th => simp[th, MEM_APPEND])) >>
@@ -213,7 +214,8 @@ Resume extract32_prepare_full[posts]:
          qpat_assum `emitted_insts sm sn = [_;_]`
            (fn th => pure_rewrite_tac[th]) >>
          simp[] >> strip_tac >>
-         simp[mk_inst_def, unitTransformDefsTheory.dalloca_no_wrap_def]) >>
+         simp[mk_inst_def, unitTransformDefsTheory.dalloca_no_wrap_def,
+              memSafeRunTheory.dalloca_size_bound_def]) >>
       qpat_assum `LENGTH sn.cs_current_insts = _` (fn th => rewrite_tac[GSYM th]) >>
       irule bodyFullUnwrapRunTheory.emitted_origin_ptr_path >>
       simp[NoAsms] >> conj_tac >- simp[] >>

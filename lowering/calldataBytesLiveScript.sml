@@ -219,8 +219,9 @@ Proof
   drule calldata_bytes_opcodes >> strip_tac >>
   drule calldataBytesSentinelShapeTheory.calldata_bytes_sentinel_non_dalloca >> strip_tac >>
   irule safeSequenceTheory.frag_exec_mem_run_inst_seq >> simp[] >> conj_tac
-  >- (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
-      fs[EVERY_APPEND]) >>
+  >- (rpt strip_tac >>
+      fs[EVERY_APPEND, unitTransformDefsTheory.dalloca_no_wrap_def,
+         memSafeRunTheory.dalloca_size_bound_def]) >>
   conj_tac
   >- (pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >>
       ho_match_mp_tac (GEN_ALL calldata_bytes_prefix_live) >>

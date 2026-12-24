@@ -132,6 +132,13 @@ Proof
   `lookup_block s.vs_current_bb func.fn_blocks = SOME bb` by
     (simp[Abbr `bb`] >> fs[]) >>
   `isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions)` by simp[Abbr `bb`] >>
+  `(ctx_has_dalloca ctx ==>
+     !pre i post u. code = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
+       dalloca_no_wrap i u /\
+       (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (`EVERY (\i. i.inst_opcode <> DALLOCA) code` by (Cases_on `loc = LocStorage` >> fs[mk_inst_def]) >>
+     rpt disch_tac >> rpt gen_tac >> strip_tac >>
+     fs[EVERY_APPEND, memSafeRunTheory.dalloca_no_wrap_non_dalloca]) >>
   `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK (r with vs_inst_idx := s.vs_inst_idx + LENGTH code),Gf,tnf) /\
    allocas_from lo r` by

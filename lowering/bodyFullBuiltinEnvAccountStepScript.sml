@@ -147,7 +147,8 @@ Proof
      inst.inst_opcode <> GAS /\ inst.inst_opcode <> DALLOCA` by
       (qpat_x_assum `MEM opc _` mp_tac >> simp[] >> strip_tac >>
        simp[Abbr `inst`, mk_inst_def, is_terminator_def]) >>
-    `ctx_has_dalloca ctx ==> unitTransformDefs$dalloca_no_wrap inst s` by
+    `ctx_has_dalloca ctx ==> unitTransformDefs$dalloca_no_wrap inst s /\
+      (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound inst s)` by
       simp[memSafeRunTheory.dalloca_no_wrap_non_dalloca] >>
     drule_all straight_line_origin_ptr_edge >> simp[]) >>
  drule (cj 2 gas_origin_ptr_path_rules) >>

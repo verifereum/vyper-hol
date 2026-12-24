@@ -65,9 +65,9 @@ Proof
      irule instMemFrontierTheory.below_frontier_no_ranges >> simp[Abbr `A`, mk_inst_def]) >>
   `ctx_has_dalloca ctx ==>
       !pre i post u. emitted_insts sa sA = pre ++ i::post /\
-        run_inst_seq pre s = OK u ==> dalloca_no_wrap i u` by
+        run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+          (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
     (strip_tac >> rpt gen_tac >> strip_tac >>
-     irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
      Cases_on `pre` >> Cases_on `post` >>
      gvs[Abbr `A`, mk_inst_def]) >>
   `gas_path_mem ctx func s 0 (OK (t with vs_inst_idx := LENGTH sA.cs_current_insts))` by
@@ -105,7 +105,8 @@ Theorem body_decl_cursor_path:
     (ptrDiscipline$ctx_has_dalloca ctx ==>
       !pre i post u. (emitted_insts sa sb) = pre ++ i::post /\
         run_inst_seq pre s = OK u ==>
-        unitTransformDefs$dalloca_no_wrap i u) /\
+        unitTransformDefs$dalloca_no_wrap i u /\
+          (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)) /\
     run_inst_seq (emitted_insts sa sb) s = OK t ==>
     gas_path_mem ctx func s 0
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts)) /\
@@ -226,9 +227,9 @@ Proof
      ~is_terminator i.inst_opcode) (emitted_insts sa sb)` by fs[EVERY_MEM] >>
   `ctx_has_dalloca ctx ==>
       !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-        run_inst_seq pre s = OK u ==> dalloca_no_wrap i u` by
+        run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+          (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
     (strip_tac >> rpt gen_tac >> strip_tac >>
-     irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
      `MEM i (emitted_insts sa sb)` by
        (qpat_x_assum `emitted_insts sa sb = pre ++ i::post` (rw o single) >>
         simp[MEM_APPEND]) >>
@@ -328,9 +329,9 @@ Proof
      ]) >>
   `ctx_has_dalloca ctx ==>
       !pre i post u. emitted_insts sa sn = pre ++ i::post /\
-        run_inst_seq pre s = OK u ==> dalloca_no_wrap i u` by
+        run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+          (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
     (strip_tac >> rpt gen_tac >> strip_tac >>
-     irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
      `MEM i (emitted_insts sa sn)` by (simp[MEM_APPEND]) >>
      qpat_assum `EVERY _ (emitted_insts sa sn)`
        (qspec_then `i` mp_tac o REWRITE_RULE [EVERY_MEM]) >> simp[]) >>

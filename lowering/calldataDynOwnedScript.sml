@@ -36,9 +36,8 @@ val calldata_owned_loop_non_dalloca =
 val calldata_owned_reached_no_wrap =
   pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >>
   strip_tac >> map_every qx_gen_tac [`pre`,`i`,`post`,`u`] >> strip_tac >>
-  irule dalloca_no_wrap_non_dalloca >>
   `EVERY (\x. x.inst_opcode <> DALLOCA) (pre ++ i::post)` suffices_by
-    simp[EVERY_APPEND] >>
+    simp[EVERY_APPEND, dalloca_no_wrap_non_dalloca] >>
   qpat_assum `_ = pre ++ i::post` (fn th => pure_once_rewrite_tac[GSYM th]) >>
   (first_assum ACCEPT_TAC ORELSE
    (qpat_assum `emitted_insts _ _ = _ ++ _ ++ _`

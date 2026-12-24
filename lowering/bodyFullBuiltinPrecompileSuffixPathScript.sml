@@ -83,8 +83,9 @@ Proof
      [gi;ci;ai]` by simp[mk_inst_def, is_terminator_def] >>
   `(ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre i post u. [gi;ci;ai] = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
-      unitTransformDefs$dalloca_no_wrap i u)` by
-    (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+      unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (rpt strip_tac >> qsuff_tac `i.inst_opcode <> DALLOCA` >- simp[] >>
      `MEM i [gi;ci;ai]` by
        (qpat_assum `[gi;ci;ai] = _` (fn th => pure_once_rewrite_tac[th]) >> simp[]) >>
      fs[MEM] >> gvs[mk_inst_def]) >>

@@ -326,12 +326,13 @@ Proof
      gvs[is_terminator_def]) >>
   `(ctx_has_dalloca ctx ==>
     !pre i post v. emitted_insts sa sb = pre ++ i::post /\
-      run_inst_seq pre s = OK v ==> unitTransformDefs$dalloca_no_wrap i v)` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+      run_inst_seq pre s = OK v ==> unitTransformDefs$dalloca_no_wrap i v /\
+        (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i v))` by
+    (rpt disch_tac >> rpt gen_tac >> strip_tac >>
      `MEM i (emitted_insts sa sb)` by simp[MEM_APPEND] >>
      qpat_assum `EVERY (\i. MEM i.inst_opcode [ADD; MLOAD; ISTORE]) _`
        (drule_then mp_tac o REWRITE_RULE [EVERY_MEM]) >>
-     simp[] >> strip_tac >> simp[]) >>
+     simp[] >> strip_tac >> simp[memSafeRunTheory.dalloca_no_wrap_non_dalloca]) >>
   qexistsl [`u`,`Gf`,`tf`] >> simp[] >>
   reverse conj_tac
   >- metis_tac[ADD_COMM] >>

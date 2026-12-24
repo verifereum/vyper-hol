@@ -22,7 +22,10 @@ Theorem extend_allocate_scratch:
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   eval_operand count_op s = SOME n /\ op_taint tn count_op = {} /\
   allocas_from lo s /\ allocas_below_fmp s /\
-  w2n s.vs_fmp + venomLayout$ceil32 (w2n n) < dimword (:256) ==>
+  w2n s.vs_fmp + venomLayout$ceil32 (w2n n) < dimword (:256) /\
+  (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==>
+   dalloca_size_bound
+     (mk_inst sa.cs_next_id DALLOCA [count_op] ["%" ++ toString sa.cs_next_var]) s) ==>
   ?scratch_name t Gf tf.
     scratch = Var scratch_name /\
     ~not_fresh_at sa scratch_name /\
@@ -51,6 +54,8 @@ Proof
   `get_instruction bb s.vs_inst_idx = SOME inst /\
    inst.inst_opcode = DALLOCA /\ inst.inst_operands = [count_op] /\
    inst.inst_outputs = [tmp]` by simp[Abbr `inst`, mk_inst_def] >>
+  `LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound inst s` by
+    fs[dalloca_size_bound_def, mk_inst_def] >>
   mp_tac (Q.INST [`inst` |-> `inst`, `out` |-> `tmp`, `size_op` |-> `count_op`,
     `sz` |-> `n:bytes32`] dalloca_origin_region_exact) >>
   impl_tac >- simp[] >>
@@ -166,6 +171,9 @@ Theorem extend_allocate_copy_same_type:
   allocas_from lo s /\ allocas_below_fmp s /\
   w2n a + w2n n <= s.vs_alloca_next /\ w2n a + w2n n <= w2n s.vs_fmp /\
   w2n s.vs_fmp + venomLayout$ceil32 (w2n n) < dimword (:256) /\
+  (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==>
+   dalloca_size_bound
+     (mk_inst sa.cs_next_id DALLOCA [count_op] ["%" ++ toString sa.cs_next_var]) s) /\
   val_wf (ArrayTV tv (Dynamic cap)) (ArrayV (DynArrayV vs)) /\
   w2n n = 32 + LENGTH vs * type_memory_size tv /\
   (!m. mem_agree_outside tn.t_mem s.vs_memory m ==>
@@ -574,6 +582,13 @@ Proof
   `!m. mem_agree_outside tu.t_mem u.vs_memory m ==>
        val_in_memory (ArrayTV tv (Dynamic cap))
          (ArrayV (DynArrayV vs)) (w2n src_ref) m` by simp[] >>
+  `32 + payload <= 2 ** 255 + 2 ** 64` by
+    (irule LESS_EQ_TRANS >> qexists_tac `venomLayout$ceil32 (32 + payload)` >>
+     simp[Abbr `payload`, venomLayoutTheory.ceil32_ge]) >>
+  `LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==>
+   dalloca_size_bound (mk_inst before_alloc.cs_next_id DALLOCA [count_op]
+      ["%" ++ toString before_alloc.cs_next_var]) u` by
+    gvs[dalloca_size_bound_def, mk_inst_def] >>
   drule_all extend_allocate_copy_same_type >>
   disch_then (qspec_then `PG` (qx_choosel_then [`snapshot_name`,`staged_state`,`staged_prov`,`staged_taint`]
     (map_every assume_tac o CONJUNCTS))) >>
@@ -944,6 +959,12 @@ Proof
   `w2n s.vs_fmp + venomLayout$ceil32 dst_bytes < dimword (:256)` by
     (qpat_assum `u.vs_fmp = s.vs_fmp` (PURE_REWRITE_TAC o single o SYM) >>
      drule_all extend_alloc_cut_headroom >> simp[]) >>
+  `dst_bytes <= 2 ** 255 + 2 ** 64` by
+    (irule LESS_EQ_TRANS >> qexists_tac `venomLayout$ceil32 dst_bytes` >> simp[]) >>
+  `LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==>
+   dalloca_size_bound (mk_inst before_alloc.cs_next_id DALLOCA [count_op]
+      ["%" ++ toString before_alloc.cs_next_var]) u` by
+    gvs[dalloca_size_bound_def, mk_inst_def] >>
   mp_tac (extend_allocate_scratch |> Q.INST [`s` |-> `u`, `G` |-> `Gu`, `tn` |-> `tu`,
     `sa` |-> `before_alloc`, `sb` |-> `after_alloc`, `n` |-> `n2w dst_bytes:bytes32`]) >>
   impl_tac >- asm_rewrite_tac[] >>

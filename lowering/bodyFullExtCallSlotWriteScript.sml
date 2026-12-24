@@ -35,8 +35,9 @@ Proof
      simp[mk_inst_def, AllCaseEqs()]) >>
   `(ctx_has_dalloca ctx ==>
      !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-       run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+       run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (strip_tac >> rpt gen_tac >> strip_tac >> `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      qpat_x_assum `emitted_insts sa sb = _ ++ _` (mp_tac o SYM) >>
      simp[listTheory.APPEND_EQ_SING] >> strip_tac >> simp[mk_inst_def]) >>
   drule_all run_inst_seq_gas_origin_ptr_path >> simp[mk_inst_def]

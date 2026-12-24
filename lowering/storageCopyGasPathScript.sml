@@ -19,7 +19,9 @@ Theorem storage_copy_seq_path:
     EVERY (\i. i.inst_opcode <> GAS) code /\
     (memory ==> run_inst_seq_mem_ok code s /\
       (ctx_has_dalloca ctx ==> !pre i post u. code = pre ++ i::post /\
-        run_inst_seq pre s = OK u ==> dalloca_no_wrap i u)) /\
+        run_inst_seq pre s = OK u ==>
+        dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound i u))) /\
     run_inst_seq code s = OK t ==>
     gas_marked_path memory ctx func s 0
       (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH code))
@@ -216,14 +218,16 @@ Proof
      asm_rewrite_tac[] >> simp[]) >>
   `memory ==> run_inst_seq_mem_ok code s /\
      (ctx_has_dalloca ctx ==> !pre i post u. code = pre ++ i::post /\
-        run_inst_seq pre s = OK u ==> dalloca_no_wrap i u)` by
+        run_inst_seq pre s = OK u ==>
+        dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound i u))` by
     (strip_tac >> conj_tac
      >- (qpat_assum `code = _` (fn th => pure_rewrite_tac [th]) >>
          irule body_storage_iteration_mem_ok >> asm_rewrite_tac[] >>
          qexistsl [`b`, `k`] >> gvs[dimword_def]) >>
      `EVERY (\i. i.inst_opcode <> DALLOCA) code` by
        (Cases_on `loc = LocStorage` >> simp[mk_inst_def]) >>
-     rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+     rpt strip_tac >>
      qpat_x_assum `EVERY _ code` mp_tac >>
      simp[EVERY_APPEND]) >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) code /\

@@ -129,7 +129,7 @@ Proof
       drule slice_bytestring_src_control >> strip_tac >>
       simp[venomInstTheory.is_terminator_def] >>
       conj_tac >-
-        (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+        (rpt strip_tac >> `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
          qpat_assum `[mk_inst _ MLOAD _ _; mk_inst _ ADD _ _] = _ ++ _`
            (mp_tac o Q.AP_TERM `\code. EVERY (\j. j.inst_opcode <> DALLOCA) code`) >>
          simp[EVERY_APPEND,venomInstTheory.mk_inst_def]) >>

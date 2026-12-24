@@ -164,8 +164,10 @@ Proof
      simp[venomInstTheory.mk_inst_def]) >>
   `(ctx_has_dalloca ctx ==>
     !pre i post u. emitted_insts sm sb = pre ++ i::post /\
-      run_inst_seq pre s = OK u ==> dalloca_no_wrap i u)` by
-    (rpt strip_tac >> fs[listTheory.EVERY_APPEND, memSafeRunTheory.dalloca_no_wrap_non_dalloca]) >>
+      run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (rpt strip_tac >> fs[listTheory.EVERY_APPEND, memSafeRunTheory.dalloca_no_wrap_non_dalloca,
+                         memSafeRunTheory.dalloca_size_bound_non_dalloca]) >>
   drule_at (Pos hd) sha256_typed_suffix_shape >> simp[] >> strip_tac >>
   pop_assum (qspecl_then [`x`,`sm`,`sb`,`op`] mp_tac) >>
   (impl_tac >- (qpat_x_assum `(if _ then _ else _) = (op,sb)` mp_tac >> simp[])) >>

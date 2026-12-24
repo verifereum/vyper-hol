@@ -68,7 +68,8 @@ Proof
      rewrite_tac[listTheory.MEM] >> strip_tac >> fs[is_terminator_def]) >>
   `(ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre i post u. code = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
-      unitTransformDefs$dalloca_no_wrap i u)` by
+      unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
     (rpt strip_tac >>
      `MEM i code` by simp[listTheory.MEM_APPEND] >>
      qpat_assum `!i. MEM i code ==> _` drule >>
