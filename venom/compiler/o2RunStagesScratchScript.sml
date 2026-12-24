@@ -1299,17 +1299,11 @@ QED
    function's variables, the saved call instruction active) is read inside
    AssignElimination's proofs only, by none of the carriers below.
 
-   - sccp_ip_pullback_cases feeds driver_ptr_run_carry through
-     pulls_back_from_cases, at vs' := vs;
-   - sccp_ip_boundary_run_ok feeds the same carrier.  Its lo is the
-     witness of src_inv_of F: the two added conjuncts are the body of that
-     existential.
-     ctx_has_dalloca C' ==> ctx_has_dalloca C: sccp_no_new_dalloca
-     (late_no_new_dalloca does not list SCCP).  Not open:
-     ptr_run_ok F lo C vs (ptr_discipline_of_run_ok) and
-     lo <= vs.vs_alloca_next (ptr_discipline_of_def).
-     driver_ptr_run_carry_plain is not fed: pulls_back_plain has no arm for
-     a stopped target state;
+   - ptr_run_ok F lo C' vs, the run half of ptr_discipline_of at C', is
+     sccp_ptr_run_carry (o2PtrInPlaceScratch).  Its lo is the witness of
+     src_inv_of F at C: the two added conjuncts are the body of that
+     existential;
+   - pulls_back F vs vs C C' (ip_pair C') is sccp_pullback (same file);
    - sccp_taint_observations feeds taint_within_observation_transport, the
      carrier ae_keep2_taint_within uses, and leaves nothing of it open
      (dead_wf and taint_within F D C vs are in the antecedent).
@@ -1318,29 +1312,12 @@ QED
      literal, and leaves only ASSIGN and NOP unpaired;
    - sccp_ip_mem_carry feeds the three memory rows of src_inv_of F at C',
      as ae_keep2_mem_carry does for AssignElimination: pullback_mem_coverage,
-     over the pairing of the first two texts, gives each output state an
+     over sccp_pullback, gives each output state an
      input state in pullback_mem_pair, and mem_inv_transport carries each row
      over it.  A state in a decode-abort prefix goes by decode_prefix_mem_carry,
      which asks both conjuncts of sccp_no_new_dalloca. *)
 val sccp_in = fst (dest_imp
   (stage ``CFP_Simple VP_SCCP`` ``[5; 11; 19]`` ``T``));
-
-Theorem sccp_ip_pullback_cases:
-  ^sccp_in ==>
-  pullback_cases F (\G tn fn i s. ~decode_stop G tn fn s) vs C'
-    (pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
-       (ip_pair C'))
-Proof
-  cheat
-QED
-
-Theorem sccp_ip_boundary_run_ok:
-  ^sccp_in /\
-  fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs ==>
-  boundary_run_ok F lo vs C (ip_pair C')
-Proof
-  cheat
-QED
 
 (* The two transport antecedents of taint_within_observation_transport, at
    vs' := vs. *)
@@ -3051,6 +3028,17 @@ Theorem sccp_stage_tracked_bottom:
   ^(sccp_point ``fn:ir_function`` ``s:venom_state``
       ``G:(string, num # num) fmap``) /\
   EVERY (\f. ^(sccp_point ``f.cf_fn`` ``f.cf_state`` ``f.cf_prov``)) stk
+Proof
+  cheat
+QED
+
+(* Owed.  The certificate of ip_mem_carry for SCCP, the per-instruction
+   supplier of sccp_ip_mem_carry: an operand SCCP replaces is a variable at
+   a constant, and sccp_stage_tracked_bottom gives that constant the
+   variable's value in s.  Not given by it: that the variable has a value
+   in s (wf_ssa, at a reached instruction). *)
+Theorem sccp_ip_mem_kept:
+  ^sccp_in ==> ip_mem_kept vs C C'
 Proof
   cheat
 QED

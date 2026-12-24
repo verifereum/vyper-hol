@@ -36,6 +36,7 @@ Ancestors
   venomPassSchedule dfAnalyzeDefs sccpDefs
   taintAgreeReadWindow o2PtrRunDriver o2PtrRow ptrSafeRun contextCodegenRel
   o2ContractAffineFolding o2WalkAffine affineFoldingDefs affineFoldingProofs
+  unitMemInv lowerDloadDefs contextCodegenRel
 
 Theorem af_o2_positions:
   EL 3 o2_fn_passes = CFP_Simple VP_AffineFolding /\
@@ -314,6 +315,43 @@ Proof
   irule frame_reachable_while_ret >> metis_tac[]
 QED
 
+(* The per-pass memory certificate: at every reached source state, decode
+   stops included, the target instruction at the same position accesses no
+   memory, or it is the source's opcode with the operands at their
+   positions, equal in value, and a literal still that literal (LOG reads
+   its topic count off a literal). *)
+Definition ip_mem_kept_def:
+  ip_mem_kept vs C C' <=>
+    !stk PG G tn fn inst s fn' inst'.
+      frame_reachable F vs C stk PG G tn fn inst s /\
+      lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+      active_inst fn' inst' s ==>
+      MEM inst'.inst_opcode [NOP; JMP; ASSIGN; ADD] \/
+      inst'.inst_opcode = inst.inst_opcode /\
+      LIST_REL (\op op'. eval_operand op' s = eval_operand op s /\
+                         (!w. op = Lit w ==> op' = op))
+        inst.inst_operands inst'.inst_operands
+End
+
+(* Owed.  The memory carry of an in-place pass, in the form of
+   ae_keep2_mem_carry: raw_mem_ok and dload_offset_ok by the certificate
+   and the exemption hypothesis, dload_headroom_ok by the two counts.  The
+   O2 shape gives fn_inst_wf and no DRET.  Serves AffineFolding (4, 15)
+   and SCCP (6, 12, 20). *)
+Theorem ip_mem_carry:
+  ip_mem_kept vs C C' /\ o1_ctx_shape_at ShapeO2 C /\
+  ctx_dload_count C' <= ctx_dload_count C /\
+  (ctx_has_dalloca C' ==> ctx_has_dalloca C) /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
+  ip_pair C' stk PG G tn fn inst s stk' PG' G' tn' fn' inst' t /\
+  (mem_check_exempt fn inst s ==> mem_check_exempt fn' inst' t) ==>
+  (raw_mem_ok C fn inst s ==> raw_mem_ok C' fn' inst' t) /\
+  (dload_offset_ok C fn inst s ==> dload_offset_ok C' fn' inst' t) /\
+  (dload_headroom_ok C fn inst s ==> dload_headroom_ok C' fn' inst' t)
+Proof
+  cheat
+QED
+
 (* The run carry of an in-place pass through the 28-36 driver's form: the
    boundary is ip_pair, whose target instruction is active, so the guard
    clause of ip_steps_ok sends a stopped source to a stopped target and the
@@ -521,14 +559,30 @@ Proof
   cheat
 QED
 
+(* Owed.  As af_guard_pulls_back. *)
+Theorem sccp_guard_pulls_back:
+  ctx_pass_stage rpolicy (CFP_Simple VP_SCCP) view C C' /\
+  EVERY (\fn. wf_ssa fn) C.ctx_functions /\
+  dead_wf D /\ o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
+  src_inv_of F o2_ptr_ok D C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  active_inst fn' inst' s /\ ~decode_stop G tn fn' s ==>
+  ~decode_stop G tn fn s
+Proof
+  cheat
+QED
+
 (* Owed.  Equal steps by const_sound; equal provenance by F (no observed
    pointer becomes a constant; proved on the T-B trial branch); equal
    taint by sccp_tainted_not_constant (an ASSIGN or a store's value that
    becomes a literal was untainted).  JNZ -> JMP takes the edge the
    constant picks; a NOP steps as the ASSERT it replaced, which passes.
-   OPEN: the guard clause.  A NOP is not a decode-window opcode, so a
-   source decode window holding an ASSERT whose condition SCCP folds to a
-   nonzero constant is no window in the target. *)
+   OPEN: the guard clause, sccp_guard_pulls_back.  A NOP is not a
+   decode-window opcode, so a source decode window holding an ASSERT whose
+   condition SCCP folds to a nonzero constant is no window in the target. *)
 Theorem sccp_steps_ok:
   ctx_pass_stage rpolicy (CFP_Simple VP_SCCP) view C C' /\
   EVERY (\fn. wf_ssa fn) C.ctx_functions /\
