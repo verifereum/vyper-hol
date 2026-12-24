@@ -211,12 +211,18 @@ val stage_runs = ``
   ^dret_run /\
   run_pipeline_stage rp (PS_InlineFunctions threshold) u3 s3 = SOME (u4,s4)``
 
-val (_, inputs_conclusion) = premises_and_conclusion o2_pre_walk_stage_inputs
+(* At the whole run. *)
+val inputs_conclusion =
+  subst [``n:num`` |-> ``SUC (LENGTH (vs:venom_state).vs_gas_readings)``]
+    (#2 (premises_and_conclusion o2_pre_walk_stage_inputs))
+
+val (_, input_memory_conclusion) = premises_and_conclusion o2_pre_inline_input_memory
 
 val stage_facts = list_mk_conj
-  [code_conclusion, inputs_conclusion, geometry_conclusion, defs_reach_conclusion]
+  [code_conclusion, inputs_conclusion, input_memory_conclusion,
+   geometry_conclusion, defs_reach_conclusion]
 
-(* o2_walk_src_inv_from_pair_facts without a citation of the four texts.  The
+(* o2_walk_src_inv_from_pair_facts without a citation of the five texts.  The
    shape at u1 is o2_scfg_shape_o2, on either path. *)
 Theorem o2_walk_src_inv_from_pair_and_stage_facts:
   !deploy mods exps rp runtime_bc unit layouts addr art threshold pre supply
@@ -233,16 +239,23 @@ val at_lowered_maps =
   in subst [``P : string -> num set`` |-> lowered_pmap,
             ``Wp : string -> num set`` |-> lowered_w] end
 
-(* The premises of the caller that speak of the lowering and the run state. *)
+(* The premises of the caller that speak of the lowering and the run state.  Its
+   room premise speaks of pre and is asked at u4 below. *)
 val lowering_side =
   filter (not o mentions ["pre","supply","fcg","walk","threshold"])
     (strip_conj (#1 (premises_and_conclusion o2_walk_src_inv_from_lowering)))
+
+val room_at_u4 =
+  subst [``pre:compilation_unit`` |-> ``u4:compilation_unit``]
+    (valOf (List.find TypeBase.is_case
+       (strip_conj (#1 (premises_and_conclusion o2_walk_src_inv_from_lowering)))))
 
 val (pair_text_premises, pair_facts) =
   premises_and_conclusion o2_pair_facts_from_pair_texts
 
 (* The general suppliers: o2_pair_facts_from_pair_texts at the lowered maps,
-   o2_pre_walk_stage_code_scoped, o2_pre_walk_stage_inputs,
+   o2_pre_walk_stage_code_scoped, o2_pre_walk_stage_inputs at the whole run,
+   o2_pre_inline_input_memory,
    o2_pre_inline_restore_geometry and o2_pre_inline_defs_reach_uses. *)
 Theorem o2_pair_and_stage_facts_from_general_texts:
   !deploy mods exps rp runtime_bc unit layouts addr art threshold D vs
@@ -252,6 +265,7 @@ Theorem o2_pair_and_stage_facts_from_general_texts:
          strip_conj ``
            run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_SimplifyCFG])
              unit (init_ir_supply unit) = SOME (u1,s1) /\ ^stage_runs`` @
+         [room_at_u4] @
          strip_conj (at_lowered_maps pair_text_premises)))) ==>
     ^(at_lowered_maps pair_facts) /\ ^stage_facts
 Proof

@@ -31,6 +31,11 @@ Ancestors
   functionInlinerScopedGuard functionInlinerRestoreContract
   functionInlinerScopedPassFold functionInlinerSitePtr functionInlinerScopedCountDefs
   functionInlinerSiteRun functionInlinerRestoreDiscipline dretDesugarDefs functionInlinerOutputPrune
+  o1SafeUpto[qualified,ignore_grammar] exprSimHypsDefs[qualified,ignore_grammar]
+  loweringBudgetAccountCodes[qualified,ignore_grammar]
+  loweringBudgetDallocaWindows[qualified,ignore_grammar]
+  runtimePeakMemoryCode[qualified,ignore_grammar]
+  dallocaCreateGeometry[qualified,ignore_grammar]
 
 val lowering_succeeds = ``
   (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
@@ -57,6 +62,28 @@ val lowered_run_facts = ``
   taint_within F D unit.cu_context vs /\
   mem_inv dload_offset_ok unit.cu_context vs /\
   mem_inv dload_headroom_ok unit.cu_context vs``
+
+(* The room of the inliner's output C over the start state.  The first line is
+   o2_fmp_room_check o2_dynamic_fmp_reserve
+     (unit_alloca_budget (reachable_ctx C)) C
+   (o2CompileEntry, not on this head) with both definitions unfolded. *)
+fun output_room C = ``
+  case global_reserved_end (^C).ctx_global_reserved 0 of
+    NONE => F
+  | SOME reserved =>
+      reserved + unit_alloca_budget (functionInlinerContract$reachable_ctx ^C) +
+        32 * ctx_dload_count ^C + (2 ** 64 * 2 ** 64 + 2 ** 128) < 2 ** 254 /\
+      vs.vs_alloca_next <= reserved /\
+      reserved + unit_alloca_budget (functionInlinerContract$reachable_ctx ^C) +
+        32 * ctx_dload_count ^C <= w2n vs.vs_initial_fmp``
+
+(* The start-state bounds of the peak-memory texts. *)
+val start_bounds = ``
+  w2n vs.vs_initial_fmp + 2 ** 64 * 2 ** 64 < 2 ** 254 /\
+  LENGTH vs.vs_call_ctx.cc_calldata < 2 ** 64 /\
+  LENGTH vs.vs_outcomes < 2 ** 64 /\
+  loweringBudgetAccountCodes$account_code_lengths_ok vs.vs_accounts /\
+  exprSimHypsDefs$outcomes_accounts_typed (SOME vs.vs_outcomes)``
 
 (* The run conjuncts of src_inv_of at fixed region lo. *)
 fun run_conj C = ``
@@ -3436,40 +3463,6 @@ Proof
   cheat
 QED
 
-(* The run facts the stages ask beyond the chain; the code ones are
-   o2_pre_walk_stage_code's. *)
-Theorem o2_pre_walk_stage_inputs:
-  !deploy mods exps rp runtime_bc unit layouts addr art threshold
-   u1 s1 u2 s2 u3 s3 u4 s4 D vs.
-    ^lowering_premises /\
-    run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_SimplifyCFG])
-      unit (init_ir_supply unit) = SOME (u1,s1) /\
-    run_pipeline_stage rp ^pair_stage u1 s1 = SOME (u2,s2) /\
-    run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_DretDesugar]) u2 s2 =
-      SOME (u3,s3) /\
-    run_pipeline_stage rp (PS_InlineFunctions threshold) u3 s3 = SOME (u4,s4) /\
-    dead_wf D /\ o1_run_state_ok vs /\ ^lowered_run_facts ==>
-    (* from the O2 entry o2_unit_pipeline's two passed checks, cited by name
-       only: o2_lowered_budget_check on the lowered unit's context and
-       o2_inliner_fmp_room_check on the pre-walk output's context (with
-       o2_dynamic_fmp_reserve); no budget premise on the main theorem *)
-    inlined_allocas_fit vs u4.cu_context /\
-    (* producer: the scoped memory invariant at the compiled O2 entry, the
-       entry member's second owed row (one statement over reachable DALLOCA
-       states of the inliner's output, by induction on the output run's
-       history: lower_history_current_size_ok carried from the lowered unit
-       through the four stages, the pointer bound from the room check);
-       cited, not stated here *)
-    inlined_dallocas_fit vs u4.cu_context /\
-    inliner_input_memory_ok u3.cu_context vs /\
-    (* asked at the output, not carried *)
-    mem_inv (\ctx fn inst s.
-      s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254 /\
-      (ctx_has_dalloca ctx ==> w2n s.vs_fmp < 2 ** 254)) u4.cu_context vs
-Proof
-  cheat
-QED
-
 (* ===== The fold ===== *)
 
 Theorem o1_src_inv_parts[local]:
@@ -3724,8 +3717,162 @@ Theorem o2_walk_inline_stage_inv_remainder:
     inlined_allocas_fit vs C' /\ inlined_dallocas_fit vs C' /\
     mem_inv (\ctx fn inst s.
       s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254 /\
-      (ctx_has_dalloca ctx ==> w2n s.vs_fmp < 2 ** 254)) C' vs ==>
+      inl_scoped_headroom_at (inl_restore_interior_at fn s) ctx fn inst s) C' vs ==>
     inliner_stage_inv_at ShapeO2 D C' vs
+Proof
+  cheat
+QED
+
+(* ===== Stage inputs, up to the n-th gas reading ===== *)
+
+(* The start of each allocation is in one of the four windows the lowering
+   emits: the premise dalloca_windows of o2InlinerScopedMemory. *)
+fun allocation_windows C = ``
+  !fn inst s.
+    MEM fn (functionInlinerContract$reachable_ctx ^C).ctx_functions /\
+    active_inst fn inst s /\ inst.inst_opcode = DALLOCA ==>
+    loweringBudgetDallocaWindows$raw_call_dalloca_window fn inst s \/
+    runtimePeakMemoryCode$create_copy_dalloca_window fn inst s \/
+    dallocaCreateGeometry$create_blueprint_dalloca_window fn inst s \/
+    extend_dalloca_window fn inst s``
+
+(* The size bound of lower_history_current_size_ok, at the raw states before
+   the n-th gas reading. *)
+fun dalloca_sizes_upto C = ``
+  !fn inst s op sz.
+    raw_reachable vs ^C fn inst s /\ o1SafeUpto$gas_cut n vs s /\
+    inst.inst_opcode = DALLOCA /\ inst.inst_operands = [op] /\
+    eval_operand op s = SOME sz ==>
+    w2n sz <= 2 ** 255 + 2 ** 64``
+
+(* What the texts over the inliner ask of its input's code. *)
+fun inliner_input_code C = ``
+  inliner_shape_ok_at ShapeO2 ^C /\ inliner_scoped_input_guard ^C /\
+  fmp_free_ctx ^C /\
+  EVERY ^universal_windows (functionInlinerContract$reachable_ctx ^C).ctx_functions /\
+  ?P Wp. (!nm. Wp nm SUBSET P nm) /\ ^(every_both ``fn_ptr_ok`` C) /\
+         inline_ptr_ok P Wp (functionInlinerContract$reachable_ctx ^C)``
+
+val pre_inline_runs = ``
+  run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_SimplifyCFG])
+    unit (init_ir_supply unit) = SOME (u1,s1) /\
+  run_pipeline_stage rp ^pair_stage u1 s1 = SOME (u2,s2) /\
+  run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_DretDesugar]) u2 s2 =
+    SOME (u3,s3)``
+
+(* Supplier: NONE.  Its own row; o2_pre_walk_stage_inputs does not ask it. *)
+Theorem o2_pre_inline_input_memory:
+  !deploy mods exps rp runtime_bc unit layouts addr art
+   u1 s1 u2 s2 u3 s3 D vs.
+    ^lowering_premises /\ ^pre_inline_runs /\
+    dead_wf D /\ o1_run_state_ok vs /\ ^lowered_run_facts ==>
+    inliner_input_memory_ok u3.cu_context vs
+Proof
+  cheat
+QED
+
+(* Owed: the windows of the lowered unit
+   (lower_vyper_{runtime,deploy}_unit_dalloca_windows_mods) through
+   scfg_dalloca_windows_after_pruning, o2_forwarding_pair_dalloca_windows and
+   o2_dret_identity. *)
+Theorem o2_pre_inline_allocation_windows:
+  !deploy mods exps rp runtime_bc unit layouts addr art u1 s1 u2 s2 u3 s3.
+    ^lowering_premises /\ ^pre_inline_runs ==>
+    ^(allocation_windows ``u3.cu_context``)
+Proof
+  cheat
+QED
+
+(* Owed: o2_inliner_scoped_room_from_input_windows with the scoped guard, and
+   with the input's code alone in place of inliner_stage_inv_at and
+   inliner_input_memory_ok: the room is a fact of the output's code and the
+   start state (o2_inliner_output_scoped_room). *)
+Theorem o2_inliner_scoped_room_from_scoped_guard:
+  !threshold C C' vs.
+    C' = function_inliner_ctx threshold C /\
+    ^(inliner_input_code ``C:venom_context``) /\
+    ^(allocation_windows ``C:venom_context``) /\
+    o1_run_state_ok vs /\ ^(output_room ``C':venom_context``) /\ ^start_bounds ==>
+    mem_inv (\ctx fn inst s.
+      s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254 /\
+      inl_scoped_headroom_at (inl_restore_interior_at fn s) ctx fn inst s) C' vs
+Proof
+  cheat
+QED
+
+(* Owed: from one ALLOCA (o2_inliner_output_frontier_bound,
+   o2_inliner_output_fresh_alloca_below_initial_fmp) to the entry frame and 32
+   bytes per DLOAD.  No cut. *)
+Theorem o2_inliner_output_allocas_fit:
+  !C vs.
+    inliner_shape_ok_at ShapeO2 C /\ o1_run_state_ok vs /\
+    ^(output_room ``C:venom_context``) ==>
+    inlined_allocas_fit vs C
+Proof
+  cheat
+QED
+
+(* Owed: raw_dalloca_size_from_history at a cut, its history premise from the
+   lowering. *)
+Theorem o2_lowered_dalloca_sizes_upto:
+  !deploy mods exps rp runtime_bc unit layouts addr art D lo n vs.
+    ^lowering_premises /\ dead_wf D /\ o1_run_state_ok vs /\
+    o1SafeUpto$o1_safe_upto D lo n unit.cu_context vs /\ ^start_bounds ==>
+    ^(dalloca_sizes_upto ``unit.cu_context``)
+Proof
+  cheat
+QED
+
+(* Owed: the sizes through SimplifyCFG, the forwarding pair and DretDesugar. *)
+Theorem o2_pre_inline_dalloca_sizes_upto:
+  !deploy mods exps rp runtime_bc unit layouts addr art
+   u1 s1 u2 s2 u3 s3 D lo n vs.
+    ^lowering_premises /\ ^pre_inline_runs /\
+    dead_wf D /\ o1_run_state_ok vs /\
+    o1SafeUpto$o1_safe_upto D lo n unit.cu_context vs /\
+    ^(dalloca_sizes_upto ``unit.cu_context``) ==>
+    ^(dalloca_sizes_upto ``u3.cu_context``)
+Proof
+  cheat
+QED
+
+(* Owed: o2_projected_dalloca_size_bound at each allocation of the output run,
+   joined by o2_output_history_prefix_induction. *)
+Theorem o2_inliner_output_dalloca_sizes_upto:
+  !threshold C C' D lo n vs.
+    C' = function_inliner_ctx threshold C /\
+    ^(inliner_input_code ``C:venom_context``) /\
+    dead_wf D /\ o1_run_state_ok vs /\
+    o1SafeUpto$o1_safe_upto D lo n C vs /\
+    inlined_allocas_fit vs C' /\
+    mem_inv (\ctx fn inst s.
+      s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254 /\
+      inl_scoped_headroom_at (inl_restore_interior_at fn s) ctx fn inst s) C' vs /\
+    ^(dalloca_sizes_upto ``C:venom_context``) ==>
+    ^(dalloca_sizes_upto ``C':venom_context``)
+Proof
+  cheat
+QED
+
+(* The room rows of o2_pre_walk_upto_F at the inliner's output, before the
+   n-th gas reading, with the pointer clause in the scoped form.  The whole run
+   is n = SUC (LENGTH vs.vs_gas_readings).  The static frame row has no cut.
+   The code rows are o2_pre_walk_stage_code's. *)
+Theorem o2_pre_walk_stage_inputs:
+  !deploy mods exps rp runtime_bc unit layouts addr art threshold
+   u1 s1 u2 s2 u3 s3 u4 s4 D lo n vs.
+    ^lowering_premises /\ ^pre_inline_runs /\
+    run_pipeline_stage rp (PS_InlineFunctions threshold) u3 s3 = SOME (u4,s4) /\
+    dead_wf D /\ o1_run_state_ok vs /\
+    o1SafeUpto$o1_safe_upto D lo n unit.cu_context vs /\
+    ^(output_room ``u4.cu_context``) /\ ^start_bounds ==>
+    inlined_allocas_fit vs u4.cu_context /\
+    mem_inv (\ctx fn inst s.
+      o1SafeUpto$gas_cut n vs s ==>
+      dalloca_no_wrap inst s /\
+      s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254 /\
+      inl_scoped_headroom_at (inl_restore_interior_at fn s) ctx fn inst s)
+      u4.cu_context vs
 Proof
   cheat
 QED
@@ -3743,7 +3890,8 @@ val o2_walk_src_inv_from_lowering = ``
        PS_DiscardAnalyses] unit (init_ir_supply unit) = SOME (pre,supply) /\
     fcg = fcg_analyze pre.cu_context /\
     walk = prune_unit_fcg_unreachable pre fcg /\
-    dead_wf D /\ o1_run_state_ok vs /\ ^lowered_run_facts ==>
+    dead_wf D /\ o1_run_state_ok vs /\ ^lowered_run_facts /\
+    ^(output_room ``pre.cu_context``) /\ ^start_bounds ==>
     src_inv_of F o2_ptr_ok D walk.cu_context vs``
 
 (* ===== Shared pieces ===== *)
@@ -3791,11 +3939,9 @@ QED
 
 (* ===== 1. The body ===== *)
 
-Theorem o2_walk_src_inv_from_pair_facts:
-  !deploy mods exps rp runtime_bc unit layouts addr art threshold pre supply
-   fcg walk D vs u1 s1 u2 s2.
-    ^caller_premises /\ ^pair_runs /\ ^lowered_pair_facts ==>
-    ^caller_conclusion
+(* TEMPORARILY CHEATED - o2_pre_walk_stage_inputs is indexed by a readings
+   count and no longer gives inliner_input_memory_ok; the inliner lane rebuilds
+   this proof over the new texts; original body:
 Proof
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `run_pipeline_stages _ _ _ _ = _` mp_tac >>
@@ -3885,6 +4031,15 @@ Proof
     (REWRITE_RULE [GSYM inliner_stage_inv_at_f_def] o2_inliner_stage_inv_prune_F) >>
   impl_tac >- (rpt conj_tac >> FIRST [REFL_TAC, first_assum ACCEPT_TAC]) >>
   simp[inliner_stage_inv_at_def]
+QED
+*)
+Theorem o2_walk_src_inv_from_pair_facts:
+  !deploy mods exps rp runtime_bc unit layouts addr art threshold pre supply
+   fcg walk D vs u1 s1 u2 s2.
+    ^caller_premises /\ ^pair_runs /\ ^lowered_pair_facts ==>
+    ^caller_conclusion
+Proof
+  cheat
 QED
 
 (* ===== 2. The first path's supplier ===== *)
