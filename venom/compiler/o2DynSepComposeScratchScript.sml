@@ -233,6 +233,29 @@ Proof
   cheat
 QED
 
+(* Position 44, the visit relation: the first antecedent of
+   dyn_sep_guard_transport at LoadElimination, with V equality on the input's
+   variables.  Open part: the target visits after a source visit that
+   visit_exempt lets off.  le_round_alignment says nothing on those. *)
+Theorem le_dyn_visit_sim_roots:
+  fn_pass_step rpolicy (CFP_Simple VP_LoadElimination) observed sp f out /\
+  out.fpo_function = f' /\
+  o1_fn_shape_at ShapeO2 X f /\ wf_ssa f /\ fn_entry_state f s /\
+  EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts f) /\
+  EVERY (\h. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts h)) X.ctx_functions /\
+  ^(late_ptr_use ``f:ir_function``) /\
+  ctx_labels_bound X s.vs_labels /\ ~s.vs_call_ctx.cc_static /\
+  ctx_agree R X X' /\ fn_calls_within R f /\ fn_calls_within R f' /\
+  dyn_sep_guard X f s ==>
+  !fuel'. ?fuel St m.
+    dyn_visit_sim_roots (\v u. v = u /\ u IN set (fn_ir_vars f)) empty_roots empty_roots
+      St m
+      (frame_visits [] (trace_function fuel X f s))
+      (frame_visits [] (trace_function fuel' X' f' s))
+Proof
+  cheat
+QED
+
 (* Position 48.  No memory access changes.  An operation that becomes an
    ASSIGN of its operand is none of those the pointer row lets a pointer
    into, ADD and SUB apart, which keep the root.  Suppliers: ir_supply_inst_ok,
