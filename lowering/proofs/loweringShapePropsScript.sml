@@ -13795,7 +13795,7 @@ Resume range_loop_prefix_shape[store]:
   rpt strip_tac >> drule_all cenv_shape_ok_lookup_mode >>
   simp[loc_shape_ok_def, plain_operand_def]
 QED
-Finalise range_loop_prefix_shape[local]
+Finalise range_loop_prefix_shape
 
 Theorem compile_staged_iter_elem_copy_shape_mode[local]:
   shape_mode_step static internal compiler_label
@@ -14007,7 +14007,7 @@ Resume array_loop_prefix_shape[copy]:
       stackPlanTypesTheory.is_label_operand_def] >>
   drule_all cenv_shape_ok_lookup_mode >> simp[loc_shape_ok_def, plain_operand_def]
 QED
-Finalise array_loop_prefix_shape[local]
+Finalise array_loop_prefix_shape
 
 Triviality loop_tail_shape:
   compiler_label exit_lbl /\ compiler_label incr_lbl /\ compiler_label cond_lbl ==>
