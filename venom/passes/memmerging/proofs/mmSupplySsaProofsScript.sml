@@ -1048,7 +1048,14 @@ Proof
   simp[] >> AP_TERM_TAC >>
   irule MAP_CONG >> simp[] >> rpt strip_tac >>
   `x.inst_id = store.inst_id ==> x = store` by
-    metis_tac[MEM_EL, EL_ALL_DISTINCT_EL_EQ, EL_MAP, LENGTH_MAP] >>
+    (qpat_x_assum `MEM x xs`
+       (qx_choose_then `ix` strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+     qpat_x_assum `MEM store xs`
+       (qx_choose_then `iy` strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+     qpat_x_assum `ALL_DISTINCT (MAP _ xs)`
+       (mp_tac o REWRITE_RULE [EL_ALL_DISTINCT_EL_EQ, LENGTH_MAP]) >>
+     disch_then (qspecl_then [`ix`, `iy`] mp_tac) >>
+     simp[EL_MAP] >> metis_tac[]) >>
   Cases_on `x.inst_id = store.inst_id` >> gvs[] >>
   simp[mm_dload_multi_inst_def, mk_nop_from_def, mk_dloadbytes_inst_def] >>
   Cases_on `store.inst_id = load_id` >> simp[instruction_component_equality]
