@@ -152,7 +152,7 @@ Proof
   simp[retpc_use_ok_def] >> metis_tac[]
 QED
 
-Theorem affine_fn_insts[local]:
+Theorem affine_fn_insts:
   fn_insts (af_transform_function fn) =
     MAP (af_transform_inst (dfg_build_function fn) (af_compute_fn_var_info fn)) (fn_insts fn)
 Proof

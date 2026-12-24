@@ -35,6 +35,7 @@ Ancestors
   ptrDiscipline decodeAbortDefs o1PassContract o2PassContract
   venomPassSchedule dfAnalyzeDefs sccpDefs
   taintAgreeReadWindow o2PtrRunDriver o2PtrRow ptrSafeRun contextCodegenRel
+  o2ContractAffineFolding o2WalkAffine affineFoldingDefs affineFoldingProofs
 
 Theorem af_o2_positions:
   EL 3 o2_fn_passes = CFP_Simple VP_AffineFolding /\
@@ -354,14 +355,33 @@ QED
 
 (* ===== AffineFolding (4, 15) ===== *)
 
-(* Owed, syntax only: af_transform_function is a MAP of
+Theorem af_context_functions[local]:
+  ctx_pass_stage rpolicy (CFP_Simple VP_AffineFolding) view C C' ==>
+  C'.ctx_entry = C.ctx_entry /\ C'.ctx_functions = MAP af_transform_function C.ctx_functions
+Proof
+  simp[ctx_pass_stage_def, LIST_REL_EL_EQN, LIST_EQ_REWRITE, EL_MAP] >>
+  metis_tac[af_pass_step_function]
+QED
+
+Theorem af_inst_class[local]:
+  inst_same_class i (af_transform_inst dfg info i) /\
+  ((af_transform_inst dfg info i).inst_opcode = DALLOCA ==> i.inst_opcode = DALLOCA)
+Proof
+  Cases_on `af_rewrite_inst dfg info i` >>
+  simp[af_transform_inst_def, inst_same_class_def] >>
+  drule af_rewrite_inst_cases >> strip_tac >> gvs[is_terminator_def]
+QED
+
+(* af_transform_function is a MAP of
    af_transform_inst, which keeps outputs, leaves PHI, ASSIGN and PARAM
    alone and turns ADD or SUB into ASSIGN or ADD. *)
 Theorem af_stage_same_layout:
   ctx_pass_stage rpolicy (CFP_Simple VP_AffineFolding) view C C' ==>
   ctx_same_layout C C'
 Proof
-  cheat
+  strip_tac >> drule_then strip_assume_tac af_context_functions >>
+  simp[ctx_same_layout_def, LIST_REL_EL_EQN, EL_MAP, same_layout_def,
+       af_transform_function_def, af_transform_block_def, af_inst_class]
 QED
 
 (* Owed.  A fold of ADD/SUB [x; c] to ASSIGN [b] or ADD [Lit d; b] keeps
@@ -422,12 +442,14 @@ QED
 (* The run carry at 4 and 15, from af_pullback, the guard clause of
    af_steps_ok (a stopped source stops the target) and
    af_ptr_state_ok_pair; the allocation clauses hold of the same state. *)
-(* Owed, syntax only: af_transform_inst yields ASSIGN or ADD. *)
+(* The rewrite emits only ASSIGN or ADD. *)
 Theorem af_no_new_dalloca:
   ctx_pass_stage rpolicy (CFP_Simple VP_AffineFolding) view C C' ==>
   (ctx_has_dalloca C' ==> ctx_has_dalloca C)
 Proof
-  cheat
+  strip_tac >> drule_then strip_assume_tac af_context_functions >>
+  simp[ctx_has_dalloca_def, EXISTS_MEM, MEM_MAP] >>
+  rpt strip_tac >> gvs[affine_fn_insts, MEM_MAP] >> metis_tac[af_inst_class]
 QED
 
 Theorem af_ptr_run_carry:
