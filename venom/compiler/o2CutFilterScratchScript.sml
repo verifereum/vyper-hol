@@ -617,7 +617,7 @@ Theorem ru_keep_boundary_shape:
   o1_ctx_shape_at ShapeO2 C /\ EVERY (\fn. wf_ssa fn) C.ctx_functions ==>
   boundary_run_ok F lo vs C (ru_keep_pair del vs vs' C Ck)
 Proof
-  cheat
+  strip_tac >> irule ru_keep_boundary_run_ok_of_shape >> simp[]
 QED
 
 (* ru_keep_run_rows before the cut.  The pointer clause is

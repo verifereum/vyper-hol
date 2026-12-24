@@ -2221,17 +2221,15 @@ Proof
    metis_tac[ru_revert_pair_filter])
 QED
 
-Theorem ru_keep_boundary_run_ok:
-  ctx_pass_stage rpolicy (CFP_Simple VP_RemoveUnusedVariables) view C C' /\
+Theorem ru_keep_boundary_run_ok_of_shape:
   Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
-  o2_src_pre D lo C vs /\ EVERY (\fn. wf_ssa fn) C.ctx_functions ==>
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (\fn. wf_ssa fn) C.ctx_functions ==>
   boundary_run_ok F lo vs C (ru_keep_pair del vs vs' C Ck)
 Proof
   strip_tac >> simp[boundary_run_ok_def] >> rpt gen_tac >>
   disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
   `frame_reachable F vs C stk PG G tn fn i s` by metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
   `keep2_pair Ck keep_paired stk PG G tn fn i s stk' PG' G' tn' fn' j t` by fs[ru_keep_pair_def] >>
-  `o1_ctx_shape_at ShapeO2 C` by fs[o2_src_pre_def] >>
   drule_all ru_kept_inputs >> strip_tac >>
   drule frame_reachable_functions_member >> strip_tac >>
   `fn_inst_wf fn` by fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >>
@@ -2255,6 +2253,15 @@ Proof
     mp_tac (BETA_RULE (Q.INST [`f` |-> `\op:operand. op`] keep2_taint_map)) >>
     simp[MAP_ID] >> metis_tac[]) >>
   metis_tac[keep2_pair_def,keep2_alloc_bound_ok]
+QED
+
+Theorem ru_keep_boundary_run_ok:
+  ctx_pass_stage rpolicy (CFP_Simple VP_RemoveUnusedVariables) view C C' /\
+  Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
+  o2_src_pre D lo C vs /\ EVERY (\fn. wf_ssa fn) C.ctx_functions ==>
+  boundary_run_ok F lo vs C (ru_keep_pair del vs vs' C Ck)
+Proof
+  strip_tac >> irule ru_keep_boundary_run_ok_of_shape >> fs[o2_src_pre_def]
 QED
 
 Theorem ru_keep_mem_carry:
