@@ -85,7 +85,12 @@ End
 
 Definition resolved_label_endpoints_valid_def:
   resolved_label_endpoints_valid unit resolved <=>
-    EVERY (\entry. MEM (SND entry) (unit_label_namespace unit)) resolved
+    EVERY (\(source,target).
+      MEM target (unit_label_namespace unit) \/
+      (~MEM source (unit_data_label_refs unit) /\
+       ~EXISTS (\fn.
+         EXISTS (\inst. MEM (Label source) inst.inst_operands) (fn_insts fn))
+         unit.cu_context.ctx_functions)) resolved
 End
 
 Definition apply_resolved_unit_label_map_def:
