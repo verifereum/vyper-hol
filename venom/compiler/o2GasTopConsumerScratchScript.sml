@@ -23,6 +23,7 @@ Ancestors
   dftGasFromListTraceDefs unitTransformDefs fcgDefs irSupply
   venomPipelineRunner venomWf venomExecSemantics venomInst venomState
   functionInlinerContract paramLayout
+  o2MemMergeDloadAbsenceTrial venomPassSchedule
   compileUnit[qualified,ignore_grammar]
   vyperTypeContract[qualified,ignore_grammar] rich_list list
 
@@ -242,7 +243,41 @@ Theorem o2_no_dload_form_42:
       EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
         (fn_insts (form 42 g))
 Proof
-  cheat
+  strip_tac >> gen_tac >> strip_tac >>
+  `?j. j < LENGTH C.ctx_functions /\
+       g = (EL j C.ctx_functions).fn_name` by
+    metis_tac[ctx_fn_names_def, MEM_MAP, MEM_EL] >>
+  `o2_fn_row 30 (form 30 g)` by
+    (qpat_x_assum `EVERY (o2_fn_row_djmp_inv 30) _` mp_tac >>
+     simp[all_at_def, EVERY_EL, EL_MAP] >>
+     disch_then (qspec_then `j` mp_tac) >> simp[o2_fn_row_djmp_inv_def]) >>
+  `!k. 30 <= k /\ k < 42 ==>
+       ?seen s out. fn_pass_step rpolicy (EL k o2_fn_passes) seen s (form k g) out /\
+                    out.fpo_function = form (SUC k) g` by
+    (gen_tac >> strip_tac >> Cases_on `k < 37`
+     >- (qpat_x_assum `!i. _ ==> ?view. ctx_pass_stage _ _ view _ _`
+           (qspec_then `k` mp_tac) >> simp[] >>
+         simp[ctx_pass_stage_def, all_at_def, LIST_REL_EL_EQN, EL_MAP] >>
+         strip_tac >> first_x_assum (qspec_then `j` mp_tac) >>
+         simp[] >> metis_tac[]) >>
+     qpat_x_assum `!p g. _ ==> ?seen s out. fn_pass_step _ _ seen s _ out /\ _`
+       (qspecl_then [`SUC k`, `g`] mp_tac) >>
+     impl_tac >- (simp[] >> decide_tac) >> simp[]) >>
+  `LENGTH o2_fn_passes = 60` by EVAL_TAC >>
+  `!n k. 30 <= k /\ k + n <= 42 ==>
+         fn_steps rpolicy (TAKE n (DROP k o2_fn_passes))
+           (form k g) (form (k + n) g)` by
+    (Induct >- simp[fn_steps_def] >>
+     gen_tac >> strip_tac >>
+     `DROP k o2_fn_passes = EL k o2_fn_passes :: DROP (SUC k) o2_fn_passes` by
+       (irule DROP_CONS_EL >> decide_tac) >>
+     simp[fn_steps_def] >>
+     `30 <= SUC k /\ SUC k + n <= 42 /\ k < 42 /\
+      SUC k + n = k + SUC n` by decide_tac >>
+     metis_tac[]) >>
+  qpat_x_assum `!n k. _ ==> fn_steps _ _ _ _`
+    (qspecl_then [`12`, `30`] mp_tac) >> simp[] >>
+  metis_tac[o2_no_dload_memmerge_input]
 QED
 
 (* The guard at 56 (iii).  o2_safe_cut stops at 37: fmp_free_ctx fails after
