@@ -138,7 +138,9 @@ QED
 
 (* The same-state positions the per-pass run stages supply, with their
    guarded antecedents: AlgebraicOptimization at 5 and 16 reads its step
-   supplies, MakeSSA at 2 and 10 the invoke arity,
+   supplies, MakeSSA at 2 and 10 the invoke arity and ptr_defs_ok (at row 1
+   from the inliner's O2 stage invariant, then simplify_cfg_ptr_defs_ok_o2;
+   at row 9 from m2v_stage_static_o2_ptr_ok),
    Mem2Var at 9 and MakeSSA at 10 their input rows, LowerDload at 27
    callee_first, LoadElimination at 17 and 26 its run sites and the
    stale-pointer fact at its input, and memory
@@ -149,7 +151,10 @@ Theorem o2_prefix_mid:
   ctx_pass_stage rpolicy (EL (k - 1) o2_fn_passes) view
     (all_at C form (k - 1)) (all_at C form k) /\
   o1_ctx_shape_at ShapeO2 (all_at C form (k - 1)) /\ ^(rows k1) /\ dead_wf D /\
-  (MEM (k - 1) [1; 9] ==> ctx_invoke_param_arity_ok (all_at C form (k - 1))) /\
+  (MEM (k - 1) [1; 9] ==>
+     ctx_invoke_param_arity_ok (all_at C form (k - 1)) /\
+     ?P. EVERY (\fn. o2_ptr_ok P fn /\ ptr_defs_ok P fn)
+           (all_at C form (k - 1)).ctx_functions) /\
   (k - 1 = 26 ==> ?names. callee_first names (all_at C form 26).ctx_functions) /\
   (MEM k [5; 16] ==>
      ^(ok_supply_steps ``EL (k - 1) o2_fn_passes`` (at k1) (at k))) /\
@@ -1048,7 +1053,9 @@ val prefix_compose_rows =
    from no DJMP at the walk input in the linear arm, the table arm is
    owed); shape and the steps come from the
    schedule's chains (o2_chain_form); the invoke arity at 1 and 9 is owed
-   by the driver; AlgebraicOptimization's step supplies at 5 and 16 are
+   by the driver; ptr_defs_ok at 1 is the inliner's O2 stage invariant,
+   then simplify_cfg_ptr_defs_ok_o2, at 9 m2v_stage_static_o2_ptr_ok;
+   AlgebraicOptimization's step supplies at 5 and 16 are
    owed by the walk member's supply part; Mem2Var's promotion and return-size rows at 8 and
    MakeSSA's non-degeneracy row at 9 are owed row lines; the
    value-operand labels at 28 are the top's ctx_labels_bound there except
@@ -1063,7 +1070,10 @@ Theorem o2_prefix_stage:
   (!k. k <= 37 ==> o1_ctx_shape_at ShapeO2 (all_at C form k)) /\
   (!k. k <= 37 ==> EVERY (o2_fn_row_djmp_inv k) (all_at C form k).ctx_functions) /\
   (!j g. j <= 37 /\ MEM g (ctx_fn_names C) ==> (form j g).fn_name = g) /\
-  (!k. MEM k [1; 9] ==> ctx_invoke_param_arity_ok (all_at C form k)) /\
+  (!k. MEM k [1; 9] ==>
+     ctx_invoke_param_arity_ok (all_at C form k) /\
+     ?P. EVERY (\fn. o2_ptr_ok P fn /\ ptr_defs_ok P fn)
+           (all_at C form k).ctx_functions) /\
   (!k. MEM k [26; 36] ==> ?names. callee_first names (all_at C form k).ctx_functions) /\
   (!k. MEM k [5; 16] ==>
      ^(ok_supply_steps ``EL (k - 1) o2_fn_passes`` (at k1) (at k))) /\
