@@ -2465,13 +2465,129 @@ Proof
 QED
 
 (* The output runs on rs, the readings with the deleted ones taken out. *)
+Triviality ru_shared_eval:
+  MEM i (fn_insts f) /\ MEM i (fn_insts f') /\ keep2_state_agrees f f' v u ==>
+  !op. MEM op i.inst_operands ==> eval_operand op v = eval_operand op u
+Proof
+  strip_tac >> gen_tac >> Cases_on `op` >> simp[eval_operand_def] >> strip_tac >>
+  fs[keep2_state_lookup,execution_frame_def] >>
+  metis_tac[irSupplyTheory.fn_ir_vars_member,fn_insts_mem_block,operand_var_in_inst_uses]
+QED
+
+Triviality ru_callee_pad:
+  ^(conjs [closed ``ok:venom_state -> bool``,
+     padded_where ``ok:venom_state -> bool`` removed_by ``X:venom_context`` ``f:ir_function`` s rs]) /\
+  (!k n. n <= LENGTH (gas_events_blocks k X h cs) ==>
+     ?l. LENGTH pre + n <= LENGTH (gas_events_blocks l X f s) /\
+         TAKE (LENGTH pre + n) (gas_events_blocks l X f s) =
+           pre ++ TAKE n (gas_events_blocks k X h cs)) /\
+  (!k. EVERY (\e. ~^removed_by e) (gas_events_blocks k X h cs)) /\
+  cs.vs_gas_readings = DROP (LENGTH pre) s.vs_gas_readings /\
+  ct.vs_gas_readings = DROP (LENGTH (FILTER (\e. ~^removed_by e) pre)) rs ==>
+  ^(padded_where ``ok:venom_state -> bool`` nothing ``X:venom_context``
+      ``h:ir_function`` ``cs:venom_state`` ``ct.vs_gas_readings``)
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  `?l. LENGTH pre + m <= LENGTH (gas_events_blocks l X f s) /\
+       TAKE (LENGTH pre + m) (gas_events_blocks l X f s) =
+         pre ++ TAKE m (gas_events_blocks fuel X h cs)` by metis_tac[] >>
+  `FILTER (\e. ~^removed_by e) (TAKE m (gas_events_blocks fuel X h cs)) =
+     TAKE m (gas_events_blocks fuel X h cs)` by
+    (simp[FILTER_EQ_ID] >> irule EVERY_TAKE >> fs[]) >>
+  qpat_assum `!fuel m u. _ ==> gas_event_pad _ _ _ _`
+    (qspecl_then [`l`,`LENGTH pre + m`,`u`] mp_tac) >>
+  impl_tac >-
+    (fs[FILTER_APPEND_DISTRIB,LENGTH_TAKE_EQ,rich_listTheory.DROP_DROP_T,
+        arithmeticTheory.ADD_COMM]) >>
+  simp[gas_event_pad_append] >> strip_tac >>
+  `EVERY (\e. ~^removed_by e) (TAKE m (gas_events_blocks fuel X h cs))` by
+    (irule EVERY_TAKE >> simp[]) >>
+  fs[gas_event_pad_kept_prefix]
+QED
+
 Theorem ru_access_pairing:
   ^ru_premises ==>
   ^(access_pairing ``ok : venom_state -> bool`` ru_replay
       (callee_paired ``ok : venom_state -> bool`` ru_replay)
       ``s with vs_gas_readings := ^rs``)
 Proof
-  cheat
+  strip_tac >> rpt gen_tac >> disch_tac >>
+  mp_tac ru_visit_pullback >> impl_tac >-
+    (fs[] >> conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qspecl_then [`fuel'`,`e`,`i`,`u`] mp_tac) >>
+  impl_tac >- (simp_tac std_ss [BETA_THM] >> metis_tac[]) >>
+  disch_then (qx_choosel_then [`fuel`,`d`,`v`,`pre`] (map_every assume_tac o
+    List.concat o map CONJUNCTS o CONJUNCTS)) >>
+  `MEM i (fn_insts f) /\ MEM i (fn_insts f')` by
+    metis_tac[loadElimFrameVisitsTheory.le_frame_visits_insts] >>
+  `!op. MEM op i.inst_operands ==> eval_operand op v = eval_operand op u` by
+    metis_tac[ru_shared_eval] >>
+  `inst_wf i /\ i.inst_opcode <> DRET` by
+    (fs[o2PassContractTheory.o1_fn_shape_at_def,fn_inst_wf_def,dretDesugarDefsTheory.no_dret_def] >>
+     metis_tac[fn_insts_mem_block]) >>
+  `inst_mem_ranges i u = inst_mem_ranges i v` by
+    (mp_tac (Q.INST [`f` |-> `I:operand -> operand`,`s` |-> `v`,`t` |-> `u`]
+       o2Keep2AccessTheory.keep2_ranges_map) >>
+     simp[inst_mem_ranges_def] >> metis_tac[]) >>
+  `u.vs_initial_fmp = v.vs_initial_fmp` by fs[keep2_state_lookup,execution_frame_def] >>
+  qexistsl_tac [`fuel`,`d`,`i`,`v`] >>
+  conj_tac >- simp[] >>
+  conj_tac >-
+    (strip_tac >> mp_tac ru_exempt_kept >>
+     impl_tac >- (fs[] >> conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then (qspecl_then [`fuel'`,`e`,`i`,`u`,`fuel`,`d`,`v`,`pre`] mp_tac) >>
+     fs[] >> impl_tac >- (qexists_tac `k` >> simp[]) >> simp[]) >>
+  conj_tac >-
+    (qpat_assum `?k. LENGTH pre <= _ /\ _` (qx_choose_then `k` strip_assume_tac) >>
+     qexistsl_tac [`k`,`LENGTH pre`] >> simp[]) >>
+  rpt strip_tac >> simp[] >>
+  `i.inst_operands = Label nm::ops` by
+    fs[venomExecSemanticsTheory.decode_invoke_def,AllCaseEqs()] >>
+  `eval_operands ops v = eval_operands ops u` by
+    (mp_tac (Q.INST [`f` |-> `I:operand -> operand`,`s` |-> `u`,`t` |-> `v`]
+      o2RunAssignElimCarryTheory.ae_eval_operands_map) >> simp[] >> disch_then irule >> metis_tac[MEM]) >>
+  `R nm` by
+    (qpat_assum `fn_calls_within R f` (mp_tac o Q.SPEC `i` o
+       SIMP_RULE std_ss [fn_calls_within_def,EVERY_MEM,inst_calls_within_def]) >>
+     simp[] >> disch_then (qspecl_then [`nm`,`ops`] mp_tac) >> simp[]) >>
+  `R h.fn_name /\ fn_calls_within R h /\ MEM h X.ctx_functions /\ ctx_agree R X X` by
+    (fs[ctx_agree_def] >> metis_tac[lookup_function_MEM,ctxLookupAgreeHelpersTheory.lookup_function_selected_name]) >>
+  `setup_callee h args (v with vs_gas_readings := u.vs_gas_readings) = SOME ct` by
+    (mp_tac (Q.INST [`s'` |-> `v with vs_gas_readings := u.vs_gas_readings`,
+       `s` |-> `u`,`g` |-> `h`,`f` |-> `h`] setup_callee_execution_frame) >>
+     impl_tac >- fs[keep2_state_lookup,execution_frame_def] >> simp[]) >>
+  `?cs. setup_callee h args v = SOME cs /\ ct = cs with vs_gas_readings := u.vs_gas_readings` by
+    (qpat_x_assum `setup_callee h args (v with vs_gas_readings := _) = _` mp_tac >>
+     Cases_on `setup_callee h args v` >> simp[gasOracleReplayTheory.gas_setup_callee] >> metis_tac[]) >>
+  qexists_tac `cs` >> simp[] >>
+  `ct.vs_gas_readings = u.vs_gas_readings` by simp[] >>
+  `cs.vs_gas_readings = v.vs_gas_readings` by metis_tac[gasOracleReplayTheory.gas_setup_callee_readings] >>
+  `!k. EVERY (\e. ~^removed_by e) (gas_events_blocks k X h cs)` by
+    (gen_tac >> mp_tac (Q.SPECL [`k`,`X`,`h`,`cs`,`R`] (cj 3 midRu45ScopeTheory.gas_events_closed_scope)) >>
+     simp[EVERY_MEM] >> metis_tac[]) >>
+  `!k n. n <= LENGTH (gas_events_blocks k X h cs) ==>
+     ?l. LENGTH pre + n <= LENGTH (gas_events_blocks l X f s) /\
+         TAKE (LENGTH pre + n) (gas_events_blocks l X f s) = pre ++ TAKE n (gas_events_blocks k X h cs)` by
+    metis_tac[] >>
+  `^(padded_where ``ok:venom_state -> bool`` nothing ``X:venom_context``
+      ``h:ir_function`` ``cs:venom_state`` ``ct.vs_gas_readings``)` by
+    (mp_tac ru_callee_pad >> impl_tac >-
+       (simp_tac std_ss [BETA_THM] >> rpt conj_tac >> fs[]) >> simp[]) >>
+  rpt gen_tac >> strip_tac >>
+  mp_tac (Q.INST [`f` |-> `h`,`s` |-> `cs`,`rs` |-> `ct.vs_gas_readings`,
+      `s1` |-> `s2`,`u` |-> `w`,`fn` |-> `fn`,`inst` |-> `inst`] frag_reachable_replay) >>
+  impl_tac >- (fs[EVERY_MEM] >> rpt conj_tac >> metis_tac[]) >>
+  disch_then (qx_choosel_then [`s1'`,`z`] strip_assume_tac) >>
+  qexistsl_tac [`s1'`,`z`] >> simp[] >>
+  rename1 `n <= LENGTH (gas_events_blocks k X h cs)` >>
+  `?l. LENGTH pre + n <= LENGTH (gas_events_blocks l X f s) /\
+       TAKE (LENGTH pre + n) (gas_events_blocks l X f s) =
+         pre ++ TAKE n (gas_events_blocks k X h cs)` by metis_tac[] >>
+  qexistsl_tac [`l`,`LENGTH pre + n`] >>
+  `FILTER (\e. ~^removed_by e) (TAKE n (gas_events_blocks k X h cs)) =
+     TAKE n (gas_events_blocks k X h cs)` by
+    (simp[FILTER_EQ_ID] >> irule EVERY_TAKE >> fs[]) >>
+  fs[FILTER_APPEND_DISTRIB,rich_listTheory.DROP_DROP_T,LENGTH_TAKE_EQ,arithmeticTheory.ADD_COMM]
 QED
 
 (* ===== Position 53, CSE ===== *)
