@@ -1362,6 +1362,16 @@ Proof
   cheat
 QED
 
+Theorem sccp_pass_step_function:
+  fn_pass_step rpolicy (CFP_Simple VP_SCCP) observed s fn out ==>
+  out.fpo_function = sccp_fn fn
+Proof
+  Cases_on `sccpDefs$sccp_function fn` >>
+  simp[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_def,
+       sccp_fn_def] >>
+  strip_tac >> gvs[venomPassDispatcherTheory.fn_pass_output_def]
+QED
+
 (* SCCP at positions 6, 12, 20.
    - wf_ssa: R8 at 5, 11 and 19;
    - run guard: no antecedent; the pointer run fact at the output rests on
