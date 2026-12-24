@@ -3002,7 +3002,7 @@ Triviality restore_extend_finisher_prefix:
   ^restore_copy_cut fn closing r v sf before_restore ==>
   inl_restore_redefined_before_use fn closing r {v} \/
   ?src_data dst_start src_len sum_op copy_start copy_end.
-    compile_state_ok copy_start /\
+    ci_mono st copy_start /\ compile_state_ok copy_start /\
     ^restore_extend_transfer ce loc elem src_data dst_start src_len copy_start copy_end /\
     compile_ptr_store ce.ce_is_ctor ce.ce_imm_alloca loc dst sum_op copy_end = ((),before_restore) /\
     (!x. MEM (Var x) [src_data;dst_start;src_len;dst;sum_op] \/
@@ -3045,6 +3045,15 @@ Proof
      `emit_op ADD _ after_src_data = _`,`emit_op MUL _ after_dst_data = _`,
      `emit_op ADD _ after_mul = _`] >>
   qpat_assum `emit_void ASSERT _ _ = _` (strip_assume_tac o MATCH_MP added_insts_emit_void) >>
+  `ci_mono st after_dst_len` by
+    metis_tac[ci_mono_unwrap_value,stmtLoweringMonoTheory.ci_mono_stage_extend_source,
+      ci_mono_compile_ptr_load,ci_mono_trans,pairTheory.SND] >>
+  EVERY (map (fn (a,b) =>
+    mp_tac (Q.INST [`a` |-> `st`,`b` |-> a,`c` |-> b] ci_mono_trans) >>
+    impl_tac >- asm_rewrite_tac[] >> disch_tac)
+    [(`after_dst_len`,`after_src_len`),(`after_src_len`,`after_add`),
+     (`after_add`,`after_lt`),(`after_lt`,`after_assert`),(`after_assert`,`after_src_data`),
+     (`after_src_data`,`after_dst_data`),(`after_dst_data`,`after_mul`),(`after_mul`,`after_dst_start`)]) >>
   EVERY (map (fn (a,b) =>
     mp_tac (Q.INST [`a` |-> a,`b` |-> b,`c` |-> `before_restore`] ci_mono_trans) >>
     impl_tac >- asm_rewrite_tac[] >> disch_tac)
@@ -3087,7 +3096,7 @@ Theorem restore_extend_positions_or_transfer_with_state:
     ^restore_extend_transfer ce loc elem src_data dst_start src_len copy_start copy_end /\
     compile_ptr_store ce.ce_is_ctor ce.ce_imm_alloca loc dst sum_op copy_end = ((),before_restore) /\
     emit_void SETFMP [Var root] before_restore = ((),st') /\
-    compile_state_ok copy_start /\ compile_state_ok before_restore /\
+    ci_mono st copy_start /\ compile_state_ok copy_start /\ compile_state_ok before_restore /\
     (!x. MEM (Var x) [src_data;dst_start;src_len;dst;sum_op] \/
          ce.ce_imm_alloca = SOME (Var x) ==> not_fresh_at copy_start x) /\
     ^restore_copy_cut fn closing r v copy_start before_restore
@@ -3306,6 +3315,8 @@ QED
 Theorem restore_extend_code_transfer:
   compile_extend_array ce len_dst LocCode elem cap sty vv emit_start = ((),emit_end) /\
   ^restore_extend_window_cut fn opening a mids closing r emit_start emit_end /\
+  value_shape_ok (not_fresh_at emit_start) emit_start vv /\
+  (!b. ce.ce_imm_alloca = SOME b ==> plain_operand (not_fresh_at emit_start) emit_start b) /\
   extend_restore_ok fn.fn_blocks opening a mids closing r /\
   inl_restore_confined fn opening a mids closing r /\
   (EL a opening.bb_instructions).inst_outputs = [root] /\
@@ -3313,7 +3324,7 @@ Theorem restore_extend_code_transfer:
   ^restore_extend_transfer ce LocCode elem src dst len st mid /\
   compile_ptr_store ce.ce_is_ctor ce.ce_imm_alloca LocCode len_dst value mid = ((),st') /\
   emit_void SETFMP [Var root] st' = ((),emit_end) /\
-  compile_state_ok st /\ compile_state_ok st' /\
+  ci_mono emit_start st /\ compile_state_ok st /\ compile_state_ok st' /\
   (!x. MEM (Var x) [src;dst;len;len_dst;value] \/ ce.ce_imm_alloca = SOME (Var x) ==>
        not_fresh_at st x) /\
   ^restore_copy_cut fn closing r v st st' ==>
