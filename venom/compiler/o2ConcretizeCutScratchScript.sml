@@ -17,7 +17,80 @@ Ancestors
   ptrStaticDiscipline ptrDiscipline pointerConfinedDefs taintAgreeReadWindow
   lowerDloadDefs unitMemInv unitTransformDefs contextRawReachable
   passSimulationDefs venomPassSchedule venomExecSemantics venomWf venomInst
-  venomState list
+  venomState gasEvents o1PassLift list
+
+(* ===== The cut predicate ===== *)
+
+(* src_ok filters the source's states, tgt_ok the target's. *)
+Definition ptr_run_where_def:
+  ptr_run_where src_ok retaint (lo:num) ctx vs <=>
+    lo <= vs.vs_alloca_next /\
+    !stk PG G tn fn inst s.
+      frame_reachable_while retaint (\G tn fn inst s. ~decode_stop G tn fn s)
+        vs ctx stk PG G tn fn inst s /\ src_ok s ==>
+      (ptr_state_ok lo G tn fn inst s \/ decode_stop G tn fn s) /\
+      allocas_from lo s /\
+      (ctx_has_dalloca ctx ==> allocas_below_fmp s)
+End
+
+(* src_inv_of F o2_ptr_ok D C vs with every per-state clause asked only before
+   the n-th reading.  A stage that deletes readings is given two lists that
+   agree on the first n events only, and past them the target may take another
+   branch and allocate more, so no stage can carry a headroom clause over the
+   whole run. *)
+Definition o2_safe_cut_def:
+  o2_safe_cut D lo n C vs <=>
+    reserved_intervals_wf C.ctx_global_reserved /\
+    EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+    fmp_free_ctx C /\ fixed_region_reserved lo C /\
+    (?P. EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn))
+           C.ctx_functions) /\
+    ptr_run_where (gas_cut n vs) F lo C vs /\ taint_within_upto F D n C vs /\
+    mem_inv (\ctx fn inst s.
+      gas_cut n vs s ==>
+      raw_mem_ok ctx fn inst s /\ dload_offset_ok ctx fn inst s /\
+      dload_headroom_ok ctx fn inst s) C vs
+End
+
+(* ===== What a stage says of its two runs ===== *)
+
+(* The run ends, and has read fewer than n times. *)
+Definition ends_before_def:
+  ends_before n vs r <=>
+    case r of
+      OK u => gas_cut n vs u
+    | Halt u => gas_cut n vs u
+    | Abort a u => gas_cut n vs u
+    | IntRet v u => gas_cut n vs u
+    | Error e => F
+End
+
+(* What a stage says of the two runs from one state.  A list of n or more
+   readings decides the first n events only.  Past the end of the list every
+   run is inside the cut, and all the events count. *)
+Definition runs_agree_upto_def:
+  runs_agree_upto D n C C' vs <=>
+    (!fuel. ends_before n vs (run_context fuel C vs) ==>
+       dead_result_rel D (run_context fuel C vs) (run_context fuel C' vs)) /\
+    (!fuel u.
+       run_context fuel C vs = Abort Revert_abort u /\ gas_cut n vs u ==>
+       ?u'. run_context fuel C' vs = Abort Revert_abort u' /\
+            u'.vs_returndata = u.vs_returndata) /\
+    !name fn fn' lbl lbl' fuel evs.
+      C.ctx_entry = SOME name /\
+      lookup_function name C.ctx_functions = SOME fn /\
+      fn_entry_label fn = SOME lbl /\
+      lookup_function name C'.ctx_functions = SOME fn' /\
+      fn_entry_label fn' = SOME lbl' /\
+      gas_events_blocks fuel C fn
+        (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl;
+                   vs_inst_idx := 0|>) = evs ==>
+      ?fuel' extra.
+        gas_events_blocks fuel' C' fn'
+          (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl';
+                     vs_inst_idx := 0|>) =
+        (if n <= LENGTH vs.vs_gas_readings then TAKE n evs else evs) ++ extra
+End
 
 (* ===== The clause both levels imply ===== *)
 
@@ -134,7 +207,7 @@ Proof
   cheat
 QED
 
-(* The static half of cml_run_stage with every run fact inside the cut. *)
+(* The static half of cml_cut_stage below, over any root it is given. *)
 Theorem concretize_cut_static_row:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (walk_view_at ShapeO2 o2_fn_row_djmp_inv rpolicy 37 (DROP 37 o2_fn_passes))
@@ -164,6 +237,30 @@ Theorem concretize_cut_static_row:
         frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
           vs C' stk PG G tn fn inst s /\ gas_cut n vs s ==>
         ptr_state_ok eom G tn fn inst s \/ decode_stop G tn fn s
+Proof
+  cheat
+QED
+
+(* ConcretizeMemLoc, one text for the run before the n-th reading and for the
+   whole run, at n = SUC (LENGTH vs.vs_gas_readings).  It concludes what
+   input_cut in o2FmpCutFormScratch asks of the run, over
+   fn_static_o2_ptr_ok, and not o1_static_inv.
+   Suppliers at the whole run: o2_safe_cut_whole for the safety and
+   runs_agree_upto_whole for the observations; the static end exists by
+   concretize_stage_max_live_eom. *)
+val cml_static = snd (dest_imp (concl (SPEC_ALL concretize_cut_static_row)));
+
+Theorem cml_cut_stage:
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (walk_view_at ShapeO2 o2_fn_row_djmp_inv rpolicy 37 (DROP 37 o2_fn_passes))
+    C C' /\
+  o1_ctx_shape_at ShapeO2 C /\ o1_ctx_shape_at ShapeO2 C' /\
+  EVERY (o2_fn_row_djmp_inv 36) C.ctx_functions /\
+  (?names. callee_first names C.ctx_functions) /\
+  dead_wf D /\ o1_run_state_ok vs /\ o2_safe_cut D lo n C vs /\
+  fmp_variant_room NONE C' vs ==>
+  (?eom. max_live_eom C' = SOME eom /\ ^cml_static) /\
+  runs_agree_upto D n C C' vs
 Proof
   cheat
 QED

@@ -12,7 +12,7 @@
  *)
 Theory o2PrefixStageFold
 Ancestors
-  o2RunStagesScratch o2RunRemoveUnusedDrop
+  o2ConcretizeCutScratch o2RunStagesScratch o2RunRemoveUnusedDrop
   o2FnRowCheck o2MiddleStretchDefs o2FmpLoweringHandoffDefs o2PtrRow
   o2PtrRunDriver o2DseStale o2RunKeepBoundary o2TransportDrop
   removeUnusedProofs o2PassContract
@@ -554,17 +554,15 @@ Proof
   simp[APPEND_ASSOC]
 QED
 
-(* ConcretizeMemLoc at 37 gives the static row the stretch root takes. *)
-Theorem o2_prefix_last:
-  ctx_pass_stage rpolicy (EL 36 o2_fn_passes) ^(walk_view ``37``)
-    (all_at C form 36) (all_at C form 37) /\
-  o1_ctx_shape_at ShapeO2 (all_at C form 36) /\ ^(rows ``36``) /\
-  (?names. callee_first names (all_at C form 36).ctx_functions) /\ dead_wf D /\
-  o1_run_state_ok vs /\ src_inv_of F o2_ptr_ok D (all_at C form 36) vs /\
-  fmp_variant_room NONE (all_at C form 37) vs ==>
-  ctx_sim_fuel I D (all_at C form 36) (all_at C form 37) vs vs /\
-  o1_static_inv D (all_at C form 37) vs /\
-  ^(revert ``36`` ``37`` vs vs) /\ ^(prefix ``36`` ``37`` same vs vs)
+(* The static invariant with the O2 pointer clause: o1_static_inv's body,
+   fn_static_o2_ptr_ok in place of fn_static_ptr_ok. *)
+fun static_end X s = subst
+  [``fn_static_ptr_ok`` |-> ``fn_static_o2_ptr_ok``,
+   ``C:venom_context`` |-> X, ``vs:venom_state`` |-> s]
+  (rhs (concl (SPEC_ALL o1_static_inv_def)));
+
+(* TEMPORARILY CHEATED - the stage it cited is deleted.  Its one text is now
+   cml_cut_stage, here at the whole run, n = SUC (LENGTH vs.vs_gas_readings).
 Proof
   strip_tac >>
   `EL 36 o2_fn_passes = CFP_Simple VP_ConcretizeMemLoc` by
@@ -575,6 +573,22 @@ Proof
   asm_simp_tac std_ss [MEM] >>
   impl_tac >- metis_tac[] >>
   disch_then ACCEPT_TAC
+QED
+*)
+(* ConcretizeMemLoc at 37 gives the static row the stretch root takes. *)
+Theorem o2_prefix_last:
+  ctx_pass_stage rpolicy (EL 36 o2_fn_passes) ^(walk_view ``37``)
+    (all_at C form 36) (all_at C form 37) /\
+  o1_ctx_shape_at ShapeO2 (all_at C form 36) /\ ^(rows ``36``) /\
+  o1_ctx_shape_at ShapeO2 (all_at C form 37) /\
+  (?names. callee_first names (all_at C form 36).ctx_functions) /\ dead_wf D /\
+  o1_run_state_ok vs /\ src_inv_of F o2_ptr_ok D (all_at C form 36) vs /\
+  fmp_variant_room NONE (all_at C form 37) vs ==>
+  ctx_sim_fuel I D (all_at C form 36) (all_at C form 37) vs vs /\
+  ^(static_end ``all_at C form 37`` ``vs:venom_state``) /\
+  ^(revert ``36`` ``37`` vs vs) /\ ^(prefix ``36`` ``37`` same vs vs)
+Proof
+  cheat
 QED
 
 Triviality gas_event_pad_source_prefix:
@@ -972,8 +986,9 @@ fun rewrite_with facts =
   REWRITE_TAC (COND_CLAUSES :: facts);
 
 fun specialize_prefix_rows th =
-  BETA_RULE (Q.SPECL [`\D k. if k = 37 then o1_static_inv D
-                                    else src_inv_of F o2_ptr_ok D`,
+  BETA_RULE (Q.SPECL [`\D k X w. if k = 37
+                                then ^(static_end ``X:venom_context`` ``w:venom_state``)
+                                else src_inv_of F o2_ptr_ok D X w`,
                                 `\j X s. MEM j [16; 25] ==> ^(le_run ``X:venom_context`` ``s:venom_state``) /\
                                          o2_stale_run_ok X s`,
                                 `\j X L. j = 28 ==> ^(value_labels ``X:venom_context`` (mk_var ("L", type_of ``(s:venom_state).vs_labels``)))`]
@@ -1068,7 +1083,7 @@ Theorem o2_prefix_stage:
               ^(le_run (at k) vs) /\ o2_stale_run_ok (all_at C form k) vs) /\
          fmp_variant_room NONE (all_at C form 37) w ==>
          ctx_sim_fuel I D (all_at C form 0) (all_at C form 37) vs w /\
-         o1_static_inv D (all_at C form 37) w /\
+         ^(static_end ``all_at C form 37`` ``w:venom_state``) /\
          (!fuel u.
             run_context fuel (all_at C form 0) vs = Abort Revert_abort u ==>
             ?u'. run_context fuel (all_at C form 37) w = Abort Revert_abort u' /\
