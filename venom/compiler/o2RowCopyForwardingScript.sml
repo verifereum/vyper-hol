@@ -257,12 +257,6 @@ Proof
   fs[]
 QED
 
-Triviality copy_row_fn_edit_refl:
-  copy_row_fn_edit origin shaped carry protected f f
-Proof
-  simp[LIST_REL_refl]
-QED
-
 Triviality copy_row_block_succs:
   LIST_REL (copy_row_inst_edit origin shaped carry protected) bb.bb_instructions next.bb_instructions ==>
   bb_succs next = bb_succs bb
@@ -349,15 +343,6 @@ QED
 
 Overload copy_row_mcopy_outputs[local] = ``
   \xs. EVERY (\i. i.inst_opcode = MCOPY ==> i.inst_outputs = []) xs``
-
-Triviality copy_row_edit_mcopy_outputs:
-  LIST_REL (copy_row_inst_edit origin T T protected) xs ys /\ copy_row_mcopy_outputs xs ==>
-  copy_row_mcopy_outputs ys
-Proof
-  simp[EVERY_MEM] >> rpt strip_tac >>
-  drule_all_then strip_assume_tac LIST_REL_MEM_IMP_R >>
-  gvs[] >> metis_tac[]
-QED
 
 Triviality copy_row_edit_filter_defs:
   !xs ys.

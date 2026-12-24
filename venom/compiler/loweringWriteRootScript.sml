@@ -15,19 +15,6 @@ val unique_nonassign_definitions = ``\func.
   !i v. MEM i (fn_insts func) /\ i.inst_opcode <> ASSIGN /\ MEM v i.inst_outputs ==>
     FILTER (\j. MEM v j.inst_outputs) (fn_insts func) = [i]``;
 
-Triviality unlinked_unit_nonassign_definitions:
-  (if deploy then lower_vyper_deploy_unit tops rpolicy bytecode
-   else lower_vyper_runtime_unit tops rpolicy) = SOME unit /\
-  MEM func unit.cu_context.ctx_functions ==>
-  ^unique_nonassign_definitions func
-Proof
-  Cases_on `deploy` >>
-  simp[GSYM lower_vyper_runtime_unit_mods_singleton, GSYM lower_vyper_deploy_unit_mods_singleton] >>
-  BETA_TAC >> strip_tac
-  >- (drule (BETA_RULE lowering_deploy_unique_nonassign_outputs) >> simp[]) >>
-  drule (BETA_RULE lowering_runtime_unique_nonassign_outputs) >> simp[]
-QED
-
 Triviality packaged_blocks_partition:
   !descs blocks entry funcs.
     package_internal_blocks descs blocks = SOME (entry,funcs) ==>
@@ -283,30 +270,6 @@ Proof
   rpt strip_tac >>
   `MEM i (FILTER (\j. MEM q j.inst_outputs) (fn_insts func))` by simp[MEM_FILTER] >>
   gvs[mk_inst_def]
-QED
-
-Triviality write_root_invariant_rebind:
-  ^write_root_invariant P first last func ce issued reserved st /\
-  v IN issued /\ v IN fn_pv P func /\ ^one_origin P func v ==>
-  ^write_root_invariant P first last func
-    (ce with ce_vars := ce.ce_vars |+ (name,PtrVar (Var v) sz)) issued reserved st
-Proof
-  BETA_TAC >> strip_tac >> rule_assum_tac BETA_RULE >>
-  `v NOTIN fixed` by
-    (qpat_x_assum `!a. a IN issued ==> _` (qspec_then `v` mp_tac) >> simp[]) >>
-  `!nm opnd n. FLOOKUP (ce.ce_vars |+ (name,PtrVar (Var v) sz)) nm = SOME (PtrVar opnd n) ==>
-     case opnd of
-       Var x => (x IN issued /\ x NOTIN fixed /\ ^one_origin P func x) \/
-         (!root. root IN ptr_roots P func ==> x NOTIN pointer_derived_vars func {root})
-     | _ => T` by
-    (BETA_TAC >> rpt gen_tac >> Cases_on `name = nm` >> simp[FLOOKUP_UPDATE]
-     >- (strip_tac >> gvs[]) >>
-     strip_tac >> qpat_x_assum `!key p size. FLOOKUP ce.ce_vars key = SOME (PtrVar p size) ==> _`
-       (qspecl_then [`nm`, `opnd`, `n`] mp_tac) >> simp[]) >>
-  rule_assum_tac BETA_RULE >>
-  ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
-  qexists_tac `fixed` >>
-  simp_tac (srw_ss()) [NoAsms] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Triviality write_root_invariant_append:
@@ -5407,37 +5370,6 @@ Proof
   pop_assum SUBST1_TAC >>
   match_mp_tac (full_beta write_step_declared_local_alloca) >>
   conj_tac >> first_assum ACCEPT_TAC
-QED
-
-Triviality write_step_declared_alloca:
-  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
-  ce.ce_alloca_locals ==>
-  ^(inst [alpha |-> ``:compile_env``] write_step) last
-    (^write_base_invariant P first last func ce reserved)
-    (do inner <- declare_local ce name ty;
-        emit_local_alloca inner name;
-        return inner
-     od)
-    (\inner issued st. inner.ce_alloca_locals /\
-       ^write_base_invariant P first last func inner reserved issued st)
-Proof
-  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
-  PURE_REWRITE_TAC [comp_ignore_bind_def] >>
-  ho_match_mp_tac (full_beta write_step_declare_bind) >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  qx_gen_tac `v` >>
-  let val env = rhs (concl (TOP_DEPTH_CONV BETA_CONV ``^declared_binding ce name ty v``))
-  in qabbrev_tac `inner = ^env` end >>
-  `inner.ce_alloca_locals` by (simp[Abbr `inner`] >> Cases_on `ty` >> simp[]) >>
-  write_bind_tac ``:unit`` `\u. ^write_base_invariant P first last func inner reserved` >>
-  conj_tac
-  >- (qunabbrev_tac `inner` >>
-      match_mp_tac (full_beta write_step_alloca_for_binding) >>
-      conj_tac >> first_assum ACCEPT_TAC) >>
-  gen_tac >> BETA_TAC >>
-  simp[comp_return_def, ci_mono_refl] >> rpt gen_tac >>
-  disch_then (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) >>
-  qexists_tac `issued` >> simp[] >> first_assum ACCEPT_TAC
 QED
 
 Triviality write_step_allocated_scope:

@@ -15,72 +15,18 @@ Ancestors
   ctxLookupAgreeHelpers
   functionInlinerCandidateTransport functionInlinerResultTransport
 
-Theorem candidate_shape_index_facts[local]:
-  inliner_shape_ok G ==>
-  ctx_wf G /\ ctx_inst_ids_distinct G /\
-  (!fn. MEM fn G.ctx_functions ==> ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)))
-Proof
-  strip_tac >> conj_tac
-  >- metis_tac[inliner_shape_ctx_wf] >>
-  fs[inliner_shape_ok_def] >>
-  rpt strip_tac >> irule venomInstIdsPropsTheory.fn_inst_ids_distinct_all_distinct >>
-  metis_tac[EVERY_MEM, wf_function_def]
-QED
-
-Theorem pending_invoke_not_entry[local]:
-  inliner_shape_ok G /\ pending_invoke G k i ==> G.ctx_entry <> SOME k
-Proof
-  simp[pending_invoke_def] >> strip_tac >>
-  `(reachable_ctx G).ctx_entry = G.ctx_entry` by simp[reachable_ctx_def] >>
-  fs[inliner_shape_ok_def] >> metis_tac[]
-QED
-
-(* A pending call supplies a reachable callee, even at the last site. *)
-Theorem candidate_pending_inputs[local]:
-  inliner_shape_ok G /\ MEM callee G.ctx_functions /\
-  pending_invoke G callee.fn_name site /\
-  (!nm. nm <> callee.fn_name ==>
-        (MEM nm reach <=> fcg_is_reachable (fcg_analyze G) nm)) ==>
-  MEM callee (reachable_ctx G).ctx_functions /\
-  EVERY (\nm. fcg_is_reachable (fcg_analyze G) nm) reach /\
-  ?caller args. MEM caller G.ctx_functions /\ MEM caller.fn_name reach /\
-    MEM site (fn_insts caller) /\ site.inst_opcode = INVOKE /\
-    site.inst_operands = Label callee.fn_name::args
-Proof
-  simp[pending_invoke_def] >> strip_tac >>
-  `ctx_wf G` by metis_tac[candidate_shape_index_facts] >>
-  `MEM callee.fn_name (ctx_fn_names G)` by
-    (simp[ctx_fn_names_def, MEM_MAP] >> metis_tac[]) >>
-  `fcg_is_reachable (fcg_analyze G) callee.fn_name` by
-    metis_tac[reachable_ctx_call_target] >>
-  `fn.fn_name <> callee.fn_name` by
-    metis_tac[inliner_reachable_call_target_not_self] >>
-  fs[reachable_ctx_def, MEM_FILTER, EVERY_MEM] >> metis_tac[]
-QED
-
-Theorem candidate_snapshot_step[local]:
-  inline_at_site reach callee site.inst_id G.ctx_functions ist = (fns,ist') /\
-  inliner_shape_ok G /\ MEM callee G.ctx_functions /\
-  pending_invoke G callee.fn_name site /\
-  (!nm. nm <> callee.fn_name ==>
-        (MEM nm reach <=> fcg_is_reachable (fcg_analyze G) nm)) ==>
-  MEM callee (reachable_ctx G).ctx_functions /\
-  EVERY (\nm. fcg_is_reachable (fcg_analyze G) nm) reach /\
-  MEM callee (G with ctx_functions := fns).ctx_functions /\
-  (!nm. nm <> callee.fn_name ==>
-        (MEM nm reach <=> fcg_is_reachable (fcg_analyze (G with ctx_functions := fns)) nm)) /\
-  (!i. pending_invoke (G with ctx_functions := fns) callee.fn_name i <=>
-       pending_invoke G callee.fn_name i /\ i.inst_id <> site.inst_id)
-Proof
-  simp[] >> strip_tac >>
-  drule_all candidate_pending_inputs >> strip_tac >>
-  drule candidate_shape_index_facts >> strip_tac >>
-  drule_all inline_at_site_snapshot_hit >> strip_tac >>
-  `ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts caller))` by metis_tac[] >>
-  drule_all inline_one_site_snapshot_calls >> strip_tac >>
-  drule_all inline_at_site_snapshot_transport >>
-  simp[pending_invoke_def] >> metis_tac[]
-QED
+local
+  fun at_o1 th =
+    REWRITE_RULE [o2FunctionInlinerContractTheory.inliner_shape_ok_at_def]
+      (Q.INST [`shape` |-> `ShapeO1`] th)
+in
+  val candidate_shape_index_facts =
+    at_o1 functionInlinerSnapshotFoldShapeTheory.candidate_shape_index_facts
+  val pending_invoke_not_entry =
+    at_o1 functionInlinerSnapshotFoldShapeTheory.pending_invoke_not_entry
+  val candidate_snapshot_step =
+    at_o1 functionInlinerSnapshotFoldShapeTheory.candidate_snapshot_step
+end
 
 (* The callee itself need not stay reachable once the suffix is empty. *)
 Theorem candidate_snapshot_fold_shape[local]:

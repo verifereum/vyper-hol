@@ -2512,19 +2512,6 @@ Proof
   gvs[]
 QED
 
-Triviality checked_component_type:
-  (well_typed_expr env (Attribute ty object_expr member_name) ==>
-    well_formed_type env.type_defs ty /\
-    (!n. ty = BaseT (BytesT (Fixed n)) ==> n <= 32 /\ is_word_type ty)) /\
-  (well_typed_expr env (Subscript ty object_expr idx) ==>
-    well_formed_type env.type_defs ty /\
-    (!n. ty = BaseT (BytesT (Fixed n)) ==> n <= 32 /\ is_word_type ty))
-Proof
-  simp[well_typed_expr_def] >>
-  (strip_tac >> rpt strip_tac >>
-   fs[well_formed_type_def, vyperValueTheory.evaluate_type_def, is_word_type_def])
-QED
-
 val full_beta = CONV_RULE (TOP_DEPTH_CONV BETA_CONV);
 
 val pending_pointer_producers = ``\func vars.
@@ -2598,23 +2585,6 @@ Proof
    >- (spose_not_then strip_assume_tac >> fs[ptr_cmp_exempt_def] >> metis_tac[]) >>
    strip_tac >> Cases_on `mem_write_ops inst` >> Cases_on `mem_read_ops inst` >>
    fs[addr_operand_is_def])
-QED
-
-Triviality fn_ptr_params_from_noninvoke_uses:
-  MEM decl (fn_insts func) /\ decl.inst_opcode = PARAM /\
-  decl.inst_operands = [Lit idx] /\ inst_output decl = SOME root /\
-  (!i. MEM i (fn_insts func) /\ i.inst_opcode <> INVOKE ==>
-    ptr_use_ok (K {}) (pointer_derived_vars func {root}) i) ==>
-  MEM (w2n idx) (fn_ptr_params func)
-Proof
-  strip_tac >>
-  qspecl_then [`func`, `[root]`] strip_assume_tac (GENL [``func:ir_function``, ``vars:string list``]
-    pv_closure_resolves) >>
-  `EVERY (\i. i.inst_opcode = INVOKE \/ ptr_use_ok_check (K []) closure i)
-      (fn_insts func)` by
-    (simp[EVERY_MEM] >> rpt strip_tac >>
-     Cases_on `i.inst_opcode = INVOKE` >> simp[] >> irule ptr_use_check_noninvoke_complete >> fs[]) >>
-  simp[fn_ptr_params_def, MEM_FLAT, MEM_MAP, PULL_EXISTS] >> qexists_tac `decl` >> simp[]
 QED
 
 Triviality typed_internal_call_occurrence:
@@ -3245,29 +3215,6 @@ Proof
   qpat_assum `fn_ptr_ok P func` (mp_tac o REWRITE_RULE [fn_ptr_ok_def]) >>
   disch_then (funpow 5 (CONJUNCTS_THEN2 (K ALL_TAC))
      (qspecl_then [`i`,`dst`] mp_tac)) >>
-  simp[]
-QED
-
-Triviality checked_mcopy_source_assign_chain:
-  lowering_context_ok ctx /\ MEM func ctx.ctx_functions /\
-  MEM inst (fn_insts func) /\ inst.inst_opcode = MCOPY /\
-  inst.inst_operands = [Var dst; Var src; extent] /\
-  src IN fn_pv (\nm. set (ctx_ptr_param_list ctx nm)) func ==>
-  !u. RTC (^staging_assign_edge func) u src ==>
-      u IN fn_pv (\nm. set (ctx_ptr_param_list ctx nm)) func
-Proof
-  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
-  `ptr_ok_check ctx` by fs[lowering_context_ok_def] >>
-  drule ptr_ok_check_sound >> simp[EVERY_MEM] >>
-  disch_then (drule_then strip_assume_tac) >>
-  `src IN fn_obs func` by
-    (simp[IN_DEF] >> irule (el 1 (CONJUNCTS fn_obs_rules)) >>
-     qexists_tac `inst` >> simp[]) >>
-  rpt strip_tac >>
-  mp_tac (BETA_RULE (Q.INST [`P` |-> `\nm. set (ctx_ptr_param_list ctx nm)`]
-    observed_pointer_assign_chain)) >>
-  impl_tac >- first_assum ACCEPT_TAC >>
-  disch_then (qspecl_then [`u`,`src`] mp_tac) >>
   simp[]
 QED
 
@@ -7940,13 +7887,6 @@ Proof
       rpt gen_tac >> strip_tac >>
       match_mp_tac (full_beta declared_local_keeps_module_index_env) >> simp[]) >>
   disch_then (qspecl_then [`ce`,`lc`,`rt`,`ss`] mp_tac o cj 2) >> simp[]
-QED
-
-Triviality module_index_initial_env:
-  ^module_index_env mods (vis = Deploy)
-    (build_compile_env_unit mods src vis mut name formals rt ss trans)
-Proof
-  BETA_TAC >> simp[build_compile_env_unit_def] >> rpt (pairarg_tac >> simp[])
 QED
 
 Triviality checked_module_declaration_names:

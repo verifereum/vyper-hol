@@ -65,12 +65,6 @@ fun without_prefix th =
 val preserves_outputs = ``\reserved (m:'a compiler).
   !st. ^output_state_ok reserved st ==> ^output_state_ok reserved (SND (m st))``;
 
-Triviality output_state_initial:
-  ^ordinary_output_state_ok {} (initial_compile_state name)
-Proof
-  simp[initial_compile_state_insts]
-QED
-
 Triviality filter_unique_member:
   ALL_DISTINCT xs /\ MEM x xs /\ P x /\
   (!y. MEM y xs /\ P y ==> y = x) ==> FILTER P xs = [x]
@@ -293,28 +287,6 @@ Proof
       match_mp_tac (BETA_RULE (Q.INST [`st` |-> `st`] output_state_reserve_fresh)) >>
       conj_tac >> first_assum ACCEPT_TAC) >>
   simp[SUBSET_DEF]
-QED
-
-Triviality output_state_declared_alloca:
-  ce.ce_alloca_locals /\ ^output_state_ok reserved st /\
-  declare_local ce id ty st = (ce', st') ==>
-  ^output_state_ok reserved (SND (emit_local_alloca ce' id st'))
-Proof
-  BETA_TAC >> disch_then (CONJUNCTS_THEN2 ASSUME_TAC
-    (CONJUNCTS_THEN2 ASSUME_TAC MP_TAC)) >>
-  simp[NoAsms, ASSUME ``ce.ce_alloca_locals``, declare_local_def, fresh_var_def, comp_bind_def, comp_return_def, LET_THM] >>
-  disch_then (CONJUNCTS_THEN (SUBST_ALL_TAC o SYM)) >>
-  simp[NoAsms, emit_local_alloca_def, FLOOKUP_UPDATE] >>
-  simp[NoAsms, emit_inst_eq] >>
-  match_mp_tac (BETA_RULE (Q.INST [`st` |-> `st`, `inst` |-> `
-     mk_inst st.cs_next_id ALLOCA [Lit (n2w (type_memory_bytes ce ty))]
-       [STRING #"%" (toString st.cs_next_var)]`] output_state_append_instruction)) >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  simp[NoAsms, state_insts_def, all_blocks_def, FLAT_APPEND, APPEND_ASSOC,
-       mk_inst_def, generated_name_below_supply, ASCIInumbersTheory.toString_inj] >>
-  mp_tac (BETA_RULE (Q.INST [`n` |-> `st.cs_next_var`] fresh_name_free)) >>
-  impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> simp[]) >>
-  simp[state_insts_def, all_blocks_def, FLAT_APPEND] >> strip_tac >> first_assum ACCEPT_TAC
 QED
 
 fun strip_compiler_args_tac (goal as (_, concl)) =
