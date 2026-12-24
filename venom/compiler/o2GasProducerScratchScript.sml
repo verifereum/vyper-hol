@@ -1,0 +1,197 @@
+(*
+ * Scratch statements: the source clauses before the inliner with the callee's
+ * starting taint at F, and the premises of the O2 gas producer as far as the
+ * lowered memory fact.  Every Theorem here is a statement only, its proof is
+ * `cheat`.
+ *
+ * O1's producer, focus_producer_finalizer_static_own, asks o1_safe_upto of
+ * the source for each readings list and nothing of the lowered code.  Its
+ * stage text, focus_source_stages_cut_for, concludes the lowered memory fact
+ * before the cut at DFT's input.  DFT's input is position 58 here.
+ *)
+Theory o2GasProducerScratch
+Ancestors
+  o2GasTopConsumerScratch o2GasCutRowsScratch o2GasChain
+  o2ScheduleDecomp o2UnitShapeDefs unitShapeDefs unitMemInv unitTransformDefs
+  o1SafeUpto o1PassContract o1PassLift o2PassContract o2FnRowCheck o2PolicySpec
+  o2DataLayout o2CompileEntry o2MiddleStretchDefs
+  functionInlinerContract gasEventPadding gasEvents contextRawReachable
+  ptrDiscipline decodeStopReach frameExecutionHistory lowerDloadDefs
+  stackPlanGen fcgDefs irSupply venomPassSchedule venomCompilerTypes venomPipelineDriver
+  venomPipelineRunner venomWf venomExecSemantics venomInst venomState
+  compileUnit[qualified,ignore_grammar]
+  vyperTypeContract[qualified,ignore_grammar] rich_list list
+
+fun entry s l =
+  ``^s with <|vs_prev_bb := NONE; vs_current_bb := ^l; vs_inst_idx := 0|>``;
+
+fun events fuel ctx func s l = ``gas_events_blocks ^fuel ^ctx ^func ^(entry s l)``;
+
+(* The source's clauses before its n-th reading.  At F the pointer and taint
+   clauses are o1_safe_upto's own, so what is left beside it is the two
+   memory clauses of inliner_o2_input_memory_ok_at F. *)
+val source_clauses = ``
+  dead_wf D /\ o1_safe_upto D lo n unit.cu_context vs /\
+  (!stk PG G tn fn inst s.
+     frame_reachable_while F (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+       vs unit.cu_context stk PG G tn fn inst s /\ gas_cut n vs s ==>
+     (ptr_state_ok lo G tn fn inst s \/ cut_safe_decode_stop G tn fn s) /\
+     allocas_from lo s /\
+     (ctx_has_dalloca unit.cu_context ==> allocas_below_fmp s)) /\
+  (!fn inst s.
+     raw_reachable vs unit.cu_context fn inst s /\ gas_cut n vs s ==>
+     inst_mem_below_frontiers inst s \/ in_revert_forward fn s \/
+     cut_safe_decode_read_at fn inst s)``;
+
+val pre_walk = ``
+  (if deploy then compileUnit$lower_vyper_deploy_unit_mods mods exps rp runtime_bc
+   else compileUnit$lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
+  vyperTypeContract$check_contract deploy layouts addr mods = SOME art /\
+  vyperTypeContract$exports_ok layouts addr mods exps /\ unit_wf unit /\
+  run_pipeline_stages rp o2_pipeline_spec.ps_pre_walk_stages unit
+    (init_ir_supply unit) = SOME (pre,supply) /\
+  reachable_fcg_acyclic pre.cu_context (fcg_analyze pre.cu_context) /\
+  walk = (prune_unit_fcg_unreachable pre
+            (fcg_analyze pre.cu_context)).cu_context /\
+  unit.cu_context.ctx_entry = SOME name /\
+  lookup_function name unit.cu_context.ctx_functions = SOME entryfn /\
+  fn_entry_label entryfn = SOME lbl``;
+
+(* o2_pre_walk_upto with the callee's starting taint at F in the source's
+   clauses, as every reader of its conclusion has it. *)
+Theorem o2_pre_walk_upto_F:
+  ^pre_walk ==>
+  ?origin:string # num -> string # num.
+    !D lo n vs fuel.
+      o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
+      code_layout_valid vs /\ ^source_clauses /\
+      n <= LENGTH ^(events ``fuel:num`` ``unit.cu_context`` ``entryfn:ir_function``
+                      ``vs:venom_state`` ``lbl:string``) ==>
+      o2_safe_upto D lo n walk vs /\
+      ?fuel' fn' lbl'.
+        walk.ctx_entry = SOME name /\
+        lookup_function name walk.ctx_functions = SOME fn' /\
+        fn_entry_label fn' = SOME lbl' /\
+        n <= LENGTH ^(events ``fuel':num`` ``walk:venom_context`` ``fn':ir_function``
+                        ``vs:venom_state`` ``lbl':string``) /\
+        MAP origin
+          (TAKE n ^(events ``fuel':num`` ``walk:venom_context`` ``fn':ir_function``
+                      ``vs:venom_state`` ``lbl':string``)) =
+        TAKE n ^(events ``fuel:num`` ``unit.cu_context`` ``entryfn:ir_function``
+                   ``vs:venom_state`` ``lbl:string``)
+Proof
+  cheat
+QED
+
+(* ===== The lowered memory fact over 57 and 58 ===== *)
+
+(* post_fmp_stages_cut_lowered_memory at O2.  RemoveUnused at 57 deletes GAS,
+   so the readings list and the index change once more.  v's list is the one
+   at 56 and w's the one from 57 on. *)
+Theorem o2_post_prune_cut_lowered_memory:
+  ctx_pass_stage rpolicy (CFP_Simple VP_RemoveUnusedVariables) view56 C56 C57 /\
+  ctx_pass_stage rpolicy (CFP_Simple VP_SingleUseExpansion) view57 C57 C58 /\
+  o1_ctx_shape_at ShapeO2 C56 /\ o1_ctx_shape_at ShapeO2 C57 /\
+  EVERY (o2_fn_row_no_djmp 56) C56.ctx_functions /\
+  EVERY (o2_fn_row_no_djmp 57) C57.ctx_functions /\
+  o1_run_state_ok v /\ gas_variant v w /\ ctx_labels_bound C56 v.vs_labels /\
+  C56.ctx_entry = SOME name /\
+  lookup_function name C56.ctx_functions = SOME fn /\
+  fn_entry_label fn = SOME lbl /\
+  es = TAKE k ^(events ``fuel:num`` ``C56:venom_context`` ``fn:ir_function``
+                  ``v:venom_state`` ``lbl:string``) /\
+  k = LENGTH es /\
+  del = (\e:string # num.
+           ~?fn i. lookup_function (FST e) C57.ctx_functions = SOME fn /\
+                   MEM i (fn_insts fn) /\ i.inst_id = SND e) /\
+  gas_event_pad del es v.vs_gas_readings w.vs_gas_readings /\
+  j = LENGTH (FILTER (\e. ~del e) es) /\ j <= LENGTH w.vs_gas_readings /\
+  mem_inv (\ctx fn inst s. gas_cut k v s ==> lowered_mem_fact eom ctx fn inst s) C56 v ==>
+  mem_inv (\ctx fn inst s. gas_cut j w s ==> lowered_mem_fact eom ctx fn inst s) C58 w /\
+  ?fuel' fn' lbl' extra.
+    C58.ctx_entry = SOME name /\
+    lookup_function name C58.ctx_functions = SOME fn' /\
+    fn_entry_label fn' = SOME lbl' /\
+    ^(events ``fuel':num`` ``C58:venom_context`` ``fn':ir_function``
+        ``w:venom_state`` ``lbl':string``) =
+    FILTER (\e. ~del e) es ++ extra
+Proof
+  cheat
+QED
+
+(* ===== The producer ===== *)
+
+val source = ``vs0 with <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>``;
+val cut = ``MIN (LENGTH (markf (gs:bytes32 list) : 'm list)) (LENGTH gs)``;
+
+fun at_source tm =
+  subst [``vs:venom_state`` |-> source, ``n:num`` |-> cut] tm;
+
+val source_run =
+  events ``f:num`` ``unit.cu_context`` ``entryfn:ir_function`` source ``lbl:string``;
+
+(* The producer's premises on the source, one for each readings list: safety
+   and the marked events, both before the cut.  No premise speaks of the
+   lowered code. *)
+val producer_source = ``
+  !gs. ?D f extra.
+    ^(at_source source_clauses) /\
+    MAP project ^source_run = markf gs ++ extra``;
+
+val deleted = ``\e:string # num. ?p. MEM p [28; 33; 36; 45; 50; 55; 57] /\
+  ~?fn i. lookup_function (FST e) (stage p).ctx_functions = SOME fn /\
+          MEM i (fn_insts fn) /\ i.inst_id = SND e``;
+
+val target = ``vs0 with vs_gas_readings :=
+  MAP SND (FILTER (\(e,w). ~(^deleted) e) (ZIP (es, TAKE (LENGTH es) gs))) ++ tail``;
+
+val target_cut = ``LENGTH (FILTER (\e. ~(^deleted) e) es)``;
+
+(* O1's focus_source_stages_cut_for for every readings list, under the
+   producer's premises.  es are the walk's first events and origin names each
+   one's source event.  The lowered memory fact is concluded before the cut at
+   position 58, DFT's input: codegen's input, 60, is reached from there by
+   DFT and CFGNormalization, as stage 9 is from stage 7 at O1.
+   Suppliers in order: o2_pre_walk_upto_F, gas_event_pad_of_source,
+   o2_gas_chain_upto and o2_lowered_cut_56, o2_post_prune_cut_lowered_memory. *)
+Theorem o2_producer_cut_lowered_memory:
+  resolve_o1_policy policy = SOME rp /\
+  run_venom_pipeline (K T) (K T) (K T) rp o2_pipeline_spec unit = SOME out /\
+  ^pre_walk /\
+  o1_source_unit_ok unit /\ unit_entry_no_params unit /\
+  unit_defs_reach_uses unit /\ unit_fmp_unsealed unit /\
+  (!fn. MEM fn unit.cu_context.ctx_functions ==>
+        LENGTH (fn_insts fn) < dimword (:256)) /\
+  o2_fmp_room_check (2 ** 128) (unit_alloca_budget unit.cu_context)
+    unit.cu_context /\
+  o2_fmp_room_check o2_dynamic_fmp_reserve
+    (unit_alloca_budget (reachable_ctx pre.cu_context)) pre.cu_context /\
+  o1_run_state_ok vs0 /\ unit_data_layout out.po_unit vs0 /\
+  LENGTH vs0.vs_call_ctx.cc_calldata < dimword (:256) /\
+  generate_context_plan out.po_unit.cu_context = SOME cpl /\
+  n2w cpl.cp_initial_fmp = vs0.vs_initial_fmp /\
+  fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\
+  ^producer_source ==>
+  ?stage origin.
+    stage 0 = walk /\ stage 60 = out.po_unit.cu_context /\
+    (!k. k < 60 ==>
+       ctx_pass_stage rp (EL k o2_fn_passes)
+         (walk_view_at ShapeO2 o2_fn_row_no_djmp rp (SUC k)
+            (DROP (SUC k) o2_fn_passes)) (stage k) (stage (SUC k))) /\
+    !gs. ?f extra es.
+      MAP project ^source_run = markf gs ++ extra /\
+      MAP origin es = TAKE ^cut ^source_run /\
+      !tail.
+        mem_inv (\ctx fn inst s.
+          gas_cut ^target_cut (^target) s ==>
+          lowered_mem_fact cpl.cp_max_static_eom ctx fn inst s) (stage 58) (^target) /\
+        ?fuel' fn' lbl' extra'.
+          (stage 58).ctx_entry = SOME name /\
+          lookup_function name (stage 58).ctx_functions = SOME fn' /\
+          fn_entry_label fn' = SOME lbl' /\
+          ^(events ``fuel':num`` ``(stage:num -> venom_context) 58``
+              ``fn':ir_function`` target ``lbl':string``) =
+          FILTER (\e. ~(^deleted) e) es ++ extra'
+Proof
+  cheat
+QED
