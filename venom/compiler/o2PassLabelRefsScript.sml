@@ -16,6 +16,7 @@ Ancestors
   makeSsaCurrentOrigin makeSsaOriginCleanup makeSsaOriginInvariant
   makeSsaOriginInsert makeSsaCurrentProps makeSsaOrder o1MakeSsaFormats
   fmpStepBridge venomWf fmpPruneShape o2CfgNormShape venomPassDispatcherProps
+  o1DftStep o2WalkCertIntro
 
 Theorem pass_data_refs_ok_class:
   (!observed s fn out.
@@ -1468,12 +1469,33 @@ Proof
   cheat
 QED
 
-(* o1DftStep.dft_shape_instruction_source_at: an input instruction, or one
-   with its two operands flipped. *)
+Triviality dft_flip_label_refs:
+  is_flippable i.inst_opcode ==> inst_label_refs_from (K F) i (flip_operands i)
+Proof
+  Cases_on `i.inst_opcode` >>
+  simp[dftDefsTheory.is_flippable_def, venomEffectsTheory.is_commutative_def,
+       passSharedDefsTheory.is_comparator_def] >>
+  Cases_on `i.inst_operands` >> simp[dftDefsTheory.flip_operands_def] >>
+  rename1 `i.inst_operands = a::tail` >> Cases_on `tail` >>
+  simp[dftDefsTheory.flip_operands_def] >>
+  rename1 `i.inst_operands = a::b::tail` >> Cases_on `tail` >>
+  simp[dftDefsTheory.flip_operands_def, passSharedDefsTheory.is_comparator_def,
+       passSharedDefsTheory.flip_comparison_opcode_def, inst_value_operands_def] >>
+  metis_tac[]
+QED
+
+(* DFT only reorders instructions or flips ordinary scalar operands. *)
 Theorem dft_data_refs_ok:
   pass_data_refs_ok rpolicy (CFP_Simple VP_DFT)
 Proof
-  cheat
+  irule pass_data_refs_from_insts >> rpt gen_tac >> strip_tac >>
+  drule_all_then assume_tac o2WalkCertIntroTheory.walk_step_input_shape >>
+  fs[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_dft] >>
+  gvs[fn_labels_def, dftCorrectnessTheory.dft_fn_labels_map] >>
+  rpt strip_tac >> drule_all o1DftStepTheory.dft_shape_instruction_source_at >>
+  disch_then (qx_choose_then `src` strip_assume_tac) >>
+  qexists_tac `src` >> gvs[] >>
+  drule dft_flip_label_refs >> simp[] >> strip_tac >> metis_tac[]
 QED
 
 (* o2CfgNormShape.cfg_norm_function_supply_djmp_trace gives the listed targets
