@@ -39,6 +39,7 @@ Ancestors
   dfgDefs cfgDefs venomInst list midAc49Context option
   stateFrame stateEquiv unitTransformDefs frameRawProjection dftGasInvOracleFrame
   loadElimMemoryRel loadElimPaddedNoncall loadElimPaddedCalls loadElimPaddedSimHelpers
+  o1ContractLowerDloadTaint[qualified]
 
 (* ===== Clause templates ===== *)
 
@@ -1271,6 +1272,85 @@ QED
    - scfg_djmp_inv: the row, with T at 0, 6, 12 and F at 22. *)
 Theorem scfg_run_stage:
   ^(stage ``CFP_Simple VP_SimplifyCFG`` ``[0; 6; 12; 22]`` ``T``)
+Proof
+  cheat
+QED
+
+(* What the generic carriers ask of SCCP, at the input rows of
+   sccp_run_stage and under its antecedent.  SCCP rewrites each instruction
+   in place and keeps its id: a constant variable becomes its literal, a
+   JNZ on a constant becomes a JMP, an ASSERT or ASSERT_UNREACHABLE of a
+   nonzero constant becomes a NOP.  So the pairing is AssignElimination's,
+   ae_keep2_pair, which mentions no pass.  It asks equal pointer origins and
+   taints on the variables both functions have.  For a variable the analysis
+   calls constant that says it has neither; the texts state this and nothing
+   here checks it.
+
+   - sccp_keep2_pullback_cases feeds driver_ptr_run_carry through
+     pulls_back_from_cases, at vs' := vs;
+   - sccp_keep2_boundary_run_ok feeds the same carrier.  Its lo is the
+     witness of src_inv_of F: the two added conjuncts are the body of that
+     existential.
+     Still open for driver_ptr_run_carry: ctx_has_dalloca C' ==>
+     ctx_has_dalloca C (late_no_new_dalloca does not list SCCP).  Not open:
+     ptr_run_ok F lo C vs (ptr_discipline_of_run_ok) and
+     lo <= vs.vs_alloca_next (ptr_discipline_of_def).
+     driver_ptr_run_carry_plain is not fed: pulls_back_plain has no arm for
+     a stopped target state;
+   - sccp_taint_observations feeds taint_within_observation_transport, the
+     carrier ae_keep2_taint_within uses, and leaves nothing of it open
+     (dead_wf and taint_within F D C vs are in the antecedent).
+     taint_within_lockstep is not fed: lockstep_ctx pairs instructions by
+     inst_pair, which keeps the opcode and turns no variable into a
+     literal, and leaves only ASSIGN and NOP unpaired;
+   - sccp_frame_sim feeds frame_sim_mem_inv: the function list and the
+     entry.  Not open: vs_vars = FEMPTY and ~vs_halted
+     (o1_initial_state_ok), mem_inv M C vs (src_inv_of F).  Still open:
+     mem_corr_closed M, for M each of raw_mem_ok, dload_offset_ok and
+     dload_headroom_ok.  For raw_mem_ok only mem_corr_closed_rf is landed,
+     whose carrier frame_sim_rf_mem_inv also asks frame_sim_rf.
+     dload_offset_ok reads the operands and dload_headroom_ok the
+     context's DLOAD count, and mem_corr gives neither. *)
+val sccp_in = fst (dest_imp
+  (stage ``CFP_Simple VP_SCCP`` ``[5; 11; 19]`` ``T``));
+
+Theorem sccp_keep2_pullback_cases:
+  ^sccp_in ==>
+  pullback_cases F (\G tn fn i s. ~decode_stop G tn fn s) vs C'
+    (pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
+       (ae_keep2_pair C'))
+Proof
+  cheat
+QED
+
+Theorem sccp_keep2_boundary_run_ok:
+  ^sccp_in /\
+  fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs ==>
+  boundary_run_ok F lo vs C (ae_keep2_pair C')
+Proof
+  cheat
+QED
+
+(* The two transport antecedents of taint_within_observation_transport, at
+   vs' := vs. *)
+val taint_observations =
+  o1ContractLowerDloadTaintTheory.taint_within_observation_transport
+  |> Q.INST [`vs'` |-> `vs`] |> concl |> dest_imp |> fst |> strip_conj
+  |> filter is_forall |> list_mk_conj;
+
+Theorem sccp_taint_observations:
+  ^sccp_in ==> ^taint_observations
+Proof
+  cheat
+QED
+
+Theorem sccp_frame_sim:
+  ^sccp_in ==>
+  LIST_REL (\fn fn'. fn'.fn_name = fn.fn_name /\
+                     fn_entry_label fn' = fn_entry_label fn /\
+                     frame_sim vs.vs_labels C C' fn fn')
+           C.ctx_functions C'.ctx_functions /\
+  C'.ctx_entry = C.ctx_entry
 Proof
   cheat
 QED
