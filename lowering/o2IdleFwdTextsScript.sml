@@ -259,6 +259,7 @@ Theorem o2_idle_fwd_pre_list:
            (readonlyMemoryArgsDefs$readonly_mem_analyze scfg.cu_context) fn =
            fn /\
          readonlyInvokeCopyFwdDefs$ricf_transform_function
+           (copyForwardingBlockDefs$icf_pin_block scfg.cu_context.ctx_functions)
            (readonlyMemoryArgsDefs$icf_fn_meta_of scfg.cu_context)
            scfg.cu_context.ctx_functions
            (readonlyMemoryArgsDefs$readonly_mem_analyze scfg.cu_context) fn =

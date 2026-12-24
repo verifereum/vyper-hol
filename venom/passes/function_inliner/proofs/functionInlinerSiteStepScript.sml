@@ -1429,8 +1429,8 @@ Theorem inl_dalloca_step:
   ?s' t'.
     step_inst_base inst s = OK s' /\ step_inst_base target t = OK t' /\
     lookup_var v s' = SOME s.vs_fmp /\ lookup_var w t' = SOME t.vs_fmp /\
-    w2n s'.vs_fmp = w2n s.vs_fmp + (ceil32 (w2n sz)) /\
-    w2n t'.vs_fmp = w2n t.vs_fmp + (ceil32 (w2n sz)) /\
+    w2n s'.vs_fmp = w2n s.vs_fmp + (venomLayout$ceil32 (w2n sz)) /\
+    w2n t'.vs_fmp = w2n t.vs_fmp + (venomLayout$ceil32 (w2n sz)) /\
     w2n s'.vs_fmp <= w2n t'.vs_fmp /\
     s'.vs_memory = s.vs_memory /\ t'.vs_memory = t.vs_memory
 Proof
@@ -1478,19 +1478,19 @@ Theorem inl_dalloca_relation_step:
   dalloca_no_wrap target t /\ f.if_tvar = tn.t_var /\
   (!u. f.if_var u = f.if_var v ==> u = v) /\
   (!g u. MEM g fs /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) /\
-  (ceil32 (w2n sz) <> 0 ==>
-   FLOOKUP dyn (w2n f.if_state.vs_fmp,ceil32 (w2n sz)) = NONE) ==>
+  (venomLayout$ceil32 (w2n sz) <> 0 ==>
+   FLOOKUP dyn (w2n f.if_state.vs_fmp,venomLayout$ceil32 (w2n sz)) = NONE) ==>
   ?s' t'.
     step_inst_base inst f.if_state = OK s' /\ step_inst_base target t = OK t' /\
-    inl_R lo D (step_taint inst f.if_state s' tn) sites (if (ceil32 (w2n sz)) = 0 then dyn else dyn |+
-      (((w2n f.if_state.vs_fmp),(ceil32 (w2n sz))),(w2n t.vs_fmp))) clone_ids
+    inl_R lo D (step_taint inst f.if_state s' tn) sites (if (venomLayout$ceil32 (w2n sz)) = 0 then dyn else dyn |+
+      (((w2n f.if_state.vs_fmp),(venomLayout$ceil32 (w2n sz))),(w2n t.vs_fmp))) clone_ids
       ((f with <|if_state := s'; if_occ := occurrence_step f.if_owner HP f.if_occ inst s';
                  if_prov := step_prov PG f.if_prov inst s'; if_tvar := (step_taint inst f.if_state s'
                    tn).t_var|>)::fs) t'
 Proof
   simp_tac (srw_ss()) [LET_THM] >> strip_tac >>
   qabbrev_tac `s = f.if_state` >>
-  qabbrev_tac `z = ceil32 (w2n (sz:bytes32))` >>
+  qabbrev_tac `z = venomLayout$ceil32 (w2n (sz:bytes32))` >>
   qabbrev_tac `b = w2n s.vs_fmp` >>
   qabbrev_tac `c = w2n t.vs_fmp` >>
   qabbrev_tac `dyn' = if z = 0 then dyn else dyn |+ ((b,z),c)` >>
