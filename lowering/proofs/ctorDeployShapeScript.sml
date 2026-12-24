@@ -445,7 +445,7 @@ Proof
   first_x_assum drule >> simp[]
 QED
 
-Theorem run_pipeline_stages_global_reserved[local]:
+Theorem run_pipeline_stages_global_reserved:
   !stages unit supply unit' supply'.
     run_pipeline_stages rpolicy stages unit supply = SOME (unit',supply') ==>
     unit'.cu_context.ctx_global_reserved = unit.cu_context.ctx_global_reserved
