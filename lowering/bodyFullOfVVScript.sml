@@ -241,9 +241,20 @@ Resume expr_sim_full_of_vv_with_refs_and_owner[unwrap]:
      strip_tac >>
      match_mp_tac (Q.INST [`G` |-> `G1`, `op` |-> `op`, `s` |-> `s`,
        `sc` |-> `sb`, `tn` |-> `tn1`] (SPEC_ALL vv_after_nonword_read)) >>
-     simp[] >> rpt conj_tac >>
-     rpt strip_tac >> gvs[vv_operand_def,vv_location_def] >> TRY (first_assum ACCEPT_TAC) >>
-     Cases_on `vv` >> fs[vv_operand_def,vv_location_def] >> metis_tac[])
+     simp[] >> conj_tac
+     >- (Cases_on `vv`
+         >- (rename1 `vv_operand (StackValue vt raw)` >>
+             qpat_assum `!t raw. _ ==> ptr_buf_ok cenv e raw G1 s`
+               (qspecl_then [`vt`,`raw`] mp_tac) >>
+             simp[vv_operand_def,vv_location_def]) >>
+         rename1 `vv_operand (LocatedValue vt src_ptr)` >>
+         qpat_assum `!t p. _ ==> ptr_buf_ok cenv e p.ptr_operand G1 s`
+           (qspecl_then [`vt`,`src_ptr`] mp_tac) >>
+         simp[vv_operand_def,vv_location_def]) >>
+     qpat_assum `~is_word_type (post_value_type cenv e) ==>
+         z.vs_accounts = s.vs_accounts /\ _`
+       (drule_then strip_assume_tac) >>
+     first_assum ACCEPT_TAC)
   >- (strip_tac >> Cases_on `vv`
   >- (rename1 `unwrap_value cenv (StackValue ann raw_op) sm = _` >>
       `op = raw_op /\ sb = sm` by fs[unwrap_value_def,comp_return_def] >>
@@ -286,7 +297,10 @@ Resume expr_sim_full_of_vv_with_refs_and_owner[unwrap]:
   `p.ptr_location <> LocMemory` by fs[vv_location_def] >>
   `p.ptr_location <> LocCalldata` by metis_tac[exprSimUnwrapTheory.vv_post_calldata] >>
   `p.ptr_location = LocStorage \/ p.ptr_location = LocTransient \/
-     p.ptr_location = LocCode` by (Cases_on `p.ptr_location` >> fs[]) >>
+     p.ptr_location = LocCode` by
+    (qpat_assum `p.ptr_location <> LocMemory` mp_tac >>
+     qpat_assum `p.ptr_location <> LocCalldata` mp_tac >>
+     Cases_on `p.ptr_location` >> simp[NoAsms]) >>
   `~is_word_type ann` by
     (qpat_assum `vv_post H ctx func cenv cx e es sa sm s0 ee tv _ s`
       (mp_tac o cj 3 o REWRITE_RULE [vv_post_def]) >>

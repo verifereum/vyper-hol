@@ -14,12 +14,12 @@ Definition hist_pulls_back_def:
     !stk' PG' G' tn' fn' j t hs' h'.
       frame_history vs' C' stk' PG' G' tn' fn' j t hs' h' /\
       frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
-        vs' C' stk' PG' G' tn' fn' j t /\ ~decode_stop G' tn' fn' t ==>
+        vs' C' stk' PG' G' tn' fn' j t ==>
       (!stale. dse_stale_access_ok stale j t) \/
       ?stk PG G tn fn i s hs h.
         frame_history vs C stk PG G tn fn i s hs h /\
         frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
-          vs C stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
+          vs C stk PG G tn fn i s /\
         H (fn,PG,h,i,s) (fn',PG',h',j,t)
 End
 

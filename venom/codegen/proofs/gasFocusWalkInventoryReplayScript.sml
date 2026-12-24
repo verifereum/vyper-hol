@@ -8782,10 +8782,15 @@ Resume focus_stopped_filling_replay_for[static_source_data]:
     ctx_pass_stage rpolicy (CFP_Simple VP_CFGNormalization) (o1_walk_view rpolicy 8)
     (stage 8) (stage 9)` by
     (qpat_assum `!k. k < 9 ==> ctx_pass_stage _ _ _ _ _`
-       (fn th => map_every (fn k => qspec_then k mp_tac th) [`7`,`8`]) >>
-     simp_tac pure_ss [EVAL ``EL 7 o1_fn_passes``, EVAL ``EL 8 o1_fn_passes``,
-       EVAL ``(7:num) < 9``, EVAL ``(8:num) < 9``, EVAL ``SUC 7``, EVAL ``SUC 8``] >>
-     rpt disch_tac >> rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE fs[NoAsms])) >>
+       (fn stages =>
+         let
+           val dft = MP (Q.SPEC `7` stages) (EQT_ELIM (EVAL ``(7:num) < 9``))
+           val cfg = MP (Q.SPEC `8` stages) (EQT_ELIM (EVAL ``(8:num) < 9``))
+         in
+           ACCEPT_TAC (PURE_REWRITE_RULE
+             [EVAL ``EL 7 o1_fn_passes``, EVAL ``EL 8 o1_fn_passes``,
+              EVAL ``SUC 7``, EVAL ``SUC 8``] (CONJ dft cfg))
+         end)) >>
   `o1_pre 7 (stage 7) (stage 8)` by
     (qpat_assum `!k. k <= 9 ==> o1_ctx_shape _ /\ _`
        (fn th => map_every (fn k => qspec_then k mp_tac th) [`7`,`8`]) >>
@@ -8868,25 +8873,11 @@ Resume focus_stopped_filling_replay_for[memory_before_visit]:
      qpat_assum `~source_memory_reads_disjoint cpl inst9 s9 \/ _` mp_tac >>
      simp[NoAsms]) >>
   `inv_memory_observation inst9.inst_opcode` by
-    (drule_then (ASSUME_TAC o cj 1) gasFocusPacketCoverageTheory.cover_cfg_cursor_shape >>
-     `o1_fn_shape (stage 9) fn9` by
-       (qpat_assum `o1_ctx_shape (stage 9)`
-         (rev_drule o cj 3 o REWRITE_RULE [o1_ctx_shape_def, EVERY_MEM]) >>
-        DISCH_THEN ACCEPT_TAC) >>
-     `MEM inst9 (fn_insts fn9)` by
-       (qpat_assum `raw_reachable vs0 (stage 9) fn9 inst9 s9`
-          (ACCEPT_TAC o CONJUNCT2 o MATCH_MP
-             (SPEC_ALL contextRawReachableTheory.raw_reachable_members))) >>
-     `inst_shape_ok inst9` by
-       (qpat_assum `o1_fn_shape (stage 9) fn9`
-          (mp_tac o REWRITE_RULE [o1_fn_shape_def,fn_shape_ok_def,EVERY_MEM]) >>
-        qpat_assum `MEM inst9 (fn_insts fn9)` mp_tac >>
-        POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
-     CCONTR_TAC >>
-     mp_tac (Q.INST [`inst` |-> `inst9`, `s` |-> `s9`]
-       dftGasInvCrossingProbeTheory.inv_memory_observation_covers_ranges) >>
-     impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
-     simp[]) >>
+    (CCONTR_TAC >>
+     drule_then (qspec_then `s9` ASSUME_TAC)
+       dftGasInvCrossingProbeTheory.inv_memory_observation_covers_ranges >>
+     qpat_x_assum `inst_mem_ranges inst9 s9 <> []` mp_tac >>
+     qpat_assum `inst_mem_ranges inst9 s9 = []` (fn th => simp[NoAsms, th])) >>
   `max_live_eom (stage 9) = SOME cpl.cp_max_static_eom` by
     (drule contextPlanLayoutPropsTheory.generate_context_plan_spill_gap >> simp[]) >>
   `eom = cpl.cp_max_static_eom` by
@@ -9213,11 +9204,25 @@ QED
 Resume focus_stopped_filling_replay_for[offset_observation_conflict]:
   qpat_assum `!a e f inst t. ev_reachable orc vs0 (stage 7) a e f inst t ==> _`
     (drule_then (qx_choose_then `tape` ASSUME_TAC)) >>
+  `inst8.inst_opcode = CODECOPY /\ inst8.inst_operands = [dst; Var x; sz]` by
+    (qpat_assum `inst8 = inst9` (PURE_REWRITE_TAC o single) >>
+     conj_tac >> first_assum ACCEPT_TAC) >>
+  pop_assum (map_every assume_tac o CONJUNCTS) >>
+  `eval_operand (Var x) (src_state with vs_gas_readings := tape) = SOME src` by
+    (map_every (fn pat => qpat_assum pat mp_tac)
+      [`eval_operand (Var x) src_state = _`,
+       `eval_operand (Var x) s8 = eval_operand (Var x) s9`,
+       `eval_operand (Var x) s9 = SOME src`] >>
+     simp[NoAsms, gasOracleReplayTheory.gas_eval_operand]) >>
+  `FLOOKUP (src_state with vs_gas_readings := tape).vs_labels "code_end" = SOME (n2w off)` by
+    (map_every (fn pat => qpat_assum pat mp_tac)
+      [`src_state.vs_labels = _`, `s8.vs_labels = vs0.vs_labels`,
+       `FLOOKUP vs0.vs_labels "code_end" = SOME (n2w off)`] >>
+     simp[NoAsms]) >>
   qpat_assum `code_end_offset_ok _ (stage 7)` (mp_tac o REWRITE_RULE [code_end_offset_ok_def]) >>
   disch_then (qspecl_then [`src_fn`,`inst8`,`src_state with vs_gas_readings := tape`,
         `dst`,`x`,`sz`,`src`,`n2w off`] mp_tac) >>
-  (impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
-     fs[eval_operand_def, lookup_var_def]))) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   qpat_assum `~(w2n (src - n2w off) < _)` mp_tac >>
   simp[NoAsms]
 QED
