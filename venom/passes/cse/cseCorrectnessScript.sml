@@ -49,9 +49,9 @@ Theorem cse_function_correct:
       (run_blocks fuel ctx (cse_function cutoff fn) s)
 Proof
   rpt strip_tac >>
-  simp[cse_function_def, GSYM stateEquivPropsTheory.result_equiv_is_lift_result] >>
-  Cases_on `cse_iterate cutoff fn` >> simp[]
-  >- (disj2_tac >> irule clear_nops_function_correct >> simp[]) >>
+  Cases_on `cse_iterate cutoff fn` >> simp[cse_function_def]
+  >- (disj2_tac >> irule lift_result_refl >>
+      simp[state_equiv_refl, execution_equiv_refl]) >>
   qabbrev_tac `P = \f.
     wf_function f /\ cse_reachable_wf_ssa f /\ fn_inst_wf f /\
     EVERY (\i. ~is_alloca_op i.inst_opcode) (fn_insts f) /\
@@ -68,8 +68,6 @@ Proof
          cse_single_pass_cfg] >>
      mp_tac (Q.INST [`fn` |-> `g`, `cutoff` |-> `cutoff`]
        cse_single_pass_preserves_no_dynamic_alloca) >> simp[]) >>
-  `P x` by metis_tac[cse_iterate_inv] >>
-  `wf_function x` by fs[Abbr `P`] >>
   qspecl_then [
     `\f. (cse_single_pass cutoff f).fn_blocks <> f.fn_blocks`,
     `cse_single_pass cutoff`,
@@ -87,12 +85,7 @@ Proof
     qspecl_then [`cutoff`, `fuel`, `ctx`, `x'`, `s`] mp_tac cse_single_pass_correct >>
     simp[]) >>
   disch_then (qspecl_then [`fn`, `x`] mp_tac) >>
-  fs[cse_iterate_def, GSYM stateEquivPropsTheory.result_equiv_is_lift_result] >>
-  strip_tac >- simp[] >>
-  disj2_tac >>
-  irule stateEquivPropsTheory.result_equiv_trans >>
-  qexists_tac `run_blocks fuel ctx x s` >> simp[] >>
-  irule clear_nops_function_correct >> simp[]
+  fs[cse_iterate_def]
 QED
 
 Theorem cse_preserves_ssa_form:
@@ -100,7 +93,6 @@ Theorem cse_preserves_ssa_form:
 Proof
   rpt strip_tac >> simp[cse_function_def] >>
   Cases_on `cse_iterate cutoff fn` >> simp[] >>
-  irule clear_nops_function_preserves_ssa >> fs[] >>
   irule (Q.SPEC `ssa_form` cse_iterate_inv) >>
   simp[cse_single_pass_preserves_ssa_form] >>
   qexistsl_tac [`cutoff`, `fn`] >> simp[]
@@ -111,7 +103,6 @@ Theorem cse_preserves_wf_function:
 Proof
   rpt strip_tac >> simp[cse_function_def] >>
   Cases_on `cse_iterate cutoff fn` >> simp[] >>
-  irule clear_nops_function_preserves_wf >> fs[] >>
   irule (Q.SPEC `wf_function` cse_iterate_inv) >>
   simp[cse_single_pass_preserves_wf_function] >>
   qexistsl_tac [`cutoff`, `fn`] >> simp[]

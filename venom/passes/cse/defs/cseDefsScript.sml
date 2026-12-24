@@ -258,6 +258,6 @@ End
 Definition cse_function_def:
   cse_function cutoff fn =
     case cse_iterate cutoff fn of
-      SOME fn' => clear_nops_function fn'
-    | NONE => clear_nops_function fn
+      SOME fn' => fn'
+    | NONE => fn
 End
