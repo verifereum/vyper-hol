@@ -7,14 +7,15 @@ Ancestors
   readonlyInvokeCopyFwdProtection readonlyInvokeCopyFwdPlan
   readonlyInvokeCopyFwdDefs invokeCopyFwdCommonDefs venomExecSemantics
   indexedLists list dfgDefs venomInst finite_map readonlyMemoryArgsProps
+  readonlyMemoryArgsDefs copyForwardingBlockDefs callLayoutDefs
 
 Theorem ricf_selected_source_operand_readonly:
   ~ricf_has_mutable_sibling ctx sites sv /\ MEM (callinst,p) sites /\
-  icf_is_readonly_op ctx.icf_rma callinst p /\
+  icf_is_readonly_user_op ctx.icf_functions ctx.icf_rma callinst p /\
   j < LENGTH callinst.inst_operands /\ j <> 0 /\
   icf_assign_root_op ctx.icf_multi_defined ctx.icf_dfg
     (EL j callinst.inst_operands) = SOME (Var sv) ==>
-  icf_is_readonly_op ctx.icf_rma callinst j
+  icf_is_readonly_user_op ctx.icf_functions ctx.icf_rma callinst j
 Proof
   simp[ricf_has_mutable_sibling_def, EXISTS_MEM, MEM_MAPi,
        pairTheory.EXISTS_PROD] >>
@@ -45,10 +46,10 @@ Proof
   drule_all ricf_event_sites_readonly >> strip_tac >>
   `callinst.inst_operands = Label nm :: ops` by
     (gvs[decode_invoke_def, AllCaseEqs()]) >>
-  `icf_is_readonly_op e.rfe_ctx.icf_rma callinst (SUC k)` by
+  `icf_is_readonly_user_op e.rfe_ctx.icf_functions e.rfe_ctx.icf_rma callinst (SUC k)` by
     (irule ricf_selected_source_operand_readonly >>
      simp[] >> metis_tac[]) >>
-  gvs[icf_is_readonly_op_def, icf_get_callee_name_def]
+  drule icf_is_readonly_user_op_index >> simp[icf_get_callee_name_def]
 QED
 
 (* A later call is outside both the sibling check and the open interval
@@ -69,7 +70,8 @@ Definition ricf_late_call_fn_def:
 End
 
 Definition ricf_late_call_ctx_def:
-  ricf_late_call_ctx = icf_build_ctx FEMPTY []
+  ricf_late_call_ctx = icf_build_ctx FEMPTY
+    [mk_raw_function "reader" []; mk_raw_function "writer" []]
     (FEMPTY |+ ("reader",[T]) |+ ("writer",[F])) ricf_late_call_fn
 End
 
@@ -99,7 +101,8 @@ Proof
 QED
 
 Theorem ricf_late_call_forward_accepted:
-  ricf_try_forward ricf_late_call_ctx ricf_late_call_block 2 =
+  ricf_try_forward (icf_pin_block ricf_late_call_ctx.icf_functions)
+    ricf_late_call_ctx ricf_late_call_fn ricf_late_call_block 2 =
     SOME (SOME "src",[(mk_inst 4 INVOKE [Label "reader";Var "dst"] [],1)])
 Proof
   `bp_analyze (cfg_analyze ricf_late_call_fn) ricf_late_call_fn =
@@ -122,7 +125,9 @@ Proof
        icf_assign_root_op_def, ricf_has_mutable_sibling_def,
        Once icf_assign_root_def, dfg_get_def_def, ricf_late_call_dfg_fields,
        FLOOKUP_UPDATE, mk_inst_def, icf_use_positions_def,
-       dfg_get_uses_def, icf_is_readonly_op_def, icf_get_callee_name_def,
+       dfg_get_uses_def, icf_is_readonly_user_op_def, icf_invoke_layout_def,
+       icf_get_callee_name_def, FIND_thm, mk_raw_function_def,
+       fn_hidden_fmp_param_def, fn_entry_insts_def, entry_block_def,
        readonlyMemoryArgsDefsTheory.rma_is_readonly_def,
        readonlyMemoryArgsDefsTheory.rma_get_readonly_idxs_def,
        icf_has_src_clobber_adjacent] >>
@@ -130,7 +135,12 @@ Proof
        ricf_late_call_dfg_fields, FLOOKUP_UPDATE, mk_inst_def] >>
   simp[Once icf_assign_root_def, dfg_get_def_def,
        ricf_late_call_dfg_fields, FLOOKUP_UPDATE, mk_inst_def] >>
-  simp[ricf_dynamic_source_def] >> EVAL_TAC
+  simp[ricf_dynamic_source_def, icf_pin_block_def, icf_block_rule_def,
+       icf_src_accesses_def, icf_can_skip_def, ricf_late_call_fn_def,
+       ricf_late_call_block_def, mk_raw_function_def, bp_ptr_from_op_def, bp_get_ptrs_def,
+       allocation_is_dynamic_def, ricf_late_call_dfg_fields,
+       FLOOKUP_UPDATE, mk_inst_def, ptr_base_def, dfg_get_inst_by_id_def] >>
+  EVAL_TAC
 QED
 
 Theorem ricf_late_call_is_mutable:

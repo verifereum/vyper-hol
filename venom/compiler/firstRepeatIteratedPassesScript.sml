@@ -78,7 +78,7 @@ Theorem cse_first_repeat_carry:
   fn_first_repeat_phis_non_degenerate (cse_function cutoff fn)
 Proof
   strip_tac >> Cases_on `cse_iterate cutoff fn` >>
-  simp[cse_function_def] >> irule clear_nops_first_repeat_carry >> simp[] >>
+  simp[cse_function_def] >>
   `wf_function x /\ fn_first_repeat_preds_bounded x /\
     fn_first_repeat_phis_non_degenerate x` suffices_by simp[] >>
   irule owhile_first_repeat_carry >> fs[cse_iterate_def] >>

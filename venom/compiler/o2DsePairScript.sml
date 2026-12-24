@@ -8463,13 +8463,11 @@ val _ =
   then () else raise Fail "stale carry statement is not a bool"
 
 
-(* A kept instruction reads and writes the same ranges as in the source; a
-   deleted store is a NOP. The local stale sets agree. *)
+(* A kept instruction retains its operands, and a deleted store is a NOP.
+   The local stale sets agree. *)
 val dse_round_hist_boundary =
-  ``\(fn,PG,h,i,s) (fn',PG',h',j,t).
-    (j = mk_nop_inst i \/
-     j = i /\ source_memory_read_ranges i t = source_memory_read_ranges i s /\
-     source_memory_write_ranges i t = source_memory_write_ranges i s) /\
+  ``\(fn,PG,h,i,s : venom_state) (fn',PG',h',j,t : venom_state).
+    (j = mk_nop_inst i \/ j = i) /\
     dse_stale_vars fn' PG' h' = dse_stale_vars fn PG h``
 
 val dse_round_hist_premises =
@@ -9020,26 +9018,13 @@ Proof
     (CONJUNCTS_THEN2 ASSUME_TAC STRIP_ASSUME_TAC))
   >- (disj1_tac >> gen_tac >> irule dse_stale_access_ok_window >>
       drule_all_then ACCEPT_TAC dse_history_window_opcode) >>
-  dse_hist_source_tac >>
   disj2_tac >>
+  rename1 `frame_history vs C stk PG G tn fn inst s hs h` >>
   qexistsl_tac [`stk`, `PG`, `G`, `tn`, `fn`, `inst`, `s`, `hs`, `h`] >>
   qpat_assum `fn' = dse_single_pass _ _ fn` SUBST_ALL_TAC >>
   simp[] >>
-  Cases_on `inst.inst_id IN ids fn /\ is_memory_def_opcode AddrSp_Memory inst.inst_opcode`
-  >- fs[dse_inst_def] >>
-  `inst.inst_opcode <> DRET` by
-    (`MEM inst (fn_insts fn)` by
-       metis_tac[contextActiveInstPropsTheory.active_inst_mem_fn_insts] >>
-     fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, no_dret_def, EVERY_MEM] >>
-     metis_tac[]) >>
-  `source_memory_write_ranges inst t = source_memory_write_ranges inst s` by
-    drule_all_then ACCEPT_TAC taint_agree_write_ranges >>
-  simp[dse_inst_def] >> disj2_tac >>
-  Cases_on `MEM inst.inst_opcode [ASSIGN; MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE]`
-  >- (fs[MEM] >> gvs[source_memory_read_ranges_def]) >>
-  irule supply_read_ranges_cong >> rpt strip_tac >>
-  `op_taint tn op = {}` by drule_all_then ACCEPT_TAC taint_ok_operand_exclusion >>
-  metis_tac[taint_agree_operand_clean]
+  Cases_on `inst.inst_id IN ids fn /\ is_memory_def_opcode AddrSp_Memory inst.inst_opcode` >>
+  fs[dse_inst_def]
 QED
 
 Theorem dse_round_stale_boundary_ok:

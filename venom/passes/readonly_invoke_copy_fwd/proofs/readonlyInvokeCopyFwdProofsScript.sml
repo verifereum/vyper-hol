@@ -1,11 +1,9 @@
 (*
  * Readonly Invoke Arg Copy Forwarding — Proofs
  *
- * Proves the fold form of the block pass, function-name preservation, and
- * a concrete non-vacuity witness (ricf_witness_ctx) for ricf_pass_correct
- * (readonlyInvokeCopyFwdSim): every premise holds, readonly_mem_analyze
- * infers a readonly parameter, and ricf forwards a pre-invoke staging
- * MCOPY.
+ * Proves the fold form of the block pass and function-name preservation.
+ * In ricf_witness_ctx, readonly_mem_analyze infers a readonly parameter
+ * and the pass forwards a pre-invoke staging MCOPY.
  *)
 
 Theory readonlyInvokeCopyFwdProofs
@@ -20,7 +18,8 @@ Ancestors
   readonlyInvokeCopyFwdStepsErrors readonlyInvokeCopyFwdStepsHash
   readonlyInvokeCopyFwdStepsMemoryAll readonlyInvokeCopyFwdStepsSelfdestruct
   readonlyInvokeCopyFwdStepsValues
-  readonlyInvokeCopyFwdPlan readonlyInvokeCopyFwdSim readonlyInvokeCopyFwdDefs internalReturnCopyFwdDefs invokeCopyFwdCommonDefs
+  readonlyInvokeCopyFwdPlan readonlyInvokeCopyFwdDefs internalReturnCopyFwdDefs invokeCopyFwdCommonDefs
+  copyForwardingBlockDefs
   readonlyMemoryArgsProps readonlyMemoryArgsDefs callLayoutDefs dfgDefs
   memLocDefs o1PassContract ptrDiscipline unitTransformDefs copyFwdEquiv
   passSharedDefs venomWf venomInst venomInstProps venomExecSemantics
@@ -30,15 +29,6 @@ Ancestors
   pointerConfinedDefs rawReachableFmp ctxLookupAgree ctxLookupAgreeHelpers
 
 (* Structural transformation facts are exported by readonlyInvokeCopyFwdPlan. *)
-
-Theorem ricf_try_forward_dynamic_source:
-  (EL copy_idx bb.bb_instructions).inst_operands = [Var dst; src_op; size_op] /\
-  ricf_dynamic_source ctx src_op ==>
-  ricf_try_forward ctx bb copy_idx = NONE
-Proof
-  strip_tac >> simp[ricf_try_forward_def] >>
-  rpt (BasicProvers.TOP_CASE_TAC >> simp[])
-QED
 
 (* ==========================================================================
    3. Concrete Non-Vacuity Witness (ricf_witness_ctx)
@@ -191,10 +181,12 @@ QED
 
 Theorem ricf_witness_try_forward_3[simp]:
   ricf_try_forward
+    (icf_pin_block ricf_witness_ctx.ctx_functions)
     (icf_build_ctx (icf_fn_meta_of ricf_witness_ctx)
        ricf_witness_ctx.ctx_functions
        (FEMPTY |+ ("callee", [T]) |+ ("main", []))
        ricf_witness_main)
+    ricf_witness_main
     <| bb_label := "main";
        bb_instructions := [
          mk_inst 1 ALLOCA [Lit 32w] ["%src"];
@@ -250,56 +242,93 @@ QED
 Theorem ricf_block_step_non_mcopy[simp]:
   i < LENGTH cur_bb.bb_instructions /\
   (EL i cur_bb.bb_instructions).inst_opcode <> MCOPY ==>
-  ricf_block_step ctx (changed, cur_bb) i = (changed, cur_bb)
+  ricf_block_step rule ctx fn pre post (changed, cur_bb) i = (changed, cur_bb)
 Proof
   rw[ricf_block_step_def]
 QED
 
 Theorem ricf_block_step_mcopy[simp]:
-  i < LENGTH cur_bb.bb_instructions /\ (EL i cur_bb.bb_instructions).inst_opcode = MCOPY ==>
-  ricf_block_step ctx (changed, cur_bb) i = case ricf_try_forward ctx cur_bb i of NONE =>
-  (changed, cur_bb) | SOME (src_var_opt, rewrite_sites) => (T, cur_bb with bb_instructions :=
-  (ricf_apply_forward cur_bb.bb_instructions i (case src_var_opt of SOME sv => Var sv | NONE =>
-  EL 1 (EL i cur_bb.bb_instructions).inst_operands) rewrite_sites))
+  i < LENGTH cur_bb.bb_instructions /\
+  (EL i cur_bb.bb_instructions).inst_opcode = MCOPY ==>
+  ricf_block_step rule ctx fn pre post (changed, cur_bb) i =
+    case ricf_try_forward rule ctx
+           (fn with fn_blocks := pre ++ [cur_bb] ++ post) cur_bb i of
+      NONE => (changed, cur_bb)
+    | SOME (src_var_opt, rewrite_sites) =>
+        (T, cur_bb with bb_instructions :=
+          ricf_apply_forward cur_bb.bb_instructions i
+            (case src_var_opt of
+               SOME sv => Var sv
+             | NONE => EL 1 (EL i cur_bb.bb_instructions).inst_operands)
+            rewrite_sites)
 Proof
   rw[ricf_block_step_def]
 QED
 
 Theorem ricf_witness_step_1[simp]:
   ricf_function_step
+    (icf_pin_block ricf_witness_ctx.ctx_functions)
     (icf_build_ctx (icf_fn_meta_of ricf_witness_ctx)
        ricf_witness_ctx.ctx_functions
        (FEMPTY |+ ("callee", [T]) |+ ("main", []))
        ricf_witness_main)
     ricf_witness_main =
-  (T, ricf_witness_main with fn_blocks := [ricf_witness_bb1])
+  (T, (icf_build_ctx (icf_fn_meta_of ricf_witness_ctx)
+         ricf_witness_ctx.ctx_functions
+         (FEMPTY |+ ("callee", [T]) |+ ("main", [])) ricf_witness_main)
+        with icf_dfg := dfg_build_function
+          (ricf_witness_main with fn_blocks := [ricf_witness_bb1]),
+   ricf_witness_main with fn_blocks := [ricf_witness_bb1])
 Proof
+  `COUNT_LIST 1 = [0]` by EVAL_TAC >>
   `COUNT_LIST 7 = [0; 1; 2; 3; 4; 5; 6]` by EVAL_TAC >>
-  simp[ricf_function_step_def] >>
-  simp[ricf_pass_block_eq_foldl, ricf_apply_forward_def, mk_nop_inst_def,
-       ricf_witness_bb1_def]
+  simp[ricf_function_step_def, pairTheory.UNCURRY, LET_THM] >>
+  qmatch_goalsub_abbrev_tac
+    `ricf_pass_block rule ctx0 ricf_witness_main [] [] old_bb` >>
+  qabbrev_tac `ctx1 = ctx0 with icf_dfg := dfg_build_function
+    (ricf_witness_main with fn_blocks := [ricf_witness_bb1])` >>
+  `ricf_pass_block rule ctx0 ricf_witness_main [] [] old_bb =
+     (T,ctx1,ricf_witness_bb1)`
+    suffices_by (simp[] >> simp[Abbr `ctx1`, Abbr `ctx0`]) >>
+  simp[Once ricf_pass_block_def] >>
+  qmatch_goalsub_abbrev_tac `FOLDL fold_block (F,ctx0,old_bb) _` >>
+  `LENGTH old_bb.bb_instructions = 7` by simp[Abbr `old_bb`] >>
+  `fold_block (F,ctx0,old_bb) 0 = (F,ctx0,old_bb) /\
+   fold_block (F,ctx0,old_bb) 1 = (F,ctx0,old_bb) /\
+   fold_block (F,ctx0,old_bb) 2 = (F,ctx0,old_bb)` by
+    simp[Abbr `fold_block`, Abbr `old_bb`] >>
+  `ricf_witness_main with fn_blocks := [old_bb] = ricf_witness_main` by
+    simp[Abbr `old_bb`, ricf_witness_main_def, mk_raw_function_def] >>
+  `fold_block (F,ctx0,old_bb) 3 = (T,ctx1,ricf_witness_bb1)` by
+    (simp[Abbr `fold_block`, Abbr `rule`, Abbr `ctx0`] >>
+     simp[Abbr `old_bb`, Abbr `ctx1`, ricf_apply_forward_def,
+          ricf_witness_bb1_def, mk_inst_def, mk_nop_inst_def]) >>
+  `fold_block (T,ctx1,ricf_witness_bb1) 4 = (T,ctx1,ricf_witness_bb1) /\
+   fold_block (T,ctx1,ricf_witness_bb1) 5 = (T,ctx1,ricf_witness_bb1) /\
+   fold_block (T,ctx1,ricf_witness_bb1) 6 = (T,ctx1,ricf_witness_bb1)` by
+    simp[Abbr `fold_block`, ricf_witness_bb1_def] >>
+  simp[]
 QED
 
 Theorem ricf_witness_step_2[simp]:
-  ricf_function_step
-    ctx
+  ricf_function_step rule ctx
     (ricf_witness_main with fn_blocks := [ricf_witness_bb1]) =
-  (F, ricf_witness_main with fn_blocks := [ricf_witness_bb1])
+  (F, ctx, ricf_witness_main with fn_blocks := [ricf_witness_bb1])
 Proof
-  `COUNT_LIST 7 = [0; 1; 2; 3; 4; 5; 6]` by EVAL_TAC >>
-  simp[ricf_function_step_def, ricf_witness_bb1_def] >>
-  simp[ricf_pass_block_eq_foldl, mk_nop_inst_def]
+  EVAL_TAC
 QED
 
 Theorem ricf_witness_forwards:
   FLOOKUP (readonly_mem_analyze ricf_witness_ctx) "callee" = SOME [T] /\
   ricf_transform_function
+    (icf_pin_block ricf_witness_ctx.ctx_functions)
     (icf_fn_meta_of ricf_witness_ctx)
     ricf_witness_ctx.ctx_functions
     (readonly_mem_analyze ricf_witness_ctx)
     ricf_witness_main <> ricf_witness_main /\
   EVERY (\bb. EVERY (\i. i.inst_opcode <> MCOPY) bb.bb_instructions)
     (ricf_transform_function
+      (icf_pin_block ricf_witness_ctx.ctx_functions)
       (icf_fn_meta_of ricf_witness_ctx)
       ricf_witness_ctx.ctx_functions
       (readonly_mem_analyze ricf_witness_ctx)
@@ -755,9 +784,9 @@ Proof
         (simp[MIN_DEF] >> rw[] >> decide_tac) >> decide_tac)
 QED
 
-(* Every premise of ricf_pass_correct holds on ricf_witness_ctx, and the pass
-   changes it.  D treats every storage, transient, immutable and return-data
-   byte as dead, as o1_pipeline_correct instantiates it. *)
+(* The pass changes ricf_witness_ctx. D treats every storage, transient,
+   immutable and return-data byte as dead, as o1_pipeline_correct
+   instantiates it. *)
 Theorem ricf_pass_correct_nonvacuity:
   ?D lo vs.
     o1_ctx_shape ricf_witness_ctx /\
@@ -771,7 +800,8 @@ Theorem ricf_pass_correct_nonvacuity:
     vs.vs_allocas = FEMPTY /\
     ~vs.vs_halted /\ ~ctx_has_dalloca ricf_witness_ctx /\
     taint_within F D ricf_witness_ctx vs /\ dead_wf D /\
-    ricf_transform_ctx (icf_fn_meta_of ricf_witness_ctx)
+    ricf_transform_ctx (icf_pin_block ricf_witness_ctx.ctx_functions)
+      (icf_fn_meta_of ricf_witness_ctx)
       (readonly_mem_analyze ricf_witness_ctx) ricf_witness_ctx <>
     ricf_witness_ctx
 Proof
@@ -848,7 +878,7 @@ Proof
   simp[ricf_witness_wf, ricf_witness_source_checks,
        ricf_witness_no_dalloca, dead_wf_def] >>
   strip_tac >>
-  qpat_x_assum `ricf_transform_ctx _ _ _ = _`
+  qpat_x_assum `ricf_transform_ctx _ _ _ _ = _`
     (mp_tac o Q.AP_TERM `\ctx. EL 1 ctx.ctx_functions`) >>
   simp[ricf_transform_ctx_def, ricf_witness_ctx_def] >>
   mp_tac ricf_witness_forwards >> simp[ricf_witness_ctx_def]

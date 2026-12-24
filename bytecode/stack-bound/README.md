@@ -19,9 +19,10 @@ and the deep-chain fixture here.
 
 `deep_chain.vy` has 120 internal functions, each with eight `uint256` arguments.
 Each caller uses all eight arguments after its internal call, keeping them
-live across the call. The fixture is compiled with stock Vyper at `VYPER_PIN`,
-experimental code generation, `-O1`, Prague, and no bytecode metadata.
-`provenance.json` records the compiler and source hash.
+live across the call. The fixture is compiled with Vyper at `VYPER_PIN` with the patch series in
+`bytecode/patches/`, experimental code generation, `-O1`, Prague, and no
+bytecode metadata. `provenance.json` records the compiler, patch hashes, and
+source hash.
 
 With that compiler installed and `PYTHONHASHSEED=0`, regenerate from the repo
 root with:

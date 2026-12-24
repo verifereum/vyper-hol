@@ -1,5 +1,7 @@
 Theory dftGasInvMemoryObservation
 Ancestors
+  o2PassContract o2UnitShapeDefs
+  dftPacketShapeFacts
   dftGasInvObservationOracle dftGasInvObservationSetup
   dftGasInvPairedHistory dftGasInvPairedPrefix dftGasInvExtraction
   dftGasInvCrossingProbe dftGasInvReachAvailability dftGasInvOracleFrame
@@ -12,10 +14,10 @@ Ancestors
   o1PassContract unitShapeDefs venomExecSemantics venomExecProofs
   venomInst venomState venomWf contextCodegenRel list rich_list
 
-Theorem inv_reachable_memory_observation_crossed_requests:
+Theorem inv_reachable_memory_observation_crossed_requests_at:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
-  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
+  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape_at shape C /\
   ctx_labels_bound C initial.vs_labels /\ o1_run_state_ok initial /\
   ev_reachable orc initial C' p d fn' inst t /\
   inv_memory_observation inst.inst_opcode ==>
@@ -28,7 +30,7 @@ Theorem inv_reachable_memory_observation_crossed_requests:
     bb'.bb_instructions = pseudos ++ (scheduled ++ inst::targetpost) /\
     EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
     EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ inst::srcpost) /\
-    EVERY inst_shape_ok bb.bb_instructions /\
+    EVERY (inst_shape_ok_at shape) bb.bb_instructions /\
     dft_remaining_inv fn bb (srcpre ++ inst::srcpost) s0 /\
     s0.vs_current_bb = t.vs_current_bb /\ s0.vs_inst_idx = LENGTH pseudos /\
     t.vs_inst_idx = LENGTH pseudos + LENGTH scheduled /\
@@ -58,7 +60,8 @@ Theorem inv_reachable_memory_observation_crossed_requests:
            LENGTH sy.vs_requests = k /\ ev_step orc p d 0 C y sy = OK u /\
            k < LENGTH u.vs_requests))
 Proof
-  strip_tac >> drule inv_paired_history >> disch_then (qspec_then `C` mp_tac) >>
+  strip_tac >> drule inv_paired_history >>
+  disch_then (qspecl_then [`shape`, `C`] mp_tac) >>
   simp[] >> strip_tac >>
   drule_all dftGasInvPairedPrefixTheory.inv_paired_prefix_cut >> strip_tac
   >- metis_tac[inv_memory_observation_nonpseudo] >>
@@ -78,12 +81,8 @@ Proof
   `MEM inst sourcebody` by
     (gvs[listTheory.EVERY_MEM] >> metis_tac[listTheory.MEM_APPEND, inv_memory_observation_nonpseudo]) >>
   `?srcpre srcpost. sourcebody = srcpre ++ inst::srcpost` by metis_tac[listTheory.MEM_SPLIT] >>
-  `EVERY inst_shape_ok bb.bb_instructions` by
-    (fs[o1_ctx_shape_def, listTheory.EVERY_MEM] >>
-     first_x_assum (drule_then assume_tac) >>
-     fs[o1_fn_shape_def, fn_shape_ok_def, listTheory.EVERY_MEM, venomInstTheory.fn_insts_def] >>
-     rpt strip_tac >> first_x_assum irule >>
-     simp[fn_insts_blocks_MEM] >> qexists_tac `bb` >> simp[]) >>
+  `EVERY (inst_shape_ok_at shape) bb.bb_instructions` by
+    (drule_all dft_packet_shape_member_block >> simp[]) >>
   `~s0.vs_call_ctx.cc_static` by
     (irule dftGasInvOracleFrameTheory.inv_ev_reachable_nonstatic >> goal_assum (drule_at Any) >>
      gvs[o1_run_state_ok_def]) >>
@@ -177,7 +176,7 @@ Proof
   rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[MEM]]
 QED
 
-Theorem inv_reachable_memory_observation_cut:
+Theorem inv_reachable_memory_observation_crossed_requests:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
   C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
@@ -213,9 +212,59 @@ Theorem inv_reachable_memory_observation_cut:
        get_instruction bb (SUC sH.vs_inst_idx + n) = SOME inst /\
        MEM create.inst_opcode [CREATE; CREATE2] /\
        ev_step orc p d 0 C create sH =
+         Abort ExHalt_abort (halt_state (set_returndata [] sH)) /\
+       !k. LENGTH t.vs_requests <= k /\ k < LENGTH sH.vs_requests ==>
+         ?y sy u m.
+           ev_reachable orc initial C p d fn y sy /\
+           sy.vs_current_bb = t.vs_current_bb /\
+           get_instruction bb (SUC sy.vs_inst_idx + m) = SOME inst /\
+           MEM y.inst_opcode [CREATE; CREATE2] /\
+           LENGTH sy.vs_requests = k /\ ev_step orc p d 0 C y sy = OK u /\
+           k < LENGTH u.vs_requests))
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [o1_ctx_shape_at_o1, inst_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inv_reachable_memory_observation_crossed_requests_at))
+QED
+
+Theorem inv_reachable_memory_observation_cut:
+  LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
+  LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
+  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape_at shape C /\
+  ctx_labels_bound C initial.vs_labels /\ o1_run_state_ok initial /\
+  ev_reachable orc initial C' p d fn' inst t /\
+  inv_memory_observation inst.inst_opcode ==>
+  ?fn bb bb' s0 pseudos srcpre srcpost scheduled targetpost.
+    MEM fn C.ctx_functions /\ fn' = dft_fn fn /\ dft_fn_rel fn fn' /\
+    lookup_block t.vs_current_bb fn.fn_blocks = SOME bb /\
+    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+    MEM bb fn.fn_blocks /\
+    bb.bb_instructions = pseudos ++ (srcpre ++ inst::srcpost) /\
+    bb'.bb_instructions = pseudos ++ (scheduled ++ inst::targetpost) /\
+    EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
+    EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ inst::srcpost) /\
+    EVERY (inst_shape_ok_at shape) bb.bb_instructions /\
+    dft_remaining_inv fn bb (srcpre ++ inst::srcpost) s0 /\
+    s0.vs_current_bb = t.vs_current_bb /\ s0.vs_inst_idx = LENGTH pseudos /\
+    t.vs_inst_idx = LENGTH pseudos + LENGTH scheduled /\
+    inv_ev_ftrace orc p d C scheduled s0 t /\
+    ((?sS. ev_reachable orc initial C p d fn inst sS /\
+       sS.vs_current_bb = t.vs_current_bb /\
+       (!op. MEM op inst.inst_operands ==> eval_operand op sS = eval_operand op t) /\
+       sS.vs_initial_fmp = t.vs_initial_fmp /\
+       (?extra.
+         (t.vs_requests = sS.vs_requests ++ extra /\
+          t.vs_outcomes = DROP (LENGTH extra) sS.vs_outcomes) \/
+         (sS.vs_requests = t.vs_requests ++ extra /\
+          sS.vs_outcomes = DROP (LENGTH extra) t.vs_outcomes)) /\
+       inv_ev_prefix orc p d C bb (LENGTH srcpre) s0 sS) \/
+     (?create sH n. ev_reachable orc initial C p d fn create sH /\
+       sH.vs_current_bb = t.vs_current_bb /\
+       get_instruction bb (SUC sH.vs_inst_idx + n) = SOME inst /\
+       MEM create.inst_opcode [CREATE; CREATE2] /\
+       ev_step orc p d 0 C create sH =
          Abort ExHalt_abort (halt_state (set_returndata [] sH))))
 Proof
-  strip_tac >> drule_all inv_reachable_memory_observation_crossed_requests >>
+  strip_tac >> drule_all inv_reachable_memory_observation_crossed_requests_at >>
   disch_then (qx_choosel_then [`fn`, `bb`, `bb'`, `s0`, `pseudos`, `srcpre`, `srcpost`,
     `scheduled`, `targetpost`] (map_every assume_tac o CONJUNCTS)) >>
   qexistsl_tac [`fn`, `bb`, `bb'`, `s0`, `pseudos`, `srcpre`, `srcpost`,
@@ -249,7 +298,8 @@ Theorem inv_reachable_memory_observation_oracle:
        ev_step orc p d 0 C create sH =
          Abort ExHalt_abort (halt_state (set_returndata [] sH))))
 Proof
-  strip_tac >> drule_all inv_reachable_memory_observation_cut >>
+  strip_tac >> drule_all (REWRITE_RULE [o1_ctx_shape_at_o1, inst_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inv_reachable_memory_observation_cut)) >>
   disch_then (qx_choosel_then [`fn`, `bb`, `bb'`, `s0`, `pseudos`, `srcpre`, `srcpost`,
      `scheduled`, `targetpost`] (map_every assume_tac o CONJUNCTS)) >>
   qexistsl_tac [`fn`, `bb`, `bb'`] >> asm_simp_tac bool_ss [] >>

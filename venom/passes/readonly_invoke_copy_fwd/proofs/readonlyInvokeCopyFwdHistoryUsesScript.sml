@@ -3,7 +3,7 @@ Ancestors
   readonlyInvokeCopyFwdHistory readonlyInvokeCopyFwdHistoryClosure readonlyInvokeCopyFwdHistoryCallPositions
   readonlyInvokeCopyFwdReadonlyPositions readonlyInvokeCopyFwdProtectionSelected
   readonlyInvokeCopyFwdPlan internalReturnCopyFwdPlan invokeCopyFwdCommonDefs
-  invokeCopyFwdMemoryUses venomInst list pred_set
+  invokeCopyFwdTransport invokeCopyFwdMemoryUses venomInst list pred_set
 
 (* The exception records the actual trace step, not just a NOP opcode. *)
 Definition ricf_block_erasure_def:
@@ -133,7 +133,7 @@ Theorem ricf_located_event_original_alias_use:
   icf_is_assign_output_use old p \/
   (old.inst_opcode = MCOPY /\ p = 0 /\
     old.inst_id = (ricf_event_copy e (EL b original.fn_blocks)).inst_id) \/
-  (old.inst_opcode = INVOKE /\ icf_is_readonly_op ctx0.icf_rma old p) \/
+  (old.inst_opcode = INVOKE /\ icf_is_readonly_user_op ctx0.icf_functions ctx0.icf_rma old p) \/
   (old.inst_opcode = MCOPY /\
     ricf_prior_erasure ctx0 original log round cb i old)
 Proof
@@ -143,17 +143,17 @@ Proof
   drule_all ricf_located_event_source_descriptor >> strip_tac >>
   drule_all ricf_function_trace_readonly_edit >>
   simp[ricf_readonly_function_edit_def, LIST_REL_EL_EQN] >> strip_tac >>
-  `ricf_readonly_block_edit ctx0.icf_rma (EL cb original.fn_blocks)
+  `ricf_readonly_block_edit ctx0.icf_functions ctx0.icf_rma (EL cb original.fn_blocks)
      (EL cb round.fn_blocks)` by metis_tac[] >>
   `cb < LENGTH round.fn_blocks /\
    i < LENGTH (EL cb round.fn_blocks).bb_instructions /\
-   ricf_readonly_inst_edit ctx0.icf_rma old
+   ricf_readonly_inst_edit ctx0.icf_functions ctx0.icf_rma old
      (EL i (EL cb round.fn_blocks).bb_instructions)` by
     (fs[ricf_readonly_block_edit_def, LIST_REL_EL_EQN] >> metis_tac[]) >>
-  qmatch_asmsub_abbrev_tac `ricf_readonly_inst_edit _ old ri` >>
+  qmatch_asmsub_abbrev_tac `ricf_readonly_inst_edit _ _ old ri` >>
   Cases_on `old.inst_opcode = MCOPY /\ ri.inst_opcode <> MCOPY`
   >- metis_tac[ricf_located_event_erased_original_copy] >>
-  Cases_on `old.inst_opcode = INVOKE /\ icf_is_readonly_op ctx0.icf_rma old p`
+  Cases_on `old.inst_opcode = INVOKE /\ icf_is_readonly_user_op ctx0.icf_functions ctx0.icf_rma old p`
   >- gvs[] >>
   `p < LENGTH ri.inst_operands /\ EL p ri.inst_operands = Var v` by
     (gvs[ricf_readonly_inst_edit_def, ricf_inst_edit_def] >> metis_tac[]) >>
@@ -166,7 +166,7 @@ Proof
   `(ricf_event_copy e current).inst_operands = [Var dst;src;sz]` by metis_tac[] >>
   drule_all ricf_event_alias_use_accepted >>
   gvs[ricf_readonly_inst_edit_def, ricf_inst_edit_def,
-      icf_is_assign_output_use_def, icf_is_readonly_op_def] >> metis_tac[]
+      icf_is_assign_output_use_def] >> metis_tac[icf_is_readonly_user_op_cong]
 QED
 
 Theorem ricf_located_event_original_occurrence_use:
@@ -187,7 +187,7 @@ Theorem ricf_located_event_original_occurrence_use:
   icf_is_assign_output_use old p \/
   (old.inst_opcode = MCOPY /\ p = 0 /\
     old.inst_id = (ricf_event_copy e (EL b original.fn_blocks)).inst_id) \/
-  (old.inst_opcode = INVOKE /\ icf_is_readonly_op ctx0.icf_rma old p) \/
+  (old.inst_opcode = INVOKE /\ icf_is_readonly_user_op ctx0.icf_functions ctx0.icf_rma old p) \/
   (old.inst_opcode = MCOPY /\
     ricf_prior_erasure ctx0 original log round cb i old)
 Proof

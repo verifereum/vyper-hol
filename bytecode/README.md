@@ -50,6 +50,8 @@ current series contains:
   optimization level.
 - `5515-dse-dalloca-rerun.patch`, vyperlang/vyper#5515 (open): dead store
   elimination keeps a store live across a rerun of its base allocation.
+- `5533-internal-return-address-uses.patch`: internal-return copy forwarding
+  follows vyperlang/vyper#5533 for vyperlang/vyper#4899.
 
 The pin's overlap helpers (`_subscript_read_write_overlap` and the risky-call
 walk in `codegen_venom/expr.py`) serve both rejections. The same check also

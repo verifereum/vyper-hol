@@ -61,15 +61,11 @@ Definition dse_stale_vars_def:
 End
 
 Definition dse_stale_access_ok_def:
-  dse_stale_access_ok stale inst s <=>
-    (!ops off n v.
-       mem_read_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
-       MEM (off,n) (source_memory_read_ranges inst s) /\ n <> 0 ==>
-       v NOTIN stale) /\
-    (!ops off n v.
-       mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
-       MEM (off,n) (source_memory_write_ranges inst s) /\ n <> 0 ==>
-       v NOTIN stale)
+  dse_stale_access_ok stale inst (s : venom_state) <=>
+    (!ops v. mem_read_ops inst = SOME ops /\ ops.iao_ofst = Var v ==>
+             v NOTIN stale) /\
+    (!ops v. mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var v ==>
+             v NOTIN stale)
 End
 
 Definition o2_stale_run_ok_def:
@@ -77,7 +73,7 @@ Definition o2_stale_run_ok_def:
     !stk PG G tn fn inst s hs h.
       frame_history vs C stk PG G tn fn inst s hs h /\
       frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
-        vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s ==>
+        vs C stk PG G tn fn inst s ==>
       dse_stale_access_ok (dse_stale_vars fn PG h) inst s
 End
 
