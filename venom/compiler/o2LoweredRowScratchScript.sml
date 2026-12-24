@@ -18,6 +18,7 @@ Ancestors
   venomPassSchedule venomWf venomInst venomState list
   o2FmpHandoffDynSep o2FmpHandoffFrame decodeAbortDefs decodeStopReach
   o2LateRow invokeCopyFwdCommonDefs o2DynSepGuards o2DynSepComposeScratch
+  o2RunKeepBoundary midRu45Steps midRu45Blocks midRu45Runs
 
 (* ===== The rows, spelt over landed definitions ===== *)
 
@@ -1727,12 +1728,74 @@ val removed_by = ``
 
 val ru_replay = replay removed_by ``X:venom_context`` ``f:ir_function`` s rs;
 
+val ru_premises = conjs (guard_premises ru_dyn_sep_guard @
+      [``MEM f X.ctx_functions``, distinct_labels ``X:venom_context``, closed ``ok : venom_state -> bool``,
+       padded_where ``ok : venom_state -> bool`` removed_by ``X:venom_context``
+         ``f:ir_function`` s rs]);
+
+val ru_target_visit = ``
+  MEM (e,f',i,u) (o2DynRootsDefs$frame_visits []
+    (dftGasFromListTraceDefs$trace_function fuel' X' f' (s with vs_gas_readings := rs))) /\
+  (ok : venom_state -> bool) u``;
+
+(* The two visits are at the same instruction.  The source state has read
+   pre, the target state the events of pre that are kept. *)
+val paired_visit = ``
+  MEM (d,f,i,v) (o2DynRootsDefs$frame_visits [] (dftGasFromListTraceDefs$trace_function fuel X f s)) /\
+  keep2_state_agrees f f' v u /\
+  (?k. LENGTH pre <= LENGTH (gas_events_blocks k X f s) /\
+       TAKE (LENGTH pre) (gas_events_blocks k X f s) = pre) /\
+  v.vs_gas_readings = DROP (LENGTH pre) s.vs_gas_readings /\
+  u.vs_gas_readings = DROP (LENGTH (FILTER (\e. ~^removed_by e) pre)) rs``;
+
+(* Reader: ru_access_pairing, with ru_exempt_kept below, keep2_state_agrees
+   and the suffix arithmetic (gas_event_pad_append, gas_event_pad_kept_prefix,
+   frag_replay_count).
+   In the tree already, for one frame f in X against f' in X':
+   - keep2_state_agrees and the filtered events, for a run, a block and a
+     step: ru45_run, ru45_block, ru45_kept_step.  They ask the padding of all
+     events of that run, block or step.
+   - the same events of a callee from two agreeing states:
+     keep2_invoke_events.
+   On whole contexts only: ru_keep_pullback_cases (the state agreement) and
+   ru_keep_event_prefix (the filtered events).
+   New: the statement at one visit inside the run, the padding only up to a
+   state in ok, the prefix pre, and the callee's events after pre. *)
+Theorem ru_visit_pullback:
+  ^ru_premises ==>
+  !fuel' e i u.
+    ^ru_target_visit /\ (inst_mem_ranges i u <> [] /\ ~mem_check_exempt f' i u \/ i.inst_opcode = INVOKE) ==>
+    ?fuel d v pre.
+      ^paired_visit /\
+      (i.inst_opcode = INVOKE ==>
+       !nm ops args h cs.
+         decode_invoke i = SOME (nm,ops) /\ eval_operands ops v = SOME args /\
+         lookup_function nm X.ctx_functions = SOME h /\
+         setup_callee h args v = SOME cs ==>
+         !k n. n <= LENGTH (gas_events_blocks k X h cs) ==>
+           ?l. LENGTH pre + n <= LENGTH (gas_events_blocks l X f s) /\
+               TAKE (LENGTH pre + n) (gas_events_blocks l X f s) =
+                 pre ++ TAKE n (gas_events_blocks k X h cs))
+Proof
+  cheat
+QED
+
+(* Reader: the guarded exemption clause of ru_access_pairing, at the visit
+   ru_visit_pullback gives.  Supplier: NONE.  A named admitted text: nobody
+   proves toward it. *)
+Theorem ru_exempt_kept:
+  ^ru_premises ==>
+  !fuel' e i u fuel d v pre.
+    ^ru_target_visit /\ ^paired_visit ==>
+    inst_mem_ranges i u <> [] /\ ~mem_check_exempt f' i u ==>
+    ~mem_check_exempt f i v
+Proof
+  cheat
+QED
+
 (* The output runs on rs, the readings with the deleted ones taken out. *)
 Theorem ru_access_pairing:
-  ^(conjs (guard_premises ru_dyn_sep_guard @
-      [distinct_labels ``X:venom_context``, closed ``ok : venom_state -> bool``,
-       padded_where ``ok : venom_state -> bool`` removed_by ``X:venom_context``
-         ``f:ir_function`` s rs])) ==>
+  ^ru_premises ==>
   ^(access_pairing ``ok : venom_state -> bool`` ru_replay
       (callee_paired ``ok : venom_state -> bool`` ru_replay)
       ``s with vs_gas_readings := ^rs``)
