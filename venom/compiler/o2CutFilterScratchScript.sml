@@ -606,7 +606,13 @@ Theorem ru_keep_pulls_back_where:
   ^keep_hyps ==>
   pulls_back_where (K T) (event_replay ^removed C vs vs') F vs vs' C Ck ^keep_pair
 Proof
-  cheat
+  strip_tac >>
+  drule_all_then (ASSUME_TAC o MATCH_MP frame_pullback_rel) ru_keep_pullback_cases >>
+  simp_tac std_ss [pulls_back_where_def,combinTheory.K_THM] >>
+  rpt gen_tac >> strip_tac >>
+  first_x_assum (drule_then mp_tac) >>
+  simp_tac std_ss [pullback_or_stopped_where_def,pullback_at_def,event_replay_def,BETA_THM] >>
+  strip_tac >> metis_tac[]
 QED
 
 (* ru_keep_boundary_run_ok with the shape in place of o2_src_pre, the one part
