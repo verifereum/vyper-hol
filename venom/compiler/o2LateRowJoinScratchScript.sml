@@ -8,6 +8,7 @@ Ancestors
   venomPassSchedule venomPassDispatcher venomFnScheduleRunner irSupply
   fmpRestoreCheck pointerConfinedDefs ptrDiscipline venomInst list
   concretizeStageStatic memLocDefs pred_set
+  o2LateFmp lowerDloadPtrStatic
 
 Theorem o2_ptr_ok_addr_only_at_entry[local]:
   o2_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
@@ -130,7 +131,14 @@ Theorem fmp_lower_late_ptr_row:
                         MEM (Var v) inst.inst_operands ==> v NOTIN fn_pv P fn)) C.ctx_functions ==>
   o2_late_ptr_row C'
 Proof
-  cheat
+  simp[o2_late_ptr_row_def, EVERY_MEM] >> strip_tac >>
+  qexists_tac `P` >> gen_tac >> disch_tac >>
+  drule_all_then strip_assume_tac LIST_REL_MEM_IMP_R >> gvs[] >>
+  drule_then assume_tac lowerDloadPtrStaticTheory.fn_pass_step_input_covers_fn >>
+  qpat_x_assum `fn_pass_step _ _ _ _ _ _` mp_tac >>
+  simp[fn_pass_step_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  irule o2LateFmpTheory.fmp_lower_late_ptr_row_fn >>
+  metis_tac[]
 QED
 
 (* Of the five passes only MakeSSA, at 38, asks the supply fact. *)
