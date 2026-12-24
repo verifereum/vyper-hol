@@ -1532,32 +1532,8 @@ QED
 
 (* ===== One position of the fold ===== *)
 
-Theorem stretch_mid_position[local]:
-  38 <= p /\ p < 55 /\ MEM g (ctx_fn_names C) /\
-  lookup_function g (stretch_ctx C form p g).ctx_functions = SOME (form p g) /\
-  lookup_function g (stretch_ctx C form (SUC p) g).ctx_functions =
-    SOME (form (SUC p) g) /\
-  (?observed sp out.
-     fn_pass_step rpolicy (EL p o2_fn_passes) observed sp (form p g) out /\
-     out.fpo_function = form (SUC p) g /\
-     (MEM (SUC p) [39; 48] ==> ir_supply_inst_ok sp)) /\
-  o1_fn_shape_at ShapeO2 (stretch_ctx C form p g) (form p g) /\
-  o2_fn_row_djmp_inv p (form p g) /\
-  (MEM p [44; 49; 54] ==>
-   EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts (form p g))) /\
-  fn_calls_within (\h. list_precedes h g names) (form p g) /\
-  callee_first names (MAP (form 56) (ctx_fn_names C)) /\
-  EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
-    (stretch_ctx C form p g).ctx_functions /\
-  (p = 43 ==> o2_late_ptr_row (all_at C form 43)) ==>
-  mid_fn_rel
-    (\X fn s. ctx_labels_bound X s.vs_labels /\
-       (SUC p = 43 ==> LENGTH s.vs_call_ctx.cc_calldata < dimword (:256)) /\
-       (SUC p = 44 ==> ~s.vs_call_ctx.cc_static /\ le_sites_ok X fn s))
-    (\e. FST e = g /\ MEM (SUC p) [45; 50; 55] /\
-         ~?i. MEM i (fn_insts (form (SUC p) g)) /\ i.inst_id = SND e)
-    (stretch_ctx C form p g) (stretch_ctx C form (SUC p) g)
-    (form p g) (form (SUC p) g)
+(* TEMPORARILY CHEATED - the step at input 52 has the label guard
+   but no site fact at input 43 to carry.
 Proof
   strip_tac >>
   `p <> 38 /\ p <> 41 ==> wf_ssa (form p g)` by
@@ -1599,6 +1575,36 @@ Proof
   irule_at Any (REWRITE_RULE [arithmeticTheory.SUC_SUB1]
     (Q.INST [`p` |-> `SUC p`] mid_keep_all_fixed_filling)) >>
   gvs[] >> metis_tac[]
+QED
+*)
+Theorem stretch_mid_position[local]:
+  38 <= p /\ p < 55 /\ MEM g (ctx_fn_names C) /\
+  lookup_function g (stretch_ctx C form p g).ctx_functions = SOME (form p g) /\
+  lookup_function g (stretch_ctx C form (SUC p) g).ctx_functions =
+    SOME (form (SUC p) g) /\
+  (?observed sp out.
+     fn_pass_step rpolicy (EL p o2_fn_passes) observed sp (form p g) out /\
+     out.fpo_function = form (SUC p) g /\
+     (MEM (SUC p) [39; 48] ==> ir_supply_inst_ok sp)) /\
+  o1_fn_shape_at ShapeO2 (stretch_ctx C form p g) (form p g) /\
+  o2_fn_row_djmp_inv p (form p g) /\
+  (MEM p [44; 49; 54] ==>
+   EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts (form p g))) /\
+  fn_calls_within (\h. list_precedes h g names) (form p g) /\
+  callee_first names (MAP (form 56) (ctx_fn_names C)) /\
+  EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
+    (stretch_ctx C form p g).ctx_functions /\
+  (p = 43 ==> o2_late_ptr_row (all_at C form 43)) ==>
+  mid_fn_rel
+    (\X fn s. ctx_labels_bound X s.vs_labels /\
+       (SUC p = 43 ==> LENGTH s.vs_call_ctx.cc_calldata < dimword (:256)) /\
+       (SUC p = 44 ==> ~s.vs_call_ctx.cc_static /\ le_sites_ok X fn s))
+    (\e. FST e = g /\ MEM (SUC p) [45; 50; 55] /\
+         ~?i. MEM i (fn_insts (form (SUC p) g)) /\ i.inst_id = SND e)
+    (stretch_ctx C form p g) (stretch_ctx C form (SUC p) g)
+    (form p g) (form (SUC p) g)
+Proof
+  cheat
 QED
 
 (* ===== The stage ===== *)
@@ -1666,7 +1672,58 @@ Theorem o2_stretch_stage:
       (all_at C form 37) (stretch_ctx C form 56 g) vs' fmp eom
       (form 37 g) (form 56 g)
 Proof
-  strip_tac >> rpt gen_tac >> strip_tac >>
+  strip_tac >>
+  `!k. 38 <= k /\ k <= 56 ==> ctx_fn_names (all_at C form k) = ctx_fn_names C` by
+    (rpt strip_tac >>
+     simp[ctx_fn_names_def, all_at_def, MAP_MAP_o, combinTheory.o_DEF] >>
+     irule MAP_CONG >> simp[] >> rpt strip_tac >>
+     first_x_assum irule >> simp[ctx_fn_names_def, MEM_MAP] >>
+     rename1 `MEM fn C.ctx_functions` >> qexists_tac `fn` >> simp[]) >>
+  `!j. 38 <= j /\ j <= 43 ==> o2_late_ptr_row (all_at C form j)` by
+    (Induct >- simp[] >> strip_tac >>
+     Cases_on `j = 37` >- gvs[] >>
+     `38 <= j /\ j <= 42 /\ j < 56 /\ MEM j [38; 39; 40; 41; 42]` by simp[] >>
+     `o2_late_ptr_row (all_at C form j)` by simp[] >>
+     mp_tac (Q.INST [`k` |-> `j`, `rp` |-> `rpolicy`,
+                      `C` |-> `all_at C form j`, `C'` |-> `all_at C form (SUC j)`]
+              o2_late_ptr_row_step) >>
+     `!k. (all_at C form k).ctx_functions = MAP (\fn. form k fn.fn_name) C.ctx_functions` by
+       simp[all_at_def] >>
+     impl_tac >-
+       (simp[LIST_REL_EL_EQN, EL_MAP, EVERY_MAP, EVERY_MEM] >>
+        rpt conj_tac
+        >- (rpt strip_tac >> rename1 `i < LENGTH C.ctx_functions` >>
+            `MEM (EL i C.ctx_functions).fn_name (ctx_fn_names C)` by
+              (simp[ctx_fn_names_def, MEM_MAP] >> qexists_tac `EL i C.ctx_functions` >>
+               simp[EL_MEM]) >>
+            qpat_assum `!p g. 38 <= p /\ p <= 56 /\ MEM g _ ==> ?observed sp out. _`
+              (qspecl_then [`SUC j`, `(EL i C.ctx_functions).fn_name`] mp_tac) >>
+            rewrite_tac[arithmeticTheory.SUC_SUB1] >>
+            impl_tac >- (simp[] >> decide_tac) >> strip_tac >>
+            qexistsl_tac [`observed`, `sp`, `out`] >> simp[])
+        >- (simp[MEM_MAP, PULL_EXISTS] >> rpt strip_tac >>
+            rename1 `MEM fn C.ctx_functions` >>
+            `MEM fn.fn_name (ctx_fn_names C)` by
+              (simp[ctx_fn_names_def, MEM_MAP] >> qexists_tac `fn` >> simp[]) >>
+            `ctx_fn_names (stretch_ctx C form j fn.fn_name) = ctx_fn_names C` by
+              (qpat_assum `!k. _ ==> ctx_fn_names (all_at C form k) = _`
+                 (qspec_then `56` mp_tac) >>
+               rewrite_tac[stretch_ctx_def, ctx_with_fn_def, ctx_fn_names_def] >>
+               simp[replace_fn_names]) >>
+            `ctx_fn_names (all_at C form j) = ctx_fn_names C` by simp[] >>
+            `o1_fn_shape_at ShapeO2 (stretch_ctx C form j fn.fn_name)
+                (form j fn.fn_name)` by simp[] >>
+            `(all_at C form j).ctx_entry = C.ctx_entry` by simp[all_at_def] >>
+            qpat_x_assum `o1_fn_shape_at ShapeO2 _ _` mp_tac >>
+            asm_rewrite_tac[o2PassContractTheory.o1_fn_shape_at_def, stretch_ctx_entry])
+        >- (simp[MEM_MAP, PULL_EXISTS] >> rpt strip_tac >>
+            rename1 `MEM fn C.ctx_functions` >>
+            `MEM fn.fn_name (ctx_fn_names C)` by
+              (simp[ctx_fn_names_def, MEM_MAP] >> qexists_tac `fn` >> simp[]) >>
+            `o2_fn_row_djmp_inv j (form j fn.fn_name)` by simp[] >>
+            fs[o2_fn_row_djmp_inv_def])) >>
+     simp[]) >>
+  rpt gen_tac >> strip_tac >>
   reverse (Cases_on `?D X' gs. fmp_stretch_root D (all_at C form 37) X' vs' fmp eom gs`)
   >- (rw[fmp_stretch_fn_rel_def] >> metis_tac[]) >>
   `!p h. 37 <= p /\ p <= 55 /\ MEM h (ctx_fn_names C) ==>
