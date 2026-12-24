@@ -42,8 +42,7 @@ it does not claim those removed concrete examples were rechecked.
 `tests/fixtures/membership/` contains 40 files: 12 sources, 12 sanitized annotated
 AST/layout inputs, 11 deployment/runtime hex pairs, one compiler rejection
 diagnostic, and four shared inventory/provenance files. The manifest hashes the
-other 39 files. Retained sources, inputs, expected bytes and rejection diagnostics
-are unchanged; only the inventories were filtered to the retained cases.
+other 39 files. The retained sources come from the original corpus.
 
 The independent compiler was first Vyper `0.5.0a4+cd74ce4f`, commit
 `cd74ce4f57e3771aeeab8f061fa3be45bfe8a29c`, with Python 3.11.11 and the six
@@ -51,17 +50,33 @@ dependency versions recorded in `compiler-provenance.json`. Settings are
 experimental codegen, optimization NONE with the O1 Venom pipeline, final assembly
 optimization disabled, Prague, and no bytecode metadata.
 
-The corpus was re-run with Vyper `0.5.0b1` (commit
-`577d2534356903076bb79b5b15ebd4d772994693`) with the same Python, dependencies and
-settings. Every sanitized input, the rejection and eight hex pairs are unchanged.
-`eq_string_lit_same`, `in_mem_dynarray` and `ne_bytes_var` take dynamic calldata
-arguments and gained 0.5.0b1's argument-offset guard (10 bytes per dynamic
-argument), so their hex files and output hashes were replaced.
+The corpus was regenerated at Vyper `0.5.0b3` (commit
+`a620900cf87844f8b8169cad635c121d6843c751`), with the patches recorded in
+`compiler-provenance.json`, using the recorded commands and the same Python,
+dependencies and settings. All 11 deployment/runtime hex pairs are unchanged.
+Two annotated inputs and the rejection's source path changed.
+
+From the repository root, install the patched compiler with uv 0.10.11 and a
+clean Vyper checkout at `VYPER_PIN`:
+
+```sh
+sh bytecode/python-o1-bytecode-fixtures --install .membership-oracle --vyper-repo "$VYPER_REPO"
+. .membership-oracle/venv/bin/activate
+```
+
+Run each witness's `ast.command` and `bytecode.command` from the repository
+root. Merge each AST command's stdout with
+`tests/sanitize_check_contract_json.py`, replacing the absolute and relative
+`tests/fixtures/membership/sources/` directory prefixes (in that order)
+with the empty string. Write the two bytecode lines without their `0x`
+prefixes as `deploy=<hex>` and `runtime=<hex>` in the corresponding hex
+file. For the rejected case, retain stderr. Hash the decoded byte strings
+and sources for the provenance and all 39 other files for the manifest.
 
 `compiler-source-audit.json` records the source hashes of the first compiler.
-`compiler-provenance.json` retains each remaining case's original commands,
-source hash, exit codes and output hashes. `report.json` is an artifact inventory,
-not a record of HOL validation results.
+`compiler-provenance.json` records the current commands, source hashes, exit
+codes and output hashes. The module path is relative to the compiler's
+virtual environment. `report.json` is an artifact inventory.
 
 The comparison theories declare the fixture directory with `holbuild_extra_deps`
 so isolated builds receive and hash their inputs. `membershipParityLib.program`
