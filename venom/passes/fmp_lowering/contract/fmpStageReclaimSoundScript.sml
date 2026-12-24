@@ -20,6 +20,7 @@
  *)
 Theory fmpStageReclaimSound
 Ancestors
+  icfOutputsSingle[qualified,ignore_grammar]
   fmpStageRel ptrStaticDiscipline cfgWf venomWf livenessProofs
   ptrDisciplineEmptyTaint lowerDloadPtrSourceInv lowerDloadPtrRawReachable
   o1PassContract unitMemInv venomExecSemantics venomState contextCodegenRel
@@ -2015,15 +2016,6 @@ Proof
   fs[pre_fmp_syntax_ok_def, EVERY_MEM] >> metis_tac[]
 QED
 
-Theorem fmp_source_single_writer[local]:
-  FILTER (\j. MEM v j.inst_outputs) (fn_insts fn) = [d] /\
-  MEM i (fn_insts fn) /\ MEM v i.inst_outputs ==> i = d
-Proof
-  strip_tac >>
-  `MEM i (FILTER (\j. MEM v j.inst_outputs) (fn_insts fn))` by simp[MEM_FILTER] >>
-  gvs[]
-QED
-
 Theorem fmp_source_mark_next[local]:
   pre_fmp_syntax_ok fn /\ MEM i (fn_insts fn) /\ i.inst_opcode <> ALLOCA /\
   ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
@@ -2053,7 +2045,7 @@ Proof
       drule_all fmp_source_nonalloc_frontier >> simp[]) >>
   rpt strip_tac >>
   Cases_on `MEM v i.inst_outputs`
-  >- (`i = d` by metis_tac[fmp_source_single_writer] >> gvs[]) >>
+  >- (`i = d` by metis_tac[icfOutputsSingleTheory.singleton_output_definition] >> gvs[]) >>
   drule_all venomInstPropsTheory.step_preserves_non_output_vars >>
   metis_tac[]
 QED
@@ -2068,7 +2060,7 @@ Proof
   irule eval_phis_flookup_not_phi_output >>
   qexists_tac `bb.bb_instructions` >> simp[] >> rpt strip_tac >>
   `MEM inst (fn_insts fn)` by metis_tac[fn_insts_def, fn_insts_blocks_MEM, lookup_block_mem] >>
-  `inst = d` by metis_tac[fmp_source_single_writer] >> gvs[]
+  `inst = d` by metis_tac[icfOutputsSingleTheory.singleton_output_definition] >> gvs[]
 QED
 
 Theorem fmp_source_entry_vars[local]:
@@ -2163,7 +2155,7 @@ Resume fmp_source_reachable_mark_bound[ret]:
         (strip_tac >>
          `MEM f.cf_inst (fn_insts f.cf_fn)` by
            metis_tac[contextActiveInstPropsTheory.active_inst_mem_fn_insts] >>
-         `f.cf_inst = d` by metis_tac[fmp_source_single_writer] >> gvs[]) >>
+         `f.cf_inst = d` by metis_tac[icfOutputsSingleTheory.singleton_output_definition] >> gvs[]) >>
       `lookup_var v f.cf_state = SOME a` by metis_tac[] >>
       metis_tac[]) >>
   rpt strip_tac >>

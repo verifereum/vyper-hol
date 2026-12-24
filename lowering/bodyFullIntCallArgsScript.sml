@@ -6943,42 +6943,6 @@ Proof
   full_simp_tac bool_ss [arithmeticTheory.MULT_CLAUSES] >> decide_tac
 QED
 
-Theorem args_internal_entry_extends[local]:
-  compile_internal_function ce params has_rb nr key trans view ctor ilen
-    ss rt entry = ((),final) ==>
-  ?ce2 rpc imm after.
-    compile_internal_function_entry ce params has_rb ctor ilen rt entry =
-      ((ce2,rpc,imm),after) /\
-    cs_extends after final
-Proof
-  simp[intCallCalleeTheory.compile_internal_function_entry_factorization,
-       comp_bind_def, comp_ignore_bind_def, comp_return_def, comp_get_def] >>
-  rpt (pairarg_tac >> gvs[]) >>
-  rename1 `compile_internal_function_entry _ _ _ _ _ _ _ = (pack,_)` >>
-  PairCases_on `pack` >> gvs[] >> strip_tac >>
-  rpt (goal_assum (drule_at Any)) >>
-  Cases_on `nr` >> gvs[comp_bind_def, comp_return_def] >>
-  rpt (pairarg_tac >> gvs[]) >>
-  drule (SRULE [cs_appends_def] entryCompileIntervalsTheory.cs_appends_stmts) >>
-  strip_tac >>
-  qmatch_asmsub_rename_tac `block_is_terminated body_end` >>
-  Cases_on `block_is_terminated body_end` >> gvs[comp_bind_def, comp_return_def] >>
-  rpt (pairarg_tac >> gvs[]) >>
-  Cases_on `rt` >> gvs[] >>
-  TRY (qpat_assum `compile_nonreentrant_lock _ _ _ _ = _`
-    (mp_then Any assume_tac (SRULE [cs_appends_def]
-      (cj 1 entryCompileIntervalsTheory.cs_appends_nonreentrant)))) >>
-  TRY (qpat_assum `compile_nonreentrant_unlock _ _ _ _ = _`
-    (mp_then Any assume_tac (SRULE [cs_appends_def]
-      (cj 2 entryCompileIntervalsTheory.cs_appends_nonreentrant)))) >>
-  TRY (qpat_assum `emit_inst _ _ _ _ = _`
-    (mp_then Any assume_tac (SRULE [cs_appends_def]
-      (cj 1 cs_appends_emit_helpers)))) >>
-  POP_ASSUM_LIST (fn ths =>
-    MAP_EVERY assume_tac (List.filter (can (match_term ``cs_extends x y``) o concl) ths)) >>
-  metis_tac[cs_extends_trans]
-QED
-
 Theorem args_internal_materialization_room[local]:
   compile_internal_function ce params has_rb nr key trans view ctor ilen
     ss rt entry = ((),final) /\
@@ -6989,7 +6953,7 @@ Theorem args_internal_materialization_room[local]:
   setup.vs_alloca_next + internal_stack_size ce params < dimword (:256)
 Proof
   strip_tac >>
-  drule_then strip_assume_tac args_internal_entry_extends >>
+  drule_then strip_assume_tac intCallCalleeTheory.internal_function_entry_cut >>
   drule_then strip_assume_tac intCallPrologueStagesTheory.compile_internal_function_entry_stages >>
   drule_all entryInternalPrologueAppendTheory.cs_extends_internal_entry_stages >> strip_tac >>
   `cs_extends entry rb_end /\ cs_extends args_end final` by

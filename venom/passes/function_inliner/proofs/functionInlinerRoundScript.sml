@@ -9,6 +9,7 @@ Ancestors
   ptrDiscipline unitShapeDefs fcgDefs venomExecSemantics venomWf venomState list
   functionInlinerSiteShape functionInlinerSitePtr functionInlinerSnapshotScan
   functionInlinerSnapshotCalls functionInlinerSnapshotGraph
+  functionInlinerSnapshotFoldShape[qualified,ignore_grammar]
   o1FnScheduleDecompHelpers
   fcgAnalysisProps venomInst venomFnInstsProofs fmpAnalysisProps relation
   ctxLookupAgreeHelpers
@@ -26,53 +27,12 @@ Proof
   metis_tac[EVERY_MEM, wf_function_def]
 QED
 
-Theorem pending_invoke_snapshot[local]:
-  ctx_wf G ==>
-  (pending_invoke G k i <=> MEM i (fcg_get_call_sites (fcg_analyze G) k))
-Proof
-  strip_tac >> eq_tac
-  >- (simp[pending_invoke_def, reachable_ctx_def, MEM_FILTER] >> strip_tac >>
-      `lookup_function fn.fn_name G.ctx_functions = SOME fn` by
-        metis_tac[ctx_wf_lookup_function_self] >>
-      drule_all_then ACCEPT_TAC fcg_analyze_call_sites_complete) >>
-  strip_tac >> drule_all fcg_analyze_call_sites_sound >>
-  simp[pending_invoke_def, reachable_ctx_def, MEM_FILTER] >>
-  metis_tac[lookup_function_name, venomInstTheory.lookup_function_MEM]
-QED
-
-Theorem snapshot_ids_distinct[local]:
-  ctx_wf G /\ ctx_inst_ids_distinct G ==>
-  ALL_DISTINCT (MAP (\i. i.inst_id) (fcg_get_call_sites (fcg_analyze G) k))
-Proof
-  strip_tac >> irule ALL_DISTINCT_MAP_INJ >>
-  simp[fcg_analyze_call_sites_distinct, GSYM pending_invoke_snapshot] >>
-  simp[pending_invoke_def, reachable_ctx_def, MEM_FILTER] >>
-  metis_tac[source_instruction_unique]
-QED
-
 Theorem pending_invoke_not_entry[local]:
   inliner_shape_ok G /\ pending_invoke G k i ==> G.ctx_entry <> SOME k
 Proof
   simp[pending_invoke_def] >> strip_tac >>
   `(reachable_ctx G).ctx_entry = G.ctx_entry` by simp[reachable_ctx_def] >>
   fs[inliner_shape_ok_def] >> metis_tac[]
-QED
-
-Theorem no_pending_invoke_unreachable[local]:
-  ctx_wf G /\ G.ctx_entry <> SOME k /\ (!i. ~pending_invoke G k i) ==>
-  ~fcg_is_reachable (fcg_analyze G) k
-Proof
-  rpt strip_tac >> drule_all fcg_analyze_reachable_sound >> strip_tac >>
-  `?caller. fcg_path G entry_name caller /\ fn_directly_calls G caller k`
-    by (simp[fcg_path_def] >> fs[fcg_path_def] >> metis_tac[RTC_CASES2]) >>
-  fs[fn_directly_calls_def] >>
-  `MEM caller (ctx_fn_names G)` by
-    metis_tac[lookup_function_mem, ctx_fn_names_def] >>
-  `fcg_is_reachable (fcg_analyze G) caller` by
-    metis_tac[fcg_analyze_reachable_complete, fcg_path_def] >>
-  qpat_x_assum `!i. ~pending_invoke G k i` mp_tac >>
-  simp[pending_invoke_def, reachable_ctx_def, MEM_FILTER] >>
-  metis_tac[lookup_function_name, venomInstTheory.lookup_function_MEM]
 QED
 
 (* A pending call supplies a reachable callee, even at the last site. *)
@@ -154,7 +114,7 @@ Proof
   ntac 2 gen_tac >> Induct >> simp[FOLDL]
   >- (rpt gen_tac >> strip_tac >> gvs[] >>
       drule candidate_shape_index_facts >> strip_tac >>
-      simp[] >> irule no_pending_invoke_unreachable >> simp[]) >>
+      simp[] >> irule functionInlinerSnapshotFoldShapeTheory.no_pending_invoke_unreachable >> simp[]) >>
   rpt gen_tac >> strip_tac >>
   rename1 `!i. pending_invoke G callee.fn_name i <=> i = site \/ MEM i sites` >>
   rename1 `inline_ptr_ok P writes (reachable_ctx G)` >>
@@ -181,7 +141,7 @@ Proof
   drule select_inline_candidate_snapshot >> strip_tac >>
   qpat_x_assum `fcg_get_call_sites _ _ <> []` mp_tac >>
   Cases_on `fcg_get_call_sites (fcg_analyze C) name` >> gvs[] >>
-  metis_tac[pending_invoke_snapshot, pending_invoke_not_entry, MEM]
+  metis_tac[functionInlinerSnapshotFoldShapeTheory.pending_invoke_snapshot, pending_invoke_not_entry, MEM]
 QED
 
 (* Inlining any non-entry callee preserves the rest of the reachable graph's
@@ -222,7 +182,7 @@ Proof
   gvs[] >> rename1 `inline_ptr_ok P writes (reachable_ctx C)` >>
   drule candidate_snapshot_fold_shape >>
   disch_then (qspecl_then [`P`, `writes`] mp_tac) >>
-  simp[snapshot_ids_distinct, pending_invoke_snapshot, fcg_is_reachable_def]
+  simp[functionInlinerSnapshotFoldShapeTheory.snapshot_ids_distinct, functionInlinerSnapshotFoldShapeTheory.pending_invoke_snapshot, fcg_is_reachable_def]
 QED
 
 Theorem inline_candidate_shape:

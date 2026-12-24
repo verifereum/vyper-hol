@@ -67,6 +67,7 @@ Ancestors
   o2LatePhiElim[qualified,ignore_grammar] o2LateSccp[qualified,ignore_grammar]
   o2LateSimplifyCfg[qualified,ignore_grammar] o2LateMemMerge[qualified,ignore_grammar]
   o2RunRemoveUnusedKeepGas[qualified,ignore_grammar]
+  o2PinWalkInput[qualified,ignore_grammar]
   (* O2 per-function walk step contracts *)
   o2WalkAlgebraicContracts[qualified,ignore_grammar]
   o2WalkCfgContracts[qualified,ignore_grammar]

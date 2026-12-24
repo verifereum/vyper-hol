@@ -163,17 +163,6 @@ Proof
   disch_then (qspecl_then [`ks`, `(F,ctx,bb)`] mp_tac) >> simp[]
 QED
 
-Theorem no_params_carry[local]:
-  ^block_carry bb bb' /\ no_param_insts bb.bb_instructions ==>
-  no_param_insts bb'.bb_instructions
-Proof
-  BETA_TAC >> simp[no_param_insts_def, EVERY_MEM, GSYM FILTER_EQ_NIL] >>
-  rpt strip_tac >>
-  `^param_lits bb.bb_instructions` by
-    fs[EVERY_MEM, FILTER_EQ_NIL] >>
-  fs[EVERY_MEM] >> metis_tac[]
-QED
-
 Theorem layout_map_blocks:
   (!bb. MEM bb f.fn_blocks /\ ^param_lits bb.bb_instructions ==>
       ^list_carry bb.bb_instructions (edit bb).bb_instructions) /\
@@ -200,6 +189,17 @@ Proof
   fs[MEM_FILTER] >> metis_tac[]
 QED
 
+Theorem no_params_carry[local]:
+  ^block_carry bb bb' /\ no_param_insts bb.bb_instructions ==>
+  no_param_insts bb'.bb_instructions
+Proof
+  BETA_TAC >> simp[no_param_insts_def, EVERY_MEM, GSYM FILTER_EQ_NIL] >>
+  rpt strip_tac >>
+  `^param_lits bb.bb_instructions` by
+    fs[EVERY_MEM, FILTER_EQ_NIL] >>
+  fs[EVERY_MEM] >> metis_tac[]
+QED
+
 Theorem layout_related_blocks[local]:
   param_layout_ok fn /\ LIST_REL ^block_carry fn.fn_blocks blocks ==>
   param_layout_ok (fn with fn_blocks := blocks)
@@ -212,6 +212,19 @@ Proof
   irule (BETA_RULE no_params_carry) >> qexists_tac `EL n t` >>
   qpat_x_assum `EVERY _ t` (mp_tac o REWRITE_RULE [EVERY_EL]) >>
   fs[LIST_REL_EL_EQN] >> simp[]
+QED
+
+val layout_carry = ``\src dst. param_layout_ok dst /\
+  ^param_filter (fn_entry_insts dst) = ^param_filter (fn_entry_insts src)``
+
+Triviality layout_related_blocks_with_params:
+  param_layout_ok fn /\ LIST_REL ^block_carry fn.fn_blocks blocks ==>
+  ^layout_carry fn (fn with fn_blocks := blocks)
+Proof
+  BETA_TAC >> strip_tac >> conj_tac >- metis_tac[layout_related_blocks] >>
+  Cases_on `fn.fn_blocks` >> Cases_on `blocks` >>
+  gvs[param_layout_ok_def, fn_entry_insts_def, entry_block_def] >>
+  metis_tac[BETA_RULE canonical_filter_literals]
 QED
 
 Theorem forwarding_function_fold_carry[local]:
@@ -237,11 +250,11 @@ Proof
   fs[APPEND_ASSOC_CONS]
 QED
 
-Theorem ircf_transform_param_layout:
-  param_layout_ok fn ==> param_layout_ok (ircf_transform_function fn_meta fns rma fn)
+Theorem ircf_transform_entry_params:
+  param_layout_ok fn ==> ^layout_carry fn (ircf_transform_function fn_meta fns rma fn)
 Proof
-  strip_tac >> simp[ircf_transform_function_def] >> pairarg_tac >> simp[] >>
-  irule (BETA_RULE layout_related_blocks) >> simp[] >>
+  BETA_TAC >> strip_tac >> simp[ircf_transform_function_def] >> pairarg_tac >> simp[] >>
+  irule (BETA_RULE layout_related_blocks_with_params) >> simp[] >>
   `MAP (\k. EL k fn.fn_blocks) (COUNT_LIST (LENGTH fn.fn_blocks)) = fn.fn_blocks` by
     (simp[MAP_COUNT_LIST] >> irule GENLIST_EL >> simp[]) >>
   mp_tac (Q.SPECL [
@@ -253,11 +266,17 @@ Proof
   simp[] >> impl_tac >- simp[BETA_RULE ircf_block_carry] >> simp[]
 QED
 
-Theorem ricf_step_param_layout[local]:
-  param_layout_ok fn ==> param_layout_ok (SND (SND (ricf_function_step rule ctx fn)))
+Theorem ircf_transform_param_layout:
+  param_layout_ok fn ==> param_layout_ok (ircf_transform_function fn_meta fns rma fn)
 Proof
-  strip_tac >> simp[ricf_function_step_def] >> pairarg_tac >> simp[] >>
-  irule (BETA_RULE layout_related_blocks) >> simp[] >>
+  metis_tac[BETA_RULE ircf_transform_entry_params]
+QED
+
+Triviality ricf_step_entry_params:
+  param_layout_ok fn ==> ^layout_carry fn (SND (SND (ricf_function_step rule ctx fn)))
+Proof
+  BETA_TAC >> strip_tac >> simp[ricf_function_step_def] >> pairarg_tac >> simp[] >>
+  irule (BETA_RULE layout_related_blocks_with_params) >> simp[] >>
   `MAP (\k. EL k fn.fn_blocks) (COUNT_LIST (LENGTH fn.fn_blocks)) = fn.fn_blocks` by
     (simp[MAP_COUNT_LIST] >> irule GENLIST_EL >> simp[]) >>
   mp_tac (Q.SPECL [
@@ -269,20 +288,26 @@ Proof
   simp[] >> impl_tac >- simp[BETA_RULE ricf_block_carry] >> simp[]
 QED
 
-Theorem ricf_transform_param_layout:
-  param_layout_ok fn ==> param_layout_ok (ricf_transform_function rule fn_meta fns rma fn)
+Theorem ricf_transform_entry_params:
+  param_layout_ok fn ==> ^layout_carry fn (ricf_transform_function rule fn_meta fns rma fn)
 Proof
-  strip_tac >> simp[ricf_transform_function_def] >>
+  BETA_TAC >> strip_tac >> simp[ricf_transform_function_def] >>
   qmatch_goalsub_abbrev_tac `OWHILE G step_fn (T,ctx0,fn)` >>
   Cases_on `OWHILE G step_fn (T,ctx0,fn)` >> simp[] >>
   PairCases_on `x` >> simp[] >>
   mp_tac (OWHILE_INV_IND
     |> INST_TYPE [alpha |-> ``:bool # icf_ctx # ir_function``]
-    |> Q.INST [`P` |-> `\(c,ctx,cur_fn). param_layout_ok cur_fn`]
+    |> Q.INST [`P` |-> `\(c,ctx,cur_fn). ^layout_carry fn cur_fn`]
     |> Q.SPECL [`G`, `step_fn`, `(T,ctx0,fn)`]) >>
   impl_tac
   >- (simp[] >> rpt strip_tac >> PairCases_on `x` >>
       fs[Abbr `step_fn`, pairTheory.UNCURRY] >>
-      simp[ricf_step_param_layout]) >>
+      drule (BETA_RULE ricf_step_entry_params) >> strip_tac >> simp[]) >>
   disch_then (qspec_then `(x0,x1,x2)` mp_tac) >> simp[]
+QED
+
+Theorem ricf_transform_param_layout:
+  param_layout_ok fn ==> param_layout_ok (ricf_transform_function rule fn_meta fns rma fn)
+Proof
+  metis_tac[BETA_RULE ricf_transform_entry_params]
 QED
