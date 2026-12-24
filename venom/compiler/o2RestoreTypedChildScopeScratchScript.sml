@@ -1955,6 +1955,108 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
+Triviality stage_counter_trans:
+  !a b c : compile_state. a.cs_next_var <= b.cs_next_var /\
+    b.cs_next_var <= c.cs_next_var ==> a.cs_next_var <= c.cs_next_var
+Proof
+  metis_tac[arithmeticTheory.LESS_EQ_TRANS]
+QED
+
+Triviality stage_latch_names:
+  end_slot_loop slot_loop sc' = ((),sf) /\ not_fresh_at sc (FST slot_loop) ==>
+  EVERY (shape_inst_names (\v. not_fresh_at sc v \/ ~not_fresh_at sc' v))
+    (added_insts sc' sf)
+Proof
+  strip_tac >> drule_then strip_assume_tac typed_stage_latch_writers >>
+  `~not_fresh_at sc' (STRING #"%" (toString sc'.cs_next_var))` by
+    simp[not_fresh_at_def, ASCIInumbersTheory.toString_inj] >>
+  simp[EVERY_MEM, shape_inst_names_def] >> metis_tac[]
+QED
+
+Triviality stage_scoped_inputs:
+  shape_mode_extends (K T) F internal LP st sf /\
+  loweringShapeProps$cenv_shape_mode_ok (K T) F st ce /\
+  plain_operand (K T) st dst /\ (!v. not_fresh_at st v ==> P v) ==>
+  loweringShapeProps$cenv_shape_mode_ok P F sf ce /\ plain_operand P sf dst
+Proof
+  strip_tac >>
+  `!op. plain_operand (K T) st op ==> plain_operand P sf op` by
+    (rpt strip_tac >> drule_all_then assume_tac plain_operand_mono_mode >>
+     fs[plain_operand_def]) >>
+  `!op. retpc_operand (K T) st op ==> retpc_operand P sf op` by
+    (rpt strip_tac >> drule_all_then assume_tac retpc_operand_mono_mode >>
+     gvs[retpc_operand_def]) >>
+  `!loc. loc_shape_ok (K T) st loc ==> loc_shape_ok P sf loc` by
+    (Cases >> simp[loweringShapePropsTheory.loc_shape_ok_def]) >>
+  fs[loweringShapePropsTheory.cenv_shape_mode_ok_def] >>
+  BasicProvers.every_case_tac >> gvs[] >> metis_tac[]
+QED
+
+Triviality stage_slot_prefix_reads:
+  begin_slot_loop tag count_op a = (slot_loop,b) /\ (!v. count_op = Var v ==> not_fresh_at a v) ==>
+  not_fresh_at b (FST slot_loop) /\
+  !i v. MEM i (added_insts a b) /\ MEM (Var v) i.inst_operands ==> not_fresh_at b v
+Proof
+  simp[begin_slot_loop_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
+    emit_inst_def, emit_op_def, emit_def, new_block_def, fresh_label_def,
+    fresh_var_def, fresh_id_def] >> strip_tac >> gvs[] >>
+  simp[added_insts_def, state_insts_def, all_blocks_def,
+    rich_listTheory.DROP_APPEND, DROP_LENGTH_TOO_LONG,
+    DECIDE ``!x y n:num. x + y - (x + (y + n)) = 0``] >>
+  gvs[mk_inst_def, not_fresh_at_def, ASCIInumbersTheory.toString_inj] >>
+  rpt strip_tac >> gvs[ASCIInumbersTheory.toString_inj] >> decide_tac
+QED
+
+Triviality typed_stage_prefix_reads:
+  ^typed_stage_site ce src sty elem sa scratch sf fn opening a mids closing r
+    src_base off src_elem dst_elem sc sc' /\ (!v. src = Var v ==> not_fresh_at sa v) ==>
+  (!v. scratch = Var v ==> not_fresh_at sc v) /\
+  !i v. MEM i (added_insts sa sc) /\ MEM (Var v) i.inst_operands ==> not_fresh_at sc v
+Proof
+  simp_tac bool_ss [] >> strip_tac >> stage_prefix_ranges_tac >>
+  drule_all_then strip_assume_tac added_insts_emit_void >>
+  rpt (qpat_x_assum `^stage_range _ _` (strip_assume_tac o BETA_RULE)) >>
+  rpt (qpat_x_assum `cs_extends _ _ /\ _` strip_assume_tac) >>
+  rename1 `begin_slot_loop "typed_elem_copy" cnt before_loop = (slot_loop,loop_body)` >>
+  `!v. cnt = Var v ==> not_fresh_at before_loop v` by
+    (rpt strip_tac >> gvs[] >> metis_tac[not_fresh_at_mono, arithmeticTheory.LESS_EQ_TRANS]) >>
+  drule_all_then strip_assume_tac stage_slot_prefix_reads >>
+  EVERY (map (fn (a,b) => mp_tac (Q.SPECL [a,b,`sc`] cs_extends_trans) >>
+    impl_tac >- asm_rewrite_tac[] >> disch_tac >>
+    mp_tac (Q.SPECL [a,b,`sc`] stage_counter_trans) >>
+    impl_tac >- asm_rewrite_tac[] >> disch_tac >>
+    stage_suffix_split a b `sc`)
+    (rev [(`sa`,`after_load`),(`after_load`,`after_mul`),(`after_mul`,`before_alloc`),
+     (`before_alloc`,`after_alloc`),(`after_alloc`,`after_read`),(`after_read`,`after_store`),
+     (`after_store`,`after_src_base`),(`after_src_base`,`before_loop`),(`before_loop`,`loop_body`),
+     (`loop_body`,`after_off`),(`after_off`,`after_dst_off`),(`after_dst_off`,`after_src_elem`)])) >>
+  EVERY (map (fn (opn,t) => qpat_assum (opn @ [QUOTE " = Var _"]) (fn eq =>
+    SUBGOAL_THEN (mk_comb (Term `not_fresh_at sc`, rand (rhs (concl eq)))) assume_tac >-
+    (irule not_fresh_at_mono >> qexists_tac t >> asm_rewrite_tac[])))
+    [(`len`,`after_load`),(`payload`,`after_mul`),(`bytes`,`before_alloc`),
+     (`scratch`,`after_alloc`),(`cnt`,`after_read`),(`src_base`,`after_src_base`),
+     (`dst_base`,`before_loop`),(`off`,`after_off`),(`dst_off`,`after_dst_off`),
+     (`src_elem`,`after_src_elem`)]) >>
+  `not_fresh_at sc (FST slot_loop) /\ (!v. src = Var v ==> not_fresh_at sc v) /\
+    (!i v. MEM i (added_insts before_loop loop_body) /\ MEM (Var v) i.inst_operands ==>
+      not_fresh_at sc v)` by
+    metis_tac[not_fresh_at_mono] >>
+  conj_tac >- (qpat_assum `scratch = Var _` (fn eq =>
+    mp_tac eq >> qpat_assum [QUOTE "not_fresh_at sc ", ANTIQUOTE (rand (rhs (concl eq)))] mp_tac) >>
+    POP_ASSUM_LIST (K ALL_TAC) >> simp[]) >>
+  simp[mk_inst_def, MEM_APPEND] >> rpt strip_tac >>
+  qpat_x_assum `MEM (Var _) _.inst_operands` mp_tac >>
+  asm_simp_tac (srw_ss ()) [] >>
+  rpt strip_tac >>
+  FIRST [qpat_x_assum `v = _` (fn th => SUBST1_TAC th) >> first_assum ACCEPT_TAC,
+    qpat_assum `!v. src = Var v ==> not_fresh_at sc v` (qspec_then `v` mp_tac) >>
+    asm_rewrite_tac[EQ_SYM_EQ] >> NO_TAC,
+    qpat_assum `!i v. MEM i (added_insts before_loop loop_body) /\ _ ==> _`
+      (fn th => qpat_assum `MEM i (added_insts before_loop loop_body)` (fn pos =>
+        qpat_assum `MEM (Var v) i.inst_operands` (fn use =>
+          ACCEPT_TAC (MATCH_MP (Q.SPECL [`i`,`v`] th) (CONJ pos use)))))]
+QED
+
 Theorem typed_child_full_window_fence:
   ^typed_child_in_extend ce dst loc elem cap sty vv st st' fn opening a mids closing r root
     src_base off src_elem dst_elem sc sc' /\
@@ -1965,7 +2067,96 @@ Theorem typed_child_full_window_fence:
   (!i x. MEM i (added_insts sc sc') /\ MEM (Var x) i.inst_operands ==>
     not_fresh_at sc x \/ x IN ^child_outputs sc sc')
 Proof
-  cheat
+  disch_then (CONJUNCTS_THEN2 (strip_assume_tac o BETA_RULE) assume_tac) >>
+  `compile_state_ok sa /\ peak_copy_step st sa` by
+    (drule_all_then assume_tac peak_unwrap_copy_step >> fs[peak_copy_step_def, peak_emit_step_def]) >>
+  `^typed_stage_site ce src sty elem sa (Var root) sf fn opening a mids closing r
+    src_base off src_elem dst_elem sc sc'` by
+    (BETA_TAC >> asm_rewrite_tac[] >>
+     qexistsl_tac [`len`,`payload`,`bytes`,`count'`,`dst_base`,`dst_off`,`after_load`,`after_mul`,
+       `before_alloc`,`after_alloc`,`after_read`,`after_store`,`after_src_base`,`before_loop`,
+       `loop'`,`loop_body`,`after_off`,`after_dst_off`,`after_src_elem`] >> asm_rewrite_tac[]) >>
+  drule_all_then strip_assume_tac typed_stage_state_cuts >>
+  reverse conj_tac
+  >- (mp_tac (Q.INST [`scratch` |-> `Var root`] typed_stage_fence_inside) >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_then ACCEPT_TAC) >>
+  `cs_extends st sa /\ st.cs_next_var <= sa.cs_next_var` by fs[peak_copy_step_def, peak_emit_step_def] >>
+  `cs_extends sa sc /\ sa.cs_next_var <= sc.cs_next_var` by
+    (qpat_assum `^stage_range sa sc` (strip_assume_tac o BETA_RULE) >> asm_rewrite_tac[]) >>
+  `cs_extends st sc /\ st.cs_next_var <= sc.cs_next_var` by
+    metis_tac[cs_extends_trans, arithmeticTheory.LESS_EQ_TRANS] >>
+  `!v. v IN ^child_outputs sc sc' ==> ~not_fresh_at sc v /\ not_fresh_at sc' v` by
+    (simp_tac (srw_ss ()) [] >> metis_tac[peak_copy_output_interval]) >>
+  `shape_state sa /\ plain_operand (K T) sa src /\
+    shape_mode_extends (K T) F F compiler_label st sa` by
+    (qspecl_then [`ce`,`vv`,`F`] mp_tac
+        (Q.INST [`static` |-> `F`,`VP` |-> `K T`] loweringShapePropsTheory.unwrap_value_shape_mode) >>
+     simp_tac bool_ss [shape_mode_step_def] >> disch_then (qspecl_then [`st`,`src`,`sa`] mp_tac) >>
+     `value_shape_ok (K T) st vv` by
+       (qpat_assum `value_shape_ok (not_fresh_at st) st vv` mp_tac >>
+        POP_ASSUM_LIST (K ALL_TAC) >> Cases_on `vv` >>
+        simp[loweringShapePropsTheory.value_shape_ok_def, plain_operand_def, EVERY_MEM] >> metis_tac[]) >>
+     asm_simp_tac bool_ss [shape_fresh_names_unrestricted]) >>
+  `!v. src = Var v ==> not_fresh_at sa v` by (Cases_on `src` >> fs[plain_operand_def]) >>
+  drule_all_then strip_assume_tac typed_stage_prefix_reads >>
+  `!i x. MEM i (added_insts st sc) /\ MEM (Var x) i.inst_operands ==> not_fresh_at sc x` by
+    (drule_all_then SUBST1_TAC added_insts_append >> simp[MEM_APPEND] >>
+     map_every (fn q => qpat_assum q mp_tac)
+       [`shape_state sa`,`sa.cs_next_var <= sc.cs_next_var`,`!i v. MEM i (added_insts sa sc) /\ _ ==> _`] >>
+     POP_ASSUM_LIST (K ALL_TAC) >> simp[shape_state_def, shape_base_state_def, added_insts_def] >>
+     metis_tac[rich_listTheory.MEM_DROP_IMP, not_fresh_at_mono]) >>
+  qabbrev_tac `P = \v. not_fresh_at sc v \/ ~not_fresh_at sc' v` >>
+  `shape_state sf /\ plain_operand (K T) sf (Var root) /\
+    shape_mode_extends (K T) F F compiler_label sa sf` by
+    (mp_tac (Q.SPECL [`sa`,`Var root`,`sf`] (SIMP_RULE bool_ss [shape_mode_step_def]
+       (Q.INST [`cenv` |-> `ce`,`src_ty` |-> `sty`,`elem_ty` |-> `elem`,
+         `VP` |-> `K T`,`internal` |-> `F`] loweringShapePropsTheory.stage_extend_source_ready_shape))) >>
+     asm_simp_tac bool_ss [shape_fresh_names_unrestricted] >> strip_tac >> asm_rewrite_tac[]) >>
+  `shape_mode_extends (K T) F F compiler_label st sf` by metis_tac[shape_extends_trans_mode] >>
+  `plain_operand (K T) st dst /\ (!v. not_fresh_at st v ==> P v)` by
+    (map_every (fn q => qpat_assum q mp_tac) [`plain_operand _ st dst`,`st.cs_next_var <= sc.cs_next_var`] >>
+     simp_tac (srw_ss()) [Abbr `P`, plain_operand_def] >>
+     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[not_fresh_at_mono]) >>
+  drule_all_then strip_assume_tac stage_scoped_inputs >>
+  `cs_extends sc' sf /\ sc'.cs_next_var <= sf.cs_next_var` by fs[ci_mono_def] >>
+  `plain_operand P sf (Var root) /\ shape_fresh_names P sf` by
+    (simp[Abbr `P`, plain_operand_def, shape_fresh_names_def] >>
+     fs[plain_operand_def] >> metis_tac[not_fresh_at_mono, venomStateTheory.operand_11]) >>
+  drule_all_then strip_assume_tac peak_extend_finisher_names >>
+  `not_fresh_at sc (FST loop')` by
+    (map_every (fn q => qpat_assum q (mp_tac o CONJUNCT2 o MATCH_MP
+       placeMemoryCodeLayoutTheory.emit_op_next_var))
+       [`emit_op MUL _ loop_body = _`,`emit_op MUL _ after_off = _`,
+        `emit_op ADD _ after_dst_off = _`,`emit_op ADD _ after_src_elem = _`] >>
+     qpat_assum `begin_slot_loop _ _ before_loop = _` mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[begin_slot_loop_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
+       emit_inst_def, emit_op_def, emit_def, new_block_def, fresh_label_def, fresh_var_def, fresh_id_def] >>
+     strip_tac >> gvs[not_fresh_at_def, ASCIInumbersTheory.toString_inj] >> decide_tac) >>
+  drule_all_then assume_tac stage_latch_names >>
+  `^stage_range st sc` by
+    (irule stage_range_append >> qexists_tac `sa` >> simp_tac bool_ss [] >>
+     asm_rewrite_tac[] >> metis_tac[peak_copy_output_interval]) >>
+  `EVERY (shape_inst_names P) (added_insts st sc)` by
+    (qpat_assum `^stage_range st sc` (mp_tac o BETA_RULE) >>
+     qpat_assum `!i x. MEM i (added_insts st sc) /\ _ ==> _` mp_tac >>
+     simp_tac (srw_ss()) [Abbr `P`, EVERY_MEM, shape_inst_names_def] >>
+     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
+  `cs_extends sc sc' /\ sc.cs_next_var <= sc'.cs_next_var` by fs[peak_copy_step_def, peak_emit_step_def] >>
+  `cs_extends sc' st' /\ cs_extends sc st' /\ sc'.cs_next_var <= st'.cs_next_var` by
+    metis_tac[cs_extends_trans, stage_counter_trans] >>
+  EVERY (map (fn (a,b) => stage_suffix_split a b `st'`) [(`st`,`sc`),(`sc`,`sc'`),(`sc'`,`sf`)]) >>
+  rpt gen_tac >> strip_tac >> Cases_on `MEM i (added_insts st st')`
+  >- (qpat_assum `added_insts st st' = _`
+        (fn eq => qpat_x_assum `MEM i (added_insts st st')` (mp_tac o REWRITE_RULE [eq,MEM_APPEND])) >>
+      fs[EVERY_MEM, shape_inst_names_def, Abbr `P`] >> metis_tac[]) >>
+  qpat_assum `!i. MEM i (fn_insts fn) /\ ~MEM i _ ==> _`
+    (qspec_then `i` mp_tac) >> impl_tac >- asm_rewrite_tac[] >>
+  simp_tac bool_ss [shape_inst_names_def, EVERY_MEM] >>
+  map_every (fn tm => qpat_assum tm mp_tac)
+    [`!v. v IN ^child_outputs sc sc' ==> _`,
+     `st.cs_next_var <= sc.cs_next_var`, `sc'.cs_next_var <= st'.cs_next_var`] >>
+  POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[not_fresh_at_mono]
 QED
 
 Theorem extend_capacity_quartet_in_function:
