@@ -125,11 +125,16 @@ Proof
     (irule walk_block_relation_cfg >>
      qexists_tac `bo_block_rel fn` >> fs[Excl "isPREFIX"]) >>
   `first_block_no_phi dst` by
-    (Cases_on `fn.fn_blocks` >> Cases_on `bs` >>
-     fs[first_block_no_phi_def, EVERY_MEM, Excl "isPREFIX"] >>
+    (qpat_assum `dst = fn with fn_blocks := bs` SUBST1_TAC >>
+     qpat_assum `LIST_REL (bo_block_rel fn) fn.fn_blocks bs` mp_tac >>
+     qpat_assum `first_block_no_phi fn` mp_tac >>
+     Cases_on `fn.fn_blocks` >> Cases_on `bs` >>
+     qpat_assum `fn.fn_blocks = _` (fn blocks =>
+       simp[NoAsms, blocks, first_block_no_phi_def, EVERY_MEM, Excl "isPREFIX"]) >>
      rpt strip_tac >>
      qpat_assum `!j. MEM j h'.bb_instructions ==> MEM j h.bb_instructions \/ _` drule >>
-     simp[Excl "isPREFIX"] >> metis_tac[]) >>
+     simp[Excl "isPREFIX"] >>
+     metis_tac[]) >>
   `dst.fn_blocks = bs` by simp[] >>
   `retpc_shape_ok dst /\ opaque_use_ok dst` by
     (`reachable_fn fn = fn /\ reachable_fn dst = dst` by
