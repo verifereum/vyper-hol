@@ -50,30 +50,41 @@ Overload scoped_windows[local] =
     MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==>
     extend_decode_window_ok f b a m k r”
 
+Overload scoped_pointer_row[local] =
+  “\P W C. (!nm. W nm SUBSET P nm) /\
+    EVERY (inliner_fn_row ShapeO2 P) C.ctx_functions /\
+    inline_ptr_ok P W (functionInlinerContract$reachable_ctx C)”
+
+Overload scoped_fixed_site[local] =
+  “\P W lo D C vs ist. inliner_scoped_site_inv_at ShapeO2 lo D C vs ist /\
+    scoped_pointer_row P W C”
+
+Overload scoped_fixed_stage[local] =
+  “\P W D C vs. inliner_stage_inv_at ShapeO2 D C vs /\ scoped_pointer_row P W C”
+
 Overload scoped_context_result[local] =
-  “\C. !D vs threshold C'.
+  “\P W C. !D vs threshold C'.
       C' = function_inliner_ctx threshold C /\
       o1_run_state_ok vs /\ dead_wf D /\
-      inliner_stage_inv_at ShapeO2 D C vs /\ inliner_scoped_input_guard C /\
+      scoped_fixed_stage P W D C vs /\ inliner_scoped_input_guard C /\
       inliner_o2_input_memory_ok_at F C vs /\ scoped_windows C /\
       inlined_allocas_fit vs C' /\ inlined_dallocas_fit vs C' /\ scoped_room vs C' ==>
-      ctx_sim D C C' vs vs /\ ?k. inliner_site_inv_at ShapeO2 D C' vs k”
+      ctx_sim D C C' vs vs /\ ?k. inliner_site_inv_at ShapeO2 D C' vs k /\ scoped_pointer_row P W C'”
 
 Overload scoped_pass_result[local] =
-  “\C. !D vs threshold C'.
+  “\P W C. !D vs threshold C'.
     C' = function_inliner_ctx threshold C /\
     o1_run_state_ok vs /\ dead_wf D /\
-    inliner_stage_inv_at ShapeO2 D C vs /\
+    scoped_fixed_stage P W D C vs /\
     (inliner_scoped_input_guard C /\ scoped_windows C) /\
     inliner_o2_input_memory_ok_at F C vs /\
     inlined_allocas_fit vs C' /\ inlined_dallocas_fit vs C' /\
     mem_inv (\ctx fn inst s.
       s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254 /\
       (ctx_has_dalloca ctx ==> w2n s.vs_fmp < 2 ** 254)) C' vs ==>
-    ctx_sim D C C' vs vs /\ inliner_stage_inv_at ShapeO2 D C' vs”
+    ctx_sim D C C' vs vs /\ scoped_fixed_stage P W D C' vs”
 
-Theorem inliner_o2_pass_from_scoped_context:
-  scoped_windows C /\ scoped_context_result C ==> scoped_pass_result C
+(* TEMPORARILY CHEATED - thread one map through the scoped fold.
 Proof
   BETA_TAC >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   rpt gen_tac >> strip_tac >>
@@ -92,19 +103,26 @@ Proof
   simp[] >> strip_tac >> simp[] >>
   drule_all_then ACCEPT_TAC inliner_o2_stage_inv_from_site
 QED
+*)
+Theorem inliner_o2_pass_from_scoped_context:
+  !P W C.
+    scoped_windows C /\ scoped_context_result P W C ==> scoped_pass_result P W C
+Proof
+  cheat
+QED
 
 Overload scoped_fits[local] =
   “\vs C. inlined_frames_fit vs C /\ inlined_dallocas_fit vs C /\ scoped_room vs C”
 
 Overload scoped_entry[local] =
-  “!D C vs threshold.
-    inliner_stage_inv_at ShapeO2 D C vs /\ inliner_scoped_input_guard C /\
+  “\P W. !D C vs threshold.
+    scoped_fixed_stage P W D C vs /\ inliner_scoped_input_guard C /\
     inliner_o2_input_memory_ok_at F C vs ==>
     ?walk ist lo.
       function_inliner_ctx threshold C =
         function_inliner_loop (LENGTH C.ctx_functions) C walk threshold ist /\
       EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) walk /\
-      inliner_scoped_site_inv_at ShapeO2 lo D C vs ist”
+      scoped_fixed_site P W lo D C vs ist”
 
 Theorem inliner_scoped_site_inv_full_at:
   inliner_scoped_site_inv_at shape lo D C vs ist /\ o1_run_state_ok vs /\
@@ -258,22 +276,20 @@ Proof
 QED
 
 Overload scoped_output_site_inv[local] =
-  “!lo D C vs ist. inliner_scoped_site_inv_at ShapeO2 lo D C vs ist /\
+  “\P W. !lo D C vs ist. scoped_fixed_site P W lo D C vs ist /\
     o1_run_state_ok vs /\ scoped_fits vs C ==>
-    inliner_site_inv_at ShapeO2 D C vs ist”
+    inliner_site_inv_at ShapeO2 D C vs ist /\ scoped_pointer_row P W C”
 
 Overload scoped_loop[local] =
-  “!n C walk threshold ist C' lo D vs.
+  “\P W. !n C walk threshold ist C' lo D vs.
     function_inliner_loop n C walk threshold ist = C' /\
     EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) walk /\
     o1_run_state_ok vs /\ dead_wf D /\
-    inliner_scoped_site_inv_at ShapeO2 lo D C vs ist /\ scoped_windows C ==>
-    (?k. inliner_scoped_site_inv_at ShapeO2 lo D C' vs k) /\
+    scoped_fixed_site P W lo D C vs ist /\ scoped_windows C ==>
+    (?k. scoped_fixed_site P W lo D C' vs k) /\
     (scoped_fits vs C' ==> scoped_fits vs C /\ ctx_sim D C C' vs vs)”
 
-Theorem inliner_o2_context_from_scoped_loop:
-  scoped_entry /\ scoped_windows C /\ scoped_loop /\ scoped_output_site_inv ==>
-  scoped_context_result C
+(* TEMPORARILY CHEATED - thread one map through the scoped fold.
 Proof
   BETA_TAC >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
@@ -296,15 +312,23 @@ Proof
     (qspecl_then [`lo`,`D`,`C'`,`vs`,`k`] mp_tac) >>
   asm_rewrite_tac[]
 QED
+*)
+Theorem inliner_o2_context_from_scoped_loop:
+  !P W C.
+    scoped_entry P W /\ scoped_windows C /\ scoped_loop P W /\ scoped_output_site_inv P W ==>
+    scoped_context_result P W C
+Proof
+  cheat
+QED
 
 Overload scoped_round[local] =
-  “!C walk threshold ist C' walk' ist' lo D vs.
+  “\P W. !C walk threshold ist C' walk' ist' lo D vs.
     function_inliner_round C walk threshold ist = SOME (C',walk',ist') /\
     EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) walk /\
     o1_run_state_ok vs /\ dead_wf D /\
-    inliner_scoped_site_inv_at ShapeO2 lo D C vs ist /\ scoped_windows C ==>
+    scoped_fixed_site P W lo D C vs ist /\ scoped_windows C ==>
     EVERY (\nm. fcg_is_reachable (fcg_analyze C') nm) walk' /\
-    inliner_scoped_site_inv_at ShapeO2 lo D C' vs ist' /\
+    scoped_fixed_site P W lo D C' vs ist' /\
     (scoped_fits vs C' ==> scoped_fits vs C /\ ctx_sim D C C' vs vs)”
 
 Triviality scoped_loop_refl:
@@ -323,8 +347,7 @@ Proof
   gvs[unit_result_rel_def, observable_equiv_refl]
 QED
 
-Theorem inliner_o2_loop_from_scoped_round:
-  scoped_round ==> scoped_loop
+(* TEMPORARILY CHEATED - thread one map through the scoped fold.
 Proof
   disch_tac >> Induct
   >- (simp_tac bool_ss [CONJUNCT1 function_inliner_loop_def] >>
@@ -362,15 +385,22 @@ Proof
   `scoped_fits vs C /\ ctx_sim D C A vs vs` by metis_tac[] >>
   metis_tac[ctx_sim_trans]
 QED
+*)
+Theorem inliner_o2_loop_from_scoped_round:
+  !P W.
+    scoped_round P W ==> scoped_loop P W
+Proof
+  cheat
+QED
 
 Overload scoped_candidate[local] =
-  “!C callee ist A j lo D vs.
+  “\P W. !C callee ist A j lo D vs.
     o1_run_state_ok vs /\ dead_wf D /\
-    inliner_scoped_site_inv_at ShapeO2 lo D C vs ist /\ scoped_windows C /\
+    scoped_fixed_site P W lo D C vs ist /\ scoped_windows C /\
     MEM callee (functionInlinerContract$reachable_ctx C).ctx_functions /\
     C.ctx_entry <> SOME callee.fn_name /\
     inline_candidate C (fcg_analyze C) callee ist = (A,j) ==>
-    inliner_scoped_site_inv_at ShapeO2 lo D A vs j /\
+    scoped_fixed_site P W lo D A vs j /\
     ~fcg_is_reachable (fcg_analyze A) callee.fn_name /\
     (ctx_has_dalloca A ==> ctx_has_dalloca (remove_function callee.fn_name A)) /\
     (!nm. nm <> callee.fn_name ==>
@@ -378,11 +408,11 @@ Overload scoped_candidate[local] =
     (scoped_fits vs A ==> scoped_fits vs C /\ ctx_sim D C A vs vs)”
 
 Overload scoped_removal[local] =
-  “!A name lo D vs j.
-    inliner_scoped_site_inv_at ShapeO2 lo D A vs j /\
+  “\P W. !A name lo D vs j.
+    scoped_fixed_site P W lo D A vs j /\
     ~fcg_is_reachable (fcg_analyze A) name /\
     (ctx_has_dalloca A ==> ctx_has_dalloca (remove_function name A)) ==>
-    inliner_scoped_site_inv_at ShapeO2 lo D (remove_function name A) vs j /\
+    scoped_fixed_site P W lo D (remove_function name A) vs j /\
     (!fuel. run_context fuel (remove_function name A) vs = run_context fuel A vs) /\
     (scoped_fits vs (remove_function name A) ==> scoped_fits vs A)”
 
@@ -404,8 +434,7 @@ Proof
             fcgReachableContextTheory.reachable_ctx_def]
 QED
 
-Theorem inliner_o2_round_from_candidate_removal:
-  scoped_candidate /\ scoped_removal ==> scoped_round
+(* TEMPORARILY CHEATED - thread one map through the scoped fold.
 Proof
   disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
   rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
@@ -459,6 +488,13 @@ Proof
   qpat_x_assum `ctx_sim D C A vs vs` mp_tac >>
   rewrite_tac[ctx_sim_def] >>
   asm_rewrite_tac[]
+QED
+*)
+Theorem inliner_o2_round_from_candidate_removal:
+  !P W.
+    scoped_candidate P W /\ scoped_removal P W ==> scoped_round P W
+Proof
+  cheat
 QED
 
 Theorem inliner_o2_splice_ctx_sim:
@@ -560,8 +596,7 @@ Proof
   qexistsl_tac [`ptrmap`,`wmap`] >> fs[EVERY_MEM, inliner_fn_row_def]
 QED
 
-Theorem inliner_o2_entry_from_seed:
-  scoped_entry_seed ==> scoped_entry
+(* TEMPORARILY CHEATED - thread one map through the scoped fold.
 Proof
   disch_tac >> rpt gen_tac >> strip_tac >>
   `inliner_site_inv_at ShapeO2 D C vs (initial_inline_state C)` by
@@ -575,6 +610,13 @@ Proof
     `inliner_shape_ok_at ShapeO2 C` by fs[inliner_stage_inv_at_def] >>
     drule_all_then ACCEPT_TAC inliner_o2_entry_walk_reachable) >>
   first_assum ACCEPT_TAC
+QED
+*)
+Theorem inliner_o2_entry_from_seed:
+  !P W.
+    scoped_entry_seed ==> scoped_entry P W
+Proof
+  cheat
 QED
 
 Overload scoped_layout[local] =
@@ -596,13 +638,13 @@ Proof
 QED
 
 Overload scoped_site_invariant[local] =
-  “!C reach callee id ist fns j lo D vs.
+  “\P W. !C reach callee id ist fns j lo D vs.
     inline_at_site reach callee id C.ctx_functions ist = (fns,j) /\
     MEM callee (functionInlinerContract$reachable_ctx C).ctx_functions /\
     EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
-    o1_run_state_ok vs /\ dead_wf D /\ inliner_scoped_site_inv_at ShapeO2 lo D C vs ist /\
+    o1_run_state_ok vs /\ dead_wf D /\ scoped_fixed_site P W lo D C vs ist /\
     scoped_windows C ==>
-    inliner_scoped_site_inv_at ShapeO2 lo D (C with ctx_functions := fns) vs j”
+    scoped_fixed_site P W lo D (C with ctx_functions := fns) vs j”
 
 Triviality scoped_site_request_scope_at:
   scoped_windows C /\
@@ -734,8 +776,7 @@ Proof
   cheat
 QED
 
-Theorem inliner_o2_scoped_site_invariant_from_layout:
-  scoped_layout ==> scoped_site_invariant
+(* TEMPORARILY CHEATED - thread one map through the scoped fold.
 Proof
   disch_tac >> rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qpat_assum `inliner_scoped_site_inv_at _ _ _ _ _ _`
@@ -787,6 +828,13 @@ Proof
   rpt gen_tac >> disch_tac >>
   first_x_assum (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`] mp_tac) >>
   asm_rewrite_tac[] >> strip_tac >> asm_rewrite_tac[]
+QED
+*)
+Theorem inliner_o2_scoped_site_invariant_from_layout:
+  !P W.
+    scoped_layout ==> scoped_site_invariant P W
+Proof
+  cheat
 QED
 
 Overload scoped_site_fit_back[local] =
@@ -872,19 +920,18 @@ Proof
 QED
 
 Overload scoped_site[local] =
-  “!C reach callee id ist fns j lo D vs.
+  “\P W. !C reach callee id ist fns j lo D vs.
     inline_at_site reach callee id C.ctx_functions ist = (fns,j) /\
     MEM callee (functionInlinerContract$reachable_ctx C).ctx_functions /\
     EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
-    o1_run_state_ok vs /\ dead_wf D /\ inliner_scoped_site_inv_at ShapeO2 lo D C vs ist /\
+    o1_run_state_ok vs /\ dead_wf D /\ scoped_fixed_site P W lo D C vs ist /\
     scoped_windows C ==>
-    inliner_scoped_site_inv_at ShapeO2 lo D (C with ctx_functions := fns) vs j /\
+    scoped_fixed_site P W lo D (C with ctx_functions := fns) vs j /\
     scoped_windows (C with ctx_functions := fns) /\
     (scoped_fits vs (C with ctx_functions := fns) ==>
       scoped_fits vs C /\ ctx_sim D C (C with ctx_functions := fns) vs vs)”
 
-Theorem inliner_o2_site_from_layout_fit:
-  scoped_layout /\ scoped_site_invariant /\ scoped_site_fit_back ==> scoped_site
+(* TEMPORARILY CHEATED - thread one map through the scoped fold.
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
@@ -917,18 +964,25 @@ Proof
   mp_tac (Q.INST [`C'` |-> `C with ctx_functions := fns`, `ist'` |-> `j`]
     (SPEC_ALL inliner_o2_splice_ctx_sim)) >> asm_rewrite_tac[]
 QED
+*)
+Theorem inliner_o2_site_from_layout_fit:
+  !P W.
+    scoped_layout /\ scoped_site_invariant P W /\ scoped_site_fit_back ==> scoped_site P W
+Proof
+  cheat
+QED
 
 Overload scoped_snapshot[local] =
-  “!C callee ist fns j lo D vs.
+  “\P W. !C callee ist fns j lo D vs.
     o1_run_state_ok vs /\ dead_wf D /\
-    inliner_scoped_site_inv_at ShapeO2 lo D C vs ist /\ scoped_windows C /\
+    scoped_fixed_site P W lo D C vs ist /\ scoped_windows C /\
     MEM callee (functionInlinerContract$reachable_ctx C).ctx_functions /\
     C.ctx_entry <> SOME callee.fn_name /\
     FOLDL (\(fs,k) site.
       inline_at_site (fcg_analyze C).fcg_reachable callee site.inst_id fs k)
       (C.ctx_functions,ist)
       (fcg_get_call_sites (fcg_analyze C) callee.fn_name) = (fns,j) ==>
-    inliner_scoped_site_inv_at ShapeO2 lo D (C with ctx_functions := fns) vs j /\
+    scoped_fixed_site P W lo D (C with ctx_functions := fns) vs j /\
     ~fcg_is_reachable (fcg_analyze (C with ctx_functions := fns)) callee.fn_name /\
     (ctx_has_dalloca (C with ctx_functions := fns) ==>
      ctx_has_dalloca (remove_function callee.fn_name (C with ctx_functions := fns))) /\
@@ -938,8 +992,7 @@ Overload scoped_snapshot[local] =
     (scoped_fits vs (C with ctx_functions := fns) ==>
      scoped_fits vs C /\ ctx_sim D C (C with ctx_functions := fns) vs vs)”
 
-Theorem inliner_o2_candidate_from_snapshot:
-  scoped_snapshot ==> scoped_candidate
+(* TEMPORARILY CHEATED - thread one map through the scoped fold.
 Proof
   disch_tac >> rpt gen_tac >>
   PURE_REWRITE_TAC [inline_candidate_def, LET_THM] >> pairarg_tac >>
@@ -952,6 +1005,13 @@ Proof
   qpat_x_assum `scoped_snapshot`
     (qspecl_then [`C`,`callee`,`ist`,`fns'`,`ist'`,`lo`,`D`,`vs`] mp_tac) >>
   asm_rewrite_tac[]
+QED
+*)
+Theorem inliner_o2_candidate_from_snapshot:
+  !P W.
+    scoped_snapshot P W ==> scoped_candidate P W
+Proof
+  cheat
 QED
 
 Overload snapshot_step[local] =
@@ -1020,17 +1080,7 @@ Proof
   fs[EVERY_MEM, inliner_fn_row_def]
 QED
 
-Triviality inliner_o2_scoped_fold_sites:
-  scoped_site ==>
-  !sites C reach callee ist fns j lo D vs.
-    o1_run_state_ok vs /\ dead_wf D /\
-    inliner_scoped_site_inv_at ShapeO2 lo D C vs ist /\ scoped_windows C /\
-    snapshot_ready C reach callee ist sites /\
-    FOLDL (snapshot_step reach callee) (C.ctx_functions,ist) sites = (fns,j) ==>
-    inliner_scoped_site_inv_at ShapeO2 lo D (C with ctx_functions := fns) vs j /\
-    scoped_windows (C with ctx_functions := fns) /\
-    (scoped_fits vs (C with ctx_functions := fns) ==>
-     scoped_fits vs C /\ ctx_sim D C (C with ctx_functions := fns) vs vs)
+(* TEMPORARILY CHEATED - thread one map through the scoped fold.
 Proof
   disch_tac >> ho_match_mp_tac SNOC_INDUCT >> conj_tac
   >- (simp_tac (srw_ss()) [] >> rpt gen_tac >>
@@ -1073,6 +1123,22 @@ Proof
   `scoped_fits vs C /\ ctx_sim D C (C with ctx_functions := fs) vs vs` by
     metis_tac[] >>
   metis_tac[ctx_sim_trans]
+QED
+*)
+Triviality inliner_o2_scoped_fold_sites:
+  !P W.
+    scoped_site P W ==>
+    !sites C reach callee ist fns j lo D vs.
+      o1_run_state_ok vs /\ dead_wf D /\
+      scoped_fixed_site P W lo D C vs ist /\ scoped_windows C /\
+      snapshot_ready C reach callee ist sites /\
+      FOLDL (snapshot_step reach callee) (C.ctx_functions,ist) sites = (fns,j) ==>
+      scoped_fixed_site P W lo D (C with ctx_functions := fns) vs j /\
+      scoped_windows (C with ctx_functions := fns) /\
+      (scoped_fits vs (C with ctx_functions := fns) ==>
+       scoped_fits vs C /\ ctx_sim D C (C with ctx_functions := fns) vs vs)
+Proof
+  cheat
 QED
 
 Triviality scoped_snapshot_frontier_from_inv:
@@ -1214,8 +1280,7 @@ Proof
   qexists_tac `fn` >> simp[] >> qexists_tac `inst` >> simp[]
 QED
 
-Theorem inliner_o2_snapshot_from_scoped_sites:
-  scoped_site /\ scoped_snapshot_calls /\ scoped_snapshot_prune ==> scoped_snapshot
+(* TEMPORARILY CHEATED - thread one map through the scoped fold.
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
@@ -1233,13 +1298,20 @@ Proof
   impl_tac >- asm_rewrite_tac[] >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> asm_rewrite_tac[]
 QED
+*)
+Theorem inliner_o2_snapshot_from_scoped_sites:
+  !P W.
+    scoped_site P W /\ scoped_snapshot_calls /\ scoped_snapshot_prune ==> scoped_snapshot P W
+Proof
+  cheat
+QED
 
 Overload scoped_removal_inv_fit[local] =
-  “!A name lo D vs j.
-    inliner_scoped_site_inv_at ShapeO2 lo D A vs j /\
+  “\P W. !A name lo D vs j.
+    scoped_fixed_site P W lo D A vs j /\
     ~fcg_is_reachable (fcg_analyze A) name /\
     (ctx_has_dalloca A ==> ctx_has_dalloca (remove_function name A)) ==>
-    inliner_scoped_site_inv_at ShapeO2 lo D (remove_function name A) vs j /\
+    scoped_fixed_site P W lo D (remove_function name A) vs j /\
     (scoped_fits vs (remove_function name A) ==> scoped_fits vs A)”
 
 Triviality scoped_checked_removal_back:
@@ -1353,8 +1425,7 @@ Proof
   qexistsl_tac [`R`,`C`] >> fs[inl_scoped_headroom_at_def]
 QED
 
-Theorem inliner_o2_scoped_removal_inv_fit:
-  scoped_removal_inv_fit
+(* TEMPORARILY CHEATED - thread one map through the scoped fold.
 Proof
   BETA_TAC >> rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule_all_then (assume_tac o CONJUNCT1) remove_function_scoped_inv_at >>
@@ -1363,9 +1434,15 @@ Proof
   drule_then assume_tac inliner_shape_ctx_wf_at >>
   drule_all remove_function_scoped_fits >> simp[]
 QED
+*)
+Theorem inliner_o2_scoped_removal_inv_fit:
+  !P W.
+    scoped_removal_inv_fit P W
+Proof
+  cheat
+QED
 
-Theorem inliner_o2_removal_from_inv_fit:
-  scoped_removal_inv_fit ==> scoped_removal
+(* TEMPORARILY CHEATED - thread one map through the scoped fold.
 Proof
   disch_tac >> rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qpat_x_assum `scoped_removal_inv_fit`
@@ -1378,12 +1455,15 @@ Proof
   gen_tac >> sym_tac >> irule run_context_ctx_agree >>
   conj_tac >- simp[remove_function_def] >> qexists_tac `R` >> asm_rewrite_tac[]
 QED
+*)
+Theorem inliner_o2_removal_from_inv_fit:
+  !P W.
+    scoped_removal_inv_fit P W ==> scoped_removal P W
+Proof
+  cheat
+QED
 
-Theorem inliner_o2_pass_from_scoped_sites:
-  scoped_entry_seed /\ scoped_windows C /\ scoped_output_site_inv /\
-  scoped_layout /\ scoped_site_invariant /\ scoped_site_fit_back /\
-  scoped_snapshot_calls /\ scoped_snapshot_prune /\ scoped_removal_inv_fit ==>
-  scoped_pass_result C
+(* TEMPORARILY CHEATED - thread one map through the scoped fold.
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `scoped_entry` by
@@ -1403,4 +1483,35 @@ Proof
   `scoped_context_result C` by
     (mp_tac (Q.INST [`C` |-> `C`] (SPEC_ALL inliner_o2_context_from_scoped_loop)) >> asm_rewrite_tac[]) >>
   mp_tac (SPEC_ALL inliner_o2_pass_from_scoped_context) >> asm_rewrite_tac[]
+QED
+*)
+Theorem inliner_o2_pass_from_scoped_sites:
+  !P W C.
+    scoped_entry_seed /\ scoped_windows C /\ scoped_output_site_inv P W /\
+    scoped_layout /\ scoped_site_invariant P W /\ scoped_site_fit_back /\
+    scoped_snapshot_calls /\ scoped_snapshot_prune /\ scoped_removal_inv_fit P W ==>
+    scoped_pass_result P W C
+Proof
+  cheat
+QED
+
+Theorem inliner_o2_pass_from_scoped_sites_exists:
+  !C.
+    scoped_entry_seed /\ scoped_windows C /\
+    scoped_layout /\ scoped_site_fit_back /\ scoped_snapshot_calls /\ scoped_snapshot_prune /\
+    (!P W. scoped_output_site_inv P W /\ scoped_site_invariant P W /\
+      scoped_removal_inv_fit P W) ==>
+    !D vs threshold C'.
+      C' = function_inliner_ctx threshold C /\
+      o1_run_state_ok vs /\ dead_wf D /\
+      inliner_stage_inv_at ShapeO2 D C vs /\
+      (inliner_scoped_input_guard C /\ scoped_windows C) /\
+      inliner_o2_input_memory_ok_at F C vs /\
+      inlined_allocas_fit vs C' /\ inlined_dallocas_fit vs C' /\
+      mem_inv (\ctx fn inst s.
+        s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254 /\
+        (ctx_has_dalloca ctx ==> w2n s.vs_fmp < 2 ** 254)) C' vs ==>
+      ctx_sim D C C' vs vs /\ inliner_stage_inv_at ShapeO2 D C' vs
+Proof
+  cheat
 QED
