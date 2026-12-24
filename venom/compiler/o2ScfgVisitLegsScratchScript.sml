@@ -71,11 +71,28 @@ Proof
   cheat
 QED
 
+(* The same simulation read at the frames before a stop: the two legs'
+   pulls_back, as ru_keep_pulls_back gives RemoveUnused's.  The simulation is
+   scfg_run_visit_sim_stage's conclusion. *)
+Theorem scfg_run_pulls_back:
+  ^scfg_in /\
+  (!nm f f' s.
+     lookup_function nm C.ctx_functions = SOME f /\
+     lookup_function nm C'.ctx_functions = SOME f' /\ fn_entry_state f s ==>
+     !fuel'. ?fuel St m.
+       scfg_run_visit_sim vs C C' St m
+         ^(visits ``fuel:num`` ``C:venom_context`` ``f:ir_function`` ``s:venom_state``)
+         ^(visits ``fuel':num`` ``C':venom_context`` ``f':ir_function`` ``s:venom_state``)) ==>
+  pulls_back F vs vs C C' scfg_run_frame
+Proof
+  cheat
+QED
+
 (* ===== F2: the run legs ===== *)
 
 (* src_inv_of F's pointer conjunct at C'.  pulls_back is
-   driver_ptr_run_carry's, over the frames before a stop.  frames_back speaks
-   of all frames and does not give it. *)
+   driver_ptr_run_carry's, over the frames before a stop: scfg_run_pulls_back.
+   frames_back speaks of all frames and does not give it. *)
 Theorem scfg_run_ptr_leg:
   ^scfg_in /\ pulls_back F vs vs C C' scfg_run_frame ==>
   ?lo. fixed_region_reserved lo C' /\ ptr_discipline_of F o2_ptr_ok lo C' vs
