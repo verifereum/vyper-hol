@@ -411,7 +411,8 @@ Proof
   `w2n t0.vs_initial_fmp <= w2n t0.vs_fmp` by metis_tac[ld_sync_target_fmp] >>
   irule lower_dload_expansion_prefix_raw >>
   goal_assum (drule_at (Pat `ld_prefix _ _ _ _ _ _ _`)) >>
-  metis_tac[]
+  goal_assum (drule_at (Pat `_ = [_;_;_;_]`)) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem ld_sync_prefix_raw_static:

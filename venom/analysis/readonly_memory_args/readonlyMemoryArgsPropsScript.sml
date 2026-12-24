@@ -1,4 +1,4 @@
-(* Canonical readonly analysis builders and copy-forwarding structure. *)
+(* Copy-forwarding structure and compatibility. *)
 
 Theory readonlyMemoryArgsProps
 Ancestors
@@ -200,12 +200,13 @@ Definition icf_auth_ok_def:
               (ctx_fns : ir_function list)
               (rma : (string, bool list) fmap) : bool <=>
     (?inst. icf_invoke_has_ret_buf fn_meta ctx_fns inst) \/
-    (?inst pos. inst.inst_opcode = INVOKE /\ icf_is_readonly_op rma inst pos)
+    (?inst pos. inst.inst_opcode = INVOKE /\
+                icf_is_readonly_user_op ctx_fns rma inst pos)
 End
 
 Theorem ricf_try_forward_sites[local]:
-  !ctx bb copy_idx src_var_opt rewrite_sites.
-    ricf_try_forward ctx bb copy_idx = SOME (src_var_opt, rewrite_sites) ==>
+  !rule ctx fn bb copy_idx src_var_opt rewrite_sites.
+    ricf_try_forward rule ctx fn bb copy_idx = SOME (src_var_opt, rewrite_sites) ==>
     copy_idx < LENGTH bb.bb_instructions /\
     (EL copy_idx bb.bb_instructions).inst_opcode = MCOPY /\
     (!ri pos.
@@ -221,8 +222,8 @@ Proof
 QED
 
 Theorem ricf_try_forward_prefix_and_copy:
-  !ctx bb copy_idx src_var_opt rewrite_sites src_op.
-    ricf_try_forward ctx bb copy_idx = SOME (src_var_opt, rewrite_sites) ==>
+  !rule ctx fn bb copy_idx src_var_opt rewrite_sites src_op.
+    ricf_try_forward rule ctx fn bb copy_idx = SOME (src_var_opt, rewrite_sites) ==>
     copy_idx < LENGTH bb.bb_instructions /\
     LENGTH (ricf_apply_forward bb.bb_instructions copy_idx src_op rewrite_sites) =
       LENGTH bb.bb_instructions /\

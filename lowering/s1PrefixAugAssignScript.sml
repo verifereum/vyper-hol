@@ -388,7 +388,8 @@ Resume body_augassign_nested_immutable_prefix[load]:
   rename1 `mem_path_offset itv path = SOME (k,ptv)` >>
   rename1 `FLOOKUP cenv.ce_module_vars (NONE,id) = SOME (ImmutableLoc off)` >>
   Cases_on `ALOOKUP st.immutables cx.txn.target`
-  >- fs[finite_mapTheory.FLOOKUP_EMPTY] >>
+  >- (qpat_assum `FLOOKUP (case NONE of _ => _ | _ => _) _ = SOME _` mp_tac >>
+      simp[NoAsms, finite_mapTheory.FLOOKUP_EMPTY]) >>
   rename1 `ALOOKUP st.immutables cx.txn.target = SOME imms` >>
   qpat_x_assum `FLOOKUP (case SOME _ of _ => _ | _ => _) _ = _`
     (assume_tac o SIMP_RULE (srw_ss()) []) >>
