@@ -308,7 +308,9 @@ Proof
        (mp_tac o MATCH_MP expr_post_frame) >>
      simp[wb_frame_def]) >>
   `!z. x = Var z ==> not_fresh_at s2 z` by metis_tac[not_fresh_at_mono] >>
-  `bop <> In /\ bop <> NotIn` by (Cases_on `bop` >> fs[]) >>
+  `bop <> In /\ bop <> NotIn` by
+    (qpat_assum `MEM bop [And;Or;XOr;ShL;ShR]` mp_tac >>
+     Cases_on `bop` >> simp[NoAsms, listTheory.MEM]) >>
   simp[] >> conj_tac
   >- (irule bop_scalar_binop_certificate >> simp[] >> metis_tac[]) >>
   disj1_tac >> irule compile_bytes_binop_run >> simp[] >> metis_tac[]

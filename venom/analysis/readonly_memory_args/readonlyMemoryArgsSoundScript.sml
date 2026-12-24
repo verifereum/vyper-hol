@@ -166,19 +166,30 @@ QED
 Theorem rma_handle_invoke_readonly:
   !functions rma root inst name args j k.
     inst.inst_operands = Label name :: args /\ j < LENGTH args /\
+    (!hidden_pos. icf_invoke_layout functions inst = SOME (name, hidden_pos) ==>
+      hidden_pos <> SOME (SUC j)) /\
     k IN root (EL j args) /\
     k NOTIN rma_handle_invoke functions rma root inst ==>
     EXISTS (\fn. fn.fn_name = name) functions /\
     rma_is_readonly rma name j
 Proof
   rpt gen_tac >> strip_tac >>
-  `root (EL j args) <> {}` by metis_tac[NOT_IN_EMPTY] >>
-  gvs[rma_handle_invoke_def, IN_BIGUNION, MEM_MAPi] >>
+  fs[rma_handle_invoke_def, icf_invoke_layout_def, icf_get_callee_name_def] >>
+  Cases_on `FIND (\fn. fn.fn_name = name) functions` >> gvs[]
+  >- (qpat_x_assum `!s. _` (qspec_then `root (EL j args)` mp_tac) >>
+      simp[MEM_MAP] >>
+      metis_tac[MEM_EL]) >>
+  rename1 `FIND _ functions = SOME callee` >>
+  `EXISTS (\fn. fn.fn_name = name) functions` by
+    (simp[EXISTS_MEM] >> qexists_tac `callee` >>
+     drule venomInstTheory.FIND_MEM >>
+     drule venomInstTheory.FIND_P >> simp[]) >>
+  simp[rma_is_readonly_callee_arg] >>
+  CCONTR_TAC >>
   qpat_x_assum `!s. _` (qspec_then `root (EL j args)` mp_tac) >>
-  simp[] >> disch_then (qspec_then `j` mp_tac) >>
-  Cases_on `EXISTS (\fn. fn.fn_name = name) functions` >>
-  Cases_on `callee_arg_readonly rma name j` >>
-  gvs[rma_is_readonly_callee_arg, EXISTS_MEM, EVERY_MEM] >> metis_tac[]
+  simp[MEM_MAPi] >>
+  qexists_tac `j` >>
+  Cases_on `LENGTH args = SUC j` >> gvs[]
 QED
 
 Theorem rma_analyze_fn_readonly_call:
@@ -188,6 +199,8 @@ Theorem rma_analyze_fn_readonly_call:
     MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
     inst.inst_opcode = INVOKE /\
     inst.inst_operands = Label name :: args /\ j < LENGTH args /\
+    (!hidden_pos. icf_invoke_layout functions inst = SOME (name, hidden_pos) ==>
+      hidden_pos <> SOME (SUC j)) /\
     k IN root_param_indices_op dfg info.fpi_invoke_param_index
       (LENGTH info.fpi_invoke_params) {} (EL j args) ==>
     EXISTS (\callee. callee.fn_name = name) functions /\

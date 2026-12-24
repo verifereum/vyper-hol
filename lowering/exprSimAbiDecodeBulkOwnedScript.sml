@@ -346,11 +346,8 @@ Proof
       (type_memory_bytes ce ty) F maxn) st = ((),last)` by
     gvs[type_to_abi_dec_info_def] >>
   `maxn < dimword(:256)` by
-    (qpat_x_assum `abi_decoder_coherent _ _ _ (ArrayT _ _) _` mp_tac >>
-     simp_tac bool_ss [abi_decoder_coherent_array_iff, abi_decoder_header_def] >>
-     strip_tac >> fs[Once evaluate_type_def, type_slot_size_def, AllCaseEqs()] >>
-     `maxn <= maxn * type_slot_size tv` by
-       (simp[LE_MULT_CANCEL_LBARE] >> decide_tac) >> decide_tac) >>
+    (qpat_assum `abi_decoder_coherent _ _ _ (ArrayT _ _) _`
+       (ACCEPT_TAC o MATCH_MP abiDecoderRecursiveArrayTheory.abi_decoder_coherent_array_capacity)) >>
   `abi_embedded_static_size ce.ce_struct_fields ty <= type_memory_bytes ce ty` by
     metis_tac[abi_decode_embedded_head_le_memory] >>
   `abi_decode_source_origin base_op B <= B` by
