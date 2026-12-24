@@ -287,6 +287,18 @@ QED
 
 (* ===== The row from a pass's visit map ===== *)
 
+(* The callee leg of a middle step.  R is \h. list_precedes h g names: its first
+   premise is stretch_contexts_agree_on_callees, its second comes by
+   ctx_agree_selected_calls, or by stretch_function_callee_scope for g itself.
+   lowered_mem_fact reads nothing of its context, so this carries a callee's
+   row across.  Belongs beside raw_reachable_ctx_agree. *)
+Theorem frag_reachable_ctx_agree:
+  ctx_agree R X X' /\ fn_calls_within R h ==>
+  (frag_reachable X h s1 fn inst v <=> frag_reachable X' h s1 fn inst v)
+Proof
+  cheat
+QED
+
 (* No pass in the next two.  A state the row covers is reached in f's own
    frame, or behind a call that frame reaches.  A state the frame reaches is a
    visit: frame_reach_trace_function_visit (o2HistoryTraceBridge). *)
