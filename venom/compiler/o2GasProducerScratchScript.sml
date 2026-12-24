@@ -21,6 +21,8 @@ Ancestors
   venomPipelineRunner venomWf venomExecSemantics venomInst venomState
   codegenEntryRel codegenLabelDisciplined codegenSymO2Mode codegen
   asmOptimizer
+  loweringBudgetAccountCodes[qualified,ignore_grammar]
+  exprSimHypsDefs[qualified,ignore_grammar]
   compileUnit[qualified,ignore_grammar]
   vyperTypeContract[qualified,ignore_grammar] rich_list list
 
@@ -170,6 +172,10 @@ val target_cut = ``LENGTH (FILTER (\e. ~(^deleted) e) es)``;
    The four facts on fmp and vs0.vs_alloca_next are o2_start_state_fmp's, from
    the compiled unit, so no top asks them; they give inliner_room's
    inlined_allocas_fit at the source.
+   The four bounds on vs0's calldata, outcomes and accounts are start_bounds'
+   (o2WalkSrcInv), which inliner_room's supplier asks; fmp and the readings do
+   not touch them.  At a call the state relation, machine_well_typed and the
+   bound on the call trace give them, as in vyper_call_correct_guarded_mods.
    Suppliers in order: o2_pre_walk_upto_F, gas_event_pad_of_source,
    o2_gas_chain_upto and o2_lowered_cut_56, o2_post_prune_cut_lowered_memory. *)
 Theorem o2_producer_cut_lowered_memory:
@@ -183,7 +189,10 @@ Theorem o2_producer_cut_lowered_memory:
   o2_fmp_room_check o2_dynamic_fmp_reserve
     (unit_alloca_budget (reachable_ctx pre.cu_context)) pre.cu_context /\
   o1_run_state_ok vs0 /\ unit_data_layout out.po_unit vs0 /\
-  LENGTH vs0.vs_call_ctx.cc_calldata < dimword (:256) /\
+  LENGTH vs0.vs_call_ctx.cc_calldata < 2 ** 64 /\
+  LENGTH vs0.vs_outcomes < 2 ** 64 /\
+  loweringBudgetAccountCodes$account_code_lengths_ok vs0.vs_accounts /\
+  exprSimHypsDefs$outcomes_accounts_typed (SOME vs0.vs_outcomes) /\
   generate_context_plan out.po_unit.cu_context = SOME cpl /\
   codegen_assembly rp out.po_unit = SOME prog /\
   fin IN accepted_finalizers /\ fin rp prog = SOME prog' /\
