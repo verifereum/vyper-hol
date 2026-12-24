@@ -23,8 +23,8 @@ fun beta tm = rhs (concl (QCONV (REDEPTH_CONV BETA_CONV) tm));
    of fmp_handoff_cut.  The static invariant is the one of that text, whose
    run facts concretize_cut_static_row concludes.  As in o2_stretch_stage no
    site fact is asked: at LoadElimination's and CSE's inputs, 43 and 52, it
-   comes inside from o2_late_ptr_row, on the visits before the cut only.
-   mid_le44_fixed_filling and mid_cse53_fixed_filling ask it on whole runs. *)
+   comes inside from o2_late_ptr_row, on the visits before the cut only, by
+   le44_cut_sites and cse53_cut_sites below. *)
 local
   val (hyps, stretch) = dest_imp (concl (SPEC_ALL o2_stretch_stage))
   val (vars, body) = strip_forall stretch
@@ -44,6 +44,39 @@ end;
 
 Theorem o2_stretch_cut_stage:
   ^stretch_cut
+Proof
+  cheat
+QED
+
+(* ===== The site facts of the stretch inside the cut ===== *)
+
+(* The cut forms of the site premises of mid_le44_fixed_filling and
+   mid_cse53_fixed_filling: the last premise of o2_stretch_lowered_row_cut at
+   one position q, for an entry related at the cut.  The premises are
+   o2_stretch_stage's, the pointer row at 38 among them. *)
+val site_filling =
+  let
+    val (hyps, stretch) = dest_imp (concl (SPEC_ALL o2_stretch_stage))
+    val entry_hyps = fst (dest_imp (snd (strip_forall stretch)))
+    val sites = last (strip_conj (fst (dest_imp
+                  (concl (SPEC_ALL o2_stretch_lowered_row_cut)))))
+    val facts = snd (dest_imp (snd (strip_forall sites)))
+  in fn q => mk_imp (mk_conj (hyps, entry_hyps),
+                     beta (subst [``q:num`` |-> q] facts))
+  end;
+
+(* LoadElimination's input.  The row comes from 38 by o2_late_ptr_row_step at
+   38 to 42. *)
+Theorem le44_cut_sites:
+  ^(site_filling ``43n``)
+Proof
+  cheat
+QED
+
+(* CSE's input.  The separation of the sites is carried from 44 to 52, a
+   carry with no text. *)
+Theorem cse53_cut_sites:
+  ^(site_filling ``52n``)
 Proof
   cheat
 QED

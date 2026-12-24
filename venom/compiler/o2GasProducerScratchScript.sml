@@ -167,6 +167,9 @@ val target_cut = ``LENGTH (FILTER (\e. ~(^deleted) e) es)``;
    The entry relation is O1's with O2's label map.  It gives vs0 the label
    "code_end", which o2_gas_chain_upto asks for: codegen_assembly ends the
    program with that header and the finalizers keep the headers.
+   The four facts on fmp and vs0.vs_alloca_next are o2_start_state_fmp's, from
+   the compiled unit, so no top asks them; they give inliner_room's
+   inlined_allocas_fit at the source.
    Suppliers in order: o2_pre_walk_upto_F, gas_event_pad_of_source,
    o2_gas_chain_upto and o2_lowered_cut_56, o2_post_prune_cut_lowered_memory. *)
 Theorem o2_producer_cut_lowered_memory:
@@ -187,6 +190,12 @@ Theorem o2_producer_cut_lowered_memory:
   codegen_asm_entry_rel_reloc (lo_reloc_o2 prog prog') cpl prog vs0
     (entry_asm_state vs0 es0) /\
   fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\
+  w2n fmp + 2 ** 64 * 2 ** 64 < 2 ** 254 /\
+  global_reserved_end pre.cu_context.ctx_global_reserved 0 = SOME reserved /\
+  vs0.vs_alloca_next <= reserved /\
+  (ctx_has_dalloca pre.cu_context ==>
+     reserved + unit_alloca_budget (reachable_ctx pre.cu_context) +
+       32 * ctx_dload_count pre.cu_context <= w2n fmp) /\
   ^producer_source ==>
   ?stage origin.
     stage 0 = walk /\ stage 60 = out.po_unit.cu_context /\

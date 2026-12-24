@@ -22,7 +22,7 @@ Ancestors
   ptrDiscipline decodeStopReach frameExecutionHistory lowerDloadDefs
   dftGasFromListTraceDefs unitTransformDefs fcgDefs irSupply
   venomPipelineRunner venomWf venomExecSemantics venomInst venomState
-  functionInlinerContract
+  functionInlinerContract paramLayout
   compileUnit[qualified,ignore_grammar]
   vyperTypeContract[qualified,ignore_grammar] rich_list list
 
@@ -225,9 +225,16 @@ QED
    FmpLowering.  From there the guard is the lowered row before the k-th
    reading, k the number of kept events: what O1's
    post_fmp_stages_cut_lowered_memory carries.  Reader: the stages at 57 to 60
-   and codegen, which have no text at a cut. *)
+   and codegen, which have no text at a cut.
+   The three code facts are what o2_stretch_lowered_row_cut asks beyond
+   upto_hyps: the row at 56 is the schedule's, the layout at 55 and the
+   absence of DLOAD at 42 have no typed supplier here. *)
 Theorem o2_lowered_cut_56:
   ^upto_hyps /\
+  (!g. MEM g (ctx_fn_names C) ==>
+     o2_fn_row_djmp_inv 56 (form 56 g) /\ param_layout_ok (form 55 g) /\
+     EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
+       (fn_insts (form 42 g))) /\
   max_live_eom (all_at C form 56) = SOME eom /\
   (w2n w.vs_initial_fmp = 0 \/ eom < w2n w.vs_initial_fmp) /\
   k = LENGTH (FILTER ^kept (TAKE n ^source_events)) /\
@@ -255,7 +262,9 @@ QED
    DLOADs, so a state that fits the lowered unit need not fit the walk.
    inliner_room is what function_inliner_pass_correct_for_guard_at asks of the
    inliner's output, pre.cu_context, with its two clauses on dynamic
-   allocation asked before the n-th reading.  o1_source_unit_ok,
+   allocation asked before the n-th reading.  inlined_allocas_fit stays uncut:
+   its supplier is static, o2_inliner_output_frontier_bound with the bound on
+   vs.vs_alloca_next that o2_start_state_fmp gives.  o1_source_unit_ok,
    unit_entry_no_params, unit_defs_reach_uses and unit_fmp_unsealed follow
    from the lowering premise: lower_vyper_runtime_unit_source_unit_ok_mods and
    lowered_deploy_unit_source_shape_mods, and
