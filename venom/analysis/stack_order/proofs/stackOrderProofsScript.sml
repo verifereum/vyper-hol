@@ -173,6 +173,21 @@ Proof
   Induct >> simp[]
 QED
 
+Theorem so_handle_phi_needed_distinct[local]:
+  ∀stack needed inst stack' needed'.
+    ALL_DISTINCT needed ∧
+    (stack', needed') = so_handle_phi (stack, needed) inst ⇒
+    ALL_DISTINCT needed'
+Proof
+  rpt strip_tac >>
+  fs[so_handle_phi_def, LET_THM] >>
+  qabbrev_tac `vars = MAP SND (phi_pairs inst.inst_operands)` >>
+  `ALL_DISTINCT (FOLDL (λn v.
+    if MEM (Var v) stack then n else so_add_needed n v) needed vars)` by
+    (irule foldl_all_distinct >> rw[] >> simp[so_add_needed_distinct]) >>
+  Cases_on `vars` >> gvs[]
+QED
+
 (* so_handle_terminator preserves ALL_DISTINCT of needed *)
 Theorem so_handle_terminator_needed_distinct[local]:
   ∀cfg from_to lbl stack needed inst stack' needed'.
@@ -214,9 +229,13 @@ Proof
   rpt strip_tac >>
   simp[so_step_def, LET_THM] >>
   pairarg_tac >> simp[] >>
-  rw[] >> simp[] >>
-  metis_tac[so_handle_assign_needed_distinct, so_handle_terminator_needed_distinct,
-            so_handle_inst_needed_distinct, pairTheory.PAIR, pairTheory.SND, pairTheory.FST]
+  Cases_on `inst.inst_opcode = ASSIGN`
+  >- (fs[] >> metis_tac[so_handle_assign_needed_distinct]) >>
+  Cases_on `inst.inst_opcode = PHI`
+  >- (fs[] >> metis_tac[so_handle_phi_needed_distinct]) >>
+  Cases_on `is_terminator inst.inst_opcode`
+  >- (fs[] >> metis_tac[so_handle_terminator_needed_distinct]) >>
+  fs[] >> metis_tac[so_handle_inst_needed_distinct]
 QED
 
 (* ==========================================================================
