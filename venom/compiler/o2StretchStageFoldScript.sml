@@ -1401,9 +1401,21 @@ fun mid_keep p pass own =
     (form ^q g) (form ^p g)``
   in mk_imp (list_mk_conj (strip_conj hyps @ own), rel) end;
 
+(* OWED PROOF.  The FmpLowering stage gives the arity at its output, as
+   fmp_stage_input_invoke_param_arity gives it at its input for O1. *)
+Theorem fmp_stage_output_invoke_param_arity:
+  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
+    (walk_view_at ShapeO2 o2_fn_row_no_djmp rpolicy 38 (DROP 38 o2_fn_passes)) C C' /\
+  fmp_free_ctx C /\ o1_ctx_shape_at ShapeO2 C /\ o1_ctx_shape_at ShapeO2 C' ==>
+  ctx_invoke_param_arity_ok C'
+Proof
+  cheat
+QED
+
 (* PLACEHOLDER.  The guard's addition at 39: at a target entry of the relation
    up to 38 every parameter the function reads is in range.  Two cases:
-   - a callee frame: ctx_invoke_param_arity_ok, with the parameter count of
+   - a callee frame: ctx_invoke_param_arity_ok, supplied at 38 by
+     fmp_stage_output_invoke_param_arity, with the parameter count of
      fmp_stretch_entry;
    - the entry function: it has no parameters, entry_fn_no_params in the
      shape. *)

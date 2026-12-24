@@ -80,6 +80,7 @@ Theorem o2_stretch_stage_static:
      "code_end" IN FDOM L /\
      (!ds. MEM ds (sections:data_section list) ==> ds.ds_label IN FDOM L) ==>
      ctx_labels_bound (stretch_ctx C form p g) L) /\
+  ctx_invoke_param_arity_ok (all_at C form 38) /\
   o2_late_ptr_row (all_at C form 38) ==>
   !g vs'. MEM g (ctx_fn_names C) /\
           "code_end" IN FDOM vs'.vs_labels /\

@@ -3,7 +3,7 @@ Ancestors
   o2FmpLoweringHandoffDefs o2MiddleStretchDefs dftRunRel ctxLookupAgree
   venomFnScheduleRunner venomPassSchedule venomWf venomInst list
   cseDefs availExprDefs paramLayout o2ScfgDjumpInvariantDefs
-  o2FnRowCheck invokeCopyFwdCommonDefs pred_set finite_map
+  o2FnRowCheck invokeCopyFwdCommonDefs o1PassContract pred_set finite_map
 
 fun check name tm =
   (if type_of tm = bool then print (name ^ ": bool\n")
@@ -113,7 +113,8 @@ val o2_stretch_stage = ``
     (!p g (L:string |-> bytes32). 38 <= p /\ p < 56 /\ MEM g (ctx_fn_names C) /\
        "code_end" IN FDOM L /\
        (!ds. MEM ds (sections:data_section list) ==> ds.ds_label IN FDOM L) ==>
-       ctx_labels_bound (stretch_ctx C form p g) L) ==>
+       ctx_labels_bound (stretch_ctx C form p g) L) /\
+    ctx_invoke_param_arity_ok (all_at C form 38) ==>
     !g vs'. MEM g (ctx_fn_names C) /\
             "code_end" IN FDOM vs'.vs_labels /\
             (!ds. MEM ds sections ==> ds.ds_label IN FDOM vs'.vs_labels) /\
