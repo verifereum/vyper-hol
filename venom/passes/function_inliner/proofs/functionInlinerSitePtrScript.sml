@@ -1554,7 +1554,8 @@ Theorem inline_ptr_parameter_def[local]:
   v IN fn_pv P fn /\ i.inst_opcode = PARAM /\ i.inst_operands = [Lit idx] ==>
   w2n idx IN P fn.fn_name
 Proof
-  strip_tac >> drule_all_then strip_assume_tac mssa_input_pointer_definition >>
+  strip_tac >> drule fn_ptr_ok_ptr_defs_ok >> strip_tac >>
+  drule_all_then strip_assume_tac mssa_input_pointer_definition >>
   gvs[is_pointer_preserving_op_def]
 QED
 
@@ -1563,7 +1564,7 @@ Theorem inline_ptr_control_output[local]:
   (i.inst_opcode = RETPC_PARAM \/ i.inst_opcode = INVOKE) ==>
   v NOTIN fn_pv P fn
 Proof
-  strip_tac >> strip_tac >>
+  strip_tac >> strip_tac >> drule fn_ptr_ok_ptr_defs_ok >> strip_tac >>
   drule_all_then strip_assume_tac mssa_input_pointer_definition >>
   gvs[is_pointer_preserving_op_def]
 QED
