@@ -42,7 +42,7 @@ val access = ``
 
 val static_use = ``
   FDOM (G : string |-> num # num) SUBSET fn_pv P fn /\
-  (inst.inst_opcode <> SETFMP ==> ptr_use_static_ok P (fn_pv P fn) inst)``;
+  (inst.inst_opcode <> SETFMP ==> ptr_use_static_o2_ok P (fn_pv P fn) inst)``;
 
 (* ===== General forms ===== *)
 
@@ -247,9 +247,9 @@ Proof
     fs[o1_fn_shape_def, fn_shape_ok_def, make_ssa_input_ok_def] >>
   `!v. MEM (Var v) inst.inst_operands ==> IS_SOME (lookup_var v s)` by
     metis_tac[fmp_stage_src_defined] >>
-  `fn_static_ptr_ok P fn` by fs[EVERY_MEM] >>
+  `fn_static_o2_ptr_ok P fn` by fs[EVERY_MEM] >>
   `FDOM G SUBSET fn_pv P fn /\
-   (inst.inst_opcode <> SETFMP ==> ptr_use_static_ok P (fn_pv P fn) inst)` by
+   (inst.inst_opcode <> SETFMP ==> ptr_use_static_o2_ok P (fn_pv P fn) inst)` by
     metis_tac[fmp_stage_prov_support, fmp_static_use_retained] >>
   `lo < dimword (:256)` by metis_tac[fmp_mem_frontier_bound] >>
   `access_ok eom G fn inst s /\ taint_ok fn tn inst s` by metis_tac[] >>
@@ -323,7 +323,7 @@ Theorem fmp_handoff_pre_kept_facts:
   access_ok fr.hfr_eom G fr.hfr_fn inst s /\ taint_ok fr.hfr_fn tn inst s /\
   ?P. FDOM G SUBSET fn_pv P fr.hfr_fn /\
       (inst.inst_opcode <> SETFMP ==>
-         ptr_use_static_ok P (fn_pv P fr.hfr_fn) inst)
+         ptr_use_static_o2_ok P (fn_pv P fr.hfr_fn) inst)
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   drule fmp_handoff_pre_reachable >> strip_tac >>
@@ -342,8 +342,8 @@ Proof
      (fmp_src_root fr.hfr_root fr.hfr_raw_fmp fr.hfr_filling) /\
    max_live_eom fr.hfr_source = SOME fr.hfr_eom` by fs[fmp_stretch_root_def] >>
   qpat_x_assum `fmp_stage_input _ _ _`
-    (strip_assume_tac o REWRITE_RULE [fmp_stage_input_def, o1_static_inv_def]) >>
-  rename1 `EVERY (fn_static_ptr_ok ptrs) fr.hfr_source.ctx_functions` >>
+    (strip_assume_tac o REWRITE_RULE [fmp_stage_input_def]) >>
+  rename1 `EVERY (fn_static_o2_ptr_ok ptrs) fr.hfr_source.ctx_functions` >>
   `~decode_stop G tn fr.hfr_fn (s with vs_gas_readings := zs0)` by
     simp[decode_stop_gas_readings] >>
   `ptr_state_ok fr.hfr_eom G tn fr.hfr_fn inst (s with vs_gas_readings := zs0)` by
@@ -351,7 +351,7 @@ Proof
   drule fmp_kept_ptr_state_readings >> strip_tac >>
   `FDOM G SUBSET fn_pv ptrs fr.hfr_fn` by
     (drule fmp_stage_prov_support >> disch_then (qspec_then `ptrs` mp_tac) >> simp[]) >>
-  `inst.inst_opcode <> SETFMP ==> ptr_use_static_ok ptrs (fn_pv ptrs fr.hfr_fn) inst` by
+  `inst.inst_opcode <> SETFMP ==> ptr_use_static_o2_ok ptrs (fn_pv ptrs fr.hfr_fn) inst` by
     (strip_tac >> irule fmp_static_use_retained >> fs[EVERY_MEM]) >>
   qpat_x_assum `fmp_focus_rel_at fr.hfr_infos fr.hfr_context fr.hfr_runner seed D sm
     _ _ _ _ _ lo restored fr.hfr_fn fr.hfr_fn' fr.hfr_params G tn s t fl`
