@@ -5,7 +5,8 @@
  *
  * The bound is born at LowerDload and carried along the walk's stages.
  * Positions count from 0, as in EL k o2_fn_passes.  The walk is taken from a
- * non-static entry; a static entry gets the result from its shadow.
+ * non-static entry; a static entry gets the result from its shadow.  The
+ * static half's start at 0 is o2_walk_input_no_label_pointer (o2SeedRowsScratch).
  *)
 Theory o2CodeEndTransport
 Ancestors
@@ -13,7 +14,7 @@ Ancestors
   staticShadowReachable staticShadowDefs dftGasOracleDefs dftRunRel gasCount
   o2RunAssignElim o2FnRowCheck o2PassContract o1PassContract o2PtrRow
   o2UnitShapeDefs unitTransformDefs unitMemInv memSafeRun ptrDiscipline
-  lowerDloadDefs fcgDefs venomPassSchedule venomWf passSimulationDefs
+  o2PtrRunDriver lowerDloadDefs fcgDefs venomPassSchedule venomWf passSimulationDefs
   venomExecSemantics venomInst venomState list words finite_map
 
 (* ===== The relation and the one walk lemma ===== *)
@@ -38,6 +39,35 @@ Theorem o2_code_end_walk:
        copy_pull_back (stage k) (w k) (stage (SUC k)) (w (SUC k))) /\
   code_end_offset_ok_at ShapeO2 (raw_reachable (w m)) (stage m) ==>
   code_end_offset_ok_at ShapeO2 (raw_reachable (w n)) (stage n)
+Proof
+  cheat
+QED
+
+(* ===== A step from a run stage's pair relation ===== *)
+
+(* What a pass owes of its pair relation B: at a reached source point paired
+   with a CODECOPY whose source is a pointer, the source point is such a
+   CODECOPY too, with the same pointer value and the same label address. *)
+Definition copy_pointer_kept_def:
+  copy_pointer_kept vs C B <=>
+    !stk PG G tn fn i s stk' PG' G' tn' fn' i' t dst' x' sz' l z'.
+      frame_reachable F vs C stk PG G tn fn i s /\
+      B stk PG G tn fn i s stk' PG' G' tn' fn' i' t /\
+      i'.inst_opcode = CODECOPY /\ i'.inst_operands = [dst'; Var x'; sz'] /\
+      data_ptr_var fn' l z' x' ==>
+      ?dst x sz z.
+        i.inst_opcode = CODECOPY /\ i.inst_operands = [dst; Var x; sz] /\
+        data_ptr_var fn l z x /\
+        eval_operand (Var x) s = eval_operand (Var x') t /\
+        FLOOKUP s.vs_labels l = FLOOKUP t.vs_labels l
+End
+
+(* pulls_back's second arm is for a target at a decode stop, which
+   frame_reachable_while_not_decode_stop excludes by the opcode. *)
+Theorem copy_pull_back_from_pair:
+  EVERY wf_function C.ctx_functions /\
+  pulls_back F vs vs' C C' B /\ copy_pointer_kept vs C B ==>
+  copy_pull_back C vs C' vs'
 Proof
   cheat
 QED
@@ -211,15 +241,14 @@ Proof
   cheat
 QED
 
-(* ===== The whole walk at a static entry ===== *)
+(* ===== The whole walk ===== *)
 
-(* The bound at the output for a static entry vs_out and pointers to any
-   label.  The stages' entries w are given, so the theorem that builds the
-   walk uses its own.  The walk is taken at the shadow from 26, where
-   LowerDload gives birth to the bound, to DFT's input at 58, whose readings
-   rds and oracle orc are those of o2_dft_stage_static_shadow. *)
-Theorem o2_code_end_offset_ok_static_walk:
-  vs_out.vs_call_ctx.cc_static /\
+(* What the walk asks for the output's bound at the entry out, which is not
+   static.  The stages' entries w are given, so the theorem that builds the
+   walk uses its own.  The walk is taken from 26, where LowerDload gives birth
+   to the bound, to DFT's input at 58, whose readings rds and oracle orc are
+   those of DFT's stage.  The label map is vs_out's: the shadow keeps it. *)
+fun walk_from out = ``
   (!k. 26 <= k /\ k < LENGTH o2_fn_passes ==>
        ctx_pass_stage rpolicy (EL k o2_fn_passes)
          (walk_view_at ShapeO2 o2_fn_row_no_djmp rpolicy (SUC k)
@@ -227,7 +256,7 @@ Theorem o2_code_end_offset_ok_static_walk:
   (!k. 26 <= k /\ k <= LENGTH o2_fn_passes ==>
        o1_ctx_shape_at ShapeO2 (stage k) /\
        EVERY (o2_fn_row_no_djmp k) (stage k).ctx_functions) /\
-  w 27 = w 26 /\ w 58 = static_shadow vs_out with vs_gas_readings := rds /\
+  w 27 = w 26 /\ w 58 = ^out with vs_gas_readings := rds /\
   (!k. 26 < k /\ k < 58 ==>
        copy_pull_back (stage k) (w k) (stage (SUC k)) (w (SUC k))) /\
   dead_wf D /\ o1_run_state_ok (w 26) /\ src_inv_of F o2_ptr_ok D (stage 26) (w 26) /\
@@ -239,16 +268,32 @@ Theorem o2_code_end_offset_ok_static_walk:
   label_flow_own_ok_at ShapeO2 (stage 26) /\
   (!fn l z x. MEM fn (stage 26).ctx_functions ==> ~data_ptr_var fn l z x) /\
   ctx_labels_bound (stage 58) vs_out.vs_labels /\
-  o1_run_state_ok (static_shadow vs_out) /\
+  o1_run_state_ok ^out /\
   (!fuel. gas_res_rel
-     (run_context fuel (stage 58) (static_shadow vs_out with vs_gas_readings := rds))
-     (ev_context orc fuel (stage 58) (static_shadow vs_out))) /\
-  (!p d fn inst t. ev_reachable orc (static_shadow vs_out) (stage 58) p d fn inst t ==>
-     ?ws. raw_reachable (static_shadow vs_out with vs_gas_readings := rds)
+     (run_context fuel (stage 58) (^out with vs_gas_readings := rds))
+     (ev_context orc fuel (stage 58) ^out)) /\
+  (!p d fn inst t. ev_reachable orc ^out (stage 58) p d fn inst t ==>
+     ?ws. raw_reachable (^out with vs_gas_readings := rds)
             (stage 58) fn inst (t with vs_gas_readings := ws)) /\
-  (!fn inst t. raw_reachable (static_shadow vs_out) (stage 59) fn inst t ==>
-     ?p d. ev_reachable orc (static_shadow vs_out) (stage 59) p d fn inst
-             (t with vs_gas_readings := (static_shadow vs_out).vs_gas_readings)) ==>
+  (!fn inst t. raw_reachable ^out (stage 59) fn inst t ==>
+     ?p d. ev_reachable orc ^out (stage 59) p d fn inst
+             (t with vs_gas_readings := ^out.vs_gas_readings))``;
+
+(* The bound at the output for a non-static entry vs_out (o1_run_state_ok
+   vs_out) and pointers to any label. *)
+Theorem o2_code_end_offset_ok_walk:
+  ^(walk_from ``vs_out:venom_state``) ==>
+  code_end_offset_ok_at ShapeO2 (raw_reachable vs_out) (stage (LENGTH o2_fn_passes))
+Proof
+  cheat
+QED
+
+(* The same row for a static entry: the walk at the shadow, whose DFT facts
+   are those of o2_dft_stage_static_shadow, then
+   static_shadow_code_end_offset_ok. *)
+Theorem o2_code_end_offset_ok_static_walk:
+  vs_out.vs_call_ctx.cc_static /\
+  ^(walk_from ``static_shadow vs_out``) ==>
   code_end_offset_ok_at ShapeO2 (raw_reachable vs_out) (stage (LENGTH o2_fn_passes))
 Proof
   cheat

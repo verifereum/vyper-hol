@@ -15,7 +15,7 @@ Ancestors
   vyperTypeContract vyperCompiler immSectionDead e2eEntry callRawVariant
   functionInlinerContract o1PassContract o2PassContract o2PassDataRefs
   o2FnRowCheck unitShapeDefs lowerDloadDefs staticLayoutDefs stackPlanGen
-  codegen fcgDefs irSupply venomCompilerTypes venomFnScheduleRunner
+  codegen codegenO2Vars codegenSymO2Rel fcgDefs irSupply venomCompilerTypes venomFnScheduleRunner
   venomPassDispatcher venomPassSchedule venomPipelineRunner venomPolicyTypes
   venomLayout venomWf venomInst venomState rich_list list
 
@@ -73,6 +73,21 @@ Theorem o2_walk_input_current_entry:
       unit_labels_wf (^walk_start) /\ unit_data_refs_ok (^walk_start) /\
       ir_supply_inst_ok supply /\
       EVERY (o2_fn_row_no_djmp 0) (reachable_ctx pre.cu_context).ctx_functions
+Proof
+  cheat
+QED
+
+(* No variable holds a label pointer at the walk's input: the lowering emits no
+   OFFSET and adds to no label, and no pre-walk pass makes either.  This is the
+   start of the static half of the CODECOPY bound (o2_no_label_pointer_step). *)
+Theorem o2_walk_input_no_label_pointer:
+  !deploy mods exps rp runtime_bc unit layouts addr art out pre supply.
+    ^compiled /\
+    o2_unit_pipeline rp unit = SOME out /\
+    ^pre_walk ==>
+    label_flow_own_ok_at ShapeO2 (reachable_ctx pre.cu_context) /\
+    !fn l z x. MEM fn (reachable_ctx pre.cu_context).ctx_functions ==>
+               ~data_ptr_var fn l z x
 Proof
   cheat
 QED
