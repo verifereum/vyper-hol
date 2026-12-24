@@ -36,7 +36,7 @@ Ancestors
   venomPassSchedule dfAnalyzeDefs sccpDefs
   taintAgreeReadWindow o2PtrRunDriver o2PtrRow o2RunKeepBoundary ptrSafeRun contextCodegenRel
   o2ContractAffineFolding o2WalkAffine affineFoldingDefs affineFoldingProofs
-  unitMemInv lowerDloadDefs contextCodegenRel
+  unitMemInv lowerDloadDefs contextCodegenRel affineFoldingBoundary ssaBoundaryState
 
 Theorem af_o2_positions:
   EL 3 o2_fn_passes = CFP_Simple VP_AffineFolding /\
@@ -454,11 +454,33 @@ Proof
   cheat
 QED
 
+(* Owed.  af_local_fact along a run, with two ghost clauses beside the value:
+   a variable has the provenance and the taint of its recorded base, and a
+   variable recorded as a constant has neither.  boundary_state is the
+   landed invariant with Q := the three clauses at the point's own ghosts.
+   The taint clause needs its operand untainted where ADD or SUB defines the
+   variable.  taint_ok gives that at a reached point that is not a decode
+   stop, so the run is the guarded one that ptr_run_ok speaks of. *)
+Theorem af_run_fact:
+  EVERY (\fn. wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn) C.ctx_functions /\
+  ptr_run_ok F lo C vs /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s ==>
+  boundary_state fn
+    (\v s. !vi. ALOOKUP (af_compute_fn_var_info fn) v = SOME vi ==>
+       vi_sound vi v s /\
+       op_prov G (Var v) =
+         (case vi_base vi of NONE => NONE | SOME b => op_prov G b) /\
+       op_taint tn (Var v) =
+         (case vi_base vi of NONE => {} | SOME b => op_taint tn b)) s
+Proof
+  cheat
+QED
+
 (* Owed.  A fold of ADD/SUB [x; c] to ASSIGN [b] or ADD [Lit d; b] keeps
-   the value (wf_ssa, wf_function, fn_inst_wf) and the provenance
-   (first_prov through the chain).  The taint is equal because taint_ok,
-   which the row's run half gives at every guarded source state, keeps the
-   chain's base untainted.  The guard transfer needs opaque_use_ok (in
+   the value, the provenance and the taint: af_run_fact at the operand and
+   at the effective base, which have the same recorded base, and taint_ok,
+   which keeps the operand untainted.  The guard transfer needs opaque_use_ok (in
    fn_shape_ok_at ShapeO2): without it a fold through a return-PC variable
    stops the source and not the target. *)
 Theorem af_steps_ok:
@@ -492,7 +514,7 @@ QED
 
 (* Owed.  The rewritten instruction is an ASSIGN, whose access and taint
    clauses always hold, or an ADD of a literal and the chain's base, which
-   is untainted as in af_steps_ok; every other instruction is unchanged. *)
+   is untainted by af_run_fact, as in af_steps_ok; every other instruction is unchanged. *)
 Theorem af_ptr_state_ok_pair:
   ctx_pass_stage rpolicy (CFP_Simple VP_AffineFolding) view C C' /\
   EVERY (\fn. wf_ssa fn) C.ctx_functions /\

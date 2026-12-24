@@ -13,8 +13,7 @@
  * - ctx_pass_stage: the schedule's chain (the consumer's antecedent);
  * - o1_ctx_shape_at ShapeO2 C and EVERY (o2_fn_row_djmp_inv j): the
  *   walk's shape and row family at j (the consumer's antecedents);
- * - dead_wf D, o1_run_state_ok vs: the top's antecedents; a stage_any_static
- *   stage takes o1_run_state_ok without its last conjunct, ~cc_static;
+ * - dead_wf D, o1_run_state_ok vs: the top's antecedents;
  * - src_inv_of F o2_ptr_ok D C vs: the previous stage's output, with the
  *   callee-entry-taint boolean at F at every row.
  * The row at the output is not a stage's conclusion: the walk gives the
@@ -97,15 +96,10 @@ fun stage_in mode run_state out pass js hyps = ``
 
 val run_ok = ``o1_run_state_ok vs``;
 
-(* Static and non-static entries alike. *)
-val any_static = ``o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
-                   code_layout_valid vs``;
-
 fun carried mode run_state =
   stage_in mode run_state ``src_inv_of ^mode o2_ptr_ok D C' vs``;
 
 val stage = carried ``F`` run_ok;
-val stage_any_static = carried ``F`` any_static;
 
 (* ===== The generalized run lift ===== *)
 
@@ -1388,7 +1382,7 @@ QED
      walk row ruling, item 5).
    To be folded from run_context_lift_general as a placeholder. *)
 Theorem m2v_run_stage:
-  ^(stage_any_static ``CFP_Simple VP_Mem2Var`` ``[8]``
+  ^(stage ``CFP_Simple VP_Mem2Var`` ``[8]``
      ``EVERY m2v_promotable_wf C.ctx_functions /\
        EVERY m2v_return_size_bounded C.ctx_functions``)
 Proof
@@ -1406,7 +1400,7 @@ QED
    (some common terminating fuel), for a context with no INVOKE, and for
    the name-based transform_context, not the supply-threaded step. *)
 Theorem rta_run_stage:
-  ^(stage_any_static ``CFP_Simple VP_RevertToAssert`` ``[21]`` ``T``)
+  ^(stage ``CFP_Simple VP_RevertToAssert`` ``[21]`` ``T``)
 Proof
   cheat
 QED
@@ -1419,7 +1413,7 @@ QED
      ir_supply_inst_ok from the initial supply through every step;
    - outputs unset at entry: every frame starts with no variables. *)
 Theorem ao_run_stage:
-  ^(stage_any_static ``CFP_Simple VP_AlgebraicOptimization`` ``[4; 15]``
+  ^(stage ``CFP_Simple VP_AlgebraicOptimization`` ``[4; 15]``
      (ok_supply_steps ``CFP_Simple VP_AlgebraicOptimization``
         ``C:venom_context`` ``C':venom_context``))
 Proof
@@ -1554,7 +1548,7 @@ QED
      33 (R11 starts at 37; the shape admits DALLOCA): not taken.
    To be folded from run_context_lift_general as a placeholder. *)
 Theorem cse_run_stage:
-  ^(stage_any_static ``CFP_CSE 6`` ``[33]`` ``o2_stale_run_ok C vs``)
+  ^(stage ``CFP_CSE 6`` ``[33]`` ``o2_stale_run_ok C vs``)
 Proof
   cheat
 QED
