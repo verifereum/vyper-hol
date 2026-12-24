@@ -355,14 +355,9 @@ val frames_back = ``
       frame_reachable F vs C stk PG G tn f i s /\
       scfg_run_frame stk PG G tn f i s stk' PG' G' tn' f' i' s'``;
 
-(* The code fact at 6 and 12, as scfg_run_visit_sim_stage asks it. *)
-val scfg_no_djmp =
-  scfg_run_visit_sim_stage |> concl |> dest_imp |> fst |> dest_conj |> snd
-    |> dest_conj |> fst;
-
 (* scfg_run_visit_sim_stage read at frames. *)
 Theorem scfg_run_frames_back:
-  ^scfg_in /\ ^scfg_no_djmp ==> ^frames_back
+  ^scfg_in ==> ^frames_back
 Proof
   cheat
 QED
@@ -480,7 +475,7 @@ Proof
     (Cases_on `St k` >> fs[scfg_run_frame_def]) >>
   irule scfg_run_frame_pullback_or_stopped >>
   goal_assum (drule_at Any) >> simp[] >>
-  conj_tac >- (qexists_tac `j` >> fs[]) >>
+  conj_tac >- (qexists_tac `j` >> gvs[] >> metis_tac[]) >>
   conj_tac >- (qexists_tac `D` >> simp[]) >>
   conj_tac >- (qexistsl [`C'`,`rpolicy`,`view`] >> simp[]) >>
   qexistsl [`G0`,`PG0`,`f0`,`i0`,`s0`,`stk0`,`tn0`] >> simp[]

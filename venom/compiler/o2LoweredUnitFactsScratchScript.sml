@@ -13,7 +13,7 @@ val lowering_succeeds = ``
   (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
    else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit``
 
-(* ===== No DJMP under linear dispatch ===== *)
+(* ===== No DJMP ===== *)
 
 (* In the wording of o2_fn_row_no_djmp's second conjunct, so the row at walk
    input 0 reads it as it stands.  scfg_djmp_inv_of_no_djmp asks it only of
@@ -22,11 +22,12 @@ fun no_djmp C = ``
   EVERY (\fn. EVERY (\inst. inst.inst_opcode <> DJMP) (fn_insts fn))
     (^C).ctx_functions``
 
-(* The dispatch condition in the wording of
-   linear_dispatch_final_data_refs_empty. *)
+(* From o1_source_unit_ok's instruction shape:
+   lowered_deploy_unit_source_shape_mods and
+   lowered_runtime_unit_source_shape_mods, which ask nothing of the policy. *)
 Theorem o2_lowered_no_djmp:
   !deploy mods exps rp runtime_bc unit.
-    rp.rpol_frontend_dispatch = Linear /\ ^lowering_succeeds ==>
+    ^lowering_succeeds ==>
     ^(no_djmp ``unit.cu_context``)
 Proof
   cheat

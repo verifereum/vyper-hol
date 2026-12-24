@@ -1269,9 +1269,21 @@ QED
    - simplify_cfg_fn_ok at 6, 12, 22: scfg_fn_ok_weak_ssa, from R9
      (ssa_weak) and the shape's first_block_no_phi;
    - fn_defs_reach_uses: R5 at 0; from ssa_weak at 6, 12, 22;
-   - scfg_djmp_inv: the row, with T at 0, 6, 12 and F at 22. *)
+   - scfg_djmp_inv: the row, with T at 0, 6, 12 and F at 22; the F form at
+     6 and 12 is scfg_djmp_inv_of_no_djmp at scfg_no_djmp.
+
+   Its own antecedent, scfg_no_djmp, is a fact of the code owed by the
+   driver: o2_lowered_no_djmp, the pre-walk carries after it, then the
+   landed o2_fn_chain_opcode_absence at DJMP from form 0. *)
+fun scfg_no_djmp j C = ``
+  MEM ^j [6; 12] ==>
+  !fn bb. MEM fn ^C.ctx_functions /\ MEM bb fn.fn_blocks /\
+          bb.bb_instructions <> [] ==>
+          (LAST bb.bb_instructions).inst_opcode <> DJMP``;
+
 Theorem scfg_run_stage:
-  ^(stage ``CFP_Simple VP_SimplifyCFG`` ``[0; 6; 12; 22]`` ``T``)
+  ^(stage ``CFP_Simple VP_SimplifyCFG`` ``[0; 6; 12; 22]``
+     (scfg_no_djmp ``j:num`` ``C:venom_context``))
 Proof
   cheat
 QED
@@ -1671,7 +1683,8 @@ val k1 = ``k - 1:num``;
    the step: exactly the stage of EL (k - 1) o2_fn_passes at j = k - 1.
    Its antecedents are o2_prefix_mid's over the row instance, without
    LoadElimination's run sites, and the stages' own antecedents guarded
-   by position, each to be mirrored by the consumer: 5 and 16
+   by position, each to be mirrored by the consumer: 7 and 13
+   (SimplifyCFG's no DJMP), 5 and 16
    (AlgebraicOptimization's supplies; MakeSSA's steps at 2 and 10 choose
    their own, make_ssa_pass_step_replay), 9 (Mem2Var), 10 (MakeSSA), 17 and
    26 (LoadElimination's stale fact), 29 (dead stores), 34 (CSE's stale
@@ -1699,6 +1712,7 @@ Theorem o2_run_stage_family:
   dead_wf D /\
   (MEM (k - 1) [1; 9] ==> ctx_invoke_param_arity_ok ^(at k1)) /\
   o1_run_state_ok vs /\ src_inv_of F o2_ptr_ok D ^(at k1) vs /\
+  ^(scfg_no_djmp k1 (at k1)) /\
   (MEM k [5; 16] ==>
      ^(ok_supply_steps ``EL (k - 1) o2_fn_passes`` (at k1) (at k))) /\
   (k = 9 ==>
@@ -2950,131 +2964,7 @@ Proof
   cheat
 QED
 
-(* ===== The label-reference fact per pass ===== *)
-
-(* A pass that makes no new block label, hands on no relabel, and takes
-   every DJMP target and every label read as a value from its input keeps
-   pass_data_refs_ok: the four parts are its four clauses with the
-   relabels empty (clause 1 by part 3, clause 4 vacuous by part 1). *)
-Theorem pass_data_refs_ok_class:
-  (!observed s fn out.
-     fn_pass_step rpolicy pass observed s fn out /\
-     o1_ctx_shape_at ShapeO2 observed.cu_context ==>
-     out.fpo_label_map = [] /\ out.fpo_data_relabels = [] /\
-     (!l. MEM l (fn_labels out.fpo_function) ==> MEM l (fn_labels fn)) /\
-     (!inst sel ops l.
-        MEM inst (fn_insts out.fpo_function) /\ inst.inst_opcode = DJMP /\
-        inst.inst_operands = sel :: ops /\ MEM (Label l) ops ==>
-        ?inst0 sel0 ops0.
-          MEM inst0 (fn_insts fn) /\ inst0.inst_opcode = DJMP /\
-          inst0.inst_operands = sel0 :: ops0 /\ MEM (Label l) ops0) /\
-     (!inst l.
-        MEM inst (fn_insts out.fpo_function) /\
-        MEM (Label l) (inst_value_operands inst) ==>
-        ?inst0. MEM inst0 (fn_insts fn) /\
-                MEM (Label l) (inst_value_operands inst0))) ==>
-  pass_data_refs_ok rpolicy pass
-Proof
-  cheat
-QED
-
-(* The class members: each from pass_data_refs_ok_class and its four
-   parts for that pass.  AssignElimination's value part uses that the O2
-   shape has no label-valued ASSIGN. *)
-Theorem make_ssa_data_refs_ok:
-  pass_data_refs_ok rpolicy (CFP_Simple VP_MakeSSA)
-Proof
-  cheat
-QED
-
-Theorem phi_elim_data_refs_ok:
-  pass_data_refs_ok rpolicy (CFP_Simple VP_PhiElimination)
-Proof
-  cheat
-QED
-
-Theorem af_data_refs_ok:
-  pass_data_refs_ok rpolicy (CFP_Simple VP_AffineFolding)
-Proof
-  cheat
-QED
-
-Theorem sccp_data_refs_ok:
-  pass_data_refs_ok rpolicy (CFP_Simple VP_SCCP)
-Proof
-  cheat
-QED
-
-Theorem ae_data_refs_ok:
-  pass_data_refs_ok rpolicy (CFP_Simple VP_AssignElimination)
-Proof
-  cheat
-QED
-
-Theorem m2v_data_refs_ok:
-  pass_data_refs_ok rpolicy (CFP_Simple VP_Mem2Var)
-Proof
-  cheat
-QED
-
-Theorem le_data_refs_ok:
-  pass_data_refs_ok rpolicy (CFP_Simple VP_LoadElimination)
-Proof
-  cheat
-QED
-
-Theorem rta_data_refs_ok:
-  pass_data_refs_ok rpolicy (CFP_Simple VP_RevertToAssert)
-Proof
-  cheat
-QED
-
-Theorem ircf_data_refs_ok:
-  pass_data_refs_ok rpolicy (CFP_Simple VP_InternalReturnCopyForwarding)
-Proof
-  cheat
-QED
-
-Theorem riacf_data_refs_ok:
-  pass_data_refs_ok rpolicy (CFP_Simple VP_ReadonlyInvokeArgCopyForwarding)
-Proof
-  cheat
-QED
-
-Theorem ru_data_refs_ok:
-  pass_data_refs_ok rpolicy (CFP_Simple VP_RemoveUnusedVariables)
-Proof
-  cheat
-QED
-
-(* AlgebraicOptimization's value part, the operand-origin fact:
-   ao_handle_offset_inst moves the label of ADD [Label l; Lit d] into
-   OFFSET [Lit d; Label l], a value operand under the same name. *)
-Theorem ao_value_labels_from_input:
-  fn_pass_step rpolicy (CFP_Simple VP_AlgebraicOptimization) observed s fn out /\
-  o1_ctx_shape_at ShapeO2 observed.cu_context /\
-  MEM inst (fn_insts out.fpo_function) /\
-  MEM (Label l) (inst_value_operands inst) ==>
-  ?inst0. MEM inst0 (fn_insts fn) /\ MEM (Label l) (inst_value_operands inst0)
-Proof
-  cheat
-QED
-
-(* From pass_data_refs_ok_class, its other three parts for the pass and
-   ao_value_labels_from_input. *)
-Theorem ao_data_refs_ok:
-  pass_data_refs_ok rpolicy (CFP_Simple VP_AlgebraicOptimization)
-Proof
-  cheat
-QED
-
-(* LowerDload: its one new value label is "code_end", the definition's
-   named exception; it reserves the name in the supply. *)
-Theorem lower_dload_data_refs_ok:
-  pass_data_refs_ok rpolicy (CFP_Simple VP_LowerDload)
-Proof
-  cheat
-QED
+(* ===== The label-reference fact at SimplifyCFG ===== *)
 
 (* pass_data_refs_ok's body at SimplifyCFG with the input fact hyp on fn. *)
 fun scfg_data_refs hyp = ``

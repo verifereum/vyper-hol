@@ -11,19 +11,10 @@ Ancestors
   o1PassLift simplifyCfgDefs cfgTransform venomInst venomState
   venomExecSemantics venomWf o2PtrRunDriver unitTransformDefs list rich_list finite_map
 
-(* scfg_run_stage's antecedent, at the rows with PHIs. *)
+(* scfg_run_stage's antecedent, at the rows with PHIs; its last conjunct is
+   the no-DJMP fact at 6 and 12. *)
 val scfg_in = mk_conj (``MEM j [6; 12; 22:num]``,
   fst (dest_imp (concl (SPEC_ALL scfg_run_stage))));
-
-(* The code fact behind scfg_djmp_inv F at 6 and 12, where the row carries
-   scfg_djmp_inv T only; scfg_djmp_inv_of_no_djmp turns it into the F form.
-   At 22 the row itself gives the F form.  Its supplier at both rows is the
-   landed o2_fn_chain_opcode_absence, at DJMP from form 0. *)
-val scfg_no_djmp = ``
-  j < 22 ==>
-  !fn bb.
-    MEM fn C.ctx_functions /\ MEM bb fn.fn_blocks /\ bb.bb_instructions <> [] ==>
-    (LAST bb.bb_instructions).inst_opcode <> DJMP``;
 
 (* ===== F1: the visit pair ===== *)
 
@@ -242,7 +233,7 @@ QED
 
 (* F1 at the stage, for each function and entry state. *)
 Theorem scfg_run_visit_sim_stage:
-  ^scfg_in /\ ^scfg_no_djmp /\
+  ^scfg_in /\
   lookup_function nm C.ctx_functions = SOME f /\
   lookup_function nm C'.ctx_functions = SOME f' /\ fn_entry_state f s ==>
   !fuel'. ?fuel St m.
