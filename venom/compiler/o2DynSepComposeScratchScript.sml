@@ -156,8 +156,8 @@ fun removed q q' = ``
             s.vs_gas_readings rs)``;
 
 (* FmpLowering's output to LoadElimination's input, one state.  Rows cited:
-   39 make_ssa, 40 phi_elim, 41 sccp, 42 scfg, 43 mm_dyn_sep_guard.
-   No DLOAD at 42: o2_no_dload_memmerge_input. *)
+   39 make_ssa, 40 phi_elim, 41 sccp, 42 scfg.  43 has no guard text yet.
+   No DLOAD at 42 is a hypothesis of the stage. *)
 Theorem o2_dyn_sep_guard_38_43:
   ^(forms ``38n`` ``43n``) /\
   EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
