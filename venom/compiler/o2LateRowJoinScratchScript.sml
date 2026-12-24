@@ -9,6 +9,8 @@ Ancestors
   fmpRestoreCheck pointerConfinedDefs ptrDiscipline venomInst list
   concretizeStageStatic memLocDefs pred_set
   o2LateFmp lowerDloadPtrStatic
+  o2LateMakeSsa o2LatePhiElim o2LateSccp o2LateSimplifyCfg o2LateMemMerge
+  firstRepeatMakeSsaRetained
 
 Theorem o2_ptr_ok_addr_only_at_entry[local]:
   o2_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
@@ -141,6 +143,43 @@ Proof
   metis_tac[]
 QED
 
+Theorem late_ptr_row_step_fn[local]:
+  MEM k [38; 39; 40; 41; 42] /\
+  fn_pass_step rp (EL k o2_fn_passes) observed supply fn out /\
+  (k = 38 ==> ir_supply_inst_ok supply) /\
+  o1_fn_shape_at ShapeO2 C fn /\ o2_fn_row k fn /\
+  affine_pointer_ops fn (o2_roots P fn) /\
+  non_mem_addr_ok fn (o2_roots P fn) /\ non_ptr_store_ok fn (o2_roots P fn) ==>
+  affine_pointer_ops out.fpo_function (o2_roots P out.fpo_function) /\
+  non_mem_addr_ok out.fpo_function (o2_roots P out.fpo_function) /\
+  non_ptr_store_ok out.fpo_function (o2_roots P out.fpo_function)
+Proof
+  strip_tac >>
+  drule_then assume_tac lowerDloadPtrStaticTheory.fn_pass_step_input_covers_fn >>
+  fs[MEM] >> gvs[o2_fn_passes_def]
+  >- (`MEM 38 [9; 38]` by simp[] >>
+      drule_all_then assume_tac o2_make_ssa_input_precondition >>
+      fs[o1_fn_shape_at_def] >>
+      qpat_x_assum `fn_pass_step _ _ _ _ _ _` mp_tac >>
+      simp[fn_pass_step_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+      irule o2LateMakeSsaTheory.make_ssa_late_ptr_row_fn >> metis_tac[])
+  >- (qpat_x_assum `fn_pass_step _ _ _ _ _ _` mp_tac >>
+      simp[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def] >>
+      strip_tac >> gvs[] >> irule o2LatePhiElimTheory.phi_elim_late_ptr_row_fn >> simp[])
+  >- (fs[o1_fn_shape_at_def] >>
+      qpat_x_assum `fn_pass_step _ _ _ _ _ _` mp_tac >>
+      simp[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def,
+           AllCaseEqs()] >> strip_tac >> gvs[] >>
+      irule o2LateSccpTheory.sccp_late_ptr_row_fn >> qexists_tac `fn` >> simp[])
+  >- (qpat_x_assum `fn_pass_step _ _ _ _ _ _` mp_tac >>
+      simp[fn_pass_step_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+      irule o2LateSimplifyCfgTheory.simplify_cfg_late_ptr_row_fn >> metis_tac[]) >>
+  qpat_x_assum `fn_pass_step _ _ _ _ _ _` mp_tac >>
+  simp[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def,
+       AllCaseEqs()] >> strip_tac >> gvs[] >>
+  irule o2LateMemMergeTheory.mem_merge_late_ptr_row_fn >> metis_tac[]
+QED
+
 (* Of the five passes only MakeSSA, at 38, asks the supply fact. *)
 Theorem o2_late_ptr_row_step:
   MEM k [38; 39; 40; 41; 42] /\
@@ -154,7 +193,10 @@ Theorem o2_late_ptr_row_step:
   o2_late_ptr_row C ==>
   o2_late_ptr_row C'
 Proof
-  cheat
+  pure_rewrite_tac[o2_late_ptr_row_def, EVERY_MEM] >> BETA_TAC >> strip_tac >>
+  qexists_tac `P` >> gen_tac >> disch_tac >>
+  drule_all LIST_REL_MEM_IMP_R >> BETA_TAC >> strip_tac >>
+  metis_tac[late_ptr_row_step_fn]
 QED
 
 (* The step at 37 is per function: o2_stretch_stage holds it in that form. *)
