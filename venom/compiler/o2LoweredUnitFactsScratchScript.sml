@@ -1,9 +1,10 @@
 (*
- * Scratch, statements only: facts of the lowered unit that the O2 driver
- * reads.  Every text here is admitted.
+ * Scratch: facts of the lowered unit that the O2 driver
+ * reads.
  *)
 Theory o2LoweredUnitFactsScratch
 Ancestors
+  ctorDeployShapeMods runtimeUnitShapeMods linkedRawUnitShape
   o2FnRowCheck o2ScfgDjumpSccpRow o2ScfgDjumpAbsence fcgPruning o1PassContract
   compileUnit vyperCompiler vyperTypeContract
   venomPipelineRunner venomPassSchedule venomCompilerTypes venomPolicyTypes
@@ -89,5 +90,9 @@ Theorem o2_lowered_source_facts:
     o1_source_unit_ok unit /\ unit_entry_no_params unit /\
     unit_defs_reach_uses unit
 Proof
-  cheat
+  rpt gen_tac >> Cases_on `deploy` >> simp[] >> strip_tac
+  >- (drule_all checked_lower_vyper_deploy_unit_source_shape_mods >>
+      drule lower_vyper_deploy_unit_raw_shape_mods >> strip_tac >> strip_tac >> simp[])
+  >- (drule_all lower_vyper_runtime_unit_source_unit_ok_mods >>
+      drule lower_vyper_runtime_unit_raw_shape_mods >> strip_tac >> strip_tac >> simp[])
 QED
