@@ -19,6 +19,7 @@ Ancestors
   o1LowerDloadShared o1ContractLowerDloadTaint venomState
   concretizePtrCoverageStaticMemReachability opcodeClass venomMemProps words pred_set
   functionInlinerRound functionInlinerSnapshotGraph
+  functionInlinerSiteFitEntry[qualified,ignore_grammar] venomWf[qualified,ignore_grammar]
 Overload scoped_room[local] =
   “\vs C. mem_inv
     (\ctx fn i s. inl_scoped_headroom_at (inl_restore_interior_at fn s) ctx fn i s)
@@ -753,6 +754,79 @@ Overload scoped_site_fit_back[local] =
     o1_run_state_ok vs /\ dead_wf D /\ inliner_scoped_site_inv_at ShapeO2 lo D C vs ist /\
     scoped_fits vs (C with ctx_functions := fns) ==>
     scoped_fits vs C”
+
+Theorem inliner_o2_scoped_site_fit_back:
+  scoped_site_fit_back
+Proof
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_assum `inliner_scoped_site_inv_at _ _ _ _ _ _`
+    (strip_assume_tac o BETA_RULE o PURE_REWRITE_RULE [inliner_scoped_site_inv_at_def]) >>
+  drule_then (MAP_EVERY assume_tac o CONJUNCTS) inliner_shape_context_functions_at >>
+  drule_all inl_site_layout_from_context_functions >>
+  disch_then (DISJ_CASES_THEN2 (MAP_EVERY assume_tac o CONJUNCTS)
+    (qx_choose_then `site` (MAP_EVERY assume_tac o CONJUNCTS)))
+  >- gvs[] >>
+  qpat_assum `inliner_ptr_row_at ShapeO2 C`
+    (qx_choosel_then [`ptrmap`,`wmap`] (MAP_EVERY assume_tac o CONJUNCTS) o
+     PURE_REWRITE_RULE [inliner_ptr_row_at_def]) >>
+  `EVERY (\fn. fn_defs_reach_uses fn /\ o2_ptr_ok ptrmap fn /\
+    o2_ptr_ok ptrmap (reachable_fn fn) /\ ptr_defs_ok ptrmap fn /\
+    ptr_defs_ok ptrmap (reachable_fn fn)) C.ctx_functions` by
+    fs[EVERY_MEM, inliner_fn_row_def] >>
+  mp_tac (Q.INST [`site_id` |-> `id`, `ist'` |-> `j`]
+    (Q.SPECL [`ptrmap`,`wmap`] inline_at_site_o2_ptr_clauses)) >>
+  simp_tac bool_ss [inliner_fn_row_def, functionInlinerContractTheory.reachable_ctx_def,
+    fcgReachableContextTheory.reachable_ctx_def] >>
+  RULE_ASSUM_TAC (SIMP_RULE bool_ss [inliner_fn_row_def,
+    functionInlinerContractTheory.reachable_ctx_def, fcgReachableContextTheory.reachable_ctx_def]) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `EVERY (\fn. ptr_defs_ok ptrmap fn /\ phi_ptr_ok ptrmap fn) fns` by
+    fs[EVERY_MEM, o2_ptr_ok_def] >>
+  `inliner_shape_ok_at ShapeO2 (C with ctx_functions := fns)` by
+    (mp_tac (Q.INST [`site_id` |-> `id`, `ist'` |-> `j`, `P` |-> `ptrmap`]
+       (SPEC_ALL inline_at_site_o2_shape_ok)) >>
+     fs[functionInlinerContractTheory.reachable_ctx_def,
+        fcgReachableContextTheory.reachable_ctx_def]) >>
+  qabbrev_tac `C' = C with ctx_functions := fns` >>
+  `ctx_wf C'` by drule_then ACCEPT_TAC inliner_shape_ctx_wf_at >>
+  `!ef ei es. raw_reachable vs C ef ei es ==>
+    inliner_allocation_fits vs C ei es /\
+    inl_scoped_headroom_at (inl_restore_interior_at ef es) C ef ei es` by
+    (rpt gen_tac >> disch_tac >>
+     mp_tac (Q.INST [`shape` |-> `ShapeO2`, `ist'` |-> `j`]
+       (SPEC_ALL inl_scoped_site_source_fit_at)) >>
+     asm_rewrite_tac[]) >>
+  `ctx_has_dalloca C ==> ctx_has_dalloca C'` by
+    (simp[Abbr `C'`] >> metis_tac[inline_at_site_has_dalloca]) >>
+  `(?ef ei es. raw_reachable vs C ef ei es) ==>
+    vs.vs_alloca_next < dimword (:256) /\
+    (ctx_has_dalloca C ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp)` by
+    (disch_then (qx_choosel_then [`ef`,`ei`,`es`] assume_tac) >>
+     drule_then (strip_assume_tac o PURE_REWRITE_RULE [frameJointTraceTheory.joint_trace_def])
+       jointRequestCutTheory.raw_reachable_joint_trace >>
+     drule_all functionInlinerSiteFitEntryTheory.inl_fit_target_entry >> strip_tac >>
+     qpat_assum `inlined_frames_fit vs C'`
+       (mp_tac o CONJUNCT2 o PURE_REWRITE_RULE [inlined_frames_fit_def]) >>
+     metis_tac[]) >>
+  `?name fn lbl. C.ctx_entry = SOME name /\
+      lookup_function name C.ctx_functions = SOME fn /\ fn_entry_label fn = SOME lbl` by
+    (`ctx_wf C` by drule_then ACCEPT_TAC inliner_shape_ctx_wf_at >>
+     `?name fn. C.ctx_entry = SOME name /\ MEM fn C.ctx_functions /\ fn.fn_name = name` by
+       (fs[venomWfTheory.ctx_wf_def, venomWfTheory.ctx_has_entry_def, ctx_fn_names_def, MEM_MAP] >> metis_tac[]) >>
+     `lookup_function name C.ctx_functions = SOME fn` by
+       metis_tac[ctx_wf_lookup_function_self] >>
+     `wf_function fn` by fs[EVERY_MEM] >>
+     `?lbl. fn_entry_label fn = SOME lbl` by
+       (Cases_on `fn.fn_blocks` >>
+        fs[venomWfTheory.wf_function_def, venomWfTheory.fn_has_entry_def, fn_entry_label_def, entry_block_def]) >>
+     metis_tac[]) >>
+  qpat_x_assum `!ef ei es. raw_reachable vs C ef ei es ==> _` mp_tac >>
+  qpat_x_assum `(?ef ei es. raw_reachable vs C ef ei es) ==> _` mp_tac >>
+  asm_simp_tac bool_ss [inlined_frames_fit_def, inlined_dallocas_fit_def,
+    mem_inv_raw_reachable, inliner_allocation_fits_def, BETA_THM] >>
+  metis_tac[]
+QED
 
 Overload scoped_site[local] =
   “!C reach callee id ist fns j lo D vs.
