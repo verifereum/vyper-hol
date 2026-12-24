@@ -607,6 +607,29 @@ Proof
   asm_rewrite_tac[]
 QED
 
+Theorem inline_at_site_shape_ok_at:
+  inline_at_site reach callee site_id C.ctx_functions ist = (fns,ist') /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
+  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
+  EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
+    (reachable_ctx C).ctx_functions /\
+  EVERY (\fn. inliner_code_pred shape P fn /\ (shape = ShapeO2 ==> ptr_defs_ok P fn)) fns ==>
+  inliner_shape_ok_at shape (C with ctx_functions := fns) /\
+  inliner_site_fresh (C with ctx_functions := fns) ist' /\
+  EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
+    (reachable_ctx (C with ctx_functions := fns)).ctx_functions
+Proof
+  strip_tac >> Cases_on `shape`
+  >- (mp_tac (SPEC_ALL inline_at_site_shape_ok) >>
+      fs[inliner_code_pred_def, EVERY_MEM, functionInlinerContractTheory.reachable_ctx_def,
+         fcgReachableContextTheory.reachable_ctx_def]) >>
+  `EVERY (\fn. ptr_defs_ok P fn /\ phi_ptr_ok P fn) fns` by
+    fs[inliner_code_pred_def, EVERY_MEM, o2_ptr_ok_def] >>
+  mp_tac (SPEC_ALL inline_at_site_o2_shape_ok) >>
+  fs[functionInlinerContractTheory.reachable_ctx_def, fcgReachableContextTheory.reachable_ctx_def]
+QED
+
 (* The selected splice's unchecked shape and checked-point obligations. *)
 Theorem inl_scoped_site_close_at:
   !C C' reach id ist j site lo D vs.
