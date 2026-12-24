@@ -195,7 +195,7 @@ Theorem o2_stage_code_facts_from_context_eq:
     u2.cu_context = u1.cu_context /\ ^(stage_code_facts ``u1.cu_context``) ==>
     ^(stage_code_facts ``u2.cu_context``)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> asm_rewrite_tac[]
 QED
 
 (* ===== 2. o2_pre_inline_restore_geometry ===== *)
@@ -250,7 +250,7 @@ Theorem o2_defs_reach_facts_from_context_eq:
     u2.cu_context = u1.cu_context /\ ^(defs_reach_facts ``u1.cu_context``) ==>
     ^(defs_reach_facts ``u2.cu_context``)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> asm_rewrite_tac[]
 QED
 
 (* ===== 4. The walk caller ===== *)

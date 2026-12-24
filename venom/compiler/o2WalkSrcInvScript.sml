@@ -3164,7 +3164,47 @@ Theorem o2_dret_identity:
     EVERY (fn_ptr_ok P) u.cu_context.ctx_functions ==>
     u'.cu_context = u.cu_context
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `EVERY no_dret u.cu_context.ctx_functions` by
+    (fs[EVERY_MEM, no_dret_def] >> rpt strip_tac >>
+     qpat_assum `!fn. MEM fn u.cu_context.ctx_functions ==> _`
+       (drule_then (strip_assume_tac o REWRITE_RULE [fn_ptr_ok_def])) >>
+     qpat_assum `!inst. MEM inst (fn_insts _) ==> _` drule >> gvs[]) >>
+  `!name unit supply unit' supply'.
+    EVERY no_dret unit.cu_context.ctx_functions /\
+    run_configured_fn_passes execute_configured_fn_pass rp
+      [CFP_Simple VP_DretDesugar] name unit supply = SOME (unit',supply') ==>
+    unit' = unit /\ supply' = supply` by
+    (rpt gen_tac >> strip_tac >> drule run_configured_fn_passes_success >> strip_tac >>
+     drule venomFnScheduleRunnerPropsTheory.lookup_unique_function_member >> strip_tac >>
+     `no_dret fn` by fs[EVERY_MEM] >>
+     qpat_x_assum `run_configured_fn_pass_fold _ _ _ _ _ _ _ _ = _` mp_tac >>
+     simp[venomFnScheduleRunnerTheory.run_configured_fn_pass_fold_def,
+          venomPassDispatcherTheory.execute_configured_fn_pass_dret,
+          dretDesugarProofsTheory.dret_desugar_function_identity,
+          unitLabelMapTheory.resolve_label_map_def, unitLabelMapTheory.resolve_label_entries_def,
+          AllCaseEqs()] >>
+     strip_tac >> gvs[] >>
+     `MAP (\f. if f.fn_name = fn.fn_name then fn else f)
+          unit.cu_context.ctx_functions = MAP I unit.cu_context.ctx_functions` by
+       (irule MAP_CONG >> rw[] >> metis_tac[venomFnScheduleRunnerPropsTheory.lookup_unique_function_unique]) >>
+     fs[MAP_ID] >>
+     drule venomFnScheduleRunnerPropsTheory.lookup_unique_function_FILTER >> strip_tac >>
+     gvs[venomFnScheduleRunnerTheory.replace_unique_function_def,
+         ctorDeployLoweringNoCtorTheory.no_ctor_empty_label_map,
+         unitLabelMapTheory.apply_unit_data_relabels_def]) >>
+  `!names unit supply unit' supply'.
+    EVERY no_dret unit.cu_context.ctx_functions /\
+    run_named_fn_schedules execute_configured_fn_pass rp
+      [CFP_Simple VP_DretDesugar] names unit supply = SOME (unit',supply') ==>
+    unit' = unit /\ supply' = supply` by
+    (Induct >- simp[run_named_fn_schedules_def] >>
+     rpt gen_tac >> strip_tac >>
+     drule run_named_fn_schedules_cons_success >> strip_tac >>
+     qpat_assum `!name. !unit supply unit' supply'. EVERY no_dret _ /\
+       run_configured_fn_passes _ _ _ name _ _ = _ ==> _` (drule_all_then strip_assume_tac) >>
+     gvs[] >> metis_tac[]) >>
+  fs[run_pipeline_stage_def, run_mapped_functions_def] >> metis_tac[]
 QED
 
 (* The entry function has no PARAM: its carries across the pair, DRET and the
