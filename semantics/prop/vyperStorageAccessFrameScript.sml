@@ -30,6 +30,11 @@ Ancestors
   vyperTypeCallGraphSoundness vyperTypeCallGraph relation pred_set alist
   vyperTypeEvalCaseProofs vyperTypeEvalProofs
 
+(* simp in this file stops at condition depth 2, which keeps its proofs fast.
+   A proof that needs deeper conditions must raise the depth locally. *)
+val _ = BasicProvers.temp_setsimpset
+  (simpLib.set_cond_depth 2 (BasicProvers.srw_ss()));
+
 (* Why it holds (a reader may ignore this): inside an expression only
    Pop writes storage directly; in a reached internal callee Assign,
    AugAssign, Append and Pop do, each through a StoragePlace resolved from a

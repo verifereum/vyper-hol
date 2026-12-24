@@ -24,6 +24,11 @@ Ancestors
   vyperStatePreservation vyperStorageBackend vyperCallOutcomeFrame
   vyperCreate vyperCreateFrame vyperScopePreservation vyperProtectedImmutableFrame
 
+(* simp in this file stops at condition depth 2, which keeps its proofs fast.
+   A proof that needs deeper conditions must raise the depth locally. *)
+val _ = BasicProvers.temp_setsimpset
+  (simpLib.set_cond_depth 2 (BasicProvers.srw_ss()));
+
 (* Why it holds (a reader may ignore this): immutables change only through
    an ImmutablePlace written by Assign, AugAssign, Append or Pop (inside an
    expression only Pop), and such a place is resolved from a target rooted
