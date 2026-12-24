@@ -39,7 +39,8 @@ Proof
   simp[non_mem_addr_ok_def, non_ptr_store_ok_def, GSYM fn_pv_def] >>
   conj_tac >-
    (rpt strip_tac >>
-    `ptr_addr_only v inst` by
+    rename1 `addr_inst.inst_operands = Var addr_var :: rest_ops` >>
+    `ptr_addr_only addr_var addr_inst` by
       (irule o2_ptr_ok_addr_only_at_entry >>
        fs[le_nonmemory_opcodes_def, is_pointer_preserving_op_def] >>
        qexistsl_tac [`P`,`fn`] >> simp[]) >>
@@ -47,13 +48,15 @@ Proof
         mem_write_ops_def, mem_read_ops_def]) >>
   conj_tac >-
    (rpt strip_tac >>
-    `ptr_addr_only v inst` by
+    rename1 `store_inst.inst_operands = [addr0; Var stored]` >>
+    `ptr_addr_only stored store_inst` by
       (irule o2_ptr_ok_addr_only_at_entry >>
        simp[is_pointer_preserving_op_def] >> qexistsl_tac [`P`,`fn`] >> simp[]) >>
-    gvs[ptr_addr_only_def, mem_write_ops_def, mem_read_ops_def] >>
-    Cases_on `a = Var v` >> gvs[]) >>
+    Cases_on `addr0 = Var stored` >>
+    gvs[ptr_addr_only_def, mem_write_ops_def, mem_read_ops_def]) >>
   rpt strip_tac >>
-  `ptr_addr_only v inst` by
+  rename1 `MEM (Var dyn_var) dyn_inst.inst_operands` >>
+  `ptr_addr_only dyn_var dyn_inst` by
     (irule o2_ptr_ok_addr_only_at_entry >>
      simp[is_pointer_preserving_op_def] >> qexistsl_tac [`P`,`fn`] >> simp[]) >>
   gvs[ptr_addr_only_def, mem_write_ops_def, mem_read_ops_def]
@@ -81,24 +84,29 @@ Proof
      GSYM fn_pv_def] >>
   conj_tac >-
     (rpt strip_tac >>
-     `MEM inst (fn_insts out.fpo_function)` by
+     rename1 `MEM arith_inst arith_bb.bb_instructions` >>
+     `MEM arith_inst (fn_insts out.fpo_function)` by
        metis_tac[fn_insts_def, fn_insts_blocks_MEM] >>
-     `MEM inst (fn_insts fn)` by (qpat_x_assum `!inst. MEM inst (fn_insts out.fpo_function) /\ _ ==> _`
-       (qspec_then `inst` mp_tac) >> gvs[]) >>
+     `MEM arith_inst (fn_insts fn)` by
+       (qpat_x_assum `!i. MEM i (fn_insts out.fpo_function) /\ _ ==> _`
+          (qspec_then `arith_inst` mp_tac) >> gvs[]) >>
      fs[fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
   conj_tac >-
     (rpt strip_tac >>
-     `MEM inst (fn_insts fn)` by fs[le_nonmemory_opcodes_def] >> metis_tac[]) >>
+     rename1 `MEM addr_inst (fn_insts out.fpo_function)` >>
+     `MEM addr_inst (fn_insts fn)` by fs[le_nonmemory_opcodes_def] >> metis_tac[]) >>
   conj_tac >-
     (rpt strip_tac >>
-     `MEM inst (fn_insts fn)` by
+     rename1 `MEM store_inst (fn_insts out.fpo_function)` >>
+     `MEM store_inst (fn_insts fn)` by
        (qpat_x_assum `!i. MEM i (fn_insts out.fpo_function) /\ _ ==> _`
-          (qspec_then `inst` mp_tac) >> simp[]) >>
+          (qspec_then `store_inst` mp_tac) >> simp[]) >>
      metis_tac[]) >>
   rpt strip_tac >>
-  `MEM inst (fn_insts fn)` by
+  rename1 `MEM dyn_inst (fn_insts out.fpo_function)` >>
+  `MEM dyn_inst (fn_insts fn)` by
     (qpat_x_assum `!i. MEM i (fn_insts out.fpo_function) /\ _ ==> _`
-       (qspec_then `inst` mp_tac) >> simp[]) >>
+       (qspec_then `dyn_inst` mp_tac) >> simp[]) >>
   metis_tac[]
 QED
 
