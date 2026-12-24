@@ -2,8 +2,31 @@
    Non-ASSIGN instructions and their use lists may change freely. *)
 Theory invokeCopyFwdTransport
 Ancestors
-  invokeCopyFwdCommonDefs readonlyMemoryArgsOrigin venomWf finite_map
+  invokeCopyFwdCommonDefs readonlyMemoryArgsDefs readonlyMemoryArgsOrigin
+  venomWf finite_map
   list pair option pred_set
+
+Theorem icf_is_readonly_user_op_index:
+  icf_is_readonly_user_op functions rma inst pos ==>
+  pos <> 0 /\
+  ?name. icf_get_callee_name inst = SOME name /\
+         rma_is_readonly rma name (pos - 1)
+Proof
+  simp[icf_is_readonly_user_op_def, icf_invoke_layout_def] >>
+  Cases_on `icf_get_callee_name inst` >> simp[] >>
+  rename1 `icf_get_callee_name inst = SOME name` >>
+  Cases_on `FIND (\fn. fn.fn_name = name) functions` >> simp[] >>
+  IF_CASES_TAC >> simp[]
+QED
+
+Theorem icf_is_readonly_user_op_cong:
+  icf_get_callee_name a = icf_get_callee_name b /\
+  LENGTH a.inst_operands = LENGTH b.inst_operands ==>
+  icf_is_readonly_user_op functions rma a pos =
+  icf_is_readonly_user_op functions rma b pos
+Proof
+  simp[icf_is_readonly_user_op_def, icf_invoke_layout_def]
+QED
 
 Definition icf_assign_predecessor_def:
   icf_assign_predecessor dfg v =
