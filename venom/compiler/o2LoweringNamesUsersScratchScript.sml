@@ -546,7 +546,7 @@ Definition run_position_def:
     (lbl = st.cs_current_bb ==> LENGTH st.cs_current_insts <= k)
 End
 
-Triviality restore_run_blocks_layout:
+Theorem restore_run_blocks_layout:
   cs_extends st st' ==>
   all_blocks st' = REVERSE st.cs_blocks ++ run_blocks st st' /\
   ?first tail code. run_blocks st st' = first::tail /\
@@ -3927,7 +3927,7 @@ Proof
   simp_tac bool_ss [] >> metis_tac[]
 QED
 
-Triviality restore_derived_writer_in_window:
+Theorem restore_derived_writer_in_window:
   extend_restore_ok fn.fn_blocks opening a mids closing r /\
   (EL a opening.bb_instructions).inst_outputs = [root] /\
   inl_restore_confined fn opening a mids closing r /\
@@ -4543,100 +4543,6 @@ Proof
     restore_slot_latch_excludes_name) >> asm_rewrite_tac[]
 QED
 
-(* Instance (3), temporary text for assembly.
-   A derived name either has a live-position set at this window or belongs
-   to one of the two concrete copy runs that supplies its own result. *)
-Theorem restore_extend_positions:
-  compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') /\
-  shape_state st /\ cenv_shape_mode_ok (K T) F st cenv /\
-  acyclic_struct_metadata cenv.ce_struct_fields /\
-  plain_operand (not_fresh_at st) st dst /\
-  value_shape_ok (not_fresh_at st) st src_vv /\
-  (!b. cenv.ce_imm_alloca = SOME b ==> plain_operand (not_fresh_at st) st b) /\
-  ^restore_extend_window_cut fn opening a mids closing r st st' /\
-  ^restore_extend_cut fn opening a closing r st st' /\
-  wf_function fn /\ extend_restore_ok fn.fn_blocks opening a mids closing r /\
-  (EL a opening.bb_instructions).inst_outputs = [root] ==>
-  inl_restore_confined fn opening a mids closing r /\
-  !v. v IN pointer_derived_vars fn {root} DELETE root ==>
-    ^restore_live_positions fn closing r v \/
-    (?dst_elem src_elem sc sc'.
-      compile_store_memory_typed cenv dst_elem elem src_elem src_ty sc = ((),sc') /\
-      (!x. dst_elem = Var x ==> not_fresh_at sc x) /\
-      (!x. src_elem = Var x ==> not_fresh_at sc x) /\
-      compile_state_ok sc' /\
-      ^restore_copy_cut fn closing r v sc sc') \/
-    (?src_data dst_slot count_op transient sc sc'.
-      compile_copy_elements_to_slots cenv src_data dst_slot elem count_op transient sc =
-        ((),sc') /\
-      (!x. dst_slot = Var x ==> not_fresh_at sc x) /\
-      (!x. src_data = Var x ==> not_fresh_at sc x) /\
-      (!x. count_op = Var x ==> not_fresh_at sc x) /\
-      compile_state_ok sc' /\
-      ^restore_copy_cut fn closing r v sc sc')
-Proof
-  cheat
-QED
-
-Theorem restore_extend_cut_discipline:
-  compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') /\
-  shape_state st /\ cenv_shape_mode_ok (K T) F st cenv /\
-  acyclic_struct_metadata cenv.ce_struct_fields /\
-  plain_operand (not_fresh_at st) st dst /\
-  value_shape_ok (not_fresh_at st) st src_vv /\
-  (!b. cenv.ce_imm_alloca = SOME b ==> plain_operand (not_fresh_at st) st b) /\
-  ^restore_extend_window_cut fn opening a mids closing r st st' /\
-  ^restore_extend_cut fn opening a closing r st st' /\
-  wf_function fn /\ extend_restore_ok fn.fn_blocks opening a mids closing r /\
-  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
-  (EL a opening.bb_instructions).inst_outputs = [root] ==>
-  inl_restore_confined fn opening a mids closing r /\
-  inl_restore_redefined_before_use fn closing r (pointer_derived_vars fn {root})
-Proof
-  strip_tac >>
-  drule_all restore_extend_positions >> strip_tac >> simp[] >>
-  `inl_restore_redefined_before_use fn closing r
-     (pointer_derived_vars fn {root} DELETE root)` suffices_by
-    (strip_tac >> drule_all restore_window_redefined_from_derived >> simp[]) >>
-  `!v. v IN pointer_derived_vars fn {root} DELETE root ==>
-    inl_restore_redefined_before_use fn closing r {v}` suffices_by
-    (simp[inl_restore_redefined_before_use_def] >> metis_tac[]) >>
-  rpt strip_tac >> first_x_assum drule >> strip_tac
-  >- (irule restore_redefined_from_live_positions >> simp[] >> metis_tac[])
-  >- (drule_all restore_typed_store_positions >> simp[]) >>
-  drule_all restore_slot_copy_positions >> simp[]
-QED
-
-(* Remaining unit supplier. It identifies the emitting run and excludes its
-   fresh names from the prefix and suffix. The public theorem text above
-   stays unchanged while this supplier is open. *)
-Theorem lowered_inl_restore_discipline_from_cuts:
-  (if deploy then lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bytecode
-   else lower_vyper_runtime_unit_mods mods exps rpolicy) = SOME unit /\
-  (!fn. MEM fn unit.cu_context.ctx_functions ==> wf_function fn /\
-    !closing r. MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
-      (EL r closing.bb_instructions).inst_opcode = SETFMP ==>
-      ?opening a mids cenv dst loc elem cap src_ty src_vv st st'.
-        extend_restore_ok fn.fn_blocks opening a mids closing r /\
-        compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') /\
-        shape_state st /\ cenv_shape_mode_ok (K T) F st cenv /\
-        acyclic_struct_metadata cenv.ce_struct_fields /\
-        plain_operand (not_fresh_at st) st dst /\
-        value_shape_ok (not_fresh_at st) st src_vv /\
-        (!b. cenv.ce_imm_alloca = SOME b ==> plain_operand (not_fresh_at st) st b) /\
-        ^restore_extend_window_cut fn opening a mids closing r st st' /\
-        ^restore_extend_cut fn opening a closing r st st') ==>
-  EVERY inl_restore_discipline unit.cu_context.ctx_functions
-Proof
-  strip_tac >> simp[EVERY_MEM, inl_restore_discipline_def] >> rpt strip_tac >>
-  first_x_assum drule >> strip_tac >>
-  first_x_assum drule_all >> strip_tac >>
-  `?root. (EL a opening.bb_instructions).inst_outputs = [root]` by
-    fs[extend_restore_ok_def, LET_THM] >>
-  drule_all restore_extend_cut_discipline >> strip_tac >>
-  qexistsl_tac [`opening`,`a`,`mids`,`root`] >> simp[]
-QED
-
 val scoped_restore_at = ``
   \mods fn. !closing r. MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
     (EL r closing.bb_instructions).inst_opcode = SETFMP ==>
@@ -4847,20 +4753,4 @@ Proof
   asm_simp_tac bool_ss [] >>
   conj_tac >- (qexistsl_tac [`prefix`,`[]`] >> simp[]) >>
   metis_tac[compilerInstructionSuffixTheory.added_insts_function_member]
-QED
-
-Theorem lowered_inl_restore_discipline_from_anchored_unit:
-  (if deploy then lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bytecode
-   else lower_vyper_runtime_unit_mods mods exps rpolicy) = SOME unit /\
-  check_contract deploy layouts addr mods = SOME art /\
-  EVERY wf_function unit.cu_context.ctx_functions ==>
-  EVERY inl_restore_discipline unit.cu_context.ctx_functions
-Proof
-  strip_tac >>
-  drule (REWRITE_RULE [GSYM AND_IMP_INTRO]
-    lowered_inl_restore_discipline_from_cuts) >>
-  impl_tac >> simp[EVERY_MEM] >>
-  fs[EVERY_MEM] >> rpt strip_tac >>
-  `wf_function fn` by (first_x_assum irule >> simp[]) >>
-  drule_all lowered_unit_setfmp_extend_anchored_cut >> simp[GSYM AND_IMP_INTRO]
 QED
