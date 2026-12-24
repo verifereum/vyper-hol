@@ -1004,7 +1004,8 @@ Proof
      EVERY (\entry. MEM (SND entry) (unit_label_namespace unit)) resolved` by
     metis_tac[chronological_label_map_resolves_endpoints] >>
   qexists `resolved` >>
-  simp[resolved_label_endpoints_valid_def]
+  gvs[resolved_label_endpoints_valid_def, listTheory.EVERY_MEM,
+      pairTheory.FORALL_PROD] >> metis_tac[]
 QED
 
 Theorem simplify_cfg_fn_with_labels_apply_unit_label_map:
