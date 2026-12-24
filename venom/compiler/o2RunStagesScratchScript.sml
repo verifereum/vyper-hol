@@ -1131,8 +1131,73 @@ Theorem gas_events_block_aligned:
   (!u v. Rs u v ==> (v.vs_halted <=> u.vs_halted) /\ (u.vs_halted ==> Rf u v)) ==>
   !s t. Rs s t ==> ^(blk_events ``bb:basic_block`` ``bb':basic_block`` ``s:venom_state`` ``t:venom_state``)
 Proof
-  cheat
+  strip_tac >> gen_tac >>
+  measureInduct_on `LENGTH bb.bb_instructions - s.vs_inst_idx` >>
+  rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
+  `LENGTH bb.bb_instructions = LENGTH bb'.bb_instructions /\
+   t.vs_inst_idx = s.vs_inst_idx` by metis_tac[LIST_REL_LENGTH] >>
+  Cases_on `get_instruction bb s.vs_inst_idx`
+  >- (`get_instruction bb' t.vs_inst_idx = NONE` by fs[get_instruction_def] >>
+      qexists_tac `[]` >>
+      pure_once_rewrite_tac[gas_events_block_def,exec_block_def] >> simp[]) >>
+  rename1 `get_instruction bb s.vs_inst_idx = SOME i` >>
+  `s.vs_inst_idx < LENGTH bb.bb_instructions` by fs[get_instruction_def,AllCaseEqs()] >>
+  `?j. get_instruction bb' t.vs_inst_idx = SOME j /\ A i j` by
+    (fs[get_instruction_def,LIST_REL_EL_EQN] >> metis_tac[]) >>
+  qpat_x_assum `!i i' u v. _` (qspecl_then [`i`,`j`,`s`,`t`] mp_tac) >>
+  simp[] >> disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
+  Cases_on `step_inst fuel ctx i s`
+  >- suspend "ok"
+  >- suspend "halt"
+  >- suspend "abort"
+  >- suspend "intret"
+  >> suspend "error"
 QED
+
+Resume gas_events_block_aligned[ok]:
+  gvs[] >> rename1 `step_inst fuel ctx i s = OK u` >>
+  rename1 `step_inst fuel ctx j t = OK v` >>
+  Cases_on `is_terminator i.inst_opcode`
+  >- (qexists_tac `[]` >>
+      pure_once_rewrite_tac[gas_events_block_def,exec_block_def] >> simp[] >>
+      `v.vs_halted = u.vs_halted /\ (u.vs_halted ==> Rf u v)` by metis_tac[] >>
+      Cases_on `u.vs_halted` >> simp[]) >>
+  `Rs (u with vs_inst_idx := SUC s.vs_inst_idx)
+      (v with vs_inst_idx := SUC t.vs_inst_idx)` by metis_tac[] >>
+  qpat_x_assum `!y. _ ==> !s''. _` (qspec_then `SUC s.vs_inst_idx` mp_tac) >>
+  impl_tac >- decide_tac >>
+  disch_then (qspec_then `u with vs_inst_idx := SUC s.vs_inst_idx` mp_tac) >> simp[] >>
+  disch_then (qspec_then `v with vs_inst_idx := SUC t.vs_inst_idx` mp_tac) >> simp[] >> strip_tac >>
+  qexists_tac `extra` >>
+  pure_once_rewrite_tac[gas_events_block_def,exec_block_def] >> simp[]
+QED
+
+Resume gas_events_block_aligned[halt]:
+  gvs[] >> qexists_tac `[]` >>
+  pure_once_rewrite_tac[gas_events_block_def,exec_block_def] >> simp[]
+QED
+
+Resume gas_events_block_aligned[intret]:
+  gvs[] >> qexists_tac `[]` >>
+  pure_once_rewrite_tac[gas_events_block_def,exec_block_def] >> simp[]
+QED
+
+Resume gas_events_block_aligned[abort]:
+  pure_once_rewrite_tac[gas_events_block_def,exec_block_def] >> simp[] >>
+  qexists_tac `extra ++ (case step_inst fuel ctx j t of
+    OK u => if is_terminator j.inst_opcode then [] else
+      gas_events_block fuel ctx owner bb' (u with vs_inst_idx := SUC t.vs_inst_idx)
+    | _ => [])` >> simp[APPEND_ASSOC]
+QED
+
+Resume gas_events_block_aligned[error]:
+  pure_once_rewrite_tac[gas_events_block_def,exec_block_def] >> simp[] >>
+  qexists_tac `extra ++ (case step_inst fuel ctx j t of
+    OK u => if is_terminator j.inst_opcode then [] else
+      gas_events_block fuel ctx owner bb' (u with vs_inst_idx := SUC t.vs_inst_idx)
+    | _ => [])` >> simp[APPEND_ASSOC]
+QED
+Finalise gas_events_block_aligned
 
 (* Blocks to the function, the source fn run under ctx and the target fn'
    under ctx': blocks paired by BR under the same labels, whose PHIs take
