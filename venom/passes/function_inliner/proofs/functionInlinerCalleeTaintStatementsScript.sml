@@ -594,21 +594,11 @@ val _ = report_at_f "o2_walk_src_inv_from_lowering_F" o2_walk_src_inv_from_lower
 
 val o2_lowered_inliner_input_memory_at =
 ``
-  !retaint deploy mods exps rp runtime_bc unit layouts addr art name fn lbl vs D.
-    ^lowering_premises /\
-    name = (if deploy then "__deploy" else "__entry") /\
-    vs.vs_alloca_next = ^lowering_lo /\ w2n vs.vs_initial_fmp <= w2n vs.vs_fmp /\
-    code_layout_valid vs /\
-    (ctx_has_dalloca unit.cu_context ==>
-     ^lowering_lo + unit_alloca_budget unit.cu_context +
-       32 * ctx_dload_count unit.cu_context <= w2n vs.vs_initial_fmp) /\
-    lookup_function name unit.cu_context.ctx_functions = SOME fn /\
-    fn_entry_label fn = SOME lbl /\
-    (!fuel. mem_safe_blocks fuel unit.cu_context fn
-       (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)) /\
-    (!fuel. ptr_safe_blocks retaint D ^lowering_lo fuel unit.cu_context fn [] FEMPTY
-       entry_taint (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)) ==>
-    inliner_o2_input_memory_ok_at retaint unit.cu_context vs
+  !retaint u3 vs P.
+    inliner_input_memory_ok_at retaint u3.cu_context vs /\
+    EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn))
+      u3.cu_context.ctx_functions ==>
+    inliner_o2_input_memory_ok_at retaint u3.cu_context vs
 ``;
 
 val _ = report_statement "o2_lowered_inliner_input_memory_at" o2_lowered_inliner_input_memory_at;
