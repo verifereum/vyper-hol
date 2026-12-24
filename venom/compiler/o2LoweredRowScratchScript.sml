@@ -813,6 +813,23 @@ Proof
 
 QED
 
+(* Reader: le_sites_replay, whose dyn_sep and le_static_access_ok ask
+   mem_check_exempt on both reading variants.  The other half of
+   mem_check_exempt is decode_read_at_gas_readings (decodeAbortProps), whose
+   form this copies. *)
+Theorem in_revert_forward_gas_readings:
+  in_revert_forward fn (s with vs_gas_readings := gs) <=> in_revert_forward fn s
+Proof
+  simp[in_revert_forward_def]
+QED
+
+Triviality mem_check_exempt_gas_readings:
+  mem_check_exempt f i (v with vs_gas_readings := rs) <=> mem_check_exempt f i v
+Proof
+  simp[mem_check_exempt_def,in_revert_forward_gas_readings,
+       decodeAbortPropsTheory.decode_read_at_gas_readings]
+QED
+
 (* The same for the site facts at LoadElimination's and CSE's inputs: from the
    entry on s's readings to the entry on rs.  The visits start at f's entry,
    the padding at s. *)

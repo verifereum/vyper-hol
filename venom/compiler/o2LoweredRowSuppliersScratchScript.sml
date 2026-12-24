@@ -28,16 +28,6 @@ Proof
   cheat
 QED
 
-(* Reader: le_sites_replay, whose dyn_sep and le_static_access_ok ask
-   mem_check_exempt on both reading variants.  The other half of
-   mem_check_exempt is decode_read_at_gas_readings (decodeAbortProps), whose
-   form this copies. *)
-Theorem in_revert_forward_gas_readings:
-  in_revert_forward fn (s with vs_gas_readings := gs) <=> in_revert_forward fn s
-Proof
-  cheat
-QED
-
 (* ===== Positions 45, 50 and 55, RemoveUnused, per visit ===== *)
 
 (* The antecedents are the terms of ru_access_pairing itself. *)
