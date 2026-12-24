@@ -1454,10 +1454,14 @@ QED
      row and the shape; at 1, R7, R5 and R2 (no PHI) make its PHI conjuncts
      vacuous;
    - ctx_invoke_param_arity_ok: the consumer's antecedent, owed by the
-     driver. *)
+     driver;
+   - ptr_defs_ok: suppliers: at 1 the inliner's O2 stage invariant, then
+     simplify_cfg_ptr_defs_ok_o2; at 9 m2v_stage_static_o2_ptr_ok.  P need
+     not be src_inv_of's: ptr_run_ok does not read it. *)
 Theorem make_ssa_run_stage:
   ^(stage ``CFP_Simple VP_MakeSSA`` ``[1; 9]``
-     ``ctx_invoke_param_arity_ok C``)
+     ``ctx_invoke_param_arity_ok C /\
+       ?P. EVERY (\fn. o2_ptr_ok P fn /\ ptr_defs_ok P fn) C.ctx_functions``)
 Proof
   cheat
 QED
@@ -1662,7 +1666,9 @@ val k1 = ``k - 1:num``;
    (AlgebraicOptimization's supplies; MakeSSA's steps at 2 and 10 choose
    their own, make_ssa_pass_step_replay), 9 (Mem2Var), 10 (MakeSSA), 17 and
    26 (LoadElimination's stale fact), 29 (dead stores), 34 (CSE's stale
-   fact).  callee_first at row 26 is o2_prefix_mid's own antecedent. *)
+   fact).  callee_first at row 26 is o2_prefix_mid's own antecedent.
+   ptr_defs_ok's suppliers: at row 1 the inliner's O2 stage invariant, then
+   simplify_cfg_ptr_defs_ok_o2; at row 9 m2v_stage_static_o2_ptr_ok. *)
 Triviality o2_run_stage_positions:
   k <= 36 /\ 2 <= k /\ ~MEM k [24; 25; 28; 30; 31; 33; 36] ==>
   MEM k [7; 13; 23; 6; 12; 20; 9; 2; 3; 4; 5; 8; 10; 11;
@@ -1684,7 +1690,9 @@ Theorem o2_run_stage_family:
   o1_ctx_shape_at ShapeO2 ^(at k1) /\
   EVERY (o2_fn_row_djmp_inv (k - 1)) ^(at k1).ctx_functions /\
   dead_wf D /\
-  (MEM (k - 1) [1; 9] ==> ctx_invoke_param_arity_ok ^(at k1)) /\
+  (MEM (k - 1) [1; 9] ==>
+     ctx_invoke_param_arity_ok ^(at k1) /\
+     ?P. EVERY (\fn. o2_ptr_ok P fn /\ ptr_defs_ok P fn) ^(at k1).ctx_functions) /\
   o1_run_state_ok vs /\ src_inv_of F o2_ptr_ok D ^(at k1) vs /\
   ^(scfg_no_djmp k1 (at k1)) /\
   (MEM k [5; 16] ==>
