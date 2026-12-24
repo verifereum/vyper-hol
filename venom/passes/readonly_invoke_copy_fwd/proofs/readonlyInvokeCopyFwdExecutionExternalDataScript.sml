@@ -18,6 +18,7 @@ Theorem ricf_execution_ext_copy_operands[local]:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
   ricf_analyzed_map_origins vs C stk PG G tn fn inst s U B sites /\
+  EVERY (\fn. fn_hidden_fmp_param fn = NONE) C.ctx_functions /\
   o1_ctx_shape C /\ opaque_use_ok fn /\
   ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
   EVERY wf_ssa C.ctx_functions /\ EVERY ricf_param_order_ok C.ctx_functions /\
@@ -88,6 +89,7 @@ Theorem ricf_execution_external_data_next:
     n a U B HP H certificates E sites maps targets tn /\
   ricf_analyzed_origins vs C stk PG G tn fn inst s a U B certificates sites maps /\
   ricf_certificate_readonly vs C log_of stk PG G tn fn inst s U B certificates /\
+  EVERY (\fn. fn_hidden_fmp_param fn = NONE) C.ctx_functions /\
   o1_ctx_shape C /\ o1_fn_shape C fn /\ wf_ssa fn /\
   ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
   EVERY wf_ssa C.ctx_functions /\ EVERY ricf_param_order_ok C.ctx_functions /\

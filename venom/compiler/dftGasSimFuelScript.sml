@@ -1,5 +1,6 @@
 Theory dftGasSimFuel
 Ancestors
+  o2PassContract o2UnitShapeDefs
   dftGasSimTransport dftGasSimFrameBoundary dftGasSimSchedule
   dftRunRel dftWf dftScheduleOrder o1PassContract passSimulationProofs
   venomWf venomExecSemantics venomInst venomState list
@@ -43,7 +44,7 @@ Theorem ev_blocks_frame_sim:
   !fuel p d C C' fn fn' s.
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
-  o1_ctx_shape C /\ MEM fn C.ctx_functions /\ fn' = dft_fn fn /\
+  o1_ctx_shape_at shape C /\ MEM fn C.ctx_functions /\ fn' = dft_fn fn /\
   dft_fn_rel fn fn' /\ strict_dom_vars_defined fn s /\
   fn_reachable fn s.vs_current_bb /\ ctx_labels_bound C s.vs_labels /\
   ~s.vs_call_ctx.cc_static /\ terminates (ev_blocks orc p d fuel C fn s) ==>
@@ -174,7 +175,7 @@ Finalise ev_blocks_frame_sim
 Theorem ev_function_frame_sim:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
-  o1_ctx_shape C /\ MEM fn C.ctx_functions /\ fn' = dft_fn fn /\
+  o1_ctx_shape_at shape C /\ MEM fn C.ctx_functions /\ fn' = dft_fn fn /\
   dft_fn_rel fn fn' /\ ctx_labels_bound C s.vs_labels /\
   ~s.vs_call_ctx.cc_static /\ terminates (ev_function orc fuel C fn s) ==>
   dft_res_rel (ev_function orc fuel C fn s) (ev_function orc fuel C' fn' s)
@@ -184,7 +185,8 @@ Proof
   Cases_on `fn_entry_label fn` >-
     (qpat_x_assum `terminates _` mp_tac >> simp[ev_function_def, terminates_def]) >>
   rename1 `fn_entry_label fn = SOME lbl` >>
-  simp[ev_function_def] >> irule ev_blocks_frame_sim >>
+  simp[ev_function_def] >> drule_at (Pat `o1_ctx_shape_at _ _`) ev_blocks_frame_sim >>
+  disch_then irule >>
   simp[fn_reachable_def] >>
   qpat_x_assum `terminates _` mp_tac >> simp[ev_function_def] >>
   strip_tac >> conj_tac >- metis_tac[] >>

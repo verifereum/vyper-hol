@@ -1,5 +1,6 @@
 Theory dftGasInvCallerExtract
 Ancestors
+  o2PassContract o2UnitShapeDefs
   dftGasFromListReplayBoundary alist
   dftGasNativePrefixReplay
   dftGasInvReachSlice dftGasInvPrefixRun
@@ -245,7 +246,7 @@ Theorem inv_lookup_scheduled_invoke_static:
   bb.bb_instructions = pseudos ++ (srcpre ++ obs::srcpost) /\
   EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
   EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ obs::srcpost) /\
-  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (inst_shape_ok_at shape) bb.bb_instructions /\
   bb'.bb_instructions = pseudos ++ (scheduled ++ targetobs::targetpost) /\
   targetobs.inst_id = obs.inst_id /\
   dft_remaining_inv fn bb (srcpre ++ obs::srcpost) s0 /\
@@ -290,7 +291,7 @@ QED
 
 Theorem inv_source_reachable_invoke_static_any:
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
-  o1_ctx_shape C /\ ctx_labels_bound C initial.vs_labels /\
+  o1_ctx_shape_at shape C /\ ctx_labels_bound C initial.vs_labels /\
   ev_reachable orc initial C p d fn startinst s0 /\
   dft_fn_rel fn fn' /\ MEM bb fn.fn_blocks /\
   lookup_block s0.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -298,7 +299,7 @@ Theorem inv_source_reachable_invoke_static_any:
   bb.bb_instructions = pseudos ++ (srcpre ++ obs::srcpost) /\
   EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
   EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ obs::srcpost) /\
-  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (inst_shape_ok_at shape) bb.bb_instructions /\
   bb'.bb_instructions = pseudos ++ (scheduled ++ targetobs::targetpost) /\
   targetobs.inst_id = obs.inst_id /\
   s0.vs_inst_idx = LENGTH pseudos /\
@@ -318,7 +319,7 @@ Proof
      asm_rewrite_tac[FILTER_APPEND_DISTRIB, APPEND_NIL, APPEND]) >>
   `dft_remaining_inv fn bb (srcpre ++ obs::srcpost) s0` by
     (`s0.vs_inst_idx = LENGTH (FILTER (\i. is_pseudo i.inst_opcode) bb.bb_instructions)` by simp[] >>
-     drule_all inv_ev_reachable_source_initialized_static_any >> simp[]) >>
+     drule_all inv_ev_reachable_source_initialized_static_any_at >> simp[]) >>
   drule_all inv_lookup_scheduled_invoke_static >> strip_tac >>
   qexists_tac `sS` >> simp[] >>
   irule inv_ev_prefix_reachable >>
@@ -341,10 +342,9 @@ Resume inv_source_reachable_invoke_static_any[fetch]:
 QED
 
 Finalise inv_source_reachable_invoke_static_any
-
 Theorem inv_source_reachable_invoke_static:
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
-  o1_ctx_shape C /\ ctx_labels_bound C initial.vs_labels /\ o1_initial_state_ok initial /\
+  o1_ctx_shape_at shape C /\ ctx_labels_bound C initial.vs_labels /\ o1_initial_state_ok initial /\
   initial.vs_fmp = initial.vs_initial_fmp /\ code_layout_valid initial /\
   ev_reachable orc initial C p d fn startinst s0 /\
   dft_fn_rel fn fn' /\ MEM bb fn.fn_blocks /\
@@ -353,7 +353,7 @@ Theorem inv_source_reachable_invoke_static:
   bb.bb_instructions = pseudos ++ (srcpre ++ obs::srcpost) /\
   EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
   EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ obs::srcpost) /\
-  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (inst_shape_ok_at shape) bb.bb_instructions /\
   bb'.bb_instructions = pseudos ++ (scheduled ++ targetobs::targetpost) /\
   targetobs.inst_id = obs.inst_id /\
   s0.vs_inst_idx = LENGTH pseudos /\
@@ -388,7 +388,8 @@ Proof
   rpt strip_tac >>
   qpat_x_assum `o1_run_state_ok initial`
     (strip_assume_tac o PURE_REWRITE_RULE [o1_run_state_ok_def]) >>
-  drule_all inv_source_reachable_invoke_static >> simp[]
+  drule_all (REWRITE_RULE [o1_ctx_shape_at_o1, inst_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inv_source_reachable_invoke_static)) >> simp[]
 QED
 
 Theorem inv_invoke_observation_decode:
