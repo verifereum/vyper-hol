@@ -363,6 +363,7 @@ Overload scoped_candidate[local] =
     o1_run_state_ok vs /\ dead_wf D /\
     inliner_scoped_site_inv_at ShapeO2 lo D C vs ist /\ scoped_windows C /\
     MEM callee (functionInlinerContract$reachable_ctx C).ctx_functions /\
+    C.ctx_entry <> SOME callee.fn_name /\
     inline_candidate C (fcg_analyze C) callee ist = (A,j) ==>
     inliner_scoped_site_inv_at ShapeO2 lo D A vs j /\
     ~fcg_is_reachable (fcg_analyze A) callee.fn_name /\
@@ -379,6 +380,24 @@ Overload scoped_removal[local] =
     inliner_scoped_site_inv_at ShapeO2 lo D (remove_function name A) vs j /\
     (!fuel. run_context fuel (remove_function name A) vs = run_context fuel A vs) /\
     (scoped_fits vs (remove_function name A) ==> scoped_fits vs A)”
+
+Triviality select_inline_candidate_not_entry_at:
+  select_inline_candidate C (fcg_analyze C) threshold walk = SOME name /\
+  inliner_shape_ok_at shape C ==> C.ctx_entry <> SOME name
+Proof
+  strip_tac >> drule select_inline_candidate_snapshot >> strip_tac >>
+  `?i. MEM i (fcg_get_call_sites (fcg_analyze C) name)` by
+    (Cases_on `fcg_get_call_sites (fcg_analyze C) name` >> gvs[] >> metis_tac[]) >>
+  pop_assum strip_assume_tac >>
+  drule_then assume_tac inliner_shape_ctx_wf_at >>
+  drule_all fcgAnalysisPropsTheory.fcg_analyze_call_sites_sound >> strip_tac >>
+  `MEM func (functionInlinerContract$reachable_ctx C).ctx_functions` by
+    (simp[functionInlinerContractTheory.reachable_ctx_def, MEM_FILTER] >>
+     metis_tac[lookup_function_MEM, lookup_function_selected_name]) >>
+  metis_tac[inliner_reachable_invoke_not_entry_at,
+            functionInlinerContractTheory.reachable_ctx_def,
+            fcgReachableContextTheory.reachable_ctx_def]
+QED
 
 Theorem inliner_o2_round_from_candidate_removal:
   scoped_candidate /\ scoped_removal ==> scoped_round
@@ -400,6 +419,12 @@ Proof
     (simp[functionInlinerContractTheory.reachable_ctx_def, MEM_FILTER] >>
      drule select_inline_candidate_snapshot >>
      fs[EVERY_MEM] >> metis_tac[lookup_function_MEM]) >>
+  `inliner_shape_ok_at ShapeO2 C` by
+    (qpat_assum `inliner_scoped_site_inv_at ShapeO2 lo D C vs ist`
+       (ACCEPT_TAC o CONJUNCT1 o PURE_REWRITE_RULE [inliner_scoped_site_inv_at_def])) >>
+  `C.ctx_entry <> SOME callee.fn_name` by
+    (mp_tac (Q.INST [`shape` |-> `ShapeO2`] (SPEC_ALL select_inline_candidate_not_entry_at)) >>
+     asm_rewrite_tac[]) >>
   qpat_x_assum `scoped_candidate`
     (qspecl_then [`C`,`callee`,`ist`,`A`,`j`,`lo`,`D`,`vs`] mp_tac) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
@@ -772,6 +797,7 @@ Overload scoped_snapshot[local] =
     o1_run_state_ok vs /\ dead_wf D /\
     inliner_scoped_site_inv_at ShapeO2 lo D C vs ist /\ scoped_windows C /\
     MEM callee (functionInlinerContract$reachable_ctx C).ctx_functions /\
+    C.ctx_entry <> SOME callee.fn_name /\
     FOLDL (\(fs,k) site.
       inline_at_site (fcg_analyze C).fcg_reachable callee site.inst_id fs k)
       (C.ctx_functions,ist)
@@ -880,6 +906,7 @@ Overload scoped_snapshot_prune[local] =
   “!C callee ist fns j lo D vs.
     inliner_scoped_site_inv_at ShapeO2 lo D C vs ist /\
     MEM callee (functionInlinerContract$reachable_ctx C).ctx_functions /\
+    C.ctx_entry <> SOME callee.fn_name /\
     FOLDL (snapshot_step (fcg_analyze C).fcg_reachable callee)
       (C.ctx_functions,ist) (fcg_get_call_sites (fcg_analyze C) callee.fn_name) = (fns,j) ==>
     ~fcg_is_reachable (fcg_analyze (C with ctx_functions := fns)) callee.fn_name /\
