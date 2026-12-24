@@ -998,7 +998,7 @@ val restore_live_positions = ``
       (lbl,k) IN live)
 ``;
 
-Triviality restore_live_positions_from_redefinition:
+Theorem restore_live_positions_from_redefinition:
   inl_restore_redefined_before_use fn closing r {v} ==>
   ^restore_live_positions fn closing r v
 Proof

@@ -1117,7 +1117,7 @@ Proof
   simp[peak_copy_suffix_def]
 QED
 
-Theorem peak_copy_step_compose[local]:
+Theorem peak_copy_step_compose:
   peak_copy_step a b /\ peak_copy_step b c ==> peak_copy_step a c
 Proof
   simp[peak_copy_closed] >> strip_tac >> conj_tac
@@ -3303,7 +3303,7 @@ Proof
   metis_tac[peak_extend_prologue_allocated_names]
 QED
 
-Theorem peak_split_unique_opcode[local]:
+Theorem peak_split_unique_opcode:
   FILTER (\i. i.inst_opcode = opc) (prefix ++ i::tail) = [i] /\
   i.inst_opcode = opc ==>
   SPLITP (\i. i.inst_opcode = opc) (prefix ++ i::tail) = (prefix,i::tail)
@@ -3314,6 +3314,67 @@ Proof
   `EVERY (\i. i.inst_opcode <> opc) prefix` by fs[FILTER_EQ_NIL, EVERY_MEM] >>
   `~EXISTS (\i. i.inst_opcode = opc) prefix` by fs[EVERY_MEM, EXISTS_MEM] >>
   asm_simp_tac (srw_ss()) [rich_listTheory.SPLITP_APPEND, SPLITP]
+QED
+
+Theorem peak_extend_closed_slices:
+  compile_state_ok st /\
+  compile_extend_array ce dst loc elem cap sty vv st = ((),st') /\
+  unwrap_value ce vv st = (src,sa) /\
+  stage_extend_source ce src sty elem sa = (scratch,sf) /\
+  value_shape_ok (not_fresh_at st) st vv /\
+  (!b. ce.ce_imm_alloca = SOME b ==> plain_operand (not_fresh_at st) st b) ==>
+  ?before_alloc after_alloc before_restore bytes_op len payload read_len scaled.
+    emit_op MLOAD [src] sa = (len,read_len) /\
+    emit_op MUL [len;Lit (n2w (type_memory_bytes ce elem))] read_len = (payload,scaled) /\
+    emit_op ADD [Lit 32w;payload] scaled = (bytes_op,before_alloc) /\
+    compile_alloc_dynamic bytes_op before_alloc = (scratch,after_alloc) /\
+    (sty = elem ==> compile_copy_memory_dynamic scratch src bytes_op after_alloc = ((),sf)) /\
+    peak_copy_step st before_alloc /\ peak_copy_step after_alloc sf /\
+    peak_copy_step sf before_restore /\
+    emit_void SETFMP [scratch] before_restore = ((),st') /\
+    (!v. MEM (Var v) [src;bytes_op;scratch] ==> not_fresh_at after_alloc v) /\
+    added_insts st st' = added_insts st before_alloc ++
+      [mk_inst before_alloc.cs_next_id DALLOCA [bytes_op]
+        [STRING #"%" (toString before_alloc.cs_next_var)]] ++
+      added_insts after_alloc before_restore ++
+      [mk_inst before_restore.cs_next_id SETFMP [scratch] []]
+Proof
+  strip_tac >> drule_all_then strip_assume_tac peak_extend_run_boundaries_with_var_bounds >>
+  rename1 `compile_alloc_dynamic bytes_op before_alloc = (root_op,after_alloc)` >>
+  qpat_x_assum `unwrap_value ce vv st = (_,raised)` mp_tac >>
+  asm_rewrite_tac[pairTheory.PAIR_EQ] >>
+  disch_then (map_every (SUBST_ALL_TAC o SYM) o CONJUNCTS) >>
+  `root_op = scratch /\ peak_extend_stage_copy ce src sty elem bytes_op root_op after_alloc = ((),sf)` by
+    (map_every (fn q => qpat_assum q mp_tac)
+       [`stage_extend_source ce src sty elem sa = _`,`compile_alloc_dynamic bytes_op before_alloc = _`,
+        `emit_op ADD [Lit 32w;_] _ = (bytes_op,before_alloc)`,
+        `emit_op MUL _ _ = (_,scaled)`,`emit_op MLOAD _ _ = (_,read_len)`] >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[stage_extend_source_def,peak_extend_stage_copy_def,peak_extend_stage_body_def,
+       LET_THM,comp_bind_assoc,comp_ignore_bind_def] >>
+     simp[comp_bind_def,comp_return_def, pairTheory.pair_case_thm] >>
+     rpt strip_tac >> pairarg_tac >> gvs[oneTheory.one]) >>
+  `compile_state_ok before_alloc` by fs[peak_copy_step_def,peak_emit_step_def] >>
+  drule_all_then strip_assume_tac peak_alloc_append >>
+  `compile_state_ok after_alloc` by fs[peak_emit_step_def] >>
+  `peak_copy_step after_alloc sf` by
+    metis_tac[peak_copy_action_result,peak_extend_stage_copy_action] >>
+  `peak_copy_step sf before_restore` by
+    (qpat_assum `peak_extend_stage_copy _ _ _ _ _ _ after_alloc = _` (fn th =>
+       qpat_assum `comp_ignore_bind _ _ after_alloc = _`
+         (assume_tac o SIMP_RULE bool_ss [comp_ignore_bind_def,comp_bind_def,pairTheory.UNCURRY,pairTheory.SND,LET_THM,th])) >>
+     `compile_state_ok sf` by fs[peak_copy_step_def,peak_emit_step_def] >>
+     metis_tac[peak_copy_action_result,peak_extend_finish_copy_action]) >>
+  qpat_x_assum `root_op = scratch` (SUBST_ALL_TAC o SYM) >>
+  qpat_x_assum `root_op = Var _` SUBST_ALL_TAC >>
+  rename1 `emit_op MLOAD [src] sa = (len,read_len)` >>
+  rename1 `emit_op MUL _ read_len = (payload,scaled)` >>
+  qexistsl_tac [`before_alloc`,`after_alloc`,`before_restore`,`bytes_op`,`len`,`payload`,`read_len`,`scaled`] >>
+  asm_rewrite_tac[] >> conj_tac >- (strip_tac >> fs[peak_extend_stage_copy_def]) >>
+  drule_all_then strip_assume_tac peak_extend_prologue_allocated_names >>
+  RULE_ASSUM_TAC BETA_RULE >>
+  simp[MEM,not_fresh_at_def] >> rpt strip_tac >>
+  gvs[not_fresh_at_def,ASCIInumbersTheory.toString_inj] >> decide_tac
 QED
 
 Theorem peak_extend_window_names_with_use_order:
