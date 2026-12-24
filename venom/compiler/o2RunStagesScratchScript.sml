@@ -1386,7 +1386,15 @@ Theorem sccp_run_blocks_entry:
   ^(subst [``Q:venom_state -> venom_state -> bool`` |-> ``execution_equiv {}``]
       (res_rel ``run_blocks fuel ctx fn s`` ``run_blocks fuel ctx (sccp_fn fn) s``))
 Proof
-  cheat
+  strip_tac >> fs[fn_entry_state_def] >>
+  `strict_dom_vars_defined fn s /\ fn_reachable fn s.vs_current_bb` by
+    metis_tac[callee_entry_preconditions, finite_mapTheory.FDOM_FEMPTY] >>
+  mp_tac (Q.SPECL [`fuel`, `ctx`, `fn`, `s`, `s`]
+    sccp_run_blocks_equiv_same_context) >>
+  simp[relationTheory.RTC_REFL] >> strip_tac >>
+  Cases_on `run_blocks fuel ctx fn s` >>
+  Cases_on `run_blocks fuel ctx (sccp_fn fn) s` >>
+  gvs[terminates_def, result_equiv_def, run_blocks_not_OK]
 QED
 
 (* Mem2Var at position 9, every function, INVOKE included.
