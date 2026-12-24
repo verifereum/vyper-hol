@@ -7601,12 +7601,11 @@ Proof
   irule target_next >> metis_tac[]
 QED
 
-Theorem ru_drop_stage:
-  ^drop_input ==>
+Theorem ru_drop_stage_from_clauses:
+  ^drop_input /\ ^drop_stop_clause /\ ^drop_revert_clause ==>
   src_inv_of F o2_ptr_ok D C' vs /\ ^run_conclusion
 Proof
   strip_tac >>
-  mp_tac o2_drop_stop_transfer >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
   `?lo. ^lo_facts` by
     (qpat_assum `src_inv_of _ _ _ _ _` mp_tac >> rewrite_tac[src_inv_of_def] >> metis_tac[]) >>
   mp_tac ru_drop_statics >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
@@ -7620,8 +7619,17 @@ Proof
     mp_tac ru_drop_call_return >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   mp_tac ru_drop_taint_mem >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
-  mp_tac o2_drop_revert_forward_returndata >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
   mp_tac ru_drop_runner >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
   rewrite_tac[src_inv_of_def, ptr_discipline_of_run_ok] >>
   metis_tac[]
+QED
+
+Theorem ru_drop_stage:
+  ^drop_input ==>
+  src_inv_of F o2_ptr_ok D C' vs /\ ^run_conclusion
+Proof
+  strip_tac >>
+  mp_tac o2_drop_stop_transfer >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  mp_tac o2_drop_revert_forward_returndata >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  mp_tac ru_drop_stage_from_clauses >> asm_rewrite_tac[]
 QED
