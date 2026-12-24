@@ -139,7 +139,25 @@ Theorem driver_ptr_run_carry_where:
   (!s t. E s t /\ tgt_ok t ==> src_ok s) ==>
   ptr_run_where tgt_ok retaint lo C' vs'
 Proof
-  cheat
+  simp[ptr_run_where_def,boundary_run_ok_where_def,pulls_back_where_def,alloc_bound_ok_def] >>
+  qabbrev_tac `Q = \G tn fn (inst:instruction) s. ~decode_stop G tn fn s` >>
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  first_x_assum drule_all >>
+  simp[pullback_or_stopped_where_def,pullback_at_def,alloc_bound_ok_def] >>
+  strip_tac >> metis_tac[]
+QED
+
+Theorem driver_ptr_run_carry_unfiltered_scratch:
+  lo <= vs'.vs_alloca_next /\ ptr_run_ok retaint lo C vs /\
+  (ctx_has_dalloca C' ==> ctx_has_dalloca C) /\
+  boundary_run_ok retaint lo vs C B /\ pulls_back retaint vs vs' C C' B ==>
+  ptr_run_ok retaint lo C' vs'
+Proof
+  mp_tac (Q.INST [`src_ok` |-> `K T`,`tgt_ok` |-> `K T`,`E` |-> `K (K T)`]
+    driver_ptr_run_carry_where) >>
+  REWRITE_TAC [combinTheory.K_THM,ptr_run_where_def,ptr_run_ok_def,
+    boundary_run_ok_where_def,boundary_run_ok_def,pulls_back_where_def,pulls_back_def,
+    pullback_or_stopped_where_def,pullback_or_stopped_def]
 QED
 
 Theorem driver_ptr_run_carry_plain_where:
