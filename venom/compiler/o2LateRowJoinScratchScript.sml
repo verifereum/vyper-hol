@@ -16,14 +16,6 @@ val entry_facts = ``\(fn:ir_function).
   (!inst v. MEM inst (fn_insts fn) /\ inst.inst_opcode = DALLOCA /\
             MEM (Var v) inst.inst_operands ==> v NOTIN fn_pv P fn)``;
 
-(* Per-function steps with the supply fact o2_schedule_stages_supply gives. *)
-fun supplied_steps pass C C' = ``
-  LIST_REL
-    (\fn fn'. ?observed s out.
-       fn_pass_step rp ^pass observed s fn out /\ ir_supply_inst_ok s /\
-       out.fpo_function = fn')
-    (^C).ctx_functions (^C').ctx_functions``;
-
 (* The steps at 38 to 42: only MakeSSA at 38 asks the supply fact. *)
 fun late_steps k C C' = ``
   LIST_REL
@@ -31,19 +23,6 @@ fun late_steps k C C' = ``
        fn_pass_step rp (EL ^k o2_fn_passes) observed s fn out /\
        (^k = 38 ==> ir_supply_inst_ok s) /\ out.fpo_function = fn')
     (^C).ctx_functions (^C').ctx_functions``;
-
-(* supplied_steps from the per-index steps and the equal names that
-   o2_schedule_stages_supply gives at each k. *)
-Theorem supplied_steps_of_indexed:
-  ctx_fn_names C' = ctx_fn_names C /\
-  (!i. i < LENGTH C.ctx_functions ==>
-     ?observed s out.
-       fn_pass_step rp pass observed s (EL i C.ctx_functions) out /\
-       ir_supply_inst_ok s /\ out.fpo_function = EL i C'.ctx_functions) ==>
-  ^(supplied_steps ``pass:configured_fn_pass`` ``C:venom_context`` ``C':venom_context``)
-Proof
-  cheat
-QED
 
 Theorem concretize_late_ptr_entry:
   ctx_pass_stage rp (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
