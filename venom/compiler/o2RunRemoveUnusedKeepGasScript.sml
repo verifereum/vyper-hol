@@ -1249,12 +1249,102 @@ Proof
   simp[lookup_function_ru_context]
 QED
 
+(* The source event prefix of a pair, rooted at the entry: s has read the first
+   m entry events of C, t one reading for each kept one, and the events ahead
+   of s come right after those m.  Without the last conjunct this is
+   event_replay (o2CutFilterScratch). *)
+val entry_prefix = ``\del C vs vs' stk fn s t.
+  ?name fn0 lbl fuel m.
+    C.ctx_entry = SOME name /\ lookup_function name C.ctx_functions = SOME fn0 /\
+    fn_entry_label fn0 = SOME lbl /\
+    m <= LENGTH (gas_events_blocks fuel C fn0
+      (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)) /\
+    s.vs_gas_readings = DROP m vs.vs_gas_readings /\
+    t.vs_gas_readings =
+      DROP (LENGTH (FILTER (\e:string # num. ~del e)
+        (TAKE m (gas_events_blocks fuel C fn0
+          (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)))))
+        vs'.vs_gas_readings /\
+    !fuel1. ?fuel2.
+      isPREFIX
+        (TAKE m (gas_events_blocks fuel C fn0
+           (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)) ++
+         stack_events_rest fuel1 C stk fn s)
+        (gas_events_blocks fuel2 C fn0
+          (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>))``;
+
+val keep_back = ``\stk' PG' G' tn' fn' j t.
+  pullback_at F (\G tn fn i s. ~decode_stop G tn fn s) vs C
+    (\stk PG G tn fn i s stk' PG' G' tn' fn' j t.
+       (ru_keep_pair (^removed_event) vs vs' C Ck stk PG G tn fn i s
+          stk' PG' G' tn' fn' j t /\
+        (^entry_prefix) (^removed_event) C vs vs' stk fn s t) /\
+       ~decode_stop G tn fn s)
+    stk' PG' G' tn' fn' j t \/
+  decode_stop G' tn' fn' t /\
+  ?stk PG G tn fn i s.
+    frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C
+      stk PG G tn fn i s /\
+    alloc_bound_ok s t /\ (^entry_prefix) (^removed_event) C vs vs' stk fn s t``;
+
+val dest_keep_back =
+  qpat_x_assum `(^keep_back) _ _ _ _ _ _ _`
+    (DISJ_CASES_THEN2
+      (qx_choosel_then [`stk`,`PG`,`G`,`tn`,`func`,`i`,`s`]
+        (map_every ASSUME_TAC o CONJUNCTS) o
+       CONV_RULE (REDEPTH_CONV BETA_CONV) o REWRITE_RULE [pullback_at_def])
+      (fn th => ASSUME_TAC (CONJUNCT1 th) >> fs[]) o
+     CONV_RULE (REDEPTH_CONV BETA_CONV));
+
+Theorem ru_entry_prefix_extend[local]:
+  (^entry_prefix) del C vs vs' stk fn s t /\
+  u.vs_gas_readings = DROP (LENGTH es) s.vs_gas_readings /\
+  v.vs_gas_readings = DROP (LENGTH (FILTER (\e. ~del e) es)) t.vs_gas_readings /\
+  (!fuel. ?fuel'. isPREFIX (es ++ stack_events_rest fuel C stk' fn' u)
+                            (stack_events_rest fuel' C stk fn s)) ==>
+  (^entry_prefix) del C vs vs' stk' fn' u v
+Proof
+  simp_tac std_ss [BETA_THM] >> strip_tac >>
+  qabbrev_tac `root = vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>` >>
+  qabbrev_tac `pre = TAKE m (gas_events_blocks fuel C fn0 root)` >>
+  `LENGTH pre = m` by simp[Abbr`pre`,LENGTH_TAKE] >>
+  `!f. ?k. isPREFIX (pre ++ es ++ stack_events_rest f C stk' fn' u)
+                     (gas_events_blocks k C fn0 root)` by
+    (gen_tac >> qpat_assum `!f. ?k. isPREFIX (es ++ _) _` (qspec_then `f` strip_assume_tac) >>
+     rename1 `isPREFIX (es ++ _) (stack_events_rest f' C stk fn s)` >>
+     qpat_assum `!f. ?k. isPREFIX (pre ++ _) _` (qspec_then `f'` strip_assume_tac) >>
+     fs[IS_PREFIX_APPEND] >> metis_tac[APPEND_ASSOC]) >>
+  `?k extra. gas_events_blocks k C fn0 root = (pre ++ es) ++ extra` by
+    (qpat_assum `!f. ?k. isPREFIX (pre ++ es ++ _) _` (qspec_then `0` strip_assume_tac) >>
+     fs[IS_PREFIX_APPEND] >> metis_tac[APPEND_ASSOC]) >>
+  qexistsl_tac [`name`,`fn0`,`lbl`,`k`,`LENGTH (pre ++ es)`] >>
+  qpat_assum `gas_events_blocks k C fn0 root = _`
+    (fn th => PURE_REWRITE_TAC [GSYM APPEND_ASSOC,th,TAKE_LENGTH_APPEND]) >>
+  fs[LENGTH_APPEND,FILTER_APPEND,DROP_DROP_T] >>
+  `TAKE (m + LENGTH es) (pre ++ es ++ extra) = pre ++ es` by
+    metis_tac[TAKE_LENGTH_APPEND,LENGTH_APPEND,APPEND_ASSOC] >>
+  simp[FILTER_APPEND,arithmeticTheory.ADD_COMM] >> metis_tac[]
+QED
+
+Theorem ru_entry_prefix_silent[local]:
+  (^entry_prefix) del C vs vs' stk fn s t /\
+  u.vs_gas_readings = s.vs_gas_readings /\ v.vs_gas_readings = t.vs_gas_readings /\
+  (!fuel. ?fuel'. isPREFIX (stack_events_rest fuel C stk' fn' u)
+                            (stack_events_rest fuel' C stk fn s)) ==>
+  (^entry_prefix) del C vs vs' stk' fn' u v
+Proof
+  strip_tac >>
+  match_mp_tac (Q.INST [`es` |-> `[]:(string # num) list`,`stk` |-> `stk`,`fn` |-> `fn`,
+    `s` |-> `s`,`t` |-> `t`] ru_entry_prefix_extend) >> simp[]
+QED
+
 Theorem ru_pullback_advance[local]:
   Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
   o1_ctx_shape_at ShapeO2 C /\ EVERY (\fn. wf_ssa fn) C.ctx_functions /\
   ctx_labels_bound C vs.vs_labels ==>
   !n stk PG G tn fn i s stk' PG' G' tn' fn' j t bb k.
     n = k - s.vs_inst_idx /\
+    (^entry_prefix) (^removed_event) C vs vs' stk fn s t /\
     frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C stk PG G tn fn i s /\
     active_inst fn i s /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -1263,8 +1353,7 @@ Theorem ru_pullback_advance[local]:
     (!p. s.vs_inst_idx <= p /\ p < k ==> keep_deleted Ck fn (EL p bb.bb_instructions)) /\
     keep2_frames_agree Ck keep_paired stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
     (?m. keep_replay vs vs' m s t) /\ (^stack_pad) (^removed_event) C stk fn s t ==>
-    pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
-      (ru_keep_pair (^removed_event) vs vs' C Ck) stk' PG' G' tn' fn' j t
+    (^keep_back) stk' PG' G' tn' fn' j t
 Proof
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
   strip_tac >> completeInduct_on `n` >> rpt gen_tac >>
@@ -1280,7 +1369,7 @@ Proof
   `EL s.vs_inst_idx bb.bb_instructions = i` by
     (fs[active_inst_def] >> `bb' = bb` by metis_tac[venomExecProofsTheory.same_label_same_block] >> gvs[]) >>
   Cases_on `decode_stop G tn fn s`
-  >- (simp[pullback_or_stopped_def] >> DISJ2_TAC >>
+  >- (PURE_REWRITE_TAC [BETA_THM,pullback_at_def] >> DISJ2_TAC >>
       conj_tac
       >- (mp_tac (Q.INST [`vs` |-> `vs`,`C` |-> `C`,`Ck` |-> `Ck`] ru_stop_transfer_shape) >>
           impl_tac >- asm_rewrite_tac[] >> PURE_REWRITE_TAC [stop_transfer_prefix_def] >>
@@ -1288,11 +1377,13 @@ Proof
             `stk'`,`PG'`,`G'`,`tn'`,`fn'`,`j`,`t`,`bb`,`k`] mp_tac) >>
           simp[]) >>
       qexistsl_tac [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`] >>
-      metis_tac[keep2_alloc_bound_ok]) >>
+      RULE_ASSUM_TAC BETA_RULE >> rpt conj_tac
+      >- first_assum ACCEPT_TAC >- metis_tac[keep2_alloc_bound_ok]
+      >> fs[] >> metis_tac[]) >>
   Cases_on `s.vs_inst_idx = k`
-  >- (simp[pullback_or_stopped_def,pullback_at_def] >> DISJ1_TAC >>
+  >- (PURE_REWRITE_TAC [BETA_THM,pullback_at_def] >> DISJ1_TAC >>
       qexistsl_tac [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`] >>
-      fs[ru_keep_pair_def,keep2_pair_def] >> metis_tac[]) >>
+      RULE_ASSUM_TAC BETA_RULE >> fs[ru_keep_pair_def,keep2_pair_def] >> metis_tac[]) >>
   `s.vs_inst_idx < k` by decide_tac >>
   `keep_deleted Ck fn i` by metis_tac[LESS_EQ_REFL] >>
   `fn' = remove_unused_function_with remove_unused_keep_alloca_op fn` by metis_tac[ru_matched_fn] >>
@@ -1324,11 +1415,34 @@ Proof
   `?m. keep_replay vs vs' m u t` by
     (irule ru_replay_drop >> qexistsl_tac [`if i.inst_opcode = GAS then 1 else 0`,`0`,`m`,`s`,`t`] >>
      simp[Abbr`u`] >> irule ru_step_readings >> metis_tac[]) >>
+  `(^entry_prefix) (^removed_event) C vs vs' stk fn u t` by
+    (match_mp_tac (Q.INST [`es` |-> `gas_events_step 0 C fn.fn_name i s`,`stk` |-> `stk`,
+         `fn` |-> `fn`,`s` |-> `s`,`t` |-> `t`] ru_entry_prefix_extend) >>
+     CONV_TAC (REDEPTH_CONV BETA_CONV) >> RULE_ASSUM_TAC BETA_RULE >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     `FILTER (\e. ~(^removed_event e)) (gas_events_step 0 C fn.fn_name i s) = []` by
+       metis_tac[BETA_RULE ru_keep_event_deleted] >>
+     qpat_assum `FILTER _ _ = []` (SUBST1_TAC o BETA_RULE) >>
+     qpat_assum `!fuel. step_inst fuel C i s = OK s1` (qspec_then `0` ASSUME_TAC) >>
+     drule_all_then ASSUME_TAC ru_step_readings >>
+     `LENGTH (gas_events_step 0 C fn.fn_name i s) = if i.inst_opcode = GAS then 1 else 0` by
+       (Cases_on `i.inst_opcode = GAS` >> simp[gas_events_step_def]) >>
+     simp[Abbr`u`] >> gen_tac >> rename1 `stack_events_rest rest_fuel C stk fn _` >>
+     qexists_tac `rest_fuel` >>
+     `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+     `stack_events_rest rest_fuel C stk fn s =
+       gas_events_step rest_fuel C fn.fn_name i s ++
+       stack_events_rest rest_fuel C stk fn (s1 with vs_inst_idx := SUC s.vs_inst_idx)` by
+       metis_tac[cj 2 stack_events_rest_unfold] >>
+     Cases_on `i.inst_opcode = GAS` >> simp[gas_events_step_def]) >>
   qpat_x_assum `!m. m < n ==> _` (qspec_then `k - u.vs_inst_idx` mp_tac) >>
   impl_tac >- (simp[Abbr`u`] >> decide_tac) >>
   disch_then (qspecl_then [`stk`,`PG`,`step_prov PG G i s1`,`step_taint i s s1 tn`,
     `fn`,`i2`,`u`,`stk'`,`PG'`,`G'`,`tn'`,`fn'`,`j`,`t`,`bb`,`k`] mp_tac) >>
-  impl_tac >- (RULE_ASSUM_TAC BETA_RULE >> fs[Abbr`u`] >> metis_tac[LESS_EQ_TRANS,LESS_EQ_SUC_REFL]) >>
+  impl_tac >-
+    (CONV_TAC (REDEPTH_CONV BETA_CONV) >> RULE_ASSUM_TAC BETA_RULE >> rpt conj_tac
+      >- REFL_TAC >- first_assum (ACCEPT_TAC o CONV_RULE (REDEPTH_CONV BETA_CONV)) >>
+     fs[Abbr`u`] >> metis_tac[LESS_EQ_TRANS,LESS_EQ_SUC_REFL]) >>
   simp[]
 QED
 
@@ -1339,13 +1453,15 @@ Theorem ru_pullback_suffix[local]:
   frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C stk PG G tn fn i s /\
   active_inst fn i s /\ keep2_frames_agree Ck keep_paired stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
   (?m. keep_replay vs vs' m s t) /\ (^stack_pad) (^removed_event) C stk fn s t /\
+  (^entry_prefix) (^removed_event) C vs vs' stk fn s t /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   (?rest. FILTER ^kept (DROP s.vs_inst_idx bb.bb_instructions) = j::rest) ==>
-  pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
-    (ru_keep_pair (^removed_event) vs vs' C Ck) stk' PG' G' tn' fn' j t
+  (^keep_back) stk' PG' G' tn' fn' j t
 Proof
-  simp_tac std_ss [BETA_THM] >>
-  strip_tac >> drule (BETA_RULE (Q.INST [`P` |-> `^kept`] filter_head_position)) >> strip_tac >>
+  CONV_TAC (REDEPTH_CONV BETA_CONV) >>
+  disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
+  qpat_x_assum `?rest. FILTER _ _ = _` strip_assume_tac >>
+  drule (BETA_RULE (Q.INST [`P` |-> `^kept`] filter_head_position)) >> strip_tac >>
   `keep_paired (EL k bb.bb_instructions) j` by simp[keep_paired_def] >>
   `!p. s.vs_inst_idx <= p /\ p < k ==> keep_deleted Ck fn (EL p bb.bb_instructions)` by
     (fs[keep_deleted_def,keep2_frames_agree_def] >> metis_tac[]) >>
@@ -1353,7 +1469,9 @@ Proof
   impl_tac >- asm_rewrite_tac[] >>
   disch_then (qspecl_then [`k-s.vs_inst_idx`,`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,
     `stk'`,`PG'`,`G'`,`tn'`,`fn'`,`j`,`t`,`bb`,`k`] mp_tac) >>
-  asm_rewrite_tac[] >> metis_tac[]
+  CONV_TAC (REDEPTH_CONV BETA_CONV) >>
+  impl_tac >- (rpt conj_tac >- REFL_TAC >> first_assum ACCEPT_TAC) >>
+  disch_then ACCEPT_TAC
 QED
 
 Theorem ru_active_positions[local]:
@@ -1452,19 +1570,16 @@ Theorem ru_pullback_next[local]:
   Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
   o1_ctx_shape_at ShapeO2 C /\ EVERY (\fn. wf_ssa fn) C.ctx_functions /\
   ctx_labels_bound C vs.vs_labels /\
-  pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
-    (ru_keep_pair (^removed_event) vs vs' C Ck) stk' PG' G' tn' fn' j t /\
+  (^keep_back) stk' PG' G' tn' fn' j t /\
   active_inst fn' j t /\ ~decode_stop G' tn' fn' t /\
   ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
   step_inst fuel Ck j t = OK t1 /\
   active_inst fn' j2 (t1 with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
-    (ru_keep_pair (^removed_event) vs vs' C Ck) stk' PG' (step_prov PG' G' j t1)
+  (^keep_back) stk' PG' (step_prov PG' G' j t1)
     (step_taint j t t1 tn') fn' j2 (t1 with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
   disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
-  qpat_x_assum `pullback_or_stopped F _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [pullback_or_stopped_def,pullback_at_def]) >> fs[] >>
+  dest_keep_back >>
   `frame_reachable F vs C stk PG G tn func i s` by metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
   drule frame_reachable_functions_member >> strip_tac >>
   `ctx_wf C /\ wf_function func /\ fn_inst_wf func /\ wf_ssa func` by
@@ -1484,13 +1599,14 @@ Proof
   `i.inst_opcode = GAS ==> (case s.vs_gas_readings of [] => 0w | r::_ => r) =
    (case t.vs_gas_readings of [] => 0w | r::_ => r)` by metis_tac[keep_rest_gas_head] >>
   drule_all ru_step_state >> strip_tac >>
-  qpat_x_assum `j.inst_opcode <> INVOKE ==> !fuel. _` mp_tac >>
-  impl_tac >- first_assum ACCEPT_TAC >>
-  disch_then (qspec_then `fuel` strip_assume_tac) >>
+  qpat_x_assum `j.inst_opcode <> INVOKE ==> !fuel. _`
+    (fn th => qpat_assum `j.inst_opcode <> INVOKE`
+      (qspec_then `fuel` strip_assume_tac o MATCH_MP th)) >>
   `?s1. step_inst fuel C i s = OK s1` by
     (qpat_x_assum `keep2_result_rel func fn' _ _` mp_tac >>
      qpat_assum `step_inst fuel Ck j t = OK t1` (fn th => PURE_REWRITE_TAC [th]) >>
      Cases_on `step_inst fuel C i s` >> simp[keep2_result_rel_def]) >>
+  qpat_x_assum `j = i` kall_tac >>
   `~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE` by metis_tac[] >>
   `keep2_state_agrees func fn' s1 t1 /\
    keep2_ghosts func fn' (step_prov PG G i s1) (step_taint i s s1 tn)
@@ -1515,12 +1631,44 @@ Proof
     (irule ru_replay_drop >>
      qexistsl_tac [`if i.inst_opcode = GAS then 1 else 0`,`if i.inst_opcode = GAS then 1 else 0`,`m`,`s`,`t`] >>
      simp_tac (srw_ss()) [Abbr`s2`,Abbr`t2`] >> metis_tac[ru_step_readings]) >>
-  irule ru_pullback_suffix >>
-  rpt conj_tac >- REFL_TAC >- first_assum ACCEPT_TAC >- first_assum ACCEPT_TAC >- first_assum ACCEPT_TAC >>
-  qexistsl_tac [`step_prov PG G i s1`,`PG`,`bb''`,`func`,`i2`,`s2`,`stk`,`step_taint i s s1 tn`] >>
-  `s2.vs_inst_idx = SUC s.vs_inst_idx /\ s2.vs_current_bb = s1.vs_current_bb` by
-    simp_tac (srw_ss()) [Abbr`s2`] >>
-  rpt conj_tac >> metis_tac[]
+  `(^entry_prefix) (^removed_event) C vs vs' stk func s2 t2` by
+    (match_mp_tac (Q.INST [`es` |-> `gas_events_step fuel C func.fn_name i s`,
+         `stk` |-> `stk`,`fn` |-> `func`,`s` |-> `s`,`t` |-> `t`] ru_entry_prefix_extend) >>
+     CONV_TAC (REDEPTH_CONV BETA_CONV) >> conj_tac >- first_assum ACCEPT_TAC >>
+     `FILTER (\e. ~(^removed_event e)) (gas_events_step fuel C func.fn_name i s) =
+       gas_events_step fuel C func.fn_name i s` by
+       (CONV_TAC (REDEPTH_CONV BETA_CONV) >>
+        REWRITE_TAC [FILTER_EQ_ID] >>
+        metis_tac[BETA_RULE ru_keep_event_retained,contextActiveInstPropsTheory.active_inst_mem_fn_insts]) >>
+     qpat_assum `FILTER _ (gas_events_step fuel C func.fn_name i s) = _`
+       (SUBST1_TAC o CONV_RULE (REDEPTH_CONV BETA_CONV)) >>
+     `s1.vs_gas_readings = DROP (if i.inst_opcode = GAS then 1 else 0) s.vs_gas_readings /\
+      t1.vs_gas_readings = DROP (if i.inst_opcode = GAS then 1 else 0) t.vs_gas_readings` by
+       metis_tac[ru_step_readings] >>
+     `LENGTH (gas_events_step fuel C func.fn_name i s) = if i.inst_opcode = GAS then 1 else 0` by
+       (Cases_on `i.inst_opcode = GAS`
+        >- simp_tac (srw_ss()) [gas_events_step_def,ASSUME ``i.inst_opcode <> INVOKE``,
+          ASSUME ``i.inst_opcode = GAS``] >>
+        simp_tac (srw_ss()) [gas_events_step_def,ASSUME ``i.inst_opcode <> INVOKE``,
+          ASSUME ``i.inst_opcode <> GAS``]) >>
+     asm_simp_tac (srw_ss()) [Abbr`s2`,Abbr`t2`] >> gen_tac >>
+     rename1 `stack_events_rest rest_fuel C stk func _` >> qexists_tac `rest_fuel` >>
+     `ALL_DISTINCT (fn_labels func)` by fs[wf_function_def] >>
+     `stack_events_rest rest_fuel C stk func s =
+       gas_events_step rest_fuel C func.fn_name i s ++
+       stack_events_rest rest_fuel C stk func (s1 with vs_inst_idx := SUC s.vs_inst_idx)` by
+       metis_tac[cj 2 stack_events_rest_unfold] >>
+     `gas_events_step fuel C func.fn_name i s = gas_events_step rest_fuel C func.fn_name i s` by
+       (simp_tac bool_ss [gas_events_step_def, ASSUME ``i.inst_opcode <> INVOKE``]) >>
+     metis_tac[IS_PREFIX_REFL]) >>
+  mp_tac (Q.INST [`fn` |-> `func`,`i` |-> `i2`,`s` |-> `s2`,`t` |-> `t2`,
+    `bb` |-> `bb''`,`j` |-> `j2`,`G` |-> `step_prov PG G i s1`,
+    `tn` |-> `step_taint i s s1 tn`,`G'` |-> `step_prov PG' G' j t1`,
+    `tn'` |-> `step_taint j t t1 tn'`] ru_pullback_suffix) >>
+  CONV_TAC (REDEPTH_CONV BETA_CONV) >>
+  impl_tac >- (RULE_ASSUM_TAC (CONV_RULE (REDEPTH_CONV BETA_CONV)) >>
+    rpt conj_tac >> fs[Abbr`s2`] >> metis_tac[]) >>
+  simp[Abbr`t2`]
 QED
 
 Theorem ru_phi_ghosts[local]:
@@ -1686,8 +1834,7 @@ Theorem ru_pullback_entry[local]:
   fn_entry_label fn' = SOME lbl /\
   enters_block fn' (vs' with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) t /\
   active_inst fn' j t ==>
-  pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
-    (ru_keep_pair (^removed_event) vs vs' C Ck) [] [] FEMPTY entry_taint fn' j t
+  (^keep_back) [] [] FEMPTY entry_taint fn' j t
 Proof
   simp_tac std_ss [BETA_THM] >>
   strip_tac >>
@@ -1718,14 +1865,16 @@ Proof
   `fn' = fn with fn_blocks := fn'.fn_blocks` by metis_tac[ru_function_blocks] >>
   `s1.vs_gas_readings = vs.vs_gas_readings /\ t.vs_gas_readings = vs'.vs_gas_readings` by
     fs[Abbr`z`,Abbr`z'`] >>
+  `!fuel. stack_events_rest fuel C [] fn s1 = gas_events_blocks (SUC fuel) C fn z` by
+    (mp_tac (Q.INST [`C` |-> `C`,`fn` |-> `fn`,`vs` |-> `vs`,`lbl` |-> `lbl`,
+       `name` |-> `name`,`s1` |-> `s1`] (cj 1 stack_events_rest_unfold)) >>
+     metis_tac[Abbr`z`]) >>
+  `(^entry_prefix) (^removed_event) C vs vs' [] fn s1 t` by
+    (simp_tac std_ss [BETA_THM] >>
+     qexistsl_tac [`name`,`fn`,`lbl`,`0`,`0`] >> simp[] >> metis_tac[Abbr`z`,IS_PREFIX_REFL]) >>
   `keep_replay vs vs' 0 s1 t` by simp[keep_replay_def] >>
   `(^stack_pad) (^removed_event) C [] fn s1 t` by
-    (simp_tac std_ss [BETA_THM] >> gen_tac >>
-     mp_tac (Q.INST [`C` |-> `C`,`fn` |-> `fn`,`vs` |-> `vs`,`lbl` |-> `lbl`,
-       `name` |-> `name`,`s1` |-> `s1`] (cj 1 stack_events_rest_unfold)) >>
-     impl_tac >- metis_tac[Abbr`z`] >>
-     disch_then (qspec_then `fuel` SUBST1_TAC) >>
-     fs[] >> metis_tac[]) >>
+    (simp_tac std_ss [BETA_THM] >> fs[Abbr`z`] >> metis_tac[]) >>
   mp_tac (BETA_RULE (Q.INST [`stk` |-> `[]`, `PG` |-> `[]`,
     `G` |-> `FEMPTY`, `tn` |-> `entry_taint`, `fn` |-> `fn`, `i` |-> `i`,
     `s` |-> `s1`, `bb` |-> `bb`, `stk'` |-> `[]`, `PG'` |-> `[]`,
@@ -1741,18 +1890,15 @@ Theorem ru_pullback_block[local]:
   Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
   o1_ctx_shape_at ShapeO2 C /\ EVERY (\fn. wf_ssa fn) C.ctx_functions /\
   ctx_labels_bound C vs.vs_labels /\
-  pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
-    (ru_keep_pair (^removed_event) vs vs' C Ck) stk' PG' G' tn' fn' j t /\
+  (^keep_back) stk' PG' G' tn' fn' j t /\
   active_inst fn' j t /\ ~decode_stop G' tn' fn' t /\
   is_terminator j.inst_opcode /\ step_inst fuel Ck j t = OK t0 /\
   ~t0.vs_halted /\ enters_block fn' t0 t1 /\ active_inst fn' j2 t1 ==>
-  pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
-    (ru_keep_pair (^removed_event) vs vs' C Ck) stk' PG' (entry_prov fn' t0 G')
+  (^keep_back) stk' PG' (entry_prov fn' t0 G')
     (entry_taint_vars fn' t0 tn') fn' j2 t1
 Proof
   strip_tac >>
-  qpat_x_assum `pullback_or_stopped F _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [pullback_or_stopped_def,pullback_at_def]) >> fs[] >>
+  dest_keep_back >>
   `frame_reachable F vs C stk PG G tn func i s` by metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
   drule frame_reachable_functions_member >> strip_tac >>
   `wf_function func /\ fn_inst_wf func /\ wf_ssa func` by
@@ -1774,8 +1920,10 @@ Proof
   `i.inst_opcode = GAS ==> (case s.vs_gas_readings of [] => 0w | r::_ => r) =
    (case t.vs_gas_readings of [] => 0w | r::_ => r)` by simp[] >>
   drule_all ru_step_state >> strip_tac >>
-  qpat_x_assum `j.inst_opcode <> INVOKE ==> !fuel. _` mp_tac >>
-  impl_tac >- metis_tac[] >> disch_then (qspec_then `fuel` strip_assume_tac) >>
+  `j.inst_opcode <> INVOKE` by metis_tac[] >>
+  qpat_x_assum `j.inst_opcode <> INVOKE ==> !fuel. _`
+    (fn th => qpat_assum `j.inst_opcode <> INVOKE`
+      (qspec_then `fuel` strip_assume_tac o MATCH_MP th)) >>
   `?u. step_inst fuel C i s = OK u` by
     (qpat_x_assum `keep2_result_rel func fn' _ _` mp_tac >>
      qpat_assum `step_inst fuel Ck j t = OK t0` (fn th => PURE_REWRITE_TAC [th]) >>
@@ -1801,13 +1949,19 @@ Proof
     func i' s1 stk' PG' (entry_prov fn' t0 G') (entry_taint_vars fn' t0 tn') fn' j2 t1` by
     (fs[keep2_frames_agree_def] >> metis_tac[]) >>
   `s1.vs_gas_readings = s.vs_gas_readings /\ t1.vs_gas_readings = t.vs_gas_readings` by
-    metis_tac[ru_step_readings,DROP_0] >>
-  `?m. keep_replay vs vs' m s1 t1` by (fs[keep_replay_def] >> metis_tac[]) >>
+    (fs[enters_block_def] >> metis_tac[ru_step_readings,DROP_0]) >>
+  `?m. keep_replay vs vs' m s1 t1` by metis_tac[keep_replay_def] >>
+  `ALL_DISTINCT (fn_labels func)` by fs[wf_function_def] >>
+  `!fuel'. isPREFIX (stack_events_rest fuel' C stk func s1) (stack_events_rest (SUC fuel') C stk func s)` by
+    (gen_tac >> metis_tac[cj 3 stack_events_rest_unfold]) >>
+  `(^entry_prefix) (^removed_event) C vs vs' stk func s1 t1` by
+    (match_mp_tac (Q.INST [`stk` |-> `stk`,`fn` |-> `func`,`s` |-> `s`,`t` |-> `t`]
+       ru_entry_prefix_silent) >>
+     CONV_TAC (REDEPTH_CONV BETA_CONV) >> conj_tac >- first_assum ACCEPT_TAC >>
+     simp[] >> gen_tac >> rename1 `stack_events_rest rest_fuel _ _ _ _` >>
+     qexists_tac `SUC rest_fuel` >> simp[]) >>
   `(^stack_pad) (^removed_event) C stk func s1 t1` by
     (simp_tac std_ss [BETA_THM] >> gen_tac >>
-     `ALL_DISTINCT (fn_labels func)` by fs[wf_function_def] >>
-     `isPREFIX (stack_events_rest fuel' C stk func s1) (stack_events_rest (SUC fuel') C stk func s)` by
-       metis_tac[cj 3 stack_events_rest_unfold] >>
      irule gas_event_pad_prefix >> qexists_tac `stack_events_rest (SUC fuel') C stk func s` >>
      RULE_ASSUM_TAC BETA_RULE >>
      qpat_assum `!k. gas_event_pad _ (stack_events_rest k C stk func s) _ _` (qspec_then `SUC fuel'` mp_tac) >>
@@ -1824,22 +1978,18 @@ Theorem ru_pullback_call[local]:
   Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
   o1_ctx_shape_at ShapeO2 C /\ EVERY (\fn. wf_ssa fn) C.ctx_functions /\
   ctx_labels_bound C vs.vs_labels /\
-  pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
-    (ru_keep_pair (^removed_event) vs vs' C Ck) stk' PG' G' tn' fn' j t /\
+  (^keep_back) stk' PG' G' tn' fn' j t /\
   active_inst fn' j t /\ ~decode_stop G' tn' fn' t /\ j.inst_opcode = INVOKE /\
   decode_invoke j = SOME (nm,ops) /\ lookup_function nm Ck.ctx_functions = SOME child' /\
   eval_operands ops t = SOME args /\ setup_callee child' args t = SOME cs /\
   enters_block child' cs t1 /\ active_inst child' j2 t1 ==>
-  pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
-    (ru_keep_pair (^removed_event) vs vs' C Ck)
-    (<| cf_fn := fn'; cf_inst := j; cf_state := t; cf_params := PG'; cf_prov := G'; cf_tvar := tn'.t_var |> :: stk')
+  (^keep_back) (<| cf_fn := fn'; cf_inst := j; cf_state := t; cf_params := PG'; cf_prov := G'; cf_tvar := tn'.t_var |> :: stk')
     (MAP (op_prov G') ops) FEMPTY (tn' with t_var := FEMPTY) child' j2 t1
 Proof
   strip_tac >>
   `?child. lookup_function nm C.ctx_functions = SOME child /\
     child' = remove_unused_function_with remove_unused_keep_alloca_op child` by metis_tac[ru_lookup_back] >>
-  qpat_x_assum `pullback_or_stopped F _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [pullback_or_stopped_def,pullback_at_def]) >> fs[] >>
+  dest_keep_back >>
   `frame_reachable F vs C stk PG G tn func i s` by metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
   drule frame_reachable_functions_member >> strip_tac >>
   `MEM child C.ctx_functions` by metis_tac[lookup_function_MEM] >>
@@ -1891,49 +2041,49 @@ Proof
     child i' s1 (frame'::stk') (MAP (op_prov G') ops) FEMPTY (tn' with t_var := FEMPTY) child' j2 t1` by
     (fs[keep2_frames_agree_def,Abbr`frame`,Abbr`frame'`,keep2_ghosts_def,op_taint_def,entry_taint_def] >> metis_tac[]) >>
   `s1.vs_gas_readings = s.vs_gas_readings /\ t1.vs_gas_readings = t.vs_gas_readings` by metis_tac[] >>
-  `?m. keep_replay vs vs' m s1 t1` by (fs[keep_replay_def] >> metis_tac[]) >>
+  `?m. keep_replay vs vs' m s1 t1` by metis_tac[keep_replay_def] >>
+  `ALL_DISTINCT (fn_labels func)` by fs[wf_function_def] >>
+  `!fuel. isPREFIX (stack_events_rest fuel C (frame::stk) child s1) (stack_events_rest (SUC fuel) C stk func s)` by
+    (gen_tac >> simp_tac bool_ss [Abbr`frame`] >> metis_tac[cj 4 stack_events_rest_unfold]) >>
+  `(^entry_prefix) (^removed_event) C vs vs' (frame::stk) child s1 t1` by
+    (match_mp_tac (Q.INST [`stk` |-> `stk`,`fn` |-> `func`,`s` |-> `s`,`t` |-> `t`]
+       ru_entry_prefix_silent) >>
+     CONV_TAC (REDEPTH_CONV BETA_CONV) >> conj_tac >- first_assum ACCEPT_TAC >>
+     simp[] >> gen_tac >> rename1 `stack_events_rest rest_fuel _ _ _ _` >>
+     qexists_tac `SUC rest_fuel` >> simp[]) >>
   `(^stack_pad) (^removed_event) C (frame::stk) child s1 t1` by
     (simp_tac std_ss [BETA_THM] >> gen_tac >>
-     `ALL_DISTINCT (fn_labels func)` by fs[wf_function_def] >>
-     `isPREFIX (stack_events_rest fuel C (frame::stk) child s1) (stack_events_rest (SUC fuel) C stk func s)` by
-       (simp_tac bool_ss [Abbr`frame`] >> metis_tac[cj 4 stack_events_rest_unfold]) >>
      irule gas_event_pad_prefix >> qexists_tac `stack_events_rest (SUC fuel) C stk func s` >>
      RULE_ASSUM_TAC BETA_RULE >>
      qpat_assum `!k. gas_event_pad _ (stack_events_rest k C stk func s) _ _` (qspec_then `SUC fuel` mp_tac) >>
      metis_tac[]) >>
-  qpat_assum `Abbrev (frame' = _)` (fn th => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
-  irule ru_pullback_suffix >>
-  rpt conj_tac >- REFL_TAC >- first_assum MATCH_ACCEPT_TAC
-  >- first_assum MATCH_ACCEPT_TAC >- first_assum MATCH_ACCEPT_TAC >>
-  qexistsl_tac [`FEMPTY`,`MAP (op_prov G) ops`,`bb''`,`child`,`i'`,`s1`,`frame::stk`,`tn with t_var := FEMPTY`] >>
-  rpt conj_tac
-  >~ [`?m. keep_replay _ _ m _ _`] >- (qexists_tac `m'` >> first_assum MATCH_ACCEPT_TAC)
-  >~ [`?r. FILTER _ _ = _::r`] >- (qexists_tac `rest` >> metis_tac[])
-  >> qpat_assum `Ck = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
-  qpat_assum `child' = remove_unused_function_with _ _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
-  qpat_assum `MAP (op_prov G') ops = MAP (op_prov G) ops` (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [th]) >> PURE_REWRITE_TAC [th]) >>
-  first_assum MATCH_ACCEPT_TAC
+  mp_tac (Q.INST [`stk` |-> `frame::stk`,`PG` |-> `MAP (op_prov G) ops`,`G` |-> `FEMPTY`,
+    `tn` |-> `tn with t_var := FEMPTY`,`fn` |-> `child`,`i` |-> `i'`,`s` |-> `s1`,
+    `stk'` |-> `frame'::stk'`,`PG'` |-> `MAP (op_prov G') ops`,`G'` |-> `FEMPTY`,
+    `tn'` |-> `tn' with t_var := FEMPTY`,`fn'` |-> `child'`,`j` |-> `j2`,`t` |-> `t1`,
+    `bb` |-> `bb''`] ru_pullback_suffix) >>
+  CONV_TAC (REDEPTH_CONV BETA_CONV) >>
+  impl_tac >- (RULE_ASSUM_TAC (CONV_RULE (REDEPTH_CONV BETA_CONV)) >>
+    rpt conj_tac >> metis_tac[]) >>
+  simp[Abbr`frame'`]
 QED
 
 Theorem ru_pullback_return[local]:
   Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
   o1_ctx_shape_at ShapeO2 C /\ EVERY (\fn. wf_ssa fn) C.ctx_functions /\
   ctx_labels_bound C vs.vs_labels /\
-  pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
-    (ru_keep_pair (^removed_event) vs vs' C Ck) (f'::stk') PG' G' tn' fn' j t /\
+  (^keep_back) (f'::stk') PG' G' tn' fn' j t /\
   active_inst fn' j t /\ ~decode_stop G' tn' fn' t /\
   step_inst fuel Ck j t = IntRet ret e' /\
   bind_outputs f'.cf_inst.inst_outputs ret.iret_values
     (adopt_return_fmp ret (merge_callee_state f'.cf_state e')) = SOME t1 /\
   active_inst f'.cf_fn j2 (t1 with vs_inst_idx := SUC f'.cf_state.vs_inst_idx) ==>
-  pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
-    (ru_keep_pair (^removed_event) vs vs' C Ck) stk' f'.cf_params (DRESTRICT f'.cf_prov (COMPL (set f'.cf_inst.inst_outputs)))
+  (^keep_back) stk' f'.cf_params (DRESTRICT f'.cf_prov (COMPL (set f'.cf_inst.inst_outputs)))
     (tn' with t_var := DRESTRICT f'.cf_tvar (COMPL (set f'.cf_inst.inst_outputs)))
     f'.cf_fn j2 (t1 with vs_inst_idx := SUC f'.cf_state.vs_inst_idx)
 Proof
   strip_tac >>
-  qpat_x_assum `pullback_or_stopped F _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [pullback_or_stopped_def,pullback_at_def]) >> fs[] >>
+  dest_keep_back >>
   `frame_reachable F vs C stk PG G tn func i s` by metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
   drule frame_reachable_functions_member >> strip_tac >>
   `ctx_wf C /\ wf_function func /\ fn_inst_wf func /\ wf_ssa func /\ EVERY wf_function C.ctx_functions` by
@@ -1962,8 +2112,8 @@ Proof
   `i.inst_opcode = GAS ==> (case s.vs_gas_readings of [] => 0w | r::_ => r) =
     (case t.vs_gas_readings of [] => 0w | r::_ => r)` by simp[] >>
   drule_all ru_step_state >> strip_tac >>
-  qpat_x_assum `j.inst_opcode <> INVOKE ==> !fuel. _` mp_tac >>
-  impl_tac >- first_assum ACCEPT_TAC >> disch_then (qspec_then `fuel` strip_assume_tac) >>
+  qpat_x_assum `j.inst_opcode <> INVOKE ==> !fuel. _`
+    (fn th => qpat_assum `j.inst_opcode <> INVOKE` (mp_tac o MATCH_MP th)) >> disch_then (qspec_then `fuel` strip_assume_tac) >>
   `?e. step_inst fuel C i s = IntRet ret e /\
        execution_frame (e with vs_gas_readings := []) = execution_frame (e' with vs_gas_readings := [])` by
     (qpat_x_assum `keep2_result_rel func fn' _ _` mp_tac >>
@@ -2034,12 +2184,18 @@ Proof
   `rs.vs_gas_readings = s.vs_gas_readings /\ rt.vs_gas_readings = t.vs_gas_readings` by
     (simp_tac (srw_ss()) [Abbr`rs`,Abbr`rt`] >>
      fs[Abbr`b`,Abbr`b'`,gas_merge_callee_readings,gas_adopt_return_readings]) >>
-  `?m. keep_replay vs vs' m rs rt` by (fs[keep_replay_def] >> metis_tac[]) >>
+  `?m. keep_replay vs vs' m rs rt` by metis_tac[keep_replay_def] >>
+  `ALL_DISTINCT (fn_labels func)` by fs[wf_function_def] >>
+  `!fuel'. stack_events_rest fuel' C ds f.cf_fn rs = stack_events_rest fuel' C (f::ds) func s` by
+    (gen_tac >> simp_tac bool_ss [Abbr`rs`] >> metis_tac[cj 5 stack_events_rest_unfold]) >>
+  `(^entry_prefix) (^removed_event) C vs vs' ds f.cf_fn rs rt` by
+    (match_mp_tac (Q.INST [`stk` |-> `(f::ds)`,`fn` |-> `func`,`s` |-> `s`,`t` |-> `t`]
+       ru_entry_prefix_silent) >>
+     CONV_TAC (REDEPTH_CONV BETA_CONV) >> conj_tac >- (fs[] >> metis_tac[]) >>
+     simp[] >> gen_tac >> rename1 `stack_events_rest rest_fuel _ _ _ _` >>
+     qexists_tac `rest_fuel` >> simp[]) >>
   `(^stack_pad) (^removed_event) C ds f.cf_fn rs rt` by
     (simp_tac std_ss [BETA_THM] >> gen_tac >>
-     `ALL_DISTINCT (fn_labels func)` by fs[wf_function_def] >>
-     `stack_events_rest fuel' C ds f.cf_fn rs = stack_events_rest fuel' C (f::ds) func s` by
-       (simp_tac bool_ss [Abbr`rs`] >> metis_tac[cj 5 stack_events_rest_unfold]) >>
      RULE_ASSUM_TAC BETA_RULE >>
      qpat_assum `!k. gas_event_pad _ (stack_events_rest k C (f::ds) func s) _ _` (qspec_then `fuel'` mp_tac) >>
      metis_tac[]) >>
@@ -2047,47 +2203,12 @@ Proof
     `s` |-> `rs`,`t` |-> `rt`,`stk` |-> `ds`,`stk'` |-> `stk'`,
     `PG` |-> `f.cf_params`,`PG'` |-> `f'.cf_params`,`G` |-> `H`,`G'` |-> `H'`,
     `tn` |-> `un`,`tn'` |-> `un'`,`bb` |-> `rb`,`C` |-> `C`,`Ck` |-> `Ck`,`vs` |-> `vs`,`vs'` |-> `vs'`] ru_pullback_suffix) >>
+  CONV_TAC (REDEPTH_CONV BETA_CONV) >>
   impl_tac >- (fs[Abbr`rs`,Abbr`rt`] >> metis_tac[]) >>
-  simp[Abbr`H'`,Abbr`un'`,Abbr`rt`]
+  strip_tac >> gvs[pullback_at_def,Abbr`H'`,Abbr`un'`,Abbr`rt`] >> metis_tac[]
 QED
 
-(* The source event prefix of a pair, rooted at the entry: s has read the first
-   m entry events of C, t one reading for each kept one, and the events ahead
-   of s come right after those m.  Without the last conjunct this is
-   event_replay (o2CutFilterScratch). *)
-val entry_prefix = ``\del C vs vs' stk fn s t.
-  ?name fn0 lbl fuel m.
-    C.ctx_entry = SOME name /\ lookup_function name C.ctx_functions = SOME fn0 /\
-    fn_entry_label fn0 = SOME lbl /\
-    m <= LENGTH (gas_events_blocks fuel C fn0
-      (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)) /\
-    s.vs_gas_readings = DROP m vs.vs_gas_readings /\
-    t.vs_gas_readings =
-      DROP (LENGTH (FILTER (\e:string # num. ~del e)
-        (TAKE m (gas_events_blocks fuel C fn0
-          (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)))))
-        vs'.vs_gas_readings /\
-    !fuel1. ?fuel2.
-      isPREFIX
-        (TAKE m (gas_events_blocks fuel C fn0
-           (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)) ++
-         stack_events_rest fuel1 C stk fn s)
-        (gas_events_blocks fuel2 C fn0
-          (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>))``;
-
-(* ADMITTED: entry_prefix stands beside ru_keep_pair, and beside the text of
-   pullback_or_stopped's stopped arm, which is written out here unchanged.  At
-   the stop it rests on the split on decode_stop inside ru_pullback_advance.
-   Nothing here concludes from a stop.  Proof of the text without entry_prefix:
-  simp_tac std_ss [BETA_THM] >>
-  strip_tac >> simp[pullback_cases_def,pullback_return_case_def] >>
-  rpt conj_tac >> rpt gen_tac >> strip_tac
-  >- metis_tac[ru_pullback_entry]
-  >- metis_tac[ru_pullback_next]
-  >- metis_tac[ru_pullback_block]
-  >- metis_tac[ru_pullback_call]
-  >> metis_tac[ru_pullback_return]
-*)
+(* Carry the entry event prefix on both running and stopped visits. *)
 Theorem ru_keep_pullback_cases:
   ctx_pass_stage rpolicy (CFP_Simple VP_RemoveUnusedVariables) view C C' /\
   Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
@@ -2109,18 +2230,27 @@ Theorem ru_keep_pullback_cases:
          alloc_bound_ok s t /\
          (^entry_prefix) (^removed_event) C vs vs' stk fn s t)
 Proof
-  cheat
+  CONV_TAC (REDEPTH_CONV BETA_CONV) >>
+  disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
+  PURE_REWRITE_TAC [pullback_cases_def,pullback_return_case_def,
+                    mode_step_taint_false,callee_entry_taint_false] >>
+  CONV_TAC (REDEPTH_CONV BETA_CONV) >>
+  rpt conj_tac >> rpt gen_tac >> disch_then (map_every ASSUME_TAC o CONJUNCTS)
+  >- (match_mp_tac (CONV_RULE (REDEPTH_CONV BETA_CONV) ru_pullback_entry) >> metis_tac[])
+  >- (match_mp_tac (CONV_RULE (REDEPTH_CONV BETA_CONV) ru_pullback_next) >> metis_tac[])
+  >- (match_mp_tac (CONV_RULE (REDEPTH_CONV BETA_CONV)
+        (Q.INST [`j` |-> `inst`,`t` |-> `s`] ru_pullback_block)) >> metis_tac[])
+  >- (irule (CONV_RULE (REDEPTH_CONV BETA_CONV) ru_pullback_call) >> metis_tac[])
+  >> irule (CONV_RULE (REDEPTH_CONV BETA_CONV) ru_pullback_return) >> metis_tac[]
 QED
 
-(* ADMITTED: the pull-back at ru_keep_pair alone, for its readers.
-   pulls_back_from_cases asks pullback_or_stopped itself, so it no longer
-   gives this; frame_pullback_rel takes any relation and does, with
-   pulls_back_def, pullback_or_stopped_def and pullback_at_def. *)
 Theorem ru_keep_pulls_back:
   ^(fst (dest_imp (concl ru_keep_pullback_cases))) ==>
   pulls_back F vs vs' C Ck (ru_keep_pair (^removed_event) vs vs' C Ck)
 Proof
-  cheat
+  strip_tac >> drule_all_then (mp_tac o MATCH_MP frame_pullback_rel) ru_keep_pullback_cases >>
+  simp[pulls_back_def,pullback_or_stopped_def,pullback_at_def] >>
+  metis_tac[]
 QED
 
 val held_operand = ``\op. !v. op = Var v ==> MEM v (fn_ir_vars fn')``;
