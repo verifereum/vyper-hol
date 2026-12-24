@@ -154,13 +154,13 @@ Theorem lower_dload_copy_load_microsteps:
   ?s2 s3 s4.
     step_inst fuel C
       <|inst_id := add_id; inst_opcode := ADD;
-        inst_operands := [Label "code_end"; off]; inst_outputs := [bv]|> s = OK s2 /\
+        inst_operands := [Label "code_end"; off]; inst_outputs := [bv]; inst_error_msg := NONE; inst_alloc_pin := NONE|> s = OK s2 /\
     step_inst fuel C
       <|inst_id := copy_id; inst_opcode := CODECOPY;
-        inst_operands := [Var av; Var bv; Lit 32w]; inst_outputs := []|> s2 = OK s3 /\
+        inst_operands := [Var av; Var bv; Lit 32w]; inst_outputs := []; inst_error_msg := NONE; inst_alloc_pin := NONE|> s2 = OK s3 /\
     step_inst fuel C
       <|inst_id := load_id; inst_opcode := MLOAD;
-        inst_operands := [Var av]; inst_outputs := [out]|> s3 = OK s4 /\
+        inst_operands := [Var av]; inst_outputs := [out]; inst_error_msg := NONE; inst_alloc_pin := NONE|> s3 = OK s4 /\
     s4.vs_allocas = s.vs_allocas /\ s4.vs_alloca_next = s.vs_alloca_next /\
     FLOOKUP s4.vs_vars out = SOME
       (word_of_bytes T (0w:bytes32)

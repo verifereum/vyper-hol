@@ -64,7 +64,7 @@ Proof
 QED
 
 Theorem instruction_mk_inst[local]:
-  instruction id opc ops outs = mk_inst id opc ops outs
+  instruction id opc ops outs NONE NONE = mk_inst id opc ops outs
 Proof
   simp[mk_inst_def, instruction_component_equality]
 QED

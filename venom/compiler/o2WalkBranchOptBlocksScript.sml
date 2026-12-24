@@ -83,7 +83,7 @@ QED
 Theorem bo_walk_iszero[local]:
   ~MEM id s.irs_used_inst_ids ==>
   walk_cert_inst ShapeO2 ctx fn s
-    <|inst_id := id; inst_opcode := ISZERO; inst_operands := [Var v]; inst_outputs := [tmp]|>
+    <|inst_id := id; inst_opcode := ISZERO; inst_operands := [Var v]; inst_outputs := [tmp]; inst_error_msg := NONE; inst_alloc_pin := NONE|>
 Proof
   simp[walk_cert_inst_def, Once inst_wf_def, inst_shape_ok_at_def, is_read0_opcode_def,
        Once o2_label_positions_ok_def, inst_label_refs_ok_at_def, is_param_opcode_def] >>

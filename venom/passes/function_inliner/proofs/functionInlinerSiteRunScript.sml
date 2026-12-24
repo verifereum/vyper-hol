@@ -96,7 +96,7 @@ Triviality inl_site_raw_call_block:
   SOME (source with bb_instructions := TAKE i source.bb_instructions ++
     [<|inst_id := n; inst_opcode := JMP;
        inst_operands := [Label (case (clone_function p callee).fn_blocks of
-         [] => "" | eb::_ => eb.bb_label)]; inst_outputs := []|>])
+         [] => "" | eb::_ => eb.bb_label)]; inst_outputs := []; inst_error_msg := NONE; inst_alloc_pin := NONE|>])
 Proof
   strip_tac >> drule inline_call_site_lookup_call >>
   disch_then (qspecl_then [`r`, `p`, `n`, `i`, `callee`] (fn th => PURE_REWRITE_TAC [th])) >>

@@ -40,7 +40,7 @@ QED
 
 Triviality mm_zero_window_emit_copy:
   c = <| inst_id := id; inst_opcode := CALLDATASIZE;
-         inst_operands := []; inst_outputs := [v] |> /\
+         inst_operands := []; inst_outputs := [v]; inst_error_msg := NONE; inst_alloc_pin := NONE |> /\
   j = mk_memzero_calldatacopy i g v /\
   LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) /\
   P c s /\

@@ -1246,7 +1246,7 @@ Theorem inline_cfg_call_jump:
   bb_succs (bb with bb_instructions := TAKE i bb.bb_instructions ++
     [<|inst_id := n; inst_opcode := JMP;
        inst_operands := [Label (case (clone_function p callee).fn_blocks of
-         [] => "" | eb::_ => eb.bb_label)]; inst_outputs := []|>]) =
+         [] => "" | eb::_ => eb.bb_label)]; inst_outputs := []; inst_error_msg := NONE; inst_alloc_pin := NONE|>]) =
   [STRCAT p (HD callee.fn_blocks).bb_label]
 Proof
   Cases_on `callee.fn_blocks` >- simp[] >>

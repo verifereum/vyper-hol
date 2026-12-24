@@ -498,7 +498,7 @@ Theorem le_visit_graph_cases:
      live' = dfg_add_defs
        (dfg_add_defs live [pa.pa_phi_out]
          <| inst_id := pa.pa_phi_id; inst_opcode := PHI;
-            inst_operands := pa.pa_phi_ops; inst_outputs := [pa.pa_phi_out] |>)
+            inst_operands := pa.pa_phi_ops; inst_outputs := [pa.pa_phi_out]; inst_error_msg := NONE; inst_alloc_pin := NONE |>)
        [v] (mk_assign_inst i (Var pa.pa_phi_out)))
 Proof
   strip_tac >>

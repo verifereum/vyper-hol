@@ -208,9 +208,9 @@ QED
 
 Theorem ld_dloadbytes_prefix_fmp[local]:
   X = [<|inst_id := ai; inst_opcode := ADD;
-         inst_operands := [Label "code_end"; off]; inst_outputs := [z]|>;
+         inst_operands := [Label "code_end"; off]; inst_outputs := [z]; inst_error_msg := NONE; inst_alloc_pin := NONE|>;
        <|inst_id := ci; inst_opcode := CODECOPY;
-         inst_operands := [dest; Var z; len]; inst_outputs := []|>] /\
+         inst_operands := [dest; Var z; len]; inst_outputs := []; inst_error_msg := NONE; inst_alloc_pin := NONE|>] /\
   ld_prefix C' fn' X p 1 t0 t1 ==>
   t1.vs_fmp = t0.vs_fmp /\ t1.vs_initial_fmp = t0.vs_initial_fmp
 Proof

@@ -33,9 +33,10 @@ Theorem ac_merge_inst_cases:
      fresh_inst_id s2 = (iz_id,s3) /\ fresh_ir_var s3 = (iz_v,su') /\
      out = [<| inst_id := or_id; inst_opcode := OR;
                inst_operands := [mc.mc_second_pred; p1];
-               inst_outputs := [or_v] |>;
+               inst_outputs := [or_v];
+               inst_error_msg := NONE; inst_alloc_pin := NONE |>;
             <| inst_id := iz_id; inst_opcode := ISZERO;
-               inst_operands := [Var or_v]; inst_outputs := [iz_v] |>] ++
+               inst_operands := [Var or_v]; inst_outputs := [iz_v]; inst_error_msg := NONE; inst_alloc_pin := NONE |>] ++
            (if EXISTS (\mc. mc.mc_first_id = inst.inst_id) cands then
               [] else [inst with inst_operands := [Var iz_v]]))
 Proof

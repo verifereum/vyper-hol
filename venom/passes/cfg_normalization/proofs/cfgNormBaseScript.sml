@@ -38,16 +38,17 @@ Definition cx_func_def:
     [<| bb_label := "A"; bb_instructions :=
         [<| inst_id := 0; inst_opcode := JNZ;
             inst_operands := [Var "c"; Label "B"; Label "C"];
-            inst_outputs := [] |>] |>;
+            inst_outputs := [];
+            inst_error_msg := NONE; inst_alloc_pin := NONE |>] |>;
      <| bb_label := "B"; bb_instructions :=
         [<| inst_id := 1; inst_opcode := STOP;
-            inst_operands := []; inst_outputs := [] |>] |>;
+            inst_operands := []; inst_outputs := []; inst_error_msg := NONE; inst_alloc_pin := NONE |>] |>;
      <| bb_label := "C"; bb_instructions :=
         [<| inst_id := 2; inst_opcode := JMP;
-            inst_operands := [Label "B"]; inst_outputs := [] |>] |>;
+            inst_operands := [Label "B"]; inst_outputs := []; inst_error_msg := NONE; inst_alloc_pin := NONE |>] |>;
      <| bb_label := "A_split_B"; bb_instructions :=
         [<| inst_id := 4; inst_opcode := INVALID;
-            inst_operands := []; inst_outputs := [] |>] |>]
+            inst_operands := []; inst_outputs := []; inst_error_msg := NONE; inst_alloc_pin := NONE |>] |>]
 End
 
 (* ================================================================
@@ -67,16 +68,18 @@ Definition cx2_func_def:
     [<| bb_label := "P"; bb_instructions :=
         [<| inst_id := 0; inst_opcode := JNZ;
             inst_operands := [Var "c"; Label "B"; Label "C"];
-            inst_outputs := [] |>] |>;
+            inst_outputs := [];
+            inst_error_msg := NONE; inst_alloc_pin := NONE |>] |>;
      <| bb_label := "C"; bb_instructions :=
         [<| inst_id := 3; inst_opcode := JMP;
-            inst_operands := [Label "B"]; inst_outputs := [] |>] |>;
+            inst_operands := [Label "B"]; inst_outputs := []; inst_error_msg := NONE; inst_alloc_pin := NONE |>] |>;
      <| bb_label := "B"; bb_instructions :=
         [<| inst_id := 1; inst_opcode := PHI;
             inst_operands := [Label "P"; Var "x"; Label "C"; Var "z"];
-            inst_outputs := ["y"] |>;
+            inst_outputs := ["y"];
+            inst_error_msg := NONE; inst_alloc_pin := NONE |>;
          <| inst_id := 2; inst_opcode := STOP;
-            inst_operands := []; inst_outputs := [] |>] |>]
+            inst_operands := []; inst_outputs := []; inst_error_msg := NONE; inst_alloc_pin := NONE |>] |>]
 End
 
 (* ================================================================
@@ -2022,7 +2025,7 @@ Theorem step_assign_ok[local]:
     FLOOKUP s.vs_vars var = SOME val ==>
     step_inst fuel ctx
       <|inst_id := id_base; inst_opcode := ASSIGN;
-        inst_operands := [Var var]; inst_outputs := [out]|> s =
+        inst_operands := [Var var]; inst_outputs := [out]; inst_error_msg := NONE; inst_alloc_pin := NONE|> s =
     OK (update_var out val s)
 Proof
   rpt strip_tac >>
@@ -2036,7 +2039,7 @@ Theorem run_block_assign_step[local]:
   !fuel ctx bb s prefix id_val var out val rest.
     bb.bb_instructions = prefix ++
       [<|inst_id := id_val; inst_opcode := ASSIGN;
-         inst_operands := [Var var]; inst_outputs := [out]|>] ++ rest /\
+         inst_operands := [Var var]; inst_outputs := [out]; inst_error_msg := NONE; inst_alloc_pin := NONE|>] ++ rest /\
     s.vs_inst_idx = LENGTH prefix /\ ~s.vs_halted /\
     FLOOKUP s.vs_vars var = SOME val ==>
     exec_block fuel ctx bb s =
@@ -2195,7 +2198,8 @@ Theorem fwd_step_compose[local]:
     bb.bb_instructions =
       prefix ++ <|inst_id := id_base; inst_opcode := ASSIGN;
         inst_operands := [Var h];
-        inst_outputs := [STRCAT (STRCAT split_label "_fwd_") h]|> ::
+        inst_outputs := [STRCAT (STRCAT split_label "_fwd_") h];
+        inst_error_msg := NONE; inst_alloc_pin := NONE|> ::
         rest_insts ++ rest /\
     exec_block fuel ctx bb s =
       exec_block fuel ctx bb
@@ -2206,12 +2210,14 @@ Theorem fwd_step_compose[local]:
       (update_var (STRCAT (STRCAT split_label "_fwd_") h) val1 s with
        vs_inst_idx := LENGTH (prefix ++ [<|inst_id := id_base;
          inst_opcode := ASSIGN; inst_operands := [Var h];
-         inst_outputs := [STRCAT (STRCAT split_label "_fwd_") h]|>])) =
+         inst_outputs := [STRCAT (STRCAT split_label "_fwd_") h];
+         inst_error_msg := NONE; inst_alloc_pin := NONE|>])) =
     exec_block fuel ctx bb
       (s' with vs_inst_idx :=
          LENGTH rest_insts + LENGTH (prefix ++ [<|inst_id := id_base;
            inst_opcode := ASSIGN; inst_operands := [Var h];
-           inst_outputs := [STRCAT (STRCAT split_label "_fwd_") h]|>])) /\
+           inst_outputs := [STRCAT (STRCAT split_label "_fwd_") h];
+           inst_error_msg := NONE; inst_alloc_pin := NONE|>])) /\
     ~s'.vs_halted /\
     (!orig new_v. ALOOKUP rest_repls orig = SOME new_v ==>
        FLOOKUP s'.vs_vars new_v =
@@ -2239,7 +2245,8 @@ Theorem fwd_step_compose[local]:
         (s'' with vs_inst_idx :=
            LENGTH (<|inst_id := id_base; inst_opcode := ASSIGN;
              inst_operands := [Var h];
-             inst_outputs := [STRCAT (STRCAT split_label "_fwd_") h]|> ::
+             inst_outputs := [STRCAT (STRCAT split_label "_fwd_") h];
+             inst_error_msg := NONE; inst_alloc_pin := NONE|> ::
              rest_insts) + LENGTH prefix) /\
     ~s''.vs_halted /\
     (!orig new_v. ALOOKUP ((h, STRCAT (STRCAT split_label "_fwd_") h)::
@@ -2459,7 +2466,7 @@ Theorem run_block_assign_error[local]:
   !fuel ctx bb s prefix id_base var out rest.
     bb.bb_instructions = prefix ++
       [<|inst_id := id_base; inst_opcode := ASSIGN;
-         inst_operands := [Var var]; inst_outputs := [out]|>] ++ rest /\
+         inst_operands := [Var var]; inst_outputs := [out]; inst_error_msg := NONE; inst_alloc_pin := NONE|>] ++ rest /\
     s.vs_inst_idx = LENGTH prefix /\ ~s.vs_halted /\
     var NOTIN FDOM s.vs_vars ==>
     ?e. exec_block fuel ctx bb s = Error e
@@ -2478,7 +2485,7 @@ Theorem fwd_assigns_head_not_fdom[local]:
   !fuel ctx bb s prefix id_base h fwd_name rest_insts rest.
     bb.bb_instructions = prefix ++
       [<|inst_id := id_base; inst_opcode := ASSIGN;
-         inst_operands := [Var h]; inst_outputs := [fwd_name]|>] ++
+         inst_operands := [Var h]; inst_outputs := [fwd_name]; inst_error_msg := NONE; inst_alloc_pin := NONE|>] ++
       rest_insts ++ rest /\
     s.vs_inst_idx = LENGTH prefix /\ ~s.vs_halted /\
     h NOTIN FDOM s.vs_vars ==>

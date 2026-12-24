@@ -322,7 +322,8 @@ Theorem bp_get_read_location_mcopy_size[simp]:
     (bp_get_read_location dfg bp
        <| inst_id := id; inst_opcode := MCOPY;
           inst_operands := [Var dst; Var src; Lit sz];
-          inst_outputs := outs |>
+          inst_outputs := outs;
+          inst_error_msg := NONE; inst_alloc_pin := NONE |>
        AddrSp_Memory).ml_size = SOME (w2n sz)
 Proof
   rw[bp_get_read_location_def, is_raw_fmp_opcode_def, read_effects_def,
