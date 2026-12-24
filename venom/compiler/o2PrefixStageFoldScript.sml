@@ -794,7 +794,7 @@ fun prefix_fold_del j = ``\e:string # num. ?p. p <= ^j /\ MEM p [28; 33; 36] /\
    the first RemoveUnused, where the state is the source's; label facts
    at every position, where each state has the target's labels.  One source
    state serves every D. *)
-Theorem o2_prefix_compose:
+val prefix_fold_hyps = ``
   (!D k vs. dead_wf D /\ 1 <= k /\ k <= 37 /\ ~MEM k [28; 33; 36] /\
      o1_run_state_ok vs /\ Row D (k - 1) (all_at C form (k - 1)) vs /\
      (k - 1 < 27 ==> Run (k - 1) (all_at C form (k - 1)) vs) /\
@@ -811,20 +811,22 @@ Theorem o2_prefix_compose:
      ctx_sim_fuel I D (all_at C form (k - 1)) (all_at C form k) vs vs' /\
      Row D k (all_at C form k) vs' /\
      ^(revert k1 k vs vs') /\ ^(prefix k1 k (filtered (ru_del k)) vs vs')) /\
-  (!k. k <= 37 ==> o1_ctx_shape_at ShapeO2 (all_at C form k)) ==>
-  !w. o1_run_state_ok w /\
-      (!k. k <= 37 ==> ctx_labels_bound (all_at C form k) w.vs_labels) /\
-      (!k. k <= 37 ==> Lbl k (all_at C form k) w.vs_labels) ==>
-      ?vs. gas_variant vs w /\
-           (!D.
-            dead_wf D /\ Row D 0 (all_at C form 0) vs /\
-            (!k. Run k (all_at C form k) vs) /\
-            fmp_variant_room NONE (all_at C form 37) w ==>
-            ctx_sim_fuel I D (all_at C form 0) (all_at C form 37) vs w /\
-            Row D 37 (all_at C form 37) w /\
-            ^(revert ``0`` ``37`` vs ``w:venom_state``) /\
-            ^(pad ``0`` stage_del vs ``w:venom_state``) /\
-            ^(prefix ``0`` ``37`` (filtered stage_del) vs ``w:venom_state``))
+  (!k. k <= 37 ==> o1_ctx_shape_at ShapeO2 (all_at C form k))``;
+
+Theorem o2_prefix_fold_inv:
+  ^prefix_fold_hyps ==>
+  !n. n <= 37 ==> !w. o1_run_state_ok w /\
+         (!j. j <= 37 ==> ctx_labels_bound (all_at C form j) w.vs_labels) /\
+         (!j. j <= 37 ==> Lbl j (all_at C form j) w.vs_labels) ==>
+     ?s. gas_variant s w /\ (n < 28 ==> s = w) /\
+         !D. dead_wf D /\ Row D 0 (all_at C form 0) s /\
+             (!k. Run k (all_at C form k) s) /\
+             (n = 37 ==> fmp_variant_room NONE (all_at C form 37) w) ==>
+             ctx_sim_fuel I D (all_at C form 0) (all_at C form n) s w /\
+             Row D n (all_at C form n) w /\ ^(revert ``0`` ``n:num`` ``s:venom_state`` ``w:venom_state``) /\
+             ^(pad ``0`` (prefix_fold_del ``n:num``) ``s:venom_state`` ``w:venom_state``) /\
+             ^(prefix ``0`` ``n:num`` (filtered (prefix_fold_del ``n:num``))
+                ``s:venom_state`` ``w:venom_state``)
 Proof
   strip_tac >>
   `!k w. 1 <= k /\ k <= 37 /\ o1_run_state_ok w /\
@@ -859,18 +861,6 @@ Proof
      qpat_assum `!D k vs. dead_wf D /\ 1 <= k /\ _ ==> _` (qspecl_then [`D`, `k`, `w`] mp_tac) >>
      impl_tac >- (simp[] >> first_x_assum irule >> decide_tac) >>
      disch_then ACCEPT_TAC) >>
-  `!n. n <= 37 ==> !w. o1_run_state_ok w /\
-         (!j. j <= 37 ==> ctx_labels_bound (all_at C form j) w.vs_labels) /\
-         (!j. j <= 37 ==> Lbl j (all_at C form j) w.vs_labels) ==>
-     ?s. gas_variant s w /\ (n < 28 ==> s = w) /\
-         !D. dead_wf D /\ Row D 0 (all_at C form 0) s /\
-             (!k. Run k (all_at C form k) s) /\
-             (n = 37 ==> fmp_variant_room NONE (all_at C form 37) w) ==>
-             ctx_sim_fuel I D (all_at C form 0) (all_at C form n) s w /\
-             Row D n (all_at C form n) w /\ ^(revert ``0`` ``n:num`` ``s:venom_state`` ``w:venom_state``) /\
-             ^(pad ``0`` (prefix_fold_del ``n:num``) ``s:venom_state`` ``w:venom_state``) /\
-             ^(prefix ``0`` ``n:num`` (filtered (prefix_fold_del ``n:num``))
-                ``s:venom_state`` ``w:venom_state``)` by
     (qpat_x_assum `!D k vs. dead_wf D /\ 1 <= k /\ _ ==> _` (K ALL_TAC) >>
      qpat_x_assum `!D k vs vs'. _` (K ALL_TAC) >>
      Induct
@@ -929,13 +919,34 @@ Proof
      impl_tac >- asm_rewrite_tac[] >>
      qpat_assum `^(prefix_fold_del ``SUC n``) = _`
        (fn th => PURE_REWRITE_TAC [GSYM (BETA_RULE (REWRITE_RULE [FUN_EQ_THM] th))]) >>
-     disch_then ACCEPT_TAC) >>
+     disch_then ACCEPT_TAC)
+QED
+
+Theorem o2_prefix_compose:
+  ^prefix_fold_hyps ==>
+  !w. o1_run_state_ok w /\
+      (!k. k <= 37 ==> ctx_labels_bound (all_at C form k) w.vs_labels) /\
+      (!k. k <= 37 ==> Lbl k (all_at C form k) w.vs_labels) ==>
+      ?vs. gas_variant vs w /\
+           (!D.
+            dead_wf D /\ Row D 0 (all_at C form 0) vs /\
+            (!k. Run k (all_at C form k) vs) /\
+            fmp_variant_room NONE (all_at C form 37) w ==>
+            ctx_sim_fuel I D (all_at C form 0) (all_at C form 37) vs w /\
+            Row D 37 (all_at C form 37) w /\
+            ^(revert ``0`` ``37`` vs ``w:venom_state``) /\
+            ^(pad ``0`` stage_del vs ``w:venom_state``) /\
+            ^(prefix ``0`` ``37`` (filtered stage_del) vs ``w:venom_state``))
+Proof
+  strip_tac >>
+  mp_tac o2_prefix_fold_inv >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then (qspec_then `37` mp_tac) >>
   `!p. MEM p [28; 33; 36] ==> p <= 37` by
     (simp_tac (srw_ss()) [MEM] >> decide_tac) >>
   `^(prefix_fold_del ``37:num``) = ^stage_del` by
     (simp_tac std_ss [FUN_EQ_THM] >>
      pop_assum (fn th => POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[th])) >>
-  qpat_x_assum `!n. n <= 37 ==> _` (qspec_then `37` mp_tac) >>
   qpat_assum `^(prefix_fold_del ``37:num``) = _`
     (fn th => PURE_REWRITE_TAC [th, BETA_RULE (REWRITE_RULE [FUN_EQ_THM] th)]) >>
   simp_tac (srw_ss()) []
@@ -959,6 +970,57 @@ fun static_facts (g as (asl, _)) =
 fun rewrite_with facts =
   RULE_ASSUM_TAC (REWRITE_RULE (COND_CLAUSES :: facts)) >>
   REWRITE_TAC (COND_CLAUSES :: facts);
+
+fun specialize_prefix_rows th =
+  BETA_RULE (Q.SPECL [`\D k. if k = 37 then o1_static_inv D
+                                    else src_inv_of F o2_ptr_ok D`,
+                                `\j X s. MEM j [16; 25] ==> ^(le_run ``X:venom_context`` ``s:venom_state``) /\
+                                         o2_stale_run_ok X s`,
+                                `\j X L. j = 28 ==> ^(value_labels ``X:venom_context`` (mk_var ("L", type_of ``(s:venom_state).vs_labels``)))`]
+                       (Q.GENL [`Row`, `Run`, `Lbl`] th));
+
+val prefix_compose_rows =
+  rpt conj_tac
+      >- (rpt gen_tac >> strip_tac >> static_facts >>
+          Cases_on `k = 37`
+          >- (pop_assum SUBST_ALL_TAC >>
+              rewrite_with [DECIDE ``37 - 1 = 36 /\ (36 = 37 <=> F)``] >>
+              qpat_assum `!k. k < 37 ==> ?view. _` (qspec_then `36` mp_tac) >>
+              impl_tac >- decide_tac >> strip_tac >>
+              qpat_x_assum `MEM 36 _ ==> _` mp_tac >> impl_tac >- simp[] >>
+              disch_then SUBST_ALL_TAC >>
+              RULE_ASSUM_TAC (REWRITE_RULE [DECIDE ``SUC 36 = 37``]) >>
+              `MEM 36 [26; 36]` by simp[] >>
+              irule o2_prefix_last >> metis_tac[]) >>
+          position_facts >>
+          Cases_on `k = 1`
+          >- (pop_assum SUBST_ALL_TAC >>
+              rewrite_with [DECIDE ``1 - 1 = 0 /\ (1 = 37 <=> F) /\ (0 = 37 <=> F)``] >>
+              irule o2_prefix_first >> metis_tac[]) >>
+          `2 <= k /\ k <= 36` by decide_tac >>
+          Q.SUBGOAL_THEN `(k - 1 = 37 <=> F) /\ (k = 37 <=> F)`
+            (fn th => rewrite_with [th]) >- decide_tac >>
+          Cases_on `MEM k [24; 25]`
+          >- (`MEM (k - 1) [23; 24; 36]` by (gvs[] >> simp[]) >>
+              irule o2_prefix_forwarding >> metis_tac[]) >>
+          Cases_on `MEM k [30; 31]`
+          >- (irule o2_prefix_dse_store >> metis_tac[]) >>
+          `(MEM (k - 1) [16; 25] ==> k - 1 < 27) /\
+           (k - 1 = 26 ==> MEM 26 [26; 36]) /\
+           (k = 9 ==> k - 1 = 8) /\ (k = 10 ==> k - 1 = 9) /\
+           (k = 29 ==> k - 1 = 28)` by (rw[] >> simp[]) >>
+          `~MEM k [24; 25; 28; 30; 31; 33; 36]` by fs[] >>
+          irule o2_prefix_mid >> metis_tac[])
+      >- (rpt gen_tac >> strip_tac >>
+          `1 <= k /\ k <= 36` by gvs[] >>
+          static_facts >> position_facts >>
+          Q.SUBGOAL_THEN `(k - 1 = 37 <=> F) /\ (k = 37 <=> F)`
+            (fn th => rewrite_with [th]) >- gvs[] >>
+          `EVERY (o2_fn_row (k - 1)) (all_at C form (k - 1)).ctx_functions` by
+            metis_tac[EVERY_MONOTONIC, o2_fn_row_djmp_inv_def] >>
+          irule o2_prefix_ru >> metis_tac[])
+      >- first_assum ACCEPT_TAC >>
+      first_assum ACCEPT_TAC;
 
 (* Main's stage form from the walk input to position 37.  No equality of
    remaining readings at the exit: a context run's normal exit is a halt,
@@ -1038,57 +1100,38 @@ Theorem o2_prefix_stage:
               extra))
 Proof
   strip_tac >>
-  mp_tac (BETA_RULE (Q.SPECL [`\D k. if k = 37 then o1_static_inv D
-                                    else src_inv_of F o2_ptr_ok D`,
-                                `\j X s. MEM j [16; 25] ==> ^(le_run ``X:venom_context`` ``s:venom_state``) /\
-                                         o2_stale_run_ok X s`,
-                                `\j X L. j = 28 ==> ^(value_labels ``X:venom_context`` (mk_var ("L", type_of ``(s:venom_state).vs_labels``)))`]
-                       (Q.GENL [`Row`, `Run`, `Lbl`] o2_prefix_compose))) >>
+  mp_tac (specialize_prefix_rows o2_prefix_compose) >>
   impl_tac
-  >- (rpt conj_tac
-      >- (rpt gen_tac >> strip_tac >> static_facts >>
-          Cases_on `k = 37`
-          >- (pop_assum SUBST_ALL_TAC >>
-              rewrite_with [DECIDE ``37 - 1 = 36 /\ (36 = 37 <=> F)``] >>
-              qpat_assum `!k. k < 37 ==> ?view. _` (qspec_then `36` mp_tac) >>
-              impl_tac >- decide_tac >> strip_tac >>
-              qpat_x_assum `MEM 36 _ ==> _` mp_tac >> impl_tac >- simp[] >>
-              disch_then SUBST_ALL_TAC >>
-              RULE_ASSUM_TAC (REWRITE_RULE [DECIDE ``SUC 36 = 37``]) >>
-              `MEM 36 [26; 36]` by simp[] >>
-              irule o2_prefix_last >> metis_tac[]) >>
-          position_facts >>
-          Cases_on `k = 1`
-          >- (pop_assum SUBST_ALL_TAC >>
-              rewrite_with [DECIDE ``1 - 1 = 0 /\ (1 = 37 <=> F) /\ (0 = 37 <=> F)``] >>
-              irule o2_prefix_first >> metis_tac[]) >>
-          `2 <= k /\ k <= 36` by decide_tac >>
-          Q.SUBGOAL_THEN `(k - 1 = 37 <=> F) /\ (k = 37 <=> F)`
-            (fn th => rewrite_with [th]) >- decide_tac >>
-          Cases_on `MEM k [24; 25]`
-          >- (`MEM (k - 1) [23; 24; 36]` by (gvs[] >> simp[]) >>
-              irule o2_prefix_forwarding >> metis_tac[]) >>
-          Cases_on `MEM k [30; 31]`
-          >- (irule o2_prefix_dse_store >> metis_tac[]) >>
-          `(MEM (k - 1) [16; 25] ==> k - 1 < 27) /\
-           (k - 1 = 26 ==> MEM 26 [26; 36]) /\
-           (k = 9 ==> k - 1 = 8) /\ (k = 10 ==> k - 1 = 9) /\
-           (k = 29 ==> k - 1 = 28)` by (rw[] >> simp[]) >>
-          `~MEM k [24; 25; 28; 30; 31; 33; 36]` by fs[] >>
-          irule o2_prefix_mid >> metis_tac[])
-      >- (rpt gen_tac >> strip_tac >>
-          `1 <= k /\ k <= 36` by gvs[] >>
-          static_facts >> position_facts >>
-          Q.SUBGOAL_THEN `(k - 1 = 37 <=> F) /\ (k = 37 <=> F)`
-            (fn th => rewrite_with [th]) >- gvs[] >>
-          `EVERY (o2_fn_row (k - 1)) (all_at C form (k - 1)).ctx_functions` by
-            metis_tac[EVERY_MONOTONIC, o2_fn_row_djmp_inv_def] >>
-          irule o2_prefix_ru >> metis_tac[])
-      >- first_assum ACCEPT_TAC >>
-      first_assum ACCEPT_TAC) >>
+  >- prefix_compose_rows >>
   rewrite_with [DECIDE ``0 = 37 <=> F``] >>
   strip_tac >> gen_tac >> strip_tac >>
   first_x_assum (qspec_then `w` mp_tac) >>
   impl_tac >- (rw[] >> metis_tac[]) >>
   disch_then ACCEPT_TAC
+QED
+
+val prefix_hyps = fst (dest_imp (concl o2_prefix_stage));
+
+Theorem o2_prefix_row_36:
+  ^prefix_hyps ==>
+  !w. o1_run_state_ok w /\
+      (!k. k <= 37 ==> ctx_labels_bound (all_at C form k) w.vs_labels) /\
+      ^(value_labels (at ``28``) ``w.vs_labels``) ==>
+      ?vs. gas_variant vs w /\
+        !D. dead_wf D /\ src_inv_of F o2_ptr_ok D (all_at C form 0) vs /\
+            (!k. MEM k [16; 25] ==>
+                 ^(le_run (at k) vs) /\ o2_stale_run_ok (all_at C form k) vs) ==>
+            src_inv_of F o2_ptr_ok D (all_at C form 36) w
+Proof
+  strip_tac >>
+  mp_tac (specialize_prefix_rows o2_prefix_fold_inv) >>
+  impl_tac >- prefix_compose_rows >>
+  rewrite_with [DECIDE ``0 = 37 <=> F``] >>
+  disch_then (qspec_then `36` mp_tac) >>
+  simp_tac (srw_ss()) [] >>
+  strip_tac >> gen_tac >> strip_tac >>
+  first_x_assum (qspec_then `w` mp_tac) >>
+  impl_tac >- (rw[] >> metis_tac[]) >>
+  disch_then (qx_choose_then `vs` strip_assume_tac) >>
+  qexists_tac `vs` >> asm_rewrite_tac[] >> metis_tac[]
 QED
