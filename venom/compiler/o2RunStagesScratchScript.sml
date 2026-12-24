@@ -1291,8 +1291,8 @@ QED
    - sccp_keep2_boundary_run_ok feeds the same carrier.  Its lo is the
      witness of src_inv_of F: the two added conjuncts are the body of that
      existential.
-     Still open for driver_ptr_run_carry: ctx_has_dalloca C' ==>
-     ctx_has_dalloca C (late_no_new_dalloca does not list SCCP).  Not open:
+     ctx_has_dalloca C' ==> ctx_has_dalloca C: sccp_no_new_dalloca
+     (late_no_new_dalloca does not list SCCP).  Not open:
      ptr_run_ok F lo C vs (ptr_discipline_of_run_ok) and
      lo <= vs.vs_alloca_next (ptr_discipline_of_def).
      driver_ptr_run_carry_plain is not fed: pulls_back_plain has no arm for
@@ -1303,14 +1303,12 @@ QED
      taint_within_lockstep is not fed: lockstep_ctx pairs instructions by
      inst_pair, which keeps the opcode and turns no variable into a
      literal, and leaves only ASSIGN and NOP unpaired;
-   - sccp_frame_sim feeds frame_sim_mem_inv: the function list and the
-     entry.  Not open: vs_vars = FEMPTY and ~vs_halted
-     (o1_initial_state_ok), mem_inv M C vs (src_inv_of F).  Still open:
-     mem_corr_closed M, for M each of raw_mem_ok, dload_offset_ok and
-     dload_headroom_ok.  For raw_mem_ok only mem_corr_closed_rf is landed,
-     whose carrier frame_sim_rf_mem_inv also asks frame_sim_rf.
-     dload_offset_ok reads the operands and dload_headroom_ok the
-     context's DLOAD count, and mem_corr gives neither. *)
+   - sccp_keep2_mem_carry feeds the three memory rows of src_inv_of F at C',
+     as ae_keep2_mem_carry does for AssignElimination: pullback_mem_coverage,
+     over the pairing of the first two texts, gives each output state an
+     input state in pullback_mem_pair, and mem_inv_transport carries each row
+     over it.  A state in a decode-abort prefix goes by decode_prefix_mem_carry,
+     which asks both conjuncts of sccp_no_new_dalloca. *)
 val sccp_in = fst (dest_imp
   (stage ``CFP_Simple VP_SCCP`` ``[5; 11; 19]`` ``T``));
 
@@ -1344,13 +1342,22 @@ Proof
   cheat
 QED
 
-Theorem sccp_frame_sim:
-  ^sccp_in ==>
-  LIST_REL (\fn fn'. fn'.fn_name = fn.fn_name /\
-                     fn_entry_label fn' = fn_entry_label fn /\
-                     frame_sim vs.vs_labels C C' fn fn')
-           C.ctx_functions C'.ctx_functions /\
-  C'.ctx_entry = C.ctx_entry
+Theorem sccp_no_new_dalloca:
+  ctx_pass_stage rpolicy (CFP_Simple VP_SCCP) view C C' ==>
+  (ctx_has_dalloca C' ==> ctx_has_dalloca C) /\
+  ctx_dload_count C' <= ctx_dload_count C
+Proof
+  cheat
+QED
+
+(* The per-pair step, in the form of ae_keep2_mem_carry. *)
+Theorem sccp_keep2_mem_carry:
+  ^sccp_in /\
+  frame_reachable F vs C stk PG G tn fn i s /\
+  ae_keep2_pair C' stk PG G tn fn i s stk' PG' G' tn' fn' i' t ==>
+  (raw_mem_ok C fn i s ==> raw_mem_ok C' fn' i' t) /\
+  (dload_offset_ok C fn i s ==> dload_offset_ok C' fn' i' t) /\
+  (dload_headroom_ok C fn i s ==> dload_headroom_ok C' fn' i' t)
 Proof
   cheat
 QED
