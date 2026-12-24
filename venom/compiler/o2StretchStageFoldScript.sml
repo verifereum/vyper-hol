@@ -1374,7 +1374,7 @@ Proof
   cheat
 QED
 
-(* PLACEHOLDERS: nine of the positions that delete nothing, one text each.
+(* PLACEHOLDERS: five of the positions that delete nothing, one text each.
    CSE at 53 deletes nothing either, but it needs le_sites_ok at its input,
    so it has its own text, mid_cse53_fixed_filling.  Below each is the landed
    text its run clause can cite; it is stated in one context on both sides,
@@ -1411,13 +1411,6 @@ Proof
   cheat
 QED
 
-(* PhiElimination at 40: phi_elim_pass_correct. *)
-Theorem mid_phi40_fixed_filling:
-  ^(mid_keep 40 ``VP_PhiElimination`` [])
-Proof
-  cheat
-QED
-
 (* SCCP at 41: none: sccp_pass_correct_fn runs its target in
    sccp_context ctx.  sccp_run_blocks_entry, admitted, is the text over one
    context. *)
@@ -1449,24 +1442,39 @@ Proof
   cheat
 QED
 
-(* PhiElimination at 51: as at 40. *)
-Theorem mid_phi51_fixed_filling:
-  ^(mid_keep 51 ``VP_PhiElimination`` [])
+(* PLACEHOLDERS: PhiElimination at 40 and 51 and AssignElimination at 52 and
+   54, one text each with the positions free, as mid_ru45_fixed_filling is.
+   Of the row they ask only what the landed run text asks beside the shape:
+   phi_elim_pass_correct asks wf_ssa (R8) and fn_pseudos_prefix (R10),
+   assign_elim_pin_fn_bisim_fuel wf_ssa. *)
+fun mid_keep_free pass own =
+  let val (hyps, rel) = dest_imp ``
+  MEM g (ctx_fn_names C) /\
+  lookup_function g (stretch_ctx C form q g).ctx_functions = SOME (form q g) /\
+  lookup_function g (stretch_ctx C form p g).ctx_functions = SOME (form p g) /\
+  fn_pass_step rpolicy (CFP_Simple ^pass) observed sp (form q g) out /\
+  out.fpo_function = form p g /\
+  o1_fn_shape_at ShapeO2 (stretch_ctx C form q g) (form q g) /\
+  wf_ssa (form q g) /\
+  fn_calls_within (\h. list_precedes h g names) (form q g) /\
+  callee_first names (MAP (form 56) (ctx_fn_names C)) /\
+  EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
+    (stretch_ctx C form q g).ctx_functions /\
+  (!s. Guard (stretch_ctx C form q g) (form q g) s ==>
+       ctx_labels_bound (stretch_ctx C form q g) s.vs_labels) ==>
+  mid_fn_rel Guard (\e. F) (stretch_ctx C form q g) (stretch_ctx C form p g)
+    (form q g) (form p g)``
+  in mk_imp (list_mk_conj (strip_conj hyps @ own), rel) end;
+
+Theorem mid_phi_fixed_filling:
+  ^(mid_keep_free ``VP_PhiElimination``
+      [``fn_pseudos_prefix ((form:num -> string -> ir_function) q g)``])
 Proof
   cheat
 QED
 
-(* AssignElimination at 52: assign_elim_pin_fn_bisim_fuel, from source
-   to target only. *)
-Theorem mid_ae52_fixed_filling:
-  ^(mid_keep 52 ``VP_AssignElimination`` [])
-Proof
-  cheat
-QED
-
-(* AssignElimination at 54: as at 52. *)
-Theorem mid_ae54_fixed_filling:
-  ^(mid_keep 54 ``VP_AssignElimination`` [])
+Theorem mid_ae_fixed_filling:
+  ^(mid_keep_free ``VP_AssignElimination`` [])
 Proof
   cheat
 QED
@@ -1643,7 +1651,7 @@ Proof
      qpat_x_assum `p <> 48` mp_tac >> qpat_x_assum `p <> 42` mp_tac >>
      qpat_x_assum `p <> 43` mp_tac >> rpt (pop_assum kall_tac) >>
      rewrite_tac [MEM] >> decide_tac) >>
-  the nine positions of mid_keep, one each: gvs[pass_at] >> metis_tac[]
+  the nine positions left, one each: gvs[pass_at] >> metis_tac[]
 QED
 *)
 Theorem stretch_mid_position[local]:
