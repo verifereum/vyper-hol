@@ -598,7 +598,7 @@ QED
 (* The hypotheses of ru_keep_pullback_cases: the padding at every fuel and no
    safety. *)
 val keep_hyps = fst (dest_imp (concl ru_keep_pullback_cases));
-val keep_pair = rand (rand (snd (dest_imp (concl ru_keep_pullback_cases))));
+val keep_pair = rand (snd (dest_imp (concl ru_keep_pulls_back)));
 val removed = hd (snd (strip_comb keep_pair));
 
 (* The readings conjunct on both arms.  ru_keep_pair is today's. *)

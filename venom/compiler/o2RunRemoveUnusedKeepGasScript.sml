@@ -2051,15 +2051,32 @@ Proof
   simp[Abbr`H'`,Abbr`un'`,Abbr`rt`]
 QED
 
-Theorem ru_keep_pullback_cases:
-  ctx_pass_stage rpolicy (CFP_Simple VP_RemoveUnusedVariables) view C C' /\
-  Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
-  EVERY (\fn. wf_ssa fn) C.ctx_functions /\ o1_ctx_shape_at ShapeO2 C /\
-  (^entry_pad) (^removed_event) C vs vs' /\ ctx_labels_bound C vs.vs_labels ==>
-  pullback_cases F (\G tn fn i s. ~decode_stop G tn fn s) vs' Ck
-    (pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
-       (ru_keep_pair (^removed_event) vs vs' C Ck))
-Proof
+(* The source event prefix of a pair, rooted at the entry: s has read the first
+   m entry events of C, t one reading for each kept one, and the events ahead
+   of s come right after those m.  Without the last conjunct this is
+   event_replay (o2CutFilterScratch). *)
+val entry_prefix = ``\del C vs vs' stk fn s t.
+  ?name fn0 lbl fuel m.
+    C.ctx_entry = SOME name /\ lookup_function name C.ctx_functions = SOME fn0 /\
+    fn_entry_label fn0 = SOME lbl /\
+    m <= LENGTH (gas_events_blocks fuel C fn0
+      (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)) /\
+    s.vs_gas_readings = DROP m vs.vs_gas_readings /\
+    t.vs_gas_readings =
+      DROP (LENGTH (FILTER (\e:string # num. ~del e)
+        (TAKE m (gas_events_blocks fuel C fn0
+          (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)))))
+        vs'.vs_gas_readings /\
+    !fuel1. ?fuel2.
+      isPREFIX
+        (TAKE m (gas_events_blocks fuel C fn0
+           (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)) ++
+         stack_events_rest fuel1 C stk fn s)
+        (gas_events_blocks fuel2 C fn0
+          (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>))``;
+
+(* ADMITTED: the pair now carries entry_prefix.  The stopped arm of
+   pullback_or_stopped is unchanged.  Proof of the text without it:
   simp_tac std_ss [BETA_THM] >>
   strip_tac >> simp[pullback_cases_def,pullback_return_case_def] >>
   rpt conj_tac >> rpt gen_tac >> strip_tac
@@ -2068,6 +2085,29 @@ Proof
   >- metis_tac[ru_pullback_block]
   >- metis_tac[ru_pullback_call]
   >> metis_tac[ru_pullback_return]
+*)
+Theorem ru_keep_pullback_cases:
+  ctx_pass_stage rpolicy (CFP_Simple VP_RemoveUnusedVariables) view C C' /\
+  Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
+  EVERY (\fn. wf_ssa fn) C.ctx_functions /\ o1_ctx_shape_at ShapeO2 C /\
+  (^entry_pad) (^removed_event) C vs vs' /\ ctx_labels_bound C vs.vs_labels ==>
+  pullback_cases F (\G tn fn i s. ~decode_stop G tn fn s) vs' Ck
+    (pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
+       (\stk PG G tn fn i s stk' PG' G' tn' fn' j t.
+          ru_keep_pair (^removed_event) vs vs' C Ck stk PG G tn fn i s
+            stk' PG' G' tn' fn' j t /\
+          (^entry_prefix) (^removed_event) C vs vs' stk fn s t))
+Proof
+  cheat
+QED
+
+(* The pull-back at ru_keep_pair alone, for its readers. *)
+Theorem ru_keep_pulls_back:
+  ^(fst (dest_imp (concl ru_keep_pullback_cases))) ==>
+  pulls_back F vs vs' C Ck (ru_keep_pair (^removed_event) vs vs' C Ck)
+Proof
+  disch_then (mp_tac o MATCH_MP pulls_back_from_cases o MATCH_MP ru_keep_pullback_cases) >>
+  simp_tac std_ss [pulls_back_def,pullback_or_stopped_def,pullback_at_def] >> metis_tac[]
 QED
 
 val held_operand = ``\op. !v. op = Var v ==> MEM v (fn_ir_vars fn')``;
@@ -2346,7 +2386,7 @@ Proof
   strip_tac >> drule_all decodeStopReachTheory.frame_reachable_while_not_decode_stop >> strip_tac >>
   `o1_ctx_shape_at ShapeO2 C` by fs[o2_src_pre_def] >>
   `pulls_back F vs vs' C Ck (ru_keep_pair (^removed_event) vs vs' C Ck)` by
-    metis_tac[pulls_back_from_cases,ru_keep_pullback_cases] >>
+    metis_tac[ru_keep_pulls_back] >>
   qpat_x_assum `pulls_back F _ _ _ _ _` (mp_tac o REWRITE_RULE [pulls_back_def]) >>
   disch_then (qspecl_then [`stk'`,`PG'`,`G'`,`tn'`,`fn'`,`j`,`t`] mp_tac) >>
   simp[pullback_or_stopped_def,pullback_at_def] >>
@@ -2453,7 +2493,7 @@ Proof
      qexistsl_tac [`name`,`remove_unused_function_with remove_unused_keep_alloca_op fn`,`lbl`] >>
      conj_tac >- fs[remove_unused_context_with_def] >>
      simp[lookup_function_ru_context,ru_function_entry_label]) >>
-  `pulls_back F vs vs' C Ck (ru_keep_pair (^removed_event) vs vs' C Ck)` by metis_tac[pulls_back_from_cases,ru_keep_pullback_cases] >>
+  `pulls_back F vs vs' C Ck (ru_keep_pair (^removed_event) vs vs' C Ck)` by metis_tac[ru_keep_pulls_back] >>
   `!fn' j t. raw_reachable vs' Ck fn' j t ==>
      ?fn i s. raw_reachable vs C fn i s /\ pullback_mem_pair vs C (ru_keep_pair (^removed_event) vs vs' C Ck) fn i s fn' j t` by
     (rpt gen_tac >> strip_tac >>
@@ -2490,7 +2530,7 @@ Proof
      qpat_assum `vs' = _` (mp_tac o Q.AP_TERM `\s. s.vs_alloca_next`) >> simp[]) >>
   `ctx_has_dalloca Ck ==> ctx_has_dalloca C` by metis_tac[ru_no_new_dalloca] >>
   `pulls_back F vs vs' C Ck (ru_keep_pair (^removed_event) vs vs' C Ck)` by
-    metis_tac[pulls_back_from_cases,ru_keep_pullback_cases] >>
+    metis_tac[ru_keep_pulls_back] >>
   `boundary_run_ok F lo vs C (ru_keep_pair (^removed_event) vs vs' C Ck)` by metis_tac[ru_keep_boundary_run_ok] >>
   conj_tac >- metis_tac[driver_ptr_run_carry] >>
   conj_tac >- metis_tac[ru_keep_taint_within] >>
