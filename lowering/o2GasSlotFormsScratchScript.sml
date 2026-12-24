@@ -34,7 +34,10 @@ Theorem gas_readings_one_unused_prefix:
     gas_readings_prefix_one_unused readings P ==>
     gas_readings_prefix_rel readings P
 Proof
-  cheat
+  PURE_REWRITE_TAC [gas_readings_prefix_rel_def, gas_readings_prefix_one_unused_def] >>
+  rpt gen_tac >>
+  disch_then (qx_choose_then `n` (qx_choose_then `slot` (qx_choose_then `unused` assume_tac))) >>
+  qexistsl_tac [`n`, `slot`] >> metis_tac[]
 QED
 
 (* The converse, so the two forms are one relation.  P holds with any tail
@@ -46,7 +49,56 @@ Theorem gas_readings_prefix_one_unused_of_prefix:
     gas_readings_prefix_rel readings P ==>
     gas_readings_prefix_one_unused readings P
 Proof
-  cheat
+  PURE_REWRITE_TAC [gas_readings_prefix_rel_def, gas_readings_prefix_one_unused_def] >>
+  rpt gen_tac >> disch_then (qx_choose_then `n` (qx_choose_then `slot` assume_tac)) >>
+  qabbrev_tac `left = \pre. @unused.
+    PERM (MAP THE (FILTER IS_SOME (gas_slots_along slot pre)) ++ unused) readings` >>
+  qabbrev_tac `extended = \xs. if LENGTH xs < n then slot xs else
+    if LENGTH xs - n < LENGTH (left (TAKE n xs)) then
+      SOME (EL (LENGTH xs - n) (left (TAKE n xs))) else NONE` >>
+  qexistsl_tac [`LENGTH readings + n`, `extended`, `[]`] >>
+  simp[] >> rpt gen_tac >> strip_tac >>
+  qabbrev_tac `pre = TAKE n gobs` >> qabbrev_tac `post = DROP n gobs` >>
+  `LENGTH pre = n` by simp[Abbr `pre`] >>
+  `GENLIST (\i. extended (TAKE i gobs)) n = gas_slots_along slot pre` by
+    (simp[gas_slots_along_def, GENLIST_FUN_EQ] >> rpt strip_tac >>
+     rename1 `i < n` >>
+     `LENGTH (TAKE i gobs) = i` by (irule LENGTH_TAKE >> decide_tac) >>
+     simp[Abbr `extended`, Abbr `pre`, rich_listTheory.TAKE_TAKE_T]) >>
+  qabbrev_tac `extra = GENLIST (\i. if i < LENGTH (left pre) then
+    SOME (EL i (left pre)) else NONE) (LENGTH readings)` >>
+  `GENLIST (\i. extended (TAKE (i + n) gobs)) (LENGTH readings) = extra` by
+    (simp[Abbr `extra`, GENLIST_FUN_EQ] >> rpt strip_tac >>
+     rename1 `i < LENGTH readings` >>
+     `LENGTH (TAKE (i + n) gobs) = i + n` by (irule LENGTH_TAKE >> decide_tac) >>
+     simp[Abbr `extended`, Abbr `pre`, rich_listTheory.TAKE_TAKE_T] >>
+     Cases_on `i < LENGTH (left (TAKE n gobs))` >> simp[] >> decide_tac) >>
+  `gas_slots_along extended gobs = gas_slots_along slot pre ++ extra` by
+    (CONV_TAC (LAND_CONV (REWR_CONV gas_slots_along_def)) >>
+     `LENGTH gobs = LENGTH readings + n` by decide_tac >>
+     pop_assum (fn th => PURE_REWRITE_TAC [th, GENLIST_APPEND]) >>
+     BETA_TAC >> asm_rewrite_tac []) >>
+  `gobs = pre ++ post` by simp[Abbr `pre`, Abbr `post`] >>
+  `LIST_REL (\sl w. sl = NONE \/ sl = SOME w) (gas_slots_along slot pre) pre` by
+    (qpat_assum `gas_slots_along extended gobs = _` (fn eq =>
+       qpat_x_assum `LIST_REL _ _ gobs` (mp_tac o REWRITE_RULE [eq])) >>
+     qpat_assum `gobs = pre ++ post` (fn eq => PURE_ONCE_REWRITE_TAC [eq]) >>
+     simp[LIST_REL_APPEND_EQ, gas_slots_along_def]) >>
+  qpat_x_assum `!gobs tail. _` (qspecl_then [`pre`, `post ++ tail`] mp_tac) >> simp[] >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) >>
+  `PERM (MAP THE (FILTER IS_SOME (gas_slots_along slot pre)) ++ left pre) readings` by
+    (simp[Abbr `left`] >> SELECT_ELIM_TAC >> metis_tac[]) >>
+  `LENGTH (left pre) <= LENGTH readings` by
+    (drule PERM_LENGTH >> simp[]) >>
+  `extra = MAP SOME (left pre) ++ REPLICATE (LENGTH readings - LENGTH (left pre)) NONE` by
+    (simp[Abbr `extra`] >> irule GENLIST_EL >>
+     simp[EL_APPEND_EQN, rich_listTheory.LENGTH_REPLICATE] >>
+     rpt strip_tac >> IF_CASES_TAC >>
+     simp[EL_MAP, rich_listTheory.EL_REPLICATE]) >>
+  `FILTER IS_SOME (MAP SOME (left pre)) = MAP SOME (left pre)` by simp[FILTER_EQ_ID, EVERY_MAP] >>
+  `FILTER IS_SOME (REPLICATE (LENGTH readings - LENGTH (left pre)) (NONE:'a option)) = []` by
+    simp[FILTER_EQ_NIL, rich_listTheory.EVERY_REPLICATE] >>
+  fs[FILTER_APPEND_DISTRIB, MAP_MAP_o, combinTheory.o_DEF, APPEND_ASSOC] >> simp[]
 QED
 
 (* gas_slot_example_text's program.  Both branches tie the one reading, so it
