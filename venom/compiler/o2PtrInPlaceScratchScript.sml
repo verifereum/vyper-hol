@@ -34,7 +34,7 @@ Ancestors
   list pred_set finite_map venomInst venomState venomWf venomExecSemantics
   ptrDiscipline decodeAbortDefs o1PassContract o2PassContract
   venomPassSchedule dfAnalyzeDefs sccpDefs
-  taintAgreeReadWindow o2PtrRunDriver o2PtrRow ptrSafeRun contextCodegenRel
+  taintAgreeReadWindow o2PtrRunDriver o2PtrRow o2RunKeepBoundary ptrSafeRun contextCodegenRel
   o2ContractAffineFolding o2WalkAffine affineFoldingDefs affineFoldingProofs
   unitMemInv lowerDloadDefs contextCodegenRel
 
@@ -130,6 +130,23 @@ Definition ip_steps_ok_def:
                     callee_entry_taint retaint G tn callee' inst' =
                       callee_entry_taint retaint G tn callee inst))
 End
+
+(* Owed.  The guard clause of ip_steps_ok, by contraposition from
+   stop_transfer_prefix at the in-place pair.  With nothing deleted the
+   position k is the source's own; ip_pair asks a paired stack, which each
+   saved frame's function of the same name in C' gives. *)
+Theorem ip_guard_of_stop_transfer:
+  stop_transfer_prefix (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C inst_same_class (\fn i. F) (ip_pair C') /\
+  ctx_same_layout C C' /\ EVERY wf_function C.ctx_functions /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  active_inst fn' inst' s /\ ~decode_stop G tn fn' s ==>
+  ~decode_stop G tn fn s
+Proof
+  cheat
+QED
 
 Theorem ip_find_related[local]:
   !xs ys (key:'a -> string) k R. LIST_REL R xs ys /\
@@ -422,19 +439,17 @@ Proof
        af_transform_function_def, af_transform_block_def, af_inst_class]
 QED
 
-(* Owed.  The guard, from the output back to the input: at a reached source
-   point whose image is not at a decode stop, neither is the source. *)
+(* Owed.  The landed stop_transfer_prefix at the in-place pair with nothing
+   deleted.  ip_guard_of_stop_transfer reads the guard clause of af_steps_ok
+   off it. *)
 Theorem af_guard_pulls_back:
   ctx_pass_stage rpolicy (CFP_Simple VP_AffineFolding) view C C' /\
   EVERY (\fn. wf_ssa fn) C.ctx_functions /\
   dead_wf D /\ o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
   src_inv_of F o2_ptr_ok D C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs /\
-  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn inst s /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  active_inst fn' inst' s /\ ~decode_stop G tn fn' s ==>
-  ~decode_stop G tn fn s
+  fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs ==>
+  stop_transfer_prefix (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C inst_same_class (\fn i. F) (ip_pair C')
 Proof
   cheat
 QED
@@ -525,6 +540,21 @@ Proof
   >- (irule af_pullback >> metis_tac[])
 QED
 
+(* ADMITTED BY NAME.  The exemption hypothesis of ip_mem_carry at AffineFolding,
+   as ae_mem_exempt_kept at AssignElimination. *)
+Theorem af_mem_exempt_kept:
+  ctx_pass_stage rpolicy (CFP_Simple VP_AffineFolding) view C C' /\
+  EVERY (\fn. wf_ssa fn) C.ctx_functions /\
+  dead_wf D /\ o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
+  src_inv_of F o2_ptr_ok D C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
+  ip_pair C' stk PG G tn fn inst s stk' PG' G' tn' fn' inst' t ==>
+  (mem_check_exempt fn inst s ==> mem_check_exempt fn' inst' t)
+Proof
+  cheat
+QED
+
 (* ===== SCCP (6, 12, 20) ===== *)
 
 (* Owed, syntax only: sccp_function keeps PHIs, outputs and the
@@ -565,12 +595,9 @@ Theorem sccp_guard_pulls_back:
   EVERY (\fn. wf_ssa fn) C.ctx_functions /\
   dead_wf D /\ o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
   src_inv_of F o2_ptr_ok D C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs /\
-  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn inst s /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  active_inst fn' inst' s /\ ~decode_stop G tn fn' s ==>
-  ~decode_stop G tn fn s
+  fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs ==>
+  stop_transfer_prefix (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C inst_same_class (\fn i. F) (ip_pair C')
 Proof
   cheat
 QED
@@ -580,7 +607,8 @@ QED
    taint by sccp_tainted_not_constant (an ASSIGN or a store's value that
    becomes a literal was untainted).  JNZ -> JMP takes the edge the
    constant picks; a NOP steps as the ASSERT it replaced, which passes.
-   OPEN: the guard clause, sccp_guard_pulls_back.  A NOP is not a
+   OPEN: the guard clause, sccp_guard_pulls_back through
+   ip_guard_of_stop_transfer.  A NOP is not a
    decode-window opcode, so a source decode window holding an ASSERT whose
    condition SCCP folds to a nonzero constant is no window in the target. *)
 Theorem sccp_steps_ok:
@@ -659,4 +687,19 @@ Proof
   >- (irule sccp_ptr_state_ok_pair >> metis_tac[])
   >~ [`pullback_at`]
   >- (irule sccp_pullback >> metis_tac[])
+QED
+
+(* ADMITTED BY NAME.  The exemption hypothesis of ip_mem_carry at SCCP,
+   as ae_mem_exempt_kept at AssignElimination. *)
+Theorem sccp_mem_exempt_kept:
+  ctx_pass_stage rpolicy (CFP_Simple VP_SCCP) view C C' /\
+  EVERY (\fn. wf_ssa fn) C.ctx_functions /\
+  dead_wf D /\ o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
+  src_inv_of F o2_ptr_ok D C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
+  ip_pair C' stk PG G tn fn inst s stk' PG' G' tn' fn' inst' t ==>
+  (mem_check_exempt fn inst s ==> mem_check_exempt fn' inst' t)
+Proof
+  cheat
 QED

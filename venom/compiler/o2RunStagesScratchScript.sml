@@ -1499,7 +1499,7 @@ QED
 (* AffineFolding at positions 4, 15.
    - wf_ssa: R8 at 3 and 14; the rest: the shape. *)
 Theorem af_run_stage:
-  ^(stage_any_static ``CFP_Simple VP_AffineFolding`` ``[3; 14]`` ``T``)
+  ^(stage ``CFP_Simple VP_AffineFolding`` ``[3; 14]`` ``T``)
 Proof
   cheat
 QED
@@ -3032,11 +3032,25 @@ Proof
   cheat
 QED
 
+(* OWED PROOF, a placeholder until a lane proves it.  The frame_reachable form
+   of sue_frame_reach_operand_defined: an operand of a reached instruction
+   has a value.  The two entry facts are o1_initial_state_ok's, the three
+   function facts the shape's and the row's. *)
+Theorem frame_reachable_operand_defined:
+  EVERY (\f. wf_function f /\ wf_ssa f /\ fn_inst_wf f) C.ctx_functions /\
+  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
+  inst.inst_opcode <> PHI /\ MEM (Var v) inst.inst_operands ==>
+  v IN FDOM s.vs_vars
+Proof
+  cheat
+QED
+
 (* Owed.  The certificate of ip_mem_carry for SCCP, the per-instruction
    supplier of sccp_ip_mem_carry: an operand SCCP replaces is a variable at
    a constant, and sccp_stage_tracked_bottom gives that constant the
-   variable's value in s.  Not given by it: that the variable has a value
-   in s (wf_ssa, at a reached instruction). *)
+   variable's value in s; the third source is
+   frame_reachable_operand_defined, that the variable has a value in s. *)
 Theorem sccp_ip_mem_kept:
   ^sccp_in ==> ip_mem_kept vs C C'
 Proof
