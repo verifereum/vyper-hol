@@ -20,6 +20,7 @@ Ancestors
   acSupplyProofs branchOptSupplyProofs singleUseExpansionSupplySim
   singleUseExpansionJoinOrigin singleUseExpansionJoinEdges
   singleUseExpansionOperandSyntax singleUseExpansionJoinFold
+  fmpStepPredicateTransport fmpStepRestrictionClosure fmpRestoreEraseShape
 
 Theorem pass_data_refs_ok_class:
   (!observed s fn out.
@@ -1366,13 +1367,84 @@ QED
 (* ===== Placeholder leaves: the passes with no instance yet =====
    Beside each, the landed origin lemma for the Label-operand clause. *)
 
-(* fmpStepLayout.fmp_lower_function_preserves_labels gives the labels.
-   Labels in operands: fmp_inst_all_label_origin (o1LabelReadinessFmp, local),
-   per instruction and over all operands; the function walk is owed. *)
+Triviality fmp_lower_inst_data_origin:
+  fmp_lower_inst infos ctx runner su i = SOME (ys,su') /\ MEM j ys ==>
+  inst_label_refs_from (K F) i j
+Proof
+  strip_tac >>
+  gvs[fmpLowerDefsTheory.fmp_lower_inst_def, AllCaseEqs(), mk_inst_def] >>
+  simp[inst_value_operands_def] >> rpt strip_tac >> gvs[]
+  >- metis_tac[APPEND_FRONT_LAST, NULL_EQ, MEM_APPEND, MEM]
+  >- metis_tac[APPEND_FRONT_LAST, NULL_EQ, MEM_APPEND, MEM] >>
+  drule fmpLowerDefsTheory.fmp_resolve_invoke_some >> strip_tac >>
+  gvs[inst_value_operands_def] >>
+  qpat_x_assum `MEM (Label _) (if _ then _ else _)` mp_tac >>
+  IF_CASES_TAC >> simp[]
+QED
+
+Triviality fmp_root_label_free:
+  !labels su roots su' lbl j.
+    fmp_make_entry_roots cfg ends runner su labels = SOME (roots,su') /\
+    FLOOKUP roots lbl = SOME j ==> ~MEM (Label l) j.inst_operands
+Proof
+  Induct >> simp[fmpLowerDefsTheory.fmp_make_entry_roots_def,
+     finite_mapTheory.FLOOKUP_EMPTY, AllCaseEqs()] >> rpt strip_tac >>
+  Cases_on `h = lbl` >> gvs[finite_mapTheory.FLOOKUP_UPDATE, mk_inst_def] >>
+  metis_tac[]
+QED
+
+Overload fmp_data_origin[local] = ``\src j.
+  (!l. MEM (Label l) (inst_value_operands j) ==>
+       ?i. MEM i (fn_insts src) /\ MEM (Label l) (inst_value_operands i)) /\
+  (!sel ops l. j.inst_opcode = DJMP /\ j.inst_operands = sel :: ops /\ MEM (Label l) ops ==>
+       ?i sel0 ops0. MEM i (fn_insts src) /\ i.inst_opcode = DJMP /\
+                    i.inst_operands = sel0 :: ops0 /\ MEM (Label l) ops0)``
+
+Triviality fmp_label_free_origin:
+  (!l. ~MEM (Label l) j.inst_operands) ==> fmp_data_origin src j
+Proof
+  metis_tac[value_operands_subset, MEM]
+QED
+
+Triviality fmp_function_data_origin:
+  fmp_lower_function ctx su fn = SOME (dst,su') ==>
+  EVERY (fmp_data_origin fn) (fn_insts dst)
+Proof
+  strip_tac >>
+  drule (Q.INST [`P` |-> `fmp_data_origin fn`] fmp_lower_function_every) >>
+  disch_then irule >> CONV_TAC (DEPTH_CONV BETA_CONV) >>
+  rpt conj_tac
+  >~ [`fmp_emit_restores _ _ _ = _`]
+  >- (rpt strip_tac >> drule fmp_emit_restores_restrictions >>
+      simp[EVERY_MEM] >> strip_tac >> gen_tac >> strip_tac >>
+      irule fmp_label_free_origin >> metis_tac[])
+  >~ [`fmp_make_entry_roots _ _ _ _ _ = SOME _`]
+  >- (rpt gen_tac >> strip_tac >> irule fmp_label_free_origin >>
+      metis_tac[fmp_root_label_free])
+  >~ [`fmp_make_root_layout _ _ _ _ _ = SOME _`]
+  >- (rpt strip_tac >> drule fmp_make_root_layout_restrictions >>
+      simp[EVERY_MEM, MEM_APPEND] >> strip_tac >> gen_tac >> strip_tac >>
+      irule fmp_label_free_origin >> metis_tac[])
+  >~ [`fmp_lower_inst _ _ _ _ _ = SOME _`]
+  >- (simp[EVERY_MEM] >> rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
+      drule_all fmp_lower_inst_data_origin >> simp[] >> strip_tac >>
+      conj_tac >> rpt strip_tac >> first_x_assum drule_all >> metis_tac[]) >>
+  simp[EVERY_MEM] >> metis_tac[]
+QED
+
+(* The erase/lower walk retains block labels and tracks value and listed
+   label operands separately through each instruction expansion. *)
 Theorem fmp_lower_data_refs_ok:
   pass_data_refs_ok rpolicy (CFP_Simple VP_FmpLowering)
 Proof
-  cheat
+  irule pass_data_refs_ok_class >> rpt gen_tac >> strip_tac >>
+  gvs[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_def,
+      AllCaseEqs()] >>
+  drule venomPassDispatcherTheory.fmp_lower_function_with_restores_strip >> strip_tac >>
+  drule fmpStepLayoutTheory.fmp_lower_function_preserves_labels >> simp[] >> strip_tac >>
+  drule fmp_function_data_origin >>
+  simp[EVERY_MEM, fmpRestoreErasePropsTheory.strip_dalloca_restores_insts, MEM_FILTER] >>
+  strip_tac >> rpt strip_tac >> first_x_assum drule >> strip_tac >> metis_tac[]
 QED
 
 (* o2WalkSimplifyCfg.o2_simplify_cfg_structural gives the labels and the
