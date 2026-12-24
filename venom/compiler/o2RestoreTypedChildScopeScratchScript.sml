@@ -3303,6 +3303,25 @@ Proof
   gvs[compile_ptr_store_def,emit_void_eq,not_fresh_at_def]
 QED
 
+Theorem restore_extend_code_transfer:
+  compile_extend_array ce len_dst LocCode elem cap sty vv emit_start = ((),emit_end) /\
+  ^restore_extend_window_cut fn opening a mids closing r emit_start emit_end /\
+  extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  inl_restore_confined fn opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [root] /\
+  v IN pointer_derived_vars fn {root} DELETE root /\
+  ^restore_extend_transfer ce LocCode elem src dst len st mid /\
+  compile_ptr_store ce.ce_is_ctor ce.ce_imm_alloca LocCode len_dst value mid = ((),st') /\
+  emit_void SETFMP [Var root] st' = ((),emit_end) /\
+  compile_state_ok st /\ compile_state_ok st' /\
+  (!x. MEM (Var x) [src;dst;len;len_dst;value] \/ ce.ce_imm_alloca = SOME (Var x) ==>
+       not_fresh_at st x) /\
+  ^restore_copy_cut fn closing r v st st' ==>
+  ^restore_live_positions fn closing r v
+Proof
+  cheat
+QED
+
 (* Instance (3), temporary text for assembly.
    A derived name either has a live-position set at this window or belongs
    to one of the two concrete copy runs that supplies its own result. *)
@@ -3335,7 +3354,23 @@ Theorem restore_extend_positions:
       compile_state_ok sc' /\
       ^restore_copy_cut fn closing r v sc sc')
 Proof
-  cheat
+  strip_tac >> conj_tac
+  >- (drule_all_then ACCEPT_TAC restore_extend_confined_by_names) >>
+  rpt strip_tac >>
+  `inl_restore_confined fn opening a mids closing r` by
+    drule_all_then ACCEPT_TAC restore_extend_confined_by_names >>
+  drule_all_then strip_assume_tac restore_extend_positions_or_transfer_with_state
+  >- (disj1_tac >> first_assum ACCEPT_TAC) >>
+  `MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions` by
+    fs[extend_restore_ok_def,LET_THM] >>
+  Cases_on `loc = LocCode`
+  >- (qpat_x_assum `loc = LocCode` SUBST_ALL_TAC >> disj1_tac >>
+      drule_all_then ACCEPT_TAC restore_extend_code_transfer) >>
+  drule_all_then strip_assume_tac restore_extend_noncode_transfer
+  >- (disj1_tac >> first_assum ACCEPT_TAC) >>
+  disj2_tac >> disj2_tac >>
+  qexistsl_tac [`src_data`,`dst_start`,`src_len`,`tr`,`copy_start`,`copy_end`] >>
+  asm_simp_tac bool_ss [MEM] >> metis_tac[]
 QED
 
 Theorem restore_extend_cut_discipline:
