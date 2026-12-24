@@ -19,6 +19,8 @@ Ancestors
   ptrDiscipline decodeStopReach frameExecutionHistory lowerDloadDefs
   stackPlanGen fcgDefs irSupply venomPassSchedule venomCompilerTypes venomPipelineDriver
   venomPipelineRunner venomWf venomExecSemantics venomInst venomState
+  codegenEntryRel codegenLabelDisciplined codegenSymO2Mode codegen
+  asmOptimizer
   compileUnit[qualified,ignore_grammar]
   vyperTypeContract[qualified,ignore_grammar] rich_list list
 
@@ -152,6 +154,9 @@ val target_cut = ``LENGTH (FILTER (\e. ~(^deleted) e) es)``;
    one's source event.  The lowered memory fact is concluded before the cut at
    position 58, DFT's input: codegen's input, 60, is reached from there by
    DFT and CFGNormalization, as stage 9 is from stage 7 at O1.
+   The entry relation is O1's with O2's label map.  It gives vs0 the label
+   "code_end", which o2_gas_chain_upto asks for: codegen_assembly ends the
+   program with that header and the finalizers keep the headers.
    Suppliers in order: o2_pre_walk_upto_F, gas_event_pad_of_source,
    o2_gas_chain_upto and o2_lowered_cut_56, o2_post_prune_cut_lowered_memory. *)
 Theorem o2_producer_cut_lowered_memory:
@@ -169,7 +174,10 @@ Theorem o2_producer_cut_lowered_memory:
   o1_run_state_ok vs0 /\ unit_data_layout out.po_unit vs0 /\
   LENGTH vs0.vs_call_ctx.cc_calldata < dimword (:256) /\
   generate_context_plan out.po_unit.cu_context = SOME cpl /\
-  n2w cpl.cp_initial_fmp = vs0.vs_initial_fmp /\
+  codegen_assembly rp out.po_unit = SOME prog /\
+  fin IN accepted_finalizers /\ fin rp prog = SOME prog' /\
+  codegen_asm_entry_rel_reloc (lo_reloc_o2 prog prog') cpl prog vs0
+    (entry_asm_state vs0 es0) /\
   fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\
   ^producer_source ==>
   ?stage origin.

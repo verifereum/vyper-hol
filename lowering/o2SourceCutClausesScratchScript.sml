@@ -30,8 +30,8 @@ val certificate_body =
     Term.subst (map (fn tm => tm |-> mk_comb (rator tm, ``retaint:bool``)) sites) body
   end;
 
-Definition source_unit_execution_correct_at_def:
-  source_unit_execution_correct_at retaint shadow_ctx marks mods exps ret am tx
+Definition source_unit_execution_correct_retaint_def:
+  source_unit_execution_correct_retaint retaint shadow_ctx marks mods exps ret am tx
     unit vs <=> ^certificate_body
 End
 
@@ -40,7 +40,7 @@ val at_T =
     val old = ``source_unit_execution_correct_with_mods``
     fun swap tm =
       let val _ = free_in old tm orelse raise Fail "no certificate"
-      in Term.subst [old |-> ``source_unit_execution_correct_at T``] tm end
+      in Term.subst [old |-> ``source_unit_execution_correct_retaint T``] tm end
   in swap end;
 
 (* linked_runtime_dispatched_readings_certificate at T, its premises
@@ -53,9 +53,9 @@ QED
 
 (* So one certificate, with one dead set and one list of marks, serves the
    clauses at T and everything the landed one serves. *)
-Theorem source_unit_execution_correct_at_T_F:
+Theorem source_unit_execution_correct_retaint_T_F:
   !shadow_ctx marks mods exps ret am tx unit vs.
-    source_unit_execution_correct_at T shadow_ctx marks mods exps ret am tx
+    source_unit_execution_correct_retaint T shadow_ctx marks mods exps ret am tx
       unit vs ==>
     source_unit_execution_correct_with_mods shadow_ctx marks mods exps ret am tx
       unit vs

@@ -416,13 +416,6 @@ Proof
   cheat
 QED
 
-Theorem o2_prefix_drop_cut:
-  ^ru_code /\ ^ru_state ==>
-  cut_step st_ok (K F) D lo ^keep_ctx (all_at C form k)
-Proof
-  cheat
-QED
-
 (* ===== The keep half ===== *)
 
 (* The hypotheses of ru_keep_pullback_cases: the padding at every fuel and no
@@ -535,6 +528,29 @@ Theorem ru_drop_final_taint_cut:
       tt.t_stor SUBSET sn.t_stor /\ tt.t_trans SUBSET sn.t_trans /\
       tt.t_imm SUBSET sn.t_imm /\ Rt SUBSET Rs /\
       sh.vs_gas_readings = th.vs_gas_readings
+Proof
+  cheat
+QED
+
+(* ADMITTED BY NAME: the drop half's pointer clause before the cut,
+   ru_drop_ptr_run's conclusion under the cut premises.  ru_drop_ptr_run has
+   it from drop_stop_clause, whose supplier o2_drop_stop_transfer is held and
+   asks src_inv_of, so it does not serve here. *)
+Theorem ru_drop_ptr_run_cut:
+  ^drop_cut_input ==> ptr_run_where (gas_cut n vs) F lo C' vs
+Proof
+  cheat
+QED
+
+(* The drop half's clause.  The pointer part of its o2_safe_cut is
+   ru_drop_ptr_run_cut, the taint part the two texts before it with
+   taint_within_upto_transport.  Three parts have no text at the cut, and
+   their whole-run texts take drop_stop_clause as well: the pull-back in
+   drop_cut_input (ru_drop_next), the memory row (ru_drop_reachable_mem) and
+   the event prefix (ru_drop_events_mutual). *)
+Theorem o2_prefix_drop_cut:
+  ^ru_code /\ ^ru_state ==>
+  cut_step st_ok (K F) D lo ^keep_ctx (all_at C form k)
 Proof
   cheat
 QED
