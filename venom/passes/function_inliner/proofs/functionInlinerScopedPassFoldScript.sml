@@ -1015,6 +1015,26 @@ Overload scoped_snapshot_prune[local] =
        (fcg_is_reachable (fcg_analyze C) nm <=>
         fcg_is_reachable (fcg_analyze (C with ctx_functions := fns)) nm))”
 
+Theorem inliner_o2_snapshot_prune_from_dalloca:
+  (!C callee ist fns j lo D vs.
+    inliner_scoped_site_inv_at ShapeO2 lo D C vs ist /\
+    MEM callee (functionInlinerContract$reachable_ctx C).ctx_functions /\
+    C.ctx_entry <> SOME callee.fn_name /\
+    FOLDL (snapshot_step (fcg_analyze C).fcg_reachable callee)
+      (C.ctx_functions,ist) (fcg_get_call_sites (fcg_analyze C) callee.fn_name) = (fns,j) /\
+    ctx_has_dalloca (C with ctx_functions := fns) ==>
+    ctx_has_dalloca (remove_function callee.fn_name (C with ctx_functions := fns))) ==>
+  scoped_snapshot_prune
+Proof
+  disch_tac >> rpt gen_tac >> strip_tac >>
+  `fcg_get_call_sites (fcg_analyze C) callee.fn_name =
+     fcg_get_call_sites (fcg_analyze C) callee.fn_name ++ []` by simp[] >>
+  drule_all scoped_snapshot_frontier_from_inv >> simp[] >> strip_tac >>
+  drule inliner_shape_ctx_wf_at >> strip_tac >>
+  conj_tac >- (irule no_pending_invoke_unreachable >> simp[]) >>
+  metis_tac[]
+QED
+
 Theorem inliner_o2_snapshot_from_scoped_sites:
   scoped_site /\ scoped_snapshot_calls /\ scoped_snapshot_prune ==> scoped_snapshot
 Proof
