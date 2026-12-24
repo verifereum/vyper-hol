@@ -853,7 +853,39 @@ Theorem o2_lowered_src_code:
                 EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn))
       unit.cu_context.ctx_functions
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `reserved_intervals_wf unit.cu_context.ctx_global_reserved /\
+   fixed_region_reserved ^lowered_lo unit.cu_context` by
+    (Cases_on `deploy` >> gvs[]
+     >- (drule linkedRawUnitShapeTheory.lower_vyper_deploy_unit_global_reserved_mods >>
+         strip_tac >>
+         `imm_len_mods mods < 0x6000` by
+           (qpat_x_assum `lower_vyper_deploy_unit_mods _ _ _ _ = _` mp_tac >>
+            pure_rewrite_tac[lower_vyper_deploy_unit_mods_def, LET_THM,
+                             immSectionDeadTheory.imm_len_mods_def] >>
+            BETA_TAC >> pairarg_tac >> PURE_ASM_REWRITE_TAC[] >>
+            CONV_TAC (DEPTH_CONV pairLib.PAIRED_BETA_CONV) >>
+            IF_CASES_TAC >> fs[]) >>
+         Cases_on `imm_len_mods mods = 0` >>
+         fs[fixed_region_reserved_def, reserved_intervals_wf_def, reserved_interval_wf_def,
+            wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
+     drule linkedRawUnitShapeTheory.lower_vyper_runtime_unit_global_reserved_mods >>
+     simp[fixed_region_reserved_def, reserved_intervals_wf_def]) >>
+  `o1_source_unit_ok unit /\ unit_entry_no_params unit` by
+    (Cases_on `deploy` >> gvs[]
+     >- drule_all_then ACCEPT_TAC checked_lower_vyper_deploy_unit_source_shape_mods >>
+     drule_all_then ACCEPT_TAC lower_vyper_runtime_unit_source_unit_ok_mods) >>
+  `unit_defs_reach_uses unit /\ EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
+   unit_fmp_unsealed unit` by
+    (Cases_on `deploy` >> gvs[]
+     >- (drule linkedRawUnitShapeTheory.lower_vyper_deploy_unit_raw_shape_mods >> simp[]) >>
+     drule linkedRawUnitShapeTheory.lower_vyper_runtime_unit_raw_shape_mods >> simp[]) >>
+  drule_all source_fmp_free >> strip_tac >>
+  fs[unit_defs_reach_uses_def, EVERY_CONJ] >>
+  fs[unitShapeDefsTheory.o1_source_unit_ok_def, EVERY_MEM] >>
+  rpt strip_tac >>
+  qpat_x_assum `!fn. _ ==> !inst. _ ==> raw_opcode_ok _ \/ _` drule >>
+  disch_then drule >> simp[unitShapeDefsTheory.raw_opcode_ok_def]
 QED
 
 (* The inliner's pointer judgment at the lowered unit, at the lowered map and
