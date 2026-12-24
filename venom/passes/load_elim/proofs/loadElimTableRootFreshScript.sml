@@ -30,7 +30,7 @@ Overload "visit_offset"[local] = ``
     LENGTH (FLAT (MAP SND (TAKE r rows)))
 ``
 
-Theorem le_visit_row_index[local]:
+Theorem le_visit_row_index:
   !rows k. k < LENGTH (FLAT (MAP SND rows)) ==>
   ?r j. r < LENGTH rows /\ j < LENGTH (SND (EL r rows)) /\
         k = visit_offset r rows + j
@@ -43,7 +43,7 @@ Proof
   qexistsl_tac [`SUC r`, `j`] >> simp[] >> decide_tac
 QED
 
-Theorem le_visit_row_lookup[local]:
+Theorem le_visit_row_lookup:
   !rows r j. r < LENGTH rows /\ j < LENGTH (SND (EL r rows)) ==>
   visit_offset r rows + j < LENGTH (FLAT (MAP SND rows)) /\
   EL (visit_offset r rows + j) (FLAT (MAP SND rows)) = EL j (SND (EL r rows))
@@ -56,7 +56,7 @@ Proof
   fs[EL_APPEND2] >> metis_tac[ADD_COMM]
 QED
 
-Theorem le_visit_row_order[local]:
+Theorem le_visit_row_order:
   !rows r q j. r < q /\ q < LENGTH rows /\ j < LENGTH (SND (EL r rows)) ==>
   visit_offset r rows + j < visit_offset q rows
 Proof

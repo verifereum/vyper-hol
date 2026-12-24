@@ -298,7 +298,7 @@ QED
 
 (* ===== Block-Level Equality ===== *)
 
-Theorem get_instruction_map[local]:
+Theorem get_instruction_map:
   !bb f idx.
     get_instruction (bb with bb_instructions := MAP f bb.bb_instructions) idx =
     OPTION_MAP f (get_instruction bb idx)
