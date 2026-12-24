@@ -20,7 +20,8 @@
  *   so_add_needed        — append var to needed (no duplicates)
  *
  * Instruction handlers:
- *   so_handle_inst       — general instruction handler (incl. PHI)
+ *   so_handle_inst       — general instruction handler
+ *   so_handle_phi        — record all inputs, consume the first
  *   so_handle_assign     — assign handler (uses next-inst liveness)
  *   so_handle_terminator — terminator handler (uses cfg, from_to map)
  *   so_step              — dispatch + operand pop/output push
@@ -138,7 +139,7 @@ End
    Per-instruction handlers
    ========================================================================== *)
 
-(* Handle general instruction (and PHI).
+(* Handle general instruction.
    For each operand: if variable and not on stack, add to needed.
    If not on stack, append. Then reorder to bring operands to top.
    Python: _handle_inst *)
@@ -155,6 +156,21 @@ Definition so_handle_inst_def:
       (stack, needed) ops
     in
     (so_reorder stack' ops, needed')
+End
+
+(* Python: _handle_phi. The shared step pushes the PHI output. *)
+Definition so_handle_phi_def:
+  so_handle_phi (stack, needed) inst =
+    let vars = MAP SND (phi_pairs inst.inst_operands) in
+    let needed' = FOLDL (λn v.
+      if MEM (Var v) stack then n else so_add_needed n v) needed vars in
+    case vars of
+      [] => (stack, needed')
+    | v :: _ =>
+        let op = Var v in
+        let stack' = if MEM op stack then stack_swap stack op
+                     else SNOC op stack in
+        (TAKE (LENGTH stack' - 1) stack', needed')
 End
 
 (* Handle assign instruction.
@@ -220,14 +236,17 @@ Definition so_step_def:
       if inst.inst_opcode = ASSIGN then
         so_handle_assign lr lbl st.sobs_idx
           (st.sobs_stack, st.sobs_needed) inst
+      else if inst.inst_opcode = PHI then
+        so_handle_phi (st.sobs_stack, st.sobs_needed) inst
       else if is_terminator inst.inst_opcode then
         so_handle_terminator cfg from_to lbl
           (st.sobs_stack, st.sobs_needed) inst
-      else (* PHI and normal instructions *)
+      else
         so_handle_inst (st.sobs_stack, st.sobs_needed) inst
     in
     (* Pop consumed operands, push outputs *)
-    let n_ops = LENGTH inst.inst_operands in
+    let n_ops = if inst.inst_opcode = PHI then 0
+                else LENGTH inst.inst_operands in
     let stack'' = if n_ops = 0 then stack'
                   else TAKE (LENGTH stack' - n_ops) stack' in
     let stack''' = stack'' ++ MAP Var inst.inst_outputs in
