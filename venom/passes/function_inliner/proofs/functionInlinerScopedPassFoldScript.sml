@@ -3,6 +3,7 @@ Ancestors
   functionInlinerScopedBoundary functionInlinerScopedTerminal
   functionInlinerScopedRoom functionInlinerScopedCountDefs
   functionInlinerScopedDecoderTransport functionInlinerPassEntry
+  functionInlinerScopedGuard[qualified,ignore_grammar]
   functionInlinerSiteRun functionInlinerSiteInv functionInlinerSitePtr o2FunctionInlinerContract
   o2PtrRow o1PassContract o1PipelineCompose o1DretDesugarContract unitMemInv
   functionInlinerDefs functionInlinerRestoreDiscipline functionInlinerContract
@@ -516,6 +517,46 @@ Overload scoped_entry_seed[local] =
       inliner_stage_inv_at ShapeO2 D C vs /\ inliner_scoped_input_guard C /\
       inliner_o2_input_memory_ok_at F C vs ==>
       inliner_site_inv_at ShapeO2 D C vs (initial_inline_state C)”
+
+Theorem inliner_o2_scoped_entry_seed:
+  scoped_entry_seed
+Proof
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `inliner_shape_ok_at ShapeO2 C` by fs[inliner_stage_inv_at_def] >>
+  drule_then (MAP_EVERY assume_tac o CONJUNCTS) inliner_shape_context_functions_at >>
+  `EVERY (\fn. EVERY (\l. ~isPREFIX "inl" l) (fn_labels fn ++ fn_all_vars fn))
+     (functionInlinerContract$reachable_ctx C).ctx_functions` by
+    (qpat_assum `inliner_scoped_input_guard C` mp_tac >>
+     simp_tac (srw_ss())
+       [functionInlinerScopedGuardTheory.inliner_scoped_input_guard_def, fn_labels_def, EVERY_MAP,
+       cfgTransformPropsTheory.fn_all_vars_in, cfgTransformPropsTheory.inst_vars_in_operands,
+       EVERY_MEM, MEM_MAP, Excl "isPREFIX", Excl "isPREFIX_def"] >>
+     metis_tac[]) >>
+  qpat_x_assum `inliner_o2_input_memory_ok_at F C vs`
+    (CONJUNCTS_THEN2
+       (qx_choose_then `input_lo` (MAP_EVERY assume_tac o CONJUNCTS)) assume_tac o
+     PURE_REWRITE_RULE [inliner_o2_input_memory_ok_at_def]) >>
+  qpat_x_assum `inliner_stage_inv_at ShapeO2 D C vs`
+    (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
+       (qx_choosel_then [`ptrmap`,`wmap`] (MAP_EVERY assume_tac o CONJUNCTS))) o
+     PURE_REWRITE_RULE [inliner_stage_inv_at_def]) >>
+  fs[src_inv_of_def, functionInlinerScopedGuardTheory.inliner_scoped_input_guard_def] >>
+  `!lo. inliner_uncut_rfp_checked lo C vs` by
+    (rw[inliner_uncut_rfp_checked_def] >>
+     `MEM fn (functionInlinerContract$reachable_ctx C).ctx_functions` by
+       (drule_then assume_tac frame_reachable_while_unrestricted >>
+        drule_all_then ACCEPT_TAC frame_reachable_inliner_ctx) >>
+     gvs[rfp_cut_safe_at_def] >>
+     metis_tac[selected_block_mem]) >>
+  `EVERY inl_restore_discipline (functionInlinerContract$reachable_ctx C).ctx_functions /\
+    EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
+      (functionInlinerContract$reachable_ctx C).ctx_functions` by fs[EVERY_MEM] >>
+  simp[inliner_site_inv_at_def, inliner_code_pred_def, inliner_ptr_row_at_def,
+    inliner_fn_row_def, inliner_site_fresh_def, functionInlinerWfTheory.inliner_initial_id_bound] >>
+  conj_tac
+  >- (qexists_tac `input_lo` >> simp[] >> metis_tac[]) >>
+  qexistsl_tac [`ptrmap`,`wmap`] >> fs[EVERY_MEM, inliner_fn_row_def]
+QED
 
 Theorem inliner_o2_entry_from_seed:
   scoped_entry_seed ==> scoped_entry
