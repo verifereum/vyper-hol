@@ -1429,12 +1429,28 @@ Proof
   metis_tac[fmp_prune_operand_origin, value_operands_subset]
 QED
 
-(* deadStoreElimRefProps.dse_ref_function_space_inst_origin: every
-   instruction but a NOP is an input instruction. *)
+(* Dead-store elimination retains block labels and only replaces stores
+   by operand-free NOPs. *)
 Theorem dse_data_refs_ok:
   pass_data_refs_ok rpolicy (CFP_DeadStoreElimination space)
 Proof
-  cheat
+  irule pass_data_refs_from_insts >> rpt gen_tac >> strip_tac >>
+  fs[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_dead_store,
+     AllCaseEqs()] >> gvs[venomPassDispatcherTheory.fn_pass_output_def] >>
+  qspecl_then [`space`, `fn`] assume_tac
+    deadStoreElimRefPropsTheory.dse_ref_function_space_block_origin >>
+  conj_tac
+  >- (gvs[fn_labels_def, LIST_REL_EL_EQN] >>
+      simp[LIST_EQ_REWRITE, EL_MAP]) >>
+  simp[fn_insts_def, MEM_fn_insts_blocks_iff] >> rpt strip_tac >>
+  drule_all LIST_REL_MEM_IMP >> simp[] >> strip_tac >>
+  qpat_x_assum `LIST_REL _ _ fn.fn_blocks` kall_tac >>
+  rename1 `MEM srcbb fn.fn_blocks` >>
+  drule_all LIST_REL_MEM_IMP >> simp[] >> strip_tac
+  >- (qexists_tac `j` >> simp[] >> metis_tac[]) >>
+  rename1 `MEM src srcbb.bb_instructions` >>
+  qexists_tac `src` >> gvs[passSharedDefsTheory.mk_nop_inst_def, inst_value_operands_def] >>
+  metis_tac[]
 QED
 
 (* concretizeStepShape.concretize_positions_other_opcode: every instruction
