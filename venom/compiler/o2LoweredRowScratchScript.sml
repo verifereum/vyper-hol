@@ -2198,7 +2198,7 @@ Finalise ru_padded_run_visits
 
 
 Triviality ru_full_pad:
-  !es src. ?rs. gas_event_pad del es src rs /\
+  !es:(string # num) list. !src. ?rs. gas_event_pad del es src rs /\
                 LENGTH rs = LENGTH (FILTER (\e. ~del e) es)
 Proof
   Induct >- (gen_tac >> qexists_tac `[]` >> simp[gas_event_pad_def]) >>
@@ -2261,6 +2261,65 @@ Proof
   strip_tac >> simp[venom_state_component_equality]
 QED
 
+
+Triviality ru_filter_take_le:
+  !xs n. LENGTH (FILTER P (TAKE n xs)) <= LENGTH (FILTER P xs)
+Proof
+  Induct >> simp[] >> rpt gen_tac >> Cases_on `n` >> simp[] >>
+  Cases_on `P h` >> simp[]
+QED
+
+Triviality ru_cut_visit:
+  ^(visit_cut ``MIN n N:num`` ``xs:list_visit list`` ``ys:list_visit list``) /\
+  j < LENGTH xs /\ LENGTH (FILTER ^gas_visit (TAKE j xs)) = n /\
+  LENGTH (FILTER ^gas_visit ys) = N ==>
+  n <= N /\ j < LENGTH ys /\ TAKE (SUC j) xs = TAKE (SUC j) ys
+Proof
+  disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
+  `n <= N` by
+    (Cases_on `n <= N` >> simp[] >>
+     qpat_x_assum `?pre a b. _`
+       (qx_choosel_then [`pre`,`a`,`b`] (map_every assume_tac o CONJUNCTS)) >>
+     `LENGTH (FILTER ^gas_visit (pre:list_visit list)) <= N` by
+       (qpat_x_assum `LENGTH (FILTER _ ys) = N` mp_tac >>
+        simp[FILTER_APPEND_DISTRIB]) >>
+     `MIN n N = N` by simp[MIN_DEF] >>
+     `a = [] /\ b = []` by metis_tac[NOT_LESS_EQUAL] >>
+     `xs = ys` by fs[] >>
+     `LENGTH (FILTER ^gas_visit (TAKE j xs)) <= LENGTH (FILTER ^gas_visit xs)` by irule ru_filter_take_le >>
+     gvs[]) >>
+  simp[] >> irule cut_covers_visit >> conj_tac >- first_assum ACCEPT_TAC >>
+  qexists_tac `MIN n N` >> conj_tac >- first_assum ACCEPT_TAC >> simp[MIN_DEF]
+QED
+
+Triviality ru_cut_pad:
+  ^(conjs [closed ``ok:venom_state -> bool``,
+     padded_where ``ok:venom_state -> bool`` removed_by ``X:venom_context`` ``f:ir_function`` s rs]) /\
+  ok u /\ u.vs_gas_readings = DROP n rs /\
+  es = gas_events_blocks fuel X f s /\
+  N = LENGTH (FILTER (\e. ~^removed_by e) es) /\
+  gas_event_pad ^removed_by es s.vs_gas_readings rs0 ==>
+  gas_prefix (MIN n N) rs = gas_prefix (MIN n N) rs0
+Proof
+  strip_tac >>
+  `?m. m <= LENGTH es /\
+       LENGTH (FILTER (\e. ~^removed_by e) (TAKE m es)) = MIN n N` by
+    (irule ru_kept_prefix_length >> simp[]) >>
+  `ok (u with vs_gas_readings := DROP (MIN n N) rs)` by
+    (qpat_assum `!v u. ok u /\ _ ==> ok v` irule >>
+     qexists_tac `u` >> simp[LENGTH_DROP,MIN_DEF]) >>
+  `gas_event_pad ^removed_by (TAKE m es) s.vs_gas_readings rs` by
+    (qpat_assum `!fuel m u. _ ==> gas_event_pad _ _ _ _`
+       (qspecl_then [`fuel`,`m`,`u with vs_gas_readings := DROP (MIN n N) rs`] mp_tac) >>
+     gvs[]) >>
+  `gas_event_pad ^removed_by (TAKE m es) s.vs_gas_readings rs0` by
+    (irule gas_event_pad_prefix >> qexists_tac `es` >> simp[IS_PREFIX_APPEND] >>
+     metis_tac[TAKE_DROP]) >>
+  qpat_assum `gas_event_pad ^removed_by (TAKE m es) s.vs_gas_readings rs` (fn th1 =>
+    qpat_assum `gas_event_pad ^removed_by (TAKE m es) s.vs_gas_readings rs0`
+      (mp_tac o MATCH_MP (SPEC_ALL ru_pad_prefix_unique) o CONJ th1)) >> simp[]
+QED
+
 (* Reader: ru_access_pairing, with ru_exempt_kept below, keep2_state_agrees
    and the suffix arithmetic (gas_event_pad_append, gas_event_pad_kept_prefix,
    frag_replay_count).
@@ -2290,7 +2349,106 @@ Theorem ru_visit_pullback:
                TAKE (LENGTH pre + n) (gas_events_blocks l X f s) =
                  pre ++ TAKE n (gas_events_blocks k X h cs))
 Proof
-  cheat
+  strip_tac >> rpt gen_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `f' = remove_unused_function_with remove_unused_keep_alloca_op f` by metis_tac[ru45_actual_pass] >>
+  `wf_function f /\ fn_inst_wf f /\ first_block_no_phi f` by fs[o2PassContractTheory.o1_fn_shape_at_def] >>
+  `fn_entry_label f = fn_entry_label f'` by metis_tac[ru_function_entry_label] >>
+  `fn_entry_state f' (s with vs_gas_readings := rs)` by fs[fn_entry_state_def] >>
+  `(!bb. lookup_block s.vs_current_bb f.fn_blocks = SOME bb ==> ?sp. eval_phis s bb.bb_instructions = OK sp) /\
+   (!j z. enters_block f s z /\ active_inst f j z ==> frame_reach X f s j z)` by metis_tac[ru_entry_reach] >>
+  qabbrev_tac `es = gas_events_blocks fuel' X f s` >>
+  qabbrev_tac `N = LENGTH (FILTER (\e. ~^removed_by e) es)` >>
+  `?rs0. gas_event_pad ^removed_by es s.vs_gas_readings rs0 /\ LENGTH rs0 = N` by
+    (mp_tac (Q.SPECL [`es`,`s.vs_gas_readings`] (Q.INST [`del` |-> `^removed_by`] ru_full_pad)) >> simp[Abbr`N`]) >>
+  qabbrev_tac `s0 = s with vs_gas_readings := rs0` >>
+  `fn_entry_state f' s0` by fs[Abbr`s0`,fn_entry_state_def] >>
+  `keep2_state_agrees f f' s s0` by simp[Abbr`s0`,keep2_state_lookup,lookup_var_def] >>
+  `s0.vs_gas_readings = rs0` by simp[Abbr`s0`] >>
+  `gas_events_blocks fuel' X' f' s0 = FILTER (\e. ~^removed_by e) es` by
+    (mp_tac (Q.INST [`C` |-> `X`,`D` |-> `X'`,`fn` |-> `f`,`fn'` |-> `f'`,`root` |-> `s`,
+        `del` |-> `^removed_by`] ru45_run) >>
+     disch_then (qspecl_then [`fuel'`,`s`,`s0`] mp_tac) >>
+     impl_tac >- (simp_tac std_ss [BETA_THM] >> gvs[Abbr`es`]) >> simp[Abbr`es`]) >>
+  qpat_x_assum `f' = remove_unused_function_with _ _`
+    (ASSUME_TAC o ONCE_REWRITE_RULE [GSYM markerTheory.Abbrev_def]) >>
+  qabbrev_tac `xs = dftGasFromListTraceDefs$trace_function fuel' X' f' (s with vs_gas_readings := rs)` >>
+  qabbrev_tac `ys = dftGasFromListTraceDefs$trace_function fuel' X' f' s0` >>
+  `MEM (e,f',i,u) xs /\ FST e = []` by (PairCases_on `e` >> fs[frame_visits_def,MEM_FILTER,Abbr`xs`]) >>
+  `?j. j < LENGTH xs /\ EL j xs = (e,f',i,u)` by metis_tac[MEM_EL] >>
+  qabbrev_tac `n = LENGTH (trace_gas (TAKE j xs))` >>
+  `u.vs_gas_readings = DROP n rs` by
+    (mp_tac (Q.INST [`s` |-> `s with vs_gas_readings := rs`,`fuel` |-> `fuel'`,
+       `X` |-> `X'`,`f` |-> `f'`,`j` |-> `j`] trace_function_visit_count) >>
+     fs[Abbr`n`,Abbr`xs`]) >>
+  `gas_prefix (MIN n N) rs = gas_prefix (MIN n N) rs0` by
+    (mp_tac (Q.INST [`fuel` |-> `fuel'`] ru_cut_pad) >>
+     impl_tac >- (simp_tac std_ss [BETA_THM] >> rpt conj_tac >>
+       TRY (first_assum ACCEPT_TAC) >> fs[Abbr`es`,Abbr`N`]) >> simp[]) >>
+  `LENGTH (trace_gas ys) = N` by
+    (simp[Abbr`ys`,ru_entry_trace] >>
+     REWRITE_TAC[dftGasFromListReadingsTheory.trace_gas_lengths,GSYM gas_events_length] >> fs[Abbr`N`]) >>
+  `n <= N /\ j < LENGTH ys /\
+     TAKE (SUC j) ^(erased ``xs:list_visit list``) =
+     TAKE (SUC j) ^(erased ``ys:list_visit list``)` by
+    (mp_tac (Q.INST [`xs` |-> `^(erased ``xs:list_visit list``)`,
+                     `ys` |-> `^(erased ``ys:list_visit list``)`] ru_cut_visit) >>
+     impl_tac >- (conj_tac >-
+       (mp_tac (Q.INST [`s` |-> `s with vs_gas_readings := rs`,`ys` |-> `rs0`,
+         `n` |-> `MIN n N`,`fuel` |-> `fuel'`,`X` |-> `X'`,`f` |-> `f'`]
+          trace_function_cut_replay) >>
+        simp[Abbr`xs`,Abbr`ys`,Abbr`s0`] >> metis_tac[]) >>
+       PURE_REWRITE_TAC[LENGTH_MAP,GSYM listTheory.MAP_TAKE,erased_gas_count] >>
+       simp[Abbr`n`]) >> simp[LENGTH_MAP]) >>
+  `LENGTH (trace_gas (TAKE j ys)) = n` by
+    (qpat_assum `TAKE (SUC j) _ = _`
+       (mp_tac o AP_TERM ``TAKE j : list_visit list -> list_visit list``) >>
+     simp[listTheory.TAKE_TAKE_MIN,MIN_DEF] >>
+     disch_then (mp_tac o BETA_RULE o AP_TERM ``\vs:list_visit list. LENGTH (FILTER ^gas_visit vs)``) >>
+     PURE_REWRITE_TAC[GSYM listTheory.MAP_TAKE,erased_gas_count] >> simp[Abbr`n`]) >>
+  `^erase_visit (EL j ys) = (e,f',i,u with vs_gas_readings := [])` by
+    (qpat_assum `TAKE (SUC j) _ = _`
+      (mp_tac o Q.AP_TERM `EL j : list_visit list -> list_visit`) >>
+     simp[EL_TAKE,EL_MAP]) >>
+  qabbrev_tac `w = SND (SND (SND (EL j ys)))` >>
+  `EL j ys = (e,f',i,w) /\ w with vs_gas_readings := [] = u with vs_gas_readings := []` by
+    (qpat_x_assum `^erase_visit (EL j ys) = _` mp_tac >>
+     Cases_on `EL j ys` >> rename1 `EL j ys = (a,b)` >> PairCases_on `b` >>
+     simp[Abbr`w`]) >>
+  `MEM (e,f',i,w) (o2DynRootsDefs$frame_visits [] (dftGasFromListTraceDefs$trace_blocks [] 0 fuel' X' f' s0))` by
+    (`MEM (e,f',i,w) ys` by metis_tac[MEM_EL] >>
+     `ys = dftGasFromListTraceDefs$trace_blocks [] 0 fuel' X' f' s0` by
+       simp[Abbr`ys`,ru_entry_trace] >>
+     PairCases_on `e` >> gvs[frame_visits_def,MEM_FILTER]) >>
+  `w.vs_gas_readings = DROP n rs0` by
+    (mp_tac (Q.INST [`s` |-> `s0`,`fuel` |-> `fuel'`,`X` |-> `X'`,`f` |-> `f'`,`j` |-> `j`] trace_function_visit_count) >>
+     fs[Abbr`ys`]) >>
+  mp_tac (Q.INST [`C` |-> `X`,`D` |-> `X'`,`fn` |-> `f`,`fn'` |-> `f'`,`root` |-> `s`,
+      `del` |-> `^removed_by`] ru_padded_run_visits) >>
+  disch_then (qspecl_then [`fuel'`,`s`,`s0`,`0`] mp_tac) >>
+  impl_tac >- gvs[markerTheory.Abbrev_def,Abbr`es`] >>
+  disch_then (qspecl_then [`e`,`i`,`w`] mp_tac) >> simp[] >>
+  disch_then (qx_choosel_then [`d`,`v`,`pre`,`extra`] strip_assume_tac) >>
+  `LENGTH (FILTER (\e. ~^removed_by e) pre) <= N` by
+    (fs[Abbr`N`,Abbr`es`,FILTER_APPEND_DISTRIB] >> decide_tac) >>
+  `n = LENGTH (FILTER (\e. ~^removed_by e) pre)` by
+    (qpat_assum `w.vs_gas_readings = DROP n rs0` (mp_tac o AP_TERM ``LENGTH : (256 word) list -> num``) >>
+     fs[LENGTH_DROP] >> decide_tac) >>
+  qexistsl_tac [`fuel'`,`d`,`v`,`pre`] >>
+  `w = u with vs_gas_readings := w.vs_gas_readings` by fs[venom_state_component_equality] >>
+  `keep2_state_agrees f f' v u` by
+    (qpat_assum `keep2_state_agrees f f' v w` mp_tac >>
+     qpat_assum `w = u with vs_gas_readings := _` (fn th => ONCE_REWRITE_TAC [th]) >>
+     simp[keep2_state_lookup,lookup_var_def]) >>
+  `MEM (d,f,i,v) (o2DynRootsDefs$frame_visits [] (dftGasFromListTraceDefs$trace_function fuel' X f s))` by
+    simp[ru_entry_trace] >>
+  conj_tac >-
+    (simp[] >> qexists_tac `fuel'` >> fs[Abbr`es`,TAKE_LENGTH_APPEND]) >>
+  rpt strip_tac >>
+  qpat_assum `!k. ?l. isPREFIX _ _` (qspec_then `k` strip_assume_tac) >>
+  qexists_tac `l` >>
+  fs[gas_events_step_def,IS_PREFIX_APPEND] >>
+  simp[LENGTH_APPEND,rich_listTheory.TAKE_APPEND2,TAKE_LENGTH_APPEND,listTheory.TAKE_APPEND1]
 QED
 
 (* Reader: the guarded exemption clause of ru_access_pairing, at the visit
