@@ -7,6 +7,8 @@ Ancestors
   vyperTypeSystem supportedTraverseFalse supportedExprTraverse context emitHelper
   callLayoutDefs vyperAST unitShapeDefs list pair venomInst stackPlanTypes
 
+Overload cenv_shape_mode_ok[local] = ``loweringShapeProps$cenv_shape_mode_ok (combin$K T)``
+
 val return_arity_ok = ``\ty ce i.
   is_raw_return_opcode i.inst_opcode ==>
   raw_return_user_arity i = SOME
@@ -82,12 +84,12 @@ Triviality return_arity_lower_condition:
 Proof
   irule regular_step_preserves_return_arity >>
   `expr_shape_root_mode F = (\e. F)` by simp[FUN_EQ_THM, expr_shape_root_mode_def] >>
-  mp_tac (Q.INST [`static` |-> `F`,`internal` |-> `F`,
+  mp_tac (Q.INST [`VP` |-> `K T`, `static` |-> `F`,`internal` |-> `F`,
       `R` |-> `\st. cenv_shape_mode_ok F st ce`,`cfn` |-> `compile_expr`,
       `cenv` |-> `ce`,`e` |-> `condition`,`ty` |-> `BaseT BoolT`]
     (INST_TYPE [alpha |-> ``:type``] lower_value_callback_shape_mode)) >>
   simp[cenv_shape_ok_stable_mode, supported_exists_false,
-       Q.INST [`static` |-> `F`] (cj 1 compile_expr_shape_mode)]
+       Q.INST [`VP` |-> `K T`, `static` |-> `F`] (cj 1 compile_expr_shape_mode)]
 QED
 
 Triviality return_arity_jump:
@@ -100,7 +102,7 @@ Proof
     (emit_inst JMP [Label lbl] []) (\u st. cenv_shape_mode_ok F st ce)` by
     (mp_tac (Q.SPECL [`F`,`compiler_label`,`\st. cenv_shape_mode_ok F st ce`,
         `JMP`,`[Label lbl]`,`[]`]
-        (Q.INST [`static` |-> `F`] shape_step_emit_inst_mode)) >>
+        (Q.INST [`VP` |-> `K T`, `static` |-> `F`] shape_step_emit_inst_mode)) >>
      simp[cenv_shape_ok_stable_mode, label_or_plain_def, is_label_operand_def,
           lowered_inst_mode_ok_def, mk_inst_def, raw_opcode_ok_def, inst_shape_ok_def,
           inst_jump_labels_ok_def, is_terminator_def, is_read0_opcode_def,
@@ -123,7 +125,7 @@ Proof
   strip_tac >> match_mp_tac regular_step_preserves_return_arity >>
   mp_tac (Q.SPECL [`F`,`compiler_label`,`\st. cenv_shape_mode_ok F st ce`,
       `JNZ`,`[test; Label yes; Label no]`,`[]`]
-    (Q.INST [`static` |-> `F`] shape_step_emit_inst_mode)) >>
+    (Q.INST [`VP` |-> `K T`, `static` |-> `F`] shape_step_emit_inst_mode)) >>
   reverse (Cases_on `test`)
   >- simp[shape_mode_step_def, plain_operand_def, is_label_operand_def] >>
   simp[cenv_shape_ok_stable_mode, label_or_plain_def, is_label_operand_def,
@@ -151,7 +153,7 @@ Proof
   match_mp_tac regular_step_preserves_return_arity >>
   ho_match_mp_tac shape_step_fresh_label_sfx_mode >>
   ho_match_mp_tac shape_stable_conj_mode >> simp[cenv_shape_ok_stable_mode] >>
-  mp_tac (Q.SPEC `[test]` (Q.INST [`static` |-> `F`] shape_stable_plain_operands_mode)) >>
+  mp_tac (Q.SPEC `[test]` (Q.INST [`VP` |-> `K T`, `static` |-> `F`] shape_stable_plain_operands_mode)) >>
   simp[]
 QED
 
@@ -245,14 +247,14 @@ Triviality statement_shape_preserves_env:
   cenv_shape_mode_ok F (SND (compile_stmt ce lc ty stmt input)) ce
 Proof
   strip_tac >>
-  mp_tac (Q.INST [`static` |-> `F`] (cj 1 compile_stmt_shape_mode)) >>
+  mp_tac (Q.INST [`VP` |-> `K T`, `static` |-> `F`] (cj 1 compile_stmt_shape_mode)) >>
   simp[expr_shape_root_mode_dynamic, dynamic_raw_stmt_shape, shape_mode_step_def] >>
   disch_then (qspecl_then [`ce`,`lc`,`ty`,`stmt`,`input`,
     `SND (compile_stmt ce lc ty stmt input)`] mp_tac) >>
   Cases_on `compile_stmt ce lc ty stmt input` >> simp[] >>
   strip_tac >>
   mp_tac (SIMP_RULE (srw_ss()) [shape_mode_stable_def]
-    (Q.INST [`static` |-> `F`, `cenv` |-> `ce`] cenv_shape_ok_stable_mode)) >>
+    (Q.INST [`VP` |-> `K T`, `static` |-> `F`, `cenv` |-> `ce`] cenv_shape_ok_stable_mode)) >>
   disch_then (qspecl_then [`ce`,`IS_SOME ce.ce_return_pc`,`compiler_label`,`input`,`r`] mp_tac) >>
   simp[]
 QED
@@ -285,7 +287,7 @@ Proof
   rename1 `declare_stmt_local ce stm input = (body_env,declared)` >>
   simp[comp_ignore_bind_def, comp_bind_def] >>
   drule statement_declaration_return_frame >> strip_tac >>
-  mp_tac (Q.SPECL [`T`,`ce`,`stm`] (Q.INST [`static` |-> `F`]
+  mp_tac (Q.SPECL [`T`,`ce`,`stm`] (Q.INST [`VP` |-> `K T`, `static` |-> `F`]
     declare_stmt_local_shape_mode)) >>
   simp[shape_mode_step_def] >>
   disch_then (qspecl_then [`input`,`body_env`,`declared`] mp_tac) >>
@@ -368,7 +370,7 @@ Triviality typed_return_list_step:
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
   simp[optionTheory.IS_SOME_EXISTS] >> strip_tac >> rpt gen_tac >> strip_tac >>
-  mp_tac (Q.INST [`static` |-> `F`] (cj 2 compile_stmt_shape_mode)) >>
+  mp_tac (Q.INST [`VP` |-> `K T`, `static` |-> `F`] (cj 2 compile_stmt_shape_mode)) >>
   simp[expr_shape_root_mode_dynamic, dynamic_raw_stmt_shape, shape_mode_step_def] >>
   disch_then (qspecl_then [`ce`,`lc`,`if ty = NoneT then BaseT BoolT else ty`,
      `stmts`,`input`,`cut`] mp_tac) >>
@@ -376,7 +378,7 @@ Proof
   conj_tac >- fs[shape_mode_extends_def] >> conj_tac
   >- (
   mp_tac (SIMP_RULE (srw_ss()) [shape_mode_stable_def]
-    (Q.INST [`static` |-> `F`,`cenv` |-> `ce`] cenv_shape_ok_stable_mode)) >>
+    (Q.INST [`VP` |-> `K T`, `static` |-> `F`,`cenv` |-> `ce`] cenv_shape_ok_stable_mode)) >>
   disch_then (qspecl_then [`ce`,`T`,`compiler_label`,`input`,`cut`] mp_tac) >>
   simp[]) >>
   qpat_assum `!next input. type_stmts _ _ _ = SOME next /\ _ ==> _`
@@ -498,7 +500,7 @@ Proof
       >- (rw[lowered_inst_mode_ok_def, lowered_restore_ok_def, raw_opcode_ok_def,
               is_raw_return_opcode_def] >> fs[]) >>
       map_every qx_gen_tac [`body_env`, `exit_lbl`, `incr_lbl`] >> conj_tac
-      >- (match_mp_tac (Q.INST [`static` |-> `F`] (cj 2 compile_stmt_shape_mode)) >>
+      >- (match_mp_tac (Q.INST [`VP` |-> `K T`, `static` |-> `F`] (cj 2 compile_stmt_shape_mode)) >>
           simp[expr_shape_root_mode_dynamic, dynamic_raw_stmt_shape]) >>
       qx_gen_tac `body_st` >> strip_tac >>
       `?retpc. body_env.ce_return_pc = SOME (PtrVar retpc 0)` by
@@ -541,7 +543,7 @@ Proof
       `shape_state locked /\ cenv_shape_mode_ok F locked body_env` by
         (mp_tac (Q.SPECL [`ce`,`params`,`has_buf`,`nr`,`key`,`trans`,
           `view`,`ctor`,`ilen`,`if ty = NoneT then NONE else SOME ty`]
-          (Q.INST [`static` |-> `F`] compile_internal_body_entry_shape_mode)) >>
+          (Q.INST [`VP` |-> `K T`, `static` |-> `F`] compile_internal_body_entry_shape_mode)) >>
          simp[shape_mode_step_def, comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
          disch_then (qspecl_then [`input`,`(env,pc,imm)`,`locked`] mp_tac) >>
          simp[Abbr `locked`, Abbr `body_env`, pairTheory.ELIM_UNCURRY]) >>

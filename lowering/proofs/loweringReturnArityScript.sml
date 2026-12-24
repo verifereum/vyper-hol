@@ -8,6 +8,8 @@ Ancestors
   supportedTraverseFalse unitShapeDefs intCallCallee intCallCalleeInterleavedStatic
   externalEntryShape
 
+Overload cenv_shape_mode_ok[local] = ``loweringShapeProps$cenv_shape_mode_ok (combin$K T)``
+
 Triviality compile_load_tuple_elements_length:
   !types ce base offset st.
     LENGTH (FST (compile_load_tuple_elements ce base types offset st)) =
@@ -182,11 +184,11 @@ Triviality lower_value_return_free_shape:
     (lower_value compile_expr ty_env ty expr) (\v st. plain_operand st v)
 Proof
   `expr_shape_root_mode F = (\e. F)` by simp[FUN_EQ_THM, expr_shape_root_mode_def] >>
-  mp_tac (Q.INST [`R` |-> `\st. T`, `internal` |-> `F`, `static` |-> `F`,
+  mp_tac (Q.INST [`VP` |-> `K T`, `R` |-> `\st. T`, `internal` |-> `F`, `static` |-> `F`,
       `cfn` |-> `compile_expr`, `cenv` |-> `ty_env`, `e` |-> `expr`]
     (INST_TYPE [alpha |-> ``:type``] lower_value_callback_shape_mode)) >>
   asm_simp_tac (srw_ss()) [supported_exists_false, shape_mode_stable_def] >>
-  mp_tac (Q.INST [`static` |-> `F`] (cj 1 compile_expr_shape_mode)) >>
+  mp_tac (Q.INST [`VP` |-> `K T`, `static` |-> `F`] (cj 1 compile_expr_shape_mode)) >>
   simp[supported_exists_false]
 QED
 

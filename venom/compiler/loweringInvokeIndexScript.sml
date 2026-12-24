@@ -38,6 +38,11 @@ Ancestors
   ctorCallFreeABIDecode entryArgPtrs entryStateRel loweringFunctionOpcodes groupedKeywordDecode constSubst publicGetterProps
   loweringRuntimeOpcodes groupedInternalLabels compileUnit entryInternalPrologueAppend intCallPrologueStages intCallPrologueShape stmtSimReturn loweringCreateSource vyperTypeExprResult bodyIntCallDefaultSliceOccurrenceAccessMods
 
+Overload cenv_shape_mode_ok[local] = ``loweringShapeProps$cenv_shape_mode_ok (combin$K T)``
+Overload value_shape_ok[local] = ``loweringShapeProps$value_shape_ok (combin$K T)``
+Overload kwarg_vars_shape_mode[local] = ``loweringShapeProps$kwarg_vars_shape_mode (combin$K T)``
+Overload external_job_shape_mode_ok[local] = ``loweringShapeProps$external_job_shape_mode_ok (combin$K T)``
+
 fun unrestricted_shape th = Q.INST [`VP` |-> `K T`] th;
 
 Triviality emitted_insts_same_blocks:
@@ -113,13 +118,13 @@ Triviality multi_invoke_args_disjoint:
   ^disjoint_invoke_args i
 Proof
   BETA_TAC >> strip_tac >>
-  mp_tac (Q.INST [`static` |-> `F`] compile_alloc_buffer_shape_mode) >>
+  mp_tac (Q.INST [`VP` |-> `K T`, `static` |-> `F`] compile_alloc_buffer_shape_mode) >>
   disch_then (qspecl_then [`bytes`, `F`] mp_tac) >>
   simp[shape_mode_step_def] >>
   disch_then (qspecl_then [`first`, `buf`, `after_return`] mp_tac) >>
   asm_rewrite_tac[] >> strip_tac >>
   `cenv_shape_mode_ok F after_return ce` by
-    (mp_tac (Q.INST [`static` |-> `F`] cenv_shape_ok_stable_mode) >>
+    (mp_tac (Q.INST [`VP` |-> `K T`, `static` |-> `F`] cenv_shape_ok_stable_mode) >>
      simp[shape_mode_stable_def] >> metis_tac[]) >>
   drule_all (BETA_RULE staged_intcall_invoke_operands_disjoint_from_outputs) >>
   disch_then (qspecl_then [`result_count`, `label`] mp_tac) >>
@@ -9448,11 +9453,11 @@ Triviality invoke_return_allocation_shape:
 Proof
   strip_tac >>
   mp_tac (Q.SPECL [`bytes`, `F`]
-    (Q.INST [`static` |-> `F`] compile_alloc_buffer_shape_mode)) >>
+    (Q.INST [`VP` |-> `K T`, `static` |-> `F`] compile_alloc_buffer_shape_mode)) >>
   simp[shape_mode_step_def] >>
   disch_then (qspecl_then [`start`, `buf`, `after_return`] mp_tac) >>
   simp[] >> strip_tac >>
-  mp_tac (Q.SPEC `ce` (Q.INST [`static` |-> `F`] cenv_shape_ok_stable_mode)) >>
+  mp_tac (Q.SPEC `ce` (Q.INST [`VP` |-> `K T`, `static` |-> `F`] cenv_shape_ok_stable_mode)) >>
   simp[shape_mode_stable_def] >> disch_then (qspecl_then [`F`, `compiler_label`, `start`, `after_return`] mp_tac) >>
   simp[]
 QED
@@ -9843,7 +9848,7 @@ Proof
   simp[compile_multi_exprs_def, cenv_shape_ok_stable_mode] >>
   impl_tac
   >- (gen_tac >>
-      mp_tac (Q.SPEC `[v]` (Q.INST [`static` |-> `F`]
+      mp_tac (Q.SPEC `[v]` (Q.INST [`VP` |-> `K T`, `static` |-> `F`]
         loweringShapeRulesTheory.shape_stable_plain_operands_mode)) >> simp[]) >>
   disch_then (qspec_then `es` mp_tac) >>
   impl_tac
@@ -10128,7 +10133,7 @@ Proof
   `cs_extends st body_start /\ shape_state body_start /\
     cenv_shape_mode_ok F body_start inner` by
     (mp_tac (Q.SPECL [`ce`,`params`,`has_rb`,`nr`,`key`,`trans`,`view`,`ctor`,`cap`,`rt`]
-       (Q.INST [`static` |-> `F`] compile_internal_body_entry_shape_mode)) >>
+       (Q.INST [`VP` |-> `K T`, `static` |-> `F`] compile_internal_body_entry_shape_mode)) >>
      asm_simp_tac bool_ss [shape_mode_step_def] >>
      disch_then (qspecl_then [`st`, `(q0,q1,q2)`, `body_start`] mp_tac) >>
      simp[shape_mode_extends_def, Abbr `inner`]) >>
@@ -10207,7 +10212,7 @@ Proof
      strip_tac >> gvs[] >> first_x_assum (qspecl_then [`ce`, `s`, `t`, `st`] mp_tac) >> simp[]) >>
   `cs_extends st declared /\ shape_state declared /\ cenv_shape_mode_ok F declared inner` by
     (mp_tac (Q.SPECL [`IS_SOME ce.ce_return_pc`, `ce`, `h`]
-       (Q.INST [`static` |-> `F`] declare_stmt_local_shape_mode)) >>
+       (Q.INST [`VP` |-> `K T`, `static` |-> `F`] declare_stmt_local_shape_mode)) >>
      PURE_REWRITE_TAC [shape_mode_step_def] >>
      disch_then (qspecl_then [`st`,`inner`,`declared`] mp_tac) >>
      simp[shape_mode_extends_def]) >>
@@ -10221,7 +10226,7 @@ Proof
     (qspecl_then [`h`,`inner`] mp_tac) >> simp[MEM] >> strip_tac >>
   `cs_extends declared head_end /\ shape_state head_end /\ cenv_shape_mode_ok F head_end inner` by
     (mp_tac (Q.SPECL [`inner`,`lc`,`ty`,`h`]
-       (cj 1 (Q.INST [`static` |-> `F`] compile_stmt_shape_mode))) >>
+       (cj 1 (Q.INST [`VP` |-> `K T`, `static` |-> `F`] compile_stmt_shape_mode))) >>
      simp_tac bool_ss [shape_mode_step_def, expr_shape_root_mode_dynamic, dynamic_raw_stmt_shape] >>
      disch_then (qspecl_then [`declared`,`u`,`head_end`] mp_tac) >>
      simp_tac bool_ss [] >>
@@ -10230,7 +10235,7 @@ Proof
      `cs_extends declared head_end` by fs[shape_mode_extends_def] >>
      mp_tac (Q.SPECL [`IS_SOME inner.ce_return_pc`,`compiler_label`,`declared`,`head_end`]
        (BETA_RULE (REWRITE_RULE [shape_mode_stable_def]
-         (Q.SPEC `inner` (Q.INST [`static` |-> `F`] cenv_shape_ok_stable_mode))))) >>
+         (Q.SPEC `inner` (Q.INST [`VP` |-> `K T`, `static` |-> `F`] cenv_shape_ok_stable_mode))))) >>
      simp[]) >>
   qpat_assum `_ ==> !ce. E ce ==> _` mp_tac >>
   impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> rpt gen_tac >> strip_tac >>
@@ -10238,7 +10243,7 @@ Proof
   disch_then (qspec_then `inner` mp_tac) >> simp[] >> strip_tac >>
   `cs_extends head_end next` by
     (mp_tac (Q.SPECL [`inner`,`lc`,`ty`,`ss`]
-       (cj 2 (Q.INST [`static` |-> `F`] compile_stmt_shape_mode))) >>
+       (cj 2 (Q.INST [`VP` |-> `K T`, `static` |-> `F`] compile_stmt_shape_mode))) >>
      simp_tac bool_ss [shape_mode_step_def, expr_shape_root_mode_dynamic, dynamic_raw_stmt_shape] >>
      disch_then (qspecl_then [`head_end`,`()`,`next`] mp_tac) >>
      simp[shape_mode_extends_def]) >>
@@ -10478,7 +10483,7 @@ fun invoke_shape_with_no_invokes first last =
     shaped_invoke_step_from_contained))) >> conj_tac >- first >> last;
 
 val invoke_label_sfx =
-  GEN_ALL (Q.INST [`static` |-> `F`] loweringShapeRulesTheory.shape_step_fresh_label_sfx_mode);
+  GEN_ALL (Q.INST [`VP` |-> `K T`, `static` |-> `F`] loweringShapeRulesTheory.shape_step_fresh_label_sfx_mode);
 
 Triviality shaped_invoke_guarded_jump:
   compiler_label lbl /\ shape_mode_stable F P ==>
@@ -10534,7 +10539,7 @@ Proof
      simp[]) >>
   `shape_mode_stable F (\st. (cenv_shape_mode_ok F st ce /\ loop_ctx_shape_ok lc) /\ plain_operand st cond_op)` by
     (ho_match_mp_tac loweringShapeRulesTheory.shape_stable_conj_mode >> simp[] >>
-     mp_tac (Q.SPEC `[cond_op]` (Q.INST [`static` |-> `F`]
+     mp_tac (Q.SPEC `[cond_op]` (Q.INST [`VP` |-> `K T`, `static` |-> `F`]
        loweringShapeRulesTheory.shape_stable_plain_operands_mode)) >> simp[]) >>
   rule_assum_tac BETA_RULE >>
   invoke_shape_bind `\l st. ((cenv_shape_mode_ok F st ce /\ loop_ctx_shape_ok lc) /\ plain_operand st cond_op) /\ compiler_label l /\ label_sfx "then" l` `yes_lbl`
@@ -10560,7 +10565,7 @@ Proof
       (simp[fixed_emit_no_invoke])) >>
   invoke_shape_bind `\l st. ((cenv_shape_mode_ok F st ce /\ loop_ctx_shape_ok lc) /\ plain_operand st cond_op)` `ignored_lbl`
     (invoke_shape_with_no_invokes
-      (ho_match_mp_tac (GEN_ALL (Q.INST [`static` |-> `F`] loweringShapeRulesTheory.shape_step_new_block_mode)) >> fs[loweringShapeRulesTheory.compiler_label_not_internal])
+      (ho_match_mp_tac (GEN_ALL (Q.INST [`VP` |-> `K T`, `static` |-> `F`] loweringShapeRulesTheory.shape_step_new_block_mode)) >> fs[loweringShapeRulesTheory.compiler_label_not_internal])
       (simp[added_insts_new_block_every])) >>
   invoke_shape_bind `\u st. (cenv_shape_mode_ok F st ce /\ loop_ctx_shape_ok lc)` `u1`
     (ho_match_mp_tac (GEN_ALL (BETA_RULE shaped_invoke_step_conseq)) >>
@@ -10575,7 +10580,7 @@ Proof
     (ho_match_mp_tac (GEN_ALL (BETA_RULE shaped_invoke_guarded_jump)) >> simp[]) >>
   invoke_shape_bind `\l st. (cenv_shape_mode_ok F st ce /\ loop_ctx_shape_ok lc)` `ignored_lbl2`
     (invoke_shape_with_no_invokes
-      (ho_match_mp_tac (GEN_ALL (Q.INST [`static` |-> `F`] loweringShapeRulesTheory.shape_step_new_block_mode)) >> simp[loweringShapeRulesTheory.compiler_label_not_internal])
+      (ho_match_mp_tac (GEN_ALL (Q.INST [`VP` |-> `K T`, `static` |-> `F`] loweringShapeRulesTheory.shape_step_new_block_mode)) >> simp[loweringShapeRulesTheory.compiler_label_not_internal])
       (simp[added_insts_new_block_every])) >>
   invoke_shape_bind `\u st. (cenv_shape_mode_ok F st ce /\ loop_ctx_shape_ok lc)` `u3`
     (mp_tac (BETA_RULE (Q.INST [
@@ -10592,7 +10597,7 @@ Proof
   IF_CASES_TAC
   >- (invoke_shape_bind `\l st. (cenv_shape_mode_ok F st ce /\ loop_ctx_shape_ok lc)` `ignored_lbl3`
         (invoke_shape_with_no_invokes
-          (ho_match_mp_tac (GEN_ALL (Q.INST [`static` |-> `F`] loweringShapeRulesTheory.shape_step_new_block_mode)) >>
+          (ho_match_mp_tac (GEN_ALL (Q.INST [`VP` |-> `K T`, `static` |-> `F`] loweringShapeRulesTheory.shape_step_new_block_mode)) >>
            simp[shape_mode_stable_def,loweringShapeRulesTheory.compiler_label_not_internal])
           (simp[added_insts_new_block_every])) >>
       simp[shape_mode_step_def, comp_return_def, shape_extends_refl_mode, added_insts_empty]) >>
@@ -10952,7 +10957,7 @@ fun fold_invoke_frame name =
       in PURE_REWRITE_TAC [GSYM (GEN state def)] end);
 
 fun plain_invoke_frame_tac ops =
-  mp_tac (Q.SPEC ops (Q.INST [`static` |-> `F`]
+  mp_tac (Q.SPEC ops (Q.INST [`VP` |-> `K T`, `static` |-> `F`]
     loweringShapeRulesTheory.shape_stable_plain_operands_mode)) >> simp[];
 
 fun collection_element_store_tac () =
@@ -10963,7 +10968,7 @@ fun collection_element_store_tac () =
   invoke_shape_bind `\dst st. BeforeAdd st /\ plain_operand st dst` `dst`
     (invoke_shape_with_no_invokes
       (irule loweringShapeRulesTheory.shape_step_conseq_mode >>
-       irule_at Any (Q.INST [`static` |-> `F`] loweringShapePropsTheory.shape_step_emit_op_plain_mode) >>
+       irule_at Any (Q.INST [`VP` |-> `K T`, `static` |-> `F`] loweringShapePropsTheory.shape_step_emit_op_plain_mode) >>
        qexists_tac `BeforeAdd` >>
        simp[Abbr `BeforeAdd`, Abbr `P`, lowered_inst_mode_ok_def,
          mk_inst_def, unitShapeDefsTheory.raw_opcode_ok_def, unitShapeDefsTheory.inst_shape_ok_def,
@@ -11189,7 +11194,7 @@ Proof
     disch_then (qspecl_then [`start`,`v`,`target_st`] mp_tac) >>
     asm_simp_tac bool_ss [] >> strip_tac >>
     asm_rewrite_tac [] >>
-    mp_tac (Q.SPEC `ce` (Q.INST [`static` |-> `F`] cenv_shape_ok_stable_mode)) >>
+    mp_tac (Q.SPEC `ce` (Q.INST [`VP` |-> `K T`, `static` |-> `F`] cenv_shape_ok_stable_mode)) >>
     simp[shape_mode_stable_def] >>
     disch_then (qspecl_then [`internal`,`compiler_label`,`start`,`target_st`] mp_tac) >>
     simp[]) >>
@@ -12270,7 +12275,7 @@ Proof
       (irule (BETA_RULE (Q.SPECL [`internal`,`compiler_label`,
           `\st. ResultFrame st /\ plain_operand st then_op`,`ASSIGN`,
           `[then_op]`,`[result_var]`]
-          (Q.INST [`static` |-> `F`] loweringShapePropsTheory.shape_step_emit_inst_guarded_mode))) >>
+          (Q.INST [`VP` |-> `K T`, `static` |-> `F`] loweringShapePropsTheory.shape_step_emit_inst_guarded_mode))) >>
        simp[label_or_plain_def, Abbr `ResultFrame`, Abbr `CondFrame`, mk_inst_def,
          lowered_inst_mode_ok_def, unitShapeDefsTheory.raw_opcode_ok_def, unitShapeDefsTheory.inst_shape_ok_def, unitShapeDefsTheory.label_positions_ok_def,
          inst_jump_labels_ok_def, unitShapeDefsTheory.is_read0_opcode_def, is_terminator_def, is_param_opcode_def,
@@ -12295,7 +12300,7 @@ Proof
       (irule (BETA_RULE (Q.SPECL [`internal`,`compiler_label`,
           `ThenFrame`,`JMP`,
           `[Label then_exit]`,`[] : string list`]
-          (Q.INST [`static` |-> `F`] loweringShapePropsTheory.shape_step_emit_inst_guarded_mode))) >>
+          (Q.INST [`VP` |-> `K T`, `static` |-> `F`] loweringShapePropsTheory.shape_step_emit_inst_guarded_mode))) >>
        simp[label_or_plain_def, jump_label_ok_def, mk_inst_def, lowered_inst_mode_ok_def,
          unitShapeDefsTheory.raw_opcode_ok_def, unitShapeDefsTheory.inst_shape_ok_def,
          unitShapeDefsTheory.label_positions_ok_def, inst_jump_labels_ok_def,
@@ -12405,7 +12410,7 @@ Proof
   >- (irule loweringShapeRulesTheory.shape_step_conseq_mode >>
       irule_at Any (BETA_RULE (Q.SPECL [`internal`,`compiler_label`,`P`,
         `ADD`,`[src; Lit 32w]`]
-        (Q.INST [`static` |-> `F`] loweringShapePropsTheory.shape_step_emit_op_guarded_mode))) >>
+        (Q.INST [`VP` |-> `K T`, `static` |-> `F`] loweringShapePropsTheory.shape_step_emit_op_guarded_mode))) >>
       qexists_tac `P` >>
       simp[Abbr `P`, label_or_plain_def, lowered_inst_mode_ok_def, mk_inst_def,
         unitShapeDefsTheory.raw_opcode_ok_def, unitShapeDefsTheory.inst_shape_ok_def,
@@ -13099,7 +13104,7 @@ Proof
   invoke_shape_with_no_invokes
     (irule loweringShapePropsTheory.shape_step_frame_from_mode >>
      irule_at Any (Q.SPECL [`ce`,`vv`,`internal`]
-       (Q.INST [`static` |-> `F`] unwrap_value_shape_mode)) >>
+       (Q.INST [`VP` |-> `K T`, `static` |-> `F`] unwrap_value_shape_mode)) >>
      qexists_tac `\st. cenv_shape_mode_ok F st ce` >>
      simp[cenv_shape_ok_stable_mode])
     (BETA_TAC >> simp[ci_mono_unwrap_value, staging_steps_no_invoke,
@@ -13786,7 +13791,7 @@ fun bool_emit_tac frame opc ops outs rules =
   CONV_TAC (DEPTH_CONV ETA_CONV) >> conj_tac
   >- (irule (CONV_RULE (DEPTH_CONV ETA_CONV) (full_beta (Q.SPECL
        [`internal`, `compiler_label`, frame, opc, ops, outs]
-       (Q.INST [`static` |-> `F`] loweringShapePropsTheory.shape_step_emit_inst_guarded_mode)))) >>
+       (Q.INST [`VP` |-> `K T`, `static` |-> `F`] loweringShapePropsTheory.shape_step_emit_inst_guarded_mode)))) >>
       simp (label_or_plain_def :: jump_label_ok_def :: unitShapeDefsTheory.operand_case_not_label ::
         scalar_emission_shape_rules @ rules)) >>
   rpt gen_tac >> strip_tac >>
@@ -13893,7 +13898,7 @@ Proof
     (conj_tac
      >- (match_mp_tac (full_beta (Q.SPECL
           [`internal`, `compiler_label`, `\st. cenv_shape_mode_ok F st ce`]
-          (Q.INST [`static` |-> `F`] loweringShapeRulesTheory.shape_step_fresh_var_mode))) >>
+          (Q.INST [`VP` |-> `K T`, `static` |-> `F`] loweringShapeRulesTheory.shape_step_fresh_var_mode))) >>
          simp[cenv_shape_ok_stable_mode]) >>
      metis_tac[added_insts_fresh_var_every, SND]) >>
   qabbrev_tac `Live = \st. cenv_shape_mode_ok F st ce /\ plain_operand st (Var result)` >>
@@ -13975,7 +13980,7 @@ Proof
 QED
 
 val values_frame_stable =
-  Q.INST [`static` |-> `F`] loweringShapePropsTheory.value_shape_ok_stable_mode;
+  Q.INST [`VP` |-> `K T`, `static` |-> `F`] loweringShapePropsTheory.value_shape_ok_stable_mode;
 
 fun create_ctor_args_cut frame vals assembly =
   invoke_shape_bind ([QUOTE "\\vs st. "] @ frame @
@@ -14143,7 +14148,7 @@ Proof
     invoke_shape_bind `\ptr st. EnvFrame st /\ plain_operand st ptr` `args_ptr`
       (invoke_shape_with_no_invokes
         (irule loweringShapePropsTheory.shape_step_frame_from_mode >>
-         irule_at Any (Q.INST [`static` |-> `F`] unwrap_value_shape_mode) >>
+         irule_at Any (Q.INST [`VP` |-> `K T`, `static` |-> `F`] unwrap_value_shape_mode) >>
          qexists_tac `EnvFrame` >> simp[Abbr `EnvFrame`])
         (simp[ci_mono_unwrap_value, staging_steps_no_invoke, no_invoke_steps_imply_contained])) >>
     extend_plain_invoke_frame `EnvFrame` `args_ptr` `PtrFrame` >>
@@ -14937,7 +14942,7 @@ Triviality tuple_store_single_shaped_invokes:
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >> conj_tac
   >- (mp_tac (Q.SPECL [`[sty]`,`[BaseTarget bt]`,`[value]`,`ce`,`internal`]
-        (Q.INST [`static` |-> `F`] loweringShapePropsTheory.compile_tuple_store_all_shape_mode)) >>
+        (Q.INST [`VP` |-> `K T`, `static` |-> `F`] loweringShapePropsTheory.compile_tuple_store_all_shape_mode)) >>
       simp[expr_shape_root_mode_dynamic, dynamic_raw_expr_shape]) >>
   rpt gen_tac >> strip_tac >>
   qabbrev_tac `m = compile_tuple_store_all ce [sty] [BaseTarget bt] [value]` >>
@@ -15014,7 +15019,7 @@ Proof
   `shape_mode_step F internal compiler_label Frame
     (emit_void INVALID []) (\u st. Frame st)` by
     (mp_tac (Q.SPECL [`internal`,`compiler_label`,`Frame`,`INVALID`,`[]`]
-       (Q.INST [`static` |-> `F`] loweringShapeRulesTheory.shape_step_emit_void_mode)) >>
+       (Q.INST [`VP` |-> `K T`, `static` |-> `F`] loweringShapeRulesTheory.shape_step_emit_void_mode)) >>
      simp (ETA_AX :: scalar_emission_shape_rules)) >>
   ho_match_mp_tac (GEN_ALL (full_beta shape_guarded_invoke_bind)) >>
   qexistsl_tac [`internal`, `\u st. Frame st`] >>
@@ -15410,7 +15415,7 @@ Proof
   reverse conj_tac
   >- (ho_match_mp_tac shape_step_emit_op_under_mode >>
       conj_tac >-
-        (qspec_then `[mid]` mp_tac (Q.INST [`static` |-> `F`]
+        (qspec_then `[mid]` mp_tac (Q.INST [`VP` |-> `K T`, `static` |-> `F`]
            loweringShapeRulesTheory.shape_stable_plain_operands_mode) >> simp[]) >>
       simp[lowered_inst_mode_ok_def, unitShapeDefsTheory.raw_opcode_ok_def,
         unitShapeDefsTheory.inst_shape_ok_def, unitShapeDefsTheory.label_positions_ok_def,
@@ -15424,7 +15429,7 @@ Proof
     compiler_label next /\ label_sfx "next" next` >>
   reverse conj_tac
   >- (ho_match_mp_tac invoke_label_sfx >>
-      qspec_then `[mid;test]` mp_tac (Q.INST [`static` |-> `F`]
+      qspec_then `[mid;test]` mp_tac (Q.INST [`VP` |-> `K T`, `static` |-> `F`]
         loweringShapeRulesTheory.shape_stable_plain_operands_mode) >> simp[]) >>
   qx_gen_tac `next` >> BETA_TAC >>
   irule shape_step_pre_fact_mode >>
@@ -15436,7 +15441,7 @@ Proof
   reverse conj_tac
   >- (asm_simp_tac bool_ss [] >> ho_match_mp_tac shape_step_emit_inst_under_mode >>
       conj_tac >-
-        (qspec_then `[mid;test]` mp_tac (Q.INST [`static` |-> `F`]
+        (qspec_then `[mid;test]` mp_tac (Q.INST [`VP` |-> `K T`, `static` |-> `F`]
            loweringShapeRulesTheory.shape_stable_plain_operands_mode) >> simp[]) >>
       simp[lowered_inst_mode_ok_def, unitShapeDefsTheory.raw_opcode_ok_def,
         unitShapeDefsTheory.inst_shape_ok_def, unitShapeDefsTheory.label_positions_ok_def,
@@ -15449,7 +15454,7 @@ Proof
   conj_tac
   >- (gen_tac >> BETA_TAC >> irule loweringShapeRulesTheory.shape_step_return_mode >> simp[]) >>
   ho_match_mp_tac loweringShapeRulesTheory.shape_step_new_block_mode >> simp[] >>
-  qspec_then `[mid;test]` mp_tac (Q.INST [`static` |-> `F`]
+  qspec_then `[mid;test]` mp_tac (Q.INST [`VP` |-> `K T`, `static` |-> `F`]
     loweringShapeRulesTheory.shape_stable_plain_operands_mode) >> simp[]
 QED
 
@@ -15483,7 +15488,7 @@ Proof
   impl_tac >| [ALL_TAC, simp_tac bool_ss []] >>
   conj_tac
   >- (irule loweringShapeRulesTheory.shape_step_conseq_mode >>
-      irule_at Any (Q.INST [`static` |-> `F`] loweringShapeRulesTheory.shape_step_frame_mode) >>
+      irule_at Any (Q.INST [`VP` |-> `K T`, `static` |-> `F`] loweringShapeRulesTheory.shape_step_frame_mode) >>
       qexistsl_tac [`R`, `\next st. plain_operand st mid /\ compiler_label next`,
         `\st. plain_operand st mid`, `jump_label_ok`] >>
       simp[full_beta selector_body_prefix_shape]) >>
@@ -15530,7 +15535,7 @@ Proof
   irule shape_step_pre_fact_mode >> qexists_tac `compiler_label next` >>
   conj_tac >- simp[] >> strip_tac >> asm_simp_tac bool_ss [] >>
   `shape_mode_stable F (\st. plain_operand st mid)` by
-    (qspec_then `[mid]` mp_tac (Q.INST [`static` |-> `F`]
+    (qspec_then `[mid]` mp_tac (Q.INST [`VP` |-> `K T`, `static` |-> `F`]
       loweringShapeRulesTheory.shape_stable_plain_operands_mode) >> simp[]) >>
   irule loweringShapeRulesTheory.shape_step_bind_mode >>
   qexists_tac `\u st. plain_operand st mid` >>
@@ -15540,7 +15545,7 @@ Proof
       qexists_tac `\u st. plain_operand st mid` >>
       conj_tac >- (gen_tac >> BETA_TAC >> irule loweringShapeRulesTheory.shape_step_return_mode >> simp[]) >>
       ho_match_mp_tac loweringShapeRulesTheory.shape_step_new_block_mode >> simp[jump_label_ok_def]) >>
-  drule (Q.INST [`static` |-> `F`] loweringShapeRulesTheory.shape_step_frame_mode) >>
+  drule (Q.INST [`VP` |-> `K T`, `static` |-> `F`] loweringShapeRulesTheory.shape_step_frame_mode) >>
   disch_then (qspec_then `\st. plain_operand st mid` mp_tac) >>
   simp[combinTheory.K_THM]
 QED
@@ -15615,7 +15620,7 @@ Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
   conj_tac
   >- (mp_tac (Q.SPECL [`F`, `jump_label_ok`, `\st. T`, `"fallback"`]
-        (Q.INST [`static` |-> `F`] loweringShapeRulesTheory.shape_step_fresh_label_sfx_mode)) >>
+        (Q.INST [`VP` |-> `K T`, `static` |-> `F`] loweringShapeRulesTheory.shape_step_fresh_label_sfx_mode)) >>
       simp[shape_mode_stable_def]) >>
   conj_tac >- simp[added_insts_fresh_label_every] >>
   qx_gen_tac `fallback_lbl` >>
@@ -15693,7 +15698,7 @@ Proof
       conj_tac >- simp[] >>
       qx_gen_tac `inner` >> strip_tac >> conj_tac
       >- (mp_tac (Q.SPECL [`inner`, `NoLoop`, `case rt of NONE => BaseT BoolT | SOME ty => ty`, `ss`]
-            (cj 2 (Q.INST [`static` |-> `F`] compile_stmt_shape_mode))) >>
+            (cj 2 (Q.INST [`VP` |-> `K T`, `static` |-> `F`] compile_stmt_shape_mode))) >>
           simp[expr_shape_root_mode_dynamic, dynamic_raw_stmt_shape, loop_ctx_shape_ok_def]) >>
       rpt gen_tac >> strip_tac >>
       qpat_assum `!ce lc rt ss func. _`
@@ -15896,12 +15901,12 @@ Proof
   irule loweringShapeRulesTheory.shape_step_bind_mode >>
   qexists_tac `\cv st. plain_operand st cv` >> reverse conj_tac
   >- (mp_tac (Q.SPECL [`F`, `\st. T`, `CALLVALUE`, `[]`]
-        (Q.INST [`static` |-> `F`] loweringShapePropsTheory.shape_step_emit_op_plain_mode)) >>
+        (Q.INST [`VP` |-> `K T`, `static` |-> `F`] loweringShapePropsTheory.shape_step_emit_op_plain_mode)) >>
       simp (shape_mode_stable_def :: scalar_emission_shape_rules)) >>
   qx_gen_tac `cv` >> BETA_TAC >> irule loweringShapeRulesTheory.shape_step_bind_mode >>
   qexists_tac `\v st. plain_operand st v` >> reverse conj_tac
   >- (mp_tac (Q.SPECL [`F`, `\st. T`, `ISZERO`, `[cv]`]
-        (Q.INST [`static` |-> `F`] loweringShapePropsTheory.shape_step_emit_op_plain_mode)) >>
+        (Q.INST [`VP` |-> `K T`, `static` |-> `F`] loweringShapePropsTheory.shape_step_emit_op_plain_mode)) >>
       simp (shape_mode_stable_def :: scalar_emission_shape_rules)) >>
   qx_gen_tac `v` >> BETA_TAC >>
   mp_tac (Q.INST [`static` |-> `F`, `internal` |-> `F`, `R` |-> `\st. T`,
@@ -16225,7 +16230,7 @@ Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
   conj_tac
   >- (irule loweringShapePropsTheory.shape_step_frame_from_mode >>
-      irule_at Any (Q.INST [`static` |-> `F`] compile_init_kwargs_shape_mode) >>
+      irule_at Any (Q.INST [`VP` |-> `K T`, `static` |-> `F`] compile_init_kwargs_shape_mode) >>
       qexists_tac `\st. cenv_shape_mode_ok F st ce /\ kwarg_vars_shape_mode F st vars` >>
       CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
       simp[kwarg_vars_shape_dynamic_operands, loweringShapeRulesTheory.shape_stable_conj_mode,
@@ -16299,7 +16304,7 @@ Proof
       pop_assum (PURE_REWRITE_TAC o single o GSYM o
         PURE_REWRITE_RULE [comp_ignore_bind_def]) >>
       irule loweringShapeRulesTheory.shape_step_conseq_mode >>
-      irule_at Any (Q.INST [`static` |-> `F`] loweringShapeRulesTheory.shape_step_frame_mode) >>
+      irule_at Any (Q.INST [`VP` |-> `K T`, `static` |-> `F`] loweringShapeRulesTheory.shape_step_frame_mode) >>
       qexistsl_tac [`\st. plain_operand st mid /\ kwarg_vars_shape_mode F st vars`,
         `\u:unit st. T`, `\st. plain_operand st mid /\ kwarg_vars_shape_mode F st vars`,
         `jump_label_ok`] >>
@@ -16312,7 +16317,7 @@ Proof
       ho_match_mp_tac (Q.INST [`static` |-> `F`]
         loweringShapeRulesTheory.shape_stable_conj_mode) >>
       conj_tac >| [ALL_TAC, first_assum ACCEPT_TAC] >>
-      mp_tac (Q.SPEC `[mid]` (Q.INST [`static` |-> `F`]
+      mp_tac (Q.SPEC `[mid]` (Q.INST [`VP` |-> `K T`, `static` |-> `F`]
         loweringShapeRulesTheory.shape_stable_plain_operands_mode)) >> simp[]) >>
   conj_tac
   >- (match_mp_tac (full_beta (Q.INST
@@ -16462,7 +16467,7 @@ Proof
   rename1 `ExternalDefaults common entries specs off` >>
   fs[external_group_shape_mode_ok_def] >>
   `shape_mode_stable F (\st. plain_operand st mid)` by
-    (mp_tac (Q.SPEC `[mid]` (Q.INST [`static` |-> `F`]
+    (mp_tac (Q.SPEC `[mid]` (Q.INST [`VP` |-> `K T`, `static` |-> `F`]
       loweringShapeRulesTheory.shape_stable_plain_operands_mode)) >> simp[]) >>
   PURE_ONCE_REWRITE_TAC [compile_external_groups_def] >>
   PURE_REWRITE_TAC [comp_ignore_bind_def] >>
@@ -16474,7 +16479,7 @@ Proof
   BETA_TAC >>
   conj_tac
   >- (irule loweringShapePropsTheory.shape_step_frame_from_mode >>
-      irule_at Any (Q.INST [`static` |-> `F`] compile_create_kwarg_allocas_shape_mode) >>
+      irule_at Any (Q.INST [`VP` |-> `K T`, `static` |-> `F`] compile_create_kwarg_allocas_shape_mode) >>
       qexists_tac `\st. plain_operand st mid` >> simp[]) >>
   conj_tac
   >- (qx_gen_tac `st` >>
@@ -16489,7 +16494,7 @@ Proof
   BETA_TAC >>
   conj_tac
   >- (irule loweringShapeRulesTheory.shape_step_conseq_mode >>
-      irule_at Any (Q.INST [`static` |-> `F`] loweringShapeRulesTheory.shape_step_frame_mode) >>
+      irule_at Any (Q.INST [`VP` |-> `K T`, `static` |-> `F`] loweringShapeRulesTheory.shape_step_frame_mode) >>
       qexistsl_tac [`\st. plain_operand st mid`, `\u:unit st. T`,
         `\st. plain_operand st mid /\ kwarg_vars_shape_mode F st vars`, `jump_label_ok`] >>
       simp[] >> irule loweringShapePropsTheory.compile_group_entries_shape_mode >> simp[]) >>
@@ -16540,8 +16545,8 @@ Proof
   BETA_TAC >>
   conj_tac
   >- (irule loweringShapeRulesTheory.shape_step_conseq_mode >>
-      irule_at Any (Q.INST [`static` |-> `F`] loweringShapeRulesTheory.shape_step_frame_mode) >>
-      irule_at Any (Q.INST [`static` |-> `F`] loweringShapePropsTheory.compile_external_jobs_shape_mode) >>
+      irule_at Any (Q.INST [`VP` |-> `K T`, `static` |-> `F`] loweringShapeRulesTheory.shape_step_frame_mode) >>
+      irule_at Any (Q.INST [`VP` |-> `K T`, `static` |-> `F`] loweringShapePropsTheory.compile_external_jobs_shape_mode) >>
       qexists_tac `\st. EVERY (external_job_shape_mode_ok F st) jobs` >>
       simp_tac bool_ss [EVERY_DEF] >>
       PURE_REWRITE_TAC [shape_mode_stable_def, EVERY_MEM] >> BETA_TAC >>
@@ -16555,7 +16560,7 @@ Proof
       strip_tac >>
       qx_gen_tac `arg` >> strip_tac >>
       mp_tac (Q.SPECL [`internal`, `LP`, `st`, `st'`, `arg`]
-        (Q.INST [`static` |-> `F`] plain_operand_mono_mode)) >>
+        (Q.INST [`VP` |-> `K T`, `static` |-> `F`] plain_operand_mono_mode)) >>
       impl_tac >- asm_simp_tac bool_ss [] >> simp[]) >>
   conj_tac
   >- (Cases_on `job`
@@ -16576,7 +16581,7 @@ Proof
           qexistsl_tac [`F`,`\bb st. T`, `jump_label_ok`] >> BETA_TAC >>
           conj_tac
           >- (irule loweringShapeRulesTheory.shape_step_conseq_mode >>
-              irule_at Any (Q.INST [`static` |-> `F`] loweringShapeRulesTheory.shape_step_new_block_mode) >>
+              irule_at Any (Q.INST [`VP` |-> `K T`, `static` |-> `F`] loweringShapeRulesTheory.shape_step_new_block_mode) >>
               qexistsl_tac [`K T:compile_state -> bool`, `jump_label_ok`] >>
               asm_simp_tac bool_ss [shape_mode_stable_def, combinTheory.K_THM]) >>
           conj_tac >- simp[added_insts_new_block_every] >>
@@ -16602,7 +16607,7 @@ Proof
       BETA_TAC >>
       conj_tac
       >- (irule loweringShapeRulesTheory.shape_step_conseq_mode >>
-          irule_at Any (Q.INST [`static` |-> `F`] loweringShapeRulesTheory.shape_step_new_block_mode) >>
+          irule_at Any (Q.INST [`VP` |-> `K T`, `static` |-> `F`] loweringShapeRulesTheory.shape_step_new_block_mode) >>
           qexistsl_tac [`\st. external_common_shape_mode_ok F common /\ kwarg_vars_shape_mode F st vars`,
             `jump_label_ok`] >>
           simp[external_job_shape_mode_ok_def, kwarg_vars_shape_dynamic_operands,
@@ -16794,7 +16799,7 @@ Proof
   BETA_TAC >>
   conj_tac
   >- (mp_tac (Q.SPECL [`F`, `jump_label_ok`, `\st. T`, `"fallback"`]
-        (Q.INST [`static` |-> `F`] loweringShapeRulesTheory.shape_step_fresh_label_sfx_mode)) >>
+        (Q.INST [`VP` |-> `K T`, `static` |-> `F`] loweringShapeRulesTheory.shape_step_fresh_label_sfx_mode)) >>
       simp[shape_mode_stable_def]) >>
   conj_tac >- simp[added_insts_fresh_label_every] >>
   qx_gen_tac `fallback_lbl` >>
@@ -16836,7 +16841,7 @@ Proof
   BETA_TAC >>
   conj_tac
   >- (irule loweringShapeRulesTheory.shape_step_conseq_mode >>
-      irule_at Any (Q.INST [`static` |-> `F`] loweringShapePropsTheory.compile_external_jobs_shape_mode) >>
+      irule_at Any (Q.INST [`VP` |-> `K T`, `static` |-> `F`] loweringShapePropsTheory.compile_external_jobs_shape_mode) >>
       simp[]) >>
   conj_tac
   >- (qx_gen_tac `st` >> strip_tac >>

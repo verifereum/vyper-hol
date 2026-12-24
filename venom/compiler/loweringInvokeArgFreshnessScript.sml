@@ -5,6 +5,9 @@ Ancestors
   loweringOutputFreshness compilerInstructionSuffix
   unitShapeDefs vyperAST supportedExprTraverse supportedTraverseFalse list rich_list pair
 
+Overload cenv_shape_mode_ok[local] = ``loweringShapeProps$cenv_shape_mode_ok (combin$K T)``
+Overload value_shape_ok[local] = ``loweringShapeProps$value_shape_ok (combin$K T)``
+
 val old_args = ``\st (op : operand). !v. op = Var v ==> not_fresh_at st v``
 
 Triviality emit_multi_op_disjoint_from_old_args:
@@ -42,7 +45,7 @@ Theorem staged_arguments_shape_at_cut:
   input.cs_next_var <= cut.cs_next_var /\ EVERY (plain_operand cut) args
 Proof
   strip_tac >>
-  mp_tac (Q.INST [`static` |-> `F`, `internal` |-> `F`, `cfn` |-> `compile_expr`]
+  mp_tac (Q.INST [`VP` |-> `K T`, `static` |-> `F`, `internal` |-> `F`, `cfn` |-> `compile_expr`]
     compile_stage_intcall_args_shape_mode) >>
   `expr_shape_root_mode F = (\e. F)` by simp[FUN_EQ_THM, expr_shape_root_mode_def] >>
   simp[supported_exists_false, dynamic_expr_argument_shape] >>
