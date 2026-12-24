@@ -55,9 +55,20 @@ val pre_walk = ``
   reachable_fcg_acyclic pre.cu_context (fcg_analyze pre.cu_context) /\
   walk = (prune_unit_fcg_unreachable pre
             (fcg_analyze pre.cu_context)).cu_context /\
+  (!fn. MEM fn unit.cu_context.ctx_functions ==>
+        LENGTH (fn_insts fn) < dimword (:256)) /\
   unit.cu_context.ctx_entry = SOME name /\
   lookup_function name unit.cu_context.ctx_functions = SOME entryfn /\
   fn_entry_label entryfn = SOME lbl``;
+
+(* The room rows of o2_pre_walk_upto. *)
+val inliner_room =
+  let
+    val body = snd (strip_forall (snd (dest_exists
+                 (snd (dest_imp (concl o2_pre_walk_upto))))))
+    fun of_room h = not (free_in ``unit:compilation_unit`` h) andalso
+                    free_in ``pre:compilation_unit`` h
+  in list_mk_conj (filter of_room (strip_conj (fst (dest_imp body)))) end;
 
 (* o2_pre_walk_upto with the callee's starting taint at F in the source's
    clauses, as every reader of its conclusion has it. *)
@@ -65,11 +76,10 @@ Theorem o2_pre_walk_upto_F:
   ^pre_walk ==>
   ?origin:string # num -> string # num.
     !D lo n vs fuel.
-      o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
-      code_layout_valid vs /\ ^source_clauses /\
+      o1_run_state_ok vs /\ ^inliner_room /\ ^source_clauses /\
       n <= LENGTH ^(events ``fuel:num`` ``unit.cu_context`` ``entryfn:ir_function``
                       ``vs:venom_state`` ``lbl:string``) ==>
-      o2_safe_upto D lo n walk vs /\
+      o2_safe_cut D lo n walk vs /\
       ?fuel' fn' lbl'.
         walk.ctx_entry = SOME name /\
         lookup_function name walk.ctx_functions = SOME fn' /\
@@ -94,8 +104,8 @@ Theorem o2_post_prune_cut_lowered_memory:
   ctx_pass_stage rpolicy (CFP_Simple VP_RemoveUnusedVariables) view56 C56 C57 /\
   ctx_pass_stage rpolicy (CFP_Simple VP_SingleUseExpansion) view57 C57 C58 /\
   o1_ctx_shape_at ShapeO2 C56 /\ o1_ctx_shape_at ShapeO2 C57 /\
-  EVERY (o2_fn_row_no_djmp 56) C56.ctx_functions /\
-  EVERY (o2_fn_row_no_djmp 57) C57.ctx_functions /\
+  EVERY (o2_fn_row_djmp_inv 56) C56.ctx_functions /\
+  EVERY (o2_fn_row_djmp_inv 57) C57.ctx_functions /\
   o1_run_state_ok v /\ gas_variant v w /\ ctx_labels_bound C56 v.vs_labels /\
   C56.ctx_entry = SOME name /\
   lookup_function name C56.ctx_functions = SOME fn /\
@@ -165,8 +175,6 @@ Theorem o2_producer_cut_lowered_memory:
   ^pre_walk /\
   o1_source_unit_ok unit /\ unit_entry_no_params unit /\
   unit_defs_reach_uses unit /\ unit_fmp_unsealed unit /\
-  (!fn. MEM fn unit.cu_context.ctx_functions ==>
-        LENGTH (fn_insts fn) < dimword (:256)) /\
   o2_fmp_room_check (2 ** 128) (unit_alloca_budget unit.cu_context)
     unit.cu_context /\
   o2_fmp_room_check o2_dynamic_fmp_reserve
@@ -184,7 +192,7 @@ Theorem o2_producer_cut_lowered_memory:
     stage 0 = walk /\ stage 60 = out.po_unit.cu_context /\
     (!k. k < 60 ==>
        ctx_pass_stage rp (EL k o2_fn_passes)
-         (walk_view_at ShapeO2 o2_fn_row_no_djmp rp (SUC k)
+         (walk_view_at ShapeO2 o2_fn_row_djmp_inv rp (SUC k)
             (DROP (SUC k) o2_fn_passes)) (stage k) (stage (SUC k))) /\
     !gs. ?f extra es.
       MAP project ^source_run = markf gs ++ extra /\

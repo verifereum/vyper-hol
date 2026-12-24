@@ -28,26 +28,35 @@ Ancestors
 
 (* ===== The cut predicate ===== *)
 
-(* src_inv_of F o2_ptr_ok D C vs with its per-state clauses asked only before
-   the n-th reading.  o1_safe_upto is the same over fn_ptr_ok. *)
-Definition o2_safe_upto_def:
-  o2_safe_upto D lo n C vs <=>
+(* src_ok filters the source's states, tgt_ok the target's. *)
+Definition ptr_run_where_def:
+  ptr_run_where src_ok retaint (lo:num) ctx vs <=>
+    lo <= vs.vs_alloca_next /\
+    !stk PG G tn fn inst s.
+      frame_reachable_while retaint (\G tn fn inst s. ~decode_stop G tn fn s)
+        vs ctx stk PG G tn fn inst s /\ src_ok s ==>
+      (ptr_state_ok lo G tn fn inst s \/ decode_stop G tn fn s) /\
+      allocas_from lo s /\
+      (ctx_has_dalloca ctx ==> allocas_below_fmp s)
+End
+
+(* src_inv_of F o2_ptr_ok D C vs with every per-state clause asked only before
+   the n-th reading.  A stage that deletes readings is given two lists that
+   agree on the first n events only, and past them the target may take another
+   branch and allocate more, so no stage can carry a headroom clause over the
+   whole run. *)
+Definition o2_safe_cut_def:
+  o2_safe_cut D lo n C vs <=>
     reserved_intervals_wf C.ctx_global_reserved /\
     EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
     fmp_free_ctx C /\ fixed_region_reserved lo C /\
-    lo <= vs.vs_alloca_next /\
     (?P. EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn))
            C.ctx_functions) /\
-    (!stk PG G tn fn inst s.
-       frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
-         vs C stk PG G tn fn inst s /\ gas_cut n vs s ==>
-       (ptr_state_ok lo G tn fn inst s \/ decode_stop G tn fn s) /\
-       allocas_from lo s /\
-       (ctx_has_dalloca C ==> allocas_below_fmp s)) /\
-    taint_within_upto F D n C vs /\ mem_inv dload_headroom_ok C vs /\
-    (!fn inst s.
-       raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
-       raw_mem_ok C fn inst s /\ dload_offset_ok C fn inst s)
+    ptr_run_where (gas_cut n vs) F lo C vs /\ taint_within_upto F D n C vs /\
+    mem_inv (\ctx fn inst s.
+      gas_cut n vs s ==>
+      raw_mem_ok ctx fn inst s /\ dload_offset_ok ctx fn inst s /\
+      dload_headroom_ok ctx fn inst s) C vs
 End
 
 (* ===== The site facts at 16 and 25 (ii) ===== *)
@@ -81,7 +90,7 @@ val discipline =
 (* o2_stale_run_ok_from_o2_restore before the n-th reading. *)
 Theorem o2_stale_run_upto_of_safe:
   EVERY ^discipline C.ctx_functions /\ o1_ctx_shape_at ShapeO2 C /\
-  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\ o2_safe_upto D lo n C vs ==>
+  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\ o2_safe_cut D lo n C vs ==>
   o2_stale_run_upto n C vs
 Proof
   cheat
@@ -93,7 +102,7 @@ Theorem le_sites_upto_of_safe:
   o1_ctx_shape_at ShapeO2 C /\ EVERY wf_ssa C.ctx_functions /\
   o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\
-  o2_safe_upto D lo n C vs /\ o2_stale_run_upto n C vs /\
+  o2_safe_cut D lo n C vs /\ o2_stale_run_upto n C vs /\
   frame_reachable_while F (\G tn fn inst u. T) vs C stk PG G tn fn inst u /\
   fn_entry_state fn u ==>
   le_sites_upto n vs C fn u
@@ -171,7 +180,7 @@ val source_events = ``
      It is a code antecedent gated by two reviews, the candidates review and
      the separation review: nothing is proved under it before both;
    - the shape at 56: the schedule's;
-   - o2_safe_upto, the entry and n <= LENGTH: o2_pre_walk_upto below;
+   - o2_safe_cut, the entry and n <= LENGTH: o2_pre_walk_upto below;
    - the agreement of the readings: no supplier.  The events path chooses the
      source's list from the target's and must pad it at the deleted events. *)
 val upto_hyps = ``
@@ -188,7 +197,7 @@ val upto_hyps = ``
   LENGTH w.vs_call_ctx.cc_calldata < dimword (:256) /\
   fmp_variant_room (SOME fmp) (all_at C form 56) w /\
   fmp_variant (SOME fmp) vs w /\
-  dead_wf D /\ o2_safe_upto D lo n (all_at C form 0) vs /\
+  dead_wf D /\ o2_safe_cut D lo n (all_at C form 0) vs /\
   C.ctx_entry = SOME name /\
   lookup_function name (all_at C form 0).ctx_functions = SOME fn /\
   fn_entry_label fn = SOME lbl /\
@@ -212,7 +221,7 @@ Proof
   cheat
 QED
 
-(* The guard at 56 (iii).  o2_safe_upto stops at 37: fmp_free_ctx fails after
+(* The guard at 56 (iii).  o2_safe_cut stops at 37: fmp_free_ctx fails after
    FmpLowering.  From there the guard is the lowered row before the k-th
    reading, k the number of kept events: what O1's
    post_fmp_stages_cut_lowered_memory carries.  Reader: the stages at 57 to 60
@@ -240,7 +249,25 @@ QED
    a callee is inlined its body runs with its caller's taint, so the pointer
    and taint clauses are asked at T as well; and the last two clauses are
    inliner_o2_input_memory_ok_at's before the n-th reading.  These four have
-   no supplier at a cut. *)
+   no supplier at a cut.
+
+   The inliner lays a callee's frame inside its caller's and copies its
+   DLOADs, so a state that fits the lowered unit need not fit the walk.
+   inliner_room is what function_inliner_pass_correct_for_guard_at asks of the
+   inliner's output, pre.cu_context, with its two clauses on dynamic
+   allocation asked before the n-th reading.  o1_source_unit_ok,
+   unit_entry_no_params, unit_defs_reach_uses and unit_fmp_unsealed follow
+   from the lowering premise: lower_vyper_runtime_unit_source_unit_ok_mods and
+   lowered_deploy_unit_source_shape_mods, and
+   lower_vyper_runtime_unit_raw_shape_mods and its deploy twin. *)
+val inliner_room = ``
+  inlined_allocas_fit vs (pre:compilation_unit).cu_context /\
+  mem_inv (\ctx fn inst s.
+    gas_cut n vs s ==>
+    dalloca_no_wrap inst s /\
+    s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254 /\
+    (ctx_has_dalloca ctx ==> w2n s.vs_fmp < 2 ** 254)) pre.cu_context vs``;
+
 Theorem o2_pre_walk_upto:
   (if deploy then compileUnit$lower_vyper_deploy_unit_mods mods exps rp runtime_bc
    else compileUnit$lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
@@ -251,13 +278,14 @@ Theorem o2_pre_walk_upto:
   reachable_fcg_acyclic pre.cu_context (fcg_analyze pre.cu_context) /\
   walk = (prune_unit_fcg_unreachable pre
             (fcg_analyze pre.cu_context)).cu_context /\
+  (!fn. MEM fn unit.cu_context.ctx_functions ==>
+        LENGTH (fn_insts fn) < dimword (:256)) /\
   unit.cu_context.ctx_entry = SOME name /\
   lookup_function name unit.cu_context.ctx_functions = SOME entryfn /\
   fn_entry_label entryfn = SOME lbl ==>
   ?origin:string # num -> string # num.
     !D lo n vs fuel.
-      dead_wf D /\ o1_initial_state_ok vs /\
-      vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
+      dead_wf D /\ o1_run_state_ok vs /\ ^inliner_room /\
       o1_safe_upto D lo n unit.cu_context vs /\
       ptr_discipline_upto T lo n unit.cu_context vs /\
       taint_within_upto T D n unit.cu_context vs /\
@@ -273,7 +301,7 @@ Theorem o2_pre_walk_upto:
          cut_safe_decode_read_at fn inst s) /\
       n <= LENGTH (gas_events_blocks fuel unit.cu_context entryfn
                      ^(entry ``vs:venom_state`` ``lbl:string``)) ==>
-      o2_safe_upto D lo n walk vs /\
+      o2_safe_cut D lo n walk vs /\
       ?fuel' fn' lbl'.
         walk.ctx_entry = SOME name /\
         lookup_function name walk.ctx_functions = SOME fn' /\

@@ -26,18 +26,6 @@ val not_stopped = ``\G tn fn (i:instruction) s. ~decode_stop G tn fn s``;
 
 (* ===== The filtered run driver ===== *)
 
-(* src_ok filters the source's states, tgt_ok the target's. *)
-Definition ptr_run_where_def:
-  ptr_run_where src_ok retaint (lo:num) ctx vs <=>
-    lo <= vs.vs_alloca_next /\
-    !stk PG G tn fn inst s.
-      frame_reachable_while retaint (\G tn fn inst s. ~decode_stop G tn fn s)
-        vs ctx stk PG G tn fn inst s /\ src_ok s ==>
-      (ptr_state_ok lo G tn fn inst s \/ decode_stop G tn fn s) /\
-      allocas_from lo s /\
-      (ctx_has_dalloca ctx ==> allocas_below_fmp s)
-End
-
 (* E is the readings conjunct, in both arms. *)
 Definition pullback_or_stopped_where_def:
   pullback_or_stopped_where E retaint Q vs C B stk' PG' G' tn' fn' j t <=>
@@ -218,32 +206,6 @@ QED
 
 (* ===== Safety before the n-th reading ===== *)
 
-(* o2_safe_upto with the headroom clause cut as well.  A stage that deletes
-   readings is given two lists that agree on the first n events only, and
-   past them the target may take another branch and allocate more, so no
-   stage can carry a headroom clause over the whole run.  LowerDload reads
-   the headroom before the cut only, as O1's focus_lowering_cut_bridge
-   does. *)
-Definition o2_safe_cut_def:
-  o2_safe_cut D lo n C vs <=>
-    reserved_intervals_wf C.ctx_global_reserved /\
-    EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-    fmp_free_ctx C /\ fixed_region_reserved lo C /\
-    (?P. EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn))
-           C.ctx_functions) /\
-    ptr_run_where (gas_cut n vs) F lo C vs /\ taint_within_upto F D n C vs /\
-    mem_inv (\ctx fn inst s.
-      gas_cut n vs s ==>
-      raw_mem_ok ctx fn inst s /\ dload_offset_ok ctx fn inst s /\
-      dload_headroom_ok ctx fn inst s) C vs
-End
-
-Theorem o2_safe_cut_of_upto:
-  o2_safe_upto D lo n C vs ==> o2_safe_cut D lo n C vs
-Proof
-  cheat
-QED
-
 (* Whole-run safety is the cut one past the end of the readings, so a stage
    needs one text and not two. *)
 Theorem o2_safe_cut_whole:
@@ -322,7 +284,8 @@ val code_hyps =
   let
     val states = map fst (map dest_var [``vs:venom_state``, ``w:venom_state``])
     fun about_run h = List.exists
-      (fn v => Lib.mem (fst (dest_var v)) ("n" :: "D" :: "name" :: states))
+      (fn v => Lib.mem (fst (dest_var v))
+                 ("n" :: "D" :: "name" :: "fn" :: "lbl" :: states))
       (free_vars h)
   in list_mk_conj (filter (not o about_run) (strip_conj upto_hyps)) end;
 
@@ -348,7 +311,8 @@ QED
    is first extended by zeros, which gas_events_prefix_causal allows.  This
    half has no clause of a stage kind here. *)
 Theorem o2_late_cut:
-  ^code_hyps /\ dead_wf D /\ (^state_hyps) w /\
+  ^code_hyps /\ o2_late_ptr_row (all_at C form 38) /\
+  dead_wf D /\ (^state_hyps) w /\
   "code_end" IN FDOM w.vs_labels /\
   (!ds. MEM ds (sections:data_section list) ==> ds.ds_label IN FDOM w.vs_labels) /\
   LENGTH w.vs_call_ctx.cc_calldata < dimword (:256) /\
