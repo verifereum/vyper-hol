@@ -566,6 +566,221 @@ QED
    f's run on rs, up to a state in ok, is its run on s's own readings.  Read
    for the readings' change at a pass that deletes no GAS, and for a callee of
    RemoveUnused, which has no deleted event. *)
+Triviality replay_prefix_from_pad:
+  ^(conjs [closed ``ok : venom_state -> bool``,
+    padded_where ``ok : venom_state -> bool`` nothing ``X:venom_context``
+        ``f:ir_function`` s rs]) ==>
+  !n fuel u. ok u /\ u.vs_gas_readings = DROP n rs /\
+    n <= LENGTH (gas_events_blocks fuel X f (s with vs_gas_readings := rs)) ==>
+    n <= LENGTH (gas_events_blocks fuel X f s) /\
+    gas_prefix n s.vs_gas_readings = gas_prefix n rs
+Proof
+  strip_tac >> Induct >> simp[] >> rpt gen_tac >> strip_tac >>
+  `ok (u with vs_gas_readings := DROP n rs)` by
+    (first_x_assum irule >> qexists_tac `u` >> simp[LENGTH_DROP] >> decide_tac) >>
+  `n <= LENGTH (gas_events_blocks fuel X f s) /\
+   gas_prefix n s.vs_gas_readings = gas_prefix n rs` by
+    (first_x_assum irule >> conj_tac >- decide_tac >>
+     qexists_tac `u with vs_gas_readings := DROP n rs` >> simp[]) >>
+  `TAKE (SUC n) (gas_events_blocks fuel X f (s with vs_gas_readings := rs)) =
+   TAKE (SUC n) (gas_events_blocks fuel X f s)` by
+    metis_tac[CONJUNCT2 (CONJUNCT2 o2GasEventsCausalTheory.gas_events_prefix_causal)] >>
+  `SUC n <= LENGTH (gas_events_blocks fuel X f s)` by
+    (pop_assum (mp_tac o AP_TERM ``LENGTH : (string # num) list -> num``) >>
+     simp[LENGTH_TAKE_EQ] >> decide_tac) >>
+  `gas_event_pad (\e. F) (TAKE (SUC n) (gas_events_blocks fuel X f s))
+       s.vs_gas_readings rs` by
+    (first_x_assum irule >> simp[LENGTH_TAKE] >> qexists_tac `u` >> simp[]) >>
+  fs[midRu45PaddingTheory.gas_event_pad_kept_prefix,LENGTH_TAKE_EQ] >> gvs[]
+QED
+
+val cursor_events = ``\n X fn u.
+  case lookup_block u.vs_current_bb fn.fn_blocks of
+    NONE => []
+  | SOME bb => gas_events_block n X fn.fn_name bb u ++
+    (case exec_block n X bb u of
+       OK w => if w.vs_halted then [] else gas_events_blocks n X fn w
+     | _ => [])``;
+
+Triviality cursor_events_enter:
+  enters_block f s u ==>
+  ^cursor_events n X f u = gas_events_blocks (SUC n) X f s
+Proof
+  rw[enters_block_def] >>
+  metis_tac[gasEventsTheory.gas_events_blocks_current_entry]
+QED
+
+Triviality cursor_events_mono:
+  n <= m ==> LENGTH (^cursor_events n X f u) <= LENGTH (^cursor_events m X f u)
+Proof
+  strip_tac >> drule gasEventsFuelTheory.gas_events_current_fuel_prefix >>
+  disch_then (qspecl_then [`u`,`f`,`X`] strip_assume_tac) >> simp[]
+QED
+
+Triviality cursor_step_next:
+  ALL_DISTINCT (fn_labels fn) /\ active_inst fn i u /\
+  ~is_terminator i.inst_opcode /\ step_inst k X i u = OK post ==>
+  !n. ?m. gas_count_step k X i u +
+    LENGTH (^cursor_events n X fn (post with vs_inst_idx := SUC u.vs_inst_idx)) <=
+    LENGTH (^cursor_events m X fn u)
+Proof
+  strip_tac >> gen_tac >> qexists_tac `k+n` >>
+  drule_all dftGasToListReachBoundaryTheory.active_inst_lookup_distinct >> strip_tac >>
+  `k <= k+n /\ n <= k+n` by decide_tac >>
+  `step_inst (k+n) X i u = OK post /\
+   gas_events_step (k+n) X fn.fn_name i u = gas_events_step k X fn.fn_name i u` by
+    (mp_tac (Q.SPECL [`k`,`X`,`fn.fn_name`,`i`,`u`,`k+n`]
+       (CONJUNCT1 gasEventsFuelTheory.gas_events_fuel_extension)) >> simp[]) >>
+  drule_all gasEventsFuelTheory.gas_events_current_nonterminator >>
+  simp[GSYM gasEventsTheory.gas_events_length] >> strip_tac >>
+  drule cursor_events_mono >> disch_then (qspecl_then
+    [`post with vs_inst_idx := SUC u.vs_inst_idx`,`fn`,`X`] mp_tac) >> simp[gasEventsTheory.gas_events_length] >> decide_tac
+QED
+
+Triviality cursor_step_block:
+  ALL_DISTINCT (fn_labels fn) /\ active_inst fn i u /\
+  is_terminator i.inst_opcode /\ step_inst k X i u = OK post /\
+  ~post.vs_halted /\ enters_block fn post w ==>
+  !n. ?m. gas_count_step k X i u + LENGTH (^cursor_events n X fn w) <=
+    LENGTH (^cursor_events m X fn u)
+Proof
+  strip_tac >> gen_tac >> qexists_tac `k+SUC n` >>
+  drule_all dftGasToListReachBoundaryTheory.active_inst_lookup_distinct >> strip_tac >>
+  `k <= k+SUC n /\ SUC n <= k+SUC n` by decide_tac >>
+  `step_inst (k+SUC n) X i u = OK post /\
+   gas_events_step (k+SUC n) X fn.fn_name i u = gas_events_step k X fn.fn_name i u` by
+    (mp_tac (Q.SPECL [`k`,`X`,`fn.fn_name`,`i`,`u`,`k+SUC n`]
+       (CONJUNCT1 gasEventsFuelTheory.gas_events_fuel_extension)) >> simp[]) >>
+  `gas_events_block (k+SUC n) X fn.fn_name bb u = gas_events_step k X fn.fn_name i u` by
+    simp[Once gas_events_block_def] >>
+  `exec_block (k+SUC n) X bb u = OK post` by
+    simp[Once venomExecSemanticsTheory.exec_block_def] >>
+  drule cursor_events_enter >> disch_then (qspecl_then [`n`,`X`] assume_tac) >>
+  mp_tac (Q.SPECL [`SUC n`,`X`,`fn`,`post`,`k+SUC n`]
+    (CONJUNCT2 (CONJUNCT2 gasEventsFuelTheory.gas_events_fuel_extension))) >>
+  simp[] >> strip_tac >>
+  simp[GSYM gasEventsTheory.gas_events_length] >> gvs[] >> simp[gasEventsTheory.gas_events_length] >> decide_tac
+QED
+
+Triviality cursor_step_call:
+  ALL_DISTINCT (fn_labels caller) /\ active_inst caller call_i u /\
+  call_i.inst_opcode = INVOKE /\ decode_invoke call_i = SOME (nm,ops) /\
+  lookup_function nm X.ctx_functions = SOME callee /\
+  eval_operands ops u = SOME args /\ setup_callee callee args u = SOME cs /\
+  enters_block callee cs w ==>
+  !n. LENGTH (^cursor_events n X callee w) <= LENGTH (^cursor_events (SUC n) X caller u)
+Proof
+  strip_tac >> gen_tac >>
+  drule_all dftGasToListReachBoundaryTheory.active_inst_lookup_distinct >> strip_tac >>
+  drule cursor_events_enter >> disch_then (qspecl_then [`n`,`X`] assume_tac) >>
+  simp[] >> simp[Once gas_events_block_def,gas_events_step_def] >> CASE_TAC >> simp[] >>
+  CASE_TAC >> simp[] >> CASE_TAC >> simp[]
+QED
+
+Triviality frag_step_gas_replay:
+  step_inst k X i u = OK post /\
+  gas_prefix (gas_count_step k X i u) ys =
+    gas_prefix (gas_count_step k X i u) u.vs_gas_readings ==>
+  post.vs_gas_readings = DROP (gas_count_step k X i u) u.vs_gas_readings /\
+  step_inst k X i (u with vs_gas_readings := ys) =
+    OK (post with vs_gas_readings := DROP (gas_count_step k X i u) ys)
+Proof
+  strip_tac >>
+  mp_tac (Q.SPECL [`k`,`X`,`i`,`u`,`k`,`ys`]
+    removeUnusedGasProofsTheory.remove_unused_step_successful_prefix_threshold) >>
+  simp[] >> Cases_on `step_inst k X i (u with vs_gas_readings := ys)` >>
+  simp[stateEquivTheory.lift_result_def] >> strip_tac >>
+  mp_tac (Q.SPECL [`k`,`X`,`i`,`u`] (CONJUNCT1 gasCountTheory.gas_count_suffix)) >>
+  simp[gasCountTheory.gas_count_suffix_def]
+QED
+
+Triviality frag_replay_count:
+  !X f s0 fn i u. frag_reachable X f s0 fn i u ==>
+  !entry. enters_block f entry s0 /\ ALL_DISTINCT (fn_labels f) /\
+    EVERY (\h. ALL_DISTINCT (fn_labels h)) X.ctx_functions ==>
+  ALL_DISTINCT (fn_labels fn) /\
+  ?m. u.vs_gas_readings = DROP m entry.vs_gas_readings /\
+     (!n. ?fuel. m + LENGTH (^cursor_events n X fn u) <=
+       LENGTH (gas_events_blocks fuel X f entry)) /\
+     (!ys. gas_prefix m ys = gas_prefix m entry.vs_gas_readings ==>
+       frag_reachable X f (s0 with vs_gas_readings := ys) fn i
+         (u with vs_gas_readings := DROP m ys))
+Proof
+  ho_match_mp_tac frag_reachable_ind >> rpt conj_tac >>
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac
+  >- (simp[] >> qexists_tac `0` >>
+      drule concretizeLayoutCutSafeTheory.enters_block_readings >> strip_tac >> simp[] >>
+      conj_tac >- (gen_tac >> qexists_tac `SUC n` >> drule cursor_events_enter >> simp[]) >>
+      simp[dftGasToListReplayTheory.active_inst_gas_update,frag_reachable_start])
+  >- (first_x_assum drule_all >> strip_tac >> simp[] >>
+      rename1 `step_inst k X i u = OK post` >>
+      qabbrev_tac `c = gas_count_step k X i u` >>
+      qexists_tac `m+c` >>
+      `post.vs_gas_readings = DROP c u.vs_gas_readings` by
+        (mp_tac (Q.SPECL [`k`,`X`,`i`,`u`] (CONJUNCT1 gasCountTheory.gas_count_suffix)) >>
+         simp[gasCountTheory.gas_count_suffix_def,Abbr`c`]) >>
+      conj_tac >- simp[rich_listTheory.DROP_DROP_T,arithmeticTheory.ADD_COMM] >>
+      conj_tac
+      >- (gen_tac >> drule_all cursor_step_next >> disch_then (qspec_then `n` strip_assume_tac) >>
+          qpat_x_assum `!n. ?fuel. _` (qspec_then `m'` strip_assume_tac) >>
+          qexists_tac `fuel` >> fs[Abbr`c`] >> decide_tac) >>
+      rpt strip_tac >> drule removeUnusedGasProofsTheory.remove_unused_gas_prefix_split >>
+      strip_tac >>
+      `step_inst k X i (u with vs_gas_readings := DROP m ys) =
+        OK (post with vs_gas_readings := DROP (m+c) ys)` by
+        (mp_tac (Q.INST [`ys` |-> `DROP m ys`] frag_step_gas_replay) >>
+         simp[Abbr`c`,rich_listTheory.DROP_DROP_T,arithmeticTheory.ADD_COMM]) >>
+      first_x_assum drule >> strip_tac >>
+      rename1 `active_inst fn next (post with vs_inst_idx := SUC u.vs_inst_idx)` >>
+      mp_tac (Q.SPECL [`X`,`f`,`s0 with vs_gas_readings := ys`,`fn`,`i`,`next`,
+        `u with vs_gas_readings := DROP m ys`,`post with vs_gas_readings := DROP (m+c) ys`,`k`]
+        frag_reachable_next) >> fs[active_inst_def] >> metis_tac[])
+  >- (first_x_assum drule_all >> strip_tac >> simp[] >>
+      rename1 `step_inst k X i u = OK post` >>
+      rename1 `enters_block fn post w` >>
+      qabbrev_tac `c = gas_count_step k X i u` >> qexists_tac `m+c` >>
+      `post.vs_gas_readings = DROP c u.vs_gas_readings` by
+        (mp_tac (Q.SPECL [`k`,`X`,`i`,`u`] (CONJUNCT1 gasCountTheory.gas_count_suffix)) >>
+         simp[gasCountTheory.gas_count_suffix_def,Abbr`c`]) >>
+      qpat_assum `enters_block fn post w` (assume_tac o MATCH_MP concretizeLayoutCutSafeTheory.enters_block_readings) >>
+      conj_tac >- simp[rich_listTheory.DROP_DROP_T,arithmeticTheory.ADD_COMM] >>
+      conj_tac
+      >- (gen_tac >> drule_all cursor_step_block >> disch_then (qspec_then `n` strip_assume_tac) >>
+          qpat_x_assum `!n. ?fuel. _` (qspec_then `m'` strip_assume_tac) >>
+          qexists_tac `fuel` >> fs[Abbr`c`] >> decide_tac) >>
+      rpt strip_tac >> drule removeUnusedGasProofsTheory.remove_unused_gas_prefix_split >>
+      strip_tac >>
+      `step_inst k X i (u with vs_gas_readings := DROP m ys) =
+        OK (post with vs_gas_readings := DROP (m+c) ys)` by
+        (mp_tac (Q.INST [`ys` |-> `DROP m ys`] frag_step_gas_replay) >>
+         simp[Abbr`c`,rich_listTheory.DROP_DROP_T,arithmeticTheory.ADD_COMM]) >>
+      first_x_assum drule >> strip_tac >> irule frag_reachable_block >>
+      simp[dftGasToListReplayTheory.active_inst_gas_update] >>
+      qexistsl_tac [`k`,`i`,`u with vs_gas_readings := DROP m ys`,
+                   `post with vs_gas_readings := DROP (m+c) ys`] >>
+      simp[dftGasToListReplayTheory.active_inst_gas_update] >>
+      metis_tac[dftGasToListReplayTheory.enters_block_gas_update]) >>
+  first_x_assum drule_all >> strip_tac >>
+  rename1 `lookup_function nm X.ctx_functions = SOME h` >>
+  `ALL_DISTINCT (fn_labels h)` by
+    (fs[EVERY_MEM] >> metis_tac[lookup_function_MEM]) >>
+  simp[] >> qexists_tac `m` >>
+  drule gasOracleReplayTheory.gas_setup_callee_readings >> strip_tac >>
+  qpat_assum `enters_block h cs _` (assume_tac o MATCH_MP concretizeLayoutCutSafeTheory.enters_block_readings) >>
+  conj_tac >- simp[] >>
+  conj_tac
+  >- (gen_tac >> drule_all cursor_step_call >> disch_then (qspec_then `n` assume_tac) >>
+      qpat_x_assum `!n. ?fuel. _` (qspec_then `SUC n` strip_assume_tac) >>
+      qexists_tac `fuel` >> fs[] >> decide_tac) >>
+  rpt strip_tac >> first_x_assum drule >> strip_tac >>
+  irule frag_reachable_callee >>
+  simp[dftGasToListReplayTheory.active_inst_gas_update] >>
+  qexistsl_tac [`args`,`fn`,`cs with vs_gas_readings := DROP m ys`,`i`,`nm`,`ops`,
+               `u with vs_gas_readings := DROP m ys`] >>
+  simp[gasOracleReplayTheory.gas_setup_callee,dftGasToListReplayTheory.active_inst_gas_update] >>
+  metis_tac[dftGasToListReplayTheory.enters_block_gas_update]
+QED
+
 Theorem frag_reachable_replay:
   ^(conjs [``ALL_DISTINCT (fn_labels f)``, distinct_labels ``X:venom_context``,
       closed ``ok : venom_state -> bool``,
@@ -579,7 +794,23 @@ Theorem frag_reachable_replay:
     ^(ap (replay nothing ``X:venom_context`` ``f:ir_function`` s rs)
         [``v:venom_state``, ``u:venom_state``])
 Proof
-  cheat
+  strip_tac >> drule_all frag_replay_count >> strip_tac >>
+  qpat_x_assum `!n. ?fuel. _` (qspec_then `0` strip_assume_tac) >>
+  `m <= LENGTH (gas_events_blocks fuel X f (s with vs_gas_readings := rs))` by
+    decide_tac >>
+  `m <= LENGTH (gas_events_blocks fuel X f s) /\
+   gas_prefix m s.vs_gas_readings = gas_prefix m rs` by
+    (irule replay_prefix_from_pad >> simp[] >> qexistsl_tac [`ok`,`u`] >> fs[] >> rpt conj_tac >> metis_tac[]) >>
+  qpat_x_assum `!ys. gas_prefix m ys = _ ==> _`
+    (qspec_then `s.vs_gas_readings` mp_tac) >> simp[] >> strip_tac >>
+  qexistsl_tac [`s1 with vs_gas_readings := s.vs_gas_readings`,
+    `u with vs_gas_readings := DROP m s.vs_gas_readings`] >> simp[] >>
+  conj_tac >- (drule dftGasToListReplayTheory.enters_block_gas_update >>
+    disch_then (qspec_then `s.vs_gas_readings` mp_tac) >> simp[]) >>
+  conj_tac >- (qpat_assum `u.vs_gas_readings = DROP m _`
+    (fn th => PURE_REWRITE_TAC[GSYM (SIMP_RULE (srw_ss()) [] th)]) >> simp[]) >>
+  qexistsl_tac [`fuel`,`m`] >> simp[LENGTH_TAKE_EQ]
+
 QED
 
 (* The same for the site facts at LoadElimination's and CSE's inputs: from the
@@ -840,7 +1071,18 @@ Theorem access_pairing_carries:
       access_pairing tgt_ok E (callee_paired tgt_ok E) s']) ==>
   ^(fact_carried src_ok tgt_ok E s')
 Proof
-  cheat
+  strip_tac >> rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `!fuel' e i u. _ ==> ?fuel d k v. _`
+    (qspecl_then [`fuel'`,`e`,`i`,`u`] mp_tac) >> simp[] >> strip_tac >>
+  `src_ok v` by metis_tac[] >> conj_tac
+  >- (strip_tac >> Cases_on `mem_check_exempt f' i u`
+      >- metis_tac[frag_exempt_lowered] >>
+      Cases_on `inst_mem_ranges i u = []`
+      >- simp[lowered_mem_fact_def,lowered_mem_ok_def] >>
+      `~mem_check_exempt f k v` by metis_tac[] >>
+      `lowered_mem_fact eom X f k v` by metis_tac[] >>
+      fs[lowered_mem_fact_def,lowered_mem_ok_def,mem_check_exempt_def] >> metis_tac[]) >>
+  strip_tac >> qexistsl_tac [`fuel`,`d`,`k`,`v`] >> simp[]
 QED
 
 (* From a per-visit statement of o2DynSepTransport to an access_pairing, for
@@ -873,7 +1115,25 @@ Theorem visit_sim_access_pairing:
   ^(access_pairing tgt_ok E
       ``callee (h:ir_function) (cs:venom_state) (ct:venom_state) : bool`` s')
 Proof
-  cheat
+  strip_tac >> rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `!fuel'. ?fuel V St m vs ws. _`
+    (qspec_then `fuel'` (qx_choosel_then [`fuel`,`V`,`St`,`m`,`vs`,`ws`]
+      (map_every assume_tac o CONJUNCTS))) >>
+  `?j. j < LENGTH ws /\ EL j ws = (e,f',i,u)` by metis_tac[MEM_EL] >>
+  pop_assum strip_assume_tac >>
+  qpat_x_assum `!j e i u. _ ==> ?n d k v. _`
+    (qspecl_then [`j`,`e`,`i`,`u`] mp_tac) >>
+  impl_tac >- metis_tac[] >>
+  disch_then (qx_choosel_then [`n`,`d`,`k`,`v`] (map_every assume_tac o CONJUNCTS)) >>
+  qexistsl_tac [`fuel`,`d`,`k`,`v`] >>
+  `MEM (d,f,k,v) (frame_visits [] (trace_function fuel X f s))` by metis_tac[MEM_EL] >>
+  simp[] >> rpt strip_tac >>
+  qpat_x_assum `(_ /\ _ /\ _) \/ _` strip_assume_tac >>
+  fs[contextCodegenRelTheory.mem_check_exempt_def] >>
+  `visit_pair_ok V (e,f',i,u) (d,f,k,v) \/
+   ?R' R. visit_pair_roots_ok V R' R (e,f',i,u) (d,f,k,v)` by
+    (fs[dyn_visit_sim_def,dyn_visit_sim_roots_def] >> metis_tac[]) >>
+  fs[visit_pair_ok_def,visit_pair_roots_ok_def] >> metis_tac[]
 QED
 
 (* Which visits of a map lie inside a cut.  ws and vs are the target's and the
