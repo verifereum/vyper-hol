@@ -50,7 +50,7 @@ Proof
   >- (rpt conj_tac
       >- simp[Excl "isPREFIX", Excl "isPREFIX_def"]
       >- (rpt gen_tac >> strip_tac >>
-          drule_all inline_at_site_shape_ok >> strip_tac >>
+          drule_all inline_at_site_shape_ok_o2 >> strip_tac >>
           drule inline_at_site_split >> strip_tac >- gvs[] >>
           drule inline_one_site_counter >> strip_tac >>
           qmatch_goalsub_abbrev_tac `c'.ctx_functions` >>

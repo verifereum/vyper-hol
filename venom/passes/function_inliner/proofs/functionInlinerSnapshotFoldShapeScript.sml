@@ -195,7 +195,7 @@ Proof
   simp[snapshot_ids_distinct, pending_invoke_snapshot, GSYM fcg_is_reachable_def] >>
   impl_tac
   >- (rpt gen_tac >> strip_tac >>
-      drule_all inline_at_site_shape_ok >> strip_tac >>
+      drule_all inline_at_site_shape_ok_o2 >> strip_tac >>
       drule_all inline_at_site_dalloca_single_writers >> simp[] >>
       metis_tac[]) >>
   simp[]

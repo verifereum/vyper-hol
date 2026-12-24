@@ -45,7 +45,7 @@ Theorem inline_at_site_pre_fmp_syntax_o2:
   EVERY pre_fmp_syntax_ok (reachable_ctx (C with ctx_functions := fns)).ctx_functions
 Proof
   strip_tac >>
-  drule_all inline_at_site_shape_ok >> strip_tac >>
+  drule_all inline_at_site_shape_ok_o2 >> strip_tac >>
   drule_all inline_at_site_dalloca_single_writers >> strip_tac >>
   simp[EVERY_MEM] >> rpt strip_tac >>
   rename1 `pre_fmp_syntax_ok out` >>
