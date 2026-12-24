@@ -1366,6 +1366,22 @@ Proof
   cheat
 QED
 
+(* The per-function relation of lift_hyps for SCCP, one context on both sides,
+   from an entry state, at Q := execution_equiv {}, what result_equiv {} of
+   sccp_run_blocks_equiv gives on Halt, Abort and IntRet.  To be proved from
+   sccp_exec_block_eq by induction on the fuel; that lemma keeps ctx fixed and
+   asks nothing of it, so neither venom_wf ctx nor wf_invoke_targets is a
+   premise here.  Not read off sccp_run_blocks_equiv, whose target runs in
+   sccp_context ctx and which asks venom_wf ctx. *)
+Theorem sccp_run_blocks_entry:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ fn_entry_state fn s /\
+  terminates (run_blocks fuel ctx fn s) ==>
+  ^(subst [``Q:venom_state -> venom_state -> bool`` |-> ``execution_equiv {}``]
+      (res_rel ``run_blocks fuel ctx fn s`` ``run_blocks fuel ctx (sccp_fn fn) s``))
+Proof
+  cheat
+QED
+
 (* Mem2Var at position 9, every function, INVOKE included.
    - wf_ssa: R8 at 8; fresh names: R14 (the names it mints start with
      alloca_); promotion sizes: the stage's own successful step;
