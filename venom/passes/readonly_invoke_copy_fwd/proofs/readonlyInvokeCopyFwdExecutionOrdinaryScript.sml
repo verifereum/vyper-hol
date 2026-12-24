@@ -149,8 +149,8 @@ Proof
   `?out value. u = update_var out value s /\ inst.inst_outputs = [out] /\
     step_inst fuel Ct inst t = OK (update_var out value t)` by
     (qpat_x_assum `step_inst fuel C inst s = OK u` mp_tac >> fs[MEM] >>
-     (gvs[step_inst_non_invoke, step_inst_base_opcode_eqs, exec_pure2_def,
-          AllCaseEqs()] >> strip_tac >>
+     (gvs[step_inst_non_invoke, step_inst_base_opcode_eqs] >>
+      simp[exec_pure2_def, AllCaseEqs()] >> strip_tac >>
       qpat_x_assum `update_var _ _ _ = u` (SUBST_ALL_TAC o SYM) >>
       qmatch_goalsub_abbrev_tac `update_var out value s` >>
       qexistsl_tac [`out`,`value`] >> simp[] >>

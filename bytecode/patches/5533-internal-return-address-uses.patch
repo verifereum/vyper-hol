@@ -1,0 +1,28 @@
+Upstream PR: https://github.com/vyperlang/vyper/pull/5533
+Status: open, not merged, head 2be19be82fde79b7c766b8b9220dea7362e292d7
+Omitted: the pull's hunk for tests/unit/compiler/venom/test_invoke_arg_copy_forwarding.py
+
+Forward an internal return copy only when every later use of its destination is a memory address operand.
+
+diff --git a/vyper/venom/passes/internal_return_copy_forwarding.py b/vyper/venom/passes/internal_return_copy_forwarding.py
+index 533934e375..bce953e3aa 100644
+--- a/vyper/venom/passes/internal_return_copy_forwarding.py
++++ b/vyper/venom/passes/internal_return_copy_forwarding.py
+@@ -4,7 +4,7 @@
+ from vyper.venom.basicblock import IRInstruction, IROperand, IRVariable
+ from vyper.venom.call_layout import InvokeLayout
+ from vyper.venom.effects import EMPTY, Effects
+-from vyper.venom.memory_location import MemoryLocation
++from vyper.venom.memory_location import MemoryLocation, memory_read_ops, memory_write_ops
+ from vyper.venom.passes.invoke_copy_forwarding_common import InvokeCopyForwardingBase
+ 
+ 
+@@ -75,6 +75,8 @@ def _try_forward_internal_return_copy(self, copy_inst: IRInstruction) -> bool:
+                 return False
+             if not self._is_after(copy_inst, use):
+                 return False
++            if pos not in (memory_read_ops(use).ofst_index, memory_write_ops(use).ofst_index):
++                return False
+             rewrite_insts.add(use)
+ 
+         # Verify no memory-clobbering instruction between the mcopy and

@@ -39,7 +39,6 @@ Theorem cse_opcode_absence:
   opcode_absent excluded (fn_insts f) ==> opcode_absent excluded (fn_insts (cse_function cutoff f))
 Proof
   disch_then (CONJUNCTS_THEN assume_tac) >> simp[cse_function_def] >> CASE_TAC >> simp[] >>
-  irule clear_nops_opcode_absence >> simp[] >>
   qpat_x_assum `cse_iterate _ _ = _` mp_tac >>
   simp[cse_iterate_def] >>
   qid_spec_tac `x` >>

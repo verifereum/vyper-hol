@@ -686,22 +686,133 @@ Proof
   simp[]
 QED
 
-Triviality ircf_block_label_refs:
-  label_refs_from (K F) bb.bb_instructions (SND (ircf_transform_block ctx bb)).bb_instructions
+val label_refs_refl_no_new =
+  REWRITE_RULE [combinTheory.K_THM, OR_CLAUSES]
+    (Q.INST [`extra` |-> `K F`] label_refs_refl)
+
+Overload block_label_refs_from[local] = ``\P (old : basic_block) (new : basic_block).
+  new.bb_label = old.bb_label /\
+  (EVERY P old.bb_instructions ==>
+   label_refs_from (K F) old.bb_instructions new.bb_instructions /\
+   EVERY P new.bb_instructions)``
+
+Triviality block_label_refs_trans:
+  block_label_refs_from P a b /\ block_label_refs_from P b c ==>
+  block_label_refs_from P a c
 Proof
-  simp[ircf_transform_block_def] >>
-  qmatch_goalsub_abbrev_tac `FOLDL advance (F,bb) indices` >>
-  `!is state. label_refs_from (K F) bb.bb_instructions (SND state).bb_instructions ==>
-     label_refs_from (K F) bb.bb_instructions (SND (FOLDL advance state is)).bb_instructions`
-    suffices_by (disch_then (qspecl_then [`indices`, `(F,bb)`] mp_tac) >>
-      simp[REWRITE_RULE [combinTheory.K_THM, OR_CLAUSES]
-        (Q.INST [`extra` |-> `K F`] label_refs_refl)]) >>
-  Induct >- simp[] >> rpt gen_tac >> disch_tac >> PURE_REWRITE_TAC [FOLDL] >>
-  first_x_assum match_mp_tac >> PairCases_on `state` >>
-  simp[Abbr `advance`] >> rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
-  drule ircf_forward_label_refs >> strip_tac >>
-  match_mp_tac (Q.INST [`ys` |-> `state1.bb_instructions`] label_refs_trans_no_new) >>
-  fs[]
+  rpt strip_tac >> fs[] >>
+  mp_tac (Q.INST [`xs` |-> `a.bb_instructions`, `ys` |-> `b.bb_instructions`,
+    `zs` |-> `c.bb_instructions`] label_refs_trans_no_new) >> fs[]
+QED
+
+Triviality block_fold_label_refs:
+  (!state i. block_label_refs_from P (SND (SND state))
+                                    (SND (SND (advance state i)))) ==>
+  block_label_refs_from P (SND (SND start))
+                          (SND (SND (FOLDL advance start indices)))
+Proof
+  strip_tac >> qid_spec_tac `start` >> qid_spec_tac `indices` >>
+  Induct >- simp[label_refs_refl_no_new] >>
+  rpt gen_tac >> PURE_REWRITE_TAC[FOLDL] >>
+  qmatch_goalsub_abbrev_tac `FOLDL advance next indices` >>
+  mp_tac (Q.INST [`a` |-> `SND (SND (start : 'a # 'b # basic_block))`,
+    `b` |-> `SND (SND (next : 'a # 'b # basic_block))`,
+    `c` |-> `SND (SND (FOLDL advance (next : 'a # 'b # basic_block) indices))`] block_label_refs_trans) >>
+  impl_tac
+  >- (conj_tac
+      >- (qpat_assum `!state i. _` (qspecl_then [`start`, `h`] mp_tac) >>
+          simp[Abbr `next`]) >>
+      first_x_assum (qspec_then `next` mp_tac) >> simp[]) >>
+  simp[]
+QED
+
+Triviality function_fold_label_refs:
+  !rewrite orig_block indices changed ctx old acc.
+    (!ctx acc i. block_label_refs_from P (orig_block i)
+                   (SND (SND (rewrite ctx acc i)))) ==>
+    LIST_REL (block_label_refs_from P) old acc ==>
+    LIST_REL (block_label_refs_from P) (old ++ MAP orig_block indices)
+      (SND (SND (FOLDL (\(changed,ctx,acc) i.
+        (\(changed',ctx',bb'). (changed \/ changed',ctx',acc ++ [bb']))
+          (rewrite ctx acc i)) (changed,ctx,acc) indices)))
+Proof
+  rpt gen_tac >> disch_tac >>
+  qid_spec_tac `acc` >> qid_spec_tac `old` >> qid_spec_tac `ctx` >>
+  qid_spec_tac `changed` >> qid_spec_tac `indices` >>
+  Induct >> simp[] >> rpt gen_tac >> strip_tac >>
+  qabbrev_tac `result = rewrite ctx acc h` >> PairCases_on `result` >> simp[] >>
+  `block_label_refs_from P (orig_block h) result2` by
+    (qpat_assum `!ctx acc i. _` (qspecl_then [`ctx`, `acc`, `h`] mp_tac) >>
+     qpat_assum `Abbrev _` (SUBST1_TAC o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     simp[]) >>
+  first_x_assum
+    (qspecl_then [`changed \/ result0`, `result1`, `old ++ [orig_block h]`, `acc ++ [result2]`] mp_tac) >>
+  fs[rich_listTheory.APPEND_ASSOC_CONS]
+QED
+
+val genlist_indexed =
+  SIMP_RULE (srw_ss()) []
+    (Q.SPECL [`ls`, `\k. EL k ls`, `LENGTH ls`] GENLIST_EL)
+
+Triviality related_block_label_refs:
+  !old new. LIST_REL (block_label_refs_from P) old new ==>
+  MAP (\bb. bb.bb_label) new = MAP (\bb. bb.bb_label) old /\
+  (EVERY P (fn_insts_blocks old) ==>
+   label_refs_from (K F) (fn_insts_blocks old) (fn_insts_blocks new) /\
+   EVERY P (fn_insts_blocks new))
+Proof
+  Induct >> Cases_on `new` >> simp[fn_insts_blocks_def] >>
+  rpt gen_tac >> strip_tac >>
+  rename1 `new_bb.bb_label = old_bb.bb_label` >>
+  rename1 `LIST_REL _ old tail` >>
+  first_x_assum (qspec_then `tail` mp_tac) >> simp[] >> strip_tac >>
+  simp[] >> strip_tac >>
+  mp_tac (Q.INST [`extra` |-> `K F`,
+    `xs` |-> `old_bb.bb_instructions`, `ys` |-> `new_bb.bb_instructions`,
+    `us` |-> `fn_insts_blocks old`, `vs` |-> `fn_insts_blocks tail`]
+    label_refs_from_append) >> fs[]
+QED
+
+Triviality ircf_block_label_refs:
+  block_label_refs_from (K T) bb (SND (SND (ircf_transform_block ctx fn pre post bb)))
+Proof
+  PURE_REWRITE_TAC[ircf_transform_block_def, LET_THM] >> BETA_TAC >>
+  qmatch_goalsub_abbrev_tac `FOLDL advance (F,ctx,bb) indices` >>
+  mp_tac (block_fold_label_refs
+    |> INST_TYPE [alpha |-> ``:bool``, beta |-> ``:icf_ctx``, gamma |-> ``:num``]
+    |> Q.INST [`start` |-> `(F, ctx : icf_ctx, bb : basic_block)`,
+      `advance` |-> `advance : bool # icf_ctx # basic_block -> num -> bool # icf_ctx # basic_block`,
+      `indices` |-> `indices : num list`, `P` |-> `K T`]) >>
+  impl_tac
+  >- (rpt gen_tac >> PairCases_on `state` >> simp[Abbr `advance`] >>
+      IF_CASES_TAC >- simp[label_refs_refl_no_new] >>
+      IF_CASES_TAC >- simp[label_refs_refl_no_new] >>
+      Cases_on `ircf_try_forward state1 state2 i` >>
+      simp[label_refs_refl_no_new] >>
+      drule ircf_forward_label_refs >> simp[EVERY_MEM]) >>
+  simp[]
+QED
+
+Triviality ircf_function_label_refs:
+  fn_labels (ircf_transform_function meta fns rma fn) = fn_labels fn /\
+  label_refs_from (K F) (fn_insts fn) (fn_insts (ircf_transform_function meta fns rma fn))
+Proof
+  simp[ircf_transform_function_def] >> pairarg_tac >> simp[] >>
+  mp_tac (Q.SPECL [
+    `\ctx pre k. ircf_transform_block ctx fn pre
+      (DROP (k + 1) fn.fn_blocks) (EL k fn.fn_blocks)`,
+    `\k. EL k fn.fn_blocks`, `COUNT_LIST (LENGTH fn.fn_blocks)`,
+    `F`, `icf_build_ctx meta fns rma fn`, `[] : basic_block list`, `[] : basic_block list`]
+    (INST_TYPE [alpha |-> ``:icf_ctx``, beta |-> ``:num``]
+      (Q.INST [`P` |-> `K T`] function_fold_label_refs))) >>
+  simp[rich_listTheory.MAP_COUNT_LIST, genlist_indexed] >> impl_tac
+  >- (rpt gen_tac >>
+      mp_tac (Q.INST [`bb` |-> `EL i fn.fn_blocks`, `pre` |-> `acc : basic_block list`,
+        `post` |-> `DROP (i + 1) fn.fn_blocks`] ircf_block_label_refs) >>
+      simp[EVERY_MEM]) >>
+  disch_tac >> mp_tac (Q.SPECL [`fn.fn_blocks`, `new_blocks`]
+    (Q.INST [`P` |-> `K T`] related_block_label_refs)) >>
+  fs[fn_labels_def, fn_insts_def, EVERY_MEM]
 QED
 
 Theorem ircf_data_refs_ok:
@@ -711,22 +822,10 @@ Proof
   simp[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_def,
        venomPassDispatcherTheory.fn_pass_output_def] >>
   rpt gen_tac >> strip_tac >> gvs[] >>
-  qmatch_goalsub_abbrev_tac `ircf_transform_function meta fns rma fn` >>
-  mp_tac (Q.SPECL [`meta`,`fns`,`rma`,`fn`] ircf_transform_function_blocks) >>
-  strip_tac >>
-  qabbrev_tac `rewrite = (if ch then clear_nops_block else I) o
-                          SND o ircf_transform_block (icf_build_ctx meta fns rma fn)` >>
-  `(ircf_transform_function meta fns rma fn).fn_blocks = MAP rewrite fn.fn_blocks` by
-    (Cases_on `ch` >> fs[Abbr `rewrite`, MAP_MAP_o, combinTheory.o_DEF]) >>
-  mp_tac (Q.INST [`f` |-> `rewrite`, `extra` |-> `K F`] fn_map_label_refs) >>
-  impl_tac
-  >- (rpt gen_tac >> disch_tac >>
-      mp_tac (Q.SPECL [`bb`, `icf_build_ctx meta fns rma fn`]
-        (Q.GENL [`bb`, `ctx`] ircf_block_label_refs)) >>
-      Cases_on `ch` >>
-      simp[Abbr `rewrite`, combinTheory.o_DEF, ircf_transform_block_label,
-           passSharedDefsTheory.clear_nops_block_def, MEM_FILTER]) >>
-  simp[fn_labels_def, fn_insts_def]
+  mp_tac (Q.INST [`meta` |-> `icf_fn_meta_of observed.cu_context`,
+    `fns` |-> `observed.cu_context.ctx_functions`,
+    `rma` |-> `readonly_mem_analyze observed.cu_context`] ircf_function_label_refs) >>
+  simp[]
 QED
 
 Overload label_ops_from[local] = ``LIST_REL
@@ -822,33 +921,81 @@ Proof
   fs[]
 QED
 
+Triviality ricf_event_label_refs:
+  ricf_event_ok e bb ==>
+  block_label_refs_from (\i. i.inst_opcode = MCOPY ==> !l. ~MEM (Label l) i.inst_operands)
+    bb (ricf_event_apply e bb)
+Proof
+  strip_tac >>
+  `ricf_block_trace bb [e] (ricf_event_apply e bb)` by
+    metis_tac[ricf_block_trace_rules] >>
+  drule ricf_trace_label_refs >>
+  simp[ricf_event_apply_def]
+QED
+
+Triviality ricf_block_label_refs:
+  block_label_refs_from (\i. i.inst_opcode = MCOPY ==> !l. ~MEM (Label l) i.inst_operands)
+    bb (SND (SND (ricf_pass_block rule ctx fn pre post bb)))
+Proof
+  PURE_REWRITE_TAC[ricf_pass_block_def, LET_THM] >> BETA_TAC >>
+  qmatch_goalsub_abbrev_tac `FOLDL advance (F,ctx,bb) indices` >>
+  mp_tac (block_fold_label_refs
+    |> INST_TYPE [alpha |-> ``:bool``, beta |-> ``:icf_ctx``, gamma |-> ``:num``]
+    |> Q.INST [`start` |-> `(F, ctx : icf_ctx, bb : basic_block)`,
+      `advance` |-> `advance : bool # icf_ctx # basic_block -> num -> bool # icf_ctx # basic_block`,
+      `indices` |-> `indices : num list`, `P` |-> `\i. i.inst_opcode = MCOPY ==> !l. ~MEM (Label l) i.inst_operands`]) >>
+  impl_tac
+  >- (rpt gen_tac >> PairCases_on `state` >> simp[Abbr `advance`] >>
+      IF_CASES_TAC >- simp[label_refs_refl_no_new] >>
+      IF_CASES_TAC >- simp[label_refs_refl_no_new] >>
+      Cases_on `ricf_try_forward rule state1
+        (fn with fn_blocks := pre ++ [state2] ++ post) state2 i`
+      >- simp[label_refs_refl_no_new] >>
+      PairCases_on `x` >> simp[] >>
+      mp_tac (ricf_event_label_refs |> Q.INST [`bb` |-> `state2`, `e` |->
+        `<| rfe_ctx := state1; rfe_rule := rule;
+            rfe_live_fn := fn with fn_blocks := pre ++ [state2] ++ post;
+            rfe_index := i; rfe_source := x0; rfe_sites := x1 |>`]) >>
+      simp[ricf_event_ok_def, ricf_event_apply_def, ricf_event_source_def]) >>
+  simp[]
+QED
+
 Triviality ricf_round_label_refs:
   mcopy_label_free (fn_insts fn) ==>
-  label_refs_from (K F) (fn_insts fn) (fn_insts (SND (ricf_function_step ctx fn))) /\
-  mcopy_label_free (fn_insts (SND (ricf_function_step ctx fn)))
+  fn_labels (SND (SND (ricf_function_step rule ctx fn))) = fn_labels fn /\
+  label_refs_from (K F) (fn_insts fn) (fn_insts (SND (SND (ricf_function_step rule ctx fn)))) /\
+  mcopy_label_free (fn_insts (SND (SND (ricf_function_step rule ctx fn))))
 Proof
-  strip_tac >> qspecl_then [`ctx`,`fn`] mp_tac ricf_function_step_certificate >>
-  simp[ricf_round_certificate_def] >> strip_tac >>
-  simp[fn_insts_def, MEM_fn_insts_blocks_iff, EVERY_MEM, PULL_EXISTS] >>
-  rpt strip_tac >> drule_all LIST_REL_MEM_IMP_R >> strip_tac >> gvs[] >>
-  `mcopy_label_free x.bb_instructions` by
-    (fs[fn_insts_def, EVERY_MEM, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
-  drule_all ricf_trace_label_refs >> strip_tac >> fs[EVERY_MEM]
-  >- (qpat_assum `!j. MEM j bb.bb_instructions ==> ?i. _` drule >> strip_tac >>
-      qexistsl_tac [`i`, `x`] >> simp[] >>
-      rpt strip_tac >> first_x_assum drule_all >> simp[]) >>
-  first_x_assum drule >> simp[] >> qexists_tac `l` >> simp[]
+  strip_tac >> simp[ricf_function_step_def] >> pairarg_tac >> simp[] >>
+  mp_tac (Q.SPECL [
+    `\ctx pre k. ricf_pass_block rule ctx fn pre
+      (DROP (k + 1) fn.fn_blocks) (EL k fn.fn_blocks)`,
+    `\k. EL k fn.fn_blocks`, `COUNT_LIST (LENGTH fn.fn_blocks)`,
+    `F`, `ctx : icf_ctx`, `[] : basic_block list`, `[] : basic_block list`]
+    (INST_TYPE [alpha |-> ``:icf_ctx``, beta |-> ``:num``]
+      (Q.INST [`P` |-> `\i. i.inst_opcode = MCOPY ==> !l. ~MEM (Label l) i.inst_operands`]
+        function_fold_label_refs))) >>
+  simp[rich_listTheory.MAP_COUNT_LIST, genlist_indexed] >> impl_tac
+  >- (rpt gen_tac >>
+      qmatch_goalsub_rename_tac `ricf_pass_block rule live_ctx fn acc
+        (DROP (i + 1) fn.fn_blocks) (EL i fn.fn_blocks)` >>
+      mp_tac (Q.INST [`ctx` |-> `live_ctx : icf_ctx`,
+        `bb` |-> `EL i fn.fn_blocks`, `pre` |-> `acc : basic_block list`,
+        `post` |-> `DROP (i + 1) fn.fn_blocks`] ricf_block_label_refs) >> simp[]) >>
+  disch_tac >> mp_tac (Q.SPECL [`fn.fn_blocks`, `new_blocks`]
+    (Q.INST [`P` |-> `\i. i.inst_opcode = MCOPY ==> !l. ~MEM (Label l) i.inst_operands`]
+      related_block_label_refs)) >>
+  fs[fn_labels_def, fn_insts_def]
 QED
 
 Triviality ricf_transform_label_refs:
   mcopy_label_free (fn_insts fn) ==>
-  fn_labels (ricf_transform_function meta fns rma fn) = fn_labels fn /\
-  label_refs_from (K F) (fn_insts fn) (fn_insts (ricf_transform_function meta fns rma fn))
+  fn_labels (ricf_transform_function rule meta fns rma fn) = fn_labels fn /\
+  label_refs_from (K F) (fn_insts fn) (fn_insts (ricf_transform_function rule meta fns rma fn))
 Proof
   strip_tac >> simp[ricf_transform_function_def] >>
   qmatch_goalsub_abbrev_tac `OWHILE G step_fn (T, ctx0, fn)` >>
-  Cases_on `OWHILE G step_fn (T, ctx0, fn)`
-  >- simp[REWRITE_RULE [combinTheory.K_THM, OR_CLAUSES] (Q.INST [`extra` |-> `K F`] label_refs_refl)] >>
+  Cases_on `OWHILE G step_fn (T, ctx0, fn)` >> simp[label_refs_refl_no_new] >>
   PairCases_on `x` >> simp[] >>
   mp_tac (WhileTheory.OWHILE_INV_IND
     |> INST_TYPE [alpha |-> ``:bool # icf_ctx # ir_function``]
@@ -857,30 +1004,15 @@ Proof
          label_refs_from (K F) (fn_insts fn) (fn_insts cur)`]
     |> Q.SPECL [`G`,`step_fn`,`(T,ctx0,fn)`]) >>
   impl_tac
-  >- (conj_tac
-      >- simp[REWRITE_RULE [combinTheory.K_THM, OR_CLAUSES] (Q.INST [`extra` |-> `K F`] label_refs_refl)] >>
-      rpt gen_tac >> PairCases_on `x` >>
-      simp[Abbr `step_fn`, pairTheory.UNCURRY] >>
-      rpt strip_tac >> rename1 `G (active,ctx,cur)` >>
-      Cases_on `FST (ricf_function_step ctx cur)` >> simp[] >>
-      drule ricf_round_label_refs >>
-      disch_then (qspec_then `ctx` strip_assume_tac) >> fs[] >>
-      `fn_labels (SND (ricf_function_step ctx cur)) = fn_labels cur` by
-        (mp_tac (Q.SPECL [`ctx`,`cur`] ricf_function_step_certificate) >>
-         disch_then (mp_tac o MATCH_MP ricf_round_certificate_structure) >>
-         fs[fn_labels_def]) >>
-      fs[] >> mp_tac (Q.INST [`xs` |-> `fn_insts fn`, `ys` |-> `fn_insts cur`,
-        `zs` |-> `fn_insts (SND (ricf_function_step ctx cur))`] label_refs_trans_no_new) >>
-      simp[] >> disch_then drule >> simp[]) >>
-  disch_then (qspec_then `(x0,x1,x2)` mp_tac) >> simp[] >>
-  strip_tac >> IF_CASES_TAC >> fs[fn_labels_def, passSharedDefsTheory.clear_nops_function_def,
-    passSharedDefsTheory.clear_nops_block_def, MAP_MAP_o, combinTheory.o_DEF]
-  >- (rpt strip_tac >>
-      `MEM j (fn_insts x2)` by
-        (match_mp_tac (REWRITE_RULE [passSharedDefsTheory.clear_nops_function_def]
-          passSharedPropsTheory.clear_nops_fn_insts_subset) >> simp[]) >>
-      first_x_assum drule >> simp[]) >>
-  fs[fn_insts_def]
+  >- (simp[label_refs_refl_no_new] >> rpt strip_tac >> PairCases_on `x` >>
+      fs[Abbr `step_fn`, pairTheory.UNCURRY] >>
+      qmatch_goalsub_rename_tac `ricf_function_step rule step_ctx step_input` >>
+      mp_tac (Q.INST [`ctx` |-> `step_ctx`, `fn` |-> `step_input`] ricf_round_label_refs) >>
+      simp[] >> strip_tac >>
+      mp_tac (Q.INST [`xs` |-> `fn_insts fn`, `ys` |-> `fn_insts step_input`,
+        `zs` |-> `fn_insts (SND (SND (ricf_function_step rule step_ctx step_input)))`]
+        label_refs_trans_no_new) >> fs[]) >>
+  disch_then (qspec_then `(x0,x1,x2)` mp_tac) >> simp[]
 QED
 
 Theorem riacf_data_refs_ok:

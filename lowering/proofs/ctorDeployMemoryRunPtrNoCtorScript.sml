@@ -124,7 +124,7 @@ Proof
      BasicProvers.every_case_tac >> simp[]) >>
   `!s_h. step_inst n ctx i1 t1 <> Halt s_h` by
     (pop_assum (fn th => rewrite_tac [th]) >>
-     BasicProvers.every_case_tac >> simp[]) >>
+     Cases_on `FLOOKUP s.vs_labels "runtime_begin"` >> simp[NoAsms]) >>
   `ptr_safe_step F D lo n ctx fn [] G1 tn1 i1 t1` by
     (simp[ptr_safe_step_def, ptr_inst_ok_def] >>
      simp[access_ok_def, taint_ok_def,

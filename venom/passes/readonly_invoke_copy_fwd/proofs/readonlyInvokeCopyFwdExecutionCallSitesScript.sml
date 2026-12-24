@@ -31,7 +31,7 @@ Theorem ricf_call_sites_fold_complete[local]:
         if icf_is_assign_output_use inst pos then SOME xs
         else if inst.inst_opcode = MCOPY /\ pos = 0 then
           if inst.inst_id = copy_id then SOME xs else NONE
-        else if inst.inst_opcode = INVOKE /\ icf_is_readonly_op rma inst pos
+        else if inst.inst_opcode = INVOKE /\ icf_is_readonly_user_op functions rma inst pos
           then SOME ((inst,pos)::xs) else NONE) acc uses = SOME sites ==>
     (?xs. acc = SOME xs /\
       !ri p. MEM (ri,p) xs ==> MEM (ri,p) sites) /\
@@ -337,7 +337,7 @@ Proof
   drule_all ricf_event_root_checks >> strip_tac >>
   `e.rfe_ctx.icf_dfg = dfg_build_function round` by simp[] >>
   `ricf_function_edit original round /\
-   ricf_readonly_function_edit ctx0.icf_rma original round` by
+   ricf_readonly_function_edit ctx0.icf_functions ctx0.icf_rma original round` by
     metis_tac[ricf_function_trace_edit, ricf_function_trace_readonly_edit] >>
   drule_all ricf_call_readonly_position >> strip_tac >> gvs[] >>
   rename1 `icf_collect_aliases _ _ root = SOME aliases` >>

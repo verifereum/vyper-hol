@@ -67,7 +67,6 @@ Theorem load_elim_function_correct_proof:
     non_ptr_store_ok fn R /\
     fn_entry_state fn s /\ ~s.vs_call_ctx.cc_static /\
     le_sites_ok X fn s ==>
-    (?e. run_blocks fuel X fn s = Error e) \/
     lift_result (le_state_equiv (le_new_vars su fn)) (le_exec_equiv (le_new_vars su fn))
       (le_exec_equiv UNIV)
       (run_blocks fuel X fn s)
@@ -80,5 +79,5 @@ Proof
   RULE_ASSUM_TAC (BETA_RULE o PURE_REWRITE_RULE [listTheory.EVERY_MEM]) >>
   impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
     match_mp_tac le_round_name_bound_covers_fn >> first_assum ACCEPT_TAC]) >>
-  disch_then (fn th => disj2_tac >> ACCEPT_TAC th)
+  disch_then ACCEPT_TAC
 QED

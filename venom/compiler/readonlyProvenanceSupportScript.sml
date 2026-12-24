@@ -3,11 +3,11 @@
 Theory readonlyProvenanceSupport
 Ancestors
   o1LowerDloadGhost execEquivParamBase venomExecProps o1PassContract
-  ptrDiscipline pointerConfinedDefs memLocDefs
+  ptrDiscipline pointerConfinedDefs memLocDefs readonlyMemoryArgsDefs
   venomInst venomState finite_map pred_set list words
 
 Definition readonly_origin_contract_def:
-  readonly_origin_contract RO V fn <=>
+  readonly_origin_contract functions RO V fn <=>
     (!inst idx v. MEM inst (fn_insts fn) /\ inst.inst_opcode = PARAM /\
        inst.inst_operands = [Lit idx] /\ inst_output inst = SOME v /\
        RO fn.fn_name (w2n idx) ==> v IN V fn) /\
@@ -20,7 +20,8 @@ Definition readonly_origin_contract_def:
        v NOTIN V fn) /\
     (!inst nm args k v. MEM inst (fn_insts fn) /\
        inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (nm,args) /\
-       k < LENGTH args /\ EL k args = Var v /\ v IN V fn ==> RO nm k)
+       k < LENGTH args /\ EL k args = Var v /\ v IN V fn /\
+       icf_invoke_layout functions inst <> SOME (nm, SOME (SUC k)) ==> RO nm k)
 End
 
 Definition readonly_site_support_def:
@@ -47,7 +48,7 @@ Proof
 QED
 
 Theorem readonly_site_support_step:
-  readonly_origin_contract RO V fn /\ readonly_site_support V fn G q /\
+  readonly_origin_contract functions RO V fn /\ readonly_site_support V fn G q /\
   readonly_param_support RO fn PG q /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode <> DALLOCA /\
   (inst.inst_opcode = ALLOCA ==> FLOOKUP s'.vs_allocas inst.inst_id <> SOME q) ==>
@@ -70,7 +71,7 @@ Proof
 QED
 
 Theorem readonly_site_support_phis:
-  !insts. readonly_origin_contract RO V fn /\
+  !insts. readonly_origin_contract functions RO V fn /\
     EVERY (\i. MEM i (fn_insts fn)) insts /\ readonly_site_support V fn G q ==>
     readonly_site_support V fn (phis_prov prev G insts) q
 Proof
@@ -92,7 +93,7 @@ Proof
 QED
 
 Theorem readonly_site_support_entry:
-  readonly_origin_contract RO V fn /\ readonly_site_support V fn G q ==>
+  readonly_origin_contract functions RO V fn /\ readonly_site_support V fn G q ==>
   readonly_site_support V fn (entry_prov fn s G) q
 Proof
   strip_tac >> simp[entry_prov_def] >>
@@ -105,7 +106,7 @@ Proof
 QED
 
 Theorem readonly_site_support_no_write:
-  readonly_origin_contract RO V fn /\ readonly_site_support V fn G q /\
+  readonly_origin_contract functions RO V fn /\ readonly_site_support V fn G q /\
   MEM inst (fn_insts fn) /\ mem_write_ops inst = SOME ops ==>
   op_prov G ops.iao_ofst <> SOME q
 Proof
@@ -115,9 +116,11 @@ Proof
 QED
 
 Theorem readonly_site_support_call:
-  readonly_origin_contract RO V fn /\ readonly_site_support V fn G q /\
+  readonly_origin_contract functions RO V fn /\ readonly_site_support V fn G q /\
   MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
   decode_invoke inst = SOME (nm,args) /\ k < LENGTH args /\
+  (icf_invoke_layout functions inst = SOME (nm, SOME (SUC k)) ==>
+   op_prov G (EL k args) <> SOME q) /\
   op_prov G (EL k args) = SOME q ==> RO nm k
 Proof
   rpt strip_tac >> Cases_on `EL k args` >>

@@ -8,6 +8,7 @@ Ancestors
 Theorem ricf_execution_point_external:
   ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates
     sites maps targets stk PG G tn fn inst s t /\
+  EVERY (\fn. fn_hidden_fmp_param fn = NONE) C.ctx_functions /\
   o1_ctx_shape C /\ o1_fn_shape C fn /\ wf_ssa fn /\
   ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
   EVERY wf_ssa C.ctx_functions /\ EVERY ricf_param_order_ok C.ctx_functions /\

@@ -1,5 +1,6 @@
 Theory dftGasInvCrossingProbe
 Ancestors
+  o2UnitShapeDefs
   dftRunRel dftScheduleOrder venomEffects venomInst dftGasInvCallBoundary
   unitShapeDefs unitMemInv venomWf dftGasOracleDefs venomExecSemantics
   contextCodegenRel codegenRel venomExecProofs venomState list pred_set
@@ -80,7 +81,7 @@ QED
 
 (* Memory writers such as DELEGATECALL cannot cross a memory observation. *)
 Theorem inv_fallible_crossing_classification:
-  inst_wf x /\ inst_shape_ok x /\ ~is_terminator x.inst_opcode /\
+  inst_wf x /\ inst_shape_ok_at shape x /\ ~is_terminator x.inst_opcode /\
   inv_memory_observation obs /\
   inv_crossing_candidate x.inst_opcode obs (x.inst_outputs = []) ==>
   opcode_fail_class x.inst_opcode = NoFail /\
@@ -94,7 +95,6 @@ Proof
   Cases_on `x.inst_opcode` >>
   gvs[static_abort_terminal_opcode_def, opcode_fail_class_def, dft_swap_runtime_error_opcode_def,
       is_terminator_def, write_effects_def, all_effects_def] >>
-  gvs[inst_shape_ok_def] >>
   gvs[inst_wf_def] >>
   gvs[inv_crossing_candidate_def, read_effects_def, write_effects_def,
       empty_effects_def] >>
@@ -163,11 +163,11 @@ Proof
 QED
 
 Theorem inv_memory_observation_covers_ranges:
-  inst_shape_ok inst /\ ~inv_memory_observation inst.inst_opcode ==>
+  ~inv_memory_observation inst.inst_opcode ==>
   inst_mem_ranges inst s = []
 Proof
   strip_tac >> Cases_on `inst.inst_opcode` >>
-  gvs[inst_shape_ok_def, inv_memory_observation_def] >>
+  gvs[inv_memory_observation_def] >>
   simp[inst_mem_ranges_def, source_memory_read_ranges_def,
        source_memory_write_ranges_def]
 QED
@@ -190,8 +190,8 @@ Proof
   simp[exec_create_def] >> rpt IF_CASES_TAC >> simp[]
 QED
 
-Theorem inv_crossed_predecessor_total:
-  inst_wf x /\ inst_shape_ok x /\
+Theorem inv_crossed_predecessor_total_at:
+  inst_wf x /\ inst_shape_ok_at shape x /\
   ~is_pseudo x.inst_opcode /\ ~is_terminator x.inst_opcode /\
   inv_memory_observation y.inst_opcode /\ ~dft_must_order x y /\
   ~s.vs_call_ctx.cc_static /\
@@ -213,4 +213,22 @@ Proof
   >- (disj1_tac >> irule inv_oracle_static_class_total >>
       fs[static_only_abort_opcode_def]) >>
   drule_all inv_oracle_create_step >> strip_tac >> simp[]
+QED
+
+Theorem inv_crossed_predecessor_total:
+  inst_wf x /\ inst_shape_ok x /\
+  ~is_pseudo x.inst_opcode /\ ~is_terminator x.inst_opcode /\
+  inv_memory_observation y.inst_opcode /\ ~dft_must_order x y /\
+  ~s.vs_call_ctx.cc_static /\
+  (!op. MEM op x.inst_operands ==> ?v. eval_operand op s = SOME v) ==>
+  (?t. ev_step orc p d fuel ctx x s = OK t) \/
+  (MEM x.inst_opcode [CREATE; CREATE2] /\
+   ev_step orc p d fuel ctx x s =
+      Abort ExHalt_abort (halt_state (set_returndata [] s)) /\
+   (s.vs_outcomes = [] \/
+    ?sz. eval_operand (EL 2 x.inst_operands) s = SOME sz /\
+         w2n sz > 2 * max_code_size))
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [inst_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inv_crossed_predecessor_total_at))
 QED
