@@ -1,21 +1,9 @@
-(* Scratch copy of the O2 policy resolver and pipeline spec.  Their own
-   places are venomCompilerTypesScript.sml and venomPassScheduleScript.sml;
-   kept in this leaf so main's cone is not rebuilt for a statement check. *)
+(* Scratch copy of the O2 pipeline spec.  Its own place is
+   venomPassScheduleScript.sml; kept in this leaf so main's cone is not
+   rebuilt for a statement check. *)
 Theory o2PolicySpec
 Ancestors
   venomCompilerTypes venomPassSchedule venomPolicyTypes
-
-Definition resolve_o2_policy_def:
-  resolve_o2_policy policy =
-    if target_capabilities_wf policy.cpol_target /\
-       policy.cpol_target CapMcopy
-    then SOME <|
-      rpol_target := policy.cpol_target;
-      rpol_frontend_dispatch := Linear;
-      rpol_final_assembly := FAP_Optimize
-    |>
-    else NONE
-End
 
 Definition o2_pipeline_spec_def:
   o2_pipeline_spec = <|

@@ -1,4 +1,4 @@
-(* The O2 pipeline statements over resolve_o2_policy and o2_pipeline_spec,
+(* The O2 pipeline statements over resolve_o1_policy and o2_pipeline_spec,
    in the form of the three O1 theorems of o1StaticPipelineCorrect.
    Differences from O1:
    - At a static entry each asks that the lowered run is free of
@@ -14,8 +14,14 @@
    - the run to `mid`: success of the pre-walk run;
    - check_contract and exports_ok: source_typing_ok_mods for a call,
      deploy_typing_ok_mods for a deployment, which the top theorems carry;
-   - the calldata bound: raw_variant_opt_entry_calldata_bound_own_mods for a
-     call, raw_variant_deploy_entry_calldata_bound_own_mods for a deployment
+   - the calldata bound: raw_variant_call_entry_calldata_bound_mods for a
+     call, raw_variant_deploy_entry_calldata_bound_mods for a deployment
+     (both o2DriverOwedRows, admitted);
+   - code_layout_valid at a label map with the final program's "code_end":
+     o2_call_entry_code_layout_valid_mods and
+     o2_deploy_entry_code_layout_valid_mods (both o2DriverOwedRows);
+   - unit_data_layout of the output unit at the entry:
+     o2_call_entry_data_layout_mods and o2_deploy_entry_data_layout_mods
      (both o2DriverOwedRows, admitted).
    Scratch: the proofs are cheated and owed. *)
 Theory o2PipelineStatements
@@ -24,13 +30,13 @@ Ancestors
   functionInlinerContract functionInlinerFuel venomPipelineRunner o2CompileEntry
   o1StaticPipelineCorrect o2PassContract o2UnitShapeDefs venomPipelineDriver
   venomPassSchedule venomCompilerTypes venomPolicyTypes o2ScheduleDecomp
-  o2MiddleStretchDefs o2PolicySpec o2StaticStageLift
+  o2MiddleStretchDefs o2PolicySpec o2StaticStageLift o2DataLayout
 
 Theorem o2_pipeline_spec_wf_resolved:
-  resolve_o2_policy policy = SOME rpolicy ==>
+  resolve_o1_policy policy = SOME rpolicy ==>
   pipeline_spec_wf rpolicy o2_pipeline_spec
 Proof
-  simp [resolve_o2_policy_def, pipeline_spec_wf_def,
+  simp [resolve_o1_policy_def, pipeline_spec_wf_def,
         pipeline_stage_wf_def, pipeline_spec_tags_def,
         pipeline_stage_tags_def, o2_pipeline_spec_def,
         o2_fn_passes_def, fn_pass_tag_def, configured_fn_pass_wf_def,
@@ -44,7 +50,7 @@ QED
 Theorem o2_run_venom_pipeline_fuel:
   !deploy mods exps runtime_bc layouts addr art walk_pre walk_supply mid mid_supply
    policy rpolicy unit out vs_out fmp.
-    resolve_o2_policy policy = SOME rpolicy /\
+    resolve_o1_policy policy = SOME rpolicy /\
     run_venom_pipeline (K T) (K T) (K T) rpolicy o2_pipeline_spec unit = SOME out /\
     (if deploy then lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bc
      else lower_vyper_runtime_unit_mods mods exps rpolicy) = SOME unit /\
@@ -66,6 +72,7 @@ Theorem o2_run_venom_pipeline_fuel:
     unit_fmp_unsealed unit /\ o1_initial_state_ok vs_out /\
     LENGTH vs_out.vs_call_ctx.cc_calldata < dimword (:256) /\
     vs_out.vs_fmp = vs_out.vs_initial_fmp /\ code_layout_valid vs_out /\
+    unit_data_layout out.po_unit vs_out /\
     (vs_out.vs_call_ctx.cc_static ==>
      !fn inst.
        MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
@@ -154,7 +161,7 @@ QED
 Theorem o2_run_venom_pipeline_correct:
   !D deploy mods exps runtime_bc layouts addr art walk_pre walk_supply
    policy rpolicy unit out vs_out fmp.
-    resolve_o2_policy policy = SOME rpolicy /\
+    resolve_o1_policy policy = SOME rpolicy /\
     run_venom_pipeline (K T) (K T) (K T) rpolicy o2_pipeline_spec unit = SOME out /\
     (if deploy then lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bc
      else lower_vyper_runtime_unit_mods mods exps rpolicy) = SOME unit /\
@@ -174,6 +181,7 @@ Theorem o2_run_venom_pipeline_correct:
     unit_fmp_unsealed unit /\ o1_initial_state_ok vs_out /\
     LENGTH vs_out.vs_call_ctx.cc_calldata < dimword (:256) /\
     vs_out.vs_fmp = vs_out.vs_initial_fmp /\ code_layout_valid vs_out /\
+    unit_data_layout out.po_unit vs_out /\
     (vs_out.vs_call_ctx.cc_static ==>
      !fn inst.
        MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
@@ -248,7 +256,7 @@ QED
 Theorem o2_run_venom_pipeline_run_bounded:
   !deploy mods exps runtime_bc layouts addr art walk_pre walk_supply
    policy rpolicy unit out fuel.
-    resolve_o2_policy policy = SOME rpolicy /\
+    resolve_o1_policy policy = SOME rpolicy /\
     run_venom_pipeline (K T) (K T) (K T) rpolicy o2_pipeline_spec unit = SOME out /\
     (if deploy then lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bc
      else lower_vyper_runtime_unit_mods mods exps rpolicy) = SOME unit /\
@@ -269,7 +277,7 @@ Theorem o2_run_venom_pipeline_run_bounded:
        o1_initial_state_ok vs_out /\
        LENGTH vs_out.vs_call_ctx.cc_calldata < dimword (:256) /\
        vs_out.vs_fmp = vs_out.vs_initial_fmp /\
-       code_layout_valid vs_out /\
+       code_layout_valid vs_out /\ unit_data_layout out.po_unit vs_out /\
        (vs_out.vs_call_ctx.cc_static ==>
         !fn inst.
           MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
