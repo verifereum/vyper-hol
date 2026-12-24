@@ -101,6 +101,38 @@ Proof
   fs[FILTER_APPEND_DISTRIB, MAP_MAP_o, combinTheory.o_DEF, APPEND_ASSOC] >> simp[]
 QED
 
+(* The per-filling form with no leftover list: every filling's slots tie all
+   of readings, each once. *)
+Definition gas_readings_prefix_all_tied_def:
+  gas_readings_prefix_all_tied readings P <=>
+    ?n slot.
+      !gobs tail.
+        LENGTH gobs = n /\
+        LIST_REL (\sl w. sl = NONE \/ sl = SOME w)
+          (gas_slots_along slot gobs) gobs ==>
+        PERM (MAP THE (FILTER IS_SOME (gas_slots_along slot gobs))) readings /\
+        P (gobs ++ tail)
+End
+
+(* The one-unused form with unused = []. *)
+Theorem gas_readings_prefix_all_tied_one_unused:
+  !readings P.
+    gas_readings_prefix_all_tied readings P ==>
+    gas_readings_prefix_one_unused readings P
+Proof
+  cheat
+QED
+
+(* The leftover readings tied after the n-th position, as in
+   gas_readings_prefix_one_unused_of_prefix. *)
+Theorem gas_readings_prefix_one_unused_all_tied:
+  !readings P.
+    gas_readings_prefix_one_unused readings P ==>
+    gas_readings_prefix_all_tied readings P
+Proof
+  cheat
+QED
+
 (* gas_slot_example_text's program.  Both branches tie the one reading, so it
    has the one-unused form with unused = [] and no fixed slots. *)
 Theorem gas_slot_example_one_unused:
