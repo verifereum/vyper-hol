@@ -17,6 +17,7 @@ Ancestors
   makeSsaOriginInsert makeSsaCurrentProps makeSsaOrder o1MakeSsaFormats
   fmpStepBridge venomWf fmpPruneShape o2CfgNormShape venomPassDispatcherProps
   o1DftStep o2WalkCertIntro cseSsaProps concretizeStageShape concretizeStepRetpc
+  acSupplyProofs
 
 Theorem pass_data_refs_ok_class:
   (!observed s fn out.
@@ -1397,11 +1398,70 @@ Proof
   cheat
 QED
 
-(* ac_label_origin (o1LabelReadiness, local), over all operands. *)
+Triviality ac_iszero_no_label:
+  !dfg vis op. ac_get_iszero_operand dfg vis op <> SOME (Label l)
+Proof
+  ho_match_mp_tac assertCombinerDefsTheory.ac_get_iszero_operand_ind >>
+  rpt gen_tac >> strip_tac >>
+  simp[Once assertCombinerDefsTheory.ac_get_iszero_operand_def] >>
+  rpt (CASE_TAC >> gvs[]) >> metis_tac[]
+QED
+
+Triviality ac_merge_label_member:
+  !xs cands mp su ys su'.
+    ac_merge_insts cands mp su xs = (ys,su') /\
+    (!mc. MEM mc cands ==> mc.mc_first_pred <> Label l /\ mc.mc_second_pred <> Label l) /\
+    (!k. ~MEM (k,Label l) mp) ==>
+    !j. MEM j ys /\ MEM (Label l) j.inst_operands ==> MEM j xs
+Proof
+  Induct >> simp[assertCombinerDefsTheory.ac_merge_insts_def,
+                 pairTheory.pair_case_eq] >>
+  rpt gen_tac >> strip_tac >> gvs[] >>
+  drule ac_merge_inst_operands >> strip_tac >>
+  rpt strip_tac
+  >- (Cases_on `EXISTS (\mc. mc.mc_first_id = h.inst_id) cands` >>
+      drule ac_merge_inst_cases >> strip_tac >> gvs[Excl "NOT_EXISTS"] >>
+      metis_tac[alistTheory.ALOOKUP_MEM]) >>
+  disj2_tac >> first_x_assum irule >> simp[] >>
+  qexistsl_tac [`cands`, `mp1`, `s1`, `su'`, `outs`] >> simp[] >>
+  rpt strip_tac >> qpat_assum `!k p. MEM (k,p) mp1 ==> _` drule >>
+  simp[] >> metis_tac[]
+QED
+
+Triviality ac_blocks_label_member:
+  ac_transform_blocks dfg su bbs = (dst,su') /\
+  MEM j (fn_insts_blocks dst) /\ MEM (Label l) j.inst_operands ==>
+  MEM j (fn_insts_blocks bbs)
+Proof
+  simp[MEM_fn_insts_blocks_iff] >> rpt strip_tac >>
+  drule ac_transform_blocks_rel >> strip_tac >>
+  drule_all LIST_REL_MEM_IMP_R >> simp[] >> rpt strip_tac >>
+  qpat_x_assum `ac_transform_block _ _ _ = _` mp_tac >>
+  simp[assertCombinerDefsTheory.ac_transform_block_def, pairTheory.pair_case_eq] >>
+  strip_tac >> gvs[] >> rename1 `MEM srcbb bbs` >>
+  qexists_tac `srcbb` >> simp[] >>
+  drule ac_merge_label_member >> disch_then (qspecl_then [`l`, `j`] irule) >>
+  simp[] >> qexists_tac `l` >> simp[] >> rpt strip_tac >>
+  mp_tac (Q.SPECL [`dfg`, `srcbb.bb_instructions`, `NONE`, `mc`,
+                    `\op. op <> Label l`] ac_scan_block_preds) >>
+  simp[ac_iszero_no_label]
+QED
+
+(* AssertCombiner emits only label-free replacements: its ISZERO search
+   returns a variable or literal, never a label. *)
 Theorem ac_data_refs_ok:
   pass_data_refs_ok rpolicy (CFP_Simple VP_AssertCombiner)
 Proof
-  cheat
+  irule pass_data_refs_ok_class >> rpt gen_tac >> strip_tac >>
+  fs[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_def,
+     venomPassDispatcherTheory.fn_pass_output_def, pairTheory.pair_case_eq] >>
+  gvs[assertCombinerDefsTheory.ac_transform_function_def, pairTheory.pair_case_eq] >>
+  conj_tac
+  >- (drule ac_transform_blocks_rel >> disch_then (assume_tac o MATCH_MP ac_list_rel_labels) >>
+      simp[fn_labels_def]) >>
+  simp[fn_insts_def] >> conj_tac >> rpt strip_tac
+  >- metis_tac[ac_blocks_label_member, MEM] >>
+  metis_tac[ac_blocks_label_member, value_operands_subset]
 QED
 
 Triviality cse_data_ref_labels:
