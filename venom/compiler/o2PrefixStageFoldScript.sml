@@ -12,6 +12,7 @@
  *)
 Theory o2PrefixStageFold
 Ancestors
+  o2RunStagesScratch
   o2FnRowCheck o2MiddleStretchDefs o2FmpLoweringHandoffDefs o2PtrRow
   o2PtrRunDriver o2DseStale o2RunKeepBoundary o2TransportDrop
   removeUnusedProofs o2PassContract
@@ -541,7 +542,15 @@ Theorem o2_prefix_last:
   o1_static_inv D (all_at C form 37) vs /\
   ^(revert ``36`` ``37`` vs vs) /\ ^(prefix ``36`` ``37`` same vs vs)
 Proof
-  cheat
+  strip_tac >>
+  `EL 36 o2_fn_passes = CFP_Simple VP_ConcretizeMemLoc` by
+    EVAL_TAC >>
+  mp_tac (Q.INST [`j` |-> `36`, `C` |-> `all_at C form 36`,
+      `C'` |-> `all_at C form 37`, `view` |-> `^(walk_view ``37``)`]
+      o2RunStagesScratchTheory.cml_run_stage) >>
+  asm_simp_tac std_ss [MEM] >>
+  impl_tac >- metis_tac[] >>
+  disch_then ACCEPT_TAC
 QED
 
 Triviality gas_event_pad_source_prefix:
