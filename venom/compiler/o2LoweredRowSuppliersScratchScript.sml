@@ -25,5 +25,33 @@ Theorem stretch_fn_eom_56:
        out.fpo_function = form q g) ==>
   (form p g).fn_eom = (form 56 g).fn_eom
 Proof
-  cheat
+  strip_tac >>
+  `!q. p < q /\ q <= 56 ==> (form (q-1) g).fn_eom = (form q g).fn_eom` by
+    (rpt strip_tac >>
+     `fn_pass_static_layout_effect (fn_pass_tag (EL (q-1) o2_fn_passes)) =
+       FSLE_Preserve` by
+       (qabbrev_tac `ps = TAKE 18 (DROP 38 o2_fn_passes)` >>
+        `LENGTH ps = 18` by simp[Abbr`ps`,o2_fn_passes_def] >>
+        `q-39 < LENGTH ps /\ 38 + (q-39) = q-1` by decide_tac >>
+        `EL (q-39) ps = EL (q-1) o2_fn_passes` by
+          (`LENGTH o2_fn_passes = 60` by simp[o2_fn_passes_def] >>
+           `q-39 + 38 < LENGTH o2_fn_passes /\ q-39+38 = q-1` by decide_tac >>
+           simp[Abbr`ps`,rich_listTheory.EL_TAKE,EL_DROP]) >>
+        `EVERY (\pass. fn_pass_static_layout_effect (fn_pass_tag pass) = FSLE_Preserve) ps` by
+          simp[Abbr`ps`,o2_fn_passes_def,fn_pass_tag_def,
+               venomPassDispatcherTheory.fn_pass_static_layout_effect_def] >>
+        qpat_assum `EVERY _ ps` (mp_tac o REWRITE_RULE[EVERY_EL]) >>
+        disch_then (qspec_then `q-39` mp_tac) >> simp[] >> decide_tac) >>
+     qpat_assum `!q. p < q /\ q <= 56 ==> ?observed sp out. _` (qspec_then `q` mp_tac) >>
+     impl_tac >- simp[] >> strip_tac >>
+     gvs[fn_pass_step_def,venomPassDispatcherTheory.fn_pass_effects_hold_def,
+        venomPassDispatcherTheory.fn_static_layout_effect_holds_def,fn_static_layout_eq_def]) >>
+  `!k. p + k <= 56 ==> (form p g).fn_eom = (form (p+k) g).fn_eom` by
+    (Induct >> simp[] >> strip_tac >>
+     `p + k <= 56 /\ p < SUC (p+k) /\ SUC (p+k) <= 56 /\
+       SUC (p+k)-1 = p+k` by decide_tac >>
+     `k+p = p+k /\ p+SUC k = SUC (p+k)` by decide_tac >>
+     metis_tac[]) >>
+  first_x_assum (qspec_then `56-p` mp_tac) >>
+  `p + (56-p) = 56` by decide_tac >> simp[]
 QED
