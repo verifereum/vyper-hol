@@ -6892,3 +6892,21 @@ Proof
       conj_tac >- (qexists_tac `inst` >> simp[]) >> qexists_tac `P` >> simp[]) >>
   fs[fn_shape_ok_at_components]
 QED
+
+Theorem inliner_reachable_call_target_not_self_at:
+  inliner_shape_ok_at shape C /\ MEM fn (reachable_ctx C).ctx_functions /\
+  MEM i (fn_insts fn) /\ i.inst_opcode = INVOKE /\
+  i.inst_operands = Label k::args ==>
+  fn.fn_name <> k
+Proof
+  Cases_on `shape`
+  >- (rewrite_tac[inliner_shape_ok_at_o1] >> ACCEPT_TAC inliner_reachable_call_target_not_self) >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all_then assume_tac inliner_reachable_fn_shape_at >>
+  `fn_entry_label fn = SOME fn.fn_name` by
+    fs[o1_fn_shape_at_def, fn_shape_ok_at_def] >>
+  `MEM fn.fn_name (fn_labels fn)` by
+    (Cases_on `fn.fn_blocks` >> fs[fn_entry_label_def, entry_block_def, fn_labels_def]) >>
+  drule_all_then assume_tac inliner_reachable_call_target_external_at >>
+  metis_tac[]
+QED
