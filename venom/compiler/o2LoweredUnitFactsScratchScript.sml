@@ -68,3 +68,20 @@ Theorem o2_pre_walk_no_djmp:
 Proof
   cheat
 QED
+
+(* ===== The three source facts the driver takes ===== *)
+
+(* The driver's own premises and its three conjuncts, in its order.  First two:
+   checked_lower_vyper_deploy_unit_source_shape_mods and
+   lower_vyper_runtime_unit_source_unit_ok_mods.  Third:
+   lower_vyper_deploy_unit_raw_shape_mods and
+   lower_vyper_runtime_unit_raw_shape_mods.  All four are landed. *)
+Theorem o2_lowered_source_facts:
+  !deploy mods exps rp runtime_bc unit layouts addr art.
+    ^lowering_succeeds /\
+    check_contract deploy layouts addr mods = SOME art ==>
+    o1_source_unit_ok unit /\ unit_entry_no_params unit /\
+    unit_defs_reach_uses unit
+Proof
+  cheat
+QED
