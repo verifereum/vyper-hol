@@ -2,6 +2,7 @@
    theorem can be applied to each prefix's shadow. *)
 Theory dftStaticReachAvailability
 Ancestors
+  o2PassContract o2UnitShapeDefs
   staticShadowEventReachable staticShadowO1State staticShadowDefs
   dftGasInvReachAvailability dftGasOracleDefs
   dftRunRel o1PassContract unitTransformDefs lowerDloadDefs venomWfProps venomState
@@ -31,7 +32,7 @@ QED
 
 Theorem inv_ev_reachable_source_initialized_static:
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
-  o1_ctx_shape C /\ ctx_labels_bound C initial.vs_labels /\
+  o1_ctx_shape_at shape C /\ ctx_labels_bound C initial.vs_labels /\
   o1_initial_state_ok initial /\ initial.vs_fmp = initial.vs_initial_fmp /\
   code_layout_valid initial /\ ev_reachable orc initial C p d fn inst t /\
   lookup_block t.vs_current_bb fn.fn_blocks = SOME bb /\
