@@ -1342,12 +1342,72 @@ Proof
   cheat
 QED
 
+Theorem sccp_counted_opcode[local]:
+  ((sccp_inst st i).inst_opcode = DLOAD <=> i.inst_opcode = DLOAD) /\
+  ((sccp_inst st i).inst_opcode = DALLOCA <=> i.inst_opcode = DALLOCA)
+Proof
+  simp[sccpDefsTheory.sccp_inst_def, LET_THM] >> IF_CASES_TAC >> simp[] >>
+  BasicProvers.every_case_tac >> gvs[passSharedDefsTheory.mk_nop_inst_def]
+QED
+
+Theorem sccp_block_counted_ops[local]:
+  op = DLOAD \/ op = DALLOCA ==>
+  MAP (\i. i.inst_opcode = op) (sccp_transform_block fn bb).bb_instructions =
+  MAP (\i. i.inst_opcode = op) bb.bb_instructions
+Proof
+  strip_tac >> simp[LIST_EQ_REWRITE, sccp_transform_block_def,
+    sccpProofsBaseTheory.sccp_bt_length, EL_MAP, sccpProofsBaseTheory.sccp_bt_el] >> rw[] >> simp[sccp_counted_opcode]
+QED
+
+Theorem sccp_fn_counted_ops[local]:
+  sccp_function fn = SOME fn' /\ (op = DLOAD \/ op = DALLOCA) ==>
+  MAP (\i. i.inst_opcode = op) (fn_insts fn') =
+  MAP (\i. i.inst_opcode = op) (fn_insts fn)
+Proof
+  strip_tac >>
+  `fn'.fn_blocks = MAP (sccp_transform_block fn) fn.fn_blocks` by
+    (mp_tac (Q.SPEC `fn` sccp_fn_blocks) >> simp[sccp_fn_def]) >>
+  simp[fn_insts_def] >> qspec_tac (`fn.fn_blocks`,`bbs`) >>
+  Induct >> simp[fn_insts_blocks_def, sccp_block_counted_ops]
+QED
+
+Theorem sccp_fn_counts[local]:
+  sccp_function fn = SOME fn' ==>
+  (EXISTS (\i. i.inst_opcode = DALLOCA) (fn_insts fn') <=>
+   EXISTS (\i. i.inst_opcode = DALLOCA) (fn_insts fn)) /\
+  LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts fn')) =
+  LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts fn))
+Proof
+  strip_tac >> conj_tac
+  >- (drule sccp_fn_counted_ops >> disch_then (qspec_then `DALLOCA` mp_tac) >> simp[] >>
+      disch_then (mp_tac o AP_TERM ``MEM T``) >> simp[MEM_MAP, EXISTS_MEM, CONJ_COMM]) >>
+  drule sccp_fn_counted_ops >> disch_then (qspec_then `DLOAD` mp_tac) >> simp[] >>
+  disch_then (mp_tac o AP_TERM ``\xs. LENGTH (FILTER I xs)``) >>
+  simp[rich_listTheory.FILTER_MAP, combinTheory.o_DEF]
+QED
+
+Theorem sccp_ctx_counts[local]:
+  !fs gs. LIST_REL (\f g. sccp_function f = SOME g) fs gs ==>
+  (EXISTS (\f. EXISTS (\i. i.inst_opcode = DALLOCA) (fn_insts f)) gs <=>
+   EXISTS (\f. EXISTS (\i. i.inst_opcode = DALLOCA) (fn_insts f)) fs) /\
+  SUM (MAP (\f. LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts f))) gs) =
+  SUM (MAP (\f. LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts f))) fs)
+Proof
+  Induct >> Cases_on `gs` >> simp[] >> rpt gen_tac >> strip_tac >>
+  drule sccp_fn_counts >> strip_tac >> res_tac >> simp[]
+QED
+
 Theorem sccp_no_new_dalloca:
   ctx_pass_stage rpolicy (CFP_Simple VP_SCCP) view C C' ==>
   (ctx_has_dalloca C' ==> ctx_has_dalloca C) /\
   ctx_dload_count C' <= ctx_dload_count C
 Proof
-  cheat
+  strip_tac >>
+  `LIST_REL (\f g. sccp_function f = SOME g) C.ctx_functions C'.ctx_functions` by
+    (fs[ctx_pass_stage_def] >> irule LIST_REL_mono >> goal_assum (drule_at Any) >>
+     rpt gen_tac >> strip_tac >> gvs[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_def,
+       venomPassDispatcherTheory.fn_pass_output_def, AllCaseEqs()]) >>
+  drule sccp_ctx_counts >> simp[ctx_has_dalloca_def, lowerDloadDefsTheory.ctx_dload_count_def]
 QED
 
 (* The per-pair step, in the form of ae_keep2_mem_carry. *)
