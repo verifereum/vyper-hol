@@ -2656,6 +2656,9 @@ val roots_J = ``\P C fn. ^ctx_named C fn ==>
    the bound. *)
 Theorem o2_inline_roots_J:
   ^(nb ``run_pipeline_stage rp (PS_InlineFunctions threshold) u sp = SOME (u',sp') /\
+    o1_run_state_ok vs /\ dead_wf D /\
+    (!f b a m k r. MEM f (functionInlinerContract$reachable_ctx u.cu_context).ctx_functions ==>
+      extend_decode_window_ok f b a m k r) /\
     inliner_shape_ok_at ShapeO2 u.cu_context /\
     inliner_input_guard u.cu_context /\ fmp_free_ctx u.cu_context /\
     EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
@@ -2682,6 +2685,9 @@ QED
    included. *)
 Theorem inliner_round_roots_J:
   ^(nb ``function_inliner_round C walk threshold ist = SOME (C',walk',ist') /\
+    o1_run_state_ok vs /\ dead_wf D /\
+    (!f b a m k r. MEM f (functionInlinerContract$reachable_ctx C).ctx_functions ==>
+      extend_decode_window_ok f b a m k r) /\
     EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) walk /\
     inliner_shape_ok_at ShapeO2 C /\ inliner_site_fresh C ist /\ fmp_free_ctx C /\
     EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))

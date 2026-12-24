@@ -3264,8 +3264,11 @@ Proof
 QED
 *)
 Theorem o2_inline_fn_ptr_ok:
-  !unit rp threshold u sp u' sp'.
+  !unit rp threshold u sp u' sp' D vs.
     run_pipeline_stage rp (PS_InlineFunctions threshold) u sp = SOME (u',sp') /\
+    o1_run_state_ok vs /\ dead_wf D /\
+    (!f b a m k r. MEM f (functionInlinerContract$reachable_ctx u.cu_context).ctx_functions ==>
+      extend_decode_window_ok f b a m k r) /\
     inliner_shape_ok_at ShapeO2 u.cu_context /\
     inliner_scoped_input_guard u.cu_context /\ fmp_free_ctx u.cu_context /\
     ^(inline_fixed_pointer_row ``u.cu_context``) ==>
@@ -3280,8 +3283,11 @@ Proof
 QED
 *)
 Theorem o2_inline_no_ptr_eq:
-  !unit rp threshold u sp u' sp'.
+  !unit rp threshold u sp u' sp' D vs.
     run_pipeline_stage rp (PS_InlineFunctions threshold) u sp = SOME (u',sp') /\
+    o1_run_state_ok vs /\ dead_wf D /\
+    (!f b a m k r. MEM f (functionInlinerContract$reachable_ctx u.cu_context).ctx_functions ==>
+      extend_decode_window_ok f b a m k r) /\
     inliner_shape_ok_at ShapeO2 u.cu_context /\
     inliner_scoped_input_guard u.cu_context /\ fmp_free_ctx u.cu_context /\
     ^(inline_fixed_pointer_row ``u.cu_context``) ==>
