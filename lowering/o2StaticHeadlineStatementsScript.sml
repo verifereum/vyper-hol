@@ -6,6 +6,8 @@
  *)
 Theory o2StaticHeadlineStatements
 Ancestors
+  vfmRunFrame vfmRunCall vfmCallCollect vfmWfState vfmProgCall vfmAccountFrame
+  vfmStepLength vfmSameFrame vfmHandleStep vfmTxParams relation
   o2UntiedResult e2eO2Result o2CompileEntry e2eModsDefs e2eDefs
   e2eCorrectness[qualified] e2eEntry codegenSymO2Mode codegenSymO2Rel compileUnit compileVyper
   staticWriteExit sourceUnitExecutionMods gasSummary ptrDiscipline
@@ -223,7 +225,56 @@ Theorem call_state_frame_outcome:
   call_state_rel_mods mods exps bc am tx es /\ run_call es = SOME (r, es') ==>
   ?fexc fout lgs. frame_outcome es r es' fexc fout lgs
 Proof
-  cheat
+  rw[call_state_rel_mods_def, evm_state_ok_def, frame_fresh_def] >>
+  qspec_then `es` strip_assume_tac (GEN_ALL run_frame_terminates) >>
+  rename1 `run_frame es = SOME (INR e,pre)` >>
+  `~vfm_abort e` by metis_tac[run_frame_collect_no_model_abort] >>
+  `handle_exception e pre = (r,es')` by metis_tac[run_frame_call, optionTheory.SOME_11] >>
+  drule_all run_frame_end >> strip_tac >>
+  `run_call_reaches es s` by
+    (simp[run_call_reaches_def] >> irule RTC_MONOTONE >>
+     goal_assum (drule_at Any) >> simp[arithmeticTheory.GREATER_EQ]) >>
+  `s.contexts <> []` by fs[vfmExecutionPropTheory.wf_state_def] >>
+  `same_frame_rel s raw` by
+    (qpat_assum `step_inner s = _`
+      (mp_then (Pat `m s = _`) mp_tac same_frame_or_grow_eq_length) >> simp[]) >>
+  `outputTo_consistent raw` by
+    metis_tac[same_frame_rel_preserves_outputTo_consistent, vfmExecutionPropTheory.wf_state_def,
+              outputTo_consistent_stack_imp_consistent] >>
+  `same_frame_rel raw pre` by
+    (irule (REWRITE_RULE [psf_def] (INST_TYPE [alpha |-> ``:unit``] psf_handle_create)) >>
+     fs[outputTo_consistent_def] >> metis_tac[]) >>
+  `same_frame_rel s pre` by metis_tac[same_frame_rel_trans] >>
+  `s.txParams = es.txParams` by
+    (irule (BETA_RULE (Q.INST [`Q` |-> `\u. u.txParams = es.txParams`]
+       run_call_reaches_inv)) >> simp[] >>
+     metis_tac[REWRITE_RULE [preserves_txParams_def] preserves_txParams_step]) >>
+  `es'.txParams = es.txParams` by
+    metis_tac[same_frame_rel_def,
+              REWRITE_RULE [preserves_txParams_def] preserves_txParams_handle_exception] >>
+  `LENGTH pre.contexts = LENGTH es.contexts` by metis_tac[run_frame_length] >>
+  Cases_on `rest`
+  >- (`LENGTH pre.contexts = 1` by fs[] >>
+      drule_all handle_exception_length_one >> strip_tac >>
+      Cases_on `r`
+      >- (`pre.contexts <> []` by (Cases_on `pre.contexts` >> fs[]) >>
+          drule_all handle_exception_inl_pops >> simp[]) >>
+      Cases_on `es'.contexts` >> fs[] >> PairCases_on `h` >> fs[frame_outcome_def] >>
+      metis_tac[]) >>
+  `2 <= LENGTH es.contexts` by simp[] >>
+  drule_all run_call_collect_inl >> strip_tac >>
+  Cases_on `r` >> gvs[] >>
+  `LENGTH es.contexts <= LENGTH s.contexts` by simp[] >>
+  drule_all run_call_reaches_outer_contexts >> simp[] >> strip_tac >>
+  mp_tac (Q.INST [`es` |-> `es`, `t` |-> `s`] run_call_reaches_root_metadata) >>
+  simp[] >> strip_tac >>
+  Cases_on `s.contexts` >> Cases_on `pre.contexts` >> gvs[same_frame_rel_def] >>
+  rename1 `pre.contexts = head::_` >> PairCases_on `head` >> gvs[] >>
+  rename1 `pre.contexts = (reached,rb)::_` >>
+  qexistsl_tac [`e`,
+    `if e = NONE \/ e = SOME Reverted then reached.returnData else []`, `reached.logs`] >>
+  simp[frame_outcome_def] >>
+  metis_tac[handle_exception_pop_failure_memory_effect]
 QED
 
 (* What the assembled link gives at a filling: the entry state vs is chosen
