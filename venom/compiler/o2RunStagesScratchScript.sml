@@ -1128,7 +1128,7 @@ Theorem gas_events_block_aligned:
        | _ => T) /\
   (!u v. Rs u v ==> v.vs_inst_idx = u.vs_inst_idx) /\
   (!u v k. Rs u v ==> Rs (u with vs_inst_idx := k) (v with vs_inst_idx := k)) /\
-  (!u v. Rs u v /\ u.vs_halted ==> v.vs_halted /\ Rf u v) ==>
+  (!u v. Rs u v ==> (v.vs_halted <=> u.vs_halted) /\ (u.vs_halted ==> Rf u v)) ==>
   !s t. Rs s t ==> ^(blk_events ``bb:basic_block`` ``bb':basic_block`` ``s:venom_state`` ``t:venom_state``)
 Proof
   cheat
