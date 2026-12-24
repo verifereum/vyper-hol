@@ -543,6 +543,14 @@ Overload scoped_layout[local] =
     ?site. site.site_callee = callee /\
       inl_site_layout C (C with ctx_functions := fns) id ist j site”
 
+Theorem inliner_o2_scoped_layout:
+  scoped_layout
+Proof
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_then (MAP_EVERY assume_tac o CONJUNCTS) inliner_shape_context_functions_at >>
+  drule_all_then ACCEPT_TAC inl_site_layout_from_context_functions
+QED
+
 Overload scoped_site_invariant[local] =
   “!C reach callee id ist fns j lo D vs.
     inline_at_site reach callee id C.ctx_functions ist = (fns,j) /\
