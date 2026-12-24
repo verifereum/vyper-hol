@@ -239,7 +239,23 @@ Theorem generated_context_raw_fmp_margin:
     ?fmp. fmp_variant_room (SOME fmp) C s /\
           w2n fmp + margin < 2 ** 254 /\ budget <= w2n fmp
 Proof
-  cheat
+  rpt strip_tac >>
+  `max_live_eom C = SOME cplan.cp_max_static_eom` by
+    (qpat_x_assum `generate_context_plan C = SOME cplan` mp_tac >>
+     simp[generate_context_plan_def, generate_context_plan_with_def, AllCaseEqs()] >>
+     strip_tac >> gvs[finish_context_plan_def]) >>
+  qabbrev_tac `seed = initial_fmp_value cplan.cp_initial_fmp cplan.cp_max_static_eom` >>
+  `cplan.cp_initial_fmp <= seed /\ cplan.cp_max_static_eom <= seed` by
+    (simp[Abbr `seed`, initial_fmp_value_def] >>
+     mp_tac (Q.INST [`n` |-> `MAX cplan.cp_max_static_eom cplan.cp_initial_fmp`] ceil32_ge) >>
+     simp[arithmeticTheory.MAX_DEF] >> decide_tac) >>
+  `MAX seed budget + margin < 2 ** 254` by
+    (rw[arithmeticTheory.MAX_DEF] >> fs[] >> intLib.ARITH_TAC) >>
+  `cplan.cp_initial_fmp < dimword (:256) /\ MAX seed budget < dimword (:256)` by
+    (fs[wordsTheory.dimword_def, dimindex_256] >> intLib.ARITH_TAC) >>
+  qexists_tac `n2w (MAX seed budget)` >>
+  simp[fmp_variant_room_def, wordsTheory.w2n_n2w, arithmeticTheory.LESS_MOD] >>
+  Cases_on `seed < budget` >> fs[arithmeticTheory.MAX_DEF, Abbr `seed`] >> intLib.ARITH_TAC
 QED
 
 (* The start state of a compiled unit, runtime or deploy, at any label map;
