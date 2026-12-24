@@ -221,14 +221,38 @@ Proof
   cheat
 QED
 
+(* No DLOAD at 42, MemMerge's input, from upto_hyps' own code facts: the row at
+   30, the stages to 37 and the stretch's steps to 42.
+   Supplier: o2_no_dload_memmerge_input (o2MemMergeDloadAbsenceTrial, not on
+   this branch), at f = form 30 g and target = form 42 g.  It counts positions
+   the same way: its twelve steps are EL 30 to EL 41 of o2_fn_passes, and
+   form 42 is what step 41 returns.  It speaks of one function's fn_steps, so
+   what is left here is to chain the stages into them. *)
+Theorem o2_no_dload_form_42:
+  (!k. 30 <= k /\ k < 37 ==>
+     ?view. ctx_pass_stage rpolicy (EL k o2_fn_passes) view
+              (all_at C form k) (all_at C form (SUC k))) /\
+  EVERY (o2_fn_row_djmp_inv 30) (all_at C form 30).ctx_functions /\
+  (!p g. 38 <= p /\ p <= 42 /\ MEM g (ctx_fn_names C) ==>
+     ?observed sp out.
+       fn_pass_step rpolicy (EL (p - 1) o2_fn_passes) observed sp
+         (form (p - 1) g) out /\
+       out.fpo_function = form p g) ==>
+  !g. MEM g (ctx_fn_names C) ==>
+      EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
+        (fn_insts (form 42 g))
+Proof
+  cheat
+QED
+
 (* The guard at 56 (iii).  o2_safe_cut stops at 37: fmp_free_ctx fails after
    FmpLowering.  From there the guard is the lowered row before the k-th
    reading, k the number of kept events: what O1's
    post_fmp_stages_cut_lowered_memory carries.  Reader: the stages at 57 to 60
    and codegen, which have no text at a cut.
    The three code facts are what o2_stretch_lowered_row_cut asks beyond
-   upto_hyps: the row at 56 is the schedule's, the layout at 55 and the
-   absence of DLOAD at 42 have no typed supplier here. *)
+   upto_hyps: the row at 56 is the schedule's, the absence of DLOAD at 42 is
+   o2_no_dload_form_42's, and the layout at 55 has no typed supplier here. *)
 Theorem o2_lowered_cut_56:
   ^upto_hyps /\
   (!g. MEM g (ctx_fn_names C) ==>
