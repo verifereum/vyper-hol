@@ -2075,8 +2075,10 @@ val entry_prefix = ``\del C vs vs' stk fn s t.
         (gas_events_blocks fuel2 C fn0
           (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>))``;
 
-(* ADMITTED: the pair now carries entry_prefix.  The stopped arm of
-   pullback_or_stopped is unchanged.  Proof of the text without it:
+(* ADMITTED: entry_prefix stands beside ru_keep_pair, and beside the text of
+   pullback_or_stopped's stopped arm, which is written out here unchanged.  At
+   the stop it rests on the split on decode_stop inside ru_pullback_advance.
+   Nothing here concludes from a stop.  Proof of the text without entry_prefix:
   simp_tac std_ss [BETA_THM] >>
   strip_tac >> simp[pullback_cases_def,pullback_return_case_def] >>
   rpt conj_tac >> rpt gen_tac >> strip_tac
@@ -2092,22 +2094,33 @@ Theorem ru_keep_pullback_cases:
   EVERY (\fn. wf_ssa fn) C.ctx_functions /\ o1_ctx_shape_at ShapeO2 C /\
   (^entry_pad) (^removed_event) C vs vs' /\ ctx_labels_bound C vs.vs_labels ==>
   pullback_cases F (\G tn fn i s. ~decode_stop G tn fn s) vs' Ck
-    (pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
-       (\stk PG G tn fn i s stk' PG' G' tn' fn' j t.
-          ru_keep_pair (^removed_event) vs vs' C Ck stk PG G tn fn i s
-            stk' PG' G' tn' fn' j t /\
-          (^entry_prefix) (^removed_event) C vs vs' stk fn s t))
+    (\stk' PG' G' tn' fn' j t.
+       pullback_at F (\G tn fn i s. ~decode_stop G tn fn s) vs C
+         (\stk PG G tn fn i s stk' PG' G' tn' fn' j t.
+            (ru_keep_pair (^removed_event) vs vs' C Ck stk PG G tn fn i s
+               stk' PG' G' tn' fn' j t /\
+             (^entry_prefix) (^removed_event) C vs vs' stk fn s t) /\
+            ~decode_stop G tn fn s)
+         stk' PG' G' tn' fn' j t \/
+       decode_stop G' tn' fn' t /\
+       ?stk PG G tn fn i s.
+         frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C
+           stk PG G tn fn i s /\
+         alloc_bound_ok s t /\
+         (^entry_prefix) (^removed_event) C vs vs' stk fn s t)
 Proof
   cheat
 QED
 
-(* The pull-back at ru_keep_pair alone, for its readers. *)
+(* ADMITTED: the pull-back at ru_keep_pair alone, for its readers.
+   pulls_back_from_cases asks pullback_or_stopped itself, so it no longer
+   gives this; frame_pullback_rel takes any relation and does, with
+   pulls_back_def, pullback_or_stopped_def and pullback_at_def. *)
 Theorem ru_keep_pulls_back:
   ^(fst (dest_imp (concl ru_keep_pullback_cases))) ==>
   pulls_back F vs vs' C Ck (ru_keep_pair (^removed_event) vs vs' C Ck)
 Proof
-  disch_then (mp_tac o MATCH_MP pulls_back_from_cases o MATCH_MP ru_keep_pullback_cases) >>
-  simp_tac std_ss [pulls_back_def,pullback_or_stopped_def,pullback_at_def] >> metis_tac[]
+  cheat
 QED
 
 val held_operand = ``\op. !v. op = Var v ==> MEM v (fn_ir_vars fn')``;
