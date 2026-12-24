@@ -188,7 +188,7 @@ Proof
   >- metis_tac[] >>
   drule alistTheory.ALOOKUP_MEM >> disch_then assume_tac >>
   qpat_x_assum `!entry. MEM entry resolved ==> _`
-    (qspec_then `(s,x')` mp_tac) >> simp[]
+    (qspec_then `(s,x')` mp_tac) >> simp[] >> metis_tac[]
 QED
 
 Theorem apply_unit_label_map_namespace:
