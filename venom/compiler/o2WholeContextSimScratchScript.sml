@@ -23,6 +23,10 @@ Ancestors
   venomExecProofs venomInstProofs venomExecProps stateEquiv stateEquivProps
   rtaDefs rtaSupplyProofs o2WalkRtaOrigin venomFnScheduleRunner pred_set rich_list
   o2RunStagesScratch lowerDloadPtrStatic venomRetProps stateFrame
+  algebraicOptCorrectness algebraicOptMainShapeProofs algebraicOptDefs
+  branchOptCorrectness branchOptDefs branchOptSupplyProofs livenessDefs
+  affineFoldingCorrectness affineFoldingDefs affineFoldingProofs
+  passSimulationProps passTransform simplifyCfgSimTools
 
 (* The simulation of pass from C to C' at one state and one fuel, with the
    payload of a revert kept, under the function facts fns (of fn), the
@@ -45,13 +49,143 @@ val ssa = ``wf_ssa fn``;
 
 (* ===== Equal frames at every result: the landed fn_bisim_fuel lift ===== *)
 
+Triviality context_pair_sim:
+  LIST_REL (fn_bisim_fuel I) C.ctx_functions C'.ctx_functions /\
+  C'.ctx_entry = C.ctx_entry /\
+  (!name fn. C.ctx_entry = SOME name /\
+             lookup_function name C.ctx_functions = SOME fn ==>
+             entry_fn_no_return fn) /\
+  vs.vs_vars = FEMPTY /\ ~vs.vs_halted ==>
+  ctx_sim_fuel I D C C' vs vs /\
+  !fuel s. run_context fuel C vs = Abort Revert_abort s ==>
+    ?t. run_context fuel C' vs = Abort Revert_abort t /\
+        t.vs_returndata = s.vs_returndata
+Proof
+  strip_tac >>
+  `!fuel v t. run_context fuel C vs <> IntRet v t` by
+    (rpt gen_tac >> irule run_context_not_int_ret >> fs[entry_fn_no_return_def]) >>
+  `!fuel. terminates (run_context fuel C vs) ==>
+     frame_result_rel (run_context fuel C vs) (run_context fuel C' vs)` by
+    (rpt strip_tac >> mp_tac (Q.INST [`fm` |-> `I`] fn_bisim_fuel_run_context_frame) >>
+     simp[lift_fuel_I]) >>
+  conj_tac
+  >- (simp[ctx_sim_fuel_def] >> rpt strip_tac >>
+      irule unit_result_rel_dead_result_rel >> irule frame_result_rel_unit >> simp[]) >>
+  rpt strip_tac >> irule frame_result_rel_revert_payload >>
+  `terminates (run_context fuel C vs)` by simp[terminates_def] >>
+  qpat_assum `!fuel. terminates (run_context fuel C vs) ==> _`
+    (qspec_then `fuel` (fn th =>
+       qpat_assum `terminates (run_context fuel C vs)` (assume_tac o MATCH_MP th))) >>
+  qpat_assum `run_context fuel C vs = Abort Revert_abort s`
+    (fn eq => qpat_assum `frame_result_rel (run_context fuel C vs) _`
+       (ACCEPT_TAC o REWRITE_RULE [eq]))
+QED
+
+Triviality run_blocks_frame_lift_result:
+  terminates (run_blocks fuel ctx fn s) /\
+  lift_result P (execution_equiv X) (execution_equiv X)
+    (run_blocks fuel ctx fn s) r ==>
+  frame_result_rel (run_blocks fuel ctx fn s) r
+Proof
+  Cases_on `run_blocks fuel ctx fn s` >> Cases_on `r` >>
+  gvs[terminates_def, lift_result_def, frame_result_rel_def, execution_equiv_def,
+      run_blocks_not_OK]
+QED
+
+Triviality ctx_stage_fn_bisim:
+  ctx_pass_stage rpolicy pass view C C' /\ EVERY P C.ctx_functions /\
+  (!observed sp fn out. P fn /\ fn_pass_step rpolicy pass observed sp fn out ==>
+     fn_bisim_fuel I fn out.fpo_function) ==>
+  LIST_REL (fn_bisim_fuel I) C.ctx_functions C'.ctx_functions
+Proof
+  rw[ctx_pass_stage_def, LIST_REL_EL_EQN, EVERY_EL] >>
+  `n < LENGTH C.ctx_functions` by fs[] >>
+  qpat_assum `!n. _ ==> ?observed s out. fn_pass_step rpolicy pass observed s _ out /\ _`
+    (qspec_then `n` (fn th =>
+      qpat_assum `n < LENGTH C.ctx_functions` (strip_assume_tac o MATCH_MP th))) >>
+  `P (EL n C.ctx_functions)` by res_tac >>
+  qpat_assum `!observed sp fn out. _`
+    (qspecl_then [`observed`, `s`, `EL n C.ctx_functions`, `out`] mp_tac) >> simp[]
+QED
+
+Triviality af_step_bisim:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+  fn_pass_step rpolicy (CFP_Simple VP_AffineFolding) observed sp fn out ==>
+  fn_bisim_fuel I fn out.fpo_function
+Proof
+  strip_tac >>
+  `out.fpo_function = af_transform_function fn` by
+    gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def] >>
+  `out.fpo_function.fn_name = fn.fn_name` by fs[fn_pass_step_def] >>
+  `fn_entry_label out.fpo_function = fn_entry_label fn` by
+    (simp[af_transform_function_def, GSYM function_map_transform_def] >>
+     irule fmt_preserves_entry_label >> simp[af_transform_block_label]) >>
+  simp[fn_bisim_fuel_def] >> rpt strip_tac >>
+  drule_all af_transform_function_correct >> simp[run_blocks_frame_result_refl]
+QED
+
 (* af_stage_sim_fuel over the two conjuncts its proof takes of
    o1_run_state_ok.
    - wf_ssa: R8 at the inputs 3, 14, 46. *)
 Theorem af_whole_context_sim:
   ^(sim ``CFP_Simple VP_AffineFolding`` [ssa] [] [])
 Proof
-  cheat
+  strip_tac >> irule context_pair_sim >> simp[] >>
+  conj_tac >- fs[ctx_pass_stage_def] >>
+  irule ctx_stage_fn_bisim >>
+  qexistsl [`\fn. wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn`,
+            `CFP_Simple VP_AffineFolding`, `rpolicy`, `view`] >>
+  rpt strip_tac >> metis_tac[af_step_bisim]
+QED
+
+Triviality ao_cmp_pass_entry:
+  fn_entry_label (ao_post_flip_cmp_function (FST (ao_cmp_flip_function_supply dfg sp fn))) =
+    fn_entry_label fn
+Proof
+  Cases_on `ao_cmp_flip_scan dfg (fn_insts fn)` >> PairCases_on `r` >>
+  simp[ao_cmp_flip_function_supply_def] >> IF_CASES_TAC >>
+  BasicProvers.EVERY_CASE_TAC >>
+  gvs[ao_post_flip_cmp_function_def, ao_cmp_flip_apply_fn_def,
+      fn_entry_label_def, entry_block_def] >>
+  Cases_on `fn.fn_blocks` >> simp[]
+QED
+
+Triviality ao_supply_entry:
+  ao_transform_function_supply sp fn = (fn',sp') ==>
+  fn_entry_label fn' = fn_entry_label fn
+Proof
+  simp[ao_transform_function_supply_def, AllCaseEqs()] >> strip_tac >>
+  `fn_entry_label (fn with fn_blocks := bbs) = fn_entry_label fn` by
+    (drule ao_transform_blocks_supply_labels >> simp[MAP_MAP_o, combinTheory.o_DEF] >>
+     Cases_on `bbs` >> Cases_on `fn.fn_blocks` >>
+     gvs[fn_entry_label_def, entry_block_def]) >>
+  mp_tac (Q.INST [`dfg` |-> `dfg_build_function (fn with fn_blocks := bbs)`,
+    `sp` |-> `s1`, `fn` |-> `fn with fn_blocks := bbs`] ao_cmp_pass_entry) >>
+  simp[]
+QED
+
+Triviality ao_step_bisim:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+  EVERY o2_label_positions_ok (fn_insts fn) /\ ir_supply_inst_ok sp /\
+  fn_pass_step rpolicy (CFP_Simple VP_AlgebraicOptimization) observed sp fn out ==>
+  fn_bisim_fuel I fn out.fpo_function
+Proof
+  strip_tac >> drule fn_pass_step_input_covers_fn >> strip_tac >>
+  `ao_transform_function_supply sp fn = (out.fpo_function,out.fpo_supply)` by
+    (fs[fn_pass_step_def, execute_configured_fn_pass_def] >>
+     Cases_on `ao_transform_function_supply sp fn` >> gvs[fn_pass_output_def]) >>
+  `out.fpo_function.fn_name = fn.fn_name` by fs[fn_pass_step_def] >>
+  drule ao_supply_entry >> simp[fn_bisim_fuel_def] >>
+  rpt strip_tac >>
+  `!i x. MEM i (fn_insts fn) /\ MEM x i.inst_outputs ==> lookup_var x s = NONE` by
+    fs[fn_entry_state_def, lookup_var_def] >>
+  mp_tac (Q.SPECL [`fuel`, `ctx`, `fn`, `s`, `sp`, `out.fpo_function`, `out.fpo_supply`]
+    ao_transform_function_correct) >>
+  impl_tac >- (fs[fn_entry_state_def] >> first_assum ACCEPT_TAC) >>
+  strip_tac >- fs[terminates_def] >>
+  irule run_blocks_frame_lift_result >> simp[] >>
+  qexistsl [`state_equiv (set out.fpo_supply.irs_used_vars DIFF set sp.irs_used_vars)`,
+            `UNIV:string set`] >> first_assum ACCEPT_TAC
 QED
 
 (* From ao_transform_function_correct.
@@ -66,7 +200,18 @@ Theorem ao_whole_context_sim:
           ir_supply_inst_ok s /\ out.fpo_function = fn')
         C.ctx_functions C'.ctx_functions``] [])
 Proof
-  cheat
+  strip_tac >> irule context_pair_sim >> simp[] >>
+  conj_tac >- fs[ctx_pass_stage_def] >>
+  fs[LIST_REL_EL_EQN, EVERY_EL] >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `!n. _ ==> ?observed s out. fn_pass_step _ _ observed s _ out /\ _`
+    (qspec_then `n` mp_tac) >> simp[] >>
+  rpt strip_tac >>
+  `out.fpo_function = EL n C'.ctx_functions` by first_assum ACCEPT_TAC >>
+  pop_assum (SUBST1_TAC o SYM) >> irule ao_step_bisim >>
+  qpat_assum `!n. _ ==> wf_function (EL n C.ctx_functions) /\ _`
+    (qspec_then `n` mp_tac) >> simp[EVERY_EL] >>
+  qexistsl [`observed`, `rpolicy`, `s`] >> simp[]
 QED
 
 (* The rewritten tail may finish the target while the source still has
@@ -455,12 +600,45 @@ Proof
      arithmeticTheory.LESS_EQ_REFL, terminates_def] >> simp[]
 QED
 
+Triviality bo_supply_entry:
+  branch_opt_function_supply live_at sp fn = (fn',sp') ==>
+  fn_entry_label fn' = fn_entry_label fn
+Proof
+  Cases_on `fn.fn_blocks` >>
+  simp[branch_opt_function_supply_def, branch_opt_blocks_supply_def, AllCaseEqs()] >>
+  strip_tac >> gvs[fn_entry_label_def, entry_block_def] >>
+  drule branch_opt_block_supply_cases >> strip_tac >> gvs[]
+QED
+
+Triviality bo_step_bisim:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+  fn_pass_step rpolicy (CFP_Simple VP_BranchOptimization) observed sp fn out ==>
+  fn_bisim_fuel I fn out.fpo_function
+Proof
+  strip_tac >> drule fn_pass_step_input_covers_fn >> strip_tac >>
+  qabbrev_tac `live_at = \l. LENGTH (live_vars_at (liveness_analyze fn) l 0)` >>
+  `branch_opt_function_supply live_at sp fn = (out.fpo_function,out.fpo_supply)` by
+    (fs[fn_pass_step_def, execute_configured_fn_pass_def, AllCaseEqs()] >>
+     gvs[Abbr `live_at`, fn_pass_output_def]) >>
+  `out.fpo_function.fn_name = fn.fn_name` by fs[fn_pass_step_def] >>
+  drule bo_supply_entry >> simp[fn_bisim_fuel_def] >> rpt strip_tac >>
+  irule run_blocks_frame_lift_result >> simp[] >>
+  qexistsl [`state_equiv (set out.fpo_supply.irs_used_vars DIFF set sp.irs_used_vars)`,
+            `set out.fpo_supply.irs_used_vars DIFF set sp.irs_used_vars`] >>
+  irule branch_opt_function_supply_correct >> simp[] >> qexists_tac `live_at` >> simp[]
+QED
+
 (* From branch_opt_function_supply_correct.
    - wf_ssa: R8 at the input 45. *)
 Theorem bo_whole_context_sim:
   ^(sim ``CFP_Simple VP_BranchOptimization`` [ssa] [] [])
 Proof
-  cheat
+  strip_tac >> irule context_pair_sim >> simp[] >>
+  conj_tac >- fs[ctx_pass_stage_def] >>
+  irule ctx_stage_fn_bisim >>
+  qexistsl [`\fn. wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn`,
+            `CFP_Simple VP_BranchOptimization`, `rpolicy`, `view`] >>
+  rpt strip_tac >> metis_tac[bo_step_bisim]
 QED
 
 (* cse_function_correct asks for no ALLOCA, DALLOCA or BUMP, which is not a
