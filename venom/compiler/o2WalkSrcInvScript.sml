@@ -32,6 +32,7 @@ Ancestors
   functionInlinerScopedPassFold functionInlinerSitePtr functionInlinerScopedCountDefs
   functionInlinerSiteRun functionInlinerRestoreDiscipline dretDesugarDefs functionInlinerOutputPrune
   o1SafeUpto[qualified,ignore_grammar] exprSimHypsDefs[qualified,ignore_grammar]
+  memSafeRun[qualified,ignore_grammar]
   loweringBudgetAccountCodes[qualified,ignore_grammar]
   loweringBudgetDallocaWindows[qualified,ignore_grammar]
   runtimePeakMemoryCode[qualified,ignore_grammar]
@@ -3753,8 +3754,14 @@ fun allocation_windows C = ``
     dallocaCreateGeometry$create_blueprint_dalloca_window fn inst s \/
     extend_dalloca_window fn inst s``
 
-(* The size bound of lower_history_current_size_ok, at the raw states before
-   the n-th gas reading. *)
+(* The size row before the n-th gas reading, at the units before the inliner. *)
+fun dalloca_size_row C = ``
+  !fn inst s.
+    raw_reachable vs ^C fn inst s /\ o1SafeUpto$gas_cut n vs s ==>
+    memSafeRun$dalloca_size_bound inst s``
+
+(* The same row with dalloca_size_bound_def unfolded, as
+   o2_inliner_output_dalloca_sizes_upto states it. *)
 fun dalloca_sizes_upto C = ``
   !fn inst s op sz.
     raw_reachable vs ^C fn inst s /\ o1SafeUpto$gas_cut n vs s /\
@@ -3860,32 +3867,28 @@ Proof
   cheat
 QED
 
-(* Owed: raw_dalloca_size_from_history at a cut, its history premise from the
-   lowering. *)
-Theorem o2_lowered_dalloca_sizes_upto:
-  !deploy mods exps rp runtime_bc unit layouts addr art D lo n vs.
-    ^lowering_premises /\ dead_wf D /\ o1_run_state_ok vs /\
-    o1SafeUpto$o1_safe_upto D lo n unit.cu_context vs /\ ^start_bounds ==>
-    ^(dalloca_sizes_upto ``unit.cu_context``)
-Proof
-  cheat
-QED
-
-(* Owed: the sizes through SimplifyCFG, the forwarding pair and DretDesugar. *)
+(* The size row at the inliner's input, from the row at the lowered unit.
+   Owed, three legs:
+   - SimplifyCFG: frame_sim_raw_origins, frame_reach_ctx_bisim,
+     o1_code_end_iter_reach_back (scfg_payload fixes the gas readings and the
+     operand value) and frame_reach_raw_reachable;
+   - the pair: the context equation;
+   - DretDesugar: o2_dret_identity. *)
 Theorem o2_pre_inline_dalloca_sizes_upto:
   !deploy mods exps rp runtime_bc unit layouts addr art
-   u1 s1 u2 s2 u3 s3 D lo n vs.
+   u1 s1 u2 s2 u3 s3 n vs.
     ^lowering_premises /\ ^pre_inline_runs /\
-    dead_wf D /\ o1_run_state_ok vs /\
-    o1SafeUpto$o1_safe_upto D lo n unit.cu_context vs /\
-    ^(dalloca_sizes_upto ``unit.cu_context``) ==>
-    ^(dalloca_sizes_upto ``u3.cu_context``)
+    u2.cu_context = u1.cu_context /\ o1_run_state_ok vs /\
+    ^(dalloca_size_row ``unit.cu_context``) ==>
+    ^(dalloca_size_row ``u3.cu_context``)
 Proof
   cheat
 QED
 
-(* Owed: o2_projected_dalloca_size_bound at each allocation of the output run,
-   joined by o2_output_history_prefix_induction. *)
+(* Supplier: NONE.  Owed by an induction along the output run, with
+   o2_output_history_prefix_induction as skeleton and
+   o2_projected_dalloca_size_bound at each allocation.
+   inlined_allocas_fit_frames_fit links the two fit constants. *)
 Theorem o2_inliner_output_dalloca_sizes_upto:
   !threshold C C' D lo n vs.
     C' = function_inliner_ctx threshold C /\
@@ -3906,7 +3909,8 @@ QED
    n-th gas reading, with the pointer clause in the scoped form.  The whole run
    is n = SUC (LENGTH vs.vs_gas_readings).  The static frame row has no cut.
    The code rows are o2_pre_walk_stage_code's, which asks the count bound at u2;
-   the caller has it in lowered_pair_facts. *)
+   the caller has it in lowered_pair_facts.  The size row at the lowered unit
+   comes from the text that gives o1_safe_upto, at the same n. *)
 Theorem o2_pre_walk_stage_inputs:
   !deploy mods exps rp runtime_bc unit layouts addr art threshold
    u1 s1 u2 s2 u3 s3 u4 s4 D lo n vs.
@@ -3915,6 +3919,7 @@ Theorem o2_pre_walk_stage_inputs:
     ^(inst_count_bound ``u2.cu_context``) /\
     dead_wf D /\ o1_run_state_ok vs /\
     o1SafeUpto$o1_safe_upto D lo n unit.cu_context vs /\
+    ^(dalloca_size_row ``unit.cu_context``) /\
     ^(output_room ``u4.cu_context``) /\ ^start_bounds ==>
     inlined_allocas_fit vs u4.cu_context /\
     mem_inv (\ctx fn inst s.
