@@ -144,7 +144,6 @@ Theorem o2_cse_no_label_second_add:
   EVERY no_second_label_add (fn_insts (cse_function cutoff f))
 Proof
   strip_tac >> simp[cse_function_def] >> CASE_TAC >> fs[] >>
-  irule (SIMP_RULE (srw_ss()) [] clear_nops_no_label_second_add) >> simp[] >>
   qpat_x_assum `cse_iterate _ _ = _` mp_tac >>
   simp[cse_iterate_def] >> qid_spec_tac `x` >>
   ho_match_mp_tac (GEN_ALL OWHILE_INV_IND) >>

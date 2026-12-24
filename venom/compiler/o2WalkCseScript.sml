@@ -201,45 +201,6 @@ Proof
   qpat_x_assum `!q. cse_walk_state _ _ _ q ==> _` (qspec_then `x` mp_tac) >> simp[]
 QED
 
-Triviality cse_walk_clear_nops:
-  cse_walk_state ctx fn s g /\ reachable_fn (clear_nops_function g) = clear_nops_function g ==>
-  wf_function (clear_nops_function g) /\ first_block_no_phi (clear_nops_function g) /\
-  retpc_shape_ok (clear_nops_function g) /\ opaque_use_ok (clear_nops_function g) /\
-  EVERY (walk_cert_inst ShapeO2 ctx fn s) (fn_insts (clear_nops_function g)) /\
-  fn_labels (clear_nops_function g) = fn_labels fn /\
-  fn_cfg_edge (clear_nops_function g) = fn_cfg_edge fn /\
-  (!v. MEM v (fn_ir_vars (clear_nops_function g)) ==> MEM v (fn_ir_vars fn))
-Proof
-  strip_tac >>
-  `reachable_fn g = g` by metis_tac[mssa_reachable_fn_identity] >>
-  `!i. MEM i (fn_insts g) /\ i.inst_opcode = NOP ==> ~cse_writer g i` by
-    ( gen_tac >> strip_tac >> `inst_wf i` by metis_tac[fn_inst_wf_def, fn_insts_mem_block] >>
-     qpat_x_assum `inst_wf i` (mp_tac o REWRITE_RULE [inst_wf_def]) >> simp[]) >>
-  `FILTER (cse_writer g) (fn_insts (clear_nops_function g)) =
-   FILTER (cse_writer g) (fn_insts g)` by
-    (simp[fn_insts_clear_nops_filter, FILTER_FILTER] >> irule (iffRL FILTER_EQ) >> simp[] >>
-     metis_tac[]) >>
-  `retpc_shape_ok (clear_nops_function g) /\ opaque_use_ok (clear_nops_function g)` by
-    (irule retpc_frame_transport >> asm_simp_tac bool_ss [] >> qexists_tac `g` >>
-     asm_simp_tac bool_ss [] >>
-     simp[EVERY_MEM, fn_insts_clear_nops_filter, MEM_FILTER] >>
-     qpat_assum `retpc_shape_ok g` (assume_tac o cj 1 o REWRITE_RULE [retpc_shape_ok_def]) >>
-     fs[opaque_use_ok_def] >> metis_tac[]) >>
-  simp[clear_nops_function_preserves_wf] >> rpt conj_tac
-  >- (Cases_on `g.fn_blocks` >> gvs[wf_function_def, fn_has_entry_def] >>
-      fs[clear_nops_function_def, clear_nops_block_def, first_block_no_phi_def, EVERY_MEM, MEM_FILTER])
-  >- (fs[EVERY_MEM, fn_insts_clear_nops_filter, MEM_FILTER] >> metis_tac[])
-  >- fs[clear_nops_function_def, clear_nops_block_def, fn_labels_def, MAP_MAP_o, combinTheory.o_DEF]
-  >- (qpat_x_assum `fn_cfg_edge g = fn_cfg_edge fn` (fn th => once_rewrite_tac [GSYM th]) >>
-      irule cfg_blocks_edges >>
-      simp[clear_nops_function_def, MAP_MAP_o, combinTheory.o_DEF] >>
-      irule MAP_CONG >> simp[] >> gen_tac >> strip_tac >>
-      `bb_well_formed x` by metis_tac[wf_function_def] >>
-      simp[clear_nops_succs] >> simp[clear_nops_block_def]) >>
-  simp[fn_ir_vars_member, clear_nops_function_def, clear_nops_block_def, MEM_MAP, MEM_FILTER] >>
-  gen_tac >> strip_tac >> gvs[fn_ir_vars_member, MEM_FILTER] >> metis_tac[]
-QED
-
 Theorem o2_walk_cert_cse:
   fn_pass_step rp (CFP_CSE cutoff) observed s fn out /\
   o1_ctx_shape_at ShapeO2 observed.cu_context /\ ir_supply_inst_ok s /\
@@ -257,23 +218,11 @@ Proof
   `wf_function fn /\ fn_inst_wf fn /\ first_block_no_phi fn /\
    retpc_shape_ok fn /\ opaque_use_ok fn` by fs[o1_fn_shape_at_def, fn_shape_ok_at_components] >>
   `cse_walk_state observed.cu_context fn s fn` by simp[walk_cert_insts_self] >>
-  `wf_ssa (cse_function cutoff fn) /\ all_reachable (cse_function cutoff fn)` by
-    metis_tac[cse_preserves_wf_ssa, cse_preserves_all_reachable] >>
-  `reachable_fn (cse_function cutoff fn) = cse_function cutoff fn` by
-    metis_tac[mssa_reachable_fn_identity] >>
-  `?g. cse_function cutoff fn = clear_nops_function g /\ cse_walk_state observed.cu_context fn s g` by
-    (Cases_on `cse_iterate cutoff fn` >> simp[cse_function_def]
-     >- (qexists_tac `fn` >> simp[]) >>
-     qexists_tac `x` >> simp[] >> irule cse_walk_fixpoint >> simp[] >> metis_tac[]) >>
-  rename1 `cse_function cutoff fn = clear_nops_function core` >>
-  `reachable_fn (clear_nops_function core) = clear_nops_function core` by fs[] >>
-  `wf_function out.fpo_function /\ first_block_no_phi out.fpo_function /\
-   retpc_shape_ok out.fpo_function /\ opaque_use_ok out.fpo_function /\
-   EVERY (walk_cert_inst ShapeO2 observed.cu_context fn s) (fn_insts out.fpo_function) /\
-   fn_labels out.fpo_function = fn_labels fn /\ fn_cfg_edge out.fpo_function = fn_cfg_edge fn /\
-   (!v. MEM v (fn_ir_vars out.fpo_function) ==> MEM v (fn_ir_vars fn))` by
-    (mp_tac (Q.INST [`g` |-> `core`, `ctx` |-> `observed.cu_context`]
-       cse_walk_clear_nops) >> fs[]) >>
+  `cse_walk_state observed.cu_context fn s out.fpo_function` by
+    (qpat_assum `out.fpo_function = _` SUBST1_TAC >>
+     Cases_on `cse_iterate cutoff fn` >> simp[cse_function_def] >>
+     irule cse_walk_fixpoint >> simp[] >>
+     qexists_tac `cutoff` >> simp[]) >>
   `ssa_form out.fpo_function` by fs[wf_ssa_def] >>
   qpat_x_assum `out.fpo_function = _` kall_tac >>
   simp[walk_cert_def, GSYM fn_labels_def, ssa_form_icf_outputs_single_def] >>
