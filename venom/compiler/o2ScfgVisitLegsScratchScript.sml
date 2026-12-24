@@ -318,7 +318,24 @@ Theorem visit_frame_call:
     (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) callee i u 0
     ^(visits ``fuel:num`` ``C:venom_context`` ``callee:ir_function`` ``cs:venom_state``)
 Proof
-  cheat
+  strip_tac >>
+  `MEM callee C.ctx_functions` by metis_tac[lookup_function_MEM] >>
+  `wf_function callee /\ first_block_no_phi callee` by
+    (fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM] >> metis_tac[]) >>
+  `fn_entry_state callee cs` by metis_tac[setup_callee_fn_entry_state] >>
+  drule_all trace_no_phi_first_visit >> strip_tac >>
+  `cs with <|vs_current_bb := lbl; vs_inst_idx := 0|> = cs` by
+    gvs[fn_entry_state_def, venom_state_component_equality] >>
+  qpat_x_assum `visit_frame _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [visit_frame_def]) >>
+  `active_inst caller call s` by
+    metis_tac[frame_history_erasure, scfg_frame_reachable_active] >>
+  qexistsl [`i`, `cs`] >> simp[visit_frame_def] >>
+  conj_tac >- (Cases_on `frame_visits [] (trace_function fuel C callee cs)` >> fs[]) >>
+  qexistsl [`h::hs`, `[(i,cs)]`] >>
+  conj_tac
+  >- (irule (cj 4 frame_history_rules) >> gvs[]) >>
+  Cases_on `frame_visits [] (trace_function fuel C callee cs)` >> gvs[]
 QED
 
 (* A target frame's source frame: matched, or the partner of a repaired
