@@ -1,6 +1,5 @@
 (*
  * Scratch statements for the first O2 result's staging by step tests.
- * STATED, NOT PROVED: every Theorem here ends in `cheat`.
  *
  * The compiler definition is unchanged.  The first top gets one premise for
  * all step tests: the O2 pipeline run with a guarded step runner also succeeds
@@ -14,6 +13,7 @@ Ancestors
   o2CompileEntry o2PolicySpec
   venomPipelineDriver venomPipelineRunner venomFnScheduleRunner
   venomPassDispatcher venomPassSchedule venomCompilerTypes venomPolicyTypes
+  unitLabelMapIdentity venomFnScheduleRunnerProps
   irSupply mem2varDefs mem2varCheck internalReturnCopyFwdDefs[qualified]
   readonlyInvokeCopyFwdDefs[qualified] readonlyMemoryArgsDefs[qualified]
 
@@ -196,7 +196,8 @@ Theorem idle_fwd_runner_some:
     (fn_pass_tag pass = VP_Mem2Var ==>
      m2v_promotable_wf_check fn /\ m2v_return_size_check fn)
 Proof
-  cheat
+  rpt gen_tac >> simp[Once idle_fwd_runner_def] >> CASE_TAC >> simp[] >>
+  metis_tac[]
 QED
 
 (* If every successful step of one runner is the same step of another, so is
@@ -241,6 +242,67 @@ QED
 
 (* ===== The premise's first consequence, before the per-function list ===== *)
 
+Triviality idle_fwd_scfg_same:
+  !names unit supply.
+    run_named_fn_schedules idle_fwd_runner rp [CFP_Simple VP_SimplifyCFG]
+      names unit supply =
+    run_named_fn_schedules execute_configured_fn_pass rp [CFP_Simple VP_SimplifyCFG]
+      names unit supply
+Proof
+  `!u s f. idle_fwd_runner rp (CFP_Simple VP_SimplifyCFG) u s f =
+           execute_configured_fn_pass rp (CFP_Simple VP_SimplifyCFG) u s f` by
+    (simp[idle_fwd_runner_def, fn_pass_tag_def] >> rpt gen_tac >> CASE_TAC >> simp[]) >>
+  Induct >> simp[run_named_fn_schedules_def, run_configured_fn_passes_def,
+                 run_configured_fn_pass_fold_def]
+QED
+
+Triviality idle_fwd_named_fixed:
+  !names unit s unit' s'.
+    run_named_fn_schedules idle_fwd_runner rp
+      [CFP_Simple VP_InternalReturnCopyForwarding;
+       CFP_Simple VP_ReadonlyInvokeArgCopyForwarding] names unit s = SOME (unit',s') ==>
+    run_named_fn_schedules execute_configured_fn_pass rp
+      [CFP_Simple VP_InternalReturnCopyForwarding;
+       CFP_Simple VP_ReadonlyInvokeArgCopyForwarding] names unit s = SOME (unit,s) /\
+    unit' = unit /\ s' = s /\
+    !fn. MEM fn unit.cu_context.ctx_functions /\ MEM fn.fn_name names ==>
+      internalReturnCopyFwdDefs$ircf_transform_function
+        (readonlyMemoryArgsDefs$icf_fn_meta_of unit.cu_context)
+        unit.cu_context.ctx_functions
+        (readonlyMemoryArgsDefs$readonly_mem_analyze unit.cu_context) fn = fn /\
+      readonlyInvokeCopyFwdDefs$ricf_transform_function
+        (copyForwardingBlockDefs$icf_pin_block unit.cu_context.ctx_functions)
+        (readonlyMemoryArgsDefs$icf_fn_meta_of unit.cu_context)
+        unit.cu_context.ctx_functions
+        (readonlyMemoryArgsDefs$readonly_mem_analyze unit.cu_context) fn = fn
+Proof
+  Induct >> simp[run_named_fn_schedules_def, AllCaseEqs()] >> rpt gen_tac >> strip_tac >>
+  qpat_x_assum `run_configured_fn_passes _ _ _ _ _ _ = _` mp_tac >>
+  simp[run_configured_fn_passes_def, AllCaseEqs()] >> strip_tac >>
+  drule lookup_unique_function_FILTER >> strip_tac >>
+  drule lookup_unique_function_member >> strip_tac >>
+  rename1 `lookup_unique_function name _ = SOME fn` >>
+  `replace_unique_function name fn unit.cu_context.ctx_functions =
+     SOME unit.cu_context.ctx_functions` by
+    (simp[replace_unique_function_def] >> irule MAP_eq_self >>
+     rw[] >> metis_tac[lookup_unique_function_unique]) >>
+  `unit_with_current_fn unit fn = SOME unit` by simp[unit_with_current_fn_def] >>
+  fs[run_configured_fn_pass_fold_def, AllCaseEqs(), idle_fwd_runner_some,
+     fn_pass_tag_def, execute_configured_fn_pass_def, fn_pass_output_def,
+     unitLabelMapTheory.resolve_label_map_def, unitLabelMapTheory.resolve_label_entries_def] >>
+  gvs[] >> rename1 `apply_unit_label_map [] input = SOME relabelled` >>
+  drule apply_unit_label_map_context >> simp[] >> strip_tac >>
+  `relabelled with cu_data_segment := input.cu_data_segment = input` by
+    simp[venomCompilerTypesTheory.compilation_unit_component_equality] >>
+  gvs[unitLabelMapTheory.apply_unit_data_relabels_def] >>
+  first_x_assum (drule_then strip_assume_tac) >> gvs[] >>
+  simp[run_configured_fn_passes_def, run_configured_fn_pass_fold_def,
+       execute_configured_fn_pass_def, fn_pass_output_def,
+       unitLabelMapTheory.apply_unit_data_relabels_def,
+       unitLabelMapTheory.resolve_label_map_def, unitLabelMapTheory.resolve_label_entries_def] >>
+  metis_tac[lookup_unique_function_unique]
+QED
+
 (* What the premise gives before the per-function list: the first SimplifyCFG
    stage succeeds, every function it outputs is a fixed point of both
    transforms at that output context, and the forwarding stage returns its
@@ -269,7 +331,17 @@ Theorem o2_idle_fwd_pre_list:
                           CFP_Simple VP_ReadonlyInvokeArgCopyForwarding])
         scfg supply = SOME (scfg, supply)
 Proof
-  cheat
+  simp[optionTheory.IS_SOME_EXISTS, o2_unit_pipeline_with_def, AllCaseEqs()] >>
+  rpt gen_tac >> strip_tac >>
+  gvs[o2_pipeline_spec_def, Once run_pipeline_stages_with_def, AllCaseEqs()] >>
+  gvs[Once run_pipeline_stages_with_def, AllCaseEqs()] >>
+  fs[run_pipeline_stage_with_def, run_mapped_functions_with_def, idle_fwd_scfg_same] >>
+  rename1 `run_named_fn_schedules execute_configured_fn_pass _ [CFP_Simple VP_SimplifyCFG]
+     _ unit _ = SOME (scfg,supply)` >>
+  drule idle_fwd_named_fixed >> strip_tac >> gvs[] >>
+  qexistsl_tac [`scfg`,`supply`] >>
+  simp[run_pipeline_stage_def, run_mapped_functions_def] >>
+  fs[venomInstTheory.ctx_fn_names_def, listTheory.MEM_MAP] >> metis_tac[]
 QED
 
 (* The inliner's first statements take this equation as a premise, in these
