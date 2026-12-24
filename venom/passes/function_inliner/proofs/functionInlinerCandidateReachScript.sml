@@ -1,7 +1,5 @@
 Theory functionInlinerCandidateReach
 Ancestors
-  o2FunctionInlinerContract
-  fcgReachableContext
   functionInlinerSiteShape functionInlinerSiteRun functionInlinerSiteLayout
   functionInlinerOrigin functionInlinerWf functionInlinerDefs functionInlinerContract
   fcgAnalysisProps fcgDefs fmpAnalysisProps fmpLowerProps o1PassContract
@@ -169,6 +167,6 @@ Theorem inline_at_site_reachable_other:
   (fcg_is_reachable (fcg_analyze (C with ctx_functions := fns)) nm <=>
    fcg_is_reachable (fcg_analyze C) nm)
 Proof
-  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+  ACCEPT_TAC (REWRITE_RULE [o2FunctionInlinerContractTheory.inliner_shape_ok_at_o1]
     (Q.INST [`shape` |-> `ShapeO1`] inline_at_site_reachable_other_at))
 QED

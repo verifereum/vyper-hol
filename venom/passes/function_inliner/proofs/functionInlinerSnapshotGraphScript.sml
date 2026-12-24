@@ -1,7 +1,5 @@
 Theory functionInlinerSnapshotGraph
 Ancestors
-  o2FunctionInlinerContract
-  fcgReachableContext
   functionInlinerCandidateReach
   functionInlinerSiteShape functionInlinerOrigin functionInlinerContract
   concretizeAnalysisOwnership
@@ -92,7 +90,8 @@ Proof
   `ctx_inst_ids_distinct G /\ fn_inst_ids_distinct caller` by
     (qpat_x_assum `inliner_shape_ok_at shape G` mp_tac >>
      Cases_on `shape` >>
-     simp[inliner_shape_ok_at_def, inliner_shape_ok_def, EVERY_MEM, wf_function_def, MEM_APPEND] >>
+     simp[o2FunctionInlinerContractTheory.inliner_shape_ok_at_def,
+          inliner_shape_ok_def, EVERY_MEM, wf_function_def, MEM_APPEND] >>
      metis_tac[]) >>
   `!nm. nm <> callee.fn_name ==>
        (fcg_is_reachable (fcg_analyze H) nm <=> fcg_is_reachable (fcg_analyze G) nm)` by
@@ -142,6 +141,6 @@ Theorem inline_at_site_snapshot_transport:
   (!i. pending_invoke (G with ctx_functions := fns) callee.fn_name i <=>
        pending_invoke G callee.fn_name i /\ i.inst_id <> sid)
 Proof
-  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+  ACCEPT_TAC (REWRITE_RULE [o2FunctionInlinerContractTheory.inliner_shape_ok_at_o1]
     (Q.INST [`shape` |-> `ShapeO1`] inline_at_site_snapshot_transport_at))
 QED

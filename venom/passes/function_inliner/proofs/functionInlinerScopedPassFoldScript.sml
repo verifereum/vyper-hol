@@ -18,6 +18,7 @@ Ancestors
   functionInlinerSiteGuardedTaint functionInlinerSiteReachSync
   o1LowerDloadShared o1ContractLowerDloadTaint venomState
   concretizePtrCoverageStaticMemReachability opcodeClass venomMemProps words pred_set
+  functionInlinerRound functionInlinerSnapshotGraph
 Overload scoped_room[local] =
   “\vs C. mem_inv
     (\ctx fn i s. inl_scoped_headroom_at (inl_restore_interior_at fn s) ctx fn i s)
@@ -840,6 +841,60 @@ Overload snapshot_ready[local] =
         (C with ctx_functions := fs)).ctx_functions /\
       EVERY (\nm. fcg_is_reachable (fcg_analyze (C with ctx_functions := fs)) nm) reach”
 
+Triviality scoped_snapshot_frontier:
+  !pre C reach callee ist fs j rest ptrmap writes.
+    FOLDL (snapshot_step reach callee) (C.ctx_functions,ist) pre = (fs,j) /\
+    inliner_shape_ok_at ShapeO2 C /\ inliner_site_fresh C ist /\ fmp_free_ctx C /\
+    EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
+      (functionInlinerContract$reachable_ctx C).ctx_functions /\
+    (!nm. writes nm SUBSET ptrmap nm) /\ EVERY (inliner_fn_row ShapeO2 ptrmap) C.ctx_functions /\
+    inline_ptr_ok ptrmap writes (functionInlinerContract$reachable_ctx C) /\
+    MEM callee C.ctx_functions /\
+    (!nm. nm <> callee.fn_name ==>
+       (MEM nm reach <=> fcg_is_reachable (fcg_analyze C) nm)) /\
+    ALL_DISTINCT (MAP (\i. i.inst_id) (pre ++ rest)) /\
+    (!i. pending_invoke C callee.fn_name i <=> MEM i (pre ++ rest)) ==>
+    inliner_shape_ok_at ShapeO2 (C with ctx_functions := fs) /\
+    MEM callee fs /\
+    (!nm. nm <> callee.fn_name ==>
+       (MEM nm reach <=> fcg_is_reachable (fcg_analyze (C with ctx_functions := fs)) nm)) /\
+    (!i. pending_invoke (C with ctx_functions := fs) callee.fn_name i <=> MEM i rest)
+Proof
+  Induct >- simp[] >>
+  simp[FOLDL, UNCURRY] >> rpt gen_tac >> strip_tac >>
+  rename1 `inline_at_site reach callee h.inst_id C.ctx_functions ist` >>
+  Cases_on `inline_at_site reach callee h.inst_id C.ctx_functions ist` >>
+  rename1 `inline_at_site _ _ _ _ _ = (mid,k)` >>
+  fs[] >> `pending_invoke C callee.fn_name h` by simp[] >>
+  drule_all candidate_snapshot_step_at >> simp[] >> strip_tac >>
+  `EVERY (\fn. fn_defs_reach_uses fn /\ o2_ptr_ok ptrmap fn /\
+    o2_ptr_ok ptrmap (reachable_fn fn) /\ ptr_defs_ok ptrmap fn /\
+    ptr_defs_ok ptrmap (reachable_fn fn)) C.ctx_functions` by
+    fs[EVERY_MEM, inliner_fn_row_def] >>
+  drule_at (Pat `inline_at_site _ _ _ _ _ = _`)
+    (Q.SPECL [`ptrmap`,`writes`] inline_at_site_o2_ptr_clauses) >>
+  disch_then (qspecl_then [`writes`,`ptrmap`] mp_tac) >>
+  simp_tac bool_ss [inliner_fn_row_def, functionInlinerContractTheory.reachable_ctx_def,
+                   fcgReachableContextTheory.reachable_ctx_def] >>
+  RULE_ASSUM_TAC (SIMP_RULE bool_ss [inliner_fn_row_def,
+    functionInlinerContractTheory.reachable_ctx_def, fcgReachableContextTheory.reachable_ctx_def]) >>
+  impl_tac >- fs[] >> strip_tac >>
+  `EVERY (\fn. inliner_code_pred ShapeO2 ptrmap fn /\ ptr_defs_ok ptrmap fn) mid` by
+    fs[EVERY_MEM, inliner_code_pred_def] >>
+  mp_tac (Q.INST [`shape` |-> `ShapeO2`, `fns` |-> `mid`,
+    `ist'` |-> `k`, `site_id` |-> `h.inst_id`,
+    `P` |-> `ptrmap`] inline_at_site_shape_ok_at) >>
+  fs[functionInlinerContractTheory.reachable_ctx_def,
+     fcgReachableContextTheory.reachable_ctx_def] >> strip_tac >>
+  first_x_assum (qspecl_then [`C with ctx_functions := mid`,`reach`,`callee`,`k`,
+    `fs`,`j`,`rest`,`ptrmap`,`writes`] mp_tac) >>
+  fs[inliner_fn_row_def, functionInlinerContractTheory.reachable_ctx_def,
+     fcgReachableContextTheory.reachable_ctx_def] >>
+  disch_then irule >> conj_tac
+  >- (gen_tac >> simp[] >> metis_tac[MEM_MAP]) >>
+  fs[EVERY_MEM, inliner_fn_row_def]
+QED
+
 Triviality inliner_o2_scoped_fold_sites:
   scoped_site ==>
   !sites C reach callee ist fns j lo D vs.
@@ -895,12 +950,56 @@ Proof
   metis_tac[ctx_sim_trans]
 QED
 
+Triviality scoped_snapshot_frontier_from_inv:
+  inliner_scoped_site_inv_at ShapeO2 lo D C vs ist /\
+  MEM callee (functionInlinerContract$reachable_ctx C).ctx_functions /\
+  fcg_get_call_sites (fcg_analyze C) callee.fn_name = pre ++ rest /\
+  FOLDL (snapshot_step (fcg_analyze C).fcg_reachable callee)
+    (C.ctx_functions,ist) pre = (fs,j) ==>
+  inliner_shape_ok_at ShapeO2 (C with ctx_functions := fs) /\
+  MEM callee fs /\
+  (!nm. nm <> callee.fn_name ==>
+    (fcg_is_reachable (fcg_analyze C) nm <=>
+     fcg_is_reachable (fcg_analyze (C with ctx_functions := fs)) nm)) /\
+  (!i. pending_invoke (C with ctx_functions := fs) callee.fn_name i <=> MEM i rest)
+Proof
+  strip_tac >> fs[inliner_scoped_site_inv_at_def] >>
+  qpat_x_assum `inliner_ptr_row_at _ _`
+    (qx_choosel_then [`ptrmap`,`writes`] strip_assume_tac o
+     PURE_REWRITE_RULE [inliner_ptr_row_at_def]) >>
+  drule candidate_shape_index_facts >> strip_tac >>
+  qpat_assum `fcg_get_call_sites _ _ = _` (fn eq =>
+    drule_all_then (qspec_then `callee.fn_name`
+      (assume_tac o REWRITE_RULE [eq, MAP_APPEND])) snapshot_ids_distinct) >>
+  mp_tac (Q.SPECL [`pre`,`C`,`(fcg_analyze C).fcg_reachable`,`callee`,`ist`,
+    `fs`,`j`,`rest`,`ptrmap`,`writes`] scoped_snapshot_frontier) >>
+  fs[fcg_is_reachable_def, pending_invoke_snapshot,
+     functionInlinerContractTheory.reachable_ctx_def,
+     fcgReachableContextTheory.reachable_ctx_def, MEM_FILTER]
+QED
+
 Overload scoped_snapshot_calls[local] =
   “!C callee ist lo D vs.
     inliner_scoped_site_inv_at ShapeO2 lo D C vs ist /\
     MEM callee (functionInlinerContract$reachable_ctx C).ctx_functions ==>
     snapshot_ready C (fcg_analyze C).fcg_reachable callee ist
       (fcg_get_call_sites (fcg_analyze C) callee.fn_name)”
+
+Theorem inliner_o2_snapshot_calls:
+  scoped_snapshot_calls
+Proof
+  rpt gen_tac >> disch_then strip_assume_tac >> rpt gen_tac >> strip_tac >>
+  drule_all scoped_snapshot_frontier_from_inv >> strip_tac >>
+  qabbrev_tac `A = C with ctx_functions := fs` >>
+  `pending_invoke A callee.fn_name site` by simp[] >>
+  `!nm. nm <> callee.fn_name ==>
+    (MEM nm (fcg_analyze C).fcg_reachable <=> fcg_is_reachable (fcg_analyze A) nm)`
+    by simp[GSYM fcg_is_reachable_def] >>
+  mp_tac (Q.INST [`G` |-> `A`,`shape` |-> `ShapeO2`,
+    `reach` |-> `(fcg_analyze C).fcg_reachable`] candidate_pending_inputs_at) >>
+  fs[Abbr `A`, functionInlinerContractTheory.reachable_ctx_def,
+     fcgReachableContextTheory.reachable_ctx_def]
+QED
 
 Overload scoped_snapshot_prune[local] =
   “!C callee ist fns j lo D vs.

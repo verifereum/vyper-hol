@@ -1,6 +1,5 @@
 Theory functionInlinerSnapshotCalls
 Ancestors
-  o2FunctionInlinerContract
   functionInlinerSiteShape functionInlinerSiteLayout functionInlinerOrigin
   functionInlinerWf functionInlinerDefs functionInlinerContract
   functionInlinerPhiInvokeProjection o1PassContract o1FnScheduleDecompHelpers
@@ -215,6 +214,6 @@ Theorem inline_one_site_snapshot_calls:
        ?j args'. MEM j (fn_insts out) /\ j.inst_opcode = INVOKE /\
                  j.inst_operands = Label target::args')
 Proof
-  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+  ACCEPT_TAC (REWRITE_RULE [o2FunctionInlinerContractTheory.inliner_shape_ok_at_o1]
     (Q.INST [`shape` |-> `ShapeO1`] inline_one_site_snapshot_calls_at))
 QED
