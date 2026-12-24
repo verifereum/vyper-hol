@@ -205,7 +205,23 @@ Theorem event_replay_cut:
   event_replay del C vs vs' s t /\ gas_cut k vs' t ==>
   gas_cut n vs s
 Proof
-  cheat
+  simp[event_replay_def] >> strip_tac >>
+  qpat_x_assum `k = LENGTH _` mp_tac >> gvs[] >> strip_tac >>
+  qabbrev_tac `start = ^(entry ``vs:venom_state`` ``lbl:string``)` >>
+  rename1 `m <= LENGTH (gas_events_blocks replay_fuel C fn start)` >>
+  qabbrev_tac `large = MAX fuel replay_fuel` >>
+  `!a j. a <= large /\ j <= LENGTH (gas_events_blocks a C fn start) ==>
+         TAKE j (gas_events_blocks large C fn start) =
+         TAKE j (gas_events_blocks a C fn start)` by
+    (rpt gen_tac >> strip_tac >>
+     mp_tac (Q.SPECL [`a`, `C`, `fn`, `start`, `large`] (cj 3 gas_events_fuel_extension)) >>
+     simp[] >> strip_tac >> simp[TAKE_APPEND1]) >>
+  `TAKE n (gas_events_blocks large C fn start) = TAKE n (gas_events_blocks fuel C fn start) /\
+   TAKE m (gas_events_blocks large C fn start) = TAKE m (gas_events_blocks replay_fuel C fn start)` by
+    (rpt conj_tac >> first_x_assum irule >> simp[Abbr `large`]) >>
+  irule (INST_TYPE [alpha |-> ``:string # num``] gas_cut_of_kept) >>
+  qexistsl_tac [`del`, `gas_events_blocks large C fn start`, `k`, `m`, `t`, `vs'`] >>
+  fs[]
 QED
 
 (* ===== Safety before the n-th reading ===== *)
