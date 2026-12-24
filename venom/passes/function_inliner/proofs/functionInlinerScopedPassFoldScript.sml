@@ -729,16 +729,16 @@ QED
 
 Theorem inline_at_site_shape_ok_at:
   inline_at_site reach callee site_id C.ctx_functions ist = (fns,ist') /\
-  MEM callee (reachable_ctx C).ctx_functions /\
+  MEM callee (functionInlinerContract$reachable_ctx C).ctx_functions /\
   EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
   inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
   EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
-    (reachable_ctx C).ctx_functions /\
+    (functionInlinerContract$reachable_ctx C).ctx_functions /\
   EVERY (\fn. inliner_code_pred shape P fn /\ (shape = ShapeO2 ==> ptr_defs_ok P fn)) fns ==>
   inliner_shape_ok_at shape (C with ctx_functions := fns) /\
   inliner_site_fresh (C with ctx_functions := fns) ist' /\
   EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
-    (reachable_ctx (C with ctx_functions := fns)).ctx_functions
+    (functionInlinerContract$reachable_ctx (C with ctx_functions := fns)).ctx_functions
 Proof
   strip_tac >> Cases_on `shape`
   >- (mp_tac (SPEC_ALL inline_at_site_shape_ok) >>
