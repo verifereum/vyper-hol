@@ -28,6 +28,8 @@ Ancestors
   loadElimSites ctxLookupAgree fcgDefs o2FmpLoweringHandoffDefs
   o2DseStale o2DataLabelRefs makeSsaCurrentPlacementDefs ptrDiscipline
   calleeEntryTaintDrop frameExecutionHistory decodeStopReach
+  ptrSafeRun contextCodegenRel contextCodegenRelProps venomExecProofs
+  stepWriteFootprintBase venomInstProofs
   mem2varDefs o2ScfgDjumpInvariantDefs venomPassSchedule venomExecSemantics
   functionInlinerRestoreContract functionInlinerContract functionInlinerDefs
   o2FunctionInlinerContract venomPipelineRunner simplifyCfgStaticInterface
@@ -158,8 +160,8 @@ fun lift_hyps fn_rel = ``
      (MEM fn C.ctx_functions \/ MEM fn C'.ctx_functions) /\ Q t t' /\
      t'.vs_vars = t.vs_vars /\ t'.vs_current_bb = t.vs_current_bb /\
      t'.vs_inst_idx = t.vs_inst_idx /\ t'.vs_prev_bb = t.vs_prev_bb /\
-     terminates (run_blocks fuel C' fn t) ==>
-     ^(res_rel ``run_blocks fuel C' fn t`` ``run_blocks fuel C' fn t'``)) /\
+     terminates (frame_run fuel C' fn t) ==>
+     ^(res_rel ``frame_run fuel C' fn t`` ``frame_run fuel C' fn t'``)) /\
   (!s s' x b i p. Q s s' ==>
      Q (s with <|vs_vars := x; vs_current_bb := b; vs_inst_idx := i;
                  vs_prev_bb := p|>)
@@ -178,12 +180,133 @@ fun lift_hyps fn_rel = ``
      bind_outputs outs ret.iret_values
        (adopt_return_fmp ret (merge_callee_state t' e')) = SOME r' ==>
      Q r r') /\
+  (!s. Q s s) /\
   (!s1 s2 s3. Q s1 s2 /\ Q s2 s3 ==> Q s1 s3) /\
   (!s s'. Q s s' ==> dead_result_rel D (Halt s) (Halt s')) /\
   C'.ctx_entry = C.ctx_entry /\
   (!fuel v t. run_context fuel C vs <> IntRet v t) /\
   vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   terminates (run_context fuel C vs)``;
+
+Theorem lift_source_run_reach[local]:
+  (!fuel ctx inst s. !vs0 stk PG G tn fn.
+    frame_reachable retaint vs0 ctx stk PG G tn fn inst s /\ active_inst fn inst s ==>
+    (!t next. ~is_terminator inst.inst_opcode /\
+      step_inst fuel ctx inst s = OK t /\
+      active_inst fn next (t with vs_inst_idx := SUC s.vs_inst_idx) ==>
+      ?PG' G' tn'. frame_reachable retaint vs0 ctx stk PG' G' tn' fn next
+        (t with vs_inst_idx := SUC s.vs_inst_idx)) /\
+    (!ret t. step_inst fuel ctx inst s = IntRet ret t ==>
+      ?PG' G' tn' ri u n. frame_reachable retaint vs0 ctx stk PG' G' tn' fn ri u /\
+        active_inst fn ri u /\ step_inst n ctx ri u = IntRet ret t)) /\
+  (!fuel ctx bb s. !vs0 stk PG G tn fn inst.
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    get_instruction bb s.vs_inst_idx = SOME inst /\
+    frame_reachable retaint vs0 ctx stk PG G tn fn inst s ==>
+    (!t s1 next. exec_block fuel ctx bb s = OK t /\ ~t.vs_halted /\
+      enters_block fn t s1 /\ active_inst fn next s1 ==>
+      ?PG' G' tn'. frame_reachable retaint vs0 ctx stk PG' G' tn' fn next s1) /\
+    (!ret t. exec_block fuel ctx bb s = IntRet ret t ==>
+      ?PG' G' tn' ri u n. frame_reachable retaint vs0 ctx stk PG' G' tn' fn ri u /\
+        active_inst fn ri u /\ step_inst n ctx ri u = IntRet ret t)) /\
+  (!fuel ctx fn s. !vs0 stk.
+    (!s1 inst. enters_block fn s s1 /\ active_inst fn inst s1 ==>
+      ?PG G tn. frame_reachable retaint vs0 ctx stk PG G tn fn inst s1) ==>
+    !ret t. run_blocks fuel ctx fn s = IntRet ret t ==>
+      ?PG' G' tn' ri u n. frame_reachable retaint vs0 ctx stk PG' G' tn' fn ri u /\
+        active_inst fn ri u /\ step_inst n ctx ri u = IntRet ret t)
+Proof
+  ho_match_mp_tac run_defs_ind >> rpt conj_tac
+  >- suspend "step"
+  >- suspend "block"
+  >> suspend "run"
+QED
+
+Resume lift_source_run_reach[step]:
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  Cases_on `inst.inst_opcode = INVOKE`
+  >- suspend "invoke" >>
+  conj_tac
+  >- (rpt strip_tac >> metis_tac[frame_reachable_next]) >>
+  rpt strip_tac >> metis_tac[]
+QED
+
+Resume lift_source_run_reach[invoke]:
+  conj_tac
+  >- (rpt strip_tac >>
+      qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
+      once_rewrite_tac[step_inst_def] >> simp[] >> strip_tac >>
+      gvs[AllCaseEqs()] >>
+      first_x_assum (qspecl_then [`vs0`,
+        `<| cf_fn := fn; cf_inst := inst; cf_state := s;
+            cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |> :: stk`] mp_tac) >>
+      (impl_tac >- (rpt strip_tac >> metis_tac[frame_reachable_call])) >>
+      strip_tac >> drule frame_reachable_ret >> simp[] >>
+      disch_then drule >> disch_then drule >>
+      disch_then (qspec_then `next` mp_tac) >> simp[] >> metis_tac[]) >>
+  rpt strip_tac >>
+  qpat_x_assum `step_inst _ _ _ _ = IntRet _ _` mp_tac >>
+  once_rewrite_tac[step_inst_def] >> simp[] >>
+  strip_tac >> gvs[AllCaseEqs()]
+QED
+
+Resume lift_source_run_reach[block]:
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  `active_inst fn inst s` by (irule lookup_instruction_active >> simp[]) >>
+  conj_tac >> rpt gen_tac >> strip_tac >>
+  qpat_x_assum `exec_block _ _ _ _ = _` mp_tac >>
+  once_rewrite_tac[exec_block_def] >> simp[] >>
+  Cases_on `step_inst fuel ctx inst s` >> simp[] >> strip_tac >> gvs[]
+  >>~- ([`step_inst fuel ctx inst s = OK u`], suspend "block_ok")
+  >> qpat_x_assum `!inst s''. _` kall_tac >> metis_tac[]
+QED
+Resume lift_source_run_reach[block_ok]:
+  markerLib.RESUME_TAC >> rpt strip_tac >>
+  rename1 `step_inst fuel ctx inst s = OK u` >>
+  Cases_on `is_terminator inst.inst_opcode` >> gvs[]
+  >>~- ([`(if u.vs_halted then Halt u else OK u) = IntRet ret t`],
+    Cases_on `u.vs_halted` >> gvs[])
+  >>~- ([`(if u.vs_halted then Halt u else OK u) = OK t`],
+    Cases_on `u.vs_halted` >> gvs[] >> metis_tac[frame_reachable_block]) >>
+  (Cases_on `get_instruction bb (SUC s.vs_inst_idx)`
+   >- (qpat_x_assum `exec_block _ _ _ _ = _` mp_tac >>
+       once_rewrite_tac[exec_block_def] >> simp[])) >>
+  rename1 `get_instruction bb (SUC s.vs_inst_idx) = SOME ni` >>
+  drule_all venomInstProofsTheory.step_preserves_control_flow >> strip_tac >>
+  `active_inst fn ni (u with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (irule lookup_instruction_active >> simp[]) >>
+  `?PG1 G1 tn1. frame_reachable retaint vs0 ctx stk PG1 G1 tn1 fn ni
+      (u with vs_inst_idx := SUC s.vs_inst_idx)` by metis_tac[] >>
+  metis_tac[]
+QED
+Resume lift_source_run_reach[run]:
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `run_blocks _ _ _ _ = _` mp_tac >>
+  once_rewrite_tac[run_blocks_def] >>
+  Cases_on `fuel` >> simp[] >> strip_tac >> gvs[AllCaseEqs()] >>
+  rename1 `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` >>
+  qspecl_then [`s`, `bb.bb_instructions`] strip_assume_tac eval_phis_ok_or_error_defs >>
+  gvs[] >>
+  rename1 `eval_phis s bb.bb_instructions = OK sp` >>
+  `enters_block fn s (sp with vs_inst_idx := phi_prefix_length bb.bb_instructions)` by
+    (simp[enters_block_def] >> metis_tac[]) >>
+  drule eval_phis_preserves_current_bb >> strip_tac >>
+  (Cases_on `get_instruction bb (phi_prefix_length bb.bb_instructions)`
+   >- (qpat_x_assum `exec_block _ _ _ _ = _` mp_tac >>
+       once_rewrite_tac[exec_block_def] >> simp[])) >>
+  rename1 `get_instruction bb (phi_prefix_length bb.bb_instructions) = SOME head` >>
+  `active_inst fn head (sp with vs_inst_idx := phi_prefix_length bb.bb_instructions)` by
+    (irule lookup_instruction_active >> simp[]) >>
+  `?PG G tn. frame_reachable retaint vs0 ctx stk PG G tn fn head
+      (sp with vs_inst_idx := phi_prefix_length bb.bb_instructions)` by metis_tac[]
+  >>~- ([`run_blocks n ctx fn s'' = IntRet ret t`],
+    `!s1 inst. enters_block fn s'' s1 /\ active_inst fn inst s1 ==>
+       ?PG G tn. frame_reachable retaint vs0 ctx stk PG G tn fn inst s1` by
+      (rpt strip_tac >> metis_tac[]) >> metis_tac[]) >>
+  metis_tac[]
+QED
+Finalise lift_source_run_reach[local]
 
 (* The lift at a fuel map fm.  The landed fn_bisim_fuel_run_context is the
    instance Q = (\s s'. execution_frame s' = execution_frame s),
