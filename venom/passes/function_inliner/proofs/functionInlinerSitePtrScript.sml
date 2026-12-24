@@ -7,7 +7,7 @@ Ancestors
   fnFrameBoundaryEntryParams concretizeAnalysisRoots fnPlanLineageDemand
   unitShapeDefs venomInst fcgDefs words pred_set list o1ContractMakeSsaPtrOk pointerClosure simplifyCfgPhiRepair venomWfProps pointerConfinedDefs venomExecSemantics pointerConfinedProps o1LowerDloadClosure venomWf simplifyCfgDefs simplifyCfgShape o1PassContract venomExecProofs arithmetic functionInlinerOrigin functionInlinerSiteLayout
 
-  fmpRestoreEraseProps fmpRestoreCheck venomInstIdsProps o2PtrRowBase o2PtrRow
+  fmpRestoreEraseProps fmpRestoreCheck venomInstIdsProps o2PtrRowBase o2PtrRow o2PtrAddr
 
 Definition inline_ptr_fields_def:
   inline_ptr_fields i =
@@ -1618,7 +1618,7 @@ Proof
   qx_gen_tac `ops` >> qx_gen_tac `addr` >> disch_tac >>
   `MEM (Var addr) i.inst_operands` by
      metis_tac[lowerDloadDescriptorObservationTheory.ld_descriptor_offset_operand] >>
-  metis_tac[mssa_ok_write]
+  metis_tac[mssa_ok_write, fn_ptr_ok_addr]
 QED
 
 (* Consume the closure boundary by splitting the output instructions into
@@ -1874,7 +1874,8 @@ Proof
   qx_gen_tac `ops` >> qx_gen_tac `addr` >> disch_tac >>
   `MEM (Var addr) i.inst_operands` by
      metis_tac[lowerDloadDescriptorObservationTheory.ld_descriptor_offset_operand] >>
-  Cases_on `shape` >> fs[o2_ptr_ok_def] >> metis_tac[mssa_ok_write]
+  Cases_on `shape` >> fs[] >>
+  metis_tac[mssa_ok_write, fn_ptr_ok_addr, o2_ptr_ok_addr]
 QED
 
 Theorem inline_splice_ptr_from_closure:
