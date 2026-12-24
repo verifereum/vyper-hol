@@ -12,6 +12,7 @@
  *)
 Theory o2WalkSrcInv
 Ancestors
+  o2InlinerOutput
   o2DallocaRootIsolationDefs
   o2PtrRowBase o2PtrRow taintAgreeReadWindow o2PtrRunDriver o2FunctionInlinerContract
   functionInlinerContract o2PassContract o1PassContract o1ContractSimplifyCfg
@@ -3403,23 +3404,6 @@ Theorem o2_inliner_output_reachable_wf:
       C.ctx_functions /\
     inline_ptr_ok P W (functionInlinerContract$reachable_ctx C) ==>
     wf_invoke_targets (functionInlinerContract$reachable_ctx out) /\ ctx_wf (functionInlinerContract$reachable_ctx out)
-Proof
-  cheat
-QED
-
-(* The premises of the text above, less its equation for out. *)
-val inliner_output_inputs =
-  list_mk_conj (tl (strip_conj (#1 (dest_imp
-    (snd (strip_forall (concl o2_inliner_output_reachable_wf)))))))
-
-(* No run hypothesis.  Readers: o2_inliner_output_allocas_fit, which asks the
-   shape of the output.  Supplier: the text of the same name in
-   o2InlinerOutput at the guard lane's scratch head 378602c98d, proved there;
-   the import replaces it. *)
-Theorem o2_inliner_output_shape:
-  !C threshold P W.
-    ^inliner_output_inputs ==>
-    inliner_shape_ok_at ShapeO2 (function_inliner_ctx threshold C)
 Proof
   cheat
 QED
