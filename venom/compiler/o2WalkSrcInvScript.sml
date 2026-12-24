@@ -4085,7 +4085,9 @@ QED
      o1_code_end_iter_reach_back (scfg_payload fixes the gas readings and the
      operand value) and frame_reach_raw_reachable;
    - the pair: the context equation;
-   - DretDesugar: o2_dret_identity. *)
+   - DretDesugar: o2_dret_identity, whose EVERY (fn_ptr_ok P) at u2 is
+     o2_lowered_fn_ptr_ok over SimplifyCFG by scfg_fn_ptr_ok_o1, then the
+     equation. *)
 Theorem o2_pre_inline_dalloca_sizes_upto:
   !deploy mods exps rp runtime_bc unit layouts addr art
    u1 s1 u2 s2 u3 s3 n vs.
@@ -4166,6 +4168,22 @@ Proof
   fs[memSafeRunTheory.dalloca_size_bound_def] >> metis_tac[scfg_payload_operand]
 QED
 
+(* Cut safety at the inliner's input, from cut safety at the lowered unit.
+   Owed, three legs: simplify_cfg_stage_safe_upto, the context equation, and
+   o2_dret_identity.
+   Citers: the first-path caller of o2_pre_walk_stage_inputs, and the proof of
+   the cut pre-walk (o2_pre_walk_upto_F), which needs cut safety there too. *)
+Theorem o2_pre_inline_safe_upto:
+  !deploy mods exps rp runtime_bc unit layouts addr art
+   u1 s1 u2 s2 u3 s3 D lo n vs.
+    ^lowering_premises /\ ^pre_inline_runs /\
+    u2.cu_context = u1.cu_context /\ o1_run_state_ok vs /\
+    o1SafeUpto$o1_safe_upto D lo n unit.cu_context vs ==>
+    o1SafeUpto$o1_safe_upto D lo n u3.cu_context vs
+Proof
+  cheat
+QED
+
 (* Supplier: NONE.  Owed by an induction along the output run, with
    o2_output_history_prefix_induction as skeleton and
    o2_projected_dalloca_size_bound at each allocation.
@@ -4190,8 +4208,11 @@ QED
    n-th gas reading, with the pointer clause in the scoped form.  The whole run
    is n = SUC (LENGTH vs.vs_gas_readings).  The static frame row has no cut.
    The code rows are o2_pre_walk_stage_code's, which asks the count bound at u2;
-   the caller has it in lowered_pair_facts.  The size row at the lowered unit
-   comes from the text that gives o1_safe_upto, at the same n. *)
+   the caller has it in lowered_pair_facts.  Cut safety and the size row
+   are asked at the inliner's input, as o2_inliner_output_dalloca_sizes_upto
+   takes them, so no run row before the inliner is owed here and one text serves
+   both paths.  On the first path they are o2_pre_inline_safe_upto and
+   o2_pre_inline_dalloca_sizes_upto. *)
 Theorem o2_pre_walk_stage_inputs:
   !deploy mods exps rp runtime_bc unit layouts addr art threshold
    u1 s1 u2 s2 u3 s3 u4 s4 D lo n vs.
@@ -4199,8 +4220,8 @@ Theorem o2_pre_walk_stage_inputs:
     run_pipeline_stage rp (PS_InlineFunctions threshold) u3 s3 = SOME (u4,s4) /\
     ^(inst_count_bound ``u2.cu_context``) /\
     dead_wf D /\ o1_run_state_ok vs /\
-    o1SafeUpto$o1_safe_upto D lo n unit.cu_context vs /\
-    ^(dalloca_size_row ``unit.cu_context``) /\
+    o1SafeUpto$o1_safe_upto D lo n u3.cu_context vs /\
+    ^(dalloca_size_row ``u3.cu_context``) /\
     ^(output_room ``u4.cu_context``) /\ ^start_bounds ==>
     inlined_allocas_fit vs u4.cu_context /\
     mem_inv (\ctx fn inst s.
