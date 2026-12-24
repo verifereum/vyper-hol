@@ -108,7 +108,18 @@ Theorem gas_cut_of_kept:
   gas_cut k w t ==>
   gas_cut n vs s
 Proof
-  cheat
+  strip_tac >>
+  `LENGTH (FILTER (\e. ~del e) (TAKE m evs)) < k` by
+    (qpat_x_assum `gas_cut k w t` mp_tac >>
+     asm_simp_tac std_ss [gas_cut_def, LENGTH_DROP] >> decide_tac) >>
+  `m < n` by
+    (CCONTR_TAC >>
+     `n <= m` by decide_tac >>
+     mp_tac (AP_TERM ``\xs. LENGTH (FILTER (\e. ~del e) xs)``
+       (Q.SPECL [`n`, `TAKE m evs`] TAKE_DROP)) >>
+     asm_simp_tac std_ss [TAKE_TAKE_T, FILTER_APPEND_DISTRIB, LENGTH_APPEND] >>
+     decide_tac) >>
+  asm_simp_tac std_ss [gas_cut_def, LENGTH_DROP] >> decide_tac
 QED
 
 (* ===== The consumer ===== *)

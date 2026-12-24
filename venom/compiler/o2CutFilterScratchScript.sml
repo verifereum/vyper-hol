@@ -21,6 +21,7 @@ Ancestors
   frameExecutionHistory gasEventPadding gasEvents gasOracleReplay
   o2MiddleStretchDefs o2FmpLoweringHandoffDefs venomPassSchedule venomWf
   venomExecSemantics venomInst venomState rich_list list
+  o2ConcretizeCutScratch
 
 val not_stopped = ``\G tn fn (i:instruction) s. ~decode_stop G tn fn s``;
 
@@ -212,7 +213,13 @@ Theorem o2_safe_cut_whole:
   src_inv_of F o2_ptr_ok D C vs <=>
   ?lo. o2_safe_cut D lo (SUC (LENGTH vs.vs_gas_readings)) C vs
 Proof
-  cheat
+  simp[src_inv_of_def, o2_safe_cut_def, ptr_run_where_def,
+       taintAgreeReadWindowTheory.ptr_discipline_of_def, mem_inv_raw_reachable] >>
+  eq_tac >> strip_tac
+  >- (rename1 `fixed_region_reserved lower C` >>
+      qexists_tac `lower` >> simp[] >> rpt conj_tac >>
+      metis_tac[taint_within_upto_whole]) >>
+  simp[] >> rpt conj_tac >> metis_tac[taint_within_upto_all]
 QED
 
 (* Safety before the n-th reading depends on the first n readings only. *)
