@@ -1,7 +1,6 @@
 (*
- * Scratch statements: the static form of an O2 stage whose pass theorem
- * reads the non-static conjunct, stated once as a lift through the
- * non-static shadow, and its LoadElimination instance at position 44.
+ * Scratch statements: static-write freedom of a static run, and its carry
+ * through an O2 pass read on the non-static shadow.
  * Every Theorem whose proof is `cheat` is a statement only.
  *)
 Theory o2StaticStageLift
@@ -17,18 +16,7 @@ Definition static_write_free_def:
     !fuel inst reached. ~static_write_abort_at C (run_context fuel C vs) inst reached
 End
 
-(* The pass's own static obligation: from a static entry whose input run
-   is free of static-write aborts, the output run is free of them. *)
-Definition static_write_carry_def:
-  static_write_carry rpolicy pass view pre inv_in <=>
-    !C C' vs.
-      ctx_pass_stage rpolicy pass view C C' /\ pre C C' /\
-      o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok (static_shadow vs) /\
-      vs.vs_call_ctx.cc_static /\ inv_in C vs /\ static_write_free C vs ==>
-      static_write_free C' vs
-End
-
-(* ===== The same obligation on the non-static shadow ===== *)
+(* ===== The carry on the non-static shadow ===== *)
 
 (* A static-write instruction: one at which step_inst_base stops a static
    frame.  static_write_instruction without its test of the flag, which the
@@ -64,8 +52,8 @@ Definition static_shadow_carry_def:
     ?fuel u. run_context fuel C s = Abort ExHalt_abort u
 End
 
-(* One pass, its input and output run from one state, with
-   static_write_carry's hypotheses read at the shadow. *)
+(* One pass, its input and output run from one state, its hypotheses read
+   at the shadow. *)
 Definition static_shadow_pass_carry_def:
   static_shadow_pass_carry rpolicy pass view pre inv_in <=>
     !C C' vs.
@@ -75,24 +63,53 @@ Definition static_shadow_pass_carry_def:
       static_shadow_carry C (static_shadow vs) C' (static_shadow vs)
 End
 
-(* One pass whose input may run from another state than its output:
-   o1_stage_contract_gas_at_shape at the shadow, with the carry at the input
-   state it chooses. *)
+(* One pass whose input may run from another state than its output.  The
+   input state is chosen before the dead set; the invariants take the dead
+   set as an argument.  The conclusions are those of
+   o1_stage_contract_gas_at_shape at the shadow, and the carry. *)
 Definition static_shadow_gas_stage_def:
-  static_shadow_gas_stage rpolicy D fo pass view pre inv_in inv_out <=>
+  static_shadow_gas_stage rpolicy fo pass view pre inv_in inv_out <=>
     !C C' vs'.
-      ctx_pass_stage rpolicy pass view C C' /\ pre C C' /\ dead_wf D /\
+      ctx_pass_stage rpolicy pass view C C' /\ pre C C' /\
       o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok (static_shadow vs') ==>
       ?vs. fmp_variant fo vs (static_shadow vs') /\
-           (inv_in C vs /\ fmp_variant_room fo C' (static_shadow vs') ==>
+           !D.
+            dead_wf D /\ inv_in D C vs /\
+            fmp_variant_room fo C' (static_shadow vs') ==>
             ctx_sim_fuel (pass_fuel pass C') D C C' vs (static_shadow vs') /\
-            inv_out C' (static_shadow vs') /\
+            inv_out D C' (static_shadow vs') /\
             (!fuel s. run_context fuel C vs = Abort Revert_abort s ==>
                ?t. run_context (pass_fuel pass C' fuel) C' (static_shadow vs') =
                      Abort Revert_abort t /\
                    t.vs_returndata = s.vs_returndata) /\
-            static_shadow_carry C vs C' (static_shadow vs'))
+            static_shadow_carry C vs C' (static_shadow vs')
 End
+
+(* The input state a gas stage chooses is a shadow again, of a state that
+   varies from the output's own in the same way. *)
+Theorem static_shadow_fmp_variant:
+  fmp_variant fo vs (static_shadow vs') ==>
+  ?vs0. vs = static_shadow vs0 /\ fmp_variant fo vs0 vs'
+Proof
+  Cases_on `fo`
+  >- (simp[fmp_variant_def, gas_variant_def] >> strip_tac >>
+      qexists_tac `vs' with vs_gas_readings := vs.vs_gas_readings` >>
+      gvs[static_shadow_def, venom_state_component_equality] >> metis_tac[]) >>
+  rename1 `fmp_variant (SOME fmp) _ _ ==> _` >>
+  simp[fmp_variant_def, raw_variant_def, gas_variant_def] >> strip_tac >>
+  qexists_tac `vs' with <|vs_fmp := fmp; vs_initial_fmp := fmp;
+                         vs_gas_readings := vs.vs_gas_readings|>` >>
+  gvs[static_shadow_def, venom_state_component_equality] >> metis_tac[]
+QED
+
+(* A shadow with the static flag set has that shadow. *)
+Theorem static_shadow_static_lift:
+  static_shadow (static_shadow vs with <|
+    vs_call_ctx := (static_shadow vs).vs_call_ctx with cc_static := T |>) =
+  static_shadow vs
+Proof
+  simp[static_shadow_def, listTheory.MAP_MAP_o, combinTheory.o_DEF, venom_state_fupdcanon]
+QED
 
 (* The carries chain along the stage simulations, which hand on the guard. *)
 Theorem static_shadow_carry_trans:
@@ -114,57 +131,4 @@ Proof
   disj2_tac >> qexists_tac `n` >>
   Cases_on `run_context n C s` >> gvs[ptrDisciplineTheory.dead_result_rel_def] >>
   Cases_on `a` >> gvs[]
-QED
-
-(* o1_stage_contract_at_shape ShapeO2 at a static entry whose input run is
-   free of static-write aborts; the output run is free of them too. *)
-Definition o2_static_stage_contract_at_def:
-  o2_static_stage_contract_at rpolicy D pass view pre inv_in inv_out <=>
-    !C C' vs.
-      ctx_pass_stage rpolicy pass view C C' /\ pre C C' /\ dead_wf D /\
-      o1_ctx_shape_at ShapeO2 C /\
-      o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
-      code_layout_valid vs /\ vs.vs_call_ctx.cc_static /\
-      inv_in C vs /\ static_write_free C vs ==>
-      ctx_sim_fuel (pass_fuel pass C') D C C' vs vs /\ inv_out C' vs /\
-      (!fuel s. run_context fuel C vs = Abort Revert_abort s ==>
-         ?t. run_context (pass_fuel pass C' fuel) C' vs = Abort Revert_abort t /\
-             t.vs_returndata = s.vs_returndata) /\
-      static_write_free C' vs
-End
-
-(* Owed by the proof: a run free of static-write aborts agrees with its
-   shadow's run at every result (static_shadow_runs makes no claim at an
-   abort), and dead_result_rel follows static_shadow_rel on both sides. *)
-Theorem o2_static_stage_lift:
-  o1_stage_contract_at_shape ShapeO2 rpolicy D pass view pre inv_in inv_out /\
-  static_write_carry rpolicy pass view pre inv_in /\
-  (!C s. inv_in C s ==> inv_in C (static_shadow s)) /\
-  (!C s. inv_out C (static_shadow s) ==> inv_out C s) ==>
-  o2_static_stage_contract_at rpolicy D pass view pre inv_in inv_out
-Proof
-  cheat
-QED
-
-(* LoadElimination turns a store of a known value into a no-op and adds
-   no static-write instruction. *)
-Theorem le_static_write_carry:
-  static_write_carry rpolicy (CFP_Simple VP_LoadElimination) view pre inv_in
-Proof
-  cheat
-QED
-
-Theorem o2_fn_passes_44_load_elim:
-  EL 43 o2_fn_passes = CFP_Simple VP_LoadElimination
-Proof
-  simp[o2_fn_passes_def]
-QED
-
-Theorem le_static_stage_44:
-  o1_stage_contract_at_shape ShapeO2 rpolicy D (EL 43 o2_fn_passes) view pre inv_in inv_out /\
-  (!C s. inv_in C s ==> inv_in C (static_shadow s)) /\
-  (!C s. inv_out C (static_shadow s) ==> inv_out C s) ==>
-  o2_static_stage_contract_at rpolicy D (EL 43 o2_fn_passes) view pre inv_in inv_out
-Proof
-  metis_tac[o2_static_stage_lift, le_static_write_carry, o2_fn_passes_44_load_elim]
 QED
