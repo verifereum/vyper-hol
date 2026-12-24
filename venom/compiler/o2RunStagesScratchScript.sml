@@ -27,6 +27,7 @@ Ancestors
   o2FnRowCheck o2PtrRow o2PassContract o1PassContract o2MiddleStretchDefs
   loadElimSites ctxLookupAgree fcgDefs o2FmpLoweringHandoffDefs
   o2DseStale o2DataLabelRefs makeSsaCurrentPlacementDefs ptrDiscipline
+  calleeEntryTaintDrop frameExecutionHistory decodeStopReach
   mem2varDefs o2ScfgDjumpInvariantDefs venomPassSchedule venomExecSemantics
   functionInlinerRestoreContract functionInlinerContract functionInlinerDefs
   o2FunctionInlinerContract venomPipelineRunner simplifyCfgStaticInterface
@@ -223,7 +224,18 @@ Theorem lift_entry_history:
       enters_block fn s s1 /\ active_inst fn inst s1 ==>
       ?stk PG G tn hs. frame_history vs C stk PG G tn fn inst s1 hs [(inst,s1)]``))
 Proof
-  cheat
+  conj_tac
+  >- (rpt strip_tac >> metis_tac[frame_history_entry]) >>
+  rpt strip_tac >>
+  drule_then assume_tac decodeStopReachTheory.frame_reachable_while_unrestricted >>
+  rename1 `decode_invoke call_inst = SOME (nm, ops)` >>
+  `?reached_stack reached_taint.
+      frame_reachable F vs C reached_stack PG G reached_taint caller call_inst s` by
+    (Cases_on `retaint` >> fs[] >>
+     metis_tac[cj 1 calleeEntryTaintDropTheory.frame_reachable_taint_drop]) >>
+  pop_assum strip_assume_tac >>
+  drule_then strip_assume_tac frameExecutionHistoryTheory.frame_reachable_has_history >>
+  metis_tac[frame_history_call]
 QED
 
 (* ===== The gas-event prefix clause ===== *)
