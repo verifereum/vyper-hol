@@ -12,7 +12,7 @@
  *)
 Theory o2PrefixStageFold
 Ancestors
-  o2RunStagesScratch
+  o2RunStagesScratch o2RunRemoveUnusedDrop
   o2FnRowCheck o2MiddleStretchDefs o2FmpLoweringHandoffDefs o2PtrRow
   o2PtrRunDriver o2DseStale o2RunKeepBoundary o2TransportDrop
   removeUnusedProofs o2PassContract
@@ -296,7 +296,31 @@ Theorem o2_prefix_drop_from_held:
   src_inv_of F o2_ptr_ok D (all_at C form k) vs /\
   ^(revert_in keep_ctx (at k) vs vs) /\ ^(prefix_in keep_ctx (at k) same vs vs)
 Proof
-  cheat
+  strip_tac >>
+  `EL (k - 1) o2_fn_passes = CFP_Simple VP_RemoveUnusedVariables` by
+    (qpat_assum `MEM k [28; 33; 36]` (mp_tac o REWRITE_RULE [MEM]) >>
+     strip_tac >> gvs[venomPassScheduleTheory.o2_fn_passes_def]) >>
+  `EVERY wf_ssa (all_at C form (k - 1)).ctx_functions` by
+    (`2 <= k - 1 /\ k - 1 <= 59 /\ ~MEM (k - 1) [6; 9; 12; 20; 21; 22; 38; 41]` by
+       (qpat_assum `MEM k [28; 33; 36]` (mp_tac o REWRITE_RULE [MEM]) >>
+        simp[MEM] >> decide_tac) >>
+     simp_tac std_ss [EVERY_MEM] >> rpt strip_tac >>
+     rename1 `MEM (g:ir_function) _` >>
+     qpat_assum `EVERY (o2_fn_row _) _`
+       (mp_tac o Q.SPEC `g` o REWRITE_RULE [EVERY_MEM]) >>
+     asm_rewrite_tac[] >>
+     disch_then (mp_tac o cj 8 o REWRITE_RULE [o2_fn_row_def]) >>
+     asm_rewrite_tac[]) >>
+  mp_tac (Q.INST [`C` |-> `all_at C form (k - 1)`,
+      `C'` |-> `all_at C form k`, `Ck` |-> `^keep_ctx`]
+      o2RunRemoveUnusedDropTheory.ru_drop_stage_from_clauses) >>
+  impl_tac
+  >- (asm_rewrite_tac [ETA_AX] >>
+      rpt conj_tac >~ [`ctx_pass_stage _ _ _ _ _`] >- metis_tac[] >>
+      rpt gen_tac >> strip_tac >>
+      drule_then assume_tac o2RunRemoveUnusedDropTheory.ru_drop_inv_drop_rel >>
+      metis_tac[]) >>
+  strip_tac >> asm_rewrite_tac[]
 QED
 
 Theorem o2_prefix_drop:
