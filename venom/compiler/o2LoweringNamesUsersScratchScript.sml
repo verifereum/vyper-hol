@@ -4750,6 +4750,198 @@ Proof
   BETA_TAC >> simp[EVERY_MEM] >> metis_tac[]
 QED
 
+
+Triviality restore_nonnop_memory:
+  ^restore_opcode_unit ^restore_nonnop (compile_copy_memory dst src n) /\
+  ^restore_opcode_unit ^restore_nonnop (compile_copy_memory_dynamic dst src len) /\
+  ^restore_opcode_unit ^restore_nonnop (compile_store_bytestring src dst)
+Proof
+  rpt conj_tac
+  >- (Cases_on `n` >> simp_tac bool_ss [compile_copy_memory_def] >> RESTORE_OPCODE_TAC restore_nonnop [])
+  >- (simp_tac bool_ss [compile_copy_memory_dynamic_def] >> RESTORE_OPCODE_TAC restore_nonnop []) >>
+  simp_tac bool_ss [compile_store_bytestring_def,compile_bytestring_copy_len_def] >> RESTORE_OPCODE_TAC restore_nonnop []
+QED
+
+Triviality restore_noncopy_latch:
+  ^restore_opcode_unit ^restore_noncopy (end_slot_loop (l:string # string # string))
+Proof
+  PairCases_on `l` >> MATCH_ACCEPT_TAC (cj 5 restore_noncopy_basic)
+QED
+
+val restore_nonnop_rules = map restore_read_normalize (CONJUNCTS restore_nonnop_memory @
+  map (MATCH_MP (restore_read_normalize restore_noncopy_nonnop_action) o restore_read_normalize o SPEC_ALL)
+    (CONJUNCTS restore_noncopy_basic @ CONJUNCTS restore_noncopy_slots @
+     [restore_noncopy_word_loop,restore_noncopy_unwrap,restore_noncopy_latch]));
+
+Triviality restore_nonnop_typed_family:
+  (!cenv dst dt src sty.
+    ^restore_opcode_unit ^restore_nonnop (compile_store_memory_typed cenv dst dt src sty)) /\
+  (!cenv dst src dts sts doff soff.
+    ^restore_opcode_unit ^restore_nonnop (compile_typed_copy_fields cenv dst src dts sts doff soff)) /\
+  (!cenv dst dt src sty n.
+    ^restore_opcode_unit ^restore_nonnop (compile_copy_sarray_typed cenv dst dt src sty n)) /\
+  (!cenv dst dt cap src sty.
+    ^restore_opcode_unit ^restore_nonnop (compile_copy_dynarray_typed cenv dst dt cap src sty)) /\
+  (!cenv dst src dfs sfs doff soff.
+    ^restore_opcode_unit ^restore_nonnop (compile_struct_typed_copy cenv dst src dfs sfs doff soff))
+Proof
+  BETA_TAC >> ho_match_mp_tac compile_store_memory_typed_ind >> rpt conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      Cases_on `is_word_type dt`
+      >- (qpat_assum `is_word_type dt` (fn th => simp_tac bool_ss [th,compile_store_memory_typed_word]) >> RESTORE_OPCODE_TAC restore_nonnop restore_nonnop_rules) >>
+      Cases_on `is_bytestring_type dt /\ is_bytestring_type sty`
+      >- (qpat_assum `is_bytestring_type dt /\ is_bytestring_type sty`
+          (fn th => simp_tac bool_ss [th,compile_store_memory_typed_bytes]) >> RESTORE_OPCODE_TAC restore_nonnop restore_nonnop_rules) >>
+      Cases_on `acyclic_struct_metadata cenv.ce_struct_fields`
+      >- (qpat_assum `acyclic_struct_metadata _` (fn th => simp_tac bool_ss [th,compile_store_memory_typed_valid]) >>
+          qpat_assum `~is_word_type dt` (fn th => simp_tac bool_ss [th]) >>
+          qpat_assum `~(is_bytestring_type dt /\ is_bytestring_type sty)` (fn th => simp_tac bool_ss [th]) >>
+          Cases_on `sty` >> simp_tac bool_ss [pairTheory.pair_case_thm,vyperASTTheory.type_case_def]
+          >~ [`is_bytestring_type (ArrayT se sb)`]
+          >- (Cases_on `dt` >> simp_tac bool_ss [vyperASTTheory.type_case_def]
+              >~ [`is_word_type (ArrayT de db)`]
+              >- (Cases_on `sb` >> Cases_on `db` >> simp_tac bool_ss [vyperASTTheory.bound_case_def] >>
+                  RESTORE_SLOT_IHS >> RESTORE_OPCODE_TAC restore_nonnop restore_nonnop_rules) >> RESTORE_OPCODE_TAC restore_nonnop restore_nonnop_rules)
+          >~ [`is_bytestring_type (TupleT _)`]
+          >- (Cases_on `dt` >> simp_tac bool_ss [vyperASTTheory.type_case_def] >> RESTORE_SLOT_IHS >> RESTORE_OPCODE_TAC restore_nonnop restore_nonnop_rules)
+          >~ [`is_bytestring_type (StructT _)`]
+          >- (Cases_on `dt` >> simp_tac bool_ss [vyperASTTheory.type_case_def,LET_THM] >> RESTORE_SLOT_IHS >> RESTORE_OPCODE_TAC restore_nonnop restore_nonnop_rules) >>
+          RESTORE_OPCODE_TAC restore_nonnop restore_nonnop_rules) >>
+      `compile_store_memory_typed cenv dst dt src sty = emit_void INVALID []`
+        by metis_tac[compile_store_memory_typed_invalid] >>
+      pop_assum (fn th => PURE_REWRITE_TAC [th]) >> RESTORE_OPCODE_TAC restore_nonnop restore_nonnop_rules)
+  >- (PURE_ONCE_REWRITE_TAC [compile_store_memory_typed_def] >> RESTORE_OPCODE_TAC restore_nonnop restore_nonnop_rules)
+  >- (PURE_ONCE_REWRITE_TAC [compile_store_memory_typed_def] >> RESTORE_OPCODE_TAC restore_nonnop restore_nonnop_rules)
+  >- (rpt gen_tac >> strip_tac >>
+      simp_tac bool_ss [Once compile_store_memory_typed_def,LET_THM,comp_ignore_bind_def] >> RESTORE_SLOT_IHS >> RESTORE_OPCODE_TAC restore_nonnop restore_nonnop_rules)
+  >- (rpt gen_tac >> strip_tac >>
+      simp_tac bool_ss [Once compile_store_memory_typed_def,LET_THM,comp_ignore_bind_def] >> IF_CASES_TAC >>
+      RESTORE_SLOT_IHS >> RESTORE_OPCODE_TAC restore_nonnop restore_nonnop_rules)
+  >- (rpt gen_tac >> strip_tac >>
+      simp_tac bool_ss [Once compile_store_memory_typed_def,LET_THM,comp_ignore_bind_def,compile_copy_memory_dynamic_def] >>
+      Cases_on `type_memory_bytes cenv dt = type_memory_bytes cenv sty /\ dt = sty` >>
+      first_assum (fn th => CHANGED_TAC (simp_tac bool_ss [th])) >>
+      RESTORE_SLOT_IHS >> RESTORE_OPCODE_TAC restore_nonnop restore_nonnop_rules)
+  >- (PURE_ONCE_REWRITE_TAC [compile_store_memory_typed_def] >> RESTORE_OPCODE_TAC restore_nonnop restore_nonnop_rules) >>
+  rpt gen_tac >> strip_tac >>
+  simp_tac bool_ss [Once compile_store_memory_typed_def,LET_THM,comp_ignore_bind_def] >>
+  Cases_on `ALOOKUP sfs name` >> simp_tac bool_ss [optionTheory.option_case_def] >>
+  TRY (PairCases_on `x`) >> simp_tac bool_ss [pairTheory.pair_case_thm,pairTheory.UNCURRY,pairTheory.FST,pairTheory.SND] >>
+  RESTORE_SLOT_IHS >> RESTORE_OPCODE_TAC restore_nonnop restore_nonnop_rules
+QED
+
+
+Triviality restore_extend_nonnop:
+  ^restore_opcode_unit ^restore_nonnop (compile_extend_array ce dst loc elem cap sty vv)
+Proof
+  Cases_on `loc` >> Cases_on `sty = elem` >>
+  asm_simp_tac bool_ss [compile_extend_array_def,stage_extend_source_def,compile_alloc_dynamic_def,
+    LET_THM,COND_CLAUSES,compileEnvTheory.data_location_case_def,comp_ignore_bind_def,
+    comp_bind_assoc,fragFuelTheory.comp_bind_return,pairTheory.UNCURRY] >>
+  RESTORE_OPCODE_TAC restore_nonnop (restore_nonnop_rules @ CONJUNCTS restore_nonnop_typed_family @
+    [restore_opcode_ptr,restore_opcode_store])
+QED
+
+val restore_extend_mcopy_origin = ``\args st st' v. MEM (Var v) args \/
+  ?w. MEM w (added_insts st st') /\ MEM v w.inst_outputs /\
+    (w.inst_opcode = ADD \/ w.inst_opcode = DALLOCA)``;
+val restore_extend_mcopy_action = ``\args (m:'a compiler) (out:'a -> operand list). !st x st'.
+  m st = (x,st') ==> ci_mono st st' /\
+  (!v. MEM (Var v) (out x) ==> ^restore_extend_mcopy_origin args st st' v) /\
+  !i v src len. MEM i (added_insts st st') /\ i.inst_opcode = MCOPY /\
+    i.inst_operands = [Var v;src;len] ==> ^restore_extend_mcopy_origin args st st' v``;
+val restore_extend_mcopy_b = inst [alpha |-> beta] restore_extend_mcopy_action;
+val restore_extend_mcopy_unit = inst [alpha |-> ``:unit``] restore_extend_mcopy_action;
+val restore_extend_mcopy_operand = inst [alpha |-> ``:operand``] restore_extend_mcopy_action;
+
+Triviality restore_extend_mcopy_lift:
+  ^restore_mcopy_action args m out ==> ^restore_extend_mcopy_action args m out
+Proof
+  BETA_TAC >> strip_tac >> rpt gen_tac >> strip_tac >>
+  first_x_assum (drule_then strip_assume_tac) >> metis_tac[]
+QED
+
+Triviality restore_extend_mcopy_alloc:
+  ^restore_extend_mcopy_operand args (emit_op DALLOCA ops) (\x. [x])
+Proof
+  BETA_TAC >> rpt gen_tac >> strip_tac >>
+  drule_then strip_assume_tac compilerInstructionSuffixTheory.added_insts_emit_op >>
+  gvs[mk_inst_def] >> metis_tac[]
+QED
+
+Triviality restore_extend_mcopy_bind:
+  ^restore_extend_mcopy_action args m out /\
+  (!a. ^restore_extend_mcopy_b (args ++ out a) (k a) res) ==>
+  ^restore_extend_mcopy_b args (comp_bind m k) res
+Proof
+  BETA_TAC >> strip_tac >> rpt gen_tac >> Cases_on `m st` >>
+  simp_tac bool_ss [comp_bind_def,pairTheory.UNCURRY] >> strip_tac >> rename1 `m st = (a,mid)` >>
+  `k a mid = (x,st')` by
+    (qpat_x_assum `(let (a,cs') = (m:'a compiler) st in (k:'a -> 'b compiler) a cs') = (x,st')` mp_tac >>
+     asm_simp_tac bool_ss [pairTheory.UNCURRY,pairTheory.FST,pairTheory.SND,LET_THM]) >>
+  qpat_x_assum `!st x st'. m st = _ ==> _` (qspecl_then [`st`,`a`,`mid`] mp_tac) >> simp[] >> strip_tac >>
+  qpat_x_assum `!a st x st'. k a st = _ ==> _`
+    (qspecl_then [`a`,`mid`,`x`,`st'`] mp_tac) >> simp[MEM_APPEND] >> strip_tac >>
+  conj_tac >- metis_tac[ci_mono_trans] >>
+  `added_insts st st' = added_insts st mid ++ added_insts mid st'`
+    by metis_tac[ci_mono_def,compilerInstructionSuffixTheory.added_insts_append] >>
+  asm_simp_tac bool_ss [MEM_APPEND] >> rpt strip_tac >>
+  metis_tac[]
+QED
+
+val restore_extend_mcopy_rules = map restore_read_normalize [restore_extend_mcopy_alloc,
+  Q.INST [`out` |-> `K []`] restore_extend_mcopy_lift,
+  Q.INST [`out` |-> `\x. [x]`] (INST_TYPE [alpha |-> ``:operand``] restore_extend_mcopy_lift)];
+fun RESTORE_EXTEND_MCOPY_TAC rules g =
+  (CONV_TAC (REDEPTH_CONV BETA_CONV) >> RESTORE_EXTEND_MCOPY_NORMAL rules) g
+and RESTORE_EXTEND_MCOPY_NORMAL rules (g as (_,w)) =
+  let val (head,args) = strip_comb (restore_read_compiler w)
+  in if same_const head ``comp_bind`` then
+       let val (h,as') = strip_comb (hd args)
+           val out = if same_const h ``emit_op`` andalso
+                        (aconv (hd as') ``ADD`` orelse aconv (hd as') ``DALLOCA``)
+                     then `\x:operand. [x]` else `K []`
+           val matched = HO_PART_MATCH (snd o dest_imp) (restore_read_normalize restore_extend_mcopy_bind) w
+           val instantiated = restore_read_normalize (Q.INST [`out` |-> out] matched)
+       in (mp_tac instantiated >> impl_tac >|
+           [conj_tac >| [RESTORE_EXTEND_MCOPY_TAC rules, gen_tac >> RESTORE_EXTEND_MCOPY_TAC rules],
+            disch_then ACCEPT_TAC]) g end
+     else (FIRST [MATCH_ACCEPT_TAC (hd restore_extend_mcopy_rules),
+           FIRST (map RESTORE_READ_APPLY (tl restore_extend_mcopy_rules)) >> RESTORE_MCOPY_SEQUENCE rules]) g
+  end;
+
+Triviality restore_mcopy_dynamic:
+  (!v. dst = Var v ==> MEM (Var v) args) ==>
+  ^restore_mcopy_unit args (compile_copy_memory_dynamic dst src len) (K [])
+Proof
+  strip_tac >> simp_tac bool_ss [compile_copy_memory_dynamic_def] >> RESTORE_MCOPY_SEQUENCE []
+QED
+
+Triviality restore_extend_mcopy_ptrs:
+  ^restore_mcopy_operand args (compile_ptr_load ctor imm loc src) (K []) /\
+  ^restore_mcopy_unit args (compile_ptr_store ctor imm loc dst v) (K [])
+Proof
+  CONV_TAC (REDEPTH_CONV BETA_CONV) >> conj_tac >>
+  RESTORE_READ_APPLY (restore_read_normalize restore_noncopy_mcopy_action) >>
+  RESTORE_OPCODE_TAC restore_noncopy [restore_opcode_ptr,restore_opcode_store]
+QED
+
+val restore_extend_copy_rules = map restore_read_normalize
+  (map SPEC_ALL (CONJUNCTS restore_mcopy_family) @ CONJUNCTS restore_extend_mcopy_ptrs @ [restore_mcopy_dynamic] @
+   map (MATCH_MP (restore_read_normalize restore_noncopy_mcopy_action) o restore_read_normalize o SPEC_ALL)
+      (CONJUNCTS restore_noncopy_basic @ CONJUNCTS restore_noncopy_slots @
+       [restore_noncopy_word_loop,restore_noncopy_unwrap,restore_noncopy_latch]));
+
+Triviality restore_extend_mcopy_all:
+  ^restore_extend_mcopy_unit [] (compile_extend_array ce dst loc elem cap sty vv) (K [])
+Proof
+  Cases_on `loc` >> Cases_on `sty = elem` >>
+  asm_simp_tac bool_ss [compile_extend_array_def,stage_extend_source_def,compile_alloc_dynamic_def,
+    LET_THM,COND_CLAUSES,compileEnvTheory.data_location_case_def,comp_ignore_bind_def,
+    comp_bind_assoc,fragFuelTheory.comp_bind_return,pairTheory.UNCURRY] >>
+  RESTORE_EXTEND_MCOPY_TAC restore_extend_copy_rules
+QED
+
 Theorem restore_extend_emitted_mcopy_writers:
   compile_state_ok st /\ acyclic_struct_metadata cenv.ce_struct_fields /\
   compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') ==>
@@ -4759,7 +4951,11 @@ Theorem restore_extend_emitted_mcopy_writers:
         ?w. MEM w (added_insts st st') /\ MEM to w.inst_outputs /\
           (w.inst_opcode = ADD \/ w.inst_opcode = DALLOCA))) (added_insts st st')
 Proof
-  cheat
+  strip_tac >>
+  qpat_assum `compile_extend_array _ _ _ _ _ _ _ _ = _` (fn run =>
+    mp_tac (MATCH_MP (SPEC_ALL (restore_read_normalize restore_extend_mcopy_all)) run) >>
+    mp_tac (MATCH_MP (SPEC_ALL (restore_read_normalize restore_extend_nonnop)) run)) >>
+  simp[EVERY_MEM] >> rpt strip_tac >> metis_tac[]
 QED
 
 Theorem restore_extend_confined_by_names:
