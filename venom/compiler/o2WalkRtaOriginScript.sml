@@ -48,32 +48,32 @@ val rta_fold_invariant =
       (SIMP_RULE (srw_ss()) [] (SPECL [pred,step,step,items,initial] th))
   end
 
-Theorem rta_walk_fold[local]:
-  P bbs /\
+Theorem rta_walk_fold_supply[local]:
+  P bbs s /\
   (!blocks sp pred bb rev insts sp'.
-     P blocks /\ lookup_block pred blocks = SOME bb /\
+     P blocks sp /\ lookup_block pred blocks = SOME bb /\
      MEM rev fn.fn_blocks /\ is_simple_revert_block rev /\
-     rta_transform_insts_supply rev.bb_label sp bb.bb_instructions = (insts,sp') /\
-     insts <> bb.bb_instructions ==>
-     P (replace_block pred (bb with bb_instructions := insts) blocks)) ==>
+     rta_transform_insts_supply rev.bb_label sp bb.bb_instructions = (insts,sp') ==>
+     P (if insts = bb.bb_instructions then blocks
+        else replace_block pred (bb with bb_instructions := insts) blocks) sp') ==>
   P (FST (rta_transform_blocks_supply fn s bbs))
+    (SND (rta_transform_blocks_supply fn s bbs))
 Proof
   strip_tac >> Cases_on `FILTER is_simple_revert_block fn.fn_blocks` >>
   simp[rta_transform_blocks_supply_def, Excl "FOLDL"] >>
-  irule (BETA_RULE (Q.ISPEC `(\a. P (FST a)) : basic_block list # ir_supply -> bool`
+  irule (BETA_RULE (Q.ISPEC `(\a. P (FST a) (SND a)) : basic_block list # ir_supply -> bool`
     rta_fold_invariant)) >>
-  asm_simp_tac bool_ss [FST] >>
+  asm_simp_tac bool_ss [FST, SND] >>
   rpt gen_tac >> strip_tac >> PairCases_on `a` >>
   `MEM x fn.fn_blocks /\ is_simple_revert_block x` by
     (qpat_assum `FILTER _ _ = h::t` (mp_tac o AP_TERM ``MEM (x:basic_block)``) >>
      asm_simp_tac bool_ss [MEM_FILTER]) >>
   fs[UNCURRY] >>
-  irule (BETA_RULE (Q.ISPEC `(\a. P (FST a)) : basic_block list # ir_supply -> bool`
+  irule (BETA_RULE (Q.ISPEC `(\a. P (FST a) (SND a)) : basic_block list # ir_supply -> bool`
     rta_fold_invariant)) >> simp[] >>
   rpt strip_tac >> PairCases_on `a` >> gvs[] >>
   BasicProvers.TOP_CASE_TAC >> gvs[] >>
-  IF_CASES_TAC >> gvs[] >>
-  metis_tac[PAIR]
+  IF_CASES_TAC >> gvs[] >> metis_tac[PAIR]
 QED
 
 Overload rta_walk_block_origin[local] =
@@ -85,29 +85,56 @@ Overload rta_walk_block_origin[local] =
          MEM rev fn.fn_blocks /\ is_simple_revert_block rev /\
          rta_transform_inst_supply rev.bb_label s i = (tail,t) /\ tail <> [i])``
 
+Overload rta_walk_block_origin_from[local] =
+  ``\used fn b.
+    ?source. MEM source fn.fn_blocks /\ source.bb_label = b.bb_label /\
+      (b.bb_instructions = source.bb_instructions \/
+       ?prefix i tail rev s t.
+         source.bb_instructions = prefix ++ [i] /\ b.bb_instructions = prefix ++ tail /\
+         MEM rev fn.fn_blocks /\ is_simple_revert_block rev /\
+         rta_transform_inst_supply rev.bb_label s i = (tail,t) /\ tail <> [i] /\
+         (!v. MEM v used ==> MEM v s.irs_used_vars))``;
+
+Theorem rta_walk_function_block_fresh_origin:
+  MEM b (FST (rta_transform_function_supply s fn)).fn_blocks ==>
+  rta_walk_block_origin_from s.irs_used_vars fn b
+Proof
+  qabbrev_tac `P = \blocks sp.
+    (!v. MEM v s.irs_used_vars ==> MEM v sp.irs_used_vars) /\
+    EVERY (rta_walk_block_origin_from s.irs_used_vars fn) blocks` >>
+  `P (FST (rta_transform_blocks_supply fn s fn.fn_blocks))
+     (SND (rta_transform_blocks_supply fn s fn.fn_blocks))` by
+    (irule rta_walk_fold_supply >> simp[Abbr `P`, EVERY_MEM] >>
+     conj_tac
+     >~ [`!b. MEM b fn.fn_blocks ==> rta_walk_block_origin_from s.irs_used_vars fn b`]
+     >- (rpt strip_tac >> rename1 `MEM src fn.fn_blocks` >> qexists `src` >> simp[]) >>
+     rpt gen_tac >> strip_tac >>
+     `MEM bb blocks /\ bb.bb_label = pred` by metis_tac[lookup_block_MEM, lookup_block_label] >>
+     drule rta_transform_insts_supply_fresh >> strip_tac >>
+     conj_tac >- metis_tac[rta_fresh_ext_def] >>
+     IF_CASES_TAC >- simp[] >>
+     drule_all_then strip_assume_tac rta_walk_changed_insts >>
+     qpat_assum `!e. MEM e blocks ==> _`
+       (qspec_then `bb` (fn th =>
+          qpat_assum `MEM bb blocks` (strip_assume_tac o BETA_RULE o MATCH_MP th)))
+     >- (simp[replace_block_def, MEM_MAP, PULL_EXISTS] >>
+         rpt gen_tac >> strip_tac >> IF_CASES_TAC >> simp[] >-
+           (qexists `source` >> simp[] >> disj2_tac >>
+            qexistsl [`prefix`, `i`, `tail`, `rev`, `sp`, `sp'`] >> metis_tac[]) >>
+         metis_tac[]) >>
+     qpat_x_assum `rta_transform_inst_supply rev.bb_label sp i = (tail,sp')` (K ALL_TAC) >>
+     drule_all_then strip_assume_tac rta_walk_rewrite >>
+     `prefix ++ [i] = prefix' ++ tail'` by metis_tac[] >>
+     qpat_x_assum `prefix ++ [i] = prefix' ++ tail'`
+       (mp_tac o AP_TERM ``\xs:instruction list. (LAST xs).inst_opcode``) >>
+     gvs[LAST_APPEND, mk_jmp_inst_def]) >>
+  Cases_on `rta_transform_blocks_supply fn s fn.fn_blocks` >>
+  fs[rta_transform_function_supply_def, Abbr `P`, EVERY_MEM]
+QED
+
 Theorem rta_walk_function_block_origin:
   MEM b (FST (rta_transform_function_supply s fn)).fn_blocks ==>
   rta_walk_block_origin fn b
 Proof
-  `EVERY (rta_walk_block_origin fn)
-     (FST (rta_transform_blocks_supply fn s fn.fn_blocks))` by
-    (match_mp_tac (Q.INST [`P` |-> `EVERY (rta_walk_block_origin fn)`] rta_walk_fold) >>
-     conj_tac >- (simp[EVERY_MEM] >> metis_tac[]) >>
-     rpt gen_tac >> strip_tac >>
-     `MEM bb blocks /\ bb.bb_label = pred` by metis_tac[lookup_block_MEM, lookup_block_label] >>
-     drule_all_then strip_assume_tac rta_walk_changed_insts >>
-     qpat_assum `EVERY _ blocks`
-       (mp_tac o Q.SPEC `bb` o ONCE_REWRITE_RULE [EVERY_MEM]) >> simp[] >> strip_tac
-     >- (simp[replace_block_def, EVERY_MEM, MEM_MAP, PULL_EXISTS] >>
-         rpt gen_tac >> strip_tac >> IF_CASES_TAC >> simp[] >-
-           (qexists `source` >> simp[] >> disj2_tac >>
-            qexistsl [`prefix`, `i`, `tail`, `rev`, `sp`, `sp'`] >> metis_tac[]) >>
-         fs[EVERY_MEM]) >>
-     qpat_x_assum `rta_transform_inst_supply rev.bb_label sp i = (tail,sp')` (K ALL_TAC) >>
-     drule_all_then strip_assume_tac rta_walk_rewrite >>
-     qpat_x_assum `prefix ++ [i] = _ ++ _`
-       (mp_tac o AP_TERM ``\xs:instruction list. (LAST xs).inst_opcode``) >>
-     gvs[LAST_APPEND, mk_jmp_inst_def]) >>
-  Cases_on `rta_transform_blocks_supply fn s fn.fn_blocks` >>
-  fs[rta_transform_function_supply_def, EVERY_MEM]
+  strip_tac >> drule (BETA_RULE rta_walk_function_block_fresh_origin) >> metis_tac[]
 QED
