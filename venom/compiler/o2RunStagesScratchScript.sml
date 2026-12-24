@@ -2610,9 +2610,8 @@ val roots_J = ``\P C fn. ^ctx_named C fn ==>
    the named lowered map on both sides of the inliner (o2_pre_walk_stage_code
    and o2_inline_fn_ptr_ok, o2WalkSrcInv at ab08c6a667), so the existential
    witness of inliner_stage_inv_at drops out and J's row is fixed-P.  The
-   whole pass takes o2_inline_fn_ptr_ok's static hypotheses, the guard
-   included (text under replacement there, replaced here with it); the
-   conclusion is static and no lemma it cites reads the run state, so of
+   whole pass takes o2_inline_fn_ptr_ok's static hypotheses, the scoped guard
+   included; the conclusion is static and no lemma it cites reads the run state, so of
    inliner_stage_inv_at only its shape conjunct is taken.  fmp_free_ctx and
    the entry-size bound are the per-site pointer lemma's at ShapeO2
    (inline_at_site_ptr_ok_at); the entry's instruction-count check supplies
@@ -2623,7 +2622,7 @@ Theorem o2_inline_roots_J:
     (!f b a m k r. MEM f (functionInlinerContract$reachable_ctx u.cu_context).ctx_functions ==>
       extend_decode_window_ok f b a m k r) /\
     inliner_shape_ok_at ShapeO2 u.cu_context /\
-    inliner_input_guard u.cu_context /\ fmp_free_ctx u.cu_context /\
+    inliner_scoped_input_guard u.cu_context /\ fmp_free_ctx u.cu_context /\
     EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
       (functionInlinerContract$reachable_ctx u.cu_context).ctx_functions /\
     (!nm. Wp nm SUBSET P nm) /\
