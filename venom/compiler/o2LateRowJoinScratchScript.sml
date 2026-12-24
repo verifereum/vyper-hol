@@ -202,7 +202,11 @@ Theorem o2_late_ptr_row_step:
   o2_late_ptr_row C'
 Proof
   pure_rewrite_tac[o2_late_ptr_row_def, EVERY_MEM] >> BETA_TAC >> strip_tac >>
-  qexists_tac `P` >> gen_tac >> disch_tac >>
+  rename1 `!row_fn. MEM row_fn C.ctx_functions ==>
+                    affine_pointer_ops row_fn (o2_roots roots_witness row_fn) /\
+                    non_mem_addr_ok row_fn (o2_roots roots_witness row_fn) /\
+                    non_ptr_store_ok row_fn (o2_roots roots_witness row_fn)` >>
+  qexists_tac `roots_witness` >> gen_tac >> disch_tac >>
   drule_all LIST_REL_MEM_IMP_R >> BETA_TAC >> strip_tac >>
   metis_tac[late_ptr_row_step_fn]
 QED
