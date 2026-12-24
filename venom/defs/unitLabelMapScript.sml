@@ -85,7 +85,12 @@ End
 
 Definition resolved_label_endpoints_valid_def:
   resolved_label_endpoints_valid unit resolved <=>
-    EVERY (\entry. MEM (SND entry) (unit_label_namespace unit)) resolved
+    EVERY (\(source,target).
+      MEM target (unit_label_namespace unit) \/
+      (~MEM source (unit_data_label_refs unit) /\
+       ~EXISTS (\fn.
+         EXISTS (\inst. MEM (Label source) inst.inst_operands) (fn_insts fn))
+         unit.cu_context.ctx_functions)) resolved
 End
 
 Definition apply_resolved_unit_label_map_def:
@@ -183,7 +188,7 @@ Proof
   >- metis_tac[] >>
   drule alistTheory.ALOOKUP_MEM >> disch_then assume_tac >>
   qpat_x_assum `!entry. MEM entry resolved ==> _`
-    (qspec_then `(s,x')` mp_tac) >> simp[]
+    (qspec_then `(s,x')` mp_tac) >> simp[] >> metis_tac[]
 QED
 
 Theorem apply_unit_label_map_namespace:
