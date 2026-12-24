@@ -105,29 +105,6 @@ Definition hist_pulls_back_where_def:
         H (fn,PG,h,i,s) (fn',PG',h',j,t) /\ E s t
 End
 
-(* Today's texts are the instances whose filter is always true. *)
-Theorem run_driver_always_true:
-  (!retaint lo C vs.
-     ptr_run_where (K T) retaint lo C vs <=> ptr_run_ok retaint lo C vs) /\
-  (!retaint vs vs' C C' B.
-     pulls_back_where (K T) (K (K T)) retaint vs vs' C C' B <=>
-     pulls_back retaint vs vs' C C' B) /\
-  (!retaint lo vs C B.
-     boundary_run_ok_where (K T) retaint lo vs C B <=>
-     boundary_run_ok retaint lo vs C B) /\
-  (!retaint vs vs' C C' B.
-     pulls_back_plain_where (K T) (K (K T)) retaint vs vs' C C' B <=>
-     pulls_back_plain retaint vs vs' C C' B) /\
-  (!retaint lo vs C B.
-     boundary_union_ok_where (K T) retaint lo vs C B <=>
-     boundary_union_ok retaint lo vs C B) /\
-  (!vs vs' C C' H.
-     hist_pulls_back_where (K T) (K (K T)) vs vs' C C' H <=>
-     hist_pulls_back vs vs' C C' H)
-Proof
-  cheat
-QED
-
 (* driver_ptr_run_carry, driver_ptr_run_carry_plain and
    driver_stale_run_carry.  The last antecedent is where the readings
    conjunct meets the two filters. *)
@@ -611,6 +588,51 @@ Proof
   cheat
 QED
 
+(* step_inst_noninvoke_readings_le with the Halt case added; at the port the
+   two are one text.  A step that halts reads no gas, so the cut on a halted
+   state is the cut on the frame before it. *)
+Theorem step_inst_noninvoke_readings_halt:
+  inst.inst_opcode <> INVOKE /\
+  (step_inst fuel ctx inst s = OK t \/ step_inst fuel ctx inst s = IntRet v t \/
+   step_inst fuel ctx inst s = Halt t) ==>
+  LENGTH t.vs_gas_readings <= LENGTH s.vs_gas_readings /\
+  (step_inst fuel ctx inst s = Halt t ==>
+   t.vs_gas_readings = s.vs_gas_readings)
+Proof
+  cheat
+QED
+
+(* taint_within_observation_transport with the filters and the readings
+   conjunct, over two initial states.  Its reader is the taint clause of
+   o2_safe_cut at C', in both halves. *)
+val transport_hyps =
+  let
+    fun widen (cut, read) tm =
+      let
+        val (vars, body) = strip_forall tm
+        val (from, to) = dest_imp body
+        val (wits, res) = strip_exists to
+      in
+        list_mk_forall (vars, mk_imp (mk_conj (from, cut),
+          list_mk_exists (wits, mk_conj (res, read))))
+      end
+    val clause = widen (``gas_cut k vs' (t:venom_state)``,
+                        ``E (s:venom_state) (t:venom_state) : bool``)
+    val hyps = strip_conj (fst (dest_imp (concl taint_within_observation_transport)))
+    val target = subst
+      [``frame_reachable F vs C'`` |-> ``frame_reachable F vs' C'``,
+       ``final_taint F vs C'`` |-> ``final_taint F vs' C'``]
+    val _ = length hyps = 4 orelse raise Fail "taint transport changed"
+  in list_mk_conj (map (target o clause) (List.drop (hyps, 2))) end;
+
+Theorem taint_within_upto_transport:
+  dead_wf D /\ taint_within_upto F D n C vs /\ ^transport_hyps /\
+  (!s t. E s t /\ gas_cut k vs' t ==> gas_cut n vs s) ==>
+  taint_within_upto F D k C' vs'
+Proof
+  cheat
+QED
+
 (* ===== The keep half ===== *)
 
 (* The hypotheses of ru_keep_pullback_cases: the padding at every fuel and no
@@ -798,37 +820,6 @@ QED
 Theorem o2_prefix_drop_cut:
   ^ru_code /\ ^ru_state ==>
   cut_step st_ok (K F) D lo ^keep_ctx (all_at C form k)
-Proof
-  cheat
-QED
-
-(* taint_within_observation_transport with the filters and the readings
-   conjunct, over two initial states.  Its reader is the taint clause of
-   o2_safe_cut at C', in both halves. *)
-val transport_hyps =
-  let
-    fun widen (cut, read) tm =
-      let
-        val (vars, body) = strip_forall tm
-        val (from, to) = dest_imp body
-        val (wits, res) = strip_exists to
-      in
-        list_mk_forall (vars, mk_imp (mk_conj (from, cut),
-          list_mk_exists (wits, mk_conj (res, read))))
-      end
-    val clause = widen (``gas_cut k vs' (t:venom_state)``,
-                        ``E (s:venom_state) (t:venom_state) : bool``)
-    val hyps = strip_conj (fst (dest_imp (concl taint_within_observation_transport)))
-    val target = subst
-      [``frame_reachable F vs C'`` |-> ``frame_reachable F vs' C'``,
-       ``final_taint F vs C'`` |-> ``final_taint F vs' C'``]
-    val _ = length hyps = 4 orelse raise Fail "taint transport changed"
-  in list_mk_conj (map (target o clause) (List.drop (hyps, 2))) end;
-
-Theorem taint_within_upto_transport:
-  dead_wf D /\ taint_within_upto F D n C vs /\ ^transport_hyps /\
-  (!s t. E s t /\ gas_cut k vs' t ==> gas_cut n vs s) ==>
-  taint_within_upto F D k C' vs'
 Proof
   cheat
 QED
