@@ -421,6 +421,31 @@ QED
 (* No pass in the next two.  A state the row covers is reached in f's own
    frame, or behind a call that frame reaches.  A state the frame reaches is a
    visit: frame_reach_trace_function_visit (o2HistoryTraceBridge). *)
+Triviality frag_reachable_own_or_call_ind:
+  !X f s1 fn inst v. frag_reachable X f s1 fn inst v ==>
+  !s. enters_block f s s1 ==>
+  fn = f /\ frame_reach X f s inst v \/
+  ?i u nm ops h args cs s2.
+    frame_reach X f s i u /\ i.inst_opcode = INVOKE /\
+    decode_invoke i = SOME (nm,ops) /\
+    lookup_function nm X.ctx_functions = SOME h /\
+    eval_operands ops u = SOME args /\ setup_callee h args u = SOME cs /\
+    enters_block h cs s2 /\ frag_reachable X h s2 fn inst v
+Proof
+  ho_match_mp_tac frag_reachable_ind >> rpt conj_tac >>
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac
+  >- metis_tac[frame_reach_start]
+  >- (first_x_assum drule >> strip_tac
+      >- (disj1_tac >> simp[] >> metis_tac[frame_reach_next]) >>
+      disj2_tac >> metis_tac[frag_reachable_next])
+  >- (first_x_assum drule >> strip_tac
+      >- (disj1_tac >> simp[] >> metis_tac[frame_reach_block]) >>
+      disj2_tac >> metis_tac[frag_reachable_block]) >>
+  first_x_assum drule >> strip_tac >> disj2_tac
+  >- metis_tac[frag_reachable_start] >>
+  metis_tac[frag_reachable_callee]
+QED
+
 Theorem frag_reachable_own_or_call:
   enters_block f s s1 /\ frag_reachable X f s1 fn inst v ==>
   fn = f /\ frame_reach X f s inst v \/
@@ -431,7 +456,7 @@ Theorem frag_reachable_own_or_call:
     eval_operands ops u = SOME args /\ setup_callee h args u = SOME cs /\
     enters_block h cs s2 /\ frag_reachable X h s2 fn inst v
 Proof
-  cheat
+  rpt strip_tac >> drule frag_reachable_own_or_call_ind >> simp[]
 QED
 
 (* Readings that agree at every event of f's run keep the row, so the pairing of
