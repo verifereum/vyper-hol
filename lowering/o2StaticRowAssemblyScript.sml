@@ -11,6 +11,8 @@ Ancestors
   createHaltDefs frameJointTrace frameJointTransition
   o1PassContract o1RequestContract ptrDiscipline staticShadowFrame
   staticWriteExit venomExecSemantics venomState passSimulationDefs list rich_list
+  staticShadowBase staticShadowEntry staticShadowReachable frameRawProjection
+  contextRawReachable contextCodegenRel venomWf jointRequestCut
 
 (* At a non-static entry no reachable state is in a static-abort prefix. *)
 Theorem mem_inv_nonstatic_static_abort_prefix:
@@ -169,6 +171,169 @@ Proof
   cheat
 QED
 
+Overload joint_shadow_match[local] = ``\q r.
+  case (q,r) of
+    (JointConfig stk _ _ _ fn i s _ _ _ _, JointConfig stk' _ _ _ g j sh _ _ _ _) =>
+      fn = g /\ i = j /\ s.vs_call_ctx.cc_static /\ static_shadow_rel s sh /\
+      LIST_REL (\f h. f.cf_fn = h.cf_fn /\ f.cf_inst = h.cf_inst /\
+                        f.cf_state.vs_call_ctx.cc_static /\
+                        static_shadow_rel f.cf_state h.cf_state) stk stk'``
+
+Triviality joint_shadow_active:
+  EVERY wf_function C.ctx_functions /\
+  joint_config_reachable vs C (JointConfig stk PG G tn fn i s oms om hs h) /\
+  active_inst fn i s /\ active_inst fn j sh /\ static_shadow_rel s sh ==>
+  i = j
+Proof
+  strip_tac >> drule_all joint_config_raw >> strip_tac >>
+  drule raw_reachable_members >> strip_tac >>
+  fs[EVERY_MEM, wf_function_def] >>
+  metis_tac[fmpStageBlockSimCodeTheory.active_inst_unique, static_shadow_active_inst]
+QED
+
+Triviality joint_shadow_block:
+  s.vs_call_ctx.cc_static /\ static_shadow_rel s sh /\
+  enters_block fn s t /\ enters_block fn sh th ==>
+  t.vs_call_ctx.cc_static /\ static_shadow_rel t th
+Proof
+  strip_tac >> drule_all static_shadow_enters_block >> strip_tac >>
+  fs[enters_block_def] >> gvs[]
+QED
+
+Triviality joint_shadow_update:
+  static_shadow_rel s sh ==>
+  s.vs_inst_idx = sh.vs_inst_idx /\ s.vs_halted = sh.vs_halted
+Proof
+  simp[static_shadow_rel_def, static_shadow_def, venom_state_component_equality]
+QED
+
+Triviality joint_shadow_bind_return:
+  s.vs_call_ctx.cc_static /\ static_shadow_rel s sh /\ static_shadow_rel t th /\
+  bind_outputs outs ret.iret_values (adopt_return_fmp ret (merge_callee_state s t)) = SOME u /\
+  bind_outputs outs ret.iret_values (adopt_return_fmp ret (merge_callee_state sh th)) = SOME uh ==>
+  u.vs_call_ctx.cc_static /\ static_shadow_rel u uh
+Proof
+  strip_tac >>
+  `(adopt_return_fmp ret (merge_callee_state s t)).vs_call_ctx.cc_static` by
+    (Cases_on `ret.iret_adopt_fmp` >> simp[adopt_return_fmp_def, merge_callee_state_def]) >>
+  `static_shadow_rel (adopt_return_fmp ret (merge_callee_state s t))
+    (adopt_return_fmp ret (merge_callee_state sh th))` by
+    simp[static_shadow_rel_merge_callee, static_shadow_rel_adopt_return] >>
+  drule_all static_shadow_bind_outputs >> simp[]
+QED
+
+Triviality joint_shadow_base_result:
+  s.vs_call_ctx.cc_static /\ static_shadow_rel s sh /\ step_inst_base i s = r ==>
+  static_shadow_result_rel r (step_inst_base i sh)
+Proof
+  metis_tac[static_shadow_base]
+QED
+
+Triviality joint_shadow_matched_step:
+  EVERY wf_function C.ctx_functions /\ joint_shadow_match q r /\
+  joint_transition C q ev q' /\ joint_transition C r eh r' /\
+  joint_config_reachable vs C q' ==>
+  joint_shadow_match q' r'
+Proof
+  Cases_on `q` >> Cases_on `r` >> simp[] >> strip_tac >> gvs[] >>
+  qpat_x_assum `joint_transition C _ ev q'` mp_tac >>
+  rewrite_tac[Once joint_transition_cases] >> strip_tac >> gvs[] >>
+  qpat_x_assum `joint_transition C _ eh r'` mp_tac >>
+  rewrite_tac[Once joint_transition_cases] >> strip_tac >> gvs[] >>
+  imp_res_tac ptrSafeRunTheory.step_inst_intret_not_invoke >>
+  imp_res_tac lowerDloadPtrRuntimeSupportTheory.dload_terminator_not_invoke >>
+  gvs[step_inst_non_invoke] >>
+  imp_res_tac joint_shadow_base_result >> gvs[static_shadow_result_rel_def]
+  >- (imp_res_tac joint_shadow_update >> gvs[static_shadow_rel_updates] >>
+      metis_tac[joint_shadow_active, static_shadow_rel_updates])
+  >- (drule_all joint_shadow_block >> strip_tac >>
+      simp[] >> metis_tac[joint_shadow_active])
+  >- (imp_res_tac static_shadow_rel_eval_operands >> gvs[] >>
+      drule_all static_shadow_setup_callee >> strip_tac >> gvs[] >>
+      drule_all joint_shadow_block >> strip_tac >>
+      simp[] >> metis_tac[joint_shadow_active]) >>
+  fs[LIST_REL_CONS1] >> gvs[] >>
+  imp_res_tac joint_shadow_update >>
+  drule_all joint_shadow_bind_return >> strip_tac >> gvs[static_shadow_rel_updates] >>
+  metis_tac[joint_shadow_active, static_shadow_rel_updates]
+QED
+
+Triviality joint_shadow_matched_initial:
+  vs.vs_call_ctx.cc_static /\ EVERY wf_function C.ctx_functions /\
+  joint_initial vs C q /\ joint_initial (static_shadow vs) C r ==>
+  joint_shadow_match q r
+Proof
+  strip_tac >>
+  `joint_config_reachable vs C q` by metis_tac[joint_initial_reachable] >>
+  qpat_x_assum `joint_initial vs C q` mp_tac >>
+  rewrite_tac[Once joint_initial_cases] >> strip_tac >> gvs[] >>
+  qpat_x_assum `joint_initial (static_shadow vs) C r` mp_tac >>
+  rewrite_tac[Once joint_initial_cases] >> strip_tac >> gvs[] >>
+  `static_shadow_rel
+    (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)
+    (static_shadow vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)` by
+    simp[static_shadow_rel_updates, static_shadow_rel_initial] >>
+  `(vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>).vs_call_ctx.cc_static` by
+    simp[] >>
+  drule_all joint_shadow_block >> strip_tac >> simp[] >>
+  metis_tac[joint_shadow_active]
+QED
+
+Triviality joint_shadow_matched_index:
+  !n q0 es qs q r0 fs rs r.
+    vs.vs_call_ctx.cc_static /\ EVERY wf_function C.ctx_functions /\
+    joint_trace vs C q0 es qs q /\ joint_trace (static_shadow vs) C r0 fs rs r /\
+    n <= LENGTH es /\ n <= LENGTH fs ==>
+    joint_shadow_match (EL n (q0::qs)) (EL n (r0::rs))
+Proof
+  Induct
+  >- (rpt gen_tac >> simp[joint_trace_def] >> strip_tac >>
+      mp_tac (Q.INST [`q` |-> `q0`, `r` |-> `r0`] joint_shadow_matched_initial) >> simp[]) >>
+  rpt gen_tac >> strip_tac >>
+  `n < LENGTH es /\ n < LENGTH fs` by decide_tac >>
+  first_x_assum (qspecl_then [`q0`, `es`, `qs`, `q`, `r0`, `fs`, `rs`, `r`] mp_tac) >>
+  simp[] >> strip_tac >>
+  mp_tac (Q.INST [`n` |-> `n`, `vs0` |-> `vs`, `ctx` |-> `C`]
+    (SPEC_ALL joint_trace_edge_at)) >>
+  simp[] >> strip_tac >>
+  mp_tac (Q.INST [`n` |-> `n`, `vs0` |-> `static_shadow vs`, `ctx` |-> `C`,
+      `q0` |-> `r0`, `es` |-> `fs`, `qs` |-> `rs`, `q` |-> `r`]
+    (SPEC_ALL joint_trace_edge_at)) >>
+  simp[] >> strip_tac >>
+  mp_tac (Q.INST [`q` |-> `EL n (q0::qs)`, `r` |-> `EL n (r0::rs)`,
+    `ev` |-> `EL n es`, `eh` |-> `EL n fs`,
+    `q'` |-> `EL n qs`, `r'` |-> `EL n rs`] joint_shadow_matched_step) >> simp[]
+QED
+
+Triviality joint_trace_drop_chain:
+  joint_trace vs C q0 es qs q /\ n <= LENGTH es ==>
+  joint_chain C (EL n (q0::qs)) (DROP n es) (DROP n qs) q
+Proof
+  simp[joint_trace_def] >> strip_tac >>
+  drule_all joint_chain_split >> strip_tac >>
+  qpat_assum `joint_chain C q0 (TAKE n es) _ u`
+    (mp_tac o MATCH_MP joint_chain_endpoint) >>
+  simp[] >> Cases_on `n` >> simp[EL_TAKE] >> metis_tac[]
+QED
+
+Triviality joint_chain_every_end:
+  !es qs q. joint_chain C q es qs r /\ EVERY P (q::qs) ==> P r
+Proof
+  Induct >> Cases_on `qs` >> simp[joint_chain_def] >> metis_tac[EVERY_DEF]
+QED
+
+Triviality lowered_mem_shadow:
+  static_shadow_rel s sh /\ lowered_mem_fact eom C fn i sh ==>
+  lowered_mem_fact eom C fn i s
+Proof
+  strip_tac >>
+  `decode_read_at fn i s <=> decode_read_at fn i sh` by
+    metis_tac[static_shadow_rel_decode] >>
+  drule static_shadow_rel_memory_ranges >> disch_then (qspec_then `i` strip_assume_tac) >>
+  gvs[lowered_mem_fact_def, lowered_mem_ok_def, inst_mem_ranges_def,
+      in_revert_forward_def, static_shadow_rel_normal_form, static_shadow_def]
+QED
+
 (* The memory arm's third disjunct.  create_halt_exempt needs a non-static state, so
    at the static entry the shadow's exempt halt is read as the static
    abort prefix of the old memory disjunct. *)
@@ -188,5 +353,40 @@ Theorem static_shadow_joint_arm_abort_prefix:
   mem_inv (\ctx fn inst s.
     in_static_abort_prefix fn s \/ lowered_mem_fact eom ctx fn inst s) C vs
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  simp[mem_inv_raw_reachable] >> conj_tac
+  >- (qpat_x_assum `joint_trace _ _ _ _ _ _` mp_tac >>
+      simp[joint_trace_def, Once joint_initial_cases] >> metis_tac[]) >>
+  rpt strip_tac >> drule raw_reachable_joint_trace >> strip_tac >>
+  rename1 `joint_trace vs C r0 fs rs (JointConfig stk PG G tn fn inst s oms om hs h)` >>
+  qabbrev_tac `last = JointConfig stk PG G tn fn inst s oms om hs h` >>
+  `EL (LENGTH fs) (r0::rs) = last` by metis_tac[joint_trace_endpoint] >>
+  Cases_on `LENGTH fs < j0`
+  >- (`LENGTH fs <= LENGTH evs` by decide_tac >>
+      mp_tac (Q.SPECL [`LENGTH (fs:origin_event option list)`, `r0`, `fs`, `rs`, `last`,
+        `q0`, `evs`, `qs`, `qlast`]
+        joint_shadow_matched_index) >>
+      Cases_on `EL (LENGTH fs) (q0::qs)` >>
+      simp[Abbr `last`] >> strip_tac >> gvs[] >>
+      disj2_tac >> irule lowered_mem_shadow >> metis_tac[]) >>
+  `j0 <= LENGTH fs` by decide_tac >>
+  qpat_x_assum `EL (LENGTH fs) (r0::rs) = last` kall_tac >>
+  mp_tac (Q.SPECL [`j0`, `r0`, `fs`, `rs`, `last`, `q0`, `evs`, `qs`, `qlast`]
+    joint_shadow_matched_index) >>
+  Cases_on `EL j0 (r0::rs)` >> simp[] >> strip_tac >> gvs[] >>
+  `joint_config_reachable vs C (EL j0 (r0::rs))` by
+    metis_tac[joint_trace_reachable_at] >>
+  qpat_assum `EL j0 (r0::rs) = JointConfig _ _ _ _ _ _ _ _ _ _ _`
+    (fn eq => qpat_x_assum `joint_config_reachable _ _ _` (assume_tac o REWRITE_RULE[eq])) >>
+  drule_all joint_config_raw >> strip_tac >>
+  drule raw_reachable_members >> strip_tac >>
+  `wf_function fn0` by fs[EVERY_MEM] >>
+  `joint_chain C (EL j0 (r0::rs)) (DROP j0 fs) (DROP j0 rs) last` by
+    metis_tac[joint_trace_drop_chain] >>
+  qpat_assum `EL j0 (r0::rs) = JointConfig _ _ _ _ _ _ _ _ _ _ _`
+    (fn eq => qpat_x_assum `joint_chain _ _ _ _ _` (assume_tac o REWRITE_RULE[eq])) >>
+  drule_all static_shadow_create_halt_joint_suffix >> strip_tac >>
+  drule_all joint_chain_every_end >>
+  simp[Abbr `last`, in_static_abort_prefix_def, static_abort_at_def] >>
+  metis_tac[]
 QED
