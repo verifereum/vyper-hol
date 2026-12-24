@@ -308,7 +308,12 @@ Theorem o2_prefix_drop:
   src_inv_of F o2_ptr_ok D (all_at C form k) vs /\
   ^(revert_in keep_ctx (at k) vs vs) /\ ^(prefix_in keep_ctx (at k) same vs vs)
 Proof
-  cheat
+  strip_tac >>
+  mp_tac o2_drop_stop_transfer >> impl_tac >- asm_rewrite_tac[] >>
+  disch_tac >>
+  mp_tac o2_drop_revert_forward_returndata >> impl_tac >- asm_rewrite_tac[] >>
+  disch_tac >>
+  mp_tac o2_prefix_drop_from_held >> asm_rewrite_tac[]
 QED
 
 fun gas_event_origin X =
