@@ -20,6 +20,8 @@ Ancestors
   o1LowerDloadShared o1ContractLowerDloadTaint venomState
   concretizePtrCoverageStaticMemReachability opcodeClass venomMemProps words pred_set
   functionInlinerRound functionInlinerSnapshotGraph
+  functionInlinerSnapshotScan[qualified,ignore_grammar]
+  functionInlinerDallocaClone[qualified,ignore_grammar] functionInlinerDallocaFold[qualified,ignore_grammar]
   functionInlinerSiteFitEntry[qualified,ignore_grammar] venomWf[qualified,ignore_grammar]
 Overload scoped_room[local] =
   “\vs C. mem_inv
@@ -1156,6 +1158,60 @@ Proof
   drule inliner_shape_ctx_wf_at >> strip_tac >>
   conj_tac >- (irule no_pending_invoke_unreachable >> simp[]) >>
   metis_tac[]
+QED
+
+Theorem inliner_o2_scoped_snapshot_prune:
+  scoped_snapshot_prune
+Proof
+  SUBGOAL_THEN (lhand (concl inliner_o2_snapshot_prune_from_dalloca))
+    (ACCEPT_TAC o MATCH_MP inliner_o2_snapshot_prune_from_dalloca) >>
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  Cases_on `EXISTS (\i. i.inst_opcode = DALLOCA) (fn_insts callee)`
+  >- (`inliner_shape_ok_at ShapeO2 C` by fs[inliner_scoped_site_inv_at_def] >>
+      drule candidate_shape_index_facts >> strip_tac >>
+      `fcg_is_reachable (fcg_analyze C) callee.fn_name` by
+        fs[functionInlinerContractTheory.reachable_ctx_def, MEM_FILTER] >>
+      Cases_on `fcg_get_call_sites (fcg_analyze C) callee.fn_name`
+      >- (`!i. ~pending_invoke C callee.fn_name i` by simp[pending_invoke_snapshot] >>
+          metis_tac[no_pending_invoke_unreachable]) >>
+      rename1 `fcg_get_call_sites _ _ = site::rest` >>
+      `pending_invoke C callee.fn_name site` by simp[pending_invoke_snapshot] >>
+      qpat_x_assum `pending_invoke C callee.fn_name site`
+        (strip_assume_tac o PURE_REWRITE_RULE [pending_invoke_def]) >>
+      rename1 `site.inst_operands = Label callee.fn_name::args` >>
+      rename1 `MEM site (fn_insts caller)` >>
+      `caller.fn_name <> callee.fn_name` by
+        drule_all_then ACCEPT_TAC inliner_reachable_call_target_not_self_at >>
+      `MEM caller C.ctx_functions /\ MEM caller.fn_name (fcg_analyze C).fcg_reachable` by
+        fs[functionInlinerContractTheory.reachable_ctx_def, MEM_FILTER, fcg_is_reachable_def] >>
+      Cases_on `inline_at_site (fcg_analyze C).fcg_reachable callee site.inst_id
+         C.ctx_functions ist` >>
+      rename1 `inline_at_site _ _ _ _ _ = (mid,k)` >>
+      drule_all functionInlinerSnapshotScanTheory.inline_at_site_snapshot_hit >> strip_tac >>
+      drule_all functionInlinerDallocaCloneTheory.inline_one_site_copies_dalloca >> strip_tac >>
+      rename1 `inline_one_site caller callee site.inst_id ist = SOME (out,k)` >>
+      `out.fn_name = caller.fn_name` by metis_tac[inline_one_site_name] >>
+      `ctx_has_dalloca (remove_function callee.fn_name (C with ctx_functions := mid))` by
+        (simp[ctx_has_dalloca_def, remove_function_def, EXISTS_MEM, MEM_FILTER] >>
+         qexists_tac `out` >> fs[GSYM EXISTS_MEM, MEM_APPEND]) >>
+      mp_tac (Q.SPECL [`rest`,`(fcg_analyze C).fcg_reachable`,`callee`,
+        `C with ctx_functions := mid`,`k`,`fns`,`j`]
+        functionInlinerDallocaFoldTheory.inline_site_fold_dalloca_witness) >>
+      fs[FOLDL, UNCURRY] >> metis_tac[]) >>
+  `fcg_get_call_sites (fcg_analyze C) callee.fn_name =
+     fcg_get_call_sites (fcg_analyze C) callee.fn_name ++ []` by simp[] >>
+  drule_all scoped_snapshot_frontier_from_inv >> simp[] >> strip_tac >>
+  drule_then assume_tac inliner_shape_ctx_wf_at >>
+  qpat_x_assum `ctx_has_dalloca (C with ctx_functions := fns)` mp_tac >>
+  simp[ctx_has_dalloca_def, remove_function_def, EXISTS_MEM, MEM_FILTER] >>
+  disch_then (qx_choose_then `fn` strip_assume_tac) >>
+  `!g. MEM g fns ==> lookup_function g.fn_name fns = SOME g` by
+    (gen_tac >> mp_tac (Q.INST [`C` |-> `C with ctx_functions := fns`,
+       `fn` |-> `g`] (SPEC_ALL ctx_wf_lookup_function_self)) >> simp[]) >>
+  `fn.fn_name <> callee.fn_name` by
+    (strip_tac >> `fn = callee` by metis_tac[optionTheory.SOME_11] >>
+     fs[EVERY_MEM] >> metis_tac[]) >>
+  qexists_tac `fn` >> simp[] >> qexists_tac `inst` >> simp[]
 QED
 
 Theorem inliner_o2_snapshot_from_scoped_sites:
