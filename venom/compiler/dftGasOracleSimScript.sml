@@ -8,6 +8,7 @@
  *)
 Theory dftGasOracleSim
 Ancestors
+  o2PassContract o2UnitShapeDefs
   dftGasOracleDefs dftRunRel dftScheduleOrder dftDefs o1PassContract
   unitShapeDefs venomExecSemantics dftGasSimFuel passSimulationDefs venomInst list rich_list
 
@@ -16,7 +17,7 @@ Ancestors
 Theorem dft_ev_context_sim:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
-  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
+  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape_at shape C /\
   ctx_labels_bound C s.vs_labels /\ o1_run_state_ok s /\
   terminates (ev_context orc fuel C s) ==>
   dft_res_rel (ev_context orc fuel C s) (ev_context orc fuel C' s)
@@ -33,7 +34,8 @@ Proof
   simp[terminates_def, lookup_function_map] >>
   rename1 `lookup_function nm C.ctx_functions = SOME fn` >>
   strip_tac >> drule lookup_function_MEM >> strip_tac >>
-  irule ev_function_frame_sim >>
+  drule_at (Pat `o1_ctx_shape_at _ _`) ev_function_frame_sim >>
+  disch_then irule >>
   gvs[o1_run_state_ok_def, terminates_def] >>
   qpat_x_assum `LIST_REL dft_fn_rel _ _` mp_tac >>
   simp[LIST_REL_EL_EQN, EL_MAP] >> metis_tac[MEM_EL]

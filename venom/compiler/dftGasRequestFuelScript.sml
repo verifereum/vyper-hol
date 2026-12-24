@@ -1,6 +1,7 @@
 (* Request-aware fuel induction, conditional on the directional swap boundary. *)
 Theory dftGasRequestFuel
 Ancestors
+  o2PassContract o2UnitShapeDefs
   dftGasRequestSchedule dftGasRequestTransport dftGasRequestRel
   dftGasSimFuel dftGasSimTransport dftGasSimFrameBoundary dftGasSimSchedule
   dftRunRel dftWf dftScheduleOrder o1PassContract passSimulationProofs
@@ -63,7 +64,7 @@ Theorem ev_blocks_frame_sim_rq_conditional:
   !fuel p d C C' fn fn' s.
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
-  o1_ctx_shape C /\ MEM fn C.ctx_functions /\ fn' = dft_fn fn /\
+  o1_ctx_shape_at shape C /\ MEM fn C.ctx_functions /\ fn' = dft_fn fn /\
   dft_fn_rel fn fn' /\ strict_dom_vars_defined fn s /\
   fn_reachable fn s.vs_current_bb /\ ctx_labels_bound C s.vs_labels /\
   ~s.vs_call_ctx.cc_static /\ terminates (ev_blocks orc p d fuel C fn s) ==>
@@ -207,7 +208,7 @@ Theorem ev_function_frame_sim_rq_conditional:
                     (ev_suffix orc p d fuel C (y::x::tail) s)) /\ dead_wf D /\
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
-  o1_ctx_shape C /\ MEM fn C.ctx_functions /\ fn' = dft_fn fn /\
+  o1_ctx_shape_at shape C /\ MEM fn C.ctx_functions /\ fn' = dft_fn fn /\
   dft_fn_rel fn fn' /\ ctx_labels_bound C s.vs_labels /\
   ~s.vs_call_ctx.cc_static /\ terminates (ev_function orc fuel C fn s) ==>
   dft_rq_res_rel D (ev_function orc fuel C fn s) (ev_function orc fuel C' fn' s)
@@ -217,7 +218,8 @@ Proof
   Cases_on `fn_entry_label fn` >-
     (qpat_x_assum `terminates _` mp_tac >> simp[ev_function_def, terminates_def]) >>
   rename1 `fn_entry_label fn = SOME lbl` >>
-  simp[ev_function_def] >> irule ev_blocks_frame_sim_rq_conditional >>
+  simp[ev_function_def] >> drule_at (Pat `o1_ctx_shape_at _ _`) ev_blocks_frame_sim_rq_conditional >>
+  disch_then irule >>
   simp[fn_reachable_def] >>
   qpat_x_assum `terminates _` mp_tac >> simp[ev_function_def] >>
   strip_tac >> conj_tac >- metis_tac[] >>
@@ -236,7 +238,7 @@ Theorem dft_ev_context_sim_rq_conditional:
                     (ev_suffix orc p d fuel C (y::x::tail) s)) /\ dead_wf D /\
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
-  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
+  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape_at shape C /\
   ctx_labels_bound C s.vs_labels /\ o1_run_state_ok s /\
   terminates (ev_context orc fuel C s) ==>
   dft_rq_res_rel D (ev_context orc fuel C s) (ev_context orc fuel C' s)
@@ -254,7 +256,8 @@ Proof
   simp[terminates_def, lookup_function_map] >>
   rename1 `lookup_function nm C.ctx_functions = SOME fn` >>
   strip_tac >> drule lookup_function_MEM >> strip_tac >>
-  irule ev_function_frame_sim_rq_conditional >>
+  drule_at (Pat `o1_ctx_shape_at _ _`) ev_function_frame_sim_rq_conditional >>
+  disch_then irule >>
   gvs[o1_run_state_ok_def, terminates_def] >>
   qpat_x_assum `LIST_REL dft_fn_rel _ _` mp_tac >>
   simp[LIST_REL_EL_EQN, EL_MAP] >> metis_tac[MEM_EL]
