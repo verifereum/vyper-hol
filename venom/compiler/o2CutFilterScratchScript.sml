@@ -24,6 +24,7 @@ Ancestors
   o2ConcretizeCutScratch frameReachableGasReplay dftGasToListReplay
   concretizeLayoutCutSafe removeUnusedGasProofs
   frameContinuationReplay o1ContractCfgNorm decodeAbortProps gasCount stateEquiv
+  gasEventsFuel o2GasEventsCausal midRu45Padding
 
 val not_stopped = ``\G tn fn (i:instruction) s. ~decode_stop G tn fn s``;
 
@@ -385,7 +386,54 @@ Theorem gas_fill_from:
                  ``(vs:venom_state) with vs_gas_readings := rs`` ``lbl:string``)
              rs rt
 Proof
-  cheat
+  strip_tac >>
+  qabbrev_tac `start = ^(entry ``vs:venom_state`` ``lbl:string``)` >>
+  qabbrev_tac `es = TAKE n (gas_events_blocks fuel C fn start)` >>
+  qabbrev_tac `pre = gas_prefix n vs.vs_gas_readings` >>
+  qabbrev_tac `rtail = DROP (LENGTH ^(kept_of del ``es:(string # num) list``)) rt` >>
+  qspecl_then [`rtail`, `pre`] (qx_choose_then `tail` assume_tac)
+    (Q.INST [`s` |-> `start`, `C` |-> `C`, `fn` |-> `fn`, `del` |-> `del`]
+      keep_padding_tail) >>
+  qabbrev_tac `rs = pre ++ tail` >>
+  `LENGTH pre = n /\ gas_prefix n rs = pre /\ DROP n rs = tail` by
+    simp[Abbr `rs`, Abbr `pre`, remove_unused_gas_prefix_append,
+         remove_unused_gas_prefix_length] >>
+  `LENGTH es = n` by fs[Abbr `es`, Abbr `start`, LENGTH_TAKE_EQ] >>
+  `!xs readings rest target. gas_event_pad del xs readings target ==>
+      gas_event_pad del xs (gas_prefix (LENGTH xs) readings ++ rest) target` by
+    (Induct >> simp[gas_event_pad_def] >> rpt gen_tac >> Cases_on `readings` >>
+     Cases_on `del h` >>
+     simp[gas_event_pad_def, gas_prefix_suc, GSYM arithmeticTheory.ADD1,
+          SIMP_RULE (srw_ss()) [] (Q.INST [`n` |-> `0`] gas_prefix_suc)] >>
+     metis_tac[]) >>
+  `gas_event_pad del es rs rt` by
+    (fs[Abbr `rs`, Abbr `pre`] >> metis_tac[]) >>
+  qabbrev_tac `E = \f. gas_events_blocks f C fn (start with vs_gas_readings := rs)` >>
+  `TAKE n (E fuel) = es` by
+    (mp_tac (Q.SPECL [`fuel`, `C`, `fn`, `start`, `n`, `rs`] (cj 3 gas_events_prefix_causal)) >>
+     simp[Abbr `pre`, Abbr `start`] >>
+     disch_then (mp_tac o AP_TERM ``TAKE n : (string # num) list -> (string # num) list``) >>
+     simp[Abbr `es`, TAKE_TAKE_T]) >>
+  `!a b. a <= b ==> isPREFIX (E a) (E b)` by
+    (simp[Abbr `E`, IS_PREFIX_APPEND] >> metis_tac[cj 3 gas_events_fuel_extension]) >>
+  qexists_tac `rs` >> conj_tac >- fs[Abbr `pre`] >>
+  conj_tac >- simp[Abbr `rs`] >>
+  qx_gen_tac `f` >>
+  `^(events ``f:num`` ``C:venom_context`` ``fn:ir_function``
+          ``(vs:venom_state) with vs_gas_readings := rs`` ``lbl:string``) = E f` by
+    (simp[Abbr `E`] >> AP_TERM_TAC >> simp[Abbr `start`, venom_state_component_equality]) >>
+  simp[] >>
+  `isPREFIX (E f) es \/ isPREFIX es (E f)` by
+    (`isPREFIX es (E (MAX f fuel)) /\ isPREFIX (E f) (E (MAX f fuel))` by
+       (conj_tac >- (irule isPREFIX_TRANS >> qexists_tac `E fuel` >>
+                    simp[] >> metis_tac[IS_PREFIX_APPEND, TAKE_DROP]) >> simp[]) >>
+     metis_tac[prefixes_is_prefix_total]) >>
+  pop_assum strip_assume_tac >- metis_tac[gas_event_pad_prefix] >>
+  fs[IS_PREFIX_APPEND] >>
+  qpat_assum `!j. gas_event_pad _ (DROP _ _) _ _` (qspec_then `f` mp_tac) >>
+  fs[gas_event_pad_append, Abbr `rtail`, Abbr `E`] >>
+  qpat_assum `LENGTH es = n` (SUBST1_TAC o GSYM) >>
+  simp_tac bool_ss [DROP_LENGTH_APPEND]
 QED
 
 (* ===== The stage clause ===== *)
