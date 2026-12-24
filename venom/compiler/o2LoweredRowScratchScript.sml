@@ -314,6 +314,56 @@ Proof
   cheat
 QED
 
+(* ===== Position 43, MemMerge: the second arm ===== *)
+
+(* Ranges need not be equal there.  Instead every byte that the target visit
+   (i,u) of f' touches is touched by some visit in vs, which are f's visits,
+   outside the two exemptions.  Which visits those are is left open. *)
+fun covered vs = ``
+  !off len a.
+    MEM (off,len) (inst_mem_ranges i u) /\ off <= a /\ a < off + len ==>
+    ?n d k v off' len'.
+      n < LENGTH ^vs /\ EL n ^vs = (d,f,k,v) /\ ~mem_check_exempt f k v /\
+      v.vs_initial_fmp = u.vs_initial_fmp /\
+      MEM (off',len') (inst_mem_ranges k v) /\ off' <= a /\ a < off' + len'``;
+
+(* The arm of the generic lemma: no pass in it. *)
+Theorem covered_lowered_mem_fact:
+  (^(spill_gap ``u:venom_state``)) /\ ^(covered ``vs : list_visit list``) /\
+  (!n d k v. n < LENGTH vs /\ EL n vs = (d,f,k,v) ==>
+     lowered_mem_fact eom X f k v) ==>
+  lowered_mem_fact eom X' f' i u
+Proof
+  cheat
+QED
+
+(* The premises are those of mm_dyn_sep_guard (o2MemMergeVisitScratch) without
+   the guard. *)
+Theorem mm_lowered_visit_cover:
+  fn_pass_step rpolicy (CFP_MemMerge F) observed sp f out /\
+  out.fpo_function = f' /\
+  o1_fn_shape_at ShapeO2 X f /\ wf_ssa f /\ all_reachable f /\
+  fn_entry_state f ^s /\
+  LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) /\
+  ctx_agree R X X' /\ fn_calls_within R f /\ fn_calls_within R f' /\
+  EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
+    (fn_insts f) ==>
+  !fuel'. ?fuel. !j e i u.
+    j < LENGTH ^(visits ``fuel':num`` ``X':venom_context``
+                   ``f':ir_function`` s) /\
+    EL j ^(visits ``fuel':num`` ``X':venom_context`` ``f':ir_function`` s) =
+      (e,f',i,u) /\ ~mem_check_exempt f' i u ==>
+    ^(covered (visits ``fuel:num`` ``X:venom_context`` ``f:ir_function`` s)) /\
+    (i.inst_opcode = INVOKE ==>
+       ?n d k v.
+         n < LENGTH ^(visits ``fuel:num`` ``X:venom_context``
+                        ``f:ir_function`` s) /\
+         EL n ^(visits ``fuel:num`` ``X:venom_context`` ``f:ir_function`` s) =
+           (d,f,k,v) /\ ^same_access)
+Proof
+  cheat
+QED
+
 (* ===== Position 56 ===== *)
 
 (* FmpPrune takes out an unused fmp parameter, so g's entry states at forms 55
