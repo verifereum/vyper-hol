@@ -3528,7 +3528,7 @@ QED
 val lowered_row =
   subst [``P : string -> num set`` |-> lowered_pmap] (ptr_eq_row ``unit.cu_context``)
 
-Theorem o2_lowered_chain[local]:
+Theorem o2_lowered_chain:
   ^lowering_premises /\ ^checked_exports /\ ^lowered_run_facts ==>
   ^(subst [``P : string -> num set`` |-> lowered_pmap] (chain ``unit.cu_context``))
 Proof
@@ -3555,7 +3555,7 @@ Proof
 QED
 
 (* The lowering's landed shape facts, both modes. *)
-Theorem lowered_source_unit_ok[local]:
+Theorem lowered_source_unit_ok:
   ^lowering_premises ==> o1_source_unit_ok unit /\ unit_entry_no_params unit
 Proof
   Cases_on `deploy` >> rw[] >>
@@ -3580,7 +3580,7 @@ QED
 
 (* Position 1 by the landed O1 pre-walk contract, ending in what the pair
    stage takes besides the ShapeO2 shape. *)
-Theorem scfg_chain[local]:
+Theorem scfg_chain:
   run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_SimplifyCFG]) u s =
     SOME (u',s') /\
   o1_ctx_shape u.cu_context /\ ALL_DISTINCT (unit_label_namespace u) /\
@@ -4159,7 +4159,7 @@ val lowered_pair_facts =
   subst [``P : string -> num set`` |-> lowered_pmap,
          ``Wp : string -> num set`` |-> lowered_w] pair_facts
 
-Theorem probe_facts_chain[local]:
+Theorem probe_facts_chain:
   ^(chain ``u1.cu_context``) /\ ^pair_facts ==> ^(chain ``u2.cu_context``)
 Proof
   strip_tac >>
