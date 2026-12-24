@@ -1647,30 +1647,6 @@ Proof
   cheat
 QED
 
-(* The late positions without a stage of their own.  53 is
-   cse_late_run_stage's, so it is left out here. *)
-Theorem mid_keep_all_fixed_filling:
-  39 <= p /\ p <= 55 /\ ~MEM p [43; 44; 45; 48; 49; 50; 53; 55] /\
-  MEM g (ctx_fn_names C) /\
-  lookup_function g (stretch_ctx C form (p - 1) g).ctx_functions =
-    SOME (form (p - 1) g) /\
-  lookup_function g (stretch_ctx C form p g).ctx_functions = SOME (form p g) /\
-  fn_pass_step rpolicy (EL (p - 1) o2_fn_passes) observed sp (form (p - 1) g) out /\
-  out.fpo_function = form p g /\
-  o1_fn_shape_at ShapeO2 (stretch_ctx C form (p - 1) g) (form (p - 1) g) /\
-  o2_fn_row_djmp_inv (p - 1) (form (p - 1) g) /\
-  fn_calls_within (\h. list_precedes h g names) (form (p - 1) g) /\
-  callee_first names (MAP (form 56) (ctx_fn_names C)) /\
-  EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
-    (stretch_ctx C form (p - 1) g).ctx_functions /\
-  (!s. Guard (stretch_ctx C form (p - 1) g) (form (p - 1) g) s ==>
-       ctx_labels_bound (stretch_ctx C form (p - 1) g) s.vs_labels) ==>
-  mid_fn_rel Guard (\e. F) (stretch_ctx C form (p - 1) g) (stretch_ctx C form p g)
-    (form (p - 1) g) (form p g)
-Proof
-  cheat
-QED
-
 (* ===== The per-position family ===== *)
 
 fun at a = ``all_at C form ^a``;
