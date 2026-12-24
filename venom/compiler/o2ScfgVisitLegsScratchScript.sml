@@ -360,11 +360,63 @@ Proof
   cheat
 QED
 
+(* SimplifyCFG keeps the entry label, under the run stage's fn_ok, which
+   scfg_fn_ok_weak_ssa gives at 6, 12 and 22.  simplify_cfg_fn_correct through
+   fn_bisim_def asks fn_shape_ok, which ShapeO2 does not give; the landed
+   o2_simplify_cfg_structural gives the output's shape, whose entry label is
+   the function's name. *)
+Theorem simplify_cfg_fn_entry_label_o2:
+  o1_fn_shape_at ShapeO2 ctx fn /\ simplify_cfg_fn_ok fn ==>
+  fn_entry_label (simplify_cfg_fn fn) = fn_entry_label fn
+Proof
+  cheat
+QED
+
+(* Admitted, by statement only; the supplier's proof is the glue from the visit
+   simulation to a plainly reachable source frame in scfg_run_frame, then one
+   citation of this text. *)
+Theorem scfg_run_frame_pullback_or_stopped:
+  ^scfg_in /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C'
+    stk' PG' G' tn' f' i' s' /\
+  frame_reachable F vs C stk PG G tn f i s /\
+  scfg_run_frame stk PG G tn f i s stk' PG' G' tn' f' i' s' ==>
+  pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
+    scfg_run_frame stk' PG' G' tn' f' i' s'
+Proof
+  cheat
+QED
+
+(* The same simulation read at the frames before a stop: the two legs'
+   pulls_back, as ru_keep_pulls_back gives RemoveUnused's.  The simulation is
+   scfg_run_visit_sim_stage's conclusion.
+
+   o1_ctx_shape_at ShapeO2 C' is the input shape of the following position.
+   At each of the three it is the shape conjunct of the landed
+   o2_schedule_stages, at the stage after the pass:
+   - after 6: stage 7, which ae_run_stage_same asks at 7;
+   - after 12: stage 13, which ae_run_stage_same asks at 13;
+   - after 22: stage 23, the input of InternalReturnCopyForwarding, which has
+     no run stage in o2_run_stage_family. *)
+Theorem scfg_run_pulls_back:
+  o1_ctx_shape_at ShapeO2 C' /\ ^scfg_in /\
+  (!nm f f' s.
+     lookup_function nm C.ctx_functions = SOME f /\
+     lookup_function nm C'.ctx_functions = SOME f' /\ fn_entry_state f s ==>
+     !fuel'. ?fuel St m.
+       scfg_run_visit_sim vs C C' St m
+         ^(visits ``fuel:num`` ``C:venom_context`` ``f:ir_function`` ``s:venom_state``)
+         ^(visits ``fuel':num`` ``C':venom_context`` ``f':ir_function`` ``s:venom_state``)) ==>
+  pulls_back F vs vs C C' scfg_run_frame
+Proof
+  cheat
+QED
+
 (* ===== F2: the run legs ===== *)
 
 (* src_inv_of F's pointer conjunct at C'.  pulls_back is
-   driver_ptr_run_carry's, over the frames before a stop.  frames_back speaks
-   of all frames and does not give it. *)
+   driver_ptr_run_carry's, over the frames before a stop: scfg_run_pulls_back.
+   frames_back speaks of all frames and does not give it. *)
 Theorem scfg_run_ptr_leg:
   ^scfg_in /\ pulls_back F vs vs C C' scfg_run_frame ==>
   ?lo. fixed_region_reserved lo C' /\ ptr_discipline_of F o2_ptr_ok lo C' vs
