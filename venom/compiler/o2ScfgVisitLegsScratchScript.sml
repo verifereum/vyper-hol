@@ -355,21 +355,14 @@ val frames_back = ``
       frame_reachable F vs C stk PG G tn f i s /\
       scfg_run_frame stk PG G tn f i s stk' PG' G' tn' f' i' s'``;
 
+(* The code fact at 6 and 12, as scfg_run_visit_sim_stage asks it. *)
+val scfg_no_djmp =
+  scfg_run_visit_sim_stage |> concl |> dest_imp |> fst |> dest_conj |> snd
+    |> dest_conj |> fst;
+
 (* scfg_run_visit_sim_stage read at frames. *)
 Theorem scfg_run_frames_back:
-  ^scfg_in ==> ^frames_back
-Proof
-  cheat
-QED
-
-(* SimplifyCFG keeps the entry label, under the run stage's fn_ok, which
-   scfg_fn_ok_weak_ssa gives at 6, 12 and 22.  simplify_cfg_fn_correct through
-   fn_bisim_def asks fn_shape_ok, which ShapeO2 does not give; the landed
-   o2_simplify_cfg_structural gives the output's shape, whose entry label is
-   the function's name. *)
-Theorem simplify_cfg_fn_entry_label_o2:
-  o1_fn_shape_at ShapeO2 ctx fn /\ simplify_cfg_fn_ok fn ==>
-  fn_entry_label (simplify_cfg_fn fn) = fn_entry_label fn
+  ^scfg_in /\ ^scfg_no_djmp ==> ^frames_back
 Proof
   cheat
 QED

@@ -15,6 +15,16 @@ Ancestors
 val scfg_in = mk_conj (``MEM j [6; 12; 22:num]``,
   fst (dest_imp (concl (SPEC_ALL scfg_run_stage))));
 
+(* The code fact behind scfg_djmp_inv F at 6 and 12, where the row carries
+   scfg_djmp_inv T only; scfg_djmp_inv_of_no_djmp turns it into the F form.
+   At 22 the row itself gives the F form.  Its supplier at both rows is the
+   landed o2_fn_chain_opcode_absence, at DJMP from form 0. *)
+val scfg_no_djmp = ``
+  j < 22 ==>
+  !fn bb.
+    MEM fn C.ctx_functions /\ MEM bb fn.fn_blocks /\ bb.bb_instructions <> [] ==>
+    (LAST bb.bb_instructions).inst_opcode <> DJMP``;
+
 (* ===== F1: the visit pair ===== *)
 
 (* Visit k of the own-frame visits L is the frame boundary (fn,i,s) of ctx
@@ -116,9 +126,111 @@ Proof
   fs[scfg_data_agree_def, execution_frame_def, venom_state_component_equality]
 QED
 
+(* ===== The landed visit chain, widened by the pair ===== *)
+
+(* The ghosts at visit k of the own visits L of one frame, from G0 and tn0
+   at visit 0: frame_history's steps, with call i s PG G tn tn2 standing
+   for a callee's run that leaves the taints tn2.  No context is read, so it
+   applies to the functions between the pass's input and its output. *)
+Inductive own_visit_ghosts:
+[~entry:]
+  (!call PG G0 tn0 (L : list_visit list).
+     L <> [] ==> own_visit_ghosts call PG G0 tn0 L 0 G0 tn0)
+[~next:]
+  (!call PG G0 tn0 L k G tn e g i s s'.
+     own_visit_ghosts call PG G0 tn0 L k G tn /\ SUC k < LENGTH L /\
+     EL k L = (e,g,i,s) /\
+     ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
+     step_inst_base i s = OK s' ==>
+     own_visit_ghosts call PG G0 tn0 L (SUC k)
+       (step_prov PG G i s') (step_taint i s s' tn))
+[~block:]
+  (!call PG G0 tn0 L k G tn e g i s s'.
+     own_visit_ghosts call PG G0 tn0 L k G tn /\ SUC k < LENGTH L /\
+     EL k L = (e,g,i,s) /\
+     is_terminator i.inst_opcode /\ step_inst_base i s = OK s' ==>
+     own_visit_ghosts call PG G0 tn0 L (SUC k)
+       (entry_prov g s' G) (entry_taint_vars g s' tn))
+[~ret:]
+  (!call PG G0 tn0 L k G tn e g i s tn2.
+     own_visit_ghosts call PG G0 tn0 L k G tn /\ SUC k < LENGTH L /\
+     EL k L = (e,g,i,s) /\
+     i.inst_opcode = INVOKE /\ call i s PG G tn tn2 ==>
+     own_visit_ghosts call PG G0 tn0 L (SUC k)
+       (DRESTRICT G (COMPL (set i.inst_outputs)))
+       (tn2 with t_var := DRESTRICT tn.t_var (COMPL (set i.inst_outputs))))
+End
+
+(* scfg_run_pair and scfg_run_partner on one frame's own visits, saved frames
+   aside: target visits ws against source visits us of f. *)
+Definition scfg_own_sim_def:
+  scfg_own_sim f St m (us : list_visit list) (ws : list_visit list) <=>
+    let off_phis = \v. ~?p. MEM p (fn_insts f) /\ p.inst_opcode = PHI /\
+                            MEM v p.inst_outputs in
+    (!k e' g' i' s' e g i s.
+       k < LENGTH ws /\ EL k ws = (e',g',i',s') /\ EL (m k) us = (e,g,i,s) ==>
+       if St k then
+         i'.inst_opcode = ASSIGN /\ execution_frame s' = execution_frame s /\
+         !v. off_phis v ==> FLOOKUP s'.vs_vars v = FLOOKUP s.vs_vars v
+       else scfg_inst_agree i i' /\ scfg_data_agree s s') /\
+    !call PG G0 tn0 k G' tn'.
+      (!i s t. scfg_data_agree s t ==> call i s = call i t) /\
+      own_visit_ghosts call PG G0 tn0 ws k G' tn' ==>
+      ?G tn. own_visit_ghosts call PG G0 tn0 us (m k) G tn /\
+        if St k then
+          tn' with t_var := tn.t_var = tn /\
+          !v. off_phis v ==> FLOOKUP G' v = FLOOKUP G v /\
+                             FLOOKUP tn'.t_var v = FLOOKUP tn.t_var v
+        else G' = G /\ tn' = tn
+End
+
+(* scfg_dyn_visit_sim's relation between a function and a later form of it in
+   the pass, with scfg_own_sim beside dyn_visit_sim.  The body up to
+   scfg_own_sim and the PHI clause is the landed file's own notation
+   (scfg_visit_relation over scfg_visit_map), spelled out only because that
+   notation is local there: at the port the two clauses are added to it and
+   this definition goes.  The PHI clause makes scfg_own_sim compose. *)
+Definition scfg_visit_relation_pair_def:
+  scfg_visit_relation_pair f g <=>
+    fn_entry_label g = fn_entry_label f /\
+    (!p. MEM p (fn_insts g) /\ p.inst_opcode = PHI ==>
+         ?q. MEM q (fn_insts f) /\ q.inst_opcode = PHI /\
+             q.inst_outputs = p.inst_outputs) /\
+    !C s n. fn_entry_state f s ==> ?k St m.
+      let us = frame_visits [] (trace_function k C f s);
+          ws = frame_visits [] (trace_function n C g s) in
+        dyn_visit_sim $= St m us ws /\
+        (!j. j < LENGTH ws /\ ~St j /\ visit_stutter_ok (EL (m j) us) ==>
+          visit_stutter_ok (EL j ws)) /\
+        (!k j. j < LENGTH ws /\ ~St j /\ k < m j /\ k < LENGTH us /\
+          ~(case EL k us of (e,f,i,s) => dyn_alloc_site i s = NONE) ==>
+          ?h. h < LENGTH ws /\ ~St h /\ m h = k) /\
+        scfg_own_sim f St m us ws
+End
+
+(* scfg_dyn_visit_sim with scfg_own_sim beside it, under its own antecedent;
+   it is this text's first conjunct.  Its proof is the landed one: the
+   relation above through collapse_property_joint, no further induction.
+   A converted PHI is a run of ASSIGNs in the target; that none reads the
+   output of another PHI of its block is the landed
+   scfg_covered_conversion_source_separate, from ssa_weak through
+   scfg_fn_ok_weak_ssa. *)
+Theorem scfg_dyn_visit_sim_pair:
+  ^(fst (dest_imp (concl (SPEC_ALL scfg_dyn_visit_sim)))) ==>
+  !fuel'. ?fuel St m.
+    let us = frame_visits [] (trace_function fuel X f s);
+        ws = frame_visits [] (trace_function fuel' X' f' s) in
+      dyn_visit_sim $= St m us ws /\ scfg_own_sim f St m us ws
+Proof
+  cheat
+QED
+
 (* scfg_dyn_visit_sim runs f and its output over contexts that agree on
    every callee; the stage's C and C' differ there.  At X = X' = C this
-   closes the gap: the own-frame visits do not see the callees change. *)
+   closes the gap: the own-frame visits do not see the callees change.  That
+   an INVOKE returning under C' returns the same state under C is landed:
+   simplify_cfg_djmp_bisim_o2 for each function, at the row's flag,
+   fn_bisim_ctx_bisim, then ctx_bisim_step_ok. *)
 Theorem scfg_callee_change_visits:
   ^scfg_in /\ MEM g C'.ctx_functions /\ fn_entry_state g s ==>
   !fuel'. ?fuel.
@@ -130,7 +242,7 @@ QED
 
 (* F1 at the stage, for each function and entry state. *)
 Theorem scfg_run_visit_sim_stage:
-  ^scfg_in /\
+  ^scfg_in /\ ^scfg_no_djmp /\
   lookup_function nm C.ctx_functions = SOME f /\
   lookup_function nm C'.ctx_functions = SOME f' /\ fn_entry_state f s ==>
   !fuel'. ?fuel St m.
