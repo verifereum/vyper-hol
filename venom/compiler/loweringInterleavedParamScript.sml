@@ -5,6 +5,7 @@ Ancestors
   venomInst finite_map list rich_list pair fragExec externalEntryShape
   fnFrameBoundaryEntryParams[qualified,ignore_grammar]
   intCallCallee intCallPrologueStages entryInternalPrologueAppend context emitHelper
+  internalFunctionEntryCut
 Libs
   monadsyntax
 

@@ -14,6 +14,7 @@ Ancestors venomInstProps[qualified] constSubstMods bodyCallSupport bodyFullShado
   bodyFullIntCallDefs bodyFullIntCallByteFrame[qualified,ignore_grammar]
   bodyIntCallFailedLockEntry[qualified] bodyIntCallLinkedPackage[qualified]
   intCallInterleavedPrologue[qualified] intCallLinkedPrologueLayout[qualified]
+  internalFunctionEntryCut[qualified,ignore_grammar]
   intCallPrologueScratch[qualified] entryInternalAppend[qualified]
   bodyFullIntCallReturnSource[qualified,ignore_grammar]
   staticWriteExit fragGasSeqAbortCursor calleeTransport[qualified]
@@ -6953,7 +6954,7 @@ Theorem args_internal_materialization_room[local]:
   setup.vs_alloca_next + internal_stack_size ce params < dimword (:256)
 Proof
   strip_tac >>
-  drule_then strip_assume_tac intCallCalleeTheory.internal_function_entry_cut >>
+  drule_then strip_assume_tac internalFunctionEntryCutTheory.internal_function_entry_cut >>
   drule_then strip_assume_tac intCallPrologueStagesTheory.compile_internal_function_entry_stages >>
   drule_all entryInternalPrologueAppendTheory.cs_extends_internal_entry_stages >> strip_tac >>
   `cs_extends entry rb_end /\ cs_extends args_end final` by

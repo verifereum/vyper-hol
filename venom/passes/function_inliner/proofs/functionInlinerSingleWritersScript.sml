@@ -97,7 +97,9 @@ Proof
      simp[FILTER_MAP, o_DEF]) >>
   simp[fn_insts_def, lupdate_take_drop, fn_insts_blocks_flat, fn_insts_blocks_def,
        FILTER_APPEND_DISTRIB] >>
-  fs[fn_insts_def] >> decide_tac
+  fs[fn_insts_def] >>
+  qpat_assum `!bs. LENGTH (FILTER _ (fn_insts_blocks (SND (renumber_inline_blocks _ bs)))) = _`
+    (MATCH_ACCEPT_TAC o REWRITE_RULE [fn_insts_blocks_flat])
 QED
 
 Triviality clone_function_insts:
