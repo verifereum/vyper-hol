@@ -156,7 +156,8 @@ QED
    pointer can be raised to one fmp above both budgets, that of the lowered
    unit and that of the pre-walk's output, with 2 ** 128 left below 2 ** 254.
    No premise is on fmp or on the seed: the seed's margin is
-   o2_compiled_seed_margin's and the budgets' the two room checks'.
+   o2_compiled_seed_margin_first_path's, a corollary the port owes, and the
+   budgets' the two room checks'.
    The margin is not o2_dynamic_fmp_reserve, which is twice this one: neither
    the seed nor the lowered unit's check leaves that much. *)
 Theorem o2_start_state_fmp:

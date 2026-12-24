@@ -17,34 +17,19 @@ Ancestors
   o2IdleFwdTexts o2CompileEntry e2eModsDefs e2eDefs e2eEntry compileUnit
   vyperCompiler vyperTypeContract sourceUnitExecutionMods gasSummary
   callTrace frameOutcome vfmExecution asmOptimizer o1PassContract
-  venomPipelineRunner venomPolicyTypes o2PolicySpec functionInlinerContract
-  lowerDloadDefs ptrDiscipline irSupply
+  venomPipelineRunner venomPolicyTypes
 
 val _ = Parse.hide "tops";
 
-(* The static link's premises with txp.is_static negated and more room for
-   fmp: the margin of the start state, and the budget of the pre-walk's
-   output.  Both are o2_start_state_fmp's, where the reserved end is 0 at
-   runtime. *)
+(* The static link's premises with txp.is_static negated. *)
 val premises =
   let
     val static = ``txp.is_static``
-    val below = ``w2n (fmp:bytes32) < 2 ** 254``
-    val room = ``
-      w2n (fmp:bytes32) + 2 ** 64 * 2 ** 64 < 2 ** 254 /\
-      (!pre supply.
-         run_pipeline_stages rpolicy o2_pipeline_spec.ps_pre_walk_stages unit
-           (init_ir_supply unit) = SOME (pre,supply) /\
-         ctx_has_dalloca pre.cu_context ==>
-         unit_alloca_budget (reachable_ctx pre.cu_context) +
-           32 * ctx_dload_count pre.cu_context <= w2n fmp)``
     val hyps = strip_conj (fst (dest_imp (snd (strip_forall
                  (concl o2_static_call_gas_link_idle_fwd)))))
-    val _ = List.all (fn t => List.exists (aconv t) hyps) [static, below] orelse
-      raise Fail "txp.is_static or the bound on fmp not found"
-    fun change h = if aconv h static then mk_neg h
-                   else if aconv h below then room else h
-  in list_mk_conj (map change hyps) end;
+    val _ = List.exists (aconv static) hyps orelse
+      raise Fail "txp.is_static not found"
+  in list_mk_conj (map (fn h => if aconv h static then mk_neg h else h) hyps) end;
 
 Theorem o2_call_gas_link_idle_fwd:
   ^(gen_all ``^premises ==>

@@ -226,6 +226,8 @@ Theorem fmp_prune_lowered_row_cut:
      o1_fn_shape_at ShapeO2 (stretch_ctx C form q g) (form q g) /\
      o2_fn_row_djmp_inv q (form q g)) /\
   (!h. MEM h (ctx_fn_names C) ==> o2_fn_row_djmp_inv 56 (form 56 h)) /\
+  EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
+    (stretch_ctx C form 55 g).ctx_functions /\
   param_layout_ok (form 55 g) /\
   (!nm. MEM nm (ctx_fn_names C) /\ MEM g (fn_invoke_targets (form 37 nm)) ==>
      LENGTH (fn_user_param_insts (form 56 g)) =
