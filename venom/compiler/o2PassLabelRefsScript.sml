@@ -17,7 +17,7 @@ Ancestors
   makeSsaOriginInsert makeSsaCurrentProps makeSsaOrder o1MakeSsaFormats
   fmpStepBridge venomWf fmpPruneShape o2CfgNormShape venomPassDispatcherProps
   o1DftStep o2WalkCertIntro cseSsaProps concretizeStageShape concretizeStepRetpc
-  acSupplyProofs
+  acSupplyProofs branchOptSupplyProofs
 
 Theorem pass_data_refs_ok_class:
   (!observed s fn out.
@@ -1390,12 +1390,68 @@ Proof
   cheat
 QED
 
-(* branchOptSupplyProofs.branch_opt_function_supply_label_origin, over all
-   operands and under label_positions_ok, which a DJMP fails. *)
+Triviality branch_block_label_refs:
+  branch_opt_block_supply dfg live su bb = (dst,su') /\
+  (!v i. dfg_get_def dfg v = SOME i /\ i.inst_opcode = ISZERO ==>
+         !l. HD i.inst_operands <> Label l) ==>
+  dst.bb_label = bb.bb_label /\
+  label_refs_from (K F) bb.bb_instructions dst.bb_instructions
+Proof
+  strip_tac >> drule branch_opt_block_supply_cases >> strip_tac >> gvs[] >>
+  rpt strip_tac >> gvs[]
+  >- (qexists_tac `j` >> simp[])
+  >- (qexists_tac `j` >> simp[])
+  >- (rename1 `t.inst_opcode = JNZ` >> qexists_tac `t` >>
+      simp[inst_value_operands_def] >> metis_tac[])
+  >- (qexists_tac `j` >> simp[]) >>
+  rename1 `t.inst_opcode = JNZ` >> qexists_tac `t` >> simp[inst_value_operands_def]
+QED
+
+Triviality branch_blocks_label_refs:
+  !bbs su dst su'.
+    branch_opt_blocks_supply dfg live su bbs = (dst,su') /\
+    (!v i. dfg_get_def dfg v = SOME i /\ i.inst_opcode = ISZERO ==>
+           !l. HD i.inst_operands <> Label l) ==>
+    MAP (\bb. bb.bb_label) dst = MAP (\bb. bb.bb_label) bbs /\
+    label_refs_from (K F) (fn_insts_blocks bbs) (fn_insts_blocks dst)
+Proof
+  Induct >> simp[branchOptDefsTheory.branch_opt_blocks_supply_def,
+                 pairTheory.pair_case_eq, fn_insts_blocks_def] >>
+  rpt gen_tac >> strip_tac >> gvs[fn_insts_blocks_def, Excl "MEM_APPEND"] >>
+  drule_all branch_block_label_refs >> strip_tac >>
+  first_x_assum drule_all >> strip_tac >> simp[] >>
+  rpt strip_tac >> first_x_assum drule >> strip_tac >>
+  qexists_tac `i` >> simp[] >> rpt strip_tac >>
+  first_x_assum drule_all >> simp[]
+QED
+
+(* BranchOptimization only changes JNZs; the replacement tests a variable
+   or the non-label operand of an existing ISZERO. *)
 Theorem branch_opt_data_refs_ok:
   pass_data_refs_ok rpolicy (CFP_Simple VP_BranchOptimization)
 Proof
-  cheat
+  irule pass_data_refs_from_insts >> rpt gen_tac >> strip_tac >>
+  drule_all label_ref_input_shape >> strip_tac >>
+  fs[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_def,
+     pairTheory.pair_case_eq] >>
+  gvs[venomPassDispatcherTheory.fn_pass_output_def,
+      branchOptDefsTheory.branch_opt_function_supply_def, pairTheory.pair_case_eq] >>
+  drule branch_blocks_label_refs >> impl_tac
+  >- (rpt gen_tac >> strip_tac >> gen_tac >>
+      drule dfgAnalysisPropsTheory.dfg_build_function_correct >> strip_tac >>
+      `inst_wf i` by metis_tac[fn_inst_wf_def, venomFnInstsProofsTheory.fn_insts_mem_block] >>
+      fs[EVERY_MEM] >>
+      `o2_label_positions_ok i` by metis_tac[] >>
+      Cases_on `i.inst_operands`
+      >- (qpat_x_assum `inst_wf i` mp_tac >> simp[inst_wf_def]) >>
+      qpat_x_assum `!j. MEM j (fn_insts fn) ==> o2_label_positions_ok j` kall_tac >>
+      qpat_x_assum `o2_label_positions_ok i` mp_tac >>
+      simp[] >> rename1 `i.inst_operands = op::ops` >> Cases_on `op` >> simp[] >>
+      pure_once_rewrite_tac [o2_label_positions_ok_def] >>
+      asm_simp_tac bool_ss [pairTheory.pair_case_thm, opcode_case_def] >>
+      pure_once_rewrite_tac [label_positions_ok_def] >>
+      simp[stackPlanTypesTheory.is_label_operand_def]) >>
+  simp[fn_labels_def, fn_insts_def] >> strip_tac >> simp[]
 QED
 
 Triviality ac_iszero_no_label:
