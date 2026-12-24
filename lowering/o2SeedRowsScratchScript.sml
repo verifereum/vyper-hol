@@ -18,6 +18,8 @@ Ancestors
   codegen fcgDefs irSupply venomCompilerTypes venomFnScheduleRunner
   venomPassDispatcher venomPassSchedule venomPipelineRunner venomPolicyTypes
   venomLayout venomWf venomInst venomState rich_list list
+  o1PartialSchedule o1FnScheduleDecomp o1FnScheduleDecompHelpers
+  venomFnScheduleRunnerProps venomPipelineRunnerProps
 
 val _ = Parse.hide "tops";
 
@@ -79,6 +81,51 @@ QED
 
 (* ===== The prefix points of the walk ===== *)
 
+Triviality rows_step_contracts_from_if_prefix:
+  !prefix k. rows_step_contracts_from_if fact shape R rp k (prefix ++ rest) ==>
+    rows_step_contracts_from_if fact shape R rp k prefix
+Proof
+  Induct >> simp[rows_step_contracts_from_if_def] >> metis_tac[]
+QED
+
+Triviality schedule_done_shape_if:
+  !done todo cur su.
+    step_runner_gives fact runner rp /\
+    rows_step_contracts_from_if fact ShapeO2 R rp 0 passes /\
+    EVERY (pass_data_refs_ok rp) passes /\
+    EVERY (R 0) u.cu_context.ctx_functions /\
+    o1_ctx_shape_at ShapeO2 u.cu_context /\
+    unit_labels_wf u /\ unit_data_refs_ok u /\ ir_supply_inst_ok s /\
+    ALL_DISTINCT (done ++ todo) /\
+    (!n. MEM n (done ++ todo) <=> MEM n (ctx_fn_names u.cu_context)) /\
+    run_named_fn_schedules runner rp passes done u s = SOME (cur,su) ==>
+    ?chains. partial_schedule_at ShapeO2 R rp passes u (done ++ todo) done chains cur /\
+      unit_labels_wf cur /\ unit_data_refs_ok cur /\ ir_supply_inst_ok su /\
+      chains_ids_used u.cu_context done chains su
+Proof
+  Induct using SNOC_INDUCT
+  >- (simp[run_named_fn_schedules_def] >> rpt strip_tac >>
+      qexists_tac `MAP (\f. ([f],[])) u.cu_context.ctx_functions` >>
+      simp[partial_schedule_initial_at, chains_ids_used_def]) >>
+  rpt gen_tac >> disch_tac >> rpt gen_tac >>
+  pure_rewrite_tac[SNOC_APPEND, GSYM APPEND_ASSOC, APPEND] >>
+  qpat_x_assum `step_runner_gives _ _ _ /\ _` (
+    strip_assume_tac o PURE_REWRITE_RULE [SNOC_APPEND, GSYM APPEND_ASSOC, APPEND]) >>
+  rename1 `run_named_fn_schedules runner rp passes (done ++ [name]) u s = SOME (cur,su)` >>
+  qpat_x_assum `run_named_fn_schedules _ _ _ (done ++ [name]) _ _ = _` mp_tac >>
+  simp[run_named_fn_schedules_append, run_named_fn_schedules_def, AllCaseEqs()] >>
+  disch_then (qx_choosel_then [`prev`,`sv`] strip_assume_tac) >>
+  first_x_assum (qspecl_then [`name::todo`,`prev`,`sv`] mp_tac) >> simp[] >>
+  disch_then (qx_choose_then `chains` strip_assume_tac) >>
+  `ALL_DISTINCT (unit_label_namespace prev)` by fs[venomCompilerWfTheory.unit_labels_wf_def] >>
+  mp_tac (BETA_RULE (Q.INST [`shape` |-> `ShapeO2`, `n` |-> `name`,
+    `original` |-> `u`, `current` |-> `prev`, `rpolicy` |-> `rp`, `s` |-> `sv`,
+    `next` |-> `cur`, `s'` |-> `su`, `P` |-> `\f:ir_function. T`]
+    partial_schedule_step_witness_at_if)) >>
+  simp[] >> disch_then (qx_choosel_then [`i`,`fs`,`obs`] strip_assume_tac) >>
+  qexists_tac `LUPDATE (fs,obs) i chains` >> simp[] >> metis_tac[]
+QED
+
 (* A schedule that succeeds has the shape, the row and a good supply at every
    point inside it: after the functions named in done, and after the passes in
    prefix on the next one.  The induction over done is
@@ -105,7 +152,51 @@ Theorem schedule_prefix_shape_if:
     o1_fn_shape_at ShapeO2 u.cu_context f0 /\ R (LENGTH prefix) f0 /\
     ir_supply_inst_ok s0
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule_all schedule_done_shape_if >> disch_then (qx_choose_then `chains` strip_assume_tac) >>
+  `?post sp. run_configured_fn_passes runner rp passes name cur su = SOME (post,sp)` by
+    (qpat_x_assum `run_named_fn_schedules _ _ _ (_ ++ _) _ _ = _` mp_tac >>
+     simp[run_named_fn_schedules_append, run_named_fn_schedules_def, AllCaseEqs()] >> metis_tac[]) >>
+  `ir_supply_covers_unit su cur` by metis_tac[run_configured_fn_passes_success] >>
+  `MEM name (ctx_fn_names u.cu_context) /\ ~MEM name done` by
+    (fs[ALL_DISTINCT_APPEND] >> metis_tac[]) >>
+  `?i. i < LENGTH u.cu_context.ctx_functions /\
+       (EL i u.cu_context.ctx_functions).fn_name = name` by
+    (qpat_x_assum `MEM name (ctx_fn_names _)` mp_tac >> simp[ctx_fn_names_def, MEM_EL] >>
+     disch_then (qx_choose_then `idx` strip_assume_tac) >> qexists_tac `idx` >> gvs[EL_MAP]) >>
+  `MEM fn u.cu_context.ctx_functions` by
+    metis_tac[partial_schedule_pending_lookup_at, EL_MEM, optionTheory.SOME_11] >>
+  `R 0 fn` by fs[EVERY_MEM] >>
+  `EVERY (\g. ?j. R j g) cur.cu_context.ctx_functions` by metis_tac[partial_schedule_rows_at] >>
+  `o1_ctx_shape_at ShapeO2 cur.cu_context` by fs[partial_schedule_at_def] >>
+  drule lookup_unique_function_member >> strip_tac >>
+  `o1_fn_shape_at ShapeO2 cur.cu_context fn` by fs[o1_ctx_shape_at_def, EVERY_MEM] >>
+  `MEM fn.fn_name (ctx_fn_names cur.cu_context)` by
+    (simp[ctx_fn_names_def, MEM_MAP] >> qexists_tac `fn` >> simp[]) >>
+  `rows_step_contracts_from_if fact ShapeO2 R rp 0 prefix` by
+    metis_tac[rows_step_contracts_from_if_prefix] >>
+  `!h id. MEM h cur.cu_context.ctx_functions /\ h.fn_name <> fn.fn_name /\
+          MEM id (fn_ir_inst_ids fn) ==> ~MEM id (fn_ir_inst_ids h)` by
+    (rpt strip_tac >>
+     `ALL_DISTINCT (FLAT (MAP fn_ir_inst_ids cur.cu_context.ctx_functions))` by
+       fs[o1_ctx_shape_at_def, ctx_inst_ids_distinct_ir_ids] >>
+     `fn <> h` by metis_tac[] >>
+     metis_tac[distinct_flat_map_members_disjoint]) >>
+  `replace_fn fn.fn_name fn cur.cu_context.ctx_functions = cur.cu_context.ctx_functions` by
+    metis_tac[replace_fn_unique_id] >>
+  mp_tac (Q.INST [`unit` |-> `cur`, `shape` |-> `ShapeO2`, `rpolicy` |-> `rp`]
+    run_configured_fn_pass_fold_chain_at_if) >>
+  disch_then (qspecl_then [`prefix`,`0`,`su`,`fn`,`[]`,`[]`,`f0`,`ls`,`ds`,`s0`,`su`,`fn`] mp_tac) >>
+  (impl_tac >- simp[list_subset_def, unit_with_fns_id, EVERY_MEM]) >>
+  disch_then (qx_choosel_then [`fs`,`obs`,`new`,`rs`] strip_assume_tac) >>
+  drule fn_chain_length >> strip_tac >>
+  `fs <> []` by (strip_tac >> gvs[]) >>
+  `MEM f0 fs` by metis_tac[MEM_LAST_NOT_NIL] >>
+  drule_all partial_schedule_shapes_at >> strip_tac >>
+  fs[EVERY_MEM, LAST_EL] >>
+  `LENGTH prefix < SUC (LENGTH prefix)` by decide_tac >>
+  qpat_assum `!j. j < SUC (LENGTH prefix) ==> R j (EL j fs)`
+    (qspec_then `LENGTH prefix` mp_tac) >> metis_tac[]
 QED
 
 (* The antecedent of o2_compiled_seed_margin at the prefix points, for every
