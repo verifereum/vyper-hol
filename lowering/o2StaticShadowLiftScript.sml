@@ -15,6 +15,7 @@ Ancestors
   frameExecutionHistory frameHistoryDefinitions decodeStopReach o2StaleRunCarry
   lowerDloadPtrRawReachable ptrSafeRun
   loadElimSites o2DseStale o1PassLift o2DynRootsDefs o2FmpLoweringHandoffDefs rich_list
+  midRu45Padding[qualified]
 Libs
   stepInstBaseLib
 
@@ -66,7 +67,7 @@ Theorem static_shadow_carry_of_static_sim:
   EVERY wf_function C'.ctx_functions /\ ctx_sim D C C' vs vs' ==>
   static_shadow_carry C (static_shadow vs) C' (static_shadow vs')
 Proof
-  cheat
+  metis_tac[static_shadow_carry_of_static_sim_cond]
 QED
 
 (* ===== What a static run reaches, its shadow reaches ===== *)
@@ -386,10 +387,22 @@ Theorem static_shadow_gas_event_pad:
   (!fuel. gas_event_pad del (gas_events_blocks fuel C fn sh) src tgt) ==>
   !fuel. gas_event_pad del (gas_events_blocks fuel C fn s) src tgt
 Proof
-  cheat
+  strip_tac >> gen_tac >>
+  irule midRu45PaddingTheory.gas_event_pad_prefix >>
+  qexists_tac `gas_events_blocks fuel C fn sh` >>
+  simp[static_shadow_gas_events_prefix]
 QED
 
 (* ===== Facts of the shadow that hold at the static state ===== *)
+
+Triviality shadow_mem_inv:
+  vs.vs_call_ctx.cc_static /\ mem_inv M C (static_shadow vs) /\
+  (!fn i s sh. static_shadow_rel s sh /\ M C fn i sh ==> M C fn i s) ==>
+  mem_inv M C vs
+Proof
+  rw[mem_inv_raw_reachable] >>
+  drule_all static_shadow_raw_reachable >> metis_tac[]
+QED
 
 (* The memory rows of a stage do not read the static flag. *)
 Theorem static_shadow_memory_rows:
@@ -402,7 +415,17 @@ Theorem static_shadow_memory_rows:
   (mem_inv dload_headroom_ok C (static_shadow vs) ==>
    mem_inv dload_headroom_ok C vs)
 Proof
-  cheat
+  strip_tac >> rpt conj_tac >> rpt gen_tac >> strip_tac >>
+  irule shadow_mem_inv >> simp[] >> rpt gen_tac >> strip_tac >>
+  `decode_read_at fn i s <=> decode_read_at fn i sh` by
+    metis_tac[static_shadow_rel_decode] >>
+  `!op. eval_operand op sh = eval_operand op s` by simp[static_shadow_rel_eval_operand] >>
+  drule static_shadow_rel_memory_ranges >> disch_then (qspec_then `i` strip_assume_tac) >>
+  gvs[raw_mem_ok_def, inst_mem_ok_in_fn_def, inst_mem_below_frontiers_def,
+      dalloca_no_wrap_def, static_mem_ok_def, inst_mem_ranges_def, in_revert_forward_def,
+      dload_offset_ok_def, dload_headroom_ok_def,
+      static_shadow_rel_normal_form, static_shadow_def] >>
+  first_assum ACCEPT_TAC
 QED
 
 (* The lowered memory facts do not read the static flag.  Nothing is assumed
@@ -413,7 +436,16 @@ Theorem static_shadow_lowered_mem_inv:
          mem_inv (lowered_mem_fact eom) C vs) /\
   (o1_lowered_inv C (static_shadow vs) ==> o1_lowered_inv C vs)
 Proof
-  cheat
+  strip_tac >>
+  `!eom. mem_inv (lowered_mem_fact eom) C (static_shadow vs) ==>
+         mem_inv (lowered_mem_fact eom) C vs` suffices_by
+    metis_tac[o1_lowered_inv_def] >>
+  rpt strip_tac >> irule shadow_mem_inv >> simp[] >> rpt gen_tac >> strip_tac >>
+  `decode_read_at fn i s <=> decode_read_at fn i sh` by
+    metis_tac[static_shadow_rel_decode] >>
+  drule static_shadow_rel_memory_ranges >> disch_then (qspec_then `i` strip_assume_tac) >>
+  gvs[lowered_mem_fact_def, lowered_mem_ok_def, inst_mem_ranges_def,
+      in_revert_forward_def, static_shadow_rel_normal_form, static_shadow_def]
 QED
 
 (* The pointer row does not read it.  ptr_discipline and ptr_discipline_of
@@ -754,7 +786,33 @@ QED
 Theorem static_shadow_rel_fn_entry_state:
   static_shadow_rel s sh ==> (fn_entry_state fn sh <=> fn_entry_state fn s)
 Proof
-  cheat
+  rw[static_shadow_rel_normal_form, static_shadow_def] >> simp[fn_entry_state_def]
+QED
+
+Triviality shadow_reached_taint:
+  vs.vs_call_ctx.cc_static /\ frame_reachable retaint vs C stk PG G tn fn inst s ==>
+  s.vs_call_ctx.cc_static /\ tn.t_stor = {} /\ tn.t_trans = {} /\
+  ?stk' sh. frame_reachable retaint (static_shadow vs) C stk' PG G tn fn inst sh /\
+            static_shadow_rel s sh
+Proof
+  strip_tac >>
+  mp_tac (Q.SPECL [`\G tn fn inst s. T`, `vs`, `C`, `stk`, `PG`, `G`,
+                  `tn`, `fn`, `inst`, `s`] shadow_frame_forward) >>
+  simp[frame_reachable_unguarded] >> metis_tac[]
+QED
+
+Triviality shadow_halt_observed_taint:
+  static_shadow_rel s sh /\ tn.t_stor = {} /\ tn.t_trans = {} ==>
+  (step_taint i sh th tn).t_stor = (step_taint i s t tn).t_stor /\
+  (step_taint i sh th tn).t_trans = (step_taint i s t tn).t_trans /\
+  (step_taint i sh th tn).t_imm = (step_taint i s t tn).t_imm /\
+  ret_taint tn i sh = ret_taint tn i s
+Proof
+  strip_tac >>
+  `!op. eval_operand op sh = eval_operand op s` by simp[static_shadow_rel_eval_operand] >>
+  Cases_on `i.inst_opcode = SSTORE` >> Cases_on `i.inst_opcode = TSTORE` >>
+  gvs[step_taint_def, adopt_reset_def, store_taint_def, imm_taint_def,
+      ret_taint_def]
 QED
 
 (* The taint of a static run is that of its shadow. *)
@@ -762,5 +820,25 @@ Theorem static_shadow_taint_within:
   vs.vs_call_ctx.cc_static /\ taint_within F D C (static_shadow vs) ==>
   taint_within F D C vs
 Proof
-  cheat
+  strip_tac >> fs[taint_within_def] >> conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      drule_all shadow_reached_taint >> simp[]) >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `final_taint _ _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [final_taint_def]) >>
+  drule_all shadow_reached_taint >> strip_tac >>
+  mp_tac (Q.SPECL [`fuel`, `C`, `inst`, `s`, `sh`] (cj 1 static_shadow_runs)) >>
+  simp[static_shadow_result_rel_def] >> strip_tac >>
+  rename1 `step_inst fuel C inst sh = Halt shadow_halt` >>
+  `active_inst fn inst sh` by
+    (fs[active_inst_def, static_shadow_rel_normal_form, static_shadow_def] >>
+     metis_tac[]) >>
+  `final_taint F (static_shadow vs) C shadow_halt
+      (step_taint inst sh shadow_halt T0) (ret_taint T0 inst sh)` by
+    (simp[final_taint_def] >> metis_tac[]) >>
+  qpat_x_assum `!h tn R. final_taint F (static_shadow vs) C h tn R ==> _`
+    (drule_then strip_assume_tac) >>
+  mp_tac (Q.INST [`i` |-> `inst`, `t` |-> `s_h`, `th` |-> `shadow_halt`,
+                  `tn` |-> `T0`] shadow_halt_observed_taint) >>
+  impl_tac >- simp[] >> strip_tac >>
+  gvs[static_shadow_rel_normal_form, static_shadow_def] >> metis_tac[]
 QED

@@ -91,7 +91,15 @@ Theorem static_shadow_fmp_variant:
   fmp_variant fo vs (static_shadow vs') ==>
   ?vs0. vs = static_shadow vs0 /\ fmp_variant fo vs0 vs'
 Proof
-  cheat
+  Cases_on `fo`
+  >- (simp[fmp_variant_def, gas_variant_def] >> strip_tac >>
+      qexists_tac `vs' with vs_gas_readings := vs.vs_gas_readings` >>
+      gvs[static_shadow_def, venom_state_component_equality] >> metis_tac[]) >>
+  rename1 `fmp_variant (SOME fmp) _ _ ==> _` >>
+  simp[fmp_variant_def, raw_variant_def, gas_variant_def] >> strip_tac >>
+  qexists_tac `vs' with <|vs_fmp := fmp; vs_initial_fmp := fmp;
+                         vs_gas_readings := vs.vs_gas_readings|>` >>
+  gvs[static_shadow_def, venom_state_component_equality] >> metis_tac[]
 QED
 
 (* A shadow with the static flag set has that shadow. *)
@@ -100,7 +108,7 @@ Theorem static_shadow_static_lift:
     vs_call_ctx := (static_shadow vs).vs_call_ctx with cc_static := T |>) =
   static_shadow vs
 Proof
-  cheat
+  simp[static_shadow_def, listTheory.MAP_MAP_o, combinTheory.o_DEF, venom_state_fupdcanon]
 QED
 
 (* The carries chain along the stage simulations, which hand on the guard. *)

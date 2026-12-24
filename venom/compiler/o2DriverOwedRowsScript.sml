@@ -41,6 +41,7 @@ Ancestors
   codegenRel stackPlanGen passSimulationDefs venomExecSemantics venomInst callRawVariant
   venomState list codegenSymO2Rel staticAbortDefs dftGasOracleDefs o2FinalDataLabelResolve[qualified] asmOptO2Output[qualified]
   immutableCodeLayout[qualified] ctorDeployInitcodeAsm[qualified] codegenAsmStaticWf[qualified]
+  o2EntrySections[qualified]
 
 (* The driver's own antecedents, read off its fuel text. *)
 val driver_hyps =
@@ -463,7 +464,17 @@ Theorem o2_call_entry_data_layout_mods:
     (e2eEntry$entry_venom_state prog' cplan es with
        vs_labels := n2w o_f lo)
 Proof
-  cheat
+  strip_tac >>
+  fs[e2eModsDefsTheory.call_state_rel_mods_def, e2eModsLayoutDefsTheory.installed_code_rel_mods_def] >>
+  simp[unit_data_layout_def] >> conj_tac
+  >- (match_mp_tac (Q.SPECL
+        [`u`, `rpolicy`, `fin`, `prog`, `prog'`,
+         `e2eEntry$entry_venom_state prog' cplan es with vs_labels := n2w o_f lo`,
+         `section`, `lo`] o2EntrySectionsTheory.o2_entry_sections_laid_out) >>
+      simp[e2eEntryTheory.entry_venom_state_frame_fields, Excl "MEM_unit_data_label_refs"] >>
+      metis_tac[]) >>
+  fs[djmp_targets_resolve_def, o2DataLabelRefsTheory.unit_data_refs_ok_def,
+     Excl "MEM_unit_data_label_refs"] >> metis_tac[]
 QED
 
 (* The same at a deployment, whose one section holds the runtime code
