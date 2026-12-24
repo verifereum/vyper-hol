@@ -1295,10 +1295,10 @@ QED
    AssignElimination's proofs only, by none of the carriers below.
 
    - ptr_run_ok F lo C' vs, the run half of ptr_discipline_of at C', is
-     sccp_ptr_run_carry (o2PtrInPlaceScratch).  Its lo is the witness of
+     sccp_ptr_run_carry (below).  Its lo is the witness of
      src_inv_of F at C: the two added conjuncts are the body of that
      existential;
-   - pulls_back F vs vs C C' (ip_pair C') is sccp_pullback (same file);
+   - pulls_back F vs vs C C' (ip_pair C') is sccp_pullback (below);
    - sccp_taint_observations feeds taint_within_observation_transport, the
      carrier ae_keep2_taint_within uses, and leaves nothing of it open
      (dead_wf and taint_within F D C vs are in the antecedent).
@@ -3025,6 +3025,77 @@ Theorem sccp_stage_tracked_bottom:
   EVERY (\f. ^(sccp_point ``f.cf_fn`` ``f.cf_state`` ``f.cf_prov``)) stk
 Proof
   cheat
+QED
+
+(* The four texts below are SCCP's in-place facts (o2PtrInPlaceScratch) over
+   the stage's own antecedent, whose row gives wf_ssa (R8).  They are here
+   because the first needs sccp_stage_tracked_bottom. *)
+
+(* Owed.  Equal steps by const_sound at the lattice that
+   sccp_stage_tracked_bottom gives at the active slot; equal provenance by
+   F (no observed pointer becomes a constant; proved on the T-B trial
+   branch); equal
+   taint by sccp_tainted_not_constant (an ASSIGN or a store's value that
+   becomes a literal was untainted).  JNZ -> JMP takes the edge the
+   constant picks; a NOP steps as the ASSERT it replaced, which passes.
+   OPEN: the guard clause, sccp_guard_pulls_back through
+   ip_guard_of_stop_transfer.  A NOP is not a
+   decode-window opcode, so a source decode window holding an ASSERT whose
+   condition SCCP folds to a nonzero constant is no window in the target. *)
+Theorem sccp_steps_ok:
+  ^sccp_in ==>
+  ip_steps_ok F (\G tn fn i s. ~decode_stop G tn fn s) vs C C'
+Proof
+  cheat
+QED
+
+Theorem sccp_pullback:
+  ^sccp_in /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C' stk' PG' G' tn' fn' inst' t ==>
+  pullback_at F (\G tn fn i s. ~decode_stop G tn fn s) vs C (ip_pair C')
+    stk' PG' G' tn' fn' inst' t
+Proof
+  strip_tac >> irule ip_pullback >>
+  `ctx_same_layout C C'` by (irule sccp_stage_same_layout >> metis_tac[]) >>
+  `ip_steps_ok F (\G tn fn i s. ~decode_stop G tn fn s) vs C C'`
+    by (irule sccp_steps_ok >> metis_tac[]) >>
+  simp[]
+QED
+
+(* Owed.  A literal operand has no provenance and no taint; by F no
+   pointer operand of a memory access or of a pointer LT/GT becomes one,
+   so access_ok reads the same sites; taint_ok only loses tainted
+   operands. *)
+Theorem sccp_ptr_state_ok_pair:
+  ^sccp_in /\
+  fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  active_inst fn' inst' s /\
+  ptr_state_ok lo G tn fn inst s ==>
+  ptr_state_ok lo G tn fn' inst' s
+Proof
+  cheat
+QED
+
+(* The run carry at 6, 12 and 20, as at 4 and 15. *)
+Theorem sccp_ptr_run_carry:
+  ^sccp_in /\
+  fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs ==>
+  ptr_run_ok F lo C' vs
+Proof
+  strip_tac >> irule ip_ptr_run_carry >> qexists_tac `C` >>
+  `ptr_run_ok F lo C vs` by metis_tac[ptr_discipline_of_run_ok] >>
+  drule o2PtrInPlaceScratchTheory.sccp_no_new_dalloca >>
+  `ip_steps_ok F (\G tn fn i s. ~decode_stop G tn fn s) vs C C'`
+    by (irule sccp_steps_ok >> metis_tac[]) >>
+  rpt strip_tac >> simp[] >> rpt conj_tac >> rpt strip_tac
+  >~ [`ptr_state_ok _ _ _ fn' _ _`]
+  >- (irule sccp_ptr_state_ok_pair >> metis_tac[])
+  >~ [`pullback_at`]
+  >- (irule sccp_pullback >> metis_tac[])
 QED
 
 (* OWED PROOF, a placeholder until a lane proves it.  The frame_reachable form

@@ -627,7 +627,8 @@ Proof
 QED
 
 (* ADMITTED BY NAME.  The exemption hypothesis of ip_mem_carry at AffineFolding,
-   as ae_mem_exempt_kept at AssignElimination. *)
+   as ae_mem_exempt_kept at AssignElimination,
+   each visit kind on its own. *)
 Theorem af_mem_exempt_kept:
   ctx_pass_stage rpolicy (CFP_Simple VP_AffineFolding) view C C' /\
   EVERY (\fn. wf_ssa fn) C.ctx_functions /\
@@ -636,7 +637,8 @@ Theorem af_mem_exempt_kept:
   fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs /\
   frame_reachable F vs C stk PG G tn fn inst s /\
   ip_pair C' stk PG G tn fn inst s stk' PG' G' tn' fn' inst' t ==>
-  (mem_check_exempt fn inst s ==> mem_check_exempt fn' inst' t)
+  (in_revert_forward fn s ==> in_revert_forward fn' t) /\
+  (decode_read_at fn inst s ==> decode_read_at fn' inst' t)
 Proof
   cheat
 QED
@@ -692,8 +694,12 @@ Proof
   metis_tac[sccp_function_same_layout, EL_MEM]
 QED
 
-(* Owed (design item 6).  A tainted operand of a reached instruction is
-   not an SCCP constant there.  By induction over the run: SCCP folds only
+(* READ OWED: nothing cites this before an independent truth read.
+   ADMITTED BY NAME (design item 6).  An operand of a reached instruction
+   that is tainted, or has a provenance record, is not an SCCP constant
+   there.  The provenance is op_prov, as access_ok reads it at an access's
+   address; its comparison clause reads u IN FDOM G, the same fact.
+   The tainted case: by induction over the run: SCCP folds only
    when every operand is a constant, loads and other unfoldable outputs
    are not constants, and out_taint is empty on every foldable opcode
    except MUL and the shifts, whose operands are then constants and so
@@ -704,7 +710,8 @@ Theorem sccp_tainted_not_constant:
   o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
   frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\
-  MEM (Var v) inst.inst_operands /\ op_taint tn (Var v) <> {} ==>
+  MEM (Var v) inst.inst_operands /\
+  (op_taint tn (Var v) <> {} \/ op_prov G (Var v) <> NONE) ==>
   !c. const_lookup
         (df_at sccp_bottom (sccp_df_analyze fn)
            s.vs_current_bb s.vs_inst_idx).sl_vals v <> CL_Const c
@@ -721,64 +728,6 @@ Theorem sccp_guard_pulls_back:
   fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs ==>
   stop_transfer_prefix (\G tn fn i s. ~decode_stop G tn fn s)
     vs C inst_same_class (\fn i. F) (ip_pair C')
-Proof
-  cheat
-QED
-
-(* Owed.  Equal steps by const_sound; equal provenance by F (no observed
-   pointer becomes a constant; proved on the T-B trial branch); equal
-   taint by sccp_tainted_not_constant (an ASSIGN or a store's value that
-   becomes a literal was untainted).  JNZ -> JMP takes the edge the
-   constant picks; a NOP steps as the ASSERT it replaced, which passes.
-   OPEN: the guard clause, sccp_guard_pulls_back through
-   ip_guard_of_stop_transfer.  A NOP is not a
-   decode-window opcode, so a source decode window holding an ASSERT whose
-   condition SCCP folds to a nonzero constant is no window in the target. *)
-Theorem sccp_steps_ok:
-  ctx_pass_stage rpolicy (CFP_Simple VP_SCCP) view C C' /\
-  EVERY (\fn. wf_ssa fn) C.ctx_functions /\
-  dead_wf D /\ o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-  src_inv_of F o2_ptr_ok D C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs ==>
-  ip_steps_ok F (\G tn fn i s. ~decode_stop G tn fn s) vs C C'
-Proof
-  cheat
-QED
-
-Theorem sccp_pullback:
-  ctx_pass_stage rpolicy (CFP_Simple VP_SCCP) view C C' /\
-  EVERY (\fn. wf_ssa fn) C.ctx_functions /\
-  dead_wf D /\ o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-  src_inv_of F o2_ptr_ok D C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs /\
-  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
-    vs C' stk' PG' G' tn' fn' inst' t ==>
-  pullback_at F (\G tn fn i s. ~decode_stop G tn fn s) vs C (ip_pair C')
-    stk' PG' G' tn' fn' inst' t
-Proof
-  strip_tac >> irule ip_pullback >>
-  `ctx_same_layout C C'` by (irule sccp_stage_same_layout >> metis_tac[]) >>
-  `ip_steps_ok F (\G tn fn i s. ~decode_stop G tn fn s) vs C C'`
-    by (irule sccp_steps_ok >> metis_tac[]) >>
-  simp[]
-QED
-
-(* Owed.  A literal operand has no provenance and no taint; by F no
-   pointer operand of a memory access or of a pointer LT/GT becomes one,
-   so access_ok reads the same sites; taint_ok only loses tainted
-   operands. *)
-Theorem sccp_ptr_state_ok_pair:
-  ctx_pass_stage rpolicy (CFP_Simple VP_SCCP) view C C' /\
-  EVERY (\fn. wf_ssa fn) C.ctx_functions /\
-  dead_wf D /\ o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-  src_inv_of F o2_ptr_ok D C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs /\
-  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn inst s /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  active_inst fn' inst' s /\
-  ptr_state_ok lo G tn fn inst s ==>
-  ptr_state_ok lo G tn fn' inst' s
 Proof
   cheat
 QED
@@ -807,27 +756,9 @@ Proof
   metis_tac[sccp_rewrite_dalloca, EL_MEM]
 QED
 
-(* The run carry at 6, 12 and 20, as at 4 and 15. *)
-Theorem sccp_ptr_run_carry:
-  ctx_pass_stage rpolicy (CFP_Simple VP_SCCP) view C C' /\
-  EVERY (\fn. wf_ssa fn) C.ctx_functions /\
-  dead_wf D /\ o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-  src_inv_of F o2_ptr_ok D C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs ==>
-  ptr_run_ok F lo C' vs
-Proof
-  strip_tac >> irule ip_ptr_run_carry >> qexists_tac `C` >>
-  `ptr_run_ok F lo C vs` by metis_tac[ptr_discipline_of_run_ok] >>
-  drule sccp_no_new_dalloca >> drule_all sccp_steps_ok >>
-  rpt strip_tac >> simp[] >> rpt conj_tac >> rpt strip_tac
-  >~ [`ptr_state_ok _ _ _ fn' _ _`]
-  >- (irule sccp_ptr_state_ok_pair >> metis_tac[])
-  >~ [`pullback_at`]
-  >- (irule sccp_pullback >> metis_tac[])
-QED
-
 (* ADMITTED BY NAME.  The exemption hypothesis of ip_mem_carry at SCCP,
-   as ae_mem_exempt_kept at AssignElimination. *)
+   as ae_mem_exempt_kept at AssignElimination,
+   each visit kind on its own. *)
 Theorem sccp_mem_exempt_kept:
   ctx_pass_stage rpolicy (CFP_Simple VP_SCCP) view C C' /\
   EVERY (\fn. wf_ssa fn) C.ctx_functions /\
@@ -836,7 +767,8 @@ Theorem sccp_mem_exempt_kept:
   fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs /\
   frame_reachable F vs C stk PG G tn fn inst s /\
   ip_pair C' stk PG G tn fn inst s stk' PG' G' tn' fn' inst' t ==>
-  (mem_check_exempt fn inst s ==> mem_check_exempt fn' inst' t)
+  (in_revert_forward fn s ==> in_revert_forward fn' t) /\
+  (decode_read_at fn inst s ==> decode_read_at fn' inst' t)
 Proof
   cheat
 QED
