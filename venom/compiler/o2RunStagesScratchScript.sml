@@ -1407,6 +1407,44 @@ Proof
   gvs[terminates_def, result_equiv_def, run_blocks_not_OK]
 QED
 
+Theorem sccp_run_lift_fn_rel:
+  MEM j [5; 11; 19] /\
+  ctx_pass_stage rpolicy (CFP_Simple VP_SCCP) view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv j) C.ctx_functions ==>
+  LIST_REL (\fn fn'.
+      fn'.fn_name = fn.fn_name /\ fn_entry_label fn' = fn_entry_label fn /\
+      !s fuel. E fn s /\ fn_entry_state fn s /\
+        terminates (run_blocks fuel C' fn s) ==>
+        ^(subst [``Q:venom_state -> venom_state -> bool`` |-> ``execution_equiv {}``]
+            (res_rel ``run_blocks fuel C' fn s`` ``run_blocks fuel C' fn' s``)))
+    C.ctx_functions C'.ctx_functions
+Proof
+  PURE_REWRITE_TAC[ctx_pass_stage_def, LIST_REL_EL_EQN] >> BETA_TAC >>
+  strip_tac >> simp[] >> rpt gen_tac >> strip_tac >>
+  rename1 `index < LENGTH C'.ctx_functions` >>
+  `index < LENGTH C.ctx_functions` by fs[] >>
+  qpat_x_assum `!n. _ ==> ?observed supply out. _`
+    (qspec_then `index` mp_tac) >> simp[] >> strip_tac >>
+  qabbrev_tac `f = EL index C.ctx_functions` >>
+  rename1 `fn_pass_step _ _ _ _ f out` >>
+  `wf_function f /\ fn_inst_wf f` by
+    (fs[o1_ctx_shape_at_def, EVERY_EL, o1_fn_shape_at_def, Abbr `f`] >>
+     metis_tac[]) >>
+  `o2_fn_row j f` by
+    (fs[EVERY_EL, o2_fn_row_djmp_inv_def, Abbr `f`] >> metis_tac[]) >>
+  `wf_ssa f` by
+    (qpat_x_assum `MEM j [5; 11; 19]` mp_tac >> simp[] >>
+     strip_tac >> gvs[o2_fn_row_def]) >>
+  `EL index C'.ctx_functions = sccp_fn f` by
+    metis_tac[sccp_pass_step_function] >>
+  pop_assum (fn th => REWRITE_TAC[th]) >>
+  `(sccp_fn f).fn_name = f.fn_name` by simp[sccp_fn_def, sccp_ctx_fn] >>
+  simp[sccp_fn_entry_label] >> rpt strip_tac >>
+  rename1 `fn_entry_state f st` >>
+  mp_tac (Q.INST [`fn` |-> `f`, `ctx` |-> `C'`, `s` |-> `st`]
+    sccp_run_blocks_entry) >> simp[]
+QED
+
 (* Mem2Var at position 9, every function, INVOKE included.
    - wf_ssa: R8 at 8; fresh names: R14 (the names it mints start with
      alloca_); promotion sizes: the stage's own successful step;
