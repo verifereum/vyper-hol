@@ -194,7 +194,14 @@ Theorem o2_lowered_fn_ptr_ok:
     MEM f unit.cu_context.ctx_functions /\ (fn = f \/ fn = reachable_fn f) ==>
     fn_ptr_ok ^lowered_pmap fn
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `lowering_context_ok unit.cu_context` by
+    (Cases_on `deploy` >> gvs[]
+     >- (drule linkedRawUnitShapeTheory.lower_vyper_deploy_unit_raw_shape_mods >> simp[]) >>
+     drule linkedRawUnitShapeTheory.lower_vyper_runtime_unit_raw_shape_mods >> simp[]) >>
+  `ptr_ok_check unit.cu_context` by fs[lowering_context_ok_def] >>
+  drule ptrOkCheckTheory.ptr_ok_check_sound >>
+  simp[EVERY_MEM] >> disch_then drule >> gvs[]
 QED
 
 (* COPIES of the single-definition predicate and its counter, verbatim
