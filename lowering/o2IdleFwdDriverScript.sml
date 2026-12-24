@@ -14,6 +14,7 @@ Ancestors
   callTrace frameOutcome vfmExecution
   functionInlinerContract functionInlinerFuel o1PassContract o2PassContract
   o2FnRowCheck o2UnitShapeDefs o2StaticStageLift o2DataLayout
+  o2ScheduleSupplyScratch
   staticShadowDefs staticAbortDefs unitMemInv unitTransformDefs
   createHaltDefs contextRawReachable lowerDloadDefs ptrDiscipline
   frameJointTrace mem2varDefs unitShapeDefs unitLabelMap venomRunBounded codegenSymO2Mode codegenSymO2Rel
@@ -345,7 +346,8 @@ QED
 
 (* The stages of a guarded walk: the two copy forwarding stages return their
    input context, and Mem2Var's input functions have its two text premises.
-   It follows from o2_schedule_stages_if at first_o2_step_fact. *)
+   It follows from o2_schedule_stages_if at first_o2_step_fact, and
+   observed_steps from chain_facts_at, as in o2_schedule_stages_supply. *)
 Theorem o2_walk_stages_idle_fwd:
   !policy rp names u s u' s'.
   resolve_o1_policy policy = SOME rp /\
@@ -358,6 +360,7 @@ Theorem o2_walk_stages_idle_fwd:
   ir_supply_inst_ok s ==>
   unit_labels_wf u' /\ unit_data_refs_ok u' /\ ir_supply_inst_ok s' /\
   ?stage relss.
+    observed_steps rp o2_fn_passes names stage /\
     stage 24 = stage 23 /\ stage 25 = stage 24 /\
     EVERY (\fn. m2v_promotable_wf fn /\ m2v_return_size_bounded fn)
       (stage 8).ctx_functions /\

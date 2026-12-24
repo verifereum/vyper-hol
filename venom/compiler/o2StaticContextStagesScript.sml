@@ -127,10 +127,9 @@ QED
    (ps_require_acyclic_calls).  o2_walk_stages_idle_fwd (o2IdleFwdDriver)
    takes both at stage 0 = the pruned context, and its ctx_fn_names (stage k)
    conclusion moves the second to stage 37.
-   o2_stretch_steps is o2_stretch_steps_from_schedule, from observed_steps in
-   o2_schedule_stages_supply (both o2ScheduleSupplyScratch, admitted), from
-   chain_facts_at.  o2_walk_stages_idle_fwd picks its own stage and does not
-   conclude observed_steps yet; the driver needs it there. *)
+   o2_stretch_steps is o2_stretch_steps_from_schedule (o2ScheduleSupplyScratch,
+   admitted), from observed_steps, which o2_walk_stages_idle_fwd concludes of
+   the stage it picks. *)
 Theorem o2_context_stage_37_56_cond:
   (!k. 37 <= k /\ k < 56 ==>
      ctx_pass_stage rpolicy (EL k o2_fn_passes)

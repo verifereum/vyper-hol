@@ -167,7 +167,9 @@ val source_events = ``
    Suppliers:
    - the discipline at 16 and 25: lowered_, prewalk_ and
      inliner_inl_restore_discipline to the walk's input, and the pass carries
-     of o2RunStagesScratch; the carries 1 to 16 and 17 to 25 are not joined;
+     of o2RunStagesScratch; the carries 1 to 16 and 17 to 25 are not joined.
+     It is a code antecedent gated by two reviews, the candidates review and
+     the separation review: nothing is proved under it before both;
    - the shape at 56: the schedule's;
    - o2_safe_upto, the entry and n <= LENGTH: o2_pre_walk_upto below;
    - the agreement of the readings: no supplier.  The events path chooses the
