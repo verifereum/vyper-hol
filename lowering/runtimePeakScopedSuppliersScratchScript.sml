@@ -335,6 +335,51 @@ Proof
   disch_then (ACCEPT_TAC o CONJUNCT2 o CONJUNCT1)
 QED
 
+Theorem runtime_external_body_regions_scoped:
+  (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
+  (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
+  source_typing_ok source_tops am tx /\
+  (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
+    runtime_blueprint_free source_tops) ==>
+  EVERY (\(k,ce,args,cds,pay,nr,key,tr,vw,fbody,rt).
+    !t. compile_state_ok t /\ shape_state t ==> peak_region_with_scoped_extend_runs [(NONE,source_tops)] window {} {} t
+      (SND (compile_external_function_body ce args nr key tr vw fbody rt t)) /\
+      shape_state (SND (compile_external_function_body ce args nr key tr vw fbody rt t)))
+    (MAP (set_external_package_target target o package_external_fn source_tops tr keys)
+      (FST (classify_functions source_tops)))
+Proof
+  strip_tac >>
+  `runtime_bodies_shape_mode_ok F source_tops` by
+    (fs[e2eDefsTheory.source_typing_ok_def] >>
+     metis_tac[check_contract_runtime_bodies_shape_ok_mode,dynamic_raw_shape_free_program]) >>
+  qabbrev_tac `exts = MAP (set_external_package_target target o package_external_fn source_tops tr keys)
+      (FST (classify_functions source_tops))` >>
+  `EVERY (external_fn_shape_mode_ok F) exts` by
+    (simp[Abbr `exts`,EVERY_MAP,EVERY_MEM,combinTheory.o_THM] >>
+     metis_tac[package_external_fn_shape_ok_mode]) >>
+  `EVERY (\(k,ce,args,cds,pay,nr,key,tr,vw,fbody,rt).
+    !t. compile_state_ok t /\ shape_state t ==>
+      peak_region_with_scoped_extend_runs [(NONE,source_tops)] (\_ _. T) {} {} t
+        (SND (compile_external_function_body ce args nr key tr vw fbody rt t)) /\
+      shape_state (SND (compile_external_function_body ce args nr key tr vw fbody rt t))) exts` by
+    (irule (INST_TYPE [alpha |-> ``:expr``] linked_runtime_external_body_regions_scoped) >> simp[] >>
+     qexistsl_tac [`MAP (\decl. (NONE,decl)) (FST (classify_functions source_tops))`, `keys`, `target`, `tr`] >>
+     simp[Abbr `exts`, MAP_MAP_o, combinTheory.o_DEF, package_external_fn_unit_singleton]) >>
+  mp_tac runtime_external_body_regions >> asm_rewrite_tac[] >>
+  qpat_assum `Abbrev (exts = _)`
+    (rewrite_tac o single o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  simp_tac bool_ss [EVERY_MEM] >> strip_tac >>
+  qpat_x_assum `EVERY _ exts` mp_tac >> simp_tac bool_ss [EVERY_MEM] >> strip_tac >>
+  qx_gen_tac `pkg` >> strip_tac >>
+  rpt (qpat_x_assum `!p. MEM p exts ==> _` (qspec_then `pkg` mp_tac)) >>
+  asm_rewrite_tac[] >> POP_ASSUM_LIST (K ALL_TAC) >>
+  PairCases_on `pkg` >>
+  simp_tac bool_ss [pairTheory.UNCURRY,pairTheory.FST,pairTheory.SND] >>
+  strip_tac >> strip_tac >> gen_tac >> strip_tac >>
+  rpt (qpat_x_assum `!t. _ ==> _` (qspec_then `t` mp_tac)) >>
+  asm_simp_tac bool_ss [] >> strip_tac >> strip_tac >> asm_simp_tac bool_ss []
+QED
+
 Theorem linked_runtime_fallback_body_regions_scoped:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
