@@ -25,8 +25,10 @@ QED
 
 val prefix_hyps =
   fst (dest_imp (concl o2PrefixStageFoldTheory.o2_prefix_stage));
+(* The row at 38 is state-free; it follows under D from the prefix invariant at 36 and o2_late_ptr_row_entry. *)
 val stretch_hyps =
-  fst (dest_imp (concl o2StretchStageFoldTheory.o2_stretch_stage));
+  list_mk_conj (filter (not o aconv ``o2_late_ptr_row (all_at C form 38)``)
+    (strip_conj (fst (dest_imp (concl o2StretchStageFoldTheory.o2_stretch_stage)))));
 
 (* Main's stage form from the walk input to position 56.  No consumer is
    stated yet: the stages at 57 to 60 will take an input row at 56, and
