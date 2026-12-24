@@ -19,7 +19,7 @@ Ancestors
   venomPassDispatcher venomPassSchedule venomPipelineRunner venomPolicyTypes
   venomLayout venomWf venomInst venomState rich_list list
   o1PartialSchedule o1FnScheduleDecomp o1FnScheduleDecompHelpers
-  venomFnScheduleRunnerProps venomPipelineRunnerProps
+  venomFnScheduleRunnerProps venomPipelineRunnerProps o2PassLabelRefs
 
 val _ = Parse.hide "tops";
 
@@ -201,6 +201,26 @@ Proof
     (qspec_then `LENGTH prefix` mp_tac) >> metis_tac[]
 QED
 
+Triviality idle_fwd_fold_prefix:
+  !prefix u su fn ls ds final cut.
+    run_configured_fn_pass_fold idle_fwd_runner rp (prefix ++ suffix)
+      u su fn ls ds = SOME final /\
+    run_configured_fn_pass_fold execute_configured_fn_pass rp prefix
+      u su fn ls ds = SOME cut ==>
+    run_configured_fn_pass_fold idle_fwd_runner rp prefix
+      u su fn ls ds = SOME cut
+Proof
+  Induct >- simp[run_configured_fn_pass_fold_def] >>
+  rpt gen_tac >> simp[APPEND] >> strip_tac >>
+  qpat_x_assum `run_configured_fn_pass_fold idle_fwd_runner _ (_::_) _ _ _ _ _ = _`
+    (strip_assume_tac o SIMP_RULE (srw_ss())
+       [Once run_configured_fn_pass_fold_def, AllCaseEqs()]) >>
+  rename1 `idle_fwd_runner rp pass observed su fn = SOME out` >>
+  `execute_configured_fn_pass rp pass observed su fn = SOME out` by
+    fs[idle_fwd_runner_some] >>
+  fs[Once run_configured_fn_pass_fold_def] >> metis_tac[]
+QED
+
 (* The antecedent of o2_compiled_seed_margin at the prefix points, for every
    pass and not only the five it names.  From schedule_prefix_shape_if at
    first_o2_step_fact and idle_fwd_runner, with o2_walk_input_current_entry,
@@ -224,7 +244,57 @@ Theorem o2_walk_prefix_facts:
       [] [] = SOME (f0,ls,ds,s0) ==>
     wf_function f0 /\ fn_inst_wf f0 /\ ir_supply_inst_ok s0
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule o2_unit_pipeline_idle_fwd_same >> strip_tac >>
+  drule_all o2_walk_input_current_entry >>
+  disch_then (qx_choose_then `entry'` strip_assume_tac) >>
+  `entry' = entry` by gvs[] >>
+  drule o2_walk_rows_linear_if >> strip_tac >>
+  `run_venom_pipeline_with idle_fwd_runner (K T) (K T) (K T) rp
+     o2_pipeline_spec unit = SOME out` by
+    fs[o2_unit_pipeline_with_def, AllCaseEqs()] >>
+  drule run_venom_pipeline_idle_fwd_walk >>
+  disch_then (qx_choosel_then [`pre0`,`supply0`,`entry0`,`sf`] strip_assume_tac) >>
+  qabbrev_tac `start = pre with cu_context := reachable_ctx pre.cu_context` >>
+  `run_named_fn_schedules idle_fwd_runner rp o2_fn_passes
+     (done ++ name::todo) start supply = SOME (out.po_unit,sf)` by
+    (gvs[Abbr `start`, prune_unit_fcg_unreachable_def, reachable_ctx_def] >>
+     metis_tac[APPEND, APPEND_ASSOC]) >>
+  `?mid sm.
+     run_named_fn_schedules idle_fwd_runner rp o2_fn_passes done start supply =
+       SOME (mid,sm) /\
+     run_named_fn_schedules idle_fwd_runner rp o2_fn_passes (name::todo) mid sm =
+       SOME (out.po_unit,sf)` by metis_tac[run_named_fn_schedules_append] >>
+  `run_named_fn_schedules execute_configured_fn_pass rp o2_fn_passes done
+     start supply = SOME (mid,sm)` by
+    (irule run_named_fn_schedules_runner_mono >>
+     qexists_tac `idle_fwd_runner` >> simp[idle_fwd_runner_some]) >>
+  `mid = cur /\ sm = su` by gvs[] >>
+  `?next sn. run_configured_fn_passes idle_fwd_runner rp o2_fn_passes
+       name cur su = SOME (next,sn)` by
+    (qpat_x_assum `run_named_fn_schedules idle_fwd_runner _ _ (_::_) _ _ = _` mp_tac >>
+     simp[run_named_fn_schedules_def, AllCaseEqs()] >> metis_tac[]) >>
+  `?final. run_configured_fn_pass_fold idle_fwd_runner rp o2_fn_passes
+       cur su fn [] [] = SOME final` by
+    (qpat_x_assum `run_configured_fn_passes idle_fwd_runner _ _ _ _ _ = _` mp_tac >>
+     simp[run_configured_fn_passes_def, AllCaseEqs(), LET_THM] >> metis_tac[]) >>
+  qabbrev_tac `suffix = pass::rest ++ DROP 36 o2_fn_passes` >>
+  `prefix ++ suffix = o2_fn_passes` by
+    (qunabbrev_tac `suffix` >>
+     mp_tac (Q.ISPECL [`36`,`o2_fn_passes`] TAKE_DROP) >>
+     qpat_assum `TAKE 36 o2_fn_passes = _`
+       (fn th => pure_rewrite_tac[th, GSYM APPEND_ASSOC, APPEND]) >>
+     simp[]) >>
+  `run_configured_fn_pass_fold idle_fwd_runner rp prefix cur su fn [] [] =
+     SOME (f0,ls,ds,s0)` by metis_tac[idle_fwd_fold_prefix] >>
+  mp_tac (Q.SPECL [`first_o2_step_fact`,`idle_fwd_runner`,`o2_fn_row_no_djmp`,
+          `rp`,`o2_fn_passes`,`start`,`supply`,`out.po_unit`,`sf`,
+          `done`,`name`,`todo`,`cur`,`su`,`fn`,`prefix`,`suffix`,
+          `f0`,`ls`,`ds`,`s0`] schedule_prefix_shape_if) >>
+  impl_tac
+  >- (gvs[Abbr `start`, idle_fwd_step_runner_gives, o2_fn_passes_data_refs_ok] >>
+      fs[ALL_DISTINCT_APPEND, DISJ_ASSOC] >> metis_tac[]) >>
+  simp[o1_fn_shape_at_def]
 QED
 
 (* ===== The start state ===== *)
