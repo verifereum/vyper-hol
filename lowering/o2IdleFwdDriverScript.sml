@@ -289,8 +289,24 @@ Proof
   cheat
 QED
 
+(* The gas link asks more room for fmp than the static row: the margin of the
+   start state and the budget of the pre-walk's output.  Both are
+   o2_start_state_fmp's, where the reserved end is 0 at runtime. *)
+val gas_link_premises =
+  let
+    val below = ``w2n (fmp:bytes32) < 2 ** 254``
+    val room = ``
+      w2n (fmp:bytes32) + 2 ** 64 * 2 ** 64 < 2 ** 254 /\
+      (!pre supply.
+         run_pipeline_stages rpolicy o2_pipeline_spec.ps_pre_walk_stages unit
+           (init_ir_supply unit) = SOME (pre,supply) /\
+         ctx_has_dalloca pre.cu_context ==>
+         unit_alloca_budget (reachable_ctx pre.cu_context) +
+           32 * ctx_dload_count pre.cu_context <= w2n fmp)``
+  in subst [below |-> room] link_premises end;
+
 val gas_link_text = ``
-  ^link_premises ==>
+  ^gas_link_premises ==>
   gas_readings_rel (gas_readings es)
     (\gs. call_storage_ok am txp (MAP SND (call_trace es)) gs ==>
        ?vs marks tail.

@@ -73,10 +73,13 @@ Proof
   cheat
 QED
 
-(* CSE's input.  The separation of the sites is carried from 44 to 52, a
-   carry with no text. *)
+(* CSE's input.  The carry of the site facts from LoadElimination's input
+   over 44 to 52 is a hypothesis with no supplier. *)
 Theorem cse53_cut_sites:
-  ^(site_filling ``52n``)
+  ^(let
+      val (hyps, at_52) = dest_imp (site_filling ``52n``)
+      val at_43 = snd (dest_imp (site_filling ``43n``))
+    in mk_imp (mk_conj (hyps, mk_imp (at_43, at_52)), at_52) end)
 Proof
   cheat
 QED
