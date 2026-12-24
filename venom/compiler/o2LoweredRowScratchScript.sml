@@ -352,6 +352,40 @@ QED
 
 (* ===== The row from a pass's access pairing ===== *)
 
+Triviality frag_active_step_ctx_agree:
+  ctx_agree R ctx ctx' /\ fn_calls_within R fn /\ active_inst fn inst s ==>
+  step_inst fuel ctx inst s = step_inst fuel ctx' inst s
+Proof
+  strip_tac >> drule_all fn_calls_within_active >> strip_tac >>
+  drule run_defs_ctx_agree >> strip_tac >> metis_tac[]
+QED
+
+Triviality frag_reachable_ctx_agree_forward:
+  !ctx h s0 fn inst s. frag_reachable ctx h s0 fn inst s ==>
+    !R ctx'. ctx_agree R ctx ctx' /\ fn_calls_within R h ==>
+      frag_reachable ctx' h s0 fn inst s /\ fn_calls_within R fn
+Proof
+  ho_match_mp_tac frag_reachable_ind >> rpt conj_tac
+  >- (rpt strip_tac >> simp[frag_reachable_start])
+  >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+      first_x_assum drule_all >> strip_tac >>
+      rename1 `step_inst fuel ctx inst s = OK stepped` >>
+      `step_inst fuel ctx' inst s = OK stepped` by metis_tac[frag_active_step_ctx_agree] >>
+      simp[] >> irule frag_reachable_next >> metis_tac[])
+  >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+      first_x_assum drule_all >> strip_tac >>
+      rename1 `step_inst fuel ctx inst s = OK stepped` >>
+      `step_inst fuel ctx' inst s = OK stepped` by metis_tac[frag_active_step_ctx_agree] >>
+      simp[] >> irule frag_reachable_block >> metis_tac[])
+  >> rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  first_x_assum drule_all >> strip_tac >>
+  drule_all fn_calls_within_active >> strip_tac >>
+  rename1 `lookup_function nm ctx.ctx_functions = SOME callee` >>
+  `lookup_function nm ctx'.ctx_functions = SOME callee /\ fn_calls_within R callee` by
+    metis_tac[ctx_agree_invoke, fn_calls_within_def] >>
+  simp[] >> irule frag_reachable_callee >> metis_tac[]
+QED
+
 (* The callee leg of a middle step.  R is \h. list_precedes h g names: its first
    premise is stretch_contexts_agree_on_callees, its second comes by
    ctx_agree_selected_calls, or by stretch_function_callee_scope for g itself.
@@ -361,7 +395,7 @@ Theorem frag_reachable_ctx_agree:
   ctx_agree R X X' /\ fn_calls_within R h ==>
   (frag_reachable X h s1 fn inst v <=> frag_reachable X' h s1 fn inst v)
 Proof
-  cheat
+  metis_tac[frag_reachable_ctx_agree_forward, ctx_agree_sym]
 QED
 
 (* No pass in the next two.  A state the row covers is reached in f's own
