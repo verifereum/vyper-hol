@@ -16,6 +16,7 @@ Ancestors
   o2DynRootsDefs o2DynSepTransport dftGasFromListTraceDefs ctxLookupAgree
   stackPlanGen passSimulationDefs memLocDefs o1SafeUpto loadElimSites paramLayout
   venomPassSchedule venomWf venomInst venomState list
+  o2FmpHandoffDynSep o2FmpHandoffFrame decodeAbortDefs decodeStopReach
 
 (* ===== The rows, spelt over landed definitions ===== *)
 
@@ -79,18 +80,27 @@ fun forms a b = ``
      o2_fn_row_djmp_inv q (form q g)) /\
   (!h. MEM h (ctx_fn_names C) ==> o2_fn_row_djmp_inv 56 (form 56 h))``;
 
-(* The FmpLowering step of g, in fmp_handoff_dyn_sep's form. *)
+(* The FmpLowering step of g, in fmp_handoff_dyn_sep's form.  The names at 37
+   and 56 are the stretch's own conjunct: a callee looked up in either context
+   is that name's form. *)
 val lowering_step = ``
   MEM g (ctx_fn_names C) /\
   lookup_function g (all_at C form 37).ctx_functions = SOME (form 37 g) /\
   lookup_function g (stretch_ctx C form 38 g).ctx_functions = SOME (form 38 g) /\
   fn_pass_step rpolicy (CFP_Simple VP_FmpLowering) observed sp (form 37 g) out /\
   out.fpo_function = form 38 g /\
+  (!q h. MEM q [37; 56] /\ MEM h (ctx_fn_names C) ==>
+     (form q h).fn_name = h) /\
   fmp_lowering_view (stretch_ctx C form 38 g) (form 37 g) observed /\
   fmp_stretch_callees Del (all_at C form 37) (stretch_ctx C form 38 g)
     vs' fmp eom (form 37 g) /\
   ^(related ``stretch_ctx C form 38 g`` g ``38n``
       ``\e. FST e <> g /\ (Del : string # num -> bool) e``)``;
+
+(* fn's own-frame visits at one fuel. *)
+fun visits fuel X f st = ``
+  o2DynRootsDefs$frame_visits []
+    (dftGasFromListTraceDefs$trace_function ^fuel ^X ^f ^st)``;
 
 (* ===== Position 38 ===== *)
 
@@ -102,6 +112,81 @@ Theorem fmp_lowering_lowered_row:
      ^(row_56 ``stretch_ctx C form 38 g`` ``nm:string``
          ``Del : string # num -> bool``)) ==>
   ^(at_form lowered ``38n`` t)
+Proof
+  cheat
+QED
+
+(* What the assembly of fmp_lowering_lowered_row cites beside
+   fmp_handoff_kept_mem, fmp_dyn_entry_intro and fmp_handoff_dyn_map. *)
+
+(* The callee leg, at a call visit of g's lowered run.  The conclusion is what
+   the row's callee hypothesis asks, at the state the call sets up.  Beyond the
+   visit relation it needs the padding at that visit, which the walk carries
+   (fmp_dyn_block_point, by frame_gas_link) and fmp_handoff_dyn_map does not
+   export; so it starts from the entry, whose padding the row has.
+   nm <> g comes from callee_first in fmp_stretch_root, by
+   ld_list_precedes_irrefl. *)
+Theorem fmp_lowering_call_visit:
+  ^lowering_step /\
+  MEM (e,form 38 g,i,u)
+    ^(visits ``fuel:num`` ``stretch_ctx C ^form 38 g`` ``^form 38 g`` t) /\
+  i.inst_opcode = INVOKE /\ decode_invoke i = SOME (nm,ops) /\
+  eval_operands ops u = SOME args /\
+  lookup_function nm (stretch_ctx C form 38 g).ctx_functions = SOME h /\
+  setup_callee h args u = SOME ct ==>
+  nm <> g /\ h = form 56 nm /\ MEM nm (fn_invoke_targets (form 37 g)) /\
+  ?sm lo stk PG G tn pr fl ei cs.
+    ^(subst [s |-> ``cs:venom_state``, t |-> ``ct:venom_state``]
+        (related ``stretch_ctx C ^form 38 g`` ``nm:string`` ``56n``
+           ``Del : string # num -> bool``))
+Proof
+  cheat
+QED
+
+(* The two bounds of fmp_handoff_kept_mem are the row's. *)
+Theorem fmp_dyn_visit_bounds:
+  fmp_dyn_visit fr D pt (ev,fn,inst,u) ==>
+  max_live_eom fr.hfr_target = SOME fr.hfr_eom /\
+  w2n pt.fdp_target.vs_initial_fmp = w2n fr.hfr_root.vs_initial_fmp
+Proof
+  cheat
+QED
+
+(* fmp_dyn_expansion_no_access, on ranges. *)
+Theorem fmp_dyn_expansion_no_ranges:
+  fmp_dyn_expansion fr pt xs /\ MEM inst xs ==> inst_mem_ranges inst u = []
+Proof
+  cheat
+QED
+
+(* fmp_dyn_pure_decode_no_access, on ranges. *)
+Theorem fmp_dyn_pure_decode_no_ranges:
+  pure_decode_run (inst::rest) u ==> inst_mem_ranges inst u = []
+Proof
+  cheat
+QED
+
+(* A visit that touches memory outside the two exemptions is the kept one.  At
+   a call both instructions are INVOKE, which has no range of its own. *)
+Theorem fmp_dyn_visit_ranges_kept:
+  fmp_dyn_visit fr D pt (ev,fn,inst,u) /\ ~mem_check_exempt fn inst u ==>
+  inst_mem_ranges inst u = [] \/ inst = pt.fdp_inst /\ u = pt.fdp_target
+Proof
+  cheat
+QED
+
+(* fmp_handoff_kept_mem's three side conditions at a kept visit, from
+   fmp_dyn_kept_decode_exempt and fmp_dyn_kept_revert_exempt once those are
+   exported. *)
+Theorem fmp_dyn_kept_not_exempt:
+  fmp_dyn_visit fr D pt (ev,fn,pt.fdp_inst,pt.fdp_target) /\
+  ~mem_check_exempt fn pt.fdp_inst pt.fdp_target /\
+  inst_mem_ranges pt.fdp_inst pt.fdp_target <> [] ==>
+  ~decode_stop pt.fdp_prov pt.fdp_taint fr.hfr_fn
+     (fmp_handoff_align pt.fdp_source pt.fdp_target) /\
+  ~in_revert_forward fr.hfr_fn
+     (fmp_handoff_align pt.fdp_source pt.fdp_target) /\
+  pt.fdp_inst.inst_opcode <> PHI
 Proof
   cheat
 QED
@@ -156,11 +241,6 @@ val removed_at = ``
 
 val events_in = ``
   gas_events_blocks fuel (stretch_ctx C ^form (p - 1) g) (^form (p - 1) g) s``;
-
-(* fn's own-frame visits at one fuel. *)
-fun visits fuel X f st = ``
-  o2DynRootsDefs$frame_visits []
-    (dftGasFromListTraceDefs$trace_function ^fuel ^X ^f ^st)``;
 
 (* le_sites_ok on the visits inside the cut, an initial part of the list. *)
 fun le_sites_upto n X f st = ``
@@ -337,8 +417,9 @@ Proof
   cheat
 QED
 
-(* The premises are those of mm_dyn_sep_guard (o2MemMergeVisitScratch) without
-   the guard. *)
+(* The premises are those of mm_dyn_sep_guard without dyn_sep_guard X f s.
+   That text is not on this branch: o2MemMergeVisitScratch:3149 at fe40241dfb
+   (bot/sol/o2-row42-stop-proofs2). *)
 Theorem mm_lowered_visit_cover:
   fn_pass_step rpolicy (CFP_MemMerge F) observed sp f out /\
   out.fpo_function = f' /\
