@@ -39,6 +39,7 @@ Ancestors
   stateFrame stateEquiv unitTransformDefs frameRawProjection dftGasInvOracleFrame
   loadElimMemoryRel loadElimPaddedNoncall loadElimPaddedCalls loadElimPaddedSimHelpers
   o2PtrInPlaceScratch o1ContractLowerDloadTaint[qualified]
+  o2AssignElimCopyRun[qualified] o1ContractSue[qualified]
 
 (* ===== Clause templates ===== *)
 
@@ -3037,7 +3038,12 @@ Theorem frame_reachable_operand_defined:
   inst.inst_opcode <> PHI /\ MEM (Var v) inst.inst_operands ==>
   v IN FDOM s.vs_vars
 Proof
-  cheat
+  strip_tac >>
+  `MEM fn C.ctx_functions` by metis_tac[frame_reachable_functions_member] >>
+  `EVERY wf_function C.ctx_functions` by (fs[EVERY_MEM] >> metis_tac[]) >>
+  drule_all (GEN_ALL o2AssignElimCopyRunTheory.ae_frame_reach_value) >> strip_tac >>
+  irule o1ContractSueTheory.sue_frame_reach_operand_defined >>
+  fs[EVERY_MEM] >> metis_tac[]
 QED
 
 (* Owed.  The certificate of ip_mem_carry for SCCP, the per-instruction
