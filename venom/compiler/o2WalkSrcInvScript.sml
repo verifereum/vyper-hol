@@ -42,6 +42,7 @@ Ancestors
   functionInlinerScopedPassFold functionInlinerSitePtr functionInlinerScopedCountDefs
   functionInlinerSiteRun functionInlinerRestoreDiscipline dretDesugarDefs functionInlinerOutputPrune
   o1SafeUpto[qualified,ignore_grammar] exprSimHypsDefs[qualified,ignore_grammar]
+  o1SimplifyCfgStageUpto[qualified,ignore_grammar]
   memSafeRun[qualified,ignore_grammar]
   loweringBudgetAccountCodes[qualified,ignore_grammar]
   loweringBudgetDallocaWindows[qualified,ignore_grammar]
@@ -4181,7 +4182,30 @@ Theorem o2_pre_inline_safe_upto:
     o1SafeUpto$o1_safe_upto D lo n unit.cu_context vs ==>
     o1SafeUpto$o1_safe_upto D lo n u3.cu_context vs
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `o1_ctx_shape unit.cu_context` by
+    metis_tac[lowered_source_unit_ok, o1_source_unit_ok_ctx_shape] >>
+  `ALL_DISTINCT (unit_label_namespace unit)` by
+    fs[venomCompilerWfTheory.unit_wf_def, unit_labels_wf_namespace] >>
+  `run_mapped_functions rp [CFP_Simple VP_SimplifyCFG] unit (init_ir_supply unit) =
+    SOME (u1,s1)` by fs[run_pipeline_stage_def] >>
+  `o1_step_contract rp (CFP_Simple VP_SimplifyCFG)` by
+    simp[o1ContractSimplifyCfgStepTheory.simplify_cfg_step_contract] >>
+  `ir_supply_inst_ok (init_ir_supply unit)` by simp[init_ir_supply_inst_ok] >>
+  drule_all_then strip_assume_tac mapped_pass_stage >>
+  drule_all_then strip_assume_tac o2_lowered_src_code >>
+  `EVERY simplify_cfg_fn_ok unit.cu_context.ctx_functions` by
+    (fs[EVERY_MEM, o1_ctx_shape_def, o1_fn_shape_def] >> rpt strip_tac >>
+     irule simplify_cfg_fn_ok_no_phi >> fs[EVERY_MEM] >> metis_tac[]) >>
+  `EVERY (\fn. EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn))
+    unit.cu_context.ctx_functions` by fs[EVERY_CONJ] >>
+  `o1_initial_state_ok vs` by fs[o1_run_state_ok_def] >>
+  drule_all_then assume_tac o1SimplifyCfgStageUptoTheory.simplify_cfg_stage_safe_upto >>
+  `?P. EVERY (fn_ptr_ok P) u1.cu_context.ctx_functions` by
+    (fs[o1SafeUptoTheory.o1_safe_upto_def, o1SafeUptoTheory.o1_ptr_safe_upto_def,
+        o1SafeUptoTheory.ptr_discipline_upto_def, EVERY_CONJ] >> metis_tac[]) >>
+  `u3.cu_context = u2.cu_context` by metis_tac[o2_dret_identity] >>
+  asm_rewrite_tac[]
 QED
 
 (* Supplier: NONE.  Owed by an induction along the output run, with
