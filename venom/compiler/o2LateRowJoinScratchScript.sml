@@ -62,20 +62,3 @@ Theorem o2_late_ptr_row_entry:
 Proof
   cheat
 QED
-
-(* The antecedents of the entry text at 36 and 37 and of the step at 38 to 42. *)
-Theorem o2_late_ptr_row_stages:
-  (!k. MEM k [36; 37] ==>
-     ctx_pass_stage rp (EL k o2_fn_passes) any_view (stage k) (stage (SUC k)) /\
-     o1_ctx_shape_at ShapeO2 (stage k) /\
-     EVERY (o2_fn_row k) (stage k).ctx_functions) /\
-  (!k. MEM k [38; 39; 40; 41; 42] ==>
-     ^(late_steps ``k:num`` ``(stage:num -> venom_context) k``
-         ``(stage:num -> venom_context) (SUC k)``) /\
-     EVERY (o1_fn_shape_at ShapeO2 (stage k)) (stage k).ctx_functions /\
-     EVERY (o2_fn_row k) (stage k).ctx_functions) /\
-  (?P. EVERY (o2_ptr_ok P) (stage 36).ctx_functions) ==>
-  !k. 38 <= k /\ k <= 43 ==> o2_late_ptr_row (stage k)
-Proof
-  cheat
-QED
