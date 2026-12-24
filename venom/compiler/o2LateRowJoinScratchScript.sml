@@ -7,6 +7,97 @@ Ancestors
   o2DynRootsDefs o2LateRow o2PtrRow o2FnRowCheck o1PassContract o2PassContract unitShapeDefs
   venomPassSchedule venomPassDispatcher venomFnScheduleRunner irSupply
   fmpRestoreCheck pointerConfinedDefs ptrDiscipline venomInst list
+  concretizeStageStatic memLocDefs pred_set
+
+Theorem o2_ptr_ok_addr_only_at_entry[local]:
+  o2_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  MEM (Var v) inst.inst_operands /\ v IN fn_pv P fn /\
+  inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> INVOKE /\
+  ~is_pointer_preserving_op inst.inst_opcode /\
+  inst.inst_opcode <> LT /\ inst.inst_opcode <> GT ==>
+  ptr_addr_only v inst
+Proof
+  strip_tac >>
+  `ptr_use_o2_ok P (fn_pv P fn) inst` by
+    (fs[o2_ptr_ok_def] >>
+     qpat_x_assum `!i. MEM i (fn_insts fn) ==> _` (qspec_then `inst` mp_tac) >>
+     simp[]) >>
+  fs[ptr_use_o2_ok_def]
+QED
+
+Theorem o2_ptr_ok_entry_exclusions[local]:
+  o2_ptr_ok P fn ==>
+  non_mem_addr_ok fn (ptr_roots P fn) /\
+  non_ptr_store_ok fn (ptr_roots P fn) /\
+  (!inst v. MEM inst (fn_insts fn) /\ inst.inst_opcode = DALLOCA /\
+            MEM (Var v) inst.inst_operands ==> v NOTIN fn_pv P fn)
+Proof
+  strip_tac >>
+  simp[non_mem_addr_ok_def, non_ptr_store_ok_def, GSYM fn_pv_def] >>
+  conj_tac >-
+   (rpt strip_tac >>
+    `ptr_addr_only v inst` by
+      (irule o2_ptr_ok_addr_only_at_entry >>
+       fs[le_nonmemory_opcodes_def, is_pointer_preserving_op_def] >>
+       qexistsl_tac [`P`,`fn`] >> simp[]) >>
+    gvs[le_nonmemory_opcodes_def, ptr_addr_only_def,
+        mem_write_ops_def, mem_read_ops_def]) >>
+  conj_tac >-
+   (rpt strip_tac >>
+    `ptr_addr_only v inst` by
+      (irule o2_ptr_ok_addr_only_at_entry >>
+       simp[is_pointer_preserving_op_def] >> qexistsl_tac [`P`,`fn`] >> simp[]) >>
+    gvs[ptr_addr_only_def, mem_write_ops_def, mem_read_ops_def] >>
+    Cases_on `a = Var v` >> gvs[]) >>
+  rpt strip_tac >>
+  `ptr_addr_only v inst` by
+    (irule o2_ptr_ok_addr_only_at_entry >>
+     simp[is_pointer_preserving_op_def] >> qexistsl_tac [`P`,`fn`] >> simp[]) >>
+  gvs[ptr_addr_only_def, mem_write_ops_def, mem_read_ops_def]
+QED
+
+Theorem concretize_entry_fn[local]:
+  fn_pass_step rp (CFP_Simple VP_ConcretizeMemLoc) observed supply fn out /\
+  o2_ptr_ok P fn ==>
+  affine_pointer_ops out.fpo_function (ptr_roots P out.fpo_function) /\
+  non_mem_addr_ok out.fpo_function (ptr_roots P out.fpo_function) /\
+  non_ptr_store_ok out.fpo_function (ptr_roots P out.fpo_function) /\
+  (!inst v. MEM inst (fn_insts out.fpo_function) /\ inst.inst_opcode = DALLOCA /\
+            MEM (Var v) inst.inst_operands ==> v NOTIN fn_pv P out.fpo_function)
+Proof
+  strip_tac >>
+  drule_then strip_assume_tac o2_ptr_ok_entry_exclusions >>
+  `affine_pointer_ops fn (ptr_roots P fn)` by fs[o2_ptr_ok_def] >>
+  `!v. v IN fn_pv P out.fpo_function ==> v IN fn_pv P fn` by
+    (drule concretize_fn_pass_fn_pv >> simp[SUBSET_DEF]) >>
+  `!inst. MEM inst (fn_insts out.fpo_function) /\
+          inst.inst_opcode <> NOP /\ inst.inst_opcode <> ASSIGN ==>
+          MEM inst (fn_insts fn)` by
+    (rpt strip_tac >> drule_all concretize_fn_pass_inst_cases >> simp[]) >>
+  fs[affine_pointer_ops_def, non_mem_addr_ok_def, non_ptr_store_ok_def,
+     GSYM fn_pv_def] >>
+  conj_tac >-
+    (rpt strip_tac >>
+     `MEM inst (fn_insts out.fpo_function)` by
+       metis_tac[fn_insts_def, fn_insts_blocks_MEM] >>
+     `MEM inst (fn_insts fn)` by (qpat_x_assum `!inst. MEM inst (fn_insts out.fpo_function) /\ _ ==> _`
+       (qspec_then `inst` mp_tac) >> gvs[]) >>
+     fs[fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
+  conj_tac >-
+    (rpt strip_tac >>
+     `MEM inst (fn_insts fn)` by fs[le_nonmemory_opcodes_def] >> metis_tac[]) >>
+  conj_tac >-
+    (rpt strip_tac >>
+     `MEM inst (fn_insts fn)` by
+       (qpat_x_assum `!i. MEM i (fn_insts out.fpo_function) /\ _ ==> _`
+          (qspec_then `inst` mp_tac) >> simp[]) >>
+     metis_tac[]) >>
+  rpt strip_tac >>
+  `MEM inst (fn_insts fn)` by
+    (qpat_x_assum `!i. MEM i (fn_insts out.fpo_function) /\ _ ==> _`
+       (qspec_then `inst` mp_tac) >> simp[]) >>
+  metis_tac[]
+QED
 
 Theorem concretize_late_ptr_entry:
   ctx_pass_stage rp (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
@@ -17,7 +108,12 @@ Theorem concretize_late_ptr_entry:
               (!inst v. MEM inst (fn_insts fn) /\ inst.inst_opcode = DALLOCA /\
                         MEM (Var v) inst.inst_operands ==> v NOTIN fn_pv P fn)) C'.ctx_functions
 Proof
-  cheat
+  simp[ctx_pass_stage_def, EVERY_MEM] >> strip_tac >>
+  gen_tac >> disch_tac >>
+  drule_all_then strip_assume_tac LIST_REL_MEM_IMP_R >>
+  gvs[] >>
+  drule_then (qspec_then `P` mp_tac) concretize_entry_fn >>
+  metis_tac[]
 QED
 
 Theorem fmp_lower_late_ptr_row:
