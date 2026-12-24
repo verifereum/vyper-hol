@@ -91,7 +91,7 @@ Proof
   simp[AllCaseEqs()] >> metis_tac[]
 QED
 
-Triviality remove_unused_iterate_blocks:
+Theorem remove_unused_iterate_blocks:
   !fn out. removeUnusedDefs$remove_unused_iterate fn = SOME out ==>
     out = fn with fn_blocks := out.fn_blocks
 Proof
@@ -124,7 +124,7 @@ Proof
   mp_tac (Q.INST [`id` |-> `h`] (CONJUNCT1 mm_dload_step_blocks)) >> simp[]
 QED
 
-Triviality mm_transform_function_supply_blocks:
+Theorem mm_transform_function_supply_blocks:
   mmTransformSupply$transform_function_supply s fn = (out,s') ==>
   out with fn_blocks := fn.fn_blocks = fn
 Proof
@@ -146,7 +146,7 @@ Proof
   metis_tac[mm_dload_fold_blocks, pairTheory.FST]
 QED
 
-Triviality cse_iterate_blocks:
+Theorem cse_iterate_blocks:
   !fn out. cseDefs$cse_iterate cutoff fn = SOME out ==>
   ?blocks. out = fn with fn_blocks := blocks
 Proof
@@ -167,7 +167,7 @@ Proof
   pairarg_tac >> simp[passTransformTheory.function_map_transform_def]
 QED
 
-Triviality load_elim_supplied_blocks_only:
+Theorem load_elim_supplied_blocks_only:
   loadElimDefs$load_elim_function_supplied s fn = (out,s') ==>
   out with fn_blocks := fn.fn_blocks = fn
 Proof

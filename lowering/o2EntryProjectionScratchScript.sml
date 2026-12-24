@@ -1,5 +1,5 @@
 (* What success of the O2 unit pipeline gives, in the form in which the
-   statements of o2PipelineStatements take it.  Scratch: the proof is owed. *)
+   statements of o2PipelineStatements take it. *)
 Theory o2EntryProjectionScratch
 Ancestors
   o2CompileEntry o2PolicySpec compileUnit venomPipelineDriver
@@ -20,5 +20,6 @@ Theorem o2_unit_pipeline_success:
         (unit_alloca_budget (reachable_ctx walk_pre.cu_context))
         walk_pre.cu_context
 Proof
-  cheat
+  simp[o2_unit_pipeline_def, AllCaseEqs(), o2_unit_inst_count_check_def,
+       listTheory.EVERY_MEM] >> metis_tac[]
 QED
