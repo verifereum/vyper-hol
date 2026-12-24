@@ -16,7 +16,7 @@ Ancestors
   makeSsaCurrentOrigin makeSsaOriginCleanup makeSsaOriginInvariant
   makeSsaOriginInsert makeSsaCurrentProps makeSsaOrder o1MakeSsaFormats
   fmpStepBridge venomWf fmpPruneShape o2CfgNormShape venomPassDispatcherProps
-  o1DftStep o2WalkCertIntro cseSsaProps
+  o1DftStep o2WalkCertIntro cseSsaProps concretizeStageShape concretizeStepRetpc
 
 Theorem pass_data_refs_ok_class:
   (!observed s fn out.
@@ -1474,12 +1474,40 @@ Proof
   metis_tac[]
 QED
 
-(* concretizeStepShape.concretize_positions_other_opcode: every instruction
-   but an ASSIGN or a NOP is unchanged; both replacements are label-free. *)
+Triviality concretize_inst_label_refs:
+  !p i. inst_label_refs_from (K F) i (concretize_inst_with_positions p i)
+Proof
+  rpt gen_tac >> Cases_on `i.inst_opcode = ALLOCA` >>
+  simp[concretizeMemLocDefsTheory.concretize_inst_with_positions_def] >>
+  rpt CASE_TAC >> simp[inst_value_operands_def,
+    passSharedDefsTheory.mk_assign_inst_def, passSharedDefsTheory.mk_nop_inst_def]
+QED
+
+(* Concretization is either the identity or rewrites ALLOCA to an
+   operand-free NOP or an ASSIGN of a literal. *)
 Theorem concretize_data_refs_ok:
   pass_data_refs_ok rpolicy (CFP_Simple VP_ConcretizeMemLoc)
 Proof
-  cheat
+  irule pass_data_refs_from_insts >> rpt gen_tac >> strip_tac >>
+  fs[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_concretize,
+     AllCaseEqs()] >> gvs[] >>
+  Cases_on `fn.fn_eom`
+  >- (drule_all concretizeStageShapeTheory.concretize_function_fresh_positions >>
+      strip_tac >> Cases_on `observed.cu_context.ctx_entry = SOME fn.fn_name` >>
+      gvs[concretizeMemLocDefsTheory.apply_context_concretize_layout_def,
+          concretizeMemLocDefsTheory.apply_concretize_layout_def,
+          fn_labels_def, fn_insts_def,
+          GSYM concretizeStepStructureTheory.concretize_positions_labels] >>
+      simp[GSYM fn_insts_def, GSYM fn_labels_def,
+           concretizeStepStructureTheory.concretize_positions_labels] >>
+      rpt strip_tac >> drule concretizeStepRetpcTheory.concretize_positions_fn_preimage >>
+      disch_then (qx_choose_then `src` strip_assume_tac) >>
+      qexists_tac `src` >> gvs[] >>
+      mp_tac (Q.SPECL [`layout.cl_positions`, `src`] concretize_inst_label_refs) >>
+      simp[] >> strip_tac >> metis_tac[]) >>
+  gvs[concretizeMemLocDefsTheory.concretize_function_fuel_in_context_def,
+      concretizeMemLocDefsTheory.fn_has_static_layout_def, AllCaseEqs()] >>
+  metis_tac[]
 QED
 
 (* sue_expand_function_supply_label_origin, over all operands. *)
