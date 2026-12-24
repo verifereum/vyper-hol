@@ -14,6 +14,7 @@ Ancestors
   staticShadowReachable staticShadowDefs dftGasOracleDefs dftRunRel gasCount
   o2RunAssignElim o2FnRowCheck o2PassContract o1PassContract o2PtrRow
   o2UnitShapeDefs unitTransformDefs unitMemInv memSafeRun ptrDiscipline
+  gasEventPadding gasEvents
   o2PtrRunDriver lowerDloadDefs fcgDefs venomPassSchedule venomWf passSimulationDefs
   venomExecSemantics venomInst venomState list words finite_map
 
@@ -244,10 +245,9 @@ QED
 (* ===== The whole walk ===== *)
 
 (* What the walk asks for the output's bound at the entry out, which is not
-   static.  The stages' entries w are given, so the theorem that builds the
-   walk uses its own.  The walk is taken from 26, where LowerDload gives birth
-   to the bound, to DFT's input at 58, whose readings rds and oracle orc are
-   those of DFT's stage.  The label map is vs_out's: the shadow keeps it. *)
+   static: the stages from 26, where LowerDload gives birth to the bound, and
+   DFT's input at 58, whose readings rds and oracle orc are those of DFT's
+   stage.  The label map is vs_out's: the shadow keeps it. *)
 fun walk_from out = ``
   (!k. 26 <= k /\ k < LENGTH o2_fn_passes ==>
        ctx_pass_stage rpolicy (EL k o2_fn_passes)
@@ -256,15 +256,7 @@ fun walk_from out = ``
   (!k. 26 <= k /\ k <= LENGTH o2_fn_passes ==>
        o1_ctx_shape_at ShapeO2 (stage k) /\
        EVERY (o2_fn_row_no_djmp k) (stage k).ctx_functions) /\
-  w 27 = w 26 /\ w 58 = ^out with vs_gas_readings := rds /\
-  (!k. 26 < k /\ k < 58 ==>
-       copy_pull_back (stage k) (w k) (stage (SUC k)) (w (SUC k))) /\
-  dead_wf D /\ o1_run_state_ok (w 26) /\ src_inv_of F o2_ptr_ok D (stage 26) (w 26) /\
-  callee_first names (stage 26).ctx_functions /\
-  mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
-    s.vs_code = (w 26).vs_code /\
-    s.vs_data_section = (w 26).vs_data_section) (stage 26) (w 26) /\
-  LENGTH (w 26).vs_data_section < dimword (:256) DIV 2 /\
+  dead_wf D /\ callee_first names (stage 26).ctx_functions /\
   label_flow_own_ok_at ShapeO2 (stage 26) /\
   (!fn l z x. MEM fn (stage 26).ctx_functions ==> ~data_ptr_var fn l z x) /\
   ctx_labels_bound (stage 58) vs_out.vs_labels /\
@@ -279,11 +271,47 @@ fun walk_from out = ``
      ?p d. ev_reachable orc ^out (stage 59) p d fn inst
              (t with vs_gas_readings := ^out.vs_gas_readings))``;
 
+(* The stages' entries w, from DFT's input back to 26, as o2_gas_chain and
+   o1_code_end_pipeline_from_walk choose theirs: the readings are padded at
+   the GAS instructions a RemoveUnused deletes, the frame pointer is raised
+   to fmp before FmpLowering at 37, and nothing else changes. *)
+fun walk_entries out = ``
+  w 58 = ^out with vs_gas_readings := rds /\
+  w 37 = w 38 with <|vs_fmp := fmp; vs_initial_fmp := fmp|> /\
+  (!k. 26 <= k /\ k < 58 /\ ~MEM k [27; 32; 35; 37; 44; 49; 54; 56] ==>
+       w k = w (SUC k)) /\
+  (!k. MEM k [27; 32; 35; 44; 49; 54; 56] ==>
+       w k = w (SUC k) with vs_gas_readings := (w k).vs_gas_readings /\
+       !name fn lbl fuel.
+         (stage k).ctx_entry = SOME name /\
+         lookup_function name (stage k).ctx_functions = SOME fn /\
+         fn_entry_label fn = SOME lbl ==>
+         gas_event_pad
+           (\e. ~?g i. lookup_function (FST e) (stage (SUC k)).ctx_functions = SOME g /\
+                       MEM i (fn_insts g) /\ i.inst_id = SND e)
+           (gas_events_blocks fuel (stage k) fn
+              (w k with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>))
+           (w k).vs_gas_readings (w (SUC k)).vs_gas_readings)``;
+
+(* What the walk asks at those entries: LowerDload's facts at 26 and each
+   later pass's pull-back. *)
+val at_entries = ``
+  o1_run_state_ok (w 26) /\ src_inv_of F o2_ptr_ok D (stage 26) (w 26) /\
+  mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
+    s.vs_code = (w 26).vs_code /\
+    s.vs_data_section = (w 26).vs_data_section) (stage 26) (w 26) /\
+  LENGTH (w 26).vs_data_section < dimword (:256) DIV 2 /\
+  (!k. 26 < k /\ k < 58 ==>
+       copy_pull_back (stage k) (w k) (stage (SUC k)) (w (SUC k)))``;
+
 (* The bound at the output for a non-static entry vs_out (o1_run_state_ok
    vs_out) and pointers to any label. *)
 Theorem o2_code_end_offset_ok_walk:
   ^(walk_from ``vs_out:venom_state``) ==>
-  code_end_offset_ok_at ShapeO2 (raw_reachable vs_out) (stage (LENGTH o2_fn_passes))
+  ?w. ^(walk_entries ``vs_out:venom_state``) /\
+      (^at_entries ==>
+       code_end_offset_ok_at ShapeO2 (raw_reachable vs_out)
+         (stage (LENGTH o2_fn_passes)))
 Proof
   cheat
 QED
@@ -294,7 +322,10 @@ QED
 Theorem o2_code_end_offset_ok_static_walk:
   vs_out.vs_call_ctx.cc_static /\
   ^(walk_from ``static_shadow vs_out``) ==>
-  code_end_offset_ok_at ShapeO2 (raw_reachable vs_out) (stage (LENGTH o2_fn_passes))
+  ?w. ^(walk_entries ``static_shadow vs_out``) /\
+      (^at_entries ==>
+       code_end_offset_ok_at ShapeO2 (raw_reachable vs_out)
+         (stage (LENGTH o2_fn_passes)))
 Proof
   cheat
 QED
