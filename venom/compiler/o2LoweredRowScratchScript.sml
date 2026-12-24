@@ -101,7 +101,17 @@ Theorem stretch_ctx_56:
   (!h. MEM h (ctx_fn_names C) ==> (form 56 h).fn_name = h) ==>
   stretch_ctx C form 56 h = all_at C form 56
 Proof
-  cheat
+  strip_tac >>
+  `(form 56 h).fn_name = h` by metis_tac[] >>
+  simp[stretch_ctx_def,ctx_with_fn_def,all_at_def,
+       venom_context_component_equality,o1FnScheduleDecompTheory.replace_fn_def,
+       MAP_COMPOSE,combinTheory.o_DEF,MAP_EQ_f] >>
+  rpt strip_tac >>
+  rename1 `MEM g0 C.ctx_functions` >>
+  `MEM g0.fn_name (ctx_fn_names C)` by
+    (simp[ctx_fn_names_def,MEM_MAP] >> metis_tac[]) >>
+  `(form 56 g0.fn_name).fn_name = g0.fn_name` by metis_tac[] >>
+  Cases_on `g0.fn_name = h` >> asm_rewrite_tac[]
 QED
 
 (* The root conditions read their target context at the entry's name and the
