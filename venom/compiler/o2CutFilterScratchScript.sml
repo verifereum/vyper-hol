@@ -21,7 +21,9 @@ Ancestors
   frameExecutionHistory gasEventPadding gasEvents gasOracleReplay
   o2MiddleStretchDefs o2FmpLoweringHandoffDefs venomPassSchedule venomWf
   venomExecSemantics venomInst venomState rich_list list
-  o2ConcretizeCutScratch
+  o2ConcretizeCutScratch frameReachableGasReplay dftGasToListReplay
+  concretizeLayoutCutSafe removeUnusedGasProofs
+  frameContinuationReplay o1ContractCfgNorm decodeAbortProps gasCount stateEquiv
 
 val not_stopped = ``\G tn fn (i:instruction) s. ~decode_stop G tn fn s``;
 
@@ -222,13 +224,153 @@ Proof
   simp[] >> rpt conj_tac >> metis_tac[taint_within_upto_all]
 QED
 
+Triviality raw_reachable_gas_replay:
+  !vs C fn inst s. raw_reachable vs C fn inst s ==>
+    ?m. s.vs_gas_readings = DROP m vs.vs_gas_readings /\
+        !rs. gas_prefix m rs = gas_prefix m vs.vs_gas_readings ==>
+          raw_reachable (vs with vs_gas_readings := rs) C fn inst
+            (s with vs_gas_readings := DROP m rs)
+Proof
+  ho_match_mp_tac raw_reachable_ind >> rpt conj_tac >> rpt gen_tac >> strip_tac
+  >- (qexists_tac `0` >>
+      drule enters_block_readings >> simp[] >> strip_tac >>
+      gen_tac >> irule raw_reachable_entry >> simp[] >>
+      `(vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)
+         with vs_gas_readings := rs =
+       (vs with vs_gas_readings := rs) with
+         <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>` by
+        simp[venom_state_component_equality] >>
+      metis_tac[enters_block_gas_update])
+  >- (rename1 `step_inst fuel C inst s = OK t` >>
+      rename1 `s.vs_gas_readings = DROP m vs.vs_gas_readings` >>
+      drule step_ok_gas_replay >> strip_tac >>
+      qabbrev_tac `k = gas_count_step fuel C inst s` >>
+      qexists_tac `m + k` >> conj_tac >- simp[DROP_DROP_T, arithmeticTheory.ADD_COMM] >>
+      gen_tac >> strip_tac >> drule remove_unused_gas_prefix_split >> strip_tac >>
+      mp_tac (Q.SPECL [`vs with vs_gas_readings := rs`, `C`, `fn`, `inst`, `inst'`,
+        `s with vs_gas_readings := DROP m rs`,
+        `t with vs_gas_readings := DROP (m+k) rs`, `fuel`] raw_reachable_next) >>
+      `(t with vs_gas_readings := DROP (m+k) rs) with vs_inst_idx := SUC s.vs_inst_idx =
+       (t with vs_inst_idx := SUC s.vs_inst_idx) with vs_gas_readings := DROP (m+k) rs` by
+        simp[venom_state_component_equality] >>
+      pop_assum (fn eq => simp_tac (srw_ss()) [] >> PURE_ONCE_REWRITE_TAC [eq]) >>
+      fs[DROP_DROP_T, arithmeticTheory.ADD_COMM] >> metis_tac[])
+  >- (rename1 `step_inst fuel C inst s = OK t` >>
+      rename1 `enters_block fn t u` >>
+      rename1 `s.vs_gas_readings = DROP m vs.vs_gas_readings` >>
+      drule step_ok_gas_replay >> strip_tac >>
+      drule enters_block_readings >> strip_tac >>
+      qabbrev_tac `k = gas_count_step fuel C inst s` >>
+      qexists_tac `m + k` >> conj_tac >- simp[DROP_DROP_T, arithmeticTheory.ADD_COMM] >>
+      gen_tac >> strip_tac >> drule remove_unused_gas_prefix_split >> strip_tac >>
+      drule enters_block_gas_update >>
+      disch_then (qspec_then `DROP (m + k) rs` assume_tac) >>
+      mp_tac (Q.SPECL [`vs with vs_gas_readings := rs`, `C`, `fn`, `inst`, `inst'`,
+        `s with vs_gas_readings := DROP m rs`, `t with vs_gas_readings := DROP (m+k) rs`,
+        `u with vs_gas_readings := DROP (m+k) rs`, `fuel`] raw_reachable_block) >>
+      simp[DROP_DROP_T, arithmeticTheory.ADD_COMM] >> metis_tac[]) >>
+  drule gas_setup_callee_readings >> drule enters_block_readings >> rpt strip_tac >>
+  rename1 `s.vs_gas_readings = DROP m vs.vs_gas_readings` >>
+  qexists_tac `m` >> simp[] >> rpt strip_tac >>
+  drule enters_block_gas_update >> disch_then (qspec_then `DROP m rs` assume_tac) >>
+  irule raw_reachable_callee >> simp[] >>
+  qexistsl_tac [`args`, `fn`, `cs with vs_gas_readings := DROP m rs`,
+                `inst`, `nm`, `ops`, `s with vs_gas_readings := DROP m rs`] >>
+  simp[gas_setup_callee]
+QED
+
+Triviality cut_gas_replay_index:
+  s.vs_gas_readings = DROP m rs /\ n <= LENGTH rs /\
+  gas_cut n (vs with vs_gas_readings := rs) s /\
+  gas_prefix n rs = gas_prefix n vs.vs_gas_readings ==>
+  gas_cut n vs (s with vs_gas_readings := DROP m vs.vs_gas_readings) /\
+  gas_prefix m vs.vs_gas_readings = gas_prefix m rs /\
+  gas_prefix 1 (DROP m vs.vs_gas_readings) = gas_prefix 1 s.vs_gas_readings
+Proof
+  strip_tac >> fs[gas_cut_def] >>
+  `m < n` by (qpat_x_assum `LENGTH rs < _` mp_tac >>
+                asm_simp_tac std_ss [LENGTH_DROP] >> decide_tac) >>
+  conj_tac >- (simp[LENGTH_DROP] >> decide_tac) >>
+  `m + 1 <= n` by decide_tac >>
+  drule_all remove_unused_gas_prefix_agree_mono >>
+  disch_then (mp_tac o MATCH_MP (Q.SPECL [`m`, `1`, `rs`, `vs.vs_gas_readings`]
+    remove_unused_gas_prefix_split)) >> simp[]
+QED
+
+Triviality cut_frame_gas_replay:
+  frame_reachable_while F Q (vs with vs_gas_readings := rs) C stk PG G tn fn inst s /\
+  (!G tn fn i s zs. Q G tn fn i (s with vs_gas_readings := zs) <=> Q G tn fn i s) /\
+  gas_cut n (vs with vs_gas_readings := rs) s /\ n <= LENGTH rs /\
+  gas_prefix n rs = gas_prefix n vs.vs_gas_readings ==>
+  ?stk' zs. frame_reachable_while F Q vs C stk' PG G tn fn inst
+              (s with vs_gas_readings := zs) /\
+            gas_cut n vs (s with vs_gas_readings := zs) /\
+            gas_prefix 1 zs = gas_prefix 1 s.vs_gas_readings
+Proof
+  strip_tac >> drule_all frame_reachable_while_gas_replay >> simp[] >> strip_tac >>
+  drule_all cut_gas_replay_index >> strip_tac >>
+  first_x_assum (qspec_then `vs.vs_gas_readings` mp_tac) >>
+  `vs with vs_gas_readings := vs.vs_gas_readings = vs` by
+    simp[venom_state_component_equality] >>
+  simp[] >> metis_tac[]
+QED
+
+Triviality cut_gas_state_safety[simp]:
+  (ptr_state_ok lo G tn fn i (s with vs_gas_readings := rs) <=>
+   ptr_state_ok lo G tn fn i s) /\
+  (raw_mem_ok C fn i (s with vs_gas_readings := rs) <=> raw_mem_ok C fn i s)
+Proof
+  `source_memory_read_ranges i (s with vs_gas_readings := rs) =
+   source_memory_read_ranges i s` by (irule supply_read_ranges_cong >> simp[]) >>
+  `codegenRel$source_memory_write_ranges i (s with vs_gas_readings := rs) =
+   codegenRel$source_memory_write_ranges i s` by (irule supply_write_ranges_cong >> simp[]) >>
+  simp[ptr_state_ok_def, access_ok_def, taint_ok_def, raw_mem_ok_def,
+       contextCodegenRelTheory.in_revert_forward_def, inst_mem_ok_in_fn_def,
+       inst_mem_below_frontiers_def, dalloca_no_wrap_def, decode_read_at_gas_readings]
+QED
+
 (* Safety before the n-th reading depends on the first n readings only. *)
 Theorem o2_safe_cut_readings:
   o2_safe_cut D lo n C vs /\
   gas_prefix n rs = gas_prefix n vs.vs_gas_readings /\ n <= LENGTH rs ==>
   o2_safe_cut D lo n C (vs with vs_gas_readings := rs)
 Proof
-  cheat
+  simp[o2_safe_cut_def] >> strip_tac >> simp[] >> rpt conj_tac
+  >- (fs[ptr_run_where_def] >> rpt gen_tac >> strip_tac >>
+      drule cut_frame_gas_replay >> simp[decode_stop_gas_readings] >>
+      disch_then (qspec_then `n` mp_tac) >> simp[] >> strip_tac >>
+      qpat_x_assum `!stk PG G tn fn inst s. _ ==> (ptr_state_ok _ _ _ _ _ _ \/ _) /\ _`
+        (qspecl_then [`stk'`, `PG`, `G`, `tn`, `fn`, `inst`,
+          `s with vs_gas_readings := zs`] mp_tac) >>
+      simp[decode_stop_gas_readings, allocas_from_def, allocas_below_fmp_def] >> metis_tac[])
+  >- (fs[taint_within_upto_def, GSYM frame_reachable_unguarded] >>
+      conj_tac >> rpt gen_tac >> strip_tac >>
+      drule cut_frame_gas_replay >> simp[] >>
+      disch_then (qspec_then `n` mp_tac) >> simp[] >> strip_tac >>
+      `gas_count_step fuel C inst s <= 1` by
+        (simp[Once gas_count_step_def] >> Cases_on `inst.inst_opcode = GAS` >> simp[]) >>
+      `~(?err. step_inst fuel C inst s = Error err)` by simp[] >>
+      drule step_gas_replay >> strip_tac >>
+      `gas_prefix (gas_count_step fuel C inst s) zs =
+       gas_prefix (gas_count_step fuel C inst s) s.vs_gas_readings` by
+        metis_tac[remove_unused_gas_prefix_agree_mono] >>
+      qpat_x_assum `!ys. _ ==> lift_result _ _ _ _ _` (qspec_then `zs` mp_tac) >>
+      Cases_on `step_inst fuel C inst (s with vs_gas_readings := zs)` >>
+      fs[lift_result_def] >> strip_tac >>
+      FIRST [rename1 `step_inst fuel C inst s = OK t`, rename1 `step_inst fuel C inst s = Halt t`] >>
+      map_every (fn pat => qpat_assum pat (qspecl_then [`stk'`, `PG`, `G`, `tn`,
+        `fn`, `inst`, `s with vs_gas_readings := zs`, `fuel`,
+        `t with vs_gas_readings := DROP (gas_count_step fuel C inst s) zs`] mp_tac))
+        [`!a b c d e f g h i. _ ==> d.t_stor SUBSET _ /\ _`,
+         `!a b c d e f g h i. _ ==> (step_taint _ _ _ _).t_stor SUBSET _ /\ _`] >>
+      simp[ret_taint_def])
+  >> fs[mem_inv_raw_reachable] >> rpt gen_tac >> rpt strip_tac >>
+  drule raw_reachable_gas_replay >> simp[] >> strip_tac >>
+  drule_all cut_gas_replay_index >> strip_tac >>
+  first_x_assum (qspec_then `vs.vs_gas_readings` mp_tac) >>
+  `vs with vs_gas_readings := vs.vs_gas_readings = vs` by
+    simp[venom_state_component_equality] >>
+  simp[] >> strip_tac >> res_tac >> fs[dload_offset_ok_def, dload_headroom_ok_def] >> FIRST_ASSUM ACCEPT_TAC
 QED
 
 (* o2_gas_fill keeping the first n readings of a list that pads the first n
