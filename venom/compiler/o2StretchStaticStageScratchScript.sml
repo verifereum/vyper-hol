@@ -1,6 +1,7 @@
 (*
- * Scratch statement: the gas stretch stage at 38 to 56 for a run whose call
- * context is static.  A statement only, its proof is `cheat`.
+ * Scratch statements: the gas stretch stage at 38 to 56 for a run whose call
+ * context is static, and the composition step its position 44 needs.
+ * Statements only, each proof is `cheat`.
  *)
 Theory o2StretchStaticStageScratch
 Ancestors
@@ -8,7 +9,35 @@ Ancestors
   o1PassContract o2PassContract o1PassLift o2UnitShapeDefs unitShapeDefs
   paramLayout invokeCopyFwdCommonDefs fcgDefs ctxLookupAgree dftRunRel
   venomFnScheduleRunner venomPassSchedule venomPassDispatcher irSupply venomWf
+  gasEventPadding gasEvents gasCount
   venomExecSemantics venomInst venomState pred_set finite_map list
+
+(* fmp_stretch_mid_compose with both conditions on the gas readings handed to
+   the Guard premise, as fmp_stretch_static_guard asks them. *)
+Theorem fmp_stretch_mid_compose_readings:
+  fmp_stretch_fn_rel del X X1 vs' fmp eom g g1 /\
+  mid_fn_rel Guard d X1 X2 g1 g2 /\
+  X2.ctx_entry = X1.ctx_entry /\
+  max_live_eom X2 = max_live_eom X1 /\
+  g2.fn_fmp_signature = g1.fn_fmp_signature /\
+  wf_function g1 /\
+  (!gs sm lo stk PG G tn p fl ei s u D.
+     u.vs_labels = vs'.vs_labels /\
+     fmp_stretch_root D X X1 vs' fmp eom gs /\
+     fmp_stretch_entry D X (fmp_src_root vs' fmp gs) vs' fmp eom
+       sm lo stk PG G tn p fl g g1 ei s u /\
+     (!fuel. gas_event_pad del (gas_events_blocks fuel X g s)
+               s.vs_gas_readings u.vs_gas_readings) /\
+     (!fuel. (?ir v. run_blocks fuel X g s = IntRet ir v) \/
+             (?v. run_blocks fuel X g s = Halt v) ==>
+        DROP (gas_count_blocks fuel X g s) s.vs_gas_readings =
+        DROP (LENGTH (FILTER (\e. ~del e) (gas_events_blocks fuel X g s)))
+          u.vs_gas_readings) ==>
+     Guard X1 g1 u) ==>
+  fmp_stretch_fn_rel (\e. del e \/ d e) X X2 vs' fmp eom g g2
+Proof
+  cheat
+QED
 
 (* o2_stretch_stage with a static call context in place of a non-static one.
    fmp_stretch_root, inside the conclusion, asks that a static source run does
