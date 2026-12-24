@@ -120,7 +120,9 @@ Theorem gas_readings_prefix_all_tied_one_unused:
     gas_readings_prefix_all_tied readings P ==>
     gas_readings_prefix_one_unused readings P
 Proof
-  cheat
+  PURE_REWRITE_TAC [gas_readings_prefix_all_tied_def, gas_readings_prefix_one_unused_def] >>
+  rpt gen_tac >> disch_then (qx_choose_then `n` (qx_choose_then `slot` assume_tac)) >>
+  qexistsl_tac [`n`, `slot`, `[]`] >> simp[]
 QED
 
 (* The leftover readings tied after the n-th position, as in
@@ -130,7 +132,26 @@ Theorem gas_readings_prefix_one_unused_all_tied:
     gas_readings_prefix_one_unused readings P ==>
     gas_readings_prefix_all_tied readings P
 Proof
-  cheat
+  PURE_REWRITE_TAC [gas_readings_prefix_one_unused_def, gas_readings_prefix_all_tied_def] >>
+  rpt gen_tac >> disch_then (qx_choose_then `n` (qx_choose_then `slot` (qx_choose_then `unused` assume_tac))) >>
+  qabbrev_tac `extended = \xs. if LENGTH xs < n then slot xs else SOME (EL (LENGTH xs - n) unused)` >>
+  qexistsl_tac [`LENGTH unused + n`, `extended`] >> rpt gen_tac >> strip_tac >>
+  qabbrev_tac `pre = TAKE n gobs` >> qabbrev_tac `post = DROP n gobs` >>
+  `LENGTH pre = n` by simp[Abbr `pre`] >>
+  `gas_slots_along extended gobs = gas_slots_along slot pre ++ MAP SOME unused` by
+    (simp[gas_slots_along_def, LIST_EQ_REWRITE, EL_APPEND_EQN] >> rpt strip_tac >>
+     rename1 `i < _` >> `LENGTH (TAKE i gobs) = i` by (irule LENGTH_TAKE >> decide_tac) >>
+     Cases_on `i < n` >>
+     simp[Abbr `extended`, Abbr `pre`, EL_GENLIST, EL_MAP, rich_listTheory.TAKE_TAKE_T]) >>
+  `gobs = pre ++ post` by simp[Abbr `pre`, Abbr `post`] >>
+  `LIST_REL (\sl w. sl = NONE \/ sl = SOME w) (gas_slots_along slot pre) pre` by
+    (qpat_assum `gas_slots_along extended gobs = _` (fn eq =>
+       qpat_x_assum `LIST_REL _ _ gobs` (mp_tac o REWRITE_RULE [eq])) >>
+     qpat_assum `gobs = pre ++ post` (fn eq => PURE_ONCE_REWRITE_TAC [eq]) >>
+     simp[LIST_REL_APPEND_EQ, gas_slots_along_def]) >>
+  `FILTER IS_SOME (MAP SOME unused) = MAP SOME unused` by simp[FILTER_EQ_ID, EVERY_MAP] >>
+  qpat_x_assum `!gobs tail. _` (qspecl_then [`pre`, `post ++ tail`] mp_tac) >>
+  simp[FILTER_APPEND_DISTRIB, MAP_MAP_o, combinTheory.o_DEF, APPEND_ASSOC]
 QED
 
 (* gas_slot_example_text's program.  Both branches tie the one reading, so it
