@@ -14,6 +14,8 @@ Ancestors
   dftGasFromListTraceDefs o2DynRootsDefs dftGasFromListTraceNames
   o1LowerDloadSourceEntry o1LowerDloadEntryFetch arithmetic
   venomExecSemantics list rich_list finite_map
+  decodeStopReach venomInstProps o2UnitShapeDefs unitTransformDefs
+  ctxLookupAgreeHelpers
 
 val scfg_in = mk_conj (``MEM j [6; 12; 22:num]``,
   fst (dest_imp (concl (SPEC_ALL scfg_run_stage))));
@@ -398,6 +400,54 @@ QED
    - after 12: stage 13, which ae_run_stage_same asks at 13;
    - after 22: stage 23, the input of InternalReturnCopyForwarding, which has
      no run stage in o2_run_stage_family. *)
+Theorem reachable_frame_visit[local]:
+  frame_reachable F vs C stk PG G tn fn i s /\
+  o1_ctx_shape_at ShapeO2 C /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted ==>
+  ?fuel entry k. fn_entry_state fn entry /\
+    visit_frame vs C stk PG G tn fn i s k
+      (frame_visits [] (trace_function fuel C fn entry))
+Proof
+  strip_tac >>
+  drule_then strip_assume_tac frame_reachable_has_history >>
+  drule_all_then strip_assume_tac frame_history_trace_prefix >>
+  drule_then strip_assume_tac frame_history_current_endpoint >>
+  `LENGTH prefix = LENGTH h` by metis_tac[LIST_REL_LENGTH] >>
+  `0 < LENGTH h` by (Cases_on `h` >> fs[]) >>
+  qexistsl [`fuel`, `s0`, `PRE (LENGTH h)`] >>
+  simp[visit_frame_def] >>
+  `SUC (PRE (LENGTH h)) = LENGTH prefix` by decide_tac >>
+  qexistsl [`hs`, `h`] >> simp[] >>
+  qpat_x_assum `LENGTH prefix = LENGTH h` (SUBST1_TAC o SYM) >>
+  simp[TAKE_LENGTH_APPEND] >>
+  qpat_x_assum `LIST_REL _ h prefix` mp_tac >>
+  simp[EQ_SYM_EQ]
+QED
+
+Theorem stage_entry_lookup_back[local]:
+  ctx_pass_stage rpolicy pass view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\ o1_ctx_shape_at ShapeO2 C' /\
+  MEM fn' C'.ctx_functions ==>
+  ?fn. lookup_function fn'.fn_name C.ctx_functions = SOME fn /\
+    lookup_function fn'.fn_name C'.ctx_functions = SOME fn' /\
+    fn_entry_label fn = fn_entry_label fn'
+Proof
+  strip_tac >>
+  `lookup_function fn'.fn_name C'.ctx_functions = SOME fn'` by
+    (irule lookup_function_self >>
+     fs[o1_ctx_shape_at_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
+  `lookup_function fn'.fn_name C.ctx_functions <> NONE` by
+    (fs[ctx_pass_stage_def] >>
+     drule list_rel_lookup_failure >>
+     impl_tac >- (rpt strip_tac >> gvs[fn_pass_step_def]) >>
+     disch_then (qspec_then `fn'.fn_name` mp_tac) >> simp[]) >>
+  Cases_on `lookup_function fn'.fn_name C.ctx_functions` >> fs[] >>
+  rename1 `lookup_function fn'.fn_name C.ctx_functions = SOME fn` >>
+  `fn.fn_name = fn'.fn_name /\ MEM fn C.ctx_functions` by
+    metis_tac[lookup_function_selected_name, lookup_function_MEM] >>
+  fs[o1_ctx_shape_at_def, EVERY_MEM, o1_fn_shape_at_def, fn_shape_ok_at_def] >>
+  metis_tac[]
+QED
+
 Theorem scfg_run_pulls_back:
   o1_ctx_shape_at ShapeO2 C' /\ ^scfg_in /\
   (!nm f f' s.
@@ -409,7 +459,38 @@ Theorem scfg_run_pulls_back:
          ^(visits ``fuel':num`` ``C':venom_context`` ``f':ir_function`` ``s:venom_state``)) ==>
   pulls_back F vs vs C C' scfg_run_frame
 Proof
-  cheat
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  simp[pulls_back_def] >> rpt gen_tac >> disch_then assume_tac >>
+  drule_then assume_tac frame_reachable_while_unrestricted >>
+  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
+    fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  drule_all_then strip_assume_tac reachable_frame_visit >>
+  rename1 `visit_frame vs C' stk PG G tn fn i s k
+     (frame_visits [] (trace_function fuel' C' fn entry))` >>
+  `MEM fn C'.ctx_functions` by
+    metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
+  drule_all_then strip_assume_tac stage_entry_lookup_back >>
+  rename1 `lookup_function fn.fn_name C.ctx_functions = SOME f` >>
+  `fn_entry_state f entry` by fs[fn_entry_state_def] >>
+  qpat_x_assum `!nm f f' s. _`
+    (qspecl_then [`fn.fn_name`,`f`,`fn`,`entry`] mp_tac) >>
+  simp[] >> disch_then (qspec_then `fuel'` strip_assume_tac) >>
+  qpat_x_assum `scfg_run_visit_sim _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [scfg_run_visit_sim_def]) >>
+  first_x_assum drule >> strip_tac >>
+  rename1 `visit_frame vs C stk0 PG0 G0 tn0 f0 i0 s0 (m k) _` >>
+  qpat_x_assum `visit_frame vs C stk0 PG0 G0 tn0 f0 i0 s0 _ _`
+    (strip_assume_tac o REWRITE_RULE [visit_frame_def]) >>
+  `frame_reachable F vs C stk0 PG0 G0 tn0 f0 i0 s0` by
+    metis_tac[frame_history_erasure] >>
+  `scfg_run_frame stk0 PG0 G0 tn0 f0 i0 s0 stk PG G tn fn i s` by
+    (Cases_on `St k` >> fs[scfg_run_frame_def]) >>
+  irule scfg_run_frame_pullback_or_stopped >>
+  goal_assum (drule_at Any) >> simp[] >>
+  conj_tac >- (qexists_tac `j` >> fs[]) >>
+  conj_tac >- (qexists_tac `D` >> simp[]) >>
+  conj_tac >- (qexistsl [`C'`,`rpolicy`,`view`] >> simp[]) >>
+  qexistsl [`G0`,`PG0`,`f0`,`i0`,`s0`,`stk0`,`tn0`] >> simp[]
 QED
 
 (* ===== F2: the run legs ===== *)
