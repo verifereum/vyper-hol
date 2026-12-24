@@ -434,6 +434,51 @@ Proof
   Cases_on `compile_fallback_body x0 x1 x2 x3 x4 x5 x6 x7 st` >> fs[]
 QED
 
+Theorem runtime_fallback_body_regions_scoped:
+  (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
+  (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
+  source_typing_ok source_tops am tx /\
+  (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
+    runtime_blueprint_free source_tops) ==>
+  (case set_fallback_package_target target
+     (package_fallback_fn source_tops tr keys (FST (SND (SND (classify_functions source_tops))))) of
+     NONE => T
+   | SOME (ce,pay,nr,key,tr,vw,fbody,rt) =>
+       !t. compile_state_ok t /\ shape_state t ==> peak_region_with_scoped_extend_runs [(NONE,source_tops)] window {} {} t
+         (SND (compile_fallback_body ce pay nr key tr vw fbody rt t)) /\
+         shape_state (SND (compile_fallback_body ce pay nr key tr vw fbody rt t)))
+Proof
+  strip_tac >>
+  `runtime_bodies_shape_mode_ok F source_tops` by
+    (fs[e2eDefsTheory.source_typing_ok_def] >>
+     metis_tac[check_contract_runtime_bodies_shape_ok_mode,dynamic_raw_shape_free_program]) >>
+  qabbrev_tac `decl = FST (SND (SND (classify_functions source_tops)))` >>
+  qabbrev_tac `fb = set_fallback_package_target target (package_fallback_fn source_tops tr keys decl)` >>
+  `fallback_shape_mode_ok F fb` by
+    simp[Abbr `fb`,Abbr `decl`,package_fallback_fn_shape_ok_mode] >>
+  `(case fb of NONE => T | SOME (ce,pay,nr,key,tr,vw,fbody,rt) =>
+      !t. compile_state_ok t /\ shape_state t ==>
+        peak_region_with_scoped_extend_runs [(NONE,source_tops)] (\_ _. T) {} {} t
+          (SND (compile_fallback_body ce pay nr key tr vw fbody rt t)) /\
+        shape_state (SND (compile_fallback_body ce pay nr key tr vw fbody rt t)))` by
+    (irule (INST_TYPE [alpha |-> ``:string``, beta |-> ``:expr list``] linked_runtime_fallback_body_regions_scoped) >> simp[] >>
+     qexistsl_tac [`OPTION_MAP (\d. (NONE,d)) decl`, `keys`, `target`, `tr`] >>
+     simp[Abbr `fb`] >> Cases_on `decl` >> simp[package_fallback_fn_unit_singleton,cj 1 package_fallback_fn_def]) >>
+  mp_tac runtime_fallback_body_regions >> asm_rewrite_tac[] >>
+  qpat_assum `Abbrev (decl = _)`
+    (rewrite_tac o single o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  qpat_assum `Abbrev (fb = _)`
+    (rewrite_tac o single o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  qpat_x_assum `case fb of NONE => T | SOME _ => _` mp_tac >>
+  Cases_on `fb` >> simp_tac bool_ss [optionTheory.option_case_def] >>
+  POP_ASSUM_LIST (K ALL_TAC) >> PairCases_on `x` >>
+  simp_tac bool_ss [TypeBase.case_def_of ``:α # β``,pairTheory.UNCURRY,pairTheory.FST,pairTheory.SND] >>
+  strip_tac >> strip_tac >> gen_tac >> strip_tac >>
+  rpt (qpat_x_assum `!t. _ ==> _` (qspec_then `t` mp_tac)) >>
+  asm_simp_tac bool_ss [] >> strip_tac >> strip_tac >> asm_simp_tac bool_ss []
+QED
+
+
 Theorem internal_scoped_prefix_shape:
   cenv_static_mode_ok F ce ==>
   shape_mode_step (K T) F T compiler_label (\st. internal_label_ok st.cs_current_bb)

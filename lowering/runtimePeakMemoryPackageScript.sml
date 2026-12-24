@@ -3801,7 +3801,7 @@ Proof
   first_x_assum drule >> simp[]
 QED
 
-Theorem runtime_fallback_body_regions[local]:
+Theorem runtime_fallback_body_regions:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
   source_typing_ok source_tops am tx /\
@@ -3820,26 +3820,6 @@ Proof
      (package_fallback_fn source_tops tr keys (FST (SND (SND (classify_functions source_tops)))))` >> simp[] >>
   rename1 `set_fallback_package_target _ _ = SOME pkg` >> PairCases_on `pkg` >> simp[] >>
   metis_tac[runtime_region_fallback_body]
-QED
-
-(* The fallback body wrapper waits for the scoped statement-list conjunct
-   of the mutual statement fold, the scoped companion to
-   peak_compile_stmt_policy_mutual_with_runs. *)
-Theorem runtime_fallback_body_regions_scoped:
-  (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
-  (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
-  source_typing_ok source_tops am tx /\
-  (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
-    runtime_blueprint_free source_tops) ==>
-  (case set_fallback_package_target target
-     (package_fallback_fn source_tops tr keys (FST (SND (SND (classify_functions source_tops))))) of
-     NONE => T
-   | SOME (ce,pay,nr,key,tr,vw,fbody,rt) =>
-       !t. compile_state_ok t /\ shape_state t ==> peak_region_with_scoped_extend_runs [(NONE,source_tops)] window {} {} t
-         (SND (compile_fallback_body ce pay nr key tr vw fbody rt t)) /\
-         shape_state (SND (compile_fallback_body ce pay nr key tr vw fbody rt t)))
-Proof
-  cheat
 QED
 
 Theorem runtime_ordinary_package_cut[local]:
