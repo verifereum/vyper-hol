@@ -14,6 +14,8 @@ Ancestors
   o2PrefixStageFold o2StretchStageFold o2ConcretizeCutScratch
   o2FmpCutFormScratch o2DseStale o2PtrRow o2PassContract o1PassContract
   o1PassLift gasEvents passSimulationDefs venomExecSemantics venomInst list
+  midAc49EventPrefix frameFinitePrefix o1SafeUpto gasOracleReplay
+  o2DynRootsDefs o2FmpLoweringHandoffDefs loadElimSites venomState
 
 (* ===== Positions 37 to 56 ===== *)
 
@@ -142,7 +144,9 @@ val uncut_runs = list_mk_conj
 Theorem runs_agree_upto_whole:
   runs_agree_upto D (SUC (LENGTH vs.vs_gas_readings)) C C' vs <=> ^uncut_runs
 Proof
-  cheat
+  `!r. ends_before (SUC (LENGTH vs.vs_gas_readings)) vs r <=> terminates r` by
+    (Cases >> simp[ends_before_def, terminates_def]) >>
+  simp[runs_agree_upto_def, ctx_sim_fuel_def]
 QED
 
 (* One way only: src_inv_of hides lo, so the uncut stage does not say that
@@ -152,12 +156,48 @@ Theorem same_state_step_whole:
   src_inv_of F o2_ptr_ok D C vs ==>
   ^uncut
 Proof
-  cheat
+  `!X. src_inv_of F o2_ptr_ok D X vs <=>
+       ?p. o2_safe_cut D p (SUC (LENGTH vs.vs_gas_readings)) X vs` by
+    (simp[src_inv_of_def, o2_safe_cut_def, ptr_run_where_def,
+          taintAgreeReadWindowTheory.ptr_discipline_of_def,
+          unitMemInvTheory.mem_inv_raw_reachable] >>
+     gen_tac >> eq_tac >> strip_tac
+     >- (rename1 `fixed_region_reserved lower X` >>
+         qexists_tac `lower` >> simp[] >> rpt conj_tac >>
+         metis_tac[taint_within_upto_whole]) >>
+     simp[] >> rpt conj_tac >> metis_tac[taint_within_upto_all]) >>
+  simp[same_state_step_def, runs_agree_upto_whole] >> metis_tac[]
 QED
 
 (* Within the readings the step is the cut step with nothing deleted.  The
    simulation clauses are not used: cut_step carries the safety and the
    events only. *)
+Triviality gas_cut_prefix_variant:
+  gas_variant vs vs' /\
+  gas_prefix n vs.vs_gas_readings = gas_prefix n vs'.vs_gas_readings /\
+  n <= LENGTH (gas_events_blocks fuel C fn
+    (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)) ==>
+  ?k tail. gas_events_blocks k C fn
+    (vs' with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) =
+    TAKE n (gas_events_blocks fuel C fn
+      (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)) ++ tail
+Proof
+  Cases_on `n = 0` >- simp[] >> strip_tac >>
+  qabbrev_tac `s = vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>` >>
+  `finite_run_prefix C fn s (TAKE n (gas_events_blocks fuel C fn s))` by
+    (irule gas_events_blocks_prefix >> fs[]) >>
+  drule (cj 2 finite_prefix_gas_replay) >>
+  disch_then (qspec_then `vs'.vs_gas_readings` mp_tac) >>
+  `LENGTH (TAKE n (gas_events_blocks fuel C fn s)) = n` by simp[LENGTH_TAKE_EQ] >>
+  impl_tac >- simp[Abbr `s`] >>
+  `s with vs_gas_readings := vs'.vs_gas_readings =
+    vs' with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>` by
+    fs[gas_variant_def, Abbr `s`, venom_state_component_equality] >>
+  simp[] >> disch_then (mp_tac o MATCH_MP finite_run_prefix_realizable) >>
+  disch_then (qx_choose_then `k` (qspec_then `k` mp_tac)) >> simp[] >>
+  metis_tac[]
+QED
+
 Theorem same_state_step_cut:
   (!n vs. st_ok vs /\ n <= LENGTH vs.vs_gas_readings ==>
           same_state_step D n C C' vs) /\
@@ -170,10 +210,57 @@ Theorem same_state_step_cut:
                 fn_entry_label fn' = SOME lbl') ==>
   cut_step st_ok (\e. F) D lo C C'
 Proof
-  cheat
+  strip_tac >> simp[cut_step_def] >> rpt gen_tac >> strip_tac >>
+  qabbrev_tac `es = gas_events_blocks fuel C fn
+    (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)` >>
+  `LENGTH (TAKE n es) = n` by simp[LENGTH_TAKE_EQ] >>
+  `gas_prefix n vs.vs_gas_readings = gas_prefix n vs'.vs_gas_readings` by
+    fs[gas_event_pad_no_deletions] >>
+  `o2_safe_cut D lo n C vs'` by
+    (qpat_assum `gas_variant vs vs'`
+       (fn th => PURE_ONCE_REWRITE_TAC [REWRITE_RULE [gas_variant_def] th]) >>
+     irule o2_safe_cut_readings >> simp[]) >>
+  `o2_safe_cut D lo n C' vs' /\ runs_agree_upto D n C C' vs'` by
+    metis_tac[same_state_step_def] >>
+  simp[] >>
+  `?fn' lbl'. lookup_function name C'.ctx_functions = SOME fn' /\
+              fn_entry_label fn' = SOME lbl'` by metis_tac[] >>
+  `?k tail. gas_events_blocks k C fn
+      (vs' with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) =
+      TAKE n es ++ tail` by
+    (qunabbrev_tac `es` >> metis_tac[gas_cut_prefix_variant]) >>
+  `TAKE n (TAKE n es ++ tail) = TAKE n es` by
+    metis_tac[TAKE_APPEND1, TAKE_LENGTH_ID, arithmeticTheory.LESS_EQ_REFL] >>
+  qpat_x_assum `runs_agree_upto D n C C' vs'` mp_tac >>
+  simp[runs_agree_upto_def] >> strip_tac >>
+  qpat_x_assum `!j. ?p extra. gas_events_blocks p C' fn' _ = _`
+    (qspec_then `k` mp_tac) >> simp[]
 QED
 
 (* The stale fact and the site facts at the whole-run index. *)
+Triviality cut_roots_left:
+  j < LENGTH visits ==> roots_at (visits ++ rest) j = roots_at visits j
+Proof
+  strip_tac >> simp[roots_at_def, EL_APPEND_EQN, TAKE_APPEND1]
+QED
+
+Triviality cut_demand_left:
+  gen_demanded visits k g ==> gen_demanded (visits ++ rest) k g
+Proof
+  simp[gen_demanded_def] >> rpt strip_tac >>
+  qexistsl_tac [`j`,`r`] >>
+  simp[cut_roots_left, EL_APPEND_EQN] >> intLib.ARITH_TAC
+QED
+
+Triviality cut_dyn_sep_left:
+  dyn_sep (visits ++ rest) ==> dyn_sep visits
+Proof
+  simp[dyn_sep_def] >> strip_tac >> gen_tac >> strip_tac >>
+  `k < LENGTH (visits ++ rest)` by (simp[] >> intLib.ARITH_TAC) >>
+  first_x_assum (qspec_then `k` mp_tac) >>
+  simp[cut_roots_left, EL_APPEND_EQN] >> metis_tac[cut_demand_left]
+QED
+
 Theorem site_facts_upto_whole:
   (o2_stale_run_upto (SUC (LENGTH vs.vs_gas_readings)) C vs <=>
    o2_stale_run_ok C vs) /\
@@ -181,7 +268,22 @@ Theorem site_facts_upto_whole:
    (le_sites_upto (SUC (LENGTH vs.vs_gas_readings)) vs C fn u <=>
     le_sites_ok C fn u))
 Proof
-  cheat
+  simp[o2_stale_run_upto_def, o2_stale_run_ok_def] >> strip_tac >>
+  simp[le_sites_upto_def, le_sites_ok_def] >>
+  eq_tac
+  >- (strip_tac >> gen_tac >> first_x_assum (qspecl_then [`fuel`,
+        `frame_visits [] (trace_function fuel C fn u)`, `[]`] mp_tac) >>
+      simp[EVERY_MEM, pairTheory.FORALL_PROD] >> metis_tac[]) >>
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  rename1 `frame_visits [] (trace_function fuel C fn u) = visits ++ rest` >>
+  first_x_assum (qspec_then `fuel` mp_tac) >>
+  simp[EVERY_APPEND] >> strip_tac >>
+  conj_tac >- metis_tac[cut_dyn_sep_left] >>
+  rpt strip_tac >>
+  `k < LENGTH (visits ++ rest)` by (simp[] >> intLib.ARITH_TAC) >>
+  qpat_x_assum `!j. _ ==> le_static_sites_ok fn (visits ++ rest) j`
+    (qspec_then `k` mp_tac) >>
+  fs[le_static_sites_ok_def, cut_roots_left, EL_APPEND_EQN]
 QED
 
 (* ===== The stages ===== *)
