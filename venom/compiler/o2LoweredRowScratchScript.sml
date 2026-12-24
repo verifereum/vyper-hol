@@ -334,6 +334,15 @@ QED
 
 (* The two filters of a cut are linked, and rs pads up to the target's cut.
    With no fuel reaching n events, k is free and every state is inside. *)
+Triviality gas_cut_filter_mono:
+  !n m. n <= m ==> !P xs.
+    LENGTH (FILTER P (TAKE n xs)) <= LENGTH (FILTER P (TAKE m xs))
+Proof
+  Induct >> simp[] >> Cases_on `m` >> simp[] >>
+  rpt strip_tac >> Cases_on `xs` >> simp[] >>
+  Cases_on `P h` >> simp[] >> metis_tac[]
+QED
+
 Theorem replay_gas_cut:
   (!fuel. gas_event_pad del (TAKE n (gas_events_blocks fuel X f s))
             s.vs_gas_readings rs) /\
@@ -346,7 +355,41 @@ Theorem replay_gas_cut:
   ^(padded_where ``gas_cut k (s with vs_gas_readings := rs)``
       ``del : string # num -> bool`` ``X:venom_context`` ``f:ir_function`` s rs)
 Proof
-  cheat
+  simp[gas_cut_def] >> strip_tac >> conj_tac
+  >- (rpt strip_tac >>
+      `LENGTH u.vs_gas_readings = LENGTH rs -
+       LENGTH (FILTER (\e. ~del e) (TAKE m (gas_events_blocks fuel X f s)))` by
+        asm_rewrite_tac[LENGTH_DROP] >>
+      `LENGTH v.vs_gas_readings = LENGTH s.vs_gas_readings - m` by
+        asm_rewrite_tac[LENGTH_DROP] >>
+      `m < n` by
+        (spose_not_then assume_tac >>
+         `n <= m /\ n <= LENGTH (gas_events_blocks fuel X f s)` by decide_tac >>
+         first_x_assum drule >> strip_tac >>
+         `LENGTH (FILTER (\e. ~del e) (TAKE n (gas_events_blocks fuel X f s))) <=
+          LENGTH (FILTER (\e. ~del e) (TAKE m (gas_events_blocks fuel X f s)))` by
+           (irule gas_cut_filter_mono >> simp[]) >>
+         decide_tac) >> decide_tac) >>
+  rpt strip_tac >>
+  `LENGTH u.vs_gas_readings = LENGTH rs -
+   LENGTH (FILTER (\e. ~del e) (TAKE m (gas_events_blocks fuel X f s)))` by
+    asm_rewrite_tac[LENGTH_DROP] >>
+  `m < n` by
+    (spose_not_then assume_tac >>
+     `n <= m /\ n <= LENGTH (gas_events_blocks fuel X f s)` by decide_tac >>
+     first_x_assum drule >> strip_tac >>
+     `LENGTH (FILTER (\e. ~del e) (TAKE n (gas_events_blocks fuel X f s))) <=
+      LENGTH (FILTER (\e. ~del e) (TAKE m (gas_events_blocks fuel X f s)))` by
+       (irule gas_cut_filter_mono >> simp[]) >>
+     decide_tac) >>
+  irule midRu45PaddingTheory.gas_event_pad_prefix >>
+  qexists_tac `TAKE n (gas_events_blocks fuel X f s)` >> simp[] >>
+  simp[rich_listTheory.IS_PREFIX_APPEND] >>
+  qexists_tac `DROP m (TAKE n (gas_events_blocks fuel X f s))` >>
+  `m <= n` by decide_tac >>
+  `TAKE m (TAKE n (gas_events_blocks fuel X f s)) =
+   TAKE m (gas_events_blocks fuel X f s)` by simp[rich_listTheory.TAKE_TAKE_T] >>
+  pop_assum (fn th => PURE_ONCE_REWRITE_TAC [GSYM th]) >> simp[]
 QED
 
 (* mid_lowered_row_where at a cut, through replay_gas_cut: the row known only
