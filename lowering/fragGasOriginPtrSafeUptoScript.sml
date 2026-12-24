@@ -18,7 +18,7 @@ Theory fragGasOriginPtrSafeUpto
 Ancestors
   fragGasOriginPtr fragGasFocus fragExec o1SafeUpto ptrSafeRun memSafeRun
   ptrDiscipline contextRawReachable contextCodegenRel
-  rawReachableFmp ctxLookupAgree
+  rawReachableFmp ctxLookupAgree dftGasInvOracleFrame
   concretizePtrCoverageStaticMemReachability lowerDloadPtrRawReachable
   frameAllocationOwnership decodeStopReach
   gasCount gasEvents gasOracleReplay unitMemInv unitTransformDefs
@@ -725,7 +725,8 @@ Theorem mem_step_facts:
   get_instruction bb s.vs_inst_idx = SOME inst /\
   (revert_forward_at bb s.vs_inst_idx \/ mem_safe_step fuel ctx inst s) ==>
   inst_mem_ok_in_fn fn inst s /\ inst_dload_in_section inst s /\
-  dalloca_no_wrap inst s
+  dalloca_no_wrap inst s /\
+  (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound inst s)
 Proof
   strip_tac
   >- (drule_all revert_forward_at_opcode >> strip_tac >>
@@ -738,7 +739,8 @@ Proof
      >- metis_tac[lookup_block_MEM] >>
      fs[get_instruction_def] >> metis_tac[EL_MEM]) >>
   gvs[Once mem_safe_step_def, inst_mem_ok_in_fn_def] >>
-  metis_tac[inst_mem_below_frontier_frontiers, dalloca_no_wrap_non_dalloca]
+  metis_tac[inst_mem_below_frontier_frontiers, dalloca_no_wrap_non_dalloca,
+            dalloca_size_bound_non_dalloca]
 QED
 
 Triviality mem_step_or_decode_facts:
@@ -749,7 +751,8 @@ Triviality mem_step_or_decode_facts:
    MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\ decode_abort_prefix_at bb s \/
    mem_safe_step fuel ctx inst s) ==>
   inst_mem_ok_in_fn fn inst s /\ inst_dload_in_section inst s /\
-  dalloca_no_wrap inst s
+  dalloca_no_wrap inst s /\
+  (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound inst s)
 Proof
   strip_tac
   >- metis_tac[mem_step_facts]
@@ -855,7 +858,8 @@ Theorem gas_origin_ptr_focus_frame_facts:
        (step_taint inst s s_h tn).t_imm SUBSET D.d_imm s_h.vs_immutables /\
        ret_taint tn inst s SUBSET D.d_ret s_h.vs_returndata) /\
     inst_mem_ok_in_fn fn inst s /\ inst_dload_in_section inst s /\
-    dalloca_no_wrap inst s
+    dalloca_no_wrap inst s /\
+    (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound inst s)
 Proof
   strip_tac >>
   qabbrev_tac `k = MIN (LENGTH marks) (LENGTH vs.vs_gas_readings)` >>
@@ -866,7 +870,8 @@ Proof
      (~decode_stop G tn fn s ==> !fuel. ptr_inst_ok D lo fuel ctx fn G tn inst s) /\
      allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
      inst_mem_ok_in_fn fn inst s /\ inst_dload_in_section inst s /\
-     dalloca_no_wrap inst s` by
+     dalloca_no_wrap inst s /\
+     (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound inst s)` by
     (rpt gen_tac >> strip_tac >>
      drule frame_reachable_while_unrestricted >> strip_tac >>
      `active_inst fn inst s` by
@@ -883,8 +888,17 @@ Proof
      >- (drule_all focus_at_ok >> strip_tac >>
          `allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s)` by
            fs[ptr_inst_ok_def] >>
-         simp[] >> metis_tac[ptr_inst_ok_fuel]) >>
+         simp[] >> conj_tac >- metis_tac[ptr_inst_ok_fuel] >>
+         drule_all focus_at_first >> strip_tac
+         >- (drule gas_origin_ptr_edge_common_fuel >> strip_tac >> gvs[] >>
+             metis_tac[SIMP_RULE (srw_ss()) [] mem_step_or_decode_facts]) >>
+         gvs[]) >>
      drule_all run_safe_ok >> strip_tac >>
+     `LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound inst s` by
+       (qpat_assum `run_safe _ _ _ _ _ _ _ _`
+          (strip_assume_tac o Q.SPEC `0` o REWRITE_RULE [run_safe_def]) >>
+        drule_all mem_safe_run_head >> disch_tac >>
+        drule_all mem_step_or_decode_facts >> simp[]) >>
      Cases_on `decode_stop G tn fn s` >> gvs[] >>
      `allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s)` by
        fs[ptr_inst_ok_def] >>
@@ -922,9 +936,13 @@ Proof
     metis_tac[decodeStopReachTheory.decode_window_no_taint_observations] >>
   `allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s)` by
     (fs[allocas_from_def, allocas_below_fmp_def] >> metis_tac[]) >>
-  `inst_mem_ok_in_fn fn inst s /\ inst_dload_in_section inst s /\ dalloca_no_wrap inst s` by
+  `inst_mem_ok_in_fn fn inst s /\ inst_dload_in_section inst s /\
+   dalloca_no_wrap inst s /\
+   (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound inst s)` by
     (`pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/ inst.inst_opcode = NOP ==>
-      inst_mem_ok_in_fn fn inst s /\ inst_dload_in_section inst s /\ dalloca_no_wrap inst s`
+      inst_mem_ok_in_fn fn inst s /\ inst_dload_in_section inst s /\
+      dalloca_no_wrap inst s /\
+      (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound inst s)`
        suffices_by simp[] >>
      POP_ASSUM_LIST (K ALL_TAC) >>
      Cases_on `inst.inst_opcode` >>
@@ -1031,4 +1049,32 @@ Theorem gas_origin_ptr_focus_dload_upto:
 Proof
   rpt strip_tac >> drule ptr_raw_reachable_frame >>
   strip_tac >> metis_tac[gas_origin_ptr_focus_frame_facts]
+QED
+
+Theorem gas_origin_ptr_focus_dalloca_size_upto:
+  gas_origin_ptr_focus F (D, lo, explicit, ctx, func, [])
+    (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>,
+     FEMPTY, entry_taint) marks out /\
+  ctx.ctx_entry = SOME name /\
+  lookup_function name ctx.ctx_functions = SOME func /\
+  fn_entry_label func = SOME lbl /\
+  EVERY (\f. ALL_DISTINCT (fn_labels f)) ctx.ctx_functions /\
+  EVERY (\f. fn_ptr_ok P f /\ fn_ptr_ok P (reachable_fn f)) ctx.ctx_functions /\
+  lo <= vs.vs_alloca_next /\
+  reserved_intervals_wf ctx.ctx_global_reserved /\
+  EVERY (\f. f.fn_eom = NONE) ctx.ctx_functions /\
+  fmp_free_ctx ctx /\ fixed_region_reserved lo ctx /\
+  mem_inv dload_headroom_ok ctx vs /\
+  w2n vs.vs_initial_fmp <= w2n vs.vs_fmp /\
+  code_layout_valid vs /\ LENGTH vs.vs_call_ctx.cc_calldata < 2 ** 64 ==>
+  !fn inst s.
+    raw_reachable vs ctx fn inst s /\
+    gas_cut (MIN (LENGTH marks) (LENGTH vs.vs_gas_readings)) vs s ==>
+    dalloca_size_bound inst s
+Proof
+  rpt strip_tac >>
+  `LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64` by
+    (drule raw_reachable_call_ctx >> fs[]) >>
+  drule ptr_raw_reachable_frame >> strip_tac >>
+  metis_tac[gas_origin_ptr_focus_frame_facts]
 QED
