@@ -384,6 +384,23 @@ Proof
        af_transform_function_def, af_transform_block_def, af_inst_class]
 QED
 
+(* Owed.  The guard, from the output back to the input: at a reached source
+   point whose image is not at a decode stop, neither is the source. *)
+Theorem af_guard_pulls_back:
+  ctx_pass_stage rpolicy (CFP_Simple VP_AffineFolding) view C C' /\
+  EVERY (\fn. wf_ssa fn) C.ctx_functions /\
+  dead_wf D /\ o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
+  src_inv_of F o2_ptr_ok D C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  active_inst fn' inst' s /\ ~decode_stop G tn fn' s ==>
+  ~decode_stop G tn fn s
+Proof
+  cheat
+QED
+
 (* Owed.  A fold of ADD/SUB [x; c] to ASSIGN [b] or ADD [Lit d; b] keeps
    the value (wf_ssa, wf_function, fn_inst_wf) and the provenance
    (first_prov through the chain).  The taint is equal because taint_ok,
