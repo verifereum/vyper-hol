@@ -582,6 +582,40 @@ val s' = ``s':venom_state``;
 
 (* The generic lemma: no pass in it.  s and s' are the two entry states.  A
    state in tgt_ok behind a call has the call itself in tgt_ok by closed. *)
+Triviality frag_active_point:
+  !X f s0 fn i v. frag_reachable X f s0 fn i v ==> active_inst fn i v
+Proof
+  ho_match_mp_tac frag_reachable_ind >> simp[]
+QED
+
+Triviality frag_ok_readings_le:
+  step_inst fuel X i u = OK w ==>
+  LENGTH w.vs_gas_readings <= LENGTH u.vs_gas_readings
+Proof
+  strip_tac >>
+  mp_tac (Q.SPECL [`fuel`,`X`,`i`,`u`] (CONJUNCT1 gasCountTheory.gas_count_suffix)) >>
+  simp[gasCountTheory.gas_count_suffix_def]
+QED
+
+Triviality frag_readings_le:
+  !X f s0 fn i v. frag_reachable X f s0 fn i v ==>
+  LENGTH v.vs_gas_readings <= LENGTH s0.vs_gas_readings
+Proof
+  ho_match_mp_tac frag_reachable_ind >> rpt conj_tac >>
+  rpt gen_tac >> strip_tac >> simp[]
+  >- (drule frag_ok_readings_le >> decide_tac)
+  >- (drule frag_ok_readings_le >> drule concretizeLayoutCutSafeTheory.enters_block_readings >>
+      simp[] >> decide_tac) >>
+  drule gasOracleReplayTheory.gas_setup_callee_readings >> drule concretizeLayoutCutSafeTheory.enters_block_readings >>
+  simp[] >> decide_tac
+QED
+
+Triviality frag_exempt_lowered:
+  mem_check_exempt f i u ==> lowered_mem_fact eom X f i u
+Proof
+  rw[mem_check_exempt_def,lowered_mem_fact_def,lowered_mem_ok_def] >> asm_rewrite_tac[]
+QED
+
 Theorem paired_lowered_row:
   ctx_agree R X X' /\ fn_calls_within R f' /\
   wf_function f /\ fn_entry_state f s /\
@@ -591,7 +625,56 @@ Theorem paired_lowered_row:
       lowered_where src_ok ``X:venom_context`` ``f:ir_function`` s]) ==>
   ^(lowered_where tgt_ok ``X':venom_context`` ``f':ir_function`` s')
 Proof
-  cheat
+  rpt strip_tac >>
+  `!fuel d k v. MEM (d,f,k,v) (o2DynRootsDefs$frame_visits []
+       (dftGasFromListTraceDefs$trace_function fuel X f s)) /\ src_ok v ==>
+      lowered_mem_fact eom X f k v` by
+    (rpt strip_tac >> drule_all visit_frag_reachable >> metis_tac[]) >>
+  drule_all frag_reachable_own_or_call >> strip_tac
+  >- (gvs[] >>
+      Cases_on `mem_check_exempt f' inst v`
+      >- metis_tac[frag_exempt_lowered] >>
+      Cases_on `inst_mem_ranges inst v = []`
+      >- simp[lowered_mem_fact_def,lowered_mem_ok_def] >>
+      `?fuel' e. MEM (e,f',inst,v) (o2DynRootsDefs$frame_visits []
+            (dftGasFromListTraceDefs$trace_function fuel' X' f' s'))` by
+        (drule_all o2HistoryTraceBridgeTheory.frame_reach_trace_function_visit >> metis_tac[MEM_EL]) >>
+      qpat_x_assum `!fuel' e i u. (_ /\ _) /\ _ ==> _ /\ _`
+        (qspecl_then [`fuel'`,`e`,`inst`,`v`] mp_tac) >> simp[] >> metis_tac[]) >>
+  `LENGTH v.vs_gas_readings <= LENGTH u.vs_gas_readings` by
+    (drule frag_readings_le >> drule concretizeLayoutCutSafeTheory.enters_block_readings >>
+     drule gasOracleReplayTheory.gas_setup_callee_readings >> simp[]) >>
+  `tgt_ok u` by metis_tac[] >>
+  `?fuel' e. MEM (e,f',i,u) (o2DynRootsDefs$frame_visits []
+           (dftGasFromListTraceDefs$trace_function fuel' X' f' s'))` by
+    (drule_all o2HistoryTraceBridgeTheory.frame_reach_trace_function_visit >> metis_tac[MEM_EL]) >>
+  `active_inst f' i u` by metis_tac[frame_reach_active] >>
+  `inst_calls_within R i` by metis_tac[fn_calls_within_active] >>
+  `lookup_function nm X.ctx_functions = SOME h /\ fn_calls_within R h` by
+    (drule ctx_agree_invoke >> disch_then drule_all >>
+     simp[fn_calls_within_def] >> metis_tac[]) >>
+  `frag_reachable X h s2 fn inst v` by
+    metis_tac[frag_reachable_ctx_agree] >>
+  qpat_x_assum `!fuel' e i u. (_ /\ _) /\ _ ==> _ /\ _`
+    (qspecl_then [`fuel'`,`e`,`i`,`u`] mp_tac) >> simp[] >>
+  disch_then (CONJUNCTS_THEN2 (K ALL_TAC)
+    (qx_choosel_then [`fuel`,`d`,`k`,`sv`] strip_assume_tac)) >>
+  qpat_x_assum `!s2 fn inst w. _ ==> ?s1 z. _`
+    (qspecl_then [`s2`,`fn`,`inst`,`v`] mp_tac) >> simp[] >>
+  disch_then (qx_choosel_then [`se`,`z`] strip_assume_tac) >>
+  `src_ok z` by metis_tac[] >>
+  `?sr. enters_block f s sr /\ frag_reachable X f sr f k sv` by
+    metis_tac[visit_frag_reachable] >>
+  `active_inst f k sv` by metis_tac[frag_active_point] >>
+  `frag_reachable X f sr fn inst z` by
+    (irule frag_reachable_trans >> qexistsl_tac [`h`,`se`] >> simp[] >>
+     rpt strip_tac >> irule frag_reachable_callee >> metis_tac[]) >>
+  `lowered_mem_fact eom X fn inst z` by metis_tac[] >>
+  `lowered_mem_fact eom X' fn inst z` by
+    fs[lowered_mem_fact_def,lowered_mem_ok_def] >>
+  qpat_x_assum `v = z with vs_gas_readings := _`
+    (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+  asm_rewrite_tac[dftContractGasTheory.lowered_mem_fact_gas_readings]
 QED
 
 (* Its first supplier, for every pass but MemMerge. *)
