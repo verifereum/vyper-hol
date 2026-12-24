@@ -464,15 +464,35 @@ QED
 val same_readings =
   ``\(s:venom_state) (t:venom_state). s.vs_gas_readings = t.vs_gas_readings``;
 
+(* Four parts of the drop half are ADMITTED BY NAME, as one debt: a form of
+   drop_stop_clause before the cut.  Each has a whole-run text that takes
+   drop_stop_clause, whose supplier o2_drop_stop_transfer is held and asks
+   src_inv_of, so it does not serve here.
+     ru_drop_pulls_back_cut     the pull-back      (ru_drop_next)
+     ru_drop_ptr_run_cut        the pointer clause (ru_drop_ptr_run)
+     ru_drop_mem_row_cut        the memory row     (ru_drop_reachable_mem)
+     ru_drop_event_prefix_cut   the event prefix   (ru_drop_events_mutual) *)
+
 (* drop_input with the cut safety in place of src_inv_of, and lo_facts, which
    it contains. *)
-val drop_cut_input = ``
+val drop_cut_base = ``
   ctx_pass_stage rpolicy (CFP_Simple VP_RemoveUnusedVariables) view C C' /\
   Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
   o1_ctx_shape_at ShapeO2 C /\ EVERY (\fn. wf_ssa fn) C.ctx_functions /\
-  dead_wf D /\ o1_run_state_ok vs /\ o2_safe_cut D lo n Ck vs /\
+  dead_wf D /\ o1_run_state_ok vs /\ o2_safe_cut D lo n Ck vs``;
+
+val drop_pull_back = ``
   pulls_back_plain_where (gas_cut n vs) ^same_readings F vs vs Ck C'
     (ru_drop_inv vs Ck C' lo D)``;
+
+val drop_cut_input = list_mk_conj (strip_conj drop_cut_base @ [drop_pull_back]);
+
+(* ADMITTED BY NAME. *)
+Theorem ru_drop_pulls_back_cut:
+  ^drop_cut_base ==> ^drop_pull_back
+Proof
+  cheat
+QED
 
 (* ru_drop_request_taint. *)
 Theorem ru_drop_request_taint_cut:
@@ -532,22 +552,48 @@ Proof
   cheat
 QED
 
-(* ADMITTED BY NAME: the drop half's pointer clause before the cut,
-   ru_drop_ptr_run's conclusion under the cut premises.  ru_drop_ptr_run has
-   it from drop_stop_clause, whose supplier o2_drop_stop_transfer is held and
-   asks src_inv_of, so it does not serve here. *)
+(* ADMITTED BY NAME. *)
 Theorem ru_drop_ptr_run_cut:
   ^drop_cut_input ==> ptr_run_where (gas_cut n vs) F lo C' vs
 Proof
   cheat
 QED
 
-(* The drop half's clause.  The pointer part of its o2_safe_cut is
-   ru_drop_ptr_run_cut, the taint part the two texts before it with
-   taint_within_upto_transport.  Three parts have no text at the cut, and
-   their whole-run texts take drop_stop_clause as well: the pull-back in
-   drop_cut_input (ru_drop_next), the memory row (ru_drop_reachable_mem) and
-   the event prefix (ru_drop_events_mutual). *)
+(* ADMITTED BY NAME.  The last clause of o2_safe_cut at C'. *)
+Theorem ru_drop_mem_row_cut:
+  ^drop_cut_input ==>
+  mem_inv (\ctx fn inst s.
+    gas_cut n vs s ==>
+    raw_mem_ok ctx fn inst s /\ dload_offset_ok ctx fn inst s /\
+    dload_headroom_ok ctx fn inst s) C' vs
+Proof
+  cheat
+QED
+
+val keep_events = events ``fuel:num`` ``Ck:venom_context`` ``fn:ir_function``
+                         ``vs:venom_state`` ``lbl:string``;
+
+(* ADMITTED BY NAME.  cut_step's event conclusion with nothing deleted, from
+   one initial state.  Like ru_drop_events_mutual it does not take the
+   pull-back. *)
+Theorem ru_drop_event_prefix_cut:
+  ^drop_cut_base /\
+  Ck.ctx_entry = SOME name /\ lookup_function name Ck.ctx_functions = SOME fn /\
+  fn_entry_label fn = SOME lbl /\ n <= LENGTH ^keep_events ==>
+  ?fuel' fn' lbl' extra.
+    C'.ctx_entry = SOME name /\
+    lookup_function name C'.ctx_functions = SOME fn' /\
+    fn_entry_label fn' = SOME lbl' /\
+    ^(events ``fuel':num`` ``C':venom_context`` ``fn':ir_function``
+        ``vs:venom_state`` ``lbl':string``) =
+    TAKE n ^keep_events ++ extra
+Proof
+  cheat
+QED
+
+(* The drop half's clause, from the four admitted texts and, for the taint
+   clause of o2_safe_cut, the two taint texts with
+   taint_within_upto_transport. *)
 Theorem o2_prefix_drop_cut:
   ^ru_code /\ ^ru_state ==>
   cut_step st_ok (K F) D lo ^keep_ctx (all_at C form k)
