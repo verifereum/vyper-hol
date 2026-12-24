@@ -2514,79 +2514,6 @@ QED
 
 val full_beta = CONV_RULE (TOP_DEPTH_CONV BETA_CONV);
 
-val pending_pointer_producers = ``\func vars.
-  {i | MEM i (fn_insts func) /\ ~ (set i.inst_outputs SUBSET set vars)}``;
-
-Triviality pending_pointer_producers_decrease:
-  pointer_use_step_step func vars = SOME next ==>
-  CARD (^pending_pointer_producers func next) < CARD (^pending_pointer_producers func vars)
-Proof
-  strip_tac >>
-  `set vars SUBSET set next /\ set (pointer_use_step func vars) SUBSET set next /\
-   (?v. MEM v (pointer_use_step func vars) /\ ~MEM v vars)` by
-    (qpat_x_assum `pointer_use_step_step _ _ = _` mp_tac >>
-     simp[pointer_use_step_step_def, AllCaseEqs(), SUBSET_DEF, MEM_FILTER,
-          FILTER_EQ_NIL, EVERY_MEM] >> strip_tac >>
-     qpat_x_assum `_ = next` (SUBST1_TAC o SYM) >> simp[MEM_FILTER]) >>
-  pop_assum strip_assume_tac >>
-  `?i. MEM i (fn_insts func) /\
-       ~ (set i.inst_outputs SUBSET set vars) /\ set i.inst_outputs SUBSET set next` by
-    (qpat_x_assum `MEM v (pointer_use_step func vars)` mp_tac >>
-     PURE_REWRITE_TAC [pointerClosureTheory.pointer_use_step_membership] >> strip_tac >>
-     qexists_tac `inst` >>
-     conj_tac >- metis_tac[allocaRemapSSATheory.mem_fn_insts_intro] >>
-     simp[SUBSET_DEF] >> conj_tac >- metis_tac[] >>
-     rpt strip_tac >>
-     `MEM x (pointer_use_step func vars)` by
-       (simp[pointerClosureTheory.pointer_use_step_membership] >> metis_tac[]) >>
-     fs[SUBSET_DEF]) >>
-  pop_assum strip_assume_tac >> BETA_TAC >> irule CARD_PSUBSET >> conj_tac
-  >- (irule SUBSET_FINITE >> qexists_tac `set (fn_insts func)` >> simp[SUBSET_DEF]) >>
-  fs[PSUBSET_DEF, SUBSET_DEF, EXTENSION] >> metis_tac[]
-QED
-
-Triviality pointer_use_fuel_reaches_closure:
-  !fuel vars. CARD (^pending_pointer_producers func vars) <= fuel ==>
-    pointer_use_step_step func (pointer_use_vars_fuel fuel func vars) = NONE
-Proof
-  BETA_TAC >> Induct
-  >- (simp[pointer_use_vars_fuel_def] >> strip_tac >>
-      Cases_on `pointer_use_step_step func vars` >> simp[] >>
-      drule (full_beta pending_pointer_producers_decrease) >> simp[]) >>
-  gen_tac >> strip_tac >>
-  Cases_on `pointer_use_step_step func vars` >> simp[pointer_use_vars_fuel_def] >>
-  drule (full_beta pending_pointer_producers_decrease) >> strip_tac >>
-  first_x_assum irule >> decide_tac
-QED
-
-Triviality pv_closure_resolves:
-  ?closure. pv_closure func vars = SOME closure /\
-    set closure = pointer_derived_vars func (set vars)
-Proof
-  `CARD (^pending_pointer_producers func vars) <= LENGTH (fn_insts func)` by
-    (BETA_TAC >> irule arithmeticTheory.LESS_EQ_TRANS >> qexists_tac `CARD (set (fn_insts func))` >>
-     simp[CARD_LIST_TO_SET] >> irule CARD_SUBSET >> simp[SUBSET_DEF]) >>
-  `pointer_use_step_step func (pointer_use_vars_fuel (LENGTH (fn_insts func) + 1) func vars) = NONE` by
-    (irule (full_beta pointer_use_fuel_reaches_closure) >> rule_assum_tac full_beta >> decide_tac) >>
-  qexists_tac `pointer_use_vars_fuel (LENGTH (fn_insts func) + 1) func vars` >>
-  conj_tac >- simp[pv_closure_def] >> ONCE_REWRITE_TAC [EQ_SYM_EQ] >>
-  irule pv_closure_set >> simp[pv_closure_def]
-QED
-
-Triviality ptr_use_check_noninvoke_complete:
-  inst.inst_opcode <> INVOKE /\ ptr_use_ok (K {}) (set vars) inst ==>
-  ptr_use_ok_check (K []) vars inst
-Proof
-  simp[ptr_use_ok_def, ptr_use_ok_check_def, EVERY_MEM] >>
-  strip_tac >> qx_gen_tac `arg` >> Cases_on `arg` >> simp[] >> rpt strip_tac >>
-  rename1 `MEM (Var v) inst.inst_operands` >>
-  first_x_assum (qspec_then `v` mp_tac) >> simp[] >>
-  (impl_tac
-   >- (spose_not_then strip_assume_tac >> fs[ptr_cmp_exempt_def] >> metis_tac[]) >>
-   strip_tac >> Cases_on `mem_write_ops inst` >> Cases_on `mem_read_ops inst` >>
-   fs[addr_operand_is_def])
-QED
-
 Triviality typed_internal_call_occurrence:
   (!env e. well_typed_expr env e /\
      supported_expr_exists ($= (Call ty (IntCall ann callee) args dflt)) e ==>
@@ -3196,27 +3123,6 @@ val lowering_mcopy_alloca_source_statement = ``
       !u. RTC (^staging_assign_edge func) u v ==>
         u IN fn_pv (\nm. set (ctx_ptr_param_list unit.cu_context nm)) func
 ``;
-
-Triviality observed_pointer_assign_chain:
-  fn_ptr_ok P func ==>
-  !u v. RTC (^staging_assign_edge func) u v ==>
-    v IN fn_obs func /\ v IN fn_pv P func ==>
-    u IN fn_obs func /\ u IN fn_pv P func
-Proof
-  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
-  ho_match_mp_tac RTC_INDUCT >> conj_tac >- simp[] >>
-  rpt gen_tac >>
-  disch_then (CONJUNCTS_THEN2 STRIP_ASSUME_TAC ASSUME_TAC) >>
-  disch_tac >>
-  rename1 `i.inst_operands = [Var src]` >>
-  rename1 `i.inst_outputs = [dst]` >>
-  `dst IN fn_obs func /\ dst IN fn_pv P func` by metis_tac[] >>
-  conj_tac >- (irule fn_obs_output_operand >> qexistsl_tac [`i`,`dst`] >> simp[]) >>
-  qpat_assum `fn_ptr_ok P func` (mp_tac o REWRITE_RULE [fn_ptr_ok_def]) >>
-  disch_then (funpow 5 (CONJUNCTS_THEN2 (K ALL_TAC))
-     (qspecl_then [`i`,`dst`] mp_tac)) >>
-  simp[]
-QED
 
 Triviality checked_index_package_labels:
   check_contract deploy layouts addr [(NONE,tops)] = SOME art /\
