@@ -213,5 +213,11 @@ Theorem o2_late_ptr_row_entry:
   (?P. EVERY (o2_ptr_ok P) (stage 36).ctx_functions) ==>
   o2_late_ptr_row (stage 38)
 Proof
-  cheat
+  strip_tac >> fs[o2_fn_passes_def] >>
+  qpat_x_assum `!k. _ ==> _` (qspec_then `37` mp_tac) >> simp[] >> strip_tac >>
+  `EVERY pre_fmp_syntax_ok (stage 37).ctx_functions` by
+    (qpat_x_assum `EVERY (o2_fn_row 37) _` mp_tac >>
+     simp[EVERY_MEM, o2_fn_row_def]) >>
+  drule_all_then assume_tac concretize_late_ptr_entry >>
+  drule_all_then ACCEPT_TAC fmp_lower_late_ptr_row
 QED
