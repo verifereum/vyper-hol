@@ -9,7 +9,7 @@ Ancestors
   frameExecutionHistory o1ContractSimplifyCfgSrcFrame
   o2RunAssignElimCarry ptrDiscipline decodeStopReach stateFrame
   o1PassLift simplifyCfgDefs cfgTransform venomInst venomState
-  venomExecSemantics list rich_list finite_map
+  venomExecSemantics venomWf o2PtrRunDriver unitTransformDefs list rich_list finite_map
 
 (* scfg_run_stage's antecedent, at the rows with PHIs. *)
 val scfg_in = mk_conj (``MEM j [6; 12; 22:num]``,
@@ -95,7 +95,25 @@ Theorem scfg_run_pair_fields:
   s'.vs_requests = s.vs_requests /\ s'.vs_call_ctx = s.vs_call_ctx /\
   s'.vs_accounts = s.vs_accounts /\ s'.vs_transient = s.vs_transient
 Proof
-  cheat
+  strip_tac >>
+  fs[scfg_run_pair_def] >>
+  `alloc_bound_ok s s'` by
+    (fs[scfg_data_agree_def, execution_frame_def, venom_state_component_equality,
+        alloc_bound_ok_def, allocas_from_def, allocas_below_fmp_def] >> metis_tac[]) >>
+  `dalloca_no_wrap i s ==> dalloca_no_wrap i' s'` by
+    (Cases_on `i' = i` >> fs[scfg_inst_agree_def]
+     >- (simp[dalloca_no_wrap_def] >>
+         `!op. eval_operand op s = eval_operand op s'` by
+           metis_tac[scfg_data_agree_eval_operand] >>
+         fs[scfg_data_agree_def, execution_frame_def, venom_state_component_equality]) >>
+     gvs[dalloca_no_wrap_def]) >>
+  `call_corr i s i' s'` by
+    (Cases_on `i' = i` >> fs[scfg_inst_agree_def, call_corr_def] >>
+     strip_tac >> gvs[inst_wf_def, decode_invoke_def] >>
+     conj_tac
+     >- fs[scfg_data_agree_def, execution_frame_def, venom_state_component_equality] >>
+     metis_tac[scfg_data_agree_eval_operands]) >>
+  fs[scfg_data_agree_def, execution_frame_def, venom_state_component_equality]
 QED
 
 (* scfg_dyn_visit_sim runs f and its output over contexts that agree on
