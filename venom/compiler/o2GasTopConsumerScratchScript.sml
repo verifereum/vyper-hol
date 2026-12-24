@@ -252,7 +252,9 @@ QED
    and codegen, which have no text at a cut.
    The three code facts are what o2_stretch_lowered_row_cut asks beyond
    upto_hyps: the row at 56 is the schedule's, the absence of DLOAD at 42 is
-   o2_no_dload_form_42's, and the layout at 55 has no typed supplier here. *)
+   o2_no_dload_form_42's, and the layout at 55 follows from upto_hyps' row at
+   55, whose R12 is canonical_param_prefix, by
+   canonical_param_prefix_param_layout_ok (paramLayout). *)
 Theorem o2_lowered_cut_56:
   ^upto_hyps /\
   (!g. MEM g (ctx_fn_names C) ==>
