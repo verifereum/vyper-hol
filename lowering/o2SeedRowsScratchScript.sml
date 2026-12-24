@@ -38,7 +38,9 @@ Theorem o2_lowered_room_check_link:
                       (FLAT (MAP fn_insts C.ctx_functions))) +
        2 ** 128 < 2 ** 254)
 Proof
-  cheat
+  rpt strip_tac >>
+  simp[o2_fmp_room_check_def, ctx_dload_count_def, FILTER_FLAT, LENGTH_FLAT, MAP_MAP_o,
+       combinTheory.o_DEF]
 QED
 
 (* ===== The walk's input ===== *)
