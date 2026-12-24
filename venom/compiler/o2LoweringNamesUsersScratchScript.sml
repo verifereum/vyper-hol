@@ -1155,7 +1155,7 @@ Proof
     (drule_all_then strip_assume_tac) >> simp[] >> metis_tac[]
 QED
 
-Triviality restore_ptr_store_skips_allocated_name:
+Theorem restore_ptr_store_skips_allocated_name:
   compile_ptr_store ctor imm loc dst value st = ((),st') /\ not_fresh_at st v /\
   Var v <> dst /\ Var v <> value /\ imm <> SOME (Var v) ==>
   !i. MEM i (added_insts st st') ==> ~MEM (Var v) i.inst_operands

@@ -1853,7 +1853,7 @@ Proof
   simp[peak_copy_nonterminal_actions, is_terminator_def]
 QED
 
-Theorem peak_copy_ptr_actions[local,simp]:
+Theorem peak_copy_ptr_actions[simp]:
   peak_copy_action (compile_ptr_load ctor imm loc addr) /\
   peak_copy_action (compile_ptr_store ctor imm loc addr v)
 Proof
@@ -2588,7 +2588,7 @@ Proof
   fs[peak_restore_region_def]
 QED
 
-Theorem peak_copy_action_result[local]:
+Theorem peak_copy_action_result:
   peak_copy_action m /\ compile_state_ok a /\ m a = (x,b) ==>
   peak_copy_step a b /\ compile_state_ok b
 Proof

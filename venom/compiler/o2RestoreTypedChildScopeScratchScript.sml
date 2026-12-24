@@ -2984,17 +2984,25 @@ Proof
   restore_extend_prefix_tac `st'` `st` `loaded` >> disj2_tac >> metis_tac[]
 QED
 
+Triviality restore_extend_emit_state_ok:
+  (compile_state_ok st /\ emit_op opc ops st = (out,st') ==> compile_state_ok st') /\
+  (compile_state_ok st /\ emit_void opc ops st = ((),st') ==> compile_state_ok st')
+Proof
+  simp[emit_op_eq,emit_void_eq] >> rpt strip_tac >> gvs[compile_state_ok_def,bound_labels_def]
+QED
+
 Triviality restore_extend_finisher_prefix:
   compile_extend_array ce dst loc elem cap sty vv st = ((),st') /\
   fn_has_code st st' fn /\ unwrap_value ce vv st = (src,sa) /\
   stage_extend_source ce src sty elem sa = (scratch,sf) /\
   emit_void SETFMP [scratch] before_restore = ((),st') /\
-  compile_state_ok before_restore /\
+  compile_state_ok sf /\ compile_state_ok before_restore /\
   (!x. MEM (Var x) [dst;scratch] \/ ce.ce_imm_alloca = SOME (Var x) ==> not_fresh_at sf x) /\
   MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
   ^restore_copy_cut fn closing r v sf before_restore ==>
   inl_restore_redefined_before_use fn closing r {v} \/
   ?src_data dst_start src_len sum_op copy_start copy_end.
+    compile_state_ok copy_start /\
     ^restore_extend_transfer ce loc elem src_data dst_start src_len copy_start copy_end /\
     compile_ptr_store ce.ce_is_ctor ce.ce_imm_alloca loc dst sum_op copy_end = ((),before_restore) /\
     (!x. MEM (Var x) [src_data;dst_start;src_len;dst;sum_op] \/
@@ -3007,7 +3015,25 @@ Proof
     [`unwrap_value ce vv st = (_,after_unwrap)`,`stage_extend_source ce src sty elem sa = (_,after_stage)`] >>
   `after_store = before_restore` by metis_tac[restore_extend_setfmp_input] >>
   qpat_x_assum `after_store = before_restore` SUBST_ALL_TAC >>
-  drule_then assume_tac externalEntryShapeTheory.compile_state_ok_all_blocks_distinct >>
+  `compile_state_ok after_dst_len` by
+    (qpat_assum `compile_ptr_load _ _ _ _ sf = _` mp_tac >>
+     qpat_assum `compile_state_ok sf` mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >>
+     Cases_on `loc` >> Cases_on `ce.ce_is_ctor` >> Cases_on `ce.ce_imm_alloca` >>
+     simp[compile_ptr_load_def,compile_imm_load_word_def,comp_bind_def,
+          emit_op_eq,compile_state_ok_def,bound_labels_def] >> rpt strip_tac >> gvs[]) >>
+  map_every (fn (q,rule) => qpat_assum q (fn th =>
+    qpat_assum [ANTIQUOTE (mk_comb (``compile_state_ok``,rand (lhs (concl th))))]
+      (assume_tac o MATCH_MP rule o C CONJ th)))
+    [(`emit_op MLOAD _ after_dst_len = _`,cj 1 restore_extend_emit_state_ok),
+     (`emit_op ADD _ after_src_len = _`,cj 1 restore_extend_emit_state_ok),
+     (`emit_op LT _ after_add = _`,cj 1 restore_extend_emit_state_ok),
+     (`emit_void ASSERT _ _ = _`,cj 2 restore_extend_emit_state_ok),
+     (`emit_op ADD _ after_assert = _`,cj 1 restore_extend_emit_state_ok),
+     (`emit_op ADD _ after_src_data = _`,cj 1 restore_extend_emit_state_ok),
+     (`emit_op MUL _ after_dst_data = _`,cj 1 restore_extend_emit_state_ok),
+     (`emit_op ADD _ after_mul = _`,cj 1 restore_extend_emit_state_ok)] >>
+  qpat_assum `compile_state_ok before_restore`
+    (assume_tac o MATCH_MP externalEntryShapeTheory.compile_state_ok_all_blocks_distinct) >>
   `ci_mono after_dst_start after_copy` by
     (mp_tac (BETA_RULE (Q.INST [`ce` |-> `ce`,`elem` |-> `elem`,`dst` |-> `dst_start`,
        `src` |-> `src_data`,`len` |-> `src_len`,`st` |-> `after_dst_start`,`out` |-> `after_copy`]
@@ -3047,6 +3073,38 @@ Proof
   metis_tac[not_fresh_at_mono,arithmeticTheory.LESS_EQ_TRANS]
 QED
 
+Theorem restore_extend_positions_or_transfer_with_state:
+  compile_extend_array ce dst loc elem cap sty vv st = ((),st') /\
+  ^restore_extend_window_cut fn opening a mids closing r st st' /\
+  shape_state st /\ cenv_shape_mode_ok (K T) F st ce /\
+  value_shape_ok (not_fresh_at st) st vv /\ plain_operand (not_fresh_at st) st dst /\
+  (!b. ce.ce_imm_alloca = SOME b ==> plain_operand (not_fresh_at st) st b) /\
+  wf_function fn /\ extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [root] /\
+  v IN pointer_derived_vars fn {root} DELETE root ==>
+  ^restore_live_positions fn closing r v \/
+  ?src_data dst_start src_len sum_op copy_start copy_end before_restore.
+    ^restore_extend_transfer ce loc elem src_data dst_start src_len copy_start copy_end /\
+    compile_ptr_store ce.ce_is_ctor ce.ce_imm_alloca loc dst sum_op copy_end = ((),before_restore) /\
+    emit_void SETFMP [Var root] before_restore = ((),st') /\
+    compile_state_ok copy_start /\ compile_state_ok before_restore /\
+    (!x. MEM (Var x) [src_data;dst_start;src_len;dst;sum_op] \/
+         ce.ce_imm_alloca = SOME (Var x) ==> not_fresh_at copy_start x) /\
+    ^restore_copy_cut fn closing r v copy_start before_restore
+Proof
+  strip_tac >> drule_all_then strip_assume_tac restore_extend_staging_or_finisher
+  >- (disj1_tac >> first_assum ACCEPT_TAC) >>
+  qpat_assum `^restore_extend_window_cut fn opening a mids closing r st st'`
+    (strip_assume_tac o BETA_RULE) >>
+  `MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions` by fs[extend_restore_ok_def,LET_THM] >>
+  mp_tac (Q.INST [`scratch` |-> `Var root`] restore_extend_finisher_prefix) >>
+  impl_tac >- (asm_simp_tac bool_ss [] >> metis_tac[]) >>
+  strip_tac >- (disj1_tac >> irule restore_live_positions_from_redefinition >> simp[]) >>
+  disj2_tac >>
+  qexistsl_tac [`src_data`,`dst_start`,`src_len`,`sum_op`,`copy_start`,`copy_end`,`before_restore`] >>
+  asm_simp_tac bool_ss [] >> first_assum ACCEPT_TAC
+QED
+
 Theorem restore_extend_positions_or_transfer:
   compile_extend_array ce dst loc elem cap sty vv st = ((),st') /\
   ^restore_extend_window_cut fn opening a mids closing r st st' /\
@@ -3066,17 +3124,183 @@ Theorem restore_extend_positions_or_transfer:
          ce.ce_imm_alloca = SOME (Var x) ==> not_fresh_at copy_start x) /\
     ^restore_copy_cut fn closing r v copy_start before_restore
 Proof
-  strip_tac >> drule_all_then strip_assume_tac restore_extend_staging_or_finisher
-  >- (disj1_tac >> first_assum ACCEPT_TAC) >>
-  qpat_assum `^restore_extend_window_cut fn opening a mids closing r st st'`
-    (strip_assume_tac o BETA_RULE) >>
-  `MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions` by fs[extend_restore_ok_def,LET_THM] >>
-  mp_tac (Q.INST [`scratch` |-> `Var root`] restore_extend_finisher_prefix) >>
-  impl_tac >- (asm_simp_tac bool_ss [] >> metis_tac[]) >>
-  strip_tac >- (disj1_tac >> irule restore_live_positions_from_redefinition >> simp[]) >>
-  disj2_tac >>
+  strip_tac >> drule_all_then strip_assume_tac restore_extend_positions_or_transfer_with_state >>
+  asm_simp_tac bool_ss [] >> disj2_tac >>
   qexistsl_tac [`src_data`,`dst_start`,`src_len`,`sum_op`,`copy_start`,`copy_end`,`before_restore`] >>
-  asm_simp_tac bool_ss [] >> first_assum ACCEPT_TAC
+  RULE_ASSUM_TAC BETA_RULE >> fs[] >> metis_tac[]
+QED
+
+Triviality restore_extend_word_copy_body_positions:
+  compile_word_copy_loop_base src dst cnt LocMemory LocCode ctor imm st = (out,st') /\
+  compile_ptr_store ctor imm LocCode len_dst len_value st' = ((),stored) /\
+  compile_state_ok st /\
+  closing.bb_label = st'.cs_current_bb /\
+  MEM writer (added_insts st st') /\ is_pointer_preserving_op writer.inst_opcode /\
+  MEM v writer.inst_outputs /\ v <> STRING #"%"
+    (toString st.cs_next_var) /\
+  (!x. MEM (Var x) [src;dst;cnt;len_dst;len_value] \/ imm = SOME (Var x) ==>
+       not_fresh_at st x) /\
+  ^restore_copy_cut fn closing r v st stored ==>
+  ^restore_live_positions fn closing r v
+Proof
+  BETA_TAC >> strip_tac >>
+  `peak_copy_step st st'` by metis_tac[peak_extend_word_copy_step] >>
+  `not_fresh_at st' v` by metis_tac[peak_copy_output_interval] >>
+  `Var v <> src /\ Var v <> dst /\ Var v <> cnt /\ imm <> SOME (Var v) /\
+    Var v <> len_dst /\ Var v <> len_value` by
+    (qpat_assum `!x. MEM (Var x) _ \/ _ ==> _` (qspec_then `v` mp_tac) >> simp[MEM]) >>
+  `cs_extends st st' /\ cs_extends st' stored` by
+    (fs[peak_copy_step_def,peak_emit_step_def] >>
+     metis_tac[ci_mono_compile_ptr_store,ci_mono_def,pairTheory.SND]) >>
+  `fn_has_code st st' fn` by metis_tac[fn_has_code_split] >>
+  `!i. MEM i (added_insts st' stored) ==> ~MEM (Var v) i.inst_operands` by
+    metis_tac[restore_ptr_store_skips_allocated_name] >>
+  `added_insts st stored = added_insts st st' ++ added_insts st' stored` by
+    metis_tac[added_insts_append] >>
+  MATCH_MP_TAC (BETA_RULE (Q.INST [`st` |-> `st`,`st'` |-> `st'`,
+    `writer` |-> `writer`,`src` |-> `src`,`dst` |-> `dst`,`cnt` |-> `cnt`,
+    `ctor` |-> `ctor`,`imm` |-> `imm`,`out` |-> `out`] restore_word_copy_body_live)) >>
+  asm_simp_tac bool_ss [] >> rpt strip_tac >>
+  qpat_assum `added_insts st stored = _` (fn eq =>
+    qpat_assum `!i. MEM i (fn_insts fn) /\ MEM (Var v) i.inst_operands ==> _`
+      (drule_all_then (strip_assume_tac o REWRITE_RULE [eq,MEM_APPEND]))) >>
+  metis_tac[]
+QED
+
+Theorem restore_extend_length_store_positions:
+  compile_ptr_store ctor imm loc dst value st = ((),st') /\
+  (!x. MEM (Var x) [dst;value] \/ imm = SOME (Var x) ==> not_fresh_at st x) /\
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks st')) /\
+  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+  ^restore_copy_cut fn closing r v st st' ==>
+  inl_restore_redefined_before_use fn closing r {v}
+Proof
+  BETA_TAC >> strip_tac >>
+  Cases_on `loc` >> Cases_on `ctor` >> Cases_on `imm` >>
+  gvs[compile_ptr_store_def,compile_imm_store_word_def] >>
+  TRY (qpat_x_assum `emit_void _ _ _ = _` (strip_assume_tac o REWRITE_RULE [emit_void_eq]) >>
+       gvs[not_fresh_at_def]) >>
+  qpat_x_assum `comp_bind _ _ _ = _` mp_tac >>
+  simp[comp_bind_def] >> pairarg_tac >> strip_tac >> gvs[] >>
+  rename1 `emit_op ADD [ib;dst] st = (addr,mid)` >>
+  `cs_extends mid st'` by metis_tac[ci_mono_emit_void,ci_mono_def,pairTheory.SND] >>
+  RULE_ASSUM_TAC BETA_RULE >>
+  restore_extend_prefix_tac `st'` `st` `mid` >>
+  qpat_x_assum `emit_void ISTORE _ _ = _` (strip_assume_tac o REWRITE_RULE [emit_void_eq]) >>
+  gvs[not_fresh_at_def]
+QED
+
+Triviality restore_extend_store_cut:
+  compile_ptr_store ctor imm loc dst value mid = ((),st') /\ peak_copy_step st mid /\
+  (!x. MEM (Var x) [dst;value] \/ imm = SOME (Var x) ==> not_fresh_at st x) /\
+  (!i. ~not_fresh_at mid v /\ MEM i (added_insts st mid) ==> ~MEM (Var v) i.inst_operands) /\
+  ^restore_copy_cut fn closing r v st st' ==>
+  (not_fresh_at mid v /\ ^restore_copy_cut fn closing r v st mid) \/
+  (~not_fresh_at mid v /\ ^restore_copy_cut fn closing r v mid st')
+Proof
+  BETA_TAC >> strip_tac >>
+  `compile_state_ok mid` by fs[peak_copy_step_def,peak_emit_step_def] >>
+  `peak_copy_step mid st'` by metis_tac[cj 2 peak_copy_ptr_actions,peak_copy_action_result] >>
+  mp_tac (BETA_RULE (Q.INST [`mid` |-> `mid`] restore_copy_cut_split_steps)) >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  Cases_on `not_fresh_at mid v`
+  >- (`!i. MEM i (added_insts mid st') ==> ~MEM (Var v) i.inst_operands` by
+       (mp_tac (Q.INST [`st` |-> `mid`] restore_ptr_store_skips_allocated_name) >>
+        impl_tac >- (asm_simp_tac bool_ss [] >>
+          fs[peak_copy_step_def,MEM] >> metis_tac[not_fresh_at_mono]) >> simp[]) >>
+      disj1_tac >> asm_simp_tac bool_ss [] >> metis_tac[]) >>
+  disj2_tac >> asm_simp_tac bool_ss [] >> metis_tac[]
+QED
+
+Theorem restore_extend_word_copy_positions:
+  compile_word_copy_loop_base src dst cnt LocMemory LocCode ctor imm st = (out,st') /\
+  compile_ptr_store ctor imm LocCode len_dst len_value st' = ((),stored) /\
+  compile_state_ok st /\ closing.bb_label = st'.cs_current_bb /\
+  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+  MEM writer (added_insts st st') /\ is_pointer_preserving_op writer.inst_opcode /\
+  MEM v writer.inst_outputs /\
+  (!x. MEM (Var x) [src;dst;cnt;len_dst;len_value] \/ imm = SOME (Var x) ==>
+       not_fresh_at st x) /\
+  ^restore_copy_cut fn closing r v st stored ==>
+  ^restore_live_positions fn closing r v
+Proof
+  strip_tac >> Cases_on `v = STRING #"%" (toString st.cs_next_var)`
+  >- (`peak_copy_step st st'` by metis_tac[peak_extend_word_copy_step] >>
+      `not_fresh_at st' v /\ ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks st'))` by
+        metis_tac[peak_copy_output_interval,peak_copy_step_def,peak_emit_step_def,
+          externalEntryShapeTheory.compile_state_ok_all_blocks_distinct] >>
+      mp_tac (Q.INST [`mid` |-> `st'`,`st'` |-> `stored`,`loc` |-> `LocCode`,
+        `dst` |-> `len_dst`,`value` |-> `len_value`] restore_extend_store_cut) >>
+      impl_tac >- (asm_simp_tac bool_ss [] >> metis_tac[MEM]) >>
+      asm_simp_tac bool_ss [] >> strip_tac >>
+      `inl_restore_redefined_before_use fn closing r {v}` by
+        (mp_tac (BETA_RULE restore_extend_word_copy_counter) >>
+         asm_simp_tac bool_ss [] >> metis_tac[]) >>
+      mp_tac (BETA_RULE restore_live_positions_from_redefinition) >>
+      asm_simp_tac bool_ss []) >>
+  mp_tac restore_extend_word_copy_body_positions >> asm_simp_tac bool_ss [] >> metis_tac[]
+QED
+
+Triviality restore_extend_slot_transfer:
+  compile_copy_elements_to_slots ce src dst elem cnt tr st = ((),mid) /\
+  compile_ptr_store ctor imm (if tr then LocTransient else LocStorage) len_dst value mid = ((),st') /\
+  compile_state_ok st /\
+  (!x. MEM (Var x) [src;dst;cnt;len_dst;value] \/ imm = SOME (Var x) ==> not_fresh_at st x) /\
+  ^restore_copy_cut fn closing r v st st' ==>
+  compile_state_ok mid /\ ^restore_copy_cut fn closing r v st mid
+Proof
+  BETA_TAC >> strip_tac >>
+  `peak_copy_step st mid` by metis_tac[cj 2 peak_store_slots_helper_steps,pairTheory.SND] >>
+  `not_fresh_at mid v` by (Cases_on `tr` >> gvs[compile_ptr_store_def,emit_void_eq,not_fresh_at_def]) >>
+  `compile_state_ok mid` by fs[peak_copy_step_def,peak_emit_step_def] >>
+  mp_tac (BETA_RULE (Q.INST [`dst` |-> `len_dst`,`loc` |-> `if tr then LocTransient else LocStorage`]
+    restore_extend_store_cut)) >>
+  impl_tac >- (asm_simp_tac bool_ss [] >> metis_tac[MEM]) >> fs[] >> metis_tac[]
+QED
+
+Triviality restore_extend_memory_transfer:
+  ^restore_extend_transfer ce LocMemory elem src dst len st mid /\
+  compile_ptr_store ctor imm LocMemory len_dst value mid = ((),st') /\
+  (!x. MEM (Var x) [len] ==> not_fresh_at st x) /\
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks st')) /\
+  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+  ^restore_copy_cut fn closing r v st st' ==>
+  ^restore_live_positions fn closing r v
+Proof
+  BETA_TAC >> simp_tac (srw_ss ()) [comp_bind_def] >> strip_tac >>
+  Cases_on `emit_op MUL [len;Lit (n2w (elem_size_in_location ce LocMemory elem))] st` >> gvs[LET_THM] >>
+  rename1 `emit_op MUL _ st = (bytes,counted)` >>
+  `cs_extends counted st'` by
+    metis_tac[ci_mono_compile_ptr_store,ci_mono_emit_void,ci_mono_def,
+      compile_copy_memory_dynamic_def,cs_extends_trans,pairTheory.SND] >>
+  mp_tac (BETA_RULE restore_live_positions_from_redefinition) >> disch_then irule >>
+  restore_extend_prefix_tac `st'` `st` `counted` >>
+  gvs[compile_ptr_store_def,compile_copy_memory_dynamic_def,emit_void_eq,not_fresh_at_def]
+QED
+
+Theorem restore_extend_noncode_transfer:
+  loc <> LocCode /\ ^restore_extend_transfer ce loc elem src dst len st mid /\
+  compile_ptr_store ce.ce_is_ctor ce.ce_imm_alloca loc len_dst value mid = ((),st') /\
+  compile_state_ok st /\ compile_state_ok st' /\
+  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+  (!x. MEM (Var x) [src;dst;len;len_dst;value] \/ ce.ce_imm_alloca = SOME (Var x) ==>
+       not_fresh_at st x) /\
+  ^restore_copy_cut fn closing r v st st' ==>
+  ^restore_live_positions fn closing r v \/
+  ?tr. compile_copy_elements_to_slots ce src dst elem len tr st = ((),mid) /\
+       compile_state_ok mid /\ ^restore_copy_cut fn closing r v st mid
+Proof
+  BETA_TAC >> strip_tac >> Cases_on `loc` >> gvs[]
+  >- (disj1_tac >> mp_tac (BETA_RULE (Q.INST [`ctor` |-> `ce.ce_is_ctor`,`imm` |-> `ce.ce_imm_alloca`] restore_extend_memory_transfer)) >>
+      asm_simp_tac (srw_ss ()) [] >>
+      metis_tac[externalEntryShapeTheory.compile_state_ok_all_blocks_distinct])
+  >- (disj2_tac >> qexists_tac `F` >> simp[] >>
+      mp_tac (BETA_RULE (Q.INST [`tr` |-> `F`,`cnt` |-> `len`,`ctor` |-> `ce.ce_is_ctor`,`imm` |-> `ce.ce_imm_alloca`] restore_extend_slot_transfer)) >>
+      asm_simp_tac (srw_ss ()) [] >> metis_tac[])
+  >- (disj2_tac >> qexists_tac `T` >> simp[] >>
+      mp_tac (BETA_RULE (Q.INST [`tr` |-> `T`,`cnt` |-> `len`,`ctor` |-> `ce.ce_is_ctor`,`imm` |-> `ce.ce_imm_alloca`] restore_extend_slot_transfer)) >>
+      asm_simp_tac (srw_ss ()) [] >> metis_tac[]) >>
+  gvs[compile_ptr_store_def,emit_void_eq,not_fresh_at_def]
 QED
 
 (* Instance (3), temporary text for assembly.
