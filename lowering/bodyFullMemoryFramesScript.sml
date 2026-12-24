@@ -335,7 +335,8 @@ Resume body_full_alloc_buffer_path[path]:
   simp[Abbr `inst`,mk_inst_def,is_terminator_def,run_inst_seq_def,
     run_inst_seq_mem_ok_def,inst_mem_below_frontier_def,inst_dload_in_section_def,
     source_memory_write_ranges_def,source_memory_read_ranges_def] >>
-  disch_then irule >> rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+  disch_then irule >> strip_tac >> rpt gen_tac >> strip_tac >>
+      `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
   qpat_x_assum `[_] = _ ++ _` (mp_tac o SYM) >>
   simp[APPEND_EQ_SING] >> strip_tac >> simp[Abbr `inst`,mk_inst_def]
 QED

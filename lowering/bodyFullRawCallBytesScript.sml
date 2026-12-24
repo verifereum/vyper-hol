@@ -285,11 +285,12 @@ Resume raw_call_bytes_success_full_path[path]:
     suffices_by simp[mk_inst_def] >>
   `(ctx_has_dalloca ctx ==>
      !pre i post u. code = pre ++ i::post /\
-       run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
+       run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
     (`EVERY (\i. i.inst_opcode <> DALLOCA) code` by simp[mk_inst_def] >>
      rpt strip_tac >>
      `MEM i code` by simp[] >>
-     irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+     `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      qpat_assum `EVERY _ code` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
      disch_then drule >> simp[]) >>
   irule run_inst_seq_gas_origin_ptr_path >>

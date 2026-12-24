@@ -397,8 +397,8 @@ Proof
   drule_all calldata_element_setup_reentry >> strip_tac >>
   drule calldata_element_setup_opcodes >> strip_tac >>
   irule safeSequenceTheory.frag_exec_mem_run_inst_seq >> fs[inst_extends_def] >> conj_tac
-  >- (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
-      qpat_x_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _` mp_tac >> simp[]) >>
+  >- (rpt disch_tac >> rpt gen_tac >> strip_tac >>
+      fs[EVERY_APPEND, dalloca_no_wrap_non_dalloca]) >>
   conj_tac
   >- (pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >>
       ho_match_mp_tac (GEN_ALL calldata_element_setup_prefix_safe) >>

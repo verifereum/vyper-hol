@@ -169,10 +169,6 @@ Proof
     fs[EVERY_MEM] >>
   `run_inst_seq_mem_ok (emitted_insts sa sb) s` by
     (irule run_inst_seq_mem_ok_every >> fs[EVERY_MEM]) >>
-  `ctx_has_dalloca ctx ==> !pre i post v. emitted_insts sa sb = pre ++ i::post /\
-      run_inst_seq pre s = OK v ==> dalloca_no_wrap i v` by
-    (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
-     `MEM i (emitted_insts sa sb)` by fs[MEM_APPEND] >> fs[EVERY_MEM]) >>
   `!x. not_fresh_at sa x ==> FLOOKUP tu.t_var x = FLOOKUP tn.t_var x` by
     (rpt strip_tac >>
      qpat_assum `inst_seq_ptr F ARB 0 ctx func PG G tn _ s Gu tu`
@@ -195,8 +191,9 @@ Proof
   simp[] >> qexists_tac `sa` >>
   `sb.cs_current_bb = sa.cs_current_bb` by fs[same_blocks_def] >>
   simp[] >>
-  conj_tac >- (rpt strip_tac >> first_x_assum irule >>
-    simp[] >> qexistsl_tac [`post`,`pre`] >> pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >> simp[]) >>
+  conj_tac
+  >- (rpt strip_tac >> fs[EVERY_APPEND, unitTransformDefsTheory.dalloca_no_wrap_def,
+                           memSafeRunTheory.dalloca_size_bound_def]) >>
   irule inst_seq_ptr_lower_bound_transport >> simp[] >> qexists_tac `0` >> simp[]
 QED
 

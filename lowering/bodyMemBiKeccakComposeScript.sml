@@ -139,9 +139,10 @@ Proof
           arithmeticTheory.SUB_PLUS]) >>
   `(ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre i post u. emitted_insts sm sb = pre ++ i::post /\
-      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
+      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
     (rpt strip_tac >>
-     fs[EVERY_APPEND, unitTransformDefsTheory.dalloca_no_wrap_def]) >>
+     fs[EVERY_APPEND, unitTransformDefsTheory.dalloca_no_wrap_def, memSafeRunTheory.dalloca_size_bound_def]) >>
   `(?bb rest. lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
       DROP s.vs_inst_idx bb.bb_instructions = emitted_insts sm sb ++ rest) /\
     s.vs_inst_idx + LENGTH (emitted_insts sm sb) = LENGTH sb.cs_current_insts` by

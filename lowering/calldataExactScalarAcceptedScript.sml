@@ -148,11 +148,16 @@ Proof
   drule calldataWordLeafTheory.calldata_word_opcodes >> strip_tac >>
   `(ctx_has_dalloca ctx ==> !pre i post u.
       emitted_insts st last = pre ++ i::post /\ run_inst_seq pre initial = OK u ==>
-      unitTransformDefs$dalloca_no_wrap i u)` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
-     Cases_on `i.inst_opcode = DALLOCA` >> simp[] >>
-     qpat_assum `EVERY (\i. abi_decoder_reentry_opcode i.inst_opcode) _` mp_tac >>
-     simp[EVERY_APPEND, abi_decoder_reentry_opcode_def]) >>
+      unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==>
+        memSafeRun$dalloca_size_bound i u))` by
+    (rpt strip_tac >>
+     `i.inst_opcode <> DALLOCA` by
+       (Cases_on `i.inst_opcode = DALLOCA` >> simp[] >>
+        qpat_assum `EVERY (\i. abi_decoder_reentry_opcode i.inst_opcode) _` mp_tac >>
+        simp[EVERY_APPEND, abi_decoder_reentry_opcode_def]) >>
+     simp[memSafeRunTheory.dalloca_no_wrap_non_dalloca,
+          memSafeRunTheory.dalloca_size_bound_non_dalloca]) >>
   `frag_exec_mem ctx st last (\s. s = initial) (\v. v = s') (\r. F)` by
     (irule safeSequenceTheory.frag_exec_mem_run_inst_seq >>
      rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,

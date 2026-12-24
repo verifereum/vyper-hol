@@ -72,12 +72,17 @@ Proof
    run_inst_seq_mem_ok (emitted_insts sa sb) s` by suspend "memory" >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
       i.inst_opcode <> GAS) (emitted_insts sa sb)` by fs[EVERY_MEM] >>
-  `(ctx_has_dalloca ctx ==>
-     !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-       run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
+  `EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts sa sb)` by
+    fs[EVERY_MEM] >>
+  `ptrDiscipline$ctx_has_dalloca ctx ==>
+    !pre i post u. (emitted_insts sa sb) = pre ++ i::post /\
+      run_inst_seq pre s = OK u ==>
+      unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==>
+        memSafeRun$dalloca_size_bound i u)` by
     (rpt strip_tac >>
-     `MEM i (emitted_insts sa sb)` by simp[] >>
-     irule dalloca_no_wrap_non_dalloca >> fs[EVERY_MEM]) >>
+     `MEM i (emitted_insts sa sb)` by simp[listTheory.MEM_APPEND] >>
+     drule_all memSafeRunTheory.non_dalloca_list_alloc_checks >> simp[]) >>
   drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_abort_origin_ptr_cursor) >> strip_tac >>
   qexistsl_tac [`u`, `j`, `Gf`, `tf`] >>
   conj_tac >- first_assum ACCEPT_TAC >> conj_tac

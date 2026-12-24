@@ -74,15 +74,7 @@ Proof
   drule buffer_store_bytestring_shape >> strip_tac >>
   `compile_store_memory ce src dst dst_ty dst_ty sa = ((),sb)` by
     simp[compile_store_memory_def, is_bytestring_word_type] >>
-  drule aggregate_store_memory_straight >> gvs[same_blocks_def] >>
-  rpt strip_tac >>
-  irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
-  `MEM i (emitted_insts sa sb)` by
-    (qpat_assum `emitted_insts sa sb = _`
-       (fn th => pure_once_rewrite_tac[th]) >> simp[]) >>
-  qpat_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _`
-    (mp_tac o REWRITE_RULE [listTheory.EVERY_MEM]) >>
-  disch_then drule >> simp[]
+  drule aggregate_store_memory_straight >> gvs[same_blocks_def]
 QED
 
 Theorem normalize_word_straight[local]:
@@ -134,15 +126,7 @@ Proof
             comp_bind_def, comp_ignore_bind_def, comp_return_def,
             emitted_insts_def, rich_listTheory.DROP_APPEND1, mk_inst_def,
             is_terminator_def] >>
-      irule typed_bytes_child_seq_cont >> simp[] >> qexists_tac `sa` >> simp[] >>
-      rpt strip_tac >>
-      irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
-      `MEM i (emitted_insts sa sb)` by
-        (qpat_assum `emitted_insts sa sb = _`
-           (fn th => pure_once_rewrite_tac[th]) >> simp[]) >>
-      qpat_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _`
-        (mp_tac o REWRITE_RULE [listTheory.EVERY_MEM]) >>
-      disch_then drule >> simp[]) >>
+      irule typed_bytes_child_seq_cont >> simp[] >> qexists_tac `sa` >> simp[]) >>
   conj_tac
   >- (drule_all val_in_memory_word_type >>
       simp[mem_word_at_eq_mload] >> strip_tac >>

@@ -570,8 +570,8 @@ Resume slice_memory_tail_full_mods[mcopy_checked]:
      simp[] >>
      simp[Abbr `offset_inst`,Abbr `copy_inst`,Abbr `store_inst`,
        venomInstTheory.mk_inst_def,venomInstTheory.is_terminator_def] >>
-     rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
-     rename1 `ins.inst_opcode <> DALLOCA` >>
+     rpt strip_tac >> rename1 `_ = _ ++ [ins] ++ _` >>
+     `ins.inst_opcode <> DALLOCA` suffices_by simp[] >>
      qpat_assum `_ = _ ++ [ins] ++ _`
        (mp_tac o Q.AP_TERM `\code. MEM ins code`) >>
      simp[] >> disch_then (REPEAT_TCL DISJ_CASES_THEN SUBST1_TAC) >> simp[]) >>

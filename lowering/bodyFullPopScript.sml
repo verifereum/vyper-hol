@@ -953,11 +953,12 @@ Proof
          [mk_inst id MLOAD [Var p] [x0];
           mk_inst (id+1) ISZERO [Var x0] [x1];
           mk_inst (id+2) ISZERO [Var x1] [x2]] = pre ++ i::post /\
-         run_inst_seq pre s = OK u ==> dalloca_no_wrap i u)` by
+         run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+         (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
        (rpt strip_tac >>
         qpat_x_assum `_ = _ ++ i::_` (mp_tac o Q.AP_TERM `MEM i`) >>
         simp[] >> disch_then (REPEAT_TCL DISJ_CASES_THEN SUBST1_TAC) >>
-        simp[dalloca_no_wrap_def,mk_inst_def]) >>
+        simp[dalloca_no_wrap_def,memSafeRunTheory.dalloca_size_bound_def,mk_inst_def]) >>
      qpat_assum `!D. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
        (qspec_then `D` assume_tac) >>
      drule_all run_inst_seq_gas_origin_ptr_path >>
@@ -1358,12 +1359,13 @@ Proof
        (Cases_on `tr` >> simp[Abbr `prefix`,mk_inst_def,is_terminator_def]) >>
      `(ctx_has_dalloca ctx ==> !pre i post u.
          prefix = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
-         dalloca_no_wrap i u)` by
+         dalloca_no_wrap i u /\
+         (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
        (rpt strip_tac >>
         qpat_x_assum `_ = _ ++ i::_` (mp_tac o Q.AP_TERM `MEM i`) >>
         Cases_on `tr` >> simp[Abbr `prefix`] >>
         disch_then (REPEAT_TCL DISJ_CASES_THEN SUBST1_TAC) >>
-        simp[dalloca_no_wrap_def,mk_inst_def]) >>
+        simp[dalloca_no_wrap_def,memSafeRunTheory.dalloca_size_bound_def,mk_inst_def]) >>
      qpat_assum `!D. inst_seq_ptr F _ _ _ _ _ _ _ prefix _ _ _`
        (qspec_then `D` assume_tac) >>
      drule_all run_inst_seq_gas_origin_ptr_path >>
@@ -2642,12 +2644,13 @@ Resume pop_vv_full_of_target[memory_suffix]:
      `(ctx_has_dalloca ctx ==> !pre i post u.
          memory_pop_insts (Var hdr_var) sm.cs_next_id
            (type_memory_bytes cenv ann) x0 x1 x2 x3 x4 x5 x6 = pre ++ i::post /\
-         run_inst_seq pre t = OK u ==> dalloca_no_wrap i u)` by
+         run_inst_seq pre t = OK u ==> dalloca_no_wrap i u /\
+         (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
        (rpt strip_tac >>
         qpat_x_assum `_ = _ ++ i::_` (mp_tac o Q.AP_TERM `MEM i`) >>
         simp[memory_pop_insts_def] >>
         disch_then (REPEAT_TCL DISJ_CASES_THEN SUBST1_TAC) >>
-        simp[dalloca_no_wrap_def,mk_inst_def]) >>
+        simp[dalloca_no_wrap_def,memSafeRunTheory.dalloca_size_bound_def,mk_inst_def]) >>
      qpat_assum `!D. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
        (qspec_then `D` assume_tac) >>
      drule_all run_inst_seq_gas_origin_ptr_path >>
@@ -3233,12 +3236,13 @@ Resume pop_full_storage_static_path[prefix]:
      `isPREFIX prefix (DROP s.vs_inst_idx bb.bb_instructions)` by metis_tac[] >>
      `(ctx_has_dalloca ctx ==> !pre i post u.
          prefix = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
-         dalloca_no_wrap i u)` by
+         dalloca_no_wrap i u /\
+         (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
        (rpt strip_tac >>
         qpat_x_assum `_ = _ ++ i::_` (mp_tac o Q.AP_TERM `MEM i`) >>
         Cases_on `tr` >> simp[Abbr `prefix`,Abbr `load`,Abbr `chunk`] >>
         disch_then (REPEAT_TCL DISJ_CASES_THEN SUBST1_TAC) >>
-        simp[dalloca_no_wrap_def,mk_inst_def]) >>
+        simp[dalloca_no_wrap_def,memSafeRunTheory.dalloca_size_bound_def,mk_inst_def]) >>
      drule_all run_inst_seq_gas_origin_ptr_path >>
      Cases_on `tr` >> simp[Abbr `prefix`,Abbr `load`,Abbr `chunk`,mk_inst_def,
        nested_pop_suffix_def]) >>
@@ -3631,12 +3635,13 @@ Resume pop_vv_full_of_target[storage_positive]:
      `(ctx_has_dalloca ctx ==> !pre i post u.
          nested_pop_suffix rb0 tr sm.cs_next_id (type_slot_size etv)
            x0 x1 x2 x3 x4 x5 x6 = pre ++ i::post /\
-         run_inst_seq pre t = OK u ==> dalloca_no_wrap i u)` by
+         run_inst_seq pre t = OK u ==> dalloca_no_wrap i u /\
+         (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
        (rpt strip_tac >>
         qpat_x_assum `_ = _ ++ i::_` (mp_tac o Q.AP_TERM `MEM i`) >>
         Cases_on `tr` >> simp[nested_pop_suffix_def] >>
         disch_then (REPEAT_TCL DISJ_CASES_THEN SUBST1_TAC) >>
-        simp[dalloca_no_wrap_def,mk_inst_def]) >>
+        simp[dalloca_no_wrap_def,memSafeRunTheory.dalloca_size_bound_def,mk_inst_def]) >>
      qpat_assum `!D. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
        (qspec_then `D` assume_tac) >>
      drule_all run_inst_seq_gas_origin_ptr_path >>

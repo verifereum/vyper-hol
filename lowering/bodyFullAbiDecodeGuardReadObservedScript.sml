@@ -151,9 +151,10 @@ Proof
     metis_tac[bodyFullAbiDecodeClampMemoryTheory.abi_decode_scalar_seq_mem_ok] >>
   `ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u` by
+      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
     (rpt strip_tac >>
-     irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+     `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      `MEM i (emitted_insts sa sb)` by simp[MEM_APPEND] >>
      drule_all bop_scalar_seq_outputs >>
      Cases_on `i.inst_opcode = DALLOCA` >> simp[]) >>
@@ -482,9 +483,10 @@ Proof
     suspend "load_memory" >>
   `ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre i post u. emitted_insts sa sc = pre ++ i::post /\
-      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u` by
+      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
     (rpt strip_tac >>
-     irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+     `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      `MEM i (emitted_insts sa sc)` by
        (qpat_assum `emitted_insts sa sc = pre ++ i::post`
           (fn th => pure_rewrite_tac[th]) >> simp[MEM_APPEND]) >>

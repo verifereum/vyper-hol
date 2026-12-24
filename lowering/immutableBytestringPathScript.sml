@@ -201,7 +201,7 @@ Resume body_assign_immutable_bytes_header_joint_fresh[join]:
     (irule bodyFullUnwrapRunTheory.emitted_origin_ptr_path >>
      conj_tac >-
        (strip_tac >> rpt gen_tac >> strip_tac >>
-        irule dalloca_no_wrap_non_dalloca >>
+        `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
         qpat_x_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _` mp_tac >>
         simp[EVERY_MEM]) >>
      qexistsl_tac [`emitted_insts sa sm`,`sa`] >>
@@ -399,8 +399,9 @@ Proof
   `lookup_block q.vs_current_bb func.fn_blocks = SOME bbH` by simp[] >>
   `(ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre i post u. [i0] = pre ++ i::post /\ run_inst_seq pre q = OK u ==>
-      unitTransformDefs$dalloca_no_wrap i u)` by
-    (rpt strip_tac >>
+      unitTransformDefs$dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (strip_tac >> rpt gen_tac >> strip_tac >>
      `MEM i [i0]` by
        (qpat_assum `[i0] = _` (fn th => pure_once_rewrite_tac [th]) >> simp[]) >>
      gvs[Abbr `i0`, mk_inst_def]) >>
@@ -679,8 +680,9 @@ Proof
   `lookup_block s0.vs_current_bb func.fn_blocks = SOME bbE` by simp[] >>
   `(ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre i post u. [i0] = pre ++ i::post /\ run_inst_seq pre s0 = OK u ==>
-      unitTransformDefs$dalloca_no_wrap i u)` by
-    (rpt strip_tac >>
+      unitTransformDefs$dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (strip_tac >> rpt gen_tac >> strip_tac >>
      `MEM i [i0]` by
        (qpat_assum `[i0] = _` (fn th => pure_once_rewrite_tac [th]) >> simp[]) >>
      gvs[Abbr `i0`, mk_inst_def]) >>

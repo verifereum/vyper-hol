@@ -44,7 +44,7 @@ Proof
   rewrite_tac[GSYM mk_inst_def] >>
   simp[inst_seq_ptr_def] >>
   conj_tac >-
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+    (rpt strip_tac >> `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      Cases_on `pre` >> gvs[mk_inst_def]) >>
   conj_tac
   >- (irule ptr_inst_ok_lower_bound_transport >> simp[] >> qexists_tac `0` >>

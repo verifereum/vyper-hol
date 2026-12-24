@@ -66,11 +66,6 @@ Proof
   mp_tac (Q.INST [`s` |-> `initial`, `t` |-> `prepared`, `P` |-> `\s. T`]
     (SPEC_ALL successful_sequence_endpoint)) >>
   simp[eval_op_inst_idx] >>
-  (impl_tac >-
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
-     qpat_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _` mp_tac >>
-     qpat_assum `emitted_insts st ready = _` SUBST1_TAC >>
-     simp[EVERY_APPEND])) >>
   strip_tac >>
   qexists_tac `prepared with vs_inst_idx := LENGTH ready.cs_current_insts` >>
   fs[eval_op_inst_idx, fresh_vars_wrt_def]

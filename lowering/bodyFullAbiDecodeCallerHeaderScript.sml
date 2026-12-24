@@ -95,7 +95,7 @@ Proof
        fragGasOriginPtrLoopTheory.emitted_origin_ptr_path) >>
      (impl_tac >-
         (simp[mk_inst_def, is_terminator_def] >> rpt strip_tac >>
-         irule dalloca_no_wrap_non_dalloca >>
+         `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
          qpat_assum `[_] = pre ++ [i] ++ post` (mp_tac o Q.AP_TERM `MEM i`) >>
          simp[MEM_APPEND] >> strip_tac >> simp[])) >>
      qpat_assum `t.vs_inst_idx = LENGTH sb.cs_current_insts`

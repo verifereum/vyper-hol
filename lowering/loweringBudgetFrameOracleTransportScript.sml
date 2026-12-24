@@ -267,5 +267,5 @@ Proof
   simp[mem_safe_step_non_invoke, memory_checks_outcomes_update,
        inst_mem_below_frontiers_def, read_ranges_outcomes_update,
        write_ranges_outcomes_update, dalloca_no_wrap_def,
-       operand_outcomes_update]
+       dalloca_size_bound_def, operand_outcomes_update]
 QED

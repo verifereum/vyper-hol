@@ -191,12 +191,13 @@ Proof
         strip_tac >> asm_rewrite_tac[]) >>
      `ctx_has_dalloca ctx ==> !pre i post u.
         emitted_insts sa c1 = pre ++ i::post /\
-        run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u` by
+        run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
        (rpt strip_tac >>
         `MEM i (emitted_insts sa c1)` by simp[MEM_APPEND] >>
         qpat_assum `emit_op ADD _ sa = _`
           (strip_assume_tac o MATCH_MP emitted_insts_emit_op) >>
-        fs[mk_inst_def, unitTransformDefsTheory.dalloca_no_wrap_def]) >>
+        fs[mk_inst_def, unitTransformDefsTheory.dalloca_no_wrap_def, memSafeRunTheory.dalloca_size_bound_def]) >>
      drule_all emitted_origin_ptr_path >>
      disch_then (qspec_then `explicit` mp_tac) >>
      simp[Abbr `s1`]) >>
@@ -311,12 +312,13 @@ Proof
         strip_tac >> asm_rewrite_tac[]) >>
      `ctx_has_dalloca ctx ==> !pre i post u.
         emitted_insts c2 sb = pre ++ i::post /\
-        run_inst_seq pre s2 = OK u ==> unitTransformDefs$dalloca_no_wrap i u` by
+        run_inst_seq pre s2 = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
        (rpt strip_tac >>
         `MEM i (emitted_insts c2 sb)` by simp[MEM_APPEND] >>
         qpat_assum `emit_op ADD _ c2 = _`
           (strip_assume_tac o MATCH_MP emitted_insts_emit_op) >>
-        fs[mk_inst_def, unitTransformDefsTheory.dalloca_no_wrap_def]) >>
+        fs[mk_inst_def, unitTransformDefsTheory.dalloca_no_wrap_def, memSafeRunTheory.dalloca_size_bound_def]) >>
      drule_all emitted_origin_ptr_path >>
      disch_then (qspec_then `explicit` mp_tac) >>
      simp[Abbr `s3`]) >>

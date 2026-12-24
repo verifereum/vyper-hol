@@ -229,10 +229,7 @@ Theorem u2s_memory_block_path[local]:
   EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
              i.inst_opcode <> GAS) code /\
   run_inst_seq_mem_ok code s /\
-  (ptrDiscipline$ctx_has_dalloca ctx ==>
-    !pre i post u. code = pre ++ i::post /\
-      run_inst_seq pre s = OK u ==>
-      unitTransformDefs$dalloca_no_wrap i u) /\
+  EVERY (\i. i.inst_opcode <> DALLOCA) code /\
   run_inst_seq code s = OK t /\ ~t.vs_halted /\
   t.vs_current_bb = s.vs_current_bb /\
   (j.inst_opcode = JMP \/ j.inst_opcode = JNZ) /\
@@ -247,6 +244,11 @@ Proof
     fs[EVERY_MEM] >>
   `FILTER (\i. i.inst_opcode = GAS) code = []` by
     fs[FILTER_EQ_NIL, EVERY_MEM] >>
+  `ctx_has_dalloca ctx ==> !pre i post u. code = pre ++ i::post /\
+    run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+    (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
+    (rpt strip_tac >> `MEM i code` by simp[listTheory.MEM_APPEND] >>
+     drule_all memSafeRunTheory.non_dalloca_list_alloc_checks >> simp[]) >>
   `gas_marked_path T ctx fn s 0
     (OK (t with vs_inst_idx := LENGTH pre + LENGTH code))` by
     (drule_all run_inst_seq_gas_path_mem >> simp[gas_marked_path_def]) >>
@@ -305,10 +307,7 @@ Theorem u2s_memory_block_history[local]:
   EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
              i.inst_opcode <> GAS /\ i.inst_opcode <> ALLOCA) code /\
   run_inst_seq_mem_ok code s /\
-  (ptrDiscipline$ctx_has_dalloca ctx ==>
-    !pre i post u. code = pre ++ i::post /\
-      run_inst_seq pre s = OK u ==>
-      unitTransformDefs$dalloca_no_wrap i u) /\
+  EVERY (\i. i.inst_opcode <> DALLOCA) code /\
   run_inst_seq code s = OK t /\
   ~t.vs_halted /\ t.vs_current_bb = s.vs_current_bb /\
   (j.inst_opcode = JMP \/ j.inst_opcode = JNZ) /\
@@ -352,11 +351,7 @@ Proof
      `pre` |-> `[]`, `code` |-> `TAKE 9 (u2s_body a buf n)`,
      `j` |-> `LAST (u2s_body a buf n)`] u2s_memory_block_history) >>
   simp[u2s_body_def, u2s_inst_def, mk_inst_def, is_terminator_def,
-       step_inst_base_opcode_eqs] >>
-  rpt strip_tac >>
-  qpat_x_assum `_ = _ ++ _`
-    (mp_tac o Q.AP_TERM `EVERY (\i. i.inst_opcode <> DALLOCA)`) >>
-  simp[]
+       step_inst_base_opcode_eqs]
 QED
 
 Theorem u2s_final_memory_path:
@@ -383,11 +378,7 @@ Proof
      `pre` |-> `[]`, `code` |-> `TAKE 4 (u2s_final a buf n)`,
      `j` |-> `LAST (u2s_final a buf n)`] u2s_memory_block_history) >>
   simp[u2s_final_def, u2s_inst_def, mk_inst_def, is_terminator_def,
-       step_inst_base_opcode_eqs] >>
-  rpt strip_tac >>
-  qpat_x_assum `_ = _ ++ _`
-    (mp_tac o Q.AP_TERM `EVERY (\i. i.inst_opcode <> DALLOCA)`) >>
-  simp[]
+       step_inst_base_opcode_eqs]
 QED
 
 Theorem u2s_zero_memory_path:
@@ -414,11 +405,7 @@ Proof
      `pre` |-> `[]`, `code` |-> `TAKE 6 (u2s_zero a buf n)`,
      `j` |-> `LAST (u2s_zero a buf n)`] u2s_memory_block_history) >>
   simp[u2s_zero_def, u2s_inst_def, mk_inst_def, is_terminator_def,
-       step_inst_base_opcode_eqs] >>
-  rpt strip_tac >>
-  qpat_x_assum `_ = _ ++ _`
-    (mp_tac o Q.AP_TERM `EVERY (\i. i.inst_opcode <> DALLOCA)`) >>
-  simp[]
+       step_inst_base_opcode_eqs]
 QED
 
 Theorem u2s_setup_memory_path:
@@ -443,11 +430,7 @@ Proof
      `code` |-> `TAKE 3 (u2s_setup a op buf)`,
      `j` |-> `LAST (u2s_setup a op buf)`] u2s_memory_block_history) >>
   simp[u2s_setup_def, u2s_inst_def, mk_inst_def, is_terminator_def,
-       step_inst_base_opcode_eqs] >>
-  rpt strip_tac >>
-  qpat_x_assum `_ = _ ++ _`
-    (mp_tac o Q.AP_TERM `EVERY (\i. i.inst_opcode <> DALLOCA)`) >>
-  simp[]
+       step_inst_base_opcode_eqs]
 QED
 
 Theorem u2s_check_memory_path:
@@ -471,11 +454,7 @@ Proof
     [`bb` |-> `<|bb_label := u2s_label a 0; bb_instructions := u2s_check a|>`,
      `pre` |-> `[]`, `code` |-> `TAKE 1 (u2s_check a)`,
      `j` |-> `LAST (u2s_check a)`] u2s_memory_block_history) >>
-  gvs[u2s_check_def, u2s_inst_def, mk_inst_def, is_terminator_def] >>
-  rpt strip_tac >>
-  qpat_x_assum `_ = _ ++ _`
-    (mp_tac o Q.AP_TERM `EVERY (\i. i.inst_opcode <> DALLOCA)`) >>
-  simp[]
+  gvs[u2s_check_def, u2s_inst_def, mk_inst_def, is_terminator_def]
 QED
 
 Theorem u2s_cond_memory_path:
@@ -499,9 +478,5 @@ Proof
     [`bb` |-> `<|bb_label := u2s_label a 1; bb_instructions := u2s_cond a|>`,
      `pre` |-> `[]`, `code` |-> `TAKE 1 (u2s_cond a)`,
      `j` |-> `LAST (u2s_cond a)`] u2s_memory_block_history) >>
-  gvs[u2s_cond_def, u2s_inst_def, mk_inst_def, is_terminator_def] >>
-  rpt strip_tac >>
-  qpat_x_assum `_ = _ ++ _`
-    (mp_tac o Q.AP_TERM `EVERY (\i. i.inst_opcode <> DALLOCA)`) >>
-  simp[]
+  gvs[u2s_cond_def, u2s_inst_def, mk_inst_def, is_terminator_def]
 QED

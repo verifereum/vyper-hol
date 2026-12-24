@@ -57,7 +57,8 @@ Theorem run_inst_seq_origin_ptr_lift:
   (ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre i post u. code = pre ++ i::post /\
       run_inst_seq pre s = OK u ==>
-      unitTransformDefs$dalloca_no_wrap i u) /\
+      unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)) /\
   allocas_from lo s /\
   inst_seq_ptr retaint D 0 ctx func PG G tn code s G' tn' /\
   run_inst_seq code s = OK t ==>

@@ -203,7 +203,9 @@ Resume place_static_copy_op_exit_mem[init]:
       [mk_inst id0 ASSIGN [Lit 0w] [cv]]` by simp[mk_inst_def, is_terminator_def] >>
   `ptrDiscipline$ctx_has_dalloca ctx ==>
      !pre i post u. [mk_inst id0 ASSIGN [Lit 0w] [cv]] = pre ++ i::post /\
-       run_inst_seq pre s0 = OK u ==> unitTransformDefs$dalloca_no_wrap i u` by
+       run_inst_seq pre s0 = OK u ==>
+       unitTransformDefs$dalloca_no_wrap i u /\
+       (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
     (rpt strip_tac >>
      `MEM i [mk_inst id0 ASSIGN [Lit 0w] [cv]]` by metis_tac[MEM_APPEND, MEM] >>
      gvs[mk_inst_def, memSafeRunTheory.dalloca_no_wrap_non_dalloca]) >>
@@ -269,7 +271,9 @@ Resume place_static_copy_op_exit_mem[test]:
       [mk_inst idh EQ [Var cv;cnt] [tv]]` by simp[mk_inst_def, is_terminator_def] >>
   `ptrDiscipline$ctx_has_dalloca ctx ==>
      !pre i post u. [mk_inst idh EQ [Var cv;cnt] [tv]] = pre ++ i::post /\
-       run_inst_seq pre r = OK u ==> unitTransformDefs$dalloca_no_wrap i u` by
+       run_inst_seq pre r = OK u ==>
+       unitTransformDefs$dalloca_no_wrap i u /\
+       (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
     (rpt strip_tac >>
      `MEM i [mk_inst idh EQ [Var cv;cnt] [tv]]` by metis_tac[MEM_APPEND, MEM] >>
      gvs[mk_inst_def, memSafeRunTheory.dalloca_no_wrap_non_dalloca]) >>
@@ -350,7 +354,9 @@ Resume place_static_copy_op_exit_mem[body]:
     simp[Abbr `code`, mk_inst_def, is_terminator_def] >>
   `ptrDiscipline$ctx_has_dalloca ctx ==>
      !pre i post u. code = pre ++ i::post /\
-       run_inst_seq pre q = OK u ==> unitTransformDefs$dalloca_no_wrap i u` by
+       run_inst_seq pre q = OK u ==>
+       unitTransformDefs$dalloca_no_wrap i u /\
+       (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
     (rpt strip_tac >>
      `MEM i code` by metis_tac[MEM_APPEND, MEM] >>
      fs[Abbr `code`, mk_inst_def, memSafeRunTheory.dalloca_no_wrap_non_dalloca]) >>

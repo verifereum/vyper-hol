@@ -50,10 +50,7 @@ Theorem constructor_terminal_mem_path:
     ~is_terminator i.inst_opcode) pre /\
   run_inst_seq pre s = OK mid /\
   step_inst_base (mk_inst id RETURN [dst; sz] []) mid = Halt final /\
-  (ptrDiscipline$ctx_has_dalloca ctx ==>
-    !before i post u. (pre ++ [mk_inst id RETURN [dst; sz] []]) = before ++ i::post /\
-      run_inst_seq before s = OK u ==>
-      unitTransformDefs$dalloca_no_wrap i u) /\
+  EVERY (\i. i.inst_opcode <> DALLOCA) pre /\
   run_inst_seq_mem_ok (pre ++ [mk_inst id RETURN [dst; sz] []]) s ==>
   ?final'. gas_path_mem ctx func s 0 (Halt final')
 Proof
@@ -66,13 +63,10 @@ Proof
     (fs[EVERY_MEM, LENGTH_NIL, FILTER_EQ_NIL] >> metis_tac[]) >>
   `ptrDiscipline$ctx_has_dalloca ctx ==>
    !before i post u. pre = before ++ i::post /\
-     run_inst_seq before s = OK u ==> dalloca_no_wrap i u` by
-    (strip_tac >> rpt gen_tac >> strip_tac >>
-     qpat_x_assum `ptrDiscipline$ctx_has_dalloca ctx ==> _` mp_tac >>
-     simp[] >>
-     disch_then (qspecl_then [`before`, `i`,
-       `post ++ [mk_inst id RETURN [dst; sz] []]`, `u`] irule) >>
-     simp[APPEND_ASSOC]) >>
+     run_inst_seq before s = OK u ==> dalloca_no_wrap i u /\
+     (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound i u)` by
+    (rpt strip_tac >> `MEM i pre` by simp[MEM_APPEND] >>
+     drule_all non_dalloca_list_alloc_checks >> simp[]) >>
   `gas_path_mem ctx func s (LENGTH (FILTER (\i. i.inst_opcode = GAS) pre))
      (OK (mid with vs_inst_idx := s.vs_inst_idx + LENGTH pre))` by
     (irule run_inst_seq_gas_path_mem >> metis_tac[]) >>
@@ -139,21 +133,9 @@ Proof
     (`run_inst_seq [mk_inst id RETURN [dst;szop] []] mid = Halt final` by
        metis_tac[run_inst_seq_append] >>
      fs[run_inst_seq_def, AllCaseEqs()]) >>
-  `EVERY (\i. i.inst_opcode <> DALLOCA)
-     (pre ++ [mk_inst id RETURN [dst;szop] []])` by
-    (simp[EVERY_APPEND, mk_inst_def] >>
-     simp[EVERY_MEM] >> rpt strip_tac >>
+  `EVERY (\i. i.inst_opcode <> DALLOCA) pre` by
+    (simp[EVERY_MEM] >> rpt strip_tac >>
      qpat_assum `EVERY (\i. MEM i.inst_opcode _) pre`
-       (qspec_then `i` mp_tac o REWRITE_RULE[EVERY_MEM]) >> simp[]) >>
-  `ptrDiscipline$ctx_has_dalloca ctx ==>
-     !before i post u.
-       pre ++ [mk_inst id RETURN [dst;szop] []] = before ++ i::post /\
-       run_inst_seq before s = OK u ==> dalloca_no_wrap i u` by
-    (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
-     `MEM i (pre ++ [mk_inst id RETURN [dst;szop] []])` by
-       (qpat_assum `pre ++ [_] = _` (once_rewrite_tac o single) >>
-        simp[MEM_APPEND]) >>
-     qpat_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _`
        (qspec_then `i` mp_tac o REWRITE_RULE[EVERY_MEM]) >> simp[]) >>
   irule constructor_terminal_mem_path >> metis_tac[]
 QED
@@ -215,7 +197,8 @@ Proof
        !before i post v.
          [mk_inst st_exit.cs_next_id TSTORE [Lit (n2w nkey); Lit 0w] []] =
            before ++ i::post /\ run_inst_seq before s = OK v ==>
-         dalloca_no_wrap i v` by
+         dalloca_no_wrap i v /\
+         (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound i v)` by
         (rpt strip_tac >> Cases_on `before` >>
          gvs[mk_inst_def, dalloca_no_wrap_non_dalloca]) >>
       drule_all run_inst_seq_gas_path_mem >>
