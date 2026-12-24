@@ -29,7 +29,7 @@
  *)
 Theory o2DriverOwedRows
 Ancestors
-  e2eDeployModsDefs[qualified,ignore_grammar] e2eEntry[qualified,ignore_grammar]
+  o2ScheduleSupplyScratch e2eDeployModsDefs[qualified,ignore_grammar] e2eEntry[qualified,ignore_grammar]
   compileUnit[qualified,ignore_grammar] vyperTypeContract[qualified,ignore_grammar]
   e2eModsDefs[qualified,ignore_grammar] immSectionDead o2PipelineStatements o2PolicySpec o2FnRowCheck o2PassContract o1PassContract
   o2UnitShapeDefs unitShapeDefs fnScheduleRowContract functionInlinerFuel
@@ -381,7 +381,19 @@ QED
 (* ===== 7. Positions 38 to 56, whole context ===== *)
 
 (* One source state v for every D, as the driver asks.  The row at 56 needs
-   the live end strictly below the initial fmp, the driver's own condition. *)
+   the live end strictly below the initial fmp, the driver's own condition.
+   The names pair is walk_callee_first's (o1PipelineCompose), at the pre-walk
+   output pre and fcg_postorder (fcg_analyze pre.cu_context) entry: the names
+   are distinct with no premise (fcg_postorder_all_distinct), and they are the
+   pruned context's from ctx_wf pre.cu_context, wf_invoke_targets of the prune
+   and reachable_fcg_acyclic, which the successful run checks
+   (ps_require_acyclic_calls).  o2_walk_stages_idle_fwd (o2IdleFwdDriver)
+   takes both at stage 0 = the pruned context, and its ctx_fn_names (stage k)
+   conclusion moves the second to stage 37.
+   o2_stretch_steps is o2_stretch_steps_from_schedule, from observed_steps in
+   o2_schedule_stages_supply (both o2ScheduleSupplyScratch, admitted), from
+   chain_facts_at.  o2_walk_stages_idle_fwd picks its own stage and does not
+   conclude observed_steps yet; the driver needs it there. *)
 Theorem o2_context_stage_37_56:
   (!k. 37 <= k /\ k < 56 ==>
      ctx_pass_stage rpolicy (EL k o2_fn_passes)
@@ -391,6 +403,8 @@ Theorem o2_context_stage_37_56:
      o1_ctx_shape_at ShapeO2 (stage k) /\
      EVERY (o2_fn_row_no_djmp k) (stage k).ctx_functions /\
      ctx_labels_bound (stage k) w.vs_labels) /\
+  ALL_DISTINCT names /\ (!n. MEM n names <=> MEM n (ctx_fn_names (stage 37))) /\
+  o2_stretch_steps rpolicy stage /\
   callee_first names (stage 37).ctx_functions /\
   o1_run_state_ok w /\ LENGTH w.vs_call_ctx.cc_calldata < dimword (:256) /\
   fmp_variant_room (SOME fmp) (stage 56) w ==>

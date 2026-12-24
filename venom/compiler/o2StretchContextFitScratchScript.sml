@@ -115,7 +115,7 @@ Theorem stretch_user_param_count:
          (form (p - 1) g) out /\
        out.fpo_function = form p g) /\
   (!p. 37 <= p /\ p < 56 ==>
-     o1_fn_shape_at ShapeO2 (stage p) (form p g) /\
+     o1_fn_shape_at ShapeO2 (all_at C form p) (form p g) /\
      o2_fn_row_djmp_inv p (form p g)) ==>
   LENGTH (fn_user_param_insts (form 56 g)) =
     LENGTH (fn_user_param_insts (form 37 g))

@@ -1,6 +1,8 @@
 (*
- * Scratch statement: o2_schedule_stages with the supply fact at every step.
- * The landed theorem is this one without the ir_supply_inst_ok sk conjunct.
+ * Scratch statements: o2_schedule_stages with the supply fact and with what
+ * each step observes, and the step clause of positions 37 to 55 that both
+ * whole-context stages take.  The landed theorem is o2_schedule_stages_supply
+ * without the ir_supply_inst_ok sk and observed_steps conjuncts.
  *)
 Theory o2ScheduleSupplyScratch
 Ancestors
@@ -8,7 +10,45 @@ Ancestors
   o2PassContract o1PassContract o1ScheduleDecompHelpers fnScheduleRowContract
   fnScheduleContextShape unitShapeDefs unitLabelMap irSupply
   venomFnScheduleRunner venomPipelineRunner venomPassDispatcher
-  venomCompilerWf venomInst venomWf list
+  venomCompilerWf venomInst venomWf fcgDefs o1PartialSchedule
+  o2FmpLoweringHandoffDefs o2FnRowCheck list
+
+(* One witness for each step of the walk: its supply, and the unit it
+   observes, which has the stage's entry and names and shows every function
+   scheduled earlier in its final form.  chain_facts_at gives the last three
+   from the schedule's own chains. *)
+Definition observed_steps_def:
+  observed_steps rp passes names stage <=>
+    !k i.
+      k < LENGTH passes /\ i < LENGTH (stage k).ctx_functions ==>
+      ?observed s out.
+        fn_pass_step rp (EL k passes) observed s
+          (EL i (stage k).ctx_functions) out /\
+        out.fpo_function = EL i (stage (SUC k)).ctx_functions /\
+        ir_supply_inst_ok s /\
+        observed.cu_context.ctx_entry = (stage k).ctx_entry /\
+        ctx_fn_names observed.cu_context = ctx_fn_names (stage k) /\
+        !nm. list_precedes nm (EL i (stage k).ctx_functions).fn_name names ==>
+             lookup_function nm observed.cu_context.ctx_functions =
+             lookup_function nm (stage (LENGTH passes)).ctx_functions
+End
+
+(* The step clause of positions 37 to 55, with FmpLowering's view of its
+   callees at 37.  Both whole-context stages take this one text. *)
+Definition o2_stretch_steps_def:
+  o2_stretch_steps rp stage <=>
+    !k i.
+      37 <= k /\ k < 56 /\ i < LENGTH (stage k).ctx_functions ==>
+      ?observed s out.
+        fn_pass_step rp (EL k o2_fn_passes) observed s
+          (EL i (stage k).ctx_functions) out /\
+        out.fpo_function = EL i (stage (SUC k)).ctx_functions /\
+        ir_supply_inst_ok s /\
+        observed.cu_context.ctx_entry = (stage k).ctx_entry /\
+        ctx_fn_names observed.cu_context = ctx_fn_names (stage k) /\
+        (k = 37 ==>
+         fmp_lowering_view (stage 56) (EL i (stage 37).ctx_functions) observed)
+End
 
 Theorem o2_schedule_stages_supply:
   rows_step_contracts_from_with_shape ShapeO2 R rp 0 passes /\
@@ -22,6 +62,7 @@ Theorem o2_schedule_stages_supply:
   ir_supply_inst_ok s ==>
   unit_labels_wf u' /\ unit_data_refs_ok u' /\ ir_supply_inst_ok s' /\
   ?stage relss.
+    observed_steps rp passes names stage /\
     stage 0 = u.cu_context /\ stage (LENGTH passes) = u'.cu_context /\
     u'.cu_data_segment =
       (apply_unit_data_relabels
@@ -59,6 +100,25 @@ Theorem o2_schedule_stages_supply:
        ctx_pass_stage rp (EL k passes)
          (walk_view_at ShapeO2 R rp (SUC k) (DROP (SUC k) passes))
          (stage k) (stage (SUC k))))
+Proof
+  cheat
+QED
+
+(* The clause from the schedule's own stage.  A callee is observed finished,
+   at 60, and its last four passes start from its function at 56: the view by
+   fmp_lowering_view_from_finished (o2StretchContextFitScratch).  The premises
+   are conclusions of o2_schedule_stages_supply at o2_fn_passes, but
+   callee_first and the signatures, which are row and call-graph facts at 37. *)
+Theorem o2_stretch_steps_from_schedule:
+  observed_steps rp o2_fn_passes names stage /\
+  callee_first names (stage 37).ctx_functions /\
+  (!k. 37 <= k /\ k <= 60 ==>
+     o1_ctx_shape_at ShapeO2 (stage k) /\
+     (stage k).ctx_entry = (stage 37).ctx_entry /\
+     ctx_fn_names (stage k) = ctx_fn_names (stage 37) /\
+     EVERY (o2_fn_row_no_djmp k) (stage k).ctx_functions) /\
+  EVERY (\fn. fn.fn_fmp_signature = NONE) (stage 37).ctx_functions ==>
+  o2_stretch_steps rp stage
 Proof
   cheat
 QED

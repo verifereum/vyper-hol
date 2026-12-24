@@ -12,7 +12,7 @@
  *)
 Theory o2StaticContextStages
 Ancestors
-  o2FnRowCheck o2PtrRow o2PassContract o1PassContract o1PassLift o2DseStale
+  o2ScheduleSupplyScratch o2FnRowCheck o2PtrRow o2PassContract o1PassContract o1PassLift o2DseStale
   o2DseKeyRound loadElimFrozenLattice fcgDefs ptrDiscipline
   venomPassSchedule passSimulationDefs gasEvents
   venomExecSemantics venomInst venomState venomWf list
@@ -118,7 +118,19 @@ QED
 (* ===== FmpLowering to FmpPrune, positions 37 to 55 ===== *)
 
 (* o2_context_stage_37_56 with a static entry allowed.  The condition is on
-   the run of stage 37 from v, the input of the first of these passes. *)
+   the run of stage 37 from v, the input of the first of these passes.
+   The names pair is walk_callee_first's (o1PipelineCompose), at the pre-walk
+   output pre and fcg_postorder (fcg_analyze pre.cu_context) entry: the names
+   are distinct with no premise (fcg_postorder_all_distinct), and they are the
+   pruned context's from ctx_wf pre.cu_context, wf_invoke_targets of the prune
+   and reachable_fcg_acyclic, which the successful run checks
+   (ps_require_acyclic_calls).  o2_walk_stages_idle_fwd (o2IdleFwdDriver)
+   takes both at stage 0 = the pruned context, and its ctx_fn_names (stage k)
+   conclusion moves the second to stage 37.
+   o2_stretch_steps is o2_stretch_steps_from_schedule, from observed_steps in
+   o2_schedule_stages_supply (both o2ScheduleSupplyScratch, admitted), from
+   chain_facts_at.  o2_walk_stages_idle_fwd picks its own stage and does not
+   conclude observed_steps yet; the driver needs it there. *)
 Theorem o2_context_stage_37_56_cond:
   (!k. 37 <= k /\ k < 56 ==>
      ctx_pass_stage rpolicy (EL k o2_fn_passes)
@@ -128,6 +140,8 @@ Theorem o2_context_stage_37_56_cond:
      o1_ctx_shape_at ShapeO2 (stage k) /\
      EVERY (o2_fn_row_no_djmp k) (stage k).ctx_functions /\
      ctx_labels_bound (stage k) w.vs_labels) /\
+  ALL_DISTINCT names /\ (!n. MEM n names <=> MEM n (ctx_fn_names (stage 37))) /\
+  o2_stretch_steps rpolicy stage /\
   callee_first names (stage 37).ctx_functions /\
   o1_initial_state_ok w /\ w.vs_fmp = w.vs_initial_fmp /\ code_layout_valid w /\
   LENGTH w.vs_call_ctx.cc_calldata < dimword (:256) /\
