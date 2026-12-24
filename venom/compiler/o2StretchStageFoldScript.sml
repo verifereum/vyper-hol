@@ -1374,28 +1374,99 @@ Proof
   cheat
 QED
 
-(* PLACEHOLDER: nine of the positions that delete nothing.  CSE at 53 deletes
-   nothing either, but it needs le_sites_ok at its input, so it has its own
-   text, mid_cse53_fixed_filling.  Supplier: the supply fact at 39 is the
-   stage's step clause, as at 48. *)
-Theorem mid_keep_all_fixed_filling:
-  39 <= p /\ p <= 55 /\ ~MEM p [43; 44; 45; 48; 49; 50; 53; 55] /\
+(* PLACEHOLDERS: nine of the positions that delete nothing, one text each.
+   CSE at 53 deletes nothing either, but it needs le_sites_ok at its input,
+   so it has its own text, mid_cse53_fixed_filling.  Below each is the landed
+   text its run clause can cite; it is stated in one context on both sides,
+   which ctx_agree reaches as at 49.  None is in the form of mid_fn_rel. *)
+fun mid_keep p pass own =
+  let
+    val p = numSyntax.term_of_int p
+    val q = numSyntax.term_of_int (numSyntax.int_of_term p - 1)
+    val (hyps, rel) = dest_imp ``
   MEM g (ctx_fn_names C) /\
-  lookup_function g (stretch_ctx C form (p - 1) g).ctx_functions =
-    SOME (form (p - 1) g) /\
-  lookup_function g (stretch_ctx C form p g).ctx_functions = SOME (form p g) /\
-  fn_pass_step rpolicy (EL (p - 1) o2_fn_passes) observed sp (form (p - 1) g) out /\
-  out.fpo_function = form p g /\ (p = 39 ==> ir_supply_inst_ok sp) /\
-  o1_fn_shape_at ShapeO2 (stretch_ctx C form (p - 1) g) (form (p - 1) g) /\
-  o2_fn_row_djmp_inv (p - 1) (form (p - 1) g) /\
-  fn_calls_within (\h. list_precedes h g names) (form (p - 1) g) /\
+  lookup_function g (stretch_ctx C form ^q g).ctx_functions = SOME (form ^q g) /\
+  lookup_function g (stretch_ctx C form ^p g).ctx_functions = SOME (form ^p g) /\
+  fn_pass_step rpolicy (CFP_Simple ^pass) observed sp (form ^q g) out /\
+  out.fpo_function = form ^p g /\
+  o1_fn_shape_at ShapeO2 (stretch_ctx C form ^q g) (form ^q g) /\
+  o2_fn_row_djmp_inv ^q (form ^q g) /\
+  fn_calls_within (\h. list_precedes h g names) (form ^q g) /\
   callee_first names (MAP (form 56) (ctx_fn_names C)) /\
   EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
-    (stretch_ctx C form (p - 1) g).ctx_functions /\
-  (!s. Guard (stretch_ctx C form (p - 1) g) (form (p - 1) g) s ==>
-       ctx_labels_bound (stretch_ctx C form (p - 1) g) s.vs_labels) ==>
-  mid_fn_rel Guard (\e. F) (stretch_ctx C form (p - 1) g) (stretch_ctx C form p g)
-    (form (p - 1) g) (form p g)
+    (stretch_ctx C form ^q g).ctx_functions /\
+  (!s. Guard (stretch_ctx C form ^q g) (form ^q g) s ==>
+       ctx_labels_bound (stretch_ctx C form ^q g) s.vs_labels) ==>
+  mid_fn_rel Guard (\e. F) (stretch_ctx C form ^q g) (stretch_ctx C form ^p g)
+    (form ^q g) (form ^p g)``
+  in mk_imp (list_mk_conj (strip_conj hyps @ own), rel) end;
+
+(* MakeSSA at 39: make_ssa_presort_fn_bisim for the renaming, then
+   make_ssa_order_run_blocks for the sort; the precondition by
+   o2_make_ssa_input_precondition at 38.  Supplier of the supply fact: the
+   stage's step clause, as at 48. *)
+Theorem mid_ssa39_fixed_filling:
+  ^(mid_keep 39 ``VP_MakeSSA`` [``ir_supply_inst_ok sp``])
+Proof
+  cheat
+QED
+
+(* PhiElimination at 40: phi_elim_pass_correct. *)
+Theorem mid_phi40_fixed_filling:
+  ^(mid_keep 40 ``VP_PhiElimination`` [])
+Proof
+  cheat
+QED
+
+(* SCCP at 41: none: sccp_pass_correct_fn runs its target in
+   sccp_context ctx.  sccp_run_blocks_entry, admitted, is the text over one
+   context. *)
+Theorem mid_sccp41_fixed_filling:
+  ^(mid_keep 41 ``VP_SCCP`` [])
+Proof
+  cheat
+QED
+
+(* SimplifyCFG at 42: simplify_cfg_djmp_bisim_o2, with the row's
+   scfg_djmp_inv F at 41. *)
+Theorem mid_scfg42_fixed_filling:
+  ^(mid_keep 42 ``VP_SimplifyCFG`` [])
+Proof
+  cheat
+QED
+
+(* BranchOptimization at 46: branch_opt_function_supply_correct. *)
+Theorem mid_bo46_fixed_filling:
+  ^(mid_keep 46 ``VP_BranchOptimization`` [])
+Proof
+  cheat
+QED
+
+(* AffineFolding at 47: af_transform_function_correct, an equality of runs. *)
+Theorem mid_af47_fixed_filling:
+  ^(mid_keep 47 ``VP_AffineFolding`` [])
+Proof
+  cheat
+QED
+
+(* PhiElimination at 51: as at 40. *)
+Theorem mid_phi51_fixed_filling:
+  ^(mid_keep 51 ``VP_PhiElimination`` [])
+Proof
+  cheat
+QED
+
+(* AssignElimination at 52: assign_elim_pin_fn_bisim_fuel, from source
+   to target only. *)
+Theorem mid_ae52_fixed_filling:
+  ^(mid_keep 52 ``VP_AssignElimination`` [])
+Proof
+  cheat
+QED
+
+(* AssignElimination at 54: as at 52. *)
+Theorem mid_ae54_fixed_filling:
+  ^(mid_keep 54 ``VP_AssignElimination`` [])
 Proof
   cheat
 QED
@@ -1572,9 +1643,7 @@ Proof
      qpat_x_assum `p <> 48` mp_tac >> qpat_x_assum `p <> 42` mp_tac >>
      qpat_x_assum `p <> 43` mp_tac >> rpt (pop_assum kall_tac) >>
      rewrite_tac [MEM] >> decide_tac) >>
-  irule_at Any (REWRITE_RULE [arithmeticTheory.SUC_SUB1]
-    (Q.INST [`p` |-> `SUC p`] mid_keep_all_fixed_filling)) >>
-  gvs[] >> metis_tac[]
+  the nine positions of mid_keep, one each: gvs[pass_at] >> metis_tac[]
 QED
 *)
 Theorem stretch_mid_position[local]:

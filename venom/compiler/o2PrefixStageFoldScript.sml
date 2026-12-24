@@ -156,8 +156,6 @@ Theorem o2_prefix_mid:
   (k = 9 ==>
      EVERY m2v_promotable_wf (all_at C form (k - 1)).ctx_functions /\
      EVERY m2v_return_size_bounded (all_at C form (k - 1)).ctx_functions) /\
-  (k = 10 ==>
-     EVERY make_ssa_retained_phis_non_degenerate (all_at C form (k - 1)).ctx_functions) /\
   (k = 29 ==> ^(value_labels (at k1) ``vs.vs_labels``)) /\
   (* slot: the stale-pointer fact at 29, under review *)
   o1_run_state_ok vs /\ src_inv_of F o2_ptr_ok D (all_at C form (k - 1)) vs /\
@@ -1070,8 +1068,7 @@ Theorem o2_prefix_stage:
   (!k. MEM k [5; 16] ==>
      ^(ok_supply_steps ``EL (k - 1) o2_fn_passes`` (at k1) (at k))) /\
   EVERY m2v_promotable_wf (all_at C form 8).ctx_functions /\
-  EVERY m2v_return_size_bounded (all_at C form 8).ctx_functions /\
-  EVERY make_ssa_retained_phis_non_degenerate (all_at C form 9).ctx_functions ==>
+  EVERY m2v_return_size_bounded (all_at C form 8).ctx_functions ==>
   !w. o1_run_state_ok w /\
       (!k. k <= 37 ==> ctx_labels_bound (all_at C form k) w.vs_labels) /\
       ^(value_labels (at ``28``) ``w.vs_labels``) ==>
