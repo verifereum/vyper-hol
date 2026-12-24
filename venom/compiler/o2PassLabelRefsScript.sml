@@ -15,7 +15,7 @@ Ancestors
   affineFoldingDefs rtaSupplyProofs rtaDefs
   makeSsaCurrentOrigin makeSsaOriginCleanup makeSsaOriginInvariant
   makeSsaOriginInsert makeSsaCurrentProps makeSsaOrder o1MakeSsaFormats
-  fmpStepBridge venomWf
+  fmpStepBridge venomWf fmpPruneShape o2CfgNormShape venomPassDispatcherProps
 
 Theorem pass_data_refs_ok_class:
   (!observed s fn out.
@@ -1411,12 +1411,22 @@ Proof
   cheat
 QED
 
-(* venomPassDispatcherProps.fmp_prune_operand_origin: such an instruction is
-   an input instruction. *)
+(* Pruning preserves block labels, and any instruction with a label
+   operand is unchanged. *)
 Theorem fmp_prune_data_refs_ok:
   pass_data_refs_ok rpolicy (CFP_Simple VP_FmpPrune)
 Proof
-  cheat
+  irule pass_data_refs_ok_class >> rpt gen_tac >> strip_tac >>
+  fs[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_def,
+     AllCaseEqs()] >> gvs[venomPassDispatcherTheory.fn_pass_output_def] >>
+  conj_tac
+  >- (drule fmp_prune_function_cases >> strip_tac >> simp[fn_labels_def] >>
+      Cases_on `fn.fn_blocks` >>
+      gvs[fmp_prune_delete_blocks, fmp_prune_kept_block_def, MAP_MAP_o,
+          combinTheory.o_DEF]) >>
+  conj_tac >> rpt strip_tac
+  >- metis_tac[fmp_prune_operand_origin, MEM] >>
+  metis_tac[fmp_prune_operand_origin, value_operands_subset]
 QED
 
 (* deadStoreElimRefProps.dse_ref_function_space_inst_origin: every
