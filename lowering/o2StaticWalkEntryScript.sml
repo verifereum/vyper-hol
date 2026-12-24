@@ -1,11 +1,12 @@
 Theory o2StaticWalkEntry
 Ancestors
   o2StaticWalkBudget o2StaticWalkDriver o2StaticWalkSchedule o2StaticWalkEnd o2StaticWalkInput o2PassContract o2StaticWalkPrefix o2StaticWalkDeadStores
-  compileVyperLevel o2PipelineSpec venomPipelineDriver venomPipelineRunner
-  fcgReachableContext fcgPostorder fcgDefs o1ComposeSupport venomWf
+  o2CompileEntry o2PolicySpec o2EntryProjectionScratch venomPipelineDriver venomPipelineRunner
+  functionInlinerContract fcgPostorder fcgDefs o1ComposeSupport venomWf
   venomFnScheduleRunner venomPassDispatcher venomPassSchedule venomCompilerTypes o1PassContract o1FnScheduleDecompHelpers deadStoreElimDefs venomFnScheduleRunnerProps irSupply
   venomLayout stackPlanGen vyperCompiler venomInst finite_map list
   callRawVariant staticLayoutDefs lowerDloadDefs venomState words
+  o2SeedRowsScratch o2IdleFwdTexts vyperTypeContract venomPolicyTypes
 
 Overload unplaced[local] =
   ``\fn. fn.fn_eom = NONE /\ fn.fn_forced_alloc_positions = FEMPTY /\
@@ -17,13 +18,14 @@ Theorem o2_unit_pipeline_callee_first:
   ?pre su entry final_supply.
     run_pipeline_stages rp o2_pipeline_spec.ps_pre_walk_stages unit
       (init_ir_supply unit) = SOME (pre,su) /\
-    o2_inliner_fmp_room_check pre.cu_context /\
+    o2_fmp_room_check o2_dynamic_fmp_reserve
+      (unit_alloca_budget (reachable_ctx pre.cu_context)) pre.cu_context /\
     pre.cu_context.ctx_entry = SOME entry /\
     run_callee_first rp o2_fn_passes (fcg_postorder (fcg_analyze pre.cu_context) entry)
       (pre with cu_context := reachable_ctx pre.cu_context) su =
       SOME (out.po_unit,final_supply)
 Proof
-  strip_tac >> drule o2_unit_pipeline_room >> strip_tac >>
+  strip_tac >> drule o2_unit_pipeline_success >> strip_tac >>
   gvs[run_venom_pipeline_def, o2_pipeline_spec_def, run_pipeline_stages_def,
       prune_unit_fcg_unreachable_def, reachable_ctx_def, AllCaseEqs()] >>
   metis_tac[]
@@ -79,7 +81,8 @@ Theorem o2_lowered_walk_initial_budget:
    lower_vyper_deploy_unit_mods mods exps rp runtime_bc = SOME unit) /\
   run_pipeline_stages rp o2_pipeline_spec.ps_pre_walk_stages unit
     (init_ir_supply unit) = SOME (pre,su) /\
-  o2_inliner_fmp_room_check pre.cu_context /\
+  o2_fmp_room_check o2_dynamic_fmp_reserve
+    (unit_alloca_budget (reachable_ctx pre.cu_context)) pre.cu_context /\
   o1_ctx_shape_at ShapeO2 (reachable_ctx pre.cu_context) /\
   (!fn. MEM fn (reachable_ctx pre.cu_context).ctx_functions ==>
      MEM fn.fn_name names) ==>
@@ -137,7 +140,8 @@ Theorem o2_compiled_seed_margin:
   ?pre pre_supply output_reserved output_budget reserved spent charge cplan seed.
     run_pipeline_stages rp o2_pipeline_spec.ps_pre_walk_stages unit
       (init_ir_supply unit) = SOME (pre,pre_supply) /\
-    o2_inliner_fmp_room_check pre.cu_context /\
+    o2_fmp_room_check o2_dynamic_fmp_reserve
+      (unit_alloca_budget (reachable_ctx pre.cu_context)) pre.cu_context /\
     global_reserved_end pre.cu_context.ctx_global_reserved 0 = SOME output_reserved /\
     output_budget = output_reserved + unit_alloca_budget (reachable_ctx pre.cu_context) +
       32 * ctx_dload_count pre.cu_context /\
@@ -223,4 +227,29 @@ Proof
                     32 * ctx_dload_count pre.cu_context`,
                   `vs` |-> `vs`, `entry` |-> `raw_entry`]
     o2_raw_variant_margin_from_static_end) >> simp[]
+QED
+
+val seed_margin_result = rand (concl o2_compiled_seed_margin);
+
+Theorem o2_compiled_seed_margin_first_path:
+  resolve_o1_policy policy = SOME rp /\
+  (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
+   else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
+  check_contract deploy layouts addr mods = SOME art /\
+  exports_ok layouts addr mods exps /\
+  o2_unit_pipeline_with idle_fwd_runner rp unit = SOME out /\
+  finalize_codegen fin rp out.po_unit = SOME bc ==>
+  ^seed_margin_result
+Proof
+  strip_tac >> drule o2_unit_pipeline_idle_fwd_same >> strip_tac >>
+  mp_tac o2_compiled_seed_margin >> impl_tac >-
+  (asm_rewrite_tac[] >> conj_tac
+   >- (Cases_on `deploy` >> fs[]) >>
+   conj_tac
+   >- (rpt gen_tac >> strip_tac >>
+       drule_all o2_walk_input_current_entry >> strip_tac >>
+       fs[ctx_fn_names_def, MEM_MAP] >> metis_tac[]) >>
+   rpt gen_tac >> strip_tac >>
+   drule_all o2_walk_prefix_facts >> simp[]) >>
+  simp[]
 QED

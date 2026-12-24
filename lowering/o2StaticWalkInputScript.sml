@@ -1,8 +1,8 @@
 Theory o2StaticWalkInput
 Ancestors
   functionInlinerDefs functionInlinerSiteShape functionInlinerWf
-  fcgReachableContext o2PassContract unitShapeDefs venomInst venomWf
-  compileUnit vyperCompiler o2PipelineSpec venomPipelineRunner venomPipelineRunnerProps
+  functionInlinerContract o2PassContract unitShapeDefs venomInst venomWf
+  compileUnit vyperCompiler o2PolicySpec venomPipelineRunner venomPipelineRunnerProps
   venomFnScheduleRunner venomFnScheduleRunnerProps o1FnScheduleDecompHelpers
   venomPassDispatcher venomPassSchedule concretizeSuffixMetadataCFG
   copyFwdLabels dretDesugarDefs unitLabelMap cfgTransform finite_map list

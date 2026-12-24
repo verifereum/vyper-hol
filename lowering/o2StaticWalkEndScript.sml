@@ -1,6 +1,6 @@
 Theory o2StaticWalkEnd
 Ancestors
-  o2StaticWalkBudget o2InlinerSeedMarginTrial compileVyperLevel e2eCodegenSpillBudget e2eProducers
+  o2StaticWalkBudget o2InlinerSeedMarginTrial o2CompileEntry e2eCodegenSpillBudget e2eProducers
   contextPlanLayoutProps venomLayout stackPlanGen list arithmetic functionInlinerContract
 
 Triviality collect_fn_eoms_fold_upper:
@@ -48,7 +48,8 @@ Theorem o2_raw_variant_margin_from_static_end:
   budget = low_reserved + unit_alloca_budget lowered.cu_context +
     32 * ctx_dload_count lowered.cu_context /\
   budget + 2 ** 128 < 2 ** 254 /\
-  o2_inliner_fmp_room_check C /\
+  o2_fmp_room_check o2_dynamic_fmp_reserve
+    (unit_alloca_budget (reachable_ctx C)) C /\
   global_reserved_end C.ctx_global_reserved 0 = SOME output_reserved /\
   output_budget = output_reserved + unit_alloca_budget (reachable_ctx C) +
     32 * ctx_dload_count C /\

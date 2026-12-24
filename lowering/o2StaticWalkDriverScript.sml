@@ -1,6 +1,6 @@
 Theory o2StaticWalkDriver
 Ancestors
-  o2StaticWalkBudget compileVyperLevel lowerDloadDefs fcgReachableContext
+  o2StaticWalkBudget o2CompileEntry lowerDloadDefs functionInlinerContract
   lowerDloadStackBound venomPipelineRunner venomFnScheduleRunner
   vyperCompiler venomInst list arithmetic
 
@@ -14,22 +14,26 @@ Proof
 QED
 
 Theorem o2_static_walk_room_charge:
-  o2_inliner_fmp_room_check C ==>
+  o2_fmp_room_check o2_dynamic_fmp_reserve
+    (unit_alloca_budget (reachable_ctx C)) C ==>
   ?reserved charge.
     global_reserved_end C.ctx_global_reserved 0 = SOME reserved /\
     charge = reserved + SUM (MAP o2_fn_static_charge (reachable_ctx C).ctx_functions) /\
     charge + o2_dynamic_fmp_reserve < 2 ** 254
 Proof
   Cases_on `global_reserved_end C.ctx_global_reserved 0` >>
-  simp[o2_inliner_fmp_room_check_def] >>
+  simp[o2_fmp_room_check_def] >>
   strip_tac >> simp[static_charge_functions] >>
-  gvs[unit_alloca_budget_def, RIGHT_ADD_DISTRIB, ctx_dload_count_def] >>
+  `SUM (MAP alloca_size (FILTER (\i. i.inst_opcode = ALLOCA)
+      (FLAT (MAP fn_insts (reachable_ctx C).ctx_functions)))) <=
+   unit_alloca_budget (reachable_ctx C)` by
+    simp[unit_alloca_budget_def, RIGHT_ADD_DISTRIB] >>
   `SUM (MAP (\fn. LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts fn)))
         (reachable_ctx C).ctx_functions) <=
    SUM (MAP (\fn. LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts fn)))
         C.ctx_functions)` by
     (simp[reachable_ctx_def] >> irule ld_sum_filter_le) >>
-  decide_tac
+  fs[ctx_dload_count_def] >> decide_tac
 QED
 
 Theorem o2_static_walk_budget_init:
