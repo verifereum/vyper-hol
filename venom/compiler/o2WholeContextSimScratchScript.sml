@@ -22,6 +22,7 @@ Ancestors
   blockPrefixEquiv execEquivProofs execEquivParamBase execEquivParamProps
   venomExecProofs venomInstProofs venomExecProps stateEquiv stateEquivProps
   rtaDefs rtaSupplyProofs o2WalkRtaOrigin venomFnScheduleRunner pred_set rich_list
+  o2RunStagesScratch lowerDloadPtrStatic venomRetProps stateFrame
 
 (* The simulation of pass from C to C' at one state and one fuel, with the
    payload of a revert kept, under the function facts fns (of fn), the
@@ -258,7 +259,8 @@ Proof
     `nonzero_label` |-> `yes:string`, `zero_label` |-> `no:string`] rta_jnz_tail) >>
   impl_tac >- simp[] >> disch_then (fn th => rewrite_tac[th]) >>
   qpat_x_assum `_ \/ _` strip_assume_tac
-  >- (drule_all (Q.INST [`t` |-> `t:venom_state`, `bb` |-> `bb':basic_block`] rta_iszero_tail) >> disch_then (fn th => rewrite_tac[th]) >>
+  >- (drule_all (Q.INST [`bb` |-> `bb':basic_block`] rta_iszero_tail) >>
+      disch_then (fn th => rewrite_tac[th]) >>
       Cases_on `eval_operand cond t` >> gvs[result_equiv_def] >>
       Cases_on `x = 0w` >> gvs[result_equiv_def]
       >- metis_tac[rta_jump_pair, state_equiv_update_right] >>
@@ -266,7 +268,8 @@ Proof
       mp_tac (Q.INST [`t` |-> `update_var tmp 0w t`,
         `lbl` |-> `yes`, `idx` |-> `SUC (LENGTH (prefix:instruction list))`] rta_empty_revert_pair) >>
       simp[jump_to_def] >> metis_tac[state_equiv_update_right]) >>
-  drule_all (Q.INST [`t` |-> `t:venom_state`, `bb` |-> `bb':basic_block`] rta_assert_tail) >> disch_then (fn th => rewrite_tac[th]) >>
+  drule_all (Q.INST [`bb` |-> `bb':basic_block`] rta_assert_tail) >>
+  disch_then (fn th => rewrite_tac[th]) >>
   Cases_on `eval_operand cond t` >> gvs[result_equiv_def] >>
   Cases_on `x = 0w` >> gvs[result_equiv_def]
   >- (simp[jump_to_def] >>
@@ -297,8 +300,9 @@ Proof
          MEM x (fn_ir_vars fn)` by
     (rpt strip_tac >> simp[fn_ir_vars_member] >>
      qexistsl [`bb`, `i`] >> simp[] >> metis_tac[lookup_block_MEM, operand_var_in_inst_uses]) >>
-  qpat_x_assum `_ \/ _` strip_assume_tac >> irule (BETA_RULE (Q.INST [ `H` |-> `{x | ~MEM x (fn_ir_vars fn)}`, `R` |-> `rta_block_pair fn {x | ~MEM x (fn_ir_vars fn)}`]
-    rta_block_prefix)) >> simp[]
+  qpat_x_assum `_ \/ _` strip_assume_tac >>
+  irule (BETA_RULE (Q.INST [`H` |-> `{x | ~MEM x (fn_ir_vars fn)}`,
+    `R` |-> `rta_block_pair fn {x | ~MEM x (fn_ir_vars fn)}`] rta_block_prefix)) >> simp[]
   >- (qexistsl [`bb.bb_instructions`, `[]`, `[]`] >>
       simp[] >> conj_tac >- metis_tac[] >> rpt strip_tac >>
       `v.vs_inst_idx = LENGTH bb.bb_instructions` by fs[state_equiv_def] >>
@@ -361,7 +365,8 @@ Proof
   rename1 `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` >>
   `?bb'. lookup_block s.vs_current_bb out.fn_blocks = SOME bb'` by
     (drule lookup_block_labels_agree >>
-     disch_then (qspec_then `s.vs_current_bb` mp_tac) >> Cases_on `lookup_block s.vs_current_bb out.fn_blocks` >> simp[]) >>
+     disch_then (qspec_then `s.vs_current_bb` mp_tac) >>
+     Cases_on `lookup_block s.vs_current_bb out.fn_blocks` >> simp[]) >>
   `rta_block_pair fn {x | ~MEM x (fn_ir_vars fn)}
     (run_block fuel ctx bb s) (run_block fuel ctx bb' t)` by
     (irule (GEN_ALL rta_block_pair_supply) >>
@@ -394,14 +399,60 @@ Proof
   simp[fn_entry_state_def] >> metis_tac[rta_supply_same_fuel, state_equiv_refl]
 QED
 
-(* rta_pass_correct does not supply it: it is for a context without INVOKE,
-   for the name-based transform and up to some common fuel.  Its block
-   simulation has to be redone over the step's supply, at equal fuel.
-   - fresh names: the step's supply covers the function. *)
+Triviality rta_step_bisim:
+  wf_function fn /\
+  fn_pass_step rpolicy (CFP_Simple VP_RevertToAssert) observed sp fn out ==>
+  fn_bisim_fuel I fn out.fpo_function
+Proof
+  strip_tac >> drule fn_pass_step_input_covers_fn >> strip_tac >>
+  `out.fpo_function = FST (rta_transform_function_supply sp fn)` by
+    (fs[fn_pass_step_def, execute_configured_fn_pass_def] >>
+     Cases_on `rta_transform_function_supply sp fn` >> gvs[fn_pass_output_def]) >>
+  `fn_entry_label out.fpo_function = fn_entry_label fn` by
+    (simp[] >>
+     Cases_on `rta_transform_blocks_supply fn sp fn.fn_blocks` >>
+     fs[wf_function_def, fn_labels_def, rta_transform_function_supply_def] >>
+     drule_all_then (assume_tac o CONJUNCT1) rta_transform_blocks_supply_fresh >>
+     rename1 `rta_transform_blocks_supply fn sp fn.fn_blocks = (out_blocks, _)` >>
+     Cases_on `out_blocks` >> Cases_on `fn.fn_blocks` >>
+     gvs[fn_entry_label_def, entry_block_def]) >>
+  `out.fpo_function.fn_name = fn.fn_name` by fs[fn_pass_step_def] >>
+  simp[fn_bisim_fuel_def] >> rpt strip_tac >>
+  irule rta_supply_function_frame_sim >> simp[]
+QED
+
 Theorem rta_whole_context_sim:
   ^(sim ``CFP_Simple VP_RevertToAssert`` [] [] [])
 Proof
-  cheat
+  strip_tac >>
+  `LIST_REL (fn_bisim_fuel I) C.ctx_functions C'.ctx_functions` by
+    (fs[ctx_pass_stage_def, LIST_REL_EL_EQN, EVERY_EL] >>
+     rpt strip_tac >>
+     qpat_x_assum `!n. _ ==> ?observed s out. fn_pass_step _ _ observed s _ out /\ _`
+       (qspec_then `n` mp_tac) >> simp[] >>
+     rpt strip_tac >> gvs[] >> metis_tac[rta_step_bisim]) >>
+  `C'.ctx_entry = C.ctx_entry` by fs[ctx_pass_stage_def] >>
+  `!fuel v t. run_context fuel C vs <> IntRet v t` by
+    (rpt gen_tac >> irule run_context_not_int_ret >>
+     fs[entry_fn_no_return_def]) >>
+  conj_tac
+  >- (simp[ctx_sim_fuel_def] >> rpt strip_tac >>
+      mp_tac (BETA_RULE (Q.INST
+        [`fm` |-> `I`, `Q` |-> `\s t. execution_frame t = execution_frame s`,
+         `E` |-> `\fn s. T`, `retaint` |-> `F`] run_context_lift_general)) >>
+      simp_tac bool_ss [lift_fuel_I, combinTheory.I_THM, arithmeticTheory.LESS_EQ_REFL] >>
+      impl_tac >-
+        (mp_tac (BETA_RULE (Q.INST [`fm` |-> `I`, `retaint` |-> `F`]
+          run_context_lift_frame_hyps)) >>
+         impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+         disch_then (ACCEPT_TAC o SIMP_RULE bool_ss [combinTheory.I_THM])) >>
+      simp[]) >>
+  rpt strip_tac >> irule frame_result_rel_revert_payload >>
+  qpat_assum `run_context fuel C vs = Abort Revert_abort s`
+    (fn th => CONV_TAC (LAND_CONV (REWR_CONV (SYM th)))) >>
+  mp_tac (Q.INST [`fm` |-> `I`] fn_bisim_fuel_run_context_frame) >>
+  asm_simp_tac bool_ss [lift_fuel_I, combinTheory.I_THM,
+     arithmeticTheory.LESS_EQ_REFL, terminates_def] >> simp[]
 QED
 
 (* From branch_opt_function_supply_correct.
