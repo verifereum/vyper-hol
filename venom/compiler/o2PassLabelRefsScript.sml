@@ -17,7 +17,9 @@ Ancestors
   makeSsaOriginInsert makeSsaCurrentProps makeSsaOrder o1MakeSsaFormats
   fmpStepBridge venomWf fmpPruneShape o2CfgNormShape venomPassDispatcherProps
   o1DftStep o2WalkCertIntro cseSsaProps concretizeStageShape concretizeStepRetpc
-  acSupplyProofs branchOptSupplyProofs
+  acSupplyProofs branchOptSupplyProofs singleUseExpansionSupplySim
+  singleUseExpansionJoinOrigin singleUseExpansionJoinEdges
+  singleUseExpansionOperandSyntax singleUseExpansionJoinFold
 
 Theorem pass_data_refs_ok_class:
   (!observed s fn out.
@@ -1626,11 +1628,109 @@ Proof
   metis_tac[]
 QED
 
-(* sue_expand_function_supply_label_origin, over all operands. *)
+Triviality phi_wf_value_no_label:
+  !ops. phi_well_formed ops ==> ~MEM (Label l) (phi_value_operands ops)
+Proof
+  ho_match_mp_tac phi_well_formed_ind >> simp[phi_well_formed_def, phi_value_operands_def]
+QED
+
+Triviality positional_label_refs:
+  LIST_REL (\x y. !l. x = Label l <=> y = Label l) i.inst_operands ops /\
+  (i.inst_opcode = PHI ==> phi_well_formed ops) ==>
+  inst_label_refs_from (K F) i (i with inst_operands := ops)
+Proof
+  strip_tac >> conj_tac
+  >- (`!l. MEM (Label l) ops <=> MEM (Label l) i.inst_operands` by
+        metis_tac[sue_label_rel_mem] >>
+      Cases_on `i.inst_opcode` >>
+      gvs[inst_value_operands_def, phi_wf_value_no_label] >>
+      Cases_on `i.inst_operands` >> Cases_on `ops` >> gvs[] >>
+      rpt strip_tac >> gvs[] >> metis_tac[sue_label_rel_mem]) >>
+  Cases_on `ops` >> Cases_on `i.inst_operands` >> gvs[] >>
+  rpt strip_tac >> gvs[] >> metis_tac[sue_label_rel_mem]
+QED
+
+Triviality sue_segment_label_refs:
+  EVERY (\a. ?op v. ((?w. op = Var w) \/ (?w. op = Lit w)) /\
+      a.inst_opcode = ASSIGN /\ a.inst_operands = [op] /\ a.inst_outputs = [v]) pre /\
+  inst_label_refs_from (K F) i (i with inst_operands := ops) /\
+  MEM j (pre ++ [i with inst_operands := ops]) ==>
+  inst_label_refs_from (K F) i j
+Proof
+  simp[EVERY_MEM] >> rpt strip_tac >> gvs[] >>
+  first_x_assum drule >> rpt strip_tac >> gvs[inst_value_operands_def]
+QED
+
+Triviality sue_ordinary_label_refs:
+  !xs su ys su'. sue_expand_insts_supply dfg su xs = (ys,su') /\
+    EVERY (\i. i.inst_opcode <> PHI) xs ==>
+  label_refs_from (K F) xs ys
+Proof
+  Induct >> simp[singleUseExpansionDefsTheory.sue_expand_insts_supply_def,
+                 pairTheory.pair_case_eq] >>
+  rpt gen_tac >> strip_tac >> gvs[] >> rpt strip_tac
+  >- (drule sue_expand_inst_supply_syntax >> strip_tac >>
+      qexists_tac `h` >> simp[] >>
+      `inst_label_refs_from (K F) h (h with inst_operands := ops)` by
+        (irule positional_label_refs >> simp[]) >>
+      irule (REWRITE_RULE [combinTheory.K_THM, OR_CLAUSES] sue_segment_label_refs) >>
+      qexistsl_tac [`ops`, `pre`] >> gvs[]) >>
+  first_x_assum drule_all >>
+  disch_then (qx_choose_then `src` strip_assume_tac) >>
+  qexists_tac `src` >> simp[] >> rpt strip_tac >> first_x_assum drule_all >> simp[]
+QED
+
+Triviality sue_join_label_refs:
+  wf_function fn /\ fn_inst_wf fn /\ sue_join_fold fn su = (dg,edits,su') /\
+  MEM i (fn_insts fn) /\ MEM j (sue_join_segment edits i) ==>
+  inst_label_refs_from (K F) i j
+Proof
+  strip_tac >> Cases_on `i.inst_opcode = PHI`
+  >- (drule_all sue_join_fold_phi_edge_copy >> strip_tac >> gvs[] >>
+      `inst_wf i` by metis_tac[fn_inst_wf_def, venomFnInstsProofsTheory.fn_insts_mem_block] >>
+      `phi_well_formed i.inst_operands` by
+        (qpat_x_assum `inst_wf i` mp_tac >> simp[inst_wf_def]) >>
+      `phi_well_formed ops` by fs[sue_join_phi_alignment_def] >>
+      simp[inst_value_operands_def, phi_wf_value_no_label]) >>
+  `fn_inst_ids_distinct fn` by fs[wf_function_def] >>
+  drule_all sue_join_fold_segment_source >> strip_tac >>
+  `inst_label_refs_from (K F) i (i with inst_operands := ops)` by
+    (irule positional_label_refs >> simp[]) >>
+  irule sue_segment_label_refs >> qexistsl_tac [`ops`, `pre`] >> gvs[]
+QED
+
+(* SingleUseExpansion preserves label positions in ordinary instructions,
+   and its PHI edge copies only replace value variables. *)
 Theorem sue_data_refs_ok:
   pass_data_refs_ok rpolicy (CFP_Simple VP_SingleUseExpansion)
 Proof
-  cheat
+  irule pass_data_refs_from_insts >> rpt gen_tac >> strip_tac >>
+  drule_all label_ref_input_shape >> strip_tac >>
+  fs[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_def,
+     pairTheory.pair_case_eq] >> gvs[] >>
+  drule sue_expand_function_supply_labels >> simp[GSYM fn_labels_def] >> strip_tac >>
+  Cases_on `EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn)`
+  >- (Cases_on `sue_expand_blocks_supply (dfg_build_function fn) s fn.fn_blocks` >>
+      gvs[singleUseExpansionDefsTheory.sue_expand_function_supply_def] >>
+      fs[fn_insts_def, MEM_fn_insts_blocks_iff, PULL_EXISTS] >>
+      rpt strip_tac >> drule_all sue_expand_blocks_supply_member >> strip_tac >>
+      rename1 `MEM srcbb fn.fn_blocks` >>
+      rename1 `sue_expand_block_supply _ su srcbb = (dstbb,_)` >>
+      Cases_on `sue_expand_insts_supply (dfg_build_function fn) su srcbb.bb_instructions` >>
+      gvs[singleUseExpansionDefsTheory.sue_expand_block_supply_def] >>
+      `EVERY (\i. i.inst_opcode <> PHI) srcbb.bb_instructions` by
+        (fs[EVERY_MEM, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
+      drule_all sue_ordinary_label_refs >>
+      disch_then (qx_choose_then `src` strip_assume_tac) >>
+      qexistsl_tac [`src`, `srcbb`] >> simp[] >>
+      rpt strip_tac >> first_x_assum drule_all >> simp[]) >>
+  Cases_on `sue_join_fold fn s` >> rename1 `_ = zz` >> PairCases_on `zz` >>
+  drule_all sue_expand_function_supply_join >> strip_tac >>
+  gvs[sue_join_project_fn_insts, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  rpt strip_tac >> rename1 `MEM src (fn_insts fn)` >>
+  qexists_tac `src` >> simp[] >>
+  drule_all sue_join_label_refs >> simp[] >> strip_tac >>
+  rpt strip_tac >> first_x_assum drule_all >> simp[]
 QED
 
 Triviality dft_flip_label_refs:
