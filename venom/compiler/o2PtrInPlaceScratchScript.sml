@@ -37,6 +37,11 @@ Ancestors
   taintAgreeReadWindow o2PtrRunDriver o2PtrRow o2RunKeepBoundary ptrSafeRun contextCodegenRel
   o2ContractAffineFolding o2WalkAffine affineFoldingDefs affineFoldingProofs
   unitMemInv lowerDloadDefs contextCodegenRel
+  indexedLists passTransform venomPassDispatcher sccpWeakSsa
+  frameRawProjection contextRawReachable decodeStopReach dftGasToListReachBoundary
+  o1ContractSimplifyCfgSrcFrame o2RunAssignElimCarry contextActiveInstProps
+  unitTransformDefs codegenRel dretDesugarDefs
+  passSharedDefs venomFnInstsProofs
 
 Theorem af_o2_positions:
   EL 3 o2_fn_passes = CFP_Simple VP_AffineFolding /\
@@ -131,23 +136,6 @@ Definition ip_steps_ok_def:
                       callee_entry_taint retaint G tn callee inst))
 End
 
-(* Owed.  The guard clause of ip_steps_ok, by contraposition from
-   stop_transfer_prefix at the in-place pair.  With nothing deleted the
-   position k is the source's own; ip_pair asks a paired stack, which each
-   saved frame's function of the same name in C' gives. *)
-Theorem ip_guard_of_stop_transfer:
-  stop_transfer_prefix (\G tn fn i s. ~decode_stop G tn fn s)
-    vs C inst_same_class (\fn i. F) (ip_pair C') /\
-  ctx_same_layout C C' /\ EVERY wf_function C.ctx_functions /\
-  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn inst s /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  active_inst fn' inst' s /\ ~decode_stop G tn fn' s ==>
-  ~decode_stop G tn fn s
-Proof
-  cheat
-QED
-
 Theorem ip_find_related[local]:
   !xs ys (key:'a -> string) k R. LIST_REL R xs ys /\
     (!x y. R x y ==> key x = key y) ==>
@@ -192,6 +180,63 @@ Proof
   rw[same_layout_def, active_inst_def] >>
   drule_all LIST_REL_MEM_IMP_R >> strip_tac >>
   fs[LIST_REL_EL_EQN] >> metis_tac[]
+QED
+
+Theorem ip_saved_stack[local]:
+  !stk. ctx_same_layout C C' /\
+    EVERY (\f. lookup_function f.cf_fn.fn_name C.ctx_functions = SOME f.cf_fn) stk ==>
+    ?stk'. LIST_REL (ip_frame_pair C') stk stk'
+Proof
+  Induct >> simp[] >> rpt strip_tac >>
+  `?g. lookup_function h.cf_fn.fn_name C'.ctx_functions = SOME g /\ same_layout h.cf_fn g` by
+    (fs[ctx_same_layout_def] >>
+     mp_tac (Q.ISPECL [`C'.ctx_functions`, `C.ctx_functions`,
+       `\(f:ir_function). f.fn_name`, `h.cf_fn.fn_name`,
+       `\dst src. same_layout src dst`] ip_find_related) >>
+     simp[GSYM lookup_function_def] >> impl_tac
+     >- (fs[LIST_REL_EL_EQN] >> rw[] >> fs[same_layout_def] >>
+         qpat_x_assum `_ = _ with fn_blocks := _`
+           (mp_tac o AP_TERM ``\(f:ir_function). f.fn_name``) >> simp[]) >> metis_tac[]) >>
+  qexists_tac `h with cf_fn := g` >> simp[ip_frame_pair_def] >> metis_tac[]
+QED
+
+(* Owed.  The guard clause of ip_steps_ok, by contraposition from
+   stop_transfer_prefix at the in-place pair.  With nothing deleted the
+   position k is the source's own; ip_pair asks a paired stack, which each
+   saved frame's function of the same name in C' gives. *)
+Theorem ip_guard_of_stop_transfer:
+  stop_transfer_prefix (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C inst_same_class (\fn i. F) (ip_pair C') /\
+  ctx_same_layout C C' /\ EVERY wf_function C.ctx_functions /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  active_inst fn' inst' s /\ ~decode_stop G tn fn' s ==>
+  ~decode_stop G tn fn s
+Proof
+  strip_tac >> CCONTR_TAC >> fs[] >>
+  drule_then assume_tac frame_reachable_while_unrestricted >>
+  `EVERY (\f. lookup_function f.cf_fn.fn_name C.ctx_functions = SOME f.cf_fn) stk` by
+    (drule_all frame_reachable_saved_raw >> simp[EVERY_MEM] >>
+     metis_tac[contextRawReachableTheory.raw_reachable_lookup]) >>
+  drule_all_then strip_assume_tac ip_saved_stack >>
+  drule_all (GEN_ALL frameRawProjectionTheory.frame_reachable_raw) >>
+  strip_tac >> drule_then assume_tac raw_reachable_lookup >>
+  `same_layout fn fn'` by (drule_all ip_lookup_function >> strip_tac >> gvs[]) >>
+  drule_all ip_active >> strip_tac >>
+  `ALL_DISTINCT (fn_labels fn)` by
+    metis_tac[frame_reachable_functions_member, EVERY_MEM, wf_function_def] >>
+  `active_inst fn inst s` by metis_tac[o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active] >>
+  `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+        get_instruction bb s.vs_inst_idx = SOME inst /\
+        get_instruction bb s.vs_inst_idx = SOME i` by
+    metis_tac[active_inst_lookup_distinct, optionTheory.SOME_11] >>
+  fs[get_instruction_def, AllCaseEqs()] >>
+  fs[stop_transfer_prefix_def] >>
+  qpat_x_assum `~decode_stop G tn fn' s` mp_tac >> simp[] >>
+  first_x_assum irule >> simp[ip_pair_def] >>
+  qexistsl_tac [`PG`,`bb`,`fn`,`inst`,`inst'`,`s.vs_inst_idx`,`stk`,`stk'`] >>
+  simp[]
 QED
 
 Theorem ip_phi_agreement[local]:
@@ -366,7 +411,26 @@ Theorem ip_mem_carry:
   (dload_offset_ok C fn inst s ==> dload_offset_ok C' fn' inst' t) /\
   (dload_headroom_ok C fn inst s ==> dload_headroom_ok C' fn' inst' t)
 Proof
-  cheat
+  strip_tac >> gvs[ip_pair_def] >>
+  `dload_headroom_ok C fn inst s ==> dload_headroom_ok C' fn' inst' s` by
+    metis_tac[dload_headroom_transport, arithmeticTheory.LESS_EQ_REFL] >>
+  ASM_REWRITE_TAC [] >>
+  qpat_x_assum `ip_mem_kept _ _ _` (mp_tac o REWRITE_RULE [ip_mem_kept_def]) >>
+  disch_then (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`inst`,`s`,`fn'`,`inst'`] mp_tac) >>
+  ASM_REWRITE_TAC [] >> disch_then (DISJ_CASES_THEN2 ASSUME_TAC strip_assume_tac)
+  >- (qpat_x_assum `MEM _ _` (strip_assume_tac o SIMP_RULE bool_ss [MEM]) >>
+      simp[raw_mem_ok_def, dload_offset_ok_def, inst_mem_ok_in_fn_def,
+           dalloca_no_wrap_def, inst_mem_below_frontiers_def,
+           source_memory_read_ranges_def, source_memory_write_ranges_def]) >>
+  `MEM fn C.ctx_functions /\ MEM inst (fn_insts fn)` by
+    metis_tac[frame_reachable_functions_member, scfg_frame_reachable_active,
+              active_inst_mem_fn_insts] >>
+  `inst_wf inst /\ inst.inst_opcode <> DRET` by
+    (fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM, fn_inst_wf_def, no_dret_def] >>
+     metis_tac[fn_insts_mem_block]) >>
+  mp_tac (Q.INST [`t` |-> `s`, `fn` |-> `fn`, `fn'` |-> `fn'`,
+                  `i` |-> `inst`, `j` |-> `inst'`] keep2_mem_list_rel) >>
+  simp[]
 QED
 
 (* The run carry of an in-place pass through the 28-36 driver's form: the
@@ -557,6 +621,40 @@ QED
 
 (* ===== SCCP (6, 12, 20) ===== *)
 
+Overload sccp_rewrite[local] = ``\fn bb idx inst.
+  if (df_at sccp_bottom (sccp_df_analyze fn) bb.bb_label idx).sl_executable
+  then sccp_inst (df_at sccp_bottom (sccp_df_analyze fn) bb.bb_label idx).sl_vals inst
+  else inst``
+
+Theorem sccp_stage_functions[local]:
+  ctx_pass_stage rpolicy (CFP_Simple VP_SCCP) view C C' ==>
+  C'.ctx_entry = C.ctx_entry /\
+  LIST_REL (\fn fn'. sccp_function fn = SOME fn') C.ctx_functions C'.ctx_functions
+Proof
+  simp[ctx_pass_stage_def, LIST_REL_EL_EQN] >> rpt strip_tac >>
+  qpat_x_assum `!n. _` (qspec_then `n` mp_tac) >>
+  simp[fn_pass_step_def, execute_configured_fn_pass_def] >>
+  Cases_on `sccp_function (EL n C.ctx_functions)` >> simp[fn_pass_output_def] >>
+  metis_tac[]
+QED
+
+Theorem sccp_function_same_layout[local]:
+  fn_inst_wf fn /\ sccp_function fn = SOME fn' ==> same_layout fn fn'
+Proof
+  strip_tac >>
+  `fn' = fn with fn_blocks := fn'.fn_blocks` by
+    (gvs[sccp_function_def, AllCaseEqs(), analysis_function_transform_def,
+         function_map_transform_def]) >>
+  drule sccp_block_image >>
+  simp[Once same_layout_def, LIST_REL_EL_EQN, EL_MAP, EL_MAPi] >>
+  rpt strip_tac >>
+  `MEM (EL n' (EL n fn.fn_blocks).bb_instructions) (fn_insts fn)` by
+    metis_tac[MEM_fn_insts, EL_MEM] >>
+  drule_all sccp_rewrite_form >>
+  disch_then (qspecl_then [`n'`, `EL n fn.fn_blocks`] strip_assume_tac) >>
+  gvs[inst_same_class_def, mk_nop_inst_def, is_terminator_def]
+QED
+
 (* Owed, syntax only: sccp_function keeps PHIs, outputs and the
    terminator class, and puts the NOP where the ASSERT was; the NOP has
    no outputs, as the well-formed ASSERT had none.  Used at 6, 12 and 20
@@ -566,7 +664,10 @@ Theorem sccp_stage_same_layout:
   o1_ctx_shape_at ShapeO2 C ==>
   ctx_same_layout C C'
 Proof
-  cheat
+  strip_tac >> drule_then strip_assume_tac sccp_stage_functions >>
+  fs[ctx_same_layout_def, LIST_REL_EL_EQN, o1_ctx_shape_at_def, EVERY_MEM,
+     o1_fn_shape_at_def] >>
+  metis_tac[sccp_function_same_layout, EL_MEM]
 QED
 
 (* Owed (design item 6).  A tainted operand of a reached instruction is
@@ -660,6 +761,15 @@ Proof
   cheat
 QED
 
+Theorem sccp_rewrite_dalloca[local]:
+  (sccp_rewrite fn bb idx inst).inst_opcode = DALLOCA ==>
+  inst.inst_opcode = DALLOCA
+Proof
+  IF_CASES_TAC >> simp[sccp_inst_def] >>
+  rpt IF_CASES_TAC >> simp[] >>
+  rpt CASE_TAC >> simp[mk_nop_inst_def]
+QED
+
 (* Owed, syntax only: sccp_inst substitutes literal operands, turns a
    JNZ with a literal condition into JMP and a nonzero-literal ASSERT or
    ASSERT_UNREACHABLE into NOP; it never makes a DALLOCA. *)
@@ -667,7 +777,12 @@ Theorem sccp_no_new_dalloca:
   ctx_pass_stage rpolicy (CFP_Simple VP_SCCP) view C C' ==>
   (ctx_has_dalloca C' ==> ctx_has_dalloca C)
 Proof
-  cheat
+  strip_tac >> drule_then strip_assume_tac sccp_stage_functions >>
+  simp[ctx_has_dalloca_def, EXISTS_MEM] >> CCONTR_TAC >> gvs[] >>
+  drule_all LIST_REL_MEM_IMP_R >> strip_tac >> fs[] >>
+  drule sccp_block_image >> strip_tac >>
+  gvs[fn_insts_def, fn_insts_blocks_flat, MEM_FLAT, MEM_MAP, MEM_MAPi] >>
+  metis_tac[sccp_rewrite_dalloca, EL_MEM]
 QED
 
 (* The run carry at 6, 12 and 20, as at 4 and 15. *)
