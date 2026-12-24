@@ -3,6 +3,7 @@ Ancestors
   frameCountedSuffix[qualified,ignore_grammar]
   frameCountedPrefix[qualified,ignore_grammar]
   frameJointTrace concretizeLayoutStageSimulation functionInlinerSiteFuelMap
+  o1SafeUpto[qualified,ignore_grammar]
   functionInlinerSiteReplayTerminalCut
   passSimulationDefs[qualified,ignore_grammar]
   ctorDeployRunBounded[qualified,ignore_grammar]
@@ -4680,6 +4681,34 @@ Overload inl_boundary_prefix[local] =
       inl_boundary_snapshot_stack stk fs tq snapshots /\
       inl_boundary_active_ghosts discarded lo sites dyn f fs s a.ia_state
         HP PG tn tq.bp_params tq.bp_prov tq.bp_taint``
+
+Triviality inl_boundary_prefix_target_gas_cut:
+  inl_boundary_prefix opening_ok vs C C' lo D explicit site pre q target /\
+  lower_budget_entry_point vs C' actual_root /\
+  lower_budget_path F (D,lo,explicit,C') actual_root target actual_marks point /\
+  o1SafeUpto$gas_cut cut_n vs (inl_source_point q).bp_state ==>
+  o1SafeUpto$gas_cut cut_n vs point.bp_state
+Proof
+  Cases_on `q` >> BETA_TAC >> simp_tac bool_ss [joint_config_case_def] >>
+  disch_then (CONJUNCTS_THEN2
+    (qx_choosel_then [`discarded`,`n`,`owner`,`U`,`B`,`HP`,`H`,`frame`,`fs`,`a`,`suspended`,
+      `sites`,`dyn`,`root`,`troot`,`source`,`marks`,`tmarks`,`tq`,`links`,`snapshots`]
+      (fn th => MAP_EVERY assume_tac (List.concat (map CONJUNCTS (CONJUNCTS th)))))
+    (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  `actual_root = troot` by metis_tac[lower_budget_entry_point_unique] >>
+  qpat_x_assum `actual_root = troot` SUBST_ALL_TAC >>
+  `point = tq` by metis_tac[loweringBudgetStoreRecorderTheory.lower_budget_path_history_unique] >>
+  qpat_x_assum `point = tq` SUBST_ALL_TAC >>
+  RULE_ASSUM_TAC (SIMP_RULE (srw_ss()) []) >>
+  rename1 `inl_site_boundary_projected _ _ _ _ _ _ _
+    (JointConfig _ _ _ _ _ _ s _ _ _ _) _ _ _ _ _ _ _ _ a _ _ _` >>
+  `s.vs_gas_readings = a.ia_state.vs_gas_readings` by
+    (qhdtm_assum `inl_site_boundary_projected`
+       (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
+     fs[inl_frame_projection_def, inl_R_def, LET_THM] >>
+     metis_tac[ld_shared_gas_readings]) >>
+  fs[o1SafeUptoTheory.gas_cut_def]
+QED
 
 Triviality inl_boundary_prefix_entry:
   joint_initial vs C start /\ inl_site_layout C C' id ist ist' site /\
