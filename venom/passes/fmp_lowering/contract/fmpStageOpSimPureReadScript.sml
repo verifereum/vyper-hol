@@ -332,5 +332,12 @@ Proof
   mp_tac (Q.INST [`eom` |-> `fmp_memory_ceiling eom floor`,
                   `s1` |-> `update_var out x (s with vs_gas_readings := rs)`] fmp_read_update_post) >>
   impl_tac >- (simp[Abbr `t1`] >> gvs[]) >>
-  strip_tac >> gvs[] >> qexists_tac `floor` >> simp[]
+  disch_then (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
+  simp[] >> conj_tac
+  >- (qexists_tac `floor` >> simp[] >>
+      qpat_assum `fmp0 = _` (SUBST1_TAC o SYM) >>
+      qpat_assum `raw0 = _` (SUBST1_TAC o SYM) >>
+      conj_tac >> first_assum ACCEPT_TAC) >>
+  qpat_assum `s.vs_halted <=> t.vs_halted` (SUBST1_TAC o SYM) >>
+  first_assum ACCEPT_TAC
 QED

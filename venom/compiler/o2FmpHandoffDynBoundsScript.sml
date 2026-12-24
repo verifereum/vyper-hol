@@ -372,8 +372,22 @@ Proof
   `MEM pt.fdp_inst (fn_insts fr.hfr_fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `MEM (Var v) pt.fdp_inst.inst_operands /\ ~retpc_var fr.hfr_fn v /\
     pt.fdp_inst.inst_opcode <> SETFMP` by
-    (Cases_on `writing` >> fs[o1_fn_shape_at_def, fn_shape_ok_at_def] >>
-     metis_tac[fmp_dyn_mem_descriptor_operand, ordinary_operand_not_retpc, MEM]) >>
+    (mp_tac (Q.INST [`inst` |-> `pt.fdp_inst`, `ops` |-> `ops`]
+       fmp_dyn_mem_descriptor_operand) >>
+     impl_tac >-
+       (qpat_assum `(if writing then mem_write_ops else mem_read_ops) _ = _` mp_tac >>
+        Cases_on `writing` >>
+        disch_then (assume_tac o PURE_REWRITE_RULE [COND_CLAUSES]) >>
+        FIRST [disj1_tac >> first_assum ACCEPT_TAC, disj2_tac >> first_assum ACCEPT_TAC]) >>
+     qpat_assum `ops.iao_ofst = Var v`
+       (fn th => disch_then (strip_assume_tac o SIMP_RULE bool_ss [th, MEM, DE_MORGAN_THM])) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac
+     >- (MATCH_MP_TAC (Q.INST [`inst` |-> `pt.fdp_inst`] ordinary_operand_not_retpc) >>
+         qpat_assum `o1_fn_shape_at ShapeO2 fr.hfr_source fr.hfr_fn`
+           (strip_assume_tac o PURE_REWRITE_RULE [o1_fn_shape_at_def, fn_shape_ok_at_def]) >>
+         rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     first_assum ACCEPT_TAC) >>
   `active_inst fr.hfr_fn pt.fdp_inst pt.fdp_source` by
     (fs[active_inst_def, fmp_handoff_align_def] >> metis_tac[]) >>
   `MEM v (fmp_dyn_live fr pt)` by metis_tac[fmp_dyn_operand_live] >>

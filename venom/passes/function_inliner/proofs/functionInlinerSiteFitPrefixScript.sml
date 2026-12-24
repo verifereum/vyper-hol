@@ -219,9 +219,10 @@ Proof
   >- (qspecl_then [`(ev,dst)::w`, `JointConfig stk PG G tn fn curi s oms om hs h`]
         mp_tac inl_fit_decode_tail >>
       simp[joint_segment_def] >>
-      qhdtm_x_assum `joint_transition`
-        (strip_assume_tac o ONCE_REWRITE_RULE [joint_transition_cases]) >>
-      gvs[]) >>
+      `active_inst fn curi s` by
+        (qhdtm_assum `joint_transition` (mp_tac o ONCE_REWRITE_RULE [joint_transition_cases]) >>
+         POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >> gvs[]) >>
+      asm_rewrite_tac[]) >>
   Cases_on `curi.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s /\ rfp_cut_safe_at fn s`
   >- (fs[] >>
       `ALL_DISTINCT (fn_labels fn)` by metis_tac[inl_fit_live_labels] >>

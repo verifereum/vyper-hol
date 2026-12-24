@@ -570,10 +570,12 @@ Proof
   simp[Excl "consume_call_outcome_eq"] >>
   conj_tac >-
     (`r1.vs_vars = s.vs_vars` by
-       (qpat_x_assum `consume_call_outcome _ _ _ s = _` mp_tac >>
+       (qpat_assum `consume_call_outcome _ _ _ s = _` mp_tac >>
+        POP_ASSUM_LIST (K all_tac) >>
         simp[consume_call_outcome_eq] >> strip_tac >> gvs[]) >>
      `r2.vs_vars = t.vs_vars` by
-       (qpat_x_assum `consume_call_outcome _ _ _ t = _` mp_tac >>
+       (qpat_assum `consume_call_outcome _ _ _ t = _` mp_tac >>
+        POP_ASSUM_LIST (K all_tac) >>
         simp[consume_call_outcome_eq] >> strip_tac >> gvs[]) >>
      simp[update_var_def, FLOOKUP_UPDATE, Excl "consume_call_outcome_eq"]) >>
   conj_tac >-
