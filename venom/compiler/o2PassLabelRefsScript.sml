@@ -16,7 +16,7 @@ Ancestors
   makeSsaCurrentOrigin makeSsaOriginCleanup makeSsaOriginInvariant
   makeSsaOriginInsert makeSsaCurrentProps makeSsaOrder o1MakeSsaFormats
   fmpStepBridge venomWf fmpPruneShape o2CfgNormShape venomPassDispatcherProps
-  o1DftStep o2WalkCertIntro
+  o1DftStep o2WalkCertIntro cseSsaProps
 
 Theorem pass_data_refs_ok_class:
   (!observed s fn out.
@@ -1404,12 +1404,32 @@ Proof
   cheat
 QED
 
-(* venomPassDispatcherProps.cse_function_operand_origin: such an instruction
-   is an input instruction. *)
+Triviality cse_data_ref_labels:
+  fn_labels (cse_function cutoff fn) = fn_labels fn
+Proof
+  simp[cseDefsTheory.cse_function_def] >>
+  Cases_on `cse_iterate cutoff fn` >>
+  simp[passSharedDefsTheory.clear_nops_function_def,
+       passSharedDefsTheory.clear_nops_block_def, fn_labels_def,
+       MAP_MAP_o, combinTheory.o_DEF] >>
+  rename1 `cse_iterate cutoff fn = SOME dst` >>
+  qpat_x_assum `cse_iterate _ _ = SOME _` mp_tac >>
+  simp[cseDefsTheory.cse_iterate_def, GSYM fn_labels_def] >>
+  qid_spec_tac `dst` >> ho_match_mp_tac (GEN_ALL WhileTheory.OWHILE_INV_IND) >>
+  simp[cseSsaPropsTheory.cse_single_pass_cfg]
+QED
+
+(* CSE preserves block labels across its fixpoint; a label-bearing
+   instruction is retained unchanged. *)
 Theorem cse_data_refs_ok:
   pass_data_refs_ok rpolicy (CFP_CSE gas_heuristic)
 Proof
-  cheat
+  irule pass_data_refs_ok_class >> rpt gen_tac >> strip_tac >>
+  fs[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_def,
+     venomPassDispatcherTheory.fn_pass_output_def] >> gvs[cse_data_ref_labels] >>
+  conj_tac >> rpt strip_tac
+  >- metis_tac[cse_function_operand_origin, MEM] >>
+  metis_tac[cse_function_operand_origin, value_operands_subset]
 QED
 
 (* Pruning preserves block labels, and any instruction with a label
