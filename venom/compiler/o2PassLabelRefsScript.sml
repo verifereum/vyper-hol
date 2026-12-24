@@ -2,7 +2,7 @@
    by O2 function passes. *)
 Theory o2PassLabelRefs
 Ancestors mmWfProofs[qualified,ignore_grammar] prim_rec[qualified,ignore_grammar]
-  o2PassContract o1PassContract o2DataLabelRefs o2PassDataRefs
+  o2PassContract o1PassContract o2DataLabelRefs o2PassDataRefs venomPassSchedule
   mem2varDefs cfgTransform irSupply phiOrigins venomInst list
   loadElimRoundWf loadElimRoundStructure loadElimAllBlockPopulation
   loadElimConvergence loadElimKeyShapeInvariant loadElimTransferProvenance
@@ -3024,4 +3024,18 @@ Proof
   qpat_assum `EVERY _ rels` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
   disch_then (qspec_then `e` mp_tac) >> simp[] >>
   Cases_on `FST e = fn.fn_name` >> simp[]
+QED
+
+Theorem o2_fn_passes_data_refs_ok:
+  EVERY (pass_data_refs_ok rp) o2_fn_passes
+Proof
+  simp[o2_fn_passes_def, scfg_data_refs_ok, make_ssa_pass_data_refs_ok,
+       phi_elim_data_refs_ok, af_data_refs_ok, ao_data_refs_ok,
+       sccp_data_refs_ok, ae_data_refs_ok, m2v_data_refs_ok, le_data_refs_ok,
+       rta_data_refs_ok, ircf_data_refs_ok, riacf_data_refs_ok,
+       lower_dload_data_refs_ok, ru_data_refs_ok, dse_data_refs_ok,
+       cse_data_refs_ok, concretize_data_refs_ok, fmp_lower_data_refs_ok,
+       mm_data_refs_ok, branch_opt_data_refs_ok, ac_data_refs_ok,
+       fmp_prune_data_refs_ok, sue_data_refs_ok, dft_data_refs_ok,
+       cfg_norm_data_refs_ok]
 QED
