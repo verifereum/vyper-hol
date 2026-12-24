@@ -11,7 +11,8 @@ Ancestors
   o2PassContract o1PassContract o2FnRowCheck o2PtrRow o2PtrRowBase
   o2FunctionInlinerContract functionInlinerDefs o2MiddleStretchDefs
   unitTransformDefs venomPassSchedule venomInst list
-  o1ContractMakeSsaPtrOk rich_list
+  o1ContractMakeSsaPtrOk rich_list makeSsaDefs makeSsaOriginInvariant
+  makeSsaRfLocalBridge makeSsaRfAssign makeSsaOriginRename
 
 (* LowerDload at 27: lower_dload_stage_static_ptr_ok over the O2 row.  Of
    fn_ptr_ok's clauses its proof reads two that o2_ptr_ok lacks: an ADD on a
@@ -22,6 +23,55 @@ Theorem lower_dload_stage_static_o2_ptr_ok:
   EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn)) C'.ctx_functions
 Proof
   cheat
+QED
+
+Theorem mssa_rename_inst_operand_consistent[local]:
+  rename_current_inst s rs inst = (rs',s',inst') /\ inst.inst_opcode <> PHI /\
+  origin_coherent orig (SND rs) /\
+  (!u v. MEM (Var u) inst.inst_operands /\ MEM (Var v) inst.inst_operands /\
+         orig u = orig v ==> u = v) ==>
+  !u v. MEM (Var u) inst'.inst_operands /\ MEM (Var v) inst'.inst_operands /\
+        orig u = orig v ==> u = v
+Proof
+  strip_tac >>
+  `inst'.inst_operands = MAP (rf_map_operand (latest_current_name rs))
+        inst.inst_operands` by
+    (qpat_x_assum `rename_current_inst _ _ _ = _` mp_tac >>
+     simp[rename_current_inst_def, rename_current_operands_rf] >>
+     pairarg_tac >> simp[] >> strip_tac >> gvs[]) >>
+  `!u. MEM (Var u) inst'.inst_operands ==>
+       ?v. MEM (Var v) inst.inst_operands /\ u = latest_current_name rs v` by
+    (simp[MEM_MAP, PULL_EXISTS] >> rpt strip_tac >>
+     rename1 `MEM op inst.inst_operands` >>
+     Cases_on `op` >> fs[rf_map_operand_def] >> metis_tac[]) >>
+  rpt strip_tac >>
+  qpat_assum `!u. MEM (Var u) inst'.inst_operands ==> _`
+    (qspec_then `u` mp_tac) >> impl_tac >- simp[] >> strip_tac >>
+  qpat_assum `!u. MEM (Var u) inst'.inst_operands ==> _`
+    (qspec_then `v` mp_tac) >> impl_tac >- simp[] >>
+  strip_tac >> metis_tac[origin_latest_current_name]
+QED
+
+Theorem make_ssa_current_origin_operand_consistent:
+  rename_current_inst s rs inst = (rs',s',inst') /\ inst.inst_opcode <> PHI /\
+  origin_inst_covered s inst /\ origin_before_cleanup fn orig inst /\
+  origin_coherent orig (SND rs) /\ origin_stacks_covered s (SND rs) /\
+  (!u v. MEM (Var u) inst.inst_operands /\ MEM (Var v) inst.inst_operands /\
+         orig u = orig v ==> u = v) ==>
+  ?orig'. origin_agrees s orig orig' /\
+    origin_before_cleanup fn orig' inst' /\ origin_inst_covered s' inst' /\
+    origin_coherent orig' (SND rs') /\ origin_stacks_covered s' (SND rs') /\
+    ssa_supply_extends s s' /\
+    !u v. MEM (Var u) inst'.inst_operands /\ MEM (Var v) inst'.inst_operands /\
+          orig' u = orig' v ==> u = v
+Proof
+  strip_tac >> drule_all origin_rename_inst >> strip_tac >>
+  qexists_tac `orig'` >> asm_rewrite_tac[] >>
+  match_mp_tac (GEN_ALL mssa_rename_inst_operand_consistent) >>
+  qexistsl_tac [`s'`, `s`, `rs'`, `rs`, `inst`] >>
+  asm_rewrite_tac[] >> conj_tac
+  >- metis_tac[origin_coherent_transport] >>
+  fs[origin_agrees_def, origin_inst_covered_def] >> metis_tac[]
 QED
 
 Theorem mssa_origin_filter[local]:
