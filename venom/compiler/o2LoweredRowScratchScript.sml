@@ -1197,6 +1197,166 @@ Proof
   qexistsl_tac [`fuel`,`LENGTH (trace_gas (TAKE j ys))`] >> fs[LENGTH_TAKE] >> metis_tac[]
 QED
 
+Triviality filter_initial:
+  !xs (P:'a -> bool).
+    (!j k. j <= k /\ k < LENGTH xs /\ P (EL k xs) ==> P (EL j xs)) ==>
+    FILTER P xs = TAKE (LENGTH (FILTER P xs)) xs
+Proof
+  Induct >> simp[] >> rpt strip_tac >>
+  `FILTER P xs = TAKE (LENGTH (FILTER P xs)) xs` by
+    (first_x_assum irule >> rpt strip_tac >>
+     first_x_assum (qspecl_then [`SUC j`,`SUC k`] mp_tac) >> simp[]) >>
+  Cases_on `P h` >> simp[] >>
+  `FILTER P xs = []` by
+    (simp[FILTER_EQ_NIL,EVERY_EL] >> rpt strip_tac >>
+     first_x_assum (qspecl_then [`0`,`SUC n`] mp_tac) >> simp[]) >>
+  simp[]
+QED
+
+val visit_state = ``\v:list_visit. SND (SND (SND v))``;
+fun visit_ok ok = ``\v:list_visit. ^ok (^visit_state v)``;
+val own_visit = ``\((p,d,id),f,i,u):list_visit. p = []``;
+
+Triviality erase_frame_filter:
+  ^(erased ``FILTER ^own_visit vs``) =
+  FILTER ^own_visit ^(erased ``vs:list_visit list``)
+Proof
+  Induct_on `vs` >> simp[] >> gen_tac >> PairCases_on `h` >> simp[] >>
+  Cases_on `h0 = []` >> simp[]
+QED
+
+Triviality selected_visit_filter_prefix:
+  ^(conjs [``fn_entry_state f ^s``,closed tgt_ok,
+    padded_where tgt_ok nothing ``X:venom_context`` ``f:ir_function`` s rs,
+    linked (replay nothing ``X:venom_context`` ``f:ir_function`` s rs) src_ok tgt_ok]) ==>
+  ?tail. ^(erased ``FILTER ^(visit_ok src_ok) ^(visits ``fuel:num`` ``X:venom_context`` ``f:ir_function`` s)``) =
+    ^(erased ``FILTER ^(visit_ok tgt_ok) ^(visits ``fuel:num`` ``X:venom_context`` ``f:ir_function``
+      ``s with vs_gas_readings := rs``)``) ++ tail
+Proof
+  strip_tac >>
+  qabbrev_tac `xs = dftGasFromListTraceDefs$trace_function fuel X f (s with vs_gas_readings := rs)` >>
+  qabbrev_tac `ys = dftGasFromListTraceDefs$trace_function fuel X f s` >>
+  qabbrev_tac `n = LENGTH (FILTER ^(visit_ok tgt_ok) xs)` >>
+  `n <= LENGTH xs` by simp[Abbr`n`,rich_listTheory.LENGTH_FILTER_LEQ] >>
+  `fn_entry_state f (s with vs_gas_readings := rs)` by fs[fn_entry_state_def] >>
+  `FILTER ^(visit_ok tgt_ok) xs = TAKE n xs` by
+    (simp[Abbr`n`] >> irule filter_initial >> simp[combinTheory.o_DEF] >>
+     rpt strip_tac >>
+     `j < LENGTH xs` by decide_tac >>
+     `(SND (SND (SND (EL j xs)))).vs_gas_readings = DROP (LENGTH (trace_gas (TAKE j xs))) rs /\
+      (SND (SND (SND (EL k xs)))).vs_gas_readings = DROP (LENGTH (trace_gas (TAKE k xs))) rs` by
+       (fs[Abbr`xs`] >> mp_tac (Q.INST [`s` |-> `s with vs_gas_readings := rs`,
+          `j` |-> `j`,`fuel` |-> `fuel`,`X` |-> `X`,`f` |-> `f`] trace_function_visit_count) >>
+        mp_tac (Q.INST [`s` |-> `s with vs_gas_readings := rs`,
+          `j` |-> `k`,`fuel` |-> `fuel`,`X` |-> `X`,`f` |-> `f`] trace_function_visit_count) >> simp[]) >>
+     `LENGTH (trace_gas (TAKE j xs)) <= LENGTH (trace_gas (TAKE k xs))` by
+       (`TAKE j (TAKE k xs) = TAKE j xs` by (Cases_on `j = k` >> fs[listTheory.TAKE_TAKE_MIN,arithmeticTheory.MIN_DEF]) >>
+        `TAKE j xs ++ DROP j (TAKE k xs) = TAKE k xs` by metis_tac[listTheory.TAKE_DROP] >>
+        pop_assum (mp_tac o BETA_RULE o AP_TERM ``\vs:list_visit list. LENGTH (trace_gas vs)``) >> simp[]) >>
+     first_x_assum irule >> qexists_tac `SND (SND (SND (EL k xs)))` >> simp[LENGTH_DROP] >> decide_tac) >>
+  `EVERY ^(visit_ok tgt_ok) (TAKE n xs)` by
+    (qpat_assum `FILTER _ xs = TAKE n xs` (fn th => PURE_REWRITE_TAC[GSYM th]) >>
+     simp[EVERY_FILTER]) >>
+  `!j. j < n ==> j < LENGTH ys /\ ^(visit_ok src_ok) (EL j ys) /\
+      TAKE (SUC j) ^(erased ``xs:list_visit list``) = TAKE (SUC j) ^(erased ``ys:list_visit list``)` by
+    (gen_tac >> disch_tac >> `j < LENGTH xs` by decide_tac >>
+     `^(visit_ok tgt_ok) (EL j xs)` by
+       (qpat_assum `EVERY _ (TAKE n xs)` (mp_tac o REWRITE_RULE[EVERY_EL]) >>
+        disch_then (qspec_then `j` mp_tac) >> simp[LENGTH_TAKE,rich_listTheory.EL_TAKE]) >>
+     simp[combinTheory.o_DEF] >> irule selected_visit_linked >>
+     asm_rewrite_tac[] >> qexistsl_tac [`X`,`f`,`fuel`,`rs`,`s`,`tgt_ok`] >>
+     fs[Abbr`xs`,Abbr`ys`,combinTheory.o_DEF] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `n <= LENGTH ys /\ ^(erased ``TAKE n (xs:list_visit list)``) = ^(erased ``TAKE n (ys:list_visit list)``)` by
+    (Cases_on `n = 0` >> simp[] >>
+     first_x_assum (qspec_then `n-1` mp_tac) >> simp[listTheory.MAP_TAKE] >>
+     `SUC (n-1) = n` by decide_tac >> simp[] >> decide_tac) >>
+  `FILTER ^(visit_ok src_ok) ys = TAKE n ys ++ FILTER ^(visit_ok src_ok) (DROP n ys)` by
+    (`TAKE n ys ++ DROP n ys = ys` by simp[] >>
+     pop_assum (mp_tac o AP_TERM ``FILTER ^(visit_ok src_ok)``) >>
+     simp[FILTER_APPEND_DISTRIB] >>
+     `FILTER ^(visit_ok src_ok) (TAKE n ys) = TAKE n ys` by
+       (simp[FILTER_EQ_ID,EVERY_EL,rich_listTheory.EL_TAKE] >> metis_tac[]) >> fs[]) >>
+  qexists_tac `^(erased ``FILTER ^own_visit (FILTER ^(visit_ok src_ok) (DROP n ys))``)` >>
+  simp[o2DynRootsDefsTheory.frame_visits_def] >>
+  `!P Q (l:list_visit list). FILTER P (FILTER Q l) = FILTER Q (FILTER P l)` by
+    simp[rich_listTheory.FILTER_FILTER,CONJ_COMM] >>
+  pop_assum (fn th => ONCE_REWRITE_TAC[th]) >>
+  simp[combinTheory.o_DEF,Abbr`xs`,Abbr`ys`] >>
+  fs[combinTheory.o_DEF,FILTER_APPEND_DISTRIB,MAP_APPEND,erase_frame_filter] >>
+  PURE_REWRITE_TAC[GSYM erase_frame_filter] >>
+  simp[rich_listTheory.FILTER_FILTER,CONJ_COMM]
+QED
+
+Triviality site_readings:
+  !R (v:list_visit) g r h.
+    visit_roots R (^erase_visit v) = visit_roots R v /\
+    visit_step R (^erase_visit v) = visit_step R v /\
+    (gen_access R (^erase_visit v) g r <=> gen_access R v g r) /\
+    (visit_exempt (^erase_visit v) <=> visit_exempt v) /\
+    (!aid. (case ^erase_visit v of (e,h,i,u) => FLOOKUP u.vs_allocas aid) =
+           (case v of (e,h,i,u) => FLOOKUP u.vs_allocas aid)) /\
+    ((\(e,f,i,u). le_static_access_ok h i u) (^erase_visit v) <=>
+     (\(e,f,i,u). le_static_access_ok h i u) v)
+Proof
+  rpt gen_tac >> PairCases_on `v` >> PairCases_on `r` >>
+  `!op. eval_operand op (v5 with vs_gas_readings := []) = eval_operand op v5` by
+    (Cases >> simp[eval_operand_def,lookup_var_def]) >>
+  simp[visit_roots_def,visit_step_def,block_entry_visit_def,entry_roots_def,
+       gen_step_def,dyn_alloc_site_def,gen_access_def,visit_exempt_def,
+       le_static_access_ok_def,mem_check_exempt_gas_readings,
+       source_memory_read_ranges_def,codegenRelTheory.source_memory_write_ranges_def,
+       memory_range_of_operands_def,dret_memory_read_ranges_def,
+       codegenRelTheory.fixed_source_write_range_def,
+       codegenRelTheory.sized_source_write_range_def]
+QED
+
+Triviality erased_roots_fold:
+  !vs R. FOLDL visit_step R ^(erased ``vs:list_visit list``) = FOLDL visit_step R vs
+Proof
+  Induct >> simp[site_readings]
+QED
+
+Triviality erased_roots_at:
+  k < LENGTH vs ==> roots_at ^(erased ``vs:list_visit list``) k = roots_at vs k
+Proof
+  simp[roots_at_def,GSYM MAP_TAKE,erased_roots_fold,EL_MAP,site_readings]
+QED
+
+Triviality erased_sites_prefix:
+  ^(erased ``xs:list_visit list``) = ^(erased ``ys:list_visit list``) ++ tail /\
+  dyn_sep xs /\
+  (!k. k < LENGTH xs ==> le_static_sites_ok f xs k) /\
+  EVERY (\(e,h,i,u). le_static_access_ok f i u) xs ==>
+  dyn_sep ys /\
+  (!k. k < LENGTH ys ==> le_static_sites_ok f ys k) /\
+  EVERY (\(e,h,i,u). le_static_access_ok f i u) ys
+Proof
+  strip_tac >>
+  `LENGTH ys <= LENGTH xs` by
+    (qpat_assum `MAP _ xs = _` (mp_tac o AP_TERM ``LENGTH:list_visit list -> num``) >>
+     simp[]) >>
+  `!k. k < LENGTH ys ==> ^erase_visit (EL k xs) = ^erase_visit (EL k ys) /\
+       roots_at xs k = roots_at ys k` by
+    (rpt strip_tac >> `k < LENGTH xs` by decide_tac
+     >- (qpat_assum `MAP _ xs = _` (mp_tac o AP_TERM ``EL k:list_visit list -> list_visit``) >>
+         simp[EL_APPEND_EQN,EL_MAP]) >>
+     mp_tac (Q.INST [`vs` |-> `xs`] erased_roots_at) >>
+     mp_tac (Q.INST [`vs` |-> `ys`] erased_roots_at) >>
+     simp[roots_at_def,EL_APPEND_EQN,listTheory.TAKE_APPEND1]) >>
+  `!k g. gen_demanded ys k g ==> gen_demanded xs k g` by
+    (rw[gen_demanded_def] >> `j < LENGTH xs` by decide_tac >>
+     qexistsl_tac [`j`,`r`] >> asm_rewrite_tac[] >> metis_tac[site_readings]) >>
+  conj_tac >-
+    (fs[dyn_sep_def] >> rpt strip_tac >> `k < LENGTH xs` by decide_tac >>
+     metis_tac[site_readings]) >>
+  conj_tac >-
+    (rw[le_static_sites_ok_def] >> `k < LENGTH xs` by decide_tac >>
+     fs[le_static_sites_ok_def] >>
+     metis_tac[site_readings]) >>
+  fs[EVERY_EL] >> rpt strip_tac >> `n < LENGTH xs` by decide_tac >>
+  metis_tac[site_readings]
+QED
+
 (* The same for the site facts at LoadElimination's and CSE's inputs: from the
    entry on s's readings to the entry on rs.  The visits start at f's entry,
    the padding at s. *)
@@ -1209,7 +1369,20 @@ Theorem le_sites_replay:
   ^(le_sites_where tgt_ok ``X:venom_context`` ``f:ir_function``
       ``s with vs_gas_readings := rs``)
 Proof
-  cheat
+  strip_tac >> rpt gen_tac >> disch_tac >>
+  `!ok (xs:list_visit list). FILTER (\(e,h,i,u). ok u) xs =
+       FILTER (\v. ok (SND (SND (SND v)))) xs` by
+    (gen_tac >> Induct >> simp[] >> gen_tac >> PairCases_on `h` >> simp[]) >>
+  pop_assum (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th])) >>
+  mp_tac (Q.INST [`fuel` |-> `fuel`] selected_visit_filter_prefix) >>
+  impl_tac >- (fs[] >> rpt conj_tac >> rpt strip_tac >> metis_tac[]) >>
+  disch_then (qx_choose_then `tail` assume_tac) >>
+  qpat_assum `!fuel vs. _` (qspecl_then [`fuel`,
+    `FILTER ^(visit_ok src_ok) ^(visits ``fuel:num`` ``X:venom_context`` ``f:ir_function`` s)`] mp_tac) >>
+  simp[] >> strip_tac >>
+  irule erased_sites_prefix >>
+  qexistsl_tac [`tail`,`FILTER ^(visit_ok src_ok) ^(visits ``fuel:num`` ``X:venom_context`` ``f:ir_function`` s)`] >>
+  fs[]
 QED
 
 (* A visit of the frame is a state the row covers: the other direction of
