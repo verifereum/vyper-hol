@@ -998,7 +998,8 @@ Proof
      pop_assum mp_tac >> simp[no_param_insts_def, EVERY_MAP]) >>
   qabbrev_tac `j = <|inst_id := n; inst_opcode := JMP;
     inst_operands := [Label (case (clone_function p callee).fn_blocks of
-                          [] => "" | eb::_ => eb.bb_label)]; inst_outputs := []|>` >>
+                          [] => "" | eb::_ => eb.bb_label)]; inst_outputs := [];
+                          inst_error_msg := NONE; inst_alloc_pin := NONE|>` >>
   qabbrev_tac `extras = SND (renumber_inline_blocks (SUC n) raw)` >>
   `~is_param_opcode j.inst_opcode` by simp[Abbr `j`, is_param_opcode_def] >>
   `EVERY (\bb. no_param_insts bb.bb_instructions) extras` by
@@ -2401,7 +2402,8 @@ Proof
   simp[inline_da_writes_def, MEM_APPEND, indexedListsTheory.MEM_MAPi, LENGTH_TAKE_EQ] >>
   rename1 `v = EL n outs` >>
   qexists_tac `<|inst_id := 0; inst_opcode := ASSIGN;
-    inst_operands := [EL n (TAKE (LENGTH rops - 1) rops)]; inst_outputs := [EL n outs]|>` >>
+    inst_operands := [EL n (TAKE (LENGTH rops - 1) rops)]; inst_outputs := [EL n outs];
+    inst_error_msg := NONE; inst_alloc_pin := NONE|>` >>
   simp[FILTER_EQ_ID, EVERY_TAKE, LENGTH_TAKE_EQ] >>
   disj1_tac >> qexists_tac `n` >> simp[] >> decide_tac
 QED
@@ -2994,10 +2996,7 @@ Proof
         (qpat_x_assum `is_param_opcode _` mp_tac >>
          simp[is_param_opcode_iff] >> strip_tac >> fs[inst_wf_def, LENGTH_EQ_NUM_compute]) >>
       `~is_label_operand (EL k args)` by fs[EVERY_EL] >>
-      `i with <| inst_opcode := ASSIGN; inst_operands := [EL k args] |> =
-       mk_inst i.inst_id ASSIGN [EL k args] [v]` by
-        simp[mk_inst_def, instruction_component_equality] >>
-      metis_tac[inline_assign_syntax]) >>
+      simp[inst_wf_def, inst_shape_ok_def, label_positions_ok_def, is_read0_opcode_def]) >>
   Cases_on `i.inst_opcode = RET \/ i.inst_opcode = RETFMP` >> simp[] >>
   conj_tac
   >- (simp[EVERY_MEM, indexedListsTheory.MEM_MAPi, PULL_EXISTS] >> qx_gen_tac `k'` >> disch_tac >>
@@ -3008,10 +3007,7 @@ Proof
         (TAKE (LENGTH i.inst_operands - 1) i.inst_operands))` >>
       mp_tac (Q.INST [`id` |-> `0`, `v` |-> `EL k' outs`] inline_assign_syntax) >>
       simp[mk_inst_def]) >>
-  `i with <| inst_opcode := JMP; inst_operands := [Label r]; inst_outputs := [] |> =
-   mk_inst i.inst_id JMP [Label r] []` by
-      simp[mk_inst_def, instruction_component_equality] >>
-  simp[inline_jump_syntax]
+  simp[inst_wf_def, inst_shape_ok_def, label_positions_ok_def, is_read0_opcode_def]
 QED
 
 Theorem inline_rewrite_insts_every[local]:

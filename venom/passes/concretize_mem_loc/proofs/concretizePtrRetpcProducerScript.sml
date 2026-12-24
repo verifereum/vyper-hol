@@ -16,7 +16,7 @@ Ancestors concretizePtrRequestHistory concretizePtrReturnTransport
 
 Theorem ptr_retpc_execution[local]:
   inst.inst_opcode = RETPC_PARAM /\ step_inst fuel Ct inst t = OK t' ==>
-  ?idx out. inst = mk_inst inst.inst_id RETPC_PARAM [Lit idx] [out] /\
+  ?idx out. inst.inst_operands = [Lit idx] /\ inst.inst_outputs = [out] /\
     step_inst 0 C inst s = OK (update_var out s.vs_return_pc_token s) /\
     t' = update_var out t.vs_return_pc_token t
 Proof
@@ -24,7 +24,7 @@ Proof
   simp[step_inst_non_invoke] >> PURE_REWRITE_TAC[step_inst_base_def] >>
   ASM_REWRITE_TAC[] >> simp[Once opcode_case_def] >>
   simp[AllCaseEqs()] >> strip_tac >>
-  simp[mk_inst_def, instruction_component_equality] >> metis_tac[]
+  metis_tac[]
 QED
 
 Theorem ptr_paired_prefix_retpc_param_static:
@@ -83,24 +83,21 @@ Proof
     (qpat_x_assum `step_inst _ _ _ _ = IntRet _ _` mp_tac >>
      simp[step_inst_non_invoke] >> strip_tac >>
      drule step_inst_base_intret_opcodes >> fs[MEM]) >>
-  `?idx out. a.po_inst = mk_inst a.po_inst.inst_id RETPC_PARAM [Lit idx] [out] /\
+  `?idx out. a.po_inst.inst_operands = [Lit idx] /\ a.po_inst.inst_outputs = [out] /\
     step_inst 0 C a.po_inst a.po_state = OK (update_var out a.po_state.vs_return_pc_token a.po_state) /\
     s' = update_var out at.po_state.vs_return_pc_token at.po_state` by
     (drule_all ptr_retpc_execution >>
      disch_then (qspecl_then [`a.po_state`,`C`] mp_tac) >> simp[]) >>
   `retpc_var a.po_fn out` by
     (simp[retpc_var_def] >> irule (cj 1 copy_phi_var_rules) >>
-     qexists_tac `a.po_inst` >> simp[] >>
-     qpat_assum `a.po_inst = mk_inst _ _ _ _` (fn th => once_rewrite_tac[th]) >>
-     simp[mk_inst_def]) >>
+     qexists_tac `a.po_inst` >> simp[]) >>
   `ptr_mixed_vars births positions
     (step_prov PT TG a.po_inst (update_var out a.po_state.vs_return_pc_token a.po_state))
     (step_taint a.po_inst a.po_state
       (update_var out a.po_state.vs_return_pc_token a.po_state) a.po_taint)
     a.po_fn at.po_fn (update_var out a.po_state.vs_return_pc_token a.po_state) s'` by
     (fs[ptr_paired_sample_def] >>
-     qpat_assum `a.po_inst = mk_inst _ _ _ _` SUBST1_TAC >>
-     irule ptr_mixed_vars_retpc_step_transport >> simp[]) >>
+     irule ptr_mixed_vars_retpc_step_transport_fields >> simp[]) >>
   `?i. active_inst a.po_fn i
     ((update_var out a.po_state.vs_return_pc_token a.po_state)
       with vs_inst_idx := SUC a.po_state.vs_inst_idx)` by

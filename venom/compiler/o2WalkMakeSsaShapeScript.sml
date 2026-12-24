@@ -64,16 +64,9 @@ Proof
     metis_tac[mssa_operand_positions] >>
   `inst_shape_ok_at sh (i with inst_operands := j.inst_operands)` by
     (irule inst_shape_ok_at_operand_projection >> simp[]) >>
-  `!k id. inst_shape_ok_at sh (k with inst_id := id) = inst_shape_ok_at sh k` by
-    (Cases_on `sh` >- simp[] >>
-     simp_tac bool_ss [inst_shape_ok_at_def, o2_label_positions_ok_def,
-                      label_positions_ok_def, instruction_accfupds]) >>
-  `j = ((i with inst_operands := j.inst_operands)
-         with inst_outputs := j.inst_outputs) with inst_id := j.inst_id` by
-    simp[instruction_component_equality] >>
-  pop_assum SUBST1_TAC >>
-  first_x_assum (fn th => PURE_REWRITE_TAC[th]) >>
-  simp[]
+  `inst_shape_ok_at sh (i with inst_operands := j.inst_operands) =
+   inst_shape_ok_at sh j` by (irule inst_shape_ok_at_fields >> simp[]) >>
+  fs[]
 QED
 
 Theorem mssa_phi_shape[local]:

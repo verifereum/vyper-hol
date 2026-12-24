@@ -91,8 +91,7 @@ Resume ac_deferred_emission_contract[generated]:
      fs[state_equiv_def, execution_equiv_def]) >>
   `cert (SUC n) g` by metis_tac[ac_merge_runtime_laws_skip_assert] >>
   Cases_on `EL n xs` >> gvs[] >>
-  rename1 `EL n xs = <|inst_id := n'; inst_opcode := ASSERT;
-                       inst_operands := [c]; inst_outputs := outs|>` >>
+  rename1 `EL n xs = instruction n' ASSERT [c] outs err pin` >>
   Cases_on `more`
   >- (disj2_tac >>
       qexistsl [`update_var zv (bool_to_word (w = 0w /\ v = 0w))
@@ -111,8 +110,15 @@ Resume ac_deferred_emission_contract[generated]:
     (update_var zv (bool_to_word (w = 0w /\ v = 0w))
       (update_var ov (word_or w v) t)))` >>
   conj_tac
-  >- (qspecl_then [`fuel`,`ctx`,`t`,`q`,`p`,`w`,`v`,`oi`,`ov`,`zi`,`zv`,`n'`,`outs`]
-        mp_tac ac_or_iszero_assert >> simp[]) >>
+  >- (qspecl_then [`fuel`,`ctx`,`t`,`q`,`p`,`w`,`v`,`oi`,`ov`,`zi`,`zv`]
+        mp_tac ac_or_iszero_prefix >> impl_tac >- simp[] >>
+      disch_then (assume_tac o REWRITE_RULE[instruction_to_literal]) >>
+      simp_tac bool_ss [COND_CLAUSES] >>
+      pure_rewrite_tac[run_insts_three] >>
+      asm_simp_tac bool_ss [instruction_to_literal] >>
+      simp[run_insts_def, step_inst_non_invoke, step_inst_base_opcode_eqs,
+           eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE,
+           bool_to_word_def]) >>
   qpat_assum `ac_abort_equiv g t`
     (mp_then (Pos hd) mp_tac ac_or_iszero_abort_frame) >>
   disch_then (qspecl_then [`ov`,`zv`,`w`,`v`] assume_tac) >>

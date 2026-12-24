@@ -2370,7 +2370,8 @@ Proof
     disch_then (mp_tac o Q.SPECL
       [`prefix ++ [<|inst_id := id_base; inst_opcode := ASSIGN;
           inst_operands := [Var h];
-          inst_outputs := [STRCAT (STRCAT split_label "_fwd_") h]|>]`,
+          inst_outputs := [STRCAT (STRCAT split_label "_fwd_") h];
+          inst_error_msg := NONE; inst_alloc_pin := NONE|>]`,
        `rest`, `fuel`, `ctx`, `s1`, `bb`]) >>
     Q.UNABBREV_TAC `s1` >>
     simp[update_var_def, listTheory.LENGTH_APPEND,
@@ -2431,7 +2432,8 @@ Proof
            pred_bb.bb_label pred_bb target_bb.bb_instructions));
          inst_opcode := JMP;
          inst_operands := [Label target_bb.bb_label];
-         inst_outputs := [] |>]`,
+         inst_outputs := [];
+         inst_error_msg := NONE; inst_alloc_pin := NONE |>]`,
     `fuel`, `ctx`, `s`,
     `<| bb_label := split_block_name pred_bb.bb_label target_bb.bb_label;
         bb_instructions := fwd_insts ++
@@ -2439,7 +2441,8 @@ Proof
                 pred_bb.bb_label pred_bb target_bb.bb_instructions));
               inst_opcode := JMP;
               inst_operands := [Label target_bb.bb_label];
-              inst_outputs := [] |>] |>`] mp_tac) >>
+              inst_outputs := [];
+              inst_error_msg := NONE; inst_alloc_pin := NONE |>] |>`] mp_tac) >>
   simp[] >>
   disch_then strip_assume_tac >>
   (* Extract field equalities from record identity *)
@@ -2543,7 +2546,8 @@ Proof
     disch_then (qspecl_then [`prefix ++
       [<|inst_id := id_base; inst_opcode := ASSIGN;
          inst_operands := [Var h];
-         inst_outputs := [STRCAT (STRCAT split_label "_fwd_") h]|>]`,
+         inst_outputs := [STRCAT (STRCAT split_label "_fwd_") h];
+         inst_error_msg := NONE; inst_alloc_pin := NONE|>]`,
       `rest`, `fuel`, `ctx`,
       `(update_var (STRCAT (STRCAT split_label "_fwd_") h)
                    (FAPPLY s.vs_vars h) s) with
@@ -2598,7 +2602,8 @@ Proof
            pred_bb.bb_label pred_bb target_bb.bb_instructions));
          inst_opcode := JMP;
          inst_operands := [Label target_bb.bb_label];
-         inst_outputs := [] |>]`,
+         inst_outputs := [];
+         inst_error_msg := NONE; inst_alloc_pin := NONE |>]`,
     `fuel`, `ctx`, `s`,
     `split_bb`,
     `var`] mp_tac) >>
@@ -3236,7 +3241,8 @@ Proof
                    pred_bb target_bb.bb_instructions));
         inst_opcode := JMP;
         inst_operands := [Label target_bb.bb_label];
-        inst_outputs := []|>]`,
+        inst_outputs := [];
+        inst_error_msg := NONE; inst_alloc_pin := NONE|>]`,
     `fuel`, `ctx`, `s`, `split_bb`, `e`] mp_tac) >>
   simp[listTheory.MEM_nub] >>
   disch_then irule >> gvs[]

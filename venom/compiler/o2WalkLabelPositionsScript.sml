@@ -41,6 +41,15 @@ Proof
   Cases_on `more` >> Cases_on `new_more` >> gvs[]
 QED
 
+Theorem inst_shape_ok_at_fields:
+  i.inst_opcode = j.inst_opcode /\ i.inst_operands = j.inst_operands ==>
+  (inst_shape_ok_at sh i <=> inst_shape_ok_at sh j)
+Proof
+  Cases_on `sh` >>
+  simp[inst_shape_ok_at_def, inst_shape_ok_def,
+       o2_label_positions_ok_def, label_positions_ok_def]
+QED
+
 Theorem inst_shape_ok_at_operand_projection:
   inst_shape_ok_at sh inst /\
   MAP get_label xs = MAP get_label inst.inst_operands /\

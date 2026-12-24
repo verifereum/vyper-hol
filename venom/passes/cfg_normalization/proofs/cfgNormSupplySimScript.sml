@@ -1697,7 +1697,8 @@ Proof
   drule supply_forward_replacement_assign >>
   disch_then (drule_then strip_assume_tac) >>
   qexists `<|inst_id := id; inst_opcode := ASSIGN;
-              inst_operands := [Var v]; inst_outputs := [w]|>` >> simp[]
+              inst_operands := [Var v]; inst_outputs := [w];
+              inst_error_msg := NONE; inst_alloc_pin := NONE|>` >> simp[]
 QED
 
 Theorem insert_split_supply_replacement_available:

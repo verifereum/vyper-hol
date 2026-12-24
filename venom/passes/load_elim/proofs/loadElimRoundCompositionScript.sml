@@ -72,7 +72,8 @@ Proof
       `g` |-> `cfg_analyze original`, `result` |-> `result`, `original` |-> `original`]
       le_round_block_coordinates)) >>
   qexistsl [`tb`, `<|inst_id := pa.pa_phi_id; inst_opcode := PHI;
-    inst_operands := pa.pa_phi_ops; inst_outputs := [pa.pa_phi_out]|>`] >>
+    inst_operands := pa.pa_phi_ops; inst_outputs := [pa.pa_phi_out];
+    inst_error_msg := NONE; inst_alloc_pin := NONE|>`] >>
   simp[MEM_APPEND, phis_for_block_def, MEM_MAP, MEM_FILTER] >>
   metis_tac[lookup_block_MEM]
 QED

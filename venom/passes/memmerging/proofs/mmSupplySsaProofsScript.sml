@@ -1047,7 +1047,9 @@ Proof
   disch_then SUBST1_TAC >>
   simp[] >> AP_TERM_TAC >>
   irule MAP_CONG >> simp[] >> rpt strip_tac >>
-  Cases_on `x.inst_id = store.inst_id` >>
+  `x.inst_id = store.inst_id ==> x = store` by
+    metis_tac[MEM_EL, EL_ALL_DISTINCT_EL_EQ, EL_MAP, LENGTH_MAP] >>
+  Cases_on `x.inst_id = store.inst_id` >> gvs[] >>
   simp[mm_dload_multi_inst_def, mk_nop_from_def, mk_dloadbytes_inst_def] >>
   Cases_on `store.inst_id = load_id` >> simp[instruction_component_equality]
 QED

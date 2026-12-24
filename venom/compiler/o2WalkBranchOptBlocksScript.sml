@@ -165,7 +165,8 @@ Proof
   `bb_well_formed dst /\ set (bb_succs dst) = set (bb_succs b)` by
     (match_mp_tac (Q.INST [`a` |-> `f`, `c` |-> `g`, `op` |-> `Var tmp`,
         `ins` |-> `[<|inst_id := id; inst_opcode := ISZERO; inst_operands := [Var v];
-                                      inst_outputs := [tmp]|>]`] bo_walk_geometry) >>
+                                      inst_outputs := [tmp];
+                                      inst_error_msg := NONE; inst_alloc_pin := NONE|>]`] bo_walk_geometry) >>
      simp[is_terminator_def, is_label_operand_def, Excl "isPREFIX"] >>
      REWRITE_TAC[GSYM APPEND_ASSOC, APPEND]) >>
   `isPREFIX "formal_var_" tmp` by simp[IS_PREFIX_APPEND, Excl "isPREFIX"] >>
@@ -174,7 +175,7 @@ Proof
      (term with inst_operands := [Var tmp; Label g; Label f])` by
     (match_mp_tac (Q.INST [`v` |-> `v`] bo_walk_jnz) >> simp[is_label_operand_def]) >>
   `walk_cert_inst ShapeO2 ctx fn reserved
-     <|inst_id := id; inst_opcode := ISZERO; inst_operands := [Var v]; inst_outputs := [tmp]|>` by
+     <|inst_id := id; inst_opcode := ISZERO; inst_operands := [Var v]; inst_outputs := [tmp]; inst_error_msg := NONE; inst_alloc_pin := NONE|>` by
     metis_tac[bo_walk_iszero] >>
   gvs[EVERY_APPEND, MEM_APPEND, MAP_APPEND, ALL_DISTINCT_APPEND, MEM_MAP,
       inst_ir_vars_def, inst_uses_def, MEM_operand_vars_eq_Var,

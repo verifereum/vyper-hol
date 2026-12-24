@@ -378,7 +378,7 @@ QED
 Theorem ac_scan_block_preds:
   !dfg insts pending mc Q.
     MEM mc (ac_scan_block dfg insts pending) /\
-    (!id p. pending = SOME (id,p) ==> Q p) /\
+    (!id p e. pending = SOME (id,p,e) ==> Q p) /\
     (!op p. ac_get_iszero_operand dfg {} op = SOME p ==> Q p) ==>
     Q mc.mc_first_pred /\ Q mc.mc_second_pred
 Proof

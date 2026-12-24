@@ -816,7 +816,8 @@ Proof
     (drule irSupplyTheory.fresh_ir_var_contract >> strip_tac >>
      gvs[irSupplyTheory.fresh_inst_id_def] >> metis_tac[]) >>
   qabbrev_tac `c = <| inst_id := cds_id; inst_opcode := CALLDATASIZE;
-                         inst_operands := []; inst_outputs := [v] |>` >>
+                         inst_operands := []; inst_outputs := [v];
+                         inst_error_msg := NONE; inst_alloc_pin := NONE |>` >>
   qabbrev_tac `j = mk_memzero_calldatacopy i g v` >>
   qabbrev_tac `u = update_var v (n2w (LENGTH t.vs_call_ctx.cc_calldata)) t` >>
   `out = [c;j]` by fs[apply_memzero_inst_supply_def, Abbr `c`, Abbr `j`] >>

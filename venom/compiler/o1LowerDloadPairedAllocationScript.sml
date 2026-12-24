@@ -235,7 +235,8 @@ Proof
                   vs_alloca_next := t.vs_alloca_next+32|>)` >>
       `step_inst fuel C
         <|inst_id := alloca_id; inst_opcode := ALLOCA;
-          inst_operands := [Lit 32w]; inst_outputs := [av]|> t = OK t1` by
+          inst_operands := [Lit 32w]; inst_outputs := [av];
+          inst_error_msg := NONE; inst_alloc_pin := NONE|> t = OK t1` by
         simp[Abbr `t1`, step_inst_non_invoke, step_inst_base_opcode_eqs, exec_alloca_def] >>
       `t1.vs_allocas = t.vs_allocas |+ (alloca_id,(t.vs_alloca_next,32)) /\
        t1.vs_alloca_next = t.vs_alloca_next+32` by
@@ -247,7 +248,8 @@ Proof
   qabbrev_tac `t1 = update_var av (n2w b) t` >>
   `step_inst fuel C
     <|inst_id := alloca_id; inst_opcode := ALLOCA;
-      inst_operands := [Lit 32w]; inst_outputs := [av]|> t = OK t1` by
+      inst_operands := [Lit 32w]; inst_outputs := [av];
+      inst_error_msg := NONE; inst_alloc_pin := NONE|> t = OK t1` by
     simp[Abbr `t1`, step_inst_non_invoke, step_inst_base_opcode_eqs, exec_alloca_def] >>
   `t1.vs_allocas = t.vs_allocas |+ (alloca_id,(b,32)) /\
    t1.vs_alloca_next = t.vs_alloca_next` by
