@@ -5,7 +5,7 @@
 Theory o2LoweredUnitFactsScratch
 Ancestors
   o2FnRowCheck o2ScfgDjumpSccpRow o2ScfgDjumpAbsence fcgPruning o1PassContract
-  compileUnit vyperCompiler vyperTypeContract o2PolicySpec
+  compileUnit vyperCompiler vyperTypeContract
   venomPipelineRunner venomPassSchedule venomCompilerTypes venomPolicyTypes
   irSupply fcgDefs venomInst list
 
@@ -54,14 +54,20 @@ Proof
   cheat
 QED
 
-(* The driver's stage 0.  SimplifyCFG and the forwarding pair by
+(* Walk input 0, over the stage list of o2_walk_src_inv_from_lowering.
+   SimplifyCFG and the forwarding pair by
    o2_fn_pass_preserves_opcode_absence, then the two stage texts above; the
    analysis discard leaves the context, and the prune only drops functions
    (MEM_prune_unit_fcg_unreachable_functions). *)
 Theorem o2_pre_walk_no_djmp:
-  !rp unit pre supply.
-    run_pipeline_stages rp o2_pipeline_spec.ps_pre_walk_stages unit
-      (init_ir_supply unit) = SOME (pre,supply) /\
+  !rp threshold unit pre supply.
+    run_pipeline_stages rp
+      [PS_MapFunctions [CFP_Simple VP_SimplifyCFG];
+       PS_MapFunctions [CFP_Simple VP_InternalReturnCopyForwarding;
+                        CFP_Simple VP_ReadonlyInvokeArgCopyForwarding];
+       PS_MapFunctions [CFP_Simple VP_DretDesugar];
+       PS_InlineFunctions threshold;
+       PS_DiscardAnalyses] unit (init_ir_supply unit) = SOME (pre,supply) /\
     ^(no_djmp ``unit.cu_context``) ==>
     ^(no_djmp ``(prune_unit_fcg_unreachable pre
                   (fcg_analyze pre.cu_context)).cu_context``)
