@@ -14,7 +14,7 @@
  * therefore depends on the read window's empty-NOP arm and is stated for a
  * base that has it.
  *
- * The vehicle is the 28-36 pull-back (frame_pullback_trial) with one more
+ * The vehicle is the landed pull-back (frame_pullback_from_cases) with one more
  * boundary, ip_pair: same position, equal state, equal ghosts, frames equal
  * but for their function and call instruction.  The per-pass obligation is
  * ip_steps_ok: at reached source states, the target guard gives the source
@@ -33,8 +33,8 @@ Theory o2PtrInPlaceScratch
 Ancestors
   list pred_set finite_map venomInst venomState venomWf venomExecSemantics
   ptrDiscipline decodeAbortDefs o1PassContract o2PassContract
-  venomPassSchedule dfAnalyzeDefs sccpDefs o2PtrCarryScratch
-  o2FramePullbackTrial o2TransportDriver o2PtrDriverRefitScratch
+  venomPassSchedule dfAnalyzeDefs sccpDefs
+  taintAgreeReadWindow o2PtrRunDriver o2PtrRow
 
 Theorem af_o2_positions:
   EL 3 o2_fn_passes = CFP_Simple VP_AffineFolding /\
@@ -104,9 +104,9 @@ End
    instruction at the same position.  The guard clause runs from target to
    source: the pull-back steps the source only where the target stepped. *)
 Definition ip_steps_ok_def:
-  ip_steps_ok Q vs C C' <=>
+  ip_steps_ok retaint Q vs C C' <=>
     !stk PG G tn fn inst s fn' inst'.
-      frame_reachable_while Q vs C stk PG G tn fn inst s /\
+      frame_reachable_while retaint Q vs C stk PG G tn fn inst s /\
       lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
       active_inst fn' inst' s ==>
       (Q G tn fn' inst' s ==> Q G tn fn inst s) /\
@@ -115,23 +115,29 @@ Definition ip_steps_ok_def:
           (!fuel. step_inst fuel C' inst' s = step_inst fuel C inst s) /\
           !fuel s'. step_inst fuel C inst s = OK s' ==>
                     step_prov PG G inst' s' = step_prov PG G inst s' /\
-                    step_taint inst' s s' tn = step_taint inst s s' tn) /\
+                    mode_step_taint retaint inst' s s' tn =
+                      mode_step_taint retaint inst s s' tn) /\
        (inst.inst_opcode = INVOKE ==>
           !nm ops'. decode_invoke inst' = SOME (nm, ops') ==>
             ?ops. decode_invoke inst = SOME (nm, ops) /\
                   eval_operands ops' s = eval_operands ops s /\
-                  MAP (op_prov G) ops' = MAP (op_prov G) ops))
+                  MAP (op_prov G) ops' = MAP (op_prov G) ops /\
+                  !callee callee'.
+                    lookup_function nm C.ctx_functions = SOME callee /\
+                    lookup_function nm C'.ctx_functions = SOME callee' ==>
+                    callee_entry_taint retaint G tn callee' inst' =
+                      callee_entry_taint retaint G tn callee inst))
 End
 
-(* The generic pull-back, by frame_pullback_trial: entry by equal entry
+(* The generic pull-back, by frame_pullback_from_cases: entry by equal entry
    labels and PHIs; a non-INVOKE step and a return by equal steps; block
    entry by identical PHIs; a call by the INVOKE clause, with the callee
    paired by name and the frame differing only in function and call
    instruction. *)
 Theorem ip_pullback:
-  ctx_same_layout C C' /\ ip_steps_ok Q vs C C' /\
-  frame_reachable_while Q vs C' stk' PG' G' tn' fn' inst' t ==>
-  pullback_at Q vs C (ip_pair C') stk' PG' G' tn' fn' inst' t
+  ctx_same_layout C C' /\ ip_steps_ok retaint Q vs C C' /\
+  frame_reachable_while retaint Q vs C' stk' PG' G' tn' fn' inst' t ==>
+  pullback_at retaint Q vs C (ip_pair C') stk' PG' G' tn' fn' inst' t
 Proof
   cheat
 QED
@@ -141,28 +147,28 @@ QED
    clause of ip_steps_ok sends a stopped source to a stopped target and the
    per-pass state transfer gives boundary_run_ok. *)
 Theorem ip_ptr_run_carry:
-  ptr_run_ok lo C vs /\ (ctx_has_dalloca C' ==> ctx_has_dalloca C) /\
-  ip_steps_ok (\G tn fn i s. ~decode_stop G tn fn s) vs C C' /\
+  ptr_run_ok retaint lo C vs /\ (ctx_has_dalloca C' ==> ctx_has_dalloca C) /\
+  ip_steps_ok retaint (\G tn fn i s. ~decode_stop G tn fn s) vs C C' /\
   (!stk' PG' G' tn' fn' inst' t.
-     frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+     frame_reachable_while retaint (\G tn fn i s. ~decode_stop G tn fn s)
        vs C' stk' PG' G' tn' fn' inst' t ==>
-     pullback_at (\G tn fn i s. ~decode_stop G tn fn s) vs C (ip_pair C')
+     pullback_at retaint (\G tn fn i s. ~decode_stop G tn fn s) vs C (ip_pair C')
        stk' PG' G' tn' fn' inst' t) /\
   (!stk PG G tn fn inst s fn' inst'.
-     frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+     frame_reachable_while retaint (\G tn fn i s. ~decode_stop G tn fn s)
        vs C stk PG G tn fn inst s /\
      lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
      active_inst fn' inst' s /\ ptr_state_ok lo G tn fn inst s ==>
      ptr_state_ok lo G tn fn' inst' s) ==>
-  ptr_run_ok lo C' vs
+  ptr_run_ok retaint lo C' vs
 Proof
   strip_tac >>
-  `boundary_run_ok lo vs C (ip_pair C')` by
+  `boundary_run_ok retaint lo vs C (ip_pair C')` by
     (simp[boundary_run_ok_def, ip_pair_def, alloc_bound_ok_def] >>
      rpt strip_tac >> gvs[] >> disj1_tac >>
      qpat_x_assum `!stk PG G tn fn inst s fn' inst'. _ ==> ptr_state_ok _ _ _ _ _ _`
        irule >> metis_tac[]) >>
-  `pulls_back vs C C' (ip_pair C')` by
+  `pulls_back retaint vs vs C C' (ip_pair C')` by
     (simp[pulls_back_def, pullback_or_stopped_def] >> rpt strip_tac >>
      first_x_assum drule >> simp[pullback_at_def] >> strip_tac >>
      rename1 `ip_pair C' stk0 PG0 G0 tn0 fn0 i0 s0 stk PG G tn fn i s` >>
@@ -172,7 +178,7 @@ Proof
          simp[alloc_bound_ok_def] >>
          qexistsl_tac [`stk0`, `PG`, `G`, `tn`, `fn0`, `i0`, `s`] >> simp[]) >>
      disj1_tac >> metis_tac[]) >>
-  metis_tac[driver_ptr_run_carry]
+  metis_tac[driver_ptr_run_carry, ptr_run_ok_def]
 QED
 
 (* ===== AffineFolding (4, 15) ===== *)
@@ -198,9 +204,9 @@ Theorem af_steps_ok:
   ctx_pass_stage rpolicy (CFP_Simple VP_AffineFolding) view C C' /\
   EVERY (\fn. wf_ssa fn) C.ctx_functions /\
   dead_wf D /\ o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-  src_inv_of o2_ptr_ok D C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline_of o2_ptr_ok lo C vs ==>
-  ip_steps_ok (\G tn fn i s. ~decode_stop G tn fn s) vs C C'
+  src_inv_of F o2_ptr_ok D C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs ==>
+  ip_steps_ok F (\G tn fn i s. ~decode_stop G tn fn s) vs C C'
 Proof
   cheat
 QED
@@ -209,16 +215,16 @@ Theorem af_pullback:
   ctx_pass_stage rpolicy (CFP_Simple VP_AffineFolding) view C C' /\
   EVERY (\fn. wf_ssa fn) C.ctx_functions /\
   dead_wf D /\ o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-  src_inv_of o2_ptr_ok D C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline_of o2_ptr_ok lo C vs /\
-  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  src_inv_of F o2_ptr_ok D C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     vs C' stk' PG' G' tn' fn' inst' t ==>
-  pullback_at (\G tn fn i s. ~decode_stop G tn fn s) vs C (ip_pair C')
+  pullback_at F (\G tn fn i s. ~decode_stop G tn fn s) vs C (ip_pair C')
     stk' PG' G' tn' fn' inst' t
 Proof
   strip_tac >> irule ip_pullback >>
   `ctx_same_layout C C'` by (irule af_stage_same_layout >> metis_tac[]) >>
-  `ip_steps_ok (\G tn fn i s. ~decode_stop G tn fn s) vs C C'`
+  `ip_steps_ok F (\G tn fn i s. ~decode_stop G tn fn s) vs C C'`
     by (irule af_steps_ok >> metis_tac[]) >>
   simp[]
 QED
@@ -230,9 +236,9 @@ Theorem af_ptr_state_ok_pair:
   ctx_pass_stage rpolicy (CFP_Simple VP_AffineFolding) view C C' /\
   EVERY (\fn. wf_ssa fn) C.ctx_functions /\
   dead_wf D /\ o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-  src_inv_of o2_ptr_ok D C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline_of o2_ptr_ok lo C vs /\
-  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  src_inv_of F o2_ptr_ok D C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   active_inst fn' inst' s /\
@@ -257,12 +263,12 @@ Theorem af_ptr_run_carry:
   ctx_pass_stage rpolicy (CFP_Simple VP_AffineFolding) view C C' /\
   EVERY (\fn. wf_ssa fn) C.ctx_functions /\
   dead_wf D /\ o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-  src_inv_of o2_ptr_ok D C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline_of o2_ptr_ok lo C vs ==>
-  ptr_run_ok lo C' vs
+  src_inv_of F o2_ptr_ok D C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs ==>
+  ptr_run_ok F lo C' vs
 Proof
   strip_tac >> irule ip_ptr_run_carry >> qexists_tac `C` >>
-  `ptr_run_ok lo C vs` by fs[ptr_discipline_of_def] >>
+  `ptr_run_ok F lo C vs` by metis_tac[ptr_discipline_of_run_ok] >>
   drule af_no_new_dalloca >> drule_all af_steps_ok >>
   rpt strip_tac >> simp[] >> rpt conj_tac >> rpt strip_tac
   >~ [`ptr_state_ok _ _ _ fn' _ _`]
@@ -295,7 +301,7 @@ QED
 Theorem sccp_tainted_not_constant:
   EVERY (\fn. wf_ssa fn) C.ctx_functions /\
   o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\
   MEM (Var v) inst.inst_operands /\ op_taint tn (Var v) <> {} ==>
   !c. const_lookup
@@ -317,9 +323,9 @@ Theorem sccp_steps_ok:
   ctx_pass_stage rpolicy (CFP_Simple VP_SCCP) view C C' /\
   EVERY (\fn. wf_ssa fn) C.ctx_functions /\
   dead_wf D /\ o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-  src_inv_of o2_ptr_ok D C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline_of o2_ptr_ok lo C vs ==>
-  ip_steps_ok (\G tn fn i s. ~decode_stop G tn fn s) vs C C'
+  src_inv_of F o2_ptr_ok D C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs ==>
+  ip_steps_ok F (\G tn fn i s. ~decode_stop G tn fn s) vs C C'
 Proof
   cheat
 QED
@@ -328,16 +334,16 @@ Theorem sccp_pullback:
   ctx_pass_stage rpolicy (CFP_Simple VP_SCCP) view C C' /\
   EVERY (\fn. wf_ssa fn) C.ctx_functions /\
   dead_wf D /\ o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-  src_inv_of o2_ptr_ok D C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline_of o2_ptr_ok lo C vs /\
-  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  src_inv_of F o2_ptr_ok D C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     vs C' stk' PG' G' tn' fn' inst' t ==>
-  pullback_at (\G tn fn i s. ~decode_stop G tn fn s) vs C (ip_pair C')
+  pullback_at F (\G tn fn i s. ~decode_stop G tn fn s) vs C (ip_pair C')
     stk' PG' G' tn' fn' inst' t
 Proof
   strip_tac >> irule ip_pullback >>
   `ctx_same_layout C C'` by (irule sccp_stage_same_layout >> metis_tac[]) >>
-  `ip_steps_ok (\G tn fn i s. ~decode_stop G tn fn s) vs C C'`
+  `ip_steps_ok F (\G tn fn i s. ~decode_stop G tn fn s) vs C C'`
     by (irule sccp_steps_ok >> metis_tac[]) >>
   simp[]
 QED
@@ -350,9 +356,9 @@ Theorem sccp_ptr_state_ok_pair:
   ctx_pass_stage rpolicy (CFP_Simple VP_SCCP) view C C' /\
   EVERY (\fn. wf_ssa fn) C.ctx_functions /\
   dead_wf D /\ o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-  src_inv_of o2_ptr_ok D C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline_of o2_ptr_ok lo C vs /\
-  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  src_inv_of F o2_ptr_ok D C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   active_inst fn' inst' s /\
@@ -377,12 +383,12 @@ Theorem sccp_ptr_run_carry:
   ctx_pass_stage rpolicy (CFP_Simple VP_SCCP) view C C' /\
   EVERY (\fn. wf_ssa fn) C.ctx_functions /\
   dead_wf D /\ o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
-  src_inv_of o2_ptr_ok D C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline_of o2_ptr_ok lo C vs ==>
-  ptr_run_ok lo C' vs
+  src_inv_of F o2_ptr_ok D C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs ==>
+  ptr_run_ok F lo C' vs
 Proof
   strip_tac >> irule ip_ptr_run_carry >> qexists_tac `C` >>
-  `ptr_run_ok lo C vs` by fs[ptr_discipline_of_def] >>
+  `ptr_run_ok F lo C vs` by metis_tac[ptr_discipline_of_run_ok] >>
   drule sccp_no_new_dalloca >> drule_all sccp_steps_ok >>
   rpt strip_tac >> simp[] >> rpt conj_tac >> rpt strip_tac
   >~ [`ptr_state_ok _ _ _ fn' _ _`]
