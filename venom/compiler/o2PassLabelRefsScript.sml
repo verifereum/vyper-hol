@@ -1,7 +1,7 @@
 (* Preservation of block labels, jump targets and data-label references
    by O2 function passes. *)
 Theory o2PassLabelRefs
-Ancestors
+Ancestors mmWfProofs[qualified,ignore_grammar] prim_rec[qualified,ignore_grammar]
   o2PassContract o1PassContract o2DataLabelRefs o2PassDataRefs
   mem2varDefs cfgTransform irSupply phiOrigins venomInst list
   loadElimRoundWf loadElimRoundStructure loadElimAllBlockPopulation
@@ -21,6 +21,8 @@ Ancestors
   singleUseExpansionJoinOrigin singleUseExpansionJoinEdges
   singleUseExpansionOperandSyntax singleUseExpansionJoinFold
   fmpStepPredicateTransport fmpStepRestrictionClosure fmpRestoreEraseShape
+  o2WalkMmLocalSyntax mmSupplyWalkWfProofs dfgCorrectnessProof dfgDefs
+  mmScan mmTransform
 
 Theorem pass_data_refs_ok_class:
   (!observed s fn out.
@@ -1456,12 +1458,430 @@ Proof
   cheat
 QED
 
-(* venomPassDispatcherProps.mm_transform_function_supply_label_origin, over all
-   operands; value position and the DJMP opcode are owed. *)
+Triviality mm_dfg_built_id:
+  dfg_get_inst_by_id (dfg_build_function fn) id = SOME i ==> i.inst_id = id
+Proof
+  `!vs g i. (dfg_add_uses g vs i).dfg_ids = g.dfg_ids` by
+    (Induct >> simp[dfg_add_uses_def, dfg_add_use_def] >> rpt gen_tac >> CASE_TAC >> simp[]) >>
+  `!vs g i. (dfg_add_defs g vs i).dfg_ids = g.dfg_ids` by
+    (Induct >> simp[dfg_add_defs_def]) >>
+  `!xs g. (!k j. dfg_get_inst_by_id g k = SOME j ==> j.inst_id = k) ==>
+    !k j. dfg_get_inst_by_id (dfg_build_insts_rev g xs) k = SOME j ==> j.inst_id = k` by
+    (Induct >> simp[dfg_build_insts_rev_def] >> rpt gen_tac >> strip_tac >>
+     qmatch_goalsub_abbrev_tac `dfg_build_insts_rev next xs` >>
+     qpat_assum `!g. _ ==> !k j. _` (qspec_then `next` mp_tac) >>
+     (impl_tac >- (simp[Abbr `next`, dfg_get_inst_by_id_def, dfg_set_inst_by_id_def,
+       finite_mapTheory.FLOOKUP_UPDATE] >> rpt gen_tac >> IF_CASES_TAC >> simp[] >>
+       qpat_assum `!k j. dfg_get_inst_by_id g k = SOME j ==> _`
+         (mp_tac o REWRITE_RULE [dfg_get_inst_by_id_def]) >> metis_tac[])) >>
+     simp[]) >>
+  simp[dfg_build_function_def, dfg_build_insts_def] >>
+  first_x_assum (qspecl_then [`REVERSE (fn_insts fn)`,`dfg_empty`] mp_tac) >>
+  simp[dfg_get_inst_by_id_def, dfg_empty_def, finite_mapTheory.FLOOKUP_EMPTY]
+QED
+
+Triviality mm_store_value:
+  dload_store_destination v st = SOME dst ==>
+  st.inst_opcode = MSTORE /\ MEM dst (inst_value_operands st)
+Proof
+  simp[dload_store_destination_def, AllCaseEqs()] >> rpt strip_tac >>
+  gvs[inst_value_operands_def]
+QED
+
+Triviality mm_pair_values:
+  find_dload_mstore_pair (dfg_build_function fn) ld = SOME dp ==>
+  ld.inst_opcode = DLOAD /\ dp.dp_dload_id = ld.inst_id /\
+  MEM dp.dp_src (inst_value_operands ld) /\
+  (?st. MEM st (fn_insts fn) /\ st.inst_opcode = MSTORE /\
+    dp.dp_mstore_id = st.inst_id /\ MEM dp.dp_dst (inst_value_operands st))
+Proof
+  simp[find_dload_mstore_pair_def, AllCaseEqs()] >> rpt strip_tac >>
+  gvs[inst_value_operands_def] >>
+  rename1 `dload_store_destination v st = SOME dst` >>
+  drule mm_store_value >> strip_tac >> qexists_tac `st` >>
+  `MEM st (dfg_get_uses (dfg_build_function fn) v)` by simp[] >>
+  drule dfgAnalysisPropsTheory.dfg_build_function_uses_sound >> fs[inst_value_operands_def]
+QED
+
+Overload mm_label_fresh[local] = ``\_:instruction st.
+  (\(id,u). (\(v,t). (id,v,t)) (fresh_ir_var u)) (fresh_inst_id st)``
+
+Triviality mm_load_value_cases:
+  n < LENGTH fn.fn_blocks /\
+  (!i. MEM i (fn_insts fn) /\ i.inst_id = id ==> i.inst_opcode = DLOAD) /\
+  mm_merge_dload mm_label_fresh n (fn,s) id = (out,t) ==>
+  (out = fn /\ t = s) \/
+  (?dp ld st. MEM ld (fn_insts fn) /\ MEM st (fn_insts fn) /\
+    ld.inst_opcode = DLOAD /\ st.inst_opcode = MSTORE /\ dp.dp_dload_id = id /\
+    dp.dp_mstore_id = st.inst_id /\ MEM dp.dp_src (inst_value_operands ld) /\
+    MEM dp.dp_dst (inst_value_operands st) /\
+    out = fn with fn_blocks := MAP (transform_block_dload [dp]) fn.fn_blocks /\ t = s) \/
+  (?ld st old src dst v u nid.
+    MEM ld (fn_insts fn) /\ MEM st (fn_insts fn) /\
+    ld.inst_opcode = DLOAD /\ st.inst_opcode = MSTORE /\
+    MEM src (inst_value_operands ld) /\ MEM dst (inst_value_operands st) /\
+    fresh_inst_id s = (nid,u) /\ fresh_ir_var u = (v,t) /\
+    out = fn with fn_blocks := MAP (\b. b with bb_instructions :=
+      FLAT (MAP (mm_dload_multi_inst id st.inst_id old src dst nid v) b.bb_instructions))
+      fn.fn_blocks)
+Proof
+  simp[mm_merge_dload_def] >> rpt gen_tac >>
+  Cases_on `dfg_get_inst_by_id (dfg_build_function fn) id` >> simp[] >>
+  rename1 `dfg_get_inst_by_id _ id = SOME ld` >>
+  `MEM ld (fn_insts fn) /\ ld.inst_id = id` by
+    metis_tac[dfg_build_function_ids_sound, mm_dfg_built_id] >>
+  strip_tac >> `ld.inst_opcode = DLOAD` by metis_tac[] >>
+  qpat_x_assum `_ = (out,t)` mp_tac >>
+  Cases_on `find_dload_mstore_pair (dfg_build_function fn) ld`
+  >- (simp[] >> Cases_on `ld.inst_operands` >> simp[] >>
+      rename1 `ld.inst_operands = src::ops` >> Cases_on `ops` >> simp[] >>
+      Cases_on `ld.inst_outputs` >> simp[] >>
+      rename1 `ld.inst_outputs = old::outs` >> Cases_on `outs` >> simp[] >>
+      Cases_on `dfg_get_uses (dfg_build_function fn) old` >> simp[] >>
+      rename1 `dfg_get_uses _ old = first::uses` >> Cases_on `uses` >> simp[] >>
+      Cases_on `FIND (\i. MEM old (operand_vars i.inst_operands))
+        (EL n fn.fn_blocks).bb_instructions` >> simp[] >>
+      rename1 `FIND _ _ = SOME st` >>
+      Cases_on `dload_store_destination old st` >> simp[] >>
+      rename1 `dload_store_destination old st = SOME dst` >>
+      Cases_on `fresh_inst_id s` >> simp[] >> rename1 `fresh_inst_id s = (nid,u)` >>
+      Cases_on `fresh_ir_var u` >> simp[] >> strip_tac >> gvs[] >>
+      drule mm_store_value >> strip_tac >> disj2_tac >> disj2_tac >>
+      qexistsl_tac [`ld`,`st`,`old`,`src`,`dst`] >> simp[inst_value_operands_def] >>
+      metis_tac[FIND_MEM, EL_MEM, venomFnInstsProofsTheory.MEM_fn_insts]) >>
+  rename1 `find_dload_mstore_pair _ ld = SOME dp` >>
+  simp[] >> strip_tac >> gvs[] >> drule mm_pair_values >> strip_tac >>
+  disj2_tac >> disj1_tac >> qexistsl_tac [`dp`,`ld`] >> simp[] >> metis_tac[]
+QED
+
+Overload mm_label_ids[local] = ``MAP (\i:instruction. i.inst_id)``
+
+Overload mm_ids_ok[local] = ``\su xs.
+  ALL_DISTINCT (mm_label_ids xs) /\ EVERY (\i. i.inst_id < su.irs_next_inst) xs``
+
+Overload mm_pending[local] = ``\ids xs.
+  !i. MEM i xs /\ MEM i.inst_id ids ==> i.inst_opcode = DLOAD``
+
+Triviality mm_label_origin_trans:
+  EVERY (fmp_data_origin src) (fn_insts mid) /\
+  EVERY (fmp_data_origin mid) (fn_insts dst) ==>
+  EVERY (fmp_data_origin src) (fn_insts dst)
+Proof
+  simp[EVERY_MEM] >> rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
+  first_x_assum drule >> strip_tac >> conj_tac >> rpt strip_tac
+  >- (qpat_assum `!l. MEM (Label l) (inst_value_operands _) ==> _` drule >>
+      strip_tac >> simp[]) >>
+  qpat_assum `!sel ops l. j.inst_opcode = DJMP /\ _ ==> _` drule_all >>
+  strip_tac >> first_x_assum drule >> strip_tac >> metis_tac[]
+QED
+
+Triviality mm_load_blocks_flat:
+  fn_insts (fn with fn_blocks :=
+    MAP (\b. b with bb_instructions := FLAT (MAP edit b.bb_instructions)) fn.fn_blocks) =
+    FLAT (MAP edit (fn_insts fn))
+Proof
+  simp[fn_insts_def] >> qspec_tac (`fn.fn_blocks`, `bbs`) >>
+  Induct >> simp[fn_insts_blocks_def, MAP_APPEND, FLAT_APPEND]
+QED
+
+Triviality mm_load_ids_insert:
+  !ids.
+    (MEM e (FLAT (MAP (\id. if id = store_id then [nid; store_id] else [id]) ids)) <=>
+      MEM e ids \/ (e = nid /\ MEM store_id ids))
+Proof
+  Induct >> simp[] >> gen_tac >> IF_CASES_TAC >> gvs[] >> metis_tac[]
+QED
+
+Triviality mm_load_ids_flat:
+  !ids. ALL_DISTINCT ids /\ ~MEM nid ids ==>
+  ALL_DISTINCT (FLAT (MAP (\id. if id = store_id then [nid; store_id] else [id]) ids))
+Proof
+  Induct >> simp[] >> gen_tac >> IF_CASES_TAC >> gvs[mm_load_ids_insert] >> metis_tac[]
+QED
+
+Triviality mm_load_multi_ids:
+  mm_ids_ok su xs /\ fresh_inst_id su = (nid,u) /\ fresh_ir_var u = (v,t) ==>
+  mm_ids_ok t (FLAT (MAP (mm_dload_multi_inst load_id store_id old src dst nid v) xs))
+Proof
+  strip_tac >>
+  `nid = su.irs_next_inst /\ t.irs_next_inst = SUC su.irs_next_inst` by
+    (drule fresh_ir_var_contract >> strip_tac >> gvs[fresh_inst_id_def]) >>
+  `!i. mm_label_ids (mm_dload_multi_inst load_id store_id old src dst nid v i) =
+     if i.inst_id <> load_id /\ i.inst_id = store_id then [nid; i.inst_id] else [i.inst_id]` by
+    (gen_tac >> Cases_on `i.inst_id = load_id` >> Cases_on `i.inst_id = store_id` >>
+     simp[mm_dload_multi_inst_def, mk_nop_from_def, mk_dloadbytes_inst_def]) >>
+  conj_tac
+  >- (`MAP mm_label_ids (MAP (mm_dload_multi_inst load_id store_id old src dst nid v) xs) =
+        MAP (\k. if k <> load_id /\ k = store_id then [nid; k] else [k]) (mm_label_ids xs)` by
+        (simp[MAP_MAP_o, combinTheory.o_DEF] >> irule MAP_CONG >> simp[]) >>
+      simp[MAP_FLAT] >> Cases_on `load_id = store_id` >> gvs[]
+      >- (`!ls:num list. FLAT (MAP (\k. [k]) ls) = ls` by (Induct >> simp[]) >> simp[]) >>
+      `!k. (k <> load_id /\ k = store_id) <=> k = store_id` by metis_tac[] >>
+      simp[] >> irule mm_load_ids_flat >> fs[EVERY_MEM, MEM_MAP, PULL_EXISTS] >>
+      rpt strip_tac >> first_x_assum drule >> simp[]) >>
+  simp[EVERY_MEM, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  rpt strip_tac >> rename1 `MEM src_inst xs` >>
+  qpat_assum `EVERY _ xs` (drule_then assume_tac o REWRITE_RULE [EVERY_MEM]) >>
+  Cases_on `src_inst.inst_id = load_id` >> Cases_on `src_inst.inst_id = store_id` >>
+  gvs[mm_dload_multi_inst_def, mk_nop_from_def, mk_dloadbytes_inst_def] >> decide_tac
+QED
+
+Triviality mm_load_memory_origin:
+  MEM ld (fn_insts fn) /\ MEM st (fn_insts fn) /\
+  MEM src (inst_value_operands ld) /\ MEM dst (inst_value_operands st) ==>
+  fmp_data_origin fn (mk_dloadbytes_inst i src dst)
+Proof
+  simp[mk_dloadbytes_inst_def, inst_value_operands_def] >> metis_tac[]
+QED
+
+Triviality mm_load_single_progress:
+  ~MEM id ids /\ mm_pending (id::ids) (fn_insts fn) /\
+  MEM ld (fn_insts fn) /\ MEM st (fn_insts fn) /\ st.inst_opcode = MSTORE /\
+  dp.dp_dload_id = id /\ dp.dp_mstore_id = st.inst_id /\
+  MEM dp.dp_src (inst_value_operands ld) /\ MEM dp.dp_dst (inst_value_operands st) /\
+  out = fn with fn_blocks := MAP (transform_block_dload [dp]) fn.fn_blocks ==>
+  fn_labels out = fn_labels fn /\ mm_label_ids (fn_insts out) = mm_label_ids (fn_insts fn) /\
+  mm_pending ids (fn_insts out) /\ EVERY (fmp_data_origin fn) (fn_insts out)
+Proof
+  strip_tac >> gvs[] >> rpt conj_tac
+  >- simp[fn_labels_def, MAP_MAP_o, combinTheory.o_DEF, transform_block_dload_def]
+  >- simp[fn_insts_def, venomInstIdsPropsTheory.fn_insts_blocks_map_id, MAP_MAP_o,
+          combinTheory.o_DEF, mmWfProofsTheory.dload_preserves_ids]
+  >- (simp[fn_insts_def, MEM_fn_insts_blocks_iff, PULL_EXISTS, MEM_MAP,
+           transform_block_dload_def] >>
+      rpt strip_tac >> rename1 `MEM i b.bb_instructions` >>
+      `MEM i (fn_insts fn)` by metis_tac[venomFnInstsProofsTheory.MEM_fn_insts] >>
+      Cases_on `dp.dp_dload_id = i.inst_id` >> Cases_on `dp.dp_mstore_id = i.inst_id` >>
+      gvs[transform_dload_inst_def, FIND_thm, mk_nop_from_def, mk_dloadbytes_inst_def] >>
+      metis_tac[]) >>
+  simp[EVERY_MEM] >> gen_tac >>
+  disch_then (strip_assume_tac o SIMP_RULE (srw_ss())
+    [fn_insts_def, MEM_fn_insts_blocks_iff, MEM_MAP, transform_block_dload_def]) >>
+  gvs[MEM_MAP] >> rename1 `MEM i b.bb_instructions` >>
+  `MEM i (fn_insts fn)` by metis_tac[venomFnInstsProofsTheory.MEM_fn_insts] >>
+  Cases_on `dp.dp_dload_id = i.inst_id`
+  >- (simp[transform_dload_inst_def] >> irule fmp_label_free_origin >> simp[mk_nop_from_def]) >>
+  Cases_on `dp.dp_mstore_id = i.inst_id`
+  >- (simp[transform_dload_inst_def, FIND_thm] >> irule mm_load_memory_origin >> metis_tac[]) >>
+  simp[transform_dload_inst_def, FIND_thm] >> metis_tac[]
+QED
+
+Triviality mm_load_multi_progress:
+  ~MEM id ids /\ mm_pending (id::ids) (fn_insts fn) /\
+  EVERY (\k. k < s.irs_next_inst) ids /\
+  mm_ids_ok s (fn_insts fn) /\ fresh_inst_id s = (nid,u) /\ fresh_ir_var u = (v,t) /\
+  MEM ld (fn_insts fn) /\ MEM st (fn_insts fn) /\ st.inst_opcode = MSTORE /\
+  MEM src (inst_value_operands ld) /\ MEM dst (inst_value_operands st) /\
+  out = fn with fn_blocks := MAP (\b. b with bb_instructions :=
+    FLAT (MAP (mm_dload_multi_inst id st.inst_id old src dst nid v) b.bb_instructions))
+      fn.fn_blocks ==>
+  fn_labels out = fn_labels fn /\ mm_ids_ok t (fn_insts out) /\
+  mm_pending ids (fn_insts out) /\ EVERY (fmp_data_origin fn) (fn_insts out)
+Proof
+  strip_tac >> qpat_x_assum `out = _` SUBST1_TAC >>
+  simp[fn_labels_def, MAP_MAP_o, combinTheory.o_DEF, mm_load_blocks_flat, Excl "EVERY_MEM"] >>
+  `mm_ids_ok t (FLAT (MAP (mm_dload_multi_inst id st.inst_id old src dst nid v) (fn_insts fn)))` by
+    (irule mm_load_multi_ids >> metis_tac[]) >>
+  simp[] >>
+  `!k. MEM k ids ==> k <> nid` by
+    (qpat_x_assum `EVERY _ ids` mp_tac >> gvs[fresh_inst_id_def, EVERY_MEM] >>
+     metis_tac[prim_recTheory.LESS_REFL]) >>
+  conj_tac
+  >- (simp[MEM_FLAT, MEM_MAP, PULL_EXISTS] >> rpt strip_tac >>
+      rename1 `MEM result (mm_dload_multi_inst id st.inst_id old src dst nid v src_inst)` >>
+      Cases_on `src_inst.inst_id = id` >> Cases_on `src_inst.inst_id = st.inst_id` >>
+      gvs[mm_dload_multi_inst_def, mk_nop_from_def, mk_dloadbytes_inst_def] >> metis_tac[]) >>
+  simp[EVERY_MEM, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  rpt gen_tac >> strip_tac >>
+  rename1 `MEM result (mm_dload_multi_inst id st.inst_id old src dst nid v src_inst)` >>
+  Cases_on `src_inst.inst_id = id`
+  >- (gvs[mm_dload_multi_inst_def] >> irule fmp_label_free_origin >> simp[mk_nop_from_def]) >>
+  Cases_on `src_inst.inst_id = st.inst_id`
+  >- (gvs[mm_dload_multi_inst_def]
+      >- (irule mm_load_memory_origin >> metis_tac[]) >>
+      simp[inst_value_operands_def] >> rpt strip_tac >> qexists_tac `st` >>
+      fs[inst_value_operands_def]) >>
+  gvs[mm_dload_multi_inst_def] >>
+  `inst_label_refs_from (K F) src_inst
+     (src_inst with inst_operands := MAP (\op. if op = Var old then Var v else op) src_inst.inst_operands)` by
+    (irule (Q.INST [`extra` |-> `K F`, `f` |-> `\op. if op = Var old then Var v else op`]
+             label_refs_map_operands) >>
+     Cases >> simp[venomStateTheory.get_label_def] >> rw[] >> simp[venomStateTheory.get_label_def]) >>
+  fs[] >> conj_tac >> rpt strip_tac >> qexists_tac `src_inst` >> simp[] >>
+  first_x_assum drule_all >> simp[]
+QED
+
+Triviality mm_load_label_step:
+  n < LENGTH fn.fn_blocks /\ mm_ids_ok s (fn_insts fn) /\
+  ALL_DISTINCT (id::ids) /\ EVERY (\k. k < s.irs_next_inst) ids /\
+  mm_pending (id::ids) (fn_insts fn) /\
+  mm_merge_dload mm_label_fresh n (fn,s) id = (out,t) ==>
+  fn_labels out = fn_labels fn /\ mm_ids_ok t (fn_insts out) /\
+  EVERY (\k. k < t.irs_next_inst) ids /\ mm_pending ids (fn_insts out) /\
+  EVERY (fmp_data_origin fn) (fn_insts out)
+Proof
+  strip_tac >>
+  `!i. MEM i (fn_insts fn) /\ i.inst_id = id ==> i.inst_opcode = DLOAD` by
+    (fs[] >> metis_tac[]) >>
+  drule_all_then strip_assume_tac (BETA_RULE mm_load_value_cases)
+  >- (gvs[EVERY_MEM] >> metis_tac[]) >>
+  fs[]
+  >- (`fn_labels out = fn_labels fn /\ mm_label_ids (fn_insts out) = mm_label_ids (fn_insts fn) /\
+        mm_pending ids (fn_insts out) /\ EVERY (fmp_data_origin fn) (fn_insts out)` by
+        (irule mm_load_single_progress >> qexistsl_tac [`dp`,`id`,`ld`,`st`] >> simp[] >> metis_tac[]) >>
+      `EVERY (\k. k < s.irs_next_inst) (mm_label_ids (fn_insts out))` by
+        (qpat_assum `mm_label_ids (fn_insts out) = _` (pure_once_rewrite_tac o single) >>
+         simp[EVERY_MAP, combinTheory.o_DEF]) >>
+      gvs[EVERY_MAP, combinTheory.o_DEF]) >>
+  `fn_labels out = fn_labels fn /\ mm_ids_ok t (fn_insts out) /\
+   mm_pending ids (fn_insts out) /\ EVERY (fmp_data_origin fn) (fn_insts out)` by
+    (drule_all (SIMP_RULE (srw_ss()) [] mm_load_multi_progress) >> simp[]) >>
+  `t.irs_next_inst = SUC s.irs_next_inst` by
+    (drule fresh_ir_var_contract >> strip_tac >> gvs[fresh_inst_id_def]) >>
+  `EVERY (\k. k < t.irs_next_inst) ids` by
+    (qpat_x_assum `EVERY _ ids` mp_tac >> simp[EVERY_MEM] >> strip_tac >>
+     rpt gen_tac >> strip_tac >>
+     (gvs [prim_recTheory.LESS_SUC, EVERY_MEM])) >>
+  gvs[] >> metis_tac[]
+QED
+
+Triviality mm_load_label_fold:
+  !ids fn s out t. n < LENGTH fn.fn_blocks /\ mm_ids_ok s (fn_insts fn) /\
+    ALL_DISTINCT ids /\ EVERY (\k. k < s.irs_next_inst) ids /\ mm_pending ids (fn_insts fn) /\
+    FOLDL (mm_merge_dload mm_label_fresh n) (fn,s) ids = (out,t) ==>
+    fn_labels out = fn_labels fn /\ mm_ids_ok t (fn_insts out) /\
+    EVERY (fmp_data_origin fn) (fn_insts out)
+Proof
+  Induct >- (simp[EVERY_MEM] >> metis_tac[]) >>
+  rpt gen_tac >> Cases_on `mm_merge_dload mm_label_fresh n (fn,s) h` >>
+  rename1 `mm_merge_dload _ n (fn,s) h = (mid,u)` >>
+  simp[] >> strip_tac >>
+  drule_all_then strip_assume_tac (SIMP_RULE (srw_ss()) [] mm_load_label_step) >>
+  `n < LENGTH mid.fn_blocks` by
+    (qpat_x_assum `fn_labels mid = _` (mp_tac o Q.AP_TERM `LENGTH`) >> simp[fn_labels_def]) >>
+  first_x_assum (qspecl_then [`mid`,`u`,`out`,`t`] mp_tac) >> simp[] >>
+  strip_tac >> simp[] >> irule mm_label_origin_trans >> qexists_tac `mid` >> simp[]
+QED
+
+Triviality mm_ids_on_block:
+  MEM bb fn.fn_blocks /\ mm_ids_ok s (fn_insts fn) ==> mm_ids_ok s bb.bb_instructions
+Proof
+  strip_tac >> conj_tac
+  >- (fs[fn_insts_def, venomInstIdsPropsTheory.fn_insts_blocks_map_id] >>
+      metis_tac[venomWfTheory.fn_inst_ids_distinct_def, mmWfProofsTheory.fn_inst_ids_distinct_block]) >>
+  fs[EVERY_MEM] >> metis_tac[venomFnInstsProofsTheory.MEM_fn_insts]
+QED
+
+Triviality mm_local_update_ids:
+  n < LENGTH fn.fn_blocks /\ mm_ids_ok s (fn_insts fn) /\
+  transform_block_supply g s (EL n fn.fn_blocks) = (cc,t) ==>
+  mm_ids_ok t (fn_insts (fn with fn_blocks := LUPDATE cc n fn.fn_blocks))
+Proof
+  strip_tac >>
+  `mm_ids_ok s (EL n fn.fn_blocks).bb_instructions` by
+    (irule mm_ids_on_block >> qexists_tac `fn` >> simp[EL_MEM]) >>
+  fs[] >> drule_all mmSupplySsaProofsTheory.transform_block_supply_ids >> strip_tac >>
+  `ALL_DISTINCT (FLAT (MAP (\b. mm_label_ids b.bb_instructions) (LUPDATE cc n fn.fn_blocks))) /\
+   EVERY (\k. k < t.irs_next_inst)
+     (FLAT (MAP (\b. mm_label_ids b.bb_instructions) (LUPDATE cc n fn.fn_blocks)))` by
+    (irule mmSupplySsaProofsTheory.mm_projection_lupdate_ids >>
+     simp[GSYM venomInstIdsPropsTheory.fn_insts_blocks_map_id, EVERY_MAP,
+       combinTheory.o_DEF] >>
+     fs[fn_insts_def] >> qexists_tac `s.irs_next_inst` >> simp[] >> metis_tac[MEM_MAP]) >>
+  fs[GSYM venomInstIdsPropsTheory.fn_insts_blocks_map_id, EVERY_MAP,
+     combinTheory.o_DEF] >> simp[fn_insts_def]
+QED
+
+Triviality mm_local_update_labels:
+  n < LENGTH fn.fn_blocks /\ transform_block_supply g s (EL n fn.fn_blocks) = (cc,t) ==>
+  fn_labels (fn with fn_blocks := LUPDATE cc n fn.fn_blocks) = fn_labels fn /\
+  EVERY (fmp_data_origin fn) (fn_insts (fn with fn_blocks := LUPDATE cc n fn.fn_blocks))
+Proof
+  strip_tac >> conj_tac
+  >- (drule mmSupplyWfProofsTheory.transform_block_supply_label >> strip_tac >>
+      `cc.bb_label = EL n (MAP (\b. b.bb_label) fn.fn_blocks)` by simp[EL_MAP] >>
+      pure_once_rewrite_tac [fn_labels_def] >>
+      simp[LUPDATE_MAP, LUPDATE_SAME, Excl "EL_MAP"]) >>
+  drule o2WalkMmLocalSyntaxTheory.mm_walk_local_syntax >>
+  simp_tac bool_ss [EVERY_MEM] >> strip_tac >>
+  simp[EVERY_MEM] >> gen_tac >>
+  disch_then (strip_assume_tac o SIMP_RULE (srw_ss()) [fn_insts_def, MEM_fn_insts_blocks_iff]) >>
+  `!i. MEM i (fn_insts fn) ==> fmp_data_origin fn i` by metis_tac[] >>
+  imp_res_tac MEM_LUPDATE_E >> gvs[Excl "isPREFIX"]
+  >- (qpat_assum `!i. MEM i _ ==> _ \/ _` drule >> strip_tac
+      >- metis_tac[EL_MEM, venomFnInstsProofsTheory.MEM_fn_insts] >>
+      irule fmp_label_free_origin >> simp[]) >>
+  metis_tac[venomFnInstsProofsTheory.MEM_fn_insts]
+QED
+
+Triviality mm_load_initial_pending:
+  n < LENGTH fn.fn_blocks /\ mm_ids_ok s (fn_insts fn) /\
+  ids = MAP (\i. i.inst_id) (FILTER (\i. i.inst_opcode = DLOAD) (EL n fn.fn_blocks).bb_instructions) ==>
+  ALL_DISTINCT ids /\ EVERY (\k. k < s.irs_next_inst) ids /\ mm_pending ids (fn_insts fn)
+Proof
+  strip_tac >>
+  `mm_ids_ok s (EL n fn.fn_blocks).bb_instructions` by
+    (irule mm_ids_on_block >> qexists_tac `fn` >> simp[EL_MEM]) >>
+  gvs[] >> conj_tac
+  >- (irule dftPipelineInvarTheory.all_distinct_map_filter >> simp[]) >>
+  `!i. MEM i (EL n fn.fn_blocks).bb_instructions ==> MEM i (fn_insts fn)` by
+    metis_tac[venomFnInstsProofsTheory.MEM_fn_insts, EL_MEM] >>
+  fs[EVERY_MEM, MEM_MAP, MEM_FILTER, PULL_EXISTS] >>
+  metis_tac[mmWfProofsTheory.all_distinct_map_inv]
+QED
+
+Triviality mm_supply_label_step:
+  mm_ids_ok s (fn_insts fn) /\ mmSupplyWfProofs$supply_step (fn,s) n = (out,t) ==>
+  fn_labels out = fn_labels fn /\ mm_ids_ok t (fn_insts out) /\
+  EVERY (fmp_data_origin fn) (fn_insts out)
+Proof
+  strip_tac >> qpat_x_assum `mmSupplyWfProofs$supply_step _ _ = _` mp_tac >>
+  simp[mmSupplyWfProofsTheory.supply_step_def] >> IF_CASES_TAC
+  >- (pairarg_tac >> simp[] >>
+      qabbrev_tac `ids = MAP (\i. i.inst_id)
+        (FILTER (\i. i.inst_opcode = DLOAD) (EL n fn.fn_blocks).bb_instructions)` >>
+      rename1 `FOLDL _ _ ids = (mid,u)` >>
+      `ALL_DISTINCT ids /\ EVERY (\k. k < s.irs_next_inst) ids /\ mm_pending ids (fn_insts fn)` by
+        (irule mm_load_initial_pending >> simp[Abbr `ids`] >> metis_tac[]) >>
+      CASE_TAC >> simp[] >> strip_tac >>
+      rename1 `transform_block_supply (dfg_build_function mid) u (EL n mid.fn_blocks) = (cc,z)` >>
+      drule_all (SIMP_RULE (srw_ss()) [] mm_load_label_fold) >> strip_tac >>
+      `n < LENGTH mid.fn_blocks` by
+        (qpat_assum `fn_labels mid = _` (mp_tac o Q.AP_TERM `LENGTH`) >>
+         simp[NoAsms, fn_labels_def] >> metis_tac[]) >>
+      drule_all (SIMP_RULE (srw_ss()) [] mm_local_update_ids) >> strip_tac >>
+      drule_all mm_local_update_labels >> strip_tac >> gvs[] >>
+      irule mm_label_origin_trans >> qexists_tac `mid` >> simp[]) >>
+  strip_tac >> gvs[EVERY_MEM] >> metis_tac[]
+QED
+
+Triviality mm_supply_label_fold:
+  !ns fn s out t. mm_ids_ok s (fn_insts fn) /\ FOLDL mmSupplyWfProofs$supply_step (fn,s) ns = (out,t) ==>
+  fn_labels out = fn_labels fn /\ mm_ids_ok t (fn_insts out) /\
+  EVERY (fmp_data_origin fn) (fn_insts out)
+Proof
+  Induct >- (simp[EVERY_MEM] >> metis_tac[]) >>
+  rpt gen_tac >> Cases_on `mmSupplyWfProofs$supply_step (fn,s) h` >>
+  rename1 `mmSupplyWfProofs$supply_step (fn,s) h = (mid,u)` >>
+  simp[] >> strip_tac >> drule_all (SIMP_RULE (srw_ss()) [] mm_supply_label_step) >> strip_tac >>
+  first_x_assum (qspecl_then [`mid`,`u`,`out`,`t`] mp_tac) >> simp[] >> strip_tac >>
+  simp[] >> irule mm_label_origin_trans >> qexists_tac `mid` >> simp[]
+QED
+
+(* Track the pending DLOAD IDs through the load fold. Local block edits
+   retain their source instruction or emit label-free memory operations. *)
 Theorem mm_data_refs_ok:
   pass_data_refs_ok rpolicy (CFP_MemMerge memory_abstract)
 Proof
-  cheat
+  irule pass_data_refs_ok_class >> rpt gen_tac >> strip_tac >>
+  drule_all label_ref_input_shape >> strip_tac >>
+  `mm_ids_ok s (fn_insts fn)` by
+    (simp[] >> irule venomInstIdsPropsTheory.fn_inst_ids_distinct_all_distinct >> fs[wf_function_def]) >>
+  gvs[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_def,
+      venomPassDispatcherTheory.fn_pass_output_def, AllCaseEqs()] >>
+  fs[transform_function_supply_fold] >>
+  drule_all (SIMP_RULE (srw_ss()) [] mm_supply_label_fold) >>
+  simp[EVERY_MEM] >> strip_tac >> rpt strip_tac >> first_x_assum drule >> metis_tac[]
 QED
 
 Triviality branch_block_label_refs:
