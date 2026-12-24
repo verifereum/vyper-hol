@@ -668,6 +668,32 @@ Proof
   gvs[inl_site_frame_position_def, inl_caller_pc_def, inl_clone_pc_def, next_inst_def]
 QED
 
+Theorem inl_boundary_segment_while:
+  !pre q qe. joint_segment C q pre qe /\
+    (case q of JointConfig stk PG G tn fn i s oms om hs h =>
+      frame_reachable_while F Q
+        vs C stk PG G tn fn i s) /\
+    (!k. k < LENGTH pre ==>
+      case EL k (q::MAP SND pre) of JointConfig stk PG G tn fn i s oms om hs h =>
+        Q G tn fn i s) ==>
+    case qe of JointConfig stk PG G tn fn i s oms om hs h =>
+      frame_reachable_while F Q
+        vs C stk PG G tn fn i s
+Proof
+  Induct >- simp[joint_segment_def] >>
+  qx_gen_tac `edge` >> PairCases_on `edge` >>
+  simp[joint_segment_def] >> rpt gen_tac >> strip_tac >>
+  first_x_assum irule >> qexists_tac `edge1` >> simp[] >>
+  conj_tac
+  >- (rpt strip_tac >>
+      qpat_x_assum `!k. k < SUC _ ==> _` (qspec_then `SUC k` mp_tac) >>
+      simp[EL]) >>
+  irule joint_transition_frame_reachable_while >>
+  qexistsl_tac [`edge0`, `q`] >> simp[] >>
+  qpat_x_assum `!k. k < SUC _ ==> _` (qspec_then `0` mp_tac) >> simp[EL] >>
+  Cases_on `q` >> fs[]
+QED
+
 Theorem inl_boundary_stopped_segment:
   !pre q qe. joint_segment C q pre qe /\
     (case q of JointConfig stk PG G tn fn i s oms om hs h =>
@@ -680,19 +706,8 @@ Theorem inl_boundary_stopped_segment:
       frame_reachable_while F (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
         vs C stk PG G tn fn i s
 Proof
-  Induct >- simp[joint_segment_def] >>
-  qx_gen_tac `edge` >> PairCases_on `edge` >>
-  simp[joint_segment_def] >> rpt gen_tac >> strip_tac >>
-  first_x_assum irule >> qexists_tac `edge1` >> simp[] >>
-  conj_tac
-  >- (rpt strip_tac >>
-      qpat_x_assum `!k. k < SUC _ ==> _` (qspec_then `SUC k` mp_tac) >>
-      simp[EL]) >>
-  irule (BETA_RULE (Q.INST [`Q` |-> `\G tn fn i s. ~cut_safe_decode_stop G tn fn s`]
-    joint_transition_frame_reachable_while)) >>
-  qexistsl_tac [`edge0`, `q`] >> simp[] >>
-  qpat_x_assum `!k. k < SUC _ ==> _` (qspec_then `0` mp_tac) >> simp[EL] >>
-  Cases_on `q` >> fs[]
+  ACCEPT_TAC (BETA_RULE (Q.INST [`Q` |-> `\G tn fn i s. ~cut_safe_decode_stop G tn fn s`]
+    inl_boundary_segment_while))
 QED
 
 Theorem inl_boundary_stopped_initial:

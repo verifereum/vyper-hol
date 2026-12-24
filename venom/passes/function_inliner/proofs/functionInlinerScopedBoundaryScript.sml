@@ -3,7 +3,7 @@ Ancestors
   frameCountedSuffix[qualified,ignore_grammar]
   frameCountedPrefix[qualified,ignore_grammar]
   frameJointTrace concretizeLayoutStageSimulation functionInlinerSiteFuelMap
-  o1SafeUpto[qualified,ignore_grammar]
+  o1SafeUpto[qualified,ignore_grammar] concretizeLayoutCutSafe[qualified,ignore_grammar]
   functionInlinerSiteReplayTerminalCut
   passSimulationDefs[qualified,ignore_grammar]
   ctorDeployRunBounded[qualified,ignore_grammar]
@@ -5903,6 +5903,72 @@ Overload inl_boundary_source_checks[local] =
     (!fuel post. active_inst fn i s /\ i.inst_opcode <> INVOKE /\
       step_inst fuel C i s = OK post ==> inl_effect_request_scope D tn s (OK post))``
 
+Triviality inl_boundary_source_checks_upto:
+  joint_initial vs C start /\ joint_segment C start pre q /\
+  (!k. k < LENGTH pre ==> inl_before_first_cut (EL k (start::MAP SND pre))) /\
+  inl_before_first_cut q /\
+  (!k. k < LENGTH pre ==>
+    o1SafeUpto$gas_cut cut_n vs (concretizeLayoutCutSafe$joint_state (EL k (start::MAP SND pre)))) /\
+  o1SafeUpto$gas_cut cut_n vs (concretizeLayoutCutSafe$joint_state q) /\
+  inliner_uncut_rfp_checked lo C vs /\
+  (!ks KP K kt kfn ki st.
+    frame_reachable_while F (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
+      vs C ks KP K kt kfn ki st /\ o1SafeUpto$gas_cut cut_n vs st ==>
+    (ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
+    (ctx_has_dalloca C ==> allocas_below_fmp st)) /\
+  o1SafeUpto$taint_within_upto F D cut_n C vs ==>
+  inl_boundary_source_checks lo D C q
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  namedCases_on `q` ["stk PG G tn fn i s oms om hs h"] >>
+  BETA_TAC >> simp_tac bool_ss [joint_config_case_def] >>
+  qpat_assum `inl_before_first_cut (JointConfig stk PG G tn fn i s oms om hs h)`
+    (MAP_EVERY assume_tac o CONJUNCTS o SIMP_RULE bool_ss [joint_config_case_def] o BETA_RULE) >>
+  qabbrev_tac `guard = \K kt kfn (ki:instruction) st.
+    ~cut_safe_decode_stop K kt kfn st /\ o1SafeUpto$gas_cut cut_n vs st` >>
+  `frame_reachable_while F guard vs C stk PG G tn fn i s` by
+    (mp_tac (Q.SPECL [`pre`,`start`,`JointConfig stk PG G tn fn i s oms om hs h`]
+       (Q.INST [`Q` |-> `guard`] inl_boundary_segment_while)) >>
+     rewrite_tac[joint_config_case_def] >> BETA_TAC >> impl_tac
+     >- (conj_tac >- first_assum ACCEPT_TAC >> conj_tac
+         >- (qpat_assum `joint_initial vs C start`
+               (strip_assume_tac o PURE_ONCE_REWRITE_RULE [joint_initial_cases]) >>
+             gvs[] >> irule frame_reachable_while_entry >> metis_tac[]) >>
+         rpt strip_tac >> qpat_assum `!k. k < LENGTH pre ==> inl_before_first_cut _`
+           (drule_then mp_tac) >>
+         qpat_assum `!k. k < LENGTH pre ==> o1SafeUpto$gas_cut cut_n vs _`
+           (drule_then mp_tac) >>
+         Cases_on `EL k (start::MAP SND pre)` >>
+         simp[Abbr `guard`, concretizeLayoutCutSafeTheory.joint_state_def]) >>
+     disch_then ACCEPT_TAC) >>
+  `!ks KP K kt kfn ki st.
+    frame_reachable_while F guard vs C ks KP K kt kfn ki st ==>
+    frame_reachable_while F (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
+      vs C ks KP K kt kfn ki st` by
+    (rpt strip_tac >> irule inl_reach_strengthen >>
+     goal_assum (drule_at Any) >> simp[Abbr `guard`]) >>
+  `!ks KP K kt kfn ki st.
+    frame_reachable_while F guard vs C ks KP K kt kfn ki st /\ guard K kt kfn ki st ==>
+    ptr_state_ok lo K kt kfn ki st /\ (ctx_has_dalloca C ==> allocas_below_fmp st)` by
+    (rpt gen_tac >> strip_tac >>
+     qpat_assum `!ks KP K kt kfn ki st. _ ==> _ /\ (ctx_has_dalloca C ==> allocas_below_fmp st)`
+       (qspecl_then [`ks`,`KP`,`K`,`kt`,`kfn`,`ki`,`st`] mp_tac) >>
+     fs[Abbr `guard`] >> metis_tac[]) >>
+  `guard G tn fn i s` by fs[Abbr `guard`, concretizeLayoutCutSafeTheory.joint_state_def] >>
+  `ptr_state_ok lo G tn fn i s /\ (ctx_has_dalloca C ==> allocas_below_fmp s)` by
+    metis_tac[] >>
+  fs[ptr_state_ok_def] >> rpt conj_tac
+  >- (fs[inliner_uncut_rfp_checked_def] >> metis_tac[])
+  >- (mp_tac (Q.INST [`Q` |-> `guard`] (SPEC_ALL inl_first_cut_saved_call_taint)) >>
+      impl_tac >- (simp[] >> metis_tac[]) >> disch_then ACCEPT_TAC) >>
+  rpt strip_tac >>
+  qpat_assum `o1SafeUpto$taint_within_upto F D cut_n C vs`
+    (mp_tac o CONJUNCT1 o PURE_REWRITE_RULE [o1SafeUptoTheory.taint_within_upto_def]) >>
+  disch_then (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,`fuel`,`post`] mp_tac) >>
+  fs[concretizeLayoutCutSafeTheory.joint_state_def, inl_effect_request_scope_def] >>
+  metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted]
+QED
+
 Triviality inl_boundary_full_source_checks:
   joint_initial vs C start /\ joint_segment C start pre q /\
   (!k. k < LENGTH pre ==> inl_before_first_cut (EL k (start::MAP SND pre))) /\
@@ -5916,45 +5982,11 @@ Triviality inl_boundary_full_source_checks:
   taint_within F D C vs ==>
   inl_boundary_source_checks lo D C q
 Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  namedCases_on `q` ["stk PG G tn fn i s oms om hs h"] >>
-  BETA_TAC >> simp_tac bool_ss [joint_config_case_def] >>
-  qpat_assum `inl_before_first_cut (JointConfig stk PG G tn fn i s oms om hs h)`
-    (MAP_EVERY assume_tac o CONJUNCTS o SIMP_RULE bool_ss [joint_config_case_def] o BETA_RULE) >>
-  `!k. k < LENGTH pre ==> case EL k (start::MAP SND pre) of
-     JointConfig ks KP K kt kfn ki st kos ko khs kh =>
-       ~cut_safe_decode_stop K kt kfn st` by
-    (rpt strip_tac >>
-     first_x_assum (qspec_then `k` mp_tac) >>
-     Cases_on `EL k (start::MAP SND pre)` >> simp[]) >>
-  `!ks KP K kt kfn ki st.
-    frame_reachable_while F (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
-      vs C ks KP K kt kfn ki st ==>
-    ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st` by
-    (rpt gen_tac >> disch_tac >>
-     qpat_assum `!ks KP K kt kfn ki st. frame_reachable_while F _ vs C ks KP K kt kfn ki st ==> _`
-       drule >> simp[]) >>
-  mp_tac (SPEC_ALL inl_first_cut_source_access) >>
-  impl_tac >- asm_rewrite_tac[] >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule_then (assume_tac o BETA_RULE) inl_boundary_stopped_initial >>
-  drule_all_then (assume_tac o SIMP_RULE bool_ss [joint_config_case_def])
-    inl_boundary_stopped_segment >>
-  asm_rewrite_tac[] >> rpt conj_tac
-  >- (mp_tac (Q.INST [`Q` |-> `\G tn fn i s. ~cut_safe_decode_stop G tn fn s`]
-       (SPEC_ALL inl_first_cut_saved_call_taint)) >>
-     BETA_TAC >> impl_tac >- (simp[] >> rpt gen_tac >> disch_tac >>
-       qpat_assum `!ks KP K kt kfn ki st. _ ==> ptr_state_ok lo K kt kfn ki st \/ _`
-         (qspecl_then [`ks`,`KP`,`K`,`kt`,`kfn`,`ki`,`st`] mp_tac) >>
-       fs[ptr_state_ok_def]) >>
-     disch_then ACCEPT_TAC)
-  >- (qpat_assum `!ks KP K kt kfn ki st. _ ==> _ /\ _`
-        (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`] mp_tac) >> simp[]) >>
-  drule_then assume_tac decodeStopReachTheory.frame_reachable_while_unrestricted >>
-  rpt gen_tac >> disch_tac >>
-  qpat_assum `taint_within F D C vs`
-    (mp_tac o CONJUNCT1 o PURE_REWRITE_RULE [taint_within_def]) >>
-  disch_then (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,`fuel`,`post`] mp_tac) >>
-  simp[inl_effect_request_scope_def]
+  strip_tac >>
+  mp_tac (Q.INST [`cut_n` |-> `SUC (LENGTH vs.vs_gas_readings)`]
+    (SPEC_ALL inl_boundary_source_checks_upto)) >>
+  simp[o1SafeUptoTheory.gas_cut_def] >>
+  metis_tac[o1SafeUptoTheory.taint_within_upto_whole]
 QED
 
 Triviality inl_boundary_prefix_step:
@@ -6429,11 +6461,9 @@ QED
 Triviality inl_boundary_prefix_until_row:
   joint_initial vs C start /\ joint_segment C start pre
     (JointConfig stk PG G tn fn i s oms om hs h) /\
-  (!k. k < LENGTH pre ==> case EL k (start::MAP SND pre) of
-     JointConfig ks KP K kt kfn ki st kos ko khs kh =>
-       ~cut_safe_decode_stop K kt kfn st /\
-       ~(ki.inst_opcode = RETURNDATACOPY /\ in_revert_forward kfn st /\
-         rfp_cut_safe_at kfn st)) /\
+  (!k. k < LENGTH pre ==>
+    inl_before_first_cut (EL k (start::MAP SND pre)) /\
+    within_cut (EL k (start::MAP SND pre))) /\
   inl_site_layout C C' id ist ist' site /\
   inliner_shape_ok_at shape C /\ ctx_wf C' /\ inliner_site_fresh C ist /\
   EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
@@ -6446,8 +6476,10 @@ Triviality inl_boundary_prefix_until_row:
   lo <= vs.vs_alloca_next /\ source_ok start /\
   (!pre q dst ev q'.
     joint_segment C start pre q /\
-    (!k. k < LENGTH pre ==> inl_before_first_cut (EL k (start::MAP SND pre))) /\
-    ~limit dst /\ inl_before_first_cut q /\ joint_transition C q ev q' /\
+    (!k. k < LENGTH pre ==>
+      inl_before_first_cut (EL k (start::MAP SND pre)) /\
+      within_cut (EL k (start::MAP SND pre))) /\
+    ~limit dst /\ inl_before_first_cut q /\ within_cut q /\ joint_transition C q ev q' /\
     inl_boundary_prefix opening_ok vs C C' lo D explicit site pre q dst /\ source_ok q ==>
     inl_boundary_source_checks lo D C q /\ source_ok q') /\
   (ctx_has_dalloca C' ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
@@ -6478,7 +6510,7 @@ Proof
   mp_tac (BETA_RULE (Q.INST
     [`row` |-> `\prefix q dst.
        source_ok q /\ inl_boundary_prefix opening_ok vs C C' lo D explicit site prefix q dst`,
-     `guard` |-> `inl_before_first_cut`, `internal` |-> `inl_return_copy_event`]
+     `guard` |-> `\q. inl_before_first_cut q /\ within_cut q`, `internal` |-> `inl_return_copy_event`]
       (INST_TYPE [alpha |-> ``:lower_budget_event``] inl_boundary_prefix_cuts))) >>
   impl_tac >-
     (conj_tac
@@ -6598,8 +6630,9 @@ Proof
   drule_then (qx_choosel_then [`pol`,`foot`] (MAP_EVERY assume_tac o CONJUNCTS))
     inliner_ptr_row_at_code_pred >>
   `EVERY (inliner_code_pred row_shape pol) C.ctx_functions` by fs[EVERY_MEM] >>
-  mp_tac (Q.INST [`source_ok` |-> `inl_boundary_scoped_source vs C`]
-    (SPEC_ALL inl_boundary_prefix_until_row)) >> BETA_TAC >>
+  mp_tac (Q.INST [`source_ok` |-> `inl_boundary_scoped_source vs C`,
+    `within_cut` |-> `\q. T`]
+    (SPEC_ALL inl_boundary_prefix_until_row)) >> BETA_TAC >> PURE_REWRITE_TAC [AND_CLAUSES] >>
   impl_tac >- (rpt conj_tac >> TRY (first_assum (ACCEPT_TAC o BETA_RULE))
     >- (qx_genl_tac [`pre0`,`q`,`dst`,`ev`,`q'`] >>
         disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
@@ -6629,6 +6662,109 @@ Proof
   drule_all_then strip_assume_tac inl_raw_alloca_next_bound >>
   fs[inliner_allocation_fits_def,inlined_frames_fit_def,inlined_dallocas_fit_def] >>
   metis_tac[]
+QED
+
+Triviality inl_boundary_prefix_before_cut_upto:
+  joint_initial vs C start /\ joint_segment C start pre
+    (JointConfig stk PG G tn fn i s oms om hs h) /\
+  (!k. k < LENGTH pre ==> case EL k (start::MAP SND pre) of
+     JointConfig ks KP K kt kfn ki st kos ko khs kh =>
+       ~cut_safe_decode_stop K kt kfn st /\
+       ~(ki.inst_opcode = RETURNDATACOPY /\ in_revert_forward kfn st /\
+         rfp_cut_safe_at kfn st)) /\
+  inl_site_layout C C' id ist ist' site /\
+  inliner_shape_ok_at shape C /\ ctx_wf C' /\ inliner_site_fresh C ist /\
+  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
+  EVERY (\f. LENGTH (fn_entry_insts f) < dimword (:256))
+    (reachable_ctx C).ctx_functions /\
+  inliner_ptr_row_at row_shape C /\
+  o1_run_state_ok vs /\ dead_wf D /\ fmp_free_ctx C /\
+  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
+  reserved_intervals_wf C.ctx_global_reserved /\ fixed_region_reserved lo C /\
+  o1SafeUpto$gas_cut cut_n vs s /\ lo <= vs.vs_alloca_next /\
+  inliner_uncut_rfp_checked lo C vs /\
+  (!ks KP K kt kfn ki st.
+      frame_reachable_while F (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
+        vs C ks KP K kt kfn ki st /\ o1SafeUpto$gas_cut cut_n vs st ==>
+      (ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
+      (ctx_has_dalloca C ==> allocas_below_fmp st)) /\
+  o1SafeUpto$taint_within_upto F D cut_n C vs /\ inlined_frames_fit vs C' /\
+  (!f j t. raw_reachable vs C' f j t /\ o1SafeUpto$gas_cut cut_n vs t ==>
+    dalloca_no_wrap j t) ==>
+  ?dst. inl_boundary_prefix (combin$K (combin$K T)) vs C C' lo D explicit site pre
+    (JointConfig stk PG G tn fn i s oms om hs h) dst /\
+    inl_boundary_covers (combin$K T) (combin$K (combin$K T)) vs C C' lo D explicit site start pre dst
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `ctx_has_dalloca C' ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp` by
+    (drule_all inl_fit_target_entry >> strip_tac >>
+     fs[inlined_frames_fit_def] >> metis_tac[]) >>
+  qabbrev_tac `within = \q. o1SafeUpto$gas_cut cut_n vs (concretizeLayoutCutSafe$joint_state q)` >>
+  qabbrev_tac `limited = \history. ?root marks point.
+    lower_budget_entry_point vs C' root /\
+    lower_budget_path F (D,lo,explicit,C') root history marks point /\
+    ~o1SafeUpto$gas_cut cut_n vs point.bp_state` >>
+  `!k. k <= LENGTH pre ==> within (EL k (start::MAP SND pre))` by
+    (rpt strip_tac >> simp[Abbr `within`] >>
+     drule_all_then mp_tac layout_segment_chain >>
+     disch_then (mp_tac o MATCH_MP concretizeLayoutCutSafeTheory.joint_chain_readings_le) >>
+     rewrite_tac[EVERY_EL] >> disch_then (qspec_then `k` mp_tac) >>
+     simp[concretizeLayoutCutSafeTheory.joint_state_def] >>
+     metis_tac[concretizeLayoutCutSafeTheory.gas_cut_readings_mono]) >>
+  mp_tac (BETA_RULE (Q.INST [`limit` |-> `limited`, `within_cut` |-> `within`,
+    `source_ok` |-> `combin$K T : joint_config -> bool`,
+    `opening_ok` |-> `combin$K (combin$K T) : instruction -> venom_state -> bool`]
+    (SPEC_ALL inl_boundary_prefix_until_row))) >>
+  impl_tac >-
+    (PURE_REWRITE_TAC [combinTheory.K_THM, AND_CLAUSES, IMP_CLAUSES] >> rpt conj_tac >>
+     TRY (first_assum ACCEPT_TAC)
+     >- (gen_tac >> disch_tac >> conj_tac
+         >- (qpat_assum `!k. k < LENGTH pre ==> _` (drule_then ACCEPT_TAC)) >>
+         first_assum irule >> decide_tac)
+     >- (qx_genl_tac [`prefix`,`q`,`dst`,`ev`,`q'`] >>
+         disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+         mp_tac (Q.INST [`pre` |-> `prefix`]
+           (SPEC_ALL inl_boundary_source_checks_upto)) >>
+         fs[Abbr `within`] >> metis_tac[])
+     >> rpt strip_tac >>
+     `o1SafeUpto$gas_cut cut_n vs point.bp_state` by
+       (fs[Abbr `limited`] >> metis_tac[]) >>
+     drule_all_then strip_assume_tac inl_raw_alloca_next_bound >>
+     fs[inliner_allocation_fits_def, inlined_frames_fit_def] >> metis_tac[]) >>
+  disch_then (qx_choosel_then [`prior`,`point`,`target`]
+    (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  `prior = pre` by
+    (CCONTR_TAC >>
+     `LENGTH prior < LENGTH pre` by
+       (qpat_assum `IS_PREFIX pre prior` (qx_choose_then `tail` assume_tac o REWRITE_RULE [IS_PREFIX_APPEND]) >>
+        Cases_on `tail` >> fs[]) >>
+     `point = EL (LENGTH prior) (start::MAP SND pre)` by
+       (qpat_assum `IS_PREFIX pre prior` (qx_choose_then `tail` SUBST1_TAC o REWRITE_RULE [IS_PREFIX_APPEND]) >>
+        sym_tac >> irule joint_segment_endpoint_index >> qexists_tac `C` >> first_assum ACCEPT_TAC) >>
+     `inl_before_first_cut point /\ within point` by
+       (qpat_assum `point = _` SUBST1_TAC >> conj_tac
+        >- (qpat_assum `!k. k < LENGTH pre ==> _` (drule_then ACCEPT_TAC)) >>
+        qpat_assum `!k. k <= LENGTH pre ==> _`
+          (qspec_then `LENGTH prior` mp_tac) >> impl_tac >- decide_tac >> simp[]) >>
+     `limited target` by
+       (qpat_assum `prior = pre /\ _ \/ limited target`
+          (DISJ_CASES_THEN2 (mp_tac o CONJUNCT1) ACCEPT_TAC) >> simp[]) >>
+     qpat_assum `Abbrev (limited = _)` (fn th =>
+       qpat_x_assum `limited target` (strip_assume_tac o BETA_RULE o
+         PURE_REWRITE_RULE [REWRITE_RULE [markerTheory.Abbrev_def] th])) >>
+     `o1SafeUpto$gas_cut cut_n vs (inl_source_point point).bp_state` by
+       (Cases_on `point` >> fs[Abbr `within`, concretizeLayoutCutSafeTheory.joint_state_def]) >>
+     drule_all_then (mp_tac o BETA_RULE) inl_boundary_prefix_target_gas_cut >> simp[]) >>
+  qpat_x_assum `prior = pre` SUBST_ALL_TAC >>
+  `point = JointConfig stk PG G tn fn i s oms om hs h` by
+    (mp_tac (Q.SPECL [`pre`,`start`,`point`,`[]`] joint_segment_endpoint_index) >>
+     mp_tac (Q.SPECL [`pre`,`start`,`JointConfig stk PG G tn fn i s oms om hs h`,`[]`]
+       joint_segment_endpoint_index) >> simp[]) >>
+  qpat_x_assum `point = _` SUBST_ALL_TAC >>
+  qexists_tac `target` >> BETA_TAC >>
+  RULE_ASSUM_TAC (SIMP_RULE bool_ss [joint_config_case_def]) >>
+  simp_tac bool_ss [joint_config_case_def] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Triviality inl_boundary_prefix_before_cut:
@@ -6666,36 +6802,24 @@ Triviality inl_boundary_prefix_before_cut:
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `lo <= vs.vs_alloca_next` by fs[ptr_discipline_def] >>
-  `ctx_has_dalloca C' ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp` by
-    (drule_all inl_fit_target_entry >> strip_tac >>
-     fs[inlined_frames_fit_def] >> metis_tac[]) >>
-  mp_tac (BETA_RULE (Q.INST [`limit` |-> `\(_ : lower_budget_event list). F`,
-    `source_ok` |-> `combin$K T : joint_config -> bool`,
-    `opening_ok` |-> `combin$K (combin$K T) : instruction -> venom_state -> bool`]
-    (SPEC_ALL (REWRITE_RULE [inliner_shape_ok_at_o1]
-      (Q.INST [`shape` |-> `ShapeO1`] inl_boundary_prefix_until))))) >>
-  impl_tac >-
-    (simp_tac bool_ss [combinTheory.K_THM] >> rpt conj_tac >>
-     TRY (first_assum ACCEPT_TAC)
-     >- (rpt strip_tac >> first_x_assum (qspec_then `k` mp_tac) >>
-         Cases_on `EL k (start::MAP SND pre)` >> simp[])
-     >- (qx_genl_tac [`pre0`,`q`,`dst`,`ev`,`q'`] >>
-         disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-         mp_tac (BETA_RULE (Q.INST [`pre` |-> `pre0`] (SPEC_ALL inl_boundary_full_source_checks))) >>
-         asm_simp_tac bool_ss [] >> disch_then irule >>
-         rpt gen_tac >> disch_tac >>
-         qpat_assum `!ks KP K kt kfn ki st. frame_reachable_while F _ vs C _ _ _ _ _ _ _ ==> _`
-           (drule_then ACCEPT_TAC)) >>
-     rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-     drule_all_then ACCEPT_TAC inl_boundary_allocation_fit) >>
-  disch_then (qx_choosel_then [`prior`,`point`,`target`]
-    (MAP_EVERY assume_tac o CONJUNCTS o SIMP_RULE bool_ss [])) >>
-  qpat_x_assum `prior = pre` SUBST_ALL_TAC >>
-  qpat_x_assum `point = JointConfig _ _ _ _ _ _ _ _ _ _ _` SUBST_ALL_TAC >>
-  qexists_tac `target` >> BETA_TAC >>
-  RULE_ASSUM_TAC (SIMP_RULE bool_ss [joint_config_case_def]) >>
-  simp_tac bool_ss [joint_config_case_def] >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
+  `!f j t. raw_reachable vs C' f j t ==> dalloca_no_wrap j t` by
+    fs[inlined_dallocas_fit_def] >>
+  drule_then (qspec_then `SUC (LENGTH vs.vs_gas_readings)` assume_tac)
+    o1SafeUptoTheory.taint_within_upto_whole >>
+  mp_tac (Q.INST [`cut_n` |-> `SUC (LENGTH vs.vs_gas_readings)`,
+    `shape` |-> `ShapeO1`, `row_shape` |-> `ShapeO1`]
+    (SPEC_ALL inl_boundary_prefix_before_cut_upto)) >>
+  RULE_ASSUM_TAC (PURE_REWRITE_RULE [scoped_count_reachable_ctx]) >>
+  simp_tac (srw_ss()) [o1SafeUptoTheory.gas_cut_def, inliner_shape_ok_at_o1,
+    inliner_ptr_row_at_o1, scoped_count_reachable_ctx] >>
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+      >- (gen_tac >> disch_tac >>
+          qpat_assum `!k. k < LENGTH pre ==> _` (drule_then mp_tac) >>
+          Cases_on `EL k (start::MAP SND pre)` >> simp[]) >>
+      rpt gen_tac >> disch_tac >>
+      qpat_assum `!ks KP K kt kfn ki st. _ ==> _ /\ allocas_from lo st /\ _`
+        (drule_then strip_assume_tac) >> simp[]) >>
+  simp[scoped_count_reachable_ctx]
 QED
 
 Theorem inl_projected_prefix_boundary:
