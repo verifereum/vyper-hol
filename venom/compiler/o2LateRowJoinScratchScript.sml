@@ -4,7 +4,7 @@
  *)
 Theory o2LateRowJoinScratch
 Ancestors
-  o2DynRootsDefs o2LateRow o2PtrRow o2FnRowCheck o1PassContract unitShapeDefs
+  o2DynRootsDefs o2LateRow o2PtrRow o2FnRowCheck o1PassContract o2PassContract unitShapeDefs
   venomPassSchedule venomPassDispatcher venomFnScheduleRunner irSupply
   fmpRestoreCheck pointerConfinedDefs ptrDiscipline venomInst list
 
@@ -22,6 +22,14 @@ fun supplied_steps pass C C' = ``
     (\fn fn'. ?observed s out.
        fn_pass_step rp ^pass observed s fn out /\ ir_supply_inst_ok s /\
        out.fpo_function = fn')
+    (^C).ctx_functions (^C').ctx_functions``;
+
+(* The steps at 38 to 42: only MakeSSA at 38 asks the supply fact. *)
+fun late_steps k C C' = ``
+  LIST_REL
+    (\fn fn'. ?observed s out.
+       fn_pass_step rp (EL ^k o2_fn_passes) observed s fn out /\
+       (^k = 38 ==> ir_supply_inst_ok s) /\ out.fpo_function = fn')
     (^C).ctx_functions (^C').ctx_functions``;
 
 (* supplied_steps from the per-index steps and the equal names that
@@ -56,8 +64,9 @@ QED
 
 Theorem o2_late_ptr_row_step:
   MEM k [38; 39; 40; 41; 42] /\
-  ^(supplied_steps ``EL k o2_fn_passes`` ``C:venom_context`` ``C':venom_context``) /\
-  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row k) C.ctx_functions /\
+  ^(late_steps ``k:num`` ``C:venom_context`` ``C':venom_context``) /\
+  EVERY (o1_fn_shape_at ShapeO2 C) C.ctx_functions /\
+  EVERY (o2_fn_row k) C.ctx_functions /\
   o2_late_ptr_row C ==>
   o2_late_ptr_row C'
 Proof
@@ -67,8 +76,6 @@ QED
 Theorem o2_late_ptr_row_entry:
   (!k. MEM k [36; 37] ==>
      ctx_pass_stage rp (EL k o2_fn_passes) any_view (stage k) (stage (SUC k)) /\
-     ^(supplied_steps ``EL k o2_fn_passes`` ``(stage:num -> venom_context) k``
-         ``(stage:num -> venom_context) (SUC k)``) /\
      o1_ctx_shape_at ShapeO2 (stage k) /\
      EVERY (o2_fn_row k) (stage k).ctx_functions) /\
   (?P. EVERY (o2_ptr_ok P) (stage 36).ctx_functions) ==>
@@ -77,12 +84,16 @@ Proof
   cheat
 QED
 
+(* The antecedents of the entry text at 36 and 37 and of the step at 38 to 42. *)
 Theorem o2_late_ptr_row_stages:
-  (!k. 36 <= k /\ k < 43 ==>
+  (!k. MEM k [36; 37] ==>
      ctx_pass_stage rp (EL k o2_fn_passes) any_view (stage k) (stage (SUC k)) /\
-     ^(supplied_steps ``EL k o2_fn_passes`` ``(stage:num -> venom_context) k``
-         ``(stage:num -> venom_context) (SUC k)``) /\
      o1_ctx_shape_at ShapeO2 (stage k) /\
+     EVERY (o2_fn_row k) (stage k).ctx_functions) /\
+  (!k. MEM k [38; 39; 40; 41; 42] ==>
+     ^(late_steps ``k:num`` ``(stage:num -> venom_context) k``
+         ``(stage:num -> venom_context) (SUC k)``) /\
+     EVERY (o1_fn_shape_at ShapeO2 (stage k)) (stage k).ctx_functions /\
      EVERY (o2_fn_row k) (stage k).ctx_functions) /\
   (?P. EVERY (o2_ptr_ok P) (stage 36).ctx_functions) ==>
   !k. 38 <= k /\ k <= 43 ==> o2_late_ptr_row (stage k)

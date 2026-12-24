@@ -12,7 +12,7 @@ Ancestors
   o2StretchStageProducers o1ComposeSupport stackPlanGen
   o1PassContract o2PassContract o1PassLift fcgDefs dftRunRel
   venomFnScheduleRunner venomPassSchedule venomWf venomInst list
-  o2FnRowCheck o2LateRow o2StretchLe44Trial paramLayout o2ScfgDjumpSccpRow gasEventPadding gasEventPaddingCompose gasOracleReplay gasEvents gasEventsFuel gasCount
+  o2FnRowCheck o2LateRow o2LateRowJoinScratch o2StretchLe44Trial paramLayout o2ScfgDjumpSccpRow gasEventPadding gasEventPaddingCompose gasOracleReplay gasEvents gasEventsFuel gasCount
   midAc49Error midAc49Complete midAc49Run midAc49Context midAc49EventPrefix assertCombinerCorrectness acMergeRuntimeDefs
   acRuntimeInvariantDefs venomWfProps venomExecProofs assertCombinerDefs acSupplyProofs acAbortRelProofs
   loadElimPaddedCalls loadElimPaddedNoncall loadElimMemoryRel loadElimPaddedSimHelpers stateEquiv stateEquivProps
@@ -1348,8 +1348,8 @@ Proof
 QED
 
 (* PLACEHOLDER: LoadElimination at 44, non-static and with its sites.
-   Supplier of the late pointer row: o2_late_ptr_row_stages at 43, with
-   all_at C form 43 for its stage 43.  It gives the pointer clauses of
+   Supplier of the late pointer row: o2_stretch_stage, from its row at 38 by
+   o2_late_ptr_row_step at 38 to 42.  It gives the pointer clauses of
    form 43 g over o2_roots; FINITE_o2_roots and o2_roots_alloc_outputs give
    the other root facts le_load_elim_supplied_run asks. *)
 Theorem mid_le44_fixed_filling:
@@ -1549,7 +1549,7 @@ Theorem stretch_mid_position[local]:
   callee_first names (MAP (form 56) (ctx_fn_names C)) /\
   EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
     (stretch_ctx C form p g).ctx_functions /\
-  o2_late_ptr_row (all_at C form 38) ==>
+  (p = 43 ==> o2_late_ptr_row (all_at C form 43)) ==>
   mid_fn_rel
     (\X fn s. ctx_labels_bound X s.vs_labels /\
        (SUC p = 43 ==> LENGTH s.vs_call_ctx.cc_calldata < dimword (:256)) /\
