@@ -666,6 +666,45 @@ Proof
   strip_tac >> irule ru_keep_boundary_run_ok_of_shape >> simp[]
 QED
 
+(* ===== The three cut texts ru_keep_safe_cut cites ===== *)
+
+(* The two pull-back hypotheses of taint_within_upto_transport at the kept
+   context, with event_replay as its E. *)
+val keep_taint_pullbacks = strip_conj (subst
+  [``C':venom_context`` |-> ``Ck:venom_context``,
+   ``E:venom_state -> venom_state -> bool`` |->
+     ``event_replay ^removed C vs vs'``] transport_hyps);
+
+Theorem ru_keep_request_pullback:
+  ^keep_hyps ==> ^(el 1 keep_taint_pullbacks)
+Proof
+  cheat
+QED
+
+(* The readings conjunct is on the two halted states. *)
+Theorem ru_keep_final_taint_pullback:
+  ^keep_hyps ==> ^(el 2 keep_taint_pullbacks)
+Proof
+  cheat
+QED
+
+(* ru_keep_mem_inv before the cut, without o2_src_pre: the memory clause of
+   o2_safe_cut on both sides.  The filter antecedent is the last one of
+   taint_within_upto_transport; event_replay_cut gives it, and at two cuts
+   past the end of the readings it always holds. *)
+val mem_cut = last (strip_conj (rhs (snd (strip_forall (concl o2_safe_cut_def)))));
+
+Theorem ru_keep_mem_inv_upto:
+  ^keep_hyps /\
+  (!s t. event_replay ^removed C vs vs' s t /\ gas_cut m vs' t ==>
+         gas_cut n vs s) /\
+  ^mem_cut ==>
+  ^(subst [``n:num`` |-> ``m:num``, ``C:venom_context`` |-> ``Ck:venom_context``,
+           ``vs:venom_state`` |-> ``vs':venom_state``] mem_cut)
+Proof
+  cheat
+QED
+
 (* ru_keep_run_rows before the cut.  The pointer clause is
    driver_ptr_run_carry_where at the two statements above and
    event_replay_cut.  o2_prefix_keep_cut is this one and
