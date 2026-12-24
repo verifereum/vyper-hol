@@ -13,6 +13,7 @@ Ancestors
   staticWriteExit venomExecSemantics venomState passSimulationDefs list rich_list
   staticShadowBase staticShadowEntry staticShadowReachable frameRawProjection
   contextRawReachable contextCodegenRel venomWf jointRequestCut
+  createHaltRun venomEffects venomInst venomExecProofs
 
 (* At a non-static entry no reachable state is in a static-abort prefix. *)
 Theorem mem_inv_nonstatic_static_abort_prefix:
@@ -156,6 +157,88 @@ Proof
   Cases_on `run_context fuel C vs_in` >> gvs[terminates_def]
 QED
 
+Triviality static_pair_prepend:
+  get_instruction bb i = SOME inst /\ ~is_terminator inst.inst_opcode /\
+  ~static_abort_terminal_opcode inst.inst_opcode /\
+  Eff_MEMORY NOTIN write_effects inst.inst_opcode /\
+  static_abort_pair bb (SUC i) j ==>
+  static_abort_pair bb i j
+Proof
+  rewrite_tac[static_abort_pair_def] >> strip_tac >>
+  `i <= j` by decide_tac >> asm_rewrite_tac[] >>
+  rpt gen_tac >> strip_tac >> Cases_on `k = i`
+  >- (gvs[static_abort_terminal_opcode_def] >>
+      rpt conj_tac >> strip_tac >> gvs[write_effects_def, all_effects_def]) >>
+  `SUC i <= k` by decide_tac >> metis_tac[]
+QED
+
+Triviality create_halt_static_pair:
+  !tv s. create_halt_run M fn bb stop tv s ==>
+    ?j. static_abort_pair bb s.vs_inst_idx j
+Proof
+  measureInduct_on `LENGTH bb.bb_instructions - s.vs_inst_idx` >>
+  rpt strip_tac >>
+  Cases_on `get_instruction bb s.vs_inst_idx` >>
+  qpat_x_assum `create_halt_run M fn bb stop tv s`
+    (mp_tac o ONCE_REWRITE_RULE [create_halt_run_def]) >> simp[] >>
+  rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
+  `s.vs_inst_idx < LENGTH bb.bb_instructions` by fs[get_instruction_def, AllCaseEqs()] >>
+  Cases_on `static_abort_terminal_opcode inst.inst_opcode`
+  >- (strip_tac >> qexists_tac `s.vs_inst_idx` >>
+      fs[static_abort_pair_def, static_abort_terminal_opcode_def, get_instruction_def]) >>
+  Cases_on `s.vs_inst_idx = stop`
+  >- (gvs[static_abort_terminal_opcode_def, MEM] >> metis_tac[]) >>
+  `!u ts. u.vs_inst_idx = SUC s.vs_inst_idx /\ create_halt_run M fn bb stop ts u ==>
+      ?j. static_abort_pair bb u.vs_inst_idx j` by
+    (rpt strip_tac >>
+     first_x_assum (qspec_then `u.vs_inst_idx` mp_tac) >>
+     impl_tac >- decide_tac >>
+     disch_then (qspec_then `u` mp_tac) >> simp[] >>
+     disch_then (qspec_then `ts` mp_tac) >> simp[]) >>
+  qpat_x_assum `!m:num. _` kall_tac >>
+  Cases_on `MEM inst.inst_opcode [ASSERT; ASSERT_UNREACHABLE]`
+  >- (fs[MEM] >> Cases_on `block_step bb s` >>
+      rename1 `block_step bb s = (res,finished)` >> Cases_on `res` >>
+      simp[] >> strip_tac >>
+      first_x_assum (qspecl_then [`next_inst s`, `tv`] mp_tac) >>
+      simp[next_inst_def, arithmeticTheory.ADD1] >> strip_tac >>
+      qexists_tac `j` >> mp_tac (Q.INST [`i` |-> `s.vs_inst_idx`] static_pair_prepend) >>
+      simp[is_terminator_def, write_effects_def, empty_effects_def, arithmeticTheory.ADD1]) >>
+  `~MEM inst.inst_opcode [CREATE; CREATE2]` by
+    fs[static_abort_terminal_opcode_def, MEM] >>
+  fs[MEM] >>
+  Cases_on `block_step bb s` >> rename1 `block_step bb s = (res,finished)` >>
+  Cases_on `res` >> Cases_on `finished` >> simp[] >>
+  rename1 `block_step bb s = (OK u,F)` >>
+  drule_then assume_tac block_step_increments_idx >>
+  drule_all halt_step_ok >> strip_tac >>
+  Cases_on `Eff_MEMORY IN read_effects inst.inst_opcode /\ ~M fn inst s` >> fs[]
+  >- (Cases_on `inst.inst_outputs` >> fs[] >>
+      rename1 `inst.inst_outputs = out::outs` >> Cases_on `outs` >> fs[] >> strip_tac >>
+      first_x_assum (qspecl_then [`update_var out 0w u`, `out INSERT tv`] mp_tac) >>
+      simp[update_var_inst_idx] >> strip_tac >>
+      metis_tac[static_pair_prepend, update_var_inst_idx]) >>
+  strip_tac >> metis_tac[static_pair_prepend]
+QED
+
+Triviality joint_static_pair_chain:
+  !es qs q.
+    ALL_DISTINCT (fn_labels fn) /\ joint_chain C q es qs r /\
+    (case q of JointConfig _ _ _ _ g _ t _ _ _ _ =>
+       g = fn /\ lookup_block t.vs_current_bb fn.fn_blocks = SOME bb /\
+       t.vs_call_ctx.cc_static /\ static_abort_pair bb t.vs_inst_idx j) ==>
+    EVERY (\p. case p of JointConfig _ _ _ _ g _ t _ _ _ _ =>
+       g = fn /\ lookup_block t.vs_current_bb fn.fn_blocks = SOME bb /\
+       t.vs_call_ctx.cc_static /\ static_abort_pair bb t.vs_inst_idx j) (q::qs)
+Proof
+  Induct >> Cases_on `qs` >> simp[joint_chain_def] >>
+  rpt gen_tac >> strip_tac >> Cases_on `q` >> gvs[] >>
+  drule_all joint_static_prefix_step >> strip_tac >> gvs[] >>
+  rename1 `joint_chain C (JointConfig stk PG G tn fn i s oms om hs h) es rest r` >>
+  first_x_assum irule >> simp[] >>
+  qexists_tac `JointConfig stk PG G tn fn i s oms om hs h` >> simp[]
+QED
+
 (* Starting at the matched cut, every surviving static visit stays in the
    block at or before the first static write. *)
 Theorem static_shadow_create_halt_joint_suffix:
@@ -168,7 +251,19 @@ Theorem static_shadow_create_halt_joint_suffix:
       static_abort_pair bb t.vs_inst_idx j)
       (JointConfig stk PG G tn fn inst s oms om hs h::qs)
 Proof
-  cheat
+  strip_tac >> fs[create_halt_exempt_def] >>
+  `s.vs_current_bb = sh.vs_current_bb /\ s.vs_inst_idx = sh.vs_inst_idx` by
+    fs[static_shadow_rel_def, static_shadow_def, venom_state_component_equality] >>
+  drule create_halt_static_pair >> strip_tac >>
+  rename1 `static_abort_pair bb sh.vs_inst_idx cut` >>
+  qexistsl_tac [`bb`, `cut`] >> simp[] >>
+  mp_tac (Q.SPECL [`es`, `qs`, `JointConfig stk PG G tn fn inst s oms om hs h`]
+    (Q.INST [`r` |-> `qlast`, `j` |-> `cut`] joint_static_pair_chain)) >>
+  fs[wf_function_def] >> strip_tac >>
+  fs[EVERY_MEM] >> rpt strip_tac >> rename1 `MEM config qs` >>
+  qpat_x_assum `!p. MEM p qs ==> _` (qspec_then `config` mp_tac) >>
+  Cases_on `config` >> simp[] >> strip_tac >>
+  metis_tac[lookup_block_label]
 QED
 
 Overload joint_shadow_match[local] = ``\q r.
