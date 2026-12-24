@@ -59,10 +59,9 @@ Proof
 QED
 
 Theorem ld_joint_mload_read:
-  ~decode_stop G tn fn s /\
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  ptr_state_ok lo G tn fn inst s /\ ~in_revert_forward fn s /\
+  (!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars func) /\ ~retpc_var func v) /\
   inst.inst_opcode = MLOAD /\ inst.inst_operands = [p] /\
   eval_operand p s = SOME x ==>
   ?y. eval_operand p t = SOME y /\
@@ -70,29 +69,17 @@ Theorem ld_joint_mload_read:
       (mload (w2n x) s) (mload (w2n y) t)
 Proof
   strip_tac >>
-  `frame_reachable F vs C stk PG G tn fn inst s` by
-    metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
-  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
-      vs C stk PG G tn fn inst s` by
-    (irule o1LowerDloadPtrDisciplineTheory.ld_frame_reachable_before_read >>
-     simp[mem_read_ops_def] >> metis_tac[]) >>
-  `access_ok lo G fn inst s /\ taint_ok fn tn inst s` by
-    (fs[ptr_discipline_upto_def, ptr_state_ok_def] >> metis_tac[]) >>
+  `access_ok lo G fn inst s /\ taint_ok fn tn inst s` by fs[ptr_state_ok_def] >>
   `op_taint tn p = {}` by
     (qpat_x_assum `taint_ok _ _ _ _` mp_tac >> gvs[taint_ok_def] >> metis_tac[]) >>
-  `!v. p = Var v ==> MEM v (fn_ir_vars fn)` by
-    metis_tac[ld_active_operand_ir_var, MEM] >>
-  `!v. ~retpc_use_ok inst v` by simp[retpc_use_ok_def] >>
-  `!v. p = Var v ==> ~retpc_var fn v` by
-    metis_tac[ld_active_operand_non_retpc, MEM] >>
   `?y. eval_operand p t = SOME y /\
     ld_value_agree sites (op_prov H p) (op_taint tn p) x y` by
-    (irule ld_joint_operand_value >> metis_tac[]) >>
-  `occurrence_env_ok (dyn_floor C vs) B (a::MAP (\u. u.of_owner) U) H G /\
-   ld_joint_erasure sites B /\
-   ld_joint_geometry sites X lo (a::MAP (\u. u.of_owner) U) /\
+    (irule ld_core_operand_value >> metis_tac[MEM]) >>
+  `occurrence_env_ok fl B owners H G /\
+   (!id b c z. FLOOKUP sites id = SOME (b,c,z) ==> FLOOKUP B id = SOME (b,z)) /\
+   ld_joint_geometry sites (FEMPTY : (num # num) |-> (num # num)) lo owners /\
    ld_memory_agree sites lo tn.t_mem s.vs_memory t.vs_memory` by
-    fs[ld_joint_boundary_def, occurrence_annotation_ok_def] >>
+    fs[ld_joint_core_def] >>
   drule occurrence_op_erasure >> disch_then (qspec_then `p` assume_tac) >>
   qexists_tac `y` >> simp[] >>
   `lo < w2n x + 32 \/ op_prov G p <> NONE ==>
@@ -104,10 +91,10 @@ Proof
   Cases_on `op_prov H p`
   >- (gvs[occurrence_param_ok_def] >>
       `x = y` by metis_tac[ld_value_agree_clean] >> gvs[] >>
-      `ld_dyn_agree (dyn_floor C vs) tn.t_mem s.vs_memory t.vs_memory` by
-        fs[ld_joint_boundary_def] >>
+      `ld_dyn_agree (fl) tn.t_mem s.vs_memory t.vs_memory` by
+        fs[ld_joint_core_def] >>
       `w2n x+32 <= lo \/
-       dyn_floor C vs <= w2n x /\ w2n x+32 < dimword (:256)` by
+       fl <= w2n x /\ w2n x+32 < dimword (:256)` by
         (Cases_on `lo < w2n x+32` >> gvs[op_prov_def] >> decide_tac) >>
       pop_assum strip_assume_tac
       >- (irule ld_mload_masked_bytes >> rpt strip_tac >>
@@ -121,7 +108,7 @@ Proof
   gvs[occurrence_param_ok_def, ld_value_agree_pointer] >>
   gvs[op_prov_def] >>
   `FLOOKUP B x' = SOME (b,z)` by
-    (drule ld_joint_erasure_lookup >> metis_tac[]) >>
+    metis_tac[] >>
   gvs[] >>
   `b+z < dimword (:256) /\ c+z < dimword (:256)` by
     metis_tac[ld_joint_geometry_def] >>
@@ -134,14 +121,13 @@ Proof
 QED
 
 Theorem ld_joint_mload_step:
-  ~decode_stop G tn fn s /\
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  ptr_state_ok lo G tn fn inst s /\ ~in_revert_forward fn s /\
+  (!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars func) /\ ~retpc_var func v) /\
   inst.inst_opcode = MLOAD /\ step_inst fuel C inst s = OK s1 ==>
   ?out x y. s1 = update_var out x s /\
     step_inst fuel C' inst t = OK (update_var out y t) /\
-    ld_env_agree sites fn (occurrence_step a HP H inst s1)
+    ld_env_agree sites func (occurrence_step a HP H inst s1)
       (step_taint inst s s1 tn) s1 (update_var out y t)
 Proof
   strip_tac >>
@@ -159,7 +145,7 @@ Proof
   irule ld_env_masked_update >> simp[] >>
   conj_tac >- simp[occurrence_out_def, out_prov_def] >>
   conj_tac >- gvs[out_taint_def, Abbr `value`] >>
-  metis_tac[ld_joint_environment]
+  fs[ld_joint_core_def]
 QED
 
 Theorem ld_joint_mload_next:
@@ -179,7 +165,21 @@ Theorem ld_joint_mload_next:
       (t1 with vs_inst_idx := SUC t.vs_inst_idx)
       n a U B HP (occurrence_step a HP H inst s1) sites X ts
 Proof
-  strip_tac >> drule_all ld_joint_mload_step >> strip_tac >>
+  strip_tac >> drule ld_joint_boundary_core >> strip_tac >>
+  `?p. inst.inst_operands = [p]` by
+    (qpat_x_assum `step_inst fuel C inst s = OK s1` mp_tac >>
+     simp[step_inst_non_invoke, step_inst_base_opcode_eqs, exec_read1_def, AllCaseEqs()] >>
+     metis_tac[]) >>
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s` by
+    (irule o1LowerDloadPtrDisciplineTheory.ld_frame_reachable_before_read >>
+     simp[mem_read_ops_def] >> metis_tac[ld_joint_source, occ_frame_reachable_projection]) >>
+  `ptr_state_ok lo G tn fn inst s` by (fs[ptr_discipline_upto_def] >> metis_tac[]) >>
+  `!v. ~retpc_use_ok inst v` by simp[retpc_use_ok_def] >>
+  `!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars fn) /\ ~retpc_var fn v` by
+    metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc] >>
+  drule_all ld_joint_mload_step >>
+  disch_then (qspecl_then [`a`,`HP`,`C'`] strip_assume_tac) >>
   `occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H` by
     metis_tac[ld_joint_source] >>
   `occurrence_annotation_ok (dyn_floor C vs) n a U B HP H stk PG G s` by

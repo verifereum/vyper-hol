@@ -48,47 +48,16 @@ Proof
   metis_tac[ld_joint_geometry_positive_source_unique]
 QED
 
-Theorem ld_joint_compare_operand_results:
-  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
+Theorem ld_joint_compare_source_operands[local]:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\
-  MEM inst.inst_opcode [LT;GT;EQ] /\ inst.inst_operands = [p;q] /\
-  eval_operand p s = SOME x /\ eval_operand q s = SOME y ==>
-  ?x' y'. eval_operand p t = SOME x' /\ eval_operand q t = SOME y' /\
-    (w2n x < w2n y <=> w2n x' < w2n y') /\
-    (w2n y < w2n x <=> w2n y' < w2n x') /\ (x = y <=> x' = y')
+  active_inst fn inst s /\ MEM inst.inst_opcode [LT;GT;EQ] /\
+  inst.inst_operands = [p;q] /\ (op_prov G p <> NONE \/ op_prov G q <> NONE) ==>
+  ?u w. p = Var u /\ q = Var w
 Proof
   strip_tac >>
   `frame_reachable F vs C stk PG G tn fn inst s` by
     metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
-  `access_ok lo G fn inst s /\ taint_ok fn tn inst s` by
-    (fs[ptr_discipline_upto_def, ptr_state_ok_def] >> metis_tac[]) >>
-  `op_taint tn p = {} /\ op_taint tn q = {}` by
-    (qpat_x_assum `taint_ok _ _ _ _` mp_tac >>
-     gvs[taint_ok_def, MEM] >> metis_tac[]) >>
-  `!v. ~retpc_use_ok inst v` by gvs[retpc_use_ok_def, MEM] >>
-  `?x'. eval_operand p t = SOME x' /\
-     ld_value_agree sites (op_prov H p) (op_taint tn p) x x'` by
-    (irule ld_joint_operand_value >>
-     metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc, MEM]) >>
-  `?y'. eval_operand q t = SOME y' /\
-     ld_value_agree sites (op_prov H q) (op_taint tn q) y y'` by
-    (irule ld_joint_operand_value >>
-     metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc, MEM]) >>
-  qexistsl_tac [`x'`,`y'`] >> simp[] >>
-  `occurrence_env_ok (dyn_floor C vs) B (a::MAP (\u. u.of_owner) U) H G /\
-   ld_joint_erasure sites B /\
-   ld_joint_geometry sites X lo (a::MAP (\u. u.of_owner) U)` by
-    fs[ld_joint_boundary_def, occurrence_annotation_ok_def] >>
-  `ld_dyn_floor_ok (dyn_floor C vs) lo sites X` by fs[ld_joint_boundary_def] >>
-  Cases_on `op_prov H p = NONE /\ op_prov H q = NONE`
-  >- (gvs[] >> `x = x' /\ y = y'` by metis_tac[ld_value_agree_clean] >> gvs[]) >>
-  `op_prov G p <> NONE \/ op_prov G q <> NONE` by
-    (drule occurrence_op_erasure >>
-     disch_then (fn th => mp_tac (Q.SPEC `p` th) >> mp_tac (Q.SPEC `q` th)) >>
-     simp[occurrence_param_ok_def] >> rpt strip_tac >> gvs[]) >>
   `?P. FDOM G SUBSET fn_pv P fn /\ ptr_use_ok P (fn_pv P fn) inst` by
     (qpat_assum `ptr_discipline_upto F _ _ _ _`
        (strip_assume_tac o MATCH_MP ptr_discipline_upto_fn_ptr_ok) >>
@@ -96,23 +65,65 @@ Proof
      disch_then (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
      qexists_tac `P` >> simp[] >>
      `MEM inst (fn_insts fn)` by
-       (fs[active_inst_def, fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >>
-        metis_tac[MEM_EL]) >>
+       metis_tac[contextActiveInstPropsTheory.active_inst_mem_fn_insts] >>
      mp_tac (Q.INST [`P` |-> `P`, `fn` |-> `fn`, `inst` |-> `inst`]
        fn_ptr_ok_non_setfmp) >>
      impl_tac >- fs[EVERY_MEM, MEM] >> simp[]) >>
-  `?u w. p = Var u /\ q = Var w /\
-     (u IN FDOM G \/ w IN FDOM G)` by
-    (Cases_on `p` >> Cases_on `q` >>
-     gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF, ptr_use_ok_def,
-         mem_read_ops_def, mem_write_ops_def, is_pointer_preserving_op_def, MEM] >>
-     metis_tac[]) >>
+  Cases_on `p` >> Cases_on `q` >>
+  gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF, ptr_use_ok_def,
+      mem_read_ops_def, mem_write_ops_def, is_pointer_preserving_op_def, MEM] >>
+  metis_tac[]
+QED
+
+Theorem ld_joint_compare_operand_results:
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  ptr_state_ok lo G tn fn inst s /\
+  (!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars func) /\ ~retpc_var func v) /\
+  (op_prov G p <> NONE \/ op_prov G q <> NONE ==> ?u w. p = Var u /\ q = Var w) /\
+  MEM inst.inst_opcode [LT;GT;EQ] /\ inst.inst_operands = [p;q] /\
+  eval_operand p s = SOME x /\ eval_operand q s = SOME y ==>
+  ?x' y'. eval_operand p t = SOME x' /\ eval_operand q t = SOME y' /\
+    (w2n x < w2n y <=> w2n x' < w2n y') /\
+    (w2n y < w2n x <=> w2n y' < w2n x') /\ (x = y <=> x' = y')
+Proof
+  strip_tac >>
+  qpat_x_assum `ptr_state_ok _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [ptr_state_ok_def]) >>
+  `op_taint tn p = {} /\ op_taint tn q = {}` by
+    (qpat_x_assum `taint_ok _ _ _ _` mp_tac >>
+     gvs[taint_ok_def, MEM] >> metis_tac[]) >>
+  `?x'. eval_operand p t = SOME x' /\
+     ld_value_agree sites (op_prov H p) (op_taint tn p) x x'` by
+    (drule ld_core_operand_value >> disch_then irule >> metis_tac[MEM]) >>
+  `?y'. eval_operand q t = SOME y' /\
+     ld_value_agree sites (op_prov H q) (op_taint tn q) y y'` by
+    (drule ld_core_operand_value >> disch_then irule >> metis_tac[MEM]) >>
+  qexistsl_tac [`x'`,`y'`] >> simp[] >>
+  qpat_x_assum `ld_joint_core _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [ld_joint_core_def]) >>
+  Cases_on `op_prov H p = NONE /\ op_prov H q = NONE`
+  >- (gvs[] >> `x = x' /\ y = y'` by metis_tac[ld_value_agree_clean] >> gvs[]) >>
+  `op_prov G p <> NONE \/ op_prov G q <> NONE` by
+    (drule occurrence_op_erasure >>
+     disch_then (fn th => mp_tac (Q.SPEC `p` th) >> mp_tac (Q.SPEC `q` th)) >>
+     simp[occurrence_param_ok_def] >> rpt strip_tac >> gvs[]) >>
+  `?u w. p = Var u /\ q = Var w` by metis_tac[] >>
   gvs[] >>
   `?b z. FLOOKUP G u = SOME (b,z) /\ FLOOKUP G w = SOME (b,z) /\
      0 < z /\ b <= w2n x /\ w2n x <= b+z /\
      b <= w2n y /\ w2n y <= b+z` by
     (qpat_x_assum `access_ok _ _ _ _ _` mp_tac >>
-     gvs[access_ok_def, MEM] >> metis_tac[]) >>
+     gvs[access_ok_def, MEM, op_prov_def, FLOOKUP_DEF] >> metis_tac[]) >>
+  `!id. FLOOKUP H u = SOME id \/ FLOOKUP H w = SOME id ==>
+     ?c. FLOOKUP sites id = SOME (b,c,z)` by
+    (rpt strip_tac >>
+     `FLOOKUP B id = SOME (b,z)` by
+       metis_tac[occurrence_env_ok_def, occurrence_param_ok_def] >>
+     `?b' c z'. FLOOKUP sites id = SOME (b',c,z')` by
+       (gvs[op_prov_def, ld_value_agree_pointer] >> metis_tac[]) >>
+     `FLOOKUP B id = SOME (b',z')` by
+       (qpat_x_assum `!id b c z. FLOOKUP sites id = _ ==> FLOOKUP B id = _` drule >> simp[]) >>
+     gvs[]) >>
   `?id jd. FLOOKUP H u = SOME id /\ FLOOKUP H w = SOME jd /\
       FLOOKUP B id = SOME (b,z) /\ FLOOKUP B jd = SOME (b,z)` by
     (qpat_assum `occurrence_env_ok _ _ _ _ _`
@@ -120,22 +131,20 @@ Proof
      `!v id. FLOOKUP G v = SOME (b,z) /\ FLOOKUP H v = SOME id ==>
         FLOOKUP B id = SOME (b,z)` by
        (rpt strip_tac >> res_tac >> gvs[]) >>
-     `?id0. FLOOKUP B id0 = SOME (b,z)` by
+     `?id0 c0. FLOOKUP sites id0 = SOME (b,c0,z)` by
        (Cases_on `FLOOKUP H u` >> Cases_on `FLOOKUP H w` >>
         gvs[op_prov_def] >> metis_tac[]) >>
-     `?c0. FLOOKUP sites id0 = SOME (b,c0,z)` by
-       metis_tac[ld_joint_erasure_lookup] >>
-     `b + z <= dyn_floor C vs` by
+     `b + z <= fl` by
        (qpat_x_assum `ld_dyn_floor_ok _ _ _ _` mp_tac >>
         simp[ld_dyn_floor_ok_def] >> metis_tac[]) >>
      `!v. FLOOKUP G v = SOME (b,z) ==> ?id. FLOOKUP H v = SOME id` by
        (rpt strip_tac >> Cases_on `FLOOKUP H v` >> simp[] >>
-        `dyn_floor C vs <= b` by metis_tac[] >> decide_tac) >>
+        `fl <= b` by metis_tac[] >> decide_tac) >>
      metis_tac[]) >>
   `?c. FLOOKUP sites id = SOME (b,c,z)` by
-    (drule ld_joint_erasure_lookup >> metis_tac[]) >>
+    metis_tac[] >>
   `?d. FLOOKUP sites jd = SOME (b,d,z)` by
-    (drule ld_joint_erasure_lookup >> metis_tac[]) >>
+    metis_tac[] >>
   `id = jd /\ c = d` by
     metis_tac[ld_joint_geometry_positive_source_unique] >>
   `b+z < dimword (:256) /\ c+z < dimword (:256)` by
@@ -154,16 +163,16 @@ Proof
 QED
 
 Theorem ld_joint_compare_step:
-  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\
+  ld_joint_core fl lo D owners B H G sites func tn s t /\
+  ptr_state_ok lo G tn fn inst s /\
+  (!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars func) /\ ~retpc_var func v) /\
+  (!p q. inst.inst_operands = [p;q] /\ (op_prov G p <> NONE \/ op_prov G q <> NONE) ==>
+    ?u w. p = Var u /\ q = Var w) /\
   MEM inst.inst_opcode [LT; GT; EQ] /\
   step_inst fuel C inst s = OK s1 ==>
   ?out x. s1 = update_var out x s /\
     step_inst fuel C' inst t = OK (update_var out x t) /\
-    ld_env_agree sites fn (occurrence_step a HP H inst s1)
+    ld_env_agree sites func (occurrence_step a HP H inst s1)
       (step_taint inst s s1 tn) s1 (update_var out x t)
 Proof
   strip_tac >>
@@ -173,6 +182,8 @@ Proof
      gvs[MEM] >> simp[step_inst_non_invoke] >>
      asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs] >>
      simp[exec_pure2_def, AllCaseEqs()] >> metis_tac[]) >>
+  `(op_prov G p <> NONE \/ op_prov G q <> NONE ==> ?u w. p = Var u /\ q = Var w)` by
+    metis_tac[] >>
   drule_all ld_joint_compare_operand_results >> strip_tac >>
   qpat_x_assum `step_inst fuel C inst s = _` mp_tac >>
   fs[MEM] >>
@@ -185,7 +196,7 @@ Proof
    irule ld_env_clean_update >> simp[] >>
    conj_tac >- simp[out_taint_def] >>
    conj_tac >- simp[occurrence_out_def, out_prov_def] >>
-   metis_tac[ld_joint_environment])
+   fs[ld_joint_core_def])
 QED
 
 Theorem ld_joint_compare_next:
@@ -207,7 +218,17 @@ Theorem ld_joint_compare_next:
       (t1 with vs_inst_idx := SUC t.vs_inst_idx)
       n a U B HP (occurrence_step a HP H inst s1) sites X ts
 Proof
-  strip_tac >> drule_all ld_joint_compare_step >> strip_tac >>
+  strip_tac >> drule ld_joint_boundary_core >> strip_tac >>
+  `ptr_state_ok lo G tn fn inst s` by (fs[ptr_discipline_upto_def] >> metis_tac[]) >>
+  `!v. MEM (Var v) inst.inst_operands ==> MEM v (fn_ir_vars fn) /\ ~retpc_var fn v` by
+    (`!v. ~retpc_use_ok inst v` by gvs[retpc_use_ok_def] >>
+     metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc]) >>
+  `!p q. inst.inst_operands = [p;q] /\ (op_prov G p <> NONE \/ op_prov G q <> NONE) ==>
+    ?u w. p = Var u /\ q = Var w` by
+    (rpt gen_tac >> drule ld_joint_compare_source_operands >>
+     disch_then (qspecl_then [`q`,`p`,`ncut`] mp_tac) >> simp[]) >>
+  drule_all ld_joint_compare_step >>
+  disch_then (qspecl_then [`a`,`HP`,`C'`] strip_assume_tac) >>
   `occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H` by
     metis_tac[ld_joint_source] >>
   `occurrence_annotation_ok (dyn_floor C vs) n a U B HP H stk PG G s` by

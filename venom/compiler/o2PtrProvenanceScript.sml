@@ -405,7 +405,7 @@ Proof
   fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]
 QED
 
-Theorem o2_frame_reachable_prov_support[local]:
+Theorem o2_frame_reachable_prov_support:
   !vs C stk PG G tn fn inst s.
   frame_reachable F vs C stk PG G tn fn inst s ==>
   !P. EVERY (o2_ptr_ok P) C.ctx_functions ==>

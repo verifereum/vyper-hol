@@ -15,8 +15,7 @@ Proof
 QED
 
 Theorem ld_joint_read0_step:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\
+  ld_joint_core fl lo D owners B H G sites fn tn s t /\
   MEM inst.inst_opcode
     [CALLER; ADDRESS; CALLVALUE; ORIGIN; GASPRICE; CHAINID;
      COINBASE; TIMESTAMP; NUMBER; PREVRANDAO; GASLIMIT; BASEFEE;
@@ -30,8 +29,8 @@ Proof
   strip_tac >>
   `ld_joint_local_fields s t /\ s.vs_returndata = t.vs_returndata /\
    ld_shared_agree D s.vs_call_ctx.cc_address tn s t` by
-    fs[ld_joint_boundary_def, ld_joint_frame_def] >>
-  `ld_env_agree sites fn H tn s t` by metis_tac[ld_joint_environment] >>
+    fs[ld_joint_core_def] >>
+  `ld_env_agree sites fn H tn s t` by fs[ld_joint_core_def] >>
   `!addr. (lookup_account addr s.vs_accounts).balance =
            (lookup_account addr t.vs_accounts).balance` by
     (drule ld_shared_accounts_fields >> strip_tac >> gen_tac >>
@@ -71,7 +70,9 @@ Theorem ld_joint_read0_next:
       (t1 with vs_inst_idx := SUC t.vs_inst_idx)
       n a U B HP (occurrence_step a HP H inst s1) sites X ts
 Proof
-  strip_tac >> drule_all ld_joint_read0_step >> strip_tac >>
+  strip_tac >> drule_then assume_tac ld_joint_boundary_core >>
+  drule_all ld_joint_read0_step >>
+  disch_then (qspecl_then [`a`,`HP`,`C'`] strip_assume_tac) >>
   `occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H` by
     metis_tac[ld_joint_source] >>
   `occurrence_annotation_ok (dyn_floor C vs) n a U B HP H stk PG G s` by
@@ -109,8 +110,8 @@ Proof
 QED
 
 Theorem ld_joint_gas_step:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ inst.inst_opcode = GAS /\
+  ld_joint_core fl lo D owners B H G sites fn tn s t /\
+  inst.inst_opcode = GAS /\
   step_inst fuel C inst s = OK s1 ==>
   ?out x rs. inst.inst_outputs = [out] /\
     s1 = update_var out x (s with vs_gas_readings := rs) /\
@@ -120,8 +121,8 @@ Theorem ld_joint_gas_step:
 Proof
   strip_tac >>
   `s.vs_gas_readings = t.vs_gas_readings` by
-    (fs[ld_joint_boundary_def] >> metis_tac[ld_shared_gas_readings]) >>
-  `ld_env_agree sites fn H tn s t` by metis_tac[ld_joint_environment] >>
+    (fs[ld_joint_core_def] >> metis_tac[ld_shared_gas_readings]) >>
+  `ld_env_agree sites fn H tn s t` by fs[ld_joint_core_def] >>
   qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
   simp[step_inst_non_invoke, step_inst_base_opcode_eqs, exec_gas_def, AllCaseEqs()] >>
   strip_tac >> gvs[] >>
@@ -167,7 +168,9 @@ Theorem ld_joint_gas_next:
       (t1 with vs_inst_idx := SUC t.vs_inst_idx)
       n a U B HP (occurrence_step a HP H inst s1) sites X ts
 Proof
-  strip_tac >> drule_all ld_joint_gas_step >> strip_tac >>
+  strip_tac >> drule ld_joint_boundary_core >> strip_tac >>
+  drule_all ld_joint_gas_step >>
+  disch_then (qspecl_then [`a`,`HP`,`C'`] strip_assume_tac) >>
   `occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H` by
     metis_tac[ld_joint_source] >>
   `occurrence_annotation_ok (dyn_floor C vs) n a U B HP H stk PG G s` by
