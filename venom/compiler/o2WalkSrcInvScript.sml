@@ -26,6 +26,9 @@ Ancestors
   vyperCompiler compileUnit linkedUnitMemory vyperTypeContract venomCompilerWf
   venomPipelineRunner venomPipelineRunnerProps fcgDefs venomWf venomInst
   o1PipelineCompose o1ComposeSupport ctorDeployShapeMods runtimeUnitShapeMods
+  o1PassLift[qualified,ignore_grammar] o1CodeEndCfgRounds o1CodeEndCfgCollapse
+  simplifyCfgControl simplifyCfgSimTools simplifyCfgShapeCore simplifyCfgStaticInterface
+  simplifyCfgDefs[qualified,ignore_grammar] simplifyCfgLabelProps[qualified,ignore_grammar]
   irSupply o1ContractSimplifyCfgSrcStatic ricfWordKindTrial functionInlinerSiteInv
   callLayoutDefs simplifyCfgPhiProps list readonlyMemoryArgsSound readonlyMemoryArgsDefs
   finite_map pred_set alist indexedLists rich_list While venomFnInstsProofs
@@ -4059,7 +4062,76 @@ Theorem o2_pre_inline_dalloca_sizes_upto:
     ^(dalloca_size_row ``unit.cu_context``) ==>
     ^(dalloca_size_row ``u3.cu_context``)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `o1_ctx_shape unit.cu_context` by
+    metis_tac[lowered_source_unit_ok, o1_source_unit_ok_ctx_shape] >>
+  `ALL_DISTINCT (unit_label_namespace unit)` by
+    fs[venomCompilerWfTheory.unit_wf_def, unit_labels_wf_namespace] >>
+  `run_mapped_functions rp [CFP_Simple VP_SimplifyCFG] unit (init_ir_supply unit) =
+    SOME (u1,s1)` by fs[run_pipeline_stage_def] >>
+  `o1_step_contract rp (CFP_Simple VP_SimplifyCFG)` by
+    simp[o1ContractSimplifyCfgStepTheory.simplify_cfg_step_contract] >>
+  `ir_supply_inst_ok (init_ir_supply unit)` by simp[init_ir_supply_inst_ok] >>
+  drule_all_then strip_assume_tac mapped_pass_stage >>
+  drule_all_then strip_assume_tac o2_lowered_src_code >>
+  `EVERY simplify_cfg_fn_ok unit.cu_context.ctx_functions` by
+    (fs[EVERY_MEM, o1_ctx_shape_def, o1_fn_shape_def] >> rpt strip_tac >>
+     irule simplify_cfg_fn_ok_no_phi >> fs[EVERY_MEM] >> metis_tac[]) >>
+  `EVERY (\fn. EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn))
+    unit.cu_context.ctx_functions` by fs[EVERY_CONJ] >>
+  `^(subst [``P : string -> num set`` |-> lowered_pmap]
+      (every_both ``fn_ptr_ok`` ``unit.cu_context``))` by
+    (mp_tac (Q.SPECL [`deploy`,`mods`,`exps`,`rp`,`runtime_bc`,
+      `unit`,`layouts`,`addr`,`art`] o2_lowered_fn_ptr_ok) >>
+     asm_simp_tac bool_ss [EVERY_MEM] >> metis_tac[]) >>
+  drule_all_then strip_assume_tac
+    (BETA_RULE (Q.INST [`P` |-> `^lowered_pmap`] scfg_fn_ptr_ok_o1)) >>
+  `u3.cu_context = u2.cu_context` by
+    (qspecl_then [`rp`,`u2`,`s2`,`u3`,`s3`,`^lowered_pmap`] mp_tac o2_dret_identity >>
+     fs[EVERY_MEM] >> metis_tac[]) >>
+  qpat_x_assum `u3.cu_context = u2.cu_context` SUBST1_TAC >>
+  qpat_x_assum `u2.cu_context = u1.cu_context` SUBST1_TAC >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `inst.inst_opcode = DALLOCA` >> simp[memSafeRunTheory.dalloca_size_bound_non_dalloca] >>
+  drule_all_then strip_assume_tac simplify_cfg_stage_frame_interface >>
+  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
+    fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  rename1 `raw_reachable vs u1.cu_context fn inst t` >>
+  `o1PassLift$frame_origin vs unit.cu_context u1.cu_context fn inst t` by
+    (irule o1PassLiftTheory.frame_sim_raw_origins >> asm_rewrite_tac[]) >>
+  qpat_x_assum `o1PassLift$frame_origin _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [o1PassLiftTheory.frame_origin_def]) >>
+  rename1 `lookup_function nm unit.cu_context.ctx_functions = SOME src_fn` >>
+  drule simplify_cfg_stage_functions >> strip_tac >>
+  `!f. (simplify_cfg_fn f).fn_name = f.fn_name` by
+    metis_tac[simplifyCfgLabelPropsTheory.simplify_cfg_fn_metadata, fn_identity_metadata_eq_def] >>
+  `fn = simplify_cfg_fn src_fn` by
+    (qpat_x_assum `lookup_function nm u1.cu_context.ctx_functions = SOME fn` mp_tac >>
+     asm_simp_tac (srw_ss()) [lookup_function_map]) >>
+  `scfg_static src_fn` by
+    (qpat_assum `lookup_function nm unit.cu_context.ctx_functions = SOME src_fn`
+       (mp_then Any assume_tac lookup_function_MEM) >>
+     fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM, scfg_static_def] >>
+     metis_tac[fn_shape_ok_scfg_shape]) >>
+  `frame_reach unit.cu_context (simplify_cfg_fn src_fn) s0 inst t` by
+    metis_tac[frame_reach_ctx_bisim] >>
+  `?s. frame_reach unit.cu_context src_fn s0 inst s /\ scfg_payload s t` by
+    (irule o1_code_end_iter_reach_back >>
+     conj_tac >- ACCEPT_TAC (CONJUNCT1 scfg_collapse_frame_observation_joint) >>
+     simp[is_terminator_def] >> qexists_tac `LENGTH src_fn.fn_blocks` >>
+     fs[simplifyCfgDefsTheory.simplify_cfg_fn_def,
+        simplifyCfgDefsTheory.simplify_cfg_fn_with_labels_def]) >>
+  rename1 `scfg_payload s t` >>
+  `raw_reachable vs unit.cu_context src_fn inst s` by
+    metis_tac[o1PassLiftTheory.frame_reach_raw_reachable] >>
+  `o1SafeUpto$gas_cut n vs s` by
+    (qpat_assum `scfg_payload s t`
+       (mp_tac o AP_TERM ``\st:venom_state. st.vs_gas_readings`` o
+        REWRITE_RULE [scfg_payload_def, scfg_ctrl_def]) >>
+     fs[o1SafeUptoTheory.gas_cut_def] >>
+     disch_then (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
+  `memSafeRun$dalloca_size_bound inst s` by metis_tac[] >>
+  fs[memSafeRunTheory.dalloca_size_bound_def] >> metis_tac[scfg_payload_operand]
 QED
 
 (* Supplier: NONE.  Owed by an induction along the output run, with
