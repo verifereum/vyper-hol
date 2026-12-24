@@ -232,6 +232,8 @@ End
    Python: body of the for loop in analyze_bb *)
 Definition so_step_def:
   so_step cfg lr from_to lbl st inst =
+    let stack_inst = inst with inst_operands :=
+      python_stack_operands inst.inst_opcode inst.inst_operands in
     let (stack', needed') =
       if inst.inst_opcode = ASSIGN then
         so_handle_assign lr lbl st.sobs_idx
@@ -240,9 +242,9 @@ Definition so_step_def:
         so_handle_phi (st.sobs_stack, st.sobs_needed) inst
       else if is_terminator inst.inst_opcode then
         so_handle_terminator cfg from_to lbl
-          (st.sobs_stack, st.sobs_needed) inst
+          (st.sobs_stack, st.sobs_needed) stack_inst
       else
-        so_handle_inst (st.sobs_stack, st.sobs_needed) inst
+        so_handle_inst (st.sobs_stack, st.sobs_needed) stack_inst
     in
     (* Pop consumed operands, push outputs *)
     let n_ops = if inst.inst_opcode = PHI then 0
