@@ -13,6 +13,7 @@ Ancestors
   o1SafeUpto o2LateRow o2PtrRow pointerConfinedDefs dftGasFromListTraceDefs o2DynRootsDefs o2DynSepGuards o2DynSepTransport o2FmpLoweringHandoffDefs
   o2MiddleStretchDefs o2ScfgDjumpInvariantDefs o1PassContract o1PassLift
   o2UnitShapeDefs o2FnRowCheck venomWeakSsaDefs ctxLookupAgree fcgDefs dftRunRel gasEventPadding gasEvents
+  loadElimSites invokeCopyFwdCommonDefs
   venomPassSchedule venomWf venomInst venomState list
 
 (* ===== One carry per pass, in ae_dyn_sep_guard's form ===== *)
@@ -281,6 +282,77 @@ Theorem o2_dyn_sep_guard_43_52:
       dyn_sep_guard (stretch_ctx C form p g) (form p g)
         (s with vs_gas_readings :=
            if p = 44 then s.vs_gas_readings else if p <= 49 then rs45 else rs50)
+Proof
+  cheat
+QED
+
+(* ===== The sites fact at an entry of the relation up to 52 ===== *)
+
+(* The gas events of g's run at form 37 that are gone at form q: a callee's
+   own, and those of g that RemoveUnused has deleted up to position q.  As in
+   o2_stretch_stage's induction. *)
+fun gone_by q = ``\e.
+  FST e <> (g:string) /\ (Del : string # num -> bool) e \/
+  FST e = g /\ ?r. MEM r [45; 50; 55] /\ r <= ^q /\
+                  ~?i. MEM i (fn_insts ((form : num -> string -> ir_function) r g)) /\
+                      i.inst_id = SND e``;
+
+(* stretch_entry_le_sites at 52.  From the handoff's separation at 38, through
+   o2_dyn_sep_guard_38_43 and o2_dyn_sep_guard_43_52, to the site fact by
+   le_sites_ok_dyn_sep_guard.  Suppliers beyond that text's:
+   - the readings after 45 and after 50 are factored out of the one padding
+     here; the relations at 44, 49 and 52 are the stage's induction at those
+     positions;
+   - the rows at 37 and 56: the walk's row family.  o2_stretch_stage asks 38 to
+     55 only;
+   - the late pointer row: o2_late_ptr_use_37_47, from the static invariant in
+     fmp_stretch_root;
+   - labels and the non-static entry: the stage's antecedents, as at 44;
+   - no ALLOCA at 52: stretch_alloca_absence. *)
+Theorem stretch_entry_le_sites_52:
+  MEM g (ctx_fn_names C) /\
+  (!p g. 37 <= p /\ p <= 56 /\ MEM g (ctx_fn_names C) ==> (form p g).fn_name = g) /\
+  (!p g. 38 <= p /\ p <= 56 /\ MEM g (ctx_fn_names C) ==>
+     ?observed sp out.
+       fn_pass_step rpolicy (EL (p - 1) o2_fn_passes) observed sp
+         (form (p - 1) g) out /\
+       out.fpo_function = form p g /\
+       (p = 38 ==>
+        fmp_lowering_view (stretch_ctx C form 38 g) (form 37 g) observed) /\
+       (MEM p [39; 48] ==> ir_supply_inst_ok sp)) /\
+  (!p g. 38 <= p /\ p < 56 /\ MEM g (ctx_fn_names C) ==>
+     o1_fn_shape_at ShapeO2 (stretch_ctx C form p g) (form p g)) /\
+  (!p g. 37 <= p /\ p <= 56 /\ MEM g (ctx_fn_names C) ==>
+     o2_fn_row_djmp_inv p (form p g)) /\
+  (!p. 37 <= p /\ p <= 56 ==>
+     callee_first names (MAP (form p) (ctx_fn_names C))) /\
+  (!p g. 38 <= p /\ p <= 55 /\ MEM g (ctx_fn_names C) ==>
+     (form p g).fn_fmp_signature = (form 55 g).fn_fmp_signature) /\
+  (?runner.
+     DISJOINT (COMPL {runner}) (icf_multi_defined_vars (form 38 g)) /\
+     !i. MEM i (fn_insts (form 38 g)) /\ MEM (Var runner) i.inst_operands ==>
+         (i.inst_opcode = BUMP /\
+          ?size. i.inst_operands = [Var runner; size] /\ size <> Var runner) \/
+         (i.inst_opcode = INVOKE /\
+          ?front. i.inst_operands = front ++ [Var runner] /\
+                  ~MEM (Var runner) front)) /\
+  EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts (form 52 g)) /\
+  LENGTH vs'.vs_call_ctx.cc_calldata < dimword (:256) /\
+  ~u.vs_call_ctx.cc_static /\
+  (!q. MEM q [43; 44; 47; 49] ==>
+     ctx_labels_bound (stretch_ctx C form q g) u.vs_labels) /\
+  fmp_stretch_callees Del (all_at C form 37) (stretch_ctx C form 38 g)
+    vs' fmp eom (form 37 g) /\
+  (!q. MEM q [44; 49; 52] ==>
+     fmp_stretch_fn_rel ^(gone_by ``q:num``) (all_at C form 37)
+       (stretch_ctx C form q g) vs' fmp eom (form 37 g) (form q g)) /\
+  fmp_stretch_root D (all_at C form 37) (stretch_ctx C form 52 g) vs' fmp eom gs /\
+  fmp_stretch_entry D (all_at C form 37) (fmp_src_root vs' fmp gs) vs' fmp eom
+    sm lo stk PG G tn pr fl (form 37 g) (form 52 g) ei s u /\
+  (!fuel. gas_event_pad ^(gone_by ``52n``)
+            (gas_events_blocks fuel (all_at C form 37) (form 37 g) s)
+            s.vs_gas_readings u.vs_gas_readings) ==>
+  le_sites_ok (stretch_ctx C form 52 g) (form 52 g) u
 Proof
   cheat
 QED
