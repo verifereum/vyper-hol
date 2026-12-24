@@ -47,6 +47,17 @@ val input_cut = ``
             vs X stk PG G tn fn inst s /\ gas_cut n vs s ==>
           ptr_state_ok eom G tn fn inst s \/ decode_stop G tn fn s``;
 
+(* input_cut at the whole run.  One way only: fmp_stage_input asks
+   fn_static_ptr_ok, which gives the weaker clause by fn_static_ptr_ok_o2. *)
+Theorem fmp_stage_input_upto_whole:
+  fmp_stage_input D X vs /\ max_live_eom X = SOME eom ==>
+  ^(rhs (concl (QCONV (REDEPTH_CONV BETA_CONV)
+      ``^(subst [``n:num`` |-> ``SUC (LENGTH (vs:venom_state).vs_gas_readings)``]
+            input_cut) D X vs``)))
+Proof
+  cheat
+QED
+
 (* fmp_stretch_root over input_cut. *)
 val root_cut = ``
   \D (X:venom_context) (X':venom_context) gs.

@@ -252,21 +252,26 @@ Proof
   cheat
 QED
 
-(* ConcretizeMemLoc: the static invariant before the n-th reading is the
-   conclusion of concretize_cut_static_row.  Its pointer clause is
-   fn_static_o2_ptr_ok, weaker than the one in o1_static_inv, so at the
-   whole-run index this is not cml_run_stage. *)
-val cml_cut =
-  let
-    val ((D, C, vs), hyps) = cut_hyps cml_run_stage
-    val C' = output_of cml_run_stage
-    val static = snd (dest_imp (concl (SPEC_ALL concretize_cut_static_row)))
-  in ``^(list_mk_conj hyps) /\ o2_safe_cut ^D lo n ^C ^vs /\
-       o1_ctx_shape_at ShapeO2 ^C' /\ max_live_eom ^C' = SOME eom ==>
-       ^static /\ runs_agree_upto ^D n ^C ^C' ^vs`` end;
+(* ConcretizeMemLoc, one text for the run before the n-th reading and for the
+   whole run, at n = SUC (LENGTH vs.vs_gas_readings).  It concludes what
+   input_cut in o2FmpCutFormScratch asks of the run, over
+   fn_static_o2_ptr_ok, and not o1_static_inv.
+   Suppliers at the whole run: o2_safe_cut_whole for the safety and
+   runs_agree_upto_whole for the observations; the static end exists by
+   concretize_stage_max_live_eom. *)
+val cml_static = snd (dest_imp (concl (SPEC_ALL concretize_cut_static_row)));
 
 Theorem cml_cut_stage:
-  ^cml_cut
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (walk_view_at ShapeO2 o2_fn_row_djmp_inv rpolicy 37 (DROP 37 o2_fn_passes))
+    C C' /\
+  o1_ctx_shape_at ShapeO2 C /\ o1_ctx_shape_at ShapeO2 C' /\
+  EVERY (o2_fn_row_djmp_inv 36) C.ctx_functions /\
+  (?names. callee_first names C.ctx_functions) /\
+  dead_wf D /\ o1_run_state_ok vs /\ o2_safe_cut D lo n C vs /\
+  fmp_variant_room NONE C' vs ==>
+  (?eom. max_live_eom C' = SOME eom /\ ^cml_static) /\
+  runs_agree_upto D n C C' vs
 Proof
   cheat
 QED
