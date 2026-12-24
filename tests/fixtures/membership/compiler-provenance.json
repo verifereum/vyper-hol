@@ -1,9 +1,36 @@
 {
   "producer": "independent pinned Python Vyper",
-  "compiler_commit": "577d2534356903076bb79b5b15ebd4d772994693",
+  "compiler_commit": "a620900cf87844f8b8169cad635c121d6843c751",
+  "compiler_patches": [
+    {
+      "path": "bytecode/patches/5350-pop-subscript-overlap.patch",
+      "sha256": "f5da4c6012c57b7113c68f9f83a0171999a2818a86c18a5a5bf038a0e19db3dd"
+    },
+    {
+      "path": "bytecode/patches/5470-constant-use-site-fold.patch",
+      "sha256": "08cfe29a155ad745fac22f7de3bc04f73271d196d501addecd8ac7eab00bec62"
+    },
+    {
+      "path": "bytecode/patches/5478-unsigned-shift.patch",
+      "sha256": "6a8e7adb44d7ff11e90b1d32f0abbce8d04aa64378b7c0c02b519136d0287f3b"
+    },
+    {
+      "path": "bytecode/patches/5493-allocation-ties.patch",
+      "sha256": "398dbe3e70114cbbf298d731d43d6011cf586282278dba18d87f6439b8a790f3"
+    },
+    {
+      "path": "bytecode/patches/5515-dse-dalloca-rerun.patch",
+      "sha256": "5c1907a3fc6c5db9d9b5a1276591492fa1972db8b9beea7335315feaa2f31451"
+    },
+    {
+      "path": "bytecode/patches/5533-internal-return-address-uses.patch",
+      "sha256": "82d8307cbcc0eaa7fac98148a5ef45a8e2a9c1a26497158d1cd275250222b00f"
+    }
+  ],
   "python_version": "3.11.11",
-  "compiler_version": "0.5.0b1+577d2534",
-  "compiler_module": "/tmp/issue-548-vyper-oracle/venv/lib/python3.11/site-packages/vyper",
+  "uv_version": "0.10.11",
+  "compiler_version": "0.5.0b3+commit.a620900c",
+  "compiler_module": "lib/python3.11/site-packages/vyper",
   "dependencies": {
     "cbor2": "5.9.0",
     "immutables": "0.21",
@@ -26,19 +53,19 @@
       "source_sha256": "4575640e0f29269926bfb738ead092d45157220cbd065484417628bd2f60561e",
       "ast": {
         "command": [
-          "/tmp/issue-548-vyper-oracle/venv/bin/python",
+          "python",
           "-I",
           "-m",
           "vyper",
           "-f",
           "annotated_ast,layout",
-          "/home/lukasz/work/vyper-hol/worktrees/issue-569/.agent-files/c6-validation/sources/eq_bytes_storage_both.vy"
+          "tests/fixtures/membership/sources/eq_bytes_storage_both.vy"
         ],
         "exit_code": 0
       },
       "bytecode": {
         "command": [
-          "/tmp/issue-548-vyper-oracle/venv/bin/python",
+          "python",
           "-I",
           "-m",
           "vyper",
@@ -50,7 +77,7 @@
           "--disable-bytecode-metadata",
           "-f",
           "bytecode,bytecode_runtime",
-          "/home/lukasz/work/vyper-hol/worktrees/issue-569/.agent-files/c6-validation/sources/eq_bytes_storage_both.vy"
+          "tests/fixtures/membership/sources/eq_bytes_storage_both.vy"
         ],
         "exit_code": 0
       },
@@ -69,19 +96,19 @@
       "source_sha256": "6ad63b17f9214781312108069f9b6e930700f75dce9833d649d02e7234fa5fc2",
       "ast": {
         "command": [
-          "/tmp/issue-548-vyper-oracle/venv/bin/python",
+          "python",
           "-I",
           "-m",
           "vyper",
           "-f",
           "annotated_ast,layout",
-          "/home/lukasz/work/vyper-hol/worktrees/issue-569/.agent-files/c6-validation/sources/eq_string_lit_same.vy"
+          "tests/fixtures/membership/sources/eq_string_lit_same.vy"
         ],
         "exit_code": 0
       },
       "bytecode": {
         "command": [
-          "/tmp/issue-548-vyper-oracle/venv/bin/python",
+          "python",
           "-I",
           "-m",
           "vyper",
@@ -93,7 +120,7 @@
           "--disable-bytecode-metadata",
           "-f",
           "bytecode,bytecode_runtime",
-          "/home/lukasz/work/vyper-hol/worktrees/issue-569/.agent-files/c6-validation/sources/eq_string_lit_same.vy"
+          "tests/fixtures/membership/sources/eq_string_lit_same.vy"
         ],
         "exit_code": 0
       },
@@ -112,19 +139,19 @@
       "source_sha256": "c70e7f793cb875c9380ec040ccf823ed31a3612bfbf29ae51b6a500c2cd052cf",
       "ast": {
         "command": [
-          "/tmp/issue-548-vyper-oracle/venv/bin/python",
+          "python",
           "-I",
           "-m",
           "vyper",
           "-f",
           "annotated_ast,layout",
-          "/home/lukasz/work/vyper-hol/worktrees/issue-569/.agent-files/c6-validation/sources/in_empty_list.vy"
+          "tests/fixtures/membership/sources/in_empty_list.vy"
         ],
         "exit_code": 0
       },
       "bytecode": {
         "command": [
-          "/tmp/issue-548-vyper-oracle/venv/bin/python",
+          "python",
           "-I",
           "-m",
           "vyper",
@@ -136,7 +163,7 @@
           "--disable-bytecode-metadata",
           "-f",
           "bytecode,bytecode_runtime",
-          "/home/lukasz/work/vyper-hol/worktrees/issue-569/.agent-files/c6-validation/sources/in_empty_list.vy"
+          "tests/fixtures/membership/sources/in_empty_list.vy"
         ],
         "exit_code": 0
       },
@@ -155,19 +182,19 @@
       "source_sha256": "164dd6e91347003ca3aaa10c69d8aca4f58ee57061c52ef9041f8dcbdbb26dfc",
       "ast": {
         "command": [
-          "/tmp/issue-548-vyper-oracle/venv/bin/python",
+          "python",
           "-I",
           "-m",
           "vyper",
           "-f",
           "annotated_ast,layout",
-          "/home/lukasz/work/vyper-hol/worktrees/issue-569/.agent-files/c6-validation/sources/in_flag.vy"
+          "tests/fixtures/membership/sources/in_flag.vy"
         ],
         "exit_code": 0
       },
       "bytecode": {
         "command": [
-          "/tmp/issue-548-vyper-oracle/venv/bin/python",
+          "python",
           "-I",
           "-m",
           "vyper",
@@ -179,7 +206,7 @@
           "--disable-bytecode-metadata",
           "-f",
           "bytecode,bytecode_runtime",
-          "/home/lukasz/work/vyper-hol/worktrees/issue-569/.agent-files/c6-validation/sources/in_flag.vy"
+          "tests/fixtures/membership/sources/in_flag.vy"
         ],
         "exit_code": 0
       },
@@ -198,19 +225,19 @@
       "source_sha256": "f82881c53d51e00ef6b6f0f82c3c5a1f43be953a327968411c8fb23eea94e941",
       "ast": {
         "command": [
-          "/tmp/issue-548-vyper-oracle/venv/bin/python",
+          "python",
           "-I",
           "-m",
           "vyper",
           "-f",
           "annotated_ast,layout",
-          "/home/lukasz/work/vyper-hol/worktrees/issue-569/.agent-files/c6-validation/sources/in_lit_list.vy"
+          "tests/fixtures/membership/sources/in_lit_list.vy"
         ],
         "exit_code": 0
       },
       "bytecode": {
         "command": [
-          "/tmp/issue-548-vyper-oracle/venv/bin/python",
+          "python",
           "-I",
           "-m",
           "vyper",
@@ -222,7 +249,7 @@
           "--disable-bytecode-metadata",
           "-f",
           "bytecode,bytecode_runtime",
-          "/home/lukasz/work/vyper-hol/worktrees/issue-569/.agent-files/c6-validation/sources/in_lit_list.vy"
+          "tests/fixtures/membership/sources/in_lit_list.vy"
         ],
         "exit_code": 0
       },
@@ -241,19 +268,19 @@
       "source_sha256": "eef2f26b94a096241266d260514b1c24317f71d0e81bfb2f0dc6baa5824adfad",
       "ast": {
         "command": [
-          "/tmp/issue-548-vyper-oracle/venv/bin/python",
+          "python",
           "-I",
           "-m",
           "vyper",
           "-f",
           "annotated_ast,layout",
-          "/home/lukasz/work/vyper-hol/worktrees/issue-569/.agent-files/c6-validation/sources/in_mem_dynarray.vy"
+          "tests/fixtures/membership/sources/in_mem_dynarray.vy"
         ],
         "exit_code": 0
       },
       "bytecode": {
         "command": [
-          "/tmp/issue-548-vyper-oracle/venv/bin/python",
+          "python",
           "-I",
           "-m",
           "vyper",
@@ -265,7 +292,7 @@
           "--disable-bytecode-metadata",
           "-f",
           "bytecode,bytecode_runtime",
-          "/home/lukasz/work/vyper-hol/worktrees/issue-569/.agent-files/c6-validation/sources/in_mem_dynarray.vy"
+          "tests/fixtures/membership/sources/in_mem_dynarray.vy"
         ],
         "exit_code": 0
       },
@@ -284,19 +311,19 @@
       "source_sha256": "da7ea1f5a09bdcadd565382c6a468b6ad3cc7b1b0c75397d694d1150d6943349",
       "ast": {
         "command": [
-          "/tmp/issue-548-vyper-oracle/venv/bin/python",
+          "python",
           "-I",
           "-m",
           "vyper",
           "-f",
           "annotated_ast,layout",
-          "/home/lukasz/work/vyper-hol/worktrees/issue-569/.agent-files/c6-validation/sources/in_nested_array.vy"
+          "tests/fixtures/membership/sources/in_nested_array.vy"
         ],
         "exit_code": 0
       },
       "bytecode": {
         "command": [
-          "/tmp/issue-548-vyper-oracle/venv/bin/python",
+          "python",
           "-I",
           "-m",
           "vyper",
@@ -308,7 +335,7 @@
           "--disable-bytecode-metadata",
           "-f",
           "bytecode,bytecode_runtime",
-          "/home/lukasz/work/vyper-hol/worktrees/issue-569/.agent-files/c6-validation/sources/in_nested_array.vy"
+          "tests/fixtures/membership/sources/in_nested_array.vy"
         ],
         "exit_code": 1
       }
@@ -317,19 +344,19 @@
       "source_sha256": "064de6743c51cd4bb5140051f274e230306c7b8996795d2428acdc99057384d7",
       "ast": {
         "command": [
-          "/tmp/issue-548-vyper-oracle/venv/bin/python",
+          "python",
           "-I",
           "-m",
           "vyper",
           "-f",
           "annotated_ast,layout",
-          "/home/lukasz/work/vyper-hol/worktrees/issue-569/.agent-files/c6-validation/sources/in_storage_dynarray.vy"
+          "tests/fixtures/membership/sources/in_storage_dynarray.vy"
         ],
         "exit_code": 0
       },
       "bytecode": {
         "command": [
-          "/tmp/issue-548-vyper-oracle/venv/bin/python",
+          "python",
           "-I",
           "-m",
           "vyper",
@@ -341,7 +368,7 @@
           "--disable-bytecode-metadata",
           "-f",
           "bytecode,bytecode_runtime",
-          "/home/lukasz/work/vyper-hol/worktrees/issue-569/.agent-files/c6-validation/sources/in_storage_dynarray.vy"
+          "tests/fixtures/membership/sources/in_storage_dynarray.vy"
         ],
         "exit_code": 0
       },
@@ -360,19 +387,19 @@
       "source_sha256": "21b49bc49695998e517b2cff5f4ebddd7791ded2f32bc23ee88b8c6a2f3c4c78",
       "ast": {
         "command": [
-          "/tmp/issue-548-vyper-oracle/venv/bin/python",
+          "python",
           "-I",
           "-m",
           "vyper",
           "-f",
           "annotated_ast,layout",
-          "/home/lukasz/work/vyper-hol/worktrees/issue-569/.agent-files/c6-validation/sources/ne_bytes_var.vy"
+          "tests/fixtures/membership/sources/ne_bytes_var.vy"
         ],
         "exit_code": 0
       },
       "bytecode": {
         "command": [
-          "/tmp/issue-548-vyper-oracle/venv/bin/python",
+          "python",
           "-I",
           "-m",
           "vyper",
@@ -384,7 +411,7 @@
           "--disable-bytecode-metadata",
           "-f",
           "bytecode,bytecode_runtime",
-          "/home/lukasz/work/vyper-hol/worktrees/issue-569/.agent-files/c6-validation/sources/ne_bytes_var.vy"
+          "tests/fixtures/membership/sources/ne_bytes_var.vy"
         ],
         "exit_code": 0
       },
@@ -403,19 +430,19 @@
       "source_sha256": "1401b2f94f5937ff24fadadb34c220350e315ecc349bf52a97d45124c5a98992",
       "ast": {
         "command": [
-          "/tmp/issue-548-vyper-oracle/venv/bin/python",
+          "python",
           "-I",
           "-m",
           "vyper",
           "-f",
           "annotated_ast,layout",
-          "/home/lukasz/work/vyper-hol/worktrees/issue-569/.agent-files/c6-validation/sources/notin_flag.vy"
+          "tests/fixtures/membership/sources/notin_flag.vy"
         ],
         "exit_code": 0
       },
       "bytecode": {
         "command": [
-          "/tmp/issue-548-vyper-oracle/venv/bin/python",
+          "python",
           "-I",
           "-m",
           "vyper",
@@ -427,7 +454,7 @@
           "--disable-bytecode-metadata",
           "-f",
           "bytecode,bytecode_runtime",
-          "/home/lukasz/work/vyper-hol/worktrees/issue-569/.agent-files/c6-validation/sources/notin_flag.vy"
+          "tests/fixtures/membership/sources/notin_flag.vy"
         ],
         "exit_code": 0
       },
@@ -446,19 +473,19 @@
       "source_sha256": "e3857bd1facd1e6dbd06b015ef9494907cba3dd34663a6e5a0e5957eed941c7d",
       "ast": {
         "command": [
-          "/tmp/issue-548-vyper-oracle/venv/bin/python",
+          "python",
           "-I",
           "-m",
           "vyper",
           "-f",
           "annotated_ast,layout",
-          "/home/lukasz/work/vyper-hol/worktrees/issue-569/.agent-files/c6-validation/sources/notin_lit_list3.vy"
+          "tests/fixtures/membership/sources/notin_lit_list3.vy"
         ],
         "exit_code": 0
       },
       "bytecode": {
         "command": [
-          "/tmp/issue-548-vyper-oracle/venv/bin/python",
+          "python",
           "-I",
           "-m",
           "vyper",
@@ -470,7 +497,7 @@
           "--disable-bytecode-metadata",
           "-f",
           "bytecode,bytecode_runtime",
-          "/home/lukasz/work/vyper-hol/worktrees/issue-569/.agent-files/c6-validation/sources/notin_lit_list3.vy"
+          "tests/fixtures/membership/sources/notin_lit_list3.vy"
         ],
         "exit_code": 0
       },
@@ -489,19 +516,19 @@
       "source_sha256": "c103699015a0fd33a83da42c7cbb3a00b2005380783580d26ed281d5c5480a39",
       "ast": {
         "command": [
-          "/tmp/issue-548-vyper-oracle/venv/bin/python",
+          "python",
           "-I",
           "-m",
           "vyper",
           "-f",
           "annotated_ast,layout",
-          "/home/lukasz/work/vyper-hol/worktrees/issue-569/.agent-files/c6-validation/sources/notin_mem_sarray.vy"
+          "tests/fixtures/membership/sources/notin_mem_sarray.vy"
         ],
         "exit_code": 0
       },
       "bytecode": {
         "command": [
-          "/tmp/issue-548-vyper-oracle/venv/bin/python",
+          "python",
           "-I",
           "-m",
           "vyper",
@@ -513,7 +540,7 @@
           "--disable-bytecode-metadata",
           "-f",
           "bytecode,bytecode_runtime",
-          "/home/lukasz/work/vyper-hol/worktrees/issue-569/.agent-files/c6-validation/sources/notin_mem_sarray.vy"
+          "tests/fixtures/membership/sources/notin_mem_sarray.vy"
         ],
         "exit_code": 0
       },

@@ -32,3 +32,5 @@ Ancestors
   mmMergeWitness
   (* execution of INVOKE with no arguments and of STOP after a call *)
   invokeEmptyArgs stopReturndata
+  (* native pass dispatch and its executable equations *)
+  compilerNativeEmit

@@ -17,6 +17,7 @@ Theorem ricf_execution_data_copy_operands:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
   ricf_analyzed_map_origins vs C stk PG G tn fn inst s U B sites /\
+  EVERY (\fn. fn_hidden_fmp_param fn = NONE) C.ctx_functions /\
   o1_ctx_shape C /\ opaque_use_ok fn /\
   ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
   EVERY wf_ssa C.ctx_functions /\ EVERY ricf_param_order_ok C.ctx_functions /\

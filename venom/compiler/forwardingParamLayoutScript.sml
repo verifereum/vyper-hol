@@ -15,6 +15,8 @@ val inst_carry = ``\i j.
 val list_carry = ``\xs ys. ^param_filter ys = ^param_filter xs /\
   (no_param_insts (dropWhile ^before_barrier xs) ==>
    no_param_insts (dropWhile ^before_barrier ys))``;
+val block_carry = ``\bb bb'. ^param_lits bb.bb_instructions ==>
+  ^list_carry bb.bb_instructions bb'.bb_instructions``;
 
 Theorem param_insts_literals[local]:
   !xs k i. param_insts_from k xs /\ MEM i xs ==>
@@ -64,8 +66,8 @@ Theorem ircf_try_param_inst[local]:
   (EL i bb.bb_instructions).inst_operands = [Lit w] ==>
   EL i ys = EL i bb.bb_instructions
 Proof
-  simp[ircf_try_forward_def] >> strip_tac >>
-  gvs[AllCaseEqs()] >> simp[EL_MAPi] >> rw[] >>
+  strip_tac >> drule ircf_try_forward_update >> strip_tac >>
+  gvs[EL_MAPi] >> rw[] >>
   simp[instruction_component_equality]
 QED
 
@@ -87,13 +89,16 @@ Proof
 QED
 
 Theorem ricf_try_sites_nonzero[local]:
-  ricf_try_forward ctx bb k = SOME (sv,sites) ==>
+  ricf_try_forward rule ctx fn bb k = SOME (sv,sites) ==>
   !p. MEM p sites ==> SND p <> 0
 Proof
   strip_tac >> PairCases >>
   mp_tac (Q.INST [`e` |-> `<|rfe_ctx := ctx; rfe_index := k;
-      rfe_source := sv; rfe_sites := sites|>`, `ri` |-> `p0`, `p` |-> `p1`] ricf_event_sites_readonly) >>
-  simp[ricf_event_ok_def, icf_is_readonly_op_def]
+      rfe_rule := rule; rfe_live_fn := fn; rfe_source := sv; rfe_sites := sites|>`,
+      `ri` |-> `p0`, `p` |-> `p1`] ricf_event_sites_readonly) >>
+  simp[ricf_event_ok_def, icf_is_readonly_user_op_def] >>
+  Cases_on `icf_invoke_layout ctx.icf_functions p0` >> simp[] >>
+  PairCases_on `x` >> simp[]
 QED
 
 Theorem ricf_apply_carry[local]:
@@ -115,47 +120,58 @@ Proof
 QED
 
 Theorem forwarding_block_fold_carry[local]:
-  (!acc k. ^param_lits (SND acc).bb_instructions ==>
-     ^list_carry (SND acc).bb_instructions (SND (advance_block acc k)).bb_instructions) ==>
-  !ks acc. ^param_lits (SND acc).bb_instructions ==>
-    ^list_carry (SND acc).bb_instructions
-      (SND (FOLDL advance_block acc ks)).bb_instructions
+  (!acc : bool # icf_ctx # basic_block. !k : num.
+    ^block_carry (SND (SND acc)) (SND (SND (advance_block acc k)))) ==>
+  !ks acc. ^block_carry (SND (SND acc)) (SND (SND (FOLDL advance_block acc ks)))
 Proof
   strip_tac >> Induct >> simp[] >>
   rpt gen_tac >> strip_tac >>
-  `^list_carry (SND acc).bb_instructions (SND (advance_block acc h)).bb_instructions` by metis_tac[] >>
-  `^param_lits (SND (advance_block acc h)).bb_instructions` by
+  `^list_carry (SND (SND acc)).bb_instructions
+    (SND (SND (advance_block acc h))).bb_instructions` by metis_tac[] >>
+  `^param_lits (SND (SND (advance_block acc h))).bb_instructions` by
     metis_tac[BETA_RULE carry_literals] >>
-  first_x_assum drule >> simp[] >> metis_tac[]
+  first_x_assum (qspec_then `advance_block acc h` mp_tac) >> simp[] >> metis_tac[]
 QED
 
 Theorem ircf_block_carry[local]:
-  ^param_lits bb.bb_instructions ==>
-  ^list_carry bb.bb_instructions (SND (ircf_transform_block ctx bb)).bb_instructions
+  ^block_carry bb (SND (SND (ircf_transform_block ctx fn pre post bb)))
 Proof
-  strip_tac >> simp[ircf_transform_block_def] >>
-  qmatch_goalsub_abbrev_tac `FOLDL advance_block (F,bb) ks` >>
-  mp_tac (forwarding_block_fold_carry |> INST_TYPE [alpha |-> ``:bool``, beta |-> ``:num``]
-      |> Q.INST [`advance_block` |-> `advance_block`]) >>
+  PURE_REWRITE_TAC[ircf_transform_block_def, LET_THM] >> BETA_TAC >>
+  qmatch_goalsub_abbrev_tac `FOLDL advance (F,ctx,bb) ks` >>
+  mp_tac (Q.INST [`advance_block` |-> `advance`] forwarding_block_fold_carry) >>
   impl_tac
-  >- (PairCases >> simp[Abbr `advance_block`] >> rpt strip_tac >>
-      rpt (CASE_TAC >> simp[]) >> metis_tac[BETA_RULE ircf_try_carry]) >>
-  disch_then (qspecl_then [`ks`, `(F,bb)`] mp_tac) >> fs[]
+  >- (rpt gen_tac >> PairCases_on `acc` >> simp[Abbr `advance`] >> strip_tac >>
+      IF_CASES_TAC >- simp[] >> IF_CASES_TAC >- simp[] >>
+      Cases_on `ircf_try_forward acc1 acc2 k` >> simp[] >>
+      metis_tac[BETA_RULE ircf_try_carry]) >>
+  disch_then (qspecl_then [`ks`, `(F,ctx,bb)`] mp_tac) >> simp[]
 QED
 
 Theorem ricf_block_carry[local]:
-  ^param_lits bb.bb_instructions ==>
-  ^list_carry bb.bb_instructions (SND (ricf_pass_block ctx bb)).bb_instructions
+  ^block_carry bb (SND (SND (ricf_pass_block rule ctx fn pre post bb)))
 Proof
-  strip_tac >> simp[ricf_pass_block_def] >>
-  qmatch_goalsub_abbrev_tac `FOLDL advance_block (F,bb) ks` >>
-  mp_tac (forwarding_block_fold_carry |> INST_TYPE [alpha |-> ``:bool``, beta |-> ``:num``]
-      |> Q.INST [`advance_block` |-> `advance_block`]) >>
+  PURE_REWRITE_TAC[ricf_pass_block_def, LET_THM] >> BETA_TAC >>
+  qmatch_goalsub_abbrev_tac `FOLDL advance (F,ctx,bb) ks` >>
+  mp_tac (Q.INST [`advance_block` |-> `advance`] forwarding_block_fold_carry) >>
   impl_tac
-  >- (PairCases >> simp[Abbr `advance_block`] >> rpt gen_tac >> strip_tac >>
-      rpt (CASE_TAC >> simp[]) >>
-      irule (BETA_RULE ricf_apply_carry) >> simp[] >> metis_tac[ricf_try_sites_nonzero]) >>
-  disch_then (qspecl_then [`ks`, `(F,bb)`] mp_tac) >> fs[]
+  >- (rpt gen_tac >> PairCases_on `acc` >> simp[Abbr `advance`] >> strip_tac >>
+      IF_CASES_TAC >- simp[] >> IF_CASES_TAC >- simp[] >>
+      Cases_on `ricf_try_forward rule acc1
+        (fn with fn_blocks := pre ++ [acc2] ++ post) acc2 k` >> simp[] >>
+      PairCases_on `x` >> simp[] >> irule (BETA_RULE ricf_apply_carry) >>
+      simp[] >> metis_tac[ricf_try_sites_nonzero]) >>
+  disch_then (qspecl_then [`ks`, `(F,ctx,bb)`] mp_tac) >> simp[]
+QED
+
+Theorem no_params_carry[local]:
+  ^block_carry bb bb' /\ no_param_insts bb.bb_instructions ==>
+  no_param_insts bb'.bb_instructions
+Proof
+  BETA_TAC >> simp[no_param_insts_def, EVERY_MEM, GSYM FILTER_EQ_NIL] >>
+  rpt strip_tac >>
+  `^param_lits bb.bb_instructions` by
+    fs[EVERY_MEM, FILTER_EQ_NIL] >>
+  fs[EVERY_MEM] >> metis_tac[]
 QED
 
 Theorem layout_map_blocks:
@@ -184,51 +200,77 @@ Proof
   fs[MEM_FILTER] >> metis_tac[]
 QED
 
-Theorem clear_nops_carry[local]:
-  !xs. ^list_carry xs (FILTER (\i. i.inst_opcode <> NOP) xs)
+Theorem layout_related_blocks[local]:
+  param_layout_ok fn /\ LIST_REL ^block_carry fn.fn_blocks blocks ==>
+  param_layout_ok (fn with fn_blocks := blocks)
 Proof
-  BETA_TAC >> Induct >> simp[dropWhile_def, no_param_insts_def] >>
-  gen_tac >> Cases_on `h.inst_opcode = NOP` >> gvs[is_param_opcode_def] >>
-  rw[] >> fs[EVERY_FILTER, no_param_insts_def, EVERY_MEM] >> metis_tac[]
+  Cases_on `fn.fn_blocks` >> Cases_on `blocks` >> simp[param_layout_ok_def] >>
+  rpt strip_tac >> fs[]
+  >- metis_tac[BETA_RULE canonical_filter_literals]
+  >- metis_tac[BETA_RULE canonical_filter_literals] >>
+  simp[EVERY_EL] >> rpt strip_tac >>
+  irule (BETA_RULE no_params_carry) >> qexists_tac `EL n t` >>
+  qpat_x_assum `EVERY _ t` (mp_tac o REWRITE_RULE [EVERY_EL]) >>
+  fs[LIST_REL_EL_EQN] >> simp[]
 QED
 
-Theorem clear_nops_layout[local]:
-  param_layout_ok f ==> param_layout_ok (clear_nops_function f)
+Theorem forwarding_function_fold_carry[local]:
+  !rewrite orig_block indices changed ctx old acc.
+    (!ctx acc i. ^block_carry (orig_block i) (SND (SND (rewrite ctx acc i)))) ==>
+    LIST_REL ^block_carry old acc ==>
+    LIST_REL ^block_carry (old ++ MAP orig_block indices)
+      (SND (SND (FOLDL (\(changed,ctx,acc) i.
+        (\(changed',ctx',bb'). (changed \/ changed',ctx',acc ++ [bb']))
+          (rewrite ctx acc i)) (changed,ctx,acc) indices)))
 Proof
-  simp[clear_nops_function_def] >> strip_tac >>
-  irule layout_map_blocks >> simp[clear_nops_block_def, BETA_RULE clear_nops_carry]
+  rpt gen_tac >> disch_tac >>
+  qid_spec_tac `acc` >> qid_spec_tac `old` >> qid_spec_tac `ctx` >>
+  qid_spec_tac `changed` >> qid_spec_tac `indices` >>
+  Induct >> simp[] >> rpt gen_tac >> strip_tac >>
+  qabbrev_tac `result = rewrite ctx acc h` >> PairCases_on `result` >> simp[] >>
+  `^block_carry (orig_block h) result2` by
+    (qpat_assum `!ctx acc i. _` (qspecl_then [`ctx`, `acc`, `h`] mp_tac) >>
+     qpat_assum `Abbrev _` (SUBST1_TAC o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     simp[]) >>
+  first_x_assum
+    (qspecl_then [`changed \/ result0`, `result1`, `old ++ [orig_block h]`, `acc ++ [result2]`] mp_tac) >>
+  fs[APPEND_ASSOC_CONS]
 QED
 
 Theorem ircf_transform_param_layout:
   param_layout_ok fn ==> param_layout_ok (ircf_transform_function fn_meta fns rma fn)
 Proof
-  strip_tac >> simp[ircf_transform_function_def] >>
-  qmatch_goalsub_abbrev_tac `FOLDL g (F,[]) fn.fn_blocks` >>
-  Cases_on `FOLDL g (F,[]) fn.fn_blocks` >> simp[] >>
-  `r = MAP (\bb. SND (ircf_transform_block
-      (icf_build_ctx fn_meta fns rma fn) bb)) fn.fn_blocks` by
-    (qspecl_then [`ircf_transform_block (icf_build_ctx fn_meta fns rma fn)`,
-      `fn.fn_blocks`, `F`, `[]`] mp_tac FOLDL_block_pass_SND >>
-     fs[Abbr `g`, pairTheory.UNCURRY]) >>
-  `param_layout_ok (fn with fn_blocks := r)` by
-    (simp[] >> irule layout_map_blocks >> simp[BETA_RULE ircf_block_carry]) >>
-  rw[clear_nops_layout]
+  strip_tac >> simp[ircf_transform_function_def] >> pairarg_tac >> simp[] >>
+  irule (BETA_RULE layout_related_blocks) >> simp[] >>
+  `MAP (\k. EL k fn.fn_blocks) (COUNT_LIST (LENGTH fn.fn_blocks)) = fn.fn_blocks` by
+    (simp[MAP_COUNT_LIST] >> irule GENLIST_EL >> simp[]) >>
+  mp_tac (Q.SPECL [
+    `\ctx pre k. ircf_transform_block ctx fn pre
+      (DROP (k + 1) fn.fn_blocks) (EL k fn.fn_blocks)`,
+    `\k. EL k fn.fn_blocks`, `COUNT_LIST (LENGTH fn.fn_blocks)`,
+    `F`, `icf_build_ctx fn_meta fns rma fn`, `[] : basic_block list`, `[] : basic_block list`]
+    (INST_TYPE [alpha |-> ``:icf_ctx``, beta |-> ``:num``] forwarding_function_fold_carry)) >>
+  simp[] >> impl_tac >- simp[BETA_RULE ircf_block_carry] >> simp[]
 QED
 
 Theorem ricf_step_param_layout[local]:
-  param_layout_ok fn ==> param_layout_ok (SND (ricf_function_step ctx fn))
+  param_layout_ok fn ==> param_layout_ok (SND (SND (ricf_function_step rule ctx fn)))
 Proof
-  strip_tac >> simp[ricf_function_step_def] >>
-  qmatch_goalsub_abbrev_tac `FOLDL g (F,[]) fn.fn_blocks` >>
-  Cases_on `FOLDL g (F,[]) fn.fn_blocks` >> simp[] >>
-  `r = MAP (\bb. SND (ricf_pass_block ctx bb)) fn.fn_blocks` by
-    (qspecl_then [`ricf_pass_block ctx`, `fn.fn_blocks`, `F`, `[]`]
-       mp_tac FOLDL_block_pass_SND >> fs[Abbr `g`, pairTheory.UNCURRY]) >>
-  simp[] >> irule layout_map_blocks >> simp[BETA_RULE ricf_block_carry]
+  strip_tac >> simp[ricf_function_step_def] >> pairarg_tac >> simp[] >>
+  irule (BETA_RULE layout_related_blocks) >> simp[] >>
+  `MAP (\k. EL k fn.fn_blocks) (COUNT_LIST (LENGTH fn.fn_blocks)) = fn.fn_blocks` by
+    (simp[MAP_COUNT_LIST] >> irule GENLIST_EL >> simp[]) >>
+  mp_tac (Q.SPECL [
+    `\ctx pre k. ricf_pass_block rule ctx fn pre
+      (DROP (k + 1) fn.fn_blocks) (EL k fn.fn_blocks)`,
+    `\k. EL k fn.fn_blocks`, `COUNT_LIST (LENGTH fn.fn_blocks)`,
+    `F`, `ctx : icf_ctx`, `[] : basic_block list`, `[] : basic_block list`]
+    (INST_TYPE [alpha |-> ``:icf_ctx``, beta |-> ``:num``] forwarding_function_fold_carry)) >>
+  simp[] >> impl_tac >- simp[BETA_RULE ricf_block_carry] >> simp[]
 QED
 
 Theorem ricf_transform_param_layout:
-  param_layout_ok fn ==> param_layout_ok (ricf_transform_function fn_meta fns rma fn)
+  param_layout_ok fn ==> param_layout_ok (ricf_transform_function rule fn_meta fns rma fn)
 Proof
   strip_tac >> simp[ricf_transform_function_def] >>
   qmatch_goalsub_abbrev_tac `OWHILE G step_fn (T,ctx0,fn)` >>
@@ -240,10 +282,7 @@ Proof
     |> Q.SPECL [`G`, `step_fn`, `(T,ctx0,fn)`]) >>
   impl_tac
   >- (simp[] >> rpt strip_tac >> PairCases_on `x` >>
-      rename1 `G (changed,current_ctx,current_fn)` >>
-      simp[Abbr `step_fn`] >> Cases_on `ricf_function_step current_ctx current_fn` >>
-      `param_layout_ok (SND (ricf_function_step current_ctx current_fn))` by
-        (fs[] >> metis_tac[ricf_step_param_layout, SND]) >> gvs[] >> rw[] >> gvs[]) >>
-  disch_then (qspec_then `(x0,x1,x2)` mp_tac) >>
-  simp[] >> metis_tac[clear_nops_layout]
+      fs[Abbr `step_fn`, pairTheory.UNCURRY] >>
+      simp[ricf_step_param_layout]) >>
+  disch_then (qspec_then `(x0,x1,x2)` mp_tac) >> simp[]
 QED

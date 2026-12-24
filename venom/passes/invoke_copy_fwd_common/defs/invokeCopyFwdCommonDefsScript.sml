@@ -183,33 +183,34 @@ End
 
 (* ===== Invoke Helpers ===== *)
 
-(* Get the callee function name from an INVOKE instruction.
-   Matches Python _get_invoke_callee. *)
-Definition icf_get_callee_name_def:
-  icf_get_callee_name (inst : instruction) =
-    case inst.inst_operands of
-      (Label lbl :: _) => SOME lbl
-    | _ => NONE
-End
-
 (* Check if invoke has a return buffer using the user operand count. *)
 Definition icf_invoke_has_ret_buf_def:
   icf_invoke_has_ret_buf (fn_meta : (string, invoke_fn_meta) fmap)
                          (functions : ir_function list)
                          (inst : instruction) =
-    case icf_get_callee_name inst of
+    case icf_invoke_layout functions inst of
       NONE => F
-    | SOME name =>
-        case FIND (\fn. fn.fn_name = name) functions of
+    | SOME (name, hidden_pos) =>
+        case FLOOKUP fn_meta name of
           NONE => F
-        | SOME callee =>
-            case FLOOKUP fn_meta name of
-              NONE => F
-            | SOME meta =>
-                let user_arg_count = LENGTH inst.inst_operands -
-                  (if IS_SOME (fn_hidden_fmp_param callee) then 2 else 1) in
-                if user_arg_count <> meta.ifm_invoke_param_count then F
-                else meta.ifm_has_memory_return_buffer
+        | SOME meta =>
+            let user_arg_count =
+              (case hidden_pos of
+                 NONE => LENGTH inst.inst_operands
+               | SOME k => k) - 1 in
+            if user_arg_count <> meta.ifm_invoke_param_count then F
+            else meta.ifm_has_memory_return_buffer
+End
+
+Definition icf_is_readonly_user_op_def:
+  icf_is_readonly_user_op functions (rma : (string, bool list) fmap)
+                          (inst : instruction) (pos : num) =
+    case icf_invoke_layout functions inst of
+      NONE => F
+    | SOME (name, hidden_pos) =>
+        pos <> 0 /\
+        (case hidden_pos of NONE => T | SOME k => pos < k) /\
+        rma_is_readonly rma name (pos - 1)
 End
 
 (* Check if an invoke operand at position pos is readonly.
@@ -298,21 +299,13 @@ End
 
 (* ===== Memory Address Position Check ===== *)
 
-(* Check whether operand position `pos` of `opc` is a memory address position,
-   i.e., the value is used solely as a memory address (w2n addr) and never
-   computed upon.  Forwarding a pointer at such a position is safe: the
-   instruction will read/write at the substituted address rather than
-   performing arithmetic on the pointer value.
-
-   Derived from step_inst_base semantics (venomExecSemanticsScript.sml)
-   and mem_write_ops/mem_read_ops (memLocDefsScript.sml).
-
-   INVOKE is excluded: callee parameter usage is interprocedural and
-   requires separate analysis (see ricf). *)
+(* Read and write offset positions in HOL operand order. *)
 Definition is_mem_addr_position_def:
-  is_mem_addr_position opc (pos : num) <=>
+  is_mem_addr_position (inst : instruction) (pos : num) <=>
+    let opc = inst.inst_opcode in
     (* Memory read/write — single-address operands *)
     (opc = MLOAD  /\ pos = 0) \/   (* mload [addr] *)
+    (opc = ILOAD  /\ pos = 0) \/   (* iload [addr] *)
     (opc = MSTORE /\ pos = 0) \/   (* mstore [addr; val] *)
     (opc = ISTORE /\ pos = 0) \/   (* istore [addr; val] — immutable space *)
     (* Bulk copy — dst and src addresses *)
@@ -337,8 +330,7 @@ Definition is_mem_addr_position_def:
     (opc = SHA3    /\ pos = 0) \/       (* sha3 [off; sz] *)
     (opc = RETURN  /\ pos = 0) \/       (* return [off; sz] *)
     (opc = REVERT  /\ pos = 0) \/       (* revert [off; sz] *)
-    (* Log — operand 0 is Lit topic_count, operand 1 is memory offset *)
-    (opc = LOG     /\ pos = 1)          (* log [tc; off; sz; topics...] *)
+    (opc = LOG /\ SUC pos = LENGTH inst.inst_operands)
 End
 
 (* ===== Pass Soundness Preconditions ===== *)

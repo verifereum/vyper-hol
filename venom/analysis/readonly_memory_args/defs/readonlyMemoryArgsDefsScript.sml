@@ -232,11 +232,32 @@ Definition callee_arg_readonly_def:
         else F
 End
 
-(* Handle an INVOKE instruction: for each arg, check if the callee
-   considers that position readonly. If not (or if callee unknown),
-   the caller's aliased param indices become mutable.
+(* Get the callee function name from an INVOKE instruction.
+   Matches Python _get_invoke_callee. *)
+Definition icf_get_callee_name_def:
+  icf_get_callee_name (inst : instruction) =
+    case inst.inst_operands of
+      (Label lbl :: _) => SOME lbl
+    | _ => NONE
+End
 
-   Returns set of param indices made mutable by this invoke. *)
+(* Resolve the callee and identify the hidden FMP operand, if present. *)
+Definition icf_invoke_layout_def:
+  icf_invoke_layout (functions : ir_function list) (inst : instruction) =
+    case icf_get_callee_name inst of
+      NONE => NONE
+    | SOME name =>
+        case FIND (\fn. fn.fn_name = name) functions of
+          NONE => NONE
+        | SOME callee =>
+            SOME (name,
+              if IS_SOME (fn_hidden_fmp_param callee) /\
+                 1 < LENGTH inst.inst_operands
+              then SOME (LENGTH inst.inst_operands - 1)
+              else NONE)
+End
+
+(* Mark caller parameter roots of writable user operands. *)
 Definition rma_handle_invoke_def:
   rma_handle_invoke (functions : ir_function list)
                     (readonly_by_fn : (string, bool list) fmap)
@@ -244,27 +265,15 @@ Definition rma_handle_invoke_def:
                     (inst : instruction) =
     case inst.inst_operands of
       [] => {}
-    | (target :: args) =>
-        let callee_name =
-          case target of
-            Label lbl => SOME lbl
-          | _ => NONE in
-        let callee_exists =
-          case callee_name of
-            NONE => F
-          | SOME name => EXISTS (\fn. fn.fn_name = name) functions in
-        BIGUNION (set (MAPi (\i op.
-          let caller_idxs = root_fn op in
-          if caller_idxs = {} then {}
-          else if ~callee_exists then caller_idxs
-          else
-            case callee_name of
-              NONE => caller_idxs
-            | SOME name =>
-                if callee_arg_readonly readonly_by_fn name i
-                then {}
-                else caller_idxs)
-          args))
+    | _ :: args =>
+        case icf_invoke_layout functions inst of
+          NONE => BIGUNION (set (MAP root_fn args))
+        | SOME (name, hidden_pos) =>
+            BIGUNION (set (MAPi (\i op.
+              if hidden_pos = SOME (SUC i) \/
+                 callee_arg_readonly readonly_by_fn name i
+              then {} else root_fn op)
+              args))
 End
 
 (* Analyze one function: find which invoke params are mutable.
