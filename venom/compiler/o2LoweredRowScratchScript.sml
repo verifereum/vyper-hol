@@ -298,6 +298,13 @@ fun linked E src_ok tgt_ok = ``
   !(v:venom_state) (u:venom_state).
     ^(ap E [``v:venom_state``, ``u:venom_state``]) /\ ^tgt_ok u ==> ^src_ok v``;
 
+(* frag_reachable takes any block with the current label, gas_events_blocks the
+   first, so the two agree only where labels are distinct
+   (active_inst_lookup_distinct).  The supplier is wf_function, here the shape
+   clause of the stretch at every form from 38 on. *)
+fun distinct_labels X = ``
+  EVERY (\h. ALL_DISTINCT (fn_labels h)) ((^X).ctx_functions)``;
+
 (* le_sites_ok on the visits in ok. *)
 fun le_sites_where ok X f st = ``
   !fuel vs.
@@ -315,6 +322,7 @@ val mid_side = [``39 <= p``, ``p <= 55n``, forms ``p - 1n`` ``p:num``, ``
   fn_entry_state (^form (p - 1) g) s /\
   LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) /\
   ctx_labels_bound (stretch_ctx C ^form (p - 1) g) s.vs_labels /\
+  (^(distinct_labels ``stretch_ctx C ^form (p - 1) g``)) /\
   (p = 43 ==>
      EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
        (fn_insts (^form 42 g)) /\
@@ -327,6 +335,24 @@ val src_ok = ``src_ok : venom_state -> bool``;
 val tgt_ok = ``tgt_ok : venom_state -> bool``;
 val rs = ``rs : bytes32 list``;
 
+fun where_premises p = subst [``p:num`` |-> p] (conjs (mid_side @ [
+  ``MEM p [44n; 53] ==> ^(le_sites_where src_ok src_X src_f s)``,
+  closed src_ok, closed tgt_ok,
+  linked (replay removed_at src_X src_f s rs) src_ok tgt_ok,
+  padded_where tgt_ok removed_at src_X src_f s rs,
+  at_form (lowered_where src_ok) ``p - 1n`` s]));
+
+fun where_row p =
+  at_form (lowered_where tgt_ok) p ``s with vs_gas_readings := ^rs``;
+
+(* Position 44, LoadElimination: mid_lowered_row_where at p = 44, admitted as
+   it stands. *)
+Theorem le_lowered_row_where:
+  ^(where_premises ``44n``) ==> ^(where_row ``44n``)
+Proof
+  cheat
+QED
+
 (* One pass, one body.  src_ok filters the input's states and tgt_ok the
    output's.  The readings are those of mid_fn_rel: the ones of deleted GAS
    instructions are taken out, and only RemoveUnused deletes one.
@@ -336,13 +362,7 @@ val rs = ``rs : bytes32 list``;
      whole-run le_sites_ok: dyn_sep_guard_cut_prefix for dyn_sep, restriction
      for the other two parts. *)
 Theorem mid_lowered_row_where:
-  ^(conjs (mid_side @ [
-      ``MEM p [44n; 53] ==> ^(le_sites_where src_ok src_X src_f s)``,
-      closed src_ok, closed tgt_ok,
-      linked (replay removed_at src_X src_f s rs) src_ok tgt_ok,
-      padded_where tgt_ok removed_at src_X src_f s rs,
-      at_form (lowered_where src_ok) ``p - 1n`` s])) ==>
-  ^(at_form (lowered_where tgt_ok) ``p:num`` ``s with vs_gas_readings := ^rs``)
+  ^(where_premises ``p:num``) ==> ^(where_row ``p:num``)
 Proof
   cheat
 QED
@@ -532,6 +552,7 @@ QED
 (* Readings that agree at every event of f's run keep the row, so the pairing of
    a pass that deletes no GAS instruction is stated at one state. *)
 Theorem lowered_row_same_readings:
+  ALL_DISTINCT (fn_labels f) /\ (^(distinct_labels ``X:venom_context``)) /\
   (!fuel. gas_event_pad (\e. F) (gas_events_blocks fuel X f s)
             s.vs_gas_readings rs) /\
   ^(lowered ``X:venom_context`` ``f:ir_function`` s) ==>
@@ -546,7 +567,8 @@ QED
    for the readings' change at a pass that deletes no GAS, and for a callee of
    RemoveUnused, which has no deleted event. *)
 Theorem frag_reachable_replay:
-  ^(conjs [closed ``ok : venom_state -> bool``,
+  ^(conjs [``ALL_DISTINCT (fn_labels f)``, distinct_labels ``X:venom_context``,
+      closed ``ok : venom_state -> bool``,
       padded_where ``ok : venom_state -> bool`` nothing ``X:venom_context``
         ``f:ir_function`` s rs]) /\
   enters_block f (s with vs_gas_readings := rs) s1 /\
@@ -561,9 +583,10 @@ Proof
 QED
 
 (* The same for the site facts at LoadElimination's and CSE's inputs: from the
-   entry on s's readings to the entry on rs. *)
+   entry on s's readings to the entry on rs.  The visits start at f's entry,
+   the padding at s. *)
 Theorem le_sites_replay:
-  ^(conjs [closed tgt_ok,
+  ^(conjs [``fn_entry_state f ^s``, closed tgt_ok,
       padded_where tgt_ok nothing ``X:venom_context`` ``f:ir_function`` s rs,
       linked (replay nothing ``X:venom_context`` ``f:ir_function`` s rs)
         src_ok tgt_ok,
@@ -652,7 +675,10 @@ val same_access = ``
   inst_mem_ranges i u = inst_mem_ranges k v /\
   u.vs_initial_fmp = v.vs_initial_fmp``;
 
-val exemption = ``~mem_check_exempt f' i u ==> ~mem_check_exempt f k v``;
+(* An INVOKE has no ranges, and nothing is asked of its exemption. *)
+val exemption = ``
+  inst_mem_ranges i u <> [] /\ ~mem_check_exempt f' i u ==>
+  ~mem_check_exempt f k v``;
 
 fun access_pairing ok E callee s' = ``
   !fuel' e i u.
@@ -808,7 +834,7 @@ Proof
   asm_rewrite_tac[dftContractGasTheory.lowered_mem_fact_gas_readings]
 QED
 
-(* Its first supplier, for every pass but MemMerge. *)
+(* Its supplier, for every pass but LoadElimination and MemMerge. *)
 Theorem access_pairing_carries:
   ^(conjs [linked E src_ok tgt_ok,
       access_pairing tgt_ok E (callee_paired tgt_ok E) s']) ==>
@@ -887,7 +913,7 @@ val ru_replay = replay removed_by ``X:venom_context`` ``f:ir_function`` s rs;
 (* The output runs on rs, the readings with the deleted ones taken out. *)
 Theorem ru_access_pairing:
   ^(conjs (guard_premises ru_dyn_sep_guard @
-      [closed ``ok : venom_state -> bool``,
+      [distinct_labels ``X:venom_context``, closed ``ok : venom_state -> bool``,
        padded_where ``ok : venom_state -> bool`` removed_by ``X:venom_context``
          ``f:ir_function`` s rs])) ==>
   ^(access_pairing ``ok : venom_state -> bool`` ru_replay
@@ -897,22 +923,12 @@ Proof
   cheat
 QED
 
-(* ===== Positions 44 and 53, LoadElimination and CSE ===== *)
+(* ===== Position 53, CSE ===== *)
 
 fun with_sites premises = conjs (premises @
   [closed ``ok : venom_state -> bool``,
    le_sites_where ``ok : venom_state -> bool`` ``X:venom_context``
      ``f:ir_function`` s]);
-
-(* The last premise is the exemption clause.  le_dyn_visit_sim_roots gives it for
-   an access through a variable. *)
-Theorem le_access_pairing:
-  ^(conjs [with_sites (guard_premises le_dyn_sep_guard),
-      exempt_kept nothing_given ``ok : venom_state -> bool`` same_readings s]) ==>
-  ^(access_pairing ``ok : venom_state -> bool`` same_readings callee_equal s)
-Proof
-  cheat
-QED
 
 val cse_premises = with_sites [``
   fn_pass_step rpolicy (CFP_CSE 20) observed sp f out /\
@@ -1066,15 +1082,6 @@ Theorem mm_lowered_visit_cover:
   EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
     (fn_insts f) ==>
   ^visit_cover
-Proof
-  cheat
-QED
-
-(* The second supplier of paired_lowered_row's premise: no pass in it.  Both
-   entries have the same readings, so one filter serves both runs. *)
-Theorem visit_cover_carries:
-  ^(conjs [closed tgt_ok]) /\ (^(spill_gap s)) /\ (^visit_cover) ==>
-  ^(fact_carried tgt_ok tgt_ok same_readings s)
 Proof
   cheat
 QED
