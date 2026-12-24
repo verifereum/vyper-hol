@@ -21,6 +21,7 @@ Ancestors
   decodeStopReach frameContinuationReplay cfgWf contextActiveInstProps
   pointerConfinedDefs contextCodegenRel unitMemInv unitTransformDefs
   unitShapeDefs o2UnitShapeDefs memLocDefs venomWf venomInst venomState
+  frameViewFacts lowerDloadDescriptorObservation
   pred_set finite_map words arithmetic rich_list list
 
 (* ===== Shared hypotheses, spelt over landed definitions ===== *)
@@ -50,21 +51,58 @@ Theorem fmp_frame_operand_back:
   ?x. eval_operand op s = SOME x /\
       fmp_value_rel sm (op_prov G op) (op_taint tn op) x y
 Proof
-  cheat
+  strip_tac >>
+  `?x. eval_operand op s = SOME x` by
+    (Cases_on `op`
+     >- simp[eval_operand_def]
+     >- (rename1 `MEM (Var v) inst.inst_operands` >>
+         first_x_assum drule >>
+         Cases_on `lookup_var v s` >> simp[eval_operand_def]) >>
+     `s.vs_labels = t.vs_labels` by fs[fmp_frame_rel_at_def] >>
+     gvs[eval_operand_def]) >>
+  drule_all fmp_frame_operand_at >> strip_tac >> gvs[] >> metis_tac[]
 QED
 
 Theorem fmp_frame_clean_operand_equal:
   ^frame /\ ^operand /\ op_prov G op = NONE /\ op_taint tn op = {} ==>
   eval_operand op s = eval_operand op t
 Proof
-  cheat
+  strip_tac >>
+  Cases_on `eval_operand op s` >> Cases_on `eval_operand op t` >> simp[]
+  >- (drule_all fmp_frame_operand_back >> simp[])
+  >- (drule_all fmp_frame_operand_at >> simp[]) >>
+  drule_all fmp_frame_operand_at >>
+  simp[fmp_value_rel_def] >> strip_tac >>
+  metis_tac[o1LowerDloadRelocationKernelTheory.ld_value_agree_clean]
 QED
 
 Theorem fmp_frame_size_equal:
   ^frame /\ ^access /\ ^static_use /\ ops.iao_max_size = SOME szop ==>
   eval_operand szop s = eval_operand szop t
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `szop` >- simp[eval_operand_def]
+  >- (rename1 `ops.iao_max_size = SOME (Var v)` >>
+      `inst.inst_opcode <> SETFMP` by
+        (strip_tac >> fs[mem_read_ops_def, mem_write_ops_def]) >>
+      `ptr_use_static_ok P (fn_pv P fn) inst` by simp[] >>
+      `v NOTIN fn_pv P fn` by
+        (drule_all fmp_static_descriptor_size_nonpointer >> simp[]) >>
+      `op_prov G (Var v) = NONE` by
+        (gvs[op_prov_def, SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
+      `MEM (Var v) inst.inst_operands` by
+        (drule_all ld_descriptor_size_operand >> simp[]) >>
+      `op_taint tn (Var v) = {}` by
+        (drule_all ld_descriptor_size_clean >> simp[]) >>
+      drule ld_descriptor_offset_operand >> strip_tac >>
+      drule active_inst_mem_fn_insts >> strip_tac >>
+      `!w. Var v = Var w ==> ~retpc_var fn w` by
+        (simp[] >> irule ordinary_operand_not_retpc >> simp[] >>
+         qexists_tac `inst` >> fs[]) >>
+      `inst.inst_opcode <> PHI` by fs[] >>
+      drule_all fmp_frame_clean_operand_equal >> simp[]) >>
+  `s.vs_labels = t.vs_labels` by fs[fmp_frame_rel_at_def] >>
+  simp[eval_operand_def]
 QED
 
 Theorem fmp_frame_offset_observation:
@@ -72,7 +110,18 @@ Theorem fmp_frame_offset_observation:
   ?x. eval_operand ops.iao_ofst s = SOME x /\
       fmp_value_rel sm (op_prov G ops.iao_ofst) {} x y
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `inst.inst_opcode <> SETFMP` by
+    (strip_tac >> fs[mem_read_ops_def, mem_write_ops_def]) >>
+  `op_taint tn ops.iao_ofst = {}` by
+    (drule_all ld_descriptor_offset_clean >> simp[]) >>
+  drule ld_descriptor_offset_operand >> strip_tac >>
+  drule active_inst_mem_fn_insts >> strip_tac >>
+  `!v. ops.iao_ofst = Var v ==> ~retpc_var fn v` by
+    (gen_tac >> strip_tac >> irule ordinary_operand_not_retpc >> simp[] >>
+     qexists_tac `inst` >> fs[]) >>
+  `inst.inst_opcode <> PHI` by fs[] >>
+  drule_all fmp_frame_operand_back >> simp[]
 QED
 
 Theorem fmp_frame_kept_mem:
