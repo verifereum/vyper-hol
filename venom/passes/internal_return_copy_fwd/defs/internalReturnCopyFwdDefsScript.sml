@@ -34,15 +34,19 @@ Ancestors
 
 (* ===== Return Buffer Source Validation ===== *)
 
-(* Check if an invoke operand at position pos may write memory.
-   Matches Python _invoke_operand_may_write:
-   - pos 1 with return buffer: writable
-   - non-readonly positions: writable *)
+(* A return buffer may be written. Among the other positions, only
+   user operands may write, with unknown callees treated conservatively. *)
 Definition ircf_invoke_op_may_write_def:
   ircf_invoke_op_may_write (ctx : icf_ctx) inst pos =
     if pos = 1 /\ icf_invoke_has_ret_buf ctx.icf_fn_meta ctx.icf_functions inst
     then T
-    else ~icf_is_readonly_op ctx.icf_rma inst pos
+    else if pos = 0 then F
+    else
+      case icf_invoke_layout ctx.icf_functions inst of
+        NONE => T
+      | SOME (name, hidden_pos) =>
+          (case hidden_pos of NONE => T | SOME k => pos < k) /\
+          ~rma_is_readonly ctx.icf_rma name (pos - 1)
 End
 
 (* Check if an invoke instruction may clobber a given memory location.
@@ -167,14 +171,6 @@ Definition ircf_try_forward_def:
                   if EXISTS (\(v, inst, (pos : num)). inst.inst_opcode = PHI)
                      rewrite_uses then NONE
                   else
-                  (* Reject if any rewrite use is NOT at a memory address
-                     operand position.  Non-address uses (e.g. ADD) would
-                     compute on the raw pointer value, which differs
-                     between src and dst allocas. *)
-                  if EXISTS (\(v, inst, (pos : num)).
-                       ~is_mem_addr_position inst.inst_opcode pos)
-                     rewrite_uses then NONE
-                  else
                   (* All rewrite uses must be in same block *)
                   let rewrite_insts = MAP (\(v, inst, pos). inst) rewrite_uses in
                   (* Get their indices in bb *)
@@ -234,38 +230,45 @@ End
 (* ===== Block and Function Transform ===== *)
 
 (* Transform a block: try forwarding each mcopy.
-   Processes mcopy instructions left to right.
+   Processes mcopy instructions left to right.  After a rewrite the DFG is
+   rebuilt from the live function (pre ++ [block] ++ post), as Python's
+   InstUpdater keeps it current; the other analyses stay as prepared.
    Matches Python run_pass inner loop (per-block). *)
 Definition ircf_transform_block_def:
-  ircf_transform_block (ctx : icf_ctx) (bb : basic_block) =
-    let result = FOLDL (\(changed, cur_bb) i.
-      if i >= LENGTH cur_bb.bb_instructions then (changed, cur_bb)
+  ircf_transform_block (ctx : icf_ctx) (fn : ir_function)
+                       (pre : basic_block list) (post : basic_block list)
+                       (bb : basic_block) =
+    FOLDL (\(changed, ctx, cur_bb) i.
+      if i >= LENGTH cur_bb.bb_instructions then (changed, ctx, cur_bb)
       else
         let inst = EL i cur_bb.bb_instructions in
-        if inst.inst_opcode <> MCOPY then (changed, cur_bb)
+        if inst.inst_opcode <> MCOPY then (changed, ctx, cur_bb)
         else
           case ircf_try_forward ctx cur_bb i of
-            NONE => (changed, cur_bb)
+            NONE => (changed, ctx, cur_bb)
           | SOME new_insts =>
-              (T, cur_bb with bb_instructions := new_insts))
-      (F, bb) (COUNT_LIST (LENGTH bb.bb_instructions)) in
-    result
+              let new_bb = cur_bb with bb_instructions := new_insts in
+              (T, ctx with icf_dfg := dfg_build_function
+                    (fn with fn_blocks := pre ++ [new_bb] ++ post),
+               new_bb))
+      (F, ctx, bb) (COUNT_LIST (LENGTH bb.bb_instructions))
 End
 
 (* Function-level transform.
-   Matches Python run_pass: prepare analyses, iterate blocks, finish. *)
+   Matches Python run_pass: prepare analyses, iterate blocks.  NOPs stay
+   in place, as Python leaves them. *)
 Definition ircf_transform_function_def:
   ircf_transform_function (fn_meta : (string, invoke_fn_meta) fmap)
                           (ctx_fns : ir_function list)
                           (rma : (string, bool list) fmap)
                           (fn : ir_function) =
-    let ctx = icf_build_ctx fn_meta ctx_fns rma fn in
-    let (changed, new_blocks) = FOLDL (\(changed, acc) bb.
-      let (bb_changed, new_bb) = ircf_transform_block ctx bb in
-      (changed \/ bb_changed, acc ++ [new_bb]))
-      (F, []) fn.fn_blocks in
-    let fn' = fn with fn_blocks := new_blocks in
-    if changed then clear_nops_function fn' else fn'
+    let (_, _, new_blocks) = FOLDL (\(changed, ctx, acc) k.
+      let (bb_changed, ctx', new_bb) = ircf_transform_block ctx fn acc
+            (DROP (k + 1) fn.fn_blocks) (EL k fn.fn_blocks) in
+      (changed \/ bb_changed, ctx', acc ++ [new_bb]))
+      (F, icf_build_ctx fn_meta ctx_fns rma fn, [])
+      (COUNT_LIST (LENGTH fn.fn_blocks)) in
+    fn with fn_blocks := new_blocks
 End
 
 (* Context-level transform: every function, against the original list. *)
@@ -346,7 +349,7 @@ Theorem ircf_try_forward_checks:
         ~icf_is_assign_output_use inst pos /\
         ~(inst.inst_opcode = MCOPY /\ pos = 0 /\
           inst.inst_id = (EL k bb.bb_instructions).inst_id) ==>
-        inst.inst_opcode <> PHI /\ is_mem_addr_position inst.inst_opcode pos /\
+        inst.inst_opcode <> PHI /\
         ?j. findi (\el. el.inst_id = inst.inst_id) bb.bb_instructions = SOME j /\ k < j)
 Proof
   simp[ircf_try_forward_def] >> rpt gen_tac >> strip_tac >>

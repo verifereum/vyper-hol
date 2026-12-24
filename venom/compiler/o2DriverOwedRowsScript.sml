@@ -1,0 +1,261 @@
+(*
+ * Scratch: the rows the O2 driver texts (o2PipelineStatements) need and
+ * that had no text.  Every Theorem whose proof is `cheat` is a statement
+ * still to be supplied, not a result.
+ *
+ *   1  o2_dft_stage                        position 59, with a halting CREATE
+ *   2  o2_pipeline_static_write_free       static entry, whole pipeline
+ *   3  function_inliner_fuel_terminates    the use of the inliner's fuel map
+ *   4  o2_stage_no_djmp                    no DJMP at any walk form (proved)
+ *   5  o2_walk_rows_linear, o2_output_shape
+ *   6  function_inliner_pass_fuel          inliner with fuel and revert bytes
+ *   7  o2_context_stage_37_56              positions 38 to 56, whole context
+ *   8  o2_forwarding_pair_run_stage        named here only: held, no text.
+ *      Its consumer is o2_run_venom_pipeline_fuel.
+ *   9  raw_variant_deploy_entry_calldata_bound_own_mods
+ *                                          the driver's calldata bound, deploy side
+ *  10  raw_variant_opt_entry_calldata_bound_own_mods
+ *                                          the driver's calldata bound, call side
+ *)
+Theory o2DriverOwedRows
+Ancestors
+  e2eDeployModsDefs[qualified,ignore_grammar] e2eEntry[qualified,ignore_grammar]
+  e2eModsDefs[qualified,ignore_grammar] immSectionDead o2PipelineStatements o2PolicySpec o2FnRowCheck o2PassContract o1PassContract
+  o2UnitShapeDefs unitShapeDefs fnScheduleRowContract functionInlinerFuel
+  functionInlinerContract o2FunctionInlinerContract functionInlinerDefs
+  o2ScfgDjumpSccpRow o2StaticStageLift staticShadowDefs dftWaveStaticGasContract
+  unitTransformDefs unitMemInv venomPipelineRunner venomPipelineDriver
+  venomPassSchedule venomCompilerWf o2DataLayout irSupply callLayoutDefs fcgDefs
+  codegenRel stackPlanGen passSimulationDefs venomExecSemantics venomInst
+  venomState list
+
+(* The driver's own antecedents, read off its fuel text. *)
+val driver_hyps =
+  o2_run_venom_pipeline_fuel |> concl |> strip_forall |> snd |> dest_imp |> fst;
+
+(* ===== 1. DFT at position 59 ===== *)
+
+(* The source reads the target's gas words in its own order, so it runs from
+   vs with some other reading stream, fixed before D and the fuel.  Where a
+   target state breaks the memory row, the source has already stopped in an
+   oversized CREATE and every terminating source run halts exceptionally. *)
+Theorem o2_dft_stage:
+  ctx_pass_stage rpolicy (CFP_Simple VP_DFT) view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_no_djmp 58) C.ctx_functions /\
+  ctx_labels_bound C vs.vs_labels /\ o1_run_state_ok vs ==>
+  ?rds.
+    (!D. dead_wf D ==> ctx_sim_fuel I D C C' (vs with vs_gas_readings := rds) vs) /\
+    (!fuel u.
+       run_context fuel C (vs with vs_gas_readings := rds) = Abort Revert_abort u ==>
+       ?u'. run_context fuel C' vs = Abort Revert_abort u' /\
+            u'.vs_returndata = u.vs_returndata) /\
+    (o1_lowered_inv C (vs with vs_gas_readings := rds) ==>
+     o1_lowered_inv C' vs \/
+     (?eom.
+        max_live_eom C' = SOME eom /\
+        mem_inv (\ctx fn inst s.
+          create_halt_exempt
+            (\fn' i u. lowered_mem_fact eom ctx fn' i u /\
+               ((?f j w. raw_reachable (vs with vs_gas_readings := rds) C f j w /\
+                         MEM j.inst_opcode [CREATE; CREATE2] /\
+                         ~inst_create_size_ok j w) \/
+                inst_create_size_ok i u)) fn s \/
+          lowered_mem_fact eom ctx fn inst s) C' vs) /\
+     !fuel. terminates (run_context fuel C (vs with vs_gas_readings := rds)) ==>
+            ?u. run_context fuel C (vs with vs_gas_readings := rds) =
+                Abort ExHalt_abort u)
+Proof
+  cheat
+QED
+
+(* ===== 2. Static-write freedom over the whole pipeline ===== *)
+
+(* At a static entry the stages run from the non-static shadow, and so does
+   the carry of static-write freedom: the output's shadow executes no
+   static-write instruction unless the input's does or the input's run
+   halts exceptionally.  Both are given at one vs_in: a second, separately
+   chosen vs_in would not serve the driver.  static_shadow_identification
+   reads them back at the static runs, static_shadow_dichotomy when the input
+   halts exceptionally. *)
+Theorem o2_pipeline_static_write_free:
+  ^driver_hyps /\ vs_out.vs_call_ctx.cc_static ==>
+  ?vs_in.
+    raw_variant fmp vs_in vs_out /\
+    !D. dead_wf D /\
+        raw_unit_memory_ok unit.cu_context vs_in /\
+        ptr_discipline F (if deploy then imm_len_mods mods else 0) unit.cu_context vs_in /\
+        taint_within F D unit.cu_context vs_in /\
+        mem_inv dload_offset_ok unit.cu_context vs_in /\
+        mem_inv dload_headroom_ok unit.cu_context vs_in /\
+        static_write_free unit.cu_context vs_in ==>
+        static_shadow_carry unit.cu_context (static_shadow vs_in)
+          out.po_unit.cu_context (static_shadow vs_out) /\
+        ctx_sim_fuel
+          (cfg_norm_fuel out.po_unit.cu_context o function_inliner_fuel 15 mid.cu_context)
+          D unit.cu_context out.po_unit.cu_context
+          (static_shadow vs_in) (static_shadow vs_out) /\
+        !fuel u.
+          run_context fuel unit.cu_context (static_shadow vs_in) =
+            Abort Revert_abort u ==>
+          ?u'. run_context
+                 (cfg_norm_fuel out.po_unit.cu_context
+                    (function_inliner_fuel 15 mid.cu_context fuel))
+                 out.po_unit.cu_context (static_shadow vs_out) =
+                 Abort Revert_abort u' /\
+               u'.vs_returndata = u.vs_returndata
+Proof
+  cheat
+QED
+
+(* ===== 3 and 6. The whole function inliner ===== *)
+
+(* The antecedents of function_inliner_pass_correct_stmt_at at ShapeO2. *)
+val inliner_hyps = ``
+  o1_run_state_ok vs /\ dead_wf D /\
+  inliner_stage_inv_at ShapeO2 D C vs /\ inliner_input_guard C /\
+  inlined_allocas_fit vs (function_inliner_ctx threshold C) /\
+  inlined_dallocas_fit vs (function_inliner_ctx threshold C) /\
+  inliner_input_memory_ok C vs /\
+  mem_inv (\ctx fn inst s.
+    s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254 /\
+    (ctx_has_dalloca ctx ==> w2n s.vs_fmp < 2 ** 254))
+    (function_inliner_ctx threshold C) vs``;
+
+(* The mapped fuel is enough for the output.  With the pass's simulation at
+   some fuel, and one result per terminating run, this fixes that fuel. *)
+Theorem function_inliner_fuel_terminates:
+  ^inliner_hyps /\ terminates (run_context fuel C vs) ==>
+  terminates (run_context (function_inliner_fuel threshold C fuel)
+                (function_inliner_ctx threshold C) vs)
+Proof
+  cheat
+QED
+
+Theorem function_inliner_pass_fuel:
+  ^inliner_hyps ==>
+  ctx_sim_fuel (function_inliner_fuel threshold C) D
+    C (function_inliner_ctx threshold C) vs vs /\
+  (!fuel u.
+     run_context fuel C vs = Abort Revert_abort u ==>
+     ?u'. run_context (function_inliner_fuel threshold C fuel)
+            (function_inliner_ctx threshold C) vs = Abort Revert_abort u' /\
+          u'.vs_returndata = u.vs_returndata) /\
+  inliner_stage_inv_at ShapeO2 D (function_inliner_ctx threshold C) vs
+Proof
+  cheat
+QED
+
+(* ===== 4. No DJMP at the walk's forms ===== *)
+
+(* No pass of the walk adds a DJMP, so every form up to the last has none
+   once the walk input has none. *)
+Theorem o2_stage_no_djmp:
+  (!k. k < LENGTH o2_fn_passes ==>
+     ?view. ctx_pass_stage rpolicy (EL k o2_fn_passes) view (stage k) (stage (SUC k))) /\
+  EVERY (\fn. EVERY (\i. i.inst_opcode <> DJMP) (fn_insts fn)) (stage 0).ctx_functions ==>
+  !k. k <= LENGTH o2_fn_passes ==>
+      EVERY (\fn. EVERY (\i. i.inst_opcode <> DJMP) (fn_insts fn)) (stage k).ctx_functions
+Proof
+  strip_tac >> Induct >- simp[] >>
+  strip_tac >>
+  `k < LENGTH o2_fn_passes` by decide_tac >>
+  `EVERY (\fn. EVERY (\i. i.inst_opcode <> DJMP) (fn_insts fn)) (stage k).ctx_functions` by
+    (first_x_assum irule >> decide_tac) >>
+  qpat_x_assum `!k. k < _ ==> ?view. _` drule >>
+  simp[ctx_pass_stage_def, LIST_REL_EL_EQN] >> strip_tac >>
+  once_rewrite_tac[EVERY_EL] >> qx_gen_tac `n` >> strip_tac >> BETA_TAC >>
+  `n < LENGTH (stage k).ctx_functions` by metis_tac[] >>
+  first_x_assum drule >> strip_tac >>
+  qpat_x_assum `_ = EL n (stage (SUC k)).ctx_functions` (SUBST1_TAC o SYM) >>
+  irule o2_fn_pass_preserves_opcode_absence >>
+  simp[] >>
+  first_x_assum (irule_at Any) >>
+  simp[EL_MEM] >>
+  qpat_x_assum `EVERY _ (stage k).ctx_functions`
+    (irule o BETA_RULE o ONCE_REWRITE_RULE [EVERY_MEM]) >>
+  simp[EL_MEM]
+QED
+
+(* ===== 5. The output's O2 shape ===== *)
+
+(* All 60 row contracts as one, the antecedent of o2_schedule_stages.  Main
+   has them one by one except at k = 0, 8, 23, 24 and 37. *)
+Theorem o2_walk_rows_linear:
+  resolve_o2_policy policy = SOME rpolicy ==>
+  rows_step_contracts_from_with_shape ShapeO2 o2_fn_row_no_djmp rpolicy 0 o2_fn_passes
+Proof
+  cheat
+QED
+
+(* The antecedents on the walk's input are facts of the pruned pre-walk
+   output, which the walk-input text concludes. *)
+Theorem o2_output_shape:
+  resolve_o2_policy policy = SOME rpolicy /\
+  run_venom_pipeline (K T) (K T) (K T) rpolicy o2_pipeline_spec unit = SOME out /\
+  run_pipeline_stages rpolicy o2_pipeline_spec.ps_pre_walk_stages unit
+    (init_ir_supply unit) = SOME (pre,supply) /\
+  walk = prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context) /\
+  o1_ctx_shape_at ShapeO2 walk.cu_context /\
+  unit_labels_wf walk /\ unit_data_refs_ok walk /\ ir_supply_inst_ok supply /\
+  EVERY (o2_fn_row_no_djmp 0) walk.cu_context.ctx_functions ==>
+  o1_ctx_shape_at ShapeO2 out.po_unit.cu_context
+Proof
+  cheat
+QED
+
+(* ===== 7. Positions 38 to 56, whole context ===== *)
+
+(* One source state v for every D, as the driver asks.  The row at 56 needs
+   the live end strictly below the initial fmp, the driver's own condition. *)
+Theorem o2_context_stage_37_56:
+  (!k. 37 <= k /\ k < 56 ==>
+     ctx_pass_stage rpolicy (EL k o2_fn_passes)
+       (walk_view_at ShapeO2 o2_fn_row_no_djmp rpolicy (SUC k)
+          (DROP (SUC k) o2_fn_passes)) (stage k) (stage (SUC k))) /\
+  (!k. 37 <= k /\ k <= 56 ==>
+     o1_ctx_shape_at ShapeO2 (stage k) /\
+     EVERY (o2_fn_row_no_djmp k) (stage k).ctx_functions /\
+     ctx_labels_bound (stage k) w.vs_labels) /\
+  callee_first names (stage 37).ctx_functions /\
+  o1_run_state_ok w /\ LENGTH w.vs_call_ctx.cc_calldata < dimword (:256) /\
+  fmp_variant_room (SOME fmp) (stage 56) w ==>
+  ?v.
+    raw_variant fmp v w /\
+    !D. dead_wf D /\ o1_static_inv D (stage 37) v ==>
+        ctx_sim_fuel I D (stage 37) (stage 56) v w /\
+        (!fuel u.
+           run_context fuel (stage 37) v = Abort Revert_abort u ==>
+           ?u'. run_context fuel (stage 56) w = Abort Revert_abort u' /\
+                u'.vs_returndata = u.vs_returndata) /\
+        ((!eom. max_live_eom (stage 56) = SOME eom ==>
+            w2n w.vs_initial_fmp = 0 \/ eom < w2n w.vs_initial_fmp) ==>
+         o1_lowered_inv (stage 56) w)
+Proof
+  cheat
+QED
+
+(* ===== 9. The calldata bound at a deployment ===== *)
+
+(* The deploy counterpart of raw_variant_opt_entry_calldata_bound_own.  A
+   deployment's call data is empty by deploy_state_rel_mods, the entry state
+   copies it, and raw_variant keeps the call context. *)
+Theorem raw_variant_deploy_entry_calldata_bound_own_mods:
+  e2eDeployModsDefs$deploy_state_rel_mods mods exps deploy_bc am tx es /\
+  raw_variant fmp vs
+    (e2eEntry$opt_entry_state_own prog prog' cplan es with
+       vs_alloca_next := imm_len_mods mods) ==>
+  LENGTH vs.vs_call_ctx.cc_calldata < dimword (:256)
+Proof
+  cheat
+QED
+
+(* ===== 10. The calldata bound at a call ===== *)
+
+(* raw_variant_opt_entry_calldata_bound_own over a module list. *)
+Theorem raw_variant_opt_entry_calldata_bound_own_mods:
+  e2eModsDefs$call_state_rel_mods mods exps bc am tx es /\
+  raw_variant fmp vs (e2eEntry$opt_entry_state_own prog prog' cplan es) ==>
+  LENGTH vs.vs_call_ctx.cc_calldata < 2 ** 64
+Proof
+  cheat
+QED

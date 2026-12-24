@@ -89,7 +89,7 @@ Proof
     metis_tac[ricf_logged_round_erases, ricf_function_trace_cons,
       ricf_function_trace_nil] >>
   `ricf_function_edit round mid /\
-   ricf_readonly_function_edit ctx0.icf_rma round mid` by
+   ricf_readonly_function_edit ctx0.icf_functions ctx0.icf_rma round mid` by
     metis_tac[ricf_function_trace_edit, ricf_function_trace_readonly_edit] >>
   `ALL_DISTINCT (MAP (\inst. inst.inst_id) (fn_insts mid))` by
     metis_tac[ricf_function_edit_ids] >>
@@ -234,7 +234,7 @@ Proof
        (mp_tac o MATCH_MP ricf_logged_function_trace_member) >>
      disch_then (qspecl_then [`round`,`logs`,`mid`] mp_tac) >> simp[]) >>
   `ricf_function_edit fn round /\
-   ricf_readonly_function_edit ctx0.icf_rma fn round` by
+   ricf_readonly_function_edit ctx0.icf_functions ctx0.icf_rma fn round` by
     metis_tac[ricf_function_trace_edit, ricf_function_trace_readonly_edit] >>
   drule_all ricf_call_readonly_position >> strip_tac >>
   `ricf_inst_edit (EL i (EL b fn.fn_blocks).bb_instructions)
@@ -249,7 +249,7 @@ Proof
     metis_tac[ricf_logged_round_erases, ricf_function_trace_cons,
       ricf_function_trace_nil] >>
   `ricf_function_edit round mid /\
-   ricf_readonly_function_edit ctx0.icf_rma round mid` by
+   ricf_readonly_function_edit ctx0.icf_functions ctx0.icf_rma round mid` by
     metis_tac[ricf_function_trace_edit, ricf_function_trace_readonly_edit] >>
   `b < LENGTH mid.fn_blocks /\
    i < LENGTH (EL b mid.fn_blocks).bb_instructions /\
