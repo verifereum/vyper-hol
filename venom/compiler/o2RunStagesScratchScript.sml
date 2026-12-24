@@ -38,6 +38,8 @@ Ancestors
   o1FrameLockstep o2PassDataRefs sccpCorrectnessProofs o2DsePair basePtrDefs
   functionInlinerSiteInv taintAgreeReadWindow invokeCopyFwdCommonDefs
   dfgDefs cfgDefs venomInst list midAc49Context option
+  stateFrame stateEquiv unitTransformDefs frameRawProjection dftGasInvOracleFrame
+  loadElimMemoryRel loadElimPaddedNoncall loadElimPaddedCalls loadElimPaddedSimHelpers
 
 (* ===== Clause templates ===== *)
 
@@ -764,7 +766,14 @@ Theorem run_context_lift_general:
   dead_result_rel D (run_context fuel C vs)
     (run_context (lift_fuel fm fuel) C' vs)
 Proof
-  cheat
+  strip_tac >> mp_tac run_context_lift_general_frame >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  qpat_x_assum `!fuel v t. run_context fuel C vs <> IntRet v t`
+    (qspec_then `fuel` mp_tac) >>
+  Cases_on `run_context fuel C vs` >>
+  Cases_on `run_context (lift_fuel fm fuel) C' vs` >>
+  simp[] >>
+  simp[dead_result_rel_def]
 QED
 
 (* The lift with the target fuel existential per function and per run. *)
@@ -774,6 +783,217 @@ Theorem run_context_lift_general_exists:
   ?fuel'. dead_result_rel D (run_context fuel C vs) (run_context fuel' C' vs)
 Proof
   cheat
+QED
+
+Triviality frame_run_not_ok:
+  frame_run n C fn t <> OK u
+Proof
+  simp[frame_run_def, block_run_def] >>
+  Cases_on `lookup_block t.vs_current_bb fn.fn_blocks` >> simp[] >>
+  Cases_on `exec_block n C x t` >> simp[] >>
+  IF_CASES_TAC >> simp[run_blocks_not_OK]
+QED
+
+(* The landed frame bisimulation supplies the generalized lift's premises. *)
+fun frame_instance t =
+  subst [``Q:venom_state -> venom_state -> bool`` |->
+           ``\(s:venom_state) t. execution_frame t = execution_frame s``,
+         ``E:ir_function -> venom_state -> bool`` |->
+           ``\(fn:ir_function) (s:venom_state). T``] t;
+
+Theorem run_context_lift_frame_hyps:
+  LIST_REL (fn_bisim_fuel fm) C.ctx_functions C'.ctx_functions /\
+  C'.ctx_entry = C.ctx_entry /\
+  (!fuel v t. run_context fuel C vs <> IntRet v t) /\
+  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  terminates (run_context fuel C vs) ==>
+  ^(frame_instance (lift_hyps
+     (res_rel ``run_blocks fuel C' fn s`` ``run_blocks (fm (fuel:num)) C' fn' s``)))
+Proof
+  PURE_REWRITE_TAC [BETA_THM, GSYM frame_result_rel_def] >>
+  strip_tac >> ASM_REWRITE_TAC [] >> simp[] >> rpt conj_tac
+  >- (irule LIST_REL_mono >> goal_assum (drule_at Any) >>
+      simp[fn_bisim_fuel_def] >> rpt strip_tac >>
+      first_x_assum drule_all >> strip_tac >>
+      Cases_on `run_blocks fuel' C' x s` >>
+      Cases_on `run_blocks (fm fuel') C' y s` >>
+      gvs[frame_result_rel_def])
+  >- (rpt strip_tac >>
+      rename1 `terminates (frame_run n C' fn t)` >>
+      `t' = t` by
+        simp[execution_frame_def, venomStateTheory.venom_state_component_equality] >>
+      gvs[] >> Cases_on `frame_run n C' fn t` >>
+      gvs[frame_result_rel_def, terminates_def, frame_run_not_ok])
+  >- (rpt strip_tac >>
+      `execution_frame t' = execution_frame t` by
+        simp[execution_frame_def, venomStateTheory.venom_state_component_equality] >>
+      `setup_callee fn args t' = setup_callee fn args t` by
+        (irule setup_callee_execution_frame >> asm_rewrite_tac[]) >>
+      gvs[])
+  >- (rpt strip_tac >>
+      `execution_frame e' = execution_frame e` by
+        simp[execution_frame_def, venomStateTheory.venom_state_component_equality] >>
+      `t' = t` by
+        simp[execution_frame_def, venomStateTheory.venom_state_component_equality] >>
+      `merge_callee_state t e' = merge_callee_state t e` by
+        (irule execution_frame_merge_callee >> asm_rewrite_tac[]) >>
+      gvs[]) >>
+  rpt strip_tac >> irule unit_result_rel_dead_result_rel >>
+  simp[unit_result_rel_def, observable_equiv_def]
+QED
+
+Theorem run_context_lift_same_fuel:
+  (!fuel. terminates (run_context fuel C vs) ==>
+    ^(lift_hyps (res_rel ``run_blocks fuel C' fn s`` ``run_blocks fuel C' fn' s``))) ==>
+  ctx_sim_fuel I D C C' vs vs
+Proof
+  SIMP_TAC bool_ss [ctx_sim_fuel_def, combinTheory.I_THM] >> rpt strip_tac >>
+  first_x_assum drule >> strip_tac >>
+  mp_tac (Q.INST [`fm` |-> `I`] run_context_lift_general) >>
+  SIMP_TAC bool_ss [lift_fuel_I, combinTheory.I_THM] >>
+  impl_tac >- ASM_REWRITE_TAC [arithmeticTheory.LESS_EQ_REFL] >>
+  simp[]
+QED
+
+Theorem run_context_lift_some_fuel:
+  (!fuel. terminates (run_context fuel C vs) ==>
+    ^(lift_hyps ``?fuel'. ^(res_rel ``run_blocks fuel C' fn s``
+                                  ``run_blocks fuel' C' fn' s``)``)) ==>
+  ctx_sim D C C' vs vs
+Proof
+  REWRITE_TAC [ctx_sim_def] >> rpt strip_tac >>
+  first_x_assum drule >> strip_tac >>
+  mp_tac run_context_lift_general_exists >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  simp[]
+QED
+
+Theorem le_run_lift_setup_nonstatic:
+  EVERY wf_function C.ctx_functions /\ o1_run_state_ok vs /\
+  frame_reachable_while F (\G tn fn inst u. T) vs C stk PG G tn caller call s /\
+  setup_callee callee args s = SOME cs ==> ~cs.vs_call_ctx.cc_static
+Proof
+  strip_tac >>
+  `raw_reachable vs C caller call s` by
+    metis_tac[frame_reachable_while_unrestricted, frameRawProjectionTheory.frame_reachable_raw] >>
+  metis_tac[raw_reachable_call_ctx, inv_setup_callee_call_ctx, o1_run_state_ok_def]
+QED
+
+fun le_lift_instance t =
+  subst [``Q:venom_state -> venom_state -> bool`` |-> ``padded_exec_equiv UNIV``,
+         ``E:ir_function -> venom_state -> bool`` |->
+           ``\fn s. ~s.vs_call_ctx.cc_static /\ le_sites_ok C' fn s``] t;
+
+Triviality padded_lift_terminal:
+  terminates r /\ (!s. r <> OK s) /\
+  lift_result R (padded_exec_equiv H) (padded_exec_equiv J) r r' ==>
+  ^(le_lift_instance (res_rel ``r:exec_result`` ``r':exec_result``))
+Proof
+  Cases_on `r` >> Cases_on `r'` >>
+  simp[lift_result_def, terminates_def, padded_exec_equiv_def] >> metis_tac[]
+QED
+
+Triviality le_padded_frame_run:
+  le_padded_control {} s t /\
+  EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn) /\
+  EVERY (\f. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts f)) C.ctx_functions /\
+  terminates (frame_run fuel C fn s) ==>
+  lift_result (le_padded_control {}) (padded_exec_equiv {}) (padded_exec_equiv {})
+    (frame_run fuel C fn s) (frame_run fuel C fn t)
+Proof
+  strip_tac >>
+  `t.vs_current_bb = s.vs_current_bb` by fs[le_padded_control_def] >>
+  Cases_on `lookup_block s.vs_current_bb fn.fn_blocks`
+  >- fs[frame_run_def, terminates_def] >>
+  rename1 `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` >>
+  `EVERY (\i. i.inst_opcode <> MEMTOP) bb.bb_instructions` by
+    (fs[EVERY_MEM] >> metis_tac[fragExecTheory.lookup_block_fn_insts]) >>
+  mp_tac (Q.SPECL [`fuel`, `C`, `bb`, `s`, `t`]
+    (cj 2 le_padded_same_program_mutual)) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  Cases_on `exec_block fuel C bb s` >>
+  Cases_on `exec_block fuel C bb t` >>
+  fs[frame_run_def, block_run_def, lift_result_def, terminates_def] >>
+  strip_tac >> rename1 `le_padded_control {} u u'` >>
+  `u.vs_halted = u'.vs_halted` by
+    fs[le_padded_control_def, padded_exec_equiv_def, execution_frame_def,
+       venomStateTheory.venom_state_component_equality] >>
+  Cases_on `u'.vs_halted`
+  >- fs[lift_result_def, le_padded_control_def] >>
+  fs[] >>
+  mp_tac (Q.INST [`s` |-> `u`, `t` |-> `u'`] le_padded_run_blocks) >>
+  Cases_on `run_blocks fuel C fn u` >> gvs[]
+QED
+
+(* Conditional same-fuel simulation. The function pair and site
+   hypotheses are the two pass-specific suppliers. *)
+Theorem le_run_sim_from_lift:
+  LIST_REL (\fn fn'.
+      fn'.fn_name = fn.fn_name /\ fn_entry_label fn' = fn_entry_label fn /\
+      !s fuel. ~s.vs_call_ctx.cc_static /\ le_sites_ok C' fn s /\
+               fn_entry_state fn s /\ terminates (run_blocks fuel C' fn s) ==>
+        ?H. lift_result (le_padded_control H) (padded_exec_equiv H)
+               (padded_exec_equiv UNIV)
+               (run_blocks fuel C' fn s) (run_blocks fuel C' fn' s))
+    C.ctx_functions C'.ctx_functions /\
+  (!name fn lbl.
+     C.ctx_entry = SOME name /\ lookup_function name C.ctx_functions = SOME fn /\
+     fn_entry_label fn = SOME lbl ==>
+     le_sites_ok C' fn (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl;
+                                  vs_inst_idx := 0|>)) /\
+  (!stk PG G tn caller inv s nm ops callee args cs.
+     frame_reachable_while F (\G tn fn inst u. T) vs C stk PG G tn caller inv s /\
+     active_inst caller inv s /\ inv.inst_opcode = INVOKE /\
+     decode_invoke inv = SOME (nm, ops) /\
+     lookup_function nm C.ctx_functions = SOME callee /\
+     eval_operands ops s = SOME args /\ setup_callee callee args s = SOME cs ==>
+     le_sites_ok C' callee cs) /\
+  EVERY wf_function C.ctx_functions /\ o1_run_state_ok vs /\
+  (!fn. MEM fn C.ctx_functions \/ MEM fn C'.ctx_functions ==>
+        EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn)) /\
+  C'.ctx_entry = C.ctx_entry /\
+  (!fuel v t. run_context fuel C vs <> IntRet v t) /\
+  vs.vs_vars = FEMPTY /\ ~vs.vs_halted ==>
+  ctx_sim_fuel I D C C' vs vs
+Proof
+  strip_tac >>
+  mp_tac (INST [``Q:venom_state -> venom_state -> bool`` |-> ``padded_exec_equiv UNIV``,
+                ``E:ir_function -> venom_state -> bool`` |->
+                  ``\fn s. ~s.vs_call_ctx.cc_static /\ le_sites_ok C' fn s``]
+               (Q.INST [`retaint` |-> `F`] run_context_lift_same_fuel)) >>
+  impl_tac
+  >- (rpt gen_tac >> strip_tac >> BETA_TAC >>
+      ASM_REWRITE_TAC [] >> rpt conj_tac
+      >- (irule LIST_REL_mono >> goal_assum (drule_at Any) >>
+          RULE_ASSUM_TAC BETA_RULE >> BETA_TAC >> rpt strip_tac >> ASM_REWRITE_TAC [] >>
+          irule padded_lift_terminal >>
+          simp[run_blocks_not_OK] >> metis_tac[])
+      >- (rpt strip_tac >> fs[o1_run_state_ok_def] >> metis_tac[])
+      >- metis_tac[le_run_lift_setup_nonstatic]
+      >- (rpt strip_tac >>
+          `le_padded_control {} t t'` by
+            fs[le_padded_control_def, padded_exec_equiv_def, venomStateTheory.lookup_var_def] >>
+          irule padded_lift_terminal >>
+          simp[frame_run_not_ok] >>
+          qexistsl_tac [`{}`, `{}`, `le_padded_control {}`] >>
+          irule le_padded_frame_run >> simp[EVERY_MEM] >>
+          qpat_x_assum `!fn. MEM fn _ \/ MEM fn _ ==> _` mp_tac >>
+          simp[EVERY_MEM] >> metis_tac[])
+      >- simp[padded_exec_equiv_def, venomStateTheory.read_memory_def]
+      >- metis_tac[padded_exec_equiv_setup_callee]
+      >- (rpt strip_tac >>
+          `padded_exec_equiv UNIV (merge_callee_state t e)
+                                  (merge_callee_state t' e')` by
+            metis_tac[padded_exec_equiv_merge_callee] >>
+          `padded_exec_equiv UNIV (adopt_return_fmp ret (merge_callee_state t e))
+                                  (adopt_return_fmp ret (merge_callee_state t' e'))` by
+            metis_tac[padded_exec_equiv_adopt_return] >>
+          metis_tac[padded_exec_equiv_bind_outputs]) >>
+      simp[padded_exec_equiv_refl] >> rpt strip_tac
+      >- (irule padded_exec_equiv_trans >> goal_assum (drule_at Any) >> simp[]) >>
+      irule unit_result_rel_dead_result_rel >>
+      fs[unit_result_rel_def, observable_equiv_def, padded_exec_equiv_def]) >>
+  simp[]
 QED
 
 (* The entry history as an instance of E: every frame the source run
