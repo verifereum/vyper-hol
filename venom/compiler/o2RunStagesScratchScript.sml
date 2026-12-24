@@ -39,7 +39,7 @@ Ancestors
   dfgDefs cfgDefs venomInst list midAc49Context option
   stateFrame stateEquiv unitTransformDefs frameRawProjection dftGasInvOracleFrame
   loadElimMemoryRel loadElimPaddedNoncall loadElimPaddedCalls loadElimPaddedSimHelpers
-  o1ContractLowerDloadTaint[qualified]
+  o2PtrInPlaceScratch o1ContractLowerDloadTaint[qualified]
 
 (* ===== Clause templates ===== *)
 
@@ -1292,15 +1292,16 @@ QED
    sccp_run_stage and under its antecedent.  SCCP rewrites each instruction
    in place and keeps its id: a constant variable becomes its literal, a
    JNZ on a constant becomes a JMP, an ASSERT or ASSERT_UNREACHABLE of a
-   nonzero constant becomes a NOP.  So the pairing is AssignElimination's,
-   ae_keep2_pair, which mentions no pass.  It asks equal pointer origins and
-   taints on the variables both functions have.  For a variable the analysis
-   calls constant that says it has neither; the texts state this and nothing
-   here checks it.
+   nonzero constant becomes a NOP.  So the pairing is ip_pair:
+   the same state, pointer origins and taints at the same position, the frames
+   equal but for their function and call instruction.  What ae_keep2_pair
+   says beyond it (equal instruction ids, no ghosts off the output
+   function's variables, the saved call instruction active) is read inside
+   AssignElimination's proofs only, by none of the carriers below.
 
-   - sccp_keep2_pullback_cases feeds driver_ptr_run_carry through
+   - sccp_ip_pullback_cases feeds driver_ptr_run_carry through
      pulls_back_from_cases, at vs' := vs;
-   - sccp_keep2_boundary_run_ok feeds the same carrier.  Its lo is the
+   - sccp_ip_boundary_run_ok feeds the same carrier.  Its lo is the
      witness of src_inv_of F: the two added conjuncts are the body of that
      existential.
      ctx_has_dalloca C' ==> ctx_has_dalloca C: sccp_no_new_dalloca
@@ -1315,7 +1316,7 @@ QED
      taint_within_lockstep is not fed: lockstep_ctx pairs instructions by
      inst_pair, which keeps the opcode and turns no variable into a
      literal, and leaves only ASSIGN and NOP unpaired;
-   - sccp_keep2_mem_carry feeds the three memory rows of src_inv_of F at C',
+   - sccp_ip_mem_carry feeds the three memory rows of src_inv_of F at C',
      as ae_keep2_mem_carry does for AssignElimination: pullback_mem_coverage,
      over the pairing of the first two texts, gives each output state an
      input state in pullback_mem_pair, and mem_inv_transport carries each row
@@ -1324,19 +1325,19 @@ QED
 val sccp_in = fst (dest_imp
   (stage ``CFP_Simple VP_SCCP`` ``[5; 11; 19]`` ``T``));
 
-Theorem sccp_keep2_pullback_cases:
+Theorem sccp_ip_pullback_cases:
   ^sccp_in ==>
   pullback_cases F (\G tn fn i s. ~decode_stop G tn fn s) vs C'
     (pullback_or_stopped F (\G tn fn i s. ~decode_stop G tn fn s) vs C
-       (ae_keep2_pair C'))
+       (ip_pair C'))
 Proof
   cheat
 QED
 
-Theorem sccp_keep2_boundary_run_ok:
+Theorem sccp_ip_boundary_run_ok:
   ^sccp_in /\
   fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs ==>
-  boundary_run_ok F lo vs C (ae_keep2_pair C')
+  boundary_run_ok F lo vs C (ip_pair C')
 Proof
   cheat
 QED
@@ -1362,11 +1363,11 @@ Proof
   cheat
 QED
 
-(* The per-pair step, in the form of ae_keep2_mem_carry. *)
-Theorem sccp_keep2_mem_carry:
+(* The per-pair step, in the form of ae_keep2_mem_carry.  t = s in ip_pair. *)
+Theorem sccp_ip_mem_carry:
   ^sccp_in /\
   frame_reachable F vs C stk PG G tn fn i s /\
-  ae_keep2_pair C' stk PG G tn fn i s stk' PG' G' tn' fn' i' t ==>
+  ip_pair C' stk PG G tn fn i s stk' PG' G' tn' fn' i' t ==>
   (raw_mem_ok C fn i s ==> raw_mem_ok C' fn' i' t) /\
   (dload_offset_ok C fn i s ==> dload_offset_ok C' fn' i' t) /\
   (dload_headroom_ok C fn i s ==> dload_headroom_ok C' fn' i' t)
@@ -1449,17 +1450,14 @@ Proof
 QED
 
 (* MakeSSA at positions 2, 10.
-   - make_ssa_precondition: R7, R5, R6 at 9; at 1, R7, R5 and R2 (no PHI)
-     make its PHI conjuncts vacuous;
+   - make_ssa_precondition: o2_make_ssa_input_precondition at 9, from the
+     row and the shape; at 1, R7, R5 and R2 (no PHI) make its PHI conjuncts
+     vacuous;
    - ctx_invoke_param_arity_ok: the consumer's antecedent, owed by the
-     driver;
-   - make_ssa_retained_phis_non_degenerate at 9: owed, MakeSSA's
-     non-degeneracy row (2026-12-19 walk row ruling, item 7); at 1 it
-     follows from R2. *)
+     driver. *)
 Theorem make_ssa_run_stage:
   ^(stage ``CFP_Simple VP_MakeSSA`` ``[1; 9]``
-     ``ctx_invoke_param_arity_ok C /\
-       (j = 9 ==> EVERY make_ssa_retained_phis_non_degenerate C.ctx_functions)``)
+     ``ctx_invoke_param_arity_ok C``)
 Proof
   cheat
 QED
@@ -1718,8 +1716,6 @@ Theorem o2_run_stage_family:
   (k = 9 ==>
      EVERY m2v_promotable_wf ^(at k1).ctx_functions /\
      EVERY m2v_return_size_bounded ^(at k1).ctx_functions) /\
-  (k = 10 ==>
-     EVERY make_ssa_retained_phis_non_degenerate ^(at k1).ctx_functions) /\
   (k = 27 ==> ?names. callee_first names ^(at k1).ctx_functions) /\
   (MEM k [17; 26; 34] ==> o2_stale_run_ok ^(at k1) vs) /\
   (k = 29 ==>
@@ -2161,7 +2157,6 @@ Theorem make_ssa_hist_thread_steps:
   o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv j) C.ctx_functions /\
   dead_wf D /\ o1_run_state_ok vs /\ src_inv_of F o2_ptr_ok D C vs /\
   ctx_invoke_param_arity_ok C /\
-  (j = 9 ==> EVERY make_ssa_retained_phis_non_degenerate C.ctx_functions) /\
   EVERY wf_function C'.ctx_functions ==>
   ?cert.
     code_end_certified_ctx cert vs.vs_labels C C' /\
