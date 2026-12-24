@@ -20,5 +20,6 @@ Theorem o2_unit_pipeline_success:
         (unit_alloca_budget (reachable_ctx walk_pre.cu_context))
         walk_pre.cu_context
 Proof
-  cheat
+  simp[o2_unit_pipeline_def, AllCaseEqs(), o2_unit_inst_count_check_def,
+       listTheory.EVERY_MEM] >> metis_tac[]
 QED
