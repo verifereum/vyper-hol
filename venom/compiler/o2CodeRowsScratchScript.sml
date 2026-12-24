@@ -149,6 +149,26 @@ Proof
   cheat
 QED
 
+Theorem m2v_mstore_read_ops:
+  inst.inst_opcode = MSTORE ==> mem_read_ops inst = NONE
+Proof
+  simp[memLocDefsTheory.mem_read_ops_def]
+QED
+
+Theorem m2v_dloadbytes_read_ops:
+  inst.inst_opcode = DLOADBYTES ==> mem_read_ops inst = NONE
+Proof
+  simp[memLocDefsTheory.mem_read_ops_def]
+QED
+
+Theorem cmp_no_mem_record:
+  MEM inst.inst_opcode [LT; GT; EQ] ==>
+  mem_write_ops inst = NONE /\ mem_read_ops inst = NONE
+Proof
+  simp[] >> strip_tac >>
+  simp[memLocDefsTheory.mem_write_ops_def, memLocDefsTheory.mem_read_ops_def]
+QED
+
 (* Mem2Var at 9.  Its output is not in SSA form, so ptr_defs_ok is owed
    here; its input is (R8 at 8), so the input owes none.  P is the input's:
    at another P the row can hold at the output and ptr_defs_ok fail. *)
