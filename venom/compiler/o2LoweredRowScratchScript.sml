@@ -511,7 +511,43 @@ Theorem visit_frag_reachable:
   MEM (e,f,i,u) ^(visits ``fuel:num`` ``X:venom_context`` ``f:ir_function`` s) ==>
   ?s1. enters_block f s s1 /\ frag_reachable X f s1 f i u
 Proof
-  cheat
+  rpt strip_tac >>
+  qabbrev_tac `vs = o2DynRootsDefs$frame_visits [] (dftGasFromListTraceDefs$trace_function fuel X f s)` >>
+  `vs = o2DynRootsDefs$frame_visits [] (dftGasFromListTraceDefs$trace_function fuel X f s)` by
+    simp[Abbr`vs`] >>
+  drule_all loadElimFrameVisitsTheory.le_frame_visits_execution >> strip_tac >>
+  `!j. j < LENGTH vs ==> ?d k w. EL j vs = (d,f,k,w) /\ active_inst f k w` by
+    (rpt strip_tac >>
+     qpat_assum `!j. j < LENGTH vs ==> ?e i u bb. _` (qspec_then `j` mp_tac) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     disch_then (qx_choosel_then [`d`,`k`,`w`,`bb`] strip_assume_tac) >>
+     qexistsl_tac [`d`,`k`,`w`] >> asm_rewrite_tac[] >>
+     simp[active_inst_def] >> qexists_tac `bb` >>
+     asm_rewrite_tac[] >> metis_tac[selected_block_mem,venomExecProofsTheory.lookup_block_label]) >>
+  `!j. j < LENGTH vs ==>
+    ?d k w s1. EL j vs = (d,f,k,w) /\ enters_block f s s1 /\
+      frag_reachable X f s1 f k w` by
+    (Induct >> strip_tac
+     >- (`vs <> []` by (strip_tac >> fs[]) >>
+         `?d k w. EL 0 vs = (d,f,k,w) /\ enters_block f s w` by metis_tac[] >>
+         `active_inst f k w` by metis_tac[pairTheory.PAIR_EQ] >>
+         qexistsl_tac [`d`,`k`,`w`,`w`] >> asm_rewrite_tac[] >>
+         irule frag_reachable_start >> first_assum ACCEPT_TAC) >>
+     `j < LENGTH vs` by decide_tac >>
+     `?d k w s1. EL j vs = (d,f,k,w) /\ enters_block f s s1 /\
+       frag_reachable X f s1 f k w` by metis_tac[] >>
+     qpat_assum `!j. j < LENGTH vs ==> ?e i u bb. _` (qspec_then `j` mp_tac) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     disch_then (qx_choosel_then [`d0`,`k0`,`w0`,`bb`] strip_assume_tac) >>
+     `k0 = k /\ w0 = w` by metis_tac[pairTheory.PAIR_EQ] >>
+     qpat_x_assum `SUC j < LENGTH vs ==> _` mp_tac >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     disch_then (qx_choosel_then [`d1`,`k1`,`w1`,`n`,`post`] strip_assume_tac) >>
+     `active_inst f k w /\ active_inst f k1 w1` by metis_tac[pairTheory.PAIR_EQ] >>
+     qexistsl_tac [`d1`,`k1`,`w1`,`s1`] >> asm_rewrite_tac[] >>
+     metis_tac[frag_reachable_next,frag_reachable_block]) >>
+  qpat_x_assum `MEM _ vs` (strip_assume_tac o PURE_REWRITE_RULE [MEM_EL]) >>
+  first_x_assum drule >> metis_tac[pairTheory.PAIR_EQ]
 QED
 
 (* What the row reads of a non-exempt target visit (i,u) that touches memory or
