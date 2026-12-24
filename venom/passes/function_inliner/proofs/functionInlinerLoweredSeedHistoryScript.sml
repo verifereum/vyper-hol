@@ -29,7 +29,7 @@ Theorem inl_completed_history_room:
   lower_budget_path F (D,lo,explicit,ctx) root h marks q /\
   root.bp_stack = [] /\
   root.bp_state.vs_fmp = root.bp_state.vs_initial_fmp /\
-  w2n root.bp_state.vs_initial_fmp + (2 ** 64 * 2 ** 64 + 2 ** 128) < 2 ** 254 /\
+  w2n root.bp_state.vs_initial_fmp + 2 ** 64 * 2 ** 64 < 2 ** 254 /\
   LENGTH root.bp_state.vs_call_ctx.cc_calldata < 2 ** 64 /\
   LENGTH root.bp_state.vs_outcomes < 2 ** 64 /\
   lower_history_pairs h pair /\
@@ -47,17 +47,14 @@ Proof
   mp_tac lower_budget_path_completed_peak >> asm_rewrite_tac[] >>
   strip_tac >> irule LESS_EQ_LESS_TRANS >>
   qexists_tac `w2n root.bp_state.vs_initial_fmp + 2 ** 64 * 2 ** 64` >>
-  asm_rewrite_tac[] >>
-  irule LESS_EQ_LESS_TRANS >>
-  qexists_tac `w2n root.bp_state.vs_initial_fmp + (2 ** 64 * 2 ** 64 + 2 ** 128)` >>
-  asm_rewrite_tac[] >> simp[]
+  asm_rewrite_tac[]
 QED
 
 Theorem inl_lowered_completed_history_room:
   lower_budget_path F (D,lo,explicit,ctx) root h marks q /\
   root.bp_stack = [] /\
   root.bp_state.vs_fmp = root.bp_state.vs_initial_fmp /\
-  w2n root.bp_state.vs_initial_fmp + (2 ** 64 * 2 ** 64 + 2 ** 128) < 2 ** 254 /\
+  w2n root.bp_state.vs_initial_fmp + 2 ** 64 * 2 ** 64 < 2 ** 254 /\
   LENGTH root.bp_state.vs_call_ctx.cc_calldata < 2 ** 64 /\
   LENGTH root.bp_state.vs_outcomes < 2 ** 64 /\
   lower_history_pairs h pair /\
@@ -78,7 +75,7 @@ Theorem inl_recorded_dalloca_room:
   lower_budget_path F (D,lo,explicit,ctx) root h marks q /\
   root.bp_stack = [] /\
   root.bp_state.vs_fmp = root.bp_state.vs_initial_fmp /\
-  w2n root.bp_state.vs_initial_fmp + (2 ** 64 * 2 ** 64 + 2 ** 128) < 2 ** 254 /\
+  w2n root.bp_state.vs_initial_fmp + 2 ** 64 * 2 ** 64 < 2 ** 254 /\
   LENGTH root.bp_state.vs_call_ctx.cc_calldata < 2 ** 64 /\
   LENGTH root.bp_state.vs_outcomes < 2 ** 64 /\
   MEM root.bp_fn ctx.ctx_functions /\ EVERY no_dret ctx.ctx_functions /\
@@ -244,7 +241,7 @@ Theorem inl_recorded_outside_decoder_room:
   lower_budget_path F (D,lo,explicit,ctx) root h marks q /\
   root.bp_stack = [] /\
   root.bp_state.vs_fmp = root.bp_state.vs_initial_fmp /\
-  w2n root.bp_state.vs_initial_fmp + (2 ** 64 * 2 ** 64 + 2 ** 128) < 2 ** 254 /\
+  w2n root.bp_state.vs_initial_fmp + 2 ** 64 * 2 ** 64 < 2 ** 254 /\
   LENGTH root.bp_state.vs_call_ctx.cc_calldata < 2 ** 64 /\
   LENGTH root.bp_state.vs_outcomes < 2 ** 64 /\
   MEM root.bp_fn ctx.ctx_functions /\ EVERY no_dret ctx.ctx_functions /\
