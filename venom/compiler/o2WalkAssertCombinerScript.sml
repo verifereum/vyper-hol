@@ -278,9 +278,12 @@ Proof
        (strip_assume_tac o SIMP_RULE (srw_ss()) [Excl "isPREFIX"])
        LIST_REL_MEM_IMP_R >>
      rename1 `MEM src fn.fn_blocks` >> qexists_tac `src` >>
-     qpat_assum `!j. MEM j b.bb_instructions ==> _`
-       (drule_then strip_assume_tac) >>
-     fs[Excl "isPREFIX"]) >>
+     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     TRY (sym_tac >> first_assum ACCEPT_TAC) >>
+     qpat_assum `i.inst_opcode = PHI` (fn opcode =>
+       qpat_assum `!j. MEM j b.bb_instructions ==> _`
+         (drule_then (mp_tac o PURE_REWRITE_RULE [opcode]))) >>
+     simp[NoAsms, Excl "isPREFIX"]) >>
   `!i. MEM i (fn_insts fn) /\ i.inst_opcode <> ASSERT ==> MEM i (fn_insts dst)` by
     (simp_tac bool_ss [fn_insts_def, fn_insts_blocks_MEM, PULL_EXISTS] >>
      rpt strip_tac >> drule_all LIST_REL_MEM_IMP >> simp[Excl "isPREFIX"] >> metis_tac[]) >>

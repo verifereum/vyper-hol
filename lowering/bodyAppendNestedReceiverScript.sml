@@ -6075,8 +6075,9 @@ Resume body_append_nested_frag_full[immutable_rhs]:
   append_nested_rhs_run_tac >>
   qmatch_asmsub_abbrev_tac
     `gas_outcome_full_mods F _ _ _ _ (bind (eval_expr cx e) (read_result cx)) _ rhsQ rhsR` >>
-  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all_path >> BETA_TAC >> rpt conj_tac
-  >~ [`storage_trace_frame (bind _ _)`]
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all_path >> BETA_TAC >>
+  rpt conj_tac
+  >~ [`storage_trace_frame (bind _ _) (* g *)`]
   >- simp[storage_trace_frame_bind,evaluate_storage_trace_frame,storage_trace_frame_read_result]
   >~ [`storage_trace_frame _`]
   >- (gen_tac >>
@@ -6085,9 +6086,9 @@ Resume body_append_nested_frag_full[immutable_rhs]:
       irule append_conditional_cont_frame)
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
   >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_bind_value >>
-      goal_assum (drule_at Any) >> simp[])
-  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_error_value >> simp[]) >>
+      goal_assum (drule_at Any) >> simp[]) >>
+  TRY (rpt gen_tac >> disch_tac >>
+       irule gasExemptCertModsTheory.gas_exempt_cert_mods_error_value >> simp[]) >>
   qexists_tac `\H res ee G tn t. rhsQ H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []` >>
   reverse conj_tac
   >- (irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>

@@ -17722,8 +17722,10 @@ Resume tuple_widened_nested_write_kept[normalized]:
         (drule_then assume_tac) >>
       qpat_assum `!aid entry. FLOOKUP norm_state.vs_allocas aid = SOME entry ==> _`
         (drule_then ACCEPT_TAC)) >>
+   `sp.vs_alloca_next <= q.vs_alloca_next` by
+     (irule LESS_EQ_TRANS >> qexists_tac `norm_state.vs_alloca_next` >>
+      conj_tac >> first_assum ACCEPT_TAC) >>
    rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-   >~ [`sp.vs_alloca_next <= q.vs_alloca_next (* g *)`] >- decide_tac
    >~ [`!x. not_fresh_at place_cs x ==> lookup_var x q = lookup_var x sp /\
                  FLOOKUP Gq x = FLOOKUP Gp x /\ op_taint tq (Var x) = op_taint tp (Var x) (* g *)`] >-
      (qx_gen_tac `old_var` >> disch_tac >>
@@ -18137,7 +18139,14 @@ Resume tuple_assign_widened_with_immutable_paths[immutable_head]:
        (qspec_then `(msrc,id)` mp_tac) >>
      simp[vyperSubscriptOverlapTheory.accesses_stmt_def,
           vyperSubscriptOverlapTheory.accesses_atarget_def]) >>
-  drule_all tuple_immutable_head_target_kept >> disch_then (qspec_then `PG` assume_tac) >>
+  mp_tac (Q.INST
+    [`bt` |-> `head`, `es` |-> `src`, `ty` |-> `EL i dtys`,
+     `tv` |-> `EL i dtvs`, `sa` |-> `c`, `sb` |-> `place_cs`,
+     `shadow_sa` |-> `sh`, `shadow_sb` |-> `shadow_place_cs`,
+     `r` |-> `place_result`]
+    tuple_immutable_head_target_kept) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then assume_tac >>
   simp_tac bool_ss [Abbr `stmtR`] >>
   irule tupleWidenedStoreBindTheory.tuple_target_write_bind_mods >>
   qpat_assum `gas_outcome_full_mods F _ _ _ _ (eval_target_place cx head) _ _ _`

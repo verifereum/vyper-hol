@@ -3244,7 +3244,11 @@ Resume focus_native_cut_live_level[child]:
   `FLOOKUP acts ((e,(EL q xs).inst_id)::a) =
      SOME (csf,ctf,e,child_entry,child_order,child_res,child_rest)` by
     (qpat_assum `FLOOKUP acts ((e,_)::a) = SOME _` mp_tac >> simp[Abbr `c`]) >>
-  drule_all (BETA_RULE (REWRITE_RULE [LET_THM] focus_native_open_child_step)) >>
+  qhdtm_assum `dft_focus_packet_rel` (fn rel =>
+    drule_all (MATCH_MP
+      (PURE_ONCE_REWRITE_RULE [GSYM AND_IMP_INTRO]
+        (BETA_RULE (PURE_REWRITE_RULE [LET_THM] (SPEC_ALL focus_native_open_child_step))))
+      rel)) >>
   qpat_assum `Abbrev (c = _)` (fn th =>
     once_rewrite_tac [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
   strip_tac >>
