@@ -3407,6 +3407,23 @@ Proof
   cheat
 QED
 
+(* The premises of the text above, less its equation for out. *)
+val inliner_output_inputs =
+  list_mk_conj (tl (strip_conj (#1 (dest_imp
+    (snd (strip_forall (concl o2_inliner_output_reachable_wf)))))))
+
+(* No run hypothesis.  Readers: o2_inliner_output_allocas_fit, which asks the
+   shape of the output.  Supplier: the text of the same name in
+   o2InlinerOutput at the guard lane's scratch head 378602c98d, proved there;
+   the import replaces it. *)
+Theorem o2_inliner_output_shape:
+  !C threshold P W.
+    ^inliner_output_inputs ==>
+    inliner_shape_ok_at ShapeO2 (function_inliner_ctx threshold C)
+Proof
+  cheat
+QED
+
 (* ===== Stage inputs ===== *)
 
 (* The walk-input scratch's o2_lowered_walk_input (o2WalkInputStatements at
@@ -3840,7 +3857,38 @@ Proof
   cheat
 QED
 
-(* Owed: from one ALLOCA (o2_inliner_output_frontier_bound,
+(* Reader: raw_reachable_entry_no_allocas, since the shape gives its clauses
+   on reachable_ctx only.  Supplier: raw_reachable_call_path
+   (functionInlinerSiteInv, [local]) and
+   fcg_analyze_reachable_complete_proof, as inside frame_reachable_inliner_ctx
+   but from raw_reachable, so with no memory invariant. *)
+Theorem raw_reachable_inliner_ctx:
+  !C vs fn inst s.
+    ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
+    raw_reachable vs C fn inst s ==>
+    MEM fn (functionInlinerContract$reachable_ctx C).ctx_functions
+Proof
+  cheat
+QED
+
+(* Reader: o2_inliner_output_allocas_fit.  Supplier: raw_reachable_inliner_ctx,
+   first_block_no_preds and first_block_no_phi of the O2 shape,
+   o1_initial_state_ok, setup_callee_allocation_frame, and
+   step_inst_invoke_alloca_fields. *)
+Theorem raw_reachable_entry_no_allocas:
+  !C vs fn inst s bb i.
+    inliner_shape_ok_at ShapeO2 C /\ o1_run_state_ok vs /\
+    raw_reachable vs C fn inst s /\ entry_block fn = SOME bb /\
+    s.vs_current_bb = bb.bb_label /\
+    s.vs_inst_idx = phi_prefix_length bb.bb_instructions /\
+    MEM i (fn_insts fn) /\ i.inst_opcode = ALLOCA ==>
+    FLOOKUP s.vs_allocas i.inst_id = NONE
+Proof
+  cheat
+QED
+
+(* Owed: raw_reachable_entry_no_allocas at the entry position, then from one
+   ALLOCA (o2_inliner_output_frontier_bound,
    o2_inliner_output_fresh_alloca_below_initial_fmp) to the entry frame and 32
    bytes per DLOAD.  No cut. *)
 Theorem o2_inliner_output_allocas_fit:
@@ -3897,12 +3945,14 @@ QED
 (* The room rows of o2_pre_walk_upto_F at the inliner's output, before the
    n-th gas reading, with the pointer clause in the scoped form.  The whole run
    is n = SUC (LENGTH vs.vs_gas_readings).  The static frame row has no cut.
-   The code rows are o2_pre_walk_stage_code's. *)
+   The code rows are o2_pre_walk_stage_code's, which asks the count bound at u2;
+   the caller has it in lowered_pair_facts. *)
 Theorem o2_pre_walk_stage_inputs:
   !deploy mods exps rp runtime_bc unit layouts addr art threshold
    u1 s1 u2 s2 u3 s3 u4 s4 D lo n vs.
     ^lowering_premises /\ ^pre_inline_runs /\
     run_pipeline_stage rp (PS_InlineFunctions threshold) u3 s3 = SOME (u4,s4) /\
+    ^(inst_count_bound ``u2.cu_context``) /\
     dead_wf D /\ o1_run_state_ok vs /\
     o1SafeUpto$o1_safe_upto D lo n unit.cu_context vs /\
     ^(output_room ``u4.cu_context``) /\ ^start_bounds ==>
