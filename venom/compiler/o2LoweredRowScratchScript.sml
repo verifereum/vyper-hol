@@ -19,6 +19,12 @@ Ancestors
   o2FmpHandoffDynSep o2FmpHandoffFrame decodeAbortDefs decodeStopReach
   o2LateRow invokeCopyFwdCommonDefs o2DynSepGuards o2DynSepComposeScratch
   o2RunKeepBoundary midRu45Steps midRu45Blocks midRu45Runs
+  o2RunRemoveUnusedKeep o2RemoveUnusedKeepOrder midRu45Padding
+  o2RunAssignElim o2Keep2Step o2RemoveUnusedKeepShape removeUnusedCorrectnessProofs
+  removeUnusedDefs venomFnInstsProofs contextCodegenRelProps gasEventsFuel gasCount
+  venomExecProofs venomExecProps venomInstProps rich_list arithmetic
+  dftGasFromListTraceNames stateEquiv o1ContractSue cfgTransformProps
+  removeUnusedProofs removeUnusedGasProofs stateFrame
 
 (* ===== The rows, spelt over landed definitions ===== *)
 
@@ -1747,6 +1753,513 @@ val paired_visit = ``
        TAKE (LENGTH pre) (gas_events_blocks k X f s) = pre) /\
   v.vs_gas_readings = DROP (LENGTH pre) s.vs_gas_readings /\
   u.vs_gas_readings = DROP (LENGTH (FILTER (\e. ~^removed_by e) pre)) rs``;
+
+val ru_kept = ``\i. MEM i (fn_insts fn')``;
+val ru_del_eq = ``del = (\e. FST e = fn.fn_name /\ ~?j. MEM j (fn_insts fn') /\ j.inst_id = SND e)``;
+val ru_pre = ``wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+  fn_entry_state fn root /\ MEM fn C.ctx_functions /\
+  fn' = remove_unused_function_with remove_unused_keep_alloca_op fn /\
+  ctx_agree R C D /\ fn_calls_within R fn /\ ~R fn.fn_name /\ ^ru_del_eq``;
+
+Triviality ru_visit_next_reachable:
+  wf_function fn /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME i /\
+  frame_reach C fn root i s /\ ~is_terminator i.inst_opcode /\
+  step_inst fuel C i s = OK u ==>
+  ?j. get_instruction bb (SUC s.vs_inst_idx) = SOME j /\
+      frame_reach C fn root j (u with vs_inst_idx := SUC s.vs_inst_idx) /\
+      lookup_block u.vs_current_bb fn.fn_blocks = SOME bb
+Proof
+  strip_tac >>
+  `u.vs_current_bb = s.vs_current_bb` by metis_tac[venomInstPropsTheory.step_preserves_control_flow] >>
+  `bb_well_formed bb` by metis_tac[venomExecProofsTheory.lookup_block_MEM,venomExecProofsTheory.wf_function_bb_well_formed] >>
+  `SUC s.vs_inst_idx < LENGTH bb.bb_instructions` by
+    (fs[get_instruction_def] >> metis_tac[venomExecPropsTheory.non_terminator_not_last]) >>
+  qexists_tac `EL (SUC s.vs_inst_idx) bb.bb_instructions` >>
+  simp[get_instruction_def] >>
+  irule (cj 2 frame_reach_rules) >>
+  conj_tac >- (irule contextCodegenRelPropsTheory.lookup_instruction_active >> qexists_tac `bb` >> simp[get_instruction_def]) >>
+  qexistsl_tac [`fuel`,`i`] >> simp[]
+QED
+
+Triviality ru_visit_drop_head:
+  get_instruction bb k = SOME i ==>
+  DROP k bb.bb_instructions = i::DROP (SUC k) bb.bb_instructions
+Proof
+  simp[get_instruction_def,DROP_CONS_EL]
+QED
+
+Triviality ru_trace_step_empty:
+  o2DynRootsDefs$frame_visits path (dftGasFromListTraceDefs$trace_step path depth fuel ctx fn inst s) = []
+Proof
+  simp[frame_visits_def,FILTER_EQ_NIL,EVERY_MEM,pairTheory.FORALL_PROD] >>
+  rpt strip_tac >>
+  drule_then mp_tac (SIMP_RULE bool_ss [EVERY_MEM]
+    (cj 1 dftGasFromListTraceNamesTheory.trace_regions)) >>
+  simp[dftGasFromListTraceNamesTheory.frame_not_below_self]
+QED
+
+fun ru_block_visits ctx func bb s = ``o2DynRootsDefs$frame_visits []
+  (dftGasFromListTraceDefs$trace_block [] depth fuel ^ctx ^func ^bb ^s)``;
+val ru_source_block = ru_block_visits ``C:venom_context`` ``fn:ir_function`` ``bb:basic_block`` s;
+val ru_target_block = ru_block_visits ``D:venom_context`` ``fn':ir_function`` ``bb':basic_block`` t;
+(* For each padded target visit, the source event prefix is the events
+   before the matching visit. The prefix can extend through its own step
+   at any larger fuel. *)
+Triviality ru_trace_block_cons:
+  get_instruction bb s.vs_inst_idx = SOME i ==>
+  o2DynRootsDefs$frame_visits [] (dftGasFromListTraceDefs$trace_block [] depth fuel C fn bb s) =
+    (([],depth,i.inst_id),fn,i,s) ::
+    (case step_inst fuel C i s of OK u =>
+       if is_terminator i.inst_opcode then [] else
+       o2DynRootsDefs$frame_visits [] (dftGasFromListTraceDefs$trace_block [] depth fuel C fn bb
+          (u with vs_inst_idx := SUC s.vs_inst_idx))
+     | _ => [])
+Proof
+  strip_tac >> drule dftGasFromListTraceDefsTheory.trace_block_visit >>
+  disch_then (fn th => ONCE_REWRITE_TAC[th]) >>
+  simp[frame_visits_def,FILTER_APPEND_DISTRIB,REWRITE_RULE[frame_visits_def] ru_trace_step_empty] >>
+  Cases_on `step_inst fuel C i s` >> simp[frame_visits_def] >>
+  Cases_on `is_terminator i.inst_opcode` >> simp[]
+QED
+
+Triviality ru_padded_block_visits:
+  !s t i tail.
+    ^ru_pre /\
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    get_instruction bb s.vs_inst_idx = SOME i /\ frame_reach C fn root i s /\
+    ctx_labels_bound C s.vs_labels /\
+    DROP t.vs_inst_idx bb'.bb_instructions = FILTER ^ru_kept (DROP s.vs_inst_idx bb.bb_instructions) /\
+    keep2_state_agrees fn fn' s t /\
+    gas_event_pad del (gas_events_block fuel C fn.fn_name bb s ++ tail)
+      s.vs_gas_readings t.vs_gas_readings ==>
+    !e j w. MEM (e,fn',j,w) ^ru_target_block ==>
+      ?d v pre extra.
+        MEM (d,fn,j,v) ^ru_source_block /\ keep2_state_agrees fn fn' v w /\
+        gas_events_block fuel C fn.fn_name bb s = pre ++ extra /\
+        v.vs_gas_readings = DROP (LENGTH pre) s.vs_gas_readings /\
+        w.vs_gas_readings = DROP (LENGTH (FILTER (\e. ~del e) pre)) t.vs_gas_readings /\
+        (!k. ?l. isPREFIX (pre ++ gas_events_step k C fn.fn_name j v)
+                      (gas_events_block l C fn.fn_name bb s))
+Proof
+  measureInduct_on `LENGTH bb.bb_instructions - s.vs_inst_idx` >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `v = s.vs_inst_idx` SUBST_ALL_TAC >>
+  rpt gen_tac >>
+  disch_then (map_every ASSUME_TAC o List.concat o map CONJUNCTS o CONJUNCTS) >>
+  `fn'.fn_name = fn.fn_name` by metis_tac[ru_function_fn_name] >>
+  `ctx_agree R C C` by metis_tac[ctx_agree_def] >>
+  `MEM i (fn_insts fn)` by (fs[get_instruction_def] >> metis_tac[lookup_block_MEM,MEM_fn_insts,EL_MEM]) >>
+  `inst_calls_within R i` by fs[fn_calls_within_def,EVERY_MEM] >>
+  `DROP s.vs_inst_idx bb.bb_instructions = i::DROP (SUC s.vs_inst_idx) bb.bb_instructions` by metis_tac[ru_visit_drop_head] >>
+  `gas_events_block fuel C fn.fn_name bb s =
+    gas_events_step fuel C fn.fn_name i s ++
+    (case step_inst fuel C i s of OK z =>
+      if is_terminator i.inst_opcode then []
+      else gas_events_block fuel C fn.fn_name bb (z with vs_inst_idx := SUC s.vs_inst_idx)
+     | _ => [])` by metis_tac[gas_events_block_at] >>
+  rpt gen_tac >> disch_tac >>
+  Cases_on `MEM i (fn_insts fn')`
+  >- suspend "kept"
+  >> suspend "deleted"
+QED
+
+Resume ru_padded_block_visits[kept]:
+  `DROP t.vs_inst_idx bb'.bb_instructions = i::FILTER ^ru_kept (DROP (SUC s.vs_inst_idx) bb.bb_instructions)` by
+    (qpat_assum `DROP t.vs_inst_idx _ = _` mp_tac >>
+     qpat_assum `DROP s.vs_inst_idx _ = _` (fn th => PURE_REWRITE_TAC [th]) >> simp[]) >>
+  `get_instruction bb' t.vs_inst_idx = SOME i` by metis_tac[ru_get_drop] >>
+  `DROP (SUC t.vs_inst_idx) bb'.bb_instructions = FILTER ^ru_kept (DROP (SUC s.vs_inst_idx) bb.bb_instructions)` by
+    metis_tac[ru_visit_drop_head,CONS_11] >>
+  qpat_x_assum `fn' = remove_unused_function_with _ _` (ASSUME_TAC o ONCE_REWRITE_RULE [GSYM markerTheory.Abbrev_def]) >>
+  qpat_x_assum `del = _` (ASSUME_TAC o ONCE_REWRITE_RULE [GSYM markerTheory.Abbrev_def]) >>
+  `^ru_source_block = (([],depth,i.inst_id),fn,i,s)::(case step_inst fuel C i s of OK u =>
+     if is_terminator i.inst_opcode then [] else
+       o2DynRootsDefs$frame_visits [] (dftGasFromListTraceDefs$trace_block [] depth fuel C fn bb
+         (u with vs_inst_idx := SUC s.vs_inst_idx)) | _ => [])` by
+    simp[ru_trace_block_cons] >>
+  `^ru_target_block = (([],depth,i.inst_id),fn',i,t)::(case step_inst fuel D i t of OK u =>
+     if is_terminator i.inst_opcode then [] else
+       o2DynRootsDefs$frame_visits [] (dftGasFromListTraceDefs$trace_block [] depth fuel D fn' bb'
+         (u with vs_inst_idx := SUC t.vs_inst_idx)) | _ => [])` by
+    simp[ru_trace_block_cons] >>
+  qpat_assum `^ru_target_block = _` (fn th =>
+    qpat_x_assum `MEM (e,fn',j,w) _` (mp_tac o PURE_REWRITE_RULE [th])) >>
+  simp_tac (srw_ss()) [] >> strip_tac
+  >- (gvs[] >>
+      `!k. ?l. isPREFIX (gas_events_step k C fn.fn_name i s) (gas_events_block l C fn.fn_name bb s)` by
+        (gen_tac >> qexists_tac `k` >> simp[Once gas_events_block_def,IS_PREFIX_APPEND]) >>
+      qexistsl_tac [`([],depth,i.inst_id)`,`s`,`[]`,
+         `gas_events_block fuel C fn.fn_name bb s`] >>
+      simp[ru_trace_block_cons] >> fs[]) >>
+  qabbrev_tac `rest = (case step_inst fuel C i s of OK z =>
+      if is_terminator i.inst_opcode then []
+      else gas_events_block fuel C fn.fn_name bb (z with vs_inst_idx := SUC s.vs_inst_idx)
+     | _ => []) ++ tail` >>
+  `gas_event_pad del (gas_events_step fuel C fn.fn_name i s ++ rest)
+    s.vs_gas_readings t.vs_gas_readings` by
+    (qpat_assum `gas_event_pad del (gas_events_block _ _ _ _ _ ++ _) _ _` mp_tac >>
+     qpat_assum `gas_events_block fuel C fn.fn_name bb s = _` (fn th => PURE_REWRITE_TAC [th]) >>
+     simp[Abbr `rest`,APPEND_ASSOC]) >>
+  `EVERY (\e. ~del e) (gas_events_step fuel C fn.fn_name i s)` by
+    (irule ru45_kept_events >> fs[] >> metis_tac[]) >>
+  `FILTER (\e. ~del e) (gas_events_step fuel C fn.fn_name i s) = gas_events_step fuel C fn.fn_name i s` by
+    simp[FILTER_EQ_ID] >>
+  `gas_events_step fuel D fn.fn_name i t = gas_events_step fuel C fn.fn_name i s /\
+    keep2_result_rel fn fn' (step_inst fuel C i s) (step_inst fuel D i t) /\
+    lift_result (\u v. gas_event_pad del rest u.vs_gas_readings v.vs_gas_readings)
+                (\u v. gas_event_pad del rest u.vs_gas_readings v.vs_gas_readings)
+                (\u v. gas_event_pad del rest u.vs_gas_readings v.vs_gas_readings)
+      (step_inst fuel C i s) (step_inst fuel D i t)` by
+    (irule ru45_kept_step >> fs[] >> metis_tac[]) >>
+  Cases_on `step_inst fuel C i s` >> Cases_on `step_inst fuel D i t` >>
+  fs[keep2_result_rel_def,lift_result_def,Abbr`rest`,FILTER_APPEND] >>
+  rename1 `step_inst fuel C i s = OK u` >> rename1 `step_inst fuel D i t = OK v` >>
+  Cases_on `is_terminator i.inst_opcode` >> fs[] >>
+  drule_all ru_visit_next_reachable >>
+  disch_then (qx_choose_then `i1` strip_assume_tac) >>
+  qabbrev_tac `u1 = u with vs_inst_idx := SUC s.vs_inst_idx` >>
+  qabbrev_tac `v1 = v with vs_inst_idx := SUC t.vs_inst_idx` >>
+  `keep2_state_agrees fn fn' u1 v1` by metis_tac[ru_keep2_idx,markerTheory.Abbrev_def] >>
+  `DROP v1.vs_inst_idx bb'.bb_instructions = FILTER ^ru_kept (DROP u1.vs_inst_idx bb.bb_instructions)` by simp[Abbr`u1`,Abbr`v1`] >>
+  `gas_event_pad del (gas_events_block fuel C fn.fn_name bb u1 ++ tail) u1.vs_gas_readings v1.vs_gas_readings` by
+    simp[Abbr`u1`,Abbr`v1`] >>
+  `ctx_labels_bound C u1.vs_labels` by (simp[Abbr`u1`] >> metis_tac[ctx_labels_bound_step]) >>
+  qpat_x_assum `!y. _ ==> !s. _` (qspec_then `SUC s.vs_inst_idx` mp_tac) >>
+  impl_tac >- (fs[get_instruction_def] >> decide_tac) >>
+  disch_then (qspec_then `u1` mp_tac) >>
+  impl_tac >- simp[Abbr`u1`] >>
+  disch_then (qspecl_then [`v1`,`i1`,`tail`] mp_tac) >>
+  impl_tac >- simp[ETA_THM,Abbr`u1`,Abbr`v1`] >>
+  disch_then (qspecl_then [`e`,`j`,`w`] mp_tac) >>
+  impl_tac >- fs[Abbr`v1`] >>
+  disch_then (qx_choosel_then [`d`,`z`,`pre`,`extra`] strip_assume_tac) >>
+  qexistsl_tac [`d`,`z`,`gas_events_step fuel C fn.fn_name i s ++ pre`,`extra`] >>
+  `u1.vs_gas_readings = DROP (LENGTH (gas_events_step fuel C fn.fn_name i s)) s.vs_gas_readings /\
+    v1.vs_gas_readings = DROP (LENGTH (gas_events_step fuel C fn.fn_name i s)) t.vs_gas_readings` by
+    (mp_tac (Q.SPECL [`fuel`,`C`,`i`,`s`] (cj 1 gas_count_suffix)) >>
+     mp_tac (Q.SPECL [`fuel`,`D`,`i`,`t`] (cj 1 gas_count_suffix)) >>
+     simp[gas_count_suffix_def,gas_events_length,Abbr`u1`,Abbr`v1`] >>
+     metis_tac[cj 1 gas_events_length]) >>
+  simp[Abbr`u1`,FILTER_APPEND,LENGTH_APPEND,DROP_DROP_T,ADD_COMM,APPEND_ASSOC] >>
+  gen_tac >> first_x_assum (qspec_then `k` strip_assume_tac) >>
+  qexists_tac `MAX fuel l` >>
+  `step_inst (MAX fuel l) C i s = OK u /\
+   gas_events_step (MAX fuel l) C fn.fn_name i s = gas_events_step fuel C fn.fn_name i s` by
+    (mp_tac (Q.SPECL [`fuel`,`C`,`fn.fn_name`,`i`,`s`,`MAX fuel l`]
+       (cj 1 gasEventsFuelTheory.gas_events_fuel_extension)) >> simp[]) >>
+  simp[Once gas_events_block_def,APPEND_ASSOC] >>
+  fs[IS_PREFIX_APPEND] >>
+  mp_tac (Q.SPECL [`l`,`C`,`fn.fn_name`,`bb`,`u with vs_inst_idx := SUC s.vs_inst_idx`,`MAX fuel l`]
+    (cj 2 gasEventsFuelTheory.gas_events_fuel_extension)) >> simp[] >>
+  disch_then (qx_choose_then `more` strip_assume_tac o CONJUNCT1) >>
+  qexists_tac `l' ++ more` >> simp[APPEND_ASSOC]
+QED
+
+Resume ru_padded_block_visits[deleted]:
+  `~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE` by
+    metis_tac[ru45_deleted_total] >>
+  `?u. step_inst fuel C i s = OK u` by metis_tac[ru45_deleted_total] >>
+  `keep2_state_agrees fn fn' u t` by
+    (irule ru_deleted_ok_state >> qexistsl_tac [`C`,`fuel`,`i`,`s`] >>
+     simp[] >> metis_tac[ru45_deleted_total,ru_deleted_outputs]) >>
+  `FILTER (\e. ~del e) (gas_events_step fuel C fn.fn_name i s) = []` by
+    (irule ru45_deleted_events >> fs[] >> metis_tac[]) >>
+  drule_all ru_visit_next_reachable >>
+  disch_then (qx_choose_then `i1` strip_assume_tac) >>
+  qabbrev_tac `u1 = u with vs_inst_idx := SUC s.vs_inst_idx` >>
+  `keep2_state_agrees fn fn' u1 t` by
+    (qpat_assum `keep2_state_agrees fn fn' u t`
+       (mp_tac o Q.INST [`a` |-> `SUC s.vs_inst_idx`,`b` |-> `t.vs_inst_idx`] o MATCH_MP ru_keep2_idx) >>
+     simp[Abbr `u1`,venom_state_component_equality]) >>
+  `DROP t.vs_inst_idx bb'.bb_instructions = FILTER ^ru_kept (DROP u1.vs_inst_idx bb.bb_instructions)` by
+    (qpat_assum `DROP t.vs_inst_idx _ = _` mp_tac >>
+     qpat_assum `DROP s.vs_inst_idx _ = _` (fn th => PURE_REWRITE_TAC [th]) >> simp[Abbr `u1`]) >>
+  `gas_events_block fuel C fn.fn_name bb s = gas_events_step fuel C fn.fn_name i s ++ gas_events_block fuel C fn.fn_name bb u1` by
+    simp[Abbr `u1`] >>
+  `u1.vs_gas_readings = DROP (LENGTH (gas_events_step fuel C fn.fn_name i s)) s.vs_gas_readings` by
+    (mp_tac (Q.SPECL [`fuel`,`C`,`i`,`s`] (cj 1 gas_count_suffix)) >>
+     simp[gas_count_suffix_def,gas_events_length,Abbr `u1`]) >>
+  `gas_event_pad del (gas_events_step fuel C fn.fn_name i s ++ (gas_events_block fuel C fn.fn_name bb u1 ++ tail)) s.vs_gas_readings t.vs_gas_readings` by
+    metis_tac[APPEND_ASSOC] >>
+  `gas_event_pad del (gas_events_block fuel C fn.fn_name bb u1 ++ tail) u1.vs_gas_readings t.vs_gas_readings` by
+    (qpat_assum `gas_event_pad del (gas_events_step _ _ _ _ _ ++ _) _ _`
+       (mp_tac o MATCH_MP (iffLR (SPEC_ALL gas_event_pad_append))) >>
+     qpat_assum `FILTER _ (gas_events_step _ _ _ _ _) = []` (fn th => PURE_REWRITE_TAC [th]) >>
+     qpat_assum `u1.vs_gas_readings = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+     simp_tac std_ss [LENGTH,DROP_0]) >>
+  `ctx_labels_bound C u1.vs_labels` by (simp[Abbr `u1`] >> metis_tac[ctx_labels_bound_step]) >>
+  qpat_x_assum `fn' = remove_unused_function_with _ _` (ASSUME_TAC o ONCE_REWRITE_RULE [GSYM markerTheory.Abbrev_def]) >>
+  qpat_x_assum `del = _` (ASSUME_TAC o ONCE_REWRITE_RULE [GSYM markerTheory.Abbrev_def]) >>
+  qpat_x_assum `!y. _ ==> !s. _` (qspec_then `SUC s.vs_inst_idx` mp_tac) >>
+  impl_tac >- (fs[get_instruction_def] >> decide_tac) >>
+  disch_then (qspec_then `u1` mp_tac) >>
+  impl_tac >- simp[Abbr `u1`] >>
+  disch_then (qspecl_then [`t`,`i1`,`tail`] mp_tac) >>
+  impl_tac >- (simp[ETA_THM,Abbr `u1`]) >>
+  disch_then (qspecl_then [`e`,`j`,`w`] mp_tac) >> asm_rewrite_tac[] >>
+  disch_then (qx_choosel_then [`d`,`z`,`pre`,`extra`] strip_assume_tac) >>
+  qexistsl_tac [`d`,`z`,`gas_events_step fuel C fn.fn_name i s ++ pre`,`extra`] >>
+  `^ru_source_block =
+    (([],depth,i.inst_id),fn,i,s)::o2DynRootsDefs$frame_visits []
+       (dftGasFromListTraceDefs$trace_block [] depth fuel C fn bb (u with vs_inst_idx := SUC s.vs_inst_idx))` by
+    (mp_tac (Q.INST [`C` |-> `C`,`fn` |-> `fn`,`fuel` |-> `fuel`,`depth` |-> `depth`,
+      `bb` |-> `bb`,`s` |-> `s`,`i` |-> `i`] ru_trace_block_cons) >> simp[Abbr `u1`]) >>
+  fs[FILTER_APPEND,DROP_DROP_T,ADD_COMM,APPEND_ASSOC] >>
+  gen_tac >> first_x_assum (qspec_then `k` strip_assume_tac) >>
+  qexists_tac `MAX fuel l` >>
+  `step_inst (MAX fuel l) C i s = OK u /\
+   gas_events_step (MAX fuel l) C fn.fn_name i s = gas_events_step fuel C fn.fn_name i s` by
+    (mp_tac (Q.SPECL [`fuel`,`C`,`fn.fn_name`,`i`,`s`,`MAX fuel l`]
+       (cj 1 gasEventsFuelTheory.gas_events_fuel_extension)) >> simp[]) >>
+  simp[Once gas_events_block_def,APPEND_ASSOC] >>
+  fs[IS_PREFIX_APPEND] >>
+  mp_tac (Q.SPECL [`l`,`C`,`fn.fn_name`,`bb`,`u with vs_inst_idx := SUC s.vs_inst_idx`,`MAX fuel l`]
+    (cj 2 gasEventsFuelTheory.gas_events_fuel_extension)) >> simp[] >>
+  disch_then (qx_choose_then `more` strip_assume_tac o CONJUNCT1) >>
+  qexists_tac `l' ++ more` >> simp[APPEND_ASSOC]
+QED
+
+Finalise ru_padded_block_visits
+
+
+Triviality ru_trace_blocks_enter:
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  eval_phis s bb.bb_instructions = OK sp /\
+  u = sp with vs_inst_idx := phi_prefix_length bb.bb_instructions ==>
+  o2DynRootsDefs$frame_visits [] (dftGasFromListTraceDefs$trace_blocks [] depth (SUC fuel) C fn s) =
+    o2DynRootsDefs$frame_visits [] (dftGasFromListTraceDefs$trace_block [] (SUC depth) fuel C fn bb u) ++
+    (case exec_block fuel C bb u of OK z => if z.vs_halted then [] else
+       o2DynRootsDefs$frame_visits [] (dftGasFromListTraceDefs$trace_blocks [] (SUC depth) fuel C fn z) | _ => [])
+Proof
+  strip_tac >> gvs[] >>
+  simp[Once dftGasFromListTraceDefsTheory.trace_defs,frame_visits_def,FILTER_APPEND_DISTRIB] >>
+  Cases_on `exec_block fuel C bb (sp with vs_inst_idx := phi_prefix_length bb.bb_instructions)` >> simp[] >>
+  rename1 `exec_block _ _ _ _ = OK z` >> Cases_on `z.vs_halted` >> simp[]
+QED
+
+val ru_entry_ok = ``(!bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
+  ?sp. eval_phis s bb.bb_instructions = OK sp) /\
+  (!i u. enters_block fn s u /\ active_inst fn i u ==> frame_reach C fn root i u)``;
+
+fun ru_run_visits ctx func fuel depth st = ``o2DynRootsDefs$frame_visits []
+  (dftGasFromListTraceDefs$trace_blocks [] ^depth ^fuel ^ctx ^func ^st)``;
+val ru_source_run = ru_run_visits ``C:venom_context`` ``fn:ir_function`` ``fuel:num`` ``depth:num`` s;
+val ru_target_run = ru_run_visits ``D:venom_context`` ``fn':ir_function`` ``fuel:num`` ``depth:num`` t;
+
+Triviality ru_padded_run_visits:
+  !fuel s t depth.
+    ^ru_pre /\ ^ru_entry_ok /\ ctx_labels_bound C s.vs_labels /\
+    keep2_state_agrees fn fn' s t /\
+    gas_event_pad del (gas_events_blocks fuel C fn s) s.vs_gas_readings t.vs_gas_readings ==>
+    !e j w. MEM (e,fn',j,w) ^ru_target_run ==>
+      ?d z pre extra.
+        MEM (d,fn,j,z) ^ru_source_run /\ keep2_state_agrees fn fn' z w /\
+        gas_events_blocks fuel C fn s = pre ++ extra /\
+        z.vs_gas_readings = DROP (LENGTH pre) s.vs_gas_readings /\
+        w.vs_gas_readings = DROP (LENGTH (FILTER (\e. ~del e) pre)) t.vs_gas_readings /\
+        (!k. ?l. isPREFIX (pre ++ gas_events_step k C fn.fn_name j z)
+                      (gas_events_blocks l C fn s))
+Proof
+  Induct >- simp[frame_visits_def,dftGasFromListTraceDefsTheory.trace_blocks_zero] >>
+  rpt gen_tac >> disch_then (map_every ASSUME_TAC o List.concat o map CONJUNCTS o CONJUNCTS) >>
+  `s.vs_current_bb = t.vs_current_bb` by fs[keep2_state_lookup] >>
+  Cases_on `lookup_block s.vs_current_bb fn.fn_blocks`
+  >- (`lookup_block t.vs_current_bb fn'.fn_blocks = NONE` by
+        (fs[lookup_block_NONE,GSYM fn_labels_def] >> metis_tac[ru_function_labels]) >>
+      simp[Once dftGasFromListTraceDefsTheory.trace_defs,frame_visits_def]) >>
+  rename1 `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` >>
+  `MEM bb fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  drule_all ru_lookup_block_filter >> strip_tac >>
+  rename1 `lookup_block s.vs_current_bb fn'.fn_blocks = SOME bb'` >>
+  `lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb'` by metis_tac[] >>
+  `?sp. eval_phis s bb.bb_instructions = OK sp` by metis_tac[] >>
+  `!i j. i < j /\ j < LENGTH bb.bb_instructions /\
+      (EL j bb.bb_instructions).inst_opcode = PHI ==> (EL i bb.bb_instructions).inst_opcode = PHI` by
+    metis_tac[remove_unused_wf_phi_prefix] >>
+  `?tp. eval_phis t bb'.bb_instructions = OK tp /\ keep2_state_agrees fn fn' sp tp` by
+    (qpat_assum `bb'.bb_instructions = _` (fn th => PURE_REWRITE_TAC [th]) >>
+     irule ru_phi_filter >>
+     `EVERY (\i. MEM i (fn_insts fn)) bb.bb_instructions` by
+       (simp[EVERY_MEM] >> metis_tac[MEM_fn_insts]) >>
+     `!i v. MEM i bb.bb_instructions /\ ~MEM i (fn_insts fn') /\ MEM v i.inst_outputs ==>
+        ~MEM v (fn_ir_vars fn')` by metis_tac[MEM_fn_insts,ru_deleted_outputs] >>
+     metis_tac[]) >>
+  qabbrev_tac `u = sp with vs_inst_idx := phi_prefix_length bb.bb_instructions` >>
+  qabbrev_tac `v = tp with vs_inst_idx := phi_prefix_length bb'.bb_instructions` >>
+  `DROP v.vs_inst_idx bb'.bb_instructions = FILTER ^ru_kept (DROP u.vs_inst_idx bb.bb_instructions)` by
+    (simp_tac (srw_ss()) [Abbr `u`,Abbr `v`] >>
+     qpat_assum `bb'.bb_instructions = _` (fn th => PURE_REWRITE_TAC [th]) >>
+     irule ru_phi_suffix_filter >> metis_tac[]) >>
+  `keep2_state_agrees fn fn' u v` by
+    (simp_tac std_ss [Abbr `u`,Abbr `v`] >> metis_tac[ru_keep2_idx]) >>
+  `u.vs_gas_readings = s.vs_gas_readings /\ v.vs_gas_readings = t.vs_gas_readings` by
+    (simp_tac (srw_ss()) [Abbr `u`,Abbr `v`] >> metis_tac[gas_count_phis_ok]) >>
+  `u.vs_current_bb = s.vs_current_bb /\ u.vs_inst_idx = phi_prefix_length bb.bb_instructions` by
+    (simp[Abbr `u`] >> metis_tac[eval_phis_preserves_current_bb]) >>
+  `lookup_block u.vs_current_bb fn.fn_blocks = SOME bb` by metis_tac[] >>
+  `ctx_labels_bound C u.vs_labels` by (simp[Abbr `u`] >> metis_tac[eval_phis_preserves_labels]) >>
+  `bb_well_formed bb` by metis_tac[wf_function_bb_well_formed] >>
+  `?i. get_instruction bb u.vs_inst_idx = SOME i` by
+    simp[get_instruction_def,phi_prefix_length_lt_wf] >>
+  `active_inst fn i u` by (irule lookup_instruction_active >> qexists_tac `bb` >> simp[]) >>
+  `enters_block fn s u` by (simp[enters_block_def,Abbr `u`] >> metis_tac[]) >>
+  `frame_reach C fn root i u` by metis_tac[] >>
+  qabbrev_tac `rest = case exec_block fuel C bb u of OK z =>
+    if z.vs_halted then [] else gas_events_blocks fuel C fn z
+    | _ => []` >>
+  `gas_events_blocks (SUC fuel) C fn s = gas_events_block fuel C fn.fn_name bb u ++ rest` by
+    (CONV_TAC (LHS_CONV (REWR_CONV gas_events_blocks_def)) >> simp[Abbr `u`,Abbr `rest`]) >>
+  `gas_event_pad del (gas_events_block fuel C fn.fn_name bb u ++ rest) u.vs_gas_readings v.vs_gas_readings` by metis_tac[] >>
+
+  `o2DynRootsDefs$frame_visits [] (dftGasFromListTraceDefs$trace_blocks [] depth (SUC fuel) C fn s) =
+    o2DynRootsDefs$frame_visits [] (dftGasFromListTraceDefs$trace_block [] (SUC depth) fuel C fn bb u) ++
+    (case exec_block fuel C bb u of OK z => if z.vs_halted then [] else
+       o2DynRootsDefs$frame_visits [] (dftGasFromListTraceDefs$trace_blocks [] (SUC depth) fuel C fn z) | _ => [])` by
+    (irule ru_trace_blocks_enter >> simp[Abbr`u`] >> metis_tac[]) >>
+  `o2DynRootsDefs$frame_visits [] (dftGasFromListTraceDefs$trace_blocks [] depth (SUC fuel) D fn' t) =
+    o2DynRootsDefs$frame_visits [] (dftGasFromListTraceDefs$trace_block [] (SUC depth) fuel D fn' bb' v) ++
+    (case exec_block fuel D bb' v of OK z => if z.vs_halted then [] else
+       o2DynRootsDefs$frame_visits [] (dftGasFromListTraceDefs$trace_blocks [] (SUC depth) fuel D fn' z) | _ => [])` by
+    (irule ru_trace_blocks_enter >> simp[Abbr`v`] >> metis_tac[]) >>
+  rpt gen_tac >>
+  qpat_assum `o2DynRootsDefs$frame_visits [] (dftGasFromListTraceDefs$trace_blocks [] depth (SUC fuel) D fn' t) = _`
+    (fn th => PURE_REWRITE_TAC [th]) >>
+  simp_tac std_ss [MEM_APPEND] >> strip_tac
+  >- suspend "own"
+  >> suspend "later"
+QED
+
+Resume ru_padded_run_visits[own]:
+  mp_tac (Q.INST [`depth` |-> `SUC depth`] (Q.SPECL [`u`,`v`,`i`,`rest`] ru_padded_block_visits)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qspecl_then [`e`,`j`,`w`] mp_tac) >> simp[] >>
+  disch_then (qx_choosel_then [`d`,`z`,`pre`,`extra`] strip_assume_tac) >>
+  qexistsl_tac [`d`,`z`,`pre`,`extra ++ rest`] >>
+  simp[MEM_APPEND,APPEND_ASSOC] >>
+  gen_tac >> first_x_assum (qspec_then `k` strip_assume_tac) >>
+  qexists_tac `SUC l` >>
+  simp[Once gas_events_blocks_def,GSYM APPEND_ASSOC,Abbr`u`] >>
+  fs[IS_PREFIX_APPEND] >> metis_tac[APPEND_ASSOC]
+QED
+
+Resume ru_padded_run_visits[later]:
+  `gas_events_block fuel D fn'.fn_name bb' v = FILTER (\e. ~del e) (gas_events_block fuel C fn.fn_name bb u) /\
+   keep2_result_rel fn fn' (exec_block fuel C bb u) (exec_block fuel D bb' v) /\
+   lift_result (\a b. gas_event_pad del rest a.vs_gas_readings b.vs_gas_readings)
+               (\a b. gas_event_pad del rest a.vs_gas_readings b.vs_gas_readings)
+               (\a b. gas_event_pad del rest a.vs_gas_readings b.vs_gas_readings)
+     (exec_block fuel C bb u) (exec_block fuel D bb' v) /\
+   (!z. exec_block fuel C bb u = OK z ==>
+      ?j a. frame_reach C fn root j a /\ is_terminator j.inst_opcode /\ step_inst fuel C j a = OK z)` by
+    (mp_tac (Q.SPECL [`u`,`v`,`i`,`rest`] ru45_block) >> impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp_tac std_ss [BETA_THM]) >>
+  qpat_x_assum `fn' = remove_unused_function_with _ _` (ASSUME_TAC o ONCE_REWRITE_RULE [GSYM markerTheory.Abbrev_def]) >>
+  qpat_x_assum `del = _` (ASSUME_TAC o ONCE_REWRITE_RULE [GSYM markerTheory.Abbrev_def]) >>
+
+  Cases_on `exec_block fuel C bb u` >> Cases_on `exec_block fuel D bb' v` >>
+  fs[keep2_result_rel_def,lift_result_def,Abbr`rest`] >>
+  rename1 `exec_block fuel C bb u = OK us` >> rename1 `exec_block fuel D bb' v = OK vt` >>
+  `us.vs_halted = vt.vs_halted` by fs[keep2_state_lookup,execution_frame_def] >>
+  Cases_on `vt.vs_halted` >> fs[] >>
+  `ctx_labels_bound C us.vs_labels` by metis_tac[exec_block_preserves_labels] >>
+  rename1 `step_inst fuel C q a0 = OK us` >>
+  `active_inst fn q a0 /\ sue_frame_defined fn a0` by
+    (qpat_assum `frame_reach C fn root q a0` (mp_tac o MATCH_MP sue_frame_reach_defined) >> simp[]) >>
+  `!b. lookup_block us.vs_current_bb fn.fn_blocks = SOME b ==> ?sp. eval_phis us b.bb_instructions = OK sp` by
+    (rpt strip_tac >> irule ru_phi_source_success >> metis_tac[]) >>
+  `!i z. enters_block fn us z /\ active_inst fn i z ==> frame_reach C fn root i z` by
+    (rpt strip_tac >> irule (cj 3 frame_reach_rules) >> metis_tac[]) >>
+  qpat_assum `!s t depth. _ ==> _` (qspecl_then [`us`,`vt`,`SUC depth`] mp_tac) >>
+  impl_tac >- (simp[ETA_THM,markerTheory.Abbrev_def]) >>
+  disch_then (qspecl_then [`e`,`j`,`w`] mp_tac) >> simp[] >>
+  disch_then (qx_choosel_then [`d`,`z`,`pre`,`extra`] strip_assume_tac) >>
+  qexistsl_tac [`d`,`z`,`gas_events_block fuel C fn.fn_name bb u ++ pre`,`extra`] >>
+  `us.vs_gas_readings = DROP (LENGTH (gas_events_block fuel C fn.fn_name bb u)) u.vs_gas_readings /\
+    vt.vs_gas_readings = DROP (LENGTH (FILTER (\e. ~del e) (gas_events_block fuel C fn.fn_name bb u))) v.vs_gas_readings` by
+    (mp_tac (Q.SPECL [`fuel`,`C`,`bb`,`u`] (cj 2 gas_count_suffix)) >>
+     mp_tac (Q.SPECL [`fuel`,`D`,`bb'`,`v`] (cj 2 gas_count_suffix)) >>
+     simp[gas_count_suffix_def,gas_events_length] >> metis_tac[cj 2 gas_events_length]) >>
+  simp[MEM_APPEND,FILTER_APPEND,LENGTH_APPEND,DROP_DROP_T,ADD_COMM,APPEND_ASSOC] >>
+  gen_tac >> first_x_assum (qspec_then `k` strip_assume_tac) >>
+  qexists_tac `SUC (MAX fuel l)` >>
+  `exec_block (MAX fuel l) C bb u = OK us /\
+   gas_events_block (MAX fuel l) C fn.fn_name bb u = gas_events_block fuel C fn.fn_name bb u` by
+    (mp_tac (Q.SPECL [`fuel`,`C`,`fn.fn_name`,`bb`,`u`,`MAX fuel l`]
+      (cj 2 gasEventsFuelTheory.gas_events_fuel_extension)) >> simp[]) >>
+  simp[Once gas_events_blocks_def,Abbr`u`,APPEND_ASSOC] >>
+  fs[IS_PREFIX_APPEND] >>
+  mp_tac (Q.SPECL [`l`,`C`,`fn`,`us`,`MAX fuel l`]
+    (cj 3 gasEventsFuelTheory.gas_events_fuel_extension)) >> simp[] >>
+  disch_then (qx_choose_then `more` strip_assume_tac o CONJUNCT1) >>
+  qexists_tac `l' ++ more` >> simp[APPEND_ASSOC]
+QED
+
+Finalise ru_padded_run_visits
+
+
+Triviality ru_full_pad:
+  !es src. ?rs. gas_event_pad del es src rs /\
+                LENGTH rs = LENGTH (FILTER (\e. ~del e) es)
+Proof
+  Induct >- (gen_tac >> qexists_tac `[]` >> simp[gas_event_pad_def]) >>
+  rpt gen_tac >> Cases_on `del h` >> simp[gas_event_pad_def] >>
+  first_x_assum (qspec_then `DROP 1 src` strip_assume_tac) >>
+  Cases_on `src`
+  >- (qexists_tac `0w::rs` >> fs[SIMP_RULE (srw_ss()) [] (Q.INST [`n` |-> `0`] gasOracleReplayTheory.gas_prefix_suc),gasOracleReplayTheory.gas_prefix_def]) >>
+  rename1 `gas_event_pad del es (DROP 1 (g::gs)) rs` >>
+  qexists_tac `g::rs` >> fs[SIMP_RULE (srw_ss()) [] (Q.INST [`n` |-> `0`] gasOracleReplayTheory.gas_prefix_suc),gasOracleReplayTheory.gas_prefix_def]
+QED
+
+Triviality ru_pad_prefix_unique:
+  !es src rs1 rs2.
+    gas_event_pad del es src rs1 /\ gas_event_pad del es src rs2 ==>
+    gas_prefix (LENGTH (FILTER (\e. ~del e) es)) rs1 =
+    gas_prefix (LENGTH (FILTER (\e. ~del e) es)) rs2
+Proof
+  Induct >- simp[gas_event_pad_def,gasOracleReplayTheory.gas_prefix_def] >>
+  rpt gen_tac >> Cases_on `del h` >> simp[gas_event_pad_def]
+  >- metis_tac[] >>
+  strip_tac >>
+  `gas_prefix (LENGTH (FILTER (\e. ~del e) es)) (DROP 1 rs1) =
+   gas_prefix (LENGTH (FILTER (\e. ~del e) es)) (DROP 1 rs2)` by metis_tac[] >>
+  `gas_prefix 1 rs1 = gas_prefix 1 rs2` by metis_tac[] >>
+  Cases_on `rs1` >> Cases_on `rs2` >>
+  fs[gasOracleReplayTheory.gas_prefix_suc,
+    SIMP_RULE (srw_ss()) [] (Q.INST [`n` |-> `0`] gasOracleReplayTheory.gas_prefix_suc)]
+QED
+
+Triviality ru_kept_prefix_length:
+  !es n. n <= LENGTH (FILTER P es) ==>
+    ?m. m <= LENGTH es /\ LENGTH (FILTER P (TAKE m es)) = n
+Proof
+  Induct >> simp[] >> rpt gen_tac >>
+  Cases_on `n` >- (strip_tac >> qexists_tac `0` >> simp[]) >>
+  Cases_on `P h` >> simp[] >> strip_tac
+  >- (first_x_assum drule >> strip_tac >> qexists_tac `SUC m` >> simp[]) >>
+  first_x_assum drule >> strip_tac >> qexists_tac `SUC m` >> simp[]
+QED
+
+Triviality ru_entry_reach:
+  first_block_no_phi fn /\ fn_entry_state fn s ==>
+  (!bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
+       ?sp. eval_phis s bb.bb_instructions = OK sp) /\
+  (!i u. enters_block fn s u /\ active_inst fn i u ==> frame_reach C fn s i u)
+Proof
+  strip_tac >> conj_tac >-
+    (fs[fn_entry_state_def] >> Cases_on `fn.fn_blocks` >>
+     fs[fn_entry_label_def,entry_block_def,first_block_no_phi_def,lookup_block_def,FIND_thm] >>
+     metis_tac[eval_phis_no_phis]) >>
+  metis_tac[cj 1 frame_reach_rules]
+QED
+
+Triviality ru_entry_trace:
+  fn_entry_state fn s ==>
+  dftGasFromListTraceDefs$trace_function fuel C fn s =
+  dftGasFromListTraceDefs$trace_blocks [] 0 fuel C fn s
+Proof
+  simp[fn_entry_state_def,dftGasFromListTraceDefsTheory.trace_function_def] >>
+  strip_tac >> simp[venom_state_component_equality]
+QED
 
 (* Reader: ru_access_pairing, with ru_exempt_kept below, keep2_state_agrees
    and the suffix arithmetic (gas_event_pad_append, gas_event_pad_kept_prefix,
