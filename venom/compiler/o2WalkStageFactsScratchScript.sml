@@ -71,7 +71,15 @@ fun no_dret_row C = ``EVERY (fn_ptr_ok P) (^C).ctx_functions``
 Theorem o1_ctx_shape_at_o2_from_o1:
   o1_ctx_shape_at ShapeO1 C ==> o1_ctx_shape_at ShapeO2 C
 Proof
-  cheat
+  simp[o1_ctx_shape_at_def, o1_ctx_shape_def, listTheory.EVERY_MEM] >>
+  rpt strip_tac >>
+  first_x_assum (drule_then (strip_assume_tac o REWRITE_RULE [o1_fn_shape_def])) >>
+  asm_simp_tac (srw_ss()) [o1_fn_shape_at_def] >>
+  conj_tac
+  >- (fs[unitShapeDefsTheory.fn_shape_ok_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def,
+         listTheory.EVERY_MEM] >>
+      metis_tac[SIMP_RULE (srw_ss()) [] o2UnitShapeDefsTheory.inst_shape_ok_at_o2_from_o1]) >>
+  fs[fn_label_refs_ok_def, fn_label_refs_ok_at_def] >> metis_tac[]
 QED
 
 val (code_premises, today_code_conclusion) =
@@ -88,7 +96,20 @@ Theorem o2_scfg_shape_o2:
     ^(list_mk_conj (filter (not o mentions ["u2","u3"]) (strip_conj code_premises))) ==>
     o1_ctx_shape_at ShapeO2 u1.cu_context
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `o1_ctx_shape unit.cu_context` by
+    (irule o1PipelineComposeTheory.o1_source_unit_ok_ctx_shape >> Cases_on `deploy` >> gvs[] >>
+     metis_tac[ctorDeployShapeModsTheory.checked_lower_vyper_deploy_unit_source_shape_mods,
+               runtimeUnitShapeModsTheory.lower_vyper_runtime_unit_source_unit_ok_mods]) >>
+  `ALL_DISTINCT (unit_label_namespace unit)` by
+    fs[venomCompilerWfTheory.unit_wf_def, o1ComposeSupportTheory.unit_labels_wf_namespace] >>
+  `run_mapped_functions rp [CFP_Simple VP_SimplifyCFG] unit (init_ir_supply unit) =
+     SOME (u1,s1)` by fs[run_pipeline_stage_def] >>
+  `o1_step_contract rp (CFP_Simple VP_SimplifyCFG)` by
+    simp[o1ContractSimplifyCfgStepTheory.simplify_cfg_step_contract] >>
+  `ir_supply_inst_ok (init_ir_supply unit)` by simp[irSupplyTheory.init_ir_supply_inst_ok] >>
+  drule_all_then strip_assume_tac o1ComposeSupportTheory.mapped_pass_stage >>
+  irule o1_ctx_shape_at_o2_from_o1 >> simp[]
 QED
 
 (* ===== 1. o2_pre_walk_stage_code ===== *)
@@ -137,7 +158,36 @@ Theorem o2_pre_walk_stage_code_from_facts:
                (every_both ``fn_ptr_ok`` ``u3.cu_context``) |->
              every_both ``fn_ptr_ok`` ``u3.cu_context``] code_conclusion)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `u3.cu_context = u2.cu_context` by
+    (irule o2_dret_identity >> fs[listTheory.EVERY_MEM] >> metis_tac[]) >>
+  `EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
+        (functionInlinerContract$reachable_ctx u2.cu_context).ctx_functions` by
+    (rw[listTheory.EVERY_MEM, functionInlinerContractTheory.reachable_ctx_def, listTheory.MEM_FILTER] >>
+     `LENGTH (fn_entry_insts fn) <= LENGTH (fn_insts fn)` by
+       (Cases_on `fn.fn_blocks` >> simp[fn_entry_insts_def, entry_block_def,
+          fn_insts_def, fn_insts_blocks_def]) >> res_tac >> decide_tac) >>
+  asm_rewrite_tac[] >> conj_tac
+  >- (simp[inliner_scoped_input_guard_def] >> conj_tac
+      >- (rw[functionInlinerContractTheory.reachable_ctx_def, listTheory.MEM_FILTER] >>
+          qpat_assum `^(guard_parts ``u2.cu_context``)`
+            (drule_then strip_assume_tac o BETA_RULE o ONCE_REWRITE_RULE [listTheory.EVERY_MEM]) >>
+          qpat_assum `EVERY _ fn.fn_blocks` (drule_then strip_assume_tac o BETA_RULE o ONCE_REWRITE_RULE [listTheory.EVERY_MEM]) >>
+          qpat_x_assum `revert_forward_pair bb i j`
+            (strip_assume_tac o REWRITE_RULE [contextCodegenRelTheory.revert_forward_pair_def]) >>
+          qpat_x_assum `!k x. get_instruction bb k = SOME x /\ _ ==> _`
+            (drule_all_then strip_assume_tac) >>
+          `j = SUC i` by (Cases_on `SUC i < j` >> res_tac >> gvs[] >> decide_tac) >>
+          gvs[] >> irule (SIMP_RULE (srw_ss()) [] (Q.INST [`i` |-> `0`] rawCallBufferPtrTheory.revert_forward_pair_consecutive)) >>
+          fs[get_instruction_def, listTheory.HD_DROP, listTheory.EL_DROP, arithmeticTheory.SUB_LEFT_LESS, AllCaseEqs(), arithmeticTheory.ADD1] >>
+          metis_tac[]) >>
+      fs[listTheory.EVERY_MEM, functionInlinerContractTheory.reachable_ctx_def, listTheory.MEM_FILTER] >>
+      metis_tac[]) >>
+  simp[functionInlinerSiteInvTheory.inliner_site_fresh_def,
+       functionInlinerWfTheory.inliner_initial_id_bound, Excl "isPREFIX", Excl "isPREFIX_def"] >>
+  gvs[functionInlinerContractTheory.reachable_ctx_def, fn_labels_def, listTheory.EVERY_MAP,
+      cfgTransformPropsTheory.fn_all_vars_in, cfgTransformPropsTheory.inst_vars_in_operands,
+      listTheory.EVERY_MEM, listTheory.MEM_FILTER, listTheory.MEM_MAP, Excl "isPREFIX", Excl "isPREFIX_def"] >> metis_tac[]
 QED
 
 Theorem o2_stage_code_facts_from_context_eq:
@@ -189,7 +239,10 @@ Theorem o2_pre_inline_defs_reach_uses_from_facts:
     ^dret_run /\ ^(defs_reach_facts ``u2.cu_context``) ==>
     ^defs_reach_conclusion
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `u3.cu_context = u2.cu_context` by
+    (irule o2_dret_identity >> metis_tac[]) >>
+  simp[]
 QED
 
 Theorem o2_defs_reach_facts_from_context_eq:
