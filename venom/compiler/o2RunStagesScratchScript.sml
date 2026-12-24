@@ -15,10 +15,8 @@
  *   walk's shape and row family at j (the consumer's antecedents);
  * - dead_wf D, o1_run_state_ok vs: the top's antecedents; a stage_any_static
  *   stage takes o1_run_state_ok without its last conjunct, ~cc_static;
- * - src_inv_of retaint o2_ptr_ok D C vs: the previous stage's output, with
- *   the callee-entry-taint boolean.  It is a variable up to the pass at index
- *   23, so T and F are both instances, and F from index 24 on; a text whose
- *   rows lie on both sides asks ~retaint at the later ones.
+ * - src_inv_of F o2_ptr_ok D C vs: the previous stage's output, with the
+ *   callee-entry-taint boolean at F at every row.
  * The row at the output is not a stage's conclusion: the walk gives the
  * row at every position (the consumer's antecedent).
  *)
@@ -105,13 +103,8 @@ val any_static = ``o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
 fun carried mode run_state =
   stage_in mode run_state ``src_inv_of ^mode o2_ptr_ok D C' vs``;
 
-(* Input rows up to 23: the boolean is a variable, kept in and out. *)
-val stage = carried ``retaint:bool`` run_ok;
-val stage_any_static = carried ``retaint:bool`` any_static;
-
-(* Input rows from 24 on. *)
-val late_stage = carried ``F`` run_ok;
-val late_stage_any_static = carried ``F`` any_static;
+val stage = carried ``F`` run_ok;
+val stage_any_static = carried ``F`` any_static;
 
 (* ===== The generalized run lift ===== *)
 
@@ -1250,12 +1243,34 @@ QED
 
 (* ===== Run stages ===== *)
 
-(* SimplifyCFG at positions 7, 13, 23, PHIs admitted.
-   - simplify_cfg_fn_ok: scfg_fn_ok_weak_ssa from R9 (ssa_weak at 6, 12,
-     22) and the shape's first_block_no_phi;
-   - scfg_djmp_inv (j <= 16): the input row instance (j <= 41). *)
+(* SimplifyCFG at positions 1, 7, 13, 23, PHIs admitted.  Where each
+   hypothesis comes from at input rows 0, 6, 12, 22; "fold" is a hypothesis
+   of o2_prefix_stage (o2PrefixStageFold), "row" a conjunct of
+   o2_fn_row_djmp_inv j, "shape" one of o1_fn_shape_at ShapeO2.
+
+   At 0:
+   - ctx_pass_stage: fold, the steps, at 0;
+   - o1_ctx_shape_at ShapeO2 C: fold, the shapes, at 0;
+   - EVERY (o2_fn_row_djmp_inv 0): fold, the rows, at 0;
+   - dead_wf D: fold;
+   - o1_run_state_ok vs: fold, on w, by gas_variant_run_state_ok;
+   - src_inv_of F o2_ptr_ok D C vs: fold, its own hypothesis on form 0.
+   At 6, 12 and 22: the same fold hypotheses at 6, 12 and 22, and
+   src_inv_of F from the output of the stage before:
+   - at 6: sccp_run_stage at 5;
+   - at 12: sccp_run_stage at 11;
+   - at 22: rta_run_stage at 21.
+
+   What the proof reads from the row and the shape:
+   - simplify_cfg_fn_ok at 0: simplify_cfg_fn_ok_no_phi, from R2 (no PHI,
+     k <= 1), R5 (fn_defs_reach_uses at 0) and the shape's wf_function.
+     The row gives neither wf_ssa nor ssa_weak at 0;
+   - simplify_cfg_fn_ok at 6, 12, 22: scfg_fn_ok_weak_ssa, from R9
+     (ssa_weak) and the shape's first_block_no_phi;
+   - fn_defs_reach_uses: R5 at 0; from ssa_weak at 6, 12, 22;
+   - scfg_djmp_inv: the row, with T at 0, 6, 12 and F at 22. *)
 Theorem scfg_run_stage:
-  ^(stage ``CFP_Simple VP_SimplifyCFG`` ``[6; 12; 22]`` ``T``)
+  ^(stage ``CFP_Simple VP_SimplifyCFG`` ``[0; 6; 12; 22]`` ``T``)
 Proof
   cheat
 QED
@@ -1338,7 +1353,7 @@ QED
    - callee_first at row 26: the consumer's antecedent, owed (O1's
      walk_callee_first carried along the O2 walk), as at 36. *)
 Theorem lower_dload_run_stage:
-  ^(late_stage ``CFP_Simple VP_LowerDload`` ``[26]``
+  ^(stage ``CFP_Simple VP_LowerDload`` ``[26]``
      ``?names. callee_first names C.ctx_functions``)
 Proof
   cheat
@@ -1355,7 +1370,7 @@ QED
    - labels of value operands bound: the top's ctx_labels_bound at 28,
      except CODECOPY's data label, owed. *)
 Theorem dse_memory_run_stage:
-  ^(late_stage ``CFP_DeadStoreElimination AddrSp_Memory`` ``[28]``
+  ^(stage ``CFP_DeadStoreElimination AddrSp_Memory`` ``[28]``
      ``o2_stale_run_ok C vs /\
        (!fn i. MEM fn C.ctx_functions /\ MEM i (fn_insts fn) ==>
           i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES) /\
@@ -1408,8 +1423,7 @@ QED
    - o2_src_pre: ssa_form and fn_defs_reach_uses from R8 (R9 at 20), the
      rest from the input invariant. *)
 Theorem ae_run_stage_same:
-  ^(stage ``CFP_Simple VP_AssignElimination`` ``[7; 13; 18; 20; 31; 34]``
-     ``24 <= j ==> ~retaint``)
+  ^(stage ``CFP_Simple VP_AssignElimination`` ``[7; 13; 18; 20; 31; 34]`` ``T``)
 Proof
   cheat
 QED
@@ -1437,8 +1451,7 @@ QED
      by the return merge: owed.
    To be folded from run_context_lift_general as a placeholder. *)
 Theorem le_run_stage:
-  ^(stage ``CFP_Simple VP_LoadElimination`` ``[16; 25]``
-     ``(24 <= j ==> ~retaint) /\ o2_stale_run_ok C vs``)
+  ^(stage ``CFP_Simple VP_LoadElimination`` ``[16; 25]`` ``o2_stale_run_ok C vs``)
 Proof
   cheat
 QED
@@ -1451,7 +1464,7 @@ QED
      33 (R11 starts at 37; the shape admits DALLOCA): not taken.
    To be folded from run_context_lift_general as a placeholder. *)
 Theorem cse_run_stage:
-  ^(late_stage_any_static ``CFP_CSE 6`` ``[33]`` ``o2_stale_run_ok C vs``)
+  ^(stage_any_static ``CFP_CSE 6`` ``[33]`` ``o2_stale_run_ok C vs``)
 Proof
   cheat
 QED
@@ -1582,8 +1595,7 @@ Theorem o2_run_stage_family:
   EVERY (o2_fn_row_djmp_inv (k - 1)) ^(at k1).ctx_functions /\
   dead_wf D /\
   (MEM (k - 1) [1; 9] ==> ctx_invoke_param_arity_ok ^(at k1)) /\
-  o1_run_state_ok vs /\ src_inv_of retaint o2_ptr_ok D ^(at k1) vs /\
-  (25 <= k ==> ~retaint) /\
+  o1_run_state_ok vs /\ src_inv_of F o2_ptr_ok D ^(at k1) vs /\
   (MEM k [5; 16] ==>
      ^(ok_supply_steps ``EL (k - 1) o2_fn_passes`` (at k1) (at k))) /\
   (k = 9 ==>
@@ -1603,7 +1615,7 @@ Theorem o2_run_stage_family:
         MEM (Label l) (inst_value_operands i) ==>
         IS_SOME (FLOOKUP vs.vs_labels l))) ==>
   ctx_sim_fuel I D ^(at k1) ^(at k) vs vs /\
-  src_inv_of retaint o2_ptr_ok D ^(at k) vs /\
+  src_inv_of F o2_ptr_ok D ^(at k) vs /\
   ^(revert_in (at k1) (at k)) /\
   ^(prefix_in (at k1) (at k))
   (* slot 2: the stale-pointer fact *)
