@@ -371,8 +371,7 @@ Theorem o2_cse_pre_fmp_syntax_ok:
 Proof
   simp[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def] >>
   rpt strip_tac >> gvs[] >> simp[cse_function_def] >>
-  Cases_on `cse_iterate n f` >> simp[clear_nops_pre_fmp] >>
-  irule clear_nops_pre_fmp >>
+  Cases_on `cse_iterate n f` >> simp[] >>
   qpat_x_assum `cse_iterate _ _ = _` mp_tac >>
   simp[cse_iterate_def] >> qid_spec_tac `x` >>
   ho_match_mp_tac (GEN_ALL OWHILE_INV_IND) >>

@@ -66,7 +66,8 @@ Proof
   simp[Once o2_label_positions_ok_def, is_read0_opcode_def, Excl "isPREFIX"] >>
   simp[Once label_positions_ok_def, is_label_operand_def, Excl "isPREFIX"] >>
   fs[inst_label_refs_ok_at_def, fn_data_label_operand_def, Excl "isPREFIX"] >>
-  fs[inst_uses_def, MEM_operand_vars_eq_Var, Excl "isPREFIX"] >>
+  simp[NoAsms, inst_uses_def, MEM_operand_vars_eq_Var, Excl "isPREFIX"] >>
+  asm_rewrite_tac[] >>
   rpt strip_tac >> gvs[Excl "isPREFIX"] >>
   drule fresh_ir_var_contract >> strip_tac >> simp[IS_PREFIX_APPEND, Excl "isPREFIX"]
 QED

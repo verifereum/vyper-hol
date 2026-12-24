@@ -165,7 +165,7 @@ Theorem inv_lookup_normalized_observation_core:
   lookup_block name fn.fn_blocks = SOME bb /\
   lookup_block name fn'.fn_blocks = SOME bb' /\
   bb.bb_instructions = pseudos ++ (srcpre ++ obs::srcpost) /\
-  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (inst_shape_ok_at shape) bb.bb_instructions /\
   EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ obs::srcpost) /\
   MAP (\i. i.inst_id) bb'.bb_instructions =
     MAP (\i. i.inst_id) pseudos ++
@@ -207,7 +207,7 @@ Proof
      drule PERM_MEM_EQ >> disch_then (qspec_then `i` mp_tac) >> simp[]) >>
   `wf_function fn /\ wf_ssa fn` by metis_tac[dft_fn_rel_def] >>
   drule_all inv_lookup_block_contract >> strip_tac >>
-  drule_all inv_lookup_missing_predecessors >> strip_tac >>
+  drule_all inv_lookup_missing_predecessors_at >> strip_tac >>
   `sT.vs_call_ctx = s0.vs_call_ctx` by metis_tac[inv_ftrace_call_ctx] >>
   qabbrev_tac `missing = FILTER (\i. ~MEM i consumed) srcpre` >>
   SUBGOAL_THEN
@@ -229,7 +229,7 @@ Proof
      >- (drule_at (Pat `dft_remaining_inv _ _ _ _`)
            inv_remaining_trace_extension_static_or_create_halt >>
          fs[Abbr `missing`] >> metis_tac[]) >>
-     drule_at (Pat `dft_remaining_inv _ _ _ _`) inv_remaining_trace_extension >>
+     drule_at (Pat `dft_remaining_inv _ _ _ _`) inv_remaining_trace_extension_at >>
      fs[Abbr `missing`] >> metis_tac[]) >>
   pop_assum
     (DISJ_CASES_THEN2
@@ -322,17 +322,18 @@ Theorem inv_lookup_normalized_observation:
       Abort ExHalt_abort (halt_state (set_returndata [] sH)))
 Proof
   strip_tac >>
-  mp_tac inv_lookup_normalized_observation_core >>
+  mp_tac (REWRITE_RULE [inst_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inv_lookup_normalized_observation_core)) >>
   impl_tac >- asm_simp_tac bool_ss [] >>
   metis_tac[]
 QED
 
-Theorem inv_lookup_normalized_observation_success:
+Theorem inv_lookup_normalized_observation_success_at:
   dft_fn_rel fn fn' /\ MEM bb fn.fn_blocks /\
   lookup_block name fn.fn_blocks = SOME bb /\
   lookup_block name fn'.fn_blocks = SOME bb' /\
   bb.bb_instructions = pseudos ++ (srcpre ++ obs::srcpost) /\
-  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (inst_shape_ok_at shape) bb.bb_instructions /\
   EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ obs::srcpost) /\
   MAP (\i. i.inst_id) bb'.bb_instructions =
     MAP (\i. i.inst_id) pseudos ++
@@ -382,6 +383,31 @@ Proof
   `ev_step orc p d fuel ctx create other =
    ev_step orc p d 0 ctx create other` by (irule inv_ev_noninvoke_fuel >> simp[]) >>
   gvs[]
+QED
+
+Theorem inv_lookup_normalized_observation_success:
+  dft_fn_rel fn fn' /\ MEM bb fn.fn_blocks /\
+  lookup_block name fn.fn_blocks = SOME bb /\
+  lookup_block name fn'.fn_blocks = SOME bb' /\
+  bb.bb_instructions = pseudos ++ (srcpre ++ obs::srcpost) /\
+  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ obs::srcpost) /\
+  MAP (\i. i.inst_id) bb'.bb_instructions =
+    MAP (\i. i.inst_id) pseudos ++
+    MAP (\i. i.inst_id) (consumed ++ obs::later) /\
+  ALL_DISTINCT (srcpre ++ obs::srcpost) /\
+  PERM (consumed ++ obs::later) (srcpre ++ obs::srcpost) /\
+  dft_remaining_inv fn bb (srcpre ++ obs::srcpost) s0 /\
+  s0.vs_inst_idx = LENGTH pseudos /\
+  inv_ev_ftrace orc p d ctx consumed s0 sT /\
+  inv_memory_observation obs.inst_opcode /\
+  inv_ev_prefix orc p d ctx bb (LENGTH srcpre) s0 sS ==>
+    sS.vs_inst_idx = LENGTH pseudos + LENGTH srcpre /\
+    (!op. MEM op obs.inst_operands ==> eval_operand op sS = eval_operand op sT) /\
+    sS.vs_initial_fmp = sT.vs_initial_fmp
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [inst_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inv_lookup_normalized_observation_success_at))
 QED
 
 Theorem inv_lookup_scheduled_observation:

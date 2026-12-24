@@ -587,7 +587,9 @@ Resume calldata_bytestring_overwrite_endpoint_core_uniform_origin_sequence[bytes
     simp[emitted_insts_def, DROP_PREFIX, mk_inst_def] >> rpt strip_tac >>
     `MEM i (pre ++ [i] ++ post)` by simp[] >> pop_assum mp_tac >>
     qpat_x_assum `_ = pre ++ [i] ++ post` (fn th => pure_rewrite_tac[GSYM th]) >>
-    strip_tac >> gvs[dalloca_no_wrap_non_dalloca]) >> simp[]
+    simp[NoAsms, listTheory.MEM] >>
+    disch_then (REPEAT_TCL DISJ_CASES_THEN SUBST1_TAC) >>
+    simp[NoAsms]) >> simp[]
 QED
 
 Resume calldata_bytestring_overwrite_endpoint_core_uniform_origin_sequence[bytes_mem]:

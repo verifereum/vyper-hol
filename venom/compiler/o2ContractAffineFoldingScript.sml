@@ -5,7 +5,7 @@ Ancestors
   venomPassSchedule venomPassDispatcher venomInst venomWf
   venomRetProps venomExecSemantics list combin
 
-Triviality af_pass_step_function:
+Theorem af_pass_step_function:
   fn_pass_step rpolicy (CFP_Simple VP_AffineFolding) observed s fn out ==>
   out.fpo_function = af_transform_function fn
 Proof

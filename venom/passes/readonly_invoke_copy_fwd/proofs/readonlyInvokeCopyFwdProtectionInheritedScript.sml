@@ -9,7 +9,18 @@ Ancestors
 Theorem ricf_protection_inherited_no_write:
   ricf_protection_inherited vs C RO p stk PG G tn fn inst s /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  EVERY (readonly_origin_contract RO V) C.ctx_functions /\
+  EVERY (readonly_origin_contract C.ctx_functions RO V) C.ctx_functions /\
+  (!anchor tail pre aid b pre' PG' G' tn' fn' inst' s' nm args k.
+    stk = pre ++ anchor::tail /\
+    ((aid,b) = (SND p.rpe_dst,p.rpe_db) \/ (aid,b) = (SND p.rpe_src,p.rpe_sb)) /\
+    readonly_call_reachable vs C RO
+      anchor tail aid b p.rpe_size pre PG G tn fn inst s /\
+    readonly_call_reachable vs C RO
+      anchor tail aid b p.rpe_size pre' PG' G' tn' fn' inst' s' /\
+    inst'.inst_opcode = INVOKE /\ decode_invoke inst' = SOME (nm,args) /\
+    k < LENGTH args /\
+    icf_invoke_layout C.ctx_functions inst' = SOME (nm, SOME (SUC k)) ==>
+    op_prov G' (EL k args) <> SOME (b,p.rpe_size)) /\
   mem_write_ops inst = SOME ops ==>
   op_prov G ops.iao_ofst <> SOME (p.rpe_db,p.rpe_size) /\
   op_prov G ops.iao_ofst <> SOME (p.rpe_sb,p.rpe_size)
@@ -21,15 +32,29 @@ QED
 Theorem ricf_protection_inherited_call_position:
   ricf_protection_inherited vs C RO p stk PG G tn fn inst s /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  EVERY (readonly_origin_contract RO V) C.ctx_functions /\
+  EVERY (readonly_origin_contract C.ctx_functions RO V) C.ctx_functions /\
+  (!anchor tail pre aid b pre' PG' G' tn' fn' inst' s' nm args k.
+    stk = pre ++ anchor::tail /\
+    ((aid,b) = (SND p.rpe_dst,p.rpe_db) \/ (aid,b) = (SND p.rpe_src,p.rpe_sb)) /\
+    readonly_call_reachable vs C RO
+      anchor tail aid b p.rpe_size pre PG G tn fn inst s /\
+    readonly_call_reachable vs C RO
+      anchor tail aid b p.rpe_size pre' PG' G' tn' fn' inst' s' /\
+    inst'.inst_opcode = INVOKE /\ decode_invoke inst' = SOME (nm,args) /\
+    k < LENGTH args /\
+    icf_invoke_layout C.ctx_functions inst' = SOME (nm, SOME (SUC k)) ==>
+    op_prov G' (EL k args) <> SOME (b,p.rpe_size)) /\
   inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (nm,args) /\
   k < LENGTH args /\
   (op_prov G (EL k args) = SOME (p.rpe_db,p.rpe_size) \/
    op_prov G (EL k args) = SOME (p.rpe_sb,p.rpe_size)) ==>
   RO nm k
 Proof
-  simp[ricf_protection_inherited_def] >> rpt strip_tac >>
-  metis_tac[readonly_call_reachable_call_position]
+  simp[ricf_protection_inherited_def] >> rpt strip_tac
+  >- (drule (Q.INST [`b` |-> `p.rpe_db`] readonly_call_reachable_call_position) >>
+      simp[] >> metis_tac[]) >>
+  drule (Q.INST [`b` |-> `p.rpe_sb`] readonly_call_reachable_call_position) >>
+  simp[] >> metis_tac[]
 QED
 
 Theorem ricf_protection_inherited_next:

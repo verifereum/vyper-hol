@@ -34,7 +34,8 @@ Ancestors
   list pred_set finite_map venomInst venomState venomWf venomExecSemantics
   ptrDiscipline decodeAbortDefs o1PassContract o2PassContract
   venomPassSchedule dfAnalyzeDefs sccpDefs
-  taintAgreeReadWindow o2PtrRunDriver o2PtrRow
+  taintAgreeReadWindow o2PtrRunDriver o2PtrRow ptrSafeRun contextCodegenRel
+  o2ContractAffineFolding o2WalkAffine affineFoldingDefs affineFoldingProofs
 
 Theorem af_o2_positions:
   EL 3 o2_fn_passes = CFP_Simple VP_AffineFolding /\
@@ -129,6 +130,95 @@ Definition ip_steps_ok_def:
                       callee_entry_taint retaint G tn callee inst))
 End
 
+Theorem ip_find_related[local]:
+  !xs ys (key:'a -> string) k R. LIST_REL R xs ys /\
+    (!x y. R x y ==> key x = key y) ==>
+    case FIND (\y. key y = k) ys of
+      NONE => FIND (\x. key x = k) xs = NONE
+    | SOME y => ?x. FIND (\x. key x = k) xs = SOME x /\ R x y
+Proof
+  Induct >> Cases_on `ys` >> simp[FIND_thm] >>
+  rpt strip_tac >> rename1 `R h1 h2` >>
+  `key h1 = key h2` by metis_tac[] >>
+  pop_assum (fn th => PURE_REWRITE_TAC [th]) >>
+  Cases_on `key h2 = k` >> fs[] >>
+  Cases_on `FIND (\y. key y = k) t` >> gvs[] >>
+  qpat_x_assum `!ys key k R. _` (qspecl_then [`t`, `key`, `k`, `R`] mp_tac) >> simp[]
+QED
+
+Theorem ip_lookup_function[local]:
+  ctx_same_layout C C' /\ lookup_function nm C'.ctx_functions = SOME fn' ==>
+  ?fn. lookup_function nm C.ctx_functions = SOME fn /\ same_layout fn fn' /\
+       lookup_function fn.fn_name C'.ctx_functions = SOME fn'
+Proof
+  rw[ctx_same_layout_def] >>
+  mp_tac (Q.ISPECL [`C.ctx_functions`, `C'.ctx_functions`,
+    `\(f:ir_function). f.fn_name`, `nm:string`, `same_layout`] ip_find_related) >>
+  simp[GSYM lookup_function_def] >>
+  impl_tac >-
+    (rw[same_layout_def] >>
+     qpat_x_assum `_ = _ with fn_blocks := _`
+       (mp_tac o AP_TERM ``\(f:ir_function). f.fn_name``) >> simp[]) >>
+  strip_tac >> rename1 `same_layout origin fn'` >>
+  qexists_tac `origin` >> simp[] >>
+  fs[lookup_function_def] >>
+  qpat_x_assum `FIND _ C.ctx_functions = SOME origin`
+    (mp_tac o MATCH_MP (Q.ISPEC `\(f:ir_function). f.fn_name = nm` FIND_P)) >>
+  simp[]
+QED
+
+Theorem ip_active[local]:
+  same_layout fn fn' /\ active_inst fn' j s ==>
+  ?i. active_inst fn i s /\ inst_same_class i j
+Proof
+  rw[same_layout_def, active_inst_def] >>
+  drule_all LIST_REL_MEM_IMP_R >> strip_tac >>
+  fs[LIST_REL_EL_EQN] >> metis_tac[]
+QED
+
+Theorem ip_phi_agreement[local]:
+  !xs ys. LIST_REL inst_same_class xs ys ==>
+    eval_phis s xs = eval_phis s ys /\
+    phi_prefix_length xs = phi_prefix_length ys /\
+    phis_prov p G xs = phis_prov p G ys /\
+    phis_taint p tn xs = phis_taint p tn ys
+Proof
+  Induct >> Cases_on `ys` >> simp[] >>
+  rpt strip_tac >> rename1 `inst_same_class i j` >>
+  qpat_x_assum `!ys. _` drule >> strip_tac >>
+  Cases_on `i.inst_opcode = PHI` >>
+  Cases_on `j.inst_opcode = PHI` >> fs[inst_same_class_def] >>
+  gvs[eval_phis_def, phi_prefix_length_def, phis_prov_def, phis_taint_def]
+QED
+
+Theorem ip_block_entry[local]:
+  same_layout fn fn' ==> !s t G tn.
+    (enters_block fn' s t ==> enters_block fn s t) /\
+    entry_prov fn' s G = entry_prov fn s G /\
+    entry_taint_vars fn' s tn = entry_taint_vars fn s tn
+Proof
+  strip_tac >> rpt gen_tac >>
+  mp_tac (Q.ISPECL [`fn.fn_blocks`, `fn'.fn_blocks`, `\bb. bb.bb_label`,
+    `s.vs_current_bb`,
+    `\(bb:basic_block) bb'. bb'.bb_label = bb.bb_label /\
+      LIST_REL inst_same_class bb.bb_instructions bb'.bb_instructions`]
+    ip_find_related) >>
+  simp[GSYM lookup_block_def] >>
+  impl_tac >- fs[same_layout_def] >>
+  Cases_on `lookup_block s.vs_current_bb fn'.fn_blocks` >>
+  simp[enters_block_def, entry_prov_def, entry_taint_vars_def] >>
+  strip_tac >> drule ip_phi_agreement >> simp[]
+QED
+
+Theorem ip_entry_layout[local]:
+  same_layout fn fn' ==>
+    fn_entry_label fn = fn_entry_label fn' /\
+    setup_callee fn args s = setup_callee fn' args s
+Proof
+  Cases_on `fn.fn_blocks` >> Cases_on `fn'.fn_blocks` >>
+  simp[same_layout_def, fn_entry_label_def, entry_block_def, setup_callee_def]
+QED
+
 (* The generic pull-back, by frame_pullback_from_cases: entry by equal entry
    labels and PHIs; a non-INVOKE step and a return by equal steps; block
    entry by identical PHIs; a call by the INVOKE clause, with the callee
@@ -139,7 +229,89 @@ Theorem ip_pullback:
   frame_reachable_while retaint Q vs C' stk' PG' G' tn' fn' inst' t ==>
   pullback_at retaint Q vs C (ip_pair C') stk' PG' G' tn' fn' inst' t
 Proof
-  cheat
+  strip_tac >>
+  qabbrev_tac `B = \stk (PG:(num # num) option list)
+    (G:string |-> (num # num)) (tn:taint) fn i s stk' PG' G' tn' fn' j t.
+    ip_pair C' stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
+    active_inst fn i s /\ inst_same_class i j` >>
+  `pullback_cases retaint Q vs C' (pullback_at retaint Q vs C B)` suffices_by
+    (strip_tac >> drule_all frame_pullback_from_cases >>
+     simp[pullback_at_def, Abbr `B`] >> metis_tac[]) >>
+  rw[pullback_cases_def, pullback_return_case_def, pullback_at_def, Abbr `B`, ip_pair_def]
+  >- (drule_all ip_lookup_function >> strip_tac >>
+      drule_all ip_active >> strip_tac >>
+      rename1 `inst_same_class i _` >> rename1 `active_inst origin i _` >>
+      qexistsl_tac [`origin`, `i`] >>
+      simp[] >> irule frame_reachable_while_entry >>
+      fs[ctx_same_layout_def] >> metis_tac[ip_entry_layout, ip_block_entry]) >>
+  gvs[] >>
+  qpat_x_assum `ip_steps_ok _ _ _ _ _` (mp_tac o REWRITE_RULE [ip_steps_ok_def]) >>
+  disch_then drule >> simp[] >> strip_tac >>
+  rename1 `inst_same_class i j` >>
+  qpat_x_assum `!j. active_inst _ j _ ==> _` (qspec_then `j` mp_tac) >>
+  simp[] >> strip_tac >>
+  qpat_x_assum `inst_same_class i j` (strip_assume_tac o REWRITE_RULE [inst_same_class_def])
+  >- (rename1 `frame_reachable_while _ _ _ C source_stack PG G tn origin i s` >>
+      rename1 `step_inst fuel C' j s = OK mid` >>
+      rename1 `active_inst _ k (mid with vs_inst_idx := SUC s.vs_inst_idx)` >>
+      `?next. active_inst origin next (mid with vs_inst_idx := SUC s.vs_inst_idx) /\
+         inst_same_class next k` by (irule ip_active >> metis_tac[]) >>
+      rename1 `inst_same_class next k` >>
+      qexistsl_tac [`source_stack`, `origin`, `next`] >> simp[] >>
+      `step_inst fuel C i s = OK mid` by metis_tac[] >>
+      `step_prov PG G j mid = step_prov PG G i mid /\
+        mode_step_taint retaint j s mid tn = mode_step_taint retaint i s mid tn`
+        by metis_tac[] >>
+      simp[] >> irule frame_reachable_while_next >> metis_tac[])
+  >- (rename1 `frame_reachable_while _ _ _ C source_stack PG G tn origin i s` >>
+      rename1 `step_inst fuel C' j s = OK mid` >>
+      rename1 `active_inst _ k last` >>
+      `?next. active_inst origin next last /\ inst_same_class next k`
+        by (irule ip_active >> metis_tac[]) >>
+      rename1 `inst_same_class next k` >>
+      qexistsl_tac [`source_stack`, `origin`, `next`] >> simp[] >>
+      drule_then (qspecl_then [`mid`, `last`, `G`, `tn`] strip_assume_tac)
+        ip_block_entry >>
+      simp[] >> irule frame_reachable_while_block >>
+      `i.inst_opcode <> INVOKE` by (CCONTR_TAC >> fs[is_terminator_def]) >>
+      metis_tac[])
+  >- (rename1 `frame_reachable_while _ _ _ C source_stack PG G tn origin i s` >>
+      rename1 `decode_invoke j = SOME (nm,ops')` >>
+      rename1 `lookup_function nm C'.ctx_functions = SOME callee'` >>
+      `?callee. lookup_function nm C.ctx_functions = SOME callee /\
+        same_layout callee callee' /\ lookup_function callee.fn_name C'.ctx_functions = SOME callee'`
+        by (irule ip_lookup_function >> simp[]) >>
+      rename1 `same_layout callee callee'` >>
+      rename1 `eval_operands ops' s = SOME args` >>
+      rename1 `setup_callee callee' args s = SOME cs` >>
+      rename1 `enters_block callee' cs last` >>
+      rename1 `active_inst callee' k last` >>
+      `?next. active_inst callee next last /\ inst_same_class next k`
+        by (irule ip_active >> metis_tac[]) >>
+      rename1 `inst_same_class next k` >>
+      qpat_x_assum `Q _ _ _ _ _ ==> _` mp_tac >> fs[] >> strip_tac >>
+      rename1 `decode_invoke i = SOME (nm,ops)` >>
+      qexistsl_tac [
+        `<| cf_fn := origin; cf_inst := i; cf_state := s;
+           cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |> :: source_stack`,
+        `callee`, `next`] >>
+      simp[ip_frame_pair_def] >>
+      `callee_entry_taint retaint G tn callee' j =
+       callee_entry_taint retaint G tn callee i` by metis_tac[] >>
+      simp[] >> irule frame_reachable_while_call >> simp[] >>
+      metis_tac[ip_entry_layout, ip_block_entry]) >>
+  gvs[ip_frame_pair_def, call_frame_component_equality] >>
+  rename1 `step_inst fuel C' j s = IntRet ret s_end` >>
+  rename1 `same_layout saved.cf_fn f.cf_fn` >>
+  rename1 `active_inst f.cf_fn k (mid with vs_inst_idx := SUC saved.cf_state.vs_inst_idx)` >>
+  rename1 `frame_reachable_while _ _ _ C (saved::rest) _ _ _ _ _ _` >>
+  `?next. active_inst saved.cf_fn next
+            (mid with vs_inst_idx := SUC saved.cf_state.vs_inst_idx) /\
+          inst_same_class next k` by (irule ip_active >> metis_tac[]) >>
+  rename1 `inst_same_class next k` >>
+  qexistsl_tac [`rest`, `saved.cf_fn`, `next`] >> simp[] >>
+  `j.inst_opcode <> INVOKE` by metis_tac[step_inst_intret_not_invoke] >>
+  irule frame_reachable_while_ret >> metis_tac[]
 QED
 
 (* The run carry of an in-place pass through the 28-36 driver's form: the
@@ -183,12 +355,48 @@ QED
 
 (* ===== AffineFolding (4, 15) ===== *)
 
-(* Owed, syntax only: af_transform_function is a MAP of
+Theorem af_context_functions[local]:
+  ctx_pass_stage rpolicy (CFP_Simple VP_AffineFolding) view C C' ==>
+  C'.ctx_entry = C.ctx_entry /\ C'.ctx_functions = MAP af_transform_function C.ctx_functions
+Proof
+  simp[ctx_pass_stage_def, LIST_REL_EL_EQN, LIST_EQ_REWRITE, EL_MAP] >>
+  metis_tac[af_pass_step_function]
+QED
+
+Theorem af_inst_class[local]:
+  inst_same_class i (af_transform_inst dfg info i) /\
+  ((af_transform_inst dfg info i).inst_opcode = DALLOCA ==> i.inst_opcode = DALLOCA)
+Proof
+  Cases_on `af_rewrite_inst dfg info i` >>
+  simp[af_transform_inst_def, inst_same_class_def] >>
+  drule af_rewrite_inst_cases >> strip_tac >> gvs[is_terminator_def]
+QED
+
+(* af_transform_function is a MAP of
    af_transform_inst, which keeps outputs, leaves PHI, ASSIGN and PARAM
    alone and turns ADD or SUB into ASSIGN or ADD. *)
 Theorem af_stage_same_layout:
   ctx_pass_stage rpolicy (CFP_Simple VP_AffineFolding) view C C' ==>
   ctx_same_layout C C'
+Proof
+  strip_tac >> drule_then strip_assume_tac af_context_functions >>
+  simp[ctx_same_layout_def, LIST_REL_EL_EQN, EL_MAP, same_layout_def,
+       af_transform_function_def, af_transform_block_def, af_inst_class]
+QED
+
+(* Owed.  The guard, from the output back to the input: at a reached source
+   point whose image is not at a decode stop, neither is the source. *)
+Theorem af_guard_pulls_back:
+  ctx_pass_stage rpolicy (CFP_Simple VP_AffineFolding) view C C' /\
+  EVERY (\fn. wf_ssa fn) C.ctx_functions /\
+  dead_wf D /\ o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
+  src_inv_of F o2_ptr_ok D C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  active_inst fn' inst' s /\ ~decode_stop G tn fn' s ==>
+  ~decode_stop G tn fn s
 Proof
   cheat
 QED
@@ -251,12 +459,14 @@ QED
 (* The run carry at 4 and 15, from af_pullback, the guard clause of
    af_steps_ok (a stopped source stops the target) and
    af_ptr_state_ok_pair; the allocation clauses hold of the same state. *)
-(* Owed, syntax only: af_transform_inst yields ASSIGN or ADD. *)
+(* The rewrite emits only ASSIGN or ADD. *)
 Theorem af_no_new_dalloca:
   ctx_pass_stage rpolicy (CFP_Simple VP_AffineFolding) view C C' ==>
   (ctx_has_dalloca C' ==> ctx_has_dalloca C)
 Proof
-  cheat
+  strip_tac >> drule_then strip_assume_tac af_context_functions >>
+  simp[ctx_has_dalloca_def, EXISTS_MEM, MEM_MAP] >>
+  rpt strip_tac >> gvs[affine_fn_insts, MEM_MAP] >> metis_tac[af_inst_class]
 QED
 
 Theorem af_ptr_run_carry:

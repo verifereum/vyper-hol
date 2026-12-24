@@ -388,10 +388,14 @@ Proof
   `fmp_stretch_floor sm1 (w2n fr.hfr_raw_fmp) cut fr.hfr_eom
     (saved::fr.hfr_stack) a.vs_fmp fl /\
    (!z. fl = SOME z ==> w2n fr.hfr_root.vs_initial_fmp <= z)` by
-    (Cases_on `fn_is_context_entry fr.hfr_source fr.hfr_fn` >>
+    (qpat_assum `fmp_stretch_frame_inv _ _ _ _ _ _ _ _ _ _ _ _ fl _ _ a` mp_tac >>
+     qpat_assum `fr.hfr_stack = [] <=> fn_is_context_entry fr.hfr_source fr.hfr_fn` mp_tac >>
      Cases_on `fr.hfr_stack` >> Cases_on `fl` >>
-     gvs[fmp_stretch_frame_inv_def, fmp_stretch_floor_def, Abbr `saved`, LAST_DEF] >>
-     fs[fmp_focus_rel_at_def] >> metis_tac[]) >>
+     simp[NoAsms, fmp_stretch_frame_inv_def, fmp_stretch_floor_def, Abbr `saved`, LAST_DEF] >>
+     rpt strip_tac >>
+     qhdtm_assum `fmp_focus_rel_at`
+       (strip_assume_tac o SIMP_RULE bool_ss [fmp_focus_rel_at_def, optionTheory.option_case_def]) >>
+     metis_tac[]) >>
   `~fn_is_context_entry fr.hfr_source fr.hfr_fn ==>
     ?h rest. fr.hfr_stack = h::rest /\
       fmp_frontier_rel (case fl of NONE => w2n fr.hfr_root.vs_initial_fmp | SOME z => z)

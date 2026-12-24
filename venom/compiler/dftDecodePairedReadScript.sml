@@ -1,5 +1,6 @@
 Theory dftDecodePairedRead
 Ancestors
+  o2PassContract o2UnitShapeDefs dftPacketShapeFacts
   dftReadWindowFault decodeAbortDefs
   dftGasInvExtraction dftGasInvTraceOrder dftGasInvReachSlice dftGasInvTerminalReach
   dftGasInvCrossingProbe dftGasInvFlexibleTrace dftGasInvPrefixRun dftRunRel
@@ -358,19 +359,17 @@ Proof
 QED
 
 Triviality decode_target_schedule_shape:
-  o1_ctx_shape C /\ MEM sf C.ctx_functions /\ tf = dft_fn sf /\ dft_fn_rel sf tf ==>
+  o1_ctx_shape_at shape C /\ MEM sf C.ctx_functions /\ tf = dft_fn sf /\ dft_fn_rel sf tf ==>
   wf_function tf /\ fn_inst_wf tf /\ wf_ssa tf
 Proof
   strip_tac >>
-  `EVERY inst_shape_ok (fn_insts sf)` by
-    (fs[o1_ctx_shape_def, EVERY_MEM] >>
-     first_x_assum drule >> simp[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def, EVERY_MEM] >>
-     metis_tac[]) >>
+  `EVERY (inst_shape_ok_at shape) (fn_insts sf)` by
+    metis_tac[inv_source_inst_shape_at] >>
   `wf_ssa sf /\ wf_function sf /\ fn_inst_wf sf /\ fn_pseudos_prefix sf /\
    LIST_REL dftScheduleOrder$dft_block_rel sf.fn_blocks tf.fn_blocks` by fs[dft_fn_rel_def] >>
   rpt conj_tac
-  >- metis_tac[dft_fn_wf_function]
-  >- metis_tac[dft_fn_inst_wf] >>
+  >- metis_tac[dft_fn_wf_function_at]
+  >- metis_tac[dft_fn_inst_wf_at] >>
   `tf = sf with fn_blocks := tf.fn_blocks` by (gvs[dft_fn_def] >> pairarg_tac >> simp[]) >>
   qpat_assum `tf = sf with fn_blocks := _` (fn th => ONCE_REWRITE_TAC [th]) >>
   metis_tac[dft_block_rel_wf_ssa]
@@ -431,14 +430,14 @@ Proof
   simp[EL_TAKE, EL_DROP] >> metis_tac[arithmeticTheory.ADD_COMM]
 QED
 
-Theorem dft_paired_cut_decode_read_transfer:
-  o1_ctx_shape C /\ MEM sf C.ctx_functions /\ tf = dft_fn sf /\ dft_fn_rel sf tf /\
+Theorem dft_paired_cut_decode_read_transfer_at:
+  o1_ctx_shape_at shape C /\ MEM sf C.ctx_functions /\ tf = dft_fn sf /\ dft_fn_rel sf tf /\
   lookup_block name sf.fn_blocks = SOME bb /\ lookup_block name tf.fn_blocks = SOME bt /\
   bb.bb_instructions = ps ++ (srcpre ++ obs::srcpost) /\
   bt.bb_instructions = ps ++ (scheduled ++ targetobs::targetpost) /\
   EVERY (\i. is_pseudo i.inst_opcode) ps /\
   EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ obs::srcpost) /\
-  EVERY inst_shape_ok bb.bb_instructions /\ MEM bb sf.fn_blocks /\
+  EVERY (inst_shape_ok_at shape) bb.bb_instructions /\ MEM bb sf.fn_blocks /\
   targetobs.inst_id = obs.inst_id /\ targetobs = obs /\
   sT.vs_current_bb = name /\ sT.vs_inst_idx = LENGTH ps + LENGTH scheduled /\
   dft_remaining_inv sf bb (srcpre ++ obs::srcpost) s0 /\
@@ -447,12 +446,12 @@ Theorem dft_paired_cut_decode_read_transfer:
   decode_read_at tf obs sT
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all inv_lookup_scheduled_observation_normalize >> strip_tac >>
+  drule_all inv_lookup_scheduled_observation_normalize_at >> strip_tac >>
   `MEM obs.inst_opcode [MLOAD; ILOAD; SHA3]` by
     qpat_assum `decode_read_at sf obs sS`
       (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [decode_read_at_def]) >>
   `inv_memory_observation obs.inst_opcode` by fs[inv_memory_observation_def] >>
-  drule_all inv_lookup_normalized_observation_success >>
+  drule_all inv_lookup_normalized_observation_success_at >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `sS.vs_current_bb = name` by
     (drule_then assume_tac inv_ev_prefix_ftrace >>
@@ -787,6 +786,25 @@ Proof
   simp[ev_step_def]
 QED
 
+Theorem dft_paired_cut_decode_read_transfer:
+  o1_ctx_shape C /\ MEM sf C.ctx_functions /\ tf = dft_fn sf /\ dft_fn_rel sf tf /\
+  lookup_block name sf.fn_blocks = SOME bb /\ lookup_block name tf.fn_blocks = SOME bt /\
+  bb.bb_instructions = ps ++ (srcpre ++ obs::srcpost) /\
+  bt.bb_instructions = ps ++ (scheduled ++ targetobs::targetpost) /\
+  EVERY (\i. is_pseudo i.inst_opcode) ps /\
+  EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ obs::srcpost) /\
+  EVERY inst_shape_ok bb.bb_instructions /\ MEM bb sf.fn_blocks /\
+  targetobs.inst_id = obs.inst_id /\ targetobs = obs /\
+  sT.vs_current_bb = name /\ sT.vs_inst_idx = LENGTH ps + LENGTH scheduled /\
+  dft_remaining_inv sf bb (srcpre ++ obs::srcpost) s0 /\
+  s0.vs_inst_idx = LENGTH ps /\ inv_ev_prefix orc p d C bb (LENGTH srcpre) s0 sS /\
+  inv_ev_ftrace orc p d C scheduled s0 sT /\ decode_read_at sf obs sS ==>
+  decode_read_at tf obs sT
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [o1_ctx_shape_at_o1, inst_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] dft_paired_cut_decode_read_transfer_at))
+QED
+
 Triviality inv_ftrace_scheduled_representatives:
   !originals scheduled s t.
     ALL_DISTINCT (MAP (\i. i.inst_id) bi) /\
@@ -806,13 +824,13 @@ Proof
   gvs[inv_ev_ftrace_def] >> metis_tac[inv_ev_flip_step, inv_ev_flip_nonterminator]
 QED
 
-Theorem inv_static_observation_decode_read:
-  o1_ctx_shape C /\ MEM fn C.ctx_functions /\ dft_fn_rel fn (dft_fn fn) /\
+Theorem inv_static_observation_decode_read_at:
+  o1_ctx_shape_at shape C /\ MEM fn C.ctx_functions /\ dft_fn_rel fn (dft_fn fn) /\
   lookup_block s0.vs_current_bb fn.fn_blocks = SOME bb /\
   lookup_block s0.vs_current_bb (dft_fn fn).fn_blocks = SOME bb' /\
   s0.vs_current_bb = t.vs_current_bb /\ s0.vs_inst_idx = LENGTH pseudos /\
   MEM bb fn.fn_blocks /\ bb.bb_instructions = pseudos ++ (srcpre ++ inst::srcpost) /\
-  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (inst_shape_ok_at shape) bb.bb_instructions /\
   EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
   EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ inst::srcpost) /\
   MAP (\i. i.inst_id) bb'.bb_instructions =
@@ -866,7 +884,29 @@ Proof
   `inv_ev_ftrace orc p d C scheduled s0 t` by
     (irule inv_ftrace_scheduled_representatives >>
      qexistsl_tac [`bb.bb_instructions`, `consumed`] >> fs[EVERY_APPEND]) >>
-  irule dft_paired_cut_decode_read_transfer >>
+  irule dft_paired_cut_decode_read_transfer_at >>
   qexistsl_tac [`C`, `bb`, `bb'`, `d`, `t.vs_current_bb`, `orc`, `p`, `pseudos`,
-    `s0`, `sS`, `scheduled`, `fn`, `srcpost`, `srcpre`, `inst`, `targetpost`] >> fs[]
+    `s0`, `sS`, `scheduled`, `fn`, `shape`, `srcpost`, `srcpre`, `inst`, `targetpost`] >> fs[]
+QED
+
+Theorem inv_static_observation_decode_read:
+  o1_ctx_shape C /\ MEM fn C.ctx_functions /\ dft_fn_rel fn (dft_fn fn) /\
+  lookup_block s0.vs_current_bb fn.fn_blocks = SOME bb /\
+  lookup_block s0.vs_current_bb (dft_fn fn).fn_blocks = SOME bb' /\
+  s0.vs_current_bb = t.vs_current_bb /\ s0.vs_inst_idx = LENGTH pseudos /\
+  MEM bb fn.fn_blocks /\ bb.bb_instructions = pseudos ++ (srcpre ++ inst::srcpost) /\
+  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
+  EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ inst::srcpost) /\
+  MAP (\i. i.inst_id) bb'.bb_instructions =
+    MAP (\i. i.inst_id) pseudos ++ MAP (\i. i.inst_id) (consumed ++ inst::later) /\
+  sorting$PERM (consumed ++ inst::later) (srcpre ++ inst::srcpost) /\
+  dft_remaining_inv fn bb (srcpre ++ inst::srcpost) s0 /\
+  inv_ev_ftrace orc p d C consumed s0 t /\ t.vs_inst_idx = LENGTH pseudos + LENGTH consumed /\
+  inv_ev_prefix orc p d C bb (LENGTH srcpre) s0 sS /\
+  decode_read_at fn inst sS ==>
+  decode_read_at (dft_fn fn) inst t
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [o1_ctx_shape_at_o1, inst_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inv_static_observation_decode_read_at))
 QED
