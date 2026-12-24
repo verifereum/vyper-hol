@@ -14,7 +14,7 @@ Proof
 QED
 
 Theorem make_ssa_late_ptr_row_fn:
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   make_ssa_current_fn s fn = (fn',s') /\
@@ -24,8 +24,7 @@ Theorem make_ssa_late_ptr_row_fn:
   non_ptr_store_ok fn' (o2_roots P fn')
 Proof
   strip_tac >>
-  `make_ssa_precondition fn` by fs[make_ssa_input_ok_iff_precondition] >>
-  mp_tac (Q.INST [`fn` |-> `fn`, `fn'` |-> `fn'`, `s` |-> `s`, `s'` |-> `s'`] mssa_origin) >> simp[make_ssa_input_ok_iff_precondition] >> strip_tac >>
+  mp_tac (Q.INST [`fn` |-> `fn`, `fn'` |-> `fn'`, `s` |-> `s`, `s'` |-> `s'`] mssa_origin) >> simp[] >> strip_tac >>
   drule mssa_fields >> strip_tac >>
   `!v. v IN o2_roots P fn' ==> orig v IN o2_roots P fn` by
     (simp[o2_roots_def] >> metis_tac[mssa_ptr_roots_origin, mssa_bump_roots_origin]) >>
