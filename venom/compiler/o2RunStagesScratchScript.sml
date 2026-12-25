@@ -3121,9 +3121,11 @@ Proof
   cheat
 QED
 
-(* AlgebraicOptimization at positions 5 and 16. *)
+(* AlgebraicOptimization at positions 5 and 16.  ir_supply_inst_ok: the
+   ok_supply_steps clause of the prefix's hypotheses, asked at both. *)
 Theorem ao_transform_function_o2_restore_discipline:
-  ^(transform_keep ``[4; 15]`` ``ir_supply_covers_fn s fn``
+  ^(transform_keep ``[4; 15]``
+      ``ir_supply_covers_fn s fn /\ ir_supply_inst_ok s``
       ``FST (algebraicOptDefs$ao_transform_function_supply s fn)``)
 Proof
   cheat
