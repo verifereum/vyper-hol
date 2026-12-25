@@ -2,7 +2,7 @@
 Theory abiMalformedOutcomeLoop
 Ancestors
   abiMalformedOutcomeContract abiMalformedOutcomeMembers abiMalformedTraversal
-  abiMalformedConditionalTraversal abiMalformedRecursiveInterface abiMalformedNavigation
+  abiMalformedRecursiveInterface abiMalformedNavigation
   abiDecoderRecursiveLoopEntry abiDecoderRecursiveLoopLayout abiDecoderArraySetupCode
   abiMalformedPrefix abiDecoderArrayBackedge abiDecoderReentry abiDecoderContract
   abiDecoderLoopEmit abiDecoderLoopCode abiDecoderLoop abiDecoderExecution

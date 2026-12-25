@@ -43,7 +43,7 @@ Ancestors exprPtrStorageLoad[qualified,ignore_grammar] exprSimConcatResult[quali
   bodyDeclCopyMemory stmtSimDeclCompose bodySim
   vyperTypeEnv
   bodyFullAllocGeneric bodyPtrIfExpAllocCompiler bodyPtrIfExpAllocSource
-  bodyPtrEnvBuiltinsAllocation storageNormalizationAllocPtr
+  bodyPtrEnvBuiltinsAllocation
   bodyFullHashKeccakFixed stmtSimDeclPath exprSimOperands allocaSiteResource
   bodyFullForArray allocationPtr loweringHalt
   bodyFullForHandlers forBodyLandOutcome haltExitProj gasOutcomeFull vyperStorageFootprint

@@ -1,7 +1,7 @@
 Theory bodyFullAbiDecodeWordCasesObserved
 Ancestors
   bodyFullAbiDecodeFiniteObserved bodyFullAbiDecodeInputOrigin
-  bodyFullAbiDecodeLeafCases bodyFullAbiDecodeRelativeLoadExact
+  bodyFullAbiDecodeRelativeLoadExact
   bodyFullAbiDecodeOwnedWordStoreObserved
   abiDecoderReentry abiDecoderCoherence abiDecoderWordTyped
   exprSimAbiDecodeChildBounds externalEntryShape calldataClampPtr

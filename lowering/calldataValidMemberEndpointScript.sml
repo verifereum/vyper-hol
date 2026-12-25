@@ -1,7 +1,7 @@
 (* Source-valid child windows at supplied actual navigation endpoints. *)
 Theory calldataValidMemberEndpoint
 Ancestors
-  calldataMemberEndpoint calldataValidObservations abiDecoderValidMemberCons
+  calldataMemberEndpoint abiDecoderValidMemberCons
   abiValidMember abiValidDecodedMetadata abiDecoderValidContract
   abiDecoderTypedContract abiDecoderContract abiDecoderMemberSetup
   abiDecoderCoherence abiDecoderReentry abiDecoderArraySetupInputs

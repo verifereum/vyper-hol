@@ -1,7 +1,7 @@
 (* Pointer checks for indexed log topic hashing. *)
 Theory logTopicPtr
 Ancestors
-  fragGasSeqPtrContext logInstSeqPtr logValueFramePtr bodyPtrDefs codegenRel ptrCoverage ptrSafeRun ptrDiscipline
+  fragGasSeqPtrContext logInstSeqPtr logValueFramePtr bodyPtrDefs codegenRel ptrSafeRun ptrDiscipline
   venomExecSemantics venomInstProofs venomInst venomState
   contextCodegenRelProps contextCodegenRel memLocDefs finite_map words
   exprSimHash emitHelperProps emitHelper compileEnv loweringStateRelDefs context fragExec arithmetic exprLoweringProps logAbiPrefixPtr list rich_list fragGasSeqPtr fragGasPathPtr

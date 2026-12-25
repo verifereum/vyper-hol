@@ -60,7 +60,7 @@ Ancestors
   bodyFullImmutablePathStore[qualified,ignore_grammar]
   immutableBytestringPath[qualified,ignore_grammar]
   tupleWidenedStoreEntry[qualified,ignore_grammar] bodyTupleExactStoreCursor[qualified,ignore_grammar]
-  bodyFullTargetRoots[qualified,ignore_grammar] tupleExactImmutableRoot[qualified,ignore_grammar]
+  bodyFullTargetRoots[qualified,ignore_grammar]
   tupleMemoryCoordinatesMods[qualified,ignore_grammar] tuplePlaceSnapshot[qualified,ignore_grammar]
   bodyFullSimProjection[qualified,ignore_grammar]
   bodyFullTupleTargetProjection[qualified,ignore_grammar]

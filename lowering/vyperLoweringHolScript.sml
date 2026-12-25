@@ -124,6 +124,6 @@ Ancestors
   forPtrAllocationFrame internalReturnImmutableTypes logBytesCodePtr
   logBytesRobustSeqPtr logBytesSeqPtr revertReasonPrefixPtr
   reasonCompilerProps reasonLiteralBufferPtr reasonSourceProps
-  reasonTypingProps revertReasonSuffixPathPtr
+  revertReasonSuffixPathPtr
   (* and/or chains (BoolChain) *)
   exprSimBoolChain bodyFullBoolChain
