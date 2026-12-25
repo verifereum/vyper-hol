@@ -7,6 +7,7 @@
  *)
 Theory o2WalkFirstPathScratch
 Ancestors
+  linkedRawUnitShape[qualified]
   contextRawReachable[qualified] fcgCorrectnessProof[qualified] functionInlinerSiteShape[qualified]
   frameCfgBoundary[qualified] allocaFrontierBound[qualified] frameActivationSeparation[qualified]
   ctorDeployMemoryFrontier[qualified] allocaFrontierRoom[qualified] ctxLookupAgree[qualified]
