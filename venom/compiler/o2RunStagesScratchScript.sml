@@ -4299,7 +4299,15 @@ Theorem af_stage_pairs:
     g.fn_name = f.fn_name /\ fn_entry_label g = fn_entry_label f /\
     af_transform_function f = g) C.ctx_functions C'.ctx_functions
 Proof
-  cheat
+  strip_tac >>
+  drule_o2_in_place_input_function_wf >> strip_tac >>
+  drule_then strip_assume_tac af_context_functions >>
+  simp[LIST_REL_MAP2] >> irule EVERY2_refl >>
+  rpt strip_tac >>
+  `wf_function x /\ wf_ssa x /\ fn_inst_wf x` by fs[EVERY_MEM] >>
+  simp[af_transform_function_def, ir_function_accfupds] >>
+  simp[GSYM passTransformTheory.function_map_transform_def,
+       passSimulationPropsTheory.fmt_preserves_entry_label, af_transform_block_label]
 QED
 
 Theorem af_entry_frame_result:
@@ -4307,7 +4315,9 @@ Theorem af_entry_frame_result:
   fn_entry_state f s /\ terminates (run_blocks fuel ctx f s) ==>
   frame_result_rel (run_blocks fuel ctx f s) (run_blocks fuel ctx g s)
 Proof
-  cheat
+  strip_tac >> gvs[] >>
+  drule_all af_transform_function_correct >>
+  simp[simplifyCfgSimToolsTheory.run_blocks_frame_result_refl]
 QED
 
 Theorem af_stage_context_result:
@@ -4320,13 +4330,39 @@ QED
 Theorem af_stage_prefix:
   ^af_in ==> ^(prefix_in ``C:venom_context`` ``C':venom_context``)
 Proof
-  cheat
+  strip_tac >> drule_all af_stage_pairs >> strip_tac >>
+  `C'.ctx_entry = C.ctx_entry` by fs[ctx_pass_stage_def] >>
+  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
+    fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  mp_tac prefix_in_of_fn_events >> impl_tac >-
+    (asm_rewrite_tac[] >>
+     irule LIST_REL_mono >> goal_assum (drule_at Any) >>
+     simp[] >> rpt gen_tac >> strip_tac >> asm_rewrite_tac[] >>
+     rpt strip_tac >> qexists_tac `[]` >> simp[] >>
+     `gas_events_blocks n ctx (af_transform_function x) s = gas_events_blocks n ctx x s` by
+       (irule af_function_events >> fs[fn_entry_state_def]) >>
+     `run_blocks n ctx (af_transform_function x) s = run_blocks n ctx x s` by
+       metis_tac[af_transform_function_correct] >>
+     asm_rewrite_tac[] >> Cases_on `run_blocks n ctx x s` >> simp[]) >>
+  disch_then ACCEPT_TAC
 QED
 
 Theorem af_stage_fmp_free:
   ^af_in ==> EVERY (\f. f.fn_eom = NONE) C'.ctx_functions /\ fmp_free_ctx C'
 Proof
-  cheat
+  strip_tac >>
+  fs[src_inv_of_def, ctx_pass_stage_def, fmp_free_ctx_def, EVERY_MEM] >>
+  `!g. MEM g C'.ctx_functions ==>
+       g.fn_eom = NONE /\ g.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok g` by
+    (gen_tac >> disch_tac >>
+     drule_all_then strip_assume_tac LIST_REL_MEM_IMP_R >>
+     pop_assum mp_tac >> BETA_TAC >> strip_tac >>
+     rename1 `fn_pass_step _ _ _ _ f out` >>
+     `pre_fmp_syntax_ok out.fpo_function` by
+       metis_tac[o2RowPreFmpTheory.o2_affine_folding_pre_fmp_syntax_ok] >>
+     drule o2ContractAffineFoldingTheory.af_pass_step_function >>
+     simp[af_transform_function_def, ir_function_accfupds] >> metis_tac[]) >>
+  metis_tac[]
 QED
 
 Theorem af_stage_pulls_back:
@@ -4352,7 +4388,14 @@ Theorem af_stage_pointer:
        EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn)) C'.ctx_functions) ==>
   ?lo. fixed_region_reserved lo C' /\ ptr_discipline_of F o2_ptr_ok lo C' vs
 Proof
-  cheat
+  strip_tac >>
+  drule_o2_in_place_input_function_wf >> strip_tac >>
+  `EVERY wf_ssa C.ctx_functions` by (fs[EVERY_MEM] >> metis_tac[]) >>
+  `?lo. fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs` by
+    metis_tac[src_inv_of_def] >>
+  qexists_tac `lo` >> `ptr_run_ok F lo C' vs` by metis_tac[af_ptr_run_carry] >>
+  fs[ptr_discipline_of_run_ok, ctx_pass_stage_def, fixed_region_reserved_def] >>
+  fs[EVERY_MEM] >> metis_tac[]
 QED
 
 (* The second conjunct of sccp_no_new_dalloca; af_no_new_dalloca is the
@@ -4361,7 +4404,14 @@ Theorem af_dload_count:
   ctx_pass_stage rpolicy (CFP_Simple VP_AffineFolding) view C C' ==>
   ctx_dload_count C' <= ctx_dload_count C
 Proof
-  cheat
+  strip_tac >> drule_then strip_assume_tac af_context_functions >>
+  `!dfg vi i. (af_transform_inst dfg vi i).inst_opcode = DLOAD <=>
+               i.inst_opcode = DLOAD` by
+    (rpt gen_tac >> Cases_on `af_rewrite_inst dfg vi i` >>
+     simp[af_transform_inst_def] >>
+     drule af_rewrite_inst_cases >> strip_tac >> gvs[]) >>
+  simp[lowerDloadDefsTheory.ctx_dload_count_def, MAP_MAP_o, combinTheory.o_DEF,
+       o2WalkAffineTheory.affine_fn_insts, rich_listTheory.FILTER_MAP]
 QED
 
 Theorem af_ip_mem_kept:
