@@ -286,7 +286,22 @@ Theorem o2_cfg_norm_function_supply_facts:
     !P. frame_sim_rf_observation
           (\f st. in_static_abort_prefix f st \/ ~P st.vs_requests) L C C' fn fn'
 Proof
-  cheat
+  strip_tac >>
+  `EVERY terminator_labels_ok (fn_insts fn)` by
+    (fs[listTheory.EVERY_MEM] >> metis_tac[o2_label_positions_ok_terminator_labels_ok]) >>
+  `fn_bisim fn fn'` by
+    (irule cfg_norm_function_supply_fn_bisim_terminator_labels >> metis_tac[]) >>
+  simp[] >> conj_tac
+  >- (`fn'.fn_name = fn.fn_name /\ fn_entry_label fn' = fn_entry_label fn` by
+        fs[o1PassLiftTheory.fn_bisim_def] >>
+      simp[o1PassLiftTheory.fn_bisim_fuel_def] >> rpt strip_tac >>
+      once_rewrite_tac[arithmeticTheory.MULT_COMM] >>
+      irule cfg_norm_function_supply_fuel >> metis_tac[]) >>
+  rpt gen_tac >> strip_tac >> rpt conj_tac
+  >- (irule cfg_norm_function_supply_frame_sim_terminator_labels >> metis_tac[])
+  >- (irule cfg_norm_function_supply_frame_sim_rf >> metis_tac[]) >>
+  gen_tac >> irule cfg_norm_function_supply_frame_sim_rf_observation_under_requests >>
+  metis_tac[]
 QED
 
 (* What cfg_norm_create_exempt_join concludes, word for word. *)
