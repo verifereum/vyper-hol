@@ -22,7 +22,7 @@ Ancestors
    MakeSSA's input. *)
 Theorem make_ssa_dyn_sep_guard:
   fn_pass_step rpolicy (CFP_Simple VP_MakeSSA) observed sp f out /\
-  out.fpo_function = f' /\
+  out.fpo_function = f' /\ ir_supply_inst_ok sp /\
   o1_fn_shape_at ShapeO2 X f /\ o2_fn_row 38 f /\ fn_entry_state f s /\
   ctx_agree R X X' /\ fn_calls_within R f /\ fn_calls_within R f' /\
   dyn_sep_guard X f s ==>
