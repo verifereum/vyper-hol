@@ -16019,7 +16019,7 @@ Proof
   first_x_assum (drule_at (Pat `materialize_internal_params _ _ _ = _`)) >> simp[]
 QED
 
-Triviality compile_internal_prologue_args_shape_mode:
+Theorem compile_internal_prologue_args_shape_mode:
   !params cenv idx.
     shape_mode_step static T compiler_label
       (\st. cenv_shape_mode_ok static st
