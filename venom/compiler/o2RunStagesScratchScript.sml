@@ -1696,6 +1696,25 @@ Proof
   metis_tac[ip_request_observations, ip_final_observations]
 QED
 
+(* The function-pair premise of prefix_in_of_fn_events across
+   AssignElimination, on the first four antecedents of ae_run_stage_same.
+   Givers:
+   - the function map, names and entry labels: ae_stage_functions and
+     assign_elim_pin_fn_bisim_fuel, which also gives the ending runs;
+   - wf_function, fn_inst_wf, o2_label_positions_ok: the O2 shape;
+   - ssa_form, fn_defs_reach_uses: R8, and R9 at 20;
+   - fn_entry_state: the lift, in the conclusion.
+   Owed: the events at the same fuel, a copy dropped emitting none. *)
+Theorem ae_fn_events:
+  MEM j [7; 13; 18; 20; 31; 34] /\
+  ctx_pass_stage rpolicy (CFP_Simple VP_AssignElimination) view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\
+  EVERY (o2_fn_row_djmp_inv j) C.ctx_functions ==>
+  ^(prefix_in_of_fn_events |> concl |> dest_imp |> fst |> strip_conj |> hd)
+Proof
+  cheat
+QED
+
 (* AssignElimination at positions 8, 14, 19, 21, 32, 35, same state.  Not
    a corollary of the landed gas-form ae_run_stage, which picks the
    source state existentially; it follows from the lemmas under it:
