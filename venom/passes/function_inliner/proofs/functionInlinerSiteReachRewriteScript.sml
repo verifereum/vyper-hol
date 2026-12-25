@@ -1064,7 +1064,7 @@ Proof
   `LENGTH (DROP first.rc_state.vs_inst_idx bb.bb_instructions) = SUC (LENGTH ops)` by
     (`FILTER (\a. ~is_label_op a) ops = ops` by simp[FILTER_EQ_ID] >>
      qpat_assum `MAP inline_inst_fields _ = _`
-       (mp_tac o AP_TERM ``LENGTH: (opcode # operand list # string list) list -> num``) >>
+       (mp_tac o AP_TERM ``LENGTH: (opcode # operand list # string list # string option) list -> num``) >>
      `~is_param_opcode i.inst_opcode` by fs[is_param_opcode_def] >>
      fs[rewrite_inline_inst_def, LET_THM, TAKE_LENGTH_APPEND, indexedListsTheory.LENGTH_MAPi] >>
      decide_tac) >>
