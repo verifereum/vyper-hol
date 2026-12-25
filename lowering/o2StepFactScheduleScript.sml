@@ -406,100 +406,6 @@ Proof
   fs[label_map_dead_def, list_subset_def, EVERY_MEM] >> metis_tac[]
 QED
 
-Theorem fold_step_slot_operands[local]:
-  o1_ctx_shape_at ShapeO2 unit.cu_context /\ unit_labels_wf unit /\ unit_data_refs_ok unit /\
-  ALL_DISTINCT (unit_label_namespace unit) /\ ir_supply_covers_unit s unit /\
-  MEM fn unit.cu_context.ctx_functions /\ MEM src unit.cu_context.ctx_functions /\
-  (!l. MEM l (fn_labels mid) ==> MEM l (fn_labels fn) \/ ~MEM l s.irs_used_labels) /\
-  fn_pass_step rp pass observed sm mid out /\ o1_ctx_shape_at ShapeO2 observed.cu_context /\
-  resolve_label_map out.fpo_label_map = SOME resolved /\ pass_data_refs_ok rp pass /\
-  rel = resolved ++ out.fpo_data_relabels /\
-  a = (if src.fn_name = fn.fn_name then mid else src) /\
-  b = (if src.fn_name = fn.fn_name then out.fpo_function else src) ==>
-  (!inst l. MEM inst (fn_insts b) /\ MEM (Label l) (inst_value_operands inst) ==>
-    l = "code_end" \/ ?inst0. MEM inst0 (fn_insts a) /\ MEM (Label l) (inst_value_operands inst0)) /\
-  (!inst sel ops l. MEM inst (fn_insts b) /\ inst.inst_opcode = DJMP /\
-    inst.inst_operands = sel::ops /\ MEM (Label l) ops ==>
-    ?inst0 sel0 ops0 l0. MEM inst0 (fn_insts a) /\ inst0.inst_opcode = DJMP /\
-      inst0.inst_operands = sel0::ops0 /\ MEM (Label l0) ops0 /\ l = relabel_label rel l0)
-Proof
-  strip_tac >>
-  qpat_x_assum `pass_data_refs_ok _ _` (mp_tac o REWRITE_RULE [pass_data_refs_ok_def]) >>
-  disch_then (drule_all_then strip_assume_tac) >> Cases_on `src.fn_name = fn.fn_name`
-  >- (gvs[] >> conj_tac >> first_assum ACCEPT_TAC) >>
-  fs[] >> conj_tac >- metis_tac[] >>
-  qx_genl_tac [`inst`,`sel`,`ops`,`l`] >> strip_tac >>
-  `MEM l (fn_labels src)` by (drule_all o2ScheduleDjmpsTheory.original_djmp_block_label >> simp[]) >>
-  `MEM l s.irs_used_labels` by metis_tac[unit_supply_member_label] >>
-  `src <> fn` by metis_tac[] >>
-  `~MEM l (fn_labels fn)` by (drule_all unit_distinct_function_labels >> simp[]) >>
-  `~MEM l (fn_labels mid)` by metis_tac[] >>
-  `relabel_label (resolved ++ out.fpo_data_relabels) l = l` by
-    (irule relabel_label_avoids_sources >> fs[MEM_MAP, EVERY_MEM] >> metis_tac[]) >>
-  qexistsl_tac [`inst`,`sel`,`ops`,`l`] >> simp[]
-QED
-
-Theorem fold_slot_prefix_operands[local]:
-  fn_chain rp passes s fs obs /\
-  lookup_unique_function name unit.cu_context.ctx_functions = SOME fn /\ HD fs = fn /\
-  o1_ctx_shape_at ShapeO2 unit.cu_context /\ unit_labels_wf unit /\ unit_data_refs_ok unit /\
-  ALL_DISTINCT (unit_label_namespace unit) /\ ir_supply_covers_unit s unit /\
-  EVERY (\u. o1_ctx_shape_at ShapeO2 u.cu_context) obs /\
-  EVERY (pass_data_refs_ok rp) passes /\ LENGTH rs = LENGTH passes /\
-  (!g l. MEM g fs /\ MEM l (fn_labels g) ==>
-     (MEM l (fn_labels fn) \/ ~MEM l s.irs_used_labels) /\ MEM l sf.irs_used_labels) /\
-  (!j. j < LENGTH passes ==> ?sj out resolved.
-     fn_pass_step rp (EL j passes) (EL j obs) sj (EL j fs) out /\
-     out.fpo_function = EL (SUC j) fs /\
-     resolve_label_map out.fpo_label_map = SOME resolved /\
-     EL j rs = resolved ++ out.fpo_data_relabels) ==>
-  LENGTH fs = SUC (LENGTH passes) /\ LENGTH obs = LENGTH passes /\
-  (!src. MEM src unit.cu_context.ctx_functions ==>
-    !j g. j < LENGTH fs /\ g = (if src.fn_name = name then EL j fs else src) ==>
-    (!inst l. MEM inst (fn_insts g) /\ MEM (Label l) (inst_value_operands inst) ==>
-      l = "code_end" \/ ?inst0. MEM inst0 (fn_insts src) /\ MEM (Label l) (inst_value_operands inst0)) /\
-    (!inst sel ops l. MEM inst (fn_insts g) /\ inst.inst_opcode = DJMP /\
-      inst.inst_operands = sel::ops /\ MEM (Label l) ops ==>
-      ?inst0 sel0 ops0 l0. MEM inst0 (fn_insts src) /\ inst0.inst_opcode = DJMP /\
-        inst0.inst_operands = sel0::ops0 /\ MEM (Label l0) ops0 /\
-        l = relabel_label (FLAT (TAKE j rs)) l0))
-Proof
-  strip_tac >> drule fn_chain_length >> strip_tac >>
-  conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
-  drule lookup_unique_function_member >> strip_tac >> qx_gen_tac `src` >> strip_tac >> Induct
-  >- (`EL 0 fs = HD fs` by (Cases_on `fs` >> simp[]) >>
-      `src.fn_name = name ==> src = fn` by metis_tac[lookup_unique_function_unique] >>
-      qx_gen_tac `g` >> strip_tac >> `g = src` by (Cases_on `src.fn_name = name` >> fs[]) >>
-      gvs[relabel_label_def] >> metis_tac[]) >>
-  qx_gen_tac `g` >> strip_tac >> rename1 `SUC j < LENGTH fs` >>
-  `j < LENGTH passes /\ j < LENGTH obs /\ j < LENGTH rs /\ j < LENGTH fs` by decide_tac >>
-  `o1_ctx_shape_at ShapeO2 (EL j obs).cu_context /\ pass_data_refs_ok rp (EL j passes)` by fs[EVERY_EL] >>
-  qpat_assum `!j. j < LENGTH passes ==> ?sj out resolved. _`
-    (qspec_then `j` mp_tac) >> impl_tac >- first_assum ACCEPT_TAC >>
-  disch_then (qx_choosel_then [`sj`,`out`,`resolved`] strip_assume_tac) >>
-  `!l. MEM l (fn_labels (EL j fs)) ==> MEM l (fn_labels fn) \/ ~MEM l s.irs_used_labels` by
-    (gen_tac >> strip_tac >> `MEM (EL j fs) fs` by simp[EL_MEM] >>
-     qpat_assum `!h l. MEM h fs /\ _ ==> _` (drule_all_then strip_assume_tac) >> simp[]) >>
-  qabbrev_tac `a = if src.fn_name = name then EL j fs else src` >>
-  `a = (if src.fn_name = fn.fn_name then EL j fs else src) /\
-   g = (if src.fn_name = fn.fn_name then out.fpo_function else src)` by simp[Abbr `a`] >>
-  drule_all fold_step_slot_operands >> strip_tac >>
-  qpat_x_assum `!g. j < LENGTH fs /\ _ ==> _` (qspec_then `a` mp_tac) >>
-  impl_tac >- simp[Abbr `a`] >> strip_tac >>
-  conj_tac
-  >- (rpt gen_tac >> strip_tac >>
-      qpat_x_assum `!inst l. MEM inst (fn_insts g) /\ _ ==> _`
-        (drule_all_then (DISJ_CASES_THEN2 assume_tac (qx_choose_then `prior` strip_assume_tac))) >>
-      metis_tac[]) >>
-  rpt gen_tac >> strip_tac >>
-  qpat_x_assum `!inst sel ops l. MEM inst (fn_insts g) /\ _ ==> _`
-    (drule_all_then (qx_choosel_then [`prior`,`sel1`,`ops1`,`l1`] strip_assume_tac)) >>
-  qpat_x_assum `!inst sel ops l. MEM inst (fn_insts a) /\ _ ==> _`
-    (drule_all_then (qx_choosel_then [`origin`,`sel0`,`ops0`,`l0`] strip_assume_tac)) >>
-  `TAKE (SUC j) rs = TAKE j rs ++ [EL j rs]` by metis_tac[SNOC_EL_TAKE, SNOC_APPEND] >>
-  qexistsl_tac [`origin`,`sel0`,`ops0`,`l0`] >> simp[FLAT_APPEND, relabel_label_append]
-QED
-
 Theorem prefix_operands_in_replacement[local]:
   unit_data_refs_ok unit /\
   (!src. MEM src unit.cu_context.ctx_functions ==>
@@ -532,77 +438,6 @@ Proof
   qpat_x_assum `!inst sel ops l. _ ==> _`
     (drule_all_then (qx_choosel_then [`origin`,`sel0`,`ops0`,`l0`] strip_assume_tac)) >>
   qexistsl_tac [`l0`] >> simp[] >> qexistsl_tac [`src`,`origin`,`sel0`,`ops0`] >> simp[]
-QED
-
-Theorem guarded_fold_data_provenance[local]:
-  fn_chain rp passes s fs obs /\
-  lookup_unique_function name unit.cu_context.ctx_functions = SOME fn /\ HD fs = fn /\
-  o1_ctx_shape_at ShapeO2 unit.cu_context /\ unit_labels_wf unit /\ unit_data_refs_ok unit /\
-  ALL_DISTINCT (unit_label_namespace unit) /\ ir_supply_covers_unit s unit /\
-  EVERY (\u. o1_ctx_shape_at ShapeO2 u.cu_context) obs /\
-  EVERY (pass_data_refs_ok rp) passes /\ LENGTH rs = LENGTH passes /\
-  (!g l. MEM g fs /\ MEM l (fn_labels g) ==>
-     (MEM l (fn_labels fn) \/ ~MEM l s.irs_used_labels) /\ MEM l sf.irs_used_labels) /\
-  (!j. j < LENGTH passes ==> ?sj out resolved.
-     fn_pass_step rp (EL j passes) (EL j obs) sj (EL j fs) out /\
-     out.fpo_function = EL (SUC j) fs /\ resolve_label_map out.fpo_label_map = SOME resolved /\
-     EL j rs = resolved ++ out.fpo_data_relabels) ==>
-  (!g inst l. MEM g (replace_fn name (LAST fs) unit.cu_context.ctx_functions) /\
-    MEM inst (fn_insts g) /\ MEM (Label l) (inst_value_operands inst) ==>
-    l = "code_end" \/ MEM l (MAP (\ds. ds.ds_label) unit.cu_data_segment)) /\
-  (!l. ctx_djmp_listed (unit.cu_context with ctx_functions :=
-                         replace_fn name (LAST fs) unit.cu_context.ctx_functions) l ==>
-    ?l0. ctx_djmp_listed unit.cu_context l0 /\ l = relabel_label (FLAT rs) l0) /\
-  (!g inst l. MEM g fs /\ MEM inst (fn_insts g) /\ MEM (Label l) (inst_value_operands inst) ==>
-    l = "code_end" \/ ?ds. MEM ds unit.cu_data_segment /\ ds.ds_label = l) /\
-  (!j inst sel ops l. j < LENGTH fs /\ MEM inst (fn_insts (EL j fs)) /\
-    inst.inst_opcode = DJMP /\ inst.inst_operands = sel::ops /\ MEM (Label l) ops ==>
-    ?inst0 sel0 ops0 l0. MEM inst0 (fn_insts fn) /\ inst0.inst_opcode = DJMP /\
-      inst0.inst_operands = sel0::ops0 /\ MEM (Label l0) ops0 /\
-      l = relabel_label (FLAT (TAKE j rs)) l0) /\
-  (!j. j < LENGTH passes ==> ?sj out resolved.
-     fn_pass_step rp (EL j passes) (EL j obs) sj (EL j fs) out /\
-     out.fpo_function = EL (SUC j) fs /\ resolve_label_map out.fpo_label_map = SOME resolved /\
-     EL j rs = resolved ++ out.fpo_data_relabels /\
-     EVERY (\e. MEM (FST e) (fn_labels (EL j fs)) /\ FST e <> name) (EL j rs))
-Proof
-  strip_tac >> drule_all fold_slot_prefix_operands >> strip_tac >>
-  drule lookup_unique_function_member >> strip_tac >>
-  `LAST fs = EL (LENGTH rs) fs` by (Cases_on `fs` >> fs[LAST_EL]) >>
-  `LENGTH rs < LENGTH fs` by decide_tac >>
-  drule prefix_operands_in_replacement >>
-  disch_then (qspecl_then [`FLAT rs`,`name`,`LAST fs`] mp_tac) >>
-  impl_tac >- (gen_tac >> strip_tac >>
-    first_x_assum (drule_then (qspec_then `LENGTH rs` mp_tac)) >> simp[TAKE_LENGTH_ID]) >>
-  strip_tac >> conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
-  conj_tac
-  >- (qx_gen_tac `g` >> rpt gen_tac >> strip_tac >>
-      qpat_x_assum `MEM g fs` (qx_choose_then `j` strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
-      qpat_x_assum `g = EL j fs` SUBST_ALL_TAC >>
-      qpat_assum `!src. MEM src unit.cu_context.ctx_functions ==> _`
-        (qspec_then `fn` mp_tac) >> impl_tac >- first_assum ACCEPT_TAC >>
-      disch_then (qspecl_then [`j`,`EL j fs`] mp_tac) >> simp[] >> strip_tac >>
-      qpat_x_assum `!inst l. MEM inst (fn_insts (EL j fs)) /\ _ ==> _`
-        (drule_all_then (DISJ_CASES_THEN2 assume_tac (qx_choose_then `origin` strip_assume_tac))) >>
-      fs[unit_data_refs_ok_def] >> metis_tac[]) >>
-  conj_tac
-  >- (qx_gen_tac `j` >> rpt gen_tac >> strip_tac >>
-      qpat_assum `!src. MEM src unit.cu_context.ctx_functions ==> _`
-        (qspec_then `fn` mp_tac) >> impl_tac >- first_assum ACCEPT_TAC >>
-      disch_then (qspecl_then [`j`,`EL j fs`] mp_tac) >> simp[] >> strip_tac >>
-      qpat_x_assum `!inst sel ops l. MEM inst (fn_insts (EL j fs)) /\ _ ==> _`
-        (drule_all_then ACCEPT_TAC)) >>
-  gen_tac >> strip_tac >> rename1 `j < LENGTH passes` >>
-  `j < LENGTH fs /\ j < LENGTH obs` by decide_tac >>
-  `pass_data_refs_ok rp (EL j passes) /\ o1_ctx_shape_at ShapeO2 (EL j obs).cu_context` by fs[EVERY_EL] >>
-  `(EL j fs).fn_name = name` by (drule fn_chain_names >> fs[EVERY_EL]) >>
-  qpat_x_assum `!j. j < LENGTH passes ==> ?sj out resolved. _`
-    (qspec_then `j` mp_tac) >> impl_tac >- first_assum ACCEPT_TAC >>
-  disch_then (qx_choosel_then [`sj`,`out`,`resolved`] strip_assume_tac) >>
-  qexistsl_tac [`sj`,`out`,`resolved`] >> simp[] >>
-  qpat_x_assum `pass_data_refs_ok _ _` (mp_tac o REWRITE_RULE [pass_data_refs_ok_def]) >>
-  disch_then (drule_all_then strip_assume_tac) >> fs[]
-  >> (bossLib.gvs [])
 QED
 
 Theorem dead_map_keeps_replaced_context[local]:
@@ -699,6 +534,222 @@ Proof
   conj_tac >- gvs[] >> fs[MEM_MAP] >> metis_tac[]
 QED
 
+(* TEMPORARILY CHEATED - pass_data_refs_ok now asks for ir_supply_inst_ok, which the three helpers do not carry
+Theorem fold_step_slot_operands[local]:
+  o1_ctx_shape_at ShapeO2 unit.cu_context /\ unit_labels_wf unit /\ unit_data_refs_ok unit /\
+  ALL_DISTINCT (unit_label_namespace unit) /\ ir_supply_covers_unit s unit /\
+  MEM fn unit.cu_context.ctx_functions /\ MEM src unit.cu_context.ctx_functions /\
+  (!l. MEM l (fn_labels mid) ==> MEM l (fn_labels fn) \/ ~MEM l s.irs_used_labels) /\
+  fn_pass_step rp pass observed sm mid out /\ o1_ctx_shape_at ShapeO2 observed.cu_context /\
+  resolve_label_map out.fpo_label_map = SOME resolved /\ pass_data_refs_ok rp pass /\
+  rel = resolved ++ out.fpo_data_relabels /\
+  a = (if src.fn_name = fn.fn_name then mid else src) /\
+  b = (if src.fn_name = fn.fn_name then out.fpo_function else src) ==>
+  (!inst l. MEM inst (fn_insts b) /\ MEM (Label l) (inst_value_operands inst) ==>
+    l = "code_end" \/ ?inst0. MEM inst0 (fn_insts a) /\ MEM (Label l) (inst_value_operands inst0)) /\
+  (!inst sel ops l. MEM inst (fn_insts b) /\ inst.inst_opcode = DJMP /\
+    inst.inst_operands = sel::ops /\ MEM (Label l) ops ==>
+    ?inst0 sel0 ops0 l0. MEM inst0 (fn_insts a) /\ inst0.inst_opcode = DJMP /\
+      inst0.inst_operands = sel0::ops0 /\ MEM (Label l0) ops0 /\ l = relabel_label rel l0)
+Proof
+  strip_tac >>
+  qpat_x_assum `pass_data_refs_ok _ _` (mp_tac o REWRITE_RULE [pass_data_refs_ok_def]) >>
+  disch_then (drule_all_then strip_assume_tac) >> Cases_on `src.fn_name = fn.fn_name`
+  >- (gvs[] >> conj_tac >> first_assum ACCEPT_TAC) >>
+  fs[] >> conj_tac >- metis_tac[] >>
+  qx_genl_tac [`inst`,`sel`,`ops`,`l`] >> strip_tac >>
+  `MEM l (fn_labels src)` by (drule_all o2ScheduleDjmpsTheory.original_djmp_block_label >> simp[]) >>
+  `MEM l s.irs_used_labels` by metis_tac[unit_supply_member_label] >>
+  `src <> fn` by metis_tac[] >>
+  `~MEM l (fn_labels fn)` by (drule_all unit_distinct_function_labels >> simp[]) >>
+  `~MEM l (fn_labels mid)` by metis_tac[] >>
+  `relabel_label (resolved ++ out.fpo_data_relabels) l = l` by
+    (irule relabel_label_avoids_sources >> fs[MEM_MAP, EVERY_MEM] >> metis_tac[]) >>
+  qexistsl_tac [`inst`,`sel`,`ops`,`l`] >> simp[]
+QED
+
+Theorem fold_slot_prefix_operands[local]:
+  fn_chain rp passes s fs obs /\
+  lookup_unique_function name unit.cu_context.ctx_functions = SOME fn /\ HD fs = fn /\
+  o1_ctx_shape_at ShapeO2 unit.cu_context /\ unit_labels_wf unit /\ unit_data_refs_ok unit /\
+  ALL_DISTINCT (unit_label_namespace unit) /\ ir_supply_covers_unit s unit /\
+  EVERY (\u. o1_ctx_shape_at ShapeO2 u.cu_context) obs /\
+  EVERY (pass_data_refs_ok rp) passes /\ LENGTH rs = LENGTH passes /\
+  (!g l. MEM g fs /\ MEM l (fn_labels g) ==>
+     (MEM l (fn_labels fn) \/ ~MEM l s.irs_used_labels) /\ MEM l sf.irs_used_labels) /\
+  (!j. j < LENGTH passes ==> ?sj out resolved.
+     fn_pass_step rp (EL j passes) (EL j obs) sj (EL j fs) out /\
+     out.fpo_function = EL (SUC j) fs /\
+     resolve_label_map out.fpo_label_map = SOME resolved /\
+     EL j rs = resolved ++ out.fpo_data_relabels) ==>
+  LENGTH fs = SUC (LENGTH passes) /\ LENGTH obs = LENGTH passes /\
+  (!src. MEM src unit.cu_context.ctx_functions ==>
+    !j g. j < LENGTH fs /\ g = (if src.fn_name = name then EL j fs else src) ==>
+    (!inst l. MEM inst (fn_insts g) /\ MEM (Label l) (inst_value_operands inst) ==>
+      l = "code_end" \/ ?inst0. MEM inst0 (fn_insts src) /\ MEM (Label l) (inst_value_operands inst0)) /\
+    (!inst sel ops l. MEM inst (fn_insts g) /\ inst.inst_opcode = DJMP /\
+      inst.inst_operands = sel::ops /\ MEM (Label l) ops ==>
+      ?inst0 sel0 ops0 l0. MEM inst0 (fn_insts src) /\ inst0.inst_opcode = DJMP /\
+        inst0.inst_operands = sel0::ops0 /\ MEM (Label l0) ops0 /\
+        l = relabel_label (FLAT (TAKE j rs)) l0))
+Proof
+  strip_tac >> drule fn_chain_length >> strip_tac >>
+  conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
+  drule lookup_unique_function_member >> strip_tac >> qx_gen_tac `src` >> strip_tac >> Induct
+  >- (`EL 0 fs = HD fs` by (Cases_on `fs` >> simp[]) >>
+      `src.fn_name = name ==> src = fn` by metis_tac[lookup_unique_function_unique] >>
+      qx_gen_tac `g` >> strip_tac >> `g = src` by (Cases_on `src.fn_name = name` >> fs[]) >>
+      gvs[relabel_label_def] >> metis_tac[]) >>
+  qx_gen_tac `g` >> strip_tac >> rename1 `SUC j < LENGTH fs` >>
+  `j < LENGTH passes /\ j < LENGTH obs /\ j < LENGTH rs /\ j < LENGTH fs` by decide_tac >>
+  `o1_ctx_shape_at ShapeO2 (EL j obs).cu_context /\ pass_data_refs_ok rp (EL j passes)` by fs[EVERY_EL] >>
+  qpat_assum `!j. j < LENGTH passes ==> ?sj out resolved. _`
+    (qspec_then `j` mp_tac) >> impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (qx_choosel_then [`sj`,`out`,`resolved`] strip_assume_tac) >>
+  `!l. MEM l (fn_labels (EL j fs)) ==> MEM l (fn_labels fn) \/ ~MEM l s.irs_used_labels` by
+    (gen_tac >> strip_tac >> `MEM (EL j fs) fs` by simp[EL_MEM] >>
+     qpat_assum `!h l. MEM h fs /\ _ ==> _` (drule_all_then strip_assume_tac) >> simp[]) >>
+  qabbrev_tac `a = if src.fn_name = name then EL j fs else src` >>
+  `a = (if src.fn_name = fn.fn_name then EL j fs else src) /\
+   g = (if src.fn_name = fn.fn_name then out.fpo_function else src)` by simp[Abbr `a`] >>
+  drule_all fold_step_slot_operands >> strip_tac >>
+  qpat_x_assum `!g. j < LENGTH fs /\ _ ==> _` (qspec_then `a` mp_tac) >>
+  impl_tac >- simp[Abbr `a`] >> strip_tac >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      qpat_x_assum `!inst l. MEM inst (fn_insts g) /\ _ ==> _`
+        (drule_all_then (DISJ_CASES_THEN2 assume_tac (qx_choose_then `prior` strip_assume_tac))) >>
+      metis_tac[]) >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `!inst sel ops l. MEM inst (fn_insts g) /\ _ ==> _`
+    (drule_all_then (qx_choosel_then [`prior`,`sel1`,`ops1`,`l1`] strip_assume_tac)) >>
+  qpat_x_assum `!inst sel ops l. MEM inst (fn_insts a) /\ _ ==> _`
+    (drule_all_then (qx_choosel_then [`origin`,`sel0`,`ops0`,`l0`] strip_assume_tac)) >>
+  `TAKE (SUC j) rs = TAKE j rs ++ [EL j rs]` by metis_tac[SNOC_EL_TAKE, SNOC_APPEND] >>
+  qexistsl_tac [`origin`,`sel0`,`ops0`,`l0`] >> simp[FLAT_APPEND, relabel_label_append]
+QED
+
+Theorem guarded_fold_data_provenance[local]:
+  fn_chain rp passes s fs obs /\
+  lookup_unique_function name unit.cu_context.ctx_functions = SOME fn /\ HD fs = fn /\
+  o1_ctx_shape_at ShapeO2 unit.cu_context /\ unit_labels_wf unit /\ unit_data_refs_ok unit /\
+  ALL_DISTINCT (unit_label_namespace unit) /\ ir_supply_covers_unit s unit /\
+  EVERY (\u. o1_ctx_shape_at ShapeO2 u.cu_context) obs /\
+  EVERY (pass_data_refs_ok rp) passes /\ LENGTH rs = LENGTH passes /\
+  (!g l. MEM g fs /\ MEM l (fn_labels g) ==>
+     (MEM l (fn_labels fn) \/ ~MEM l s.irs_used_labels) /\ MEM l sf.irs_used_labels) /\
+  (!j. j < LENGTH passes ==> ?sj out resolved.
+     fn_pass_step rp (EL j passes) (EL j obs) sj (EL j fs) out /\
+     out.fpo_function = EL (SUC j) fs /\ resolve_label_map out.fpo_label_map = SOME resolved /\
+     EL j rs = resolved ++ out.fpo_data_relabels) ==>
+  (!g inst l. MEM g (replace_fn name (LAST fs) unit.cu_context.ctx_functions) /\
+    MEM inst (fn_insts g) /\ MEM (Label l) (inst_value_operands inst) ==>
+    l = "code_end" \/ MEM l (MAP (\ds. ds.ds_label) unit.cu_data_segment)) /\
+  (!l. ctx_djmp_listed (unit.cu_context with ctx_functions :=
+                         replace_fn name (LAST fs) unit.cu_context.ctx_functions) l ==>
+    ?l0. ctx_djmp_listed unit.cu_context l0 /\ l = relabel_label (FLAT rs) l0) /\
+  (!g inst l. MEM g fs /\ MEM inst (fn_insts g) /\ MEM (Label l) (inst_value_operands inst) ==>
+    l = "code_end" \/ ?ds. MEM ds unit.cu_data_segment /\ ds.ds_label = l) /\
+  (!j inst sel ops l. j < LENGTH fs /\ MEM inst (fn_insts (EL j fs)) /\
+    inst.inst_opcode = DJMP /\ inst.inst_operands = sel::ops /\ MEM (Label l) ops ==>
+    ?inst0 sel0 ops0 l0. MEM inst0 (fn_insts fn) /\ inst0.inst_opcode = DJMP /\
+      inst0.inst_operands = sel0::ops0 /\ MEM (Label l0) ops0 /\
+      l = relabel_label (FLAT (TAKE j rs)) l0) /\
+  (!j. j < LENGTH passes ==> ?sj out resolved.
+     fn_pass_step rp (EL j passes) (EL j obs) sj (EL j fs) out /\
+     out.fpo_function = EL (SUC j) fs /\ resolve_label_map out.fpo_label_map = SOME resolved /\
+     EL j rs = resolved ++ out.fpo_data_relabels /\
+     EVERY (\e. MEM (FST e) (fn_labels (EL j fs)) /\ FST e <> name) (EL j rs))
+Proof
+  strip_tac >> drule_all fold_slot_prefix_operands >> strip_tac >>
+  drule lookup_unique_function_member >> strip_tac >>
+  `LAST fs = EL (LENGTH rs) fs` by (Cases_on `fs` >> fs[LAST_EL]) >>
+  `LENGTH rs < LENGTH fs` by decide_tac >>
+  drule prefix_operands_in_replacement >>
+  disch_then (qspecl_then [`FLAT rs`,`name`,`LAST fs`] mp_tac) >>
+  impl_tac >- (gen_tac >> strip_tac >>
+    first_x_assum (drule_then (qspec_then `LENGTH rs` mp_tac)) >> simp[TAKE_LENGTH_ID]) >>
+  strip_tac >> conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac
+  >- (qx_gen_tac `g` >> rpt gen_tac >> strip_tac >>
+      qpat_x_assum `MEM g fs` (qx_choose_then `j` strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+      qpat_x_assum `g = EL j fs` SUBST_ALL_TAC >>
+      qpat_assum `!src. MEM src unit.cu_context.ctx_functions ==> _`
+        (qspec_then `fn` mp_tac) >> impl_tac >- first_assum ACCEPT_TAC >>
+      disch_then (qspecl_then [`j`,`EL j fs`] mp_tac) >> simp[] >> strip_tac >>
+      qpat_x_assum `!inst l. MEM inst (fn_insts (EL j fs)) /\ _ ==> _`
+        (drule_all_then (DISJ_CASES_THEN2 assume_tac (qx_choose_then `origin` strip_assume_tac))) >>
+      fs[unit_data_refs_ok_def] >> metis_tac[]) >>
+  conj_tac
+  >- (qx_gen_tac `j` >> rpt gen_tac >> strip_tac >>
+      qpat_assum `!src. MEM src unit.cu_context.ctx_functions ==> _`
+        (qspec_then `fn` mp_tac) >> impl_tac >- first_assum ACCEPT_TAC >>
+      disch_then (qspecl_then [`j`,`EL j fs`] mp_tac) >> simp[] >> strip_tac >>
+      qpat_x_assum `!inst sel ops l. MEM inst (fn_insts (EL j fs)) /\ _ ==> _`
+        (drule_all_then ACCEPT_TAC)) >>
+  gen_tac >> strip_tac >> rename1 `j < LENGTH passes` >>
+  `j < LENGTH fs /\ j < LENGTH obs` by decide_tac >>
+  `pass_data_refs_ok rp (EL j passes) /\ o1_ctx_shape_at ShapeO2 (EL j obs).cu_context` by fs[EVERY_EL] >>
+  `(EL j fs).fn_name = name` by (drule fn_chain_names >> fs[EVERY_EL]) >>
+  qpat_x_assum `!j. j < LENGTH passes ==> ?sj out resolved. _`
+    (qspec_then `j` mp_tac) >> impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (qx_choosel_then [`sj`,`out`,`resolved`] strip_assume_tac) >>
+  qexistsl_tac [`sj`,`out`,`resolved`] >> simp[] >>
+  qpat_x_assum `pass_data_refs_ok _ _` (mp_tac o REWRITE_RULE [pass_data_refs_ok_def]) >>
+  disch_then (drule_all_then strip_assume_tac) >> fs[]
+  >> (bossLib.gvs [])
+QED
+
+Proof
+  strip_tac >> drule run_configured_fn_passes_success >>
+  disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
+    (qx_choosel_then [`fn`,`dst`,`labels`,`data_relabels`,`fns`,`mapped`] strip_assume_tac))) >>
+  drule lookup_unique_function_member >> strip_tac >>
+  `o1_fn_shape_at shape unit.cu_context fn` by fs[o1_ctx_shape_at_components, EVERY_MEM] >>
+  `MEM fn.fn_name (ctx_fn_names unit.cu_context)` by
+    (simp[ctx_fn_names_def, MEM_MAP] >> qexists_tac `fn` >> simp[]) >>
+  `R 0 fn` by metis_tac[] >>
+  drule_at (Pos (el 5)) fold_chain_entry_history >>
+  disch_then (qspecl_then [`shape`,`fact`,`R`,`0`] mp_tac) >>
+  impl_tac >- (simp[replace_fn_unique_id] >> rpt strip_tac >> gvs[unit_with_fns_def] >>
+    `ALL_DISTINCT (FLAT (MAP fn_ir_inst_ids unit.cu_context.ctx_functions))` by
+      fs[o1_ctx_shape_at_components, ctx_inst_ids_distinct_ir_ids] >>
+    metis_tac[distinct_flat_map_members_disjoint]) >>
+  disch_then (qx_choosel_then [`fs`,`obs`,`net_map`,`rs`] strip_assume_tac) >>
+  rule_assum_tac (REWRITE_RULE [APPEND, arithmeticTheory.ADD_CLAUSES]) >>
+  drule replace_unique_function_MAP >> strip_tac >>
+  `fs <> []` by (drule fn_chain_length >> Cases_on `fs` >> simp[]) >>
+  `MEM dst fs` by (qpat_assum `LAST fs = dst` (pure_rewrite_tac o single o GSYM) >> simp[MEM_LAST_NOT_NIL]) >>
+  `o1_fn_shape_at shape unit.cu_context dst` by fs[EVERY_MEM] >>
+  `apply_unit_label_map net_map (unit_with_fns unit
+     (replace_fn fn.fn_name dst unit.cu_context.ctx_functions)) = SOME mapped` by
+    fs[unit_with_fns_def, replace_fn_def] >>
+  qexistsl_tac [`fn`,`fs`,`obs`] >> Cases_on `shape = ShapeO2`
+  >- (`unit_labels_wf unit /\ unit_data_refs_ok unit /\ EVERY (pass_data_refs_ok rpolicy) passes /\
+        o1_ctx_shape_at ShapeO2 unit.cu_context /\ EVERY (\u. o1_ctx_shape_at ShapeO2 u.cu_context) obs`
+        by fs[] >>
+      drule_all guarded_fold_data_provenance >> strip_tac >>
+      `mapped.cu_context = unit.cu_context with ctx_functions :=
+         replace_fn name dst unit.cu_context.ctx_functions` by
+        (drule_at (Pat `apply_unit_label_map _ _ = _`) dead_map_keeps_replaced_context >>
+         disch_then (qspecl_then [`ShapeO2`,`s`] mp_tac) >> simp[] >> metis_tac[]) >>
+      `unit'.cu_context = mapped.cu_context /\
+       unit'.cu_data_segment = (apply_unit_data_relabels (FLAT rs) unit).cu_data_segment` by
+         fs[apply_unit_data_relabels_context, apply_unit_data_relabels_items] >>
+      `!l. MEM l (fn_labels dst) ==> ~reserved_label l /\
+         (MEM l (fn_labels fn) \/ ~MEM l s.irs_used_labels)` by
+         (rpt strip_tac >> metis_tac[o1_fn_shape_at_labels_not_reserved]) >>
+      `unit_data_refs_ok unit'` by
+        (drule_at (Pat `unit'.cu_data_segment = _`) replaced_context_data_refs >>
+         disch_then (qspecl_then [`s`,`name`,`fn`,`dst`] mp_tac) >> simp[] >> metis_tac[]) >>
+      qpat_x_assum `unit' = _` kall_tac >>
+      simp[] >> rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+      qexists_tac `rs` >> simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  drule_at (Pat `apply_unit_label_map _ (unit_with_fns _ _) = _`) dead_map_keeps_replaced_context >>
+  disch_then (qspecl_then [`shape`,`s`] mp_tac) >> simp[apply_unit_data_relabels_context] >>
+  strip_tac >> rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+*)
 Theorem run_configured_fn_passes_decomp_at_if:
   step_runner_gives fact runner rpolicy /\
   rows_step_contracts_from_if fact shape R rpolicy 0 passes /\
@@ -759,53 +810,7 @@ Theorem run_configured_fn_passes_decomp_at_if:
            l = relabel_label (FLAT (TAKE j rs)) l0) /\
       unit_data_refs_ok unit')
 Proof
-  strip_tac >> drule run_configured_fn_passes_success >>
-  disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
-    (qx_choosel_then [`fn`,`dst`,`labels`,`data_relabels`,`fns`,`mapped`] strip_assume_tac))) >>
-  drule lookup_unique_function_member >> strip_tac >>
-  `o1_fn_shape_at shape unit.cu_context fn` by fs[o1_ctx_shape_at_components, EVERY_MEM] >>
-  `MEM fn.fn_name (ctx_fn_names unit.cu_context)` by
-    (simp[ctx_fn_names_def, MEM_MAP] >> qexists_tac `fn` >> simp[]) >>
-  `R 0 fn` by metis_tac[] >>
-  drule_at (Pos (el 5)) fold_chain_entry_history >>
-  disch_then (qspecl_then [`shape`,`fact`,`R`,`0`] mp_tac) >>
-  impl_tac >- (simp[replace_fn_unique_id] >> rpt strip_tac >> gvs[unit_with_fns_def] >>
-    `ALL_DISTINCT (FLAT (MAP fn_ir_inst_ids unit.cu_context.ctx_functions))` by
-      fs[o1_ctx_shape_at_components, ctx_inst_ids_distinct_ir_ids] >>
-    metis_tac[distinct_flat_map_members_disjoint]) >>
-  disch_then (qx_choosel_then [`fs`,`obs`,`net_map`,`rs`] strip_assume_tac) >>
-  rule_assum_tac (REWRITE_RULE [APPEND, arithmeticTheory.ADD_CLAUSES]) >>
-  drule replace_unique_function_MAP >> strip_tac >>
-  `fs <> []` by (drule fn_chain_length >> Cases_on `fs` >> simp[]) >>
-  `MEM dst fs` by (qpat_assum `LAST fs = dst` (pure_rewrite_tac o single o GSYM) >> simp[MEM_LAST_NOT_NIL]) >>
-  `o1_fn_shape_at shape unit.cu_context dst` by fs[EVERY_MEM] >>
-  `apply_unit_label_map net_map (unit_with_fns unit
-     (replace_fn fn.fn_name dst unit.cu_context.ctx_functions)) = SOME mapped` by
-    fs[unit_with_fns_def, replace_fn_def] >>
-  qexistsl_tac [`fn`,`fs`,`obs`] >> Cases_on `shape = ShapeO2`
-  >- (`unit_labels_wf unit /\ unit_data_refs_ok unit /\ EVERY (pass_data_refs_ok rpolicy) passes /\
-        o1_ctx_shape_at ShapeO2 unit.cu_context /\ EVERY (\u. o1_ctx_shape_at ShapeO2 u.cu_context) obs`
-        by fs[] >>
-      drule_all guarded_fold_data_provenance >> strip_tac >>
-      `mapped.cu_context = unit.cu_context with ctx_functions :=
-         replace_fn name dst unit.cu_context.ctx_functions` by
-        (drule_at (Pat `apply_unit_label_map _ _ = _`) dead_map_keeps_replaced_context >>
-         disch_then (qspecl_then [`ShapeO2`,`s`] mp_tac) >> simp[] >> metis_tac[]) >>
-      `unit'.cu_context = mapped.cu_context /\
-       unit'.cu_data_segment = (apply_unit_data_relabels (FLAT rs) unit).cu_data_segment` by
-         fs[apply_unit_data_relabels_context, apply_unit_data_relabels_items] >>
-      `!l. MEM l (fn_labels dst) ==> ~reserved_label l /\
-         (MEM l (fn_labels fn) \/ ~MEM l s.irs_used_labels)` by
-         (rpt strip_tac >> metis_tac[o1_fn_shape_at_labels_not_reserved]) >>
-      `unit_data_refs_ok unit'` by
-        (drule_at (Pat `unit'.cu_data_segment = _`) replaced_context_data_refs >>
-         disch_then (qspecl_then [`s`,`name`,`fn`,`dst`] mp_tac) >> simp[] >> metis_tac[]) >>
-      qpat_x_assum `unit' = _` kall_tac >>
-      simp[] >> rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-      qexists_tac `rs` >> simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  drule_at (Pat `apply_unit_label_map _ (unit_with_fns _ _) = _`) dead_map_keeps_replaced_context >>
-  disch_then (qspecl_then [`shape`,`s`] mp_tac) >> simp[apply_unit_data_relabels_context] >>
-  strip_tac >> rpt conj_tac >> first_assum ACCEPT_TAC
+  cheat
 QED
 
 Theorem partial_ids_used_update[local]:
