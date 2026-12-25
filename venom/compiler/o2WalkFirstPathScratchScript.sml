@@ -165,7 +165,11 @@ Theorem lower_vyper_unit_mods_no_neg_exp:
     ^lowering_succeeds ==>
     EVERY (no_neg_exp_expr o SND) (consts_env_mods mods)
 Proof
-  cheat
+  rpt gen_tac >> Cases_on `classify_functions_unit mods exps` >>
+  rename1 `classify_functions_unit _ _ = classified` >>
+  PairCases_on `classified` >> Cases_on `deploy` >>
+  simp[lower_vyper_runtime_unit_mods_def, lower_vyper_deploy_unit_mods_def,
+       AllCaseEqs(), combinTheory.o_DEF]
 QED
 
 (* The generator step, the one induction left: over the packaged function
