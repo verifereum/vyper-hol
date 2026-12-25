@@ -47,6 +47,23 @@ Proof
   EVAL_TAC
 QED
 
+(* o1_driver_runs (o1ComposeSupport) at o2_pipeline_spec: what a successful
+   plain run gives. *)
+Theorem o2_driver_runs:
+  run_venom_pipeline mem_ok calling_ok post_ok rp o2_pipeline_spec u = SOME out ==>
+  unit_wf u /\ ALL_DISTINCT (unit_label_namespace u) /\
+  ?pre t entry t'.
+    run_pipeline_stages rp o2_pipeline_spec.ps_pre_walk_stages u (init_ir_supply u) =
+      SOME (pre,t) /\
+    pre.cu_context.ctx_entry = SOME entry /\
+    reachable_fcg_acyclic pre.cu_context (fcg_analyze pre.cu_context) /\
+    run_callee_first rp o2_fn_passes (fcg_postorder (fcg_analyze pre.cu_context) entry)
+      (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)) t =
+      SOME (out.po_unit,t')
+Proof
+  cheat
+QED
+
 Theorem o2_run_venom_pipeline_fuel:
   !deploy mods exps runtime_bc layouts addr art walk_pre walk_supply mid mid_supply
    policy rpolicy unit out vs_out fmp.
