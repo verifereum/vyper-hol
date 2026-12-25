@@ -59,6 +59,14 @@ val lowered_run_facts = ``
   mem_inv dload_offset_ok unit.cu_context vs /\
   mem_inv dload_headroom_ok unit.cu_context vs``
 
+(* The sixth run fact of the lowered unit, from
+   lower_vyper_unit_run_facts_mods (o2WalkSrcInv).  o2_lowered_chain does not
+   ask it; o2_pre_inline_dload_in_section carries it to the inliner's input. *)
+val lowered_in_section = ``
+  mem_inv (\ctx fn inst s. memSafeRun$inst_dload_in_section inst s /\
+    s.vs_code = vs.vs_code /\ s.vs_data_section = vs.vs_data_section)
+    unit.cu_context vs``
+
 (* The room of the inliner's output C over the start state.  The first line is
    o2_fmp_room_check o2_dynamic_fmp_reserve
      (unit_alloca_budget (reachable_ctx C)) C
@@ -451,7 +459,7 @@ val o2_walk_src_inv_from_lowering = ``
     fcg = fcg_analyze pre.cu_context /\
     walk = prune_unit_fcg_unreachable pre fcg /\
     dead_wf D /\ o1_run_state_ok vs /\ ^lowered_run_facts /\
-    ^(output_room ``pre.cu_context``) /\ ^start_bounds ==>
+    ^lowered_in_section /\ ^(output_room ``pre.cu_context``) /\ ^start_bounds ==>
     src_inv_of F o2_ptr_ok D walk.cu_context vs``
 
 val (caller_premises, caller_conclusion) =

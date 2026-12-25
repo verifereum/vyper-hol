@@ -62,6 +62,18 @@ val lowered_run_facts = ``
   mem_inv dload_offset_ok unit.cu_context vs /\
   mem_inv dload_headroom_ok unit.cu_context vs``
 
+(* The sixth run fact of the lowered unit: each DLOAD reads inside the data
+   section, and code and data section are the start state's.  Apart from the
+   five, which o2_lowered_chain and o2_pre_inline_input_memory take without
+   it.  From lowered_unit_dload_in_section and raw_reachable_code_data, with
+   linked_runtime_memory_context at runtime
+   (lower_vyper_runtime_unit_dload_in_section_mods) and
+   linked_deploy_memory_context at deploy. *)
+val lowered_in_section = ``
+  mem_inv (\ctx fn inst s. memSafeRun$inst_dload_in_section inst s /\
+    s.vs_code = vs.vs_code /\ s.vs_data_section = vs.vs_data_section)
+    unit.cu_context vs``
+
 (* The room of the inliner's output C over the start state.  The first line is
    o2_fmp_room_check o2_dynamic_fmp_reserve
      (unit_alloca_budget (reachable_ctx C)) C
@@ -1070,7 +1082,7 @@ Theorem lower_vyper_unit_run_facts_mods:
        entry_taint
        (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl;
                    vs_inst_idx := 0 |>)) ==>
-    ^lowered_run_facts
+    ^lowered_run_facts /\ ^lowered_in_section
 Proof
   cheat
 QED
