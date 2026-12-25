@@ -25,7 +25,7 @@
  *  12  o2_call_entry_code_layout_valid_mods,
  *      o2_deploy_entry_code_layout_valid_mods
  *                                          the driver's code layout at the entry
- *      lo_reloc_o2_code_end                its label premise at O2's label map
+ *      lo_reloc_code_end                   its label premise at the entry's label map
  *  13  o2_pin_walk_input_row               the function row at the walk's input
  *  14  o2_prune_sim                        the prune before the walk
  *)
@@ -527,14 +527,15 @@ Proof
 QED
 
 (* The label premise of o2_call_entry_code_layout_valid_mods and
-   o2_deploy_entry_code_layout_valid_mods at O2's label map.  Givers:
-   finalized_code_end, which puts "code_end" in the final program's map, and
-   lo_reloc_o2_def, whose first choice is that map. *)
-Theorem lo_reloc_o2_code_end:
+   o2_deploy_entry_code_layout_valid_mods at the entry's label map.  Givers:
+   asm_symbols_ok_distinct, by which "code_end", a data header of prog, is no
+   code label of it, and lo_reloc_def, which gives such a label the final
+   program's offset. *)
+Theorem lo_reloc_code_end:
   fin IN asmOptimizer$accepted_finalizers /\
   codegen$codegen_assembly rpolicy u = SOME prog /\
   fin rpolicy prog = SOME prog' ==>
-  FLOOKUP (codegenSymO2Mode$lo_reloc_o2 prog prog') "code_end" =
+  FLOOKUP (fnPlanPlaceRevertPostamble$lo_reloc prog prog') "code_end" =
     FLOOKUP (SND (symbolResolve$compute_label_offsets prog')) "code_end"
 Proof
   cheat

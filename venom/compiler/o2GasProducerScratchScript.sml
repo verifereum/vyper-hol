@@ -172,7 +172,7 @@ val target_cut = ``LENGTH (FILTER (\e. ~(^deleted) e) es)``;
    one's source event.  The lowered memory fact is concluded before the cut at
    position 58, DFT's input: codegen's input, 60, is reached from there by
    DFT and CFGNormalization, as stage 9 is from stage 7 at O1.
-   The entry relation is O1's with O2's label map.  It gives vs0 the label
+   The entry relation is O1's, label map included.  It gives vs0 the label
    "code_end", which o2_gas_chain_upto asks for: codegen_assembly ends the
    program with that header and the finalizers keep the headers.
    The four facts on fmp and vs0.vs_alloca_next are o2_start_state_fmp's, from
@@ -208,7 +208,7 @@ Theorem o2_producer_cut_lowered_memory:
   generate_context_plan out.po_unit.cu_context = SOME cpl /\
   codegen_assembly rp out.po_unit = SOME prog /\
   fin IN accepted_finalizers /\ fin rp prog = SOME prog' /\
-  codegen_asm_entry_rel_reloc (lo_reloc_o2 prog prog') cpl prog vs0
+  codegen_asm_entry_rel_reloc (lo_reloc prog prog') cpl prog vs0
     (entry_asm_state vs0 es0) /\
   fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\
   w2n fmp + 2 ** 64 * 2 ** 64 < 2 ** 254 /\

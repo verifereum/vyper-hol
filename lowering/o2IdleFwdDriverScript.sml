@@ -203,7 +203,7 @@ val link_premises = ``
   generate_context_plan out.po_unit.cu_context = SOME cplan /\
   fin rpolicy prog = SOME prog' /\
   vs0 = entry_venom_state prog' cplan es with
-          vs_labels := n2w o_f lo_reloc_o2 prog prog' /\
+          vs_labels := n2w o_f lo_reloc prog prog' /\
   txp = tx with code := vs0.vs_code /\
   fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\
   w2n fmp < 2 ** 254 /\
