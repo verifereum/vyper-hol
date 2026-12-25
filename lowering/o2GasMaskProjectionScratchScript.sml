@@ -5,7 +5,9 @@
 Theory o2GasMaskProjectionScratch
 Ancestors
   gasReadingsMaskScratch gasEvents gasEventPadding gasSummary venomExecSemantics venomState
-  list rich_list sorting
+  list rich_list sorting arithmetic
+  o2GasEventsCausal[qualified] gasEventsFuel[qualified] gasOracleReplay[qualified]
+  midRu45Padding[qualified]
 
 (* The gas events, each a function name and an instruction id, of the run of
    fn in X from st with the readings gs. *)
@@ -88,6 +90,106 @@ val filled = ``
   gas_mask_filling (\fuel rs. ^(source ``fuel:num``)) del explicit slots gobs
     [] (SUC n) = (rs,raw)``;
 
+Triviality mask_filling_shape:
+  !k pre sl gs rs raw.
+    gas_mask_filling ev del explicit sl gs pre k = (rs,raw) ==>
+    pre <<= rs /\ LENGTH rs = LENGTH pre + k /\
+    LIST_REL (\slot w. slot = NONE \/ slot = SOME w) sl raw
+Proof
+  Induct >> simp[Once gas_mask_filling_def]
+  >- (Induct_on `sl` >> simp[] >> Cases_on `h` >> simp[]) >>
+  rpt gen_tac >> IF_CASES_TAC >> simp[]
+  >- (pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
+      last_x_assum drule >> strip_tac >> simp[] >>
+      conj_tac >- metis_tac[isPREFIX_TRANS, IS_PREFIX_APPEND1] >>
+      Cases_on `sl` >> gvs[] >>
+      IF_CASES_TAC >> gvs[] >> Cases_on `h` >> gvs[]) >>
+  strip_tac >> last_x_assum drule >> simp[] >>
+  metis_tac[isPREFIX_TRANS, IS_PREFIX_APPEND1]
+QED
+
+val mask_events = ``\fuel rs. ^(source ``fuel:num``)``;
+
+Triviality mask_filling_next:
+  ev = ^mask_events /\ LENGTH pre < LENGTH (ev fuel (pre ++ more)) ==>
+  (?f. LENGTH pre < LENGTH (ev f pre)) /\
+  EL (LENGTH pre) (ev (@f. LENGTH pre < LENGTH (ev f pre)) pre) =
+  EL (LENGTH pre) (ev fuel (pre ++ more))
+Proof
+  strip_tac >>
+  `!f. TAKE (SUC (LENGTH pre)) (ev f (pre ++ more)) =
+       TAKE (SUC (LENGTH pre)) (ev f pre)` by
+    (gen_tac >>
+     mp_tac (Q.INST [`k` |-> `LENGTH (pre:bytes32 list)`, `rs1` |-> `pre ++ more`, `rs2` |-> `pre`,
+       `s` |-> `vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>`]
+       o2GasEventsCausalTheory.gas_events_readings_causal) >>
+     simp[TAKE_LENGTH_APPEND] >> disch_then (qspec_then `f` ACCEPT_TAC)) >>
+  `LENGTH pre < LENGTH (ev fuel pre)` by
+    (first_x_assum (qspec_then `fuel` (mp_tac o AP_TERM ``LENGTH : (string # num) list -> num``)) >>
+     fs[LENGTH_TAKE_EQ] >> rw[] >> fs[] >> decide_tac) >>
+  conj_tac >- metis_tac[] >>
+  SELECT_ELIM_TAC >> conj_tac >- metis_tac[] >>
+  qx_gen_tac `f` >> strip_tac >>
+  `EL (LENGTH pre) (ev fuel (pre ++ more)) = EL (LENGTH pre) (ev fuel pre)` by
+    (first_x_assum (qspec_then `fuel` (mp_tac o AP_TERM ``EL (LENGTH (pre:bytes32 list)) : (string # num) list -> string # num``)) >>
+     simp[EL_TAKE]) >>
+  `!f g. f <= g ==> ?extra. ev g pre = ev f pre ++ extra` by
+    (simp[] >> metis_tac[cj 3 gasEventsFuelTheory.gas_events_fuel_extension]) >>
+  Cases_on `f <= fuel` >> metis_tac[EL_APPEND1, NOT_LESS_EQUAL, LESS_IMP_LESS_OR_EQ]
+QED
+
+Triviality mask_filling_pad_with_tail:
+  ev = ^mask_events ==>
+  !k pre sl gs rs raw fuel.
+    gas_mask_filling ev del explicit sl gs pre k = (rs,raw) ==>
+    ?tail. gas_event_pad del (TAKE k (DROP (LENGTH pre) (ev fuel rs)))
+      (DROP (LENGTH pre) rs) (raw ++ tail)
+Proof
+  strip_tac >> Induct >- simp[gas_event_pad_def] >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `DROP (LENGTH pre) (ev fuel rs)` >- simp[gas_event_pad_def] >>
+  rename1 `DROP (LENGTH pre) (ev fuel rs) = e::es` >>
+  `LENGTH pre < LENGTH (ev fuel rs)` by metis_tac[DROP_EQ_NIL, NOT_LESS, list_distinct] >>
+  `(?f. LENGTH pre < LENGTH (ev f pre)) /\
+   EL (LENGTH pre) (ev (@f. LENGTH pre < LENGTH (ev f pre)) pre) = e` by
+    (`?more. rs = pre ++ more` by metis_tac[mask_filling_shape, IS_PREFIX_APPEND] >>
+     `EL (LENGTH pre) (ev fuel rs) = e` by metis_tac[HD_DROP, HD] >>
+     qpat_x_assum `rs = pre ++ more` SUBST_ALL_TAC >> mp_tac mask_filling_next >> simp[]) >>
+  qpat_x_assum `ev = _` (K ALL_TAC) >>
+  SUBGOAL_THEN ``?f. LENGTH pre < LENGTH ((ev:num -> bytes32 list -> (string # num) list) f pre)`` ASSUME_TAC >- metis_tac[] >>
+  qpat_x_assum `gas_mask_filling _ _ _ _ _ _ (SUC k) = _` mp_tac >>
+  simp[Once gas_mask_filling_def] >> pairarg_tac >> simp[] >> strip_tac >>
+  qpat_x_assum `EL _ _ = e` (K ALL_TAC) >> gvs[] >>
+  qmatch_asmsub_abbrev_tac `pre ++ [w]` >>
+  `DROP (LENGTH (pre ++ [w])) (ev fuel rs) = es` by
+    simp[GSYM ADD1, DROP_SUC] >>
+  `?rest. DROP (LENGTH pre) rs = w::rest` by
+    (drule mask_filling_shape >> simp[IS_PREFIX_APPEND] >>
+     metis_tac[APPEND_ASSOC, APPEND, DROP_LENGTH_APPEND]) >>
+  last_x_assum drule >> disch_then (qspec_then `fuel` strip_assume_tac) >>
+  `DROP (LENGTH (pre ++ [w])) rs = rest` by simp[GSYM ADD1,DROP_SUC] >>
+  fs[gas_event_pad_def, ADD1] >>
+  Cases_on `del e` >> fs[] >- metis_tac[] >>
+  Cases_on `sl` >> fs[]
+  >- (`raw' = []` by metis_tac[mask_filling_shape, LIST_REL_NIL] >>
+      qexists_tac `w::tail` >> qpat_x_assum `gas_event_pad _ _ _ _` mp_tac >>
+      simp[gasOracleReplayTheory.gas_prefix_def]) >>
+  qexists_tac `tail` >> qpat_x_assum `gas_event_pad _ _ _ _` mp_tac >>
+  simp[gasOracleReplayTheory.gas_prefix_def, Abbr `w`]
+QED
+
+Triviality mask_pad_trim:
+  !es src raw tail.
+    LENGTH (FILTER (\e. ~del e) es) <= LENGTH raw /\
+    gas_event_pad del es src (raw ++ tail) ==>
+    gas_event_pad del es src raw
+Proof
+  Induct >> simp[gas_event_pad_def] >> rpt gen_tac >>
+  Cases_on `del h` >> simp[gas_event_pad_def]
+  >- metis_tac[] >>
+  Cases_on `raw` >> simp[gasOracleReplayTheory.gas_prefix_def] >> metis_tac[]
+QED
+
 (* The target readings fit the slots, and the pad holds up to the marks. *)
 Theorem gas_mask_filling_pad:
   ^sizes /\ ^kept_events /\ ^filled ==>
@@ -97,7 +199,25 @@ Theorem gas_mask_filling_pad:
     k <= LENGTH ^(source ``fuel:num``) ==>
     gas_event_pad del (TAKE k ^(source ``fuel:num``)) rs raw
 Proof
-  cheat
+  strip_tac >> drule mask_filling_shape >> simp[] >> strip_tac >>
+  rpt gen_tac >> strip_tac >>
+  qabbrev_tac `ev = ^mask_events` >>
+  `?tail. gas_event_pad del (TAKE (SUC n) (ev fuel rs)) rs (raw ++ tail)` by
+    (mp_tac (Q.INST [`ev` |-> `ev`] mask_filling_pad_with_tail) >>
+     impl_tac >- simp[Abbr `ev`] >>
+     disch_then (qspecl_then [`SUC n`,`[]`,`slots`,`gobs`,`rs`,`raw`,`fuel`] mp_tac) >>
+     simp[Abbr `ev`]) >>
+  `gas_event_pad del (TAKE k (ev fuel rs)) rs (raw ++ tail)` by
+    (irule midRu45PaddingTheory.gas_event_pad_prefix >>
+     qexists_tac `TAKE (SUC n) (ev fuel rs)` >> simp[] >>
+     simp[IS_PREFIX_APPEND] >> qexists_tac `DROP k (TAKE (SUC n) (ev fuel rs))` >>
+     metis_tac[TAKE_DROP,TAKE_TAKE_T]) >>
+  `FILTER (\e. ~del e) (TAKE k (ev fuel rs)) <<= tev` by
+    (qpat_x_assum `!rs raw tail k fuel. _`
+       (qspecl_then [`rs`,`raw`,`tail`,`k`,`fuel`] mp_tac) >>
+     fs[Abbr `ev`]) >>
+  fs[Abbr `ev`] >> irule mask_pad_trim >>
+  metis_tac[IS_PREFIX_LENGTH, LIST_REL_LENGTH]
 QED
 
 (* The explicit readings are the given ones.  One mask and one list of tied
