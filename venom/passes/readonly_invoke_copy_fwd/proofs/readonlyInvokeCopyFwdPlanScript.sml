@@ -6,7 +6,7 @@ Theory readonlyInvokeCopyFwdPlan
 Ancestors
   readonlyInvokeCopyFwdDefs readonlyMemoryArgsProps indexedLists dfgAnalysisProps
   invokeCopyFwdTransport invokeCopyFwdCommonDefs
-  list rich_list pair option passSharedDefs allocaRemapSSA
+  list rich_list pair option passSharedDefs allocaRemapSSA venomInst venomFnInstsProofs
 
 Datatype:
   ricf_forward_event = <|
@@ -177,6 +177,138 @@ Proof
   rpt strip_tac >>
   qspec_then `e` (qspec_then `bb` mp_tac) ricf_event_ids >>
   simp[ricf_event_apply_def]
+QED
+
+val ricf_rule_site_ok = ``\fn live ctx.
+  MAP (\i. i.inst_id) (fn_insts live) = MAP (\i. i.inst_id) (fn_insts fn) /\
+  ctx.icf_dfg = dfg_build_function live /\
+  ctx.icf_bp = bp_analyze (cfg_analyze fn) fn``;
+
+val ricf_rules_agree = ``\fn
+  (rule : icf_ctx -> ir_function -> basic_block -> instruction ->
+    (instruction # num) list -> instruction -> bool option) rule'.
+  !ctx live bb copy_inst sites dst_inst.
+    ^ricf_rule_site_ok fn live ctx ==>
+    rule ctx live bb copy_inst sites dst_inst =
+    rule' ctx live bb copy_inst sites dst_inst``;
+
+Triviality ricf_pass_block_rule_calls:
+  ^ricf_rules_agree fn rule rule' /\
+  ^ricf_rule_site_ok fn (curr with fn_blocks := pre ++ [bb] ++ post) ctx ==>
+  ricf_pass_block rule ctx curr pre post bb =
+    ricf_pass_block rule' ctx curr pre post bb /\
+  OPTION_ALL (\(_, next_ctx, next_bb).
+    ^ricf_rule_site_ok fn (curr with fn_blocks := pre ++ [next_bb] ++ post) next_ctx)
+    (ricf_pass_block rule ctx curr pre post bb)
+Proof
+  BETA_TAC >> strip_tac >>
+  PURE_REWRITE_TAC[ricf_pass_block_def, LET_THM] >> BETA_TAC >>
+  qmatch_goalsub_abbrev_tac
+    `FOLDL advance start indices = FOLDL advance' start indices` >>
+  qspecl_then [`OPTION_ALL (\(_, live_ctx, block).
+    ^ricf_rule_site_ok fn (curr with fn_blocks := pre ++ [block] ++ post) live_ctx)`,
+    `advance`, `advance'`, `indices`, `start`] mp_tac FOLDL_CONG_invariant >>
+  impl_tac
+  >- (simp[Abbr `start`, Abbr `advance`, Abbr `advance'`, FORALL_OPTION, FORALL_PROD] >>
+      rpt gen_tac >> strip_tac >>
+      qmatch_goalsub_rename_tac `ricf_try_forward rule live_ctx _ cur_bb i` >>
+      Cases_on `i >= LENGTH cur_bb.bb_instructions` >> simp[] >>
+      Cases_on `(EL i cur_bb.bb_instructions).inst_opcode <> MCOPY` >> simp[] >>
+      `!copy_inst sites dst_inst.
+         rule' live_ctx (curr with fn_blocks := pre ++ [cur_bb] ++ post)
+           cur_bb copy_inst sites dst_inst =
+         rule live_ctx (curr with fn_blocks := pre ++ [cur_bb] ++ post)
+           cur_bb copy_inst sites dst_inst` by metis_tac[] >>
+      `ricf_try_forward rule' live_ctx (curr with fn_blocks := pre ++ [cur_bb] ++ post) cur_bb i =
+        ricf_try_forward rule live_ctx (curr with fn_blocks := pre ++ [cur_bb] ++ post) cur_bb i` by
+        (PURE_REWRITE_TAC[ricf_try_forward_def, LET_THM] >> BETA_TAC >>
+         qpat_assum `!copy_inst sites dst_inst. _` (PURE_REWRITE_TAC o single) >> simp[NoAsms]) >>
+      simp[] >>
+      Cases_on `ricf_try_forward rule live_ctx
+        (curr with fn_blocks := pre ++ [cur_bb] ++ post) cur_bb i` >> simp[] >>
+      rename1 `ricf_try_forward _ _ _ _ _ = SOME attempt` >>
+      Cases_on `attempt` >> simp[] >>
+      rename1 `ricf_try_forward _ _ _ _ _ = SOME (SOME forwarding)` >>
+      PairCases_on `forwarding` >> simp[] >>
+      qspecl_then [`(ARB : ricf_forward_event) with
+         <|rfe_index := i; rfe_source := forwarding0; rfe_sites := forwarding1|>`,
+         `cur_bb`] mp_tac
+        (GENL [``e : ricf_forward_event``, ``bb : basic_block``] ricf_event_ids) >>
+      simp[ricf_event_apply_def, ricf_event_source_def] >>
+      fs[fn_insts_def, fn_insts_blocks_flat, MAP_FLAT, MAP_MAP_o, combinTheory.o_DEF,
+         MAP_APPEND]) >>
+  simp[]
+QED
+
+Triviality ricf_function_step_rule_calls:
+  ^ricf_rules_agree fn rule rule' /\ ^ricf_rule_site_ok fn curr ctx ==>
+  ricf_function_step rule ctx curr = ricf_function_step rule' ctx curr /\
+  OPTION_ALL (\(_, next_ctx, next). ^ricf_rule_site_ok fn next next_ctx)
+    (ricf_function_step rule ctx curr)
+Proof
+  BETA_TAC >> strip_tac >>
+  PURE_REWRITE_TAC[ricf_function_step_def, LET_THM] >> BETA_TAC >>
+  qmatch_goalsub_abbrev_tac `OPTION_MAP _ (FOLDL advance start _) =
+    OPTION_MAP _ (FOLDL advance' start _)` >>
+  `!k. k <= LENGTH curr.fn_blocks ==>
+    FOLDL advance start (COUNT_LIST k) = FOLDL advance' start (COUNT_LIST k) /\
+    OPTION_ALL (\(_,live_ctx,pre).
+      ^ricf_rule_site_ok fn (curr with fn_blocks := pre ++ DROP k curr.fn_blocks) live_ctx)
+      (FOLDL advance start (COUNT_LIST k))` suffices_by
+    (disch_then (qspec_then `LENGTH curr.fn_blocks` mp_tac) >>
+     simp[] >> Cases_on `FOLDL advance' start (COUNT_LIST (LENGTH curr.fn_blocks))` >>
+     simp[] >> strip_tac >> gvs[] >>
+     rename1 `FOLDL _ _ _ = SOME result` >> PairCases_on `result` >> fs[]) >>
+  Induct >- simp[Abbr `start`, COUNT_LIST_def] >>
+  strip_tac >>
+  `k < LENGTH curr.fn_blocks /\ k <= LENGTH curr.fn_blocks` by decide_tac >>
+  qpat_x_assum `k <= _ ==> _` mp_tac >> simp[] >>
+  strip_tac >> asm_rewrite_tac[COUNT_LIST_SNOC, FOLDL_SNOC] >>
+  Cases_on `FOLDL advance' start (COUNT_LIST k)` >> gvs[Abbr `advance`, Abbr `advance'`] >>
+  rename1 `FOLDL _ _ _ = SOME prefix` >> PairCases_on `prefix` >> gvs[] >>
+  `DROP k curr.fn_blocks = EL k curr.fn_blocks :: DROP (k + 1) curr.fn_blocks` by
+    simp[DROP_EL_CONS] >>
+  qpat_x_assum `DROP k _ = _` (RULE_ASSUM_TAC o PURE_ONCE_REWRITE_RULE o single) >>
+  mp_tac (BETA_RULE (Q.INST [`pre` |-> `prefix2`, `ctx` |-> `prefix1`,
+    `post` |-> `DROP (k + 1) curr.fn_blocks`, `bb` |-> `EL k curr.fn_blocks`]
+    ricf_pass_block_rule_calls)) >>
+  PURE_REWRITE_TAC[GSYM APPEND_ASSOC, APPEND] >> simp[] >> strip_tac >>
+  Cases_on `ricf_pass_block rule' prefix1 curr prefix2
+    (DROP (k + 1) curr.fn_blocks) (EL k curr.fn_blocks)` >> gvs[] >>
+  rename1 `ricf_pass_block _ _ _ _ _ _ = SOME result` >> PairCases_on `result` >>
+  PURE_REWRITE_TAC[GSYM APPEND_ASSOC, APPEND, arithmeticTheory.ADD1] >>
+  fs[] >>
+  AP_TERM_TAC >> simp[ir_function_component_equality, GSYM APPEND_ASSOC, APPEND]
+QED
+
+Theorem ricf_transform_function_rule_calls:
+  (!ctx live bb copy_inst sites dst_inst.
+     MAP (\i. i.inst_id) (fn_insts live) = MAP (\i. i.inst_id) (fn_insts fn) /\
+     ctx.icf_dfg = dfg_build_function live /\
+     ctx.icf_bp = bp_analyze (cfg_analyze fn) fn ==>
+     rule ctx live bb copy_inst sites dst_inst =
+     rule' ctx live bb copy_inst sites dst_inst) ==>
+  ricf_transform_function rule fn_meta ctx_fns rma fn =
+  ricf_transform_function rule' fn_meta ctx_fns rma fn
+Proof
+  strip_tac >>
+  PURE_REWRITE_TAC[ricf_transform_function_def, LET_THM] >> BETA_TAC >>
+  qmatch_goalsub_abbrev_tac `OWHILE guard advance start` >>
+  qabbrev_tac `advance' = \(st : (bool # icf_ctx # ir_function) option). OPTION_BIND st (\(_,ctx,cur_fn).
+    ricf_function_step rule' ctx cur_fn)` >>
+  `!n. FUNPOW advance n start = FUNPOW advance' n start /\
+    OPTION_ALL (\(_,ctx,live). ^ricf_rule_site_ok fn live ctx)
+      (FUNPOW advance n start)` by
+    (Induct >- simp[Abbr `start`, icf_build_ctx_def] >>
+     fs[arithmeticTheory.FUNPOW_SUC] >>
+     Cases_on `FUNPOW advance' n start` >>
+     gvs[Abbr `advance`, Abbr `advance'`] >>
+     rename1 `FUNPOW _ _ _ = SOME current` >> PairCases_on `current` >> gvs[] >>
+     mp_tac (BETA_RULE (Q.INST [`curr` |-> `current2`, `ctx` |-> `current1`]
+       ricf_function_step_rule_calls)) >> simp[]) >>
+  `OWHILE guard advance start = OWHILE guard advance' start` by
+    simp[WhileTheory.OWHILE_def] >>
+  simp[Abbr `advance'`]
 QED
 
 (* A round uses one fixed analysis context at all block/fold positions. *)

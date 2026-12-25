@@ -9,7 +9,7 @@
 Theory readonlyInvokeCopyFwdProofs
 Ancestors
   invokeCopyFwdTransport
-  basePtrDefs cfgAnalysis
+  basePtrDefs basePtrConvergenceOrbit cfgAnalysis
   readonlyInvokeCopyFwdProtectionProducers
   readonlyInvokeCopyFwdHistoryCopyAbort readonlyInvokeCopyFwdHistoryInheritedAccess
   readonlyInvokeCopyFwdHistorySuspension readonlyInvokeCopyFwdOpaqueStep
@@ -887,4 +887,58 @@ Proof
   qpat_x_assum `SOME fn' = ricf_transform_function _ _ _ _ _`
     (assume_tac o GSYM) >>
   simp[ricf_transform_ctx_def, ricf_witness_ctx_def, OPT_MMAP_def]
+QED
+
+Triviality icf_invoke_targets_member:
+  MEM (SOME target) (icf_fn_invoke_targets fns func) ==> MEM target fns
+Proof
+  simp[icf_fn_invoke_targets_def, MEM_FLAT, MEM_MAP, MEM_FILTER,
+       PULL_EXISTS, AllCaseEqs()] >>
+  metis_tac[bp_find_some_mem]
+QED
+
+Theorem icf_transitive_alloca_sizes_loop_ends:
+  ?r. OWHILE (\(stack, visited, sizes, ok). stack <> [])
+        (\(stack, visited, sizes, ok).
+           if MEM (LAST stack).fn_name visited
+           then (FRONT stack, visited, sizes, ok)
+           else (FRONT stack ++
+                   MAP THE (FILTER IS_SOME
+                     (icf_fn_invoke_targets fns (LAST stack))),
+                 (LAST stack).fn_name :: visited,
+                 sizes ++ icf_fn_alloca_sizes (LAST stack),
+                 ok /\ EVERY IS_SOME (icf_fn_invoke_targets fns (LAST stack))))
+        ([callee], [], [], T) = SOME r
+Proof
+  qmatch_goalsub_abbrev_tac `OWHILE guard advance start` >>
+  qabbrev_tac `names = set (MAP (\f. f.fn_name) (callee::fns))` >>
+  qabbrev_tac `rank = \(stack : ir_function list, visited : string list,
+    sizes : num option list, ok : bool).
+      (CARD (names DIFF set visited), LENGTH stack)` >>
+  qabbrev_tac `in_scope = \(stack : ir_function list, visited : string list,
+    sizes : num option list, ok : bool). EVERY (\f. f.fn_name IN names) stack` >>
+  `!st. in_scope st ==> ?r. OWHILE guard advance st = SOME r` suffices_by
+    (disch_then (qspec_then `start` mp_tac) >>
+     simp[Abbr `start`, Abbr `in_scope`, Abbr `names`]) >>
+  `WF (inv_image ($< LEX $<) rank)` by
+    simp[relationTheory.WF_inv_image, WF_LEX, prim_recTheory.WF_LESS] >>
+  pop_assum (ho_match_mp_tac o MATCH_MP relationTheory.WF_INDUCTION_THM) >>
+  gen_tac >> strip_tac >> disch_tac >>
+  ONCE_REWRITE_TAC[OWHILE_THM] >> Cases_on `guard st` >> simp[] >>
+  first_x_assum (qspec_then `advance st` irule) >>
+  PairCases_on `st` >> rename1 `guard (stack,visited,sizes,ok)` >>
+  fs[Abbr `guard`, Abbr `advance`, Abbr `in_scope`, Abbr `rank`,
+     LEX_DEF_THM] >>
+  `EVERY (\f. f.fn_name IN names) (FRONT stack) /\ (LAST stack).fn_name IN names` by
+    (fs[EVERY_MEM] >> metis_tac[MEM_FRONT_NOT_NIL, MEM_LAST_NOT_NIL]) >>
+  IF_CASES_TAC
+  >- (Cases_on `stack` >> fs[LEX_DEF_THM, LENGTH_FRONT]) >>
+  `CARD (names DIFF ((LAST stack).fn_name INSERT set visited)) <
+     CARD (names DIFF set visited)` by
+    (irule CARD_PSUBSET >> simp[Abbr `names`, PSUBSET_DEF, SUBSET_DEF, EXTENSION] >>
+     qexists_tac `(LAST stack).fn_name` >> fs[]) >>
+  simp[LEX_DEF_THM] >>
+  simp[EVERY_MEM, MEM_MAP, MEM_FILTER] >> rpt strip_tac >>
+  Cases_on `y` >> fs[] >> drule icf_invoke_targets_member >>
+  simp[Abbr `names`, MEM_MAP] >> metis_tac[]
 QED
