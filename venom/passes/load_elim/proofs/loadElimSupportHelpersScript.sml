@@ -100,6 +100,15 @@ Proof
   simp[operand_list_union_def, FILTER_APPEND, FILTER_FILTER, FILTER_EQ_NIL, EVERY_MEM]
 QED
 
+Theorem le_transfer_fold_invariant:
+  !xs initial.
+  (!i ll. MEM i insts /\ P ll ==> P (load_transfer ctx i ll)) /\
+  EVERY (\i. MEM i insts) xs /\ P initial ==>
+    P (FOLDL (\ll i. load_transfer ctx i ll) initial xs)
+Proof
+  Induct >> simp[] >> metis_tac[]
+QED
+
 Theorem le_transfer_fold_supported:
   !xs initial.
   EVERY (\i. MEM i insts) xs /\
@@ -109,7 +118,9 @@ Theorem le_transfer_fold_supported:
     (le_generated_operands insts)
     (FOLDL (\ll i. load_transfer ctx i ll) initial xs)
 Proof
-  Induct >- simp[] >> simp[] >> rpt strip_tac >>
-  first_x_assum irule >> simp[] >>
-  irule le_transfer_supported >> simp[]
+  rpt strip_tac >>
+  irule (Q.INST [`P` |-> `le_lattice_supported
+    (le_generated_keys ctx insts) (le_generated_operands insts)`,
+    `insts` |-> `insts`] le_transfer_fold_invariant) >>
+  simp[le_transfer_supported]
 QED
