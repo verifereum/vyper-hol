@@ -2,7 +2,7 @@
  * Scratch statement: the gas link of a call that is not static, the half of
  * the first O2 top that reads events.  STATED, NOT PROVED.
  *
- * vyper_call_correct_mods_o2_idle_fwd splits on txp.is_static.
+ * vyper_call_correct_mods_o2 splits on txp.is_static.
  * o2_static_call_gas_link_idle_fwd is the static half.  This is the other
  * one, and o2_gas_chain_upto (o2GasTopConsumerScratch) serves it: O1's
  * vyper_call_correct_guarded_mods reaches the same relation through

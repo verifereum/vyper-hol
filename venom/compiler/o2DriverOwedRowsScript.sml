@@ -300,6 +300,20 @@ Proof
   cheat
 QED
 
+(* The inliner's revert bytes at some output fuel. *)
+Theorem function_inliner_pass_revert_some_fuel:
+  ^(gen_all ``
+  ^inliner_hyps ==>
+  !fuel u.
+    run_context fuel C vs = Abort Revert_abort u ==>
+    ?fuel' u'.
+      run_context fuel' (function_inliner_ctx threshold C) vs =
+        Abort Revert_abort u' /\
+      u'.vs_returndata = u.vs_returndata``)
+Proof
+  cheat
+QED
+
 (* ===== 4. No DJMP at the walk's forms ===== *)
 
 (* No pass of the walk adds a DJMP, so every form up to the last has none

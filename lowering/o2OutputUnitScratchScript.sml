@@ -8,7 +8,7 @@
  *)
 Theory o2OutputUnitScratch
 Ancestors
-  o2IdleFwdTexts o2CompileEntry o2PolicySpec compileUnit vyperTypeContract
+  o2CompileEntry o2PolicySpec compileUnit vyperTypeContract
   vyperCompiler e2eEntry frameOutcome o1PassContract o2PassContract
   o2UnitShapeDefs unitShapeDefs codegenSymO2Rel codegenSymStaticAt
   codegenEntryRel stackPlanGen codegen asmSem venomCompilerTypes venomPolicyTypes
@@ -16,14 +16,14 @@ Ancestors
 
 val _ = Parse.hide "tops";
 
-(* As in o2SeedRowsScratch, with the guarded run. *)
+(* As in o2SeedRowsScratch, with the compile run. *)
 val compiled = ``
   resolve_o1_policy policy = SOME rp /\
   (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
    else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
   check_contract deploy layouts addr mods = SOME art /\
   exports_ok layouts addr mods exps /\
-  o2_unit_pipeline_with idle_fwd_runner rp unit = SOME out``;
+  o2_unit_pipeline rp unit = SOME out``;
 
 (* ===== Over the shape ===== *)
 

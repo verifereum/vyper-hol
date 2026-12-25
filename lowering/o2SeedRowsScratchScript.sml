@@ -47,9 +47,12 @@ QED
 (* ===== The walk's input ===== *)
 
 (* check_contract and exports_ok are in the typing predicates of the tops. *)
-val compiled = ``
+val lowered = ``
   (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
-   else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
+   else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit``;
+
+val compiled = ``
+  ^lowered /\
   check_contract deploy layouts addr mods = SOME art /\
   exports_ok layouts addr mods exps``;
 
@@ -60,14 +63,14 @@ val pre_walk = ``
 val walk_start =
   ``(pre : compilation_unit) with cu_context := reachable_ctx pre.cu_context``;
 
-(* o2_pin_walk_input and o2_pin_walk_input_row at the current entry, guarded,
-   whose success gives their other premises: unit_wf of the lowered unit, an entry
+(* o2_pin_walk_input and o2_pin_walk_input_row at the current entry.
+   The run's success gives their other premises: unit_wf of the lowered unit, an entry
    and an acyclic call graph.  The names clause asks no well-formedness of the
    whole pre-walk output, which can fail it. *)
 Theorem o2_walk_input_current_entry:
   !deploy mods exps rp runtime_bc unit layouts addr art out pre supply.
     ^compiled /\
-    o2_unit_pipeline_with idle_fwd_runner rp unit = SOME out /\
+    o2_unit_pipeline rp unit = SOME out /\
     ^pre_walk ==>
     ?entry.
       pre.cu_context.ctx_entry = SOME entry /\
@@ -88,7 +91,7 @@ QED
 Theorem o2_walk_input_no_label_pointer:
   !deploy mods exps rp runtime_bc unit layouts addr art out pre supply.
     ^compiled /\
-    o2_unit_pipeline_with idle_fwd_runner rp unit = SOME out /\
+    o2_unit_pipeline rp unit = SOME out /\
     ^pre_walk ==>
     label_flow_own_ok_at ShapeO2 (reachable_ctx pre.cu_context) /\
     !fn l z x. MEM fn (reachable_ctx pre.cu_context).ctx_functions ==>
@@ -106,15 +109,66 @@ Proof
   cheat
 QED
 
+(* Two premises of o2_pre_walk_shape_rows at the lowered unit.  The second by
+   lower_vyper_runtime_unit_data_empty_mods and
+   lower_vyper_deploy_unit_runtime_data_mods. *)
+Theorem o2_lowered_inliner_shape_ok:
+  !deploy mods exps rp runtime_bc unit layouts addr art.
+    ^compiled ==> inliner_shape_ok_at ShapeO2 unit.cu_context
+Proof
+  cheat
+QED
+
+Theorem o2_lowered_data_labels_not_inl:
+  !deploy mods exps rp runtime_bc unit.
+    ^lowered ==>
+    EVERY (\ds. ~isPREFIX "inl" ds.ds_label) unit.cu_data_segment
+Proof
+  cheat
+QED
+
+(* ===== The copy forwarding stage of the pre-walk ===== *)
+
+val pair_run = ``
+  run_pipeline_stage rp
+    (PS_MapFunctions [CFP_Simple VP_InternalReturnCopyForwarding;
+                      CFP_Simple VP_ReadonlyInvokeArgCopyForwarding]) unit s =
+    SOME (unit',s')``;
+
+(* Owed of the two passes: the inliner's shape at the stage's output. *)
+Theorem o2_pair_inliner_shape:
+  !rp unit s unit' s'.
+    ^pair_run /\
+    o1_ctx_shape_at ShapeO2 unit.cu_context /\
+    unit_labels_wf unit /\ unit_data_refs_ok unit /\ ir_supply_inst_ok s /\
+    inliner_shape_ok_at ShapeO2 unit.cu_context ==>
+    inliner_shape_ok_at ShapeO2 unit'.cu_context
+Proof
+  cheat
+QED
+
+(* Owed of the two passes: row 0 at the stage's output. *)
+Theorem o2_pair_row_0:
+  !rp unit s unit' s'.
+    ^pair_run /\
+    o1_ctx_shape_at ShapeO2 unit.cu_context /\
+    unit_labels_wf unit /\ unit_data_refs_ok unit /\ ir_supply_inst_ok s /\
+    EVERY (o2_fn_row_no_djmp 0) unit.cu_context.ctx_functions ==>
+    EVERY (o2_fn_row_no_djmp 0) unit'.cu_context.ctx_functions
+Proof
+  cheat
+QED
+
 (* o1_pre_walk_stage and o1_pre_walk_rows (o1PipelineCompose) over the five O2
    pre-walk stages.  The inliner can leave an unreachable function that names a
-   removed one, so the conclusions are of the reachable part.  The two copy
-   forwarding stages return their input in the guarded run.  Beyond O1's
+   removed one, so the conclusions are of the reachable part.  The copy
+   forwarding stage carries them by o2_pair_inliner_shape and o2_pair_row_0,
+   its pointer judgment by o2_pair_inline_ptr_ok (o2WalkSrcInv).  Beyond O1's
    premises are the inliner's: its shape, its pointer judgment, its bound on
    the entry instructions, and no name with its own prefix. *)
 Theorem o2_pre_walk_shape_rows:
   !rp unit s pre s'.
-    run_pipeline_stages_with idle_fwd_runner rp
+    run_pipeline_stages rp
       o2_pipeline_spec.ps_pre_walk_stages unit s = SOME (pre,s') /\
     o1_ctx_shape_at ShapeO2 unit.cu_context /\
     unit_labels_wf unit /\ unit_data_refs_ok unit /\ ir_supply_inst_ok s /\
