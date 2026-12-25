@@ -25,6 +25,7 @@ Ancestors
   venomExecProofs venomExecProps venomInstProps rich_list arithmetic
   dftGasFromListTraceNames stateEquiv o1ContractSue cfgTransformProps
   removeUnusedProofs removeUnusedGasProofs stateFrame
+  o2LateSccp sccpCorrectnessProofs sccpDefs
 
 (* ===== The rows, spelt over landed definitions ===== *)
 
@@ -2649,7 +2650,42 @@ QED
 Theorem sccp_access_pairing:
   ^(ordinary_text sccp_dyn_sep_guard)
 Proof
-  cheat
+  strip_tac >>
+  `sccp_function f = SOME f'` by
+    gvs[o1PassContractTheory.fn_pass_step_def,venomPassDispatcherTheory.execute_configured_fn_pass_def,
+        venomPassDispatcherTheory.fn_pass_output_def,AllCaseEqs()] >>
+  `wf_function f /\ fn_inst_wf f /\ no_dret f` by fs[o2PassContractTheory.o1_fn_shape_at_def] >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `frame_visits [] (trace_function fuel' X f' s) =
+   frame_visits [] (trace_function fuel' X' f' s)` by
+    (irule scfg_frame_trace_ctx_agree >> qexists_tac `R` >> simp[]) >>
+  `MEM (e,f',i,u) (frame_visits [] (trace_function fuel' X f' s))` by metis_tac[] >>
+  mp_tac (Q.INST [`g` |-> `f'`,`fuel` |-> `fuel'`] sccp_function_visits_align) >>
+  impl_tac >- simp[] >>
+  disch_then (strip_assume_tac o REWRITE_RULE [LIST_REL_EL_EQN]) >>
+  qpat_x_assum `MEM _ (frame_visits [] (trace_function fuel' X f' s))`
+    (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+  qpat_x_assum `!n. _ ==> _` (qspec_then `n` mp_tac) >>
+  impl_tac >- metis_tac[] >>
+  qabbrev_tac `a = EL n (frame_visits [] (trace_function fuel' X f s))` >>
+  PairCases_on `a` >>
+  qpat_assum `(e,f',i,u) = EL n _`
+    (fn th => FULL_SIMP_TAC (srw_ss()) [GSYM th]) >> strip_tac >>
+  `MEM (e,f,a4,u) (frame_visits [] (trace_function fuel' X f s))` by metis_tac[MEM_EL] >>
+  `MEM a4 (fn_insts f)` by metis_tac[loadElimFrameVisitsTheory.le_frame_visits_insts] >>
+  `a4.inst_opcode <> DRET` by fs[dretDesugarDefsTheory.no_dret_def] >>
+  mp_tac (Q.INST [`g` |-> `f`,`h` |-> `f'`,`i` |-> `a4`,`j` |-> `i`,
+    `s` |-> `u`,`t` |-> `u`,`d` |-> `e`] sccp_aligned_access) >>
+  simp_tac std_ss [pairTheory.UNCURRY] >>
+  (impl_tac >- (simp_tac std_ss [ASSUME ``f' = sccp_fn f``, ASSUME ``a4.inst_opcode <> DRET``] >>
+               qexists_tac `bb` >> gvs[]) >> strip_tac) >>
+  `mem_check_exempt f a4 u ==> mem_check_exempt f' i u` by
+    (PURE_REWRITE_TAC [mem_check_exempt_def] >> disch_then DISJ_CASES_TAC
+     >- (disj1_tac >> irule sccp_revert_forward_transfer >> metis_tac[]) >>
+     disj2_tac >>
+     mp_tac (Q.INST [`g` |-> `f'`,`s` |-> `u`,`i` |-> `a4`] sccp_decode_read_transfer) >>
+     gvs[]) >>
+  qexistsl_tac [`fuel'`,`e`,`a4`,`u`] >> simp[] >> metis_tac[]
 QED
 
 (* 42 *)
