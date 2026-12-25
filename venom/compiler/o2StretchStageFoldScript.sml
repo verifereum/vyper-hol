@@ -1602,35 +1602,6 @@ Proof
   Cases_on `lookup_var x u` >> simp[]
 QED
 
-Triviality stretch_bo_jnz_insert:
-  inst.inst_opcode = JNZ /\ inst.inst_operands = [Var c; Label yes; Label no] /\
-  state_equiv vars u v /\ c NOTIN vars /\ tmp IN vars /\
-  lookup_var c u = SOME x /\
-  get_instruction tb v.vs_inst_idx =
-    SOME <|inst_id := id; inst_opcode := ISZERO;
-           inst_operands := [Var c]; inst_outputs := [tmp]|> ==>
-  ?v'. quiet_step X tb v v' /\ v'.vs_inst_idx = SUC v.vs_inst_idx /\
-       (!k. result_equiv vars (step_inst k X inst u)
-         (step_inst k X (inst with inst_operands := [Var tmp; Label no; Label yes]) v'))
-Proof
-  strip_tac >>
-  `lookup_var c v = SOME x` by metis_tac[state_equiv_def, execution_equiv_def] >>
-  qabbrev_tac `w = update_var tmp (bool_to_word (x = 0w)) v` >>
-  qexists_tac `w with vs_inst_idx := SUC v.vs_inst_idx` >> simp[] >>
-  conj_tac
-  >- (simp[quiet_step_def, is_terminator_def] >>
-      qexistsl_tac [`0`, `w`] >>
-      simp[step_inst_non_invoke, step_inst_base_ISZERO, exec_pure1_def,
-           eval_operand_def, Abbr `w`]) >>
-  gen_tac >>
-  simp[step_inst_non_invoke, step_inst_base_opcode_eqs, eval_operand_def,
-       Abbr `w`, lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>
-  Cases_on `x = 0w` >>
-  fs[bool_to_word_def, jump_to_def, result_equiv_def, state_equiv_def,
-     execution_equiv_def, execution_frame_def, lookup_var_def, FLOOKUP_UPDATE] >>
-  metis_tac[]
-QED
-
 Triviality stretch_bo_match_inst:
   wf_function f /\ fn_inst_wf f /\ wf_ssa f /\
   (!i x. MEM i (fn_insts f) /\ MEM (Var x) i.inst_operands ==> x NOTIN vars) /\
