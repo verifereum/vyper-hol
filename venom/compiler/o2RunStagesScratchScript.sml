@@ -4288,8 +4288,13 @@ QED
    The simulation and the revert payload have none either: sccp_run_stage reads
    both off the context result inside its own proof. *)
 
+(* af_in without the entry safety: the runs of the pass do not need it. *)
+val af_runs_in = list_mk_conj (filter
+  (fn h => not (same_const ``src_inv_of`` (fst (strip_comb h))))
+  (strip_conj af_in));
+
 Theorem af_stage_pairs:
-  ^af_in ==>
+  ^af_runs_in ==>
   LIST_REL (\f g. wf_function f /\ wf_ssa f /\ fn_inst_wf f /\
     g.fn_name = f.fn_name /\ fn_entry_label g = fn_entry_label f /\
     af_transform_function f = g) C.ctx_functions C'.ctx_functions
@@ -4316,7 +4321,7 @@ Proof
 QED
 
 Theorem af_stage_context_result:
-  ^af_in /\ terminates (run_context fuel C vs) ==>
+  ^af_runs_in /\ terminates (run_context fuel C vs) ==>
   frame_result_rel (run_context fuel C vs) (run_context fuel C' vs)
 Proof
   strip_tac >> drule_all af_stage_pairs >> strip_tac >>
@@ -4327,7 +4332,7 @@ Proof
 QED
 
 Theorem af_stage_prefix:
-  ^af_in ==> ^(prefix_in ``C:venom_context`` ``C':venom_context``)
+  ^af_runs_in ==> ^(prefix_in ``C:venom_context`` ``C':venom_context``)
 Proof
   strip_tac >> drule_all af_stage_pairs >> strip_tac >>
   `C'.ctx_entry = C.ctx_entry` by fs[ctx_pass_stage_def] >>
