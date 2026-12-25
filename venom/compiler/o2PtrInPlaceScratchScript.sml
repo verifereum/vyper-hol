@@ -38,7 +38,7 @@ Ancestors
   o2ContractAffineFolding o2WalkAffine affineFoldingDefs affineFoldingProofs
   unitMemInv lowerDloadDefs contextCodegenRel affineFoldingBoundary ssaBoundaryState
   indexedLists passTransform venomPassDispatcher sccpWeakSsa
-  frameRawProjection contextRawReachable decodeStopReach dftGasToListReachBoundary
+  o2ConcretizeCutScratch o1SafeUpto frameRawProjection contextRawReachable decodeStopReach dftGasToListReachBoundary
   o1ContractSimplifyCfgSrcFrame o2RunAssignElimCarry contextActiveInstProps
   unitTransformDefs codegenRel dretDesugarDefs
   passSharedDefs venomFnInstsProofs sccpCorrectnessProofs
@@ -814,6 +814,19 @@ QED
 (* Owed.  The landed stop_transfer_prefix at the in-place pair with nothing
    deleted.  ip_guard_of_stop_transfer reads the guard clause of af_steps_ok
    off it. *)
+Theorem af_guard_pulls_back_cut:
+  ctx_pass_stage rpolicy (CFP_Simple VP_AffineFolding) view C C' /\
+  EVERY (\fn. wf_ssa fn) C.ctx_functions /\
+  dead_wf D /\ o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
+  o2_safe_cut D lo n C vs ==>
+  stop_transfer_prefix (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C inst_same_class (\fn i. F)
+    (\stk PG G tn fn i s stk' PG' G' tn' fn' j t.
+       ip_pair C' stk PG G tn fn i s stk' PG' G' tn' fn' j t /\ gas_cut n vs s)
+Proof
+  cheat
+QED
+
 Theorem af_guard_pulls_back:
   ctx_pass_stage rpolicy (CFP_Simple VP_AffineFolding) view C C' /\
   EVERY (\fn. wf_ssa fn) C.ctx_functions /\
@@ -823,7 +836,11 @@ Theorem af_guard_pulls_back:
   stop_transfer_prefix (\G tn fn i s. ~decode_stop G tn fn s)
     vs C inst_same_class (\fn i. F) (ip_pair C')
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `src_inv_of _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [o2_safe_cut_whole]) >>
+  drule_all af_guard_pulls_back_cut >>
+  simp[stop_transfer_prefix_def, gas_cut_def]
 QED
 
 Theorem af_other_output_record[local]:
@@ -1476,6 +1493,16 @@ Proof
       step_writes_def, written_taint_def, source_memory_write_ranges_def, range_bytes_def,
       adopt_reset_def, eval_operand_def] >>
   Cases_on `eval_operand a s` >> Cases_on `eval_operand b s` >> simp[]
+QED
+
+Theorem af_steps_ok_cut:
+  ctx_pass_stage rpolicy (CFP_Simple VP_AffineFolding) view C C' /\
+  EVERY (\fn. wf_ssa fn) C.ctx_functions /\
+  dead_wf D /\ o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
+  o2_safe_cut D lo n C vs ==>
+  ip_steps_ok F (\G tn fn i s. ~decode_stop G tn fn s /\ gas_cut n vs s) vs C C'
+Proof
+  cheat
 QED
 
 Theorem af_pullback:

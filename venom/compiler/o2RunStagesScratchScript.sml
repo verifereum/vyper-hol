@@ -58,7 +58,7 @@ Ancestors
   gasFocusMakeSsaPresortContext gasFocusMakeSsaOrder o2CodeRowsScratch
   firstRepeatMakeSsaRetained o2WalkMakeSsa o1LowerDloadClosure
   o2M2vStageTermsScratch[qualified] o2DseSkeletonGenScratch[qualified]
-  o2RunGasPrefixScratch
+  o2RunGasPrefixScratch o2ConcretizeCutScratch o1SafeUpto
 Libs o2RunGasPrefixLib
 
 open o2RunGasPrefixLib
@@ -1097,6 +1097,12 @@ val sccp_in = fst (dest_imp
   (stage ``CFP_Simple VP_SCCP`` ``[5; 11; 19]`` ``T``));
 val af_in = fst (dest_imp
   (stage ``CFP_Simple VP_AffineFolding`` ``[3; 14]`` ``T``));
+(* The same hypotheses with the input safe before the n-th reading. *)
+val af_cut_in = list_mk_conj (map
+  (subst [``src_inv_of F o2_ptr_ok D C vs`` |-> ``o2_safe_cut D lo n C vs``])
+  (filter (not o aconv T) (strip_conj af_in)));
+val same_readings =
+  ``\(s:venom_state) (t:venom_state). s.vs_gas_readings = t.vs_gas_readings``;
 val phi_elim_in = fst (dest_imp
   (stage ``CFP_Simple VP_PhiElimination`` ``[2; 10; 17]`` ``T``));
 
@@ -1106,6 +1112,21 @@ val taint_observations =
   o1ContractLowerDloadTaintTheory.taint_within_observation_transport
   |> Q.INST [`vs'` |-> `vs`] |> concl |> dest_imp |> fst |> strip_conj
   |> filter is_forall |> list_mk_conj;
+(* The same two clauses before the n-th reading, at equal readings. *)
+val taint_observations_cut =
+  let
+    fun clause tm =
+      let
+        val (vars, body) = strip_forall tm
+        val (from, to) = dest_imp body
+        val (wits, res) = strip_exists to
+      in
+        list_mk_forall (vars, mk_imp
+          (mk_conj (from, ``gas_cut n vs (t:venom_state)``),
+           list_mk_exists (wits, mk_conj (res,
+             ``(s:venom_state).vs_gas_readings = (t:venom_state).vs_gas_readings``))))
+      end
+  in list_mk_conj (map clause (strip_conj taint_observations)) end;
 
 Theorem sccp_counted_opcode[local]:
   ((sccp_inst st i).inst_opcode = DLOAD <=> i.inst_opcode = DLOAD) /\
@@ -1543,6 +1564,12 @@ QED
      shape. *)
 Theorem phi_elim_run_stage:
   ^(stage ``CFP_Simple VP_PhiElimination`` ``[2; 10; 17]`` ``T``)
+Proof
+  cheat
+QED
+
+Theorem af_taint_observations_cut:
+  ^af_cut_in ==> ^taint_observations_cut
 Proof
   cheat
 QED
@@ -4546,10 +4573,24 @@ Proof
   metis_tac[]
 QED
 
+Theorem af_stage_pulls_back_cut:
+  ^af_cut_in ==>
+  pulls_back_where (gas_cut n vs) ^same_readings F vs vs C C' (ip_pair C')
+Proof
+  cheat
+QED
+
 Theorem af_stage_pulls_back:
   ^af_in ==> pulls_back F vs vs C C' (ip_pair C')
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `src_inv_of _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [o2_safe_cut_whole]) >>
+  drule_all af_stage_pulls_back_cut >>
+  simp[pulls_back_where_def, pulls_back_def, gas_cut_def,
+       pullback_or_stopped_where_def, pullback_or_stopped_def,
+       pullback_at_def] >>
+  metis_tac[]
 QED
 
 (* typed on the static-call head, join owed at the cut *)
@@ -4601,6 +4642,17 @@ Proof
   cheat
 QED
 
+Theorem af_ip_mem_carry_cut:
+  ^af_cut_in /\
+  frame_reachable F vs C stk PG G tn fn i s /\ gas_cut n vs s /\
+  ip_pair C' stk PG G tn fn i s stk' PG' G' tn' fn' i' t ==>
+  (raw_mem_ok C fn i s ==> raw_mem_ok C' fn' i' t) /\
+  (dload_offset_ok C fn i s ==> dload_offset_ok C' fn' i' t) /\
+  (dload_headroom_ok C fn i s ==> dload_headroom_ok C' fn' i' t)
+Proof
+  cheat
+QED
+
 Theorem af_ip_mem_carry:
   ^af_in /\
   frame_reachable F vs C stk PG G tn fn i s /\
@@ -4609,7 +4661,13 @@ Theorem af_ip_mem_carry:
   (dload_offset_ok C fn i s ==> dload_offset_ok C' fn' i' t) /\
   (dload_headroom_ok C fn i s ==> dload_headroom_ok C' fn' i' t)
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `src_inv_of _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [o2_safe_cut_whole]) >>
+  mp_tac (Q.INST [`n` |-> `SUC (LENGTH vs.vs_gas_readings)`]
+    af_ip_mem_carry_cut) >>
+  impl_tac >- (asm_rewrite_tac[] >> simp[gas_cut_def]) >>
+  disch_then ACCEPT_TAC
 QED
 
 Theorem af_stage_memory:
