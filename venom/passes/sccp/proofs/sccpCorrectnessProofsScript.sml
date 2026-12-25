@@ -827,7 +827,7 @@ Proof
   drule_all sccp_operand_agrees >> simp[sccp_value_agrees_def]
 QED
 
-Triviality sccp_transfer_label_output[local]:
+Theorem sccp_transfer_label_output:
   !f inst lat x lbl.
     inst_wf inst /\ lat.sl_executable /\ MEM x inst.inst_outputs /\
     ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> PHI /\
@@ -1108,7 +1108,7 @@ Proof
   irule sccp_join_agrees >> simp[]
 QED
 
-Triviality sccp_edge_phis_executable[local]:
+Theorem sccp_edge_phis_executable:
   !insts pred vals lat.
     (sccp_eval_phis_for_edge pred vals insts lat).sl_executable = lat.sl_executable
 Proof
