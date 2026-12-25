@@ -40,7 +40,9 @@ Ancestors
   loadElimMemoryRel loadElimPaddedNoncall loadElimPaddedCalls loadElimPaddedSimHelpers
   o2PtrInPlaceScratch o1ContractLowerDloadTaint[qualified]
   o2AssignElimCopyRun[qualified] o1ContractSue[qualified]
-  sccpDefs o1ContractSimplifyCfgSrcFrame[qualified] contextRawReachable[qualified]
+  sccpDefs sccpProofsBase[qualified] o2Keep2Step[qualified] o2Keep2Access[qualified]
+  contextActiveInstProps venomFnInstsProofs venomWf
+  passSharedSubst[qualified] sccpWeakSsa[qualified] o1ContractSimplifyCfgSrcFrame[qualified] contextRawReachable[qualified]
 
 (* ===== Clause templates ===== *)
 
@@ -3020,73 +3022,6 @@ QED
    the stage's own antecedent, whose row gives wf_ssa (R8).  They are here
    because the first needs sccp_stage_tracked_bottom. *)
 
-(* Owed.  Equal steps by const_sound at the lattice that
-   sccp_stage_tracked_bottom gives at the active slot; equal provenance by
-   F (no observed pointer becomes a constant; proved on the T-B trial
-   branch); equal
-   taint by sccp_tainted_not_constant (an ASSIGN or a store's value that
-   becomes a literal was untainted).  JNZ -> JMP takes the edge the
-   constant picks; a NOP steps as the ASSERT it replaced, which passes.
-   OPEN: the guard clause, sccp_guard_pulls_back through
-   ip_guard_of_stop_transfer.  A NOP is not a
-   decode-window opcode, so a source decode window holding an ASSERT whose
-   condition SCCP folds to a nonzero constant is no window in the target. *)
-Theorem sccp_steps_ok:
-  ^sccp_in ==>
-  ip_steps_ok F (\G tn fn i s. ~decode_stop G tn fn s) vs C C'
-Proof
-  cheat
-QED
-
-Theorem sccp_pullback:
-  ^sccp_in /\
-  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
-    vs C' stk' PG' G' tn' fn' inst' t ==>
-  pullback_at F (\G tn fn i s. ~decode_stop G tn fn s) vs C (ip_pair C')
-    stk' PG' G' tn' fn' inst' t
-Proof
-  strip_tac >> irule ip_pullback >>
-  `ctx_same_layout C C'` by (irule sccp_stage_same_layout >> metis_tac[]) >>
-  `ip_steps_ok F (\G tn fn i s. ~decode_stop G tn fn s) vs C C'`
-    by (irule sccp_steps_ok >> metis_tac[]) >>
-  simp[]
-QED
-
-(* Owed.  A literal operand has no provenance and no taint; by F no
-   pointer operand of a memory access or of a pointer LT/GT becomes one,
-   so access_ok reads the same sites; taint_ok only loses tainted
-   operands. *)
-Theorem sccp_ptr_state_ok_pair:
-  ^sccp_in /\
-  fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs /\
-  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn inst s /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  active_inst fn' inst' s /\
-  ptr_state_ok lo G tn fn inst s ==>
-  ptr_state_ok lo G tn fn' inst' s
-Proof
-  cheat
-QED
-
-(* The run carry at 6, 12 and 20, as at 4 and 15. *)
-Theorem sccp_ptr_run_carry:
-  ^sccp_in /\
-  fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs ==>
-  ptr_run_ok F lo C' vs
-Proof
-  strip_tac >> irule ip_ptr_run_carry >> qexists_tac `C` >>
-  `ptr_run_ok F lo C vs` by metis_tac[ptr_discipline_of_run_ok] >>
-  drule o2PtrInPlaceScratchTheory.sccp_no_new_dalloca >>
-  `ip_steps_ok F (\G tn fn i s. ~decode_stop G tn fn s) vs C C'`
-    by (irule sccp_steps_ok >> metis_tac[]) >>
-  rpt strip_tac >> simp[] >> rpt conj_tac >> rpt strip_tac
-  >~ [`ptr_state_ok _ _ _ fn' _ _`]
-  >- (irule sccp_ptr_state_ok_pair >> metis_tac[])
-  >~ [`pullback_at`]
-  >- (irule sccp_pullback >> metis_tac[])
-QED
-
 (* OWED PROOF, a placeholder until a lane proves it.  The frame_reachable form
    of sue_frame_reach_operand_defined: an operand of a reached instruction
    has a value.  The two entry facts are o1_initial_state_ok's, the three
@@ -3133,6 +3068,284 @@ Proof
      venomStateTheory.lookup_var_def] >>
   qpat_x_assum `!x w. FLOOKUP _ x = SOME w ==> _` (qspecl_then [`v`, `w`] mp_tac) >>
   simp[sccp_value_agrees_def]
+QED
+
+Triviality sccp_wf_at_visit:
+  o1_ctx_shape_at ShapeO2 C /\ frame_reachable F vs C stk PG G tn fn i s ==>
+  inst_wf i /\ i.inst_opcode <> DRET
+Proof
+  strip_tac >>
+  `MEM fn C.ctx_functions /\ MEM i (fn_insts fn)` by
+    metis_tac[frame_reachable_functions_member, active_inst_mem_fn_insts,
+              o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active] >>
+  fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM, fn_inst_wf_def,
+     dretDesugarDefsTheory.no_dret_def] >> metis_tac[fn_insts_mem_block]
+QED
+
+Triviality sccp_subst_map_values:
+  sccp_values_agree vals s /\ (!v. MEM (Var v) ops ==> v IN FDOM s.vs_vars) ==>
+  !op. MEM op ops ==> eval_operand (const_subst_op vals op) s = eval_operand op s
+Proof
+  strip_tac >> drule_all sccp_substitution_preserves_values >>
+  simp[LIST_REL_EL_EQN, EL_MAP, MEM_EL] >> metis_tac[]
+QED
+
+Triviality sccp_subst_ghosts:
+  EVERY (\fn. wf_ssa fn) C.ctx_functions /\
+  o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn i s /\
+  vals = (df_at sccp_bottom (sccp_df_analyze fn) s.vs_current_bb s.vs_inst_idx).sl_vals ==>
+  !op. MEM op i.inst_operands ==>
+    op_prov G (const_subst_op vals op) = op_prov G op /\
+    op_taint tn (const_subst_op vals op) = op_taint tn op
+Proof
+  strip_tac >> Cases >> simp[const_subst_op_def] >> rpt strip_tac >>
+  rename1 `MEM (Var v) i.inst_operands` >>
+  Cases_on `const_lookup vals v` >> gvs[op_prov_def, op_taint_def] >>
+  CCONTR_TAC >>
+  mp_tac (Q.INST [`C` |-> `C`, `vs` |-> `vs`, `stk` |-> `stk`,
+      `PG` |-> `PG`, `G` |-> `G`, `tn` |-> `tn`, `fn` |-> `fn`,
+      `inst` |-> `i`, `s` |-> `s`, `v` |-> `v`] sccp_tainted_not_constant) >>
+  simp[op_taint_def, op_prov_def] >> metis_tac[]
+QED
+
+Triviality sccp_subst_label:
+  const_subst_op vals op = Label l <=> op = Label l
+Proof
+  Cases_on `op` >> simp[const_subst_op_def] >>
+  CASE_TAC >> simp[]
+QED
+
+Triviality sccp_map_step_ghosts:
+  inst_wf i /\ i.inst_opcode <> DRET /\
+  k = i with inst_operands := MAP (const_subst_op vals) i.inst_operands /\
+  (!op. MEM op i.inst_operands ==>
+     eval_operand (const_subst_op vals op) s = eval_operand op s /\
+     op_prov G (const_subst_op vals op) = op_prov G op /\
+     op_taint tn (const_subst_op vals op) = op_taint tn op) ==>
+  step_prov PG G k s' = step_prov PG G i s' /\
+  step_taint k s s' tn = step_taint i s s' tn
+Proof
+  strip_tac >>
+  `out_prov PG G k s' = out_prov PG G i s'` by
+    (mp_tac (Q.INST [`j` |-> `k`, `i` |-> `i`, `f` |-> `const_subst_op vals`,
+                    `G'` |-> `G`, `G` |-> `G`, `PG` |-> `PG`,
+                    `t1` |-> `s'`, `s1` |-> `s'`] o2Keep2StepTheory.keep2_out_prov) >>
+     simp[] >> disch_then irule >> strip_tac >> fs[inst_wf_def, const_subst_op_def]) >>
+  mp_tac (Q.INST [`j` |-> `k`, `i` |-> `i`, `f` |-> `const_subst_op vals`,
+                  `t` |-> `s`, `s` |-> `s`, `tn'` |-> `tn`, `tn` |-> `tn`]
+    o2Keep2StepTheory.keep2_taint_outputs) >> simp[] >> strip_tac >>
+  `source_memory_write_ranges k s = source_memory_write_ranges i s` by
+    (mp_tac (Q.INST [`i` |-> `i`, `f` |-> `const_subst_op vals`,
+                     `t` |-> `s`, `s` |-> `s`] o2Keep2AccessTheory.keep2_ranges_map) >>
+     simp[const_subst_op_def]) >>
+  gvs[step_prov_def, step_taint_def, mem_taint_def, step_writes_def, adopt_reset_def]
+QED
+
+Triviality sccp_control_ghosts:
+  MEM k.inst_opcode [JMP; JNZ; ASSERT; ASSERT_UNREACHABLE; NOP] /\
+  k.inst_outputs = [] ==>
+  step_prov PG G k s' = G /\
+  step_taint k s s' tn = tn with t_mem := tn.t_mem UNION new_site_bytes s s'
+Proof
+  rw[] >> gvs[MEM, step_prov_def, set_prov_def, step_taint_def,
+              mem_taint_def, step_writes_def, codegenRelTheory.source_memory_write_ranges_def,
+              written_taint_def, store_taint_def, adopt_reset_def, imm_taint_def,
+              set_var_taint_def, range_bytes_def, taint_component_equality,
+              finite_mapTheory.DRESTRICT_UNIV] >>
+  BasicProvers.every_case_tac >> simp[]
+QED
+
+Triviality sccp_map_decode_invoke:
+  decode_invoke (i with inst_operands := MAP (const_subst_op vals) i.inst_operands) =
+  case decode_invoke i of
+    NONE => NONE
+  | SOME (nm, ops) => SOME (nm, MAP (const_subst_op vals) ops)
+Proof
+  irule passSharedSubstTheory.decode_invoke_map >>
+  simp[const_subst_op_def, sccp_subst_label]
+QED
+
+(* At the active slot the tracked run gives the defined operands and a
+   sound SCCP lattice. The substitution keeps their values and ghosts.
+   Folded control instructions have no outputs or memory effects. *)
+Theorem sccp_steps_ok:
+  ^sccp_in ==>
+  ip_steps_ok F (\G tn fn i s. ~decode_stop G tn fn s) vs C C'
+Proof
+  strip_tac >> drule_all sccp_input_function_wf >> strip_tac >>
+  `EVERY wf_function C.ctx_functions /\ EVERY (\fn. wf_ssa fn) C.ctx_functions` by
+    fs[EVERY_MEM] >>
+  `?lo. fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs` by
+    metis_tac[src_inv_of_def] >>
+  pop_assum strip_assume_tac >>
+  simp[ip_steps_ok_def] >> rpt gen_tac >> strip_tac >>
+  rename1 `frame_reachable_while _ _ _ C stk PG G tn fn inst s` >>
+  rename1 `active_inst fn' inst' s` >> conj_tac
+  >- (drule_all (GEN_ALL sccp_guard_pulls_back) >> strip_tac >>
+      drule_all sccp_stage_same_layout >> metis_tac[ip_guard_of_stop_transfer]) >>
+  strip_tac >>
+  drule_then assume_tac frame_reachable_while_unrestricted >>
+  `active_inst fn inst s` by
+    metis_tac[o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active] >>
+  drule_all (GEN_ALL frameRawProjectionTheory.frame_reachable_raw) >> strip_tac >>
+  drule_then assume_tac contextRawReachableTheory.raw_reachable_lookup >>
+  drule_all sccp_active_inst_rewrite >> strip_tac >>
+  drule_all sccp_wf_at_visit >> strip_tac >>
+  Cases_on `inst' = inst` >- simp[step_inst_non_invoke] >>
+  `inst.inst_opcode <> PHI` by (strip_tac >> fs[sccp_inst_def, LET_THM]) >>
+  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
+    fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  `!v. MEM (Var v) inst.inst_operands ==> v IN FDOM s.vs_vars` by
+    metis_tac[frame_reachable_operand_defined] >>
+  qabbrev_tac `lat = df_at sccp_bottom (sccp_df_analyze fn) s.vs_current_bb s.vs_inst_idx` >>
+  `sccp_lattice_agrees lat s` by (unabbrev_all_tac >> metis_tac[sccp_stage_tracked_bottom]) >>
+  fs[sccp_lattice_agrees_def] >>
+  `!op. MEM op inst.inst_operands ==>
+     eval_operand (const_subst_op lat.sl_vals op) s = eval_operand op s` by
+    metis_tac[sccp_subst_map_values] >>
+  `!op. MEM op inst.inst_operands ==>
+     op_prov G (const_subst_op lat.sl_vals op) = op_prov G op /\
+     op_taint tn (const_subst_op lat.sl_vals op) = op_taint tn op` by
+    metis_tac[sccp_subst_ghosts, markerTheory.Abbrev_def] >>
+  `!fuel ctx. step_inst fuel ctx inst' s = step_inst fuel ctx inst s` by
+    metis_tac[sccpProofsBaseTheory.sccp_inst_step_correct_cond, sccp_agree_cond_const] >>
+  `fn_inst_wf fn /\ MEM inst (fn_insts fn)` by
+    (simp[EVERY_MEM] >> fs[EVERY_MEM] >>
+     metis_tac[lookup_function_MEM, active_inst_mem_fn_insts]) >>
+  drule_all sccpWeakSsaTheory.sccp_rewrite_form >>
+  disch_then (qspecl_then [`s.vs_inst_idx`, `bb`] mp_tac) >>
+  simp[GSYM markerTheory.Abbrev_def, LET_THM] >>
+  qpat_x_assum `inst' = sccp_inst _ inst` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) >>
+  qpat_x_assum `inst' = inst \/ _`
+    (DISJ_CASES_THEN2 (fn th => fs[th])
+      (DISJ_CASES_THEN2
+        (fn th => ASSUME_TAC th >>
+          conj_tac
+          >- (strip_tac >> `inst'.inst_opcode <> INVOKE` by simp[] >>
+              simp[step_inst_non_invoke] >>
+              rpt strip_tac >>
+              mp_tac (Q.INST [`k` |-> `inst'`, `i` |-> `inst`, `s` |-> `s`,
+                              `s'` |-> `s'`, `tn` |-> `tn`,
+                              `vals` |-> `lat.sl_vals`, `G` |-> `G`, `PG` |-> `PG`]
+                 sccp_map_step_ghosts) >> simp[]) >>
+          strip_tac >>
+          `decode_invoke inst' = case decode_invoke inst of
+              NONE => NONE | SOME (nm, ops) => SOME (nm, MAP (const_subst_op lat.sl_vals) ops)` by
+            metis_tac[sccp_map_decode_invoke] >>
+          Cases_on `decode_invoke inst` >> fs[] >>
+          Cases_on `x` >> fs[] >> rpt strip_tac >>
+          rename1 `decode_invoke inst = SOME (callee, args)` >>
+          `!op. MEM op args ==> MEM op inst.inst_operands` by
+            fs[decode_invoke_def, AllCaseEqs(), MEM] >>
+          simp[MAP_MAP_o, MAP_EQ_f] >>
+          metis_tac[ae_eval_operands_map])
+        (fn th => strip_assume_tac th >>
+          `inst'.inst_opcode <> INVOKE /\ inst.inst_opcode <> INVOKE /\
+            MEM inst'.inst_opcode [JMP; JNZ; ASSERT; ASSERT_UNREACHABLE; NOP] /\
+            MEM inst.inst_opcode [JMP; JNZ; ASSERT; ASSERT_UNREACHABLE; NOP] /\
+            inst.inst_outputs = [] /\ inst'.inst_outputs = []` by
+            gvs[MEM, passSharedDefsTheory.mk_nop_inst_def, inst_wf_def] >>
+          asm_simp_tac bool_ss [] >>
+          metis_tac[step_inst_non_invoke, sccp_control_ghosts])))
+QED
+
+Theorem sccp_pullback:
+  ^sccp_in /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C' stk' PG' G' tn' fn' inst' t ==>
+  pullback_at F (\G tn fn i s. ~decode_stop G tn fn s) vs C (ip_pair C')
+    stk' PG' G' tn' fn' inst' t
+Proof
+  strip_tac >> irule ip_pullback >>
+  `ctx_same_layout C C'` by (irule sccp_stage_same_layout >> metis_tac[]) >>
+  `ip_steps_ok F (\G tn fn i s. ~decode_stop G tn fn s) vs C C'`
+    by (irule sccp_steps_ok >> metis_tac[]) >>
+  simp[]
+QED
+
+(* A folded control instruction has empty memory ranges and no tainted
+   operands. In the substitution case the mapped operands retain the
+   values and ghosts used by the access and taint checks. *)
+Theorem sccp_ptr_state_ok_pair:
+  ^sccp_in /\
+  fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  active_inst fn' inst' s /\
+  ptr_state_ok lo G tn fn inst s ==>
+  ptr_state_ok lo G tn fn' inst' s
+Proof
+  strip_tac >> drule_all sccp_input_function_wf >> strip_tac >>
+  `EVERY wf_function C.ctx_functions /\ EVERY (\fn. wf_ssa fn) C.ctx_functions` by
+    fs[EVERY_MEM] >>
+  drule_then assume_tac frame_reachable_while_unrestricted >>
+  drule_all sccp_stage_same_layout >> strip_tac >>
+  drule_all ip_pair_at_source >> strip_tac >>
+  `in_revert_forward fn s ==> in_revert_forward fn' s` by
+    metis_tac[sccp_mem_exempt_kept] >>
+  `active_inst fn inst s` by
+    metis_tac[o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active] >>
+  drule_all (GEN_ALL frameRawProjectionTheory.frame_reachable_raw) >> strip_tac >>
+  drule_then assume_tac contextRawReachableTheory.raw_reachable_lookup >>
+  drule_all sccp_active_inst_operands >>
+  disch_then (DISJ_CASES_THEN2 SUBST1_TAC (DISJ_CASES_THEN2 ASSUME_TAC strip_assume_tac))
+  >- (fs[ptr_state_ok_def, access_ok_def, taint_ok_def] >> metis_tac[])
+  >- (pop_assum strip_assume_tac >> asm_simp_tac bool_ss
+          [ptr_state_ok_def, access_ok_def, taint_ok_def, MEM, op_taint_def,
+          codegenRelTheory.source_memory_write_ranges_def,
+          contextCodegenRelTheory.source_memory_read_ranges_def] >> simp[]) >>
+  drule_all sccp_wf_at_visit >> strip_tac >>
+  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
+    fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  `!v. MEM (Var v) inst.inst_operands ==> v IN FDOM s.vs_vars` by
+    metis_tac[frame_reachable_operand_defined] >>
+  qabbrev_tac `lat = df_at sccp_bottom (sccp_df_analyze fn) s.vs_current_bb s.vs_inst_idx` >>
+  `sccp_lattice_agrees lat s` by (unabbrev_all_tac >> metis_tac[sccp_stage_tracked_bottom]) >>
+  fs[sccp_lattice_agrees_def] >>
+  `!op. MEM op inst.inst_operands ==>
+      eval_operand (const_subst_op lat.sl_vals op) s = eval_operand op s` by
+    metis_tac[sccp_subst_map_values] >>
+  `!op. MEM op inst.inst_operands ==>
+      op_prov G (const_subst_op lat.sl_vals op) = op_prov G op /\
+      op_taint tn (const_subst_op lat.sl_vals op) = op_taint tn op` by
+    metis_tac[sccp_subst_ghosts, markerTheory.Abbrev_def] >>
+  `source_memory_read_ranges inst' s = source_memory_read_ranges inst s /\
+   source_memory_write_ranges inst' s = source_memory_write_ranges inst s` by
+    (mp_tac (Q.INST [`i` |-> `inst`, `f` |-> `const_subst_op lat.sl_vals`,
+                     `t` |-> `s`, `s` |-> `s`] o2Keep2AccessTheory.keep2_ranges_map) >>
+     simp[const_subst_op_def]) >>
+  fs[ptr_state_ok_def] >>
+  mp_tac (Q.INST [`f` |-> `const_subst_op lat.sl_vals`,
+                  `i` |-> `inst`, `j` |-> `inst'`, `fn` |-> `fn`, `fn'` |-> `fn'`,
+                  `s` |-> `s`, `t` |-> `s`, `tn` |-> `tn`, `tn'` |-> `tn`]
+    o2Keep2AccessTheory.keep2_taint_map) >>
+  mp_tac (Q.INST [`f` |-> `const_subst_op lat.sl_vals`, `lo` |-> `lo`,
+                  `i` |-> `inst`, `j` |-> `inst'`, `fn` |-> `fn`, `fn'` |-> `fn'`,
+                  `s` |-> `s`, `t` |-> `s`, `G` |-> `G`, `G'` |-> `G`]
+    o2Keep2AccessTheory.keep2_access_map) >>
+  simp[const_subst_op_def]
+QED
+
+(* The run carry at 6, 12 and 20, as at 4 and 15. *)
+Theorem sccp_ptr_run_carry:
+  ^sccp_in /\
+  fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs ==>
+  ptr_run_ok F lo C' vs
+Proof
+  strip_tac >> irule ip_ptr_run_carry >> qexists_tac `C` >>
+  `ptr_run_ok F lo C vs` by metis_tac[ptr_discipline_of_run_ok] >>
+  drule o2PtrInPlaceScratchTheory.sccp_no_new_dalloca >>
+  `ip_steps_ok F (\G tn fn i s. ~decode_stop G tn fn s) vs C C'`
+    by (irule sccp_steps_ok >> metis_tac[]) >>
+  rpt strip_tac >> simp[] >> rpt conj_tac >> rpt strip_tac
+  >~ [`ptr_state_ok _ _ _ fn' _ _`]
+  >- (irule sccp_ptr_state_ok_pair >> metis_tac[])
+  >~ [`pullback_at`]
+  >- (irule sccp_pullback >> metis_tac[])
 QED
 
 (* SCCP's positional origin gives the operand list to relate. *)

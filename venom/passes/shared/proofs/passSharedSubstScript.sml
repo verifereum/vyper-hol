@@ -556,7 +556,7 @@ QED
 (* ===== INVOKE decode helper ========================================== *)
 (* ===================================================================== *)
 
-Theorem decode_invoke_map[local]:
+Theorem decode_invoke_map:
   !f inst.
     (!lbl. f (Label lbl) = Label lbl) /\
     (!op. (!lbl. op <> Label lbl) ==> (!lbl. f op <> Label lbl)) ==>

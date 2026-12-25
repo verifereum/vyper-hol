@@ -789,7 +789,7 @@ Proof
   rw[] >> gvs[sccp_value_agrees_def]
 QED
 
-Triviality sccp_agree_cond_const[local]:
+Theorem sccp_agree_cond_const:
   !vals s. sccp_values_agree vals s ==> cond_const_sound vals s
 Proof
   rw[sccp_values_agree_def, cond_const_sound_def] >>

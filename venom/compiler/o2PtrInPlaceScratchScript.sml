@@ -202,6 +202,24 @@ Proof
   qexists_tac `h with cf_fn := g` >> simp[ip_frame_pair_def] >> metis_tac[]
 QED
 
+Theorem ip_pair_at_source:
+  ctx_same_layout C C' /\ EVERY wf_function C.ctx_functions /\
+  frame_reachable F vs C stk PG G tn fn i s /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  active_inst fn' i' s ==>
+  ?stk'. ip_pair C' stk PG G tn fn i s stk' PG G tn fn' i' s
+Proof
+  strip_tac >>
+  `EVERY (\f. lookup_function f.cf_fn.fn_name C.ctx_functions = SOME f.cf_fn) stk` by
+    (drule_all frame_reachable_saved_raw >> simp[EVERY_MEM] >>
+     metis_tac[contextRawReachableTheory.raw_reachable_lookup]) >>
+  drule_all_then strip_assume_tac ip_saved_stack >>
+  drule_all (GEN_ALL frameRawProjectionTheory.frame_reachable_raw) >>
+  strip_tac >> drule_then assume_tac raw_reachable_lookup >>
+  `same_layout fn fn'` by (drule_all ip_lookup_function >> strip_tac >> gvs[]) >>
+  qexists_tac `stk'` >> simp[ip_pair_def]
+QED
+
 (* Owed.  The guard clause of ip_steps_ok, by contraposition from
    stop_transfer_prefix at the in-place pair.  With nothing deleted the
    position k is the source's own; ip_pair asks a paired stack, which each
@@ -218,13 +236,7 @@ Theorem ip_guard_of_stop_transfer:
 Proof
   strip_tac >> CCONTR_TAC >> fs[] >>
   drule_then assume_tac frame_reachable_while_unrestricted >>
-  `EVERY (\f. lookup_function f.cf_fn.fn_name C.ctx_functions = SOME f.cf_fn) stk` by
-    (drule_all frame_reachable_saved_raw >> simp[EVERY_MEM] >>
-     metis_tac[contextRawReachableTheory.raw_reachable_lookup]) >>
-  drule_all_then strip_assume_tac ip_saved_stack >>
-  drule_all (GEN_ALL frameRawProjectionTheory.frame_reachable_raw) >>
-  strip_tac >> drule_then assume_tac raw_reachable_lookup >>
-  `same_layout fn fn'` by (drule_all ip_lookup_function >> strip_tac >> gvs[]) >>
+  drule_all ip_pair_at_source >> disch_then strip_assume_tac >> fs[ip_pair_def] >>
   drule_all ip_active >> strip_tac >>
   `ALL_DISTINCT (fn_labels fn)` by
     metis_tac[frame_reachable_functions_member, EVERY_MEM, wf_function_def] >>
@@ -1039,17 +1051,21 @@ Proof
   metis_tac[sccp_function_same_layout, EL_MEM]
 QED
 
-Theorem sccp_active_inst_origin:
+Theorem sccp_active_inst_rewrite:
   ctx_pass_stage rpolicy (CFP_Simple VP_SCCP) view C C' /\
   o1_ctx_shape_at ShapeO2 C /\
   lookup_function fn.fn_name C.ctx_functions = SOME fn /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   active_inst fn i s /\ active_inst fn' i' s ==>
-  i' = i \/ MEM i'.inst_opcode [JMP; NOP] \/
-  (i.inst_opcode <> PHI /\
-   i' = i with inst_operands := MAP (const_subst_op
-      (df_at sccp_bottom (sccp_df_analyze fn) s.vs_current_bb s.vs_inst_idx).sl_vals)
-      i.inst_operands)
+  i' = (if (df_at sccp_bottom (sccp_df_analyze fn)
+                s.vs_current_bb s.vs_inst_idx).sl_executable then
+          sccp_inst (df_at sccp_bottom (sccp_df_analyze fn)
+                      s.vs_current_bb s.vs_inst_idx).sl_vals i
+        else i) /\
+  ?bb. MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb /\
+       s.vs_inst_idx < LENGTH bb.bb_instructions /\
+       EL s.vs_inst_idx bb.bb_instructions = i
+
 Proof
   strip_tac >>
   drule_then strip_assume_tac sccp_stage_functions >>
@@ -1072,10 +1088,46 @@ Proof
     (simp[active_inst_def] >> metis_tac[]) >>
   `EL s.vs_inst_idx bb.bb_instructions = i` by
     metis_tac[active_inst_lookup_distinct, optionTheory.SOME_11] >>
+  fs[LET_THM] >> metis_tac[]
+QED
+
+Theorem sccp_active_inst_operands:
+  ctx_pass_stage rpolicy (CFP_Simple VP_SCCP) view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\
+  lookup_function fn.fn_name C.ctx_functions = SOME fn /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  active_inst fn i s /\ active_inst fn' i' s ==>
+  i' = i \/
+  ((i'.inst_opcode = JMP /\ ?l. i'.inst_operands = [Label l]) \/
+   (i'.inst_opcode = NOP /\ i'.inst_operands = [])) \/
+  (i.inst_opcode <> PHI /\
+   i' = i with inst_operands := MAP (const_subst_op
+      (df_at sccp_bottom (sccp_df_analyze fn) s.vs_current_bb s.vs_inst_idx).sl_vals)
+      i.inst_operands)
+Proof
+  strip_tac >> drule_all sccp_active_inst_rewrite >> strip_tac >>
+  `fn_inst_wf fn` by
+    (fs[o1_ctx_shape_at_def, EVERY_MEM] >>
+     metis_tac[o1_fn_shape_at_def, lookup_function_MEM]) >>
   `MEM i (fn_insts fn)` by metis_tac[MEM_fn_insts, EL_MEM] >>
   drule_all sccp_rewrite_form >>
   disch_then (qspecl_then [`s.vs_inst_idx`, `bb`] strip_assume_tac) >>
-  Cases_on `i.inst_opcode = PHI` >> gvs[mk_nop_inst_def]
+  Cases_on `i.inst_opcode = PHI` >> gvs[LET_THM, mk_nop_inst_def]
+QED
+
+Theorem sccp_active_inst_origin:
+  ctx_pass_stage rpolicy (CFP_Simple VP_SCCP) view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\
+  lookup_function fn.fn_name C.ctx_functions = SOME fn /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  active_inst fn i s /\ active_inst fn' i' s ==>
+  i' = i \/ MEM i'.inst_opcode [JMP; NOP] \/
+  (i.inst_opcode <> PHI /\
+   i' = i with inst_operands := MAP (const_subst_op
+      (df_at sccp_bottom (sccp_df_analyze fn) s.vs_current_bb s.vs_inst_idx).sl_vals)
+      i.inst_operands)
+Proof
+  strip_tac >> drule_all sccp_active_inst_operands >> simp[] >> metis_tac[]
 QED
 
 (* READ OWED: nothing cites this before an independent truth read.

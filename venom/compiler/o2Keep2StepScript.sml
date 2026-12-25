@@ -81,7 +81,7 @@ Proof
   Cases_on `rest` >> gvs[DISJ_IMP_THM,FORALL_AND_THM]
 QED
 
-Theorem keep2_taint_outputs[local]:
+Theorem keep2_taint_outputs:
   j = i with inst_operands := MAP f i.inst_operands /\
   tn' with t_var := FEMPTY = tn with t_var := FEMPTY /\
   (!op. MEM op i.inst_operands ==>
@@ -130,7 +130,7 @@ Proof
   Induct >> simp[first_prov_def,DISJ_IMP_THM,FORALL_AND_THM]
 QED
 
-Theorem keep2_out_prov[local]:
+Theorem keep2_out_prov:
   j = i with inst_operands := MAP f i.inst_operands /\
   (i.inst_opcode = PARAM ==> j.inst_operands = i.inst_operands) /\
   execution_frame s1 = execution_frame t1 /\
