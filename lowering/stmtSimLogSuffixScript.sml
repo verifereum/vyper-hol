@@ -3,7 +3,7 @@ Theory stmtSimLogSuffix
 Ancestors
   stmtSimLogStoreCompose stmtSimLogEmit stmtSimLogTrace stmtSimLogTopics
   compileEnv loweringStateRelDefs exprLoweringProps emitHelperProps venomExecSemantics venomState
-  valueEncoding valueEncodingDefs words list arithmetic stmtSimLogTopicFresh stmtSimLogSourceAllocate
+  valueEncoding valueEncodingDefs words list arithmetic stmtSimLogTopicFresh
   exprSimWordArgs stmtSimLogArgs fragExec stmtLowering stmtSimLogStoreEncode
   stmtSimLogDataRun abiEncoderCounters abiDecoderReentry abiEncoderAppend
   loweringHalt vyperABI contractABI abiBuiltinAllocation

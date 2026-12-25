@@ -2,7 +2,7 @@
    selected by the actual aggregate encoder. *)
 Theory abiFieldComplexCode
 Ancestors
-  abiFieldDefs abiFlatComplexCode abiFlatFieldsDefs abiComplexCode abiFieldLayoutDefs
+  abiFieldDefs abiFlatFieldsDefs abiComplexCode abiFieldLayoutDefs
   abiEncoder compileEnv list pair arithmetic
 
 Theorem abi_field_entries_head_size:

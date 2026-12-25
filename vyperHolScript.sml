@@ -83,7 +83,7 @@ Ancestors
   whitelistLinkedBodyProps[qualified,ignore_grammar]
   (* pointer safety of the lowering *)
   normalizationAllocPtr
-  ptrSafetyTransport staticTypeFitsPtr
+  ptrSafetyTransport
   (* end-to-end runtime correctness *)
   e2eCorrectness
   (* sufficient gas, the companions to the call and deploy theorems *)
@@ -122,15 +122,13 @@ Ancestors
   asmFinalizerPrefix
   (* kept checked after their last rooted importer went *)
   abiDecoderCaller[qualified,ignore_grammar]
+  abiTupleEncodeOpenResult[qualified,ignore_grammar]
+  abiTupleEncodeZeroInput[qualified,ignore_grammar]
+  bodyPtrSignedConvertUnsignedValue[qualified,ignore_grammar]
+  calldataSourceMemberFold[qualified,ignore_grammar]
   createCtorSegmentArrival[qualified,ignore_grammar]
   runtimeSymSrcGetterSource[qualified,ignore_grammar]
   runtimeSymSrcStatementRange[qualified,ignore_grammar]
-  abiEncodeTupleCongruence[qualified,ignore_grammar]
-  abiEncodeZeroSupplier[qualified,ignore_grammar]
-  abiTupleEncodeOpenAssembly[qualified,ignore_grammar]
-  abiTupleEncodeOpenPrepare[qualified,ignore_grammar]
-  abiTupleEncodeOpenStatic[qualified,ignore_grammar]
   exprSimAbiEncodeRegionInput[qualified,ignore_grammar]
   exprSimAbiEncodeTupleOpen[qualified,ignore_grammar]
-  immutableAssignNormalizeFrame[qualified,ignore_grammar]
   tuplePlaceChildSize[qualified,ignore_grammar]
