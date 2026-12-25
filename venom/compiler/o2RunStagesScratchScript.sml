@@ -1582,6 +1582,24 @@ Proof
   cheat
 QED
 
+(* The Error case of ae_fn_events, at the same fuel: ae_gas_kept with
+   gas_kept_events gives the events at the source's own fuel only when the
+   source run ends Halt or IntRet.  A copy dropped emits none; where the
+   source stops at it, the output's events after it are the extension. *)
+Theorem ae_fn_events_at_error:
+  MEM j [7; 13; 18; 20; 31; 34] /\
+  ctx_pass_stage rpolicy (CFP_Simple VP_AssignElimination) view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\
+  EVERY (o2_fn_row_djmp_inv j) C.ctx_functions ==>
+  LIST_REL (\fn fn'.
+      !ctx n s e. fn_entry_state fn s /\ run_blocks n ctx fn s = Error e ==>
+        ?extra.
+          gas_events_blocks n ctx fn' s = gas_events_blocks n ctx fn s ++ extra)
+    C.ctx_functions C'.ctx_functions
+Proof
+  cheat
+QED
+
 (* AssignElimination at positions 8, 14, 19, 21, 32, 35, same state.  Not
    a corollary of the landed gas-form ae_run_stage, which picks the
    source state existentially; it follows from the lemmas under it:
