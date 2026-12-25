@@ -19,7 +19,7 @@ Ancestors
   stepWriteFootprintBase o1LowerDloadRangeTransport o2PtrProvenance
   o2M2vNoEscapeSplitScratch taintAgreeReadWindow o2WalkReachable
   o2M2vForwardKernelsScratch passSimulationDefs concretizeLayoutLocalReturn
-  o2RunGasPrefixScratch[qualified]
+  o2RunGasPrefixScratch[qualified] calleeEntryTaintDrop[qualified]
 
 fun bnorm tm = rhs (concl (QCONV (REDEPTH_CONV BETA_CONV) tm))
 
@@ -4777,7 +4777,7 @@ Theorem frame_reachable_taint_drop:
        LIST_REL (\low high. high = low with cf_tvar := high.cf_tvar)
                 small_stk large_stk)
 Proof
-  cheat
+  ACCEPT_TAC calleeEntryTaintDropTheory.frame_reachable_taint_drop
 QED
 
 Theorem o2_callee_entry_taint_drop:
