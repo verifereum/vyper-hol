@@ -8,6 +8,8 @@ Ancestors
   o2PrefixStageFold o2StretchStageFold o2FmpLoweringHandoffDefs
   o2MiddleStretchDefs gasEventPadding gasEvents o1PassContract
   venomExecSemantics words list
+  codegenO2Vars[qualified,ignore_grammar] codegenSymO2Rel[qualified,ignore_grammar]
+  contextRawReachable[qualified,ignore_grammar] memSafeRun[qualified,ignore_grammar]
 
 (* The live-memory end is the same at 37 and 56: FmpLowering and every
    stretch pass keep each function's fn_eom.  The steps are the schedule's
@@ -35,7 +37,10 @@ val stretch_hyps =
    whether the top needs exact events on normal exits is open, so the
    chain carries neither.  One source state serves every D: the driver's
    context stage needs that.  The entry label at 56 is owed by the walk's
-   row step at 56. *)
+   row step at 56.  The last conclusion is the bound on label pointers at 56,
+   born at LowerDload; the no-label-pointer facts are asked at its input, 26,
+   as the two copy forwarding passes before it have no text that carries
+   them. *)
 Theorem o2_gas_chain:
   ^prefix_hyps /\ ^stretch_hyps /\
   (!name. C.ctx_entry = SOME name ==> ?lbl. fn_entry_label (form 56 name) = SOME lbl) ==>
@@ -86,7 +91,16 @@ Theorem o2_gas_chain:
                           ~?i. MEM i (fn_insts (form p (FST e))) /\ i.inst_id = SND e)
                 (gas_events_blocks fuel (all_at C form 0) fn
                    (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)) ++
-              extra))
+              extra) /\
+         (mem_inv (\ctx fn inst s. memSafeRun$inst_dload_in_section inst s /\
+            s.vs_code = vs.vs_code /\
+            s.vs_data_section = vs.vs_data_section) (all_at C form 0) vs /\
+          LENGTH w.vs_data_section < dimword (:256) DIV 2 /\
+          codegenSymO2Rel$label_flow_own_ok_at ShapeO2 (all_at C form 26) /\
+          (!fn l z x. MEM fn (all_at C form 26).ctx_functions ==>
+             ~codegenO2Vars$data_ptr_var fn l z x) ==>
+          codegenSymO2Rel$code_end_offset_ok_at ShapeO2
+            (contextRawReachable$raw_reachable w) (all_at C form 56)))
 Proof
   cheat
 QED

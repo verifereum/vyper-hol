@@ -49,6 +49,9 @@ fun create_reached entry_state = ``
     (stage (LENGTH o2_fn_passes - 2)) f j u /\ MEM j.inst_opcode [CREATE; CREATE2] /\
   ~inst_create_size_ok j u``;
 
+(* The last conclusion is the bound on label pointers at a non-static entry; a
+   static entry has it from the static row.  Its owed proof route is
+   o2_code_end_offset_ok_walk (o2CodeEndTransport) at the vs_in chosen here. *)
 Theorem o2_run_venom_pipeline_correct_idle_fwd_full:
   !D deploy mods exps runtime_bc layouts addr art walk_pre walk_supply
    policy rpolicy unit out vs_out fmp.
@@ -123,7 +126,14 @@ Theorem o2_run_venom_pipeline_correct_idle_fwd_full:
                lowered_mem_fact eom out.po_unit.cu_context fn' i u /\
                (^(create_reached ``vs_out:venom_state``) \/ inst_create_size_ok i u)) fn0 s0) /\
        !n. terminates (run_context n unit.cu_context vs_in) ==>
-           ?u. run_context n unit.cu_context vs_in = Abort ExHalt_abort u))
+           ?u. run_context n unit.cu_context vs_in = Abort ExHalt_abort u) /\
+       (~vs_out.vs_call_ctx.cc_static /\
+        LENGTH vs_out.vs_data_section < dimword (:256) DIV 2 /\
+        mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
+          s.vs_code = vs_in.vs_code /\
+          s.vs_data_section = vs_in.vs_data_section) unit.cu_context vs_in ==>
+        code_end_offset_ok_at ShapeO2 (raw_reachable vs_out)
+          out.po_unit.cu_context))
 Proof
   cheat
 QED
