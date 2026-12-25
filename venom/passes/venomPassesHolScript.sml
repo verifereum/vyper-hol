@@ -112,6 +112,7 @@ Ancestors
   functionInlinerSpliceHistory functionInlinerRestoreLive
   functionInlinerScopedBoundary
   functionInlinerLoweredSeedHistory functionInlinerBlueprintSuffix
+  frameCountedSuffix[qualified,ignore_grammar]
   (* configured pipeline runner structural guarantees *)
   venomPipelineRunnerProps venomPipelineData
   o2ScfgOpcodeChain
