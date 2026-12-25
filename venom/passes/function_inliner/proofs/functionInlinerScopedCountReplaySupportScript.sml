@@ -30,6 +30,7 @@ Ancestors
   functionInlinerDefs frameExecutionPrefix lowerDloadPtrRawReachable contextActiveInstProps
   frameRawProjection lowerDloadPtrRuntimeSupport functionInlinerSiteCall
   functionInlinerSiteFitFreshVars contextRawReachable functionInlinerContract cfgTransformProofs
+  memLocDefs pointerConfinedDefs frameRelocationCleanOperands
 
 (* Owed support. Diagnostic only. *)
 Theorem inl_call_operand_clean_at:
@@ -59,7 +60,6 @@ Proof
   cheat
 QED
 
-(* Owed support. Diagnostic only. *)
 Theorem inl_fit_clone_return_geometry_at:
   frame_reachable F vs C (cf::stk) PG G tn fn i s /\
   inl_site_frame_position site f [g] a /\
@@ -110,7 +110,18 @@ Proof
   simp[functionInlinerSiteShapeTheory.inline_da_clone_operand_var] >> metis_tac[]
 QED
 
-(* Owed support. Diagnostic only. *)
+Theorem inl_frame_prov_support_at:
+  frame_reachable F vs C stk PG G tn fn inst s /\
+  EVERY (inliner_code_pred shape P) C.ctx_functions ==>
+  MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn
+Proof
+  Cases_on `shape` >> simp[inliner_code_pred_def] >> strip_tac
+  >- (drule o1LowerDloadGhostTheory.frame_reachable_prov_support >>
+      disch_then (qspec_then `P` mp_tac) >> simp[]) >>
+  drule o2PtrProvenanceTheory.o2_frame_reachable_prov_support >>
+  disch_then (qspec_then `P` mp_tac) >> simp[]
+QED
+
 Theorem inl_fit_comparison_provenance_at:
   frame_reachable F vs C stk PG G tn fn i s /\
   EVERY (inliner_code_pred row_shape P) C.ctx_functions /\ MEM i (fn_insts fn) /\
@@ -123,7 +134,26 @@ Theorem inl_fit_comparison_provenance_at:
      base <= w2n x /\ w2n x <= base+span /\
      base <= w2n u /\ w2n u <= base+span
 Proof
-  cheat
+  strip_tac >>
+  drule_all_then strip_assume_tac inl_frame_prov_support_at >>
+  `inliner_code_pred row_shape P fn` by fs[EVERY_MEM] >>
+  `i.inst_opcode <> SETFMP` by fs[MEM] >>
+  drule_all_then strip_assume_tac inliner_code_pred_inst >>
+  `(i.inst_opcode = EQ \/ i.inst_opcode = LT \/ i.inst_opcode = GT) /\
+   i.inst_opcode <> INVOKE /\ ~is_pointer_preserving_op i.inst_opcode /\
+   (!v. ~ptr_addr_only v i)` by
+    (qpat_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >> strip_tac >>
+     gvs[ptr_addr_only_def,mem_read_ops_def,mem_write_ops_def,is_pointer_preserving_op_def]) >>
+  Cases_on `op_prov G a = NONE /\ op_prov G b = NONE` >> simp[] >>
+  `?v w. a = Var v /\ b = Var w` by
+    (Cases_on `a` >> Cases_on `b` >>
+     gvs[op_prov_def,FLOOKUP_DEF,SUBSET_DEF] >> metis_tac[operand_distinct]) >>
+  `v IN FDOM G \/ w IN FDOM G` by
+    (qpat_x_assum `~(op_prov G a = NONE /\ op_prov G b = NONE)` mp_tac >>
+     simp[op_prov_def,FLOOKUP_DEF] >> metis_tac[]) >>
+  qpat_x_assum `access_ok _ _ _ _ _`
+    (qspec_then `v` (qspec_then `w` mp_tac) o CONJUNCT2 o REWRITE_RULE [access_ok_def]) >>
+  simp[op_prov_def]
 QED
 
 (* Owed support. Diagnostic only. *)
@@ -173,7 +203,6 @@ Proof
   simp[] >> metis_tac[venomExecProofsTheory.step_inst_base_phi_error, exec_result_distinct]
 QED
 
-(* Owed support. Diagnostic only. *)
 Theorem inl_fit_ret_operands_at:
   occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
   occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G /\
@@ -185,7 +214,37 @@ Theorem inl_fit_ret_operands_at:
     FLOOKUP H v = NONE /\ FLOOKUP G v = NONE /\
     op_taint (entry_taint with t_var := tn.t_var) (Var v) = {}
 Proof
-  cheat
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  conj_tac
+  >- (fs[inst_shape_ok_def,label_positions_ok_def,EVERY_APPEND] >>
+      simp[inline_label_test_eq]) >>
+  gen_tac >> strip_tac >>
+  `MEM (Var v) i.inst_operands /\ MEM i (fn_insts fn)` by
+    metis_tac[MEM_APPEND,active_inst_mem_fn_insts] >>
+  `~retpc_var fn v` by
+    (strip_tac >> drule_all opaque_use_ok_retpc_use >>
+     gvs[retpc_use_ok_def,APPEND_11_LENGTH]) >>
+  drule_then assume_tac occ_frame_reachable_projection >>
+  qpat_x_assum `?P. EVERY (inliner_code_pred shape P) C.ctx_functions` strip_assume_tac >>
+  drule_all_then strip_assume_tac inl_frame_prov_support_at >>
+  `inliner_code_pred shape P fn` by fs[EVERY_MEM] >>
+  `FLOOKUP G v = NONE` by
+    (`i.inst_opcode <> SETFMP` by simp[] >>
+     drule_all_then strip_assume_tac inliner_code_pred_inst >>
+     qpat_x_assum `!v. MEM (Var v) i.inst_operands /\ _ ==> ptr_addr_only v i`
+       (qspec_then `v` mp_tac) >>
+     asm_simp_tac (srw_ss()) [ptr_addr_only_def,mem_read_ops_def,mem_write_ops_def,is_pointer_preserving_op_def] >>
+     fs[SUBSET_DEF,FLOOKUP_DEF] >> metis_tac[]) >>
+  `op_taint tn (Var v) = {}` by
+    (`~MEM i.inst_opcode [ASSIGN;MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by simp[] >>
+     drule_all taint_ok_operand_exclusion >> simp[]) >>
+  `FLOOKUP H v = NONE` by
+    (Cases_on `FLOOKUP H v` >> simp[] >>
+     rename1 `FLOOKUP H v = SOME key` >>
+     qpat_assum `occurrence_env_ok _ _ _ H G`
+       (mp_tac o Q.SPECL [`v`,`key`] o CONJUNCT2 o REWRITE_RULE [occurrence_env_ok_def]) >>
+     simp[]) >>
+  fs[op_taint_def]
 QED
 
 (* Owed support. Diagnostic only. *)
@@ -397,19 +456,6 @@ Theorem inl_reach_zero_operand:
   x - n2w b = y - n2w c
 Proof
   cheat
-QED
-
-(* Owed support. Diagnostic only. *)
-Theorem inl_frame_prov_support_at:
-  frame_reachable F vs C stk PG G tn fn inst s /\
-  EVERY (inliner_code_pred shape P) C.ctx_functions ==>
-  MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn
-Proof
-  Cases_on `shape` >> simp[inliner_code_pred_def] >> strip_tac
-  >- (drule o1LowerDloadGhostTheory.frame_reachable_prov_support >>
-      disch_then (qspec_then `P` mp_tac) >> simp[]) >>
-  drule o2PtrProvenanceTheory.o2_frame_reachable_prov_support >>
-  disch_then (qspec_then `P` mp_tac) >> simp[]
 QED
 
 Theorem inl_fit_affine_prov_at:
