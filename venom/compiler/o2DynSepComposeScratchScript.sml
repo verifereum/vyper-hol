@@ -326,8 +326,9 @@ fun gone_by q = ``\e.
    - the readings after 45 and after 50 are factored out of the one padding
      here; the relations at 44, 49 and 52 are the stage's induction at those
      positions;
-   - the rows at 37 and 56: the walk's row family.  o2_stretch_stage asks 38 to
-     55 only;
+   - the rows and the MEMTOP conjunct, 38 to 55: o2_stretch_stage's
+     antecedent.  The syntax fact FmpLowering's input needs is in
+     fmp_stretch_root, by fmp_free_ctx;
    - the late pointer row: o2_late_ptr_use_37_47, from the static invariant in
      fmp_stretch_root;
    - labels and the non-static entry: the stage's antecedents, as at 44;
@@ -344,9 +345,10 @@ Theorem stretch_entry_le_sites_52:
         fmp_lowering_view (stretch_ctx C form 38 g) (form 37 g) observed) /\
        (MEM p [39; 48] ==> ir_supply_inst_ok sp)) /\
   (!p g. 38 <= p /\ p < 56 /\ MEM g (ctx_fn_names C) ==>
-     o1_fn_shape_at ShapeO2 (stretch_ctx C form p g) (form p g)) /\
-  (!p g. 37 <= p /\ p <= 56 /\ MEM g (ctx_fn_names C) ==>
-     o2_fn_row_djmp_inv p (form p g)) /\
+     o1_fn_shape_at ShapeO2 (stretch_ctx C form p g) (form p g) /\
+     o2_fn_row_djmp_inv p (form p g) /\
+     EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
+       (stretch_ctx C form p g).ctx_functions) /\
   (!p. 37 <= p /\ p <= 56 ==>
      callee_first names (MAP (form p) (ctx_fn_names C))) /\
   (!p g. 38 <= p /\ p <= 55 /\ MEM g (ctx_fn_names C) ==>
