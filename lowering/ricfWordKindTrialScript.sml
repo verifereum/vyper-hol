@@ -3,7 +3,7 @@ Theory ricfWordKindTrial
 Ancestors
   exprLowering exprLoweringProps vyperTypeSystem loweringShapeDefs pointerConfinedDefs
   compileEnv emitHelper loweringStateRelDefs venomInst context exprCallBounds vyperAST
-  list pred_set words finite_map string exprSimLayoutTransport exprSafeOperand exprWordOperand valueCopyBytes builtinMisc builtinSimple
+  list pred_set words finite_map string exprSimLayoutTransport exprSafeOperand exprWordOperand valueCopyBytes builtinMisc builtinSimple stmtLowering
 
 Definition word_kind_closed_def:
   word_kind_closed (Q:num set) (insts:instruction list) (WK:string set) <=>
@@ -5114,4 +5114,109 @@ Theorem compile_expr_word_value_word_kind:
           (!u. op = Var u ==> u IN WK')
 Proof
   mp_tac compile_expr_word_value_word_kind_from_general >> simp[compile_expr_word_kind_general]
+QED
+
+
+(* The dynamic for-range condition emitter. *)
+Triviality word_kind_keep_range_checks:
+  word_kind_keep Q WK (K T)
+    (compile_range_bound_checks start_op end_op rounds bound is_signed) (K (K T))
+Proof
+  Cases_on `is_signed` >> simp[compile_range_bound_checks_def,comp_ignore_bind_def] >>
+  keep_plain_tac
+QED
+
+Triviality word_kind_step_range_cond_tail:
+  word_kind_step Q
+    (\WK st. not_fresh_at st counter_var /\ counter_var IN WK /\ word_kind_operand WK start_op)
+    (comp_ignore_bind (emit_inst ASSIGN [start_op] [counter_var])
+      (comp_ignore_bind
+         (compile_range_bound_checks start_op end_op rounds bound is_signed)
+      (comp_bind (emit_op ADD [start_op; rounds]) (\end_val.
+         comp_ignore_bind (emit_inst JMP [Label cond_lbl] [])
+         (comp_ignore_bind (new_block cond_lbl)
+            (emit_op EQ [Var counter_var; end_val]))))))
+    (\v WK st. counter_var IN WK)
+Proof
+  simp[Once comp_ignore_bind_def] >>
+  irule word_kind_step_bind >>
+  qexists_tac `\v WK st. not_fresh_at st counter_var /\ counter_var IN WK` >>
+  reverse conj_tac
+  >- (mp_tac (Q.INST [`P` |-> `T`,`x` |-> `counter_var`,`op` |-> `start_op`]
+                    word_kind_step_assign_tracked) >> simp[]) >>
+  gen_tac >> BETA_TAC >>
+  irule word_kind_step_conseq >>
+  qexistsl_tac [`\WK st. not_fresh_at st counter_var /\ counter_var IN WK`,
+                `\v WK st. not_fresh_at st counter_var /\ counter_var IN WK`] >>
+  simp[] >>
+  ho_match_mp_tac (SIMP_RULE (srw_ss()) []
+    (Q.INST [`P` |-> `T`] word_kind_step_keep_tracked)) >> gen_tac >>
+  simp[comp_ignore_bind_def] >>
+  REPEAT (FIRST [irule word_kind_keep_bind_plain >> conj_tac,
+                 gen_tac >> BETA_TAC,
+                 irule word_kind_keep_range_checks,
+                 irule word_kind_keep_emit_op,
+                 irule word_kind_keep_new_block,
+                 simp[word_kind_keep_emit_inst_empty]])
+QED
+
+Triviality range_cond_new_eq:
+  comp_bind fresh_var (\counter_var.
+      comp_ignore_bind (emit_inst ASSIGN [start_op] [counter_var])
+      (comp_ignore_bind
+         (compile_range_bound_checks start_op end_op rounds bound is_signed)
+      (comp_bind (emit_op ADD [start_op; rounds]) (\end_val.
+         comp_ignore_bind (emit_inst JMP [Label cond_lbl] [])
+         (comp_ignore_bind (new_block cond_lbl)
+            (emit_op EQ [Var counter_var; end_val])))))) cs = (done_op, cs') /\
+  MEM i (state_insts cs') /\ ~MEM i (state_insts cs) /\
+  i.inst_opcode = EQ /\ i.inst_operands = [Var u; Var w] ==>
+  u = "%" ++ toString cs.cs_next_var
+Proof
+  Cases_on `is_signed` >>
+  simp[compile_range_bound_checks_def,comp_bind_def,comp_ignore_bind_def,
+       comp_return_def,emit_op_def,emit_void_def,emit_inst_def,fresh_var_def,
+       fresh_id_def,emit_def,new_block_def,LET_THM,state_insts_def,all_blocks_def,
+       MAP_APPEND,FLAT_APPEND,mk_inst_def] >>
+  rpt strip_tac >> gvs[] >> metis_tac[]
+QED
+
+Theorem compile_for_range_cond_word_kind_eq:
+  !start_op end_op rounds bound is_signed cond_lbl cs done_op cs' Q WK.
+    comp_bind fresh_var (\counter_var.
+      comp_ignore_bind (emit_inst ASSIGN [start_op] [counter_var])
+      (comp_ignore_bind
+         (compile_range_bound_checks start_op end_op rounds bound is_signed)
+      (comp_bind (emit_op ADD [start_op; rounds]) (\end_val.
+         comp_ignore_bind (emit_inst JMP [Label cond_lbl] [])
+         (comp_ignore_bind (new_block cond_lbl)
+            (emit_op EQ [Var counter_var; end_val])))))) cs = (done_op, cs') /\
+    (!u. start_op = Var u ==> u IN WK) /\
+    (!v. v IN WK ==> not_fresh_at cs v) /\
+    (!i x. MEM i (state_insts cs) /\ MEM x i.inst_outputs ==> not_fresh_at cs x) /\
+    word_kind_closed Q (state_insts cs) WK ==>
+    ?WK'. word_kind_extension Q cs WK cs' WK' /\
+          !i u w. MEM i (state_insts cs') /\ ~MEM i (state_insts cs) /\
+                  i.inst_opcode = EQ /\ i.inst_operands = [Var u; Var w] ==>
+                  u IN WK' \/ w IN WK'
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `word_kind_extension Q cs WK cs WK` by metis_tac[word_kind_extension_refl] >>
+  Cases_on `fresh_var cs` >>
+  rename1 `fresh_var cs = (counter,mid)` >>
+  `?Wmid. word_kind_extension Q cs WK mid Wmid /\ cs.cs_next_var <= mid.cs_next_var /\
+     not_fresh_at mid counter /\ counter IN Wmid` by
+    (mp_tac (Q.INST [`P` |-> `T`] word_kind_step_fresh_tracked) >>
+     simp[word_kind_step_def] >> metis_tac[]) >>
+  `word_kind_operand Wmid start_op /\ word_kind_extension Q mid Wmid mid Wmid` by
+    (fs[word_kind_extension_def,word_kind_operand_def,SUBSET_DEF] >> metis_tac[]) >>
+  qpat_assum `comp_bind fresh_var _ cs = _` (mp_tac o SRULE [comp_bind_def]) >>
+  simp[] >> strip_tac >>
+  mp_tac (Q.INST [`counter_var` |-> `counter`]
+                 word_kind_step_range_cond_tail) >>
+  simp[word_kind_step_def] >> strip_tac >>
+  first_x_assum (drule_all_then strip_assume_tac) >>
+  qexists_tac `WK'` >> conj_tac >- metis_tac[word_kind_extension_trans] >>
+  rpt gen_tac >> strip_tac >> drule_all range_cond_new_eq >>
+  gvs[fresh_var_def]
 QED
