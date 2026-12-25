@@ -109,16 +109,116 @@ Proof
   cheat
 QED
 
-(* Two premises of o2_pre_walk_shape_rows at the lowered unit.  The second by
-   lower_vyper_runtime_unit_data_empty_mods and
-   lower_vyper_deploy_unit_runtime_data_mods. *)
-Theorem o2_lowered_inliner_shape_ok:
-  !deploy mods exps rp runtime_bc unit layouts addr art.
-    ^compiled ==> inliner_shape_ok_at ShapeO2 unit.cu_context
+(* ===== The inliner's shape at the lowered unit ===== *)
+
+val ran = ``^compiled /\ o2_unit_pipeline rp unit = SOME out``;
+
+val reachable = ``reachable_ctx unit.cu_context``;
+
+(* The eight clauses of inliner_shape_ok_at ShapeO2 with no landed text at the
+   lowered unit.  A text of the lowering is over the reachable part, in its
+   clause's own words. *)
+
+Theorem o1_ctx_shape_reachable_o2:
+  !C. o1_ctx_shape C ==> o1_ctx_shape_at ShapeO2 (reachable_ctx C)
 Proof
   cheat
 QED
 
+Theorem lowered_param_outputs_single_writer:
+  !deploy mods exps rp runtime_bc unit.
+    ^lowered ==>
+    EVERY (\fn.
+      EVERY (\x. LENGTH (FILTER (\i. MEM x i.inst_outputs) (fn_insts fn)) = 1)
+        (FLAT (MAP (\i. i.inst_outputs)
+           (FILTER (\i. i.inst_opcode = PARAM) (fn_insts fn)))))
+      (^reachable).ctx_functions
+Proof
+  cheat
+QED
+
+Theorem lowered_invoke_outputs_fresh:
+  !deploy mods exps rp runtime_bc unit.
+    ^lowered ==>
+    EVERY (\fn. EVERY (\inst.
+      inst.inst_opcode = INVOKE ==>
+      ALL_DISTINCT inst.inst_outputs /\
+      EVERY (\op. !v. op = Var v ==> ~MEM v inst.inst_outputs)
+        (TL inst.inst_operands)) (fn_insts fn))
+      (^reachable).ctx_functions
+Proof
+  cheat
+QED
+
+(* The return PC parameter, the argument count and the return arity. *)
+Theorem lowered_invoke_matches_callee:
+  !deploy mods exps rp runtime_bc unit layouts addr art caller inst callee args.
+    ^compiled /\
+    MEM caller (^reachable).ctx_functions /\ MEM inst (fn_insts caller) /\
+    MEM callee (^reachable).ctx_functions /\ inst.inst_opcode = INVOKE /\
+    inst.inst_operands = Label callee.fn_name :: args ==>
+    IS_SOME (fn_retpc_param callee) /\
+    LENGTH (rotate_invoke_ops inst.inst_operands) =
+      LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee)) /\
+    EVERY (\r. raw_return_user_arity r = SOME (LENGTH inst.inst_outputs))
+      (fn_return_insts callee)
+Proof
+  cheat
+QED
+
+Theorem lowered_no_invoke_of_entry:
+  !deploy mods exps rp runtime_bc unit entry fn inst args.
+    ^lowered /\
+    (^reachable).ctx_entry = SOME entry /\ MEM fn (^reachable).ctx_functions /\
+    MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE ==>
+    inst.inst_operands <> Label entry :: args
+Proof
+  cheat
+QED
+
+(* lowering_context_ok_ctx_wf (fragFuelCtx) concludes the premises. *)
+Theorem acyclic_calls_rank:
+  !C. ctx_wf C /\ wf_invoke_targets C /\
+      reachable_fcg_acyclic C (fcg_analyze C) ==>
+      ?rank : string -> num.
+        !caller callee. fn_directly_calls (reachable_ctx C) caller callee ==>
+                        rank callee < rank caller
+Proof
+  cheat
+QED
+
+Theorem lowered_djmp_only_in_entry:
+  !deploy mods exps rp runtime_bc unit fn inst.
+    ^lowered /\
+    MEM fn (^reachable).ctx_functions /\ MEM inst (fn_insts fn) /\
+    inst.inst_opcode = DJMP ==>
+    (^reachable).ctx_entry = SOME fn.fn_name
+Proof
+  cheat
+QED
+
+Theorem lowered_data_label_operands_apart:
+  !deploy mods exps rp runtime_bc unit fn g inst l.
+    ^lowered /\
+    MEM fn (^reachable).ctx_functions /\ MEM g (^reachable).ctx_functions /\
+    MEM inst (fn_insts fn) /\ fn_data_label_operand inst l ==>
+    ~MEM l (fn_labels g) /\ ~isPREFIX "inl" l
+Proof
+  cheat
+QED
+
+(* From the eight texts above.  The run's success gives unit_wf of the lowered
+   unit, by o2_unit_pipeline_success and checked_pipeline_input_wf;
+   param_layout_ok is lower_vyper_unit_param_layout_ok. *)
+Theorem o2_lowered_inliner_shape_ok:
+  !deploy mods exps rp runtime_bc unit layouts addr art out.
+    ^ran ==> inliner_shape_ok_at ShapeO2 unit.cu_context
+Proof
+  cheat
+QED
+
+(* By lower_vyper_runtime_unit_data_empty_mods and
+   lower_vyper_deploy_unit_runtime_data_mods. *)
 Theorem o2_lowered_data_labels_not_inl:
   !deploy mods exps rp runtime_bc unit.
     ^lowered ==>
@@ -160,34 +260,19 @@ Proof
 QED
 
 (* o1_pre_walk_stage and o1_pre_walk_rows (o1PipelineCompose) over the five O2
-   pre-walk stages.  The inliner can leave an unreachable function that names a
-   removed one, so the conclusions are of the reachable part.  The copy
-   forwarding stage carries them by o2_pair_inliner_shape and o2_pair_row_0,
-   its pointer judgment by o2_pair_inline_ptr_ok (o2WalkSrcInv).  Beyond O1's
-   premises are the inliner's: its shape, its pointer judgment, its bound on
-   the entry instructions, and no name with its own prefix. *)
+   pre-walk stages, at a compiled unit.  The inliner can leave an unreachable
+   function that names a removed one, so the conclusions are of the reachable
+   part.  The copy forwarding stage carries them by o2_pair_inliner_shape and
+   o2_pair_row_0, its pointer judgment by o2_pair_inline_ptr_ok (o2WalkSrcInv).
+   The inliner's shape at the lowered unit is o2_lowered_inliner_shape_ok, no
+   data label with its prefix o2_lowered_data_labels_not_inl. *)
 Theorem o2_pre_walk_shape_rows:
-  !rp unit s pre s'.
-    run_pipeline_stages rp
-      o2_pipeline_spec.ps_pre_walk_stages unit s = SOME (pre,s') /\
-    o1_ctx_shape_at ShapeO2 unit.cu_context /\
-    unit_labels_wf unit /\ unit_data_refs_ok unit /\ ir_supply_inst_ok s /\
-    EVERY (o2_fn_row_no_djmp 0) unit.cu_context.ctx_functions /\
-    fmp_free_ctx unit.cu_context /\
-    inliner_shape_ok_at ShapeO2 unit.cu_context /\
-    (?P W. (!nm. W nm SUBSET P nm) /\
-           EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
-             unit.cu_context.ctx_functions /\
-           inline_ptr_ok P W (reachable_ctx unit.cu_context)) /\
-    EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256) /\
-                ~isPREFIX "inl" fn.fn_name /\ EVERY (\x. ~isPREFIX "inl" x) (fn_all_vars fn))
-      unit.cu_context.ctx_functions /\
-    EVERY (\l. ~isPREFIX "inl" l) (unit_label_namespace unit) /\
-    EVERY (\ds. ~isPREFIX "inl" ds.ds_label) unit.cu_data_segment ==>
+  !deploy mods exps rp runtime_bc unit layouts addr art out pre supply.
+    ^ran /\ ^pre_walk ==>
     o1_ctx_shape_at ShapeO2 (reachable_ctx pre.cu_context) /\
     EVERY (o2_fn_row_no_djmp 0) (reachable_ctx pre.cu_context).ctx_functions /\
     unit_labels_wf (^walk_start) /\ unit_data_refs_ok (^walk_start) /\
-    ir_supply_inst_ok s'
+    ir_supply_inst_ok supply
 Proof
   cheat
 QED
