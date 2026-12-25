@@ -35,6 +35,7 @@ Ancestors
   affineFoldingDefs passSimulationProps passTransform
   phiElimCorrectness phiTransform phiOrigins phiSsa phiPrefixExecution phiOriginValues
   gasEventsBlockLockstep dftIndexedExec simplifyCfgAvailability midRu45Padding
+  o2RunStagesScratch
 
 val pass_at = LIST_CONJ (map (fn n => EVAL ``EL ^(numSyntax.term_of_int n) o2_fn_passes``)
   [37, 44, 47, 48, 49, 54, 55]);
@@ -2674,7 +2675,7 @@ Theorem mid_cse53_fixed_filling:
   mid_fn_rel Guard (\e. F)
     (stretch_ctx C form 52 g) (stretch_ctx C form 53 g) (form 52 g) (form 53 g)
 Proof
-  cheat
+  MATCH_ACCEPT_TAC o2RunStagesScratchTheory.cse_late_run_stage
 QED
 
 (* ===== Lookups in the stretch contexts ===== *)
