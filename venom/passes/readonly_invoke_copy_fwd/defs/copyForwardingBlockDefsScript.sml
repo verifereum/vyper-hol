@@ -76,6 +76,7 @@ Definition icf_fn_invoke_targets_def:
               fn.fn_blocks)
 End
 
+(* SOME NONE where a call target does not resolve. *)
 Definition icf_transitive_alloca_sizes_def:
   icf_transitive_alloca_sizes (fns : ir_function list) (callee : ir_function) =
     case OWHILE (\(stack, visited, sizes, ok). stack <> [])
@@ -87,9 +88,10 @@ Definition icf_transitive_alloca_sizes_def:
          (rest ++ MAP THE (FILTER IS_SOME tgts), f.fn_name :: visited,
           sizes ++ icf_fn_alloca_sizes f, ok /\ EVERY IS_SOME tgts))
       ([callee], [], [], T) of
-      SOME (_, _, sizes, T) =>
-        if EVERY IS_SOME sizes then SOME (MAP THE sizes) else NONE
-    | _ => NONE
+      SOME (_, _, sizes, ok) =>
+        if EVERY IS_SOME sizes
+        then SOME (if ok then SOME (MAP THE sizes) else NONE) else NONE
+    | NONE => NONE
 End
 
 (* Callee reserved intervals, packed from 0 *)
@@ -98,14 +100,18 @@ Definition icf_pack_intervals_def:
     SND (FOLDL (\(p, acc) z. (p + z, acc ++ [(p, z)])) (0, []) sizes)
 End
 
+(* SOME NONE where icf_transitive_alloca_sizes answers it, else SOME of the
+   callee's reserved intervals, or NONE. *)
 Definition icf_reserved_def:
   icf_reserved (fns : ir_function list) (callee : string) =
     case FIND (\g. g.fn_name = callee) fns of
       NONE => NONE
     | SOME f =>
         case f.fn_eom of
-          NONE => OPTION_MAP icf_pack_intervals (icf_transitive_alloca_sizes fns f)
-        | SOME _ => SOME (MAP SND f.fn_mems_used)
+          NONE =>
+            OPTION_MAP (OPTION_MAP icf_pack_intervals)
+              (icf_transitive_alloca_sizes fns f)
+        | SOME _ => SOME (SOME (MAP SND f.fn_mems_used))
 End
 
 (* _lowest_position_across_callee_frame (copy_forwarding.py:262-279) *)
@@ -121,10 +127,12 @@ Definition icf_lowest_position_def:
 End
 
 Definition icf_penalty_def:
-  icf_penalty (reserved : string -> (num # num) list option) callee (size : num) =
-    OPTION_MAP (\iv. icf_memory_cost (icf_lowest_position iv size + size) -
-                     icf_memory_cost size)
-               (reserved callee)
+  icf_penalty (reserved : string -> (num # num) list option option) callee
+              (size : num) =
+    OPTION_MAP
+      (OPTION_MAP (\iv. icf_memory_cost (icf_lowest_position iv size + size) -
+                        icf_memory_cost size))
+      (reserved callee)
 End
 
 Definition icf_retained_cost_def:
@@ -132,8 +140,8 @@ Definition icf_retained_cost_def:
     icf_min_forwarding_savings copy_size +
     (if incl then
        (case icf_penalty reserved (icf_invoke_callee inv) dst_size of
-          SOME p => p
-        | NONE => 0)
+          SOME (SOME p) => p
+        | _ => 0)
      else 0)
 End
 
@@ -238,10 +246,13 @@ Definition icf_block_rule_def:
     | SOME copy_size =>
     case src_a of
       NONE =>
-        SOME (EXISTS (\(inv, pos).
+        icf_some_block (\(inv, pos).
           case icf_penalty reserved (icf_invoke_callee inv) copy_size of
-            NONE => T
-          | SOME p => 1000000 < p) sites)
+            NONE => NONE
+          | SOME penalty =>
+              SOME (case penalty of
+                      NONE => T
+                    | SOME p => 1000000 < p)) sites
     | SOME a =>
         let (has_r, has_w) =
           icf_src_accesses dfg bp fn a copy_inst copy_bb.bb_label in
@@ -252,8 +263,9 @@ Definition icf_block_rule_def:
             NONE => NONE
           | SOME src_size =>
               (case icf_penalty reserved (icf_invoke_callee inv) src_size of
-                 NONE => SOME T
-               | SOME p =>
+                 NONE => NONE
+               | SOME NONE => SOME T
+               | SOME (SOME p) =>
                    if has_w then
                      SOME (icf_retained_cost reserved inv 0 copy_size F < p)
                    else
