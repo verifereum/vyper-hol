@@ -212,9 +212,11 @@ val stage_runs = ``
   run_pipeline_stage rp (PS_InlineFunctions threshold) u3 s3 = SOME (u4,s4)``
 
 (* At the whole run. *)
-val inputs_conclusion =
+fun whole_run_conclusion th =
   subst [``n:num`` |-> ``SUC (LENGTH (vs:venom_state).vs_gas_readings)``]
-    (#2 (premises_and_conclusion o2_pre_walk_stage_inputs))
+    (#2 (premises_and_conclusion th))
+
+val inputs_conclusion = whole_run_conclusion o2_pre_walk_stage_inputs
 
 val (_, input_memory_conclusion) = premises_and_conclusion o2_pre_inline_input_memory
 
@@ -256,7 +258,9 @@ val (pair_text_premises, pair_facts) =
 (* The general suppliers: o2_pair_facts_from_pair_texts at the lowered maps,
    o2_pre_walk_stage_code_scoped, o2_pre_walk_stage_inputs at the whole run,
    o2_pre_inline_input_memory,
-   o2_pre_inline_restore_geometry and o2_pre_inline_defs_reach_uses. *)
+   o2_pre_inline_restore_geometry and o2_pre_inline_defs_reach_uses.
+   The in-section row at the inliner's input is a hypothesis, asked at the
+   whole run; its supplier is o2_pre_inline_dload_in_section. *)
 Theorem o2_pair_and_stage_facts_from_general_texts:
   !deploy mods exps rp runtime_bc unit layouts addr art threshold D vs
    u1 s1 u2 s2 u3 s3 u4 s4.
@@ -266,7 +270,8 @@ Theorem o2_pair_and_stage_facts_from_general_texts:
            run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_SimplifyCFG])
              unit (init_ir_supply unit) = SOME (u1,s1) /\ ^stage_runs`` @
          [room_at_u4] @
-         strip_conj (at_lowered_maps pair_text_premises)))) ==>
+         strip_conj (at_lowered_maps pair_text_premises) @
+         [whole_run_conclusion o2_pre_inline_dload_in_section]))) ==>
     ^(at_lowered_maps pair_facts) /\ ^stage_facts
 Proof
   cheat
