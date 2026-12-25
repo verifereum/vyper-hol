@@ -3,9 +3,10 @@
  * that had no text.  Every Theorem whose proof is `cheat` is a statement
  * still to be supplied, not a result.
  *
- *   1  o2_dft_stage                        position 59, with a halting CREATE
- *      dft_gas_replay_witness_static_shadow, o2_dft_stage_static_shadow
- *                                          the same at a static entry's shadow
+ *   1  dft_gas_replay_witness_static_shadow, o2_dft_stage_static_shadow
+ *                                          position 59 at a static entry's shadow;
+ *                                          a non-static entry has
+ *                                          o2_dft_cfg_norm_exit (o2CodeEndTransport)
  *      o2_unit_codecopy_labels_bound       its CODECOPY label premise
  *   2  o2_pipeline_static_write_free       static entry, whole pipeline
  *   3  function_inliner_fuel_terminates    the use of the inliner's fuel map
@@ -103,20 +104,6 @@ val dft_stage_concl = ``\vs.
 
 val dft_stage_at = at_state dft_stage_concl;
 
-(* The source reads the target's gas words in its own order, so it runs from
-   vs with some other reading stream, fixed before D and the fuel.  Where a
-   target state breaks the memory row, the source has already stopped in an
-   oversized CREATE and every terminating source run halts exceptionally. *)
-Theorem o2_dft_stage:
-  ctx_pass_stage rpolicy (CFP_Simple VP_DFT) view C C' /\
-  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_no_djmp 58) C.ctx_functions /\
-  ctx_labels_bound C vs.vs_labels /\ o1_run_state_ok vs ==>
-  ?rds.
-    ^(dft_stage_at ``vs:venom_state``)
-Proof
-  cheat
-QED
-
 (* One oracle and one reading list serve DFT at a static state and at its
    shadow. *)
 Theorem dft_gas_replay_witness_static_shadow:
@@ -143,7 +130,11 @@ val gas_witness =
   dft_gas_replay_witness_static_shadow |> concl |> strip_forall |> snd
   |> dest_imp |> snd |> strip_exists |> snd;
 
-(* At a static entry DFT owes one choice of readings for the shadow, where
+(* The source reads the target's gas words in its own order, so it runs from
+   other readings, fixed before D and the fuel.  Where a target state breaks
+   the memory row, the source has already stopped in an oversized CREATE and
+   every terminating source run halts exceptionally.
+   At a static entry DFT owes one choice of readings for the shadow, where
    the stage runs, and for the static state itself, whose simulation gives
    the static-write carry (static_shadow_carry_of_static_sim).  The oracle
    and the readings are the witness's own and are given with its facts:

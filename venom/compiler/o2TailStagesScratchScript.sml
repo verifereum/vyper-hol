@@ -1,10 +1,10 @@
 (*
  * Scratch, statements only: the run stages outside the walk's fold.  The
- * first SimplifyCFG and the prune before position 1, and positions 57, 58
- * and 60 after FmpPrune.  Position 59 (DFT) is not stated.  Every Theorem is
- * a statement (`cheat`), not a result.
+ * first SimplifyCFG and the prune before position 1, and positions 57 and 58
+ * after FmpPrune.  Positions 59 and 60 are one text, o2_dft_cfg_norm_exit
+ * (o2CodeEndTransport).  Every Theorem is a statement (`cheat`), not a result.
  *
- * The output row of 57, 58 and 60 is o1_lowered_inv, which the O2 driver
+ * The output row of 57 and 58 is o1_lowered_inv, which the O2 driver
  * statement concludes at the final context.  Each stage carries it from its
  * own input; o2_lowered_inv_56 (o2LoweredRowScratch) states it at form 56,
  * under the spill-gap condition.
@@ -135,25 +135,6 @@ QED
 Theorem cfg_norm_stage_step_max_live_eom:
   cfg_norm_stage_step unit relss ctx ==>
   max_live_eom ctx = max_live_eom unit.cu_context
-Proof
-  cheat
-QED
-
-(* Position 60, input row 59.  A split edge renames the jump-table label it
-   cuts, so C' runs from w, vs with its labels renamed
-   (cfg_norm_djmp_split_correct gives vs from w).  Reads
-   ctx_relabel_bisim_ctx_sim_fuel, landed. *)
-Theorem cfg_norm_tail_stage:
-  cfg_norm_stage_step unit relss C' /\ unit.cu_context = C /\
-  unit_labels_wf unit /\ unit_data_refs_ok unit /\
-  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row 59) C.ctx_functions /\
-  dead_wf D /\ o1_run_state_ok vs /\
-  labels_relabeled unit (FLAT relss) vs w /\
-  djmp_targets_resolve vs.vs_labels C /\ djmp_targets_resolve w.vs_labels C' ==>
-  ctx_sim_fuel (cfg_norm_fuel C') D C C' vs w /\
-  ^(revert_in ``cfg_norm_fuel C'`` ``C:venom_context`` ``C':venom_context`` ``w:venom_state``) /\
-  ^(prefix_in ``(\e:string # num. F)`` ``C:venom_context`` ``C':venom_context`` ``w:venom_state``) /\
-  (o1_lowered_inv C vs ==> o1_lowered_inv C' w)
 Proof
   cheat
 QED

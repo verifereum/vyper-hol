@@ -18,7 +18,7 @@ Ancestors
   o2PtrRunDriver lowerDloadDefs fcgDefs venomPassSchedule venomWf passSimulationDefs
   venomExecSemantics venomInst venomState list words finite_map
   o2ScheduleSupplyScratch o2DataLabelRefs o2PtrRowBase o2DseStale loadElimSites
-  mem2varDefs
+  mem2varDefs dftGasAheadDefs createHaltDefs staticAbortDefs stackPlanGen o1ContractCfgNorm
 
 (* ===== The relation and the one walk lemma ===== *)
 
@@ -207,10 +207,18 @@ Proof
   cheat
 QED
 
-(* DFT and the last CFGNormalization, at 58 and 59: o1_code_end_dft_exit_fixed
-   at ShapeO2.  From a non-static entry no reached state is in a static abort
-   prefix, so the bound comes whole and without the second arm. *)
-Theorem o2_code_end_dft_exit:
+(* ===== DFT and the last CFGNormalization, at 58 and 59 ===== *)
+
+(* What both exit texts ask, orc and rds fixed.  Givers at the O2 index:
+   - the two gas facts: dft_ctx_gas_replay_witness_at at ShapeO2, which gives
+     orc and rds;
+   - wf_ssa, no ALLOCA and the pseudo-instructions first at 58, wf_ssa at 59:
+     the rows' own clauses.  dft_fn_fallible_order_kept and dft_fn_rel_stage
+     take them; dft_stage_fn_rel_at asks o1_pre 7, whose clause on parameters
+     no O2 row has at 58;
+   - ctx_labels_bound at 58: o2_stage_labels_bound (o2StretchStageProducers);
+   - o1_run_state_ok holds o1_initial_state_ok and code_layout_valid. *)
+val dft_exit_hyps = ``
   ctx_pass_stage rpolicy (CFP_Simple VP_DFT) view C C' /\
   ctx_pass_stage rpolicy (CFP_Simple VP_CFGNormalization) view' C' C'' /\
   o1_ctx_shape_at ShapeO2 C /\ o1_ctx_shape_at ShapeO2 C' /\
@@ -221,7 +229,73 @@ Theorem o2_code_end_dft_exit:
             (ev_context orc fuel C vs)) /\
   (!p d fn inst t. ev_reachable orc vs C p d fn inst t ==>
      ?ws. raw_reachable (vs with vs_gas_readings := rds) C fn inst
-            (t with vs_gas_readings := ws)) /\
+            (t with vs_gas_readings := ws))``;
+
+(* The row of X where DFT's input C reaches a CREATE of too large a size: the
+   second arm of dft_ctx_replay_gas_wave_witness_at that a non-static entry
+   can take. *)
+fun create_halt_arm X = ``
+  ?eom.
+    max_live_eom ^X = SOME eom /\
+    mem_inv (\ctx fn inst s.
+      create_halt_exempt
+        (\fn' i u. lowered_mem_fact eom ctx fn' i u /\
+           ((?f j w. raw_reachable (vs with vs_gas_readings := rds) C f j w /\
+                     MEM j.inst_opcode [CREATE; CREATE2] /\
+                     ~inst_create_size_ok j w) \/
+            inst_create_size_ok i u)) fn s \/
+      lowered_mem_fact eom ctx fn inst s) ^X vs``;
+
+(* The two stages in one: C runs on the readings rds, the output on vs's.
+   Suppliers: dft_ctx_replay_gas_wave_witness_at at ShapeO2, then
+   cfg_norm_stage_bisim, cfg_norm_stage_run_fuel and
+   cfg_norm_stage_revert_payload, landed at the O1 shape only and owed at
+   ShapeO2. *)
+Theorem o2_dft_cfg_norm_exit:
+  ^dft_exit_hyps /\ dead_wf D /\
+  (!fuel. gas_res_rel (run_context fuel C' vs) (ev_context orc fuel C' vs)) /\
+  (!fn inst t. raw_reachable vs C' fn inst t ==>
+     ?p d. ev_reachable orc vs C' p d fn inst
+             (t with vs_gas_readings := vs.vs_gas_readings) /\
+           gas_ahead_agree orc p d fn t) ==>
+  ctx_sim_fuel (cfg_norm_fuel C'') D C C'' (vs with vs_gas_readings := rds) vs /\
+  (!fuel u.
+     run_context fuel C (vs with vs_gas_readings := rds) = Abort Revert_abort u ==>
+     ?u'. run_context (cfg_norm_fuel C'' fuel) C'' vs = Abort Revert_abort u' /\
+          u'.vs_returndata = u.vs_returndata) /\
+  (o1_lowered_inv C (vs with vs_gas_readings := rds) ==>
+   o1_lowered_inv C'' vs \/
+   ^(create_halt_arm ``C'':venom_context``) /\
+   !fuel. terminates (run_context fuel C (vs with vs_gas_readings := rds)) ==>
+          ?u. run_context fuel C (vs with vs_gas_readings := rds) =
+              Abort ExHalt_abort u)
+Proof
+  cheat
+QED
+
+(* The same row across CFGNormalization alone. *)
+Theorem o2_cfg_norm_create_halt_arm:
+  ctx_pass_stage rpolicy (CFP_Simple VP_CFGNormalization) view' C' C'' /\
+  o1_ctx_shape_at ShapeO2 C' /\
+  EVERY (o2_fn_row_no_djmp 59) C'.ctx_functions /\ o1_run_state_ok vs /\
+  ^(create_halt_arm ``C':venom_context``) ==>
+  ^(create_halt_arm ``C'':venom_context``)
+Proof
+  cheat
+QED
+
+(* The entry the stages up to 57 run at. *)
+Theorem o1_run_state_ok_gas_readings:
+  o1_run_state_ok vs ==> o1_run_state_ok (vs with vs_gas_readings := rds)
+Proof
+  cheat
+QED
+
+(* o1_code_end_dft_exit_fixed at ShapeO2.  From a non-static entry no reached
+   state is in a static abort prefix, so the bound comes whole and without the
+   second arm. *)
+Theorem o2_code_end_dft_exit:
+  ^dft_exit_hyps /\
   (!fn inst t. raw_reachable vs C' fn inst t ==>
      ?p d. ev_reachable orc vs C' p d fn inst
              (t with vs_gas_readings := vs.vs_gas_readings)) /\
@@ -250,9 +324,9 @@ QED
    static: the stages from 26, where LowerDload gives birth to the bound, and
    DFT's input at 58, whose readings rds and oracle orc are those of DFT's
    stage.  The label map is vs_out's: the shadow keeps it.
-   OWED: ctx_labels_bound at 58 and the three DFT facts have no giver at a
-   non-static O2 entry.  They are proof route of o2_code_end_offset_ok_closed
-   and no hypotheses of it. *)
+   ctx_labels_bound at 58 and the three DFT facts have the givers named at
+   dft_exit_hyps.  They are proof route of o2_code_end_offset_ok_closed and no
+   hypotheses of it. *)
 fun walk_from out = ``
   (!k. 26 <= k /\ k < LENGTH o2_fn_passes ==>
        ctx_pass_stage rpolicy (EL k o2_fn_passes)
