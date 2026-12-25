@@ -31,6 +31,7 @@
  *)
 Theory o2DriverOwedRows
 Ancestors
+  ctxLookupAgree dftAbortOrder dftContractGas dftGasInvOracleFrame dftPacketShapeFacts fcgPruning lowerDloadDefs
   o2ScheduleSupplyScratch e2eDeployModsDefs[qualified,ignore_grammar] e2eEntry[qualified,ignore_grammar]
   compileUnit[qualified,ignore_grammar] vyperTypeContract[qualified,ignore_grammar]
   e2eModsDefs[qualified,ignore_grammar] immSectionDead o2PipelineStatements o2PolicySpec o2FnRowCheck o2PassContract o1PassContract
@@ -132,6 +133,24 @@ val gas_witness =
   dft_gas_replay_witness_static_shadow |> concl |> strip_forall |> snd
   |> dest_imp |> snd |> strip_exists |> snd;
 
+fun replay_static_dft state =
+  qpat_assum `!s. s = vs \/ s = static_shadow vs ==> _`
+    (qspec_then state mp_tac) >> simp[] >> strip_tac >>
+  mp_tac (REWRITE_RULE [RIGHT_FORALL_IMP_THM]
+    (Q.GEN `D` (Q.INST [`shape` |-> `ShapeO2`, `vs'` |-> state]
+      dft_ctx_replay_gas_wave_witness_at)));
+
+(* At a static entry DFT owes one choice of readings for the shadow, where
+   the stage runs, and for the static state itself, whose simulation gives
+   the static-write carry (static_shadow_carry_of_static_sim).  The oracle
+   and the readings are the witness's own and are given with its facts:
+   o2_code_end_offset_ok_static_walk needs those facts and the stage at one
+   rds, and two existentials cannot be joined afterwards.  The label
+   premises are ctx_labels_bound, which leaves CODECOPY out, and the CODECOPY
+   premise of dft_ctx_replay_gas_wave_witness, which
+   o2_unit_codecopy_labels_bound gives.  The driver has both from the unit's
+   data references, code_layout_valid and unit_data_layout at the entry. *)
+
 (* The source reads the target's gas words in its own order, so it runs from
    other readings, fixed before D and the fuel.  Where a target state breaks
    the memory row, the source has already stopped in an oversized CREATE and
@@ -159,7 +178,41 @@ Theorem o2_dft_stage_static_shadow:
     ^(dft_stage_at ``static_shadow vs``) /\
     !D. dead_wf D ==> ctx_sim_fuel I D C C' (vs with vs_gas_readings := rds) vs
 Proof
-  cheat
+  strip_tac >> drule ctx_pass_stage_dft >> strip_tac >>
+  `LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions` by
+    (irule (Q.INST [`shape` |-> `ShapeO2`] dft_fn_rel_stage) >>
+     fs[EVERY_MEM, o2_fn_row_no_djmp_def, o2_fn_row_def, LIST_REL_EL_EQN] >>
+     rpt strip_tac >> gvs[] >~ [`dft_fallible_order_kept (EL n _) _`] >-
+       (`MEM (EL n C.ctx_functions) C.ctx_functions` by metis_tac[EL_MEM] >>
+        drule_all dft_packet_shape_member_fn >>
+        simp[o1_fn_shape_at_def] >> strip_tac >>
+        irule dft_fn_fallible_order_kept >> metis_tac[]) >>
+     metis_tac[]) >>
+  `o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs` by
+    fs[o1_run_state_ok_def, static_shadow_def, o1_initial_state_ok_def, code_layout_valid_def] >>
+  drule_all dft_gas_replay_witness_static_shadow >>
+  disch_then (qx_choosel_then [`orc`, `rds`] strip_assume_tac) >>
+  qexistsl_tac [`orc`, `rds`] >> simp[] >> conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >-
+    (replay_static_dft `static_shadow vs` >> impl_tac >-
+       (fs[o1_run_state_ok_def, static_shadow_def] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     simp[FORALL_AND_THM] >> strip_tac >> conj_tac
+     >- (rpt strip_tac >>
+         qpat_assum `!D. ctx_sim_fuel _ _ _ _ _ _`
+           (qspec_then `ARB` (mp_tac o REWRITE_RULE [ctx_sim_fuel_def])) >>
+         disch_then (qspec_then `fuel` mp_tac) >>
+         Cases_on `run_context fuel C' (static_shadow vs)` >>
+         simp[terminates_def, dead_result_rel_def] >> metis_tac[]) >>
+     strip_tac >> qpat_x_assum `o1_lowered_inv _ _ ==> _` drule >>
+     strip_tac >> simp[] >-
+       (disj1_tac >> fs[o1_lowered_inv_def, mem_inv_raw_reachable] >>
+        rpt strip_tac >> drule raw_reachable_call_ctx >> strip_tac >>
+        qpat_x_assum `!fn inst s. raw_reachable _ C' fn inst s ==> _ \/ _` drule >>
+        simp[in_static_abort_prefix_def, static_shadow_def]) >>
+     metis_tac[]) >>
+  replay_static_dft `vs` >> impl_tac >-
+    (fs[o1_run_state_ok_def, static_shadow_def] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  simp[FORALL_AND_THM]
 QED
 
 (* A CODECOPY reads only section labels and "code_end". *)
@@ -637,5 +690,33 @@ Theorem o2_prune_sim:
   !vs. mem_inv M unit.cu_context vs ==>
        mem_inv M (prune_unit_fcg_unreachable unit fcg).cu_context vs
 Proof
-  cheat
+  strip_tac >>
+  qabbrev_tac `pruned = (prune_unit_fcg_unreachable unit fcg).cu_context` >>
+  `pruned = reachable_ctx unit.cu_context` by
+    simp[Abbr `pruned`, prune_unit_fcg_unreachable_def, reachable_ctx_def] >>
+  `pruned.ctx_entry = SOME entry` by
+    simp[Abbr `pruned`, prune_unit_fcg_unreachable_fields] >>
+  `!name. MEM name (ctx_fn_names pruned) ==> fcg_is_reachable fcg name` by
+    (simp[Abbr `pruned`, ctx_fn_names_def, MEM_MAP,
+          reachable_ctx_def, MEM_FILTER] >> metis_tac[]) >>
+  `fcg_is_reachable fcg entry` by
+    metis_tac[ctx_wf_def, ctx_has_entry_def, optionTheory.SOME_11] >>
+  `ctx_agree (fcg_is_reachable fcg) unit.cu_context pruned` by
+    (PURE_REWRITE_TAC[ctx_agree_def] >> gen_tac >> strip_tac >> conj_tac
+     >- simp[Abbr `pruned`, lookup_function_prune_fcg_reachable] >>
+     rpt strip_tac >>
+     `lookup_function name pruned.ctx_functions = SOME fn` by
+       simp[Abbr `pruned`, lookup_function_prune_fcg_reachable] >>
+     `MEM fn pruned.ctx_functions` by metis_tac[lookup_function_MEM] >>
+     PURE_REWRITE_TAC[fn_calls_within_def, EVERY_MEM, inst_calls_within_def] >>
+     rpt strip_tac >>
+     `wf_invoke_targets pruned` by metis_tac[] >>
+     fs[wf_invoke_targets_def] >>
+     first_x_assum drule_all >> strip_tac >>
+     gvs[decode_invoke_def] >> metis_tac[]) >>
+  conj_tac
+  >- (rpt gen_tac >> irule run_context_ctx_agree >> simp[] >>
+      qexists_tac `fcg_is_reachable fcg` >> gvs[]) >>
+  rpt strip_tac >> irule mem_inv_ctx_agree >> simp[] >>
+  qexistsl_tac [`fcg_is_reachable fcg`, `unit.cu_context`] >> gvs[]
 QED

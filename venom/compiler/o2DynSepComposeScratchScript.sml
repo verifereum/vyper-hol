@@ -10,6 +10,7 @@
  *)
 Theory o2DynSepComposeScratch
 Ancestors
+  dftPacketObservedGasHead
   o1SafeUpto o2LateRow o2PtrRow pointerConfinedDefs dftGasFromListTraceDefs o2DynRootsDefs o2DynSepGuards o2DynSepTransport o2FmpLoweringHandoffDefs
   o2MiddleStretchDefs o2ScfgDjumpInvariantDefs o1PassContract o1PassLift
   o2UnitShapeDefs o2FnRowCheck venomWeakSsaDefs ctxLookupAgree fcgDefs dftRunRel gasEventPadding gasEvents
@@ -131,6 +132,55 @@ QED
 
 (* ===== The guard on a cut prefix ===== *)
 
+Triviality dyn_sep_prefix_append:
+  dyn_sep (xs ++ ys) ==> dyn_sep xs
+Proof
+  disch_tac >>
+  `!i. i < LENGTH xs ==> roots_at (xs ++ ys) i = roots_at xs i /\
+                          EL i (xs ++ ys) = EL i xs` by
+    simp[roots_at_def, TAKE_APPEND1, EL_APPEND1] >>
+  `!i g. gen_demanded xs i g ==> gen_demanded (xs ++ ys) i g` by
+    (rw[gen_demanded_def] >> qexistsl_tac [`j`, `r`] >> simp[]) >>
+  qpat_x_assum `dyn_sep _` (mp_tac o REWRITE_RULE [dyn_sep_def]) >>
+  rewrite_tac[dyn_sep_def] >> strip_tac >> gen_tac >> disch_tac >>
+  first_x_assum (qspec_then `k` mp_tac) >> simp[] >> metis_tac[]
+QED
+
+Triviality filter_initial_segment:
+  !xs P. (!i j. i <= j /\ j < LENGTH xs /\ P (EL j xs) ==> P (EL i xs)) ==>
+    ?ys. xs = FILTER P xs ++ ys
+Proof
+  Induct >> simp[] >> rpt gen_tac >> disch_tac >>
+  Cases_on `P h` >> simp[]
+  >- (first_x_assum irule >> rpt strip_tac >>
+      first_x_assum (qspecl_then [`SUC i`, `SUC j`] mp_tac) >> simp[]) >>
+  `FILTER P xs = []` by
+    (simp[FILTER_EQ_NIL, EVERY_EL] >> rpt strip_tac >>
+     first_x_assum (qspecl_then [`0`, `SUC n`] mp_tac) >> simp[]) >>
+  simp[]
+QED
+
+Triviality trace_function_gas_cut_earlier:
+  i <= j /\ j < LENGTH (trace_function fuel X fn s) /\
+  gas_cut n vs (SND (SND (SND (EL j (trace_function fuel X fn s))))) ==>
+  gas_cut n vs (SND (SND (SND (EL i (trace_function fuel X fn s)))))
+Proof
+  Cases_on `fn_entry_label fn` >> simp[trace_function_def] >>
+  rename1 `fn_entry_label fn = SOME lbl` >>
+  qabbrev_tac `start = s with <|vs_current_bb := lbl; vs_inst_idx := 0|>` >>
+  qabbrev_tac `visits = trace_blocks [] 0 fuel X fn start` >>
+  strip_tac >>
+  `i < LENGTH visits` by decide_tac >>
+  `!k. k < LENGTH visits ==>
+      (SND (SND (SND (EL k visits)))).vs_gas_readings =
+      DROP (LENGTH (trace_gas (TAKE k visits))) start.vs_gas_readings` by
+    simp[Abbr`visits`, cj 3 trace_visit_readings] >>
+  `i + (j - i) = j` by decide_tac >>
+  `TAKE j visits = TAKE i visits ++ TAKE (j - i) (DROP i visits)` by
+    metis_tac[TAKE_SUM] >>
+  qpat_x_assum `gas_cut n vs _` mp_tac >> simp[gas_cut_def] >> decide_tac
+QED
+
 (* The visits of fn's own frame inside the cut.  The reference state vs is
    free, so a cut counted from an outer run's entry is covered. *)
 Theorem dyn_sep_guard_cut_prefix:
@@ -139,7 +189,23 @@ Theorem dyn_sep_guard_cut_prefix:
     dyn_sep (FILTER (\(e,f,inst,t). gas_cut n vs t)
                (o2DynRootsDefs$frame_visits [] (dftGasFromListTraceDefs$trace_function fuel X fn s)))
 Proof
-  cheat
+  simp[dyn_sep_guard_def] >> strip_tac >> rpt gen_tac >>
+  qmatch_goalsub_abbrev_tac `FILTER cut (frame_visits [] visits)` >>
+  `dyn_sep (frame_visits [] visits)` by simp[Abbr`visits`] >>
+  `?suffix. visits = FILTER cut visits ++ suffix` by
+    (irule filter_initial_segment >>
+     simp[Abbr`cut`, Abbr`visits`, pairTheory.UNCURRY] >>
+     rpt gen_tac >> strip_tac >> irule trace_function_gas_cut_earlier >>
+     qexists_tac `j` >> simp[]) >>
+  `FILTER cut (frame_visits [] visits) = frame_visits [] (FILTER cut visits)` by
+    simp[frame_visits_def, FILTER_FILTER, CONJ_COMM] >>
+  `frame_visits [] visits =
+    frame_visits [] (FILTER cut visits) ++ frame_visits [] suffix` by
+    (qpat_x_assum `visits = _ ++ _` (mp_tac o AP_TERM ``frame_visits []``) >>
+     simp[frame_visits_def, FILTER_APPEND_DISTRIB]) >>
+  qpat_x_assum `FILTER cut (frame_visits [] visits) = _` SUBST1_TAC >>
+  irule dyn_sep_prefix_append >> qexists_tac `frame_visits [] suffix` >>
+  pop_assum (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC
 QED
 
 (* ===== The composition ===== *)

@@ -1,5 +1,6 @@
 Theory functionInlinerScopedCountBoundarySupport
 Ancestors
+  functionInlinerSiteStep o1LowerDloadJointRelation o1LowerDloadJointScalar unitTransformDefs venomState venomWf
   memLocDefs
   functionInlinerDecodeHeadroom
   functionInlinerRestoreLive
@@ -269,7 +270,44 @@ Theorem inl_projected_alloca_taints:
   inl_reach_mem_taint lo (sites |+ (key,(b,c,z))) dyn
     (step_taint i s sp tn) (step_taint j t tp tt)
 Proof
-  cheat
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `step_taint i s sp tn = tn with
+    <|t_mem := tn.t_mem UNION new_site_bytes s sp; t_var := tn.t_var |+ (v,{})|>` by
+    (irule inl_alloc_step_taint >> simp[]) >>
+  `step_taint j t tp tt = tt with
+    <|t_mem := tt.t_mem UNION new_site_bytes t tp; t_var := tt.t_var |+ (w,{})|>` by
+    (irule inl_alloc_step_taint >> simp[]) >>
+  conj_tac >- fs[inl_reach_shared_taint_def] >>
+  qpat_assum `step_inst_base i s = OK sp` (mp_then Any drule_all inl_reach_alloc_fields) >>
+  strip_tac >>
+  qpat_assum `step_inst_base j t = OK tp` (mp_then Any drule_all inl_reach_alloc_fields) >>
+  strip_tac >>
+  SUBGOAL_THEN ``new_site_bytes t tp = {} \/ new_site_bytes t tp = {a | c <= a /\ a < c+z}``
+    assume_tac
+  >- (Cases_on `FLOOKUP t.vs_allocas j.inst_id` >- fs[] >>
+      PairCases_on `x` >> fs[]) >>
+  irule inl_reach_alloc_static_mem >>
+  rpt conj_tac
+  >- (rpt strip_tac >>
+      qpat_assum `!d l e. FLOOKUP dyn (d,l) = SOME e ==> c+z <= e`
+        (drule_then ACCEPT_TAC))
+  >- (qpat_assum `ld_joint_geometry _ _ lo owners` mp_tac >>
+      simp_tac (srw_ss()) [ld_joint_geometry_def] >> strip_tac >>
+      qpat_assum `!id b c z. FLOOKUP _ id = SOME (b,c,z) ==> _`
+        (qspecl_then [`key`,`b`,`c`,`z`] mp_tac) >>
+      simp[FLOOKUP_UPDATE] >> strip_tac >> first_assum ACCEPT_TAC) >>
+  qexistsl_tac [`new_site_bytes s sp`,`new_site_bytes t tp`,`tn`,`tt`] >>
+  asm_simp_tac (srw_ss()) [] >>
+  Cases_on `FLOOKUP s.vs_allocas i.inst_id`
+  >- (DISJ2_TAC >> asm_simp_tac (srw_ss()) [] >>
+      rpt gen_tac >> strip_tac >>
+      `key <> jd` by metis_tac[optionTheory.NOT_SOME_NONE] >>
+      qpat_assum `ld_joint_geometry _ _ lo owners`
+        (strip_assume_tac o REWRITE_RULE [ld_joint_geometry_def]) >>
+      qpat_assum `!id jd b c z d e w. _ ==> _`
+        (qspecl_then [`key`,`jd`,`b`,`c`,`z`,`d`,`e`,`l`] mp_tac) >>
+      simp[FLOOKUP_UPDATE]) >>
+  DISJ1_TAC >> PairCases_on `x` >> metis_tac[]
 QED
 
 (* TEMPORARILY CHEATED - verbatim replay stops on declaration order.
@@ -314,7 +352,24 @@ Theorem inl_projected_dalloca_live_ghosts:
   inl_reach_live_ghost (discarded DIFF set i.inst_outputs) sites dyn' g
     (step_prov tPG tG j tp) (step_taint j t tp tt).t_var
 Proof
-  cheat
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `j.inst_outputs = [f.if_var v]` by fs[inl_effect_outputs_def] >>
+  `w2n s.vs_fmp + venomLayout$ceil32 (w2n sz) < dimword (:256) /\
+    w2n t.vs_fmp + venomLayout$ceil32 (w2n sz) < dimword (:256)` by
+    fs[dalloca_no_wrap_def, eval_operands_def] >>
+  `out_prov PG G i sp = SOME (w2n s.vs_fmp,venomLayout$ceil32 (w2n sz)) /\
+   out_prov tPG tG j tp = SOME (w2n t.vs_fmp,venomLayout$ceil32 (w2n sz))` by
+    (conj_tac >> irule lowerDloadLifetimeTheory.ld_dalloca_provenance >> metis_tac[]) >>
+  `inl_reach_prov sites dyn' (occurrence_out f.if_owner HP H i sp)
+    (out_prov PG G i sp) (out_prov tPG tG j tp)` by
+    (Cases_on `venomLayout$ceil32 (w2n sz) = 0` >>
+     fs[occurrence_out_def, inl_reach_prov_def, FLOOKUP_UPDATE]) >>
+  `inl_reach_live_ghost discarded sites dyn' f tG tt.t_var` by
+    metis_tac[inl_reach_live_ghost_submaps, SUBMAP_REFL] >>
+  `out_taint tt j t SUBSET out_taint tn i s` by simp[out_taint_def] >>
+  qpat_x_assum `dyn' = _` (K ALL_TAC) >>
+  irule inl_reach_live_ghost_step >> simp[] >>
+  qexistsl_tac [`G`,`H`,`HP`,`PG`,`f`,`fs`,`post`,`s`,`sp`,`tn`] >> gvs[]
 QED
 
 (* TEMPORARILY CHEATED - verbatim replay needs donor support.
@@ -358,7 +413,25 @@ Theorem inl_projected_dalloca_taints:
        dyn |+ ((w2n s.vs_fmp,venomLayout$ceil32 (w2n sz)),w2n t.vs_fmp))
     (step_taint i s sp tn) (step_taint j t tp tt)
 Proof
-  cheat
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_assum `step_inst_base i s = OK sp` (mp_then Any drule_all inl_reach_dalloc_fields) >>
+  strip_tac >>
+  qpat_assum `step_inst_base j t = OK tp` (mp_then Any drule_all inl_reach_dalloc_fields) >>
+  strip_tac >>
+  `step_taint i s sp tn = tn with
+    <|t_mem := tn.t_mem UNION new_site_bytes s sp; t_var := tn.t_var |+ (v,{})|>` by
+    (irule inl_alloc_step_taint >> simp[]) >>
+  `step_taint j t tp tt = tt with
+    <|t_mem := tt.t_mem UNION new_site_bytes t tp; t_var := tt.t_var |+ (w,{})|>` by
+    (irule inl_alloc_step_taint >> simp[]) >>
+  conj_tac >- fs[inl_reach_shared_taint_def] >>
+  irule inl_reach_alloc_dynamic_mem >>
+  rpt conj_tac
+  >- (fs[ld_dyn_floor_ok_def] >> metis_tac[LESS_EQ_TRANS])
+  >- (qpat_assum `inl_dynamic_geometry fl dyn s t` mp_tac >>
+      rpt (pop_assum kall_tac) >> simp[inl_dynamic_geometry_def] >> metis_tac[])
+  >- (fs[ld_dyn_floor_ok_def] >> decide_tac) >>
+  qexistsl_tac [`tn`,`tt`] >> asm_simp_tac (srw_ss()) []
 QED
 
 (* TEMPORARILY CHEATED - verbatim replay needs donor support.
@@ -391,7 +464,18 @@ Theorem inl_projected_memory_live_ghosts:
   inl_reach_live_ghost (discarded DIFF set i.inst_outputs) sites dyn g
     (step_prov tPG tG j tp) (step_taint j t tp tt).t_var
 Proof
-  cheat
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all_then assume_tac inl_reach_memory_taint_out >>
+  `out_prov PG G i sp = NONE /\ occurrence_out f.if_owner HP H i sp = NONE /\
+    out_prov tPG tG j tp = NONE` by
+    (drule inl_reach_noptr_prov >> simp[]) >>
+  drule_then assume_tac inl_reach_memory_output_count >>
+  `i.inst_outputs = [] \/ ?v. i.inst_outputs = [v]` by
+    (Cases_on `i.inst_outputs` >> fs[] >>
+     rename1 `i.inst_outputs = _::outs` >> Cases_on `outs` >> fs[]) >>
+  irule inl_reach_live_ghost_step >> simp[] >>
+  qexistsl_tac [`G`,`H`,`HP`,`PG`,`f`,`fs`,`post`,`s`,`sp`,`tn`] >>
+  fs[inl_reach_prov_def]
 QED
 
 (* TEMPORARILY CHEATED - verbatim replay needs donor support.
@@ -416,7 +500,12 @@ Theorem inl_projected_memory_taint_step:
   inl_reach_shared_taint (step_taint i s sp tn) (step_taint j t tp tt) /\
   inl_reach_mem_taint lo sites dyn (step_taint i s sp tn) (step_taint j t tp tt)
 Proof
-  cheat
+  simp_tac (srw_ss()) [inl_reach_mem_taint_demand] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  conj_tac
+  >- (irule inl_reach_memory_taint_shared >> metis_tac[]) >>
+  drule_all_then strip_assume_tac inl_reach_empty_fresh >>
+  irule inl_reach_memory_taint_mem >> simp[] >> metis_tac[]
 QED
 
 Theorem inl_reach_alloc_nodynamic:
@@ -453,7 +542,9 @@ Theorem inl_reach_effect_taint_step:
   inl_reach_shared_taint (step_taint i s sp tn) (step_taint j t tp tt) /\
   inl_reach_mem_taint lo sites dyn (step_taint i s sp tn) (step_taint j t tp tt)
 Proof
-  cheat
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  conj_tac >- (drule_all inl_reach_effect_shared >> simp[]) >>
+  drule_all inl_reach_effect_mem >> simp[]
 QED
 
 Triviality scoped_phi_effect_pair:
@@ -647,7 +738,15 @@ Theorem inl_reach_entered_live_ghost:
   EVERY (\g. inl_reach_live_ghost (saved_discarded g) sites dyn g (entry_prov tf t tG)
     (entry_taint_vars tf t tt).t_var /\ inl_reach_zero_offsets g (entry_prov tf t tG) tn) fs
 Proof
-  cheat
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  gvs[contextCodegenRelTheory.enters_block_def, ptrDisciplineTheory.entry_prov_def,
+      ptrDisciplineTheory.entry_taint_vars_def, frameOriginHistoryPreservationTheory.origin_entry_writes_def] >>
+  conj_tac >- (irule scoped_phi_live_preserved >> metis_tac[]) >>
+  conj_tac >- (irule scoped_phi_zero_preserved >> metis_tac[]) >>
+  irule scoped_phi_coframes_preserved >> simp[EVERY_MEM] >>
+  conj_tac
+  >- (qpat_x_assum `EVERY _ fs` (mp_tac o REWRITE_RULE [EVERY_MEM]) >> metis_tac[]) >>
+  qexistsl [`f`, `sb.bb_instructions`] >> simp[]
 QED
 
 Triviality scoped_jump_source:
@@ -749,7 +848,51 @@ Theorem inl_reach_jump_phi_inputs:
       (TAKE (phi_prefix_length sb.bb_instructions) sb.bb_instructions)
       (TAKE (phi_prefix_length tb.bb_instructions) tb.bb_instructions)
 Proof
-  cheat
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all scoped_jump_source >>
+  disch_then (qx_choose_then `pb` (qx_choose_then `sb` strip_assume_tac)) >>
+  `?post. eval_phis tp tb.bb_instructions = OK post` by
+    (qpat_x_assum `enters_block _ _ _` mp_tac >>
+     qpat_assum `tp = jump_to _ _` (fn th => PURE_REWRITE_TAC[th]) >>
+     simp[enters_block_def,venomStateTheory.jump_to_def] >> metis_tac[]) >>
+  `MEM sb f.if_fn.fn_blocks` by metis_tac[venomExecProofsTheory.lookup_block_MEM] >>
+  `!j. MEM j sb.bb_instructions /\ j.inst_opcode = PHI ==>
+    EVERY (\op. !lab. op = Label lab ==> MEM lab (fn_labels f.if_fn)) j.inst_operands` by metis_tac[] >>
+  `(fs = [] /\ f.if_fn = site.site_caller /\ l = site.site_block.bb_label ==>
+      phi_prefix_length sb.bb_instructions <= site.site_index) /\
+   (?edit.
+    MAP inline_inst_fields (TAKE (phi_prefix_length tb.bb_instructions) tb.bb_instructions) =
+      MAP (inline_inst_fields o edit) (TAKE (phi_prefix_length sb.bb_instructions) sb.bb_instructions) /\
+    !j. MEM j sb.bb_instructions /\ j.inst_opcode = PHI /\ phi_well_formed j.inst_operands ==>
+      (edit j).inst_outputs = MAP f.if_var j.inst_outputs /\
+      resolve_phi a.ia_state.vs_current_bb (edit j).inst_operands =
+        OPTION_MAP (inl_map_operand f.if_var) (resolve_phi f.if_state.vs_current_bb j.inst_operands))` by
+    (Cases_on `fs`
+     >- (Cases_on `f.if_fn = site.site_caller`
+         >- (mp_tac (Q.INST [`f` |-> `f`]
+               (SPEC_ALL functionInlinerScopedJumpPhiLayoutTheory.scoped_jump_caller_phi_edit)) >>
+             fs[]) >>
+         fs[inl_site_frame_position_def] >>
+         `tb = sb` by metis_tac[optionTheory.SOME_11] >>
+         qexists `I` >> simp[inl_map_operand_id]) >>
+     fs[] >> drule_all functionInlinerScopedJumpPhiLayoutTheory.scoped_jump_cloned_phi_edit >> simp[]) >>
+  qexists `sb` >> conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  irule prefix_phi_selection >> conj_tac
+  >- (rpt strip_tac >> irule fnFrameStepsPhiTheory.phi_eval_member_result >>
+      qexistsl [`post`,`TAKE (phi_prefix_length tb.bb_instructions) tb.bb_instructions`] >>
+      simp[analysisSimProofsBaseTheory.phi_prefix_all_phi] >>
+      metis_tac[simplifyCfgFragmentsTheory.scfg_eval_phis_take_prefix]) >>
+  qexistsl [`edit`,`f.if_state.vs_current_bb`,`a.ia_state.vs_current_bb`] >>
+  simp[venomStateTheory.jump_to_def] >> rpt strip_tac >>
+  rename1 `MEM src_phi (TAKE _ sb.bb_instructions)` >>
+  `MEM src_phi sb.bb_instructions /\ src_phi.inst_opcode = PHI` by
+    (conj_tac >- metis_tac[MEM_TAKE] >>
+     qspec_then `sb.bb_instructions` mp_tac analysisSimProofsBaseTheory.phi_prefix_all_phi >>
+     simp[EVERY_MEM] >> disch_then drule >> simp[]) >>
+  `phi_well_formed src_phi.inst_operands` by
+    metis_tac[EVERY_MEM,venomExecProofsTheory.fn_inst_wf_every_bb,cfgNormBaseTheory.inst_wf_phi_well_formed] >>
+  fs[venomStateTheory.lookup_var_def] >> metis_tac[]
 QED
 
 Theorem inl_reach_live_ghost_coframes:
@@ -814,7 +957,40 @@ Theorem inl_reach_live_ghost_restore:
   inl_reach_live_ghost discarded sites dyn f tG ttv ==>
   inl_reach_live_ghost (discarded UNION removed) sites saved g tG ttv
 Proof
-  cheat
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `f.if_state = s /\ g.if_state = u` by fs[inl_frame_projection_def] >>
+  `!v. v IN FDOM u.vs_vars /\ v NOTIN discarded UNION removed /\
+       ~retpc_var g.if_fn v ==>
+    inl_reach_prov sites saved (FLOOKUP g.if_occ v) (FLOOKUP g.if_prov v)
+      (FLOOKUP tG (g.if_var v)) /\
+    op_taint (entry_taint with t_var := ttv) (Var (g.if_var v)) SUBSET
+    op_taint (entry_taint with t_var := g.if_tvar) (Var v)` by
+    (mp_tac (SPEC_ALL inl_reach_projected_restore_ghost) >>
+     impl_tac >- fs[inl_reach_live_ghost_def] >> disch_then ACCEPT_TAC) >>
+  qpat_assum `inl_reach_live_ghost discarded sites dyn f tG ttv`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_reach_live_ghost_def]) >>
+  pure_rewrite_tac [inl_reach_live_ghost_def] >>
+  qx_gen_tac `v` >> strip_tac >>
+  `v IN FDOM s.vs_vars /\ v NOTIN discarded /\ v NOTIN removed` by gvs[] >>
+  Cases_on `retpc_var g.if_fn v` >- (
+    `FLOOKUP G v = NONE` by metis_tac[] >>
+    `FLOOKUP f.if_prov v = NONE /\ FLOOKUP g.if_prov v = NONE /\
+     FLOOKUP f.if_tvar v = FLOOKUP g.if_tvar v` by
+       fs[inl_frame_projection_def, FLOOKUP_DRESTRICT, inl_decode_mask_tvar_unmasked] >>
+    qpat_assum `!v. v IN FDOM f.if_state.vs_vars /\ _ ==> _`
+      (qspec_then `v` mp_tac) >>
+    impl_tac >- gvs[] >>
+    disch_then (fn th =>
+      let
+        val prov = SIMP_RULE (srw_ss())
+          [inl_reach_prov_def, ASSUME ``FLOOKUP f.if_prov v = NONE``]
+          (CONJUNCT1 th)
+      in assume_tac prov >> assume_tac (CONJUNCT2 th) end) >>
+    qpat_x_assum `FLOOKUP f.if_tvar v = FLOOKUP g.if_tvar v`
+      (fn th => simp[inl_reach_prov_def, op_taint_def, GSYM th]) >>
+    fs[op_taint_def]) >>
+  qpat_assum `!v. v IN FDOM u.vs_vars /\ _ ==> _`
+    (qspec_then `v` mp_tac) >> gvs[]
 QED
 
 (* TEMPORARILY CHEATED - verbatim replay needs donor support.
@@ -839,7 +1015,17 @@ Theorem inl_reach_live_ghost_saved:
   inl_reach_live_ghost discarded sites dyn f tG ttv ==>
   inl_reach_live_ghost discarded sites saved f tG ttv
 Proof
-  cheat
+  simp[inl_reach_live_ghost_def] >> strip_tac >> qx_gen_tac `v` >> strip_tac >>
+  qpat_assum `!v. v IN FDOM _ /\ _ ==> _` (qspec_then `v` mp_tac) >>
+  impl_tac >- simp[] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  Cases_on `retpc_var f.if_fn v`
+  >- (`FLOOKUP f.if_prov v = NONE` by metis_tac[] >> fs[inl_reach_prov_def]) >>
+  `lookup_var v f.if_state = SOME (f.if_state.vs_vars ' v)` by
+    simp[lookup_var_def, FLOOKUP_DEF] >>
+  mp_tac (Q.INST [`removed` |-> `{}:string set`, `x` |-> `f.if_state.vs_vars ' v`,
+    `dst` |-> `FLOOKUP tG (f.if_var v)`] (SPEC_ALL inl_reach_restore_prov)) >>
+  simp[]
 QED
 
 Theorem inl_reach_live_ghost_step:
@@ -901,7 +1087,7 @@ Theorem inl_reach_live_ghost_submaps:
   inl_reach_live_ghost discarded sites dyn f tG ttv ==>
   inl_reach_live_ghost discarded sites' dyn' f tG ttv
 Proof
-  cheat
+  simp[inl_reach_live_ghost_def] >> metis_tac[inl_reach_prov_submaps]
 QED
 
 Theorem inl_reach_memory_inputs_shared_addr_only:
@@ -985,7 +1171,9 @@ Theorem inl_reach_param_ghost_submaps:
   sites SUBMAP sites' /\ dyn SUBMAP dyn' ==>
   inl_reach_param_ghost sites' dyn' HP PG tPG
 Proof
-  cheat
+  simp[inl_reach_param_ghost_def] >> strip_tac >> irule LIST_REL_mono >>
+  goal_assum (drule_at Any) >> simp[pairTheory.FORALL_PROD] >>
+  metis_tac[inl_reach_prov_submaps]
 QED
 
 (* TEMPORARILY CHEATED - verbatim replay needs donor support.
@@ -998,7 +1186,7 @@ Theorem inl_reach_phis_taint_var:
   !instrs. phis_taint prev (tn with t_var := tv) instrs =
       phis_taint prev (entry_taint with t_var := tv) instrs
 Proof
-  cheat
+  ACCEPT_TAC functionInlinerSiteReachBranchTheory.inl_reach_phis_taint_var
 QED
 
 Theorem inl_room_record_value_ghosts:
@@ -1145,7 +1333,42 @@ Theorem inl_scalar_zero_output:
     out_prov tPG tG j tp = SOME (c,0) /\ lookup_var out sp = SOME x ==>
     ?y. lookup_var (f.if_var out) tp = SOME y /\ x - n2w b = y - n2w c
 Proof
-  cheat
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `j.inst_outputs = [f.if_var out]` by fs[inl_effect_outputs_def] >>
+  Cases_on `i.inst_opcode = ASSIGN`
+  >- (mp_tac (Q.INST [`t` |-> `target`] (SPEC_ALL scalar_zero_assign)) >> simp[]) >>
+  Cases_on `i.inst_opcode = PARAM`
+  >- (mp_tac (SPEC_ALL inl_reach_zero_param_output) >> simp[]) >>
+  `inl_scalar_affine i.inst_opcode` by
+    (`out_prov PG f.if_prov i sp <> NONE` by simp[] >> drule_all scalar_prov_cases >> simp[]) >>
+  `?a d. i.inst_operands = [a;d]` by
+    (qpat_assum `inl_scalar_affine i.inst_opcode`
+       (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_scalar_affine_def]) >>
+     qpat_assum `i.inst_opcode = _` (fn th =>
+       qpat_assum `inst_wf i` (mp_tac o PURE_REWRITE_RULE [inst_wf_def, th])) >>
+     simp_tac (srw_ss()) [LENGTH_EQ_NUM_compute, PULL_EXISTS]) >>
+  pop_assum strip_assume_tac >>
+  `!v. ~retpc_use_ok i v` by fs[retpc_use_ok_def, inl_scalar_affine_def, MEM] >>
+  `!op v. MEM op i.inst_operands /\ op = Var v ==> ~retpc_var f.if_fn v` by
+    metis_tac[ld_active_operand_non_retpc] >>
+  qpat_assum `inl_scalar_affine i.inst_opcode ==> inl_scalar_decoded _ _ _ _ _ _ _ _ _`
+    (drule_then assume_tac) >>
+  `!op. MEM op i.inst_operands /\ op_prov f.if_prov op = NONE ==>
+    op_prov tG (inl_map_operand f.if_var op) = NONE` by simp[] >>
+  qpat_assum `inl_scalar_decoded _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [inl_scalar_decoded_def]) >>
+  `?u v u' v'. eval_operand a f.if_state = SOME u /\
+    eval_operand d f.if_state = SOME v /\
+    eval_operand (inl_map_operand f.if_var a) target = SOME u' /\
+    eval_operand (inl_map_operand f.if_var d) target = SOME v' /\
+    inl_scalar_binary_inputs sites dyn (w2n target.vs_fmp) f tn i.inst_opcode a d u v u' v'` by
+    (qpat_assum `_ ==> !a b a' b'. _` mp_tac >> impl_tac >- simp[] >>
+     disch_then (qspecl_then [`a`,`d`,`inl_map_operand f.if_var a`,`inl_map_operand f.if_var d`]
+       mp_tac) >> simp[]) >>
+  mp_tac (Q.INST [`t` |-> `target`] (SPEC_ALL scalar_zero_affine)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then ACCEPT_TAC
 QED
 
 Theorem lower_budget_entry_point_members:
@@ -1554,7 +1777,7 @@ Theorem scalar_first_prov_two:
    op_prov H a = NONE /\ op_prov G a = NONE) ==>
   inl_reach_prov sites dyn (first_prov H [a;b]) (first_prov G [a;b]) (first_prov tG [a';b'])
 Proof
-  cheat
+  ACCEPT_TAC functionInlinerSiteScalarStepTheory.scalar_first_prov_two
 QED
 
 (* TEMPORARILY CHEATED - verbatim replay needs donor support.
@@ -1572,7 +1795,7 @@ Theorem scalar_masked_taint:
   op_taint tt a' SUBSET op_taint tn a /\ op_taint tt b' SUBSET op_taint tn b ==>
   out_taint tt j t SUBSET out_taint tn i s
 Proof
-  cheat
+  ACCEPT_TAC functionInlinerSiteScalarStepTheory.scalar_masked_taint
 QED
 
 Theorem inliner_ptr_row_at_o1[simp]:
@@ -1581,7 +1804,7 @@ Theorem inliner_ptr_row_at_o1[simp]:
            EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
              C.ctx_functions /\ inline_ptr_ok P W (reachable_ctx C))
 Proof
-  cheat
+  simp[inliner_ptr_row_at_def, inliner_fn_row_def, EVERY_MEM]
 QED
 
 Theorem inl_boundary_live_affine_at:

@@ -9,6 +9,7 @@
  *)
 Theory o2CodeRowsScratch
 Ancestors
+  basePtrConvergenceOrbit dfgAnalysisProps o2DynSepGuards pointerClosure
   o2PassContract o1PassContract o2FnRowCheck o2PtrRow o2PtrRowBase o2UnitShapeDefs
   o2FunctionInlinerContract functionInlinerDefs o2MiddleStretchDefs
   unitTransformDefs venomPassSchedule venomInst list
@@ -814,6 +815,225 @@ Proof
   drule_all m2v_fn_static_o2_ptr_ok >> simp[]
 QED
 
+Theorem af_ptr_inst_map[local]:
+  MEM t (fn_insts (af_transform_function fn)) <=>
+  ?i. MEM i (fn_insts fn) /\
+      t = af_transform_inst (dfg_build_function fn) (af_compute_fn_var_info fn) i
+Proof
+  simp[fn_insts_def, fn_insts_blocks_flat, af_transform_function_def,
+       af_transform_block_def, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  eq_tac >> rw[] >> gvs[MEM_MAP] >> metis_tac[]
+QED
+
+Theorem af_extract_var_input[local]:
+  af_extract_val_lit i = SOME (src,lit) \/
+  af_extract_sub_val_lit i = SOME (src,lit) ==>
+  !v. MEM (Var v) i.inst_operands <=> src = Var v
+Proof
+  rw[af_extract_val_lit_def, af_extract_sub_val_lit_def, AllCaseEqs()] >>
+  Cases_on `lit` >> gvs[is_lit_op_def] >> metis_tac[]
+QED
+
+Theorem af_ptr_rewrite_operands[local]:
+  af_rewrite_inst dfg vi i = SOME t ==>
+  ?src base.
+    (i.inst_opcode = ADD \/ i.inst_opcode = SUB) /\
+    (t.inst_opcode = ADD \/ t.inst_opcode = ASSIGN) /\
+    t.inst_outputs = i.inst_outputs /\
+    (!v. MEM (Var v) i.inst_operands <=> src = Var v) /\
+    (!v. MEM (Var v) t.inst_operands <=>
+         af_effective_base dfg {} src base = Var v)
+Proof
+  simp[af_rewrite_inst_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  FIRST [rename1 `af_extract_val_lit i = SOME (src,lit)`,
+         rename1 `af_extract_sub_val_lit i = SOME (src,lit)`] >>
+  qexists_tac `src` >>
+  qpat_assum `vi_base _ = SOME _` (EXISTS_TAC o rand o rhs o concl) >>
+  simp[] >> metis_tac[af_extract_var_input]
+QED
+
+Theorem af_effective_base_property[local]:
+  !dfg seen cur base.
+    (!v prod src. dfg_get_def dfg v = SOME prod /\
+      (prod.inst_opcode = ASSIGN \/ prod.inst_opcode = ADD) /\
+      (!w. MEM (Var w) prod.inst_operands <=> src = Var w) /\
+      P (Var v) ==> P src) /\ P cur ==>
+    P (af_effective_base dfg seen cur base)
+Proof
+  ho_match_mp_tac af_effective_base_ind >> rpt gen_tac >> strip_tac >>
+  strip_tac >> rename1 `P (af_effective_base dfg seen cur goal_base)` >>
+  ONCE_REWRITE_TAC[af_effective_base_def] >>
+  Cases_on `cur = goal_base` >> gvs[] >>
+  Cases_on `cur` >> gvs[] >>
+  BasicProvers.EVERY_CASE_TAC >> gvs[] >>
+  rename1 `dfg_get_def dfg u = SOME prod` >>
+  rename1 `P (af_effective_base dfg _ src goal_base)` >>
+  (sg `!w. MEM (Var w) prod.inst_operands <=> src = Var w` >-
+     (Cases_on `prod.inst_opcode = ADD` >> gvs[af_extract_val_lit_def, AllCaseEqs()] >>
+      rpt gen_tac >> eq_tac >> strip_tac >> gvs[is_lit_op_def])) >>
+  `P src` by
+    (qpat_assum `!v prod src. _ ==> P src`
+       (qspecl_then [`u`,`prod`,`src`] mp_tac) >>
+     impl_tac >- metis_tac[] >>
+     simp[]) >>
+  qpat_assum `_ /\ P src ==> P (af_effective_base _ _ src _)` mp_tac >>
+  metis_tac[]
+QED
+
+Theorem af_ptr_inst_cases[local]:
+  t = af_transform_inst (dfg_build_function fn) (af_compute_fn_var_info fn) i ==>
+  t = i \/
+  ?src base.
+    (i.inst_opcode = ADD \/ i.inst_opcode = SUB) /\
+    (t.inst_opcode = ADD \/ t.inst_opcode = ASSIGN) /\
+    t.inst_outputs = i.inst_outputs /\
+    (!v. MEM (Var v) i.inst_operands <=> src = Var v) /\
+    (!v. MEM (Var v) t.inst_operands <=>
+         af_effective_base (dfg_build_function fn) {} src base = Var v)
+Proof
+  rw[af_transform_inst_def, AllCaseEqs()] >>
+  disj2_tac >> drule af_ptr_rewrite_operands >> simp[]
+QED
+
+Theorem af_ptr_root_insts[local]:
+  (i.inst_opcode = ALLOCA \/ i.inst_opcode = DALLOCA \/ i.inst_opcode = PARAM) ==>
+  (MEM i (fn_insts (af_transform_function fn)) <=> MEM i (fn_insts fn))
+Proof
+  simp[af_ptr_inst_map] >> disch_tac >> eq_tac
+  >- (strip_tac >> drule af_ptr_inst_cases >> strip_tac >>
+      qpat_x_assum `i.inst_opcode = ALLOCA \/ _` strip_assume_tac >> gvs[]) >>
+  strip_tac >> qexists_tac `i` >>
+  qpat_x_assum `i.inst_opcode = ALLOCA \/ _` strip_assume_tac >>
+  gvs[af_transform_inst_def, af_rewrite_inst_def]
+QED
+
+Theorem af_effective_base_observed[local]:
+  af_effective_base (dfg_build_function fn) seen src target = Var w ==>
+  (!v. src = Var v ==> fn_obs fn v) ==> fn_obs fn w
+Proof
+  rpt disch_tac >>
+  qspec_then `dfg_build_function fn` mp_tac
+    (Q.INST [`P` |-> `\op. !v. op = Var v ==> v IN fn_obs fn`]
+       af_effective_base_property) >>
+  disch_then (qspecl_then [`seen`,`src`,`target`] mp_tac) >>
+  simp[IN_DEF] >> disch_then irule >> rpt strip_tac >>
+  drule dfg_build_function_correct >> strip_tac >>
+  metis_tac[fn_obs_output_operand, IN_DEF]
+QED
+
+Theorem af_effective_base_derived[local]:
+  FINITE roots /\
+  af_effective_base (dfg_build_function fn) seen src target = Var w /\
+  w IN pointer_derived_vars fn roots ==>
+  ?v. src = Var v /\ v IN pointer_derived_vars fn roots
+Proof
+  strip_tac >> CCONTR_TAC >> gvs[] >>
+  mp_tac (Q.INST [`P` |-> `\op. !v. op = Var v ==> v NOTIN pointer_derived_vars fn roots`]
+    af_effective_base_property |> Q.SPECL [`dfg_build_function fn`,`seen`,`src`,`target`]
+    |> CONV_RULE (DEPTH_CONV BETA_CONV)) >>
+  impl_tac >- (
+    reverse conj_tac >- metis_tac[] >>
+    rpt strip_tac >> drule dfg_build_function_correct >> strip_tac >>
+    gvs[is_pointer_preserving_op_def] >>
+    metis_tac[pointer_derived_vars_edge, is_pointer_preserving_op_def]) >>
+  simp[]
+QED
+
+Theorem af_ptr_derived_subset[local]:
+  FINITE roots ==>
+  pointer_derived_vars (af_transform_function fn) roots SUBSET
+  pointer_derived_vars fn roots
+Proof
+  strip_tac >> irule ptr_derived_least >>
+  simp[pointer_derived_vars_roots, af_ptr_inst_map, PULL_EXISTS] >>
+  rpt strip_tac >>
+  qabbrev_tac `t = af_transform_inst (dfg_build_function fn) (af_compute_fn_var_info fn) i` >>
+  `t = af_transform_inst (dfg_build_function fn) (af_compute_fn_var_info fn) i` by simp[Abbr `t`] >>
+  drule af_ptr_inst_cases >> strip_tac >> gvs[] >>
+  metis_tac[af_effective_base_derived, pointer_derived_vars_edge,
+            is_pointer_preserving_op_def]
+QED
+
+Theorem af_ptr_obs_subset[local]:
+  fn_obs (af_transform_function fn) SUBSET fn_obs fn
+Proof
+  `!g v. fn_obs g v ==> !fn. g = af_transform_function fn ==> fn_obs fn v`
+    suffices_by (simp[SUBSET_DEF, IN_DEF] >> metis_tac[]) >>
+  ho_match_mp_tac fn_obs_ind >>
+  simp[af_ptr_inst_map, PULL_EXISTS] >>
+  rpt strip_tac >> gvs[af_ptr_inst_map] >>
+  qabbrev_tac `t = af_transform_inst (dfg_build_function fn) (af_compute_fn_var_info fn) i` >>
+  `t = af_transform_inst (dfg_build_function fn) (af_compute_fn_var_info fn) i` by simp[Abbr `t`] >>
+  drule af_ptr_inst_cases >> qpat_x_assum `t = af_transform_inst _ _ _` kall_tac >>
+  qunabbrev_tac `t` >> strip_tac >> gvs[] >>
+  FIRST [qpat_assum `af_effective_base _ _ _ _ = Var _`
+           (irule o MATCH_MP af_effective_base_observed), ALL_TAC] >>
+  rpt strip_tac >>
+  FIRST [
+    irule (el 1 (CONJUNCTS fn_obs_rules)) >> qexists_tac `i` >> gvs[] >> NO_TAC,
+    irule (el 2 (CONJUNCTS fn_obs_rules)) >> qexists_tac `i` >> gvs[] >> NO_TAC,
+    rename1 `MEM out i.inst_outputs` >> irule (el 3 (CONJUNCTS fn_obs_rules)) >>
+    qexistsl_tac [`i`,`out`] >> gvs[] >> metis_tac[]]
+QED
+
+Theorem af_ptr_path_carry[local]:
+  ssa_form fn /\ FINITE roots /\ r IN roots /\
+  MEM root (fn_insts fn) /\ MEM r root.inst_outputs /\
+  (root.inst_opcode = ALLOCA \/ root.inst_opcode = DALLOCA \/
+   root.inst_opcode = PARAM) /\
+  (!u v. R u v <=> ?i. MEM i (fn_insts fn) /\
+    is_pointer_preserving_op i.inst_opcode /\ MEM (Var u) i.inst_operands /\
+    MEM v i.inst_outputs) ==>
+  !n v. NRC R n r v ==> v IN pointer_derived_vars (af_transform_function fn) roots
+Proof
+  DISCH_THEN (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  completeInduct_on `n` >> Cases_on `n`
+  >- (simp[] >> metis_tac[pointer_derived_vars_roots, SUBSET_DEF]) >>
+  fs[arithmeticTheory.NRC_SUC_RECURSE_LEFT] >>
+  rpt strip_tac >>
+  qabbrev_tac `t = af_transform_inst (dfg_build_function fn) (af_compute_fn_var_info fn) i` >>
+  `t = af_transform_inst (dfg_build_function fn) (af_compute_fn_var_info fn) i` by simp[Abbr `t`] >>
+  `MEM t (fn_insts (af_transform_function fn))` by metis_tac[af_ptr_inst_map] >>
+  (Cases_on `t = i` >-
+     (gvs[] >> irule pointer_derived_vars_edge >> simp[] >> qexistsl_tac [`i`,`z`] >>
+      simp[] >> metis_tac[prim_recTheory.LESS_SUC_REFL]) >>
+   drule af_ptr_inst_cases >> strip_tac >> gvs[] >>
+   rename1 `!u. MEM (Var u) t.inst_operands <=>
+                af_effective_base (dfg_build_function fn) {} (Var z) lattice = Var u` >>
+   (mp_tac (Q.INST [`n` |-> `n'`, `v` |-> `z`, `seen` |-> `{}:num set`,
+                    `target` |-> `lattice`] af_effective_base_path) >>
+    impl_tac >- simp[] >> strip_tac >>
+    rename1 `NRC R k r u` >>
+    irule pointer_derived_vars_edge >> simp[] >> qexistsl_tac [`t`,`u`] >>
+    simp[is_pointer_preserving_op_def] >>
+    metis_tac[arithmeticTheory.LESS_EQ_IFF_LESS_SUC]))
+QED
+
+Theorem af_ptr_closure[local]:
+  ssa_form fn /\ FINITE roots /\
+  (!r. r IN roots ==> ?i. MEM i (fn_insts fn) /\ MEM r i.inst_outputs /\
+    (i.inst_opcode = ALLOCA \/ i.inst_opcode = DALLOCA \/ i.inst_opcode = PARAM)) ==>
+  pointer_derived_vars (af_transform_function fn) roots = pointer_derived_vars fn roots
+Proof
+  strip_tac >> irule SUBSET_ANTISYM >> simp[af_ptr_derived_subset] >>
+  qabbrev_tac `R = \u v. ?i. MEM i (fn_insts fn) /\
+    is_pointer_preserving_op i.inst_opcode /\ MEM (Var u) i.inst_operands /\
+    MEM v i.inst_outputs` >>
+  `!u v. R u v <=> ?i. MEM i (fn_insts fn) /\
+    is_pointer_preserving_op i.inst_opcode /\ MEM (Var u) i.inst_operands /\
+    MEM v i.inst_outputs` by simp[Abbr `R`] >>
+  `!v. v IN pointer_derived_vars fn roots ==> ?r n. r IN roots /\ NRC R n r v` by
+    (mp_tac (Q.INST [`X` |-> `\v. ?r n. r IN roots /\ NRC R n r v`]
+       pointer_derived_vars_induction |> CONV_RULE (DEPTH_CONV BETA_CONV)) >>
+     impl_tac >- (simp[] >> conj_tac
+       >- (rpt strip_tac >> qexistsl_tac [`v`,`0`] >> simp[]) >>
+       metis_tac[arithmeticTheory.NRC_SUC_RECURSE_LEFT]) >> simp[]) >>
+  rw[SUBSET_DEF] >>
+  qpat_assum `!v. v IN pointer_derived_vars fn roots ==> _` (drule_then strip_assume_tac) >>
+  qpat_assum `!r. r IN roots ==> _` (drule_then strip_assume_tac) >>
+  metis_tac[af_ptr_path_carry]
+QED
+
 (* The between-text of af_stage_static_o2_ptr_ok's first conjunct.  The pass
    keeps the pointer-derived variables of o2_ptr_ok's three root sets, each
    taken at the function's own roots, and adds no observed variable; the
@@ -831,7 +1051,22 @@ Theorem af_transform_function_ptr_vars:
     pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn) /\
   fn_obs (af_transform_function fn) SUBSET fn_obs fn
 Proof
-  cheat
+  strip_tac >>
+  `alloca_roots (af_transform_function fn) = alloca_roots fn` by
+    (simp[EXTENSION, alloca_roots_def] >> metis_tac[af_ptr_root_insts]) >>
+  `(af_transform_function fn).fn_name = fn.fn_name` by simp[af_transform_function_def] >>
+  `ptr_roots P (af_transform_function fn) = ptr_roots P fn` by
+    (simp[ptr_roots_def, EXTENSION] >> metis_tac[af_ptr_root_insts]) >>
+  `!roots. roots SUBSET ptr_roots P fn ==>
+     pointer_derived_vars (af_transform_function fn) roots =
+       pointer_derived_vars fn roots` by
+    (rpt strip_tac >> irule af_ptr_closure >> simp[] >>
+     conj_tac >-
+       (fs[SUBSET_DEF, ptr_roots_def, alloca_roots_def] >>
+        metis_tac[inst_output_member]) >>
+     metis_tac[wf_ssa_def, SUBSET_FINITE, mssa_ptr_roots_finite]) >>
+  simp[fn_pv_def, af_ptr_obs_subset] >>
+  first_x_assum irule >> simp[ptr_roots_def, SUBSET_DEF]
 QED
 
 Theorem inliner_param_index_before_retpc[local]:

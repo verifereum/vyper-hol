@@ -197,7 +197,21 @@ Theorem reachable_fn_word_kind:
     !i u w. MEM i (fn_insts (reachable_fn f)) /\ i.inst_opcode = EQ /\
             i.inst_operands = [Var u; Var w] ==> u IN WK \/ w IN WK
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  conj_tac >- simp[unitShapeDefsTheory.reachable_fn_def] >>
+  reverse conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      `i.inst_opcode <> PHI` by simp[] >>
+      drule_all unitShapeDefsTheory.reachable_fn_insts_nonphi >> metis_tac[]) >>
+  fs[word_kind_closed_def] >> rpt gen_tac >> strip_tac >>
+  drule unitShapeDefsTheory.reachable_fn_insts_mem >> strip_tac >>
+  rename1 `inst = reachable_inst f lbl orig` >>
+  gvs[unitShapeDefsTheory.reachable_inst_fields] >>
+  qpat_x_assum `!j x. MEM j (fn_insts f) /\ MEM x j.inst_outputs /\ _ ==> _`
+    (qspecl_then [`orig`,`v`] mp_tac) >> simp[] >>
+  Cases_on `orig.inst_opcode = PHI` >>
+  fs[unitShapeDefsTheory.reachable_inst_fields] >>
+  metis_tac[unitShapeDefsTheory.reachable_inst_fields]
 QED
 
 (* Kernel to fn_pv: a word-kind set closed over a function's instructions at
@@ -209,7 +223,16 @@ Theorem closed_word_group_not_fn_pv:
     word_kind_closed (P fn.fn_name) (fn_insts fn) WK /\ v IN WK ==>
     v NOTIN fn_pv P fn
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `!w. w IN fn_pv P fn ==> w NOTIN WK` suffices_by metis_tac[] >>
+  simp[fn_pv_def] >>
+  match_mp_tac (BETA_RULE (Q.INST [`X` |-> `\w. w NOTIN WK`]
+    lowerDloadPtrClosureTheory.pointer_derived_vars_induction)) >>
+  simp[lowerDloadPtrStaticTheory.FINITE_ptr_roots] >>
+  fs[word_kind_closed_def] >>
+  reverse conj_tac >- metis_tac[] >>
+  simp[ptr_roots_def, pointerConfinedDefsTheory.alloca_roots_def] >>
+  metis_tac[basePtrConvergenceOrbitTheory.inst_output_member]
 QED
 
 Theorem o2_lowered_word_kind:
@@ -938,7 +961,94 @@ Theorem o2_walk_src_inv_from_pair_facts:
     ^caller_premises /\ ^pair_runs /\ ^lowered_pair_facts ==>
     ^caller_conclusion
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `run_pipeline_stages _ _ _ _ = _` mp_tac >>
+  simp_tac (srw_ss()) [run_pipeline_stages_def, AllCaseEqs(), PULL_EXISTS] >>
+  ntac 4 (asm_rewrite_tac[] >> simp_tac (srw_ss()) []) >> rpt strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
+  rename1 `run_pipeline_stage _ (PS_MapFunctions [CFP_Simple VP_DretDesugar]) u2 s2 =
+             SOME (u3,s3)` >>
+  drule_all o2_lowered_chain >> strip_tac >>
+  drule_all o2_lowered_src_code >> strip_tac >>
+  drule_all o2_pre_walk_stage_inputs >> strip_tac >>
+  drule_all lowered_source_unit_ok >> strip_tac >>
+  `o1_ctx_shape unit.cu_context` by
+    (irule o1_source_unit_ok_ctx_shape >> fs[]) >>
+  `ALL_DISTINCT (unit_label_namespace unit)` by
+    fs[unit_wf_def, unit_labels_wf_namespace] >>
+  assume_tac (Q.INST [`unit` |-> `unit`] init_ir_supply_inst_ok) >>
+  drule_all scfg_chain >> strip_tac >>
+  drule scfg_inst_count_bound >> rpt (disch_then drule) >> strip_tac >>
+  drule_all o2_pre_walk_stage_code >> strip_tac >>
+  `^(subst [``P : string -> num set`` |-> lowered_pmap] (chain ``u2.cu_context``))` by
+    (mp_tac (CONV_RULE (DEPTH_CONV BETA_CONV) (Q.INST [`P` |-> `^lowered_pmap`, `Wp` |-> `^lowered_w`] probe_facts_chain)) >>
+     CONV_TAC (DEPTH_CONV BETA_CONV) >>
+     RULE_ASSUM_TAC (CONV_RULE (DEPTH_CONV BETA_CONV)) >>
+     disch_then irule >> asm_rewrite_tac[]) >>
+  `!nm. ^lowered_w nm SUBSET ^lowered_pmap nm` by simp[pred_setTheory.SUBSET_DEF] >>
+  `EVERY wf_function unit.cu_context.ctx_functions /\ EVERY wf_function u1.cu_context.ctx_functions` by
+    fs[EVERY_MEM, o1_ctx_shape_def, o1_fn_shape_def, o1_ctx_shape_at_def, o1_fn_shape_at_def] >>
+  `EVERY (\fn. scfg_static fn /\ EVERY no_phis fn.fn_blocks) unit.cu_context.ctx_functions` by
+    (qpat_assum `o1_ctx_shape unit.cu_context` mp_tac >>
+     qpat_assum `EVERY (\fn. fn_defs_reach_uses fn /\ _) unit.cu_context.ctx_functions` mp_tac >>
+     rpt (pop_assum (K ALL_TAC)) >>
+     simp[EVERY_MEM, o1_ctx_shape_def, o1_fn_shape_def, simplifyCfgStaticInterfaceTheory.scfg_static_def,
+          cfgTransformTheory.no_phis_def] >> rpt strip_tac >> res_tac
+     >- (irule simplifyCfgShapeCoreTheory.fn_shape_ok_scfg_shape >> first_assum ACCEPT_TAC)
+     >- (irule simplify_cfg_fn_ok_no_phi >> simp[EVERY_MEM]) >>
+     qpat_x_assum `!i. MEM i (fn_insts fn) ==> i.inst_opcode <> PHI` (qspec_then `inst` mp_tac) >>
+     simp[fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
+  `EVERY no_dret u2.cu_context.ctx_functions` by
+    (qpat_assum `EVERY (\fn. fn_ptr_ok _ fn /\ _) u2.cu_context.ctx_functions` mp_tac >>
+     rpt (pop_assum (K ALL_TAC)) >>
+     simp[EVERY_MEM, dretDesugarDefsTheory.no_dret_def] >> rpt strip_tac >>
+     rename1 `MEM fn u2.cu_context.ctx_functions` >> first_x_assum drule >> strip_tac >>
+     qpat_x_assum `fn_ptr_ok _ fn` (strip_assume_tac o REWRITE_RULE [fn_ptr_ok_def]) >>
+     qpat_x_assum `!i. MEM i (fn_insts fn) ==> _` drule >> gvs[]) >>
+  drule_all_then assume_tac (BETA_RULE o2_pre_inline_restore_geometry) >>
+  mp_tac (Q.INST [`raw` |-> `unit`, `cfg` |-> `u1`, `copied` |-> `u2`, `src` |-> `u3`,
+    `st` |-> `init_ir_supply unit`, `st1` |-> `s1`, `st2` |-> `s2`, `st3` |-> `s3`]
+    (BETA_RULE lowered_unit_witness_decode_windows_pre_inliner)) >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  `EVERY ^universal_windows (functionInlinerContract$reachable_ctx u3.cu_context).ctx_functions` by
+    (qpat_assum `EVERY ^universal_windows u3.cu_context.ctx_functions`
+       (fn th => rpt (pop_assum (K ALL_TAC)) >> mp_tac th) >>
+     simp[functionInlinerContractTheory.reachable_ctx_def, EVERY_MEM, MEM_FILTER] >> metis_tac[]) >>
+  `u3.cu_context = u2.cu_context` by
+    (irule o2_dret_identity >> fs[EVERY_MEM] >> metis_tac[]) >>
+  pop_assum (fn th => RULE_ASSUM_TAC (REWRITE_RULE [GSYM th])) >>
+  drule_all_then assume_tac o2_pre_inline_defs_reach_uses >>
+  drule_then (assume_tac o CONJUNCT1) inliner_shape_context_functions_at >>
+  mp_tac (Q.INST [`P` |-> `^lowered_pmap`, `C` |-> `u3.cu_context`] src_inv_o2_entry) >>
+  impl_tac >- (fs[EVERY_MEM, fmp_free_ctx_def] >> metis_tac[inline_pruned_pre_fmp_syntax_ok]) >> strip_tac >>
+  `inliner_o2_input_memory_ok_at F u3.cu_context vs` by
+    (qpat_assum `inliner_input_memory_ok _ _` (strip_assume_tac o PURE_REWRITE_RULE
+       [inliner_input_memory_ok_def, GSYM ptr_discipline_of_fn_ptr_ok, ptr_discipline_of_run_ok]) >>
+     PURE_REWRITE_TAC [inliner_o2_input_memory_ok_at_def, ptr_discipline_of_run_ok] >>
+     asm_rewrite_tac[] >> qexists_tac `lo` >> asm_rewrite_tac[] >>
+     qexists_tac `^lowered_pmap` >> fs[EVERY_MEM]) >>
+  `inliner_scoped_input_guard u3.cu_context` by
+    (fs[inliner_input_guard_def, inliner_scoped_input_guard_def, EVERY_MEM] >>
+     metis_tac[SIMP_RULE bool_ss [EVERY_MEM]
+       functionInlinerRestoreDisciplineTheory.inl_restore_discipline_no_setfmp]) >>
+  `inliner_stage_inv_at ShapeO2 D u3.cu_context vs` by
+    (rewrite_tac[inliner_stage_inv_at_def] >> asm_rewrite_tac[] >>
+     qexistsl_tac [`^lowered_pmap`,`^lowered_w`] >> fs[EVERY_MEM, inliner_fn_row_def,
+       functionInlinerContractTheory.reachable_ctx_def, fcgReachableContextTheory.reachable_ctx_def]) >>
+  `pre.cu_context = function_inliner_ctx threshold u3.cu_context` by
+    (qpat_x_assum `run_pipeline_stage _ (PS_InlineFunctions _) _ _ = _` mp_tac >>
+     simp[run_pipeline_stage_def] >> strip_tac >> gvs[]) >>
+  `wf_invoke_targets (functionInlinerContract$reachable_ctx pre.cu_context) /\
+   ctx_wf (functionInlinerContract$reachable_ctx pre.cu_context)` by
+    (qspecl_then [`u3.cu_context`, `threshold`, `pre.cu_context`, `^lowered_pmap`,
+                  `^lowered_w`]
+       mp_tac o2_inliner_output_reachable_wf >>
+     impl_tac >- (asm_rewrite_tac[] >> fs[o1_src_inv_parts]) >>
+     simp[]) >>
+  drule_all_then assume_tac o2_walk_inline_stage_inv_remainder >>
+  qspecl_then [`pre`,`fcg_analyze pre.cu_context`,`D`,`vs`] mp_tac
+    (REWRITE_RULE [GSYM inliner_stage_inv_at_f_def] o2_inliner_stage_inv_prune_F) >>
+  impl_tac >- (rpt conj_tac >> FIRST [REFL_TAC, first_assum ACCEPT_TAC]) >>
+  simp[inliner_stage_inv_at_def]
 QED
 
 (* ===== 2. The first path's supplier ===== *)

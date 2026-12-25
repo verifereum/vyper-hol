@@ -549,7 +549,21 @@ Triviality inl_boundary_site_distinct_at:
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C ==>
   site.site_caller <> site.site_callee
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `inl_site_layout _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE bool_ss [inl_site_layout_def, LET_THM]) >>
+  `MEM call (fn_insts site.site_caller)` by
+    (simp[fn_insts_def, fn_insts_blocks_MEM] >>
+     qexists_tac `site.site_block` >>
+     conj_tac >- metis_tac[lookup_block_MEM] >>
+     qpat_x_assum `get_instruction _ _ = SOME call` mp_tac >>
+     simp_tac (srw_ss()) [get_instruction_def, AllCaseEqs()] >> metis_tac[EL_MEM]) >>
+  drule_all inliner_reachable_call_target_external_at >> strip_tac >>
+  `fn_entry_label site.site_callee = SOME site.site_callee.fn_name` by
+    metis_tac[inl_boundary_entry_label_at] >>
+  strip_tac >> fs[] >>
+  Cases_on `site.site_callee.fn_blocks` >>
+  fs[fn_entry_label_def, entry_block_def, fn_labels_def]
 QED
 
 (* TEMPORARILY CHEATED - diagnostic replay, original tactic failed.
@@ -689,7 +703,34 @@ Triviality inl_first_cut_splice_position_at:
   inl_boundary_splice_position site
     (inl_source_point (JointConfig stk PG G tn fn i s oms om hs h)) dst
 Proof
-  cheat
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all inl_boundary_site_distinct_at >> strip_tac >>
+  qhdtm_x_assum `inl_site_boundary_projected`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
+  Cases_on `fs`
+  >- (fs[inl_site_frame_position_def, inl_frame_projection_def] >>
+      qpat_x_assum `if _ then _ else _` mp_tac >> simp[] >>
+      Cases_on `fn = site.site_caller` >> simp[] >>
+      disch_then (MAP_EVERY assume_tac o CONJUNCTS)
+      >- (Cases_on `s.vs_current_bb = site.site_block.bb_label` >>
+          Cases_on `site.site_index < s.vs_inst_idx` >>
+          fs[inl_splice_block_index_def, inl_caller_pc_def, LET_THM]) >>
+      `~(?cf rest. stk = cf::rest /\ cf.cf_fn = site.site_caller /\
+            cf.cf_state.vs_current_bb = site.site_block.bb_label /\
+            cf.cf_state.vs_inst_idx = site.site_index)` by
+        (rpt strip_tac >> gvs[] >>
+         drule_all inl_boundary_saved_not_selected_at >> simp[]) >>
+      simp[inl_splice_block_index_def] >>
+      Cases_on `site.site_callee = fn` >> simp[] >>
+      `site.site_target <> site.site_callee` by
+        (qpat_assum `inl_site_layout _ _ _ _ _ _`
+           (strip_assume_tac o SIMP_RULE bool_ss [inl_site_layout_def, LET_THM]) >>
+         metis_tac[inline_one_site_name, inl_boundary_reachable_lookup_at,
+                   optionTheory.SOME_11]) >>
+      metis_tac[]) >>
+  gvs[inl_site_frame_position_def, inl_saved_frame_projected_def,
+      inl_frame_projection_def, inl_clone_pc_def, inl_splice_block_index_def] >>
+  metis_tac[]
 QED
 
 Triviality inl_first_cut_record_projected_value:
