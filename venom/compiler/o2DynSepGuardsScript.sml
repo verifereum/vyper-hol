@@ -703,7 +703,7 @@ Proof
   impl_tac >- simp[] >> strip_tac >> qexistsl_tac [`n`,`v`] >> fs[]
 QED
 
-Theorem ae_decode_read_shift[local]:
+Theorem ae_decode_read_shift:
   wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ fn_entry_state f s0 /\
   f' = assign_elim_function f /\
   lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
@@ -815,7 +815,7 @@ Proof
   first_assum ACCEPT_TAC
 QED
 
-Theorem ae_revert_forward_shift[local]:
+Theorem ae_revert_forward_shift:
   wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ fn_entry_state f s0 /\
   f' = assign_elim_function f /\
   lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
@@ -1745,7 +1745,7 @@ Proof
   impl_tac >- first_assum ACCEPT_TAC >> fs[]
 QED
 
-Theorem ae_frame_trace_align[local]:
+Theorem ae_frame_trace_align:
   ^ae_frame_trace_align_term
 Proof
   Induct >- simp[dftGasFromListTraceDefsTheory.trace_blocks_zero,frame_visits_def] >>
