@@ -1,15 +1,14 @@
 (*
- * Scratch statements: what the first O2 result reads from the driver at some
- * output fuel.  STATED, NOT PROVED: every Theorem here ends in `cheat`.
+ * What the first O2 result reads from the driver at some output fuel.
  *
  * The counted output fuel is asked by the gas tops alone, which keep
  * o2_run_venom_pipeline_fuel, o2_pipeline_static_write_free and
- * function_inliner_pass_fuel.  Without it no text here runs the pre-walk to
- * the inliner's input.
+ * function_inliner_pass_fuel.
  *)
 Theory o2IdleFwdSomeFuel
 Ancestors
   o2IdleFwdDriver o2DriverOwedRows o2StaticStageLift o1PassContract
+  o2IdleFwdTexts[qualified] o2PipelineStatements[qualified] o2PolicySpec[qualified]
   unitMemInv unitTransformDefs ptrDiscipline lowerDloadDefs immSectionDead
   functionInlinerDefs venomPipelineRunner venomExecSemantics venomState
 
@@ -52,7 +51,23 @@ Theorem o2_run_venom_pipeline_some_fuel_idle_fwd:
              u'.vs_returndata = u.vs_returndata) /\
         ^memory_arm``)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule_then assume_tac o2IdleFwdTextsTheory.run_venom_pipeline_idle_fwd_same >>
+  `?mid mid_supply. run_pipeline_stages rpolicy
+      (TAKE 3 o2_pipeline_spec.ps_pre_walk_stages) unit (init_ir_supply unit) =
+      SOME (mid,mid_supply)` by
+    (qpat_x_assum `run_pipeline_stages rpolicy o2_pipeline_spec.ps_pre_walk_stages _ _ = _`
+       (strip_assume_tac o SIMP_RULE (srw_ss())
+          [o2PolicySpecTheory.o2_pipeline_spec_def, run_pipeline_stages_def, AllCaseEqs()]) >>
+     gvs[o2PolicySpecTheory.o2_pipeline_spec_def, run_pipeline_stages_def,
+         listTheory.TAKE_def]) >>
+  drule_all_then strip_assume_tac o2PipelineStatementsTheory.o2_run_venom_pipeline_fuel >>
+  qexists_tac `vs_in` >> asm_rewrite_tac[] >> gen_tac >> strip_tac >>
+  qpat_x_assum `!D. dead_wf D ==> _` (qspec_then `D` mp_tac) >>
+  asm_simp_tac (srw_ss()) [] >> strip_tac >>
+  conj_tac >- metis_tac[ctx_sim_fuel_imp_ctx_sim] >>
+  conj_tac >- (rpt strip_tac >> first_x_assum drule >> metis_tac[]) >>
+  `LENGTH o2_fn_passes = 60` by EVAL_TAC >> fs[]
 QED
 
 (* The inliner's carry and the label pointer bounds, read off
