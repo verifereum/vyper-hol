@@ -7,6 +7,9 @@
  * Positions count from 0, as in EL k o2_fn_passes.  The walk is taken from a
  * non-static entry; a static entry gets the result from its shadow.  The
  * static half's start at 0 is o2_walk_input_no_label_pointer (o2SeedRowsScratch).
+ *
+ * Owed by name, not typed: o2_stretch_copy_pull_back, the one step from stage
+ * 37 to stage 56 that at_entries asks for.
  *)
 Theory o2CodeEndTransport
 Ancestors
@@ -401,7 +404,8 @@ fun walk_entries out = ``
            (w k).vs_gas_readings (w (SUC k)).vs_gas_readings)``;
 
 (* What the walk asks at those entries: LowerDload's facts at 26 and each
-   later pass's pull-back.  OWED, as proof route of the
+   later pass's pull-back, with one step over the stretch from 37 to 56, in
+   whose middle the two sides are not compared.  OWED, as proof route of the
    driver's conclusion: inst_dload_in_section at 26. *)
 val at_entries = ``
   o1_run_state_ok (w 26) /\ src_inv_of F o2_ptr_ok D (stage 26) (w 26) /\
@@ -409,8 +413,9 @@ val at_entries = ``
     s.vs_code = (w 26).vs_code /\
     s.vs_data_section = (w 26).vs_data_section) (stage 26) (w 26) /\
   LENGTH (w 26).vs_data_section < dimword (:256) DIV 2 /\
-  (!k. 26 < k /\ k < 58 ==>
-       copy_pull_back (stage k) (w k) (stage (SUC k)) (w (SUC k)))``;
+  (!k. (26 < k /\ k < 37 \/ 56 <= k /\ k < 58) ==>
+       copy_pull_back (stage k) (w k) (stage (SUC k)) (w (SUC k))) /\
+  copy_pull_back (stage 37) (w 37) (stage 56) (w 56)``;
 
 (* The bound at the output for a non-static entry vs_out (o1_run_state_ok
    vs_out) and pointers to any label.  A decomposition, not a row: it is the
