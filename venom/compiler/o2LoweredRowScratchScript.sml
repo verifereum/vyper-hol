@@ -369,20 +369,6 @@ Proof
   cheat
 QED
 
-(* One pass, one body.  src_ok filters the input's states and tgt_ok the
-   output's.  The readings are those of mid_fn_rel: the ones of deleted GAS
-   instructions are taken out, and only RemoveUnused deletes one.
-   - 43, 44 and 53 match a target visit with a source visit that has at least
-     its readings, so they need closed;
-   - 44 and 53 read the site facts on the visits in src_ok only.  From the
-     whole-run le_sites_ok: dyn_sep_guard_cut_prefix for dyn_sep, restriction
-     for the other two parts. *)
-Theorem mid_lowered_row_where:
-  ^(where_premises ``p:num``) ==> ^(where_row ``p:num``)
-Proof
-  cheat
-QED
-
 (* mid_lowered_row_where with both filters always true. *)
 Theorem mid_lowered_row:
   ^(conjs (mid_side @ [
@@ -3350,7 +3336,7 @@ Proof
 QED
 
 Triviality mid_lowered_row_where_ordinary:
-  MEM p [40;41;42;46;47;48;49;51;52;54] /\
+  MEM p [39;40;41;42;46;47;48;49;51;52;54] /\
   ^(where_premises ``p:num``) ==> ^(where_row ``p:num``)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -3360,10 +3346,15 @@ Proof
   `mid_fn_rel (\X f u. u = s) (\e. F)
       (stretch_ctx C form (p - 1) g) (stretch_ctx C form p g)
       (form (p - 1) g) (form p g)` by
-    (qpat_assum `MEM p [40;41;42;46;47;48;49;51;52;54]`
+    (qpat_assum `MEM p [39;40;41;42;46;47;48;49;51;52;54]`
        (strip_assume_tac o REWRITE_RULE [MEM]) >>
      gvs[venomPassScheduleTheory.o2_fn_passes_def] >>
      fs[o2_fn_row_djmp_inv_def,o2_fn_row_def]
+     >- (mp_tac (Q.INST [`Guard` |-> `\(X:venom_context) (f:ir_function) (u:venom_state). u = s`]
+         mid_ssa39_fixed_filling) >> simp[o2_fn_row_djmp_inv_def,o2_fn_row_def] >>
+         qpat_assum `!q. _ ==> o1_fn_shape_at ShapeO2 _ _ /\ _`
+           (qspec_then `38` mp_tac) >> simp[] >> strip_tac >>
+         disch_then (fn th => first_assum (ACCEPT_TAC o MP th)))
      >- (mp_tac (Q.INST [`Guard` |-> `\(X:venom_context) (f:ir_function) (u:venom_state). u = s`, `p` |-> `40`, `q` |-> `39`] mid_phi_fixed_filling) >> simp[o2_fn_row_djmp_inv_def,o2_fn_row_def])
      >- (mp_tac (Q.INST [`Guard` |-> `\(X:venom_context) (f:ir_function) (u:venom_state). u = s`] mid_sccp41_fixed_filling) >> simp[o2_fn_row_djmp_inv_def,o2_fn_row_def])
      >- (mp_tac (Q.INST [`Guard` |-> `\(X:venom_context) (f:ir_function) (u:venom_state). u = s`] mid_scfg42_fixed_filling) >> simp[o2_fn_row_djmp_inv_def,o2_fn_row_def])
@@ -3391,10 +3382,17 @@ Proof
              ``X:venom_context`` |-> src_X,
              ``X':venom_context`` |-> ``stretch_ctx C ^form p g``,
              s |-> ``s with vs_gas_readings := rs``] ordinary)` by
-    (qpat_assum `MEM p [40;41;42;46;47;48;49;51;52;54]`
+    (qpat_assum `MEM p [39;40;41;42;46;47;48;49;51;52;54]`
       (strip_assume_tac o REWRITE_RULE [MEM]) >>
      gvs[venomPassScheduleTheory.o2_fn_passes_def] >>
      fs[o2_fn_row_djmp_inv_def,o2_fn_row_def]
+     >- (mp_tac (Q.INST [`f` |-> `form 38 (g:string)`, `f'` |-> `form 39 (g:string)`,
+         `X` |-> `stretch_ctx C form 38 g`, `X'` |-> `stretch_ctx C form 39 g`,
+         `s` |-> `s with vs_gas_readings := rs`, `R` |-> `\h. list_precedes h (g:string) names`]
+         make_ssa_access_pairing) >> simp[o2_fn_row_def] >>
+         qpat_assum `!q. _ ==> o1_fn_shape_at ShapeO2 _ _ /\ _`
+           (qspec_then `38` mp_tac) >> simp[] >> strip_tac >>
+         disch_then (fn th => first_assum (ACCEPT_TAC o MP th)))
      >- (mp_tac (Q.INST [`f` |-> `form 39 (g:string)`, `f'` |-> `form 40 (g:string)`,
          `X` |-> `stretch_ctx C form 39 g`, `X'` |-> `stretch_ctx C form 40 g`,
          `s` |-> `s with vs_gas_readings := rs`, `R` |-> `\h. list_precedes h (g:string) names`]
@@ -3495,6 +3493,171 @@ Proof
   impl_tac >- (RULE_ASSUM_TAC (SIMP_RULE std_ss [BETA_THM,CONJ_COMM]) >>
     asm_simp_tac std_ss [BETA_THM,CONJ_COMM] >>
     rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]
+QED
+
+(* A closed target filter contains the state at the shorter kept-event
+   count. Linking that state back makes the cut's kept-prefix fact usable. *)
+Triviality cut_kept_replay:
+  ^(conjs [closed tgt_ok,
+      linked (replay ``del:string # num -> bool`` ``X:venom_context``
+        ``f:ir_function`` s rs) src_ok tgt_ok,
+      padded_where tgt_ok ``del:string # num -> bool`` ``X:venom_context``
+        ``f:ir_function`` s rs,
+      ``!fuel m v. m <= LENGTH (gas_events_blocks fuel X f s) /\
+         v.vs_gas_readings = DROP m s.vs_gas_readings /\ src_ok v ==>
+         EVERY (\e. ~del e) (TAKE m (gas_events_blocks fuel X f s))``]) ==>
+  ^(conjs [linked (replay nothing ``X:venom_context``
+      ``f:ir_function`` s rs) src_ok tgt_ok,
+      padded_where tgt_ok nothing ``X:venom_context`` ``f:ir_function`` s rs])
+Proof
+  strip_tac >>
+  `!fuel m u. tgt_ok u /\ m <= LENGTH (gas_events_blocks fuel X f s) /\
+       u.vs_gas_readings = DROP m rs ==>
+       EVERY (\e. ~del e) (TAKE m (gas_events_blocks fuel X f s))` by
+    (rpt gen_tac >> strip_tac >>
+     qabbrev_tac `n = LENGTH (FILTER (\e. ~del e)
+       (TAKE m (gas_events_blocks fuel X f s)))` >>
+     `n <= m` by (simp[Abbr `n`,LENGTH_TAKE_EQ] >>
+       metis_tac[rich_listTheory.LENGTH_FILTER_LEQ,LENGTH_TAKE_EQ]) >>
+     `tgt_ok (u with vs_gas_readings := DROP n rs)` by
+       (qpat_assum `!v u. _ ==> tgt_ok v`
+         (qspecl_then [`u with vs_gas_readings := DROP n rs`,`u`] irule) >>
+        simp[LENGTH_DROP] >> decide_tac) >>
+     `src_ok (s with vs_gas_readings := DROP m s.vs_gas_readings)` by
+       (qpat_assum `!v u. _ ==> src_ok v`
+          (qspecl_then [`s with vs_gas_readings := DROP m s.vs_gas_readings`,
+                       `u with vs_gas_readings := DROP n rs`] mp_tac) >>
+        impl_tac >- (simp[] >> qexistsl_tac [`fuel`,`m`] >> simp[Abbr `n`]) >>
+        simp[]) >>
+     qpat_assum `!fuel m v. _ ==> EVERY _ _`
+       (qspecl_then [`fuel`,`m`,`s with vs_gas_readings := DROP m s.vs_gas_readings`]
+          mp_tac) >> simp[]) >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >> fs[LENGTH_TAKE_EQ] >>
+      `EVERY (\e. ~del e) (TAKE m (gas_events_blocks fuel X f s))` by
+        (qpat_assum `!fuel m u. _ ==> EVERY _ _`
+           (qspecl_then [`fuel`,`m`,`u`] mp_tac) >> simp[]) >>
+      `FILTER (\e. ~del e) (TAKE m (gas_events_blocks fuel X f s)) =
+         TAKE m (gas_events_blocks fuel X f s)` by simp[FILTER_EQ_ID] >>
+      qpat_assum `!v u. _ ==> src_ok v` (qspecl_then [`v`,`u`] mp_tac) >>
+      impl_tac >- (simp[] >> qexistsl_tac [`fuel`,`m`] >>
+         simp[FILTER_EQ_ID,LENGTH_TAKE_EQ]) >> simp[]) >>
+  rpt gen_tac >> strip_tac >> fs[LENGTH_TAKE_EQ] >>
+  `EVERY (\e. ~del e) (TAKE m (gas_events_blocks fuel X f s))` by
+    (qpat_assum `!fuel m u. _ ==> EVERY _ _`
+       (qspecl_then [`fuel`,`m`,`u`] mp_tac) >> simp[]) >>
+  `FILTER (\e. ~del e) (TAKE m (gas_events_blocks fuel X f s)) =
+     TAKE m (gas_events_blocks fuel X f s)` by simp[FILTER_EQ_ID] >>
+  `gas_event_pad del (TAKE m (gas_events_blocks fuel X f s)) s.vs_gas_readings rs` by
+    (qpat_assum `!fuel m u. _ ==> gas_event_pad del _ _ _`
+       (qspecl_then [`fuel`,`m`,`u`] mp_tac) >>
+     simp[FILTER_EQ_ID,LENGTH_TAKE_EQ]) >>
+  mp_tac (Q.INST [`d1` |-> `del:string # num -> bool`, `d2` |-> `\e. F`]
+       (Q.ISPECL [`TAKE m (gas_events_blocks fuel X f s)`,
+          `s.vs_gas_readings`,`rs:bytes32 list`] gas_event_pad_cong)) >>
+  fs[EVERY_MEM] >> metis_tac[]
+QED
+
+Triviality mid_lowered_row_where_53:
+  ^(where_premises ``53n``) ==> ^(where_row ``53n``)
+Proof
+  simp[] >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`p` |-> `53`] mid_where_forms) >>
+  impl_tac >- simp[] >>
+  disch_then (qx_choosel_then [`observed`,`sp`,`out`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  `fn_pass_step rpolicy (CFP_CSE 20) observed sp (form 52 g) out /\
+   wf_ssa (form 52 g) /\ EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts (form 52 g))` by
+    fs[venomPassScheduleTheory.o2_fn_passes_def,o2_fn_row_djmp_inv_def,o2_fn_row_def] >>
+  mp_tac cse_cut_input_events_kept >> impl_tac >- (simp[] >> metis_tac[]) >>
+  strip_tac >>
+  mp_tac (Q.INST [`X` |-> `stretch_ctx C form 52 g`, `f` |-> `form 52 (g:string)`,
+      `del` |-> `\e. FST e = g /\ ~?i. MEM i (fn_insts (form 53 g)) /\ i.inst_id = SND e`]
+      cut_kept_replay) >>
+  impl_tac >- (fs[CONJ_COMM] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `^(at_form (lowered_where tgt_ok) ``52n`` ``s with vs_gas_readings := rs``)` by
+    (rpt gen_tac >> strip_tac >>
+     mp_tac (Q.INST [`X` |-> `stretch_ctx C form 52 g`, `f` |-> `form 52 (g:string)`,
+       `ok` |-> `tgt_ok`, `u` |-> `v`] frag_reachable_replay) >>
+     simp[] >> impl_tac >- (fs[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then (qx_choosel_then [`s2`,`w`] strip_assume_tac) >>
+     `src_ok w` by
+       (qpat_x_assum `!v u. _ ==> src_ok v` (qspecl_then [`w`,`v`] irule) >>
+        simp[] >> metis_tac[]) >>
+     `lowered_mem_fact eom (stretch_ctx C form 52 g) fn inst w` by metis_tac[] >>
+     qpat_x_assum `v = w with vs_gas_readings := _`
+       (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+     asm_rewrite_tac[dftContractGasTheory.lowered_mem_fact_gas_readings]) >>
+  mp_tac (Q.INST [`X` |-> `stretch_ctx C form 52 g`, `f` |-> `form 52 (g:string)`]
+      le_sites_replay) >>
+  impl_tac >- (fs[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  strip_tac >>
+  `fn_entry_state (form 52 g) (s with vs_gas_readings := rs) /\
+   fn_entry_state (form 53 g) (s with vs_gas_readings := rs)` by fs[fn_entry_state_def] >>
+  mp_tac (Q.INST [`f` |-> `form 52 (g:string)`, `f'` |-> `form 53 (g:string)`,
+     `X` |-> `stretch_ctx C form 52 g`, `X'` |-> `stretch_ctx C form 53 g`,
+     `s` |-> `s with vs_gas_readings := rs`, `R` |-> `\h. list_precedes h (g:string) names`,
+     `ok` |-> `tgt_ok`] cse_exempt_kept) >>
+  impl_tac >- (fs[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  mp_tac (Q.INST [`f` |-> `form 52 (g:string)`, `f'` |-> `form 53 (g:string)`,
+     `X` |-> `stretch_ctx C form 52 g`, `X'` |-> `stretch_ctx C form 53 g`,
+     `s` |-> `s with vs_gas_readings := rs`, `R` |-> `\h. list_precedes h (g:string) names`,
+     `ok` |-> `tgt_ok`] cse_access_pairing) >>
+  impl_tac >- (fs[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  `!v u. v.vs_gas_readings = u.vs_gas_readings /\ tgt_ok u ==> tgt_ok v` by
+    (rpt strip_tac >> qpat_assum `!v u. tgt_ok u /\ _ ==> tgt_ok v`
+        (qspecl_then [`v`,`u`] mp_tac) >> simp[]) >>
+  mp_tac (Q.INST [`f` |-> `form 52 (g:string)`, `f'` |-> `form 53 (g:string)`,
+    `X` |-> `stretch_ctx C form 52 g`, `X'` |-> `stretch_ctx C form 53 g`,
+    `s` |-> `s with vs_gas_readings := rs`, `s'` |-> `s with vs_gas_readings := rs`,
+    `src_ok` |-> `tgt_ok`, `E` |-> `\v u. v.vs_gas_readings = u.vs_gas_readings`]
+      access_pairing_carries) >>
+  impl_tac >- (fs[] >> rpt conj_tac
+    >- first_assum ACCEPT_TAC >>
+    rpt gen_tac >> strip_tac >>
+    qpat_assum `!fuel' e i u. _ ==> ?fuel d k v. _`
+       (qspecl_then [`fuel'`,`e`,`i`,`u`] mp_tac) >>
+    simp[] >> disch_then (qx_choosel_then [`fuel`,`d`,`k`,`v`] strip_assume_tac) >>
+    qexistsl_tac [`fuel`,`d`,`k`,`v`] >> simp[] >>
+    rpt strip_tac >> fs[] >>
+    rpt strip_tac >> qexistsl_tac [`s2`,`w`] >>
+    asm_rewrite_tac[] >> simp[venom_state_component_equality]) >> strip_tac >>
+  mp_tac (Q.INST [`f` |-> `form 52 (g:string)`, `f'` |-> `form 53 (g:string)`,
+    `X` |-> `stretch_ctx C form 52 g`, `X'` |-> `stretch_ctx C form 53 g`,
+    `s` |-> `s with vs_gas_readings := rs`, `s'` |-> `s with vs_gas_readings := rs`,
+    `src_ok` |-> `tgt_ok`, `E` |-> `\v u. v.vs_gas_readings = u.vs_gas_readings`,
+    `R` |-> `\h. list_precedes h (g:string) names`] paired_lowered_row) >>
+  impl_tac >- (fs[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]
+QED
+
+(* One pass, one body.  src_ok filters the input's states and tgt_ok the
+   output's.  The readings are those of mid_fn_rel: the ones of deleted GAS
+   instructions are taken out, and only RemoveUnused deletes one.
+   - 43, 44 and 53 match a target visit with a source visit that has at least
+     its readings, so they need closed;
+   - 44 and 53 read the site facts on the visits in src_ok only.  From the
+     whole-run le_sites_ok: dyn_sep_guard_cut_prefix for dyn_sep, restriction
+     for the other two parts. *)
+Theorem mid_lowered_row_where:
+  ^(where_premises ``p:num``) ==> ^(where_row ``p:num``)
+Proof
+  Cases_on `p = 43` >- (pop_assum SUBST_ALL_TAC >> ACCEPT_TAC mid_lowered_row_where_43) >>
+  Cases_on `p = 44` >- (pop_assum SUBST_ALL_TAC >> ACCEPT_TAC le_lowered_row_where) >>
+  Cases_on `p = 53` >- (pop_assum SUBST_ALL_TAC >> ACCEPT_TAC mid_lowered_row_where_53) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `MEM p [45;50;55]`
+  >- (mp_tac mid_lowered_row_where_ru >> impl_tac >- asm_rewrite_tac[] >> simp[]) >>
+  `MEM p (GENLIST (\n. n + 39) 17)` by
+    (simp[MEM_GENLIST] >> qexists_tac `p - 39` >> decide_tac) >>
+  `GENLIST (\n. n + 39) 17 =
+     [39;40;41;42;43;44;45;46;47;48;49;50;51;52;53;54;55]` by EVAL_TAC >>
+  `MEM p [39;40;41;42;46;47;48;49;51;52;54]` by
+    (qpat_assum `GENLIST _ 17 = _` (fn th =>
+       qpat_assum `MEM p (GENLIST _ 17)`
+         (strip_assume_tac o REWRITE_RULE [th,MEM])) >>
+     gvs[]) >>
+  mp_tac mid_lowered_row_where_ordinary >> impl_tac >- asm_rewrite_tac[] >> simp[]
 QED
 
 (* ===== Position 56 ===== *)
