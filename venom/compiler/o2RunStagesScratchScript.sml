@@ -1133,8 +1133,73 @@ Theorem gas_events_block_aligned:
   (!u v. Rs u v ==> (v.vs_halted <=> u.vs_halted) /\ (u.vs_halted ==> Rf u v)) ==>
   !s t. Rs s t ==> ^(blk_events ``bb:basic_block`` ``bb':basic_block`` ``s:venom_state`` ``t:venom_state``)
 Proof
-  cheat
+  strip_tac >> gen_tac >>
+  measureInduct_on `LENGTH bb.bb_instructions - s.vs_inst_idx` >>
+  rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
+  `LENGTH bb.bb_instructions = LENGTH bb'.bb_instructions /\
+   t.vs_inst_idx = s.vs_inst_idx` by metis_tac[LIST_REL_LENGTH] >>
+  Cases_on `get_instruction bb s.vs_inst_idx`
+  >- (`get_instruction bb' t.vs_inst_idx = NONE` by fs[get_instruction_def] >>
+      qexists_tac `[]` >>
+      pure_once_rewrite_tac[gas_events_block_def,exec_block_def] >> simp[]) >>
+  rename1 `get_instruction bb s.vs_inst_idx = SOME i` >>
+  `s.vs_inst_idx < LENGTH bb.bb_instructions` by fs[get_instruction_def,AllCaseEqs()] >>
+  `?j. get_instruction bb' t.vs_inst_idx = SOME j /\ A i j` by
+    (fs[get_instruction_def,LIST_REL_EL_EQN] >> metis_tac[]) >>
+  qpat_x_assum `!i i' u v. _` (qspecl_then [`i`,`j`,`s`,`t`] mp_tac) >>
+  simp[] >> disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
+  Cases_on `step_inst fuel ctx i s`
+  >- suspend "ok"
+  >- suspend "halt"
+  >- suspend "abort"
+  >- suspend "intret"
+  >> suspend "error"
 QED
+
+Resume gas_events_block_aligned[ok]:
+  gvs[] >> rename1 `step_inst fuel ctx i s = OK u` >>
+  rename1 `step_inst fuel ctx j t = OK v` >>
+  Cases_on `is_terminator i.inst_opcode`
+  >- (qexists_tac `[]` >>
+      pure_once_rewrite_tac[gas_events_block_def,exec_block_def] >> simp[] >>
+      `v.vs_halted = u.vs_halted /\ (u.vs_halted ==> Rf u v)` by metis_tac[] >>
+      Cases_on `u.vs_halted` >> simp[]) >>
+  `Rs (u with vs_inst_idx := SUC s.vs_inst_idx)
+      (v with vs_inst_idx := SUC t.vs_inst_idx)` by metis_tac[] >>
+  qpat_x_assum `!y. _ ==> !s''. _` (qspec_then `SUC s.vs_inst_idx` mp_tac) >>
+  impl_tac >- decide_tac >>
+  disch_then (qspec_then `u with vs_inst_idx := SUC s.vs_inst_idx` mp_tac) >> simp[] >>
+  disch_then (qspec_then `v with vs_inst_idx := SUC t.vs_inst_idx` mp_tac) >> simp[] >> strip_tac >>
+  qexists_tac `extra` >>
+  pure_once_rewrite_tac[gas_events_block_def,exec_block_def] >> simp[]
+QED
+
+Resume gas_events_block_aligned[halt]:
+  gvs[] >> qexists_tac `[]` >>
+  pure_once_rewrite_tac[gas_events_block_def,exec_block_def] >> simp[]
+QED
+
+Resume gas_events_block_aligned[intret]:
+  gvs[] >> qexists_tac `[]` >>
+  pure_once_rewrite_tac[gas_events_block_def,exec_block_def] >> simp[]
+QED
+
+Resume gas_events_block_aligned[abort]:
+  pure_once_rewrite_tac[gas_events_block_def,exec_block_def] >> simp[] >>
+  qexists_tac `extra ++ (case step_inst fuel ctx j t of
+    OK u => if is_terminator j.inst_opcode then [] else
+      gas_events_block fuel ctx owner bb' (u with vs_inst_idx := SUC t.vs_inst_idx)
+    | _ => [])` >> simp[APPEND_ASSOC]
+QED
+
+Resume gas_events_block_aligned[error]:
+  pure_once_rewrite_tac[gas_events_block_def,exec_block_def] >> simp[] >>
+  qexists_tac `extra ++ (case step_inst fuel ctx j t of
+    OK u => if is_terminator j.inst_opcode then [] else
+      gas_events_block fuel ctx owner bb' (u with vs_inst_idx := SUC t.vs_inst_idx)
+    | _ => [])` >> simp[APPEND_ASSOC]
+QED
+Finalise gas_events_block_aligned
 
 (* Blocks to the function, the source fn run under ctx and the target fn'
    under ctx': blocks paired by BR under the same labels, whose PHIs take
@@ -1334,12 +1399,72 @@ Proof
   cheat
 QED
 
+Theorem sccp_counted_opcode[local]:
+  ((sccp_inst st i).inst_opcode = DLOAD <=> i.inst_opcode = DLOAD) /\
+  ((sccp_inst st i).inst_opcode = DALLOCA <=> i.inst_opcode = DALLOCA)
+Proof
+  simp[sccpDefsTheory.sccp_inst_def, LET_THM] >> IF_CASES_TAC >> simp[] >>
+  BasicProvers.every_case_tac >> gvs[passSharedDefsTheory.mk_nop_inst_def]
+QED
+
+Theorem sccp_block_counted_ops[local]:
+  op = DLOAD \/ op = DALLOCA ==>
+  MAP (\i. i.inst_opcode = op) (sccp_transform_block fn bb).bb_instructions =
+  MAP (\i. i.inst_opcode = op) bb.bb_instructions
+Proof
+  strip_tac >> simp[LIST_EQ_REWRITE, sccp_transform_block_def,
+    sccpProofsBaseTheory.sccp_bt_length, EL_MAP, sccpProofsBaseTheory.sccp_bt_el] >> rw[] >> simp[sccp_counted_opcode]
+QED
+
+Theorem sccp_fn_counted_ops[local]:
+  sccp_function fn = SOME fn' /\ (op = DLOAD \/ op = DALLOCA) ==>
+  MAP (\i. i.inst_opcode = op) (fn_insts fn') =
+  MAP (\i. i.inst_opcode = op) (fn_insts fn)
+Proof
+  strip_tac >>
+  `fn'.fn_blocks = MAP (sccp_transform_block fn) fn.fn_blocks` by
+    (mp_tac (Q.SPEC `fn` sccp_fn_blocks) >> simp[sccp_fn_def]) >>
+  simp[fn_insts_def] >> qspec_tac (`fn.fn_blocks`,`bbs`) >>
+  Induct >> simp[fn_insts_blocks_def, sccp_block_counted_ops]
+QED
+
+Theorem sccp_fn_counts[local]:
+  sccp_function fn = SOME fn' ==>
+  (EXISTS (\i. i.inst_opcode = DALLOCA) (fn_insts fn') <=>
+   EXISTS (\i. i.inst_opcode = DALLOCA) (fn_insts fn)) /\
+  LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts fn')) =
+  LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts fn))
+Proof
+  strip_tac >> conj_tac
+  >- (drule sccp_fn_counted_ops >> disch_then (qspec_then `DALLOCA` mp_tac) >> simp[] >>
+      disch_then (mp_tac o AP_TERM ``MEM T``) >> simp[MEM_MAP, EXISTS_MEM, CONJ_COMM]) >>
+  drule sccp_fn_counted_ops >> disch_then (qspec_then `DLOAD` mp_tac) >> simp[] >>
+  disch_then (mp_tac o AP_TERM ``\xs. LENGTH (FILTER I xs)``) >>
+  simp[rich_listTheory.FILTER_MAP, combinTheory.o_DEF]
+QED
+
+Theorem sccp_ctx_counts[local]:
+  !fs gs. LIST_REL (\f g. sccp_function f = SOME g) fs gs ==>
+  (EXISTS (\f. EXISTS (\i. i.inst_opcode = DALLOCA) (fn_insts f)) gs <=>
+   EXISTS (\f. EXISTS (\i. i.inst_opcode = DALLOCA) (fn_insts f)) fs) /\
+  SUM (MAP (\f. LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts f))) gs) =
+  SUM (MAP (\f. LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts f))) fs)
+Proof
+  Induct >> Cases_on `gs` >> simp[] >> rpt gen_tac >> strip_tac >>
+  drule sccp_fn_counts >> strip_tac >> res_tac >> simp[]
+QED
+
 Theorem sccp_no_new_dalloca:
   ctx_pass_stage rpolicy (CFP_Simple VP_SCCP) view C C' ==>
   (ctx_has_dalloca C' ==> ctx_has_dalloca C) /\
   ctx_dload_count C' <= ctx_dload_count C
 Proof
-  cheat
+  strip_tac >>
+  `LIST_REL (\f g. sccp_function f = SOME g) C.ctx_functions C'.ctx_functions` by
+    (fs[ctx_pass_stage_def] >> irule LIST_REL_mono >> goal_assum (drule_at Any) >>
+     rpt gen_tac >> strip_tac >> gvs[fn_pass_step_def, venomPassDispatcherTheory.execute_configured_fn_pass_def,
+       venomPassDispatcherTheory.fn_pass_output_def, AllCaseEqs()]) >>
+  drule sccp_ctx_counts >> simp[ctx_has_dalloca_def, lowerDloadDefsTheory.ctx_dload_count_def]
 QED
 
 Theorem sccp_pass_step_function:
