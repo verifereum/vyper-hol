@@ -34,7 +34,7 @@ Proof
   simp[active_inst_def]
 QED
 
-Theorem step_gas_replay[local]:
+Theorem step_gas_replay:
   ~(?err. step_inst k ctx i s = Error err) ==>
   gas_count_suffix (gas_count_step k ctx i s) s (step_inst k ctx i s) /\
   !ys. gas_prefix (gas_count_step k ctx i s) ys =
@@ -50,7 +50,7 @@ Proof
     remove_unused_step_successful_prefix_threshold) >> simp[] >> metis_tac[]
 QED
 
-Theorem step_ok_gas_replay[local]:
+Theorem step_ok_gas_replay:
   step_inst k ctx i s = OK t ==>
   t.vs_gas_readings = DROP (gas_count_step k ctx i s) s.vs_gas_readings /\
   !ys. gas_prefix (gas_count_step k ctx i s) ys =

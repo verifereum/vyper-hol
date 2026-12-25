@@ -32,6 +32,7 @@ Ancestors
   venomExecSemantics venomState
   venomInst fcgDefs fcgAnalysisProps fcgPostorder fnPlanPlaceDfsBlock
   venomExecProps venomRetProps rich_list stackPlanGen fragExec finalizerContract
+  codeJumpMap
 
 val _ = Parse.hide "cp";
 
@@ -73,6 +74,46 @@ Proof
   metis_tac[codegen_entry_layout_fields]
 QED
 
+Theorem codegen_entry_blocks_sim_at:
+  !sh lo o2pc fuel cp rpolicy unit prog Inv vs as fe tail lbl.
+    code_jump_map_ok prog lo o2pc /\
+    generate_context_plan unit.cu_context = SOME cp /\
+    codegen_assembly rpolicy unit = SOME prog /\ unit_shape_ok_at sh unit /\
+    codegen_context_obligations Inv unit.cu_context cp /\
+    codegen_asm_entry_rel_reloc lo cp prog vs as /\
+    unit.cu_context.ctx_functions = fe :: tail /\
+    unit.cu_context.ctx_entry = SOME fe.fn_name /\
+    get_params (HD fe.fn_blocks).bb_instructions = [] /\
+    fn_entry_label fe = SOME lbl /\ reachability_closed Inv unit.cu_context /\
+    fn_entry_inv Inv unit.cu_context fe
+      (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) ==>
+    (!vs'. run_blocks fuel unit.cu_context fe
+      (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) = Halt vs' ==>
+      ?n as'. asm_steps lo o2pc prog n as = AsmHalt as' /\ venom_asm_terminal_rel vs' as') /\
+    (!a vs'. run_blocks fuel unit.cu_context fe
+      (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) = Abort a vs' ==>
+      ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as') \/
+        (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as')) /\ venom_asm_terminal_rel vs' as')
+Proof
+  rpt gen_tac >> rewrite_tac[codegen_asm_entry_rel_reloc_def] >> strip_tac >>
+  `?r rs. cp.cp_regions = r :: rs /\
+    asm_block_at prog as.as_pc (execute_plan cp.cp_initial_fmp r.sr_plan)`
+    by metis_tac[codegen_entry_layout_fields] >>
+  `fn_entry_state_rel cp fe
+    (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) as 0w []`
+    by metis_tac[codegen_entry_fn_state_rel_fields] >>
+  `MEM fe.fn_name (fcg_analyze unit.cu_context).fcg_reachable`
+    by (irule codegen_entry_reachable >> fs[codegen_context_obligations_def]) >>
+  mp_tac codegen_invoke_targets_retpc_at >> (impl_tac >- simp[]) >> strip_tac >>
+  mp_tac (Q.SPECL [`sh`, `fuel`, `rpolicy`, `unit`, `cp`, `prog`,
+    `unit.cu_context`, `lo`, `o2pc`, `0`, `r`, `fe`,
+    `vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>`,
+    `as`, `Inv`, `0w`, `0`, `[]`] venomToAsmPropsTheory.gen_fn_simulation_reloc) >>
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+    simp[fn_has_retpc_def]) >>
+  simp[]
+QED
+
 Theorem codegen_entry_blocks_sim:
   !fuel cp rpolicy unit prog Inv vs as fe tail lbl.
     generate_context_plan unit.cu_context = SOME cp /\
@@ -96,24 +137,14 @@ Theorem codegen_entry_blocks_sim:
         (build_offset_to_pc prog) prog n as = AsmFault as')) /\ venom_asm_terminal_rel vs' as')
 Proof
   rpt gen_tac >> strip_tac >>
-  `?r rs. cp.cp_regions = r :: rs /\
-    asm_block_at prog as.as_pc (execute_plan cp.cp_initial_fmp r.sr_plan)`
-    by metis_tac[codegen_entry_layout] >>
-  `fn_entry_state_rel cp fe
-    (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) as 0w []`
-    by metis_tac[codegen_asm_entry_fn_state_rel] >>
-  `MEM fe.fn_name (fcg_analyze unit.cu_context).fcg_reachable`
-    by (irule codegen_entry_reachable >>
-        gvs[unit_shape_ok_def, entry_fn_first_def, codegen_context_obligations_def]) >>
-  mp_tac codegen_invoke_targets_retpc >> (impl_tac >- simp[]) >> strip_tac >>
-  mp_tac (Q.INST [`i` |-> `0`, `ctx` |-> `unit.cu_context`,
-    `lo` |-> `SND (compute_label_offsets prog)`, `o2pc` |-> `build_offset_to_pc prog`,
-    `ra` |-> `0w`, `pc_ret` |-> `0`, `rest` |-> `[]`, `fn` |-> `fe`,
-    `vs` |-> `vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>`]
-    (SPEC_ALL venomToAsmPropsTheory.gen_fn_simulation)) >>
-  simp[fn_has_retpc_def] >>
-  impl_tac >- (gvs[codegen_asm_entry_rel_def, fn_has_retpc_def] >> metis_tac[]) >>
-  metis_tac[]
+  mp_tac (Q.SPECL [`ShapeO1`, `SND (compute_label_offsets prog)`,
+    `build_offset_to_pc prog`, `fuel`, `cp`, `rpolicy`, `unit`, `prog`,
+    `Inv`, `vs`, `as`, `fe`, `tail`, `lbl`] codegen_entry_blocks_sim_at) >>
+  `unit.cu_context.ctx_entry = SOME fe.fn_name`
+    by fs[unit_shape_ok_def, entry_fn_first_def] >>
+  `asm_symbols_ok prog` by metis_tac[codegen_assembly_symbols_ok] >>
+  fs[codegen_asm_entry_rel_def, codegen_asm_entry_rel_reloc_def,
+     code_jump_map_ok_at_assembly_offsets]
 QED
 
 Theorem codegen_entry_asm_sim_state:
