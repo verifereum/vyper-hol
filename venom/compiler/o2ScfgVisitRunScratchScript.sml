@@ -5,6 +5,7 @@
  *)
 Theory o2ScfgVisitRunScratch
 Ancestors
+  lowerDloadPtrTerminal contextCodegenRel codegenRel memLocDefs
   o2RunStagesScratch o2DynSepTransport o2HistoryTraceBridge
   frameExecutionHistory o1ContractSimplifyCfgSrcFrame
   o2RunAssignElimCarry ptrDiscipline decodeStopReach stateFrame
@@ -134,7 +135,17 @@ Theorem scfg_run_pair_ptr_state_ok:
   ptr_state_ok lo G tn f i s ==>
   ptr_state_ok lo G' tn' f' i' s'
 Proof
-  cheat
+  strip_tac >> drule scfg_run_pair_revert_forward >> disch_tac >>
+  fs[scfg_run_pair_def, ptr_state_ok_def] >> gvs[] >>
+  Cases_on `i' = i`
+  >- metis_tac[scfg_access_ok_transport, scfg_taint_ok_transport] >>
+  fs[scfg_inst_agree_def] >>
+  simp[access_ok_def, source_memory_write_ranges_def,
+       source_memory_read_ranges_def, mem_write_ops_def, mem_read_ops_def,
+       taint_ok_def] >>
+  fs[taint_ok_def] >> rpt strip_tac >> Cases_on `op` >>
+  gvs[op_taint_def] >> rename1 `MEM (Var v) _` >>
+  first_x_assum (qspec_then `Var v` mp_tac) >> simp[op_taint_def] >> metis_tac[]
 QED
 
 (* The partner is an ASSIGN and the execution frames are equal, so neither
@@ -143,7 +154,10 @@ Theorem scfg_run_partner_ptr_state_alloc_bound:
   scfg_run_partner stk PG G tn f i s stk' PG' G' tn' f' i' s' ==>
   ptr_state_ok lo G' tn' f' i' s' /\ alloc_bound_ok s s'
 Proof
-  cheat
+  simp[scfg_run_partner_def, ptr_state_ok_def] >> strip_tac >>
+  simp[dload_terminal_assign_access, dload_terminal_assign_taint] >>
+  fs[execution_frame_def, venom_state_component_equality, alloc_bound_ok_def,
+     allocas_from_def, allocas_below_fmp_def] >> metis_tac[]
 QED
 
 (* ===== The landed visit chain, widened by the pair ===== *)

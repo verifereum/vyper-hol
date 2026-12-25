@@ -12,6 +12,8 @@
  *)
 Theory o2CutStageScratch
 Ancestors
+  o2ScfgVisitRunScratch decodeStopReach ptrSafeRun o1ContractSimplifyCfgSrcFrame
+  contextCodegenRel venomWf
   o2CutFilterScratch o2GasTopConsumerScratch o2RunStagesScratch
   o2PrefixStageFold o2StretchStageFold o2ConcretizeCutScratch
   o2FmpCutFormScratch o2DseStale o2PtrRow o2PassContract o1PassContract
@@ -588,6 +590,27 @@ Theorem scfg_cut_pair:
   MEM j [6; 12; 22:num] ==> ^(cut_pair scfg_run_stage ``scfg_run_frame``)
 Proof
   cheat
+QED
+
+Theorem scfg_cut_boundary:
+  ^(let val (rows, rest) = dest_imp (concl (SPEC_ALL scfg_cut_pair))
+        val (hyps, pair) = dest_imp rest
+    in mk_imp (rows, mk_imp (hyps, hd (strip_conj pair))) end)
+Proof
+  disch_then kall_tac >> disch_then (strip_assume_tac o CONJUNCT1) >>
+  simp[boundary_run_ok_where_def, scfg_run_frame_def] >>
+  rpt strip_tac
+  >- metis_tac[scfg_run_pair_ptr_state_ok]
+  >- (drule frame_reachable_while_unrestricted >> strip_tac >>
+      drule frame_reachable_functions_member >> strip_tac >>
+      drule scfg_frame_reachable_active >> strip_tac >>
+      rename1 `active_inst g ins u` >>
+      `fn_inst_wf g` by
+        fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM] >>
+      `inst_wf ins` by
+        (fs[active_inst_def, fn_inst_wf_def] >> metis_tac[EL_MEM]) >>
+      drule_all scfg_run_pair_fields >> simp[]) >>
+  metis_tac[scfg_run_partner_ptr_state_alloc_bound]
 QED
 
 (* The relation is the one m2v_run_stage's proof runs over, read off
