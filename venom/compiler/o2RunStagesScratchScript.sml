@@ -1350,8 +1350,9 @@ QED
 (* MakeSSA at positions 2, 10.
    - make_ssa_precondition: R7, R5, R6 at 9; at 1, R7, R5 and R2 (no PHI)
      make its PHI conjuncts vacuous;
-   - ctx_invoke_param_arity_ok: the consumer's antecedent, owed by the
-     driver;
+   - ctx_invoke_param_arity_ok: o2_walk_invoke_param_arity in
+     o2CodeRowsScratch, at both positions, from the walk's input, where
+     inliner_shape_invoke_param_arity gives it;
    - make_ssa_retained_phis_non_degenerate at 9: owed, MakeSSA's
      non-degeneracy row (2026-12-19 walk row ruling, item 7); at 1 it
      follows from R2. *)
