@@ -454,7 +454,23 @@ Proof
   disj2_tac >> irule supply_frame_split_next >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - restated over terminator_labels_ok; this proof fails there.
+Theorem supply_frame_body_terminator_step:
+  wf_function fn /\ fn_inst_wf fn /\
+  EVERY terminator_labels_ok (fn_insts fn) /\
+  supply_frame_body C fn fn' s pred target split repls s0 inst' v /\
+  is_terminator inst'.inst_opcode /\ step_inst fuel C inst' v = OK w ==>
+  ?bb inst a u.
+    MEM bb fn.fn_blocks /\ frame_reach C fn s0 inst a /\
+    active_inst fn inst a /\ a.vs_current_bb = bb.bb_label /\
+    supply_state_agree fn a v /\ is_terminator inst.inst_opcode /\
+    step_inst fuel C inst a = OK u /\ supply_state_agree fn u w /\
+    (~u.vs_halted ==>
+      w.vs_current_bb =
+        (if bb.bb_label = pred.bb_label /\
+            (inst.inst_opcode = JMP \/ inst.inst_opcode = JNZ) /\
+            u.vs_current_bb = target.bb_label
+         then split.bb_label else u.vs_current_bb) /\
+      w.vs_inst_idx = u.vs_inst_idx /\ w.vs_prev_bb = u.vs_prev_bb)
 Proof
   strip_tac >>
   qpat_x_assum `supply_frame_body _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
@@ -482,32 +498,11 @@ Proof
      (step_inst fuel C (EL v.vs_inst_idx bb.bb_instructions) a)
      (step_inst fuel C inst' v)` by
     (qpat_x_assum `inst' = _` (fn th => rewrite_tac[th]) >>
-     irule supply_block_image_step_terminator >> simp[]) >>
+     irule supply_block_image_step_terminator >> fs[terminator_labels_ok_def]) >>
   Cases_on `step_inst fuel C (EL v.vs_inst_idx bb.bb_instructions) a` >>
   gvs[stateEquivTheory.lift_result_def] >>
   rename1 `step_inst fuel C (EL v.vs_inst_idx bb.bb_instructions) a = OK u` >>
   qexistsl [`bb`, `EL v.vs_inst_idx bb.bb_instructions`, `a`, `u`] >> simp[]
-QED
-*)
-Theorem supply_frame_body_terminator_step:
-  wf_function fn /\ fn_inst_wf fn /\
-  EVERY terminator_labels_ok (fn_insts fn) /\
-  supply_frame_body C fn fn' s pred target split repls s0 inst' v /\
-  is_terminator inst'.inst_opcode /\ step_inst fuel C inst' v = OK w ==>
-  ?bb inst a u.
-    MEM bb fn.fn_blocks /\ frame_reach C fn s0 inst a /\
-    active_inst fn inst a /\ a.vs_current_bb = bb.bb_label /\
-    supply_state_agree fn a v /\ is_terminator inst.inst_opcode /\
-    step_inst fuel C inst a = OK u /\ supply_state_agree fn u w /\
-    (~u.vs_halted ==>
-      w.vs_current_bb =
-        (if bb.bb_label = pred.bb_label /\
-            (inst.inst_opcode = JMP \/ inst.inst_opcode = JNZ) /\
-            u.vs_current_bb = target.bb_label
-         then split.bb_label else u.vs_current_bb) /\
-      w.vs_inst_idx = u.vs_inst_idx /\ w.vs_prev_bb = u.vs_prev_bb)
-Proof
-  cheat
 QED
 
 Theorem supply_prefix_exit_pair:
@@ -1073,19 +1068,6 @@ Proof
   simp[unitMemInvTheory.inst_mem_ranges_def]
 QED
 
-(* TEMPORARILY CHEATED - restated over terminator_labels_ok; this proof fails there.
-Proof
-  strip_tac >>
-  `!old new. is_terminator (EL i bb.bb_instructions).inst_opcode ==>
-    subst_label_inst old new (EL i bb.bb_instructions) = EL i bb.bb_instructions` by
-    metis_tac[supply_subst_label_nonjump_terminator, listTheory.MEM] >>
-  simp[supply_block_image_def] >> rpt IF_CASES_TAC >>
-  simp[supply_update_phis_index, supply_subst_terminator_index,
-       cfgTransformTheory.subst_label_terminator_def, listTheory.EL_MAP] >>
-  Cases_on `is_terminator (EL i bb.bb_instructions).inst_opcode` >>
-  gvs[]
-QED
-*)
 Theorem supply_block_image_index_unchanged_terminator_labels:
   i < LENGTH bb.bb_instructions /\
   terminator_labels_ok (EL i bb.bb_instructions) /\
@@ -1093,7 +1075,16 @@ Theorem supply_block_image_index_unchanged_terminator_labels:
   EL i (supply_block_image pred target split repls bb).bb_instructions =
     EL i bb.bb_instructions
 Proof
-  cheat
+  strip_tac >>
+  `!old new. is_terminator (EL i bb.bb_instructions).inst_opcode ==>
+    subst_label_inst old new (EL i bb.bb_instructions) = EL i bb.bb_instructions` by
+    (fs[terminator_labels_ok_def] >>
+     metis_tac[supply_subst_label_nonjump_terminator]) >>
+  simp[supply_block_image_def] >> rpt IF_CASES_TAC >>
+  simp[supply_update_phis_index, supply_subst_terminator_index,
+       cfgTransformTheory.subst_label_terminator_def, listTheory.EL_MAP] >>
+  Cases_on `is_terminator (EL i bb.bb_instructions).inst_opcode` >>
+  gvs[]
 QED
 
 Theorem supply_block_image_index_unchanged:
@@ -1691,18 +1682,38 @@ Proof
   disch_then (qspecl_then [`s`,`f`,`t`,`g`] mp_tac) >> simp[] >> metis_tac[]
 QED
 
-(* PLACEHOLDER.  Route: the proof of supply_round_semantics below, over
-   supply_round_rule_relation at terminator_labels_ok. *)
 Theorem supply_round_semantics_terminator_labels:
   supply_norm_inv s fn /\ EVERY terminator_labels_ok (fn_insts fn) /\
   cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   supply_norm_inv s' fn' /\ EVERY terminator_labels_ok (fn_insts fn') /\
   fn_entry_label fn' = fn_entry_label fn /\ fn_bisim fn fn' /\ frame_sim L C C fn fn'
 Proof
-  cheat
+  mp_tac (Q.INST [`rule_ok` |-> `\f. EVERY terminator_labels_ok (fn_insts f)`,
+    `R` |-> `\f g. fn_entry_label g = fn_entry_label f /\
+    fn_bisim f g /\ frame_sim L C C f g`] supply_round_rule_relation) >>
+  BETA_TAC >> impl_tac
+  >- (rpt conj_tac
+      >- metis_tac[insert_split_supply_terminator_labels_ok]
+      >- metis_tac[supply_fn_bisim_refl, supply_frame_sim_refl, supply_norm_inv_projections]
+      >- metis_tac[supply_fn_bisim_trans, supply_frame_sim_trans] >>
+      rpt strip_tac >> drule supply_norm_inv_projections >> strip_tac >>
+      rename1 `insert_split_supply s f pred target = (g,t)` >>
+      `f.fn_blocks <> []` by (Cases_on `f.fn_blocks` >> gvs[]) >>
+      `MEM pred (block_preds f target.bb_label)` by
+        (simp[cfgTransformTheory.block_preds_def, listTheory.MEM_FILTER] >>
+         metis_tac[fn_cfg_edge_member_label, wf_function_def]) >>
+      `ctx_bisim C C` by
+        (simp[ctx_bisim_def] >> metis_tac[supply_run_blocks_frame_refl]) >>
+      metis_tac[insert_split_supply_fn_bisim, insert_split_supply_frame_sim,
+                insert_split_supply_entry]) >>
+  metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - restated over terminator_labels_ok; this proof fails there.
+Theorem supply_round_semantics:
+  supply_norm_inv s fn /\ EVERY label_positions_ok (fn_insts fn) /\
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
+  supply_norm_inv s' fn' /\ EVERY label_positions_ok (fn_insts fn') /\
+  fn_entry_label fn' = fn_entry_label fn /\ fn_bisim fn fn' /\ frame_sim L C C fn fn'
 Proof
   mp_tac (Q.INST [`R` |-> `\f g. fn_entry_label g = fn_entry_label f /\
     fn_bisim f g /\ frame_sim L C C f g`] supply_round_relation) >>
@@ -1718,18 +1729,10 @@ Proof
          metis_tac[fn_cfg_edge_member_label, wf_function_def]) >>
       `ctx_bisim C C` by
         (simp[ctx_bisim_def] >> metis_tac[supply_run_blocks_frame_refl]) >>
+      drule every_label_positions_ok_terminator_labels_ok >> strip_tac >>
       metis_tac[insert_split_supply_fn_bisim, insert_split_supply_frame_sim,
                 insert_split_supply_entry]) >>
   metis_tac[]
-QED
-*)
-Theorem supply_round_semantics:
-  supply_norm_inv s fn /\ EVERY label_positions_ok (fn_insts fn) /\
-  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
-  supply_norm_inv s' fn' /\ EVERY label_positions_ok (fn_insts fn') /\
-  fn_entry_label fn' = fn_entry_label fn /\ fn_bisim fn fn' /\ frame_sim L C C fn fn'
-Proof
-  cheat
 QED
 
 (* supply_iter_relation over any function rule every split keeps. *)
@@ -1797,11 +1800,16 @@ Proof
   gvs[cfg_norm_iter_supply_def]
 QED
 
-(* TEMPORARILY CHEATED - restated over terminator_labels_ok; this proof fails there.
+Theorem supply_iter_semantics:
+  !n s fn fn' s' rels.
+  supply_norm_inv s fn /\ EVERY terminator_labels_ok (fn_insts fn) /\
+  cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
+  fn_bisim fn fn' /\ frame_sim L C C fn fn'
 Proof
-  mp_tac (Q.INST [`R` |-> `\f g. fn_entry_label g = fn_entry_label f /\
+  mp_tac (Q.INST [`rule_ok` |-> `\f. EVERY terminator_labels_ok (fn_insts f)`,
+    `R` |-> `\f g. fn_entry_label g = fn_entry_label f /\
     fn_bisim f g /\ frame_sim L C C f g`]
-    supply_iter_relation) >> BETA_TAC >> impl_tac
+    supply_iter_rule_relation) >> BETA_TAC >> impl_tac
   >- (rpt conj_tac
       >- metis_tac[supply_fn_bisim_refl, supply_frame_sim_refl,
                    supply_norm_inv_projections]
@@ -1809,15 +1817,6 @@ Proof
           metis_tac[supply_fn_bisim_trans, supply_frame_sim_trans]) >>
       metis_tac[supply_round_semantics_terminator_labels]) >>
   metis_tac[]
-QED
-*)
-Theorem supply_iter_semantics:
-  !n s fn fn' s' rels.
-  supply_norm_inv s fn /\ EVERY terminator_labels_ok (fn_insts fn) /\
-  cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
-  fn_bisim fn fn' /\ frame_sim L C C fn fn'
-Proof
-  cheat
 QED
 
 Theorem cfg_norm_function_supply_fn_bisim_terminator_labels:
@@ -1880,16 +1879,24 @@ Proof
   CONV_TAC (AC_CONV (arithmeticTheory.MULT_ASSOC, arithmeticTheory.MULT_COMM))
 QED
 
-(* TEMPORARILY CHEATED - restated over terminator_labels_ok; this proof fails there.
+Theorem supply_round_fuel[local]:
+  supply_norm_inv s fn /\ EVERY terminator_labels_ok (fn_insts fn) /\
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
+  LENGTH fn.fn_blocks <= LENGTH fn'.fn_blocks /\
+  !ctx u n. fn_entry_state fn u /\ terminates (run_blocks n ctx fn u) ==>
+    frame_result_rel (run_blocks n ctx fn u)
+      (run_blocks (2 ** (LENGTH fn'.fn_blocks - LENGTH fn.fn_blocks) * n) ctx fn' u)
 Proof
-  mp_tac (Q.INST [`R` |-> `\f g. LENGTH f.fn_blocks <= LENGTH g.fn_blocks /\
+  mp_tac (Q.INST [`rule_ok` |-> `\f. EVERY terminator_labels_ok (fn_insts f)`,
+    `R` |-> `\f g. LENGTH f.fn_blocks <= LENGTH g.fn_blocks /\
     fn_entry_label g = fn_entry_label f /\
     !ctx u n. fn_entry_state f u /\ terminates (run_blocks n ctx f u) ==>
     frame_result_rel (run_blocks n ctx f u)
       (run_blocks (2 ** (LENGTH g.fn_blocks - LENGTH f.fn_blocks) * n) ctx g u)`]
-    supply_round_relation) >>
+    supply_round_rule_relation) >>
   BETA_TAC >> impl_tac
   >- (rpt conj_tac
+      >- metis_tac[insert_split_supply_terminator_labels_ok]
       >- simp[supply_run_blocks_frame_refl]
       >- (rpt strip_tac >> simp[] >>
           rename1 `fn_entry_label g = fn_entry_label f` >>
@@ -1919,17 +1926,6 @@ Proof
       metis_tac[insert_split_supply_fn_fuel, supply_norm_inv_projections]) >>
   metis_tac[]
 QED
-*)
-Theorem supply_round_fuel[local]:
-  supply_norm_inv s fn /\ EVERY terminator_labels_ok (fn_insts fn) /\
-  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
-  LENGTH fn.fn_blocks <= LENGTH fn'.fn_blocks /\
-  !ctx u n. fn_entry_state fn u /\ terminates (run_blocks n ctx fn u) ==>
-    frame_result_rel (run_blocks n ctx fn u)
-      (run_blocks (2 ** (LENGTH fn'.fn_blocks - LENGTH fn.fn_blocks) * n) ctx fn' u)
-Proof
-  cheat
-QED
 
 Theorem supply_iter_fuel[local]:
   !k s fn fn' s' rels.
@@ -1951,11 +1947,10 @@ Proof
   gvs[cfg_norm_iter_supply_def, supply_run_blocks_frame_refl]
 QED
 
-(* TEMPORARILY CHEATED - restated over terminator_labels_ok; this proof fails there.
 Resume supply_iter_fuel[changed]:
   drule_all supply_round_fuel >> strip_tac >>
-  `supply_norm_inv s1 mid /\ EVERY label_positions_ok (fn_insts mid) /\
-   fn_entry_label mid = fn_entry_label fn` by metis_tac[supply_round_semantics] >>
+  `supply_norm_inv s1 mid /\ EVERY terminator_labels_ok (fn_insts mid) /\
+   fn_entry_label mid = fn_entry_label fn` by metis_tac[supply_round_semantics_terminator_labels] >>
   first_x_assum (drule_all_then strip_assume_tac) >>
   conj_tac >- decide_tac >> rpt strip_tac >>
   `fn_entry_state mid u` by gvs[fn_entry_state_def] >>
@@ -1968,10 +1963,6 @@ Resume supply_iter_fuel[changed]:
     (unabbrev_all_tac >> irule supply_fuel_scale_compose >> simp[]) >>
   irule frame_result_rel_trans >> qexists_tac `run_blocks first ctx mid u` >>
   simp[] >> metis_tac[arithmeticTheory.MULT_COMM]
-QED
-*)
-Resume supply_iter_fuel[changed]:
-  cheat
 QED
 
 Finalise supply_iter_fuel[local]
@@ -2062,13 +2053,18 @@ Proof
   metis_tac[supply_mem_corr_refl]
 QED
 
-(* TEMPORARILY CHEATED - restated over terminator_labels_ok; this proof fails there.
+Theorem supply_round_frame_sim_rf_observation_under_requests:
+  supply_norm_inv s fn /\ EVERY terminator_labels_ok (fn_insts fn) /\
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
+  frame_sim_rf_observation (\f st. in_static_abort_prefix f st \/ ~P st.vs_requests) L C C fn fn'
 Proof
-  mp_tac (Q.INST [`R` |-> `\f g. fn_entry_label g = fn_entry_label f /\
+  mp_tac (Q.INST [`rule_ok` |-> `\f. EVERY terminator_labels_ok (fn_insts f)`,
+    `R` |-> `\f g. fn_entry_label g = fn_entry_label f /\
     frame_sim_rf_observation (\f st. in_static_abort_prefix f st \/ ~P st.vs_requests)
-      L C C f g`] supply_round_relation) >>
+      L C C f g`] supply_round_rule_relation) >>
   BETA_TAC >> impl_tac
   >- (rpt conj_tac
+      >- metis_tac[insert_split_supply_terminator_labels_ok]
       >- metis_tac[supply_frame_sim_rf_observation_refl_under_requests, supply_norm_inv_projections]
       >- metis_tac[frame_sim_rf_observation_trans] >>
       rpt strip_tac >> drule supply_norm_inv_projections >> strip_tac >>
@@ -2079,46 +2075,29 @@ Proof
       metis_tac[insert_split_supply_entry, insert_split_supply_frame_sim_rf_observation_under_requests]) >>
   metis_tac[]
 QED
-*)
-Theorem supply_round_frame_sim_rf_observation_under_requests:
-  supply_norm_inv s fn /\ EVERY terminator_labels_ok (fn_insts fn) /\
-  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
-  frame_sim_rf_observation (\f st. in_static_abort_prefix f st \/ ~P st.vs_requests) L C C fn fn'
-Proof
-  cheat
-QED
 
 
-(* TEMPORARILY CHEATED - restated over terminator_labels_ok; this proof fails there.
-Proof
-  mp_tac (Q.INST [`R` |-> `\f g. fn_entry_label g = fn_entry_label f /\
-    frame_sim_rf L C C f g`] supply_round_relation) >>
-  BETA_TAC >> impl_tac
-  >- (rpt conj_tac
-      >- metis_tac[supply_frame_sim_rf_refl, supply_norm_inv_projections]
-      >- metis_tac[frame_sim_rf_trans] >>
-      rpt strip_tac >> drule supply_norm_inv_projections >> strip_tac >>
-      rename1 `insert_split_supply initial f pred target = (g,t)` >>
-      `f.fn_blocks <> []` by (Cases_on `f.fn_blocks` >> gvs[]) >>
-      `ctx_bisim C C` by
-        (simp[ctx_bisim_def] >> metis_tac[supply_run_blocks_frame_refl]) >>
-      metis_tac[insert_split_supply_entry, insert_split_supply_frame_sim_rf]) >>
-  metis_tac[]
-QED
-*)
 Theorem supply_round_frame_sim_rf:
   supply_norm_inv s fn /\ EVERY terminator_labels_ok (fn_insts fn) /\
   cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   frame_sim_rf L C C fn fn'
 Proof
-  cheat
+  rpt strip_tac >> irule frame_sim_rf_observation_forget >>
+  qexists_tac `in_static_abort_prefix` >>
+  mp_tac (Q.INST [`P` |-> `K T`] supply_round_frame_sim_rf_observation_under_requests) >>
+  simp[] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - restated over terminator_labels_ok; this proof fails there.
+Theorem supply_iter_frame_sim_rf_observation_under_requests:
+  !n s fn fn' s' rels.
+  supply_norm_inv s fn /\ EVERY terminator_labels_ok (fn_insts fn) /\
+  cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
+  frame_sim_rf_observation (\f st. in_static_abort_prefix f st \/ ~P st.vs_requests) L C C fn fn'
 Proof
-  mp_tac (Q.INST [`R` |-> `\f g. fn_entry_label g = fn_entry_label f /\
+  mp_tac (Q.INST [`rule_ok` |-> `\f. EVERY terminator_labels_ok (fn_insts f)`,
+    `R` |-> `\f g. fn_entry_label g = fn_entry_label f /\
     frame_sim_rf_observation (\f st. in_static_abort_prefix f st \/ ~P st.vs_requests)
-      L C C f g`] supply_iter_relation) >> BETA_TAC >> impl_tac
+      L C C f g`] supply_iter_rule_relation) >> BETA_TAC >> impl_tac
   >- (rpt conj_tac
       >- metis_tac[supply_frame_sim_rf_observation_refl_under_requests,
                    supply_norm_inv_projections]
@@ -2127,35 +2106,18 @@ Proof
                 supply_round_frame_sim_rf_observation_under_requests]) >>
   metis_tac[]
 QED
-*)
-Theorem supply_iter_frame_sim_rf_observation_under_requests:
-  !n s fn fn' s' rels.
-  supply_norm_inv s fn /\ EVERY terminator_labels_ok (fn_insts fn) /\
-  cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
-  frame_sim_rf_observation (\f st. in_static_abort_prefix f st \/ ~P st.vs_requests) L C C fn fn'
-Proof
-  cheat
-QED
 
 
-(* TEMPORARILY CHEATED - restated over terminator_labels_ok; this proof fails there.
-Proof
-  mp_tac (Q.INST [`R` |-> `\f g. fn_entry_label g = fn_entry_label f /\
-    frame_sim_rf L C C f g`] supply_iter_relation) >> BETA_TAC >> impl_tac
-  >- (rpt conj_tac
-      >- metis_tac[supply_frame_sim_rf_refl, supply_norm_inv_projections]
-      >- metis_tac[frame_sim_rf_trans] >>
-      metis_tac[supply_round_semantics_terminator_labels, supply_round_frame_sim_rf]) >>
-  metis_tac[]
-QED
-*)
 Theorem supply_iter_frame_sim_rf:
   !n s fn fn' s' rels.
   supply_norm_inv s fn /\ EVERY terminator_labels_ok (fn_insts fn) /\
   cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
   frame_sim_rf L C C fn fn'
 Proof
-  cheat
+  rpt strip_tac >> irule frame_sim_rf_observation_forget >>
+  qexists_tac `in_static_abort_prefix` >>
+  mp_tac (Q.INST [`P` |-> `K T`] supply_iter_frame_sim_rf_observation_under_requests) >>
+  simp[] >> metis_tac[]
 QED
 
 Theorem cfg_norm_function_supply_frame_sim_rf_observation_under_requests:
@@ -2331,7 +2293,9 @@ QED
 Theorem o2_label_positions_ok_terminator_labels_ok:
   o2_label_positions_ok i /\ i.inst_opcode <> DJMP ==> terminator_labels_ok i
 Proof
-  cheat
+  Cases_on `i.inst_opcode` >>
+  gvs[terminator_labels_ok_def, o2UnitShapeDefsTheory.o2_label_positions_ok_def,
+      is_terminator_def]
 QED
 
 (* TEMPORARILY CHEATED - restated over the shape; this proof reads the O1 shape.
@@ -2404,7 +2368,12 @@ Proof
        venomPassScheduleTheory.fn_pass_tag_def]
 QED
 
-(* TEMPORARILY CHEATED - restated over terminator_labels_ok; this proof fails there.
+Theorem cfg_norm_stage_mem_inv:
+  ctx_pass_stage rpolicy (CFP_Simple VP_CFGNormalization) view C C' /\
+  o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
+  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  mem_corr_closed_rf M /\ mem_inv M C vs ==>
+  mem_inv M C' vs
 Proof
   strip_tac >>
   `ctx_bisim C C'` by (irule cfg_norm_stage_bisim >> metis_tac[]) >>
@@ -2416,18 +2385,9 @@ Proof
   drule cfg_norm_function_supply_identity >> strip_tac >> simp[] >>
   `MEM (EL n C.ctx_functions) C.ctx_functions` by simp[listTheory.EL_MEM] >>
   drule_all cfg_norm_stage_fn_ok >> strip_tac >>
+  drule every_label_positions_ok_terminator_labels_ok >> strip_tac >>
   metis_tac[cfg_norm_function_supply_frame_sim,
             cfg_norm_function_supply_frame_sim_rf]
-QED
-*)
-Theorem cfg_norm_stage_mem_inv:
-  ctx_pass_stage rpolicy (CFP_Simple VP_CFGNormalization) view C C' /\
-  o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
-  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  mem_corr_closed_rf M /\ mem_inv M C vs ==>
-  mem_inv M C' vs
-Proof
-  cheat
 QED
 
 (* ===== CFGNormalization's fuel bound ===== *)
@@ -2616,7 +2576,14 @@ Proof
 QED
 
 
-(* TEMPORARILY CHEATED - restated over terminator_labels_ok; this proof fails there.
+Theorem cfg_norm_stage_mem_inv_lowered_abort_under_requests:
+  ctx_pass_stage rpolicy (CFP_Simple VP_CFGNormalization) view C C' /\
+  o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
+  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  mem_inv (\ctx fn inst s.
+    (in_static_abort_prefix fn s \/ ~P s.vs_requests) \/ lowered_mem_fact eom ctx fn inst s) C vs ==>
+  mem_inv (\ctx fn inst s.
+    (in_static_abort_prefix fn s \/ ~P s.vs_requests) \/ lowered_mem_fact eom ctx fn inst s) C' vs
 Proof
   strip_tac >>
   `ctx_bisim C C'` by (irule cfg_norm_stage_bisim >> metis_tac[]) >>
@@ -2628,20 +2595,9 @@ Proof
   drule cfg_norm_function_supply_identity >> strip_tac >> simp[] >>
   `MEM (EL n C.ctx_functions) C.ctx_functions` by simp[listTheory.EL_MEM] >>
   drule_all cfg_norm_stage_fn_ok >> strip_tac >>
+  drule every_label_positions_ok_terminator_labels_ok >> strip_tac >>
   metis_tac[cfg_norm_function_supply_frame_sim,
             cfg_norm_function_supply_frame_sim_rf_observation_under_requests]
-QED
-*)
-Theorem cfg_norm_stage_mem_inv_lowered_abort_under_requests:
-  ctx_pass_stage rpolicy (CFP_Simple VP_CFGNormalization) view C C' /\
-  o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
-  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  mem_inv (\ctx fn inst s.
-    (in_static_abort_prefix fn s \/ ~P s.vs_requests) \/ lowered_mem_fact eom ctx fn inst s) C vs ==>
-  mem_inv (\ctx fn inst s.
-    (in_static_abort_prefix fn s \/ ~P s.vs_requests) \/ lowered_mem_fact eom ctx fn inst s) C' vs
-Proof
-  cheat
 QED
 
 Theorem cfg_norm_stage_mem_inv_lowered_abort:

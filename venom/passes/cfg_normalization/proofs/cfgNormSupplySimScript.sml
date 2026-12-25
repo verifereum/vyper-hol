@@ -4444,7 +4444,16 @@ Proof
        venomStateTheory.lookup_var_def]
 QED
 
-(* TEMPORARILY CHEATED - restated over terminator_labels_ok; this proof fails there.
+Theorem supply_block_image_exec_body:
+  wf_function fn /\ fn_inst_wf fn /\
+  EVERY terminator_labels_ok (fn_insts fn) /\ MEM bb fn.fn_blocks /\
+  supply_state_agree fn st st' /\
+  st.vs_current_bb = st'.vs_current_bb /\ st.vs_inst_idx = st'.vs_inst_idx /\
+  phi_prefix_length bb.bb_instructions <= st.vs_inst_idx ==>
+  lift_result (supply_body_exit fn pred target split bb)
+    (supply_state_agree fn) (supply_state_agree fn)
+    (exec_block fuel ctx bb st)
+    (exec_block fuel ctx (supply_block_image pred target split repls bb) st')
 Proof
   qid_spec_tac `st'` >>
   measureInduct_on `LENGTH bb.bb_instructions - st.vs_inst_idx` >>
@@ -4462,6 +4471,7 @@ Proof
       Cases_on `is_terminator (EL st.vs_inst_idx bb.bb_instructions).inst_opcode`
       >- (`EL st.vs_inst_idx bb.bb_instructions = LAST bb.bb_instructions` by
             (gvs[bb_well_formed_def, listTheory.LAST_EL] >> metis_tac[]) >>
+          fs[terminator_labels_ok_def] >>
           mp_tac (Q.INST [`i` |-> `st.vs_inst_idx`,
             `inst` |-> `EL st.vs_inst_idx bb.bb_instructions`]
             supply_block_image_step_terminator) >>
@@ -4491,20 +4501,6 @@ Proof
   simp[Once venomExecSemanticsTheory.exec_block_def,
        get_instruction_def,
        supply_block_image_length, stateEquivTheory.lift_result_def]
-QED
-*)
-Theorem supply_block_image_exec_body:
-  wf_function fn /\ fn_inst_wf fn /\
-  EVERY terminator_labels_ok (fn_insts fn) /\ MEM bb fn.fn_blocks /\
-  supply_state_agree fn st st' /\
-  st.vs_current_bb = st'.vs_current_bb /\ st.vs_inst_idx = st'.vs_inst_idx /\
-  phi_prefix_length bb.bb_instructions <= st.vs_inst_idx ==>
-  lift_result (supply_body_exit fn pred target split bb)
-    (supply_state_agree fn) (supply_state_agree fn)
-    (exec_block fuel ctx bb st)
-    (exec_block fuel ctx (supply_block_image pred target split repls bb) st')
-Proof
-  cheat
 QED
 
 (* Entry compatibility abstracts the two possible predecessor-label phases. *)
@@ -4661,7 +4657,10 @@ Proof
      simp[stackPlanTypesTheory.is_label_operand_def, venomStateTheory.get_label_def]) >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - restated over terminator_labels_ok; this proof fails there.
+Theorem supply_multi_successor_jump_terminator_labels:
+  EVERY terminator_labels_ok bb.bb_instructions /\ 1 < num_succs bb ==>
+  (LAST bb.bb_instructions).inst_opcode = JMP \/
+  (LAST bb.bb_instructions).inst_opcode = JNZ
 Proof
   strip_tac >>
   `bb.bb_instructions <> []` by
@@ -4671,22 +4670,13 @@ Proof
      first_x_assum irule >> Cases_on `bb.bb_instructions` >> gvs[]) >>
   spose_not_then strip_assume_tac >>
   `get_successors (LAST bb.bb_instructions) = []` by
-    (Cases_on `(LAST bb.bb_instructions).inst_opcode` >>
-     simp[get_successors_def, is_terminator_def] >>
-     gvs[label_positions_ok_def] >>
-     imp_res_tac supply_get_successors_no_labels >>
-     qpat_x_assum `get_successors _ = []` mp_tac >>
-     simp[get_successors_def, is_terminator_def]) >>
+    (Cases_on `is_terminator (LAST bb.bb_instructions).inst_opcode`
+     >- (irule supply_get_successors_no_labels >>
+         Cases_on `(LAST bb.bb_instructions).inst_opcode` >>
+         gvs[terminator_labels_ok_def, label_positions_ok_def, is_terminator_def]) >>
+     simp[get_successors_def]) >>
   gvs[num_succs_def, bb_succs_def] >>
   Cases_on `bb.bb_instructions` >> gvs[]
-QED
-*)
-Theorem supply_multi_successor_jump_terminator_labels:
-  EVERY terminator_labels_ok bb.bb_instructions /\ 1 < num_succs bb ==>
-  (LAST bb.bb_instructions).inst_opcode = JMP \/
-  (LAST bb.bb_instructions).inst_opcode = JNZ
-Proof
-  cheat
 QED
 
 Theorem supply_multi_successor_jump:
@@ -4873,12 +4863,6 @@ Proof
   drule_all supply_body_exit_entry_pair >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - restated over terminator_labels_ok; this proof fails there.
-Proof
-  strip_tac >> drule_all supply_ready_run_block >>
-  disch_then (qspecl_then [`fuel`, `ctx`] mp_tac) >> simp[]
-QED
-*)
 Theorem supply_ready_run_block_forward:
   wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\
   EVERY label_positions_ok (fn_insts fn) /\
@@ -4892,15 +4876,12 @@ Theorem supply_ready_run_block_forward:
     lift_result (supply_entry_pair fn s pred target split repls)
       (supply_state_agree fn) (supply_state_agree fn) r r'
 Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - restated over terminator_labels_ok; this proof fails there.
-Proof
-  strip_tac >> drule_all supply_ready_run_block >>
+  strip_tac >>
+  drule every_label_positions_ok_terminator_labels_ok >> strip_tac >>
+  drule_all supply_ready_run_block >>
   disch_then (qspecl_then [`fuel`, `ctx`] mp_tac) >> simp[]
 QED
-*)
+
 Theorem supply_ready_run_block_reverse:
   wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\
   EVERY label_positions_ok (fn_insts fn) /\
@@ -4915,7 +4896,10 @@ Theorem supply_ready_run_block_reverse:
     lift_result (supply_entry_pair fn s pred target split repls)
       (supply_state_agree fn) (supply_state_agree fn) r r'
 Proof
-  cheat
+  strip_tac >>
+  drule every_label_positions_ok_terminator_labels_ok >> strip_tac >>
+  drule_all supply_ready_run_block >>
+  disch_then (qspecl_then [`fuel`, `ctx`] mp_tac) >> simp[]
 QED
 
 (* Fuel padding is supplied by venomExecProofsTheory.run_block_fuel_mono
@@ -6806,7 +6790,6 @@ Resume supply_run_blocks_gas_events_prefix[pending]:
   suspend "pending_assemble"
 QED
 
-(* TEMPORARILY CHEATED - restated over terminator_labels_ok; this proof fails there.
 Resume supply_run_blocks_gas_events_prefix[ready]:
   rpt strip_tac >> Cases_on `n`
   >- (qexistsl_tac [`0`, `[]`] >>
@@ -6818,6 +6801,7 @@ Resume supply_run_blocks_gas_events_prefix[ready]:
   drule_all supply_ready_image_lookup >> strip_tac >>
   drule_all supply_ready_gas_events_body >>
   disch_then (qspecl_then [`fn.fn_name`, `k`, `ctx`] assume_tac) >>
+  drule every_label_positions_ok_terminator_labels_ok >> strip_tac >>
   drule_all supply_ready_run_block >>
   disch_then (qspecl_then [`k`, `ctx`] mp_tac) >>
   `fn'.fn_name = fn.fn_name` by metis_tac[insert_split_supply_name] >>
@@ -6829,10 +6813,6 @@ Resume supply_run_blocks_gas_events_prefix[ready]:
   simp[supply_gas_events_blocks_unfold, venomExecSemanticsTheory.run_blocks_unfold,
        passSimulationDefsTheory.terminates_def, o1PassLiftTheory.frame_result_rel_def] >>
   gvs[supply_state_agree_def]
-QED
-*)
-Resume supply_run_blocks_gas_events_prefix[ready]:
-  cheat
 QED
 
 Resume supply_run_blocks_gas_events_prefix[pending_assemble]:
@@ -6853,7 +6833,6 @@ Resume supply_run_blocks_gas_events_prefix[pending_assemble]:
   gvs[]
 QED
 
-(* The suspended goal goes with the proof admitted above.
 Resume supply_run_blocks_gas_events_prefix[continue]:
   `~v'.vs_halted /\ ~v''.vs_halted` by
     gvs[supply_entry_pair_def, supply_ready_def, supply_pending_def] >>
@@ -6873,7 +6852,6 @@ Resume supply_run_blocks_gas_events_prefix[continue]:
   gvs[] >>
   simp[Once venomExecSemanticsTheory.run_blocks_unfold]
 QED
-*)
 
 Finalise supply_run_blocks_gas_events_prefix
 
