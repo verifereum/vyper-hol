@@ -677,14 +677,6 @@ Triviality stretch_sites_from_38:
        out.fpo_function = form p g /\ (p = 39 ==> ir_supply_inst_ok sp)) /\
   (!p. 37 <= p /\ p <= 56 ==> callee_first names (MAP (form p) (ctx_fn_names C))) /\
   LENGTH u.vs_call_ctx.cc_calldata < dimword (:256) /\
-  (?runner.
-     DISJOINT (COMPL {runner}) (icf_multi_defined_vars (form 38 g)) /\
-     !i. MEM i (fn_insts (form 38 g)) /\ MEM (Var runner) i.inst_operands ==>
-         (i.inst_opcode = BUMP /\
-          ?size. i.inst_operands = [Var runner; size] /\ size <> Var runner) \/
-         (i.inst_opcode = INVOKE /\
-          ?front. i.inst_operands = front ++ [Var runner] /\
-                  ~MEM (Var runner) front)) /\
   dyn_sep_guard (stretch_ctx C form 38 g) (form 38 g) u /\
   EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts (form 43 g)) ==>
   le_sites_ok (stretch_ctx C form 43 g) (form 43 g) u
@@ -729,14 +721,6 @@ Theorem stretch_entry_le_sites:
      callee_first names (MAP (form p) (ctx_fn_names C))) /\
   (!p g. 38 <= p /\ p <= 55 /\ MEM g (ctx_fn_names C) ==>
      (form p g).fn_fmp_signature = (form 55 g).fn_fmp_signature) /\
-  (?runner.
-     DISJOINT (COMPL {runner}) (icf_multi_defined_vars (form 38 g)) /\
-     !i. MEM i (fn_insts (form 38 g)) /\ MEM (Var runner) i.inst_operands ==>
-         (i.inst_opcode = BUMP /\
-          ?size. i.inst_operands = [Var runner; size] /\ size <> Var runner) \/
-         (i.inst_opcode = INVOKE /\
-          ?front. i.inst_operands = front ++ [Var runner] /\
-                  ~MEM (Var runner) front)) /\
   EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts (form 43 g)) /\
   LENGTH vs'.vs_call_ctx.cc_calldata < dimword (:256) /\
   fmp_stretch_callees Del (all_at C form 37) (stretch_ctx C form 38 g)
@@ -2018,15 +2002,12 @@ Proof
        (\e. FST e <> f /\ Del e)` by
         (simp[FUN_EQ_THM] >> gen_tac >> eq_tac >> rw[] >> gvs[]) >>
       pop_assum (fn th => fs[th]) >>
-      qpat_assum `!g. MEM g (ctx_fn_names C) ==> ?runner:string. _`
-        (qspec_then `f` mp_tac) >>
-      impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
       irule_at Any stretch_entry_le_sites >>
       qpat_x_assum `fmp_stretch_entry _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
         (irule_at Any) >>
       qpat_x_assum `fmp_stretch_root _ _ _ _ _ _ _` (irule_at Any) >>
       qpat_x_assum `fmp_stretch_callees _ _ _ _ _ _ _` (irule_at Any) >>
-      qexistsl_tac [`runner`, `rpolicy`, `names`] >> simp[] >> metis_tac[],
+      qexistsl_tac [`rpolicy`, `names`] >> simp[] >> metis_tac[],
       BETA_TAC >> gen_tac >>
       qspecl_then [`e`, `f`, `Del`,
                    `\q. ~?i. MEM i (fn_insts (form q f)) /\ i.inst_id = SND e`, `p`]

@@ -19,10 +19,11 @@ Ancestors
 (* ===== One carry per pass, in ae_dyn_sep_guard's form ===== *)
 
 (* Position 39.  FmpLowering's output is not SSA; the walk's row 38 is
-   MakeSSA's input. *)
+   MakeSSA's input.  Giver of the supply premise: the stage's step clause at
+   39. *)
 Theorem make_ssa_dyn_sep_guard:
   fn_pass_step rpolicy (CFP_Simple VP_MakeSSA) observed sp f out /\
-  out.fpo_function = f' /\
+  out.fpo_function = f' /\ ir_supply_inst_ok sp /\
   o1_fn_shape_at ShapeO2 X f /\ o2_fn_row 38 f /\ fn_entry_state f s /\
   ctx_agree R X X' /\ fn_calls_within R f /\ fn_calls_within R f' /\
   dyn_sep_guard X f s ==>
@@ -156,7 +157,7 @@ fun walked a b = ``
      ?observed sp out.
        fn_pass_step rpolicy (EL (q - 1) o2_fn_passes) observed sp
          (form (q - 1) g) out /\
-       out.fpo_function = form q g) /\
+       out.fpo_function = form q g /\ (q = 39 ==> ir_supply_inst_ok sp)) /\
   (!q. ^a <= q /\ q <= ^b ==>
      o1_fn_shape_at ShapeO2 (stretch_ctx C form q g) (form q g) /\
      o2_fn_row_djmp_inv q (form q g))``;
