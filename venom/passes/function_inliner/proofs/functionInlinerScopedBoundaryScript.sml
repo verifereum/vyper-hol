@@ -7228,9 +7228,8 @@ Proof
          first_assum irule >> decide_tac)
      >- (qx_genl_tac [`prefix`,`q`,`dst`,`ev`,`q'`] >>
          disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-         mp_tac (Q.INST [`pre` |-> `prefix`]
-           (SPEC_ALL inl_boundary_source_checks_upto)) >>
-         fs[Abbr `within`] >> metis_tac[])
+         mp_tac (Q.INST [`pre` |-> `prefix`] (SPEC_ALL inl_boundary_source_checks_upto)) >>
+         impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> fs[Abbr `within`]) >> simp[])
      >> rpt strip_tac >>
      `o1SafeUpto$gas_cut cut_n vs point.bp_state` by
        (fs[Abbr `limited`] >> metis_tac[]) >>
@@ -13112,6 +13111,301 @@ Proof
 QED
 
 (* The path accounting uses the same source and target records as scoped replay. *)
+open frameCountedPrefixTheory;
+
+Overload inl_fit_counted_at[local] =
+  ``\C active saved initial fuel saved_fuels remaining.
+    remaining <= fuel /\
+    LIST_REL (\act (initial,remaining).
+      frameCountedPrefix$counted_execution_prefix C act.ia_fn act.ia_entry act.ia_inst act.ia_state
+        initial remaining)
+      (active::MAP (\(g,gs,act). act) saved) ((initial,fuel)::saved_fuels) /\
+    (!k. k < LENGTH saved ==>
+      SND (EL k saved_fuels) = FST (EL k ((initial,fuel)::saved_fuels)))``
+
+Overload inl_fit_root[local] =
+  ``\vs troot active saved initial fuel saved_fuels root_fuel.
+    FST (LAST ((initial,fuel)::saved_fuels)) = root_fuel /\
+    (LAST (active::MAP (\(g,gs,act). act) saved)).ia_fn = troot.bp_fn /\
+    (?lbl. fn_entry_label troot.bp_fn = SOME lbl /\
+      (LAST (active::MAP (\(g,gs,act). act) saved)).ia_entry =
+        (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>))``
+
+Overload inl_fit_counted_live_history[local] =
+  ``\C vs troot active saved initial fuel saved_fuels root_fuel remaining.
+    inl_fit_counted_at C active saved initial fuel saved_fuels remaining /\
+    inl_fit_root vs troot active saved initial fuel saved_fuels root_fuel``
+
+
+Theorem inl_counted_step_ordinary:
+  !C vs troot a b saved initial fuel saved_fuels root_fuel remaining post.
+    inl_fit_counted_live_history C vs troot a saved initial fuel saved_fuels
+      root_fuel (SUC remaining) /\
+    a.ia_inst.inst_opcode <> INVOKE /\ ~is_terminator a.ia_inst.inst_opcode /\
+    step_inst 0 C a.ia_inst a.ia_state = OK post /\
+    b.ia_fn = a.ia_fn /\ b.ia_entry = a.ia_entry /\
+    b.ia_state = (post with vs_inst_idx := SUC a.ia_state.vs_inst_idx) /\
+    active_inst b.ia_fn b.ia_inst b.ia_state ==>
+    inl_fit_counted_live_history C vs troot b saved initial fuel saved_fuels
+      root_fuel remaining
+Proof
+  rpt gen_tac >> BETA_TAC >> simp[] >> strip_tac >>
+  drule frameCountedExecutionTheory.counted_step_fits >> strip_tac >>
+  rpt conj_tac >> TRY decide_tac >>
+  TRY (Cases_on `saved` >> fs[LAST_DEF] >> NO_TAC) >>
+  gvs[] >>
+  imp_res_tac counted_execution_prefix_erases >> imp_res_tac execution_prefix_active >>
+  irule counted_execution_prefix_next >> simp[] >>
+  qexistsl_tac [`0`,`a.ia_inst`] >> gvs[is_terminator_def]
+QED
+
+Theorem inl_counted_step_restore:
+  !C vs troot a b saved initial fuel saved_fuels root_fuel remaining post.
+    inl_fit_counted_live_history C vs troot a saved initial fuel saved_fuels
+      root_fuel (SUC remaining) /\
+    a.ia_inst.inst_opcode = SETFMP /\
+    step_inst 0 C a.ia_inst a.ia_state = OK post /\
+    b.ia_fn = a.ia_fn /\ b.ia_entry = a.ia_entry /\
+    b.ia_state = (post with vs_inst_idx := SUC a.ia_state.vs_inst_idx) /\
+    active_inst b.ia_fn b.ia_inst b.ia_state ==>
+    inl_fit_counted_live_history C vs troot b saved initial fuel saved_fuels
+      root_fuel remaining
+Proof
+  rpt gen_tac >> BETA_TAC >> simp[] >> strip_tac >>
+  `a.ia_inst.inst_opcode <> INVOKE` by simp[] >>
+  drule frameCountedExecutionTheory.counted_step_fits >> strip_tac >>
+  rpt conj_tac >> TRY decide_tac >>
+  TRY (Cases_on `saved` >> fs[LAST_DEF] >> NO_TAC) >>
+  gvs[] >>
+  imp_res_tac counted_execution_prefix_erases >> imp_res_tac execution_prefix_active >>
+  irule counted_execution_prefix_next >> simp[] >>
+  qexistsl_tac [`0`,`a.ia_inst`] >> gvs[is_terminator_def]
+QED
+
+Theorem inl_counted_step_branch:
+  !C vs troot a b saved initial fuel saved_fuels root_fuel remaining post.
+    inl_fit_counted_live_history C vs troot a saved initial fuel saved_fuels
+      root_fuel (SUC remaining) /\
+    a.ia_inst.inst_opcode <> INVOKE /\ is_terminator a.ia_inst.inst_opcode /\
+    step_inst 0 C a.ia_inst a.ia_state = OK post /\ ~post.vs_halted /\
+    b.ia_fn = a.ia_fn /\ b.ia_entry = a.ia_entry /\
+    enters_block a.ia_fn post b.ia_state /\ active_inst b.ia_fn b.ia_inst b.ia_state ==>
+    inl_fit_counted_live_history C vs troot b saved initial (PRE fuel) saved_fuels
+      root_fuel remaining
+Proof
+  rpt gen_tac >> BETA_TAC >> simp[] >> strip_tac >>
+  Cases_on `fuel` >> fs[] >>
+  drule frameCountedExecutionTheory.counted_step_fits >> strip_tac >>
+  rpt conj_tac >> TRY decide_tac >>
+  TRY (Cases_on `saved` >> fs[LAST_DEF] >> NO_TAC) >>
+  gvs[] >>
+  imp_res_tac counted_execution_prefix_erases >> imp_res_tac execution_prefix_active >>
+  drule counted_execution_prefix_block >> disch_then (qspecl_then [`b.ia_inst`,`post`,`b.ia_state`,`0`] mp_tac) >> simp[]
+  >- (rpt strip_tac >> Cases_on `k` >> simp[]) >> Cases_on `saved_fuels` >> simp[]
+QED
+
+Theorem inl_counted_step_physical_call:
+  !C vs troot a b g gs saved initial fuel saved_fuels root_fuel remaining.
+    inl_fit_counted_live_history C vs troot a saved initial fuel saved_fuels
+      root_fuel (SUC remaining) /\
+    inl_target_call C a b /\
+    enters_block b.ia_fn b.ia_entry b.ia_state /\
+    active_inst b.ia_fn b.ia_inst b.ia_state ==>
+    inl_fit_counted_live_history C vs troot b ((g,gs,a)::saved) fuel (PRE fuel)
+      ((initial,fuel)::saved_fuels) root_fuel remaining
+Proof
+  rpt gen_tac >> BETA_TAC >> simp[] >> strip_tac >>
+  Cases_on `fuel` >> fs[] >>
+  conj_tac
+  >- (irule counted_execution_prefix_entry >> simp[]) >>
+  rpt strip_tac >> Cases_on `k` >> fs[]
+QED
+
+Triviality counted_enter_block_return:
+  enters_block fn entry s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  (exec_block fuel C bb s = IntRet ret send \/
+   ?post. exec_block fuel C bb s = OK post /\ ~post.vs_halted /\
+          run_blocks fuel C fn post = IntRet ret send) ==>
+  run_blocks (SUC fuel) C fn entry = IntRet ret send
+Proof
+  rw[enters_block_def] >>
+  drule eval_phis_preserves_current_bb >> strip_tac >>
+  fs[] >> gvs[] >> simp[Once run_blocks_def]
+QED
+
+Triviality counted_prefix_return_suffix:
+  !C fn entry i s initial fuel.
+    frameCountedPrefix$counted_execution_prefix C fn entry i s initial fuel ==>
+    ALL_DISTINCT (fn_labels fn) ==>
+    !ret send.
+      (?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+        (exec_block fuel C bb s = IntRet ret send \/
+         ?post. exec_block fuel C bb s = OK post /\ ~post.vs_halted /\
+                run_blocks fuel C fn post = IntRet ret send)) ==>
+      run_blocks initial C fn entry = IntRet ret send
+Proof
+  ho_match_mp_tac counted_execution_prefix_ind >>
+  rpt conj_tac >>
+  (rpt gen_tac >> strip_tac >> strip_tac >> rpt gen_tac >>
+   disch_then (qx_choose_then `suffix` (CONJUNCTS_THEN2 assume_tac assume_tac)))
+  >- (irule counted_enter_block_return >> qexistsl_tac [`suffix`,`s`] >> simp[])
+  >- (`?current. lookup_block s.vs_current_bb fn.fn_blocks = SOME current /\
+                 get_instruction current s.vs_inst_idx = SOME i` by
+        (irule lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> simp[]) >>
+      `step_inst fuel C i s = OK post` by
+        (drule (cj 1 frameCountedExecutionTheory.counted_execution_realizable) >>
+         disch_then (qspec_then `fuel` mp_tac) >> simp[]) >>
+      drule_all step_preserves_control_flow >> strip_tac >>
+      first_x_assum irule >> simp[] >>
+      fs[] >>
+      `exec_block fuel C current s =
+       exec_block fuel C current (post with vs_inst_idx := SUC s.vs_inst_idx)` by
+        (CONV_TAC (LAND_CONV (REWR_CONV exec_block_def)) >> simp[]) >>
+      gvs[])
+  >> `?current. lookup_block s.vs_current_bb fn.fn_blocks = SOME current /\
+                get_instruction current s.vs_inst_idx = SOME i` by
+       (irule lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> simp[]) >>
+  `step_inst (SUC fuel) C i s = OK post` by
+    (drule (cj 1 frameCountedExecutionTheory.counted_execution_realizable) >>
+     disch_then (qspec_then `SUC fuel` mp_tac) >> simp[]) >>
+  rename1 `enters_block fn post entered` >>
+  `run_blocks (SUC fuel) C fn post = IntRet ret send` by
+    (irule counted_enter_block_return >> qexistsl_tac [`suffix`,`entered`] >> simp[]) >>
+  first_x_assum irule >> simp[] >> disj2_tac >>
+  qexists_tac `post` >> simp[Once exec_block_def]
+QED
+
+Triviality counted_execution_prefix_return:
+  wf_function fn /\ frameCountedPrefix$counted_execution_prefix C fn entry i s initial fuel /\
+  step_inst ret_fuel C i s = IntRet ret send ==>
+  run_blocks initial C fn entry = IntRet ret send
+Proof
+  strip_tac >>
+  drule counted_execution_prefix_erases >> disch_then
+    (assume_tac o MATCH_MP execution_prefix_active) >>
+  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+  drule_all lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> strip_tac >>
+  drule ptrSafeRunTheory.step_inst_intret_not_invoke >> strip_tac >>
+  qspecl_then [`fuel`,`ret_fuel`,`C`,`i`,`s`] mp_tac ptrSafeRunTheory.step_inst_non_invoke_fuel >>
+  simp[] >> strip_tac >>
+  drule counted_prefix_return_suffix >> simp[] >>
+  disch_then irule >> disj1_tac >> simp[Once exec_block_def]
+QED
+
+Theorem inl_counted_step_physical_return:
+  !C vs troot child parent b g gs saved child_initial child_fuel parent_initial
+      parent_fuel saved_fuels root_fuel remaining ret_fuel ret send post.
+    inl_fit_counted_live_history C vs troot child ((g,gs,parent)::saved)
+      child_initial child_fuel ((parent_initial,parent_fuel)::saved_fuels)
+      root_fuel (SUC remaining) /\
+    wf_function child.ia_fn /\ inl_target_call C parent child /\
+    step_inst ret_fuel C child.ia_inst child.ia_state = IntRet ret send /\
+    bind_outputs parent.ia_inst.inst_outputs ret.iret_values
+      (adopt_return_fmp ret (merge_callee_state parent.ia_state send)) = SOME post /\
+    b.ia_fn = parent.ia_fn /\ b.ia_entry = parent.ia_entry /\
+    b.ia_state = (post with vs_inst_idx := SUC parent.ia_state.vs_inst_idx) /\
+    active_inst b.ia_fn b.ia_inst b.ia_state ==>
+    inl_fit_counted_live_history C vs troot b saved parent_initial parent_fuel
+      saved_fuels root_fuel remaining
+Proof
+  rpt gen_tac >> BETA_TAC >> simp[] >> strip_tac >>
+  `parent_fuel = child_initial` by
+    (first_x_assum (qspec_then `0` mp_tac) >> simp[]) >>
+  `child_fuel < parent_fuel` by
+    (qpat_x_assum `frameCountedPrefix$counted_execution_prefix C child.ia_fn _ _ _ _ _`
+       (fn th => assume_tac th >> mp_tac (MATCH_MP counted_execution_prefix_entry_fuel th)) >>
+     simp[]) >>
+  `run_blocks parent_fuel C child.ia_fn child.ia_entry = IntRet ret send` by
+    (irule counted_execution_prefix_return >> simp[] >>
+     qexistsl_tac [`child_fuel`,`child.ia_inst`,`ret_fuel`,`child.ia_state`] >> simp[]) >>
+  `step_inst parent_fuel C parent.ia_inst parent.ia_state = OK post` by
+    (fs[inl_target_call_def] >> simp[Once step_inst_def] >> gvs[]) >>
+  drule frameCountedExecutionTheory.counted_step_fits >> strip_tac >>
+  `active_inst parent.ia_fn parent.ia_inst parent.ia_state` by
+    (qpat_x_assum `frameCountedPrefix$counted_execution_prefix C parent.ia_fn _ _ _ _ _`
+       (ACCEPT_TAC o MATCH_MP execution_prefix_active o
+        MATCH_MP counted_execution_prefix_erases)) >>
+  `~is_terminator parent.ia_inst.inst_opcode` by
+    fs[inl_target_call_def, is_terminator_def] >>
+  rpt conj_tac
+  >- decide_tac
+  >- (irule counted_execution_prefix_next >> simp[] >>
+      conj_tac >-
+        (qpat_x_assum `active_inst b.ia_fn b.ia_inst b.ia_state` mp_tac >> simp[]) >>
+      qexistsl_tac [`cost`,`parent.ia_inst`] >> gvs[])
+  >- (rpt strip_tac >> first_x_assum (qspec_then `SUC k` mp_tac) >> simp[])
+  >> Cases_on `saved` >> Cases_on `saved_fuels` >> fs[]
+QED
+
+Theorem inl_counted_step_spliced_entry:
+  !C vs troot a b saved initial fuel saved_fuels root_fuel remaining post.
+    inl_fit_counted_live_history C vs troot a saved initial fuel saved_fuels
+      root_fuel (SUC remaining) /\
+    a.ia_inst.inst_opcode = JMP /\
+    step_inst 0 C a.ia_inst a.ia_state = OK post /\ ~post.vs_halted /\
+    b.ia_fn = a.ia_fn /\ b.ia_entry = a.ia_entry /\
+    enters_block a.ia_fn post b.ia_state /\ active_inst b.ia_fn b.ia_inst b.ia_state ==>
+    inl_fit_counted_live_history C vs troot b saved initial (PRE fuel) saved_fuels
+      root_fuel remaining
+Proof
+  rpt gen_tac >> BETA_TAC >> simp[] >> strip_tac >>
+  Cases_on `fuel` >> fs[] >>
+  `a.ia_inst.inst_opcode <> INVOKE` by simp[] >>
+  drule frameCountedExecutionTheory.counted_step_fits >> strip_tac >>
+  rpt conj_tac >> TRY decide_tac >>
+  TRY (Cases_on `saved` >> fs[LAST_DEF] >> NO_TAC) >>
+  gvs[] >>
+  imp_res_tac counted_execution_prefix_erases >> imp_res_tac execution_prefix_active >>
+  drule counted_execution_prefix_block >> disch_then (qspecl_then [`b.ia_inst`,`post`,`b.ia_state`,`0`] mp_tac) >> simp[is_terminator_def]
+  >- (rpt strip_tac >> Cases_on `k` >> simp[]) >> Cases_on `saved_fuels` >> simp[]
+QED
+
+Triviality inl_counted_copies:
+  !k start last. inl_reach_copy_steps C k start last ==>
+    last.rc_fn = start.rc_fn /\ !init res entry. frameCountedPrefix$counted_execution_prefix C start.rc_fn entry start.rc_inst start.rc_state init res ==>
+      frameCountedPrefix$counted_execution_prefix C last.rc_fn entry last.rc_inst last.rc_state init res
+Proof
+  Induct >> simp[inl_reach_copy_steps_def] >> rpt strip_tac >>
+  first_x_assum drule >> strip_tac >> first_x_assum (qspecl_then [`init`,`res`,`entry`] mp_tac) >>
+  simp[] >> strip_tac >>
+  `step_inst 0 C p.rc_inst p.rc_state = OK post` by
+    (qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >> simp[step_inst_non_invoke]) >>
+  drule frameCountedExecutionTheory.counted_step_fits >> strip_tac >>
+  gvs[inl_reach_active_def] >> irule counted_execution_prefix_next >> simp[] >>
+  qexistsl_tac [`0`,`p.rc_inst`] >> fs[is_terminator_def]
+QED
+
+Theorem inl_counted_step_spliced_return:
+  !C vs troot a b saved initial fuel saved_fuels root_fuel remaining
+      p k last jump_fuel post.
+    inl_fit_counted_live_history C vs troot a saved initial fuel saved_fuels
+      root_fuel (SUC remaining) /\
+    p.bp_fn = a.ia_fn /\ p.bp_state = a.ia_state /\
+    inl_reach_active (inl_boundary_cursor p a.ia_inst) /\
+    inl_reach_copy_steps C k (inl_boundary_cursor p a.ia_inst) last /\
+    inl_reach_active last /\ last.rc_inst.inst_opcode = JMP /\
+    step_inst jump_fuel C last.rc_inst last.rc_state = OK post /\ ~post.vs_halted /\
+    b.ia_fn = a.ia_fn /\ b.ia_entry = a.ia_entry /\
+    enters_block a.ia_fn post b.ia_state /\ active_inst b.ia_fn b.ia_inst b.ia_state ==>
+    inl_fit_counted_live_history C vs troot b saved initial (PRE fuel) saved_fuels
+      root_fuel remaining
+Proof
+  rpt gen_tac >> BETA_TAC >> simp[] >> strip_tac >>
+  Cases_on `fuel` >> fs[] >>
+  drule inl_counted_copies >> simp[] >> strip_tac >>
+  first_x_assum (qspecl_then [`initial`,`SUC n`,`a.ia_entry`] mp_tac) >> simp[] >> strip_tac >>
+  `step_inst 0 C last.rc_inst last.rc_state = OK post` by
+    (qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >> simp[step_inst_non_invoke]) >>
+  drule frameCountedExecutionTheory.counted_step_fits >> strip_tac >>
+  rpt conj_tac >> TRY decide_tac >>
+  TRY (Cases_on `saved` >> fs[LAST_DEF] >> NO_TAC) >> gvs[inl_reach_active_def] >>
+  qpat_x_assum `frameCountedPrefix$counted_execution_prefix _ _ _ a.ia_inst _ _ _` kall_tac >>
+  drule counted_execution_prefix_block >> disch_then (qspecl_then [`b.ia_inst`,`post`,`b.ia_state`,`0`] mp_tac) >> simp[is_terminator_def]
+  >- (rpt strip_tac >> rename1 `FST (EL idx _) = _` >> Cases_on `idx` >> simp[]) >> Cases_on `saved_fuels` >> simp[]
+QED
+
+
 Triviality inl_scoped_counted_prefix_at:
   joint_initial vs C start /\
   joint_segment C start pre (JointConfig stk PG G tn fn i s oms om hs h) /\
