@@ -1,11 +1,11 @@
 (*
- * O2 driver texts for a guarded run. Positions
+ * O2 driver texts over the plain compile run. Positions
  * count in o2_fn_passes: stages 0 to 60, and the CREATE is reached at DFT's
  * input, stage 58, written LENGTH o2_fn_passes - 2.
  *)
 Theory o2IdleFwdDriver
 Ancestors
-  o2IdleFwdTexts o2CompileEntry o2PolicySpec
+  o2CompileEntry o2PolicySpec
   o2DriverOwedRows[qualified] o2PipelineStatements[qualified]
   e2eModsDefs e2eDefs e2eEntry compileUnit vyperCompiler vyperTypeContract
   sourceUnitExecutionMods immSectionDead gasSummary staticWriteExit
@@ -54,7 +54,7 @@ Theorem o2_run_venom_pipeline_correct_idle_fwd_full:
   !D deploy mods exps runtime_bc layouts addr art walk_pre walk_supply
    policy rpolicy unit out vs_out fmp.
     resolve_o1_policy policy = SOME rpolicy /\
-    run_venom_pipeline_with idle_fwd_runner (K T) (K T) (K T) rpolicy
+    run_venom_pipeline (K T) (K T) (K T) rpolicy
       o2_pipeline_spec unit = SOME out /\
     (if deploy then lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bc
      else lower_vyper_runtime_unit_mods mods exps rpolicy) = SOME unit /\
@@ -136,60 +136,8 @@ Proof
   cheat
 QED
 
-Theorem o2_run_venom_pipeline_run_bounded_idle_fwd:
-  !deploy mods exps runtime_bc layouts addr art walk_pre walk_supply
-   policy rpolicy unit out fuel.
-    resolve_o1_policy policy = SOME rpolicy /\
-    run_venom_pipeline_with idle_fwd_runner (K T) (K T) (K T) rpolicy
-      o2_pipeline_spec unit = SOME out /\
-    (if deploy then lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bc
-     else lower_vyper_runtime_unit_mods mods exps rpolicy) = SOME unit /\
-    check_contract deploy layouts addr mods = SOME art /\
-    exports_ok layouts addr mods exps /\
-    (!fn. MEM fn unit.cu_context.ctx_functions ==>
-          LENGTH (fn_insts fn) < dimword (:256)) /\
-    o2_fmp_room_check (2 ** 128) (unit_alloca_budget unit.cu_context)
-      unit.cu_context /\
-    run_pipeline_stages rpolicy o2_pipeline_spec.ps_pre_walk_stages unit
-      (init_ir_supply unit) = SOME (walk_pre,walk_supply) /\
-    o2_fmp_room_check o2_dynamic_fmp_reserve
-      (unit_alloca_budget (reachable_ctx walk_pre.cu_context))
-      walk_pre.cu_context ==>
-    ?fuel' M. !D vs_out fmp.
-      (o1_source_unit_ok unit /\ unit_entry_no_params unit /\
-       unit_defs_reach_uses unit /\ unit_fmp_unsealed unit /\
-       o1_initial_state_ok vs_out /\
-       LENGTH vs_out.vs_call_ctx.cc_calldata < dimword (:256) /\
-       vs_out.vs_fmp = vs_out.vs_initial_fmp /\
-       code_layout_valid vs_out /\ unit_data_layout out.po_unit vs_out /\
-       (vs_out.vs_call_ctx.cc_static ==>
-        !fn inst.
-          MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
-          ~MEM (Label "runtime_begin") inst.inst_operands) /\
-       reserved_intervals_wf unit.cu_context.ctx_global_reserved /\
-       EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
-       fixed_region_reserved (if deploy then imm_len_mods mods else 0) unit.cu_context /\ dead_wf D /\
-       fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out) /\
-      (!vs_in.
-         raw_variant fmp vs_in vs_out ==>
-         (raw_unit_memory_ok unit.cu_context vs_in /\
-          ptr_discipline F (if deploy then imm_len_mods mods else 0) unit.cu_context vs_in /\
-          taint_within F D unit.cu_context vs_in /\
-          mem_inv dload_offset_ok unit.cu_context vs_in /\
-          mem_inv dload_headroom_ok unit.cu_context vs_in /\
-          (vs_out.vs_call_ctx.cc_static ==>
-           static_write_free unit.cu_context vs_in)) /\
-         terminates (run_context fuel unit.cu_context vs_in)) ==>
-      venom_run_bounded fuel' M out.po_unit.cu_context vs_out
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule_then assume_tac run_venom_pipeline_idle_fwd_same >>
-  drule_all o2PipelineStatementsTheory.o2_run_venom_pipeline_run_bounded >> simp[]
-QED
-
 (* ===== The driver at a static entry ===== *)
 
-(* The compile equation stays the ordinary one. *)
 val link_premises = ``
   fin IN accepted_finalizers /\
   compile_vyper_o2_mods fin policy mods exps = SOME (deploy_bc, runtime_bc) /\
@@ -198,7 +146,7 @@ val link_premises = ``
   LENGTH (call_trace es) < 2 ** 64 /\
   resolve_o1_policy policy = SOME rpolicy /\
   lower_vyper_runtime_unit_mods mods exps rpolicy = SOME unit /\
-  o2_unit_pipeline_with idle_fwd_runner rpolicy unit = SOME out /\
+  o2_unit_pipeline rpolicy unit = SOME out /\
   codegen_assembly rpolicy out.po_unit = SOME prog /\
   generate_context_plan out.po_unit.cu_context = SOME cplan /\
   fin rpolicy prog = SOME prog' /\
@@ -340,49 +288,16 @@ Proof
   cheat
 QED
 
-(* ===== The walk's output ===== *)
+(* ===== The stages of the walk ===== *)
 
-(* The antecedents on the walk's input are facts of the pruned pre-walk
-   output, which the walk-input text concludes. *)
-val output_hyps = ``
-  resolve_o1_policy policy = SOME rpolicy /\
-  run_venom_pipeline_with idle_fwd_runner (K T) (K T) (K T) rpolicy
-      o2_pipeline_spec unit = SOME out /\
-  run_pipeline_stages rpolicy o2_pipeline_spec.ps_pre_walk_stages unit
-    (init_ir_supply unit) = SOME (pre,supply) /\
-  walk = prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context) /\
-  o1_ctx_shape_at ShapeO2 walk.cu_context /\
-  unit_labels_wf walk /\ unit_data_refs_ok walk /\ ir_supply_inst_ok supply /\
-  EVERY (o2_fn_row_no_djmp 0) walk.cu_context.ctx_functions``;
-
-Theorem o2_output_shape_idle_fwd:
-  ^(gen_all ``^output_hyps ==> o1_ctx_shape_at ShapeO2 out.po_unit.cu_context``)
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule_then assume_tac run_venom_pipeline_idle_fwd_same >>
-  drule_all o2DriverOwedRowsTheory.o2_output_shape >> simp[]
-QED
-
-Theorem o2_output_data_refs_ok_idle_fwd:
-  ^(gen_all ``^output_hyps ==>
-              unit_labels_wf out.po_unit /\ unit_data_refs_ok out.po_unit``)
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule_then assume_tac run_venom_pipeline_idle_fwd_same >>
-  drule_all o2DriverOwedRowsTheory.o2_output_data_refs_ok >> simp[]
-QED
-
-(* ===== What the walk reads from the tests ===== *)
-
-(* The stages of a guarded walk: the two copy forwarding stages return their
-   input context, and Mem2Var's input functions have its two text premises.
-   It follows from o2_schedule_stages_if at first_o2_step_fact, and
-   observed_steps from chain_facts_at, as in o2_schedule_stages_supply. *)
+(* o2_schedule_stages_supply at o2_fn_passes and o2_fn_row_no_djmp, with
+   o2_walk_rows_linear and o2_fn_passes_data_refs_ok for its two premises on
+   the passes. *)
 Theorem o2_walk_stages_idle_fwd:
   !policy rp names u s u' s'.
   resolve_o1_policy policy = SOME rp /\
   EVERY (o2_fn_row_no_djmp 0) u.cu_context.ctx_functions /\
-  run_named_fn_schedules idle_fwd_runner rp o2_fn_passes names u s =
+  run_named_fn_schedules execute_configured_fn_pass rp o2_fn_passes names u s =
     SOME (u',s') /\
   o1_ctx_shape_at ShapeO2 u.cu_context /\
   unit_labels_wf u /\ unit_data_refs_ok u /\
@@ -391,9 +306,6 @@ Theorem o2_walk_stages_idle_fwd:
   unit_labels_wf u' /\ unit_data_refs_ok u' /\ ir_supply_inst_ok s' /\
   ?stage relss.
     observed_steps rp o2_fn_passes names stage /\
-    stage 24 = stage 23 /\ stage 25 = stage 24 /\
-    EVERY (\fn. m2v_promotable_wf fn /\ m2v_return_size_bounded fn)
-      (stage 8).ctx_functions /\
     stage 0 = u.cu_context /\ stage (LENGTH o2_fn_passes) = u'.cu_context /\
     u'.cu_data_segment =
       (apply_unit_data_relabels

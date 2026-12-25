@@ -8,7 +8,7 @@
 Theory o2IdleFwdSomeFuel
 Ancestors
   o2IdleFwdDriver o2DriverOwedRows o2StaticStageLift o1PassContract
-  o2IdleFwdTexts[qualified] o2PipelineStatements[qualified] o2PolicySpec[qualified]
+  o2PipelineStatements[qualified] o2PolicySpec[qualified]
   unitMemInv unitTransformDefs ptrDiscipline lowerDloadDefs immSectionDead
   functionInlinerDefs venomPipelineRunner venomExecSemantics venomState
 
@@ -52,7 +52,6 @@ Theorem o2_run_venom_pipeline_some_fuel_idle_fwd:
         ^memory_arm``)
 Proof
   rpt gen_tac >> strip_tac >>
-  drule_then assume_tac o2IdleFwdTextsTheory.run_venom_pipeline_idle_fwd_same >>
   `?mid mid_supply. run_pipeline_stages rpolicy
       (TAKE 3 o2_pipeline_spec.ps_pre_walk_stages) unit (init_ir_supply unit) =
       SOME (mid,mid_supply)` by
@@ -115,24 +114,6 @@ Theorem o2_pipeline_static_write_free_idle_fwd:
              u'.vs_returndata = u.vs_returndata) /\
         ^shadow_memory_arm /\
         ^label_pointer_bounds``)
-Proof
-  cheat
-QED
-
-(* The inliner's revert bytes, under the ShapeO2 contract's antecedents as
-   function_inliner_pass_fuel has them. *)
-val inliner_hyps =
-  function_inliner_pass_fuel |> concl |> strip_forall |> snd |> dest_imp |> fst;
-
-Theorem function_inliner_pass_revert_some_fuel:
-  ^(gen_all ``
-  ^inliner_hyps ==>
-  !fuel u.
-    run_context fuel C vs = Abort Revert_abort u ==>
-    ?fuel' u'.
-      run_context fuel' (function_inliner_ctx threshold C) vs =
-        Abort Revert_abort u' /\
-      u'.vs_returndata = u.vs_returndata``)
 Proof
   cheat
 QED
