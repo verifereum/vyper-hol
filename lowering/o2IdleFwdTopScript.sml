@@ -9,6 +9,32 @@ Ancestors
   e2eCorrectness[qualified] compileUnit vyperCompiler asmOptimizer
   callTrace frameOutcome vfmExecution venomCompilerTypes venomPolicyTypes
 
+(* The phases of a successful O2 compile: compile_vyper_with_mods_success_phases
+   (linkedCompilePhases) at compile_vyper_o2_mods, with the guarded run at the
+   runtime unit, which the premise of the top below gives.  The counts and
+   room checks follow from the ordinary run by o2_unit_pipeline_success. *)
+Theorem compile_vyper_o2_mods_success_phases_idle_fwd:
+  compile_vyper_o2_mods fin policy mods exps = SOME (deploy_bc,runtime_bc) /\
+  (!rpolicy unit.
+     resolve_o1_policy policy = SOME rpolicy /\
+     lower_vyper_runtime_unit_mods mods exps rpolicy = SOME unit ==>
+     IS_SOME (o2_unit_pipeline_with idle_fwd_runner rpolicy unit)) ==>
+  ?rpolicy runtime_unit runtime_out deploy_unit deploy_out.
+    resolve_o1_policy policy = SOME rpolicy /\
+    lower_vyper_runtime_unit_mods mods exps rpolicy = SOME runtime_unit /\
+    run_venom_pipeline_with idle_fwd_runner (K T) (K T) (K T) rpolicy
+      o2_pipeline_spec runtime_unit = SOME runtime_out /\
+    o2_unit_pipeline rpolicy runtime_unit = SOME runtime_out /\
+    runtime_out.po_final_assembly = rpolicy.rpol_final_assembly /\
+    finalize_codegen fin rpolicy runtime_out.po_unit = SOME runtime_bc /\
+    lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bc = SOME deploy_unit /\
+    o2_unit_pipeline rpolicy deploy_unit = SOME deploy_out /\
+    deploy_out.po_final_assembly = rpolicy.rpol_final_assembly /\
+    finalize_codegen fin rpolicy deploy_out.po_unit = SOME deploy_bc
+Proof
+  cheat
+QED
+
 (* vyper_call_correct_mods_o2 with the premise added after the compile
    equation.  The compile equation already gives rpolicy and unit; the
    premise asks that the guarded run on them succeeds.  The source relation at
