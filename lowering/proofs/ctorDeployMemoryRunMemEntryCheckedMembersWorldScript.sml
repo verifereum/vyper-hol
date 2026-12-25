@@ -3,7 +3,6 @@ Ancestors
   loweringStateRelDefs valueEncodingDefs
   ctorDeployMemoryRunMemEntryCheckedBaseWorld
   ctorDeployMemoryRunMemEntryMembersSetupWorld
-  ctorDeployMemoryRunMemEntryShiftedCheckedMembers
   ctorDeployMemoryRunMemEntryShiftedFrame ctorDeployMemoryFrontier allocaFrontierRoom
   ctorDeployMemoryRunMemEntryCompositeSetup ctorAbiActualMemberRun
   ctorAbiActualMemberInputs ctorAbiActualMemberBoundary ctorAbiActualChildFrame ctorAbiActualMembers

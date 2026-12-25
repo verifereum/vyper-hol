@@ -2,8 +2,8 @@
 Theory tuplePlacePointerReady
 Ancestors
   vyperEvalExprPreservesScopesDom
-  supportedTargets targetPlaceLive vyperPureExpr tuplePlaceReachable tuplePlaceHead
-  bodySimAugPlaceStore tupleMemoryLayout tuplePlaceZero tuplePlaceBounds
+  supportedTargets targetPlaceLive vyperPureExpr tuplePlaceHead
+  bodySimAugPlaceStore tupleMemoryLayout tuplePlaceZero
   aggregateEvaluatedLayout bodyMemoryDefs
 
 Theorem tuple_place_supported_gas_index_not_semantic_pure:

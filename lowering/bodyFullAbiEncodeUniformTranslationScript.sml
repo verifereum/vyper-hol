@@ -2,7 +2,7 @@ Theory bodyFullAbiEncodeUniformTranslation
 Ancestors
   bodyFullAbiEncodeUniformPrimitive bodyFullAbiEncodeUniformMembers
   bodyFullAbiEncodeUniformArray bodyFullAbiEncodeUniformAggregate
-  exprSimAbiEncodeSourceTranslation exprSimAbiEncodePlanDomain
+  exprSimAbiEncodePlanDomain
   exprSimAbiEncodePlanTranslation exprSimAbiEncodePlanMetadata abiEmptyDispatch
   abiEncoderOpenInput abiEncoderInput exprLowering compileEnv abiTypeBoundProps
   abiDecodeRanges contractABI finite_map list rich_list option vyperTypeSystem vyperValue vyperABI pair combin

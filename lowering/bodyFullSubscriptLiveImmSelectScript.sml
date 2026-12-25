@@ -5,7 +5,7 @@ Ancestors
   bodyInvCodeProps bodyInvSplit bodyCallSupport exprBodyPreProps alist
   bodyFullExtCallPosTransport bodySimFull loweringPosts
   exprSimSubscriptArrayLiveImmutableSuffix exprSimSubscriptArrayLiveImmutableView
-  exprSimSubscriptArrayLiveImmutableMetadata exprSimWordArgs exprSimSource
+  exprSimWordArgs exprSimSource
   vyperFixedShapePath vyperState stateRelProj vyperAST vyperInterpreter
   vyperSubscriptOverlap vyperStoragePlaceProvenance vyperBareGlobalName
   vyperCallFrame vyperCreateFrame vyperLocalAccessFrame vyperMisc pair
