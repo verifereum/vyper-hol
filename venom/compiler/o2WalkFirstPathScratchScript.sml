@@ -158,6 +158,16 @@ val checked_exports =
 
 (* ===== The equality line ===== *)
 
+(* The runtime and the deploy lowering both test it and answer NONE without
+   it.  Reader: public_getters_typed (o2WalkSrcInv), whose premise it is. *)
+Theorem lower_vyper_unit_mods_no_neg_exp:
+  !deploy mods exps rp runtime_bc unit.
+    ^lowering_succeeds ==>
+    EVERY (no_neg_exp_expr o SND) (consts_env_mods mods)
+Proof
+  cheat
+QED
+
 (* The generator step, the one induction left: over the packaged function
    lists (compile_external_fn_bodies, compile_internal_fn_bodies), the
    dispatcher and the deploy wrapper, each a compile run from the initial
