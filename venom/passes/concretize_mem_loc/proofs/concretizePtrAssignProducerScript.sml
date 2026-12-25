@@ -28,7 +28,8 @@ Proof
   `MEM out inst.inst_outputs` by simp[] >>
   drule_all ptr_mixed_assign_eval >> strip_tac >>
   qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
-  simp[step_inst_non_invoke, step_inst_base_def, AllCaseEqs()] >>
+  simp[step_inst_non_invoke, step_inst_base_opcode_eqs] >>
+  simp[AllCaseEqs()] >>
   strip_tac >> gvs[optionTheory.OPTREL_def, AllCaseEqs()] >>
   drule ptr_mixed_vars_update >> disch_then irule >> simp[] >>
   simp[step_prov_def, out_prov_def, first_prov_def, set_prov_def,

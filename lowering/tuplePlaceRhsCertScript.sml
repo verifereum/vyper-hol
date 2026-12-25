@@ -13,7 +13,9 @@ Proof
       post_value_type_def]
   >- (Cases_on `b` >>
       gvs[lowered_value_type_def, concat_buffer_type_def, expr_type_def] >>
-      gvs[oneline lowered_value_type_def, expr_type_def, AllCaseEqs()])
+      qpat_x_assum `lowered_value_type cenv (Builtin _ _ _) = _` mp_tac >>
+      simp[NoAsms, oneline lowered_value_type_def, expr_type_def, AllCaseEqs()] >>
+      strip_tac >> simp[])
   >- (Cases_on `t0` >> gvs[lowered_value_type_def, expr_type_def]) >>
   rename1 `Call _ tgt _ _` >> Cases_on `tgt` >>
   gvs[lowered_value_type_def, post_value_type_def, is_word_type_def,
