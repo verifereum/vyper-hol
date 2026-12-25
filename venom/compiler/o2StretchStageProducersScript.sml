@@ -39,7 +39,18 @@ Theorem o2_stage_labels_bound:
   (!ds. MEM ds u.cu_data_segment ==> ds.ds_label IN FDOM L) ==>
   ctx_labels_bound X L
 Proof
-  cheat
+  strip_tac >>
+  mp_tac (Q.INST [
+    `unit` |-> `u with <| cu_context := X;
+                         cu_data_segment := (apply_unit_data_relabels rl u).cu_data_segment |>`]
+    o2_unit_labels_bound) >>
+  simp[] >> disch_then irule >>
+  rpt strip_tac >>
+  `MEM ds.ds_label
+     (MAP (\d. d.ds_label) (apply_unit_data_relabels rl u).cu_data_segment)` by
+    (simp[MEM_MAP] >> metis_tac[]) >>
+  pop_assum mp_tac >> PURE_REWRITE_TAC[apply_unit_data_relabels_headers] >>
+  simp[MEM_MAP] >> metis_tac[]
 QED
 
 (* What o2PassDataRefsTheory.pass_data_refs_ok says of each stretch pass,
