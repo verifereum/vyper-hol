@@ -120,7 +120,10 @@ Proof
     simp[is_terminator_def] >>
   qpat_assum `!rpolicy D C C' vs vs' fmp eom stk PG G tn fn inst s fuel s1. _`
     (drule_all_then strip_assume_tac) >>
-  `s1.vs_current_bb = s.vs_current_bb` by metis_tac[step_preserves_control_flow] >>
+  `s1.vs_current_bb = s.vs_current_bb` by
+    (mp_tac (Q.SPECL [`0`, `C`, `inst`, `s`, `s1`] step_preserves_control_flow) >>
+     impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then (ACCEPT_TAC o CONJUNCT1)) >>
   `~decode_stop G tn fn s` by
     (mp_tac (Q.INST [`fn` |-> `fn`, `inst` |-> `inst`, `s` |-> `s`, `G` |-> `G`,
                      `tn` |-> `tn`] decodeStopReachTheory.decode_frame_window) >>
