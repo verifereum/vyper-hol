@@ -62,6 +62,8 @@ Ancestors
   phiTransform[qualified] phiElimCorrectness[qualified] phiSsa[qualified]
   venomWeakSsaDefs[qualified] o2RowPreFmp[qualified]
   unitMemInv[qualified]
+  o2WalkPhi[qualified] o2LatePhiElim[qualified] phiOrigins[qualified]
+  pointerClosure[qualified] pointerConfinedDefs[qualified] pointerConfinedProps[qualified]
 Libs o2RunGasPrefixLib
 
 open o2RunGasPrefixLib
@@ -1541,6 +1543,55 @@ val phi_elim_ptr_vars_eq = ``
        alloca_roots (phiTransform$transform_function fn)) =
     pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn) /\
   fn_obs (phiTransform$transform_function fn) SUBSET fn_obs fn``;
+
+Theorem phi_elim_alloca_pointer_vars_subset[local]:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn ==>
+  pointer_derived_vars fn (alloca_roots fn) SUBSET
+  pointer_derived_vars (phiTransform$transform_function fn)
+    (alloca_roots (phiTransform$transform_function fn))
+Proof
+  strip_tac >> qabbrev_tac `fn' = phiTransform$transform_function fn` >>
+  `FINITE (alloca_roots fn) /\ FINITE (alloca_roots fn')` by
+    simp[pointerConfinedPropsTheory.FINITE_alloca_roots] >>
+  `!i. MEM i (fn_insts fn) ==>
+       MEM (phiTransform$transform_inst (dfg_build_function fn) i) (fn_insts fn')` by
+    (drule_all o2WalkPhiTheory.phi_output_inst_map >>
+     simp[Abbr `fn'`] >> metis_tac[]) >>
+  `alloca_roots fn SUBSET alloca_roots fn'` by
+    (rw[SUBSET_DEF, pointerConfinedDefsTheory.alloca_roots_def] >>
+     rename1 `inst_output a = SOME r` >>
+     qexists_tac `a` >> simp[] >>
+     `phiTransform$transform_inst (dfg_build_function fn) a = a` by
+       simp[phiTransformTheory.transform_inst_non_phi, is_phi_inst_def] >>
+     metis_tac[]) >>
+  `pointer_derived_vars fn (alloca_roots fn) SUBSET
+   pointer_derived_vars fn (alloca_roots fn) INTER
+   pointer_derived_vars fn' (alloca_roots fn')`
+    suffices_by simp[SUBSET_DEF] >>
+  irule pointerClosureTheory.ptr_derived_least >> simp[IN_INTER] >> reverse conj_tac
+  >- (simp[SUBSET_INTER, pointerClosureTheory.pointer_derived_vars_roots] >>
+      irule SUBSET_TRANS >> qexists_tac `alloca_roots fn'` >>
+      simp[pointerClosureTheory.pointer_derived_vars_roots]) >>
+  qx_gen_tac `i` >> qx_gen_tac `u` >> qx_gen_tac `w` >> strip_tac >>
+  `w IN pointer_derived_vars fn (alloca_roots fn)` by
+    metis_tac[pointerClosureTheory.pointer_derived_vars_closed] >>
+  simp[] >>
+  `MEM (phiTransform$transform_inst (dfg_build_function fn) i) (fn_insts fn')` by
+    metis_tac[] >>
+  Cases_on `phiOrigins$phi_single_origin (dfg_build_function fn) i`
+  >- (fs[phiTransformTheory.transform_inst_identity] >>
+      metis_tac[pointerClosureTheory.pointer_derived_vars_closed]) >>
+  rename1 `phiOrigins$phi_single_origin (dfg_build_function fn) i = SOME v` >>
+  `v IN pointer_derived_vars fn' (alloca_roots fn')` suffices_by
+    (strip_tac >> irule pointerClosureTheory.pointer_derived_vars_closed >>
+     simp[] >>
+     qexistsl_tac [`phiTransform$transform_inst (dfg_build_function fn) i`, `v`] >>
+     simp[phiTransformTheory.transform_inst_def,
+          pointerConfinedDefsTheory.is_pointer_preserving_op_def]) >>
+  mp_tac (Q.INST [`R` |-> `alloca_roots fn'`, `P` |-> `K {}`]
+    o2LatePhiElimTheory.phi_single_origin_pointer_derived) >>
+  fs[Abbr `fn'`, ptr_roots_def, SUBSET_DEF]
+QED
 
 (* Givers: wf_function and fn_inst_wf the shape, wf_ssa the row (R8 at 2, 10
    and 17). *)
