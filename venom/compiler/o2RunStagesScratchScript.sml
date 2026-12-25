@@ -1563,23 +1563,33 @@ Proof
   metis_tac[ip_request_observations, ip_final_observations]
 QED
 
-(* The function-pair premise of prefix_in_of_fn_events across
-   AssignElimination, on the first four antecedents of ae_run_stage_same.
-   Givers:
-   - the function map, names and entry labels: ae_stage_functions and
-     assign_elim_pin_fn_bisim_fuel, which also gives the ending runs;
-   - wf_function, fn_inst_wf, o2_label_positions_ok: the O2 shape;
-   - ssa_form, fn_defs_reach_uses: R8, and R9 at 20;
-   - fn_entry_state: the lift, in the conclusion.
-   Owed: the events at the same fuel, a copy dropped emitting none. *)
-Theorem ae_fn_events:
-  MEM j [7; 13; 18; 20; 31; 34] /\
-  ctx_pass_stage rpolicy (CFP_Simple VP_AssignElimination) view C C' /\
-  o1_ctx_shape_at ShapeO2 C /\
-  EVERY (o2_fn_row_djmp_inv j) C.ctx_functions ==>
-  ^(prefix_in_of_fn_events |> concl |> dest_imp |> fst |> strip_conj |> hd)
+Triviality ae_events_input:
+  MEM j [7; 13; 18; 20; 31; 34] /\ o1_ctx_shape_at ShapeO2 C /\
+  EVERY (o2_fn_row_djmp_inv j) C.ctx_functions /\ MEM fn C.ctx_functions ==>
+  wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\ fn_defs_reach_uses fn
 Proof
-  cheat
+  strip_tac >>
+  `o1_fn_shape_at ShapeO2 C fn /\ o2_fn_row j fn` by
+    metis_tac[o1_ctx_shape_at_def, EVERY_MEM, o2_fn_row_djmp_inv_def] >>
+  fs[o1_fn_shape_at_def, o2UnitShapePropsTheory.fn_shape_ok_at_components] >>
+  gvs[o2_fn_row_def, Excl "isPREFIX"] >>
+  metis_tac[venomWeakSsaDefsTheory.wf_ssa_ssa_weak, venomWeakSsaDefsTheory.ssa_weak_def]
+QED
+
+Triviality ae_entry_events:
+  wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\ fn_defs_reach_uses fn /\
+  fn_entry_state fn s ==>
+  ?extra.
+    gas_events_blocks n C (assign_elim_function fn) s =
+      gas_events_blocks n C fn s ++ extra /\
+    (terminates (run_blocks n C fn s) ==>
+      extra = [] /\ frame_result_rel (run_blocks n C fn s)
+        (run_blocks n C (assign_elim_function fn) s))
+Proof
+  strip_tac >>
+  mp_tac (Q.SPECL [`n`, `C`, `fn`, `s`, `s`, `s`]
+    assignElimFunctionTheory.assign_elim_run_blocks_events) >>
+  simp[stateEquivPropsTheory.state_equiv_refl] >> metis_tac[frame_reach_rules]
 QED
 
 (* The Error case of ae_fn_events, at the same fuel: ae_gas_kept with
@@ -1597,7 +1607,59 @@ Theorem ae_fn_events_at_error:
           gas_events_blocks n ctx fn' s = gas_events_blocks n ctx fn s ++ extra)
     C.ctx_functions C'.ctx_functions
 Proof
-  cheat
+  strip_tac >> drule o2RunAssignElimTheory.ae_stage_functions >> strip_tac >>
+  simp[LIST_REL_MAP2, LIST_REL_EL_EQN, EL_MAP] >>
+  rpt strip_tac >>
+  rename1 `i < LENGTH C.ctx_functions` >>
+  rename1 `run_blocks fuel ctx (EL i C.ctx_functions) s = Error e` >>
+  `MEM (EL i C.ctx_functions) C.ctx_functions` by simp[EL_MEM] >>
+  drule_all ae_events_input >> strip_tac >>
+  mp_tac (Q.INST [`C` |-> `ctx`, `n` |-> `fuel`, `fn` |-> `EL i C.ctx_functions`]
+    ae_entry_events) >>
+  simp[terminates_def]
+QED
+
+(* The function-pair premise of prefix_in_of_fn_events across
+   AssignElimination, on the first four antecedents of ae_run_stage_same.
+   Givers:
+   - the function map, names and entry labels: ae_stage_functions and
+     assign_elim_pin_fn_bisim_fuel, which also gives the ending runs;
+   - wf_function, fn_inst_wf, o2_label_positions_ok: the O2 shape;
+   - ssa_form, fn_defs_reach_uses: R8, and R9 at 20;
+   - fn_entry_state: the lift, in the conclusion.
+   Owed: the events at the same fuel, a copy dropped emitting none. *)
+Theorem ae_fn_events:
+  MEM j [7; 13; 18; 20; 31; 34] /\
+  ctx_pass_stage rpolicy (CFP_Simple VP_AssignElimination) view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\
+  EVERY (o2_fn_row_djmp_inv j) C.ctx_functions ==>
+  ^(prefix_in_of_fn_events |> concl |> dest_imp |> fst |> strip_conj |> hd)
+Proof
+  strip_tac >>
+  drule o2RunAssignElimTheory.ae_stage_functions >> strip_tac >>
+  drule_all ae_fn_events_at_error >> strip_tac >>
+  simp[LIST_REL_MAP2, LIST_REL_EL_EQN, EL_MAP] >>
+  gen_tac >> strip_tac >> rename1 `i < LENGTH C.ctx_functions` >>
+  `MEM (EL i C.ctx_functions) C.ctx_functions` by simp[EL_MEM] >>
+  drule_all ae_events_input >> strip_tac >>
+  `fn_bisim_fuel I (EL i C.ctx_functions) (assign_elim_function (EL i C.ctx_functions))` by
+    simp[assignElimPassProofsTheory.assign_elim_pin_fn_bisim_fuel] >>
+  qpat_x_assum `fn_bisim_fuel I _ _`
+    (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN2 ASSUME_TAC (K ALL_TAC)) o
+     SIMP_RULE (srw_ss()) [fn_bisim_fuel_def]) >>
+  asm_rewrite_tac[] >>
+  map_every qx_gen_tac [`ctx`, `fuel`, `s`] >> strip_tac >>
+  Cases_on `run_blocks fuel ctx (EL i C.ctx_functions) s`
+  >~ [`run_blocks fuel ctx (EL i C.ctx_functions) s = Error e`]
+  >- (qpat_x_assum `LIST_REL _ C.ctx_functions C'.ctx_functions` mp_tac >>
+      simp[LIST_REL_MAP2, LIST_REL_EL_EQN, EL_MAP] >> metis_tac[]) >>
+  mp_tac (Q.INST [`C` |-> `ctx`, `n` |-> `fuel`, `fn` |-> `EL i C.ctx_functions`]
+    ae_entry_events) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  simp[terminates_def] >>
+  strip_tac >>
+  Cases_on `run_blocks fuel ctx (assign_elim_function (EL i C.ctx_functions)) s` >>
+  fs[frame_result_rel_def, execution_frame_def]
 QED
 
 (* AssignElimination at positions 8, 14, 19, 21, 32, 35, same state.  Not

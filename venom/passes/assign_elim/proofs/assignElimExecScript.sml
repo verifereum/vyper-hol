@@ -1,6 +1,6 @@
 Theory assignElimExec
 Ancestors
-  venomInstructionLookup
+  venomInstructionLookup gasEvents tailMergeStep instIdxIndep
   assignElimStep assignElimReach assignElimMap
   assignElimDefs passSharedDefs passTransform o1PassLift contextCodegenRel
   venomInst venomFnInstsProofs venomWf venomExecSemantics venomExecProofs venomInstProofs venomState
@@ -49,7 +49,42 @@ Proof
 QED
 
 (* The cursor in the transformed block counts retained instructions. *)
-Theorem assign_elim_exec_suffix:
+Triviality assign_elim_kept_step_events:
+  wf_function fn /\ ssa_form fn /\ fn_defs_reach_uses fn /\ fn_entry_state fn s0 /\
+  frame_reach C fn s0 i s /\ inst_wf i /\ i.inst_opcode <> PHI /\
+  state_equiv (FDOM (assign_elim_copy fn)) s (t with vs_inst_idx := s.vs_inst_idx) ==>
+  gas_events_step fuel C owner (subst_operands_map (assign_elim_copies fn) i) t =
+  gas_events_step fuel C owner i s
+Proof
+  strip_tac >> Cases_on `i.inst_opcode = INVOKE`
+  >- (fs[inst_wf_def] >>
+      rename1 `i.inst_operands = Label name :: ops` >>
+      qabbrev_tac `mapped = MAP (subst_op_map (assign_elim_copies fn)) ops` >>
+      `!op. MEM op ops ==>
+        eval_operand (subst_op_map (assign_elim_copies fn) op) s = eval_operand op s /\
+        (!v. subst_op_map (assign_elim_copies fn) op = Var v ==>
+             v NOTIN FDOM (assign_elim_copy fn))` by
+        (rpt strip_tac >>
+         `i.inst_opcode <> PHI /\ MEM op i.inst_operands` by simp[] >>
+         drule_all assignElimReachTheory.assign_elim_frame_subst_operand >> simp[]) >>
+      `eval_operands mapped s = eval_operands ops s` by
+        (irule eval_operands_match >> simp[Abbr`mapped`, EL_MAP] >> metis_tac[EL_MEM]) >>
+      `!v. MEM (Var v) mapped ==> v NOTIN FDOM (assign_elim_copy fn)` by
+        (simp[Abbr`mapped`, MEM_MAP] >> metis_tac[]) >>
+      `eval_operands mapped t = eval_operands ops s` by
+        metis_tac[stateEquivProofsTheory.eval_operands_state_equiv, eval_ops_inst_idx] >>
+      `!callee args. setup_callee callee args t = setup_callee callee args s` by
+        (rpt gen_tac >>
+         drule (GEN_ALL stateEquivProofsTheory.setup_callee_state_equiv) >>
+         simp[setup_callee_def]) >>
+      simp[gas_events_step_def, decode_invoke_def, subst_operands_map_def,
+           subst_op_map_def, GSYM markerTheory.Abbrev_def] >>
+      Cases_on `lookup_function name C.ctx_functions` >> simp[] >>
+      Cases_on `eval_operands ops s` >> simp[]) >>
+  simp[gas_events_step_def, subst_operands_map_def]
+QED
+
+Theorem assign_elim_exec_suffix_events:
   !xs fn bb bb' s t C fuel s0.
     wf_function fn /\ ssa_form fn /\ fn_defs_reach_uses fn /\ fn_inst_wf fn /\
     fn_entry_state fn s0 /\ MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb /\
@@ -59,6 +94,9 @@ Theorem assign_elim_exec_suffix:
     EVERY (\i. i.inst_opcode <> PHI) xs /\
     (!i rest. xs = i::rest ==> frame_reach C fn s0 i s) /\
     state_equiv (FDOM (assign_elim_copy fn)) s (t with vs_inst_idx := s.vs_inst_idx) ==>
+    (?extra.
+       gas_events_block fuel C owner bb' t = gas_events_block fuel C owner bb s ++ extra /\
+       ((?e. exec_block fuel C bb s = Error e) \/ extra = [])) /\
     ((?e. exec_block fuel C bb s = Error e) \/
      lift_result (\u v. state_equiv (FDOM (assign_elim_copy fn)) u (v with vs_inst_idx := u.vs_inst_idx))
        (execution_equiv (FDOM (assign_elim_copy fn))) (execution_equiv (FDOM (assign_elim_copy fn)))
@@ -66,7 +104,12 @@ Theorem assign_elim_exec_suffix:
     (!u. exec_block fuel C bb s = OK u ==>
       ?i p. frame_reach C fn s0 i p /\ is_terminator i.inst_opcode /\ step_inst fuel C i p = OK u /\ ~u.vs_halted)
 Proof
-  Induct >- (rpt gen_tac >> strip_tac >> `exec_block fuel C bb s = Error "block not terminated"` by metis_tac[exec_suffix_nil] >> simp[]) >>
+  Induct >-
+    (rpt gen_tac >> strip_tac >>
+     `exec_block fuel C bb s = Error "block not terminated"` by metis_tac[exec_suffix_nil] >>
+     fs[DROP_EQ_NIL] >>
+     simp[Once gas_events_block_def, get_instruction_def] >>
+     simp[Once gas_events_block_def, get_instruction_def]) >>
   rpt gen_tac >> strip_tac >>
   `get_instruction bb s.vs_inst_idx = SOME h /\ DROP (SUC s.vs_inst_idx) bb.bb_instructions = xs` by
     metis_tac[get_instruction_drop] >>
@@ -79,14 +122,19 @@ Proof
   Cases_on `is_forwardable_assign (phi_used_vars fn) h`
   >- (`MEM h (fn_insts fn)` by metis_tac[MEM_fn_insts] >>
       `~is_terminator h.inst_opcode` by metis_tac[assign_elim_forwardable_shape, EVAL ``is_terminator ASSIGN``] >>
-      `(?e. step_inst fuel C h s = Error e) \/ ?u. step_inst fuel C h s = OK u /\ state_equiv (FDOM (assign_elim_copy fn)) s u` by
-        metis_tac[assign_elim_forwardable_step] >>
-      pop_assum strip_assume_tac
-      >- (
-        `exec_block fuel C bb s = Error e` by simp[Once exec_block_def] >> simp[]) >>
+      `h.inst_opcode = ASSIGN` by metis_tac[assign_elim_forwardable_shape] >>
+      drule_all assign_elim_forwardable_step >>
+      disch_then (qspecl_then [`s`, `fuel`, `C`] strip_assume_tac)
+      >- (`exec_block fuel C bb s = Error e` by simp[Once exec_block_def] >>
+          `gas_events_block fuel C owner bb s = []` by
+            simp[Once gas_events_block_def, gas_events_step_def] >>
+          simp[]) >>
       rename1 `step_inst fuel C h s = OK u` >>
       `exec_block fuel C bb s = exec_block fuel C bb (u with vs_inst_idx := SUC s.vs_inst_idx)` by simp[Once exec_block_def] >>
-      pop_assum SUBST1_TAC >>
+      `gas_events_block fuel C owner bb s =
+        gas_events_block fuel C owner bb (u with vs_inst_idx := SUC s.vs_inst_idx)` by
+        simp[Once gas_events_block_def, gas_events_step_def] >>
+      simp[] >>
       `u.vs_current_bb = s.vs_current_bb` by metis_tac[step_preserves_control_flow] >>
       `state_equiv (FDOM (assign_elim_copy fn)) u (t with vs_inst_idx := u.vs_inst_idx)` by
         metis_tac[state_equiv_sym, state_equiv_trans, state_equiv_def] >>
@@ -104,8 +152,10 @@ Proof
     (rewrite_tac[GSYM assign_elim_result_idx_equiv] >>
      qpat_x_assum `step_inst fuel C (subst_operands_map _ h) s = _` (REWRITE_TAC o single o SYM) >>
      irule assign_elim_step_idx_equiv >> simp[]) >>
+  `gas_events_step fuel C owner (subst_operands_map (assign_elim_copies fn) h) t =
+    gas_events_step fuel C owner h s` by metis_tac[assign_elim_kept_step_events] >>
   `(subst_operands_map (assign_elim_copies fn) h).inst_opcode = h.inst_opcode` by simp[subst_operands_map_def] >>
-  once_rewrite_tac[exec_block_def] >> simp[] >>
+  once_rewrite_tac[exec_block_def, gas_events_block_def] >> simp[] >>
   Cases_on `step_inst fuel C h s` >>
   Cases_on `step_inst fuel C (subst_operands_map (assign_elim_copies fn) h) t` >>
   gvs[lift_result_def] >>
@@ -124,5 +174,26 @@ Proof
   simp[] >> impl_tac
   >- (conj_tac
       >- (rpt strip_tac >> irule reached_suffix_next >> metis_tac[]) >>
-      irule state_equiv_reindex_right >> simp[]) >> simp[]
+      irule state_equiv_reindex_right >> simp[]) >> simp[] >>
+  metis_tac[APPEND_ASSOC]
+QED
+
+Theorem assign_elim_exec_suffix:
+  !xs fn bb bb' s t C fuel s0.
+    wf_function fn /\ ssa_form fn /\ fn_defs_reach_uses fn /\ fn_inst_wf fn /\
+    fn_entry_state fn s0 /\ MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb /\
+    DROP s.vs_inst_idx bb.bb_instructions = xs /\
+    DROP t.vs_inst_idx bb'.bb_instructions =
+      FLAT (MAP (assign_elim_inst (phi_used_vars fn) (assign_elim_copies fn)) xs) /\
+    EVERY (\i. i.inst_opcode <> PHI) xs /\
+    (!i rest. xs = i::rest ==> frame_reach C fn s0 i s) /\
+    state_equiv (FDOM (assign_elim_copy fn)) s (t with vs_inst_idx := s.vs_inst_idx) ==>
+    ((?e. exec_block fuel C bb s = Error e) \/
+     lift_result (\u v. state_equiv (FDOM (assign_elim_copy fn)) u (v with vs_inst_idx := u.vs_inst_idx))
+       (execution_equiv (FDOM (assign_elim_copy fn))) (execution_equiv (FDOM (assign_elim_copy fn)))
+       (exec_block fuel C bb s) (exec_block fuel C bb' t)) /\
+    (!u. exec_block fuel C bb s = OK u ==>
+      ?i p. frame_reach C fn s0 i p /\ is_terminator i.inst_opcode /\ step_inst fuel C i p = OK u /\ ~u.vs_halted)
+Proof
+  metis_tac[assign_elim_exec_suffix_events]
 QED
