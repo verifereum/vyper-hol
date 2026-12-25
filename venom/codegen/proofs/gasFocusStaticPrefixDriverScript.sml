@@ -139,7 +139,9 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all focus_packet_pipeline_stages >> strip_tac >>
   `vs0.vs_initial_fmp = n2w cpl.cp_initial_fmp` by
-    fs[codegen_asm_entry_rel_reloc_def] >>
+    (qpat_assum `codegen_asm_entry_rel_reloc _ cpl prog vs0 _`
+       (mp_tac o PURE_REWRITE_RULE [codegen_asm_entry_rel_reloc_def]) >>
+     simp_tac bool_ss [EQ_SYM_EQ]) >>
   qpat_x_assum `!pre t t' stage. _`
     (qspecl_then [`pre`, `t`, `t'`, `stage`] mp_tac) >>
   (impl_tac >- (rpt conj_tac

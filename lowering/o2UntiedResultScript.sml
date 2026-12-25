@@ -1,16 +1,11 @@
-(*
- * Scratch statements: siblings of the O2 call-result relations whose freed
- * static arm does not relate the requests.  The signed relations of
- * e2eO2Result are cited, not changed.  Every Theorem whose proof is `cheat`
- * is a statement only, not a result.
- *)
+(* Module-list O2 result relations without request agreement in the static arm. *)
 Theory o2UntiedResult
 Ancestors
-  e2eO2Result e2eDefs e2eModsDefs e2eCorrectness[qualified]
+  e2eO2Result e2eComposition e2eDefs e2eModsDefs e2eCorrectness[qualified]
   vyperInterpreter vyperCalldata vyperStorageFootprint callTrace frameOutcome
   frameGas vfmExecution
 
-(* ===== The three siblings a fixed-region headline needs ===== *)
+(* ===== Fixed-region relations ===== *)
 
 (* call_result_rel_at_mods_o2 without its LIST_REL request_agree conjunct. *)
 Definition call_result_rel_at_mods_o2_untied_def:
@@ -55,20 +50,28 @@ Theorem call_result_rel_at_mods_o2_implies_untied:
   call_result_rel_at_mods_o2 gobs mods exps am tx es r es' ==>
   call_result_rel_at_mods_o2_untied gobs mods exps am tx es r es'
 Proof
-  cheat
+  simp[call_result_rel_at_mods_o2_def, call_result_rel_at_mods_o2_untied_def, LET_THM] >>
+  Cases_on `call_external (SOME (MAP SND (call_trace es))) gobs am tx` >>
+  rename1 `_ = (res, rest)` >> Cases_on `rest` >>
+  Cases_on `res` >> simp[] >>
+  rename1 `_ = (INR exc, _, _)` >> Cases_on `exc` >> simp[] >> metis_tac[]
 QED
 
 Theorem call_result_rel_mods_o2_implies_untied:
   call_result_rel_mods_o2 H mods exps am tx es r es' ==>
   call_result_rel_mods_o2_untied H mods exps am tx es r es'
 Proof
-  cheat
+  simp[call_result_rel_mods_o2_def, call_result_rel_mods_o2_untied_def, LET_THM] >>
+  strip_tac >> drule gas_readings_rel_mono >> disch_then irule >>
+  rw[] >> irule call_result_rel_at_mods_o2_implies_untied >> simp[]
 QED
 
 Theorem calldata_result_rel_mods_o2_implies_untied:
   calldata_result_rel_mods_o2 H mods exps am tx es r es' ==>
   calldata_result_rel_mods_o2_untied H mods exps am tx es r es'
 Proof
-  cheat
+  simp[calldata_result_rel_mods_o2_def, calldata_result_rel_mods_o2_untied_def] >>
+  Cases_on `calldata_dispatch_mods mods exps tx.calldata` >> simp[] >>
+  rename1 `_ = SOME p` >> Cases_on `p` >>
+  simp[call_result_rel_mods_o2_implies_untied]
 QED
-

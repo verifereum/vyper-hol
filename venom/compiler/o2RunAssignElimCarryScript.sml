@@ -1188,10 +1188,7 @@ Proof
      strip_tac >> gvs[passSharedDefsTheory.mk_assign_inst_def,passSharedDefsTheory.mk_nop_inst_def,Abbr`src_inst`] >>
      metis_tac[]) >>
   `EVERY (\i. i.inst_opcode <> DALLOCA) (fn_insts (cse_function 6 f))` by
-    (simp[cseDefsTheory.cse_function_def] >> Cases_on `cse_iterate 6 f` >> simp[]
-     >- (fs[EVERY_MEM] >> metis_tac[passSharedPropsTheory.clear_nops_fn_insts_subset]) >>
-     `EVERY (\i. i.inst_opcode <> DALLOCA) (fn_insts x)` suffices_by
-       (simp[EVERY_MEM] >> metis_tac[passSharedPropsTheory.clear_nops_fn_insts_subset]) >>
+    (Cases_on `cse_iterate 6 f` >> simp[cseDefsTheory.cse_function_def] >>
      qpat_x_assum `cse_iterate _ _ = _` mp_tac >>
      simp[cseDefsTheory.cse_iterate_def] >>
      qid_spec_tac `x` >> ho_match_mp_tac (GEN_ALL OWHILE_INV_IND) >> simp[]) >>

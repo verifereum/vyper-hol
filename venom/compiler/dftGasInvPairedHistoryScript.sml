@@ -1,6 +1,7 @@
 Theory dftGasInvPairedHistory
 Ancestors
-  dftPacketRelatedFunctionWf
+  o2PassContract o2UnitShapeDefs
+  dftPacketRelatedFunctionWf dftPacketShapeFacts
   dftGasInvPairedSuccessor dftGasInvPairedPrefix dftGasInvReachSlice
   dftGasInvBlockInit dftLifting
   dftGasInvPrefixRun dftGasInvPrefixReach dftGasInvCallerExtract
@@ -21,7 +22,7 @@ Proof
 QED
 
 Theorem inv_paired_target_wf[local]:
-  o1_ctx_shape C /\ MEM fn C.ctx_functions /\
+  o1_ctx_shape_at shape C /\ MEM fn C.ctx_functions /\
   fn' = dft_fn fn /\ dft_fn_rel fn fn' ==> wf_function fn'
 Proof
   metis_tac[dft_packet_related_function_wf]
@@ -54,12 +55,12 @@ Proof
   qexists_tac `bb'` >> gvs[]
 QED
 
-Theorem inv_paired_history_static:
+Theorem inv_paired_history_static_at:
   !orc initial C' p d fn' inst t.
   ev_reachable orc initial C' p d fn' inst t ==> !C.
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
-  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
+  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape_at shape C /\
   ctx_labels_bound C initial.vs_labels /\ o1_initial_state_ok initial /\
   initial.vs_fmp = initial.vs_initial_fmp /\ code_layout_valid initial ==>
   ?fn entry sourcefirst bb bb' n.
@@ -82,7 +83,7 @@ Proof
   >> suspend "callee"
 QED
 
-Resume inv_paired_history_static[entry]:
+Resume inv_paired_history_static_at[entry]:
   `?fn. lookup_function name C.ctx_functions = SOME fn /\
      fn' = dft_fn fn /\ dft_fn_rel fn fn'` by
     (drule_all inv_paired_function_lookup >>
@@ -90,18 +91,16 @@ Resume inv_paired_history_static[entry]:
      Cases_on `lookup_function name C.ctx_functions` >> gvs[] >>
      strip_tac >> gvs[]) >>
   `MEM fn C.ctx_functions` by metis_tac[lookup_function_def, FIND_MEM] >>
-  `wf_function fn'` by
-    (irule inv_paired_target_wf >> goal_assum (drule_at (Pat `MEM _ C.ctx_functions`)) >> simp[]) >>
+  drule_all inv_paired_target_wf >> strip_tac >>
   drule_all inv_paired_entry_data >> strip_tac >>
   `ev_reachable orc initial C [] 1 fn first t` by
     (irule ev_reachable_entry >> simp[] >> metis_tac[dft_fn_rel_entry_label]) >>
   qexistsl_tac [`fn`, `t`, `first`, `bb`, `bb'`, `0`] >> simp[]
 QED
-Resume inv_paired_history_static[next]:
+Resume inv_paired_history_static_at[next]:
   first_x_assum (qspec_then `C` mp_tac) >> simp[] >> strip_tac >>
   `s'.vs_current_bb = t.vs_current_bb` by metis_tac[ev_step_nonterm_current_bb] >>
-  `wf_function fn'` by
-    (irule inv_paired_target_wf >> goal_assum (drule_at (Pat `MEM _ C.ctx_functions`)) >> simp[]) >>
+  drule_all inv_paired_target_wf >> strip_tac >>
   `get_instruction bb' (SUC t.vs_inst_idx) = SOME inst'` by
     (qpat_x_assum `active_inst _ _ t` kall_tac >>
      qpat_x_assum `active_inst fn' inst' _` mp_tac >> simp[NoAsms, active_inst_def] >> strip_tac >>
@@ -117,7 +116,7 @@ Resume inv_paired_history_static[next]:
   qexistsl_tac [`fn`, `entry`, `sourcefirst`, `bb`, `bb'`, `n+1`] >>
   simp[] >> metis_tac[arithmeticTheory.ONE]
 QED
-Resume inv_paired_history_static[block]:
+Resume inv_paired_history_static_at[block]:
   first_x_assum (qspec_then `C` mp_tac) >> simp[] >> strip_tac >>
   `get_instruction bb entry.vs_inst_idx = SOME sourcefirst` by
     (qpat_x_assum `active_inst fn sourcefirst entry` mp_tac >>
@@ -126,18 +125,16 @@ Resume inv_paired_history_static[block]:
        (irule MEM_lookup_block >> gvs[dft_fn_rel_def, wf_function_def, fn_labels_def]) >>
      gvs[get_instruction_def]) >>
   drule_all inv_paired_successor >> strip_tac >>
-  `wf_function fn'` by
-    (irule inv_paired_target_wf >> goal_assum (drule_at (Pat `MEM _ C.ctx_functions`)) >> simp[]) >>
+  drule_all inv_paired_target_wf >> strip_tac >>
   drule_all inv_paired_entry_data >> strip_tac >>
   goal_assum (drule_at (Pat `ev_reachable _ _ C _ (SUC d) _ _ _`)) >>
   simp[] >> metis_tac[]
 QED
-Resume inv_paired_history_static[callee]:
+Resume inv_paired_history_static_at[callee]:
   first_x_assum (qspec_then `C` mp_tac) >> simp[] >> strip_tac >>
-  `EVERY inst_shape_ok bb.bb_instructions` by
+  `EVERY (inst_shape_ok_at shape) bb.bb_instructions` by
     (`MEM bb fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
-     gvs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM,
-         fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
+     drule_all dft_packet_shape_member_block >> simp[]) >>
   drule_all inv_paired_prefix_invoke_static >> strip_tac >>
   drule_all inv_invoke_observation_decode >> strip_tac >>
   `?callee. lookup_function nm C.ctx_functions = SOME callee /\
@@ -147,8 +144,7 @@ Resume inv_paired_history_static[callee]:
      Cases_on `lookup_function nm C.ctx_functions` >> gvs[] >> strip_tac >> gvs[]) >>
   `MEM callee C.ctx_functions` by metis_tac[lookup_function_def, FIND_MEM] >>
   `setup_callee callee args sS = SOME cs` by metis_tac[dft_fn_rel_setup_callee] >>
-  `wf_function fn''` by
-    (irule inv_paired_target_wf >> goal_assum (drule_at (Pat `MEM _ C.ctx_functions`)) >> simp[]) >>
+  `wf_function fn''` by metis_tac[inv_paired_target_wf] >>
   drule_all inv_paired_entry_data >> strip_tac >>
   `ev_reachable orc initial C ((d,inst.inst_id)::p) (SUC d) callee first t'` by
     (irule ev_reachable_callee >> simp[] >>
@@ -157,14 +153,38 @@ Resume inv_paired_history_static[callee]:
   goal_assum (drule_at (Pat `ev_reachable _ _ C _ (SUC d) callee _ _`)) >>
   simp[] >> metis_tac[]
 QED
-Finalise inv_paired_history_static
+Finalise inv_paired_history_static_at
+
+Theorem inv_paired_history_static:
+  !orc initial C' p d fn' inst t.
+  ev_reachable orc initial C' p d fn' inst t ==> !C.
+  LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
+  LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
+  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
+  ctx_labels_bound C initial.vs_labels /\ o1_initial_state_ok initial /\
+  initial.vs_fmp = initial.vs_initial_fmp /\ code_layout_valid initial ==>
+  ?fn entry sourcefirst bb bb' n.
+    MEM fn C.ctx_functions /\ fn' = dft_fn fn /\ dft_fn_rel fn fn' /\
+    ev_reachable orc initial C p d fn sourcefirst entry /\
+    active_inst fn sourcefirst entry /\
+    lookup_block entry.vs_current_bb fn.fn_blocks = SOME bb /\
+    lookup_block entry.vs_current_bb fn'.fn_blocks = SOME bb' /\
+    entry.vs_inst_idx = phi_prefix_length bb.bb_instructions /\
+    entry.vs_inst_idx = phi_prefix_length bb'.bb_instructions /\
+    inv_ev_prefix orc p d C' bb' n entry t /\
+    get_instruction bb' t.vs_inst_idx = SOME inst /\
+    t.vs_current_bb = entry.vs_current_bb /\
+    t.vs_inst_idx = entry.vs_inst_idx + n
+Proof
+  ACCEPT_TAC (SRULE [] (Q.INST [`shape` |-> `ShapeO1`] inv_paired_history_static_at))
+QED
 
 Theorem inv_paired_history:
   !orc initial C' p d fn' inst t.
   ev_reachable orc initial C' p d fn' inst t ==> !C.
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
-  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
+  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape_at shape C /\
   ctx_labels_bound C initial.vs_labels /\ o1_run_state_ok initial ==>
   ?fn entry sourcefirst bb bb' n.
     MEM fn C.ctx_functions /\ fn' = dft_fn fn /\ dft_fn_rel fn fn' /\
@@ -182,5 +202,5 @@ Proof
   rpt strip_tac >>
   qpat_x_assum `o1_run_state_ok initial`
     (strip_assume_tac o PURE_REWRITE_RULE [o1_run_state_ok_def]) >>
-  drule_all inv_paired_history_static >> simp[]
+  drule_all inv_paired_history_static_at >> simp[]
 QED

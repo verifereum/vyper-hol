@@ -357,9 +357,13 @@ Resume body_append_local_nonword_frag_full[stage_setup]:
        (ACCEPT_TAC o MATCH_MP exprLoweringPropsTheory.alloca_room_next_lt o
         MATCH_MP stateRelProjTheory.stmt_state_rel_alloca_room)) >>
   `cap < dimword (:256)` by
-    (`cap <= cap*type_memory_size tv` by
-       (Cases_on `type_memory_size tv` >> fs[] >> simp[arithmeticTheory.MULT_CLAUSES]) >>
-     decide_tac) >>
+    (qpat_assum `evaluate_type (get_tenv cx) (ArrayT elem (Dynamic cap)) = SOME entry.type`
+       mp_tac >>
+     qpat_assum `evaluate_type (get_tenv cx) elem = SOME tv` (fn th =>
+       simp_tac (srw_ss()) [Once evaluate_type_def, th, AllCaseEqs(), LET_THM]) >>
+     strip_tac >>
+     irule abiDecoderRecursiveArrayTheory.abi_decoder_array_capacity_arithmetic >>
+     qexists_tac `type_slot_size tv` >> fs[type_slot_size_def]) >>
   `ci_mono sm sd /\ ci_mono sd sb /\ ci_mono sa rhs_cut /\ ci_mono rhs_cut sm` by
     metis_tac[ci_mono_compile_alloc_buffer,ci_mono_unwrap_value,
       ci_mono_compile_store_memory,ci_mono_compile_dynarray_append,

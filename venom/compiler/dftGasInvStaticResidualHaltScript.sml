@@ -1,5 +1,6 @@
 Theory dftGasInvStaticResidualHalt
 Ancestors
+  o2UnitShapeDefs
   dftStaticAbortExtension
   dftGasInvResidualTrace dftGasInvCrossingProbe dftGasInvSSAProbe
   dftGasInvOracleFrame dftGasOracleDefs dftScheduleOrder dftAvailability dftRunRel
@@ -14,7 +15,7 @@ Theorem inv_remaining_trace_extension_static_or_create_halt:
   s.vs_call_ctx.cc_static /\
   EVERY (\x. ~static_abort_terminal_opcode x.inst_opcode) pre /\
   inv_memory_observation y.inst_opcode /\
-  EVERY (\x. inst_shape_ok x /\ ~is_terminator x.inst_opcode /\
+  EVERY (\x. inst_shape_ok_at shape x /\ ~is_terminator x.inst_opcode /\
     ~dft_must_order x y) pre ==>
   (?t. inv_ev_trace orc p d fuel ctx pre s t /\
     dft_remaining_inv fn bb (y::post) t /\
@@ -26,5 +27,6 @@ Theorem inv_remaining_trace_extension_static_or_create_halt:
       Abort ExHalt_abort (halt_state (set_returndata [] u)))
 Proof
   rpt strip_tac >> disj1_tac >>
-  irule inv_remaining_trace_extension_no_static_writes >> simp[]
+  irule inv_remaining_trace_extension_no_static_writes_at >> simp[] >>
+  qexists_tac `shape` >> simp[]
 QED

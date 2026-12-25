@@ -303,7 +303,7 @@ Definition ircf_fwd_ok_def:
        (!pos v'.
           pos < LENGTH inst.inst_operands /\
           EL pos inst.inst_operands = Var v' /\ ircf_alias fn d v' ==>
-          is_mem_addr_position inst.inst_opcode pos))
+          is_mem_addr_position inst pos))
 End
 
 (* v redirected to the source root of the forwarded copy whose
@@ -727,7 +727,7 @@ Proof
     (qspecl_then [`inst`, `u`] assume_tac) >> rfs[] >>
   `?pos. pos < LENGTH inst.inst_operands /\
     EL pos inst.inst_operands = Var u` by metis_tac[MEM_EL] >>
-  `is_mem_addr_position inst.inst_opcode pos` by metis_tac[] >>
+  `is_mem_addr_position inst pos` by metis_tac[] >>
   Cases_on `inst.inst_opcode` >>
   gvs[pointerConfinedDefsTheory.is_pointer_preserving_op_def,
       is_mem_addr_position_def]
@@ -1090,7 +1090,7 @@ Theorem ircf_redirect_changed_position:
   inst = EL i bb.bb_instructions /\ inst.inst_opcode <> ASSIGN /\
   pos < LENGTH inst.inst_operands /\ EL pos inst.inst_operands = Var v /\
   ircf_redirect fn bb bb2 v <> v ==>
-  is_mem_addr_position inst.inst_opcode pos
+  is_mem_addr_position inst pos
 Proof
   strip_tac >> drule_all ircf_redirect_changed_forward >> strip_tac >>
   `k < LENGTH bb.bb_instructions` by fs[ircf_fwd_ok_def] >>
@@ -1105,15 +1105,6 @@ Proof
   fs[ircf_fwd_ok_def] >> metis_tac[EL_MEM]
 QED
 
-Theorem ircf_log_operand_order_diagnostic:
-  invokeCopyFwdCommonDefs$is_mem_addr_position LOG 1 /\
-  ~invokeCopyFwdCommonDefs$is_mem_addr_position LOG 3 /\
-  ?ops. memLocDefs$mem_read_ops (mk_inst 0 LOG [Lit 1w; Var "topic"; Lit 32w; Var "addr"] []) = SOME ops /\
-    ops.iao_ofst = Var "addr"
-Proof
-  EVAL_TAC >> simp[]
-QED
-
 Theorem ircf_redirect_non_address_operand:
   wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\
   fn_inst_ids_distinct fn /\ ircf_no_dst_write_alias fn /\
@@ -1121,7 +1112,7 @@ Theorem ircf_redirect_non_address_operand:
   i < LENGTH bb.bb_instructions /\ i NOTIN ircf_fwds bb bb2 /\
   inst = EL i bb.bb_instructions /\ inst.inst_opcode <> ASSIGN /\
   pos < LENGTH inst.inst_operands /\ EL pos inst.inst_operands = op /\
-  ~is_mem_addr_position inst.inst_opcode pos ==>
+  ~is_mem_addr_position inst pos ==>
   ircf_redirect_op fn bb bb2 op = op
 Proof
   strip_tac >> Cases_on `op` >> simp[ircf_redirect_op_def] >>
@@ -1171,10 +1162,10 @@ Theorem ircf_block_plan_changed_opcode:
   i < LENGTH bb.bb_instructions /\ i NOTIN ircf_fwds bb bb2 /\
   EL i bb2.bb_instructions <> EL i bb.bb_instructions ==>
   MEM (EL i bb.bb_instructions).inst_opcode
-    [MLOAD; SHA3; LOG; CREATE; CREATE2; RETURN; REVERT]
+    [MLOAD; ILOAD; SHA3; LOG; CREATE; CREATE2; RETURN; REVERT]
 Proof
   strip_tac >> drule_all ircf_block_plan_changed_operand >> strip_tac >>
-  `is_mem_addr_position (EL i bb.bb_instructions).inst_opcode pos` by
+  `is_mem_addr_position (EL i bb.bb_instructions) pos` by
     (irule ircf_redirect_changed_position >> metis_tac[]) >>
   `mem_write_ops (EL i bb.bb_instructions) = NONE` by
     metis_tac[ircf_block_plan_writer] >>
