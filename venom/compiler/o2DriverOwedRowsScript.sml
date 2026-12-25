@@ -11,7 +11,7 @@
  *   2  o2_pipeline_static_write_free       static entry, whole pipeline
  *   3  function_inliner_fuel_terminates    the use of the inliner's fuel map
  *   4  o2_stage_no_djmp                    no DJMP at any walk form (proved)
- *   5  o2_walk_rows_linear, o2_output_shape
+ *   5  o2_walk_rows_linear                 the row contracts of the 60 steps
  *   6  function_inliner_pass_fuel          inliner with fuel and revert bytes
  *   7  o2_context_stage_37_56              positions 38 to 56, whole context
  *   8  o2_forwarding_pair_run_stage        named here only: held, no text.
@@ -346,7 +346,7 @@ Proof
   simp[EL_MEM]
 QED
 
-(* ===== 5. The output's O2 shape ===== *)
+(* ===== 5. The walk's row contracts ===== *)
 
 (* The 60 row contracts.  Mem2Var's, from row 8 to row 9, has two hypotheses
    on the function it is given; no other step has one.  Main has the contracts
@@ -368,44 +368,6 @@ Theorem o2_walk_rows_linear:
      o2_fn_row_no_djmp 9 out.fpo_function) /\
   rows_step_contracts_from_with_shape ShapeO2 o2_fn_row_no_djmp rpolicy 9
     (DROP 9 o2_fn_passes)
-Proof
-  cheat
-QED
-
-(* The antecedents on the walk's input are facts of the pruned pre-walk
-   output, which the walk-input text concludes.  The last one is the two
-   Mem2Var hypotheses of o2_walk_rows_linear, as in o2_walk_stages_idle_fwd. *)
-val output_hyps = ``
-  resolve_o1_policy policy = SOME rpolicy /\
-  run_venom_pipeline (K T) (K T) (K T) rpolicy o2_pipeline_spec unit = SOME out /\
-  run_pipeline_stages rpolicy o2_pipeline_spec.ps_pre_walk_stages unit
-    (init_ir_supply unit) = SOME (pre,supply) /\
-  walk = prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context) /\
-  o1_ctx_shape_at ShapeO2 walk.cu_context /\
-  unit_labels_wf walk /\ unit_data_refs_ok walk /\ ir_supply_inst_ok supply /\
-  EVERY (o2_fn_row_no_djmp 0) walk.cu_context.ctx_functions /\
-  pre.cu_context.ctx_entry = SOME entry /\
-  (!done name todo cur su fn f0 ls ds s0.
-     fcg_postorder (fcg_analyze pre.cu_context) entry = done ++ name::todo /\
-     run_named_fn_schedules execute_configured_fn_pass rpolicy o2_fn_passes done
-       walk supply = SOME (cur,su) /\
-     lookup_unique_function name cur.cu_context.ctx_functions = SOME fn /\
-     run_configured_fn_pass_fold execute_configured_fn_pass rpolicy
-       (TAKE 8 o2_fn_passes) cur su fn [] [] = SOME (f0,ls,ds,s0) ==>
-     m2v_promotable_wf f0 /\ m2v_return_size_bounded f0)``;
-
-Theorem o2_output_shape:
-  ^output_hyps ==> o1_ctx_shape_at ShapeO2 out.po_unit.cu_context
-Proof
-  cheat
-QED
-
-(* What the layout of the output's data at the entry (section 11) asks of it.
-   The second half also rests on o2_walk_rows_linear and on
-   pass_data_refs_ok for every pass of o2_fn_passes; that the postorder
-   names are distinct and are the walk's comes from the successful run. *)
-Theorem o2_output_data_refs_ok:
-  ^output_hyps ==> unit_labels_wf out.po_unit /\ unit_data_refs_ok out.po_unit
 Proof
   cheat
 QED

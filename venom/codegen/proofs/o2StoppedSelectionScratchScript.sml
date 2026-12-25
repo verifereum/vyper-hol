@@ -1,7 +1,7 @@
 (*
- * Scratch statement: the stopped selection over the unit shape and the index n
- * of DFT's input, 7 at O1 and 58 at O2.  A statement only, its proof is
- * `cheat`.
+ * Scratch statements: the stopped selection over the unit shape and the index
+ * n of DFT's input, 7 at O1 and 58 at O2, and the step bound it asks.
+ * Statements only, each proof is `cheat`.
  *)
 Theory o2StoppedSelectionScratch
 Ancestors
@@ -35,6 +35,48 @@ val route_events = ``
   gas_events_blocks f ((stage:num -> venom_context) n) stagefn
     (^route_entry with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)``;
 
+(* What the texts below ask of the label map lo besides the jump map: without
+   the optimizer it is the program's own offsets, with it the data labels are at
+   their offsets in the installed code and, at ShapeO2, so are the labels in
+   the jump tables.  At lo_reloc prog prog' the givers are lo_reloc_refl,
+   lo_reloc_data_env and, for a program with no AsmDataLabel,
+   data_label_slots_mem_label.  At lo_reloc_o2 the last is
+   sym_table_lo_ok_reloc_o2. *)
+val map_ok = ``
+  (fin = K SOME ==> lo = SND (compute_label_offsets prog)) /\
+  (fin = asm_opt_finalizer ==>
+     asm_data_env_lo_ok lo prog (asm_data_env prog' vs0.vs_code) vs0.vs_code /\
+     (shape = ShapeO2 ==>
+        sym_table_lo_ok lo prog (asm_data_env prog' vs0.vs_code)))``;
+
+(* focus_own_prefix_budget over the shape and the label map: the step bound
+   that focus_walk_stopped_selection_own_at asks. *)
+Theorem focus_own_prefix_budget_at:
+  fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
+  codegen_assembly rpolicy out.po_unit = SOME prog /\
+  unit_shape_ok_at shape out.po_unit /\
+  (shape = ShapeO2 ==> LENGTH (assemble prog') < 65536) /\
+  code_jump_map_ok prog lo (build_offset_to_pc prog) /\ ^map_ok /\
+  vs0.vs_code = assemble prog' ++ vs0.vs_data_section /\
+  asm_frame_rel_tail [] prog' vs0.vs_data_section es0
+    (entry_asm_state vs0 es0) es0 /\
+  run_call es0 = SOME (result,final) /\
+  ~frame_resource_starved es0 result final /\
+  (fin = asm_opt_finalizer ==>
+     focus_s7_symbolic_context_own_at shape T out.po_unit prog) ==>
+  ?B. !k ast.
+    asm_steps lo (build_offset_to_pc prog)
+      prog k (entry_asm_state vs0 es0) = AsmOK ast /\
+    (fin = asm_opt_finalizer ==>
+      ?ss. sym_steps_mode_at shape T prog (asm_data_env prog' vs0.vs_code)
+        vs0.vs_code k (sym_init (entry_asm_state vs0 es0)) = SymOK ss) ==>
+    k <= B /\
+    (fin = asm_opt_finalizer /\ ast.as_pc < LENGTH prog /\
+      EL ast.as_pc prog = AsmOp "GAS" ==> ast.as_gas_readings <> [])
+Proof
+  cheat
+QED
+
 (* focus_walk_stopped_selection_own over the shape and the index n of DFT's
    input.  What O1's text has from its pipeline's name is asked of the output
    unit and of the three stages n to n + 2, as focus_packet_schedule_stages
@@ -44,7 +86,7 @@ val route_events = ``
    the marks of g, and before the cut the lowered memory fact and the copy bound
    hold.  At O1, fill is the identity and marks is markf.  At O2, g is a source
    list with a tail, and fill g is what the deletions leave of the list, and the
-   tail: o2_producer_cut_lowered_memory concludes it in that form.
+   tail: o2_producer_route_at (o2GasMaskLinkScratch) has it in that form.
    unit1 and rels are the CFGNormalization input unit and its relabels, which
    the ShapeO2 cursors name. *)
 Theorem focus_walk_stopped_selection_own_at:
@@ -79,13 +121,13 @@ Theorem focus_walk_stopped_selection_own_at:
                MEM inst (fn_insts fn) ==>
                ~MEM (Label "runtime_begin") inst.inst_operands) /\
   vs0.vs_code = assemble prog' ++ vs0.vs_data_section /\
-  code_jump_map_ok prog (lo_reloc_at shape prog prog') o2pc /\
-  codegen_asm_entry_rel_reloc (lo_reloc_at shape prog prog') cpl prog vs0
+  code_jump_map_ok prog lo o2pc /\ ^map_ok /\
+  codegen_asm_entry_rel_reloc lo cpl prog vs0
     (entry_asm_state vs0 es0) /\
   asm_frame_rel_tail [] prog' vs0.vs_data_section es0
     (entry_asm_state vs0 es0) es0 /\
   (?B. !k ast.
-    asm_steps (lo_reloc_at shape prog prog') o2pc
+    asm_steps lo o2pc
       prog k (entry_asm_state vs0 es0) = AsmOK ast /\
     (fin = asm_opt_finalizer ==>
       ?ss. sym_steps_mode_at shape T prog (asm_data_env prog' vs0.vs_code) vs0.vs_code k
@@ -120,16 +162,16 @@ Theorem focus_walk_stopped_selection_own_at:
     joint_trace vs0 (stage (n + 2)) q90 evs9 qs9 (JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 hist9) /\
     cfg_norm_joint_cursors_at shape (unit1,rels) (stage (n + 1)) (stage (n + 2)) (schedules,current,saved) (JointConfig stk8 PG8 G8 tn8 fn8
       inst8 s8 oms8 om8 hs8 hist8) (JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 hist9) /\
-    asm_steps (lo_reloc_at shape prog prog') o2pc
+    asm_steps lo o2pc
       prog asm_fuel (entry_asm_state vs0 es0) = AsmOK ast /\
-    (fin = K SOME ==> normal_frame_plan_reloc shape (lo_reloc_at shape prog prog') o2pc
+    (fin = K SOME ==> normal_frame_plan_reloc shape lo o2pc
       rpolicy out.po_unit cpl prog (vs0 with
       <|vs_call_entry_fmp := n2w cpl.cp_initial_fmp; vs_return_pc_token := 0w;
       vs_inst_idx := 0|>) es0 (JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 hist9) ast) /\
     (fin = asm_opt_finalizer ==>
       sym_steps_mode_at shape T prog (asm_data_env prog' vs0.vs_code) vs0.vs_code asm_fuel (sym_init (entry_asm_state vs0 es0)) =
         SymOK ss /\
-      normal_frame_symbolic_plan_own_at shape o2pc T (lo_reloc_at shape prog prog')
+      normal_frame_symbolic_plan_own_at shape o2pc T lo
         (asm_data_env prog' vs0.vs_code) vs0.vs_code rpolicy out.po_unit cpl prog vs0 es0
         (JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 hist9) ast ss) /\
     dft_focus_packet_rel_at shape N (stage n) (stage (n + 1)) root_sf root_tf root_entry (j,obs)
@@ -166,7 +208,7 @@ Theorem focus_walk_stopped_selection_own_at:
         align (SUC k) <= j /\
         cfg_norm_joint_cursors_at shape (unit1,rels) (stage (n + 1)) (stage (n + 2)) (old_cursors k) (EL (align k) (q80::qs8)) (EL k
           (q90::qs9)) /\
-        asm_steps (lo_reloc_at shape prog prog') o2pc
+        asm_steps lo o2pc
           prog (EL k costs) (EL k ((entry_asm_state vs0 es0)::old_asm)) =
             AsmOK (EL (SUC k) ((entry_asm_state vs0 es0)::old_asm)) /\
         (fin = asm_opt_finalizer ==>
@@ -177,7 +219,7 @@ Theorem focus_walk_stopped_selection_own_at:
           (JointConfig frames8 p8 g8 t8 f8 i8 u8 o8 m8 sh8 oh8,
            JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 hist9) =>
             (~in_revert_forward fn9 s9 /\
-    focus_s7_symbolic_guard_own_at shape (lo_reloc_at shape prog prog') cpl fn9 inst9 s9) /\ (active_inst fn9 inst9 s9 /\
+    focus_s7_symbolic_guard_own_at shape lo cpl fn9 inst9 s9) /\ (active_inst fn9 inst9 s9 /\
     (inst9.inst_opcode = INVOKE ==>
       ?nm' ops callee args ent.
         decode_invoke inst9 = SOME (nm',ops) /\
@@ -289,11 +331,11 @@ Theorem focus_walk_stopped_selection_own_at:
                   (root_entry with vs_gas_readings := gs ++ tail) =
                     FST (rooted_eval F (stage n) levels
                       (root_entry with vs_gas_readings := gs ++ tail)))) /\
-          (!F gs tail n u.
+          (!F gs tail cut u.
             N <= F /\ LIST_REL (\slot w. slot = NONE \/ slot = SOME w) Mcut gs /\
-            LENGTH Mcut < n /\
+            LENGTH Mcut < cut /\
             mem_inv (\ctx src_fn src_inst src_state.
-              gas_cut n (root_entry with vs_gas_readings := gs ++ tail) src_state ==>
+              gas_cut cut (root_entry with vs_gas_readings := gs ++ tail) src_state ==>
                 static_mem_ok cpl.cp_max_static_eom ctx src_fn src_inst src_state)
               (stage n) (root_entry with vs_gas_readings := gs ++ tail) /\
             rooted_eval F (stage n) levels (root_entry with vs_gas_readings := gs ++ tail) =
@@ -411,11 +453,11 @@ Theorem focus_walk_stopped_selection_own_at:
                       (root_entry with vs_gas_readings := gs ++ tail) =
                         FST (rooted_eval F (stage n) levels
                           (root_entry with vs_gas_readings := gs ++ tail)))) /\
-              (!F gs tail n u.
+              (!F gs tail cut u.
                 N <= F /\ LIST_REL (\slot w. slot = NONE \/ slot = SOME w) Mcut gs /\
-                LENGTH Mcut < n /\
+                LENGTH Mcut < cut /\
                 mem_inv (\ctx src_fn src_inst src_state.
-                  gas_cut n (root_entry with vs_gas_readings := gs ++ tail) src_state ==>
+                  gas_cut cut (root_entry with vs_gas_readings := gs ++ tail) src_state ==>
                     static_mem_ok cpl.cp_max_static_eom ctx src_fn src_inst src_state)
                   (stage n) (root_entry with vs_gas_readings := gs ++ tail) /\
                 rooted_eval F (stage n) levels (root_entry with vs_gas_readings := gs ++ tail) =
@@ -438,10 +480,10 @@ Theorem focus_walk_stopped_selection_own_at:
         inst9.inst_opcode <> INVOKE /\
         ((?u. step_inst 0 (stage (n + 2)) inst9 s9 = Halt u) \/ (?ex u. step_inst 0 (stage (n + 2)) inst9 s9 = Abort ex u)) /\
         ~in_revert_forward fn9 s9 /\ visit_memory_guard cpl inst9 s9 /\
-        focus_s7_symbolic_guard_own_at shape (lo_reloc_at shape prog prog') cpl fn9 inst9 s9) \/
+        focus_s7_symbolic_guard_own_at shape lo cpl fn9 inst9 s9) \/
       in_revert_forward fn9 s9 \/
       (inst9.inst_opcode <> INVOKE /\ ~visit_memory_guard cpl inst9 s9) \/
-      ~focus_s7_symbolic_guard_own_at shape (lo_reloc_at shape prog prog') cpl fn9 inst9 s9 \/
+      ~focus_s7_symbolic_guard_own_at shape lo cpl fn9 inst9 s9 \/
       (inst8.inst_opcode = GAS /\ inst9.inst_opcode = GAS /\ s8.vs_gas_readings = []) \/
       (inst9.inst_opcode = INVOKE /\
        ~(?callee_name ops callee args ent.
