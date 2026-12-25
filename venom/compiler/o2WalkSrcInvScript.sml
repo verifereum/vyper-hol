@@ -9,6 +9,8 @@
  *)
 Theory o2WalkSrcInv
 Ancestors
+  o2WalkExprEq
+  bodyIntCallOmittedDefaultsMods compileEnv constSubstCorrect ctorCallFreeRules ctorCallFreeValues exprLoweringProps loweringShapeDefs loweringStateRelDefs ricfDallocaSingletonTrial[qualified] simplifyCfgLiteralParamPrefix[qualified] simplifyCfgParamPrefix[qualified] vyperTypeContractContext vyperTypeContractStaticMaps vyperTypeExternalDefaults
   o2InlinerOutput contextRawReachable[qualified] fcgCorrectnessProof[qualified]
   functionInlinerSiteShape[qualified] frameCfgBoundary[qualified] allocaFrontierBound[qualified]
   frameActivationSeparation[qualified] ctorDeployMemoryFrontier[qualified] allocaFrontierRoom[qualified]
@@ -245,7 +247,7 @@ Theorem dalloca_derived_bp_singleton:
          [Ptr (Allocation da.inst_id) off]) /\
   dfg_get_inst_by_id (dfg_build_function fn) da.inst_id = SOME da
 Proof
-  cheat
+  ACCEPT_TAC ricfDallocaSingletonTrialTheory.dalloca_derived_bp_singleton
 QED
 
 (* Read: the four DALLOCA emitters (compile_alloc_dynamic at builtinCreate
@@ -363,7 +365,9 @@ Theorem compile_expr_word_kind_eq:
          ``compile_type_builtin_dispatch cenv ann ty tb ret_ty args cs``
          ``TypeBuiltin ann tb ret_ty args`` ``is_word_type ann``))
 Proof
-  cheat
+  simp_tac bool_ss [GSYM AND_IMP_INTRO] >>
+  MATCH_ACCEPT_TAC (SIMP_RULE bool_ss [GSYM AND_IMP_INTRO]
+    o2WalkExprEqTheory.compile_expr_word_kind_eq_checked)
 QED
 
 (* The statement-level claim, over the mutual statement compilers, in the
@@ -408,7 +412,24 @@ Theorem live_callee_defaults_typed:
          well_formed_type denv.type_defs t) /\
       well_typed_expr denv d
 Proof
-  cheat
+  rpt gen_tac >> PairCases_on `fid` >> strip_tac >>
+  drule check_contract_artifact_fields >> strip_tac >>
+  `?sig. FLOOKUP art.cta_fn_sigs (fid0,fid1) = SOME sig` by
+    fs[FLOOKUP_DEF] >>
+  qpat_x_assum `FLOOKUP art.cta_fn_sigs _ = SOME sig` mp_tac >>
+  simp[FLOOKUP_DRESTRICT_SOME] >> strip_tac >>
+  drule_all build_contract_type_artifact_fn_sigs_declared_sound >> strip_tac >>
+  drule_then assume_tac check_contract_runtime_namespaces >>
+  drule_all default_selected_table >>
+  Cases_on `vis = Internal` >> gvs[] >> strip_tac >> gvs[] >>
+  `check_function_body_in_mode mode Internal` by simp[check_function_body_in_mode_def] >>
+  drule_all check_contract_function_body_MEM >>
+  simp[check_function_body_def, LET_THM, defaults_env_function_entry_env] >>
+  strip_tac >> qexists_tac `artifact_env art mods fid0` >>
+  `well_typed_expr (artifact_env art mods fid0) d` by
+    (irule frame_well_typed_exprs_member >>
+     qexists_tac `subst_consts_exprs_mods (consts_env_mods mods) dflts` >> simp[]) >>
+  asm_simp_tac (srw_ss()) [artifact_env_def]
 QED
 
 (* The getter disjunct of o2_lowered_bodies_live: a synthesized getter body
@@ -437,6 +458,11 @@ QED
    assigned the lowered start, a word value of the kernel, before the EQ
    that ends the loop reads it.  Provable from the kernel's emit and keep
    lemmas. *)
+(* TEMPORARILY CHEATED - the cited theory has no such text here
+Proof
+  ACCEPT_TAC ricfWordKindTrialTheory.compile_for_range_cond_word_kind_eq
+QED
+*)
 Theorem compile_for_range_cond_word_kind_eq:
   !start_op end_op rounds bound is_signed cond_lbl cs done_op cs' Q WK.
     comp_bind fresh_var (\counter_var.
@@ -460,6 +486,57 @@ Proof
   cheat
 QED
 
+Triviality stmt_word_kind_frame_refl:
+  ^frame_pre ==> word_kind_extension Q cs WK cs WK
+Proof
+  metis_tac[word_kind_extension_refl]
+QED
+
+val array_cond_tail = ``
+  do emit_inst ASSIGN [Lit 0w] [idx];
+     (if dyn then
+        do invalid <- emit_op GT [len_op; Lit (n2w capacity)];
+           valid <- emit_op ISZERO [invalid];
+           emit_void ASSERT [valid]
+        od
+      else comp_return ());
+     emit_inst JMP [Label cond_lbl] [];
+     new_block cond_lbl;
+     emit_op EQ [Var idx; len_op] od``
+
+Triviality word_kind_step_array_cond_tail:
+  word_kind_step Q (\WK st. not_fresh_at st idx /\ idx IN WK)
+    ^array_cond_tail (\r WK st. not_fresh_at st idx /\ idx IN WK)
+Proof
+  simp[Once comp_ignore_bind_def] >>
+  irule word_kind_step_bind_plain >> reverse conj_tac
+  >- (simp[combinTheory.K_DEF] >>
+      MATCH_ACCEPT_TAC (SIMP_RULE (srw_ss()) [word_kind_operand_def]
+        (Q.INST [`P` |-> `T`, `op` |-> `Lit 0w`] word_kind_step_assign_tracked))) >>
+  gen_tac >> BETA_TAC >>
+  ho_match_mp_tac (SIMP_RULE (srw_ss()) []
+    (Q.INST [`P` |-> `T`] word_kind_step_keep_tracked)) >>
+  Cases_on `dyn` >>
+  simp[comp_ignore_bind_def, word_kind_keep_return_plain] >>
+  REPEAT (FIRST [
+    irule word_kind_keep_bind_plain >> conj_tac, gen_tac >> BETA_TAC,
+    MATCH_ACCEPT_TAC word_kind_keep_return_plain,
+    MATCH_ACCEPT_TAC word_kind_keep_emit_op, MATCH_ACCEPT_TAC word_kind_keep_emit_void,
+    MATCH_ACCEPT_TAC word_kind_keep_emit_inst_empty, MATCH_ACCEPT_TAC word_kind_keep_new_block])
+QED
+
+Triviality array_condition_new_eq:
+  ^array_cond_tail cs = (r,cs') /\ MEM i (state_insts cs') /\
+  ~MEM i (state_insts cs) /\ i.inst_opcode = EQ ==>
+  i.inst_operands = [Var idx; len_op]
+Proof
+  Cases_on `dyn` >>
+  simp[comp_bind_def, comp_ignore_bind_def, comp_return_def, emitHelperTheory.emit_op_def,
+       emitHelperTheory.emit_void_def, emitHelperTheory.emit_inst_def, fresh_id_def, fresh_var_def, emit_def,
+       new_block_def, state_insts_def, all_blocks_def, MAP_APPEND, FLAT_APPEND, mk_inst_def] >>
+  rpt strip_tac >> gvs[]
+QED
+
 (* For-Array (stmtLowering:1421-1437): the index starts at a literal. *)
 Theorem compile_for_array_cond_word_kind_eq:
   !len_op count is_dynamic cond_lbl cs at_end cs' Q WK.
@@ -477,7 +554,31 @@ Theorem compile_for_array_cond_word_kind_eq:
     ^frame_pre ==>
     ?WK'. word_kind_extension Q cs WK cs' WK' /\ ^eq_clause
 Proof
-  cheat
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  rename1 `if dynamic then comp_bind (emit_op GT [len_op; Lit (n2w cap)]) _
+           else comp_return ()` >>
+  drule_all stmt_word_kind_frame_refl >> strip_tac >>
+  Cases_on `fresh_var cs` >>
+  rename1 `fresh_var cs = (idx,mid)` >>
+  `?WM. word_kind_extension Q cs WK mid WM /\ cs.cs_next_var <= mid.cs_next_var /\
+       not_fresh_at mid idx /\ idx IN WM` by
+    (mp_tac (Q.INST [`P` |-> `T`] word_kind_step_fresh_tracked) >>
+     simp[word_kind_step_def] >> metis_tac[]) >>
+  `word_kind_extension Q mid WM mid WM` by
+    (fs[word_kind_extension_def] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  fs[Once comp_bind_def] >>
+  mp_tac (Q.INST [`dyn` |-> `dynamic`, `capacity` |-> `cap`]
+    word_kind_step_array_cond_tail) >>
+  simp[word_kind_step_def] >>
+  disch_then (qspecl_then [`mid`,`at_end`,`cs'`,`WM`] mp_tac) >>
+  simp[] >>
+  disch_then (qx_choose_then `Wout` strip_assume_tac) >>
+  qexists_tac `Wout` >> conj_tac >- metis_tac[word_kind_extension_trans] >>
+  rpt strip_tac >>
+  `state_insts mid = state_insts cs` by
+    gvs[fresh_var_def, state_insts_def, all_blocks_def] >>
+  `~MEM i (state_insts mid)` by simp[] >>
+  drule_all array_condition_new_eq >> simp[]
 QED
 
 (* Lines 4-8: compile_binop, from compile_expr and AugAssign
@@ -490,7 +591,8 @@ Theorem compile_binop_word_kind_eq:
     ?WK'. word_kind_extension Q cs WK cs' WK' /\
           (!u. r = Var u ==> u IN WK') /\ ^eq_clause
 Proof
-  cheat
+  simp_tac bool_ss [] >>
+  MATCH_ACCEPT_TAC (SIMP_RULE bool_ss [] o2WalkExprEqTheory.compile_binop_word_kind_eq_checked)
 QED
 
 (* Line 1: the signed clamp compares the value with its SIGNEXTEND, a fresh
@@ -501,7 +603,124 @@ Theorem compile_abi_clamp_basetype_word_kind_eq:
     compile_abi_clamp_basetype val_op ci cs = (r, cs') /\ ^frame_pre ==>
     ?WK'. word_kind_extension Q cs WK cs' WK' /\ ^eq_clause
 Proof
-  cheat
+  simp_tac bool_ss [] >>
+  MATCH_ACCEPT_TAC (SIMP_RULE bool_ss []
+    o2WalkExprEqTheory.compile_abi_clamp_basetype_word_kind_eq_checked)
+QED
+
+val stmt_counter = ``\WK st. not_fresh_at st counter /\ (counter IN WK <=> tracked)``
+
+Triviality word_kind_step_loop_inc:
+  word_kind_step Q ^stmt_counter
+    (do next <- emit_op ADD [Var counter; Lit 1w]; emit_inst ASSIGN [next] [counter] od)
+    (K ^stmt_counter)
+Proof
+  irule word_kind_step_bind >>
+  qexists_tac `\opv WK st. ^stmt_counter WK st /\ (tracked ==> word_kind_operand WK opv)` >>
+  conj_tac
+  >- (gen_tac >> simp[GSYM CONJ_ASSOC, combinTheory.K_DEF] >>
+      MATCH_ACCEPT_TAC (SIMP_RULE (srw_ss()) [combinTheory.K_DEF]
+        word_kind_step_assign_tracked)) >>
+  `word_kind_step Q ^stmt_counter (emit_op ADD [Var counter; Lit 1w])
+    (\op WK st. tracked ==> word_kind_operand WK op)` by
+    (irule word_kind_step_emit_cond_word >> simp[]) >>
+  fs[word_kind_step_def] >> rpt strip_tac >>
+  qpat_x_assum `!cs v cs' WK. _ ==> ?Wout. _`
+    (drule_all_then (qx_choose_then `Wout` strip_assume_tac)) >>
+  qexists_tac `Wout` >> simp[] >>
+  conj_tac >- metis_tac[not_fresh_at_mono] >>
+  Cases_on `tracked` >> fs[] >>
+  metis_tac[word_kind_extension_reserved, word_kind_extension_def, SUBSET_DEF]
+QED
+
+val word_copy_body = ``\done_op.
+  do emit_inst JNZ [done_op; Label exit_lbl; Label body_lbl] [];
+     new_block body_lbl;
+     src_off <- (if word_scale load_loc = 1 then emit_op ADD [src; Var idx]
+       else do scaled <- emit_op MUL [Var idx; Lit (n2w (word_scale load_loc))];
+               emit_op ADD [src; scaled] od);
+     val_loaded <- compile_ptr_load is_ctor imm load_loc src_off;
+     dst_off <- (if word_scale store_loc = 1 then emit_op ADD [dst; Var idx]
+       else do scaled <- emit_op MUL [Var idx; Lit (n2w (word_scale store_loc))];
+               emit_op ADD [dst; scaled] od);
+     compile_ptr_store is_ctor imm store_loc dst_off val_loaded;
+     (do next <- emit_op ADD [Var idx; Lit 1w];
+         emit_inst ASSIGN [next] [idx] od);
+     emit_inst JMP [Label cond_lbl] [];
+     new_block exit_lbl
+  od``
+
+val word_copy_after_index = ``
+  comp_bind ^(subst [``dyn:bool`` |-> ``F``, ``len_op:operand`` |-> ``count_op:operand``]
+                    array_cond_tail) ^word_copy_body``
+
+Triviality split_word_copy_at_index:
+  compile_word_copy_loop_base src dst count_op load_loc store_loc is_ctor imm =
+  do cond_lbl <- fresh_label "wcopy_cond";
+     body_lbl <- fresh_label "wcopy_body";
+     exit_lbl <- fresh_label "wcopy_exit";
+     idx <- fresh_var;
+     ^word_copy_after_index
+  od
+Proof
+  simp[FUN_EQ_THM, contextTheory.compile_word_copy_loop_base_def, LET_THM,
+       comp_bind_def, comp_ignore_bind_def, comp_return_def, pairTheory.UNCURRY]
+QED
+
+Triviality word_copy_after_index_tracked:
+  word_kind_step Q (\WK st. not_fresh_at st idx /\ idx IN WK)
+    ^word_copy_after_index (\r WK st. not_fresh_at st idx /\ idx IN WK)
+Proof
+  irule word_kind_step_bind_plain >> reverse conj_tac
+  >- (simp[combinTheory.K_DEF] >>
+      MATCH_ACCEPT_TAC (SIMP_RULE (srw_ss()) []
+        (Q.INST [`dyn` |-> `F`, `len_op` |-> `count_op`] word_kind_step_array_cond_tail))) >>
+  gen_tac >> BETA_TAC >> simp[comp_ignore_bind_def] >>
+  REPEAT (FIRST [
+    (simp[combinTheory.K_DEF] >>
+     MATCH_ACCEPT_TAC (SIMP_RULE (srw_ss()) [combinTheory.K_DEF, comp_ignore_bind_def]
+       (Q.INST [`tracked` |-> `T`, `counter` |-> `idx`] word_kind_step_loop_inc))),
+    (irule word_kind_step_bind_plain >> conj_tac),
+    gen_tac >> BETA_TAC,
+    (simp[combinTheory.K_DEF] >>
+     irule (SIMP_RULE (srw_ss()) [] (Q.INST [`P` |-> `T`] word_kind_step_keep_tracked)) >>
+     simp[word_kind_keep_emit_inst_empty, word_kind_keep_new_block,
+          word_kind_keep_compile_ptr_load, word_kind_keep_compile_ptr_store,
+          word_kind_keep_scaled_offset] >> NO_TAC)])
+QED
+
+Triviality word_copy_after_index_eq:
+  ^word_copy_after_index cs = (r,cs') /\ MEM i (state_insts cs') /\
+    ~MEM i (state_insts cs) /\ i.inst_opcode = EQ ==>
+    i.inst_operands = [Var idx; count_op]
+Proof
+  qmatch_goalsub_abbrev_tac `comp_bind init copy_rest cs` >>
+  Cases_on `init cs` >> rename1 `init cs = (done_op,mid)` >>
+  simp[Once comp_bind_def] >> strip_tac >>
+  Cases_on `MEM i (state_insts mid)`
+  >- (fs[Abbr `init`] >>
+      drule_all (SIMP_RULE (srw_ss()) [] (Q.INST [`dyn` |-> `F`] array_condition_new_eq)) >>
+      simp[]) >>
+  `ci_mono mid (SND (copy_rest done_op mid))` by
+    (simp_tac std_ss [Abbr `copy_rest`, comp_ignore_bind_def] >>
+     REPEAT (FIRST [irule ci_mono_bind >> conj_tac, gen_tac >> BETA_TAC,
+      simp[ci_mono_emit_op, ci_mono_emit_inst, ci_mono_new_block,
+           ci_mono_compile_ptr_load, ci_mono_compile_ptr_store] >> NO_TAC, IF_CASES_TAC])) >>
+  `EVERY (\j. j.inst_opcode <> EQ)
+      (state_inst_suffix (LENGTH (state_insts mid)) (SND (copy_rest done_op mid)))` by
+    (qunabbrev_tac `copy_rest` >> BETA_TAC >>
+     REPEAT (FIRST [irule every_state_insts_bind_suffix,
+      irule every_state_insts_ignore_bind_suffix, conj_tac, gen_tac >> BETA_TAC, strip_tac,
+      IF_CASES_TAC,
+      simp[opcode_every_emit_op_suffix, opcode_every_emit_inst_suffix,
+           every_state_insts_new_block_suffix, outcomes_free_ptr_load_suffix,
+           outcomes_free_ptr_store, state_inst_suffix_def,
+           rich_listTheory.DROP_LENGTH_NIL] >> NO_TAC])) >>
+  `SND (copy_rest done_op mid) = cs'` by simp[] >>
+  fs[ci_mono_def] >> drule state_insts_cs_extends >>
+  disch_then (fn th => fs[Once th, state_inst_suffix_def, EVERY_MEM,
+                          rich_listTheory.DROP_LENGTH_APPEND]) >>
+  metis_tac[]
 QED
 
 (* Line 3: the copy counter starts at a literal. *)
@@ -511,7 +730,139 @@ Theorem compile_word_copy_loop_base_word_kind_eq:
       (r, cs') /\ ^frame_pre ==>
     ?WK'. word_kind_extension Q cs WK cs' WK' /\ ^eq_clause
 Proof
-  cheat
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all stmt_word_kind_frame_refl >> strip_tac >>
+  qpat_x_assum `compile_word_copy_loop_base _ _ _ _ _ _ _ _ = _` mp_tac >>
+  simp[SIMP_RULE (srw_ss()) [] split_word_copy_at_index] >>
+  NTAC 3 (simp[Once comp_bind_def, fresh_label_def]) >>
+  qmatch_goalsub_abbrev_tac `comp_bind fresh_var _ labelled` >>
+  `word_kind_extension Q cs WK labelled WK /\
+   labelled.cs_next_var = cs.cs_next_var /\ state_insts labelled = state_insts cs` by
+    (fs[Abbr `labelled`, word_kind_extension_def, not_fresh_at_def, state_insts_def, all_blocks_def] >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  Cases_on `fresh_var labelled` >> rename1 `fresh_var labelled = (idx,mid)` >>
+  simp[Once comp_bind_def] >> strip_tac >>
+  `word_kind_extension Q labelled WK labelled WK` by
+    (fs[word_kind_extension_def] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `?WM. word_kind_extension Q labelled WK mid WM /\ labelled.cs_next_var <= mid.cs_next_var /\
+       not_fresh_at mid idx /\ idx IN WM` by
+    (mp_tac (Q.INST [`P` |-> `T`] word_kind_step_fresh_tracked) >>
+     simp[word_kind_step_def] >> metis_tac[]) >>
+  `word_kind_extension Q mid WM mid WM` by
+    (fs[word_kind_extension_def] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  drule_all (SIMP_RULE bool_ss [word_kind_step_def] word_copy_after_index_tracked) >>
+  disch_then (qx_choose_then `Wout` strip_assume_tac) >>
+  `word_kind_extension Q cs WK mid WM` by
+    (irule word_kind_extension_trans >> qexistsl_tac [`WK`,`labelled`] >> fs[]) >>
+  qexists_tac `Wout` >> conj_tac
+  >- (irule word_kind_extension_trans >> qexistsl_tac [`WM`,`mid`] >> fs[]) >>
+  `state_insts mid = state_insts cs` by gvs[fresh_var_def, state_insts_def, all_blocks_def] >>
+  rpt strip_tac >> `~MEM i (state_insts mid)` by simp[] >>
+  drule_all (SIMP_RULE (srw_ss()) [] word_copy_after_index_eq) >> simp[]
+QED
+
+val dense_frame = ``\s. (state_insts s, s.cs_next_var)``
+
+Triviality dense_data_emit_frame:
+  ^dense_frame (SND (emit_data_item item st)) = ^dense_frame st /\
+  ^dense_frame (SND (emit_data_section lbl st)) = ^dense_frame st
+Proof
+  Cases_on `st.cs_data_sections` >>
+  simp[compileEnvTheory.emit_data_item_def, compileEnvTheory.emit_data_section_def,
+       loweringShapeDefsTheory.state_insts_def, loweringShapeDefsTheory.all_blocks_def]
+QED
+
+Triviality dense_fold_frame:
+  !xs k m st.
+    (!acc x s. ^dense_frame (SND (k acc x s)) = ^dense_frame (SND (acc s))) ==>
+    ^dense_frame (SND (FOLDL k m xs st)) = ^dense_frame (SND (m st))
+Proof
+  Induct >> gs[] >> metis_tac[]
+QED
+
+Triviality dense_data_sections_frame:
+  !buckets sz info st.
+    ^dense_frame (SND (emit_dense_data_sections buckets sz info st)) = ^dense_frame st
+Proof
+  Induct >> simp[moduleLoweringTheory.emit_dense_data_sections_def, compileEnvTheory.comp_return_def] >>
+  rpt gen_tac >> simp[compileEnvTheory.comp_ignore_bind_def, compileEnvTheory.comp_bind_def,
+    pairTheory.ELIM_UNCURRY, LET_THM] >>
+  gvs[] >>
+  qmatch_goalsub_abbrev_tac `FOLDL fold_body (comp_return ()) mids fold_start` >>
+  qspecl_then [`mids`,`fold_body`,`comp_return ()`,`fold_start`] mp_tac dense_fold_frame >>
+  impl_tac
+  >- simp[Abbr `fold_body`, compileEnvTheory.comp_bind_def, pairTheory.ELIM_UNCURRY, LET_THM,
+          SIMP_RULE (srw_ss()) [] dense_data_emit_frame] >>
+  simp[Abbr `fold_start`, compileEnvTheory.comp_return_def,
+       SIMP_RULE (srw_ss()) [] dense_data_emit_frame]
+QED
+
+val dense_eq_frame = ``\initial H WK st. H WK /\
+  EVERY (\i. i.inst_opcode = EQ ==>
+    !u w. i.inst_operands = [Var u; Var w] ==>
+      MEM i initial \/ u IN WK \/ w IN WK) (state_insts st)``
+
+Triviality dense_eq_keep:
+  (!WK. word_kind_keep Q WK (K T) m (K (K T))) /\
+  (!WK st. ^dense_eq_frame initial H WK st ==>
+            ^dense_eq_frame initial H WK (SND (m st))) ==>
+  word_kind_step Q (^dense_eq_frame initial H) m (K (^dense_eq_frame initial H))
+Proof
+  simp[word_kind_step_def, word_kind_keep_def, combinTheory.K_DEF] >>
+  rpt strip_tac >> qexists_tac `WK` >> first_x_assum (drule_all_then strip_assume_tac) >>
+  simp[] >> metis_tac[pairTheory.SND]
+QED
+
+Triviality dense_eq_track_shr:
+  word_kind_step Q (^dense_eq_frame initial (K T)) (emit_op SHR ops)
+    (\op. ^dense_eq_frame initial (\WK. word_kind_operand WK op))
+Proof
+  mp_tac (Q.INST [`opc` |-> `SHR`, `A` |-> `^dense_eq_frame initial (K T)`]
+    word_kind_step_emit_word) >>
+  simp[is_pointer_preserving_op_def, word_kind_step_def] >> rpt strip_tac >>
+  first_x_assum (drule_all_then strip_assume_tac) >> qexists_tac `WK'` >> simp[] >>
+  `SND (emit_op SHR ops cs) = cs'` by simp[] >>
+  pop_assum (SUBST1_TAC o SYM) >>
+  irule ctorCallFreeRulesTheory.every_state_insts_emit_op >>
+  fs[mk_inst_def, EVERY_MEM, word_kind_extension_def, SUBSET_DEF] >> metis_tac[]
+QED
+
+fun dense_eq_atom_tac h =
+  simp[combinTheory.K_DEF] >>
+  irule (SIMP_RULE (srw_ss()) [combinTheory.K_DEF] (Q.INST [`H` |-> h] dense_eq_keep)) >> conj_tac
+  >~ [`!WK. word_kind_keep _ WK _ _ _`] >-
+  simp (map (SIMP_RULE (srw_ss()) [combinTheory.K_DEF])
+    [word_kind_keep_emit_op, word_kind_keep_emit_void, word_kind_keep_emit_inst_empty,
+     word_kind_keep_new_block, word_kind_keep_fresh_label]) >>
+  rpt strip_tac >> simp[] >>
+  FIRST [irule ctorCallFreeRulesTheory.every_state_insts_emit_op,
+         irule ctorCallFreeRulesTheory.every_state_insts_emit_void,
+         irule ctorCallFreeRulesTheory.every_state_insts_emit_inst,
+         irule ctorCallFreeRulesTheory.every_state_insts_new_block,
+         irule ctorCallFreeRulesTheory.every_state_insts_fresh_label] >>
+  fs[mk_inst_def, word_kind_operand_def] >> metis_tac[]
+
+fun dense_eq_bind_tac h = irule word_kind_step_bind_plain >>
+  reverse conj_tac >- dense_eq_atom_tac h >> gen_tac >> BETA_TAC
+
+Triviality dense_eq_data:
+  (!acc x s. ^dense_frame (SND (k acc x s)) = ^dense_frame (SND (acc s))) ==>
+  word_kind_step Q (^dense_eq_frame initial H)
+    (comp_ignore_bind (emit_data_section lbl)
+      (comp_ignore_bind (FOLDL k (comp_return ()) xs)
+        (emit_dense_data_sections buckets sz info)))
+    (\r. ^dense_eq_frame initial (K T))
+Proof
+  simp[word_kind_step_def] >> rpt strip_tac >>
+  qspecl_then [`xs`, `k`, `comp_return ()`, `SND (emit_data_section lbl cs)`]
+    mp_tac dense_fold_frame >>
+  simp[compileEnvTheory.comp_return_def, SIMP_RULE (srw_ss()) [] dense_data_emit_frame] >> strip_tac >>
+  gs[compileEnvTheory.comp_ignore_bind_def, compileEnvTheory.comp_bind_def, pairTheory.ELIM_UNCURRY] >>
+  qmatch_asmsub_abbrev_tac `emit_dense_data_sections buckets sz info mid` >>
+  qspecl_then [`buckets`, `sz`, `info`, `mid`] mp_tac dense_data_sections_frame >>
+  simp[] >> fs[Abbr `mid`] >> strip_tac >>
+  qexists_tac `WK` >> fs[word_kind_extension_def, loweringStateRelDefsTheory.not_fresh_at_def] >>
+  first_assum ACCEPT_TAC
 QED
 
 (* Line 15: the dense dispatcher compares two SHR outputs. *)
@@ -522,7 +873,28 @@ Theorem compile_selector_dispatch_dense_word_kind_eq:
       entry_info labels fallback_lbl cs = (r, cs') /\ ^frame_pre ==>
     ?WK'. word_kind_extension Q cs WK cs' WK' /\ ^eq_clause
 Proof
-  cheat
+  rpt strip_tac >>
+  `word_kind_step Q (^dense_eq_frame (state_insts cs) (K T))
+      (compile_selector_dispatch_dense selectors bucket_count md_bytes buckets
+        entry_info labels fallback_lbl)
+      (\r. ^dense_eq_frame (state_insts cs) (K T))` by
+    (simp_tac std_ss [moduleLoweringTheory.compile_selector_dispatch_dense_def, LET_THM] >>
+     simp_tac std_ss [compileEnvTheory.comp_ignore_bind_def] >>
+     NTAC 7 (dense_eq_bind_tac `K T`) >>
+     irule word_kind_step_bind >> qexists_tac
+       `\op. ^dense_eq_frame (state_insts cs) (\WK. word_kind_operand WK op)` >>
+     simp[combinTheory.K_DEF, SIMP_RULE (srw_ss()) [combinTheory.K_DEF] dense_eq_track_shr] >>
+     qx_gen_tac `method_id` >> BETA_TAC >>
+     NTAC 18 (dense_eq_bind_tac `\WK. word_kind_operand WK method_id`) >>
+     NTAC 19 (dense_eq_bind_tac `\WK. word_kind_operand WK method_id`) >>
+     irule (SIMP_RULE (srw_ss()) [combinTheory.K_DEF, compileEnvTheory.comp_ignore_bind_def]
+       (Q.INST [`H` |-> `\WK. word_kind_operand WK method_id`] dense_eq_data)) >>
+     simp[compileEnvTheory.comp_bind_def, pairTheory.ELIM_UNCURRY, LET_THM,
+          SIMP_RULE (srw_ss()) [] dense_data_emit_frame]) >>
+  drule_all word_kind_extension_refl >> strip_tac >>
+  fs[word_kind_step_def] >>
+  qpat_x_assum `!cs1 cs2 W. _ ==> ?W'. _` (qspecl_then [`cs`, `cs'`, `WK`] mp_tac) >>
+  simp[EVERY_MEM] >> metis_tac[]
 QED
 
 (* ----- From the claims to the unit ----- *)
@@ -562,6 +934,183 @@ Proof
   metis_tac[linkedEntryStructAcyclicTheory.checked_struct_metadata_acyclic_mods]
 QED
 
+Theorem o2_param_fresh_append[local]:
+  ALL_DISTINCT xs /\ EVERY (\v. ?k. k < n /\ v = STRING #"%" (toString k)) xs /\ n < m ==>
+  ALL_DISTINCT (xs ++ [STRING #"%" (toString n)]) /\
+  EVERY (\v. ?k. k < m /\ v = STRING #"%" (toString k)) (xs ++ [STRING #"%" (toString n)])
+Proof
+  simp[ALL_DISTINCT_APPEND, EVERY_APPEND, EVERY_MEM] >> rpt strip_tac
+  >- (res_tac >> gvs[])
+  >- (res_tac >> qexists_tac `k` >> simp[] >> decide_tac) >>
+  qexists_tac `n` >> simp[]
+QED
+
+Theorem o2_prologue_args_fresh[local]:
+  !params ce idx st pr st'.
+    compile_internal_prologue_args ce params idx st = (pr,st') ==>
+    !xs. xs = FLAT (MAP (\i. i.inst_outputs) (FILTER (\i. i.inst_opcode = PARAM) st.cs_current_insts)) /\
+      ALL_DISTINCT xs /\ EVERY (\v. ?k. k < st.cs_next_var /\ v = STRING #"%" (toString k)) xs ==>
+      ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (FILTER (\i. i.inst_opcode = PARAM) st'.cs_current_insts)))
+Proof
+  Induct >- simp[moduleLoweringTheory.compile_internal_prologue_args_def,
+                 compileEnvTheory.comp_return_def] >>
+  Cases >> rpt gen_tac >>
+  simp[moduleLoweringTheory.compile_internal_prologue_args_def,
+       emitHelperTheory.emit_op_def, compileEnvTheory.comp_bind_def,
+       compileEnvTheory.comp_ignore_bind_def, compileEnvTheory.comp_return_def,
+       compileEnvTheory.fresh_id_def, compileEnvTheory.fresh_var_def, compileEnvTheory.emit_def] >>
+  pairarg_tac >> gvs[] >> strip_tac >>
+  drule intCallPrologueShapeTheory.materialize_internal_params_shape >> strip_tac >>
+  first_x_assum drule >> disch_then (fn ih => strip_tac >> irule ih) >>
+  rename1 `EVERY (\i. i.inst_opcode = ALLOCA \/ i.inst_opcode = MSTORE) mat` >>
+  `FILTER (\i. i.inst_opcode = PARAM) mat = []` by
+    (qpat_x_assum `EVERY _ mat` mp_tac >> simp[FILTER_EQ_NIL, EVERY_MEM] >>
+     strip_tac >> gen_tac >> disch_tac >> first_x_assum drule >> strip_tac >> simp[]) >>
+  gvs[FILTER_APPEND_DISTRIB, MAP_APPEND, FLAT_APPEND, mk_inst_def] >>
+  `st.cs_next_var < cs'.cs_next_var` by decide_tac >>
+  drule_all o2_param_fresh_append >> simp[EVERY_APPEND]
+QED
+
+Theorem o2_internal_prologue_param_fresh[local]:
+  intCallCallee$compile_internal_prologue ce params rb rt st = (r,st') /\
+  FILTER (\i. i.inst_opcode = PARAM) st.cs_current_insts = [] ==>
+  st'.cs_blocks = st.cs_blocks /\ st'.cs_current_bb = st.cs_current_bb /\
+  ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (FILTER (\i. i.inst_opcode = PARAM) st'.cs_current_insts)))
+Proof
+  Cases_on `rb` >> Cases_on `rt` >> Cases_on `0 < ce.ce_returns_count` >>
+  simp[intCallCalleeTheory.compile_internal_prologue_def, emitHelperTheory.emit_op_def,
+       compileEnvTheory.comp_bind_def, compileEnvTheory.comp_ignore_bind_def, compileEnvTheory.comp_return_def,
+       compileEnvTheory.fresh_id_def, compileEnvTheory.fresh_var_def, compileEnvTheory.emit_def] >>
+  pairarg_tac >> simp[] >> strip_tac >>
+  drule intCallPrologueShapeTheory.compile_internal_prologue_args_shape >> strip_tac >> drule o2_prologue_args_fresh >>
+  gvs[mk_inst_def, FILTER_APPEND_DISTRIB, MAP_APPEND, FLAT_APPEND,
+      contextTheory.compile_alloc_buffer_def, emitHelperTheory.emit_op_def, compileEnvTheory.comp_bind_def,
+      compileEnvTheory.comp_ignore_bind_def, compileEnvTheory.comp_return_def,
+      compileEnvTheory.fresh_id_def, compileEnvTheory.fresh_var_def, compileEnvTheory.emit_def]
+QED
+
+Theorem o2_function_entry_param_fresh[local]:
+  intCallCallee$compile_internal_function_entry ce params rb ctor ilen rt st = (r,st') /\ st.cs_current_insts = [] ==>
+  st'.cs_blocks = st.cs_blocks /\ st'.cs_current_bb = st.cs_current_bb /\
+  ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (FILTER (\i. i.inst_opcode = PARAM) st'.cs_current_insts)))
+Proof
+  Cases_on `ctor /\ ilen > 0` >>
+  simp[intCallCalleeTheory.compile_internal_function_entry_def,
+       contextTheory.compile_fixed_region_with_id_def, compileEnvTheory.comp_bind_def,
+       compileEnvTheory.comp_ignore_bind_def, compileEnvTheory.comp_return_def,
+       compileEnvTheory.fresh_id_def, compileEnvTheory.fresh_var_def, compileEnvTheory.emit_def] >>
+  pairarg_tac >> simp[] >> strip_tac >>
+  drule o2_internal_prologue_param_fresh >> simp[mk_inst_def]
+QED
+
+Theorem o2_internal_entry_segment_fresh[local]:
+  compile_internal_function ce params rb nr key tr vw ctor imm ss rt entry =
+    ((),final) /\ entry.cs_current_insts = [] ==>
+  ?bb tail. all_blocks final = REVERSE entry.cs_blocks ++ bb::tail /\
+    ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (FILTER (\i. i.inst_opcode = PARAM) bb.bb_instructions)))
+Proof
+  strip_tac >> Cases_on `intCallCallee$compile_internal_function_entry ce params rb ctor imm rt entry` >>
+  drule_all o2_function_entry_param_fresh >> strip_tac >>
+  qpat_x_assum `compile_internal_function _ _ _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+  once_rewrite_tac[intCallCalleeTheory.compile_internal_function_entry_factorization] >>
+  simp[Once compileEnvTheory.comp_bind_def] >> strip_tac >>
+  qmatch_asmsub_abbrev_tac `rest front = ((),final)` >>
+  `fragExec$cs_appends rest` by
+    (simp[Abbr `rest`] >> rpt (FIRST [irule fragExecTheory.cs_appends_bind >> conj_tac,
+       irule fragExecTheory.cs_appends_ignore_bind >> conj_tac, gen_tac, IF_CASES_TAC, CASE_TAC,
+       CHANGED_TAC (simp[fragExecTheory.cs_appends_emit_helpers, fragExecTheory.cs_appends_return,
+         entryCompileIntervalsTheory.cs_appends_nonreentrant, entryCompileIntervalsTheory.cs_appends_comp_get,
+         entryCompileIntervalsTheory.cs_appends_stmts])])) >>
+  `cs_extends front final` by fs[fragExecTheory.cs_appends_def] >>
+  `!n st. EVERY (\i. ~is_param_opcode i.inst_opcode) (ctorCallFreeRules$state_inst_suffix n st) ==>
+    EVERY (\i. ~is_param_opcode i.inst_opcode) (ctorCallFreeRules$state_inst_suffix n (SND (rest st)))` by
+    (simp[Abbr `rest`, is_param_opcode_iff] >>
+     rpt (FIRST [ho_match_mp_tac ctorCallFreeRulesTheory.every_state_insts_bind_suffix >> conj_tac,
+       ho_match_mp_tac ctorCallFreeRulesTheory.every_state_insts_ignore_bind_suffix >> conj_tac,
+       CHANGED_TAC (simp ([ctorCallFreeRulesTheory.every_state_insts_get_suffix,
+         ctorCallFreeRulesTheory.every_state_insts_return_suffix,
+         SRULE [is_param_opcode_iff] loweringParamPrefixTheory.compile_stmts_no_param_suffix] @
+         map (SRULE [is_param_opcode_iff, DISJ_IMP_THM, FORALL_AND_THM] o Q.INST [`P` |-> `\opc. ~is_param_opcode opc`])
+           [ctorCallFreeRulesTheory.opcode_every_emit_inst_suffix, loweringFunctionOpcodesTheory.outcomes_free_nonreentrant])),
+       IF_CASES_TAC, CASE_TAC, gen_tac])) >>
+  `no_param_insts (loweringShapeDefs$added_insts front final)` by
+    (first_x_assum (qspecl_then [`LENGTH (state_insts front)`, `front`] mp_tac) >>
+     simp[ctorCallFreeRulesTheory.state_inst_suffix_def, loweringShapeDefsTheory.added_insts_def,
+          no_param_insts_def]) >>
+  drule loweringShapeDefsTheory.cs_extends_block_stream >> strip_tac >>
+  rename1 `loweringShapeDefs$added_insts front final = extra ++ _` >>
+  `FILTER (\i. i.inst_opcode = PARAM) extra = []` by
+    (qpat_x_assum `no_param_insts _` mp_tac >>
+     simp[no_param_insts_def, EVERY_APPEND, FILTER_EQ_NIL, EVERY_MEM, is_param_opcode_iff] >>
+     metis_tac[]) >>
+  qexistsl [`<|bb_label := front.cs_current_bb; bb_instructions := front.cs_current_insts ++ extra|>`, `tail`] >>
+  simp[FILTER_APPEND_DISTRIB]
+QED
+
+Theorem o2_internal_segments_param_fresh[local]:
+  compile_internal_fn_bodies packages start = ((),final) ==>
+  ?segments. all_blocks final = all_blocks start ++ FLAT segments /\
+    LIST_REL (\d bs. bs <> [] /\ (HD bs).bb_label = FST d /\
+      EVERY (\bb. isPREFIX "@" bb.bb_label) (TL bs) /\
+      ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs)
+        (FILTER (\i. i.inst_opcode = PARAM) (HD bs).bb_instructions))))
+      (internal_fn_descriptors packages) segments
+Proof
+  strip_tac >> drule bodyFullShadowInternalCodeTheory.compile_internal_fn_bodies_label_segments >>
+  strip_tac >> qexists_tac `segments` >> simp[] >>
+  rewrite_tac[bodyFullShadowInternalCodeTheory.internal_fn_descriptors_map, LIST_REL_MAP1] >>
+  irule LIST_REL_mono >> goal_assum (drule_at Any) >>
+  simp[combinTheory.o_DEF, pairTheory.FORALL_PROD] >> rpt strip_tac >>
+  `REVERSE entry.cs_blocks = all_blocks before /\ entry.cs_current_insts = []` by
+    gvs[compileEnvTheory.new_block_def, loweringShapeDefsTheory.all_blocks_def, LET_THM] >>
+  drule_all o2_internal_entry_segment_fresh >> simp[] >> strip_tac >> gvs[]
+QED
+
+Theorem o2_raw_entry_param_nil[local]:
+  no_param_insts (state_insts st) ==>
+  fn_user_param_insts (mk_raw_function name (order_abi_encode_blocks (all_blocks st))) = []
+Proof
+  Cases_on `all_blocks st` >>
+  simp[fn_user_param_insts_def, fn_entry_insts_def, entry_block_def, mk_raw_function_def,
+       NULL_EQ, loweringPackageInstsTheory.order_abi_encode_blocks_entry] >>
+  simp[loweringShapeDefsTheory.state_insts_def, no_param_insts_def, FILTER_EQ_NIL,
+       EVERY_MEM, is_param_opcode_iff] >> metis_tac[]
+QED
+
+Theorem o2_extract_context_param_fresh[local]:
+  compile_internal_fn_bodies packages start = ((),final) /\
+  no_param_insts (state_insts start) /\
+  EVERY (\bb. ~loweringShapeDefs$internal_label_ok bb.bb_label) (all_blocks start) /\
+  EVERY (\d. loweringShapeDefs$internal_label_ok (FST d)) (internal_fn_descriptors packages) /\
+  extract_context_with_internals name packages final = SOME (ctx,data) /\
+  ALL_DISTINCT (ctx_fn_names ctx) ==>
+  EVERY (\f. ALL_DISTINCT (FLAT (MAP (\p. p.inst_outputs) (fn_user_param_insts f)))) ctx.ctx_functions
+Proof
+  strip_tac >> drule o2_internal_segments_param_fresh >> strip_tac >>
+  `ALL_DISTINCT (MAP FST (internal_fn_descriptors packages))` by
+    (drule bodyFullShadowInternalCodeTheory.extract_context_internal_names >>
+     disch_tac >> fs[ctx_fn_names_def]) >>
+  `EVERY (\d. ~isPREFIX "@" (FST d) /\
+         ~MEM (FST d) (MAP (\bb. bb.bb_label) (all_blocks start)))
+      (internal_fn_descriptors packages)` by
+    (`!lbl. isPREFIX "@" lbl ==> ~loweringShapeDefs$internal_label_ok lbl` by
+       (Cases >> simp[loweringShapeDefsTheory.internal_label_ok_def]) >>
+     fs[EVERY_MEM, MEM_MAP] >> metis_tac[]) >>
+  `LIST_REL (\d bs. bs <> [] /\ (HD bs).bb_label = FST d /\
+       EVERY (\bb. isPREFIX "@" bb.bb_label) (TL bs))
+     (internal_fn_descriptors packages) segments` by
+    (irule LIST_REL_mono >> goal_assum (drule_at Any) >> simp[]) >>
+  drule_all (Q.SPECL [`internal_fn_descriptors packages`, `segments`, `all_blocks start`, `isPREFIX "@"`]
+    internalBlockPackagingPropsTheory.package_internal_blocks_separated_segments) >> strip_tac >>
+  qpat_x_assum `extract_context_with_internals _ _ _ = _` mp_tac >>
+  simp[extract_context_with_internals_def, GSYM loweringShapeDefsTheory.all_blocks_def, mk_venom_context_def] >>
+  strip_tac >> gvs[] >> simp[o2_raw_entry_param_nil, EVERY_MAP, loweringParamPrefixTheory.order_abi_encode_user_params] >>
+  qpat_x_assum `LIST_REL (\d bs. _ /\ _ /\ _ /\ _) _ _` mp_tac >>
+  simp[LIST_REL_EL_EQN, EVERY_EL, LENGTH_MAP2, EL_MAP2, EL_MAP, NULL_EQ,
+       mk_internal_function_def, mk_raw_function_def, fn_user_param_insts_def,
+       fn_entry_insts_def, entry_block_def] >> metis_tac[]
+QED
+
 (* The lowering emits each PARAM through emit_op, whose outputs are fresh. *)
 Theorem lower_vyper_unit_user_param_outputs_distinct:
   !deploy mods exps rp runtime_bc unit.
@@ -570,7 +1119,48 @@ Theorem lower_vyper_unit_user_param_outputs_distinct:
     EVERY (\fn. ALL_DISTINCT (FLAT (MAP (\p. p.inst_outputs) (fn_user_param_insts fn))))
       unit.cu_context.ctx_functions
 Proof
-  cheat
+  Cases >> rpt gen_tac >> simp[lower_vyper_deploy_unit_mods_def, lower_vyper_runtime_unit_mods_def]
+  >- (pairarg_tac >> simp[] >> rename1 `classify_functions_unit mods exps = (_,_,_,ctor,_)` >>
+      Cases_on `ctor` >> simp[] >> pairarg_tac >> simp[AllCaseEqs()] >> strip_tac
+      >- (qpat_x_assum `run_deploy_lowering F _ _ _ _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+          simp[run_deploy_lowering_def] >> pairarg_tac >>
+          simp[AllCaseEqs(), extract_context_with_internals_def, GSYM loweringShapeDefsTheory.all_blocks_def,
+            internal_fn_descriptors_def, package_internal_blocks_def] >> strip_tac >>
+          gvs[install_immutable_reservation_def, mk_venom_context_def] >> qmatch_goalsub_rename_tac `all_blocks s` >>
+          `no_param_insts (state_insts s)` by metis_tac[loweringParamPrefixTheory.deploy_entry_no_params, pairTheory.SND] >>
+          simp[o2_raw_entry_param_nil]) >>
+      drule bodyFullShadowInternalRunTheory.deploy_internal_run_labels >> strip_tac >>
+      qmatch_asmsub_abbrev_tac `extract_context_with_internals "__deploy" packages final = _` >>
+      `unit.cu_context.ctx_functions = raw.ctx_functions` by fs[install_immutable_reservation_def] >>
+      simp[] >> irule o2_extract_context_param_fresh >> conj_tac
+      >- fs[install_immutable_reservation_def, lowering_context_ok_def, ctx_fn_names_def] >>
+      qexistsl [`data`, `final`, `"__deploy"`, `packages`, `start`] >>
+      simp[Abbr `packages`, bodyFullShadowInternalRunTheory.unit_package_internal_labels] >>
+      metis_tac[loweringParamPrefixTheory.deploy_entry_no_params, pairTheory.SND]) >>
+  pairarg_tac >> simp[AllCaseEqs()] >> strip_tac
+  >- (drule groupedInternalLabelsTheory.grouped_internal_run_labels >>
+      simp[EVERY_MAP, groupedInternalLabelsTheory.package_external_group_unit_labels] >>
+      strip_tac >> fs[lowering_context_ok_def] >>
+      metis_tac[o2_extract_context_param_fresh, loweringParamPrefixTheory.grouped_entry_no_params, pairTheory.SND,
+                bodyFullShadowInternalRunTheory.unit_package_internal_labels]) >>
+  drule bodyFullShadowInternalRunTheory.runtime_internal_run_labels >> impl_tac
+  >- simp[loweringShapePropsTheory.build_selectors_fn_labels, EVERY_MAP, EVERY_MEM, pairTheory.FORALL_PROD,
+          package_external_fn_unit_def, compileVyperTheory.set_external_package_target_def,
+          bodyFullShadowInternalRunTheory.unit_package_internal_labels] >>
+  strip_tac >> fs[lowering_context_ok_def] >>
+  metis_tac[o2_extract_context_param_fresh, loweringParamPrefixTheory.runtime_entry_no_params, pairTheory.SND,
+            bodyFullShadowInternalRunTheory.unit_package_internal_labels]
+QED
+
+Theorem o2_scfg_entry_user_params[local]:
+  !fn ps suffix. fn.fn_blocks <> [] /\
+  (HD fn.fn_blocks).bb_instructions = ps ++ suffix /\ no_param_insts suffix ==>
+  fn_user_param_insts fn = FILTER (\i. i.inst_opcode = PARAM) ps
+Proof
+  strip_tac >>
+  simp[fn_user_param_insts_def, fn_entry_insts_def, entry_block_def,
+       NULL_EQ, FILTER_APPEND, APPEND_EQ_SELF, FILTER_EQ_NIL] >>
+  fs[no_param_insts_def, EVERY_MEM, is_param_opcode_iff]
 QED
 
 (* The entry block's PARAMs survive SimplifyCFG unchanged: a merge appends a
@@ -584,7 +1174,100 @@ Theorem simplify_cfg_fn_user_param_outputs_distinct:
     ALL_DISTINCT (FLAT (MAP (\p. p.inst_outputs)
       (fn_user_param_insts (simplify_cfg_fn fn))))
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `wf_function fn /\ first_block_no_preds fn /\ first_block_no_phi fn` by
+    fs[o1_fn_shape_def] >>
+  namedCases_on `fn.fn_blocks` ["", "bb rest"]
+  >- fs[wf_function_def, fn_has_entry_def] >>
+  `pseudos_prefix bb` by fs[fn_pseudos_prefix_def] >>
+  qpat_x_assum `pseudos_prefix bb`
+    (strip_assume_tac o REWRITE_RULE [venomWfPropsTheory.pseudos_prefix_split]) >>
+  rename1 `bb.bb_instructions = ps ++ input_body` >>
+  `no_phis bb` by fs[cfgTransformTheory.no_phis_def, first_block_no_phi_def] >>
+  `EVERY (\i. is_param_opcode i.inst_opcode) ps` by
+    (`EVERY (\i. i.inst_opcode <> PHI) ps` by
+       (qpat_x_assum `no_phis bb` mp_tac >>
+        qpat_assum `bb.bb_instructions = ps ++ input_body` (fn th =>
+          simp[cfgTransformTheory.no_phis_def, th, EVERY_APPEND])) >>
+     fs[EVERY_MEM] >> metis_tac[o1MakeSsaRowsTheory.is_pseudo_not_param]) >>
+  `no_param_insts input_body` by
+    (fs[no_param_insts_def, EVERY_MEM, fmpStepContractTheory.is_pseudo_param_or_phi] >>
+     metis_tac[]) >>
+  `fn_user_param_insts fn = FILTER (\i. i.inst_opcode = PARAM) ps` by
+    (irule o2_scfg_entry_user_params >> simp[] >> qexists_tac `input_body` >> simp[]) >>
+  `~MEM bb.bb_label (MAP (\b. b.bb_label) rest)` by
+    fs[wf_function_def, fn_labels_def] >>
+  drule (Q.INST [`entry` |-> `(bb:basic_block).bb_label`]
+    (BETA_RULE simplifyCfgLiteralParamPrefixTheory.simplify_cfg_iter_literal_param_prefix)) >>
+  disch_then (qspecl_then [`bb`, `LENGTH fn.fn_blocks`, `fn`] mp_tac) >>
+  simp[GSYM simplifyCfgDefsTheory.simplify_cfg_fn_with_labels_def,
+       GSYM simplifyCfgDefsTheory.simplify_cfg_fn_def] >>
+  impl_tac
+  >- (simp[] >> simp[EVERY_MEM] >> rpt strip_tac >>
+      rename1 `MEM b rest` >>
+      `b.bb_label <> bb.bb_label` by (fs[MEM_MAP] >> metis_tac[]) >>
+      fs[EVERY_MEM]) >>
+  qabbrev_tac `g = simplify_cfg_fn fn` >> strip_tac >>
+  `g.fn_blocks <> []` by fs[wf_function_def, fn_has_entry_def] >>
+  `MEM (HD g.fn_blocks) g.fn_blocks` by
+    (Cases_on `g.fn_blocks` >> fs[]) >>
+  `?suffix. (HD g.fn_blocks).bb_instructions = ps ++ suffix /\ no_param_insts suffix` by
+    (qpat_x_assum `EVERY _ g.fn_blocks` mp_tac >>
+     simp[EVERY_MEM] >>
+     disch_then (qspec_then `HD g.fn_blocks` mp_tac) >> simp[]) >>
+  `fn_user_param_insts g = FILTER (\i. i.inst_opcode = PARAM) ps` by
+    (irule o2_scfg_entry_user_params >> simp[] >> qexists_tac `suffix` >> simp[]) >>
+  fs[]
+QED
+
+Theorem o2_param_outputs_trace_distinct[local]:
+  !ys. ALL_DISTINCT (FLAT (MAP outs xs)) /\ ALL_DISTINCT (MAP (key:'a -> num) ys) /\
+    (!y. MEM y ys ==> ?x. MEM x xs /\ key y = key x /\ outs y = outs x) ==>
+    ALL_DISTINCT (FLAT (MAP outs ys))
+Proof
+  Induct >> simp[ALL_DISTINCT_APPEND] >> rpt gen_tac >> strip_tac >>
+  rpt conj_tac
+  >- metis_tac[venomFnInstsProofsTheory.all_distinct_flat_map_member]
+  >- (fs[MEM_FLAT, MEM_MAP, PULL_EXISTS] >> rpt strip_tac >>
+      metis_tac[venomFnInstsProofsTheory.all_distinct_flat_map_unique]) >>
+  first_x_assum irule >> metis_tac[]
+QED
+
+Theorem o2_scfg_param_origin[local]:
+  MEM i (fn_insts (simplify_cfg_fn f)) /\ i.inst_opcode = PARAM ==>
+  ?j. MEM j (fn_insts f) /\ j.inst_opcode = PARAM /\
+      i.inst_id = j.inst_id /\ i.inst_outputs = j.inst_outputs
+Proof
+  `EVERY (\i. i.inst_opcode = PARAM ==>
+     ?j. MEM j (fn_insts f) /\ j.inst_opcode = PARAM /\
+         i.inst_id = j.inst_id /\ i.inst_outputs = j.inst_outputs)
+     (fn_insts (FST (simplify_cfg_fn_with_labels f)))` suffices_by
+    (simp[simplifyCfgDefsTheory.simplify_cfg_fn_def, EVERY_MEM] >> metis_tac[]) >>
+  irule simplifyCfgInvariantTheory.simplify_cfg_fn_with_labels_every >>
+  simp[cfgTransformTheory.subst_label_inst_def,
+       cfgTransformPropsTheory.subst_block_labels_inst_shape,
+       simplifyCfgShapeTheory.update_phi_bypass_opcode, EVERY_MEM] >>
+  rpt conj_tac
+  >- (rpt strip_tac >>
+      `canon_jnz_inst i = i` by
+        (irule simplifyCfgShapeTheory.canon_jnz_inst_not_jmp >> simp[]) >> metis_tac[])
+  >- (rpt strip_tac >>
+      `i.inst_opcode = PARAM` by
+        (irule simplifyCfgShapeTheory.fix_phi_inst_opcode_source >> simp[] >> metis_tac[]) >>
+      simp[simplifyCfgDefsTheory.fix_phi_inst_def] >> metis_tac[])
+  >- metis_tac[] >>
+  simp[simplifyCfgDefsTheory.update_phi_bypass_def] >> metis_tac[]
+QED
+
+Theorem o2_param_layout_user_insts[local]:
+  param_layout_ok f ==> fn_user_param_insts f =
+    FILTER (\i. i.inst_opcode = PARAM) (fn_insts f)
+Proof
+  Cases_on `f.fn_blocks` >>
+  simp[paramLayoutTheory.param_layout_ok_def, fn_user_param_insts_def,
+       fn_entry_insts_def, entry_block_def, fn_insts_def, fn_insts_blocks_def,
+       FILTER_APPEND_DISTRIB, FILTER_EQ_NIL, fn_insts_blocks_MEM,
+       no_param_insts_def, EVERY_MEM, is_param_opcode_iff] >> metis_tac[]
 QED
 
 (* The conjunct at the pair's input, folded from the two above. *)
@@ -596,7 +1279,42 @@ Theorem o2_scfg_user_param_outputs_distinct:
     EVERY (\fn. ALL_DISTINCT (FLAT (MAP (\p. p.inst_outputs) (fn_user_param_insts fn))))
       u1.cu_context.ctx_functions
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule lower_vyper_unit_user_param_outputs_distinct >> strip_tac >>
+  drule loweringParamPrefixTheory.lower_vyper_unit_param_layout_ok >> strip_tac >>
+  `o1_ctx_shape unit.cu_context` by
+    (irule o1_source_unit_ok_ctx_shape >> Cases_on `deploy` >> gvs[] >>
+     metis_tac[checked_lower_vyper_deploy_unit_source_shape_mods,
+               lower_vyper_runtime_unit_source_unit_ok_mods]) >>
+  `ALL_DISTINCT (unit_label_namespace unit)` by fs[unit_wf_def, unit_labels_wf_namespace] >>
+  `EVERY param_layout_ok u1.cu_context.ctx_functions` by
+    (irule simplifyCfgParamPrefixTheory.run_pre_walk_simplify_cfg_param_layout_ok >>
+     qexistsl [`rp`, `ShapeO1`, `s1`, `unit`] >> simp[]) >>
+  `run_mapped_functions rp [CFP_Simple VP_SimplifyCFG] unit (init_ir_supply unit) =
+     SOME (u1,s1)` by fs[run_pipeline_stage_def] >>
+  `o1_step_contract rp (CFP_Simple VP_SimplifyCFG)` by
+    simp[o1ContractSimplifyCfgStepTheory.simplify_cfg_step_contract] >>
+  `ir_supply_inst_ok (init_ir_supply unit)` by simp[init_ir_supply_inst_ok] >>
+  drule_all mapped_pass_stage >> strip_tac >>
+  drule simplify_cfg_stage_functions >> strip_tac >>
+  asm_rewrite_tac[EVERY_MAP] >> simp[EVERY_MEM] >> qx_gen_tac `f` >> strip_tac >>
+  `MEM (simplify_cfg_fn f) u1.cu_context.ctx_functions` by
+    (simp[MEM_MAP] >> qexists_tac `f` >> simp[]) >>
+  `param_layout_ok (simplify_cfg_fn f)` by
+    (qpat_assum `EVERY param_layout_ok u1.cu_context.ctx_functions`
+       (irule o REWRITE_RULE [EVERY_MEM]) >> simp[]) >>
+  `param_layout_ok f` by fs[EVERY_MEM] >>
+  `ALL_DISTINCT (FLAT (MAP (\p. p.inst_outputs) (fn_user_param_insts f)))` by fs[EVERY_MEM] >>
+  irule o2_param_outputs_trace_distinct >>
+  qexistsl [`\i:instruction. i.inst_id`, `fn_user_param_insts f`] >> simp[] >>
+  simp[o2_param_layout_user_insts, MEM_FILTER] >> conj_tac
+  >- metis_tac[o2_scfg_param_origin] >>
+  irule dftCorrectnessTheory.all_distinct_map_filter >>
+  irule fn_inst_ids_distinct_all_distinct >>
+  `wf_function (simplify_cfg_fn f)` by
+    (irule lowerDloadPtrRawReachableTheory.o1_ctx_shape_function_wf >>
+     qexists_tac `u1.cu_context` >> simp[]) >>
+  fs[wf_function_def]
 QED
 
 (* Every variable in the pointer closure of a PARAM has that PARAM's index
@@ -1261,6 +1979,49 @@ QED
 
 (* ===== Position 3: DretDesugar ===== *)
 
+Theorem dret_entry_expand_no_params[local]:
+  expand_dret_pairs s cursor pairs =
+    SOME (DretPairExpansion emitted dsts final_cursor s') ==>
+  EVERY (\i. ~is_param_opcode i.inst_opcode) emitted
+Proof
+  map_every qid_spec_tac
+    [`emitted`,`dsts`,`final_cursor`,`s'`,`pairs`,`cursor`,`s`] >>
+  recInduct dretDesugarDefsTheory.expand_dret_pairs_ind >> rpt strip_tac >>
+  gvs[dretDesugarDefsTheory.expand_dret_pairs_def, AllCaseEqs(),
+      mk_inst_def, is_param_opcode_def]
+QED
+
+Theorem dret_entry_replace_no_params[local]:
+  replace_dret_inst s cursor inst = SOME (out,s') ==>
+  EVERY (\i. ~is_param_opcode i.inst_opcode) out
+Proof
+  simp[dretDesugarDefsTheory.replace_dret_inst_def, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[mk_inst_def, is_param_opcode_def] >>
+  drule_then ACCEPT_TAC dret_entry_expand_no_params
+QED
+
+Theorem dret_entry_insts_no_params[local]:
+  dret_desugar_insts s cursor insts = SOME (out,s') /\
+  EVERY (\i. ~is_param_opcode i.inst_opcode) insts ==>
+  EVERY (\i. ~is_param_opcode i.inst_opcode) out
+Proof
+  map_every qid_spec_tac [`s'`,`out`,`cursor`,`s`] >>
+  Induct_on `insts` >> rpt strip_tac >>
+  gvs[dretDesugarDefsTheory.dret_desugar_insts_def, AllCaseEqs()] >>
+  metis_tac[dret_entry_replace_no_params]
+QED
+
+Theorem dret_entry_blocks_no_params[local]:
+  dret_desugar_blocks s cursor bbs = SOME (out,s') /\
+  EVERY (\bb. EVERY (\i. ~is_param_opcode i.inst_opcode) bb.bb_instructions) bbs ==>
+  EVERY (\bb. EVERY (\i. ~is_param_opcode i.inst_opcode) bb.bb_instructions) out
+Proof
+  map_every qid_spec_tac [`s'`,`out`,`cursor`,`s`] >>
+  Induct_on `bbs` >> rpt strip_tac >>
+  gvs[dretDesugarDefsTheory.dret_desugar_blocks_def, AllCaseEqs()] >>
+  metis_tac[dret_entry_insts_no_params]
+QED
+
 (* DRET emits only MCOPY, ADD, AND, SETFMP, RETFMP and GETFMP; the landed
    dret_desugar_function_opcode_absence names four other opcodes. *)
 Theorem dret_desugar_function_entry_no_params:
@@ -1268,7 +2029,15 @@ Theorem dret_desugar_function_entry_no_params:
     dret_desugar_function target s f = SOME (g,t) /\ entry_fn_no_params f ==>
     entry_fn_no_params g
 Proof
-  cheat
+  Cases_on `no_dret f` >>
+  rpt strip_tac >> gvs[dretDesugarDefsTheory.dret_desugar_function_def, AllCaseEqs()] >>
+  gs[entry_fn_no_params_def, fn_insts_def, ctxLookupAgreeHelpersTheory.fn_insts_EVERY_block] >>
+  drule dret_entry_blocks_no_params >> simp[] >> strip_tac >>
+  `!new insts. EVERY (\i. ~is_param_opcode i.inst_opcode) insts ==>
+      insert_after_last_param new insts = new::insts` by
+    (gen_tac >> Cases >> simp[dretDesugarDefsTheory.insert_after_last_param_def] >>
+     strip_tac >> IF_CASES_TAC >> fs[EVERY_MEM, EXISTS_MEM] >> res_tac) >>
+  simp[mk_inst_def, is_param_opcode_def]
 QED
 
 (* Per site by inline_one_site_param_layout: param_layout_ok puts every PARAM

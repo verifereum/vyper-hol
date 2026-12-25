@@ -227,7 +227,7 @@ val no_param_stmts_at_start = Q.GENL [`ce`, `ty`, `ss`, `st`]
 val no_param_expr_at_start = Q.GENL [`e`, `ce`, `ty`, `st`]
   (Q.INST [`prefix_len` |-> `0`] compile_expr_no_param_suffix);
 
-Theorem runtime_entry_no_params[local]:
+Theorem runtime_entry_no_params:
   no_param_insts (state_insts (SND (compile_generate_runtime sels exts [] fb
     Linear buckets metadata dense info (initial_compile_state "__entry"))))
 Proof
@@ -240,7 +240,7 @@ Proof
   finish_entry_tac
 QED
 
-Theorem grouped_entry_no_params[local]:
+Theorem grouped_entry_no_params:
   no_param_insts (state_insts (SND (compile_generate_grouped_runtime groups [] fb
     (initial_compile_state "__entry"))))
 Proof
@@ -256,7 +256,7 @@ Proof
   finish_entry_tac
 QED
 
-Theorem deploy_entry_no_params[local]:
+Theorem deploy_entry_no_params:
   no_param_insts (state_insts (SND (compile_generate_deploy has code_size cap args data_size []
     ce ss pay nr key trans (initial_compile_state "__deploy"))))
 Proof
@@ -552,7 +552,7 @@ Proof
   gvs[paramLayoutTheory.param_layout_ok_def, EVERY_MEM]
 QED
 
-Theorem order_abi_encode_user_params[local]:
+Theorem order_abi_encode_user_params:
   fn_user_param_insts (f with fn_blocks := order_abi_encode_blocks f.fn_blocks) =
   fn_user_param_insts f
 Proof

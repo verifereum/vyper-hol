@@ -561,7 +561,15 @@ Theorem step_inst_noninvoke_readings_halt:
   (step_inst fuel ctx inst s = Halt t ==>
    t.vs_gas_readings = s.vs_gas_readings)
 Proof
-  cheat
+  strip_tac
+  >- (simp[] >> metis_tac[step_inst_noninvoke_readings_le])
+  >- (simp[] >> metis_tac[step_inst_noninvoke_readings_le]) >>
+  `t.vs_gas_readings = s.vs_gas_readings` suffices_by simp[] >>
+  gvs[step_inst_non_invoke] >>
+  Cases_on `inst.inst_opcode = GAS`
+  >- gvs[step_inst_base_def, exec_gas_def, AllCaseEqs()] >>
+  mp_tac (Q.INST [`inst` |-> `inst`, `s` |-> `s`] gas_count_base) >>
+  simp[gas_count_suffix_def]
 QED
 
 (* taint_within_observation_transport with the filters and the readings
@@ -587,12 +595,62 @@ val transport_hyps =
     val _ = length hyps = 4 orelse raise Fail "taint transport changed"
   in list_mk_conj (map (target o clause) (List.drop (hyps, 2))) end;
 
+Theorem final_taint_upto_bounds[local]:
+  taint_within_upto F D n C vs /\ final_taint F vs C h tn R /\
+  gas_cut n vs h ==>
+  tn.t_stor SUBSET D.d_stor h.vs_call_ctx.cc_address
+    (h.vs_accounts h.vs_call_ctx.cc_address).storage /\
+  tn.t_trans SUBSET D.d_trans h.vs_call_ctx.cc_address
+    (h.vs_transient h.vs_call_ctx.cc_address) /\
+  tn.t_imm SUBSET D.d_imm h.vs_immutables /\ R SUBSET D.d_ret h.vs_returndata
+Proof
+  simp[final_taint_def] >> strip_tac >>
+  rename1 `step_inst fuel C inst s = Halt h` >>
+  `LENGTH h.vs_gas_readings <= LENGTH s.vs_gas_readings` by
+    metis_tac[step_inst_noninvoke_readings_halt] >>
+  drule_all_then assume_tac gas_cut_readings_mono >>
+  drule_all taint_within_upto_halt >> simp[]
+QED
+
 Theorem taint_within_upto_transport:
   dead_wf D /\ taint_within_upto F D n C vs /\ ^transport_hyps /\
   (!s t. E s t /\ gas_cut k vs' t ==> gas_cut n vs s) ==>
   taint_within_upto F D k C' vs'
 Proof
-  cheat
+  strip_tac >> rewrite_tac[taint_within_upto_def] >> conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      rename1 `step_inst fuel C' inst t = OK t'` >>
+      qpat_x_assum `!stk PG G tt fn j t fuel t'. _`
+        (drule_all_then strip_assume_tac) >>
+      rename1 `E s t` >>
+      `gas_cut n vs s` by metis_tac[] >>
+      drule_all_then strip_assume_tac taint_within_upto_request >>
+      conj_tac
+      >- (irule lowerDloadRequestObservationTheory.dead_stor_taint_transport >> goal_assum drule >> simp[] >>
+          metis_tac[]) >>
+      irule lowerDloadRequestObservationTheory.dead_trans_taint_transport >> goal_assum drule >> simp[] >>
+      metis_tac[]) >>
+  rpt gen_tac >> strip_tac >>
+  rename1 `step_inst fuel C' inst t = Halt h` >>
+  rename1 `frame_reachable F vs' C' stk PG G tn fn inst t` >>
+  `final_taint F vs' C' h (step_taint inst t h tn) (ret_taint tn inst t)` by
+    metis_tac[final_taint_def] >>
+  `h.vs_gas_readings = t.vs_gas_readings` by
+    metis_tac[step_inst_noninvoke_readings_halt] >>
+  `gas_cut k vs' h` by fs[gas_cut_def] >>
+  qpat_x_assum `!t tt Rt. _` (drule_all_then strip_assume_tac) >>
+  rename1 `E s h` >>
+  `gas_cut n vs s` by metis_tac[] >>
+  drule_all_then strip_assume_tac final_taint_upto_bounds >>
+  conj_tac
+  >- (irule lowerDloadRequestObservationTheory.dead_stor_taint_transport >> goal_assum drule >> simp[] >>
+      metis_tac[]) >>
+  conj_tac
+  >- (irule lowerDloadRequestObservationTheory.dead_trans_taint_transport >> goal_assum drule >> simp[] >>
+      metis_tac[]) >>
+  conj_tac
+  >- (irule dead_imm_taint_transport >> goal_assum drule >> metis_tac[]) >>
+  irule dead_ret_taint_transport >> goal_assum drule >> metis_tac[]
 QED
 
 (* ===== The keep half ===== *)
@@ -637,17 +695,109 @@ val keep_taint_pullbacks = strip_conj (subst
    ``E:venom_state -> venom_state -> bool`` |->
      ``event_replay ^removed C vs vs'``] transport_hyps);
 
+Theorem ru_keep_observation_partner[local]:
+  ^keep_hyps /\
+  frame_reachable F vs' Ck stk' PG' G' tn' fn' j t /\
+  ~MEM j.inst_opcode [MLOAD; ILOAD; SHA3] /\
+  ~pure_decode_opcode j.inst_opcode /\ j.inst_opcode <> ASSERT /\
+  j.inst_opcode <> NOP ==>
+  ?stk PG G tn fn i s.
+    frame_reachable F vs C stk PG G tn fn i s /\
+    ru_keep_pair ^removed vs vs' C Ck stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
+    event_replay ^removed C vs vs' s t
+Proof
+  strip_tac >>
+  drule_all_then strip_assume_tac frame_reachable_while_not_decode_stop >>
+  drule_all_then assume_tac ru_keep_pulls_back_where >>
+  qpat_x_assum `pulls_back_where _ _ _ _ _ _ _ _`
+    (mp_tac o REWRITE_RULE [pulls_back_where_def,combinTheory.K_THM]) >>
+  disch_then (qspecl_then [`stk'`,`PG'`,`G'`,`tn'`,`fn'`,`j`,`t`] mp_tac) >>
+  simp[pullback_or_stopped_where_def,pullback_at_def] >>
+  metis_tac[frame_reachable_while_unrestricted]
+QED
+
 Theorem ru_keep_request_pullback:
   ^keep_hyps ==> ^(el 1 keep_taint_pullbacks)
 Proof
-  cheat
+  strip_tac >>
+  map_every qx_gen_tac [`stk'`,`PG'`,`G'`,`tt`,`fn'`,`j`,`t`,`fuel`,`t'`] >>
+  disch_then (map_every ASSUME_TAC o List.concat o map CONJUNCTS o CONJUNCTS) >>
+  `~MEM j.inst_opcode [MLOAD; ILOAD; SHA3] /\ ~pure_decode_opcode j.inst_opcode /\
+   j.inst_opcode <> ASSERT /\ j.inst_opcode <> NOP` by
+    (mp_tac (Q.INST [`inst` |-> `j`, `ctx` |-> `Ck`, `s` |-> `t`]
+       decode_window_no_taint_observations) >>
+     metis_tac[prim_recTheory.LESS_REFL]) >>
+  drule_all_then strip_assume_tac ru_keep_observation_partner >>
+  rename1 `frame_reachable F vs C stk PG G tn fn i s` >>
+  `keep2_pair Ck keep_paired stk PG G tn fn i s stk' PG' G' tt fn' j t` by
+    fs[ru_keep_pair_def] >>
+  drule_all_then strip_assume_tac o2RunRemoveUnusedKeepTheory.ru_kept_inputs >>
+  `keep2_result_rel fn fn' (step_inst fuel C i s) (step_inst fuel Ck j t)` by
+    metis_tac[ru_pair_step] >>
+  `?u. step_inst fuel C i s = OK u /\ keep2_state_agrees fn fn' u t'` by
+    (Cases_on `step_inst fuel C i s` >> gvs[o2RunAssignElimTheory.keep2_result_rel_def]) >>
+  `s.vs_requests = t.vs_requests /\ u.vs_requests = t'.vs_requests /\
+   s.vs_accounts = t.vs_accounts /\ s.vs_transient = t.vs_transient /\
+   s.vs_call_ctx = t.vs_call_ctx` by
+    fs[o2RunKeepBoundaryTheory.keep2_state_agrees_def,stateFrameTheory.execution_frame_def,venom_state_component_equality] >>
+  `tt.t_stor = tn.t_stor /\ tt.t_trans = tn.t_trans` by
+    (fs[o2RunKeepBoundaryTheory.keep2_ghosts_def] >>
+     qpat_assum `tt with t_var := FEMPTY = tn with t_var := FEMPTY`
+       (mp_tac o Q.AP_TERM `\tn. (tn.t_stor,tn.t_trans)`) >> simp[]) >>
+  qexistsl_tac [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,`u`,`fuel`] >>
+  simp[storage_agree_except_def,word_agree_except_def] >>
+  metis_tac[o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active]
 QED
 
 (* The readings conjunct is on the two halted states. *)
 Theorem ru_keep_final_taint_pullback:
   ^keep_hyps ==> ^(el 2 keep_taint_pullbacks)
 Proof
-  cheat
+  strip_tac >> map_every qx_gen_tac [`h'`,`tt`,`Rt`] >> strip_tac >>
+  qpat_x_assum `final_taint F _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [final_taint_def]) >>
+  rename1 `step_inst fuel Ck j t = Halt h'` >>
+  rename1 `frame_reachable F vs' Ck stk' PG' G' T0 fn' j t` >>
+  `~MEM j.inst_opcode [MLOAD; ILOAD; SHA3] /\ ~pure_decode_opcode j.inst_opcode /\
+   j.inst_opcode <> ASSERT /\ j.inst_opcode <> NOP` by
+    (mp_tac (Q.INST [`inst` |-> `j`, `ctx` |-> `Ck`, `s` |-> `t`]
+       decode_window_no_taint_observations) >>
+     metis_tac[]) >>
+  drule_all_then strip_assume_tac ru_keep_observation_partner >>
+  rename1 `frame_reachable F vs C stk PG G tn fn i s` >>
+  `keep2_pair Ck keep_paired stk PG G tn fn i s stk' PG' G' T0 fn' j t` by
+    fs[ru_keep_pair_def] >>
+  drule_all_then strip_assume_tac o2RunRemoveUnusedKeepTheory.ru_kept_inputs >>
+  `keep2_result_rel fn fn' (step_inst fuel C i s) (step_inst fuel Ck j t)` by
+    metis_tac[ru_pair_step] >>
+  `?h. step_inst fuel C i s = Halt h /\
+       execution_frame (h with vs_gas_readings := []) =
+       execution_frame (h' with vs_gas_readings := [])` by
+    (Cases_on `step_inst fuel C i s` >> gvs[o2RunAssignElimTheory.keep2_result_rel_def]) >>
+  `h.vs_gas_readings = s.vs_gas_readings /\ h'.vs_gas_readings = t.vs_gas_readings` by
+    metis_tac[step_inst_noninvoke_readings_halt] >>
+  `event_replay ^removed C vs vs' h h'` by
+    (qpat_assum `event_replay _ C vs vs' s t` mp_tac >>
+     rewrite_tac[event_replay_def] >> asm_rewrite_tac[]) >>
+  `step_taint j t h' T0 with t_var := FEMPTY =
+   step_taint i s h tn with t_var := FEMPTY /\
+   ret_taint T0 j t = ret_taint tn i s` by metis_tac[ru_pair_step] >>
+  `tt.t_stor = (step_taint i s h tn).t_stor /\
+   tt.t_trans = (step_taint i s h tn).t_trans /\
+   tt.t_imm = (step_taint i s h tn).t_imm` by
+    (qpat_assum `step_taint _ _ _ _ with t_var := FEMPTY = _`
+      (mp_tac o Q.AP_TERM `\tn. (tn.t_stor,tn.t_trans,tn.t_imm)`) >> simp[]) >>
+  `h.vs_accounts = h'.vs_accounts /\ h.vs_transient = h'.vs_transient /\
+   h.vs_call_ctx = h'.vs_call_ctx /\ h.vs_immutables = h'.vs_immutables /\
+   h.vs_returndata = h'.vs_returndata` by
+    (qpat_assum `execution_frame (h with vs_gas_readings := []) = _`
+      (ACCEPT_TAC o SIMP_RULE (srw_ss()) [stateFrameTheory.execution_frame_def] o
+       Q.AP_TERM `\s. (s.vs_accounts,s.vs_transient,s.vs_call_ctx,s.vs_immutables,s.vs_returndata)`)) >>
+  qexistsl_tac [`h`,`step_taint i s h tn`,`ret_taint tn i s`] >>
+  simp[storage_agree_except_def,word_agree_except_def,imms_agree_except_def] >>
+  simp[final_taint_def] >>
+  qexistsl_tac [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,`fuel`] >>
+  simp[] >> metis_tac[o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active]
 QED
 
 (* ru_keep_mem_inv before the cut, without o2_src_pre: the memory clause of
@@ -678,7 +828,38 @@ Theorem ru_keep_safe_cut:
   o2_safe_cut D lo n C vs ==>
   o2_safe_cut D lo m Ck vs'
 Proof
-  cheat
+  rewrite_tac[o2_safe_cut_def] >>
+  disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
+  drule_all_then (map_every ASSUME_TAC o CONJUNCTS)
+    o2RunRemoveUnusedKeepTheory.ru_keep_half_code_row >>
+  `!s t. event_replay ^removed C vs vs' s t /\ gas_cut m vs' t ==>
+         gas_cut n vs s` by (rpt strip_tac >> metis_tac[event_replay_cut]) >>
+  drule_all_then assume_tac ru_keep_pulls_back_where >>
+  map_every (fn th =>
+    mp_tac (Q.INST [`D` |-> `D`, `k` |-> `m`] th) >>
+    impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+    disch_then assume_tac) [ru_keep_request_pullback,ru_keep_final_taint_pullback] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  >- (irule (Q.INST [`src_ok` |-> `gas_cut n vs`,
+           `E` |-> `event_replay ^removed C vs vs'`,
+           `B` |-> `^keep_pair`, `C` |-> `C`, `vs` |-> `vs`]
+         driver_ptr_run_carry_where) >>
+      `lo <= vs'.vs_alloca_next` by
+        (fs[ptr_run_where_def,gas_variant_def] >>
+         qpat_assum `vs' = _` (mp_tac o Q.AP_TERM `\s. s.vs_alloca_next`) >> simp[]) >>
+      `ctx_has_dalloca Ck ==> ctx_has_dalloca C` by
+        metis_tac[o2RemoveUnusedKeepOrderTheory.ru_no_new_dalloca] >>
+      `boundary_run_ok F lo vs C ^keep_pair` by
+        metis_tac[ru_keep_boundary_shape] >>
+      fs[pulls_back_where_def,boundary_run_ok_where_def,boundary_run_ok_def] >>
+      metis_tac[])
+  >- (mp_tac (Q.INST [`C'` |-> `Ck`, `k` |-> `m`,
+                     `E` |-> `event_replay ^removed C vs vs'`]
+         taint_within_upto_transport) >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]) >>
+  mp_tac ru_keep_mem_inv_upto >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then ACCEPT_TAC
 QED
 
 (* ===== The drop half ===== *)

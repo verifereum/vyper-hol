@@ -367,7 +367,7 @@ Proof
   simp[compile_internal_fn_bodies_def, comp_return_def]
 QED
 
-Theorem runtime_unit_ordered_run[local]:
+Theorem runtime_unit_ordered_run:
   lower_vyper_runtime_unit_mods mods exps rp = SOME unit /\
   classify_functions_unit mods exps = (exts,ints,fb,cf,ctors) /\
   ips = MAP (set_internal_package_target rp.rpol_target o
@@ -441,7 +441,7 @@ Proof
   fs[order_internals_unit_mem, fn_decl_name_def] >> metis_tac[]
 QED
 
-Theorem deploy_unit_ordered_run[local]:
+Theorem deploy_unit_ordered_run:
   lower_vyper_deploy_unit_mods mods exps rp bc = SOME unit /\
   classify_functions_unit mods exps = (exts,ints,fb,SOME constructor,ctors) /\
   ips = MAP (set_internal_package_target rp.rpol_target o

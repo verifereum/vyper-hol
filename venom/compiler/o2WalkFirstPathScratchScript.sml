@@ -212,7 +212,21 @@ Theorem reachable_fn_word_kind:
     !i u w. MEM i (fn_insts (reachable_fn f)) /\ i.inst_opcode = EQ /\
             i.inst_operands = [Var u; Var w] ==> u IN WK \/ w IN WK
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  conj_tac >- simp[unitShapeDefsTheory.reachable_fn_def] >>
+  reverse conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      `i.inst_opcode <> PHI` by simp[] >>
+      drule_all unitShapeDefsTheory.reachable_fn_insts_nonphi >> metis_tac[]) >>
+  fs[word_kind_closed_def] >> rpt gen_tac >> strip_tac >>
+  drule unitShapeDefsTheory.reachable_fn_insts_mem >> strip_tac >>
+  rename1 `inst = reachable_inst f lbl orig` >>
+  gvs[unitShapeDefsTheory.reachable_inst_fields] >>
+  qpat_x_assum `!j x. MEM j (fn_insts f) /\ MEM x j.inst_outputs /\ _ ==> _`
+    (qspecl_then [`orig`,`v`] mp_tac) >> simp[] >>
+  Cases_on `orig.inst_opcode = PHI` >>
+  fs[unitShapeDefsTheory.reachable_inst_fields] >>
+  metis_tac[unitShapeDefsTheory.reachable_inst_fields]
 QED
 
 (* Kernel to fn_pv: a word-kind set closed over a function's instructions at
@@ -224,7 +238,16 @@ Theorem closed_word_group_not_fn_pv:
     word_kind_closed (P fn.fn_name) (fn_insts fn) WK /\ v IN WK ==>
     v NOTIN fn_pv P fn
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `!w. w IN fn_pv P fn ==> w NOTIN WK` suffices_by metis_tac[] >>
+  simp[fn_pv_def] >>
+  match_mp_tac (BETA_RULE (Q.INST [`X` |-> `\w. w NOTIN WK`]
+    lowerDloadPtrClosureTheory.pointer_derived_vars_induction)) >>
+  simp[lowerDloadPtrStaticTheory.FINITE_ptr_roots] >>
+  fs[word_kind_closed_def] >>
+  reverse conj_tac >- metis_tac[] >>
+  simp[ptr_roots_def, pointerConfinedDefsTheory.alloca_roots_def] >>
+  metis_tac[basePtrConvergenceOrbitTheory.inst_output_member]
 QED
 
 Theorem o2_lowered_word_kind:

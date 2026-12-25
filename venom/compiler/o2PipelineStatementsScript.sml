@@ -336,5 +336,25 @@ Theorem o2_walk_final_fns_all_at:
     u'.cu_context.ctx_functions =
       (all_at u.cu_context form (LENGTH passes)).ctx_functions
 Proof
-  cheat
+  strip_tac >>
+  drule_all o1PartialScheduleTheory.partial_schedule_final_context_at >> strip_tac >>
+  `LENGTH chains = LENGTH u.cu_context.ctx_functions` by
+    fs[o1PartialScheduleTheory.partial_schedule_at_def] >>
+  qabbrev_tac `ns = ctx_fn_names u.cu_context` >>
+  `ALL_DISTINCT ns` by
+    fs[Abbr `ns`, o1_ctx_shape_at_def, venomWfTheory.ctx_wf_def,
+       venomWfTheory.ctx_distinct_fn_names_def] >>
+  `!i. i < LENGTH u.cu_context.ctx_functions ==>
+    INDEX_OF (EL i u.cu_context.ctx_functions).fn_name ns = SOME i` by
+    (rpt strip_tac >>
+     `i < LENGTH ns` by simp[Abbr `ns`, venomInstTheory.ctx_fn_names_def] >>
+     drule_all listTheory.ALL_DISTINCT_INDEX_OF_EL >>
+     simp[Abbr `ns`, venomInstTheory.ctx_fn_names_def, listTheory.EL_MAP]) >>
+  qexists_tac `\k n. EL k (FST (EL (THE (INDEX_OF n ns)) chains))` >>
+  conj_tac >- (rpt strip_tac >> simp[]) >>
+  qpat_x_assum `u'.cu_context = _` SUBST1_TAC >>
+  simp[o1PartialScheduleTheory.stage_ctx_def, o1PartialScheduleTheory.stage_fns_def,
+       all_at_def] >>
+  irule listTheory.LIST_EQ >>
+  simp[listTheory.EL_MAP]
 QED

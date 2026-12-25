@@ -5,8 +5,8 @@ Ancestors
   vyperTypeContractStaticMaps venomFnInstsProofs[qualified]
   vyperAST list alist pair words
 
-Theorem checked_imported_ctor_classified:
-  check_contract mode layouts (addr:160 word) mods = SOME art /\
+Theorem checked_imported_ctor_classified_layout:
+  check_contract mode layouts addr mods = SOME art /\
   ALOOKUP mods src = SOME tops /\ src <> NONE /\
   MEM (FunctionDecl Deploy mut nr raw name args ds ret ss) tops ==>
   MEM (src,subst_consts_fn_mods (consts_env_mods mods) (mut,nr,raw,name,args,ds,ret,ss))
@@ -67,4 +67,14 @@ Proof
   qexists `(src,mut,nr,raw,name,args,ds,ret,ss)` >> simp[MEM_FLAT, MEM_MAP] >>
   qexists `rows (src,tops)` >> conj_tac >- (qexists `(src,tops)` >> simp[ALOOKUP_MEM]) >>
   simp[Abbr `rows`] >> Cases_on `src` >> gvs[Abbr `ctor_of`]
+QED
+
+Theorem checked_imported_ctor_classified:
+  check_contract mode layouts (addr:160 word) mods = SOME art /\
+  ALOOKUP mods src = SOME tops /\ src <> NONE /\
+  MEM (FunctionDecl Deploy mut nr raw name args ds ret ss) tops ==>
+  MEM (src,subst_consts_fn_mods (consts_env_mods mods) (mut,nr,raw,name,args,ds,ret,ss))
+    (SND (SND (SND (SND (classify_functions_unit mods exps)))))
+Proof
+  MATCH_ACCEPT_TAC checked_imported_ctor_classified_layout
 QED

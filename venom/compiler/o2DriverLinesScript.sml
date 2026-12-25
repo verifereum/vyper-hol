@@ -5,6 +5,7 @@
  *)
 Theory o2DriverLines
 Ancestors
+  unitShapeDefs
   loweringShapeProps venomPipelineRunner o1PartialSchedule
   o2MiddleStretchDefs venomPassSchedule venomInst list
 
@@ -46,7 +47,14 @@ Theorem o2_walk_input_no_djmp:
   EVERY (\fn. EVERY (\i. i.inst_opcode <> DJMP) (fn_insts fn))
     unit'.cu_context.ctx_functions
 Proof
-  cheat
+  strip_tac >> drule_all lower_vyper_runtime_unit_source_unit_ok_shape_mode >> strip_tac >>
+  `EVERY (\fn. EVERY (\i. i.inst_opcode <> DJMP) (fn_insts fn))
+    unit.cu_context.ctx_functions` by
+    (fs[o1_source_unit_ok_def, unit_shape_ok_def] >>
+     qpat_x_assum `EVERY fn_shape_ok _` mp_tac >>
+     simp[EVERY_MEM] >> rpt strip_tac >> first_x_assum drule >>
+     simp[fn_shape_ok_def, EVERY_MEM, inst_shape_ok_def] >> metis_tac[]) >>
+  drule_all o2_pre_walk_no_djmp >> simp[]
 QED
 
 (* ===== Stage forms from the schedule's chains ===== *)
@@ -64,5 +72,23 @@ Theorem o2_chain_form:
     !k g. k <= LENGTH passes /\ MEM g (ctx_fn_names u.cu_context) ==>
       (form k g).fn_name = g
 Proof
-  cheat
+  strip_tac >>
+  qexists_tac `\k nm. EL k (FST (EL (THE (INDEX_OF nm (ctx_fn_names u.cu_context))) chains))` >>
+  `!i. i < LENGTH chains ==> INDEX_OF (EL i u.cu_context.ctx_functions).fn_name
+        (ctx_fn_names u.cu_context) = SOME i` by
+    (rpt strip_tac >> `i < LENGTH (ctx_fn_names u.cu_context)` by simp[ctx_fn_names_def] >>
+     drule_all ALL_DISTINCT_INDEX_OF_EL >> simp[ctx_fn_names_def, EL_MAP]) >>
+  simp[all_at_def, stage_ctx_def, stage_fns_def, venom_context_component_equality] >>
+  conj_tac
+  >- (gen_tac >> simp[LIST_EQ_REWRITE, EL_MAP] >> rpt strip_tac >> simp[EL_MAP]) >>
+  rpt gen_tac >> strip_tac >>
+  `?i. i < LENGTH chains /\ (EL i u.cu_context.ctx_functions).fn_name = g` by
+    (qpat_x_assum `MEM g (ctx_fn_names _)` mp_tac >>
+     simp[ctx_fn_names_def, MEM_EL] >>
+     disch_then (qx_choose_then `idx` strip_assume_tac) >>
+     qexists_tac `idx` >> fs[EL_MAP]) >>
+  rename1 `idx < LENGTH chains` >>
+  qpat_x_assum `(EL idx _).fn_name = g` (SUBST_ALL_TAC o SYM) >>
+  simp[] >>
+  irule o1ScheduleDecompTheory.chain_facts_name_at >> metis_tac[]
 QED

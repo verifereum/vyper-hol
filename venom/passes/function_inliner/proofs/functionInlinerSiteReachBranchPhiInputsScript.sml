@@ -91,7 +91,7 @@ Proof
 QED
 
 (* Unlike the forward clone simulation, this equation also reflects NONE. *)
-Triviality clone_phi_selector:
+Theorem clone_phi_selector:
   !ops. phi_well_formed ops /\
     EVERY (\op. !l. op = Label l ==> MEM l labels) ops ==>
     resolve_phi (STRCAT p prev) (MAP (clone_operand p labels) ops) =
@@ -136,7 +136,7 @@ Proof
   first_x_assum irule >> simp[] >> metis_tac[]
 QED
 
-Triviality caller_phi_prefix_fields:
+Theorem caller_phi_prefix_fields:
   inl_site_layout C C' id ist ist' site /\
   lookup_block l site.site_caller.fn_blocks = SOME sb /\
   lookup_block l site.site_target.fn_blocks = SOME tb ==>
@@ -169,7 +169,7 @@ Proof
   Cases_on `MEM l (bb_succs site.site_block)` >> simp[MAP_MAP_o]
 QED
 
-Triviality clone_phi_prefix_fields:
+Theorem clone_phi_prefix_fields:
   inl_site_layout C C' id ist ist' site /\
   lookup_block l site.site_callee.fn_blocks = SOME sb /\
   lookup_block (STRCAT site.site_prefix l) site.site_target.fn_blocks = SOME tb ==>
@@ -197,7 +197,7 @@ QED
 
 (* With a retained caller PHI, the destination-wide edit and the
    predecessor-specific relabeling need not both take effect. *)
-Triviality caller_phi_selector:
+Theorem caller_phi_selector:
   phi_well_formed i.inst_operands /\ ~MEM (Label ret) i.inst_operands /\
   pred <> ret /\ (pred = split ==> repair) ==>
   ((if repair then subst_label_inst split ret else I) i).inst_outputs = i.inst_outputs /\
@@ -238,7 +238,7 @@ Proof
   metis_tac[]
 QED
 
-Triviality caller_branch_position:
+Theorem caller_branch_position:
   inl_site_layout C C' id ist ist' site /\
   inl_caller_pc site.site_block.bb_label site.site_index site.site_return s t /\
   lookup_block s.vs_current_bb site.site_caller.fn_blocks = SOME pb /\

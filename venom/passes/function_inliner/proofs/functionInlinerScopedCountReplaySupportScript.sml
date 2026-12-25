@@ -1,5 +1,6 @@
 Theory functionInlinerScopedCountReplaySupport
 Ancestors
+  fnEntryStep tailMergeStep
   functionInlinerSiteScalarStep
   functionInlinerOrigin
   functionInlinerRestoreLive
@@ -456,7 +457,27 @@ Theorem inl_reach_clone_return_live_ghost:
   inl_reach_live_ghost (discarded DIFF set outs) sites0 dyn0
     (inl_reach_return_frame g outs (sp with vs_inst_idx := idx)) G' tt'.t_var
 Proof
-  cheat
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  PURE_REWRITE_TAC [inl_reach_live_ghost_def] >>
+  gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_x_assum `v IN FDOM _` (assume_tac o SIMP_RULE (srw_ss()) [inl_reach_return_frame_def, LET_THM]) >>
+  simp_tac (srw_ss()) [inl_reach_return_frame_def, LET_THM,
+    ASSUME ``g.if_var = (I : string -> string)``] >>
+  qpat_assum `!v. op_taint tt' (Var v) = _` (qspec_then `v` assume_tac) >>
+  Cases_on `MEM v outs`
+  >- gvs[op_taint_def, FLOOKUP_DRESTRICT, inl_reach_prov_def] >>
+  `v NOTIN discarded` by gvs[] >>
+  `v IN FDOM g.if_state.vs_vars` by
+    (`lookup_var v sp = lookup_var v (merge_callee_state g.if_state s)` by
+       metis_tac[bind_outputs_lookup_outside] >>
+     Cases_on `v IN FDOM g.if_state.vs_vars` >>
+     gvs[lookup_var_def, merge_callee_state_def, FLOOKUP_DEF]) >>
+  qpat_x_assum `inl_reach_live_ghost discarded sites0 dyn0 g G0 tv0`
+    (qspec_then `v` mp_tac o REWRITE_RULE[inl_reach_live_ghost_def]) >>
+  qpat_x_assum `inl_reach_live_ghost discarded sites dyn g G tt.t_var`
+    (qspec_then `v` mp_tac o REWRITE_RULE[inl_reach_live_ghost_def]) >>
+  gvs[FLOOKUP_DRESTRICT, op_taint_def] >>
+  rpt strip_tac >> metis_tac[clone_return_prov_restrict]
 QED
 
 (* Owed support. Diagnostic only. *)
@@ -638,7 +659,11 @@ Theorem inl_reach_zero_operand:
   eval_operand (inl_map_operand f.if_var op) t = SOME y ==>
   x - n2w b = y - n2w c
 Proof
-  cheat
+  Cases_on `op` >>
+  simp[op_prov_def, inl_map_operand_def, eval_operand_def, inl_reach_zero_offsets_def] >>
+  rename1 `FLOOKUP f.if_occ v = NONE` >>
+  strip_tac >>
+  first_x_assum (qspecl_then [`v`, `b`, `c`, `x`] mp_tac) >> simp[]
 QED
 
 Theorem inl_fit_affine_prov_at:
@@ -782,7 +807,7 @@ Theorem scalar_param_ghost:
      (if n < LENGTH PG then EL n PG else NONE)
      (if n < LENGTH tPG then EL n tPG else NONE)
 Proof
-  cheat
+  ACCEPT_TAC functionInlinerSiteScalarStepTheory.scalar_param_ghost
 QED
 
 (* Owed export. Diagnostic only. *)
@@ -798,5 +823,5 @@ Theorem inl_reach_return_coframe_zero_offsets:
   EVERY (\g. inl_reach_zero_offsets g
     (DRESTRICT tG (COMPL (set outs))) (tp with vs_inst_idx := i)) fs
 Proof
-  cheat
+  ACCEPT_TAC functionInlinerSiteReachCallsTheory.inl_reach_return_coframe_zero_offsets
 QED

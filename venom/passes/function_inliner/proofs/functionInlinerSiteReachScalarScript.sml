@@ -213,7 +213,7 @@ Proof
   first_x_assum (qspecl_then [`v`, `b`, `c`, `x`] mp_tac) >> simp[]
 QED
 
-Triviality scalar_zero_assign:
+Theorem scalar_zero_assign:
   i.inst_opcode = ASSIGN /\ j.inst_opcode = ASSIGN /\
   inst_wf i /\ MEM i (fn_insts f.if_fn) /\
   i.inst_outputs = [out] /\ j.inst_outputs = [f.if_var out] /\
@@ -268,7 +268,7 @@ Proof
   fs[inl_reach_zero_param_offsets_def]
 QED
 
-Triviality scalar_zero_affine:
+Theorem scalar_zero_affine:
   inl_scalar_affine i.inst_opcode /\ j.inst_opcode = i.inst_opcode /\
   i.inst_operands = [a;d] /\ j.inst_operands = MAP (inl_map_operand f.if_var) i.inst_operands /\
   i.inst_outputs = [out] /\ j.inst_outputs = [f.if_var out] /\
@@ -322,7 +322,7 @@ Proof
   metis_tac[WORD_ADD_ASSOC, WORD_ADD_COMM, word_sub_def]
 QED
 
-Triviality scalar_prov_cases:
+Theorem scalar_prov_cases:
   inl_scalar_opcode i.inst_opcode /\ out_prov PG G i post <> NONE ==>
   i.inst_opcode = ASSIGN \/ i.inst_opcode = PARAM \/ inl_scalar_affine i.inst_opcode
 Proof

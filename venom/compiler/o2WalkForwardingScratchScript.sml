@@ -11,6 +11,7 @@
  *)
 Theory o2WalkForwardingScratch
 Ancestors
+  copyFwdOpcodes[qualified]
   o2WalkSrcInv o2WalkStageFactsScratch
   o2WalkFirstPathScratch
   o2DallocaRootIsolationDefs
@@ -1926,7 +1927,12 @@ Theorem o2_pair_entry_no_params:
       (ricf_transform_function meta' fns' rma'
          (ircf_transform_function meta fns rma fn))
 Proof
-  cheat
+  simp[entry_fn_no_params_def, EVERY_MEM] >> rpt strip_tac >>
+  drule copyFwdOpcodesTheory.ricf_opcode_origin >> strip_tac
+  >- gvs[is_param_opcode_def] >>
+  drule copyFwdOpcodesTheory.ircf_opcode_origin >> strip_tac
+  >- gvs[is_param_opcode_def] >>
+  metis_tac[]
 QED
 
 (* ===== The fold ===== *)
