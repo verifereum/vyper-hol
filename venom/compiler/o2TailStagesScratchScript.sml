@@ -16,7 +16,7 @@ Ancestors
   fcgDefs cfgNormDefs gasEventPadding gasEvents venomPassSchedule
   venomPipelineRunner venomExecSemantics compileUnit irSupply o1ContractCfgNorm
   venomWf venomInst venomState stackPlanGen list
-  o2CodeEndTransport o2PrefixStageFold unitMemInv staticAbortDefs dftRunRel contextRawReachable
+  o2RuTailLeavesScratch o2CodeEndTransport o2PrefixStageFold unitMemInv staticAbortDefs dftRunRel contextRawReachable
   dftContractGas dftAbortOrder dftDefs o1ComposeSupport o1PassLift
   createHaltRun venomPassDispatcher passSimulationDefs o1ContractSue o1CtxShapeProps
   singleUseExpansionSupplySim singleUseExpansionDefs
@@ -118,10 +118,10 @@ Theorem ru_tail_stage:
        vs.vs_gas_readings w.vs_gas_readings) ==>
   ctx_sim_fuel I D C C' vs w /\
   ^(revert_in ``I:num -> num`` ``C:venom_context`` ``C':venom_context`` ``w:venom_state``) /\
-  ^(prefix_in removed ``C:venom_context`` ``C':venom_context`` ``w:venom_state``) /\
   (ctx_labels_bound C vs.vs_labels /\ o1_lowered_inv C vs ==> o1_lowered_inv C' w)
 Proof
-  cheat
+  strip_tac >> drule_all ru_tail_sim_revert >> strip_tac >> simp[] >>
+  metis_tac[ru_tail_lowered_inv]
 QED
 
 (* Position 58, input row 57, no DJMP as at 56.  The O1 stage's facts at the O2 shape. *)

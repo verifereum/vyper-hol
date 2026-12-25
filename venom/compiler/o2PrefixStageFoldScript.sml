@@ -350,7 +350,7 @@ fun gas_event_origin X =
       lookup_function (FST e) ^X.ctx_functions = SOME g /\
       MEM i (fn_insts g) /\ i.inst_opcode = GAS /\ i.inst_id = SND e``;
 
-Triviality o2_prefix_gas_event_origin:
+Theorem o2_prefix_gas_event_origin:
   (!fuel X owner i s. !g.
      lookup_function owner X.ctx_functions = SOME g /\ MEM i (fn_insts g) ==>
      EVERY ^(gas_event_origin ``X:venom_context``) (gas_events_step fuel X owner i s)) /\
@@ -419,10 +419,11 @@ QED
 (* On every event the source emits, the keep half's deleted set and the
    stage's agree. *)
 Theorem o2_ru_deleted_bridge:
-  MEM k [28; 33; 36] /\
+  MEM k [28; 33; 36; 57] /\
   ctx_pass_stage rpolicy (EL (k - 1) o2_fn_passes) view
     (all_at C form (k - 1)) (all_at C form k) /\
-  o1_ctx_shape_at ShapeO2 (all_at C form (k - 1)) /\ ^(bare_rows k1) /\ ^names_kept /\
+  o1_ctx_shape_at ShapeO2 (all_at C form (k - 1)) /\ ^(bare_rows k1) /\
+  (!j g. (j = k - 1 \/ j = k) /\ MEM g (ctx_fn_names C) ==> (form j g).fn_name = g) /\
   (all_at C form (k - 1)).ctx_entry = SOME name /\
   lookup_function name (all_at C form (k - 1)).ctx_functions = SOME fn /\
   fn_entry_label fn = SOME lbl /\
@@ -440,10 +441,10 @@ Proof
      impl_tac >- asm_rewrite_tac[] >>
      simp_tac std_ss [EVERY_MEM] >> disch_then irule >> first_assum ACCEPT_TAC) >>
   pop_assum (qx_choose_then `g:ir_function` (qx_choose_then `gas:instruction` strip_assume_tac) o BETA_RULE) >>
-  `27 <= k - 1 /\ k <= 36` by
-    (qpat_assum `MEM k [28; 33; 36]` (mp_tac o REWRITE_RULE [MEM]) >> decide_tac) >>
+  `27 <= k - 1 /\ k <= 57` by
+    (qpat_assum `MEM k [28; 33; 36; 57]` (mp_tac o REWRITE_RULE [MEM]) >> decide_tac) >>
   `EL (k - 1) o2_fn_passes = CFP_Simple VP_RemoveUnusedVariables` by
-    (qpat_assum `MEM k [28; 33; 36]` (mp_tac o REWRITE_RULE [MEM]) >>
+    (qpat_assum `MEM k [28; 33; 36; 57]` (mp_tac o REWRITE_RULE [MEM]) >>
      strip_tac >> gvs[venomPassScheduleTheory.o2_fn_passes_def]) >>
   `MEM (FST e) (ctx_fn_names C)` by
     (qpat_x_assum `lookup_function (FST e) X.ctx_functions = SOME g` mp_tac >>
@@ -465,7 +466,7 @@ Proof
   `EVERY wf_ssa X.ctx_functions` by
     (`2 <= k - 1 /\ k - 1 <= 59` by decide_tac >>
      `~MEM (k - 1) [6; 9; 12; 20; 21; 22; 38; 41]` by
-       (simp[MEM] >> decide_tac) >>
+       (qpat_assum `MEM k [28; 33; 36; 57]` mp_tac >> PURE_REWRITE_TAC [MEM] >> decide_tac) >>
      fs[EVERY_MEM, o2_fn_row_def] >> metis_tac[]) >>
   qabbrev_tac `kg = remove_unused_function_with remove_unused_keep_alloca_op g` >>
   `lookup_function (FST e) kept_ctx.ctx_functions = SOME kg` by
@@ -519,7 +520,9 @@ Proof
     (rpt gen_tac >> strip_tac >>
      qabbrev_tac `es = gas_events_blocks fuel (all_at C form (k - 1)) fn ^(entry vs ``lbl:string``)` >>
      `!e. MEM e es ==> (^keep_del e <=> ^(ru_del k) e)` by
-       (rpt strip_tac >> irule o2_ru_deleted_bridge >> metis_tac[Abbr `es`]) >>
+       (rpt strip_tac >> irule o2_ru_deleted_bridge >>
+        `k <= 37 /\ k - 1 <= 37` by (fs[MEM] >> decide_tac) >>
+        metis_tac[Abbr `es`, MEM]) >>
      drule gas_event_pad_cong >> disch_then (qspecl_then [`vs.vs_gas_readings`,`vs'.vs_gas_readings`] SUBST1_TAC) >>
      simp[Abbr `es`] >> first_x_assum irule >> simp[]) >>
   `ctx_sim_fuel I D (all_at C form (k - 1)) ^keep_ctx vs vs' /\
@@ -552,7 +555,9 @@ Proof
   qexistsl_tac [`fuel_out`,`extra_mid ++ extra_out`] >>
   qabbrev_tac `es = gas_events_blocks fuel (all_at C form (k - 1)) fn ^(entry vs ``lbl:string``)` >>
   `!e. MEM e es ==> (^keep_del e <=> ^(ru_del k) e)` by
-    (rpt strip_tac >> irule o2_ru_deleted_bridge >> metis_tac[Abbr `es`]) >>
+    (rpt strip_tac >> irule o2_ru_deleted_bridge >>
+        `k <= 37 /\ k - 1 <= 37` by (fs[MEM] >> decide_tac) >>
+        metis_tac[Abbr `es`, MEM]) >>
   `^(filtered keep_del ``es:(string # num) list``) = ^(filtered (ru_del k) ``es:(string # num) list``)` by
     (pure_rewrite_tac[rich_listTheory.FILTER_EQ] >> BETA_TAC >> metis_tac[]) >>
   simp[APPEND_ASSOC]
