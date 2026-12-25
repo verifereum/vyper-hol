@@ -1058,8 +1058,9 @@ val prefix_compose_rows =
    fn_steps_from_mono lifted to the stage starts; row 0's instance comes
    from no DJMP at the walk input in the linear arm, the table arm is
    owed); shape and the steps come from the
-   schedule's chains (o2_chain_form); the invoke arity at 1 and 9 is owed
-   by the driver; ptr_defs_ok at 1 is the inliner's O2 stage invariant,
+   schedule's chains (o2_chain_form); the invoke arity at 1 and 9 is
+   o2_walk_invoke_param_arity in o2CodeRowsScratch; ptr_defs_ok at 1 is the
+   inliner's O2 stage invariant,
    then simplify_cfg_ptr_defs_ok_o2, at 9 m2v_stage_static_o2_ptr_ok;
    AlgebraicOptimization's step supplies at 5 and 16 are
    owed by the walk member's supply part; Mem2Var's promotion and return-size rows at 8 and
