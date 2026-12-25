@@ -390,6 +390,22 @@ Proof
   cheat
 QED
 
+(* At a position whose event clause deletes nothing, no event of the input's
+   run is one of removed_at: the padded_where premise above is then the one at
+   nothing.  The run is that of form (p - 1) g from s, the pass's own input,
+   not the stretch's entry run.  The clause is the position's fixed filling. *)
+Theorem mid_input_events_kept:
+  mid_fn_rel Guard ^nothing ^src_X (stretch_ctx C ^form p g)
+    ^src_f (^form p g) /\
+  Guard ^src_X ^src_f s /\
+  fn_entry_state ^src_f s /\ fn_entry_state (^form p g) s /\
+  lookup_function g (stretch_ctx C ^form p g).ctx_functions =
+    SOME (^form p g) ==>
+  !fuel. EVERY (\e. ~^removed_at e) ^(events src_X src_f s)
+Proof
+  cheat
+QED
+
 (* The two filters of a cut are linked, and rs pads up to the target's cut.
    With no fuel reaching n events, k is free and every state is inside. *)
 Triviality gas_cut_filter_mono:
@@ -1663,6 +1679,18 @@ Proof
       `lowered_mem_fact eom X f k v` by metis_tac[] >>
       fs[lowered_mem_fact_def,lowered_mem_ok_def,mem_check_exempt_def] >> metis_tac[]) >>
   strip_tac >> qexistsl_tac [`fuel`,`d`,`k`,`v`] >> simp[]
+QED
+
+(* The output's entry state at MemMerge and CSE.  At the other positions the
+   pass has its own text for the entry label. *)
+Theorem mm_cse_entry_label:
+  MEM p [43n; 53] /\
+  fn_pass_step rpolicy (EL (p - 1) o2_fn_passes) observed sp f out /\
+  out.fpo_function = f' /\
+  o1_fn_shape_at ShapeO2 X f /\ o2_fn_row_djmp_inv (p - 1) f ==>
+  fn_entry_label f' = fn_entry_label f
+Proof
+  cheat
 QED
 
 (* From a per-visit statement of o2DynSepTransport to an access_pairing, for
@@ -3062,6 +3090,26 @@ Theorem mm_lowered_visit_cover:
   EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
     (fn_insts f) ==>
   ^visit_cover
+Proof
+  cheat
+QED
+
+Theorem visit_initial_fmp:
+  wf_function f /\ fn_entry_state f s /\
+  MEM (e,f,i,u) ^(visits ``fuel:num`` ``X:venom_context`` ``f:ir_function`` s) ==>
+  u.vs_initial_fmp = s.vs_initial_fmp
+Proof
+  cheat
+QED
+
+(* What paired_lowered_row asks, from a cover: access_pairing_carries for the
+   passes whose target visits are covered and not matched.  Both runs start at
+   s. *)
+Theorem visit_cover_carries:
+  wf_function f' /\ fn_entry_state f' s /\
+  ^(conjs [spill_gap s, closed ``ok : venom_state -> bool``, visit_cover]) ==>
+  ^(fact_carried ``ok : venom_state -> bool`` ``ok : venom_state -> bool``
+      same_readings s)
 Proof
   cheat
 QED
