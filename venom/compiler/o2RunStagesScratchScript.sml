@@ -1527,7 +1527,8 @@ Proof
 QED
 
 (* The pointer-derived variables of o2_ptr_ok's three root sets, each taken
-   at the function's own roots, are the same after PhiElimination. *)
+   at the function's own roots, are the same after PhiElimination, and it
+   adds no observed variable. *)
 val phi_elim_ptr_vars_eq = ``
   fn_pv P (phiTransform$transform_function fn) = fn_pv P fn /\
   pointer_derived_vars (phiTransform$transform_function fn)
@@ -1536,7 +1537,8 @@ val phi_elim_ptr_vars_eq = ``
   pointer_derived_vars (phiTransform$transform_function fn)
       (ptr_roots P (phiTransform$transform_function fn) DIFF
        alloca_roots (phiTransform$transform_function fn)) =
-    pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn)``;
+    pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn) /\
+  fn_obs (phiTransform$transform_function fn) SUBSET fn_obs fn``;
 
 (* Givers: wf_function and fn_inst_wf the shape, wf_ssa the row (R8 at 2, 10
    and 17). *)
@@ -1547,8 +1549,8 @@ Proof
 QED
 
 (* The pointer row's clauses across PhiElimination, given the equal derived
-   sets.  Givers: the last antecedent is phi_elim_function_ptr_vars, the rest
-   as there. *)
+   sets and no new observed variable.  Givers: the last antecedent is
+   phi_elim_function_ptr_vars, the rest as there. *)
 Theorem phi_elim_function_o2_ptr_ok:
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ o2_ptr_ok P fn /\
   ^phi_elim_ptr_vars_eq ==>
