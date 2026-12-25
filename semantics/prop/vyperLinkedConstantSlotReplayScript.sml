@@ -6,8 +6,8 @@ Ancestors
   vyperLinkedConstantFoldTrace vyperConstantFoldReplay
   alist finite_map list option sorting
 
-Theorem checked_ordered_fold_slot_replay:
-  check_contract T layouts addr mods = SOME art /\
+Theorem checked_ordered_fold_slot_replay_mode:
+  check_contract mode layouts addr mods = SOME art /\
   initial_immutables (type_env_all_modules mods) mods = SOME init /\
   constants_fold mods init (constants_order mods) = SOME last /\
   (!sid nm. declared_constant mods sid nm ==>
@@ -43,4 +43,18 @@ Proof
   simp[SUBMAP_FLOOKUP_EQN] >> rpt strip_tac >>
   `x IN FDOM env` by metis_tac[flookup_thm] >>
   metis_tac[SUBMAP_FLOOKUP_EQN]
+QED
+
+Theorem checked_ordered_fold_slot_replay:
+  check_contract T layouts addr mods = SOME art /\
+  initial_immutables (type_env_all_modules mods) mods = SOME init /\
+  constants_fold mods init (constants_order mods) = SOME last /\
+  (!sid nm. declared_constant mods sid nm ==>
+     FLOOKUP (get_source_immutables sid dst) nm =
+     FLOOKUP (get_source_immutables sid last) nm) ==>
+  !src tops. MEM (src,tops) mods ==>
+    ?cenv. constants_fold_module mods dst src tops FEMPTY = SOME cenv /\
+           cenv SUBMAP get_source_immutables src dst
+Proof
+  MATCH_ACCEPT_TAC (Q.INST [`mode` |-> `T`] checked_ordered_fold_slot_replay_mode)
 QED
