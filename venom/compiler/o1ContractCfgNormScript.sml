@@ -1572,7 +1572,16 @@ Theorem supply_round_rule_relation:
     cfg_norm_round_supply s f = SOME (g,changed,rels,t) ==>
     supply_norm_inv t g /\ rule_ok g /\ R f g
 Proof
-  cheat
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  `RTC cfg_norm_split_step (s,f) (t,g)` by
+    metis_tac[cfg_norm_round_supply_cases, supply_norm_inv_projections] >>
+  mp_tac (Q.INST [`P` |-> `\t g. supply_norm_inv t g /\
+    rule_ok g /\ R (f:ir_function) g`] cfg_norm_split_steps_invariant) >>
+  BETA_TAC >> impl_tac
+  >- (rpt strip_tac >>
+      drule_then strip_assume_tac insert_split_supply_labels >>
+      metis_tac[insert_split_supply_norm_inv, supply_norm_inv_projections]) >>
+  disch_then (qspecl_then [`s`,`f`,`t`,`g`] mp_tac) >> simp[] >> metis_tac[]
 QED
 
 Theorem supply_round_relation:
@@ -1647,7 +1656,24 @@ Theorem supply_iter_rule_relation:
     cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
     R fn fn'
 Proof
-  cheat
+  strip_tac >>
+  drule (SIMP_RULE (srw_ss()) []
+    (Q.INST [`R` |-> `\(_ : ir_function) (_ : ir_function). T`]
+      supply_round_rule_relation)) >>
+  strip_tac >> Induct_on `n` >> rpt gen_tac >> strip_tac
+  >- (gvs[cfg_norm_iter_supply_def] >> metis_tac[]) >>
+  Cases_on `cfg_norm_round_supply s fn`
+  >- gvs[cfg_norm_iter_supply_def] >>
+  PairCases_on `x` >>
+  rename1 `cfg_norm_round_supply s fn = SOME (mid,changed,round_rels,s1)` >>
+  `R fn mid` by metis_tac[] >>
+  Cases_on `changed`
+  >- (gvs[cfg_norm_iter_supply_def, AllCaseEqs()] >>
+      qpat_x_assum `!s f t g changed rels. _ ==> supply_norm_inv t g /\ rule_ok g`
+        (qspecl_then [`s`,`fn`,`s1`,`mid`,`T`,`round_rels`] mp_tac) >>
+      simp[] >> strip_tac >>
+      metis_tac[]) >>
+  gvs[cfg_norm_iter_supply_def]
 QED
 
 Theorem supply_iter_relation:
