@@ -65,9 +65,6 @@ Ancestors
      the bool-chain direct-call prefix pieces: kept checked after their last
      rooted importer stopped citing them *)
   logDataPacking[qualified,ignore_grammar]
-  assignEffectfulIndexSnapshotSeparation[qualified,ignore_grammar]
-  s1PrefixBoolChainDirectCall[qualified,ignore_grammar]
-  s1PrefixBoolChainInvokeSite[qualified,ignore_grammar]
   (* body memory pieces kept for the builtin and raw_call lanes, and the S1
      statement reason theories *)
   bodyMemArrayLayout bodyMemTupleLayout bodyMemBiMethodIdEndpoint
@@ -79,7 +76,7 @@ Ancestors
   immutableAssignCompose immutableAssignOpen
   assignPlacePureCode assignPlaceEmpty
   assignPlaceEmptyCompose
-  assignPlaceGasCompose assignPlaceBytesStore
+  assignPlaceGasCompose
   (* Linked checker support for the compiler invariant. *)
   whitelistLinkedHeaderProps[qualified,ignore_grammar]
   whitelistLinkedConstProps[qualified,ignore_grammar]
@@ -123,3 +120,8 @@ Ancestors
   (* bytecode: a passing operand-stack checker excludes frame overflow *)
   stackBoundSoundness
   asmFinalizerPrefix
+  (* kept checked after their last rooted importer went *)
+  abiDecoderCaller[qualified,ignore_grammar]
+  createCtorSegmentArrival[qualified,ignore_grammar]
+  runtimeSymSrcGetterSource[qualified,ignore_grammar]
+  runtimeSymSrcStatementRange[qualified,ignore_grammar]
