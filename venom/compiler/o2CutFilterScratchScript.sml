@@ -733,6 +733,27 @@ val keep_taint_pullbacks = strip_conj (subst
    ``E:venom_state -> venom_state -> bool`` |->
      ``event_replay ^removed C vs vs'``] transport_hyps);
 
+Theorem ru_keep_observation_partner[local]:
+  ^keep_hyps /\
+  frame_reachable F vs' Ck stk' PG' G' tn' fn' j t /\
+  ~MEM j.inst_opcode [MLOAD; ILOAD; SHA3] /\
+  ~pure_decode_opcode j.inst_opcode /\ j.inst_opcode <> ASSERT /\
+  j.inst_opcode <> NOP ==>
+  ?stk PG G tn fn i s.
+    frame_reachable F vs C stk PG G tn fn i s /\
+    ru_keep_pair ^removed vs vs' C Ck stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
+    event_replay ^removed C vs vs' s t
+Proof
+  strip_tac >>
+  drule_all_then strip_assume_tac frame_reachable_while_not_decode_stop >>
+  drule_all_then assume_tac ru_keep_pulls_back_where >>
+  qpat_x_assum `pulls_back_where _ _ _ _ _ _ _ _`
+    (mp_tac o REWRITE_RULE [pulls_back_where_def,combinTheory.K_THM]) >>
+  disch_then (qspecl_then [`stk'`,`PG'`,`G'`,`tn'`,`fn'`,`j`,`t`] mp_tac) >>
+  simp[pullback_or_stopped_where_def,pullback_at_def] >>
+  metis_tac[frame_reachable_while_unrestricted]
+QED
+
 Theorem ru_keep_request_pullback:
   ^keep_hyps ==> ^(el 1 keep_taint_pullbacks)
 Proof
@@ -764,27 +785,6 @@ Proof
   qexistsl_tac [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,`u`,`fuel`] >>
   simp[storage_agree_except_def,word_agree_except_def] >>
   metis_tac[o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active]
-QED
-
-Theorem ru_keep_observation_partner[local]:
-  ^keep_hyps /\
-  frame_reachable F vs' Ck stk' PG' G' tn' fn' j t /\
-  ~MEM j.inst_opcode [MLOAD; ILOAD; SHA3] /\
-  ~pure_decode_opcode j.inst_opcode /\ j.inst_opcode <> ASSERT /\
-  j.inst_opcode <> NOP ==>
-  ?stk PG G tn fn i s.
-    frame_reachable F vs C stk PG G tn fn i s /\
-    ru_keep_pair ^removed vs vs' C Ck stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
-    event_replay ^removed C vs vs' s t
-Proof
-  strip_tac >>
-  drule_all_then strip_assume_tac frame_reachable_while_not_decode_stop >>
-  drule_all_then assume_tac ru_keep_pulls_back_where >>
-  qpat_x_assum `pulls_back_where _ _ _ _ _ _ _ _`
-    (mp_tac o REWRITE_RULE [pulls_back_where_def,combinTheory.K_THM]) >>
-  disch_then (qspecl_then [`stk'`,`PG'`,`G'`,`tn'`,`fn'`,`j`,`t`] mp_tac) >>
-  simp[pullback_or_stopped_where_def,pullback_at_def] >>
-  metis_tac[frame_reachable_while_unrestricted]
 QED
 
 (* The readings conjunct is on the two halted states. *)

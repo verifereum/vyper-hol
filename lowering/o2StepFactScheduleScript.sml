@@ -1343,89 +1343,6 @@ Proof
     (drule_then strip_assume_tac) >> rpt strip_tac >> metis_tac[opaque_use_ok_retpc_use]
 QED
 
-(* Position 8, Mem2Var: what its step gives besides row 9.  An ordinary step
-   gives it, with no step fact. *)
-Theorem o2_mem2var_step_shape:
-  !rpolicy observed s fn out.
-    fn_pass_step rpolicy (CFP_Simple VP_Mem2Var) observed s fn out /\
-    o1_ctx_shape_at ShapeO2 observed.cu_context /\ ir_supply_inst_ok s /\
-    o2_fn_row 8 fn ==>
-    o1_fn_shape_at ShapeO2 observed.cu_context out.fpo_function /\
-    fresh_names_ok s fn out.fpo_function /\
-    label_map_sources_ok fn out.fpo_function out.fpo_label_map /\
-    ir_supply_inst_ok out.fpo_supply
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule_all_then assume_tac walk_step_input_shape >>
-  drule_then assume_tac fn_pass_step_input_covers_fn >>
-  fs[o2_fn_row_def, Excl "isPREFIX"] >> drule_then assume_tac m2v_row_fresh_names_disjoint >>
-  `ssa_form fn` by fs[wf_ssa_def] >>
-  drule_all_then strip_assume_tac mem2var_step_phi_operand_origins >>
-  match_mp_tac (Q.SPECL [`ShapeO2`,`""`,`rpolicy`,`CFP_Simple VP_Mem2Var`,
-     `observed`,`s`,`fn`,`out`] walk_cert_structural_nonopaque_dalloca) >> simp[] >>
-  reverse conj_tac >- (
-    fs[gas_var_def, retpc_var_def, fn_nonassign_outputs_single_def_filter] >>
-    rpt strip_tac >> drule_then strip_assume_tac copy_phi_var_has_writer >>
-    `FILTER (\j. MEM v j.inst_outputs) (fn_insts out.fpo_function) = [i]` by
-      (first_x_assum (qspecl_then [`i`,`v`] mp_tac) >> simp[]) >>
-    `MEM inst (FILTER (\j. MEM v j.inst_outputs) (fn_insts out.fpo_function))`
-      by simp[MEM_FILTER] >>
-    qpat_x_assum `MEM inst (FILTER _ _)` mp_tac >> asm_simp_tac bool_ss [MEM] >> strip_tac >> gvs[]) >>
-  `wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok_at ShapeO2 fn /\ first_block_no_phi fn`
-    by fs[o1_fn_shape_at_def] >>
-  `wf_function (FST (m2v_transform_function_supply_raw s fn))` by
-    (irule m2v_preserves_wf_function >> fs[ir_supply_covers_fn_def]) >>
-  drule_then assume_tac walk_cert_insts_self >>
-  Cases_on `m2v_rewrite_blocks_supply (m2v_promo_list fn) s fn.fn_blocks` >>
-  mp_tac (Q.SPECL [`fn.fn_blocks`,`s`,`q`,`r`] m2v_step_blocks) >>
-  simp[EVERY_MEM] >> strip_tac >>
-  gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def,
-      m2v_transform_function_supply_def, m2v_transform_function_supply_checked_def,
-      m2v_transform_function_supply_raw_def, AllCaseEqs(), LET_THM] >>
-  `MAP (\b. (b.bb_label,bb_succs b)) q =
-    MAP (\b. (b.bb_label,bb_succs b)) fn.fn_blocks` by
-    fs[LIST_REL_EL_EQN, LIST_EQ_REWRITE, EL_MAP] >>
-  `fn_cfg_edge (fn with fn_blocks := q) = fn_cfg_edge fn` by
-    (irule cfg_blocks_edges >> simp[]) >>
-  qabbrev_tac `dst = fn with fn_blocks := q` >>
-  `fn_labels dst = fn_labels fn` by
-    (fs[LIST_REL_EL_EQN] >> simp[Abbr `dst`, fn_labels_def, LIST_EQ_REWRITE, EL_MAP]) >>
-  `fn_entry_label dst = fn_entry_label fn` by
-    (Cases_on `fn.fn_blocks` >> Cases_on `q` >>
-     gvs[Abbr `dst`, fn_entry_label_def, entry_block_def]) >>
-  `reachable_fn dst = dst` by
-    (irule walk_reachable_preserved_phis >> qexists_tac `fn` >> simp[] >>
-     simp[Abbr `dst`] >> rpt strip_tac >>
-     drule_all_then (strip_assume_tac o BETA_RULE) LIST_REL_MEM_IMP_R >>
-     rename1 `MEM src fn.fn_blocks` >> qexists_tac `src` >> simp[] >>
-     qpat_assum `!j. MEM j b.bb_instructions ==> _` (drule_then strip_assume_tac) >> fs[]) >>
-  `m2v_edit_list fn s (fn_insts fn) (fn_insts dst)` by
-    (simp[fn_insts_MEM, Abbr `dst`] >> conj_tac
-     >- (rpt strip_tac >> drule_all_then (strip_assume_tac o BETA_RULE) LIST_REL_MEM_IMP >>
-         gvs[] >> metis_tac[]) >>
-     rpt strip_tac >> drule_all_then (strip_assume_tac o BETA_RULE) LIST_REL_MEM_IMP_R >>
-     gvs[] >> metis_tac[]) >>
-  `retpc_shape_ok dst /\ opaque_use_ok dst` by
-    (match_mp_tac (Q.INST [`fn` |-> `fn`] m2v_step_retpc) >>
-     fs[o1_fn_shape_at_def, fn_shape_ok_at_def] >>
-     metis_tac[mssa_reachable_fn_identity]) >>
-  `first_block_no_phi dst` by
-    (Cases_on `fn.fn_blocks` >> Cases_on `q` >>
-     gvs[Abbr `dst`, first_block_no_phi_def, EVERY_MEM, fn_has_entry_def, wf_function_def] >>
-     rpt strip_tac >>
-     qpat_assum `!j. MEM j _.bb_instructions ==> (_ \/ _) /\ _`
-       (drule_then strip_assume_tac) >> fs[] >> metis_tac[]) >>
-  `EVERY (walk_cert_inst ShapeO2 observed.cu_context fn s) (fn_insts dst)` by
-    (simp[EVERY_MEM] >> rpt strip_tac >>
-     qpat_assum `!j. MEM j (fn_insts dst) ==> _` (drule_then strip_assume_tac) >>
-     fs[walk_cert_inst_def, inst_label_refs_ok_at_def, is_param_opcode_iff,
-        fn_ir_inst_ids_def, GSYM rtaSupplyProofsTheory.fn_insts_blocks_inst_ids, GSYM fn_insts_def,
-        MEM_MAP, ir_supply_inst_ok_def, EVERY_MEM] >>
-     metis_tac[arithmeticTheory.NOT_LESS_EQUAL]) >>
-  fs[walk_cert_def, GSYM fn_labels_def, wf_function_def, ir_supply_inst_ok_def, EVERY_MEM] >>
-  metis_tac[]
-QED
-
 Overload m2v_plain_edit[local] = ``\fn j.
   MEM j.inst_opcode [ASSIGN; MSTORE] /\
   inst_wf j /\ inst_shape_ok_at ShapeO2 j /\
@@ -1521,6 +1438,89 @@ Proof
   >- (irule LIST_REL_mono >> first_assum (irule_at Any) >> simp[] >> rpt strip_tac >> fs[] >>
       metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
   metis_tac[arithmeticTheory.LESS_EQ_TRANS]
+QED
+
+(* Position 8, Mem2Var: what its step gives besides row 9.  An ordinary step
+   gives it, with no step fact. *)
+Theorem o2_mem2var_step_shape:
+  !rpolicy observed s fn out.
+    fn_pass_step rpolicy (CFP_Simple VP_Mem2Var) observed s fn out /\
+    o1_ctx_shape_at ShapeO2 observed.cu_context /\ ir_supply_inst_ok s /\
+    o2_fn_row 8 fn ==>
+    o1_fn_shape_at ShapeO2 observed.cu_context out.fpo_function /\
+    fresh_names_ok s fn out.fpo_function /\
+    label_map_sources_ok fn out.fpo_function out.fpo_label_map /\
+    ir_supply_inst_ok out.fpo_supply
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule_all_then assume_tac walk_step_input_shape >>
+  drule_then assume_tac fn_pass_step_input_covers_fn >>
+  fs[o2_fn_row_def, Excl "isPREFIX"] >> drule_then assume_tac m2v_row_fresh_names_disjoint >>
+  `ssa_form fn` by fs[wf_ssa_def] >>
+  drule_all_then strip_assume_tac mem2var_step_phi_operand_origins >>
+  match_mp_tac (Q.SPECL [`ShapeO2`,`""`,`rpolicy`,`CFP_Simple VP_Mem2Var`,
+     `observed`,`s`,`fn`,`out`] walk_cert_structural_nonopaque_dalloca) >> simp[] >>
+  reverse conj_tac >- (
+    fs[gas_var_def, retpc_var_def, fn_nonassign_outputs_single_def_filter] >>
+    rpt strip_tac >> drule_then strip_assume_tac copy_phi_var_has_writer >>
+    `FILTER (\j. MEM v j.inst_outputs) (fn_insts out.fpo_function) = [i]` by
+      (first_x_assum (qspecl_then [`i`,`v`] mp_tac) >> simp[]) >>
+    `MEM inst (FILTER (\j. MEM v j.inst_outputs) (fn_insts out.fpo_function))`
+      by simp[MEM_FILTER] >>
+    qpat_x_assum `MEM inst (FILTER _ _)` mp_tac >> asm_simp_tac bool_ss [MEM] >> strip_tac >> gvs[]) >>
+  `wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok_at ShapeO2 fn /\ first_block_no_phi fn`
+    by fs[o1_fn_shape_at_def] >>
+  `wf_function (FST (m2v_transform_function_supply_raw s fn))` by
+    (irule m2v_preserves_wf_function >> fs[ir_supply_covers_fn_def]) >>
+  drule_then assume_tac walk_cert_insts_self >>
+  Cases_on `m2v_rewrite_blocks_supply (m2v_promo_list fn) s fn.fn_blocks` >>
+  mp_tac (Q.SPECL [`fn.fn_blocks`,`s`,`q`,`r`] m2v_step_blocks) >>
+  simp[EVERY_MEM] >> strip_tac >>
+  gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def,
+      m2v_transform_function_supply_def, m2v_transform_function_supply_checked_def,
+      m2v_transform_function_supply_raw_def, AllCaseEqs(), LET_THM] >>
+  `MAP (\b. (b.bb_label,bb_succs b)) q =
+    MAP (\b. (b.bb_label,bb_succs b)) fn.fn_blocks` by
+    fs[LIST_REL_EL_EQN, LIST_EQ_REWRITE, EL_MAP] >>
+  `fn_cfg_edge (fn with fn_blocks := q) = fn_cfg_edge fn` by
+    (irule cfg_blocks_edges >> simp[]) >>
+  qabbrev_tac `dst = fn with fn_blocks := q` >>
+  `fn_labels dst = fn_labels fn` by
+    (fs[LIST_REL_EL_EQN] >> simp[Abbr `dst`, fn_labels_def, LIST_EQ_REWRITE, EL_MAP]) >>
+  `fn_entry_label dst = fn_entry_label fn` by
+    (Cases_on `fn.fn_blocks` >> Cases_on `q` >>
+     gvs[Abbr `dst`, fn_entry_label_def, entry_block_def]) >>
+  `reachable_fn dst = dst` by
+    (irule walk_reachable_preserved_phis >> qexists_tac `fn` >> simp[] >>
+     simp[Abbr `dst`] >> rpt strip_tac >>
+     drule_all_then (strip_assume_tac o BETA_RULE) LIST_REL_MEM_IMP_R >>
+     rename1 `MEM src fn.fn_blocks` >> qexists_tac `src` >> simp[] >>
+     qpat_assum `!j. MEM j b.bb_instructions ==> _` (drule_then strip_assume_tac) >> fs[]) >>
+  `m2v_edit_list fn s (fn_insts fn) (fn_insts dst)` by
+    (simp[fn_insts_MEM, Abbr `dst`] >> conj_tac
+     >- (rpt strip_tac >> drule_all_then (strip_assume_tac o BETA_RULE) LIST_REL_MEM_IMP >>
+         gvs[] >> metis_tac[]) >>
+     rpt strip_tac >> drule_all_then (strip_assume_tac o BETA_RULE) LIST_REL_MEM_IMP_R >>
+     gvs[] >> metis_tac[]) >>
+  `retpc_shape_ok dst /\ opaque_use_ok dst` by
+    (match_mp_tac (Q.INST [`fn` |-> `fn`] m2v_step_retpc) >>
+     fs[o1_fn_shape_at_def, fn_shape_ok_at_def] >>
+     metis_tac[mssa_reachable_fn_identity]) >>
+  `first_block_no_phi dst` by
+    (Cases_on `fn.fn_blocks` >> Cases_on `q` >>
+     gvs[Abbr `dst`, first_block_no_phi_def, EVERY_MEM, fn_has_entry_def, wf_function_def] >>
+     rpt strip_tac >>
+     qpat_assum `!j. MEM j _.bb_instructions ==> (_ \/ _) /\ _`
+       (drule_then strip_assume_tac) >> fs[] >> metis_tac[]) >>
+  `EVERY (walk_cert_inst ShapeO2 observed.cu_context fn s) (fn_insts dst)` by
+    (simp[EVERY_MEM] >> rpt strip_tac >>
+     qpat_assum `!j. MEM j (fn_insts dst) ==> _` (drule_then strip_assume_tac) >>
+     fs[walk_cert_inst_def, inst_label_refs_ok_at_def, is_param_opcode_iff,
+        fn_ir_inst_ids_def, GSYM rtaSupplyProofsTheory.fn_insts_blocks_inst_ids, GSYM fn_insts_def,
+        MEM_MAP, ir_supply_inst_ok_def, EVERY_MEM] >>
+     metis_tac[arithmeticTheory.NOT_LESS_EQUAL]) >>
+  fs[walk_cert_def, GSYM fn_labels_def, wf_function_def, ir_supply_inst_ok_def, EVERY_MEM] >>
+  metis_tac[]
 QED
 
 Triviality m2v_step_no_memtop:

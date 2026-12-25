@@ -310,6 +310,68 @@ Proof
   DISJ1_TAC >> PairCases_on `x` >> metis_tac[]
 QED
 
+Theorem inl_reach_live_ghost_step:
+  inl_reach_live_ghost discarded sites dyn f tG tt.t_var /\
+  inl_frame_projection discarded f s G H tn.t_var /\
+  inl_frame_projection (discarded DIFF set i.inst_outputs) g post
+    (step_prov PG G i sp) (occurrence_step f.if_owner HP H i sp)
+    (step_taint i s sp tn).t_var /\
+  g.if_var = f.if_var /\ inl_effect_outputs f fs i j /\
+  (i.inst_outputs = [] \/ ?v. i.inst_outputs = [v]) /\
+  FDOM post.vs_vars SUBSET FDOM s.vs_vars UNION set i.inst_outputs /\
+  inl_reach_prov sites dyn (occurrence_out f.if_owner HP H i sp)
+    (out_prov PG G i sp) (out_prov tPG tG j tp) /\
+  out_taint tt j t SUBSET out_taint tn i s ==>
+  inl_reach_live_ghost (discarded DIFF set i.inst_outputs) sites dyn g
+    (step_prov tPG tG j tp) (step_taint j t tp tt).t_var
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  pure_rewrite_tac [inl_reach_live_ghost_def] >>
+  qx_gen_tac `v` >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `v IN FDOM post.vs_vars` by gvs[inl_frame_projection_def] >>
+  `FLOOKUP g.if_occ v = FLOOKUP (occurrence_step f.if_owner HP H i sp) v /\
+   FLOOKUP g.if_prov v = FLOOKUP (step_prov PG G i sp) v /\
+   FLOOKUP g.if_tvar v = FLOOKUP (step_taint i s sp tn).t_var v` by
+    (qpat_assum `inl_frame_projection (discarded DIFF set i.inst_outputs) g _ _ _ _`
+       (strip_assume_tac o PURE_REWRITE_RULE [inl_frame_projection_def]) >>
+     asm_simp_tac bool_ss [finite_mapTheory.FLOOKUP_DRESTRICT,
+       inl_decode_mask_tvar_unmasked, pred_setTheory.IN_COMPL]) >>
+  asm_simp_tac (srw_ss()) [o1LowerDloadOccurrenceTheory.occurrence_step_def, step_prov_def, step_taint_def,
+    op_taint_def] >>
+  Cases_on `MEM v i.inst_outputs`
+  >- (`i.inst_outputs = [v] /\ j.inst_outputs = [f.if_var v]` by
+        (fs[functionInlinerSiteStepTheory.inl_effect_outputs_def] >> metis_tac[MEM]) >>
+      Cases_on `occurrence_out f.if_owner HP H i sp` >>
+      Cases_on `out_prov PG G i sp` >> Cases_on `out_prov tPG tG j tp` >>
+      gvs[set_prov_def, set_var_taint_def, finite_mapTheory.FLOOKUP_UPDATE, finite_mapTheory.FLOOKUP_DRESTRICT]) >>
+  `~MEM (f.if_var v) j.inst_outputs` by
+    (gvs[functionInlinerSiteStepTheory.inl_effect_outputs_def, pred_setTheory.INJ_DEF, MEM_MAP, MEM] >> metis_tac[]) >>
+  `v IN FDOM s.vs_vars /\ v NOTIN discarded` by
+    (qpat_assum `_ SUBSET _ UNION _`
+       (qspec_then `v` mp_tac o REWRITE_RULE [pred_setTheory.SUBSET_DEF, pred_setTheory.IN_UNION]) >>
+     fs[]) >>
+  qpat_assum `inl_reach_live_ghost discarded sites dyn f tG tt.t_var`
+    (qspec_then `v` mp_tac o PURE_REWRITE_RULE [inl_reach_live_ghost_def]) >>
+  impl_tac >- fs[inl_frame_projection_def] >>
+  simp[runtimeProvenanceSourcesTheory.set_prov_non_output, ptrTaintCleanTheory.set_var_taint_lookup] >>
+  fs[inl_frame_projection_def, finite_mapTheory.FLOOKUP_DRESTRICT, inl_decode_mask_tvar_unmasked,
+    op_taint_def]
+QED
+
+(* TEMPORARILY CHEATED - verbatim replay needs donor support.
+   Unavailable here: inl_reach_prov_submaps.
+Proof
+  simp[inl_reach_live_ghost_def] >> metis_tac[inl_reach_prov_submaps]
+QED
+*)
+Theorem inl_reach_live_ghost_submaps:
+  sites SUBMAP sites' /\ dyn SUBMAP dyn' /\
+  inl_reach_live_ghost discarded sites dyn f tG ttv ==>
+  inl_reach_live_ghost discarded sites' dyn' f tG ttv
+Proof
+  simp[inl_reach_live_ghost_def] >> metis_tac[inl_reach_prov_submaps]
+QED
+
 (* TEMPORARILY CHEATED - verbatim replay stops on declaration order.
    The two same-theory live-ghost lemmas are declared after this body.
 Proof
@@ -1026,68 +1088,6 @@ Proof
   mp_tac (Q.INST [`removed` |-> `{}:string set`, `x` |-> `f.if_state.vs_vars ' v`,
     `dst` |-> `FLOOKUP tG (f.if_var v)`] (SPEC_ALL inl_reach_restore_prov)) >>
   simp[]
-QED
-
-Theorem inl_reach_live_ghost_step:
-  inl_reach_live_ghost discarded sites dyn f tG tt.t_var /\
-  inl_frame_projection discarded f s G H tn.t_var /\
-  inl_frame_projection (discarded DIFF set i.inst_outputs) g post
-    (step_prov PG G i sp) (occurrence_step f.if_owner HP H i sp)
-    (step_taint i s sp tn).t_var /\
-  g.if_var = f.if_var /\ inl_effect_outputs f fs i j /\
-  (i.inst_outputs = [] \/ ?v. i.inst_outputs = [v]) /\
-  FDOM post.vs_vars SUBSET FDOM s.vs_vars UNION set i.inst_outputs /\
-  inl_reach_prov sites dyn (occurrence_out f.if_owner HP H i sp)
-    (out_prov PG G i sp) (out_prov tPG tG j tp) /\
-  out_taint tt j t SUBSET out_taint tn i s ==>
-  inl_reach_live_ghost (discarded DIFF set i.inst_outputs) sites dyn g
-    (step_prov tPG tG j tp) (step_taint j t tp tt).t_var
-Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  pure_rewrite_tac [inl_reach_live_ghost_def] >>
-  qx_gen_tac `v` >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `v IN FDOM post.vs_vars` by gvs[inl_frame_projection_def] >>
-  `FLOOKUP g.if_occ v = FLOOKUP (occurrence_step f.if_owner HP H i sp) v /\
-   FLOOKUP g.if_prov v = FLOOKUP (step_prov PG G i sp) v /\
-   FLOOKUP g.if_tvar v = FLOOKUP (step_taint i s sp tn).t_var v` by
-    (qpat_assum `inl_frame_projection (discarded DIFF set i.inst_outputs) g _ _ _ _`
-       (strip_assume_tac o PURE_REWRITE_RULE [inl_frame_projection_def]) >>
-     asm_simp_tac bool_ss [finite_mapTheory.FLOOKUP_DRESTRICT,
-       inl_decode_mask_tvar_unmasked, pred_setTheory.IN_COMPL]) >>
-  asm_simp_tac (srw_ss()) [o1LowerDloadOccurrenceTheory.occurrence_step_def, step_prov_def, step_taint_def,
-    op_taint_def] >>
-  Cases_on `MEM v i.inst_outputs`
-  >- (`i.inst_outputs = [v] /\ j.inst_outputs = [f.if_var v]` by
-        (fs[functionInlinerSiteStepTheory.inl_effect_outputs_def] >> metis_tac[MEM]) >>
-      Cases_on `occurrence_out f.if_owner HP H i sp` >>
-      Cases_on `out_prov PG G i sp` >> Cases_on `out_prov tPG tG j tp` >>
-      gvs[set_prov_def, set_var_taint_def, finite_mapTheory.FLOOKUP_UPDATE, finite_mapTheory.FLOOKUP_DRESTRICT]) >>
-  `~MEM (f.if_var v) j.inst_outputs` by
-    (gvs[functionInlinerSiteStepTheory.inl_effect_outputs_def, pred_setTheory.INJ_DEF, MEM_MAP, MEM] >> metis_tac[]) >>
-  `v IN FDOM s.vs_vars /\ v NOTIN discarded` by
-    (qpat_assum `_ SUBSET _ UNION _`
-       (qspec_then `v` mp_tac o REWRITE_RULE [pred_setTheory.SUBSET_DEF, pred_setTheory.IN_UNION]) >>
-     fs[]) >>
-  qpat_assum `inl_reach_live_ghost discarded sites dyn f tG tt.t_var`
-    (qspec_then `v` mp_tac o PURE_REWRITE_RULE [inl_reach_live_ghost_def]) >>
-  impl_tac >- fs[inl_frame_projection_def] >>
-  simp[runtimeProvenanceSourcesTheory.set_prov_non_output, ptrTaintCleanTheory.set_var_taint_lookup] >>
-  fs[inl_frame_projection_def, finite_mapTheory.FLOOKUP_DRESTRICT, inl_decode_mask_tvar_unmasked,
-    op_taint_def]
-QED
-
-(* TEMPORARILY CHEATED - verbatim replay needs donor support.
-   Unavailable here: inl_reach_prov_submaps.
-Proof
-  simp[inl_reach_live_ghost_def] >> metis_tac[inl_reach_prov_submaps]
-QED
-*)
-Theorem inl_reach_live_ghost_submaps:
-  sites SUBMAP sites' /\ dyn SUBMAP dyn' /\
-  inl_reach_live_ghost discarded sites dyn f tG ttv ==>
-  inl_reach_live_ghost discarded sites' dyn' f tG ttv
-Proof
-  simp[inl_reach_live_ghost_def] >> metis_tac[inl_reach_prov_submaps]
 QED
 
 Theorem inl_reach_memory_inputs_shared_addr_only:
