@@ -3472,7 +3472,7 @@ Proof
     metis_tac[frame_reachable_operand_defined] >>
   qabbrev_tac `lat = df_at sccp_bottom (sccp_df_analyze fn) s.vs_current_bb s.vs_inst_idx` >>
   `sccp_lattice_agrees lat s` by (unabbrev_all_tac >> metis_tac[sccp_stage_tracked_bottom]) >>
-  fs[sccp_lattice_agrees_def] >>
+  qpat_x_assum `MEM j [5; 11; 19]` kall_tac >> fs[sccp_lattice_agrees_def] >>
   `!op. MEM op inst.inst_operands ==>
      eval_operand (const_subst_op lat.sl_vals op) s = eval_operand op s` by
     metis_tac[sccp_subst_map_values] >>
@@ -3490,37 +3490,33 @@ Proof
   simp[GSYM markerTheory.Abbrev_def, LET_THM] >>
   qpat_x_assum `inst' = sccp_inst _ inst` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
   disch_then (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) >>
-  qpat_x_assum `inst' = inst \/ _`
-    (DISJ_CASES_THEN2 (fn th => fs[th])
-      (DISJ_CASES_THEN2
-        (fn th => ASSUME_TAC th >>
-          conj_tac
-          >- (strip_tac >> `inst'.inst_opcode <> INVOKE` by simp[] >>
-              simp[step_inst_non_invoke] >>
-              rpt strip_tac >>
-              mp_tac (Q.INST [`k` |-> `inst'`, `i` |-> `inst`, `s` |-> `s`,
-                              `s'` |-> `s'`, `tn` |-> `tn`,
-                              `vals` |-> `lat.sl_vals`, `G` |-> `G`, `PG` |-> `PG`]
-                 sccp_map_step_ghosts) >> simp[]) >>
-          strip_tac >>
-          `decode_invoke inst' = case decode_invoke inst of
-              NONE => NONE | SOME (nm, ops) => SOME (nm, MAP (const_subst_op lat.sl_vals) ops)` by
-            metis_tac[sccp_map_decode_invoke] >>
-          Cases_on `decode_invoke inst` >> fs[] >>
-          Cases_on `x` >> fs[] >> rpt strip_tac >>
-          rename1 `decode_invoke inst = SOME (callee, args)` >>
-          `!op. MEM op args ==> MEM op inst.inst_operands` by
-            fs[decode_invoke_def, AllCaseEqs(), MEM] >>
-          simp[MAP_MAP_o, MAP_EQ_f] >>
-          metis_tac[ae_eval_operands_map])
-        (fn th => strip_assume_tac th >>
-          `inst'.inst_opcode <> INVOKE /\ inst.inst_opcode <> INVOKE /\
-            MEM inst'.inst_opcode [JMP; JNZ; ASSERT; ASSERT_UNREACHABLE; NOP] /\
-            MEM inst.inst_opcode [JMP; JNZ; ASSERT; ASSERT_UNREACHABLE; NOP] /\
-            inst.inst_outputs = [] /\ inst'.inst_outputs = []` by
-            gvs[MEM, passSharedDefsTheory.mk_nop_inst_def, inst_wf_def] >>
-          asm_simp_tac bool_ss [] >>
-          metis_tac[step_inst_non_invoke, sccp_control_ghosts])))
+  qpat_x_assum `inst' = inst \/ _` (DISJ_CASES_THEN2 (fn th => fs[th]) ASSUME_TAC) >>
+  qpat_x_assum `inst' = (inst with inst_operands := _) \/ _` (DISJ_CASES_THEN ASSUME_TAC)
+  >- (
+    conj_tac
+    >- (strip_tac >> `inst'.inst_opcode <> INVOKE` by simp[] >>
+        simp[step_inst_non_invoke] >> rpt strip_tac >>
+        mp_tac (Q.INST [`k` |-> `inst'`, `i` |-> `inst`, `s` |-> `s`,
+                        `s'` |-> `s'`, `tn` |-> `tn`, `vals` |-> `lat.sl_vals`,
+                        `G` |-> `G`, `PG` |-> `PG`] sccp_map_step_ghosts) >>
+        simp[]) >>
+    strip_tac >>
+    `decode_invoke inst' = case decode_invoke inst of
+        NONE => NONE | SOME (nm, ops) => SOME (nm, MAP (const_subst_op lat.sl_vals) ops)` by
+      metis_tac[sccp_map_decode_invoke] >>
+    Cases_on `decode_invoke inst` >> fs[] >> Cases_on `x` >> fs[] >> rpt strip_tac >>
+    rename1 `decode_invoke inst = SOME (callee, args)` >>
+    `!op. MEM op args ==> MEM op inst.inst_operands` by
+      fs[decode_invoke_def, AllCaseEqs(), MEM] >>
+    simp[MAP_MAP_o, MAP_EQ_f] >> metis_tac[ae_eval_operands_map]) >>
+  qpat_x_assum `(inst.inst_opcode = JNZ /\ _) \/ _` strip_assume_tac >>
+  `inst'.inst_opcode <> INVOKE /\ inst.inst_opcode <> INVOKE /\
+    MEM inst'.inst_opcode [JMP; JNZ; ASSERT; ASSERT_UNREACHABLE; NOP] /\
+    MEM inst.inst_opcode [JMP; JNZ; ASSERT; ASSERT_UNREACHABLE; NOP] /\
+    inst.inst_outputs = [] /\ inst'.inst_outputs = []` by
+    gvs[MEM, passSharedDefsTheory.mk_nop_inst_def, inst_wf_def] >>
+  asm_simp_tac bool_ss [] >>
+  metis_tac[step_inst_non_invoke, sccp_control_ghosts]
 QED
 
 Theorem sccp_pullback:
@@ -3564,7 +3560,10 @@ Proof
   drule_then assume_tac contextRawReachableTheory.raw_reachable_lookup >>
   drule_all sccp_active_inst_operands >>
   disch_then (DISJ_CASES_THEN2 SUBST1_TAC (DISJ_CASES_THEN2 ASSUME_TAC strip_assume_tac))
-  >- (fs[ptr_state_ok_def, access_ok_def, taint_ok_def] >> metis_tac[])
+  >- (qpat_x_assum `ptr_state_ok lo G tn fn inst s` mp_tac >>
+      qpat_x_assum `in_revert_forward fn s ==> in_revert_forward fn' s` mp_tac >>
+      POP_ASSUM_LIST (K ALL_TAC) >>
+      simp[ptr_state_ok_def, access_ok_def, taint_ok_def] >> metis_tac[])
   >- (pop_assum strip_assume_tac >> asm_simp_tac bool_ss
           [ptr_state_ok_def, access_ok_def, taint_ok_def, MEM, op_taint_def,
           codegenRelTheory.source_memory_write_ranges_def,
