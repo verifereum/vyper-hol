@@ -145,6 +145,10 @@ fun at_source tm =
 val source_run =
   events ``f:num`` ``unit.cu_context`` ``entryfn:ir_function`` source ``lbl:string``;
 
+val walk_run =
+  events ``walkfuel:num`` ``walk:venom_context`` ``walkfn:ir_function`` source
+    ``walklbl:string``;
+
 (* The producer's premises on the source, one for each readings list: safety,
    the DLOADs inside the data section, and the marked events, all before the
    cut.  No premise speaks of the lowered code.  Giver of the DLOAD clause, for
@@ -224,8 +228,13 @@ Theorem o2_producer_cut_lowered_memory:
        ctx_pass_stage rp (EL k o2_fn_passes)
          (walk_view_at ShapeO2 o2_fn_row_djmp_inv rp (SUC k)
             (DROP (SUC k) o2_fn_passes)) (stage k) (stage (SUC k))) /\
-    !gs. ?f extra es.
+    !gs. ?f extra es walkfuel walkfn walklbl.
       MAP project ^source_run = markf gs ++ extra /\
+      walk.ctx_entry = SOME name /\
+      lookup_function name walk.ctx_functions = SOME walkfn /\
+      fn_entry_label walkfn = SOME walklbl /\
+      ^cut <= LENGTH ^walk_run /\
+      es = TAKE ^cut ^walk_run /\
       MAP origin es = TAKE ^cut ^source_run /\
       !tail.
         mem_inv (\ctx fn inst s.

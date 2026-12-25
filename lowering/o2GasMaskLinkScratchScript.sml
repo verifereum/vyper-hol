@@ -5,9 +5,9 @@
  *
  * Position 58 is DFT's input, the last stage with the events' order the
  * walk's stages keep.  The first text is the code's side: the call fixes one
- * event list there and one slot for each event.  The second cites it, the
- * producer (o2GasProducerScratch) and the list-level text
- * (o2GasMaskProjectionScratch).
+ * event list there and one slot for each event.  The second is one bound on
+ * the source's events for every run.  The third cites both, the producer
+ * (o2GasProducerScratch) and the list-level text (o2GasMaskProjectionScratch).
  *)
 Theory o2GasMaskLinkScratch
 Ancestors
@@ -68,9 +68,12 @@ val one_list = ``
    before the readings; a slot is NONE where the code no longer reads the gas.
    tail is what the run at 58 would read after tev's events, and j <= LENGTH
    tev is concluded, not asked.  The two facts at 58 are asked before the j-th
-   reading only, as the producer concludes them; the second only for the
-   optimized program.  O1's focus_walk_stopped_selection_own fixes the same two
-   lists over its nine stages. *)
+   reading only; the second only for the optimized program.  Both carry
+   ~in_revert_forward there, as normal_frame_symbolic_trace_prefix_own_bounded_at
+   (fnFrameSymbolicPrefix) asks it.  The producer concludes both without it: no
+   O2 text gives it.  O1's focus_walk_stopped_selection_own fixes the same two
+   lists over its nine stages, stops where that conjunct or a guard first
+   fails, and so has it before the stop. *)
 Theorem o2_code_events_one_list:
   ^(gen_all ``
   ^premises /\ ^stages ==>
@@ -84,8 +87,12 @@ Theorem o2_code_events_one_list:
       j <= LENGTH ^target_run /\
       mem_inv (\ctx fn inst s.
         gas_cut j (^target) s ==>
+        ~in_revert_forward fn s /\
         lowered_mem_fact cplan.cp_max_static_eom ctx fn inst s) (stage 58) (^target) /\
       (fin = asm_opt_finalizer ==>
+         (!fn inst s.
+            raw_reachable (^target) (stage 58) fn inst s /\
+            gas_cut j (^target) s ==> ~in_revert_forward fn s) /\
          code_end_offset_ok_at ShapeO2
            (\ctx fn inst s. raw_reachable (^target) ctx fn inst s /\
                             gas_cut j (^target) s) (stage 58)) ==>
@@ -101,13 +108,54 @@ val deleted = ``\e:string # num. ?p. MEM p [28; 33; 36; 45; 50; 55; 57] /\
 val source_run = events ``fuel:num`` ``unit.cu_context`` ``entryfn:ir_function``
   ``vs:venom_state`` ``lbl:string``;
 
+(* One bound on the source's events for every start state and every fuel: the
+   premise of gas_mask_projection_prefix that asks one length for all fillings.
+   No termination is asked: two of the three arms of
+   source_unit_execution_correct_with_mods give no result of the run.
+   Runtime units only. *)
+Theorem lower_vyper_runtime_unit_gas_events_bounded_mods:
+  lower_vyper_runtime_unit_mods mods exps rpolicy = SOME unit /\
+  unit.cu_context.ctx_entry = SOME name /\
+  lookup_function name unit.cu_context.ctx_functions = SOME entryfn /\
+  fn_entry_label entryfn = SOME lbl ==>
+  ?n. !vs fuel. LENGTH ^source_run <= n
+Proof
+  cheat
+QED
+
+(* The premises with the reserved end in the budget row, as the producer asks
+   it.  Giver: o2_start_state_fmp (o2SeedRowsScratch), with the reserved end
+   itself and vs.vs_alloca_next <= reserved. *)
+val budget_row = ``
+  !pre supply.
+    run_pipeline_stages rpolicy o2_pipeline_spec.ps_pre_walk_stages unit
+      (init_ir_supply unit) = SOME (pre,supply) /\
+    ctx_has_dalloca pre.cu_context ==>
+    unit_alloca_budget (reachable_ctx pre.cu_context) +
+      32 * ctx_dload_count pre.cu_context <= w2n (fmp:bytes32)``;
+val reserved_row = ``
+  !pre supply reserved.
+    run_pipeline_stages rpolicy o2_pipeline_spec.ps_pre_walk_stages unit
+      (init_ir_supply unit) = SOME (pre,supply) /\
+    global_reserved_end pre.cu_context.ctx_global_reserved 0 = SOME reserved /\
+    ctx_has_dalloca pre.cu_context ==>
+    reserved + unit_alloca_budget (reachable_ctx pre.cu_context) +
+      32 * ctx_dload_count pre.cu_context <= w2n (fmp:bytes32)``;
+val reserved_premises =
+  let
+    val hyps = strip_conj premises
+    val _ = List.exists (aconv budget_row) hyps orelse
+      raise Fail "the budget row was not found"
+  in list_mk_conj
+       (map (fn h => if aconv h budget_row then reserved_row else h) hyps) end;
+
 (* Step 2: the call's readings, as one kept list for every filling, are the
    source's msg.gas readings.  srcs are the walk's first events, one for each
    mark, and origin names each one's source event; those that no RemoveUnused
    deletes are tev's first, and their readings are raw's first. *)
 Theorem o2_call_gas_mask_source:
   ^(gen_all ``
-  ^premises ==>
+  ^reserved_premises ==>
   ?stage origin slots tev unused.
     ^stages /\ ^one_list /\
     gas_readings_mask_rel (gas_readings es)
