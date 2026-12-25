@@ -18,6 +18,7 @@ Ancestors
   venomFnScheduleRunner venomPassDispatcher venomWf venomFnInstsProofs
   pointerConfinedDefs pointerConfinedProps lowerDloadPtrClosure pred_set memLocDefs
   o2RowMem2Var o2WalkReachable o2SccpPtr
+  ctxLookupAgreeHelpers stackPlanGen paramLayout callLayoutDefs fnFrameBoundaryEntryParams venomExecSemantics words
 
 (* LowerDload at 27: lower_dload_stage_static_ptr_ok over the O2 row.  Of
    fn_ptr_ok's clauses its proof reads two that o2_ptr_ok lacks: an ADD on a
@@ -629,6 +630,57 @@ Proof
   drule_all m2v_fn_static_o2_ptr_ok >> simp[]
 QED
 
+Theorem inliner_param_index_before_retpc[local]:
+  param_layout_ok f /\ IS_SOME (fn_retpc_param f) /\
+  MEM param (fn_insts f) /\ MEM param.inst_opcode [PARAM; FMP_PARAM] /\
+  param.inst_operands = [Lit idx] ==>
+  w2n idx + 1 <
+    LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts f))
+Proof
+  Cases_on `f.fn_blocks` >>
+  simp[param_layout_ok_def, fn_entry_insts_def, entry_block_def,
+       fn_retpc_param_def, fn_insts_def, fn_insts_blocks_MEM] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `is_param_opcode param.inst_opcode` by (fs[is_param_opcode_iff] >> metis_tac[]) >>
+  `MEM param h.bb_instructions` by
+    (fs[no_param_insts_def, EVERY_MEM] >> metis_tac[]) >>
+  qabbrev_tac `params = FILTER (\i. is_param_opcode i.inst_opcode) h.bb_instructions` >>
+  `MEM param params` by simp[Abbr `params`, MEM_FILTER, is_param_opcode_def] >>
+  `?r. MEM r params /\ r.inst_opcode = RETPC_PARAM` by
+    (qpat_x_assum `IS_SOME (FIND _ _)` mp_tac >>
+     Cases_on `FIND (\inst. inst.inst_opcode = RETPC_PARAM) h.bb_instructions` >>
+     simp[] >> drule stackPlanGenTheory.FIND_SOME_MEM >>
+     strip_tac >> fs[BETA_THM] >> rename1 `r.inst_opcode = RETPC_PARAM` >>
+     qexists_tac `r` >>
+     simp_tac bool_ss [Abbr `params`, MEM_FILTER, is_param_opcode_iff] >> simp[]) >>
+  drule_then (qx_choosel_then [`users`, `fmp`, `retpc`, `tail`]
+    (map_every assume_tac o CONJUNCTS)) canonical_entry_params_from_sound >>
+  `EVERY (\i. is_param_opcode i.inst_opcode) params` by
+    simp[Abbr `params`, EVERY_MEM, MEM_FILTER] >>
+  `tail = []` by
+    (Cases_on `tail` >> simp[] >>
+     rename1 `no_param_insts (j :: js)` >>
+     `MEM j params` by (qpat_assum `params = _` (fn th => simp[th, MEM_APPEND])) >>
+     fs[no_param_insts_def, EVERY_MEM] >>
+     qpat_assum `!i. MEM i params ==> _` (qspec_then `j` mp_tac) >> simp[]) >>
+  `retpc <> []` by
+    (strip_tac >>
+     qpat_assum `fmp = [] \/ _` strip_assume_tac >>
+     gvs[MEM_APPEND, EVERY_MEM] >>
+     qpat_assum `!inst. MEM inst users ==> _` (drule_then mp_tac) >> simp[]) >>
+  `MEM param (users ++ fmp)` by
+    (qpat_x_assum `MEM param params` mp_tac >>
+     qpat_assum `retpc = [] \/ _` strip_assume_tac >>
+     simp[MEM_APPEND] >> rpt strip_tac >> gvs[]) >>
+  `param_insts_from 0 (users ++ fmp)` by
+    (qpat_x_assum `param_insts_from 0 (users ++ fmp ++ retpc)` mp_tac >>
+     simp[param_insts_from_append]) >>
+  qpat_x_assum `MEM param (users ++ fmp)` (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+  drule_all param_insts_from_el >> simp[param_inst_at_def] >> strip_tac >>
+  `w2n (n2w n : 256 word) <= n` by simp[word_n2w_le2] >>
+  Cases_on `retpc` >> gvs[] >> decide_tac
+QED
+
 (* The call arity at the walk's input, the reachable part of the inliner's
    output.  The O2 inliner shape has every INVOKE pass one value per
    parameter instruction of its callee, a return-pc one included, and the
@@ -636,7 +688,21 @@ QED
 Theorem inliner_shape_invoke_param_arity:
   inliner_shape_ok_at ShapeO2 C ==> ctx_invoke_param_arity_ok (reachable_ctx C)
 Proof
-  cheat
+  simp[inliner_shape_ok_at_def, ctx_invoke_param_arity_ok_def] >>
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  drule lookup_function_MEM >> strip_tac >>
+  rename1 `decode_invoke calli = SOME (name,args)` >>
+  drule lookup_function_selected_name >> strip_tac >>
+  `calli.inst_operands = Label callee.fn_name :: args` by
+    gvs[decode_invoke_def, AllCaseEqs()] >>
+  qpat_assum `!caller inst callee args. _ ==> IS_SOME _ /\ _`
+    (drule_all_then strip_assume_tac) >>
+  `param_layout_ok callee` by
+    (qpat_x_assum `EVERY (\fn. param_layout_ok fn /\ _) _` mp_tac >>
+     simp[EVERY_MEM] >> disch_then drule >> simp[]) >>
+  `MEM param.inst_opcode [PARAM; FMP_PARAM]` by simp[] >>
+  drule_all inliner_param_index_before_retpc >>
+  fs[rotate_invoke_ops_def] >> decide_tac
 QED
 
 (* One pass of the walk up to Mem2Var, forward: every INVOKE and parameter
