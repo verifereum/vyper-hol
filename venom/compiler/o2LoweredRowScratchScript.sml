@@ -25,6 +25,9 @@ Ancestors
   venomExecProofs venomExecProps venomInstProps rich_list arithmetic
   dftGasFromListTraceNames stateEquiv o1ContractSue cfgTransformProps
   removeUnusedProofs removeUnusedGasProofs stateFrame
+  assignElimDefs assignElimStructure assignElimReach assignElimStep passSharedDefs
+  stateEquivProps o2AssignElimWindow venomInstructionLookup o2UnitShapeProps
+  codegenRel venomWfProps o2Keep2Access o2RunAssignElimCarry execEquivParamProps
 
 (* ===== The rows, spelt over landed definitions ===== *)
 
@@ -2689,10 +2692,99 @@ Proof
 QED
 
 (* 52 and 54 *)
+Triviality ae_access_visit:
+  wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ fn_entry_state f s /\
+  EVERY o2_label_positions_ok (fn_insts f) /\ f' = assign_elim_function f /\
+  MEM (e,f',i,u) (frame_visits [] (trace_function fuel X f' s)) ==>
+  ?d k v bb tb.
+    MEM (d,f,k,v) (frame_visits [] (trace_function fuel X f s)) /\
+    frame_reach X f s k v /\ ~is_forwardable_assign (phi_used_vars f) k /\
+    state_equiv (FDOM (assign_elim_copy f)) v (u with vs_inst_idx := v.vs_inst_idx) /\
+    lookup_block v.vs_current_bb f.fn_blocks = SOME bb /\
+    lookup_block u.vs_current_bb f'.fn_blocks = SOME tb /\
+    get_instruction bb v.vs_inst_idx = SOME k /\ get_instruction tb u.vs_inst_idx = SOME i /\
+    DROP u.vs_inst_idx tb.bb_instructions =
+      FLAT (MAP (assign_elim_inst (phi_used_vars f) (assign_elim_copies f))
+        (DROP v.vs_inst_idx bb.bb_instructions))
+Proof
+  strip_tac >> qpat_x_assum `f' = _` SUBST_ALL_TAC >>
+  `s with <|vs_current_bb := s.vs_current_bb; vs_inst_idx := 0|> = s` by
+    fs[fn_entry_state_def,venom_state_component_equality] >>
+  qspecl_then [`fuel`,`[]`,`0`,`X`,`f`,`s`,`s`,`s`] mp_tac ae_frame_trace_align >>
+  impl_tac >- simp[frame_reach_rules,state_equiv_refl] >>
+  disch_then (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] LIST_REL_MEM_IMP)) >>
+  disch_then (qspec_then `(e,assign_elim_function f,i,u)` mp_tac) >>
+  fs[dftGasFromListTraceDefsTheory.trace_function_def,fn_entry_state_def,pin_entry_label,venom_state_component_equality] >>
+  `s with vs_current_bb := s.vs_current_bb = s` by simp[venom_state_component_equality] >>
+  impl_tac >- (qpat_x_assum `MEM (e,_,i,u) _` mp_tac >> simp[]) >>
+  disch_then (qx_choose_then `z` strip_assume_tac) >>
+  PairCases_on `z` >> gvs[MEM_FILTER,ae_deleted_def] >> metis_tac[]
+QED
+
 Theorem ae_access_pairing:
   ^(ordinary_text ae_dyn_sep_guard)
 Proof
-  cheat
+  strip_tac >>
+  `f' = assign_elim_function f` by
+    gvs[o1PassContractTheory.fn_pass_step_def,venomPassDispatcherTheory.execute_configured_fn_pass_def,
+        venomPassDispatcherTheory.fn_pass_output_def] >>
+  `wf_function f /\ fn_inst_wf f /\ EVERY o2_label_positions_ok (fn_insts f)` by
+    fs[o2PassContractTheory.o1_fn_shape_at_def,fn_shape_ok_at_def,inst_shape_ok_at_def,EVERY_MEM] >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `frame_visits [] (trace_function fuel' X f' s) =
+   frame_visits [] (trace_function fuel' X' f' s)` by
+    (irule scfg_frame_trace_ctx_agree >> qexists_tac `R` >> simp[]) >>
+  mp_tac (Q.INST [`fuel` |-> `fuel'`] ae_access_visit) >> impl_tac >- metis_tac[] >>
+  disch_then (qx_choosel_then [`d`,`k`,`v`,`bb`,`tb`] strip_assume_tac) >>
+  `u.vs_current_bb = v.vs_current_bb /\ execution_frame v = execution_frame u` by
+    fs[state_equiv_def,execution_equiv_def,execution_frame_def,venom_state_component_equality] >>
+  `u.vs_initial_fmp = v.vs_initial_fmp /\ u.vs_gas_readings = v.vs_gas_readings` by
+    fs[execution_frame_def,venom_state_component_equality] >>
+  `MEM bb f.fn_blocks /\ bb.bb_label = v.vs_current_bb` by
+    metis_tac[lookup_block_MEM,lookup_block_label] >>
+  `v.vs_inst_idx < LENGTH bb.bb_instructions /\ EL v.vs_inst_idx bb.bb_instructions = k` by
+    fs[get_instruction_def] >>
+  `inst_wf k /\ k.inst_opcode <> DRET` by
+    (`MEM k bb.bb_instructions` by metis_tac[EL_MEM] >>
+     fs[o2PassContractTheory.o1_fn_shape_at_def,fn_inst_wf_def,dretDesugarDefsTheory.no_dret_def,EVERY_MEM] >>
+     metis_tac[fn_insts_def,mem_fn_insts_blocks]) >>
+  `i = if k.inst_opcode = PHI then k else subst_operands_map (assign_elim_copies f) k` by
+    (`DROP v.vs_inst_idx bb.bb_instructions = k::DROP (SUC v.vs_inst_idx) bb.bb_instructions` by
+       metis_tac[DROP_CONS_EL] >>
+     qpat_x_assum `DROP u.vs_inst_idx _ = _` mp_tac >>
+     Cases_on `k.inst_opcode = PHI` >> simp[assign_elim_inst_def] >> strip_tac >>
+     metis_tac[get_instruction_drop,optionTheory.SOME_11]) >>
+  `i.inst_opcode = k.inst_opcode` by (Cases_on `k.inst_opcode = PHI` >> fs[subst_operands_map_def]) >>
+  `k.inst_opcode <> PHI` by
+    (strip_tac >> gvs[inst_mem_ranges_def,source_memory_read_ranges_def,source_memory_write_ranges_def]) >>
+  `i = k with inst_operands := MAP (subst_op_map (assign_elim_copies f)) k.inst_operands` by
+    fs[subst_operands_map_def] >>
+  `ssa_form f /\ fn_defs_reach_uses f` by metis_tac[wf_ssa_def,wf_ssa_defs_reach_uses] >>
+  qabbrev_tac `opmap = subst_op_map (assign_elim_copies f)` >>
+  `!op. MEM op k.inst_operands ==> eval_operand (opmap op) u = eval_operand op v` by
+    (rpt strip_tac >>
+     `eval_operand (opmap op) v = eval_operand op v` by
+       metis_tac[assign_elim_frame_subst_operand,Abbr `opmap`] >>
+     `eval_operand (opmap op) v = eval_operand (opmap op) (u with vs_inst_idx := v.vs_inst_idx)` by
+       (irule eval_operand_equiv >> qexists_tac `FDOM (assign_elim_copy f)` >>
+        simp[] >> metis_tac[assign_elim_frame_subst_operand,Abbr `opmap`]) >>
+     pop_assum mp_tac >> Cases_on `opmap op` >> simp[eval_operand_def,lookup_var_def]) >>
+  `inst_mem_ranges i u = inst_mem_ranges k v` by
+    (mp_tac (Q.INST [`i` |-> `k`,`f` |-> `opmap`,`s` |-> `v`,`t` |-> `u`]
+      o2Keep2AccessTheory.keep2_ranges_map) >>
+     impl_tac >- simp[Abbr `opmap`,subst_op_map_def] >> simp[inst_mem_ranges_def]) >>
+  qexistsl_tac [`fuel'`,`d`,`k`,`v`] >> simp[] >>
+  conj_tac >-
+    (simp[contextCodegenRelTheory.mem_check_exempt_def] >>
+     metis_tac[ae_decode_read_shift,ae_revert_forward_shift]) >>
+  rpt strip_tac >>
+  `?lbl rest. k.inst_operands = Label lbl::rest` by fs[inst_wf_def] >>
+  `nm = lbl /\ ops = MAP opmap rest` by
+    fs[venomExecSemanticsTheory.decode_invoke_def,Abbr `opmap`,subst_op_map_def] >>
+  `eval_operands (MAP opmap rest) u = eval_operands rest v` by
+    (irule o2RunAssignElimCarryTheory.ae_eval_operands_map >> fs[]) >>
+  `setup_callee h args v = setup_callee h args u` by (irule setup_callee_execution_frame >> fs[execution_frame_def,venom_state_component_equality]) >>
+  fs[venomExecSemanticsTheory.decode_invoke_def] >> metis_tac[]
 QED
 
 (* ===== Position 43, MemMerge: the second arm ===== *)
