@@ -6,6 +6,7 @@ Ancestors
   passTransform venomWfProps unitShapeDefs basePtrConvergenceOrbit
   allocaRemapSSA While memLocDefs venomExecSemantics fmpRestoreCheck
   o2UnitShapeDefs rich_list option makeSsaCurrentCfg venomState
+  ptrStaticDiscipline
 
 Overload assign_elim_pin_function[local] = ``assign_elim_function``
 Overload assign_elim_pin_inst[local] = ``assign_elim_inst``

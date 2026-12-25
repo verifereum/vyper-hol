@@ -3,6 +3,7 @@ Ancestors frameExecutionHistory[qualified,ignore_grammar] frameOriginReachable[q
   contextActiveInstProps[qualified] fmpStageRel fmpStageOpBase fmpStageFmpStepsDallocaExec fmpStageDallocaInput frameAllocationOwnership
   concretizeLayoutCutSafe gasOracleReplay lowerDloadPtrRawReachable
   lowerDloadLifetime rawReachableFmp ptrDisciplineEmptyTaint ptrDiscipline
+  ptrStaticDiscipline[qualified]
   o1PassContract ctxLookupAgreeHelpers venomExecProofs venomExecSemantics
   venomState venomInst opcodeClass unitTransformDefs contextCodegenRel
   o1SafeUpto passSimulationDefs list finite_map words
@@ -54,7 +55,9 @@ Theorem focus_fmp_frame_sites_upto:
 Proof
   strip_tac >> drule fmpStageReclaimSoundTheory.fmp_frame_sites_invariant_upto >>
   disch_then (qspecl_then [`rpolicy`, `C'`, `n`] mp_tac) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  (impl_tac >-
+    (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     metis_tac[ptrStaticDisciplineTheory.fn_static_ptr_ok_o2])) >> strip_tac >>
   qpat_x_assum `!pre f rest. _` kall_tac >>
   gvs[prov_sites_def, param_sites_def, EVERY_MEM] >>
   conj_tac >> rpt gen_tac >> strip_tac

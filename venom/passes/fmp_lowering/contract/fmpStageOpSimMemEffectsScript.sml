@@ -11,7 +11,7 @@ Ancestors
   staticAbortDefs
 
 Theorem fmp_mem_effect_scalar_prov[local]:
-  fn_static_ptr_ok P fn /\
+  fn_static_o2_ptr_ok P fn /\
   FDOM G SUBSET fn_pv P fn /\
   MEM inst (fn_insts fn) /\
   MEM inst.inst_opcode [SLOAD;TLOAD;SSTORE;TSTORE;ISTORE] /\
@@ -20,16 +20,16 @@ Theorem fmp_mem_effect_scalar_prov[local]:
 Proof
   strip_tac >>
   `inst.inst_opcode <> SETFMP` by fs[MEM] >>
-  `ptr_use_static_ok P (fn_pv P fn) inst /\
+  `ptr_use_static_o2_ok P (fn_pv P fn) inst /\
    (inst.inst_opcode = ISTORE ==>
      !v. MEM (Var v) inst.inst_operands ==> v NOTIN fn_pv P fn)` by
     (conj_tac
      >- metis_tac[fmp_static_use_retained] >>
-     fs[fn_static_ptr_ok_def] >> metis_tac[]) >>
+     fs[fn_static_o2_ptr_ok_def] >> metis_tac[]) >>
   Cases_on `op` >> simp[op_prov_def] >>
   rename1 `FLOOKUP G v` >> Cases_on `FLOOKUP G v` >> simp[] >>
   `v IN fn_pv P fn` by (fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
-  gvs[ptr_use_static_ok_def, is_pointer_preserving_op_def,
+  gvs[ptr_use_static_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def,
       mem_read_ops_def, mem_write_ops_def] >> metis_tac[]
 QED
 
@@ -37,7 +37,7 @@ Theorem fmp_mem_effect_word[local]:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
-  fn_static_ptr_ok P fn /\
+  fn_static_o2_ptr_ok P fn /\
   FDOM G SUBSET fn_pv P fn /\
   MEM inst.inst_opcode [SLOAD;TLOAD;SSTORE;TSTORE;ISTORE] /\
   MEM op inst.inst_operands /\ eval_operand op s = SOME x ==>
@@ -56,7 +56,7 @@ Theorem fmp_mem_effect_clean[local]:
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
   taint_ok fn tn inst s /\
-  fn_static_ptr_ok P fn /\
+  fn_static_o2_ptr_ok P fn /\
   FDOM G SUBSET fn_pv P fn /\
   ((MEM inst.inst_opcode [SLOAD;TLOAD] /\ MEM op inst.inst_operands) \/
    (MEM inst.inst_opcode [SSTORE;TSTORE;ISTORE] /\ inst.inst_operands = [op;vop])) /\
@@ -78,7 +78,7 @@ Theorem fmp_mem_storage_load_step[local]:
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
   taint_ok fn tn inst s /\
-  fn_static_ptr_ok P fn /\
+  fn_static_o2_ptr_ok P fn /\
   FDOM G SUBSET fn_pv P fn /\
   ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
   MEM inst.inst_opcode [SLOAD;TLOAD] /\ step_inst k C inst s = OK s1 ==>
@@ -131,7 +131,7 @@ Theorem fmp_mem_storage_store_step[local]:
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
   taint_ok fn tn inst s /\
-  fn_static_ptr_ok P fn /\
+  fn_static_o2_ptr_ok P fn /\
   FDOM G SUBSET fn_pv P fn /\
   ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
   MEM inst.inst_opcode [SSTORE;TSTORE] /\ step_inst k C inst s = OK s1 ==>
@@ -170,7 +170,7 @@ Theorem fmp_mem_istore_step[local]:
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
   taint_ok fn tn inst s /\
-  fn_static_ptr_ok P fn /\
+  fn_static_o2_ptr_ok P fn /\
   FDOM G SUBSET fn_pv P fn /\
   access_ok ceiling G fn inst s /\
   ld_memory_agree (fmp_ld_sites sm) ceiling tn.t_mem s.vs_memory t.vs_memory /\
@@ -220,7 +220,7 @@ Theorem fmp_mem_log_scalar[local]:
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
   taint_ok fn tn inst s /\
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   inst.inst_opcode = LOG /\ inst.inst_operands = Lit tc :: REVERSE (p::sz::tops) /\
   MEM op (sz::tops) /\ eval_operand op s = SOME x ==>
   eval_operand op t = SOME x
@@ -231,8 +231,8 @@ Proof
     (Cases_on `op` >> simp[op_prov_def] >> rename1 `FLOOKUP G v` >>
      Cases_on `FLOOKUP G v` >> simp[] >>
      `v IN fn_pv P fn` by (fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
-     qpat_x_assum `ptr_use_static_ok _ _ _` mp_tac >>
-     simp[ptr_use_static_ok_def, is_pointer_preserving_op_def, mem_write_ops_def,
+     qpat_x_assum `ptr_use_static_o2_ok _ _ _` mp_tac >>
+     simp[ptr_use_static_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def, mem_write_ops_def,
           mem_read_ops_def] >>
      qexists_tac `v` >> simp[MEM_REVERSE, REVERSE_APPEND] >>
      Cases_on `p = Var v` >>
@@ -253,7 +253,7 @@ Theorem fmp_mem_log_read[local]:
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
   taint_ok fn tn inst s /\
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo < dimword (:256) /\
   access_ok ceiling G fn inst s /\
   ld_memory_agree (fmp_ld_sites sm) ceiling tn.t_mem s.vs_memory t.vs_memory /\
@@ -333,7 +333,7 @@ Theorem fmp_mem_log_step[local]:
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
   taint_ok fn tn inst s /\
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo < dimword (:256) /\
   access_ok ceiling G fn inst s /\
   ld_memory_agree (fmp_ld_sites sm) ceiling tn.t_mem s.vs_memory t.vs_memory /\
@@ -422,8 +422,8 @@ Theorem fmp_focus_effects_ok:
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
   taint_ok fn tn inst s /\
-  fn_static_ptr_ok P fn /\
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  fn_static_o2_ptr_ok P fn /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo < dimword (:256) /\
   access_ok ceiling G fn inst s /\
   ld_memory_agree (fmp_ld_sites sm) ceiling tn.t_mem s.vs_memory t.vs_memory /\
@@ -581,7 +581,7 @@ Proof
   drule_all fmp_stage_frame_facts >> strip_tac >>
   `wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ fn_inst_wf fn` by
     fs[o1_fn_shape_def, fn_shape_ok_def, make_ssa_input_ok_def] >>
-  `taint_ok fn tn inst s /\ fn_static_ptr_ok P fn /\ ptr_use_static_ok P (fn_pv P fn) inst` by
+  `taint_ok fn tn inst s /\ fn_static_o2_ptr_ok P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst` by
     (conj_tac >- metis_tac[] >>
      fs[EVERY_MEM] >> metis_tac[fmp_static_use_retained]) >>
   `FDOM G SUBSET fn_pv P fn` by

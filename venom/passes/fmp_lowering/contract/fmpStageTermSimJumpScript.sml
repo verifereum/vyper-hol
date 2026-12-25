@@ -8,12 +8,12 @@ Ancestors
 
 Theorem jump_operand_static_clean:
   MEM i.inst_opcode [JMP; JNZ; DJMP] /\
-  ptr_use_static_ok P (fn_pv P f) i /\ FDOM G SUBSET fn_pv P f /\
+  ptr_use_static_o2_ok P (fn_pv P f) i /\ FDOM G SUBSET fn_pv P f /\
   taint_ok f tn i s /\ MEM op i.inst_operands ==>
   op_prov G op = NONE /\ op_taint tn op = {}
 Proof
   strip_tac >>
-  gvs[MEM, ptr_use_static_ok_def, is_pointer_preserving_op_def,
+  gvs[MEM, ptr_use_static_o2_ok_def, ptr_addr_only_def, is_pointer_preserving_op_def,
       mem_read_ops_def, mem_write_ops_def, taint_ok_def] >>
   Cases_on `op` >> gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF] >> metis_tac[]
 QED
@@ -23,7 +23,7 @@ Theorem fmp_frame_jump_operand:
   MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
-  ptr_use_static_ok P (fn_pv P fn) inst /\ FDOM G SUBSET fn_pv P fn /\
+  ptr_use_static_o2_ok P (fn_pv P fn) inst /\ FDOM G SUBSET fn_pv P fn /\
   taint_ok fn tn inst s /\ MEM op inst.inst_operands /\ eval_operand op s = SOME x ==>
   eval_operand op t = SOME x
 Proof
@@ -66,7 +66,7 @@ QED
 
 Theorem fmp_focus_jump_result[local]:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
-  ptr_use_static_ok P (fn_pv P fn) inst /\ FDOM G SUBSET fn_pv P fn /\
+  ptr_use_static_o2_ok P (fn_pv P fn) inst /\ FDOM G SUBSET fn_pv P fn /\
   taint_ok fn tn inst s /\ ~s.vs_halted /\ MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
   fmp_focus_rel_at infos ctx runner seed D sm fmp0 raw0 eom eb elo lo T
     fn fn' PG G tn s t fl /\
@@ -104,7 +104,7 @@ Proof
   `wf_function fn /\ all_reachable fn /\ opaque_use_ok fn` by
     fs[o1_fn_shape_def, fn_shape_ok_def, make_ssa_input_ok_def] >>
   drule_all fmp_stage_prov_support >> strip_tac >>
-  `ptr_use_static_ok P (fn_pv P fn) inst` by
+  `ptr_use_static_o2_ok P (fn_pv P fn) inst` by
     (irule fmp_static_use_retained >> fs[EVERY_MEM, MEM]) >>
   qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_focus_iff]) >>

@@ -18,15 +18,15 @@ Theorem fmp_stage_active_facts:
        inst = EL s.vs_inst_idx bb.bb_instructions
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
-  `fn_static_ptr_ok P fn` by gvs[EVERY_MEM] >>
+  `fn_static_o2_ptr_ok P fn` by gvs[EVERY_MEM] >>
   `pre_fmp_opcode inst.inst_opcode \/ inst.inst_opcode = SETFMP` by
     (fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, LET_THM, EVERY_MEM] >>
      qpat_assum `!i. MEM i (fn_insts fn) ==> _ \/ _`
        (qspec_then `inst` mp_tac) >> simp[] >> metis_tac[]) >>
   `inst.inst_opcode <> MEMTOP` by
     (strip_tac >>
-     qpat_assum `fn_static_ptr_ok P fn`
-       (mp_tac o Q.SPEC `inst` o CONJUNCT1 o REWRITE_RULE [fn_static_ptr_ok_def]) >>
+     qpat_assum `fn_static_o2_ptr_ok P fn`
+       (mp_tac o Q.SPEC `inst` o CONJUNCT1 o REWRITE_RULE [fn_static_o2_ptr_ok_def]) >>
      simp[]) >>
   gvs[EVERY_MEM, active_inst_def] >> qexists_tac `bb` >> simp[] >>
   irule MEM_lookup_block >>

@@ -9,25 +9,28 @@ Ancestors
   frameViewFacts o1LowerDloadAddressArithmetic words arithmetic
 
 Theorem fmp_static_descriptor_size_nonpointer:
-  ptr_use_static_ok P pv inst /\
+  ptr_use_static_o2_ok P pv inst /\
   (mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops) /\
   ops.iao_max_size = SOME (Var v) ==> v NOTIN pv
 Proof
   strip_tac >> disch_tac >>
   Cases_on `inst.inst_opcode` >>
   FIRST [gvs[mem_read_ops_def, mem_write_ops_def, AllCaseEqs()]] >>
-  qpat_x_assum `ptr_use_static_ok _ _ _`
-    (mp_tac o REWRITE_RULE [ptr_use_static_ok_def]) >>
+  qpat_x_assum `ptr_use_static_o2_ok _ _ _`
+    (mp_tac o REWRITE_RULE [ptr_use_static_o2_ok_def]) >>
   disch_then (CONJUNCTS_THEN2 kall_tac (qspec_then `v` mp_tac)) >>
   (impl_tac >- (simp[is_pointer_preserving_op_def] >>
                  metis_tac[MEM_REVERSE, MEM])) >>
   strip_tac >>
-  gvs[mem_read_ops_def, mem_write_ops_def, AllCaseEqs()] >>
-  gvs[AllCaseEqs()] >>
-  qpat_x_assum `FILTER _ _ = _`
-    (mp_tac o AP_TERM ``REVERSE : operand list -> operand list``) >>
-  pure_rewrite_tac[GSYM FILTER_REVERSE] >>
-  asm_rewrite_tac[FILTER, REVERSE_DEF, CONS_11] >> simp[]
+  gvs[ptr_addr_only_def, mem_read_ops_def, mem_write_ops_def, AllCaseEqs(),
+      FILTER_REVERSE, FILTER_APPEND_DISTRIB] >>
+  FIRST [
+    qpat_x_assum `LENGTH _ = 2` mp_tac >> rpt IF_CASES_TAC >> simp[],
+    qpat_x_assum `FILTER _ _ = _`
+      (mp_tac o AP_TERM ``REVERSE : operand list -> operand list``) >>
+    pure_rewrite_tac[GSYM FILTER_REVERSE] >>
+    asm_rewrite_tac[FILTER, REVERSE_DEF, CONS_11] >> simp[]
+  ]
 QED
 
 Theorem fmp_stage_operand_back[local]:
@@ -87,7 +90,7 @@ Proof
     (strip_tac >> gvs[mem_read_ops_def, mem_write_ops_def]) >>
   `taint_ok fn tn inst s` by metis_tac[] >>
   `FDOM G SUBSET fn_pv P fn` by metis_tac[fmp_stage_prov_support] >>
-  `ptr_use_static_ok P (fn_pv P fn) inst` by
+  `ptr_use_static_o2_ok P (fn_pv P fn) inst` by
     metis_tac[fmp_static_use_retained, EVERY_MEM] >>
   `!v. szop = Var v ==> MEM (Var v) inst.inst_operands` by
     (rpt strip_tac >> Cases_on `inst.inst_opcode` >>

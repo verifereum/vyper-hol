@@ -9,7 +9,7 @@ val copies = ``[PARAM; ASSIGN; NOP; ASSERT; ASSERT_UNREACHABLE]``;
 
 Theorem fmp_copy_assert_operand[local]:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   taint_ok fn tn inst s /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
@@ -20,7 +20,7 @@ Proof
   strip_tac >>
   `op_prov G op = NONE /\ op_taint tn op = {}` by
     (Cases_on `op` >>
-     gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF, ptr_use_static_ok_def,
+     gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF, ptr_use_static_o2_ok_def, ptr_addr_only_def,
          mem_read_ops_def, mem_write_ops_def, is_pointer_preserving_op_def,
          taint_ok_def, MEM] >> metis_tac[]) >>
   `!v. op = Var v ==> ~retpc_var fn v` by
@@ -202,7 +202,7 @@ QED
 
 Theorem fmp_focus_copy_idle_step:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_o2_ok P (fn_pv P fn) inst /\
   taint_ok fn tn inst s /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
@@ -319,8 +319,8 @@ Proof
   `taint_ok fn tn inst s` by metis_tac[] >>
   `FDOM G SUBSET fn_pv P fn` by
     (drule fmp_stage_prov_support >> disch_then (qspec_then `P` mp_tac) >> simp[]) >>
-  `fn_static_ptr_ok P fn /\ inst.inst_opcode <> SETFMP` by fs[MEM, EVERY_MEM] >>
-  `ptr_use_static_ok P (fn_pv P fn) inst` by metis_tac[fmp_static_use_retained] >>
+  `fn_static_o2_ptr_ok P fn /\ inst.inst_opcode <> SETFMP` by fs[MEM, EVERY_MEM] >>
+  `ptr_use_static_o2_ok P (fn_pv P fn) inst` by metis_tac[fmp_static_use_retained] >>
   qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_focus_iff]) >>
   qpat_x_assum `fmp_focus_rel_at _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
