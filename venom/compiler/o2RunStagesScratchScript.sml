@@ -41,6 +41,7 @@ Ancestors
   loadElimMemoryRel loadElimPaddedNoncall loadElimPaddedCalls loadElimPaddedSimHelpers
   o2PtrInPlaceScratch o1ContractLowerDloadTaint[qualified]
   o2AssignElimCopyRun[qualified] o1ContractSue[qualified]
+  sccpDefs o1ContractSimplifyCfgSrcFrame[qualified] contextRawReachable[qualified]
 
 (* ===== Clause templates ===== *)
 
@@ -1337,18 +1338,6 @@ Theorem sccp_no_new_dalloca:
   ctx_pass_stage rpolicy (CFP_Simple VP_SCCP) view C C' ==>
   (ctx_has_dalloca C' ==> ctx_has_dalloca C) /\
   ctx_dload_count C' <= ctx_dload_count C
-Proof
-  cheat
-QED
-
-(* The per-pair step, in the form of ae_keep2_mem_carry.  t = s in ip_pair. *)
-Theorem sccp_ip_mem_carry:
-  ^sccp_in /\
-  frame_reachable F vs C stk PG G tn fn i s /\
-  ip_pair C' stk PG G tn fn i s stk' PG' G' tn' fn' i' t ==>
-  (raw_mem_ok C fn i s ==> raw_mem_ok C' fn' i' t) /\
-  (dload_offset_ok C fn i s ==> dload_offset_ok C' fn' i' t) /\
-  (dload_headroom_ok C fn i s ==> dload_headroom_ok C' fn' i' t)
 Proof
   cheat
 QED
@@ -3052,13 +3041,76 @@ Proof
   fs[EVERY_MEM] >> metis_tac[]
 QED
 
-(* Owed.  The certificate of ip_mem_carry for SCCP, the per-instruction
-   supplier of sccp_ip_mem_carry: an operand SCCP replaces is a variable at
-   a constant, and sccp_stage_tracked_bottom gives that constant the
-   variable's value in s; the third source is
-   frame_reachable_operand_defined, that the variable has a value in s. *)
+Triviality sccp_input_function_wf:
+  MEM j [5; 11; 19] /\ o1_ctx_shape_at ShapeO2 C /\
+  EVERY (o2_fn_row_djmp_inv j) C.ctx_functions ==>
+  EVERY (\fn. wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn) C.ctx_functions
+Proof
+  simp[o1_ctx_shape_at_def, EVERY_MEM] >> rpt strip_tac >>
+  qpat_x_assum `!f. MEM f _ ==> o1_fn_shape_at _ _ f` drule >>
+  qpat_x_assum `!f. MEM f _ ==> o2_fn_row_djmp_inv _ f` drule >>
+  fs[o1_fn_shape_at_def, o2_fn_row_djmp_inv_def, o2_fn_row_def]
+QED
+
+Triviality sccp_substitution_preserves_values:
+  sccp_values_agree vals s /\
+  (!v. MEM (Var v) ops ==> v IN FDOM s.vs_vars) ==>
+  LIST_REL (\op op'. eval_operand op' s = eval_operand op s /\
+                     (!w. op = Lit w ==> op' = Lit w))
+    ops (MAP (const_subst_op vals) ops)
+Proof
+  strip_tac >> simp[LIST_REL_MAP2] >> irule LIST_REL_refl >>
+  Cases >> simp[const_subst_op_def] >> rpt strip_tac >>
+  rename1 `MEM (Var v) ops` >> Cases_on `const_lookup vals v` >> simp[] >>
+  `?w. FLOOKUP s.vs_vars v = SOME w` by
+    metis_tac[finite_mapTheory.flookup_thm, optionTheory.NOT_NONE_SOME] >>
+  fs[sccp_values_agree_def, venomStateTheory.eval_operand_def,
+     venomStateTheory.lookup_var_def] >>
+  qpat_x_assum `!x w. FLOOKUP _ x = SOME w ==> _` (qspecl_then [`v`, `w`] mp_tac) >>
+  simp[sccp_value_agrees_def]
+QED
+
+(* SCCP's positional origin gives the operand list to relate. *)
 Theorem sccp_ip_mem_kept:
   ^sccp_in ==> ip_mem_kept vs C C'
 Proof
-  cheat
+  strip_tac >>
+  drule_all sccp_input_function_wf >> strip_tac >>
+  `EVERY wf_function C.ctx_functions` by (fs[EVERY_MEM] >> metis_tac[]) >>
+  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
+    fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  rw[ip_mem_kept_def] >>
+  `active_inst fn inst s` by
+    metis_tac[o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active] >>
+  drule_all (GEN_ALL frameRawProjectionTheory.frame_reachable_raw) >>
+  strip_tac >> drule_then assume_tac contextRawReachableTheory.raw_reachable_lookup >>
+  drule_all sccp_active_inst_origin >>
+  disch_then (DISJ_CASES_THEN2 SUBST1_TAC (DISJ_CASES_THEN2 ASSUME_TAC strip_assume_tac))
+  >- simp[LIST_REL_refl]
+  >- fs[] >>
+  simp[] >> disj2_tac >> irule sccp_substitution_preserves_values >>
+  drule_all sccp_stage_tracked_bottom >> simp[sccp_lattice_agrees_def] >>
+  rpt strip_tac >> irule frame_reachable_operand_defined >> metis_tac[]
+QED
+
+(* The per-pair step, in the form of ae_keep2_mem_carry.  t = s in ip_pair. *)
+Theorem sccp_ip_mem_carry:
+  ^sccp_in /\
+  frame_reachable F vs C stk PG G tn fn i s /\
+  ip_pair C' stk PG G tn fn i s stk' PG' G' tn' fn' i' t ==>
+  (raw_mem_ok C fn i s ==> raw_mem_ok C' fn' i' t) /\
+  (dload_offset_ok C fn i s ==> dload_offset_ok C' fn' i' t) /\
+  (dload_headroom_ok C fn i s ==> dload_headroom_ok C' fn' i' t)
+Proof
+  strip_tac >>
+  `ip_mem_kept vs C C'` by metis_tac[sccp_ip_mem_kept] >>
+  `EVERY (\fn. wf_ssa fn) C.ctx_functions` by
+    (drule_all sccp_input_function_wf >> simp[EVERY_MEM] >> metis_tac[]) >>
+  `?lo. fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs` by
+    metis_tac[src_inv_of_def] >>
+  pop_assum strip_assume_tac >>
+  `mem_check_exempt fn i s ==> mem_check_exempt fn' i' t` by
+    metis_tac[sccp_mem_exempt_kept] >>
+  drule_then strip_assume_tac sccp_no_new_dalloca >>
+  metis_tac[ip_mem_carry]
 QED

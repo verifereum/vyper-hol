@@ -41,7 +41,7 @@ Ancestors
   frameRawProjection contextRawReachable decodeStopReach dftGasToListReachBoundary
   o1ContractSimplifyCfgSrcFrame o2RunAssignElimCarry contextActiveInstProps
   unitTransformDefs codegenRel dretDesugarDefs
-  passSharedDefs venomFnInstsProofs
+  passSharedDefs venomFnInstsProofs o1PassLift[qualified] sccpCorrectnessProofs
 
 Theorem af_o2_positions:
   EL 3 o2_fn_passes = CFP_Simple VP_AffineFolding /\
@@ -668,6 +668,45 @@ Proof
   fs[ctx_same_layout_def, LIST_REL_EL_EQN, o1_ctx_shape_at_def, EVERY_MEM,
      o1_fn_shape_at_def] >>
   metis_tac[sccp_function_same_layout, EL_MEM]
+QED
+
+Theorem sccp_active_inst_origin:
+  ctx_pass_stage rpolicy (CFP_Simple VP_SCCP) view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\
+  lookup_function fn.fn_name C.ctx_functions = SOME fn /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  active_inst fn i s /\ active_inst fn' i' s ==>
+  i' = i \/ MEM i'.inst_opcode [JMP; NOP] \/
+  (i.inst_opcode <> PHI /\
+   i' = i with inst_operands := MAP (const_subst_op
+      (df_at sccp_bottom (sccp_df_analyze fn) s.vs_current_bb s.vs_inst_idx).sl_vals)
+      i.inst_operands)
+Proof
+  strip_tac >>
+  drule_then strip_assume_tac sccp_stage_functions >>
+  `sccp_function fn = SOME fn'` by
+    (drule o1PassLiftTheory.list_rel_lookup_function >>
+     impl_tac >- metis_tac[sccp_function_fn_name] >>
+     disch_then (qspec_then `fn.fn_name` mp_tac) >> simp[]) >>
+  `MEM fn C.ctx_functions` by metis_tac[lookup_function_MEM] >>
+  `fn_inst_wf fn /\ ALL_DISTINCT (fn_labels fn)` by
+    (fs[o1_ctx_shape_at_def, EVERY_MEM] >>
+     first_x_assum drule >> simp[o1_fn_shape_at_def, wf_function_def]) >>
+  `?bb. MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb /\
+        s.vs_inst_idx < LENGTH bb.bb_instructions /\
+        i' = sccp_rewrite fn bb s.vs_inst_idx (EL s.vs_inst_idx bb.bb_instructions)` by
+    (drule_then assume_tac sccp_block_image >>
+     qpat_x_assum `active_inst fn' i' s` mp_tac >>
+     simp[active_inst_def, MEM_MAP, PULL_EXISTS] >>
+     rpt strip_tac >> gvs[EL_MAPi] >> metis_tac[]) >>
+  `active_inst fn (EL s.vs_inst_idx bb.bb_instructions) s` by
+    (simp[active_inst_def] >> metis_tac[]) >>
+  `EL s.vs_inst_idx bb.bb_instructions = i` by
+    metis_tac[active_inst_lookup_distinct, optionTheory.SOME_11] >>
+  `MEM i (fn_insts fn)` by metis_tac[MEM_fn_insts, EL_MEM] >>
+  drule_all sccp_rewrite_form >>
+  disch_then (qspecl_then [`s.vs_inst_idx`, `bb`] strip_assume_tac) >>
+  Cases_on `i.inst_opcode = PHI` >> gvs[mk_nop_inst_def]
 QED
 
 (* Owed (design item 6).  A tainted operand of a reached instruction is
