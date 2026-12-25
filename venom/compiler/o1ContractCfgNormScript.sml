@@ -1959,7 +1959,7 @@ Finalise supply_iter_fuel[local]
 
 (* A normalized function needs at most 2 ** b times the fuel, for any b
    bounding its block count. *)
-Theorem cfg_norm_function_supply_fuel[local]:
+Theorem cfg_norm_function_supply_fuel:
   wf_ssa fn /\ fn_inst_wf fn /\ wf_function fn /\ first_block_no_preds fn /\
   EVERY terminator_labels_ok (fn_insts fn) /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
