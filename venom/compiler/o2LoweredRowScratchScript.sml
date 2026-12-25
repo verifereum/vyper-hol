@@ -28,7 +28,7 @@ Ancestors
   o2LateSccp sccpCorrectnessProofs sccpDefs
   assignElimDefs assignElimStructure assignElimReach assignElimStep passSharedDefs
   stateEquivProps o2AssignElimWindow venomInstructionLookup o2UnitShapeProps
-  codegenRel venomWfProps o2Keep2Access o2RunAssignElimCarry execEquivParamProps
+  o1MakeSsaParams codegenRel venomWfProps o2Keep2Access o2RunAssignElimCarry execEquivParamProps
 
 (* ===== The rows, spelt over landed definitions ===== *)
 
@@ -328,12 +328,16 @@ fun le_sites_where ok X f st = ``
 (* The run-free premises, common to the filtered row and its two readings.
    - bound labels: a deleted instruction with an unbound label stops only the
      input's run;
+   - 39, MakeSSA: every parameter the function reads is in range.  At a callee
+     frame from the arity conjunct of o2_stretch_lowered_row; the entry function
+     has no parameters, by its shape;
    - 43, MemMerge: no DLOAD, a hypothesis of the stage, and spill_gap. *)
 val mid_side = [``39 <= p``, ``p <= 55n``, forms ``p - 1n`` ``p:num``, ``
   fn_entry_state (^form (p - 1) g) s /\
   LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) /\
   ctx_labels_bound (stretch_ctx C ^form (p - 1) g) s.vs_labels /\
   (^(distinct_labels ``stretch_ctx C ^form (p - 1) g``)) /\
+  (p = 39 ==> make_ssa_params_in_range (^form 38 g) s) /\
   (p = 43 ==>
      EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
        (fn_insts (^form 42 g)) /\
@@ -3203,7 +3207,11 @@ QED
 
 (* What the walk and the initial state give the stretch; then the walk's rows at
    56, the layout at 55, no DLOAD at 42, and last the site fact at
-   LoadElimination's and CSE's inputs. *)
+   LoadElimination's and CSE's inputs.
+   The arity at 38 is for position 39.  Its giver is
+   fmp_stage_output_invoke_param_arity (o2StretchStageFold, admitted), over the
+   stage from 37 to 38; the step hypothesis at 38 here has neither that stage's
+   walk view nor fmp_free_ctx and the shape at 37. *)
 val stretch = ``
   ALL_DISTINCT names /\ (!n. MEM n names <=> MEM n (ctx_fn_names C)) /\
   (!p g. 37 <= p /\ p <= 56 /\ MEM g (ctx_fn_names C) ==> (form p g).fn_name = g) /\
@@ -3243,6 +3251,7 @@ val stretch = ``
      "code_end" IN FDOM L /\
      (!ds. MEM ds (sections:data_section list) ==> ds.ds_label IN FDOM L) ==>
      ctx_labels_bound (stretch_ctx C form p g) L) /\
+  ctx_invoke_param_arity_ok (all_at C form 38) /\
   o2_late_ptr_row (all_at C form 38) /\
   "code_end" IN FDOM vs'.vs_labels /\
   (!ds. MEM ds sections ==> ds.ds_label IN FDOM vs'.vs_labels) /\
