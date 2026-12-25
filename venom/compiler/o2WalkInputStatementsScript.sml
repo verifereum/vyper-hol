@@ -638,7 +638,8 @@ Theorem o1_value_label_sites[local]:
   MEM (Label l) inst.inst_operands /\ (l = "code_end" \/ l = "runtime_begin")
 Proof
   Cases_on `inst.inst_opcode` >>
-  simp[label_positions_ok_def, inst_value_operands_def] >> strip_tac >>
+  simp[inst_value_operands_def] >>
+  simp[label_positions_ok_def] >> strip_tac >>
   gvs[CasePreds ["list", "operand"], EVERY_MEM, is_label_operand_def] >>
   res_tac >> gvs[is_label_operand_def] >>
   Cases_on `inst.inst_operands` >>
