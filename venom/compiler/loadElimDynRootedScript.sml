@@ -381,7 +381,7 @@ Proof
   res_tac >> fs[LESS_OR_EQ]
 QED
 
-Theorem le_dyn_step_vars_unchanged[local]:
+Theorem le_dyn_step_vars_unchanged:
   ~MEM v i.inst_outputs ==>
   FLOOKUP (gen_step i s R).re_vars v = FLOOKUP R.re_vars v
 Proof
