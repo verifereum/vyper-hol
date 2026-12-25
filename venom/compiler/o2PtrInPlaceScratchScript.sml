@@ -1235,6 +1235,24 @@ Proof
   qexistsl_tac [`G`, `tn`] >> simp[]
 QED
 
+(* af_ghost_stack with the pointer discipline asked before the n-th reading
+   only, at a state before it.  The original is this one past the last
+   reading. *)
+Theorem af_ghost_stack_upto[local]:
+  !guard vs C stk PG G tn fn inst s.
+    frame_reachable_while F guard vs C stk PG G tn fn inst s ==>
+    guard = (\G tn fn i s. ~decode_stop G tn fn s) /\
+    ptr_run_where (gas_cut n vs) F lo C vs /\ gas_cut n vs s /\
+    EVERY (\fn. wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn) C.ctx_functions ==>
+    MEM fn C.ctx_functions /\ fn_boundary fn (af_ghost_fact fn G tn) s /\
+    EVERY (\f. MEM f.cf_fn C.ctx_functions /\
+      active_inst f.cf_fn f.cf_inst f.cf_state /\ f.cf_inst.inst_opcode = INVOKE /\
+      fn_boundary f.cf_fn
+        (af_ghost_fact f.cf_fn f.cf_prov (entry_taint with t_var := f.cf_tvar)) f.cf_state) stk
+Proof
+  cheat
+QED
+
 Theorem af_ghost_stack[local]:
   !guard vs C stk PG G tn fn inst s.
     frame_reachable_while F guard vs C stk PG G tn fn inst s ==>
@@ -1299,6 +1317,22 @@ Proof
   `~MEM f.cf_inst.inst_opcode [ADD;SUB;ASSIGN]` by simp[] >>
   drule_all af_other_output_record >>
   simp[vi_base_def,op_prov_def,op_taint_def]
+QED
+
+Theorem af_run_fact_upto:
+  EVERY (\fn. wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn) C.ctx_functions /\
+  ptr_run_where (gas_cut n vs) F lo C vs /\ gas_cut n vs s /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s ==>
+  boundary_state fn
+    (\v s. !vi. ALOOKUP (af_compute_fn_var_info fn) v = SOME vi ==>
+       vi_sound vi v s /\
+       op_prov G (Var v) =
+         (case vi_base vi of NONE => NONE | SOME b => op_prov G b) /\
+       op_taint tn (Var v) =
+         (case vi_base vi of NONE => {} | SOME b => op_taint tn b)) s
+Proof
+  cheat
 QED
 
 (* The value and ghost invariants meet at the SSA boundary. The ghost step
@@ -1391,6 +1425,23 @@ Proof
     metis_tac[] >>
   qpat_x_assum `!b. lookup_block _ _ = SOME b ==> boundary_pred _ b _ _` drule >> strip_tac >>
   drule_all af_available_fact >> simp[]
+QED
+
+Theorem af_rewrite_ghosts_upto[local]:
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (\fn. wf_ssa fn) C.ctx_functions /\
+  ptr_run_where (gas_cut n vs) F lo C vs /\ gas_cut n vs s /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn i s /\ taint_ok fn tn i s /\
+  af_rewrite_inst (dfg_build_function fn) (af_compute_fn_var_info fn) i = SOME x ==>
+  ?a b l out.
+    i.inst_outputs = [out] /\ x.inst_outputs = [out] /\
+    (i.inst_opcode = ADD /\ (i.inst_operands = [a; Lit l] \/ i.inst_operands = [Lit l; a]) \/
+     i.inst_opcode = SUB /\ i.inst_operands = [a; Lit l]) /\
+    (x.inst_opcode = ASSIGN /\ x.inst_operands = [b] \/
+     x.inst_opcode = ADD /\ ?k. x.inst_operands = [Lit k; b]) /\
+    op_prov G a = op_prov G b /\ op_taint tn b = {}
+Proof
+  cheat
 QED
 
 Theorem af_rewrite_ghosts[local]:
@@ -1588,6 +1639,23 @@ Proof
   simp[in_revert_forward_def, af_transform_function_def, ir_function_accfupds,
        lookup_block_map, af_transform_block_label, optionTheory.OPTION_MAP_EQ_SOME] >>
   simp[revert_forward_at_def] >> metis_tac[af_revert_forward_pair]
+QED
+
+(* The pointer clause of af_cut_pair's first conjunct, at one source state
+   before the cut. *)
+Theorem af_ptr_state_ok_pair_upto:
+  ctx_pass_stage rpolicy (CFP_Simple VP_AffineFolding) view C C' /\
+  EVERY (\fn. wf_ssa fn) C.ctx_functions /\
+  dead_wf D /\ o1_ctx_shape_at ShapeO2 C /\ o1_run_state_ok vs /\
+  o2_safe_cut D lo n C vs /\ gas_cut n vs s /\
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  active_inst fn' inst' s /\
+  ptr_state_ok lo G tn fn inst s ==>
+  ptr_state_ok lo G tn fn' inst' s
+Proof
+  cheat
 QED
 
 (* Owed.  The rewritten instruction is an ASSIGN, whose access and taint
