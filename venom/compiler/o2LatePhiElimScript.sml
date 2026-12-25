@@ -60,6 +60,40 @@ Proof
   metis_tac[get_origins_pointer_mutual]
 QED
 
+(* The way back: through a copy region the pointer closure is entered only at
+   the region's one exit.  No variable of the region is a root, since the
+   closure holds its roots.  Nearest landed pieces: ptr_derived_least and
+   copy_region_inst_inputs. *)
+Theorem copy_region_pointer_derived_exit:
+  wf_ssa fn /\ fn_inst_wf fn /\ FINITE R /\ DISJOINT region R /\
+  copy_region fn region {v} /\
+  w IN region /\ w IN pointer_derived_vars fn R ==>
+  v IN pointer_derived_vars fn R
+Proof
+  cheat
+QED
+
+(* A converted PHI's output is pointer-derived only if its origin is.  Giver of
+   the root clause: the roots are outputs of ALLOCA, DALLOCA and PARAM, and
+   wf_ssa gives a variable one defining instruction. *)
+Theorem phi_single_origin_pointer_derived:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ FINITE R /\
+  (!i u.
+     MEM i (fn_insts fn) /\ MEM u i.inst_outputs /\
+     (i.inst_opcode = PHI \/ i.inst_opcode = ASSIGN) ==>
+     u NOTIN R) /\
+  MEM i (fn_insts fn) /\ i.inst_outputs = [w] /\
+  phi_single_origin (dfg_build_function fn) i = SOME v /\
+  w IN pointer_derived_vars fn R ==>
+  v IN pointer_derived_vars fn R
+Proof
+  strip_tac >> drule_all phi_single_origin_copy_region >>
+  disch_then (qx_choose_then `out` (qx_choose_then `region` strip_assume_tac)) >>
+  `DISJOINT region R` by
+    (fs[copy_region_def, IN_DISJOINT] >> metis_tac[MEM]) >>
+  gvs[] >> metis_tac[copy_region_pointer_derived_exit]
+QED
+
 Theorem phi_elim_late_ptr_row_fn:
   affine_pointer_ops fn (o2_roots P fn) /\ non_mem_addr_ok fn (o2_roots P fn) /\
   non_ptr_store_ok fn (o2_roots P fn) ==>
