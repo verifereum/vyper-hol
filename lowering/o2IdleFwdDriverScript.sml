@@ -1,14 +1,12 @@
 (*
- * Scratch statements: the O2 driver texts for a guarded run.  STATED, NOT
- * PROVED: every Theorem here ends in `cheat`.
- *
- * Every text is written out here; none reads an ordinary-run text.  Positions
+ * O2 driver texts for a guarded run. Positions
  * count in o2_fn_passes: stages 0 to 60, and the CREATE is reached at DFT's
  * input, stage 58, written LENGTH o2_fn_passes - 2.
  *)
 Theory o2IdleFwdDriver
 Ancestors
   o2IdleFwdTexts o2CompileEntry o2PolicySpec
+  o2DriverOwedRows[qualified] o2PipelineStatements[qualified]
   e2eModsDefs e2eDefs e2eEntry compileUnit vyperCompiler vyperTypeContract
   sourceUnitExecutionMods immSectionDead gasSummary staticWriteExit
   callTrace frameOutcome vfmExecution
@@ -184,7 +182,9 @@ Theorem o2_run_venom_pipeline_run_bounded_idle_fwd:
          terminates (run_context fuel unit.cu_context vs_in)) ==>
       venom_run_bounded fuel' M out.po_unit.cu_context vs_out
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule_then assume_tac run_venom_pipeline_idle_fwd_same >>
+  drule_all o2PipelineStatementsTheory.o2_run_venom_pipeline_run_bounded >> simp[]
 QED
 
 (* ===== The driver at a static entry ===== *)
@@ -358,14 +358,18 @@ val output_hyps = ``
 Theorem o2_output_shape_idle_fwd:
   ^(gen_all ``^output_hyps ==> o1_ctx_shape_at ShapeO2 out.po_unit.cu_context``)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule_then assume_tac run_venom_pipeline_idle_fwd_same >>
+  drule_all o2DriverOwedRowsTheory.o2_output_shape >> simp[]
 QED
 
 Theorem o2_output_data_refs_ok_idle_fwd:
   ^(gen_all ``^output_hyps ==>
               unit_labels_wf out.po_unit /\ unit_data_refs_ok out.po_unit``)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule_then assume_tac run_venom_pipeline_idle_fwd_same >>
+  drule_all o2DriverOwedRowsTheory.o2_output_data_refs_ok >> simp[]
 QED
 
 (* ===== What the walk reads from the tests ===== *)
