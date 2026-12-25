@@ -1286,6 +1286,17 @@ Proof
   cheat
 QED
 
+(* The taint conjunct of rta_run_stage's src_inv_of, on its hypotheses.
+   Route: taint_within_observation_transport, as ae_keep2_taint_within. *)
+Theorem rta_taint_within:
+  ctx_pass_stage rpolicy (CFP_Simple VP_RevertToAssert) view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv 21) C.ctx_functions /\
+  dead_wf D /\ ^any_static /\ src_inv_of retaint o2_ptr_ok D C vs ==>
+  taint_within retaint D C' vs
+Proof
+  cheat
+QED
+
 (* RevertToAssert at position 22, every function, INVOKE included.
    - fresh names: the stage step's supply (the dispatcher runs the
      supply-threaded rta_transform_insts_supply);
@@ -2903,7 +2914,8 @@ QED
 
 (* The class members: each from pass_data_refs_ok_class and its four
    parts for that pass.  AssignElimination's value part uses that the O2
-   shape has no label-valued ASSIGN. *)
+   shape has no label-valued ASSIGN.  RevertToAssert's is landed,
+   o2PassLabelRefsTheory.rta_data_refs_ok. *)
 Theorem make_ssa_data_refs_ok:
   pass_data_refs_ok rpolicy (CFP_Simple VP_MakeSSA)
 Proof
@@ -2942,12 +2954,6 @@ QED
 
 Theorem le_data_refs_ok:
   pass_data_refs_ok rpolicy (CFP_Simple VP_LoadElimination)
-Proof
-  cheat
-QED
-
-Theorem rta_data_refs_ok:
-  pass_data_refs_ok rpolicy (CFP_Simple VP_RevertToAssert)
 Proof
   cheat
 QED
