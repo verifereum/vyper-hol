@@ -2789,7 +2789,7 @@ Proof
   Induct >> rw[lookup_function_def, FIND_thm] >> gvs[lookup_function_def]
 QED
 
-Theorem lookup_stretch_self[local]:
+Theorem lookup_stretch_self:
   (!k. MEM k (ctx_fn_names C) ==> (form 56 k).fn_name = k) /\
   MEM g (ctx_fn_names C) /\ (form p g).fn_name = g ==>
   lookup_function g (stretch_ctx C form p g).ctx_functions = SOME (form p g)
