@@ -1008,13 +1008,106 @@ Proof
     boundary_pred_exit)) >> fs[]
 QED
 
-(* Owed.  af_local_fact along a run, with two ghost clauses beside the value:
-   a variable has the provenance and the taint of its recorded base, and a
-   variable recorded as a constant has neither.  boundary_state is the
-   landed invariant with Q := the three clauses at the point's own ghosts.
-   The taint clause needs its operand untainted where ADD or SUB defines the
-   variable.  taint_ok gives that at a reached point that is not a decode
-   stop, so the run is the guarded one that ptr_run_ok speaks of. *)
+Theorem af_ghost_fact_tvar[local]:
+  tn.t_var = tt.t_var ==> af_ghost_fact fn G tn = af_ghost_fact fn G tt
+Proof
+  `!a. tn.t_var = tt.t_var ==> op_taint tn a = op_taint tt a` by
+    (Cases >> simp[op_taint_def]) >>
+  simp[FUN_EQ_THM] >> metis_tac[]
+QED
+
+Theorem af_ghost_fact_empty[local]:
+  tn.t_var = FEMPTY ==> af_ghost_fact fn FEMPTY tn v
+Proof
+  `!a. op_prov FEMPTY a = NONE /\ (tn.t_var = FEMPTY ==> op_taint tn a = {})` by
+    (Cases >> simp[op_prov_def, op_taint_def]) >>
+  rpt strip_tac >> Cases_on `vi_base vi` >> simp[]
+QED
+
+Theorem af_fn_boundary_ghost_next[local]:
+  wf_ssa fn /\ wf_function fn /\ active_inst fn i s /\
+  t.vs_current_bb = s.vs_current_bb /\ t.vs_inst_idx = SUC s.vs_inst_idx /\
+  (!v. ~MEM v i.inst_outputs ==>
+      op_prov H (Var v) = op_prov G (Var v) /\
+      op_taint tt (Var v) = op_taint tn (Var v)) /\
+  (!v. MEM v i.inst_outputs ==> af_ghost_fact fn H tt v) /\
+  fn_boundary fn (af_ghost_fact fn G tn) s ==>
+  fn_boundary fn (af_ghost_fact fn H tt) t
+Proof
+  rw[fn_boundary_def, active_inst_def] >>
+  `bb = bb'` by metis_tac[lookup_block_label,lookup_block_MEM,same_label_same_block] >>
+  irule af_boundary_ghost_next >> fs[] >>
+  qexistsl_tac [`G`, `tn`] >> simp[]
+QED
+
+Theorem af_ghost_stack[local]:
+  !guard vs C stk PG G tn fn inst s.
+    frame_reachable_while F guard vs C stk PG G tn fn inst s ==>
+    guard = (\G tn fn i s. ~decode_stop G tn fn s) /\ ptr_run_ok F lo C vs /\
+    EVERY (\fn. wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn) C.ctx_functions ==>
+    MEM fn C.ctx_functions /\ fn_boundary fn (af_ghost_fact fn G tn) s /\
+    EVERY (\f. MEM f.cf_fn C.ctx_functions /\
+      active_inst f.cf_fn f.cf_inst f.cf_state /\ f.cf_inst.inst_opcode = INVOKE /\
+      fn_boundary f.cf_fn
+        (af_ghost_fact f.cf_fn f.cf_prov (entry_taint with t_var := f.cf_tvar)) f.cf_state) stk
+Proof
+  ho_match_mp_tac frame_reachable_while_strongind >> rpt conj_tac >>
+  rpt gen_tac >> strip_tac >> simp[EVERY_MEM] >> strip_tac >> fs[EVERY_MEM]
+  >- (`!v. af_ghost_fact fn FEMPTY entry_taint v` by
+        (gen_tac >> mp_tac (Q.INST [`tn` |-> `entry_taint`] af_ghost_fact_empty) >>
+         simp[entry_taint_def]) >>
+      drule lookup_function_MEM >> simp[fn_boundary_def,boundary_pred_def,
+        dom_pred_def,prefix_pred_def])
+  >- (res_tac >> simp[] >>
+      `s'.vs_current_bb = s.vs_current_bb` by metis_tac[step_preserves_control_flow] >>
+      irule af_fn_boundary_ghost_next >> simp[] >>
+      qexistsl_tac [`G`, `inst`, `s`, `tn`] >>
+      simp[af_step_ghost_lookup] >> gen_tac >> disch_tac >>
+      `taint_ok fn tn inst s` by
+        (fs[ptr_run_ok_def,ptr_state_ok_def] >> metis_tac[]) >>
+      mp_tac (Q.INST [`i` |-> `inst`, `t` |-> `s'`] af_output_ghost) >>
+      impl_tac >-
+        (`MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
+         simp[] >> gen_tac >> disch_tac >>
+         `inst.inst_opcode <> PHI` by metis_tac[step_inst_ok_imp_not_phi] >>
+         fs[active_inst_def,fn_boundary_def] >>
+         `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by
+           metis_tac[wf_lookup_block] >>
+         qpat_x_assum `!bb. _ = SOME bb ==> _` drule >> strip_tac >>
+         mp_tac (BETA_RULE (Q.INST [`P` |-> `af_ghost_fact fn G tn`,
+             `n` |-> `s.vs_inst_idx`, `v` |-> `u`] boundary_pred_operand)) >> simp[]) >>
+      simp[])
+  >- (res_tac >> simp[] >>
+      `boundary_state fn
+         (\v s. !vi. ALOOKUP (af_compute_fn_var_info fn) v = SOME vi ==> vi_sound vi v s) s` by
+        (drule af_boundary_value_stack >> simp[EVERY_MEM]) >>
+      fs[boundary_state_def] >> irule af_boundary_ghost_jump >> simp[] >>
+      qexistsl_tac [`C`, `fuel`, `inst`, `s`] >> simp[])
+  >- (res_tac >> simp[] >>
+      `!v. af_ghost_fact fn' FEMPTY (tn with t_var := FEMPTY) v` by
+        (gen_tac >> mp_tac (Q.INST [`fn` |-> `fn'`,
+           `tn` |-> `tn with t_var := FEMPTY`] af_ghost_fact_empty) >> simp[]) >>
+      `af_ghost_fact fn G (entry_taint with t_var := tn.t_var) = af_ghost_fact fn G tn` by
+        (mp_tac (Q.INST [`tn` |-> `entry_taint with t_var := tn.t_var`,
+                       `tt` |-> `tn`] af_ghost_fact_tvar) >> simp[]) >>
+      pop_assum (fn th => REWRITE_TAC [th]) >>
+      drule lookup_function_MEM >> simp[fn_boundary_def, boundary_pred_def,
+        dom_pred_def, prefix_pred_def])
+  >> res_tac >> simp[] >>
+  `s'.vs_current_bb = f.cf_state.vs_current_bb` by metis_tac[return_binding_current_bb] >>
+  irule af_fn_boundary_ghost_next >> simp[] >>
+  qexistsl_tac [`f.cf_prov`, `f.cf_inst`, `f.cf_state`,
+                `entry_taint with t_var := f.cf_tvar`] >>
+  simp[op_prov_def,op_taint_def,FLOOKUP_DRESTRICT] >>
+  rpt strip_tac >>
+  `MEM f.cf_inst (fn_insts f.cf_fn)` by metis_tac[active_inst_mem_fn_insts] >>
+  `~MEM f.cf_inst.inst_opcode [ADD;SUB;ASSIGN]` by simp[] >>
+  drule_all af_other_output_record >>
+  simp[vi_base_def,op_prov_def,op_taint_def]
+QED
+
+(* The value and ghost invariants meet at the SSA boundary. The ghost step
+   for ADD and SUB uses taint_ok at the step's source. *)
 Theorem af_run_fact:
   EVERY (\fn. wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn) C.ctx_functions /\
   ptr_run_ok F lo C vs /\
@@ -1028,7 +1121,11 @@ Theorem af_run_fact:
        op_taint tn (Var v) =
          (case vi_base vi of NONE => {} | SOME b => op_taint tn b)) s
 Proof
-  cheat
+  strip_tac >>
+  drule af_boundary_value_stack >> simp[] >> strip_tac >>
+  qpat_x_assum `frame_reachable_while _ _ _ _ _ _ _ _ _ _ _` (mp_tac o MATCH_MP af_ghost_stack) >>
+  simp[] >> strip_tac >>
+  fs[boundary_state_def,fn_boundary_avail] >> metis_tac[]
 QED
 
 Theorem af_rewrite_base[local]:
