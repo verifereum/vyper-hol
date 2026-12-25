@@ -12,6 +12,7 @@ Ancestors
   frameCfgBoundary[qualified] allocaFrontierBound[qualified] frameActivationSeparation[qualified]
   ctorDeployMemoryFrontier[qualified] allocaFrontierRoom[qualified] ctxLookupAgree[qualified]
   fcgPruning[qualified] functionInlinerOrigin[qualified] contextCodegenRel[qualified]
+  unitShapeDefs[qualified] firstRepeatPhi[qualified] functionInlinerPtrCheck[qualified]
   allocaBudgetProps[qualified] o1PassLift[qualified,ignore_grammar] o1CodeEndCfgRounds
   o1CodeEndCfgCollapse simplifyCfgControl simplifyCfgSimTools
   simplifyCfgShapeCore simplifyCfgStaticInterface simplifyCfgDefs[qualified,ignore_grammar]
@@ -394,22 +395,6 @@ Proof
   cheat
 QED
 
-(* The inliner's pointer judgment at the lowered unit, at the lowered map and
-   its own write-reaching positions, on each function's reachable part
-   (SimplifyCFG's output agrees with that part).  The per-k INVOKE statement
-   and the write-address lemma of the inliner judgment's package.
-   From the pieces above: the single roots by single_root_of_reassigned_sources
-   (no PHI and well-formed instructions from o2_lowered_shape_o2, the affine ops
-   from o2_lowered_fn_ptr_ok); at INVOKE, the decoding and right to left from
-   ptr_use_ok in fn_ptr_ok. *)
-Theorem o2_lowered_inline_ptr_ok:
-  !deploy mods exps rp runtime_bc unit layouts addr art.
-    ^lowering_premises ==>
-    inline_ptr_ok ^lowered_pmap ^lowered_w ^(reach_fns ``unit.cu_context``)
-Proof
-  cheat
-QED
-
 (* ===== Position 1: SimplifyCFG ===== *)
 
 (* The equality line's carry, over the shape; used at ShapeO1.
@@ -481,6 +466,105 @@ Theorem o2_lowered_shape_o2:
     ^lowering_premises ==> o1_ctx_shape_at ShapeO2 unit.cu_context
 Proof
   cheat
+QED
+
+Triviality lowered_param_outputs:
+  !xs. (!i. MEM i xs /\ i.inst_opcode = PARAM ==>
+         LENGTH i.inst_outputs = 1 /\
+         !v. MEM v i.inst_outputs ==>
+           LENGTH (FILTER (\j. MEM v j.inst_outputs) xs) <= 1) ==>
+    ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs)
+      (FILTER (\i. i.inst_opcode = PARAM) xs)))
+Proof
+  Induct >> simp[] >> gen_tac >> disch_tac >>
+  qpat_x_assum `_ ==> ALL_DISTINCT _` mp_tac >> impl_tac
+  >- (rpt gen_tac >> strip_tac >> first_x_assum (qspec_then `i` mp_tac) >>
+      simp[] >> strip_tac >> gen_tac >> strip_tac >> first_x_assum (qspec_then `v` mp_tac) >>
+      rw[] >> decide_tac) >>
+  Cases_on `h.inst_opcode = PARAM` >> simp[] >>
+  first_assum (qspec_then `h` mp_tac) >> simp[LENGTH_EQ_1] >>
+  strip_tac >> gvs[] >> rw[] >>
+  qpat_x_assum `!i. _` (qspec_then `h` mp_tac) >> simp[] >>
+  rewrite_tac[arithmeticTheory.ONE, arithmeticTheory.LESS_EQ_MONO, arithmeticTheory.LESS_EQ_0, LENGTH_NIL] >>
+  fs[FILTER_EQ_NIL, EVERY_MEM, MEM_FLAT, MEM_MAP, MEM_FILTER] >>
+  metis_tac[]
+QED
+
+(* The inliner's pointer judgment at the lowered unit, at the lowered map and
+   its own write-reaching positions, on each function's reachable part
+   (SimplifyCFG's output agrees with that part).  The per-k INVOKE statement
+   and the write-address lemma of the inliner judgment's package.
+   From the pieces above: the single roots by single_root_of_reassigned_sources
+   (no PHI and well-formed instructions from o2_lowered_shape_o2, the affine ops
+   from o2_lowered_fn_ptr_ok); at INVOKE, the decoding and right to left from
+   ptr_use_ok in fn_ptr_ok. *)
+Theorem o2_lowered_inline_ptr_ok:
+  !deploy mods exps rp runtime_bc unit layouts addr art.
+    ^lowering_premises ==>
+    inline_ptr_ok ^lowered_pmap ^lowered_w ^(reach_fns ``unit.cu_context``)
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule_all o2_lowered_shape_o2 >> drule_all o2_lowered_src_code >>
+  simp[o1_ctx_shape_at_def, EVERY_MEM] >> rpt strip_tac >>
+  simp[functionInlinerPtrCheckTheory.inline_ptr_ok_def, EVERY_MEM] >>
+  gen_tac >> disch_tac >>
+  `MEM func (^(reach_fns ``unit.cu_context``)).ctx_functions` by simp[] >>
+  drule_all o2_lowered_nonassign_outputs_single_def >> strip_tac >>
+  qpat_x_assum `MEM _ (_.ctx_functions)` mp_tac >>
+  simp[functionInlinerContractTheory.reachable_ctx_def, MEM_MAP, MEM_FILTER,
+       PULL_EXISTS] >> rpt gen_tac >> strip_tac >> gvs[] >>
+  rename1 `MEM f unit.cu_context.ctx_functions` >>
+  `fn_inst_wf f` by metis_tac[o1_fn_shape_at_def] >>
+  `!i. MEM i (fn_insts (reachable_fn f)) ==> i.inst_opcode <> PHI /\ inst_wf i` by
+    (gen_tac >> disch_tac >> drule unitShapeDefsTheory.reachable_fn_insts_mem >> strip_tac >>
+     `i'.inst_opcode <> PHI` by metis_tac[] >>
+     fs[unitShapeDefsTheory.reachable_inst_fields, fn_inst_wf_def, fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
+  conj_tac
+  >- (irule lowered_param_outputs >> rpt gen_tac >> strip_tac >>
+      conj_tac >- (
+        qpat_x_assum `!j. MEM j _ ==> _ /\ inst_wf j` drule >> simp[inst_wf_compute, inst_wf_exec_def]) >>
+      fs[firstRepeatPhiTheory.fn_nonassign_outputs_single_def_def] >>
+      qpat_x_assum `MEM i (fn_insts _)` mp_tac >>
+      fs[fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks_iff] >> strip_tac >> gen_tac >> strip_tac >> first_x_assum (qspecl_then [`bb`,`i`,`v`] mp_tac) >> simp[]) >>
+  `fn_ptr_ok ^lowered_pmap (reachable_fn f)` by
+    (irule o2_lowered_fn_ptr_ok >> metis_tac[]) >>
+  `MEM (reachable_fn f) (^(reach_fns ``unit.cu_context``)).ctx_functions` by
+    (simp[functionInlinerContractTheory.reachable_ctx_def, MEM_MAP, MEM_FILTER] >>
+     metis_tac[]) >>
+  gen_tac >> disch_tac >>
+  drule_all o2_lowered_param_reach >> strip_tac >>
+  fs[fn_ptr_ok_def] >>
+  `!v. (!w. v IN pointer_derived_vars (reachable_fn f) {w} /\
+     1 < LENGTH (FILTER (\i. MEM w i.inst_outputs) (fn_insts (reachable_fn f))) ==>
+     inline_ptr_single_root ^lowered_pmap (reachable_fn f) (Var w)) ==>
+     inline_ptr_single_root ^lowered_pmap (reachable_fn f) (Var v)` by
+    (rpt strip_tac >> irule single_root_of_reassigned_sources >>
+     simp[EVERY_MEM, fn_inst_wf_def] >>
+     metis_tac[fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks]) >>
+  conj_tac
+  >- (Cases_on `mem_write_ops inst` >> simp_tac (srw_ss()) [] >> rename1 `_ = SOME ops` >>
+      conj_tac >- (Cases_on `ops.iao_ofst`
+         >>~ [`ops.iao_ofst = Var _`] >- (first_x_assum irule >> rpt strip_tac >>
+            irule o2_lowered_write_address_sources >> simp[] >>
+            conj_tac >- (qexistsl [`addr`,`art`,`deploy`,`exps`,`layouts`,`mods`,`rp`,`runtime_bc`] >> simp[]) >>
+            qexistsl [`inst`,`ops`,`s`] >> simp[]) >>
+         simp[functionInlinerPtrCheckTheory.inline_ptr_single_root_def]) >>
+      qpat_x_assum `!x. SOME _ = SOME x ==> _` (qspec_then `ops` mp_tac) >> simp[] >> fs[functionInlinerContractTheory.reachable_ctx_def]) >>
+  strip_tac >>
+  `?nm args. decode_invoke inst = SOME (nm,args) /\
+     !k v. k < LENGTH args /\ EL k args = Var v /\ v IN fn_pv ^lowered_pmap (reachable_fn f) ==>
+           k IN ^lowered_pmap nm` by
+    (qpat_x_assum `!i. MEM i _ ==> _ \/ _` drule >> simp[ptr_use_ok_def] >> metis_tac[]) >>
+  simp[] >> gen_tac >> disch_tac >> conj_tac
+  >- (eq_tac >- (strip_tac >> drule_all (SIMP_RULE (srw_ss()) [] o2_lowered_pointer_argument_derived) >> simp[]) >> fs[] >> metis_tac[]) >>
+  strip_tac >> conj_tac
+  >- (drule_all (SIMP_RULE (srw_ss()) [] o2_lowered_pointer_argument_derived) >> strip_tac >>
+      asm_rewrite_tac[] >> first_x_assum irule >> rpt strip_tac >>
+      irule o2_lowered_write_argument_sources >> simp[] >>
+      conj_tac >- (qexistsl [`addr`,`art`,`deploy`,`exps`,`layouts`,`mods`,`rp`,`runtime_bc`] >> simp[]) >>
+      qexistsl [`args`,`inst`,`k`,`nm`,`v`] >> fs[functionInlinerContractTheory.reachable_ctx_def]) >>
+  qpat_x_assum `!nm args k. _ ==> inline_param_reach_ok _ _ _ _` (qspecl_then [`nm`,`args`,`k`] mp_tac) >>
+  fs[functionInlinerContractTheory.reachable_ctx_def]
 QED
 
 (* ===== The fold ===== *)
@@ -990,7 +1074,7 @@ Proof
      >- (irule simplifyCfgShapeCoreTheory.fn_shape_ok_scfg_shape >> first_assum ACCEPT_TAC)
      >- (irule simplify_cfg_fn_ok_no_phi >> simp[EVERY_MEM]) >>
      qpat_x_assum `!i. MEM i (fn_insts fn) ==> i.inst_opcode <> PHI` (qspec_then `inst` mp_tac) >>
-     simp[fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
+     simp[fn_insts_def, unitShapeDefsTheory.unitShapeDefsTheory.MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
   `EVERY no_dret u2.cu_context.ctx_functions` by
     (qpat_assum `EVERY (\fn. fn_ptr_ok _ fn /\ _) u2.cu_context.ctx_functions` mp_tac >>
      rpt (pop_assum (K ALL_TAC)) >>
