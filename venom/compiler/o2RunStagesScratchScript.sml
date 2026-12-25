@@ -1583,6 +1583,24 @@ Proof
   cheat
 QED
 
+(* The Error case of ae_fn_events, at the same fuel: ae_gas_kept with
+   gas_kept_events gives the events at the source's own fuel only when the
+   source run ends Halt or IntRet.  A copy dropped emits none; where the
+   source stops at it, the output's events after it are the extension. *)
+Theorem ae_fn_events_at_error:
+  MEM j [7; 13; 18; 20; 31; 34] /\
+  ctx_pass_stage rpolicy (CFP_Simple VP_AssignElimination) view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\
+  EVERY (o2_fn_row_djmp_inv j) C.ctx_functions ==>
+  LIST_REL (\fn fn'.
+      !ctx n s e. fn_entry_state fn s /\ run_blocks n ctx fn s = Error e ==>
+        ?extra.
+          gas_events_blocks n ctx fn' s = gas_events_blocks n ctx fn s ++ extra)
+    C.ctx_functions C'.ctx_functions
+Proof
+  cheat
+QED
+
 (* AssignElimination at positions 8, 14, 19, 21, 32, 35, same state.  Not
    a corollary of the landed gas-form ae_run_stage, which picks the
    source state existentially; it follows from the lemmas under it:
@@ -2770,10 +2788,12 @@ QED
    transform: a function at the walk's row and shape keeps the discipline.
    C is the pass's input context.  Suppliers: o1_fn_shape_at from
    o1_ctx_shape_at ShapeO2 C; the row from the walk's row family at j; the
-   transform's equation and the supply clause from fn_pass_step. *)
+   transform's equation and the supply clause from fn_pass_step; the pointer
+   row, at each of the 19 positions, from ptr_discipline_of in the walk stage's
+   src_inv_of F o2_ptr_ok D C vs, or from the same conjunct of o2_safe_cut. *)
 fun transform_keep js hyps result = ``
   MEM j ^js /\ o1_fn_shape_at ShapeO2 C fn /\ o2_fn_row_djmp_inv j fn /\
-  ^hyps /\ ^(nb ``^o2_restore_discipline fn``) ==>
+  (?P. o2_ptr_ok P fn) /\ ^hyps /\ ^(nb ``^o2_restore_discipline fn``) ==>
   ^(nb ``^o2_restore_discipline ^result``)``;
 
 (* SCCP rewrites each instruction at its own position in its own block.
@@ -2795,14 +2815,12 @@ Proof
   cheat
 QED
 
-(* SCCP at positions 6, 12 and 20.  Giver of the pointer clause: the walk's
-   pointer row at 5, 11 and 19.  ptr_defs_ok is no second hypothesis: the
+(* SCCP at positions 6, 12 and 20.  ptr_defs_ok is no second hypothesis: the
    row's wf_ssa (R8) gives it by ssa_form_implies_ptr_defs_ok (o2SccpPtr).
    The closing SETFMP is kept by sccp_setfmp_unchanged (o2SccpPtr), its
    position by sccp_function_block_positions. *)
 Theorem sccp_function_o2_restore_discipline:
-  ^(transform_keep ``[5; 11; 19]`` ``
-      (?P. o2_ptr_ok P fn) /\ sccpDefs$sccp_function fn = SOME fn'``
+  ^(transform_keep ``[5; 11; 19]`` ``sccpDefs$sccp_function fn = SOME fn'``
       ``fn':ir_function``)
 Proof
   cheat
@@ -2840,10 +2858,10 @@ Proof
   cheat
 QED
 
-(* Mem2Var at position 9.  The pointer clause is o2_safe_cut's at 8. *)
+(* Mem2Var at position 9. *)
 Theorem m2v_transform_function_o2_restore_discipline:
   ^(transform_keep ``[8]`` ``
-      ir_supply_covers_fn s fn /\ (?P. o2_ptr_ok P fn) /\
+      ir_supply_covers_fn s fn /\
       mem2varDefs$m2v_transform_function_supply s fn = SOME (fn',s')``
       ``fn':ir_function``)
 Proof
