@@ -10,7 +10,7 @@ val () = computeLib.upd_compset (computeLib.add_thms [set_byte_def])
 
 Theorem source_memory_read_ranges_table:
   MAP (\(opc,ops).
-    source_memory_read_ranges (instruction 0 opc ops []) (init_venom_state ""))
+    source_memory_read_ranges (instruction 0 opc ops [] NONE NONE) (init_venom_state ""))
     [(MLOAD,[Lit 64w]); (ILOAD,[Lit 96w]);
      (MCOPY,[Lit 128w; Lit 64w; Lit 7w]);
      (RETURN,[Lit 64w; Lit 7w]); (REVERT,[Lit 64w; Lit 7w]);
@@ -36,7 +36,7 @@ QED
    or aggregate INVOKE. No fallback range on undefined/malformed operands. *)
 Theorem source_memory_read_ranges_empty_table:
   MAP (\(opc,ops).
-    source_memory_read_ranges (instruction 0 opc ops []) (init_venom_state ""))
+    source_memory_read_ranges (instruction 0 opc ops [] NONE NONE) (init_venom_state ""))
     [(CALLDATACOPY,[Lit 64w; Lit 0w; Lit 7w]);
      (RETURNDATACOPY,[Lit 64w; Lit 0w; Lit 7w]);
      (CODECOPY,[Lit 64w; Lit 0w; Lit 7w]);
@@ -59,15 +59,15 @@ Proof
 QED
 
 Theorem source_memory_read_zero_and_boundaries:
-  source_memory_read_ranges (instruction 0 LOG [Lit 0w; Lit 0w; Lit 64w] [])
+  source_memory_read_ranges (instruction 0 LOG [Lit 0w; Lit 0w; Lit 64w] [] NONE NONE)
     (init_venom_state "") = [(64,0)] /\
-  ~source_memory_read_byte (instruction 0 LOG [Lit 0w; Lit 0w; Lit 64w] [])
+  ~source_memory_read_byte (instruction 0 LOG [Lit 0w; Lit 0w; Lit 64w] [] NONE NONE)
     (init_venom_state "") 64 /\
-  source_memory_read_byte (instruction 0 ILOAD [Lit 64w] ["x"])
+  source_memory_read_byte (instruction 0 ILOAD [Lit 64w] ["x"] NONE NONE)
     (init_venom_state "") 64 /\
-  source_memory_read_byte (instruction 0 ILOAD [Lit 64w] ["x"])
+  source_memory_read_byte (instruction 0 ILOAD [Lit 64w] ["x"] NONE NONE)
     (init_venom_state "") 95 /\
-  ~source_memory_read_byte (instruction 0 ILOAD [Lit 64w] ["x"])
+  ~source_memory_read_byte (instruction 0 ILOAD [Lit 64w] ["x"] NONE NONE)
     (init_venom_state "") 96
 Proof
   EVAL_TAC >> simp[byte_in_memory_range_def]
@@ -77,14 +77,14 @@ QED
    Writes advance a padded destination cursor; reads retain source offsets. *)
 Theorem DRET_range_table_unchanged:
   source_memory_read_ranges
-    (instruction 0 DRET [Lit 2w; Lit 99w; Lit 64w; Lit 7w; Lit 96w; Lit 0w; Lit 0w] [])
+    (instruction 0 DRET [Lit 2w; Lit 99w; Lit 64w; Lit 7w; Lit 96w; Lit 0w; Lit 0w] [] NONE NONE)
     (init_venom_state "") = [(64,7); (96,0)] /\
   source_memory_write_ranges
-    (instruction 0 DRET [Lit 2w; Lit 99w; Lit 64w; Lit 7w; Lit 96w; Lit 0w; Lit 0w] [])
+    (instruction 0 DRET [Lit 2w; Lit 99w; Lit 64w; Lit 7w; Lit 96w; Lit 0w; Lit 0w] [] NONE NONE)
     ((init_venom_state "") with vs_call_entry_fmp := 128w) = [(128,7); (160,0)] /\
-  source_memory_read_ranges (instruction 0 DRET [Lit 0w; Lit 0w] [])
+  source_memory_read_ranges (instruction 0 DRET [Lit 0w; Lit 0w] [] NONE NONE)
     (init_venom_state "") = [] /\
-  source_memory_read_ranges (instruction 0 DRET [Lit 1w; Var "missing"; Lit 7w; Lit 0w] [])
+  source_memory_read_ranges (instruction 0 DRET [Lit 1w; Var "missing"; Lit 7w; Lit 0w] [] NONE NONE)
     (init_venom_state "") = []
 Proof
   EVAL_TAC
@@ -93,7 +93,7 @@ QED
 (* Cross-check the physical LOG order against the source execution itself. *)
 Theorem LOG_reads_reversed_tail:
   step_inst_base
-    (instruction 0 LOG [Lit 2w; Lit 111w; Lit 222w; Lit 2w; Lit 1w] [])
+    (instruction 0 LOG [Lit 2w; Lit 111w; Lit 222w; Lit 2w; Lit 1w] [] NONE NONE)
     ((init_venom_state "") with vs_memory := [9w; 10w; 11w]) =
   OK ((init_venom_state "") with
     <| vs_memory := [9w; 10w; 11w];
@@ -104,7 +104,7 @@ Proof
 QED
 
 Theorem ILOAD_reads_byte_memory:
-  step_inst_base (instruction 0 ILOAD [Lit 0w] ["x"])
+  step_inst_base (instruction 0 ILOAD [Lit 0w] ["x"] NONE NONE)
     ((init_venom_state "") with
       <| vs_memory := REPLICATE 31 0w ++ [7w]; vs_immutables := FEMPTY |>) =
   OK (update_var "x" 7w ((init_venom_state "") with
@@ -124,7 +124,7 @@ QED
    declared return capacity rather than the actual short return length. *)
 Theorem source_memory_write_ranges_table_unchanged:
   MAP (\(opc,ops).
-    source_memory_write_ranges (instruction 0 opc ops []) (init_venom_state ""))
+    source_memory_write_ranges (instruction 0 opc ops [] NONE NONE) (init_venom_state ""))
     [(MSTORE,[Lit 128w; Lit 1w]); (MSTORE8,[Lit 128w; Lit 1w]);
      (ISTORE,[Lit 128w; Lit 1w]);
      (MCOPY,[Lit 128w; Lit 64w; Lit 7w]);

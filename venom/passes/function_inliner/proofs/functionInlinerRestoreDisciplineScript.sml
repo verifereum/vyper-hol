@@ -1083,7 +1083,7 @@ Proof
   qexistsl_tac [`l10'`, `l20'`, `l20`] >> simp[APPEND_ASSOC] >>
   conj_tac >-
     (qpat_x_assum `MAP _ _ = MAP _ l10'`
-      (mp_tac o AP_TERM (Term `LENGTH : (opcode # operand list # string list) list -> num`)) >>
+      (mp_tac o AP_TERM (Term `LENGTH : (opcode # operand list # string list # string option) list -> num`)) >>
      simp[]) >>
   strip_tac >> fs[rewrite_inline_insts_def]
 QED
@@ -2396,7 +2396,8 @@ Proof
   qabbrev_tac `prefix = LUPDATE (bb with bb_instructions := TAKE k bb.bb_instructions ++
       [<|inst_id := n; inst_opcode := JMP;
          inst_operands := [Label (case (clone_function p callee).fn_blocks of
-           [] => "" | eb::_ => eb.bb_label)]; inst_outputs := []|>])
+           [] => "" | eb::_ => eb.bb_label)]; inst_outputs := [];
+           inst_error_msg := NONE; inst_alloc_pin := NONE|>])
       b caller.fn_blocks` >>
   qabbrev_tac `suffix = <|bb_label := ret; bb_instructions := DROP (SUC k) bb.bb_instructions|>` >>
   `oEL b caller.fn_blocks = SOME bb /\ MEM bb caller.fn_blocks` by
@@ -3018,12 +3019,12 @@ Proof
     (simp[Abbr `xs`] >> PURE_REWRITE_TAC [GSYM MAP_APPEND, TAKE_DROP] >> REFL_TAC) >>
   fs[inline_da_clone_layout_def, rewrite_inline_insts_append, MAP_APPEND] >>
   `n <= LENGTH tb.bb_instructions` by
-    (qpat_x_assum `MAP _ tb.bb_instructions = _` (mp_tac o AP_TERM (Term `LENGTH : (opcode # operand list # string list) list -> num`)) >>
+    (qpat_x_assum `MAP _ tb.bb_instructions = _` (mp_tac o AP_TERM (Term `LENGTH : (opcode # operand list # string list # string option) list -> num`)) >>
      simp[]) >>
   simp[] >> conj_tac
   >- (strip_tac >>
       qpat_assum `MAP _ tb.bb_instructions = _`
-        (mp_tac o AP_TERM (Term `LENGTH : (opcode # operand list # string list) list -> num`)) >>
+        (mp_tac o AP_TERM (Term `LENGTH : (opcode # operand list # string list # string option) list -> num`)) >>
       simp[DROP_LENGTH_NIL, rewrite_inline_insts_def]) >>
   rpt strip_tac >>
   `inline_inst_fields (EL j tb.bb_instructions) =
@@ -3259,8 +3260,8 @@ Proof
   `inline_inst_fields (EL j tb.bb_instructions) = inline_inst_fields (EL j ys)` by
     (
      qpat_x_assum `MAP _ tb.bb_instructions = _`
-       (mp_tac o AP_TERM (Term `EL j : (opcode # operand list # string list) list ->
-         (opcode # operand list # string list)`)) >>
+       (mp_tac o AP_TERM (Term `EL j : (opcode # operand list # string list # string option) list ->
+         (opcode # operand list # string list # string option)`)) >>
      simp[EL_MAP]) >>
   `MEM (Var (STRCAT p x)) (EL j ys).inst_operands` by fs[inline_inst_fields_def] >>
   mp_tac (Q.INST [`v` |-> `STRCAT p x`] inl_restore_rewrite_read_position) >>

@@ -111,7 +111,7 @@ Resume ac_live_emission_contract[generated]:
        (mp_then (Pos hd) mp_tac ac_or_iszero_frame) >>
      disch_then (qspecl_then [`ov`,`zv`,`0w`,`w`] mp_tac) >> simp[]) >>
   `run_insts fuel ctx
-    [instruction oi OR [q;p] [ov]; instruction zi ISZERO [Var ov] [zv]] t =
+    [instruction oi OR [q;p] [ov] NONE NONE; instruction zi ISZERO [Var ov] [zv] NONE NONE] t =
     OK (update_var zv (bool_to_word (w = 0w)) (update_var ov (word_or 0w w) t))` by
     (qspecl_then [`fuel`,`ctx`,`t`,`q`,`p`,`w`,`0w`,`oi`,`ov`,`zi`,`zv`]
        mp_tac ac_or_iszero_prefix >>

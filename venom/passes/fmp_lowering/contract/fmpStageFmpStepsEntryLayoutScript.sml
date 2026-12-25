@@ -120,6 +120,7 @@ Proof
   `?iid w. init = mk_inst iid INITIAL_FMP [Lit w] [runner]` by
     (drule_all fmpEntryRootPhaseTheory.fmp_make_entry_roots_bound >>
      disch_then (qspec_then `0` strip_assume_tac) >>
+     drule_all fmpEntryRootPhaseTheory.fmp_make_entry_roots_metadata >> strip_tac >>
      qexistsl_tac [`init.inst_id`, `n2w bound`] >>
      simp[Once instruction_component_equality, mk_inst_def]) >>
   `fn_entry_label (strip_dalloca_restores fn) = SOME lbl` by simp[] >>

@@ -19,7 +19,8 @@ Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   `~is_param_opcode i.inst_opcode` by fs[is_param_opcode_def] >>
   qabbrev_tac `copies = MAPi (\q a. <|inst_id := 0; inst_opcode := ASSIGN;
-        inst_operands := [a]; inst_outputs := [EL q outs]|>) ops` >>
+        inst_operands := [a]; inst_outputs := [EL q outs];
+        inst_error_msg := NONE; inst_alloc_pin := NONE|>) ops` >>
   qabbrev_tac `jump = i with <|inst_opcode := JMP; inst_operands := [Label r]; inst_outputs := []|>` >>
   `FILTER (\a. ~is_label_op a) ops = ops` by simp[FILTER_EQ_ID] >>
   `FST (rewrite_inline_inst args outs r i n) = copies ++ [jump]` by
@@ -27,7 +28,7 @@ Proof
         TAKE_LENGTH_APPEND, FILTER_EQ_ID]) >>
   `LENGTH copies = LENGTH ops` by simp[Abbr`copies`] >>
   `k < LENGTH (DROP idx bb.bb_instructions)` by
-    (qpat_assum `MAP inline_inst_fields _ = _` (mp_tac o AP_TERM ``LENGTH: (opcode # operand list # string list) list -> num``) >>
+    (qpat_assum `MAP inline_inst_fields _ = _` (mp_tac o AP_TERM ``LENGTH: (opcode # operand list # string list # string option) list -> num``) >>
      simp[] >> decide_tac) >>
   `k < LENGTH (copies ++ [jump])` by simp[] >>
   `inline_inst_fields j = inline_inst_fields (EL k (copies ++ [jump]))` by
