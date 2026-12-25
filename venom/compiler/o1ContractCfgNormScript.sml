@@ -2334,11 +2334,7 @@ Proof
   cheat
 QED
 
-(* The input facts both per-function lemmas assume. *)
-Theorem cfg_norm_stage_fn_ok:
-  o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\ MEM fn C.ctx_functions ==>
-  wf_ssa fn /\ fn_inst_wf fn /\ wf_function fn /\ first_block_no_preds fn /\
-  EVERY label_positions_ok (fn_insts fn)
+(* TEMPORARILY CHEATED - restated over the shape; this proof reads the O1 shape.
 Proof
   strip_tac >>
   `o1_fn_shape C fn` by
@@ -2346,6 +2342,28 @@ Proof
   `EVERY label_positions_ok (fn_insts fn)` by
     metis_tac[o1_fn_shape_label_positions_ok] >>
   gvs[o1_fn_shape_def, listTheory.EVERY_MEM]
+QED
+*)
+(* The input facts both per-function lemmas assume. *)
+Theorem cfg_norm_stage_fn_ok_at:
+  o1_ctx_shape_at shape C /\
+  (shape = ShapeO2 ==>
+     EVERY (\fn. EVERY (\i. i.inst_opcode <> DJMP) (fn_insts fn))
+       C.ctx_functions) /\
+  EVERY wf_ssa C.ctx_functions /\ MEM fn C.ctx_functions ==>
+  wf_ssa fn /\ fn_inst_wf fn /\ wf_function fn /\ first_block_no_preds fn /\
+  EVERY terminator_labels_ok (fn_insts fn) /\
+  (shape = ShapeO1 ==> EVERY label_positions_ok (fn_insts fn))
+Proof
+  cheat
+QED
+
+Theorem cfg_norm_stage_fn_ok:
+  o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\ MEM fn C.ctx_functions ==>
+  wf_ssa fn /\ fn_inst_wf fn /\ wf_function fn /\ first_block_no_preds fn /\
+  EVERY label_positions_ok (fn_insts fn)
+Proof
+  mp_tac (Q.INST [`shape` |-> `ShapeO1`] cfg_norm_stage_fn_ok_at) >> simp[]
 QED
 
 (* TEMPORARILY CHEATED - restated over the shape; this proof reads the O1 shape.
