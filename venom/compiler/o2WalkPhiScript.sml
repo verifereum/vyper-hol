@@ -100,7 +100,7 @@ Proof
   metis_tac[phi_single_origin_retpc_to_output]
 QED
 
-Triviality phi_output_inst_map:
+Theorem phi_output_inst_map:
   wf_function fn /\ wf_ssa fn ==>
   !j. (MEM j (fn_insts (transform_function fn)) <=>
    ?i. MEM i (fn_insts fn) /\ j = transform_inst (dfg_build_function fn) i)
