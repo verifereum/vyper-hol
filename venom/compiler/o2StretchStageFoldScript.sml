@@ -1732,7 +1732,7 @@ QED
      dispatcher's lowering and its carry over the pre-walk stages;
    - a jump table: owed, the sparse-route row through 1 to 40;
    - `form k g = EL k` of g's chain is owed: a driver line.
-   No DLOAD at form 42: o2_no_dload_form_42 (o2GasTopConsumerScratch). *)
+   No DLOAD at form 42: o2_no_dload_form_42 (o2GasChain). *)
 
 Theorem o2_stretch_stage:
   ALL_DISTINCT names /\ (!n. MEM n names <=> MEM n (ctx_fn_names C)) /\

@@ -72,7 +72,7 @@ Proof
 QED
 
 (* Position 43.  MemMerge is read by name and premises only.  Giver of the
-   opcode premise: o2_no_dload_form_42 (o2GasTopConsumerScratch), from the row
+   opcode premise: o2_no_dload_form_42 (o2GasChain), from the row
    at 30 and the steps to 42 by o2_no_dload_memmerge_input. *)
 Theorem mm_dyn_sep_guard:
   fn_pass_step rpolicy (CFP_MemMerge F) observed sp f out /\
