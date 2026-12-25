@@ -75,9 +75,16 @@ Theorem fmp_codecopy_source_equal[local]:
   eval_operand (Var x) s = eval_operand (Var x) t
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
-  `FDOM G SUBSET fn_pv P fn` by metis_tac[fmp_stage_prov_support] >>
-  `ptr_use_static_ok P (fn_pv P fn) inst` by
-    (irule fmp_static_use_retained >> gvs[EVERY_MEM]) >>
+  `?Q. EVERY (fn_static_ptr_ok Q) C.ctx_functions` by
+    (fs[fmp_stage_ctx_def, o1_inv_def, o1_static_inv_def] >> metis_tac[]) >>
+  `EVERY (fn_static_o2_ptr_ok Q) C.ctx_functions` by
+    metis_tac[EVERY_MEM, fn_static_ptr_ok_o2] >>
+  `FDOM G SUBSET fn_pv Q fn` by metis_tac[fmp_stage_prov_support] >>
+  `fn_static_ptr_ok Q fn` by fs[EVERY_MEM] >>
+  `ptr_use_static_ok Q (fn_pv Q fn) inst` by
+    (qpat_x_assum `fn_static_ptr_ok Q fn` mp_tac >>
+     simp[fn_static_ptr_ok_def] >>
+     disch_then (qspec_then `inst` mp_tac o CONJUNCT1) >> simp[]) >>
   `wf_function fn /\ opaque_use_ok fn` by
     fs[o1_fn_shape_def, fn_shape_ok_def] >>
   `inst.inst_opcode <> PHI /\ MEM (Var x) inst.inst_operands` by simp[] >>

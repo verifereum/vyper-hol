@@ -5,6 +5,7 @@ Ancestors
   lowerDloadExternalInputs lowerDloadRequestObservation
   contextCodegenRel ptrDiscipline memLocDefs venomExecSemantics
   venomWf venomState venomInst list rich_list
+  ptrStaticDiscipline
 
 Theorem request_cut_fmp_visit:
   (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
@@ -56,10 +57,8 @@ Proof
   `!op. MEM op scalars ==> eval_operand op s = eval_operand op t` by
     (rpt strip_tac >>
      `MEM op i.inst_operands /\
-      (FILTER ($= op) i.inst_operands = [op] ==>
-        !ops. mem_read_ops i = SOME ops \/ mem_write_ops i = SOME ops ==>
-          ops.iao_ofst <> op)` by
-       (irule ld_external_layout_scalars >>
+      (!v. op = Var v ==> ~ptr_addr_only v i)` by
+       (irule ld_external_layout_scalars_not_addr_only >>
         qpat_assum `(i.inst_opcode = CALL /\ _) \/ _` strip_assume_tac >>
         gvs[MEM] >> metis_tac[]) >>
      `?w. eval_operand op s = SOME w` by metis_tac[] >>

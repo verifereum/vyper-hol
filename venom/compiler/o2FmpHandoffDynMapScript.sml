@@ -152,12 +152,12 @@ Proof
     (strip_assume_tac o REWRITE_RULE [fmp_stretch_root_def]) >>
   qpat_x_assum `o2FmpLoweringHandoffDefs$fmp_stage_input _ _ _`
     (strip_assume_tac o REWRITE_RULE [fmp_stage_input_def, o1_static_inv_def]) >>
-  rename1 `EVERY (fn_static_ptr_ok P) fr.hfr_source.ctx_functions` >>
+  rename1 `EVERY (fn_static_o2_ptr_ok P) fr.hfr_source.ctx_functions` >>
   `FDOM pt.fdp_prov SUBSET fn_pv P fr.hfr_fn` by metis_tac[fmp_stage_prov_support] >>
-  `fn_static_ptr_ok P fr.hfr_fn` by metis_tac[EVERY_MEM] >>
+  `fn_static_o2_ptr_ok P fr.hfr_fn` by metis_tac[EVERY_MEM] >>
   `?bb. MEM bb fr.hfr_fn.fn_blocks /\ MEM pt.fdp_inst bb.bb_instructions` by
     (fs[active_inst_def] >> metis_tac[MEM_EL]) >>
-  fs[fn_static_ptr_ok_def, affine_pointer_ops_def, fn_pv_def] >>
+  fs[fn_static_o2_ptr_ok_def, affine_pointer_ops_def, fn_pv_def] >>
   qpat_assum `!bb inst op1 op2. _` (qspecl_then [`bb`, `pt.fdp_inst`, `x`, `y`] mp_tac) >>
   simp[] >> Cases_on `x` >> Cases_on `y` >> simp[op_prov_def] >>
   fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]
@@ -463,7 +463,7 @@ Proof
   qpat_x_assum `o2FmpLoweringHandoffDefs$fmp_stage_input _ _ _`
     (strip_assume_tac o REWRITE_RULE [fmp_stage_input_def, o1_static_inv_def]) >>
   `v IN FDOM pt.fdp_prov` by fs[FLOOKUP_DEF] >>
-  rename1 `EVERY (fn_static_ptr_ok P) fr.hfr_source.ctx_functions` >>
+  rename1 `EVERY (fn_static_o2_ptr_ok P) fr.hfr_source.ctx_functions` >>
   `FDOM pt.fdp_prov SUBSET fn_pv P fr.hfr_fn` by metis_tac[fmp_stage_prov_support] >>
   metis_tac[fmp_pointer_not_retpc, SUBSET_DEF]
 QED
