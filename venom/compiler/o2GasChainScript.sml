@@ -7,7 +7,8 @@ Theory o2GasChain
 Ancestors
   o2PrefixStageFold o2StretchStageFold o2FmpLoweringHandoffDefs
   o2MiddleStretchDefs gasEventPadding gasEvents o1PassContract
-  venomExecSemantics words list
+  o2MemMergeDloadAbsenceTrial o2FnRowCheck o2ScfgDjumpInvariantDefs
+  venomPassSchedule venomInst venomExecSemantics words rich_list list
   codegenO2Vars[qualified,ignore_grammar] codegenSymO2Rel[qualified,ignore_grammar]
   contextRawReachable[qualified,ignore_grammar] memSafeRun[qualified,ignore_grammar]
 
@@ -25,11 +26,75 @@ Proof
   cheat
 QED
 
+(* No DLOAD at 42, MemMerge's input, from code facts alone: the row at 30,
+   the stages to 37 and the stretch's steps to 42.
+   Supplier: o2_no_dload_memmerge_input (o2MemMergeDloadAbsenceTrial), at f = form 30 g and target = form 42 g.  It counts positions
+   the same way: its twelve steps are EL 30 to EL 41 of o2_fn_passes, and
+   form 42 is what step 41 returns.  It speaks of one function's fn_steps, so
+   what is left here is to chain the stages into them. *)
+Theorem o2_no_dload_form_42:
+  (!k. 30 <= k /\ k < 37 ==>
+     ?view. ctx_pass_stage rpolicy (EL k o2_fn_passes) view
+              (all_at C form k) (all_at C form (SUC k))) /\
+  EVERY (o2_fn_row_djmp_inv 30) (all_at C form 30).ctx_functions /\
+  (!p g. 38 <= p /\ p <= 42 /\ MEM g (ctx_fn_names C) ==>
+     ?observed sp out.
+       fn_pass_step rpolicy (EL (p - 1) o2_fn_passes) observed sp
+         (form (p - 1) g) out /\
+       out.fpo_function = form p g) ==>
+  !g. MEM g (ctx_fn_names C) ==>
+      EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
+        (fn_insts (form 42 g))
+Proof
+  strip_tac >> gen_tac >> strip_tac >>
+  `?j. j < LENGTH C.ctx_functions /\
+       g = (EL j C.ctx_functions).fn_name` by
+    metis_tac[ctx_fn_names_def, MEM_MAP, MEM_EL] >>
+  `o2_fn_row 30 (form 30 g)` by
+    (qpat_x_assum `EVERY (o2_fn_row_djmp_inv 30) _` mp_tac >>
+     simp[all_at_def, EVERY_EL, EL_MAP] >>
+     disch_then (qspec_then `j` mp_tac) >> simp[o2_fn_row_djmp_inv_def]) >>
+  `!k. 30 <= k /\ k < 42 ==>
+       ?seen s out. fn_pass_step rpolicy (EL k o2_fn_passes) seen s (form k g) out /\
+                    out.fpo_function = form (SUC k) g` by
+    (gen_tac >> strip_tac >> Cases_on `k < 37`
+     >- (qpat_x_assum `!i. _ ==> ?view. ctx_pass_stage _ _ view _ _`
+           (qspec_then `k` mp_tac) >> simp[] >>
+         simp[ctx_pass_stage_def, all_at_def, LIST_REL_EL_EQN, EL_MAP] >>
+         strip_tac >> first_x_assum (qspec_then `j` mp_tac) >>
+         simp[] >> metis_tac[]) >>
+     qpat_x_assum `!p g. _ ==> ?seen s out. fn_pass_step _ _ seen s _ out /\ _`
+       (qspecl_then [`SUC k`, `g`] mp_tac) >>
+     impl_tac >- (simp[] >> decide_tac) >> simp[]) >>
+  `LENGTH o2_fn_passes = 60` by EVAL_TAC >>
+  `!n k. 30 <= k /\ k + n <= 42 ==>
+         fn_steps rpolicy (TAKE n (DROP k o2_fn_passes))
+           (form k g) (form (k + n) g)` by
+    (Induct >- simp[fn_steps_def] >>
+     gen_tac >> strip_tac >>
+     `DROP k o2_fn_passes = EL k o2_fn_passes :: DROP (SUC k) o2_fn_passes` by
+       (irule DROP_CONS_EL >> decide_tac) >>
+     simp[fn_steps_def] >>
+     `30 <= SUC k /\ SUC k + n <= 42 /\ k < 42 /\
+      SUC k + n = k + SUC n` by decide_tac >>
+     metis_tac[]) >>
+  qpat_x_assum `!n k. _ ==> fn_steps _ _ _ _`
+    (qspecl_then [`12`, `30`] mp_tac) >> simp[] >>
+  metis_tac[o2_no_dload_memmerge_input]
+QED
+
 val prefix_hyps =
   fst (dest_imp (concl o2PrefixStageFoldTheory.o2_prefix_stage));
-(* The row at 38 is state-free; it follows under D from the prefix invariant at 36 and o2_late_ptr_row_entry. *)
+(* The row at 38 is state-free; it follows under D from the prefix invariant at 36 and o2_late_ptr_row_entry.
+   No DLOAD at 42 follows by o2_no_dload_form_42 above, from
+   the stages 30 to 36 and the row at 30 of prefix_hyps and the stretch's steps. *)
+val given_by_prefix =
+  [``o2_late_ptr_row (all_at C form 38)``,
+   ``!g. MEM g (ctx_fn_names C) ==>
+         EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
+           (fn_insts (form 42 g))``];
 val stretch_hyps =
-  list_mk_conj (filter (not o aconv ``o2_late_ptr_row (all_at C form 38)``)
+  list_mk_conj (filter (fn t => not (exists (aconv t) given_by_prefix))
     (strip_conj (fst (dest_imp (concl o2StretchStageFoldTheory.o2_stretch_stage)))));
 
 (* Main's stage form from the walk input to position 56.  No consumer is

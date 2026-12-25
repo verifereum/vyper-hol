@@ -3,7 +3,7 @@ Ancestors
   o2FmpLoweringHandoffDefs o2MiddleStretchDefs dftRunRel ctxLookupAgree
   venomFnScheduleRunner venomPassSchedule venomWf venomInst list
   cseDefs availExprDefs paramLayout o2ScfgDjumpInvariantDefs
-  o2FnRowCheck invokeCopyFwdCommonDefs pred_set finite_map
+  o2FnRowCheck invokeCopyFwdCommonDefs o1PassContract pred_set finite_map
 
 fun check name tm =
   (if type_of tm = bool then print (name ^ ": bool\n")
@@ -23,7 +23,7 @@ val mid_ao48_fixed_filling = ``
       observed sp (form 47 g) out /\
     out.fpo_function = form 48 g /\ ir_supply_inst_ok sp /\
     o1_fn_shape_at ShapeO2 (stretch_ctx C form 47 g) (form 47 g) /\
-    wf_ssa (form 47 g) /\
+    o2_fn_row_djmp_inv 47 (form 47 g) /\
     fn_calls_within (\h. list_precedes h g names) (form 47 g) /\
     callee_first names (MAP (form 56) (ctx_fn_names C)) /\
     EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
@@ -94,6 +94,9 @@ val o2_stretch_stage = ``
        o2_fn_row_djmp_inv p (form p g) /\
        EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
          (stretch_ctx C form p g).ctx_functions) /\
+    (!g. MEM g (ctx_fn_names C) ==>
+       EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
+         (fn_insts (form 42 g))) /\
     (!g nm. MEM g (ctx_fn_names C) /\ MEM nm (ctx_fn_names C) /\
             MEM nm (fn_invoke_targets (form 37 g)) ==>
        LENGTH (fn_user_param_insts (form 56 nm)) =
@@ -113,7 +116,8 @@ val o2_stretch_stage = ``
     (!p g (L:string |-> bytes32). 38 <= p /\ p < 56 /\ MEM g (ctx_fn_names C) /\
        "code_end" IN FDOM L /\
        (!ds. MEM ds (sections:data_section list) ==> ds.ds_label IN FDOM L) ==>
-       ctx_labels_bound (stretch_ctx C form p g) L) ==>
+       ctx_labels_bound (stretch_ctx C form p g) L) /\
+    ctx_invoke_param_arity_ok (all_at C form 38) ==>
     !g vs'. MEM g (ctx_fn_names C) /\
             "code_end" IN FDOM vs'.vs_labels /\
             (!ds. MEM ds sections ==> ds.ds_label IN FDOM vs'.vs_labels) /\

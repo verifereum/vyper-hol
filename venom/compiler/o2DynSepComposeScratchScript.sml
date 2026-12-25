@@ -19,10 +19,11 @@ Ancestors
 (* ===== One carry per pass, in ae_dyn_sep_guard's form ===== *)
 
 (* Position 39.  FmpLowering's output is not SSA; the walk's row 38 is
-   MakeSSA's input. *)
+   MakeSSA's input.  Giver of the supply premise: the stage's step clause at
+   39. *)
 Theorem make_ssa_dyn_sep_guard:
   fn_pass_step rpolicy (CFP_Simple VP_MakeSSA) observed sp f out /\
-  out.fpo_function = f' /\
+  out.fpo_function = f' /\ ir_supply_inst_ok sp /\
   o1_fn_shape_at ShapeO2 X f /\ o2_fn_row 38 f /\ fn_entry_state f s /\
   ctx_agree R X X' /\ fn_calls_within R f /\ fn_calls_within R f' /\
   dyn_sep_guard X f s ==>
@@ -63,6 +64,23 @@ Theorem sccp_dyn_sep_guard:
   fn_pass_step rpolicy (CFP_Simple VP_SCCP) observed sp f out /\
   out.fpo_function = f' /\
   o1_fn_shape_at ShapeO2 X f /\ wf_ssa f /\ fn_entry_state f s /\
+  ctx_agree R X X' /\ fn_calls_within R f /\ fn_calls_within R f' /\
+  dyn_sep_guard X f s ==>
+  dyn_sep_guard X' f' s
+Proof
+  cheat
+QED
+
+(* Position 43.  MemMerge is read by name and premises only.  Giver of the
+   opcode premise: o2_no_dload_form_42 (o2GasChain), from the row
+   at 30 and the steps to 42 by o2_no_dload_memmerge_input. *)
+Theorem mm_dyn_sep_guard:
+  fn_pass_step rpolicy (CFP_MemMerge F) observed sp f out /\
+  out.fpo_function = f' /\
+  o1_fn_shape_at ShapeO2 X f /\ wf_ssa f /\ all_reachable f /\
+  fn_entry_state f s /\ LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) /\
+  EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
+    (fn_insts f) /\
   ctx_agree R X X' /\ fn_calls_within R f /\ fn_calls_within R f' /\
   dyn_sep_guard X f s ==>
   dyn_sep_guard X' f' s
@@ -128,8 +146,8 @@ QED
 
 (* What the walk gives of g's forms between positions a and b.  The SSA fact
    is the walk's row at each form, not wf_ssa: forms 38 and 41 do not have
-   wf_ssa.  The rows at 56 are the callees'. *)
-fun forms a b = ``
+   wf_ssa. *)
+fun walked a b = ``
   MEM g (ctx_fn_names C) /\
   (!q h. 38 <= q /\ q <= 56 /\ MEM h (ctx_fn_names C) ==>
      (form q h).fn_name = h) /\
@@ -139,10 +157,14 @@ fun forms a b = ``
      ?observed sp out.
        fn_pass_step rpolicy (EL (q - 1) o2_fn_passes) observed sp
          (form (q - 1) g) out /\
-       out.fpo_function = form q g) /\
+       out.fpo_function = form q g /\ (q = 39 ==> ir_supply_inst_ok sp)) /\
   (!q. ^a <= q /\ q <= ^b ==>
      o1_fn_shape_at ShapeO2 (stretch_ctx C form q g) (form q g) /\
-     o2_fn_row_djmp_inv q (form q g)) /\
+     o2_fn_row_djmp_inv q (form q g))``;
+
+(* With the callees' rows, at 56. *)
+fun forms a b = ``
+  ^(walked a b) /\
   (!h. MEM h (ctx_fn_names C) ==> o2_fn_row_djmp_inv 56 (form 56 h))``;
 
 (* The filling after RemoveUnused has taken form q to form q', with the
@@ -156,10 +178,10 @@ fun removed q q' = ``
             s.vs_gas_readings rs)``;
 
 (* FmpLowering's output to LoadElimination's input, one state.  Rows cited:
-   39 make_ssa, 40 phi_elim, 41 sccp, 42 scfg.  43 has no guard text yet.
-   No DLOAD at 42 is a hypothesis of the stage. *)
+   39 make_ssa, 40 phi_elim, 41 sccp, 42 scfg, 43 mm.
+   Giver of no DLOAD at 42: as at mm_dyn_sep_guard. *)
 Theorem o2_dyn_sep_guard_38_43:
-  ^(forms ``38n`` ``43n``) /\
+  ^(walked ``38n`` ``43n``) /\
   EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
     (fn_insts (form 42 g)) /\
   fn_entry_state (form 38 g) s /\

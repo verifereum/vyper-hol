@@ -10,7 +10,7 @@ Ancestors
   o2FmpLoweringHandoffDefs o1LowerDloadStackFunctions ctxLookupAgree
   ctxLookupAgreeHelpers o1FnScheduleDecomp o1ScheduleDecompHelpers
   o2StretchStageProducers o1ComposeSupport stackPlanGen
-  o1PassContract o2PassContract o1PassLift fcgDefs dftRunRel
+  o1PassContract o2PassContract o1MakeSsaParams o1PassLift fcgDefs dftRunRel
   venomFnScheduleRunner venomPassSchedule venomWf venomInst list
   o2FnRowCheck o2LateRow o2LateRowJoinScratch o2StretchLe44Trial paramLayout o2ScfgDjumpSccpRow gasEventPadding gasEventPaddingCompose gasOracleReplay gasEvents gasEventsFuel gasCount
   midAc49Error midAc49Complete midAc49Run midAc49Context midAc49EventPrefix assertCombinerCorrectness acMergeRuntimeDefs
@@ -23,6 +23,7 @@ Ancestors
   o2FmpInvokeMatch contextActiveInstProps ptrSafeRun o2UnitShapeDefs
   venomPassDispatcher frameContinuationReplay mem2varBlockSimHelpers
   invokeCopyFwdCommonDefs pred_set ptrDisciplineCallCtx o2FmpHandoffDynProof
+  o2DynSepComposeScratch[qualified,ignore_grammar]
 
 val pass_at = LIST_CONJ (map (fn n => EVAL ``EL ^(numSyntax.term_of_int n) o2_fn_passes``)
   [37, 44, 47, 48, 49, 54, 55]);
@@ -662,6 +663,10 @@ QED
 
 Triviality stretch_sites_from_38:
   MEM g (ctx_fn_names C) /\
+  (!p g. 37 <= p /\ p <= 56 /\ MEM g (ctx_fn_names C) ==> (form p g).fn_name = g) /\
+  (!g. MEM g (ctx_fn_names C) ==>
+     EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
+       (fn_insts (form 42 g))) /\
   (!p. 38 <= p /\ p <= 43 ==>
        lookup_function g (stretch_ctx C form p g).ctx_functions = SOME (form p g) /\
        o1_fn_shape_at ShapeO2 (stretch_ctx C form p g) (form p g) /\
@@ -672,35 +677,20 @@ Triviality stretch_sites_from_38:
        out.fpo_function = form p g /\ (p = 39 ==> ir_supply_inst_ok sp)) /\
   (!p. 37 <= p /\ p <= 56 ==> callee_first names (MAP (form p) (ctx_fn_names C))) /\
   LENGTH u.vs_call_ctx.cc_calldata < dimword (:256) /\
-  (?runner.
-     DISJOINT (COMPL {runner}) (icf_multi_defined_vars (form 38 g)) /\
-     !i. MEM i (fn_insts (form 38 g)) /\ MEM (Var runner) i.inst_operands ==>
-         (i.inst_opcode = BUMP /\
-          ?size. i.inst_operands = [Var runner; size] /\ size <> Var runner) \/
-         (i.inst_opcode = INVOKE /\
-          ?front. i.inst_operands = front ++ [Var runner] /\
-                  ~MEM (Var runner) front)) /\
   dyn_sep_guard (stretch_ctx C form 38 g) (form 38 g) u /\
   EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts (form 43 g)) ==>
   le_sites_ok (stretch_ctx C form 43 g) (form 43 g) u
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   `dyn_sep_guard (stretch_ctx C form 43 g) (form 43 g) u` by
-    (`!p. 38 <= p /\ p <= 43 ==> dyn_sep_guard (stretch_ctx C form p g) (form p g) u`
-       suffices_by simp[] >>
-     completeInduct_on `p` >> strip_tac >>
-     Cases_on `p = 38` >- gvs[] >>
-     `39 <= p /\ 38 <= p - 1 /\ p - 1 < p /\ p - 1 <= 43` by decide_tac >>
-     qpat_assum `!p. 39 <= p /\ _ ==> _` (qspec_then `p` mp_tac) >>
-     impl_tac >- simp[] >>
-     disch_then (qx_choose_then `observed` (qx_choose_then `sp`
-        (qx_choose_then `out` (map_every assume_tac o CONJUNCTS)))) >>
-     qpat_assum `!p. 38 <= p /\ _ ==> _ /\ _` (qspec_then `p - 1` mp_tac) >>
-     impl_tac >- simp[] >> disch_then (map_every assume_tac o CONJUNCTS) >>
-     qpat_assum `!p. 38 <= p /\ _ ==> _ /\ _` (qspec_then `p` mp_tac) >>
-     impl_tac >- simp[] >> disch_then (map_every assume_tac o CONJUNCTS) >>
-     `dyn_sep_guard (stretch_ctx C form (p - 1) g) (form (p - 1) g) u` by metis_tac[] >>
-     irule mid_dyn_sep_carry >> simp[] >> metis_tac[]) >>
+    (mp_tac (Q.INST [`s` |-> `u`]
+       o2DynSepComposeScratchTheory.o2_dyn_sep_guard_38_43) >>
+     impl_tac
+     >- (simp[] >> rpt strip_tac >>
+         qpat_x_assum `!p. 39 <= p /\ _ ==> _` (qspec_then `q` mp_tac) >>
+         simp[] >> strip_tac >>
+         qexistsl_tac [`observed`, `sp`, `out`] >> simp[]) >>
+     disch_then irule >> simp[]) >>
   irule le_sites_ok_dyn_sep_guard >> simp[] >>
   qpat_assum `!p. 38 <= p /\ _ ==> _ /\ _` (qspec_then `43` mp_tac) >>
   impl_tac >- simp[] >>
@@ -709,7 +699,7 @@ Proof
 QED
 
 (* The sites fact at a target entry of the relation up to 43,
-   from the handoff's separation at 38 through the trial's carry. *)
+   from the handoff's separation at 38 through o2_dyn_sep_guard_38_43. *)
 Theorem stretch_entry_le_sites:
   MEM g (ctx_fn_names C) /\
   (!p g. 37 <= p /\ p <= 56 /\ MEM g (ctx_fn_names C) ==> (form p g).fn_name = g) /\
@@ -724,18 +714,13 @@ Theorem stretch_entry_le_sites:
   (!p g. 38 <= p /\ p < 56 /\ MEM g (ctx_fn_names C) ==>
      o1_fn_shape_at ShapeO2 (stretch_ctx C form p g) (form p g) /\
      o2_fn_row_djmp_inv p (form p g)) /\
+  (!g. MEM g (ctx_fn_names C) ==>
+     EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
+       (fn_insts (form 42 g))) /\
   (!p. 37 <= p /\ p <= 56 ==>
      callee_first names (MAP (form p) (ctx_fn_names C))) /\
   (!p g. 38 <= p /\ p <= 55 /\ MEM g (ctx_fn_names C) ==>
      (form p g).fn_fmp_signature = (form 55 g).fn_fmp_signature) /\
-  (?runner.
-     DISJOINT (COMPL {runner}) (icf_multi_defined_vars (form 38 g)) /\
-     !i. MEM i (fn_insts (form 38 g)) /\ MEM (Var runner) i.inst_operands ==>
-         (i.inst_opcode = BUMP /\
-          ?size. i.inst_operands = [Var runner; size] /\ size <> Var runner) \/
-         (i.inst_opcode = INVOKE /\
-          ?front. i.inst_operands = front ++ [Var runner] /\
-                  ~MEM (Var runner) front)) /\
   EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts (form 43 g)) /\
   LENGTH vs'.vs_call_ctx.cc_calldata < dimword (:256) /\
   fmp_stretch_callees Del (all_at C form 37) (stretch_ctx C form 38 g)
@@ -1108,8 +1093,11 @@ Proof
   first_assum ACCEPT_TAC
 QED
 
-(* PLACEHOLDER: AlgebraicOptimization at 48.  Suppliers: ir_supply_inst_ok sp
-   is the stage's step clause at 48, owed there by o2_schedule_stages_supply. *)
+(* PLACEHOLDER: AlgebraicOptimization at 48, with what stretch_mid_position has
+   at input 47.  The landed function text is ao_transform_function_correct: its
+   wf_function, fn_inst_wf and label positions are the shape's, wf_ssa is the
+   row's (R8), ir_supply_covers_fn the step's.  ir_supply_inst_ok sp is the
+   stage's step clause at 48, owed there by o2_schedule_stages_supply. *)
 Theorem mid_ao48_fixed_filling:
   MEM g (ctx_fn_names C) /\
   lookup_function g (stretch_ctx C form 47 g).ctx_functions = SOME (form 47 g) /\
@@ -1118,7 +1106,7 @@ Theorem mid_ao48_fixed_filling:
     observed sp (form 47 g) out /\
   out.fpo_function = form 48 g /\ ir_supply_inst_ok sp /\
   o1_fn_shape_at ShapeO2 (stretch_ctx C form 47 g) (form 47 g) /\
-  wf_ssa (form 47 g) /\
+  o2_fn_row_djmp_inv 47 (form 47 g) /\
   fn_calls_within (\h. list_precedes h g names) (form 47 g) /\
   callee_first names (MAP (form 56) (ctx_fn_names C)) /\
   EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
@@ -1324,16 +1312,19 @@ Proof
     (SIMP_RULE std_ss [LET_THM] mid_ru45_fixed_filling)) >> simp[]
 QED
 
-(* PLACEHOLDER: MemMerge at 43, under the calldata bound.  Supplier:
-   all_reachable is R7 of o2_fn_row at 42, inside o2_fn_row_djmp_inv 42. *)
+(* PLACEHOLDER: MemMerge at 43, under the calldata bound, with what
+   stretch_mid_position has at input 42.  The landed function text is
+   mm_pass_correct, for a terminating source: its fn_inst_wf and wf_function
+   are the shape's, wf_ssa (R8) and all_reachable (R7) the row's,
+   ir_supply_covers_fn the step's, the calldata bound the guard's. *)
 Theorem mid_mm43_fixed_filling:
   MEM g (ctx_fn_names C) /\
   lookup_function g (stretch_ctx C form 42 g).ctx_functions = SOME (form 42 g) /\
   lookup_function g (stretch_ctx C form 43 g).ctx_functions = SOME (form 43 g) /\
-  fn_pass_step rpolicy (EL 42 o2_fn_passes) observed sp (form 42 g) out /\
+  fn_pass_step rpolicy (CFP_MemMerge F) observed sp (form 42 g) out /\
   out.fpo_function = form 43 g /\
   o1_fn_shape_at ShapeO2 (stretch_ctx C form 42 g) (form 42 g) /\
-  wf_ssa (form 42 g) /\ all_reachable (form 42 g) /\
+  o2_fn_row_djmp_inv 42 (form 42 g) /\
   fn_calls_within (\h. list_precedes h g names) (form 42 g) /\
   callee_first names (MAP (form 56) (ctx_fn_names C)) /\
   EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
@@ -1374,7 +1365,7 @@ Proof
   cheat
 QED
 
-(* PLACEHOLDERS: nine of the positions that delete nothing, one text each.
+(* PLACEHOLDERS: five of the positions that delete nothing, one text each.
    CSE at 53 deletes nothing either, but it needs le_sites_ok at its input,
    so it has its own text, mid_cse53_fixed_filling.  Below each is the landed
    text its run clause can cite; it is stated in one context on both sides,
@@ -1401,19 +1392,53 @@ fun mid_keep p pass own =
     (form ^q g) (form ^p g)``
   in mk_imp (list_mk_conj (strip_conj hyps @ own), rel) end;
 
-(* MakeSSA at 39: make_ssa_presort_fn_bisim for the renaming, then
-   make_ssa_order_run_blocks for the sort; the precondition by
-   o2_make_ssa_input_precondition at 38.  Supplier of the supply fact: the
-   stage's step clause, as at 48. *)
-Theorem mid_ssa39_fixed_filling:
-  ^(mid_keep 39 ``VP_MakeSSA`` [``ir_supply_inst_ok sp``])
+(* OWED PROOF.  The FmpLowering stage gives the arity at its output, as
+   fmp_stage_input_invoke_param_arity gives it at its input for O1. *)
+Theorem fmp_stage_output_invoke_param_arity:
+  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
+    (walk_view_at ShapeO2 o2_fn_row_no_djmp rpolicy 38 (DROP 38 o2_fn_passes)) C C' /\
+  fmp_free_ctx C /\ o1_ctx_shape_at ShapeO2 C /\ o1_ctx_shape_at ShapeO2 C' ==>
+  ctx_invoke_param_arity_ok C'
 Proof
   cheat
 QED
 
-(* PhiElimination at 40: phi_elim_pass_correct. *)
-Theorem mid_phi40_fixed_filling:
-  ^(mid_keep 40 ``VP_PhiElimination`` [])
+(* PLACEHOLDER.  The guard's addition at 39: at a target entry of the relation
+   up to 38 every parameter the function reads is in range.  Two cases:
+   - a callee frame: ctx_invoke_param_arity_ok, supplied at 38 by
+     fmp_stage_output_invoke_param_arity, with the parameter count of
+     fmp_stretch_entry;
+   - the entry function: it has no parameters, entry_fn_no_params in the
+     shape. *)
+Theorem stretch_entry_params_in_range:
+  MEM g (ctx_fn_names C) /\
+  (!p g. 37 <= p /\ p <= 56 /\ MEM g (ctx_fn_names C) ==> (form p g).fn_name = g) /\
+  (!h. MEM h (ctx_fn_names C) ==>
+     ?observed sp out.
+       fn_pass_step rpolicy (EL 37 o2_fn_passes) observed sp (form 37 h) out /\
+       out.fpo_function = form 38 h /\
+       fmp_lowering_view (stretch_ctx C form 38 h) (form 37 h) observed) /\
+  (~fn_is_context_entry (all_at C form 37) (form 37 g) ==>
+     ctx_invoke_param_arity_ok (all_at C form 38)) /\
+  (fn_is_context_entry (all_at C form 37) (form 37 g) ==>
+     o1_fn_shape_at ShapeO2 (stretch_ctx C form 38 g) (form 38 g)) /\
+  fmp_stretch_root D (all_at C form 37) (stretch_ctx C form 38 g) vs' fmp eom gs /\
+  fmp_stretch_entry D (all_at C form 37) (fmp_src_root vs' fmp gs) vs' fmp eom
+    sm lo stk PG G tn pr fl (form 37 g) (form 38 g) ei s u ==>
+  make_ssa_params_in_range (form 38 g) u
+Proof
+  cheat
+QED
+
+(* MakeSSA at 39: make_ssa_presort_fn_bisim for the renaming, then
+   make_ssa_order_run_blocks for the sort; the precondition by
+   o2_make_ssa_input_precondition at 38.  Supplier of the supply fact: the
+   stage's step clause, as at 48.  The parameter range is asked of the entry
+   state, through the guard. *)
+Theorem mid_ssa39_fixed_filling:
+  ^(mid_keep 39 ``VP_MakeSSA`` [``ir_supply_inst_ok sp``,
+     ``!s. Guard (stretch_ctx C form 38 g) (form 38 g) s ==>
+           make_ssa_params_in_range (form 38 g) s``])
 Proof
   cheat
 QED
@@ -1449,24 +1474,39 @@ Proof
   cheat
 QED
 
-(* PhiElimination at 51: as at 40. *)
-Theorem mid_phi51_fixed_filling:
-  ^(mid_keep 51 ``VP_PhiElimination`` [])
+(* PLACEHOLDERS: PhiElimination at 40 and 51 and AssignElimination at 52 and
+   54, one text each with the positions free, as mid_ru45_fixed_filling is.
+   Of the row they ask only what the landed run text asks beside the shape:
+   phi_elim_pass_correct asks wf_ssa (R8) and fn_pseudos_prefix (R10),
+   assign_elim_pin_fn_bisim_fuel wf_ssa. *)
+fun mid_keep_free pass own =
+  let val (hyps, rel) = dest_imp ``
+  MEM g (ctx_fn_names C) /\
+  lookup_function g (stretch_ctx C form q g).ctx_functions = SOME (form q g) /\
+  lookup_function g (stretch_ctx C form p g).ctx_functions = SOME (form p g) /\
+  fn_pass_step rpolicy (CFP_Simple ^pass) observed sp (form q g) out /\
+  out.fpo_function = form p g /\
+  o1_fn_shape_at ShapeO2 (stretch_ctx C form q g) (form q g) /\
+  wf_ssa (form q g) /\
+  fn_calls_within (\h. list_precedes h g names) (form q g) /\
+  callee_first names (MAP (form 56) (ctx_fn_names C)) /\
+  EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
+    (stretch_ctx C form q g).ctx_functions /\
+  (!s. Guard (stretch_ctx C form q g) (form q g) s ==>
+       ctx_labels_bound (stretch_ctx C form q g) s.vs_labels) ==>
+  mid_fn_rel Guard (\e. F) (stretch_ctx C form q g) (stretch_ctx C form p g)
+    (form q g) (form p g)``
+  in mk_imp (list_mk_conj (strip_conj hyps @ own), rel) end;
+
+Theorem mid_phi_fixed_filling:
+  ^(mid_keep_free ``VP_PhiElimination``
+      [``fn_pseudos_prefix ((form:num -> string -> ir_function) q g)``])
 Proof
   cheat
 QED
 
-(* AssignElimination at 52: assign_elim_pin_fn_bisim_fuel, from source
-   to target only. *)
-Theorem mid_ae52_fixed_filling:
-  ^(mid_keep 52 ``VP_AssignElimination`` [])
-Proof
-  cheat
-QED
-
-(* AssignElimination at 54: as at 52. *)
-Theorem mid_ae54_fixed_filling:
-  ^(mid_keep 54 ``VP_AssignElimination`` [])
+Theorem mid_ae_fixed_filling:
+  ^(mid_keep_free ``VP_AssignElimination`` [])
 Proof
   cheat
 QED
@@ -1634,7 +1674,8 @@ Proof
       irule_at Any mid_ac49_fixed_filling >> gvs[pass_at] >> metis_tac[]) >>
   Cases_on `p = 42`
   >- (qpat_x_assum `p = 42` SUBST_ALL_TAC >> rewrite_tac [EVAL ``SUC 42``] >>
-      irule_at Any mid_mm43_fixed_filling >> gvs[] >> metis_tac[]) >>
+      irule_at Any mid_mm43_fixed_filling >>
+      gvs[EVAL ``EL 42 o2_fn_passes``] >> metis_tac[]) >>
   Cases_on `p = 43`
   >- (qpat_x_assum `p = 43` SUBST_ALL_TAC >> rewrite_tac [EVAL ``SUC 43``] >>
       irule_at Any mid_le44_fixed_filling >> gvs[] >> metis_tac[]) >>
@@ -1643,7 +1684,7 @@ Proof
      qpat_x_assum `p <> 48` mp_tac >> qpat_x_assum `p <> 42` mp_tac >>
      qpat_x_assum `p <> 43` mp_tac >> rpt (pop_assum kall_tac) >>
      rewrite_tac [MEM] >> decide_tac) >>
-  the nine positions of mid_keep, one each: gvs[pass_at] >> metis_tac[]
+  the nine positions left, one each: gvs[pass_at] >> metis_tac[]
 QED
 *)
 Theorem stretch_mid_position[local]:
@@ -1666,6 +1707,7 @@ Theorem stretch_mid_position[local]:
   (p = 43 ==> o2_late_ptr_row (all_at C form 43)) ==>
   mid_fn_rel
     (\X fn s. ctx_labels_bound X s.vs_labels /\
+       (SUC p = 39 ==> make_ssa_params_in_range fn s) /\
        (SUC p = 43 ==> LENGTH s.vs_call_ctx.cc_calldata < dimword (:256)) /\
        (SUC p = 44 ==> ~s.vs_call_ctx.cc_static /\ le_sites_ok X fn s))
     (\e. FST e = g /\ MEM (SUC p) [45; 50; 55] /\
@@ -1689,7 +1731,8 @@ QED
      rows at stage 40).  No DJMP at EL 0 is owed: a lemma over the linear
      dispatcher's lowering and its carry over the pre-walk stages;
    - a jump table: owed, the sparse-route row through 1 to 40;
-   - `form k g = EL k` of g's chain is owed: a driver line. *)
+   - `form k g = EL k` of g's chain is owed: a driver line.
+   No DLOAD at form 42: o2_no_dload_form_42 (o2GasChain). *)
 
 Theorem o2_stretch_stage:
   ALL_DISTINCT names /\ (!n. MEM n names <=> MEM n (ctx_fn_names C)) /\
@@ -1709,6 +1752,9 @@ Theorem o2_stretch_stage:
      o2_fn_row_djmp_inv p (form p g) /\
      EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
        (stretch_ctx C form p g).ctx_functions) /\
+  (!g. MEM g (ctx_fn_names C) ==>
+     EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
+       (fn_insts (form 42 g))) /\
   (!g nm. MEM g (ctx_fn_names C) /\ MEM nm (ctx_fn_names C) /\
           MEM nm (fn_invoke_targets (form 37 g)) ==>
      LENGTH (fn_user_param_insts (form 56 nm)) =
@@ -1729,6 +1775,7 @@ Theorem o2_stretch_stage:
      "code_end" IN FDOM L /\
      (!ds. MEM ds (sections:data_section list) ==> ds.ds_label IN FDOM L) ==>
      ctx_labels_bound (stretch_ctx C form p g) L) /\
+  ctx_invoke_param_arity_ok (all_at C form 38) /\
   o2_late_ptr_row (all_at C form 38) ==>
   !g vs'. MEM g (ctx_fn_names C) /\
           "code_end" IN FDOM vs'.vs_labels /\
@@ -1910,6 +1957,7 @@ Proof
         fs[o2PassContractTheory.o1_fn_shape_at_def]) >>
      `mid_fn_rel
         (\X fn s. ctx_labels_bound X s.vs_labels /\
+           (SUC p = 39 ==> make_ssa_params_in_range fn s) /\
            (SUC p = 43 ==> LENGTH s.vs_call_ctx.cc_calldata < dimword (:256)) /\
            (SUC p = 44 ==> ~s.vs_call_ctx.cc_static /\ le_sites_ok X fn s))
         (\e. FST e = f /\ MEM (SUC p) [45; 50; 55] /\
@@ -1935,7 +1983,18 @@ Proof
       simp[],
       rpt gen_tac >> strip_tac >> BETA_TAC >>
       drule fmp_stretch_entry_call_ctx >> strip_tac >>
-      rpt conj_tac >- simp[] >- simp[] >> strip_tac >> conj_tac >- simp[] >>
+      rpt conj_tac >- simp[]
+      >- (strip_tac >> `p = 38` by decide_tac >>
+          qpat_x_assum `p = 38` SUBST_ALL_TAC >>
+          irule_at Any stretch_entry_params_in_range >>
+          qpat_x_assum `fmp_stretch_entry _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+            (irule_at Any) >>
+          qpat_x_assum `fmp_stretch_root _ _ _ _ _ _ _` (irule_at Any) >>
+          qexists_tac `rpolicy` >> simp[] >> rpt strip_tac >>
+          qpat_x_assum `!p g. 38 <= p /\ p <= 56 /\ MEM g _ ==> ?observed sp out. _`
+            (qspecl_then [`38`, `h`] mp_tac) >>
+          simp[] >> metis_tac[])
+      >- simp[] >> strip_tac >> conj_tac >- simp[] >>
       `p = 43` by decide_tac >> qpat_x_assum `p = 43` SUBST_ALL_TAC >>
       `(\e. FST e <> f /\ Del e \/
             FST e = f /\ ?q. MEM q [45; 50; 55] /\ q <= 43 /\
@@ -1943,15 +2002,12 @@ Proof
        (\e. FST e <> f /\ Del e)` by
         (simp[FUN_EQ_THM] >> gen_tac >> eq_tac >> rw[] >> gvs[]) >>
       pop_assum (fn th => fs[th]) >>
-      qpat_assum `!g. MEM g (ctx_fn_names C) ==> ?runner:string. _`
-        (qspec_then `f` mp_tac) >>
-      impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
       irule_at Any stretch_entry_le_sites >>
       qpat_x_assum `fmp_stretch_entry _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
         (irule_at Any) >>
       qpat_x_assum `fmp_stretch_root _ _ _ _ _ _ _` (irule_at Any) >>
       qpat_x_assum `fmp_stretch_callees _ _ _ _ _ _ _` (irule_at Any) >>
-      qexistsl_tac [`runner`, `rpolicy`, `names`] >> simp[] >> metis_tac[],
+      qexistsl_tac [`rpolicy`, `names`] >> simp[] >> metis_tac[],
       BETA_TAC >> gen_tac >>
       qspecl_then [`e`, `f`, `Del`,
                    `\q. ~?i. MEM i (fn_insts (form q f)) /\ i.inst_id = SND e`, `p`]
