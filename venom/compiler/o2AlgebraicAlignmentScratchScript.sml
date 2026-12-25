@@ -4,7 +4,7 @@
  *)
 Theory o2AlgebraicAlignmentScratch
 Ancestors
-  o2PositionAlignmentScratch algebraicOptDefs passSharedDefs rangeAnalysisDefs
+  o2PositionAlignmentScratch o2PtrRow algebraicOptDefs passSharedDefs rangeAnalysisDefs
   dfgDefs venomFnScheduleRunner irSupply pointerConfinedDefs venomWf venomInst
   venomState indexedLists list pred_set
 
@@ -93,10 +93,15 @@ Overload "ao_comparator_arm_aligned"[local] = ``
             MEM t (fn_insts (FST (ao_transform_function_supply s fn))) /\
             t.inst_id = j.inst_id ==> ao_inserted fn D t``
 
-(* Giver of the id hypothesis: ao_initial_inst_ids_distinct. *)
+(* The pointer row, the supply's two facts and the DALLOCA of v are given where
+   ao_transform_function_o2_restore_discipline uses this: its hypotheses, and
+   its input window at the restore. *)
 Theorem ao_position_alignment:
-  wf_function fn /\ ir_supply_covers_fn s fn /\
-  ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
+  wf_function fn /\ (?P. o2_ptr_ok P fn) /\
+  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  MEM b0 fn.fn_blocks /\ a < LENGTH b0.bb_instructions /\
+  (EL a b0.bb_instructions).inst_opcode = DALLOCA /\
+  (EL a b0.bb_instructions).inst_outputs = [v] /\
   D = pointer_derived_vars fn {v} /\
   ao_comparator_arm_aligned D s fn ==>
   position_alignment (ao_image fn) (ao_inserted fn)

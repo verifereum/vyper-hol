@@ -42,9 +42,12 @@ Proof
 QED
 
 (* A reader of D in the result is inserted, or is the image, at the paired
-   position, of a source instruction that reads a name of D. *)
+   position, of a source instruction that reads a name of D.  The condition on
+   the rewrite is asked at the source function's own instructions, so an
+   instance has whatever is known of that function, such as its pointer row. *)
 Theorem position_alignment_readers:
-  (!i j w. rewrite D i j /\ w IN D /\ MEM (Var w) j.inst_operands ==>
+  (!i j w. MEM i (fn_insts fn) /\ rewrite D i j /\
+           w IN D /\ MEM (Var w) j.inst_operands ==>
            ?u. u IN D /\ MEM (Var u) i.inst_operands) /\
   wf_function g /\ fn_labels g = fn_labels fn /\
   position_alignment rewrite inserted pairing D fn g /\
@@ -63,11 +66,13 @@ QED
 
 (* The two conditions concern pointer-preserving results only: such a result
    that reads a name of D comes from a pointer-preserving source that reads the
-   same name and defines the same outputs, and none is inserted. *)
+   same name and defines the same outputs, and none is inserted.  The first is
+   asked at the source function's own instructions, as above. *)
 Theorem position_alignment_pointer_subset:
   FINITE roots /\ D = pointer_derived_vars fn roots /\
   (!i j w.
-     rewrite D i j /\ is_pointer_preserving_op j.inst_opcode /\
+     MEM i (fn_insts fn) /\ rewrite D i j /\
+     is_pointer_preserving_op j.inst_opcode /\
      w IN D /\ MEM (Var w) j.inst_operands ==>
      is_pointer_preserving_op i.inst_opcode /\
      MEM (Var w) i.inst_operands /\
