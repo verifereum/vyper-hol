@@ -65,7 +65,7 @@ QED
 
 Triviality le_bp_block_stable[local]:
   !scan r.
-    bp_map_wf (bp_vars all) (bp_allocs all) r /\ bp_unique_writers all /\ EVERY (\i. MEM i all) scan /\
+    bp_map_wf (bp_vars all) (bp_allocs all) r /\ EVERY (\i. MEM i all) scan /\
     SND (bp_process_block r scan) = r ==>
     !i. MEM i scan ==> FST (bp_handle_inst r i) = F
 Proof
@@ -88,17 +88,24 @@ Proof
   rpt strip_tac >> gvs[]
 QED
 
-Theorem le_bp_analyze_handle_stable:
-  ssa_form fn /\ MEM i (bp_scan_insts fn cfg.cfg_dfs_pre) ==>
+Theorem le_bp_analyze_handle_stable_general:
+  MEM i (bp_scan_insts fn cfg.cfg_dfs_pre) ==>
   FST (bp_handle_inst (bp_analyze cfg fn) i) = F
 Proof
   strip_tac >>
   irule le_bp_block_stable >>
   qexistsl [`fn_insts fn`, `bp_scan_insts fn cfg.cfg_dfs_pre`] >>
-  simp[ssa_unique_writers, EVERY_MEM, bp_scan_insts_member,
-       GSYM bp_one_pass_scan, bp_analyze_fixpoint] >>
-  conj_tac >- metis_tac[bp_scan_insts_member] >>
-  irule bp_analyze_invariant >> simp[bp_one_pass_inv]
+  simp[bp_analyze_map_wf, EVERY_MEM, bp_scan_insts_member,
+       GSYM bp_one_pass_scan] >>
+  simp[bp_analyze_def,bp_pass_iterate_fixpoint] >>
+  metis_tac[bp_scan_insts_member]
+QED
+
+Theorem le_bp_analyze_handle_stable:
+  ssa_form fn /\ MEM i (bp_scan_insts fn cfg.cfg_dfs_pre) ==>
+  FST (bp_handle_inst (bp_analyze cfg fn) i) = F
+Proof
+  metis_tac[le_bp_analyze_handle_stable_general]
 QED
 
 Theorem le_bp_analyze_nonphi_write:
