@@ -7,6 +7,7 @@
  *)
 Theory o2WalkFirstPathScratch
 Ancestors
+  o2LoweredWordKindScratch o2LoweredGeneratorsScratch
   linkedRawUnitShape[qualified]
   contextRawReachable[qualified] fcgCorrectnessProof[qualified] functionInlinerSiteShape[qualified]
   frameCfgBoundary[qualified] allocaFrontierBound[qualified] frameActivationSeparation[qualified]
@@ -168,7 +169,7 @@ val checked_exports =
 (* ===== The equality line ===== *)
 
 (* The runtime and the deploy lowering both test it and answer NONE without
-   it.  Reader: public_getters_typed (o2WalkSrcInv), whose premise it is. *)
+   it.  Reader: public_getters_typed (o2LoweredWordKindScratch), whose premise it is. *)
 Theorem lower_vyper_unit_mods_no_neg_exp:
   !deploy mods exps rp runtime_bc unit.
     ^lowering_succeeds ==>
