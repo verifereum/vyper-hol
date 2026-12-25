@@ -139,7 +139,7 @@ Proof
   fs[Abbr `live`, Abbr `post`, APPEND] >> simp_tac bool_ss [GSYM APPEND_ASSOC, APPEND]
 QED
 
-Triviality ricf_transform_invariant:
+Theorem ricf_transform_invariant:
   keep fn /\
   (!ctx cur. ctx.icf_dfg = dfg_build_function cur /\ keep cur ==>
      keep (SND (SND (ricf_function_step rule ctx cur)))) /\
@@ -176,7 +176,7 @@ Proof
   simp[fn_labels_def, MAP_MAP_o, combinTheory.o_DEF]
 QED
 
-Triviality ricf_step_edits:
+Theorem ricf_step_edits:
   ctx.icf_dfg = dfg_build_function fn /\ fn_inst_ids_distinct fn ==>
   ricf_function_edit fn (SND (SND (ricf_function_step rule ctx fn))) /\
   LIST_REL ricf_outputs_edit (fn_insts fn) (fn_insts (SND (SND (ricf_function_step rule ctx fn))))

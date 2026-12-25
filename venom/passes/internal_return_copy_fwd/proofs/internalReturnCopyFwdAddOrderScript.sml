@@ -101,7 +101,7 @@ Proof
   Cases_on `last` >> gvs[] >> metis_tac[]
 QED
 
-Triviality ircf_function_insts_compatible:
+Theorem ircf_function_insts_compatible:
   LIST_REL icf_inst_cfg_compat (fn_insts fn)
     (fn_insts (ircf_transform_function metadata funcs rma fn))
 Proof

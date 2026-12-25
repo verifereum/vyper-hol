@@ -10,6 +10,8 @@ Ancestors
   unitShapeDefs venomCompilerWf irSupply copyForwardingBlockDefs simplifyCfgLabelProps
   o2WalkInputRankStatements fcgDefs pred_set
   readonlyInvokeCopyFwdPlan simplifyCfgStruct
+  readonlyMemoryArgsProps passSharedDefs passSharedProps firstRepeatPhi firstRepeatNonassignOutputs
+  firstRepeatCfg firstRepeatCarry o2RowCopyForwarding
 
 val opcode_writers_with_distinct_ids = ``\fn.
   fn_inst_ids_distinct fn /\ icf_outputs_single_def ops fn``
@@ -166,6 +168,100 @@ Theorem o2_forwarding_stage_opcode_writers:
   EVERY ^opcode_writers_with_distinct_ids out.cu_context.ctx_functions
 Proof
   mp_tac (BETA_RULE (Q.INST [`scope` |-> `K (T : bool)`] forwarding_stage_scoped_writers)) >>
+  simp[EVERY_MEM] >> metis_tac[]
+QED
+
+val writer_edit = ``\a b. b.inst_outputs = [] \/
+  (b.inst_outputs = a.inst_outputs /\ (b.inst_opcode <> ASSIGN ==> a.inst_opcode <> ASSIGN))``
+
+Triviality writer_edit_filter_length:
+  !old new. LIST_REL ^writer_edit old new ==>
+  LENGTH (FILTER (\i. MEM v i.inst_outputs) new) <=
+  LENGTH (FILTER (\i. MEM v i.inst_outputs) old)
+Proof
+  Induct >> Cases_on `new` >> simp[] >> rpt strip_tac >>
+  res_tac >> fs[] >> rw[] >> fs[]
+QED
+
+Triviality nonassign_writers_edit:
+  LIST_REL ^writer_edit (fn_insts f) (fn_insts g) /\
+  fn_nonassign_outputs_single_def f ==> fn_nonassign_outputs_single_def g
+Proof
+  simp[fn_nonassign_outputs_single_def_filter] >> strip_tac >> rpt gen_tac >> strip_tac >>
+  drule_all_then strip_assume_tac LIST_REL_MEM_IMP_R >> gvs[] >>
+  rename1 `MEM old (fn_insts f)` >>
+  `FILTER (\i. MEM v i.inst_outputs) (fn_insts f) = [old]` by metis_tac[] >>
+  drule writer_edit_filter_length >> disch_then (qspec_then `v` mp_tac) >> simp[] >>
+  `MEM inst (FILTER (\i. MEM v i.inst_outputs) (fn_insts g))` by simp[MEM_FILTER] >>
+  Cases_on `FILTER (\i. MEM v i.inst_outputs) (fn_insts g)` >> fs[] >>
+  Cases_on `t` >> fs[]
+QED
+
+Triviality ircf_nonassign_writers:
+  fn_nonassign_outputs_single_def f ==>
+  fn_nonassign_outputs_single_def (ircf_transform_function meta fns rma f)
+Proof
+  strip_tac >> irule nonassign_writers_edit >> qexists_tac `f` >> simp[] >>
+  mp_tac (Q.INST [`fn` |-> `f`, `metadata` |-> `meta`, `funcs` |-> `fns`]
+    ircf_function_insts_compatible) >>
+  simp[LIST_REL_EL_EQN, icf_inst_cfg_compat_def, icf_inst_compat_def, mk_nop_inst_def] >>
+  strip_tac >> gen_tac >> strip_tac >>
+  qpat_x_assum `!n. _` (qspec_then `n` mp_tac) >> fs[] >> strip_tac >> gvs[]
+QED
+
+Triviality ricf_nonassign_writers:
+  fn_inst_ids_distinct f /\ fn_nonassign_outputs_single_def f ==>
+  fn_nonassign_outputs_single_def (ricf_transform_function rule meta fns rma f)
+Proof
+  strip_tac >>
+  irule (BETA_RULE (Q.INST [`keep` |-> `\cur.
+      fn_inst_ids_distinct cur /\ fn_nonassign_outputs_single_def cur`,
+    `out_ok` |-> `fn_nonassign_outputs_single_def`] ricf_transform_invariant)) >>
+  simp[] >> conj_tac
+  >- (rpt gen_tac >> strip_tac >> drule_all ricf_step_edits >>
+      disch_then (qspec_then `rule` strip_assume_tac) >> conj_tac
+      >- (drule ricf_function_edit_ids >> fs[fn_inst_ids_distinct_def, fn_insts_def,
+            fn_insts_blocks_map_id]) >>
+      irule nonassign_writers_edit >> qexists_tac `cur` >> simp[] >>
+      drule ricf_function_edit_insts >>
+      fs[LIST_REL_EL_EQN, ricf_inst_edit_def, ricf_outputs_edit_def] >>
+      strip_tac >> gen_tac >> strip_tac >> res_tac >> gvs[]) >>
+  simp[fn_nonassign_outputs_single_def_filter, fn_insts_clear_nops_filter,
+       MEM_FILTER] >> rpt strip_tac >>
+  once_rewrite_tac[FILTER_COMM] >>
+  `FILTER (\j. MEM v j.inst_outputs) (fn_insts cur) = [inst]` by metis_tac[] >> simp[]
+QED
+
+Triviality first_repeat_preds_cfg:
+  MAP (\bb. (bb.bb_label,bb_succs bb)) f'.fn_blocks =
+    MAP (\bb. (bb.bb_label,bb_succs bb)) f.fn_blocks /\
+  wf_function f /\ fn_first_repeat_preds_bounded f ==>
+  fn_first_repeat_preds_bounded f'
+Proof
+  strip_tac >> drule copy_row_cfg_labels_edges >> strip_tac >>
+  `fn_entry_label f' = fn_entry_label f` by metis_tac[simplifyCfgMergeStaticTheory.scfg_entry_labels] >>
+  fs[wf_function_def, fn_first_repeat_preds_bounded_def] >> rpt strip_tac >>
+  `fn_first_repeat_label f lbl` by metis_tac[fn_first_repeat_label_edge_mono] >>
+  `num_preds f' lbl <= num_preds f lbl` by metis_tac[num_preds_same_labels_mono] >>
+  metis_tac[arithmeticTheory.LESS_EQ_TRANS]
+QED
+
+Theorem o2_forwarding_stage_first_repeat_rows:
+  EVERY (\f. wf_function f /\ (fn_first_repeat_preds_bounded f /\ fn_nonassign_outputs_single_def f))
+    unit.cu_context.ctx_functions /\
+  run_pipeline_stage rp (PS_MapFunctions
+    [CFP_Simple VP_InternalReturnCopyForwarding; CFP_Simple VP_ReadonlyInvokeArgCopyForwarding])
+    unit s = SOME (out,s') ==>
+  EVERY (\f. fn_first_repeat_preds_bounded f /\ fn_nonassign_outputs_single_def f)
+    out.cu_context.ctx_functions
+Proof
+  strip_tac >>
+  mp_tac (BETA_RULE (Q.INST [`P` |-> `\f. fn_first_repeat_preds_bounded f /\ fn_nonassign_outputs_single_def f`,
+    `supply` |-> `s`, `supply'` |-> `s'`] o2ForwardingStageMapTheory.o2_forwarding_stage_map)) >>
+  simp[] >> impl_tac
+  >- (rpt strip_tac >> drule_then strip_assume_tac ircf_transform_wf_cfg_opcodes >>
+      metis_tac[first_repeat_preds_cfg, ircf_nonassign_writers, ricf_nonassign_writers,
+        ricf_transform_wf_cfg_opcodes, wf_function_def]) >>
   simp[EVERY_MEM] >> metis_tac[]
 QED
 

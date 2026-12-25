@@ -6075,6 +6075,51 @@ Proof
   fs[]
 QED
 
+val single_writers = ``\ops strict fn.
+    !inst. MEM inst (fn_insts fn) /\ inst.inst_opcode IN ops /\
+           inst.inst_opcode <> ASSIGN ==>
+      (strict ==> ALL_DISTINCT inst.inst_outputs) /\
+      (!v. MEM v inst.inst_outputs ==>
+           LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts fn)) <= 1)``
+
+Theorem inline_at_site_nonassign_single_writers:
+  !ops strict reach callee site_id C ist fns ist'.
+    inline_at_site reach callee site_id C.ctx_functions ist = (fns,ist') /\
+    MEM callee (reachable_ctx C).ctx_functions /\
+    EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
+    inliner_shape_ok_at ShapeO2 C /\ inliner_site_fresh C ist /\
+    EVERY (^single_writers ops strict) (reachable_ctx C).ctx_functions ==>
+    EVERY (^single_writers ops strict) (reachable_ctx (C with ctx_functions := fns)).ctx_functions
+Proof
+  BETA_TAC >> qx_genl_tac [`ops`,`strict_outputs`] >> rpt gen_tac >> strip_tac >>
+  simp[EVERY_MEM] >> qx_gen_tac `out` >> disch_tac >>
+  drule_all inline_at_site_reachable_origin_at >> strip_tac
+  >- (gvs[] >> qpat_assum `EVERY _ (reachable_ctx C).ctx_functions`
+      (mp_tac o BETA_RULE o Q.SPEC `out` o REWRITE_RULE [EVERY_MEM]) >> asm_rewrite_tac []) >>
+  rename1 `inline_one_site src callee site_id ist = SOME (out,ist')` >>
+  mp_tac (BETA_RULE (Q.SPECL [`ops`,`strict_outputs`,`src`,`callee`,`site_id`,
+    `ist`,`out`,`ist'`,`C`] inline_one_site_nonassign_single_writers)) >>
+  fs[EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem inline_at_site_preserves_vars_in:
+  inline_at_site reach callee site_id C.ctx_functions ist = (fns,ist') /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
+  inliner_shape_ok_at shape C /\
+  EVERY (\f. EVERY (inst_vars_in P) (fn_insts f)) (reachable_ctx C).ctx_functions /\
+  (!n v. P (STRCAT (inline_prefix n) v)) ==>
+  EVERY (\f. EVERY (inst_vars_in P) (fn_insts f))
+    (reachable_ctx (C with ctx_functions := fns)).ctx_functions
+Proof
+  strip_tac >> simp[Once EVERY_MEM] >> gen_tac >> strip_tac >>
+  drule_all inline_at_site_reachable_origin_at >> strip_tac
+  >- (fs[EVERY_MEM] >> metis_tac[]) >>
+  irule inline_one_site_vars_in_context >>
+  first_assum (irule_at Any) >> goal_assum (drule_at Any) >>
+  fs[EVERY_MEM] >> metis_tac[]
+QED
+
 Theorem inline_at_site_dalloca_single_writers:
   inline_at_site reach callee site_id C.ctx_functions ist = (fns,ist') /\
   MEM callee (reachable_ctx C).ctx_functions /\
@@ -6084,10 +6129,10 @@ Theorem inline_at_site_dalloca_single_writers:
   EVERY (icf_outputs_single_def {DALLOCA})
     (reachable_ctx (C with ctx_functions := fns)).ctx_functions
 Proof
-  strip_tac >> simp[EVERY_MEM] >> gen_tac >> disch_tac >>
-  drule_all inline_at_site_reachable_origin_at >> strip_tac
-  >- fs[EVERY_MEM] >>
-  irule inline_one_site_dalloca_single_writers >> fs[EVERY_MEM] >> metis_tac[]
+  strip_tac >>
+  mp_tac (Q.SPECL [`{DALLOCA}`,`T`] inline_at_site_nonassign_single_writers) >>
+  simp[SIMP_RULE (srw_ss()) [] (Q.INST [`ops` |-> `{DALLOCA}`]
+    nonassign_single_writers_icf_outputs)] >> metis_tac[]
 QED
 
 Theorem site_fn_dalloca_not_opaque[local]:

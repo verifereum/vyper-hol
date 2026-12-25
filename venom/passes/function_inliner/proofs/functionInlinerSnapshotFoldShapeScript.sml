@@ -5,7 +5,8 @@ Ancestors
   functionInlinerDefs functionInlinerFirstSplice
   fcgAnalysisProps fmpAnalysisProps fcgDefs venomWf venomInst venomFnInstsProofs relation list
   ctxLookupAgreeHelpers o1FnScheduleDecompHelpers icfOutputsSingle
-  functionInlinerRemovalShape functionInlinerWf functionInlinerSiteInv
+  functionInlinerRemovalShape functionInlinerWf functionInlinerSiteInv firstRepeatCfg
+  functionInlinerFirstRepeat
 
 Theorem candidate_shape_index_facts:
   inliner_shape_ok_at shape G ==>
@@ -412,5 +413,32 @@ Proof
   strip_tac >>
   drule_all (SIMP_RULE bool_ss [] (BETA_RULE (Q.INST [`R` |-> `\A:venom_context. T`]
     function_inliner_ctx_reachable_invariant_o2))) >>
+  simp[]
+QED
+
+Theorem function_inliner_ctx_first_repeat_preds_bounded:
+  !C threshold.
+    inliner_shape_ok_at ShapeO2 C /\
+    EVERY (icf_outputs_single_def {DALLOCA}) (reachable_ctx C).ctx_functions /\
+    EVERY (\fn. EVERY (\l. ~isPREFIX "inl" l) (fn_labels fn ++ fn_all_vars fn))
+      (reachable_ctx C).ctx_functions /\
+    EVERY fn_first_repeat_preds_bounded C.ctx_functions ==>
+    EVERY fn_first_repeat_preds_bounded (function_inliner_ctx threshold C).ctx_functions
+Proof
+  rpt gen_tac >> strip_tac >>
+  mp_tac (BETA_RULE (Q.INST
+    [`R` |-> `\A (j:inline_state). EVERY fn_first_repeat_preds_bounded A.ctx_functions`]
+    function_inliner_ctx_invariant_o2)) >>
+  asm_simp_tac bool_ss [] >> impl_tac
+  >- (conj_tac
+      >- (rpt gen_tac >> strip_tac >> simp[EVERY_MEM] >> gen_tac >> strip_tac >>
+          drule_all inline_at_site_function_origin >> strip_tac
+          >- fs[EVERY_MEM] >>
+          `MEM src (reachable_ctx A).ctx_functions` by
+            (fs[reachable_ctx_def, MEM_FILTER, EVERY_MEM] >> metis_tac[]) >>
+          `fn_first_repeat_preds_bounded src /\ fn_first_repeat_preds_bounded callee` by
+            fs[reachable_ctx_def, MEM_FILTER, EVERY_MEM] >>
+          drule_all inline_one_site_first_repeat_preds_bounded >> simp[])
+      >> simp[remove_function_def, EVERY_MEM, MEM_FILTER] >> metis_tac[]) >>
   simp[]
 QED

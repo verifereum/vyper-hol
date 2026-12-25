@@ -13,6 +13,7 @@ Ancestors
   venomFnInstsProofs stackPlanTypes callLayoutDefs rich_list list pred_set string
   o2WalkInputRankStatements functionInlinerContract fnOutputNames cfgTransformProps
   o2PreWalkOpcodes
+  firstRepeatCfgCollapse firstRepeatSimplifyOrigins firstRepeatPhi
 
 Triviality shape_o2_source_scfg_inputs:
   o1_source_unit_ok_at ShapeO2 unit /\ unit_defs_reach_uses unit ==>
@@ -129,7 +130,9 @@ Proof
 QED
 
 val scfg_function_carry = ``\Q.
-  !f. Q f /\ fn_inst_wf (simplify_cfg_fn f) /\
+  !f. Q f /\ wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\
+    fn_shape_ok_at ShapeO2 f /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\
+    fn_inst_wf (simplify_cfg_fn f) /\
     set (FILTER (\i. ~is_terminator i.inst_opcode) (fn_insts (simplify_cfg_fn f))) SUBSET
       set (FILTER (\i. ~is_terminator i.inst_opcode) (fn_insts f)) ==>
     Q (simplify_cfg_fn f)``
@@ -278,6 +281,32 @@ Proof
   gen_tac >>
   mp_tac (BETA_RULE (Q.SPEC `^outputs_every P` o2_simplify_cfg_walk_input_with)) >>
   metis_tac[BETA_RULE nonterminator_subset_outputs]
+QED
+
+Theorem o2_simplify_cfg_stage_first_repeat_rows:
+  walk_input_invariant unit supply /\
+  o1_ctx_shape_at ShapeO2 unit.cu_context /\
+  o1_source_unit_ok_at ShapeO2 unit /\ unit_defs_reach_uses unit /\
+  EVERY (\f. fn_first_repeat_preds_bounded f /\ fn_nonassign_outputs_single_def f)
+    unit.cu_context.ctx_functions /\
+  run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_SimplifyCFG])
+    unit supply = SOME (out,supply') ==>
+  EVERY (\f. fn_first_repeat_preds_bounded f /\ fn_nonassign_outputs_single_def f)
+    out.cu_context.ctx_functions
+Proof
+  strip_tac >>
+  mp_tac (BETA_RULE (Q.SPECL [`\f. fn_first_repeat_preds_bounded f /\
+    fn_nonassign_outputs_single_def f`, `rp`, `unit`, `supply`, `out`, `supply'`]
+    o2_simplify_cfg_walk_input_with)) >>
+  simp[] >> impl_tac
+  >- (gen_tac >> strip_tac >>
+      `fn_phis_cover_preds f /\ fn_first_repeat_phis_non_degenerate f` by
+        (fs[fn_phis_cover_preds_def, fn_first_repeat_phis_non_degenerate_def,
+            EVERY_MEM, fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
+      Cases_on `simplify_cfg_fn_with_labels f` >>
+      fs[simplify_cfg_fn_def] >>
+      metis_tac[simplify_cfg_first_repeat_carry, simplify_cfg_unique_nonassign_defs]) >>
+  simp[]
 QED
 
 val simplify_cfg_call_arity_origin = ``\f.
