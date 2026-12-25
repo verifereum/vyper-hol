@@ -117,6 +117,36 @@ Proof
   fs[scfg_data_agree_def, execution_frame_def, venom_state_component_equality]
 QED
 
+(* The revert-forward fact across a matched pair, by name only.  Nearest
+   landed texts: scfg_bypass_pos_revert_forward and
+   scfg_merge_pos_revert_forward, over the two position relations. *)
+Theorem scfg_run_pair_revert_forward:
+  scfg_run_pair stk PG G tn f i s stk' PG' G' tn' f' i' s' ==>
+  in_revert_forward f s ==> in_revert_forward f' s'
+Proof
+  cheat
+QED
+
+(* The pointer state at the target's own instruction.  It cites
+   scfg_run_pair_revert_forward; at one instruction the transports are
+   scfg_access_ok_transport and scfg_taint_ok_transport. *)
+Theorem scfg_run_pair_ptr_state_ok:
+  scfg_run_pair stk PG G tn f i s stk' PG' G' tn' f' i' s' /\
+  ptr_state_ok lo G tn f i s ==>
+  ptr_state_ok lo G' tn' f' i' s'
+Proof
+  cheat
+QED
+
+(* The partner is an ASSIGN and the execution frames are equal, so neither
+   part asks for the source's pointer state. *)
+Theorem scfg_run_partner_ptr_state_alloc_bound:
+  scfg_run_partner stk PG G tn f i s stk' PG' G' tn' f' i' s' ==>
+  ptr_state_ok lo G' tn' f' i' s' /\ alloc_bound_ok s s'
+Proof
+  cheat
+QED
+
 (* ===== The landed visit chain, widened by the pair ===== *)
 
 (* The ghosts at visit k of the own visits L of one frame, from G0 and tn0
