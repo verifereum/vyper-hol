@@ -119,6 +119,42 @@ Proof
   simp[df_init_boundary, le_overwrite_boundary] >> metis_tac[]
 QED
 
+Theorem le_input_map_invariant[local]:
+  P NONE /\ P (SOME FEMPTY) /\ (!a b. P a /\ P b ==> P (load_join a b)) /\
+  (!l. P (df_boundary NONE st l)) ==> P (SOME (le_input_map fn st lbl))
+Proof
+  strip_tac >> PURE_REWRITE_TAC [GSYM le_joined_with_entry] >>
+  irule df_joined_val_with_P >> simp[load_edge_transfer_def] >>
+  reverse conj_tac >- (Cases_on `fn_entry_label fn` >> simp[]) >>
+  rpt strip_tac >> first_x_assum (qspec_then `k` mp_tac) >>
+  simp[df_boundary_def]
+QED
+
+Theorem le_analyze_invariant:
+  wf_function fn /\ accepts NONE /\ accepts (SOME FEMPTY) /\
+  (!a b. accepts a /\ accepts b ==> accepts (load_join a b)) /\
+  (!i ll. MEM i (fn_insts fn) /\ accepts ll ==> accepts (load_transfer ctx i ll)) ==>
+  (!lbl. accepts (df_boundary NONE (load_analyze ctx fn) lbl)) /\
+  (!lbl. accepts (SOME (le_input_map fn (load_analyze ctx fn) lbl)))
+Proof
+  strip_tac >>
+  `!lbl. accepts (df_boundary NONE (load_analyze ctx fn) lbl)` suffices_by
+    metis_tac[le_input_map_invariant] >>
+  simp[le_analyze_boundary_result] >>
+  match_mp_tac (BETA_RULE (Q.INST
+    [`P` |-> `λst. !l. accepts (df_boundary NONE st l)`]
+    le_overwrite_result_invariant)) >>
+  simp[df_init_boundary] >>
+  rpt strip_tac >> simp[le_overwrite_boundary] >>
+  Cases_on `l = lbl` >> gvs[] >>
+  irule le_transfer_fold_invariant >>
+  conj_tac >- metis_tac[le_input_map_invariant] >>
+  qexists_tac `fn_insts fn` >> simp[EVERY_MEM] >>
+  gen_tac >> BasicProvers.TOP_CASE_TAC >> simp[fn_insts_def] >>
+  strip_tac >> irule fmp_fn_insts_blocks_intro >>
+  metis_tac[venomExecPropsTheory.lookup_block_MEM]
+QED
+
 Theorem le_analyze_boundary_supported:
   wf_function fn ==>
   le_lattice_supported (le_generated_keys ctx (fn_insts fn))
@@ -126,31 +162,10 @@ Theorem le_analyze_boundary_supported:
     (df_boundary NONE (load_analyze ctx fn) lbl)
 Proof
   strip_tac >>
-  simp[le_analyze_boundary_result] >>
-  qabbrev_tac `supported = le_lattice_supported
-    (le_generated_keys ctx (fn_insts fn)) (le_generated_operands (fn_insts fn))` >>
-  `!l. supported (df_boundary NONE
-     (SND (wl_iterate (λlbl old new. df_boundary NONE new lbl <> df_boundary NONE old lbl)
-       (le_overwrite_process ctx fn) (cfg_succs_of (cfg_analyze fn))
-       (cfg_analyze fn).cfg_dfs_pre (init_df_state NONE (fn_labels fn)))) l)`
-     suffices_by simp[] >>
-  match_mp_tac (BETA_RULE (Q.INST
-    [`P` |-> `λst. !l. supported (df_boundary NONE st l)`]
-    le_overwrite_result_invariant)) >>
-  simp[df_init_boundary, Abbr`supported`] >>
-  rpt strip_tac >> simp[le_overwrite_boundary] >>
-  Cases_on `l = lbl` >> gvs[] >>
-  irule le_transfer_fold_supported >> conj_tac
-  >- (rename1 `lookup_block active fn.fn_blocks` >>
-      Cases_on `lookup_block active fn.fn_blocks` >> simp[EVERY_MEM, fn_insts_def] >>
-      rpt strip_tac >> irule fmp_fn_insts_blocks_intro >>
-      metis_tac[venomExecPropsTheory.lookup_block_MEM]) >>
-  PURE_REWRITE_TAC [GSYM le_joined_with_entry] >>
-  irule df_joined_val_with_P >>
-  simp[load_edge_transfer_def, le_join_supported] >>
-  reverse conj_tac >- (Cases_on `fn_entry_label fn` >> simp[]) >>
-  rpt strip_tac >> first_x_assum (qspec_then `k` mp_tac) >>
-  simp[df_boundary_def]
+  mp_tac (Q.INST [`accepts` |->
+    `le_lattice_supported (le_generated_keys ctx (fn_insts fn))
+     (le_generated_operands (fn_insts fn))`] le_analyze_invariant) >>
+  simp[le_join_supported, le_transfer_supported]
 QED
 
 Theorem le_analyze_input_supported:
@@ -159,11 +174,9 @@ Theorem le_analyze_input_supported:
     (le_generated_operands (fn_insts fn))
     (SOME (le_input_map fn (load_analyze ctx fn) lbl))
 Proof
-  strip_tac >> PURE_REWRITE_TAC [GSYM le_joined_with_entry] >>
-  irule df_joined_val_with_P >>
-  simp[load_edge_transfer_def, le_join_supported] >>
-  reverse conj_tac >- (Cases_on `fn_entry_label fn` >> simp[]) >>
-  rpt strip_tac >>
-  mp_tac (Q.INST [`lbl` |-> `k`] le_analyze_boundary_supported) >>
-  simp[df_boundary_def]
+  strip_tac >>
+  mp_tac (Q.INST [`accepts` |->
+    `le_lattice_supported (le_generated_keys ctx (fn_insts fn))
+     (le_generated_operands (fn_insts fn))`] le_analyze_invariant) >>
+  simp[le_join_supported, le_transfer_supported]
 QED

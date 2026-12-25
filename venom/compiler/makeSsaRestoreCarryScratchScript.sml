@@ -1505,7 +1505,7 @@ Proof
 QED
 
 
-Triviality restore_aligned_block_map:
+Theorem restore_aligned_block_map:
   wf_function fn /\ wf_function g /\ fn_labels g = fn_labels fn /\
   B = (\b. THE (lookup_block b.bb_label g.fn_blocks)) ==>
   g.fn_blocks = MAP B fn.fn_blocks /\

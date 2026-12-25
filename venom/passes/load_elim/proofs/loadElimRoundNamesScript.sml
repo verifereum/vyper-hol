@@ -18,6 +18,22 @@ Proof
   qexists `Var v` >> simp[]
 QED
 
+Theorem le_analyze_all_point_invariant:
+  wf_function fn /\ lookup_block lbl fn.fn_blocks = SOME bb /\
+  n <= LENGTH bb.bb_instructions /\
+  P NONE /\ P (SOME FEMPTY) /\
+  (!a b. P a /\ P b ==> P (load_join a b)) /\
+  (!i ll. MEM i (fn_insts fn) /\ P ll ==> P (load_transfer ctx i ll)) ==>
+  P (df_at NONE (load_analyze ctx fn) lbl n)
+Proof
+  strip_tac >> drule_all le_analyze_all_block_prefix >>
+  disch_then (qspec_then `ctx` SUBST1_TAC) >>
+  irule le_transfer_fold_invariant >>
+  conj_tac >- metis_tac[le_analyze_invariant] >>
+  qexists_tac `fn_insts fn` >> simp[EVERY_MEM] >>
+  metis_tac[MEM_TAKE, lookup_block_mem, allocaRemapSSATheory.mem_fn_insts_intro]
+QED
+
 Theorem le_analyze_all_point_supported:
   wf_function fn /\ lookup_block lbl fn.fn_blocks = SOME bb /\
   n <= LENGTH bb.bb_instructions ==>
@@ -25,13 +41,8 @@ Theorem le_analyze_all_point_supported:
     (le_generated_operands (fn_insts fn))
     (df_at NONE (load_analyze ctx fn) lbl n)
 Proof
-  strip_tac >> drule_all le_analyze_all_block_prefix >> disch_then (qspec_then `ctx` SUBST1_TAC) >>
-  irule le_transfer_fold_supported >> conj_tac
-  >- (simp[EVERY_MEM] >> rpt strip_tac >>
-      `MEM i bb.bb_instructions` by metis_tac[MEM_TAKE] >>
-      `MEM bb fn.fn_blocks` by metis_tac[lookup_block_mem] >>
-      simp[fn_insts_def, fn_insts_blocks_flat, MEM_FLAT, MEM_MAP] >> metis_tac[]) >>
-  simp[le_analyze_input_supported]
+  strip_tac >> irule le_analyze_all_point_invariant >>
+  simp[le_join_supported, le_transfer_supported] >> metis_tac[]
 QED
 
 Theorem le_analyze_point_var_source:
