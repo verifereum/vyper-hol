@@ -2022,7 +2022,7 @@ Proof
   mp_tac (Q.INST [`v'` |-> `w' with vs_inst_idx := SUC v.vs_inst_idx`] ae_tail_next) >> simp[]
 QED
 
-Triviality ae_gas_kept:
+Theorem ae_gas_kept:
   wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ fn_entry_state f root /\
   EVERY o2_label_positions_ok (fn_insts f) ==>
   gas_kept X f (assign_elim_function f) (ae_block_entry X f root) (ae_block_tail X f root)

@@ -703,7 +703,7 @@ Proof
   rpt (CASE_TAC >> gvs[]) >> metis_tac[]
 QED
 
-Triviality sccp_setfmp_unchanged:
+Theorem sccp_setfmp_unchanged:
   wf_function fn /\ fn_inst_wf fn /\ o2_ptr_ok P fn /\ ptr_defs_ok P fn /\
   pre_fmp_syntax_ok fn /\ MEM inst (fn_insts fn) /\ inst.inst_opcode = SETFMP ==>
   sccp_rewrite fn bb idx inst = inst
