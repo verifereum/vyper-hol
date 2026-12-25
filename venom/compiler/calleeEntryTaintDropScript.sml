@@ -49,7 +49,7 @@ Proof
   rw[taint_le_def, ret_taint_def] >> rpt CASE_TAC >> fs[SUBSET_DEF]
 QED
 
-Theorem op_taint_empty_down[local]:
+Theorem op_taint_empty_down:
   taint_le $SUBSET small large /\ op_taint large op = {} ==>
   op_taint small op = {}
 Proof
@@ -70,7 +70,7 @@ Proof
   fs[taint_le_def, SUBSET_DEF] >> metis_tac[]
 QED
 
-Theorem decode_stop_down[local]:
+Theorem decode_stop_down:
   taint_le $SUBSET small large /\ decode_stop G large func s ==>
   decode_stop G small func s
 Proof
