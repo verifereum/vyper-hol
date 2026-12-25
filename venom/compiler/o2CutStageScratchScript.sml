@@ -435,12 +435,23 @@ fun ip_pair_for tm =
   end;
 fun at_ip_pair tm = subst [ip_pair_for tm] tm;
 
-(* af_stage_context_result and af_stage_prefix without the safety. *)
-Theorem af_cut_runs_whole:
+(* af_stage_context_result and af_stage_prefix in the form the step asks:
+   neither takes the entry safety. *)
+Theorem af_stage_runs_whole:
   ^af_cut_hyps ==>
   runs_agree_upto D (SUC (LENGTH vs.vs_gas_readings)) C C' vs
 Proof
-  cheat
+  strip_tac >> rewrite_tac[runs_agree_upto_whole] >> rpt conj_tac
+  >- (simp[ctx_sim_fuel_def] >> rpt strip_tac >>
+      drule_all af_stage_context_result >> strip_tac >>
+      irule unit_result_rel_dead_result_rel >> irule frame_result_rel_unit >>
+      metis_tac[o1CtxShapePropsTheory.o1_ctx_shape_no_intret_at])
+  >- (rpt strip_tac >>
+      `terminates (run_context fuel C vs)` by simp[terminates_def] >>
+      drule_all af_stage_context_result >>
+      metis_tac[frame_result_rel_revert_payload]) >>
+  mp_tac af_stage_prefix >> impl_tac >- asm_rewrite_tac[] >>
+  disch_then ACCEPT_TAC
 QED
 
 (* af_ptr_state_ok_pair, af_stage_pulls_back, af_taint_observations and
@@ -492,7 +503,7 @@ Proof
       metis_tac[]) >>
   strip_tac >>
   `runs_agree_upto D n C C' vs` by
-    metis_tac[af_cut_runs_whole, runs_agree_upto_of_whole] >>
+    metis_tac[af_stage_runs_whole, runs_agree_upto_of_whole] >>
   asm_rewrite_tac[] >> metis_tac[]
 QED
 
