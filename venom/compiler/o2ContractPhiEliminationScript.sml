@@ -5,7 +5,7 @@ Ancestors
   stateEquiv venomPassSchedule venomPassDispatcher venomInst venomWf
   venomRetProps venomExecSemantics list combin
 
-Triviality phi_elim_pass_step_function:
+Theorem phi_elim_pass_step_function:
   fn_pass_step rpolicy (CFP_Simple VP_PhiElimination) observed s fn out ==>
   out.fpo_function = transform_function fn
 Proof
@@ -13,7 +13,7 @@ Proof
   strip_tac >> gvs[fn_pass_output_def]
 QED
 
-Triviality phi_elim_fn_bisim_fuel:
+Theorem phi_elim_fn_bisim_fuel:
   wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\ fn_pseudos_prefix fn /\
   first_block_no_preds fn /\ first_block_no_phi fn ==>
   fn_bisim_fuel I fn (transform_function fn)
