@@ -6,23 +6,7 @@ Ancestors
   loadElimRootDominance basePtrDefs basePtrProofs basePtrConvergence
   basePtrConvergenceOrder basePtrConvergenceOrbit bpJoinSSAOrbit
   venomTransformStructureProps venomWfProps venomWf venomFnInstsProofs
-  fmpStepStructural venomInst cfgDefs dfgDefs pred_set list finite_map
-
-Definition dalloca_roots_isolated_def:
-dalloca_roots_isolated P fn <=>
-    (!da rd r v.
-       MEM da (fn_insts fn) /\ da.inst_opcode = DALLOCA /\
-       inst_output da = SOME rd /\ r IN ptr_roots P fn /\ r <> rd /\
-       v IN pointer_derived_vars fn {rd} ==>
-       v NOTIN pointer_derived_vars fn {r}) /\
-    (!call_inst nm args k v rd da.
-       MEM call_inst (fn_insts fn) /\ call_inst.inst_opcode = INVOKE /\
-       decode_invoke call_inst = SOME (nm,args) /\ k < LENGTH args /\ k IN P nm /\
-       EL k args = Var v /\
-       MEM da (fn_insts fn) /\ da.inst_opcode = DALLOCA /\
-       inst_output da = SOME rd ==>
-       v NOTIN pointer_derived_vars fn {rd})
-End
+  o2DallocaRootIsolationDefs fmpStepStructural venomInst cfgDefs dfgDefs pred_set list finite_map
 
 Triviality dalloca_bp_origins_block:
   !is bp. ptr_bp_origins fn bp /\ EVERY (\i. MEM i (fn_insts fn)) is ==>
@@ -192,7 +176,7 @@ Proof
        qpat_x_assum `MEM (Ptr (Allocation a) _) _` mp_tac >>
        simp[Abbr`bp`] >> strip_tac >>
        drule_all dalloca_bp_listed_root >> strip_tac >>
-       `r = rd` by (fs[dalloca_roots_isolated_def] >> metis_tac[]) >>
+       `r = rd` by (fs[dalloca_roots_isolated_def,dalloca_root_isolated_def] >> metis_tac[]) >>
        `i = da` by metis_tac[] >> gvs[]) >>
     `bp_map_wf (bp_vars (fn_insts fn)) (bp_allocs (fn_insts fn)) bp` by
       simp[Abbr`bp`,bp_analyze_map_wf] >>
