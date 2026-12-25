@@ -455,7 +455,32 @@ Theorem ip_final_observations:
   ip_steps_ok F (\G tn fn i s. ~decode_stop G tn fn s) vs C C' ==>
   ^final_observations
 Proof
-  cheat
+  strip_tac >> map_every qx_gen_tac [`h`, `tt`, `Rt`] >> strip_tac >>
+  qpat_x_assum `final_taint _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [final_taint_def]) >>
+  `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+   ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+   inst.inst_opcode <> NOP` by
+    (spose_not_then assume_tac >>
+     mp_tac (Q.INST [`ctx` |-> `C'`] decode_window_no_taint_observations) >>
+     impl_tac >- metis_tac[] >> metis_tac[]) >>
+  drule_all_then strip_assume_tac frame_reachable_while_not_decode_stop >>
+  drule_all ip_pullback_same_class >> simp[pullback_at_def, ip_pair_def] >>
+  strip_tac >> gvs[] >>
+  rename1 `frame_reachable_while _ _ _ C stk0 PG G tn fn0 i s` >>
+  `i.inst_opcode <> INVOKE` by fs[inst_same_class_def] >>
+  `step_inst fuel C i s = Halt h` by (fs[ip_steps_ok_def] >> metis_tac[]) >>
+  `(step_taint inst s h tn).t_stor SUBSET (step_taint i s h tn).t_stor /\
+   (step_taint inst s h tn).t_trans SUBSET (step_taint i s h tn).t_trans /\
+   (step_taint inst s h tn).t_imm SUBSET (step_taint i s h tn).t_imm /\
+   ret_taint tn inst s SUBSET ret_taint tn i s` by
+    (fs[ip_steps_ok_def] >> metis_tac[]) >>
+  qexistsl_tac [`h`, `step_taint i s h tn`, `ret_taint tn i s`] >>
+  conj_tac >-
+    (simp[final_taint_def] >>
+     qexistsl_tac [`stk0`, `PG`, `G`, `tn`, `fn0`, `i`, `s`, `fuel`] >>
+     simp[] >> metis_tac[frame_reachable_while_unrestricted]) >>
+  simp[storage_agree_except_def, word_agree_except_def, imms_agree_except_def]
 QED
 
 (* The per-pass memory certificate: at every reached source state, decode

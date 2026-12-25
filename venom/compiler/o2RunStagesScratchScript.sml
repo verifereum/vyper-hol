@@ -1665,7 +1665,17 @@ QED
 Theorem af_taint_observations:
   ^af_in ==> ^taint_observations
 Proof
-  cheat
+  strip_tac >>
+  `ctx_same_layout C C'` by metis_tac[af_stage_same_layout] >>
+  `EVERY (\fn. wf_ssa fn) C.ctx_functions` by
+    (fs[EVERY_MEM, o2_fn_row_djmp_inv_def, o2_fn_row_def, Excl "isPREFIX"] >>
+     metis_tac[]) >>
+  `?lo. fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs` by
+    metis_tac[src_inv_of_def] >>
+  pop_assum strip_assume_tac >>
+  `ip_steps_ok F (\G tn fn i s. ~decode_stop G tn fn s) vs C C'` by
+    (irule af_steps_ok >> metis_tac[]) >>
+  metis_tac[ip_request_observations, ip_final_observations]
 QED
 
 (* AssignElimination at positions 8, 14, 19, 21, 32, 35, same state.  Not
@@ -3859,36 +3869,7 @@ Proof
   `ctx_same_layout C C'` by metis_tac[sccp_stage_same_layout] >>
   `ip_steps_ok F (\G tn fn i s. ~decode_stop G tn fn s) vs C C'` by
     (irule sccp_steps_ok >> metis_tac[]) >>
-  conj_tac >- metis_tac[ip_request_observations] >>
-  map_every qx_gen_tac [`h`, `tt`, `Rt`] >> strip_tac >>
-  qpat_x_assum `final_taint _ _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [final_taint_def]) >>
-  `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-   ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
-   inst.inst_opcode <> NOP` by
-    (spose_not_then assume_tac >>
-     mp_tac (Q.INST [`ctx` |-> `C'`] decode_window_no_taint_observations) >>
-     impl_tac >- metis_tac[] >> metis_tac[]) >>
-  drule_all_then strip_assume_tac frame_reachable_while_not_decode_stop >>
-  drule_all sccp_pullback >> simp[pullback_at_def, ip_pair_def] >> strip_tac >> gvs[] >>
-  rename1 `frame_reachable_while _ _ _ C stk0 PG G tn fn0 i s` >>
-  `frame_reachable F vs C stk0 PG G tn fn0 i s` by
-    metis_tac[frame_reachable_while_unrestricted] >>
-  `active_inst fn0 i s` by metis_tac[o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active] >>
-  `ALL_DISTINCT (fn_labels fn0)` by
-    (fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM, wf_function_def] >>
-     metis_tac[frame_reachable_functions_member]) >>
-  drule_all ip_active >> strip_tac >>
-  `inst_same_class i inst` by metis_tac[dftGasToListReachBoundaryTheory.active_inst_lookup_distinct,
-                                         optionTheory.SOME_11] >>
-  `i.inst_opcode <> INVOKE` by fs[inst_same_class_def] >>
-  `step_inst fuel C i s = Halt h` by (fs[ip_steps_ok_def] >> metis_tac[]) >>
-  `step_taint inst s h tn = step_taint i s h tn /\
-   ret_taint tn inst s SUBSET ret_taint tn i s` by
-    (irule sccp_halt_taint_pair >> simp[] >> metis_tac[]) >>
-  qexistsl_tac [`h`, `step_taint i s h tn`, `ret_taint tn i s`] >>
-  (conj_tac >- (simp[final_taint_def] >>
-    qexistsl_tac [`stk0`, `PG`, `G`, `tn`, `fn0`, `i`, `s`, `fuel`] >> simp[]) >>
-   simp[storage_agree_except_def, word_agree_except_def, imms_agree_except_def, SUBSET_REFL])
+  metis_tac[ip_request_observations, ip_final_observations]
 QED
 
 (* The run carry at 6, 12 and 20, as at 4 and 15. *)
