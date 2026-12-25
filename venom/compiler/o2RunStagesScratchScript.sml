@@ -4137,15 +4137,11 @@ Triviality sccp_stage_context_result:
   ^sccp_in /\ terminates (run_context fuel C vs) ==>
   frame_result_rel (run_context fuel C vs) (run_context fuel C' vs)
 Proof
-  strip_tac >>
-  drule_all sccp_stage_pairs >> strip_tac >>
-  `LIST_REL (fn_bisim_fuel I) C.ctx_functions C'.ctx_functions` by
-    (irule LIST_REL_mono >> goal_assum (drule_at Any) >>
-     simp[fn_bisim_fuel_def] >> metis_tac[sccp_entry_frame_result]) >>
-  `!n v t. run_context n C vs <> IntRet v t` by
-    metis_tac[o1_ctx_shape_no_intret_at] >>
-  mp_tac (Q.INST [`fm` |-> `I`] fn_bisim_fuel_run_context_frame) >>
-  fs[lift_fuel_I, ctx_pass_stage_def, o1_run_state_ok_def, o1_initial_state_ok_def]
+  strip_tac >> drule_all sccp_stage_pairs >> strip_tac >>
+  irule (BETA_RULE (Q.INST [`shape` |-> `ShapeO2`, `R` |-> `\f g. sccp_function f = SOME g`]
+    in_place_context_result)) >>
+  fs[ctx_pass_stage_def, o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  metis_tac[sccp_entry_frame_result]
 QED
 
 Triviality sccp_stage_prefix:
@@ -4218,45 +4214,17 @@ Triviality sccp_stage_memory:
   mem_inv raw_mem_ok C' vs /\ mem_inv dload_offset_ok C' vs /\
   mem_inv dload_headroom_ok C' vs
 Proof
-  strip_tac >>
-  drule_all sccp_stage_pairs >> strip_tac >>
-  drule_o2_in_place_input_function_wf >> strip_tac >>
+  strip_tac >> drule_all sccp_stage_pairs >> strip_tac >>
   drule_all sccp_stage_pulls_back >> strip_tac >>
   drule_then strip_assume_tac sccp_no_new_dalloca >>
-  `mem_inv raw_mem_ok C vs /\ mem_inv dload_offset_ok C vs /\
-   mem_inv dload_headroom_ok C vs` by fs[src_inv_of_def] >>
-  `C'.ctx_entry = C.ctx_entry` by fs[ctx_pass_stage_def] >>
-  `?name f lbl. C'.ctx_entry = SOME name /\
-    lookup_function name C'.ctx_functions = SOME f /\ fn_entry_label f = SOME lbl` by
-    (qpat_assum `mem_inv raw_mem_ok C vs`
-       (strip_assume_tac o REWRITE_RULE [unitMemInvTheory.mem_inv_raw_reachable]) >>
-     drule list_rel_lookup_function >> simp[] >> strip_tac >>
-     first_x_assum (qspec_then `name` mp_tac) >>
-     Cases_on `lookup_function name C'.ctx_functions` >> simp[OPTREL_def] >>
-     metis_tac[]) >>
-  `!fn' i' t. raw_reachable vs C' fn' i' t ==>
-    ?fn i s. raw_reachable vs C fn i s /\
-      pullback_mem_pair vs C (ip_pair C') fn i s fn' i' t` by
-    (rpt strip_tac >> irule pullback_mem_coverage >>
-     simp[ip_pair_def, alloc_bound_ok_def] >>
-     fs[EVERY_MEM] >> metis_tac[]) >>
-  `!fn i s fn' i' t. pullback_mem_pair vs C (ip_pair C') fn i s fn' i' t ==>
-    (raw_mem_ok C fn i s ==> raw_mem_ok C' fn' i' t) /\
-    (dload_offset_ok C fn i s ==> dload_offset_ok C' fn' i' t) /\
-    (dload_headroom_ok C fn i s ==> dload_headroom_ok C' fn' i' t)` by
-    (simp[o2RunAssignElimTheory.pullback_mem_pair_def] >> rpt gen_tac >> strip_tac
+  mp_tac (Q.INST [`C` |-> `C`, `C'` |-> `C'`, `vs` |-> `vs`] in_place_memory) >>
+  impl_tac >-
+    (asm_rewrite_tac[] >> rpt conj_tac
+     >- fs[ctx_pass_stage_def]
+     >- (irule LIST_REL_mono >> goal_assum (drule_at Any) >> simp[])
      >- metis_tac[sccp_ip_mem_carry] >>
-     metis_tac[decode_prefix_mem_carry]) >>
-  rpt conj_tac
-  >- (irule (Q.INST [`M` |-> `raw_mem_ok`, `ctx` |-> `C`,
-         `R` |-> `pullback_mem_pair vs C (ip_pair C')`] unitMemInvTheory.mem_inv_transport) >>
-      metis_tac[])
-  >- (irule (Q.INST [`M` |-> `dload_offset_ok`, `ctx` |-> `C`,
-         `R` |-> `pullback_mem_pair vs C (ip_pair C')`] unitMemInvTheory.mem_inv_transport) >>
-      metis_tac[]) >>
-  irule (Q.INST [`M` |-> `dload_headroom_ok`, `ctx` |-> `C`,
-     `R` |-> `pullback_mem_pair vs C (ip_pair C')`] unitMemInvTheory.mem_inv_transport) >>
-  metis_tac[]
+     fs[src_inv_of_def]) >>
+  simp[]
 QED
 
 Theorem sccp_run_stage:
@@ -4324,7 +4292,11 @@ Theorem af_stage_context_result:
   ^af_in /\ terminates (run_context fuel C vs) ==>
   frame_result_rel (run_context fuel C vs) (run_context fuel C' vs)
 Proof
-  cheat
+  strip_tac >> drule_all af_stage_pairs >> strip_tac >>
+  irule (BETA_RULE (Q.INST [`shape` |-> `ShapeO2`, `R` |-> `\f g. af_transform_function f = g`]
+    in_place_context_result)) >>
+  fs[ctx_pass_stage_def, o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  metis_tac[af_entry_frame_result]
 QED
 
 Theorem af_stage_prefix:
@@ -4436,7 +4408,17 @@ Theorem af_stage_memory:
   mem_inv raw_mem_ok C' vs /\ mem_inv dload_offset_ok C' vs /\
   mem_inv dload_headroom_ok C' vs
 Proof
-  cheat
+  strip_tac >> drule_all af_stage_pairs >> strip_tac >>
+  drule_all af_stage_pulls_back >> strip_tac >>
+  drule_then assume_tac af_no_new_dalloca >> drule_then assume_tac af_dload_count >>
+  mp_tac (Q.INST [`C` |-> `C`, `C'` |-> `C'`, `vs` |-> `vs`] in_place_memory) >>
+  impl_tac >-
+    (asm_rewrite_tac[] >> rpt conj_tac
+     >- fs[ctx_pass_stage_def]
+     >- (irule LIST_REL_mono >> goal_assum (drule_at Any) >> simp[])
+     >- metis_tac[af_ip_mem_carry] >>
+     fs[src_inv_of_def]) >>
+  simp[]
 QED
 
 Theorem af_run_stage:

@@ -112,7 +112,7 @@ End
 
 (* ===== The stage inputs that no in-place pass opens ===== *)
 
-(* Placeholders.  sccp_stage_context_result, af_stage_context_result,
+(* sccp_stage_context_result, af_stage_context_result,
    sccp_stage_memory and af_stage_memory (o2RunStagesScratch) are their
    instances.  R is the pass on one function: sccp_function f = SOME g, or
    af_transform_function f = g. *)
@@ -132,7 +132,14 @@ Theorem in_place_context_result:
   terminates (run_context fuel C vs) ==>
   frame_result_rel (run_context fuel C vs) (run_context fuel C' vs)
 Proof
-  cheat
+  strip_tac >>
+  `LIST_REL (fn_bisim_fuel I) C.ctx_functions C'.ctx_functions` by
+    (irule LIST_REL_mono >> goal_assum (drule_at Any) >>
+     simp[fn_bisim_fuel_def] >> metis_tac[]) >>
+  `!n v t. run_context n C vs <> IntRet v t` by
+    metis_tac[o1CtxShapePropsTheory.o1_ctx_shape_no_intret_at] >>
+  mp_tac (Q.INST [`fm` |-> `I`] fn_bisim_fuel_run_context_frame) >>
+  simp[lift_fuel_I]
 QED
 
 (* The three memory rows at the output, from the pull-back and the carry at
@@ -155,7 +162,39 @@ Theorem in_place_memory:
   mem_inv raw_mem_ok C' vs /\ mem_inv dload_offset_ok C' vs /\
   mem_inv dload_headroom_ok C' vs
 Proof
-  cheat
+  strip_tac >>
+  `EVERY wf_function C.ctx_functions` by
+    (simp[EVERY_MEM] >> rpt strip_tac >> drule_all LIST_REL_MEM_IMP >> metis_tac[]) >>
+  `?name f lbl. C'.ctx_entry = SOME name /\
+    lookup_function name C'.ctx_functions = SOME f /\ fn_entry_label f = SOME lbl` by
+    (qpat_assum `mem_inv raw_mem_ok C vs`
+       (strip_assume_tac o REWRITE_RULE [mem_inv_raw_reachable]) >>
+     drule list_rel_lookup_function >> simp[] >> strip_tac >>
+     first_x_assum (qspec_then `name` mp_tac) >>
+     Cases_on `lookup_function name C'.ctx_functions` >> simp[optionTheory.OPTREL_def] >>
+     metis_tac[]) >>
+  `!fn' i' t. raw_reachable vs C' fn' i' t ==>
+    ?fn i s. raw_reachable vs C fn i s /\
+      pullback_mem_pair vs C (ip_pair C') fn i s fn' i' t` by
+    (rpt strip_tac >> irule pullback_mem_coverage >>
+     simp[ip_pair_def, alloc_bound_ok_def] >> qexistsl_tac [`C'`, `vs`] >> simp[]) >>
+  `!fn i s fn' i' t. pullback_mem_pair vs C (ip_pair C') fn i s fn' i' t ==>
+    (raw_mem_ok C fn i s ==> raw_mem_ok C' fn' i' t) /\
+    (dload_offset_ok C fn i s ==> dload_offset_ok C' fn' i' t) /\
+    (dload_headroom_ok C fn i s ==> dload_headroom_ok C' fn' i' t)` by
+    (simp[o2RunAssignElimTheory.pullback_mem_pair_def] >> rpt gen_tac >> strip_tac
+     >- metis_tac[] >>
+     metis_tac[decode_prefix_mem_carry]) >>
+  rpt conj_tac
+  >- (irule (Q.INST [`M` |-> `raw_mem_ok`, `ctx` |-> `C`,
+         `R` |-> `pullback_mem_pair vs C (ip_pair C')`] mem_inv_transport) >>
+      metis_tac[])
+  >- (irule (Q.INST [`M` |-> `dload_offset_ok`, `ctx` |-> `C`,
+         `R` |-> `pullback_mem_pair vs C (ip_pair C')`] mem_inv_transport) >>
+      metis_tac[]) >>
+  irule (Q.INST [`M` |-> `dload_headroom_ok`, `ctx` |-> `C`,
+     `R` |-> `pullback_mem_pair vs C (ip_pair C')`] mem_inv_transport) >>
+  metis_tac[]
 QED
 
 (* The per-pass obligation, at reached source states and the target
