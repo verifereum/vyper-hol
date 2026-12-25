@@ -129,6 +129,11 @@ Proof
       gvs[] >> tautLib.TAUT_TAC) >>
   `bb_well_formed bb /\ fn_inst_ids_distinct f` by metis_tac[wf_function_def] >>
   mp_tac (Q.INST [`j` |-> `j`] ircf_edit_retpc_operands) >> simp[] >> strip_tac >>
+  `(EL j xs).inst_error_msg = (EL j bb.bb_instructions).inst_error_msg /\
+    (EL j xs).inst_alloc_pin = (EL j bb.bb_instructions).inst_alloc_pin` by
+    (drule_then strip_assume_tac ircf_try_forward_update >>
+     asm_simp_tac (srw_ss()) [indexedListsTheory.EL_MAPi] >>
+     IF_CASES_TAC >> simp[]) >>
   `EL j xs = (EL j bb.bb_instructions) with
                 inst_operands := MAP rewrite (EL j bb.bb_instructions).inst_operands` by
     (drule_then (qspec_then `j` mp_tac) ircf_try_forward_inst_fields >>

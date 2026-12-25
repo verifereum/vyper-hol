@@ -206,6 +206,8 @@ Overload copy_row_add_ok[local] = ``
 Overload copy_row_inst_edit[local] = ``
   \origin shaped carry protected (i:instruction) j.
     j.inst_id = i.inst_id /\
+    j.inst_error_msg = i.inst_error_msg /\
+    j.inst_alloc_pin = i.inst_alloc_pin /\
     (j.inst_opcode = i.inst_opcode \/ i.inst_opcode = MCOPY /\ j.inst_opcode = NOP) /\
     get_successors j = get_successors i /\
     (shaped ==>
@@ -812,7 +814,11 @@ Proof
      `copy_row_shape_live live` by metis_tac[] >>
      drule_all_then ACCEPT_TAC (BETA_RULE ricf_copy_row_operands)) >>
   `(EL n (ricf_event_apply edit bb).bb_instructions).inst_outputs =
-      (EL n bb.bb_instructions).inst_outputs` by
+      (EL n bb.bb_instructions).inst_outputs /\
+    (EL n (ricf_event_apply edit bb).bb_instructions).inst_error_msg =
+      (EL n bb.bb_instructions).inst_error_msg /\
+    (EL n (ricf_event_apply edit bb).bb_instructions).inst_alloc_pin =
+      (EL n bb.bb_instructions).inst_alloc_pin` by
     (simp[ricf_event_apply_def, ricf_apply_forward_def, EL_MAPi] >>
      IF_CASES_TAC >> simp[]) >>
   Cases_on `(EL n bb.bb_instructions).inst_opcode = INVOKE`
