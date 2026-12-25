@@ -52,6 +52,23 @@ Proof
   cheat
 QED
 
+(* ===== The entry function through the pre-walk ===== *)
+
+(* o2_output_unit_shape_idle_fwd reads it: pruning keeps it by
+   entry_fn_first_filter, the walk by entry_fn_first_names.  At the lowered
+   unit it is source_entry_first.  The mapped stages keep the names; an inliner
+   round keeps them by inline_at_site_fn_names and removes no entry function by
+   select_inline_candidate_not_entry over the shape. *)
+Theorem o2_pre_walk_entry_fn_first_idle_fwd:
+  !deploy mods exps policy rp runtime_bc unit layouts addr art out pre supply.
+    ^compiled /\
+    run_pipeline_stages rp o2_pipeline_spec.ps_pre_walk_stages unit
+      (init_ir_supply unit) = SOME (pre,supply) ==>
+    entry_fn_first pre.cu_context
+Proof
+  cheat
+QED
+
 (* ===== Twins at the O2 walk ===== *)
 
 (* run_venom_pipeline_output_shape (o1PipelineCorrect).  Its last step is
@@ -70,6 +87,21 @@ Theorem o2_output_label_flow_idle_fwd:
   !deploy mods exps policy rp runtime_bc unit layouts addr art out.
     ^compiled ==>
     label_flow_own_ok_at ShapeO2 out.po_unit.cu_context
+Proof
+  cheat
+QED
+
+(* o1_pipeline_runtime_reference_reflects.  The walk's steps are
+   fn_pass_step_no_runtime_begin over the shape. *)
+Theorem o2_output_runtime_reference_reflects_idle_fwd:
+  !deploy mods exps policy rp runtime_bc unit layouts addr art out.
+    ^compiled /\
+    (?fn inst. MEM fn out.po_unit.cu_context.ctx_functions /\
+               MEM inst (fn_insts fn) /\
+               MEM (Label "runtime_begin") inst.inst_operands) ==>
+    ?fn inst. MEM fn unit.cu_context.ctx_functions /\
+              MEM inst (fn_insts fn) /\
+              MEM (Label "runtime_begin") inst.inst_operands
 Proof
   cheat
 QED
