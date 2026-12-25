@@ -4,14 +4,19 @@
  * Theorem whose proof is `cheat` is a statement, not a result.
  *
  * Givers of the premises the texts share:
- * - shape_state and the shape predicates of the packages: the landed shape
- *   walk (loweringShapeProps: compile_generate_runtime_shape_mode and its
- *   parts; runtimeUnitShapeMods, ctorDeployShapeMods at the unit);
+ * - the generator equation of each premise: lowered_runtime_generator and
+ *   lowered_deploy_generator;
+ * - shape_state: the landed shape walk (loweringShapeProps:
+ *   compile_generate_runtime_shape_mode and its parts); the packages' shape
+ *   predicates: packaged_shape_ok, and package_internal_fn_unit_shape for the
+ *   internals;
  * - the frame premises: the previous step's word_kind_extension, and at the
  *   initial state the empty set;
  * - a package's body typing: o2_lowered_bodies_live, then
- *   live_declared_body_typed or public_getters_typed; its env_ok conjuncts
- *   from those, packaged_func_return_type and live_callee_defaults_typed;
+ *   live_declared_body_typed or a getters_typed text, carried to the package
+ *   by packaged_body_return; its env_ok conjuncts from those,
+ *   packaged_func_return_type, declared_func_return_type and
+ *   live_callee_defaults_typed;
  * - acyclic_struct_metadata: lowered_compile_env_struct_metadata_acyclic.
  * The quotations env_ok, eq_clause and frame_pre are also in o2WalkSrcInv.
  *)
@@ -50,8 +55,11 @@ val frame_pre = ``
          not_fresh_at cs x) /\
   word_kind_closed Q (state_insts cs) WK``
 
-(* What a step gives the next. *)
-val step_out = ``word_kind_extension Q cs WK cs' WK' /\ ^eq_clause``
+(* What a step gives the next; word_kind_extension_trans takes the first
+   conjunct per link. *)
+val step_out = ``
+  cs.cs_next_var <= cs'.cs_next_var /\ word_kind_extension Q cs WK cs' WK' /\
+  ^eq_clause``
 
 (* No location of the environment is a word-kind variable. *)
 fun locs_ok WK st ce =
@@ -149,13 +157,20 @@ Proof
 QED
 
 (* The internal prologue: a stack parameter is stored to its slot, a memory
-   parameter is a location.  Neither PARAM's output joins the set. *)
+   parameter is a location.  Neither PARAM's output joins the set.  The
+   return pc is not placed yet, so it is masked as in
+   compile_internal_prologue_args_shape_mode. *)
+fun unplaced ce =
+  ``^ce with <|ce_return_pc := NONE; ce_ctor_exit_label := NONE|>``
+
 Theorem compile_internal_prologue_args_word_kind_eq:
   !cenv params idx cs cenv' n cs' Q WK.
     compile_internal_prologue_args cenv params idx cs = ((cenv',n),cs') /\
-    shape_state cs /\ ^frame_pre /\ ^(locs_ok ``WK:string set`` ``cs:compile_state`` cenv) ==>
+    shape_state cs /\ ^frame_pre /\
+    ^(locs_ok ``WK:string set`` ``cs:compile_state`` (unplaced cenv)) ==>
     ?WK'. ^step_out /\
-          ^(locs_ok ``WK':string set`` ``cs':compile_state`` ``cenv':compile_env``)
+          ^(locs_ok ``WK':string set`` ``cs':compile_state``
+                    (unplaced ``cenv':compile_env``))
 Proof
   cheat
 QED
@@ -274,7 +289,7 @@ QED
 (* env_ok's return-type conjunct at each environment the unit lowering
    packages; an ExternalSingle group holds the first one's package.  That
    the table's entry is the signature's ret_ty is
-   selected_function_tables. *)
+   declared_func_return_type. *)
 Theorem packaged_func_return_type:
   (!target mods ut nkeys fn.
      (FST (SND (set_external_package_target target
@@ -300,11 +315,246 @@ Proof
   cheat
 QED
 
+(* The table's entry at a signature is its return type.  Intended suppliers:
+   selected_function_tables (bodyIntCallArgMetadataMods, a Triviality) and
+   build_contract_type_artifact_fn_sigs_declared_sound. *)
+Theorem declared_func_return_type:
+  !deploy layouts addr mods art fid sig.
+    check_contract deploy layouts addr mods = SOME art /\
+    FLOOKUP art.cta_fn_sigs fid = SOME sig ==>
+    build_func_return_type_mods mods (nsid_to_string fid) = sig.ret_ty
+Proof
+  cheat
+QED
+
+(* public_getters_typed at deploy, for the getter disjunct of
+   o2_lowered_bodies_live there. *)
+Theorem deploy_public_getters_typed:
+  !layouts addr mods art mut nr rr name args dflts ret body.
+    check_contract T layouts addr mods = SOME art /\
+    MEM (mut,nr,rr,name,args,dflts,ret,body)
+      (MAP (subst_consts_fn_mods (consts_env_mods mods))
+         (public_getters (main_module mods))) ==>
+    ?env env'.
+      env.fn_sigs = art.cta_fn_sigs /\
+      (!id t. FLOOKUP env.var_types id = SOME t ==>
+         well_formed_type env.type_defs t) /\
+      type_stmts env ret body = SOME env'
+Proof
+  cheat
+QED
+
+(* ===== The packages ===== *)
+
+(* A package holds its function's body and return type, at an environment with
+   the unit's struct fields and callee defaults; a function with defaults is
+   split into its common body and the default expressions. *)
+val src = ``src : num option``
+
+val packaged_ret = ``if ret = NoneT then NONE else SOME ret``
+
+fun packaged_env src vis ce = ``
+  (^ce).ce_struct_fields =
+    (build_compile_env_unit mods ^src ^vis mut (name:string) args ret body ut)
+      .ce_struct_fields /\
+  (^ce).ce_func_defaults = build_func_defaults_mods mods``
+
+Theorem packaged_body_return:
+  (!target mods ut nkeys src mut nr rr name args dflts ret body.
+     ?lbl cenv pos_args min_cds pay nkey iv.
+       set_external_package_target target
+         (package_external_fn_unit mods ut nkeys
+            (src,mut,nr,rr,name,args,dflts,ret,body)) =
+         (lbl,cenv,pos_args,min_cds,pay,nr,nkey,ut,iv,body,^packaged_ret) /\
+       ^(packaged_env src ``External`` cenv)) /\
+  (!target mods ut nkeys ctor imm src mut nr rr name args dflts ret body.
+     ?lbl cenv params rb nkey iv.
+       set_internal_package_target target
+         (package_internal_fn_unit mods ut nkeys ctor imm
+            (src,mut,nr,rr,name,args,dflts,ret,body)) =
+         (lbl,cenv,params,rb,nr,nkey,ut,iv,ctor,(if ctor then imm else 0),
+          body,^packaged_ret) /\
+       ^(packaged_env src ``Internal`` cenv)) /\
+  (!target mods ut nkeys src mut nr rr name args dflts ret body.
+     ?cenv pay nkey iv.
+       set_fallback_package_target target
+         (package_fallback_fn_unit mods ut nkeys
+            (SOME (src,mut,nr,rr,name,args,dflts,ret,body))) =
+         SOME (cenv,pay,nr,nkey,ut,iv,body,^packaged_ret) /\
+       ^(packaged_env src ``External`` cenv)) /\
+  (!target mods ut nkeys mut nr rr name args dflts ret body.
+     ?cenv pos_args pay nkey.
+       set_constructor_package_target target
+         (package_constructor_unit mods ut nkeys
+            (mut,nr,rr,name,args,dflts,ret,body)) =
+         (cenv,pos_args,pay,nr,nkey,ut,body,ret) /\
+       ^(packaged_env ``NONE : num option`` ``Deploy`` cenv)) /\
+  (!target mods ut nkeys src mut nr rr name args dflts ret body.
+     (NULL dflts ==>
+      ?sel.
+        package_external_group_unit mods target ut nkeys
+          (src,mut,nr,rr,name,args,dflts,ret,body) =
+        ExternalSingle sel
+          (set_external_package_target target
+             (package_external_fn_unit mods ut nkeys
+                (src,mut,nr,rr,name,args,dflts,ret,body)))) /\
+     (~NULL dflts ==>
+      ?common entries specs offset.
+        package_external_group_unit mods target ut nkeys
+          (src,mut,nr,rr,name,args,dflts,ret,body) =
+        ExternalDefaults common entries specs offset /\
+        common.ec_body = body /\ common.ec_return = ^packaged_ret /\
+        ^(packaged_env src ``External`` ``common.ec_env``) /\
+        !id ty e. MEM (id,ty,e) specs ==> MEM (e:expr) dflts))
+Proof
+  cheat
+QED
+
+(* The shape premises of the generators at the unit's packages; the internals
+   have package_internal_fn_unit_shape.  Proved on main inside
+   runtimeUnitShapeMods and ctorDeployShapeMods, not exported. *)
+Theorem packaged_shape_ok:
+  (!target mods ut nkeys fn.
+     external_fn_shape_mode_ok F
+       (set_external_package_target target
+          (package_external_fn_unit mods ut nkeys fn))) /\
+  (!target mods ut nkeys fn.
+     external_group_shape_mode_ok F
+       (package_external_group_unit mods target ut nkeys fn)) /\
+  (!target mods ut nkeys fb.
+     fallback_shape_mode_ok F
+       (set_fallback_package_target target
+          (package_fallback_fn_unit mods ut nkeys fb))) /\
+  (!target mods ut nkeys fn cenv pos_args pay nr nkey ut' body ret.
+     set_constructor_package_target target
+       (package_constructor_unit mods ut nkeys fn) =
+       (cenv,pos_args,pay,nr,nkey,ut',body,ret) ==>
+     cenv_static_mode_ok F cenv /\ cenv.ce_return_pc = NONE /\
+     ~supported_stmts_expr_exists (expr_shape_root_mode F) body)
+Proof
+  cheat
+QED
+
+(* ===== The lowering unfolded ===== *)
+
+val classified = ``classify_functions_unit mods exps = (exts,ints,fb,cf,ctors)``
+
+(* Typed as the classification has them; the packagers alone are
+   polymorphic. *)
+fun classified_var nm =
+  first (fn v => fst (dest_var v) = nm) (free_vars classified)
+val exts = classified_var "exts"
+val ints = classified_var "ints"
+val fb = classified_var "fb"
+val cf = classified_var "cf"
+val ctors = classified_var "ctors"
+
+val nkeys = ``K global_nonreentrant_slot : string -> num``
+
+val runtime_externals = ``
+  MAP (set_external_package_target rp.rpol_target o
+       package_external_fn_unit mods T ^nkeys) ^exts``
+
+val runtime_groups = ``
+  MAP (package_external_group_unit mods rp.rpol_target T ^nkeys) ^exts``
+
+val runtime_internals = ``
+  MAP (set_internal_package_target rp.rpol_target o
+       package_internal_fn_unit mods T ^nkeys F 0)
+    (order_internals_unit
+       (runtime_internal_order_unit (exported_runtime_fns mods exps)
+          (main_module mods) ^ints) ^ints)``
+
+val runtime_fallback = ``
+  set_fallback_package_target rp.rpol_target
+    (package_fallback_fn_unit mods T ^nkeys ^fb)``
+
+val runtime_selectors = ``
+  build_selectors (type_env_all_modules mods) (MAP SND ^exts)``
+
+val immutables = ``
+  compute_immutables_len_unit
+    (get_struct_fields (make_struct_fields_map_mods mods)) mods``
+
+(* A deploy without a constructor packages no internals. *)
+val deploy_internals = ``
+  if IS_SOME ^cf then
+    MAP (set_internal_package_target rp.rpol_target o
+         package_internal_fn_unit mods T ^nkeys T ^immutables)
+      (order_internals_unit (deploy_internal_order_unit ^cf (^ints ++ ^ctors))
+         (^ints ++ ^ctors))
+  else []``
+
+val deploy_constructor = ``
+  set_constructor_package_target rp.rpol_target
+    (case ^cf of
+       SOME g => package_constructor_unit mods T ^nkeys g
+     | NONE => (ARB,[],F,F,0,F,[],NoneT))``
+
+(* The generator is the lowering's own choice: groups when some external has
+   defaults, else the selector runtime, whose dispatch is Linear by
+   lowering_policy_ok. *)
+Theorem lowered_runtime_generator:
+  !mods exps rp unit exts ints fb cf ctors.
+    lower_vyper_runtime_unit_mods mods exps rp = SOME unit /\
+    ^classified ==>
+    ?st1.
+      (if EXISTS (external_has_defaults o SND) exts then
+         compile_generate_grouped_runtime ^runtime_groups ^runtime_internals
+           ^runtime_fallback (initial_compile_state "__entry") = ((),st1)
+       else
+         compile_generate_runtime ^runtime_selectors ^runtime_externals
+           ^runtime_internals ^runtime_fallback Linear 0 0 []
+           (build_dense_entry_info ^runtime_selectors ^runtime_externals)
+           (initial_compile_state "__entry") = ((),st1)) /\
+      extract_context_with_internals "__entry" ^runtime_internals st1 =
+        SOME (unit.cu_context,unit.cu_data_segment)
+Proof
+  cheat
+QED
+
+Theorem lowered_deploy_generator:
+  !mods exps rp runtime_bc unit exts ints fb cf ctors.
+    lower_vyper_deploy_unit_mods mods exps rp runtime_bc = SOME unit /\
+    ^classified ==>
+    ?cenv pos_args pay nr nkey ut body ret st1 ctx data.
+      ^deploy_constructor = (cenv,pos_args,pay,nr,nkey,ut,body,ret) /\
+      compile_generate_deploy (IS_SOME cf) (LENGTH runtime_bc) ^immutables
+        pos_args 0 ^deploy_internals cenv body pay nr nkey ut
+        (initial_compile_state "__deploy") = ((),st1) /\
+      extract_context_with_internals "__deploy" ^deploy_internals st1 =
+        SOME (ctx,data) /\
+      unit.cu_context = install_immutable_reservation ^immutables ctx
+Proof
+  cheat
+QED
+
 (* ===== The deploy wrapper ===== *)
 
+(* The deploy unit's functions are the extracted ones. *)
+Theorem install_immutable_reservation_functions:
+  !imm ctx.
+    (install_immutable_reservation imm ctx).ctx_functions = ctx.ctx_functions
+Proof
+  cheat
+QED
+
+(* A constructor returns nothing.  Intended supplier:
+   check_contract_function_header, whose function_header_ok says it of every
+   Deploy declaration. *)
+Theorem checked_constructor_return_type:
+  !deploy layouts addr mods art exps exts ints fb mut nr rr name args dflts
+   ret body ctors.
+    check_contract deploy layouts addr mods = SOME art /\
+    classify_functions_unit mods exps =
+      (exts,ints,fb,SOME (mut,nr,rr,name,args,dflts,ret,body),ctors) ==>
+    ret = NoneT
+Proof
+  cheat
+QED
+
 (* A constructor body compiles at NoneT, its declared return type by
-   check_contract.  install_immutable_reservation leaves the functions
-   alone. *)
+   checked_constructor_return_type. *)
 Theorem compile_generate_deploy_word_kind_eq:
   !has_constructor runtime_size immutables_len constructor_args data_size
    internal_fns cenv body pay nr nkey ut st1.
