@@ -1112,6 +1112,21 @@ val taint_observations =
   o1ContractLowerDloadTaintTheory.taint_within_observation_transport
   |> Q.INST [`vs'` |-> `vs`] |> concl |> dest_imp |> fst |> strip_conj
   |> filter is_forall |> list_mk_conj;
+(* The same two clauses before the n-th reading, at equal readings. *)
+val taint_observations_cut =
+  let
+    fun clause tm =
+      let
+        val (vars, body) = strip_forall tm
+        val (from, to) = dest_imp body
+        val (wits, res) = strip_exists to
+      in
+        list_mk_forall (vars, mk_imp
+          (mk_conj (from, ``gas_cut n vs (t:venom_state)``),
+           list_mk_exists (wits, mk_conj (res,
+             ``(s:venom_state).vs_gas_readings = (t:venom_state).vs_gas_readings``))))
+      end
+  in list_mk_conj (map clause (strip_conj taint_observations)) end;
 
 Theorem sccp_counted_opcode[local]:
   ((sccp_inst st i).inst_opcode = DLOAD <=> i.inst_opcode = DLOAD) /\
@@ -1549,6 +1564,12 @@ QED
      shape. *)
 Theorem phi_elim_run_stage:
   ^(stage ``CFP_Simple VP_PhiElimination`` ``[2; 10; 17]`` ``T``)
+Proof
+  cheat
+QED
+
+Theorem af_taint_observations_cut:
+  ^af_cut_in ==> ^taint_observations_cut
 Proof
   cheat
 QED
@@ -4474,6 +4495,17 @@ Proof
   cheat
 QED
 
+Theorem af_ip_mem_carry_cut:
+  ^af_cut_in /\
+  frame_reachable F vs C stk PG G tn fn i s /\ gas_cut n vs s /\
+  ip_pair C' stk PG G tn fn i s stk' PG' G' tn' fn' i' t ==>
+  (raw_mem_ok C fn i s ==> raw_mem_ok C' fn' i' t) /\
+  (dload_offset_ok C fn i s ==> dload_offset_ok C' fn' i' t) /\
+  (dload_headroom_ok C fn i s ==> dload_headroom_ok C' fn' i' t)
+Proof
+  cheat
+QED
+
 Theorem af_ip_mem_carry:
   ^af_in /\
   frame_reachable F vs C stk PG G tn fn i s /\
@@ -4482,7 +4514,13 @@ Theorem af_ip_mem_carry:
   (dload_offset_ok C fn i s ==> dload_offset_ok C' fn' i' t) /\
   (dload_headroom_ok C fn i s ==> dload_headroom_ok C' fn' i' t)
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `src_inv_of _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [o2_safe_cut_whole]) >>
+  mp_tac (Q.INST [`n` |-> `SUC (LENGTH vs.vs_gas_readings)`]
+    af_ip_mem_carry_cut) >>
+  impl_tac >- (asm_rewrite_tac[] >> simp[gas_cut_def]) >>
+  disch_then ACCEPT_TAC
 QED
 
 Theorem af_stage_memory:
