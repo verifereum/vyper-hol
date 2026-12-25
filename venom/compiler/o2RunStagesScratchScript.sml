@@ -1621,8 +1621,9 @@ QED
    - make_ssa_precondition: o2_make_ssa_input_precondition at 9, from the
      row and the shape; at 1, R7, R5 and R2 (no PHI) make its PHI conjuncts
      vacuous;
-   - ctx_invoke_param_arity_ok: the consumer's antecedent, owed by the
-     driver;
+   - ctx_invoke_param_arity_ok: o2_walk_invoke_param_arity in
+     o2CodeRowsScratch, at both positions, from the walk's input, where
+     inliner_shape_invoke_param_arity gives it;
    - ptr_defs_ok: suppliers: at 1 the inliner's O2 stage invariant, then
      simplify_cfg_ptr_defs_ok_o2; at 9 m2v_stage_static_o2_ptr_ok.  P need
      not be src_inv_of's: ptr_run_ok does not read it. *)
