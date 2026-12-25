@@ -1526,6 +1526,37 @@ Proof
   cheat
 QED
 
+(* The pointer-derived variables of o2_ptr_ok's three root sets, each taken
+   at the function's own roots, are the same after PhiElimination. *)
+val phi_elim_ptr_vars_eq = ``
+  fn_pv P (phiTransform$transform_function fn) = fn_pv P fn /\
+  pointer_derived_vars (phiTransform$transform_function fn)
+      (alloca_roots (phiTransform$transform_function fn)) =
+    pointer_derived_vars fn (alloca_roots fn) /\
+  pointer_derived_vars (phiTransform$transform_function fn)
+      (ptr_roots P (phiTransform$transform_function fn) DIFF
+       alloca_roots (phiTransform$transform_function fn)) =
+    pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn)``;
+
+(* Givers: wf_function and fn_inst_wf the shape, wf_ssa the row (R8 at 2, 10
+   and 17). *)
+Theorem phi_elim_function_ptr_vars:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn ==> ^phi_elim_ptr_vars_eq
+Proof
+  cheat
+QED
+
+(* The pointer row's clauses across PhiElimination, given the equal derived
+   sets.  Givers: the last antecedent is phi_elim_function_ptr_vars, the rest
+   as there. *)
+Theorem phi_elim_function_o2_ptr_ok:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ o2_ptr_ok P fn /\
+  ^phi_elim_ptr_vars_eq ==>
+  o2_ptr_ok P (phiTransform$transform_function fn)
+Proof
+  cheat
+QED
+
 (* The pointer row and its run half across PhiElimination, at one root set
    and one region bound on both sides.  Consumer: phi_elim_run_stage.
    Giver of the added antecedents: src_inv_of's pointer witness, by
