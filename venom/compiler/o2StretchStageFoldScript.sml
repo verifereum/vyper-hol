@@ -1409,7 +1409,9 @@ QED
      fmp_stage_output_invoke_param_arity, with the parameter count of
      fmp_stretch_entry;
    - the entry function: it has no parameters, entry_fn_no_params in the
-     shape. *)
+     shape.
+   Of the root it reads the shape at 37 and the equal entry names, which
+   fmp_stretch_root holds and the cut root holds too. *)
 Theorem stretch_entry_params_in_range:
   MEM g (ctx_fn_names C) /\
   (!p g. 37 <= p /\ p <= 56 /\ MEM g (ctx_fn_names C) ==> (form p g).fn_name = g) /\
@@ -1422,7 +1424,8 @@ Theorem stretch_entry_params_in_range:
      ctx_invoke_param_arity_ok (all_at C form 38)) /\
   (fn_is_context_entry (all_at C form 37) (form 37 g) ==>
      o1_fn_shape_at ShapeO2 (stretch_ctx C form 38 g) (form 38 g)) /\
-  fmp_stretch_root D (all_at C form 37) (stretch_ctx C form 38 g) vs' fmp eom gs /\
+  o1_ctx_shape_at ShapeO2 (all_at C form 37) /\
+  (stretch_ctx C form 38 g).ctx_entry = (all_at C form 37).ctx_entry /\
   fmp_stretch_entry D (all_at C form 37) (fmp_src_root vs' fmp gs) vs' fmp eom
     sm lo stk PG G tn pr fl (form 37 g) (form 38 g) ei s u ==>
   make_ssa_params_in_range (form 38 g) u
@@ -1989,7 +1992,8 @@ Proof
           irule_at Any stretch_entry_params_in_range >>
           qpat_x_assum `fmp_stretch_entry _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
             (irule_at Any) >>
-          qpat_x_assum `fmp_stretch_root _ _ _ _ _ _ _` (irule_at Any) >>
+          qpat_x_assum `fmp_stretch_root _ _ _ _ _ _ _`
+            (strip_assume_tac o REWRITE_RULE [fmp_stretch_root_def]) >>
           qexists_tac `rpolicy` >> simp[] >> rpt strip_tac >>
           qpat_x_assum `!p g. 38 <= p /\ p <= 56 /\ MEM g _ ==> ?observed sp out. _`
             (qspecl_then [`38`, `h`] mp_tac) >>
