@@ -7,7 +7,7 @@ Ancestors
   fnFrameBoundaryEntryParams concretizeAnalysisRoots fnPlanLineageDemand
   unitShapeDefs venomInst fcgDefs words pred_set list o1ContractMakeSsaPtrOk pointerClosure simplifyCfgPhiRepair venomWfProps pointerConfinedDefs venomExecSemantics pointerConfinedProps o1LowerDloadClosure venomWf simplifyCfgDefs simplifyCfgShape o1PassContract venomExecProofs arithmetic functionInlinerOrigin functionInlinerSiteLayout
 
-  fmpRestoreEraseProps fmpRestoreCheck venomInstIdsProps
+  fmpRestoreEraseProps fmpRestoreCheck venomInstIdsProps o2PtrAddr o2PtrRowBase
 
 Definition inline_ptr_fields_def:
   inline_ptr_fields i =
@@ -1366,7 +1366,8 @@ Theorem inline_ptr_parameter_def[local]:
   v IN fn_pv P fn /\ i.inst_opcode = PARAM /\ i.inst_operands = [Lit idx] ==>
   w2n idx IN P fn.fn_name
 Proof
-  strip_tac >> drule_all_then strip_assume_tac mssa_input_pointer_definition >>
+  strip_tac >> drule fn_ptr_ok_ptr_defs_ok >> strip_tac >>
+  drule_all_then strip_assume_tac mssa_input_pointer_definition >>
   gvs[is_pointer_preserving_op_def]
 QED
 
@@ -1375,7 +1376,7 @@ Theorem inline_ptr_control_output[local]:
   (i.inst_opcode = RETPC_PARAM \/ i.inst_opcode = INVOKE) ==>
   v NOTIN fn_pv P fn
 Proof
-  strip_tac >> strip_tac >>
+  strip_tac >> strip_tac >> drule fn_ptr_ok_ptr_defs_ok >> strip_tac >>
   drule_all_then strip_assume_tac mssa_input_pointer_definition >>
   gvs[is_pointer_preserving_op_def]
 QED
@@ -1429,7 +1430,7 @@ Proof
   qx_gen_tac `ops` >> qx_gen_tac `addr` >> disch_tac >>
   `MEM (Var addr) i.inst_operands` by
      metis_tac[lowerDloadDescriptorObservationTheory.ld_descriptor_offset_operand] >>
-  metis_tac[mssa_ok_write]
+  metis_tac[mssa_ok_write, fn_ptr_ok_addr]
 QED
 
 (* Consume the closure boundary by splitting the output instructions into
@@ -1543,6 +1544,8 @@ Theorem inline_pruned_output_cases[local]:
    !u. MEM (Var u) inst.inst_operands ==> u IN fn_pv P fn)
 Proof
   strip_tac >>
+  drule fn_ptr_ok_ptr_defs_ok >> strip_tac >>
+  drule fn_ptr_ok_addr >> strip_tac >>
   `MEM inst (fn_insts fn)` by metis_tac[fn_insts_def, MEM_fn_insts_blocks_iff] >>
   Cases_on `inst.inst_opcode = PHI`
   >- (simp[] >> metis_tac[mssa_input_phi_pointer_operand]) >>
@@ -1697,7 +1700,9 @@ Theorem inline_pruned_nonalloca_roots[local]:
   ((ptr_roots P (reachable_fn fn) DIFF alloca_roots (reachable_fn fn)) INTER
    fn_obs fn) SUBSET ptr_roots P fn DIFF alloca_roots fn
 Proof
-  strip_tac >> simp[SUBSET_DEF] >> gen_tac >> strip_tac >>
+  strip_tac >>
+  drule fn_ptr_ok_ptr_defs_ok >> strip_tac >>
+  simp[SUBSET_DEF] >> gen_tac >> strip_tac >>
   `x IN ptr_roots P fn` by metis_tac[reachable_ptr_root_subsets, SUBSET_DEF] >>
   simp[] >>
   qpat_x_assum `x IN ptr_roots P (reachable_fn fn)` mp_tac >>
@@ -1897,6 +1902,8 @@ Theorem inline_pruned_pointer_output[local]:
    ?u. MEM (Var u) inst.inst_operands /\ u IN fn_pv P (reachable_fn fn))
 Proof
   strip_tac >>
+  drule fn_ptr_ok_ptr_defs_ok >> strip_tac >>
+  drule fn_ptr_ok_addr >> strip_tac >>
   qpat_assum `MEM inst (fn_insts (reachable_fn fn))`
     (strip_assume_tac o REWRITE_RULE [MEM_reachable_fn_insts]) >>
   `MEM i (fn_insts fn)` by metis_tac[fn_insts_def, MEM_fn_insts_blocks_iff] >>

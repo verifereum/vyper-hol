@@ -68,6 +68,7 @@ Proof
   `eval_operand size_op t = SOME sz` by
     (`MEM size_op inst.inst_operands` by simp[] >>
      drule_all fmp_dalloca_operand_untainted >> strip_tac >>
+     drule ptr_use_static_ok_o2 >> strip_tac >>
      drule_all fmp_dalloca_operand_noprov >> strip_tac >>
      Cases_on `size_op` >> gvs[eval_operand_def, op_prov_def, op_taint_def] >>
      rename1 `lookup_var v s = SOME sz` >>

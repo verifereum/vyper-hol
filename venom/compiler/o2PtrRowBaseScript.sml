@@ -2,6 +2,7 @@ Theory o2PtrRowBase
 Ancestors
   o2PtrRow o1PassContract ptrDiscipline fmpRestoreCheck memLocDefs
   pointerConfinedDefs venomInst venomWf list pred_set words
+  ptrStaticDiscipline
 
 Definition ptr_defs_ok_def:
   ptr_defs_ok P fn <=>
@@ -33,15 +34,6 @@ Theorem fn_ptr_ok_ptr_defs_ok:
   fn_ptr_ok P fn ==> ptr_defs_ok P fn
 Proof
   simp[fn_ptr_ok_def, ptr_defs_ok_def]
-QED
-
-Theorem ptr_addr_only_single:
-  FILTER ($= (Var v)) inst.inst_operands = [Var v] /\
-  (mem_write_ops inst = SOME ops \/ mem_read_ops inst = SOME ops) /\
-  ops.iao_ofst = Var v ==>
-  ptr_addr_only v inst
-Proof
-  rw[ptr_addr_only_def] >> metis_tac[]
 QED
 
 Theorem ptr_use_ok_o2[local]:

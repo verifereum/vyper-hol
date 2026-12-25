@@ -34,7 +34,7 @@ Theorem fmp_stretch_block_exit_facts[local]:
   o1_fn_shape_at ShapeO2 X fn /\ wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\
   fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn /\ taint_ok fn tn inst s /\
   taint_within F D X (fmp_src_root vs' fmp gf) /\
-  ?P. fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn
+  ?P. fn_static_o2_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn
 Proof
   DISCH_THEN (MAP_EVERY assume_tac o CONJUNCTS) >>
   qpat_assum `?stk1. stack_gas_variant _ stk1 /\ _` (qx_choose_then `stk1` strip_assume_tac) >>
@@ -60,7 +60,7 @@ Proof
   `taint_ok fn tn inst s` by
     (qpat_x_assum `taint_ok _ _ _ _` mp_tac >> fs[MEM] >>
      gvs[taint_ok_def, source_memory_read_ranges_def, memory_range_of_operands_def]) >>
-  rename1 `EVERY (fn_static_ptr_ok P) X.ctx_functions` >>
+  rename1 `EVERY (fn_static_o2_ptr_ok P) X.ctx_functions` >>
   `FDOM G SUBSET fn_pv P fn` by
     (drule fmp_stage_prov_support >> disch_then (qspec_then `P` mp_tac) >> simp[]) >>
   simp[] >> qexists_tac `P` >> fs[EVERY_MEM]
@@ -170,8 +170,8 @@ Proof
   qpat_x_assum `fmp_stage_input _ _ _`
     (strip_assume_tac o REWRITE_RULE [fmp_stage_input_def, o1_static_inv_def]) >>
   `all_reachable fn /\ fn.fn_fmp_signature = NONE` by fs[fmp_free_ctx_def, EVERY_MEM] >>
-  rename1 `EVERY (fn_static_ptr_ok P) X.ctx_functions` >>
-  `fn_static_ptr_ok P fn` by fs[EVERY_MEM] >>
+  rename1 `EVERY (fn_static_o2_ptr_ok P) X.ctx_functions` >>
+  `fn_static_o2_ptr_ok P fn` by fs[EVERY_MEM] >>
   `FDOM G SUBSET fn_pv P fn` by
     (drule fmp_stage_prov_support >> disch_then (qspec_then `P` mp_tac) >> simp[]) >>
   `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
@@ -408,7 +408,7 @@ Proof
     (irule (INST_TYPE [alpha |-> numSyntax.num] fmp_stretch_access_ceiling) >>
      qexistsl_tac [`D`,`PG`,`X`,`X'`,`fmp`,`gf`,`gs`,`lo`,`sm`,`stk`,`tn`,`vs'`,`zs0`] >>
      simp[] >> metis_tac[]) >>
-  `ptr_use_static_ok P (fn_pv P fn) inst` by
+  `ptr_use_static_o2_ok P (fn_pv P fn) inst` by
     (irule fmp_static_use_retained >> simp[] >> metis_tac[active_inst_mem_fn_insts]) >>
   `MEM inst.inst_opcode [RETURN; REVERT]` by simp[] >>
   drule_all fmp_focus_memory_exit_point >> strip_tac >>
@@ -460,7 +460,7 @@ Theorem fmp_stretch_ret:
 Proof
   DISCH_THEN (MAP_EVERY assume_tac o CONJUNCTS) >>
   mp_tac fmp_stretch_block_exit_facts >> simp[MEM] >> strip_tac >>
-  `ptr_use_static_ok P (fn_pv P fn) inst` by
+  `ptr_use_static_o2_ok P (fn_pv P fn) inst` by
     (irule fmp_static_use_retained >> simp[] >> metis_tac[active_inst_mem_fn_insts]) >>
   drule_all fmp_focus_ret_result_at >>
   disch_then (qspec_then `X'` ACCEPT_TAC)
@@ -501,7 +501,7 @@ Proof
     (irule (INST_TYPE [alpha |-> numSyntax.num] fmp_stretch_access_ceiling) >>
      qexistsl_tac [`D`,`PG`,`X`,`X'`,`fmp`,`gf`,`gs`,`lo`,`sm`,`stk`,`tn`,`vs'`,`zs0`] >>
      simp[] >> metis_tac[]) >>
-  `ptr_use_static_ok P (fn_pv P fn) inst` by
+  `ptr_use_static_o2_ok P (fn_pv P fn) inst` by
     (irule fmp_static_use_retained >> simp[] >> metis_tac[active_inst_mem_fn_insts]) >>
   `MEM inst.inst_opcode [RETURN; REVERT]` by simp[] >>
   drule_all fmp_focus_memory_exit_point >> strip_tac >>
