@@ -1232,15 +1232,6 @@ Proof
   fs[get_instruction_def, AllCaseEqs(), listTheory.EVERY_EL] >> metis_tac[]
 QED
 
-Theorem supply_block_image_revert_forward_pair:
-  EVERY label_positions_ok bb.bb_instructions /\ revert_forward_pair bb i j ==>
-  revert_forward_pair (supply_block_image pred target split repls bb) i j
-Proof
-  metis_tac[supply_block_image_revert_forward_pair_terminator_labels,
-            label_positions_ok_terminator_labels_ok,
-            every_label_positions_ok_terminator_labels_ok]
-QED
-
 Theorem supply_block_image_static_abort_pair:
   static_abort_pair bb i j ==>
   static_abort_pair (supply_block_image pred target split repls bb) i j
@@ -1566,33 +1557,6 @@ Proof
     (irule supply_inst_mem_ranges_empty >> gvs[]) >> gvs[]
 QED
 
-Theorem insert_split_supply_frame_sim_rf_observation:
-  ctx_bisim C C' /\ wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\
-  EVERY terminator_labels_ok (fn_insts fn) /\
-  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-  MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\ 1 < num_succs pred /\
-  build_split_block_supply s pred target = (split,repls,s') /\
-  insert_split_supply s fn pred target = (fn',s') ==>
-  frame_sim_rf_observation in_static_abort_prefix L C C' fn fn'
-Proof
-  mp_tac (Q.INST [`P` |-> `\_. T`] insert_split_supply_frame_sim_rf_observation_under_requests) >>
-  simp[frame_sim_rf_observation_def]
-QED
-
-
-Theorem insert_split_supply_frame_sim_rf:
-  ctx_bisim C C' /\ wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\
-  EVERY terminator_labels_ok (fn_insts fn) /\
-  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-  MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\ 1 < num_succs pred /\
-  build_split_block_supply s pred target = (split,repls,s') /\
-  insert_split_supply s fn pred target = (fn',s') ==>
-  frame_sim_rf L C C' fn fn'
-Proof
-  strip_tac >> irule frame_sim_rf_observation_forget >>
-  qexists_tac `in_static_abort_prefix` >>
-  irule insert_split_supply_frame_sim_rf_observation >> metis_tac[]
-QED
 
 Theorem insert_split_supply_fn_bisim:
   wf_ssa fn /\ fn_inst_wf fn /\ wf_function fn /\ first_block_no_preds fn /\
@@ -2033,16 +1997,6 @@ Proof
 QED
 
 
-Theorem supply_frame_sim_rf_refl:
-  fn_inst_wf fn ==> frame_sim_rf L C C fn fn
-Proof
-  simp[frame_sim_rf_def] >> rpt strip_tac >>
-  `active_inst fn inst' s'` by metis_tac[supply_frame_reach_prefix] >>
-  `inst_wf inst'` by
-    (gvs[active_inst_def, fn_inst_wf_def] >> metis_tac[listTheory.MEM_EL]) >>
-  metis_tac[supply_mem_corr_refl]
-QED
-
 Theorem supply_round_frame_sim_rf_observation_under_requests:
   supply_norm_inv s fn /\ EVERY terminator_labels_ok (fn_insts fn) /\
   cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
@@ -2066,17 +2020,6 @@ Proof
   metis_tac[]
 QED
 
-
-Theorem supply_round_frame_sim_rf:
-  supply_norm_inv s fn /\ EVERY terminator_labels_ok (fn_insts fn) /\
-  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
-  frame_sim_rf L C C fn fn'
-Proof
-  rpt strip_tac >> irule frame_sim_rf_observation_forget >>
-  qexists_tac `\f st. in_static_abort_prefix f st` >>
-  mp_tac (Q.INST [`P` |-> `K T`] supply_round_frame_sim_rf_observation_under_requests) >>
-  simp[] >> metis_tac[]
-QED
 
 Theorem supply_iter_frame_sim_rf_observation_under_requests:
   !n s fn fn' s' rels.
