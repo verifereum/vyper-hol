@@ -23,6 +23,11 @@ Ancestors
   o2FmpInvokeMatch contextActiveInstProps ptrSafeRun o2UnitShapeDefs
   venomPassDispatcher frameContinuationReplay mem2varBlockSimHelpers
   invokeCopyFwdCommonDefs pred_set ptrDisciplineCallCtx o2FmpHandoffDynProof
+  o2StretchStageBridge o2DynSepGuards assignElimDefs assignElimFunction
+  assignElimStructure assignElimStep assignElimMap midRu45Scope
+  stateEquivProofs execEquivProofs venomInstructionLookup venomExecSemantics
+  venomFnInstsProofs unitShapeDefs passSharedDefs tailMergeStep relation
+  contextCodegenRel venomInstProps assignElimReach dftGasInvCallerInput instIdxIndep
 
 val pass_at = LIST_CONJ (map (fn n => EVAL ``EL ^(numSyntax.term_of_int n) o2_fn_passes``)
   [37, 44, 47, 48, 49, 54, 55]);
@@ -1502,10 +1507,378 @@ Proof
   cheat
 QED
 
+Triviality mid_ae_run_pair:
+  !fuel X f root s t.
+    wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ fn_entry_state f root /\
+    EVERY o2_label_positions_ok (fn_insts f) /\
+    state_equiv (FDOM (assign_elim_copy f)) s t /\
+    (!i z. enters_block f s z /\ active_inst f i z ==> frame_reach X f root i z) ==>
+    result_equiv (FDOM (assign_elim_copy f))
+      (run_blocks fuel X f s) (run_blocks fuel X (assign_elim_function f) t)
+Proof
+  Induct >- simp[run_blocks_def,result_equiv_def] >>
+  rpt gen_tac >> strip_tac >>
+  `s.vs_current_bb = t.vs_current_bb` by fs[state_equiv_def] >>
+  ONCE_REWRITE_TAC[run_blocks_unfold] >>
+  PURE_REWRITE_TAC[assign_elim_pin_lookup,GSYM (ASSUME ``s.vs_current_bb = t.vs_current_bb``)] >>
+  Cases_on `lookup_block s.vs_current_bb f.fn_blocks` >>
+  simp[result_equiv_def] >>
+  rename1 `lookup_block _ _ = SOME bb` >>
+  qabbrev_tac `tb = bb with bb_instructions :=
+    FLAT (MAP (assign_elim_inst (phi_used_vars f) (assign_elim_copies f)) bb.bb_instructions)` >>
+  `MEM bb f.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  `bb_well_formed bb` by metis_tac[wf_function_bb_well_formed] >>
+  `!i. MEM i bb.bb_instructions ==> o2_label_positions_ok i` by
+    (fs[EVERY_MEM] >> metis_tac[MEM_fn_insts]) >>
+  `eval_phis t tb.bb_instructions = eval_phis t bb.bb_instructions` by
+    (simp[Abbr `tb`] >> metis_tac[pin_phi_prefix,
+       algebraicOptMainBlockProofsTheory.ao_main_block_nonphi_suffix]) >>
+  `EVERY (\i. i.inst_opcode = PHI ==>
+     !x. MEM (Var x) i.inst_operands ==> x NOTIN FDOM (assign_elim_copy f))
+       bb.bb_instructions` by (simp[EVERY_MEM] >> metis_tac[assign_elim_phi_operand_kept]) >>
+  simp[GSYM markerTheory.Abbrev_def] >>
+  qspecl_then [`s`,`bb.bb_instructions`] strip_assume_tac eval_phis_ok_or_error_defs
+  >| [ALL_TAC,
+      `?e. eval_phis t bb.bb_instructions = Error e` by
+        (qspecl_then [`t`,`bb.bb_instructions`] strip_assume_tac eval_phis_ok_or_error_defs >>
+         metis_tac[eval_phis_state_equiv,state_equiv_sym,exec_result_distinct]) >>
+      fs[run_block_def,result_equiv_def]] >>
+  rename1 `eval_phis s bb.bb_instructions = OK phase` >>
+  mp_tac (Q.INST [`C` |-> `X`,`s0` |-> `root`,`u` |-> `phase`,`fuel` |-> `fuel`]
+    ae_entered_block_visits) >>
+  impl_tac >- simp[] >>
+  disch_then (qx_choosel_then [`tb'`,`phase'`] strip_assume_tac) >>
+  `tb' = tb` by
+    (qpat_x_assum `lookup_block t.vs_current_bb _ = SOME tb'` mp_tac >>
+     PURE_REWRITE_TAC[assign_elim_pin_lookup,GSYM (ASSUME ``s.vs_current_bb = t.vs_current_bb``)] >>
+     simp[Abbr `tb`]) >>
+  gvs[] >>
+  Cases_on `run_block fuel X bb s` >>
+  Cases_on `run_block fuel X tb t` >>
+  fs[lift_result_def,result_equiv_def] >>
+  rename1 `run_block fuel X bb s = OK u` >>
+  rename1 `run_block fuel X tb t = OK v` >>
+  `u.vs_inst_idx = 0 /\ v.vs_inst_idx = 0 /\ ~u.vs_halted /\ ~v.vs_halted` by
+    metis_tac[run_block_OK_inst_idx_0,run_block_OK_not_halted] >>
+  `state_equiv (FDOM (assign_elim_copy f)) u v` by fs[state_equiv_def] >>
+  simp[] >> first_x_assum irule >> simp[] >> metis_tac[]
+QED
+
+Overload ae_block_entry[local] = ``\X f root u v.
+  state_equiv (FDOM (assign_elim_copy f)) u v /\
+  (!i z. enters_block f u z /\ active_inst f i z ==> frame_reach X f root i z)``
+
+Overload ae_block_tail[local] = ``\X f root bb tb u v.
+  MEM bb f.fn_blocks /\ bb.bb_label = u.vs_current_bb /\
+  EVERY (\i. i.inst_opcode <> PHI) (DROP u.vs_inst_idx bb.bb_instructions) /\
+  DROP v.vs_inst_idx tb.bb_instructions =
+     FLAT (MAP (assign_elim_inst (phi_used_vars f) (assign_elim_copies f))
+          (DROP u.vs_inst_idx bb.bb_instructions)) /\
+  (!i. get_instruction bb u.vs_inst_idx = SOME i ==> frame_reach X f root i u) /\
+  state_equiv (FDOM (assign_elim_copy f)) u (v with vs_inst_idx := u.vs_inst_idx)``
+
+Triviality ae_tail_source:
+  ae_block_tail X f root bb tb u v /\ get_instruction bb u.vs_inst_idx = SOME i ==>
+  DROP u.vs_inst_idx bb.bb_instructions = i :: DROP (SUC u.vs_inst_idx) bb.bb_instructions /\
+  i.inst_opcode <> PHI /\ MEM i (fn_insts f) /\ frame_reach X f root i u
+Proof
+  strip_tac >> fs[] >>
+  `DROP u.vs_inst_idx bb.bb_instructions = i :: DROP (SUC u.vs_inst_idx) bb.bb_instructions` by
+    fs[get_instruction_def,DROP_CONS_EL] >>
+  fs[] >>
+  `MEM i bb.bb_instructions` by
+    (qpat_x_assum `get_instruction _ _ = _` mp_tac >> simp[get_instruction_def,AllCaseEqs()] >>
+     metis_tac[EL_MEM]) >>
+  metis_tac[MEM_fn_insts]
+QED
+
+Triviality ae_tail_next:
+  ae_block_tail X f root bb tb u v /\ get_instruction bb u.vs_inst_idx = SOME i /\
+  ~is_terminator i.inst_opcode /\ step_inst k X i u = OK w /\
+  DROP v'.vs_inst_idx tb.bb_instructions =
+    FLAT (MAP (assign_elim_inst (phi_used_vars f) (assign_elim_copies f))
+             (DROP (SUC u.vs_inst_idx) bb.bb_instructions)) /\
+  state_equiv (FDOM (assign_elim_copy f)) w (v' with vs_inst_idx := w.vs_inst_idx) ==>
+  ae_block_tail X f root bb tb (w with vs_inst_idx := SUC u.vs_inst_idx) v'
+Proof
+  strip_tac >> drule_all ae_tail_source >> strip_tac >>
+  `w.vs_current_bb = u.vs_current_bb` by metis_tac[step_preserves_control_flow] >>
+  fs[] >> conj_tac
+  >- (rpt strip_tac >>
+      `active_inst f i' (w with vs_inst_idx := SUC u.vs_inst_idx)` suffices_by
+        metis_tac[cj 2 frame_reach_rules] >>
+      simp[active_inst_def] >> qexists_tac `bb` >> fs[get_instruction_def]) >>
+  fs[state_equiv_def,execution_equiv_def,lookup_var_def]
+QED
+
+Triviality ae_tail_enter:
+  wf_function f /\ fn_inst_wf f /\ ae_block_entry X f root u v /\
+  lookup_block u.vs_current_bb f.fn_blocks = SOME bb /\
+  eval_phis u bb.bb_instructions = OK p ==>
+  ?tb q. lookup_block v.vs_current_bb (assign_elim_function f).fn_blocks = SOME tb /\
+         eval_phis v tb.bb_instructions = OK q /\
+         ae_block_tail X f root bb tb
+           (p with vs_inst_idx := phi_prefix_length bb.bb_instructions)
+           (q with vs_inst_idx := phi_prefix_length tb.bb_instructions)
+Proof
+  strip_tac >> fs[] >>
+  `u.vs_current_bb = v.vs_current_bb` by fs[state_equiv_def] >>
+  `MEM bb f.fn_blocks /\ bb.bb_label = u.vs_current_bb` by metis_tac[lookup_block_MEM,lookup_block_label] >>
+  `bb_well_formed bb` by metis_tac[wf_function_bb_well_formed] >>
+  drule algebraicOptMainBlockProofsTheory.ao_main_block_nonphi_suffix >> strip_tac >>
+  qabbrev_tac `tb = bb with bb_instructions :=
+    FLAT (MAP (assign_elim_inst (phi_used_vars f) (assign_elim_copies f)) bb.bb_instructions)` >>
+  `phi_prefix_length tb.bb_instructions = phi_prefix_length bb.bb_instructions /\
+   DROP (phi_prefix_length bb.bb_instructions) tb.bb_instructions =
+     FLAT (MAP (assign_elim_inst (phi_used_vars f) (assign_elim_copies f))
+       (DROP (phi_prefix_length bb.bb_instructions) bb.bb_instructions)) /\
+   eval_phis v tb.bb_instructions = eval_phis v bb.bb_instructions` by
+    (simp[Abbr `tb`] >> metis_tac[pin_phi_prefix]) >>
+  `EVERY (\i. i.inst_opcode = PHI ==> !x. MEM (Var x) i.inst_operands ==>
+    x NOTIN FDOM (assign_elim_copy f)) bb.bb_instructions` by
+    (simp[EVERY_MEM] >> metis_tac[assign_elim_phi_operand_kept]) >>
+  drule_all eval_phis_state_equiv >> disch_then (qx_choose_then `q` strip_assume_tac) >>
+  `p.vs_current_bb = u.vs_current_bb` by metis_tac[eval_phis_preserves_current_bb] >>
+  qexistsl_tac [`tb`,`q`] >>
+  PURE_REWRITE_TAC[assign_elim_pin_lookup,GSYM (ASSUME ``u.vs_current_bb = v.vs_current_bb``)] >>
+  simp[state_equiv_inst_idx] >> rpt strip_tac >> first_x_assum irule >>
+  simp[enters_block_def,active_inst_def] >>
+  qexists_tac `bb` >> fs[get_instruction_def]
+QED
+
+Triviality ae_tail_invoke:
+  wf_function f /\ wf_ssa f /\ fn_entry_state f root /\ frame_reach X f root i u /\
+  state_equiv (FDOM (assign_elim_copy f)) u (v with vs_inst_idx := u.vs_inst_idx) /\
+  decode_invoke i = SOME (nm,ops) /\ i.inst_opcode = INVOKE /\
+  eval_operands ops u = SOME args ==>
+  ?ops'. decode_invoke (subst_operands_map (assign_elim_copies f) i) = SOME (nm,ops') /\
+         eval_operands ops' v = SOME args /\
+         setup_callee callee args v = setup_callee callee args u
+Proof
+  strip_tac >>
+  `i.inst_operands = Label nm :: ops` by
+    (qpat_x_assum `decode_invoke _ = _` mp_tac >> simp[decode_invoke_def,AllCaseEqs()]) >>
+  `ssa_form f /\ fn_defs_reach_uses f` by metis_tac[wf_ssa_def,wf_ssa_defs_reach_uses] >>
+  `!op. MEM op ops ==>
+    eval_operand (subst_op_map (assign_elim_copies f) op) u = eval_operand op u /\
+    (!w. subst_op_map (assign_elim_copies f) op = Var w ==> w NOTIN FDOM (assign_elim_copy f))` by
+    (`i.inst_opcode <> PHI` by simp[] >>
+     rpt strip_tac >> metis_tac[assign_elim_frame_subst_operand,MEM]) >>
+  qabbrev_tac `ops' = MAP (subst_op_map (assign_elim_copies f)) ops` >>
+  `eval_operands ops' u = SOME args` by
+    (`eval_operands ops' u = eval_operands ops u` suffices_by simp[] >>
+     irule eval_operands_match >> simp[Abbr `ops'`,EL_MAP] >> metis_tac[EL_MEM]) >>
+  `!w. MEM (Var w) ops' ==> w NOTIN FDOM (assign_elim_copy f)` by
+    (simp[Abbr `ops'`,MEM_MAP] >> metis_tac[]) >>
+  `eval_operands ops' (v with vs_inst_idx := u.vs_inst_idx) = SOME args` by
+    metis_tac[eval_operands_state_equiv] >>
+  `setup_callee callee args u = setup_callee callee args (v with vs_inst_idx := u.vs_inst_idx)` by
+    metis_tac[setup_callee_state_equiv] >>
+  qexists_tac `ops'` >>
+  fs[decode_invoke_def,subst_operands_map_def,subst_op_map_def,
+     Abbr `ops'`,eval_ops_inst_idx,inv_setup_callee_index]
+QED
+
+Triviality ae_tail_kept:
+  wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ fn_entry_state f root /\
+  EVERY o2_label_positions_ok (fn_insts f) /\
+  ae_block_tail X f root bb tb u v /\ get_instruction bb u.vs_inst_idx = SOME i /\
+  ~is_forwardable_assign (phi_used_vars f) i ==>
+  get_instruction tb v.vs_inst_idx = SOME (subst_operands_map (assign_elim_copies f) i) /\
+  !k. case step_inst k X i u of
+    OK w => ?w'. step_inst k X (subst_operands_map (assign_elim_copies f) i) v = OK w' /\
+      if is_terminator i.inst_opcode then
+        w'.vs_halted = w.vs_halted /\ (~w.vs_halted ==> ae_block_entry X f root w w')
+      else ae_block_tail X f root bb tb (w with vs_inst_idx := SUC u.vs_inst_idx)
+                  (w' with vs_inst_idx := SUC v.vs_inst_idx)
+  | Halt _ => ?w'. step_inst k X (subst_operands_map (assign_elim_copies f) i) v = Halt w'
+  | IntRet _ _ => ?ir w'. step_inst k X (subst_operands_map (assign_elim_copies f) i) v = IntRet ir w'
+  | _ => T
+Proof
+  strip_tac >> drule_all ae_tail_source >> strip_tac >>
+  qabbrev_tac `j = subst_operands_map (assign_elim_copies f) i` >>
+  `get_instruction tb v.vs_inst_idx = SOME j /\
+   DROP (SUC v.vs_inst_idx) tb.bb_instructions =
+    FLAT (MAP (assign_elim_inst (phi_used_vars f) (assign_elim_copies f))
+             (DROP (SUC u.vs_inst_idx) bb.bb_instructions))` by
+    (irule get_instruction_drop >> fs[assign_elim_inst_def,Abbr `j`]) >>
+  simp[] >> gen_tac >>
+  mp_tac (Q.INST [`C` |-> `X`,`s0` |-> `root`,`s` |-> `u`,`t` |-> `v`,
+                  `fuel` |-> `k`] ae_reached_visit_step) >>
+  impl_tac >- fs[EVERY_MEM] >>
+  simp[GSYM markerTheory.Abbrev_def] >>
+  Cases_on `step_inst k X i u` >> Cases_on `step_inst k X j v` >>
+  simp[lift_result_def] >> strip_tac >>
+  rename1 `step_inst k X i u = OK w` >>
+  rename1 `step_inst k X j v = OK w'` >>
+  Cases_on `is_terminator i.inst_opcode` >> simp[]
+  >- (`w'.vs_halted = w.vs_halted` by fs[state_equiv_def,execution_equiv_def,execution_frame_def] >>
+      simp[] >> strip_tac >>
+      `is_terminator j.inst_opcode` by simp[Abbr `j`,subst_operands_map_def] >>
+      `exec_block k X bb u = OK w /\ exec_block k X tb v = OK w'` by
+        (conj_tac >> simp[Once exec_block_def]) >>
+      `w.vs_inst_idx = 0 /\ w'.vs_inst_idx = 0` by metis_tac[exec_block_OK_inst_idx_0] >>
+      conj_tac >- fs[state_equiv_def] >>
+      metis_tac[cj 3 frame_reach_rules]) >>
+  mp_tac (Q.INST [`v'` |-> `w' with vs_inst_idx := SUC v.vs_inst_idx`] ae_tail_next) >> simp[]
+QED
+
+Triviality ae_gas_kept:
+  wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ fn_entry_state f root /\
+  EVERY o2_label_positions_ok (fn_insts f) ==>
+  gas_kept X f (assign_elim_function f) (ae_block_entry X f root) (ae_block_tail X f root)
+Proof
+  strip_tac >>
+  `(assign_elim_function f).fn_name = f.fn_name` by
+    simp[assign_elim_function_def,passTransformTheory.function_map_transform_def] >>
+  simp[gas_kept_def] >>
+  rpt conj_tac
+  >- (rpt strip_tac >> mp_tac ae_tail_enter >> simp[]) >>
+  rpt gen_tac
+  >- (strip_tac >> fs[quiet_step_def] >>
+      drule_all ae_tail_source >> strip_tac >>
+      Cases_on `is_forwardable_assign (phi_used_vars f) i`
+      >- (mp_tac (Q.INST [`C` |-> `X`,`s0` |-> `root`,`s` |-> `u`,`t` |-> `v`,
+                          `fuel` |-> `k`] ae_reached_visit_step) >>
+          impl_tac >- fs[EVERY_MEM] >> simp[] >> strip_tac >> gvs[] >>
+          qexists_tac `v` >> simp[RTC_REFL] >>
+          mp_tac (Q.INST [`v'` |-> `v`] ae_tail_next) >>
+          fs[assign_elim_inst_def]) >>
+      drule_all ae_tail_kept >> strip_tac >>
+      first_x_assum (qspec_then `k` mp_tac) >> simp[] >>
+      disch_then (qx_choose_then `w'` strip_assume_tac) >>
+      qexists_tac `w' with vs_inst_idx := SUC v.vs_inst_idx` >> simp[] >>
+      irule RTC_SINGLE >> simp[quiet_step_def] >>
+      qexistsl_tac [`k`,`w'`] >>
+      simp[subst_operands_map_def]) >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  `~is_forwardable_assign (phi_used_vars f) i` by
+    (strip_tac >> drule assign_elim_forwardable_shape >> strip_tac >> fs[is_terminator_def]) >>
+  drule_all ae_tail_kept >> strip_tac >>
+  qabbrev_tac `j = subst_operands_map (assign_elim_copies f) i` >>
+  `j.inst_opcode = i.inst_opcode /\ j.inst_id = i.inst_id` by
+    simp[Abbr `j`,subst_operands_map_def] >>
+  qexistsl_tac [`v`,`j`] >> simp[RTC_REFL] >>
+  conj_tac
+  >- (rpt strip_tac >>
+      `frame_reach X f root i u` by metis_tac[] >>
+      mp_tac ae_tail_invoke >> simp[GSYM markerTheory.Abbrev_def] >>
+      disch_then (qx_choose_then `mapped` strip_assume_tac) >>
+      qexistsl_tac [`mapped`,`args`] >> simp[]) >>
+  qpat_x_assum `!k. case step_inst k X i u of _ => _` mp_tac >>
+  simp[]
+QED
+
+Triviality ae_mid_frame:
+  execution_equiv vs u v ==> mid_frame_eq u v
+Proof
+  simp[execution_equiv_def,mid_frame_eq_def,execution_frame_def,
+       fmp_prune_normalize_def,venom_state_component_equality]
+QED
+
+Triviality ae_replay_result:
+  lift_result
+    (\u v. v = u with vs_gas_readings := readings)
+    (\u v. v = u with vs_gas_readings := readings)
+    (\u v. v = u with vs_gas_readings := readings) r r0 /\
+  result_equiv vs r0 r' /\ (!u. r <> OK u) /\
+  (!u. ((?ir. r = IntRet ir u) \/ r = Halt u) ==> u.vs_gas_readings = readings) ==>
+  (terminates r <=> terminates r') /\ (terminates r ==> mid_res r r')
+Proof
+  Cases_on `r` >> Cases_on `r0` >> Cases_on `r'` >>
+  simp[lift_result_def,result_equiv_def,terminates_def,mid_res_def] >>
+  rpt strip_tac >> gvs[] >>
+  imp_res_tac ae_mid_frame >> fs[] >>
+  fs[execution_equiv_def,execution_frame_def,venom_state_component_equality]
+QED
+
+Triviality ae_runs_padded:
+  wf_function f /\ wf_ssa f /\ fn_inst_wf f /\
+  EVERY o2_label_positions_ok (fn_insts f) /\ fn_entry_state f s /\
+  (!fuel. gas_event_pad (\e. F) (gas_events_blocks fuel X f s) s.vs_gas_readings rs) /\
+  (!fuel. ((?ir u. run_blocks fuel X f s = IntRet ir u) \/
+           (?u. run_blocks fuel X f s = Halt u)) ==>
+     DROP (gas_count_blocks fuel X f s) s.vs_gas_readings =
+     DROP (gas_count_blocks fuel X f s) rs) ==>
+  runs_rel mid_res (\fuel. run_blocks fuel X f s)
+    (\fuel. run_blocks fuel X (assign_elim_function f) (s with vs_gas_readings := rs))
+Proof
+  strip_tac >> qabbrev_tac `r = s with vs_gas_readings := rs` >>
+  `fn_entry_state f r` by fs[Abbr `r`,fn_entry_state_def] >>
+  `!fuel. result_equiv (FDOM (assign_elim_copy f))
+     (run_blocks fuel X f r) (run_blocks fuel X (assign_elim_function f) r)` by
+    (gen_tac >> irule mid_ae_run_pair >> simp[state_equiv_refl] >>
+     qexists_tac `r` >> metis_tac[cj 1 frame_reach_rules]) >>
+  `!fuel. (terminates (run_blocks fuel X f s) <=>
+           terminates (run_blocks fuel X (assign_elim_function f) r)) /\
+    (terminates (run_blocks fuel X f s) ==>
+      mid_res (run_blocks fuel X f s) (run_blocks fuel X (assign_elim_function f) r))` by
+    (gen_tac >>
+     `gas_prefix (LENGTH (gas_events_blocks fuel X f s)) rs =
+      gas_prefix (LENGTH (gas_events_blocks fuel X f s)) s.vs_gas_readings` by
+        metis_tac[SIMP_RULE (srw_ss()) [] (Q.INST [`del` |-> `\e. F`]
+          gas_event_pad_kept_prefix)] >>
+     drule gas_blocks_prefix_result >> simp[GSYM markerTheory.Abbrev_def] >> strip_tac >>
+     irule ae_replay_result >> simp[run_blocks_not_OK] >>
+     qexistsl_tac [`run_blocks fuel X f r`,`DROP (LENGTH (gas_events_blocks fuel X f s)) rs`,
+                   `FDOM (assign_elim_copy f)`] >>
+     simp[] >> rpt strip_tac >>
+     mp_tac (Q.SPECL [`fuel`,`X`,`f`,`s`] (cj 3 gas_count_suffix)) >>
+     gvs[gas_count_suffix_def,gas_events_length] >> metis_tac[]) >>
+  simp_tac bool_ss [runs_rel_def,GSYM markerTheory.Abbrev_def] >>
+  conj_tac >- metis_tac[] >>
+  rpt strip_tac >>
+  rename1 `terminates (run_blocks fuel X (assign_elim_function f) r)` >>
+  qexists_tac `fuel` >> metis_tac[]
+QED
+
 Theorem mid_ae_fixed_filling:
   ^(mid_keep_free ``VP_AssignElimination`` [])
 Proof
-  cheat
+  strip_tac >>
+  qabbrev_tac `X = stretch_ctx C form q g` >>
+  qabbrev_tac `Y = stretch_ctx C form p g` >>
+  qabbrev_tac `f = form q g` >>
+  qabbrev_tac `h = form p g` >>
+  qabbrev_tac `R = \k. list_precedes k g names` >>
+  `h = assign_elim_function f` by
+    gvs[fn_pass_step_def,execute_configured_fn_pass_def,fn_pass_output_def] >>
+  `ctx_agree R X Y` by
+    (simp[Abbr `R`,Abbr `X`,Abbr `Y`] >> metis_tac[stretch_scope_agree]) >>
+  `wf_function f /\ fn_inst_wf f /\ EVERY o2_label_positions_ok (fn_insts f)` by
+    fs[o1_fn_shape_at_def,fn_shape_ok_at_def,inst_shape_ok_at_def,EVERY_MEM] >>
+  `fn_calls_within R h` by
+    (fs[fn_calls_within_def,inst_calls_within_def,EVERY_MEM,Abbr `R`] >>
+     rpt strip_tac >> rename1 `decode_invoke j = SOME (nm,ops)` >>
+     `j.inst_operands = Label nm :: ops` by
+       fs[decode_invoke_def,AllCaseEqs()] >>
+     drule_all assign_elim_function_invoke_origin >> strip_tac >>
+     rename1 `i.inst_operands = Label nm :: original` >>
+     `decode_invoke i = SOME (nm,original)` by simp[decode_invoke_def] >>
+     metis_tac[]) >>
+  `EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts h)` by
+    (`MEM f X.ctx_functions` by metis_tac[lookup_function_MEM] >>
+     fs[EVERY_MEM] >> rpt strip_tac >>
+     drule assign_elim_output_inst >> strip_tac >>
+     gvs[pin_kept_fields] >> metis_tac[]) >>
+  irule mid_fn_rel_padded_bridge >> simp[] >>
+  reverse conj_tac >- (qexists_tac `R` >> metis_tac[]) >>
+  rpt gen_tac >> strip_tac >>
+  `s.vs_current_bb = l` by metis_tac[fn_entry_state_def,pin_entry_label,optionTheory.SOME_11] >>
+  `s with <| vs_current_bb := l; vs_gas_readings := rs |> = s with vs_gas_readings := rs` by
+    simp[venom_state_component_equality] >>
+  `fn_entry_state f (s with vs_gas_readings := rs)` by fs[fn_entry_state_def] >>
+  `ae_block_entry X f (s with vs_gas_readings := rs)
+    (s with vs_gas_readings := rs)
+    (s with <| vs_current_bb := l; vs_gas_readings := rs |>)` by
+    (simp[state_equiv_refl] >> metis_tac[cj 1 frame_reach_rules]) >>
+  `gas_kept X f (assign_elim_function f) (ae_block_entry X f (s with vs_gas_readings := rs))
+      (ae_block_tail X f (s with vs_gas_readings := rs))` by metis_tac[ae_gas_kept] >>
+  conj_tac >- (simp[] >> match_mp_tac ae_runs_padded >> simp[] >> first_assum ACCEPT_TAC) >>
+  mp_tac (Q.INST [`f'` |-> `assign_elim_function f`,
+                  `Rb` |-> `ae_block_entry X f (s with vs_gas_readings := rs)`,
+                  `Rs` |-> `ae_block_tail X f (s with vs_gas_readings := rs)`] gas_kept_events) >>
+  simp[state_equiv_refl] >> strip_tac >> first_assum ACCEPT_TAC
 QED
 
 (* PLACEHOLDER: CSE at 53, with its sites.  Supplier: cse_late_run_stage, the

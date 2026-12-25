@@ -992,7 +992,7 @@ Proof
   qexistsl_tac [`ops`,`v`] >> simp[] >> metis_tac[]
 QED
 
-Triviality ae_reached_visit_step:
+Theorem ae_reached_visit_step:
   wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ fn_entry_state f s0 /\
   frame_reach C f s0 i s /\ i.inst_opcode <> PHI /\ o2_label_positions_ok i /\
   state_equiv (FDOM (assign_elim_copy f)) s (t with vs_inst_idx := s.vs_inst_idx) ==>
@@ -1126,7 +1126,7 @@ Proof
   simp[ae_deleted_def]
 QED
 
-Triviality ae_entered_block_visits:
+Theorem ae_entered_block_visits:
   wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ fn_entry_state f s0 /\
   lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
   eval_phis s bb.bb_instructions = OK u /\
