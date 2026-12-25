@@ -372,13 +372,22 @@ Proof
 QED
 
 
-Triviality stretch_middle_entry:
+(* The root at the middle context, for the whole root. *)
+Triviality stretch_middle_root:
   fmp_stretch_root D X X2 vs' fmp eom gs /\
+  X2.ctx_entry = X1.ctx_entry /\ max_live_eom X2 = max_live_eom X1 ==>
+  fmp_stretch_root D X X1 vs' fmp eom gs
+Proof
+  strip_tac >> gvs[fmp_stretch_root_def,fmp_variant_room_def]
+QED
+
+(* The entry at the middle form.  Of the root it reads the shape of X, which
+   fmp_stretch_root and the cut root (o2FmpCutFormScratch) both hold. *)
+Triviality stretch_middle_entry:
+  o1_ctx_shape_at ShapeO2 X /\
   fmp_stretch_entry D X (fmp_src_root vs' fmp gs) vs' fmp eom
     sm lo stk PG G tn p fl g g2 ei s t /\
-  X2.ctx_entry = X1.ctx_entry /\ max_live_eom X2 = max_live_eom X1 /\
   g2.fn_fmp_signature = g1.fn_fmp_signature /\ wf_function g1 ==>
-  fmp_stretch_root D X X1 vs' fmp eom gs /\
   ?u. (!rs. fmp_stretch_entry D X (fmp_src_root vs' fmp gs) vs' fmp eom
          sm lo stk PG G tn p fl g g1 ei s (u with vs_gas_readings := rs)) /\
       (!rs. fn_entry_state g1 (u with vs_gas_readings := rs)) /\
@@ -388,11 +397,10 @@ Triviality stretch_middle_entry:
       mid_frame_eq (u with vs_gas_readings := t.vs_gas_readings) t
 Proof
   strip_tac >>
-  conj_tac >- gvs[fmp_stretch_root_def,fmp_variant_room_def] >>
   `?lbl. fn_entry_label g1 = SOME lbl` by
     (fs[wf_function_def,fn_has_entry_def,fn_entry_label_def,entry_block_def,NULL_EQ]) >>
   `EVERY wf_function X.ctx_functions` by
-    fs[fmp_stretch_root_def,o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >>
+    fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >>
   `s.vs_labels = vs'.vs_labels` by
     (qpat_assum `fmp_stretch_entry D X _ vs' fmp eom sm lo stk PG G tn p fl g g2 ei s t`
        (map_every assume_tac o CONJUNCTS o SIMP_RULE (srw_ss()) [fmp_stretch_entry_def,LET_THM]) >>
@@ -479,9 +487,9 @@ Proof
   strip_tac >>
   simp_tac bool_ss [fmp_stretch_fn_rel_def,LET_THM] >>
   rpt gen_tac >> DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
-  mp_tac (Q.INST [`X1` |-> `X1`,`X2` |-> `X2`,`g1` |-> `g1`,`g2` |-> `g2`]
-    stretch_middle_entry) >>
-  impl_tac >- simp[] >> strip_tac >>
+  mp_tac stretch_middle_root >> impl_tac >- simp[] >> strip_tac >>
+  mp_tac stretch_middle_entry >>
+  impl_tac >- fs[fmp_stretch_root_def] >> strip_tac >>
   qabbrev_tac `vr = fmp_src_root vs' fmp (p ++ s.vs_gas_readings)` >>
   qabbrev_tac `E = \k. gas_events_blocks k X g s` >>
   qabbrev_tac `M = \rs k. gas_events_blocks k X1 g1 (u with vs_gas_readings := rs)` >>
@@ -1399,6 +1407,57 @@ Theorem fmp_stage_output_invoke_param_arity:
     (walk_view_at ShapeO2 o2_fn_row_no_djmp rpolicy 38 (DROP 38 o2_fn_passes)) C C' /\
   fmp_free_ctx C /\ o1_ctx_shape_at ShapeO2 C /\ o1_ctx_shape_at ShapeO2 C' ==>
   ctx_invoke_param_arity_ok C'
+Proof
+  cheat
+QED
+
+(* PLACEHOLDER.  The callee case of stretch_entry_params_in_range, first half:
+   at an entry of a function that is not the context's, some form 38 holds an
+   INVOKE naming it.  Giver: fmp_stretch_entry, whose frame_reachable has the
+   caller's INVOKE at form 37 on its call step (the entry step is the context
+   entry's); FmpLowering keeps every INVOKE and its label
+   (fmp_lower_inst_def, fmp_resolve_invoke_def). *)
+Theorem stretch_callee_invoke_exists:
+  MEM g (ctx_fn_names C) /\
+  (!p g. 37 <= p /\ p <= 56 /\ MEM g (ctx_fn_names C) ==> (form p g).fn_name = g) /\
+  (!h. MEM h (ctx_fn_names C) ==>
+     ?observed sp out.
+       fn_pass_step rpolicy (EL 37 o2_fn_passes) observed sp (form 37 h) out /\
+       out.fpo_function = form 38 h /\
+       fmp_lowering_view (stretch_ctx C form 38 h) (form 37 h) observed) /\
+  ~fn_is_context_entry (all_at C form 37) (form 37 g) /\
+  fmp_stretch_entry D (all_at C form 37) (fmp_src_root vs' fmp gs) vs' fmp eom
+    sm lo stk PG G tn pr fl (form 37 g) (form 38 g) ei s u ==>
+  ?h i args.
+    MEM h (ctx_fn_names C) /\ MEM i (fn_insts (form 38 h)) /\
+    i.inst_opcode = INVOKE /\ decode_invoke i = SOME (g,args)
+Proof
+  cheat
+QED
+
+(* PLACEHOLDER.  The callee case, second half: the operand count of such an
+   INVOKE.  The flag is that of the callee h's lowering resolved, which
+   stretch_ctx holds at form 56 for h <> g.  Giver: the count of parameters
+   and of values at a frame that is not the context entry's, in
+   fmp_stretch_entry, for the user operands; fmp_resolve_invoke_def, which
+   checks them against the resolved callee, and fmp_lower_inst_def, which
+   appends one operand under its flag. *)
+Theorem stretch_callee_invoke_operand_count:
+  MEM g (ctx_fn_names C) /\
+  (!p g. 37 <= p /\ p <= 56 /\ MEM g (ctx_fn_names C) ==> (form p g).fn_name = g) /\
+  (!h. MEM h (ctx_fn_names C) ==>
+     ?observed sp out.
+       fn_pass_step rpolicy (EL 37 o2_fn_passes) observed sp (form 37 h) out /\
+       out.fpo_function = form 38 h /\
+       fmp_lowering_view (stretch_ctx C form 38 h) (form 37 h) observed) /\
+  ~fn_is_context_entry (all_at C form 37) (form 37 g) /\
+  fmp_stretch_entry D (all_at C form 37) (fmp_src_root vs' fmp gs) vs' fmp eom
+    sm lo stk PG G tn pr fl (form 37 g) (form 38 g) ei s u /\
+  MEM h (ctx_fn_names C) /\ MEM i (fn_insts (form 38 h)) /\
+  i.inst_opcode = INVOKE /\ decode_invoke i = SOME (g,args) /\
+  lookup_function g (stretch_ctx C form 38 h).ctx_functions = SOME callee ==>
+  LENGTH args <= LENGTH (fn_user_param_insts (form 37 g)) +
+    (if fmp_sig_flag (\sig. sig.fms_has_fmp_param) callee then 1 else 0)
 Proof
   cheat
 QED
