@@ -2487,7 +2487,7 @@ Proof
   fs[execution_frame_def,venom_state_component_equality,ru_dload_count,ru_no_new_dalloca]
 QED
 
-Theorem ru_pair_step[local]:
+Theorem ru_pair_step:
   Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
   o1_ctx_shape_at ShapeO2 C /\
   frame_reachable F vs C stk PG G tn fn i s /\

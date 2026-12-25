@@ -1258,7 +1258,7 @@ Proof
     sccp_selected_edge_agrees) >> gvs[]
 QED
 
-Triviality sccp_state_agrees_trace[local]:
+Theorem sccp_state_agrees_trace:
   !f ctx entry s.
     wf_function f /\ wf_ssa f /\ fn_inst_wf f /\
     fn_entry_label f = SOME entry.vs_current_bb /\ FDOM entry.vs_vars = {} /\
