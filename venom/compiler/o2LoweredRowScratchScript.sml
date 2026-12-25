@@ -11,6 +11,7 @@
 Theory o2LoweredRowScratch
 Ancestors
   o2FmpLoweringHandoffDefs o2MiddleStretchDefs o2ScfgDjumpInvariantDefs
+  o2MiddleStretch o2StretchStageFold o2PrefixStageFold
   o1PassContract o1PassLift o2UnitShapeDefs o2FnRowCheck fcgDefs dftRunRel
   gasEventPadding gasEvents contextRawReachable contextCodegenRel unitMemInv
   o2DynRootsDefs o2DynSepTransport dftGasFromListTraceDefs ctxLookupAgree
@@ -3145,6 +3146,125 @@ Theorem visit_cover_carries:
       same_readings s)
 Proof
   cheat
+QED
+
+(* Readings at a position with no removed events: the filtered source
+   row transfers to the target readings at the same function. *)
+Triviality kept_where_readings:
+  ^(conjs [``ALL_DISTINCT (fn_labels f)``,
+      distinct_labels ``X:venom_context``, closed tgt_ok,
+      linked (replay ``del:string # num -> bool`` ``X:venom_context``
+        ``f:ir_function`` s rs) src_ok tgt_ok,
+      padded_where tgt_ok ``del:string # num -> bool`` ``X:venom_context``
+        ``f:ir_function`` s rs,
+      ``!fuel. EVERY (\e. ~del e) (gas_events_blocks fuel X f s)``,
+      lowered_where src_ok ``X:venom_context`` ``f:ir_function`` s]) ==>
+  ^(lowered_where tgt_ok ``X:venom_context`` ``f:ir_function``
+      ``s with vs_gas_readings := rs``)
+Proof
+  strip_tac >>
+  `!fuel m. EVERY (\e. ~del e) (TAKE m (gas_events_blocks fuel X f s))` by
+    (rpt gen_tac >> irule EVERY_TAKE >> simp[]) >>
+  `!fuel m. FILTER (\e. ~del e) (TAKE m (gas_events_blocks fuel X f s)) =
+            TAKE m (gas_events_blocks fuel X f s)` by simp[FILTER_EQ_ID] >>
+  `^(padded_where tgt_ok nothing ``X:venom_context`` ``f:ir_function`` s rs)` by
+    (rpt gen_tac >> strip_tac >>
+     `gas_event_pad del (TAKE m (gas_events_blocks fuel X f s))
+          s.vs_gas_readings rs` by
+       (qpat_assum `!fuel m u. _ ==> gas_event_pad del _ _ _`
+          (qspecl_then [`fuel`,`m`,`u`] mp_tac) >> fs[]) >>
+     mp_tac (Q.INST [`d1` |-> `del:string # num -> bool`, `d2` |-> `\e. F`]
+       (Q.ISPECL [`TAKE m (gas_events_blocks fuel X f s)`,
+          `s.vs_gas_readings`,`rs:bytes32 list`] gas_event_pad_cong)) >> fs[EVERY_MEM] >>
+     metis_tac[]) >>
+  rpt gen_tac >> strip_tac >>
+  mp_tac (Q.INST [`ok` |-> `tgt_ok`, `u` |-> `v`] frag_reachable_replay) >>
+  simp[] >> impl_tac >- (fs[] >> metis_tac[]) >>
+  disch_then (qx_choosel_then [`s2`,`w`] strip_assume_tac) >>
+  `src_ok w` by
+    (qpat_x_assum `!v u. _ ==> src_ok v` (qspecl_then [`w`,`v`] irule) >>
+     simp[] >> metis_tac[]) >>
+  `lowered_mem_fact eom X fn inst w` by metis_tac[] >>
+  qpat_x_assum `v = w with vs_gas_readings := _`
+    (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+  asm_rewrite_tac[dftContractGasTheory.lowered_mem_fact_gas_readings]
+QED
+
+Triviality mid_lowered_row_where_43:
+  ^(where_premises ``43n``) ==> ^(where_row ``43n``)
+Proof
+  simp[] >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `(form 42 g).fn_name = g /\ (form 43 g).fn_name = g /\
+   callee_first names (MAP (form 42) (ctx_fn_names C)) /\
+   callee_first names (MAP (form 43) (ctx_fn_names C)) /\
+   callee_first names (MAP (form 56) (ctx_fn_names C))` by simp[] >>
+  `lookup_function g (stretch_ctx C form 42 g).ctx_functions = SOME (form 42 g) /\
+   lookup_function g (stretch_ctx C form 43 g).ctx_functions = SOME (form 43 g)` by
+    (conj_tac >> irule lookup_stretch_self >> simp[]) >>
+  `fn_calls_within (\h. list_precedes h g names) (form 42 g) /\
+   fn_calls_within (\h. list_precedes h g names) (form 43 g)` by
+    (conj_tac >> irule stretch_function_callee_scope >> simp[] >> qexists_tac `C` >> simp[]) >>
+  `ctx_agree (\h. list_precedes h g names)
+       (stretch_ctx C form 42 g) (stretch_ctx C form 43 g)` by
+    (irule stretch_contexts_agree_on_callees >> simp[]) >>
+  qpat_x_assum `!q. _ ==> ?observed sp out. _` (qspec_then `43` mp_tac) >>
+  simp[] >> strip_tac >>
+  `o1_fn_shape_at ShapeO2 (stretch_ctx C form 42 g) (form 42 g) /\
+   o2_fn_row_djmp_inv 42 (form 42 g)` by simp[] >>
+  `o1_fn_shape_at ShapeO2 (stretch_ctx C form 43 g) (form 43 g) /\
+   o2_fn_row_djmp_inv 43 (form 43 g)` by simp[] >>
+  `fn_entry_label (form 43 g) = fn_entry_label (form 42 g)` by
+    (mp_tac (Q.INST [`p` |-> `43`, `f` |-> `form 42 (g:string)`,
+       `f'` |-> `form 43 (g:string)`, `X` |-> `stretch_ctx C form 42 g`]
+       mm_cse_entry_label) >> simp[]) >>
+  `fn_entry_state (form 43 g) s` by fs[fn_entry_state_def] >>
+  `EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
+      (stretch_ctx C form 42 g).ctx_functions` by simp[] >>
+  `fn_pass_step rpolicy (CFP_MemMerge F) observed sp (form 42 g) out` by
+    fs[venomPassScheduleTheory.o2_fn_passes_def] >>
+  `mid_fn_rel (\X f u. u = s) (\e. F)
+      (stretch_ctx C form 42 g) (stretch_ctx C form 43 g)
+        (form 42 g) (form 43 g)` by
+    (irule mid_mm43_fixed_filling >> simp[] >>
+     conj_tac >- (qexists_tac `names` >> simp[]) >>
+     qexistsl_tac [`observed`,`out`,`rpolicy`,`sp`] >> simp[]) >>
+  `!fuel. EVERY (\e. ~(FST e = g /\
+           ~?i. MEM i (fn_insts (form 43 g)) /\ i.inst_id = SND e))
+      (gas_events_blocks fuel (stretch_ctx C form 42 g) (form 42 g) s)` by
+    (mp_tac (Q.INST [`p` |-> `43`, `Guard` |-> `\(X:venom_context) (f:ir_function) (u:venom_state). u = s`]
+      mid_input_events_kept) >> simp[CONJ_COMM]) >>
+  `wf_function (form 42 g) /\ wf_function (form 43 g)` by
+    fs[o2PassContractTheory.o1_fn_shape_at_def] >>
+  `wf_ssa (form 42 g) /\ all_reachable (form 42 g)` by
+    fs[o2_fn_row_djmp_inv_def,o2_fn_row_def] >>
+  `ALL_DISTINCT (fn_labels (form 42 g))` by fs[wf_function_def] >>
+  `^(at_form (lowered_where tgt_ok) ``42n`` ``s with vs_gas_readings := rs``)` by
+    (mp_tac (Q.INST [`f` |-> `form 42 (g:string)`,
+       `X` |-> `stretch_ctx C form 42 g`,
+       `del` |-> `\e. FST e = g /\
+          ~?i. MEM i (fn_insts (form 43 g)) /\ i.inst_id = SND e`]
+       kept_where_readings) >> fs[CONJ_COMM] >> metis_tac[]) >>
+  `fn_entry_state (form 42 g) (s with vs_gas_readings := rs) /\
+   fn_entry_state (form 43 g) (s with vs_gas_readings := rs)` by
+    fs[fn_entry_state_def] >>
+  mp_tac (Q.INST [`f` |-> `form 42 (g:string)`, `f'` |-> `form 43 (g:string)`,
+    `X` |-> `stretch_ctx C form 42 g`, `X'` |-> `stretch_ctx C form 43 g`,
+    `s` |-> `s with vs_gas_readings := rs`,
+    `R` |-> `\h. list_precedes h (g:string) names`] mm_lowered_visit_cover) >>
+  simp[] >> strip_tac >>
+  mp_tac (Q.INST [`f` |-> `form 42 (g:string)`, `f'` |-> `form 43 (g:string)`,
+    `X` |-> `stretch_ctx C form 42 g`, `X'` |-> `stretch_ctx C form 43 g`,
+    `s` |-> `s with vs_gas_readings := rs`, `ok` |-> `tgt_ok`] visit_cover_carries) >>
+  impl_tac >- (fs[] >> conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  `!v u. v.vs_gas_readings = u.vs_gas_readings /\ tgt_ok u ==> tgt_ok v` by
+    (rpt strip_tac >> qpat_assum `!v u. tgt_ok u /\ _ ==> tgt_ok v`
+        (qspecl_then [`v`,`u`] mp_tac) >> simp[]) >>
+  mp_tac (Q.INST [`f` |-> `form 42 (g:string)`, `f'` |-> `form 43 (g:string)`,
+    `X` |-> `stretch_ctx C form 42 g`, `X'` |-> `stretch_ctx C form 43 g`,
+    `s` |-> `s with vs_gas_readings := rs`, `s'` |-> `s with vs_gas_readings := rs`,
+    `src_ok` |-> `tgt_ok`, `E` |-> `\v u. v.vs_gas_readings = u.vs_gas_readings`,
+    `R` |-> `\h. list_precedes h (g:string) names`] paired_lowered_row) >>
+  impl_tac >- (fs[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]
 QED
 
 (* ===== Position 56 ===== *)
