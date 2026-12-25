@@ -47,7 +47,7 @@ QED
 
 (* ===== Terminal observations ===== *)
 
-Theorem sym_obs_sym_init_fields[local]:
+Theorem sym_obs_sym_init_fields:
   sym_obs (sym_init a) = sym_obs (sym_init b) ==>
   a.as_accounts = b.as_accounts /\ a.as_transient = b.as_transient /\
   a.as_returndata = b.as_returndata /\ a.as_logs = b.as_logs /\
@@ -114,7 +114,7 @@ Proof
   qexists_tac `n'` >> metis_tac[sym_result_rel_trans]
 QED
 
-Theorem asm_opt_transfer_decode_abort[local]:
+Theorem asm_opt_transfer_decode_abort:
   asm_opt_finalizer rp p = SOME q /\ asm_static_wf p /\
   start.as_pc = 0 /\ env = asm_data_env q start.as_code /\
   (~allow_own \/ start.as_code = own) /\

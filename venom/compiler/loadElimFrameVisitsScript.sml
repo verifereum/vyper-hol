@@ -193,7 +193,7 @@ Proof
   gvs[bb_well_formed_def] >> metis_tac[]
 QED
 
-Theorem le_trace_blocks_frame_path[local]:
+Theorem le_trace_blocks_frame_path:
   !fuel d s.
   wf_function fn ==>
   ?rows.
