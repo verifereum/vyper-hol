@@ -108,9 +108,9 @@ val deleted = ``\e:string # num. ?p. MEM p [28; 33; 36; 45; 50; 55; 57] /\
 val source_run = events ``fuel:num`` ``unit.cu_context`` ``entryfn:ir_function``
   ``vs:venom_state`` ``lbl:string``;
 
-(* One bound on the source's events for every start state and every fuel: the
-   premise of gas_mask_projection_prefix that asks one length for all fillings.
-   No termination is asked: two of the three arms of
+(* One bound on the source's events for every filling of one start state and
+   every fuel: the premise of gas_mask_projection_prefix that asks one length
+   for all fillings.  No termination is asked: two of the three arms of
    source_unit_execution_correct_with_mods give no result of the run.
    Runtime units only. *)
 Theorem lower_vyper_runtime_unit_gas_events_bounded_mods:
@@ -118,7 +118,10 @@ Theorem lower_vyper_runtime_unit_gas_events_bounded_mods:
   unit.cu_context.ctx_entry = SOME name /\
   lookup_function name unit.cu_context.ctx_functions = SOME entryfn /\
   fn_entry_label entryfn = SOME lbl ==>
-  ?n. !vs fuel. LENGTH ^source_run <= n
+  ?n. !rs fuel.
+    LENGTH (gas_events_blocks fuel unit.cu_context entryfn
+      (vs0 with <|vs_gas_readings := rs; vs_prev_bb := NONE;
+                  vs_current_bb := lbl; vs_inst_idx := 0|>)) <= n
 Proof
   cheat
 QED
