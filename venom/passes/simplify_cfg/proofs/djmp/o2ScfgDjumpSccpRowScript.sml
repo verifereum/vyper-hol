@@ -57,19 +57,17 @@ Proof
   metis_tac[deadStoreElimRefPropsTheory.dse_ref_function_space_inst_origin]
 QED
 
-Theorem o2_fn_pass_preserves_opcode_absence:
+Theorem execute_o2_fn_pass_opcode_absence:
   !op pass rp unit s f out.
     MEM op [MEMTOP; DJMP; ALLOCA] /\
     MEM pass o2_fn_passes /\
     (op = ALLOCA ==> MEM pass (TAKE 18 (DROP 37 o2_fn_passes))) /\
-    fn_pass_step rp pass unit s f out /\
+    execute_configured_fn_pass rp pass unit s f = SOME out /\
     EVERY (\i. i.inst_opcode <> op) (fn_insts f) ==>
     EVERY (\i. i.inst_opcode <> op) (fn_insts out.fpo_function)
 Proof
   simp[MEM] >> rpt gen_tac >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `execute_configured_fn_pass rp pass unit s f = SOME out` by fs[fn_pass_step_def] >>
-  qpat_x_assum `fn_pass_step _ _ _ _ _ _` kall_tac >>
   qpat_x_assum `op = ALLOCA ==> _`
     (assume_tac o REWRITE_RULE [EVAL ``TAKE 18 (DROP 37 o2_fn_passes)``]) >>
   qpat_x_assum `MEM pass o2_fn_passes` mp_tac >>
@@ -122,4 +120,16 @@ Proof
     (SUBST1_TAC o SYM o REWRITE_RULE [pairTheory.FST] o AP_TERM ``FST : ir_function # ir_supply -> ir_function``) >>
   PURE_REWRITE_TAC [load_elim_function_supplied_def,LET_THM,pairTheory.UNCURRY] >> BETA_TAC >>
   ntac 5 (irule load_elim_round_opcode_absence >> simp[])
+QED
+
+Theorem o2_fn_pass_preserves_opcode_absence:
+  !op pass rp unit s f out.
+    MEM op [MEMTOP; DJMP; ALLOCA] /\
+    MEM pass o2_fn_passes /\
+    (op = ALLOCA ==> MEM pass (TAKE 18 (DROP 37 o2_fn_passes))) /\
+    fn_pass_step rp pass unit s f out /\
+    EVERY (\i. i.inst_opcode <> op) (fn_insts f) ==>
+    EVERY (\i. i.inst_opcode <> op) (fn_insts out.fpo_function)
+Proof
+  metis_tac[fn_pass_step_def, execute_o2_fn_pass_opcode_absence]
 QED
