@@ -2667,10 +2667,51 @@ Proof
 QED
 
 (* 47 *)
+Triviality af_touch_identity:
+  af_transform_inst dfg vi k = i /\
+  (inst_mem_ranges i u <> [] \/ i.inst_opcode = INVOKE) ==> i = k
+Proof
+  simp[affineFoldingDefsTheory.af_transform_inst_def] >>
+  rpt (IF_CASES_TAC >> simp[]) >>
+  Cases_on `af_rewrite_inst dfg vi k` >> simp[] >> strip_tac >>
+  drule affineFoldingProofsTheory.af_rewrite_inst_cases >>
+  strip_tac >> gvs[inst_mem_ranges_def,source_memory_read_ranges_def,
+                    codegenRelTheory.source_memory_write_ranges_def]
+QED
+
 Theorem af_access_pairing:
   ^(ordinary_text af_dyn_sep_guard)
 Proof
-  cheat
+  strip_tac >> rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `f' = af_transform_function f` by
+    gvs[o1PassContractTheory.fn_pass_step_def,venomPassDispatcherTheory.execute_configured_fn_pass_def,
+        venomPassDispatcherTheory.fn_pass_output_def] >>
+  `frame_visits [] (trace_function fuel' X (af_transform_function f) s) =
+   frame_visits [] (trace_function fuel' X' (af_transform_function f) s)` by
+    (irule scfg_frame_trace_ctx_agree >> qexists_tac `R` >> fs[]) >>
+  qpat_x_assum `MEM (e,f',i,u) _` mp_tac >>
+  asm_rewrite_tac[] >>
+  qpat_assum `frame_visits [] (trace_function fuel' X _ s) = _`
+    (fn th => PURE_REWRITE_TAC [GSYM th]) >> strip_tac >>
+  mp_tac (Q.INST [`fuel` |-> `fuel'`] af_function_visits_align) >>
+  impl_tac >- fs[o2PassContractTheory.o1_fn_shape_at_def] >>
+  disch_then (strip_assume_tac o REWRITE_RULE [LIST_REL_EL_EQN]) >>
+  qpat_x_assum `MEM _ (frame_visits [] (trace_function fuel' X _ s))`
+    (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+  qpat_x_assum `!n. _ ==> _` (qspec_then `n` mp_tac) >>
+  impl_tac >- metis_tac[] >>
+  qabbrev_tac `a = EL n (frame_visits [] (trace_function fuel' X f s))` >>
+  PairCases_on `a` >>
+  qpat_assum `(e,_,i,u) = EL n _`
+    (fn th => FULL_SIMP_TAC (srw_ss()) [GSYM th]) >> strip_tac >>
+  `i = a4` by metis_tac[af_touch_identity] >>
+  `mem_check_exempt f i u ==> mem_check_exempt f' i u` by
+    (mp_tac (Q.INST [`i` |-> `a4`,`u` |-> `a5`,`b` |-> `bb`] af_visit_exempt) >>
+     simp[o2FmpLoweringHandoffDefsTheory.visit_exempt_def] >>
+     fs[o2PassContractTheory.o1_fn_shape_at_def] >>
+     metis_tac[]) >>
+  `MEM (e,f,i,u) (frame_visits [] (trace_function fuel' X f s))` by metis_tac[MEM_EL] >>
+  qexistsl_tac [`fuel'`,`e`,`i`,`u`] >> simp[] >> metis_tac[]
 QED
 
 (* 48 *)

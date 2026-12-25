@@ -2453,7 +2453,7 @@ Proof
   metis_tac[]
 QED
 
-Triviality af_function_visits_align:
+Theorem af_function_visits_align:
   wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ fn_entry_state f s ==>
   LIST_REL (af_aligned_visit f) (frame_visits [] (trace_function fuel X f s))
     (frame_visits [] (trace_function fuel X (af_transform_function f) s))
@@ -2770,7 +2770,7 @@ Proof
   drule af_rewrite_inst_cases >> strip_tac >> gvs[mem_read_ops_def,mem_write_ops_def]
 QED
 
-Triviality af_visit_exempt:
+Theorem af_visit_exempt:
   wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ af_boundary f u /\
   lookup_block u.vs_current_bb f.fn_blocks = SOME b /\ get_instruction b u.vs_inst_idx = SOME i /\
   visit_exempt (e,f,i,u) ==> visit_exempt (e,af_transform_function f,af_inst f i,u)
