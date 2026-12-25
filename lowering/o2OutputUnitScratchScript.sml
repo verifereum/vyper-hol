@@ -1,7 +1,7 @@
 (*
  * Scratch statements: what the rejected-selector arm of the first O2 top
  * (vyper_call_rejected_mods_o2_idle_fwd, o2IdleFwdTop) reads from the walk's
- * output unit.  STATED, NOT PROVED: every Theorem here ends in `cheat`.
+ * output unit.
  *
  * Two texts are O1's over the shape, O1's own being the ShapeO1 instance.
  * Three are twins: O1's name o1_pipeline, whose pass list their proofs read.
@@ -33,7 +33,16 @@ Theorem o1_ctx_shape_unit_shape_ok_at:
     o1_ctx_shape_at shape unit.cu_context /\ entry_fn_first unit.cu_context ==>
     unit_shape_ok_at shape unit
 Proof
-  cheat
+  Cases_on `shape` >> rpt strip_tac >>
+  fs[o1_ctx_shape_at_def, o1_ctx_shape_def] >>
+  `entry_fn_no_ret (HD unit.cu_context.ctx_functions) /\
+   get_params (HD (HD unit.cu_context.ctx_functions).fn_blocks).bb_instructions = []` by
+    (gvs[entry_fn_first_def, listTheory.EVERY_DEF, o1_fn_shape_def, o1_fn_shape_at_def] >>
+     conj_tac >- metis_tac[entry_fn_no_return_no_ret] >>
+     irule entry_fn_no_params_get_params >>
+     fs[venomWfTheory.wf_function_def, venomWfTheory.fn_has_entry_def]) >>
+  gvs[unit_shape_ok_at_def, unit_shape_ok_def, listTheory.EVERY_MEM,
+      o1_fn_shape_def, o1_fn_shape_at_def]
 QED
 
 (* entry_venom_state_initial_ctx_rel_frame (e2eProducers).  Of the shape it
@@ -49,7 +58,26 @@ Theorem entry_venom_state_initial_ctx_rel_frame_at:
     (lookup_account ctxt.msgParams.callee es.rollback.accounts).code <> [] ==>
     initial_ctx_rel cplan prog u.cu_context (entry_venom_state prog cplan es) es
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `entry_fn_first u.cu_context /\
+   get_params (HD (HD u.cu_context.ctx_functions).fn_blocks).bb_instructions = []` by
+    (Cases_on `shape` >> fs[unit_shape_ok_at_def, unit_shape_ok_def]) >>
+  qspecl_then [`es`, `ctxt`, `rb`, `rest`, `prog`, `cplan`]
+    mp_tac entry_venom_state_evm_environment >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  `initial_state_rel cplan prog 0 (HD u.cu_context.ctx_functions)
+     (entry_venom_state prog cplan es) es` by
+    gvs[e2eDefsTheory.frame_fresh_def, initial_state_rel_def, stack_params_rel_def,
+        entry_venom_state_fresh, entry_venom_state_frame_fields,
+        entry_venom_state_created_in_tx, contextPlanLayoutPropsTheory.asm_pc_to_offset_zero,
+        contextCodegenRelTheory.context_memory_rel_def] >>
+  `ctxt.msgParams.parsed = parse_code 0 FEMPTY ctxt.msgParams.code` by
+    gvs[e2eDefsTheory.evm_state_ok_def, vfmExecutionPropTheory.wf_state_def, vfmExecutionPropTheory.wf_context_def] >>
+  `(entry_venom_state prog cplan es).vs_params = []` by
+    simp[entry_venom_state_def, venomStateTheory.init_venom_state_def] >>
+  gvs[entry_fn_first_def, e2eDefsTheory.frame_fresh_def, e2eDefsTheory.evm_state_ok_def,
+      initial_ctx_rel_def, entry_venom_state_fresh, entry_venom_state_frame_fields,
+      vfmExecutionTheory.account_already_created_def, listTheory.NULL_EQ]
 QED
 
 (* ===== The entry function through the pre-walk ===== *)
