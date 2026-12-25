@@ -353,25 +353,6 @@ QED
 
 (* ===== Toolkit: ac_dfg_inv preservation ===== *)
 
-(* Constructor-form step lemmas (avoiding literal form requirement) *)
-Triviality step_iszero_con[local]:
-  !s input_op out iid v.
-    eval_operand input_op s = SOME v ==>
-    step_inst_base (instruction iid ISZERO [input_op] [out] NONE NONE) s =
-    OK (update_var out (bool_to_word (v = 0w)) s)
-Proof
-  rw[step_inst_base_def, exec_pure1_def, update_var_def]
-QED
-
-Triviality step_assign_con[local]:
-  !s src_op out iid v.
-    eval_operand src_op s = SOME v ==>
-    step_inst_base (instruction iid ASSIGN [src_op] [out] NONE NONE) s =
-    OK (update_var out v s)
-Proof
-  rw[step_inst_base_def, exec_pure1_def, update_var_def]
-QED
-
 (* Shared tactic for establishing eval_operand preservation *)
 val eval_op_preserved_tac =
   `!op. (!x. op = Var x ==> ~MEM x h.inst_outputs) ==>

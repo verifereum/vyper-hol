@@ -254,23 +254,24 @@ QED
 (* DLOADBYTES accepts arbitrary outputs syntactically, but drops them.
    A source-shape premise is necessary for configured resolver transport. *)
 Theorem dloadbytes_resolver_shape_probe:
-  let supply = <| irs_next_inst := 0; irs_next_var := 0;
-                  irs_next_label := 0; irs_used_inst_ids := [];
-                  irs_used_vars := ["x"]; irs_used_labels := [] |>;
-      a = <| inst_id := 10; inst_opcode := ASSIGN;
-             inst_operands := [Lit 7w]; inst_outputs := ["x"]; inst_error_msg := NONE; inst_alloc_pin := NONE |>;
-      b = <| inst_id := 11; inst_opcode := DLOADBYTES;
-             inst_operands := [Lit 0w; Lit 0w; Lit 0w];
-             inst_outputs := ["x"];
-             inst_error_msg := NONE; inst_alloc_pin := NONE |>
-  in
+  !supply a b.
+    supply = <| irs_next_inst := 0; irs_next_var := 0;
+                irs_next_label := 0; irs_used_inst_ids := [];
+                irs_used_vars := ["x"]; irs_used_labels := [] |> /\
+    a = <| inst_id := 10; inst_opcode := ASSIGN;
+           inst_operands := [Lit 7w]; inst_outputs := ["x"];
+           inst_error_msg := NONE; inst_alloc_pin := NONE |> /\
+    b = <| inst_id := 11; inst_opcode := DLOADBYTES;
+           inst_operands := [Lit 0w; Lit 0w; Lit 0w];
+           inst_outputs := ["x"];
+           inst_error_msg := NONE; inst_alloc_pin := NONE |> ==>
     {"x"} SUBSET set supply.irs_used_vars /\
     (!q v. MEM q [a;b] /\ MEM (Var v) q.inst_operands ==> v IN {"x"}) /\
     resolve_block_assigns (REVERSE [a;b]) (Var "x") = Var "x" /\
     resolve_block_assigns
       (REVERSE (FST (lower_dload_insts_supply supply [a;b]))) (Var "x") = Lit 7w
 Proof
-  EVAL_TAC >> rpt strip_tac >> gvs[]
+  rpt gen_tac >> strip_tac >> gvs[] >> EVAL_TAC >> rpt strip_tac >> gvs[]
 QED
 
 Theorem o1_ctx_shape_dloadbytes_outputs:

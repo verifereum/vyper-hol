@@ -63,12 +63,6 @@ Proof
   metis_tac[eval_operand_vars_ext, optionTheory.NOT_NONE_SOME]
 QED
 
-Theorem instruction_mk_inst[local]:
-  instruction id opc ops outs NONE NONE = mk_inst id opc ops outs
-Proof
-  simp[mk_inst_def, instruction_component_equality]
-QED
-
 Theorem scalar_instruction_transport:
   MEM i.inst_opcode [EQ; OR; AND; ISZERO] /\
   (LENGTH i.inst_operands = 1 \/ LENGTH i.inst_operands = 2) /\
