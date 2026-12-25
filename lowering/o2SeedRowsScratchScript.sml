@@ -43,9 +43,12 @@ QED
 (* ===== The walk's input ===== *)
 
 (* check_contract and exports_ok are in the typing predicates of the tops. *)
-val compiled = ``
+val lowered = ``
   (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
-   else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
+   else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit``;
+
+val compiled = ``
+  ^lowered /\
   check_contract deploy layouts addr mods = SOME art /\
   exports_ok layouts addr mods exps``;
 
@@ -98,6 +101,24 @@ QED
 Theorem prune_unit_fcg_unreachable_reachable_ctx:
   !unit. prune_unit_fcg_unreachable unit (fcg_analyze unit.cu_context) =
          unit with cu_context := reachable_ctx unit.cu_context
+Proof
+  cheat
+QED
+
+(* Two premises of o2_pre_walk_shape_rows at the lowered unit.  The second by
+   lower_vyper_runtime_unit_data_empty_mods and
+   lower_vyper_deploy_unit_runtime_data_mods. *)
+Theorem o2_lowered_inliner_shape_ok:
+  !deploy mods exps rp runtime_bc unit layouts addr art.
+    ^compiled ==> inliner_shape_ok_at ShapeO2 unit.cu_context
+Proof
+  cheat
+QED
+
+Theorem o2_lowered_data_labels_not_inl:
+  !deploy mods exps rp runtime_bc unit.
+    ^lowered ==>
+    EVERY (\ds. ~isPREFIX "inl" ds.ds_label) unit.cu_data_segment
 Proof
   cheat
 QED
