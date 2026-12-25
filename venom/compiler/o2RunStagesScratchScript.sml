@@ -1654,14 +1654,6 @@ Proof
   cheat
 QED
 
-(* AffineFolding at positions 4, 15.
-   - wf_ssa: R8 at 3 and 14; the rest: the shape. *)
-Theorem af_run_stage:
-  ^(stage ``CFP_Simple VP_AffineFolding`` ``[3; 14]`` ``T``)
-Proof
-  cheat
-QED
-
 Theorem af_taint_observations:
   ^af_in ==> ^taint_observations
 Proof
@@ -1895,13 +1887,13 @@ Proof
   >- run_stage_at `8` m2v_run_stage
   >- run_stage_at `1` make_ssa_run_stage
   >- run_stage_at `2` phi_elim_run_stage
-  >- run_stage_at `3` af_run_stage
+  >- suspend "af3"
   >- run_stage_at `4` ao_run_stage
   >- run_stage_at `7` ae_run_stage_same
   >- run_stage_at `9` make_ssa_run_stage
   >- run_stage_at `10` phi_elim_run_stage
   >- run_stage_at `13` ae_run_stage_same
-  >- run_stage_at `14` af_run_stage
+  >- suspend "af14"
   >- run_stage_at `15` ao_run_stage
   >- run_stage_at `16` le_run_stage
   >- run_stage_at `17` phi_elim_run_stage
@@ -3444,8 +3436,8 @@ Proof
   first_x_assum drule >> simp[]
 QED
 
-Triviality sccp_input_function_wf:
-  MEM j [5; 11; 19] /\ o1_ctx_shape_at ShapeO2 C /\
+Triviality o2_in_place_input_function_wf:
+  MEM j [3; 5; 11; 14; 19] /\ o1_ctx_shape_at ShapeO2 C /\
   EVERY (o2_fn_row_djmp_inv j) C.ctx_functions ==>
   EVERY (\fn. wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn) C.ctx_functions
 Proof
@@ -3454,6 +3446,12 @@ Proof
   qpat_x_assum `!f. MEM f _ ==> o2_fn_row_djmp_inv _ f` drule >>
   fs[o1_fn_shape_at_def, o2_fn_row_djmp_inv_def, o2_fn_row_def]
 QED
+
+val drule_o2_in_place_input_function_wf =
+  `MEM j [3; 5; 11; 14; 19]` by
+    (qpat_x_assum `MEM (j:num) _` mp_tac >> REWRITE_TAC [MEM] >> metis_tac[]) >>
+  drule_all o2_in_place_input_function_wf >>
+  qpat_x_assum `MEM (j:num) [3; 5; 11; 14; 19]` (K ALL_TAC);
 
 (* The SCCP stage's antecedents give sccp_tracked_bottom's: vs_vars from
    o1_run_state_ok (o1_initial_state_ok); wf_function and fn_inst_wf from
@@ -3468,7 +3466,7 @@ Theorem sccp_stage_tracked_bottom:
       ``G:(string, num # num) fmap``) /\
   EVERY (\f. ^(sccp_point ``f.cf_fn`` ``f.cf_state`` ``f.cf_prov``)) stk
 Proof
-  strip_tac >> drule_all sccp_input_function_wf >> strip_tac >>
+  strip_tac >> drule_o2_in_place_input_function_wf >> strip_tac >>
   irule sccp_tracked_bottom >>
   fs[o1_run_state_ok_def, o1_initial_state_ok_def] >> metis_tac[]
 QED
@@ -3562,7 +3560,7 @@ Triviality sccp_return_taint:
   active_inst fn' inst' s /\ inst'.inst_opcode = RETURN ==>
   ret_taint tn inst' s SUBSET ret_taint tn inst s
 Proof
-  strip_tac >> drule_all sccp_input_function_wf >> strip_tac >>
+  strip_tac >> drule_o2_in_place_input_function_wf >> strip_tac >>
   `EVERY wf_function C.ctx_functions` by fs[EVERY_MEM] >>
   drule_then assume_tac frame_reachable_while_unrestricted >>
   `active_inst fn inst s` by metis_tac[o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active] >>
@@ -3664,7 +3662,7 @@ Proof
           simp[]) >>
       simp[ret_taint_def]) >>
   drule_then assume_tac frame_reachable_while_unrestricted >>
-  drule_all sccp_input_function_wf >> strip_tac >>
+  drule_o2_in_place_input_function_wf >> strip_tac >>
   `EVERY wf_function C.ctx_functions /\ EVERY (\f. wf_ssa f) C.ctx_functions`
     by fs[EVERY_MEM] >>
   `active_inst fn i s` by metis_tac[o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active] >>
@@ -3700,7 +3698,7 @@ Theorem sccp_steps_ok:
   ^sccp_in ==>
   ip_steps_ok F (\G tn fn i s. ~decode_stop G tn fn s) vs C C'
 Proof
-  strip_tac >> drule_all sccp_input_function_wf >> strip_tac >>
+  strip_tac >> drule_o2_in_place_input_function_wf >> strip_tac >>
   `EVERY wf_function C.ctx_functions /\ EVERY (\fn. wf_ssa fn) C.ctx_functions` by
     fs[EVERY_MEM] >>
   `?lo. fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs` by
@@ -3807,7 +3805,7 @@ Theorem sccp_ptr_state_ok_pair:
   ptr_state_ok lo G tn fn inst s ==>
   ptr_state_ok lo G tn fn' inst' s
 Proof
-  strip_tac >> drule_all sccp_input_function_wf >> strip_tac >>
+  strip_tac >> drule_o2_in_place_input_function_wf >> strip_tac >>
   `EVERY wf_function C.ctx_functions /\ EVERY (\fn. wf_ssa fn) C.ctx_functions` by
     fs[EVERY_MEM] >>
   drule_then assume_tac frame_reachable_while_unrestricted >>
@@ -3909,7 +3907,7 @@ Theorem sccp_ip_mem_kept:
   ^sccp_in ==> ip_mem_kept vs C C'
 Proof
   strip_tac >>
-  drule_all sccp_input_function_wf >> strip_tac >>
+  drule_o2_in_place_input_function_wf >> strip_tac >>
   `EVERY wf_function C.ctx_functions` by (fs[EVERY_MEM] >> metis_tac[]) >>
   `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
     fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
@@ -3939,7 +3937,7 @@ Proof
   strip_tac >>
   `ip_mem_kept vs C C'` by metis_tac[sccp_ip_mem_kept] >>
   `EVERY (\fn. wf_ssa fn) C.ctx_functions` by
-    (drule_all sccp_input_function_wf >> simp[EVERY_MEM] >> metis_tac[]) >>
+    (drule_o2_in_place_input_function_wf >> simp[EVERY_MEM] >> metis_tac[]) >>
   `?lo. fixed_region_reserved lo C /\ ptr_discipline_of F o2_ptr_ok lo C vs` by
     metis_tac[src_inv_of_def] >>
   pop_assum strip_assume_tac >>
@@ -4113,7 +4111,7 @@ Triviality sccp_stage_pairs:
     sccp_function f = SOME g) C.ctx_functions C'.ctx_functions
 Proof
   strip_tac >>
-  drule_all sccp_input_function_wf >> strip_tac >>
+  drule_o2_in_place_input_function_wf >> strip_tac >>
   drule sccp_stage_functions >> strip_tac >>
   fs[LIST_REL_EL_EQN, EVERY_EL] >> gen_tac >> strip_tac >>
   qpat_x_assum `!m. m < LENGTH C.ctx_functions ==> _`
@@ -4222,7 +4220,7 @@ Triviality sccp_stage_memory:
 Proof
   strip_tac >>
   drule_all sccp_stage_pairs >> strip_tac >>
-  drule_all sccp_input_function_wf >> strip_tac >>
+  drule_o2_in_place_input_function_wf >> strip_tac >>
   drule_all sccp_stage_pulls_back >> strip_tac >>
   drule_then strip_assume_tac sccp_no_new_dalloca >>
   `mem_inv raw_mem_ok C vs /\ mem_inv dload_offset_ok C vs /\
@@ -4291,7 +4289,7 @@ QED
 (* ===== The assembly of af_run_stage: AffineFolding's own inputs ===== *)
 
 (* Placeholders, each the counterpart at 3 and 14 of the SCCP text it is named
-   after.  sccp_input_function_wf has none here: its row list is to be widened.
+   after.  The two passes share o2_in_place_input_function_wf.
    The simulation and the revert payload have none either: sccp_run_stage reads
    both off the context result inside its own proof. *)
 
@@ -4391,6 +4389,35 @@ Proof
   cheat
 QED
 
+Theorem af_run_stage:
+  ^(stage ``CFP_Simple VP_AffineFolding`` ``[3; 14]`` ``T``)
+Proof
+  strip_tac >>
+  `ctx_sim_fuel I D C C' vs vs` by
+    (simp[ctx_sim_fuel_def] >> rpt strip_tac >>
+     drule_all af_stage_context_result >> strip_tac >>
+     irule unit_result_rel_dead_result_rel >> irule frame_result_rel_unit >>
+     metis_tac[o1_ctx_shape_no_intret_at]) >>
+  `^(revert_in ``C:venom_context`` ``C':venom_context``)` by
+    (rpt strip_tac >>
+     `terminates (run_context fuel C vs)` by simp[terminates_def] >>
+     drule_all af_stage_context_result >>
+     metis_tac[frame_result_rel_revert_payload]) >>
+  mp_tac af_stage_prefix >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  drule_all af_stage_memory >> strip_tac >>
+  drule_all af_stage_fmp_free >> strip_tac >>
+  `?lo. fixed_region_reserved lo C' /\ ptr_discipline_of F o2_ptr_ok lo C' vs` by
+    (irule af_stage_pointer >> asm_rewrite_tac[] >>
+     metis_tac[af_stage_static_o2_ptr_ok]) >>
+  `taint_within F D C' vs` by
+    (drule_all af_taint_observations >> strip_tac >>
+     mp_tac (Q.INST [`vs'` |-> `vs`]
+       o1ContractLowerDloadTaintTheory.taint_within_observation_transport) >>
+     full_simp_tac bool_ss [src_inv_of_def] >>
+     impl_tac >- first_assum ACCEPT_TAC >> simp[]) >>
+  fs[src_inv_of_def, ctx_pass_stage_def] >> qexists_tac `lo` >> simp[]
+QED
+
 Resume o2_run_stage_family[sccp5]:
   run_stage_at `5` sccp_run_stage
 QED
@@ -4401,6 +4428,14 @@ QED
 
 Resume o2_run_stage_family[sccp19]:
   run_stage_at `19` sccp_run_stage
+QED
+
+Resume o2_run_stage_family[af3]:
+  run_stage_at `3` af_run_stage
+QED
+
+Resume o2_run_stage_family[af14]:
+  run_stage_at `14` af_run_stage
 QED
 
 Finalise o2_run_stage_family

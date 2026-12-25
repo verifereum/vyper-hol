@@ -298,7 +298,7 @@ Proof
   strip_tac >> drule ip_phi_agreement >> simp[]
 QED
 
-Theorem ip_entry_layout[local]:
+Theorem ip_entry_layout:
   same_layout fn fn' ==>
     fn_entry_label fn = fn_entry_label fn' /\
     setup_callee fn args s = setup_callee fn' args s
@@ -580,7 +580,7 @@ QED
 
 (* ===== AffineFolding (4, 15) ===== *)
 
-Theorem af_context_functions[local]:
+Theorem af_context_functions:
   ctx_pass_stage rpolicy (CFP_Simple VP_AffineFolding) view C C' ==>
   C'.ctx_entry = C.ctx_entry /\ C'.ctx_functions = MAP af_transform_function C.ctx_functions
 Proof
