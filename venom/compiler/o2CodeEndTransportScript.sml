@@ -251,8 +251,9 @@ QED
    DFT's input at 58, whose readings rds and oracle orc are those of DFT's
    stage.  The label map is vs_out's: the shadow keeps it.
    OWED: ctx_labels_bound at 58 and the three DFT facts have no giver at a
-   non-static O2 entry.  They are proof route of o2_code_end_offset_ok_closed
-   and no hypotheses of it. *)
+   non-static O2 entry.  They are proof route of the label
+   pointer conclusion of o2_run_venom_pipeline_correct_idle_fwd_full
+   (o2IdleFwdDriver) and no hypotheses of it. *)
 fun walk_from out = ``
   (!k. 26 <= k /\ k < LENGTH o2_fn_passes ==>
        ctx_pass_stage rpolicy (EL k o2_fn_passes)
@@ -299,9 +300,8 @@ fun walk_entries out = ``
            (w k).vs_gas_readings (w (SUC k)).vs_gas_readings)``;
 
 (* What the walk asks at those entries: LowerDload's facts at 26 and each
-   later pass's pull-back.  OWED, as proof route of
-   o2_code_end_offset_ok_closed: the fifth hypothesis with no giver is
-   inst_dload_in_section at 26. *)
+   later pass's pull-back.  OWED, as proof route of the
+   driver's conclusion: inst_dload_in_section at 26. *)
 val at_entries = ``
   o1_run_state_ok (w 26) /\ src_inv_of F o2_ptr_ok D (stage 26) (w 26) /\
   mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
@@ -313,8 +313,8 @@ val at_entries = ``
 
 (* The bound at the output for a non-static entry vs_out (o1_run_state_ok
    vs_out) and pointers to any label.  A decomposition, not a row: it is the
-   owed proof route of o2_code_end_offset_ok_closed and is on no admitted
-   list. *)
+   owed proof route of the label pointer conclusion of the non-static driver
+   text and is on no admitted list. *)
 Theorem o2_code_end_offset_ok_walk:
   ^(walk_from ``vs_out:venom_state``) ==>
   ?w. ^(walk_entries ``vs_out:venom_state``) /\
@@ -335,72 +335,6 @@ Theorem o2_code_end_offset_ok_static_walk:
       (^at_entries ==>
        code_end_offset_ok_at ShapeO2 (raw_reachable vs_out)
          (stage (LENGTH o2_fn_passes)))
-Proof
-  cheat
-QED
-
-(* ===== The closed row ===== *)
-
-(* The one admitted row of the bound for the first result, at a non-static
-   entry.  Its owed proof route is o2_code_end_offset_ok_walk with walk_from,
-   walk_entries and at_entries above.
-   - The stages, names and rows are what o2_walk_stages_idle_fwd (o2IdleFwdDriver)
-     concludes; its two equalities carry the no-label-pointer facts from 23 to
-     25.  callee_first at 0 is o1_walk_callee_first's.
-   - The no-label-pointer facts at 0 are o2_walk_input_no_label_pointer's
-     (o2SeedRowsScratch).
-   - The label clause is unit_data_refs_ok of each stage, which
-     o2_walk_stages_idle_fwd concludes, at an entry that lays the sections out.
-   - Arity and ptr_defs_ok at 1 and 9, and in the last hypothesis src_inv_of at
-     0 and the LoadElimination and stale runs at 16 and 25, are asked by
-     o2_gas_chain of the same walk; the driver still owes them.
-   - NOT HELD: inst_dload_in_section at 0.  The static driver row asks it at
-     the lowered unit, the non-static driver text does not, and no O2 text
-     carries it through the pre-walk.
-   The last hypothesis is at every raw variant of vs_out, as the source's
-   correctness is in the call's premises. *)
-Theorem o2_code_end_offset_ok_closed:
-  observed_steps rpolicy o2_fn_passes names stage /\
-  stage 24 = stage 23 /\ stage 25 = stage 24 /\
-  (!k. k < LENGTH o2_fn_passes ==>
-       ctx_pass_stage rpolicy (EL k o2_fn_passes)
-         (walk_view_at ShapeO2 o2_fn_row_no_djmp rpolicy (SUC k)
-            (DROP (SUC k) o2_fn_passes)) (stage k) (stage (SUC k))) /\
-  (!k. k <= LENGTH o2_fn_passes ==>
-       o1_ctx_shape_at ShapeO2 (stage k) /\
-       EVERY (o2_fn_row_no_djmp k) (stage k).ctx_functions) /\
-  EVERY (\fn. m2v_promotable_wf fn /\ m2v_return_size_bounded fn)
-    (stage 8).ctx_functions /\
-  ALL_DISTINCT names /\ (!n. MEM n names <=> MEM n (ctx_fn_names (stage 0))) /\
-  callee_first names (stage 0).ctx_functions /\
-  (!k. MEM k [1; 9] ==>
-       ctx_invoke_param_arity_ok (stage k) /\
-       ?P. EVERY (\fn. o2_ptr_ok P fn /\ ptr_defs_ok P fn)
-             (stage k).ctx_functions) /\
-  label_flow_own_ok_at ShapeO2 (stage 0) /\
-  (!fn l z x. MEM fn (stage 0).ctx_functions ==> ~data_ptr_var fn l z x) /\
-  o1_run_state_ok vs_out /\
-  LENGTH vs_out.vs_call_ctx.cc_calldata < dimword (:256) /\
-  LENGTH vs_out.vs_data_section < dimword (:256) DIV 2 /\
-  (!k fn i l.
-     k <= LENGTH o2_fn_passes /\ MEM fn (stage k).ctx_functions /\
-     MEM i (fn_insts fn) /\ MEM (Label l) (inst_value_operands i) ==>
-     l IN FDOM vs_out.vs_labels) /\
-  fmp_variant_room (SOME fmp) (stage (LENGTH o2_fn_passes)) vs_out /\
-  dead_wf D /\
-  (!vs. raw_variant fmp vs vs_out ==>
-     src_inv_of F o2_ptr_ok D (stage 0) vs /\
-     mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
-       s.vs_code = vs.vs_code /\
-       s.vs_data_section = vs.vs_data_section) (stage 0) vs /\
-     !k. MEM k [16; 25] ==>
-         (!stk PG G tn fn inst u.
-            frame_reachable_while F (\G tn fn inst u. T) vs (stage k)
-              stk PG G tn fn inst u /\ fn_entry_state fn u ==>
-            le_sites_ok (stage k) fn u) /\
-         o2_stale_run_ok (stage k) vs) ==>
-  code_end_offset_ok_at ShapeO2 (raw_reachable vs_out)
-    (stage (LENGTH o2_fn_passes))
 Proof
   cheat
 QED

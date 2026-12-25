@@ -25,10 +25,11 @@ val driver_hyps =
 
 val memory_arm =
   correct_concl |> dest_exists |> snd |> dest_conj |> snd |> dest_imp |> snd
-  |> dest_conj |> snd;
+  |> strip_conj |> el 2;
 
 (* o2_run_venom_pipeline_correct_idle_fwd_full is this text at one D, without
-   the revert bytes. *)
+   the revert bytes and with the bound on label pointers, which is not read
+   here. *)
 Theorem o2_run_venom_pipeline_some_fuel_idle_fwd:
   ^(gen_all ``
   ^driver_hyps ==>
