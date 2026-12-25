@@ -2,8 +2,9 @@
  * Scratch: code rows of the O2 walk that had no text.  Every Theorem whose
  * proof is `cheat` is a statement only, not a result.
  *
- * - the O2 pointer row at the output of LowerDload (27), MakeSSA (2, 10)
- *   and Mem2Var (9), each at the input's own P;
+ * - the O2 pointer row at the output of LowerDload (27), MakeSSA (2, 10),
+ *   Mem2Var (9), AffineFolding (4, 15) and SCCP (6, 12, 20), each at the
+ *   input's own P;
  * - ctx_invoke_param_arity_ok at rows 1 and 9.
  *)
 Theory o2CodeRowsScratch
@@ -627,6 +628,35 @@ Proof
     (drule_then strip_assume_tac) >>
   fs[o2_fn_row_djmp_inv_def, o2_fn_row_def, o1_fn_shape_at_def, Excl "isPREFIX"] >>
   drule_all m2v_fn_static_o2_ptr_ok >> simp[]
+QED
+
+(* AffineFolding at 4 and 15.  The input is wf_ssa and all_reachable (R8, R7
+   at 3 and 14) and the pass keeps both, so the output is its own reachable
+   part (mssa_reachable_fn_identity). *)
+Theorem af_stage_static_o2_ptr_ok:
+  MEM j [3; 14] /\
+  ctx_pass_stage rpolicy (CFP_Simple VP_AffineFolding) view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv j) C.ctx_functions /\
+  EVERY (\fn. o2_ptr_ok P fn) C.ctx_functions ==>
+  EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn)) C'.ctx_functions
+Proof
+  cheat
+QED
+
+(* SCCP at 6, 12 and 20, wf_ssa at the input (R8 at 5, 11 and 19).  Its output
+   need not be all_reachable.
+   - The output functions: sccp_ptr_carry, which also gives ssa_weak.
+   - Their reachable parts: the pointer variables they observe are those of
+     the whole function (reachable_pv_obs_agree, from ssa_weak and the
+     output's shape). *)
+Theorem sccp_stage_static_o2_ptr_ok:
+  MEM j [5; 11; 19] /\
+  ctx_pass_stage rpolicy (CFP_Simple VP_SCCP) view C C' /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (o2_fn_row_djmp_inv j) C.ctx_functions /\
+  EVERY (\fn. o2_ptr_ok P fn) C.ctx_functions ==>
+  EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn)) C'.ctx_functions
+Proof
+  cheat
 QED
 
 (* The call arity at the walk's input, the reachable part of the inliner's
