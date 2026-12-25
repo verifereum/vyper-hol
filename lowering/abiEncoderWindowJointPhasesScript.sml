@@ -22,6 +22,11 @@ Ancestors
   venomExecSemantics venomState venomMemDefs venomInst finite_map
   valueEncodingProps words list rich_list arithmetic pred_set
 
+(* simp in this file stops at condition depth 2, which keeps its proofs fast.
+   A proof that needs deeper conditions must raise the depth locally. *)
+val _ = BasicProvers.temp_setsimpset
+  (simpLib.set_cond_depth 2 (BasicProvers.srw_ss()));
+
 Theorem window_exec_frame_alloca_budget:
   abi_encode_exec_frame func s t /\ alloca_inv t /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s /\

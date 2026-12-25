@@ -10,6 +10,11 @@ Ancestors
   runtimeSymSrcContextCopy runtimeSymSrcBlockEmission runtimeSymSrcBoolChainOps
   boolChainOperandsGuarded
 
+(* simp in this file stops at condition depth 2, which keeps its proofs fast.
+   A proof that needs deeper conditions must raise the depth locally. *)
+val _ = BasicProvers.temp_setsimpset
+  (simpLib.set_cond_depth 2 (BasicProvers.srw_ss()));
+
 Theorem runtime_sym_builtin_child:
   (!e ty. expr_size e < list_size expr_size args ==>
      runtime_sym_expr_contract tops cfn ce ty e) /\
