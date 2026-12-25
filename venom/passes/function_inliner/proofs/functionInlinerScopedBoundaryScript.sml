@@ -560,7 +560,9 @@ Proof
      simp_tac (srw_ss()) [get_instruction_def, AllCaseEqs()] >> metis_tac[EL_MEM]) >>
   drule_all inliner_reachable_call_target_external_at >> strip_tac >>
   `fn_entry_label site.site_callee = SOME site.site_callee.fn_name` by
-    metis_tac[inl_boundary_entry_label_at] >>
+    (irule inl_boundary_entry_label_at >> qexistsl_tac [`C`,`shape`] >>
+     fs[functionInlinerContractTheory.reachable_ctx_def,
+        fcgReachableContextTheory.reachable_ctx_def]) >>
   strip_tac >> fs[] >>
   Cases_on `site.site_callee.fn_blocks` >>
   fs[fn_entry_label_def, entry_block_def, fn_labels_def]
@@ -725,8 +727,11 @@ Proof
       `site.site_target <> site.site_callee` by
         (qpat_assum `inl_site_layout _ _ _ _ _ _`
            (strip_assume_tac o SIMP_RULE bool_ss [inl_site_layout_def, LET_THM]) >>
-         metis_tac[inline_one_site_name, inl_boundary_reachable_lookup_at,
-                   optionTheory.SOME_11]) >>
+         `lookup_function site.site_callee.fn_name C.ctx_functions = SOME site.site_callee` by
+           (irule inl_boundary_reachable_lookup_at >> qexists_tac `shape` >>
+            fs[functionInlinerContractTheory.reachable_ctx_def,
+               fcgReachableContextTheory.reachable_ctx_def]) >>
+         metis_tac[inline_one_site_name, optionTheory.SOME_11]) >>
       metis_tac[]) >>
   gvs[inl_site_frame_position_def, inl_saved_frame_projected_def,
       inl_frame_projection_def, inl_clone_pc_def, inl_splice_block_index_def] >>
