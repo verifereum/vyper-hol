@@ -3123,12 +3123,9 @@ Proof
          >- (simp[Abbr `f`, dse_single_pass_def, function_map_transform_def,
                   EVERY_MAP, combinTheory.o_DEF, block_map_transform_label])
          >- (fs[EVERY_MEM] >> simp[EVERY_MEM, MEM_MAP, PULL_EXISTS] >>
-             rpt strip_tac >> PURE_REWRITE_TAC [dse_inst_def] >>
-             IF_CASES_TAC
-             >- (rename1 `inst_shape_ok_at ShapeO2 (mk_nop_inst i)` >>
-                 Cases_on `i` >> EVAL_TAC) >>
-             qpat_assum `!i. MEM i (fn_insts fn) ==> inst_shape_ok_at ShapeO2 i` irule >>
-             first_assum ACCEPT_TAC))
+             rpt strip_tac >> rw[dse_inst_def] >>
+             simp[passSharedDefsTheory.mk_nop_inst_def, inst_shape_ok_at_def,
+                  o2_label_positions_ok_def, label_positions_ok_def]))
      >- (fs[fn_invoke_ok_def] >> simp[fn_invoke_ok_def, MEM_MAP, PULL_EXISTS] >>
          rpt strip_tac >> fs[dse_inst_def] >>
          rpt (BasicProvers.FULL_CASE_TAC >> gvs[passSharedDefsTheory.mk_nop_inst_def]) >>
