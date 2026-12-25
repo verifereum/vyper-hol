@@ -110,6 +110,54 @@ Definition ip_pair_def:
     LIST_REL (ip_frame_pair C') stk stk'
 End
 
+(* ===== The stage inputs that no in-place pass opens ===== *)
+
+(* Placeholders.  sccp_stage_context_result, af_stage_context_result,
+   sccp_stage_memory and af_stage_memory (o2RunStagesScratch) are their
+   instances.  R is the pass on one function: sccp_function f = SOME g, or
+   af_transform_function f = g. *)
+
+(* The run of the whole context, from the run of one function.  The landed
+   fn_bisim_fuel_run_context_frame at I, with o1_ctx_shape_no_intret_at. *)
+Theorem in_place_context_result:
+  o1_ctx_shape_at shape C /\ C'.ctx_entry = C.ctx_entry /\
+  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  LIST_REL (\f g. wf_function f /\ wf_ssa f /\ fn_inst_wf f /\
+    g.fn_name = f.fn_name /\ fn_entry_label g = fn_entry_label f /\ R f g)
+    C.ctx_functions C'.ctx_functions /\
+  (!n ctx f g s.
+     wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ R f g /\
+     fn_entry_state f s /\ terminates (run_blocks n ctx f s) ==>
+     frame_result_rel (run_blocks n ctx f s) (run_blocks n ctx g s)) /\
+  terminates (run_context fuel C vs) ==>
+  frame_result_rel (run_context fuel C vs) (run_context fuel C' vs)
+Proof
+  cheat
+QED
+
+(* The three memory rows at the output, from the pull-back and the carry at
+   one pair. *)
+Theorem in_place_memory:
+  C'.ctx_entry = C.ctx_entry /\
+  LIST_REL (\f g. wf_function f /\ g.fn_name = f.fn_name /\
+    fn_entry_label g = fn_entry_label f) C.ctx_functions C'.ctx_functions /\
+  pulls_back F vs vs C C' (ip_pair C') /\
+  (ctx_has_dalloca C' ==> ctx_has_dalloca C) /\
+  ctx_dload_count C' <= ctx_dload_count C /\
+  (!stk PG G tn fn i s stk' PG' G' tn' fn' i' t.
+     frame_reachable F vs C stk PG G tn fn i s /\
+     ip_pair C' stk PG G tn fn i s stk' PG' G' tn' fn' i' t ==>
+     (raw_mem_ok C fn i s ==> raw_mem_ok C' fn' i' t) /\
+     (dload_offset_ok C fn i s ==> dload_offset_ok C' fn' i' t) /\
+     (dload_headroom_ok C fn i s ==> dload_headroom_ok C' fn' i' t)) /\
+  mem_inv raw_mem_ok C vs /\ mem_inv dload_offset_ok C vs /\
+  mem_inv dload_headroom_ok C vs ==>
+  mem_inv raw_mem_ok C' vs /\ mem_inv dload_offset_ok C' vs /\
+  mem_inv dload_headroom_ok C' vs
+Proof
+  cheat
+QED
+
 (* The per-pass obligation, at reached source states and the target
    instruction at the same position.  The guard clause runs from target to
    source: the pull-back steps the source only where the target stepped.
