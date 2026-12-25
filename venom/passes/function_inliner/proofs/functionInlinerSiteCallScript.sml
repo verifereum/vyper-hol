@@ -230,9 +230,10 @@ Proof
   `FILTER (\op. ~is_label_op op) ops = ops` by simp[FILTER_EQ_ID] >>
   qabbrev_tac `copies = MAPi (\i rv.
     <| inst_id := 0; inst_opcode := ASSIGN; inst_operands := [rv];
-       inst_outputs := [EL i outs] |>) ops` >>
+       inst_outputs := [EL i outs];
+       inst_error_msg := NONE; inst_alloc_pin := NONE |>) ops` >>
   `MAP inline_inst_fields (DROP t.vs_inst_idx bb.bb_instructions) =
-    MAP inline_inst_fields copies ++ [(JMP,[Label ret],[])]` by
+    MAP inline_inst_fields copies ++ [(JMP,[Label ret],[],inst.inst_error_msg)]` by
     gvs[Abbr`copies`, rewrite_inline_inst_def, is_param_opcode_def,
         TAKE_APPEND, TAKE_LENGTH_TOO_LONG, FILTER_EQ_ID, inline_inst_fields_def] >>
   qpat_x_assum `MAP inline_inst_fields (DROP _ _) = _ ++ [_]`
@@ -243,10 +244,10 @@ Proof
   rename1 `MAP inline_inst_fields copies = MAP inline_inst_fields copy` >>
   `LENGTH copy = LENGTH ops` by
     (qpat_x_assum `MAP inline_inst_fields copies = MAP inline_inst_fields copy`
-       (mp_tac o AP_TERM ``LENGTH : (opcode # operand list # string list) list -> num``) >>
+       (mp_tac o AP_TERM ``LENGTH : (opcode # operand list # string list # string option) list -> num``) >>
      simp[Abbr`copies`]) >>
   `!n. n < LENGTH ops ==> inline_inst_fields (EL n copy) =
-      (ASSIGN, [EL n ops], [EL n outs])` by
+      (ASSIGN, [EL n ops], [EL n outs], NONE)` by
     (rpt strip_tac >>
      qpat_x_assum `MAP inline_inst_fields copies = MAP inline_inst_fields copy`
        (mp_tac o Q.AP_TERM `EL n`) >>

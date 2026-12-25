@@ -2,7 +2,7 @@ Theory bodyPtrBopInScalarTransport
 Ancestors
   bodyPtrBopInLiteralSuffix varsExt fragGasSeqPtr emitHelperProps
   ptrSafeRun ptrDiscipline venomExecSemantics venomInst venomState
-  finite_map list codegenRel contextCodegenRel fragExec exprLoweringProps instIdxIndep
+  finite_map list codegenRel contextCodegenRel fragExec exprLoweringProps instIdxIndep venomRunIdEquiv
 
 Theorem scalar_success_update:
   MEM opc [EQ; OR; AND; ISZERO] /\
@@ -63,12 +63,6 @@ Proof
   metis_tac[eval_operand_vars_ext, optionTheory.NOT_NONE_SOME]
 QED
 
-Theorem instruction_mk_inst[local]:
-  instruction id opc ops outs = mk_inst id opc ops outs
-Proof
-  simp[mk_inst_def, instruction_component_equality]
-QED
-
 Theorem scalar_instruction_transport:
   MEM i.inst_opcode [EQ; OR; AND; ISZERO] /\
   (LENGTH i.inst_operands = 1 \/ LENGTH i.inst_operands = 2) /\
@@ -79,12 +73,36 @@ Theorem scalar_instruction_transport:
   step_prov PG G i u = step_prov PG G i u1 /\
   step_taint i s u tn = step_taint i s1 u1 tn
 Proof
-  Cases_on `i` >> simp[LENGTH_EQ_NUM_compute] >> rpt gen_tac >> strip_tac >>
-  gvs[instruction_mk_inst] >>
-  (conj_tac
-   >- (irule scalar_ptr_check_vars_ext >> simp[] >> metis_tac[]) >>
-   simp[scalar_step_prov] >>
-   irule scalar_step_taint >> simp[] >> metis_tac[])
+  strip_tac >>
+  `?out. i.inst_outputs = [out]` by fs[LENGTH_EQ_NUM_compute] >>
+  qabbrev_tac `j = mk_inst i.inst_id i.inst_opcode i.inst_operands [out]` >>
+  `!x. step_inst_base i x = step_inst_base j x` by
+    (gen_tac >> irule nonalloc_id_step_base >> simp[nonalloc_id_eq_def, Abbr `j`, mk_inst_def]) >>
+  `!x y. step_inst_base i x = OK y ==>
+    (ptr_inst_ok D 0 0 ctx fn G tn i x <=> ptr_inst_ok D 0 0 ctx fn G tn j x)` by
+    (rpt strip_tac >>
+     `i.inst_opcode <> INVOKE /\ j.inst_opcode <> INVOKE` by
+       gvs[Abbr `j`, mk_inst_def] >>
+     `step_inst 0 ctx i x = OK y /\ step_inst 0 ctx j x = OK y` by
+       (simp[step_inst_non_invoke] >> metis_tac[]) >>
+     simp[ptr_inst_ok_def] >>
+     qpat_x_assum `MEM i.inst_opcode _` (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
+     simp[access_ok_def, taint_ok_def, Abbr `j`, mk_inst_def,
+          source_memory_write_ranges_def, source_memory_read_ranges_def]) >>
+  `ptr_inst_ok D 0 0 ctx fn G tn j s` by metis_tac[] >>
+  `ptr_inst_ok D 0 0 ctx fn G tn j s1` by
+    (qunabbrev_tac `j` >> irule scalar_ptr_check_vars_ext >> simp[] >> metis_tac[]) >>
+  `!x y. step_taint i x y tn = step_taint j x y tn` by
+    (rpt gen_tac >>
+     qpat_x_assum `MEM i.inst_opcode _` (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
+     simp[step_taint_def, Abbr `j`, mk_inst_def, out_taint_def, mem_taint_def,
+          step_writes_def, source_memory_write_ranges_def, written_taint_def,
+          store_taint_def, adopt_reset_def, imm_taint_def]) >>
+  `ptr_inst_ok D 0 0 ctx fn G tn i s1` by metis_tac[] >>
+  `step_prov PG G i u = step_prov PG G i u1` by gvs[step_prov_def, out_prov_def] >>
+  `step_taint j s u tn = step_taint j s1 u1 tn` by
+    (qunabbrev_tac `j` >> irule scalar_step_taint >> simp[] >> metis_tac[]) >>
+  metis_tac[]
 QED
 
 Theorem vars_ext_idx[local]:
@@ -142,8 +160,14 @@ Proof
   `s.vs_inst_idx = s1.vs_inst_idx` by metis_tac[vars_ext_idx] >>
   RULE_ASSUM_TAC (SIMP_RULE (srw_ss()) []) >> simp[] >>
   `?w. v = update_var (HD h.inst_outputs) w s` by
-    (Cases_on `h` >> gvs[LENGTH_EQ_NUM_compute, instruction_mk_inst] >>
-     irule scalar_success_update >> simp[] >> metis_tac[]) >>
+    (`?out. h.inst_outputs = [out]` by fs[LENGTH_EQ_NUM_compute] >>
+     `step_inst_base (mk_inst h.inst_id h.inst_opcode h.inst_operands [out]) s =
+       step_inst_base h s` by
+       (irule nonalloc_id_step_base >> simp[nonalloc_id_eq_def, mk_inst_def]) >>
+     mp_tac (Q.INST [`id` |-> `h.inst_id`, `opc` |-> `h.inst_opcode`,
+       `ops` |-> `h.inst_operands`, `out` |-> `out`, `s` |-> `s`, `u` |-> `v`]
+       scalar_success_update) >>
+     simp[]) >>
   `ctx_has_dalloca ctx ==>
     allocas_below_fmp (v with vs_inst_idx := SUC s.vs_inst_idx)` by
     (strip_tac >> `allocas_below_fmp s` by simp[] >>

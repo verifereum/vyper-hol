@@ -134,11 +134,12 @@ Proof
        (qpat_assum `!v. retpc_var dst v <=> _` (qspec_then `x` mp_tac) >> simp[]) >>
      drule_all_then ACCEPT_TAC rta_walk_no_retpc_cond)) >>
   gvs[mk_iszero_inst_def, mk_assert_inst_def, mk_jmp_inst_def] >>
-  `MEM <|inst_id := iz; inst_opcode := ISZERO; inst_operands := [cond]; inst_outputs := [tmp]|>
+  `MEM <|inst_id := iz; inst_opcode := ISZERO; inst_operands := [cond]; inst_outputs := [tmp]; inst_error_msg := NONE; inst_alloc_pin := NONE|>
        (fn_insts dst)` by
     (simp[fn_insts_MEM] >> qexists `bb` >> simp[]) >>
   qpat_x_assum `!i v. MEM i (fn_insts dst) /\ _ ==> _`
     (qspecl_then [`<|inst_id := iz; inst_opcode := ISZERO; inst_operands := [cond];
-                     inst_outputs := [tmp]|>`, `tmp`] mp_tac) >>
+                     inst_outputs := [tmp];
+                     inst_error_msg := NONE; inst_alloc_pin := NONE|>`, `tmp`] mp_tac) >>
   simp[]
 QED

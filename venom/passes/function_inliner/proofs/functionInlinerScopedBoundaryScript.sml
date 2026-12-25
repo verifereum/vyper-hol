@@ -151,7 +151,8 @@ Triviality inl_boundary_return_suffix_opcodes:
 Proof
   `!ops. EVERY (\j. j.inst_opcode = ASSIGN \/ j.inst_opcode = JMP)
     (MAPi (\n rv. <|inst_id := 0; inst_opcode := ASSIGN;
-      inst_operands := [rv]; inst_outputs := [EL n outs]|>) ops)` by
+      inst_operands := [rv]; inst_outputs := [EL n outs];
+      inst_error_msg := NONE; inst_alloc_pin := NONE|>) ops)` by
     simp[EVERY_EL, EL_MAPi] >>
   disch_then (CONJUNCTS_THEN2 assume_tac
     (mp_tac o Q.AP_TERM `EVERY (\fields. MEM (FST fields) [ASSIGN; JMP])`)) >>

@@ -375,6 +375,30 @@ Proof
   Cases_on `x = out` >> gvs[] >> metis_tac[]
 QED
 
+Theorem ptr_mixed_vars_retpc_step_transport_fields:
+  inst.inst_opcode = RETPC_PARAM /\ inst.inst_operands = [Lit idx] /\
+  inst.inst_outputs = [out] /\
+  ptr_mixed_vars births positions TG tn f g s t /\ retpc_var f out ==>
+  ptr_mixed_vars births positions
+    (step_prov PT TG inst
+      (update_var out s.vs_return_pc_token s))
+    (step_taint inst s
+      (update_var out s.vs_return_pc_token s) tn)
+    f g (update_var out s.vs_return_pc_token s)
+      (update_var out t.vs_return_pc_token t)
+Proof
+  strip_tac >> irule ptr_mixed_vars_retpc_update >> simp[] >>
+  reverse conj_tac >- (qexistsl_tac [`TG`,`tn`] >> simp[]) >>
+  rpt strip_tac >>
+  `x <> out` by metis_tac[] >>
+  simp[ptrDisciplineTheory.step_prov_def, ptrDisciplineTheory.out_prov_def,
+       ptrDisciplineTheory.set_prov_def,
+       ptrDisciplineTheory.step_taint_def, ptrDisciplineTheory.set_var_taint_def,
+       ptrDisciplineTheory.op_taint_def, FLOOKUP_DRESTRICT, FLOOKUP_UPDATE] >>
+  drule_all ptr_mixed_vars_lookup >>
+  simp[ptrDisciplineTheory.op_taint_def]
+QED
+
 Theorem ptr_mixed_vars_retpc_step_transport:
   ptr_mixed_vars births positions TG tn f g s t /\ retpc_var f out ==>
   ptr_mixed_vars births positions
@@ -385,16 +409,8 @@ Theorem ptr_mixed_vars_retpc_step_transport:
     f g (update_var out s.vs_return_pc_token s)
       (update_var out t.vs_return_pc_token t)
 Proof
-  strip_tac >> irule ptr_mixed_vars_retpc_update >> simp[] >>
-  reverse conj_tac >- (qexistsl_tac [`TG`,`tn`] >> simp[]) >>
-  rpt strip_tac >>
-  `x <> out` by metis_tac[] >>
-  simp[ptrDisciplineTheory.step_prov_def, ptrDisciplineTheory.out_prov_def,
-       ptrDisciplineTheory.set_prov_def, venomInstTheory.mk_inst_def,
-       ptrDisciplineTheory.step_taint_def, ptrDisciplineTheory.set_var_taint_def,
-       ptrDisciplineTheory.op_taint_def, FLOOKUP_DRESTRICT, FLOOKUP_UPDATE] >>
-  drule_all ptr_mixed_vars_lookup >>
-  simp[ptrDisciplineTheory.op_taint_def]
+  strip_tac >> irule ptr_mixed_vars_retpc_step_transport_fields >>
+  simp[venomInstTheory.mk_inst_def]
 QED
 
 Theorem ptr_mixed_vars_update:

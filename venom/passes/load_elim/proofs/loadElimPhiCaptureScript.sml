@@ -61,7 +61,8 @@ Proof
   qpat_x_assum `actions = _` SUBST_ALL_TAC >>
   irule le_generated_phi_capture >>
   qexistsl [`<|inst_id := pa.pa_phi_id; inst_opcode := PHI;
-               inst_operands := pa.pa_phi_ops; inst_outputs := [pa.pa_phi_out]|>`,
+               inst_operands := pa.pa_phi_ops; inst_outputs := [pa.pa_phi_out];
+               inst_error_msg := NONE; inst_alloc_pin := NONE|>`,
             `phis_for_block (l1 ++ pa::l2) lbl ++ rest`, `pairs`,
             `le_phi_prefix (phis_for_block l2 lbl ++ rest)`,
             `phis_for_block l1 lbl`, `pred`, `s`, `v`] >>

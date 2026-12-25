@@ -489,7 +489,8 @@ Proof
        (irule fmp_strip_cfg_path >> first_assum ACCEPT_TAC) >>
      first_x_assum drule >> simp[]) >>
   `root = mk_inst root.inst_id INITIAL_FMP [Lit (n2w bound)] [runner]` by
-    simp[mk_inst_def, instruction_component_equality] >>
+    (drule_all fmp_make_entry_roots_metadata >>
+     simp[mk_inst_def, instruction_component_equality]) >>
   qexistsl_tac [`prior`, `n`, `root.inst_id`, `bound`] >>
   simp[] >>
   qpat_assum `root = mk_inst _ _ _ _` (fn th => once_rewrite_tac[GSYM th]) >> simp[]

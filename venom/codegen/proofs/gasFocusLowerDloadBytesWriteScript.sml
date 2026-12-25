@@ -62,9 +62,11 @@ Proof
      simp[]) >>
   qpat_x_assum `X = _` SUBST_ALL_TAC >>
   qabbrev_tac `a = <|inst_id := ai; inst_opcode := ADD;
-                     inst_operands := [Label "code_end";off]; inst_outputs := [z]|>` >>
+                     inst_operands := [Label "code_end";off]; inst_outputs := [z];
+                     inst_error_msg := NONE; inst_alloc_pin := NONE|>` >>
   qabbrev_tac `c = <|inst_id := ci; inst_opcode := CODECOPY;
-                     inst_operands := [dest;Var z;len]; inst_outputs := []|>` >>
+                     inst_operands := [dest;Var z;len]; inst_outputs := [];
+                     inst_error_msg := NONE; inst_alloc_pin := NONE|>` >>
   `a.inst_opcode = ADD /\ a.inst_operands = [Label "code_end";off] /\
    a.inst_outputs = [z] /\ c.inst_opcode = CODECOPY /\ c.inst_operands = [dest;Var z;len]`
     by simp[Abbr `a`, Abbr `c`] >>
