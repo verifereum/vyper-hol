@@ -122,9 +122,10 @@ Theorem o2_pre_walk_shape_rows:
              unit.cu_context.ctx_functions /\
            inline_ptr_ok P W (reachable_ctx unit.cu_context)) /\
     EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256) /\
-                EVERY (\x. ~isPREFIX "inl" x) (fn_all_vars fn))
+                ~isPREFIX "inl" fn.fn_name /\ EVERY (\x. ~isPREFIX "inl" x) (fn_all_vars fn))
       unit.cu_context.ctx_functions /\
-    EVERY (\l. ~isPREFIX "inl" l) (unit_label_namespace unit) ==>
+    EVERY (\l. ~isPREFIX "inl" l) (unit_label_namespace unit) /\
+    EVERY (\ds. ~isPREFIX "inl" ds.ds_label) unit.cu_data_segment ==>
     o1_ctx_shape_at ShapeO2 (reachable_ctx pre.cu_context) /\
     EVERY (o2_fn_row_no_djmp 0) (reachable_ctx pre.cu_context).ctx_functions /\
     unit_labels_wf (^walk_start) /\ unit_data_refs_ok (^walk_start) /\
