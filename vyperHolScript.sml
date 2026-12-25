@@ -65,9 +65,6 @@ Ancestors
      the bool-chain direct-call prefix pieces: kept checked after their last
      rooted importer stopped citing them *)
   logDataPacking[qualified,ignore_grammar]
-  assignEffectfulIndexSnapshotSeparation[qualified,ignore_grammar]
-  s1PrefixBoolChainDirectCall[qualified,ignore_grammar]
-  s1PrefixBoolChainInvokeSite[qualified,ignore_grammar]
   (* body memory pieces kept for the builtin and raw_call lanes, and the S1
      statement reason theories *)
   bodyMemArrayLayout bodyMemTupleLayout bodyMemBiMethodIdEndpoint
@@ -76,17 +73,17 @@ Ancestors
   (* assignment-to-place pieces the deleted stmtSimAssignPlace imported *)
   immutableAssignMetadata immutableAssignRepresentation immutableAssignStore
   immutableDeployAssignRestore immutableAssignCode immutableAssignEmpty
-  immutableAssignCompose immutableAssignOpen
+  immutableAssignOpen
   assignPlacePureCode assignPlaceEmpty
   assignPlaceEmptyCompose
-  assignPlaceGasCompose assignPlaceBytesStore
+  assignPlaceGasCompose
   (* Linked checker support for the compiler invariant. *)
   whitelistLinkedHeaderProps[qualified,ignore_grammar]
   whitelistLinkedConstProps[qualified,ignore_grammar]
   whitelistLinkedBodyProps[qualified,ignore_grammar]
   (* pointer safety of the lowering *)
   normalizationAllocPtr
-  ptrSafetyTransport staticTypeFitsPtr
+  ptrSafetyTransport
   (* end-to-end runtime correctness *)
   e2eCorrectness
   (* sufficient gas, the companions to the call and deploy theorems *)
@@ -123,3 +120,15 @@ Ancestors
   (* bytecode: a passing operand-stack checker excludes frame overflow *)
   stackBoundSoundness
   asmFinalizerPrefix
+  (* kept checked after their last rooted importer went *)
+  abiDecoderCaller[qualified,ignore_grammar]
+  abiTupleEncodeOpenResult[qualified,ignore_grammar]
+  abiTupleEncodeZeroInput[qualified,ignore_grammar]
+  bodyPtrSignedConvertUnsignedValue[qualified,ignore_grammar]
+  calldataSourceMemberFold[qualified,ignore_grammar]
+  createCtorSegmentArrival[qualified,ignore_grammar]
+  runtimeSymSrcGetterSource[qualified,ignore_grammar]
+  runtimeSymSrcStatementRange[qualified,ignore_grammar]
+  exprSimAbiEncodeRegionInput[qualified,ignore_grammar]
+  exprSimAbiEncodeTupleOpen[qualified,ignore_grammar]
+  tuplePlaceChildSize[qualified,ignore_grammar]

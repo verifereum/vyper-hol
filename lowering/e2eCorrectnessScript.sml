@@ -35,7 +35,7 @@ Ancestors
   fragExec memSafeRun venomExecProofs unitShapeDefs sourceUnitExitSafe
   staticAbortDefs codegenStaticAbort o1PipelineMemoryLoweredAbort runtimeLabelEntry
   staticAbortAsmOptCorrect codegenStaticAbortAsmOpt
-  runtimeSymSrcPackageTransport[qualified] codegenAsmOpt codegenAsmOptRevert codegenEntryRel asmFrameRel
+  codegenAsmOpt codegenAsmOptRevert codegenEntryRel asmFrameRel
   o1PipelineCompose o1StaticPipelineCorrect
   staticShadowDefs staticShadowRun staticShadowO1State runtimeLabelReadiness
   codegenSymRel codegenRel frameRel asmOptNonemptyFinalizer

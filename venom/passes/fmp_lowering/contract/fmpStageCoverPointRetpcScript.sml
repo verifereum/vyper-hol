@@ -120,7 +120,10 @@ Proof
     simp[is_terminator_def] >>
   qpat_assum `!rpolicy D C C' vs vs' fmp eom stk PG G tn fn inst s fuel s1. _`
     (drule_all_then strip_assume_tac) >>
-  `s1.vs_current_bb = s.vs_current_bb` by metis_tac[step_preserves_control_flow] >>
+  `s1.vs_current_bb = s.vs_current_bb` by
+    (mp_tac (Q.SPECL [`0`, `C`, `inst`, `s`, `s1`] step_preserves_control_flow) >>
+     impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then (ACCEPT_TAC o CONJUNCT1)) >>
   `~decode_stop G tn fn s` by
     (mp_tac (Q.INST [`fn` |-> `fn`, `inst` |-> `inst`, `s` |-> `s`, `G` |-> `G`,
                      `tn` |-> `tn`] decodeStopReachTheory.decode_frame_window) >>
@@ -128,7 +131,11 @@ Proof
   `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG
     (step_prov PG G inst s1) (step_taint inst s s1 tn) fn inst2
     (s1 with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_next)) >> simp[] >> metis_tac[]) >>
+    (MATCH_MP_TAC (BETA_RULE (PURE_REWRITE_RULE [mode_step_taint_false]
+       (Q.SPECL [`F`, `\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`,
+         `stk`, `PG`, `G`, `tn`, `fn`, `inst`, `inst2`, `s`, `s1`, `0`]
+         frame_reachable_while_next))) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qpat_assum `fmp_stage_rel _ _ _ _ _ _ F _ _ _ _ _
       (s1 with vs_inst_idx := _) _ _ _`
     (mp_tac) >>

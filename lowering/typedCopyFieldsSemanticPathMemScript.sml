@@ -2,7 +2,7 @@
 Theory typedCopyFieldsSemanticPathMem
 Ancestors
   typedCopyTupleFieldsMem typedNormalizeTupleSemanticMem
-  typedNormalizeStructSemanticMem typedNormalizeFields valueEncodingProps
+  typedNormalizeFields valueEncodingProps
   typedNormalizeFieldRepresentation typedNormalizeFrame typedMemoryCopy
   exprLoweringProps tupleMemoryLayout list rich_list arithmetic words venomState
   venomExecSemantics abiDecoderFrame tupleTypedLoad valueEncodingProofs

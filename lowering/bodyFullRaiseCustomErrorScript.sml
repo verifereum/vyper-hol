@@ -11,7 +11,7 @@ Ancestors
   bodyFullExtCallRequestPostGasPacking bodyFullHashKeccakFixed[qualified,ignore_grammar]
   contractABI abiDecoderMembers vyperTypeSystem gasContext
   bodyFullShadowBodyInv bodyFullPreds bodySimFull bodySim bodyInvMetadataProps
-  bodyCustomErrorWindowBounds exprSimHyps exprBodyPreProps augAssignFullRhsSaved
+  exprSimHyps exprBodyPreProps augAssignFullRhsSaved
   exprSimHypsDefs exprSimSource exprSimDefs stmtSimDefs stmtSimProps reasonCopySourcePtr
   gasOutcomeFullCompose gasOutcomeFull gasExemptCert gasSummary gasShadow gasShadowState
   gasShadowCompilePure bodyMemoryDefs bodyPtrDefs bodyFullShared

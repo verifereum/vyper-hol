@@ -1,7 +1,7 @@
 (* Lift a path write to a linked root write, with matching memory bytes. *)
 Theory immutableLinkedPathFrame
 Ancestors
-  immutableRootLinkedPost immutableDeployAssignPathGhost
+  immutableRootLinkedPost
   immutableDeployAssignMemoryFrame immutableRegionDeadProps
   immutableRegionTypingProps exprBodyPreProps bodyInvCodeProps
   stateRelProj loweringStateRelDefs bodyInvSplit bodyPtrDefs

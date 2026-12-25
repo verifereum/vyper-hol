@@ -1,6 +1,6 @@
 Theory bodyFullAbiDecodeCallerPrefixJoint
 Ancestors
-  bodyFullAbiDecodeInterface bodyFullAbiDecodeLeafCases
+  bodyFullAbiDecodeInterface
   bodyFullAbiDecodeFiniteObserved assignTuplePtrCopyLen abiDecodePtrRead
   abiBuiltinDecodeSetup abiBuiltinDecodeHeader abiBuiltinLengthGuard
   abiDecodePtrMemberFrame assignTuplePtrLoadStep instSeqPtrLo

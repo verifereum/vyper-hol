@@ -1,6 +1,6 @@
 Theory bodyEmptyMemoryLayout
 Ancestors
-  bodyPtrTypeBuiltinsEmptyMemoryPost exprSimBufferEmpty
+  exprSimBufferEmpty
   bodyPtrEnvBuiltinsSelectorBuffer[qualified,ignore_grammar]
   typedMemoryCopy compileEnv bodyPtrDefs exprSimAggregateLayout valueEncodingDefs
   valueEncoding exprSimHypsDefs[qualified]

@@ -1,7 +1,7 @@
 (* Rank-free boundary for the actual typed normalization store. *)
 Theory typedStoreEndpoint
 Ancestors
-  typedStorePathEndpoint typedNormalizeRankMem typedStoreAllocationFrame venomState
+  typedStorePathEndpoint typedStoreAllocationFrame venomState
 
 Theorem typed_store_mem_cont:
   acyclic_struct_metadata ce.ce_struct_fields /\
