@@ -224,7 +224,8 @@ Theorem ao_stage_prefix:
 Proof
   strip_tac >>
   `C'.ctx_entry = C.ctx_entry` by fs[ctx_pass_stage_def] >>
-  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by fs[o1_initial_state_ok_def] >>
+  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
+    fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
   `EVERY (\f. wf_function f /\ fn_inst_wf f /\ wf_ssa f /\
               EVERY o2_label_positions_ok (fn_insts f)) C.ctx_functions` by
     (fs[o1_ctx_shape_at_def, EVERY_MEM] >> rpt gen_tac >> strip_tac >>
