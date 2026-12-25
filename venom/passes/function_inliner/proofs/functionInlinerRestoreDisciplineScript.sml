@@ -5201,7 +5201,7 @@ Proof
 QED
 
 
-Theorem inl_restore_inside_by_label[local]:
+Theorem inl_restore_inside_by_label:
   ALL_DISTINCT (fn_labels fn) /\
   MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
   EVERY (\b. MEM b fn.fn_blocks) mids /\ MEM bb fn.fn_blocks ==>
