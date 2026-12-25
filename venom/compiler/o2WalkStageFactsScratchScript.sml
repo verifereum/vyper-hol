@@ -341,7 +341,8 @@ Proof
      qpat_x_assum `!i. MEM i (fn_insts fn) ==> _` drule >> gvs[]) >>
   mp_tac (Q.INST [`raw` |-> `unit`, `cfg` |-> `u1`, `copied` |-> `u2`, `src` |-> `u3`,
     `st` |-> `init_ir_supply unit`, `st1` |-> `s1`, `st2` |-> `s2`, `st3` |-> `s3`]
-    (BETA_RULE lowered_unit_witness_decode_windows_pre_inliner)) >>
+    (BETA_RULE (INST_TYPE [alpha |-> ``:address``]
+       lowered_unit_witness_decode_windows_pre_inliner))) >>
   impl_tac >- asm_rewrite_tac[] >> strip_tac >>
   `EVERY ^universal_windows (functionInlinerContract$reachable_ctx u3.cu_context).ctx_functions` by
     (qpat_assum `EVERY ^universal_windows u3.cu_context.ctx_functions`

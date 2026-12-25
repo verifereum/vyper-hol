@@ -363,10 +363,17 @@ QED
 
 (* Typed as in lowering_premises: exports_ok alone leaves the layouts
    polymorphic. *)
-fun premise_var nm =
-  first (fn v => fst (dest_var v) = nm) (free_vars lowering_premises)
+fun premise_var tm nm =
+  first (fn v => fst (dest_var v) = nm) (free_vars tm)
+
+(* lowering_premises at the address type, which the typing of the getters
+   under the word-kind row needs.  Readers: that row and its citers. *)
+val address_premises =
+  inst [type_of (premise_var lowering_premises "addr") |-> ``:address``]
+    lowering_premises
 val checked_exports =
-  ``exports_ok ^(premise_var "layouts") addr mods ^(premise_var "exps")``
+  ``exports_ok ^(premise_var address_premises "layouts") addr mods
+      ^(premise_var address_premises "exps")``
 
 (* ===== The equality line ===== *)
 
@@ -1982,7 +1989,7 @@ QED
 val o2_walk_src_inv_from_lowering = ``
   !deploy mods exps rp runtime_bc unit layouts addr art threshold pre supply
    fcg walk D vs.
-    ^lowering_premises /\ ^checked_exports /\
+    ^address_premises /\ ^checked_exports /\
     ^(inst_count_bound ``unit.cu_context``) /\
     run_pipeline_stages rp
       [PS_MapFunctions [CFP_Simple VP_SimplifyCFG];
@@ -2099,8 +2106,8 @@ Proof
   `!nm k. rma_is_readonly (readonly_mem_analyze u1.cu_context) nm k ==>
           k NOTIN ^lowered_w nm` by
     (rpt gen_tac >> disch_tac >>
-     qspecl_then [`deploy`,`mods`,`exps`,`rp`,`runtime_bc`,`unit`,`layouts`,
-                  `addr`,`art`,`u1`,`s1`,`nm`,`k`]
+     Q.ISPECL_THEN [`deploy`,`mods`,`exps`,`rp`,`runtime_bc`,`unit`,`layouts`,
+                    `addr`,`art`,`u1`,`s1`,`nm`,`k`]
        mp_tac o2_lowered_write_set_avoids_readonly >>
      impl_tac >- (asm_rewrite_tac[] >> fs[]) >> disch_then ACCEPT_TAC) >>
   `EVERY pre_fmp_syntax_ok u1.cu_context.ctx_functions` by
@@ -2108,8 +2115,8 @@ Proof
        (strip_assume_tac o REWRITE_RULE [o1_src_inv_parts]) >>
      fs[fmp_free_ctx_def, EVERY_CONJ]) >>
   MAP_EVERY (fn th =>
-    qspecl_then [`deploy`,`mods`,`exps`,`rp`,`runtime_bc`,`unit`,`layouts`,
-                 `addr`,`art`,`u1`,`s1`] mp_tac th >>
+    Q.ISPECL_THEN [`deploy`,`mods`,`exps`,`rp`,`runtime_bc`,`unit`,`layouts`,
+                   `addr`,`art`,`u1`,`s1`] mp_tac th >>
     impl_tac >- asm_rewrite_tac[] >> strip_tac)
     [o2_scfg_iso_row, o2_scfg_all_reachable, o2_scfg_outputs_single,
      o2_scfg_param_order_ok] >>
