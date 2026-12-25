@@ -20,6 +20,7 @@ Ancestors
   o2M2vNoEscapeSplitScratch taintAgreeReadWindow o2WalkReachable
   o2M2vForwardKernelsScratch passSimulationDefs concretizeLayoutLocalReturn
   o2RunGasPrefixScratch[qualified] calleeEntryTaintDrop[qualified]
+  o2ConcretizeCutScratch[qualified]
 
 fun bnorm tm = rhs (concl (QCONV (REDEPTH_CONV BETA_CONV) tm))
 
@@ -7770,6 +7771,23 @@ Proof
   cheat
 QED
 
+(* The boundary texts named _upto are the ones above them with the entry
+   safety asked before the n-th reading, at a source state before it. *)
+val m2v_cut_hyps = subst
+  [``src_inv_of F o2_ptr_ok D C vs`` |-> ``o2_safe_cut D lo n C vs``] m2v_hyps;
+
+Theorem m2v_boundary_revert_read_taint_upto:
+  ^(bnorm ``^m2v_cut_hyps /\ gas_cut n vs s /\
+    frame_reachable_while F ^m2v_Q vs C stk PG G tn fn i s /\
+    ^m2v_pull vs C D stk PG G tn fn i s stk' PG' G' tg fn' j t /\
+    ~decode_stop G tn fn s /\ ptr_state_ok lo G tn fn i s /\
+    in_revert_forward fn' t /\ j.inst_opcode = REVERT ==>
+    !off len b. MEM (off,len) (source_memory_read_ranges j t) /\
+      off <= b /\ b < off + len ==> b NOTIN tg.t_mem``)
+Proof
+  cheat
+QED
+
 Theorem m2v_boundary_promoted_assign:
   ^(bnorm ``(i.inst_opcode = MSTORE \/ i.inst_opcode = MLOAD) /\
     (^m2v_Ti fn i).inst_opcode = ASSIGN /\
@@ -7839,6 +7857,17 @@ Proof
     (drule_then (qspec_then `Var ao` mp_tac) taint_agree_operand_clean >>
      simp[eval_operand_def, lookup_var_def, FLOOKUP_DRESTRICT]) >>
   irule m2v_boundary_slot_store >> simp[] >> metis_tac[SUBSET_EMPTY]
+QED
+
+Theorem m2v_boundary_inserted_store_upto:
+  ^(bnorm ``^m2v_cut_hyps /\ gas_cut n vs s /\
+    i.inst_opcode = RETURN /\ (^m2v_Ti fn i).inst_opcode = MSTORE /\
+    frame_reachable F vs C stk PG G tn fn i s /\
+    ptr_state_ok lo G tn fn i s /\
+    ^m2v_pull vs C D stk PG G tn fn i s stk' PG' G' tg fn' j t /\
+    j.inst_opcode = MSTORE ==> ptr_state_ok lo G' tg fn' j t``)
+Proof
+  cheat
 QED
 
 Theorem m2v_boundary_kept_access:
@@ -8009,6 +8038,16 @@ Proof
   simp[] >> metis_tac[]
 QED
 
+Theorem m2v_boundary_kept_state_upto:
+  ^(bnorm ``^m2v_cut_hyps /\ gas_cut n vs s /\
+    ~decode_stop G tn fn s /\ ~in_revert_forward fn s /\ ptr_state_ok lo G tn fn i s /\
+    ^m2v_pair vs C D stk stk' PG G tn tg fn i s t /\
+    (!v. FLOOKUP G' v = if v IN m2v_fresh_vars fn then NONE else FLOOKUP G v) ==>
+    ptr_state_ok lo G' tg fn' i t``)
+Proof
+  cheat
+QED
+
 Theorem m2v_boundary_materialized_return:
   ^(bnorm ``^m2v_hyps /\ i.inst_opcode = RETURN /\ ^m2v_Ti fn i <> i /\
     ptr_state_ok lo G tn fn i s /\ ^m2v_pair vs C D stk stk' PG G tn tg fn i s t /\
@@ -8045,6 +8084,18 @@ Proof
   >~ [`FLOOKUP G' ao`] >-
     (qexistsl_tac [`w2n addr`, `32`] >> simp[] >> metis_tac[]) >>
   Cases_on `op = Var ao` >> Cases_on `op = Lit n` >> gvs[]
+QED
+
+Theorem m2v_boundary_materialized_return_upto:
+  ^(bnorm ``^m2v_cut_hyps /\ gas_cut n vs s /\
+    i.inst_opcode = RETURN /\ ^m2v_Ti fn i <> i /\
+    ptr_state_ok lo G tn fn i s /\ ^m2v_pair vs C D stk stk' PG G tn tg fn i s t /\
+    (!v. FLOOKUP G' v = if v IN m2v_fresh_vars fn then NONE else FLOOKUP G v) /\
+    step_inst_base (^m2v_Ti fn i) t = OK te ==>
+    ptr_state_ok lo G' (step_taint (^m2v_Ti fn i) t te tg) fn' i
+      (te with vs_inst_idx := SUC t.vs_inst_idx)``)
+Proof
+  cheat
 QED
 
 Triviality m2v_boundary_rewrite_class:

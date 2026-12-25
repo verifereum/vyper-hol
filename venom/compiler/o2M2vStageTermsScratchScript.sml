@@ -176,6 +176,15 @@ Proof
   simp[venomInstTheory.venom_context_component_equality]
 QED
 
+(* m2v_stage_dispatch with the entry safety asked before the n-th reading;
+   it hands on the hypotheses of m2v_boundary_run_upto. *)
+Theorem m2v_stage_dispatch_upto:
+  ^(subst [``src_inv_of F o2_ptr_ok D C vs`` |-> ``o2_safe_cut D lo n C vs``]
+      (statement m2v_stage_dispatch))
+Proof
+  cheat
+QED
+
 Triviality m2v_stage_member:
   ctx_pass_stage policy (CFP_Simple VP_Mem2Var) view C C' /\
   MEM result C'.ctx_functions ==>
