@@ -2633,10 +2633,91 @@ val ordinary = access_pairing every same_readings callee_equal s;
 fun ordinary_text th = mk_imp (conjs (guard_premises th), ordinary);
 
 (* 39 *)
+Triviality visit_frame_reach:
+  wf_function f /\ fn_entry_state f s /\
+  MEM (e,f,i,u) (frame_visits [] (trace_function fuel X f s)) ==>
+  frame_reach X f s i u
+Proof
+  strip_tac >>
+  qabbrev_tac `vs = frame_visits [] (trace_function fuel X f s)` >>
+  `vs = frame_visits [] (trace_function fuel X f s)` by simp[Abbr `vs`] >>
+  drule_all loadElimFrameVisitsTheory.le_frame_visits_execution >> strip_tac >>
+  `!j. j < LENGTH vs ==> ?d k w. EL j vs = (d,f,k,w) /\ active_inst f k w` by
+    (rpt strip_tac >>
+     qpat_assum `!j. j < LENGTH vs ==> ?e i u bb. _` (qspec_then `j` mp_tac) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     disch_then (qx_choosel_then [`d`,`k`,`w`,`bb`] strip_assume_tac) >>
+     qexistsl_tac [`d`,`k`,`w`] >> asm_rewrite_tac[] >>
+     simp[active_inst_def] >> qexists_tac `bb` >>
+     asm_rewrite_tac[] >> metis_tac[selected_block_mem,venomExecProofsTheory.lookup_block_label]) >>
+  `!j. j < LENGTH vs ==> ?d k w. EL j vs = (d,f,k,w) /\ frame_reach X f s k w` by
+    (Induct >> strip_tac
+     >- (`vs <> []` by (strip_tac >> fs[]) >>
+         `?d k w. EL 0 vs = (d,f,k,w) /\ enters_block f s w` by metis_tac[] >>
+         `active_inst f k w` by metis_tac[pairTheory.PAIR_EQ] >>
+         qexistsl_tac [`d`,`k`,`w`] >> asm_rewrite_tac[] >>
+         metis_tac[frame_reach_start]) >>
+     `j < LENGTH vs` by decide_tac >>
+     `?d k w. EL j vs = (d,f,k,w) /\ frame_reach X f s k w` by metis_tac[] >>
+     qpat_assum `!j. j < LENGTH vs ==> ?e i u bb. _` (qspec_then `j` mp_tac) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     disch_then (qx_choosel_then [`d0`,`k0`,`w0`,`bb`] strip_assume_tac) >>
+     `k0 = k /\ w0 = w` by metis_tac[pairTheory.PAIR_EQ] >>
+     qpat_x_assum `SUC j < LENGTH vs ==> _` mp_tac >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     disch_then (qx_choosel_then [`d1`,`k1`,`w1`,`n`,`post`] strip_assume_tac) >>
+     `active_inst f k1 w1` by metis_tac[pairTheory.PAIR_EQ] >>
+     qexistsl_tac [`d1`,`k1`,`w1`] >> asm_rewrite_tac[] >>
+     metis_tac[frame_reach_next,frame_reach_block]) >>
+  qpat_x_assum `MEM _ vs` (strip_assume_tac o PURE_REWRITE_RULE [MEM_EL]) >>
+  first_x_assum drule >> metis_tac[pairTheory.PAIR_EQ]
+QED
+
 Theorem make_ssa_access_pairing:
   ^(ordinary_text make_ssa_dyn_sep_guard)
 Proof
-  cheat
+  strip_tac >>
+  `make_ssa_precondition f` by
+    (irule firstRepeatMakeSsaRetainedTheory.o2_make_ssa_input_precondition >>
+     conj_tac >- (qexists_tac `38` >> simp[]) >> metis_tac[]) >>
+  drule lowerDloadPtrStaticTheory.fn_pass_step_input_covers_fn >> strip_tac >>
+  `make_ssa_current_fn sp f = (f',out.fpo_supply)` by
+    gvs[o1PassContractTheory.fn_pass_step_def,
+        venomPassDispatcherTheory.execute_configured_fn_pass_def,
+        venomPassDispatcherTheory.fn_pass_output_def,AllCaseEqs()] >>
+  `wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\ first_block_no_phi f` by
+    fs[o2PassContractTheory.o1_fn_shape_at_def] >>
+  `wf_function f'` by metis_tac[o1MakeSsaStructuralShapeTheory.make_ssa_current_fn_wf_function] >>
+  `fn_entry_state f' s` by
+    (fs[fn_entry_state_def] >> metis_tac[o1MakeSsaCfgTheory.make_ssa_current_fn_entry_label]) >>
+  `ctx_bisim X X` by simp[simplifyCfgSimToolsTheory.ctx_bisim_refl] >>
+  `frame_sim s.vs_labels X X f f'` by
+    (irule makeSsaCurrentSimTheory.make_ssa_current_fn_frame_sim >> metis_tac[]) >>
+  `frame_sim_rf s.vs_labels X X f f'` by
+    (irule makeSsaCurrentFrameRfTheory.make_ssa_current_fn_frame_sim_rf >> metis_tac[]) >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `frame_visits [] (trace_function fuel' X f' s) = frame_visits [] (trace_function fuel' X' f' s)` by
+    (irule scfg_frame_trace_ctx_agree >> qexists_tac `R` >> simp[]) >>
+  `frame_reach X f' s i u` by metis_tac[visit_frame_reach] >>
+  Cases_on `i.inst_opcode = INVOKE`
+  >- (`?k v. frame_reach X f s k v /\ mem_corr k v i u /\ call_corr k v i u` by
+        fs[frame_sim_def] >>
+      `?fuel d. MEM (d,f,k,v) (frame_visits [] (trace_function fuel X f s))` by
+        metis_tac[o2HistoryTraceBridgeTheory.frame_reach_trace_function_visit,MEM_EL] >>
+      `execution_frame u = execution_frame v` by
+        (qpat_assum `call_corr k v i u` mp_tac >>
+         PURE_REWRITE_TAC [call_corr_def] >> metis_tac[]) >>
+      `!h args. setup_callee h args v = setup_callee h args u` by
+        (rpt gen_tac >> irule setup_callee_execution_frame >> metis_tac[]) >>
+      qexistsl_tac [`fuel`,`d`,`k`,`v`] >>
+      fs[mem_corr_def,call_corr_def,inst_mem_ranges_def,
+         source_memory_read_ranges_def,codegenRelTheory.source_memory_write_ranges_def] >>
+      rpt strip_tac >> gvs[] >> metis_tac[]) >>
+  `?k v. frame_reach X f s k v /\ ~mem_check_exempt f k v /\ mem_corr k v i u` by
+    fs[frame_sim_rf_def] >>
+  `?fuel d. MEM (d,f,k,v) (frame_visits [] (trace_function fuel X f s))` by
+    metis_tac[o2HistoryTraceBridgeTheory.frame_reach_trace_function_visit,MEM_EL] >>
+  qexistsl_tac [`fuel`,`d`,`k`,`v`] >> fs[mem_corr_def] >> gvs[]
 QED
 
 (* 40 and 51 *)
