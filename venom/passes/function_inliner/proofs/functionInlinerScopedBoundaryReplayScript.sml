@@ -1298,12 +1298,43 @@ QED
 
 Finalise inl_first_cut_cloned_param_effect
 
-(* TEMPORARILY CHEATED - diagnostic replay, original tactic failed.
+Theorem inl_first_cut_replay_param_at:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
+  inliner_site_fresh C ist /\ fmp_free_ctx C /\ vs.vs_vars = FEMPTY /\
+  EVERY (inliner_code_pred row_shape P) C.ctx_functions /\
+  LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
+  inl_boundary_saved_taint stk /\
+  (!cf stk' ofr U' v.
+    stk = cf::stk' /\ U = ofr::U' /\ v IN discarded ofr.of_owner ==>
+    ~MEM (Var v) cf.cf_inst.inst_operands) /\
+  (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
+  is_param_opcode i.inst_opcode /\
+  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
+    (SOME (OriginOrdinary fuel post)) q' ==>
+  ?f' a' tp.
+    step_inst 0 C' a.ia_inst a.ia_state = OK tp /\
+    (i.inst_opcode = a.ia_inst.inst_opcode \/ a.ia_inst.inst_opcode = ASSIGN) /\
+    a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
+    a'.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx /\
+    inl_effect_outputs f fs i a.ia_inst /\
+    (!tPG tG tt.
+      (fs = [] ==> inl_reach_param_ghost sites dyn HP PG tPG) /\
+      EVERY (\cf. inl_reach_live_ghost (discarded cf.if_owner) sites dyn cf tG tt.t_var) fs ==>
+      inl_reach_prov sites dyn (occurrence_out f.if_owner HP H i post)
+        (out_prov PG G i post) (out_prov tPG tG a.ia_inst tp) /\
+      out_taint tt a.ia_inst a.ia_state SUBSET out_taint tn i s) /\
+    inl_site_boundary_projected
+      (\serial. if serial = owner then discarded owner DIFF set i.inst_outputs else discarded serial)
+      vs C C' lo D site q' n owner U B HP (occurrence_step owner HP H i post)
+      f' fs a' suspended sites dyn
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qhdtm_assum `inl_site_boundary_projected`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
-  `frame_reachable vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
+  `frame_reachable F vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
   `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions_at] >>
   drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
   `i.inst_opcode <> SETFMP` by fs[is_param_opcode_iff, MEM] >>
@@ -1365,42 +1396,6 @@ Proof
     qpat_assum `!tPG tG tt tp. _ ==> _ /\ _`
       (mp_tac o Q.SPECL [`tPG`,`tG`,`tt`,`tp`] o SUBS [eq])) >>
   asm_rewrite_tac[]
-QED
-*)
-Theorem inl_first_cut_replay_param_at:
-  inl_site_boundary_projected discarded vs C C' lo D site
-    (JointConfig stk PG G tn fn i s oms om hs h)
-    n owner U B HP H f fs a suspended sites dyn /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
-  inliner_site_fresh C ist /\ fmp_free_ctx C /\ vs.vs_vars = FEMPTY /\
-  EVERY (inliner_code_pred row_shape P) C.ctx_functions /\
-  LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
-  inl_boundary_saved_taint stk /\
-  (!cf stk' ofr U' v.
-    stk = cf::stk' /\ U = ofr::U' /\ v IN discarded ofr.of_owner ==>
-    ~MEM (Var v) cf.cf_inst.inst_operands) /\
-  (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
-  is_param_opcode i.inst_opcode /\
-  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
-    (SOME (OriginOrdinary fuel post)) q' ==>
-  ?f' a' tp.
-    step_inst 0 C' a.ia_inst a.ia_state = OK tp /\
-    (i.inst_opcode = a.ia_inst.inst_opcode \/ a.ia_inst.inst_opcode = ASSIGN) /\
-    a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
-    a'.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx /\
-    inl_effect_outputs f fs i a.ia_inst /\
-    (!tPG tG tt.
-      (fs = [] ==> inl_reach_param_ghost sites dyn HP PG tPG) /\
-      EVERY (\cf. inl_reach_live_ghost (discarded cf.if_owner) sites dyn cf tG tt.t_var) fs ==>
-      inl_reach_prov sites dyn (occurrence_out f.if_owner HP H i post)
-        (out_prov PG G i post) (out_prov tPG tG a.ia_inst tp) /\
-      out_taint tt a.ia_inst a.ia_state SUBSET out_taint tn i s) /\
-    inl_site_boundary_projected
-      (\serial. if serial = owner then discarded owner DIFF set i.inst_outputs else discarded serial)
-      vs C C' lo D site q' n owner U B HP (occurrence_step owner HP H i post)
-      f' fs a' suspended sites dyn
-Proof
-  cheat
 QED
 
 Theorem inl_first_cut_replay_param:

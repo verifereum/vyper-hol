@@ -1124,7 +1124,21 @@ Proof
   cheat
 QED
 
-(* TEMPORARILY CHEATED - untested unlanded prelude support. Diagnostic only.
+Triviality inl_boundary_masked_value_inputs:
+  inl_frame_projection (discarded owner) f s G H tn.t_var /\
+  inl_R lo D tn sites dyn ids (f::fs) t /\ f.if_fn = fn /\
+  occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
+  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
+  EVERY (inliner_code_pred row_shape P) C.ctx_functions /\
+  (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
+  active_inst fn i s /\ opaque_use_ok fn /\ MEM i (fn_insts fn) /\
+  taint_ok fn (tn with t_var := f.if_tvar) i s /\ step_inst_base i s = OK sp /\
+  inl_scalar_masked i.inst_opcode ==>
+  ?a b x z y w. i.inst_operands = [a;b] /\
+    eval_operand a s = SOME x /\ eval_operand b s = SOME z /\
+    eval_operand (inl_map_operand f.if_var a) t = SOME y /\
+    eval_operand (inl_map_operand f.if_var b) t = SOME w /\
+    inl_scalar_binary_inputs sites dyn (w2n t.vs_fmp) f tn i.inst_opcode a b x z y w
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `f.if_state = s` by fs[inl_frame_projection_def] >>
@@ -1166,25 +1180,6 @@ Proof
   qpat_assum `inl_scalar_masked i.inst_opcode`
     (strip_assume_tac o REWRITE_RULE [inl_scalar_masked_def,MEM]) >>
   fs[]
-QED
-*)
-Triviality inl_boundary_masked_value_inputs:
-  inl_frame_projection (discarded owner) f s G H tn.t_var /\
-  inl_R lo D tn sites dyn ids (f::fs) t /\ f.if_fn = fn /\
-  occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
-  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-  EVERY (inliner_code_pred row_shape P) C.ctx_functions /\
-  (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
-  active_inst fn i s /\ opaque_use_ok fn /\ MEM i (fn_insts fn) /\
-  taint_ok fn (tn with t_var := f.if_tvar) i s /\ step_inst_base i s = OK sp /\
-  inl_scalar_masked i.inst_opcode ==>
-  ?a b x z y w. i.inst_operands = [a;b] /\
-    eval_operand a s = SOME x /\ eval_operand b s = SOME z /\
-    eval_operand (inl_map_operand f.if_var a) t = SOME y /\
-    eval_operand (inl_map_operand f.if_var b) t = SOME w /\
-    inl_scalar_binary_inputs sites dyn (w2n t.vs_fmp) f tn i.inst_opcode a b x z y w
-Proof
-  cheat
 QED
 
 (* TEMPORARILY CHEATED - untested unlanded prelude support. Diagnostic only.
@@ -1279,7 +1274,23 @@ Proof
   cheat
 QED
 
-(* TEMPORARILY CHEATED - untested unlanded prelude support. Diagnostic only.
+Triviality inl_boundary_regular_zero_output:
+  inl_frame_projection mask f s G H tn.t_var /\
+  inl_reach_live_ghost mask sites dyn f tG tt.t_var /\
+  (!v. v IN mask ==> ~MEM (Var v) i.inst_operands) /\
+  inl_R lo D tn sites dyn ids (f::fs) t /\ f.if_fn = fn /\
+  frame_reachable F vs C stk PG G tn fn i s /\ EVERY (inliner_code_pred row_shape P) C.ctx_functions /\
+  occurrence_env_ok fl B owners H G /\
+  taint_ok fn (tn with t_var := f.if_tvar) i s /\ active_inst fn i s /\ opaque_use_ok fn /\
+  inst_wf i /\ ~is_param_opcode i.inst_opcode /\
+  j.inst_opcode = i.inst_opcode /\ inl_operands_mapped f.if_var i j /\
+  inl_effect_outputs f fs i j /\ inl_reach_zero_offsets f tG t /\
+  step_inst_base i s = OK sp /\ step_inst_base j t = OK tp ==>
+  !out b c x. i.inst_outputs = [out] /\ ~retpc_var f.if_fn out /\
+    occurrence_out f.if_owner HP f.if_occ i sp = NONE /\
+    out_prov PG f.if_prov i sp = SOME (b,0) /\
+    out_prov tPG tG j tp = SOME (c,0) /\ lookup_var out sp = SOME x ==>
+    ?y. lookup_var (f.if_var out) tp = SOME y /\ x - n2w b = y - n2w c
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   Cases_on `inl_scalar_opcode i.inst_opcode`
@@ -1303,27 +1314,6 @@ Proof
   `j.inst_outputs = [f.if_var out]` by fs[inl_effect_outputs_def] >>
   Cases_on `lookup_var (f.if_var out) tp` >>
   gvs[out_prov_def, wordsTheory.n2w_w2n, wordsTheory.WORD_SUB_REFL]
-QED
-*)
-Triviality inl_boundary_regular_zero_output:
-  inl_frame_projection mask f s G H tn.t_var /\
-  inl_reach_live_ghost mask sites dyn f tG tt.t_var /\
-  (!v. v IN mask ==> ~MEM (Var v) i.inst_operands) /\
-  inl_R lo D tn sites dyn ids (f::fs) t /\ f.if_fn = fn /\
-  frame_reachable F vs C stk PG G tn fn i s /\ EVERY (inliner_code_pred row_shape P) C.ctx_functions /\
-  occurrence_env_ok fl B owners H G /\
-  taint_ok fn (tn with t_var := f.if_tvar) i s /\ active_inst fn i s /\ opaque_use_ok fn /\
-  inst_wf i /\ ~is_param_opcode i.inst_opcode /\
-  j.inst_opcode = i.inst_opcode /\ inl_operands_mapped f.if_var i j /\
-  inl_effect_outputs f fs i j /\ inl_reach_zero_offsets f tG t /\
-  step_inst_base i s = OK sp /\ step_inst_base j t = OK tp ==>
-  !out b c x. i.inst_outputs = [out] /\ ~retpc_var f.if_fn out /\
-    occurrence_out f.if_owner HP f.if_occ i sp = NONE /\
-    out_prov PG f.if_prov i sp = SOME (b,0) /\
-    out_prov tPG tG j tp = SOME (c,0) /\ lookup_var out sp = SOME x ==>
-    ?y. lookup_var (f.if_var out) tp = SOME y /\ x - n2w b = y - n2w c
-Proof
-  cheat
 QED
 
 Triviality inl_first_cut_replay_mapped_value_at:

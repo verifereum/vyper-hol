@@ -35,12 +35,60 @@ Ancestors
   functionInlinerSiteShape
   functionInlinerSpliceHistory
   lowerDloadPtrRetpcClean lowerDloadPtrRawReachable
+  frameRawProjection[qualified,ignore_grammar] execEquivParamBase
+  finite_map o1FrameLockstep unitShapeDefs o1PassContract contextActiveInstProps
   loweringBudgetPathDeterminism loweringBudgetStoreRecorder
   loweringCallBudgetHistory ptrDiscipline venomInst contextCodegenRel
   list rich_list
   o2FunctionInlinerContract
 
 (* Diagnostic only. Original exported statements from the scoped line. *)
+
+Triviality retpc_step_prov_clean:
+  retpc_shape_ok fn /\ MEM i (fn_insts fn) /\
+  (!v. retpc_var fn v ==> FLOOKUP G v = NONE) /\ retpc_var fn v ==>
+  FLOOKUP (step_prov PG G i s) v = NONE
+Proof
+  strip_tac >> Cases_on `MEM v i.inst_outputs` >> simp[step_prov_def,FLOOKUP_set_prov] >>
+  `i.inst_opcode = RETPC_PARAM \/ i.inst_opcode = PHI \/
+   (i.inst_opcode = ASSIGN /\ ?w. i.inst_operands = [Var w] /\ retpc_var fn w)` by
+    (fs[retpc_shape_ok_def] >> metis_tac[]) >>
+  gvs[out_prov_def,first_prov_def,op_prov_def]
+QED
+
+Triviality retpc_phis_prov_clean:
+  !code fn prev G v.
+    retpc_shape_ok fn /\ EVERY (\i. MEM i (fn_insts fn)) code /\
+    (!w. retpc_var fn w ==> FLOOKUP G w = NONE) /\ retpc_var fn v ==>
+    FLOOKUP (phis_prov prev G code) v = NONE
+Proof
+  Induct >> simp[phis_prov_def] >> rpt strip_tac >>
+  Cases_on `h.inst_opcode = PHI` >> simp[phis_prov_def] >>
+  Cases_on `MEM v h.inst_outputs` >> simp[FLOOKUP_set_prov]
+  >- (`!w. MEM (Var w) h.inst_operands ==> retpc_var fn w` by
+        (qpat_assum `retpc_shape_ok fn`
+           (mp_tac o cj 3 o REWRITE_RULE [retpc_shape_ok_def]) >>
+         disch_then (qspecl_then [`h`,`v`] mp_tac) >> simp[]) >>
+      Cases_on `prev` >> simp[phi_prov_def] >>
+      rename1 `resolve_phi lbl h.inst_operands` >>
+      Cases_on `resolve_phi lbl h.inst_operands` >> simp[] >>
+      rename1 `resolve_phi lbl h.inst_operands = SOME op` >>
+      drule resolve_phi_MEM >> Cases_on `op` >> simp[op_prov_def] >> metis_tac[]) >>
+  metis_tac[]
+QED
+
+Triviality retpc_entry_prov_clean:
+  retpc_shape_ok fn /\ (!v. retpc_var fn v ==> FLOOKUP G v = NONE) /\
+  retpc_var fn v ==>
+  FLOOKUP (entry_prov fn s G) v = NONE
+Proof
+  strip_tac >> Cases_on `lookup_block s.vs_current_bb fn.fn_blocks` >>
+  simp[entry_prov_def] >> irule retpc_phis_prov_clean >> simp[] >>
+  rename1 `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` >>
+  `MEM bb fn.fn_blocks` by metis_tac[lookup_block_def,FIND_MEM] >>
+  qexists_tac `fn` >> simp[EVERY_MEM,fn_insts_def,fn_insts_blocks_MEM] >>
+  metis_tac[]
+QED
 
 Theorem dload_frame_retpc_prov_clean:
   !vs C stk PG G tn fn inst s.
@@ -52,7 +100,27 @@ Theorem dload_frame_retpc_prov_clean:
     (!cf. MEM cf stk ==> MEM cf.cf_fn C.ctx_functions /\
       !v. retpc_var cf.cf_fn v ==> FLOOKUP cf.cf_prov v = NONE)
 Proof
-  cheat
+  ho_match_mp_tac frame_reachable_strongind >> rpt conj_tac
+  >- (simp[] >> metis_tac[lookup_function_MEM])
+  >- (rpt gen_tac >> strip_tac >> strip_tac >>
+      qpat_x_assum `EVERY wf_function _ /\ _ ==> _` mp_tac >> simp[] >>
+      disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+      `retpc_shape_ok fn` by metis_tac[frameRawProjectionTheory.frame_reachable_raw] >>
+      `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
+      simp[] >> metis_tac[retpc_step_prov_clean])
+  >- (rpt gen_tac >> strip_tac >> strip_tac >>
+      qpat_x_assum `EVERY wf_function _ /\ _ ==> _` mp_tac >> simp[] >>
+      disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+      `retpc_shape_ok fn` by metis_tac[frameRawProjectionTheory.frame_reachable_raw] >>
+      simp[] >> metis_tac[retpc_entry_prov_clean])
+  >- (rpt gen_tac >> strip_tac >> strip_tac >>
+      qpat_x_assum `EVERY wf_function _ /\ _ ==> _` mp_tac >> simp[] >>
+      disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+      simp[] >> rpt strip_tac >> gvs[] >> metis_tac[lookup_function_MEM]) >>
+  rpt gen_tac >> strip_tac >> strip_tac >>
+  qpat_x_assum `EVERY wf_function _ /\ _ ==> _` mp_tac >> simp[] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  fs[] >> rpt strip_tac >> simp[FLOOKUP_DRESTRICT] >> metis_tac[]
 QED
 
 Theorem inl_fit_affine_inputs:
