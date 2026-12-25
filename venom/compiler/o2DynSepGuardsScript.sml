@@ -1866,7 +1866,7 @@ Proof
     dyn_root_writer_link) >> simp[] >> metis_tac[]
 QED
 
-Theorem af_effective_base_path:
+Triviality af_effective_base_path:
   !dfg seen curr target. RTC (af_operand_link dfg) curr (af_effective_base dfg seen curr target)
 Proof
   ho_match_mp_tac af_effective_base_ind >> rpt gen_tac >> strip_tac >>

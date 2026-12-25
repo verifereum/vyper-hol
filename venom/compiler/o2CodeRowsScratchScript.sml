@@ -976,6 +976,36 @@ Proof
     qexistsl_tac [`i`,`out`] >> gvs[] >> metis_tac[]]
 QED
 
+Theorem af_effective_base_nrc_path[local]:
+  ssa_form fn /\
+  MEM root (fn_insts fn) /\ MEM r root.inst_outputs /\
+  (root.inst_opcode = ALLOCA \/ root.inst_opcode = DALLOCA \/
+   root.inst_opcode = PARAM) /\
+  (!u v. R u v <=> ?i. MEM i (fn_insts fn) /\
+    is_pointer_preserving_op i.inst_opcode /\ MEM (Var u) i.inst_operands /\
+    MEM v i.inst_outputs) /\ NRC R n r v ==>
+  ?k u. k <= n /\ NRC R k r u /\
+    af_effective_base (dfg_build_function fn) seen (Var v) target = Var u
+Proof
+  DISCH_THEN (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  mp_tac (Q.INST [`P` |-> `\op. ?k u. k <= n /\ NRC R k r u /\ op = Var u`]
+    af_effective_base_property |> Q.SPECL [`dfg_build_function fn`,`seen`,`Var v`,`target`]
+    |> CONV_RULE (DEPTH_CONV BETA_CONV)) >>
+  impl_tac >- (
+    reverse conj_tac >- metis_tac[arithmeticTheory.LESS_EQ_REFL] >>
+    rpt gen_tac >> DISCH_THEN (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+    drule dfg_build_function_correct >> strip_tac >>
+    qpat_x_assum `?k u. _` strip_assume_tac >> gvs[] >>
+    (Cases_on `k`
+     >- (gvs[] >> sg `root = prod` >- metis_tac[ssa_unique_output] >> gvs[]) >>
+     fs[arithmeticTheory.NRC_SUC_RECURSE_LEFT] >>
+     qpat_assum `!u v. R u v <=> _` (qspecl_then [`z`,`u`] mp_tac) >>
+     simp[] >> strip_tac >>
+     sg `i = prod` >- metis_tac[ssa_unique_output] >>
+     gvs[] >> metis_tac[arithmeticTheory.LESS_EQ_SUC_REFL, arithmeticTheory.LESS_EQ_TRANS])) >>
+  simp[]
+QED
+
 Theorem af_ptr_path_carry[local]:
   ssa_form fn /\ FINITE roots /\ r IN roots /\
   MEM root (fn_insts fn) /\ MEM r root.inst_outputs /\
@@ -1001,7 +1031,7 @@ Proof
    rename1 `!u. MEM (Var u) t.inst_operands <=>
                 af_effective_base (dfg_build_function fn) {} (Var z) lattice = Var u` >>
    (mp_tac (Q.INST [`n` |-> `n'`, `v` |-> `z`, `seen` |-> `{}:num set`,
-                    `target` |-> `lattice`] af_effective_base_path) >>
+                    `target` |-> `lattice`] af_effective_base_nrc_path) >>
     impl_tac >- simp[] >> strip_tac >>
     rename1 `NRC R k r u` >>
     irule pointer_derived_vars_edge >> simp[] >> qexistsl_tac [`t`,`u`] >>

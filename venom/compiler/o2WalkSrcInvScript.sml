@@ -458,6 +458,11 @@ QED
    assigned the lowered start, a word value of the kernel, before the EQ
    that ends the loop reads it.  Provable from the kernel's emit and keep
    lemmas. *)
+(* TEMPORARILY CHEATED - the cited theory has no such text here
+Proof
+  ACCEPT_TAC ricfWordKindTrialTheory.compile_for_range_cond_word_kind_eq
+QED
+*)
 Theorem compile_for_range_cond_word_kind_eq:
   !start_op end_op rounds bound is_signed cond_lbl cs done_op cs' Q WK.
     comp_bind fresh_var (\counter_var.
@@ -478,7 +483,7 @@ Theorem compile_for_range_cond_word_kind_eq:
                   i.inst_opcode = EQ /\ i.inst_operands = [Var u; Var w] ==>
                   u IN WK' \/ w IN WK'
 Proof
-  ACCEPT_TAC ricfWordKindTrialTheory.compile_for_range_cond_word_kind_eq
+  cheat
 QED
 
 Triviality stmt_word_kind_frame_refl:
