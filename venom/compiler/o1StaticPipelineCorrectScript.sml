@@ -418,7 +418,7 @@ Proof
   strip_tac >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Theorem ctx_sim_fuel_exhalt_back[local]:
+Theorem ctx_sim_fuel_exhalt_back:
   ctx_sim_fuel fuel_map D C C' vs vs' /\
   (!fuel. terminates (run_context fuel C' vs') ==>
      ?u. run_context fuel C' vs' = Abort ExHalt_abort u) ==>

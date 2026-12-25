@@ -1541,7 +1541,7 @@ QED
 
 
 (* The forward half at the input's fuel. *)
-Theorem sue_expand_function_supply_fn_bisim_fuel[local]:
+Theorem sue_expand_function_supply_fn_bisim_fuel:
   wf_ssa fn /\ fn_inst_wf fn /\ wf_function fn /\
   EVERY (\inst. inst.inst_opcode <> ALLOCA) (fn_insts fn) /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
