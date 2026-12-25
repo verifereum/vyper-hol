@@ -2811,8 +2811,33 @@ Proof
   cheat
 QED
 
-(* TEMPORARILY CHEATED - the step at input 52 has the label guard
-   but no site fact at input 43 to carry.
+Theorem stretch_mid_position[local]:
+  38 <= p /\ p < 55 /\ MEM g (ctx_fn_names C) /\
+  lookup_function g (stretch_ctx C form p g).ctx_functions = SOME (form p g) /\
+  lookup_function g (stretch_ctx C form (SUC p) g).ctx_functions =
+    SOME (form (SUC p) g) /\
+  (?observed sp out.
+     fn_pass_step rpolicy (EL p o2_fn_passes) observed sp (form p g) out /\
+     out.fpo_function = form (SUC p) g /\
+     (MEM (SUC p) [39; 48] ==> ir_supply_inst_ok sp)) /\
+  o1_fn_shape_at ShapeO2 (stretch_ctx C form p g) (form p g) /\
+  o2_fn_row_djmp_inv p (form p g) /\
+  (MEM p [44; 49; 54] ==>
+   EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts (form p g))) /\
+  fn_calls_within (\h. list_precedes h g names) (form p g) /\
+  callee_first names (MAP (form 56) (ctx_fn_names C)) /\
+  EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
+    (stretch_ctx C form p g).ctx_functions /\
+  (p = 43 ==> o2_late_ptr_row (all_at C form 43)) ==>
+  mid_fn_rel
+    (\X fn s. ctx_labels_bound X s.vs_labels /\
+       (SUC p = 39 ==> make_ssa_params_in_range fn s) /\
+       (SUC p = 43 ==> LENGTH s.vs_call_ctx.cc_calldata < dimword (:256)) /\
+       (SUC p = 44 ==> ~s.vs_call_ctx.cc_static /\ le_sites_ok X fn s))
+    (\e. FST e = g /\ MEM (SUC p) [45; 50; 55] /\
+         ~?i. MEM i (fn_insts (form (SUC p) g)) /\ i.inst_id = SND e)
+    (stretch_ctx C form p g) (stretch_ctx C form (SUC p) g)
+    (form p g) (form (SUC p) g)
 Proof
   strip_tac >>
   `p <> 38 /\ p <> 41 ==> wf_ssa (form p g)` by
@@ -2846,43 +2871,22 @@ Proof
   Cases_on `p = 43`
   >- (qpat_x_assum `p = 43` SUBST_ALL_TAC >> rewrite_tac [EVAL ``SUC 43``] >>
       irule_at Any mid_le44_fixed_filling >> gvs[] >> metis_tac[]) >>
-  `~MEM (SUC p) [43; 44; 45; 48; 49; 50; 55]` by
+  Cases_on `p = 52`
+  >- (gvs[] >> irule_at Any stretch_mid_position_53 >> gvs[] >> metis_tac[]) >>
+  `p = 38 \/ p = 39 \/ p = 40 \/ p = 41 \/ p = 45 \/
+   p = 46 \/ p = 50 \/ p = 51 \/ p = 53` by
     (qpat_x_assum `~MEM _ _` mp_tac >> qpat_x_assum `p <> 47` mp_tac >>
      qpat_x_assum `p <> 48` mp_tac >> qpat_x_assum `p <> 42` mp_tac >>
-     qpat_x_assum `p <> 43` mp_tac >> rpt (pop_assum kall_tac) >>
-     rewrite_tac [MEM] >> decide_tac) >>
-  the nine positions left, one each: gvs[pass_at] >> metis_tac[]
-QED
-*)
-Theorem stretch_mid_position[local]:
-  38 <= p /\ p < 55 /\ MEM g (ctx_fn_names C) /\
-  lookup_function g (stretch_ctx C form p g).ctx_functions = SOME (form p g) /\
-  lookup_function g (stretch_ctx C form (SUC p) g).ctx_functions =
-    SOME (form (SUC p) g) /\
-  (?observed sp out.
-     fn_pass_step rpolicy (EL p o2_fn_passes) observed sp (form p g) out /\
-     out.fpo_function = form (SUC p) g /\
-     (MEM (SUC p) [39; 48] ==> ir_supply_inst_ok sp)) /\
-  o1_fn_shape_at ShapeO2 (stretch_ctx C form p g) (form p g) /\
-  o2_fn_row_djmp_inv p (form p g) /\
-  (MEM p [44; 49; 54] ==>
-   EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts (form p g))) /\
-  fn_calls_within (\h. list_precedes h g names) (form p g) /\
-  callee_first names (MAP (form 56) (ctx_fn_names C)) /\
-  EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
-    (stretch_ctx C form p g).ctx_functions /\
-  (p = 43 ==> o2_late_ptr_row (all_at C form 43)) ==>
-  mid_fn_rel
-    (\X fn s. ctx_labels_bound X s.vs_labels /\
-       (SUC p = 39 ==> make_ssa_params_in_range fn s) /\
-       (SUC p = 43 ==> LENGTH s.vs_call_ctx.cc_calldata < dimword (:256)) /\
-       (SUC p = 44 ==> ~s.vs_call_ctx.cc_static /\ le_sites_ok X fn s))
-    (\e. FST e = g /\ MEM (SUC p) [45; 50; 55] /\
-         ~?i. MEM i (fn_insts (form (SUC p) g)) /\ i.inst_id = SND e)
-    (stretch_ctx C form p g) (stretch_ctx C form (SUC p) g)
-    (form p g) (form (SUC p) g)
-Proof
-  cheat
+     qpat_x_assum `p <> 43` mp_tac >> qpat_x_assum `p <> 52` mp_tac >>
+     qpat_x_assum `38 <= p` mp_tac >> qpat_x_assum `p < 55` mp_tac >>
+     rpt (pop_assum kall_tac) >> rewrite_tac [MEM] >> intLib.ARITH_TAC) >>
+  gvs[LIST_CONJ (map (fn n => EVAL ``EL ^(numSyntax.term_of_int n) o2_fn_passes``)
+    [38, 39, 40, 41, 45, 46, 50, 51, 53])]
+  >| map (fn filling => irule_at Any filling >>
+         gvs[o2_fn_row_djmp_inv_def, o2_fn_row_def] >> metis_tac[])
+     [mid_ssa39_fixed_filling, mid_phi_fixed_filling, mid_sccp41_fixed_filling,
+      mid_scfg42_fixed_filling, mid_bo46_fixed_filling, mid_af47_fixed_filling,
+      mid_phi_fixed_filling, mid_ae_fixed_filling, mid_ae_fixed_filling]
 QED
 
 (* ===== The stage ===== *)
