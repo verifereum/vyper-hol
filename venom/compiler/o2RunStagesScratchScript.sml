@@ -1606,10 +1606,14 @@ QED
      row and the shape; at 1, R7, R5 and R2 (no PHI) make its PHI conjuncts
      vacuous;
    - ctx_invoke_param_arity_ok: the consumer's antecedent, owed by the
-     driver. *)
+     driver;
+   - ptr_defs_ok: suppliers: at 1 the inliner's O2 stage invariant, then
+     simplify_cfg_ptr_defs_ok_o2; at 9 m2v_stage_static_o2_ptr_ok.  P need
+     not be src_inv_of's: ptr_run_ok does not read it. *)
 Theorem make_ssa_run_stage:
   ^(stage ``CFP_Simple VP_MakeSSA`` ``[1; 9]``
-     ``ctx_invoke_param_arity_ok C``)
+     ``ctx_invoke_param_arity_ok C /\
+       ?P. EVERY (\fn. o2_ptr_ok P fn /\ ptr_defs_ok P fn) C.ctx_functions``)
 Proof
   cheat
 QED
@@ -1791,30 +1795,6 @@ Proof
   cheat
 QED
 
-(* The late positions without a stage of their own.  53 is
-   cse_late_run_stage's, so it is left out here. *)
-Theorem mid_keep_all_fixed_filling:
-  39 <= p /\ p <= 55 /\ ~MEM p [43; 44; 45; 48; 49; 50; 53; 55] /\
-  MEM g (ctx_fn_names C) /\
-  lookup_function g (stretch_ctx C form (p - 1) g).ctx_functions =
-    SOME (form (p - 1) g) /\
-  lookup_function g (stretch_ctx C form p g).ctx_functions = SOME (form p g) /\
-  fn_pass_step rpolicy (EL (p - 1) o2_fn_passes) observed sp (form (p - 1) g) out /\
-  out.fpo_function = form p g /\
-  o1_fn_shape_at ShapeO2 (stretch_ctx C form (p - 1) g) (form (p - 1) g) /\
-  o2_fn_row_djmp_inv (p - 1) (form (p - 1) g) /\
-  fn_calls_within (\h. list_precedes h g names) (form (p - 1) g) /\
-  callee_first names (MAP (form 56) (ctx_fn_names C)) /\
-  EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
-    (stretch_ctx C form (p - 1) g).ctx_functions /\
-  (!s. Guard (stretch_ctx C form (p - 1) g) (form (p - 1) g) s ==>
-       ctx_labels_bound (stretch_ctx C form (p - 1) g) s.vs_labels) ==>
-  mid_fn_rel Guard (\e. F) (stretch_ctx C form (p - 1) g) (stretch_ctx C form p g)
-    (form (p - 1) g) (form p g)
-Proof
-  cheat
-QED
-
 (* ===== The per-position family ===== *)
 
 fun at a = ``all_at C form ^a``;
@@ -1830,7 +1810,9 @@ val k1 = ``k - 1:num``;
    (AlgebraicOptimization's supplies; MakeSSA's steps at 2 and 10 choose
    their own, make_ssa_pass_step_replay), 9 (Mem2Var), 10 (MakeSSA), 17 and
    26 (LoadElimination's stale fact), 29 (dead stores), 34 (CSE's stale
-   fact).  callee_first at row 26 is o2_prefix_mid's own antecedent. *)
+   fact).  callee_first at row 26 is o2_prefix_mid's own antecedent.
+   ptr_defs_ok's suppliers: at row 1 the inliner's O2 stage invariant, then
+   simplify_cfg_ptr_defs_ok_o2; at row 9 m2v_stage_static_o2_ptr_ok. *)
 Triviality o2_run_stage_positions:
   k <= 36 /\ 2 <= k /\ ~MEM k [24; 25; 28; 30; 31; 33; 36] ==>
   MEM k [7; 13; 23; 6; 12; 20; 9; 2; 3; 4; 5; 8; 10; 11;
@@ -1852,7 +1834,9 @@ Theorem o2_run_stage_family:
   o1_ctx_shape_at ShapeO2 ^(at k1) /\
   EVERY (o2_fn_row_djmp_inv (k - 1)) ^(at k1).ctx_functions /\
   dead_wf D /\
-  (MEM (k - 1) [1; 9] ==> ctx_invoke_param_arity_ok ^(at k1)) /\
+  (MEM (k - 1) [1; 9] ==>
+     ctx_invoke_param_arity_ok ^(at k1) /\
+     ?P. EVERY (\fn. o2_ptr_ok P fn /\ ptr_defs_ok P fn) ^(at k1).ctx_functions) /\
   o1_run_state_ok vs /\ src_inv_of F o2_ptr_ok D ^(at k1) vs /\
   ^(scfg_no_djmp k1 (at k1)) /\
   (MEM k [5; 16] ==>

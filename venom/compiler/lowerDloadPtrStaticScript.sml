@@ -116,19 +116,50 @@ Proof
   gvs[inst_output_def, AllCaseEqs()] >> metis_tac[]
 QED
 
+(* Only the rewritten instructions can introduce pointer edges. *)
+Theorem lower_dload_ptr_use_restrict:
+  (!i. MEM i insts /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P pv i) ==>
+  !i. MEM i insts /\ MEM i.inst_opcode [DLOAD; DLOADBYTES] ==> ptr_use_ok P pv i
+Proof
+  rw[] >> first_x_assum irule >> simp[]
+QED
+
+Theorem lower_dload_inst_supply_pointer_edge_from_dloads:
+  lower_dload_inst_supply s i = (xs,t) /\ MEM j xs /\
+  is_pointer_preserving_op j.inst_opcode /\ MEM (Var v) j.inst_operands /\
+  v IN pv /\ (MEM i.inst_opcode [DLOAD; DLOADBYTES] ==> ptr_use_ok P pv i) ==> j = i
+Proof
+  strip_tac >>
+  Cases_on `i.inst_opcode = DLOAD`
+  >- (`ptr_use_ok P pv i` by fs[] >>
+      drule ptr_use_ok_dload_offsets >> strip_tac >>
+      gvs[lower_dload_inst_supply_def, AllCaseEqs()] >>
+      gvs[is_pointer_preserving_op_def] >> metis_tac[]) >>
+  Cases_on `i.inst_opcode = DLOADBYTES`
+  >- (`ptr_use_ok P pv i` by fs[] >>
+      drule ptr_use_ok_dload_offsets >> strip_tac >>
+      gvs[lower_dload_inst_supply_def, AllCaseEqs()] >>
+      gvs[is_pointer_preserving_op_def] >> metis_tac[]) >>
+  gvs[lower_dload_inst_supply_def]
+QED
+
 Theorem lower_dload_inst_supply_pointer_edge:
   lower_dload_inst_supply s i = (xs,t) /\ MEM j xs /\
   is_pointer_preserving_op j.inst_opcode /\ MEM (Var v) j.inst_operands /\
   v IN pv /\ ptr_use_ok P pv i ==> j = i
 Proof
-  strip_tac >> drule ptr_use_ok_dload_offsets >> strip_tac >>
-  Cases_on `i.inst_opcode = DLOAD`
-  >- (gvs[lower_dload_inst_supply_def, AllCaseEqs()] >>
-      gvs[is_pointer_preserving_op_def] >> metis_tac[]) >>
-  Cases_on `i.inst_opcode = DLOADBYTES`
-  >- (gvs[lower_dload_inst_supply_def, AllCaseEqs()] >>
-      gvs[is_pointer_preserving_op_def] >> metis_tac[]) >>
-  gvs[lower_dload_inst_supply_def]
+  metis_tac[lower_dload_inst_supply_pointer_edge_from_dloads]
+QED
+
+Theorem lower_dload_function_supply_pointer_edge_from_dloads:
+  lower_dload_function_supply s f = (g,t) /\
+  (!i. MEM i (fn_insts f) /\ MEM i.inst_opcode [DLOAD; DLOADBYTES] ==> ptr_use_ok P pv i) /\
+  MEM j (fn_insts g) /\ is_pointer_preserving_op j.inst_opcode /\
+  MEM (Var v) j.inst_operands /\ v IN pv ==> MEM j (fn_insts f)
+Proof
+  strip_tac >> drule_all lower_dload_function_supply_member >> strip_tac >>
+  `MEM i.inst_opcode [DLOAD; DLOADBYTES] ==> ptr_use_ok P pv i` by metis_tac[] >>
+  drule_all lower_dload_inst_supply_pointer_edge_from_dloads >> simp[]
 QED
 
 Theorem lower_dload_function_supply_pointer_edge:
@@ -137,11 +168,8 @@ Theorem lower_dload_function_supply_pointer_edge:
   MEM j (fn_insts g) /\ is_pointer_preserving_op j.inst_opcode /\
   MEM (Var v) j.inst_operands /\ v IN pv ==> MEM j (fn_insts f)
 Proof
-  strip_tac >> drule_all lower_dload_function_supply_member >> strip_tac >>
-  Cases_on `i.inst_opcode = SETFMP`
-  >- gvs[lower_dload_inst_supply_def, is_pointer_preserving_op_def] >>
-  `ptr_use_ok P pv i` by metis_tac[] >>
-  drule_all lower_dload_inst_supply_pointer_edge >> strip_tac >> gvs[]
+  strip_tac >> drule lower_dload_ptr_use_restrict >>
+  metis_tac[lower_dload_function_supply_pointer_edge_from_dloads]
 QED
 
 Theorem lower_dload_insts_supply_retained:
@@ -178,10 +206,10 @@ QED
 
 (* With unchanged roots, no generated pointer edge can be reached.  This
    isolates the non-alloca-root case from scratch-root freshness. *)
-Theorem lower_dload_function_supply_old_closure:
+Theorem lower_dload_function_supply_old_closure_from_dloads:
   lower_dload_function_supply s f = (g,t) /\ FINITE roots /\
   roots SUBSET ptr_roots P f /\
-  (!i. MEM i (fn_insts f) /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P (fn_pv P f) i) ==>
+  (!i. MEM i (fn_insts f) /\ MEM i.inst_opcode [DLOAD; DLOADBYTES] ==> ptr_use_ok P (fn_pv P f) i) ==>
   pointer_derived_vars g roots = pointer_derived_vars f roots
 Proof
   strip_tac >>
@@ -194,7 +222,7 @@ Proof
       rpt strip_tac >> rename1 `MEM (Var v) i.inst_operands` >>
       `v IN fn_pv P f` by metis_tac[SUBSET_DEF] >>
       `MEM i (fn_insts f)` by
-        (drule_all lower_dload_function_supply_pointer_edge >> simp[]) >>
+        (drule_all lower_dload_function_supply_pointer_edge_from_dloads >> simp[]) >>
       metis_tac[pointer_derived_vars_edge]) >>
   ho_match_mp_tac pointer_derived_vars_induction >> simp[] >> conj_tac
   >- metis_tac[roots_in_pointer_derived_vars] >>
@@ -203,6 +231,16 @@ Proof
     (Cases_on `i.inst_opcode` >> gvs[is_pointer_preserving_op_def]) >>
   `MEM i (fn_insts g)` by metis_tac[lower_dload_function_supply_retained] >>
   metis_tac[pointer_derived_vars_edge]
+QED
+
+Theorem lower_dload_function_supply_old_closure:
+  lower_dload_function_supply s f = (g,t) /\ FINITE roots /\
+  roots SUBSET ptr_roots P f /\
+  (!i. MEM i (fn_insts f) /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P (fn_pv P f) i) ==>
+  pointer_derived_vars g roots = pointer_derived_vars f roots
+Proof
+  strip_tac >> drule lower_dload_ptr_use_restrict >>
+  metis_tac[lower_dload_function_supply_old_closure_from_dloads]
 QED
 
 Theorem lower_dload_inst_supply_reserved_output:
@@ -362,10 +400,10 @@ Proof
   metis_tac[fn_ir_vars_operand]
 QED
 
-Theorem lower_dload_function_supply_scratch_closure:
+Theorem lower_dload_function_supply_scratch_closure_from_dloads:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
   FINITE roots /\ roots SUBSET ptr_roots P f /\
-  (!i. MEM i (fn_insts f) /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P (fn_pv P f) i) ==>
+  (!i. MEM i (fn_insts f) /\ MEM i.inst_opcode [DLOAD; DLOADBYTES] ==> ptr_use_ok P (fn_pv P f) i) ==>
   pointer_derived_vars g (roots UNION (alloca_roots g DIFF alloca_roots f)) =
   pointer_derived_vars f roots UNION (alloca_roots g DIFF alloca_roots f)
 Proof
@@ -373,7 +411,7 @@ Proof
   `FINITE (alloca_roots g)` by
     (irule SUBSET_FINITE >> qexists_tac `ptr_roots P g` >>
      simp[FINITE_ptr_roots, ptr_roots_def, SUBSET_DEF]) >>
-  drule_all lower_dload_function_supply_old_closure >> strip_tac >>
+  drule_all lower_dload_function_supply_old_closure_from_dloads >> strip_tac >>
   drule_all lower_dload_function_supply_scratch_fresh >> strip_tac >>
   simp[SET_EQ_SUBSET, SUBSET_DEF] >> conj_tac
   >- (ho_match_mp_tac pointer_derived_vars_induction >> simp[] >> conj_tac
@@ -394,19 +432,50 @@ Proof
   irule roots_in_pointer_derived_vars >> simp[]
 QED
 
-Theorem lower_dload_function_supply_fn_pv:
+Theorem lower_dload_function_supply_scratch_closure:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
+  FINITE roots /\ roots SUBSET ptr_roots P f /\
   (!i. MEM i (fn_insts f) /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P (fn_pv P f) i) ==>
+  pointer_derived_vars g (roots UNION (alloca_roots g DIFF alloca_roots f)) =
+  pointer_derived_vars f roots UNION (alloca_roots g DIFF alloca_roots f)
+Proof
+  strip_tac >> drule lower_dload_ptr_use_restrict >>
+  metis_tac[lower_dload_function_supply_scratch_closure_from_dloads]
+QED
+
+Theorem lower_dload_function_supply_fn_pv_from_dloads:
+  lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
+  (!i. MEM i (fn_insts f) /\ MEM i.inst_opcode [DLOAD; DLOADBYTES] ==> ptr_use_ok P (fn_pv P f) i) ==>
   fn_pv P g = fn_pv P f UNION (alloca_roots g DIFF alloca_roots f)
 Proof
   strip_tac >>
   `ptr_roots P g = ptr_roots P f UNION (alloca_roots g DIFF alloca_roots f)` by
     (drule lower_dload_function_supply_ptr_roots >> strip_tac >>
      simp[ptr_roots_def, EXTENSION] >> metis_tac[]) >>
-  simp[fn_pv_def] >> irule lower_dload_function_supply_scratch_closure >>
+  simp[fn_pv_def] >> irule lower_dload_function_supply_scratch_closure_from_dloads >>
   simp[FINITE_ptr_roots] >> conj_tac
   >- (qexists_tac `P` >> simp[]) >>
   qexistsl [`s`,`t`] >> simp[]
+QED
+
+Theorem lower_dload_function_supply_fn_pv:
+  lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
+  (!i. MEM i (fn_insts f) /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P (fn_pv P f) i) ==>
+  fn_pv P g = fn_pv P f UNION (alloca_roots g DIFF alloca_roots f)
+Proof
+  strip_tac >> drule lower_dload_ptr_use_restrict >>
+  metis_tac[lower_dload_function_supply_fn_pv_from_dloads]
+QED
+
+Theorem lower_dload_function_supply_old_pv_from_dloads:
+  lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
+  (!i. MEM i (fn_insts f) /\ MEM i.inst_opcode [DLOAD; DLOADBYTES] ==> ptr_use_ok P (fn_pv P f) i) /\
+  MEM v (fn_ir_vars f) ==>
+  (v IN fn_pv P g <=> v IN fn_pv P f)
+Proof
+  strip_tac >> drule_all lower_dload_function_supply_fn_pv_from_dloads >> strip_tac >>
+  drule_all lower_dload_function_supply_scratch_fresh >> strip_tac >>
+  gvs[DISJOINT_DEF, EXTENSION] >> metis_tac[]
 QED
 
 Theorem lower_dload_function_supply_old_pv:
@@ -415,9 +484,22 @@ Theorem lower_dload_function_supply_old_pv:
   MEM v (fn_ir_vars f) ==>
   (v IN fn_pv P g <=> v IN fn_pv P f)
 Proof
-  strip_tac >> drule_all lower_dload_function_supply_fn_pv >> strip_tac >>
-  drule_all lower_dload_function_supply_scratch_fresh >> strip_tac >>
-  gvs[DISJOINT_DEF, EXTENSION] >> metis_tac[]
+  strip_tac >> drule lower_dload_ptr_use_restrict >>
+  metis_tac[lower_dload_function_supply_old_pv_from_dloads]
+QED
+
+Theorem lower_dload_function_supply_nonalloca_closure_from_dloads:
+  lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
+  (!i. MEM i (fn_insts f) /\ MEM i.inst_opcode [DLOAD; DLOADBYTES] ==> ptr_use_ok P (fn_pv P f) i) ==>
+  pointer_derived_vars g (ptr_roots P g DIFF alloca_roots g) =
+  pointer_derived_vars f (ptr_roots P f DIFF alloca_roots f)
+Proof
+  strip_tac >>
+  drule_all lower_dload_function_supply_nonalloca_roots >> strip_tac >> simp[] >>
+  irule lower_dload_function_supply_old_closure_from_dloads >>
+  simp[FINITE_ptr_roots] >> conj_tac
+  >- (qexistsl [`s`,`t`] >> simp[]) >>
+  qexists_tac `P` >> simp[SUBSET_DEF]
 QED
 
 Theorem lower_dload_function_supply_nonalloca_closure:
@@ -426,17 +508,13 @@ Theorem lower_dload_function_supply_nonalloca_closure:
   pointer_derived_vars g (ptr_roots P g DIFF alloca_roots g) =
   pointer_derived_vars f (ptr_roots P f DIFF alloca_roots f)
 Proof
-  strip_tac >>
-  drule_all lower_dload_function_supply_nonalloca_roots >> strip_tac >> simp[] >>
-  irule lower_dload_function_supply_old_closure >>
-  simp[FINITE_ptr_roots] >> conj_tac
-  >- (qexistsl [`s`,`t`] >> simp[]) >>
-  qexists_tac `P` >> simp[SUBSET_DEF]
+  strip_tac >> drule lower_dload_ptr_use_restrict >>
+  metis_tac[lower_dload_function_supply_nonalloca_closure_from_dloads]
 QED
 
-Theorem lower_dload_function_supply_alloca_closure:
+Theorem lower_dload_function_supply_alloca_closure_from_dloads:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
-  (!i. MEM i (fn_insts f) /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P (fn_pv P f) i) ==>
+  (!i. MEM i (fn_insts f) /\ MEM i.inst_opcode [DLOAD; DLOADBYTES] ==> ptr_use_ok P (fn_pv P f) i) ==>
   pointer_derived_vars g (alloca_roots g) =
   pointer_derived_vars f (alloca_roots f) UNION (alloca_roots g DIFF alloca_roots f)
 Proof
@@ -448,10 +526,32 @@ Proof
     metis_tac[lower_dload_function_supply_alloca_roots] >>
   `alloca_roots g = alloca_roots f UNION (alloca_roots g DIFF alloca_roots f)` by
     (simp[EXTENSION] >> metis_tac[SUBSET_DEF]) >>
-  drule lower_dload_function_supply_scratch_closure >>
+  drule lower_dload_function_supply_scratch_closure_from_dloads >>
   disch_then (qspecl_then [`alloca_roots f`,`P`] mp_tac) >>
   impl_tac >- simp[ptr_roots_def, SUBSET_DEF] >>
   metis_tac[]
+QED
+
+Theorem lower_dload_function_supply_alloca_closure:
+  lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
+  (!i. MEM i (fn_insts f) /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P (fn_pv P f) i) ==>
+  pointer_derived_vars g (alloca_roots g) =
+  pointer_derived_vars f (alloca_roots f) UNION (alloca_roots g DIFF alloca_roots f)
+Proof
+  strip_tac >> drule lower_dload_ptr_use_restrict >>
+  metis_tac[lower_dload_function_supply_alloca_closure_from_dloads]
+QED
+
+Theorem lower_dload_function_supply_pointer_operand_pv_from_dloads:
+  lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
+  (!i. MEM i (fn_insts f) /\ MEM i.inst_opcode [DLOAD; DLOADBYTES] ==> ptr_use_ok P (fn_pv P f) i) /\
+  MEM i (fn_insts g) /\ is_pointer_preserving_op i.inst_opcode /\
+  MEM (Var v) i.inst_operands ==>
+  (v IN fn_pv P g <=> v IN fn_pv P f)
+Proof
+  strip_tac >> irule lower_dload_function_supply_old_pv_from_dloads >> simp[] >>
+  conj_tac >- metis_tac[lower_dload_function_supply_pointer_operand] >>
+  qexistsl [`s`,`t`] >> simp[]
 QED
 
 Theorem lower_dload_function_supply_pointer_operand_pv:
@@ -461,9 +561,34 @@ Theorem lower_dload_function_supply_pointer_operand_pv:
   MEM (Var v) i.inst_operands ==>
   (v IN fn_pv P g <=> v IN fn_pv P f)
 Proof
-  strip_tac >> irule lower_dload_function_supply_old_pv >> simp[] >>
-  conj_tac >- metis_tac[lower_dload_function_supply_pointer_operand] >>
-  qexistsl [`s`,`t`] >> simp[]
+  strip_tac >> drule lower_dload_ptr_use_restrict >>
+  metis_tac[lower_dload_function_supply_pointer_operand_pv_from_dloads]
+QED
+
+Theorem lower_dload_function_supply_affine_from_dloads:
+  lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
+  (!i. MEM i (fn_insts f) /\ MEM i.inst_opcode [DLOAD; DLOADBYTES] ==> ptr_use_ok P (fn_pv P f) i) /\
+  affine_pointer_ops f (ptr_roots P f) ==>
+  affine_pointer_ops g (ptr_roots P g)
+Proof
+  strip_tac >>
+  `!i v. MEM i (fn_insts g) /\ is_pointer_preserving_op i.inst_opcode /\
+      MEM (Var v) i.inst_operands ==>
+      (v IN fn_pv P g <=> v IN fn_pv P f)` by
+    metis_tac[lower_dload_function_supply_pointer_operand_pv_from_dloads] >>
+  gvs[affine_pointer_ops_def, GSYM fn_pv_def] >> rpt strip_tac >>
+  spose_not_then strip_assume_tac >>
+  `MEM inst (fn_insts g)` by
+    (simp[fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
+  `is_pointer_preserving_op inst.inst_opcode` by
+    simp[is_pointer_preserving_op_def] >>
+  `MEM inst (fn_insts f)` by
+    (irule lower_dload_function_supply_pointer_edge_from_dloads >>
+     simp[] >> conj_tac
+     >- (qexistsl [`g`,`s`,`t`] >> simp[]) >>
+     qexistsl [`P`,`fn_pv P f`] >> simp[] >>
+     gvs[] >> metis_tac[MEM]) >>
+  gvs[fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[MEM]
 QED
 
 Theorem lower_dload_function_supply_affine:
@@ -472,24 +597,16 @@ Theorem lower_dload_function_supply_affine:
   affine_pointer_ops f (ptr_roots P f) ==>
   affine_pointer_ops g (ptr_roots P g)
 Proof
-  strip_tac >>
-  `!i v. MEM i (fn_insts g) /\ is_pointer_preserving_op i.inst_opcode /\
-      MEM (Var v) i.inst_operands ==>
-      (v IN fn_pv P g <=> v IN fn_pv P f)` by
-    metis_tac[lower_dload_function_supply_pointer_operand_pv] >>
-  gvs[affine_pointer_ops_def, GSYM fn_pv_def] >> rpt strip_tac >>
-  spose_not_then strip_assume_tac >>
-  `MEM inst (fn_insts g)` by
-    (simp[fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
-  `is_pointer_preserving_op inst.inst_opcode` by
-    simp[is_pointer_preserving_op_def] >>
-  `MEM inst (fn_insts f)` by
-    (irule lower_dload_function_supply_pointer_edge >>
-     simp[] >> conj_tac
-     >- (qexistsl [`g`,`s`,`t`] >> simp[]) >>
-     qexistsl [`P`,`fn_pv P f`] >> simp[] >>
-     gvs[] >> metis_tac[MEM]) >>
-  gvs[fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[MEM]
+  strip_tac >> drule lower_dload_ptr_use_restrict >>
+  metis_tac[lower_dload_function_supply_affine_from_dloads]
+QED
+
+Theorem decode_invoke_arg_var_mem:
+  decode_invoke i = SOME (nm,args) /\ k < LENGTH args /\
+  EL k args = Var v ==> MEM (Var v) i.inst_operands
+Proof
+  simp[decode_invoke_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  metis_tac[MEM_EL, MEM]
 QED
 
 Theorem ptr_use_ok_cong:
@@ -497,11 +614,7 @@ Theorem ptr_use_ok_cong:
   (ptr_use_ok P pv i <=> ptr_use_ok P qv i)
 Proof
   strip_tac >> simp[ptr_use_ok_def] >>
-  `!nm args k v. decode_invoke i = SOME (nm,args) /\ k < LENGTH args /\
-       EL k args = Var v ==> MEM (Var v) i.inst_operands` by
-    (simp[decode_invoke_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
-     metis_tac[MEM_EL, MEM]) >>
-  eq_tac >> rpt strip_tac >> metis_tac[MEM]
+  eq_tac >> rpt strip_tac >> metis_tac[decode_invoke_arg_var_mem, MEM]
 QED
 
 Theorem lower_dload_function_supply_old_ptr_use[local]:
@@ -691,15 +804,25 @@ Proof
   qexistsl [`bb`,`i`] >> gvs[inst_output_def, AllCaseEqs()]
 QED
 
+Theorem lower_dload_function_supply_fresh_nonalloca_pv_from_dloads:
+  lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
+  (!i. MEM i (fn_insts f) /\ MEM i.inst_opcode [DLOAD; DLOADBYTES] ==> ptr_use_ok P (fn_pv P f) i) /\
+  MEM j (fn_insts g) /\ j.inst_opcode <> ALLOCA /\
+  MEM v j.inst_outputs /\ ~MEM v (fn_ir_vars f) ==> v NOTIN fn_pv P g
+Proof
+  strip_tac >> drule_all lower_dload_function_supply_fn_pv_from_dloads >> strip_tac >>
+  drule_all lower_dload_function_supply_nonalloca_output >> strip_tac >>
+  simp[] >> metis_tac[fn_pv_ir_vars, SUBSET_DEF]
+QED
+
 Theorem lower_dload_function_supply_fresh_nonalloca_pv:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
   (!i. MEM i (fn_insts f) /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P (fn_pv P f) i) /\
   MEM j (fn_insts g) /\ j.inst_opcode <> ALLOCA /\
   MEM v j.inst_outputs /\ ~MEM v (fn_ir_vars f) ==> v NOTIN fn_pv P g
 Proof
-  strip_tac >> drule_all lower_dload_function_supply_fn_pv >> strip_tac >>
-  drule_all lower_dload_function_supply_nonalloca_output >> strip_tac >>
-  simp[] >> metis_tac[fn_pv_ir_vars, SUBSET_DEF]
+  strip_tac >> drule lower_dload_ptr_use_restrict >>
+  metis_tac[lower_dload_function_supply_fresh_nonalloca_pv_from_dloads]
 QED
 
 Theorem lower_dload_inst_supply_ptr_use:
@@ -818,19 +941,22 @@ Proof
   rw[lower_dload_inst_supply_def] >> gvs[] >> metis_tac[]
 QED
 
-Theorem lower_dload_function_supply_no_mixed_write:
+Theorem lower_dload_function_supply_no_mixed_write_from_dloads:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
-  fn_ptr_ok P f ==>
+(!i. MEM i (fn_insts f) /\ MEM i.inst_opcode [DLOAD; DLOADBYTES] ==>
+       ptr_use_ok P (fn_pv P f) i) /\
+  (!j ops v. MEM j (fn_insts f) /\ mem_write_ops j = SOME ops /\
+     ops.iao_ofst = Var v ==>
+     ~(v IN pointer_derived_vars f (alloca_roots f) /\
+       v IN pointer_derived_vars f (ptr_roots P f DIFF alloca_roots f))) ==>
   !j ops v. MEM j (fn_insts g) /\ mem_write_ops j = SOME ops /\
     ops.iao_ofst = Var v ==>
     ~(v IN pointer_derived_vars g (alloca_roots g) /\
       v IN pointer_derived_vars g (ptr_roots P g DIFF alloca_roots g))
 Proof
   rpt gen_tac >> strip_tac >>
-  `!i. MEM i (fn_insts f) /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P (fn_pv P f) i` by
-    (rpt strip_tac >> irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
-  drule_all lower_dload_function_supply_alloca_closure >> strip_tac >>
-  drule_all lower_dload_function_supply_nonalloca_closure >> strip_tac >>
+  drule_all lower_dload_function_supply_alloca_closure_from_dloads >> strip_tac >>
+  drule_all lower_dload_function_supply_nonalloca_closure_from_dloads >> strip_tac >>
   drule_all lower_dload_function_supply_scratch_fresh >> strip_tac >>
   rpt strip_tac >> gvs[] >>
   `v IN fn_pv P f` by
@@ -845,7 +971,24 @@ Proof
   drule_all lower_dload_function_supply_member_covered >> strip_tac >>
   `MEM v u.irs_used_vars` by gvs[EVERY_MEM] >>
   drule_all lower_dload_inst_supply_reserved_write >> strip_tac >>
-  gvs[fn_ptr_ok_def] >> metis_tac[]
+  gvs[] >> metis_tac[]
+QED
+
+Theorem lower_dload_function_supply_no_mixed_write:
+  lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
+  fn_ptr_ok P f ==>
+  !j ops v. MEM j (fn_insts g) /\ mem_write_ops j = SOME ops /\
+    ops.iao_ofst = Var v ==>
+    ~(v IN pointer_derived_vars g (alloca_roots g) /\
+      v IN pointer_derived_vars g (ptr_roots P g DIFF alloca_roots g))
+Proof
+  strip_tac >>
+  `!i. MEM i (fn_insts f) /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P (fn_pv P f) i` by
+    (rpt strip_tac >> irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
+  drule lower_dload_ptr_use_restrict >> strip_tac >>
+  mp_tac (Q.INST [`f` |-> `f`, `s` |-> `s`, `t` |-> `t`]
+    lower_dload_function_supply_no_mixed_write_from_dloads) >>
+  impl_tac >- (fs[fn_ptr_ok_def] >> asm_rewrite_tac[]) >> simp[]
 QED
 
 Theorem lower_dload_inst_supply_observation:
@@ -924,9 +1067,9 @@ Proof
   impl_tac >- metis_tac[] >> strip_tac >> metis_tac[]
 QED
 
-Theorem lower_dload_function_supply_phi:
+Theorem lower_dload_function_supply_phi_from_dloads:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
-  (!i. MEM i (fn_insts f) /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P (fn_pv P f) i) /\
+  (!i. MEM i (fn_insts f) /\ MEM i.inst_opcode [DLOAD; DLOADBYTES] ==> ptr_use_ok P (fn_pv P f) i) /\
   phi_ptr_ok P f ==>
   phi_ptr_ok P g
 Proof
@@ -939,7 +1082,17 @@ Proof
       simp[] >> metis_tac[ld_original_output_support]) >>
   rpt gen_tac >> strip_tac >>
   `is_pointer_preserving_op i.inst_opcode` by simp[is_pointer_preserving_op_def] >>
-  drule_all lower_dload_function_supply_pointer_operand_pv >> simp[]
+  drule_all lower_dload_function_supply_pointer_operand_pv_from_dloads >> simp[]
+QED
+
+Theorem lower_dload_function_supply_phi:
+  lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
+  (!i. MEM i (fn_insts f) /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P (fn_pv P f) i) /\
+  phi_ptr_ok P f ==>
+  phi_ptr_ok P g
+Proof
+  strip_tac >> drule lower_dload_ptr_use_restrict >>
+  metis_tac[lower_dload_function_supply_phi_from_dloads]
 QED
 
 Theorem lower_dload_function_supply_definition_closure:

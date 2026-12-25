@@ -9,6 +9,7 @@
  *)
 Theory o1ContractMakeSsaSrc
 Ancestors
+  o2PtrAddrScratch o2PtrAddr o2PtrRow
   makeSsaCurrentPlacementDefs
   o1MakeSsaStageFrame
   o1PassContract ptrDiscipline unitMemInv lowerDloadDefs venomPassSchedule
@@ -241,6 +242,36 @@ Proof
   gvs[LIST_REL_CONS2] >> first_x_assum irule >> metis_tac[]
 QED
 
+Theorem make_ssa_stage_src_rows_initial_addr[local]:
+  !rpolicy D view C C' vs names.
+    ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
+    dead_wf D /\ o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
+    code_layout_valid vs /\
+    src_inv_of F fn_ptr_addr_ok D C vs /\ EVERY make_ssa_precondition C.ctx_functions /\
+    callee_first names C.ctx_functions ==>
+    EVERY (\fn. fn.fn_eom = NONE) C'.ctx_functions /\
+    fmp_free_ctx C' /\ mem_inv dload_offset_ok C' vs /\
+    mem_inv dload_headroom_ok C' vs /\ callee_first names C'.ctx_functions
+Proof
+  rpt gen_tac >> strip_tac >>
+  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
+    gvs[o1_run_state_ok_def, unitTransformDefsTheory.o1_initial_state_ok_def] >>
+  fs[src_inv_of_def] >>
+  `EVERY (\fn. fn.fn_eom = NONE) C'.ctx_functions` by
+    (rw[EVERY_MEM] >> drule_all make_ssa_src_stage_fn >> strip_tac >>
+     drule make_ssa_current_fn_metadata >>
+     fs[EVERY_MEM, fn_static_layout_eq_def]) >>
+  simp[] >> rpt conj_tac
+  >- (irule make_ssa_src_stage_fmp_free >>
+      goal_assum (drule_at Any) >> simp[] >>
+      fs[taintAgreeReadWindowTheory.ptr_discipline_of_def, EVERY_MEM,
+         fn_ptr_addr_ok_def, fn_static_o2_ptr_ok_def] >>
+      metis_tac[affine_pointer_ops_empty_roots])
+  >- (irule make_ssa_src_stage_dload_ok >> metis_tac[])
+  >- (irule make_ssa_src_stage_headroom >> metis_tac[]) >>
+  metis_tac[make_ssa_src_stage_callee_first]
+QED
+
 Theorem make_ssa_stage_src_rows_initial:
   !rpolicy D view C C' vs names.
     ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
@@ -252,34 +283,22 @@ Theorem make_ssa_stage_src_rows_initial:
     fmp_free_ctx C' /\ mem_inv dload_offset_ok C' vs /\
     mem_inv dload_headroom_ok C' vs /\ callee_first names C'.ctx_functions
 Proof
-  rpt gen_tac >> strip_tac >>
-  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
-    gvs[o1_run_state_ok_def, unitTransformDefsTheory.o1_initial_state_ok_def] >>
-  fs[o1_src_inv_def] >>
-  `EVERY (\fn. fn.fn_eom = NONE) C'.ctx_functions` by
-    (rw[EVERY_MEM] >> drule_all make_ssa_src_stage_fn >> strip_tac >>
-     drule make_ssa_current_fn_metadata >>
-     fs[EVERY_MEM, fn_static_layout_eq_def]) >>
-  simp[] >> rpt conj_tac
-  >- (irule make_ssa_src_stage_fmp_free >>
-      goal_assum (drule_at Any) >> simp[] >>
-      fs[ptr_discipline_def, EVERY_MEM, fn_ptr_ok_def] >>
-      metis_tac[affine_pointer_ops_empty_roots])
-  >- (irule make_ssa_src_stage_dload_ok >> metis_tac[])
-  >- (irule make_ssa_src_stage_headroom >> metis_tac[]) >>
-  metis_tac[make_ssa_src_stage_callee_first]
+  rpt strip_tac >>
+  `src_inv_of F fn_ptr_addr_ok D C vs` by
+    metis_tac[o1_src_inv_of_fn_ptr_ok, src_inv_of_mono, fn_ptr_ok_addr] >>
+  drule_all make_ssa_stage_src_rows_initial_addr >> simp[]
 QED
 
 Theorem make_ssa_stage_src_rows:
   !rpolicy D view C C' vs names.
     ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
     dead_wf D /\ o1_ctx_shape C /\ o1_run_state_ok vs /\
-    o1_src_inv D C vs /\ EVERY make_ssa_precondition C.ctx_functions /\
+    src_inv_of F fn_ptr_addr_ok D C vs /\ EVERY make_ssa_precondition C.ctx_functions /\
     callee_first names C.ctx_functions ==>
     EVERY (\fn. fn.fn_eom = NONE) C'.ctx_functions /\
     fmp_free_ctx C' /\ mem_inv dload_offset_ok C' vs /\
     mem_inv dload_headroom_ok C' vs /\ callee_first names C'.ctx_functions
 Proof
   rw[o1_run_state_ok_def] >>
-  drule_all make_ssa_stage_src_rows_initial >> simp[]
+  drule_all make_ssa_stage_src_rows_initial_addr >> simp[]
 QED

@@ -1,5 +1,6 @@
 Theory o1ContractMakeSsaTaint
 Ancestors
+  o2PtrAddrScratch o2PtrAddr o2PtrRow
   makeSsaCurrentPlacementDefs
   o1PassContract ptrDiscipline unitMemInv venomPassSchedule list
   o1ContractMakeSsaPresort o1FrameLockstep unitTransformDefs o1MakeSsaOrderRequests
@@ -21,6 +22,26 @@ Proof
   first_x_assum drule >> imp_res_tac execution_frame_fields >> gvs[]
 QED
 
+Theorem make_ssa_stage_taint_initial_addr[local]:
+  !rpolicy D view C C' vs.
+    ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
+    dead_wf D /\ o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
+    code_layout_valid vs /\
+    src_inv_of F fn_ptr_addr_ok D C vs /\ EVERY make_ssa_precondition C.ctx_functions ==>
+    taint_within F D C' vs
+Proof
+  rpt strip_tac >>
+  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by gvs[o1_initial_state_ok_def] >>
+  `taint_within F D C vs` by fs[src_inv_of_def] >>
+  drule_all make_ssa_stage_presort >> strip_tac >>
+  `EVERY (\f. wf_function f /\ fn_inst_wf f /\ wf_ssa f) C0.ctx_functions` by
+    metis_tac[make_ssa_presort_wf] >>
+  drule_all make_ssa_presort_lockstep >>
+  disch_then (qspec_then `vs.vs_labels` assume_tac) >>
+  `taint_within F D C0 vs` by metis_tac[taint_within_lockstep] >>
+  metis_tac[taint_within_ordered]
+QED
+
 Theorem make_ssa_stage_taint_initial:
   !rpolicy D view C C' vs names.
     ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
@@ -31,25 +52,18 @@ Theorem make_ssa_stage_taint_initial:
     taint_within F D C' vs
 Proof
   rpt strip_tac >>
-  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by gvs[o1_initial_state_ok_def] >>
-  `taint_within F D C vs` by fs[o1_src_inv_def] >>
-  drule_all make_ssa_stage_presort >> strip_tac >>
-  `EVERY (\f. wf_function f /\ fn_inst_wf f /\ wf_ssa f) C0.ctx_functions` by
-    metis_tac[make_ssa_presort_wf] >>
-  drule_all make_ssa_presort_lockstep >>
-  disch_then (qspec_then `vs.vs_labels` assume_tac) >>
-  `taint_within F D C0 vs` by metis_tac[taint_within_lockstep] >>
-  metis_tac[taint_within_ordered]
+  `src_inv_of F fn_ptr_addr_ok D C vs` by
+    metis_tac[o1_src_inv_of_fn_ptr_ok, src_inv_of_mono, fn_ptr_ok_addr] >>
+  drule_all make_ssa_stage_taint_initial_addr >> simp[]
 QED
 
 Theorem make_ssa_stage_taint:
-  !rpolicy D view C C' vs names.
+  !rpolicy D view C C' vs.
     ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
     dead_wf D /\ o1_ctx_shape C /\ o1_run_state_ok vs /\
-    o1_src_inv D C vs /\ EVERY make_ssa_precondition C.ctx_functions /\
-    callee_first names C.ctx_functions ==>
+    src_inv_of F fn_ptr_addr_ok D C vs /\ EVERY make_ssa_precondition C.ctx_functions ==>
     taint_within F D C' vs
 Proof
   rw[o1_run_state_ok_def] >>
-  drule_all make_ssa_stage_taint_initial >> simp[]
+  drule_all make_ssa_stage_taint_initial_addr >> simp[]
 QED

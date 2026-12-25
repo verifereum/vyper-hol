@@ -71,7 +71,7 @@ Proof
   rw[fn_phi_operand_defs_assign_or_phi_def] >> metis_tac[]
 QED
 
-Triviality phi_transform_instruction_origin:
+Theorem phi_transform_instruction_origin:
   MEM inst (fn_insts (phiTransform$transform_function func)) ==>
   ?src. MEM src (fn_insts func) /\
     (inst = src \/ inst = transform_inst (dfg_build_function func) src)

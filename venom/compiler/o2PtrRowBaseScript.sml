@@ -44,7 +44,7 @@ Proof
   rw[ptr_addr_only_def] >> metis_tac[]
 QED
 
-Theorem ptr_use_ok_o2[local]:
+Theorem ptr_use_ok_o2:
   ptr_use_ok P pv inst /\
   ~(inst.inst_opcode = EQ /\
     ?u w. inst.inst_operands = [Var u; Var w] /\ u IN pv /\ w IN pv) ==>
