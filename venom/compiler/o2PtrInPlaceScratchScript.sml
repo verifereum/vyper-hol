@@ -392,6 +392,22 @@ Proof
   irule frame_reachable_while_ret >> metis_tac[]
 QED
 
+(* The first antecedent of taint_within_observation_transport at
+   vs' := vs: a target step that lengthens the requests has a source step
+   that does. *)
+val request_observations =
+  o1ContractLowerDloadTaintTheory.taint_within_observation_transport
+  |> Q.INST [`vs'` |-> `vs`] |> concl |> dest_imp |> fst |> strip_conj
+  |> filter is_forall |> hd;
+
+Theorem ip_request_observations:
+  ctx_same_layout C C' /\
+  ip_steps_ok F (\G tn fn i s. ~decode_stop G tn fn s) vs C C' ==>
+  ^request_observations
+Proof
+  cheat
+QED
+
 (* The per-pass memory certificate: at every reached source state, decode
    stops included, the target instruction at the same position accesses no
    memory, or it is the source's opcode with the operands at their
