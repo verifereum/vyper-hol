@@ -1,7 +1,6 @@
 (*
  * Scratch statements: what the margin of the compiled O2 seed asks of the
- * walk, and the start state it serves.  STATED, NOT PROVED: every Theorem here
- * ends in `cheat`.
+ * walk, and the start state it serves.
  *
  * The margin itself, seed + 2 ** 128 < 2 ** 254, is o2_compiled_seed_margin
  * (o2StaticWalkEntry at 49ff9570a3), not yet over the current entry.  Its
@@ -261,7 +260,26 @@ Theorem lowered_invoke_matches_callee:
     EVERY (\r. raw_return_user_arity r = SOME (LENGTH inst.inst_outputs))
       (fn_return_insts callee)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule_all_then assume_tac lowered_return_arity >>
+  drule_all_then
+    (qx_choosel_then [`src`, `f`, `actual_args`]
+       (MAP_EVERY assume_tac o CONJUNCTS)) lowered_invoke_target_internal >>
+  drule_all_then assume_tac lowered_invoke_arg_count >>
+  drule_all_then assume_tac lowered_invoke_buffer_agrees >>
+  qpat_x_assum `!g. _ ==> MAP _ _ = _` (qspec_then `callee` mp_tac) >>
+  gvs[Excl "MEM_APPEND"] >> disch_tac >>
+  (conj_tac
+   >- (`MEM RETPC_PARAM
+           (MAP (\i. i.inst_opcode)
+              (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee)))` by
+         (qpat_assum `MAP _ _ = _` (fn th => simp[th])) >>
+       fs[MEM_MAP, MEM_FILTER, fn_retpc_param_def,
+          mem2varBlockSimHelpersTheory.FIND_NONE_EVERY, EVERY_MEM, combinTheory.o_DEF,
+          optionTheory.IS_SOME_EQ_NOT_NONE] >>
+       metis_tac[]) >>
+   qpat_x_assum `MAP _ _ = _` (mp_tac o AP_TERM ``LENGTH : opcode list -> num``) >>
+   fs[functionInlinerDefsTheory.rotate_invoke_ops_def])
 QED
 
 (* The restore discipline at the walk's input, over the five pre-walk stages:
