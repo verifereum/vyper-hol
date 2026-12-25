@@ -227,7 +227,26 @@ Proof
        irSupplyTheory.MEM_operand_ir_labels] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - restated over the shape; this proof reads the O1 shape.
+(* TEMPORARILY CHEATED - wider than the landed form; the landed proof is
+   fn_pass_step_no_runtime_begin's, below. *)
+Theorem fn_pass_step_no_runtime_begin_at:
+  fn_pass_step rpolicy pass observed s fn out /\
+  o1_fn_shape_at shape observed.cu_context fn /\
+  (!inst. MEM inst (fn_insts fn) ==>
+    ~MEM (Label "runtime_begin") inst.inst_operands) ==>
+  !inst. MEM inst (fn_insts out.fpo_function) ==>
+    ~MEM (Label "runtime_begin") inst.inst_operands
+Proof
+  cheat
+QED
+
+Theorem fn_pass_step_no_runtime_begin:
+  fn_pass_step rpolicy pass observed s fn out /\
+  o1_fn_shape observed.cu_context fn /\
+  (!inst. MEM inst (fn_insts fn) ==>
+    ~MEM (Label "runtime_begin") inst.inst_operands) ==>
+  !inst. MEM inst (fn_insts out.fpo_function) ==>
+    ~MEM (Label "runtime_begin") inst.inst_operands
 Proof
   Cases_on `pass` >>
   TRY (rename1 `CFP_Simple tag` >> Cases_on `tag`) >>
@@ -375,27 +394,4 @@ Proof
     venomPassDispatcherPropsTheory.cse_function_operand_origin) >>
   qpat_x_assum `!src. MEM src (FLAT _) ==> _` (qspec_then `inst` mp_tac) >>
   simp[]
-QED
-*)
-Theorem fn_pass_step_no_runtime_begin_at:
-  fn_pass_step rpolicy pass observed s fn out /\
-  o1_fn_shape_at shape observed.cu_context fn /\
-  (!inst. MEM inst (fn_insts fn) ==>
-    ~MEM (Label "runtime_begin") inst.inst_operands) ==>
-  !inst. MEM inst (fn_insts out.fpo_function) ==>
-    ~MEM (Label "runtime_begin") inst.inst_operands
-Proof
-  cheat
-QED
-
-Theorem fn_pass_step_no_runtime_begin:
-  fn_pass_step rpolicy pass observed s fn out /\
-  o1_fn_shape observed.cu_context fn /\
-  (!inst. MEM inst (fn_insts fn) ==>
-    ~MEM (Label "runtime_begin") inst.inst_operands) ==>
-  !inst. MEM inst (fn_insts out.fpo_function) ==>
-    ~MEM (Label "runtime_begin") inst.inst_operands
-Proof
-  ACCEPT_TAC (PURE_REWRITE_RULE [o1_fn_shape_at_o1]
-    (Q.INST [`shape` |-> `ShapeO1`] fn_pass_step_no_runtime_begin_at))
 QED
